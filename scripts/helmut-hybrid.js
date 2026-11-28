@@ -241,7 +241,8 @@ function runTask(task, opts = {}) {
       const dispatch = { task_id: task.id, generation: activated.generation, root, session_log: task.session_log,
         record: recordPath, context: event.context,
         account: receipt => { Object.assign(event, receipt); write(recordPath, record); } };
-      const response = call(bodyFor(task, sources, family, false, evidence), dispatch);
+      const repairEvidence = priorReview ? { ...evidence, priorReview } : evidence;
+      const response = call(bodyFor(task, sources, family, false, repairEvidence), dispatch);
       Object.assign(event, { usage: response.usage, cost_micro_usd: response.cost_micro_usd ?? event.cost_micro_usd,
         budget_request: response.budget_request || event.budget_request });
       must(response.model === router.MODELS[family], 'executor-model-mismatch');

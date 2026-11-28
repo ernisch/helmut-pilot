@@ -83,12 +83,18 @@ test('failed tests never receive acceptance', () => withFixture(f => {
   f.options.tests = t => t.tests.map(x => ({ ...x, passed: false }));
   assert.equal(h.runTask(f.task, f.options).status, 'aborted-repair-limit'); assert.equal(calls, 5);
 }));
-test('Genuine open risk reaches Pro, survives a dropped executor hint and caps repairs', () => withFixture(f => {
+test('Genuine open risk reaches Pro, survives a failed repair and caps repairs', () => withFixture(f => {
   const risk = 'A required source-scope check is still missing';
   const reviewed = [];
+  let executions = 0;
   f.options.call = b => {
-    if (b.text.format.schema.properties.edits) return response(b, { risks: reviewed.length === 0 ? [risk] : [] });
     const { evidence } = JSON.parse(b.input.split('\n')[1]);
+    if (b.text.format.schema.properties.edits) {
+      executions++;
+      if (executions === 1) return response(b, { risks: [risk] });
+      assert.deepEqual(evidence.priorReview.risks, [risk]);
+      return response(b, { failed: executions === 2 });
+    }
     assert.deepEqual(evidence.tests, f.options.tests(f.task));
     if (reviewed.length === 0) assert.deepEqual(evidence.executorRisks, [risk]);
     else {
@@ -100,8 +106,9 @@ test('Genuine open risk reaches Pro, survives a dropped executor hint and caps r
   };
   const r = h.runTask(f.task, f.options);
   assert.equal(r.status, 'aborted-repair-limit');
-  assert.equal(r.calls, 10);
-  assert.deepEqual(reviewed, Array(5).fill('deepseek-v4-pro'));
+  assert.equal(executions, 5);
+  assert.equal(r.calls, 9);
+  assert.deepEqual(reviewed, Array(4).fill('deepseek-v4-pro'));
 }));
 test('transport UNKNOWN stops immediately and cannot be resumed under new id', () => withFixture(f => {
   let calls = 0; f.options.call = (_body, dispatch) => {

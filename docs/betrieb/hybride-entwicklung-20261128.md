@@ -159,7 +159,8 @@ Pro-Reparaturen; bei komplexem Pro-Start Erstimplementierung plus zwei Reparatur
 Bei gruenem Ausfuehrerstatus, gruenen Kriterien und Hosttests sowie leeren
 `errors` geht die Fassung direkt in einen neuen Pro-Abnahmekontext. Dieser
 prueft die Ausfuehrerhinweise, Hostquittungen und gegebenenfalls die offenen
-Befunde der vorigen Abnahme eigenstaendig. Geloeste Befunde und allgemeine
+Befunde der vorigen Abnahme eigenstaendig. Solche Befunde bleiben auch fuer
+jeden weiteren Reparatur-Ausfuehrer sichtbar. Geloeste Befunde und allgemeine
 Hinweise verhindern die Abnahme nicht. Abgelehnte Abnahme verbraucht den
 verbleibenden Reparaturpfad. Nach erschoepftem Pfad endet die Aufgabe mit
 Test- und Fehlerursachen.
