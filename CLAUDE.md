@@ -100,6 +100,12 @@ reversibel und eindeutig sinnvoll ist.
 
 ## 6 · Branches, Tests, Pull Requests, Review
 
+Entwicklungsdelegation folgt dem Hybridauftrag in `AGENTS.md` und
+[`hybride-entwicklung-20261128.md`](docs/betrieb/hybride-entwicklung-20261128.md).
+Nur das neue Aktivierungstor darf DeepSeek freischalten; kein globaler Routerwechsel
+waehrend paralleler Arbeit. Production- und Testschutz bleiben unveraendert.
+
+
 Eigener Branch und PR, nie direkt auf `main`. Vollautomatischer Push/Merge und
 Nachkontrolle richten sich ausschliesslich nach der Dauerfreigabe in `AGENTS.md`.
 PR-Text nennt Problem/Aenderung, echte Pruefergebnisse, Risiko, Rueckweg und Umfang.

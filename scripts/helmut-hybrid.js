@@ -1,0 +1,411 @@
+#!/usr/bin/env node
+'use strict';
+
+// Development only. Workers have no tools; this coordinator owns every transition.
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
+const cp = require('child_process');
+const router = require('./deepseek-cloud-router');
+const ROOT = path.resolve(__dirname, '..');
+const STATE = path.join(os.homedir(), '.codex-deepseek/helmut-hybrid');
+const ORCHESTRATOR = 'gpt-6.2-sol';
+const REQUIRED = ['Syntax + Offline-Suiten', 'Browser-/Mobile-Smoke (Chromium)'];
+const INTEGRATION_FILES = ['scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py', 'scripts/hybrid/test-sandbox.sb'];
+const CONTROL = [...INTEGRATION_FILES, 'scripts/hybrid/openai-usage.js', 'scripts/deepseek-cloud-router.js', 'scripts/lokal.js', 'scripts/lokaler-netzschutz.js'];
+const hash = v => crypto.createHash('sha256').update(v).digest('hex');
+const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
+const must = (ok, message) => { if (!ok) throw new Error(message); };
+const safeID = v => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(v);
+
+function write(p, value) {
+  const tmp = p + '.' + crypto.randomUUID() + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+  fs.renameSync(tmp, p);
+}
+function privateDir(p) {
+  fs.mkdirSync(p, { recursive: true, mode: 0o700 });
+  must(fs.realpathSync(p) === path.resolve(p) && (fs.statSync(p).mode & 0o077) === 0, 'state-directory-not-private');
+}
+function git(args, root = ROOT) {
+  return cp.execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 }).trimEnd();
+}
+function mode(state = STATE) {
+  const p = path.join(state, 'mode.json');
+  return fs.existsSync(p) ? json(p) : { mode: 'openai', activated: false };
+}
+function controlHash(root = ROOT) {
+  return hash(CONTROL.map(p => p + ':' + hash(fs.readFileSync(path.join(root, p)))).join('\n'));
+}
+function globalLock(state) {
+  privateDir(state);
+  const lock = path.join(state, 'dispatch.lock');
+  fs.mkdirSync(lock, { mode: 0o700 });
+  return () => fs.rmdirSync(lock);
+}
+function snapshot(root) {
+  return { head: git(['rev-parse', 'HEAD'], root),
+    status: git(['status', '--porcelain=v1', '--untracked-files=all', '--ignored'], root),
+    diff: hash(git(['diff', 'HEAD', '--binary'], root)),
+    index: git(['write-tree'], root) };
+}
+function secretCheck(text) {
+  // Defense in depth. Classification of approved source is mandatory; no DLP guarantee.
+  must(!/-----BEGIN .*PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{20,}\.)|\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|(?:api[_-]?key|password|secret|token)\s*[=:]\s*["'](?!\$|process\.env)[A-Za-z0-9_+/=-]{16,}/i.test(text), 'sensitive-content-denied');
+}
+function file(root, rel) {
+  must(typeof rel === 'string' && /^(?:lib|scripts|docs)\/[a-zA-Z0-9_./-]+\.(?:js|json|md|py|sql)$/.test(rel), 'source-path-denied');
+  must(rel.split('/').every(Boolean) && path.posix.normalize(rel) === rel, 'noncanonical-source-path-denied');
+  must(!rel.split('/').some(x => x === '..' || x.startsWith('.')) &&
+    !/(?:^|\/)(?:archive|backups|production|private|fixtures|migrations)(?:\/|$)|(?:secret|credential|\.env|customer|mandantendaten)/i.test(rel), 'private-or-protected-path-denied');
+  const abs = path.join(root, rel);
+  must(fs.realpathSync(abs) === abs && fs.statSync(abs).isFile(), 'symlink-or-non-file-denied');
+  git(['ls-files', '--error-unmatch', '--', rel], root);
+  const content = fs.readFileSync(abs, 'utf8');
+  must(Buffer.byteLength(content) <= 50000 && !content.includes('\0'), 'source-size-or-binary');
+  secretCheck(content);
+  return { abs, label: rel, content, sha256: hash(content), editable: false };
+}
+function manifest(task, root) {
+  must(safeID(task.id) && typeof task.goal === 'string' && task.goal.length > 0 && task.goal.length <= 4000, 'task-invalid');
+  must(task.classification === 'reviewed-development-code-no-personal-data', 'classification-required');
+  must(Array.isArray(task.acceptance) && task.acceptance.length > 0 && task.acceptance.length <= 12 &&
+    task.acceptance.every(x => typeof x === 'string' && x.length > 0 && x.length <= 300), 'acceptance-required');
+  must(['standard', 'complex'].includes(task.complexity), 'complexity-required');
+  must(task.parent_task == null && task.agent_role === 'orchestrator', 'only-orchestrator-no-recursion');
+  must(Array.isArray(task.files) && task.files.length > 0 && task.files.length <= 12, 'files-required');
+  must(new Set(task.files.map(x => x.path)).size === task.files.length, 'duplicate-file');
+  const sources = task.files.map(x => {
+    must(typeof x.editable === 'boolean' && /^[a-f0-9]{64}$/.test(x.sha256), 'file-manifest-invalid');
+    must(!x.editable || !CONTROL.includes(x.path), 'worker-control-edit-denied');
+    must(!x.editable || !/^(?:scripts\/(?:hybrid\/|helmut-hybrid|deepseek-cloud|lokal|ci-|bereichsauswahl|run-offline)|AGENTS|CLAUDE)/.test(x.path), 'worker-control-edit-denied');
+    const s = file(root, x.path);
+    must(s.sha256 === x.sha256, 'manifest-hash-drift');
+    return { ...s, editable: x.editable };
+  });
+  must(sources.reduce((n, s) => n + s.content.length, 0) <= 100000, 'context-bound');
+  secretCheck(task.goal + JSON.stringify(task.acceptance));
+  must(Array.isArray(task.tests) && task.tests.length > 0 && task.tests.length <= 8, 'tests-required');
+  for (const t of task.tests) {
+    must(safeID(t.id) && /^scripts\/[a-z0-9-]+-test\.js$/.test(t.path), 'test-command-denied');
+    must(!/(500|mock100|production|live|connectivity|hybrid)/i.test(t.path), 'test-scope-denied');
+    const s = file(root, t.path);
+    must(s.sha256 === t.sha256 && !sources.some(x => x.label === t.path && x.editable), 'test-must-be-fixed');
+    if (!sources.some(x => x.label === t.path)) sources.push(s);
+  }
+  must(new Set(task.tests.map(x => x.id)).size === task.tests.length, 'duplicate-test');
+  must(sources.reduce((n, s) => n + s.content.length, 0) <= 100000, 'context-bound');
+  return sources;
+}
+function session(log, root) {
+  const base = path.join(os.homedir(), '.codex/sessions') + path.sep;
+  must(typeof log === 'string' && fs.realpathSync(log).startsWith(base), 'session-evidence-required');
+  let context, usage, meta, lastTask;
+  for (const line of fs.readFileSync(log, 'utf8').trim().split('\n')) {
+    const x = JSON.parse(line);
+    if (x.type === 'session_meta') meta = x.payload;
+    if (x.type === 'turn_context') context = x.payload;
+    if (x.type === 'event_msg' && ['task_started', 'task_complete', 'turn_aborted'].includes(x.payload.type)) lastTask = x.payload;
+    if (x.type === 'event_msg' && x.payload.type === 'token_count') usage = x.payload.info?.total_token_usage;
+  }
+  must(context?.model === ORCHESTRATOR && ['medium', 'high'].includes(context.effort), 'orchestrator-model-or-effort-mismatch');
+  must(process.env.CODEX_THREAD_ID && meta?.id === process.env.CODEX_THREAD_ID && lastTask?.type === 'task_started', 'current-active-session-required');
+  // The orchestrator may own a separate task worktree, but its session must belong
+  // to this exact repository, not an unrelated active chat on the same model.
+  if (root) {
+    const common = p => fs.realpathSync(path.resolve(p, git(['rev-parse', '--git-common-dir'], p)));
+    must(common(context.cwd) === common(root), 'session-repository-mismatch');
+  }
+  return { model: context.model, effort: context.effort, tokens: usage || null, openai_credits: null,
+    credit_status: 'not-exposed-by-local-token-telemetry' };
+}
+function provider(action, body) {
+  const env = {};
+  for (const k of ['PATH', 'HOME', 'USER', 'LANG', 'TMPDIR', 'DEEPSEEK_API_KEY', 'CODEX_THREAD_ID']) if (process.env[k]) env[k] = process.env[k];
+  const r = cp.spawnSync('python3', [path.join(__dirname, 'hybrid/provider.py'), action], {
+    input: body ? JSON.stringify(body) : '', encoding: 'utf8', env,
+    timeout: 160000, maxBuffer: 9 * 1024 * 1024, cwd: ROOT,
+  });
+  if (action === 'call' && (r.error || !r.stdout)) {
+    const receipt = path.join(STATE, 'transport-' + body.ticket + '.json');
+    return { ...(fs.existsSync(receipt) ? json(receipt) : { status: 'unknown-before-receipt' }), error: 'transport-timeout' };
+  }
+  must(!r.error && r.stdout, 'provider-blocked-or-unknown-no-retry');
+  const result = JSON.parse(r.stdout);
+  must(r.status === 0 || result.error && result.status, 'provider-blocked-or-unknown-no-retry');
+  return result;
+}
+function liveCall(body, dispatch) {
+  const ticket = crypto.randomUUID();
+  write(path.join(STATE, 'ticket-' + ticket + '.json'), {
+    ...dispatch, request_sha256: hash(JSON.stringify(body)), created: Date.now(),
+  });
+  const result = provider('call', { ticket, body_json: JSON.stringify(body) });
+  dispatch.account({ model: body.model, usage: result.response?.usage || null,
+    cost_micro_usd: result.cost_micro_usd ?? null, budget_request: result.budget_request || null,
+    transport_status: result.status || 'settled' });
+  must(!result.error, 'provider-' + result.status + '-no-retry');
+  const response = result.response;
+  const parsed = router.parseCurlResponse(JSON.stringify(response) + '\n__HELMUT_HTTP_STATUS__:200');
+  return { ...parsed, cost_micro_usd: result.cost_micro_usd, budget_request: result.budget_request };
+}
+function testRun(task, root) {
+  must(process.platform === 'darwin' && fs.existsSync('/usr/bin/sandbox-exec'), 'native-test-sandbox-required');
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'helmut-test-home-')));
+  try {
+  return task.tests.map(t => {
+    must(file(root, t.path).sha256 === t.sha256, 'test-input-drift');
+    const r = cp.spawnSync('/usr/bin/sandbox-exec', ['-f', path.join(__dirname, 'hybrid/test-sandbox.sb'),
+      '-D', 'REPO=' + fs.realpathSync(root), '-D', 'TEMPDIR=' + temp,
+      '-D', 'NODE=' + fs.realpathSync(process.execPath),
+      process.execPath, 'scripts/lokal.js', '--', process.execPath, t.path], {
+      cwd: root, encoding: 'utf8', timeout: 60000, maxBuffer: 1024 * 1024,
+      env: { PATH: path.dirname(process.execPath), HOME: temp, TMPDIR: temp, NODE_OPTIONS: '', HELMUT_AGENT_ROLE: 'test-runner' },
+    });
+    return { id: t.id, path: t.path, sha256: t.sha256, passed: !r.error && r.status === 0,
+      exit: r.status, output_sha256: hash((r.stdout || '') + (r.stderr || '')),
+      error: r.error?.code || null };
+  });
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+}
+function auditPayload(payload, task) {
+  router.validateSummary(payload.summary);
+  must(JSON.stringify(payload.summary).length <= 2000, 'report-too-large');
+  must(Array.isArray(payload.acceptance) && payload.acceptance.length === task.acceptance.length &&
+    payload.acceptance.every((x, i) => x.id === i && typeof x.met === 'boolean' &&
+      typeof x.evidence === 'string' && x.evidence.length <= 240), 'acceptance-report-invalid');
+  must(Array.isArray(payload.errors) && payload.errors.length <= 6 && payload.errors.every(x => typeof x === 'string' && x.length <= 200), 'errors-report-invalid');
+  return payload;
+}
+function bodyFor(task, sources, family, review, evidence) {
+  const cfg = { model: router.MODELS[family], effort: 'high', mode: review ? 'read' : 'write', editFormat: 'replacements' };
+  const body = router.buildRequestBody(JSON.stringify({ goal: task.goal, acceptance: task.acceptance,
+    tests: task.tests.map(x => ({ id: x.id, path: x.path })), evidence }), cfg,
+    sources.map(s => ({ ...s, editable: review ? false : s.editable })));
+  body.instructions += '\nOnly the orchestrator may initiate tasks. No tools, agents or external actions. ' +
+    'Return acceptance as [{id: zero-based criterion index, met: boolean, evidence: short text}], and errors: [open errors]. ' +
+    (review ? 'Independent acceptance context. You did not implement the work. Inspect supplied final sources and host test receipts. Fail on unmet criteria or security risks.' :
+      'Implement the bounded task. Test results supplied by the host are evidence; never claim to have executed tests yourself.');
+  const schema = body.text.format.schema;
+  schema.required.push('acceptance', 'errors');
+  schema.properties.acceptance = { type: 'array', items: { type: 'object', additionalProperties: false,
+    required: ['id', 'met', 'evidence'], properties: { id: { type: 'integer' }, met: { type: 'boolean' }, evidence: { type: 'string', maxLength: 240 } } } };
+  schema.properties.errors = { type: 'array', maxItems: 6, items: { type: 'string', maxLength: 200 } };
+  return body;
+}
+function runTask(task, opts = {}) {
+  const root = opts.root || ROOT, state = opts.state || STATE;
+  must(!process.env.HELMUT_AGENT_ROLE || process.env.HELMUT_AGENT_ROLE === 'orchestrator', 'nested-agent-denied');
+  must(mode(state).mode === 'hybrid', 'hybrid-not-activated');
+  const simulated = Boolean(opts.call && opts.tests);
+  const orchestrator = simulated ? opts.session : session(task.session_log, root);
+  must(orchestrator.model === ORCHESTRATOR && ['medium', 'high'].includes(orchestrator.effort), 'orchestrator-mismatch');
+  must(git(['symbolic-ref', '--short', 'HEAD'], root).startsWith('codex/'), 'isolated-branch-required');
+  must(!snapshot(root).status, 'clean-worktree-required');
+  const activated = mode(state);
+  if (!simulated) {
+    must(controlHash(root) === activated.control_sha256, 'activated-control-drift');
+    git(['merge-base', '--is-ancestor', activated.integrated_head, 'HEAD'], root);
+  }
+  let sources = manifest(task, root);
+  privateDir(state);
+  const lock = path.join(state, 'dispatch.lock');
+  // One owner across all worktrees. Crash leaves the lock; no automatic stale takeover.
+  fs.mkdirSync(lock, { mode: 0o700 });
+  let recordPath, record;
+  try {
+    must(mode(state).mode === 'hybrid' && mode(state).generation === activated.generation, 'mode-changed-before-dispatch');
+    must(!snapshot(root).status && sources.every(s => file(root, s.label).sha256 === s.sha256), 'post-lock-input-drift');
+    recordPath = path.join(state, task.id + '.json');
+    must(!fs.existsSync(recordPath), 'duplicate-task-denied');
+    const fingerprint = hash(JSON.stringify({ goal: task.goal, acceptance: task.acceptance,
+      files: task.files.map(x => x.path).sort() }));
+    const claim = path.join(state, 'claim-' + fingerprint);
+    fs.writeFileSync(claim, task.id, { flag: 'wx', mode: 0o600 });
+    record = { id: task.id, fingerprint, head: git(['rev-parse', 'HEAD'], root), state: 'running',
+      orchestrator, events: [], status: 'unknown', started: new Date().toISOString() };
+    write(recordPath, record);
+    const call = opts.call || liveCall, tests = opts.tests || testRun;
+    const families = task.complexity === 'complex' ? ['pro', 'pro', 'pro'] : ['flash', 'flash', 'flash', 'pro', 'pro'];
+    // First call is implementation. At most two Flash repairs and two Pro repairs.
+    let evidence = null;
+    for (let i = 0; i < families.length; i++) {
+      const family = families[i];
+      const event = { role: 'executor', context: crypto.randomUUID(), model: router.MODELS[family],
+        usage: null, cost_micro_usd: null, budget_request: null, transport_status: 'not-dispatched' };
+      record.events.push(event); write(recordPath, record);
+      const dispatch = { task_id: task.id, generation: activated.generation, root, session_log: task.session_log,
+        record: recordPath, context: event.context,
+        account: receipt => { Object.assign(event, receipt); write(recordPath, record); } };
+      const response = call(bodyFor(task, sources, family, false, evidence), dispatch);
+      Object.assign(event, { usage: response.usage, cost_micro_usd: response.cost_micro_usd ?? event.cost_micro_usd,
+        budget_request: response.budget_request || event.budget_request });
+      must(response.model === router.MODELS[family], 'executor-model-mismatch');
+      const payload = auditPayload(response.payload, task);
+      must(payload.summary.status === 'ok' || !(payload.edits || []).length, 'non-ok-edits-denied');
+      const prepared = router.prepareEdits(payload.edits || [], sources, root, 'replacements');
+      for (const edit of prepared) {
+        secretCheck(edit.content);
+        must(file(root, edit.source.label).sha256 === edit.source.sha256, 'prewrite-drift');
+      }
+      router.applyEdits(prepared);
+      const hostTests = tests(task, root);
+      const expected = new Map(sources.map(s => [s.label, prepared.find(e => e.source.label === s.label)?.content ?? s.content]));
+      sources = sources.map(s => {
+        const current = file(root, s.label);
+        must(current.content === expected.get(s.label), 'test-or-parallel-source-drift');
+        return { ...current, editable: s.editable };
+      });
+      const changed = git(['diff', '--name-only'], root).split('\n').filter(Boolean);
+      must(changed.every(p => sources.some(s => s.label === p && s.editable)), 'out-of-scope-change');
+      const finalSnapshot = snapshot(root);
+      must(finalSnapshot.head === record.head && finalSnapshot.index === git(['rev-parse', 'HEAD^{tree}'], root) &&
+        finalSnapshot.status.split('\n').filter(Boolean).every(l => l.startsWith(' M ') &&
+          sources.some(s => s.editable && l.slice(3) === s.label)), 'complete-snapshot-out-of-scope');
+      for (const t of task.tests) must(file(root, t.path).sha256 === t.sha256, 'test-input-drift-after-run');
+      event.files = prepared.map(x => x.source.label); event.tests = hostTests;
+      event.summary = router.compactSummary(payload.summary).summary;
+      event.errors = payload.errors; write(recordPath, record);
+      const green = hostTests.length === task.tests.length && hostTests.every(t => t.passed) &&
+        payload.summary.status === 'ok' && !payload.errors.length && !payload.summary.risks.length && payload.acceptance.every(x => x.met);
+      if (green) {
+        // New stateless API call, with neither prior response ID nor executor conversation.
+        const reviewer = { role: 'reviewer', context: crypto.randomUUID(), model: router.MODELS.pro,
+          usage: null, cost_micro_usd: null, budget_request: null, transport_status: 'not-dispatched' };
+        record.events.push(reviewer); write(recordPath, record);
+        const reviewed = call(bodyFor(task, sources, 'pro', true, { tests: hostTests, files: changed }), {
+          ...dispatch, context: reviewer.context,
+          account: receipt => { Object.assign(reviewer, receipt); write(recordPath, record); },
+        });
+        Object.assign(reviewer, { usage: reviewed.usage, cost_micro_usd: reviewed.cost_micro_usd ?? reviewer.cost_micro_usd,
+          budget_request: reviewed.budget_request || reviewer.budget_request }); write(recordPath, record);
+        must(reviewed.model === router.MODELS.pro, 'reviewer-model-mismatch');
+        const review = auditPayload(reviewed.payload, task);
+        must(!review.edits?.length, 'reviewer-write-denied');
+        record.review = review;
+        const unchanged = sources.every(s => file(root, s.label).sha256 === s.sha256);
+        must(unchanged && JSON.stringify(snapshot(root)) === JSON.stringify(finalSnapshot), 'review-input-drift');
+        if (review.summary.status === 'ok' && !review.errors.length && !review.summary.risks.length && review.acceptance.every(x => x.met)) {
+          record.status = 'accepted'; break;
+        }
+        evidence = { tests: hostTests, review: router.compactSummary(review.summary).summary,
+          errors: review.errors, acceptance: review.acceptance };
+      } else evidence = { tests: hostTests, errors: payload.errors, acceptance: payload.acceptance };
+    }
+    if (record.status !== 'accepted') record.status = 'aborted-repair-limit';
+    record.cause_analysis = record.status === 'accepted' ? null : evidence;
+    record.state = 'closed'; record.finished = new Date().toISOString(); write(recordPath, record);
+    if (!simulated && record.status === 'accepted') {
+      write(path.join(state, 'mode.json'), { ...mode(state), live_delegation_verified: true, last_receipt: recordPath });
+    }
+    return { id: task.id, status: record.status, calls: record.events.length,
+      deepseek_micro_usd: record.events.every(e => Number.isSafeInteger(e.cost_micro_usd))
+        ? record.events.reduce((n, e) => n + e.cost_micro_usd, 0) : null,
+      openai_credits: null, receipt: recordPath, activation: 'hybrid' };
+  } catch (error) {
+    if (record) {
+      const transport = record.events.at(-1)?.transport_status;
+      record.state = 'closed'; record.status = transport === 'settled' ? 'blocked-provider-result-no-retry'
+        : ['not-dispatched', 'released-before-dispatch'].includes(transport) ? 'blocked-before-dispatch' : 'blocked-unknown-no-retry';
+      record.cause = error.message;
+      write(recordPath, record);
+    }
+    throw error;
+  } finally {
+    fs.rmdirSync(lock); // Only the current owner releases its lock; never another process.
+  }
+}
+function sprintComplete(log) {
+  must(typeof log === 'string' && fs.realpathSync(log).startsWith(path.join(os.homedir(), '.codex/sessions') + path.sep), 'sprint-log-required');
+  let meta, last;
+  for (const line of fs.readFileSync(log, 'utf8').trim().split('\n')) {
+    const e = JSON.parse(line);
+    if (e.type === 'session_meta') meta = e.payload;
+    if (e.type === 'event_msg' && ['task_started', 'task_complete', 'turn_aborted'].includes(e.payload.type)) last = e.payload;
+  }
+  must(meta?.id === '01a22334-906a-7e42-83cc-6d4e9629d5a5' && last?.type === 'task_complete', 'sprint-log-not-completed');
+}
+function activate(evidence, state = STATE) {
+  must(!process.env.HELMUT_AGENT_ROLE, 'worker-activation-denied');
+  const poll = evidence.sprint?.polls?.[0];
+  must(poll?.thread?.id === '01a22334-906a-7e42-83cc-6d4e9629d5a5' &&
+    poll.thread.status.type === 'idle' && poll.latestTurn?.status === 'completed', 'sprint-not-completed');
+  must(Date.now() - Date.parse(evidence.observed_at) >= 0 && Date.now() - Date.parse(evidence.observed_at) < 300000, 'sprint-evidence-stale');
+  sprintComplete(evidence.sprint_log);
+  session(evidence.session_log, ROOT);
+  const release = globalLock(state);
+  try {
+  must(!git(['status', '--porcelain', '--untracked-files=all']), 'activation-worktree-dirty');
+  const head = git(['rev-parse', 'HEAD']);
+  must(head === git(['rev-parse', 'origin/main']) &&
+    head === git(['ls-remote', 'origin', 'refs/heads/main']).split(/\s/)[0], 'activation-needs-current-main');
+  must(Number.isSafeInteger(evidence.pr) && evidence.pr > 0, 'pr-required');
+  const pr = JSON.parse(cp.execFileSync('gh', ['pr', 'view', String(evidence.pr), '--repo', 'ernisch/helmut-pilot',
+    '--json', 'state,headRefOid,mergeCommit,statusCheckRollup'], { encoding: 'utf8', timeout: 20000 }));
+  must(pr.state === 'MERGED' && pr.mergeCommit?.oid, 'integration-not-merged');
+  git(['merge-base', '--is-ancestor', pr.mergeCommit.oid, head]);
+  const runs = JSON.parse(cp.execFileSync('gh', ['run', 'list', '--repo', 'ernisch/helmut-pilot',
+    '--workflow', 'ci.yml', '--commit', pr.headRefOid, '--event', 'pull_request', '--limit', '20',
+    '--json', 'databaseId,headSha,conclusion,status,event'], { encoding: 'utf8', timeout: 20000 }));
+  const run = runs.find(r => r.headSha === pr.headRefOid && r.event === 'pull_request' && r.status === 'completed' && r.conclusion === 'success');
+  must(run, 'canonical-ci-run-required');
+  const jobs = JSON.parse(cp.execFileSync('gh', ['run', 'view', String(run.databaseId), '--repo', 'ernisch/helmut-pilot',
+    '--json', 'jobs'], { encoding: 'utf8', timeout: 20000 })).jobs;
+  must(REQUIRED.every(name => jobs.some(j => j.name === name && j.status === 'completed' && j.conclusion === 'success')), 'canonical-ci-jobs-required');
+  for (const name of REQUIRED) must(pr.statusCheckRollup.some(c => c.name === name && c.status === 'COMPLETED' && c.conclusion === 'SUCCESS'), 'required-ci-not-green:' + name);
+  must(pr.statusCheckRollup.every(c => c.state ? c.state === 'SUCCESS' :
+    c.status === 'COMPLETED' && ['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion)), 'open-or-failed-pr-check');
+  const changed = cp.execFileSync('gh', ['pr', 'diff', String(evidence.pr), '--repo', 'ernisch/helmut-pilot', '--name-only'], { encoding: 'utf8', timeout: 20000 }).trim().split('\n');
+  must(INTEGRATION_FILES.every(p => changed.includes(p)), 'not-the-hybrid-integration-pr');
+  for (const p of CONTROL) must(hash(cp.execFileSync('git', ['show', pr.headRefOid + ':' + p], { cwd: ROOT })) === hash(fs.readFileSync(path.join(ROOT, p))), 'reviewed-code-drift');
+  must(evidence.independent_review?.head === pr.headRefOid && evidence.independent_review.status === 'accepted' &&
+    typeof evidence.independent_review.context === 'string' && evidence.independent_review.context.length > 8 &&
+    typeof evidence.executor_context === 'string' && evidence.executor_context === process.env.CODEX_THREAD_ID &&
+    evidence.independent_review.context !== evidence.executor_context &&
+    evidence.independent_review.control_sha256 === controlHash(), 'independent-review-required');
+  const available = provider('models').models;
+  must(Object.values(router.MODELS).every(id => available.some(m => m.id === id && m.effort?.supported_levels?.includes('high'))), 'live-models-unavailable');
+  sprintComplete(evidence.sprint_log);
+  privateDir(state);
+  const result = { mode: 'hybrid', activated: true, integrated_head: head, pr: evidence.pr,
+    generation: crypto.randomUUID(), control_sha256: controlHash(),
+    activated_at: new Date().toISOString(), model_catalog: available, live_delegation_verified: false };
+  write(path.join(state, 'mode.json'), result); return result;
+  } finally { release(); }
+}
+function main(argv) {
+  const [action, argument, sessionLog] = argv;
+  if (action === 'usage') {
+    must(safeID(argument) && sessionLog && fs.realpathSync(sessionLog).startsWith(path.join(os.homedir(), '.codex/sessions') + path.sep), 'usage-task-session-required');
+    session(sessionLog, ROOT);
+    const release = globalLock(STATE);
+    try {
+      const usagePath = path.join(STATE, 'openai-usage.json');
+      const ledger = fs.existsSync(usagePath) ? json(usagePath) : { checkpoints: {}, events: [] };
+      const { measure, checkpoint } = require('./hybrid/openai-usage');
+      const whole = measure(sessionLog);
+      const usage = checkpoint(sessionLog, ledger.checkpoints[whole.session], argument);
+      ledger.checkpoints[whole.session] = { ...usage.checkpoint, task: argument };
+      const event = { task: argument, role: 'orchestrator', observed_at: new Date().toISOString(), ...usage };
+      ledger.events.push(event); write(usagePath, ledger); return event;
+    } finally { release(); }
+  }
+  if (action === 'status') return { ...mode(), orchestrator_required: ORCHESTRATOR, credit_balance: 'unverified', root: ROOT };
+  if (action === 'openai') {
+    const release = globalLock(STATE);
+    try { write(path.join(STATE, 'mode.json'), { mode: 'openai', activated: false, generation: crypto.randomUUID() }); }
+    finally { release(); }
+    return { mode: 'openai', fallback: 'explicit-only', note: 'No new DeepSeek dispatch; no OpenAI API calls' };
+  }
+  if (action === 'models') return provider('models');
+  if (action === 'budget') return provider('status');
+  if (action === 'activate') return activate(json(argument));
+  if (action === 'run') return runTask(json(argument));
+  throw new Error('usage: helmut-hybrid.js status|openai|models|budget|activate <evidence.json>|run <task.json>');
+}
+if (require.main === module) {
+  try { process.stdout.write(JSON.stringify(main(process.argv.slice(2))) + '\n'); }
+  catch (e) { process.stderr.write('[helmut-hybrid] ' + e.message + '\n'); process.exitCode = 1; }
+}
+module.exports = { runTask, manifest, file, session, secretCheck, mode, activate, bodyFor, testRun, ORCHESTRATOR, ROOT };
