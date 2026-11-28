@@ -102,10 +102,12 @@ Aktivierung verlangt kumulativ:
    App-Quittung `wait_threads`, `idle` und `latestTurn.status:completed`, maximal
    fuenf Minuten alt, plus passender lokaler Original-Rollout mit letztem
    Lebenszyklusereignis `task_complete`, erneut vor dem Aktivierungsschreiben geprueft.
-2. Sauberen integrierten Code im aktuellen `origin/main`; konkrete eigene gemergte
-   Hybrid-PR mit allen Kontrolldateien, unveraenderten Inhalten vom geprueften
-   PR-Kopf und beiden abgeschlossenen erfolgreichen Pflichtchecks. Kein anderer
-   offener/roter PR-Check. Kein beliebiger historischer Merge als Ersatz.
+2. Sauberen integrierten Code im aktuellen `origin/main` und eine konkrete eigene
+   gemergte Hybrid-PR. Mindestens eine Hybrid-Kontrolldatei muss im PR-Diff und
+   in der Wirkung des Merge-Commits enthalten sein. Alle Kontrollinhalte
+   muessen bytegleich zum geprueften PR-Kopf sein. Beide Pflichtchecks muessen
+   am selben Kopf erfolgreich abgeschlossen sein, ohne offenen oder roten
+   PR-Check.
 3. Gebundenen unabhaengigen Reviewbeleg am exakten PR-Kopf und Kontrollcode-Hash,
    anderer Kontext als der aktive Orchestrator. Die initiale Einrichtung erfolgt
    vor Aktivierung mit OpenAI-Vorabreview; das ist kein behaupteter DeepSeek-Review.
@@ -154,9 +156,13 @@ Grenzen funktionieren; Netz-/DB-/Browsergesamttests werden nicht so delegiert.
 
 Erstimplementierung plus maximal zwei Flash-Reparaturen, danach maximal zwei
 Pro-Reparaturen; bei komplexem Pro-Start Erstimplementierung plus zwei Reparaturen.
-Jede fachlich gruene Fassung erhaelt einen neuen Pro-Abnahmekontext. Abgelehnte
-Abnahme verbraucht den verbleibenden Reparaturpfad. Nach erschoepftem Pfad endet die
-Aufgabe mit Test-/Fehlerursachen; kein weiterer Helfer wird automatisch gestartet.
+Bei gruenem Ausfuehrerstatus, gruenen Kriterien und Hosttests sowie leeren
+`errors` geht die Fassung direkt in einen neuen Pro-Abnahmekontext. Dieser
+prueft die Ausfuehrerhinweise, Hostquittungen und gegebenenfalls die offenen
+Befunde der vorigen Abnahme eigenstaendig. Geloeste Befunde und allgemeine
+Hinweise verhindern die Abnahme nicht. Abgelehnte Abnahme verbraucht den
+verbleibenden Reparaturpfad. Nach erschoepftem Pfad endet die Aufgabe mit
+Test- und Fehlerursachen.
 Technische Fehler/Timeout/UNKNOWN stoppen sofort ohne Providerretry.
 
 Globale Lease und persistente ID-/Inhaltsbindung sperren doppelte Auftraege und
@@ -198,23 +204,22 @@ Production-Umbau. Die Produktfertigstellung hat Vorrang vor Ausbau des Routers.
 
 ## Nachweisstand
 
-Isolierter Branch `codex/hybride-entwicklung-20261128`, Ausgang `cac061bf`.
-Initiale 13 Offlinegruppen gruen; unabhaengiger GPT-6.2-Sol-High-Vorabreview fand
-Luecken im Aktivierungstor, Testzugriff, Moduswechsel und Kostenjournal. Diese
-Erstbefunde bleiben erhalten und werden gezielt nachgeprueft. Der erweiterte
-Pruefstand und Integration werden erst nach echtem Nachweis hier ergaenzt.
+[PR #1377](https://github.com/ernisch/helmut-pilot/pull/1377) integrierte den
+Hybridrouter am 28.11.2026 als `dcb28229`. Der unabhaengige Vorabreview und beide
+[Pflichtchecks](https://github.com/ernisch/helmut-pilot/actions/runs/46190731706)
+waren am geprueften Kopf gruen. Lokal bestanden 18 Hybridgruppen einschliesslich
+nativer Sandboxprobe, sieben synthetische Transporttests und 31 Dateiroutertests.
 
-Vor Aktivierung: **keine echte Flash-/Pro-Delegation, keine DeepSeek-Kosten fuer
-Inferenz, kein erfolgreicher Live-/Eskalationsnachweis behauptet**. Rein lesende
-Modellmetadaten sind getrennt auszuweisen. `live_delegation_verified:false` bleibt
-bis zu einem echten abgenommenen Auftrag korrekt.
+Der erste echte synthetische Auftrag umfasste drei Flash-Aufrufe, eine
+Pro-Ausfuehrung und eine separate Pro-Abnahme. Flash aenderte den Export sofort
+korrekt, der unveraenderte Sandbox-Hosttest war gruen. Allgemeine Hinweise zur
+Hostausfuehrung, zum bereits korrekten Stand und zu hypothetischem SHA-Drift
+loesten dennoch drei weitere Ausfuehreraufrufe aus. Die Abnahme war gueltig,
+das Ziel des sofortigen Abschlusses blieb offen. Das Kostenbuch bestaetigte
+0,008153 USD ohne offene oder unbekannte Reservierungen. Die originale
+Aufgabenquittung bleibt ausserhalb von Git erhalten.
 
-Rein lesender Live-Modellkatalog am 28.11.2026 bestaetigt beide Kennungen und
-Denkstufe `high`; keine Inferenz dabei. Bestehendes DeepSeek-Tageskostenbuch:
-0 USD bestaetigt, 0 reserviert, 0 UNKNOWN; alter Tagesdeckel 10 USD unveraendert.
-Das ist keine zusaetzliche Kostenfreigabe oder neue Production-Grenze.
-
-Gezielter Endstand vor PR: 18/18 Hybridgruppen einschliesslich nativer
-Datei-/Shellschutzprobe und OpenAI-Baseline, 7/7 synthetische Transporttests,
-31/31 unveraenderte Dateiroutertests. Alle ueber `scripts/lokal.js`; keine Inferenz.
-Die grosse Pflichtabnahme folgt ausschliesslich ueber bestehende GitHub-CI.
+Der anschliessende OpenAI-Rueckweg sperrte den Versand vor jeder Inferenz.
+Nach erneuter Aktivierung beginnt jede Modusgeneration mit
+`live_delegation_verified:false`. Die fruehere angenommene Quittung bleibt
+gueltig fuer ihre Generation.
