@@ -139,6 +139,79 @@ async function check(name, run) { reset(); await run(); passed++; console.log("P
       await assert.rejects(storage.writeAuthStore({ users: [] }), { code: "AUTH_STORE_SNAPSHOT_MISSING" });
       assert.equal(calls.filter(c => c.method !== "GET").length, 0);
     });
+    await check("Pipeline-Fehler: CAS Konflikt bewahrt fremden Fehler und eigenen Beleg", async () => {
+      blob.systemErrors = [{ id: "peer" }];
+      blob.adminSettings = { existing: "preserve" };
+      const geld = JSON.stringify(blob.betriebskostenBudget);
+      peer = true;
+      const result = await storage.recordPipelineError({ process: "offline-cas", runId: "fehler-a",
+        sourceId: "quelle-a", error: new Error("409 duplicate key") });
+      assert.ok(result);
+      assert.equal(blob.systemErrors.length, 2);
+      assert.ok(blob.systemErrors.some(e => e.id === "peer"));
+      assert.equal(blob.systemErrors.find(e => e.id === result.id).count, 1);
+      assert.equal(JSON.stringify(blob.betriebskostenBudget), geld);
+      assert.deepEqual(blob.adminSettings, { existing: "preserve" });
+      assert.equal(blob.peerField, "preserved");
+      assert.equal(calls.filter(c => c.path.endsWith("helmut_auth_cas_patch_v1")).length, 2);
+    });
+    await check("Pipeline-Fehler: konkurrierende Dedupzaehlung erhaelt jeden Eingang und fremde Nutzung", async () => {
+      const entry = { process: "offline-dedup", sourceId: "quelle-a", error: new Error("timeout") };
+      const usageBefore = blob.llmUsage.length;
+      blob.adminSettings = { existing: "preserve" };
+      const first = await storage.recordPipelineError(entry);
+      const results = await Promise.all([
+        storage.recordPipelineError({ ...entry, runId: "fehler-b", retry: 1 }),
+        storage.recordPipelineError({ ...entry, runId: "fehler-c", retry: 2 }),
+        storage.recordLlmUsage({ callType: "test-kein-modellaufruf", model: "none", keinAufruf: true, success: false })
+      ]);
+      assert.ok(results.every(Boolean));
+      assert.equal(blob.systemErrors.length, 1);
+      assert.equal(blob.systemErrors[0].id, first.id);
+      assert.equal(blob.systemErrors[0].count, 3);
+      assert.equal(blob.systemErrors[0].retry, 2);
+      assert.equal(blob.llmUsage.length, usageBefore + 1);
+      assert.deepEqual(blob.adminSettings, { existing: "preserve" });
+    });
+    await check("Pipeline-Fehler: verlorene Schreibantwort bleibt unbekannt ohne Schreibretry", async () => {
+      loseReply = true;
+      const result = await storage.recordPipelineError({ process: "offline-unknown", error: new Error("timeout") });
+      assert.equal(result, null);
+      assert.equal(calls.filter(c => c.method !== "GET").length, 1);
+      assert.equal(blob.systemErrors.length, 1);
+      assert.equal(blob.systemErrors[0].count, 1);
+      const next = await storage.recordPipelineError({ process: "offline-danach", error: new Error("timeout") });
+      assert.ok(next);
+      assert.equal(blob.systemErrors.length, 2);
+    });
+    await check("Pipeline-Fehler: Rekursionsguard gilt bis zum letzten parallelen Sammler", async () => {
+      const transport = globalThis.fetch;
+      let release, entered, reads = 0;
+      const held = new Promise(resolve => { release = resolve; });
+      const waiting = new Promise(resolve => { entered = resolve; });
+      globalThis.fetch = async (url, options = {}) => {
+        if ((!options.method || options.method === "GET") && ++reads === 2) {
+          entered(); await held;
+        }
+        return transport(url, options);
+      };
+      let second;
+      try {
+        const first = storage.recordPipelineError({ process: "offline-guard-a", error: new Error("timeout") });
+        second = storage.recordPipelineError({ process: "offline-guard-b", error: new Error("timeout") });
+        assert.ok(await first);
+        await waiting;
+        const before = reads, original = new Error("permanenter synthetischer Speicherfehler");
+        await assert.rejects(storage.withStoreRetry(async () => { throw original; },
+          { label: "offline-guard-probe", allowReplay: false }), error => error === original);
+        assert.equal(reads, before, "Ein noch aktiver Sammler verhindert verschachtelte Fehleraufzeichnung");
+      } finally {
+        release();
+        if (second) await second;
+        globalThis.fetch = transport;
+      }
+      assert.equal(blob.systemErrors.length, 2);
+    });
     console.log(`${passed}/${passed} Auth-Feldpatchgruppen bestanden; kein Production-Funktionsnachweis.`);
   } finally { globalThis.fetch = originalFetch; }
 })().catch(error => { console.error(error); process.exitCode = 1; });
