@@ -95,6 +95,66 @@ Das Dashboard zeigt fuer15:38–16:52Berlin eine SEVERE-Speichercommitmentwarnun
 mehrere Detailgrafiken laden nicht. Das beweist keinen OOM-Ausloeser.
 Ursache der beiden Datenbankstarts und alter Laufabschluss bleiben UNKNOWN.
 
+## Kapazitaet und Supabase-Kostenschutz am28.11.
+
+Nach dem ausdruecklichen GO fuer gezielte Kapazitaetsanpassung wurde die aktuelle
+Last rein lesend geprueft. Um20:01Berlin bestanden0aktiveJobs/Locks/Slots und
+nur5Clientbackends bei60moeglichen Verbindungen. Die Abfragestatistik beginnt
+erst nach dem Neustart um16:49Berlin. Ihr teuerster Eintrag mit3Aufrufen,
+32,56Sekunden Gesamtzeit und rund363MiB temporaeren Schreibdaten ist serverseitig
+als BReg-DO/Snapshot erkannt; kein Beweis fuer einen regulaeren App-Engpass oder
+die vorherige Neustartursache. Der Auth-JSON misst6.495.029Bytes, gespeichert
+1.372.982Bytes; eine19MB-Behauptung ist nicht belegt. INFO-Indexhinweise fuehrten
+zu keiner pauschalen Migration, Pooler- oder Abfrageparameter-Aenderung.
+
+Genau ein bestaetigter Dashboardwechsel Micro1GB→Small2GB fuehrte zum erwarteten
+Projektneustart um20:04:58Berlin. Um20:05Berlin: Small aktiv, ACTIVE_HEALTHY,
+SQL lesbar und normaler KundenGET200 mit65Meldungen, weiter teilweise.
+Die tierabhaengigen Standardwerte sind jetzt90Verbindungen und512MB shared_buffers.
+Disk2GB/GP3, IOPS3000 und Throughput125 blieben erhalten. Kosten:0,01344→0,0206USD
+je Stunde; angezeigte Monatsdifferenz5,15USD zuzueglich anwendbarer Steuern.
+Unabhaengiger Sol/xhigh-Review PASS. Der beauftragte Neustart ist keine weitere
+ungeklaerte Stoerung; Ursache der zwei frueheren Starts bleibt bei TicketSU-573198 offen.
+
+Um20:10:47Berlin wurde ausschliesslich `HELMUT_MAX_LLM_CALLS_PER_DAY=100` auf120
+gesetzt und der regulaere Worker mit derselben Image-ID/Commit `2e39da61` neu
+erstellt. Vorher0Jobs/Locks/Slots, Datei-/Container-/Imagevorwerte gebunden,
+gegen bestehende Deploysperre serialisiert; verschluesselte ENV-Sicherung
+zurueckgelesen. Nativer lesender Kostenabgleich bestaetigte vorab sieben bereits
+ungeklaerte Bindungen ueber1,484USD und0moegliche Abrechnungen. Alle anderen
+Container-ENV-Werte sind exakt gleich; Worker meldet bereit. Um20:11Berlin:
+Kostenbuchhash `9bc11b14...` unveraendert,0aktiveJobs, globaler Tageszaehler100,
+sieben UNKNOWN unveraendert. Kein Zaehlerreset, `--once` oder manueller Modellstart.
+Operator-Syntax und unabhaengiger Delta-Review PASS; reine ENV-Aenderung ohne
+Runtimecode, deshalb keine Code-/DB-/Browser-Vollsuite wiederholt.
+
+Die drei Grenzen bleiben getrennt: maximal120Aufrufreservierungen,16Originale
+und1USD/UTC-Tag/30USDgesamt. Das Geldgate reserviert bei3000Ausgabetokens jeweils
+0,212USD vorab. Mehr erlaubte Aufrufe garantieren weder20weitere Analysen noch
+eine vollstaendige Ausgabe. Historische100-gebundene Einmaloperatoren bleiben
+unveraendert; insbesondere EU29 hat weiterhin seine eigene `globalUsed<100`-Wache.
+
+Der Betreiber begrenzt kuenftige Supabase-Rechnungen auf ungefaehr50EUR monatlich
+einschliesslich Steuern, ausschliesslich Supabase. Die offizielle Billing-UI
+bestaetigt den bereits eingeschalteten Spend Cap; er bleibt an. In dieser
+Organisation ist genau ein Projekt sichtbar. Die aktuelle Prognose fuer den
+6.Dezember lautet30,80USD inklusive4,92USD angezeigter Steuer. Neue Add-ons
+koennen dort bis zu einer Stunde fehlen; Small ist damit noch nicht sicher
+vollstaendig eingerechnet. Bei einem Projekt liegen Pro25USD plus Small rund15USD
+abzueglich10USD Compute-Gutschrift regulaer bei rund30USD vor Steuern.
+[Compute-Abrechnung](https://supabase.com/docs/guides/platform/manage-your-usage/compute).
+
+Der [Spend Cap](https://supabase.com/docs/guides/platform/cost-control) deckt
+benannte Verbrauchsarten, aber weder Compute noch bestimmte Add-ons. Er bietet
+keinen frei einstellbaren50EUR-Rechnungshardcap. Die verbindliche
+[Kostenregel](../../AGENTS.md#supabase-kostengrenze-vom-28112026) sperrt deshalb
+weitere kostensteigernde Aktionen bei unbekanntem oder drohend ueber50EUR
+liegendem Betrag; keine groesseren Instanzen, neuen kostenpflichtigen Projekte,
+Branches oder Add-ons aus allgemeinem Fortsetzungs-GO ableiten. Diese Regel und
+der aktive Spend Cap sind keine garantierte Euro-Endrechnung und keine
+automatische Betriebsabschaltung. Anbieterabrechnung und Wechselkurs bleiben
+zu beruecksichtigen. Keine zusaetzliche Infrastruktur oder neue Kostenautomatik.
+
 ## Enger Table-Herausgebername
 
 Das belegte Paar unterscheidet `Table.Media` und `Table.Briefings` bei gleicher
@@ -211,16 +271,18 @@ unter exakt quittiertem Nachzustand. Bei FAIL/UNKNOWN sofort stoppen, nicht wied
 
 ## Grenzen und noch erforderlicher Produktionsnachweis
 
-Unveränderte Betriebsgrenzen:1USD/UTC-Tag,30USDkumulativ,100Hetzner-Aufrufe,
-Reserve0 auf Hetzner,16Originale. Die frische Vercel-Projektprüfung zeigt
+Geld-/Originalgrenzen bleiben1USD/UTC-Tag,30USDkumulativ und16Originale.
+Hetzner hat seit20:10Berlin120statt100Aufrufe, weiterhin Reserve0; Belege oben.
+Die vorherige Vercel-Projektpruefung zeigt
 2416Aufrufe/702Reserve bei16Originalen. Die ursprünglichen Freigaben bezeichnen
 die100Aufrufe ausdrücklich als Hetzner-Grenze; sie belegen keine entsprechende
 Vercel-Vorgabe. Unterschiedliche Appwerte allein sind kein nachgewiesener
 Produktionsfehler und keine Erlaubnis zur Änderung. Projektkonfiguration ist
 auch kein neuer Runtimebeleg. Die neu vorbereitete Vorflugannahme wurde daher
-auf ihren belegten Umfang berichtigt; keine Produktionsvariable wird verändert
+auf ihren belegten Umfang berichtigt; bei dieser damaligen Vorflugberichtigung
+wurde keine Produktionsvariable veraendert
 und kein systemweiter100er-Deckel behauptet. Native1/30USD-Buchwachen und der
-100er-Gegenwert im aktuellen Queuevorflug bleiben unverändert.
+100er-Gegenwert der historischen Einmaloperatoren bleiben unveraendert.
 Sieben ungeklärte Geldbindungen mit1,484USD bleiben geschützt. Die sechs aktuell
 noch im Eigentümerfilter stehenden abgelaufenen CAS-Zeilen sind eine andere Menge;
 sie werden exakt gebunden und nicht bereinigt. Der siebte frühere CAS steht jetzt
