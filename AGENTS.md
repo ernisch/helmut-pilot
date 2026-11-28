@@ -360,8 +360,9 @@ Keine Production-, Profil-, Migrations-, Cron-, Env-, Azure-, Budget-, Nachricht
 Ressourcen-, Git- oder Freigabeaktionen durch DeepSeek. Keine eigenen Shelltests oder
 erfundenen Testergebnisse. Sichtbare Rueckgabe etwa 2000 Zeichen: hoechstens vier
 Befunde, Dateien, Tests als `not run`, Risiken, ein naechster Schritt. Flash High fuer
-Routine, Pro High fuer schwierige abgegrenzte Probleme; keine automatische Eskalation
-oder Wiederholung. **Dieser Abschnitt umgeht das Hybrid-Aktivierungstor nicht.**
+Routine, Pro High fuer schwierige abgegrenzte Probleme. Der Dateirouter startet
+selbst keine Folgeaufrufe; nur der Orchestrator steuert die oben begrenzte
+Hybrid-Reparaturfolge. Bei UNKNOWN keine automatische Wiederholung. **Dieser Abschnitt umgeht das Hybrid-Aktivierungstor nicht.**
 
 ## Grundregel
 
