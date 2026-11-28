@@ -41,7 +41,14 @@ function response(body, opts = {}) {
 }
 function withFixture(fn) { const f = fixture(); try { fn(f); } finally { fs.rmSync(f.dir, { recursive: true, force: true }); } }
 
-test('Observed Flash advice reaches fresh Pro review and completes in exactly two calls', () => withFixture(f => {
+test('Fresh Pro gets the complete host diff and observed Flash advice and closes in two calls', () => withFixture(f => {
+  fs.writeFileSync(path.join(f.root, '.gitattributes'), 'lib/example.js diff=external-fixture\n');
+  f.git(['add', '.gitattributes']);
+  f.git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'fixture diff attributes']);
+  f.git(['config', 'diff.external', '/dev/null']);
+  f.git(['config', 'diff.external-fixture.textconv', '/dev/null']);
+  const baseHead = f.git(['rev-parse', 'HEAD']).toString().trim();
+  f.task.repair = false;
   const advice = [
     'Execution evidence must be produced by the host; assertion match was judged by inspection only.',
     'Source already satisfied the goal, so no diff was emitted; orchestrator should confirm the desired end state is the current 2.',
@@ -56,6 +63,15 @@ test('Observed Flash advice reaches fresh Pro review and completes in exactly tw
     assert.deepEqual(evidence.tests, f.options.tests(f.task));
     assert.deepEqual(evidence.files, ['lib/example.js']);
     assert.equal(evidence.priorReview, null);
+    assert.equal(evidence.changeProof.base_head, baseHead);
+    assert.equal(evidence.changeProof.changes.length, 1);
+    const [change] = evidence.changeProof.changes;
+    assert.equal(change.path, 'lib/example.js');
+    assert.equal(change.before_sha256, hash('module.exports = 1;\n'));
+    assert.equal(change.after_sha256, hash('module.exports = 2;\n'));
+    assert.deepEqual(change.diff.split('\n').slice(2), [
+      '--- a/before', '+++ b/after', '@@ -1 +1 @@', '-module.exports = 1;', '+module.exports = 2;', '',
+    ]);
     return response(b);
   };
   const r = h.runTask(f.task, f.options);
@@ -65,8 +81,71 @@ test('Observed Flash advice reaches fresh Pro review and completes in exactly tw
   assert.equal(fs.readFileSync(path.join(f.root, 'lib/example.js'), 'utf8'), 'module.exports = 2;\n');
   const receipt = JSON.parse(fs.readFileSync(r.receipt));
   assert.notEqual(receipt.events[0].context, receipt.events[1].context);
+  assert.equal(receipt.repair_enabled, false);
+  const { changeProof } = JSON.parse(bodies[1].input.split('\n')[1]).evidence;
+  assert.equal(receipt.events[1].change_proof_sha256, hash(JSON.stringify(changeProof)));
   assert.equal(r.deepseek_micro_usd, 2); assert.equal(r.openai_credits, null);
 }));
+test('Evidence size and initial HEAD drift block before Pro dispatch', () => {
+  withFixture(f => {
+    let calls = 0;
+    f.options.call = b => {
+      calls++;
+      const r = response(b, { edit: true });
+      r.payload.edits[0].replacements[0].new_text = '// ' + 'ä'.repeat(9000) + '\nmodule.exports = 2;';
+      return r;
+    };
+    assert.throws(() => h.runTask(f.task, f.options), /review-evidence-diff-too-large/);
+    assert.equal(calls, 1);
+    const receipt = JSON.parse(fs.readFileSync(path.join(f.state, 'fixture.json')));
+    assert.equal(receipt.status, 'blocked-review-evidence-no-retry');
+  });
+  for (const testInput of [false, true]) withFixture(f => {
+    const source = testInput ? f.task.tests[0] : f.task.files[0];
+    const drifted = 'module.exports = 3;\n';
+    f.git(['update-index', '--assume-unchanged', source.path]);
+    fs.writeFileSync(path.join(f.root, source.path), drifted);
+    source.sha256 = hash(drifted);
+    let calls = 0;
+    f.options.call = b => { calls++; return response(b); };
+    assert.throws(() => h.runTask(f.task, f.options), /review-evidence-head-source-drift/);
+    assert.equal(calls, 0);
+    const receipt = JSON.parse(fs.readFileSync(path.join(f.state, 'fixture.json')));
+    assert.deepEqual(receipt.events, []);
+  });
+  withFixture(f => {
+    const source = f.task.files[0];
+    const invalid = Buffer.from([0xff]);
+    fs.writeFileSync(path.join(f.root, source.path), invalid);
+    source.sha256 = hash(invalid);
+    assert.throws(() => h.manifest(f.task, f.root), /source-size-or-binary/);
+  });
+});
+test('Lower-only repair override stops after an open review or failed host test', () => {
+  for (const hostPass of [true, false]) withFixture(f => {
+    f.task.repair = true;
+    assert.throws(() => h.manifest(f.task, f.root), /repair-override-must-disable/);
+    f.task.repair = false;
+    let calls = 0;
+    f.options.tests = t => t.tests.map(x => ({ ...x, passed: hostPass }));
+    f.options.call = b => {
+      calls++;
+      return response(b, { risks: calls === 1 ? [] : ['A required review finding remains open'] });
+    };
+    const r = h.runTask(f.task, f.options);
+    assert.equal(r.status, 'aborted-repair-limit');
+    assert.equal(calls, hostPass ? 2 : 1);
+  });
+});
+test('CLI exits nonzero for a closed nonaccepted run and preserves output', () => {
+  for (const status of ['accepted', 'aborted-repair-limit']) {
+    const result = cp.spawnSync(process.execPath, ['-e',
+      'const h = require(process.argv[1]); process.exitCode = h.cli(["run", "fixture"], () => ({status: process.argv[2], receipt: "fixture.json"}));',
+      path.join(__dirname, 'helmut-hybrid.js'), status], { encoding: 'utf8' });
+    assert.equal(result.status, status === 'accepted' ? 0 : 1, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { status, receipt: 'fixture.json' });
+  }
+});
 test('two Flash repairs, two Pro repairs, then controlled abort', () => withFixture(f => {
   const models = []; f.options.call = b => { models.push(b.model); return response(b, { failed: true }); };
   const r = h.runTask(f.task, f.options);
