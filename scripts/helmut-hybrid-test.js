@@ -35,15 +35,29 @@ function response(body, opts = {}) {
   const edits = opts.edit ? [{ path: 'lib/example.js', expected_sha256: hash('module.exports = 1;\n'),
     replacements: [{ old_text: 'module.exports = 1;', new_text: 'module.exports = 2;' }] }] : [];
   return { model: body.model, usage: { input_tokens: 10, output_tokens: 5 }, cost_micro_usd: 1,
-    payload: { summary: { status: opts.failed ? 'failed' : 'ok', result: ['bounded result'], files: [], tests: [], risks: [], next: 'Orchestrator decision' },
+    payload: { summary: { status: opts.failed ? 'failed' : 'ok', result: ['bounded result'], files: [], tests: [], risks: opts.risks || [], next: 'Orchestrator decision' },
       acceptance: [{ id: 0, met: !opts.failed, evidence: 'source and host receipt' }], errors: opts.failed ? ['criterion unmet'] : [],
       ...(read ? {} : { edits }) } };
 }
 function withFixture(fn) { const f = fixture(); try { fn(f); } finally { fs.rmSync(f.dir, { recursive: true, force: true }); } }
 
-test('Flash delegates edits; fresh Pro review and immediate completion', () => withFixture(f => {
+test('Observed Flash advice reaches fresh Pro review and completes in exactly two calls', () => withFixture(f => {
+  const advice = [
+    'Execution evidence must be produced by the host; assertion match was judged by inspection only.',
+    'Source already satisfied the goal, so no diff was emitted; orchestrator should confirm the desired end state is the current 2.',
+    'If the source sha256 changes later, the pre-existing 2 may not match the intended baseline; verify against the original 1-based fixture if a diff is expected.',
+  ];
   const bodies = [];
-  f.options.call = b => { bodies.push(b); return response(b, { edit: bodies.length === 1 }); };
+  f.options.call = b => {
+    bodies.push(b);
+    if (bodies.length === 1) return response(b, { edit: true, risks: advice });
+    const { evidence } = JSON.parse(b.input.split('\n')[1]);
+    assert.deepEqual(evidence.executorRisks, advice);
+    assert.deepEqual(evidence.tests, f.options.tests(f.task));
+    assert.deepEqual(evidence.files, ['lib/example.js']);
+    assert.equal(evidence.priorReview, null);
+    return response(b);
+  };
   const r = h.runTask(f.task, f.options);
   assert.equal(r.status, 'accepted'); assert.equal(r.calls, 2);
   assert.deepEqual(bodies.map(b => b.model), ['deepseek-flash', 'deepseek-v4-pro']);
@@ -69,9 +83,32 @@ test('failed tests never receive acceptance', () => withFixture(f => {
   f.options.tests = t => t.tests.map(x => ({ ...x, passed: false }));
   assert.equal(h.runTask(f.task, f.options).status, 'aborted-repair-limit'); assert.equal(calls, 5);
 }));
-test('independent review rejection consumes bounded repair path', () => withFixture(f => {
-  let calls = 0; f.options.call = b => { calls++; return response(b, { failed: !b.text.format.schema.properties.edits }); };
-  assert.equal(h.runTask(f.task, f.options).status, 'aborted-repair-limit'); assert.equal(calls, 10);
+test('Genuine open risk reaches Pro, survives a failed repair and caps repairs', () => withFixture(f => {
+  const risk = 'A required source-scope check is still missing';
+  const reviewed = [];
+  let executions = 0;
+  f.options.call = b => {
+    const { evidence } = JSON.parse(b.input.split('\n')[1]);
+    if (b.text.format.schema.properties.edits) {
+      executions++;
+      if (executions === 1) return response(b, { risks: [risk] });
+      assert.deepEqual(evidence.priorReview.risks, [risk]);
+      return response(b, { failed: executions === 2 });
+    }
+    assert.deepEqual(evidence.tests, f.options.tests(f.task));
+    if (reviewed.length === 0) assert.deepEqual(evidence.executorRisks, [risk]);
+    else {
+      assert.deepEqual(evidence.executorRisks, []);
+      assert.deepEqual(evidence.priorReview.risks, [risk]);
+    }
+    reviewed.push(b.model);
+    return response(b, { risks: [risk] });
+  };
+  const r = h.runTask(f.task, f.options);
+  assert.equal(r.status, 'aborted-repair-limit');
+  assert.equal(executions, 5);
+  assert.equal(r.calls, 9);
+  assert.deepEqual(reviewed, Array(4).fill('deepseek-v4-pro'));
 }));
 test('transport UNKNOWN stops immediately and cannot be resumed under new id', () => withFixture(f => {
   let calls = 0; f.options.call = (_body, dispatch) => {
@@ -103,6 +140,7 @@ test('nested agent and wrong orchestrator model are blocked', () => withFixture(
 test('model mismatch, malformed acceptance and forged edits fail closed', () => {
   withFixture(f => { f.options.call = b => ({ ...response(b), model: 'wrong' }); assert.throws(() => h.runTask(f.task, f.options), /model-mismatch/); });
   withFixture(f => { f.options.call = b => { const r = response(b); r.payload.acceptance = []; return r; }; assert.throws(() => h.runTask(f.task, f.options), /acceptance-report/); });
+  withFixture(f => { f.options.call = b => response(b, { risks: [true] }); assert.throws(() => h.runTask(f.task, f.options), /risk-report-invalid/); });
   withFixture(f => { f.options.call = b => { const r = response(b, { edit: true }); r.payload.edits[0].path = '../private.js'; return r; }; assert.throws(() => h.runTask(f.task, f.options), /not-allowed/); });
 });
 test('symlinks, private material, path traversal and input drift are blocked', () => withFixture(f => {
@@ -122,6 +160,34 @@ test('test input drift after execution is not accepted', () => withFixture(f => 
 test('activation refuses active or unproven sprint', () => {
   assert.throws(() => h.activate({}), /sprint-not-completed/);
 });
+test('activation binds a targeted hybrid PR to its actual merge and full reviewed controls', () => withFixture(f => {
+  const control = [
+    'scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py',
+    'scripts/hybrid/test-sandbox.sb', 'scripts/hybrid/openai-usage.js',
+    'scripts/deepseek-cloud-router.js', 'scripts/lokal.js', 'scripts/lokaler-netzschutz.js',
+  ];
+  fs.mkdirSync(path.join(f.root, 'scripts/hybrid'));
+  for (const name of control) fs.writeFileSync(path.join(f.root, name), 'initial fixture\n');
+  const commit = (paths, message) => {
+    f.git(['add', '--', ...paths]);
+    f.git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', message]);
+    return f.git(['rev-parse', 'HEAD']).toString().trim();
+  };
+  const original = commit(control, 'initial controls');
+  const updated = control[0];
+  fs.writeFileSync(path.join(f.root, updated), 'targeted update\n');
+  const head = commit([updated], 'one hybrid control changed');
+  const pr = { headRefOid: head, mergeCommit: { oid: head } };
+  assert.doesNotThrow(() => h.verifyIntegrationControl(pr, [updated], f.root));
+  assert.throws(() => h.verifyIntegrationControl(pr, ['CLAUDE.md'], f.root), /not-the-hybrid-integration-pr/);
+  assert.throws(() => h.verifyIntegrationControl({ ...pr, headRefOid: original }, [updated], f.root), /reviewed-code-drift/);
+  const shared = 'scripts/lokal.js';
+  fs.writeFileSync(path.join(f.root, shared), 'shared control update\n');
+  const sharedHead = commit([shared], 'shared control only');
+  assert.throws(() => h.verifyIntegrationControl(pr, [updated], f.root), /reviewed-code-drift/);
+  const sharedPr = { headRefOid: sharedHead, mergeCommit: { oid: sharedHead } };
+  assert.throws(() => h.verifyIntegrationControl(sharedPr, [shared, updated], f.root), /not-the-hybrid-integration-pr/);
+}));
 console.log(`${passed}/${passed} hybrid groups passed (offline, no provider calls)`);
 test('test runner confines source imports with a native OS sandbox', () => {
   if (process.platform !== 'darwin') { console.log('SKIP native macOS sandbox; unavailable on this CI host'); return; }

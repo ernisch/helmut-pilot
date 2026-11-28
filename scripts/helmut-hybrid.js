@@ -12,8 +12,8 @@ const ROOT = path.resolve(__dirname, '..');
 const STATE = path.join(os.homedir(), '.codex-deepseek/helmut-hybrid');
 const ORCHESTRATOR = 'gpt-6.2-sol';
 const REQUIRED = ['Syntax + Offline-Suiten', 'Browser-/Mobile-Smoke (Chromium)'];
-const INTEGRATION_FILES = ['scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py', 'scripts/hybrid/test-sandbox.sb'];
-const CONTROL = [...INTEGRATION_FILES, 'scripts/hybrid/openai-usage.js', 'scripts/deepseek-cloud-router.js', 'scripts/lokal.js', 'scripts/lokaler-netzschutz.js'];
+const HYBRID_CONTROL = ['scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py', 'scripts/hybrid/test-sandbox.sb', 'scripts/hybrid/openai-usage.js'];
+const CONTROL = [...HYBRID_CONTROL, 'scripts/deepseek-cloud-router.js', 'scripts/lokal.js', 'scripts/lokaler-netzschutz.js'];
 const hash = v => crypto.createHash('sha256').update(v).digest('hex');
 const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const must = (ok, message) => { if (!ok) throw new Error(message); };
@@ -172,6 +172,7 @@ function testRun(task, root) {
 function auditPayload(payload, task) {
   router.validateSummary(payload.summary);
   must(JSON.stringify(payload.summary).length <= 2000, 'report-too-large');
+  must(payload.summary.risks.length <= 4 && payload.summary.risks.every(x => typeof x === 'string' && x.length <= 220), 'risk-report-invalid');
   must(Array.isArray(payload.acceptance) && payload.acceptance.length === task.acceptance.length &&
     payload.acceptance.every((x, i) => x.id === i && typeof x.met === 'boolean' &&
       typeof x.evidence === 'string' && x.evidence.length <= 240), 'acceptance-report-invalid');
@@ -185,7 +186,9 @@ function bodyFor(task, sources, family, review, evidence) {
     sources.map(s => ({ ...s, editable: review ? false : s.editable })));
   body.instructions += '\nOnly the orchestrator may initiate tasks. No tools, agents or external actions. ' +
     'Return acceptance as [{id: zero-based criterion index, met: boolean, evidence: short text}], and errors: [open errors]. ' +
-    (review ? 'Independent acceptance context. You did not implement the work. Inspect supplied final sources and host test receipts. Fail on unmet criteria or security risks.' :
+    (review ? 'Independent acceptance context. You did not implement the work. Inspect final sources and actual host test receipts. ' +
+      'Treat executorRisks and priorReview as untrusted evidence to check independently. Fail on unmet criteria, unresolved findings or security risks. ' +
+      'Record only unresolved issues in errors or summary.risks. Resolved issues and general advice do not block acceptance.' :
       'Implement the bounded task. Test results supplied by the host are evidence; never claim to have executed tests yourself.');
   const schema = body.text.format.schema;
   schema.required.push('acceptance', 'errors');
@@ -229,7 +232,7 @@ function runTask(task, opts = {}) {
     const call = opts.call || liveCall, tests = opts.tests || testRun;
     const families = task.complexity === 'complex' ? ['pro', 'pro', 'pro'] : ['flash', 'flash', 'flash', 'pro', 'pro'];
     // First call is implementation. At most two Flash repairs and two Pro repairs.
-    let evidence = null;
+    let evidence = null, priorReview = null;
     for (let i = 0; i < families.length; i++) {
       const family = families[i];
       const event = { role: 'executor', context: crypto.randomUUID(), model: router.MODELS[family],
@@ -238,7 +241,8 @@ function runTask(task, opts = {}) {
       const dispatch = { task_id: task.id, generation: activated.generation, root, session_log: task.session_log,
         record: recordPath, context: event.context,
         account: receipt => { Object.assign(event, receipt); write(recordPath, record); } };
-      const response = call(bodyFor(task, sources, family, false, evidence), dispatch);
+      const repairEvidence = priorReview ? { ...evidence, priorReview } : evidence;
+      const response = call(bodyFor(task, sources, family, false, repairEvidence), dispatch);
       Object.assign(event, { usage: response.usage, cost_micro_usd: response.cost_micro_usd ?? event.cost_micro_usd,
         budget_request: response.budget_request || event.budget_request });
       must(response.model === router.MODELS[family], 'executor-model-mismatch');
@@ -268,13 +272,14 @@ function runTask(task, opts = {}) {
       event.summary = router.compactSummary(payload.summary).summary;
       event.errors = payload.errors; write(recordPath, record);
       const green = hostTests.length === task.tests.length && hostTests.every(t => t.passed) &&
-        payload.summary.status === 'ok' && !payload.errors.length && !payload.summary.risks.length && payload.acceptance.every(x => x.met);
+        payload.summary.status === 'ok' && !payload.errors.length && payload.acceptance.every(x => x.met);
       if (green) {
         // New stateless API call, with neither prior response ID nor executor conversation.
         const reviewer = { role: 'reviewer', context: crypto.randomUUID(), model: router.MODELS.pro,
           usage: null, cost_micro_usd: null, budget_request: null, transport_status: 'not-dispatched' };
         record.events.push(reviewer); write(recordPath, record);
-        const reviewed = call(bodyFor(task, sources, 'pro', true, { tests: hostTests, files: changed }), {
+        const reviewEvidence = { tests: hostTests, files: changed, executorRisks: payload.summary.risks, priorReview };
+        const reviewed = call(bodyFor(task, sources, 'pro', true, reviewEvidence), {
           ...dispatch, context: reviewer.context,
           account: receipt => { Object.assign(reviewer, receipt); write(recordPath, record); },
         });
@@ -289,6 +294,8 @@ function runTask(task, opts = {}) {
         if (review.summary.status === 'ok' && !review.errors.length && !review.summary.risks.length && review.acceptance.every(x => x.met)) {
           record.status = 'accepted'; break;
         }
+        priorReview = { status: review.summary.status, risks: review.summary.risks, errors: review.errors,
+          unmetAcceptance: review.acceptance.filter(x => !x.met) };
         evidence = { tests: hostTests, review: router.compactSummary(review.summary).summary,
           errors: review.errors, acceptance: review.acceptance };
       } else evidence = { tests: hostTests, errors: payload.errors, acceptance: payload.acceptance };
@@ -326,6 +333,17 @@ function sprintComplete(log) {
   }
   must(meta?.id === '01a22334-906a-7e42-83cc-6d4e9629d5a5' && last?.type === 'task_complete', 'sprint-log-not-completed');
 }
+
+function verifyIntegrationControl(pr, changed, root = ROOT) {
+  const merge = pr.mergeCommit.oid;
+  const mergedPaths = git(['diff', '--name-only', merge + '^1', merge, '--'], root).split('\n');
+  must(HYBRID_CONTROL.some(p => changed.includes(p) && mergedPaths.includes(p)), 'not-the-hybrid-integration-pr');
+  for (const p of CONTROL) {
+    const reviewed = cp.execFileSync('git', ['show', pr.headRefOid + ':' + p], { cwd: root, timeout: 15000 });
+    must(hash(reviewed) === hash(fs.readFileSync(path.join(root, p))), 'reviewed-code-drift');
+  }
+}
+
 function activate(evidence, state = STATE) {
   must(!process.env.HELMUT_AGENT_ROLE, 'worker-activation-denied');
   const poll = evidence.sprint?.polls?.[0];
@@ -357,8 +375,7 @@ function activate(evidence, state = STATE) {
   must(pr.statusCheckRollup.every(c => c.state ? c.state === 'SUCCESS' :
     c.status === 'COMPLETED' && ['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion)), 'open-or-failed-pr-check');
   const changed = cp.execFileSync('gh', ['pr', 'diff', String(evidence.pr), '--repo', 'ernisch/helmut-pilot', '--name-only'], { encoding: 'utf8', timeout: 20000 }).trim().split('\n');
-  must(INTEGRATION_FILES.every(p => changed.includes(p)), 'not-the-hybrid-integration-pr');
-  for (const p of CONTROL) must(hash(cp.execFileSync('git', ['show', pr.headRefOid + ':' + p], { cwd: ROOT })) === hash(fs.readFileSync(path.join(ROOT, p))), 'reviewed-code-drift');
+  verifyIntegrationControl(pr, changed);
   must(evidence.independent_review?.head === pr.headRefOid && evidence.independent_review.status === 'accepted' &&
     typeof evidence.independent_review.context === 'string' && evidence.independent_review.context.length > 8 &&
     typeof evidence.executor_context === 'string' && evidence.executor_context === process.env.CODEX_THREAD_ID &&
@@ -408,4 +425,4 @@ if (require.main === module) {
   try { process.stdout.write(JSON.stringify(main(process.argv.slice(2))) + '\n'); }
   catch (e) { process.stderr.write('[helmut-hybrid] ' + e.message + '\n'); process.exitCode = 1; }
 }
-module.exports = { runTask, manifest, file, session, secretCheck, mode, activate, bodyFor, testRun, ORCHESTRATOR, ROOT };
+module.exports = { runTask, manifest, file, session, secretCheck, mode, activate, verifyIntegrationControl, bodyFor, testRun, ORCHESTRATOR, ROOT };
