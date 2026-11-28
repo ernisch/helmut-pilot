@@ -307,12 +307,24 @@ Die alte Freigabe wird nicht wiederverwendet.
 
 Der neue Operator `scripts/ops/quellen-eu-wiederaufnahme-20261129` ist auf29Nov
 und einen neuen Einmalschluessel beschraenkt. Sein eigenes konkretes GO liegt vor;
-die jetzt bestaetigte frische Bindungssemantik gilt nur fuer BReg, nicht fuer EU29.
-Vor dessen Ausfuehrung bleibt diese maschinelle Zeitbindung sicher zu klaeren. Jede spaeter
-auffindbare alte Aktivierungs-/Rückwegquittung sperrt ihn. Ein tatsächlich fertiger
+die zusaetzliche BReg-Freigabe wird darauf nicht uebertragen. Die lesende
+Nachpruefung am28Nov klaert die bereits vorhandene EU29-Zeitbindung: Der lokale
+Pruefer erzeugt `geprueftAm` selbst; SQL verlangt einen hoechstens fuenf Minuten
+alten Pruefzeitpunkt. Ein erneutes menschliches GO-Datum wird dabei nicht erzeugt.
+Jede spaeter auffindbare alte Aktivierungs-/Rückwegquittung sperrt ihn. Ein tatsächlich fertiger
 neuer Tagesplan und ein regulärer positiver amtlicher Pflichtabruf müssen exakt
 Artikel, Archivhash und Einzelauftrag erneut belegen. Ohne Bedarf keine Aktion.
 Die historische Fehlabschlusszeit bleibt unverändert an27Nov gebunden.
+
+Um 21:24 Uhr Berlin sind 80 der 81 in den heutigen Pflichtabrufen gebundenen Analysen
+erledigt; nur dieser EU-Einzelauftrag ist fehlgeschlagen und CAS-gesperrt.
+Die anschliessende Versionspruefung findet fuer die drei HIB- und zwei promovierten
+Regierungsfassungen alle fuenf Archive, bisher aber nur die alten negativen
+Eingangsdiagnosejobs, keine normalen Analyseauftraege. Ihre Verarbeitung bleibt
+deshalb offen; die vorhandenen Archive allein sind kein Analyseerfolg.
+Der Tagesplan fuer den 29. November besteht noch nicht. Das ist kein fehlgeschlagener
+Vorflug: Die frischen Tages-/Abrufvorwerte koennen erst am 29. November belegt werden. Die
+Operatorwachen `globalUsed<100` und `originalUsed<16` bleiben trotz Worker120 erhalten.
 
 Zulässige Wirkung: native CAS-Entscheidung `erneut`, maximal ein zusätzlicher
 Jobversuch3→4; kein Versuchsreset, kein direkter Worker-/Modell-/Quellenstart.
