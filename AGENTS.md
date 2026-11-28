@@ -414,6 +414,28 @@ Bei FAIL/UNKNOWN betroffenen Merge/Rollout stoppen, Erstfehler erhalten und
 auftragsbezogene Fehler beheben. Erforderliche unabhaengige Sicherheitsabnahmen bleiben
 Pflicht; gruene CI ersetzt keine Freigabe fuer geschuetzte Production-Aktionen.
 
+## Supabase-Kostengrenze vom 28.11.2026
+
+Betreiberziel: hoechstens ungefaehr **50 EUR je monatlicher Supabase-Rechnung
+einschliesslich Steuern**, ausschliesslich Supabase, nicht alle HELMUT-Dienste.
+Der bestehende Spend Cap muss eingeschaltet bleiben. Er deckelt nur die vom
+Anbieter benannten Verbrauchsarten; Compute und bestimmte Add-ons sind davon
+ausgenommen. Supabase bietet damit keinen frei einstellbaren 50-EUR-Hardcap.
+Keine solche Rechnungsgarantie aus einem App-Limit oder einer Warnung ableiten.
+
+Freigegebener Compute-Stand ist Small mit2GB,0,0206USD/Stunde, ungefaehr15USD
+monatlich fuer Compute allein. Pro-Grundpreis, Compute-Gutschrift, alle weiteren
+Projekte/Add-ons, Steuern und Waehrungsumrechnung gemeinsam beruecksichtigen.
+Neue kostensteigernde Supabase-Aktionen bleiben konkret freigabepflichtig;
+kein groesserer Compute, neues kostenpflichtiges Projekt, Branch, Read Replica oder Add-on
+und kein Abschalten des Spend Caps aus allgemeinen Fortsetzungs-GOs ableiten.
+Vor einer solchen Aktion aktuelle Rechnungsprojektion samt nicht gedeckelten
+Positionen pruefen. Bei unbekanntem oder drohend ueber50EUR liegendem Betrag
+Aktion stoppen und eine konkrete Betreiberentscheidung einholen.
+Frische Add-on-Aenderungen koennen in der Projektion bis zu einer Stunde fehlen.
+Keine automatische Betriebspause, Datenloeschung oder Tarifkuendigung daraus
+ableiten. Belege und Anbietergrenzen: [Betriebsstand](docs/betrieb/pilot-restluecken-20261128.md).
+
 ## Kostenpflichtige Modell- und API-Aufrufe
 
 Keine neuen API-Kosten aus Entwicklungs- oder Mergefreigaben ableiten. Bezahlte
