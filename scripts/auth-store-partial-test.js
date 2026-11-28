@@ -212,6 +212,37 @@ async function check(name, run) { reset(); await run(); passed++; console.log("P
       }
       assert.equal(blob.systemErrors.length, 2);
     });
+    await check("Pipeline-Fehler: aelterer CAS Eingang behaelt den spaeteren Peer-Zeitpunkt", async () => {
+      const transport = globalThis.fetch, originalNow = Date.now;
+      const nowMs = 1700000000000, peerMs = nowMs + 1000;
+      const peerIso = new Date(peerMs).toISOString();
+      let injected = false;
+      Date.now = () => nowMs;
+      globalThis.fetch = async (url, options = {}) => {
+        if (!injected && options.method === "POST" && new URL(url).pathname.endsWith("helmut_auth_cas_patch_v1")) {
+          injected = true;
+          // Ein anderer Prozess hat das spaetere gleichartige Ereignis bereits
+          // gespeichert. Der bedingte alte Write muss danach leer zurueckkommen.
+          blob = { ...blob, _authStoreRevision: crypto.randomUUID(), systemErrors: [{
+            id: "peer-newer", scope: "pipeline", process: "offline-time-peer", sourceId: "quelle-a",
+            errorType: "db", fingerprint: require("../lib/helmut/redact").pipelineErrorFingerprint("offline-time-peer", "db", "quelle-a"),
+            count: 1, retry: 4, createdAt: peerIso, lastAt: peerIso, lastAtMs: peerMs
+          }] };
+        }
+        return transport(url, options);
+      };
+      try {
+        const result = await storage.recordPipelineError({ process: "offline-time-peer", sourceId: "quelle-a",
+          error: new Error("409 duplicate key"), retry: 1 });
+        assert.equal(result.id, "peer-newer");
+        assert.equal(blob.systemErrors.length, 1);
+        assert.equal(blob.systemErrors[0].count, 2);
+        assert.equal(blob.systemErrors[0].retry, 4);
+        assert.equal(blob.systemErrors[0].lastAtMs, peerMs);
+        assert.equal(blob.systemErrors[0].lastAt, peerIso);
+        assert.equal(calls.filter(c => c.path.endsWith("helmut_auth_cas_patch_v1")).length, 2);
+      } finally { globalThis.fetch = transport; Date.now = originalNow; }
+    });
     console.log(`${passed}/${passed} Auth-Feldpatchgruppen bestanden; kein Production-Funktionsnachweis.`);
   } finally { globalThis.fetch = originalFetch; }
 })().catch(error => { console.error(error); process.exitCode = 1; });
