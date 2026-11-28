@@ -82,6 +82,8 @@ test('Fresh Pro gets the complete host diff and observed Flash advice and closes
   const receipt = JSON.parse(fs.readFileSync(r.receipt));
   assert.notEqual(receipt.events[0].context, receipt.events[1].context);
   assert.equal(receipt.repair_enabled, false);
+  const { changeProof } = JSON.parse(bodies[1].input.split('\n')[1]).evidence;
+  assert.equal(receipt.events[1].change_proof_sha256, hash(JSON.stringify(changeProof)));
   assert.equal(r.deepseek_micro_usd, 2); assert.equal(r.openai_credits, null);
 }));
 test('Evidence size and initial HEAD drift block before Pro dispatch', () => {
@@ -98,23 +100,25 @@ test('Evidence size and initial HEAD drift block before Pro dispatch', () => {
     const receipt = JSON.parse(fs.readFileSync(path.join(f.state, 'fixture.json')));
     assert.equal(receipt.status, 'blocked-review-evidence-no-retry');
   });
-  withFixture(f => {
-    const source = 'lib/example.js';
+  for (const testInput of [false, true]) withFixture(f => {
+    const source = testInput ? f.task.tests[0] : f.task.files[0];
     const drifted = 'module.exports = 3;\n';
-    f.git(['update-index', '--assume-unchanged', source]);
-    fs.writeFileSync(path.join(f.root, source), drifted);
-    f.task.files[0].sha256 = hash(drifted);
+    f.git(['update-index', '--assume-unchanged', source.path]);
+    fs.writeFileSync(path.join(f.root, source.path), drifted);
+    source.sha256 = hash(drifted);
     let calls = 0;
-    f.options.call = b => {
-      calls++;
-      f.git(['update-index', '--no-assume-unchanged', source]);
-      const r = response(b, { edit: true });
-      r.payload.edits[0].expected_sha256 = hash(drifted);
-      r.payload.edits[0].replacements[0].old_text = drifted.trimEnd();
-      return r;
-    };
+    f.options.call = b => { calls++; return response(b); };
     assert.throws(() => h.runTask(f.task, f.options), /review-evidence-head-source-drift/);
-    assert.equal(calls, 1);
+    assert.equal(calls, 0);
+    const receipt = JSON.parse(fs.readFileSync(path.join(f.state, 'fixture.json')));
+    assert.deepEqual(receipt.events, []);
+  });
+  withFixture(f => {
+    const source = f.task.files[0];
+    const invalid = Buffer.from([0xff]);
+    fs.writeFileSync(path.join(f.root, source.path), invalid);
+    source.sha256 = hash(invalid);
+    assert.throws(() => h.manifest(f.task, f.root), /source-size-or-binary/);
   });
 });
 test('Lower-only repair override stops after an open review or failed host test', () => {

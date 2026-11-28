@@ -64,10 +64,11 @@ function file(root, rel) {
   const abs = path.join(root, rel);
   must(fs.realpathSync(abs) === abs && fs.statSync(abs).isFile(), 'symlink-or-non-file-denied');
   git(['ls-files', '--error-unmatch', '--', rel], root);
-  const content = fs.readFileSync(abs, 'utf8');
-  must(Buffer.byteLength(content) <= 50000 && !content.includes('\0'), 'source-size-or-binary');
+  const bytes = fs.readFileSync(abs);
+  const content = bytes.toString('utf8');
+  must(bytes.length <= 50000 && !content.includes('\0') && Buffer.from(content, 'utf8').equals(bytes), 'source-size-or-binary');
   secretCheck(content);
-  return { abs, label: rel, content, sha256: hash(content), editable: false };
+  return { abs, label: rel, content, sha256: hash(bytes), editable: false };
 }
 function manifest(task, root) {
   must(safeID(task.id) && typeof task.goal === 'string' && task.goal.length > 0 && task.goal.length <= 4000, 'task-invalid');
@@ -173,8 +174,20 @@ function testRun(task, root) {
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 
-function reviewChanges(head, initialHashes, sources, changed, root) {
-  const modified = sources.filter(s => s.editable && s.sha256 !== initialHashes.get(s.label));
+function bindInitialSources(head, sources, root) {
+  const initial = new Map();
+  for (const source of sources) {
+    const before = cp.spawnSync('git', ['--no-replace-objects', 'show', head + ':' + source.label], {
+      cwd: root, timeout: 15000, maxBuffer: 50001, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    must(!before.error && before.status === 0 && hash(before.stdout) === source.sha256, 'review-evidence-head-source-drift');
+    initial.set(source.label, { bytes: before.stdout, sha256: source.sha256 });
+  }
+  return initial;
+}
+
+function reviewChanges(head, initial, sources, changed) {
+  const modified = sources.filter(s => s.editable && s.sha256 !== initial.get(s.label).sha256);
   must(modified.length === changed.length && modified.every(s => changed.includes(s.label)), 'review-evidence-path-drift');
   const proof = { base_head: head, changes: [] };
   if (!modified.length) return proof;
@@ -182,13 +195,9 @@ function reviewChanges(head, initialHashes, sources, changed, root) {
   let left = REVIEW_DIFF_LIMIT;
   try {
     for (const source of modified) {
-      const before = cp.spawnSync('git', ['--no-replace-objects', 'show', head + ':' + source.label], {
-        cwd: root, timeout: 15000, maxBuffer: 50001, stdio: ['ignore', 'pipe', 'ignore'],
-      });
-      const beforeHash = initialHashes.get(source.label);
-      must(!before.error && before.status === 0 && hash(before.stdout) === beforeHash, 'review-evidence-head-source-drift');
+      const before = initial.get(source.label);
       // Compare the verified bytes outside the repository, without attribute filters.
-      fs.writeFileSync(path.join(temp, 'before'), before.stdout, { mode: 0o600 });
+      fs.writeFileSync(path.join(temp, 'before'), before.bytes, { mode: 0o600 });
       fs.writeFileSync(path.join(temp, 'after'), source.content, { mode: 0o600 });
       must(left > 0, 'review-evidence-diff-too-large');
       const diff = cp.spawnSync('git', ['diff', '--no-index', ...SAFE_DIFF, '--no-color', '--text',
@@ -200,7 +209,7 @@ function reviewChanges(head, initialHashes, sources, changed, root) {
       const patch = diff.stdout.toString('utf8');
       secretCheck(patch);
       left -= diff.stdout.length;
-      proof.changes.push({ path: source.label, before_sha256: beforeHash, after_sha256: source.sha256, diff: patch });
+      proof.changes.push({ path: source.label, before_sha256: before.sha256, after_sha256: source.sha256, diff: patch });
     }
     return proof;
   } finally {
@@ -253,7 +262,6 @@ function runTask(task, opts = {}) {
     git(['merge-base', '--is-ancestor', activated.integrated_head, 'HEAD'], root);
   }
   let sources = manifest(task, root);
-  const initialHashes = new Map(sources.map(s => [s.label, s.sha256]));
   privateDir(state);
   const lock = path.join(state, 'dispatch.lock');
   // One owner across all worktrees. Crash leaves the lock; no automatic stale takeover.
@@ -271,6 +279,7 @@ function runTask(task, opts = {}) {
     record = { id: task.id, fingerprint, head: git(['rev-parse', 'HEAD'], root), state: 'running', repair_enabled: task.repair !== false,
       orchestrator, events: [], status: 'unknown', started: new Date().toISOString() };
     write(recordPath, record);
+    const initial = bindInitialSources(record.head, sources, root);
     const call = opts.call || liveCall, tests = opts.tests || testRun;
     const route = task.complexity === 'complex' ? ['pro', 'pro', 'pro'] : ['flash', 'flash', 'flash', 'pro', 'pro'];
     const families = task.repair === false ? route.slice(0, 1) : route;
@@ -317,12 +326,13 @@ function runTask(task, opts = {}) {
       const green = hostTests.length === task.tests.length && hostTests.every(t => t.passed) &&
         payload.summary.status === 'ok' && !payload.errors.length && payload.acceptance.every(x => x.met);
       if (green) {
-        const changeProof = reviewChanges(record.head, initialHashes, sources, changed, root);
+        const changeProof = reviewChanges(record.head, initial, sources, changed);
         must(JSON.stringify(snapshot(root)) === JSON.stringify(finalSnapshot) &&
           sources.every(s => file(root, s.label).sha256 === s.sha256), 'review-evidence-snapshot-drift');
         // New stateless API call, with neither prior response ID nor executor conversation.
         const reviewer = { role: 'reviewer', context: crypto.randomUUID(), model: router.MODELS.pro,
-          usage: null, cost_micro_usd: null, budget_request: null, transport_status: 'not-dispatched' };
+          usage: null, cost_micro_usd: null, budget_request: null, transport_status: 'not-dispatched',
+          change_proof_sha256: hash(JSON.stringify(changeProof)) };
         record.events.push(reviewer); write(recordPath, record);
         const reviewEvidence = { tests: hostTests, files: changed, changeProof, executorRisks: payload.summary.risks, priorReview };
         const reviewed = call(bodyFor(task, sources, 'pro', true, reviewEvidence), {

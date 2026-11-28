@@ -181,10 +181,11 @@ Orchestrator, Requesthash und Modusgeneration. Helfer sehen weder Tickets noch
 Aufgabenablage. Quelldrift, Aenderungen ausserhalb der Schreibziele, Index-/HEAD-
 Aenderungen und neue/ignorierte Dateien sperren die Abnahme. Der neue Pro-Kontext
 bekommt finale Quellen, unveraenderte Tests und echte Hostquittungen. Der Host
-liefert pro erlaubter Aenderungsdatei den vollstaendigen Diff zum anfaenglichen
-Commit sowie Vorher- und Nachher-SHA256. Die Patches haben zusammen maximal
-16 KiB. Bei zu grossem Diff oder einer Abweichung stoppt der Router vor dem
-Review. Git-Diff-Helfer und Textkonverter sind deaktiviert. Erfolg
+gleicht alle Ausgangsquellen und Tests vor dem Versand bytegenau mit dem
+anfaenglichen Commit ab. Pro erlaubter Aenderungsdatei liefert er den
+vollstaendigen Diff sowie Vorher- und Nachher-SHA256. Die Patches haben zusammen
+maximal 16 KiB. Bei zu grossem Diff oder Drift stoppt der Router vor dem Review.
+Git-Diff-Helfer und Textkonverter sind deaktiviert. Erfolg
 verlangt alle Kriterien, gruene Tests, keine offenen Fehler/Sicherheitsrisiken und
 unveraenderten Abschlussstand. Danach sofort Schluss; kein weiterer Modellaufruf.
 
