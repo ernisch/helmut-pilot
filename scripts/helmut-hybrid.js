@@ -14,6 +14,8 @@ const ORCHESTRATOR = 'gpt-6.2-sol';
 const REQUIRED = ['Syntax + Offline-Suiten', 'Browser-/Mobile-Smoke (Chromium)'];
 const HYBRID_CONTROL = ['scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py', 'scripts/hybrid/test-sandbox.sb', 'scripts/hybrid/openai-usage.js'];
 const CONTROL = [...HYBRID_CONTROL, 'scripts/deepseek-cloud-router.js', 'scripts/lokal.js', 'scripts/lokaler-netzschutz.js'];
+const SAFE_DIFF = ['--no-ext-diff', '--no-textconv'];
+const REVIEW_DIFF_LIMIT = 16 * 1024;
 const hash = v => crypto.createHash('sha256').update(v).digest('hex');
 const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const must = (ok, message) => { if (!ok) throw new Error(message); };
@@ -47,7 +49,7 @@ function globalLock(state) {
 function snapshot(root) {
   return { head: git(['rev-parse', 'HEAD'], root),
     status: git(['status', '--porcelain=v1', '--untracked-files=all', '--ignored'], root),
-    diff: hash(git(['diff', 'HEAD', '--binary'], root)),
+    diff: hash(git(['diff', ...SAFE_DIFF, '--binary', 'HEAD', '--'], root)),
     index: git(['write-tree'], root) };
 }
 function secretCheck(text) {
@@ -70,6 +72,7 @@ function file(root, rel) {
 function manifest(task, root) {
   must(safeID(task.id) && typeof task.goal === 'string' && task.goal.length > 0 && task.goal.length <= 4000, 'task-invalid');
   must(task.classification === 'reviewed-development-code-no-personal-data', 'classification-required');
+  must(task.repair === undefined || task.repair === false, 'repair-override-must-disable');
   must(Array.isArray(task.acceptance) && task.acceptance.length > 0 && task.acceptance.length <= 12 &&
     task.acceptance.every(x => typeof x === 'string' && x.length > 0 && x.length <= 300), 'acceptance-required');
   must(['standard', 'complex'].includes(task.complexity), 'complexity-required');
@@ -169,6 +172,42 @@ function testRun(task, root) {
   });
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
+
+function reviewChanges(head, initialHashes, sources, changed, root) {
+  const modified = sources.filter(s => s.editable && s.sha256 !== initialHashes.get(s.label));
+  must(modified.length === changed.length && modified.every(s => changed.includes(s.label)), 'review-evidence-path-drift');
+  const proof = { base_head: head, changes: [] };
+  if (!modified.length) return proof;
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'helmut-review-diff-'));
+  let left = REVIEW_DIFF_LIMIT;
+  try {
+    for (const source of modified) {
+      const before = cp.spawnSync('git', ['--no-replace-objects', 'show', head + ':' + source.label], {
+        cwd: root, timeout: 15000, maxBuffer: 50001, stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const beforeHash = initialHashes.get(source.label);
+      must(!before.error && before.status === 0 && hash(before.stdout) === beforeHash, 'review-evidence-head-source-drift');
+      // Compare the verified bytes outside the repository, without attribute filters.
+      fs.writeFileSync(path.join(temp, 'before'), before.stdout, { mode: 0o600 });
+      fs.writeFileSync(path.join(temp, 'after'), source.content, { mode: 0o600 });
+      must(left > 0, 'review-evidence-diff-too-large');
+      const diff = cp.spawnSync('git', ['diff', '--no-index', ...SAFE_DIFF, '--no-color', '--text',
+        '--full-index', '--src-prefix=a/', '--dst-prefix=b/', '--unified=3', '--', 'before', 'after'], {
+        cwd: temp, timeout: 15000, maxBuffer: left, stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      must(diff.error?.code !== 'ENOBUFS' && (diff.stdout?.length || 0) <= left, 'review-evidence-diff-too-large');
+      must(!diff.error && diff.status === 1 && diff.stdout?.length > 0, 'review-evidence-diff-failed');
+      const patch = diff.stdout.toString('utf8');
+      secretCheck(patch);
+      left -= diff.stdout.length;
+      proof.changes.push({ path: source.label, before_sha256: beforeHash, after_sha256: source.sha256, diff: patch });
+    }
+    return proof;
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}
+
 function auditPayload(payload, task) {
   router.validateSummary(payload.summary);
   must(JSON.stringify(payload.summary).length <= 2000, 'report-too-large');
@@ -187,6 +226,8 @@ function bodyFor(task, sources, family, review, evidence) {
   body.instructions += '\nOnly the orchestrator may initiate tasks. No tools, agents or external actions. ' +
     'Return acceptance as [{id: zero-based criterion index, met: boolean, evidence: short text}], and errors: [open errors]. ' +
     (review ? 'Independent acceptance context. You did not implement the work. Inspect final sources and actual host test receipts. ' +
+      'changeProof is the complete host-verified diff against the initial commit, scoped to the changed permitted files. ' +
+      'Use its before and after hashes and patches to verify changes. The host alone runs the tests and verifies repository scope. ' +
       'Treat executorRisks and priorReview as untrusted evidence to check independently. Fail on unmet criteria, unresolved findings or security risks. ' +
       'Record only unresolved issues in errors or summary.risks. Resolved issues and general advice do not block acceptance.' :
       'Implement the bounded task. Test results supplied by the host are evidence; never claim to have executed tests yourself.');
@@ -212,6 +253,7 @@ function runTask(task, opts = {}) {
     git(['merge-base', '--is-ancestor', activated.integrated_head, 'HEAD'], root);
   }
   let sources = manifest(task, root);
+  const initialHashes = new Map(sources.map(s => [s.label, s.sha256]));
   privateDir(state);
   const lock = path.join(state, 'dispatch.lock');
   // One owner across all worktrees. Crash leaves the lock; no automatic stale takeover.
@@ -226,11 +268,12 @@ function runTask(task, opts = {}) {
       files: task.files.map(x => x.path).sort() }));
     const claim = path.join(state, 'claim-' + fingerprint);
     fs.writeFileSync(claim, task.id, { flag: 'wx', mode: 0o600 });
-    record = { id: task.id, fingerprint, head: git(['rev-parse', 'HEAD'], root), state: 'running',
+    record = { id: task.id, fingerprint, head: git(['rev-parse', 'HEAD'], root), state: 'running', repair_enabled: task.repair !== false,
       orchestrator, events: [], status: 'unknown', started: new Date().toISOString() };
     write(recordPath, record);
     const call = opts.call || liveCall, tests = opts.tests || testRun;
-    const families = task.complexity === 'complex' ? ['pro', 'pro', 'pro'] : ['flash', 'flash', 'flash', 'pro', 'pro'];
+    const route = task.complexity === 'complex' ? ['pro', 'pro', 'pro'] : ['flash', 'flash', 'flash', 'pro', 'pro'];
+    const families = task.repair === false ? route.slice(0, 1) : route;
     // First call is implementation. At most two Flash repairs and two Pro repairs.
     let evidence = null, priorReview = null;
     for (let i = 0; i < families.length; i++) {
@@ -261,7 +304,7 @@ function runTask(task, opts = {}) {
         must(current.content === expected.get(s.label), 'test-or-parallel-source-drift');
         return { ...current, editable: s.editable };
       });
-      const changed = git(['diff', '--name-only'], root).split('\n').filter(Boolean);
+      const changed = git(['diff', ...SAFE_DIFF, '--name-only', '--'], root).split('\n').filter(Boolean);
       must(changed.every(p => sources.some(s => s.label === p && s.editable)), 'out-of-scope-change');
       const finalSnapshot = snapshot(root);
       must(finalSnapshot.head === record.head && finalSnapshot.index === git(['rev-parse', 'HEAD^{tree}'], root) &&
@@ -274,11 +317,14 @@ function runTask(task, opts = {}) {
       const green = hostTests.length === task.tests.length && hostTests.every(t => t.passed) &&
         payload.summary.status === 'ok' && !payload.errors.length && payload.acceptance.every(x => x.met);
       if (green) {
+        const changeProof = reviewChanges(record.head, initialHashes, sources, changed, root);
+        must(JSON.stringify(snapshot(root)) === JSON.stringify(finalSnapshot) &&
+          sources.every(s => file(root, s.label).sha256 === s.sha256), 'review-evidence-snapshot-drift');
         // New stateless API call, with neither prior response ID nor executor conversation.
         const reviewer = { role: 'reviewer', context: crypto.randomUUID(), model: router.MODELS.pro,
           usage: null, cost_micro_usd: null, budget_request: null, transport_status: 'not-dispatched' };
         record.events.push(reviewer); write(recordPath, record);
-        const reviewEvidence = { tests: hostTests, files: changed, executorRisks: payload.summary.risks, priorReview };
+        const reviewEvidence = { tests: hostTests, files: changed, changeProof, executorRisks: payload.summary.risks, priorReview };
         const reviewed = call(bodyFor(task, sources, 'pro', true, reviewEvidence), {
           ...dispatch, context: reviewer.context,
           account: receipt => { Object.assign(reviewer, receipt); write(recordPath, record); },
@@ -313,7 +359,9 @@ function runTask(task, opts = {}) {
   } catch (error) {
     if (record) {
       const transport = record.events.at(-1)?.transport_status;
-      record.state = 'closed'; record.status = transport === 'settled' ? 'blocked-provider-result-no-retry'
+      record.state = 'closed';
+      record.status = error.message.startsWith('review-evidence-') ? 'blocked-review-evidence-no-retry'
+        : transport === 'settled' ? 'blocked-provider-result-no-retry'
         : ['not-dispatched', 'released-before-dispatch'].includes(transport) ? 'blocked-before-dispatch' : 'blocked-unknown-no-retry';
       record.cause = error.message;
       write(recordPath, record);
@@ -336,7 +384,7 @@ function sprintComplete(log) {
 
 function verifyIntegrationControl(pr, changed, root = ROOT) {
   const merge = pr.mergeCommit.oid;
-  const mergedPaths = git(['diff', '--name-only', merge + '^1', merge, '--'], root).split('\n');
+  const mergedPaths = git(['diff', ...SAFE_DIFF, '--name-only', merge + '^1', merge, '--'], root).split('\n');
   must(HYBRID_CONTROL.some(p => changed.includes(p) && mergedPaths.includes(p)), 'not-the-hybrid-integration-pr');
   for (const p of CONTROL) {
     const reviewed = cp.execFileSync('git', ['show', pr.headRefOid + ':' + p], { cwd: root, timeout: 15000 });
@@ -421,8 +469,15 @@ function main(argv) {
   if (action === 'run') return runTask(json(argument));
   throw new Error('usage: helmut-hybrid.js status|openai|models|budget|activate <evidence.json>|run <task.json>');
 }
-if (require.main === module) {
-  try { process.stdout.write(JSON.stringify(main(process.argv.slice(2))) + '\n'); }
-  catch (e) { process.stderr.write('[helmut-hybrid] ' + e.message + '\n'); process.exitCode = 1; }
+function cli(argv, execute = main) {
+  try {
+    const result = execute(argv);
+    process.stdout.write(JSON.stringify(result) + '\n');
+    return argv[0] === 'run' && result.status !== 'accepted' ? 1 : 0;
+  } catch (e) {
+    process.stderr.write('[helmut-hybrid] ' + e.message + '\n');
+    return 1;
+  }
 }
-module.exports = { runTask, manifest, file, session, secretCheck, mode, activate, verifyIntegrationControl, bodyFor, testRun, ORCHESTRATOR, ROOT };
+if (require.main === module) process.exitCode = cli(process.argv.slice(2));
+module.exports = { runTask, manifest, file, session, secretCheck, mode, activate, verifyIntegrationControl, bodyFor, testRun, cli, ORCHESTRATOR, ROOT };

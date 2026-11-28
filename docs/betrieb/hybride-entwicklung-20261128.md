@@ -134,6 +134,9 @@ Eine private Aufgaben-JSON enthaelt diese Felder:
 - `id`: stabiler Auftragsbezeichner; `agent_role:orchestrator`, kein `parent_task`.
 - `goal`, `acceptance`: kleines Ziel und konkrete pruefbare Kriterien.
 - `complexity:standard|complex`.
+- Optionales `repair:false` begrenzt den Auftrag auf einen Ausfuehrungsversuch
+  und hoechstens einen separaten Review. Ohne dieses Feld gilt der uebliche
+  Reparaturpfad.
 - `classification:reviewed-development-code-no-personal-data`: ausdrueckliche
   Datenklassifikation nach Pruefung durch den Orchestrator.
 - `session_log`: Original-Rollout der aktuellen Orchestratorsitzung.
@@ -164,7 +167,9 @@ jeden weiteren Reparatur-Ausfuehrer sichtbar. Geloeste Befunde und allgemeine
 Hinweise verhindern die Abnahme nicht. Abgelehnte Abnahme verbraucht den
 verbleibenden Reparaturpfad. Nach erschoepftem Pfad endet die Aufgabe mit
 Test- und Fehlerursachen.
-Technische Fehler/Timeout/UNKNOWN stoppen sofort ohne Providerretry.
+Technische Fehler, Timeouts und UNKNOWN stoppen sofort. Ein geschlossenes
+`run`-Ergebnis ohne Abnahme gibt die Aufgabenquittung aus und beendet den
+Prozess mit einem Fehlercode.
 
 Globale Lease und persistente ID-/Inhaltsbindung sperren doppelte Auftraege und
 widerspruechliche Routerarbeit. Nicht teilnehmende Sprints muss der Orchestrator
@@ -175,7 +180,11 @@ Einmalige Dispatchtickets binden Provideraufrufe an laufende Aufgabe, aktuellen
 Orchestrator, Requesthash und Modusgeneration. Helfer sehen weder Tickets noch
 Aufgabenablage. Quelldrift, Aenderungen ausserhalb der Schreibziele, Index-/HEAD-
 Aenderungen und neue/ignorierte Dateien sperren die Abnahme. Der neue Pro-Kontext
-bekommt finale Quellen, unveraenderte Tests und echte Hostquittungen. Erfolg
+bekommt finale Quellen, unveraenderte Tests und echte Hostquittungen. Der Host
+liefert pro erlaubter Aenderungsdatei den vollstaendigen Diff zum anfaenglichen
+Commit sowie Vorher- und Nachher-SHA256. Die Patches haben zusammen maximal
+16 KiB. Bei zu grossem Diff oder einer Abweichung stoppt der Router vor dem
+Review. Git-Diff-Helfer und Textkonverter sind deaktiviert. Erfolg
 verlangt alle Kriterien, gruene Tests, keine offenen Fehler/Sicherheitsrisiken und
 unveraenderten Abschlussstand. Danach sofort Schluss; kein weiterer Modellaufruf.
 
@@ -224,3 +233,12 @@ Der anschliessende OpenAI-Rueckweg sperrte den Versand vor jeder Inferenz.
 Nach erneuter Aktivierung beginnt jede Modusgeneration mit
 `live_delegation_verified:false`. Die fruehere angenommene Quittung bleibt
 gueltig fuer ihre Generation.
+
+[PR #1378](https://github.com/ernisch/helmut-pilot/pull/1378) integrierte die
+direkte Review-Uebergabe als `ec9a599f`. Im zweiten synthetischen Auftrag
+kam Pro direkt nach der ersten Flash-Aenderung und dem gruenen Hosttest
+zum Zug. Der exakte Inhalt der Aenderung war fuer Pro anhand der Endfassung
+und Dateiliste allein nicht beweisbar. Der Auftrag endete am Reparaturlimit
+mit zehn quittierten Aufrufen und 0,040966 USD. Der damalige CLI-Exitcode
+war trotz fehlender Abnahme 0. Beide Live-Akten und ihre zusammen
+0,049119 USD bleiben in der Entwicklungskostenbuchung erhalten.
