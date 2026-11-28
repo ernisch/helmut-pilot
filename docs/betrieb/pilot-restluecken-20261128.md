@@ -116,9 +116,19 @@ Die fuenf Regressionen liegen in der aktiven bestehenden Feldpatchsuite:
 17/17PASS. Der unveraenderte Datenschutz-/Dedup-Collector besteht21/21.
 Alle lokalen Laeufe ueber `scripts/lokal.js`; keine500erMengengruppen oder
 pauschale lokale Pflicht-CI-Doppelpruefung. Die archivierte CAS-Testdatei ist
-wieder bytegleich; Runner und Auswahl bleiben unveraendert. Produktionseinsatz
-dieses lokalen Fixes bleibt bis zu exaktem Review, Pflicht-CI und regulaerem
-Deployment offen. Kein Fehlerereignis wird dafuer in Production kuenstlich erzeugt.
+wieder bytegleich; Runner und Auswahl bleiben unveraendert. PR1373 wurde am28Nov
+um20:48Berlin auf `20e4e846` gemergt: unabhaengiger Review am Kopf `f8fa92b8`,
+beide PR-/Main-Pflichtchecks erfolgreich. Die neue aktive Suite ist auch im
+CI-Log alsPASS belegt. Vercel istREADY; normaler KundenGET um20:50Berlin200,
+65Meldungen aus demselben gespeicherten Teilpaket. Das regulaere Hetznerfenster
+hat `20e4e846` uebernommen: um21:10:54Berlin laufend/bereit, `RestartCount=0`,
+Storage-Dateihash `b0dd25e3...` exakt am geprueften Kopf. Worker-ENV-Datei,
+Geldvertrag1/30USD, Aufrufdeckel120 und Originalgrenze16 sind unveraendert.
+Die native Nachlese um21:11Berlin bestaetigt Kostenbuchhash `9bc11b14...`,
+sieben UNKNOWN ueber1,484USD, global100 und0aktiveJobs; PostgreSQL weiterhin
+seit dem beauftragten20:04:58-Neustart. Alter Adminlauf bleibt `running`/NULL.
+Kein Fehlerereignis wurde in Production kuenstlich erzeugt und kein alter Lauf
+wiederholt. Die vollstaendige Morgenabnahme bleibt offen.
 
 Die rein lesende Bestandspruefung trennt Altbestand und heutige Fehler. Der alte
 UNKNOWN-Stopp ist korrekt; um20:15Berlin wurde kein neuer Quellenlauf gestartet.
@@ -177,10 +187,11 @@ unveraendert; insbesondere EU29 hat weiterhin seine eigene `globalUsed<100`-Wach
 Der Betreiber begrenzt kuenftige Supabase-Rechnungen auf ungefaehr50EUR monatlich
 einschliesslich Steuern, ausschliesslich Supabase. Die offizielle Billing-UI
 bestaetigt den bereits eingeschalteten Spend Cap; er bleibt an. In dieser
-Organisation ist genau ein Projekt sichtbar. Die aktuelle Prognose fuer den
-6.Dezember lautet30,80USD inklusive4,92USD angezeigter Steuer. Neue Add-ons
-koennen dort bis zu einer Stunde fehlen; Small ist damit noch nicht sicher
-vollstaendig eingerechnet. Bei einem Projekt liegen Pro25USD plus Small rund15USD
+Organisation ist genau ein Projekt sichtbar. Die um21:06Berlin frisch gelesene
+Prognose fuer den6.Dezember lautet30,79USD inklusive4,92USD angezeigter Steuer;
+Spend Cap weiterhin an. Neue Add-ons koennen dort bis zu einer Stunde fehlen.
+Eine vollstaendige Small-Einzelaufstellung wurde nicht abgeleitet. Bei einem
+Projekt liegen Pro25USD plus Small rund15USD
 abzueglich10USD Compute-Gutschrift regulaer bei rund30USD vor Steuern.
 [Compute-Abrechnung](https://supabase.com/docs/guides/platform/manage-your-usage/compute).
 
