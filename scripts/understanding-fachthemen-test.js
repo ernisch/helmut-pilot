@@ -48,6 +48,26 @@ function welt(antwort) {
 let count = 0;
 async function test(name, fn) { await fn(); count++; console.log("PASS " + name); }
 (async () => {
+  await test("Kurze Quellen bleiben nach normalisiertem Prompt und identischen Zeitinstanten gebunden", () => {
+    for (const suffix of ["Z", ".000Z", "+00:00"]) {
+      const d = { ...doc(), published_at: "2026-11-13T08:00:00" + suffix,
+        retrieved_at: "2026-11-14T03:00:00" + suffix };
+      const original = structuredClone(d), antwort = { ...raw(), ...beleg() };
+      const modern = assemble(antwort, { documents: [d], quellenAbschnitte: {} });
+      const legacy = assemble(antwort, { documents: [d] });
+      A.equal(modern.classification_confidence[F.FELD].status, "belegt");
+      A.equal(F.vollstaendigGebunden(modern, [d]), true, "modern " + suffix);
+      A.equal(F.vollstaendigGebunden(legacy, [d]), true, "legacy " + suffix);
+      const iso = { ...d, published_at: new Date(d.published_at).toISOString(),
+        retrieved_at: new Date(d.retrieved_at).toISOString() };
+      A.equal(F.vollstaendigGebunden(modern, [iso]), true, "equivalent instant " + suffix);
+      for (const changed of [{ ...d, published_at: "2026-11-13T08:00:01Z" },
+        { ...d, retrieved_at: "2026-11-14T03:00:01Z" }, { ...d, summary: d.summary + " Anderer Text." },
+        { ...d, url: d.url + "/andere-fassung" }])
+        A.equal(F.vollstaendigGebunden(modern, [changed]), false, "echte Quellenabweichung bleibt gesperrt");
+      A.deepEqual(d, original, "Zeitnormalisierung darf das Original nicht aendern");
+    }
+  });
   await test("Gleicher Understandingaufruf persistiert nur exakten Originalfachbeleg im bestehenden CAS", async () => {
     const antwort = { ...raw(), ...beleg() }, vorher = structuredClone(antwort), w = welt(antwort), r = await w.run();
     A.equal(r.status, "saved"); A.equal(w.prompts.length, 1); A.equal(w.start, 1); A.equal(w.gespeichert.length, 1);
@@ -181,6 +201,6 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(D.decisionFromScore(39), "Ignorieren"); A.equal(D.decisionFromScore(40), "Beobachten");
     A.equal(D.decisionFromScore(60), "Sofort reagieren");
   });
-  A.deepEqual(forbidden, []); A.equal(count, 8);
-  console.log(count + "/8 neue Fachthemen-Gruppen bestanden; keine alten Suiten oder echten Modell-/Datenzugriffe.");
+  A.deepEqual(forbidden, []); A.equal(count, 9);
+  console.log(count + "/9 Fachthemen-Gruppen bestanden; keine echten Modell-/Datenzugriffe.");
 })().catch(e => { console.error(e); process.exitCode = 1; });
