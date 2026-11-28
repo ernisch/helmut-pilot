@@ -365,6 +365,42 @@ fristgerecht gespeichertes und am normalen Kundenleser verfügbares Morgenpaket.
 Private Originale, Erstfehler, Testprotokolle und unabhängige Reviews liegen
 außerhalb von Git im vorhandenen Reparaturverzeichnis.
 
+## Lokaler Reparaturmorgen und Quellenzeit-Bindung
+
+Am 28. November lokal beschleunigt geprueft: ein erfundenes zulaessiges Profil,
+drei ausgewaehlte Pflichtquellen und fuenf synthetische Entsprechungen der
+HIB-/Regierungsfassungen. `scripts/morgen-reparatur-replay-test.js` verbindet
+die echten Planungs-, Quellen-, Understanding-, Versorgungs-, Lage-, Paket- und
+Kundenlesermodule mit derselben Ablage und virtueller Uhr. Die Aussendoubles
+ersetzen Queue-/Speichertransport, PDF-Text und Modellantworten. Dies ist kein
+nativer PostgreSQL-, Kosten-, Quellenrechts- oder redaktioneller Vollnachweis.
+
+Der zuerst rote Replay entdeckte einen echten Leserfehler: Moderne Prompts
+normalisieren auch kurze Quellenzeiten, etwa `Z` zu `.000Z`. Der spaetere
+Fachthemenleser verwendete bei Quellen ohne Abschnitt die urspruengliche
+Schreibweise. Dadurch verloren korrekt verstandene Quellen beim Kundenpfad
+ihre Bindung. Der enge Leserfix prueft die bisherige und die normalisierte
+Promptprojektion jeweils vollstaendig gegen denselben gespeicherten Beleg.
+Quellen mit Abschnitt behalten ausschliesslich ihren gebundenen Index;
+Originale, gespeicherte Hashes und Prompt-/Hashkern bleiben unveraendert.
+
+Gezielte Nachweise: Fachthemen 9/9 einschliesslich altem Kurzquellenmodus,
+`Z`/`.000Z`/`+00:00`, echter Zeit-/Text-/URL-Abweichung und Originalerhalt.
+Der verbundene Replay besteht 6/6: alter UNKNOWN stoppt vor Reservierung,
+der neue Zaehltag startet, fuenf alte Diagnosejobs bleiben erhalten,
+fuenf normale Analysen werden abgeschlossen und ein quittiertes Paket ist
+um 07:32 Uhr Berlin im normalen Kundenleser vollstaendig. Ohne heutige
+Quellenquittung bleiben 2/3 und ein ehrlicher Teilstand; ein alter Beleg ersetzt
+die fehlende Quittung nicht. Ein ruhiger Tag braucht keine erfundene Prioritaet.
+
+Zusaetzlich bestehen fuenf gespeicherte echte Originalbindungen am aktuellen
+Leser; zwei alte Regierungs-Canonicals und ein manipuliertes Archiv werden
+abgewiesen. Die Regierungs-Nachstaende sind dabei durch die oben belegte
+Promotion und deren unveraenderliche Archive dargestellt. Private Originale,
+Rot-/Gruenprotokolle und unabhaengige Reviews bleiben ausserhalb von Git.
+Keine externen Abrufe, bezahlten Modellaufrufe oder Production-Schreibaktionen.
+Die echten fuenf Analysen, der EU-UNKNOWN und die regulaere Liveabnahme bleiben offen.
+
 ## Erhaltene Vergleichsnachweise
 
 **25.11. Offline.** Lasttest 320/323, 0/2 vollständig. Einzelmorgen 51/51. [Monat 26/30 vollständig](quellen-monatssimulation-20261125.md). Teilfassung Desktop/Mobil 15/15, Budget PostgreSQL 59/59. [Lasttest](https://github.com/ernisch/helmut-pilot/actions/runs/45584784897) · [Einzelmorgen](https://github.com/ernisch/helmut-pilot/actions/runs/45590271955) · [Drei Tage](https://github.com/ernisch/helmut-pilot/actions/runs/45596100664)
