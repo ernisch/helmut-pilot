@@ -95,6 +95,46 @@ Das Dashboard zeigt fuer15:38–16:52Berlin eine SEVERE-Speichercommitmentwarnun
 mehrere Detailgrafiken laden nicht. Das beweist keinen OOM-Ausloeser.
 Ursache der beiden Datenbankstarts und alter Laufabschluss bleiben UNKNOWN.
 
+## Weitere gezielte Fehlerpruefung am28.11.
+
+Ein bestaetigter Revisionskonflikt konnte bei `recordPipelineError` den eigenen
+technischen Fehlerbeleg oder eine Dedup-Zaehlungerhoehung verlieren: der direkte
+Lesen-/Schreiben-Pfad gab danach nurNULL zurueck. Bei parallelen Sammlern wurde
+ausserdem der boolesche Rekursionsschutz durch den ersten fertigen Aufruf zu frueh
+aufgehoben. Vier gezielte Konfliktfaelle bestaetigten am Altcode1PASS/3FAIL.
+
+Der enge Fix verwendet fuer diese Fehlerliste den vorhandenen `mutateAuthStore`-
+Pfad und haelt den Schutz mit einem Zaehler bis zum letzten aktiven Sammler.
+Nur bestaetigte Revisionskonflikte lesen frisch und wiederholen die Mutation;
+unklare Schreibausgaenge bleibenNULL ohne zweiten Schreibversuch. Einmal erzeugte
+Ereignismetadaten, Fingerprint, Redaktion und500erRingpuffer bleiben erhalten.
+Ein spaeteres Peer-Zeitpaar bleibt bei der Aufnahme eines aelteren Ereignisses
+erhalten; auch dieser Gegenfall scheiterte vor der engen Zeitkorrektur.
+Kein Zusammenhang mit OOM/Neustarts und keine geringere Blobleselast behauptet.
+
+Die fuenf Regressionen liegen in der aktiven bestehenden Feldpatchsuite:
+17/17PASS. Der unveraenderte Datenschutz-/Dedup-Collector besteht21/21.
+Alle lokalen Laeufe ueber `scripts/lokal.js`; keine500erMengengruppen oder
+pauschale lokale Pflicht-CI-Doppelpruefung. Die archivierte CAS-Testdatei ist
+wieder bytegleich; Runner und Auswahl bleiben unveraendert. Produktionseinsatz
+dieses lokalen Fixes bleibt bis zu exaktem Review, Pflicht-CI und regulaerem
+Deployment offen. Kein Fehlerereignis wird dafuer in Production kuenstlich erzeugt.
+
+Die rein lesende Bestandspruefung trennt Altbestand und heutige Fehler. Der alte
+UNKNOWN-Stopp ist korrekt; um20:15Berlin wurde kein neuer Quellenlauf gestartet.
+Der alte Beleg allein sperrt den neuen UTC-Tag ab29Nov01:00Berlin nicht.
+Ein latenter101-Zeilen-Leserengpass ist aktuell nicht belegt: um20:24Berlin
+haben alle1855faelligen wartenden Analyse- und24Quellenjobs freie Versuche.
+Es wird daraus keine vorsorgliche Queue- oder Schutzwachen-Aenderung abgeleitet.
+
+Der Plenumauftrag scheiterte um01:03Berlin nach3/3Versuchen mit
+`bundestag-termine-dokumentliste-leer`. Die aktuelle
+[amtliche Tagesordnungsseite](https://www.bundestag.de/parlament/plenum/tagesordnungen)
+ist200; der vorhandene Parser liest offline genau einen zulaessigen PDF-Link.
+Der damalige Fehler ist damit nicht aktuell reproduziert. Keine alte Jobzeile
+oder Frist wurde zurueckgesetzt; eine lesbare heutige Liste heilt keinen alten
+Lauf und ist kein vollstaendiger Kundenversorgungsnachweis.
+
 ## Kapazitaet und Supabase-Kostenschutz am28.11.
 
 Nach dem ausdruecklichen GO fuer gezielte Kapazitaetsanpassung wurde die aktuelle
