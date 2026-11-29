@@ -100,11 +100,30 @@ reversibel und eindeutig sinnvoll ist.
 
 ## 6 · Branches, Tests, Pull Requests, Review
 
-Entwicklungsdelegation folgt dem Hybridauftrag in `AGENTS.md` und
-[`hybride-entwicklung-20261128.md`](docs/betrieb/hybride-entwicklung-20261128.md).
-Nur das neue Aktivierungstor darf DeepSeek freischalten; kein globaler Routerwechsel
-waehrend paralleler Arbeit. Production- und Testschutz bleiben unveraendert.
+Die [Delegationspflicht in `AGENTS.md`](AGENTS.md#verbindlicher-hybridauftrag-vom-28112026-entwicklung-mit-aktivierungstor)
+ist vor jeder technischen Umsetzung im lokalen HELMUT-Worktree anzuwenden.
 
+1. Orchestrator und vorgesehenes Ausfuehrungsmodell samt Denkstufe zu Beginn
+   nennen, Hybridstatus lesen und das Teilpaket anhand der bestehenden
+   Schutzgrenzen einstufen.
+2. Delegierbare Standardarbeit durch **Flash High**, komplexe Arbeit durch
+   **Pro High** ueber `scripts/helmut-hybrid.js` ausfuehren lassen. GPT-6.2 Sol
+   plant, verteilt und entscheidet final. GPT setzt delegierbare Arbeit weder
+   selbst um noch wiederholt es diese.
+3. Die technische Abnahme delegierter Arbeit erfolgt durch **Pro High in einem
+   separaten Kontext** auf Grundlage des gebundenen Diffs und der Hosttestbelege.
+   GPT prueft die entscheidenden Quittungen fuer die finale Entscheidung.
+4. Ist ein Schritt wegen einer bestehenden Sicherheitsgrenze nicht delegierbar,
+   vor seiner Ausfuehrung Schritt, Grenze und Ausfuehrungsmodell nennen. Bei
+   gesperrter Route oder fehlgeschlagenem Aufruf die betroffene Arbeit anhalten
+   und den Blocker melden. Kein stiller OpenAI-Fallback.
+5. Zum Abschluss tatsaechliche Aufrufe, Modell, Rolle und Kosten anhand der
+   vorhandenen Quittungen ausweisen. OpenAI-Tokens getrennt von verifizierbaren
+   Credits erfassen und fehlende Kostendaten kenntlich machen.
+
+Das bestehende Aktivierungstor und der lokale Schutzstarter gelten weiterhin.
+Start, Auftragsformat und Quittungen stehen in der
+[Hybrid-Betriebsanleitung](docs/betrieb/hybride-entwicklung-20261128.md).
 
 Eigener Branch und PR, nie direkt auf `main`. Vollautomatischer Push/Merge und
 Nachkontrolle richten sich ausschliesslich nach der Dauerfreigabe in `AGENTS.md`.

@@ -207,13 +207,39 @@ Worktree bearbeiten. Laufende Sitzungen und gemeinsam genutzte Routerkonfigurati
 vor konkurrierenden Aenderungen schuetzen. Der Merge allein aktiviert DeepSeek nicht.
 [Aktivierungsnachweis und Bedienung](docs/betrieb/hybride-entwicklung-20261128.md).
 
-- **GPT-6.2 Sol** orchestriert: Medium fuer Routinekoordination, High fuer
-  schwierige Entscheidungen, Sicherheit, Architektur und finale Freigabe.
-  Modell/Denkstufe tatsaechlich belegen; keine stille Umstellung. Nur der
-  Orchestrator initiiert Auftraege und entscheidet ueber Integration.
-- **DeepSeek Flash High** erledigt begrenzte technische Standardaufgaben.
-  **DeepSeek Pro High** bearbeitet komplexe Aufgaben und prueft unabhaengig in
-  einem neuen Kontext. Ausfuehrung und Abnahme niemals im selben Kontext.
+**Delegationspflicht ab 29.11.2026 fuer jede neue lokale HELMUT-Entwicklungssitzung.**
+Sie gilt fuer Starts per Desktop, Handy oder Launcher. Der Orchestrator
+entscheidet vor der technischen Arbeit fuer jedes Teilpaket, ob es innerhalb
+der bestehenden Schutzgrenzen delegierbar ist, und meldet zu Auftragsbeginn
+sichtbar das vorgesehene Ausfuehrungsmodell samt Denkstufe. Eine gemeldete
+Delegation gilt erst mit tatsaechlich gestartetem Routerauftrag als gestartet.
+
+- **GPT-6.2 Sol** uebernimmt bei delegierbarer Arbeit ausschliesslich
+  Orchestrierung, Planung, Aufgabenverteilung und finale Entscheidungen.
+  Medium fuer Routinekoordination, High fuer schwierige Entscheidungen.
+  GPT definiert Umfang und Abnahmekriterien, prueft die entscheidenden Belege
+  und entscheidet ueber Integration. GPT fuehrt delegierbare technische
+  Entwicklung weder selbst aus noch wiederholt es die Arbeit des Helfers.
+- **DeepSeek Flash High** muss geeignete technische Standardaufgaben uebernehmen.
+  **DeepSeek Pro High** muss komplexe technische Aufgaben uebernehmen. Der
+  Orchestrator reicht das zulassige Teilpaket vor dessen technischer Umsetzung
+  als echten Routerauftrag ein. Die technische Abnahme delegierter Arbeit
+  erfolgt durch **DeepSeek Pro High in einem separaten Kontext**, auch wenn Pro
+  die Umsetzung ausgefuehrt hat. Hosttests und finale Projektentscheidung bleiben
+  eigenstaendige Pflichten.
+- **Nicht delegierbar** vor der Ausfuehrung sichtbar kennzeichnen. Den betroffenen
+  Schritt, die konkrete bestehende Sicherheitsgrenze und das tatsaechliche
+  Ausfuehrungsmodell nennen, etwa bei geschuetztem Kontrollcode, privaten Daten
+  oder freigabegebundenen Git- und Betriebsaktionen. Nur den bereits
+  autorisierten, gesperrten Teil selbst uebernehmen und sichere Teilpakete
+  weiterhin delegieren. Aufwand, Zeitdruck oder eine kleine Aenderung allein
+  sind keine Ausnahme. Vorhandene Freigaben und Pflichtpruefungen bleiben bindend.
+- Ein inaktiver Router, eine Modellabweichung, eine fehlende Freigabe oder ein
+  Providerfehler macht delegierbare Arbeit nicht zur Sicherheitsausnahme.
+  Betroffenen Schritt stoppen, den konkreten Blocker melden und den erlaubten
+  Rueckweg oder die begrenzte Reparaturfolge anwenden. Kein stiller Rueckfall
+  auf OpenAI. Reine OpenAI-Entwicklung erfordert eine ausdrueckliche
+  Betreiberentscheidung fuer den betroffenen Umfang.
 - Kanonischer Entwicklungsweg: `scripts/helmut-hybrid.js`, bestehender
   Responses-Dateirouter als Bibliothek, bestehendes lokales Kostenbuch.
   Kein verschachteltes Codex, keine freie Helfershell, keine rekursiven Auftraege.
@@ -237,8 +263,12 @@ vor konkurrierenden Aenderungen schuetzen. Der Merge allein aktiviert DeepSeek n
 - Kompakte Berichte: Ergebnis, Dateien, echte Testquittungen, Sicherheitsrisiken,
   offene Fehler, naechste Handlung. Orchestrator bewertet entscheidende Belege,
   ohne delegierte Arbeit routinemaessig vollstaendig zu wiederholen.
-- Verbrauch je Aufgabe, Modell und Rolle getrennt erfassen. DeepSeek-Kostenbuch
-  und seine Grenzen erhalten; OpenAI-Tokens sind keine gemessenen Credits.
+- Zum Abschluss tatsaechliche Modellaufrufe und Kosten je Aufgabe, Modell und
+  Rolle aus Routerakte und Kostenbuch belegen, einschliesslich Ausfuehrung und
+  unabhaengiger Abnahme. Ausnahmen und nicht gestartete Aufrufe ausweisen.
+  OpenAI-Tokencheckpoint und belegte Credits getrennt ausweisen. Fehlende
+  Abrechnungsdaten und UNKNOWN bleiben als solche gekennzeichnet.
+  DeepSeek-Kostenbuch und seine Grenzen erhalten.
   Die vom Betreiber genannten 3.770 Credits sind ein gemeldeter Bestand, keine
   lokal verifizierte Abrechnung. Keine neuen bezahlten OpenAI-API-Aufrufe.
 - Einfacher Rueckweg `node scripts/helmut-hybrid.js openai`: neue DeepSeek-
