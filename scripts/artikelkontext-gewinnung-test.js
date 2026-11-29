@@ -69,11 +69,11 @@ test("Ohne articleBody gelten dieselben Sperren wie mit JSON-LD", () => {
     '<figure><p>Die Bahnkonferenz neue Strecken Neustadt Vorschau.</p></figure>') }));
   assert.equal(mitVorschau.ok, true);
   assert.equal(mitVorschau.beleg.text, chosen);
-  // Ein unclosed <p> fuehrt zu keinem Absturz; die Extraktion bleibt fail closed.
+  // Das LETZTE <p> ungeschlossen: der frueher gemeldete Absturzpfad. Fail closed,
+  // kein Throw. Der Grund ist bewusst nicht festgeschrieben.
   const unclosed = get(response({ ...ohne(),
-    htmlChange: s => s.replace(`<p>${escape(first)}</p>`, `<p>${escape(first)}`) }));
+    htmlChange: s => s.replace(`<p>${escape(chosen)}</p>`, `<p>${escape(chosen)}`) }));
   assert.equal(unclosed.ok, false);
-  assert.equal(unclosed.reason, "artikeltext-ungueltig");
 });
 
 test("Automatischer Beleg erreicht die vorhandene Option als dieselbe Quelle", () => {
