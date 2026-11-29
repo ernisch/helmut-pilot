@@ -1,8 +1,6 @@
 # CURRENT STATE — Helmut
 
-**29.11. Relevanzfenster.** Auswertung endet für Tagesnachrichten nach 72 Stunden, für amtliche/Termin-Arbeit nach 14 Tagen; ältere Aufträge werden ohne Modellaufruf und ohne Reservierung als „nicht-mehr-relevant“ beendet (begrenzte kostenlose Wiederholungen bis Versuchslimit/Wiedervorlage möglich). Unbestätigte Publikationsdaten schließen nichts; bestätigte Artikelstände aus Bundestag/Landtagen werden bewusst nicht per Fenster geschlossen, weil derselbe Tag-Check auch den laufenden Tag verneint. [PR #1394](https://github.com/ernisch/helmut-pilot/pull/1394)
-
-**29.11. Tagesarbeit vor dem Rückstand.** Frisch abgerufene Artikel erhalten Priorität 60 statt 80; amtliche/Termin-Quellen und die Morgen-Pflichtphase (35–50) bleiben strikt davor, der Rückstand (80) dahinter. Aufgeteilte Sammelaufträge erben die Priorität. [PR #1393](https://github.com/ernisch/helmut-pilot/pull/1393)
+**29.11. Tagesarbeit vor Rückstand, Relevanzfenster 72 h/14 Tage.** [Beleg](betrieb/relevanzfenster-20261129.md) · [PR #1393](https://github.com/ernisch/helmut-pilot/pull/1393) · [PR #1394](https://github.com/ernisch/helmut-pilot/pull/1394)
 
 **29.11. Produktionsaudit.** [Zwei reproduzierte Softwarefehler und Betriebsbelege](betrieb/produktionsfehler-audit-20261129.md). [28.11. Morgensimulation 6/6, Small 2GB/120](betrieb/pilot-restluecken-20261128.md) · [27.11.](betrieb/morgenreparatur-20261127.md) · [26.11.](betrieb/quellenreparatur-20261126.md).
 
@@ -36,13 +34,7 @@ Folgefenster 01:00–01:04 UTC erfolgreich. Fällig 683, Altbestand 754 → 753,
 
 **Paketübergabe.** #1287 auf `c4fe5294`. Der Produktleser liefert wieder die quittierte Teilfassung von 07:20:23 Berlin. Vollständige Kundenausgabe offen. [Betriebsbeleg](betrieb/quellenbetrieb-24h-vorbereitung-20261120.md#morgenbriefing-am-20112026)
 
-**Erhaltene Reparaturen 15.11.:** PR #1231 / dc9bd6ea erhält den validierten 240-Zeichen-Legalbeleg am nativen Speicherleser; PR #1229 / d3bbb9e9 bindet den amtlichen FORMEX-Originalabsatz mit Version, Datum, Hash und Lizenz bis Briefing.
-Amtlicher Beleg CELEX 32026D2505 / DEU / COM / OJ-L 2026/2505, Publikation 13.11., 142 Zeichen. Rechtsdokument-Reuse primär belegt; CC0 nur Metadaten, keine Fremdwerke, Bilder, Anhänge oder Volltexte.
-Höchstens ein neues Original je Quellenauftrag innerhalb der 16er-Tagesquote, bestätigter CAS-/Fassungscache; quittierter temporärer HTTP-Fehler genau ein späterer Retry nach mindestens 15 Minuten/Retry-After. UNKNOWN/Altnegative geschützt.
-PR #1227 heilt BMG /presse/reden im strengen Reader/Revision 2 aus gespeichertem Original; PR #1225 heilt Queue-Ledger-Früherfolg, RSS/HTML-Leere und Parserfehlerklassifikation. Geprüfter Linke-feed.rss bleibt.
-15.11.-Adminabschluss 19:14–19:18: 12 erledigt / 53 vertagt / 0 Endfehler; zwei DIP/ZDF/BMAS verstanden. Lage 19:37: sechs Vorgänge aus gültigem Cache / partial / 0 Modellkosten. Alte Einmalrechte bleiben verbraucht.
-Privater Zwölf-Felder-Profilabgleich geschlossen. Ungeklärte Medienrechte bleiben offen; kein Gesamtversorgungs-/Verkaufs-PASS aus Offline-, Job- oder Metadatenzahlen.
-[Reparaturen und Originalrechte](betrieb/quellen-dauerbetrieb-20261115.md) · [Vorheriger Quellenabschluss](betrieb/quellen-abschlussfenster-20261115.md) · [Altstände](betrieb/quellen-altstaende-korrektur-20261115.md) · [DIP](betrieb/dip-fundstellen-korrektur-20261115.md).
+**Erhaltene Reparaturen 15.11.** Legalbeleg 240 Zeichen, FORMEX-Absatz (CELEX 32026D2505), BMG-Reden, Queue-Ledger; 12 erledigt / 53 vertagt / 0 Endfehler. [Quellen-Dauerbetrieb](betrieb/quellen-dauerbetrieb-20261115.md) · [Quellenabschluss](betrieb/quellen-abschlussfenster-20261115.md) · [Altstände](betrieb/quellen-altstaende-korrektur-20261115.md) · [DIP](betrieb/dip-fundstellen-korrektur-20261115.md).
 
 [Vollstaendiger unveraenderter vorheriger Status](archive/project_state/2026_11_15_CURRENT_STATE_vor_nachtkorrektur.md).
 Archiv-SHA256: `63d05cfc9da1469a423f3d32741e875952ccfba0b2db3f60731f1457aef24c2a`.
