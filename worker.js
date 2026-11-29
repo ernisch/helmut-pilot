@@ -105,9 +105,10 @@ async function raeumeAuf(log) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
   try {
     const ergebnis = await relevanzAufraeumen.lauf({ request: supabaseRequest, limit: 200 });
-    if (ergebnis.geschlossen > 0) {
+    if (ergebnis.geschlossen > 0 || ergebnis.obergrenzeGeschlossen > 0) {
       log(JSON.stringify({ dienst: "quellenworker", ereignis: "relevanz-aufraeumen",
-        geprueft: ergebnis.geprueft, geschlossen: ergebnis.geschlossen }));
+        geprueft: ergebnis.geprueft, geschlossen: ergebnis.geschlossen,
+        wartend: ergebnis.wartend, obergrenzeGeschlossen: ergebnis.obergrenzeGeschlossen }));
     }
   } catch (error) {
     log(JSON.stringify({ dienst: "quellenworker", ereignis: "relevanz-aufraeumen-fehler",
