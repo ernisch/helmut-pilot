@@ -121,6 +121,12 @@ ist vor jeder technischen Umsetzung im lokalen HELMUT-Worktree anzuwenden.
    vorhandenen Quittungen ausweisen. OpenAI-Tokens getrennt von verifizierbaren
    Credits erfassen und fehlende Kostendaten kenntlich machen.
 
+Bei einem tatsaechlichen Modellwechsel den Arbeitsschritt einmal sichtbar als
+`Modell · Arbeitsschritt · Status` melden. Geplant, gestartet, abgeschlossen und
+fehlgeschlagen unterscheiden. Tatsachliche Delegationsaufrufe nur mit
+Routerbeleg melden. Die Anzeige verwendet vorhandene Quittungen ohne
+zusaetzliche Modellaufrufe.
+
 Das bestehende Aktivierungstor und der lokale Schutzstarter gelten weiterhin.
 Start, Auftragsformat und Quittungen stehen in der
 [Hybrid-Betriebsanleitung](docs/betrieb/hybride-entwicklung-20261128.md).

@@ -239,6 +239,80 @@ test('test input drift after execution is not accepted', () => withFixture(f => 
 test('activation refuses active or unproven sprint', () => {
   assert.throws(() => h.activate({}), /sprint-not-completed/);
 });
+function activationCheckFixture() {
+  const repo = 'ernisch/helmut-pilot';
+  const names = ['Syntax + Offline-Suiten', 'Browser-/Mobile-Smoke (Chromium)'];
+  const pr = { headRefOid: 'a'.repeat(40), headRefName: 'codex/fixture', statusCheckRollup: [] };
+  const run = (id, number, attempt, created_at, conclusion) => ({
+    id, run_number: number, run_attempt: attempt, created_at, conclusion, status: 'completed',
+    workflow_id: 5, path: '.github/workflows/ci.yml', event: 'pull_request',
+    head_sha: pr.headRefOid, head_branch: pr.headRefName,
+    repository: { full_name: repo }, head_repository: { full_name: repo },
+  });
+  const old = run(10, 101, 2, '2026-11-29T08:00:00Z', 'failure');
+  const latest = run(20, 103, 1, '2026-11-29T10:00:00Z', 'success');
+  const job = (r, id, name, conclusion, completed_at) => ({
+    id, name, conclusion, completed_at, status: 'completed', run_id: r.id,
+    run_attempt: r.run_attempt, head_sha: r.head_sha,
+    html_url: `https://github.com/${repo}/actions/runs/${r.id}/job/${id}`,
+    check_run_url: `https://api.github.com/repos/${repo}/check-runs/${id}`,
+  });
+  const failed = job(old, 11, names[0], 'failure', '2026-11-29T09:00:00Z');
+  const current = names.map((name, i) => job(latest, 21 + i, name, 'success', '2026-11-29T10:01:00Z'));
+  pr.statusCheckRollup = [failed, ...current].map(j => ({
+    name: j.name, detailsUrl: j.html_url, status: 'COMPLETED', conclusion: j.conclusion.toUpperCase(),
+  }));
+  const list = { total_count: 2, workflow_runs: [old, latest] };
+  const jobs = { 10: [failed], 20: current };
+  const verify = () => h.verifyActivationChecks(pr, list, (id, attempt) => {
+    assert.equal(attempt, id === old.id ? old.run_attempt : latest.run_attempt);
+    return { total_count: jobs[id].length, jobs: jobs[id] };
+  });
+  return { pr, list, old, latest, failed, current, verify };
+}
+test('activation accepts an older failed job matched to a newer canonical success on the same head', () => {
+  activationCheckFixture().verify();
+});
+test('activation blocks current failures and open runs or checks despite past success', () => {
+  for (const status of ['queued', 'in_progress']) {
+    const f = activationCheckFixture();
+    f.latest.status = status;
+    f.latest.conclusion = null;
+    f.old.conclusion = 'success';
+    assert.throws(f.verify, /canonical-ci-run-required/);
+  }
+  const f = activationCheckFixture();
+  f.latest.conclusion = 'failure';
+  f.old.conclusion = 'success';
+  assert.throws(f.verify, /canonical-ci-run-required/);
+  const open = activationCheckFixture();
+  open.pr.statusCheckRollup.push({ name: 'Other check', status: 'IN_PROGRESS' });
+  assert.throws(open.verify, /open-or-failed-pr-check/);
+  const badCurrent = activationCheckFixture();
+  badCurrent.current[0].conclusion = 'failure';
+  assert.throws(badCurrent.verify, /canonical-ci-jobs-required/);
+});
+test('activation rejects foreign, stale, incomplete or ambiguous evidence for an older failure', () => {
+  const cases = [
+    [f => { f.old.workflow_id++; }, /canonical-ci-run-identity/],
+    [f => { f.old.head_sha = 'b'.repeat(40); }, /canonical-ci-run-identity/],
+    [f => { f.old.head_repository.full_name = 'fork/helmut-pilot'; }, /canonical-ci-run-identity/],
+    [f => { f.list.total_count++; }, /canonical-ci-runs-incomplete/],
+    [f => { f.pr.statusCheckRollup[0].detailsUrl = f.failed.html_url + '0'; }, /open-or-failed-pr-check/],
+    [f => { f.pr.statusCheckRollup[0].detailsUrl = undefined; }, /open-or-failed-pr-check/],
+    [f => { f.old.status = 'in_progress'; }, /open-or-failed-pr-check/],
+    [f => { f.failed.run_attempt = 1; }, /canonical-ci-job-identity/],
+    [f => { f.failed.completed_at = f.latest.created_at; }, /open-or-failed-pr-check/],
+    [f => { f.failed.name = 'Foreign check'; f.pr.statusCheckRollup[0].name = f.failed.name; }, /open-or-failed-pr-check/],
+    [f => { f.pr.statusCheckRollup.push(f.pr.statusCheckRollup[1]); }, /canonical-ci-jobs-required/],
+    [f => { f.pr.statusCheckRollup.pop(); }, /canonical-ci-jobs-required/],
+  ];
+  for (const [modify, error] of cases) {
+    const f = activationCheckFixture();
+    modify(f);
+    assert.throws(f.verify, error);
+  }
+});
 test('activation binds a targeted hybrid PR to its actual merge and full reviewed controls', () => withFixture(f => {
   const control = [
     'scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py',

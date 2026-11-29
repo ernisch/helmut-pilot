@@ -214,6 +214,15 @@ der bestehenden Schutzgrenzen delegierbar ist, und meldet zu Auftragsbeginn
 sichtbar das vorgesehene Ausfuehrungsmodell samt Denkstufe. Eine gemeldete
 Delegation gilt erst mit tatsaechlich gestartetem Routerauftrag als gestartet.
 
+Bei jedem tatsaechlichen Wechsel des Ausfuehrungsmodells eine kurze Zeile
+`Modell · Arbeitsschritt · Status` melden. GPT-6.2 Sol steht fuer Planung,
+Orchestrierung und finale Entscheidung, Flash High fuer Standardentwicklung
+und Pro High fuer komplexe Entwicklung oder unabhaengige Abnahme. Delegationen
+als geplant, gestartet, abgeschlossen oder fehlgeschlagen kennzeichnen.
+Gestartete oder ausgefuehrte Modellaufrufe nur mit tatsaechlichem Routerbeleg
+melden. Bestehende Quittungen nutzen; keine Modellaufrufe fuer Statusmeldungen
+und keine Wiederholung unveraenderter Meldungen.
+
 - **GPT-6.2 Sol** uebernimmt bei delegierbarer Arbeit ausschliesslich
   Orchestrierung, Planung, Aufgabenverteilung und finale Entscheidungen.
   Medium fuer Routinekoordination, High fuer schwierige Entscheidungen.
