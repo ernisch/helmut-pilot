@@ -42,6 +42,40 @@ test("Automatische Auswahl liefert einen ganzen Originalabsatz samt reproduzierb
   assert.deepEqual(get(r), result); assert.deepEqual({ doc, r }, before);
 });
 
+test("Ohne JSON-LD articleBody traegt der eindeutige article-Bereich den Beleg", () => {
+  // Viele Verlagsseiten liefern kein articleBody, haben aber einen vollstaendigen
+  // Artikelbereich. Die Auswahlpruefung (Titelbezug, Eindeutigkeit, Grenzen) bleibt.
+  const ohne = response({ article: { articleBody: undefined } });
+  assert.equal(/articleBody/.test(ohne.body), false, "Fixture ohne articleBody");
+  const result = get(ohne);
+  assert.equal(result.ok, true);
+  assert.equal(result.beleg.text, chosen);
+  assert.equal(result.beleg.gewinnung.verfahren, "artikel-absatz-titel-v1");
+  // Ein vorhandener, aber ungueltiger articleBody bleibt ein Fehler.
+  fail(response({ article: { articleBody: "kurz" } }), "artikeltext-ungueltig");
+});
+
+test("Ohne articleBody gelten dieselben Sperren wie mit JSON-LD", () => {
+  const ohne = (extra = null) => ({ article: { articleBody: undefined },
+    ...(extra ? { extra } : {}) });
+  // <main> statt <article> bleibt als Artikelbeleg gesperrt.
+  fail(response({ ...ohne(), htmlChange: s => s.replace("<article>", "<main>").replace("</article>", "</main>") }),
+    "artikelbereich-mehrdeutig-oder-fehlend");
+  // Versteckter Artikelbereich hat keinen belegbaren Text.
+  fail(response({ ...ohne(), htmlChange: s => s.replace("<article>", "<article hidden>") }),
+    "artikeltext-ungueltig");
+  // Eine Vorschau in figure/nav wird nie zum Beleg, auch ohne articleBody.
+  const mitVorschau = get(response({ ...ohne(
+    '<figure><p>Die Bahnkonferenz neue Strecken Neustadt Vorschau.</p></figure>') }));
+  assert.equal(mitVorschau.ok, true);
+  assert.equal(mitVorschau.beleg.text, chosen);
+  // Das LETZTE <p> ungeschlossen: der frueher gemeldete Absturzpfad. Fail closed,
+  // kein Throw. Der Grund ist bewusst nicht festgeschrieben.
+  const unclosed = get(response({ ...ohne(),
+    htmlChange: s => s.replace(`<p>${escape(chosen)}</p>`, `<p>${escape(chosen)}`) }));
+  assert.equal(unclosed.ok, false);
+});
+
 test("Automatischer Beleg erreicht die vorhandene Option als dieselbe Quelle", () => {
   const b = get().beleg, c = { documents: [doc] };
   const rows = p => p.split("\n").filter(l => l.startsWith('{"quelle_id":')).map(JSON.parse);
