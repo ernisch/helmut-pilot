@@ -112,7 +112,8 @@ Der Rueckweg ist ein **eigener Vorgang**, kein Nebeneffekt der Erhoehung. Das Sk
 senkt nur mit ausdruecklicher Freigabe (`--allow-lower`) und prueft danach das ganze Buch:
 
 1. Worker anhalten.
-2. `--daily 1 --total 30` **ohne** `--apply` als Trockenlauf pruefen.
+2. `--daily 1 --total 30 --allow-lower` **ohne** `--apply` als Trockenlauf pruefen (die
+   Senkung wird schon im Trockenlauf geprueft, geschrieben wird nichts).
 3. `--daily 1 --total 30 --allow-lower --apply` schreiben; erwartete Quittung
    `richtung:"herabgesetzt"` und `rueckgelesen:true`.
 4. Beide Umgebungen auf die alten Werte zurueckstellen und den Worker starten.
