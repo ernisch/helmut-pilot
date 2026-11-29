@@ -304,7 +304,9 @@ async function test(name, fn) {
     const b = { id: "b", titel: "Mindestlohn steigt 2027 deutlich - ZDF heute", text: "Die Regierung einigt sich auf einen hoeheren Mindestlohn ab 2027.", datum: tag };
     const c = { id: "c", titel: "Mindestlohn Debatte im Bundestag - ZDF", text: "Der Bundestag debattiert ueber die Mindestlohnkommission.", datum: tag };
     const d = { id: "d", titel: "Mindestlohn steigt 2027 deutlich - Tagesschau", text: "Die Regierung einigt sich auf einen hoeheren Mindestlohn ab 2027.", datum: "2026-11-28T08:00:00Z" };
-    A.deepEqual(F.filtere([a, b, c, d]).behalten.map(x => x.id), ["a", "c", "d"]);
+    const e = { id: "e", titel: a.titel, text: "Ein voellig anderer Sachverhalt zur Rente und zu Beitraegen.", datum: tag };
+    const f = { id: "f", titel: a.titel, text: a.text, datum: null };
+    A.deepEqual(F.filtere([a, b, c, d, e, f]).behalten.map(x => x.id), ["a", "c", "d", "e", "f"]);
     A.deepEqual(F.filtere([a, b]).verworfen.map(x => x.id), ["b"]);
     A.deepEqual(F.filtere([{ ...a, text: "" }, { ...b, text: "" }]).verworfen.map(x => x.id), ["b"]);
     A.deepEqual(F.filtere([{ id: "x", titel: "Krise", text: "" }, { id: "y", titel: "Krise", text: "" }]).verworfen, []);
