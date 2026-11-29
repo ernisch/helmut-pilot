@@ -33,6 +33,7 @@ async function ausgang(fehler) {
     ["", false],
     ["nicht-mehr-relevant-aehnlich", false],
     ["nicht-aufgenommen: andere-ursache", false],
+    ["nicht-aufgenommen: warteschlangen-obergrenzeX", false],
     ["payload-ungueltig", false],
     ["artikel-eingangsfehler: quellenstand-nicht-bestaetigt", false],
     ["verstehen-uebersprungen-dauerhaft: budget-nicht-verfuegbar seit 49 h", false],

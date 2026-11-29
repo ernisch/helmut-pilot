@@ -1,6 +1,7 @@
 # Automatik-Blocker: bewusste Schließung ist kein Fehler (30.11.2026)
 
-**Status:** behoben im Code, Tests grün. Belege rein lesend am 30.11.2026, 00:20 Berlin.
+**Status:** behoben im Code, Tests grün. Belege rein lesend am 30.11.2026, 00:05 Berlin
+(Nacht vom 29.11.).
 
 ## 1 · Befund
 
@@ -56,7 +57,19 @@ Status `fehlgeschlagen` und sprechendem `last_error` gespeichert.
   `jobqueue-vertrag-test`, `worker-queue-quittung-test`, `verstehen-restzeit-test`,
   `worker-mandatsphase-test`
 
-## 5 · Offen (kein Teil dieser Änderung)
+## 5 · Unabhängige Prüfung (eingearbeitet)
+
+| Befund | Umsetzung |
+|---|---|
+| Filterbedingung war als flache ODER-Liste wirkungslos | jetzt verschachtelt: `or=(last_error.is.null,and(not.ilike A,not.ilike B,not.ilike C))`; ein Test bildet die echte PostgREST-Logik nach |
+| `nicht-aufgenommen*` war breiter als der Klassifikator | exakt `nicht-aufgenommen: warteschlangen-obergrenze`; `nicht-aufgenommen: andere-ursache` blockiert nachweislich |
+| Queue-Verbraucher kannte den neuen Ausgang nicht | `gewollt-geschlossen` gilt als fertig (keine Zweitzustellung) |
+
+Offen (eigenes Production-GO nötig): der DLQ-Trigger `20261123110000_quellen_dlq.sql`
+verbucht jede `source_fetch`-Schließung weiterhin als Quellenfehler. Das ist eine
+Migration, kein Code hier.
+
+## 6 · Offen (kein Teil dieser Änderung)
 
 | Befund | Menge | Bedeutung |
 |---|---|---|
