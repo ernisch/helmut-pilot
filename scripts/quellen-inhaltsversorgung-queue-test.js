@@ -675,9 +675,12 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(accepted[0].publishedAt, original.datum); assert(Q.lese(accepted[0]));
     assert.equal(queued[0].jobType, "document_understanding"); assert.equal(queued[0].tenantId, null);
     assert.equal(queued[0].payload.dokumentIds.length, 1);
-    // Neueste Tagesarbeit zuerst (Betreiberentscheidung 29.11.2026): ein frisch
-    // abgerufener Artikel darf nicht hinter dem alten Rueckstand (Prioritaet 80) warten.
-    assert.equal(queued[0].priority, 45);
+    // Neueste Tagesarbeit vor dem Rueckstand (Betreiberentscheidung 29.11.2026): ein frisch
+    // abgerufener Artikel darf nicht hinter dem alten Rueckstand (Prioritaet 80) warten,
+    // bleibt aber hinter dem amtlichen/Termin-Bereich 35-50 (Morgen-Pflichtphase).
+    assert.equal(queued[0].priority, 60);
+    const Quellenbedarf = require("../lib/helmut/source-demand"), Termine = require("../lib/helmut/quellen-bundestag-termine");
+    assert(Termine.QUELLEN.map(Quellenbedarf.amtlicheMorgenPrioritaet).every(p => Number.isInteger(p) && p < queued[0].priority));
     const undated = S.dipDocToRawItem(DIP.normalizeDrucksache({ ...original, datum: undefined }), { primary: true });
     assert.equal(undated.publishedAt, null); assert.equal(Q.lese(undated).datum, null);
   });
