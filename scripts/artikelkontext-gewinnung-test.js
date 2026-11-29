@@ -42,6 +42,19 @@ test("Automatische Auswahl liefert einen ganzen Originalabsatz samt reproduzierb
   assert.deepEqual(get(r), result); assert.deepEqual({ doc, r }, before);
 });
 
+test("Ohne JSON-LD articleBody traegt der eindeutige article-Bereich den Beleg", () => {
+  // Viele Verlagsseiten liefern kein articleBody, haben aber einen vollstaendigen
+  // Artikelbereich. Die Auswahlpruefung (Titelbezug, Eindeutigkeit, Grenzen) bleibt.
+  const ohne = response({ article: { articleBody: undefined } });
+  assert.equal(/articleBody/.test(ohne.body), false, "Fixture ohne articleBody");
+  const result = get(ohne);
+  assert.equal(result.ok, true);
+  assert.equal(result.beleg.text, chosen);
+  assert.equal(result.beleg.gewinnung.verfahren, "artikel-absatz-titel-v1");
+  // Ein vorhandener, aber ungueltiger articleBody bleibt ein Fehler.
+  fail(response({ article: { articleBody: "kurz" } }), "artikeltext-ungueltig");
+});
+
 test("Automatischer Beleg erreicht die vorhandene Option als dieselbe Quelle", () => {
   const b = get().beleg, c = { documents: [doc] };
   const rows = p => p.split("\n").filter(l => l.startsWith('{"quelle_id":')).map(JSON.parse);
