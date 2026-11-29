@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const { pruefe } = require("../lib/helmut/quellen-automatik");
+const { istGewolltGeschlossen } = require("../lib/helmut/quellen-abschluss");
 const fenster = require("../lib/helmut/quellen-arbeitsfenster");
 const ENV = { HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on", HELMUT_SOURCE_MODE: "off",
   HELMUT_JOB_DISPATCH_MODE: "off", HELMUT_KLASSEN_GRENZEN: "on",
@@ -22,7 +23,12 @@ function welt() {
         { schluessel: "quellenarbeit|fenster", verbraucht: w.verbraucht },
         ...Array.from({ length: Math.max(0, w.verbraucht) }, (_, i) => ({ schluessel: `quellenarbeit|slot|${i}`, verbraucht: 1 }))] : []);
       assert.ok(url.startsWith("/rest/v1/helmut_jobs?")); assert.match(url, url.includes("job_type=in.") ? /limit=101/ : /limit=1/);
-      if (url.includes("status=eq.fehlgeschlagen")) return w.fehlgeschlagen;
+      // Der Server filtert bewusst geschlossene Auftraege (Relevanzfenster/Obergrenze/
+      // entfallener Bedarf) aus der Fehlerlesung. Die Ersatzantwort bildet genau das nach.
+      if (url.includes("status=eq.fehlgeschlagen")) {
+        const ausschluss = decodeURIComponent(url).includes("last_error.not.ilike.nicht-mehr-relevant*");
+        return w.fehlgeschlagen.filter(j => !ausschluss || !istGewolltGeschlossen(j.last_error));
+      }
       return url.includes("job_type=in.") ? w.faellig : w.offen;
     }
   };
@@ -137,6 +143,21 @@ async function main() {
     const query = w.reads.find(r => r.includes("status=eq.fehlgeschlagen"));
     assert.match(decodeURIComponent(query), /last_seen_window.gte.2026-11-11/);
     assert.match(decodeURIComponent(query), /freshness_window.gte.2026-11-11/);
+  });
+  await check("bewusst geschlossene Auftraege sperren die Automatik nicht, echte Fehler schon", async () => {
+    const w = welt(); w.fertig();
+    w.fehlgeschlagen = [
+      { id: "alt-relevanz", last_error: "nicht-mehr-relevant: altbestand-vor-tagesbetrieb-20261129" },
+      { id: "alt-obergrenze", last_error: "nicht-aufgenommen: warteschlangen-obergrenze" }
+    ];
+    assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+    const query = decodeURIComponent(w.reads.find(r => r.includes("status=eq.fehlgeschlagen")));
+    assert.match(query, /last_error\.is\.null/);
+    assert.match(query, /last_error\.not\.ilike\.nicht-mehr-relevant\*/);
+    assert.match(query, /last_error\.not\.ilike\.nicht-aufgenommen\*/);
+    assert.match(query, /last_error\.not\.ilike\.quellenbedarf-entfallen\*/);
+    w.fehlgeschlagen.push({ id: "echter-fehler", last_error: "artikel-eingangsfehler: quellenstand-nicht-bestaetigt" });
+    assert.equal((await w.pruefe()).grund, "automatik-startfehler");
   });
   console.log(`PASS ${pass}/${pass} Quellenautomatik; nur lokale Ersatzantworten`);
 }
