@@ -4,7 +4,7 @@ Alle Zeiten in Berliner Zeit. Umsetzung in `main` (PR #1393, #1394, #1397, #1398
 Keine Production-Daten von Hand geändert; die Aufräum- und Kappungsläufe macht der
 Worker selbst, ohne Modellaufruf und ohne Budgetreservierung.
 
-## Ausgangslage (vor der Umsetzung)
+## Ausgangslage (vor Aufräumlauf und Obergrenze)
 
 - 2.085 wartende Auswertungen, davon 881 älter als 3 Tage (rein lesende Abfrage,
   29.11. gegen 17:00).
