@@ -128,6 +128,13 @@ async function read(endpoint) { return S.tenantRequest(endpoint, profile.id); }
       A.equal((await capture(fixture(() => read(sourceEndpoint)))).diagnose.speicher.buildVersuche, 1);
       for (const endpoint of [profileEndpoint, sourceEndpoint]) A.equal(calls.get(endpoint), 1);
     });
+    await check("Eine gebrochene Transportfrist berechtigt nicht zur Wiederaufnahme", async () => {
+      const endpoint = koEndpoint("fractional-deadline");
+      plans.set(endpoint, () => "headers");
+      const f = fixture(() => S.tenantRequest(endpoint, profile.id, { timeoutMs: 80.5 }));
+      await A.rejects(P.erfasse(f.args), /^Error: Supabase storage timed out after 80\.5ms:/);
+      A.equal(calls.get(endpoint), 1);
+    });
     await check("Parallele Kontexte vermischen Phasen und Versuchszahlen nicht", async () => {
       const a = koEndpoint("parallel"), b = "/rest/v1/profiles?id=eq." + privateText + "&case=parallel";
       plans.set(a, () => "body"); plans.set(b, () => "headers");

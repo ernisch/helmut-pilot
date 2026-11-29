@@ -33,8 +33,8 @@ sind Berliner Zeit. Die Prüfung hat keine neuen Betriebsaufträge gestartet.
    durch inhaltlich abweichende Fassungen bleibt erhalten.
 
 Gezielte Offline-Abnahme mit `scripts/lokal.js`: Briefing-Transportdiagnose
-15/15, Supabase-Antwortfrist 10/10, bestehender Briefing-Wiederaufnahmevertrag,
-Rohartikel 9/9, Versionskonflikte 14/14, Quellenfälligkeiten 24/24 und
+16/16, Supabase-Antwortfrist 10/10, bestehender Briefing-Wiederaufnahmevertrag,
+Rohartikel 10/10, Versionskonflikte 14/14, Quellenfälligkeiten 24/24 und
 Morgen-Replay 6/6. Kein historischer Laufabschluss oder Analyseauftrag wurde
 umgeschrieben. Der Produktionsnachweis umfasst den vorgesehenen Rollout und
 eine lesende Kontrolle eines späteren regulären Laufs. Die genaue technische

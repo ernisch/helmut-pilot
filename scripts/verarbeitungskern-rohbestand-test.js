@@ -24,6 +24,7 @@ function attrappe(mode){
       }
       const filter=new URL(url,"http://local").searchParams.get("id");
       if(filter?.startsWith("eq.")){const row=rows.get(filter.slice(3));return row?[row]:[];}
+      if(mode==="canonical-521")throw Error("Supabase storage failed (521): payload-ungueltig");
       return [...rows.values()].filter(r=>filter?.includes(r.id)&&(mode!=="missing"||r.id!==badId));
     }
     if(url.startsWith("/rest/v1/helmut_store")){
@@ -57,7 +58,7 @@ function attrappe(mode){
 }
 async function scenario(mode){
   if (mode === "hib") return pruefeHibFund();
-  if (mode === "archive-521" || mode === "archive-read-timeout") return pruefeArchivTransport(mode);
+  if (["archive-521", "archive-read-timeout", "canonical-521"].includes(mode)) return pruefeArchivTransport(mode);
   if (mode === "archive-lost-ack") {
     const { persist, calls } = attrappe(mode);
     const result = await persist(items);
@@ -111,8 +112,13 @@ async function pruefeArchivTransport(mode) {
     persistRohdokumente: persist, enqueue: async job => {
       children.push(job); return { verfuegbar: true, id: "synthetisches-kind", neu: true };
     }
-  }), /rohbestand-transport-nicht-bestaetigt/);
+  }), { message: "rohbestand-transport-nicht-bestaetigt" });
   A.equal(P.istEndgueltig("rohbestand-transport-nicht-bestaetigt"), false);
+  if (mode === "canonical-521") {
+    A.deepEqual(children, []);
+    A.deepEqual(findings, []);
+    return;
+  }
   A.equal(children.length, 1);
   A.deepEqual(children[0].payload.dokumentIds, [goodId]);
   A.equal(children[0].payload.artikelFehler, undefined);
@@ -213,6 +219,7 @@ async function pruefeHibFund() {
   for(const [mode,name] of [["archive","einzelner Archivfehler erhaelt folgenden brauchbaren Artikel"],
     ["archive-521","HTTP 521 beim Archivieren startet keinen terminalen Artikeleingangsfehler"],
     ["archive-read-timeout","Timeout beim Archivlesen startet keinen terminalen Artikeleingangsfehler"],
+    ["canonical-521","Kanonischer Leseausfall bleibt ein Transportfehler ohne Providertext in der Queue"],
     ["archive-lost-ack","Verlorene Archivantwort mit bestaetigtem Stand erzeugt keinen zweiten Schreibversuch"],
     ["batch","ungueltige Batchzeile wird nach Lesebestaetigung isoliert"],
     ["missing","ein fehlender Rohdatensatz blockiert bestaetigte Nachbarn nicht"],
