@@ -1,7 +1,7 @@
 # Lokale Mac-Entwicklung und bestehende Zugänge
 
-Stand: 28.11.2026, 20:11 Uhr Europe/Berlin. Verbindliche Entscheidung:
-gesamte Entwicklung lokal in Codex auf dem Mac. Regeln und Freigaben stehen in
+Stand: 29.11.2026. Entwicklung lokal auf dem Mac in Codex oder geschütztem Zed.
+Regeln und Freigaben stehen in
 [AGENTS.md](../../AGENTS.md), technische Grenzen in [CLAUDE.md](../../CLAUDE.md).
 Diese Anleitung ist die kanonische Stelle für Befehle und Zugangsnachweise.
 
@@ -89,6 +89,74 @@ ist gesondert zu prüfen und bleibt an die konkrete Aktionsfreigabe gebunden.
    Arbeit gezielt fortsetzen und aktuellen `main` kontrolliert integrieren.
    Alte Branches, lokale Architekturentwürfe oder Archive sind keine neue Basis.
    Scheitert der Abruf, keinen alten Stand als aktuellen GitHub-Stand ausgeben.
+
+## Geschützter Zed-Arbeitsbereich
+
+Zed ist für kleine Standardaufgaben mit Flash High zugelassen. Der Betreiber
+gibt Auftrags-ID, eine bearbeitbare Produktdatei unter `lib/helmut/`, optionale
+Kontextdateien und die Kriterien frei. Komplexe Änderungen bleiben im
+[Codex-Hybridbetrieb](hybride-entwicklung-20261128.md).
+
+1. Im aktuellen HELMUT-Checkout offene Aufträge, PRs und Worktrees abgleichen.
+   `python3 scripts/helmut-zed.py active` zeigt offene Zed-Dateibindungen.
+   Beim Wechsel die bisherige Auftrags-ID dokumentieren und die Arbeit in der
+   ersten Umgebung beenden, bevor die andere sie übernimmt. Für die Integration
+   einen eigenen `codex/zed-…`-Branch vom aktuellen `origin/main` verwenden.
+2. Im macOS-Terminal aus dem Checkout einen eigenen Zed-Auftrag vorbereiten und
+   das getrennte Fenster öffnen. Der Starter ruft GitHub ab, bindet den exakten
+   Stand und druckt den Kopierordner.
+
+   ```bash
+   python3 scripts/helmut-zed.py start AUFTRAGS-ID lib/helmut/DATEI.js
+   python3 scripts/helmut-zed.py open AUFTRAGS-ID
+   ```
+
+   Für mehrere Dateien nach der Schreibdatei weitere freigegebene Pfade als
+   Lesekontext angeben. Auftrags-IDs bestehen aus Kleinbuchstaben, Ziffern und
+   Bindestrichen. In Zed `AUFTRAG.md` knapp mit Ziel und konkreten Kriterien
+   füllen. Alle exportierten Dateien und den Auftrag auf Freigabe und bereinigte
+   Inhalte prüfen. Der Inhaltsfilter ersetzt diese Prüfung nicht.
+3. Auftrag speichern und die gestartete Zed-Instanz beenden (`⌘Q`). Sobald der
+   Öffnungsbefehl zurückkehrt, im gleichen macOS-Terminal Flash einmal starten.
+   Während Flash schreibt, bleibt das Fenster gesperrt. Danach erneut öffnen,
+   um die Kopie zu sehen. Zeds Agentenpanel und Netzwerk bleiben gesperrt. Der
+   Flash-Befehl nutzt den vorhandenen Schlüsselbunddienst und gibt den Schlüssel
+   nicht an Zed weiter.
+
+   ```bash
+   python3 scripts/helmut-zed.py flash AUFTRAGS-ID --approved
+   python3 scripts/helmut-zed.py receipt AUFTRAGS-ID
+   python3 scripts/helmut-zed.py open AUFTRAGS-ID
+   ```
+
+   Netzwerkziel ist ausschließlich `https://api.deepseek.com`. Der Starter
+   sendet nur die hashgebundenen, freigegebenen Textdateien und `AUFTRAG.md`.
+   Flash hat weder Tools noch Shell. Das Fenster öffnet einen Ordner ohne
+   Git-Metadaten mit isoliertem Home und Zed-Profil unter
+   `~/.codex-deepseek/helmut-zed/`. Die persönlichen Zed-Einstellungen werden
+   nicht umgeschrieben. Zed-Fenster und Dateiablage enthalten keine privaten
+   Originale, personenbezogenen Daten, Schlüssel oder Produktionszugänge.
+4. Den exakten Kopierdiff prüfen und für den Hosttest im getrennten Git-Worktree
+   übernehmen, sofern Basis und Ausgangshash noch passen. Nur freigegebene
+   Tests via `scripts/lokal.js` ausführen. Der unabhängige Prüfer muss Diff,
+   Kriterien und echte Testergebnisse vor dem PR dokumentiert abnehmen.
+   Freigabe, Modell, Dauer und Kosten gehören zum PR-Nachweis. Beide
+   GitHub-Pflichtchecks und der bestehende Mergevertrag gelten weiter.
+5. Nach Integration oder bewusstem Abbruch den Auftrag mit
+   `python3 scripts/helmut-zed.py close AUFTRAGS-ID` freigeben. Die lokale
+   Auftragsakte und Quittung bleiben erhalten. Ungeklärte Aufträge bleiben
+   gesperrt. Für Codex einfach den eigenen Codex-Worktree öffnen und dort
+   regulär starten.
+
+Die lokale Zed-Kostenwache reserviert vor dem einzigen Flash-Aufruf maximal
+0,05 USD je Auftrag und begrenzt den gebundenen Betrag auf 0,25 USD je UTC-Tag.
+Sie bucht nach Anbieter-Tokenquittung im getrennten
+`~/.codex-deepseek/helmut-zed/budget.sqlite3`. Unklare Ausgänge behalten ihre
+Reservierung und werden nicht automatisch wiederholt. Die gemeinsame
+Dispatch-Sperre verhindert parallele Codex- und Zed-Modellaufrufe während der
+Bearbeitung. Vor Start und Dispatch sperrt der Starter überschneidende lokale
+Änderungen. Offene PRs, bereits vergebene Aufgaben und manuelle Arbeit ohne
+sichtbare Dateidifferenz müssen die Beteiligten zusätzlich abgleichen.
 
 ## Tests, Betriebslesen und Abschluss
 

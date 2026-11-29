@@ -10,7 +10,8 @@ Quellenarbeit auf Vercel und keine zwei parallelen Quellenverbraucher.
 
 ## Verbindlicher lokaler Arbeitsablauf vom 28.11.2026
 
-Die gesamte Entwicklung erfolgt lokal auf dem Mac in Codex. GitHub
+Die gesamte Entwicklung erfolgt lokal auf dem Mac in Codex oder im geschuetzten
+HELMUT-Arbeitsbereich von Zed. GitHub
 `ernisch/helmut-pilot`, Branch `main`, ist die aktuelle gemeinsame Code- und
 Dokumentationsbasis. Bestehende GitHub-CI bleibt die externe Pflichtabnahme.
 Hetzner ist Betriebsziel, kein Entwicklungsort; dort keine neuen Codex-,
@@ -49,6 +50,34 @@ Zugang ist keine Schreibfreigabe. Abgelaufene Anmeldung oder fehlende Rechte
 konkret benennen; keine Schutzumgehung oder neue Berechtigung ableiten.
 Kanonische Befehle, Zugangsgrenzen und Sicherungsbelege:
 [Lokale Mac-Entwicklung](docs/betrieb/mac-arbeitsablauf-20261128.md).
+
+### Direkte Standardentwicklung in Zed
+
+DeepSeek Flash High darf geeignete Standardaufgaben in Zed ohne GPT-Orchestrierung
+bearbeiten. Der Betreiber legt Aufgabe, erlaubte Dateien und Kriterien fest. Ein
+Auftrag hat genau eine ausfuehrende Umgebung und einen eigenen Arbeitsbereich.
+Vor Beginn und Integration laufende Sitzungen, offene PRs und Dateiumfang
+beider Umgebungen abgleichen. Keine parallele Bearbeitung desselben Auftrags
+oder derselben Dateien. Bei Wechsel erst die Aufgabe samt Belegen geordnet uebergeben.
+Offene Zed-Dateibindungen auch vor einem Codex-Auftrag mit
+`python3 scripts/helmut-zed.py active` lesen.
+
+Zed fuer HELMUT ausschliesslich ueber den [geschuetzten lokalen Starter](docs/betrieb/mac-arbeitsablauf-20261128.md#geschützter-zed-arbeitsbereich)
+oeffnen. Der Starter exportiert nur explizit freigegebene versionierte Dateien
+vom aktuellen GitHub-main in einen getrennten Ordner ohne Git-Metadaten. Das
+Zed-Fenster hat Betriebssystemgrenzen fuer Dateizugriff und Netzwerk. Der separate
+Flash-Befehl sendet ausschliesslich diese hashgebundenen Dateien und einen
+bereinigten Auftrag. Keine privaten Originale, personenbezogenen Daten, Secrets,
+Produktionszugriffe oder ungeprueften Vollkontexte. Technische Filter sind
+Zusatzschutz zur Freigabe der konkreten Inhalte.
+
+Zed hat ein getrenntes, lokal begrenztes DeepSeek-Kostenbuch. Ausfuehrung und
+Kosten nur anhand der Zed-Quittung melden. Bei unklarem Ausgang die Reservierung
+erhalten und stoppen. Keine automatische Wiederholung oder Anbieterumleitung.
+Vor Integration exakten Diff und Hosttestbelege durch einen unabhaengigen
+Pruefer abnehmen lassen, der den Diff nicht erstellt hat. Pflichtpruefungen,
+PR-Vertrag und Produktionsschutz gelten wie in Codex. Komplexe Aufgaben bleiben
+im bestehenden Codex-Hybridablauf.
 
 ## Verbindliche Dauerfreigabe vom 11.11.2026: Push und Merge automatisch bei Gruen
 
@@ -207,7 +236,7 @@ Worktree bearbeiten. Laufende Sitzungen und gemeinsam genutzte Routerkonfigurati
 vor konkurrierenden Aenderungen schuetzen. Der Merge allein aktiviert DeepSeek nicht.
 [Aktivierungsnachweis und Bedienung](docs/betrieb/hybride-entwicklung-20261128.md).
 
-**Delegationspflicht ab 29.11.2026 fuer jede neue lokale HELMUT-Entwicklungssitzung.**
+**Delegationspflicht ab 29.11.2026 fuer jede neue lokale Codex-Entwicklungssitzung.**
 Sie gilt fuer Starts per Desktop, Handy oder Launcher. Der Orchestrator
 entscheidet vor der technischen Arbeit fuer jedes Teilpaket, ob es innerhalb
 der bestehenden Schutzgrenzen delegierbar ist, und meldet zu Auftragsbeginn
@@ -355,7 +384,7 @@ Code: `lib/helmut/profil-zulassung.js`.
 
 ## Modell und Arbeitsumgebung
 
-Codex und bestehende GitHub CI mit Offline-Mocks und isolierter Datenbank verwenden.
+In Codex und Zed dieselbe GitHub CI mit Offline-Mocks und isolierter Datenbank verwenden.
 Modell und Denkstufe waehlt der Betreiber; keine heimliche Umstellung oder automatische
 Eskalation. Entwicklungsarbeit nur innerhalb vorhandener autorisierter Kontingente;
 Modellauswahl ist keine API-Kosten- oder Production-Freigabe. Das Hybrid-Aktivierungstor oben
@@ -387,7 +416,7 @@ oben; bei Ueberschneidung erst integrieren, dann am neuen Kopf pruefen und nache
 mergen. Unabhaengige Arbeit darf waehrend CI weitergehen, soweit ihr Ergebnis nicht
 davon abhaengt und keine laufende Originalserie beeintraechtigt wird.
 
-### Kompakte DeepSeek Übergabe
+### Kompakte DeepSeek Übergabe in Codex
 
 Erhaltener Dateiroutervertrag; echte Nutzung nur durch das Hybrid-Aktivierungstor:
 Ausschliesslich `scripts/deepseek-cloud-router.js` via Responses API, nur mit

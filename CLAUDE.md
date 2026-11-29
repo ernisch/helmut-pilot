@@ -11,13 +11,22 @@ Vercel Quellencron bleibt nur als manuell aktivierbarer Rueckweg. Historie ist k
 ## 2 · Lokale Entwicklung und GitHub-Synchronisation
 
 Verbindlich ist der [lokale Arbeitsablauf in AGENTS.md](AGENTS.md#verbindlicher-lokaler-arbeitsablauf-vom-28112026):
-Entwicklung ausschliesslich auf dem Mac; vor jedem neuen Auftrag lokale Arbeit
+Entwicklung ausschliesslich auf dem Mac in Codex oder geschuetztem Zed. Vor jedem neuen Auftrag lokale Arbeit
 pruefen/sichern, GitHub abrufen und den aktuellen `main` samt Dokumentation sicher
 uebernehmen. Nach Abschluss Code und Dokumentation ueber den geprueften PR und
 anschliessendes lokales Fast-Forward synchronisieren. Keine alten Arbeitsstaende
 reaktivieren. [Befehle und vier lesende Zugangsnachweise](docs/betrieb/mac-arbeitsablauf-20261128.md).
 Produktionsabfragen von lokalen Tests trennen: verbundene Tools bzw. bestehendes
 SSH fuer autorisierte Betriebslesevorgaenge, `scripts/lokal.js` fuer Tests.
+
+In Zed bearbeitet Flash High geeignete Standardaufgaben direkt mit dem
+[geschuetzten Starter](docs/betrieb/mac-arbeitsablauf-20261128.md#geschützter-zed-arbeitsbereich).
+Auftragsbezogene Kopien und getrennte Git-Zweige verwenden. Der Modellzugriff
+ist auf freigegebene, bereinigte Textdateien beschraenkt. Die separate lokale
+Kostenbuchung und der Stopp bei unklarem Ausgang sind Pflicht. Zed-Ausgabe
+erst nach Hosttests und dokumentierter unabhaengiger technischer Abnahme am
+exakten Diff in einen PR zur Integration uebernehmen. Die Freigabe erteilt
+ein separater Pruefer, nicht der Ausfuehrer.
 
 ## 3 · Aufgabenabhängige Zusatzlektüre
 
@@ -101,7 +110,7 @@ reversibel und eindeutig sinnvoll ist.
 ## 6 · Branches, Tests, Pull Requests, Review
 
 Die [Delegationspflicht in `AGENTS.md`](AGENTS.md#verbindlicher-hybridauftrag-vom-28112026-entwicklung-mit-aktivierungstor)
-ist vor jeder technischen Umsetzung im lokalen HELMUT-Worktree anzuwenden.
+ist vor jeder technischen Umsetzung im lokalen Codex-Worktree anzuwenden.
 
 1. Orchestrator und vorgesehenes Ausfuehrungsmodell samt Denkstufe zu Beginn
    nennen, Hybridstatus lesen und das Teilpaket anhand der bestehenden
