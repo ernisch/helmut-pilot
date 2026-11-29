@@ -55,6 +55,27 @@ test("Ohne JSON-LD articleBody traegt der eindeutige article-Bereich den Beleg",
   fail(response({ article: { articleBody: "kurz" } }), "artikeltext-ungueltig");
 });
 
+test("Ohne articleBody gelten dieselben Sperren wie mit JSON-LD", () => {
+  const ohne = (extra = null) => ({ article: { articleBody: undefined },
+    ...(extra ? { extra } : {}) });
+  // <main> statt <article> bleibt als Artikelbeleg gesperrt.
+  fail(response({ ...ohne(), htmlChange: s => s.replace("<article>", "<main>").replace("</article>", "</main>") }),
+    "artikelbereich-mehrdeutig-oder-fehlend");
+  // Versteckter Artikelbereich hat keinen belegbaren Text.
+  fail(response({ ...ohne(), htmlChange: s => s.replace("<article>", "<article hidden>") }),
+    "artikeltext-ungueltig");
+  // Eine Vorschau in figure/nav wird nie zum Beleg, auch ohne articleBody.
+  const mitVorschau = get(response({ ...ohne(
+    '<figure><p>Die Bahnkonferenz neue Strecken Neustadt Vorschau.</p></figure>') }));
+  assert.equal(mitVorschau.ok, true);
+  assert.equal(mitVorschau.beleg.text, chosen);
+  // Ein unclosed <p> fuehrt zu keinem Absturz; die Extraktion bleibt fail closed.
+  const unclosed = get(response({ ...ohne(),
+    htmlChange: s => s.replace(`<p>${escape(first)}</p>`, `<p>${escape(first)}`) }));
+  assert.equal(unclosed.ok, false);
+  assert.equal(unclosed.reason, "artikeltext-ungueltig");
+});
+
 test("Automatischer Beleg erreicht die vorhandene Option als dieselbe Quelle", () => {
   const b = get().beleg, c = { documents: [doc] };
   const rows = p => p.split("\n").filter(l => l.startsWith('{"quelle_id":')).map(JSON.parse);
