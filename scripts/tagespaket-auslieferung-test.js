@@ -443,5 +443,26 @@ function bindeTeststand(f) {
     A.equal(out.currentHelmutState.recommendation, native.recommendation);
     A.equal(out.paketStatus.quittungGebunden, true); A.deepEqual([...f.rows], before);
   });
+  await test("Bestaetigte und offene Pflichtabrufabdeckung bleiben im leeren Zustand erhalten, fehlende bleibt aus", async () => {
+    const C = require("../lib/helmut/briefingContract");
+    const bestaetigt = C.buildCurrentHelmutState({ profile, now, versorgung: { version: 1,
+      zustand: "kein-bekannter-rueckstand", pflichtAbrufabdeckung: { geplant: 2, bestaetigt: 2, unzulaessig: true } } });
+    A.equal(bestaetigt.status, "empty");
+    A.equal(bestaetigt.versorgung.version, 1);
+    A.equal(bestaetigt.versorgung.zustand, "kein-bekannter-rueckstand");
+    A.deepEqual(bestaetigt.versorgung.pflichtAbrufabdeckung, { geplant: 2, bestaetigt: 2 });
+    A.equal(Object.keys(bestaetigt.versorgung.pflichtAbrufabdeckung).length, 2);
+    const offen = C.buildCurrentHelmutState({ profile, now, versorgung: { version: 1, zustand: "offen",
+      pflichtAbrufabdeckung: { geplant: 2, bestaetigt: 1 } } });
+    A.equal(offen.status, "empty");
+    A.equal(offen.emptyState.kind, "gap");
+    A.deepEqual(offen.versorgung.pflichtAbrufabdeckung, { geplant: 2, bestaetigt: 1 });
+    A.equal(Object.keys(offen.versorgung.pflichtAbrufabdeckung).length, 2);
+    const ohne = C.buildCurrentHelmutState({ profile, now });
+    A.equal(ohne.status, "empty");
+    A.equal(ohne.versorgung, undefined);
+    A.equal(C.buildCurrentHelmutState({ profile, now, versorgung: { version: 1, zustand: "offen" } })
+      .versorgung?.pflichtAbrufabdeckung, undefined);
+  });
   console.log(`\n${n} PASS, 0 FAIL`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
