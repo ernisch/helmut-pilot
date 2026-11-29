@@ -13,6 +13,7 @@ const betriebskosten = require("./lib/helmut/betriebskosten-budget");
 const betriebskostenAbgleich = require("./lib/helmut/betriebskosten-abgleich");
 const { casAktiv } = require("./lib/helmut/verstehen-vertrag");
 const { sourceTelemetryEnabled } = require("./lib/helmut/source-telemetry");
+const relevanzAufraeumen = require("./lib/helmut/relevanz-aufraeumen");
 
 const INTERVALL_MS = 15 * 60 * 1000;
 const ABSCHLUSSFRIST_MS = 290000;
@@ -98,9 +99,26 @@ async function fuehreQuellenfensterAus(lauf, log) {
   return ergebnis;
 }
 
+// Aufraeumen abgelaufener Verstehensauftraege: nur im echten Betrieb (Supabase gesetzt).
+// Lokale Pruefungen und Tests laufen ohne diese Variablen und bleiben unberuehrt.
+async function raeumeAuf(log) {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
+  try {
+    const ergebnis = await relevanzAufraeumen.lauf({ request: supabaseRequest, limit: 200 });
+    if (ergebnis.geschlossen > 0) {
+      log(JSON.stringify({ dienst: "quellenworker", ereignis: "relevanz-aufraeumen",
+        geprueft: ergebnis.geprueft, geschlossen: ergebnis.geschlossen }));
+    }
+  } catch (error) {
+    log(JSON.stringify({ dienst: "quellenworker", ereignis: "relevanz-aufraeumen-fehler",
+      fehlerklasse: error?.name || "unbekannt" }));
+  }
+}
+
 async function einmal({ signal, jetzt = Date.now, lauf = quellenlauf, log = console.log }) {
   if (signal.aborted) throw Error("einmaltest-abgebrochen");
   if (!tagesbetrieb.quellenslot(jetzt())) throw Error("ausserhalb-quellenarbeitsfenster");
+  await raeumeAuf(log);
   const ergebnis = await fuehreQuellenfensterAus(lauf, log);
   return Boolean(ergebnis.arbeitsfenster && ergebnis.ok === true && ergebnis.lauf?.laufId
     && ergebnis.lauftelemetrie?.ende === true && ergebnis.lauftelemetrie?.status === "success"
@@ -116,6 +134,7 @@ async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = co
     if (termin !== letzterTermin && tagesbetrieb.quellenslot(zeit)) {
       letzterTermin = termin;
       try {
+        await raeumeAuf(log);
         await fuehreQuellenfensterAus(lauf, log);
       } catch (error) {
         const fehlerklasse = ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]

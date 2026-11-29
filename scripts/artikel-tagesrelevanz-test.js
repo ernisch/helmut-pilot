@@ -58,7 +58,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur acht offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur neun offene Gruppen.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -210,6 +210,33 @@ async function test(name, fn) {
     // Unbekannte Quelle bleibt Tagesnachricht.
     A.equal(P.relevanzAbschluss([{ ...alt, source_id: "unbekannt" }], { jetztMs, prioritaet: 80 }), true);
   });
-  A.equal(count, nurOffene ? 8 : 11);
+  await test("Aufraeumen schliesst nur bestaetigt abgelaufene Auftraege und nur alte Medien", async () => {
+    const Auf = require("../lib/helmut/relevanz-aufraeumen");
+    const jetztMs = Date.parse("2026-11-29T12:00:00Z");
+    const jobs = [
+      { id: "j-alt-media", priority: 60, first_due_at: "2026-11-20T00:00:00Z", payload: { dokumentIds: ["rd-media"] } },
+      { id: "j-amtlich", priority: 40, first_due_at: "2026-11-20T00:00:00Z", payload: { dokumentIds: ["rd-amt"] } },
+      { id: "j-alt-legacy-amt", priority: 80, first_due_at: "2026-11-20T00:00:00Z", payload: { dokumentIds: ["rd-bmas"] } },
+      { id: "j-frisch", priority: 60, first_due_at: "2026-11-28T00:00:00Z", payload: { dokumentIds: ["rd-neu"] } }
+    ];
+    const calls = [];
+    const request = async (pfad, opts = {}) => {
+      calls.push({ pfad, method: opts.method || "GET", body: opts.body });
+      if (pfad.startsWith("/rest/v1/helmut_jobs?select=")) return jobs;
+      if (pfad.startsWith("/rest/v1/raw_documents")) return [
+        { id: "rd-media", source_id: "spiegel" }, { id: "rd-amt", source_id: "bmas" },
+        { id: "rd-bmas", source_id: "bmas" }, { id: "rd-neu", source_id: "spiegel" }];
+      return null;
+    };
+    const r = await Auf.lauf({ request, jetztMs, limit: 50 });
+    A.equal(r.geschlossen, 1);
+    const patch = calls.find(c => c.method === "PATCH");
+    A(patch && patch.pfad.includes("j-alt-media"));
+    A(!patch.pfad.includes("j-amtlich") && !patch.pfad.includes("j-alt-legacy-amt") && !patch.pfad.includes("j-frisch"));
+    A.equal(JSON.parse(patch.body).status, "fehlgeschlagen");
+    A.equal(JSON.parse(patch.body).last_error, "nicht-mehr-relevant: ausserhalb-des-relevanzfensters");
+    await A.rejects(Auf.lauf({ request: null }), /aufraeumen-anfrage-fehlt/);
+  });
+  A.equal(count, nurOffene ? 9 : 12);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
