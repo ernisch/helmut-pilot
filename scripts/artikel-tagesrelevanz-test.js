@@ -268,11 +268,15 @@ async function test(name, fn) {
   await test("Aufnahme-Obergrenze schliesst die aeltesten unwichtigsten Auftraege", async () => {
     const Auf = require("../lib/helmut/relevanz-aufraeumen");
     const jetztMs = Date.parse("2026-11-29T12:00:00Z");
-    const patches = [];
+    const patches = [], pfade = [];
     const request = async (pfad, opts = {}) => {
+      pfade.push(pfad);
       if (pfad.includes("select=count")) return [{ count: 300 }];
       if (pfad.includes("order=priority.desc")) return Array.from({ length: 50 }, (_, i) => ({ id: "alt-" + i }));
-      if (pfad.startsWith("/rest/v1/helmut_jobs?select=id,priority")) return [];
+      // Ein frischer Auftrag, der NICHT abgelaufen ist: die Obergrenze muss trotzdem laufen.
+      if (pfad.startsWith("/rest/v1/helmut_jobs?select=id,priority")) return [
+        { id: "j-frisch", priority: 60, first_due_at: "2026-11-29T00:00:00Z", payload: { dokumentIds: ["rd-neu"] } }];
+      if (pfad.startsWith("/rest/v1/raw_documents")) return [{ id: "rd-neu", source_id: "dgb" }];
       if (opts.method === "PATCH") {
         patches.push({ pfad, body: JSON.parse(opts.body) });
         const ids = (pfad.match(/id=in\.\((.*?)\)/) || ["", ""])[1].split(",").map(x => x.replace(/"/g, ""));
@@ -283,11 +287,16 @@ async function test(name, fn) {
     const r = await Auf.lauf({ request, jetztMs, limit: 50, cap: 100 });
     A.equal(r.wartend, 300);
     A.equal(r.obergrenzeGeschlossen, 50);
+    A.equal(r.geschlossen, 0);
     A.equal(patches.length, 1);
     A.equal(patches[0].body.last_error, "nicht-aufgenommen: warteschlangen-obergrenze");
+    A.equal(patches[0].body.wiedervorlagen, 999);
     A(patches[0].pfad.includes("status=eq.wartend"));
+    A(pfade.some(pfad => pfad.includes("order=priority.desc,first_due_at.asc")));
     const ok = await Auf.lauf({ request: async (pfad) => pfad.includes("select=count") ? [{ count: 100 }] : [], jetztMs, cap: 100 });
     A.equal(ok.obergrenzeGeschlossen, 0);
+    await A.rejects(Auf.lauf({ request: async (pfad) => pfad.includes("select=count") ? [] : [], jetztMs }),
+      /aufraeumen-zaehlung-unlesbar/);
   });
   A.equal(count, nurOffene ? 10 : 13);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
