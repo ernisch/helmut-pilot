@@ -361,12 +361,13 @@ function main() {
   // waehlt (das haengt an Datenverteilung und Statistik und ist ein bekannter, aelterer
   // Befund: `skalierung-25-50-100.md` §0.2 — „nicht der Index fehlt, sondern die Form der
   // Abfrage sperrt einen vorhandenen Index aus"). Geprueft wird die Frage, die zu DIESER
-  // Aenderung gehoert: kostet der Mandatsfilter etwas? Verglichen wird deshalb Plan gegen
-  // Plan — mit und ohne Filter, auf denselben Daten.
+  // Aenderung gehoert: kostet der Mandatsfilter den Indexzugriff? Verglichen werden deshalb
+  // beide Plaene auf denselben Daten — kein Vollscan und Indexzugriff in beiden Varianten.
+  // EIN Knotenwechsel (Index Scan gegen Bitmap Index Scan DESSELBEN Index) ist erlaubt.
   //
   // Die Fuellzeilen liegen bewusst in JULI-Fenstern: sie duerfen die Zaehlungen der
   // Abschnitte 4-8 und 10 (Augustfenster) nicht beruehren.
-  abschnitt("9 · Kein neuer Index noetig — der Mandatsfilter aendert den Plan nicht");
+  abschnitt("9 · Kein neuer Index noetig — Mandatsfilter ohne Vollscan und ohne Indexverlust");
   psql(`insert into public.helmut_jobs (job_type, idempotency_key, freshness_window, tenant_id, status, priority, max_attempts, payload)
         select 'source_fetch', 'last-'||g, '2026-07-'||lpad((1 + g % 28)::text, 2, '0')||'T00Z',
                case when g % 3 = 0 then null else 'synth-mandat-'||(g % 100) end,
@@ -389,11 +390,12 @@ function main() {
        where j.freshness_window = any(array['${LASTFENSTER}'])
          and j.job_type = any(array['source_fetch'])
          ${mitFilter ? mandatsKlausel(MANDAT_B) : ""}`).out;
-  const scanKnoten = (plan) => (plan.match(/(Seq Scan|Index Scan|Index Only Scan|Bitmap Index Scan) (on|using) [a-z_0-9]+/g) || []);
+  const scanKnoten = (plan) => (plan.match(/(Seq Scan|Index Scan|Index Only Scan|Bitmap Index Scan) (on|using) (?:[a-z_0-9]+\.)?[a-z_0-9]+/g) || []);
   const knoten = (plan) => scanKnoten(plan).join(" | ");
   const jobsIndex = (plan) => scanKnoten(plan)
     .filter((k) => !k.startsWith("Seq Scan") && /helmut_jobs/.test(k));
-  const vollscan = (plan) => scanKnoten(plan).some((k) => k.startsWith("Seq Scan on helmut_jobs"));
+  const vollscan = (plan) => scanKnoten(plan)
+    .some((k) => k.startsWith("Seq Scan") && k.endsWith("helmut_jobs"));
   const dauer = (plan) => Number((plan.match(/Execution Time: ([\d.]+) ms/) || [])[1] || NaN);
   const ohne = planVon(false);
   const mit = planVon(true);
@@ -406,11 +408,11 @@ function main() {
   // bleibt unveraendert streng: KEIN Vollscan auf `helmut_jobs` und in BEIDEN
   // Varianten ein Indexzugriff auf `helmut_jobs`. Zeit und Zaehlungen sichern
   // 9.2/9.3 ab; eine Abweichung des Zugriffswegs wird unten nur benannt.
-  check("9.1 Beide Varianten lesen helmut_jobs ueber einen Index und ohne Vollscan",
+  const zugriffOk = check("9.1 Beide Varianten lesen helmut_jobs ueber einen Index und ohne Vollscan",
     !vollscan(ohne) && !vollscan(mit)
       && jobsIndex(ohne).length > 0 && jobsIndex(mit).length > 0,
     `ohne ${knoten(ohne) || "kein Scanknoten"} · mit ${knoten(mit) || "kein Scanknoten"}`);
-  if (knoten(ohne) !== knoten(mit)) {
+  if (zugriffOk && knoten(ohne) !== knoten(mit)) {
     console.log("        Hinweis: Zugriffsweg wechselt zwischen den Varianten (beide ueber Index) —"
       + " kein Fehler, nur Diagnose.");
   }
