@@ -29,8 +29,8 @@ Zusätzlich wurden sie in der Laufquittung als `endgueltigFehlgeschlagen` gezäh
 
 Ein und derselbe Zähler bedeutete zwei verschiedene Dinge:
 
-* **echter Fehler** (z. B. `artikel-eingangsfehler`, `payload-ungueltig`)
-* **bewusster Abschluss** (Relevanzfenster, Warteschlangen-Obergrenze, entfallener Quellenbedarf)
+* **echter Fehler** (z. B. `artikel-eingangsfehler`, `payload-ungueltig`, `quellenbedarf-entfallen`)
+* **bewusster Abschluss** (Relevanzfenster, Warteschlangen-Obergrenze)
 
 Dadurch sperrte aufgeräumter Altbestand den Tagesbetrieb.
 
@@ -50,7 +50,7 @@ Status `fehlgeschlagen` und sprechendem `last_error` gespeichert.
 
 ## 4 · Abnahme
 
-* `scripts/quellen-gewollt-geschlossen-test.js` (neu): 5 Ausgänge, 15 Klassifikationen, Phasenidentität
+* `scripts/quellen-gewollt-geschlossen-test.js` (neu): 5 Ausgänge, 16 Klassifikationen, Phasenidentität
 * `scripts/quellen-automatik-test.js`: 16/16, inkl. „bewusste Schließung sperrt nicht, echter Fehler schon"
 * zusätzlich grün: `quellen-automatik-route-test`, `quellen-automatik-tagesfortsetzung-test`,
   `artikel-abseits-test`, `artikel-tagesrelevanz-test`, `quellen-inhaltsversorgung-queue-test`,

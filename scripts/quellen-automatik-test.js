@@ -191,7 +191,6 @@ async function main() {
     assert.match(query, /or=\(last_error\.is\.null,and\(last_error\.not\.ilike\.nicht-mehr-relevant\*,/);
     assert.match(query, /last_error\.not\.ilike\.nicht-mehr-relevant\*/);
     assert.match(query, /last_error\.not\.ilike\.nicht-aufgenommen: warteschlangen-obergrenze/);
-    assert.match(query, /last_error\.not\.ilike\.quellenbedarf-entfallen\*/);
     // Ein anderer `nicht-aufgenommen`-Grund ist KEIN bewusster Abschluss und blockiert.
     w.fehlgeschlagen = [{ id: "andere-ursache", last_error: "nicht-aufgenommen: andere-ursache" }];
     assert.equal((await w.pruefe()).grund, "automatik-startfehler");

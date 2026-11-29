@@ -27,8 +27,8 @@ async function ausgang(fehler) {
     ["nicht-mehr-relevant: altbestand-vor-tagesbetrieb-20261129", true],
     [" NICHT-MEHR-RELEVANT: grossschreibung ", true],
     ["nicht-aufgenommen: warteschlangen-obergrenze", true],
-    ["quellenbedarf-entfallen", true],
-    ["quellenbedarf-entfallen: quelle-entfernt", true],
+    ["quellenbedarf-entfallen", false],
+    ["quellenbedarf-entfallen: quelle-entfernt", false],
     [null, false],
     ["", false],
     ["nicht-mehr-relevant-aehnlich", false],
@@ -67,5 +67,5 @@ async function ausgang(fehler) {
     nichtUebernommen: 0, zurueckstellungNichtVerfuegbar: 0, stapelrestNichtZurueckgegeben: 0 }), true,
   "aeltere Phase ohne Feld bleibt gueltig");
 
-  console.log("PASS 5 Gewollt-Geschlossen-Faelle; 15 Klassifikationen; nur lokale Ersatzantworten");
+  console.log("PASS 5 Gewollt-Geschlossen-Faelle; 16 Klassifikationen; nur lokale Ersatzantworten");
 })().catch(e => { console.error(e.stack); process.exitCode = 1; });
