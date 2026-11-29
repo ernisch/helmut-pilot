@@ -7,6 +7,44 @@ const ENV = { HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on
   HELMUT_QUELLEN_FENSTER_TAG: "8", HELMUT_QUELLEN_SEKUNDEN_TAG: "2400", HELMUT_ORIGINALABRUFE_TAG: "16" };
 let pass = 0;
 async function check(name, fn) { await fn(); console.log("PASS " + name); pass++; }
+// Bildet die echte PostgREST-Logik nach (`or=(…,and(…))`, `last_error.is.null`,
+// `last_error.not.ilike.<muster>`). Bewusst NICHT der Klassifikator: der Test prueft
+// die tatsaechlich gesendete Abfrage, nicht die Absicht des Aufrufers.
+function splitte(text) {
+  const teile = []; let tiefe = 0, start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const z = text[i];
+    if (z === "(") tiefe++;
+    else if (z === ")") tiefe--;
+    else if (z === "," && tiefe === 0) { teile.push(text.slice(start, i)); start = i + 1; }
+  }
+  teile.push(text.slice(start));
+  return teile;
+}
+function filterTerm(t, job) {
+  const gruppe = /^(and|or)\((.*)\)$/.exec(t);
+  if (gruppe) {
+    const teile = splitte(gruppe[2]);
+    return gruppe[1] === "and" ? teile.every(x => filterTerm(x, job)) : teile.some(x => filterTerm(x, job));
+  }
+  if (t === "last_error.is.null") return job.last_error == null;
+  const m = /^last_error\.not\.ilike\.(.*)$/.exec(t);
+  if (!m) throw Error("unbekannter Filter: " + t);
+  if (job.last_error == null) return false;                 // SQL: NOT ILIKE auf NULL ist NULL
+  const regex = new RegExp("^" + m[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\*/g, ".*") + "$", "i");
+  return !regex.test(String(job.last_error));
+}
+function orFilterLiest(job, url) {
+  const q = decodeURIComponent(url), start = q.indexOf("&or=");
+  if (start < 0) return true;
+  const auf = q.indexOf("(", start); let tiefe = 0, ende = -1;
+  for (let j = auf; j < q.length; j++) {
+    if (q[j] === "(") tiefe++;
+    else if (q[j] === ")") { tiefe--; if (tiefe === 0) { ende = j; break; } }
+  }
+  if (ende < 0) throw Error("or-Filter unvollstaendig");
+  return splitte(q.slice(auf + 1, ende)).some(t => filterTerm(t, job));
+}
 function welt() {
   let zeit = Date.parse("2026-11-11T03:00:00Z");
   const w = { laeufe: [], verbraucht: 0, plan: null, alt: [], offen: [], faellig: [], fehlgeschlagen: [], reads: [], reservierungen: 0, arbeit: 0, frei: 0 };
@@ -22,7 +60,10 @@ function welt() {
         { schluessel: "quellenarbeit|fenster", verbraucht: w.verbraucht },
         ...Array.from({ length: Math.max(0, w.verbraucht) }, (_, i) => ({ schluessel: `quellenarbeit|slot|${i}`, verbraucht: 1 }))] : []);
       assert.ok(url.startsWith("/rest/v1/helmut_jobs?")); assert.match(url, url.includes("job_type=in.") ? /limit=101/ : /limit=1/);
-      if (url.includes("status=eq.fehlgeschlagen")) return w.fehlgeschlagen;
+      // Der Server filtert bewusst geschlossene Auftraege (Relevanzfenster/Obergrenze/
+      // entfallener Bedarf) aus der Fehlerlesung. Die Ersatzantwort bildet genau die
+      // gesendete Abfrage nach — keine zweite Absichtspruefung.
+      if (url.includes("status=eq.fehlgeschlagen")) return w.fehlgeschlagen.filter(j => orFilterLiest(j, url)).slice(0, 1);
       return url.includes("job_type=in.") ? w.faellig : w.offen;
     }
   };
@@ -137,6 +178,24 @@ async function main() {
     const query = w.reads.find(r => r.includes("status=eq.fehlgeschlagen"));
     assert.match(decodeURIComponent(query), /last_seen_window.gte.2026-11-11/);
     assert.match(decodeURIComponent(query), /freshness_window.gte.2026-11-11/);
+  });
+  await check("bewusst geschlossene Auftraege sperren die Automatik nicht, echte Fehler schon", async () => {
+    const w = welt(); w.fertig();
+    w.fehlgeschlagen = [
+      { id: "alt-relevanz", last_error: "nicht-mehr-relevant: altbestand-vor-tagesbetrieb-20261129" },
+      { id: "alt-obergrenze", last_error: "nicht-aufgenommen: warteschlangen-obergrenze" }
+    ];
+    assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+    const query = decodeURIComponent(w.reads.find(r => r.includes("status=eq.fehlgeschlagen")));
+    assert.match(query, /last_error\.is\.null/);
+    assert.match(query, /or=\(last_error\.is\.null,and\(last_error\.not\.ilike\.nicht-mehr-relevant\*,/);
+    assert.match(query, /last_error\.not\.ilike\.nicht-mehr-relevant\*/);
+    assert.match(query, /last_error\.not\.ilike\.nicht-aufgenommen: warteschlangen-obergrenze/);
+    // Ein anderer `nicht-aufgenommen`-Grund ist KEIN bewusster Abschluss und blockiert.
+    w.fehlgeschlagen = [{ id: "andere-ursache", last_error: "nicht-aufgenommen: andere-ursache" }];
+    assert.equal((await w.pruefe()).grund, "automatik-startfehler");
+    w.fehlgeschlagen = [{ id: "echter-fehler", last_error: "artikel-eingangsfehler: quellenstand-nicht-bestaetigt" }];
+    assert.equal((await w.pruefe()).grund, "automatik-startfehler");
   });
   console.log(`PASS ${pass}/${pass} Quellenautomatik; nur lokale Ersatzantworten`);
 }
