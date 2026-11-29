@@ -58,7 +58,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur zwoelf offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur 13 offene Gruppen.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -265,6 +265,42 @@ async function test(name, fn) {
     A.equal((await Auf.lauf({ request: async (pfad) => pfad.includes("select=count") ? [{ count: 0 }] : [], jetztMs })).geschlossen, 0);
     await A.rejects(Auf.lauf({ request: null }), /aufraeumen-anfrage-fehlt/);
   });
+  await test("Google-News-Themenseiten gelten beim Aufraeumen als Medien, nicht als amtlich", async () => {
+    const Auf = require("../lib/helmut/relevanz-aufraeumen");
+    const jetztMs = Date.parse("2026-11-29T12:00:00Z");
+    const jobs = [
+      { id: "j-news-alt", priority: 80, first_due_at: "2026-11-26T00:00:00Z", payload: { dokumentIds: ["rd-news"] } },
+      { id: "j-news-frisch", priority: 80, first_due_at: "2026-11-29T06:00:00Z", payload: { dokumentIds: ["rd-news-frisch"] } },
+      { id: "j-amtlich", priority: 80, first_due_at: "2026-11-20T00:00:00Z", payload: { dokumentIds: ["rd-bmas"] } }
+    ];
+    const patched = [];
+    const request = async (pfad, opts = {}) => {
+      if (pfad.includes("select=count")) return [{ count: 0 }];
+      if (pfad.startsWith("/rest/v1/helmut_jobs?select=")) return jobs;
+      if (pfad.startsWith("/rest/v1/raw_documents")) return [
+        { id: "rd-news", source_id: "cem-ince-news-themen-medien" },
+        { id: "rd-news-frisch", source_id: "cem-ince-news-region" },
+        { id: "rd-bmas", source_id: "bmas" }];
+      if (opts.method === "PATCH") {
+        const ids = (pfad.match(/id=in\.\((.*?)\)/) || ["", ""])[1].split(",").map(x => x.replace(/"/g, ""));
+        patched.push(...ids);
+        return ids.map(id => ({ id }));
+      }
+      return null;
+    };
+    A.equal((await Auf.lauf({ request, jetztMs, limit: 100, profilIds: ["cem-ince"] })).geschlossen, 1);
+    A.deepEqual(patched, ["j-news-alt"], "Nur die abgelaufene Themenseite wird geschlossen");
+    patched.length = 0;
+    A.equal((await Auf.lauf({ request, jetztMs, limit: 100 })).geschlossen, 0,
+      "Ohne Profilkennung bleibt die konservative 14-Tage-Regel");
+    A.equal(patched.length, 0);
+    A.equal(Auf.istProfilNewsquelle("cem-ince-news-themen-medien", ["cem-ince"]), true);
+    A.equal(Auf.istProfilNewsquelle("rp-cem-ince-news", ["cem-ince"]), true);
+    A.equal(Auf.istProfilNewsquelle("rp-cem-ince-news-themen", ["cem-ince"]), true);
+    A.equal(Auf.istProfilNewsquelle("cem-ince-news-themen-medien", ["cem"]), false,
+      "Ein kuerzerer Profilpraefix darf fremde Themenseiten nicht treffen");
+    A.equal(Auf.istProfilNewsquelle("cem-ince-presse", ["cem-ince"]), false);
+  });
   await test("Aufnahme-Obergrenze schliesst die aeltesten unwichtigsten Auftraege", async () => {
     const Auf = require("../lib/helmut/relevanz-aufraeumen");
     const jetztMs = Date.parse("2026-11-29T12:00:00Z");
@@ -326,6 +362,6 @@ async function test(name, fn) {
     A.equal(w.jobs.length, 1);
     A.deepEqual(w.forbidden, []);
   });
-  A.equal(count, nurOffene ? 12 : 15);
+  A.equal(count, nurOffene ? 13 : 16);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
