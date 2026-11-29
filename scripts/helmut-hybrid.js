@@ -134,6 +134,23 @@ function providerTimeoutMs(action, model) {
   return (TRANSPORT_LIMITS.models[model].total_seconds + TRANSPORT_LIMITS.process_grace_seconds) * 1000;
 }
 
+function providerCallResult(processResult, readReceipt) {
+  const { error, signal, stdout, status } = processResult;
+  let reason = error?.code === 'ETIMEDOUT' ? 'provider-process-timeout'
+    : signal ? 'provider-process-terminated' : error ? 'provider-process-error' : 'provider-process-exit';
+  if (!error && !signal && stdout) {
+    try {
+      const result = JSON.parse(stdout);
+      if (typeof result?.status === 'string' && (status === 0 || result.error)) return result;
+    } catch (parseError) {
+      if (!(parseError instanceof SyntaxError)) throw parseError;
+    }
+    reason = 'provider-process-invalid-output';
+  }
+  const saved = readReceipt() || { status: 'unknown-before-receipt' };
+  return { ...saved, transport_error: saved.transport_error || reason, error: reason };
+}
+
 function provider(action, body, model) {
   const env = {};
   for (const k of ['PATH', 'HOME', 'USER', 'LANG', 'TMPDIR', 'DEEPSEEK_API_KEY', 'CODEX_THREAD_ID']) if (process.env[k]) env[k] = process.env[k];
@@ -141,12 +158,9 @@ function provider(action, body, model) {
     input: body ? JSON.stringify(body) : '', encoding: 'utf8', env,
     timeout: providerTimeoutMs(action, model), maxBuffer: 9 * 1024 * 1024, cwd: ROOT,
   });
-  if (action === 'call' && (r.error || !r.stdout)) {
+  if (action === 'call') {
     const receipt = path.join(STATE, 'transport-' + body.ticket + '.json');
-    const saved = fs.existsSync(receipt) ? json(receipt) : { status: 'unknown-before-receipt' };
-    const error = r.error?.code === 'ETIMEDOUT' ? 'provider-process-timeout'
-      : r.error ? 'provider-process-error' : 'provider-process-exit';
-    return { ...saved, transport_error: saved.transport_error || error, error };
+    return providerCallResult(r, () => fs.existsSync(receipt) ? json(receipt) : null);
   }
   must(!r.error && r.stdout, 'provider-blocked-or-unknown-no-retry');
   const result = JSON.parse(r.stdout);
@@ -566,4 +580,4 @@ function cli(argv, execute = main) {
 }
 if (require.main === module) process.exitCode = cli(process.argv.slice(2));
 module.exports = { runTask, manifest, file, session, secretCheck, mode, activate, verifyIntegrationControl,
-  verifyActivationChecks, providerTimeoutMs, bodyFor, testRun, cli, ORCHESTRATOR, ROOT };
+  verifyActivationChecks, providerTimeoutMs, providerCallResult, bodyFor, testRun, cli, ORCHESTRATOR, ROOT };

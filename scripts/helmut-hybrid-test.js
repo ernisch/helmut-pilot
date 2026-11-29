@@ -245,6 +245,19 @@ test('provider subprocess allows the full model deadline and cleanup without per
   assert.equal(h.providerTimeoutMs('models'), 160000);
   assert.throws(() => h.providerTimeoutMs('call', 'unapproved'), /provider-model-timeout-required/);
 });
+test('provider subprocess preserves its durable receipt on termination, timeout or partial output', () => {
+  const saved = { status: 'reserved', budget_request: 'held', response_id: 'observed' };
+  for (const [result, reason] of [
+    [{ signal: 'SIGTERM', stdout: '{"partial"' }, 'provider-process-terminated'],
+    [{ signal: 'SIGTERM', error: { code: 'ETIMEDOUT' }, stdout: '' }, 'provider-process-timeout'],
+    [{ status: 1, stdout: '{"partial"' }, 'provider-process-invalid-output'],
+  ]) {
+    assert.deepEqual(h.providerCallResult(result, () => saved), { ...saved, error: reason, transport_error: reason });
+  }
+  const done = { status: 'settled', cost_micro_usd: 42 };
+  assert.deepEqual(h.providerCallResult({ status: 0, stdout: JSON.stringify(done) },
+    () => { throw new Error('receipt fallback not expected'); }), done);
+});
 function activationCheckFixture() {
   const repo = 'ernisch/helmut-pilot';
   const names = ['Syntax + Offline-Suiten', 'Browser-/Mobile-Smoke (Chromium)'];
