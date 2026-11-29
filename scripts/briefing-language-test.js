@@ -48,6 +48,11 @@ check("normalizeBriefingType: bekannter Typ bleibt", bl.normalizeBriefingType("E
 check("normalizeBriefingType: unbekannt/leer -> daily",
   bl.normalizeBriefingType("quatsch") === "daily" && bl.normalizeBriefingType("") === "daily" &&
   bl.normalizeBriefingType(undefined) === "daily");
+const { toBriefingContractV3 } = require("../lib/helmut/briefingContract");
+check("Geerbte Objektnamen erreichen die Kundenausgabe nur als daily",
+  ["constructor", "__proto__"].every((briefingType) =>
+    bl.normalizeBriefingType(briefingType) === "daily" &&
+    toBriefingContractV3({ briefingType }).currentHelmutState.briefingType === "daily"));
 check("daily traegt keinen zusaetzlichen Zwang (leere instruction)",
   bl.buildBriefingTypeInstruction("daily").length === 0 &&
   bl.buildBriefingTypeInstruction("quatsch").length === 0);
