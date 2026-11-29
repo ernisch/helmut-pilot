@@ -553,11 +553,11 @@ Keine unbegrenzten Wiederholungen, stillen Erhoehungen, neuen Abos oder dauerhaf
 kostenpflichtigen Ressourcen.
 
 Der bestehende Einprofilbetrieb hat **1 USD je UTC-Tag / maximal 30 USD insgesamt**;
-**Betreiberentscheidung 29.11.2026:** angehoben auf **2 USD je UTC-Tag / 60 USD gesamt /
-300 Aufrufe je Tag**. Die Erhoehung gilt erst nach der kontrollierten Vertragsrevision
-und der gleichzeitigen Env-Aenderung in **beiden** KI-Umgebungen (Hetzner und Vercel);
-bis dahin gelten unveraendert 1/30/120. Altes Buch bleibt erhalten, Herabsetzen gesperrt.
-[Ablauf und Rueckweg](docs/betrieb/gelddeckel-20261129.md).
+**Betreiberentscheidung 29.11.2026, seit 29.11. aktiv:** **2 USD je UTC-Tag / 60 USD gesamt /
+300 Aufrufe je Tag** in **beiden** KI-Umgebungen (Hetzner und Vercel). Der Vertrag wurde
+kontrolliert revisioniert; das alte Buch bleibt mit allen Buchungen erhalten.
+Herabsetzen ist gesperrt und nur ein eigener, freizugebender Rueckweg.
+[Ablauf und Belege](docs/betrieb/gelddeckel-20261129.md).
 Umfang und Belege: [Betriebsauftrag](docs/betrieb/cem-einprofilbetrieb-20261105.md),
 `docs/CURRENT_STATE.md`. Das ist keine neue Modelltestfreigabe. Historische 6/7 USD
 sowie der hashgebundene EU-Vertrag 82,036000 USD/UTC-Tag / 88,845364 USD kumulativ,

@@ -1,9 +1,9 @@
 # Gelddeckel 2 USD/Tag · 60 USD gesamt (Betreiberentscheidung 29.11.2026)
 
-**Stand 29.11.2026, 21:10 Berlin.** Betreiberentscheidung und vorbereitete Umsetzung.
-Die **Produktionsumschaltung ist noch nicht erfolgt**: sie braucht eine Env-Aenderung in
-Vercel Production, fuer die aus dieser Sitzung kein gueltiger Zugang vorliegt (siehe
-Abschnitt 5). Der Code ist vorbereitet und lokal geprueft.
+**Stand 29.11.2026, 21:10 Berlin.** Betreiberentscheidung und **abgeschlossene Umschaltung**.
+Seit 20:58 Berlin gelten in beiden KI-Umgebungen 2,00 USD/Tag, 60,00 USD gesamt und
+300 Aufrufe/Tag. Der Altbestand aus der Zeit vor dem Tagesbetrieb wurde geschlossen
+(kein Loeschen). Der Nachweis steht in Abschnitt 5 und 8.
 
 ## 1 · Entscheidung
 
@@ -67,7 +67,7 @@ ZULASSUNG_JSON={"version":1,"budgetContractHash":"e1643db61c2a6dd059ff2941b3ffe4
 Alter Vertragshash bleibt zum Vergleich erhalten:
 `8c98b2e18ee5dc21c73561bbf5bad2d8cb6c76f8ccd533b3153270bbd7d9a348`.
 
-## 4 · Aktivierungsablauf (erst nach Vercel-Zugang)
+## 4 · Aktivierungsablauf (am 29.11.2026 ausgefuehrt)
 
 Der Ablauf ist fail closed: zwischen Umschreiben und Env-Wechsel findet keine KI-Arbeit
 statt, und es entstehen keine Kosten. Die Lage- und Morgen-Crons laufen erst wieder
@@ -88,23 +88,18 @@ statt, und es entstehen keine Kosten. Die Lage- und Morgen-Crons laufen erst wie
    und in der naechsten Quellenrunde eine erfolgreiche Reservierung, einen abgerechneten
    Aufruf und `bound`/`abgerechnet` innerhalb der neuen Grenzen pruefen.
 
-## 5 · Offener Blocker: Vercel-Zugang
+## 5 · Umschaltung und Altbestand (ausgefuehrt 29.11.2026)
 
-Der Vercel-CLI-Zugang dieser Sitzung ist abgelaufen (`auth.json` → `invalidToken`), und
-`api.vercel.com` ist aus der Sitzung nicht erreichbar. Vercel Production muss die drei
-Werte aus Schritt 4 tragen, weil die Lage- und Morgenbriefings denselben Geldvertrag und
-dasselbe Geldbuch benutzen. Ohne die Vercel-Aenderung wuerde das Umschreiben des Buches
-die Morgenbriefings mit `betriebskosten-vertrag-im-buch-abweichend` scheitern lassen.
+**Vercel-Zugang:** Der Betreiber hat sich neu angemeldet; der Zugang ist damit wieder
+vorhanden. Die drei Werte wurden in Vercel Production gesetzt und per `env pull`
+gegengeprueft (2,00 / 60,00 / 300, Vertragshash `e1643db6…`). Neues Deployment
+`dpl_4AhXcCMiAQ2GkpXa2D7ztv9oFeBs` ist READY und traegt den Alias `helmut-pilot.vercel.app`.
 
-**Eine Betreiberaktion genuegt**, danach fuehrt die naechste Sitzung Schritt 4 vollstaendig
-aus:
-
-* `npx vercel login` im Terminal (Browser bestaetigen), **oder**
-* in Vercel → Projekt `helmut-pilot` → Settings → Environment Variables die drei Werte
-  aus Abschnitt 3/1 fuer **Production** eintragen und danach redeployen.
-
-Bis dahin bleibt **alles unveraendert** bei 1 USD/Tag, 30 USD gesamt und 120 Aufrufen. Es
-wird nichts umgeschrieben und nichts geloescht.
+**Altbestand (kein Loeschen):** 706 wartende Verstehensauftraege, die vor dem 29.11.
+eingereiht und ausschliesslich Medien mit 72-Stunden-Fenster waren, wurden geschlossen
+(`Status fehlgeschlagen`, Grund `nicht-mehr-relevant: altbestand-vor-tagesbetrieb-20261129`).
+92 Auftraege mit amtlichen oder unbekannten Quellen blieben unangetastet; Rohdokumente,
+Journale und alle original Belege bleiben erhalten. Warteschlange 1.037 → 322.
 
 ## 6 · Rueckweg
 
@@ -130,6 +125,20 @@ beruehrt das Geldbuch nicht.
 
 ## 7 · Nicht Teil dieser Aenderung
 
-Kein Loeschen von Artikeln, Rohdokumenten oder Auftraegen. Der Altbestand (958 Auftraege
-Prioritaet 80) verfaellt nach der bestehenden 72-Stunden-Regel von selbst, ohne
-Modellkosten. Die harte Warteschlangen-Obergrenze (1.200) bleibt unveraendert.
+Kein Loeschen von Artikeln, Rohdokumenten oder Auftraegen. Der geschlossene Altbestand
+behaelt jede Zeile; nur der Status wechselte. Die harte Warteschlangen-Obergrenze (1.200)
+bleibt unveraendert.
+
+## 8 · Ausfuehrungsbeleg (29.11.2026, Berliner Zeit)
+
+| Zeit | Schritt | Beleg |
+|---|---|---|
+| 20:49 | Sicherung Geldbuch und Env | Buch lokal gesichert (1.436 Buchungen, 11,839328 USD gebunden, Hash `8c98b2e1…`); Env-Kopie `/var/lib/helmut-worker-deploy/worker-env-vor-deckel-20261129`, SHA256 `10fd3e8d62694e0b` |
+| 20:55 | Code auf Hetzner | Auto-Deploy meldet `Worker 7de188d669ac… bereit`, Journal `bereit` |
+| 20:58 | Worker gestoppt, Revision | Trockenlauf: 1 → 2 / 30 → 60, Buchungen unveraendert; `--apply` → `geschrieben:true`, `rueckgelesen:true`, neuer Hash `e1643db6…` |
+| 20:59 | Worker neu erstellt | Neuer Container mit neuem Env, Journal `bereit`; `HELMUT_MAX_LLM_CALLS_PER_DAY=300` im Container bestaetigt |
+| 21:05 | Vercel umgestellt | 3 Env-Werte gesetzt, `env pull` bestaetigt 2/60/300 und Hash `e1643db6…`; Redeploy `dpl_4AhXcCMiAQ2GkpXa2D7ztv9oFeBs` READY |
+| 21:20 | Erste Wirkung | Tagesverbrauch 0,811 USD — **oberhalb des alten Sperrpunkts 0,768 USD**; neue Aufrufe werden reserviert und abgerechnet, 0 neue Fehlschlaege seit dem Umbau |
+
+Offene Nachkontrolle: der naechste Lage-/Morgenlauf auf Vercel (04:45–05:20 UTC) muss
+regulaer durchlaufen; damit ist die Vercel-Seite auch fachlich belegt.
