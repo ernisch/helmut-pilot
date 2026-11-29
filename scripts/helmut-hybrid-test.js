@@ -239,6 +239,25 @@ test('test input drift after execution is not accepted', () => withFixture(f => 
 test('activation refuses active or unproven sprint', () => {
   assert.throws(() => h.activate({}), /sprint-not-completed/);
 });
+test('provider subprocess allows the full model deadline and cleanup without permitting other models', () => {
+  assert.equal(h.providerTimeoutMs('call', 'deepseek-flash'), 350000);
+  assert.equal(h.providerTimeoutMs('call', 'deepseek-v4-pro'), 1250000);
+  assert.equal(h.providerTimeoutMs('models'), 160000);
+  assert.throws(() => h.providerTimeoutMs('call', 'unapproved'), /provider-model-timeout-required/);
+});
+test('provider subprocess preserves its durable receipt on termination, timeout or partial output', () => {
+  const saved = { status: 'reserved', budget_request: 'held', response_id: 'observed' };
+  for (const [result, reason] of [
+    [{ signal: 'SIGTERM', stdout: '{"partial"' }, 'provider-process-terminated'],
+    [{ signal: 'SIGTERM', error: { code: 'ETIMEDOUT' }, stdout: '' }, 'provider-process-timeout'],
+    [{ status: 1, stdout: '{"partial"' }, 'provider-process-invalid-output'],
+  ]) {
+    assert.deepEqual(h.providerCallResult(result, () => saved), { ...saved, error: reason, transport_error: reason });
+  }
+  const done = { status: 'settled', cost_micro_usd: 42 };
+  assert.deepEqual(h.providerCallResult({ status: 0, stdout: JSON.stringify(done) },
+    () => { throw new Error('receipt fallback not expected'); }), done);
+});
 function activationCheckFixture() {
   const repo = 'ernisch/helmut-pilot';
   const names = ['Syntax + Offline-Suiten', 'Browser-/Mobile-Smoke (Chromium)'];
@@ -327,7 +346,7 @@ test('activation rejects foreign, stale, incomplete or ambiguous evidence for an
 test('activation binds a targeted hybrid PR to its actual merge and full reviewed controls', () => withFixture(f => {
   const control = [
     'scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py',
-    'scripts/hybrid/test-sandbox.sb', 'scripts/hybrid/openai-usage.js',
+    'scripts/hybrid/test-sandbox.sb', 'scripts/hybrid/openai-usage.js', 'scripts/hybrid/transport-limits.json',
     'scripts/deepseek-cloud-router.js', 'scripts/lokal.js', 'scripts/lokaler-netzschutz.js',
   ];
   fs.mkdirSync(path.join(f.root, 'scripts/hybrid'));

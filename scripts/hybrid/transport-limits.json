@@ -1,0 +1,7 @@
+{
+  "models": {
+    "deepseek-flash": { "total_seconds": 300, "no_progress_seconds": 120 },
+    "deepseek-v4-pro": { "total_seconds": 1200, "no_progress_seconds": 1200 }
+  },
+  "process_grace_seconds": 50
+}

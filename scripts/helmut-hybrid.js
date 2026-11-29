@@ -14,7 +14,9 @@ const ORCHESTRATOR = 'gpt-6.2-sol';
 const GITHUB_REPO = 'ernisch/helmut-pilot';
 const CI_WORKFLOW = '.github/workflows/ci.yml';
 const REQUIRED = ['Syntax + Offline-Suiten', 'Browser-/Mobile-Smoke (Chromium)'];
-const HYBRID_CONTROL = ['scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py', 'scripts/hybrid/test-sandbox.sb', 'scripts/hybrid/openai-usage.js'];
+const HYBRID_CONTROL = ['scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py',
+  'scripts/hybrid/test-sandbox.sb', 'scripts/hybrid/openai-usage.js', 'scripts/hybrid/transport-limits.json'];
+const TRANSPORT_LIMITS = require('./hybrid/transport-limits.json');
 const CONTROL = [...HYBRID_CONTROL, 'scripts/deepseek-cloud-router.js', 'scripts/lokal.js', 'scripts/lokaler-netzschutz.js'];
 const SAFE_DIFF = ['--no-ext-diff', '--no-textconv'];
 const REVIEW_DIFF_LIMIT = 16 * 1024;
@@ -126,16 +128,39 @@ function session(log, root) {
   return { model: context.model, effort: context.effort, tokens: usage || null, openai_credits: null,
     credit_status: 'not-exposed-by-local-token-telemetry' };
 }
-function provider(action, body) {
+function providerTimeoutMs(action, model) {
+  if (action !== 'call') return 160000;
+  must(Object.values(router.MODELS).includes(model), 'provider-model-timeout-required');
+  return (TRANSPORT_LIMITS.models[model].total_seconds + TRANSPORT_LIMITS.process_grace_seconds) * 1000;
+}
+
+function providerCallResult(processResult, readReceipt) {
+  const { error, signal, stdout, status } = processResult;
+  let reason = error?.code === 'ETIMEDOUT' ? 'provider-process-timeout'
+    : signal ? 'provider-process-terminated' : error ? 'provider-process-error' : 'provider-process-exit';
+  if (!error && !signal && stdout) {
+    try {
+      const result = JSON.parse(stdout);
+      if (typeof result?.status === 'string' && (status === 0 || result.error)) return result;
+    } catch (parseError) {
+      if (!(parseError instanceof SyntaxError)) throw parseError;
+    }
+    reason = 'provider-process-invalid-output';
+  }
+  const saved = readReceipt() || { status: 'unknown-before-receipt' };
+  return { ...saved, transport_error: saved.transport_error || reason, error: reason };
+}
+
+function provider(action, body, model) {
   const env = {};
   for (const k of ['PATH', 'HOME', 'USER', 'LANG', 'TMPDIR', 'DEEPSEEK_API_KEY', 'CODEX_THREAD_ID']) if (process.env[k]) env[k] = process.env[k];
   const r = cp.spawnSync('python3', [path.join(__dirname, 'hybrid/provider.py'), action], {
     input: body ? JSON.stringify(body) : '', encoding: 'utf8', env,
-    timeout: action === 'call' ? 350000 : 160000, maxBuffer: 9 * 1024 * 1024, cwd: ROOT,
+    timeout: providerTimeoutMs(action, model), maxBuffer: 9 * 1024 * 1024, cwd: ROOT,
   });
-  if (action === 'call' && (r.error || !r.stdout)) {
+  if (action === 'call') {
     const receipt = path.join(STATE, 'transport-' + body.ticket + '.json');
-    return { ...(fs.existsSync(receipt) ? json(receipt) : { status: 'unknown-before-receipt' }), error: 'transport-timeout' };
+    return providerCallResult(r, () => fs.existsSync(receipt) ? json(receipt) : null);
   }
   must(!r.error && r.stdout, 'provider-blocked-or-unknown-no-retry');
   const result = JSON.parse(r.stdout);
@@ -147,11 +172,12 @@ function liveCall(body, dispatch) {
   write(path.join(STATE, 'ticket-' + ticket + '.json'), {
     ...dispatch, request_sha256: hash(JSON.stringify(body)), created: Date.now(),
   });
-  const result = provider('call', { ticket, body_json: JSON.stringify(body) });
+  const result = provider('call', { ticket, body_json: JSON.stringify(body) }, body.model);
   dispatch.account({ model: body.model, usage: result.response?.usage || null,
     cost_micro_usd: result.cost_micro_usd ?? null, budget_request: result.budget_request || null,
     transport_status: result.status || 'settled', response_id: result.response_id || null,
-    response_status: result.response_status || null, transport_error: result.transport_error || null });
+    response_status: result.response_status || null, transport_error: result.transport_error || null,
+    timing: result.timing || null });
   must(!result.error, 'provider-' + result.status + '-no-retry');
   const response = result.response;
   const parsed = router.parseCurlResponse(JSON.stringify(response) + '\n__HELMUT_HTTP_STATUS__:200');
@@ -554,4 +580,4 @@ function cli(argv, execute = main) {
 }
 if (require.main === module) process.exitCode = cli(process.argv.slice(2));
 module.exports = { runTask, manifest, file, session, secretCheck, mode, activate, verifyIntegrationControl,
-  verifyActivationChecks, bodyFor, testRun, cli, ORCHESTRATOR, ROOT };
+  verifyActivationChecks, providerTimeoutMs, providerCallResult, bodyFor, testRun, cli, ORCHESTRATOR, ROOT };

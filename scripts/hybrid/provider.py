@@ -2,6 +2,7 @@
 """Bounded Responses transport; reuse the existing local budget ledger, never codex exec."""
 import datetime as dt
 import hashlib
+import http.client
 import importlib.util
 import json
 import os
@@ -12,6 +13,7 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 ROOT = Path.home() / '.codex-deepseek'
@@ -19,12 +21,12 @@ PINS = {
     'budget-runtime.py': 'ab173f983f1effdcb60e03e3652988d5acb61dc0c767f03a905dc69a0a90dcc9',
     'budget.json': '5be7cac87ebd8f2dc87209658004b6391b3f1a4e6e7f5dbbfb28a66dddcfe9f7',
 }
+MODEL_LIMITS = json.loads(Path(__file__).with_name('transport-limits.json').read_text())['models']
 MODELS = {'deepseek-flash', 'deepseek-v4-pro'}
 STATE = ROOT / 'helmut-hybrid'
 RECEIPT = {'status': 'not-dispatched', 'budget_request': None, 'cost_micro_usd': None}
 RESPONSE_LIMIT = 8 * 1024 * 1024
-IDLE_SECONDS = 120
-TOTAL_SECONDS = 300
+CATALOG_TIMEOUT_SECONDS = 120
 TERMINAL = {'response.completed': 'completed', 'response.incomplete': 'incomplete', 'response.failed': 'failed'}
 
 
@@ -63,14 +65,46 @@ def key():
 
 
 class StreamDeadline:
-    def __init__(self):
-        self.end = time.monotonic() + TOTAL_SECONDS
+    def __init__(self, model):
+        limits = MODEL_LIMITS[model]
+        self.started = time.monotonic()
+        self.end = self.started + limits['total_seconds']
+        self.no_progress_seconds = limits['no_progress_seconds']
         self.idle = self.end
+        self.ack = None
+        self.first_delta = None
+        self.last_delta = None
+        self.deltas = 0
 
     def arm(self):
         now = self.check()
-        self.idle = min(now + IDLE_SECONDS, self.end)
+        self.idle = min(now + self.no_progress_seconds, self.end)
         signal.setitimer(signal.ITIMER_REAL, self.idle - now)
+
+    def acknowledge(self):
+        self.ack = self.check()
+        self.arm()
+
+    def progress(self):
+        now = self.check()
+        if self.first_delta is None:
+            self.first_delta = now
+        self.last_delta = now
+        self.deltas += 1
+        self.arm()
+
+    def metrics(self):
+        def elapsed(t):
+            return round((t - self.started) * 1000) if t is not None else None
+        return {
+            'phase': 'model-output' if self.deltas else
+                     'waiting-for-model-output' if self.ack is not None else 'waiting-for-provider-ack',
+            'elapsed_ms': elapsed(time.monotonic()),
+            'ack_ms': elapsed(self.ack),
+            'first_delta_ms': elapsed(self.first_delta),
+            'last_delta_ms': elapsed(self.last_delta),
+            'delta_events': self.deltas,
+        }
 
     def check(self):
         now = time.monotonic()
@@ -122,7 +156,6 @@ def read_stream(reader, model, progress, observe):
                 if first_response:
                     observe(ident, expected)
                     response_id = ident
-                    progress()
             elif response_id and event_name in ('response.output_text.delta', 'response.reasoning_text.delta') \
                 and isinstance(event.get('delta'), str) and event['delta']:
                 progress()
@@ -131,6 +164,8 @@ def read_stream(reader, model, progress, observe):
 
 
 def request(route, token, body=None, progress=None, observe=None):
+    if route not in ('models', 'responses'):
+        raise ValueError('provider-route-denied')
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request('https://api.deepseek.com/' + route, data=data,
         headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
@@ -138,7 +173,8 @@ def request(route, token, body=None, progress=None, observe=None):
     # No redirects (authorization must never follow a redirect), proxy, retries or tools.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
         urllib.request.HTTPSHandler(context=ctx), NoRedirect())
-    with opener.open(req, timeout=IDLE_SECONDS) as response:
+    timeout = MODEL_LIMITS[body['model']]['total_seconds'] if route == 'responses' else CATALOG_TIMEOUT_SECONDS
+    with opener.open(req, timeout=timeout) as response:
         if route == 'responses':
             if response.headers.get_content_type() != 'text/event-stream':
                 raise ValueError('stream-content-type-invalid')
@@ -152,6 +188,16 @@ def request(route, token, body=None, progress=None, observe=None):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         raise ValueError('provider-redirect-denied')
+
+
+def transport_error(error):
+    if isinstance(error, urllib.error.URLError) and not isinstance(error, urllib.error.HTTPError):
+        error = error.reason
+    if isinstance(error, TimeoutError):
+        return str(error) if str(error) in ('stream-idle-timeout', 'stream-total-timeout') else 'transport-io-timeout'
+    if isinstance(error, (EOFError, ConnectionError, http.client.IncompleteRead, ssl.SSLEOFError)):
+        return 'stream-disconnected'
+    return type(error).__name__
 
 
 def main():
@@ -226,22 +272,30 @@ def main():
         RECEIPT.update(status='released-before-dispatch')
         persist_receipt(ticket_id)
         raise ValueError('existing-peak-block')
-    def observe(ident, status):
-        RECEIPT.update(response_id=ident, response_status=status)
-        persist_receipt(ticket_id)
-
     # Bound real progress independently from the life of the connection.
     # After the final event, only the existing ledger settles the reservation.
+    deadline = StreamDeadline(body['model'])
+    def observe(ident, status):
+        RECEIPT.update(response_id=ident, response_status=status)
+        deadline.acknowledge()
+        RECEIPT['timing'] = deadline.metrics()
+        persist_receipt(ticket_id)
+
+    def progress():
+        deadline.progress()
+        if deadline.deltas == 1:
+            RECEIPT['timing'] = deadline.metrics()
+            persist_receipt(ticket_id)
+
     try:
-        deadline = StreamDeadline()
         signal.signal(signal.SIGALRM, deadline.expire)
         deadline.arm()
         try:
-            response = request('responses', token, body, deadline.arm, observe)
+            response = request('responses', token, body, progress, observe)
             deadline.check()
         finally:
             signal.setitimer(signal.ITIMER_REAL, 0)
-        RECEIPT.update(response_id=response['id'], response_status=response['status'])
+        RECEIPT.update(response_id=response['id'], response_status=response['status'], timing=deadline.metrics())
         ended = m.utcnow()
         usage = response['usage']
         actual = max(m.cost(c, body['model'], usage, began), m.cost(c, body['model'], usage, ended))
@@ -252,9 +306,8 @@ def main():
         return {**RECEIPT, 'response': response}
     except BaseException as error:
         ledger.mark_unknown(ident)
-        reason = str(error) if type(error) is TimeoutError else ''
-        RECEIPT.update(status='unknown-reservation-retained', transport_error=reason if reason in (
-            'stream-idle-timeout', 'stream-total-timeout') else type(error).__name__)
+        RECEIPT.update(status='unknown-reservation-retained', transport_error=transport_error(error),
+                       timing=deadline.metrics())
         persist_receipt(ticket_id)
         raise
 

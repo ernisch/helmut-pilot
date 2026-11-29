@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import tempfile
 import types
+import urllib.error
 import unittest
 from unittest.mock import patch, MagicMock
 
@@ -111,6 +112,9 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(result['response_status'], 'completed')
         self.assertEqual(result['cost_micro_usd'], 12)
         self.assertEqual([x.args[1] for x in timer.call_args_list], [120, 120, 120, 0])
+        self.assertEqual(result['timing'], {
+            'phase': 'model-output', 'elapsed_ms': 190000, 'ack_ms': 0,
+            'first_delta_ms': 90000, 'last_delta_ms': 90000, 'delta_events': 1})
         saved = (self.state / ('transport-' + self.ticket + '.json')).read_text()
         self.assertNotIn('synthetic content', saved)
         self.ledger.settle.assert_called_once()
@@ -125,7 +129,7 @@ class TransportTest(unittest.TestCase):
         clock = [0]
         with patch.object(p.time, 'monotonic', side_effect=lambda: clock[0]), \
              patch.object(p.signal, 'setitimer') as timer:
-            deadline = p.StreamDeadline()
+            deadline = p.StreamDeadline('deepseek-flash')
             for now in (0, 90, 180, 270):
                 clock[0] = now
                 deadline.arm()
@@ -133,6 +137,32 @@ class TransportTest(unittest.TestCase):
             with self.assertRaisesRegex(TimeoutError, 'stream-total-timeout'):
                 deadline.check()
         self.assertEqual([x.args[1] for x in timer.call_args_list], [120, 120, 120, 30])
+
+    def test_pro_waits_through_old_caps_and_remains_bounded_at_twenty_minutes(self):
+        clock = [0]
+        with patch.object(p.time, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(p.signal, 'setitimer') as timer:
+            deadline = p.StreamDeadline('deepseek-v4-pro')
+            deadline.arm()
+            clock[0] = 301
+            deadline.acknowledge()
+            self.assertEqual(deadline.metrics()['phase'], 'waiting-for-model-output')
+            self.assertIsNone(deadline.metrics()['first_delta_ms'])
+            clock[0] = 1100
+            deadline.progress()
+            self.assertEqual(deadline.metrics()['phase'], 'model-output')
+            self.assertEqual(deadline.metrics()['delta_events'], 1)
+            clock[0] = 1200
+            with self.assertRaisesRegex(TimeoutError, 'stream-total-timeout'):
+                deadline.progress()
+        self.assertEqual([x.args[1] for x in timer.call_args_list], [1200, 899, 100])
+
+    def test_distinguishes_local_deadline_io_timeout_and_disconnect(self):
+        self.assertEqual(p.transport_error(TimeoutError('stream-total-timeout')), 'stream-total-timeout')
+        self.assertEqual(p.transport_error(urllib.error.URLError(TimeoutError())), 'transport-io-timeout')
+        self.assertEqual(p.transport_error(ConnectionResetError()), 'stream-disconnected')
+        self.assertEqual(p.transport_error(urllib.error.HTTPError('https://api.deepseek.com/responses',
+                         503, 'provider response', None, None)), 'HTTPError')
 
     def test_only_first_bound_ack_and_nonempty_text_extend_idle_deadline(self):
         response = {'id': 'response-001', 'status': 'in_progress', 'model': 'deepseek-flash'}
@@ -146,12 +176,14 @@ class TransportTest(unittest.TestCase):
         clock = [0]
         with patch.object(p.time, 'monotonic', side_effect=lambda: clock[0]), \
              patch.object(p.signal, 'setitimer'):
-            deadline = p.StreamDeadline()
+            deadline = p.StreamDeadline('deepseek-flash')
             deadline.arm()
-            progress = MagicMock(side_effect=deadline.arm)
+            progress = MagicMock(side_effect=deadline.progress)
+            observe = MagicMock(side_effect=lambda *_: deadline.acknowledge())
             with self.assertRaises(EOFError):
-                p.read_stream(io.BytesIO(raw), 'deepseek-flash', progress, MagicMock())
-            progress.assert_called_once()
+                p.read_stream(io.BytesIO(raw), 'deepseek-flash', progress, observe)
+            observe.assert_called_once()
+            progress.assert_not_called()
             clock[0] = 120
             with self.assertRaisesRegex(TimeoutError, 'stream-idle-timeout'):
                 deadline.arm()
@@ -165,7 +197,9 @@ class TransportTest(unittest.TestCase):
         saved = json.loads((self.state / ('transport-' + self.ticket + '.json')).read_text())
         self.assertEqual(saved['response_id'], 'response-001')
         self.assertEqual(saved['response_status'], 'in_progress')
-        self.assertEqual(saved['transport_error'], 'EOFError')
+        self.assertEqual(saved['transport_error'], 'stream-disconnected')
+        self.assertEqual(saved['timing']['phase'], 'waiting-for-model-output')
+        self.assertEqual(saved['timing']['delta_events'], 0)
         self.ledger.mark_unknown.assert_called_once_with('reservation-id')
         self.ledger.settle.assert_not_called()
 
