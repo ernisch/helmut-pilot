@@ -1,5 +1,7 @@
 # CURRENT STATE — Helmut
 
+**29.11. Tagesarbeit vor dem Rückstand.** Frisch abgerufene Artikel erhalten Priorität 60 statt 80; amtliche/Termin-Quellen und die Morgen-Pflichtphase (35–50) bleiben strikt davor, der Rückstand (80) dahinter. Aufgeteilte Sammelaufträge erben die Priorität. [PR #1393](https://github.com/ernisch/helmut-pilot/pull/1393)
+
 **29.11. Produktionsaudit.** [Zwei reproduzierte Softwarefehler und Betriebsbelege](betrieb/produktionsfehler-audit-20261129.md). [28.11. Morgensimulation 6/6, Small 2GB/120](betrieb/pilot-restluecken-20261128.md) · [27.11.](betrieb/morgenreparatur-20261127.md) · [26.11.](betrieb/quellenreparatur-20261126.md).
 
 **28.11. Mac:** [Lokaler Arbeitsablauf](betrieb/mac-arbeitsablauf-20261128.md). [Hybrid aktiviert, Standardauftrag abgenommen](betrieb/hybride-entwicklung-20261128.md#nachweisstand). **25.11. Offline.** [Erhaltene Einzel-, Last- und Monatsnachweise](betrieb/pilot-restluecken-20261128.md#erhaltene-vergleichsnachweise).
