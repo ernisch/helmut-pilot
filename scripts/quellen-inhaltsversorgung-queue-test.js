@@ -681,6 +681,10 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(queued[0].priority, 60);
     const Quellenbedarf = require("../lib/helmut/source-demand"), Termine = require("../lib/helmut/quellen-bundestag-termine");
     assert(Termine.QUELLEN.map(Quellenbedarf.amtlicheMorgenPrioritaet).every(p => Number.isInteger(p) && p < queued[0].priority));
+    // Amtliche Primaerquelle (50) bleibt vor der frischen Tagesnachricht (60).
+    const AmtlicheQuelle = require("../lib/helmut/sources").v1Sources.find(s => s.id === "bmas");
+    assert.equal(Quellenbedarf.amtlicheMorgenPrioritaet(AmtlicheQuelle), 50);
+    assert(50 < queued[0].priority);
     const undated = S.dipDocToRawItem(DIP.normalizeDrucksache({ ...original, datum: undefined }), { primary: true });
     assert.equal(undated.publishedAt, null); assert.equal(Q.lese(undated).datum, null);
   });
