@@ -58,7 +58,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur zwoelf offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur 13 offene Gruppen.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -295,6 +295,10 @@ async function test(name, fn) {
       "Ohne Profilkennung bleibt die konservative 14-Tage-Regel");
     A.equal(patched.length, 0);
     A.equal(Auf.istProfilNewsquelle("cem-ince-news-themen-medien", ["cem-ince"]), true);
+    A.equal(Auf.istProfilNewsquelle("rp-cem-ince-news", ["cem-ince"]), true);
+    A.equal(Auf.istProfilNewsquelle("rp-cem-ince-news-themen", ["cem-ince"]), true);
+    A.equal(Auf.istProfilNewsquelle("cem-ince-news-themen-medien", ["cem"]), false,
+      "Ein kuerzerer Profilpraefix darf fremde Themenseiten nicht treffen");
     A.equal(Auf.istProfilNewsquelle("cem-ince-presse", ["cem-ince"]), false);
   });
   await test("Aufnahme-Obergrenze schliesst die aeltesten unwichtigsten Auftraege", async () => {
