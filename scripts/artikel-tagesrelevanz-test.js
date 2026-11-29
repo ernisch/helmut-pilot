@@ -58,7 +58,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur zehn offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur elf offene Gruppen.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -297,6 +297,18 @@ async function test(name, fn) {
     await A.rejects(Auf.lauf({ request: async (pfad) => pfad.includes("select=count") ? [] : [], jetztMs }),
       /aufraeumen-zaehlung-unlesbar/);
   });
-  A.equal(count, nurOffene ? 10 : 13);
+  await test("Doppelungsfilter fasst nur fast gleiche Meldungen zusammen", async () => {
+    const F = require("../lib/helmut/doppelungsfilter");
+    const tag = "2026-11-29T08:00:00Z";
+    const a = { id: "a", titel: "Mindestlohn steigt 2027 deutlich - Tagesschau", text: "Die Regierung einigt sich auf einen hoeheren Mindestlohn ab 2027.", datum: tag };
+    const b = { id: "b", titel: "Mindestlohn steigt 2027 deutlich - ZDF heute", text: "Die Regierung einigt sich auf einen hoeheren Mindestlohn ab 2027.", datum: tag };
+    const c = { id: "c", titel: "Mindestlohn Debatte im Bundestag - ZDF", text: "Der Bundestag debattiert ueber die Mindestlohnkommission.", datum: tag };
+    const d = { id: "d", titel: "Mindestlohn steigt 2027 deutlich - Tagesschau", text: "Die Regierung einigt sich auf einen hoeheren Mindestlohn ab 2027.", datum: "2026-11-28T08:00:00Z" };
+    A.deepEqual(F.filtere([a, b, c, d]).behalten.map(x => x.id), ["a", "c", "d"]);
+    A.deepEqual(F.filtere([a, b]).verworfen.map(x => x.id), ["b"]);
+    A.deepEqual(F.filtere([{ ...a, text: "" }, { ...b, text: "" }]).verworfen.map(x => x.id), ["b"]);
+    A.deepEqual(F.filtere([{ id: "x", titel: "Krise", text: "" }, { id: "y", titel: "Krise", text: "" }]).verworfen, []);
+  });
+  A.equal(count, nurOffene ? 11 : 14);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
