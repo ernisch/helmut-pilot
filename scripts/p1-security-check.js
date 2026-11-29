@@ -42,6 +42,13 @@ process.env.HELMUT_STORAGE_BACKEND = "local";
 process.env.HELMUT_STORE_CACHE_MS = "0";
 
 const handler = require(path.join(root, "server.js"));
+// LOKALER SONDERFALL (Befund 29.11.2026): `loadLocalEnv()` im Server fuellt UNGESETZTE
+// Variablen aus `.env.local`. Auf einem Entwicklerrechner steht dort ein echtes
+// HELMUT_ADMIN_SECRET; `hasAdminBypass` bevorzugt es gegenueber CRON_SECRET, und der
+// kuenstliche Test-Bearer scheitert mit 403. In der CI gibt es keine `.env.local`,
+// deshalb war der Test dort gruen. Nach dem Laden erneut entfernen — der Test braucht
+// ausdruecklich den Zustand "kein Admin-Secret".
+delete process.env.HELMUT_ADMIN_SECRET;
 
 function request(server, { method = "GET", pathname, headers = {} }) {
   const { port } = server.address();
