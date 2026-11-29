@@ -62,11 +62,26 @@ async function read(endpoint) { return S.tenantRequest(endpoint, profile.id); }
   process.env.SUPABASE_URL = "http://127.0.0.1:" + server.address().port;
   let bodyFailure;
   try {
-    await check("Ausserhalb des B2-Kontexts bleiben Timeout und Fehlerdiagnose unveraendert", async () => {
+    await check("Briefing-Leser protokolliert einen Timeout ohne Mandatsfilter", async () => {
+      process.env.HELMUT_V3_STORE = "on";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "only-local-test-key";
+      const endpoint = `/rest/v1/briefings?id=eq.bf-${profile.id}-lage-${tag}&user_id=eq.${profile.id}&select=*&limit=2`;
+      plans.set(endpoint, () => "body");
+      const saved = console.error, logs = [];
+      console.error = (...args) => logs.push(args.join(" "));
+      try {
+        A.equal(await S.getRenderedBriefingV3(profile.id, "lage", tag), null);
+        A.equal(calls.get(endpoint), 1);
+        A.deepEqual(logs, ["[v3Store] getRenderedBriefingV3 fehlgeschlagen: Supabase storage timed out after 200ms: /rest/v1/briefings"]);
+      } finally { console.error = saved; }
+    });
+    await check("Ausserhalb des B2-Kontexts bleibt der Timeout ohne Abfragewerte klassifizierbar", async () => {
       const endpoint = koEndpoint("outside"); plans.set(endpoint, () => "body");
       await A.rejects(read(endpoint), error => {
         A.equal(D.lese(error), null); A.equal(P.fehlerDiagnose(error), null);
-        return /^Supabase storage timed out after 200ms:/.test(error.message);
+        A.equal(error.message, "Supabase storage timed out after 200ms: /rest/v1/knowledge_objects");
+        A(!error.stack.includes(privateText));
+        return true;
       });
       A.equal(calls.get(endpoint), 1);
     });
@@ -102,6 +117,16 @@ async function read(endpoint) { return S.tenantRequest(endpoint, profile.id); }
       const d = (await capture(f)).diagnose.speicher;
       A.equal(d.buildVersuche, 1); A.equal(d.profilVorherVersuche, 2);
       A.equal(calls.get(endpoint), 2); A.equal(calls.get(ko), 1);
+    });
+    await check("Fremder Profilfilter und nicht gebuendelte Quellen werden nicht erneut gelesen", async () => {
+      const profileEndpoint = "/rest/v1/profiles?id=eq.other-profile&select=*,mandate_profiles(*)&limit=1";
+      const sourceEndpoint = "/rest/v1/knowledge_objects?id=eq." + privateText;
+      for (const endpoint of [profileEndpoint, sourceEndpoint]) plans.set(endpoint, () => "headers");
+      const profileFailure = fixture(() => A.fail("kein Build nach Profilfehler"));
+      profileFailure.args.storage.getProfile = () => read(profileEndpoint);
+      A.equal((await capture(profileFailure)).diagnose.speicher.profilVorherVersuche, 1);
+      A.equal((await capture(fixture(() => read(sourceEndpoint)))).diagnose.speicher.buildVersuche, 1);
+      for (const endpoint of [profileEndpoint, sourceEndpoint]) A.equal(calls.get(endpoint), 1);
     });
     await check("Parallele Kontexte vermischen Phasen und Versuchszahlen nicht", async () => {
       const a = koEndpoint("parallel"), b = "/rest/v1/profiles?id=eq." + privateText + "&case=parallel";
