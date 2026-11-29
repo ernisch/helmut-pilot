@@ -19,29 +19,70 @@ Themenradar, Ministerien, Region, Personensuche).
 Verlags-Feeds (tagesschau und ähnliche) liefern dagegen echte Teaser – die sind bereits
 in den 8 % Dokumenten mit 80–399 Zeichen enthalten.
 
-## 2 · Volltext aus der Artikelseite: machbar, aber noch nicht belegt
+## 2 · Volltext aus der Artikelseite: machbar, aber der Extraktor blockiert
 
-Stichprobe an gespeicherten Verlagslinks (6 Quellen, kein Speichern):
+Stichprobe an 8 gespeicherten Verlagslinks (kein Speichern):
 
-* Seiten sind erreichbar: 5 × HTTP 200, 1 × HTTP 403 (zeit.de), Größen 39 KB–540 KB.
-* Der vorhandene Extraktor (`artikelkontext-gewinnung`) ist **streng und quellenspezifisch**:
-  er verlangt eine Dokumentkennung, eine gültige Lesezeit (`gelesenAm`) und ein bekanntes
-  Quellenlayout. Handaufrufe scheiterten deshalb an `dokumentkennung-fehlt` /
-  `lesezeit-ungueltig` – nicht am Fehlen von Text.
+| Merkmal des vorhandenen Extraktors | Treffer |
+|---|---|
+| HTTP 200 | 7 von 8 (1 × 403, zeit.de) |
+| genau **ein** `<article>` | 4 von 8 |
+| JSON-LD `articleBody` ≥ 60 Zeichen | **0 von 8** |
+| damit insgesamt tauglich | **0 von 8** |
 
-**Konsequenz:** Vor der Erhöhung des Kontingents muss der **echte** Beschaffungspfad
-(`artikelkontext-beschaffung` / `artikelkontext-lauf`, Flag `HELMUT_ARTIKELKONTEXT`) an
-realen Seiten geprüft werden: Wie viele der 6 Testseiten liefern Text, wie lang, und
-welche Layouts werden abgelehnt? Erst danach ist „16 → 50" sinnvoll.
+Der generische Pfad von `artikelkontext-gewinnung` verlangt: `<head>` mit genau einem
+canonical **und** einem `og:title`, genau ein `<article>` und **JSON-LD `articleBody`**.
+Nur die Sonderlayouts (breg, dlf, bmg, bmas, zdf, adhoc, Bundestag-Textarchiv) umgehen
+das. Ergebnis: fuer normale Verlagsseiten liefert er **keinen** Text – nicht wegen
+fehlendem Text, sondern wegen der Strukturvorgabe.
+
+**Das ist der eigentliche Engpass**, nicht das Kontingent. Belegt: alle Seiten hatten
+Fliesstext im HTML (39–540 KB), aber 0 erfuellten die Vorgabe.
+
+### Kleinster tragfaehiger Fix
+
+Im generischen Pfad die zwei Bedingungen lockern, die den Text nicht schuetzen:
+
+1. **JSON-LD `articleBody` optional**: wenn vorhanden nutzen, sonst die bereits
+   implementierte Absatzauswahl mit Titelwort-Ueberlappung verwenden.
+2. **`<article>` nicht Pflicht, solange eindeutig**: genau ein `<article>` **oder** ein
+   eindeutiger `<main>`-Bereich; mehrdeutige Seiten weiterhin ablehnen (fail closed).
+
+Titelbezug, Hashbindung, Laengengrenzen und die Ablehnung mehrdeutiger Seiten bleiben
+unveraendert. Damit sollten typische Verlagsseiten Text liefern, ohne dass die
+Ehrlichkeitspruefungen weicher werden.
+
+Zusatz: `zeit.de` liefert 403 – solche Seiten bleiben ohne Text und fallen auf den
+Titel-/Teaser-Pfad zurueck (kein Fehler).
 
 ## 3 · Nebenbefund
 
 Ein Treffer aus einem Ausschuss-Feed führte auf `www.bundestag.de` – die Google-News-Weiterleitung
 wird also aufgelöst und die Original-URL gespeichert. Das ist gut für den Volltextabruf.
 
-## 4 · Nächster Schritt (morgen, 11:00 off-peak)
+## 5 · Google-News-Feeds: behalten, nicht loeschen
 
-1. Echten Beschaffungspfad an den 6 Seiten testen (Dry-Run, ohne Speichern) und Trefferquote
-   dokumentieren.
-2. Nur wenn die Trefferquote trägt: Kontingent erhöhen und im Hauptfix verdrahten.
-3. Nicht-politische Feeds (Stellenanzeigen) weiter separat filtern.
+**Entscheidung (Head of Helmut):** Die Google-News-Feeds bleiben. Sie sind die einzige
+Breite, die wir haben: Fraktionen, Ausschuesse, Ministerien, Themenradar, Region und
+Personensuche kommen ausschliesslich daraus. Verlags-Feeds allein decken diese
+Perspektiven nicht ab. Ohne sie wuerde Helmut schmaler, nicht besser.
+
+Die Feeds werden **umfunktioniert**:
+
+* **Rolle:** Radar und Vorauswahl (Titel, Verlag, aufgeloester Verlagslink) – kostenlos.
+* **Kein** bezahlter Verstehenslauf allein auf Basis eines Titels, wenn der Titel keinen
+  Bezug zum Mandat erkennen laesst (deterministischer Vorfilter, spaeter).
+* **Volltext** nur fuer die ausgewaehlten, relevanten Artikel – sobald der Extraktor
+  Verlagsseiten akzeptiert (Abschnitt 2).
+* **Nicht-politische Treffer** (Stellenanzeigen o. ae.) werden aussortiert.
+
+## 6 · Drei-Tage-Plan (realistisch fuer 1 Abgeordneten)
+
+| Tag | Ziel | Abnahme |
+|---|---|---|
+| 1 | Generischer Textextraktor fuer Verlagsseiten + nicht-politische Filter | >= 50 % der Testseiten liefern Text; Jobanzeigen werden verworfen; Pflicht-CI gruen |
+| 2 | Parlamentskalender (Tagesordnungen/Termine) und echtes Tagesanlass-Signal | Erster "Sofort reagieren"-Anlass mit Frist im Briefing |
+| 3 | Ende-zu-Ende: Briefing, Lage, Buerotauglichkeit, Zahlen | 06:45-Briefing mit Lage und mind. einem Anlass; Beleg dokumentiert |
+
+Landtag (Berlin/Brandenburg) ist danach ein additiver Schritt (amtliche Quellen +
+Landtagsparlamentsdaten), kein Umbau.
