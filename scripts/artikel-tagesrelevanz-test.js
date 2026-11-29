@@ -221,6 +221,7 @@ async function test(name, fn) {
       job("j-frisch", 60, "2026-11-28T00:00:00Z", ["rd-neu"]),
       job("j-gemischt", 80, "2026-11-20T00:00:00Z", ["rd-media", "rd-amt"]),
       job("j-unbekannt", 60, "2026-11-20T00:00:00Z", ["rd-fehlt"]),
+      job("j-neue-quelle", 60, "2026-11-20T00:00:00Z", ["rd-neuquelle"]),
       job("j-ohne-quelle", 60, "2026-11-20T00:00:00Z", ["rd-ohne"]),
       job("j-leer", 60, "2026-11-20T00:00:00Z", []),
       job("j-ungueltig", 60, "kein-datum", ["rd-media"]),
@@ -237,9 +238,10 @@ async function test(name, fn) {
       if (pfad.startsWith("/rest/v1/raw_documents")) {
         const ids = (pfad.match(/id=in\.\((.*?)\)/) || ["", ""])[1].split(",").map(x => x.replace(/"/g, ""));
         return ids.map(id => ({
-          id, source_id: id === "rd-media" || id === "rd-neu" ? "spiegel"
+          id, source_id: id === "rd-media" || id === "rd-neu" ? "dgb"
             : id === "rd-amt" || id === "rd-bmas" ? "bmas"
-              : id === "rd-ohne" ? null : "spiegel"
+              : id === "rd-neuquelle" ? "voellig-neue-quelle"
+                : id === "rd-ohne" ? null : "dgb"
         })).filter(row => !row.id.startsWith("rd-fehlt"));
       }
       if (opts.method === "PATCH") {
@@ -254,7 +256,7 @@ async function test(name, fn) {
     A(patch.pfad.includes("j-alt-media") && patch.pfad.includes("j-uralt"));
     A(patch.pfad.includes("status=eq.wartend"));
     A(!patch.pfad.includes("j-gemischt") && !patch.pfad.includes("j-unbekannt") && !patch.pfad.includes("j-ohne-quelle"));
-    A(!patch.pfad.includes("j-leer") && !patch.pfad.includes("j-ungueltig") && !patch.pfad.includes("j-amtlich"));
+    A(!patch.pfad.includes("j-neue-quelle") && !patch.pfad.includes("j-leer") && !patch.pfad.includes("j-ungueltig") && !patch.pfad.includes("j-amtlich"));
     A.equal(JSON.parse(patch.body).status, "fehlgeschlagen");
     A.equal(JSON.parse(patch.body).last_error, "nicht-mehr-relevant: ausserhalb-des-relevanzfensters");
     A(calls.some(c => c.pfad.includes("limit=200")));
