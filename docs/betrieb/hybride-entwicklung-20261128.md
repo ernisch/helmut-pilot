@@ -115,6 +115,11 @@ Aktivierung verlangt kumulativ:
    muessen bytegleich zum geprueften PR-Kopf sein. Beide Pflichtchecks muessen
    am selben Kopf erfolgreich abgeschlossen sein, ohne offenen oder roten
    PR-Check.
+   Massgeblich ist der neueste kanonische PR-Lauf am exakten Kopf. Ein frueherer
+   fehlgeschlagener Check ist nur ersetzt, wenn GitHub seinen abgeschlossenen
+   Job samt Lauf und Versuch vor dem Start des neueren Laufs belegt und der
+   gleichnamige Job dort eindeutig erfolgreich ist. Offene, aktuelle rote und
+   nicht eindeutig zuordenbare Checks sperren die Aktivierung.
 3. Gebundenen unabhaengigen Reviewbeleg am exakten PR-Kopf und Kontrollcode-Hash,
    anderer Kontext als der aktive Orchestrator. Die initiale Einrichtung erfolgt
    vor Aktivierung mit OpenAI-Vorabreview; das ist kein behaupteter DeepSeek-Review.

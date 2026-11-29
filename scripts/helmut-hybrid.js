@@ -11,6 +11,8 @@ const router = require('./deepseek-cloud-router');
 const ROOT = path.resolve(__dirname, '..');
 const STATE = path.join(os.homedir(), '.codex-deepseek/helmut-hybrid');
 const ORCHESTRATOR = 'gpt-6.2-sol';
+const GITHUB_REPO = 'ernisch/helmut-pilot';
+const CI_WORKFLOW = '.github/workflows/ci.yml';
 const REQUIRED = ['Syntax + Offline-Suiten', 'Browser-/Mobile-Smoke (Chromium)'];
 const HYBRID_CONTROL = ['scripts/helmut-hybrid.js', 'scripts/helmut-dev.js', 'scripts/hybrid/provider.py', 'scripts/hybrid/test-sandbox.sb', 'scripts/hybrid/openai-usage.js'];
 const CONTROL = [...HYBRID_CONTROL, 'scripts/deepseek-cloud-router.js', 'scripts/lokal.js', 'scripts/lokaler-netzschutz.js'];
@@ -404,6 +406,70 @@ function verifyIntegrationControl(pr, changed, root = ROOT) {
   }
 }
 
+function verifyActivationChecks(pr, list, getJobs) {
+  const { workflow_runs: runs, total_count: count } = list;
+  const positiveInteger = n => Number.isSafeInteger(n) && n > 0;
+  must(Array.isArray(runs) && count === runs.length && runs.length > 0 && runs.length <= 100,
+    'canonical-ci-runs-incomplete');
+  const workflow = runs[0].workflow_id;
+  must(positiveInteger(workflow) && runs.every(run => run.workflow_id === workflow &&
+    run.path === CI_WORKFLOW && run.event === 'pull_request' && run.head_sha === pr.headRefOid &&
+    run.head_branch === pr.headRefName && run.head_repository?.full_name === GITHUB_REPO &&
+    run.repository?.full_name === GITHUB_REPO &&
+    positiveInteger(run.id) && positiveInteger(run.run_number) && positiveInteger(run.run_attempt) &&
+    Number.isFinite(Date.parse(run.created_at))) &&
+    new Set(runs.map(run => run.id)).size === runs.length &&
+    new Set(runs.map(run => run.run_number)).size === runs.length, 'canonical-ci-run-identity');
+  const latest = [...runs].sort((a, b) => b.run_number - a.run_number)[0];
+  must(runs.every(run => run === latest || Date.parse(run.created_at) < Date.parse(latest.created_at)),
+    'canonical-ci-run-order');
+  must(latest.status === 'completed' && latest.conclusion === 'success', 'canonical-ci-run-required');
+  // An older run number can have a newer attempt while the PR rollup is stale.
+  must(runs.every(run => run.status === 'completed' && typeof run.conclusion === 'string' &&
+    run.conclusion.length > 0 && (run.conclusion === 'success' ||
+      (Number.isFinite(Date.parse(run.updated_at)) &&
+        Date.parse(run.updated_at) < Date.parse(latest.created_at)))), 'open-or-failed-pr-check');
+
+  const checks = pr.statusCheckRollup;
+  must(Array.isArray(checks), 'canonical-ci-check-rollup-required');
+  const good = new Set(['success', 'skipped', 'neutral']);
+  const checkMatches = (c, job) => c.detailsUrl === job.html_url && c.name === job.name &&
+    c.status === 'COMPLETED' && c.conclusion?.toLowerCase() === job.conclusion;
+  const readJobs = run => {
+    const { jobs, total_count: jobCount } = getJobs(run.id, run.run_attempt);
+    must(Array.isArray(jobs) && jobCount === jobs.length && jobs.length > 0 && jobs.length <= 100 &&
+      jobs.every(job => positiveInteger(job.id) && job.run_id === run.id && job.run_attempt === run.run_attempt &&
+        job.head_sha === pr.headRefOid && typeof job.name === 'string' && job.name.length > 0 &&
+        job.html_url === `https://github.com/${GITHUB_REPO}/actions/runs/${run.id}/job/${job.id}` &&
+        job.check_run_url === `https://api.github.com/repos/${GITHUB_REPO}/check-runs/${job.id}`) &&
+      new Set(jobs.map(job => job.id)).size === jobs.length, 'canonical-ci-job-identity');
+    return jobs;
+  };
+  const current = readJobs(latest);
+  must(current.every(job => job.status === 'completed' && good.has(job.conclusion) &&
+    checks.filter(c => checkMatches(c, job)).length === 1), 'canonical-ci-jobs-required');
+  const successful = name => {
+    const jobs = current.filter(job => job.name === name);
+    return jobs.length === 1 && jobs[0].conclusion === 'success';
+  };
+  for (const name of REQUIRED) must(successful(name), 'required-ci-not-green:' + name);
+
+  const previousJobs = new Map();
+  for (const check of checks) {
+    if (check.state ? check.state === 'SUCCESS' : check.status === 'COMPLETED' && good.has(check.conclusion?.toLowerCase())) continue;
+    must(!check.state && check.status === 'COMPLETED' && check.conclusion === 'FAILURE' && successful(check.name),
+      'open-or-failed-pr-check');
+    const old = runs.find(run => run !== latest && check.detailsUrl?.startsWith(
+      `https://github.com/${GITHUB_REPO}/actions/runs/${run.id}/job/`));
+    must(old?.status === 'completed' && old.conclusion === 'failure', 'open-or-failed-pr-check');
+    if (!previousJobs.has(old.id)) previousJobs.set(old.id, readJobs(old));
+    const matches = previousJobs.get(old.id).filter(job => job.status === 'completed' &&
+      checkMatches(check, job) && Number.isFinite(Date.parse(job.completed_at)) &&
+      Date.parse(job.completed_at) < Date.parse(latest.created_at));
+    must(matches.length === 1, 'open-or-failed-pr-check');
+  }
+}
+
 function activate(evidence, state = STATE) {
   must(!process.env.HELMUT_AGENT_ROLE, 'worker-activation-denied');
   const poll = evidence.sprint?.polls?.[0];
@@ -419,22 +485,17 @@ function activate(evidence, state = STATE) {
   must(head === git(['rev-parse', 'origin/main']) &&
     head === git(['ls-remote', 'origin', 'refs/heads/main']).split(/\s/)[0], 'activation-needs-current-main');
   must(Number.isSafeInteger(evidence.pr) && evidence.pr > 0, 'pr-required');
-  const pr = JSON.parse(cp.execFileSync('gh', ['pr', 'view', String(evidence.pr), '--repo', 'ernisch/helmut-pilot',
-    '--json', 'state,headRefOid,mergeCommit,statusCheckRollup'], { encoding: 'utf8', timeout: 20000 }));
+  const pr = JSON.parse(cp.execFileSync('gh', ['pr', 'view', String(evidence.pr), '--repo', GITHUB_REPO,
+    '--json', 'state,headRefName,headRefOid,mergeCommit,statusCheckRollup'], { encoding: 'utf8', timeout: 20000 }));
   must(pr.state === 'MERGED' && pr.mergeCommit?.oid, 'integration-not-merged');
   git(['merge-base', '--is-ancestor', pr.mergeCommit.oid, head]);
-  const runs = JSON.parse(cp.execFileSync('gh', ['run', 'list', '--repo', 'ernisch/helmut-pilot',
-    '--workflow', 'ci.yml', '--commit', pr.headRefOid, '--event', 'pull_request', '--limit', '20',
-    '--json', 'databaseId,headSha,conclusion,status,event'], { encoding: 'utf8', timeout: 20000 }));
-  const run = runs.find(r => r.headSha === pr.headRefOid && r.event === 'pull_request' && r.status === 'completed' && r.conclusion === 'success');
-  must(run, 'canonical-ci-run-required');
-  const jobs = JSON.parse(cp.execFileSync('gh', ['run', 'view', String(run.databaseId), '--repo', 'ernisch/helmut-pilot',
-    '--json', 'jobs'], { encoding: 'utf8', timeout: 20000 })).jobs;
-  must(REQUIRED.every(name => jobs.some(j => j.name === name && j.status === 'completed' && j.conclusion === 'success')), 'canonical-ci-jobs-required');
-  for (const name of REQUIRED) must(pr.statusCheckRollup.some(c => c.name === name && c.status === 'COMPLETED' && c.conclusion === 'SUCCESS'), 'required-ci-not-green:' + name);
-  must(pr.statusCheckRollup.every(c => c.state ? c.state === 'SUCCESS' :
-    c.status === 'COMPLETED' && ['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion)), 'open-or-failed-pr-check');
-  const changed = cp.execFileSync('gh', ['pr', 'diff', String(evidence.pr), '--repo', 'ernisch/helmut-pilot', '--name-only'], { encoding: 'utf8', timeout: 20000 }).trim().split('\n');
+  must(/^[a-f0-9]{40}$/.test(pr.headRefOid), 'pr-head-sha-required');
+  const actions = `repos/${GITHUB_REPO}/actions`;
+  const api = endpoint => JSON.parse(cp.execFileSync('gh', ['api', endpoint],
+    { encoding: 'utf8', timeout: 20000, maxBuffer: 8 * 1024 * 1024 }));
+  const runs = api(`${actions}/workflows/ci.yml/runs?head_sha=${pr.headRefOid}&event=pull_request&per_page=100`);
+  verifyActivationChecks(pr, runs, (id, attempt) => api(`${actions}/runs/${id}/attempts/${attempt}/jobs?per_page=100`));
+  const changed = cp.execFileSync('gh', ['pr', 'diff', String(evidence.pr), '--repo', GITHUB_REPO, '--name-only'], { encoding: 'utf8', timeout: 20000 }).trim().split('\n');
   verifyIntegrationControl(pr, changed);
   must(evidence.independent_review?.head === pr.headRefOid && evidence.independent_review.status === 'accepted' &&
     typeof evidence.independent_review.context === 'string' && evidence.independent_review.context.length > 8 &&
@@ -492,4 +553,5 @@ function cli(argv, execute = main) {
   }
 }
 if (require.main === module) process.exitCode = cli(process.argv.slice(2));
-module.exports = { runTask, manifest, file, session, secretCheck, mode, activate, verifyIntegrationControl, bodyFor, testRun, cli, ORCHESTRATOR, ROOT };
+module.exports = { runTask, manifest, file, session, secretCheck, mode, activate, verifyIntegrationControl,
+  verifyActivationChecks, bodyFor, testRun, cli, ORCHESTRATOR, ROOT };
