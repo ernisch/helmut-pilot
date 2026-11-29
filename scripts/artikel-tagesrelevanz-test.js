@@ -58,7 +58,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur elf offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur zwoelf offene Gruppen.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -311,6 +311,21 @@ async function test(name, fn) {
     A.deepEqual(F.filtere([{ ...a, text: "" }, { ...b, text: "" }]).verworfen.map(x => x.id), ["b"]);
     A.deepEqual(F.filtere([{ id: "x", titel: "Krise", text: "" }, { id: "y", titel: "Krise", text: "" }]).verworfen, []);
   });
-  A.equal(count, nurOffene ? 11 : 14);
+  await test("Doppelte Meldung erzeugt genau einen Analyseauftrag und keinen Fehler", async () => {
+    const titel = "Synthetischer Ausschussbericht Arbeit und Soziales heute";
+    const text = "Der synthetische Ausschuss beriet den Entwurf und hoerte Fachleute an.";
+    const a = { title: titel, url: "https://example.invalid/doppelt-a", sourceName: "Synthetische Quelle A",
+      sourceType: "media", content: text, publishedAt: "2026-11-13T02:00:00Z", retrievedAt: new Date(now).toISOString() };
+    const b = { ...a, title: titel + " - Quelle B", url: "https://example.invalid/doppelt-b",
+      sourceName: "Synthetische Quelle B" };
+    const w = welt({ roh: [a, b], geladen: [a, b] });
+    const r = await w.run();
+    A.equal(r.ok, true);
+    A.equal(r.zusammengefasst, 1);
+    A.equal(r.verstehensAuftraege, 1);
+    A.equal(w.jobs.length, 1);
+    A.deepEqual(w.forbidden, []);
+  });
+  A.equal(count, nurOffene ? 12 : 15);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
