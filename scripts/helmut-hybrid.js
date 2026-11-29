@@ -129,7 +129,7 @@ function provider(action, body) {
   for (const k of ['PATH', 'HOME', 'USER', 'LANG', 'TMPDIR', 'DEEPSEEK_API_KEY', 'CODEX_THREAD_ID']) if (process.env[k]) env[k] = process.env[k];
   const r = cp.spawnSync('python3', [path.join(__dirname, 'hybrid/provider.py'), action], {
     input: body ? JSON.stringify(body) : '', encoding: 'utf8', env,
-    timeout: 160000, maxBuffer: 9 * 1024 * 1024, cwd: ROOT,
+    timeout: action === 'call' ? 350000 : 160000, maxBuffer: 9 * 1024 * 1024, cwd: ROOT,
   });
   if (action === 'call' && (r.error || !r.stdout)) {
     const receipt = path.join(STATE, 'transport-' + body.ticket + '.json');
@@ -148,7 +148,8 @@ function liveCall(body, dispatch) {
   const result = provider('call', { ticket, body_json: JSON.stringify(body) });
   dispatch.account({ model: body.model, usage: result.response?.usage || null,
     cost_micro_usd: result.cost_micro_usd ?? null, budget_request: result.budget_request || null,
-    transport_status: result.status || 'settled' });
+    transport_status: result.status || 'settled', response_id: result.response_id || null,
+    response_status: result.response_status || null, transport_error: result.transport_error || null });
   must(!result.error, 'provider-' + result.status + '-no-retry');
   const response = result.response;
   const parsed = router.parseCurlResponse(JSON.stringify(response) + '\n__HELMUT_HTTP_STATUS__:200');
@@ -232,6 +233,7 @@ function bodyFor(task, sources, family, review, evidence) {
   const body = router.buildRequestBody(JSON.stringify({ goal: task.goal, acceptance: task.acceptance,
     tests: task.tests.map(x => ({ id: x.id, path: x.path })), evidence }), cfg,
     sources.map(s => ({ ...s, editable: review ? false : s.editable })));
+  body.stream = true;
   body.instructions += '\nOnly the orchestrator may initiate tasks. No tools, agents or external actions. ' +
     'Return acceptance as [{id: zero-based criterion index, met: boolean, evidence: short text}], and errors: [open errors]. ' +
     (review ? 'Independent acceptance context. You did not implement the work. Inspect final sources and actual host test receipts. ' +

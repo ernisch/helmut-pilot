@@ -6,10 +6,12 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import ssl
 import subprocess
 import sys
+import time
 import urllib.request
 
 ROOT = Path.home() / '.codex-deepseek'
@@ -20,6 +22,10 @@ PINS = {
 MODELS = {'deepseek-flash', 'deepseek-v4-pro'}
 STATE = ROOT / 'helmut-hybrid'
 RECEIPT = {'status': 'not-dispatched', 'budget_request': None, 'cost_micro_usd': None}
+RESPONSE_LIMIT = 8 * 1024 * 1024
+IDLE_SECONDS = 120
+TOTAL_SECONDS = 300
+TERMINAL = {'response.completed': 'completed', 'response.incomplete': 'incomplete', 'response.failed': 'failed'}
 
 
 def persist_receipt(ticket_id):
@@ -54,7 +60,65 @@ def key():
     ).decode().strip()
 
 
-def request(route, token, body=None):
+class StreamDeadline:
+    def __init__(self):
+        self.end = time.monotonic() + TOTAL_SECONDS
+
+    def arm(self):
+        signal.setitimer(signal.ITIMER_REAL, max(0.001, min(IDLE_SECONDS, self.end - time.monotonic())))
+
+    def expire(self, *_):
+        if time.monotonic() >= self.end:
+            raise TimeoutError('stream-total-timeout')
+        raise TimeoutError('stream-idle-timeout')
+
+
+def read_stream(reader, model, progress, observe):
+    remaining = RESPONSE_LIMIT
+    event_name, data, response_id, sequence = None, [], None, -1
+    while remaining > 0:
+        line = reader.readline(remaining + 1)
+        if not line:
+            raise EOFError('stream-ended-before-terminal')
+        remaining -= len(line)
+        if remaining < 0:
+            break
+        line = line.rstrip(b'\r\n')
+        if line.startswith(b'event:'):
+            event_name = line[6:].strip().decode('ascii')
+        elif line.startswith(b'data:'):
+            data.append(line[5:].removeprefix(b' '))
+        elif not line:
+            if not data:
+                event_name = None
+                continue
+            event = json.loads(b'\n'.join(data))
+            number = event.get('sequence_number')
+            if event_name is None or type(number) is not int or number <= sequence or event.get('type') != event_name:
+                raise ValueError('stream-event-invalid')
+            sequence = number
+            if event_name in TERMINAL or event_name in ('response.created', 'response.in_progress'):
+                response = event['response']
+                ident = response.get('id')
+                expected = TERMINAL.get(event_name, 'in_progress')
+                if not isinstance(ident, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,96}', ident) \
+                    or (response_id is not None and response_id != ident) \
+                    or response.get('model') != model or response.get('status') != expected:
+                    raise ValueError('stream-response-binding-invalid')
+                if response_id is None or event_name in TERMINAL:
+                    observe(ident, expected)
+                response_id = ident
+                if event_name in TERMINAL:
+                    return response
+                if event_name == 'response.created':
+                    progress()
+            elif response_id and event_name.startswith(('response.output_', 'response.reasoning_text.', 'response.content_part.')):
+                progress()
+            event_name, data = None, []
+    raise ValueError('provider-response-bound')
+
+
+def request(route, token, body=None, progress=None, observe=None):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request('https://api.deepseek.com/' + route, data=data,
         headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
@@ -62,9 +126,13 @@ def request(route, token, body=None):
     # No redirects (authorization must never follow a redirect), proxy, retries or tools.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
         urllib.request.HTTPSHandler(context=ctx), NoRedirect())
-    with opener.open(req, timeout=120) as response:
-        raw = response.read(8 * 1024 * 1024 + 1)
-        if len(raw) > 8 * 1024 * 1024:
+    with opener.open(req, timeout=IDLE_SECONDS) as response:
+        if route == 'responses':
+            if response.headers.get_content_type() != 'text/event-stream':
+                raise ValueError('stream-content-type-invalid')
+            return read_stream(response, body['model'], progress, observe)
+        raw = response.read(RESPONSE_LIMIT + 1)
+        if len(raw) > RESPONSE_LIMIT:
             raise ValueError('provider-response-bound')
         return json.loads(raw)
 
@@ -90,7 +158,6 @@ def main():
     if activation.get('mode') != 'hybrid' or not activation.get('integrated_head'):
         raise ValueError('hybrid-not-activated')
     envelope = json.load(sys.stdin)
-    import re
     ticket_id = envelope.get('ticket', '')
     if not re.fullmatch(r'[a-f0-9-]{36}', ticket_id):
         raise ValueError('dispatch-ticket-required')
@@ -124,7 +191,7 @@ def main():
     body = json.loads(envelope['body_json'])
     if body.get('model') not in MODELS or body.get('tools') or body.get('previous_response_id'):
         raise ValueError('provider-route-denied')
-    if body.get('stream') is not False or not 1 <= body.get('max_output_tokens', 0) <= 32768:
+    if body.get('stream') is not True or not 1 <= body.get('max_output_tokens', 0) <= 32768:
         raise ValueError('provider-bounds-invalid')
     if body.get('reasoning') != {'effort': 'high'}:
         raise ValueError('provider-effort-denied')
@@ -147,12 +214,20 @@ def main():
         RECEIPT.update(status='released-before-dispatch')
         persist_receipt(ticket_id)
         raise ValueError('existing-peak-block')
-    # The reservation persists even after kill, signal, timeout or unknown network outcome.
+    def observe(ident, status):
+        RECEIPT.update(response_id=ident, response_status=status)
+        persist_receipt(ticket_id)
+
+    # Bound real progress independently from the life of the connection.
+    # After the final event, only the existing ledger settles the reservation.
     try:
-        signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError()))
-        signal.alarm(150)
-        response = request('responses', token, body)
-        signal.alarm(0)
+        deadline = StreamDeadline()
+        signal.signal(signal.SIGALRM, deadline.expire)
+        deadline.arm()
+        try:
+            response = request('responses', token, body, deadline.arm, observe)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
         ended = m.utcnow()
         usage = response['usage']
         actual = max(m.cost(c, body['model'], usage, began), m.cost(c, body['model'], usage, ended))
@@ -161,9 +236,11 @@ def main():
         RECEIPT.update(status='settled', cost_micro_usd=actual)
         persist_receipt(ticket_id)
         return {**RECEIPT, 'response': response}
-    except BaseException:
+    except BaseException as error:
         ledger.mark_unknown(ident)
-        RECEIPT.update(status='unknown-reservation-retained')
+        reason = str(error) if type(error) is TimeoutError else ''
+        RECEIPT.update(status='unknown-reservation-retained', transport_error=reason if reason in (
+            'stream-idle-timeout', 'stream-total-timeout') else type(error).__name__)
         persist_receipt(ticket_id)
         raise
 
