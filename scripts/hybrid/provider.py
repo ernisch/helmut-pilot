@@ -30,13 +30,15 @@ TERMINAL = {'response.completed': 'completed', 'response.incomplete': 'incomplet
 
 def persist_receipt(ticket_id):
     target = STATE / ('transport-' + ticket_id + '.json')
-    temp = target.with_suffix('.tmp')
-    with temp.open('x') as output:
-        os.chmod(temp, 0o600)
-        json.dump(RECEIPT, output)
-        output.flush()
-        os.fsync(output.fileno())
-    os.replace(temp, target)
+    temp = target.with_suffix('.' + os.urandom(8).hex() + '.tmp')
+    try:
+        with open(temp, 'x', opener=lambda name, flags: os.open(name, flags, 0o600)) as output:
+            json.dump(RECEIPT, output)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def runtime():
@@ -63,9 +65,18 @@ def key():
 class StreamDeadline:
     def __init__(self):
         self.end = time.monotonic() + TOTAL_SECONDS
+        self.idle = self.end
 
     def arm(self):
-        signal.setitimer(signal.ITIMER_REAL, max(0.001, min(IDLE_SECONDS, self.end - time.monotonic())))
+        now = self.check()
+        self.idle = min(now + IDLE_SECONDS, self.end)
+        signal.setitimer(signal.ITIMER_REAL, self.idle - now)
+
+    def check(self):
+        now = time.monotonic()
+        if now >= self.idle:
+            self.expire()
+        return now
 
     def expire(self, *_):
         if time.monotonic() >= self.end:
@@ -105,14 +116,15 @@ def read_stream(reader, model, progress, observe):
                     or (response_id is not None and response_id != ident) \
                     or response.get('model') != model or response.get('status') != expected:
                     raise ValueError('stream-response-binding-invalid')
-                if response_id is None or event_name in TERMINAL:
-                    observe(ident, expected)
-                response_id = ident
                 if event_name in TERMINAL:
                     return response
-                if event_name == 'response.created':
+                first_response = response_id is None
+                if first_response:
+                    observe(ident, expected)
+                    response_id = ident
                     progress()
-            elif response_id and event_name.startswith(('response.output_', 'response.reasoning_text.', 'response.content_part.')):
+            elif response_id and event_name in ('response.output_text.delta', 'response.reasoning_text.delta') \
+                and isinstance(event.get('delta'), str) and event['delta']:
                 progress()
             event_name, data = None, []
     raise ValueError('provider-response-bound')
@@ -226,8 +238,10 @@ def main():
         deadline.arm()
         try:
             response = request('responses', token, body, deadline.arm, observe)
+            deadline.check()
         finally:
             signal.setitimer(signal.ITIMER_REAL, 0)
+        RECEIPT.update(response_id=response['id'], response_status=response['status'])
         ended = m.utcnow()
         usage = response['usage']
         actual = max(m.cost(c, body['model'], usage, began), m.cost(c, body['model'], usage, ended))

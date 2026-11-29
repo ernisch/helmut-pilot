@@ -60,7 +60,11 @@ class TransportTest(unittest.TestCase):
             return p.main()
 
     def test_usage_is_settled_even_when_content_is_incomplete(self):
-        result = self.invoke({'model': 'deepseek-flash', 'status': 'incomplete', 'usage': {'input_tokens': 10, 'output_tokens': 5}})
+        raw = self.event('response.incomplete', 0, response={
+            'id': 'response-001', 'status': 'incomplete', 'model': 'deepseek-flash',
+            'usage': {'input_tokens': 10, 'output_tokens': 5}})
+        result = self.invoke(failure=lambda route, token, body, progress, observe:
+                             p.read_stream(io.BytesIO(raw), body['model'], progress, observe))
         self.assertEqual(result['cost_micro_usd'], 12)
         self.assertEqual(result['budget_request'], 'reservation-id')
         self.ledger.settle.assert_called_once()
@@ -118,16 +122,39 @@ class TransportTest(unittest.TestCase):
         progress.assert_not_called()
 
     def test_progress_deadline_keeps_its_absolute_cap(self):
-        with patch.object(p.time, 'monotonic', side_effect=[0, 0, 270, 280, 300]), \
+        clock = [0]
+        with patch.object(p.time, 'monotonic', side_effect=lambda: clock[0]), \
              patch.object(p.signal, 'setitimer') as timer:
             deadline = p.StreamDeadline()
-            deadline.arm()
-            deadline.arm()
-            with self.assertRaisesRegex(TimeoutError, 'stream-idle-timeout'):
-                deadline.expire()
+            for now in (0, 90, 180, 270):
+                clock[0] = now
+                deadline.arm()
+            clock[0] = 300
             with self.assertRaisesRegex(TimeoutError, 'stream-total-timeout'):
-                deadline.expire()
-        self.assertEqual([x.args[1] for x in timer.call_args_list], [120, 30])
+                deadline.check()
+        self.assertEqual([x.args[1] for x in timer.call_args_list], [120, 120, 120, 30])
+
+    def test_only_first_bound_ack_and_nonempty_text_extend_idle_deadline(self):
+        response = {'id': 'response-001', 'status': 'in_progress', 'model': 'deepseek-flash'}
+        raw = b''.join([
+            self.event('response.created', 0, response=response),
+            self.event('response.created', 1, response=response),
+            self.event('response.output_heartbeat', 2, delta='not semantic'),
+            self.event('response.output_text.delta', 3),
+            self.event('response.reasoning_text.delta', 4, delta=''),
+        ])
+        clock = [0]
+        with patch.object(p.time, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(p.signal, 'setitimer'):
+            deadline = p.StreamDeadline()
+            deadline.arm()
+            progress = MagicMock(side_effect=deadline.arm)
+            with self.assertRaises(EOFError):
+                p.read_stream(io.BytesIO(raw), 'deepseek-flash', progress, MagicMock())
+            progress.assert_called_once()
+            clock[0] = 120
+            with self.assertRaisesRegex(TimeoutError, 'stream-idle-timeout'):
+                deadline.arm()
 
     def test_interrupted_stream_retains_bound_response_id(self):
         created = self.event('response.created', 0, response={
@@ -150,6 +177,49 @@ class TransportTest(unittest.TestCase):
                 'id': resp_id, 'status': 'completed', 'model': model})
             with self.assertRaisesRegex(ValueError, 'stream-response-binding-invalid'):
                 p.read_stream(io.BytesIO(created + final), 'deepseek-flash', MagicMock(), MagicMock())
+
+    def test_alarm_during_receipt_write_retains_id_and_unknown_reservation(self):
+        created = self.event('response.created', 0, response={
+            'id': 'response-001', 'status': 'in_progress', 'model': 'deepseek-flash'})
+        dump = p.json.dump
+        calls = []
+
+        def interrupted_dump(*args):
+            calls.append(None)
+            if len(calls) == 2:
+                raise TimeoutError('stream-idle-timeout')
+            return dump(*args)
+
+        with patch.object(p.json, 'dump', side_effect=interrupted_dump), \
+             self.assertRaisesRegex(TimeoutError, 'stream-idle-timeout'):
+            self.invoke(failure=lambda route, token, body, progress, observe:
+                        p.read_stream(io.BytesIO(created), body['model'], progress, observe))
+        saved = json.loads((self.state / ('transport-' + self.ticket + '.json')).read_text())
+        self.assertEqual(saved['response_id'], 'response-001')
+        self.assertEqual(saved['transport_error'], 'stream-idle-timeout')
+        self.assertEqual(list(self.state.glob('*.tmp')), [])
+        self.ledger.mark_unknown.assert_called_once_with('reservation-id')
+
+    def test_failed_terminal_event_settles_with_usage(self):
+        raw = self.event('response.failed', 0, response={
+            'id': 'response-001', 'status': 'failed', 'model': 'deepseek-flash',
+            'usage': {'input_tokens': 10, 'output_tokens': 5}})
+        result = self.invoke(failure=lambda route, token, body, progress, observe:
+                             p.read_stream(io.BytesIO(raw), body['model'], progress, observe))
+        self.assertEqual(result['response_status'], 'failed')
+        self.assertEqual(result['cost_micro_usd'], 12)
+        self.ledger.settle.assert_called_once()
+
+    def test_terminal_event_without_usable_usage_keeps_reservation(self):
+        raw = self.event('response.failed', 0, response={
+            'id': 'response-001', 'status': 'failed', 'model': 'deepseek-flash', 'usage': None})
+        self.runtime.cost = MagicMock(side_effect=ValueError('unusable usage'))
+        with self.assertRaisesRegex(ValueError, 'unusable usage'):
+            self.invoke(failure=lambda route, token, body, progress, observe:
+                        p.read_stream(io.BytesIO(raw), body['model'], progress, observe))
+        self.assertEqual(p.RECEIPT['response_status'], 'failed')
+        self.ledger.mark_unknown.assert_called_once_with('reservation-id')
+        self.ledger.settle.assert_not_called()
 
     def test_direct_call_without_ticket_cannot_dispatch(self):
         self.ticket_path.unlink()
