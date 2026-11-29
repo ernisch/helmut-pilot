@@ -1,0 +1,42 @@
+"use strict";
+const assert = require("node:assert/strict");
+const N = require("../lib/helmut/nicht-politisch");
+
+let count = 0;
+function test(name, fn) { fn(); count++; console.log("PASS " + name); }
+
+test("Stellenanzeigen werden erkannt", () => {
+  for (const title of [
+    "Jobangebot: Pflegefachkraft (m/w/d) für Ambulante Dienste",
+    "Assistenz (m/w/d) der Bereichsleitung",
+    "Stellenanzeige: Referent Politik (w/m/x)",
+    "Wir suchen eine Referentin für Sozialpolitik (m/w/d)",
+    "Karriere: Jetzt bewerben im Bundestagsbüro",
+    "Pflegefachkraft m/w/d - Neue Park-Oase"
+  ]) assert.equal(N.istNichtPolitisch({ title }), true, title);
+});
+
+test("Politische Meldungen bleiben politisch – auch mit Anzeigenwort", () => {
+  for (const title of [
+    "Mindestlohn: Wir suchen neue Regeln für Leiharbeit",
+    "Bundestag beschließt Stellenplan für die Verwaltung",
+    "Fachkräftemangel: Regierung plant neue Ausbildungsoffensive",
+    "Arbeitsmarkt: Arbeitslosigkeit sinkt im November",
+    "Ausschuss für Arbeit und Soziales berät über Tarifbindung",
+    "Die Linke fordert höhere Löhne in der Pflege"
+  ]) assert.equal(N.istNichtPolitisch({ title }), false, title);
+});
+
+test("Ohne Titel oder ohne Signal wird nichts verworfen", () => {
+  assert.equal(N.istNichtPolitisch({}), false);
+  assert.equal(N.istNichtPolitisch({ title: "" }), false);
+  assert.equal(N.istNichtPolitisch({ title: "Haushaltsdebatte zu Arbeit und Soziales" }), false);
+  assert.equal(N.istNichtPolitisch({ title: "Neue Strecke nach Neustadt eröffnet" }), false);
+});
+
+test("Ein Anzeigen-Signal nur im Text genuegt nicht", () => {
+  assert.equal(N.istNichtPolitisch({ title: "Sozialausschuss tagt",
+    summary: "Die Anhörung behandelt Stellenangebote kommunaler Träger." }), false);
+});
+
+console.log(`${count}/${count} Gruppen zum Nicht-Politisch-Filter bestanden. Ausschliesslich offline.`);
