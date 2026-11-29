@@ -1,8 +1,8 @@
 # Datenschutz Masterakte — Helmut
 
-**Stand:** 05.10.2026
+**Stand:** 06.10.2026
 **Status:** Arbeitsgrundlage, keine anwaltliche Freigabe
-**Übernommen in `main`:** 29.11.2026, Inhalt unverändert aus PR #811; inhaltliche Aktualisierung (DPA-Stände, Freigaben) bleibt offen.  
+**Übernommen in `main`:** 29.11.2026, Inhalt aus PR #811 (letzter inhaltlicher Stand 06.10.2026); veraltete Deployment-Angaben sind auf den belegten Cutover-Stand gebracht. Inhaltliche Aktualisierung (DPA-Stände, Freigaben) bleibt offen.  
 **Verantwortlicher:** Lüey Nohut als aktueller Einzelunternehmer  
 **Domain:** `mithelmut.de`, vom Betreiber festgelegt. Eine produktive Verbindung als Custom Domain ist noch nicht belegt.
 
@@ -119,7 +119,7 @@ Azure hat im aktuellen Code Vorrang. Ein direkter OpenAI Pfad existiert weiterhi
 
 Microsoft dokumentiert aktuell, dass Prompts und Antworten bei Models sold by Azure nicht ohne ausdrückliche Erlaubnis zum Training generativer Basismodelle verwendet werden. Das ersetzt nicht die Prüfung von Auftragsverarbeitung, Verarbeitungsgeografie und Missbrauchsüberwachung.
 
-Wichtig: Das aktuelle Deployment ist `GlobalStandard`. Der Standort der Azure Ressource in Sweden Central allein beweist deshalb keine ausschließlich europäische Verarbeitung von Prompts und Antworten.
+Wichtig: Production nutzt seit dem Cutover vom 05.10.2026 `gpt-5-mini-eu` / `DataZoneStandard` in Sweden Central; Preview blieb auf `GlobalStandard`. Die Region der Ressource allein beweist keine ausschließlich europäische Verarbeitung von Prompts und Antworten — Datenzone und Vertrag bleiben getrennt zu prüfen.
 
 ## 5. Dienstleister und Empfänger
 
@@ -127,7 +127,7 @@ Wichtig: Das aktuelle Deployment ist `GlobalStandard`. Der Standort der Azure Re
 |---|---|---|---|
 | Vercel | Hosting, Functions, Logs | Aktiv | DPA, Logs, Region und Unterauftragnehmer dokumentieren |
 | Supabase | Datenbank | Aktiv, Irland | DPA und Unterauftragnehmer dokumentieren |
-| Microsoft Azure | KI Verarbeitung | Aktiv vorgesehen, Sweden Central Ressource, GlobalStandard Deployment | DPA, tatsächliche Verarbeitungsgeografie und Produktbedingungen dokumentieren |
+| Microsoft Azure | KI Verarbeitung | Aktiv, Sweden Central; Production-Deployment `gpt-5-mini-eu` / `DataZoneStandard`, Preview weiter `GlobalStandard` | DPA, tatsächliche Verarbeitungsgeografie und Produktbedingungen dokumentieren |
 | OpenAI direkt | Technischer Fallback | Production Schlüssel vorhanden | Entfernen oder rechtlich vollständig aufnehmen |
 | Browser Push Dienste | Push Zustellung | Technisch vorhanden | Empfänger, Einwilligung und Drittlandprüfung |
 | CallMeBot | Betreiber Alarm | Production Konfiguration vorhanden | Inhalt strikt technisch halten oder ersetzen |
@@ -164,7 +164,7 @@ Offizielle Quellen:
 | Supabase Datenbank | `eu-west-1`, Irland |
 | Vercel App Konfiguration | `fra1`, Frankfurt im Repository konfiguriert |
 | Azure Ressource | Sweden Central |
-| Azure Deployment | Aktuell `GlobalStandard`, 250 Einheiten = 250.000 TPM / 250 RPM. Für `DataZoneStandard` sind authentifiziert 670 Einheiten verfügbar; 250 Einheiten können die heutige Zuteilung spiegeln. Noch kein Data Zone Deployment angelegt |
+| Azure Deployment | Production `gpt-5-mini-eu` / `DataZoneStandard`, 250.000 TPM / 250 RPM, Deployment-Status `Succeeded`; Preview weiter `GlobalStandard` mit 250.000 TPM / 250 RPM |
 | DeepSeek | Nicht Teil der aktuellen Helmut Production Laufzeit |
 | Eigene Domain | `mithelmut.de` festgelegt, technische Verbindung noch nicht belegt |
 
@@ -176,7 +176,7 @@ Aktuell existiert eine technische Datenklassenmatrix mit Vorschlägen. Diese Fri
 |---|---:|---|
 | Minimierte Quelldokumente | 180 Tage | Vorschlag |
 | Politische Knowledge Objects | 365 Tage | Vorschlag |
-| Technische Telemetrie | meist 90 Tage | Vorschlag |
+| Technische Telemetrie | nicht personenbezogene Aggregate: meist 90 Tage | Vorschlag; personenbezogene technische Logs: Zielregel 7 Tage (Abschnitt 7b, Betreiberentscheidung 06.10.2026) |
 | KI Kostenlogs | 365 Tage | Vorschlag |
 | Briefings | 90 Tage | Vorschlag |
 | Kundendaten nach Vertragsende | Export, danach zeitnahe Löschung | Rechtlich festzulegen |
