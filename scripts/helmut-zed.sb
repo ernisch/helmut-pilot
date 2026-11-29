@@ -1,0 +1,23 @@
+(version 1)
+(allow default)
+(deny network*)
+(deny appleevent-send)
+(deny process-exec (require-not (literal (param "ZED"))))
+(deny mach-lookup)
+(allow mach-lookup (global-name "com.apple.windowserver.active" "com.apple.WindowServer.active"
+  "com.apple.CoreGraphics.cgsserver" "com.apple.FontObjectsServer" "com.apple.logd"
+  "com.apple.system.logger" "com.apple.cfprefsd.daemon" "com.apple.cfprefsd.agent"
+  "com.apple.hiservices-xpcservice" "com.apple.coreservices.launchservicesd"
+  "com.apple.CARenderServer" "com.apple.system.opendirectoryd.libinfo" "com.apple.FSEvents")
+  (xpc-service-name "com.apple.MTLCompilerService" "com.apple.hiservices-xpcservice"))
+(deny file-read-data file-map-executable (require-not (require-any
+  (subpath (param "APP")) (subpath (param "WORK")) (subpath (param "HOME"))
+  (subpath (param "DATA")) (subpath (param "TEMP")) (literal (param "ZED"))
+  (literal "/") (subpath "/System/Library") (subpath "/System/Cryptexes")
+  (subpath "/usr/lib") (subpath "/usr/share")
+  (subpath "/private/var/db/timezone")
+  (subpath "/Library/Apple") (subpath "/Library/Fonts")
+  (literal "/dev/null") (literal "/dev/urandom"))))
+(deny file-write* (require-not (require-any (subpath (param "WORK")) (subpath (param "HOME"))
+  (subpath (param "DATA")) (subpath (param "TEMP")) (literal "/dev/null"))))
+; The bounded host command runs separately from this offline editor process.
