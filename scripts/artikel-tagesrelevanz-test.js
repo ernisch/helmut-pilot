@@ -210,31 +210,56 @@ async function test(name, fn) {
     // Unbekannte Quelle bleibt Tagesnachricht.
     A.equal(P.relevanzAbschluss([{ ...alt, source_id: "unbekannt" }], { jetztMs, prioritaet: 80 }), true);
   });
-  await test("Aufraeumen schliesst nur bestaetigt abgelaufene Auftraege und nur alte Medien", async () => {
+  await test("Aufraeumen schliesst nur bestaetigt abgelaufene Auftraege, nie amtliche oder unbekannte", async () => {
     const Auf = require("../lib/helmut/relevanz-aufraeumen");
     const jetztMs = Date.parse("2026-11-29T12:00:00Z");
+    const job = (id, priority, due, dokumentIds) => ({ id, priority, first_due_at: due, payload: { dokumentIds } });
     const jobs = [
-      { id: "j-alt-media", priority: 60, first_due_at: "2026-11-20T00:00:00Z", payload: { dokumentIds: ["rd-media"] } },
-      { id: "j-amtlich", priority: 40, first_due_at: "2026-11-20T00:00:00Z", payload: { dokumentIds: ["rd-amt"] } },
-      { id: "j-alt-legacy-amt", priority: 80, first_due_at: "2026-11-20T00:00:00Z", payload: { dokumentIds: ["rd-bmas"] } },
-      { id: "j-frisch", priority: 60, first_due_at: "2026-11-28T00:00:00Z", payload: { dokumentIds: ["rd-neu"] } }
+      job("j-alt-media", 60, "2026-11-20T00:00:00Z", ["rd-media"]),
+      job("j-amtlich", 40, "2026-11-20T00:00:00Z", ["rd-amt"]),
+      job("j-legacy-amt", 80, "2026-11-20T00:00:00Z", ["rd-bmas"]),
+      job("j-frisch", 60, "2026-11-28T00:00:00Z", ["rd-neu"]),
+      job("j-gemischt", 80, "2026-11-20T00:00:00Z", ["rd-media", "rd-amt"]),
+      job("j-unbekannt", 60, "2026-11-20T00:00:00Z", ["rd-fehlt"]),
+      job("j-ohne-quelle", 60, "2026-11-20T00:00:00Z", ["rd-ohne"]),
+      job("j-leer", 60, "2026-11-20T00:00:00Z", []),
+      job("j-ungueltig", 60, "kein-datum", ["rd-media"]),
+      job("j-uralt", 60, "2026-11-01T00:00:00Z", ["rd-amt"])
     ];
+    for (let i = 0; i < 60; i += 1) jobs.push(job(`j-v${i}`, 60, "2026-11-28T00:00:00Z", [`rd-v${i}`]));
     const calls = [];
     const request = async (pfad, opts = {}) => {
       calls.push({ pfad, method: opts.method || "GET", body: opts.body });
-      if (pfad.startsWith("/rest/v1/helmut_jobs?select=")) return jobs;
-      if (pfad.startsWith("/rest/v1/raw_documents")) return [
-        { id: "rd-media", source_id: "spiegel" }, { id: "rd-amt", source_id: "bmas" },
-        { id: "rd-bmas", source_id: "bmas" }, { id: "rd-neu", source_id: "spiegel" }];
+      if (pfad.startsWith("/rest/v1/helmut_jobs?select=")) {
+        const m = pfad.match(/limit=(\d+)/), n = m ? Number(m[1]) : jobs.length;
+        return jobs.slice(0, n);
+      }
+      if (pfad.startsWith("/rest/v1/raw_documents")) {
+        const ids = (pfad.match(/id=in\.\((.*?)\)/) || ["", ""])[1].split(",").map(x => x.replace(/"/g, ""));
+        return ids.map(id => ({
+          id, source_id: id === "rd-media" || id === "rd-neu" ? "spiegel"
+            : id === "rd-amt" || id === "rd-bmas" ? "bmas"
+              : id === "rd-ohne" ? null : "spiegel"
+        })).filter(row => !row.id.startsWith("rd-fehlt"));
+      }
+      if (opts.method === "PATCH") {
+        const ids = (pfad.match(/id=in\.\((.*?)\)/) || ["", ""])[1].split(",").map(x => x.replace(/"/g, ""));
+        return ids.map(id => ({ id }));
+      }
       return null;
     };
-    const r = await Auf.lauf({ request, jetztMs, limit: 50 });
-    A.equal(r.geschlossen, 1);
+    const r = await Auf.lauf({ request, jetztMs, limit: 1000 });
+    A.equal(r.geschlossen, 2);
     const patch = calls.find(c => c.method === "PATCH");
-    A(patch && patch.pfad.includes("j-alt-media"));
-    A(!patch.pfad.includes("j-amtlich") && !patch.pfad.includes("j-alt-legacy-amt") && !patch.pfad.includes("j-frisch"));
+    A(patch.pfad.includes("j-alt-media") && patch.pfad.includes("j-uralt"));
+    A(patch.pfad.includes("status=eq.wartend"));
+    A(!patch.pfad.includes("j-gemischt") && !patch.pfad.includes("j-unbekannt") && !patch.pfad.includes("j-ohne-quelle"));
+    A(!patch.pfad.includes("j-leer") && !patch.pfad.includes("j-ungueltig") && !patch.pfad.includes("j-amtlich"));
     A.equal(JSON.parse(patch.body).status, "fehlgeschlagen");
     A.equal(JSON.parse(patch.body).last_error, "nicht-mehr-relevant: ausserhalb-des-relevanzfensters");
+    A(calls.some(c => c.pfad.includes("limit=200")));
+    A.equal(calls.filter(c => c.pfad.startsWith("/rest/v1/raw_documents")).length, 2);
+    A.equal((await Auf.lauf({ request: async () => [], jetztMs })).geschlossen, 0);
     await A.rejects(Auf.lauf({ request: null }), /aufraeumen-anfrage-fehlt/);
   });
   A.equal(count, nurOffene ? 9 : 12);
