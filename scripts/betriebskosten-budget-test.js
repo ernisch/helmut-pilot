@@ -103,6 +103,13 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     const mitFlug = laufend.read()[B.KEY];
     assert.throws(() => D.revisioniere(mitFlug, D.vertragMitDeckeln(mitFlug.contract,
       { dailyLimitUsd: 2, totalLimitUsd: 60 })), { reason: "betriebskosten-revision-reservierung-in-flug" });
+    // Der Rueckweg ist ein eigener Vorgang und niemals ein Nebeneffekt.
+    const zurueck = D.vertragMitDeckeln(alt.contract, { dailyLimitUsd: 1, totalLimitUsd: 30 });
+    assert.throws(() => D.revisioniere(book, zurueck), { reason: "betriebskosten-revision-tagesdeckel-waere-kleiner" });
+    const gesenkt = D.revisioniere(book, zurueck, { heruntersetzen: true });
+    assert.equal(gesenkt.bericht.richtung, "herabgesetzt");
+    assert.deepEqual(gesenkt.book.calls, alt.calls);
+    assert.equal(B.pruefeBuch(gesenkt.book, zurueck).total, alt.bound);
   });
   await test("Deckel-Skript trocknet ohne Schreiben und schreibt mit --apply genau die freigegebenen Grenzen", async () => {
     const S = require("../scripts/ops/betriebskosten-deckel-20261129");
@@ -111,7 +118,9 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     let store = structuredClone(f.read());
     const storage = { readAuthStore: async () => structuredClone(store),
       mutateAuthStore: async change => { const copy = structuredClone(store); const r = await change(copy); store = copy; return r; } };
-    assert.deepEqual(S.parse(["--daily", "2", "--total", "60"]), { apply: false, dailyLimitUsd: 2, totalLimitUsd: 60 });
+    assert.deepEqual(S.parse(["--daily", "2", "--total", "60"]),
+      { apply: false, heruntersetzen: false, dailyLimitUsd: 2, totalLimitUsd: 60 });
+    assert.equal(S.parse(["--daily", "1", "--total", "30", "--allow-lower"]).heruntersetzen, true);
     assert.throws(() => S.parse(["--daily", "2"]), /argument-fehlt/);
     assert.throws(() => S.parse(["--daily", "3", "--total", "2"]), /gesamt-kleiner-als-tag/);
     const altHash = store[B.KEY].contractHash;
@@ -122,6 +131,14 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     assert.equal(store[B.KEY].contract.dailyLimitUsd, 2);
     assert.equal(store[B.KEY].contract.totalLimitUsd, 60);
     assert.deepEqual(store[B.KEY].calls, f.read()[B.KEY].calls);
+    // Ausdruecklicher Rueckweg: Senkung nur mit eigener Freigabe, nie unter den
+    // bereits gebuchten Tagesverbrauch.
+    const zurueck = await S.lauf({ dailyLimitUsd: 1, totalLimitUsd: 30,
+      heruntersetzen: true, apply: true, deps: { storage } });
+    assert.equal(zurueck.geschrieben, true); assert.equal(zurueck.richtung, "herabgesetzt");
+    assert.equal(store[B.KEY].contract.dailyLimitUsd, 1);
+    await assert.rejects(S.lauf({ dailyLimitUsd: 1, totalLimitUsd: 30, apply: true, deps: { storage } }),
+      { reason: "betriebskosten-revision-keine-erhoehung" });
   });
   await test("JSONB-Schluesselordnung erhaelt Vertragshash, native Abrechnung und Reserven nach Neustart", async () => {
     const legacyHash = value => require("node:crypto").createHash("sha256").update(JSON.stringify(value)).digest("hex");

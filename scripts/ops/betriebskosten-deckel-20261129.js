@@ -13,6 +13,8 @@
 //
 // Der Trockenlauf schreibt nichts und braucht deshalb keine Freigabe. `--apply` ist die
 // eigentliche Aenderung und nur nach ausdruecklichem Betreiber-GO auszufuehren.
+// Eine Senkung ist ein eigener Rueckweg und verlangt zusaetzlich `--allow-lower`; sie wird
+// von `pruefeBuch` abgelehnt, sobald sie unter bereits gebuchten Verbrauch faellt.
 
 const B = require("../../lib/helmut/betriebskosten-budget");
 const D = require("../../lib/helmut/betriebskosten-deckel");
@@ -24,10 +26,11 @@ function zahlenwert(name, roh) {
 }
 
 function parse(argv) {
-  const args = { apply: false, dailyLimitUsd: null, totalLimitUsd: null };
+  const args = { apply: false, heruntersetzen: false, dailyLimitUsd: null, totalLimitUsd: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--apply") args.apply = true;
+    else if (a === "--allow-lower") args.heruntersetzen = true;
     else if (a === "--daily") args.dailyLimitUsd = zahlenwert("--daily", argv[++i]);
     else if (a === "--total") args.totalLimitUsd = zahlenwert("--total", argv[++i]);
     else throw Error(`argument-unbekannt: ${String(a).slice(0, 40)}`);
@@ -37,20 +40,20 @@ function parse(argv) {
   return args;
 }
 
-async function lauf({ dailyLimitUsd, totalLimitUsd, apply = false, deps = {} } = {}) {
+async function lauf({ dailyLimitUsd, totalLimitUsd, apply = false, heruntersetzen = false, deps = {} } = {}) {
   const speicher = deps.storage || require("../../lib/helmut/storage");
   const jetzt = deps.now || (() => new Date());
   const gelesen = await speicher.readAuthStore({ strict: true, fields: [B.KEY] });
   const buch = gelesen && gelesen[B.KEY];
   if (!buch) throw Error("geldbuch-fehlt");
   const neuerVertrag = D.vertragMitDeckeln(buch.contract, { dailyLimitUsd, totalLimitUsd });
-  const { bericht } = D.revisioniere(buch, neuerVertrag);
+  const { bericht } = D.revisioniere(buch, neuerVertrag, { heruntersetzen });
   const ergebnis = { ...bericht, apply: Boolean(apply), zeitpunkt: jetzt().toISOString() };
   if (!apply) return { ...ergebnis, geschrieben: false };
 
   if (typeof speicher.mutateAuthStore !== "function") throw Error("speicher-nicht-schreibfaehig");
   const geschrieben = await speicher.mutateAuthStore(auth => {
-    const geprueft = D.revisioniere(auth[B.KEY], neuerVertrag);
+    const geprueft = D.revisioniere(auth[B.KEY], neuerVertrag, { heruntersetzen });
     auth[B.KEY] = geprueft.book;
     return geprueft.bericht;
   });

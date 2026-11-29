@@ -108,10 +108,24 @@ wird nichts umgeschrieben und nichts geloescht.
 
 ## 6 · Rueckweg
 
-Buch und Umgebungen gemeinsam auf den alten Vertrag zurueckstellen: alte Werte wieder
-eintragen, Buchkopf mit `--daily 1 --total 30 --apply` zuruecksetzen (nur solange keine
-Reservierung laeuft) und Worker neu starten. Buchungen bleiben in jedem Fall erhalten.
-Ein Rueckweg ist keine Kostenerstattung; bereits abgerechnete Aufrufe bleiben gebucht.
+Der Rueckweg ist ein **eigener Vorgang**, kein Nebeneffekt der Erhoehung. Das Skript
+senkt nur mit ausdruecklicher Freigabe (`--allow-lower`) und prueft danach das ganze Buch:
+
+1. Worker anhalten.
+2. `--daily 1 --total 30` **ohne** `--apply` als Trockenlauf pruefen.
+3. `--daily 1 --total 30 --allow-lower --apply` schreiben; erwartete Quittung
+   `richtung:"herabgesetzt"` und `rueckgelesen:true`.
+4. Beide Umgebungen auf die alten Werte zurueckstellen und den Worker starten.
+
+Harte Grenze: eine Senkung unter den **bereits gebuchten** Tagesverbrauch oder unter die
+bestehende Gesamtbindung wird von `pruefeBuch` abgelehnt (`betriebskosten-buch-grenze-
+verletzt`). Dann bleibt die Revision aus; das Buch bleibt lesbar. Buchungen bleiben in
+jedem Fall erhalten. Ein Rueckweg ist keine Kostenerstattung; bereits abgerechnete Aufrufe
+bleiben gebucht.
+
+Falls nur der Verbrauch sofort sinken soll (ohne Vertragsaenderung): Worker anhalten und
+`HELMUT_MAX_LLM_CALLS_PER_DAY` in beiden Umgebungen kleiner setzen. Das wirkt sofort und
+beruehrt das Geldbuch nicht.
 
 ## 7 · Nicht Teil dieser Aenderung
 
