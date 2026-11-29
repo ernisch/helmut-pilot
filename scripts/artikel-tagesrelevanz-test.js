@@ -58,7 +58,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur sieben offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur acht offene Gruppen.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -192,6 +192,24 @@ async function test(name, fn) {
     A.equal(T.pruefe(doc, { jetztMs: zeitpunkt, tage: 3 }).geeignet, false);
     A.equal(T.pruefe(doc, { jetztMs: zeitpunkt, tage: 14 }).geeignet, true);
   });
-  A.equal(count, nurOffene ? 7 : 10);
+  await test("Relevanzabschluss: bestaetigt zu alt schliesst, unbestaetigt und frisch nicht", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const jetztMs = Date.parse("2026-11-25T10:00:00Z");
+    const alt = { title: "x", summary: "y", publishedAt: "2026-11-01T10:00:00Z" };    // 24 Tage
+    const frisch = { title: "x", summary: "y", publishedAt: "2026-11-24T10:00:00Z" }; // 1 Tag
+    const unbestaetigt = { title: "x", summary: "y" };
+    A.equal(P.relevanzAbschluss([alt], { jetztMs, prioritaet: 60 }), true);
+    A.equal(P.relevanzAbschluss([alt], { jetztMs, prioritaet: 40 }), true);
+    A.equal(P.relevanzAbschluss([frisch], { jetztMs, prioritaet: 60 }), false);
+    A.equal(P.relevanzAbschluss([unbestaetigt], { jetztMs, prioritaet: 60 }), false);
+    A.equal(P.relevanzAbschluss([alt, frisch], { jetztMs, prioritaet: 60 }), false);
+    // Legacy-Buendel (Prioritaet 80) aus amtlicher Quelle: 5 Tage bleiben zulaessig.
+    A.equal(P.relevanzAbschluss([{ ...alt, publishedAt: "2026-11-20T10:00:00Z", source_id: "bmas" }],
+      { jetztMs, prioritaet: 80 }), false);
+    A.equal(P.relevanzAbschluss([{ ...alt, source_id: "bmas" }], { jetztMs, prioritaet: 80 }), true);
+    // Unbekannte Quelle bleibt Tagesnachricht.
+    A.equal(P.relevanzAbschluss([{ ...alt, source_id: "unbekannt" }], { jetztMs, prioritaet: 80 }), true);
+  });
+  A.equal(count, nurOffene ? 8 : 11);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
