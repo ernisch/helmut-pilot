@@ -208,14 +208,29 @@ Kosten und ID des bestehenden Kostenbuchs. Reserviert wird vor Versand; bekannte
 Kosten werden vor Inhaltsauswertung quittiert. Bei unklarem Ausgang bleibt die
 Reservierung gebunden, ohne Wiederholung. Alte Tages-/Laufgrenzen, Warnungen und
 Peak-Sperre bleiben erhalten. Es gibt keine automatische Budget-/Tokenverdopplung.
-Eine neue Inferenz hat maximal 32.768 Ausgabetokens. Der Responses-Transport
-liest Ereignisse fortlaufend und quittiert die Antwort-ID und ihren Status lokal.
-Die Inferenz hört nach 120 Sekunden ohne fachlichen Fortschritt oder spätestens
-nach 300 Sekunden auf. Verbindungszeichen verlängern die Frist nicht. Abschluss,
-unvollständige Antwort und Anbieterfehler werden über das jeweilige Endereignis
-zugeordnet. Abgerechnet werden ausschließlich bestätigte Nutzungsdaten. Bei
-einem Abbruch vor der Endquittung steht die zuletzt bestätigte Antwort-ID in der
-privaten Transportakte, sofern der Anbieter sie bereits geliefert hat.
+Eine neue Inferenz hat maximal 32.768 Ausgabetokens. Python und der wartende
+Node-Prozess nutzen die gebundenen Grenzen aus `scripts/hybrid/transport-limits.json`.
+Flash hat eine Gesamtfrist von 300 Sekunden und die bisherige Fortschrittsfrist
+von 120 Sekunden. Pro hat eine Gesamtfrist von 1.200 Sekunden und darf innerhalb
+dieser Frist auch laenger auf die Anbieterantwort warten. Node raeumt jeweils
+50 Sekunden fuer Start, Schluesselbund und Quittierung ein.
+
+Der direkte Responses-Transport verwendet ausschliesslich HTTPS zu
+`api.deepseek.com`, ohne Weiterleitungen, Proxy oder automatische Wiederholung.
+Die private Quittung unterscheidet Wartezeit vor Bestaetigung, Wartezeit danach
+und tatsaechliche Text- oder Reasoning-Deltas durch Zeitpunkte und Zaehler.
+Verbindungszeichen verlaengern keine Frist und zaehlen nicht als Fortschritt.
+Lokale Fristen, I/O-Timeout und Streamabbruch vor dem Endereignis sind getrennt
+gekennzeichnet. Nur ein Endereignis mit bestaetigten Nutzungsdaten wird
+abgerechnet. Vor der Endquittung bleibt die zuletzt bestaetigte Antwort-ID
+erhalten, sofern sie vorliegt.
+
+Das [offizielle DeepSeek-Beispiel](https://api-docs.deepseek.com/guides/responses_api/)
+belegt SDK-Kompatibilitaet fuer Responses. Das
+[OpenAI Python SDK](https://github.com/openai/openai-python#timeouts) bietet
+HTTP-Timeouts und abschaltbare Wiederholungen, ersetzt aber die lokale
+Gesamtfrist, Fortschrittsmessung und Quittungsbindung nicht. Der bestehende,
+bereits direkt verifizierte Transport bleibt daher im Einsatz.
 
 Der `usage`-Checkpoint ordnet beobachtete Tokenzaehler-Inkremente der angegebenen
 Aufgabe und dem tatsaechlichen Modell zu; wiederholte Zaehler werden nicht doppelt
@@ -271,3 +286,10 @@ enthaelt eine Flash-Ausfuehrung, einen gruenen Sandbox-Hosttest und eine Pro-Abn
 in separatem Kontext. Beide Aufrufe sind ueber insgesamt 0,004865 USD quittiert.
 Der Router meldete daraufhin `live_delegation_verified:true` fuer diese
 Modusgeneration. Die Originalquittung liegt ausserhalb von Git.
+
+Am 29.11.2026 endete ein spaeterer Pro-Auftrag mit bestaetigter Antwort-ID nach
+dem damaligen lokalen 300-Sekunden-Limit (`stream-total-timeout`). Die Quittung
+belegt keinen Verbindungsabbruch und keinen endgueltigen Anbieterstatus. Der
+fruehere Timeout ohne Antwort-ID erlaubt keine entsprechende Ursachenbindung.
+Beide Originalquittungen und die ungeklärten Reservierungen von 0,263504 USD
+und 0,233633 USD bleiben im bestehenden Kostenbuch erhalten.
