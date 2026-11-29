@@ -1,8 +1,8 @@
 # Hybride HELMUT-Entwicklung
 
-Stand: 28.11.2026, Vorbereitung in eigenem lokalen Worktree. **Noch nicht aktiviert.**
-Der Auftrag ersetzt die zeitliche DeepSeek-Pause; der sichere Sprintabschluss,
-die Integration und das technische Aktivierungstor bleiben verbindlich.
+**Am 28.11.2026 um 23:14 Uhr Berliner Zeit aktiviert.** Grundlage ist der
+integrierte Stand `40614364`. Fuer den aktuellen lokalen Modus gilt die Ausgabe
+von `node scripts/helmut-hybrid.js status`. [Aktivierungs- und Delegationsnachweis](#nachweisstand)
 
 ## Rollen und Grenzen
 
@@ -95,6 +95,13 @@ laufende Aufgabenlease verhindert eine konkurrierende Modusumschreibung. Erst de
 laufenden Aufruf sauber abschliessen/lesend klaeren, dann umschalten; niemals
 Lease oder UNKNOWN-Reservierungen blind loeschen. Keine automatische kostenpflichtige
 Rueckleitung zu OpenAI, kein automatisches Wiederanlaufen oder Modellausweichen.
+
+`status` liest den gespeicherten Modus und die Live-Quittierung der aktuellen
+Modusgeneration. `orchestrator_required` gibt die Modellanforderung an. Das
+tatsaechliche Modell und die Denkstufe werden fuer jede Delegation anhand des
+aktiven Sitzungsevents geprueft. Der Orchestrator startet jeden konkreten Auftrag
+explizit mit `run`. Ein Hauptcheckout mit lokalen Zusatzdateien kann den Status
+lesen. Fuer den Auftrag ist ein sauberer `codex/`-Worktree erforderlich.
 
 Aktivierung verlangt kumulativ:
 
@@ -243,3 +250,12 @@ und Dateiliste allein nicht beweisbar. Der Auftrag endete am Reparaturlimit
 mit zehn quittierten Aufrufen und 0,040966 USD. Der damalige CLI-Exitcode
 war trotz fehlender Abnahme 0. Beide Live-Akten und ihre zusammen
 0,049119 USD bleiben in der Entwicklungskostenbuchung erhalten.
+
+[PR #1379](https://github.com/ernisch/helmut-pilot/pull/1379) band die unabhaengige
+Abnahme an den vollstaendigen Host-Diff. Nach beiden gruenen Pflichtchecks und
+der Aktivierung auf `40614364` erreichte der dritte synthetische Standardauftrag
+am 28.11.2026 um 23:15 Uhr Berliner Zeit `accepted`. Die lokale Originalquittung
+enthaelt eine Flash-Ausfuehrung, einen gruenen Sandbox-Hosttest und eine Pro-Abnahme
+in separatem Kontext. Beide Aufrufe sind ueber insgesamt 0,004865 USD quittiert.
+Der Router meldete daraufhin `live_delegation_verified:true` fuer diese
+Modusgeneration. Die Originalquittung liegt ausserhalb von Git.

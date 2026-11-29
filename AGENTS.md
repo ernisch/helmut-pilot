@@ -196,15 +196,16 @@ oder einer echten Betreiberentscheidung erneut fragen. Diese Regel
 erteilt keine rechtliche Freigabe des Gesamtprodukts, insbesondere
 nicht zu politischen personenbezogenen Daten, DSFA oder Kundenvertraegen.
 
-## Verbindlicher Hybridauftrag vom 28.11.2026: Entwicklung, Aktivierung gebunden
+## Verbindlicher Hybridauftrag vom 28.11.2026: Entwicklung mit Aktivierungstor
 
-Der Betreiber hebt die bisherige zeitliche DeepSeek-Sperre grundsaetzlich auf.
-**Echte Nutzung erst nach sicherem Abschluss des parallel laufenden Sprints,
-gruener Integration und bestandenem Aktivierungstor.** Vorbereitung separat auf
-`codex/`-Branch/Worktree; keine laufende Sitzung oder gemeinsam genutzte
-Routerkonfiguration umstellen. Der Merge allein aktiviert DeepSeek nicht.
-Aktueller technischer Nachweis und Bedienung:
-[Hybride Entwicklung](docs/betrieb/hybride-entwicklung-20261128.md).
+Der Betreiber hat die zeitliche DeepSeek-Sperre aufgehoben. Die Erstaktivierung
+nach Sprintabschluss, gruener Integration und bestandenem Aktivierungstor ist
+belegt. Vor echter Delegation den lokalen Modus mit
+`node scripts/helmut-hybrid.js status` pruefen. Bei fehlender Freischaltung gilt
+das bestehende Aktivierungstor. Aufgaben auf eigenem `codex/`-Branch im sauberen
+Worktree bearbeiten. Laufende Sitzungen und gemeinsam genutzte Routerkonfiguration
+vor konkurrierenden Aenderungen schuetzen. Der Merge allein aktiviert DeepSeek nicht.
+[Aktivierungsnachweis und Bedienung](docs/betrieb/hybride-entwicklung-20261128.md).
 
 - **GPT-6.2 Sol** orchestriert: Medium fuer Routinekoordination, High fuer
   schwierige Entscheidungen, Sicherheit, Architektur und finale Freigabe.
