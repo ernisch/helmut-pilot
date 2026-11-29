@@ -83,3 +83,60 @@ formaler Termin existiert.
 
 Keine Loeschung von Dokumenten. Keine Aenderung an Gelddeckel, Warteschlange, Cron oder
 Env. Keine Modellaufrufe fuer die Messung.
+
+## 7 · Quellenkontingent und Kosten (Betreiberfragen 29.11.)
+
+**Kontingent heisst nicht Quellenmangel.** Der Katalog hat 129 Quellen. Begrenzt ist nur,
+wie viele **Originalseiten** pro Tag geoeffnet werden duerfen: `HELMUT_ORIGINALABRUFE_TAG`
+= **16** (vor 06:45 nur ein Viertel = 4). Das ist eine Schutzgrenze fuer Verlage, kein
+Produktziel. Am 29.11. wurden **0 von 16** genutzt, weil der Artikeltext-Pfad
+(`HELMUT_ARTIKELKONTEXT`) aus ist.
+
+| Was | Menge pro Tag | KI-Kosten |
+|---|---|---|
+| erfasste Artikel (Titel/Auszug aus Feeds) | ~340–490 | – |
+| Volltext geoeffnet | max. 16 (Ziel ~50) | – |
+| bezahlte Verstehenslaeufe | derzeit alle | ~0,7 Cent je Aufruf |
+
+**Skalierung:** Ein Artikel wird **global genau einmal** verstanden (ein Knowledge
+Object, kein Mandantenbezug). Der Relevanzabgleich ist deterministisch und kostenlos.
+Nur der kurze Lage-Text entsteht je Abgeordnetem.
+
+| Position | 1 Abgeordneter | 50 Abgeordnete |
+|---|---|---|
+| 50 Artikel mit Volltext | 50/Tag | 50/Tag (dieselben) |
+| globale Auswertung | ~0,4–0,8 USD | + zusaetzliche Themenartikel ~1,5–4 USD |
+| Lage-Texte | ~0,01 USD | ~0,35–0,70 USD |
+| **Summe/Tag (Schaetzung)** | **~0,5–1 USD** | **~2,5–6 USD** |
+
+Grundlage: gemessene 0,7 Cent je Aufruf (0,792 USD / 113 Aufrufe am 29.11.). Fuer 50
+Abgeordnete sind ausserdem noetig: 50 Profile, Zulassung fuer diese Profile, ein hoeherer
+Tagesdeckel (realistisch 6–8 USD) und ggf. ein hoeheres Originalkontingent. Empfehlung:
+erst mit einem Profil messen, dann auf 5–10 hochziehen.
+
+## 8 · Landtag (Betreiberfrage)
+
+Kein Umbau noetig. Der Scheduler baut fuer Profile mit `politische_ebene = Landtag` und
+`bundesland` bereits Landtags-/Regional-/Ausschussrecherchen. Es fehlen zwei additive
+Bausteine je Bundesland: **amtliche Quellen** (Landtag, Landesregierung, Ministerien;
+aktuell existiert nur eine Landtagsquelle, Niedersachsen) und **Landtagsparlamentsdaten**
+(Drucksachen, Ausschuesse, Termine) – ohne die bleibt die Lage dort leer, aus demselben
+Grund wie beim Bundestag. Reihenfolge: Berlin/Brandenburg zuerst.
+
+## 9 · Offene Betreiberentscheidungen fuer 30.11.
+
+1. **Originalkontingent:** 16 → ca. 50 pro Tag erhoehen? (Policy gegenueber Verlagen)
+2. **Produktregel:** „Heute relevant“ (auch ohne Frist) als eigene Ebene bestaetigen?
+3. **Gelddeckel** fuer mehr Profile (spaeter, erst nach Messung mit 1 Profil).
+4. **Landtag:** Start mit Berlin/Brandenburg?
+
+## 10 · Arbeitsplan 30.11. 06:00 (Reihenfolge)
+
+1. Themenabgleich aus Titel/Auszug + Test an echten Schlagzeilen.
+2. Gratis-Vorfilter vor der bezahlten Auswertung.
+3. Artikeltext fuer die wichtigsten Treffer (nach Entscheidung 1).
+4. Nicht-politische Feeds aussortieren.
+5. Parlamentarischer Kalender (Tagesordnungen/Termine).
+6. 06:45: Briefing pruefen (Lage, Karten, Buero) und Zahlen dokumentieren.
+
+Nichts davon laeuft ohne gruene Pflicht-CI, unabhaengige Pruefung und Beleg.
