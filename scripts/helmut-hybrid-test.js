@@ -250,6 +250,7 @@ function activationCheckFixture() {
     repository: { full_name: repo }, head_repository: { full_name: repo },
   });
   const old = run(10, 101, 2, '2026-11-29T08:00:00Z', 'failure');
+  old.updated_at = '2026-11-29T09:00:01Z';
   const latest = run(20, 103, 1, '2026-11-29T10:00:00Z', 'success');
   const job = (r, id, name, conclusion, completed_at) => ({
     id, name, conclusion, completed_at, status: 'completed', run_id: r.id,
@@ -288,6 +289,15 @@ test('activation blocks current failures and open runs or checks despite past su
   const open = activationCheckFixture();
   open.pr.statusCheckRollup.push({ name: 'Other check', status: 'IN_PROGRESS' });
   assert.throws(open.verify, /open-or-failed-pr-check/);
+  const reopening = activationCheckFixture();
+  reopening.old.status = 'in_progress';
+  reopening.old.conclusion = null;
+  reopening.pr.statusCheckRollup.shift();
+  assert.throws(reopening.verify, /open-or-failed-pr-check/);
+  reopening.old.status = 'completed';
+  reopening.old.conclusion = 'failure';
+  reopening.old.updated_at = '2026-11-29T10:02:00Z';
+  assert.throws(reopening.verify, /open-or-failed-pr-check/);
   const badCurrent = activationCheckFixture();
   badCurrent.current[0].conclusion = 'failure';
   assert.throws(badCurrent.verify, /canonical-ci-jobs-required/);
@@ -301,6 +311,7 @@ test('activation rejects foreign, stale, incomplete or ambiguous evidence for an
     [f => { f.pr.statusCheckRollup[0].detailsUrl = f.failed.html_url + '0'; }, /open-or-failed-pr-check/],
     [f => { f.pr.statusCheckRollup[0].detailsUrl = undefined; }, /open-or-failed-pr-check/],
     [f => { f.old.status = 'in_progress'; }, /open-or-failed-pr-check/],
+    [f => { delete f.old.updated_at; }, /open-or-failed-pr-check/],
     [f => { f.failed.run_attempt = 1; }, /canonical-ci-job-identity/],
     [f => { f.failed.completed_at = f.latest.created_at; }, /open-or-failed-pr-check/],
     [f => { f.failed.name = 'Foreign check'; f.pr.statusCheckRollup[0].name = f.failed.name; }, /open-or-failed-pr-check/],

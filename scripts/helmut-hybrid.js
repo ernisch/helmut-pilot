@@ -424,6 +424,11 @@ function verifyActivationChecks(pr, list, getJobs) {
   must(runs.every(run => run === latest || Date.parse(run.created_at) < Date.parse(latest.created_at)),
     'canonical-ci-run-order');
   must(latest.status === 'completed' && latest.conclusion === 'success', 'canonical-ci-run-required');
+  // An older run number can have a newer attempt while the PR rollup is stale.
+  must(runs.every(run => run.status === 'completed' && typeof run.conclusion === 'string' &&
+    run.conclusion.length > 0 && (run.conclusion === 'success' ||
+      (Number.isFinite(Date.parse(run.updated_at)) &&
+        Date.parse(run.updated_at) < Date.parse(latest.created_at)))), 'open-or-failed-pr-check');
 
   const checks = pr.statusCheckRollup;
   must(Array.isArray(checks), 'canonical-ci-check-rollup-required');
@@ -451,8 +456,8 @@ function verifyActivationChecks(pr, list, getJobs) {
 
   const previousJobs = new Map();
   for (const check of checks) {
-    if (check.state === 'SUCCESS' || (check.status === 'COMPLETED' && good.has(check.conclusion?.toLowerCase()))) continue;
-    must(check.status === 'COMPLETED' && check.conclusion === 'FAILURE' && successful(check.name),
+    if (check.state ? check.state === 'SUCCESS' : check.status === 'COMPLETED' && good.has(check.conclusion?.toLowerCase())) continue;
+    must(!check.state && check.status === 'COMPLETED' && check.conclusion === 'FAILURE' && successful(check.name),
       'open-or-failed-pr-check');
     const old = runs.find(run => run !== latest && check.detailsUrl?.startsWith(
       `https://github.com/${GITHUB_REPO}/actions/runs/${run.id}/job/`));
