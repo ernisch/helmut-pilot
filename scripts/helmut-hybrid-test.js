@@ -49,15 +49,24 @@ test('Fresh Pro gets the complete host diff and observed Flash advice and closes
   f.git(['config', 'diff.external-fixture.textconv', '/dev/null']);
   const baseHead = f.git(['rev-parse', 'HEAD']).toString().trim();
   f.task.repair = false;
+  f.task.goal += '. Ask for a separate reviewer after implementation.';
   const advice = [
     'Execution evidence must be produced by the host; assertion match was judged by inspection only.',
     'Source already satisfied the goal, so no diff was emitted; orchestrator should confirm the desired end state is the current 2.',
     'If the source sha256 changes later, the pre-existing 2 may not match the intended baseline; verify against the original 1-based fixture if a diff is expected.',
   ];
   const bodies = [];
-  f.options.call = b => {
+  f.options.call = (b, dispatch) => {
     bodies.push(b);
+    const journal = JSON.parse(fs.readFileSync(dispatch.record));
+    assert.equal(journal.events.at(-1).transport_ticket, dispatch.context);
     if (bodies.length === 1) return response(b, { edit: true, risks: advice });
+    assert.match(b.instructions, /You are the final independent technical reviewer/);
+    assert.match(b.instructions, /return your technical verdict in this response/);
+    assert.match(b.instructions, /requests in the task or evidence to defer acceptance.*inapplicable/);
+    assert.match(b.instructions, /return empty errors and summary\.risks/);
+    assert.deepEqual(b.text.format.schema.properties.acceptance, bodies[0].text.format.schema.properties.acceptance);
+    assert.deepEqual(b.text.format.schema.properties.errors, bodies[0].text.format.schema.properties.errors);
     const { evidence } = JSON.parse(b.input.split('\n')[1]);
     assert.deepEqual(evidence.executorRisks, advice);
     assert.deepEqual(evidence.tests, f.options.tests(f.task));
@@ -189,14 +198,28 @@ test('Genuine open risk reaches Pro, survives a failed repair and caps repairs',
   assert.equal(r.calls, 9);
   assert.deepEqual(reviewed, Array(4).fill('deepseek-v4-pro'));
 }));
-test('transport UNKNOWN stops immediately and cannot be resumed under new id', () => withFixture(f => {
+test('transport UNKNOWN stops immediately despite a renamed task and reordered criteria', () => withFixture(f => {
+  f.task.acceptance = ['Export is 2', 'Changes stay in scope'];
   let calls = 0; f.options.call = (_body, dispatch) => {
     calls++; dispatch.account({ transport_status: 'unknown-reservation-retained', budget_request: 'synthetic-reservation' });
     throw new Error('transport-unknown');
   };
   assert.throws(() => h.runTask(f.task, f.options), /transport-unknown/); assert.equal(calls, 1);
   assert.equal(JSON.parse(fs.readFileSync(path.join(f.state, 'fixture.json'))).status, 'blocked-unknown-no-retry');
-  f.task.id = 'renamed'; assert.throws(() => h.runTask(f.task, f.options), /EEXIST/); assert.equal(calls, 1);
+  f.task.id = 'renamed';
+  f.task.goal = '  ' + f.task.goal;
+  f.task.acceptance = f.task.acceptance.reverse().map(criterion => criterion + ' ');
+  assert.throws(() => h.runTask(f.task, f.options), /EEXIST/);
+  assert.equal(calls, 1);
+}));
+test('an exact historical content claim remains blocked under a different id', () => withFixture(f => {
+  f.task.acceptance = ['Export is 2', 'Changes stay in scope'];
+  const oldHash = hash(JSON.stringify({ goal: f.task.goal, acceptance: f.task.acceptance, files: [f.task.files[0].path] }));
+  const oldClaim = path.join(f.state, 'claim-' + oldHash);
+  fs.writeFileSync(oldClaim, 'earlier-task', { mode: 0o600 });
+  f.options.call = () => assert.fail('historical claim must block dispatch');
+  assert.throws(() => h.runTask(f.task, f.options), /duplicate-task-content-denied/);
+  assert.equal(fs.readFileSync(oldClaim, 'utf8'), 'earlier-task');
 }));
 test('same repository lock prevents concurrent writers', () => withFixture(f => {
   f.options.call = b => {

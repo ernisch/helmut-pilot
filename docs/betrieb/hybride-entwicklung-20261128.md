@@ -173,8 +173,10 @@ Erstimplementierung plus maximal zwei Flash-Reparaturen, danach maximal zwei
 Pro-Reparaturen; bei komplexem Pro-Start Erstimplementierung plus zwei Reparaturen.
 Bei gruenem Ausfuehrerstatus, gruenen Kriterien und Hosttests sowie leeren
 `errors` geht die Fassung direkt in einen neuen Pro-Abnahmekontext. Dieser
-prueft die Ausfuehrerhinweise, Hostquittungen und gegebenenfalls die offenen
-Befunde der vorigen Abnahme eigenstaendig. Solche Befunde bleiben auch fuer
+verantwortet die abschliessende technische Abnahme selbst und gibt sein Urteil
+in derselben Antwort ab. Hinweise im Auftrag auf eine spaetere Pruefung
+aendern diese Rolle nicht. Er prueft Ausfuehrerhinweise, Hostquittungen und
+offene Befunde der vorigen Abnahme eigenstaendig. Solche Befunde bleiben auch fuer
 jeden weiteren Reparatur-Ausfuehrer sichtbar. Geloeste Befunde und allgemeine
 Hinweise verhindern die Abnahme nicht. Abgelehnte Abnahme verbraucht den
 verbleibenden Reparaturpfad. Nach erschoepftem Pfad endet die Aufgabe mit
@@ -183,14 +185,21 @@ Technische Fehler, Timeouts und UNKNOWN stoppen sofort. Ein geschlossenes
 `run`-Ergebnis ohne Abnahme gibt die Aufgabenquittung aus und beendet den
 Prozess mit einem Fehlercode.
 
-Globale Lease und persistente ID-/Inhaltsbindung sperren doppelte Auftraege und
-widerspruechliche Routerarbeit. Nicht teilnehmende Sprints muss der Orchestrator
-weiterhin pruefen. Ein semantisch neu formulierter Auftrag ist keine technische
-Moeglichkeit, eine verbrauchte Reparaturfreigabe wiederzuverwenden.
+Globale Lease, Auftrags-ID und persistente Inhaltsbindung sperren doppelte
+Auftraege und widerspruechliche Routerarbeit. Fuer neue Sperreintraege zaehlen
+Ziel, Kriterien und Dateipfade. Kriterienreihenfolge und aeussere Leerzeichen
+in Ziel oder Kriterien aendern die Bindung nicht. Historische Sperreintraege
+bleiben mit ihrem urspruenglichen Hash erhalten. Nicht teilnehmende Sprints und
+inhaltlich umformulierte Auftraege muss der Orchestrator weiterhin abgleichen.
+Eine Umformulierung darf verbrauchte Reparaturfreigaben nicht erneut eroeffnen.
 
 Einmalige Dispatchtickets binden Provideraufrufe an laufende Aufgabe, aktuellen
-Orchestrator, Requesthash und Modusgeneration. Helfer sehen weder Tickets noch
-Aufgabenablage. Quelldrift, Aenderungen ausserhalb der Schreibziele, Index-/HEAD-
+Orchestrator, Requesthash und Modusgeneration. Die Aufgabenakte speichert
+`transport_ticket` vor dem Aufruf. Damit ist die lokale Quittung
+`transport-<transport_ticket>.json` auch nach einem Prozessabbruch zuordenbar.
+Fehlende Quittungen beweisen keinen auf Anbieterseite ungesendeten Auftrag.
+Helfer sehen weder Tickets noch Aufgabenablage. Quelldrift, Aenderungen
+ausserhalb der Schreibziele, Index-/HEAD-
 Aenderungen und neue/ignorierte Dateien sperren die Abnahme. Der neue Pro-Kontext
 bekommt finale Quellen, unveraenderte Tests und echte Hostquittungen. Der Host
 gleicht alle Ausgangsquellen und Tests vor dem Versand bytegenau mit dem
