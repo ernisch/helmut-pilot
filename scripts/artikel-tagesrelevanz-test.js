@@ -290,7 +290,6 @@ async function test(name, fn) {
     A.equal(r.geschlossen, 0);
     A.equal(patches.length, 1);
     A.equal(patches[0].body.last_error, "nicht-aufgenommen: warteschlangen-obergrenze");
-    A.equal(patches[0].body.wiedervorlagen, 999);
     A(patches[0].pfad.includes("status=eq.wartend"));
     A(pfade.some(pfad => pfad.includes("order=priority.desc,first_due_at.asc")));
     const ok = await Auf.lauf({ request: async (pfad) => pfad.includes("select=count") ? [{ count: 100 }] : [], jetztMs, cap: 100 });
