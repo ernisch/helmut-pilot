@@ -130,13 +130,40 @@ Grund wie beim Bundestag. Reihenfolge: Berlin/Brandenburg zuerst.
 3. **Gelddeckel** fuer mehr Profile (spaeter, erst nach Messung mit 1 Profil).
 4. **Landtag:** Start mit Berlin/Brandenburg?
 
-## 10 · Arbeitsplan 30.11. 06:00 (Reihenfolge)
+## 10 · Arbeitsplan 30.11. 11:00 (off-peak), geaenderte Reihenfolge
 
-1. Themenabgleich aus Titel/Auszug + Test an echten Schlagzeilen.
-2. Gratis-Vorfilter vor der bezahlten Auswertung.
-3. Artikeltext fuer die wichtigsten Treffer (nach Entscheidung 1).
+**Simulation 29.11. (nur lesend, echte 295 KOs, echter Motor):** Der geplante
+Themenabgleich aus dem Titel allein verschiebt nur **8 zusaetzliche Karten** in
+"Beobachten" (vorher 1, nachher 9; "Sofort reagieren" bleibt 0). Er ist richtig, aber
+**nicht der Hebel**. Deshalb neue Reihenfolge:
+
+1. **Volltext der wichtigsten Artikel** (Entscheidung: 16 -> ca. 50/Tag). Erwartung:
+   echte Parteien/Ausschuesse/Politikfelder -> Abgleich greift.
+2. **Parlamentarischer Kalender** (Ausschuss-Tagesordnungen/Termine) -> Fristen und
+   Verfahrensstand -> "Sofort reagieren" und Buero.
+3. Themenabgleich aus Titel/Auszug als Ergaenzung.
 4. Nicht-politische Feeds aussortieren.
-5. Parlamentarischer Kalender (Tagesordnungen/Termine).
-6. 06:45: Briefing pruefen (Lage, Karten, Buero) und Zahlen dokumentieren.
+5. Produktregel bestaetigen: "Heute relevant" (auch ohne Frist) als eigene Ebene.
+6. 06:45 (01.12.): Briefing pruefen (Lage, Karten, Buero) und Zahlen dokumentieren.
 
 Nichts davon laeuft ohne gruene Pflicht-CI, unabhaengige Pruefung und Beleg.
+
+## 11 · Simulation Themenabgleich (29.11.2026, rein lesend)
+
+| Bewertung | heute | mit Themenabgleich aus Titel |
+|---|---|---|
+| Sofort reagieren | 0 | 0 |
+| Beobachten | 1 | 9 |
+| Ignorieren | 170 | 171 |
+
+Grundlage: 295 KOs der letzten 3 Tage, Profil `cem-ince`, echter `decisions`-Motor.
+Skript nicht im Git (nur Analyse). Ergebnis: Titelthemen allein reichen nicht; ohne
+Volltext und Kalender bleibt die Lage duenn.
+
+## 12 · Profilwirkung (belegt)
+
+Das Profil wirkt: Die Quellen werden aus ihm gebaut (`cem-ince-news-ausschuss-themen`,
+`-ministerien`, `-fraktion-partei`, `-themen-medien`, `-region`), der Abgleich nutzt
+Partei/Ausschuesse/Wahlkreis/Themen, der Radar nutzt Partei/Fraktion. Sichtbar fehlt nur
+der Input: keine erkannten Akteure (`mentions: 0`) und kein Kalender. Das ist kein
+Profilfehler.
