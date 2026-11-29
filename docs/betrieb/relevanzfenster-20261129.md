@@ -1,8 +1,8 @@
 # Tagesarbeit vor Rückstand und Relevanzfenster — 29.11.2026
 
-Alle Zeiten in Berliner Zeit. Rein lesende Bestandsaufnahme; die Umsetzung ist Code
-in `main` (PR #1393, #1394). Es wurden keine Produktionsdaten und keine Secrets
-verändert; keine Modellaufrufe ausgelöst.
+Alle Zeiten in Berliner Zeit. Rein lesende Bestandsaufnahme; die Umsetzung liegt in den
+PRs #1393 und #1394 (nach dem Merge in `main`). Es wurden keine Produktionsdaten und
+keine Secrets verändert; keine Modellaufrufe ausgelöst.
 
 ## Befund
 
@@ -37,6 +37,8 @@ unberührt. Aufgeteilte Sammelaufträge erben die Elternpriorität. Damit gilt
 **PR #1394 — Relevanzfenster.** Das Fenster entscheidet an zwei Stellen:
 
 - Einreihung: Quellenklasse über `amtlicheMorgenPrioritaet` (14 Tage) bzw. 72 Stunden.
+  DIP gilt auch im mandatsbezogenen Einzelabruf (`crawlMethod`/`id` `dip`) als amtlich
+  (14 Tage); sonst würden belegte Nachbardrucksachen als Tagesnachricht gefiltert.
 - Auswertung: `relevanzAbschluss` prüft vor jeder Budgetreservierung. Bestätigt zu
   alte Aufträge enden als `nicht-mehr-relevant` ohne Modellaufruf und ohne
   Reservierung. Unbestätigte Publikationsdaten schließen nichts. Legacy-Bündel ohne
@@ -59,6 +61,9 @@ unberührt. Aufgeteilte Sammelaufträge erben die Elternpriorität. Damit gilt
 - `scripts/quellen-inhaltsversorgung-queue-test.js`: 34/34.
 - `scripts/worker-mandatsphase-test.js`: 14/14.
 - `scripts/quellen-pflichtanalyse-20261126-test.js`: 20/20.
+- `scripts/dip-einzelartikel-isolation-test.js`: 9/9.
+- `scripts/verarbeitungskern-artikel-test.js`: 22/22, `artikel-abseits-test.js`: 8/8,
+  `quellen-stoerfall-morgen-test.js`: 12/12.
 - Unabhängige Prüfung beider PRs: erst Änderung nötig (45 lag im Pflichtbereich,
   amtlich 50 wäre überholt, Handlerpfad ungetestet, Doku zu pauschal), danach
   abgenommen.
