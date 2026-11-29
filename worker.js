@@ -104,7 +104,16 @@ async function fuehreQuellenfensterAus(lauf, log) {
 async function raeumeAuf(log) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
   try {
-    const ergebnis = await relevanzAufraeumen.lauf({ request: supabaseRequest, limit: 200 });
+    // Profilkennungen fuer die Google-News-Themenseiten (`<profil>-news...`). Sie stehen
+    // nicht im statischen Katalog und waeren sonst 14 Tage "amtlich". Fehlt die Liste,
+    // bleibt es bei der konservativen Regel — geschlossen wird dann nichts vorzeitig.
+    let profilIds = [];
+    try {
+      const profile = await listFullProfiles();
+      profilIds = (Array.isArray(profile) ? profile : [])
+        .map(p => p && p.id).filter(id => typeof id === "string" && id);
+    } catch { /* konservative 14-Tage-Regel gilt weiter */ }
+    const ergebnis = await relevanzAufraeumen.lauf({ request: supabaseRequest, limit: 200, profilIds });
     if (ergebnis.geschlossen > 0 || ergebnis.obergrenzeGeschlossen > 0) {
       log(JSON.stringify({ dienst: "quellenworker", ereignis: "relevanz-aufraeumen",
         geprueft: ergebnis.geprueft, geschlossen: ergebnis.geschlossen,
