@@ -1,17 +1,19 @@
 # Kein Stau: Schutzmechanismen der Warteschlange — 29.11.2026
 
-Alle Zeiten in Berliner Zeit. Umsetzung in `main` (PR #1393 bis #1399).
+Alle Zeiten in Berliner Zeit. Umsetzung in `main` (PR #1393, #1394, #1397, #1398, #1399).
 Keine Production-Daten von Hand geändert; die Aufräum- und Kappungsläufe macht der
 Worker selbst, ohne Modellaufruf und ohne Budgetreservierung.
 
-## Ausgangslage
+## Ausgangslage (vor der Umsetzung)
 
-- 2.085 wartende Auswertungen, davon 881 älter als 3 Tage.
+- 2.085 wartende Auswertungen, davon 881 älter als 3 Tage (rein lesende Abfrage,
+  29.11. gegen 17:00).
 - Der Claim las `priority asc, due_at asc`: frische Artikel und Rückstand hatten beide
   Priorität 80, also wurde der **älteste** Stapel zuerst gelesen.
 - Artikel waren dadurch 1–3 Tage alt; Verlage hatten Überschriften/Inhalte geändert;
   die Auswertung endete terminal (`artikel-eingangsfehler: quellenstand-nicht-bestaetigt`).
-- Zulauf ~280–330/Tag (Spitze 1.277 am 27.11.), Auswertung ~250–350/Tag bei 1 USD.
+- Zulauf 283–355 neue Artikel/Tag in den letzten Tagen (Spitze 1.277 am 27.11.),
+  Auswertung 250–350/Tag bei 1 USD Tagesgrenze.
 
 ## Fünf Mechanismen
 
@@ -32,16 +34,32 @@ Worker selbst, ohne Modellaufruf und ohne Budgetreservierung.
    selben Tag; ohne Text ≥ 0,95; ohne Datum keine Zusammenfassung. Amtliche Quellen sind
    ausgenommen. Ergebniszähler `zusammengefasst`, kein Fehlerzähler.
 
-## Gemessene Wirkung (29.11., nach Aufräumlauf, vor Obergrenze)
+## Gemessene Wirkung (29.11.)
 
-| Kennzahl | vorher | nachher |
+Zwei Snapshots derselben rein lesenden Abfrage sowie die Tagesbilanz:
+
+| Messung | 17:00 | 19:36 |
 | --- | ---: | ---: |
 | Wartend | 2.085 | 1.864 |
 | Älter als 3 Tage | 881 | 698 |
 | Älter als 14 Tage | 0 | 0 |
-| Als nicht-mehr-relevant geschlossen | – | 220 |
-| Auswertungen heute | – | 274 (bei 355 neuen Artikeln) |
-| Kosten je Artikel | – | 0,29 Cent |
+
+Tagesbilanz bis 19:36 (Zeitraum ab 00:00, nicht identisch mit dem Snapshot-Fenster):
+
+| Kennzahl | Wert |
+| --- | ---: |
+| Als nicht-mehr-relevant geschlossen | 220 |
+| Ausgewertet | 274 |
+| Neue Artikel | 355 |
+| Kosten | 0,79 USD (113 Aufrufe) |
+| Kosten je Artikel | 0,29 Cent |
+
+**Warum 220 geschlossene Aufträge nicht 1:1 als Minus in „älter als 3 Tage" erscheinen:**
+Die 220 sind die Tagesbilanz ab Mitternacht (der Aufräumlauf lief schon vor dem ersten
+Snapshot), und zwischen den Snapshots kamen neue Artikel hinzu. Die beiden Snapshots sind
+Punkte einer laufenden Bewegung, keine abgeschlossene Vorher/Nachher-Messung. Die
+belastbare Aussage ist: die Gesamtschlange fiel um 221, die Gruppe der über 3 Tage alten
+Aufträge um 183, und es wurden 220 Aufträge ohne Modellkosten geschlossen.
 
 ## Grenzen (bewusst, ehrlich)
 
