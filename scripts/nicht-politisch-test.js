@@ -10,7 +10,7 @@ test("Stellenanzeigen werden erkannt", () => {
     "Jobangebot: Pflegefachkraft (m/w/d) für Ambulante Dienste",
     "Assistenz (m/w/d) der Bereichsleitung",
     "Stellenanzeige: Referent Politik (w/m/x)",
-    "Wir suchen eine Referentin für Sozialpolitik (m/w/d)",
+    "Zur Verstärkung unseres Teams suchen wir eine Referentin für Sozialpolitik",
     "Karriere: Jetzt bewerben im Bundestagsbüro",
     "Pflegefachkraft m/w/d - Neue Park-Oase"
   ]) assert.equal(N.istNichtPolitisch({ title }), true, title);
@@ -19,6 +19,8 @@ test("Stellenanzeigen werden erkannt", () => {
 test("Politische Meldungen bleiben politisch – auch mit Anzeigenwort", () => {
   for (const title of [
     "Mindestlohn: Wir suchen neue Regeln für Leiharbeit",
+    "Koalition: Wir suchen einen Kompromiss beim Haushalt",
+    "Wohnungsbau: Wir suchen eine Lösung für Mieten",
     "Bundestag beschließt Stellenplan für die Verwaltung",
     "Fachkräftemangel: Regierung plant neue Ausbildungsoffensive",
     "Arbeitsmarkt: Arbeitslosigkeit sinkt im November",
