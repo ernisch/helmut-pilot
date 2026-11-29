@@ -58,7 +58,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur neun offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur zehn offene Gruppen.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -231,6 +231,7 @@ async function test(name, fn) {
     const calls = [];
     const request = async (pfad, opts = {}) => {
       calls.push({ pfad, method: opts.method || "GET", body: opts.body });
+      if (pfad.includes("select=count")) return [{ count: 2 }];
       if (pfad.startsWith("/rest/v1/helmut_jobs?select=")) {
         const m = pfad.match(/limit=(\d+)/), n = m ? Number(m[1]) : jobs.length;
         return jobs.slice(0, n);
@@ -261,9 +262,41 @@ async function test(name, fn) {
     A.equal(JSON.parse(patch.body).last_error, "nicht-mehr-relevant: ausserhalb-des-relevanzfensters");
     A(calls.some(c => c.pfad.includes("limit=200")));
     A.equal(calls.filter(c => c.pfad.startsWith("/rest/v1/raw_documents")).length, 2);
-    A.equal((await Auf.lauf({ request: async () => [], jetztMs })).geschlossen, 0);
+    A.equal((await Auf.lauf({ request: async (pfad) => pfad.includes("select=count") ? [{ count: 0 }] : [], jetztMs })).geschlossen, 0);
     await A.rejects(Auf.lauf({ request: null }), /aufraeumen-anfrage-fehlt/);
   });
-  A.equal(count, nurOffene ? 9 : 12);
+  await test("Aufnahme-Obergrenze schliesst die aeltesten unwichtigsten Auftraege", async () => {
+    const Auf = require("../lib/helmut/relevanz-aufraeumen");
+    const jetztMs = Date.parse("2026-11-29T12:00:00Z");
+    const patches = [], pfade = [];
+    const request = async (pfad, opts = {}) => {
+      pfade.push(pfad);
+      if (pfad.includes("select=count")) return [{ count: 300 }];
+      if (pfad.includes("order=priority.desc")) return Array.from({ length: 50 }, (_, i) => ({ id: "alt-" + i }));
+      // Ein frischer Auftrag, der NICHT abgelaufen ist: die Obergrenze muss trotzdem laufen.
+      if (pfad.startsWith("/rest/v1/helmut_jobs?select=id,priority")) return [
+        { id: "j-frisch", priority: 60, first_due_at: "2026-11-29T00:00:00Z", payload: { dokumentIds: ["rd-neu"] } }];
+      if (pfad.startsWith("/rest/v1/raw_documents")) return [{ id: "rd-neu", source_id: "dgb" }];
+      if (opts.method === "PATCH") {
+        patches.push({ pfad, body: JSON.parse(opts.body) });
+        const ids = (pfad.match(/id=in\.\((.*?)\)/) || ["", ""])[1].split(",").map(x => x.replace(/"/g, ""));
+        return ids.map(id => ({ id }));
+      }
+      return [];
+    };
+    const r = await Auf.lauf({ request, jetztMs, limit: 50, cap: 100 });
+    A.equal(r.wartend, 300);
+    A.equal(r.obergrenzeGeschlossen, 50);
+    A.equal(r.geschlossen, 0);
+    A.equal(patches.length, 1);
+    A.equal(patches[0].body.last_error, "nicht-aufgenommen: warteschlangen-obergrenze");
+    A(patches[0].pfad.includes("status=eq.wartend"));
+    A(pfade.some(pfad => pfad.includes("order=priority.desc,first_due_at.asc")));
+    const ok = await Auf.lauf({ request: async (pfad) => pfad.includes("select=count") ? [{ count: 100 }] : [], jetztMs, cap: 100 });
+    A.equal(ok.obergrenzeGeschlossen, 0);
+    await A.rejects(Auf.lauf({ request: async (pfad) => pfad.includes("select=count") ? [] : [], jetztMs }),
+      /aufraeumen-zaehlung-unlesbar/);
+  });
+  A.equal(count, nurOffene ? 10 : 13);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
