@@ -43,7 +43,7 @@ def require(condition, reason):
 
 
 def git(*args):
-    return subprocess.check_output(['git', '--no-replace-objects', *args], cwd=ROOT, timeout=45)
+    return subprocess.check_output(['git', '--no-optional-locks', '--no-replace-objects', *args], cwd=ROOT, timeout=45)
 
 
 def sha(data):
@@ -97,10 +97,22 @@ def read_json(path):
 
 
 def check_worktrees(names):
+    common = Path(os.fsdecode(git('rev-parse', '--path-format=absolute', '--git-common-dir').rstrip(b'\n')))
+    registered = {common.parent.resolve(): common}
+    for pointer in (common / 'worktrees').glob('*/gitdir'):
+        backlink = Path(os.fsdecode(pointer.read_bytes().rstrip(b'\n')))
+        if not backlink.is_absolute():
+            backlink = pointer.parent / backlink
+        require(backlink.name == '.git', 'ungueltiges Git-Worktree-Register')
+        registered[backlink.parent.resolve()] = pointer.parent
     for entry in git('worktree', 'list', '--porcelain', '-z').split(b'\0'):
         if entry.startswith(b'worktree '):
-            worktree = os.fsdecode(entry.removeprefix(b'worktree '))
-            changes = git('-C', worktree, 'status', '--porcelain=v1', '-z', '--ignored', '--', *names)
+            worktree = Path(os.fsdecode(entry.removeprefix(b'worktree '))).resolve()
+            require(worktree.is_dir() and worktree in registered, 'Git-Worktree nicht sicher zuordenbar')
+            # The common Git dir is authoritative even if a worktree's local backlink
+            # still points to an old repository location. No metadata is changed.
+            changes = git(f'--git-dir={registered[worktree]}', f'--work-tree={worktree}',
+                          'status', '--porcelain=v1', '-z', '--ignored', '--', *names)
             require(not changes, 'mindestens eine freigegebene Datei wird in einem Git-Worktree bearbeitet')
 
 
@@ -254,6 +266,11 @@ def deadline(*_):
 
 def flash(job, approved):
     require(approved, 'zuerst Dateien und Auftrag pruefen, danach --approved setzen')
+    with registry_lock(job / 'editor.lock'):
+        flash_closed_workspace(job)
+
+
+def flash_closed_workspace(job):
     receipt = job / 'receipt.json'
     lease = LOCAL / 'helmut-hybrid/dispatch.lock'
     with registry_lock():

@@ -116,14 +116,17 @@ Kontextdateien und die Kriterien frei. Komplexe Änderungen bleiben im
    Bindestrichen. In Zed `AUFTRAG.md` knapp mit Ziel und konkreten Kriterien
    füllen. Alle exportierten Dateien und den Auftrag auf Freigabe und bereinigte
    Inhalte prüfen. Der Inhaltsfilter ersetzt diese Prüfung nicht.
-3. Aus dem normalen macOS-Terminal im Checkout Flash einmal starten. Das
-   abgeschottete Zed-Fenster zeigt die Änderung in der Kopie. Sein Agentenpanel
-   und Netzwerk bleiben gesperrt. Der Flash-Befehl nutzt den vorhandenen
-   Schlüsselbunddienst, ohne den Schlüssel an Zed zu übergeben.
+3. Auftrag speichern und die gestartete Zed-Instanz beenden (`⌘Q`). Sobald der
+   Öffnungsbefehl zurückkehrt, im gleichen macOS-Terminal Flash einmal starten.
+   Während Flash schreibt, bleibt das Fenster gesperrt. Danach erneut öffnen,
+   um die Kopie zu sehen. Zeds Agentenpanel und Netzwerk bleiben gesperrt. Der
+   Flash-Befehl nutzt den vorhandenen Schlüsselbunddienst und gibt den Schlüssel
+   nicht an Zed weiter.
 
    ```bash
    python3 scripts/helmut-zed.py flash AUFTRAGS-ID --approved
    python3 scripts/helmut-zed.py receipt AUFTRAGS-ID
+   python3 scripts/helmut-zed.py open AUFTRAGS-ID
    ```
 
    Netzwerkziel ist ausschließlich `https://api.deepseek.com`. Der Starter
