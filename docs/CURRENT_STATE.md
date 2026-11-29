@@ -1,5 +1,7 @@
 # CURRENT STATE — Helmut
 
+**29.11. Gelddeckel (Entscheidung).** 2,00 USD je UTC-Tag, 60 USD gesamt, 300 Aufrufe/Tag. Code und Vertragsrevision vorbereitet, abgenommen und offline geprueft; **Produktionsumschaltung offen bis zum Vercel-Env-Zugang**. Bis dahin unveraendert 1 USD/30 USD/120 Aufrufe. [Beleg](betrieb/gelddeckel-20261129.md)
+
 **29.11. Kein Stau.** Neueste zuerst, Relevanzfenster 72 h/14 Tage, Aufräumlauf, harte Obergrenze 1.200, Doppelungsfilter (nur Medien). [Beleg](betrieb/warteschlange-schutz-20261129.md) · [Relevanzfenster](betrieb/relevanzfenster-20261129.md)
 
 **29.11. Produktionsaudit.** [Zwei reproduzierte Softwarefehler und Betriebsbelege](betrieb/produktionsfehler-audit-20261129.md). [28.11. Morgensimulation 6/6, Small 2GB/120](betrieb/pilot-restluecken-20261128.md) · [27.11.](betrieb/morgenreparatur-20261127.md) · [26.11.](betrieb/quellenreparatur-20261126.md).
