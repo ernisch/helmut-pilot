@@ -29,7 +29,7 @@ class TransportTest(unittest.TestCase):
             {'type': 'turn_context', 'payload': {'model': 'gpt-6.2-sol', 'effort': 'high'}},
             {'type': 'event_msg', 'payload': {'type': 'task_started'}},
         ]))
-        self.body = {'model': 'deepseek-flash', 'stream': False, 'max_output_tokens': 100,
+        self.body = {'model': 'deepseek-flash', 'stream': True, 'max_output_tokens': 100,
                      'reasoning': {'effort': 'high'}, 'input': 'synthetic development code'}
         body_json = json.dumps(self.body)
         (self.state / 'mode.json').write_text(json.dumps({'mode': 'hybrid', 'integrated_head': 'a', 'generation': 'g'}))
@@ -46,6 +46,7 @@ class TransportTest(unittest.TestCase):
             peak=lambda: False, Ledger=lambda: self.ledger, micro=lambda v: int(v * 1000000),
             utcnow=lambda: dt.datetime.now(dt.timezone.utc), day=lambda v: v.date().isoformat(),
             estimate=lambda *args: 100, cost=lambda *args: 12)
+        p.RECEIPT.clear()
         p.RECEIPT.update(status='not-dispatched', budget_request=None, cost_micro_usd=None)
 
     def tearDown(self):
@@ -59,7 +60,11 @@ class TransportTest(unittest.TestCase):
             return p.main()
 
     def test_usage_is_settled_even_when_content_is_incomplete(self):
-        result = self.invoke({'model': 'deepseek-flash', 'status': 'incomplete', 'usage': {'input_tokens': 10, 'output_tokens': 5}})
+        raw = self.event('response.incomplete', 0, response={
+            'id': 'response-001', 'status': 'incomplete', 'model': 'deepseek-flash',
+            'usage': {'input_tokens': 10, 'output_tokens': 5}})
+        result = self.invoke(failure=lambda route, token, body, progress, observe:
+                             p.read_stream(io.BytesIO(raw), body['model'], progress, observe))
         self.assertEqual(result['cost_micro_usd'], 12)
         self.assertEqual(result['budget_request'], 'reservation-id')
         self.ledger.settle.assert_called_once()
@@ -72,6 +77,149 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(p.RECEIPT['status'], 'unknown-reservation-retained')
         self.assertEqual(p.RECEIPT['budget_request'], 'reservation-id')
         self.ledger.reserve.assert_called_once()
+
+    @staticmethod
+    def event(name, sequence, **fields):
+        return (f'event: {name}\ndata: ' + json.dumps({'type': name, 'sequence_number': sequence, **fields}) + '\n\n').encode()
+
+    def test_slow_stream_settles_after_semantic_progress(self):
+        created = self.event('response.created', 0, response={
+            'id': 'response-001', 'status': 'in_progress', 'model': 'deepseek-flash'})
+        partial = self.event('response.output_text.delta', 1, delta='synthetic content')
+        final = self.event('response.completed', 2, response={
+            'id': 'response-001', 'status': 'completed', 'model': 'deepseek-flash',
+            'usage': {'input_tokens': 10, 'output_tokens': 5}})
+        clock = [0]
+
+        def reply(route, token, body, progress, observe):
+            class SlowReader(io.BytesIO):
+                def readline(self, size):
+                    line = super().readline(size)
+                    if line.startswith(b'event: response.output_text.delta'):
+                        clock[0] = 90
+                    if line.startswith(b'event: response.completed'):
+                        clock[0] = 190
+                    return line
+
+            return p.read_stream(SlowReader(created + b': keep-alive\n\n' + partial + final),
+                                 body['model'], progress, observe)
+
+        with patch.object(p.time, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(p.signal, 'setitimer') as timer:
+            result = self.invoke(failure=reply)
+        self.assertEqual(result['response_id'], 'response-001')
+        self.assertEqual(result['response_status'], 'completed')
+        self.assertEqual(result['cost_micro_usd'], 12)
+        self.assertEqual([x.args[1] for x in timer.call_args_list], [120, 120, 120, 0])
+        saved = (self.state / ('transport-' + self.ticket + '.json')).read_text()
+        self.assertNotIn('synthetic content', saved)
+        self.ledger.settle.assert_called_once()
+
+    def test_keepalive_does_not_report_semantic_progress(self):
+        progress = MagicMock()
+        with self.assertRaises(EOFError):
+            p.read_stream(io.BytesIO(b': keep-alive\n\n: another\n\n'), 'deepseek-flash', progress, MagicMock())
+        progress.assert_not_called()
+
+    def test_progress_deadline_keeps_its_absolute_cap(self):
+        clock = [0]
+        with patch.object(p.time, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(p.signal, 'setitimer') as timer:
+            deadline = p.StreamDeadline()
+            for now in (0, 90, 180, 270):
+                clock[0] = now
+                deadline.arm()
+            clock[0] = 300
+            with self.assertRaisesRegex(TimeoutError, 'stream-total-timeout'):
+                deadline.check()
+        self.assertEqual([x.args[1] for x in timer.call_args_list], [120, 120, 120, 30])
+
+    def test_only_first_bound_ack_and_nonempty_text_extend_idle_deadline(self):
+        response = {'id': 'response-001', 'status': 'in_progress', 'model': 'deepseek-flash'}
+        raw = b''.join([
+            self.event('response.created', 0, response=response),
+            self.event('response.created', 1, response=response),
+            self.event('response.output_heartbeat', 2, delta='not semantic'),
+            self.event('response.output_text.delta', 3),
+            self.event('response.reasoning_text.delta', 4, delta=''),
+        ])
+        clock = [0]
+        with patch.object(p.time, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(p.signal, 'setitimer'):
+            deadline = p.StreamDeadline()
+            deadline.arm()
+            progress = MagicMock(side_effect=deadline.arm)
+            with self.assertRaises(EOFError):
+                p.read_stream(io.BytesIO(raw), 'deepseek-flash', progress, MagicMock())
+            progress.assert_called_once()
+            clock[0] = 120
+            with self.assertRaisesRegex(TimeoutError, 'stream-idle-timeout'):
+                deadline.arm()
+
+    def test_interrupted_stream_retains_bound_response_id(self):
+        created = self.event('response.created', 0, response={
+            'id': 'response-001', 'status': 'in_progress', 'model': 'deepseek-flash'})
+        with self.assertRaises(EOFError):
+            self.invoke(failure=lambda route, token, body, progress, observe:
+                        p.read_stream(io.BytesIO(created), body['model'], progress, observe))
+        saved = json.loads((self.state / ('transport-' + self.ticket + '.json')).read_text())
+        self.assertEqual(saved['response_id'], 'response-001')
+        self.assertEqual(saved['response_status'], 'in_progress')
+        self.assertEqual(saved['transport_error'], 'EOFError')
+        self.ledger.mark_unknown.assert_called_once_with('reservation-id')
+        self.ledger.settle.assert_not_called()
+
+    def test_terminal_id_and_model_must_match(self):
+        created = self.event('response.created', 0, response={
+            'id': 'response-001', 'status': 'in_progress', 'model': 'deepseek-flash'})
+        for resp_id, model in [('another', 'deepseek-flash'), ('response-001', 'deepseek-v4-pro')]:
+            final = self.event('response.completed', 1, response={
+                'id': resp_id, 'status': 'completed', 'model': model})
+            with self.assertRaisesRegex(ValueError, 'stream-response-binding-invalid'):
+                p.read_stream(io.BytesIO(created + final), 'deepseek-flash', MagicMock(), MagicMock())
+
+    def test_alarm_during_receipt_write_retains_id_and_unknown_reservation(self):
+        created = self.event('response.created', 0, response={
+            'id': 'response-001', 'status': 'in_progress', 'model': 'deepseek-flash'})
+        dump = p.json.dump
+        calls = []
+
+        def interrupted_dump(*args):
+            calls.append(None)
+            if len(calls) == 2:
+                raise TimeoutError('stream-idle-timeout')
+            return dump(*args)
+
+        with patch.object(p.json, 'dump', side_effect=interrupted_dump), \
+             self.assertRaisesRegex(TimeoutError, 'stream-idle-timeout'):
+            self.invoke(failure=lambda route, token, body, progress, observe:
+                        p.read_stream(io.BytesIO(created), body['model'], progress, observe))
+        saved = json.loads((self.state / ('transport-' + self.ticket + '.json')).read_text())
+        self.assertEqual(saved['response_id'], 'response-001')
+        self.assertEqual(saved['transport_error'], 'stream-idle-timeout')
+        self.assertEqual(list(self.state.glob('*.tmp')), [])
+        self.ledger.mark_unknown.assert_called_once_with('reservation-id')
+
+    def test_failed_terminal_event_settles_with_usage(self):
+        raw = self.event('response.failed', 0, response={
+            'id': 'response-001', 'status': 'failed', 'model': 'deepseek-flash',
+            'usage': {'input_tokens': 10, 'output_tokens': 5}})
+        result = self.invoke(failure=lambda route, token, body, progress, observe:
+                             p.read_stream(io.BytesIO(raw), body['model'], progress, observe))
+        self.assertEqual(result['response_status'], 'failed')
+        self.assertEqual(result['cost_micro_usd'], 12)
+        self.ledger.settle.assert_called_once()
+
+    def test_terminal_event_without_usable_usage_keeps_reservation(self):
+        raw = self.event('response.failed', 0, response={
+            'id': 'response-001', 'status': 'failed', 'model': 'deepseek-flash', 'usage': None})
+        self.runtime.cost = MagicMock(side_effect=ValueError('unusable usage'))
+        with self.assertRaisesRegex(ValueError, 'unusable usage'):
+            self.invoke(failure=lambda route, token, body, progress, observe:
+                        p.read_stream(io.BytesIO(raw), body['model'], progress, observe))
+        self.assertEqual(p.RECEIPT['response_status'], 'failed')
+        self.ledger.mark_unknown.assert_called_once_with('reservation-id')
+        self.ledger.settle.assert_not_called()
 
     def test_direct_call_without_ticket_cannot_dispatch(self):
         self.ticket_path.unlink()

@@ -203,7 +203,14 @@ Kosten und ID des bestehenden Kostenbuchs. Reserviert wird vor Versand; bekannte
 Kosten werden vor Inhaltsauswertung quittiert. Bei unklarem Ausgang bleibt die
 Reservierung gebunden, ohne Wiederholung. Alte Tages-/Laufgrenzen, Warnungen und
 Peak-Sperre bleiben erhalten. Es gibt keine automatische Budget-/Tokenverdopplung.
-Eine neue Inferenz hat maximal 32.768 Ausgabetokens und einen festen Timeout.
+Eine neue Inferenz hat maximal 32.768 Ausgabetokens. Der Responses-Transport
+liest Ereignisse fortlaufend und quittiert die Antwort-ID und ihren Status lokal.
+Die Inferenz hört nach 120 Sekunden ohne fachlichen Fortschritt oder spätestens
+nach 300 Sekunden auf. Verbindungszeichen verlängern die Frist nicht. Abschluss,
+unvollständige Antwort und Anbieterfehler werden über das jeweilige Endereignis
+zugeordnet. Abgerechnet werden ausschließlich bestätigte Nutzungsdaten. Bei
+einem Abbruch vor der Endquittung steht die zuletzt bestätigte Antwort-ID in der
+privaten Transportakte, sofern der Anbieter sie bereits geliefert hat.
 
 Der `usage`-Checkpoint ordnet beobachtete Tokenzaehler-Inkremente der angegebenen
 Aufgabe und dem tatsaechlichen Modell zu; wiederholte Zaehler werden nicht doppelt
