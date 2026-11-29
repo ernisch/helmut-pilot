@@ -24,15 +24,21 @@ function attrappe(mode){
       }
       const filter=new URL(url,"http://local").searchParams.get("id");
       if(filter?.startsWith("eq.")){const row=rows.get(filter.slice(3));return row?[row]:[];}
+      if(mode==="canonical-521")throw Error("Supabase storage failed (521): payload-ungueltig");
       return [...rows.values()].filter(r=>filter?.includes(r.id)&&(mode!=="missing"||r.id!==badId));
     }
     if(url.startsWith("/rest/v1/helmut_store")){
       if(method==="POST"){
         const row=JSON.parse(opts.body);
+        if(mode==="archive-521"&&row.data.dokument.id===badId)throw Error("Supabase storage failed (521): gateway");
         if(mode==="archive"&&row.data.dokument.id===badId)throw Error("ein Archivfehler");
-        archive.set(row.id,row);return [{id:row.id}];
+        archive.set(row.id,row);
+        if(mode==="archive-lost-ack"&&row.data.dokument.id===badId)throw Error("Supabase storage failed (521): gateway");
+        return [{id:row.id}];
       }
-      const id=new URL(url,"http://local").searchParams.get("id").slice(3);return archive.has(id)?[archive.get(id)]:[];
+      const id=new URL(url,"http://local").searchParams.get("id").slice(3);
+      if(mode==="archive-read-timeout"&&id.includes(badId.slice(3)))throw Error("Supabase storage timed out after 3000ms: /rest/v1/helmut_store");
+      return archive.has(id)?[archive.get(id)]:[];
     }
     if(url.startsWith("/rest/v1/document_findings")){
       const batch=JSON.parse(opts.body);
@@ -52,6 +58,17 @@ function attrappe(mode){
 }
 async function scenario(mode){
   if (mode === "hib") return pruefeHibFund();
+  if (["archive-521", "archive-read-timeout", "canonical-521"].includes(mode)) return pruefeArchivTransport(mode);
+  if (mode === "archive-lost-ack") {
+    const { persist, calls } = attrappe(mode);
+    const result = await persist(items);
+    A.equal(result.ok, true);
+    A.equal(result.transportOffen, 0);
+    A.equal(result.artikelFehler.length, 0);
+    A.deepEqual(Array.from(result.bestaetigteIds), [badId, goodId]);
+    A.equal(calls.filter(([url, method]) => url === "/rest/v1/helmut_store?select=id" && method === "POST").length, 2);
+    return;
+  }
   const {persist,rows,archive,calls,findings}=attrappe(mode);
   const result=await persist(items);
   A.equal(result.ok,false);A.deepEqual(Array.from(result.bestaetigteIds),[goodId]);
@@ -81,6 +98,33 @@ async function scenario(mode){
     const write=calls.findIndex(([url,method])=>url.includes("raw_documents")&&method==="POST");
     const next=calls[write+1];A.equal(next[1],"GET");A.match(next[0],/id=eq./);
   }
+}
+async function pruefeArchivTransport(mode) {
+  const { persist, archive, findings, calls } = attrappe(mode);
+  const P = req("./scalable-pipeline"), children = [];
+  await A.rejects(P.HANDLER.source_fetch({ id: "synthetischer-quellenjob", freshnessWindow: "2026-11-13T00Z",
+    payload: { quelle: { id: "quelle-test" } } }, {
+    env: { HELMUT_SCALABLE_PIPELINE: "on" }, now: () => Date.parse("2026-11-13T04:00:00Z"),
+    klassen: { belege: async () => ({ erlaubt: true, slot: "synthetisch" }), gebeFrei: async () => {} },
+    hardeningConfig: () => ({ enabled: false }), crawlAllSources: async () => ({ rawItems: items, results: [{ ok: true }] }),
+    ladeRohdokumentStaende: async (ids, staende) => [...archive.values()].map(r => r.data)
+      .filter(r => ids.includes(r.dokument.id) && staende[r.dokument.id] === r.quellenHash).map(r => r.dokument),
+    persistRohdokumente: persist, enqueue: async job => {
+      children.push(job); return { verfuegbar: true, id: "synthetisches-kind", neu: true };
+    }
+  }), { message: "rohbestand-transport-nicht-bestaetigt" });
+  A.equal(P.istEndgueltig("rohbestand-transport-nicht-bestaetigt"), false);
+  if (mode === "canonical-521") {
+    A.deepEqual(children, []);
+    A.deepEqual(findings, []);
+    return;
+  }
+  A.equal(children.length, 1);
+  A.deepEqual(children[0].payload.dokumentIds, [goodId]);
+  A.equal(children[0].payload.artikelFehler, undefined);
+  A.deepEqual(findings.map(row => row.raw_document_id), [goodId]);
+  const badArchiveReads = calls.filter(([url]) => url.startsWith("/rest/v1/helmut_store?id=eq.") && url.includes(badId.slice(3)));
+  A.equal(badArchiveReads.length, mode === "archive-521" ? 2 : 1);
 }
 async function pruefeHibFund() {
   const { persist, rows, archive, request } = attrappe("hib");
@@ -173,6 +217,10 @@ async function pruefeHibFund() {
 (async()=>{
   const only=process.argv.find(arg=>arg.startsWith("--only="))?.slice(7);let n=0;
   for(const [mode,name] of [["archive","einzelner Archivfehler erhaelt folgenden brauchbaren Artikel"],
+    ["archive-521","HTTP 521 beim Archivieren startet keinen terminalen Artikeleingangsfehler"],
+    ["archive-read-timeout","Timeout beim Archivlesen startet keinen terminalen Artikeleingangsfehler"],
+    ["canonical-521","Kanonischer Leseausfall bleibt ein Transportfehler ohne Providertext in der Queue"],
+    ["archive-lost-ack","Verlorene Archivantwort mit bestaetigtem Stand erzeugt keinen zweiten Schreibversuch"],
     ["batch","ungueltige Batchzeile wird nach Lesebestaetigung isoliert"],
     ["missing","ein fehlender Rohdatensatz blockiert bestaetigte Nachbarn nicht"],
     ["findings-fk","abgewiesene Rohzeile verwirft Fundstellen guter Nachbarn nicht"],
