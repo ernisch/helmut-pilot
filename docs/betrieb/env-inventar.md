@@ -7,6 +7,10 @@
 (positive globale Tageslimits, ungültig/fehlend sperrt aktivierten Fenstermodus),
 `HELMUT_BETRIEBSZULASSUNG_JSON` (optional, exakt an bestehenden Geldhash und aktive
 zulässige Profilkennungen gebunden; kein neues Budget oder Profilaktivierung).
+**Gelddeckel 29.11.2026:** `HELMUT_BETRIEBSKOSTENVERTRAG_JSON` fuehrt jetzt hoechstens
+2,00 USD je UTC-Tag und 60,00 USD gesamt; die Obergrenzen sind zusaetzlich im Code
+verankert (`DAILY_LIMIT_MAX_USD`, `TOTAL_LIMIT_MAX_USD`). Jede Aenderung braucht eine
+kontrollierte Vertragsrevision, keine stille Env-Anpassung — [Ablauf](gelddeckel-20261129.md).
 Die einzige aktuelle Konfiguration samt Zeitplan/Rückweg steht im
 [Freigabepaket](globale-inhaltsversorgung-20261109.md#einzige-aktuelle-produktionsvorlage-begrenzte-morgenfenster).
 
@@ -107,7 +111,7 @@ weg, App läuft; fail-closed = Zugriff/Aktion wird verweigert) · Rotationsbedar
 
 | Variable | P/O | Zweck / Default | Merkmale |
 |---|---|---|---|
-| `HELMUT_MAX_LLM_CALLS_PER_DAY` | P (empfohlen) | Globales Tageslimit. **Fail-closed:** NUR eine positive ganze Zahl setzt das Limit; fehlend, leer, `0`, negativ oder unparsebar → **Schutzlimit 50 Calls/Tag** (einmalige Log-Warnung). Einen „kein Limit"-Zustand gibt es seit dem Budget-Rollout NICHT mehr — wer mehr braucht, setzt explizit eine hohe Zahl. Historischer dokumentierter Production-Wert: 100. Frisch lesend belegt11.10.2026: 2416; Understandingreserve702, synthetische D/R effektiv1714; diese Grenzen bleiben im EU500-Rollout unverändert. | storage.js (`llmDailyCallLimit`) · Prod · fail-closed (Schutzlimit 50) · — |
+| `HELMUT_MAX_LLM_CALLS_PER_DAY` | P (empfohlen) | Globales Tageslimit. **Fail-closed:** NUR eine positive ganze Zahl setzt das Limit; fehlend, leer, `0`, negativ oder unparsebar → **Schutzlimit 50 Calls/Tag** (einmalige Log-Warnung). Einen „kein Limit"-Zustand gibt es seit dem Budget-Rollout NICHT mehr — wer mehr braucht, setzt explizit eine hohe Zahl. Historischer dokumentierter Production-Wert: 100. Frisch lesend belegt11.10.2026: 2416; Understandingreserve702, synthetische D/R effektiv1714; diese Grenzen bleiben im EU500-Rollout unverändert. **Betreiberentscheidung 29.11.2026:** Zielwert 300 zusammen mit dem Gelddeckel 2 USD/Tag; muss in **allen** KI-Umgebungen gleich gesetzt sein, weil der Tageszaehler gemeinsam ist. [Beleg](gelddeckel-20261129.md). | storage.js (`llmDailyCallLimit`) · Prod · fail-closed (Schutzlimit 50) · — |
 | `HELMUT_LLM_BUDGET_FAIL_CLOSED` | O | Bei Budget-Prüffehler KI verweigern statt erlauben. Default aus (Freigabepunkt FA-6, früher F6). Production: 1. | storage.js · Prod=1 · Default fail-open, mit Flag fail-closed · — |
 | `HELMUT_LLM_RESERVE_UNDERSTANDING` | O | Reservierter Understanding-Mindestanteil am Tageslimit (Anzahl Calls). Nicht-Understanding-Pfade reservieren nur bis (Limit − Reserve). Leer/0 = aus; ungültig → 0. Production-Empfehlung: 30 (mit Limit 100, Runbook `llm-budget-reservierung.md`). | storage.js · Prod=30 empfohlen · Leer = Reserve aus (fail-open Richtung Verdrängung) · — |
 | `HELMUT_BETRIEBSKOSTEN_ABGLEICH` | O | Optionaler Abgleich abgestorbener Reservierungen im Betriebsbuch beim Worker-Start. `an` = eindeutig belegte Buchungen abrechnen und den Rest ehrlich als `ungeklaert` markieren; `trocken` = nur protokollieren; fehlend/leer/unbekannt = **aus**. Läuft nicht bei `--check`; Fehler werden abgefangen und protokolliert. | worker.js (`betriebeKostenabgleich`) · Prod=leer (aus) · fail-safe (aus) · — |

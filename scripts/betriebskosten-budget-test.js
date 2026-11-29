@@ -59,7 +59,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     assert.equal(B.aktiv({}), false); assert.equal(B.aktiv({ [B.ENV]: "" }), true);
     assert.equal(B.aktiv({ [B.ZULASSUNG_ENV]: "{}" }), true);
     await assert.rejects(B.reserviere(ARGS, { env: { [B.ZULASSUNG_ENV]: "{}" } }), { reason: "betriebskosten-vertrag-ungueltig" });
-    for (const c of [{ ...CONTRACT, dailyLimitUsd: 1.01 }, { ...CONTRACT, totalLimitUsd: 31 },
+    for (const c of [{ ...CONTRACT, dailyLimitUsd: 2.01 }, { ...CONTRACT, totalLimitUsd: 61 },
       { ...CONTRACT, startsAt: "ungueltig" }, { ...CONTRACT, route: { ...CONTRACT.route, model: "gpt-4.1" } },
       { ...CONTRACT, route: { ...CONTRACT.route, provider: "openai" } }])
       assert.throws(() => B.vertrag({ [B.ENV]: JSON.stringify(c) }));
@@ -67,6 +67,78 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     await assert.rejects(B.reserviere(ARGS, { ...f.deps,
       env: { [B.ENV]: JSON.stringify({ ...CONTRACT, totalLimitUsd: 29 }) } }));
     assert.equal(Object.keys(f.read()[B.KEY].calls).length, 1);
+  });
+  await test("Deckel 2 USD/Tag und 60 USD gesamt sind freigegeben; hoehere Werte bleiben gesperrt", () => {
+    const neu = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60 };
+    const c = B.vertrag({ [B.ENV]: JSON.stringify(neu) });
+    assert.equal(c.dailyLimitUsd, 2); assert.equal(c.totalLimitUsd, 60);
+    assert.equal(B.DAILY_LIMIT_MAX_USD, 2); assert.equal(B.TOTAL_LIMIT_MAX_USD, 60);
+    for (const hoeher of [{ ...neu, dailyLimitUsd: 2.01 }, { ...neu, totalLimitUsd: 61 }])
+      assert.throws(() => B.vertrag({ [B.ENV]: JSON.stringify(hoeher) }));
+  });
+  await test("Deckelerhoehung schreibt nur den Vertragskopf um und laesst jede Buchung unangetastet", async () => {
+    const D = require("../lib/helmut/betriebskosten-deckel");
+    const f = fixture(), ticket = await B.reserviere(ARGS, f.deps);
+    await B.abschliessen(ticket, await f.receipt(ticket), f.deps);
+    const alt = f.read()[B.KEY];
+    const neu = D.vertragMitDeckeln(alt.contract, { dailyLimitUsd: 2, totalLimitUsd: 60 });
+    assert.notEqual(neu.contractHash, alt.contractHash);
+    const { book, bericht } = D.revisioniere(alt, neu);
+    assert.equal(book.contractHash, neu.contractHash);
+    assert.equal(book.bound, alt.bound);
+    assert.deepEqual(book.calls, alt.calls, "Keine Buchung wird umgeschrieben");
+    assert.equal(B.pruefeBuch(book, neu).total, alt.bound);
+    assert.equal(bericht.neuerTagesdeckel, 2); assert.equal(bericht.neuerGesamtdeckel, 60);
+    assert.equal(book.contract.profileId, alt.contract.profileId);
+    assert.equal(book.contract.startsAt, alt.contract.startsAt);
+    assert.deepEqual(book.contract.route, alt.contract.route);
+    // Herabsetzen, fremde Route und eine laufende Reservierung bleiben gesperrt.
+    assert.throws(() => D.revisioniere(alt, D.vertragMitDeckeln(alt.contract,
+      { dailyLimitUsd: 0.5, totalLimitUsd: 60 })), { reason: "betriebskosten-revision-tagesdeckel-waere-kleiner" });
+    assert.throws(() => D.revisioniere(alt, D.vertragMitDeckeln(alt.contract,
+      { dailyLimitUsd: 2, totalLimitUsd: 29 })), { reason: "betriebskosten-revision-gesamtdeckel-waere-kleiner" });
+    assert.throws(() => D.revisioniere(alt, { ...neu, route: { ...neu.route, model: "gpt-5-mini-eu" } }),
+      { reason: "betriebskosten-revision-route-geaendert" });
+    const laufend = fixture(); await B.reserviere(ARGS, laufend.deps);
+    const mitFlug = laufend.read()[B.KEY];
+    assert.throws(() => D.revisioniere(mitFlug, D.vertragMitDeckeln(mitFlug.contract,
+      { dailyLimitUsd: 2, totalLimitUsd: 60 })), { reason: "betriebskosten-revision-reservierung-in-flug" });
+    // Der Rueckweg ist ein eigener Vorgang und niemals ein Nebeneffekt.
+    const zurueck = D.vertragMitDeckeln(alt.contract, { dailyLimitUsd: 1, totalLimitUsd: 30 });
+    assert.throws(() => D.revisioniere(book, zurueck), { reason: "betriebskosten-revision-tagesdeckel-waere-kleiner" });
+    const gesenkt = D.revisioniere(book, zurueck, { heruntersetzen: true });
+    assert.equal(gesenkt.bericht.richtung, "herabgesetzt");
+    assert.deepEqual(gesenkt.book.calls, alt.calls);
+    assert.equal(B.pruefeBuch(gesenkt.book, zurueck).total, alt.bound);
+  });
+  await test("Deckel-Skript trocknet ohne Schreiben und schreibt mit --apply genau die freigegebenen Grenzen", async () => {
+    const S = require("../scripts/ops/betriebskosten-deckel-20261129");
+    const f = fixture(), ticket = await B.reserviere(ARGS, f.deps);
+    await B.abschliessen(ticket, await f.receipt(ticket), f.deps);
+    let store = structuredClone(f.read());
+    const storage = { readAuthStore: async () => structuredClone(store),
+      mutateAuthStore: async change => { const copy = structuredClone(store); const r = await change(copy); store = copy; return r; } };
+    assert.deepEqual(S.parse(["--daily", "2", "--total", "60"]),
+      { apply: false, heruntersetzen: false, dailyLimitUsd: 2, totalLimitUsd: 60 });
+    assert.equal(S.parse(["--daily", "1", "--total", "30", "--allow-lower"]).heruntersetzen, true);
+    assert.throws(() => S.parse(["--daily", "2"]), /argument-fehlt/);
+    assert.throws(() => S.parse(["--daily", "3", "--total", "2"]), /gesamt-kleiner-als-tag/);
+    const altHash = store[B.KEY].contractHash;
+    const trocken = await S.lauf({ dailyLimitUsd: 2, totalLimitUsd: 60, deps: { storage } });
+    assert.equal(trocken.geschrieben, false); assert.equal(store[B.KEY].contractHash, altHash);
+    const echt = await S.lauf({ dailyLimitUsd: 2, totalLimitUsd: 60, apply: true, deps: { storage } });
+    assert.equal(echt.geschrieben, true); assert.equal(echt.rueckgelesen, true);
+    assert.equal(store[B.KEY].contract.dailyLimitUsd, 2);
+    assert.equal(store[B.KEY].contract.totalLimitUsd, 60);
+    assert.deepEqual(store[B.KEY].calls, f.read()[B.KEY].calls);
+    // Ausdruecklicher Rueckweg: Senkung nur mit eigener Freigabe, nie unter den
+    // bereits gebuchten Tagesverbrauch.
+    const zurueck = await S.lauf({ dailyLimitUsd: 1, totalLimitUsd: 30,
+      heruntersetzen: true, apply: true, deps: { storage } });
+    assert.equal(zurueck.geschrieben, true); assert.equal(zurueck.richtung, "herabgesetzt");
+    assert.equal(store[B.KEY].contract.dailyLimitUsd, 1);
+    await assert.rejects(S.lauf({ dailyLimitUsd: 1, totalLimitUsd: 30, apply: true, deps: { storage } }),
+      { reason: "betriebskosten-revision-keine-erhoehung" });
   });
   await test("JSONB-Schluesselordnung erhaelt Vertragshash, native Abrechnung und Reserven nach Neustart", async () => {
     const legacyHash = value => require("node:crypto").createHash("sha256").update(JSON.stringify(value)).digest("hex");
