@@ -2,7 +2,7 @@
 
 **28.11. Morgensimulation 6/6; Zeitformatfehler behoben. Small 2GB/120. Liveabnahme offen.** [Belege und Restpunkte](betrieb/pilot-restluecken-20261128.md) · [Codex-SSH/Sandbox](betrieb/codex-hetzner-zugang-20261128.md). [27.11.](betrieb/morgenreparatur-20261127.md) · [26.11.](betrieb/quellenreparatur-20261126.md).
 
-**28.11. Mac:** [Lokaler Arbeitsablauf](betrieb/mac-arbeitsablauf-20261128.md). **25.11. Offline.** [Erhaltene Einzel-, Last- und Monatsnachweise](betrieb/pilot-restluecken-20261128.md#erhaltene-vergleichsnachweise).
+**28.11. Mac:** [Lokaler Arbeitsablauf](betrieb/mac-arbeitsablauf-20261128.md). [Hybrid aktiviert, Standardauftrag abgenommen](betrieb/hybride-entwicklung-20261128.md#nachweisstand). **25.11. Offline.** [Erhaltene Einzel-, Last- und Monatsnachweise](betrieb/pilot-restluecken-20261128.md#erhaltene-vergleichsnachweise).
 
 **25.11. Live.** 50/61 bis 06:45 Berlin, 07:20 ohne Tagesanlass. HTTP 521 stoppte um 08:47. Hetzner `5c28a53c` bereit, Mandatszuordnung an. Morgen offen. [521](https://github.com/ernisch/helmut-pilot/pull/1343) · [Lage](https://github.com/ernisch/helmut-pilot/pull/1348) · [503](https://github.com/ernisch/helmut-pilot/pull/1350) · [Beleg](betrieb/quellen-status-20261124.md) · [Hetzner-Updateautomatik aktiv](betrieb/hetzner-quellenworker.md#automatische-worker-updates)
 
@@ -87,7 +87,8 @@ Auftrag abgeschlossen; keine weitere Profil- oder Konfigurationsaenderung noetig
 Der Betreiber hat die Wiederaufnahme ausschliesslich fuer Cem Ince und die
 Deaktivierung aller anderen Profile beauftragt. Zusaetzlich ausdruecklich
 freigegeben: **1 USD je Tag, maximal 30 USD insgesamt** fuer diesen neuen Betrieb.
-Entwicklung und Review nur mit GPT-6.1 Sol/Astra, kein DeepSeek.
+Damals galt GPT-6.1 Sol/Astra fuer Entwicklung und Review. Diese Modellregel
+wurde am 28.11. durch den Hybridauftrag abgeloest.
 
 **Betrieb aktiv und live gegengelesen (06.11.2026, 01:00 UTC).**
 Production `8b01e1ff` nach PR1061 und Pflicht-CI42136772045:
@@ -96,16 +97,11 @@ gruen. Nur `cem-ince` aktiv;500 andere Mandatsprofile unveraendert inaktiv.
 Vercel bestaetigt drei Tagesjobs:04:00 Quellen,05:00 Lage,05:15 Morgenpaket
 UTC (Abschluss06:15 Berlin im Winter,07:15 im Sommer).
 
-Quellenlauf147/147 erfolgreich,6 neue vollstaendige Wissensobjekte.
-Die Lage wurde erfolgreich erzeugt und der normale App-Start liefert
-sie aus dem Cache:2 quellengebundene Absaetze und5 Vorgangskarten.
-Heutiges Morgenpaket und Frischequittung gespeichert/verifiziert;
-Frische aktuell, ehrliche Ruhelage ohne neue Tagesprioritaet.
-Der einzige verbleibende Paketpruefhinweis lautet
-`briefing-ohne-tagesanlass`; keine fehlende Lage oder Speicherstoerung.
-Der strenge Vollstaendigkeitsmarker bleibt deshalb partial.
-`fachlichGeprueft:false` ist im normalen Morgenlauf fest vorgegeben
-und wird nicht als menschliche Vollabnahme umgedeutet.
+Quellenlauf 147/147, 6 neue vollstaendige Wissensobjekte. App-Start liefert die
+erzeugte Lage aus dem Cache (2 quellengebundene Absaetze, 5 Vorgangskarten).
+Morgenpaket und aktuelle Frischequittung gespeichert und verifiziert.
+Paket `partial` allein wegen `briefing-ohne-tagesanlass` bei intakter
+Lage und Speicherung. Der Morgenlauf setzt `fachlichGeprueft:false`.
 
 Kosten nativ:12 heutige Aufrufe abgerechnet mit0,080449 USD.
 Vier Reserven aus dem behobenen JSONB-Abschlussfehler bleiben mit0,848 USD
@@ -155,7 +151,7 @@ keine JS-Fehler oder Generierungsaufrufe. Alte Cachetexte bleiben ausgeschlossen
 ## Einheitlicher Helmut: Altpfade und alte Deployment-Adressen (06.11.2026)
 
 Neuer ausdruecklicher Betreiberauftrag: alte Systemteile pruefen und entfernen,
-Helmut einheitlich betreiben; parallel nur Astra/GPT6.1 Sol, kein DeepSeek.
+Helmut einheitlich betreiben. Fuer Entwicklungsdelegation gilt der Hybridauftrag vom 28.11.
 Sechs getrennte Audits bestaetigen einen normalen App-Einstieg und denselben
 V3-Motor fuer App-Start/Briefing. Kein zweites Cem-V1-System und kein automatischer
 V2-Rueckfall nachgewiesen. Marketingprojekt und historische Daten bleiben erforderlich.
