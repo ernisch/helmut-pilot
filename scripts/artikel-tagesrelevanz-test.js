@@ -58,7 +58,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur acht offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur neun offene Gruppen.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -210,6 +210,60 @@ async function test(name, fn) {
     // Unbekannte Quelle bleibt Tagesnachricht.
     A.equal(P.relevanzAbschluss([{ ...alt, source_id: "unbekannt" }], { jetztMs, prioritaet: 80 }), true);
   });
-  A.equal(count, nurOffene ? 8 : 11);
+  await test("Aufraeumen schliesst nur bestaetigt abgelaufene Auftraege, nie amtliche oder unbekannte", async () => {
+    const Auf = require("../lib/helmut/relevanz-aufraeumen");
+    const jetztMs = Date.parse("2026-11-29T12:00:00Z");
+    const job = (id, priority, due, dokumentIds) => ({ id, priority, first_due_at: due, payload: { dokumentIds } });
+    const jobs = [
+      job("j-alt-media", 60, "2026-11-20T00:00:00Z", ["rd-media"]),
+      job("j-amtlich", 40, "2026-11-20T00:00:00Z", ["rd-amt"]),
+      job("j-legacy-amt", 80, "2026-11-20T00:00:00Z", ["rd-bmas"]),
+      job("j-frisch", 60, "2026-11-28T00:00:00Z", ["rd-neu"]),
+      job("j-gemischt", 80, "2026-11-20T00:00:00Z", ["rd-media", "rd-amt"]),
+      job("j-unbekannt", 60, "2026-11-20T00:00:00Z", ["rd-fehlt"]),
+      job("j-neue-quelle", 60, "2026-11-20T00:00:00Z", ["rd-neuquelle"]),
+      job("j-ohne-quelle", 60, "2026-11-20T00:00:00Z", ["rd-ohne"]),
+      job("j-leer", 60, "2026-11-20T00:00:00Z", []),
+      job("j-ungueltig", 60, "kein-datum", ["rd-media"]),
+      job("j-uralt", 60, "2026-11-01T00:00:00Z", ["rd-amt"])
+    ];
+    for (let i = 0; i < 60; i += 1) jobs.push(job(`j-v${i}`, 60, "2026-11-28T00:00:00Z", [`rd-v${i}`]));
+    const calls = [];
+    const request = async (pfad, opts = {}) => {
+      calls.push({ pfad, method: opts.method || "GET", body: opts.body });
+      if (pfad.startsWith("/rest/v1/helmut_jobs?select=")) {
+        const m = pfad.match(/limit=(\d+)/), n = m ? Number(m[1]) : jobs.length;
+        return jobs.slice(0, n);
+      }
+      if (pfad.startsWith("/rest/v1/raw_documents")) {
+        const ids = (pfad.match(/id=in\.\((.*?)\)/) || ["", ""])[1].split(",").map(x => x.replace(/"/g, ""));
+        return ids.map(id => ({
+          id, source_id: id === "rd-media" || id === "rd-neu" ? "dgb"
+            : id === "rd-amt" || id === "rd-bmas" ? "bmas"
+              : id === "rd-neuquelle" ? "voellig-neue-quelle"
+                : id === "rd-ohne" ? null : "dgb"
+        })).filter(row => !row.id.startsWith("rd-fehlt"));
+      }
+      if (opts.method === "PATCH") {
+        const ids = (pfad.match(/id=in\.\((.*?)\)/) || ["", ""])[1].split(",").map(x => x.replace(/"/g, ""));
+        return ids.map(id => ({ id }));
+      }
+      return null;
+    };
+    const r = await Auf.lauf({ request, jetztMs, limit: 1000 });
+    A.equal(r.geschlossen, 2);
+    const patch = calls.find(c => c.method === "PATCH");
+    A(patch.pfad.includes("j-alt-media") && patch.pfad.includes("j-uralt"));
+    A(patch.pfad.includes("status=eq.wartend"));
+    A(!patch.pfad.includes("j-gemischt") && !patch.pfad.includes("j-unbekannt") && !patch.pfad.includes("j-ohne-quelle"));
+    A(!patch.pfad.includes("j-neue-quelle") && !patch.pfad.includes("j-leer") && !patch.pfad.includes("j-ungueltig") && !patch.pfad.includes("j-amtlich"));
+    A.equal(JSON.parse(patch.body).status, "fehlgeschlagen");
+    A.equal(JSON.parse(patch.body).last_error, "nicht-mehr-relevant: ausserhalb-des-relevanzfensters");
+    A(calls.some(c => c.pfad.includes("limit=200")));
+    A.equal(calls.filter(c => c.pfad.startsWith("/rest/v1/raw_documents")).length, 2);
+    A.equal((await Auf.lauf({ request: async () => [], jetztMs })).geschlossen, 0);
+    await A.rejects(Auf.lauf({ request: null }), /aufraeumen-anfrage-fehlt/);
+  });
+  A.equal(count, nurOffene ? 9 : 12);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
