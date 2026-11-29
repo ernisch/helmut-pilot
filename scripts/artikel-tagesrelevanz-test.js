@@ -58,7 +58,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur sechs offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur sieben offene Gruppen.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -184,6 +184,14 @@ async function test(name, fn) {
     const r = await w.run(); A.equal(r.zurueckgestellt, true); A.equal(r.zeitbudgetErschoepft, true);
     A.equal(reads, 1); A.equal(max, 1); A.deepEqual(w.calls, []);
   });
-  A.equal(count, nurOffene ? 6 : 9);
+  await test("Relevanzfenster: Tagesnachricht 72 Stunden, amtliche Arbeit 14 Tage", async () => {
+    A.deepEqual([35, 40, 50].map(T.fensterTage), [14, 14, 14]);
+    A.deepEqual([60, 80, undefined].map(T.fensterTage), [3, 3, 3]);
+    const doc = { title: "Synthetische Meldung", summary: "Synthetischer Text", publishedAt: "2026-11-20T10:00:00Z" };
+    const zeitpunkt = Date.parse("2026-11-25T10:00:00Z"); // fuenf Tage spaeter
+    A.equal(T.pruefe(doc, { jetztMs: zeitpunkt, tage: 3 }).geeignet, false);
+    A.equal(T.pruefe(doc, { jetztMs: zeitpunkt, tage: 14 }).geeignet, true);
+  });
+  A.equal(count, nurOffene ? 7 : 10);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
