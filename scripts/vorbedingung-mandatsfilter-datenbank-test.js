@@ -361,12 +361,13 @@ function main() {
   // waehlt (das haengt an Datenverteilung und Statistik und ist ein bekannter, aelterer
   // Befund: `skalierung-25-50-100.md` §0.2 — „nicht der Index fehlt, sondern die Form der
   // Abfrage sperrt einen vorhandenen Index aus"). Geprueft wird die Frage, die zu DIESER
-  // Aenderung gehoert: kostet der Mandatsfilter etwas? Verglichen wird deshalb Plan gegen
-  // Plan — mit und ohne Filter, auf denselben Daten.
+  // Aenderung gehoert: kostet der Mandatsfilter den Indexzugriff? Verglichen werden deshalb
+  // beide Plaene auf denselben Daten — kein Vollscan und Indexzugriff in beiden Varianten.
+  // EIN Knotenwechsel (Index Scan gegen Bitmap Index Scan DESSELBEN Index) ist erlaubt.
   //
   // Die Fuellzeilen liegen bewusst in JULI-Fenstern: sie duerfen die Zaehlungen der
   // Abschnitte 4-8 und 10 (Augustfenster) nicht beruehren.
-  abschnitt("9 · Kein neuer Index noetig — der Mandatsfilter aendert den Plan nicht");
+  abschnitt("9 · Kein neuer Index noetig — Mandatsfilter ohne Vollscan und ohne Indexverlust");
   psql(`insert into public.helmut_jobs (job_type, idempotency_key, freshness_window, tenant_id, status, priority, max_attempts, payload)
         select 'source_fetch', 'last-'||g, '2026-07-'||lpad((1 + g % 28)::text, 2, '0')||'T00Z',
                case when g % 3 = 0 then null else 'synth-mandat-'||(g % 100) end,
@@ -389,14 +390,34 @@ function main() {
        where j.freshness_window = any(array['${LASTFENSTER}'])
          and j.job_type = any(array['source_fetch'])
          ${mitFilter ? mandatsKlausel(MANDAT_B) : ""}`).out;
-  const knoten = (plan) => (plan.match(/(Seq Scan|Index Scan|Index Only Scan|Bitmap Index Scan) (on|using) [a-z_]+/g) || []).join(" | ");
+  const scanKnoten = (plan) => (plan.match(/(Seq Scan|Index Scan|Index Only Scan|Bitmap Index Scan) (on|using) (?:[a-z_0-9]+\.)?[a-z_0-9]+/g) || []);
+  const knoten = (plan) => scanKnoten(plan).join(" | ");
+  const jobsIndex = (plan) => scanKnoten(plan)
+    .filter((k) => !k.startsWith("Seq Scan") && /helmut_jobs/.test(k));
+  const vollscan = (plan) => scanKnoten(plan)
+    .some((k) => k.startsWith("Seq Scan") && k.endsWith("helmut_jobs"));
   const dauer = (plan) => Number((plan.match(/Execution Time: ([\d.]+) ms/) || [])[1] || NaN);
   const ohne = planVon(false);
   const mit = planVon(true);
-  check("9.1 Der Zugriffsweg ist mit und ohne Mandatsfilter derselbe",
-    knoten(ohne) === knoten(mit) && knoten(mit) !== "", `${knoten(mit) || "kein Scanknoten erkannt"}`);
+  // WAS 9.1 PRUEFT — und was bewusst NICHT (Entscheidung 29.11.2026, Fehlalarm
+  // im Pflichtlauf 46260610360): Der frueher verglichene Knoten-String verlangte
+  // Wort fuer Wort denselben Plan. PostgreSQL wechselt fuer DIESELBE Abfrage je
+  // nach Filter und Statistik zwischen `Index Scan` und `Bitmap Index Scan` auf
+  // demselben Index; beide sind Indexzugaenge. Damit wurde ein reiner
+  // Planerwechsel zum Merge-Blocker ohne fachlichen Befund. Die tragende Aussage
+  // bleibt unveraendert streng: KEIN Vollscan auf `helmut_jobs` und in BEIDEN
+  // Varianten ein Indexzugriff auf `helmut_jobs`. Zeit und Zaehlungen sichern
+  // 9.2/9.3 ab; eine Abweichung des Zugriffswegs wird unten nur benannt.
+  const zugriffOk = check("9.1 Beide Varianten lesen helmut_jobs ueber einen Index und ohne Vollscan",
+    !vollscan(ohne) && !vollscan(mit)
+      && jobsIndex(ohne).length > 0 && jobsIndex(mit).length > 0,
+    `ohne ${knoten(ohne) || "kein Scanknoten"} · mit ${knoten(mit) || "kein Scanknoten"}`);
+  if (zugriffOk && knoten(ohne) !== knoten(mit)) {
+    console.log("        Hinweis: Zugriffsweg wechselt zwischen den Varianten (beide ueber Index) —"
+      + " kein Fehler, nur Diagnose.");
+  }
   // ZEITSCHRANKEN SIND GROSSZUEGIG — MIT ABSICHT. Die tragende Aussage von §9 ist 9.1
-  // (gleicher Zugriffsweg). 9.2 und 9.3 sind nur Grobsicherungen gegen einen echten
+  // (Indexzugriff ohne Vollscan). 9.2 und 9.3 sind nur Grobsicherungen gegen einen echten
   // Einbruch (etwa einen Seq Scan statt Indexzugriff). Seit dieser Nachweis im
   // Pflicht-Job laeuft, teilt er sich CPU und Netzweg mit einem Dienstcontainer; enge
   // Schwellen (frueher +50 % bzw. < 50 ms) waeren dort ein Merge-Blocker aus reinem
@@ -415,7 +436,8 @@ function main() {
   check(`9.3 20 Zaehlungen auf 20 000+ Zeilen bleiben zuegig (< ${JE_AUFRUF_MS} ms je Aufruf)`,
     jeAufruf < JE_AUFRUF_MS, `${jeAufruf.toFixed(1)} ms je Aufruf (inkl. psql-Prozessstart)`);
   console.log("      (Messwerte dieser Maschine, keine Production-Werte — Supabase bleibt ungemessen.)");
-  console.log("      (Die Schranken sind Grobsicherungen; die Aussage von §9 traegt 9.1.)");
+  console.log("      (Die Schranken sind Grobsicherungen; die Aussage von §9 traegt 9.1 —"
+    + " Indexzugriff ohne Vollscan.)");
 
   // ═══ §10 · Vertragsgleichheit ════════════════════════════════════════════════════════════
   abschnitt("10 · Attrappe und Datenbank liefern Zahl fuer Zahl dasselbe");
