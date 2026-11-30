@@ -15,6 +15,7 @@ ausschließlich aktueller Projektstatus neu aufgesetzt.
 
 | Datei | Inhalt |
 |---|---|
+| [`project_state/2026_11_20_betriebsfragmente.md`](project_state/2026_11_20_betriebsfragmente.md) | Zwei undatierte 20.11.-Fragmente (Folgefenster, isolierter Vergleich), am 30.11.2026 wortgleich aus `docs/CURRENT_STATE.md` ausgelagert, weil die Statusdatei die Zeichen-/Zeilengrenze erreicht hatte. |
 | [`project_state/2026_11_15_CURRENT_STATE_vor_nachtkorrektur.md`](project_state/2026_11_15_CURRENT_STATE_vor_nachtkorrektur.md) | Bytegleicher Status aus Commit `d02c770e` vor der testgeforderten Verdichtung; SHA256 `63d05cfc9da1469a423f3d32741e875952ccfba0b2db3f60731f1457aef24c2a`. Historische relative Links beziehen sich auf den urspruenglichen Ablageort `docs/CURRENT_STATE.md`. |
 | [`project_state/2026_11_07_CURRENT_STATE_vor_ux_abnahme.md`](project_state/2026_11_07_CURRENT_STATE_vor_ux_abnahme.md) | Unveraenderter Status von main2f9ff56d vor dem gemeinsamen UX/Quellenstatus; alle bisherigen UX Zwischenbefunde und Tests bleiben erhalten. |
 | [`project_state/2026_10_08_CURRENT_STATE_vor_blocker2_kandidatenschranke.md`](project_state/2026_10_08_CURRENT_STATE_vor_blocker2_kandidatenschranke.md) | Bytegleicher `main`-Stand `eaab008d` vor der Blocker2-Cockpitverdichtung; SHA256 `c53bbde6a0179b2775a854fe41e5737756c34c11d81bb3b14fcb16be68518b6a`. Alle früheren Blocker2-Stop-, Diagnose- und Quellenbilanzen unverändert erhalten. |
