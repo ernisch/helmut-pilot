@@ -134,7 +134,8 @@ Der [fachliche Produktvertrag v1.1](produktvertrag-20261115.md) legt die 27 vom 
 
 | Thema | Kanonische Quelle |
 |---|---|
-| Offene Punkte (OP-01…OP-23), verbindlich | [`datenmotor-restliste.md`](datenmotor-restliste.md) |
+| Offene Punkte, Einstieg (Stand 30.11.2026) | [`roadmap/aktuell.md`](roadmap/aktuell.md) |
+| Offene Punkte, verbindliche OP-Details | [`datenmotor-restliste.md`](datenmotor-restliste.md) |
 | Gesamt-Migrations-/Systemstatus | [`quellenarchitektur/00-master-status.md`](quellenarchitektur/00-master-status.md) |
 | Sicherheit, Mandantentrennung, RLS, JWT | [`quellenarchitektur/05-sicherheitsmodell-rls.md`](quellenarchitektur/05-sicherheitsmodell-rls.md) |
 | Quellen-Zielarchitektur (Herausgeber/Abrufweg/Paket) | [`quellenarchitektur/02-zielarchitektur.md`](quellenarchitektur/02-zielarchitektur.md) |
