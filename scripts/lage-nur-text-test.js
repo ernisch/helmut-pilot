@@ -143,5 +143,36 @@ check("4c Kopfzeile verweist auf das Radar",
   leer.includes("Die Meldungen des Tages finden Sie im Radar."));
 check("4d keine falsche Trefferzahl im HTML", !leer.includes("Heute 1 Thema.") && !leer.includes("Heute 2 Themen."));
 
+// 5) Ohne Text bleibt NUR Amtliches. Fraktion, Verband und gemischte Herkunft
+//    (z. B. eine Medienmeldung, die zusaetzlich als "Partei" getaggt ist) gehen
+//    ins Radar — sonst stehen leere Ueberschriften in der Lage.
+api.setBriefing(briefingMit([
+  karte(11, HINWEIS_TITEL, { type: "Partei" }),
+  karte(12, HINWEIS_TITEL, { type: "Verband" }),
+  karte(13, HINWEIS_TITEL, { type: "Web" }),
+  karte(19, HINWEIS_TITEL, { type: "Fraktion" })
+]));
+check("5a Partei/Verband/Fraktion/Web ohne Text erscheinen nicht in der Lage",
+  api.sichtbar().length === 0, JSON.stringify(api.sichtbar().map(v => v.id)));
+check("5b die Karten stehen nicht im HTML",
+  !api.render().includes("Titel 11") && !api.render().includes("Titel 12") && !api.render().includes("Titel 13"));
+const gemischtHerkunft = karte(14, HINWEIS_TITEL, { type: "Medien" });
+gemischtHerkunft.sources.push({ name: "Zweitquelle", type: "Partei", url: "https://www.beispiel-partei.de/a14" });
+api.setBriefing(briefingMit([gemischtHerkunft]));
+check("5c gemischte Herkunft ohne Text (Medien + Partei) erscheint nicht",
+  api.sichtbar().length === 0, JSON.stringify(api.sichtbar().map(v => v.id)));
+const amtlichGemischt = karte(15, HINWEIS_TITEL, { type: "Medien" });
+amtlichGemischt.sources.push({ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/v15" });
+api.setBriefing(briefingMit([amtlichGemischt]));
+check("5d amtlicher Beleg neben Medien bleibt sichtbar", api.sichtbar().length === 1);
+// 5e) Landesregierung und Parlament sind amtlich (vorher als "Web" missverstanden).
+api.setBriefing(briefingMit([
+  karte(16, HINWEIS_TITEL, { type: "Regierung" }),
+  karte(17, HINWEIS_TITEL, { type: "Parlament" }),
+  karte(18, HINWEIS_TITEL, { type: "Behoerde" })
+]));
+check("5e Regierung, Parlament und Behoerde ohne Text bleiben sichtbar",
+  api.sichtbar().length === 3, JSON.stringify(api.sichtbar().map(v => v.id)));
+
 console.log(`\nERGEBNIS: ${pass} PASS / ${fail} FAIL`);
 if (fail) process.exitCode = 1;
