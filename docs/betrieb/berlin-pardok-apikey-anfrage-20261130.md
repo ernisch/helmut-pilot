@@ -65,3 +65,26 @@ Mit freundlichen Grüßen
 - Keine Zusage zu Nutzungsumfang machen, die die Nutzungsbedingungen nicht decken.
 - Antwort des Parlaments ist ein Belegdokument: nach Erhalt als Referenz für die spätere
   Katalogaktivierung ablegen.
+
+## Stand der Antwort
+
+**30.11.2026 — Eingangsbestätigung erhalten.** Die Parlamentsdokumentation (Abteilung II)
+bestätigt den Antrag und teilt mit, dass **nicht alle Fragen in ihre Zuständigkeit fallen**.
+Sie halten deshalb Rücksprache mit den zuständigen Fachbereichen und kündigen eine
+„zeitnahe" Rückmeldung **zu den Fragen und zu einem individuellen API-Schlüssel** an.
+
+**Was damit belegt ist:** Antrag ist angekommen und wird bearbeitet.
+
+**Was noch NICHT belegt ist:**
+- kein individueller Schlüssel,
+- keine Antwort zu kommerzieller Nutzung im Abonnementprodukt,
+- keine Antwort zu Speicherdauer/Zwischenspeicherung, Quellenangabe, Abrufintervall oder
+  BETA-Änderungen.
+
+**Folge für die Arbeit:** Der veröffentlichte Testschlüssel gilt weiterhin bis 31.12.2026.
+Teil A (API-Leser) kann ohne eigenen Schlüssel gebaut und offline geprüft werden.
+Der Dauerbetrieb bleibt bis zur Antwort gesperrt — keine Aktivierung auf Basis einer
+Eingangsbestätigung.
+
+**Nächster Schritt:** Ende der zweiten Dezemberwoche nachfassen, falls keine Rückmeldung
+vorliegt. Bis dahin keine zweite Anfrage.
