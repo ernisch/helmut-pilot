@@ -6,6 +6,8 @@
 
 **30.11. Anzeigenfilter aktiv.** [Beleg](betrieb/anzeigenfilter-20261130.md) · **Motor:** Handlauf-Slots manuell; Spiegel-Kopierfehler sperren den Tag nicht mehr. [Beleg](betrieb/motor-status-fehlalarm-20261130.md)
 
+**30.11. 29 amtliche Bundesfeeds aktiv.** 24 Bundestags-Ausschuesse und 5 Behoerden-RSS liefern HTTP 200; healthy/always_on, Plan 29/29. [Beleg](betrieb/amtliche-feeds-20261130.md)
+
 **29.11. Gelddeckel aktiv.** 2,00 USD je UTC-Tag, 60 USD gesamt, 300 Aufrufe/Tag in Hetzner **und** Vercel; Geldbuch kontrolliert umgeschrieben (Hash `e1643db6…`), Buchungen unveraendert. Altbestand: 706 alte Medien-Auftraege geschlossen statt KI, 92 amtliche bleiben; Warteschlange 1.037 → 322. [Beleg](betrieb/gelddeckel-20261129.md)
 
 **29.11. Kein Stau.** Neueste zuerst, Relevanzfenster 72 h/14 Tage, Aufräumlauf, harte Obergrenze 1.200, Doppelungsfilter (nur Medien). [Beleg](betrieb/warteschlange-schutz-20261129.md) · [Relevanzfenster](betrieb/relevanzfenster-20261129.md)
