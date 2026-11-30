@@ -90,12 +90,30 @@ ist gesondert zu prüfen und bleibt an die konkrete Aktionsfreigabe gebunden.
    Alte Branches, lokale Architekturentwürfe oder Archive sind keine neue Basis.
    Scheitert der Abruf, keinen alten Stand als aktuellen GitHub-Stand ausgeben.
 
+## Direktes DeepSeek in Codex
+
+Seit 30.11.2026 endet die verpflichtende GPT-Orchestrierung. Flash High
+(`deepseek-flash`) ist für Standardaufgaben vorgesehen, Pro
+(`deepseek-v4-pro`) für komplexere Aufgaben. Der bisherige Router ist für neue
+Aufträge gesperrt. Code, alte Akten und das bisherige Kostenbuch bleiben
+erhalten. [Historischer Betrieb und Rückweg](hybride-entwicklung-20261128.md)
+
+Die [offizielle DeepSeek-Einrichtung für Codex](https://api-docs.deepseek.com/quick_start/agent_integrations/codex/)
+wurde isoliert geprüft. Der vorbereitete Codex-Direktzugang bleibt bis zum
+Nachweis einer technisch wirksamen Kostengrenze und eines beschränkten
+Datei- und Werkzeugzugriffs gesperrt. Eine lokale Preisrechnung, ein
+Saldostand oder der Zed-Deckel begrenzen direkte Codex-Aufrufe nicht. Bei
+der Einrichtung keine Provider-Schlüssel ins Repository übernehmen.
+Der ChatGPT-Fernzugriff verwendet weiterhin die bestehende Desktop-Anmeldung
+und Gerätekopplung. Die Auswahl und Nutzung des direkten DeepSeek-Modells
+von einem gekoppelten Handy ist separat nachzuweisen.
+
 ## Geschützter Zed-Arbeitsbereich
 
 Zed ist für kleine Standardaufgaben mit Flash High zugelassen. Der Betreiber
 gibt Auftrags-ID, eine bearbeitbare Produktdatei unter `lib/helmut/`, optionale
-Kontextdateien und die Kriterien frei. Komplexe Änderungen bleiben im
-[Codex-Hybridbetrieb](hybride-entwicklung-20261128.md).
+Kontextdateien und die Kriterien frei. Komplexe Änderungen gehören in den
+freigegebenen Codex-Arbeitsbereich.
 
 1. Im aktuellen HELMUT-Checkout offene Aufträge, PRs und Worktrees abgleichen.
    `python3 scripts/helmut-zed.py active` zeigt offene Zed-Dateibindungen.
@@ -152,9 +170,8 @@ Die lokale Zed-Kostenwache reserviert vor dem einzigen Flash-Aufruf maximal
 0,05 USD je Auftrag und begrenzt den gebundenen Betrag auf 0,25 USD je UTC-Tag.
 Sie bucht nach Anbieter-Tokenquittung im getrennten
 `~/.codex-deepseek/helmut-zed/budget.sqlite3`. Unklare Ausgänge behalten ihre
-Reservierung und werden nicht automatisch wiederholt. Die gemeinsame
-Dispatch-Sperre verhindert parallele Codex- und Zed-Modellaufrufe während der
-Bearbeitung. Vor Start und Dispatch sperrt der Starter überschneidende lokale
+Reservierung und werden nicht automatisch wiederholt. Vor Start und Dispatch
+sperrt der Starter überschneidende lokale
 Änderungen. Offene PRs, bereits vergebene Aufgaben und manuelle Arbeit ohne
 sichtbare Dateidifferenz müssen die Beteiligten zusätzlich abgleichen.
 

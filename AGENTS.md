@@ -76,8 +76,8 @@ Kosten nur anhand der Zed-Quittung melden. Bei unklarem Ausgang die Reservierung
 erhalten und stoppen. Keine automatische Wiederholung oder Anbieterumleitung.
 Vor Integration exakten Diff und Hosttestbelege durch einen unabhaengigen
 Pruefer abnehmen lassen, der den Diff nicht erstellt hat. Pflichtpruefungen,
-PR-Vertrag und Produktionsschutz gelten wie in Codex. Komplexe Aufgaben bleiben
-im bestehenden Codex-Hybridablauf.
+PR-Vertrag und Produktionsschutz gelten wie in Codex. Komplexe Aufgaben werden
+in Codex innerhalb des freigegebenen Modell- und Sicherheitsrahmens bearbeitet.
 
 ## Verbindliche Dauerfreigabe vom 11.11.2026: Push und Merge automatisch bei Gruen
 
@@ -225,98 +225,28 @@ oder einer echten Betreiberentscheidung erneut fragen. Diese Regel
 erteilt keine rechtliche Freigabe des Gesamtprodukts, insbesondere
 nicht zu politischen personenbezogenen Daten, DSFA oder Kundenvertraegen.
 
-## Verbindlicher Hybridauftrag vom 28.11.2026: Entwicklung mit Aktivierungstor
+## Direkte Modellauswahl ab 30.11.2026
 
-Der Betreiber hat die zeitliche DeepSeek-Sperre aufgehoben. Die Erstaktivierung
-nach Sprintabschluss, gruener Integration und bestandenem Aktivierungstor ist
-belegt. Vor echter Delegation den lokalen Modus mit
-`node scripts/helmut-hybrid.js status` pruefen. Bei fehlender Freischaltung gilt
-das bestehende Aktivierungstor. Aufgaben auf eigenem `codex/`-Branch im sauberen
-Worktree bearbeiten. Laufende Sitzungen und gemeinsam genutzte Routerkonfiguration
-vor konkurrierenden Aenderungen schuetzen. Der Merge allein aktiviert DeepSeek nicht.
-[Aktivierungsnachweis und Bedienung](docs/betrieb/hybride-entwicklung-20261128.md).
+Der Betreiber waehlt das Modell direkt. DeepSeek Flash High ist fuer geeignete
+Standardaufgaben vorgesehen, DeepSeek Pro ist die Alternative fuer komplexe
+Aufgaben. Der bisherige Hybridrouter ist ausser Betrieb. Code, Kostenbuch,
+Reservierungen und historische Quittungen bleiben als Rueckweg und Nachweise
+erhalten. Eine Reaktivierung braucht eine neue Betreiberentscheidung.
 
-**Delegationspflicht ab 29.11.2026 fuer jede neue lokale Codex-Entwicklungssitzung.**
-Sie gilt fuer Starts per Desktop, Handy oder Launcher. Der Orchestrator
-entscheidet vor der technischen Arbeit fuer jedes Teilpaket, ob es innerhalb
-der bestehenden Schutzgrenzen delegierbar ist, und meldet zu Auftragsbeginn
-sichtbar das vorgesehene Ausfuehrungsmodell samt Denkstufe. Eine gemeldete
-Delegation gilt erst mit tatsaechlich gestartetem Routerauftrag als gestartet.
+Vor direkter DeepSeek-Nutzung in Codex muessen die Kostengrenze und der Zugriff
+auf ausdruecklich freigegebene, bereinigte Entwicklungsdateien technisch
+abgesichert und belegt sein. Keine Mandanten- oder Produktionsdaten,
+personenbezogenen Daten, privaten Originale oder Logs, Secrets,
+Produktionszugriffe, ungeprueften Werkzeuge oder
+Vollkontexte an einen externen Anbieter geben. Bei ungeklaertem Ergebnis stoppen,
+Belege und Reservierungen erhalten, keine automatische Wiederholung oder
+Anbieterumleitung. Belegte Modellkosten und nutzungsabhaengige Credits getrennt
+ausweisen. Zugang und Modellauswahl begruenden keine Ausgabenfreigabe.
 
-Bei jedem tatsaechlichen Wechsel des Ausfuehrungsmodells eine kurze Zeile
-`Modell · Arbeitsschritt · Status` melden. GPT-6.2 Sol steht fuer Planung,
-Orchestrierung und finale Entscheidung, Flash High fuer Standardentwicklung
-und Pro High fuer komplexe Entwicklung oder unabhaengige Abnahme. Delegationen
-als geplant, gestartet, abgeschlossen oder fehlgeschlagen kennzeichnen.
-Gestartete oder ausgefuehrte Modellaufrufe nur mit tatsaechlichem Routerbeleg
-melden. Bestehende Quittungen nutzen; keine Modellaufrufe fuer Statusmeldungen
-und keine Wiederholung unveraenderter Meldungen.
-
-- **GPT-6.2 Sol** uebernimmt bei delegierbarer Arbeit ausschliesslich
-  Orchestrierung, Planung, Aufgabenverteilung und finale Entscheidungen.
-  Medium fuer Routinekoordination, High fuer schwierige Entscheidungen.
-  GPT definiert Umfang und Abnahmekriterien, prueft die entscheidenden Belege
-  und entscheidet ueber Integration. GPT fuehrt delegierbare technische
-  Entwicklung weder selbst aus noch wiederholt es die Arbeit des Helfers.
-- **DeepSeek Flash High** muss geeignete technische Standardaufgaben uebernehmen.
-  **DeepSeek Pro High** muss komplexe technische Aufgaben uebernehmen. Der
-  Orchestrator reicht das zulassige Teilpaket vor dessen technischer Umsetzung
-  als echten Routerauftrag ein. Die technische Abnahme delegierter Arbeit
-  erfolgt durch **DeepSeek Pro High in einem separaten Kontext**, auch wenn Pro
-  die Umsetzung ausgefuehrt hat. Hosttests und finale Projektentscheidung bleiben
-  eigenstaendige Pflichten.
-- **Nicht delegierbar** vor der Ausfuehrung sichtbar kennzeichnen. Den betroffenen
-  Schritt, die konkrete bestehende Sicherheitsgrenze und das tatsaechliche
-  Ausfuehrungsmodell nennen, etwa bei geschuetztem Kontrollcode, privaten Daten
-  oder freigabegebundenen Git- und Betriebsaktionen. Nur den bereits
-  autorisierten, gesperrten Teil selbst uebernehmen und sichere Teilpakete
-  weiterhin delegieren. Aufwand, Zeitdruck oder eine kleine Aenderung allein
-  sind keine Ausnahme. Vorhandene Freigaben und Pflichtpruefungen bleiben bindend.
-- Ein inaktiver Router, eine Modellabweichung, eine fehlende Freigabe oder ein
-  Providerfehler macht delegierbare Arbeit nicht zur Sicherheitsausnahme.
-  Betroffenen Schritt stoppen, den konkreten Blocker melden und den erlaubten
-  Rueckweg oder die begrenzte Reparaturfolge anwenden. Kein stiller Rueckfall
-  auf OpenAI. Reine OpenAI-Entwicklung erfordert eine ausdrueckliche
-  Betreiberentscheidung fuer den betroffenen Umfang.
-- Kanonischer Entwicklungsweg: `scripts/helmut-hybrid.js`, bestehender
-  Responses-Dateirouter als Bibliothek, bestehendes lokales Kostenbuch.
-  Kein verschachteltes Codex, keine freie Helfershell, keine rekursiven Auftraege.
-  Helfer erhalten nur explizite klassifizierte Entwicklungsdateien mit SHA256;
-  keine Mandanten-/Produktionsdaten, privaten Logs, personenbezogenen Daten,
-  Secrets oder unkontrollierten Repositorykontexte. Ein Inhaltsfilter ersetzt
-  keine sorgfaeltige Datenklassifikation durch den Orchestrator.
-- Eine Erstimplementierung, hoechstens zwei Flash-Reparaturen, danach hoechstens
-  zwei Pro-Reparaturen. Bei komplexem Start mit Pro: Erstimplementierung und
-  hoechstens zwei Reparaturen. Danach kontrolliert abbrechen und Ursache erhalten.
-  UNKNOWN/Transportfehler nicht automatisch wiederholen, kein OpenAI-Fallback.
-  Erfolgreiche Kriterien, gezielte Hosttests und separate Abnahme beenden die
-  Aufgabe sofort. Keine Freigabe bei roten oder fehlenden Nachweisen.
-- Persistente Aufgabenbindung und eine gemeinsame Repositorylease verhindern
-  doppelte oder widerspruechliche Routerarbeit. Andere Sprints weiterhin vorab
-  pruefen; sie sind keine Teilnehmer dieser technischen Lease.
-- Tests ohne Produktionszugang ueber `scripts/lokal.js`; nur vom Orchestrator
-  festgelegte unveraenderte Testdateien ausfuehren. Helfer duerfen Tests vorschlagen
-  und Code dafuer liefern; ausfuehrbar erst nach gesonderter lokaler Pruefung.
-  Ein Helferbericht allein belegt keinen Testlauf.
-- Kompakte Berichte: Ergebnis, Dateien, echte Testquittungen, Sicherheitsrisiken,
-  offene Fehler, naechste Handlung. Orchestrator bewertet entscheidende Belege,
-  ohne delegierte Arbeit routinemaessig vollstaendig zu wiederholen.
-- Zum Abschluss tatsaechliche Modellaufrufe und Kosten je Aufgabe, Modell und
-  Rolle aus Routerakte und Kostenbuch belegen, einschliesslich Ausfuehrung und
-  unabhaengiger Abnahme. Ausnahmen und nicht gestartete Aufrufe ausweisen.
-  OpenAI-Tokencheckpoint und belegte Credits getrennt ausweisen. Fehlende
-  Abrechnungsdaten und UNKNOWN bleiben als solche gekennzeichnet.
-  DeepSeek-Kostenbuch und seine Grenzen erhalten.
-  Die vom Betreiber genannten 3.770 Credits sind ein gemeldeter Bestand, keine
-  lokal verifizierte Abrechnung. Keine neuen bezahlten OpenAI-API-Aufrufe.
-- Einfacher Rueckweg `node scripts/helmut-hybrid.js openai`: neue DeepSeek-
-  Auftraege sperren; laufende Aufrufe sauber beenden und Quittungen erhalten.
-  Production, Hetzner/Vercel/Supabase/Azure und ihre Freigaben bleiben unveraendert.
-
-Die alten Launcher `~/bin/helmut-router`, `~/bin/helmut-deepseek` und deren
-Terra-Regeln sind fuer diesen Auftrag kein aktiver Entwicklungsweg. Sie werden
-nicht automatisch gestartet, umgebaut oder geloescht. Die direkte alte
-Repository-CLI bleibt gesperrt; das neue Tor entscheidet ueber echte Nutzung.
+Der geschuetzte Zed-Starter bleibt fuer Flash-Standardaufgaben verfuegbar.
+Die unabhaengige Abnahme sicherheitsrelevanter und in Zed umgesetzter Arbeit,
+die geschuetzten Hosttests und beide Pflichtchecks gelten fort.
+[Aktueller Arbeitsablauf](docs/betrieb/mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex).
 
 ## Sprintstart: kurz und rein lesend
 
@@ -395,8 +325,8 @@ Code: `lib/helmut/profil-zulassung.js`.
 In Codex und Zed dieselbe GitHub CI mit Offline-Mocks und isolierter Datenbank verwenden.
 Modell und Denkstufe waehlt der Betreiber; keine heimliche Umstellung oder automatische
 Eskalation. Entwicklungsarbeit nur innerhalb vorhandener autorisierter Kontingente;
-Modellauswahl ist keine API-Kosten- oder Production-Freigabe. Das Hybrid-Aktivierungstor oben
-gilt auch fuer Reviews und Helfer. Routercode, Tests und Zugangsdaten bleiben erhalten.
+Modellauswahl ist keine API-Kosten- oder Production-Freigabe. Sicherheitsgrenzen
+und die jeweils nachgewiesene Kostengrenze gelten auch fuer Reviews und Helfer.
 
 ### Subagenten und Parallelisierung
 
@@ -423,23 +353,6 @@ ohne konkreten Fehler, Luecke oder Sicherheitsgrund. Jeder PR erfuellt den Merge
 oben; bei Ueberschneidung erst integrieren, dann am neuen Kopf pruefen und nacheinander
 mergen. Unabhaengige Arbeit darf waehrend CI weitergehen, soweit ihr Ergebnis nicht
 davon abhaengt und keine laufende Originalserie beeintraechtigt wird.
-
-### Kompakte DeepSeek Übergabe in Codex
-
-Erhaltener Dateiroutervertrag; echte Nutzung nur durch das Hybrid-Aktivierungstor:
-Ausschliesslich `scripts/deepseek-cloud-router.js` via Responses API, nur mit
-`DEEPSEEK_API_KEY` und erreichbarer API. Keine automatische Wiederaktivierung.
-Ziel, relevante Dateien, Kriterien und Schutzgrenzen statt Chatverlauf uebergeben;
-keine Secrets oder unnoetigen Originaldaten. Nur benannte Dateien mit Pfad/SHA256,
-kein verschachteltes Codex, keine zweite Sandbox, Shell oder freier Workspacezugriff.
-Ersatzinhalte nur fuer vorher erlaubte exakt hashgebundene Pfade; Drift stoppt.
-Keine Production-, Profil-, Migrations-, Cron-, Env-, Azure-, Budget-, Nachrichten-,
-Ressourcen-, Git- oder Freigabeaktionen durch DeepSeek. Keine eigenen Shelltests oder
-erfundenen Testergebnisse. Sichtbare Rueckgabe etwa 2000 Zeichen: hoechstens vier
-Befunde, Dateien, Tests als `not run`, Risiken, ein naechster Schritt. Flash High fuer
-Routine, Pro High fuer schwierige abgegrenzte Probleme. Der Dateirouter startet
-selbst keine Folgeaufrufe; nur der Orchestrator steuert die oben begrenzte
-Hybrid-Reparaturfolge. Bei UNKNOWN keine automatische Wiederholung. **Dieser Abschnitt umgeht das Hybrid-Aktivierungstor nicht.**
 
 ## Grundregel
 

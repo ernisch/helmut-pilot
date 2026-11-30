@@ -109,36 +109,17 @@ reversibel und eindeutig sinnvoll ist.
 
 ## 6 · Branches, Tests, Pull Requests, Review
 
-Die [Delegationspflicht in `AGENTS.md`](AGENTS.md#verbindlicher-hybridauftrag-vom-28112026-entwicklung-mit-aktivierungstor)
-ist vor jeder technischen Umsetzung im lokalen Codex-Worktree anzuwenden.
+Das Modell wird direkt gewaehlt. Flash High ist fuer Standardaufgaben vorgesehen,
+Pro ist die Alternative fuer komplexe Aufgaben. Vor einem direkten externen
+Modellaufruf Zugriffsumfang und wirksame Kostenbegrenzung pruefen. Bei unklarem
+Ausgang den betroffenen Lauf stoppen und Quittungen und Reservierungen erhalten.
+Kein automatischer Wiederholungsversuch oder Anbieterwechsel.
 
-1. Orchestrator und vorgesehenes Ausfuehrungsmodell samt Denkstufe zu Beginn
-   nennen, Hybridstatus lesen und das Teilpaket anhand der bestehenden
-   Schutzgrenzen einstufen.
-2. Delegierbare Standardarbeit durch **Flash High**, komplexe Arbeit durch
-   **Pro High** ueber `scripts/helmut-hybrid.js` ausfuehren lassen. GPT-6.2 Sol
-   plant, verteilt und entscheidet final. GPT setzt delegierbare Arbeit weder
-   selbst um noch wiederholt es diese.
-3. Die technische Abnahme delegierter Arbeit erfolgt durch **Pro High in einem
-   separaten Kontext** auf Grundlage des gebundenen Diffs und der Hosttestbelege.
-   GPT prueft die entscheidenden Quittungen fuer die finale Entscheidung.
-4. Ist ein Schritt wegen einer bestehenden Sicherheitsgrenze nicht delegierbar,
-   vor seiner Ausfuehrung Schritt, Grenze und Ausfuehrungsmodell nennen. Bei
-   gesperrter Route oder fehlgeschlagenem Aufruf die betroffene Arbeit anhalten
-   und den Blocker melden. Kein stiller OpenAI-Fallback.
-5. Zum Abschluss tatsaechliche Aufrufe, Modell, Rolle und Kosten anhand der
-   vorhandenen Quittungen ausweisen. OpenAI-Tokens getrennt von verifizierbaren
-   Credits erfassen und fehlende Kostendaten kenntlich machen.
-
-Bei einem tatsaechlichen Modellwechsel den Arbeitsschritt einmal sichtbar als
-`Modell · Arbeitsschritt · Status` melden. Geplant, gestartet, abgeschlossen und
-fehlgeschlagen unterscheiden. Tatsachliche Delegationsaufrufe nur mit
-Routerbeleg melden. Die Anzeige verwendet vorhandene Quittungen ohne
-zusaetzliche Modellaufrufe.
-
-Das bestehende Aktivierungstor und der lokale Schutzstarter gelten weiterhin.
-Start, Auftragsformat und Quittungen stehen in der
-[Hybrid-Betriebsanleitung](docs/betrieb/hybride-entwicklung-20261128.md).
+Unabhaengige technische Abnahme prueft bei sicherheitsrelevanter und in Zed
+umgesetzter Arbeit den exakten Diff und die echten Hosttestbelege. Der Pruefer
+nimmt keine eigenen Aenderungen ab. Tatsaechliche Modellaufrufe und Kosten
+anhand der Quittungen ausweisen. Fehlende Angaben bleiben als solche sichtbar.
+[Direkte Nutzung und Schutzgrenzen](docs/betrieb/mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex).
 
 Eigener Branch und PR, nie direkt auf `main`. Vollautomatischer Push/Merge und
 Nachkontrolle richten sich ausschliesslich nach der Dauerfreigabe in `AGENTS.md`.
