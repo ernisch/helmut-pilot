@@ -46,6 +46,25 @@ hat bereits RSS-Hinweise.
 Kein Umbau von Warteschlange, Gelddeckel, Doppelungsfilter, Briefingvertrag oder Radar.
 Landtag nutzt dieselbe Pipeline; nur Quellen, Parlamentsdaten und Profile kommen hinzu.
 
+## 4a · Stand 30.11.2026 — geprüft, nichts aktiviert
+
+Vier Belege liegen in `docs/betrieb/`; **keine Quelle ist aktiviert, kein Katalog geändert**:
+
+| Dokument | Inhalt |
+|---|---|
+| `brandenburg-quellenpruefung-20261130.md` | Brandenburg: parldok per robots gesperrt; nur Titel-Feeds; rbb24 nur nicht-kommerziell |
+| `berlin-quellenpruefung-20261130.md` | Berlin: PARDOK-**API** nutzbar (Volltext), Lizenz `dl-de/by-2-0` (gewerblich erlaubt); `berlin.de`-RSS mit `?page=1…6` + Pfadfilter `sen/`/`rbmskzl/` |
+| `berlin-pardok-api-vorbereitung-20261130.md` | Teil A (Parlamentsdaten über die API) — Vorlage, wartet auf eigenen Schlüssel |
+| `berlin-lpd-feed-umstellung-20261130.md` | Teil B (Regierungspresse) — Vorlage, **geparkt** |
+
+**Offen:** Antrag auf eigenen API-Schlüssel bei `opendata@parlament-berlin.de` ist verschickt
+(Testschlüssel endet 31.12.2026). Getesteter, aber **inaktiver** Code liegt auf dem Branch
+`codex/berlin-lpd-feed-20261130`, nicht auf `main`.
+
+**Gesperrt bleiben:** `berlin.de` liefert heute 200 (das Playbook nennt 403 – nicht reproduzierbar),
+`parlamentsdokumentation.brandenburg.de` verbietet den Abruf per robots, `maz-online.de` antwortet 403.
+Diese Sperren werden nicht umgangen.
+
 ## 5 · Offene Entscheidungen
 
 * Start mit Brandenburg (empfohlen) oder Berlin zuerst?

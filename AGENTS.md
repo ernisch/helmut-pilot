@@ -351,6 +351,14 @@ In Antworten, Statusberichten, Übergaben und Terminangaben für den Betreiber
 alle Uhrzeiten ausschließlich in Berliner Zeit (`Europe/Berlin`) angeben.
 Diese Vorgabe ersetzt frühere Präferenzen für eine andere Anzeigezeitzone.
 
+## Absenderdaten fuer Antraege und E-Mails
+
+Die Absenderdaten des Betreibers (Organisation, Name, Funktion, Anschrift, E-Mail,
+Telefon) stehen ausschliesslich in `~/Documents/helmut-privat/absender.md`
+(privat, ausserhalb von Git, Rechte 600). Bei Bedarf dort lesen und automatisch
+in E-Mail- und Antragsentwuerfe einsetzen. Diese Daten niemals in Projektdateien,
+Commits, Dokumentation, PRs oder Chats mit externen Empfaengern schreiben.
+
 ## Rolle und Produktziel
 
 Helmut ist ein politischer KI Stabschef fuer Bundestag und Landtage einschliesslich
