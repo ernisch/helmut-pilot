@@ -443,18 +443,31 @@ async function test(name, fn) {
     A.equal(S.amtlicheMorgenPrioritaet({ id: amtlich.id, url: amtlich.url, crawlMethod: "rss" }), 50);
     A.equal(S.amtlicheMorgenPrioritaet({ id: amtlich.id, url: "https://example.invalid/fremd.rss", crawlMethod: "rss" }), null);
     A.equal(S.amtlicheMorgenPrioritaet({ id: "fach-lto-rss", url: "https://www.lto.de/rss", crawlMethod: "rss" }), null);
+    A.equal(S.amtlicheMorgenPrioritaet({ id: "fach-dlf-wirtschaft-rss", url: "https://www.deutschlandfunk.de/wirtschaft.rss", crawlMethod: "rss" }), null);
+    A.equal(S.amtlicheMorgenPrioritaet({ id: "partei-spd-direkt-rss", url: "https://www.spd.de/feed", crawlMethod: "rss" }), null);
   });
   await test("Relative RSS-Links werden nur gegen die Feed-Adresse aufgeloest", async () => {
     const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>`
       + `<item><title>Relativ</title><link>/beschluesse/8082/</link></item>`
       + `<item><title>Absolut</title><link>https://example.invalid/absolut</link></item>`
       + `<item><title>Kennung</title><guid>urn:uuid:1234</guid></item>`
+      + `<item><title>Fremd</title><link>//evil.example/x</link></item>`
+      + `<item><title>Backslash</title><link>/\\evil.example/x</link></item>`
       + `</channel></rss>`;
     const items = await C.parseRssFeed("https://www.g-ba.de/letzte-aenderungen/rss.xml", 20, true,
       { fetchUrl: async () => ({ body: xml }) });
     A.equal(items[0].url, "https://www.g-ba.de/beschluesse/8082/");
     A.equal(items[1].url, "https://example.invalid/absolut");
     A.equal(items[2].url, "urn:uuid:1234");
+    A.equal(items[3].url, "//evil.example/x");
+    A.equal(items[4].url, "/\\evil.example/x");
+    // Eine undatierte amtliche Zeile behaelt published_at leer.
+    const row = D.toRawDocumentRow({ title: "Ausschussbericht ohne Datum",
+      url: "https://www.bundestag.de/presse/ausschussbericht-ohne-datum",
+      sourceId: "bt-fach-arbeit-soziales-rss", sourceName: "Ausschuss Arbeit und Soziales",
+      sourceType: "committee", linkType: "direct", retrievedAt: "2026-11-12T10:00:00Z",
+      content: "Der Ausschuss hat den Entwurf beraten." });
+    A.equal(row.published_at, null);
   });
   A.equal(count, nurOffene ? 18 : 21);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);

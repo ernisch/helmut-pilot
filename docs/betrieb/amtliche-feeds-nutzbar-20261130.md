@@ -19,16 +19,21 @@ Anlass und Messung: [Wirkung der 29 amtlichen Feeds](amtliche-feeds-wirkung-2026
 ## 2 · Aenderung
 
 - `lib/helmut/crawler.js`: `absolutizeFeedLink` loest relative RSS-Links
-  ausschliesslich gegen die geladene Feed-Adresse auf. Absolute URLs, fremde
-  Schemata und reine Kennungen (`urn:…`) bleiben unveraendert.
+  ausschliesslich gegen die geladene Feed-Adresse und nur innerhalb derselben
+  Herkunft auf. Absolute URLs, fremde Herkuenfte, Backslash-Umgehungen und reine
+  Kennungen (`urn:…`) bleiben unveraendert.
 - `lib/helmut/artikel-tagesrelevanz.js`: `istAmtlicheFeedQuelle` erkennt exakt die
   amtlichen Katalogfeeds (24 Ausschuesse, 5 Behoerden) sowie DIP und die
-  bestehenden amtlichen Wege. Fehlt jedes Publikationsdatum, gilt die **belegte
-  Ersterfassung** (`created_at` der gespeicherten Zeile, sonst `retrieved_at`) als
-  Zeitbezug; der Grund heisst `amtlich-ersterfassung-fenster`.
+  bestehenden amtlichen Wege. Bei gespeicherten Zeilen entscheidet die
+  Katalogkennung (`source_id`), weil die Leseprojektion keine Quellen-URL traegt.
+  Fehlt jedes Publikationsdatum, gilt die **belegte Ersterfassung** (`created_at`
+  der gespeicherten Zeile, sonst `retrieved_at`) als Zeitbezug; der Grund heisst
+  `amtlich-ersterfassung-fenster`.
 - `lib/helmut/source-demand.js`: `amtlicherFachFeed` erkennt dieselben Feeds ueber
   exakte Feedidentitaet **und** exakte URL. Damit gilt fuer sie die amtliche
   Morgenklasse (Prioritaet 50, 14 Tage). Partei- und Fachmedien-Feeds bleiben aus.
+  Der bereits gebundene Destatis-Feed zaehlt ebenfalls als amtlich; die Bezeichnung
+  "29 Feeds" meint die heute aktivierten Wege, nicht die Zahl der erkannten Kennungen.
 
 **Kein Datum wird erfunden.** `published_at` bleibt bei undatierten Items leer.
 Die Anzeige nutzt die vorhandene ehrliche Kennzeichnung ohne belegtes Datum.
@@ -51,8 +56,13 @@ dieses Auftrags.
 - Nur RSS-Links werden aufgeloest; HTML-Wege bleiben unveraendert.
 - Die Ersterfassung ist **kein** Publikationsdatum. Sie steuert nur das
   Relevanzfenster und wird im Grund ausgewiesen.
-- Ein undatiertes Item ausserhalb der 14 Tage wird nicht neu eingereiht; bereits
-  verstandene Inhalte bleiben erhalten.
+- Ein undatiertes Item ausserhalb der 14 Tage wird nicht neu eingereiht. Die
+  Fenstergrenze greift an der gespeicherten Zeile (`created_at`); der frische
+  Vorfilter kann sie nicht allein durchsetzen.
+- Bereits gespeicherte relative G-BA-Links hatten keine Artikel-URL. Durch die
+  Aufloesung entsteht fuer diese wenigen Items eine zweite Rohzeile mit direkter
+  URL. Alte Zeilen werden nicht geloescht; die Kosten bleiben auf wenige
+  Verstehensauftraege begrenzt.
 - Keine Aenderung an `matching.js`, `decisions.js`, Gelddeckel, Warteschlange,
   Cron, Env oder Quellenkatalog.
 
