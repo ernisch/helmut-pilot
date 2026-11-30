@@ -351,6 +351,10 @@ test("60 Sekunden erweitern sich nicht; Teilerfolg und noch nicht besuchte Clust
   assert.equal(short.counts["skipped-artikelkontext"], 1); assert.equal(s.p.prompts.length, 0);
   assert.equal(s.p.reads, 4, "Kurzer Lauf beginnt keine zusaetzliche Beleglesung");
   const job = { id: "isoliert", payload: { dokumente: [doc] }, createdAt: new Date().toISOString() };
+  // Befund 30.11.2026: die Aufgabe folgt dem Relevanzfenster. Ein bestaetigt alter Artikel
+  // endet deshalb in der EHRLICHEN Klasse `nicht-mehr-relevant` statt als Budgetfehler.
+  const altDoc = { ...doc, published_at: "2006-06-11T12:00:00Z" };
+  const altJob = { ...job, payload: { dokumente: [altDoc] }, createdAt: "2020-01-01T00:00:00Z" };
   for (const result of [
     { processed: 2, counts: { saved: 1, "skipped-zeitbudget": 1 }, artikelkontextZeitVertagt: 1 },
     { processed: 1, deferred: 1, counts: { saved: 1 }, artikelkontextZeitVertagt: 1 },
@@ -367,7 +371,8 @@ test("60 Sekunden erweitern sich nicht; Teilerfolg und noch nicht besuchte Clust
     const r = await SP.HANDLER.document_understanding(job, deps);
     assert.equal(r.ok, false); assert.equal(r.zurueckgestellt, true);
     assert.equal(meldungen[0].ungenutzt, result.processed === 0, "Kein pauschales Erstatten bei Teilwirkung");
-    await assert.rejects(SP.HANDLER.document_understanding({ ...job, createdAt: "2020-01-01T00:00:00Z" }, deps), /verstehen-uebersprungen-dauerhaft/);
+    await assert.rejects(SP.HANDLER.document_understanding(altJob, deps),
+      /nicht-mehr-relevant: verstehen-uebersprungen/);
   }
 });
 test("Nur bestehende Promptauswahl, kein amtlicher oder umgeleiteter Artikel und keine Eingabemutation", async () => {
@@ -412,7 +417,11 @@ test("Gemischte Bilanz bleibt partial; Warteschlange wartet begrenzt statt Erfol
   const deps = { eagerUnderstanding: async () => result, verstehenKonkurrenz: () => false };
   const r = await SP.HANDLER.document_understanding(job, deps);
   assert.equal(r.ok, false); assert.equal(r.zurueckgestellt, true); assert(r.grund.includes("artikelkontext-offen"));
-  await assert.rejects(SP.HANDLER.document_understanding({ ...job, createdAt: "2020-01-01T00:00:00Z" }, deps), /verstehen-uebersprungen-dauerhaft/);
+  // Befund 30.11.2026: bestaetigt alter Artikel -> ehrliche Klasse, kein Budgetfehler.
+  const altJob = { ...job, payload: { dokumente: [{ ...doc, published_at: "2006-06-11T12:00:00Z" }] },
+    createdAt: "2020-01-01T00:00:00Z" };
+  await assert.rejects(SP.HANDLER.document_understanding(altJob, deps),
+    /nicht-mehr-relevant: verstehen-uebersprungen/);
   for (const wiederverwendet of [false, true]) {
     const meldungen = [];
     const budget = { reserviere: async () => ({ erlaubt: true, wiederverwendet }), melde: async m => { meldungen.push(m); } };
