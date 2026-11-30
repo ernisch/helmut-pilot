@@ -5138,14 +5138,24 @@ function lageOhneTitelmeldung(v) {
 // `type` (lib/helmut/lage.js, prettySourceType): "Medien", "Bundestag", ….
 // Unbekannte, fehlende oder nur im Cache vorliegende Angaben werden NIE ausgeblendet
 // (im Zweifel zeigen) — auch dann nicht, wenn `type` ganz fehlt.
-const LAGE_MEDIEN_ARTEN = new Set(["medien"]);
-function lageNurMedienbeleg(v) {
+// Ohne Artikeltext bleibt in der Lage nur, was AMTLICH belegt ist
+// (Bundestag, Drucksache, Ausschuss, Ministerium, Behoerde). Alles andere ohne
+// Text — Medien, Fraktion, Verband, unbekannte Herkunft — steht im Radar.
+// Grund (Betreiberbefund 30.11.2026): Karten mit nur einer Ueberschrift wirken
+// leer, auch wenn Herkunftsmischungen sie formal "belegen".
+const LAGE_AMTLICHE_ARTEN = new Set([
+  "bundestag", "drucksache", "ausschuss", "ministerium", "offiziell", "regierung", "behoerde"
+]);
+function lageHatAmtlichenBeleg(v) {
   const list = Array.isArray(v && v.sources) ? v.sources : [];
-  if (!list.length) return false;
-  return list.every((s) => LAGE_MEDIEN_ARTEN.has(String((s && s.type) || "").toLowerCase()));
+  return list.some((s) => LAGE_AMTLICHE_ARTEN.has(String((s && s.type) || "").toLowerCase()));
 }
 function lageAusblenden(v) {
-  return lageNurTitel(v) && lageNurMedienbeleg(v);
+  if (!lageNurTitel(v)) return false;
+  const list = Array.isArray(v && v.sources) ? v.sources : [];
+  // Ohne jede Quellenart (aeltere Pfade) nichts entfernen: lieber zeigen.
+  if (!list.length || list.every((s) => !s || !s.type)) return false;
+  return !lageHatAmtlichenBeleg(v);
 }
 
 // Kurze, deterministische Kopfzeile: zaehlt nur, was ohnehin auf der Seite steht

@@ -29,8 +29,13 @@ async function test(name, fn) { await fn(); n++; console.log("PASS " + name); }
   await test("Echte Karte und Detailansicht zeigen ohne Auszug keine erfundene Prosa", () => {
     const before = JSON.stringify({ ko, doc });
     const c = lage.koToVorgangCard(ko, [doc], now), out = html(c);
-    A(!out.includes("ERFUNDEN")); A(out.includes(hinweis)); A(out.includes(doc.title));
-    A(out.includes(doc.url)); A.equal(c.displayTitle, doc.title); A.equal(c.title, doc.title);
+    // Betreiberentscheidung 30.11.2026: Die Lage zeigt ohne Artikeltext nur noch
+    // amtlich belegte Karten (die Lage bleibt sonst leer und wiederholt nur Titel).
+    // Dieser rein Medien-/Web-belegte Vorgang erscheint deshalb gar nicht mehr;
+    // erfunden wird weiterhin nichts.
+    A.equal(c.displaySummary, hinweis);
+    A(!out.includes("ERFUNDEN")); A(!out.includes(doc.title)); A(!out.includes(doc.url));
+    A.equal(c.displayTitle, doc.title); A.equal(c.title, doc.title);
     A.equal(c.status, ""); A.equal(c.relevanz, null); A.deepEqual(c.parteien, []);
     A.equal(JSON.stringify({ ko, doc }), before);
   });
@@ -78,7 +83,9 @@ async function test(name, fn) { await fn(); n++; console.log("PASS " + name); }
   });
   await test("Originaltitel bleiben vollstaendig, HTML wird durch den echten Renderer escaped", () => {
     const title = "<script>KEIN_SCRIPT</script> " + "Ausführlicher Originaltitel mit Bedingungen ".repeat(4) + "nicht beschlossen";
-    const c = lage.koToVorgangCard(ko, [{ ...doc, title }], now), out = html(c);
+    // Amtliche Quelle, damit die Karte nach der Anzeigeregel sichtbar bleibt und
+    // genau hier die Escaping-Pruefung traegt.
+    const c = lage.koToVorgangCard(ko, [{ ...doc, title, source_type: "bundestag" }], now), out = html(c);
     A.equal(c.displayTitle, title); A(!out.includes("<script>")); A(out.includes("&lt;script&gt;"));
     A(out.includes("nicht beschlossen"));
   });
