@@ -75,3 +75,6 @@ hier nicht gemessen wurden.
 
 Morgen 06:45/07:20 die beiden Zahlen aus §4 in Produktion rein lesend erheben und hier
 datiert nachtragen. Erst danach die in §5 empfohlene kleinste Änderung umsetzen.
+
+**Umgesetzt 30.11.2026 (Option 1, Code):** [Amtliche Feeds nutzbar](amtliche-feeds-nutzbar-20261130.md).
+Die Messung am 1.12. bleibt der Produktionsbeleg.
