@@ -77,3 +77,5 @@ Im Worker lesend prüfen: `HELMUT_ARTIKELKONTEXT`, `HELMUT_SUCHWEGAUSZUEGE_HOSTS
 `HELMUT_ANBIETER_STEUERUNG`, `HELMUT_VERSTEHEN_CAS`, `HELMUT_QUELLEN_ARBEITSFENSTER`
 und die drei Zahlen. Erst danach ist die Ursache belegt und die kleinste Änderung
 bestimmbar. Keine dieser Änderungen ist hier freigegeben.
+
+Fertige Lese-Befehle und Auswertung: [Worker-Prüfung](worker-artikeltext-pruefung-20261130.md).
