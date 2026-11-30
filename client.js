@@ -8425,7 +8425,12 @@ function renderRadarInner(state) {
     emptyState: state.emptyState || state.anzeige.emptyState
   } : state;
   const fullState = state;
-  const lageAbgleich = radarLageAbgleich(state && state.articles);
+  // Der Radar-Selektor wird auch isoliert ausgefuehrt (briefing-vollstaendigkeit-test
+  // schneidet genau diese Funktion heraus). Dort gibt es den Lage-Abgleich nicht;
+  // dann bleibt die Anzeige wie bisher.
+  const lageAbgleich = typeof radarLageAbgleich === "function"
+    ? radarLageAbgleich(state && state.articles)
+    : { rest: radarOpenableItems(state && state.articles), doppelt: 0 };
   if (state) state = { ...state, articles: lageAbgleich.rest, lageDoppelt: lageAbgleich.doppelt };
   const active = RADAR_SEGMENTS.some(s => s.key === radarSegment) ? radarSegment : "party";
   const visibleCount = radarOpenableItems(state?.mentions).length
