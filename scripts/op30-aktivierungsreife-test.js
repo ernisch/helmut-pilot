@@ -400,7 +400,7 @@ async function main() {
       await SP.HANDLER.document_understanding(auftrag, {
         // BEFUND 30.11.2026: die Frist folgt dem Relevanzfenster. Ein Dokument ohne belegte
         // Quelle gilt als amtlich (14 Tage) plus die vorhandene Warteobergrenze (48 h).
-        now: () => T0 + (14 * 48 + 1) * 3600 * 1000,
+        now: () => T0 + (14 * 24 + 48 + 1) * 3600 * 1000,
         eagerUnderstanding: async () => ({ processed: 1 }),
         budget: { reserviere: async () => ({ erlaubt: false, grund: "globales-notfalllimit-erreicht" }) }
       });
