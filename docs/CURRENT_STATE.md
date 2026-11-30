@@ -1,5 +1,7 @@
 # CURRENT STATE — Helmut
 
+**30.11. Fehlalarm im Motor-Status behoben.** `warteschlange-pipeline` und `understanding-cron` waren als Pflichtslots eingeplant, laufen im Normalbetrieb aber nicht mehr: Der Hetzner-Worker erledigt im 15-Minuten-Takt Planung, Abruf und Verstehen in einem Lauf und quittiert als `warteschlange-crawl`. Beide Prozesse sind jetzt als manueller Rueckweg (`nurManuell`) markiert; ein fehlender Lauf ist keine Stoerung mehr, ein echter Stoerfall eines Handlaufs bleibt sichtbar. Nachweis: 48 h Produktionsquittungen, `fehlendeSlots` leer (vorher taeglich `warteschlange-pipeline@16:00Z` und `understanding-cron@05:30/21:30Z`).
+
 **29.11. Lage leer (Befund).** 90 % der Dokumente ohne Text (3.123/3.455), 0 Parlamentsvorgaenge mit Frist, alle 55 Karten "Ignorieren". Plan fuer 30.11. 06:00: Themenabgleich aus Titel, Gratis-Vorfilter, Artikeltext, Kalender. [Plan](betrieb/inhaltsqualitaet-20261130.md)
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr. [Beleg](betrieb/gewollt-geschlossen-20261130.md)
