@@ -324,7 +324,28 @@ const store = (llmUsage, processRuns = []) => async () => ({ llmUsage, processRu
   const root = path.join(__dirname, "..");
   const src = (f) => fs.readFileSync(path.join(root, f), "utf8");
   // Alle Aufrufe der beiden Understanding-Einstiege samt Optionsobjekt einsammeln.
-  const aufrufe = (code) => [...code.matchAll(/run(?:Pending)?UnderstandingShadow\(\s*[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*\s*,\s*\{([\s\S]{0,400}?)\}\s*\)/g)].map((m) => m[1]);
+  // KLAMMERBILANZ statt fester Zeichenspanne (Befund 30.11.2026): die fruehere
+  // Regex `\{[\s\S]{0,400}?\}\s*\)` endete am ersten verschachtelten `})`
+  // (z. B. `...(inhalte ? {...} : {})`) und schnitt damit das spaeter folgende
+  // `runId` ab — ein falscher Fehlschlag, obwohl alle Aufrufe die Laufkennung
+  // durchreichen. Kommentare werden vorher entfernt.
+  const ohneKommentare = (code) => code.replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
+  const aufrufe = (code) => {
+    const quelle = ohneKommentare(code);
+    const out = [];
+    const muster = /run(?:Pending)?UnderstandingShadow\s*\(/g;
+    let m;
+    while ((m = muster.exec(quelle))) {
+      let tiefe = 1, i = m.index + m[0].length;
+      for (; i < quelle.length && tiefe > 0; i++) {
+        if (quelle[i] === "(") tiefe += 1;
+        else if (quelle[i] === ")") tiefe -= 1;
+      }
+      out.push(quelle.slice(m.index + m[0].length, i - 1));
+    }
+    return out;
+  };
   const schedulerAufrufe = aufrufe(src("lib/helmut/scheduler.js"));
   // DREI seit dem Sprint 05.09.: Crawl-Pfad (eager), Lage-Pfad (mandatsweise Faltung) und
   // die GETEILTE Lage-Erfassung, die den Korpus nach Sichtbarkeitskontext versteht.

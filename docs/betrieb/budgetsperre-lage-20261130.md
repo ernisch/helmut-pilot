@@ -56,9 +56,10 @@ Lage und Büro.
   → `p_max = 150`, Lage bei Stand 106 **erlaubt**; 40/40 grün.
 * `scripts/verdraengungsschutz-test.js` 42/42
 * `scripts/llm-usage-breakdown-test.js` 26/26
-* `scripts/kostenmessung-test.js` 128/129 — der eine Fehlschlag
-  („scheduler.js: jeder Aufruf reicht runId durch") ist **vorbestehend** und auf
-  `ab600e28` identisch rot; nicht Teil dieser Änderung.
+* `scripts/kostenmessung-test.js` 129/129 — der fruehere Fehlschlag
+  („scheduler.js: jeder Aufruf reicht runId durch") war ein Testfehler: die
+  Pruef-Regex endete am ersten verschachtelten `})` und schnitt das `runId` ab.
+  Ersetzt durch eine Klammerbilanz mit Kommentarbereinigung (30.11.2026).
 
 ## 5 · Offen
 
