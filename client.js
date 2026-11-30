@@ -5102,7 +5102,45 @@ function lageHasSource(v) {
 // aus DERSELBEN Server-Menge.
 function lageVisibleVorgaenge(data) {
   const list = (data && Array.isArray(data.vorgaenge)) ? data.vorgaenge : [];
-  return list.filter(lageHasSource);
+  return list.filter(lageHasSource).filter((v) => !lageAusblenden(v));
+}
+
+// Die Lage zeigt nur Vorgaenge mit echtem Inhalt. Liegt zu einem Vorgang nur der
+// Quellentitel vor, setzt der Server GENAU diese beiden Texte
+// (lib/helmut/lage-kartenbeleg.js). Reine Anzeigeentscheidung, kein neues Datenfeld.
+const LAGE_NUR_TITEL_TEXTE = new Set([
+  "Artikelauszug fehlt; nur Quellentitel verfügbar.",
+  "Keine nutzbaren Quellentexte für eine Zusammenfassung."
+]);
+function lageNurTitel(v) {
+  const text = lageField(v && v.displaySummary) || lageField(v && v.summary && v.summary.wasIstPassiert);
+  return LAGE_NUR_TITEL_TEXTE.has(text);
+}
+
+// Ein Titel ist nicht automatisch ein Beleg: bei einer amtlichen Drucksache, einer
+// Fraktionsmitteilung oder einem Verbandsstatement ist die Ueberschrift selbst die
+// Quelle. Bei reinen Medienmeldungen ohne Text ist sie es nicht — die bleiben im
+// Radar sichtbar. Unbekannte Quellenarten werden NICHT ausgeblendet (im Zweifel zeigen).
+const LAGE_MEDIEN_ARTEN = new Set(["media", "local"]);
+function lageNurMedienbeleg(v) {
+  const list = Array.isArray(v && v.sources) ? v.sources : [];
+  if (!list.length) return false;
+  return list.every((s) => LAGE_MEDIEN_ARTEN.has(String((s && s.sourceType) || "").toLowerCase()));
+}
+function lageAusblenden(v) {
+  return lageNurTitel(v) && lageNurMedienbeleg(v);
+}
+
+// Kurze, deterministische Kopfzeile: zaehlt nur, was ohnehin auf der Seite steht
+// (keine KI, kein neues Feld, keine erfundene Dringlichkeit).
+function lageKurzfassung(items) {
+  const liste = Array.isArray(items) ? items : [];
+  if (!liste.length) return { titel: "Heute kein Thema mit belastbarem Inhalt.",
+    text: "Die Meldungen des Tages finden Sie im Radar." };
+  const mitMandat = liste.filter((v) => lageField(v && v.relevanz && v.relevanz.satz)).length;
+  const text = mitMandat === 0 ? "Keines mit direktem Mandatsbezug."
+    : mitMandat === 1 ? "1 mit direktem Mandatsbezug." : `${mitMandat} mit direktem Mandatsbezug.`;
+  return { titel: liste.length === 1 ? "Heute 1 Thema." : `Heute ${liste.length} Themen.`, text };
 }
 
 // Fallback-Kategorie für Vorgänge ohne v.displayCategory (ältere Vorgänge):
@@ -5588,10 +5626,12 @@ function renderLageViewInhalt() {
   const compact = compactCustomerLayout();
   const items = lageVisibleVorgaenge(data);
   const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", "Relevante Vorgänge, aktueller Sachstand und belastbare Quellen.")}</div>`;
+  const kurz = lageKurzfassung(items);
+  const kopf = `<section class="ui-lage-kurz" aria-label="Lage in Kürze"><h2 class="ui-lage-kurz-titel">${escapeHtml(kurz.titel)}</h2><p class="ui-lage-kurz-text">${escapeHtml(kurz.text)}</p></section>`;
   const einordnung = renderLageEinordnung(data, compact);
   if (!items.length) {
     const empty = renderLageEmpty("Politische Lage", lageDateLabel(), data && data.emptyState, data);
-    return header + (compact ? empty + einordnung : einordnung + empty);
+    return header + kopf + (compact ? empty + einordnung : einordnung + empty);
   }
   const selected = items.find(v => lageAnzeigeId(v) === uiLageSelectedId) || items[0];
   const selectedId = lageAnzeigeId(selected);
@@ -5603,6 +5643,7 @@ function renderLageViewInhalt() {
   const stand = checked || freshness;
   const disruption = lageDisruption(data);
   return `${header}
+    ${kopf}
     ${data.demo ? '<p class="ui-preview-label">Beispiel-Lage · Demodaten</p>' : ""}
     ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein geprüfter Absatz ist verfügbar; ein weiterer wurde wegen fehlenden Profilbezugs zurückgehalten.") + '</div>' : ""}
     ${disruption ? `<div data-ui-lage-partial>${renderUiEmpty("Lage nur teilweise verfügbar", `${disruption.sub} Vorhandene Vorgangskarten bleiben sichtbar.`)}</div>` : ""}
