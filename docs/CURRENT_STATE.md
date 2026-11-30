@@ -4,7 +4,7 @@
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
 
-**30.11. Anzeigenfilter aktiv.** [Beleg](betrieb/anzeigenfilter-20261130.md)
+**30.11. Anzeigenfilter aktiv.** [Beleg](betrieb/anzeigenfilter-20261130.md) · **Motor-Status:** Handlauf-Prozesse sind manueller Rueckweg, kein Pflichtslot; kein Fehlalarm. [Beleg](betrieb/motor-status-fehlalarm-20261130.md)
 
 **29.11. Gelddeckel aktiv.** 2,00 USD je UTC-Tag, 60 USD gesamt, 300 Aufrufe/Tag in Hetzner **und** Vercel; Geldbuch kontrolliert umgeschrieben (Hash `e1643db6…`), Buchungen unveraendert. Altbestand: 706 alte Medien-Auftraege geschlossen statt KI, 92 amtliche bleiben; Warteschlange 1.037 → 322. [Beleg](betrieb/gelddeckel-20261129.md)
 

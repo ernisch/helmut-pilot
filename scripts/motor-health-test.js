@@ -259,6 +259,33 @@ check("Slot 04:00 um 08:00 erzwungen (Deadline 07:00 abgelaufen)",
     !p4.fehlendeSlots.some((s) => s.startsWith("warteschlange-pipeline")), JSON.stringify(p4.fehlendeSlots));
 }
 
+// ── Manueller Rückweg: fehlender Lauf ist keine Störung, Fehler bleibt sichtbar ──
+// (Korrektur 2026-11-30) `warteschlange-pipeline` und `understanding-cron` laufen im
+// Normalbetrieb nicht; der Hetzner-Worker quittiert alles als `warteschlange-crawl`.
+{
+  const nachAllenSlots = Date.parse("2026-08-24T22:00:00Z");
+  const gesundOhneHandlaeufe = [
+    { process: "warteschlange-crawl", status: "success", startedAt: "2026-08-24T04:05:00Z" },
+    { process: "warteschlange-crawl", status: "success", startedAt: "2026-08-24T20:05:00Z" },
+    { process: "briefing-morning", status: "success", startedAt: "2026-08-24T05:01:00Z" },
+    { process: "briefing-lage", status: "success", startedAt: "2026-08-24T05:46:00Z" }
+  ];
+  const pOhne = motorHealth.pruefeSlotQuittungen({ quittungen: gesundOhneHandlaeufe,
+    nowMs: nachAllenSlots, motorAktivSeitMs: Date.parse("2026-08-24T00:00:00Z") });
+  const rOhne = klassifiziere({ slotPruefung: pOhne });
+  check("M1: fehlende Handlauf-Slots (pipeline/understanding-cron) erzeugen kein „Gestört“",
+    pOhne.fehlendeSlots.length === 0 && rOhne.zustand !== Z.ROT && rOhne.gruende.length === 0,
+    JSON.stringify({ fehlend: pOhne.fehlendeSlots, zustand: rOhne.zustand, gruende: rOhne.gruende }));
+
+  const mitHandlaufFehler = [...gesundOhneHandlaeufe,
+    { process: "understanding-cron", status: "failed", startedAt: "2026-08-24T20:30:00Z" }];
+  const pFehler = motorHealth.pruefeSlotQuittungen({ quittungen: mitHandlaufFehler,
+    nowMs: nachAllenSlots, motorAktivSeitMs: Date.parse("2026-08-24T00:00:00Z") });
+  check("M2: ein fehlgeschlagener Handlauf bleibt als aktuelle Störung sichtbar",
+    pFehler.aktuelleStoerungen.some((s) => s && s.process === "understanding-cron"),
+    JSON.stringify(pFehler.aktuelleStoerungen.map((s) => `${s.process}:${s.status}`)));
+}
+
 // ── Lage-Rotation: eigener Produkthinweis, nie Störung ───────────────────────
 {
   const h20 = motorHealth.lageRotationsHinweis({ lageAlterMs: 20 * H, mandate: 5 });
