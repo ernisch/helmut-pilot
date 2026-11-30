@@ -10,10 +10,11 @@ Nachweise bleiben unverändert und werden nur verlinkt.
 
 | Thema | Belegter Stand | Quelle |
 |---|---|---|
-| Lage leer / Inhaltsqualität | Befund abgeschlossen 29.11.; Arbeitsplan 30.11. (Statuskopf 06:00, §10 verschiebt auf 11:00 Berlin), Umsetzung offen | [Inhaltsqualität](../betrieb/inhaltsqualitaet-20261130.md) |
+| Lage leer / Inhaltsqualität | Befund 29.11.; Titelabgleich umgesetzt 30.11.; Volltext, Kalender und Feed-Aussortierung offen | [Inhaltsqualität](../betrieb/inhaltsqualitaet-20261130.md) |
 | Automatik-Blocker | behoben 30.11.: bewusste Schließung und Vertagen nach Relevanzfenster | [Schließung](../betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](../betrieb/vertagen-relevanzfenster-20261130.md) |
 | Anzeigenfilter | aktiv 30.11. | [Beleg](../betrieb/anzeigenfilter-20261130.md) |
 | Berliner LPD-Feed | 30.11. Leser im Code gemergt, Katalog und Datenbank unverändert, **inaktiv** | [Vorlage](../betrieb/berlin-lpd-feed-umstellung-20261130.md) |
+| Artikeltext / Originalabrufe | Entscheidung 16 → 50 freigegeben, **nicht umgesetzt**: 0 von 16 genutzt, Kette im Hetzner-Worker, Worker-Werte ungeprüft | [Befund](../betrieb/artikeltext-ursache-20261130.md) |
 
 Geltende Grenzen, kein offener Punkt: Gelddeckel 2,00 USD je UTC-Tag, 60 USD gesamt,
 300 Aufrufe/Tag in Hetzner und Vercel (seit 29.11.); Warteschlange hart 1.200,
