@@ -48,9 +48,26 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
   await test("Crash Transportfehler verlorene Leases und unbekannte Bilanz bleiben gesperrt", async () => {
     for (const change of [r => { r.status = "running"; }, r => { r.status = "timeout"; },
       r => { r.fehlerklasse = "warteschlange-nicht-verfuegbar"; },
-      r => { r.reason = "blob-spiegel-fehlgeschlagen"; }, r => { r.zielmenge = 6; },
+      r => { r.reason = "warteschlange-nicht-verfuegbar"; }, r => { r.zielmenge = 6; },
       r => { r.leaseVerloren = 1; }, r => { r.deferred = null; }, r => { r.finishedAt = null; }]) {
       const w = welt(); change(w.run); A.equal((await w.pruefe()).erlaubt, false);
+    }
+  });
+  await test("gescheiterter Spiegelabgleich mit vollstaendiger Bilanz sperrt den Tag nicht", async () => {
+    // Production-Beleg 30.11.2026 10:15 UTC: failed + blob-spiegel + vollstaendige Zaehler.
+    const w = welt(); Object.assign(w.run, { status: "failed",
+      fehlerklasse: "warteschlange-nicht-verfuegbar", reason: "blob-spiegel-fehlgeschlagen",
+      zielmenge: 7, processed: 5, deferred: 0, fehlgeschlagen: 0, wiederholt: 2, leaseVerloren: 0 });
+    w.offen = [{ id: "heute-gut" }]; w.faellig = [{ id: "heute-gut", attempts: 0, max_attempts: 3 }];
+    A.equal((await w.pruefe()).grund, "automatik-restarbeit");
+  });
+  await test("Spiegelabgleich bleibt gesperrt ohne vollstaendige Bilanz oder bei Leaseverlust", async () => {
+    for (const change of [r => { r.zielmenge = 8; }, r => { r.leaseVerloren = 1; },
+      r => { r.deferred = null; }, r => { r.status = "running"; }]) {
+      const w = welt(); Object.assign(w.run, { status: "failed",
+        fehlerklasse: "warteschlange-nicht-verfuegbar", reason: "blob-spiegel-fehlgeschlagen",
+        zielmenge: 7, processed: 5, deferred: 0, fehlgeschlagen: 0, wiederholt: 2, leaseVerloren: 0 });
+      change(w.run); A.equal((await w.pruefe()).erlaubt, false);
     }
   });
   await test("nur offene Altmanifeste und fällige Quellen sind historische Taktgeber", async () => {

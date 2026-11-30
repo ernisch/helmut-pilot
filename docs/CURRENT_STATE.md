@@ -4,7 +4,7 @@
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
 
-**30.11. Anzeigenfilter aktiv.** [Beleg](betrieb/anzeigenfilter-20261130.md) · **Motor-Status:** Handlauf-Prozesse sind manueller Rueckweg, kein Pflichtslot; kein Fehlalarm. [Beleg](betrieb/motor-status-fehlalarm-20261130.md)
+**30.11. Anzeigenfilter aktiv.** [Beleg](betrieb/anzeigenfilter-20261130.md) · **Motor:** Handlauf-Slots manuell; Spiegel-Kopierfehler sperren den Tag nicht mehr. [Beleg](betrieb/motor-status-fehlalarm-20261130.md)
 
 **29.11. Gelddeckel aktiv.** 2,00 USD je UTC-Tag, 60 USD gesamt, 300 Aufrufe/Tag in Hetzner **und** Vercel; Geldbuch kontrolliert umgeschrieben (Hash `e1643db6…`), Buchungen unveraendert. Altbestand: 706 alte Medien-Auftraege geschlossen statt KI, 92 amtliche bleiben; Warteschlange 1.037 → 322. [Beleg](betrieb/gelddeckel-20261129.md)
 
@@ -31,10 +31,6 @@
 **Verwaltungskosten 20.11.** [PR #1291](https://github.com/ernisch/helmut-pilot/pull/1291) auf `217a6142` live. Anzeige und Betriebsbuch beim lesenden Abgleich um 12:07 UTC bestätigt. 102 Tagesbuchungen über 0,790428 USD, 0 offen. Zuvor zeigte die Altstatistik 0 USD und 102 unbepreiste Aufrufe.
 
 **Verwaltung 20.11.** [Prüfbelege](betrieb/verwaltungsbelege-20261120.md). Direktlöschung live.
-
-Folgefenster 01:00–01:04 UTC erfolgreich. Fällig 683, Altbestand 754 → 753, 0,138698 USD heute. Dauerhafter Abbau und kompletter Pilotmorgen offen.
-
-**Isolierter Vergleich.** Rückstand 754 → 377 → 3. Beide Pakete um 07:30 Berlin abrufbar, erster Tag mit belegter DIP-Priorität. 0/2 vollständige Morgen, je Tag 16 Originale, mindestens ein Pflichtweg an der Quote vertagt. 100er-Kapazität offen. [Zweitagesbericht](https://github.com/ernisch/helmut-pilot/actions/runs/44630786421) · [Erstlauf](https://github.com/ernisch/helmut-pilot/actions/runs/44629355853)
 
 **Originalprobe 20.11.** Elf Adressen für fünf Pflichtwege. Der mit #1284 eingeführte Konfliktbeleg kennzeichnet den widersprüchlichen Stand bei Arbeit/Soziales. [Einzelbilanz](betrieb/quellen-originalbedarf-20261120.md)
 
