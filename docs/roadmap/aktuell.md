@@ -10,10 +10,10 @@ Nachweise bleiben unverändert und werden nur verlinkt.
 
 | Thema | Belegter Stand | Quelle |
 |---|---|---|
-| Lage leer / Inhaltsqualität | Befund abgeschlossen 29.11.; Arbeitsplan 30.11., 11:00 Berlin (off-peak), Umsetzung offen | [Inhaltsqualität](../betrieb/inhaltsqualitaet-20261130.md) |
-| Automatik-Blocker | behoben 30.11. (bewusste Schließung, Vertagen nach Relevanzfenster) | [Beleg](../betrieb/gewollt-geschlossen-20261130.md) |
+| Lage leer / Inhaltsqualität | Befund abgeschlossen 29.11.; Arbeitsplan 30.11. (Statuskopf 06:00, §10 verschiebt auf 11:00 Berlin), Umsetzung offen | [Inhaltsqualität](../betrieb/inhaltsqualitaet-20261130.md) |
+| Automatik-Blocker | behoben 30.11.: bewusste Schließung und Vertagen nach Relevanzfenster | [Schließung](../betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](../betrieb/vertagen-relevanzfenster-20261130.md) |
 | Anzeigenfilter | aktiv 30.11. | [Beleg](../betrieb/anzeigenfilter-20261130.md) |
-| Berliner LPD-Feed | 30.11. an die Senatskette angebunden, **inaktiv** | [Beleg](../betrieb/berlin-lpd-feed-umstellung-20261130.md) |
+| Berliner LPD-Feed | 30.11. Leser im Code gemergt, Katalog und Datenbank unverändert, **inaktiv** | [Vorlage](../betrieb/berlin-lpd-feed-umstellung-20261130.md) |
 
 Geltende Grenzen, kein offener Punkt: Gelddeckel 2,00 USD je UTC-Tag, 60 USD gesamt,
 300 Aufrufe/Tag in Hetzner und Vercel (seit 29.11.); Warteschlange hart 1.200,
@@ -30,7 +30,7 @@ Relevanzfenster 72 h (Medien) / 14 Tage (amtlich).
 | PARDOK-API-Schlüssel | Testschlüssel läuft Ende Dezember 2026 aus; Antrag ist nur Entwurf | [Entwurf](../betrieb/berlin-pardok-apikey-anfrage-20261130.md) |
 | PITR für Supabase (OP-01) | Rückweg geübt, aber bis zu 24 h Datenverlust möglich | [Restliste OP-01](../datenmotor-restliste.md) |
 | Rechtliche Festlegungen (OP-02) | Pilotvereinbarung, AVV, DSFA, Fristen fehlen; blockiert Löschbetrieb | [Restliste OP-02](../datenmotor-restliste.md) |
-| Demo-Mandate (OP-04) | Zwei Alt-Demos bleiben inhaltlich unvollständig | [Restliste OP-04](../datenmotor-restliste.md) |
+| Demo-Mandate (OP-04) | Behalten/Löschen der drei deaktivierten Demo-Profile offen; Klarname einer realen Abgeordneten bleibt gespeichert | [Restliste OP-04](../datenmotor-restliste.md) |
 
 ## 3 · Technisch offen (verbindliche OP-Nummern)
 
@@ -44,7 +44,7 @@ vor Bearbeitung rein lesend nachprüfen.
 | OP-01 | Supabase Pro + PITR | teilweise (06.09.): Pro und native Sicherung aktiv, PITR aus |
 | OP-02 | Rechtliche Festlegungen | offen; Entwürfe unter `docs/recht/`, Prüfung/Unterschrift fehlt |
 | OP-03 | Zweitmandanten-Paket | offen; Migration `20260721` nicht angewandt, Mandanten-Kostendeckel AUS |
-| OP-04 | Demo-Mandate | teilweise (04.08.): `max-mustermann` deaktiviert, zwei Alt-Demos offen |
+| OP-04 | Demo-Mandate | teilweise (04.08.): drei Demo-Profile deaktiviert, Behalten/Löschen je Profil offen |
 | OP-05 | Recovery der Alt-Fälle | 4 Restfälle offen; muss vor OP-12 erfolgen |
 | OP-06 | Aussortieren der Rückstands-Reste | Werkzeug fertig, Lauf nicht ausgeführt |
 | OP-07 | Monitoring-Zweitkanal | nicht aktiviert, kein echter Zustellbeleg |
