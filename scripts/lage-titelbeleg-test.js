@@ -29,9 +29,9 @@ async function test(name, fn) { await fn(); n++; console.log("PASS " + name); }
   await test("Echte Karte und Detailansicht zeigen ohne Auszug keine erfundene Prosa", () => {
     const before = JSON.stringify({ ko, doc });
     const c = lage.koToVorgangCard(ko, [doc], now), out = html(c);
-    // Betreiberentscheidung 30.11.2026: Die Lage zeigt ohne Artikeltext nur noch
-    // amtlich belegte Karten (die Lage bleibt sonst leer und wiederholt nur Titel).
-    // Dieser rein Medien-/Web-belegte Vorgang erscheint deshalb gar nicht mehr;
+    // Betreiberentscheidung 30.11.2026 (final): Die Lage zeigt ohne Artikeltext
+    // gar keine Karte — unabhaengig von der Herkunft (die Lage bleibt sonst leer
+    // und wiederholt nur Titel). Dieser Vorgang erscheint deshalb nicht;
     // erfunden wird weiterhin nichts.
     A.equal(c.displaySummary, hinweis);
     A(!out.includes("ERFUNDEN")); A(!out.includes(doc.title)); A(!out.includes(doc.url));
@@ -83,10 +83,15 @@ async function test(name, fn) { await fn(); n++; console.log("PASS " + name); }
   });
   await test("Originaltitel bleiben vollstaendig, HTML wird durch den echten Renderer escaped", () => {
     const title = "<script>KEIN_SCRIPT</script> " + "Ausführlicher Originaltitel mit Bedingungen ".repeat(4) + "nicht beschlossen";
-    // Amtliche Quelle, damit die Karte nach der Anzeigeregel sichtbar bleibt und
-    // genau hier die Escaping-Pruefung traegt.
-    const c = lage.koToVorgangCard(ko, [{ ...doc, title, source_type: "bundestag" }], now), out = html(c);
-    A.equal(c.displayTitle, title); A(!out.includes("<script>")); A(out.includes("&lt;script&gt;"));
+    // Ohne Artikeltext bleibt der unveraenderte Originaltitel der Kartentitel
+    // (kein Abschneiden). Die Karte selbst zeigt die Lage nach der Anzeigeregel
+    // nicht mehr, deshalb wird hier direkt das Kartenobjekt geprueft.
+    const titel = lage.koToVorgangCard(ko, [{ ...doc, title }], now);
+    A.equal(titel.displayTitle, title); A.equal(titel.title, title);
+    // Mit echtem Artikeltext bleibt die Karte sichtbar; der Renderer muss den
+    // vollstaendigen Originaltitel escaped ausgeben.
+    const c = lage.koToVorgangCard(ko, [{ ...doc, title, summary: "Der Bericht erläutert Voraussetzungen und Ausnahmen." }], now), out = html(c);
+    A.equal(c.displayTitle, ko.display_title); A(!out.includes("<script>")); A(out.includes("&lt;script&gt;"));
     A(out.includes("nicht beschlossen"));
   });
   await test("cacheOnly und countOnly im echten Lagepfad begrenzen die Karte ohne Modelle oder Writes", async () => {
