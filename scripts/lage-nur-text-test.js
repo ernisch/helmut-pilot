@@ -104,6 +104,8 @@ check("1b Medien-Titel-only tauchen nicht im HTML auf",
 check("1c Karte mit Text bleibt im HTML", api.render().includes("Titel 1"));
 check("1d amtliche Titel bleiben sichtbar (Titel ist der Beleg)",
   api.render().includes("Titel 8") && api.render().includes("Titel 9"));
+check("1d2 kein wiederholter Hinweissatz auf sichtbaren Titel-Karten",
+  !api.render().includes(HINWEIS_TITEL) && !api.render().includes(HINWEIS_KEIN));
 
 // 1e) Cache-Pfad liefert keine Quellenart: im Zweifel zeigen, nie still ausblenden.
 const ohneArt = karte(10, HINWEIS_TITEL);

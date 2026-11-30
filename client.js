@@ -5117,6 +5117,17 @@ function lageNurTitel(v) {
   return LAGE_NUR_TITEL_TEXTE.has(text);
 }
 
+// Karten, deren Titel der Beleg ist (amtlich, Fraktion, Verband), bleiben sichtbar —
+// aber ohne den wiederholten Hinweissatz "Artikelauszug fehlt; nur Quellentitel
+// verfuegbar." Der Titel steht dann fuer sich, die Originalquelle bleibt verlinkt.
+function lageOhneTitelmeldung(v) {
+  if (!lageNurTitel(v)) return v;
+  const summary = v && typeof v.summary === "object" && v.summary
+    ? { ...v.summary, wasIstPassiert: "", warumWichtig: v.summary.warumWichtig || "", werIstBetroffen: v.summary.werIstBetroffen || "" }
+    : v.summary;
+  return { ...v, displaySummary: "", summary };
+}
+
 // Ein Titel ist nicht automatisch ein Beleg: bei einer amtlichen Drucksache, einer
 // Fraktionsmitteilung oder einem Verbandsstatement ist die Ueberschrift selbst die
 // Quelle. Bei reinen Medienmeldungen ohne Text ist sie es nicht — die bleiben im
@@ -5627,7 +5638,7 @@ function renderLageViewInhalt() {
   const data = lageData();
   if (data?.prosaVorschau === true) return renderProsaEinordnung(data.prosaEinordnung);
   const compact = compactCustomerLayout();
-  const items = lageVisibleVorgaenge(data);
+  const items = lageVisibleVorgaenge(data).map(lageOhneTitelmeldung);
   const kurz = lageKurzfassung(items);
   // Die Kurzfassung ersetzt die fruehere Standard-Unterzeile: gleiche Hoehe im
   // Seitenkopf, aber eine Aussage statt einer Floskel.
