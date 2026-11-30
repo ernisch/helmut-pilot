@@ -123,9 +123,11 @@ aktuell existiert nur eine Landtagsquelle, Niedersachsen) und **Landtagsparlamen
 (Drucksachen, Ausschuesse, Termine) – ohne die bleibt die Lage dort leer, aus demselben
 Grund wie beim Bundestag. Reihenfolge: Berlin/Brandenburg zuerst.
 
-## 9 · Offene Betreiberentscheidungen fuer 30.11.
+## 9 · Betreiberentscheidungen fuer 30.11. (offen und getroffen)
 
-1. **Originalkontingent:** 16 → ca. 50 pro Tag erhoehen? (Policy gegenueber Verlagen)
+1. **Originalkontingent:** 16 → ca. 50 pro Tag (Policy gegenueber Verlagen) —
+   **Betreiberentscheidung 30.11.2026: freigegeben, nicht umgesetzt.** Begruendung und
+   Blocker: [Befund zum Artikeltext](artikeltext-ursache-20261130.md).
 2. **Produktregel:** „Heute relevant“ (auch ohne Frist) als eigene Ebene bestaetigen?
 3. **Gelddeckel** fuer mehr Profile (spaeter, erst nach Messung mit 1 Profil).
 4. **Landtag:** Start mit Berlin/Brandenburg?

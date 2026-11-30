@@ -10,10 +10,11 @@ Nachweise bleiben unverändert und werden nur verlinkt.
 
 | Thema | Belegter Stand | Quelle |
 |---|---|---|
-| Lage leer / Inhaltsqualität | Befund abgeschlossen 29.11.; Arbeitsplan 30.11. (Statuskopf 06:00, §10 verschiebt auf 11:00 Berlin), Umsetzung offen | [Inhaltsqualität](../betrieb/inhaltsqualitaet-20261130.md) |
+| Lage leer / Inhaltsqualität | Befund 29.11.; Titelabgleich umgesetzt 30.11.; offen: Volltext, Kalender, Gratis-Vorfilter, Feed-Aussortierung, Produktregel | [Inhaltsqualität](../betrieb/inhaltsqualitaet-20261130.md) |
 | Automatik-Blocker | behoben 30.11.: bewusste Schließung und Vertagen nach Relevanzfenster | [Schließung](../betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](../betrieb/vertagen-relevanzfenster-20261130.md) |
 | Anzeigenfilter | aktiv 30.11. | [Beleg](../betrieb/anzeigenfilter-20261130.md) |
 | Berliner LPD-Feed | 30.11. Leser im Code gemergt, Katalog und Datenbank unverändert, **inaktiv** | [Vorlage](../betrieb/berlin-lpd-feed-umstellung-20261130.md) |
+| Artikeltext / Originalabrufe | Betreiberentscheidung 30.11.: 16 → 50, **nicht umgesetzt**; 0 von 16 genutzt, Kette im Hetzner-Worker, Worker-Werte ungeprüft | [Befund](../betrieb/artikeltext-ursache-20261130.md) |
 
 Geltende Grenzen, kein offener Punkt: Gelddeckel 2,00 USD je UTC-Tag, 60 USD gesamt,
 300 Aufrufe/Tag in Hetzner und Vercel (seit 29.11.); Warteschlange hart 1.200,
@@ -24,7 +25,6 @@ Relevanzfenster 72 h (Medien) / 14 Tage (amtlich).
 
 | Entscheidung | Warum sie blockiert | Quelle |
 |---|---|---|
-| Originalkontingent 16 → ca. 50 Seiten/Tag | Ohne Volltext erkennt die KI kaum Akteure oder Themen; Lage bleibt dünn | [§9/§10](../betrieb/inhaltsqualitaet-20261130.md) |
 | Produktregel „Heute relevant“ (auch ohne Frist) | Bestimmt, ob Karten ohne formalen Termin sichtbar werden | [§5](../betrieb/inhaltsqualitaet-20261130.md) |
 | Berlin/Brandenburg: drei Quellenwechsel | Drei Wege liefern heute 0 bzw. nur Suchtreffer; Vorlage liegt unterschriftsreif | [Vorlage](../betrieb/berlin-quellen-freigabevorlage-20261130.md) |
 | PARDOK-API-Schlüssel | Testschlüssel läuft Ende Dezember 2026 aus; Antrag ist nur Entwurf | [Entwurf](../betrieb/berlin-pardok-apikey-anfrage-20261130.md) |
