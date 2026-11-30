@@ -5136,8 +5136,8 @@ function lageOhneTitelmeldung(v) {
 // Quelle. Bei reinen Medienmeldungen ohne Text ist sie es nicht — die bleiben im
 // Radar sichtbar. Der Client bekommt die Quellenart als bereits uebersetztes Label
 // `type` (lib/helmut/lage.js, prettySourceType): "Medien", "Bundestag", ….
-// Unbekannte, fehlende oder nur im Cache vorliegende Angaben werden NIE ausgeblendet
-// (im Zweifel zeigen) — auch dann nicht, wenn `type` ganz fehlt.
+// Fehlt `type` (Cache-/Speicherpfad), entscheidet zusaetzlich der Herausgeber-Host:
+// eine amtliche Domain bleibt sichtbar, alles andere ohne Text geht ins Radar.
 // Ohne Artikeltext bleibt in der Lage nur, was AMTLICH belegt ist
 // (Bundestag, Drucksache, Ausschuss, Ministerium, Behoerde). Alles andere ohne
 // Text — Medien, Fraktion, Verband, unbekannte Herkunft — steht im Radar.
@@ -5147,16 +5147,24 @@ const LAGE_AMTLICHE_ARTEN = new Set([
   "bundestag", "drucksache", "ausschuss", "ministerium", "offiziell",
   "regierung", "parlament", "behoerde", "statistik"
 ]);
+// Amtliche Herausgeber-Domains. Der Grund fuer diese zweite Pruefung: in
+// gelieferten Datenstaenden fehlt `type` haeufig (Cache-/Speicherpfad), dann war
+// die Regel wirkungslos und leere Karten blieben stehen (Betreiberbefund 30.11.2026).
+const LAGE_AMTLICHE_HOSTS = /(^|\.)(bundestag\.de|bund\.de|bundesregierung\.de|bundesrat\.de|destatis\.de|parlament-berlin\.de|parlamentsdokumentation\.brandenburg\.de|landtag\.[a-z-]+\.de)$/i;
 function lageHatAmtlichenBeleg(v) {
   const list = Array.isArray(v && v.sources) ? v.sources : [];
-  return list.some((s) => LAGE_AMTLICHE_ARTEN.has(String((s && s.type) || "").toLowerCase()));
+  return list.some((s) => {
+    if (!s) return false;
+    if (LAGE_AMTLICHE_ARTEN.has(String(s.type || "").toLowerCase())) return true;
+    let host = String(s.host || "").toLowerCase();
+    if (!host) { try { host = new URL(String(s.url || "")).hostname.replace(/^www\./, ""); } catch { host = ""; } }
+    return Boolean(host) && LAGE_AMTLICHE_HOSTS.test(host);
+  });
 }
 function lageAusblenden(v) {
   if (!lageNurTitel(v)) return false;
   const list = Array.isArray(v && v.sources) ? v.sources : [];
-  // Ungenaue Herkunft (aeltere Pfade, einzelne Quelle ohne Art) nie entfernen:
-  // im Zweifel zeigen statt amtlichen Inhalt verlieren.
-  if (!list.length || list.some((s) => !s || !s.type)) return false;
+  if (!list.length) return false;
   return !lageHatAmtlichenBeleg(v);
 }
 

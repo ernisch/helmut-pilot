@@ -108,11 +108,17 @@ check("1d amtliche Titel bleiben sichtbar (Titel ist der Beleg)",
 check("1d2 kein wiederholter Hinweissatz auf sichtbaren Titel-Karten",
   !api.render().includes(HINWEIS_TITEL) && !api.render().includes(HINWEIS_KEIN));
 
-// 1e) Cache-Pfad liefert keine Quellenart: im Zweifel zeigen, nie still ausblenden.
-const ohneArt = karte(10, HINWEIS_TITEL);
-delete ohneArt.sources[0].type;
-api.setBriefing(briefingMit([ohneArt]));
-check("1e fehlende Quellenart (Cache-Pfad) wird nie ausgeblendet", api.sichtbar().length === 1,
+// 1e) Fehlt `type` (Cache-/Speicherpfad), entscheidet der amtliche Host.
+const ohneArtAmtlich = karte(10, HINWEIS_TITEL);
+delete ohneArtAmtlich.sources[0].type;
+ohneArtAmtlich.sources[0].url = "https://dserver.bundestag.de/btd/21/0001.pdf";
+api.setBriefing(briefingMit([ohneArtAmtlich]));
+check("1e fehlende Quellenart + amtlicher Host bleibt sichtbar", api.sichtbar().length === 1,
+  JSON.stringify(api.sichtbar().map(v => v.id)));
+const ohneArtMedien = karte(20, HINWEIS_TITEL);
+delete ohneArtMedien.sources[0].type;
+api.setBriefing(briefingMit([ohneArtMedien]));
+check("1f fehlende Quellenart + Medien-Host wird ausgeblendet", api.sichtbar().length === 0,
   JSON.stringify(api.sichtbar().map(v => v.id)));
 api.setBriefing(briefingMit(gemischt));
 const verweis = api.briefingVerweis({ id: "v8" });
