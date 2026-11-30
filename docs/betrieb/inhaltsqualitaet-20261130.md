@@ -179,8 +179,18 @@ Begriffe. Ganze Woerter/Phrasen; Umlautschreibweisen fallen zusammen.
 - **Ausschuss:** Ein im Titel genannter Ausschuss zaehlt nur bei passendem
 Zustaendigkeitsraum als Mitgliedschaft (Regeln 27A-1/27A-2, unveraendert). Das
 abgeleitete Politikfeld bleibt als `thema` erhalten.
-- **Wirkung:** nur `matched_features` (Entscheidung, Erklaerung, Rangfolge).
-Merkmalsvektor, Aehnlichkeit, Kandidatenmenge und Rezeptversion bleiben unveraendert.
+- **Wirkung:** nur `matched_features` (Entscheidung, Erklaerung, Rangfolge ueber
+  `priorityRank`). Merkmalsvektor, Aehnlichkeit und Kandidatenmenge bleiben unveraendert.
+- **Rezeptversion v3 → v4:** Weil dieselbe Eingabe andere `matched_features` erzeugt,
+  verlangt die Auditachse die Anhebung; ohne sie waeren alte und neue Zeilen nicht
+  unterscheidbar und ein identischer Eingabehash wuerde die neue Rechnung als Wiederholung
+  werten. Folge: der Eingabefingerabdruck aendert sich je Mandant genau einmal, der naechste
+  **regulaere** Lauf rechnet neu und loest die alten Zeilen ab. Kein KI-Aufruf, kein Backfill,
+  kein zusaetzlicher Start.
+- **Weitere Leser von `matched_features` (gewollt, unveraendert im Code):**
+  `lazyUnderstanding` (Interessenpruefung; Pfad AUS), `briefingContract`
+  (Ignorieren-Karten ohne Profilzuordnung bekommen keine globale Prosa) und der
+  M8-Relevanzriegel (AUS). Titelmerkmale gelten dort als echter Beleg, nicht als Freitext.
 - **Abnahme aus §4 erfuellt:** „Haushaltsdebatte zu Arbeit und Soziales“ erreicht fuer das
 Pilotprofil (Bundestag, Die Linke, Ausschuss Arbeit und Soziales) **Score 46 =
 „Beobachten“**; ein fachfremder Titel bleibt „Ignorieren“.

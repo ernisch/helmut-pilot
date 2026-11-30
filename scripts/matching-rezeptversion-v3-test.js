@@ -19,18 +19,20 @@ const run = async rezept => {
 };
 const rows = () => store.api.listMatchingResults({ userId: profile.id, limit: 10, includeAbgeloest: true });
 (async () => {
-  A.equal(C.LEGACY_RECIPE_VERSION, "legacy_relevance_v3");
+  // Produktive Version ist seit dem Titelabgleich v4 (30.11.2026); die
+  // Verhaltenspruefung unten pinnt bewusst v3 und bleibt damit historisch gueltig.
+  A.equal(C.LEGACY_RECIPE_VERSION, "legacy_relevance_v4");
   const alt = await run("legacy_relevance_v2"); A.equal(alt.audit.idempotent, false);
   // Persistierter Altfehler am Speicherrand. Keine Behauptung, dass der neue
   // Rechner selbst unter einem alten Versionsetikett den Altfehler erzeugt.
   for (const r of store.matchingResults.values()) r.matched_features = [{ type: "ausschuss", value: profile.committees[0] }];
   const wiederAlt = await run("legacy_relevance_v2");
   A.equal(wiederAlt.audit.idempotent, true); A.equal(rows()[0].matched_features[0].type, "ausschuss");
-  const neu = await run(C.LEGACY_RECIPE_VERSION);
+  const neu = await run("legacy_relevance_v3");
   A.equal(neu.audit.idempotent, false); A.notEqual(neu.audit.fingerprint, alt.audit.fingerprint);
   A.equal(rows().length, 1); A.equal(rows()[0].rezept_version, "legacy_relevance_v3");
   A(!rows()[0].matched_features.some(f => f.type === "ausschuss"));
-  const nochmal = await run(C.LEGACY_RECIPE_VERSION);
+  const nochmal = await run("legacy_relevance_v3");
   A.equal(nochmal.audit.idempotent, true); A.equal(nochmal.saved, 0);
   A.equal(C.LEGACY_ENGINE_VERSION, "legacy-shadow-1"); A.equal(C.legacyVectorVersion(256), "feature-hash-256-v1");
   console.log("5/5 Rezept-v3-Gruppen: alter Fehlbeleg ohne Versionswechsel stabil, neue Generation, Korrektur, Idempotenz und Vektorkompatibilitaet.");
