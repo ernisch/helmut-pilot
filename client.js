@@ -8896,7 +8896,10 @@ function radarLageAbgleich(articles) {
     .map((v) => String((v && (v.vorgangId || v.id)) || "")).filter(Boolean));
   if (!lageIds.size) return { rest: alle, doppelt: 0 };
   const istDoppelt = (a) => Boolean(a && a.vorgangId && lageIds.has(String(a.vorgangId)));
-  return { rest: alle.filter((a) => !istDoppelt(a)), doppelt: alle.filter(istDoppelt).length };
+  // Gezaehlt werden THEMEN (Vorgaenge), nicht Artikel: mehrere Meldungen zu
+  // demselben Vorgang ergeben eine Zeile, nicht drei.
+  return { rest: alle.filter((a) => !istDoppelt(a)),
+    doppelt: new Set(alle.filter(istDoppelt).map((a) => String(a.vorgangId))).size };
 }
 
 function radarUpdatedLabel(iso) {

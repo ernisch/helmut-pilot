@@ -153,5 +153,37 @@ check("d1 Leerzustand statt Artikelliste", dHtml.includes("radar2-empty"));
 check("d2 die Hinweiszeile bleibt sichtbar", dHtml.includes("1 Thema steht in Ihrer Lage."));
 check("d3 kein Artikeltitel im HTML", !dHtml.includes("RADARARTIKEL-J"));
 
+// e) Aufgeklappt: Duplikate bleiben auch dann draußen, Zeile bleibt sichtbar.
+api.setBriefing({
+  currentRadarState: radarState([
+    article("K", "lage-7", "RADARARTIKEL-K", ["party"]),
+    article("L", "radar-only-5", "RADARARTIKEL-L", ["media"])
+  ]),
+  lageBriefing: { vorgaenge: [lageCard("lage-7")] }
+});
+api.setSignalsExpanded(true);
+const eHtml = api.render();
+check("e1 aufgeklappt bleibt das Lagethema draußen", !eHtml.includes("RADARARTIKEL-K"));
+check("e2 aufgeklappt bleibt der uebrige Artikel sichtbar", eHtml.includes("RADARARTIKEL-L"));
+check("e3 aufgeklappt bleibt die Hinweiszeile sichtbar",
+  eHtml.includes("1 Thema steht in Ihrer Lage."));
+api.setSignalsExpanded(false);
+
+// f) Zaehler und Kartenbudget zaehlen die ausgeblendeten Artikel NICHT mit.
+api.setBriefing({
+  currentRadarState: radarState([
+    article("M1", "lage-8", "RADARARTIKEL-M1", ["party"]),
+    article("M2", "lage-9", "RADARARTIKEL-M2", ["party"]),
+    article("N1", "radar-only-6", "RADARARTIKEL-N1", ["media"]),
+    article("N2", "radar-only-7", "RADARARTIKEL-N2", ["media"]),
+    article("N3", "radar-only-8", "RADARARTIKEL-N3", ["media"]),
+    article("N4", "radar-only-9", "RADARARTIKEL-N4", ["media"])
+  ]),
+  lageBriefing: { vorgaenge: [lageCard("lage-8"), lageCard("lage-9")] }
+});
+const fHtml = api.render();
+check("f1 Alle-Signale-Zaehler nennt nur die verbleibenden 4",
+  fHtml.includes("Alle Signale anzeigen (4)") && !fHtml.includes("Alle Signale anzeigen (6)"));
+
 console.log(`\n${passed}/${passed + failed} Radar-ohne-Doppelung-Assertions erfolgreich.`);
 if (failed > 0) { console.error(`FEHLGESCHLAGEN: ${failed}`); process.exitCode = 1; }
