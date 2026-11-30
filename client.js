@@ -5102,7 +5102,48 @@ function lageHasSource(v) {
 // aus DERSELBEN Server-Menge.
 function lageVisibleVorgaenge(data) {
   const list = (data && Array.isArray(data.vorgaenge)) ? data.vorgaenge : [];
-  return list.filter(lageHasSource);
+  return list.filter(lageHasSource).filter((v) => !lageAusblenden(v));
+}
+
+// Die Lage zeigt nur Vorgaenge mit echtem Inhalt. Liegt zu einem Vorgang nur der
+// Quellentitel vor, setzt der Server GENAU diese beiden Texte
+// (lib/helmut/lage-kartenbeleg.js). Reine Anzeigeentscheidung, kein neues Datenfeld.
+const LAGE_NUR_TITEL_TEXTE = new Set([
+  "Artikelauszug fehlt; nur Quellentitel verfügbar.",
+  "Keine nutzbaren Quellentexte für eine Zusammenfassung."
+]);
+function lageNurTitel(v) {
+  const text = lageField(v && v.displaySummary) || lageField(v && v.summary && v.summary.wasIstPassiert);
+  return LAGE_NUR_TITEL_TEXTE.has(text);
+}
+
+// Ein Titel ist nicht automatisch ein Beleg: bei einer amtlichen Drucksache, einer
+// Fraktionsmitteilung oder einem Verbandsstatement ist die Ueberschrift selbst die
+// Quelle. Bei reinen Medienmeldungen ohne Text ist sie es nicht — die bleiben im
+// Radar sichtbar. Der Client bekommt die Quellenart als bereits uebersetztes Label
+// `type` (lib/helmut/lage.js, prettySourceType): "Medien", "Bundestag", ….
+// Unbekannte, fehlende oder nur im Cache vorliegende Angaben werden NIE ausgeblendet
+// (im Zweifel zeigen) — auch dann nicht, wenn `type` ganz fehlt.
+const LAGE_MEDIEN_ARTEN = new Set(["medien"]);
+function lageNurMedienbeleg(v) {
+  const list = Array.isArray(v && v.sources) ? v.sources : [];
+  if (!list.length) return false;
+  return list.every((s) => LAGE_MEDIEN_ARTEN.has(String((s && s.type) || "").toLowerCase()));
+}
+function lageAusblenden(v) {
+  return lageNurTitel(v) && lageNurMedienbeleg(v);
+}
+
+// Kurze, deterministische Kopfzeile: zaehlt nur, was ohnehin auf der Seite steht
+// (keine KI, kein neues Feld, keine erfundene Dringlichkeit).
+function lageKurzfassung(items) {
+  const liste = Array.isArray(items) ? items : [];
+  if (!liste.length) return { titel: "Heute kein Thema mit belastbarem Inhalt.",
+    text: "Die Meldungen des Tages finden Sie im Radar." };
+  const mitMandat = liste.filter((v) => lageField(v && v.relevanz && v.relevanz.satz)).length;
+  const text = mitMandat === 0 ? "Keines mit Bezug zu Ihrem Profil."
+    : mitMandat === 1 ? "1 mit Bezug zu Ihrem Profil." : `${mitMandat} mit Bezug zu Ihrem Profil.`;
+  return { titel: liste.length === 1 ? "Heute 1 Thema." : `Heute ${liste.length} Themen.`, text };
 }
 
 // Fallback-Kategorie für Vorgänge ohne v.displayCategory (ältere Vorgänge):
@@ -5587,7 +5628,10 @@ function renderLageViewInhalt() {
   if (data?.prosaVorschau === true) return renderProsaEinordnung(data.prosaEinordnung);
   const compact = compactCustomerLayout();
   const items = lageVisibleVorgaenge(data);
-  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", "Relevante Vorgänge, aktueller Sachstand und belastbare Quellen.")}</div>`;
+  const kurz = lageKurzfassung(items);
+  // Die Kurzfassung ersetzt die fruehere Standard-Unterzeile: gleiche Hoehe im
+  // Seitenkopf, aber eine Aussage statt einer Floskel.
+  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", `${kurz.titel} ${kurz.text}`)}</div>`;
   const einordnung = renderLageEinordnung(data, compact);
   if (!items.length) {
     const empty = renderLageEmpty("Politische Lage", lageDateLabel(), data && data.emptyState, data);
