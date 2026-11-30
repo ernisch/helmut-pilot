@@ -925,13 +925,15 @@ async function main() {
       && verstehenOhneKi.langeWarten === true,
       JSON.stringify(verstehenOhneKi));
 
-    // Obergrenze: ein Auftrag, der seit mehr als der Budgetwartefrist uebersprungen wird,
-    // endet ENDGUELTIG und sichtbar — dieselbe O4-Logik wie beim Budgetwarten.
+    // Obergrenze (Befund 30.11.2026): ein Auftrag, der seit mehr als der Frist fuer seine
+    // Dokumentklasse uebersprungen wird, endet ENDGUELTIG und sichtbar — dieselbe O4-Logik wie
+    // beim Budgetwarten, aber nie vor dem Relevanzfenster des Dokuments. Ohne belegte Quelle
+    // gilt die laengere amtliche Frist (14 Tage); der Artikel hier endet deshalb erst nach 17 Tagen.
     let dauerhaftFehler = null;
     try {
       await SP.HANDLER.document_understanding(
         { id: "j-skip-alt", payload: { dokumente: [{ id: "rd-x" }] }, freshnessWindow: "F1",
-          createdAt: new Date(Date.now() - 49 * 3600 * 1000).toISOString() },
+          createdAt: new Date(Date.now() - 17 * 24 * 3600 * 1000).toISOString() },
         { eagerUnderstanding: async () => ({ skipped: true, reason: "understanding-locked" }) });
     } catch (e) { dauerhaftFehler = e; }
     check("12.16 Nach der Wartefrist endet ein uebersprungener Auftrag endgueltig und sichtbar",
