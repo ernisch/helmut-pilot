@@ -398,12 +398,14 @@ async function main() {
     let fehler = null;
     try {
       await SP.HANDLER.document_understanding(auftrag, {
-        now: () => T0 + 49 * 3600 * 1000,
+        // BEFUND 30.11.2026: die Frist folgt dem Relevanzfenster. Ein Dokument ohne belegte
+        // Quelle gilt als amtlich (14 Tage) plus die vorhandene Warteobergrenze (48 h).
+        now: () => T0 + (14 * 48 + 1) * 3600 * 1000,
         eagerUnderstanding: async () => ({ processed: 1 }),
         budget: { reserviere: async () => ({ erlaubt: false, grund: "globales-notfalllimit-erreicht" }) }
       });
     } catch (error) { fehler = error.message; }
-    check("4.2 Nach 49 h (Frist 48 h) bricht der Auftrag ab", Boolean(fehler), String(fehler));
+    check("4.2 Nach der Frist (Fenster + Warteobergrenze) bricht der Auftrag ab", Boolean(fehler), String(fehler));
     check("4.2b Der Fehlertext benennt die Ursache statt eine Stoerung zu behaupten",
       /budget-dauerhaft-erschoepft/.test(String(fehler)), String(fehler));
     check("4.2c Der Fehler gilt als endgueltig — er wird nicht fuenfmal wiederholt",

@@ -210,6 +210,60 @@ async function test(name, fn) {
     // Unbekannte Quelle bleibt Tagesnachricht.
     A.equal(P.relevanzAbschluss([{ ...alt, source_id: "unbekannt" }], { jetztMs, prioritaet: 80 }), true);
   });
+  await test("Warteobergrenze folgt dem Relevanzfenster: 50 h Medien wird zurueckgestellt, 73 h Medien ist nicht-mehr-relevant", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const jetztMs = Date.parse("2026-11-30T10:00:00Z");
+    const lauf = async (dokument, alterH, extra = {}) => {
+      let ergebnis = null, fehler = null;
+      try {
+        ergebnis = await P.HANDLER.document_understanding({ id: "j-fenster", priority: 80,
+          payload: { dokumente: [dokument] }, createdAt: new Date(jetztMs - alterH * 3600000).toISOString() },
+        { now: () => jetztMs, verstehenKonkurrenz: () => false,
+          eagerUnderstanding: async () => ({ skipped: true, reason: "understanding-locked" }), ...extra });
+      } catch (e) { fehler = e.message; }
+      return { ergebnis, fehler };
+    };
+    // Der Kontextpfad oeffnet nur bei einem VERFOLGTEN Tagesartikel. Kein Prozessschalter
+    // setzen: der Test laeuft mit der echten Umgebung des lokalen Runners.
+    const medien50 = { id: "rd-medien50", title: "Synthetische Meldung", summary: "Synthetischer Text",
+      source_id: "news-spiegel", publishedAt: "2026-11-30T08:00:00Z" };
+    const r50 = await lauf(medien50, 50);
+    A.equal(r50.fehler, null);
+    A.equal(r50.ergebnis.zurueckgestellt, true);
+    A.match(r50.ergebnis.grund, /understanding-locked/);
+    // Amtlicher Auftrag (Prioritaet 35-50): 14 Tage. Nach 50 h ebenfalls zurueckgestellt.
+    const amtlich50 = { id: "rd-amtlich50", title: "Synthetische Drucksache", summary: "Synthetischer Text",
+      source_id: "dip", published_at: "2026-11-30T08:00:00Z" };
+    const ra50 = await lauf(amtlich50, 50);
+    A.equal(ra50.fehler, null);
+    A.equal(ra50.ergebnis.zurueckgestellt, true);
+    // Medienartikel nach 73 h: Fenster belegt abgelaufen, der Auftrag endet in der bestehenden
+    // ehrlichen Klasse als bewusst geschlossen — nicht als Fehler.
+    const medien73 = { ...medien50, id: "rd-medien73", publishedAt: "2026-11-27T01:00:00Z" };
+    const r73 = await lauf(medien73, 73);
+    A.match(r73.fehler || "", /^nicht-mehr-relevant: verstehen-uebersprungen .*ausserhalb-relevanzfensters$/);
+    A.equal(require("../lib/helmut/quellen-abschluss").istGewolltGeschlossen(r73.fehler), true);
+    A.equal(P.istEndgueltig(r73.fehler), true);
+    // Erst deutlich nach dem Fenster (72 h + Warteobergrenze 48 h) waere selbst ein nicht belegbar
+    // abgelaufener Medienauftrag "dauerhaft" — hier ist das Fenster belegt, es bleibt bei nicht-mehr-relevant.
+    const r73b = await lauf({ ...medien73, id: "rd-medien73b", publishedAt: null }, 73);
+    A.equal(r73b.fehler, null);
+    A.equal(r73b.ergebnis.zurueckgestellt, true);
+    // Die Frist ist fail closed: ohne belegte Quelle gilt das laengere amtliche Fenster.
+    const AMTLICH = T.TAGE_AMTLICH * 86400000, MEDIEN = T.TAGE_TAGESNACHRICHT * 86400000;
+    A.equal(P.artikelFristen([], 80).fensterMs, AMTLICH);
+    A.equal(P.artikelFristen([{ source_id: "unbekannt" }], 80).fensterMs, AMTLICH);
+    A.equal(P.artikelFristen([{ source_id: "news-spiegel" }], 80).fensterMs, MEDIEN);
+    A.equal(P.artikelFristen([{ source_id: "dip" }], 80).fensterMs, AMTLICH);
+    A.equal(P.artikelFristen([{ source_id: "news-spiegel" }], 40).fensterMs, AMTLICH);
+    // Fenster und Aufgabe-Obergrenze der echten Auftragsfristen.
+    A.deepEqual(P.artikelFristen([medien50], 80),
+      { fensterMs: MEDIEN, aufgabeMs: MEDIEN + P.BUDGET_MAX_WARTE_MS });
+    A.deepEqual(P.artikelFristen([amtlich50], 80),
+      { fensterMs: AMTLICH, aufgabeMs: AMTLICH + P.BUDGET_MAX_WARTE_MS });
+    // Die unveraenderte Budgetfrist gilt weiter fuer die Projektion.
+    A.equal(P.BUDGET_MAX_WARTE_MS, 48 * 3600000);
+  });
   await test("Aufraeumen schliesst nur bestaetigt abgelaufene Auftraege, nie amtliche oder unbekannte", async () => {
     const Auf = require("../lib/helmut/relevanz-aufraeumen");
     const jetztMs = Date.parse("2026-11-29T12:00:00Z");
@@ -362,6 +416,6 @@ async function test(name, fn) {
     A.equal(w.jobs.length, 1);
     A.deepEqual(w.forbidden, []);
   });
-  A.equal(count, nurOffene ? 13 : 16);
+  A.equal(count, nurOffene ? 14 : 17);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

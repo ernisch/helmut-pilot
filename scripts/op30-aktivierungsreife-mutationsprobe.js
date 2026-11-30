@@ -72,8 +72,10 @@ const MUTATIONEN = [
   {
     name: "O4 — Obergrenze des Budgetwartens entfernen (wieder unbegrenzt)",
     datei: "lib/helmut/scalable-pipeline.js",
-    suchen: "      if (entstanden && jetztMs - entstanden > BUDGET_MAX_WARTE_MS) {",
-    ersetzen: "      if (false) {",
+    // Befund 30.11.2026: die Obergrenze folgt jetzt dem Relevanzfenster
+    // (`verstehensFristAusgang`). Die Probe entfernt weiterhin genau die Durchsetzung.
+    suchen: `      if (fristAusgang === "dauerhaft") {`,
+    ersetzen: `      if (false) {`,
     erwarteRot: ["4.2"]
   },
   {
