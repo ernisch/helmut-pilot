@@ -110,8 +110,10 @@ Plenum, Ausschuesse), Baden-Wuerttemberg (Drucksachen/Plenarprotokolle),
 Niedersachsen (Presse, Stenoberichte, Tagesordnungen), Schleswig-Holstein,
 Bayern (Anfragen/Antraege/Gesetzentwuerfe).
 
-Wichtig: `fach-irights-rss` ist CC BY-**NC** und darf kommerziell **nicht** genutzt
-werden. Die Quelle bleibt fuer den Kundenbetrieb gesperrt.
+Wichtig: `fach-irights-rss` liefert den laengsten Text (Median 7.625 Zeichen), ist laut
+Katalog aber **CC BY 4.0 mit gebundener Namensnennung** und im Themenzuschnitt
+Bildung/Netzpolitik schmal. Die Aktivierung ist laut `usagePolicy` noch offen; sie
+ist hier nur als Messwert genannt, nicht als Empfehlung.
 
 ## 5. Was daraus folgt (offen, braucht Entscheidung)
 
