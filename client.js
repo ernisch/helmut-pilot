@@ -6624,10 +6624,21 @@ function renderHelmutStandView() {
     <section class="hstand" aria-label="Briefing – aktueller Stabschefstand">
       ${renderHstandHeader(state)}
       ${renderUiBriefingHero(state, details)}
-      ${renderHstandItems(state)}
+      ${renderBriefingLageHinweis()}
       ${renderUiBriefingColumns(state)}
       ${renderHstandSources(state)}
     </section>`;
+}
+
+// Arbeitsteilung mit der Lage: das Briefing briefet den wichtigsten Vorgang als
+// Text, die Lage fuehrt ALLE Vorgaenge mit Detail und Quellen. Deshalb hier keine
+// zweite Kartenliste (die Vorgaenge waeren doppelt), sondern genau ein Verweis.
+function renderBriefingLageHinweis() {
+  const anzahl = (typeof lageVisibleVorgaenge === "function" ? lageVisibleVorgaenge(lageData()) : []).length;
+  if (!anzahl) return "";
+  const text = anzahl === 1 ? "Der Vorgang im Detail in Ihrer Lage."
+    : `Alle ${anzahl} Vorgänge im Detail in Ihrer Lage.`;
+  return `<p class="ui-evidence-note" data-briefing-lage-hinweis>${escapeHtml(text)}</p>`;
 }
 
 // Ruhige Spalten unter „Danach wichtig“: Radar und Fuer dein Buero. Die Lage hat
@@ -6903,79 +6914,6 @@ function renderHstandFrische(state) {
   if (v.quellen && v.quellen.hinweis) zeilen.push({ ton: "warn", text: v.quellen.hinweis });
   if (!zeilen.length) return "";
   return zeilen.map((z) => `<p class="hstand-frische hstand-frische--${z.ton}">${HELMUT_ICON_CLOCK}<span>${escapeHtml(uiSieText(z.text))}</span></p>`).join("");
-}
-
-const HSTAND_FRISCHE_GRUPPEN = [
-  { klasse: "neu", label: "Neu seit dem letzten Briefing", tone: "accent" },
-  { klasse: "weiterhin_relevant", label: "Weiterhin relevant", tone: "muted" },
-  { klasse: "hintergrund", label: "Hintergrund", tone: "muted" },
-  { klasse: "undatiert", label: "Ohne belegtes Datum", tone: "muted" }
-];
-
-function renderHstandItems(state) {
-  const gesehen = new Set(state.primaryItem?.id ? [String(state.primaryItem.id)] : []);
-  const items = (Array.isArray(state.items) ? state.items : []).filter((i) => {
-    if (!i || !(hstandText(i.displayTitle) || hstandText(i.title))) return false;
-    if (i.id && gesehen.has(String(i.id))) return false;
-    if (i.id) gesehen.add(String(i.id));
-    return true;
-  }).slice(0, state.primaryItem ? 2 : 3);
-  if (!items.length) return "";
-  // Kompakte Liste: Titel + EIN kurzer Relevanzsatz + Dringlichkeit. Bewusst KEINE
-  // Chipwolke und keine langen Sammeltexte (Beleg, nicht Hauptscreen).
-  const zeile = (i) => {
-    const title = hstandText(i.displayTitle) || hstandText(i.title);
-    const lageLink = briefingLageVerweis(i);
-    const beleg = i.tagesAnlass?.recommendation && i.tagesAnlass.beleg;
-    const why = beleg || !lageLink ? hstandText(i.whyRelevant) : "";
-    const recommendation = beleg && hstandText(i.recommendation);
-    const urgency = hstandUrgencyChip(i.urgency);
-    // Das Datum bleibt IMMER das tatsaechliche Datum der Meldung (Vertragspunkt 3):
-    // eine Meldung vom spaeten Vorabend steht als "Gestern, 22:40" im heutigen Briefing.
-    const zeit = hstandText(i.zeitLabel) || hstandWhen(i.meldungAt);
-    // Quellenpflicht: auch die weiteren Vorgaenge tragen ihren oeffnenden Beleg.
-    const quelle = hstandQuelleHref(i);
-    const lv = lageVorgangZumBriefing(i);
-    const tap = lv && !beleg ? ` data-lage-verweis data-vorgang="${escapeAttribute(lageAnzeigeId(lv))}" role="button" tabindex="0"` : "";
-    return `
-      <li class="hstand-rel${tap ? " is-tappable" : ""}"${tap} data-topic-title="${escapeAttribute(title)}">
-        <div class="hstand-rel-head">
-          <p class="hstand-rel-title">${escapeHtml(title)}</p>
-          ${urgency}
-        </div>
-        ${zeit ? `<p class="hstand-rel-when">${escapeHtml(zeit)}</p>` : ""}
-        ${recommendation ? `<p class="hstand-rel-why"><strong>Möglicher nächster Schritt</strong> ${escapeHtml(uiSieText(recommendation))}</p>` : ""}
-        ${why ? `<p class="hstand-rel-why">${beleg ? "<strong>Mandatsbezug und Anlass</strong> " : ""}${escapeHtml(uiSieText(why))}</p>` : ""}
-        ${lageLink}
-        ${quelle ? `<a class="hstand-rel-quelle" href="${escapeAttribute(quelle)}" target="_blank" rel="noopener noreferrer">Quelle öffnen</a>` : ""}
-        ${beleg?.terminOriginal ? renderStrukturierterBriefingbeleg(beleg)
-          : quelle && beleg?.text ? `<details class="ui-evidence-note"><summary>Tragende Textstelle</summary><blockquote>${escapeHtml(beleg.text)}</blockquote></details>` : ""}
-        ${quelle ? renderSourceNotice(i, quelle) : ""}
-        ${quelle ? renderDipBeratungsstand(i, quelle) : ""}
-      </li>`;
-  };
-  const klassifiziert = items.some((i) => i && i.frischeKlasse);
-  if (!klassifiziert) {
-    return `
-    <section class="hstand-card hstand-related" aria-label="Danach wichtig">
-      <h2 class="ui-section-rule">Danach wichtig<span class="ui-count">${Math.min(items.length, 3)}</span></h2>
-      <ul class="hstand-rels">${items.slice(0, 3).map(zeile).join("")}</ul>
-    </section>`;
-  }
-  // Vertragspunkt 4: Aeltere Vorgaenge erscheinen NUR klar getrennt als
-  // "weiterhin relevant" bzw. "Hintergrund" — nie unter "neu".
-  const gruppen = HSTAND_FRISCHE_GRUPPEN
-    .map((g) => ({ ...g, liste: items.filter((i) => i.frischeKlasse === g.klasse).slice(0, 3) }))
-    .filter((g) => g.liste.length);
-  // Bei den höchstens zwei Nebenprioritäten folgt die Gruppenreihenfolge der
-  // fachlichen Auswahl. Die Frischeklasse erklärt den Stand der Quelle.
-  if (state.tagesAnlass?.beleg) gruppen.sort((a, b) => items.indexOf(a.liste[0]) - items.indexOf(b.liste[0]));
-  if (!gruppen.length) return "";
-  return gruppen.map((g) => `
-    <section class="hstand-card hstand-related" data-frische-klasse="${escapeAttribute(g.klasse)}" aria-label="${escapeAttribute(g.label)}">
-      <h2 class="ui-section-rule">${escapeHtml(g.label)}<span class="ui-count">${g.liste.length}</span></h2>
-      <ul class="hstand-rels">${g.liste.map(zeile).join("")}</ul>
-    </section>`).join("");
 }
 
 function renderHstandSources(state) {
