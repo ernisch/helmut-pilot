@@ -1096,9 +1096,10 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           (await page.locator(".ui-recommendation-why").innerText()).includes("Ankündigung vom 2026-07-15")
             && (await page.locator(".ui-recommendation-why").innerText()).includes("nicht bestätigt")
             && !(await page.locator(".ui-recommendation-why").innerText()).includes("Arbeitsgebiet des Mandats"));
-        const primaryTitle = state.primaryItem.displayTitle || state.primaryItem.title;
-        check(`${label}: Briefing wiederholt den Hauptvorgang nicht in weiteren Vorgaengen`,
-          !(await page.locator(".hstand-rel-title").allTextContents()).includes(primaryTitle));
+        // Seit 30.11.2026 fuehrt das Briefing keine Folgekarten mehr (die Lage fuehrt sie).
+        check(`${label}: Briefing zeigt genau den Hauptvorgang und keine Folgekarten`,
+          await page.locator("[data-topic-title]").count() === 1
+            && await page.locator(".hstand-rel").count() === 0);
 
         // Der optionale Installationshinweis liegt auf Mobil ueber der Dock.
         // Wie ein Nutzer schliessen, nicht den echten Klickschutz umgehen.
