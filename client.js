@@ -5054,7 +5054,10 @@ function lageData() {
 
 function lageVorgangZumBriefing(item) {
   if (!item || !item.id) return null;
-  return lageVisibleVorgaenge(lageData()).find(v => !v.quellenhinweis && String(v.vorgangId || v.id) === String(item.id)) || null;
+  const treffer = lageVisibleVorgaenge(lageData())
+    .find(v => !v.quellenhinweis && String(v.vorgangId || v.id) === String(item.id)) || null;
+  // Auch der Verweis ins Briefing darf den Leerhinweis nicht weitertragen.
+  return treffer ? lageOhneTitelmeldung(treffer) : null;
 }
 
 function lageBriefingVerweis(v) {
@@ -5780,7 +5783,9 @@ let vsheetGhostGuard = null;  // löst den Ghost-Click-Fänger (siehe openVorgan
 function vsheetFindVorgang(id) {
   const data = lageData();
   const list = (data && Array.isArray(data.vorgaenge)) ? data.vorgaenge : [];
-  return list.find((v) => lageAnzeigeId(v) === String(id)) || null;
+  const treffer = list.find((v) => lageAnzeigeId(v) === String(id)) || null;
+  // Dieselbe Anzeigeregel wie in der Liste: kein Leerhinweis als Fliesstext.
+  return treffer ? lageOhneTitelmeldung(treffer) : null;
 }
 
 // Respektiert die Systemeinstellung „Bewegung reduzieren" (keine Slide-Animation).

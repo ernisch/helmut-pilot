@@ -14,6 +14,7 @@ function loadClient() {
   code = code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");
   code += `\n;globalThis.__lageTest = {
     setBriefing: (b) => { briefing = b; },
+    briefingVerweis: (item) => lageVorgangZumBriefing(item),
     sichtbar: () => lageVisibleVorgaenge(lageData()),
     kurz: () => lageKurzfassung(lageVisibleVorgaenge(lageData())),
     render: () => renderLageViewInhalt()
@@ -113,6 +114,11 @@ delete ohneArt.sources[0].type;
 api.setBriefing(briefingMit([ohneArt]));
 check("1e fehlende Quellenart (Cache-Pfad) wird nie ausgeblendet", api.sichtbar().length === 1,
   JSON.stringify(api.sichtbar().map(v => v.id)));
+api.setBriefing(briefingMit(gemischt));
+const verweis = api.briefingVerweis({ id: "v8" });
+check("1d3 auch der Briefing-Verweis traegt keinen Hinweissatz",
+  Boolean(verweis) && verweis.displaySummary === "" && verweis.displayTitle === "Titel 8",
+  JSON.stringify(verweis && { t: verweis.displayTitle, s: verweis.displaySummary }));
 api.setBriefing(briefingMit(gemischt));
 
 // 2) Kurze Kopfzeile nennt Zahl und Mandatsbezug.
