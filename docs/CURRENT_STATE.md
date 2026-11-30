@@ -2,7 +2,7 @@
 
 **29.11. Lage leer (Befund).** 90 % der Dokumente ohne Text (3.123/3.455), 0 Parlamentsvorgaenge mit Frist, alle 55 Karten "Ignorieren". Plan fuer 30.11. 06:00: Themenabgleich aus Titel, Gratis-Vorfilter, Artikeltext, Kalender. [Plan](betrieb/inhaltsqualitaet-20261130.md)
 
-**30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr. [Beleg](betrieb/gewollt-geschlossen-20261130.md)
+**30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
 
 **30.11. Anzeigenfilter aktiv.** [Beleg](betrieb/anzeigenfilter-20261130.md)
 
