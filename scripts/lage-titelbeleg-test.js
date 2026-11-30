@@ -29,9 +29,9 @@ async function test(name, fn) { await fn(); n++; console.log("PASS " + name); }
   await test("Echte Karte und Detailansicht zeigen ohne Auszug keine erfundene Prosa", () => {
     const before = JSON.stringify({ ko, doc });
     const c = lage.koToVorgangCard(ko, [doc], now), out = html(c);
-    // Betreiberentscheidung 30.11.2026: Die Lage zeigt ohne Artikeltext nur noch
-    // amtlich belegte Karten (die Lage bleibt sonst leer und wiederholt nur Titel).
-    // Dieser rein Medien-/Web-belegte Vorgang erscheint deshalb gar nicht mehr;
+    // Betreiberentscheidung 30.11.2026 (final): Die Lage zeigt ohne Artikeltext
+    // gar keine Karte — unabhaengig von der Herkunft (die Lage bleibt sonst leer
+    // und wiederholt nur Titel). Dieser Vorgang erscheint deshalb nicht;
     // erfunden wird weiterhin nichts.
     A.equal(c.displaySummary, hinweis);
     A(!out.includes("ERFUNDEN")); A(!out.includes(doc.title)); A(!out.includes(doc.url));

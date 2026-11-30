@@ -89,7 +89,8 @@ function briefingMit(vorgaenge) {
 const api = loadClient();
 check("client.js laedt im vm (Lage-Boot ohne Browser)", Boolean(api && api.render));
 
-// 1) Nur reine Medien-Titel ohne Text verschwinden; amtliche Titel bleiben.
+// 1) Jede Karte nur mit Titel und ohne Artikeltext verschwindet — unabhaengig
+//    von der Herkunft. Nur Karten mit echtem Text bleiben.
 const gemischt = [
   karte(1, "Der Bundestag beriet in erster Lesung über den Gesetzentwurf.", { relevanz: { satz: "Betrifft Ihren Ausschuss." } }),
   karte(2, HINWEIS_TITEL),
@@ -108,7 +109,8 @@ check("1d auch amtliche Titel ohne Text erscheinen nicht in der Lage",
 check("1d2 kein wiederholter Hinweissatz auf sichtbaren Titel-Karten",
   !api.render().includes(HINWEIS_TITEL) && !api.render().includes(HINWEIS_KEIN));
 
-// 1e) Fehlt `type` (Cache-/Speicherpfad), entscheidet der amtliche Host.
+// 1e) Fehlt `type` (Cache-/Speicherpfad), ist die Herkunft unerheblich:
+//     ohne Artikeltext erscheint die Karte nicht.
 const ohneArtAmtlich = karte(10, HINWEIS_TITEL);
 delete ohneArtAmtlich.sources[0].type;
 ohneArtAmtlich.sources[0].url = "https://dserver.bundestag.de/btd/21/0001.pdf";
@@ -148,9 +150,10 @@ check("4c Kopfzeile verweist auf das Radar",
   leer.includes("Die Meldungen des Tages finden Sie im Radar."));
 check("4d keine falsche Trefferzahl im HTML", !leer.includes("Heute 1 Thema.") && !leer.includes("Heute 2 Themen."));
 
-// 5) Ohne Text bleibt NUR Amtliches. Fraktion, Verband und gemischte Herkunft
-//    (z. B. eine Medienmeldung, die zusaetzlich als "Partei" getaggt ist) gehen
-//    ins Radar — sonst stehen leere Ueberschriften in der Lage.
+// 5) Herkunft ist unerheblich: Partei, Verband, Fraktion, Web und gemischte
+//    Herkunft (z. B. eine Medienmeldung, die zusaetzlich als "Partei" getaggt
+//    ist) erscheinen ohne Artikeltext nicht — sonst stehen leere Ueberschriften
+//    in der Lage.
 api.setBriefing(briefingMit([
   karte(11, HINWEIS_TITEL, { type: "Partei" }),
   karte(12, HINWEIS_TITEL, { type: "Verband" }),
@@ -170,7 +173,7 @@ const amtlichGemischt = karte(15, HINWEIS_TITEL, { type: "Medien" });
 amtlichGemischt.sources.push({ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/v15" });
 api.setBriefing(briefingMit([amtlichGemischt]));
 check("5d auch mit amtlichem Beleg: ohne Text keine Karte", api.sichtbar().length === 0);
-// 5e) Landesregierung und Parlament sind amtlich (vorher als "Web" missverstanden).
+// 5e) Auch Regierung, Parlament und Behoerde ohne Text erscheinen nicht.
 api.setBriefing(briefingMit([
   karte(16, HINWEIS_TITEL, { type: "Regierung" }),
   karte(17, HINWEIS_TITEL, { type: "Parlament" }),

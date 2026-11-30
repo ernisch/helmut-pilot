@@ -5120,10 +5120,10 @@ function lageNurTitel(v) {
   return LAGE_NUR_TITEL_TEXTE.has(text);
 }
 
-// Entfernt den wiederholten Hinweissatz "Artikelauszug fehlt; nur Quellentitel
-// verfuegbar." aus einer Karte — fuer Faelle, in denen eine solche Karte ueber
-// einen Radar-/Briefing-Verweis geoeffnet wird. In der Lageliste selbst sind diese
-// Karten nach der finalen Anzeigeregel (lageAusblenden) bereits ausgeblendet.
+// Rueckfallschutz: entfernt den wiederholten Hinweissatz "Artikelauszug fehlt;
+// nur Quellentitel verfuegbar." aus einer Karte. Durch lageAusblenden sind
+// Titel-Karten in der Lage bereits ausgeblendet, daher heute nicht erreichbar;
+// bleibt als Schutz fuer kuenftige Anzeigepfade.
 function lageOhneTitelmeldung(v) {
   if (!lageNurTitel(v)) return v;
   const summary = v && typeof v.summary === "object" && v.summary
