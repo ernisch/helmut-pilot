@@ -1,0 +1,67 @@
+# Entwurf: Antrag auf eigenen PARDOK-API-Schlüssel (30.11.2026)
+
+**Status:** Entwurf zur Prüfung. **Nicht versendet.** Kein Kontakt aufgenommen.
+Platzhalter in eckigen Klammern vor dem Senden ausfüllen. Empfänger laut
+`https://pardok.parlament-berlin.de/portala/opendata.tt.html`: `opendata@parlament-berlin.de`.
+Anlass: Der dort veröffentlichte Testschlüssel ist bis Ende Dezember 2026 befristet.
+
+---
+
+**Betreff:** Antrag auf eigenen API-Schlüssel für die PARDOK-Open-Data-API (Laufzeit zehn Jahre)
+
+Sehr geehrte Damen und Herren,
+
+wir entwickeln HELMUT, ein Softwarewerkzeug, das Abgeordnetenbüros und deren Mitarbeitende bei
+der täglichen politischen Lagearbeit unterstützt. Wir möchten die PARDOK-Open-Data-API dafür im
+ausschließlich lesenden Betrieb nutzen.
+
+Bislang verwenden wir den auf Ihrer Open-Data-Seite veröffentlichten Testschlüssel, der Ende
+Dezember 2026 ausläuft. Wir beantragen daher einen eigenen Schlüssel mit der von Ihnen genannten
+Laufzeit von zunächst zehn Jahren.
+
+Angaben zur antragstellenden Stelle:
+
+- Organisation: [Organisation / Firma]
+- Verantwortliche Person: [Vor- und Nachname, Funktion]
+- Anschrift: [Straße, PLZ, Ort]
+- Technischer Kontakt: [E-Mail-Adresse]
+
+Geplanter Nutzungsumfang:
+
+- Lesender Zugriff auf Metadaten und Volltexte von Drucksachen, Plenar- und
+  Ausschussprotokollen, Vorgängen und Aktivitäten.
+- Abruf etwa [Anzahl] Mal täglich, überwiegend inkrementell über den Filter `f.aktualisiert`.
+- Verwendung ausschließlich als Grundlage für Zusammenfassungen und Lageberichte mit
+  Quellenangabe. Keine Weitergabe von Volltexten an Dritte, keine Verwendung zum Training von
+  KI-Modellen.
+
+Wir bitten um Klärung folgender Punkte:
+
+1. Ist diese Nutzung auch in einem kommerziell vertriebenen Werkzeug zulässig, solange Volltexte
+   nicht weiterverbreitet, sondern nur mit Quellenangabe zusammengefasst werden?
+2. Wie lange dürfen abgerufene Inhalte gespeichert werden, und welche Vorgaben gelten für eine
+   Zwischenspeicherung zur Vermeidung von Mehrfachabrufen?
+3. Welche Form der Quellenangabe (Herausgeber, Dokumentnummer, Link) wünschen Sie?
+4. Welches Abrufintervall und welche Obergrenzen empfehlen Sie?
+5. Die Schnittstelle ist als BETA gekennzeichnet. Gibt es Ankündigungen vor Änderungen oder
+   Abschaltungen, und wie werden diese mitgeteilt?
+6. Bleiben die Endpunkte unabhängig von der Wahlperiode nutzbar, sodass der Wechsel auf eine neue
+   Wahlperiode nur über den Filter `f.wahlperiode` erfolgt?
+
+Für eine kurze Bestätigung wären wir dankbar. Bei Rückfragen stehen wir jederzeit zur Verfügung.
+
+Mit freundlichen Grüßen
+
+[Vor- und Nachname]
+[Organisation]
+[Telefon]
+[E-Mail]
+
+---
+
+## Hinweise für den Versand
+
+- Keine Zugangsdaten, Schlüssel oder personenbezogenen Daten Dritter in der Mail.
+- Keine Zusage zu Nutzungsumfang machen, die die Nutzungsbedingungen nicht decken.
+- Antwort des Parlaments ist ein Belegdokument: nach Erhalt als Referenz für die spätere
+  Katalogaktivierung ablegen.
