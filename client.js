@@ -5136,8 +5136,8 @@ function lageOhneTitelmeldung(v) {
 // Quelle. Bei reinen Medienmeldungen ohne Text ist sie es nicht — die bleiben im
 // Radar sichtbar. Der Client bekommt die Quellenart als bereits uebersetztes Label
 // `type` (lib/helmut/lage.js, prettySourceType): "Medien", "Bundestag", ….
-// Unbekannte, fehlende oder nur im Cache vorliegende Angaben werden NIE ausgeblendet
-// (im Zweifel zeigen) — auch dann nicht, wenn `type` ganz fehlt.
+// Fehlt `type` (Cache-/Speicherpfad), entscheidet zusaetzlich der Herausgeber-Host:
+// eine amtliche Domain bleibt sichtbar, alles andere ohne Text geht ins Radar.
 // Ohne Artikeltext bleibt in der Lage nur, was AMTLICH belegt ist
 // (Bundestag, Drucksache, Ausschuss, Ministerium, Behoerde). Alles andere ohne
 // Text — Medien, Fraktion, Verband, unbekannte Herkunft — steht im Radar.
