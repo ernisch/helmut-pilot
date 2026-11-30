@@ -275,15 +275,22 @@ check("2k Kompakte Antwort traegt denselben Vertrag",
   const api = loadClient();
   check("4a client.js laedt im vm", Boolean(api && api.render));
 
-  api.setBriefing(server.__prepareBriefingResponse(baueBriefing(), { frischeKontext: kontext() }));
+  const vorbereitetOk = server.__prepareBriefingResponse(baueBriefing(), { frischeKontext: kontext() });
+  api.setBriefing(vorbereitetOk);
   const htmlOk = api.render();
   check("4b Aktueller Stand: kein Warnhinweis im Kopf", !htmlOk.includes("Briefing noch nicht aktuell"));
-  check("4c Gruppe 'Neu seit dem letzten Briefing' wird gezeigt", htmlOk.includes("Neu seit dem letzten Briefing"));
+  // Betreiberentscheidung 30.11.2026: Das Briefing briefet als Text, die Lage fuehrt
+  // die Vorgaenge. Die Frischgruppen-Kartenliste entfaellt.
+  check("4c Briefing zeigt den Hauptvorgang als Hero statt Frischgruppen",
+    htmlOk.includes("ui-briefing-hero") && !htmlOk.includes("Neu seit dem letzten Briefing"));
   check("4d Alte Vorgaenge ohne Tagesanlass bilden keine zweite Briefingliste",
     !htmlOk.includes("Hintergrund"));
-  check("4e Vorabendmeldung traegt ihr echtes Datum ('Gestern')", /Gestern, \d{2}:\d{2}/.test(htmlOk));
-  check("4f Gruppen sind maschinenlesbar ausgezeichnet",
-    htmlOk.includes('data-frische-klasse="neu"') && !htmlOk.includes('data-frische-klasse="hintergrund"'));
+  // Das echte Datum der Vorabendmeldung belegt briefing-frische-audit-test F2g am
+  // primaryItem.zeitLabel; hier steht die UI-Regel dieses PRs: keine zweite Liste.
+  check("4e Briefing wiederholt keine Vorgangsliste (keine Doppelung zur Lage)",
+    !htmlOk.includes("Danach wichtig") && !htmlOk.includes('class="hstand-rel'));
+  check("4f Keine Frischgruppen-Auszeichnung mehr im Briefing",
+    !htmlOk.includes('data-frische-klasse='));
 
   api.setBriefing(server.__prepareBriefingResponse(baueBriefing(), { frischeKontext: kontext({ lauf: null }) }));
   const htmlOffen = api.render();

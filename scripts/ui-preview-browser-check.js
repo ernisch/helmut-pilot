@@ -279,9 +279,9 @@ async function main() {
         state.items=[base,...Array.from({length:8},(_,i)=>({...base,id:'priority-'+i,title:'Prioritaet '+i,displayTitle:'Prioritaet '+i,frischeKlasse:['neu','weiterhin_relevant','hintergrund','undatiert'][i%4]}))];
         currentView='helmut';render();
       })()`);
-      check(label+': v1.1 Briefing maximum three across groups including hero',await cdp.evaluate(s,"document.querySelectorAll('.ui-briefing-hero,.hstand-rel').length===3"));
+      check(label+': Briefing zeigt nur den Hero, keine Folgekarten',await cdp.evaluate(s,"document.querySelectorAll('.ui-briefing-hero,.hstand-rel').length===1"));
       await cdp.evaluate(s,"briefing.currentHelmutState.items=[];render()");
-      check(label+': v1.1 Briefing never pads missing priorities',await cdp.evaluate(s,"document.querySelectorAll('.ui-briefing-hero,.hstand-rel').length===1"));
+      check(label+': Briefing fuellt fehlende Prioritaeten nicht auf',await cdp.evaluate(s,"document.querySelectorAll('.ui-briefing-hero,.hstand-rel').length===1"));
       await cdp.evaluate(s, `(()=>{
         __uiPreview.reset();const r=briefing.currentRadarState,m=r.mentions[0];
         r.mentions=Array.from({length:4},(_,i)=>({...m,id:'mention-'+i,title:i?'Erwaehnung '+i:'Du und die Demokratie',sourceUrl:'https://example.test/mention/'+i}));

@@ -521,15 +521,12 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             });
             await page.evaluate(state => { briefing.currentHelmutState = state; render(); }, geordnet);
             const titles = await page.locator("[data-topic-title]").evaluateAll(nodes => nodes.map(n => n.dataset.topicTitle));
+            // Betreiberentscheidung 30.11.2026: Das Briefing briefet als Text und zeigt nur
+            // den Hauptvorgang; die Lage fuehrt alle Vorgaenge. Daher genau ein Titel.
             check(`${label}: Fristreihenfolge bleibt im Briefing trotz älterer Quelle und höherem Score erhalten`,
-              JSON.stringify(titles) === JSON.stringify(vorgaenge.map(k => k.display_title)));
-            const zweite = page.locator('.hstand-rel[data-topic-title="Haushaltsentwurf zwei"]');
-            await zweite.locator("details summary").click();
-            const optionsText = await zweite.innerText();
-            check(`${label}: Nebenpriorität zeigt Option, Anlass und die eigene tragende Originalstelle`,
-              optionsText.includes("Möglicher nächster Schritt") && optionsText.includes("Mandatsbezug und Anlass")
-              && await zweite.locator("blockquote").isVisible() && await zweite.locator("blockquote").textContent() === quellen[1].summary
-              && await zweite.locator("a.hstand-rel-quelle").getAttribute("href") === quellen[1].url);
+              JSON.stringify(titles) === JSON.stringify([vorgaenge[0].display_title]));
+            check(`${label}: Briefing zeigt keine Nebenprioritaeten mehr (die Lage fuehrt sie)`,
+              await page.locator(".hstand-rel").count() === 0);
             assert.deepEqual(pageErrors, []); assert.deepEqual(apiErrors, []); assert.deepEqual(unexpected, []);
           }
           continue; // Nur neue Teilbriefingfaelle; keine historischen Browsergruppen.
