@@ -5145,7 +5145,7 @@ function lageOhneTitelmeldung(v) {
 // leer, auch wenn Herkunftsmischungen sie formal "belegen".
 const LAGE_AMTLICHE_ARTEN = new Set([
   "bundestag", "drucksache", "ausschuss", "ministerium", "offiziell",
-  "regierung", "parlament", "behoerde", "statistik", "fraktion"
+  "regierung", "parlament", "behoerde", "statistik"
 ]);
 function lageHatAmtlichenBeleg(v) {
   const list = Array.isArray(v && v.sources) ? v.sources : [];

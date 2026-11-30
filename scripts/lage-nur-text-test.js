@@ -149,9 +149,10 @@ check("4d keine falsche Trefferzahl im HTML", !leer.includes("Heute 1 Thema.") &
 api.setBriefing(briefingMit([
   karte(11, HINWEIS_TITEL, { type: "Partei" }),
   karte(12, HINWEIS_TITEL, { type: "Verband" }),
-  karte(13, HINWEIS_TITEL, { type: "Web" })
+  karte(13, HINWEIS_TITEL, { type: "Web" }),
+  karte(19, HINWEIS_TITEL, { type: "Fraktion" })
 ]));
-check("5a Fraktion/Verband/Web ohne Text erscheinen nicht in der Lage",
+check("5a Partei/Verband/Fraktion/Web ohne Text erscheinen nicht in der Lage",
   api.sichtbar().length === 0, JSON.stringify(api.sichtbar().map(v => v.id)));
 check("5b die Karten stehen nicht im HTML",
   !api.render().includes("Titel 11") && !api.render().includes("Titel 12") && !api.render().includes("Titel 13"));
