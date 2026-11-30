@@ -36,3 +36,16 @@ Radar". Zusätzlich grün: `decisions-test` 52/52, `briefing-orientierung-test` 
 **Vorbestehender Befund (nicht durch diese Änderung):** `scripts/current-helmut-state-test.js`
 ist auf `origin/main` identisch rot (leerer State in der Fixture). Nicht Teil dieses
 Auftrags, nicht repariert.
+
+## 4 · Production-Anwendung (nach Deployment)
+
+Betreiber-GO vom 30.11.2026. Zwei Zeilen, kein Löschen, exakt gebunden:
+
+| KO | Titel |
+|---|---|
+| `ko-vg-begleithelden-20261129-66b729` | Kita-Begleitung (m/w/d) … |
+| `ko-vg-berufspraktikum-20261129-d8fa4a` | Stellenangebot Berufspraktikum … |
+
+PATCH auf `status = 'ausgeschlossen'` mit Bedingung `status = 'neu'` und vollem
+Readback. Rückweg: `status = 'neu'` bei denselben Kennungen. Kein Feld wird sonst
+verändert.
