@@ -25,9 +25,12 @@ const koMention = { ...base, id: "ko-m", vorgang_id: "vg-m", mentioned_people: [
 const koBoth = { ...base, id: "ko-b", vorgang_id: "vg-b", mentioned_people: ["Test Abgeordnete"], risiken: ["x"], chancen: ["y"], updated_at: iso(3600e3) };
 const koUnrelated = { ...base, id: "ko-u", vorgang_id: "vg-u", mentioned_people: ["Andere Person"], mentioned_parties: ["CDU"], updated_at: iso(3600e3) };
 const koPending = { id: "ko-p", vorgang_id: "vg-p", status: "pending", understanding_status: "pending", mentioned_people: ["Test Abgeordnete"] };
+// Bewusst ausgesondert (z. B. Stellenanzeige): bleibt gespeichert, erscheint nirgends.
+const koAusgeschlossen = { ...base, id: "ko-x", vorgang_id: "vg-x", status: "ausgeschlossen",
+  mentioned_people: ["Test Abgeordnete"], risiken: ["x"], updated_at: iso(3600e3) };
 
 const profile = { id: "u-1", fullName: "Test Abgeordnete", party: "SPD" };
-const allKos = [koRisk, koDemand, koChance, koWarn, koMention, koBoth, koUnrelated, koPending];
+const allKos = [koRisk, koDemand, koChance, koWarn, koMention, koBoth, koUnrelated, koPending, koAusgeschlossen];
 
 // --- 1) Klassifikation aus Strukturfeldern (Priorität risk>demand>chance>warning>mention)
 check("Risiko-KO -> 'risk'", radar.classifyRadarSignal(koRisk, NOW) === "risk");
@@ -41,6 +44,7 @@ check("KO mit Risiko UND Chance -> 'risk' (Priorität)", radar.classifyRadarSign
 const result = radar.buildRadarSignals(profile, allKos, { now: NOW });
 check("Nicht-erwähnte Vorgänge werden ausgeschlossen (Andere Person/CDU)", !result.signals.some((s) => s.vorgangId === "vg-u"));
 check("Pending-Vorgänge werden ausgeschlossen", !result.signals.some((s) => s.vorgangId === "vg-p"));
+check("Ausgeschlossene Vorgänge erscheinen nicht im Radar", !result.signals.some((s) => s.vorgangId === "vg-x"));
 check("Namens-Erwähnung -> reason 'person'", (result.signals.find((s) => s.vorgangId === "vg-r") || {}).reason === "person");
 check("Partei-Erwähnung -> reason 'partei'", (result.signals.find((s) => s.vorgangId === "vg-c") || {}).reason === "partei");
 check("6 erwähnte Vorgänge im Radar (r,d,c,w,m,b)", result.total === 6, `total=${result.total}`);
