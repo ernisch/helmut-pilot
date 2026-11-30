@@ -123,7 +123,7 @@ aktuell existiert nur eine Landtagsquelle, Niedersachsen) und **Landtagsparlamen
 (Drucksachen, Ausschuesse, Termine) – ohne die bleibt die Lage dort leer, aus demselben
 Grund wie beim Bundestag. Reihenfolge: Berlin/Brandenburg zuerst.
 
-## 9 · Offene Betreiberentscheidungen fuer 30.11.
+## 9 · Betreiberentscheidungen fuer 30.11. (offen und getroffen)
 
 1. **Originalkontingent:** 16 → ca. 50 pro Tag (Policy gegenueber Verlagen) —
    **Betreiberentscheidung 30.11.2026: freigegeben, nicht umgesetzt.** Begruendung und

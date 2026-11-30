@@ -22,10 +22,10 @@ Quellenabruf, PDF-Verarbeitung und die zugehörigen Azure-Modellaufrufe laufen i
 Quellen-Cronrouten nur mit `quellenlauf-auf-hetzner` (`server.js:167-176`).
 
 **Wichtig:** `HELMUT_ARTIKELKONTEXT=on` ist in **Vercel** gesetzt: am 30.11.2026 per
-Vercel-CLI (`env ls production`) gelesen, Wert `on`, gesetzt vor rund drei Wochen
-(09.11.). Dieser Wert steuert den Worker nicht. Die Aussage „der Artikeltext-Pfad ist
-aus“ im Plan vom 29.11. ist damit mindestens unpräzise: entscheidend ist die
-Worker-Umgebung.
+Vercel-CLI (`env ls production`) gelesen; der Wert ist dort ohne Secret-Maskierung als
+`on` sichtbar, gesetzt vor rund drei Wochen (09.11.). Dieser Wert steuert den Worker
+nicht. Die Aussage „der Artikeltext-Pfad ist aus“ im Plan vom 29.11. ist damit
+mindestens unpräzise: entscheidend ist die Worker-Umgebung.
 
 ## 3 · Die Kette — jede Stufe ist ein eigener Riegel
 
