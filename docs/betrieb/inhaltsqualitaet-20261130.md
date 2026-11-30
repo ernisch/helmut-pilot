@@ -167,3 +167,40 @@ Das Profil wirkt: Die Quellen werden aus ihm gebaut (`cem-ince-news-ausschuss-th
 Partei/Ausschuesse/Wahlkreis/Themen, der Radar nutzt Partei/Fraktion. Sichtbar fehlt nur
 der Input: keine erkannten Akteure (`mentions: 0`) und kein Kalender. Das ist kein
 Profilfehler.
+
+## 13 · Umsetzungsstand Schritt 3 (Titelabgleich), 30.11.2026
+
+Umgesetzt im Code; dieser Abschnitt aendert keine Produktivkonfiguration.
+
+- **Datei:** `lib/helmut/matching.js` — `matchedFeatures(pf, kf, ko)` prueft zusaetzlich
+den Titel (`headline`, ersatzweise `display_title`) gegen die **bereits im Profil**
+hinterlegten Merkmale. Gemeldet wird immer das Profil-Label; es entstehen keine neuen
+Begriffe. Ganze Woerter/Phrasen; Umlautschreibweisen fallen zusammen.
+- **Ausschuss:** Ein im Titel genannter Ausschuss zaehlt nur bei passendem
+Zustaendigkeitsraum als Mitgliedschaft (Regeln 27A-1/27A-2, unveraendert). Das
+abgeleitete Politikfeld bleibt als `thema` erhalten.
+- **Wirkung:** nur `matched_features` (Entscheidung, Erklaerung, Rangfolge ueber
+  `priorityRank`). Merkmalsvektor, Aehnlichkeit und Kandidatenmenge bleiben unveraendert.
+- **Rezeptversion v3 → v4:** Weil dieselbe Eingabe andere `matched_features` erzeugt,
+  verlangt die Auditachse die Anhebung; ohne sie waeren alte und neue Zeilen nicht
+  unterscheidbar und ein identischer Eingabehash wuerde die neue Rechnung als Wiederholung
+  werten. Folge: der Eingabefingerabdruck aendert sich je Mandant genau einmal, der naechste
+  **regulaere** Lauf rechnet neu und loest die alten Zeilen ab. Kein KI-Aufruf, kein Backfill,
+  kein zusaetzlicher Start.
+- **Weitere Leser von `matched_features` (gewollt, Code unveraendert):**
+  `lazyUnderstanding` (Interessenpruefung; nach [Env-Inventar](env-inventar.md) Default AUS —
+  der aktuelle Produktionswert ist von hier nicht verifiziert), der M8-Relevanzriegel (AUS)
+  und `briefingContract`: Eine „Ignorieren“-Karte mit reinem Titeltreffer gilt nicht mehr als
+  „ohne Profilzuordnung“ und uebernimmt die globale Begruendung. Titelmerkmale sind damit
+  ein belegter Bezug, kein Freitext.
+- **Abnahme aus §4 erfuellt:** „Haushaltsdebatte zu Arbeit und Soziales“ erreicht fuer das
+Pilotprofil (Bundestag, Die Linke, Ausschuss Arbeit und Soziales) **Score 46 =
+„Beobachten“**; ein fachfremder Titel bleibt „Ignorieren“.
+  Nachweis: `scripts/matching-titelabgleich-test.js` **20/20** ueber `scripts/lokal.js`,
+  Bereichsregression `matching-scoring` **15/15**.
+- **Anker:** Die Projektionsanker der Suite
+`matching-ausschuss-zustaendigkeit-test.js` wurden fuer diesen freigegebenen fachlichen
+Schritt neu erhoben; die historischen Werte bleiben dort dokumentiert.
+- **Offen:** Volltext der wichtigsten Artikel (Schritt 1), Parlamentskalender (Schritt 2),
+Gratis-Vorfilter vor der bezahlten Auswertung (Schritt 4), Aussortieren nicht-politischer
+Feeds (Schritt 5), Produktregel „Heute relevant“ (Schritt 6).

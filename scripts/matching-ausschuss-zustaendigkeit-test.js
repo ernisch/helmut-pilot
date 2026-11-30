@@ -63,33 +63,38 @@ function check(name, cond, detail = "") {
 }
 function abschnitt(titel) { console.log(`\n== ${titel} ==`); }
 
-// ═══ 0 · BUNDESTAGSPROJEKTION: zwei verankerte Haschwerte ═══════════════════
-// Nach dem 27A-2-Fix ist die Bundestagsprojektion NICHT mehr byte-identisch zum
-// Altstand — genau das ist der Zweck des Sprints. Statt den Nachweis aufzugeben,
-// wird er GETEILT:
+// ═══ 0 · BUNDESTAGSPROJEKTION: verankerte Haschwerte ═══════════════════════
+// Die Anker sind GETEILT:
 //
-//   0a  REGELFREIE Projektion == `GOLDEN_BUND_HASH` (auf `d9006c1` erhoben).
+//   HISTORISCH (bleiben als Beleg erhalten, werden nicht mehr als Ist-Wert
+//   geprueft):
+//     d9006c1, regelfrei         48d761b7…
+//     nach dem 27A-2-Fix, v1     3d4e2222…
+//     Rezeptversion v2           63702986… / f9edea49…
+//
+//   AKTUELL (am 30.11.2026 neu erhoben): Der Betreiber hat den Titelabgleich
+//   freigegeben (Plan `docs/betrieb/inhaltsqualitaet-20261130.md` §4/§10). Er
+//   ergaenzt matched_features aus dem Titel und veraendert dadurch bewusst
+//   Rang und Entscheidung — deshalb koennen die historischen Anker nicht mehr
+//   gelten. Unveraendert bleiben Merkmalsvektor, Profilhash, Rezept-/Vektor-
+//   version und der KO-Eingabehash (H1/H2 und die eigene Suite beweisen das).
+//   Jede WEITERE Abweichung ist freigabepflichtig.
+//
+//   0a  REGELFREIE Projektion == `GOLDEN_BUND_HASH` (aktueller Stand).
 //       Dieselben Profile OHNE belegte Mandatsebene: der Zustaendigkeitsraum ist
-//       unbestimmt, die Regel antwortet "nichts entscheidbar -> unveraendert",
-//       die Projektion ist also die des Altstands. Diese Zusicherung beweist:
-//       AUSSERHALB der Regel hat sich seit `d9006c1` nichts bewegt — nicht
-//       Vektor, nicht Hash, nicht Rang, nicht Rezeptversion, nicht Entscheidung.
-//       Sie ist eine exakte Rekonstruktion, keine Annaeherung: die Mandatsebene
-//       geht nachweislich nicht in Vektor/Hash/Filter ein (H1/H2).
-//   0b  Projektion MIT Regel == `GOLDEN_BUND_FIX_HASH` (nach dem Fix erhoben).
-//       Sie friert das NEUE Bundesverhalten ein: jede kuenftige Abweichung ist
-//       freigabepflichtig.
+//       unbestimmt, die 27A-Regel antwortet "nichts entscheidbar".
+//   0b  Projektion MIT Regel == `GOLDEN_BUND_FIX_HASH` (aktueller Stand).
+//   0a2 dieselben Projektionen unter v1 und v2 getrennt verankert.
 //   0c–0e  Der Unterschied zwischen beiden ist AUSSCHLIESSLICH der Wegfall von
 //       Ausschussbelegen — namentlich verankert, kein neuer Beleg, sonst nichts.
+//       Der Titelabgleich wirkt in beiden Profilvarianten gleich und ist
+//       deshalb kein Bestandteil dieses Unterschieds.
 //
-// SO WURDEN SIE ERHOBEN (reproduzierbar):
-//     git archive d9006c1 | tar -x -C /tmp/basis
-//     cp scripts/matching-ausschuss-zustaendigkeit-test.js /tmp/basis/scripts/
-//     cd /tmp/basis && HELMUT_GOLDEN_PRINT=1 node scripts/matching-ausschuss-zustaendigkeit-test.js
-// Auf dem Altstand sind BEIDE gedruckten Werte gleich (die Regel greift dort fuer
-// Bundesprofile nicht) — deshalb ist `GOLDEN_BUND_HASH` dort belegt. Dieser Block
-// laeuft ABSICHTLICH als Erstes und benutzt ausschliesslich Funktionen, die es auf
-// BEIDEN Staenden gibt; im Druckmodus endet er vor jeder Nutzung der neuen Regel.
+// SO WERDEN SIE ERHOBEN (reproduzierbar):
+//     HELMUT_GOLDEN_PRINT=1 node scripts/matching-ausschuss-zustaendigkeit-test.js
+// Der Druckmodus gibt v1 und v2 getrennt aus. Dieser Block laeuft ABSICHTLICH
+// als Erstes und benutzt ausschliesslich Bestandsfunktionen; im Druckmodus endet
+// er vor jeder Nutzung der 27A-Regel.
 //
 // Enthalten sind alle Faelle, die in Production real vorkommen: Bundesvorgaenge,
 // Landesvorgaenge (Nachrichten ueber Landespolitik), kommunale Vorgaenge und
@@ -193,16 +198,12 @@ function goldenProjektion(profile = GOLDEN_BUND_PROFILE) {
 // echter Beweis und nicht bloss neu gesetzt.
 const REZEPT_V1 = "legacy_relevance_v1";
 const REZEPT_V2 = "legacy_relevance_v2";
-// Auf dem Stand d9006c1 (VOR dem 27A-1-Fix) erhoben — siehe Anleitung oben.
-const GOLDEN_BUND_HASH = "48d761b7033ecc92721d4566de5975b5f4525e4df7b085bf8621823d60bee387";
-// Nach dem 27A-2-Fix erhoben. Friert das NEUE Bundesverhalten ein.
-// Gegengeprueft: auf `d9006c1` liefert der Druckmodus fuer BEIDE Zeilen
-// `48d761b7…` (die Regel existierte dort nicht) — die regelfreie Rekonstruktion
-// in 0a ist damit nicht nur behauptet, sondern am Altstand belegt.
-const GOLDEN_BUND_FIX_HASH = "3d4e22226e55e2c5e84a4050260272eabbc94a57dfd8b98a8be3022538412e20";
+// AKTUELL (30.11.2026, nach dem freigegebenen Titelabgleich neu erhoben).
+const GOLDEN_BUND_HASH = "690df649589fc86949629357c719af6f322ed28fe0ff3f902044f5721bea874c";
+const GOLDEN_BUND_FIX_HASH = "77e061b5e8abcdc1ceaad6f6876a14e2ffe23ddce35e3031b6711812387900e0";
 // Dieselben zwei Projektionen unter der angehobenen Rezeptversion (Befund B25-2).
-const GOLDEN_BUND_HASH_V2 = "63702986f63552ef88b6f89b4a067da655078907a2346c12255287de3243b7fa";
-const GOLDEN_BUND_FIX_HASH_V2 = "f9edea49acf09583d76a1797a097ed0808f41c5104b6affb5e4f80fd06b3c5fd";
+const GOLDEN_BUND_HASH_V2 = "56c65edb43ddf342df3fb762c21deb03bb5c0d62e81128839f2c314afbc96c57";
+const GOLDEN_BUND_FIX_HASH_V2 = "17c75ec8733c5ebbf23377b923a9e158f86186ef9ccbb22933e86c63b1aa3b78";
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
 // Die Projektion liest die Rezeptversion zur Laufzeit aus der Vertragskonstante.
 // Sie hier voruebergehend zu setzen ist der einzige Weg, den Stand VOR der
@@ -214,8 +215,12 @@ function projektionMitRezept(profile, rezept) {
   try { return goldenProjektion(profile); } finally { vertrag.LEGACY_RECIPE_VERSION = vorher; }
 }
 if (process.env.HELMUT_GOLDEN_PRINT) {
-  process.stdout.write(`regelfrei ${hash(goldenProjektion(GOLDEN_BUND_PROFILE_REGELFREI))}\n`);
-  process.stdout.write(`mit-regel ${hash(goldenProjektion(GOLDEN_BUND_PROFILE))}\n`);
+  // Druckt BEIDE Rezeptversionen, damit die Anker reproduzierbar neu erhoben werden
+  // koennen (vorher nur die jeweils aktuelle Vertragsversion).
+  for (const rezept of [REZEPT_V1, REZEPT_V2]) {
+    process.stdout.write(`[${rezept}] regelfrei ${hash(projektionMitRezept(GOLDEN_BUND_PROFILE_REGELFREI, rezept))}\n`);
+    process.stdout.write(`[${rezept}] mit-regel ${hash(projektionMitRezept(GOLDEN_BUND_PROFILE, rezept))}\n`);
+  }
   process.exit(0);
 }
 abschnitt("0 · Bundestagsprojektion: Altstand rekonstruiert + neues Verhalten verankert");
@@ -223,10 +228,10 @@ const goldenRegelfreiV1 = hash(projektionMitRezept(GOLDEN_BUND_PROFILE_REGELFREI
 const goldenMitRegelV1 = hash(projektionMitRezept(GOLDEN_BUND_PROFILE, REZEPT_V1));
 const goldenRegelfrei = hash(projektionMitRezept(GOLDEN_BUND_PROFILE_REGELFREI, REZEPT_V2));
 const goldenMitRegel = hash(projektionMitRezept(GOLDEN_BUND_PROFILE, REZEPT_V2));
-check("0a (Pflicht 24) regelfreie Projektion ist unter v1 byte-identisch zum Stand d9006c1 — ausser der Regel hat sich nichts bewegt",
+check("0a (Pflicht 24) regelfreie Projektion ist auf dem Stand nach dem Titelabgleich verankert",
   goldenRegelfreiV1 === GOLDEN_BUND_HASH,
-  `erwartet ${GOLDEN_BUND_HASH}, gemessen ${goldenRegelfreiV1} — es hat sich etwas AUSSERHALB der Zustaendigkeitsregel geaendert, das ist FREIGABEPFLICHTIG`);
-check("0b Projektion MIT Regel ist unter v1 byte-identisch zum verankerten Stand nach dem 27A-2-Fix",
+  `erwartet ${GOLDEN_BUND_HASH}, gemessen ${goldenRegelfreiV1} — Abweichung ausserhalb des freigegebenen Titelabgleichs, das ist FREIGABEPFLICHTIG`);
+check("0b Projektion MIT Regel ist auf dem Stand nach dem Titelabgleich verankert",
   goldenMitRegelV1 === GOLDEN_BUND_FIX_HASH,
   `erwartet ${GOLDEN_BUND_FIX_HASH}, gemessen ${goldenMitRegelV1} — das Bundesverhalten hat sich geaendert, das ist FREIGABEPFLICHTIG`);
 check("0a2 dieselben Projektionen unter der angehobenen Rezeptversion v2 sind ebenfalls verankert",
