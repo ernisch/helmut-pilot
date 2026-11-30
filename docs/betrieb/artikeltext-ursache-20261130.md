@@ -21,9 +21,9 @@ Quellenabruf, PDF-Verarbeitung und die zugehörigen Azure-Modellaufrufe laufen i
 [Worker](hetzner-quellenworker.md)). Im Hetzner-Modus beantwortet Vercel die
 Quellen-Cronrouten nur mit `quellenlauf-auf-hetzner` (`server.js:167-176`).
 
-**Wichtig:** `HELMUT_ARTIKELKONTEXT=on` ist in **Vercel** seit dem 09.11. gesetzt
-([globale Inhaltsversorgung](globale-inhaltsversorgung-20261109.md), am 30.11. lesend
-bestätigt). Dieser Wert steuert den Worker nicht. Die Aussage „der Artikeltext-Pfad ist
+**Wichtig:** `HELMUT_ARTIKELKONTEXT=on` ist in **Vercel** gesetzt: am 30.11.2026 per
+Vercel-CLI (`env ls production`) gelesen, Wert `on`, gesetzt vor rund drei Wochen
+(09.11.). Dieser Wert steuert den Worker nicht. Die Aussage „der Artikeltext-Pfad ist
 aus“ im Plan vom 29.11. ist damit mindestens unpräzise: entscheidend ist die
 Worker-Umgebung.
 
@@ -45,9 +45,11 @@ Worker-Umgebung.
    (`lib/helmut/quellen-inhaltsversorgung.js`, `lib/helmut/artikelkontext-lauf.js`).
    Ein Warteschlangen-Verstehen hat standardmäßig 60 s — es kann den Kontext daher
    nicht beschaffen und vertagt.
-5. **CAS:** ohne `HELMUT_VERSTEHEN_CAS=on` wird der Modellanschluss verworfen
-   (`lib/helmut/understanding.js:228-237`). Am 23.11. scheiterten daran 2.155 von
-   2.156 Analysen.
+5. **CAS:** Ohne `HELMUT_VERSTEHEN_CAS=on` liefert `baueVertrag()` `null`
+   (`lib/helmut/verstehen-vertrag.js:36-48,116`). Der Verstehensaufruf reicht dann
+   `cas: false` weiter (`lib/helmut/understanding.js:228`), und der Artikelkontext endet
+   mit `cas-erforderlich` (`lib/helmut/artikelkontext-lauf.js:47-48`). Am 23.11.
+   scheiterten daran 2.155 von 2.156 Analysen.
 6. **Tageskontingent:** `HELMUT_ORIGINALABRUFE_TAG` gilt nur bei aktivem
    Quellenarbeitsfenster (`lib/helmut/artikelkontext-beschaffung.js:56-62`). Vor dem
    Redaktionsschluss sind außerdem nur **ein Viertel** der Grenze frei
@@ -55,17 +57,19 @@ Worker-Umgebung.
 
 ## 4 · Was das für 16 → 50 heißt
 
-**Nicht der Hebel.** Es gibt keinen Verbrauch zu erhöhen (0 von 16), und vor dem
+**Nicht der Hebel.** Der Betreiber hat am 30.11.2026 im Auftrag **16 → 50 freigegeben**;
+umgesetzt wurde nichts. Es gibt keinen Verbrauch zu erhöhen (0 von 16), und vor dem
 Redaktionsschluss wirkt die Erhöhung nur zu einem Viertel (16 → 4, 50 → 12). Zuerst
 müssen die Stufen 1–5 im Worker stimmen; erst dann ist die Tagesgrenze überhaupt
-erreichbar. Die Entscheidung 16 → 50 bleibt freigegeben, aber unausgeführt.
+erreichbar.
 
 ## 5 · Nicht verifiziert
 
 Die aktuellen Werte der Worker-Umgebung (`/etc/helmut/worker.env`) sind hier **nicht**
-geprüft. Der Zugang gelang nicht: der dokumentierte Codex-Schlüssel wird auf
-`188.245.70.6` abgelehnt, der Hostkey des älteren Hosts `2.28.77.245` hat sich
-geändert. Eine Umgehung der Hostprüfung wurde nicht versucht.
+geprüft. Der Zugang gelang aus diesem Arbeitsbereich nicht: der dokumentierte
+SSH-Zugang wurde mit `Permission denied (publickey)` abgelehnt; ein älterer,
+dokumentierter Host hat einen geänderten Hostkey. Eine Umgehung der Hostprüfung wurde
+nicht versucht.
 
 ## 6 · Genau ein nächster Schritt
 
