@@ -5120,12 +5120,15 @@ function lageNurTitel(v) {
 // Ein Titel ist nicht automatisch ein Beleg: bei einer amtlichen Drucksache, einer
 // Fraktionsmitteilung oder einem Verbandsstatement ist die Ueberschrift selbst die
 // Quelle. Bei reinen Medienmeldungen ohne Text ist sie es nicht — die bleiben im
-// Radar sichtbar. Unbekannte Quellenarten werden NICHT ausgeblendet (im Zweifel zeigen).
-const LAGE_MEDIEN_ARTEN = new Set(["media", "local"]);
+// Radar sichtbar. Der Client bekommt die Quellenart als bereits uebersetztes Label
+// `type` (lib/helmut/lage.js, prettySourceType): "Medien", "Bundestag", ….
+// Unbekannte, fehlende oder nur im Cache vorliegende Angaben werden NIE ausgeblendet
+// (im Zweifel zeigen) — auch dann nicht, wenn `type` ganz fehlt.
+const LAGE_MEDIEN_ARTEN = new Set(["medien"]);
 function lageNurMedienbeleg(v) {
   const list = Array.isArray(v && v.sources) ? v.sources : [];
   if (!list.length) return false;
-  return list.every((s) => LAGE_MEDIEN_ARTEN.has(String((s && s.sourceType) || "").toLowerCase()));
+  return list.every((s) => LAGE_MEDIEN_ARTEN.has(String((s && s.type) || "").toLowerCase()));
 }
 function lageAusblenden(v) {
   return lageNurTitel(v) && lageNurMedienbeleg(v);
@@ -5138,8 +5141,8 @@ function lageKurzfassung(items) {
   if (!liste.length) return { titel: "Heute kein Thema mit belastbarem Inhalt.",
     text: "Die Meldungen des Tages finden Sie im Radar." };
   const mitMandat = liste.filter((v) => lageField(v && v.relevanz && v.relevanz.satz)).length;
-  const text = mitMandat === 0 ? "Keines mit direktem Mandatsbezug."
-    : mitMandat === 1 ? "1 mit direktem Mandatsbezug." : `${mitMandat} mit direktem Mandatsbezug.`;
+  const text = mitMandat === 0 ? "Keines mit Bezug zu Ihrem Profil."
+    : mitMandat === 1 ? "1 mit Bezug zu Ihrem Profil." : `${mitMandat} mit Bezug zu Ihrem Profil.`;
   return { titel: liste.length === 1 ? "Heute 1 Thema." : `Heute ${liste.length} Themen.`, text };
 }
 

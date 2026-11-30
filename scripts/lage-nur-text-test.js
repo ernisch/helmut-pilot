@@ -74,7 +74,7 @@ function karte(i, text, opts = {}) {
     displaySummary: text, summary: { wasIstPassiert: text, warumWichtig: "", werIstBetroffen: "" },
     displayCategory: opts.category || "Politik", status: "neu", empfehlung: "", whyRelevant: "",
     relevanz: opts.relevanz || null,
-    sources: [{ name: "Quelle", sourceType: opts.sourceType || "media",
+    sources: [{ name: "Quelle", type: opts.type || "Medien",
       url: `https://www.beispiel-nachrichten.de/artikel-${i}`, quelleId: `q${i}` }],
     sourceCount: 1, chronologie: [], documents: [], policyField: "", parteien: [], ausschuesse: [],
     ministerien: [], mentionedPeople: [], mentionedParties: [], mentionedCommittees: [], mentionedMinistries: []
@@ -89,13 +89,14 @@ const api = loadClient();
 check("client.js laedt im vm (Lage-Boot ohne Browser)", Boolean(api && api.render));
 
 // 1) Nur reine Medien-Titel ohne Text verschwinden; amtliche Titel bleiben.
-api.setBriefing(briefingMit([
+const gemischt = [
   karte(1, "Der Bundestag beriet in erster Lesung über den Gesetzentwurf.", { relevanz: { satz: "Betrifft Ihren Ausschuss." } }),
   karte(2, HINWEIS_TITEL),
   karte(3, HINWEIS_KEIN),
-  karte(8, HINWEIS_TITEL, { sourceType: "bundestag" }),
-  karte(9, HINWEIS_TITEL, { sourceType: "official" })
-]));
+  karte(8, HINWEIS_TITEL, { type: "Bundestag" }),
+  karte(9, HINWEIS_TITEL, { type: "Offiziell" })
+];
+api.setBriefing(briefingMit(gemischt));
 check("1a Topf: 5 Karten rein, 3 bleiben (1 Text + 2 amtliche Titel)",
   api.sichtbar().length === 3, JSON.stringify(api.sichtbar().map(v => v.id)));
 check("1b Medien-Titel-only tauchen nicht im HTML auf",
@@ -104,17 +105,25 @@ check("1c Karte mit Text bleibt im HTML", api.render().includes("Titel 1"));
 check("1d amtliche Titel bleiben sichtbar (Titel ist der Beleg)",
   api.render().includes("Titel 8") && api.render().includes("Titel 9"));
 
+// 1e) Cache-Pfad liefert keine Quellenart: im Zweifel zeigen, nie still ausblenden.
+const ohneArt = karte(10, HINWEIS_TITEL);
+delete ohneArt.sources[0].type;
+api.setBriefing(briefingMit([ohneArt]));
+check("1e fehlende Quellenart (Cache-Pfad) wird nie ausgeblendet", api.sichtbar().length === 1,
+  JSON.stringify(api.sichtbar().map(v => v.id)));
+api.setBriefing(briefingMit(gemischt));
+
 // 2) Kurze Kopfzeile nennt Zahl und Mandatsbezug.
 const kurz = api.kurz();
 check("2a Kopfzeile nennt genau 3 Themen", kurz.titel === "Heute 3 Themen.", JSON.stringify(kurz));
-check("2b Kopfzeile nennt den Mandatsbezug", kurz.text === "1 mit direktem Mandatsbezug.", JSON.stringify(kurz));
+check("2b Kopfzeile nennt den Profilbezug", kurz.text === "1 mit Bezug zu Ihrem Profil.", JSON.stringify(kurz));
 check("2c Kopfzeile steht im HTML und nutzt die Sie-Form",
-  api.render().includes("Heute 3 Themen.") && api.render().includes("1 mit direktem Mandatsbezug."));
+  api.render().includes("Heute 3 Themen.") && api.render().includes("1 mit Bezug zu Ihrem Profil."));
 
 // 3) Ohne Mandatsbezug bleibt die Aussage ehrlich.
 api.setBriefing(briefingMit([karte(4, "Ein Sachstand ohne Mandatsbezug."), karte(5, "Noch ein Sachstand.")]));
 check("3a zwei Themen ohne Mandatsbezug", api.kurz().titel === "Heute 2 Themen."
-  && api.kurz().text === "Keines mit direktem Mandatsbezug.", JSON.stringify(api.kurz()));
+  && api.kurz().text === "Keines mit Bezug zu Ihrem Profil.", JSON.stringify(api.kurz()));
 
 // 4) Nur Titel-Karten: ehrlicher Leerzustand mit Verweis aufs Radar.
 api.setBriefing(briefingMit([karte(6, HINWEIS_TITEL), karte(7, HINWEIS_TITEL)]));
