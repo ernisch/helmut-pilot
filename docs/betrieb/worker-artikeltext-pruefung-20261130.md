@@ -14,7 +14,7 @@ Arbeitsverzeichnis auf dem Host: `~/helmut-pilot`.
 ## 1 · Werte aus der Worker-Konfiguration
 
 ```bash
-sudo -n grep -E '^(HELMUT_(ARTIKELKONTEXT|SUCHWEGAUSZUEGE|SUCHWEGAUSZUEGE_HOSTS|ANBIETER_STEUERUNG|VERSTEHEN_CAS|QUELLEN_ARBEITSFENSTER|QUELLEN_FENSTER_TAG|QUELLEN_SEKUNDEN_TAG|ORIGINALABRUFE_TAG|CRAWL_EXECUTOR|COMMIT_SHA))=' /etc/helmut/worker.env
+sudo -n grep -E '^(HELMUT_(ARTIKELKONTEXT|SUCHWEGAUSZUEGE|SUCHWEGAUSZUEGE_HOSTS|ANBIETER_STEUERUNG|VERSTEHEN_CAS|QUELLEN_ARBEITSFENSTER|QUELLEN_FENSTER_TAG|QUELLEN_SEKUNDEN_TAG|ORIGINALABRUFE_TAG|CRAWL_EXECUTOR|SOURCE_MODE|COMMIT_SHA))=' /etc/helmut/worker.env
 ```
 
 Falls `-n` ohne passwortloses sudo scheitert: denselben Befehl ohne `-n` ausführen und
@@ -24,7 +24,7 @@ nicht und es wird nichts geraten.
 ## 2 · Wirksame Werte im laufenden Container
 
 ```bash
-cd ~/helmut-pilot && sudo docker compose exec -T worker env | grep -E '^HELMUT_(ARTIKELKONTEXT|SUCHWEGAUSZUEGE|SUCHWEGAUSZUEGE_HOSTS|ANBIETER_STEUERUNG|VERSTEHEN_CAS|QUELLEN_ARBEITSFENSTER|QUELLEN_FENSTER_TAG|QUELLEN_SEKUNDEN_TAG|ORIGINALABRUFE_TAG|CRAWL_EXECUTOR)='
+cd ~/helmut-pilot && sudo docker compose exec -T worker env | grep -E '^HELMUT_(ARTIKELKONTEXT|SUCHWEGAUSZUEGE|SUCHWEGAUSZUEGE_HOSTS|ANBIETER_STEUERUNG|VERSTEHEN_CAS|QUELLEN_ARBEITSFENSTER|QUELLEN_FENSTER_TAG|QUELLEN_SEKUNDEN_TAG|ORIGINALABRUFE_TAG|CRAWL_EXECUTOR|SOURCE_MODE)='
 ```
 
 Das ist der entscheidende Abgleich: Datei kann neuer sein als der laufende Prozess.
@@ -48,7 +48,8 @@ erscheinen dagegen in den Logs.
 
 | Wert | Erwartet | Wenn abweichend |
 |---|---|---|
-| `HELMUT_ARTIKELKONTEXT` | `on` | Pfad aus; dann ist Stufe 1 die Ursache |
+| `HELMUT_ARTIKELKONTEXT` | `on` | Pfad aus; dann ist der Schalter selbst die Ursache — Stufe 1 wird gar nicht erreicht |
+| `HELMUT_SOURCE_MODE` | nicht `off` | `off` leert die Hostliste und sperrt Abrufe (`quellenmodus-aus` in der Bereitschaft); ohne Env-Wert gilt die Repo-Datei `helmut-flags.json` mit `on` |
 | `HELMUT_SUCHWEGAUSZUEGE` | `on` | eigener Schalter für den Textpfad; Standard AUS. Auch bei allen anderen Stufen kann er „0 Texte“ erklären |
 | `HELMUT_SUCHWEGAUSZUEGE_HOSTS` | nicht leer **und** gültig | exakte Hostnamen, kommagetrennt, keine Wildcards oder URLs — **ein** ungültiger Eintrag leert die ganze Liste, und jeder Abruf endet mit `herausgeber-nicht-freigegeben` |
 | `HELMUT_ANBIETER_STEUERUNG` | `on` | Abruf endet mit `anbietersteuerung-nicht-aktiv` |
