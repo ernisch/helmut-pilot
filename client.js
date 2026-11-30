@@ -5144,7 +5144,8 @@ function lageOhneTitelmeldung(v) {
 // Grund (Betreiberbefund 30.11.2026): Karten mit nur einer Ueberschrift wirken
 // leer, auch wenn Herkunftsmischungen sie formal "belegen".
 const LAGE_AMTLICHE_ARTEN = new Set([
-  "bundestag", "drucksache", "ausschuss", "ministerium", "offiziell", "regierung", "behoerde"
+  "bundestag", "drucksache", "ausschuss", "ministerium", "offiziell",
+  "regierung", "parlament", "behoerde", "statistik", "fraktion"
 ]);
 function lageHatAmtlichenBeleg(v) {
   const list = Array.isArray(v && v.sources) ? v.sources : [];
@@ -5153,8 +5154,9 @@ function lageHatAmtlichenBeleg(v) {
 function lageAusblenden(v) {
   if (!lageNurTitel(v)) return false;
   const list = Array.isArray(v && v.sources) ? v.sources : [];
-  // Ohne jede Quellenart (aeltere Pfade) nichts entfernen: lieber zeigen.
-  if (!list.length || list.every((s) => !s || !s.type)) return false;
+  // Ungenaue Herkunft (aeltere Pfade, einzelne Quelle ohne Art) nie entfernen:
+  // im Zweifel zeigen statt amtlichen Inhalt verlieren.
+  if (!list.length || list.some((s) => !s || !s.type)) return false;
   return !lageHatAmtlichenBeleg(v);
 }
 

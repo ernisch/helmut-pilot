@@ -164,6 +164,14 @@ const amtlichGemischt = karte(15, HINWEIS_TITEL, { type: "Medien" });
 amtlichGemischt.sources.push({ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/v15" });
 api.setBriefing(briefingMit([amtlichGemischt]));
 check("5d amtlicher Beleg neben Medien bleibt sichtbar", api.sichtbar().length === 1);
+// 5e) Landesregierung und Parlament sind amtlich (vorher als "Web" missverstanden).
+api.setBriefing(briefingMit([
+  karte(16, HINWEIS_TITEL, { type: "Regierung" }),
+  karte(17, HINWEIS_TITEL, { type: "Parlament" }),
+  karte(18, HINWEIS_TITEL, { type: "Behoerde" })
+]));
+check("5e Regierung, Parlament und Behoerde ohne Text bleiben sichtbar",
+  api.sichtbar().length === 3, JSON.stringify(api.sichtbar().map(v => v.id)));
 
 console.log(`\nERGEBNIS: ${pass} PASS / ${fail} FAIL`);
 if (fail) process.exitCode = 1;
