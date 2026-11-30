@@ -102,6 +102,21 @@ function makeFakeRpc(state = { rows: new Map() }, opts = {}) {
     check("priority-Kennzeichnung", und[0].priority === true && office[0].priority === false);
   }
 
+  console.log("== 4b) Veraltete Reserve GROESSER als der Deckel blockiert die Lage nicht (Befund 30.11.2026) ==");
+  {
+    // Production-Befund: Deckel 300, alte Reserve 702 -> effektives Maximum 0 ->
+    // Lage/Buero wurden mit `daily-llm-budget-reserved-for-understanding` gesperrt,
+    // obwohl nur 106 Calls verbraucht waren. Die Reserve wird auf den halben Deckel
+    // begrenzt; der Deckel selbst bleibt unveraendert.
+    process.env.HELMUT_MAX_LLM_CALLS_PER_DAY = "300";
+    process.env.HELMUT_LLM_RESERVE_UNDERSTANDING = "702";
+    let seenMax = null;
+    const r = await storage.reserveLlmCall({ callType: "lageBriefing", referenceIso: REF,
+      deps: { rpc: async (p) => { seenMax = p.p_max; return { allowed: p.p_max > 106, used: 106 }; } } });
+    check("Reserve wird auf den halben Deckel begrenzt (p_max = 150)", seenMax === 150, String(seenMax));
+    check("Lage ist bei 106/300 trotz alter Reserve erlaubt", r.allowed === true && r.reason === null, JSON.stringify(r));
+  }
+
   console.log("== 5) Ungueltige Reserve -> 0 (Limit selbst unberuehrt) ==");
   {
     process.env.HELMUT_MAX_LLM_CALLS_PER_DAY = "2";
