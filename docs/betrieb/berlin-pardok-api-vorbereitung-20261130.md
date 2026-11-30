@@ -1,0 +1,94 @@
+# Berlin Teil A: PARDOK-API statt gesperrter XML-Datei (Vorlage, 30.11.2026)
+
+**Status: VORLAGE. Nichts umgesetzt, nichts aktiviert.** Grundlage:
+`berlin-quellenpruefung-20261130.md` (Abrufe 30.11.2026) und der API-Antrag
+`berlin-pardok-apikey-anfrage-20261130.md`.
+
+## 1 · Ausgangslage (belegt)
+
+| | heute |
+|---|---|
+| Weg | `rp-be-plenum`, `method = structured_download` |
+| Adresse | `https://www.parlament-berlin.de/opendata/pardok-wp19.xml` |
+| robots.txt dieses Hosts | **`Disallow: /opendata/`** — der Abruf ist untersagt |
+| Datei | 19. Wahlperiode; Berlin ist seit 29.10.2026 in der **20.** |
+| Dispatch | `pardok-dispatch.js` hält `items: []` in **jedem** Modus |
+| Ergebnis | **0 Dokumente** für plenum, drucksachen, schriftliche_anfragen, gesetzgebung |
+
+Die vier Pflichtklassen sind heute **formal vorbereitet, real ohne Lieferung**.
+
+## 2 · Zielbild
+
+Ein Weg, fünf Endpunkte, Volltext:
+
+| Endpunkt | deckt |
+|---|---|
+| `/api/v1/drucksache` | Drucksachen (Volltext via `f.volltext_anzeigen=true`) |
+| `/api/v1/plenarprotokoll` | Plenum |
+| `/api/v1/ausschussprotokolle` | Ausschüsse |
+| `/api/v1/vorgang` | Gesetzgebung, Vorgangsbezüge, Beratungsstand |
+| `/api/v1/aktivitaet` | Aktivitäten (Reden, Anfragen) |
+
+Belegt am 30.11.2026: HTTP 200, WP 20, `numFound` 113 Drucksachen / 59 Plenarprotokolle /
+20 Ausschussprotokolle, Volltext in der Antwort enthalten.
+
+**Der Weg bleibt `rp-be-plenum`** (er trägt bereits `covers` für die vier Klassen). Geändert
+werden nur `method` und `url`.
+
+## 3 · Technik (Leitplanken aus dem B-Projekt)
+
+1. **`method` muss ein DB-Wert sein:** `supabase/migrations/20260713_source_architecture.sql:94`
+   erlaubt nur `rss`, **`api`**, `html`, `googlenews_search`, `structured_download`. Also
+   `method = 'api'`; der Dispatch-Name (`berlin_pardok_api`) lebt **nur** in `source-mode.js`
+   nach dem Muster `BERLIN_SENATSQUELLEN`.
+2. **Schlüssel niemals im Repo:** nur aus der Umgebung (`X-API-Key`), Vorgabe wie bei allen
+   anderen Anbietern. Fehlt der Schlüssel → fail closed, kein anonymer Rückfall.
+3. **Inkrementell statt Vollabzug:** `f.aktualisiert.start` + `cursor`; kein 48-MB-Abzug mehr.
+4. **Wahlperiode als Filter, nicht im Pfad:** `f.wahlperiode=20` — der Pfad bleibt stabil.
+
+## 4 · Recht (belegt)
+
+- **Datenlizenz Deutschland – Namensnennung 2.0** (`dl-de/by-2-0`), Stand 07.09.2026;
+  kommerzielle Nutzung ausdrücklich erlaubt.
+- **Quellenvermerk Pflicht:** „Parlamentsdokumentation, Abgeordnetenhaus von Berlin",
+  Lizenzkürzel + Link, Datensatz-URI, Änderungshinweis.
+- **Amtliche PDFs** sind „amtliche Werke" und dürfen inhaltlich **nicht verändert** werden
+  (§ 5 Abs. 2 i. V. m. § 62 Abs. 1 UrhG); Zusammenfassungen müssen als solche erkennbar sein.
+- **Zweckbindung:** nur wahrheitsgetreue Information über das Parlamentsgeschehen.
+
+## 5 · Auswirkung auf das Projekt (gemessen, nicht geschätzt)
+
+**16 Testdateien** nennen heute `rp-be-plenum` oder `pardok-wp19` — darunter
+`berlin-neutralitaet-test` (4), `berlin-aktivierung-test` (4), `berlin-e2e-vertrag-test` (3),
+`shadow-ingest-test` (3), `source-mode-test` (3), `landesparser-klassen-test` (3).
+
+Erwartete Folgen:
+- Die Aussage „2 direkte Primärquellen (Open-Data)" wird zu **1** (Berlin-API) + Brandenburg.
+- `rp-be-plenum` liefert künftig **Inhalte** statt 0 — Zählungen „7 Klassen ohne Weg" sinken.
+- `_covers` der vier Klassen bleibt unverändert (gleicher Weg).
+- `pardok-dispatch.js` und `pardok-parser.js` werden **nicht gelöscht** (Brandenburg nutzt den
+  Parser weiter); der Berlin-Dispatch bleibt als dokumentierter Altweg erhalten.
+
+## 6 · Reihenfolge
+
+1. Schlüssel vorhanden (Antrag läuft, Frist Ende Dezember).
+2. `lib/helmut/berlin-pardok-api.js` (Leser, ohne Netz: Eingabe = JSON) + Offline-Tests.
+3. `source-mode.js` + `crawler.js`: Dispatch `berlin_pardok_api` — **inaktiv**.
+4. Katalog + Aktivierung + betroffene Tests **gemeinsam** umstellen (ein PR).
+5. DB-Zeile `rp-be-plenum` (`method`, `url`) — **eigener, freigegebener Schritt**.
+6. Erst danach Attribution im Ausgabepfad scharf schalten.
+
+## 7 · Rückweg
+
+`rp-be-plenum` zurück auf `structured_download` + alte Adresse, `status = needs_review`,
+`activation_mode = manual`. Kein Datenverlust: der alte Weg lieferte 0 Dokumente, es gibt
+nichts zu bereinigen.
+
+## 8 · Offene Punkte vor Aktivierung
+
+1. **Schlüssel** (Frist!) — ohne ihn kein Dauerbetrieb.
+2. **Rate-Limit** und empfohlenes Abrufintervall (im Antrag gefragt).
+3. **BETA-Status** der Schnittstelle: Änderungsankündigungen klären.
+4. **Volltextgrenzen:** `f.volltext_anzeigen` liefert Text — Feldlänge je Dokument prüfen,
+   bevor Speicher- und Kostenannahmen getroffen werden.
+5. **Ausschussprotokolle** lieferten im Test leeren Volltext (nur Metadaten) — getrennt belegen.
