@@ -467,8 +467,12 @@ test("Frist, Profilrelevanz und Originalstelle gelten in Tagesauswahl, Paketlese
     assert.equal(copy.status, "fresh"); assert.equal(copy.datenstandVonHeute, true);
     assert.equal(JSON.stringify(alt), before);
     const html = render({ currentHelmutState: copy }, now.toISOString()).html.briefing;
-    assert.deepEqual([...html.matchAll(/data-topic-title="([^"]+)"/gu)].map(m => m[1]), ks.map(k => k.display_title));
-    for (const k of ks) assert.ok(html.includes(sources[k.vorgang_id][0].summary));
+    // Betreiberentscheidung 30.11.2026: Das Briefing zeigt nur den Hauptvorgang als
+    // Text; die Lage fuehrt alle Vorgaenge. Kein Vorgang erscheint doppelt.
+    const titel = [...html.matchAll(/data-topic-title="([^"]+)"/gu)].map(m => m[1]);
+    assert.deepEqual(titel, [ks[0].display_title]);
+    assert.ok(html.includes(sources[ks[0].vorgang_id][0].summary));
+    for (const k of ks.slice(1)) assert.ok(!html.includes(sources[k.vorgang_id][0].summary));
   }
 });
 test("Eine Frist im anderen Parlament begründet keine persönliche Ausschusszuständigkeit", () => {

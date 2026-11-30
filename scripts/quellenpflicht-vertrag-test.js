@@ -277,7 +277,6 @@ function loadClient() {
     radarItemHref: (i) => radarItemHref(i),
     lageVisible: (data) => lageVisibleVorgaenge(data),
     renderHstandPrimary: (s) => renderHstandPrimary(s),
-    renderHstandItems: (s) => renderHstandItems(s),
     hstandQuelleHref: (i) => hstandQuelleHref(i),
     formats: () => OFFICE_FORMATS
   };`;
@@ -403,12 +402,8 @@ check("client.js laedt im vm (Quellenpflicht-Hook gesetzt)", Boolean(api && api.
   check("Briefing-Tab-Client: Primaerkarte traegt anklickbaren 'Quelle öffnen'-Link",
     htmlPrimary.includes("hstand-quelle-link") && htmlPrimary.includes("https://q.de/politik/artikel-1")
     && htmlPrimary.includes("Quelle öffnen") && /target="_blank"[^>]*rel="noopener noreferrer"/.test(htmlPrimary.replace(/\n\s*/g, " ")));
-  const htmlItems = api.renderHstandItems({ items: [
-    { id: "v2", title: "Weiterer Vorgang", displayTitle: "Weiterer Vorgang", whyRelevant: "Relevant.",
-      urgency: "mittel", sourceUrl: "https://q.de/politik/artikel-2", sourceName: "Q", lastUpdated: iso(3600e3) }
-  ] });
-  check("Briefing-Tab-Client: weitere Vorgaenge tragen ihren oeffnenden Quellen-Link",
-    htmlItems.includes("hstand-rel-quelle") && htmlItems.includes("https://q.de/politik/artikel-2"));
+  // Seit 30.11.2026 fuehrt das Briefing keine Vorgangskarten mehr (die Lage fuehrt sie);
+  // die Quellenpflicht der Karten wird dort und im Pruefpfad oben geprueft.
   check("Briefing-Tab-Client: Startseiten-/Google-URLs werden NICHT verlinkt",
     api.hstandQuelleHref({ sourceUrl: "https://verlag.de/" }) === ""
     && api.hstandQuelleHref({ sourceUrl: "https://news.google.com/articles/x" }) === ""

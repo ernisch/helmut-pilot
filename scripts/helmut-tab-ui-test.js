@@ -205,7 +205,7 @@ check("Belegter Vorgang zaehlt die eine Originalquelle statt behaupteter18",
   html.includes("Aktueller Vorgang") && html.includes("Arbeitszeit") && fullState.primaryItem.sourceCount === 1
     && fullState.qualityStatus === "partial" && !html.includes(">18<"));
 const relCount = (html.match(/class="hstand-rel"/g) || []).length;
-check("Voll: weitere relevante Vorgaenge (1..3)", relCount >= 1 && relCount <= 3, `n=${relCount}`);
+check("Voll: keine Vorgangskarten im Briefing (die Lage fuehrt die Liste)", relCount === 0, `n=${relCount}`);
 check("Quellen-Fusszeile bestaetigt keine behaupteten18 Quellen", !html.includes("18 Quellen") && html.includes("1 Quelle"));
 check("Voll: Kopf-Status 'Aktuell' (fresh)", html.includes(">Aktuell<"));
 
@@ -614,10 +614,29 @@ const bounded = { ...fullState, primaryItem: { ...fullState.primaryItem, id: "li
     Array.from({ length: 3 }, (_, i) => ({ id: `limit-${g}-${i}`, title: `Prioritaet ${g}-${i}`, frischeKlasse }))) };
 api.setBriefing({ currentHelmutState: bounded });
 const limitedHtml = api.render();
-check("Produktvertrag: Hero plus zwei Folgeprioritaeten insgesamt", (limitedHtml.match(/class="hstand-rel(?: |")/g) || []).length === 2);
-check("Produktvertrag: nicht zwei pro Frischegruppe", limitedHtml.includes("Prioritaet 0-0") && limitedHtml.includes("Prioritaet 0-1") && !limitedHtml.includes("Prioritaet 1-0"));
+// Produktvertrag ab 30.11.2026 (Betreiberentscheidung): Das Briefing briefet als
+// Text, die Lage fuehrt ALLE Vorgaenge. Damit erscheint kein Vorgang doppelt.
+check("Produktvertrag: Briefing rendert keine Folgeprioritaeten als Karten",
+  (limitedHtml.match(/class="hstand-rel(?: |")/g) || []).length === 0);
+check("Produktvertrag: auch bei vielen Vorgaengen keine Kartenliste im Briefing",
+  !limitedHtml.includes("Danach wichtig"));
 api.setBriefing({ currentHelmutState: { ...bounded, items: [bounded.primaryItem, bounded.items[0]] } });
-check("Produktvertrag: Primaervorgang wird nicht doppelt gezaehlt oder aufgefuellt", (api.render().match(/class="hstand-rel(?: |")/g) || []).length === 1);
+check("Produktvertrag: Primaervorgang wird im Briefing nicht als Karte wiederholt",
+  (api.render().match(/class="hstand-rel(?: |")/g) || []).length === 0);
+// Verweis auf die Lage, sobald eine Lage mit sichtbaren Vorgaengen vorliegt.
+api.setBriefing({ currentHelmutState: { ...bounded, items: [] },
+  lageBriefing: { available: true, vorgaenge: [
+    { id: "lp-1", vorgangId: "lp-1", displayTitle: "Lage Eins", displaySummary: "Sachstand.",
+      summary: { wasIstPassiert: "Sachstand." },
+      sources: [{ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/lp-1" }] },
+    { id: "lp-2", vorgangId: "lp-2", displayTitle: "Lage Zwei", displaySummary: "Sachstand.",
+      summary: { wasIstPassiert: "Sachstand." },
+      sources: [{ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/lp-2" }] }
+  ] } });
+const lageHinweisHtml = api.render();
+check("Produktvertrag: Briefing verweist auf die Lage statt sie zu wiederholen",
+  lageHinweisHtml.includes("Alle 2 Vorgänge im Detail in Ihrer Lage.")
+    && !lageHinweisHtml.includes("Lage Eins"));
 check("Sie Form auch bei invertierter persoenlicher Ansprache", api.sie("Was kannst du tun? Bist du vorbereitet?") === "Was können Sie tun? Sind Sie vorbereitet?");
 
 console.log(`\n${passed}/${passed + failed} Helmut-Tab-UI-Assertions erfolgreich.`);

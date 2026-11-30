@@ -54,7 +54,7 @@ function client() {
   // Vorhandenen Client-Bootstrap statt eines zweiten UI-Mocks verwenden.
   const root=path.resolve(__dirname,".."), source=fs.readFileSync(path.join(__dirname,"parlamentsdaten-quellen-ui-test.js"),"utf8");
   const code=source.slice(source.indexOf("function loadClient()"),source.indexOf("\nconst api = loadClient();"))
-    .replace("{ renderSourceNotice,","{ renderDipBeratungsstand, renderUiBriefingHero, renderHstandItems, renderSourceNotice,");
+    .replace("{ renderSourceNotice,","{ renderDipBeratungsstand, renderUiBriefingHero, renderSourceNotice,");
   return vm.runInNewContext(code+"\nloadClient()",{root,fs,vm,assert,console,path,URL,URLSearchParams,Intl,Date});
 }
 async function main() {
@@ -197,8 +197,7 @@ async function main() {
     const sourceItem={...source,title:d.title,sourceUrl:source.url};
     assert(ui.renderHstandPrimary({primaryItem:sourceItem}).includes("Beschluss: Überweisung"));
     assert(ui.renderUiBriefingHero({primaryItem:sourceItem}).includes("Beschluss: Überweisung"));
-    assert(ui.renderHstandItems({items:[sourceItem]}).includes("Beschluss: Überweisung"));
-    browserHtml+=html+ui.renderUiBriefingHero({primaryItem:sourceItem})+ui.renderHstandItems({items:[sourceItem]});
+    browserHtml+=html+ui.renderUiBriefingHero({primaryItem:sourceItem});
     // Ein Beratungsstand oder eine Nennung allein darf keine Tagesprioritaet erzeugen.
     assert.equal(C.buildCurrentHelmutState(args).primaryItem,null);
   });
