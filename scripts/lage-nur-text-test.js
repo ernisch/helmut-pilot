@@ -98,13 +98,13 @@ const gemischt = [
   karte(9, HINWEIS_TITEL, { type: "Offiziell" })
 ];
 api.setBriefing(briefingMit(gemischt));
-check("1a Topf: 5 Karten rein, 3 bleiben (1 Text + 2 amtliche Titel)",
-  api.sichtbar().length === 3, JSON.stringify(api.sichtbar().map(v => v.id)));
+check("1a Topf: 5 Karten rein, nur die Karte mit Text bleibt",
+  api.sichtbar().length === 1, JSON.stringify(api.sichtbar().map(v => v.id)));
 check("1b Medien-Titel-only tauchen nicht im HTML auf",
   !api.render().includes("Titel 2") && !api.render().includes("Titel 3"));
 check("1c Karte mit Text bleibt im HTML", api.render().includes("Titel 1"));
-check("1d amtliche Titel bleiben sichtbar (Titel ist der Beleg)",
-  api.render().includes("Titel 8") && api.render().includes("Titel 9"));
+check("1d auch amtliche Titel ohne Text erscheinen nicht in der Lage",
+  !api.render().includes("Titel 8") && !api.render().includes("Titel 9"));
 check("1d2 kein wiederholter Hinweissatz auf sichtbaren Titel-Karten",
   !api.render().includes(HINWEIS_TITEL) && !api.render().includes(HINWEIS_KEIN));
 
@@ -113,7 +113,7 @@ const ohneArtAmtlich = karte(10, HINWEIS_TITEL);
 delete ohneArtAmtlich.sources[0].type;
 ohneArtAmtlich.sources[0].url = "https://dserver.bundestag.de/btd/21/0001.pdf";
 api.setBriefing(briefingMit([ohneArtAmtlich]));
-check("1e fehlende Quellenart + amtlicher Host bleibt sichtbar", api.sichtbar().length === 1,
+check("1e fehlende Quellenart: Titel-Karte erscheint ebenfalls nicht", api.sichtbar().length === 0,
   JSON.stringify(api.sichtbar().map(v => v.id)));
 const ohneArtMedien = karte(20, HINWEIS_TITEL);
 delete ohneArtMedien.sources[0].type;
@@ -122,17 +122,16 @@ check("1f fehlende Quellenart + Medien-Host wird ausgeblendet", api.sichtbar().l
   JSON.stringify(api.sichtbar().map(v => v.id)));
 api.setBriefing(briefingMit(gemischt));
 const verweis = api.briefingVerweis({ id: "v8" });
-check("1d3 auch der Briefing-Verweis traegt keinen Hinweissatz",
-  Boolean(verweis) && verweis.displaySummary === "" && verweis.displayTitle === "Titel 8",
-  JSON.stringify(verweis && { t: verweis.displayTitle, s: verweis.displaySummary }));
+check("1d3 kein Briefing-Verweis auf eine Karte, die nicht in der Lage steht",
+  verweis === null, JSON.stringify(verweis && { t: verweis.displayTitle }));
 api.setBriefing(briefingMit(gemischt));
 
 // 2) Kurze Kopfzeile nennt Zahl und Mandatsbezug.
 const kurz = api.kurz();
-check("2a Kopfzeile nennt genau 3 Themen", kurz.titel === "Heute 3 Themen.", JSON.stringify(kurz));
+check("2a Kopfzeile nennt genau 1 Thema", kurz.titel === "Heute 1 Thema.", JSON.stringify(kurz));
 check("2b Kopfzeile nennt den Profilbezug", kurz.text === "1 mit Bezug zu Ihrem Profil.", JSON.stringify(kurz));
 check("2c Kopfzeile steht im HTML und nutzt die Sie-Form",
-  api.render().includes("Heute 3 Themen.") && api.render().includes("1 mit Bezug zu Ihrem Profil."));
+  api.render().includes("Heute 1 Thema.") && api.render().includes("1 mit Bezug zu Ihrem Profil."));
 
 // 3) Ohne Mandatsbezug bleibt die Aussage ehrlich.
 api.setBriefing(briefingMit([karte(4, "Ein Sachstand ohne Mandatsbezug."), karte(5, "Noch ein Sachstand.")]));
@@ -170,15 +169,15 @@ check("5c gemischte Herkunft ohne Text (Medien + Partei) erscheint nicht",
 const amtlichGemischt = karte(15, HINWEIS_TITEL, { type: "Medien" });
 amtlichGemischt.sources.push({ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/v15" });
 api.setBriefing(briefingMit([amtlichGemischt]));
-check("5d amtlicher Beleg neben Medien bleibt sichtbar", api.sichtbar().length === 1);
+check("5d auch mit amtlichem Beleg: ohne Text keine Karte", api.sichtbar().length === 0);
 // 5e) Landesregierung und Parlament sind amtlich (vorher als "Web" missverstanden).
 api.setBriefing(briefingMit([
   karte(16, HINWEIS_TITEL, { type: "Regierung" }),
   karte(17, HINWEIS_TITEL, { type: "Parlament" }),
   karte(18, HINWEIS_TITEL, { type: "Behoerde" })
 ]));
-check("5e Regierung, Parlament und Behoerde ohne Text bleiben sichtbar",
-  api.sichtbar().length === 3, JSON.stringify(api.sichtbar().map(v => v.id)));
+check("5e Regierung, Parlament und Behoerde ohne Text erscheinen nicht",
+  api.sichtbar().length === 0, JSON.stringify(api.sichtbar().map(v => v.id)));
 
 console.log(`\nERGEBNIS: ${pass} PASS / ${fail} FAIL`);
 if (fail) process.exitCode = 1;

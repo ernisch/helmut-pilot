@@ -5120,9 +5120,10 @@ function lageNurTitel(v) {
   return LAGE_NUR_TITEL_TEXTE.has(text);
 }
 
-// Karten, deren Titel der Beleg ist (amtlich, Fraktion, Verband), bleiben sichtbar —
-// aber ohne den wiederholten Hinweissatz "Artikelauszug fehlt; nur Quellentitel
-// verfuegbar." Der Titel steht dann fuer sich, die Originalquelle bleibt verlinkt.
+// Entfernt den wiederholten Hinweissatz "Artikelauszug fehlt; nur Quellentitel
+// verfuegbar." aus einer Karte — fuer Faelle, in denen eine solche Karte ueber
+// einen Radar-/Briefing-Verweis geoeffnet wird. In der Lageliste selbst sind diese
+// Karten nach der finalen Anzeigeregel (lageAusblenden) bereits ausgeblendet.
 function lageOhneTitelmeldung(v) {
   if (!lageNurTitel(v)) return v;
   const summary = v && typeof v.summary === "object" && v.summary
@@ -5131,41 +5132,13 @@ function lageOhneTitelmeldung(v) {
   return { ...v, displaySummary: "", summary };
 }
 
-// Ein Titel ist nicht automatisch ein Beleg: bei einer amtlichen Drucksache, einer
-// Fraktionsmitteilung oder einem Verbandsstatement ist die Ueberschrift selbst die
-// Quelle. Bei reinen Medienmeldungen ohne Text ist sie es nicht — die bleiben im
-// Radar sichtbar. Der Client bekommt die Quellenart als bereits uebersetztes Label
-// `type` (lib/helmut/lage.js, prettySourceType): "Medien", "Bundestag", ….
-// Fehlt `type` (Cache-/Speicherpfad), entscheidet zusaetzlich der Herausgeber-Host:
-// eine amtliche Domain bleibt sichtbar, alles andere ohne Text geht ins Radar.
-// Ohne Artikeltext bleibt in der Lage nur, was AMTLICH belegt ist
-// (Bundestag, Drucksache, Ausschuss, Ministerium, Behoerde). Alles andere ohne
-// Text — Medien, Fraktion, Verband, unbekannte Herkunft — steht im Radar.
-// Grund (Betreiberbefund 30.11.2026): Karten mit nur einer Ueberschrift wirken
-// leer, auch wenn Herkunftsmischungen sie formal "belegen".
-const LAGE_AMTLICHE_ARTEN = new Set([
-  "bundestag", "drucksache", "ausschuss", "ministerium", "offiziell",
-  "regierung", "parlament", "behoerde", "statistik"
-]);
-// Amtliche Herausgeber-Domains. Der Grund fuer diese zweite Pruefung: in
-// gelieferten Datenstaenden fehlt `type` haeufig (Cache-/Speicherpfad), dann war
-// die Regel wirkungslos und leere Karten blieben stehen (Betreiberbefund 30.11.2026).
-const LAGE_AMTLICHE_HOSTS = /(^|\.)(bundestag\.de|bund\.de|bundesregierung\.de|bundesrat\.de|destatis\.de|parlament-berlin\.de|parlamentsdokumentation\.brandenburg\.de|landtag\.[a-z-]+\.de)$/i;
-function lageHatAmtlichenBeleg(v) {
-  const list = Array.isArray(v && v.sources) ? v.sources : [];
-  return list.some((s) => {
-    if (!s) return false;
-    if (LAGE_AMTLICHE_ARTEN.has(String(s.type || "").toLowerCase())) return true;
-    let host = String(s.host || "").toLowerCase();
-    if (!host) { try { host = new URL(String(s.url || "")).hostname.replace(/^www\./, ""); } catch { host = ""; } }
-    return Boolean(host) && LAGE_AMTLICHE_HOSTS.test(host);
-  });
-}
+// Betreiberentscheidung 30.11.2026 (final): Eine Karte ohne Artikeltext kommt NICHT
+// in die Lage — unabhaengig von ihrer Herkunft. Die Lage zeigt Substanz, keine
+// Ueberschriften; solche Meldungen bleiben im Radar sichtbar und anklickbar.
+// Erkannt am Server-Hinweis (lib/helmut/lage-kartenbeleg.js), damit die Regel auch
+// dann greift, wenn die Daten keine Quellenart mitliefern.
 function lageAusblenden(v) {
-  if (!lageNurTitel(v)) return false;
-  const list = Array.isArray(v && v.sources) ? v.sources : [];
-  if (!list.length) return false;
-  return !lageHatAmtlichenBeleg(v);
+  return lageNurTitel(v);
 }
 
 // Kurze, deterministische Kopfzeile: zaehlt nur, was ohnehin auf der Seite steht
