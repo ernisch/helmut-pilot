@@ -235,8 +235,9 @@ erhalten. Eine Reaktivierung braucht eine neue Betreiberentscheidung.
 
 Vor direkter DeepSeek-Nutzung in Codex muessen die Kostengrenze und der Zugriff
 auf ausdruecklich freigegebene, bereinigte Entwicklungsdateien technisch
-abgesichert und belegt sein. Keine Mandanten- oder Produktionsdaten, privaten
-Originale, Secrets, Produktionszugriffe, ungeprueften Werkzeuge oder
+abgesichert und belegt sein. Keine Mandanten- oder Produktionsdaten,
+personenbezogenen Daten, privaten Originale oder Logs, Secrets,
+Produktionszugriffe, ungeprueften Werkzeuge oder
 Vollkontexte an einen externen Anbieter geben. Bei ungeklaertem Ergebnis stoppen,
 Belege und Reservierungen erhalten, keine automatische Wiederholung oder
 Anbieterumleitung. Belegte Modellkosten und nutzungsabhaengige Credits getrennt
