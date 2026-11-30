@@ -101,6 +101,20 @@ nichts zu bereinigen.
 Vor Aktivierung sind eine Obergrenze je Dokument und eine Speicherentscheidung nötig — sonst
 sprengt ein einzelner Abruf die Annahmen aus `LAST_ANNAHMEN`.
 
+**Einbau (30.11.2026, weiterhin inaktiv):**
+
+- `source-mode.js`: Bindung `BERLIN_PARDOK_API` (Dispatch `berlin_pardok_api`, Methode **`api`**,
+  Pfad `rp-be-plenum`).
+- `crawler.js`: `crawlBerlinPardokApi` — Cursor-Lauf über höchstens 3 Seiten à 50 Dokumente,
+  Schlüssel **nur** aus `HELMUT_PARDOK_API_KEY` (fehlt er, bricht der Weg vor jedem Abruf ab),
+  Volltext im Rohsatz auf **8.000 Zeichen** begrenzt (die Ausgabe kürzt ohnehin auf einen Auszug).
+- `crawler.js` `fetchUrlRoh`: Zusatz-Header nur für **`X-API-Key`** zugelassen; jeder andere
+  Header bricht ab (kein allgemeiner Header-Durchgriff).
+- `scripts/berlin-pardok-dispatch-test.js` — **6/6** offline grün (Identität, Schlüsselpflicht,
+  Cursor, Fehlerseite, Dedup, Header-Übergabe).
+
+**Weiterhin gilt:** keine Katalogzeile nutzt den Weg, also **null Abrufe in Production**.
+
 ## 9 · Offene Punkte vor Aktivierung
 
 1. **Schlüssel** (Frist!) — ohne ihn kein Dauerbetrieb.
