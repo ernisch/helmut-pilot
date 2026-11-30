@@ -5628,13 +5628,13 @@ function renderLageViewInhalt() {
   if (data?.prosaVorschau === true) return renderProsaEinordnung(data.prosaEinordnung);
   const compact = compactCustomerLayout();
   const items = lageVisibleVorgaenge(data);
-  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", "Relevante Vorgänge, aktueller Sachstand und belastbare Quellen.")}</div>`;
   const kurz = lageKurzfassung(items);
-  const kopf = `<section class="ui-lage-kurz" aria-label="Lage in Kürze"><h2 class="ui-lage-kurz-titel">${escapeHtml(kurz.titel)}</h2><p class="ui-lage-kurz-text">${escapeHtml(kurz.text)}</p></section>`;
+  const kopf = `<div class="ui-lage-kurz"><h2 class="ui-lage-kurz-titel">${escapeHtml(kurz.titel)}</h2><p class="ui-lage-kurz-text">${escapeHtml(kurz.text)}</p></div>`;
+  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", "Relevante Vorgänge, aktueller Sachstand und belastbare Quellen.")}${kopf}</div>`;
   const einordnung = renderLageEinordnung(data, compact);
   if (!items.length) {
     const empty = renderLageEmpty("Politische Lage", lageDateLabel(), data && data.emptyState, data);
-    return header + kopf + (compact ? empty + einordnung : einordnung + empty);
+    return header + (compact ? empty + einordnung : einordnung + empty);
   }
   const selected = items.find(v => lageAnzeigeId(v) === uiLageSelectedId) || items[0];
   const selectedId = lageAnzeigeId(selected);
@@ -5646,7 +5646,6 @@ function renderLageViewInhalt() {
   const stand = checked || freshness;
   const disruption = lageDisruption(data);
   return `${header}
-    ${kopf}
     ${data.demo ? '<p class="ui-preview-label">Beispiel-Lage · Demodaten</p>' : ""}
     ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein geprüfter Absatz ist verfügbar; ein weiterer wurde wegen fehlenden Profilbezugs zurückgehalten.") + '</div>' : ""}
     ${disruption ? `<div data-ui-lage-partial>${renderUiEmpty("Lage nur teilweise verfügbar", `${disruption.sub} Vorhandene Vorgangskarten bleiben sichtbar.`)}</div>` : ""}
