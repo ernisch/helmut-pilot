@@ -5054,7 +5054,10 @@ function lageData() {
 
 function lageVorgangZumBriefing(item) {
   if (!item || !item.id) return null;
-  return lageVisibleVorgaenge(lageData()).find(v => !v.quellenhinweis && String(v.vorgangId || v.id) === String(item.id)) || null;
+  const treffer = lageVisibleVorgaenge(lageData())
+    .find(v => !v.quellenhinweis && String(v.vorgangId || v.id) === String(item.id)) || null;
+  // Auch der Verweis ins Briefing darf den Leerhinweis nicht weitertragen.
+  return treffer ? lageOhneTitelmeldung(treffer) : null;
 }
 
 function lageBriefingVerweis(v) {
@@ -5115,6 +5118,17 @@ const LAGE_NUR_TITEL_TEXTE = new Set([
 function lageNurTitel(v) {
   const text = lageField(v && v.displaySummary) || lageField(v && v.summary && v.summary.wasIstPassiert);
   return LAGE_NUR_TITEL_TEXTE.has(text);
+}
+
+// Karten, deren Titel der Beleg ist (amtlich, Fraktion, Verband), bleiben sichtbar —
+// aber ohne den wiederholten Hinweissatz "Artikelauszug fehlt; nur Quellentitel
+// verfuegbar." Der Titel steht dann fuer sich, die Originalquelle bleibt verlinkt.
+function lageOhneTitelmeldung(v) {
+  if (!lageNurTitel(v)) return v;
+  const summary = v && typeof v.summary === "object" && v.summary
+    ? { ...v.summary, wasIstPassiert: "", warumWichtig: v.summary.warumWichtig || "", werIstBetroffen: v.summary.werIstBetroffen || "" }
+    : v.summary;
+  return { ...v, displaySummary: "", summary };
 }
 
 // Ein Titel ist nicht automatisch ein Beleg: bei einer amtlichen Drucksache, einer
@@ -5627,7 +5641,7 @@ function renderLageViewInhalt() {
   const data = lageData();
   if (data?.prosaVorschau === true) return renderProsaEinordnung(data.prosaEinordnung);
   const compact = compactCustomerLayout();
-  const items = lageVisibleVorgaenge(data);
+  const items = lageVisibleVorgaenge(data).map(lageOhneTitelmeldung);
   const kurz = lageKurzfassung(items);
   // Die Kurzfassung ersetzt die fruehere Standard-Unterzeile: gleiche Hoehe im
   // Seitenkopf, aber eine Aussage statt einer Floskel.
@@ -5769,7 +5783,9 @@ let vsheetGhostGuard = null;  // löst den Ghost-Click-Fänger (siehe openVorgan
 function vsheetFindVorgang(id) {
   const data = lageData();
   const list = (data && Array.isArray(data.vorgaenge)) ? data.vorgaenge : [];
-  return list.find((v) => lageAnzeigeId(v) === String(id)) || null;
+  const treffer = list.find((v) => lageAnzeigeId(v) === String(id)) || null;
+  // Dieselbe Anzeigeregel wie in der Liste: kein Leerhinweis als Fliesstext.
+  return treffer ? lageOhneTitelmeldung(treffer) : null;
 }
 
 // Respektiert die Systemeinstellung „Bewegung reduzieren" (keine Slide-Animation).

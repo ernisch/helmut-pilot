@@ -14,6 +14,7 @@ function loadClient() {
   code = code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");
   code += `\n;globalThis.__lageTest = {
     setBriefing: (b) => { briefing = b; },
+    briefingVerweis: (item) => lageVorgangZumBriefing(item),
     sichtbar: () => lageVisibleVorgaenge(lageData()),
     kurz: () => lageKurzfassung(lageVisibleVorgaenge(lageData())),
     render: () => renderLageViewInhalt()
@@ -104,6 +105,8 @@ check("1b Medien-Titel-only tauchen nicht im HTML auf",
 check("1c Karte mit Text bleibt im HTML", api.render().includes("Titel 1"));
 check("1d amtliche Titel bleiben sichtbar (Titel ist der Beleg)",
   api.render().includes("Titel 8") && api.render().includes("Titel 9"));
+check("1d2 kein wiederholter Hinweissatz auf sichtbaren Titel-Karten",
+  !api.render().includes(HINWEIS_TITEL) && !api.render().includes(HINWEIS_KEIN));
 
 // 1e) Cache-Pfad liefert keine Quellenart: im Zweifel zeigen, nie still ausblenden.
 const ohneArt = karte(10, HINWEIS_TITEL);
@@ -111,6 +114,11 @@ delete ohneArt.sources[0].type;
 api.setBriefing(briefingMit([ohneArt]));
 check("1e fehlende Quellenart (Cache-Pfad) wird nie ausgeblendet", api.sichtbar().length === 1,
   JSON.stringify(api.sichtbar().map(v => v.id)));
+api.setBriefing(briefingMit(gemischt));
+const verweis = api.briefingVerweis({ id: "v8" });
+check("1d3 auch der Briefing-Verweis traegt keinen Hinweissatz",
+  Boolean(verweis) && verweis.displaySummary === "" && verweis.displayTitle === "Titel 8",
+  JSON.stringify(verweis && { t: verweis.displayTitle, s: verweis.displaySummary }));
 api.setBriefing(briefingMit(gemischt));
 
 // 2) Kurze Kopfzeile nennt Zahl und Mandatsbezug.
