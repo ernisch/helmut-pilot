@@ -1164,14 +1164,16 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         await page.evaluate((cards) => {
           briefing.lageBriefing.vorgaenge = cards; uiLageDetailOpen = false; uiLageSelectedId = ''; currentView = 'briefing'; render();
         }, split);
-        check(`${label}: Drei getrennte Karten ohne doppelte Sammelprosa`,
-          await page.locator('[data-ui-lage-select]').count() === 3
-          && !(await page.locator('#uiPage').innerText()).includes('Sammelprosa nicht erneut anzeigen'));
-        await page.locator('[data-ui-lage-select]').nth(1).click();
-        check(`${label}: Zweiter Quellenhinweis oeffnet seinen eigenen Artikel`,
-          (await page.locator('.ui-lage-detail').innerText()).includes('Eigene Meldung B')
-            && await page.locator('.ui-lage-detail [data-lage-office]').count() === 0
-            && await page.locator('.ui-lage-detail .ui-source-access a[href="https://example.org/eigen-b"]').count() === 1);
+        // Betreiberentscheidung 30.11.2026: Die Quellenteilung trennt weiterhin drei
+        // Karten, aber in der Lage erscheint nur die Karte mit echtem Inhalt. Die
+        // beiden reinen Titel-Karten stehen im Radar.
+        const titelHinweis = "Artikelauszug fehlt; nur Quellentitel verfügbar.";
+        check(`${label}: Quellenteilung trennt weiterhin in drei Karten`,
+          split.length === 3 && split.filter((c) => c.displaySummary !== titelHinweis).length === 1);
+        check(`${label}: Nur die Karte mit Inhalt erscheint, keine leeren Titel-Karten`,
+          await page.locator('[data-ui-lage-select]').count() === 1
+          && !(await page.locator('#uiPage').innerText()).includes('Sammelprosa nicht erneut anzeigen')
+          && !(await page.locator('#uiPage').innerText()).includes('Eigene Meldung B'));
         // Folgende bestehende Pruefungen verwenden wieder dieselbe Fachfixture.
         await page.evaluate((fixtureData) => { clearLageHistory(); briefing = fixtureData; }, data);
 
