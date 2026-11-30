@@ -520,8 +520,10 @@ const ersteAnfrage = (r) => (Array.isArray(r.ladeProtokoll[0]) ? r.ladeProtokoll
   // ANDEREN, spaeteren Entscheidung: die Zulaessigkeitsregel fuer Ausschussbelege
   // (Befund 27A-2) rechnet bei gleicher Eingabe anders, dort ist die Anhebung
   // die fachlich richtige Aussage (scripts/matching-rezeptversion-v2-test.js).
-  // Die spaetere Ausschussnamenskorrektur25.09. hebt separat auf v3 an.
-  check("G1 Erklaerungsabdeckung bleibt vom aktuellen Ausschussrezept getrennt",
+  // Die spaetere Ausschussnamenskorrektur25.09. hob separat auf v3 an; der
+  // Titelabgleich vom 30.11.2026 hebt auf v4 an, weil er dieselbe Eingabe anders
+  // bewertet (matched_features). Beide Anhebungen sind dort begruendet.
+  check("G1 Erklaerungsabdeckung bleibt vom aktuellen Matching-Rezept getrennt",
     contract.LEGACY_RECIPE_VERSION === "legacy_relevance_v4", contract.LEGACY_RECIPE_VERSION);
   check("G2 Engineversion unveraendert",
     contract.LEGACY_ENGINE_VERSION === "legacy-shadow-1", contract.LEGACY_ENGINE_VERSION);

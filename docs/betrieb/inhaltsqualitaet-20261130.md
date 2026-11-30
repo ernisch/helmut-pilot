@@ -187,10 +187,12 @@ abgeleitete Politikfeld bleibt als `thema` erhalten.
   werten. Folge: der Eingabefingerabdruck aendert sich je Mandant genau einmal, der naechste
   **regulaere** Lauf rechnet neu und loest die alten Zeilen ab. Kein KI-Aufruf, kein Backfill,
   kein zusaetzlicher Start.
-- **Weitere Leser von `matched_features` (gewollt, unveraendert im Code):**
-  `lazyUnderstanding` (Interessenpruefung; Pfad AUS), `briefingContract`
-  (Ignorieren-Karten ohne Profilzuordnung bekommen keine globale Prosa) und der
-  M8-Relevanzriegel (AUS). Titelmerkmale gelten dort als echter Beleg, nicht als Freitext.
+- **Weitere Leser von `matched_features` (gewollt, Code unveraendert):**
+  `lazyUnderstanding` (Interessenpruefung; nach [Env-Inventar](env-inventar.md) Default AUS —
+  der aktuelle Produktionswert ist von hier nicht verifiziert), der M8-Relevanzriegel (AUS)
+  und `briefingContract`: Eine „Ignorieren“-Karte mit reinem Titeltreffer gilt nicht mehr als
+  „ohne Profilzuordnung“ und uebernimmt die globale Begruendung. Titelmerkmale sind damit
+  ein belegter Bezug, kein Freitext.
 - **Abnahme aus §4 erfuellt:** „Haushaltsdebatte zu Arbeit und Soziales“ erreicht fuer das
 Pilotprofil (Bundestag, Die Linke, Ausschuss Arbeit und Soziales) **Score 46 =
 „Beobachten“**; ein fachfremder Titel bleibt „Ignorieren“.
