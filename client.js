@@ -8425,6 +8425,13 @@ function renderRadarInner(state) {
     emptyState: state.emptyState || state.anzeige.emptyState
   } : state;
   const fullState = state;
+  // Der Radar-Selektor wird auch isoliert ausgefuehrt (briefing-vollstaendigkeit-test
+  // schneidet genau diese Funktion heraus). Dort gibt es den Lage-Abgleich nicht;
+  // dann bleibt die Anzeige wie bisher.
+  const lageAbgleich = typeof radarLageAbgleich === "function"
+    ? radarLageAbgleich(state && state.articles)
+    : { rest: radarOpenableItems(state && state.articles), doppelt: 0 };
+  if (state) state = { ...state, articles: lageAbgleich.rest, lageDoppelt: lageAbgleich.doppelt };
   const active = RADAR_SEGMENTS.some(s => s.key === radarSegment) ? radarSegment : "party";
   const visibleCount = radarOpenableItems(state?.mentions).length
     + radarOpenableItems(state?.environment?.[active]).length
@@ -8451,7 +8458,7 @@ function renderRadarInner(state) {
         ${state.mentions?.length || !radarOpenableItems(fullState.mentions).length ? renderRadarAboutYou(state) : ""}
         ${renderRadarEnvironment(state)}
         ${state.dynamics?.length || !radarOpenableItems(fullState.dynamics).length ? renderRadarDynamics(state) : ""}
-        ${state.articles?.length ? renderRadarArticles(state) : ""}
+        ${(state.articles?.length || Number(state.lageDoppelt) > 0) ? renderRadarArticles(state) : ""}
       `;
   const more = visibleCount > 3 ? `<button class="secondary-button" type="button" data-radar-expand="all" aria-expanded="${radarSignalsExpanded}">${radarSignalsExpanded ? "Weniger anzeigen" : `Alle Signale anzeigen (${visibleCount})`}</button>` : "";
   return `${renderRadarHeader(fullState)}${body}${more}${compact ? renderCustomerDisclosure("Zusammenfassung", summary) : ""}`;
@@ -8676,6 +8683,11 @@ function renderRadarDynamicCard(d) {
 // --- Alle relevanten Artikel + Filter ---------------------------------------
 function renderRadarArticles(state) {
   const all = radarOpenableItems(state.articles);
+  // Anzahl der Themen, die bereits in der Lage stehen (in renderRadarInner
+  // ermittelt, VOR der Kappung).
+  const doppelt = Number(state.lageDoppelt) || 0;
+  const lageNote = !doppelt ? ""
+    : `<p class="radar2-refresh-note" data-radar-lage-hinweis>${doppelt === 1 ? "1 Thema steht in Ihrer Lage." : `${doppelt} Themen stehen in Ihrer Lage.`}</p>`;
   // Nur Filter mit >=1 Treffer anzeigen (kein toter Filter); "Alle" immer.
   const available = RADAR_FILTERS.filter((f) => f.key === "all" || all.some((a) => radarArticleMatchesFilter(a, f.key)));
   const activeKey = available.some((f) => f.key === radarFilter) ? radarFilter : "all";
@@ -8695,6 +8707,7 @@ function renderRadarArticles(state) {
     <section class="radar2-section radar2-section--articles">
       <h2 class="radar2-h2 radar2-h2--quiet">${radarIcon("doc")}<span>Alle relevanten Artikel</span></h2>
       <div class="radar2-filters" role="tablist" aria-label="Artikelfilter">${chips}</div>
+      ${lageNote}
       <div class="radar2-list">${list}</div>
       ${more}
     </section>
@@ -8876,6 +8889,22 @@ function radarItemHref(item) {
 // oeffnendeArtikelUrl) — dieser Filter ist die defensive Client-Paritaet.
 function radarOpenableItems(list) {
   return (Array.isArray(list) ? list : []).filter((item) => Boolean(radarItemHref(item)));
+}
+
+// Doppelung Lage/Radar: Themen, deren Vorgang als sichtbare Lage-Karte erscheint,
+// bietet das Radar nicht erneut an. Laeuft VOR jeder Kappung, damit die Zaehler
+// ("Alle Signale anzeigen") und das Kartenbudget ausgeblendete Artikel nicht
+// mitzaehlen.
+function radarLageAbgleich(articles) {
+  const alle = radarOpenableItems(articles);
+  const lageIds = new Set(lageVisibleVorgaenge(lageData())
+    .map((v) => String((v && (v.vorgangId || v.id)) || "")).filter(Boolean));
+  if (!lageIds.size) return { rest: alle, doppelt: 0 };
+  const istDoppelt = (a) => Boolean(a && a.vorgangId && lageIds.has(String(a.vorgangId)));
+  // Gezaehlt werden THEMEN (Vorgaenge), nicht Artikel: mehrere Meldungen zu
+  // demselben Vorgang ergeben eine Zeile, nicht drei.
+  return { rest: alle.filter((a) => !istDoppelt(a)),
+    doppelt: new Set(alle.filter(istDoppelt).map((a) => String(a.vorgangId))).size };
 }
 
 function radarUpdatedLabel(iso) {
