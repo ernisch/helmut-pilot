@@ -33,9 +33,10 @@ Neue Stellenanzeigen werden seit #1411 schon **vor** dem bezahlten Lauf beendet
 Radar". Zusätzlich grün: `decisions-test` 52/52, `briefing-orientierung-test` 36/36,
 `briefing-bereichsvertrag-test` 55/55.
 
-**Vorbestehender Befund (nicht durch diese Änderung):** `scripts/current-helmut-state-test.js`
-ist auf `origin/main` identisch rot (leerer State in der Fixture). Nicht Teil dieses
-Auftrags, nicht repariert.
+**Vorbestehender Befund (inzwischen behoben):** `scripts/current-helmut-state-test.js`
+war auf `origin/main` rot, weil er einen gefuellten Tageskopf ohne belegten
+Tagesanlass erwartete. Der Vertrag verlangt seit September `istTagesauftrag`.
+Am 30.11.2026 auf den geltenden Vertrag ausgerichtet (15/15).
 
 ## 4 · Production-Anwendung (nach Deployment)
 
