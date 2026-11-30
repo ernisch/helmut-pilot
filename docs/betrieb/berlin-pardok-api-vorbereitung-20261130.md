@@ -84,7 +84,24 @@ Erwartete Folgen:
 `activation_mode = manual`. Kein Datenverlust: der alte Weg lieferte 0 Dokumente, es gibt
 nichts zu bereinigen.
 
-## 8 · Offene Punkte vor Aktivierung
+## 8 · Umsetzungsstand Leser (30.11.2026)
+
+**Gebaut und geprüft, nicht aktiviert:**
+
+- `lib/helmut/berlin-pardok-api.js` — prüft die API-Antwort streng (Host/Pfad, HTTP 200,
+  Hülle `numFound/cursor/documents`, Kennung, Datum `JJJJ.MM.TT`, PDF nur auf dem PARDOK-Host,
+  keine doppelten Kennungen, höchstens 100 Dokumente). Enthält `quellenvermerk()` für
+  `dl-de/by-2-0`. Kein Netz, kein Schlüssel im Modul.
+- `scripts/berlin-pardok-api-test.js` — **13/13** offline grün.
+- **Echter Probelauf** (30.11.2026, Testschlüssel, rein lesend): `numFound` 113, drei Dokumente
+  gelesen — `D-460810` (24.11.), `D-460802` (24.11.), `D-460781` (23.11.); Volltexte 385.589 /
+  5.222 / 6.585 Zeichen; Quellenvermerk korrekt gebildet.
+
+**Neuer Befund aus dem Probelauf:** Volltexte sind **sehr groß** (ein Dokument 385.589 Zeichen).
+Vor Aktivierung sind eine Obergrenze je Dokument und eine Speicherentscheidung nötig — sonst
+sprengt ein einzelner Abruf die Annahmen aus `LAST_ANNAHMEN`.
+
+## 9 · Offene Punkte vor Aktivierung
 
 1. **Schlüssel** (Frist!) — ohne ihn kein Dauerbetrieb.
 2. **Rate-Limit** und empfohlenes Abrufintervall (im Antrag gefragt).
