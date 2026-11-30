@@ -167,3 +167,28 @@ Das Profil wirkt: Die Quellen werden aus ihm gebaut (`cem-ince-news-ausschuss-th
 Partei/Ausschuesse/Wahlkreis/Themen, der Radar nutzt Partei/Fraktion. Sichtbar fehlt nur
 der Input: keine erkannten Akteure (`mentions: 0`) und kein Kalender. Das ist kein
 Profilfehler.
+
+## 13 · Umsetzungsstand Schritt 3 (Titelabgleich), 30.11.2026
+
+Umgesetzt im Code; dieser Abschnitt aendert keine Produktivkonfiguration.
+
+- **Datei:** `lib/helmut/matching.js` — `matchedFeatures(pf, kf, ko)` prueft zusaetzlich
+den Titel (`headline`, ersatzweise `display_title`) gegen die **bereits im Profil**
+hinterlegten Merkmale. Gemeldet wird immer das Profil-Label; es entstehen keine neuen
+Begriffe. Ganze Woerter/Phrasen; Umlautschreibweisen fallen zusammen.
+- **Ausschuss:** Ein im Titel genannter Ausschuss zaehlt nur bei passendem
+Zustaendigkeitsraum als Mitgliedschaft (Regeln 27A-1/27A-2, unveraendert). Das
+abgeleitete Politikfeld bleibt als `thema` erhalten.
+- **Wirkung:** nur `matched_features` (Entscheidung, Erklaerung, Rangfolge).
+Merkmalsvektor, Aehnlichkeit, Kandidatenmenge und Rezeptversion bleiben unveraendert.
+- **Abnahme aus §4 erfuellt:** „Haushaltsdebatte zu Arbeit und Soziales“ erreicht fuer das
+Pilotprofil (Bundestag, Die Linke, Ausschuss Arbeit und Soziales) **Score 46 =
+„Beobachten“**; ein fachfremder Titel bleibt „Ignorieren“.
+  Nachweis: `scripts/matching-titelabgleich-test.js` **20/20** ueber `scripts/lokal.js`,
+  Bereichsregression `matching-scoring` **15/15**.
+- **Anker:** Die Projektionsanker der Suite
+`matching-ausschuss-zustaendigkeit-test.js` wurden fuer diesen freigegebenen fachlichen
+Schritt neu erhoben; die historischen Werte bleiben dort dokumentiert.
+- **Offen:** Volltext der wichtigsten Artikel (Schritt 1), Parlamentskalender (Schritt 2),
+Gratis-Vorfilter vor der bezahlten Auswertung (Schritt 4), Aussortieren nicht-politischer
+Feeds (Schritt 5), Produktregel „Heute relevant“ (Schritt 6).
