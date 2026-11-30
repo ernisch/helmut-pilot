@@ -5629,8 +5629,9 @@ function renderLageViewInhalt() {
   const compact = compactCustomerLayout();
   const items = lageVisibleVorgaenge(data);
   const kurz = lageKurzfassung(items);
-  const kopf = `<div class="ui-lage-kurz"><h2 class="ui-lage-kurz-titel">${escapeHtml(kurz.titel)}</h2><p class="ui-lage-kurz-text">${escapeHtml(kurz.text)}</p></div>`;
-  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", "Relevante Vorgänge, aktueller Sachstand und belastbare Quellen.")}${kopf}</div>`;
+  // Die Kurzfassung ersetzt die fruehere Standard-Unterzeile: gleiche Hoehe im
+  // Seitenkopf, aber eine Aussage statt einer Floskel.
+  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", `${kurz.titel} ${kurz.text}`)}</div>`;
   const einordnung = renderLageEinordnung(data, compact);
   if (!items.length) {
     const empty = renderLageEmpty("Politische Lage", lageDateLabel(), data && data.emptyState, data);
