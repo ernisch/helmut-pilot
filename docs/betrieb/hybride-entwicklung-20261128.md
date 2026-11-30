@@ -1,5 +1,10 @@
 # Hybride HELMUT-Entwicklung in Codex
 
+**Historischer Betrieb.** Am 30.11.2026 für neue Aufträge deaktiviert. Die
+folgenden Befehle und Nachweise dokumentieren den früheren Ablauf und dessen
+Rückweg. Eine Reaktivierung setzt eine neue Betreiberentscheidung voraus.
+[Aktueller Arbeitsablauf](mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex)
+
 **Am 28.11.2026 um 23:14 Uhr Berliner Zeit aktiviert.** Grundlage ist der
 integrierte Stand `40614364`. Fuer den aktuellen lokalen Modus gilt die Ausgabe
 von `node scripts/helmut-hybrid.js status`. [Aktivierungs- und Delegationsnachweis](#nachweisstand)

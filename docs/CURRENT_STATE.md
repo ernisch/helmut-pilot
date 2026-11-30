@@ -12,7 +12,7 @@
 
 **29.11. Produktionsaudit.** [Zwei reproduzierte Softwarefehler und Betriebsbelege](betrieb/produktionsfehler-audit-20261129.md). [28.11. Morgensimulation 6/6, Small 2GB/120](betrieb/pilot-restluecken-20261128.md) · [27.11.](betrieb/morgenreparatur-20261127.md) · [26.11.](betrieb/quellenreparatur-20261126.md).
 
-**28.11. Mac:** [Lokaler Arbeitsablauf](betrieb/mac-arbeitsablauf-20261128.md). [Hybrid aktiviert, Standardauftrag abgenommen](betrieb/hybride-entwicklung-20261128.md#nachweisstand). **25.11. Offline.** [Erhaltene Einzel-, Last- und Monatsnachweise](betrieb/pilot-restluecken-20261128.md#erhaltene-vergleichsnachweise).
+**30.11. Mac:** Hybridrouter für neue Aufträge deaktiviert. [Historische Hybridnachweise](betrieb/hybride-entwicklung-20261128.md#nachweisstand). [Direkter Modellbetrieb und Freigabegrenzen](betrieb/mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex). **25.11. Offline.** [Erhaltene Einzel-, Last- und Monatsnachweise](betrieb/pilot-restluecken-20261128.md#erhaltene-vergleichsnachweise).
 
 **25.11. Live.** 50/61 bis 06:45 Berlin, 07:20 ohne Tagesanlass. HTTP 521 stoppte um 08:47. Hetzner `5c28a53c` bereit, Mandatszuordnung an. Morgen offen. [521](https://github.com/ernisch/helmut-pilot/pull/1343) · [Lage](https://github.com/ernisch/helmut-pilot/pull/1348) · [503](https://github.com/ernisch/helmut-pilot/pull/1350) · [Beleg](betrieb/quellen-status-20261124.md) · [Hetzner-Updateautomatik aktiv](betrieb/hetzner-quellenworker.md#automatische-worker-updates)
 
@@ -88,7 +88,7 @@ Der Betreiber hat die Wiederaufnahme ausschliesslich fuer Cem Ince und die
 Deaktivierung aller anderen Profile beauftragt. Zusaetzlich ausdruecklich
 freigegeben: **1 USD je Tag, maximal 30 USD insgesamt** fuer diesen neuen Betrieb.
 Damals galt GPT-6.1 Sol/Astra fuer Entwicklung und Review. Diese Modellregel
-wurde am 28.11. durch den Hybridauftrag abgeloest.
+wurde am 28.11. durch den Hybridauftrag abgeloest. Dieser endete am 30.11.
 
 **Betrieb aktiv und live gegengelesen (06.11.2026, 01:00 UTC).**
 Production `8b01e1ff` nach PR1061 und Pflicht-CI42136772045:
@@ -151,7 +151,7 @@ keine JS-Fehler oder Generierungsaufrufe. Alte Cachetexte bleiben ausgeschlossen
 ## Einheitlicher Helmut: Altpfade und alte Deployment-Adressen (06.11.2026)
 
 Neuer ausdruecklicher Betreiberauftrag: alte Systemteile pruefen und entfernen,
-Helmut einheitlich betreiben. Fuer Entwicklungsdelegation gilt der Hybridauftrag vom 28.11.
+Helmut einheitlich betreiben. Die Entwicklungsregeln stehen in `AGENTS.md`.
 Sechs getrennte Audits bestaetigen einen normalen App-Einstieg und denselben
 V3-Motor fuer App-Start/Briefing. Kein zweites Cem-V1-System und kein automatischer
 V2-Rueckfall nachgewiesen. Marketingprojekt und historische Daten bleiben erforderlich.
