@@ -1,6 +1,6 @@
 # CURRENT STATE — Helmut
 
-**01.12. Briefing nur auf Text.** 24 Ausschuss-Feeds, CDU/SPD/FDP, DIP-PDF bis 40 MB (5/9 404). Briefing/Lage filtern Titel-only (Radar behaelt, Fallback <8). Gate 74/74 Text, 0 ohne Quelle. Geliefert≠vollstaendig getrennt; Lueckenzustand: Chip "Stand unvollstaendig", Stand + Lage-Themen; 199 Artikel: neueste Fassung gewinnt. [Beleg](betrieb/briefing-nur-text-20261201.md) · [DIP](betrieb/dip-volltext-20261130.md)
+**01.12. Briefing nur auf Text.** 24 Ausschuss-Feeds, CDU/SPD/FDP, DIP-PDF bis 40 MB (5/9 404). Briefing/Lage filtern Titel-only (Radar behaelt, Fallback <8). Gate 74/74 Text, 0 ohne Quelle. Geliefert≠vollstaendig getrennt; Lueckenzustand: Chip "Stand unvollstaendig", Stand + Lage-Themen; neueste Fassung + Vorgangsbildung repariert. [Beleg](betrieb/briefing-nur-text-20261201.md) · [DIP](betrieb/dip-volltext-20261130.md)
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
 
