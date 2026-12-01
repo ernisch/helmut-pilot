@@ -146,7 +146,10 @@ Tagesanlass — Stand in der Lage". Der Zustand bleibt `gap`, eine Ruhelage wird
 weiterhin nicht behauptet. Bei `zustand: "unbekannt"` bleiben die alten,
 ehrlichen Saetze.
 * `client.js`: die Abdeckungszeile nennt geliefert und vollstaendig getrennt
-("70 von 70 fälligen Quellen haben geliefert; 25 mit Lücken.").
+("70 von 70 fälligen Quellen haben geliefert; 25 mit Lücken."). Zusaetzlich
+nennt der Lueckenzustand den vorhandenen Stand: "In der Lage stehen N Themen,
+u. a. …" mit Verweis in die Lage. Nur belegte Vorgaenge mit Quelle, klar als
+Stand formuliert (nicht als "neu heute").
 
 Bewusst **nicht** geaendert: die Regel vom 24.11., dass eine inhaltlich
 abweichende neue Fassung die belegte Fassung nicht still ersetzt. Die 199
