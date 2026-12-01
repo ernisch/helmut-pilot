@@ -77,4 +77,21 @@ A.equal(schief.angewendet, false);
 A.equal(schief.items.length, 14);
 console.log("PASS Ungleiche Parallel-Listen werden nicht geschnitten");
 
-console.log("6/6 Rollentrennung-Gruppen bestanden.");
+// 7 — ECHTE Lage-Verdrahtung: mapSource traegt den Textbefund, selectLageVorgaenge filtert
+const L = require("../lib/helmut/lage");
+const quelle = (nr, mitText) => L.mapSource({ title: titel,
+  summary: mitText ? text : titel, url: "https://example.org/artikel/" + nr,
+  source_name: "Testquelle", published_at: "2026-12-01T08:00:00Z" });
+A.equal(quelle(1, true).textbelegt, true, "mapSource erkennt Text");
+A.equal(quelle(2, false).textbelegt, false, "mapSource erkennt nur Titel");
+const lageKarte = (nr, mitText) => ({ displayTitle: "Karte " + nr, displaySummary: "s",
+  whyRelevant: "w", recommendation: "r", sources: [quelle(nr, mitText)] });
+const vieleText = [...Array.from({ length: 9 }, (_, i) => lageKarte("t" + i, true)),
+  ...Array.from({ length: 3 }, (_, i) => lageKarte("n" + i, false))];
+A.equal(L.selectLageVorgaenge(vieleText).length, 9, "Lage filtert reine Titel-Karten");
+const wenigeText = [...Array.from({ length: 3 }, (_, i) => lageKarte("t" + i, true)),
+  lageKarte("n0", false)];
+A.equal(L.selectLageVorgaenge(wenigeText).length, 4, "Lage-Fallback behaelt alle Karten");
+console.log("PASS Lage-Verdrahtung filtert echte Karten (mapSource -> selectLageVorgaenge)");
+
+console.log("7/7 Rollentrennung-Gruppen bestanden.");
