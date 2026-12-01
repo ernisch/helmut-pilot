@@ -6531,7 +6531,7 @@ const HSTAND_STATUS_LABEL = {
   nicht_aktuell: { label: "Briefing noch nicht aktuell", tone: "warn" },
   stale: { label: "Nicht aktuell", tone: "warn" },
   updating: { label: "Wird aktualisiert", tone: "muted" },
-  empty: { label: "Kein aktueller Stand", tone: "muted" },
+  empty: { label: "Kein belegter Stand", tone: "muted" },
   error: { label: "Stand nicht verfügbar", tone: "danger" }
 };
 const HSTAND_TYPE_LABEL = { daily: "Tagesbriefing", morning: "Morgenbriefing", midday: "Mittagsbriefing", evening: "Abendlage" };
@@ -6742,6 +6742,15 @@ function hstandAbdeckungText(abrufabdeckung) {
     ? `${bestaetigt} von ${geplant} fälligen Quellen sind zum Redaktionsschluss bestätigt.` : "";
 }
 
+// Genaue Leerbeschriftung (Betreiberentscheidung 01.12.2026): "Kein aktueller
+// Stand" las sich wie "keine Daten". Zwei verschiedene Lagen, zwei Worte:
+// Luecke (Daten da, Quellen unvollstaendig) vs. gar kein belegter Stand.
+function hstandLeerLabel(state) {
+  return state && state.emptyState && state.emptyState.kind === "gap"
+    ? { label: "Stand unvollständig", tone: "muted" }
+    : { label: "Kein belegter Stand", tone: "muted" };
+}
+
 function renderHstandHeader(state) {
   // Der Frischevertrag ist die oberste Wahrheit im Kopf: ohne belegtes heutiges
   // Briefing steht dort "Briefing noch nicht aktuell" — nie "Aktuell", nie der
@@ -6753,7 +6762,8 @@ function renderHstandHeader(state) {
     ? HSTAND_STATUS_LABEL.nicht_aktuell
     : hstandCurrentQuiet(state)
       ? { label: "Aktuell", tone: "ok" }
-      : (HSTAND_STATUS_LABEL[state.status] || HSTAND_STATUS_LABEL.empty);
+      : state && state.status === "empty" ? hstandLeerLabel(state)
+        : (HSTAND_STATUS_LABEL[state.status] || HSTAND_STATUS_LABEL.empty);
   // Publikation, gespeicherter Morgenlauf und Abrufzeit sind verschiedene Dinge.
   // generatedAt/sourcesSummary.lastUpdated koennen beim Lesen/KO-Schreiben entstehen.
   // Sie ersetzen daher weder eine belegte Publikation noch den gespeicherten Lauf.
