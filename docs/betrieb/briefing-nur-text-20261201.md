@@ -86,6 +86,29 @@ from it;
 2. **0** Karten ohne Quelle
 3. `quellenstand-nicht-bestaetigt` steigt **nicht** (Wahrheitsschutz bleibt unangetastet)
 
+## Ergebnis 01.12.2026 (erste Messung aller drei Zahlen)
+
+Briefing `bf-cem-ince-mandatsbriefing-2026-12-01` (Lauf 07:10 Berlin), rein
+lesend aus `public.briefings` gelesen:
+
+| Gate | Soll | Ist | Ergebnis |
+|---|---|---|---|
+| Karten mit echtem Text | ≥ 50 % | 74 von 74 (100 %) | erfüllt |
+| Karten ohne Quelle | 0 | 0 | erfüllt |
+| `quellenstand-nicht-bestaetigt` | steigt nicht | 0 (29.11., 30.11., 01.12. je 0) | erfüllt |
+
+Auslieferungsobjekt: `{aktiv:true, angewendet:true, fallback:false, karten:74, mitText:74}`.
+
+Einordnung, ehrlich: Weil der Filter greift und **kein** Fallback nötig war, sind
+die beiden Textzahlen zwangsläufig gleich — die Quote allein ist deshalb kein
+Beweis. Der nicht-tautologische Fortschritt steht in der Kartenzahl: **74 Karten
+statt 57**, jede mit echtem Text, statt 45 reiner Titelkarten am 30.11. Der
+Filter hat das Briefing also nicht verkleinert, sondern Titelkarten durch
+belegte Karten ersetzt.
+
+DIP trug am 01.12. noch **nichts** bei: der Lauf um 00:00 UTC lag vor dem Merge
+von #1444 (Grenze 40 MB). Die DIP-Nachmessung ist der Lauf am 02.12. 00:00 UTC.
+
 ## Rückweg
 
 `HELMUT_BRIEFING_NUR_TEXT=off` schaltet M1 vollständig ab. M2 ist über
