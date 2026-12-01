@@ -1,0 +1,74 @@
+"use strict";
+// Rollentrennung: Briefing steht nur auf Quellen mit echtem Text.
+// Offline geprueft, keine Datenbank, kein Netz.
+const A = require("node:assert/strict");
+const T = require("../lib/helmut/briefing-textbeleg");
+
+const titel = "Bundesregierung beschliesst Reform der Pflegeversicherung";
+const text = "Die Bundesregierung hat am Mittwoch den Entwurf zur Reform der Pflegeversicherung "
+  + "beschlossen. Beitragssatz steigt um 0,4 Prozentpunkte, Leistungen fuer Pflegebeduerftige "
+  + "werden angehoben, Zuschlaege fuer Kinderlose entfallen. Der Bundestag berate in der kommenden Woche.";
+
+function karte(name, auszug, t = titel) {
+  return { title: t, url: "https://example.org/" + name, sources: [{ name, title: t, summary: auszug,
+    url: "https://example.org/" + name }] };
+}
+
+// 1 — Text vs. Titel
+A.equal(T.istTextbelegt({ title: titel, summary: text }), true);
+A.equal(T.istTextbelegt({ title: titel, summary: "" }), false, "leerer Auszug");
+A.equal(T.istTextbelegt({ title: titel, summary: titel }), false, "Titel als Auszug");
+A.equal(T.istTextbelegt({ title: titel, summary: titel + " ".repeat(80) }), false, "Titel mit Leerraum");
+A.equal(T.istTextbelegt({ title: "kurz", summary: "x".repeat(119) }), false, "unter Mindestlaenge");
+A.equal(T.istTextbelegt({ title: "", summary: text }), true, "ohne Titel genuegt Laenge");
+console.log("PASS Textbeleg erkennt echten Auszug, nicht den wiederholten Titel");
+
+// 2 — Karte traegt Text, wenn IRGENDEINE Quelle ihn traegt
+A.equal(T.karteHatText(karte("a", text)), true);
+A.equal(T.karteHatText({ title: titel, sources: [{ title: titel, summary: titel }, { title: titel, summary: text }] }), true);
+A.equal(T.karteHatText({ title: titel, sources: [{ title: titel, summary: titel }] }), false);
+A.equal(T.karteHatText({ title: titel, primarySource: { title: titel, summary: text } }), true, "primarySource");
+A.equal(T.karteHatText({}), false);
+console.log("PASS Karte gilt als textbelegt, wenn eine Quelle Text traegt");
+
+// 3 — Filter: Titel-Karten fallen raus, Reihenfolge bleibt
+const items = [
+  ...Array.from({ length: 9 }, (_, i) => karte("text" + i, text + " Variante " + i)),
+  ...Array.from({ length: 5 }, (_, i) => karte("titel" + i, titel))
+];
+const recs = items.map((_, i) => ({ i }));
+const r = T.anwenden({ items, recommendations: recs }, {});
+A.equal(r.aktiv, true);
+A.equal(r.angewendet, true);
+A.equal(r.karten, 14);
+A.equal(r.mitText, 9);
+A.equal(r.entfernt, 5);
+A.equal(r.items.length, 9);
+A(r.items.every((k) => k.sources[0].name.startsWith("text")), "nur Textkarten bleiben");
+A.equal(r.recommendations.length, 9);
+A.deepEqual(r.recommendations.map((x) => x.i), [0, 1, 2, 3, 4, 5, 6, 7, 8], "Empfehlungen bleiben parallel");
+console.log("PASS Filter entfernt reine Titel-Karten und haelt die Reihenfolge");
+
+// 4 — Schalter aus: alles bleibt
+const aus = T.anwenden({ items, recommendations: recs }, { HELMUT_BRIEFING_NUR_TEXT: "off" });
+A.equal(aus.aktiv, false);
+A.equal(aus.angewendet, false);
+A.equal(aus.items.length, 14);
+console.log("PASS HELMUT_BRIEFING_NUR_TEXT=off haelt das Briefing unveraendert");
+
+// 5 — Schutz: zu wenige Textkarten -> kein Filter (kein leeres Briefing)
+const wenige = [...Array.from({ length: 3 }, (_, i) => karte("t" + i, text)), karte("nur", titel)];
+const f = T.anwenden({ items: wenige, recommendations: wenige.map(() => ({})) }, {});
+A.equal(f.mitText, 3);
+A.equal(f.anwendbar === undefined ? f.angewendet : f.angewendet, false);
+A.equal(f.items.length, 4, "Fallback behaelt alle Karten");
+A.equal(f.fallback, true);
+console.log("PASS Unter MIN_KARTEN wird nicht gefiltert (ehrlicher Fallback)");
+
+// 6 — Ungleiche Empfehlungsliste: nicht schneiden
+const schief = T.anwenden({ items, recommendations: [] }, {});
+A.equal(schief.angewendet, false);
+A.equal(schief.items.length, 14);
+console.log("PASS Ungleiche Parallel-Listen werden nicht geschnitten");
+
+console.log("6/6 Rollentrennung-Gruppen bestanden.");
