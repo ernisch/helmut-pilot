@@ -45,7 +45,7 @@ Grenzen (bewusst eng, alles im Code):
 | Grenze | Wert |
 |---|---|
 | erlaubte URL | `https://dserver.bundestag.de/btd/...pdf`, kein Redirect |
-| Dateigroesse | 8 MB |
+| Dateigroesse | 40 MB (enge Ausnahme, siehe 3a) |
 | gelesene Seiten | 20 |
 | Rohtext | 400.000 Zeichen |
 | gespeicherter Auszug | 3.000 Zeichen |
@@ -58,7 +58,7 @@ Dokumentiert in [.env.example](../../.env.example) und
 
 ## 3. Belege
 
-Lokale Pruefung mit `scripts/dip-volltext-test.js` (6/6):
+Lokale Pruefung mit `scripts/dip-volltext-test.js` (7/7):
 
 * nur amtliche Drucksachen-PDFs werden abgerufen (fremder Host, `http`, Query,
   anderer Pfad werden abgelehnt),
@@ -66,7 +66,35 @@ Lokale Pruefung mit `scripts/dip-volltext-test.js` (6/6):
 * Anreicherung erhaelt die amtlichen Angaben,
 * Schalter `off` haelt den Weg geschlossen,
 * fehlender Text, falscher Host und Fehlerstatus lassen das Dokument unveraendert,
-* nicht gebundene Ziele werden gar nicht erst abgerufen.
+* nicht gebundene Ziele werden gar nicht erst abgerufen,
+* ein 12-MB-PDF wird angenommen, ein Antwortkoerper ueber der Grenze nicht.
+
+## 3a. Nachmessung 01.12.2026 und Grenzkorrektur
+
+Erster Produktionslauf nach dem Merge (01.12., 00:03 UTC, `hetzner-de`): 9 neue
+DIP-Dokumente, **0 mit Text**. Ursache rein lesend belegt, nicht vermutet:
+
+| Pruefung | Ergebnis |
+|---|---|
+| erlaubte URLs (`/btd/`) | 8 von 9 |
+| davon HTTP 404 | 5 |
+| davon HTTP 200, aber ueber 8 MB | 3 (11 / 16,5 / 33,7 MB) |
+| Text in den grossen PDFs | ja: 34.001 und 83.013 Zeichen im ersten 20 Seiten |
+
+Die 5 mal 404 sind Sache des Herausgebers (PDF am Pfad noch nicht
+veroeffentlicht); daran aendert der Code nichts, es bleibt beim Titel. Die drei
+grossen PDFs dagegen waren zulaessig, textreich und wurden nur an der alten
+Groessengrenze verworfen. Deshalb:
+
+* `dip-volltext`: Grenze 8 MB -> **40 MB**.
+* `crawler`: **eng begrenzte** Ausnahme fuer genau diesen Weg. Sie gilt nur bei
+  `amtsPdf: true`, gebundenem Host `dserver.bundestag.de`, `binary: true` und
+  Pfad `/btd/`; sonst bleibt die allgemeine Grenze 10 MB unveraendert.
+
+Belege: `scripts/dip-volltext-test.js` 7/7,
+`scripts/crawler-amts-pdf-grenze-test.js` 7/7 (ohne Flag, anderer Pfad, fremder
+Host, nicht-binaerer Abruf, fehlendes `maxBytes` und verletzte Hostbindung
+bleiben gesperrt), Bereichsregression 224/224.
 
 Echter Lauf gegen eine amtliche Drucksache (21/7376, 42 Seiten):
 
@@ -117,8 +145,10 @@ ist hier nur als Messwert genannt, nicht als Empfehlung.
 
 ## 5. Was daraus folgt (offen, braucht Entscheidung)
 
-1. **DIP-Volltext ist aktiv.** Wirkung erst nach dem naechsten DIP-Auftrag messbar
-   (Anteil textbelegter Karten). Vorher/nachher ist der Beleg.
+1. **DIP-Volltext ist aktiv.** Der erste Lauf am 01.12. lieferte 0 Text: 5 URLs
+   antworteten 404, 3 PDFs lagen ueber der alten 8-MB-Grenze. Die Grenze ist am
+   01.12. eng begrenzt auf 40 MB angehoben; die Nachmessung ist der naechste
+   DIP-Auftrag am 02.12. 00:00 UTC.
 2. **Titel-Feeds mit Volltext** (BW-Landtag, Hessen, DJI, SWP, CDU) sind
    vorbereitet, aber inaktiv. Aktivierung ist eine Katalog-/Production-Aenderung
    und braucht ein GO.
