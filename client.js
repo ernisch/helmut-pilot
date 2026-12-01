@@ -5896,8 +5896,10 @@ function vsheetSourceRow(source) {
   const href = source.url && isHttpUrl(source.url) ? source.url : (host ? `https://${host}` : "");
   const published = source.publishedAt || source.published_at;
   const parsed = published && Date.parse(published);
-  const time = bundespulsPublicationUnknown(source, href) ? "" : lageField(source.dateLabel)
+  let time = bundespulsPublicationUnknown(source, href) ? "" : lageField(source.dateLabel)
     || (Number.isFinite(parsed) ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric" }).format(new Date(parsed)) : "");
+  // Ohne echtes Veroeffentlichungsdatum ehrlich das Fund-Datum nennen, nie als Publikation.
+  if (!time && source.retrievedAt) time = erfasstAmLabel(source.retrievedAt);
   const meta = [time, host].filter(Boolean).join(" · ");
   const ext = `<svg class="vsheet-src-ext" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const inner = `
@@ -11861,6 +11863,18 @@ function sourceTimeLabel(dateString) {
   }).format(date);
 }
 
+// Fund-Datum (Ersterfassung) ehrlich als "Erfasst am …" — NIE als
+// Veroeffentlichungsdatum. Getrennt von publishedAt, damit Aktualitaet nicht
+// vorgetaeuscht wird.
+function erfasstAmLabel(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    return `Erfasst am ${new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "long", year: "numeric" }).format(d)}`;
+  } catch { return ""; }
+}
+
 function sourceExcerpt(item) {
   const source = primarySource(item) || item.primarySource || item.sources?.[0] || {};
   return source.excerpt || item.excerpt || item.summary || "";
@@ -12067,7 +12081,9 @@ function renderSourceBasis(item) {
         const href = sourceHref(source);
         const date = bundespulsPublicationUnknown(source, href)
           ? (source.retrievedAt ? `Abgerufen ${sourceTimeLabel(source.retrievedAt)}` : "Veröffentlichungsdatum unbekannt")
-          : sourceTimeLabel(source.publishedAt || source.retrievedAt);
+          : source.publishedAt
+            ? sourceTimeLabel(source.publishedAt)
+            : (source.retrievedAt ? erfasstAmLabel(source.retrievedAt) : "Zeitpunkt offen");
         return withSourceNotice(`
         <a class="source-row" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">
           <div>
