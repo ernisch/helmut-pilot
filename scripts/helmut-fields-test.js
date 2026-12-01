@@ -383,7 +383,10 @@ function empfehlungImEchtenVertrag(recommendation, handlungsempfehlung = vollsta
     kosById: { [ko.id]: ko }, sourcesByVorgang: { [ko.vorgang_id]: [
       { id: "rd-test", title: ko.headline, url: "https://example.org/finanzierung", published_at: NOW.toISOString() }
     ] }, now: NOW });
-  return { text: b.currentHelmutState.recommendation, item: b.items[0]?.recommendedAction,
+  // Die sichtbare Empfehlung der Briefingkarte traegt die Kappungslogik (koAction).
+  // currentHelmutState.recommendation ist seit dem Tagesanlass-Gate eine ANDERE
+  // Semantik (quellenbestaetigter Handlungsanlass) und prueft diese Logik nicht.
+  return { text: b.items[0]?.recommendedAction, item: b.items[0]?.recommendedAction,
     unveraendert: JSON.stringify(ko) === vorher };
 }
 const schnittFinanz = "Lass heute Mittag die haushaltspolitische Linie intern bestätigen. Veröffentliche kein sofortiges längeres Statement; bereite statt dessen eine kurze parlamentarische Gegenrede und kernige Faktenpunkte bis morgen vor. Abstimmen mit Finanz- ";
