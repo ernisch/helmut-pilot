@@ -7075,9 +7075,21 @@ function renderHstandStateCard(state, kind) {
   // Ruhiger Tag: das Briefing bleibt ehrlich leer. Laufende Themen gehoeren in die
   // Lage; hier steht nur, wie viele es dort gibt, und ein Weg dorthin.
   const quiet = !isError && !disruption && hstandCurrentQuiet(state);
-  const lageCount = !isError ? lageVisibleVorgaenge(lageData()).length : 0;
+  const lageListe = (isError || disruption) ? [] : lageVisibleVorgaenge(lageData());
+  const lageCount = lageListe.length;
   const lageLine = quiet && lageCount
     ? `<p class="hstand-state-lage">${lageCount === 1 ? "In der Lage läuft 1 Thema weiter." : `In der Lage laufen ${lageCount} Themen weiter.`}</p>` : "";
+  // STAND STATT LEER (Betreiberentscheidung 01.12.2026): Auch im Lueckenzustand
+  // nennt das Briefing den vorhandenen Stand und verweist auf die Lage. Nur
+  // belegte Vorgaenge mit Quelle; klar als Stand, nicht als "neu heute".
+  const standThemen = (!isError && !disruption && !quiet && es && es.kind === "gap")
+    ? lageListe.slice(0, 3).map(v => lageField(v.displayTitle) || lageDisplayHeadline(v.title)).filter(Boolean)
+    : [];
+  const themenText = standThemen.map(t => `„${escapeHtml(t)}“`).join(", ");
+  const standLine = standThemen.length
+    ? `<p class="hstand-state-lage">${lageCount === 1 ? "In der Lage steht 1 Thema"
+      : `In der Lage stehen ${lageCount} Themen`}${lageCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
+    : "";
   const lageButton = lageCount
     ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${quiet ? "Zur Lage" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
   return `
@@ -7089,7 +7101,7 @@ function renderHstandStateCard(state, kind) {
         <p class="hstand-state-title">${escapeHtml(uiSieText(quiet ? "Keine neue Tagespriorität" : title))}</p>
         <p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Das ist keine Entwarnung." : sub))}</p>
         ${quiet && sub ? `<details class="ui-source-evidence"><summary>Hinweis zum vorhandenen Stand</summary><p>${escapeHtml(uiSieText(sub))}</p></details>` : ""}
-        ${lageLine}${lageButton}
+        ${standLine}${lageLine}${lageButton}
       </div>
     </section>`;
 }

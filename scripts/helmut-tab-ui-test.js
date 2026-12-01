@@ -569,6 +569,60 @@ api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
 check("Auch gelieferte Leerzustandstexte verwenden Sie-Ansprache", api.render().includes("Für Ihr Mandat fehlen Quellen.")
   && api.lageView().includes("Für Ihr Mandat fehlen Quellen."));
 
+// STAND STATT LEER (Betreiberentscheidung 01.12.2026): Im Lueckenzustand nennt
+// das Briefing den vorhandenen Stand und verweist auf die Lage.
+const standLage = { available: true, vorgaenge: [
+  { id: "lp-1", vorgangId: "lp-1", displayTitle: "Lage Eins", displaySummary: "Sachstand.",
+    summary: { wasIstPassiert: "Sachstand." },
+    sources: [{ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/lp-1" }] },
+  { id: "lp-2", vorgangId: "lp-2", displayTitle: "Lage Zwei", displaySummary: "Sachstand.",
+    summary: { wasIstPassiert: "Sachstand." },
+    sources: [{ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/lp-2" }] }
+] };
+api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
+  emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage",
+    detail: "Belegte Vorgänge liegen vor; ein neuer Tagesanlass ist daraus nicht belegt." },
+  versorgung: { version: 1, zustand: "offen" } }, lageBriefing: standLage });
+const standHtml = api.render();
+check("Lueckenzustand nennt den vorhandenen Stand und verweist auf die Lage",
+  standHtml.includes("In der Lage stehen 2 Themen: „Lage Eins“, „Lage Zwei“.")
+  && standHtml.includes("Vorhandene Vorgänge in der Lage öffnen")
+  && !standHtml.includes("hstand-state-card--quiet") && !standHtml.includes("Keine neue Tagespriorität"));
+// Nur belegte Vorgaenge zaehlen: ohne oeffnende Quelle und reine Titelkarten nicht.
+api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
+  emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage",
+    detail: "Belegte Vorgänge liegen vor." }, versorgung: { version: 1, zustand: "offen" } },
+  lageBriefing: { available: true, vorgaenge: [
+    standLage.vorgaenge[0],
+    { id: "lp-3", vorgangId: "lp-3", displayTitle: "Ohne Quelle", displaySummary: "Sachstand.",
+      summary: { wasIstPassiert: "Sachstand." }, sources: [] },
+    { id: "lp-4", vorgangId: "lp-4", displayTitle: "Nur Titel",
+      displaySummary: "Artikelauszug fehlt; nur Quellentitel verfügbar.",
+      summary: { wasIstPassiert: "Artikelauszug fehlt; nur Quellentitel verfügbar." },
+      sources: [{ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/lp-4" }] }
+  ] } });
+const belegtHtml = api.render();
+check("Stand-Zeile zaehlt nur Vorgaenge mit Quelle und echtem Inhalt",
+  belegtHtml.includes("In der Lage steht 1 Thema: „Lage Eins“.")
+  && !belegtHtml.includes("Ohne Quelle") && !belegtHtml.includes("Nur Titel,"));
+check("Stand-Zeile escapt Titel", (() => {
+  api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
+    emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass", detail: "Belegte Vorgänge liegen vor." },
+    versorgung: { version: 1, zustand: "offen" } },
+    lageBriefing: { available: true, vorgaenge: [{ id: "lp-9", vorgangId: "lp-9",
+      displayTitle: "<img src=x onerror=alert(1)>", displaySummary: "Sachstand.",
+      summary: { wasIstPassiert: "Sachstand." },
+      sources: [{ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/lp-9" }] }] } });
+  const h = api.render();
+  return h.includes("&lt;img") && !h.includes("<img src=x onerror");
+})());
+api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
+  emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage",
+    detail: "Belegte Vorgänge liegen vor; ein neuer Tagesanlass ist daraus nicht belegt." },
+  versorgung: { version: 1, zustand: "offen" } }, lageBriefing: { available: true, vorgaenge: [] } });
+check("Ohne belegte Lage erfindet der Lueckenzustand keine Themenzahl",
+  !api.render().includes("In der Lage stehen"));
+
 // Die Radarspalte muss dieselbe geprüfte Anzeige zusammenfassen wie der Radartab.
 // Rohzuordnungen können historische oder mangels Beleg zurückgehaltene Treffer sein.
 const rawRadarSummary = { line1: "ROH_ERWAEHNUNG", line2: "ROH_SIGNAL" };
