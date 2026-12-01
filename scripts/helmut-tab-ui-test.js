@@ -42,7 +42,8 @@ function loadClient() {
     setProfile: (p, activeId) => { profile = p; if (activeId !== undefined) activePoliticianId = activeId; },
     setBriefing: (b) => { briefing = b; },
     sie: (s) => uiSieText(s),
-    esc: (s) => escapeHtml(s)
+    esc: (s) => escapeHtml(s),
+    abdeckung: (a) => hstandAbdeckungText(a)
   };`;
 
   const noop = () => {};
@@ -638,7 +639,12 @@ check("Produktvertrag: Briefing verweist auf die Lage statt sie zu wiederholen",
   lageHinweisHtml.includes("Alle 2 Vorgänge im Detail in Ihrer Lage.")
     && !lageHinweisHtml.includes("Lage Eins"));
 check("Sie Form auch bei invertierter persoenlicher Ansprache", api.sie("Was kannst du tun? Bist du vorbereitet?") === "Was können Sie tun? Sind Sie vorbereitet?");
-
+// GELIEFERT ist nicht VOLLSTAENDIG (Betreiberentscheidung 01.12.2026).
+check("Abdeckung nennt gelieferte und vollstaendige Quellen getrennt",
+  api.abdeckung({ geplant: 70, bestaetigt: 45, geliefert: 70 }) === "70 von 70 fälligen Quellen haben geliefert; 25 mit Lücken."
+  && api.abdeckung({ geplant: 70, bestaetigt: 45, geliefert: 60 }) === "60 von 70 fälligen Quellen haben geliefert (45 vollständig)."
+  && api.abdeckung({ geplant: 70, bestaetigt: 70, geliefert: 70 }) === ""
+  && api.abdeckung({ geplant: 70, bestaetigt: 45 }) === "45 von 70 fälligen Quellen sind zum Redaktionsschluss bestätigt.");
 console.log(`\n${passed}/${passed + failed} Helmut-Tab-UI-Assertions erfolgreich.`);
 if (failed > 0) { console.error(`FEHLGESCHLAGEN: ${failed}`); process.exit(1); }
 

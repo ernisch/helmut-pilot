@@ -199,7 +199,7 @@ async function main() {
   setze(tag + "T05:45:00Z"); //06:45Berlin: echter Redaktionsschluss.
   await ausfuehren(w, "mandate_projection");
   const healthy = await w.versorgung(); A.equal(healthy.zustand, "kein-bekannter-rueckstand", JSON.stringify(healthy));
-  A.deepEqual(healthy.pflichtAbrufabdeckung, { geplant: 3, bestaetigt: 3 });
+  A.deepEqual(healthy.pflichtAbrufabdeckung, { geplant: 3, bestaetigt: 3, geliefert: 3 });
   lageSpeicher(w);
   const lage = await L.buildLageBriefing(profile, { now: new Date(), quellenBis: clock, versorgung: healthy });
   A.equal(lage.available, true, JSON.stringify(lage)); A(lage.paragraphs.length > 0); A.equal(w.lageCalls, 1);
@@ -222,7 +222,7 @@ async function main() {
   w.store.delete(receipt.id);
   A.deepEqual(w.store.get(w.oldReceipt.id), w.oldReceipt);
   const partial = await w.versorgung(); A.equal(partial.zustand, "offen");
-  A.deepEqual(partial.pflichtAbrufabdeckung, { geplant: 3, bestaetigt: 2 });
+  A.deepEqual(partial.pflichtAbrufabdeckung, { geplant: 3, bestaetigt: 2, geliefert: 2 });
   // Getrennte alternative Ablage; kein vollstaendiges historisches Paket wird
   // im selben Verlauf nachtraeglich verschlechtert oder seine Quittung ersetzt.
   const partialWorld = { ...w, rendered: new Map([...w.rendered].filter(([, row]) => row.slot === "lage")) };

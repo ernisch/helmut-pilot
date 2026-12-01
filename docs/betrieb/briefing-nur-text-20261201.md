@@ -109,6 +109,51 @@ belegte Karten ersetzt.
 DIP trug am 01.12. noch **nichts** bei: der Lauf um 00:00 UTC lag vor dem Merge
 von #1444 (Grenze 40 MB). Die DIP-Nachmessung ist der Lauf am 02.12. 00:00 UTC.
 
+## Warum am 01.12. trotzdem kein Briefing erschien (Befund 11:00 Berlin)
+
+Das Paket `bf-cem-ince-mandatsbriefing-2026-12-01` existierte, aber
+`currentHelmutState` war **schon bei der Erzeugung leer**. Rein lesend belegt:
+
+| Befund | Zahl |
+|---|---|
+| faellige Quellen bis Redaktionsschluss 06:45 | 70 |
+| davon mit gueltiger Quittung | 70 |
+| davon vollstaendig bestaetigt | 45 |
+| davon nur "teilweise" (mind. ein Artikel-Fehler) | 25 |
+| darunter neue Ausschuss-Feeds (`bt-fach-*`) | 21 |
+| blockierte Artikel (`quellenstand-nicht-bestaetigt`) | 199 |
+| bestaetigte Vorgaenge am Tag | 129 |
+
+Zwei Bewertungsfehler, beide behoben:
+
+1. **Geliefert war nicht bestaetigt.** Eine Quelle mit einzelnen Artikel-Fehlern
+galt als "nicht bestaetigt". 21 der 24 neuen Ausschuss-Feeds reichten damit,
+um den ganzen Tag zu blockieren.
+2. **Belegt war nicht ausgewertet.** Obwohl 129 Vorgaenge vorlagen, meldete der
+Leerzustand "Quellenlage noch nicht ausreichend ausgewertet" — die
+Versorgungspruefung brach vor der fachlichen Pruefung ab.
+
+Aenderung:
+
+* `quellen-versorgungsstand`: `abrufabdeckung` und `pflichtAbrufabdeckung`
+tragen zusaetzlich `geliefert` (Quelle hat einen gueltigen Beleg mit Inhalt oder
+einen bestaetigten Leerfund). Die harte Tagessperre bleibt bewusst an
+`bestaetigt` gebunden: sonst wuerde ein Tag mit offenen Artikeln als
+`kein-bekannter-rueckstand` — also als Ruhelage — versiegelt.
+* `briefingContract`: liegen belegte Vorgaenge vor und ist die Versorgung
+belegt-offen (`zustand: "offen"`), lautet der Gap-Zustand "Kein neuer
+Tagesanlass — Stand in der Lage". Der Zustand bleibt `gap`, eine Ruhelage wird
+weiterhin nicht behauptet. Bei `zustand: "unbekannt"` bleiben die alten,
+ehrlichen Saetze.
+* `client.js`: die Abdeckungszeile nennt geliefert und vollstaendig getrennt
+("70 von 70 fälligen Quellen haben geliefert; 25 mit Lücken.").
+
+Bewusst **nicht** geaendert: die Regel vom 24.11., dass eine inhaltlich
+abweichende neue Fassung die belegte Fassung nicht still ersetzt. Die 199
+Artikel bleiben deshalb unversorgt. Der naechste Schritt waere ein eigenes GO:
+die neueste Verlagsfassung analysieren und die alte Fassung unveraendert im
+Archiv behalten.
+
 ## Rückweg
 
 `HELMUT_BRIEFING_NUR_TEXT=off` schaltet M1 vollständig ab. M2 ist über

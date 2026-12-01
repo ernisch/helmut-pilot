@@ -119,11 +119,12 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
         return { verfuegbar: true, offen: 0, fehlgeschlagen: 0 };
       }
     };
-    const pruefe = async (zustand, quellenBis = schnitt, bestaetigt, beendet = false) => A.deepEqual(await V.lese({ mandat: profile.id,
+    const pruefe = async (zustand, quellenBis = schnitt, bestaetigt, beendet = false, geliefert = bestaetigt ?? 0) => A.deepEqual(await V.lese({ mandat: profile.id,
       jetztMs: morgen.getTime(), env: { ...env, HELMUT_SCALABLE_PIPELINE: "on" }, deps, quellenBis }),
     { ...signal(zustand), ...(zustand === "unbekannt" && bestaetigt === undefined ? {}
-      : { abrufabdeckung: { geplant: 1, bestaetigt: bestaetigt ?? 0 },
-        pflichtAbrufabdeckung: { geplant: faellig.priority === 35 ? 1 : 0, bestaetigt: faellig.priority === 35 ? bestaetigt ?? 0 : 0 } }),
+      : { abrufabdeckung: { geplant: 1, bestaetigt: bestaetigt ?? 0, ...(geliefert === undefined ? {} : { geliefert: geliefert ?? 0 }) },
+        pflichtAbrufabdeckung: { geplant: faellig.priority === 35 ? 1 : 0, bestaetigt: faellig.priority === 35 ? bestaetigt ?? 0 : 0,
+          ...(geliefert === undefined ? {} : { geliefert: faellig.priority === 35 ? geliefert ?? 0 : 0 }) } }),
     ...(beendet ? { verarbeitungBeendet: true } : {}) });
     await pruefe("kein-bekannter-rueckstand", schnitt, 1);
     queue = []; await pruefe("offen");
@@ -134,6 +135,10 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     queue = [row]; belege = []; await pruefe("offen");
     belege = quittieren(iso(schnitt + 1)); await pruefe("offen");
     belege = quittieren(iso(schnitt), { art: "teilweise", rohIds: [], analyse: [] }); await pruefe("offen");
+    // NEU (01.12.2026): eine Quelle mit geliefertem Inhalt und einzelnen
+    // Artikel-Fehlern ist geliefert, aber nicht vollstaendig bestaetigt.
+    belege = quittieren(iso(schnitt), { art: "teilweise", rohIds: [rohId], analyse: [] });
+    await pruefe("offen", schnitt, 0, false, 1);
     belege = quittieren(); belege[0].data.belegHash = "falsch"; await pruefe("unbekannt");
     belege = quittieren(); await pruefe("unbekannt", schnitt + 1);
 
@@ -185,11 +190,11 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     deps.offeneVorbedingungen = async () => ({ verfuegbar: true, offen: 0, fehlgeschlagen: 0 });
     const leseMorgen = () => V.lese({ mandat: profile.id, jetztMs: morgen.getTime(),
       env: { ...env, HELMUT_SCALABLE_PIPELINE: "on" }, deps, quellenBis: schnitt });
-    A.deepEqual(await leseMorgen(), { ...signal("offen"), abrufabdeckung: { geplant: 162, bestaetigt: 152 },
-      pflichtAbrufabdeckung: { geplant: 2, bestaetigt: 1 } });
+    A.deepEqual(await leseMorgen(), { ...signal("offen"), abrufabdeckung: { geplant: 162, bestaetigt: 152, geliefert: 152 },
+      pflichtAbrufabdeckung: { geplant: 2, bestaetigt: 1, geliefert: 1 } });
     neuerStand[161].priority = 100;
-    A.deepEqual(await leseMorgen(), { ...signal("kein-bekannter-rueckstand"), abrufabdeckung: { geplant: 162, bestaetigt: 152 },
-      pflichtAbrufabdeckung: { geplant: 1, bestaetigt: 1 } });
+    A.deepEqual(await leseMorgen(), { ...signal("kein-bekannter-rueckstand"), abrufabdeckung: { geplant: 162, bestaetigt: 152, geliefert: 152 },
+      pflichtAbrufabdeckung: { geplant: 1, bestaetigt: 1, geliefert: 1 } });
   });
   const rows = new Map(); let updates = 0;
   const storage = { assertTenant: require("../lib/helmut/storage").assertTenant,
@@ -240,6 +245,12 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
       A.equal(JSON.stringify(b), before);
     });
   }
+  await test("Belegte Vorgaenge bei offener Versorgung nennen den wahren Grund", async () => {
+    const state = make(signal("offen")).currentHelmutState;
+    A.equal(state.emptyState.kind, "gap", "offene Versorgung bleibt gap");
+    A.equal(state.emptyState.headline, "Kein neuer Tagesanlass — Stand in der Lage");
+    A(!/noch nicht ausreichend ausgewertet/.test(state.emptyState.detail));
+  });
   await test("Bestaetigte Versorgung mit frischen Daten behaelt echte Ruhelage", async () => {
     const result = require("../server").__prepareBriefingResponse(make(signal("kein-bekannter-rueckstand")), { frischeKontext });
     A.equal(result.currentHelmutState.frischeVertrag.aktuell, true);
