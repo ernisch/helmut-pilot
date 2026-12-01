@@ -16,8 +16,26 @@ Engpass ist nicht die Quellenmenge, sondern die Zuverlässigkeit der Kernleistun
 2. **Ausschuss-Datum** — 48 von 48 Ausschuss-Quellen tragen kein
    Veröffentlichungsdatum (`publishedAt = null`). Aktualität ist dort nicht
    bewertbar.
+   → **behoben (Briefing):** Fund-Datum (`retrieved_at`) wird ehrlich als
+   „Erfasst am …" angezeigt, strikt getrennt vom Veröffentlichungsdatum; keine
+   neue Quelle, keine Wirkung auf Frische/Sortierung. Beleg:
+   `scripts/briefing-funddatum-anzeige-test.js` (7/7) + PR #1451.
 3. **Priorisierung** — 72 von 74 Karten „Ignorieren", 2 „Beobachten", 0
    „Reagieren". Die Ausgabe nennt keinen belegten Hauptvorgang.
+   → **behoben (erste Ursache):** Titelabgleich liest jetzt auch die
+   Sach-Zusammenfassung (`was_ist_passiert`) — 35 % der Vorgänge hatten keinen
+   Titel. Nur ganze Wörter, nur Profil-Merkmale, keine KI, keine Vektorwirkung.
+   Beleg: `matching-titelabgleich-test.js` (23/23) + PR #1452. Wirkung wird beim
+   nächsten Briefinglauf gemessen.
+
+## Messung nach den Fixes (nächster Morgenlauf)
+
+Rein lesend, nur Zählungen: Verteilung der Entscheidungen
+(`Ignorieren`/`Beobachten`/`Reagieren`), Anteil Vorgänge mit `matched_features`
+und die zwei verbleibenden Bremsen. Belegt am 01.12.: 46 Vorgänge heute —
+83 % ohne Merkmal, nur 54 % mit `decision_level='bund'`, nur 26 % mit
+`mentioned_parties`. Diese beiden Bremsen (Understanding-Felder) sind offen und
+nicht Teil der heutigen Fixes.
 
 ## Drei Beweise für den Wert (Zielbild)
 
