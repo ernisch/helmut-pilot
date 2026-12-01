@@ -32,10 +32,61 @@ Engpass ist nicht die Quellenmenge, sondern die Zuverlässigkeit der Kernleistun
 
 Rein lesend, nur Zählungen: Verteilung der Entscheidungen
 (`Ignorieren`/`Beobachten`/`Reagieren`), Anteil Vorgänge mit `matched_features`
-und die zwei verbleibenden Bremsen. Belegt am 01.12.: 46 Vorgänge heute —
-83 % ohne Merkmal, nur 54 % mit `decision_level='bund'`, nur 26 % mit
-`mentioned_parties`. Diese beiden Bremsen (Understanding-Felder) sind offen und
-nicht Teil der heutigen Fixes.
+und die zwei verbleibenden Bremsen.
+
+### Vorher-Messung (01.12.2026, 22:50 Berliner Zeit — Lauf VOR den Fixes)
+
+Alle Zahlen sind Aggregate aus Production (`knowledge_objects`/`decisions`,
+`created_at >= 2026-12-01 00:00 UTC`); keine Titel, Texte oder Personen.
+
+| Kennzahl | Wert |
+|---|---|
+| KOs heute | 157 (148 `complete`, 9 `failed`) |
+| Entscheidungen | 46: 44 „Ignorieren“ (Ø 17, max 38), 2 „Beobachten“ (Ø 54, max 55), 0 „Sofort reagieren“ |
+| `matched_features` | 38 ohne (83 %), 7 mit einem, 1 mit zwei |
+| `parteien` gesetzt | 38 von 148 (26 %) |
+| `ausschuesse` gesetzt | 22 von 148 (15 %) |
+| `policy_field` gesetzt | 0 von 148 (0 % — bekannte Lücke, wird read-time aus dem Ausschuss abgeleitet) |
+| `mentioned_ministries` | 11 (7 %) |
+| `mentioned_locations` | 49 (33 %) |
+| `deadline` gesetzt | 0 (0 %) |
+| `zeitdruck` gesetzt | 147 (111 niedrig, 29 mittel, 7 hoch) |
+| `headline` leer | 69 (47 %) |
+| `display_title` leer | 102 (69 %) |
+| `decision_level` | 89 `bund`, 49 `unknown`, 9 `null`, 5 `international`, 3 `land`, 2 `eu` |
+| Rohdokumente heute | 714 |
+
+Wiederholbare Abfrage (rein lesend):
+
+```sql
+select understanding_status, count(*) as kos,
+       count(*) filter (where coalesce(cardinality(mentioned_parties),0) > 0) as mit_parteien,
+       count(*) filter (where coalesce(cardinality(mentioned_committees),0) > 0) as mit_ausschuessen,
+       count(*) filter (where coalesce(cardinality(mentioned_ministries),0) > 0) as mit_ministerien,
+       count(*) filter (where coalesce(btrim(headline),'') = '') as ohne_titel,
+       count(*) filter (where coalesce(btrim(display_title),'') = '') as ohne_display_title
+from public.knowledge_objects
+where created_at >= '2026-12-01 00:00:00+00'
+group by understanding_status;
+
+select decision, count(*) as n, round(avg(score)) as schnitt, max(score) as max_score
+from public.decisions
+where created_at >= '2026-12-01 00:00:00+00'
+group by decision order by n desc;
+```
+
+**Einordnung (keine Vermutung als Fakt):** 83 % ohne Merkmal ist der Engpass, und er
+ist datenseitig erklärbar — ein Profil mit einem Ausschuss, einer Partei und einer
+Region kann nur Vorgänge treffen, die genau diese Merkmale tragen. Die heute
+gemergten Quellenbelege (`bt-fach-*` → Ausschuss/Ebene, Partei-Direktfeed → Partei)
+wirken erst im Morgenlauf vom 02.12.2026; sie sind in dieser Zahl noch nicht
+enthalten. Ob sie ausreichen, entscheidet die Nachher-Messung mit derselben Abfrage.
+
+### Nachher-Messung (02.12.2026) — offen
+
+Offen bis zum Morgenlauf 05:15 UTC. Zu melden mit exakt der Abfrage oben; zusätzlich
+Zahl der Rohdokumente der drei Partei-Direktfeeds (`partei-cdu/spd/fdp-direkt-rss`),
+die heute noch bei 0 stehen.
 
 ## Drei Beweise für den Wert (Zielbild)
 
