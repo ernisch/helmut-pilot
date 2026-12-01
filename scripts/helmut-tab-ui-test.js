@@ -616,6 +616,17 @@ check("Stand-Zeile escapt Titel", (() => {
   const h = api.render();
   return h.includes("&lt;img") && !h.includes("<img src=x onerror");
 })());
+// Genaue Leerbeschriftung (Betreiberentscheidung 01.12.2026).
+api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
+  emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage", detail: "Belegte Vorgänge liegen vor." },
+  versorgung: { version: 1, zustand: "offen" } }, lageBriefing: standLage });
+const gapLabelHtml = api.render();
+check("Leerbeschriftung: Luecke heisst 'Stand unvollständig'",
+  gapLabelHtml.includes("Stand unvollständig") && !gapLabelHtml.includes(">Kein aktueller Stand<"));
+api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null },
+  lageBriefing: { available: true, vorgaenge: [] } });
+check("Leerbeschriftung: ohne belegten Stand heisst 'Kein belegter Stand'",
+  api.render().includes("Kein belegter Stand"));
 api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
   emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage",
     detail: "Belegte Vorgänge liegen vor; ein neuer Tagesanlass ist daraus nicht belegt." },

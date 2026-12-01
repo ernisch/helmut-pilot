@@ -68,7 +68,7 @@ function briefingWith(state, { items, situational = [] } = {}) {
 }
 
 // Kartenlabel (Referenz aus client.js HSTAND_STATUS_LABEL) — zur Nicht-Widerspruchs-Prüfung.
-const CARD_LABEL = { fresh: "Aktuell", stale: "Nicht aktuell", error: "Stand nicht verfügbar", empty: "Kein aktueller Stand" };
+const CARD_LABEL = { fresh: "Aktuell", stale: "Nicht aktuell", error: "Stand nicht verfügbar", empty: "Kein belegter Stand" };
 
 // === 1) FRISCH: heutiger Datenstand -> Karte fresh, Kopf "Aktuell" ===========
 const freshState = stateFor(fullKo("ko-f", "vg-f", "2026-07-15T07:00:00Z"));
