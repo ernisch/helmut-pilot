@@ -38,15 +38,25 @@ und die zwei verbleibenden Bremsen.
 
 Alle Zahlen sind Aggregate aus Production (`knowledge_objects`/`decisions`,
 `created_at >= 2026-12-01 00:00 UTC`); keine Titel, Texte oder Personen.
+Bezugsgröße der Feldabdeckung sind die **148** Vorgänge mit
+`understanding_status = 'complete'`.
+
+`parteien`/`ausschuesse` (strukturiert, aus der Quelle belegt) und
+`mentioned_parties`/`mentioned_committees` (vom Modell genannte Akteure) sind
+bewusst getrennte Felder — eine Nennung ist kein Beteiligungsbeleg. Deshalb
+stehen beide hier getrennt; nur die strukturierten Felder tragen den
+Quellenbeleg aus `bt-fach-*` bzw. den Partei-Direktfeeds.
 
 | Kennzahl | Wert |
 |---|---|
 | KOs heute | 157 (148 `complete`, 9 `failed`) |
 | Entscheidungen | 46: 44 „Ignorieren“ (Ø 17, max 38), 2 „Beobachten“ (Ø 54, max 55), 0 „Sofort reagieren“ |
-| `matched_features` | 38 ohne (83 %), 7 mit einem, 1 mit zwei |
-| `parteien` gesetzt | 38 von 148 (26 %) |
-| `ausschuesse` gesetzt | 22 von 148 (15 %) |
-| `policy_field` gesetzt | 0 von 148 (0 % — bekannte Lücke, wird read-time aus dem Ausschuss abgeleitet) |
+| `matched_features` in `decisions` | 38 ohne (83 %), 7 mit einem, 1 mit zwei |
+| `parteien` (quellenbelegt) | 33 (22 %) |
+| `mentioned_parties` (Modellnennung) | 38 (26 %) |
+| `ausschuesse` (quellenbelegt) | 10 (7 %) |
+| `mentioned_committees` (Modellnennung) | 22 (15 %) |
+| `policy_field` | 0 (0 % — bekannte Lücke, wird read-time aus dem Ausschuss abgeleitet) |
 | `mentioned_ministries` | 11 (7 %) |
 | `mentioned_locations` | 49 (33 %) |
 | `deadline` gesetzt | 0 (0 %) |
@@ -56,37 +66,64 @@ Alle Zahlen sind Aggregate aus Production (`knowledge_objects`/`decisions`,
 | `decision_level` | 89 `bund`, 49 `unknown`, 9 `null`, 5 `international`, 3 `land`, 2 `eu` |
 | Rohdokumente heute | 714 |
 
-Wiederholbare Abfrage (rein lesend):
+**Abgrenzung zu den älteren Zahlen derselben Datei:** der Befund „35 % ohne Titel“
+oben stammt aus der Analyse zu #1452 und einem anderen Messfenster; die 47 %/69 %
+hier sind der Tagesstand 22:50. „72 von 74 Karten“ zählt Briefingkarten, die 46
+Entscheidungen zählen Zeilen der `decisions`-Tabelle — zwei verschiedene Einheiten,
+kein Widerspruch.
+
+Wiederholbare Abfrage (rein lesend, deckt jede Zeile der Tabelle ab):
 
 ```sql
+-- 1) Feldabdeckung je Verarbeitungsstatus
 select understanding_status, count(*) as kos,
-       count(*) filter (where coalesce(cardinality(mentioned_parties),0) > 0) as mit_parteien,
-       count(*) filter (where coalesce(cardinality(mentioned_committees),0) > 0) as mit_ausschuessen,
-       count(*) filter (where coalesce(cardinality(mentioned_ministries),0) > 0) as mit_ministerien,
-       count(*) filter (where coalesce(btrim(headline),'') = '') as ohne_titel,
+       count(*) filter (where coalesce(cardinality(parteien),0) > 0) as ko_parteien,
+       count(*) filter (where coalesce(cardinality(mentioned_parties),0) > 0) as mentioned_parties,
+       count(*) filter (where coalesce(cardinality(ausschuesse),0) > 0) as ko_ausschuesse,
+       count(*) filter (where coalesce(cardinality(mentioned_committees),0) > 0) as mentioned_committees,
+       count(*) filter (where coalesce(cardinality(policy_field),0) > 0) as policy_field,
+       count(*) filter (where coalesce(cardinality(mentioned_ministries),0) > 0) as mentioned_ministries,
+       count(*) filter (where coalesce(cardinality(mentioned_locations),0) > 0) as mentioned_locations,
+       count(*) filter (where deadline is not null) as mit_deadline,
+       count(*) filter (where coalesce(zeitdruck,'') in ('hoch','mittel','niedrig')) as mit_zeitdruck,
+       count(*) filter (where coalesce(btrim(headline),'') = '') as ohne_headline,
        count(*) filter (where coalesce(btrim(display_title),'') = '') as ohne_display_title
 from public.knowledge_objects
 where created_at >= '2026-12-01 00:00:00+00'
 group by understanding_status;
 
-select decision, count(*) as n, round(avg(score)) as schnitt, max(score) as max_score
+-- 2) Entscheidungen inkl. Vorgänge ohne Merkmal
+select decision, count(*) as n, round(avg(score)) as schnitt, max(score) as max_score,
+       count(*) filter (where jsonb_array_length(coalesce(matched_features,'[]'::jsonb)) = 0) as ohne_merkmal
 from public.decisions
 where created_at >= '2026-12-01 00:00:00+00'
 group by decision order by n desc;
+
+-- 3) Ebene
+select decision_level, count(*) as kos
+from public.knowledge_objects
+where created_at >= '2026-12-01 00:00:00+00'
+group by decision_level order by kos desc;
+
+-- 4) Rohdokumente des Tages
+select count(*) as dokumente from public.raw_documents
+where created_at >= '2026-12-01 00:00:00+00';
 ```
 
 **Einordnung (keine Vermutung als Fakt):** 83 % ohne Merkmal ist der Engpass, und er
 ist datenseitig erklärbar — ein Profil mit einem Ausschuss, einer Partei und einer
-Region kann nur Vorgänge treffen, die genau diese Merkmale tragen. Die heute
-gemergten Quellenbelege (`bt-fach-*` → Ausschuss/Ebene, Partei-Direktfeed → Partei)
-wirken erst im Morgenlauf vom 02.12.2026; sie sind in dieser Zahl noch nicht
-enthalten. Ob sie ausreichen, entscheidet die Nachher-Messung mit derselben Abfrage.
+Region kann nur Vorgänge treffen, die genau diese Merkmale tragen. Nur 10 der 148
+Vorgänge tragen überhaupt ein **quellenbelegtes** Ausschussfeld. Die heute gemergten
+Belege (`bt-fach-*` → Ausschuss/Ebene, Partei-Direktfeed → Partei) waren in diesem
+Lauf noch nicht wirksam — das Production-Deployment lief erst 22:47 Berliner Zeit,
+nach dem Morgenlauf. Ob sie ausreichen, entscheidet die Nachher-Messung.
 
 ### Nachher-Messung (02.12.2026) — offen
 
-Offen bis zum Morgenlauf 05:15 UTC. Zu melden mit exakt der Abfrage oben; zusätzlich
-Zahl der Rohdokumente der drei Partei-Direktfeeds (`partei-cdu/spd/fdp-direkt-rss`),
-die heute noch bei 0 stehen.
+Offen bis zum Morgenlauf 05:15 UTC. Zu melden mit exakt den vier Abfragen oben;
+zusätzlich die Zahl der Rohdokumente der drei Partei-Direktfeeds
+(`partei-cdu/spd/fdp-direkt-rss`) und der Vergleich derselben Abfragen mit
+`created_at >= '2026-11-30'` als Vortag.
 
 ## Drei Beweise für den Wert (Zielbild)
 
