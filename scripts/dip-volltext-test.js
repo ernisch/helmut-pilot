@@ -4,7 +4,7 @@
 const A = require("node:assert/strict");
 const V = require("../lib/helmut/dip-volltext");
 
-function pdf(text) {
+function pdf(text, zusatz = 0) {
   const saetze = [];
   for (let i = 0; i < text.length; i += 70) saetze.push(text.slice(i, i + 70));
   const stream = `BT /F1 12 Tf 50 780 Td ${saetze.map((s, i) => `${i ? "0 -18 Td " : ""}(${s.replace(/[()\\]/g, " ")}) Tj`).join(" ")} ET`;
@@ -12,6 +12,8 @@ function pdf(text) {
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
   let out = "%PDF-1.4\n"; const offsets = [0];
+  // Gueltiger PDF-Kommentar: macht die Datei gross, ohne den Aufbau zu aendern.
+  if (zusatz > 0) out += "%" + "A".repeat(zusatz) + "\n";
   objects.forEach((o, i) => { offsets.push(Buffer.byteLength(out)); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
   const xref = Buffer.byteLength(out);
   out += `xref\n0 6\n0000000000 65535 f \n`;
@@ -102,5 +104,21 @@ function quellenweg(bytes = pdf(DOKUMENT), { status = 200, finalUrl = URL_OK } =
   A.equal(weg3.aufrufe.length, 0);
   console.log("PASS Nicht gebundene Ziele werden nicht abgerufen");
 
-  console.log("6/6 DIP-Volltext-Gruppen bestanden.");
+  // 7 — Grosse amtliche PDFs (01.12.2026 belegt: 11 / 16,5 / 33,7 MB) werden
+  //     angenommen, weil der Aufruf die enge Ausnahme ausdruecklich anfordert.
+  A.equal(V.MAX_BYTES, 40 * 1024 * 1024);
+  const gross = pdf(DOKUMENT, 12 * 1024 * 1024);
+  A(gross.length > 8 * 1024 * 1024, `Testdatei zu klein: ${gross.length}`);
+  const wegGross = quellenweg(gross);
+  const r7 = await V.holeText(URL_OK, { fetchUrl: wegGross.fetchUrl });
+  A.equal(r7.ok, true, JSON.stringify(r7));
+  A.equal(wegGross.aufrufe[0].opts.amtsPdf, true);
+  A.equal(wegGross.aufrufe[0].opts.maxBytes, V.MAX_BYTES);
+  A.equal(wegGross.aufrufe[0].opts.allowedHost, "dserver.bundestag.de");
+  const ueberGrenze = await V.holeText(URL_OK, { fetchUrl: quellenweg(gross).fetchUrl, grenzen: { maxBytes: 1024 } });
+  A.equal(ueberGrenze.ok, false);
+  A.equal(ueberGrenze.reason, "dip-volltext-antwortlimit");
+  console.log("PASS Grosse amtliche PDFs bis 40 MB werden angenommen, darueber nicht");
+
+  console.log("7/7 DIP-Volltext-Gruppen bestanden.");
 })().catch((e) => { console.error(e.stack); process.exitCode = 1; });
