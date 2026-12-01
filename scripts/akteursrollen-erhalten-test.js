@@ -224,7 +224,7 @@ async function main() {
     }
     assert.equal(C.resolveEntity("Arbeit und Soziales", "committee").entity_id, "committee-bt-arbeit-soziales");
     assert.equal(C.resolveEntity("Haushaltsausschuss", "committee").entity_id, "committee-bt-haushalt");
-    assert.equal(C.resolveEntity("Ausschuss für Bildung und Forschung", "committee").entity_id, "committee-bt-bildung");
+    assert.equal(C.resolveEntity("Ausschuss für Forschung, Technologie, Raumfahrt und Technikfolgenabschätzung", "committee").entity_id, "committee-bt-bildung");
     const kurz = C.resolveEntity("Ausschuss für Bildung", "committee");
     assert.equal(kurz.name, "Ausschuss für Bildung"); assert.equal(kurz.entity_id, null);
   });
