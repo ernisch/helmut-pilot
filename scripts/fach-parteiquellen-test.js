@@ -102,20 +102,44 @@ assert(!E.FRACTIONS.some((f)=>/fdp|bsw|ssw/.test(f.id)));
 assert(E.FRACTIONS.find((f)=>f.id==='group-bt-linke').name.includes("Fraktion") || E.FRACTIONS.find((f)=>f.id==='group-bt-linke').name.includes("fraktion"));
 assert.deepEqual(E.COMMITTEES.map((c)=>c.name).sort(), committees.map((c)=>c.name).sort());
 assert.equal(Object.values(BUNDESTAG_21.aktuellerStand.fraktionen).reduce((a,b)=>a+b,0)+BUNDESTAG_21.aktuellerStand.fraktionslos,630);
+// Betreiberentscheidung 01.12.2026 (docs/betrieb/parteifeeds-aktivierung-20261201.md):
+// genau drei Partei-Direktfeeds mit echtem Text sind aktiviert. Alle anderen Quellen
+// bleiben vorbereitet (nicht abrufen, bis eine eigene Freigabe vorliegt).
+const AKTIVIERTE_PARTEIFEEDS = ["partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"];
 for (const source of S.ZUSAETZLICHE_QUELLEN) {
-  assert.equal(source.active,false);
-  assert.equal(source.preparedOnly,true);
+  const aktiviert = AKTIVIERTE_PARTEIFEEDS.includes(source.id);
+  assert.equal(source.active, aktiviert, source.id);
+  assert.equal(source.preparedOnly, !aktiviert, source.id);
   assert.notEqual(source.health,"healthy");
   assert.equal(source.usagePolicy.commercialUseApproved, ["fach-destatis-aktuell-rss", "fach-irights-rss"].includes(source.id));
   assert.equal(source.usagePolicy.fullTextAllowed,false);
   assert(source.packageKeys.every((key)=>P.PACKAGE_DEFINITIONS.some((p)=>p.key===key)));
 }
+assert.deepEqual(S.ZUSAETZLICHE_QUELLEN.filter(s => s.active).map(s => s.id).sort(), AKTIVIERTE_PARTEIFEEDS,
+  "Genau die drei freigegebenen Partei-Direktfeeds sind aktiv");
+assert.equal(S.ZUSAETZLICHE_QUELLEN.find((s)=>s.id==='partei-csu-direkt-rss').active, false, "CSU hat keinen Text und bleibt vorbereitet");
 assert.equal(S.ZUSAETZLICHE_QUELLEN.find((s)=>s.id==='partei-csu-direkt-rss').verification.freshnessStatus,'older_than_30_days');
 
 // Neuer Direktweg nur vorbereitet: derselbe Destatis-Herausgeber wie beim
 // unveraenderten Soziales-Suchweg; belegtes Wirtschafts-, Digital- und Sozialangebot.
 const C = require("../lib/helmut/quellenarchitektur/catalog"), model = require("../lib/helmut/quellenarchitektur/model");
 const { v1Sources } = require("../lib/helmut/sources");
+
+// Der Seed muss den belegten Produktionszustand vom 01.12.2026 abbilden: healthy +
+// always_on. Ohne diese Zielwerte wuerde ein Seed-/Restore-Lauf die Aktivierung
+// zuruecknehmen (status 'paused' bzw. 'needs_review' + activation_mode 'manual').
+const parteiSeedKatalog = C.buildCatalog({ sources: AKTIVIERTE_PARTEIFEEDS.map((id) => S.ZUSAETZLICHE_QUELLEN.find((s) => s.id === id)) });
+for (const id of AKTIVIERTE_PARTEIFEEDS) {
+  const weg = parteiSeedKatalog.retrievalPaths.find((p) => p.legacy_source_id === id);
+  assert.equal(weg.status, "healthy", id);
+  assert.equal(weg.activation_mode, "always_on", id);
+  assert.equal(weg.prepared_only, false, id);
+}
+const csuWeg = C.buildCatalog({ sources: [S.ZUSAETZLICHE_QUELLEN.find((s) => s.id === "partei-csu-direkt-rss")] })
+  .retrievalPaths.find((p) => p.legacy_source_id === "partei-csu-direkt-rss");
+assert.equal(csuWeg.status, "paused", "CSU bleibt vorbereitet");
+assert.equal(csuWeg.activation_mode, "manual", "CSU bleibt vorbereitet");
+assert.equal(csuWeg.prepared_only, true, "CSU bleibt vorbereitet");
 const destatis = S.ZUSAETZLICHE_QUELLEN.find((s) => s.id === "fach-destatis-aktuell-rss");
 assert(destatis);
 assert.equal(destatis.url, "https://www.destatis.de/SiteGlobals/Functions/RSSFeed/DE/RSSNewsfeed/Aktuell.xml");

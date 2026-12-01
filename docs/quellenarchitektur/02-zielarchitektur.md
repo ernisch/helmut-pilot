@@ -38,7 +38,9 @@ direkten RSS-Feed *und* eine Google-News-Suche — zwei Abrufwege, **ein** Herau
 Jeder Abrufweg hat einen **Status** (`healthy`, `degraded`, `broken`, `needs_review`, `paused`,
 `archived`) und einen **Aktivierungsmodus**:
 - `auto` — läuft, wenn ein aktives Paket ihn braucht (Referenzzählung).
-- `always_on` — läuft dauerhaft, auch ohne aktives Profil (bewusst **nur** die 5 neutralen Bund-Basis-Kernquellen).
+- `always_on` — läuft dauerhaft, auch ohne aktives Profil. Standard sind die 5 neutralen
+  Bund-Basis-Kernquellen; zusätzlich tragen seit der Betreiberentscheidung vom 01.12.2026
+  die drei belegten Partei-Direktfeeds (CDU, SPD, FDP) `always_on` direkt an der Quelle.
 - `dev_only` — löst **nie** einen Production-Crawl aus.
 - `manual` — nur manuell.
 
