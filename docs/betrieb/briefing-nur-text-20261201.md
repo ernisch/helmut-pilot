@@ -15,8 +15,9 @@ hat, der
 
 Ein Titel, der sich selbst als „Auszug" wiederholt, zählt nicht.
 
-**Wo greift es:** `briefingContract.toBriefingContractV3`, nach den Ereignisgruppen
-(die Karten erneut einsetzen können) und vor Tageskopf und Bewertung.
+**Wo greift es:** `briefingContract.toBriefingContractV3` (nach den Ereignisgruppen, die
+Karten erneut einsetzen können, und vor Tageskopf und Bewertung) sowie
+`lage.selectLageVorgaenge` (Lage-Karten). Der Radar bleibt unberührt.
 
 **Was bleibt:** Der **Radar** arbeitet unverändert mit Titeln. Er beantwortet „was
 ist im Umlauf?" — dafür genügt die Schlagzeile. Erst Lage und Briefing behaupten
