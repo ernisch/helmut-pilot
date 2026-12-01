@@ -275,7 +275,8 @@ test("Heutiger Bundespuls-Abruf bleibt von unbekannter Veröffentlichung getrenn
     else assert(!html.includes("heute"), name);
   }
   const ordinary = api.renderSourceBasis({ sources: [{ ...other, publishedAt: null, retrievedAt }] });
-  assert(ordinary.includes("heute")); assert(!ordinary.includes("Abgerufen"));
+  // Punkt 2 (01.12.2026): Fund-Datum ehrlich als "Erfasst am", NIE als Publikation.
+  assert(ordinary.includes("Erfasst am")); assert(!ordinary.includes("Abgerufen"));
   assert(!ordinary.includes("Veröffentlichungsdatum unbekannt"));
   const dated = { ...bundespuls, publishedAt: "2026-11-01T10:00:00Z", retrievedAt };
   assert(!api.sourceLink(dated).includes("Veröffentlichungsdatum unbekannt"));
