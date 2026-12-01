@@ -69,6 +69,19 @@ test("Jede Reihenfolge behaelt den echten Pflegezusammenhang und getrennte Sachg
     A.equal(V.clusterRawDocuments(rows).flatMap(c=>c.documents).length,4);
   }
 });
+test("Drei Kleine Anfragen derselben Fraktion bleiben getrennt (Betreiberentscheidung 01.12.2026)",()=>{
+  const freg=doc("fregatten","Grüne fragen nach Fregatten-Beschaffung",
+    "Verteidigung/KleineAnfrage Die Fraktion Bündnis 90/Die Grünen hat eine Kleine Anfrage zum Beschaffungsprozess für Fregatten des Typs F126 gestellt.");
+  const kreativ=doc("kreativ","Grüne fragen nach sozialer Lage in Kreativberufen",
+    "Arbeit und Soziales/KleineAnfrage Die soziale Lage in der Kultur- und Kreativbranche in Deutschland steht im Mittelpunkt einer Kleinen Anfrage der Fraktion Bündnis 90/Die Grünen.");
+  const klima=doc("klima",'Fragen zu Auswirkungen von "Extremvermögen auf Klimakrise"',
+    'Umwelt, Klimaschutz, Naturschutz und nukleare Sicherheit/KleineAnfrage Die Auswirkungen von "Extremvermögen auf die Klimakrise" thematisiert die Fraktion Bündnis 90/Die Grünen in einer Kleinen Anfrage.');
+  getrennt(freg,kreativ);getrennt(freg,klima);getrennt(kreativ,klima);
+  A.equal(V.clusterRawDocuments([freg,kreativ,klima]).length,3);
+  const ids=new Set([freg,kreativ,klima].map(d=>V.deriveVorgangId({documents:[d]})));
+  A.equal(ids.size,3,"Jede Anfrage bekommt eine eigene Vorgangskennung");
+  A.ok(![...ids].some(id=>id.startsWith("vg-kleineanfrage")||id.startsWith("vg-grüne")),[...ids].join(", "));
+});
 async function main(){
   const U=require("../lib/helmut/understanding"),C=require("../lib/helmut/verstehen-vertrag");
   const mix=[pflege,sucht,wehr,transfusion,ausgaben],cluster={documents:[pflege]},effects=[];
@@ -101,7 +114,7 @@ async function main(){
     A.equal(assigned.existing,null);A.deepEqual(effects,[]);
   }
   count++;console.log("PASS Normaler Artikelpfad sperrt bereits zugeordneten UNKNOWN-Artikel vor neuem CAS-Schluessel und laesst unverknuepfte neue Sache zu");
-  A.equal(count,7);
+  A.equal(count,8);
   console.log(`${count}/${count} neue Gattungsgruppen bestanden; keine alten Tests oder Production-Aktion.`);
 }
 main().catch(error=>{console.error(error.stack||error);process.exitCode=1;});
