@@ -198,14 +198,16 @@ function goldenProjektion(profile = GOLDEN_BUND_PROFILE) {
 // echter Beweis und nicht bloss neu gesetzt.
 const REZEPT_V1 = "legacy_relevance_v1";
 const REZEPT_V2 = "legacy_relevance_v2";
-// AKTUELL (01.12.2026, nach der FREIGEGEBENEN Erweiterung des Titelabgleichs
-// um die Sach-Zusammenfassung `was_ist_passiert` neu erhoben — Punkt 3 des
-// Qualitaetsplans; nur ganze Woerter, nur Profil-Labels, nur matched_features).
-const GOLDEN_BUND_HASH = "4101e3b5aa4641c62f954f3214155aab00c58cf2a879572c6e942e725f505cad";
-const GOLDEN_BUND_FIX_HASH = "2ef0b4fb30052ac2d56a4e9d8e0ddda89ce2d51195eb913cbd836d5bac2b0f06";
+// AKTUELL (01.12.2026, Korrektur zu Punkt 3 des Qualitaetsplans): der Titelabgleich
+// liest die Sach-Zusammenfassung `was_ist_passiert` NUR als Fallback, wenn weder
+// `headline` noch `display_title` vorhanden sind (die 35 % titellosen Vorgaenge).
+// Bei betitelten Vorgaengen bleibt er auf der Ueberschrift begrenzt. Nur ganze
+// Woerter, nur Profil-Labels, nur matched_features, keine Vektorwirkung.
+const GOLDEN_BUND_HASH = "690df649589fc86949629357c719af6f322ed28fe0ff3f902044f5721bea874c";
+const GOLDEN_BUND_FIX_HASH = "77e061b5e8abcdc1ceaad6f6876a14e2ffe23ddce35e3031b6711812387900e0";
 // Dieselben zwei Projektionen unter der angehobenen Rezeptversion (Befund B25-2).
-const GOLDEN_BUND_HASH_V2 = "9e59428d866c45fbe7d6d92d1eb84cde7148b5b85e956e9d13defced23ed18f3";
-const GOLDEN_BUND_FIX_HASH_V2 = "725301a3801458f84d1791157c442690aef79c01154fefc8646fe42718fd4ae8";
+const GOLDEN_BUND_HASH_V2 = "56c65edb43ddf342df3fb762c21deb03bb5c0d62e81128839f2c314afbc96c57";
+const GOLDEN_BUND_FIX_HASH_V2 = "17c75ec8733c5ebbf23377b923a9e158f86186ef9ccbb22933e86c63b1aa3b78";
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
 // Die Projektion liest die Rezeptversion zur Laufzeit aus der Vertragskonstante.
 // Sie hier voruebergehend zu setzen ist der einzige Weg, den Stand VOR der
