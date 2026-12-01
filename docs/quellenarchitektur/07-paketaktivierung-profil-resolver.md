@@ -90,13 +90,17 @@ orthogonal und gilt breiter (auch BMAS, Die Linke, Linksfraktion) — diese lauf
 |---|---|
 | Bundestagsprofil | → Bund Basis, vollständig aktiviert |
 | Berliner/Brandenburger Landtag | → Bund Basis + Landespaket; **nicht** vollständig (Landespaket prepared) |
-| **reines** Bundestagsprofil (SPD, Gesundheit) | → **nur** Bund Basis = **54 Abrufwege** (nicht 144) |
-| **Pilot**-Profil (`<pilot-mandats-id>`: Linke/Sozial/NDS + persönliches Paket) | → Bund Basis + Die-Linke + Arbeit&Soziales + Regional NDS + `profil-<pilot-mandats-id>` = **145 Abrufwege** |
-| 1 vs. 100 identische Profile (ohne Pilot-ID) | **144 aktive Abrufwege** in beiden Fällen (Refcount 1 vs. 100) |
-| Berliner/Brandenburger Landtag | Bund Basis aktiv (54); Landespaket `requested_unsupplied` (prepared) |
+| **reines** Bundestagsprofil (SPD, Gesundheit) | → **nur** Bund Basis = **59 Abrufwege** (nicht 148) |
+| **Pilot**-Profil (`<pilot-mandats-id>`: Linke/Sozial/NDS + persönliches Paket) | → Bund Basis + Die-Linke + Arbeit&Soziales + Regional NDS + `profil-<pilot-mandats-id>` = **148 Abrufwege** |
+| 1 vs. 100 identische Profile (ohne Pilot-ID) | **148 aktive Abrufwege** in beiden Fällen (Refcount 1 vs. 100) |
+| Berliner/Brandenburger Landtag | Bund Basis aktiv (59); Landespaket `requested_unsupplied` (prepared) |
 | **kein** aktives Profil | **8 aktive Abrufwege** (5 neutrale Kern-Systemquellen + 3 freigegebene Partei-Direktfeeds; **kein** Paket aktiv) |
 | pausiert/gelöscht | Refcount → 0, Paket nicht mehr aktiv |
 | leeres/unvollständiges Profil | keine falsche Aktivierung |
+
+Die Zahlen dieser Tabelle sind der Stand nach der Betreiberentscheidung vom 01.12.2026
+und durch `scripts/profile-packages-test.js` gedeckt; vor der Aktivierung lagen sie um
+exakt diese drei Abrufwege niedriger (54/145/144).
 
 **Stand 2026-07-25 — live verdrahtet.** Mit dem Quellen-Cutover (`HELMUT_SOURCE_MODE=on`,
 Freigabe 2026-07-15) baut `scheduler.getSourcesForProfile` den geteilten Quellenplan über

@@ -425,9 +425,9 @@ check("Gemeinsamer Seed enthält neue Landesquellen, historische Spezialwege ble
 
 // ============ 13 · Production-Betrieb bleibt unveraendert ============
 console.log("== 13 · Production-Sicherheit ==");
-check("die 5 always_on-Kernwege sind unveraendert", (() => {
+check("die 5 always_on-Kernwege plus die drei freigegebenen Partei-Direktfeeds sind unveraendert", (() => {
   const on = buildFullModel().retrievalPaths.filter((p) => p.activation_mode === "always_on").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip", "tagesschau-politik"]);
+  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip", "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss", "tagesschau-politik"]);
 })());
 // 145 seit der Ausschuss-Korrektur: genau EIN neuer Abrufweg (der bis dahin fehlende
 // 24. staendige Ausschuss). Belegt in scripts/bundestag-ausschuesse-test.js.
@@ -436,16 +436,18 @@ check("Vorbereitete Erweiterungen erzeugen keine zusätzlichen automatischen Que
   const m = buildFullModel();
   const z = m.retrievalPaths.reduce((acc, p) => { acc[p.activation_mode] = (acc[p.activation_mode] || 0) + 1; return acc; }, {});
   // Die 7 "manual"-Wege sind die vorbereitete Niedersachsen-Basis (zusaetzlich status paused).
-  return z.auto === 140 && z.always_on === 5 && z.manual === m.retrievalPaths.length - 145 && !z.dev_only;
+  // 3 weitere always_on sind die am 01.12.2026 freigegebenen Partei-Direktfeeds.
+  return z.auto === 140 && z.always_on === 8 && z.manual === m.retrievalPaths.length - 148 && !z.dev_only;
 })());
 check("Erweiterungen ergänzen Paketbindungen ohne Verlust des Bestands", buildFullModel().packagePaths.length >= 264);
 check("der zusaetzliche Weg im Basispaket war schon vorher katalogaktiv (kein neuer Abruf)", (() => {
   const p = buildFullModel().retrievalPaths.find((x) => x.id === "rp-ausschuss-arbeit-soziales");
   return !!p && p.activation_mode === "auto";
 })());
-check("keine Statusaenderung an Abrufwegen (nur die 3 verifizierten healthy)", (() => {
+check("keine Statusaenderung an Abrufwegen (nur die verifizierten healthy plus die 3 freigegebenen Partei-Direktfeeds)", (() => {
   const healthy = buildFullModel().retrievalPaths.filter((p) => p.status === "healthy").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(healthy) === JSON.stringify(["bmas", "deutschlandfunk-politik", "dip", "tagesschau-politik"]);
+  return JSON.stringify(healthy) === JSON.stringify(["bmas", "deutschlandfunk-politik", "dip",
+    "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss", "tagesschau-politik"]);
 })());
 check("keine Datei dieser Suite schreibt (nur lesende fs-Aufrufe)", (() => {
   const self = fs.readFileSync(__filename, "utf8");
