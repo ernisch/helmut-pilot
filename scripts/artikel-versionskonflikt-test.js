@@ -261,16 +261,31 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.kanonisch.get(row.id).summary, alt.summary);
     A.deepEqual(w.forbidden, []);
   });
-  await test("Regel A-Verfeinerung: Titel-/Herausgeber-Abweichung bleibt ehrlich terminal unversorgt", async () => {
+  await test("Regel A-Verfeinerung: abweichende NEUERE Verlagsfassung wird analysiert, alte Fassung bleibt im Archiv", async () => {
     const w = welt({ konflikte: 4, gute: 0 }), before = JSON.stringify([...w.kanonisch]), r = await w.run();
-    A.equal(r.ok, true); A.equal(r.abrufErgebnis.art, "teilweise");
-    A.equal(r.teilfehler, 4); A.equal(r.vollstaendig, false); A.equal(r.grund, "artikel-eingangsfehler");
+    A.equal(r.ok, true); A.equal(r.abrufErgebnis.art, "rohfassungen");
+    A.equal(r.teilfehler, undefined); A.equal(r.vollstaendig, undefined); A.equal(r.grund, undefined);
     A.equal(w.diagnosen().length, 0);
-    const diagnosen = w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt");
-    A.equal(diagnosen.length, 4);
-    A(diagnosen.every(j => j.max_attempts === 1));
-    A.equal(w.q.alle().filter(j => !j.payload.artikelFehler).length, 0);
+    A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 0);
+    const jobs = w.q.alle().filter(j => !j.payload.artikelFehler);
+    A.equal(jobs.length, 4);
+    const erwartet = new Map(w.items.map(it => { const zeile = D.toRawDocumentRow(it); return [zeile.id, R.standHash(zeile)]; }));
+    for (const j of jobs) for (const [id, stand] of Object.entries(j.payload.quellenstaende || {}))
+      A.equal(stand, erwartet.get(id), "Es wird die NEUERE Fassung eingereiht, nicht die alte");
     A.equal(JSON.stringify([...w.kanonisch]), before); A.deepEqual(w.forbidden, []);
+  });
+  await test("Zwei abweichende neuere Versionen derselben ID: nur die juengste wird eingereiht", async () => {
+    const w = welt({ konflikte: 1, gute: 0 });
+    const id = D.toRawDocumentRow(w.items[0]).id;
+    w.items.push({ ...w.items[0], title: "Noch juengere synthetische Variante", publishedAt: "2026-11-14T00:00:00Z" });
+    const r = await w.run();
+    A.equal(r.ok, true);
+    const jobs = w.q.alle().filter(j => !j.payload.artikelFehler);
+    A.equal(jobs.length, 1);
+    const juengste = D.toRawDocumentRow({ ...w.items[0], title: "Noch juengere synthetische Variante",
+      publishedAt: "2026-11-14T00:00:00Z" });
+    A.equal(jobs[0].payload.quellenstaende[id], R.standHash(juengste));
+    A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 0);
   });
   await test("Bekannte Verlagsnamen binden auf der exakten Originaladresse dieselbe Artikelfassung", async () => {
     for (const [host, quelle, name, alias, aliasImAbruf] of [
@@ -449,6 +464,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
   // ersetzt: die archivierte Fassung wird verstanden statt als Eingangsfehler
   // verworfen. Die früheren Diagnose-Pfade (ACK-Robustheit, getrennte Konfliktstände,
   // Wiederbeobachtungsfenster der Diagnose) entfallen damit.
-    if (!only) A.equal(count, 14);
+    if (!only) A.equal(count, 15);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
