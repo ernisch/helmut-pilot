@@ -21,6 +21,12 @@ A.equal(T.istTextbelegt({ title: titel, summary: titel }), false, "Titel als Aus
 A.equal(T.istTextbelegt({ title: titel, summary: titel + " ".repeat(80) }), false, "Titel mit Leerraum");
 A.equal(T.istTextbelegt({ title: "kurz", summary: "x".repeat(119) }), false, "unter Mindestlaenge");
 A.equal(T.istTextbelegt({ title: "", summary: text }), true, "ohne Titel genuegt Laenge");
+// Lage-Form: titel/auszug statt title/summary
+A.equal(T.istTextbelegt({ titel: titel, auszug: text }), true, "Lage-Form");
+A.equal(T.istTextbelegt({ titel: titel, auszug: titel }), false, "Lage-Form Titel als Auszug");
+// Titelwiederholung mit Trenner ist kein Text
+A.equal(T.istTextbelegt({ title: titel, summary: `${titel} — ${titel}` }), false, "Titel mit Trenner");
+A.equal(T.istTextbelegt({ title: titel, summary: `${titel} — ${text}` }), true, "Titel + echter Text");
 console.log("PASS Textbeleg erkennt echten Auszug, nicht den wiederholten Titel");
 
 // 2 — Karte traegt Text, wenn IRGENDEINE Quelle ihn traegt
