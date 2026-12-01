@@ -6727,6 +6727,21 @@ function renderUiBriefingHero(state, details = "") {
   </section>`;
 }
 
+// Ehrliche Abdeckungszeile: GELIEFERT und VOLLSTAENDIG sind zwei Zahlen
+// (Betreiberentscheidung 01.12.2026). Eine Quelle mit einzelnen Artikel-Fehlern
+// hat geliefert; sie wird nicht mehr als "nicht bestaetigt" verschwiegen.
+function hstandAbdeckungText(abrufabdeckung) {
+  const { geplant, bestaetigt, geliefert } = abrufabdeckung || {};
+  if (!Number.isSafeInteger(geplant) || geplant <= 0) return "";
+  if (Number.isSafeInteger(geliefert) && Number.isSafeInteger(bestaetigt)) {
+    if (geliefert < geplant) return `${geliefert} von ${geplant} fälligen Quellen haben geliefert (${bestaetigt} vollständig).`;
+    if (bestaetigt < geplant) return `${geplant} von ${geplant} fälligen Quellen haben geliefert; ${geplant - bestaetigt} mit Lücken.`;
+    return "";
+  }
+  return Number.isSafeInteger(bestaetigt) && bestaetigt >= 0 && geplant > bestaetigt
+    ? `${bestaetigt} von ${geplant} fälligen Quellen sind zum Redaktionsschluss bestätigt.` : "";
+}
+
 function renderHstandHeader(state) {
   // Der Frischevertrag ist die oberste Wahrheit im Kopf: ohne belegtes heutiges
   // Briefing steht dort "Briefing noch nicht aktuell" — nie "Aktuell", nie der
@@ -6745,10 +6760,7 @@ function renderHstandHeader(state) {
   const when = (state.primaryItem && state.primaryItem.zeitLabel)
     || hstandWhen(state.primaryItem && state.primaryItem.meldungAt);
   const created = hstandWhen(vertrag?.lauf?.erzeugtAm);
-  const { geplant, bestaetigt } = state.versorgung?.abrufabdeckung || {};
-  const luecken = Number.isSafeInteger(geplant) && Number.isSafeInteger(bestaetigt)
-    && bestaetigt >= 0 && geplant > bestaetigt
-    ? `${bestaetigt} von ${geplant} fälligen Quellen sind zum Redaktionsschluss bestätigt.` : "";
+  const luecken = hstandAbdeckungText(state.versorgung?.abrufabdeckung);
   const teilpaket = briefing?.paketStatus?.zustand === "teilweise";
   const timeLabel = [
     state.primaryItem ? (when ? `Quellenstand: ${when}` : "Quellenstand nicht belegt") : "",

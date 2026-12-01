@@ -22,13 +22,29 @@ function check(name, fn) { fn(); checks++; console.log("PASS " + name); }
   check("Ohne technische Messung bleibt der vorhandene fachliche Leerzustand erhalten", () => {
     A.equal(C.toBriefingContractV3(base).currentHelmutState.emptyState.kind, "quiet");
   });
-  for (const zustand of ["offen", "unbekannt"]) check(`${zustand}: derselbe vorhandene Artikel erzeugt keine Ruhebehauptung`, () => {
-    const b = C.toBriefingContractV3({ ...base, versorgung: { version: 1, zustand } });
+  check("offen: belegter Vorgang nennt den Grund statt 'nicht ausgewertet'", () => {
+    const b = C.toBriefingContractV3({ ...base, versorgung: { version: 1, zustand: "offen" } });
     A.equal(b.currentHelmutState.emptyState.kind, "gap"); A.equal(b.currentHelmutState.primaryItem, null);
-    A.equal(b.currentHelmutState.versorgung.zustand, zustand);
+    A.equal(b.currentHelmutState.versorgung.zustand, "offen");
     const html = render(b, now.toISOString()).html.briefing;
     A(html.includes('data-empty-kind="gap"')); A(!html.includes("hstand-state-card--quiet"));
+    // BELEGT IST NICHT AUSGEWERTET (01.12.2026): Der Artikel liegt vor, nur ein
+    // neuer Tagesanlass fehlt. Die alte Meldung waere hier falsch.
+    A(html.includes("Kein neuer Tagesanlass"));
+    A(!html.includes("Quellenlage noch nicht ausreichend ausgewertet"));
+  });
+  check("unbekannt: keine unbelegte Aussage ueber einen Tagesanlass", () => {
+    const b = C.toBriefingContractV3({ ...base, versorgung: { version: 1, zustand: "unbekannt" } });
+    A.equal(b.currentHelmutState.emptyState.kind, "gap");
+    const html = render(b, now.toISOString()).html.briefing;
+    A(!html.includes("Kein neuer Tagesanlass"));
     A(html.includes("Quellenlage noch nicht ausreichend ausgewertet"));
+  });
+  check("Ohne belegten Vorgang bleibt die Quellenlage-Meldung", () => {
+    const b = C.toBriefingContractV3({ ...base, decisions: [], sourcesByVorgang: {},
+      versorgung: { version: 1, zustand: "offen" } });
+    A.equal(b.currentHelmutState.emptyState.kind, "gap");
+    A(/Quellenlage/.test(b.currentHelmutState.emptyState.headline), b.currentHelmutState.emptyState.headline);
   });
   check("Keine bekannten Rueckstaende behauptet keine allgemeine Vollabdeckung", () => {
     A.equal(C.toBriefingContractV3({ ...base, versorgung: { version: 1, zustand: "kein-bekannter-rueckstand" } })
