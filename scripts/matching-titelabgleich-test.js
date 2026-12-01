@@ -159,5 +159,20 @@ abschnitt("8 · Gewichtung bleibt ehrlich");
   check("Thema allein ist kein Verkaufssignal", r.score < 40, `score=${r.score}`);
 }
 
+// ── 9 · Titellose Vorgaenge: die Zusammenfassung zaehlt mit (Punkt 3) ────────
+abschnitt("9 · Zusammenfassung als Sachtext");
+{
+  const r = bewerte({ headline: "", display_title: "",
+    was_ist_passiert: "Der Bundestag hebt den Mindestlohn an." });
+  check("Thema 'Mindestlohn' trifft aus der Zusammenfassung",
+    r.features.some((f) => f.type === "thema" && f.value === "Mindestlohn"), JSON.stringify(r.features));
+  check("kein Ausschuss erfunden", !typen(r.features).includes("ausschuss"), JSON.stringify(r.features));
+
+  const teil = bewerte({ headline: "", display_title: "",
+    was_ist_passiert: "Die Sozialversicherung wird reformiert." });
+  check("'Soziales' trifft NICHT in 'Sozialversicherung'", !typen(teil.features).includes("ausschuss"),
+    JSON.stringify(teil.features));
+}
+
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 if (fail) process.exitCode = 1;
