@@ -305,9 +305,10 @@ check("P0-2: KEIN Abrufweg der Linke-Berlin-Partei-/Fraktions-/Personenquellen i
 })());
 check("Bund Basis ist Pflicht-Basispaket (is_base)", (() => { const b = M.packages.find((p) => p.key === "bund-basis"); return b.is_base === true; })());
 check("kein Paket traegt mehr ein always_on-Flag (Daueraktivierung lebt auf Abrufweg-Ebene)", M.packages.every((p) => p.always_on === undefined));
-check("nur die 5 neutralen Kern-Abrufwege sind activation_mode=always_on", (() => {
+check("nur die 5 neutralen Kern-Abrufwege plus die drei freigegebenen Partei-Direktfeeds sind activation_mode=always_on", (() => {
   const on = M.retrievalPaths.filter((p) => p.activation_mode === "always_on").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip", "tagesschau-politik"]);
+  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip",
+    "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss", "tagesschau-politik"]);
 })());
 check("Publisher-Entity-FK gueltig (falls gesetzt)", (() => {
   const eIds = new Set(M.entities.map((e) => e.id));

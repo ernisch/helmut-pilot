@@ -1,8 +1,10 @@
 # Parteifeeds mit echtem Text: Aktivierungsvorlage (01.12.2026)
 
-**Status:** vorbereitet, **nicht angewendet**. Die hier verfügbare Datenbankverbindung
-ist nur lesend (`cannot execute UPDATE in a read-only transaction`). Der Schreibweg
-muss über den autorisierten Produktionszugang laufen.
+**Status:** **angewendet** in Production am 01.12.2026 01:01:37 Berliner Zeit
+(`updated_at = 2026-12-01 00:01:37 UTC`); CSU blieb `paused`/`manual`. Der Code-Seed
+bildet diesen Zielzustand seit PR „Parteifeeds Seed nachziehen“ ab, ein Seed-/Restore-Lauf
+nimmt die Aktivierung daher nicht mehr zurück. Wirkung erst im Abrufplan des Folgetags,
+weil der Plan einmal täglich um 00:00 UTC gebaut wird.
 
 ## Warum diese drei
 
@@ -71,11 +73,12 @@ diesem Zeitpunkt wirkt erst im Plan des Folgetags. Erwartete Wirkung: bis zu dre
 zusätzliche Quellen mit echtem Text je Partei-Tagesmeldung im Briefing, sofern das
 Profil die Partei/den Ausschuss trägt.
 
-## Bekannte Lücke
+## Bekannte Lücke (geschlossen)
 
-Die Code-Seeds (`lib/helmut/quellenarchitektur/seeds/fach-parteiquellen.js`) setzen
-diese Wege weiterhin auf `active:false` / `preparedOnly:true`. Ein erneuter Seed-Lauf
-würde die Aktivierung daher zurücknehmen. Das gilt genauso für die 29 amtlichen
-Feeds aus `amtliche-feeds-20261130.md`. Eine dauerhafte Lösung muss die Seeds
-mitziehen (eigener Auftrag, weil dort eine bewusste Testzusage auf
-`preparedOnly === true` steht).
+Die Code-Seeds (`lib/helmut/quellenarchitektur/seeds/fach-parteiquellen.js`) setzten
+diese Wege ursprünglich auf `active:false` / `preparedOnly:true`; ein erneuter Seed-Lauf
+hätte die Aktivierung zurückgenommen. Das ist behoben: die drei Wege tragen den
+Zielzustand `{ status: "healthy", activation_mode: "always_on" }` jetzt direkt an der
+Quelle, `buildRetrievalPath` übernimmt ihn unverändert. Die 29 amtlichen Feeds aus
+`amtliche-feeds-20261130.md` bleiben unverändert vorbereitet — dafür gilt weiterhin
+derselbe Weg mit eigener Freigabe.

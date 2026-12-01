@@ -197,9 +197,9 @@ check("der neue Ausschuss-Abrufweg ist NICHT always_on", (() => {
   const p = buildFullModel().retrievalPaths.find((x) => x.id === "rp-committee-wahlpruefung");
   return p && p.activation_mode !== "always_on" && p.is_critical === false;
 })());
-check("die 5 always_on-Kernwege sind unveraendert", (() => {
+check("die 5 always_on-Kernwege plus die drei freigegebenen Partei-Direktfeeds sind unveraendert", (() => {
   const on = buildFullModel().retrievalPaths.filter((p) => p.activation_mode === "always_on").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip", "tagesschau-politik"]);
+  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip", "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss", "tagesschau-politik"]);
 })());
 check("der neue Weg ueberlebt die Kuratierung (sonst waere die Abdeckung nur auf dem Papier)",
   v1Sources.some((s) => s.id === "committee-wahlpruefung"));

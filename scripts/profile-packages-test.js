@@ -95,8 +95,11 @@ check("pausiert: die-linke-bund NICHT technisch aktiv", paused.packageStatus.fin
 console.log("== 6) Kein aktives Profil -> NUR die dauerhaft aktiven Kern-Abrufwege ==");
 const none = pp.computeGlobalActivation({ ...base, profiles: [] });
 check("kein Profil: KEIN Paket technisch aktiv (keine Paket-Daueraktivierung)", none.packageStatus.filter((p) => p.activation === "active").length === 0);
-check("kein Profil: aktive Abrufwege = 5 (nur neutrale Kern-Systemquellen)", none.activePathCount === 5);
-check("kein Profil: aktive Abrufwege sind exakt die 5 always_on-Kernquellen", JSON.stringify(none.pathActivation.filter((p) => p.active).map((p) => p.legacy_source_id).sort()) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip", "tagesschau-politik"]));
+// Seit der Betreiberentscheidung vom 01.12.2026 tragen zusaetzlich die drei belegten
+// Partei-Direktfeeds (CDU, SPD, FDP) always_on; sie laufen daher auch ohne Profil.
+const PARTEI_ALWAYS_ON = ["partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"];
+check("kein Profil: aktive Abrufwege = 8 (5 neutrale Kern-Systemquellen + 3 freigegebene Partei-Direktfeeds)", none.activePathCount === 8);
+check("kein Profil: aktive Abrufwege sind exakt die 5 always_on-Kernquellen plus die 3 freigegebenen Partei-Direktfeeds", JSON.stringify(none.pathActivation.filter((p) => p.active).map((p) => p.legacy_source_id).sort()) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip", ...PARTEI_ALWAYS_ON, "tagesschau-politik"].sort()));
 check("kein Profil: bund-basis NICHT voll aktiv (nur seine Kern-Abrufwege laufen)", none.packageStatus.find((p) => p.key === "bund-basis").activation !== "active");
 check("kein Profil: kein dev_only-Abrufweg aktiv", none.pathActivation.filter((p) => p.active).every((p) => p.activation_mode !== "dev_only"));
 
@@ -125,13 +128,13 @@ const aVoll = pp.computeGlobalActivation({ ...base, profiles: [vollprofil] });
 const aBerlin = pp.computeGlobalActivation({ ...base, profiles: [berlinP] });
 const aBB = pp.computeGlobalActivation({ ...base, profiles: [bbP] });
 check("reines Bundestagsprofil: nur bund-basis aktiv", JSON.stringify(aReinBT.packageStatus.filter((p) => p.activation === "active").map((p) => p.key)) === JSON.stringify(["bund-basis"]));
-check("reines Bundestagsprofil: 56 Abrufwege (NICHT 145)", aReinBT.activePathCount === 56);
+check("reines Bundestagsprofil: 59 Abrufwege (56 Bund Basis + 3 Parteifeeds, NICHT 148)", aReinBT.activePathCount === 59);
 check("voll versorgtes Profil: 4 Sachpakete aktiv (KEIN Personenpaket im Code-Seed)", aVoll.packageStatus.filter((p) => p.activation === "active").length === 4);
 check("voll versorgtes Profil: kein 'profil-*'-Paket im Katalog-Seed vorhanden", aVoll.packageStatus.every((p) => !p.key.startsWith("profil-")));
-check("voll versorgtes Profil: 145 Abrufwege (alle Sachquellen, KEINE Personenquelle im Katalog)", aVoll.activePathCount === 145);
+check("voll versorgtes Profil: 148 Abrufwege (alle Sachquellen, KEINE Personenquelle im Katalog)", aVoll.activePathCount === 148);
 check("voll versorgt > reines Bundestagsprofil (mehr belegte Dimensionen)", aVoll.activePathCount > aReinBT.activePathCount);
-check("Berliner Landtag: bund-basis aktiv (56), berlin-basis requested_unsupplied", aBerlin.activePathCount === 56 && aBerlin.packageStatus.find((p) => p.key === "berlin-basis").activation === "requested_unsupplied");
-check("Brandenburger Landtag: bund-basis aktiv (56), brandenburg-basis requested_unsupplied", aBB.activePathCount === 56 && aBB.packageStatus.find((p) => p.key === "brandenburg-basis").activation === "requested_unsupplied");
+check("Berliner Landtag: bund-basis aktiv (59), berlin-basis requested_unsupplied", aBerlin.activePathCount === 59 && aBerlin.packageStatus.find((p) => p.key === "berlin-basis").activation === "requested_unsupplied");
+check("Brandenburger Landtag: bund-basis aktiv (59), brandenburg-basis requested_unsupplied", aBB.activePathCount === 59 && aBB.packageStatus.find((p) => p.key === "brandenburg-basis").activation === "requested_unsupplied");
 check("reines Bundestagsprofil aktiviert KEINE Sozial-/Linke-/Regionalquellen", ["arbeit-und-soziales", "die-linke-bund", "regional-niedersachsen"].every((k) => aReinBT.packageStatus.find((p) => p.key === k).activation !== "active"));
 
 // ============================ PERSONENPAKET-KONVENTION ============================
@@ -158,7 +161,7 @@ const synthLinks = [...M.packagePaths, { package_id: "pkg-profil-tenant-alpha", 
 const aSynth = pp.computeGlobalActivation({ packages: synthPkgs, packagePaths: synthLinks, retrievalPaths: synthPaths, profiles: [vollprofil] });
 check("existierendes DB-Personenpaket 'profil-tenant-alpha' wird fuer das Mandat aktiv",
   aSynth.packageStatus.find((p) => p.key === "profil-tenant-alpha").activation === "active");
-check("... und traegt den Personen-Abrufweg (146 = 145 Sachwege + 1 Personenweg)", aSynth.activePathCount === 146);
+check("... und traegt den Personen-Abrufweg (149 = 148 Sachwege + 1 Personenweg)", aSynth.activePathCount === 149);
 check("fremdes Mandat aktiviert das Personenpaket NICHT", (() => {
   const aFremd = pp.computeGlobalActivation({ packages: synthPkgs, packagePaths: synthLinks, retrievalPaths: synthPaths, profiles: [reinBT] });
   return aFremd.packageStatus.find((p) => p.key === "profil-tenant-alpha").activation !== "active";
