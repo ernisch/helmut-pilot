@@ -33,7 +33,7 @@ Neu: `lib/helmut/dip-volltext.js`
   (`crawler.fetchUrl`, Hostbindung `dserver.bundestag.de`, `binary`, Byte-Limit),
 * liest es mit dem vorhandenen, gehaerteten PDF-Leser
   (`lib/helmut/quellen-bundestag-termine-pdf.js`),
-* speichert **nur einen Auszug** (max. 1.200 Zeichen, ganze Saetze) im Feld
+* speichert **nur einen Auszug** (max. 3.000 Zeichen, ganze Saetze) im Feld
   `summary`; die amtlichen Angaben (Urheber/Ressort) bleiben davor erhalten,
 * ist **fail-open**: jeder Fehler laesst das Dokument unveraendert beim Titel.
 
@@ -46,9 +46,9 @@ Grenzen (bewusst eng, alles im Code):
 |---|---|
 | erlaubte URL | `https://dserver.bundestag.de/btd/...pdf`, kein Redirect |
 | Dateigroesse | 8 MB |
-| gelesene Seiten | 12 |
-| Rohtext | 240.000 Zeichen |
-| gespeicherter Auszug | 1.200 Zeichen |
+| gelesene Seiten | 20 |
+| Rohtext | 400.000 Zeichen |
+| gespeicherter Auszug | 3.000 Zeichen |
 | Dokumente je Auftrag | 12 |
 | Gesamtzeit | 20 s |
 
