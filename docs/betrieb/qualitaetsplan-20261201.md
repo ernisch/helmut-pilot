@@ -92,9 +92,11 @@ from public.knowledge_objects
 where created_at >= '2026-12-01 00:00:00+00'
 group by understanding_status;
 
--- 2) Entscheidungen inkl. Vorgänge ohne Merkmal
+-- 2) Entscheidungen inkl. Merkmalsverteilung
 select decision, count(*) as n, round(avg(score)) as schnitt, max(score) as max_score,
-       count(*) filter (where jsonb_array_length(coalesce(matched_features,'[]'::jsonb)) = 0) as ohne_merkmal
+       count(*) filter (where jsonb_array_length(coalesce(matched_features,'[]'::jsonb)) = 0) as merkmale_0,
+       count(*) filter (where jsonb_array_length(coalesce(matched_features,'[]'::jsonb)) = 1) as merkmale_1,
+       count(*) filter (where jsonb_array_length(coalesce(matched_features,'[]'::jsonb)) = 2) as merkmale_2
 from public.decisions
 where created_at >= '2026-12-01 00:00:00+00'
 group by decision order by n desc;
@@ -108,6 +110,12 @@ group by decision_level order by kos desc;
 -- 4) Rohdokumente des Tages
 select count(*) as dokumente from public.raw_documents
 where created_at >= '2026-12-01 00:00:00+00';
+
+-- 5) Zeitdruck-Verteilung
+select zeitdruck, count(*) as kos
+from public.knowledge_objects
+where created_at >= '2026-12-01 00:00:00+00' and understanding_status = 'complete'
+group by zeitdruck order by kos desc;
 ```
 
 **Einordnung (keine Vermutung als Fakt):** 83 % ohne Merkmal ist der Engpass, und er
@@ -120,7 +128,7 @@ nach dem Morgenlauf. Ob sie ausreichen, entscheidet die Nachher-Messung.
 
 ### Nachher-Messung (02.12.2026) — offen
 
-Offen bis zum Morgenlauf 05:15 UTC. Zu melden mit exakt den vier Abfragen oben;
+Offen bis zum Morgenlauf 05:15 UTC. Zu melden mit exakt den fünf Abfragen oben;
 zusätzlich die Zahl der Rohdokumente der drei Partei-Direktfeeds
 (`partei-cdu/spd/fdp-direkt-rss`) und der Vergleich derselben Abfragen mit
 `created_at >= '2026-11-30'` als Vortag.
