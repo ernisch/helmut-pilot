@@ -161,6 +161,23 @@ Artikel bleiben deshalb unversorgt. Der naechste Schritt waere ein eigenes GO:
 die neueste Verlagsfassung analysieren und die alte Fassung unveraendert im
 Archiv behalten.
 
+## Punkt 3: neueste Fassung gewinnt (Betreiberentscheidung 01.12.2026)
+
+Die 199 blockierten Artikel entstanden, weil eine neuere Verlagsfassung
+inhaltlich abwich und die alte Regel (24.11.) sie unversorgt liess. Neu:
+
+* Eine abweichende **neuere** Verlagsfassung wird analysiert; die zuerst
+  belegte Fassung bleibt unveraendert im Archiv (kein stilles Ueberschreiben).
+* Eine **aeltere** Nebenvariante bleibt ehrlich terminal gemeldet.
+* Ohne beidseitig parsebares Veroeffentlichungsdatum wird **nicht** analysiert
+  (fail-closed); bei gleichem Datum gilt "neueste" (analysieren).
+* Bei mehreren abweichenden Versionen derselben ID wird nur die juengste
+  eingereiht.
+
+Belege: `scripts/artikel-versionskonflikt-test.js` 15/15 (neuere Fassung, aeltere
+Nebenvariante, Dedup), konservative Offline-Regression 499/499. Unabhaengige
+Pruefung: PASS (Fail-closed-Fix und Testluecken eingebaut).
+
 ## Rückweg
 
 `HELMUT_BRIEFING_NUR_TEXT=off` schaltet M1 vollständig ab. M2 ist über
