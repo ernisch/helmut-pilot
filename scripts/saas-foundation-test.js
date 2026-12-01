@@ -208,7 +208,13 @@ async function catalogDecoupling() {
   const dIds = idset(dSrc);
   check("Katalog: Verteidigungsprofil bekommt 0 sozial-thematische Quellen", socialThemed(dSrc).length === 0, `themed=${JSON.stringify(themed(dSrc).map((s) => s.id))}`);
   check("Katalog: Verteidigungsprofil OHNE BMAS/DGB/Ausschuss-Arbeit-Soziales", !dIds.has("bmas") && !dIds.has("dgb") && !dIds.has("ausschuss-arbeit-soziales"));
-  check("Katalog: Verteidigungsprofil OHNE Partei-Fremdquellen (Die Linke)", themed(dSrc).filter((s) => s.party).length === 0);
+  // Seit 01.12.2026 traegt der CDU-Direktfeed always_on und ist damit im Katalog sichtbar.
+  // Die Zusage bleibt: KEINE fremde Partei — die eigene Partei ist keine "Fremdquelle".
+  const fremdPartei = (s) => s.party && !/cdu/i.test(String(s.party));
+  const parteiQuellen = themed(dSrc).filter((s) => s.party);
+  check("Katalog: Verteidigungsprofil OHNE Partei-Fremdquellen (nur eigene Partei CDU zulaessig)",
+    parteiQuellen.filter(fremdPartei).length === 0,
+    `partei=${JSON.stringify(parteiQuellen.map((s) => `${s.id}:${s.party}`))}`);
   check("Katalog: neutrale Basis vorhanden (Bundestag + Verteidigungsausschuss)", dIds.has("bundestag") && dSrc.some((s) => s.type === "committee"));
   check("Katalog: Medien bleibt eigene Quellen-Kategorie (neben offiziell)", dSrc.some((s) => s.category === "medien") && dSrc.some((s) => s.category === "offiziell"));
 
