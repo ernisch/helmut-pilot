@@ -43,6 +43,12 @@ function uhr(startMs = T0) {
 // Zwei Attrappen, exakt wie im Auftrag gefordert:
 //   ANBIETER_OK      — der primaere Anbieter antwortet
 //   ANBIETER_AUSFALL — der primaere Anbieter antwortet NICHT (alles andere unveraendert)
+//
+// Ein echter RSS-Artikel traegt ein Publikationsdatum. Ohne `published_at` gilt er
+// nach der Tagesrelevanz-Regel (Betreiberentscheidung 29.11.2026, lib/helmut/
+// artikel-tagesrelevanz.js) als `publikationsdatum-nicht-bestaetigt` und wird gar
+// nicht erst zur Verstehensarbeit eingereiht. Die Attrappe liefert deshalb das
+// belegte Datum ihres eigenen Zeitpunkts — sonst prueft 2.2 die falsche Frage.
 function abrufAttrappe({ ausgefallen = [] } = {}) {
   return async (quellen) => {
     const quelle = quellen[0] || {};
@@ -51,9 +57,10 @@ function abrufAttrappe({ ausgefallen = [] } = {}) {
     if (ausgefallen.includes(anbieter)) {
       return { results: [{ ok: false, error: `${anbieter}: keine Antwort` }], rawItems: [] };
     }
+    const publishedAt = new Date(T0).toISOString();
     return {
       results: [{ ok: true }],
-      rawItems: wege.map((w, i) => ({ url: `${w}#a${i}`, title: `T${i}`, sourceId: quelle.id }))
+      rawItems: wege.map((w, i) => ({ url: `${w}#a${i}`, title: `T${i}`, sourceId: quelle.id, published_at: publishedAt }))
     };
   };
 }

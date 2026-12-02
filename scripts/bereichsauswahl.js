@@ -105,6 +105,7 @@ const BEREICHE = {
       /^artikelkontext/i, /^bundestag-artikelstand/i, /^berlin-artikelstand/i, /^dip-/i,
       /^quellentitel/i, /^incident-crawl/i, /^globalabruf/i,
       /^globalphase/i, /^shadow-/i, /^vorgang/i, /^seed-drift/i, /^seed-restore/i,
+      /^anbieterausfall/i,
       /^abdeckungspruefung/i, /^betriebsabdeckung/i, /^cron-abdeckung/i, /^fach-parteiquellen/i, /^landesmodule-deutschland/i,
       /^sachsen-medienservice/i, /^parlamentsdaten-quellen/i, /^datenquellen-aktivierungsplan/i,
       /^neutrale-quellenzuordnung-plan/i]
