@@ -15,7 +15,7 @@ nacheinander, sondern vollständige Diagnose und dann jeder Fehler einzeln mit e
 Beleg. Diese Datei ist die Arbeitsvorlage.
 
 **Arbeitsstand 02.12.2026.** F1 ist **kein Fehler** (Aufträge existieren, nur später
-fällig). F9 ist **behoben** (siehe dort). F2 ist präzisiert. F10, F6 und F7 sind offen.
+fällig). F3 und F9 sind **behoben** (siehe dort). F2 ist präzisiert. F10, F6 und F7 sind offen.
 
 ## Heutiger Lauf (02.12., Stand 11:00 Berlin)
 
@@ -40,7 +40,7 @@ Aber: 230 Analysen scheiterten, davon **196 aus echten Gründen** (nicht gefilte
 |---|---|---|---|
 | F1 | **Kein Fehler — korrigiert am 02.12., 12:15.** Die drei Partei-Direktfeeds erzeugen sehr wohl Aufträge (`source_fetch`, erstellt 02.12. 01:00 Berlin). Sie sind nur gestaffelt fällig: CDU 12:01, SPD 15:58, FDP 21:15 Berlin. Die frühere Aussage „0 Aufträge" beruhte auf einem falschen Suchfeld (`payload.sourceId` statt `payload.quelle.id`). `linksfraktion` läuft (83 erledigte Aufträge, Neuzugang 07:30). | 3 wartende Aufträge, `attempts=0` | **widerlegt** |
 | F2 | Quellengesundheit: `retrieval_paths.last_success_at` ist bei allen 262 Wegen leer — **bewusst** (Architekturentscheidung in `source-failure.js`: `source_crawl_telemetry` ist die führende Wahrheit, kein Rückschreiben je Crawl). Der echte Mangel: `quality-watchdog.js` setzt `pathTelemetry: false` fest und nutzt die vorhandene Telemetrie nicht (84.482 Zeilen, aktuell). | 84.482 Telemetriezeilen ungenutzt | **echter Anzeigefehler** |
-| F3 | Die Statusanzeige zählt gewollt und echt zusammen. Am 02.12. sind **196 von 230** Fehlschlägen echt — die frühere Einordnung „überwiegend gewollt" gilt für den 7-Tage-Bestand, nicht für den heutigen Lauf. | 196 echt / 34 gewollt | **Anzeige-/Zählfehler** |
+| F3 | **Behoben am 02.12.** Ursache: `helmut_job_metrics` (die zentrale Kennzahlenfunktion für Betriebsstatus, Motor-Gesundheit, WhatsApp-Bot und Admin) zählte JEDE `fehlgeschlagen`-Zeile als Betriebsfehler — auch bewusst geschlossene (`nicht-mehr-relevant`, `nicht-aufgenommen: warteschlangen-obergrenze`) und belegt abgeschlossene Aufträge (`artikel-abseits`). Neu: `public.helmut_abschluss_klasse(text)` mit den Klassen `gewollt`/`abseits`/`fehler`; `endgueltig_fehler` zählt nur echte Fehler, die neuen Spalten `gewollt_geschlossen` und `abseits_geschlossen` weisen die übrigen getrennt aus. `fehlgeschlagen_gesamt` bleibt die rohe Bestandsgröße. Dieselben Regeln in `lib/helmut/quellen-abschluss.js`; Jobqueue- und Abgleichstest sichern JS und SQL gegeneinander ab. | 268 gemeldet, davon nur ein Teil echt | **behoben** |
 | F4 | 39 Analysen tragen „budget-nicht-verfuegbar seit 48/49 h", obwohl Budget frei ist (02.12.: 66 von 300 Aufrufen). | 39 | **echter Fehler, Herkunft offen** |
 | F5 | Durchsatz gegen Zufluss: 471 Analysen wartend, 470 davon nie versucht; heute 203 erledigt und 230 gescheitert bei ~190 neuen Rohdokumenten. | 471 / 203 / 230 | **Grenze, zu klären** |
 | F6 | Verstehen-Reservierungen mit `validierung-fehlgeschlagen`: 02.12. vier (01.12.: zwei). | 4 | **offen** |
@@ -96,11 +96,17 @@ select decision, count(*) as n, round(avg(score)) as schnitt, max(score) as max_
 from public.decisions where created_at >= date_trunc('day', now() at time zone 'UTC')
 group by decision order by n desc;
 
--- Fehlergründe heute
-select left(coalesce(last_error,'(leer)'), 80) as fehler, count(*) as n
+-- Fehlergründe heute — nach Abschlussart getrennt (F3, seit 02.12.2026).
+-- Roh gezaehlt wird jede `fehlgeschlagen`-Zeile; gewollte und abseits-Abschluesse
+-- sind keine Betriebsfehler. Fehlt die Funktion, ist die Migration nicht eingespielt.
+select public.helmut_abschluss_klasse(last_error) as klasse,
+       left(coalesce(last_error,'(leer)'), 80) as fehler, count(*) as n
 from public.helmut_jobs
 where status = 'fehlgeschlagen' and updated_at >= date_trunc('day', now() at time zone 'UTC')
-group by 1 order by n desc limit 15;
+group by 1, 2 order by klasse, n desc limit 25;
+
+-- Betriebskennzahlen: endgueltig_fehler = nur echte Fehler, gewollt/abseits getrennt.
+select * from public.helmut_job_metrics(1440);
 
 -- Instabile Rohstände (F9)
 select versionen, count(*) as dokumente from (
