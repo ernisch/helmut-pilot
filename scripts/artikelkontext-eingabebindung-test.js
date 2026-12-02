@@ -291,6 +291,14 @@ async function main() {
       assert.deepEqual(s.p.schritte, [], "Keine Reservierung, Modellattrappe oder Speicherung bei falscher Bindung");
     }
   });
+  await test("F15c: gebundene Altstaende (Form vor F9) bleiben gueltig", async () => {
+    const R = require("../lib/helmut/roh-quellenstaende"), doc = { ...fixture().cluster.documents[0], content_hash: null };
+    const alt = R.standHashMitRaw(doc), neu = R.standHash(doc);
+    assert.notEqual(alt, neu, "Fixture muss beide Formen unterscheiden");
+    assert.equal(R.normiereGebunden(doc, { [doc.id]: alt }).id, doc.id, "Altstand wird akzeptiert");
+    assert.equal(R.normiereGebunden(doc, { [doc.id]: neu }).id, doc.id, "Neustand bleibt gueltig");
+    assert.throws(() => R.normiereGebunden(doc, { [doc.id]: "f".repeat(64) }), /quellenstand-eingabe-abweichend/);
+  });
   await test("Singlepromptbytes aus main 6763dc8e werden nur um die neue Parteiauswahl ergaenzt", async () => {
     const f = fixture(), sha = s => crypto.createHash("sha256").update(s).digest("hex");
     const historischerPrompt = prompt => {
