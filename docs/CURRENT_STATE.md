@@ -1,5 +1,7 @@
 # CURRENT STATE — Helmut
 
+**02.12. Quellen-Diagnose (rein lesend).** Partei-Feeds aktiviert, aber ohne Abrufauftraege. Quellengesundheit nicht messbar; gewollte Abschluesse als Fehler gezaehlt. [Beleg und Fehlerliste](betrieb/quellen-diagnose-20261202.md)
+
 **01.12. Briefing nur auf Text.** 24 Ausschuss-Feeds, CDU/SPD/FDP, DIP-PDF bis 40 MB (5/9 404). Briefing/Lage filtern Titel-only (Radar behaelt, Fallback <8). Gate 74/74 Text, 0 ohne Quelle. Geliefert≠vollstaendig getrennt; Lueckenzustand: Chip "Stand unvollstaendig", Stand + Lage-Themen; neueste Fassung + Vorgangsbildung repariert. [Beleg](betrieb/briefing-nur-text-20261201.md) · [DIP](betrieb/dip-volltext-20261130.md)
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
@@ -28,13 +30,11 @@
 
 **25.11. Radar.** Lokaler Replay: 3 Fraktionskarten, je 1 belegte Wahlkreis- und Ausschusskarte. Originale ergänzen auch gefüllte Reiter, nach Publikationsdatum und ohne Duplikate. [Radar-Beleg](betrieb/radar-eigene-veroeffentlichungen-20261125.md)
 
-**Betrieb und Kosten.** Quellen alle 15 Minuten. Lage 06:45/06:55, Paket 07:10/07:20 Uhr Berlin. Grenzen 16 Originale und 1 USD Modellkosten pro UTC-Tag, 30 USD insgesamt. Einmalig 2 USD am 20.11. UTC live via [PR #1293](https://github.com/ernisch/helmut-pilot/pull/1293). Um 12:50 UTC 4 zusätzliche Analysen, 0,819931 USD Tageskosten, 0 offen. Vor Umstellung 4,282173 USD abgerechnet und 6,190173 USD gebunden.
+**Betrieb 20.11.** Quellen alle 15 Minuten; Lage 06:45/06:55, Paket 07:10/07:20 Berlin. Damals 16 Originale und 1 USD je UTC-Tag (heute: [Gelddeckel 29.11.](betrieb/gelddeckel-20261129.md)). 4,282173 USD abgerechnet, 6,190173 USD gebunden; einmalig 2 USD via [PR #1293](https://github.com/ernisch/helmut-pilot/pull/1293).
 
-**Verwaltungskosten 20.11.** [PR #1291](https://github.com/ernisch/helmut-pilot/pull/1291) auf `217a6142` live. Anzeige und Betriebsbuch beim lesenden Abgleich um 12:07 UTC bestätigt. 102 Tagesbuchungen über 0,790428 USD, 0 offen. Zuvor zeigte die Altstatistik 0 USD und 102 unbepreiste Aufrufe.
+**Verwaltung 20.11.** [PR #1291](https://github.com/ernisch/helmut-pilot/pull/1291) auf `217a6142` live, 102 Tagesbuchungen 0,790428 USD, 0 offen; Direktloeschung live. [Pruefbelege](betrieb/verwaltungsbelege-20261120.md)
 
-**Verwaltung 20.11.** [Prüfbelege](betrieb/verwaltungsbelege-20261120.md). Direktlöschung live.
-
-**Originalprobe 20.11.** Elf Adressen für fünf Pflichtwege. Der mit #1284 eingeführte Konfliktbeleg kennzeichnet den widersprüchlichen Stand bei Arbeit/Soziales. [Einzelbilanz](betrieb/quellen-originalbedarf-20261120.md)
+**Originalprobe 20.11.** Elf Adressen fuer fuenf Pflichtwege; Konfliktbeleg bei Arbeit/Soziales. [Einzelbilanz](betrieb/quellen-originalbedarf-20261120.md)
 
 **Erhaltene Betriebsbelege vom 17.–19.11.** [Damaliger Status mit Einzelwerten](https://github.com/ernisch/helmut-pilot/blob/bbd15da9/docs/CURRENT_STATE.md) · [Quellenbilanz](betrieb/quellen-abnahme-20261117.md) · [Briefingqualität](betrieb/briefing-qualitaet-20261117.md)
 
