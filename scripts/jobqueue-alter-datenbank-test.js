@@ -35,6 +35,8 @@ const BASIS = M("20260808_scalable_job_queue.sql");
 const BASIS_ROLLBACK = M("20260808_scalable_job_queue_rollback.sql");
 const ALTER = M("20260812_jobqueue_altersmessung.sql");
 const ALTER_ROLLBACK = M("20260812_jobqueue_altersmessung_rollback.sql");
+const KLASSEN = M("20261202140000_ko_abschlussklassen.sql");
+const KLASSEN_ROLLBACK = M("rollback_20261202140000_ko_abschlussklassen.sql");
 
 const PG = {
   host: process.env.HELMUT_TEST_PG_HOST || "",
@@ -232,6 +234,53 @@ function main() {
 
   psql(null, { datei: ALTER });
   check("5.4 Die Migration ist wiederholbar (idempotent)", true);
+
+  // ═══════════════════════════════════════════════════════════════════════════════════════
+  abschnitt("6 · Abschlussklassen (F3, 2026-12-02): gewollt ist kein Betriebsfehler");
+  psql(null, { datei: KLASSEN });
+  check("6.1 Die Klassifikationsfunktion existiert",
+    psql("select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace"
+      + " where n.nspname='public' and p.proname='helmut_abschluss_klasse'") === "1");
+  check("6.2 Die drei Klassen sind belegt",
+    psql("select public.helmut_abschluss_klasse('nicht-mehr-relevant: x') || ','"
+      + " || public.helmut_abschluss_klasse('artikel-abseits: y') || ','"
+      + " || public.helmut_abschluss_klasse('payload-ungueltig')") === "gewollt,abseits,fehler");
+  // Der erschoepfte Fehlauftrag aus Abschnitt 4 wurde in 4.6 geloescht — Abschnitt 6
+  // legt deshalb seinen EIGENEN Bestand an (einJob, deterministisch).
+  psql(`delete from public.helmut_jobs;
+        insert into public.helmut_jobs
+          (job_type, idempotency_key, freshness_window, payload, status, attempts, max_attempts,
+           last_error, finished_at)
+        values ('document_understanding', 'klassen-job', 'F1', '{}'::jsonb, 'fehlgeschlagen',
+                5, 5, null, now());`);
+  const echtFehler = messwerte("endgueltig_fehler")[0];
+  check("6.3 Ein echter Fehler zaehlt weiter", Number(echtFehler) === 1, echtFehler);
+  psql(`update public.helmut_jobs set last_error='nicht-mehr-relevant: altbestand'
+         where idempotency_key='klassen-job';`);
+  const [echtNach, gewolltNach] = messwerte("endgueltig_fehler, gewollt_geschlossen");
+  check("6.4 Ein gewollter Abschluss ist KEIN endgueltiger Fehler", Number(echtNach) === 0, echtNach);
+  check("6.5 …und wird getrennt ausgewiesen", Number(gewolltNach) === 1, gewolltNach);
+  check("6.6 Die rohe Bestandsgroesse bleibt unverfaelscht",
+    Number(messwerte("fehlgeschlagen_gesamt")[0]) === 1);
+  psql(`update public.helmut_jobs set last_error='artikel-abseits: mehrdeutig'
+         where idempotency_key='klassen-job';`);
+  const [echtAbseits, abseitsNach] = messwerte("endgueltig_fehler, abseits_geschlossen");
+  check("6.7 Ein abseits-Abschluss ist kein Fehler, aber sichtbar",
+    Number(echtAbseits) === 0 && Number(abseitsNach) === 1, `${echtAbseits}/${abseitsNach}`);
+  const rechteNeu = psql(`select count(*) from information_schema.role_routine_grants
+     where routine_name in ('helmut_abschluss_klasse','helmut_job_metrics')
+       and grantee in ('anon','authenticated','PUBLIC');`);
+  check("6.8 Keine Ausfuehrungsrechte fuer anon/authenticated/PUBLIC", rechteNeu === "0", rechteNeu);
+  psql(null, { datei: KLASSEN_ROLLBACK });
+  check("6.9 Der Rollback entfernt die Klassifikationsfunktion",
+    psql("select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace"
+      + " where n.nspname='public' and p.proname='helmut_abschluss_klasse'") === "0");
+  const nachKlassenRollback = psql(`select count(*)
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     join unnest(p.proargmodes, p.proargnames) as a(attmode, attname) on true
+    where n.nspname='public' and p.proname='helmut_job_metrics'
+      and a.attname = 'gewollt_geschlossen';`);
+  check("6.10 …und stellt die 17-Spalten-Fassung wieder her", nachKlassenRollback === "0", nachKlassenRollback);
 
   psql(null, { datei: ALTER_ROLLBACK });
   const nachRollback = psql(`select count(*)
