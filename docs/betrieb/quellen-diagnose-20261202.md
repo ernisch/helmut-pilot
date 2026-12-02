@@ -7,11 +7,15 @@ Alle Zahlen stammen aus rein lesenden Abfragen gegen Production (`knowledge_obje
 Personen oder Mandatsinhalte.
 
 **Messungen.** A: 02.12.2026 05:15 Berlin (vor dem Morgenlauf). B: 02.12.2026 11:00
-Berlin (nach dem Morgenlauf, Tag noch nicht beendet).
+Berlin (nach dem Morgenlauf, Tag noch nicht beendet). C: 02.12.2026 12:15 Berlin
+(Nachprüfung der Partei-Aufträge).
 
 **Arbeitsweise (Betreiberentscheidung 02.12.2026).** Nicht zwanzig Einzelfehler
 nacheinander, sondern vollständige Diagnose und dann jeder Fehler einzeln mit eigenem
 Beleg. Diese Datei ist die Arbeitsvorlage.
+
+**Arbeitsstand 02.12.2026.** F1 ist **kein Fehler** (Aufträge existieren, nur später
+fällig). F9 ist **behoben** (siehe dort). F2 ist präzisiert. F10, F6 und F7 sind offen.
 
 ## Heutiger Lauf (02.12., Stand 11:00 Berlin)
 
@@ -34,17 +38,18 @@ Aber: 230 Analysen scheiterten, davon **196 aus echten Gründen** (nicht gefilte
 
 | Nr. | Befund | Beleg | Art |
 |---|---|---|---|
-| F1 | Die drei Partei-Direktfeeds (`partei-cdu/spd/fdp-direkt-rss`) sind in `retrieval_paths` aktiv (healthy/always_on), erzeugen aber **keine** `source_fetch`-Aufträge und liefern 0 Dokumente. **Eingegrenzt:** `linksfraktion` läuft wieder (190 Dokumente, 4 heute, letzter Eingang 07:30) — der Fehler betrifft nur die drei neuen Feeds. | 0 Dokumente / 0 Aufträge | **echter Fehler** |
-| F2 | Quellengesundheit ist nicht messbar: `last_success_at` **und** `last_error` sind bei allen 262 nicht archivierten Wegen leer. Das Feld wird nicht gepflegt. | 0 von 262 | **echter Fehler** |
+| F1 | **Kein Fehler — korrigiert am 02.12., 12:15.** Die drei Partei-Direktfeeds erzeugen sehr wohl Aufträge (`source_fetch`, erstellt 02.12. 01:00 Berlin). Sie sind nur gestaffelt fällig: CDU 12:01, SPD 15:58, FDP 21:15 Berlin. Die frühere Aussage „0 Aufträge" beruhte auf einem falschen Suchfeld (`payload.sourceId` statt `payload.quelle.id`). `linksfraktion` läuft (83 erledigte Aufträge, Neuzugang 07:30). | 3 wartende Aufträge, `attempts=0` | **widerlegt** |
+| F2 | Quellengesundheit: `retrieval_paths.last_success_at` ist bei allen 262 Wegen leer — **bewusst** (Architekturentscheidung in `source-failure.js`: `source_crawl_telemetry` ist die führende Wahrheit, kein Rückschreiben je Crawl). Der echte Mangel: `quality-watchdog.js` setzt `pathTelemetry: false` fest und nutzt die vorhandene Telemetrie nicht (84.482 Zeilen, aktuell). | 84.482 Telemetriezeilen ungenutzt | **echter Anzeigefehler** |
 | F3 | Die Statusanzeige zählt gewollt und echt zusammen. Am 02.12. sind **196 von 230** Fehlschlägen echt — die frühere Einordnung „überwiegend gewollt" gilt für den 7-Tage-Bestand, nicht für den heutigen Lauf. | 196 echt / 34 gewollt | **Anzeige-/Zählfehler** |
 | F4 | 39 Analysen tragen „budget-nicht-verfuegbar seit 48/49 h", obwohl Budget frei ist (02.12.: 66 von 300 Aufrufen). | 39 | **echter Fehler, Herkunft offen** |
 | F5 | Durchsatz gegen Zufluss: 471 Analysen wartend, 470 davon nie versucht; heute 203 erledigt und 230 gescheitert bei ~190 neuen Rohdokumenten. | 471 / 203 / 230 | **Grenze, zu klären** |
 | F6 | Verstehen-Reservierungen mit `validierung-fehlgeschlagen`: 02.12. vier (01.12.: zwei). | 4 | **offen** |
 | F7 | 1 Vercel-Laufzeitfehler in 24 h (Fremdmeldung). Nicht belegt, weil ohne Vercel-Zugriff nicht prüfbar. | 1 | **ungeprüft** |
 | F8 | Ausgabequalität: 21 Entscheidungen, davon 16 ohne belegtes Merkmal (76 %), 1 „Sofort reagieren". Feldabdeckung siehe Nachher-Messung. | siehe unten | **Produktengpass** |
-| F9 | **Größter Einzelfehler heute:** 171 Analysen scheitern an `quellenstand-nicht-bestaetigt`. Belegter Mechanismus: Rohstände sind nicht stabil — 1.098 Dokumente haben 2 bis 13 Versionen (847× zwei, 185× drei, 41× vier, Rest mehr). Jeder neue Hash erzeugt einen Fassungskonflikt; ist die neue Fassung nicht belegbar die neueste tagesrelevante, wird fail-closed nicht analysiert. | 171 / 1.098 Mehrfachversionen | **echter Fehler** |
+| F9 | **Behoben am 02.12.** Ursache: `standHash` nahm `source_name` und die vollen `raw`-Metadaten auf. `retrievalPathId` wechselte bei 74 % der Mehrfachversionen, `sourcePriority` bei 42 %, `originalUrl` bei 21 % — derselbe Artikel galt als neue Fassung und landete im fail-closed Konflikt. Der Hash bildet jetzt nur Inhalt ab (id, url, canonical_url, title, summary, normalisiertes Datum, inhaltliche Belege). Fundweg und Priorität ändern den Stand nicht mehr. | 171 Analysen/Tag, 1.098 Mehrfachversionen | **behoben** |
 | F10 | Zwei weitere echte Verarbeitungsfehler: 16× `artikel-pruefung-fehlgeschlagen: skipped-failed`, 9× `quellenstand-metadatenabweichung`; dazu 21× `artikel-abseits: kein-bestaetigtes-artikelziel`. Ursachen nicht eingegrenzt. | 46 | **echter Fehler, offen** |
 | F11 | `mentioned_committees` ist heute bei **0 von 40** Vorgängen gesetzt (01.12.: 22 von 148). Bei kleiner Stichprobe auffällig; beobachten, ob systematisch. | 0 / 40 | **Beobachtung** |
+| F12 | **Neu 02.12.:** `scripts/anbieterausfall-test.js` ist auf `origin/main` rot (2.2): nach einem erfolgreichen Abruf entstehen in der Attrappe **0** Verstehensaufträge. Nicht in der CI-Auswahl; Ursache offen. | 0 Aufträge | **vorbestehender Fehler, offen** |
 
 ## Nachher-Messung (02.12. gegen 01.12.)
 

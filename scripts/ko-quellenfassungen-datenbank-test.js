@@ -30,6 +30,8 @@ async function main() {
   assert.equal(Number(psql("show server_version;", "postgres").split(".")[0]), 17);
   const migration = fs.readFileSync("supabase/migrations/20261127131039_ko_quellenfassungen.sql", "utf8");
   const rollback = fs.readFileSync("supabase/migrations/rollback_20261127131039_ko_quellenfassungen.sql", "utf8");
+  // F9 (02.12.2026): Stand-Hash bindet nur noch Inhalt; rueckwaertskompatibel zur Altform.
+  const migrationStandhash = fs.readFileSync("supabase/migrations/20261202120000_ko_quellenfassung_standhash_inhalt.sql", "utf8");
   let api, gateway, created = false, passed = 0;
   const only=process.argv.find(a=>a.startsWith("--only="))?.slice(7);
   if(only && !["Nachholung","Schreibvertrag"].includes(only))throw Error("Unbekannte native Testauswahl");
@@ -59,6 +61,7 @@ async function main() {
       where n.nspname='public' and c.relname in ('raw_documents','ko_document_links','knowledge_objects','helmut_store') order by c.relname;`);
     const oldRights = rights();
     psql(migration);
+    psql(migrationStandhash);
     await test("Migration ist datenneutral; RLS/Altberechtigungen bleiben gleich und neue Schnittstellen sind service-only/invoker", async () => {
       assert.equal(rights(), oldRights);
       assert.equal(psql("select has_table_privilege('service_role','public.helmut_ko_quellenfassungen','UPDATE,DELETE');"),"f");

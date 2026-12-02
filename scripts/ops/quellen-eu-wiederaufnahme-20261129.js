@@ -18,7 +18,7 @@ const { erzeugePlanungsrest } = require("../../lib/helmut/quellen-planungsrest")
 const { einzelArtikelAuftrag } = require("../../lib/helmut/scalable-pipeline");
 const ZIEL = Object.freeze({ tag: "2026-11-29", job: "f346fe50-dadb-4139-b68a-b78fd88cf4ea",
   raw: "rd-5448cf181993da0cf5365e22d8032fe8c9ca35a4794c849f7150525617dd61a7",
-  stand: "f5f2bf9ca0ab59c5adcbc341d5a9c4bc904ffd741842c8feae5b079e28e9f779",
+  stand: "2b53dbe2a9a7445240a3e47c5a6c1df5c1909a6f9d0c0c879efd51cf61a47dc3",
   vg: "vg-dieswöchigen-20261126-03af76", ticket: "6423f47f-f7e9-4a33-9774-48b84f795f03",
   operator: "5e666151d7046e87fdd0f319df7fca4e6c2414a6f7d5ff7bcc62d6c592eb2bd5",
   kostenvertrag: "8c98b2e18ee5dc21c73561bbf5bad2d8cb6c76f8ccd533b3153270bbd7d9a348",
