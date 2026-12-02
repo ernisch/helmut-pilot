@@ -49,11 +49,25 @@ function attrappe() {
   return { zeilen, request };
 }
 
+// Unabhaengige Nachbildung der Formel VOR F9: volles raw, rekursiv sortiert.
+const kanonisch = (value) => Array.isArray(value) ? value.map(kanonisch)
+  : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, kanonisch(value[k])])) : value;
+const altFormel = (row) => crypto.createHash("sha256").update(JSON.stringify([
+  row.id, row.url, row.canonical_url, row.title, row.summary ?? null,
+  row.published_at && Number.isFinite(Date.parse(row.published_at)) ? new Date(row.published_at).toISOString() : row.published_at ?? null,
+  row.source_name ?? null, kanonisch(row.raw ?? null)
+])).digest("hex");
+
 async function main() {
   const d = dokument();
   const neu = R.standHash(d);
-  const alt = R.standHashMitRaw(d);
+  const alt = altFormel(d);
+  // Regression 02.12.2026: F15 serialisierte raw OHNE `kanonisch`. Damit war die
+  // Altformel bei mehreren raw-Schluesseln nicht reproduzierbar -> 89 Artikel.
+  A.equal(R.standHashMitRaw(d), alt, "Altformel muss raw rekursiv sortiert hashen (wie vor F9)");
   A.notEqual(neu, alt, "Die beiden Formen sind fuer dieses Dokument verschieden (sonst prueft der Test nichts)");
+  const verschachtelt = { ...d, raw: { retrievalPathId: "weg-7", meta: { z: 1, a: { y: 2, b: 3 } } } };
+  A.equal(R.standHashMitRaw(verschachtelt), altFormel(verschachtelt), "Auch verschachtelte raw-Schluessel werden sortiert");
 
   // ── 1 · Alte Zeile unter ihrem alten Schluessel bleibt lesbar ──────────────────────────
   {
