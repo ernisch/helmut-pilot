@@ -16,9 +16,9 @@ const cls = klassifiziere(seed);
 // --- 1. Zeilenzahlen (Seed) ---
 check("4 neue Entitäten", seed.entities.length === 4);
 check("15 Herausgeber (MAZ und LR getrennt)", seed.publishers.length === 15);
-check("19 Abrufwege (LR als eigener Kandidat)", seed.retrievalPaths.length === 19);
-check("20 Paketzuordnungen", seed.packagePaths.length === 20);
-check("19 Ebenen + 20 Geografien (rbb für beide Länder)", seed.pathExpectedLevels.length === 19 && seed.pathExpectedGeographies.length === 20);
+check("22 Abrufwege (LR als eigener Kandidat)", seed.retrievalPaths.length === 22);
+check("23 Paketzuordnungen", seed.packagePaths.length === 23);
+check("22 Ebenen + 23 Geografien (rbb für beide Länder)", seed.pathExpectedLevels.length === 22 && seed.pathExpectedGeographies.length === 23);
 
 // --- 2. Technisch INAKTIV (hart im SQL) ---
 check("KEIN 'auto'/'always_on'/'healthy' im SQL", !/'auto'|'always_on'|'healthy'/.test(sql));
@@ -28,7 +28,8 @@ check("Seed-Selbstprüfung: 0 aktive Wege", seed.retrievalPaths.filter((p) => p.
 
 // --- 3. method-CHECK-konform (opendata_xml -> structured_download) ---
 check("kein 'opendata_xml' im SQL (gemappt)", !/'opendata_xml'/.test(sql));
-check("structured_download vorhanden (2x Open-Data)", (sql.match(/'structured_download'/g) || []).length === 2);
+check("structured_download nur noch 1x (Brandenburg Open-Data)", (sql.match(/'structured_download'/g) || []).length === 1);
+check("PARDOK-API: 4 Berliner Wege mit method 'api'", (sql.match(/'api', 'https:\/\/pardok\.parlament-berlin\.de\/api\/v1\//g) || []).length === 4);
 check("dbMethod: opendata_xml -> structured_download", dbMethod("opendata_xml") === "structured_download" && dbMethod("rss") === "rss" && dbMethod("googlenews_search") === "googlenews_search");
 const erlaubteMethoden = new Set(["rss", "api", "html", "googlenews_search", "structured_download"]);
 check("alle method-Werte DB-CHECK-konform", seed.retrievalPaths.every((p) => erlaubteMethoden.has(dbMethod(p.method))));
@@ -40,7 +41,7 @@ check("begin + commit + notify pgrst", /begin;/.test(sql) && /commit;/.test(sql)
 // --- 5. Klassifikation ---
 const byKat = cls.reduce((m, c) => { m[c.kategorie] = (m[c.kategorie] || 0) + 1; return m; }, {});
 check("12 Google-News-Suchkandidaten", byKat["Google-News-Ersatzweg"] === 12);
-check("2 direkte Primärquellen (Open-Data)", byKat["direkte Primärquelle"] === 2);
+check("5 direkte Primärquellen (4x PARDOK-API + 1x Brandenburg Open-Data)", byKat["direkte Primärquelle"] === 5);
 check("2 journalistische Quellen (Tagesspiegel/rbb24)", byKat["journalistische Quelle"] === 2);
 check("3 Partei-/Fraktionsquellen", byKat["Partei-/Fraktionsquelle (Eigeninteresse)"] === 3);
 

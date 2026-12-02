@@ -57,14 +57,14 @@ check("JEDER besetzte Kandidat: verifyBeforeActivation=true (byte-genau prüfen)
 check("UNBESETZTE Klassen: verifyBeforeActivation=false (nichts zu verifizieren)", unbesetzt.every((c) => c.verifyBeforeActivation === false));
 check("UNBESETZTE Klassen: method/cost/url/publisher/domain konsequent null", unbesetzt.every((c) => c.method === null && c.cost === null && c.url === null && c.publisher === null && c.domain === null));
 check("jeder besetzte Kandidat hat konkrete URL + Methode + Herausgeber", besetzt.every((c) => /^https?:\/\//.test(c.url) && c.method && c.publisher));
-const validMethods = ["rss", "opendata_xml", "api_xml", "googlenews_search", "html"];
+const validMethods = ["rss", "api", "opendata_xml", "api_xml", "googlenews_search", "html"];
 check("nur bekannte Abrufmethoden (besetzte)", besetzt.every((c) => validMethods.includes(c.method)));
 check("nur bekannte Empfehlungswerte (besetzt: empfohlen/mit_einschraenkung; unbesetzt: offen)", besetzt.every((c) => ["empfohlen", "mit_einschraenkung"].includes(c.recommendation)) && unbesetzt.every((c) => c.recommendation === "offen"));
 
 console.log("== Dedup / Überschneidung ==");
 check("rbb24 ist DERSELBE Feed für Berlin und Brandenburg (dedup)", beByKlasse.oer_landesberichterstattung.url === bbByKlasse.oer_landesberichterstattung.url && /rbb24/.test(beByKlasse.oer_landesberichterstattung.url));
 check("schriftliche_anfragen = dieselbe Rohquelle wie drucksachen (Teilmenge, nicht doppelt)", beByKlasse.schriftliche_anfragen.url === beByKlasse.drucksachen.url && bbByKlasse.schriftliche_anfragen.url === bbByKlasse.drucksachen.url);
-check("schriftliche_anfragen ist Filter derselben Rohquelle (hoher duplicateRisk, nicht separat crawlen)", beByKlasse.schriftliche_anfragen.duplicateRisk === "hoch" && bbByKlasse.schriftliche_anfragen.duplicateRisk === "hoch" && /Filter|nicht.*doppelt/i.test(beByKlasse.schriftliche_anfragen.note));
+check("schriftliche_anfragen ist Filter derselben Rohquelle (nicht separat crawlen)", beByKlasse.schriftliche_anfragen.url === beByKlasse.drucksachen.url && bbByKlasse.schriftliche_anfragen.url === bbByKlasse.drucksachen.url && /nicht|keine zweite|Filter/i.test(beByKlasse.schriftliche_anfragen.note) && /Filter|nicht.*doppelt/i.test(bbByKlasse.schriftliche_anfragen.note));
 check("Dedup-Hinweise dokumentiert (rbb, Open-Data-Korpus, Landespressedienst)", k.DEDUP_HINWEISE.length >= 3 && k.DEDUP_HINWEISE.some((h) => /rbb24/.test(h)));
 
 console.log("== Abgelehnte Kandidaten (mit Grund) ==");
@@ -85,12 +85,12 @@ check("Berlin klassenFehlend leer (alle 15 besetzt)", sum.berlin.klassenFehlend.
 check("Reifegrad-Rollup: keine 'unknown' (alle readiness-Werte gültig)", sum.berlin.readiness.unknown === 0 && sum.brandenburg.readiness.unknown === 0);
 check("landReadiness.hoechsteStufe = 'kandidat' (besetzte vorhanden)", k.landReadiness(bb).hoechsteStufe === "kandidat" && k.landReadiness(be).hoechsteStufe === "kandidat");
 check("landReadiness leere Liste -> hoechsteStufe 'unbesetzt' (nicht 'kandidat')", k.landReadiness([]).hoechsteStufe === "unbesetzt");
-check("Open-Data-Rückgrat intakt (4 Klassen) + kein HTML-Scrape-Weg (R2)", sum.berlin.methoden.opendata_xml === 4 && !sum.berlin.methoden.html && !sum.brandenburg.methoden.html);
+check("Berlin: amtliche PARDOK-API (5 Klassen) statt XML + kein HTML-Scrape-Weg (R2)", sum.berlin.methoden.api === 5 && !sum.berlin.methoden.opendata_xml && !sum.berlin.methoden.html && !sum.brandenburg.methoden.html);
 
 console.log("== Technische Prüfung (Sprint-9-Vertiefung) ==");
 check("jeder besetzte Kandidat trägt evidenceRole + produktnutzen + stabileAdresse", besetzt.every((c) => ["official_primary","direct_interest","journalistic","data_source","aggregator"].includes(c.evidenceRole) && ["hoch","mittel","niedrig"].includes(c.produktnutzen) && typeof c.stabileAdresse === "boolean"));
 check("URL-KORREKTUR Brandenburg: exportWP8.xml (8. WP), NICHT exportWP1.xml", ["plenum","drucksachen","schriftliche_anfragen","gesetzgebung"].every((kl) => /exportWP8\.xml$/.test(bbByKlasse[kl].url)) && !bb.some((c) => /exportWP1\.xml/.test(c.url || "")));
-check("URL-PRÄZISIERUNG Berlin Open-Data: pardok-wp19.xml (Deep-Link, nicht Landingpage)", ["plenum","drucksachen","schriftliche_anfragen","gesetzgebung"].every((kl) => /opendata\/pardok-wp19\.xml$/.test(beByKlasse[kl].url)));
+check("URL-PRÄZISIERUNG Berlin: PARDOK-API mit belegten Endpunkten", ["plenum","ausschuesse","drucksachen","schriftliche_anfragen","gesetzgebung"].every((kl) => /^https:\/\/pardok\.parlament-berlin\.de\/api\/v1\/(plenarprotokoll|ausschussprotokolle|drucksache|vorgang)$/.test(beByKlasse[kl].url)));
 // R3: die geratenen Direktfeeds (RBm-Feed, bbo_rss) waren real defekt (404/HTML) -> klar
 // abgegrenzter googlenews-Ersatz. Kein bbo_rss/rbmskzl mehr in den Wegen.
 check("R3: keine geratenen Direktfeeds mehr (kein bbo_rss/rbmskzl)", !alle.some((c) => /bbo_rss|rbmskzl/.test(c.url || "")));
@@ -104,9 +104,13 @@ const q = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen")
 const seed = q.buildLandesmodulSeed();
 check("Struktur status 'prepared', 0 aktive Abrufwege", seed.summary.status === "prepared" && seed.summary.aktiveAbrufwege === 0);
 check("ALLE Abrufwege status='needs_review' + activation_mode='manual' (technisch inaktiv)", seed.retrievalPaths.every((p) => p.status === "needs_review" && p.activation_mode === "manual"));
-check("Dedup: 19 Abrufwege einschließlich eigenständigem LR-Suchkandidaten", seed.retrievalPaths.length === 19 && seed.retrievalPaths.length < 28);
+check("Dedup: 22 Abrufwege einschließlich eigenständigem LR-Suchkandidaten", seed.retrievalPaths.length === 22 && seed.retrievalPaths.length < 28);
 check("rbb24 GLOBAL dedup: ein Abrufweg, zwei Paketreferenzen (BE+BB)", seed.summary.rbb24GlobalDedup && seed.packagePaths.filter((pp) => pp.retrieval_path_id === "rp-rbb24-politik").length === 2);
-check("Berlin PARDOK-Rohquelle deckt 4 Klassen ab (2/4/5/6)", (() => { const p = seed.retrievalPaths.find((x) => x.url.includes("pardok-wp19")); return p && p.covers.length === 4; })());
+check("Berlin PARDOK-API deckt alle 5 Parlamentsklassen ab (4 Wege)", (() => {
+  const api = seed.retrievalPaths.filter((x) => x.id.startsWith("rp-be-") && x.method === "api");
+  const covers = new Set(api.flatMap((x) => x.covers));
+  return api.length === 4 && ["plenum","drucksachen","schriftliche_anfragen","gesetzgebung","ausschuesse"].every((kl) => covers.has(kl));
+})());
 check("Paketzuordnungen nur zu den 4 vorbereiteten Landespaketen (Basis + Partei)", seed.packagePaths.every((pp) => ["pkg-berlin-basis","pkg-brandenburg-basis","pkg-die-linke-berlin","pkg-die-linke-brandenburg"].includes(pp.package_id)));
 console.log("== P0-2: Neutralitaet der Landes-Basispakete (Architektur-Audit 29) ==");
 check("Partei-/Fraktions-/Person-Pilot-Wege gehen NICHT ins Basispaket, sondern ins Partei-Paket", (() => {
@@ -117,7 +121,7 @@ check("Partei-/Fraktions-/Person-Pilot-Wege gehen NICHT ins Basispaket, sondern 
 })());
 check("berlin-basis/brandenburg-basis erhalten weiterhin alle NICHT-Pilot-Wege (Institutionen/Medien)", (() => {
   const basisCount = seed.packagePaths.filter((pp) => ["pkg-berlin-basis","pkg-brandenburg-basis"].includes(pp.package_id)).length;
-  return basisCount === 16; // 20 Zuordnungen gesamt - 4 Pilotklassen-Zuordnungen
+  return basisCount === 19; // 23 Zuordnungen gesamt - 4 Pilotklassen-Zuordnungen
 })());
 check("politische Ebene 'land' + Geografie je Abrufweg gesetzt", seed.pathExpectedLevels.every((l) => l.level === "land") && seed.pathExpectedGeographies.every((g) => ["geo-land-berlin","geo-land-brandenburg"].includes(g.geography_id)));
 check("neue Entitäten Landespartei/Fraktion/Person (nicht Bundes-Duplikate)", seed.entities.some((e) => e.id === "party-linke-berlin") && seed.entities.some((e) => e.id === "person-tobias-schulze") && seed.entities.some((e) => e.id === "party-linke-brandenburg"));

@@ -40,12 +40,16 @@ const WEG = Object.fromEntries(SEED.retrievalPaths.filter((p) => p.legacy_source
   .map((p) => [p.legacy_source_id, p]));
 const PUBLISHER = new Map(SEED.publishers.map((p) => [p.id, p]));
 
+// Die Gold-Fixtures sind WP19-XML (Berlin) bzw. exportWP8.xml (Brandenburg). Der heutige
+// Berliner Abrufweg ist die PARDOK-API; fuer den Herkunftsnachweis der Fixture-Dokumente
+// bleibt die dokumentierte WP19-Adresse massgeblich (keine Umetikettierung).
+const HISTORISCHE_QUELL_URL = { berlin: "https://www.parlament-berlin.de/opendata/pardok-wp19.xml" };
 function kontextFuer(land) {
   const p = WEG[land === "berlin" ? "be-plenum" : "bb-plenum"];
   const pub = PUBLISHER.get(p.publisher_id);
   return {
     sourceId: p.legacy_source_id, sourceName: pub ? pub.name : p.name, sourceType: "parliament",
-    publisherId: p.publisher_id, abrufwegId: p.id, quelleUrl: p.url, abgerufenAm: ABGERUFEN_AM
+    publisherId: p.publisher_id, abrufwegId: p.id, quelleUrl: HISTORISCHE_QUELL_URL[land] || p.url, abgerufenAm: ABGERUFEN_AM
   };
 }
 

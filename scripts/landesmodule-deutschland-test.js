@@ -93,11 +93,12 @@ assert.ok(LANDESQUELLEN_PRUEFBELEGE.some((receipt) => receipt.result === "fetch_
 assert.ok(!LANDESQUELLEN.some((source) => source.id === "be-landtag-regierung"), "Leerer Feed bleibt Lücke");
 
 const seed = buildLandesmodulSeed();
-const oldBerlin = seed.retrievalPaths.find((entry) => entry.legacy_source_id === "be-plenum");
-assert.ok(oldBerlin.url.endsWith("pardok-wp19.xml"));
-assert.equal(oldBerlin.wahlperiode, 19);
-assert.equal(oldBerlin.historical, true);
-assert.ok(LANDESQUELLEN.some((source) => source.id === oldBerlin.current_source_id && source.wahlperiode === 20));
+const bePlenum = seed.retrievalPaths.find((entry) => entry.legacy_source_id === "be-plenum");
+assert.ok(bePlenum.url.startsWith("https://pardok.parlament-berlin.de/api/v1/"), "Berliner Plenum zeigt auf die amtliche PARDOK-API");
+assert.equal(bePlenum.method, "api");
+assert.ok(!seed.retrievalPaths.some((entry) => /pardok-wp19\.xml$/.test(entry.url || "")),
+  "Der robots-gesperrte WP19-XML-Weg wird nicht mehr als Abrufweg vorbereitet (kein Umetikettieren von Dokumenten)");
+assert.ok(LANDESQUELLEN.some((source) => source.id === "be-landtag-pardok-wp20" && source.wahlperiode === 20));
 const bbParty = seed.packagePaths.filter((link) => link.retrieval_path_id === "rp-bb-partei_pilot");
 assert.deepEqual(bbParty.map((link) => link.package_id), ["pkg-die-linke-brandenburg"]);
 assert.ok(seed.publishers.some((publisher) => publisher.name === "Märkische Allgemeine (MAZ)"));

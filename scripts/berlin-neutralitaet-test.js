@@ -37,7 +37,7 @@ const seed = buildLandesmodulSeed();
   const code = N.pruefeBerlinNeutralitaet(N.codeBestand());
   check("1a Code-Abbild: berlin-basis ist neutral (0 Verstoesse)", code.neutral && code.verstoesse.length === 0,
     code.verstoesse.map((v) => v.weg).join(","));
-  check("1b Code-Abbild: alle 10 Berliner Paketzuordnungen sind eingestuft", code.geprueftePaketzuordnungen === 10);
+  check("1b Code-Abbild: alle 13 Berliner Paketzuordnungen sind eingestuft", code.geprueftePaketzuordnungen === 13);
   check("1c Keine Zuordnung bleibt 'unklar' (kein stilles Gruen)", code.unklar.length === 0, JSON.stringify(code.unklar));
 
   // Der Kern: dieselbe Funktion, angewandt auf den GEMESSENEN Datenbankbestand, muss den
@@ -171,9 +171,19 @@ const seed = buildLandesmodulSeed();
     a.eigenstaendig.length + a.mitabgedeckt.length + a.nichtGeliefert.length === 12);
 
   // Gegenprobe: mit dem ALTEN 6er-Set waren es 6 eigenstaendig + 2 mitabgedeckt — die Aussage
-  // "8 von 12 liefern" verdeckte also zwei nur formal erfuellte Klassen.
+  // "8 von 12 liefern" verdeckte also zwei nur formal erfuellte Klassen. Das Alt-Set wird als
+  // eigenes Fixture gefuehrt, damit die historische Aussage unabhaengig von der heutigen
+  // Seed-Aufteilung (eigene Ausschuss-API) belegt bleibt.
+  const ALT_SEED = { retrievalPaths: [
+    { id: "rp-be-landesparlament", covers: ["landesparlament", "ausschuesse"] },
+    { id: "rp-be-landesregierung", covers: ["landesregierung", "ministerien"] },
+    { id: "rp-be-staatskanzlei", covers: ["staatskanzlei"] },
+    { id: "rp-be-landesfraktionen", covers: ["landesfraktionen"] },
+    { id: "rp-be-regionale_leitmedien", covers: ["regionale_leitmedien"] },
+    { id: "rp-rbb24-politik", covers: ["oer_landesberichterstattung"] }
+  ] };
   const alt = N.klassenAbdeckung(["rp-be-landesparlament", "rp-be-landesregierung", "rp-be-staatskanzlei",
-    "rp-be-landesfraktionen", "rp-be-regionale_leitmedien", "rp-rbb24-politik"]);
+    "rp-be-landesfraktionen", "rp-be-regionale_leitmedien", "rp-rbb24-politik"], { seed: ALT_SEED });
   check("3m Gegenprobe Alt-Set: 8 'liefernde' Klassen waren real 6 eigenstaendig + 2 mitabgedeckt",
     alt.eigenstaendig.length === 6 && alt.mitabgedeckt.length === 2
     && gleich(alt.mitabgedeckt.slice().sort(), ["ausschuesse", "ministerien"]));
@@ -375,8 +385,8 @@ const seed = buildLandesmodulSeed();
   const rbText = fs.readFileSync(path.join(seedDir, "20260726_berlin_aktivierung_rollback.sql"), "utf8");
   const rbVollText = fs.readFileSync(path.join(seedDir, "20260726_berlin_aktivierung_rollback_vollstaendig.sql"), "utf8");
   const basisWegeAlle = B.berlinWegeAusSeed().map((w) => w.id).filter((id) => !B.UMHAENGUNG.wege.includes(id));
-  check("6o Rollback Stufe 1 setzt ALLE 7 Basispaket-Wege zurueck, nicht nur die 4 aktivierten",
-    basisWegeAlle.length === 7 && basisWegeAlle.every((id) => rbText.includes(`'${id}'`)),
+  check("6o Rollback Stufe 1 setzt ALLE 10 Basispaket-Wege zurueck, nicht nur die 4 aktivierten",
+    basisWegeAlle.length === 10 && basisWegeAlle.every((id) => rbText.includes(`'${id}'`)),
     basisWegeAlle.filter((id) => !rbText.includes(`'${id}'`)).join(","));
   check("6p Rollback Stufe 2 ebenso", basisWegeAlle.every((id) => rbVollText.includes(`'${id}'`)));
   check("6q Insbesondere die zwei veralteten Wege stehen im Rollback (Alt-Aktivierung faengt sich)",
