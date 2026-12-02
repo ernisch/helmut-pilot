@@ -36,6 +36,27 @@ Aber: 230 Analysen scheiterten, davon **196 aus echten Gründen** (nicht gefilte
 | `nicht-mehr-relevant` | 13 | gewollt |
 | RKI-RSS (URL als Fehlertext) | 1 | extern, abgefangen |
 
+## Lauf 02.12. (13:15 Berlin) — belastbare Verteilung aus der Warteschlange
+
+Erste echte Zahl nach der F3-Migration. Zeitraum: seit 00:00 UTC, aus `helmut_jobs`
+(ohne Rollenrechte auf die Kennzahlenfunktion; Klassifikation nach derselben Regel).
+
+| Klasse | Anzahl | Bedeutung |
+|---|---|---|
+| `artikel-eingangsfehler: quellenstand-nicht-bestaetigt` | 172 | **echter Fehler — Rückstand aus der Stunde vor dem F9-Deploy (02:00 Berlin)** |
+| `artikel-abseits: kein-bestaetigtes-artikelziel` | 45 | belegt abgeschlossen, Qualitätssignal (F10) |
+| `artikel-pruefung-fehlgeschlagen: skipped-failed` | 16 | **echter Fehler (F10)** |
+| `quellenstand-metadatenabweichung` | 11 | **echter Fehler (F10)** |
+| RKI-RSS + Quellenbindung | 2 | extern, abgefangen |
+
+Gesamtbestand (alle Tage): 5 185 `fehlgeschlagen` = 143 gewollt + 1 017 abseits
++ 2 321 echt. Die 869 `betriebskosten-profilbindung-abweichend` und 469
+`quellenbedarf-entfallen` stammen **allein aus dem 29.11.** (Tagesplan-Umstellung) und
+seitdem nicht wieder aufgetreten.
+
+**Wichtig zur Stundenverteilung:** In den Stunden 08–13 Berlin kam **kein**
+`quellenstand-nicht-bestaetigt` mehr. Der F9-Fix wirkt.
+
 ## Befunde
 
 | Nr. | Befund | Beleg | Art |
