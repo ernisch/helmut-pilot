@@ -126,12 +126,11 @@ Belege (`bt-fach-*` → Ausschuss/Ebene, Partei-Direktfeed → Partei) waren in 
 Lauf noch nicht wirksam — das Production-Deployment lief erst 22:47 Berliner Zeit,
 nach dem Morgenlauf. Ob sie ausreichen, entscheidet die Nachher-Messung.
 
-### Nachher-Messung (02.12.2026) — offen
+### Nachher-Messung (02.12.2026)
 
-Offen bis zum Morgenlauf 05:15 UTC. Zu melden mit exakt den fünf Abfragen oben;
-zusätzlich die Zahl der Rohdokumente der drei Partei-Direktfeeds
-(`partei-cdu/spd/fdp-direkt-rss`) und der Vergleich derselben Abfragen mit
-`created_at >= '2026-11-30'` als Vortag.
+Erhoben; Zahlen, Vergleich und Einordnung stehen in
+[Quellen-Diagnose 02.12.](quellen-diagnose-20261202.md#nachher-messung-0212-gegen-0112).
+Vorlaeufig, weil der Tag bei der Messung noch nicht beendet war.
 
 ## Drei Beweise für den Wert (Zielbild)
 

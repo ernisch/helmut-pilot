@@ -1,6 +1,6 @@
 # CURRENT STATE — Helmut
 
-**02.12. Quellen-Diagnose (rein lesend).** Partei-Feeds aktiviert, aber ohne Abrufauftraege. Quellengesundheit nicht messbar; gewollte Abschluesse als Fehler gezaehlt. [Beleg und Fehlerliste](betrieb/quellen-diagnose-20261202.md)
+**02.12. Quellen-Diagnose (rein lesend).** Partei-Feeds ohne Abrufauftraege; 171 Analysen am instabilen Rohstand; 196 von 230 Fehlern echt; Ebene bund 60->80 Prozent. [Beleg und Fehler F1-F11](betrieb/quellen-diagnose-20261202.md)
 
 **01.12. Briefing nur auf Text.** 24 Ausschuss-Feeds, CDU/SPD/FDP, DIP-PDF bis 40 MB (5/9 404). Briefing/Lage filtern Titel-only (Radar behaelt, Fallback <8). Gate 74/74 Text, 0 ohne Quelle. Geliefert≠vollstaendig getrennt; Lueckenzustand: Chip "Stand unvollstaendig", Stand + Lage-Themen; neueste Fassung + Vorgangsbildung repariert. [Beleg](betrieb/briefing-nur-text-20261201.md) · [DIP](betrieb/dip-volltext-20261130.md)
 
