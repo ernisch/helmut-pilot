@@ -813,5 +813,24 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     }), error => error.code === "DIP_TIME_BUDGET");
     assert.equal(freshRequests, 1);
   });
+  await test("F5: textlose Artikel werden sieben Tage nachgeschaut statt stuendlich", async () => {
+    const textlos = { ...D.toRawDocumentRow({ title: "Nur Ueberschrift", sourceName: "Testquelle", sourceType: "media",
+      url: "https://example.org/nur-titel", publishedAt: "2026-11-06T11:11:24Z" }), summary: "" };
+    assert.equal(require("../lib/helmut/quellen-auszug").brauchtInhalt(textlos), true, "Fixture muss textlos sein");
+    let vertagt = 0;
+    const r = await understanding(
+      { id: "textlos-job", payload: { dokumentIds: [textlos.id] }, createdAt: new Date(start).toISOString() },
+      deps({ ladeRohdokumente: async () => [textlos],
+        vorbereiteGespeicherteInhalte: async () => ({ ...result([textlos]),
+          befund: [{ id: textlos.id, status: "luecke", reason: "keine-artikelabsaetze" }] }),
+        zurueckstellen: async () => { vertagt++; return { verfuegbar: true, uebernommen: true }; },
+        eagerUnderstanding: async () => { throw Error("Modell ohne Text"); },
+        finish: async () => { throw Error("Kein Abschluss"); } }),
+      { auftragsDeadlineMs: start + 120000 });
+    assert.equal(r.zurueckgestellt, true);
+    assert.equal(r.grund, "artikeltext-fehlt");
+    assert.equal(r.wiederFaelligMs, start + 7 * 24 * 60 * 60 * 1000);
+    assert.equal(vertagt, 0, "Die Frist setzt der Aufrufer, nicht der Handler");
+  });
   console.log(`${count}/${count} Queue-Inhaltsversorgung PASS`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
