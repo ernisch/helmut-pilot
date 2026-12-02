@@ -18,8 +18,9 @@
 -- WAS DIESE MIGRATION TUT:
 --   1. Neue immutable Funktion `public.helmut_abschluss_klasse(text)` mit den
 --      drei Klassen `gewollt` / `abseits` / `fehler`. Sie ist die SQL-Seite
---      derselben Regeln wie `lib/helmut/quellen-abschluss.js`; ein Test vergleicht
---      beide Fassungen gegen dieselbe Textliste.
+--      derselben Regeln wie `lib/helmut/quellen-abschluss.js`; geprueft wird der
+--      Musterabgleich im JS-Test und die Semantik in
+--      scripts/jobqueue-alter-datenbank-test.js Abschnitt 6.
 --   2. Ersetzt `public.helmut_job_metrics(integer)` (DROP + CREATE, weil der
 --      Rueckgabetyp erweitert wird):
 --        * Die 14 bisherigen Spalten bleiben nach Name, Typ und Reihenfolge.
@@ -44,9 +45,9 @@ immutable
 set search_path = pg_catalog, pg_temp
 as $$
   select case
-    when coalesce(btrim(p_text), '') ~* '^(nicht-mehr-relevant(:|$)|nicht-aufgenommen: warteschlangen-obergrenze(:|$))'
+    when coalesce(btrim(p_text, E' \t\r\n'), '') ~* '^(nicht-mehr-relevant(:|$)|nicht-aufgenommen: warteschlangen-obergrenze(:|$))'
       then 'gewollt'
-    when coalesce(btrim(p_text), '') ~* '^artikel-abseits(:|$)'
+    when coalesce(btrim(p_text, E' \t\r\n'), '') ~* '^artikel-abseits(:|$)'
       then 'abseits'
     else 'fehler'
   end;
@@ -55,7 +56,8 @@ $$;
 comment on function public.helmut_abschluss_klasse(text) is
   'Abschlussart eines Warteschlangen-Auftrags aus last_error: gewollt (planmaessig '
   'entfallen), abseits (belegt abgeschlossen, Qualitaetssignal) oder fehler (echt). '
-  'Gleiche Regeln wie lib/helmut/quellen-abschluss.js — Divergenz bricht die CI.';
+  'Gleiche Regeln wie lib/helmut/quellen-abschluss.js; Musterabgleich und DB-Nachweis '
+  'sichern beide Fassungen gegeneinander ab.';
 
 drop function if exists public.helmut_job_metrics(integer);
 

@@ -1,9 +1,10 @@
 -- ROLLBACK zu 20261202140000_ko_abschlussklassen.sql
 -- ============================================================================
--- Stellt `public.helmut_job_metrics(integer)` byte-gleich in der Fassung aus
+-- Stellt `public.helmut_job_metrics(integer)` inhaltlich gleich in der Fassung aus
 -- 20260812_jobqueue_altersmessung.sql wieder her (17 Spalten, ohne
 -- Abschlussklassen) und entfernt die neue Hilfsfunktion
--- `public.helmut_abschluss_klasse(text)`.
+-- `public.helmut_abschluss_klasse(text)`. Spalten, Formeln und Funktionskommentar
+-- sind identisch; nur die Inline-Kommentare der Vorwaertsmigration fehlen.
 --
 -- FOLGE: `endgueltig_fehler` zaehlt wieder alle erschoepften Fehlschlaege,
 -- einschliesslich der bewusst geschlossenen Auftraege (Befund F3 kehrt zurueck).

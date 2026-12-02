@@ -245,18 +245,25 @@ function main() {
     psql("select public.helmut_abschluss_klasse('nicht-mehr-relevant: x') || ','"
       + " || public.helmut_abschluss_klasse('artikel-abseits: y') || ','"
       + " || public.helmut_abschluss_klasse('payload-ungueltig')") === "gewollt,abseits,fehler");
-  // Der erschoepfte Auftrag aus Abschnitt 4 traegt keinen Grund und gilt als echter Fehler.
+  // Der erschoepfte Fehlauftrag aus Abschnitt 4 wurde in 4.6 geloescht — Abschnitt 6
+  // legt deshalb seinen EIGENEN Bestand an (einJob, deterministisch).
+  psql(`delete from public.helmut_jobs;
+        insert into public.helmut_jobs
+          (job_type, idempotency_key, freshness_window, payload, status, attempts, max_attempts,
+           last_error, finished_at)
+        values ('document_understanding', 'klassen-job', 'F1', '{}'::jsonb, 'fehlgeschlagen',
+                5, 5, null, now());`);
   const echtFehler = messwerte("endgueltig_fehler")[0];
   check("6.3 Ein echter Fehler zaehlt weiter", Number(echtFehler) === 1, echtFehler);
   psql(`update public.helmut_jobs set last_error='nicht-mehr-relevant: altbestand'
-         where idempotency_key='wirklich-alt';`);
+         where idempotency_key='klassen-job';`);
   const [echtNach, gewolltNach] = messwerte("endgueltig_fehler, gewollt_geschlossen");
   check("6.4 Ein gewollter Abschluss ist KEIN endgueltiger Fehler", Number(echtNach) === 0, echtNach);
   check("6.5 …und wird getrennt ausgewiesen", Number(gewolltNach) === 1, gewolltNach);
   check("6.6 Die rohe Bestandsgroesse bleibt unverfaelscht",
     Number(messwerte("fehlgeschlagen_gesamt")[0]) === 1);
   psql(`update public.helmut_jobs set last_error='artikel-abseits: mehrdeutig'
-         where idempotency_key='wirklich-alt';`);
+         where idempotency_key='klassen-job';`);
   const [echtAbseits, abseitsNach] = messwerte("endgueltig_fehler, abseits_geschlossen");
   check("6.7 Ein abseits-Abschluss ist kein Fehler, aber sichtbar",
     Number(echtAbseits) === 0 && Number(abseitsNach) === 1, `${echtAbseits}/${abseitsNach}`);
