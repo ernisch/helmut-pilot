@@ -113,6 +113,43 @@ test("Cursor wird gefolgt, doppelte Kennungen werden nicht doppelt uebernommen",
     assert.strictEqual(rows.length, 2);
   }));
 
+test("ueberlieferter Wasserstand geht als Zeitfilter in die Adresse", mitSchluessel(async () => {
+  let adresse = "";
+  await C.crawlSource(QUELLE, {
+    pardokSeit: "2026-12-01",
+    fetchUrl: async (url) => {
+      adresse = url;
+      return { status: 200, finalUrl: url, body: JSON.stringify({ numFound: 1, cursor: "",
+        documents: [dokument("460810", "Integrationspolitik", "Text.")] }) };
+    }
+  });
+  assert.ok(adresse.includes("f.aktualisiert.start=2026-12-01"), adresse);
+}));
+
+test("ohne Wasserstand gilt ein kurzes Rueckblickfenster (7 Tage)", mitSchluessel(async () => {
+  let adresse = "";
+  await C.crawlSource(QUELLE, {
+    now: () => Date.parse("2026-12-10T12:00:00Z"),
+    fetchUrl: async (url) => {
+      adresse = url;
+      return { status: 200, finalUrl: url, body: JSON.stringify({ numFound: 1, cursor: "",
+        documents: [dokument("460810", "Integrationspolitik", "Text.")] }) };
+    }
+  });
+  assert.ok(adresse.includes("f.aktualisiert.start=2026-12-03"), adresse);
+}));
+
+test("ungueltiger Wasserstand bricht vor jedem Abruf ab", mitSchluessel(async () => {
+  let gerufen = false;
+  await assert.rejects(
+    () => C.crawlSource(QUELLE, {
+      pardokSeit: "01.12.2026",
+      fetchUrl: async () => { gerufen = true; return {}; }
+    }),
+    /berlin-pardok-api-seit-ungueltig/);
+  assert.strictEqual(gerufen, false);
+}));
+
 (async () => {
   let fehler = 0;
   for (const t of tests) {

@@ -110,8 +110,10 @@ sprengt ein einzelner Abruf die Annahmen aus `LAST_ANNAHMEN`.
   Volltext im Rohsatz auf **8.000 Zeichen** begrenzt (die Ausgabe kürzt ohnehin auf einen Auszug).
 - `crawler.js` `fetchUrlRoh`: Zusatz-Header nur für **`X-API-Key`** zugelassen; jeder andere
   Header bricht ab (kein allgemeiner Header-Durchgriff).
-- `scripts/berlin-pardok-dispatch-test.js` — **6/6** offline grün (Identität, Schlüsselpflicht,
-  Cursor, Fehlerseite, Dedup, Header-Übergabe).
+- `scripts/berlin-pardok-dispatch-test.js` — **9/9** offline grün (Identität, Schlüsselpflicht,
+  Cursor, Fehlerseite, Dedup, Header-Übergabe, Zeitfilter, Rückblickfenster, ungültiger Wasserstand).
+- **Inkrementell (Empfehlung der Behörde, 30.11.):** `f.aktualisiert.start` aus dem überlieferten
+  Wasserstand `deps.pardokSeit`; ohne Wasserstand ein **7-Tage-Fenster**; ungültiger Wert bricht ab.
 
 **Weiterhin gilt:** keine Katalogzeile nutzt den Weg, also **null Abrufe in Production**.
 
