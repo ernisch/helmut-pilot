@@ -15,9 +15,9 @@ nacheinander, sondern vollständige Diagnose und dann jeder Fehler einzeln mit e
 Beleg. Diese Datei ist die Arbeitsvorlage.
 
 **Arbeitsstand 02.12.2026.** F1 ist **kein Fehler** (Aufträge existieren, nur später
-fällig). F9 ist **behoben**. F3 ist **im Code und als Migration vorbereitet** — die
-Produktionswirkung ist erst nach dem Migrationseinsatz belegbar. F2 ist präzisiert.
-F10, F6 und F7 sind offen.
+fällig). F9 und F12 sind **behoben**. F3 ist **im Code und als Migration vorbereitet** —
+die Produktionswirkung ist erst nach dem Migrationseinsatz belegbar. F2 ist präzisiert.
+F10, F6, F7 und F13 sind offen.
 
 ## Heutiger Lauf (02.12., Stand 11:00 Berlin)
 
@@ -51,7 +51,8 @@ Aber: 230 Analysen scheiterten, davon **196 aus echten Gründen** (nicht gefilte
 | F9 | **Behoben am 02.12.** Ursache: `standHash` nahm `source_name` und die vollen `raw`-Metadaten auf. `retrievalPathId` wechselte bei 74 % der Mehrfachversionen, `sourcePriority` bei 42 %, `originalUrl` bei 21 % — derselbe Artikel galt als neue Fassung und landete im fail-closed Konflikt. Der Hash bildet jetzt nur Inhalt ab (id, url, canonical_url, title, summary, normalisiertes Datum, inhaltliche Belege). Fundweg und Priorität ändern den Stand nicht mehr. | 171 Analysen/Tag, 1.098 Mehrfachversionen | **behoben** |
 | F10 | Zwei weitere echte Verarbeitungsfehler: 16× `artikel-pruefung-fehlgeschlagen: skipped-failed`, 9× `quellenstand-metadatenabweichung`; dazu 21× `artikel-abseits: kein-bestaetigtes-artikelziel`. Ursachen nicht eingegrenzt. | 46 | **echter Fehler, offen** |
 | F11 | `mentioned_committees` ist heute bei **0 von 40** Vorgängen gesetzt (01.12.: 22 von 148). Bei kleiner Stichprobe auffällig; beobachten, ob systematisch. | 0 / 40 | **Beobachtung** |
-| F12 | **Neu 02.12.:** `scripts/anbieterausfall-test.js` ist auf `origin/main` rot (2.2): nach einem erfolgreichen Abruf entstehen in der Attrappe **0** Verstehensaufträge. Nicht in der CI-Auswahl; Ursache offen. | 0 Aufträge | **vorbestehender Fehler, offen** |
+| F12 | **Behoben am 02.12.** Die Attrappe lieferte Artikel ohne Publikationsdatum. Seit der Tagesrelevanz-Regel (29.11.) gelten sie als `publikationsdatum-nicht-bestaetigt` und wurden nie zur Verstehensarbeit eingereiht — der Test prüfte damit die falsche Frage. Die Attrappe trägt jetzt das belegte Datum ihres eigenen Zeitpunkts, und der Test ist in der Bereichsauswahl `quellen` registriert, damit er nicht wieder unbemerkt rot wird. | 17/17 | **behoben** |
+| F13 | **Neu 02.12.:** `scripts/bereichsauswahl-test.js` ist rot (A3, G1): `ERWARTETE_STANDARDANZAHL = 114`, tatsächlich 117. Die Standardmenge ist also um drei Einträge gewachsen, ohne dass der Pflegevertrag nachgezogen wurde. Nicht durch Anpassen der Erwartung „grün machen“ — die drei Einträge sind zu belegen. | 117 statt 114 | **offen** |
 
 ## Nachher-Messung (02.12. gegen 01.12.)
 
