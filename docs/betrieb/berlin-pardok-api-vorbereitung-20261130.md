@@ -1,8 +1,10 @@
-# Berlin Teil A: PARDOK-API statt gesperrter XML-Datei (Vorlage, 30.11.2026)
+# Berlin Teil A: PARDOK-API statt gesperrter XML-Datei (Vorbereitung, 30.11.2026)
 
-**Status: VORLAGE. Nichts umgesetzt, nichts aktiviert.** Grundlage:
+**Status: CODE VORBEREITET, NICHTS AKTIVIERT.** Grundlage:
 `berlin-quellenpruefung-20261130.md` (Abrufe 30.11.2026) und der API-Antrag
-`berlin-pardok-apikey-anfrage-20261130.md`.
+`berlin-pardok-apikey-anfrage-20261130.md`. Alle vier Wege stehen im Seed auf
+`status = needs_review` und `activation_mode = manual`; es gibt **keine Katalogzeile in der
+datenbank**, die die API aufruft. Ohne persönlichen Schlüssel startet kein Abruf.
 
 ## 1 · Ausgangslage (belegt)
 
@@ -125,3 +127,44 @@ sprengt ein einzelner Abruf die Annahmen aus `LAST_ANNAHMEN`.
 4. **Volltextgrenzen:** `f.volltext_anzeigen` liefert Text — Feldlänge je Dokument prüfen,
    bevor Speicher- und Kostenannahmen getroffen werden.
 5. **Ausschussprotokolle** lieferten im Test leeren Volltext (nur Metadaten) — getrennt belegen.
+   Klarstellung 30.11.2026: Das betrifft den Volltext einzelner Protokolle; der Endpunkt selbst
+   antwortet mit `numFound` 20.
+
+## 10 · Umsetzungsstand Vorbereitung (30.11.2026, weiterhin inaktiv)
+
+Die vier Pflichtklassen liegen jetzt als **vier eigene Abrufwege** vor (vorher ein
+`structured_download`-Weg mit vier `covers`):
+
+| Weg | Endpunkt | deckt |
+|---|---|---|
+| `rp-be-plenum` | `/api/v1/plenarprotokoll` | plenum |
+| `rp-be-drucksachen` | `/api/v1/drucksache` | drucksachen, schriftliche_anfragen |
+| `rp-be-gesetzgebung` | `/api/v1/vorgang` | gesetzgebung |
+| `rp-be-ausschuesse` | `/api/v1/ausschussprotokolle` | ausschuesse |
+
+Warum vier Wege: Jeder Endpunkt ist eine eigene Adresse; ein Weg darf nur eine URL tragen.
+`drucksachen` und `schriftliche_anfragen` teilen sich dieselbe Adresse und bleiben deshalb
+**ein** Weg mit zwei `covers` (keine Doppelzählung).
+
+Geändert und offline geprüft:
+
+- `landesmodule-kandidaten.js` — die vier Berliner Klassen zeigen auf die API.
+- `landesmodule-quellen.js` — `api` → Parser `pardok-api`.
+- `source-mode.js` — `istBerlinerPardokApiPath` / `berlinPardokApiSource`: nur diese vier IDs,
+  Methode `api` und eine Adresse aus der belegten PARDOK-Familie bekommen den Dispatch.
+  Zusätzlich: die Regel „`method = api` ist der DIP-Weg" nimmt die vier PARDOK-Wege aus.
+- `crawler.js` — der **Endpunkt kommt aus der Weg-Adresse**, nicht mehr fest aus `drucksache`
+  (sonst hätte jeder Weg Drucksachen abgerufen).
+- `berlin-aktivierung.js` — vier ehrliche `NICHT_AKTIVIERT`-Einträge (Grund:
+  `pardok-api-schluessel-fehlt`) und vier benannte Einschränkungen.
+- `berlin-neutralitaet.js` — Beleg vom 30.11.2026 je Weg (`numFound` 59/113/20; `/vorgang` ohne
+  eigenen Zählwert). Aktualität der jüngsten Dokumente **nicht** gemessen → `juengstesItemTage: null`.
+- Rollback-Seeds um die drei neuen IDs ergänzt.
+
+**Prüfung:** Offline-Suite **117/117 grün** (`scripts/lokal.js scripts/run-offline-tests.js`),
+PARDOK-Dispatch 9/9, Berlin-Neutralität 109/0, Berlin-Aktivierung 126/0, Mandatsgate 71/0,
+Staffelung 71/0, Landesmodul-Seed 22 Wege.
+
+**Was weiterhin fehlt (unverändert):** persönlicher Schlüssel, Rate-Limit-Auskunft,
+Änderungsankündigungen der API (BETA), Größe der Volltexte, Ausschuss-Volltexte.
+**Die DB-Zeilen** werden erst in einem eigenen, freigegebenen Schritt geändert.

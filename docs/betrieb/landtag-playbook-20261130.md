@@ -54,12 +54,13 @@ Vier Belege liegen in `docs/betrieb/`; **keine Quelle ist aktiviert, kein Katalo
 |---|---|
 | `brandenburg-quellenpruefung-20261130.md` | Brandenburg: parldok per robots gesperrt; nur Titel-Feeds; rbb24 nur nicht-kommerziell |
 | `berlin-quellenpruefung-20261130.md` | Berlin: PARDOK-**API** nutzbar (Volltext), Lizenz `dl-de/by-2-0` (gewerblich erlaubt); `berlin.de`-RSS mit `?page=1…6` + Pfadfilter `sen/`/`rbmskzl/` |
-| `berlin-pardok-api-vorbereitung-20261130.md` | Teil A (Parlamentsdaten über die API) — Vorlage, wartet auf eigenen Schlüssel |
+| `berlin-pardok-api-vorbereitung-20261130.md` | Teil A (Parlamentsdaten über die API) — **Code vorbereitet, nicht aktiviert**; vier Wege im Seed, alle `needs_review`/`manual` |
 | `berlin-lpd-feed-umstellung-20261130.md` | Teil B (Regierungspresse) — Vorlage, **geparkt** |
 
 **Offen:** Antrag auf eigenen API-Schlüssel bei `opendata@parlament-berlin.de` ist verschickt
-(Testschlüssel endet 31.12.2026). Getesteter, aber **inaktiver** Code liegt auf dem Branch
-`codex/berlin-lpd-feed-20261130`, nicht auf `main`.
+(Testschlüssel endet 31.12.2026). Getesteter, aber **inaktiver** Code liegt auf `main`
+(Teil A: `berlin-pardok-api.js`, Dispatch, inkrementeller Abruf) und auf dem Branch
+`codex/berlin-lpd-feed-20261130` (Teil B). Ohne Schlüssel startet kein Abruf.
 
 **Gesperrt bleiben:** `berlin.de` liefert heute 200 (das Playbook nennt 403 – nicht reproduzierbar),
 `parlamentsdokumentation.brandenburg.de` verbietet den Abruf per robots, `maz-online.de` antwortet 403.

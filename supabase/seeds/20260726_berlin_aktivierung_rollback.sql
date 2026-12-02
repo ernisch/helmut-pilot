@@ -19,7 +19,7 @@ begin;
 -- Setzt ALLE 7 Wege des Berliner Basispakets zurück, nicht nur das aktuelle
 -- Aktivierungsset — sonst bliebe ein von einer früheren Fassung aktivierter Weg stehen.
 update public.retrieval_paths set status = 'needs_review', activation_mode = 'manual'
-  where id in ('rp-be-landesfraktionen', 'rp-be-landesparlament', 'rp-be-landesregierung', 'rp-be-plenum', 'rp-be-regionale_leitmedien', 'rp-be-staatskanzlei', 'rp-rbb24-politik');
+  where id in ('rp-be-ausschuesse', 'rp-be-drucksachen', 'rp-be-gesetzgebung', 'rp-be-landesfraktionen', 'rp-be-landesparlament', 'rp-be-landesregierung', 'rp-be-plenum', 'rp-be-regionale_leitmedien', 'rp-be-staatskanzlei', 'rp-rbb24-politik');
 update public.source_packages set status = 'prepared' where key = 'berlin-basis';
 
 -- ---- NACHBEDINGUNGEN (Teilausführung bricht ab) ----
@@ -27,7 +27,7 @@ do $$
 declare ist int;
 begin
   select count(*) into ist from public.retrieval_paths
-   where id in ('rp-be-landesfraktionen', 'rp-be-landesparlament', 'rp-be-landesregierung', 'rp-be-plenum', 'rp-be-regionale_leitmedien', 'rp-be-staatskanzlei', 'rp-rbb24-politik')
+   where id in ('rp-be-ausschuesse', 'rp-be-drucksachen', 'rp-be-gesetzgebung', 'rp-be-landesfraktionen', 'rp-be-landesparlament', 'rp-be-landesregierung', 'rp-be-plenum', 'rp-be-regionale_leitmedien', 'rp-be-staatskanzlei', 'rp-rbb24-politik')
      and status = 'needs_review' and activation_mode = 'manual';
   if ist not in (7) then
     raise exception 'NACHBEDINGUNG VERLETZT: Es ist noch ein Weg des Basispakets aktiv (needs_review/manual ist: %, erlaubt: 7)', ist;

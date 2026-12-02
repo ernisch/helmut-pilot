@@ -281,7 +281,7 @@ function weiter() {
 // ══ 6) Wege technisch: URL/Domain/Query/Parser/Ebene/Geografie ═══════════════════════════════
 const wege = B.berlinWegeAusSeed();
 const aktivierte = wege.filter((w) => w.aktiviert);
-check("6a Plan kennt genau 10 Berliner Wege (7 Basis + 3 Partei)", wege.length === 10);
+check("6a Plan kennt genau 13 Berliner Wege (10 Basis + 3 Partei)", wege.length === 13);
 check("6b Jeder Weg ist entweder im Aktivierungsset oder hat einen benannten Nicht-Grund",
   wege.every((w) => w.aktiviert || w.nichtAktiviertGrund), wege.filter((w) => !w.aktiviert && !w.nichtAktiviertGrund).map((w) => w.id).join(","));
 check("6c Aktivierungsset = 4 Wege (von 6 auf 4 reduziert: 2 Wege bei der Neuverifikation 2026-07-26 veraltet)",
