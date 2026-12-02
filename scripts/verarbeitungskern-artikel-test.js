@@ -133,6 +133,12 @@ async function test(name, fn) {
     })); assert.equal(r.zurueckgestellt, true); assert.equal(r.ok, false);
     assert.equal((await P.HANDLER.document_understanding(job([docs[2].id]), deps())).ok, true);
   });
+  await test("F10: der sichere Validierungsgrund steht im dauerhaften Job-Fehler", async () => {
+    await assert.rejects(P.HANDLER.document_understanding(job([docs[0].id]), deps({
+      eagerUnderstanding: async () => ({ processed: 1, results: [{
+        status: "skipped-invalid", errors: ["quellenbeleg-parteien", "nicht-erlaubter-freitext:geheim"] }] })
+    })), /artikel-pruefung-fehlgeschlagen: skipped-invalid \[quellenbeleg-parteien\]/);
+  });
   await test("Fehlende verteilte Grenze verhindert Claim und direkten Queueverbrauch", async () => {
     let claims = 0; const r = await P.arbeite({ env, deps: { claim: async () => { claims++; } } });
     assert.equal(r.grund, "verteilte-klassengrenzen-erforderlich"); assert.equal(claims, 0);
