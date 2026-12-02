@@ -94,8 +94,9 @@ keinen. Der veröffentlichte Testschlüssel gilt bis 31.12.2026.
 
 ### Folgen für die Umsetzung
 
-- **Inkrementell abrufen:** `crawlBerlinPardokApi` holt derzeit die neuesten Seiten; vorgesehen
-  ist `f.aktualisiert.start` ab dem letzten erfolgreichen Lauf. Nachzuziehen.
+- **Inkrementell abrufen:** `crawlBerlinPardokApi` holt jetzt nur noch Neu-/Geändertes über
+  `f.aktualisiert.start` (überlieferter Wasserstand `deps.pardokSeit`; ohne ihn ein 7-Tage-Fenster;
+  ungültiger Wert bricht vor jedem Abruf ab). **Umgesetzt und geprüft.**
 - **Bearbeitung kennzeichnen:** Zusammenfassungen müssen zusätzlich zum Quellenvermerk als
   eigenständige Bearbeitung erkennbar sein.
 - **Doku-Wache:** ohne Vorankündigungsfristen muss die Open-Data-Seite regelmäßig geprüft werden.
