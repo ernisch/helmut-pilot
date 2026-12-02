@@ -271,6 +271,15 @@ async function main() {
         linkSet({...oldBound.helmutQuellenfassung,sha256:B.digest(data)}); await mustFail(); resetArchive();
       }
     });
+    await test("Leere inhaltliche Auswahl hat in JS und SQL denselben Stand (F14: SQL-NULL statt JSONB-null)", async () => {
+      // `old` traegt nur `raw.sourcePriority` — keine inhaltlichen raw-Felder. Genau dieser
+      // Fall brach die Bindung: SQL serialisierte ein JSONB-`null`, JS ein SQL-NULL.
+      // Geprueft wird ueber die echte Lesekette: Archivbeleg und aktueller Stand muessen
+      // fuer dieses Dokument zusammenpassen, sonst wirft `ladeRohdokumentStaende`.
+      assert.equal(typeof R.standHash(old), "string");
+      const loaded = await storage.ladeRohdokumentStaende([id], { [id]: R.standHash(current) });
+      assert.equal(loaded[0].id, id);
+    });
     await test("Fehlendes Archiv, unpaarige Bindung und fremde Pointerkennung haben keinen kanonischen Fallback", async () => {
       psql(`alter table public.helmut_store disable trigger all;
         delete from public.helmut_store where id=${literal(oldBound.helmutQuellenfassung.id)};
