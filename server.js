@@ -6811,14 +6811,17 @@ async function buildSourceArchitectureReport(mandateProfiles = []) {
     const profiles = Array.isArray(mandateProfiles) ? mandateProfiles : [];
     const activation = computeGlobalActivation({ packages: M.packages, packagePaths: M.packagePaths, retrievalPaths: M.retrievalPaths, profiles });
     // Beide Bestandsdaten-Reads PARALLEL (nicht sequenziell), je defensiv -> [] bei Fehler.
-    const [rawDocs, llmUsage] = await Promise.all([
+    // F2: die Abrufweg-Telemetrie kommt als dritte, rein lesende Quelle dazu. Ein Lesefehler
+    // fuehrt NICHT zu erfundenen Werten, sondern zu `pathTelemetry: false` (kein stilles Gruen).
+    const [rawDocs, llmUsage, telemetry] = await Promise.all([
       storageMod.listRawDocuments({ days: 30, limit: 800 }).then((r) => r || []).catch(() => []),
-      storageMod.getLlmUsage(null, 2000).then((r) => r || []).catch(() => [])
+      storageMod.getLlmUsage(null, 2000).then((r) => r || []).catch(() => []),
+      storageMod.listSourceCrawlTelemetry({ days: 7, limit: 12000 }).then((r) => r || null).catch(() => null)
     ]);
     const now = Date.now();
     const quality = qw.buildQualityReport({
       catalog: { retrievalPaths: M.retrievalPaths, packages: M.packages, packagePaths: M.packagePaths },
-      activation, rawDocs, koSourceLinks: [], dedupDocuments: [], profiles, llmUsage, signals: {}, now
+      activation, rawDocs, koSourceLinks: [], dedupDocuments: [], profiles, llmUsage, telemetry, signals: {}, now
     });
     const report = ar.buildSourceAdminReport({ catalog: M, activation, qualityReport: quality, now,
       newTablesMigrated: Boolean(installedRows), candidateReadiness: kandidaten.readinessByGeography() });

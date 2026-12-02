@@ -188,7 +188,7 @@ const report = q.buildQualityReport({
   activation, rawDocs, koSourceLinks, dedupDocuments, profiles: [bund, berlin], llmUsage, signals, now: NOW
 });
 check("Report enthaelt alle Bausteine", report.sourceMetrics && report.pathQuality.length > 0 && report.packageSupply.length > 0 && report.profileSupply.length === 2 && report.costs && report.watchdog && report.recommendations);
-check("Ehrlichkeit: pathTelemetry=false (last_success_at in Prod leer)", report.availability.pathTelemetry === false);
+check("Ehrlichkeit: ohne geladene Telemetrie pathTelemetry=false", report.availability.pathTelemetry === false);
 check("Ehrlichkeit: duplicates-Flag spiegelt Datenlage", report.availability.duplicates === true);
 check("Ehrlichkeit: documents/knowledgeObjects-Flags real", report.availability.documents === true && report.availability.knowledgeObjects === true);
 // Gegenprobe: leere Eingaben -> ALLE availability-Flags false (kein erfundener Wert) und die
@@ -197,6 +197,17 @@ const emptyReport = q.buildQualityReport({ catalog: { retrievalPaths: M.retrieva
 check("Ehrlichkeit: leere Eingaben -> availability-Flags alle false", emptyReport.availability.documents === false && emptyReport.availability.knowledgeObjects === false && emptyReport.availability.duplicates === false && emptyReport.availability.costAttribution === false);
 check("Ehrlichkeit: leere Dokumentdaten -> contentYield.available=false", emptyReport.pathQuality[0].contentYield.available === false);
 check("Ehrlichkeit: ohne Signale -> Frische-Achsen 'unbekannt' (nicht 'frisch')", emptyReport.watchdog.axes.find((a) => a.key === "crawl").status === "unbekannt");
+// F2 (02.12.2026): die vorhandene source_crawl_telemetry wird genutzt statt fest false.
+const telReport = q.buildQualityReport({
+  catalog: { retrievalPaths: M.retrievalPaths, packages: M.packages, packagePaths: M.packagePaths },
+  activation, rawDocs: [], koSourceLinks: [], dedupDocuments: [], profiles: [], llmUsage: [], signals: {},
+  telemetry: [{ source_id: "bundestag", created_at: new Date(NOW - 10 * 60 * 1000).toISOString(), status: "ok", error_code: null }],
+  now: NOW
+});
+check("F2: geladene Telemetrie -> availability.pathTelemetry=true", telReport.availability.pathTelemetry === true);
+check("F2: Telemetrie wird dem Abrufweg zugeordnet (letzter Erfolg belegt)", telReport.pathQuality.some((p) => p.legacy_source_id === "bundestag" && p.telemetry.available === true && typeof p.telemetry.lastSuccessAt === "string"));
+check("F2: ohne geladene Telemetrie bleibt der Wert ehrlich false", emptyReport.availability.pathTelemetry === false);
+check("F2: kein erfundener Zeitpunkt fuer Wege ohne Telemetrie", telReport.pathQuality.filter((p) => p.legacy_source_id !== "bundestag").every((p) => p.telemetry.available === false && p.telemetry.lastSuccessAt === null));
 check("echter Katalog: jeder Abrufweg bekommt eine Bewertung (keine Luecke)", report.pathQuality.length === M.retrievalPaths.length);
 check("P1-5: reparierte Pflichtquellen (bundestag/bundesregierung) nicht mehr defekt, sondern 'pruefen' (needs_review, noch keine Dokumente in diesem Fixture)", report.pathQuality.some((p) => p.legacy_source_id === "bundestag" && p.technicalHealth === "pruefen") && report.pathQuality.some((p) => p.legacy_source_id === "bundesregierung" && p.technicalHealth === "pruefen"));
 check("P1-5: keine Pflichtquelle mehr technicalHealth='defekt' (alle 6 vormals broken markierten Wege repariert)", !report.pathQuality.some((p) => p.technicalHealth === "defekt"));
