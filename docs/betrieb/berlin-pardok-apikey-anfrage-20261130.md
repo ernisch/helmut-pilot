@@ -73,18 +73,33 @@ bestätigt den Antrag und teilt mit, dass **nicht alle Fragen in ihre Zuständig
 Sie halten deshalb Rücksprache mit den zuständigen Fachbereichen und kündigen eine
 „zeitnahe" Rückmeldung **zu den Fragen und zu einem individuellen API-Schlüssel** an.
 
-**Was damit belegt ist:** Antrag ist angekommen und wird bearbeitet.
+**30.11.2026 — Zweite Mail: alle sechs Fragen beantwortet.** Wörtlich belegt:
 
-**Was noch NICHT belegt ist:**
-- kein individueller Schlüssel,
-- keine Antwort zu kommerzieller Nutzung im Abonnementprodukt,
-- keine Antwort zu Speicherdauer/Zwischenspeicherung, Quellenangabe, Abrufintervall oder
-  BETA-Änderungen.
+1. **Kommerzielle Nutzung:** „grundsätzlich zulässig" auf Grundlage von `dl-de/by-2-0`.
+   Zusammenfassungen sind erlaubt, wenn sie der wahrheitsgetreuen Information über das
+   parlamentarische Geschehen dienen, **als eigenständige Bearbeitungen erkennbar** sind und
+   eine Quellenangabe enthalten.
+2. **Speicherdauer:** keine konkrete zeitliche Begrenzung; lokale Speicherung und
+   **Zwischenspeicherung ausdrücklich empfohlen** (ressourcenschonend).
+3. **Quellenangabe:** nach den Nutzungsbedingungen, insbesondere **„Ergänzende Hinweise"
+   Seite 3** (Bereitsteller, Lizenzkürzel + Link, Datensatz-URI, Änderungshinweis).
+4. **Abrufintervall:** kein verbindliches; **nur Neu-/Geändertes abrufen**, Filter
+   `f.aktualisiert.start`.
+5. **BETA:** Änderungen werden in der Änderungshistorie der API-Dokumentation ausgewiesen;
+   **keine verbindlichen Vorankündigungsfristen**; regelmäßige Prüfung der Doku empfohlen.
+6. **Wahlperiode:** Wechsel erfordert **keine strukturelle Anpassung** der API.
 
-**Folge für die Arbeit:** Der veröffentlichte Testschlüssel gilt weiterhin bis 31.12.2026.
-Teil A (API-Leser) kann ohne eigenen Schlüssel gebaut und offline geprüft werden.
-Der Dauerbetrieb bleibt bis zur Antwort gesperrt — keine Aktivierung auf Basis einer
-Eingangsbestätigung.
+**Was weiterhin NICHT belegt ist:** ein individueller API-Schlüssel — die zweite Mail enthält
+keinen. Der veröffentlichte Testschlüssel gilt bis 31.12.2026.
+
+### Folgen für die Umsetzung
+
+- **Inkrementell abrufen:** `crawlBerlinPardokApi` holt derzeit die neuesten Seiten; vorgesehen
+  ist `f.aktualisiert.start` ab dem letzten erfolgreichen Lauf. Nachzuziehen.
+- **Bearbeitung kennzeichnen:** Zusammenfassungen müssen zusätzlich zum Quellenvermerk als
+  eigenständige Bearbeitung erkennbar sein.
+- **Doku-Wache:** ohne Vorankündigungsfristen muss die Open-Data-Seite regelmäßig geprüft werden.
+- **Schlüssel:** offen; bei ausbleibender Nachlieferung einmalig nachfassen.
 
 **Nächster Schritt:** Ende der zweiten Dezemberwoche nachfassen, falls keine Rückmeldung
 vorliegt. Bis dahin keine zweite Anfrage.
