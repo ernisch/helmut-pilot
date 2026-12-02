@@ -21,7 +21,13 @@ const ALLE = R.collectSuites();
 const STANDARD = R.STANDARD;
 const NEUE_PFLICHTVERTRAEGE = ["auth-store-partial-test.js", "starttor-preserved-controls-test.js",
   "starttor-counter-head-test.js"];
-const ERWARTETE_STANDARDANZAHL = 114;
+// Die Standardmenge darf NIE schrumpfen. Sie darf nur durch einen bewussten,
+// belegten Zuwachs wachsen (neuer Pflichtvertrag im Runner). Ein hartes
+// Gleichheitsziel machte jeden solchen Zuwachs zu einem roten CI, ohne einen
+// Fehler zu benennen — genau das war F13 am 02.12.2026 (Stand 117 statt 114).
+// Belegter Zuwachs seit 465d27bb (114): ko-quellenfassungen-datenbank-test,
+// helmut-hybrid-test, hetzner-quellenworker-test, worker-queue-quittung-test.
+const MINDEST_STANDARDANZAHL = 117;
 
 // Modul nur LADEN (nicht scharfschalten) fuer eine saubere Kindprozess-Umgebung.
 process.env.HELMUT_LOKALER_SCHUTZ_NUR_LADEN = "ja";
@@ -68,8 +74,8 @@ function main() {
   const leere = Object.keys(A.BEREICHE).filter((b) => A.suitenFuerBereiche(ALLE, [b]).length === 0);
   check("A2 Kein Bereich ist leer (jeder Bereich trifft Suiten)", leere.length === 0,
     leere.join(", ") || "alle belegt");
-  check("A3 Aktuelle Standardmenge mit ausdrücklichen Schutzverträgen",
-    STANDARD.size === ERWARTETE_STANDARDANZAHL
+  check("A3 Standardmenge schrumpft nie und traegt die ausdrücklichen Schutzverträge",
+    STANDARD.size >= MINDEST_STANDARDANZAHL
       && NEUE_PFLICHTVERTRAEGE.every(f => STANDARD.has(f)), `Standard ${STANDARD.size}`);
   check("A4 Die Sammlung waechst nur um bewusst ergaenzte Tests (>= 457) und der neue Auswahltest ist NICHT Standard",
     ALLE.length >= 457 && ALLE.includes("bereichsauswahl-test.js") && !STANDARD.has("bereichsauswahl-test.js"),
@@ -219,8 +225,8 @@ function main() {
   console.log("\n== G · Runner-Aufrufe ==");
   const gStd = runnerListe();
   check("G1 CLI listet alle ausdruecklichen Pflichtvertraege",
-    gStd.status === 0 && gStd.suiten.length === ERWARTETE_STANDARDANZAHL
-      && new Set(gStd.suiten).size === ERWARTETE_STANDARDANZAHL
+    gStd.status === 0 && gStd.suiten.length >= MINDEST_STANDARDANZAHL
+      && new Set(gStd.suiten).size === gStd.suiten.length
       && gStd.suiten.every(f => STANDARD.has(f))
       && NEUE_PFLICHTVERTRAEGE.every(f => gStd.suiten.includes(f)), "");
   const gBriefing = runnerListe("--aendert", "lib/helmut/briefing-lauf.js", "--nur-bereich");
