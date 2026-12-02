@@ -36,7 +36,10 @@ on conflict (id) do nothing;
 -- 3) Abrufwege (18) — INAKTIV: needs_review + manual
 insert into public.retrieval_paths (id, publisher_id, legacy_source_id, name, method, url, query, parser, priority, status, activation_mode, is_critical, max_items) values
   ('rp-be-landesparlament', 'publisher-parlament-berlin.de', 'be-landesparlament', 'Abgeordnetenhaus von Berlin — landesparlament', 'googlenews_search', 'https://news.google.com/rss/search?q=site:parlament-berlin.de&hl=de&gl=DE&ceid=DE:de', 'https://news.google.com/rss/search?q=site:parlament-berlin.de&hl=de&gl=DE&ceid=DE:de', 'googlenews-batchexecute', 60, 'needs_review', 'manual', true, 16),
-  ('rp-be-plenum', 'publisher-parlament-berlin.de', 'be-plenum', 'Abgeordnetenhaus von Berlin (PARDOK) — plenum', 'structured_download', 'https://www.parlament-berlin.de/opendata/pardok-wp19.xml', null, 'pardok-xml', 60, 'needs_review', 'manual', true, 16),
+  ('rp-be-plenum', 'publisher-parlament-berlin.de', 'be-plenum', 'Abgeordnetenhaus von Berlin (PARDOK) — plenum', 'api', 'https://pardok.parlament-berlin.de/api/v1/plenarprotokoll', null, 'pardok-api', 60, 'needs_review', 'manual', true, 16),
+  ('rp-be-ausschuesse', 'publisher-parlament-berlin.de', 'be-ausschuesse', 'Abgeordnetenhaus von Berlin (PARDOK) — ausschuesse', 'api', 'https://pardok.parlament-berlin.de/api/v1/ausschussprotokolle', null, 'pardok-api', 60, 'needs_review', 'manual', true, 16),
+  ('rp-be-drucksachen', 'publisher-parlament-berlin.de', 'be-drucksachen', 'Abgeordnetenhaus von Berlin (PARDOK) — drucksachen', 'api', 'https://pardok.parlament-berlin.de/api/v1/drucksache', null, 'pardok-api', 60, 'needs_review', 'manual', true, 16),
+  ('rp-be-gesetzgebung', 'publisher-parlament-berlin.de', 'be-gesetzgebung', 'Abgeordnetenhaus / Land Berlin (PARDOK) — gesetzgebung', 'api', 'https://pardok.parlament-berlin.de/api/v1/vorgang', null, 'pardok-api', 60, 'needs_review', 'manual', true, 16),
   ('rp-be-landesregierung', 'publisher-berlin.de', 'be-landesregierung', 'Land Berlin — Landespressedienst — landesregierung', 'googlenews_search', 'https://news.google.com/rss/search?q=Senat%20Berlin%20site:berlin.de&hl=de&gl=DE&ceid=DE:de', 'https://news.google.com/rss/search?q=Senat%20Berlin%20site:berlin.de&hl=de&gl=DE&ceid=DE:de', 'googlenews-batchexecute', 60, 'needs_review', 'manual', true, 16),
   ('rp-be-staatskanzlei', 'publisher-berlin.de', 'be-staatskanzlei', 'Senatskanzlei / Reg. Bürgermeister — staatskanzlei', 'googlenews_search', 'https://news.google.com/rss/search?q=Regierender%20B%C3%BCrgermeister%20Berlin%20Senatskanzlei&hl=de&gl=DE&ceid=DE:de', 'https://news.google.com/rss/search?q=Regierender%20B%C3%BCrgermeister%20Berlin%20Senatskanzlei&hl=de&gl=DE&ceid=DE:de', 'googlenews-batchexecute', 60, 'needs_review', 'manual', true, 16),
   ('rp-be-landesfraktionen', 'publisher-parlament-berlin.de', 'be-landesfraktionen', 'Fraktionen im Abgeordnetenhaus (CDU/SPD/Grüne/Linke/AfD) — landesfraktionen', 'googlenews_search', 'https://news.google.com/rss/search?q=%22Abgeordnetenhaus%20Berlin%22%20Fraktion&hl=de&gl=DE&ceid=DE:de', 'https://news.google.com/rss/search?q=%22Abgeordnetenhaus%20Berlin%22%20Fraktion&hl=de&gl=DE&ceid=DE:de', 'googlenews-batchexecute', 60, 'needs_review', 'manual', false, 16),
@@ -59,10 +62,13 @@ on conflict (id) do nothing;
 
 -- 4) Paket <-> Abrufweg (Landespakete berlin-basis/brandenburg-basis + Partei-Pakete die-linke-berlin/die-linke-brandenburg)
 delete from public.package_paths
- where retrieval_path_id in ('rp-be-landesparlament', 'rp-be-plenum', 'rp-be-landesregierung', 'rp-be-staatskanzlei', 'rp-be-landesfraktionen', 'rp-be-regionale_leitmedien', 'rp-rbb24-politik', 'rp-be-partei_pilot', 'rp-be-fraktion_pilot', 'rp-be-person_pilot', 'rp-bb-landesparlament', 'rp-bb-plenum', 'rp-bb-ausschuesse', 'rp-bb-landesregierung', 'rp-bb-ministerien', 'rp-bb-landesfraktionen', 'rp-bb-regionale_leitmedien', 'rp-bb-regionale-leitmedien-lr', 'rp-bb-partei_pilot')
+ where retrieval_path_id in ('rp-be-landesparlament', 'rp-be-plenum', 'rp-be-ausschuesse', 'rp-be-drucksachen', 'rp-be-gesetzgebung', 'rp-be-landesregierung', 'rp-be-staatskanzlei', 'rp-be-landesfraktionen', 'rp-be-regionale_leitmedien', 'rp-rbb24-politik', 'rp-be-partei_pilot', 'rp-be-fraktion_pilot', 'rp-be-person_pilot', 'rp-bb-landesparlament', 'rp-bb-plenum', 'rp-bb-ausschuesse', 'rp-bb-landesregierung', 'rp-bb-ministerien', 'rp-bb-landesfraktionen', 'rp-bb-regionale_leitmedien', 'rp-bb-regionale-leitmedien-lr', 'rp-bb-partei_pilot')
    and (package_id, retrieval_path_id) not in (
     ('pkg-berlin-basis', 'rp-be-landesparlament'),
     ('pkg-berlin-basis', 'rp-be-plenum'),
+    ('pkg-berlin-basis', 'rp-be-ausschuesse'),
+    ('pkg-berlin-basis', 'rp-be-drucksachen'),
+    ('pkg-berlin-basis', 'rp-be-gesetzgebung'),
     ('pkg-berlin-basis', 'rp-be-landesregierung'),
     ('pkg-berlin-basis', 'rp-be-staatskanzlei'),
     ('pkg-berlin-basis', 'rp-be-landesfraktionen'),
@@ -86,6 +92,9 @@ delete from public.package_paths
 insert into public.package_paths (package_id, retrieval_path_id) values
   ('pkg-berlin-basis', 'rp-be-landesparlament'),
   ('pkg-berlin-basis', 'rp-be-plenum'),
+  ('pkg-berlin-basis', 'rp-be-ausschuesse'),
+  ('pkg-berlin-basis', 'rp-be-drucksachen'),
+  ('pkg-berlin-basis', 'rp-be-gesetzgebung'),
   ('pkg-berlin-basis', 'rp-be-landesregierung'),
   ('pkg-berlin-basis', 'rp-be-staatskanzlei'),
   ('pkg-berlin-basis', 'rp-be-landesfraktionen'),
@@ -111,6 +120,9 @@ on conflict (package_id, retrieval_path_id) do nothing;
 insert into public.path_expected_levels (retrieval_path_id, level) values
   ('rp-be-landesparlament', 'land'),
   ('rp-be-plenum', 'land'),
+  ('rp-be-ausschuesse', 'land'),
+  ('rp-be-drucksachen', 'land'),
+  ('rp-be-gesetzgebung', 'land'),
   ('rp-be-landesregierung', 'land'),
   ('rp-be-staatskanzlei', 'land'),
   ('rp-be-landesfraktionen', 'land'),
@@ -135,6 +147,9 @@ on conflict (retrieval_path_id, level) do nothing;
 insert into public.path_expected_geographies (retrieval_path_id, geography_id) values
   ('rp-be-landesparlament', 'geo-land-berlin'),
   ('rp-be-plenum', 'geo-land-berlin'),
+  ('rp-be-ausschuesse', 'geo-land-berlin'),
+  ('rp-be-drucksachen', 'geo-land-berlin'),
+  ('rp-be-gesetzgebung', 'geo-land-berlin'),
   ('rp-be-landesregierung', 'geo-land-berlin'),
   ('rp-be-staatskanzlei', 'geo-land-berlin'),
   ('rp-be-landesfraktionen', 'geo-land-berlin'),
@@ -159,7 +174,7 @@ on conflict (retrieval_path_id, geography_id) do nothing;
 -- Integritaets-Selbstpruefung: 0 aktive BE/BB-Wege nach der Eintragung.
 -- (erwartet: 0 Zeilen)
 -- select id, status, activation_mode from public.retrieval_paths
---   where id in ('rp-be-landesparlament', 'rp-be-plenum', 'rp-be-landesregierung', 'rp-be-staatskanzlei', 'rp-be-landesfraktionen', 'rp-be-regionale_leitmedien', 'rp-rbb24-politik', 'rp-be-partei_pilot', 'rp-be-fraktion_pilot', 'rp-be-person_pilot', 'rp-bb-landesparlament', 'rp-bb-plenum', 'rp-bb-ausschuesse', 'rp-bb-landesregierung', 'rp-bb-ministerien', 'rp-bb-landesfraktionen', 'rp-bb-regionale_leitmedien', 'rp-bb-regionale-leitmedien-lr', 'rp-bb-partei_pilot')
+--   where id in ('rp-be-landesparlament', 'rp-be-plenum', 'rp-be-ausschuesse', 'rp-be-drucksachen', 'rp-be-gesetzgebung', 'rp-be-landesregierung', 'rp-be-staatskanzlei', 'rp-be-landesfraktionen', 'rp-be-regionale_leitmedien', 'rp-rbb24-politik', 'rp-be-partei_pilot', 'rp-be-fraktion_pilot', 'rp-be-person_pilot', 'rp-bb-landesparlament', 'rp-bb-plenum', 'rp-bb-ausschuesse', 'rp-bb-landesregierung', 'rp-bb-ministerien', 'rp-bb-landesfraktionen', 'rp-bb-regionale_leitmedien', 'rp-bb-regionale-leitmedien-lr', 'rp-bb-partei_pilot')
 --   and (status <> 'needs_review' or activation_mode <> 'manual');
 
 commit;

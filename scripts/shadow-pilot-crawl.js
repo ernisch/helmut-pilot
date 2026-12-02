@@ -150,6 +150,11 @@ function wegToItems(weg, probe) {
     const items = records.map((r) => normalizeRawItem({ title: r.title, content: r.title, url: r.url, publishedAt: r.publishedAt }, source)).filter(Boolean);
     return { status, items, befund: items.length ? "items" : "leer", note: `${items.length} Datensätze <${tag || "?"}> (SHADOW-Extraktor, KEIN Produktions-Ingest)` };
   }
+  if (weg.method === "api") {
+    // Die PARDOK-API wird vom Shadow-Pilot bewusst NICHT abgerufen: kein Schluessel, kein
+    // Produktionspfad. Ehrlicher Befund statt einer stillen Leerzeile.
+    return { status, items: [], befund: "api_nicht_im_shadow_pilot", note: "PARDOK-API wird hier nicht abgerufen (kein Schluessel, kein Produktionspfad)" };
+  }
   return { status, items: [], befund: "unbekannte_methode", note: `Methode ${weg.method}` };
 }
 

@@ -6,7 +6,7 @@
 -- Stoppt die Berliner Versorgung vollstaendig: alle Wege des Basispakets zurueck auf
 -- needs_review/manual, Paket zurueck auf 'prepared'. Block A bleibt bestehen.
 --
--- Berührte Abrufwege (retrieval_paths):       rp-be-landesfraktionen, rp-be-landesparlament, rp-be-landesregierung, rp-be-plenum, rp-be-regionale_leitmedien, rp-be-staatskanzlei, rp-rbb24-politik
+-- Berührte Abrufwege (retrieval_paths):       rp-be-ausschuesse, rp-be-drucksachen, rp-be-gesetzgebung, rp-be-landesfraktionen, rp-be-landesparlament, rp-be-landesregierung, rp-be-plenum, rp-be-regionale_leitmedien, rp-be-staatskanzlei, rp-rbb24-politik
 -- Berührte Paketzuordnung (package_paths):    keine
 -- Berührter Paketstatus (source_packages):    berlin-basis
 --
@@ -16,7 +16,7 @@
 begin;
 
 -- ---- MUTATION ----
--- Setzt ALLE 7 Wege des Berliner Basispakets zurück, nicht nur das aktuelle
+-- Setzt ALLE 10 Wege des Berliner Basispakets zurück, nicht nur das aktuelle
 -- Aktivierungsset — sonst bliebe ein von einer früheren Fassung aktivierter Weg stehen.
 update public.retrieval_paths set status = 'needs_review', activation_mode = 'manual'
   where id in ('rp-be-ausschuesse', 'rp-be-drucksachen', 'rp-be-gesetzgebung', 'rp-be-landesfraktionen', 'rp-be-landesparlament', 'rp-be-landesregierung', 'rp-be-plenum', 'rp-be-regionale_leitmedien', 'rp-be-staatskanzlei', 'rp-rbb24-politik');
@@ -29,8 +29,8 @@ begin
   select count(*) into ist from public.retrieval_paths
    where id in ('rp-be-ausschuesse', 'rp-be-drucksachen', 'rp-be-gesetzgebung', 'rp-be-landesfraktionen', 'rp-be-landesparlament', 'rp-be-landesregierung', 'rp-be-plenum', 'rp-be-regionale_leitmedien', 'rp-be-staatskanzlei', 'rp-rbb24-politik')
      and status = 'needs_review' and activation_mode = 'manual';
-  if ist not in (7) then
-    raise exception 'NACHBEDINGUNG VERLETZT: Es ist noch ein Weg des Basispakets aktiv (needs_review/manual ist: %, erlaubt: 7)', ist;
+  if ist not in (10) then
+    raise exception 'NACHBEDINGUNG VERLETZT: Es ist noch ein Weg des Basispakets aktiv (needs_review/manual ist: %, erlaubt: 10)', ist;
   end if;
 end $$;
 
