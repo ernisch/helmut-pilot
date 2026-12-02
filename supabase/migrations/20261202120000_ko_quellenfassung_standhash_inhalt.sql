@@ -15,6 +15,8 @@
 -- RUECKWAERTSKOMPATIBEL: Archivzeilen mit dem ALTEN Hash bleiben gueltig.
 -- Beide Formen werden geprueft; eine dritte, unbekannte Form wird weiterhin
 -- abgelehnt (Integritaetsschutz unveraendert).
+begin;
+
 create or replace function public.helmut_quellenfassung_dokument(roh_id text, archiv_id text, vollhash text, a jsonb)
 returns jsonb language plpgsql stable security invoker set search_path = pg_catalog, public as $$
 declare d jsonb := a->'dokument'; parts text[]; stand text; stand_alt text; datum text; inhaltliche_raw jsonb;
@@ -45,3 +47,5 @@ begin
     raise exception 'ko-quellenfassung-standhash-abweichend'; end if;
   return d;
 end $$;
+
+commit;

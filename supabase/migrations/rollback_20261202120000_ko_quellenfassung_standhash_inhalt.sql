@@ -2,6 +2,8 @@
 -- Stellt die Stand-Hash-Pruefung wieder auf die reine Altform (volle raw-Projektion) zurueck.
 -- ACHTUNG: Nach dem Rollback sind Rohstaende mit dem neuen inhaltlichen Hash nicht mehr
 -- lesbar. Nur anwenden, wenn der Code ebenfalls zurueckgerollt wird.
+begin;
+
 create or replace function public.helmut_quellenfassung_dokument(roh_id text, archiv_id text, vollhash text, a jsonb)
 returns jsonb language plpgsql stable security invoker set search_path = pg_catalog, public as $$
 declare d jsonb := a->'dokument'; parts text[]; stand text; datum text;
@@ -22,3 +24,5 @@ begin
   if stand is distinct from parts[3] then raise exception 'ko-quellenfassung-standhash-abweichend'; end if;
   return d;
 end $$;
+
+commit;
