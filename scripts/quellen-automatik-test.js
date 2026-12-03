@@ -183,7 +183,10 @@ async function main() {
     const w = welt(); w.fertig();
     w.fehlgeschlagen = [
       { id: "alt-relevanz", last_error: "nicht-mehr-relevant: altbestand-vor-tagesbetrieb-20261129" },
-      { id: "alt-obergrenze", last_error: "nicht-aufgenommen: warteschlangen-obergrenze" }
+      { id: "alt-obergrenze", last_error: "nicht-aufgenommen: warteschlangen-obergrenze" },
+      // Belegt abgeschlossen mit Qualitaetssignal (quellen-abschluss.js, Klasse `abseits`):
+      // kein Betriebsfehler, darf die Automatik nicht anhalten.
+      { id: "abseits", last_error: "artikel-abseits: kein-bestaetigtes-artikelziel" }
     ];
     assert.equal((await w.pruefe()).grund, "automatik-erledigt");
     const query = decodeURIComponent(w.reads.find(r => r.includes("status=eq.fehlgeschlagen")));
@@ -191,6 +194,7 @@ async function main() {
     assert.match(query, /or=\(last_error\.is\.null,and\(last_error\.not\.ilike\.nicht-mehr-relevant\*,/);
     assert.match(query, /last_error\.not\.ilike\.nicht-mehr-relevant\*/);
     assert.match(query, /last_error\.not\.ilike\.nicht-aufgenommen: warteschlangen-obergrenze/);
+    assert.match(query, /last_error\.not\.ilike\.artikel-abseits\*/);
     // Ein anderer `nicht-aufgenommen`-Grund ist KEIN bewusster Abschluss und blockiert.
     w.fehlgeschlagen = [{ id: "andere-ursache", last_error: "nicht-aufgenommen: andere-ursache" }];
     assert.equal((await w.pruefe()).grund, "automatik-startfehler");
