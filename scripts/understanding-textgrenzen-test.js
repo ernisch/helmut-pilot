@@ -90,7 +90,12 @@ async function test(name, fn) {
       const a = basis(); a[field] = [lang(200), "Eine Entscheidung ist noch offen."];
       A.deepEqual(assemble(a)[field], ["Eine Entscheidung ist noch offen."], field);
     }
-    const a = basis(); a.headline = lang(800); A.equal(assemble(a).headline, "");
+    const a = basis(); a.headline = lang(800);
+    // 03.12.2026: Ein zu langer Modellwert wird weiterhin NICHT gekappt. An seine
+    // Stelle tritt der belegte Quellentitel — kein abgeschnittener Praefix.
+    A.equal(assemble(a).headline, quelle.title);
+    // Ohne belegten Quellentitel bleibt der Wert ehrlich leer.
+    A.equal(U.assembleKnowledgeObject({ ...basis(), headline: lang(800) }, { documents: [{}] }, id).headline, "");
     for (const field of ["parteien", "mentioned_people"]) {
       a[field] = ["Unteilbare Bezeichnung ".repeat(20)]; A.deepEqual(assemble(a)[field], []);
     }

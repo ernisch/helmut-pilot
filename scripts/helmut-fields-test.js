@@ -78,6 +78,16 @@ check("assemble: fehlende action_items -> [] (kein Fallback)",
 check("assemble: KO ohne KI-Stabschef-Felder bleibt schema-valide",
   schema.validateKnowledgeObject(assembledEmpty).valid,
   JSON.stringify(schema.validateKnowledgeObject(assembledEmpty).errors));
+// 03.12.2026: Der interne Haupttitel darf nicht leer bleiben, wenn das Modell ihn
+// nicht liefert, obwohl der Quellentitel belegt vorliegt. Ein Modellwert hat Vorrang;
+// ohne Quellentitel bleibt der Wert ehrlich leer (kein Demo-Text).
+check("assemble: fehlender KI-Haupttitel -> belegter Quellentitel",
+  assembledEmpty.headline === "Testvorgang", assembledEmpty.headline);
+check("assemble: vorhandener KI-Haupttitel bleibt vorrangig",
+  understanding.assembleKnowledgeObject({ headline: "Eigener Vorgangstitel" }, cluster, "vg-test")
+    .headline === "Eigener Vorgangstitel");
+check("assemble: ohne Quellentitel bleibt headline leer (kein Demo-Text)",
+  understanding.assembleKnowledgeObject({ was_ist_passiert: "A" }, { documents: [{}] }, "vg-test").headline === "");
 
 const assembledFull = understanding.assembleKnowledgeObject({
   was_ist_passiert: "A", warum_wichtig: "B", wer_ist_betroffen: "C", handlungsempfehlung: "D",
