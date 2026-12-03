@@ -852,7 +852,10 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
         finish: async () => { throw Error("Kein Abschluss"); } }),
       { auftragsDeadlineMs: start + 120000 });
     assert.equal(r.zurueckgestellt, true);
-    assert.equal(r.grund, "artikelkontext-offen", "beschaffbarer Artikel darf nicht als Nur-Titel geparkt werden");
+    assert(r.grund.startsWith("artikelkontext-offen"),
+      "beschaffbarer Artikel darf nicht als Nur-Titel geparkt werden");
+    // Der belegte Befundgrund steht seit 03.12.2026 im Grund (hier: keine-artikelabsaetze).
+    assert.match(r.grund, /^artikelkontext-offen: keine-artikelabsaetze$/);
     assert.equal(r.wiederFaelligMs, undefined, "kein 7-Tage-Parken fuer beschaffbare Artikel");
   });
   await test("Video-Mediathek liefert keinen Artikel: Nur-Titel statt Abrufkreis", async () => {
