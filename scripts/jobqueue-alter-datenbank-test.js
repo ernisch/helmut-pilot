@@ -37,6 +37,8 @@ const ALTER = M("20260812_jobqueue_altersmessung.sql");
 const ALTER_ROLLBACK = M("20260812_jobqueue_altersmessung_rollback.sql");
 const KLASSEN = M("20261202140000_ko_abschlussklassen.sql");
 const KLASSEN_ROLLBACK = M("rollback_20261202140000_ko_abschlussklassen.sql");
+const TITEL = M("20261203120000_titel_only.sql");
+const TITEL_ROLLBACK = M("rollback_20261203120000_titel_only.sql");
 
 const PG = {
   host: process.env.HELMUT_TEST_PG_HOST || "",
@@ -281,6 +283,50 @@ function main() {
     where n.nspname='public' and p.proname='helmut_job_metrics'
       and a.attname = 'gewollt_geschlossen';`);
   check("6.10 …und stellt die 17-Spalten-Fassung wieder her", nachKlassenRollback === "0", nachKlassenRollback);
+
+  // ═══════════════════════════════════════════════════════════════════════════════════════
+  abschnitt("7 · Nur-Titel-Kategorie (03.12.2026): Radar-only ist kein Rueckstand");
+  psql(null, { datei: KLASSEN });                 // F3 als belegter Ausgangspunkt
+  psql(null, { datei: TITEL });
+  check("7.1 Die vier Klassen sind belegt",
+    psql("select public.helmut_abschluss_klasse('nicht-mehr-relevant: x') || ','"
+      + " || public.helmut_abschluss_klasse('titel-only: artikeltext-fehlt') || ','"
+      + " || public.helmut_abschluss_klasse('artikel-abseits: y') || ','"
+      + " || public.helmut_abschluss_klasse('payload-ungueltig')") === "gewollt,titel,abseits,fehler");
+  const spaltenTitel = psql(`select string_agg(a.attname, ',' order by a.attnum)
+     from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+     join unnest(p.proallargtypes, p.proargmodes, p.proargnames)
+          with ordinality as a(atttypid, attmode, attname, attnum) on true
+    where n.nspname='public' and p.proname='helmut_job_metrics' and a.attmode='t';`).split(",");
+  check("7.2 Die Vorfassung bleibt erhalten und nur_titel steht am Ende",
+    spaltenTitel.length === 20 && spaltenTitel[18] === "gewollt_geschlossen"
+      && spaltenTitel[19] === "nur_titel", spaltenTitel.join(","));
+  psql(`delete from public.helmut_jobs;
+        insert into public.helmut_jobs
+          (job_type, idempotency_key, freshness_window, last_error, status, due_at, first_due_at, created_at)
+        values ('document_understanding', 'titel-job', 'F1', 'titel-only: artikeltext-fehlt', 'wartend',
+                now() - interval '1 hour', now() - interval '1 hour', now()),
+               ('document_understanding', 'offen-job', 'F1', 'artikelkontext-offen', 'wartend',
+                now() - interval '1 hour', now() - interval '1 hour', now());`);
+  const [wartendOhneTitel, nurTitelZahl] = messwerte("wartend, nur_titel");
+  check("7.3 wartend zaehlt Nur-Titel nicht als offene Arbeit", Number(wartendOhneTitel) === 1, wartendOhneTitel);
+  check("7.4 nur_titel weist den geparkten Artikel sichtbar aus", Number(nurTitelZahl) === 1, nurTitelZahl);
+  psql(`update public.helmut_jobs set status='fehlgeschlagen', attempts=5, max_attempts=5, finished_at=now()
+         where idempotency_key='titel-job';`);
+  check("7.5 Nur-Titel ist kein endgueltiger Fehler",
+    Number(messwerte("endgueltig_fehler")[0]) === 0, messwerte("endgueltig_fehler")[0]);
+  check("7.6 die rohe Bestandsgroesse bleibt unverfaelscht",
+    Number(messwerte("fehlgeschlagen_gesamt")[0]) === 1);
+  psql(null, { datei: TITEL_ROLLBACK });
+  const nurTitelNach = psql(`select count(*)
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     join unnest(p.proargmodes, p.proargnames) as a(attmode, attname) on true
+    where n.nspname='public' and p.proname='helmut_job_metrics' and a.attname = 'nur_titel';`);
+  check("7.7 Der Rollback entfernt nur_titel", nurTitelNach === "0", nurTitelNach);
+  check("7.8 …und stellt die F3-Klassen wieder her",
+    psql("select public.helmut_abschluss_klasse('titel-only: x')") === "fehler");
+  psql(null, { datei: KLASSEN_ROLLBACK });        // Zustand wie vor Abschnitt 7
 
   psql(null, { datei: ALTER_ROLLBACK });
   const nachRollback = psql(`select count(*)

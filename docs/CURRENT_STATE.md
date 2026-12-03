@@ -1,5 +1,7 @@
 # CURRENT STATE — Helmut
 
+**03.12. Nur-Titel-Kategorie.** Vier zentrale Artikel-Kategorien: vollstaendig, Nur Titel, Textbeschaffung offen, technischer Fehler. Textlose Artikel ohne Beschaffungsweg zaehlen nicht mehr als Rueckstand: vierte Abschlussklasse `titel`, eigene Kennzahl `nur_titel`, Laufbilanz getrennt. Lesbare Artikel (z. B. Bundestag mit freigegebenem Host) bleiben "Textbeschaffung offen" im kurzen Takt. Migration `20261203120000_titel_only.sql` (+ Rollback).
+
 **02.12. Quellen-Diagnose, F9-Fix, F3-Migration.** Artikel-Identitaet haengt nicht mehr am Abrufweg (171/Tag); Fehleranzeige trennt gewollte Abschluesse nach Migrationseinsatz. Offen: F6, F7, F10. [Beleg](betrieb/quellen-diagnose-20261202.md)
 
 **01.12. Briefing nur auf Text.** 24 Ausschuss-Feeds, CDU/SPD/FDP, DIP-PDF bis 40 MB (5/9 404). Briefing/Lage filtern Titel-only (Radar behaelt, Fallback <8). Gate 74/74 Text, 0 ohne Quelle. Geliefert≠vollstaendig getrennt; Lueckenzustand: Chip "Stand unvollstaendig", Stand + Lage-Themen; neueste Fassung + Vorgangsbildung repariert. [Beleg](betrieb/briefing-nur-text-20261201.md) · [DIP](betrieb/dip-volltext-20261130.md)
