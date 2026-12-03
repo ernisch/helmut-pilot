@@ -128,6 +128,32 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       assert.equal(r.ok, false); assert.equal(r.zurueckgestellt, true);
     }
   });
+  await test("Zurueckstellung nennt den belegten Befundgrund statt nur artikelkontext-offen", async () => {
+    const begruendet = await understanding(job, deps({
+      vorbereiteGespeicherteInhalte: async () => ({ dokumente: [],
+        befund: docs.map(d => ({ id: d.id, status: "nicht-ausgewaehlt", reason: "kein-vorlaeufiger-bezug" })),
+        artikelkontextVersorgung: Object.assign(async () => ({ angefordert: false }), { nurBestand: true }) }),
+      eagerUnderstanding: async () => assert.fail("ohne Text kein Modell") }), { auftragsDeadlineMs: start + 120000 });
+    assert.equal(begruendet.zurueckgestellt, true);
+    assert.equal(begruendet.grund, "artikelkontext-offen: kein-vorlaeufiger-bezug");
+    const ohneBefund = await understanding(job, deps({
+      vorbereiteGespeicherteInhalte: async () => ({ dokumente: [], befund: [],
+        artikelkontextVersorgung: Object.assign(async () => ({ angefordert: false }), { nurBestand: true }) }),
+      eagerUnderstanding: async () => assert.fail("ohne Text kein Modell") }), { auftragsDeadlineMs: start + 120000 });
+    assert.equal(ohneBefund.grund, "artikelkontext-offen: befund-ohne-grund");
+  });
+  await test("Spaeter Artikelausgang nennt seinen Ergebnisgrund statt nur artikel-verarbeitung-offen", async () => {
+    const r = await understanding(job, deps({
+      vorbereiteGespeicherteInhalte: async () => ({ dokumente: docs,
+        befund: docs.map(d => ({ id: d.id, status: "belegt" })),
+        artikelkontextVersorgung: Object.assign(async () => ({ angefordert: false }), { nurBestand: true }) }),
+      eagerUnderstanding: async () => ({ skipped: true, reason: "artikel-verarbeitung-offen",
+        processed: docs.length, counts: { "skipped-store": docs.length },
+        results: docs.map(() => ({ status: "skipped-store", reason: "quellenverknuepfung-nicht-bestaetigt" })) }) }),
+    { auftragsDeadlineMs: start + 120000 });
+    assert.equal(r.zurueckgestellt, true);
+    assert.equal(r.grund, "verstehen-uebersprungen: artikel-verarbeitung-offen: quellenverknuepfung-nicht-bestaetigt");
+  });
   await test("Negativer Beleg bleibt offen; wiederholter Bestand startet kein Modell", async () => {
     let bestaende = 0, callbacks = 0;
     const d = deps({ vorbereiteGespeicherteInhalte: async () => { bestaende++; return {
