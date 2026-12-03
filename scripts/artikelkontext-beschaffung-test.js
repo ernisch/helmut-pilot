@@ -10,6 +10,22 @@ const doc = { id: "rd-synthetisch", title: "Bahnkonferenz: Neue Strecken nach Ne
   url: "https://example.org/politik/bahnkonferenz", canonical_url: "https://example.org/politik/bahnkonferenz",
   published_at: "2026-09-14T12:00:00Z", source_name: "Beispielmedium" };
 const text = "Die Bahnkonferenz endete mit einer Erklaerung. Neue Strecken nach Neustadt sollen gemeinsam geplant werden.";
+// Synthetische Text-PDF (wie dip-volltext-test), kein echter Inhalt, kein Netz.
+function textPdf(inhalt) {
+  const saetze = [];
+  for (let i = 0; i < inhalt.length; i += 70) saetze.push(inhalt.slice(i, i + 70));
+  const stream = `BT /F1 12 Tf 50 780 Td ${saetze.map((s, i) => `${i ? "0 -18 Td " : ""}(${s.replace(/[()\\]/g, " ")}) Tj`).join(" ")} ET`;
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
+  let out = "%PDF-1.4\n"; const offsets = [0];
+  objects.forEach((o, i) => { offsets.push(Buffer.byteLength(out)); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = Buffer.byteLength(out);
+  out += "xref\n0 6\n0000000000 65535 f \n";
+  out += offsets.slice(1).map(o => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
 function antwort(d = doc, absatz = text) {
   const data = { "@type": "NewsArticle", headline: d.title, mainEntityOfPage: d.url, articleBody: d.summary + " " + absatz };
   return { finalUrl: d.url, body: `<html><head><link rel="canonical" href="${d.url}"><meta property="og:title" content="${d.title}">`
@@ -242,6 +258,24 @@ test("Bestaetigte Tagesgrenze liefert nach sauberer Rueckgabe den naechsten Abru
   }
 });
 
+test("Amtliche Drucksachen-PDF wird ueber den PDF-Weg als Beleg gewonnen", async () => {
+  const url = "https://dserver.bundestag.de/btd/21/073/2107376.pdf";
+  const pdfDoc = { id: "rd-drucksache", title: "Kleine Anfrage zur Beschaeftigungspolitik",
+    summary: "", url, canonical_url: url, published_at: "2026-12-02T00:00:00Z",
+    source_name: "Innenausschuss", source_type: "committee", link_type: "direct" };
+  const inhalt = "Deutscher Bundestag Drucksache 21/7376. Kleine Anfrage der Abgeordneten zur "
+    + "Beschaeftigungspolitik. Die Bundesregierung antwortet, dass die Foerderprogramme im "
+    + "kommenden Haushaltsjahr fortgefuehrt und die Mittel fuer die aktive Arbeitsmarktpolitik "
+    + "stabil gehalten werden. Eine Kuerzung ist derzeit nicht vorgesehen.";
+  const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(inhalt) }) });
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  const r = await run(u, pdfDoc);
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.beleg.gewinnung.verfahren, "bundestag-drucksache-pdf-v1");
+  assert.equal(r.beleg.gewinnung.positionsbasis, "pdf-text");
+  assert(r.beleg.text.includes("Kleine Anfrage"));
+  assert.equal(u.network.length, 1);
+});
 (async () => { for (const [name, fn] of tests) { await fn(); console.log("PASS " + name); }
   console.log(`PASS ${tests.length} Gruppen zur bestaetigten Artikelkontextbeschaffung`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
