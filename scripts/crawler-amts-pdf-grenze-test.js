@@ -74,6 +74,12 @@ let tests = 0;
   tests += 1;
   console.log("PASS Plenarprotokoll ueber der allgemeinen Grenze wird angenommen");
 
+  // 3c — Bundesrat-Drucksachen (/brd/) erhalten seit 03.12.2026 dieselbe Ausnahme.
+  const brd = await mitAntwort(PDF, () => crawler.fetchUrl("https://dserver.bundestag.de/brd/2026/0399-26.pdf", 0, AMTS));
+  assert.equal(brd.status, 200);
+  tests += 1;
+  console.log("PASS Bundesrat-Drucksache ueber der allgemeinen Grenze wird angenommen");
+
   // 3b — Anderer Pfad: keine Ausnahme.
   await assert.rejects(
     () => mitAntwort(PDF, () => crawler.fetchUrl("https://dserver.bundestag.de/bta/21/21001.pdf", 0, AMTS)),
