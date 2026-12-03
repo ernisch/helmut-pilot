@@ -80,6 +80,23 @@ let tests = 0;
   tests += 1;
   console.log("PASS Bundesrat-Drucksache ueber der allgemeinen Grenze wird angenommen");
 
+  // 3d — Sitzungsunterlagen unter www.bundestag.de/resource/blob/ erhalten
+  // seit 03.12.2026 dieselbe Ausnahme.
+  const protokollUrl = "https://www.bundestag.de/resource/blob/1239468/Beschluss-und-Verlaufsprotokoll-der-15-Sitzung-am-17-12-2025.pdf";
+  const protokollBlob = await mitAntwort(PDF, () => crawler.fetchUrl(protokollUrl, 0,
+    { allowedHost: "bundestag.de", binary: true, amtsPdf: true, maxBytes: 40 * MB }));
+  assert.equal(protokollBlob.status, 200);
+  tests += 1;
+  console.log("PASS Sitzungsunterlage ueber der allgemeinen Grenze wird angenommen");
+
+  // 3e — Anderer Pfad auf demselben Host bleibt gesperrt.
+  await assert.rejects(
+    () => mitAntwort(PDF, () => crawler.fetchUrl("https://www.bundestag.de/resource/blob/1239468/Protokoll.txt", 0,
+      { allowedHost: "bundestag.de", binary: true, amtsPdf: true, maxBytes: 40 * MB })),
+    /Response too large/);
+  tests += 1;
+  console.log("PASS Anderer resource-Pfad bleibt gesperrt");
+
   // 3b — Anderer Pfad: keine Ausnahme.
   await assert.rejects(
     () => mitAntwort(PDF, () => crawler.fetchUrl("https://dserver.bundestag.de/bta/21/21001.pdf", 0, AMTS)),

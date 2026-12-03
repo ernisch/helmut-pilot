@@ -43,6 +43,10 @@ function quellenweg(bytes = pdf(DOKUMENT), { status = 200, finalUrl = URL_OK } =
   A(V.istErlaubt("https://dserver.bundestag.de/btp/21/21112.pdf"));
   // Bundesrat-Drucksachen (/brd/) sind seit 03.12.2026 ebenfalls erlaubt (amtliche PDFs).
   A(V.istErlaubt("https://dserver.bundestag.de/brd/2026/0399-26.pdf"));
+  // Sitzungsunterlagen (Tagesordnungen, Beschluss-/Verlaufsprotokolle) unter
+  // www.bundestag.de/resource/blob/ sind seit 03.12.2026 ebenfalls erlaubt.
+  A(V.istErlaubt("https://www.bundestag.de/resource/blob/1239468/Beschluss-und-Verlaufsprotokoll-der-15-Sitzung-am-17-12-2025.pdf"));
+  A(V.istErlaubt("https://www.bundestag.de/resource/blob/1239532/to_30_09122026.pdf"));
   for (const falsch of [
     "http://dserver.bundestag.de/btd/21/073/2107376.pdf",
     "https://dip.bundestag.de/drucksache/-/1",
@@ -51,6 +55,11 @@ function quellenweg(bytes = pdf(DOKUMENT), { status = 200, finalUrl = URL_OK } =
     "https://dserver.bundestag.de/brd/2026/0399-26.pdf?x=1",
     "https://dserver.bundestag.de/brd/26/0399.pdf",
     "https://evil.example/btd/21/073/2107376.pdf",
+    "https://www.bundestag.de/resource/blob/1239468/Protokoll.txt",
+    "https://www.bundestag.de/resource/blob/1239468/../evil.pdf",
+    "https://www.bundestag.de/resource/blob/1239468/Protokoll.pdf?x=1",
+    "https://www.bundestag.de/resource/blob/x/Protokoll.pdf",
+    "https://www.bundestag.de/resource/blob/1239468/Protokoll.PDF.exe",
     "javascript:alert(1)"
   ]) A.equal(V.istErlaubt(falsch), false, falsch);
   console.log("PASS Nur amtliche Drucksachen-PDFs sind erlaubt");
@@ -67,6 +76,15 @@ function quellenweg(bytes = pdf(DOKUMENT), { status = 200, finalUrl = URL_OK } =
   A(treffer.zeichen >= 200);
   A.equal(typeof treffer.hash, "string");
   console.log("PASS Amtliches PDF liefert belegten Auszug");
+
+  // 2b — Sitzungsunterlage: derselbe Parser, aber gebundener Host bundestag.de.
+  const protokollUrl = "https://www.bundestag.de/resource/blob/1239468/Beschluss-und-Verlaufsprotokoll-der-15-Sitzung-am-17-12-2025.pdf";
+  const wegProtokoll = quellenweg(pdf(DOKUMENT), { finalUrl: protokollUrl });
+  const protokoll = await V.holeText(protokollUrl, { fetchUrl: wegProtokoll.fetchUrl });
+  A.equal(protokoll.ok, true, JSON.stringify(protokoll));
+  A.equal(wegProtokoll.aufrufe[0].opts.allowedHost, "bundestag.de");
+  A.equal(wegProtokoll.aufrufe[0].opts.amtsPdf, true);
+  console.log("PASS Sitzungsunterlage unter resource/blob liefert belegten Auszug");
 
   // 3 — Anreicherung: amtliche Angaben bleiben, Auszug kommt dahinter.
   const items = [{ id: "dip-1", url: URL_OK, title: "Kleine Anfrage", summary: "Deutscher Bundestag" }];
