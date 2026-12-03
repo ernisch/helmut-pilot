@@ -240,6 +240,24 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.diagnosen().length, 0); A.equal(w.q.alle().filter(j => !j.payload.artikelFehler).length, 5);
     A.equal(JSON.stringify([...w.kanonisch]), before); A.deepEqual(w.forbidden, []);
   });
+  await test("F10: gebundener Altform-Stand (vor F9) bleibt beim Zeitstempel-Drift bestaetigt", async () => {
+    // Production 03.12.2026: Auftraege vom 30.11./01.12. tragen den Archivstand in
+    // der ALTEN Hash-Formel. Die Archivleser akzeptieren beide Formen (F15), die
+    // Konfliktpruefung bisher nur die neue -> Regel A griff nicht, der Artikel galt
+    // faelschlich als inhaltlich abweichend.
+    const w = welt({ konflikte: 0, gute: 1 }), row = D.toRawDocumentRow(w.items[0]);
+    const altStand = R.standHashMitRaw(row);
+    A.notEqual(altStand, R.standHash(row), "Altform muss sich von der neuen Form unterscheiden");
+    w.kanonisch.set(row.id, { ...structuredClone(row), published_at: "2026-11-12T23:00:00Z" });
+    w.archiv.clear(); w.archiv.set(row.id + ":" + altStand, structuredClone(row));
+    const job = { ...P.einzelArtikelAuftrag({ id: row.id, stand: altStand }), id: "synthetischer-altform-auftrag" };
+    let gelesen = null;
+    const deps = { ...w.deps, env: { ...env, HELMUT_VERSTEHEN_CAS: "on" }, budget: null,
+      eagerUnderstanding: async (docs) => { gelesen = docs;
+        return { processed: 1, counts: { saved: 1 }, results: [{ status: "saved" }] }; } };
+    const r = await P.HANDLER.document_understanding(job, deps, { auftragsDeadlineMs: now + 120000 });
+    A.equal(r.ok, true); A.deepEqual(gelesen, [gebunden(row)]); A.deepEqual(w.forbidden, []);
+  });
   await test("Archiv mit neuem belegtem Auszug braucht seine eigene Lektüre auch ohne Originalabruf", async () => {
     const w = welt({ konflikte: 0, gute: 0, zeitlich: 1 });
     const row = D.toRawDocumentRow(w.items[0]);
@@ -464,6 +482,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
   // ersetzt: die archivierte Fassung wird verstanden statt als Eingangsfehler
   // verworfen. Die früheren Diagnose-Pfade (ACK-Robustheit, getrennte Konfliktstände,
   // Wiederbeobachtungsfenster der Diagnose) entfallen damit.
-    if (!only) A.equal(count, 15);
+    if (!only) A.equal(count, 16);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
