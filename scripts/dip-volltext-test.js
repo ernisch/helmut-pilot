@@ -39,11 +39,13 @@ function quellenweg(bytes = pdf(DOKUMENT), { status = 200, finalUrl = URL_OK } =
 (async () => {
   // 1 — Zielbindung: nur das amtliche Drucksachen-PDF auf dem erlaubten Host.
   A(V.istErlaubt(URL_OK));
+  // Plenarprotokolle (/btp/) sind seit 03.12.2026 ebenfalls erlaubt (amtliche PDFs).
+  A(V.istErlaubt("https://dserver.bundestag.de/btp/21/21112.pdf"));
   for (const falsch of [
     "http://dserver.bundestag.de/btd/21/073/2107376.pdf",
     "https://dip.bundestag.de/drucksache/-/1",
     "https://dserver.bundestag.de/btd/21/073/2107376.pdf?x=1",
-    "https://dserver.bundestag.de/btp/21/21001.pdf",
+    "https://dserver.bundestag.de/btp/21/21001.pdf?x=1",
     "https://evil.example/btd/21/073/2107376.pdf",
     "javascript:alert(1)"
   ]) A.equal(V.istErlaubt(falsch), false, falsch);
