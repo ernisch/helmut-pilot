@@ -1,5 +1,7 @@
 # CURRENT STATE — Helmut
 
+**03.12. PDF-Altfall behoben.** 44 blockierte Drucksachen/Protokolle (`inhaltstyp`) laufen nach dem Folgeschluessel-Fix: 20 PDF-Belege und 12 fertige Analysen in zwei Laeufen (201/196 s, 0 Fehler), Originalabrufe 83→105. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
+
 **03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
 
 **02.12. Quellen-Diagnose, F9-Fix, F3-Migration.** Artikel-Identitaet haengt nicht mehr am Abrufweg (171/Tag); Fehleranzeige trennt gewollte Abschluesse nach Migrationseinsatz. Offen: F6, F7, F10. [Beleg](betrieb/quellen-diagnose-20261202.md)
