@@ -39,7 +39,7 @@ immer die Gründe: `flag-aus`, `quellenmodus-aus`, `warteschlange:<grund>`.
 | Variable | Standard | Grenzen | Warum |
 |---|---|---|---|
 | `HELMUT_WORKER_PARALLEL` | 2 | 1–8 | Der Engpass ist **nicht** die Warteschlange, sondern die Google-Drosselung. Mehr Worker helfen dort nicht, sie schaden. |
-| `HELMUT_WORKER_BUDGET_MS` | 240 000 | 5 000–900 000 | Bleibt unter dem Vercel-Limit von 300 s (§5). |
+| `HELMUT_WORKER_BUDGET_MS` | 290 000 | 5 000–900 000 | Bleibt innerhalb des 300-s-Quellenfensters (10 s Abschlussreserve); deckt Artikeltext (85 s) + Modell (55 s) + Quellenabruf. |
 | `HELMUT_WORKER_LEASE_MS` | 120 000 | 10 000–900 000 | Wie lange ein Auftrag „in fremder Hand" gilt, bevor ihn ein anderer Worker holen darf. |
 | `HELMUT_WORKER_STAPEL` | 10 | 1–200 | Aufträge je Reservierung. |
 
