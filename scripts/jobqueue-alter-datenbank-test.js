@@ -305,9 +305,9 @@ function main() {
   psql(`delete from public.helmut_jobs;
         insert into public.helmut_jobs
           (job_type, idempotency_key, freshness_window, last_error, status, due_at, first_due_at, created_at)
-        values ('document_understanding', 'titel-job', 'F1', 'titel-only: artikeltext-fehlt', 'wartend',
+        values ('document_understanding', 'titel-job', 'F1', 'zurueckgestellt: titel-only: artikeltext-fehlt', 'wartend',
                 now() - interval '1 hour', now() - interval '1 hour', now()),
-               ('document_understanding', 'offen-job', 'F1', 'artikelkontext-offen', 'wartend',
+               ('document_understanding', 'offen-job', 'F1', 'zurueckgestellt: artikelkontext-offen', 'wartend',
                 now() - interval '1 hour', now() - interval '1 hour', now());`);
   const [wartendOhneTitel, nurTitelZahl] = messwerte("wartend, nur_titel");
   check("7.3 wartend zaehlt Nur-Titel nicht als offene Arbeit", Number(wartendOhneTitel) === 1, wartendOhneTitel);
