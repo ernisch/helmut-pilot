@@ -86,6 +86,23 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       A.equal(r.bilanzen.length, 1); A.equal(r.bilanzen[0].dauerMs, budgetMs);
     }
   });
+  await test("Abruf deckelt sich, damit dem Verstehen 155 s bleiben", async () => {
+    // 245 s ist das typische Hetzner-Budget (270 s Queue-Deadline minus Planung und
+    // 10 s Abschlussreserve). Ohne die Reserve naehme der Abruf 81 s und das
+    // Verstehen-Gate (140 s) bliebe verschlossen — belegt am 03.12.2026.
+    const w = welt(), calls = [];
+    await stub(w, async o => { calls.push(o); w.weiter(o.budgetMs); return bilanz({ dauerMs: o.budgetMs }); },
+      { grenzen: { budgetMs: 245000, parallel: 8, stapel: 200 } });
+    A.equal(calls[0].budgetMs, 45000);
+    A.equal(calls[1].budgetMs, 45000);
+    A.equal(calls[2].budgetMs, 155000);
+    // Kleine Budgets lassen kein vollstaendiges Verstehensfenster zu und behalten
+    // die bisherige Aufteilung.
+    const klein = welt(), k = [];
+    await stub(klein, async o => { k.push(o); klein.weiter(o.budgetMs); return bilanz({ dauerMs: o.budgetMs }); },
+      { grenzen: { budgetMs: 100000, parallel: 8, stapel: 200 } });
+    A.equal(k[1].budgetMs, Math.min(90000, Math.floor(100000 / 3)));
+  });
   await test("Unvollstaendiger Plan schraenkt Typen weiter strikt ein und kleine Budgets erhalten Quellenarbeit", async () => {
     const w = welt(), calls = [];
     await stub(w, async o => { calls.push(o); return bilanz(); }, { typen: ["source_fetch", "document_understanding"] });

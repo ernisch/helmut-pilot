@@ -39,9 +39,19 @@ immer die Gründe: `flag-aus`, `quellenmodus-aus`, `warteschlange:<grund>`.
 | Variable | Standard | Grenzen | Warum |
 |---|---|---|---|
 | `HELMUT_WORKER_PARALLEL` | 2 | 1–8 | Der Engpass ist **nicht** die Warteschlange, sondern die Google-Drosselung. Mehr Worker helfen dort nicht, sie schaden. |
-| `HELMUT_WORKER_BUDGET_MS` | 290 000 | 5 000–900 000 | Bleibt innerhalb des 300-s-Quellenfensters (10 s Abschlussreserve); deckt Artikeltext (85 s) + Modell (55 s) + Quellenabruf. |
+| `HELMUT_WORKER_BUDGET_MS` | 290 000 | 5 000–900 000 | Bleibt innerhalb des 300-s-Quellenfensters (10 s Abschlussreserve); deckt Artikeltext (85 s) + Modell (55 s) + Quellenabruf. Der Hetzner-Cron übergibt sein eigenes Budget (`verbleibend() − 10 s` aus `deadlineMs` 270 s); der Env-Wert gilt für Aufrufer ohne eigene Grenze. |
 | `HELMUT_WORKER_LEASE_MS` | 120 000 | 10 000–900 000 | Wie lange ein Auftrag „in fremder Hand" gilt, bevor ihn ein anderer Worker holen darf. |
 | `HELMUT_WORKER_STAPEL` | 10 | 1–200 | Aufträge je Reservierung. |
+
+### 3.1 · Phasenaufteilung eines Durchlaufs
+
+Ein Durchlauf arbeitet in drei Phasen: Mandate (bis 45 s), Quellenabruf (bis 90 s) und
+Verstehen (Rest). Das Verstehen bekommt seit 03.12.2026 eine geschützte Mindestrestzeit
+von 155 s (140 s Abruf-Gate der Artikeltextbeschaffung + 15 s Puffer), sofern das Budget
+mindestens 200 s beträgt; der Quellenabruf deckelt sich entsprechend. Ohne diesen Schutz
+blieben nach 45 s Mandaten und 90 s Abruf nur ~125 s — das Gate der Artikeltextbeschaffung
+(6 Storage-Fristen + Netzfrist + Puffer = 85 s, plus Vor-Modellstart-Reserve 55 s) blieb
+dauerhaft verschlossen und die Analyse erhielt keine neuen Texte.
 
 ## 4 · Die zwei Betriebsformen
 
