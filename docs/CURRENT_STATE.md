@@ -1,6 +1,6 @@
 # CURRENT STATE — Helmut
 
-**03.12. Nur-Titel-Kategorie.** Vier zentrale Artikel-Kategorien: vollstaendig, Nur Titel, Textbeschaffung offen, technischer Fehler. Textlose Artikel ohne Beschaffungsweg zaehlen nicht mehr als Rueckstand: vierte Abschlussklasse `titel`, eigene Kennzahl `nur_titel`, Laufbilanz getrennt. Lesbare Artikel (z. B. Bundestag mit freigegebenem Host) bleiben "Textbeschaffung offen" im kurzen Takt. Migration `20261203120000_titel_only.sql` (+ Rollback).
+**03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
 
 **02.12. Quellen-Diagnose, F9-Fix, F3-Migration.** Artikel-Identitaet haengt nicht mehr am Abrufweg (171/Tag); Fehleranzeige trennt gewollte Abschluesse nach Migrationseinsatz. Offen: F6, F7, F10. [Beleg](betrieb/quellen-diagnose-20261202.md)
 
