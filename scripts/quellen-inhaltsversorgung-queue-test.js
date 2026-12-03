@@ -828,9 +828,32 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
         finish: async () => { throw Error("Kein Abschluss"); } }),
       { auftragsDeadlineMs: start + 120000 });
     assert.equal(r.zurueckgestellt, true);
-    assert.equal(r.grund, "artikeltext-fehlt");
+    assert.equal(r.grund, "titel-only: artikeltext-fehlt");
     assert.equal(r.wiederFaelligMs, start + 7 * 24 * 60 * 60 * 1000);
     assert.equal(vertagt, 0, "Die Frist setzt der Aufrufer, nicht der Handler");
+  });
+  await test("Nur-Titel ist kein Freibrief: lesbarer Bundestagsartikel ohne Text bleibt Textbeschaffung offen", async () => {
+    // Der Kern der 4-Kategorien-Regel: kein Text ist erst dann "Nur Titel", wenn es
+    // strukturell keinen Versorgungsweg gibt. Ein direkter Link auf einem
+    // freigegebenen Host (hier Bundestag) ist beschaffbar und muss im kurzen Takt
+    // bleiben — sonst verstecken wir einen echten Abruffehler als Nur-Titel.
+    const bt = { ...D.toRawDocumentRow({ title: "Bundestag: Haushalt beschlossen", sourceName: "Bundestag",
+      sourceType: "bundestag", linkType: "direct",
+      url: "https://www.bundestag.de/dokumente/textarchiv/2026/kw49-haushalt",
+      publishedAt: "2026-11-06T11:11:24Z" }), summary: "" };
+    assert.equal(require("../lib/helmut/quellen-auszug").brauchtInhalt(bt), true, "Fixture muss textlos sein");
+    const r = await understanding(
+      { id: "bundestag-textlos-job", payload: { dokumentIds: [bt.id] }, createdAt: new Date(start).toISOString() },
+      deps({ env: { ...env, HELMUT_SUCHWEGAUSZUEGE_HOSTS: "www.dgb.de,www.radio-hannover.de,www.bundestag.de" },
+        ladeRohdokumente: async () => [bt],
+        vorbereiteGespeicherteInhalte: async () => ({ ...result([bt]),
+          befund: [{ id: bt.id, status: "luecke", reason: "keine-artikelabsaetze" }] }),
+        eagerUnderstanding: async () => { throw Error("Modell ohne Text"); },
+        finish: async () => { throw Error("Kein Abschluss"); } }),
+      { auftragsDeadlineMs: start + 120000 });
+    assert.equal(r.zurueckgestellt, true);
+    assert.equal(r.grund, "artikelkontext-offen", "beschaffbarer Artikel darf nicht als Nur-Titel geparkt werden");
+    assert.equal(r.wiederFaelligMs, undefined, "kein 7-Tage-Parken fuer beschaffbare Artikel");
   });
   console.log(`${count}/${count} Queue-Inhaltsversorgung PASS`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
