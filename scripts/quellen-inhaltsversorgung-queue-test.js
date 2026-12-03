@@ -855,5 +855,25 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(r.grund, "artikelkontext-offen", "beschaffbarer Artikel darf nicht als Nur-Titel geparkt werden");
     assert.equal(r.wiederFaelligMs, undefined, "kein 7-Tage-Parken fuer beschaffbare Artikel");
   });
+  await test("Video-Mediathek liefert keinen Artikel: Nur-Titel statt Abrufkreis", async () => {
+    // Bundestag-Mediathek-Links (videoid) sind keine Artikel. Sie duerfen nicht als
+    // Textbeschaffung offen endlos abgerufen werden, sondern sind Nur-Titel (Radar).
+    const video = { ...D.toRawDocumentRow({ title: "Ausschuss live", sourceName: "Ausschuss", sourceType: "committee",
+      linkType: "direct", url: "https://www.bundestag.de/mediathek?videoid=7668832&mod=mediathek",
+      publishedAt: "2026-11-06T11:11:24Z" }), summary: "" };
+    assert.equal(require("../lib/helmut/quellen-auszug").brauchtInhalt(video), true, "Fixture muss textlos sein");
+    const r = await understanding(
+      { id: "mediathek-job", payload: { dokumentIds: [video.id] }, createdAt: new Date(start).toISOString() },
+      deps({ env: { ...env, HELMUT_SUCHWEGAUSZUEGE_HOSTS: "www.dgb.de,www.radio-hannover.de,www.bundestag.de" },
+        ladeRohdokumente: async () => [video],
+        vorbereiteGespeicherteInhalte: async () => ({ ...result([video]),
+          befund: [{ id: video.id, status: "luecke", reason: "keine-artikelabsaetze" }] }),
+        eagerUnderstanding: async () => { throw Error("Modell ohne Text"); },
+        finish: async () => { throw Error("Kein Abschluss"); } }),
+      { auftragsDeadlineMs: start + 120000 });
+    assert.equal(r.zurueckgestellt, true);
+    assert.equal(r.grund, "titel-only: artikeltext-fehlt");
+    assert.equal(r.wiederFaelligMs, start + 7 * 24 * 60 * 60 * 1000);
+  });
   console.log(`${count}/${count} Queue-Inhaltsversorgung PASS`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
