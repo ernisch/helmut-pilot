@@ -1,9 +1,11 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { beschaffeArtikelkontext: beschaffe, erzeugeBelegspeicher } = require("../lib/helmut/artikelkontext-beschaffung");
+const A = require("../lib/helmut/artikelkontext");
 const U = require("../lib/helmut/understanding");
 const doc = { id: "rd-synthetisch", title: "Bahnkonferenz: Neue Strecken nach Neustadt",
   summary: "Die Bahnkonferenz sollte neue Verbindungen ermoeglichen.",
@@ -298,6 +300,80 @@ test("Plenarprotokoll und Bundesrat-Drucksache werden ebenfalls ueber den PDF-We
     assert.equal(u.network.length, 1);
   }
 });
+// Ein vor dem PDF-Weg gespeicherter Negativbeleg (version 1, reason inhaltstyp)
+// gilt als Altfall. Der Schluessel wird hier unabhaengig nachgebildet.
+const belegSchluessel = (art, d) => crypto.createHash("sha256")
+  .update(JSON.stringify([art, d.id, A.quellenstandHash(d)])).digest("hex");
+const altBeleg = (key, reason = "inhaltstyp") => ({ version: 1, schluessel: key,
+  versuchId: "11111111-1111-4111-8111-111111111111",
+  reserviertAm: "2026-12-01T09:00:00.000Z", abgeschlossenAm: "2026-12-01T09:00:04.000Z",
+  zustand: "luecke", reason });
+const pdfAltDoc = (id, url) => ({ id, title: "Kleine Anfrage zur Beschaeftigungspolitik",
+  summary: "", url, canonical_url: url, published_at: "2026-12-01T00:00:00Z",
+  source_name: "Ausschuss fuer Arbeit und Soziales", source_type: "committee", link_type: "direct" });
+const pdfAltInhalt = "Deutscher Bundestag Drucksache 21/7401. Kleine Anfrage der Abgeordneten zur "
+  + "Beschaeftigungspolitik. Die Bundesregierung antwortet, dass die Foerderprogramme im "
+  + "kommenden Haushaltsjahr fortgefuehrt und die Mittel fuer die aktive Arbeitsmarktpolitik "
+  + "stabil gehalten werden. Eine Kuerzung ist derzeit nicht vorgesehen.";
+
+test("Alter inhaltstyp-Beleg eines amtlichen PDFs wird im Einstieg genau einmal ueber den PDF-Folgeschluessel gewonnen", async () => {
+  const url = "https://dserver.bundestag.de/btd/21/074/2107401.pdf";
+  const pdfDoc = pdfAltDoc("rd-altfall-pdf", url);
+  const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + altKey, altBeleg(altKey));
+  const r = await beschaffe(pdfDoc, { versuch: true, kontext: "einstieg" }, u.deps);
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.beleg.gewinnung.verfahren, "bundestag-drucksache-pdf-v1");
+  assert.equal(u.network.length, 1);
+  // Der alte Negativbeleg bleibt unveraendert erhalten.
+  assert.deepEqual(u.rows.get("isoliert-artikelkontext-" + altKey), altBeleg(altKey));
+  const folge = [...u.rows.entries()].filter(([id]) => id !== "isoliert-artikelkontext-" + altKey);
+  assert.equal(folge.length, 1); assert.equal(folge[0][1].zustand, "belegt");
+  // Reines Wiederlesen (auch der Nachholpfad) findet den PDF-Beleg ohne Abruf.
+  const bestand = await beschaffe(pdfDoc, { versuch: true, nurBestand: true, kontext: "einstieg" }, u.deps);
+  assert.equal(bestand.ok, true, bestand.reason);
+  assert.equal(bestand.beleg.textHash, r.beleg.textHash);
+  const again = await beschaffe(pdfDoc, { versuch: true, kontext: "einstieg" }, u.deps);
+  assert.equal(again.ok, true); assert.equal(u.network.length, 1);
+});
+
+test("Ausserhalb des Einstiegs oeffnet ein alter inhaltstyp-Beleg keinen PDF-Abruf", async () => {
+  const url = "https://dserver.bundestag.de/btd/21/074/2107402.pdf";
+  const pdfDoc = pdfAltDoc("rd-altfall-pdf-ohne-einstieg", url);
+  const u = umgebung();
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  const altKey = belegSchluessel("artikelkontext-abruf-v1", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + altKey, altBeleg(altKey));
+  const r = await beschaffe(pdfDoc, { versuch: true }, u.deps);
+  assert.equal(r.ok, false); assert.equal(r.reason, "inhaltstyp");
+  assert.equal(u.network.length, 0); assert.equal(u.rows.size, 1);
+});
+
+test("HTML-Artikel mit altem inhaltstyp-Beleg loest keinen PDF-Folgeschluessel aus", async () => {
+  const u = umgebung();
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", doc);
+  u.rows.set("isoliert-artikelkontext-" + altKey, altBeleg(altKey));
+  const r = await beschaffe(doc, { versuch: true, kontext: "einstieg" }, u.deps);
+  assert.equal(r.ok, false); assert.equal(r.reason, "inhaltstyp");
+  assert.equal(u.network.length, 0); assert.equal(u.rows.size, 1);
+});
+
+test("Ein bereits gescheiterter PDF-Folgeschluessel wird nicht erneut abgerufen", async () => {
+  const url = "https://dserver.bundestag.de/btd/21/074/2107403.pdf";
+  const pdfDoc = pdfAltDoc("rd-altfall-pdf-folge-luecke", url);
+  const u = umgebung();
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + altKey, altBeleg(altKey));
+  const folgeKey = belegSchluessel("artikelkontext-pdf-v1", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + folgeKey, altBeleg(folgeKey, "dip-volltext-zeitbudget"));
+  const r = await beschaffe(pdfDoc, { versuch: true, kontext: "einstieg" }, u.deps);
+  assert.equal(r.ok, false); assert.equal(r.reason, "dip-volltext-zeitbudget");
+  assert.equal(u.network.length, 0); assert.equal(u.rows.size, 2);
+});
+
 (async () => { for (const [name, fn] of tests) { await fn(); console.log("PASS " + name); }
   console.log(`PASS ${tests.length} Gruppen zur bestaetigten Artikelkontextbeschaffung`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
