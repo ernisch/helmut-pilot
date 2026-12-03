@@ -276,6 +276,28 @@ test("Amtliche Drucksachen-PDF wird ueber den PDF-Weg als Beleg gewonnen", async
   assert(r.beleg.text.includes("Kleine Anfrage"));
   assert.equal(u.network.length, 1);
 });
+
+test("Plenarprotokoll und Bundesrat-Drucksache werden ebenfalls ueber den PDF-Weg gewonnen", async () => {
+  // 03.12.2026: /btp/ (Protokoll) und /brd/ (Bundesrat-Drucksache) sind amtliche PDFs
+  // desselben Hosts und durchlaufen denselben begrenzten PDF-Weg wie /btd/.
+  for (const url of ["https://dserver.bundestag.de/btp/21/21001.pdf",
+    "https://dserver.bundestag.de/brd/2026/0399-26.pdf"]) {
+    const pdfDoc = { id: "rd-" + url.split("/")[3], title: "Amtlicher Vorgang",
+      summary: "", url, canonical_url: url, published_at: "2026-12-02T00:00:00Z",
+      source_name: "DIP Bundestag", source_type: "bundestag", link_type: "direct" };
+    const inhalt = "Deutscher Bundestag. Amtlicher Vorgang mit belegtem Auszug. "
+      + "Die Bundesregierung nimmt Stellung und erlaeutert die vorgesehenen Massnahmen. "
+      + "Die Ausschuesse beraten die Vorlage und empfehlen dem Plenum eine Beschlussfassung. "
+      + "Die weitere Behandlung ist fuer die naechste Sitzungswoche vorgesehen.";
+    const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(inhalt) }) });
+    u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+    const r = await run(u, pdfDoc);
+    assert.equal(r.ok, true, `${url}: ${r.reason}`);
+    assert.equal(r.beleg.gewinnung.verfahren, "bundestag-drucksache-pdf-v1");
+    assert(r.beleg.text.includes("Amtlicher Vorgang"));
+    assert.equal(u.network.length, 1);
+  }
+});
 (async () => { for (const [name, fn] of tests) { await fn(); console.log("PASS " + name); }
   console.log(`PASS ${tests.length} Gruppen zur bestaetigten Artikelkontextbeschaffung`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
