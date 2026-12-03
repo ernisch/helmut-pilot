@@ -148,6 +148,17 @@ test("Echte Pressemitteilung behaelt Zeit, Ort und Zutrittshinweis vor und nach 
   assert(r.beleg.text.includes("zu einem Gespräch.")); assert(r.beleg.text.endsWith("Zutritt zur Präsidialebene ab 14.50 Uhr"));
   assert.equal(r.beleg.gewinnung.absaetze.length, 3);
 });
+test("Artikelkontext gewinnt Pressemitteilung ohne JSON-LD als Meldungsabsatz", () => {
+  // Der Beschaffer nutzt gewinneArtikelkontext (nicht den Volltextpfad).
+  // Pressemitteilungen haben kein Article-JSON-LD; der Routenpfad muss sie trotzdem
+  // als Leitabsatz gewinnen und den Zeit:/Ort:-Metadatenabsatz ueberspringen.
+  const r = get(originalResponse(presseDoc, original("presse-20261104")), presseDoc);
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.beleg.gewinnung.verfahren, "bundestag-pressemitteilung-leitabsatz-v1");
+  assert.equal(r.beleg.absatzPosition, 2);
+  assert(r.beleg.text.startsWith("Bundestagspräsidentin Julia Klöckner"));
+  assert.equal(A.pruefeArtikelkontext([presseDoc], r.beleg).text, r.beleg.text);
+});
 test("Amtliche Volltextbindung lehnt falsches Datum, Gegenziel, Titel, versteckte Texte und Sperrmetadaten ab", () => {
   const body = original("hib-20261111");
   for (const changed of [body.replace('content="11.11.2026"', 'content="12.11.2026"'),
