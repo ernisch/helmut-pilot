@@ -61,7 +61,10 @@ async function ausgang(fehler) {
 
   // Nur-Titel ist die vierte Klasse: Radar-only, kein Fehler, aber sichtbar.
   A.equal(abschlussKlasse("titel-only: artikeltext-fehlt"), "titel");
+  A.equal(abschlussKlasse("zurueckgestellt: titel-only: artikeltext-fehlt"), "titel",
+    "gespeicherte Zurueckstellungsform wird ebenfalls erkannt");
   A.equal(istTitelOnly("titel-only: artikeltext-fehlt"), true);
+  A.equal(istTitelOnly("zurueckgestellt: titel-only: artikeltext-fehlt"), true);
   A.equal(istTitelOnly("artikeltext-fehlt"), false, "alter Grund ohne Praefix ist keine Nur-Titel-Zeile");
   const titel = await ausgang("titel-only: artikeltext-fehlt");
   A.equal(titel.ausgang, "titel-only-geschlossen");
@@ -97,7 +100,7 @@ async function ausgang(fehler) {
   const sql = fs.readFileSync(path.join(__dirname, "..", "supabase", "migrations",
     "20261203120000_titel_only.sql"), "utf8");
   for (const muster of ["^(nicht-mehr-relevant(:|$)|nicht-aufgenommen: warteschlangen-obergrenze(:|$))",
-    "^titel-only(:|$)", "^artikel-abseits(:|$)"]) {
+    "^(zurueckgestellt:\\s*)?titel-only(:|$)", "^artikel-abseits(:|$)"]) {
     A.ok(sql.includes(muster), `SQL-Fassung traegt das Muster ${muster}`);
   }
 

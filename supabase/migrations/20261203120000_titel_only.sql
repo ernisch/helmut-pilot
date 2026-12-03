@@ -12,13 +12,19 @@
 -- Diese Unterscheidung trifft die Pipeline (scalable-pipeline.js `versorgbar`),
 -- nicht diese Kennzahlenfunktion; sie zaehlt nur das Ergebnis.
 --
+-- WICHTIG: Beim Zurueckstellen speichert die Warteschlange den Grund als
+-- `last_error = "zurueckgestellt: " + grund` (storage.js). Die gespeicherte
+-- Form ist deshalb `zurueckgestellt: titel-only: artikeltext-fehlt`. Die Muster
+-- erlauben das Praefix optional, damit sowohl die gespeicherte Zurueckstellung
+-- als auch eine rohe Fehlerform erkannt wird.
+--
 -- Bisher zaehlte `helmut_job_metrics` jede Zeile mit `status='wartend'` als
 -- wartende Arbeit. Damit erschienen mehrere hundert Nur-Titel-Artikel als
 -- offener Rueckstand, obwohl niemand sie verarbeiten kann.
 --
 -- WAS DIESE MIGRATION TUT:
 --   1. `helmut_abschluss_klasse` kennt die vierte Klasse `titel`
---      (Muster `^titel-only`). Sie ist weder `gewollt` noch `fehler`.
+--      (Muster `titel-only`, optional mit `zurueckgestellt: `-Praefix).
 --   2. `helmut_job_metrics` zaehlt `wartend` ohne Nur-Titel-Zeilen und weist
 --      sie in der neuen Spalte `nur_titel` getrennt aus. Die Mandatsmetriken
 --      bleiben inhaltlich unveraendert (`wartend` + `laeuft`), nur ohne
@@ -39,7 +45,7 @@ as $$
   select case
     when coalesce(btrim(p_text, E' \t\r\n'), '') ~* '^(nicht-mehr-relevant(:|$)|nicht-aufgenommen: warteschlangen-obergrenze(:|$))'
       then 'gewollt'
-    when coalesce(btrim(p_text, E' \t\r\n'), '') ~* '^titel-only(:|$)'
+    when coalesce(btrim(p_text, E' \t\r\n'), '') ~* '^(zurueckgestellt:\s*)?titel-only(:|$)'
       then 'titel'
     when coalesce(btrim(p_text, E' \t\r\n'), '') ~* '^artikel-abseits(:|$)'
       then 'abseits'
@@ -93,11 +99,11 @@ as $$
   -- nie als `laeuft` gefuehrt), der Filter ist bei `laeuft` daher neutral.
   offen as (select * from basis
     where status in ('wartend', 'laeuft')
-      and coalesce(last_error, '') !~* '^titel-only(:|$)')
+      and coalesce(last_error, '') !~* '^(zurueckgestellt:\s*)?titel-only(:|$)')
   select
     -- Wartende ARBEIT ohne Nur-Titel-Zeilen (die stehen in `nur_titel`).
     (select count(*) from basis where status = 'wartend'
-      and coalesce(last_error, '') !~* '^titel-only(:|$)'),
+      and coalesce(last_error, '') !~* '^(zurueckgestellt:\s*)?titel-only(:|$)'),
     (select count(*) from basis where status = 'laeuft'),
     (select count(*) from basis, fenster where status = 'erledigt' and finished_at >= fenster.ab),
     -- Rohe Bestandsgroesse: jede Zeile mit Status `fehlgeschlagen`. Sie bleibt
@@ -111,7 +117,7 @@ as $$
     (select count(*) from basis where status = 'laeuft' and lease_expires_at > now()),
     (select coalesce(max(extract(epoch from (now() - due_at))), 0)
        from basis where status = 'wartend' and due_at <= now()
-         and coalesce(last_error, '') !~* '^titel-only(:|$)'),
+         and coalesce(last_error, '') !~* '^(zurueckgestellt:\s*)?titel-only(:|$)'),
     (select round(count(*)::numeric
                   / greatest(extract(epoch from (now() - fenster.ab)) / 3600.0, 0.0001), 2)
        from basis, fenster where status = 'erledigt' and finished_at >= fenster.ab
@@ -143,7 +149,7 @@ as $$
       where status = 'fehlgeschlagen' and public.helmut_abschluss_klasse(last_error) = 'abseits'),
     -- NEU: Nur-Titel-Zeilen (sichtbar, aber keine offene Arbeit).
     (select count(*) from basis where status = 'wartend'
-      and coalesce(last_error, '') ~* '^titel-only(:|$)')
+      and coalesce(last_error, '') ~* '^(zurueckgestellt:\s*)?titel-only(:|$)')
 $$;
 
 comment on function public.helmut_job_metrics(integer) is
