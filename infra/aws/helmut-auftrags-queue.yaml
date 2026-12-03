@@ -198,7 +198,7 @@ Resources:
     Properties:
       QueueName: !Sub 'helmut-auftraege-${Umgebung}'
       # SICHTBARKEITSZEIT > MAXIMALE BEARBEITUNGSDAUER.
-      # Der Verbraucher deckelt einen Auftrag auf 120 s (queue-verbraucher.js
+      # Der Verbraucher deckelt einen Auftrag auf 150 s (queue-verbraucher.js
       # VERBRAUCHER_BUDGET_MS) und die Lambda-Funktion auf 180 s (Timeout unten).
       # 360 s = doppelte Lambda-Laufzeit: eine noch laufende Verarbeitung kann NIE
       # gleichzeitig ein zweites Mal zugestellt werden.

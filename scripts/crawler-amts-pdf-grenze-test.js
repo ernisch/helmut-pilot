@@ -2,9 +2,10 @@
 // Antwortgroessen-Grenze des Quellenabrufs — ausschliesslich synthetische
 // HTTP-Streams (kein Server, kein Netz, kein externer Zugriff).
 //
-// Belegt die enge Ausnahme vom 01.12.2026 fuer amtliche Drucksachen-PDFs:
+// Belegt die enge Ausnahme vom 01.12.2026 fuer amtliche Drucksachen-PDFs
+// (seit 03.12.2026 auch Plenarprotokolle /btp/):
 //   1. Ohne eigenes Flag gilt unveraendert die allgemeine Antwortgrenze (10 MB).
-//   2. Mit Flag + gebundenem Host + Pfad /btd/ werden 12 MB angenommen.
+//   2. Mit Flag + gebundenem Host + Pfad /btd/ oder /btp/ werden 12 MB angenommen.
 //   3. Ein anderer Pfad bleibt gesperrt.
 //   4. Ein fremder Host bleibt gesperrt.
 const assert = require("assert/strict");
@@ -67,9 +68,15 @@ let tests = 0;
   tests += 1;
   console.log("PASS Amtliches PDF ueber der allgemeinen Grenze wird angenommen");
 
-  // 3 — Anderer Pfad: keine Ausnahme.
+  // 3 — Plenarprotokolle (/btp/) erhalten seit 03.12.2026 dieselbe Ausnahme.
+  const protokoll = await mitAntwort(PDF, () => crawler.fetchUrl("https://dserver.bundestag.de/btp/21/21001.pdf", 0, AMTS));
+  assert.equal(protokoll.status, 200);
+  tests += 1;
+  console.log("PASS Plenarprotokoll ueber der allgemeinen Grenze wird angenommen");
+
+  // 3b — Anderer Pfad: keine Ausnahme.
   await assert.rejects(
-    () => mitAntwort(PDF, () => crawler.fetchUrl("https://dserver.bundestag.de/btp/21/21001.pdf", 0, AMTS)),
+    () => mitAntwort(PDF, () => crawler.fetchUrl("https://dserver.bundestag.de/bta/21/21001.pdf", 0, AMTS)),
     /Response too large/);
   tests += 1;
   console.log("PASS Anderer Pfad bleibt gesperrt");
