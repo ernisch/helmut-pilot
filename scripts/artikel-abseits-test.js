@@ -10,7 +10,7 @@ const { erzeugeSpeicherWarteschlange } = require("./fixtures/jobqueue-speicher-t
 const args = process.argv.slice(2), nurOffene = args.length === 1 && args[0] === "--nur-offene";
 if (args.length && !nurOffene) throw Error("Unbekannte Testauswahl");
 const bestanden = new Set([
-  "Zwei bestaetigte Artikeldefekte enden begrenzt und lassen brauchbaren Nachbarn durch",
+  "Verlagsverweis wird Nur-Titel mit Nachschau, bestaetigter Defekt endet begrenzt",
   "Nativer Negativbeleg bindet Status an exakt einen Stand ohne Rohtext oder erfundene Fakten",
   "Anbieter Budget HTTP Store Lease und unbekannte Ausgaenge werden niemals Abseits"
 ]);
@@ -32,7 +32,7 @@ function negativ(key, reason = "artikelbereich-mehrdeutig-oder-fehlend") {
   return { version: 1, schluessel: key, versuchId: "00000000-0000-4000-8000-000000000001",
     reserviertAm: "2026-11-14T03:00:00.000Z", zustand: "luecke", abgeschlossenAm: "2026-11-14T03:00:01.000Z", reason };
 }
-function welt(docs = [dokument(1, { publisher: true })]) {
+function welt(docs = [dokument(1)]) {
   let zeit = start;
   const w = { docs: new Map(docs.map(d => [d.id, d])), cache: new Map(), reads: [], archivs: [], fach: [], writes: [], finishes: [] };
   w.now = () => zeit; w.advance = ms => { zeit += ms; };
@@ -74,31 +74,36 @@ function welt(docs = [dokument(1, { publisher: true })]) {
     const v = B.bereiteArtikelkontextVor(d, { versuch: true, kontext: "einstieg" }); A.equal(v.ok, true);
     w.cache.set(v.key, negativ(v.key, reason)); return v;
   };
+  // Seit dem Betreiberbeschluss 03.12.2026 ist ein blosser Verlagsverweis kein Abseits-
+  // Fall mehr, sondern Nur-Titel. Ein Abseits-Zustand braucht einen bestaetigten
+  // Negativbeleg. Der Testdefault bereitet ihn fuer textlose Direktdokumente vor.
+  for (const d of docs) if (d.link_type !== "publisher" && !d.summary) w.negativ(d);
   return w;
 }
 let count = 0;
 async function test(name, fn) { if (nurOffene && bestanden.has(name)) return; await fn(); count++; console.log("PASS " + name); }
 (async () => {
-  await test("Zwei bestaetigte Artikeldefekte enden begrenzt und lassen brauchbaren Nachbarn durch", async () => {
-    const schlecht = dokument(1, { publisher: true }), negativDoc = dokument(2), gut = dokument(3, { gut: true });
-    const w = welt([schlecht, negativDoc, gut]); w.negativ(negativDoc);
-    for (const d of [schlecht, negativDoc, gut]) await w.enqueue(d);
-    for (let i = 0; i < 7; i++) A.ok(await w.run());
-    A.equal(await w.run(), undefined); A.equal(w.q.nachStatus("fehlgeschlagen").length, 2);
+  await test("Verlagsverweis wird Nur-Titel mit Nachschau, bestaetigter Defekt endet begrenzt", async () => {
+    const verweis = dokument(1, { publisher: true }), negativDoc = dokument(2), gut = dokument(3, { gut: true });
+    const w = welt([verweis, negativDoc, gut]); w.negativ(negativDoc);
+    for (const d of [verweis, negativDoc, gut]) await w.enqueue(d);
+    let laeufe = 0; while (await w.run()) A.ok(++laeufe <= 12);
+    A.equal(w.q.nachStatus("fehlgeschlagen").length, 1);
     A.equal(w.q.nachStatus("erledigt").length, 1); A.deepEqual(w.fach, [gut.id]);
-    for (const row of w.q.nachStatus("fehlgeschlagen")) {
-      A.equal(row.attempts, 3); A.match(row.last_error, /^artikel-abseits: /);
-      A.equal(row.payload.artikelVerarbeitungszustand.zustand, "abseits");
-      const hatLayoutfehler = row.payload.dokumentIds[0] === negativDoc.id;
-      A.equal(w.archivs.filter(id => id === row.payload.dokumentIds[0]).length, hatLayoutfehler ? 2 : 1);
-      if (hatLayoutfehler) {
-        A.deepEqual(row.payload.artikelWiedergewinnung, { version: 1,
-          vorherigerZustandsHash: row.payload.artikelVerarbeitungszustand.zustandsHash,
-          extraktorRevision: require("../lib/helmut/artikelkontext-wiedergewinnung").standard.revision,
-          ergebnis: "kein-positiver-reparaturbeleg" });
-      } else A.equal(row.payload.artikelWiedergewinnung, undefined);
-    }
-    A.equal(w.writes.filter(x => x.payload.artikelVerarbeitungszustand).length, 3);
+    const defekt = w.q.nachStatus("fehlgeschlagen")[0];
+    A.equal(defekt.attempts, 3); A.match(defekt.last_error, /^artikel-abseits: /);
+    A.equal(defekt.payload.artikelVerarbeitungszustand.zustand, "abseits");
+    A.equal(w.archivs.filter(id => id === defekt.payload.dokumentIds[0]).length, 2);
+    A.deepEqual(defekt.payload.artikelWiedergewinnung, { version: 1,
+      vorherigerZustandsHash: defekt.payload.artikelVerarbeitungszustand.zustandsHash,
+      extraktorRevision: require("../lib/helmut/artikelkontext-wiedergewinnung").standard.revision,
+      ergebnis: "kein-positiver-reparaturbeleg" });
+    // Betreiberbeschluss 03.12.2026: Ein Verlagsverweis ohne Artikelziel ist kein
+    // Fehler, sondern Nur-Titel (Radar: Titel + Link) mit Sieben-Tage-Nachschau.
+    const geparkt = w.q.nachStatus("wartend").filter(z => z.id !== defekt.id);
+    A.equal(geparkt.length, 1); A.equal(geparkt[0].payload.artikelVerarbeitungszustand, undefined);
+    A.match(geparkt[0].last_error, /^zurueckgestellt: titel-only: artikeltext-fehlt/);
+    A.equal(Date.parse(geparkt[0].due_at) - start, 7 * 24 * 60 * 60 * 1000);
     A(w.finishes.filter(x => !x.ok).every(x => x.retryDelayMs === 0));
     const status = await V.lese({ mandat: "synthetisches-mandat", jetztMs: start,
       env: { ...ENV, HELMUT_QUELLEN_ARBEITSFENSTER: "on" }, deps: {
