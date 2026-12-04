@@ -71,4 +71,33 @@ test("Briefing-Item und Empfehlung tragen denselben kurzen Anzeigetitel", () => 
   A.equal(b.items[0].title, "Bundeskabinett beschliesst Gesetzentwurf, der die Hilfsmittelversorgung verbessern soll");
 });
 
+test("auch ein langer gespeicherter Anzeigetitel wird auf 80 Zeichen gekuerzt", () => {
+  const lang = "Medienöffentliche Termine von Bundestagspräsidentin Julia Klöckner in der Sitzungswoche vom 7. bis 11. Dezember 2026";
+  const titel = anzeigeTitel({ display_title: lang, headline: "Andere Ueberschrift" }, null, now, []);
+  A.ok(titel.length <= 80, `Titel zu lang: ${titel.length}`);
+  A.ok(lang.startsWith(titel), "Titel ist ein belegter Anfang des Ausgangstextes");
+  A.equal(/\d$/u.test(titel), false, "kein Abschnitt mitten in einem Datum");
+});
+
+test("Schnitt nach Ordinalzahl wird vermieden, Datum bleibt nicht als Bruchstueck", () => {
+  const lang = "Medienöffentliche Termine von Bundestagspräsidentin Julia Klöckner in der Sitzungswoche vom 7. bis 11. Dezember 2026";
+  const titel = kurztitel(lang);
+  A.equal(titel, "Medienöffentliche Termine von Bundestagspräsidentin Julia Klöckner");
+  A.equal(titel.endsWith("vom 7"), false);
+});
+
+test("mehrfach aufeinanderfolgende Funktionswoerter werden vollstaendig entfernt", () => {
+  const lang = "Bundesregierung plant beschleunigte Beschaffung von Offensivwaffen für den Weltraum";
+  const titel = kurztitel(lang);
+  A.equal(titel, "Bundesregierung plant beschleunigte Beschaffung von Offensivwaffen");
+  A.equal(/\s(?:der|die|das|den|dem|des|und|oder|für|mit|von|zur|zum)$/iu.test(titel), false);
+});
+
+test("Klauselgrenze jenseits von 80 Zeichen wird nicht als Titel verwendet", () => {
+  const lang = "Ein Ausschuss des Bundestages hat in einer sehr langen Sitzung viele Punkte beraten, darunter auch die Versorgung";
+  const titel = kurztitel(lang);
+  A.ok(titel.length <= 80, `Titel zu lang: ${titel.length}`);
+  A.ok(lang.startsWith(titel));
+});
+
 console.log(`${passed}/${passed} Anzeigetitel-Faelle erfolgreich`);
