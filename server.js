@@ -3645,6 +3645,26 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   ]);
   const term = quellenTagesbetrieb.zeiten(jetzt.getTime());
   let stand = paket.briefing;
+  // Ein gespeichertes Paket von vor dem Anzeigetitel-Adapter enthaelt keine
+  // displayTitle-Felder. Statt bis zum naechsten Morgenlauf lange Ersatzsaetze
+  // und den alten Fachstatus zu zeigen, liefert der App-Pfad EINMALIG die
+  // frische, rein lesende 0-KI-Ansicht. Sobald der naechste Morgenlauf
+  // displayTitle speichert, greift wieder unveraendert das gespeicherte Paket.
+  if (!previewMode && Array.isArray(stand?.items) && stand.items.some(item => item && !item.displayTitle)) {
+    let radarQuellen;
+    const [aktuell, lage] = await Promise.all([
+      withTimeout(buildV3Briefing(profile, politicianId, { now: jetzt,
+        erfasseRadarQuellen: quellen => { radarQuellen = quellen; } }), 8000, "anzeigetitel-nachzug").catch(() => null),
+      withTimeout(buildLageBriefing(profile, { politicianId, cacheOnly: true }), 5000, "anzeigetitel-lage").catch(() => null)
+    ]);
+    if (aktuell && aktuell.available === true && Array.isArray(aktuell.items) && aktuell.items.length) {
+      const nachzug = { ...aktuell,
+        lageBriefing: lage?.available ? lage : stand.lageBriefing,
+        aktuellerLesestand: { gespeicherterStandVeraltet: false, reinLesend: true, anzeigetitelNachgezogen: true } };
+      return prepareBriefingResponse(radarVeroeffentlichungen.ergaenze(nachzug, veroeffentlichungen, jetzt, profile),
+        { previewMode, compact, frischeKontext: paket.frischeKontext });
+    }
+  }
   if (!previewMode && term && jetzt.getTime() > term.frist
     && Date.parse(stand.redaktionsschluss || "") === term.redaktionsschluss) {
     // Der gespeicherte Morgenstand bleibt Grundlage für das Briefing. Die
