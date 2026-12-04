@@ -380,6 +380,82 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       await A.rejects(w.native([amtlich.id], { [amtlich.id]: analyse.stand }), /quellenstand-metadatenabweichung/);
     }
   });
+  await test("Amtliche Ausschuss-RSS-Dublette loest nur ueber einen erledigten kanonischen Analysejob", async () => {
+    const w = welt({ gute: 0 });
+    const kanonischItem = { ...w.items[0],
+      url: "https://www.bundestag.de/presse/pressemitteilungen/ausschuss-bericht",
+      sourceId: "bundestag", sourceName: "Bundestag", sourceType: "bundestag", linkType: "direct",
+      retrievalPathId: "rp-bundestag", publishedAt: "2026-11-13T10:00:00Z" };
+    const kanonisch = D.toRawDocumentRow(kanonischItem);
+    const feedId = "bt-fach-wirtschaft-energie-rss";
+    const feedItem = { ...kanonischItem, sourceId: feedId,
+      sourceName: "Ausschuss fuer Wirtschaft und Energie — amtlicher RSS",
+      sourceType: "committee", retrievalPathId: "rp-" + feedId, publishedAt: null };
+    const feedRow = D.toRawDocumentRow(feedItem), feedStand = R.standHash(feedRow);
+    w.items = [feedItem]; w.kanonisch.clear(); w.archiv.clear();
+    w.kanonisch.set(feedRow.id, structuredClone(kanonisch));
+    w.archiv.set(key(feedRow), structuredClone(feedRow));
+    let konflikt;
+    try { await w.native([feedRow.id], { [feedRow.id]: feedStand }); } catch (e) { konflikt = e; }
+    A.equal(konflikt?.message, "quellenstand-metadatenabweichung");
+    const beleg = S.leseRohdokumentKonfliktBeleg(konflikt);
+    A.equal(beleg.inhaltlichAbweichend, true, "Der Feedstand bleibt ein Metadatenkonflikt");
+    A.equal(beleg.aussDublette, true);
+    A.equal(beleg.kanonischerStand, R.standHash(kanonisch));
+    A.deepEqual(beleg.dokument, gebunden(feedRow));
+
+    const kanonischerJob = P.einzelArtikelAuftrag({ id: feedRow.id, stand: beleg.kanonischerStand });
+    const kanonischeJobId = "11111111-1111-4111-8111-111111111111";
+    const jobsStub = antwort => async endpoint => {
+      const url = new URL(endpoint, "https://local.invalid");
+      A.equal(url.pathname, "/rest/v1/helmut_jobs");
+      A.equal(url.searchParams.get("status"), "eq.erledigt");
+      if (url.searchParams.get("idempotency_key") !== "eq." + kanonischerJob.idempotencyKey) return [];
+      return antwort();
+    };
+    w.deps.request = jobsStub(() => [{ id: kanonischeJobId, job_type: "document_understanding", tenant_id: null,
+      status: "erledigt", idempotency_key: kanonischerJob.idempotencyKey,
+      finished_at: new Date(now - 60000).toISOString(), payload: structuredClone(kanonischerJob.payload) }]);
+    const r = await w.run();
+    A.equal(r.ok, true); A.equal(r.abrufErgebnis.art, "rohfassungen"); A.equal(r.teilfehler, undefined);
+    A.deepEqual(r.abrufErgebnis.analyse, [{ rohId: feedRow.id, stand: beleg.kanonischerStand, jobId: kanonischeJobId }]);
+    A.equal(w.q.alle().length, 0, "Kein neuer Artikeljob aus dem Feedstand");
+    A.deepEqual(w.kanonisch.get(feedRow.id), kanonisch); A.deepEqual(w.forbidden, []);
+
+    // Ohne erledigten kanonischen Job bleibt die Luecke sichtbar.
+    w.deps.request = jobsStub(() => []);
+    const offen = await w.run();
+    A.equal(offen.abrufErgebnis.art, "teilweise"); A.equal(offen.teilfehler, 1);
+    A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 1);
+
+    // Jede belegte Metadatenabweichung sperrt die Dublette.
+    for (const diff of [{ title: "Anderer Ausschussbericht" }, { summary: "Ein anderer Auszug." },
+      { source_id: "dip" }, { source_type: "media" }, { source_name: "Anderer Herausgeber" },
+      { raw: { ...kanonisch.raw, retrievalPathId: "rp-fremd" } }, { published_at: null },
+      { url: "https://example.invalid/anders" }, { canonical_url: "https://example.invalid/" }]) {
+      w.kanonisch.set(feedRow.id, { ...kanonisch, ...diff });
+      let e; try { await w.native([feedRow.id], { [feedRow.id]: feedStand }); } catch (x) { e = x; }
+      A.equal(S.leseRohdokumentKonfliktBeleg(e)?.aussDublette, false);
+    }
+    w.kanonisch.set(feedRow.id, structuredClone(kanonisch));
+    for (const diff of [{ raw: { ...feedRow.raw, retrievalPathId: "rp-fremd" } },
+      { source_type: "media" }, { source_name: "Ausschuss - amtlicher RSS" },
+      { published_at: "2026-11-13T10:00:00Z" }, { url: "https://example.invalid/anders" },
+      { summary: "Ein anderer Auszug." }]) {
+      const variante = { ...feedRow, ...diff }, varianteStand = R.standHash(variante);
+      w.archiv.set(key(variante), structuredClone(variante));
+      let e; try { await w.native([feedRow.id], { [feedRow.id]: varianteStand }); } catch (x) { e = x; }
+      A.equal(S.leseRohdokumentKonfliktBeleg(e)?.aussDublette, false);
+    }
+
+    // Der Feedstand selbst wird nie zum Modelltext.
+    const feedJob = { ...P.einzelArtikelAuftrag({ id: feedRow.id, stand: feedStand }),
+      id: "22222222-2222-4222-8222-222222222222" };
+    await A.rejects(P.HANDLER.document_understanding(feedJob, {
+      ...w.deps, env: { ...env, HELMUT_VERSTEHEN_CAS: "on" }
+    }, { auftragsDeadlineMs: now + 120000 }), /quellenstand-metadatenabweichung/);
+    A.deepEqual(w.forbidden, []);
+  });
   await test("Regel A: archivierte Fassung wird als normaler Verstehensauftrag eingereiht statt als Diagnose", async () => {
     const w = welt({ konflikte: 0, zeitlich: 1, gute: 0 }); const r = await w.run();
     A.equal(r.ok, true); A.equal(r.verstehenNeu, 1);
@@ -482,6 +558,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
   // ersetzt: die archivierte Fassung wird verstanden statt als Eingangsfehler
   // verworfen. Die früheren Diagnose-Pfade (ACK-Robustheit, getrennte Konfliktstände,
   // Wiederbeobachtungsfenster der Diagnose) entfallen damit.
-    if (!only) A.equal(count, 16);
+    if (!only) A.equal(count, 17);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

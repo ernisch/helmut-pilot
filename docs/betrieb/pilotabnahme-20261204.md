@@ -45,6 +45,8 @@ dokumentierte Folgelieferung offen.
 
 Abnahme 16:42 Berlin (15:42Z) auf den gespeicherten Endpunktdaten:
 `ohne Tag` und `Tag=2026-12-04`, SHA256 `1abcdbc7…` bzw. `42e2ebb1…`.
+Weitere Belege: [Radar/Lage](radar-quellenkern-20261204.md) ·
+[Titel/Tagesstand](briefing-titel-und-tagesstand-20261204.md).
 
 - 58 Karten, 58 Empfehlungen, Verteilung 2 Sofort / 4 Beobachten /
   52 Ignorieren.
@@ -80,28 +82,30 @@ Kein Widerspruch; drei verschiedene Lesepfade zu drei Zeitpunkten:
   `rohfassungen|keine-funde|terminstand` als vollständig; `teilweise`
   erzeugt die Lücke. `teilweise` entsteht, wenn die Pipeline
   `artikelFehler` meldet.
-- Fehlerbild heute: 17 Eingangsfehler, 4 fehlgeschlagene Artikelprüfungen,
-  4 Metadatenabweichungen, 3 unbekannte Modellausgänge, 1 gewollte
-  Stellenanzeige.
-- Von den 17 Eingangsfehlern sind 14 belegte Dubletten: Der Artikel liegt
-  bereits über den kanonischen Pfad `rp-bundestag` vor und ist dort
-  analysiert (erledigter `document_understanding`-Job). Die
-  Ausschuss-RSS-Fundstelle trägt denselben Text-Hash, aber einen anderen
-  `source_name` und `published_at:null`. `amtlicherHibFeedstand` akzeptiert
-  die Ausschuss-Pfade nicht (`HIB_SUCHWEGE` enthält nur
-  `general-hib` und `process-hib-arbeit-soziales`) und verlangt
-  `source_name:"Deutscher Bundestag"` sowie ein Publikationszeitfenster.
-  Deshalb wird die Dublette als `inhaltlichAbweichend` behandelt und
-  terminal abgewiesen. Ein Fall wartet noch, ein Fall ist eine zulässige
-  AfD-Anfrage.
+- Fehlerbild heute: 17 Eingangsfehler (16 eindeutige Artikel), 4
+  fehlgeschlagene Artikelprüfungen, 4 Metadatenabweichungen, 3 unbekannte
+  Modellausgänge, 1 gewollte Stellenanzeige.
+- 15 der 16 eindeutigen Eingangsfehler sind inhaltsgleich mit der
+  kanonischen Bundestagszeile; 13 haben einen erledigten kanonischen
+  Analysejob, einer wartet, einer ist fehlgeschlagen. Ein DIP-Fall
+  (`rd-2bc51a21…`, Summary 18 Zeichen, abweichender Titel) ist eine echte
+  Inhaltslücke. Neun der 16 Artikel berichten über AfD-Anfragen; das ist
+  zulässig, weil keine AfD-Profile angelegt oder versorgt werden.
+- Zusätzlich stammen Lücken aus älteren, wiederverwendeten Fehlerständen.
+  Rein lesend klassifiziert: 335 Fehlerstände von 171 Artikeln = 18
+  auflösbar (17 Artikel, erledigter kanonischer Job), 160 Dubletten ohne
+  erledigten Job (77 Artikel; 158 ohne Job, 1 wartend, 1 fehlgeschlagen),
+  141 kanonisch unvollständig (74 Artikel; u. a. DIP und HIB-Zeilen ohne
+  identischen Inhalt), 16 Stände eines anderen Abrufpfads (14 Artikel).
 - **Bewertung:** kein Inhaltsverlust in der Kundenausgabe, keine falschen
   oder erfundenen Inhalte; die App zeigt „Stand unvollständig" und die
   konkrete Abdeckung. Kein Verkaufsblocker nachgewiesen.
-- **Folgelieferung:** Die HIB-Normalisierung kann um die belegten
-  Ausschuss-Pfade erweitert werden, ausschließlich bei identischem
-  Text-Hash und identischer Artikeladresse. Das wirkt erst beim nächsten
-  regulären Quellenlauf, nicht rückwirkend auf die heutige Ausgabe. Kein
-  manueller Zusatzlauf wurde gestartet.
+- **Folgelieferung umgesetzt:** Der Codefix löst eine Ausschuss-Dublette
+  ausschließlich über einen belegten, erledigten kanonischen Analysejob
+  auf; der Feedstand wird nie Modelltext und nie eingereiht. Er wirkt erst
+  nach regulärem Rollout im nächsten Quellenlauf (05.12., 01:00 Berlin),
+  nicht rückwirkend auf die heutige Ausgabe. Kein manueller Zusatzlauf
+  wurde gestartet. [Beleg](quellenkorrektur-ausschuss-dubletten-20261204.md)
 
 ## Warteschlange
 
@@ -126,5 +130,5 @@ Produktionsdaten gelöscht oder überschrieben.
 - ✅ Verkaufsfreigabe für das Pilotmandat `cem-ince` mit ehrlicher
   Teilversorgung und unverändertem 2-USD-Tagesdeckel.
 - 🟡 21 Pflichtquellenlücken: Ursache belegt, kein Inhaltsverlust, Codefix
-  als Folgelieferung dokumentiert.
+  umgesetzt; Wirkung erst im nächsten regulären Lauf.
 - 🔴 Kein Verkaufsblocker belegt.
