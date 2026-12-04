@@ -43,7 +43,8 @@ const PROFIL = {
   politicalLevel: "Bundestag",
   committees: ["Ausschuss fuer Arbeit und Soziales"],
   constituency: "Berlin-Mitte",
-  focusTopics: ["Buergergeld", "Pflege", "Mindestlohn"]
+  // Wie im realen Pilotprofil: Arbeit und Soziales sind eigene Schwerpunkte.
+  focusTopics: ["Buergergeld", "Pflege", "Mindestlohn", "Arbeit", "Soziales"]
 };
 
 function ko(felder) {

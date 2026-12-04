@@ -604,9 +604,14 @@ function neuerStore() {
   check("F4 der relevante Brandenburger Vorgang traegt Rang 1 (staerkster belegter Bezug zum Profil)",
     rowRelevant && rowRelevant.rank === 1,
     JSON.stringify(rowsA.map((r) => [r.knowledge_object_id, r.rank, r.similarity])));
-  check("F5 Belege des relevanten Treffers: Ausschuss + Thema + Region als matched_features",
-    rowRelevant && ["ausschuss", "thema", "wahlkreis"].every((art) =>
-      (rowRelevant.matched_features || []).some((f) => f.type === art)),
+  // Seit der P1-1-Korrektur vom 04.12.2026 wird ein bereits als Ausschuss
+  // gewertetes Politikfeld nicht zusaetzlich als Thema gezaehlt. Die
+  // Themen-Dimension selbst ist im KO-Anreicherungstest und in den
+  // fachlichen Treffern anderer Vorgaenge belegt.
+  check("F5 Belege des relevanten Treffers: Ausschuss + Region; kein doppeltes Politikfeld als Thema",
+    rowRelevant && ["ausschuss", "wahlkreis"].every((art) =>
+      (rowRelevant.matched_features || []).some((f) => f.type === art))
+      && !(rowRelevant.matched_features || []).some((f) => f.type === "thema" && /Inneres/.test(String(f.value))),
     JSON.stringify(rowRelevant && rowRelevant.matched_features));
   check("F6 gespeicherte Begruendung + Signale vorhanden (Auditpfad)",
     rowRelevant && Boolean(rowRelevant.begruendung) && rowRelevant.signale && Object.keys(rowRelevant.signale).length > 0);

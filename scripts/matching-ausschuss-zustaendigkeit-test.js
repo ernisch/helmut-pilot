@@ -190,12 +190,12 @@ function goldenProjektion(profile = GOLDEN_BUND_PROFILE) {
 }
 // Die Projektion traegt `rezept_version` und den davon abgeleiteten
 // `ko_eingabe_hash` — eine Anhebung der Rezeptversion veraendert die Hashes
-// deshalb zwangslaeufig. Damit der eigentliche Waechter ("ausser der Regel hat
-// sich nichts bewegt") dabei NICHT verlorengeht, sind die Anker seit der
-// Anhebung v1 -> v2 VERSIONSEXPLIZIT: die urspruenglichen, auf `d9006c1` bzw.
-// nach dem 27A-2-Fix erhobenen Werte gelten unveraendert weiter, wenn man die
-// Projektion unter `legacy_relevance_v1` rechnet. Sie sind damit weiterhin ein
-// echter Beweis und nicht bloss neu gesetzt.
+// deshalb zwangslaeufig. Die Anker sind seit der Anhebung v1 -> v2
+// VERSIONSEXPLIZIT. Mit der bewussten P1-1-Korrektur vom 04.12.2026 (belegte
+// Ausschussfelder ergaenzen Modell-Tags, keine doppelte Ausschuss-/Themen-
+// Gewichtung) wurden alle vier Anker mit HELMUT_GOLDEN_PRINT neu erhoben.
+// Der Waechter sichert damit den neuen Stand; die frueheren Werte stehen im
+// Commit-Diff dieses Auftrags.
 const REZEPT_V1 = "legacy_relevance_v1";
 const REZEPT_V2 = "legacy_relevance_v2";
 // AKTUELL (01.12.2026, Korrektur zu Punkt 3 des Qualitaetsplans): der Titelabgleich
@@ -203,11 +203,15 @@ const REZEPT_V2 = "legacy_relevance_v2";
 // `headline` noch `display_title` vorhanden sind (die 35 % titellosen Vorgaenge).
 // Bei betitelten Vorgaengen bleibt er auf der Ueberschrift begrenzt. Nur ganze
 // Woerter, nur Profil-Labels, nur matched_features, keine Vektorwirkung.
-const GOLDEN_BUND_HASH = "690df649589fc86949629357c719af6f322ed28fe0ff3f902044f5721bea874c";
-const GOLDEN_BUND_FIX_HASH = "77e061b5e8abcdc1ceaad6f6876a14e2ffe23ddce35e3031b6711812387900e0";
+// 04.12.2026, freigegebene Korrektur: Belegte Ausschuss-Politikfelder wirken
+// zusaetzlich zu Modell-Tags; bei eigener Ausschusszustaendigkeit wird das
+// identische Politikfeld nicht doppelt als Thema gewichtet. Die Anker wurden
+// nach dieser bewussten Aenderung mit HELMUT_GOLDEN_PRINT neu erhoben.
+const GOLDEN_BUND_HASH = "81d0e8e8ab0f6df93d05b703063e831a6e7b17165afcd0a2d30a2dccc9f93ad3";
+const GOLDEN_BUND_FIX_HASH = "fcb820ef3232bac6a4be6082df3824956f3d85486cb2d3a4937967445d085091";
 // Dieselben zwei Projektionen unter der angehobenen Rezeptversion (Befund B25-2).
-const GOLDEN_BUND_HASH_V2 = "56c65edb43ddf342df3fb762c21deb03bb5c0d62e81128839f2c314afbc96c57";
-const GOLDEN_BUND_FIX_HASH_V2 = "17c75ec8733c5ebbf23377b923a9e158f86186ef9ccbb22933e86c63b1aa3b78";
+const GOLDEN_BUND_HASH_V2 = "0a5bad88714f7c907e179f173ecb39829b36b2b7a0edfbb13f1436af7029e9fb";
+const GOLDEN_BUND_FIX_HASH_V2 = "2c3c71e9651a4f982269c488da2d85ab1fbc5ad81cb8584112c5de90554c29b2";
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
 // Die Projektion liest die Rezeptversion zur Laufzeit aus der Vertragskonstante.
 // Sie hier voruebergehend zu setzen ist der einzige Weg, den Stand VOR der

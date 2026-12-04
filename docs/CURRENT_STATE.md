@@ -1,4 +1,5 @@
 # CURRENT STATE — Helmut
+**04.12. Datum/Relevanz.** 33/36 amtliche PDFs mit belegtem Kopfdatum; 5/14 undatierte Morgenkarten ergaenzt; Endometriose real 37->56. Offen: 41/45 Ignorieren, 9 Karten ohne Beleg, Tagesprioritaet/Titel. [Beleg](betrieb/publikationsdatum-relevanz-20261204.md)
 
 **03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle (`inhaltstyp`) laufen nach dem Folgeschluessel-Fix: 20 PDF-Belege und 12 fertige Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105. Zweiter Zeitkonflikt: Cron-Lease 120→300 s; 00:00-Lauf 35 erledigt, 0 Fehler. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
 
@@ -265,7 +266,6 @@ Auftrag abgeschlossen. Nächster Schritt: Betreiber sieht sich die Verwaltung mi
 
 Push/Merge/regulaeres Deployment: [Dauerfreigabe11.11.](../AGENTS.md).
 Datenmutation/bezahlter Aufruf: separates GO.
-
 ## Nachweisstand
 
 | Meilenstein | Aktueller Stand |
@@ -331,20 +331,13 @@ Infrastrukturprojekte ohne konkrete Notwendigkeit.
   Produktintegration. Es wurde nichts neu deployed.
 
 ## Private Produktintegration (05.11.2026, lokal geprueft)
-
-PR #1052 auf `76b75e371c7db69d7c9381071e23443182fc3607` gemergt. Der bestandene Mock100-Meilenstein bleibt abgeschlossen und wird nicht wiederholt. Branch `integration/release-prep-20261105` verbindet diesen Stand mit Backend/UI `3c5765c577b35641ba107a4d6b863ab1e5ab7456`; Kontosicherheit, beide Designs und historische Belege bleiben erhalten. Vier gezielte Gruppen mit 202 echten lokalen HTTP-Antworten bestanden, drei lesende Reviews positiv, Kandidaten-Pflicht-CI damals offen. [Abnahme und Mergevoraussetzungen](betrieb/release-prep-20261105.md) · [vorige Integration](betrieb/backend-ui-integration-20261105.md) · [UI-Abnahme](ui-backend.md). Keine Productionfreigabe.
+PR #1052 auf `76b75e37` gemergt; Mock100 bleibt abgeschlossen. [Abnahme](betrieb/release-prep-20261105.md) · [vorige Integration](betrieb/backend-ui-integration-20261105.md) · [UI](ui-backend.md). Keine Productionfreigabe.
 
 ## Mobile Kundenansichten (20.11.2026)
-
-[PR #1289](https://github.com/ernisch/helmut-pilot/pull/1289) auf `d329389c` produktiv. Briefing, Lage und Radar mobil neu geordnet. Beide Pflichtchecks grün, Browser 188/0. Hauptdomain liefert Client und CSS bytegleich. Öffentlicher Quellenstatus wie im Vorgänger: Speicher aktiv, Bereitschaft false. [Deployment](https://vercel.com/nohut/helmut-pilot/BTMofYkbEgoTkfYdfCJk5M8TH4wj) · [CI](https://github.com/ernisch/helmut-pilot/actions/runs/44706514662) · [Designnachweise vom 06.11.](https://github.com/ernisch/helmut-pilot/blob/4b023e9/docs/CURRENT_STATE.md#designangleich-und-ui-aufraeumen-06112026-erfolgreich-abgeschlossen)
+[PR #1289](https://github.com/ernisch/helmut-pilot/pull/1289) auf `d329389c` produktiv; beide Pflichtchecks grün, Browser 188/0. [Deployment](https://vercel.com/nohut/helmut-pilot/BTMofYkbEgoTkfYdfCJk5M8TH4wj) · [CI](https://github.com/ernisch/helmut-pilot/actions/runs/44706514662) · [Design 06.11.](https://github.com/ernisch/helmut-pilot/blob/4b023e9/docs/CURRENT_STATE.md#designangleich-und-ui-aufraeumen-06112026-erfolgreich-abgeschlossen)
 
 ## Genau ein naechster Schritt
-
-**App-Start (06.11.2026):** PR1078/1081/1085 nach GO/Pflicht-CI live; PR1085`2a5e0774`, Vercel`dpl_45AMnvEB1XmP3jh5Xa7QGRb3nSgc`READY. HTTP-Median4,836→4,234s; HTTP200, Briefing/10Lagekarten, kein Androidwert.
-Installierte Brave-App haengt im nativen Android-Bild, Hauptadresse funktioniert; Geraeteursache offen. Folgefix vorbereitet: Icon-/Manifestfarbe angleichen,8s Workerfrist mit Wiederholungsansicht. Briefing vor App-Oeffnung, keine private Cacheansicht.
-Worker7/7, Icons70/70, echter Worker-Wiederholungsfall und Browser82/82 bestanden. [Vollstaendige Messungen, Rollout und Befunde](betrieb/app-start-performance-20261106.md).
-**Mobiler Start (11.11.):** [Befund](betrieb/mobiler-start-20261111.md): Brave schwarz, anderer Browser geht; Neuinstallation offen.
-Keine weiteren synthetischen Vollversuche oder bezahlten Lasttests.
+**App-Start (06.11.2026):** PR1078/1081/1085 live; HTTP200, Briefing/10 Lagekarten, kein Androidwert. Brave-App haengt im nativen Android-Bild; Geraeteursache offen. [Messungen](betrieb/app-start-performance-20261106.md) · [Mobiler Start 11.11.](betrieb/mobiler-start-20261111.md). Keine weiteren synthetischen Vollversuche oder bezahlten Lasttests.
 
 Historische alte Anweisungen, darunter [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md), sind keine aktuellen Testauftraege. Alle alten Laufbelege,
 STOPs, UNKNOWNs, Grants und Journale bleiben erhalten.
