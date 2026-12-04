@@ -97,6 +97,32 @@ async function main(){
       docs.map(d=>d.id==="rd-actor-neu"?{...d,vorgangId:"vg-fremd"}:d)];
     for(const rows of changed)A.equal(produce(rows).environment.party.length,0);
   });
+  await test("Fremde gespeicherte Quelle ohne belegten Vorgangskern erreicht keine Radar-Anzeige oder Zaehlung",()=>{
+    const zeit=t=>new Date(now.getTime()-t).toISOString(),d=(id,titel,typ,t)=>({id,title:titel,summary:"",
+      url:"https://example.invalid/rente/"+id,canonical_url:"https://example.invalid/rente/"+id,
+      source_name:"Synthetische Quelle",source_type:typ,link_type:"direct",published_at:zeit(t)});
+    const rows=[d("rente-1","Koalitionsstreit über die Rentenreform bekommt neue Härte","media",26*36e5),
+      d("rente-2","Koalitionsstreit über Frührente: Welche Lösung ist denkbar?","bundestag",20*36e5),
+      d("rente-3","Rentenreform: Rente und Koalitions-Spaltpilz","media",18*36e5),
+      d("ausland","Wahl in Spanien: Verliert Premier Sánchez sein Amt? Themen, Umfragen und Koalitions-Optionen","media",2*36e5)];
+    const ko={id:"ko-rente",vorgang_id:"vg-rente",status:"neu",understanding_status:"complete",
+      display_title:"Koalitionsstreit über abschlagsfreie Frührente",
+      headline:"Koalitionsstreit über abschlagsfreie Frührente eskaliert",
+      was_ist_passiert:"Die Koalition streitet über die Rentenreform und die abschlagsfreie Frührente.",
+      source_document_count:4};
+    const policy=process.env[P.ENV];delete process.env[P.ENV];
+    let state;
+    try{
+      state=R.buildCurrentRadarState({profile:{id:"radar-quellenkern",committees:["Arbeit und Soziales"]},now,
+        decisions:[{knowledge_object_id:ko.id,score:60,decision:"Beobachten",matched_features:[]}],
+        kosById:{[ko.id]:ko},sourcesByVorgang:{[ko.vorgang_id]:rows}});
+    }finally{process.env[P.ENV]=policy;}
+    const dyn=state.anzeige.dynamics[0];A(dyn);
+    A.equal(dyn.sourceUrl,"https://example.invalid/rente/rente-3");
+    A.equal(dyn.title,"Rentenreform: Rente und Koalitions-Spaltpilz");
+    A.ok(!dyn.relatedSourceIds.includes("ausland"));
+    A.ok(!JSON.stringify(state.anzeige).includes("Spanien"));
+  });
   await test("Echter gespeicherter Appreader korrigiert nur sichtbare Radartitel und behaelt beide Dynamiken Lage Marker Hash und Quittung",async()=>{
     const f=await fixture(),before=JSON.stringify([...f.rows]),out=(await f.read()).briefing,r=out.currentRadarState;
     A.equal(r.anzeige.environment.party[0].title,actorNew);A.equal(r.environment.party[0].title,actorNew);
@@ -350,7 +376,7 @@ async function main(){
     ]) A.deepEqual(await lese([{ ...doc, ...fehler }]), []);
     A.deepEqual(await lese([doc], { constituency: "Anderer Ort" }), []);
   });
-  A.equal(count,11);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
+  A.equal(count,12);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
 }
 main().catch(e=>{console.error(e.stack||e);process.exitCode=1;}).finally(()=>{
   for(const [m,old] of modules)Object.assign(m,old);if(oldPolicy===undefined)delete process.env[P.ENV];else process.env[P.ENV]=oldPolicy;
