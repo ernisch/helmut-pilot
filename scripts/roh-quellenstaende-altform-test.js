@@ -27,26 +27,45 @@ function dokument() {
   };
 }
 
-function attrappe() {
+// EHRLICHE POSTGREST-ATTRAPPE (04.12.2026). Die fruehere Attrappe lieferte immer
+// `{id,data}` — auch wenn der Code `?select=id` anfragte. Damit blieb ein kaputter Fix
+// gruen (`return=representation` lieferte in Wahrheit nur `id`). Die Attrappe bildet die
+// Spaltenprojektion jetzt nach: `select=id` -> nur `{id}`, `select=id,data` -> beides.
+function spalten(pfad) {
+  const m = /[?&]select=([^&]+)/.exec(pfad);
+  return m ? m[1].split(",").map(decodeURIComponent) : ["*"];
+}
+function projiziere(row, cols) {
+  if (cols.includes("*")) return { ...row };
+  const out = {};
+  for (const c of cols) if (Object.hasOwn(row, c)) out[c] = row[c];
+  return out;
+}
+function attrappe({ gegenlesenLeer = false } = {}) {
   const zeilen = new Map();
+  const geschrieben = [];
   const request = async (pfad, optionen = {}) => {
+    const cols = spalten(pfad);
     if (optionen.method === "POST") {
+      geschrieben.push(pfad);
       const { id, data } = JSON.parse(optionen.body);
-      if (zeilen.has(id)) throw Error("duplicate key");
+      if (zeilen.has(id)) { const e = Error("duplicate key"); e.status = 409; throw e; }
       zeilen.set(id, data);
+      if (/return=representation/i.test(optionen.headers?.Prefer || "")) return [projiziere({ id, data }, cols)];
       return null;
     }
+    if (gegenlesenLeer) return []; // Gegenlesen sah die eigene Zeile nicht (Production 04.12.)
     const mi = /[?&]id=in\.\(([^)]*)\)/.exec(pfad);
     if (mi) {
       const ids = mi[1].split(",").map(decodeURIComponent);
-      return ids.filter(id => zeilen.has(id)).map(id => ({ id, data: zeilen.get(id) }));
+      return ids.filter(id => zeilen.has(id)).map(id => projiziere({ id, data: zeilen.get(id) }, cols));
     }
     const m = /[?&]id=eq\.([^&]+)/.exec(pfad);
     const id = m && decodeURIComponent(m[1]);
     if (!id) throw Error("attrappe-pfad");
-    return zeilen.has(id) ? [{ id, data: zeilen.get(id) }] : [];
+    return zeilen.has(id) ? [projiziere({ id, data: zeilen.get(id) }, cols)] : [];
   };
-  return { zeilen, request };
+  return { zeilen, geschrieben, request };
 }
 
 // Unabhaengige Nachbildung der Formel VOR F9: volles raw, rekursiv sortiert.
@@ -119,20 +138,15 @@ async function main() {
   // ── 6 · Production 04.12.2026: Schreibantwort belegt, Gegenlesen bleibt blind ─────────
   // Der Gegenlesevorgang sah die gerade geschriebene Zeile nicht; 174 Artikel wurden
   // dadurch gesperrt, obwohl ihre Zeilen im Store lagen. Die Schreibantwort ist der Beleg.
+  // Die Attrappe liefert bei `select=id` NUR `id` — der Fix MUSS `select=id,data` senden.
   {
-    const zeilen = new Map();
-    const request = async (pfad, optionen = {}) => {
-      if (optionen.method === "POST") {
-        const { id, data } = JSON.parse(optionen.body);
-        if (zeilen.has(id)) throw Error("duplicate key");
-        zeilen.set(id, data);
-        return [{ id, data }]; // return=representation
-      }
-      return []; // der Gegenlesevorgang blieb leer
-    };
+    const { zeilen, geschrieben, request } = attrappe({ gegenlesenLeer: true });
     const archiv = R.erzeuge({ request, storeId: STORE });
     A.equal(await archiv.sichern(d), neu, "Schreibantwort bestaetigt die Zeile ohne Gegenlesen");
     A.equal(zeilen.size, 1, "Es wurde genau eine Zeile geschrieben");
+    A.equal(geschrieben.length, 1, "Genau ein POST");
+    A.match(geschrieben[0], /[?&]select=id,data(?:&|$)/,
+      "POST muss `select=id,data` anfragen, sonst liefert return=representation kein data");
   }
 
   // ── 7 · Ohne Schreibantwort und ohne Gegenlesen bleibt es fail-closed ─────────────────
@@ -143,7 +157,41 @@ async function main() {
       "Ohne jeden Beleg bleibt der Stand unbestätigt, keine kuenstliche Vollstaendigkeit");
   }
 
-  console.log("PASS 7 Archivfaelle: Altform lesbar, neue Form schreibbar, Schreibquittung belegt, Widerspruch bleibt gesperrt");
+  // ── 8 · Doppelter Schluessel (409) + leerer Readback bleibt fail-closed ───────────────
+  {
+    const { zeilen, request } = attrappe({ gegenlesenLeer: true });
+    zeilen.set(key(ID, neu), { version: 1, quellenHash: neu, dokument: d });
+    const archiv = R.erzeuge({ request, storeId: STORE });
+    await A.rejects(() => archiv.sichern(d), /quellenstand-nicht-bestaetigt/,
+      "409 ohne sichtbaren Readback ist kein Beleg");
+  }
+
+  // ── 9 · Transportfehler + leerer Readback wird durchgereicht (nicht verschluckt) ─────
+  {
+    const request = async (pfad, optionen = {}) => {
+      if (optionen.method === "POST") throw Error("Supabase storage failed (503): unavailable");
+      return [];
+    };
+    const archiv = R.erzeuge({ request, storeId: STORE });
+    await A.rejects(() => archiv.sichern(d), /failed \(503\)/,
+      "Transportfehler bleibt als Transportfehler erkennbar");
+  }
+
+  // ── 10 · Antwort mit fremdem quellenHash wird nicht als Beleg akzeptiert ─────────────
+  {
+    const request = async (pfad, optionen = {}) => {
+      if (optionen.method === "POST") {
+        const { id } = JSON.parse(optionen.body);
+        return [{ id, data: { version: 1, quellenHash: "c".repeat(64), dokument: d } }];
+      }
+      return [];
+    };
+    const archiv = R.erzeuge({ request, storeId: STORE });
+    await A.rejects(() => archiv.sichern(d), /quellenstand-nicht-bestaetigt/,
+      "Schreibantwort mit fremdem Hash bestaetigt die Zeile nicht");
+  }
+
+  console.log("PASS 10 Archivfaelle: Altform lesbar, neue Form schreibbar, Schreibquittung belegt, Widerspruch/409/Transport/fremder Hash bleiben gesperrt");
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
