@@ -116,7 +116,34 @@ async function main() {
     A.equal(st.length, 1); A.equal(st[0].rohId, ID); A.deepEqual(st[0].dokument, d);
   }
 
-  console.log("PASS 5 Archivfaelle: Altform lesbar, neue Form schreibbar, Widerspruch bleibt gesperrt");
+  // ── 6 · Production 04.12.2026: Schreibantwort belegt, Gegenlesen bleibt blind ─────────
+  // Der Gegenlesevorgang sah die gerade geschriebene Zeile nicht; 174 Artikel wurden
+  // dadurch gesperrt, obwohl ihre Zeilen im Store lagen. Die Schreibantwort ist der Beleg.
+  {
+    const zeilen = new Map();
+    const request = async (pfad, optionen = {}) => {
+      if (optionen.method === "POST") {
+        const { id, data } = JSON.parse(optionen.body);
+        if (zeilen.has(id)) throw Error("duplicate key");
+        zeilen.set(id, data);
+        return [{ id, data }]; // return=representation
+      }
+      return []; // der Gegenlesevorgang blieb leer
+    };
+    const archiv = R.erzeuge({ request, storeId: STORE });
+    A.equal(await archiv.sichern(d), neu, "Schreibantwort bestaetigt die Zeile ohne Gegenlesen");
+    A.equal(zeilen.size, 1, "Es wurde genau eine Zeile geschrieben");
+  }
+
+  // ── 7 · Ohne Schreibantwort und ohne Gegenlesen bleibt es fail-closed ─────────────────
+  {
+    const request = async (pfad, optionen = {}) => (optionen.method === "POST" ? null : []);
+    const archiv = R.erzeuge({ request, storeId: STORE });
+    await A.rejects(() => archiv.sichern(d), /quellenstand-nicht-bestaetigt/,
+      "Ohne jeden Beleg bleibt der Stand unbestätigt, keine kuenstliche Vollstaendigkeit");
+  }
+
+  console.log("PASS 7 Archivfaelle: Altform lesbar, neue Form schreibbar, Schreibquittung belegt, Widerspruch bleibt gesperrt");
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
