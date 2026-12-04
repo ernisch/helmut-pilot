@@ -1,0 +1,119 @@
+"use strict";
+
+// Reiner Lese-Nachzug fuer gespeicherte Briefings von vor dem Anzeigetitel-
+// Adapter: Kurztitel aus gespeicherten Belegfeldern, neuer belegter Kopf nur
+// bei Versorgungsstand "offen". Keine Entscheidungen/Scores/Daten aendern sich;
+// kein Modell, kein Netz, keine Schreibzugriffe.
+const A = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const N = require("../lib/helmut/briefing-altstand-nachzug");
+
+const now = new Date("2026-12-04T14:10:00Z");
+const quelle = { title: "Folgen des Urteils des Bundesarbeitsgerichts zur Beitragspflicht von Betrieben der Rohr- und Kanaltechnik",
+  url: "https://example.invalid/dokument", publishedAt: "2026-12-03T00:00:00Z" };
+const karte = { id: "item-1", vorgangId: "vg-1", decision: "Sofort reagieren", finalScore: 74,
+  title: "Die AfD-Fraktion hat im Bundestag eine Kleine Anfrage zu den Folgen eines Urteils eingebracht.",
+  summary: "Die AfD-Fraktion hat im Bundestag eine Kleine Anfrage zu den Folgen eines Urteils eingebracht.",
+  primarySource: quelle, sources: [quelle] };
+const leer = { mentions: [], dynamics: [], articles: [], environment: { party: [], committees: [], constituency: [] } };
+const zustand = (extra = {}) => ({ status: "empty",
+  emptyState: { kind: "gap", headline: N.ALTER_KOPF, detail: "Für Quellen im aktuellen Briefingfenster ist die fachliche Zuordnung noch nicht bestätigt." },
+  versorgung: { version: 1, zustand: "offen" }, ...extra });
+
+function paket(extra = {}) {
+  return { available: true, items: [structuredClone(karte)],
+    personalizedRecommendations: [structuredClone(karte)],
+    currentHelmutState: zustand(),
+    executiveSummary: "Kein belegter Hauptvorgang verfügbar.",
+    helmutAssessment: { assessment: "Kein belegter Hauptvorgang verfügbar.", greeting: "Guten Tag." },
+    ...extra };
+}
+
+let passed = 0;
+function test(name, fn) { fn(); passed++; console.log("PASS " + name); }
+
+test("fehlender Anzeigetitel wird aus der gespeicherten Primaerquelle belegt", () => {
+  const out = N.nachzug(paket(), now);
+  A.equal(out.items[0].displayTitle, "Folgen des Urteils des Bundesarbeitsgerichts zur Beitragspflicht von Betrieben");
+  A.ok(out.items[0].displayTitle.length <= 80);
+  A.ok(quelle.title.startsWith(out.items[0].displayTitle));
+  A.equal(out.personalizedRecommendations[0].displayTitle, out.items[0].displayTitle);
+  A.deepEqual(out.aktuellerLesestand, { gespeicherterStandVeraltet: false, reinLesend: true,
+    anzeigetitelNachgezogen: true });
+});
+
+test("vorhandener Anzeigetitel und vorhandener Kopf bleiben unveraendert", () => {
+  const mitTitel = paket({ items: [{ ...structuredClone(karte), displayTitle: "Belegter Kurztitel" }],
+    personalizedRecommendations: [], currentHelmutState: { status: "empty",
+      emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage" },
+      versorgung: { version: 1, zustand: "offen" } } });
+  const vorher = JSON.stringify(mitTitel);
+  A.equal(N.nachzug(mitTitel, now), mitTitel);
+  A.equal(JSON.stringify(mitTitel), vorher);
+});
+
+test("belegter Stand 'offen' ersetzt den alten Fachstatuskopf und die Leermeldung", () => {
+  const out = N.nachzug(paket(), now);
+  A.equal(out.currentHelmutState.emptyState.headline, N.NEUER_KOPF);
+  A.equal(out.currentHelmutState.emptyState.detail, N.NEUER_DETAIL);
+  A.equal(out.currentHelmutState.emptyState.kind, "gap");
+  A.equal(out.currentHelmutState.versorgung.zustand, "offen");
+  A.equal(out.executiveSummary, "Kein neuer Tagesanlass. Belegter Stand: "
+    + "Folgen des Urteils des Bundesarbeitsgerichts zur Beitragspflicht von Betrieben.");
+  A.equal(out.helmutAssessment.assessment, out.executiveSummary);
+  A.equal(out.helmutAssessment.greeting, "Guten Tag.");
+  A.equal(out.items[0].decision, "Sofort reagieren");
+  A.equal(out.items[0].finalScore, 74);
+});
+
+test("Versorgungsstand 'unbekannt' behauptet keinen Tagesstand", () => {
+  const out = N.nachzug(paket({ currentHelmutState: zustand({ versorgung: { version: 1, zustand: "unbekannt" } }) }), now);
+  A.equal(out.currentHelmutState.emptyState.headline, N.ALTER_KOPF);
+  A.equal(out.executiveSummary, "Kein belegter Hauptvorgang verfügbar.");
+  A.ok(out.items[0].displayTitle);
+});
+
+test("ohne bewerteten Vorgang bleibt der alte Kopf erhalten", () => {
+  const ohne = paket({ items: [{ ...structuredClone(karte), decision: "Ignorieren" }],
+    personalizedRecommendations: [] });
+  const out = N.nachzug(ohne, now);
+  A.equal(out.currentHelmutState.emptyState.headline, N.ALTER_KOPF);
+  A.ok(out.items[0].displayTitle);
+});
+
+test("Paket ohne Karten bleibt unveraendert", () => {
+  const ohne = { reason: "tagespaket-fehlt" };
+  A.equal(N.nachzug(ohne, now), ohne);
+});
+
+test("App-Lesepfad wendet den Nachzug an, ohne den frischen Bau zu starten", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
+  const start = source.indexOf("async function latestBriefingPayload(");
+  const end = source.indexOf("\n// opts.slot", start);
+  A.ok(start > 0 && end > start);
+  const radar = { lese: async () => [], ergaenze: (briefing) => ({ ...briefing, currentRadarState: structuredClone(leer) }) };
+  const sandbox = {
+    url: new URL("https://local.invalid/api/briefing"), previewMode: false, compact: true, storageModul: {},
+    v3StoreReady: () => true, quellenTagesbetrieb: { zeiten: () => ({ frist: 0, redaktionsschluss: 1 }) },
+    withTimeout: (versprechen) => versprechen, prepareBriefingResponse: (wert) => wert,
+    radarVeroeffentlichungen: radar,
+    buildV3Briefing: () => A.fail("Kein frischer Bau im App-Lesepfad"),
+    buildLageBriefing: () => A.fail("Keine frische Lage im App-Lesepfad"),
+    require: (name) => {
+      if (name === "./lib/helmut/tagespaket-auslieferung") return { lese: async () => ({ briefing: paket(), frischeKontext: null }) };
+      if (name === "./lib/helmut/radar-veroeffentlichungen") return radar;
+      if (name === "./lib/helmut/parlamentsbelege-produkt") return { ergaenzeAusgabe: async (b) => b };
+      if (name === "./lib/helmut/briefing-altstand-nachzug") return N;
+      throw new Error("Unerwartetes Modul: " + name);
+    }
+  };
+  const fn = vm.runInNewContext(source.slice(start, end) + "\nlatestBriefingPayload", sandbox);
+  const out = await fn({ politicianId: "synthetisch-start", profile: { id: "synthetisch-start" }, compact: true });
+  A.equal(out.items[0].displayTitle, "Folgen des Urteils des Bundesarbeitsgerichts zur Beitragspflicht von Betrieben");
+  A.equal(out.currentHelmutState.emptyState.headline, N.NEUER_KOPF);
+  A.equal(out.aktuellerLesestand.anzeigetitelNachgezogen, true);
+});
+
+console.log(`${passed}/${passed} Altstand-Nachzug-Faelle erfolgreich`);
