@@ -57,7 +57,12 @@ test("Briefing, Empfehlungen, Startkarten und Detailstand tragen denselben ganze
   A.equal(b.personalizedRecommendations[0].title, first);
   A.equal(b.homeSections.topTasks[0].title, first);
   A.equal(b.currentHelmutState.primaryItem.title, first);
-  A.equal(b.currentHelmutState.headline, first);
+  // Der Kopf zeigt seit 04.12.2026 den kurzen Anzeigetitel, nicht den langen
+  // Vertragstitel. Die vollstaendige Fassung bleibt in title/primaryItem.title.
+  A.equal(b.currentHelmutState.headline, source.title);
+  A.equal(b.items[0].displayTitle, source.title);
+  A.equal(b.personalizedRecommendations[0].displayTitle, source.title);
+  A.equal(b.currentHelmutState.primaryItem.displayTitle, source.title);
   A.equal(b.items[0].summary, first + rest);
   A.equal(b.items[0].primarySource.url, source.url);
   A.equal(b.items[0].finalScore, 70);

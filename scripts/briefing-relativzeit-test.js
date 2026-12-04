@@ -68,7 +68,11 @@ const lateArgs = { ...args, profile: { ...profile, focusTopics: ["Olympia"] }, k
   decisions: [{ knowledge_object_id: ko.id, score: 70, decision: "Sofort reagieren", matched_features: [{ type: "thema", value: "Verkehr" }] }] };
 const lateView = contract.toBriefingContractV3(lateArgs);
 assert.ok(lateView.currentHelmutState.primaryItem, "late previous-evening fixture must reach actual primary headline");
-assert.equal(lateView.currentHelmutState.primaryItem.displayTitle, "");
+// Der unbelegte relative Titel wird NICHT angezeigt; der statische Headline-
+// Titel ist der belegte Ersatz (04.12.2026, Anzeigetitel-Adapter).
+assert.equal(lateView.currentHelmutState.primaryItem.displayTitle, "DOSB-Entscheidung");
+assert.equal(lateView.items[0].displayTitle, "DOSB-Entscheidung");
+assert.equal(lateView.personalizedRecommendations[0].displayTitle, "DOSB-Entscheidung");
 assert.equal(lateView.currentHelmutState.headline, "DOSB-Entscheidung");
 assert.equal(lateView.items[0].title, "DOSB-Entscheidung");
 assert.equal(lateView.personalizedRecommendations[0].title, "DOSB-Entscheidung");
