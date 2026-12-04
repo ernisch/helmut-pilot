@@ -19,9 +19,9 @@ const run = async rezept => {
 };
 const rows = () => store.api.listMatchingResults({ userId: profile.id, limit: 10, includeAbgeloest: true });
 (async () => {
-  // Produktive Version ist seit dem Titelabgleich v4 (30.11.2026); die
-  // Verhaltenspruefung unten pinnt bewusst v3 und bleibt damit historisch gueltig.
-  A.equal(C.LEGACY_RECIPE_VERSION, "legacy_relevance_v4");
+  // Produktive Version ist seit der Themenkomposita-Korrektur v5 (04.12.2026);
+  // die Verhaltenspruefung unten pinnt bewusst v3 und bleibt historisch gueltig.
+  A.equal(C.LEGACY_RECIPE_VERSION, "legacy_relevance_v5");
   const alt = await run("legacy_relevance_v2"); A.equal(alt.audit.idempotent, false);
   // Persistierter Altfehler am Speicherrand. Keine Behauptung, dass der neue
   // Rechner selbst unter einem alten Versionsetikett den Altfehler erzeugt.

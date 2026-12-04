@@ -75,7 +75,8 @@ const SAMMEL_DATEI_BEREICHE = [
 // ── Die Bereiche. `quelle` = Auslöser (geänderte Quelldatei), `suiten` = zugehörige Tests. ──
 const BEREICHE = {
   briefing: {
-    quelle: [/(^|\/)lib\/helmut\/briefing/i, /(^|\/)lib\/helmut\/morgenversorgung\.js$/i,
+    quelle: [/(^|\/)lib\/helmut\/briefing/i, /(^|\/)lib\/helmut\/anzeigetitel\.js$/i,
+      /(^|\/)lib\/helmut\/morgenversorgung\.js$/i,
       /(^|\/)lib\/helmut\/empfehlungs-text\.js$/i],
     suiten: [/^briefing/i, /^morgen/i, /^ereignisbindung-heute/i, /^contract-adapter/i,
       /^ergebnisstand-vertrag/i, /^decisions/i]

@@ -10,8 +10,11 @@
 // Vertrag dieses Abgleichs:
 //   1. Nur ein im PROFIL hinterlegtes Merkmal (Ausschuss, Thema) darf treffen.
 //      Gemeldet wird immer das Profil-Label; es entstehen keine neuen Begriffe.
-//   2. Ganze Woerter/Phrasen. "Arbeit und Soziales" trifft nicht in
-//      "Sozialversicherung"; Umlautschreibweisen (fuer/für) fallen zusammen.
+//   2. Ganze Woerter/Phrasen. Profil-SCHWERPUNKTE treffen zusaetzlich am
+//      Wortanfang belegter deutscher Komposita/Beugungen ("Rente" ->
+//      "Rentenpaket", "Pflege" -> "Pflegeversicherung"); das Label muss dort
+//      als ganzes Wortstueck beginnen. "Bearbeitung" trifft "Arbeit" nicht.
+//      Umlautschreibweisen (fuer/für) fallen zusammen.
 //   3. Ein im Titel genannter Ausschuss zaehlt nur bei passendem
 //      Zustaendigkeitsraum als Mitgliedschaft (Regel 27A-1/27A-2). Das
 //      abgeleitete Politikfeld bleibt als `thema` erhalten.
@@ -43,8 +46,9 @@ const PROFIL = {
   politicalLevel: "Bundestag",
   committees: ["Ausschuss fuer Arbeit und Soziales"],
   constituency: "Berlin-Mitte",
-  // Wie im realen Pilotprofil: Arbeit und Soziales sind eigene Schwerpunkte.
-  focusTopics: ["Buergergeld", "Pflege", "Mindestlohn", "Arbeit", "Soziales"]
+  // Wie im realen Pilotprofil: Arbeit und Soziales sind eigene Schwerpunkte;
+  // Rente gehoert dort ebenfalls zu den belegten Schwerpunkten.
+  focusTopics: ["Buergergeld", "Pflege", "Mindestlohn", "Arbeit", "Soziales", "Rente"]
 };
 
 function ko(felder) {
@@ -173,6 +177,28 @@ abschnitt("9 · Zusammenfassung als Sachtext");
     was_ist_passiert: "Die Sozialversicherung wird reformiert." });
   check("'Soziales' trifft NICHT in 'Sozialversicherung'", !typen(teil.features).includes("ausschuss"),
     JSON.stringify(teil.features));
+}
+
+// ── 10 · Themenkomposita (04.12.2026) ──────────────────────────────────────
+abschnitt("10 · Themenkomposita");
+{
+  const faelle = [
+    ["Bundestag beschliesst Rentenpaket", "Rente"],
+    ["Pflegeversicherung vor der Reform", "Pflege"],
+    ["Arbeitsmarkt bleibt angespannt", "Arbeit"],
+    ["Rentenversicherung meldet Millionenueberschuss", "Rente"]
+  ];
+  for (const [headline, thema] of faelle) {
+    const r = bewerte({ headline });
+    check(`'${headline}' traegt '${thema}'`,
+      r.features.some((f) => f.type === "thema" && f.value === thema), JSON.stringify(r.features));
+  }
+  const keinWortanfang = bewerte({ headline: "Bearbeitung der Antraege dauert" });
+  check("'Arbeit' trifft nicht mitten im Wort", !typen(keinWortanfang.features).includes("thema"),
+    JSON.stringify(keinWortanfang.features));
+  const neueSchwelle = bewerte({ headline: "Rentenpaket beschlossen" });
+  check("Schwelle bleibt unveraendert (ein Thema allein reicht nicht fuer Beobachten)",
+    neueSchwelle.score < 40, `score=${neueSchwelle.score}`);
 }
 
 console.log(`\n${pass} PASS, ${fail} FAIL`);

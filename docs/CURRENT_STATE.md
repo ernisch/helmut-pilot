@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**04.12. Datum/Relevanz.** 33/36 amtliche PDFs mit belegtem Kopfdatum; 5/14 undatierte Morgenkarten ergaenzt; Endometriose real 37->56. Offen: 41/45 Ignorieren, 9 Karten ohne Beleg, Tagesprioritaet/Titel. [Beleg](betrieb/publikationsdatum-relevanz-20261204.md)
+**04.12. Titel und Tagesstand.** 45 Karten: 41 Ignorieren, 3 Beobachten, 1 Sofort; kein belegter Tagesanlass (keine Frist/Termin). Kopf nennt jetzt "Kein neuer Tagesanlass — Stand in der Lage"; 45 Kurztitel deterministisch aus belegten Feldern; Themenkomposita-Rezept v5. Kein falsch ignorierter Mandatstreffer belegt; 38/39 sind Grenzfaelle unter unveraenderter Schwelle 40. Radar: 6 Dynamiken, 1 Quellenvermixung offen. [Beleg](betrieb/briefing-titel-und-tagesstand-20261204.md)
 
 **03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle (`inhaltstyp`) laufen nach dem Folgeschluessel-Fix: 20 PDF-Belege und 12 fertige Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105. Zweiter Zeitkonflikt: Cron-Lease 120→300 s; 00:00-Lauf 35 erledigt, 0 Fehler. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
 

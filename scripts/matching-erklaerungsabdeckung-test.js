@@ -524,7 +524,7 @@ const ersteAnfrage = (r) => (Array.isArray(r.ladeProtokoll[0]) ? r.ladeProtokoll
   // Titelabgleich vom 30.11.2026 hebt auf v4 an, weil er dieselbe Eingabe anders
   // bewertet (matched_features). Beide Anhebungen sind dort begruendet.
   check("G1 Erklaerungsabdeckung bleibt vom aktuellen Matching-Rezept getrennt",
-    contract.LEGACY_RECIPE_VERSION === "legacy_relevance_v4", contract.LEGACY_RECIPE_VERSION);
+    contract.LEGACY_RECIPE_VERSION === "legacy_relevance_v5", contract.LEGACY_RECIPE_VERSION);
   check("G2 Engineversion unveraendert",
     contract.LEGACY_ENGINE_VERSION === "legacy-shadow-1", contract.LEGACY_ENGINE_VERSION);
   check("G3 Vektorversion unveraendert",

@@ -207,11 +207,15 @@ const REZEPT_V2 = "legacy_relevance_v2";
 // zusaetzlich zu Modell-Tags; bei eigener Ausschusszustaendigkeit wird das
 // identische Politikfeld nicht doppelt als Thema gewichtet. Die Anker wurden
 // nach dieser bewussten Aenderung mit HELMUT_GOLDEN_PRINT neu erhoben.
-const GOLDEN_BUND_HASH = "81d0e8e8ab0f6df93d05b703063e831a6e7b17165afcd0a2d30a2dccc9f93ad3";
-const GOLDEN_BUND_FIX_HASH = "fcb820ef3232bac6a4be6082df3824956f3d85486cb2d3a4937967445d085091";
+// Zweite bewusste Korrektur am 04.12.2026 (Themenkomposita): Profil-Schwerpunkte
+// treffen im Titel auch belegte deutsche Komposita/Beugungen ("Rente" ->
+// "Rentenpaket"). Schwellen, Gewichte, Vektor und Ausschussbeleg bleiben
+// unveraendert; die Anker wurden erneut mit HELMUT_GOLDEN_PRINT erhoben.
+const GOLDEN_BUND_HASH = "74efbf6bf81ff44e6f860c15b8217b85f7bed7f18e9297dc9057040ae7009cbd";
+const GOLDEN_BUND_FIX_HASH = "bc35029705451b13f4c9171c3f3d2319be547b3c4af744d346575de6aa871cf0";
 // Dieselben zwei Projektionen unter der angehobenen Rezeptversion (Befund B25-2).
-const GOLDEN_BUND_HASH_V2 = "0a5bad88714f7c907e179f173ecb39829b36b2b7a0edfbb13f1436af7029e9fb";
-const GOLDEN_BUND_FIX_HASH_V2 = "2c3c71e9651a4f982269c488da2d85ab1fbc5ad81cb8584112c5de90554c29b2";
+const GOLDEN_BUND_HASH_V2 = "426ff774147ab8ec6ceccec128ec2a754ce3d3da3f7d1954f2036864802fe4e5";
+const GOLDEN_BUND_FIX_HASH_V2 = "980d20ea3d6f8b11f505547cf98c8662bd40301bf393a3e9a861bd0fd6a6c2cc";
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
 // Die Projektion liest die Rezeptversion zur Laufzeit aus der Vertragskonstante.
 // Sie hier voruebergehend zu setzen ist der einzige Weg, den Stand VOR der

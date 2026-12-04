@@ -4478,7 +4478,7 @@ function toDecision(item) {
     id: item.id,
     signalId: item.signalId,
     decision: item.decision,
-    title: item.title,
+    title: item.displayTitle || item.title,
     priorityLabel: priorityLabelForDecision(item),
     priorityType: priorityTypeForDecision(item),
     summary: twoSentenceSummary(item.summary || item.whyItMatters || item.recommendedAction),
@@ -4533,7 +4533,7 @@ function recommendationToDecisionItem(recommendation) {
     id: recommendation.id,
     // V3 item.signalId is the explicit KO id; legacy signals remain separate.
     signalId: recommendation.signal_id ?? recommendation.knowledge_object_id,
-    title: recommendation.title,
+    title: recommendation.displayTitle || recommendation.title,
     topic: recommendation.topic,
     summary: recommendation.summary,
     recommendedAction: recommendation.recommended_action,
@@ -7094,13 +7094,24 @@ function renderHstandStateCard(state, kind) {
   // STAND STATT LEER (Betreiberentscheidung 01.12.2026): Auch im Lueckenzustand
   // nennt das Briefing den vorhandenen Stand und verweist auf die Lage. Nur
   // belegte Vorgaenge mit Quelle; klar als Stand, nicht als "neu heute".
-  const standThemen = (!isError && !disruption && !quiet && es && es.kind === "gap")
-    ? lageListe.slice(0, 3).map(v => lageField(v.displayTitle) || lageDisplayHeadline(v.title)).filter(Boolean)
+  // 04.12.2026: Zuerst die bereits bewerteten, relevanten Briefing-Vorgaenge
+  // nennen (Decision != Ignorieren, mit oeffnender Quelle). Die Lage-Liste ist
+  // nur Rueckfall — sie enthaelt auch fachfremde Karten und ist keine Auswahl.
+  const standKandidaten = (!isError && !disruption && !quiet && es && es.kind === "gap")
+    ? ((briefing && Array.isArray(briefing.items)) ? briefing.items : [])
+      .filter(item => item.decision !== "Ignorieren" && hasPreciseSource(item))
+      .sort((a, b) => (Number(b.finalScore) || 0) - (Number(a.finalScore) || 0))
     : [];
+  const standThemen = (!isError && !disruption && !quiet && es && es.kind === "gap")
+    ? (standKandidaten.length ? standKandidaten : lageListe).slice(0, 3)
+      .map(v => lageField(v.displayTitle) || lageField(v.display_title) || lageDisplayHeadline(v.title)).filter(Boolean)
+    : [];
+  const standCount = standKandidaten.length || lageCount;
   const themenText = standThemen.map(t => `„${escapeHtml(t)}“`).join(", ");
   const standLine = standThemen.length
-    ? `<p class="hstand-state-lage">${lageCount === 1 ? "In der Lage steht 1 Thema"
-      : `In der Lage stehen ${lageCount} Themen`}${lageCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
+    ? `<p class="hstand-state-lage">${standKandidaten.length
+      ? (standCount === 1 ? "1 belegter relevanter Vorgang" : `${standCount} belegte relevante Vorgänge`)
+      : (lageCount === 1 ? "In der Lage steht 1 Thema" : `In der Lage stehen ${lageCount} Themen`)}${standCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
     : "";
   const lageButton = lageCount
     ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${quiet ? "Zur Lage" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";

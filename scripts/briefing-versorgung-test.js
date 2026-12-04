@@ -33,6 +33,18 @@ function check(name, fn) { fn(); checks++; console.log("PASS " + name); }
     A(html.includes("Kein neuer Tagesanlass"));
     A(!html.includes("Quellenlage noch nicht ausreichend ausgewertet"));
   });
+  check("Frische unklassifizierte Quelle verdeckt den belegten Engpass nicht", () => {
+    // Production-Befund 04.12.2026: Ein einzelner frischer, fachlich noch nicht
+    // gebundener Vorgang darf 45 bereits bewertete Karten nicht als "Fachliche
+    // Einordnung offen" erscheinen lassen. Der belegte Versorgungsstand ist der
+    // naehere Grund; die Ruhelage wird weiterhin nicht behauptet.
+    const frisch = { ...doc, id: "rd-versorgung-frisch", published_at: "2026-11-09T04:00:00Z" };
+    const b = C.toBriefingContractV3({ ...base, sourcesByVorgang: { [ko.vorgang_id]: [frisch] },
+      versorgung: { version: 1, zustand: "offen" } });
+    A.equal(b.currentHelmutState.emptyState.kind, "gap");
+    A.equal(b.currentHelmutState.emptyState.headline, "Kein neuer Tagesanlass — Stand in der Lage");
+    A(!/Fachliche Einordnung noch offen/.test(JSON.stringify(b.currentHelmutState.emptyState)));
+  });
   check("unbekannt: keine unbelegte Aussage ueber einen Tagesanlass", () => {
     const b = C.toBriefingContractV3({ ...base, versorgung: { version: 1, zustand: "unbekannt" } });
     A.equal(b.currentHelmutState.emptyState.kind, "gap");
