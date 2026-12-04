@@ -107,10 +107,16 @@ async function transport(target, options = {}) {
     for (const entry of JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8")))
       assert.equal(crypto.createHash("sha256").update(fs.readFileSync(path.join(root, entry.file))).digest("hex"), entry.fixture_sha256);
   });
-  await test("Flag aus oder Host nicht exakt freigegeben verursacht null Belegreads", async () => {
+  await test("Flag aus oder Host nicht exakt freigegeben liest vorhandene Belege, ruft aber nichts ab", async () => {
+    const beleg = rows.get(key(dgb)).beleg;
     for (const flags of [{}, { ...env, HELMUT_ARTIKELKONTEXT: "off" }, { ...env, HELMUT_SUCHWEGAUSZUEGE_HOSTS: "dgb.de" },
-      { ...env, HELMUT_SUCHWEGAUSZUEGE_HOSTS: "*.dgb.de" }]) assert.equal((await enrich([dgb], flags))[0].summary, null);
-    assert.equal(reads, 0);
+      { ...env, HELMUT_SUCHWEGAUSZUEGE_HOSTS: "*.dgb.de" }]) {
+      const result = await enrich([dgb], flags);
+      assert.equal(result[0].summary, beleg.text);
+      assert.equal(result[0].artikelkontext.beleg.textHash, beleg.textHash);
+    }
+    assert.ok(reads > 0);
+    assert.equal(requests.length, 0);
   });
   await test("Ganze1256/727Zeichen erreichen Lage-Generator, Pruefprompt und Briefingvertrag", async () => {
     const before = structuredClone(docs), result = await enrich(docs);

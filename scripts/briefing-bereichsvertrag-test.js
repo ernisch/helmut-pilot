@@ -56,6 +56,74 @@ test("Radar braucht zeitlichen Beleg; bloße Zähler und Umfelddimensionen reich
   assert.equal(r.anzeige.status, "empty");
   assert.equal(r.anzeige.articles.length, 0);
 });
+test("Belegte Dynamik aus zwei gültig datierten Quellen erscheint in der Kundenanzeige", () => {
+  // Zwei unabhaengige, oeffnende Quellen mit gueltigem Datum belegen die
+  // Entwicklung. Die Dynamik selbst ist der Beobachtungsgrund; ein zweiter
+  // "neuer Fakt" ist fuer "Breiter Widerhall" nicht Voraussetzung.
+  const k = { ...ko(), mentioned_people: [] };
+  const ds = [doc("a", "2026-09-24"), doc("b", "2026-09-24", {
+    url: "https://example.org/bericht/b", title: "Alex Beispiel spricht über Verkehr"
+  })];
+  const dyn = { vorgangId: "vg-a", documentId: "a", title: "Alex Beispiel spricht über Verkehr",
+    sourceUrl: "https://example.org/bericht/a", publishedAt: "2026-09-24T08:00:00Z",
+    sourceName: "Beispielquelle", signalType: "broadening", signalLabel: "Breiter Widerhall",
+    evidence: "Der Vorgang wird medial und von offizieller Seite aufgegriffen.", sourceCount: 2 };
+  const r = B.radarAnzeige({ mentions: [], environment: { party: [], constituency: [], committees: [] }, dynamics: [dyn] },
+    { "vg-a": ds }, now, [k], profile);
+  assert.equal(r.dynamics.length, 1);
+  assert.equal(r.dynamics[0].signalType, "broadening");
+  assert.equal(r.dynamics[0].signalLabel, "Breiter Widerhall");
+  assert.equal(r.dynamics[0].beobachtungsBeleg.art, "broadening");
+});
+test("Gespeicherter Quellenzähler wird nie als sichtbare Quellenzahl ausgegeben", () => {
+  const k = { ...ko(), mentioned_people: [] };
+  const ds = [doc("a", "2026-09-24"), doc("b", "2026-09-24", {
+    url: "https://example.org/bericht/b", title: "Alex Beispiel spricht über Verkehr",
+    source_type: "official"
+  })];
+  const dyn = { vorgangId: "vg-a", documentId: "a", title: "Alex Beispiel spricht über Verkehr",
+    sourceUrl: "https://example.org/bericht/a", publishedAt: "2026-09-24T08:00:00Z",
+    sourceName: "Beispielquelle", signalType: "broadening", signalLabel: "Breiter Widerhall",
+    evidence: "Der Vorgang wird medial und von offizieller Seite aufgegriffen.", sourceCount: 200 };
+  const r = B.radarAnzeige({ mentions: [], environment: { party: [], constituency: [], committees: [] }, dynamics: [dyn] },
+    { "vg-a": ds }, now, [k], profile);
+  assert.equal(r.dynamics.length, 1);
+  assert.equal(r.dynamics[0].sourceCount, 2);
+  assert.equal(/\b200\b/.test(JSON.stringify(r.dynamics[0])), false);
+  // "Mehr Quellen" braucht weiterhin die echte Mindestzahl; zwei Dokumente
+  // plus gespeicherter Zähler 200 begründen keinen steigenden Trend.
+  const rising = { ...dyn, signalType: "rising", signalLabel: "Mehr Quellen",
+    evidence: "200 Quellen berichten über diesen Vorgang." };
+  const rr = B.radarAnzeige({ mentions: [], environment: { party: [], constituency: [], committees: [] }, dynamics: [rising] },
+    { "vg-a": ds }, now, [k], profile);
+  assert.equal(rr.dynamics.length, 0);
+});
+test("Zwei Dokumente plus Zähler 200 erzeugen keine sichtbare Radar-Dynamik", () => {
+  const k = { ...ko(), mentioned_people: [], source_document_count: 200 };
+  const ds = [doc("a", "2026-09-24", { title: "Ein Vorschlag zum Verkehr",
+      summary: "Ein neuer Verkehrsvorschlag liegt vor." }),
+    doc("b", "2026-09-24", { url: "https://example.org/bericht/b", title: "Ein Vorschlag zum Verkehr",
+      summary: "Ein neuer Verkehrsvorschlag liegt vor." })];
+  const r = R.buildCurrentRadarState(input([k], { "vg-a": ds }));
+  assert.equal(r.anzeige.dynamics.length, 0);
+  assert.equal(r.anzeige.status, "empty");
+  assert.equal(/\b200\b/.test(JSON.stringify(r.anzeige)), false);
+});
+test("Kommende Frist bleibt auch an einer Roh-Dynamik als Frist erkennbar", () => {
+  const k = { ...ko(), mentioned_people: [], deadline: "2026-09-30" };
+  const ds = [doc("frist", "2026-09-24", { summary: "Die Stellungnahme ist bis 30.09.2026 einzureichen." }),
+    doc("b", "2026-09-24", { url: "https://example.org/bericht/b" })];
+  const dyn = { vorgangId: "vg-a", documentId: "frist", title: "Alex Beispiel spricht über Verkehr",
+    sourceUrl: "https://example.org/bericht/frist", publishedAt: "2026-09-24T08:00:00Z",
+    sourceName: "Beispielquelle", signalType: "broadening", signalLabel: "Breiter Widerhall",
+    evidence: "Der Vorgang wird medial und von offizieller Seite aufgegriffen.", sourceCount: 2 };
+  const r = B.radarAnzeige({ mentions: [], environment: { party: [], constituency: [], committees: [] }, dynamics: [dyn] },
+    { "vg-a": ds }, now, [k], profile);
+  assert.equal(r.dynamics.length, 1);
+  assert.equal(r.dynamics[0].signalType, "deadline");
+  assert.equal(r.dynamics[0].signalLabel, "Kommende Frist");
+  assert.equal(r.dynamics[0].beobachtungsBeleg.art, "kommende-frist");
+});
 test("Persönliche Resonanz berührt denselben Vorgang mit anderer Funktion", () => {
   const k = ko(), args = input([k], { "vg-a": [doc("a", "2026-09-24")] });
   const before = JSON.stringify(args);
