@@ -82,6 +82,17 @@ test("Drei Kleine Anfragen derselben Fraktion bleiben getrennt (Betreiberentsche
   A.equal(ids.size,3,"Jede Anfrage bekommt eine eigene Vorgangskennung");
   A.ok(![...ids].some(id=>id.startsWith("vg-kleineanfrage")||id.startsWith("vg-grüne")),[...ids].join(", "));
 });
+test("Koalition als Formwort trennt Auslandswahl und Rentenstreit (Production 04.12.2026)",()=>{
+  const rente=doc("rente-koalitionsstreit","Koalitionsstreit über die Rentenreform bekommt neue Härte",
+    "Die Koalition streitet über die abschlagsfreie Frührente und die Rentenreform.","2026-11-28");
+  const renteFolge=doc("rente-fruehrente","Koalitionsstreit über Frührente: Welche Lösung ist denkbar?",
+    "Die Koalition berät über die abschlagsfreie Frührente.","2026-11-26");
+  const spanien=doc("spanien-wahl","Wahl in Spanien: Verliert Premier Sánchez sein Amt? Themen, Umfragen und Koalitions-Optionen",
+    "In Spanien wird ein neues Parlament gewählt; der Premier braucht eine Koalition.","2026-11-29");
+  getrennt(spanien,rente);getrennt(spanien,renteFolge);
+  A.equal(V.docsShareEvent(rente,renteFolge).gleich,true);
+  A.deepEqual(gruppen([spanien,rente,renteFolge]),[["rente-fruehrente","rente-koalitionsstreit"],["spanien-wahl"]]);
+});
 async function main(){
   const U=require("../lib/helmut/understanding"),C=require("../lib/helmut/verstehen-vertrag");
   const mix=[pflege,sucht,wehr,transfusion,ausgaben],cluster={documents:[pflege]},effects=[];
@@ -114,7 +125,7 @@ async function main(){
     A.equal(assigned.existing,null);A.deepEqual(effects,[]);
   }
   count++;console.log("PASS Normaler Artikelpfad sperrt bereits zugeordneten UNKNOWN-Artikel vor neuem CAS-Schluessel und laesst unverknuepfte neue Sache zu");
-  A.equal(count,8);
+  A.equal(count,9);
   console.log(`${count}/${count} neue Gattungsgruppen bestanden; keine alten Tests oder Production-Aktion.`);
 }
 main().catch(error=>{console.error(error.stack||error);process.exitCode=1;});
