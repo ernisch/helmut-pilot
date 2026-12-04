@@ -74,10 +74,12 @@ test("Radar verlinkt die belegte Entwicklung statt eines älteren Direktlinks", 
   A.equal(r.dynamics[0].beobachtungsBeleg.publishedAt, docs[2].published_at);
 });
 test("Nur Thema ohne zeitliche Veraenderung erzeugt kein Radar",()=>{
-  A.equal(radar({focusTopics:["Pflege"]},docs.map(d=>({...d,published_at:docs[2].published_at}))).dynamics.length,0);
-  const gleicheMeldungen=docs.map(d=>({...d,summary:"Die Pflegeversicherung wird reformiert."}));
+  // Der belegte Quellenzuwachs (>=3) ist im radar-state-test als `rising`
+  // verankert. Hier wird die reine Zeit-/Themenlage ohne Zuwachs geprueft.
+  A.equal(radar({focusTopics:["Pflege"]},[docs[2]]).dynamics.length,0);
+  const gleicheMeldungen=[{...docs[2],summary:"Die Pflegeversicherung wird reformiert."}];
   A.equal(radar({focusTopics:["Pflege"]},gleicheMeldungen).dynamics.length,0);
-  A.equal(radar({focusTopics:["Pflege"]},docs.map(d=>({...d,summary:vorlage}))).dynamics.length,0);
+  A.equal(radar({focusTopics:["Pflege"]},[{...docs[2],summary:vorlage}]).dynamics.length,0);
 });
 test("KO-Behauptung ohne passenden Quellenbeleg und fremde Fachthemen bleiben draussen",()=>{
   A.equal(radar({focusTopics:["Pflege"]},docs.map(d=>({...d,title:"Neue Software",summary:"Softwarepflege und Datenpflege."}))).dynamics.length,0);
