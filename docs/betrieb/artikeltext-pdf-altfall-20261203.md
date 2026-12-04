@@ -65,6 +65,32 @@ PR #1493 (`202cbad6`), gemergt 03.12.2026 21:27 UTC, ausgerollt 21:40 UTC:
   Abschluss), damit der Abschluss nie in die Reserve läuft. Die restlichen
   PDF-Aufträge bleiben fällig und werden in den Folgeläufen abgearbeitet.
 
+## Zweiter Zeitkonflikt: Cron-Lease 120 s gegen 85-s-Beschaffungsgate
+
+Beim Prüfen der verbleibenden 17 Zeitgate-Jobs wurde ein zweiter, unabhängiger
+Widerspruch belegt:
+
+- Der Cron-Pfad nutzte die Default-Lease 120 s. Die halbe Lease ist die harte
+  Auftragsobergrenze: **60 s Auftragsbudget**.
+- Das Beschaffungs-Gate verlangt **85 s** (25 s + 6 × 10 s Speicher).
+- Im Lauf `cron-crawl-20261203231500-6x60u` wurden 25 fällige Jobs genommen, aber
+  **0 beschafft** und alle mit `restzeit-vor-abruf` vertagt.
+- Der Queue-Verbraucher nutzt bereits 300 s Lease / 150 s Budget; der Kommentar dort
+  bezeichnete das als „identisch zum Cron-Pfad“ — das war nicht mehr wahr.
+
+**Reparatur #1495** (`1da39cb4`, ausgerollt 23:40 UTC): Default
+`HELMUT_WORKER_LEASE_MS` von 120000 auf 300000. Die Halb-Lease-Regel bleibt die harte
+Obergrenze (maximal 150 s = 85 s Textbeschaffung + 55 s Modellreserve + Puffer). Keine
+Erhöhung von Kosten, Kontingenten oder Sicherheitsgrenzen.
+
+**Wirkung:** Lauf `cron-crawl-20261204000000-0y4kx`: success, 236,6 s, **35 erledigt**,
+2 vertagt, 0 fehlgeschlagen. Die 60-s-Grenze greift nicht mehr.
+
+**Verbleibende 17 Zeitgate-Jobs:** Sie tragen `last_seen_window` 01./02.12. und sind
+damit „alte Arbeit“; der Claim nimmt sie nur bei freien Plätzen nach der Tagesarbeit.
+Das ist die bestehende Priorisierung, kein Gate-Block mehr. Sobald sie gezogen werden,
+öffnet die 150-s-Lease das Beschaffungsgate.
+
 ## Verbleibende Altfälle (belegt, nicht Teil dieses PR)
 
 - 36 × `verstehen-uebersprungen` (HIB/Medien): Der Job hängt an einem älteren

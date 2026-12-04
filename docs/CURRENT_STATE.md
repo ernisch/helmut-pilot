@@ -1,6 +1,6 @@
 # CURRENT STATE — Helmut
 
-**03.12. PDF-Altfall behoben.** 44 blockierte Drucksachen/Protokolle (`inhaltstyp`) laufen nach dem Folgeschluessel-Fix: 20 PDF-Belege und 12 fertige Analysen in zwei Laeufen (201/196 s, 0 Fehler), Originalabrufe 83→105. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
+**03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle (`inhaltstyp`) laufen nach dem Folgeschluessel-Fix: 20 PDF-Belege und 12 fertige Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105. Zweiter Zeitkonflikt: Cron-Lease 120→300 s; 00:00-Lauf 35 erledigt, 0 Fehler. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
 
 **03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
 
