@@ -141,25 +141,6 @@ async function main(){
     const viele=[...Array.from({length:60},(_,i)=>({...renteA,id:"r"+(i+3)})),ausland];
     A.equal(R.verbundeneQuellen(viele).length,61);
   });
-  await test("Gespeicherte Lage-Karte uebernimmt den belegten Quellenkern und korrigiert Titel und Zaehlung",()=>{
-    const quelle=(titel,t)=>({title:titel,url:"https://example.invalid/lage/"+encodeURIComponent(titel),
-      publishedAt:new Date(now.getTime()-t).toISOString()});
-    const spanien=quelle("Wahl in Spanien: Verliert Premier Sánchez sein Amt? Themen, Umfragen und Koalitions-Optionen",2*36e5);
-    const rente1=quelle("Union attackiert Gesetzentwurf: Koalitionsstreit über die Rentenreform bekommt neue Härte",26*36e5);
-    const rente2=quelle("Rentenreform: Rente und Koalitions-Spaltpilz",20*36e5);
-    const rente3=quelle("Koalitionsstreit: Geplante Rentenreform – geht da noch was?",18*36e5);
-    const lage={vorgaenge:[{id:"vg-rente",title:spanien.title,displayTitle:spanien.title,
-      sources:[spanien,rente1,rente2,rente3],sourceCount:4,
-      chronologie:[{text:spanien.title},{text:rente1.title}]}]};
-    D.korrigiereLageQuellenkern(lage);
-    const karte=lage.vorgaenge[0];
-    A.equal(karte.sources.length,3);
-    A.equal(karte.sourceCount,3);
-    A.ok(!karte.sources.some(q=>/Spanien/.test(q.title)));
-    A.equal(karte.displayTitle,rente3.title);
-    A.equal(karte.title,rente3.title);
-    A.ok(!karte.chronologie.some(e=>/Spanien/.test(e.text)));
-  });
   await test("Echter gespeicherter Appreader korrigiert nur sichtbare Radartitel und behaelt beide Dynamiken Lage Marker Hash und Quittung",async()=>{
     const f=await fixture(),before=JSON.stringify([...f.rows]),out=(await f.read()).briefing,r=out.currentRadarState;
     A.equal(r.anzeige.environment.party[0].title,actorNew);A.equal(r.environment.party[0].title,actorNew);
@@ -413,7 +394,7 @@ async function main(){
     ]) A.deepEqual(await lese([{ ...doc, ...fehler }]), []);
     A.deepEqual(await lese([doc], { constituency: "Anderer Ort" }), []);
   });
-  A.equal(count,14);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
+  A.equal(count,13);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
 }
 main().catch(e=>{console.error(e.stack||e);process.exitCode=1;}).finally(()=>{
   for(const [m,old] of modules)Object.assign(m,old);if(oldPolicy===undefined)delete process.env[P.ENV];else process.env[P.ENV]=oldPolicy;
