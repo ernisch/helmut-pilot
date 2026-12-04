@@ -179,7 +179,7 @@ Rein lesender Abruf des frischen 0-KI-Lesepfads ueber den bestehenden
 Cron-Nachweis (`/api/cron/briefing-nachweis?mandat=cem-ince&tag=2026-12-04`,
 mit gebundenem Publikations-Policy-Header):
 
-| Kennzahl | gespeicherter Morgenstand 07:20 | frischer Lesepfad 13:24 |
+| Kennzahl | gespeicherter Morgenstand 07:20 | frischer Betreiber-Lesepfad 13:24 (nur Abnahme) |
 | --- | --- | --- |
 | Karten | 45 | 57 |
 | Sofort reagieren / Beobachten / Ignorieren | 1 / 3 / 41 | 2 / 4 / 51 |
@@ -209,6 +209,36 @@ Ein Titel endet auf `"… nach China zu"`. Das ist das trennbare Verb
 "zugeben" und kein Kuerzungsrest; der Adapter laesst kurze, grammatisch
 korrekte Titel bewusst unveraendert.
 
+## 5.2 · App-Kundenansicht (ohne Tag, 14:30 Berlin)
+
+Der normale App-Start liest bewusst das gespeicherte Tagespaket. Ein erster
+Versuch, dort die frische Ansicht zu bauen (PR #1503), wurde verworfen: der
+frische Bau dauerte in Production rund 29 s und sprengt das App-Start-Fenster.
+Stattdessen ergaenzt PR #1504 (`67a132a2`, Deployment 14:29 Berlin) das
+gespeicherte Paket rein lesend:
+
+- `displayTitle` aus den gespeicherten Belegfeldern (keine Entscheidungen,
+  Scores, Quellen oder Daten geaendert),
+- neuer Kopf nur bei exakt altem Fachstatus, `versorgung.zustand = "offen"`
+  und mindestens einem bewerteten Vorgang,
+- `aktuellerLesestand.anzeigetitelNachgezogen: true`.
+
+Rein lesender Abruf des App-Pfads 14:30 Berlin:
+
+| Kennzahl | App-Kundenansicht |
+| --- | --- |
+| Karten | 45 (gespeicherte Entscheidungen 1 / 3 / 41) |
+| leere Anzeigetitel (Karten und Empfehlungen) | **0** |
+| maximale Titellaenge | **78**, kein Titel ueber 80 |
+| Kopf | `"Kein neuer Tagesanlass — Stand in der Lage"` |
+| Tagesanlass | keiner (ehrlich) |
+| Radar | 6 Dynamiken, `fresh` |
+| Schreib-/Modellaufrufe | 0 |
+
+Die frische Bewertung mit Rezept v5 (57 Karten, 2 / 4 / 51) bleibt ueber den
+Betreiber-Lesepfad abrufbar und wird mit dem naechsten regulaeren Morgenlauf
+zum gespeicherten Kundenstand.
+
 ## 6 · Offen / naechster Schritt
 
 1. Die verbleibenden Grenzfaelle (38/39) nicht durch eine pauschale
@@ -217,4 +247,6 @@ korrekte Titel bewusst unveraendert.
 2. Radar-Quellenvermixung (`koalitionsstreit` + Spanien-Artikel) im
    Quellen-/Clusterpfad separat pruefen; nicht Teil dieses Auftrags.
 3. Der gespeicherte Morgenstand (45 Karten) bleibt bis zum naechsten regulaeren
-   Lauf unveraendert; der frische App-Lesepfad zeigt bereits den neuen Stand.
+   Lauf inhaltlich unveraendert; die App-Kundenansicht zeigt bereits die
+   belegten Kurztitel und den belegten Kopf. Die neue Relevanzbewertung
+   (Rezept v5, 57 Karten) wird mit dem naechsten Morgenlauf gespeichert.
