@@ -55,7 +55,7 @@ function runParty({ profileFields, parteien, mentioned_parties = [], title = "",
 // =============================================================================
 // 1) Zentrale Partei-Normalisierung: alle Schreibweisen fallen auf EINEN Schluessel
 // =============================================================================
-const linkeSpellings = ["Die Linke", "DIE LINKE", "die linke", "Linke", "Linksfraktion"];
+const linkeSpellings = ["Die Linke", "DIE LINKE", "die linke", "Linke", "Linksfraktion", "Fraktion Die Linke", "Fraktion DIE LINKE", "Die Linksfraktion"];
 const linkeKeys = linkeSpellings.map((s) => [...radarState.radarProfileTerms({ party: s }).parties][0]);
 check("1 Alle Die-Linke-Schreibweisen -> genau EIN kanonischer Partei-Schluessel",
   new Set(linkeKeys).size === 1 && linkeKeys[0], `keys=${JSON.stringify(linkeKeys)}`);
@@ -68,6 +68,12 @@ check("1b Sieben Parteien -> sieben unterscheidbare Schluessel (Grüne/Union etc
 check("1c Schreibvarianten Grüne == Bündnis 90/Die Grünen", partyKey("Grüne") === partyKey("Bündnis 90/Die Grünen"));
 check("1d Schreibvarianten FDP == Freie Demokraten", partyKey("FDP") === partyKey("Freie Demokraten"));
 check("1e Fraktion Linksfraktion == Partei Die Linke (Fraktion->Partei)", partyKey("Linksfraktion") === partyKey("Die Linke"));
+check("1g Fraktion Die Linke == Partei Die Linke", partyKey("Fraktion Die Linke") === partyKey("Die Linke"));
+check("1h AfD-Fraktion == Partei AfD", partyKey("AfD-Fraktion") === partyKey("AfD"));
+check("1i SPD-Bundestagsfraktion == Partei SPD", partyKey("SPD-Bundestagsfraktion") === partyKey("SPD"));
+check("1j Fraktion Bündnis 90/Die Grünen == Partei Grüne", partyKey("Fraktion Bündnis 90/Die Grünen") === partyKey("Grüne"));
+check("1k Bundestagsfraktion Bündnis 90/Die Grünen == Partei Grüne", partyKey("Bundestagsfraktion Bündnis 90/Die Grünen") === partyKey("Grüne"));
+check("1l Die Fraktion Die Linke == Partei Die Linke", partyKey("Die Fraktion Die Linke") === partyKey("Die Linke"));
 
 // de/en-Profilfelder liefern dieselben Partei-Terme (partei/fraktion == party/faction).
 const deTerms = [...radarState.radarProfileTerms({ partei: "Die Linke", fraktion: "Die Linke" }).parties].sort();
