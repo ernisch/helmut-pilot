@@ -57,6 +57,7 @@ async function normaleAppAusgabe(briefing, { suche = "", storage = S, zeit = now
         return { ...B, lese: args => B.lese({ ...args, storage }) };
       }
       if(name==="./lib/helmut/publication-eligibility")return require("../lib/helmut/publication-eligibility");
+      if(name==="./lib/helmut/briefing-altstand-nachzug")return require("../lib/helmut/briefing-altstand-nachzug");
       if(name==="./lib/helmut/parlamentsbelege-produkt")return T;
       if(name==="./lib/helmut/radar-veroeffentlichungen")return require("../lib/helmut/radar-veroeffentlichungen");
       throw Error("Unerwarteter Apppfad: "+name);

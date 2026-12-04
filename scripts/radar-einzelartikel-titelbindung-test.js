@@ -208,6 +208,7 @@ async function main(){
         if (path.endsWith("/tagespaket-auslieferung")) return { lese: async () => ({ briefing: stand }) };
         if (path.endsWith("/radar-veroeffentlichungen")) return M;
         if (path.endsWith("/parlamentsbelege-produkt")) return { ergaenzeAusgabe: async b => b };
+        if (path.endsWith("/briefing-altstand-nachzug")) return require("../lib/helmut/briefing-altstand-nachzug");
         throw new Error("Unerwartetes Modul");
       },
       quellenTagesbetrieb: { zeiten: () => ({ frist: 0, redaktionsschluss: 0 }) },
