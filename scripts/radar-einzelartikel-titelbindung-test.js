@@ -141,6 +141,21 @@ async function main(){
     const viele=[...Array.from({length:60},(_,i)=>({...renteA,id:"r"+(i+3)})),ausland];
     A.equal(R.verbundeneQuellen(viele).length,61);
   });
+  await test("Altbestands-Lagekarte verliert den belegten Spanien-Fremdartikel",()=>{
+    const spanien={title:"Wahl in Spanien: Verliert Premier Sánchez sein Amt?",
+      url:"https://www.zdfheute.de/politik/ausland/spanien-wahl-faq-100.html",publishedAt:"2026-11-29T10:05:00Z"};
+    const rente={title:"Union attackiert Gesetzentwurf: Koalitionsstreit über die Rentenreform bekommt neue Härte",
+      url:"https://www.n-tv.de/politik/Koalitionsstreit-ueber-die-Rentenreform-bekommt-neue-Haerte-id31589284.html",
+      publishedAt:"2026-11-28T17:11:33Z"};
+    const karte={id:"vg-koalitionsstreit-20261126-fa47a6",title:spanien.title,displayTitle:spanien.title,
+      sources:[spanien,rente],sourceCount:2,chronologie:[{text:spanien.title},{text:rente.title}]};
+    D.korrigiereAltQuellenmix({vorgaenge:[karte]});
+    A.equal(karte.sources.length,1);
+    A.equal(karte.sourceCount,1);
+    A.equal(karte.displayTitle,rente.title);
+    A.equal(karte.title,rente.title);
+    A.ok(!karte.chronologie.some(e=>/Spanien/.test(e.text)));
+  });
   await test("Echter gespeicherter Appreader korrigiert nur sichtbare Radartitel und behaelt beide Dynamiken Lage Marker Hash und Quittung",async()=>{
     const f=await fixture(),before=JSON.stringify([...f.rows]),out=(await f.read()).briefing,r=out.currentRadarState;
     A.equal(r.anzeige.environment.party[0].title,actorNew);A.equal(r.environment.party[0].title,actorNew);
@@ -394,7 +409,7 @@ async function main(){
     ]) A.deepEqual(await lese([{ ...doc, ...fehler }]), []);
     A.deepEqual(await lese([doc], { constituency: "Anderer Ort" }), []);
   });
-  A.equal(count,13);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
+  A.equal(count,14);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
 }
 main().catch(e=>{console.error(e.stack||e);process.exitCode=1;}).finally(()=>{
   for(const [m,old] of modules)Object.assign(m,old);if(oldPolicy===undefined)delete process.env[P.ENV];else process.env[P.ENV]=oldPolicy;
