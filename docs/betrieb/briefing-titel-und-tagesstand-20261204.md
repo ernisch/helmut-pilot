@@ -29,7 +29,7 @@ und 0 KI neu.
 
 Neuer, reiner Adapter ohne Modell/Netz:
 
-1. vorhandener `display_title` (unveraendert),
+1. vorhandener `display_title` (jetzt ebenfalls auf max. 80 Zeichen begrenzt),
 2. Vorgangs-Ueberschrift (`headline`), gekuerzt,
 3. Ueberschrift der Primaerquelle, gekuerzt,
 4. erster Satz der Sachzusammenfassung, gekuerzt,
@@ -39,6 +39,13 @@ Gekuerzt wird nur an Satz-/Klausel-/Wortgrenzen, ohne Ellipse und ohne
 Funktionswort am Ende. Jeder Titel ist ein zusammenhaengender Anfang des
 gespeicherten Ausgangstextes, nie eine Erfindung. Relativzeit-Titel ("Heute")
 bleiben an den Quellentag gebunden.
+
+Nachgezogen am 04.12. nach der ersten Production-Abnahme: Eine Klauselgrenze
+zwischen 80 und 94 Zeichen darf nicht mehr verwendet werden (der Titel bleibt
+jetzt sicher ≤ 80). Ein Punkt nach einer Ziffer gilt nicht als Satzgrenze
+("vom 7. bis 11." wird nicht zu "… vom 7"). Aufeinanderfolgende
+Funktionswoerter am Ende werden vollstaendig entfernt ("… fuer den" → nicht
+mehr "… fuer").
 
 Verbraucher: `briefingContract.toItem`, `toRecommendation`,
 `toHelmutVorgangItem`, `lage.koToVorgangCard`; der Client bevorzugt
@@ -139,7 +146,11 @@ Score-Formel unter 40. Die Schwelle wurde nicht abgesenkt.
 
 - `node scripts/lokal.js -- node scripts/run-offline-tests.js`:
   **119/119 Suiten gruen** (inkl. der zwei neuen Pflichtvertraege).
-- `scripts/briefing-anzeigetitel-test.js`: 7/7.
+- Bereichs-Regression ueber alle 20 geaenderten Dateien:
+  **386/386 Suiten gruen** (263 s).
+- `scripts/briefing-anzeigetitel-test.js`: **11/11** (neu: 80-Zeichen-Grenze
+  auch fuer `display_title`, kein Datumsbruch, mehrere Funktionswoerter am
+  Ende, Klauselgrenze jenseits 80 wird nicht verwendet).
 - `scripts/briefing-versorgung-test.js`: 9/9 (neu: frischer unklassifizierter
   Vorgang verdeckt den belegten Engpass nicht).
 - `scripts/matching-titelabgleich-test.js`: 29/29 (neu: Komposita).
@@ -154,17 +165,56 @@ Score-Formel unter 40. Die Schwelle wurde nicht abgesenkt.
 - `scripts/briefing-titel-satzgrenze-test.js`: 8/8 (Kopf zeigt jetzt den
   kurzen Anzeigetitel; der lange Vertragstitel bleibt in `title`).
 - `scripts/briefing-schwerpunkt-frische-test.js`: 65/65.
+- Nach dem Titel-Nachzug: `briefing-anzeigetitel` 11/11,
+  `briefing-titel-satzgrenze` 8/8, `briefing-relativzeit` 1/1,
+  `briefing-versorgung` 9/9; Bereichs-Regression **46/46**.
 
 Kein Modellaufruf, kein Netzabruf, keine Production-Schreibung, kein
 zusatzlicher KI-Cent.
 
+## 5.1 · Production-Abnahme nach Deployment (04.12., 13:24 Berlin)
+
+Merge PR #1500 (`847fbcd4`), Production-Deployment `8285359993` erfolgreich.
+Rein lesender Abruf des frischen 0-KI-Lesepfads ueber den bestehenden
+Cron-Nachweis (`/api/cron/briefing-nachweis?mandat=cem-ince&tag=2026-12-04`,
+mit gebundenem Publikations-Policy-Header):
+
+| Kennzahl | gespeicherter Morgenstand 07:20 | frischer Lesepfad 13:24 |
+| --- | --- | --- |
+| Karten | 45 | 57 |
+| Sofort reagieren / Beobachten / Ignorieren | 1 / 3 / 41 | 2 / 4 / 51 |
+| leere Anzeigetitel (Karten und Empfehlungen) | 45 | **0** |
+| Kopf | "Fachliche Einordnung noch offen" | "Kein neuer Tagesanlass — Stand in der Lage" |
+| Tagesanlass | keiner | keiner (ehrlich) |
+| Radar | 6 Dynamiken, `stale` | 6 Dynamiken, `fresh` |
+
+Der frische Pfad nennt als belegten Stand das BAG-Urteil (74) und die
+FDP-Strategiemeldung (60, Schwelle unveraendert). Die Quelle des 60er-Scores
+ist ein vorhandener, belegter Artikel; es wurde kein Inhalt erzeugt.
+
+Die erste Production-Abnahme deckte zwei Titelgrenzen auf, die der
+regulaere Bereichslauf nicht zeigte: einen 93-Zeichen-Titel aus einer
+Klauselgrenze jenseits 80 und ein Bruchstueck "… vom 7" aus einem Datum.
+Beide sind im Nachzug behoben (PR #1501, `b37fc5dd`, Deployment 13:30 Berlin).
+
+Erneuter rein lesender Abruf 13:34 Berlin:
+
+- 57 Karten, **0 leere Anzeigetitel** in Karten und Empfehlungen,
+- **maximale Titellaenge 80, kein Titel ueber 80**,
+- kein Titel mehr mit Datumsbruch ("… vom 7"),
+- Kopf unveraendert `"Kein neuer Tagesanlass — Stand in der Lage"`,
+- Radar 6 Dynamiken, `fresh`; Entscheidungen 2 / 4 / 51.
+
+Ein Titel endet auf `"… nach China zu"`. Das ist das trennbare Verb
+"zugeben" und kein Kuerzungsrest; der Adapter laesst kurze, grammatisch
+korrekte Titel bewusst unveraendert.
+
 ## 6 · Offen / naechster Schritt
 
-1. Nach Merge und regulaerem Deployment den frischen Lesepfad einmal rein
-   lesend abrufen (App-Start/Briefing) und Titel, Kopf und Stand mit diesem
-   Beleg vergleichen.
-2. Die verbleibenden Grenzfaelle (38/39) nicht durch eine pauschale
+1. Die verbleibenden Grenzfaelle (38/39) nicht durch eine pauschale
    Schwellenabsenkung loesen. Wenn der Betreiber sie sichtbar haben will, ist
    das eine eigene Produktentscheidung mit belegtem, engerem Kriterium.
-3. Radar-Quellenvermixung (`koalitionsstreit` + Spanien-Artikel) im
+2. Radar-Quellenvermixung (`koalitionsstreit` + Spanien-Artikel) im
    Quellen-/Clusterpfad separat pruefen; nicht Teil dieses Auftrags.
+3. Der gespeicherte Morgenstand (45 Karten) bleibt bis zum naechsten regulaeren
+   Lauf unveraendert; der frische App-Lesepfad zeigt bereits den neuen Stand.
