@@ -106,6 +106,7 @@ async function main(){
       d("rente-3","Rentenreform: Rente und Koalitions-Spaltpilz","media",18*36e5),
       d("ausland","Wahl in Spanien: Verliert Premier Sánchez sein Amt? Themen, Umfragen und Koalitions-Optionen","media",2*36e5)];
     const ko={id:"ko-rente",vorgang_id:"vg-rente",status:"neu",understanding_status:"complete",
+      best_source_url:"https://example.invalid/rente/ausland",best_link_type:"direct",
       display_title:"Koalitionsstreit über abschlagsfreie Frührente",
       headline:"Koalitionsstreit über abschlagsfreie Frührente eskaliert",
       was_ist_passiert:"Die Koalition streitet über die Rentenreform und die abschlagsfreie Frührente.",
@@ -122,6 +123,23 @@ async function main(){
     A.equal(dyn.title,"Rentenreform: Rente und Koalitions-Spaltpilz");
     A.ok(!dyn.relatedSourceIds.includes("ausland"));
     A.ok(!JSON.stringify(state.anzeige).includes("Spanien"));
+  });
+  await test("Quellenkern nimmt nur die eindeutig groesste belegte Gruppe und laesst Grenzfaelle unveraendert",()=>{
+    const zeit=t=>new Date(now.getTime()-t).toISOString(),d=(id,titel,t)=>({id,title:titel,summary:"",
+      url:"https://example.invalid/rente/"+id,canonical_url:"https://example.invalid/rente/"+id,
+      source_name:"Synthetische Quelle",source_type:"media",link_type:"direct",published_at:zeit(t)});
+    const renteA=d("r1","Koalitionsstreit über die Rentenreform bekommt neue Härte",26*36e5);
+    const renteB=d("r2","Rentenreform: Rente und Koalitions-Spaltpilz",20*36e5);
+    const pflegeA=d("p1","Pflegeneuordnungsgesetz: Streit über die Reform",19*36e5);
+    const pflegeB=d("p2","Was das Pflegeneuordnungsgesetz ändert",18*36e5);
+    const ausland=d("a1","Wahl in Spanien: Verliert Premier Sánchez sein Amt?",2*36e5);
+    const ids=rows=>rows.map(r=>r.id);
+    A.deepEqual(ids(R.verbundeneQuellen([renteA,renteB,ausland])),["r1","r2"]);
+    // Gleichstand zweier gleich grosser Gruppen: kein Vorrang, alles bleibt erhalten.
+    A.deepEqual(ids(R.verbundeneQuellen([renteA,renteB,pflegeA,pflegeB,ausland])),["r1","r2","p1","p2","a1"]);
+    A.deepEqual(ids(R.verbundeneQuellen([renteA,renteB])),["r1","r2"]);
+    const viele=[...Array.from({length:60},(_,i)=>({...renteA,id:"r"+(i+3)})),ausland];
+    A.equal(R.verbundeneQuellen(viele).length,61);
   });
   await test("Echter gespeicherter Appreader korrigiert nur sichtbare Radartitel und behaelt beide Dynamiken Lage Marker Hash und Quittung",async()=>{
     const f=await fixture(),before=JSON.stringify([...f.rows]),out=(await f.read()).briefing,r=out.currentRadarState;
@@ -376,7 +394,7 @@ async function main(){
     ]) A.deepEqual(await lese([{ ...doc, ...fehler }]), []);
     A.deepEqual(await lese([doc], { constituency: "Anderer Ort" }), []);
   });
-  A.equal(count,12);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
+  A.equal(count,13);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
 }
 main().catch(e=>{console.error(e.stack||e);process.exitCode=1;}).finally(()=>{
   for(const [m,old] of modules)Object.assign(m,old);if(oldPolicy===undefined)delete process.env[P.ENV];else process.env[P.ENV]=oldPolicy;
