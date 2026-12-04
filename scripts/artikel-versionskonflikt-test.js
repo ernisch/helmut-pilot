@@ -29,6 +29,7 @@ function welt({ konflikte = 1, gute = 1, zeitlich = 0 } = {}) {
   }
   w.q = erzeugeSpeicherWarteschlange({ now: () => now });
   w.readerDeps = { ladeAktuell: async ids => ids.map(id => w.kanonisch.get(id)).filter(Boolean).map(row => structuredClone(row)),
+    ladeRoh: async id => structuredClone(w.kanonisch.get(id)?.raw ?? null),
     request: async (endpoint, options) => {
       A.equal(options, undefined, "Nativer Archivleser darf nur lesen");
       const url = new URL(endpoint, "https://local.invalid");
@@ -402,18 +403,19 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(beleg.inhaltlichAbweichend, true, "Der Feedstand bleibt ein Metadatenkonflikt");
     A.equal(beleg.aussDublette, true);
     A.equal(beleg.kanonischerStand, R.standHash(kanonisch));
+    A.equal(beleg.kanonischerStandAlt, R.standHashMitRaw(kanonisch));
     A.deepEqual(beleg.dokument, gebunden(feedRow));
 
     const kanonischerJob = P.einzelArtikelAuftrag({ id: feedRow.id, stand: beleg.kanonischerStand });
     const kanonischeJobId = "11111111-1111-4111-8111-111111111111";
-    const jobsStub = antwort => async endpoint => {
+    const jobsStub = (sollJob, antwort) => async endpoint => {
       const url = new URL(endpoint, "https://local.invalid");
       A.equal(url.pathname, "/rest/v1/helmut_jobs");
       A.equal(url.searchParams.get("status"), "eq.erledigt");
-      if (url.searchParams.get("idempotency_key") !== "eq." + kanonischerJob.idempotencyKey) return [];
+      if (url.searchParams.get("idempotency_key") !== "eq." + sollJob.idempotencyKey) return [];
       return antwort();
     };
-    w.deps.request = jobsStub(() => [{ id: kanonischeJobId, job_type: "document_understanding", tenant_id: null,
+    w.deps.request = jobsStub(kanonischerJob, () => [{ id: kanonischeJobId, job_type: "document_understanding", tenant_id: null,
       status: "erledigt", idempotency_key: kanonischerJob.idempotencyKey,
       finished_at: new Date(now - 60000).toISOString(), payload: structuredClone(kanonischerJob.payload) }]);
     const r = await w.run();
@@ -422,8 +424,22 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.q.alle().length, 0, "Kein neuer Artikeljob aus dem Feedstand");
     A.deepEqual(w.kanonisch.get(feedRow.id), kanonisch); A.deepEqual(w.forbidden, []);
 
+    // Altform vor F9: der erledigte Job traegt den kanonischen Stand mit vollem raw.
+    const altStand = R.standHashMitRaw(kanonisch);
+    A.notEqual(altStand, beleg.kanonischerStand);
+    const altJob = P.einzelArtikelAuftrag({ id: feedRow.id, stand: altStand });
+    const altJobId = "33333333-3333-4333-8333-333333333333";
+    w.deps.request = jobsStub(altJob, () => [{ id: altJobId, job_type: "document_understanding", tenant_id: null,
+      status: "erledigt", idempotency_key: altJob.idempotencyKey,
+      finished_at: new Date(now - 60000).toISOString(), payload: structuredClone(altJob.payload) }]);
+    const alt = await w.run();
+    A.equal(alt.ok, true); A.equal(alt.abrufErgebnis.art, "rohfassungen"); A.equal(alt.teilfehler, undefined);
+    A.deepEqual(alt.abrufErgebnis.analyse, [{ rohId: feedRow.id, stand: altStand, jobId: altJobId }]);
+    A.equal(w.q.alle().length, 0, "Kein neuer Artikeljob aus dem Feedstand");
+    A.deepEqual(w.forbidden, []);
+
     // Ohne erledigten kanonischen Job bleibt die Luecke sichtbar.
-    w.deps.request = jobsStub(() => []);
+    w.deps.request = jobsStub(kanonischerJob, () => []);
     const offen = await w.run();
     A.equal(offen.abrufErgebnis.art, "teilweise"); A.equal(offen.teilfehler, 1);
     A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 1);

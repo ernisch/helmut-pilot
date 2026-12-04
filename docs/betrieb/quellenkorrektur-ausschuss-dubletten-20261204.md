@@ -103,6 +103,11 @@ und `published_at:null`. Deshalb wurde die inhaltsgleiche Dublette als
   `general-hib`/`process-hib`; ihre Zeilen sind **nicht** inhaltsgleich mit
   der Feed-Zeile (0 Treffer bei ID, URL, Titel und Auszug). Sie bleiben
   bewusst sichtbar.
+- **Nachtrag 04.12.:** Die Altform vor F9 bindet das volle `raw` der
+  kanonischen Zeile. Betroffen sind 112 Stände/52 Artikel; der gezielte
+  Leseabruf im Ausschuss-Zweig löst sie, wenn ein erledigter Altform-Job
+  vorliegt. Die 3 DIP-Stände bleiben Grenze.
+  [Klassifikation](quellenklassifikation-20261204.md)
 
 ## Tests
 
