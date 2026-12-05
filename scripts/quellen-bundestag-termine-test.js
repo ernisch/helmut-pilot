@@ -57,6 +57,7 @@ test("Amtlich benannter AJAX-Endpunkt statt leerer Tabelle; kein fremder Host/Pf
   A.throws(() => B.endpoint(q, '<table></table>'));
   A.equal(B.dokumentLinks(q, row(4))[0].visibility, "nichtoeffentlich");
   A.equal(B.dokumentLinks(q, row(4))[0].revision, 4);
+  A.equal(B.dokumentLinks(q, row(1))[0].revisionHint, "ergaenzung");
   A.throws(() => B.dokumentLinks(q, row(4).replace("www.bundestag.de", "fremd.test")), /liste-leer/);
 });
 test("Plenum erkennt die amtliche Komplettdatei der kommenden Woche ohne fremde PDF-Dateien", () => {
@@ -100,6 +101,22 @@ test("Ausdrueckliche Neufassung ersetzt TOPs; blosse Aenderungsmitteilung bleibt
   A.equal(state.topVersions[0].superseded,true);
   const delta = B.tagesordnung(q,link(1),Buffer.from("%PDF-aenderung"),[text.replace("wird um folgenden Tagesordnungspunkt ergänzt:","Tagesordnungspunkt 1 entfällt.")]);
   const unresolved = B.fasseZusammen([base,delta])[0]; A.equal(unresolved.state,"aenderung-pruefen"); A.equal(unresolved.tops.length,0);
+});
+test("Listenbeleg der Fassung gilt, wenn der PDF-Header die Nummer nicht traegt", () => {
+  // Amtliche Liste nennt ausdruecklich "1. Ergaenzungsmitteilung"; der PDF-Header
+  // traegt die Fassungsnummer nicht maschinenlesbar. Das ist kein Datenwiderspruch.
+  const ohneHeader = B.tagesordnung(q, { ...link(1), revisionHint: "ergaenzung" },
+    Buffer.from("%PDF-listenbeleg"), [body(0, "09:00", 2)]);
+  A.equal(ohneHeader.revision, 1);
+  A.equal(ohneHeader.changeKind, "ergaenzung");
+  A(!ohneHeader.conflicts.includes("fassungsnummer-widerspruch"));
+  const merged = B.fasseZusammen([doc(0), ohneHeader])[0];
+  A.equal(merged.state, "geplant"); A.equal(merged.tops.length, 2);
+  A(!merged.conflicts.includes("mehrere-fassungen-gleichen-ranges"));
+  A(!merged.conflicts.includes("fassungskette-unvollstaendig"));
+  // Zwei ausdrueckliche, abweichende Nummern bleiben ein echter Widerspruch.
+  const widerspruch = B.tagesordnung(q, link(1), Buffer.from("%PDF-widerspruch"), [body(2, "09:00")]);
+  A(widerspruch.conflicts.includes("fassungsnummer-widerspruch"));
 });
 test("Arbeit45/44 bleibt Konflikt; fehlende Uhrzeit wird nicht aus Listentitel erfunden", () => {
   const d = B.tagesordnung(B.QUELLEN[0], link(0, { listedMeeting: "45" }), Buffer.from("%PDF-fixture"),
