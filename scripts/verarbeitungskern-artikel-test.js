@@ -46,7 +46,7 @@ async function test(name, fn) {
     singletonJobs = jobs;
   });
   await test("Teilpersistenz trennt ersten defekten Artikel von bestaetigten Nachbarn und spaeterer Erholung", async () => {
-    const q = erzeugeSpeicherWarteschlange({ now: () => now }); let calls = 0, broken = true;
+    const q = erzeugeSpeicherWarteschlange({ now: () => now }); let broken = true;
     const source = { id: "quelle-teilweise", freshnessWindow: "2026-11-13T00Z", payload: { quelle: { id: "synthetisch" } } };
     const d = deps({ hardeningConfig: () => ({ enabled: false }),
       crawlAllSources: async () => ({ rawItems: docs, results: [{ ok: true }] }), enqueue: q.enqueue,
@@ -60,10 +60,13 @@ async function test(name, fn) {
     const r = await P.HANDLER.source_fetch(source, d); assert.equal(r.ok, true); assert.equal(r.teilfehler, 1);
     const rows = q.alle(), diagnostic = rows.find(j => j.payload.artikelFehler);
     assert.equal(rows.length, 3); assert.equal(rows.filter(j => !j.payload.artikelFehler).length, 2);
+    // Ein Eingangsfehler ohne belegten, ERLEDIGTEN kanonischen Stand bleibt echt:
+    // hoechstens ein billiger Stand-Leser, aber kein Modelaufruf.
+    let loads = 0, model = 0;
     await assert.rejects(P.HANDLER.document_understanding({ ...diagnostic, payload: diagnostic.payload }, deps({
-      ladeRohdokumente: async () => { calls++; }, ladeRohdokumentStaende: async () => { calls++; },
-      eagerUnderstanding: async () => { calls++; }
-    })), /artikel-eingangsfehler/); assert.equal(calls, 0);
+      ladeRohdokumente: async () => { loads++; }, ladeRohdokumentStaende: async () => { loads++; },
+      eagerUnderstanding: async () => { model++; }
+    })), /artikel-eingangsfehler/); assert.equal(model, 0); assert.ok(loads <= 1);
     broken = false; const recovered = await P.HANDLER.source_fetch(source, d); assert.equal(recovered.ok, true);
     assert.equal(q.alle().length, 4, "Bestaetigte Version bekommt ihren kanonischen Job trotz erhaltenem Eingangsfehlerbeleg");
     assert.equal(q.alle().filter(j => j.payload.dokumentIds[0] === docs[0].id && !j.payload.artikelFehler).length, 1);

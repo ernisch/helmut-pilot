@@ -102,6 +102,45 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       A.deepEqual(w.forbidden, []);
     }
   });
+  await test("HIB-Meldung und Ausschuss-RSS belegen dieselbe textlose amtliche Meldung", () => {
+    const B = require("../lib/helmut/quellenstand-bindung"), id = "rd-" + "c".repeat(64);
+    const url = "https://www.bundestag.de/presse/hib/kurzmeldungen-1243302";
+    const hib = { id, title: "Kindergeldzahlungen werden regelmäßig überprüft - Deutscher Bundestag",
+      summary: null, published_at: "2026-12-04T13:37:52+00:00", url,
+      canonical_url: "https://bundestag.de/presse/hib/kurzmeldungen-1243302",
+      source_id: "general-hib", source_name: "Deutscher Bundestag", source_type: "bundestag",
+      quellenabrufpfad: "rp-general-hib", link_type: "direct" };
+    const feed = { id, title: "Kindergeldzahlungen werden regelmäßig überprüft", summary: null,
+      published_at: null, url, canonical_url: hib.canonical_url,
+      source_id: "bt-fach-finanzen-rss", source_name: "Finanzausschuss — amtlicher RSS",
+      source_type: "committee", quellenabrufpfad: "rp-bt-fach-finanzen-rss", link_type: "direct" };
+    A.equal(B.amtlicherHibAusschussFeedstand(hib, feed), true);
+    for (const [a, b] of [
+      [{ ...hib, title: hib.title + " anders" }, feed],
+      [{ ...hib, published_at: null }, feed],
+      [{ ...hib, url: "https://example.invalid/" }, feed],
+      [{ ...hib, source_id: "process-hib-arbeit-soziales" }, feed],
+      [hib, { ...feed, title: "Andere Meldung" }],
+      [hib, { ...feed, published_at: "2026-12-04T13:37:52+00:00" }],
+      [hib, { ...feed, quellenabrufpfad: "rp-fremd" }],
+      [hib, { ...feed, source_type: "media" }]])
+      A.equal(B.amtlicherHibAusschussFeedstand(a, b), false);
+  });
+  await test("Textloser Verlagslink bindet nur den exakt gleichen Artikel ueber den belegten Herausgeberalias", () => {
+    const B = require("../lib/helmut/quellenstand-bindung"), id = "rd-" + "d".repeat(64);
+    const titel = "Verwirrung um Bericht: Finanzministerium: Bericht stimmt nicht an - n-tv.de";
+    const katalog = { id, url: null, canonical_url: null, title: titel, summary: null,
+      source_id: "news-ntv", source_name: "ntv", source_type: "media", link_type: "publisher",
+      published_at: "2026-12-04T04:15:20.000Z" };
+    const alias = { ...katalog, source_id: "committee-finanzen", source_name: "n-tv.de",
+      source_type: "committee", published_at: "2026-12-04T04:15:20+00:00" };
+    A.equal(B.gleicherStandMitVerlagsalias(katalog, alias), true);
+    A.equal(B.gleicherStandMitVerlagsalias(alias, katalog), true);
+    for (const diff of [{ title: "Anderer Artikel - n-tv.de" }, { id: "rd-" + "e".repeat(64) },
+      { published_at: "2026-12-04T04:16:20.000Z" }, { summary: "Ein Auszug." },
+      { url: "https://www.n-tv.de/artikel" }, { link_type: "direct" }])
+      A.equal(B.gleicherStandMitVerlagsalias({ ...katalog, ...diff }, alias), false);
+  });
   await test("Belegte Verlagsaliaspaare gleichen nur den eigenen Titelsuffix auf derselben Hostautoritaet ab", async () => {
     for (const [host, katalog, alias, suffix, aliasSuffix, quelle, typ] of [
       ["www.wiwo.de", "WirtschaftsWoche", "WiWo", " - WirtschaftsWoche", " - WiWo", "news-wirtschaftswoche", "media"],
@@ -522,8 +561,22 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.q.alle().length, 0, "Kein neuer Artikeljob aus dem Feedstand");
     A.deepEqual(w.kanonisch.get(feedRow.id), kanonisch); A.deepEqual(w.forbidden, []);
 
+    // Auch der beim Einreihen gesetzte Eingangsfehler loest sich ueber genau
+    // diesen erledigten kanonischen Job auf — ohne Modell und ohne Feedstand.
+    const diagnose = { id: "66666666-6666-4666-8666-666666666666", job_type: "document_understanding",
+      payload: { dokumentIds: [feedRow.id], quellenstaende: { [feedRow.id]: feedStand },
+        artikelFehler: "quellenstand-nicht-bestaetigt" } };
+    const aufloesung = await P.HANDLER.document_understanding(diagnose, { ...w.deps,
+      env: { ...env, HELMUT_VERSTEHEN_CAS: "on" } }, { auftragsDeadlineMs: now + 120000 });
+    A.equal(aufloesung.ok, true); A.equal(aufloesung.grund, "kanonischer-stand-bestaetigt");
+    A.equal(aufloesung.kanonischerJobId, dipJobId);
+    A.equal(w.q.alle().length, 0); A.deepEqual(w.forbidden, []);
+
     // Ohne erledigten DIP-Job bleibt die Luecke sichtbar.
     w.deps.request = jobsStub(dipJob, () => []);
+    await A.rejects(P.HANDLER.document_understanding(diagnose, { ...w.deps,
+      env: { ...env, HELMUT_VERSTEHEN_CAS: "on" } }, { auftragsDeadlineMs: now + 120000 }),
+    /artikel-eingangsfehler: quellenstand-nicht-bestaetigt/);
     const offen = await w.run();
     A.equal(offen.abrufErgebnis.art, "teilweise"); A.equal(offen.teilfehler, 1);
     A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 1);
@@ -616,7 +669,7 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.q.alle()[0].payload.dokumentIds[0], D.toRawDocumentRow(w.items[0]).id);
     A.deepEqual(w.forbidden, []);
   });
-  await test("Der Verstehensworker übernimmt nur eine exakt belegte Archivfassung bei Metadaten-Drift", async () => {
+  await test("Der Verstehensworker übernimmt eine belegte Archivfassung nur ohne belegten Vorsprung der Kanon-Zeile", async () => {
     const w = welt({ konflikte: 0, zeitlich: 1, gute: 0 });
     await w.run();
     const job = w.q.alle()[0], row = D.toRawDocumentRow(w.items[0]);
@@ -633,13 +686,20 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal((await verstehen()).grund, "klassengrenze-belegt: verstehen");
 
     const canonical = w.kanonisch.get(row.id);
+    // NEUERE FASSUNG GEWINNT: eine abweichende Kanon-Zeile mit AELTEREM Datum
+    // sperrt die gebundene, spaetere Archivfassung nicht (Betreiberentscheidung
+    // 01.12.2026, Production 05.12.2026).
     w.kanonisch.set(row.id, { ...canonical, title: "Anderer Artikel" });
+    A.equal((await verstehen()).grund, "klassengrenze-belegt: verstehen");
+    // Ohne belegten Vorsprung bleibt die inhaltliche Abweichung gesperrt.
+    w.kanonisch.set(row.id, { ...canonical, title: "Anderer Artikel",
+      published_at: row.published_at });
     await A.rejects(verstehen(), /quellenstand-metadatenabweichung/);
     w.kanonisch.set(row.id, canonical);
 
     w.archiv.delete(key(row));
     await A.rejects(verstehen(), /quellenstand-nicht-verfuegbar/);
-    A.equal(klassenpruefungen, 1);
+    A.equal(klassenpruefungen, 2);
     A.deepEqual(w.forbidden, []);
   });
   await test("Fehlende Canonical Lesung Archivbindung oder gefaelschter Konflikt bleiben UNKNOWN", async () => {
@@ -710,6 +770,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
   // ersetzt: die archivierte Fassung wird verstanden statt als Eingangsfehler
   // verworfen. Die früheren Diagnose-Pfade (ACK-Robustheit, getrennte Konfliktstände,
   // Wiederbeobachtungsfenster der Diagnose) entfallen damit.
-    if (!only) A.equal(count, 19);
+    if (!only) A.equal(count, 21);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
