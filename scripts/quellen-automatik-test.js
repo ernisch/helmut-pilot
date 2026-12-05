@@ -195,11 +195,36 @@ async function main() {
     assert.match(query, /last_error\.not\.ilike\.nicht-mehr-relevant\*/);
     assert.match(query, /last_error\.not\.ilike\.nicht-aufgenommen: warteschlangen-obergrenze/);
     assert.match(query, /last_error\.not\.ilike\.artikel-abseits\*/);
+    assert.match(query, /last_error\.not\.ilike\.artikel-eingangsfehler\*/);
+    assert.match(query, /last_error\.not\.ilike\.quellenstand-metadatenabweichung\*/);
+    assert.match(query, /last_error\.not\.ilike\.artikel-pruefung-fehlgeschlagen\*/);
     // Ein anderer `nicht-aufgenommen`-Grund ist KEIN bewusster Abschluss und blockiert.
     w.fehlgeschlagen = [{ id: "andere-ursache", last_error: "nicht-aufgenommen: andere-ursache" }];
     assert.equal((await w.pruefe()).grund, "automatik-startfehler");
-    w.fehlgeschlagen = [{ id: "echter-fehler", last_error: "artikel-eingangsfehler: quellenstand-nicht-bestaetigt" }];
-    assert.equal((await w.pruefe()).grund, "automatik-startfehler");
+  });
+  await check("artikelbezogene Fehlschlaege sperren den Resttag nicht (belegt 05.12.2026)", async () => {
+    // Die 17 Fehlschlaege des Laufs cron-crawl-20261205071500-x1o63: 11 Eingangsfehler,
+    // 5 Metadatenabweichung, 1 skipped-failed. Keiner darf die Folgeslots anhalten.
+    for (const last_error of [
+      "artikel-eingangsfehler: quellenstand-nicht-bestaetigt",
+      "quellenstand-metadatenabweichung",
+      "artikel-pruefung-fehlgeschlagen: skipped-failed"
+    ]) {
+      const w = welt(); w.fertig();
+      w.fehlgeschlagen = [{ id: "artikel-fall", last_error }];
+      assert.equal((await w.pruefe()).grund, "automatik-erledigt", last_error);
+    }
+  });
+  await check("unbekannte und strukturelle Fehler bleiben fail-closed", async () => {
+    for (const last_error of [
+      "payload-ungueltig: dokumentIds",
+      "quellenbedarf-entfallen",
+      null
+    ]) {
+      const w = welt(); w.fertig();
+      w.fehlgeschlagen = [{ id: "struktur-fehler", last_error }];
+      assert.equal((await w.pruefe()).grund, "automatik-startfehler", String(last_error));
+    }
   });
   console.log(`PASS ${pass}/${pass} Quellenautomatik; nur lokale Ersatzantworten`);
 }

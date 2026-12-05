@@ -94,3 +94,51 @@ Codefehler. Kein Fix; der bestehende `erneut`-Pfad genuegt.
 - `rd-8ce6362b`: Kanon ist selbst fremder Ausschuss-Feed ohne erledigten
   Kanon-Job (offener Job `d65f0727…`). Bleibt offen, kein Fix.
 - Keine Schreib-SQL, keine Job-Resets, keine Modellaufrufe, keine Budgetaenderung.
+
+## Widerspruch 16 vs. 17 — aufgeloest (05.12.2026)
+
+Kein Widerspruch, zwei getrennte Mengen:
+
+- **17** = alle `document_understanding`-Fehlschlaege des Laufs (11 Eingang,
+  5 Metadaten, 1 Modell).
+- **16** = belegbar reparierbar/verarbeitbar: 10 der 11 Eingangsfehler
+  (erledigter Kanon-Job, siehe Liste oben) + 5 Metadatenabweichung +
+  1 `skipped-failed` (echter Modellfehlschlag, per bestehendem `erneut`-Pfad,
+  kostet genau einen Modellaufruf).
+- **1** = echt offen: `rd-8ce6362b` (Kanon ohne erledigten Kanon-Job, offener
+  Job `d65f0727`). Bleibt ehrlich unversorgt; nicht erzwingen.
+
+## Selbstheilung — Nachweis der 6 Mechanismen (Stand 05.12.2026)
+
+| # | Mechanismus | Vorhandener Code | Status |
+|---|---|---|---|
+| 1 | Wiederholung temporaerer Quellenfehler | `roh-quellenstaende.js` Transportfehler + Schreibquittung (F16); `scalable-pipeline.js` non-terminale Vertagung (Klasse C Timing-Race); `storage.js` `zurueckgestellt` | vorhanden, belegt |
+| 2 | Wiederaufnahme reparierbarer Analyseauftraege | `loeseEingangsfehlerAuf` (modellfrei bei erledigtem Kanon-Job, vertagt bei offenem), `artikel-verarbeitungszustand.wiedergewinnen`; Ausloeser `wiedervorlage` (RPC, 24 h, max 2) im regulaeren `/api/cron/crawl` ohne `arbeitsfenster` | vorhanden; im Quellen-Arbeitsfenster bewusst aus, regulaerer Cron re-queued nach 24 h modellfrei |
+| 3 | Wiederverwendung analysierter Inhalte | Idempotenzschluessel `document_understanding|hash`; `runUnderstandingShadow` existing→duplicate; `leseErledigtenArtikelauftrag` | vorhanden, belegt |
+| 4 | DB-/Modell-/Timeout-Behandlung | Vertagung `zurueckgestellt`/`langeWarten`; ergebnisgebundene Budgetreservierung; `zeitVertagt`; aeusseres Slot-Timeout | vorhanden |
+| 5 | Isolation dauerhaft unbehebbarer Fehler | `quellen-abschluss.js` Klasse `abseits`/`gewollt`; `helmut_jobs_blockiert` (nach `wiedervorlagen`-Max); `artikel-abseits` | vorhanden |
+| 6 | Paketvervollstaendigung nach Nachlieferung | `morgenversorgung.speicherePaket` nur im Morgenfenster; `ausgabeFaellig("briefing")` nur 07:10–07:15/07:20–07:25 Berlin | **offen** (kein fensterloser Nachzug ohne neuen Cron/Budget) |
+
+## Wurzel-Fix dieser Aenderung
+
+Das Gate `pruefe` in `lib/helmut/quellen-automatik.js` nahm artikelbezogene
+Einzelfehler aus dem Tages-Stopp. Belegt: die 17 Einzelartikel-Fehler sperrten
+den Resttag, obwohl die Laufquittung fortsetzbar war (`status=partial`,
+`fehlerklasse=auftraege-endgueltig-fehlgeschlagen`, vollstaendige Bilanz).
+Genau das erzwang die manuelle Reparatur.
+
+- **Fail-closed bleibt:** `payload-ungueltig`, `quellenbedarf-entfallen`, NULL
+  sperren weiter (`automatik-startfehler`).
+- **Ehrliche Luecke bleibt:** `quellen-versorgungsstand.js` zaehlt diese Fehler
+  weiter als `fehlgeschlagen>0` → `offen`; das Paket bleibt `partial`.
+- **Klassifikation unveraendert:** `quellen-abschluss.js` stuft weiter `fehler`
+  ein; nur der Kommentar wurde praezisiert.
+
+## Offen / Abnahme
+
+- Abnahmeziel: **3 aufeinanderfolgende Tage** (06./07./08.12.2026)
+  `pflichtAbrufabdeckung.bestaetigt==geplant`, `kein-bekannter-rueckstand`,
+  Paket vollstaendig bzw. ehrlich `partial`, **keine manuellen Eingriffe**.
+  Rein lesend zu pruefen; heute nicht vorab belegbar.
+- Dieser Fix selbst: keine Modellaufrufe, keine DB-Schreib-SQL, keine
+  Budgetaenderung.
