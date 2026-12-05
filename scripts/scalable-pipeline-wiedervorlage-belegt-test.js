@@ -5,10 +5,14 @@
 // Belegt die automatische Wiederaufnahme anhand der 16 modellfrei reparierbaren
 // Fehlerfaelle des Laufs `cron-crawl-20261205071500-x1o63` (Beleg:
 // docs/betrieb/quellen-eingangsfehler-20261205.md):
-//   11 x artikel-eingangsfehler:*  -> modellfrei (loeseEingangsfehlerAuf)
+//  11 x artikel-eingangsfehler:*  -> modellfrei (loeseEingangsfehlerAuf)
 //    5 x quellenstand-metadatenabweichung -> gebundene neuere Fassung, modellfrei
 //    1 x artikel-pruefung-fehlgeschlagen: skipped-failed -> echter Modellfehlschlag,
 //        NICHT in dieser Automatik (bestehender `erneut`-Pfad, ausdrueckliche Kostenfreigabe)
+//
+// NUR AKTUELL: Die Auswahl gilt nur fuer den laufenden Berliner Kalendertag. Ohne
+// diese Grenze zog dieselbe Abfrage in der Produktion 732 Auftraege, davon 716
+// Altbestand bis 24.11. zurueck. Hier wird belegt: 732 Zeilen -> genau 16 gewaehlt.
 //
 // EHRLICHKEIT ZU rd-8ce6362b: Dieser Eingangsfehler hat einen noch OFFENEN Kanon-Job
 // (d65f0727...). Er wird zwar wieder vorgelegt, aber der bestehende Pfad vertagt ihn
@@ -69,6 +73,30 @@ test("Genau die 16 modellfrei reparierbaren Faelle werden ausgewaehlt, der Model
   assert.equal(auswahl(erschoepft).length, 0, "nach 2 Wiedervorlagen endgueltig blockiert");
 });
 
+test("Altbestand vor dem Berliner Kalendertag wird nie wiedervorgelegt", () => {
+  const basis = job("alt", "artikel-eingangsfehler: quellenstand-nicht-bestaetigt");
+  // 04.12. 23:59 Berlin (= 22:59Z): Vortag, obwohl nur rund 13 h alt.
+  assert.equal(pipeline.istWiedervorlageBelegtKandidat({ ...basis,
+    finished_at: "2026-12-04T22:59:00Z" }, { jetztMs: JETZT }), false);
+  // 05.12. 00:01 Berlin (= 04.12. 23:01Z): aktueller Tag, zulaessig.
+  assert.equal(pipeline.istWiedervorlageBelegtKandidat({ ...basis,
+    finished_at: "2026-12-04T23:01:00Z" }, { jetztMs: JETZT }), true);
+  // Die 716 Altfaelle (bis 24.11.) liegen davor und bleiben ausgeschlossen.
+  assert.equal(pipeline.istWiedervorlageBelegtKandidat({ ...basis,
+    finished_at: "2026-11-24T10:00:00Z" }, { jetztMs: JETZT }), false);
+  // Grenze ist der Berliner Tagesbeginn — SQL-gleich zur Migration.
+  assert.equal(pipeline.berlinerTagesbeginnMs(JETZT), Date.parse("2026-12-04T23:00:00Z"));
+});
+
+test("Produktionsmenge 732 -> genau 16 (716 Altbestand ausgeschlossen)", () => {
+  const alt = Array.from({ length: 716 }, (_, i) => job(`alt-${i}`,
+    "artikel-eingangsfehler: quellenstand-nicht-bestaetigt",
+    { finished_at: new Date(Date.parse("2026-11-24T10:00:00Z") + i * 60000).toISOString() }));
+  const zeilen = [...alt, ...FAELLE.filter((j) => j.id !== "rd-daddbd0777")];
+  assert.equal(zeilen.length, 732);
+  assert.equal(auswahl(zeilen).length, 16, "nur die 16 heutigen, reparierbaren Faelle");
+});
+
 test("Strukturelle Grenzen: Typ, DLQ, Alter, Fehlerbeleg", () => {
   const basis = job("x", "artikel-eingangsfehler: quellenstand-nicht-bestaetigt");
   assert.equal(pipeline.istWiedervorlageBelegtKandidat(basis, { jetztMs: JETZT }), true);
@@ -101,6 +129,8 @@ test("wiedervorlageBelegt uebergibt nur die belegten Klassen und behaelt die Obe
   assert.equal(erfasst.trockenlauf, false);
   assert.equal(erfasst.maxWiedervorlagen, pipeline.WIEDERVORLAGE_MAX);
   assert.ok(erfasst.aelterAlsStunden >= 1);
+  assert.equal(erfasst.aelterAlsStunden, pipeline.WIEDERVORLAGE_BELEGT_STUNDEN,
+    "Produktivpfad reicht den dokumentierten Vorlauf unveraendert durch");
   assert.equal(r.belegt, true);
   assert.equal(r.wiedervorgelegt, 16);
 });

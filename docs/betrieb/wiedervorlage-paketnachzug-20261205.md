@@ -56,14 +56,46 @@ Kostenfreigabe, keine Budgeterhoehung).
 Eingangsfehler wird wieder vorgelegt, aber der bestehende Pfad vertagt ihn erneut,
 weil der Kanon-Job nicht `erledigt` ist. Kein Modell, kein Falsch-Erfolg.
 
+### Begrenzung auf den laufenden Berliner Tag (05.12.2026, Trockenlauf belegt)
+
+Der erste Entwurf zog **732** Auftraege, davon **716 Altbestand** bis 24.11. zurueck.
+Das haette unnoetige Altverarbeitung und doppelte Modellkosten erzeugt. Deshalb gilt
+zusaetzlich `finished_at >= Beginn des laufenden Berliner Kalendertags`
+(`date_trunc('day', now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin'`).
+
+Rein lesender Trockenlauf gegen die Produktionsdatenbank am 05.12.2026, 12:34 Berlin
+(identische WHERE-Bedingungen wie die Migration):
+
+| Kennzahl | Wert |
+|---|---|
+| Kandidaten ohne Tagesgrenze | 732 |
+| davon heute (Berlin) | **16** |
+| davon Altbestand, ausgeschlossen | 716 |
+| Kandidaten mit Tagesgrenze | **16** |
+
+Die 16 sind exakt die belegten reparierbaren Faelle (11 Eingang, 5 Metadaten); der
+Modellfehlschlag `rd-daddbd0777` bleibt aussen. `idempotency_key` ist UNIQUE — eine
+zweite Zeile oder ein doppelter Schluessel ist nicht moeglich; Doppelkosten sind real
+ueber `wiedervorlagen < 2` und die Tagesgrenze gedeckelt.
+
+Ehrliche Grenze: Ein Fehlschlag kurz vor Mitternacht faellt am Folgetag aus dem
+Fenster und wird nicht stillschweigend nachgeholt. Das ist gewollt (kein
+Altbestandsnachlauf) und im Trockenlauf belegbar.
+
+Der Datenbanktest seedet deshalb innerhalb des laufenden Berliner Tags und nutzt fuer
+die Reparaturpruefungen den ausdruecklich erlaubten Vorlauf `0`; der Produktivpfad
+uebergibt unveraendert `1` Stunde (eigene Pruefung 7.1). So bleibt die Suite zu jeder
+Uhrzeit reproduzierbar; einzige Restunsicherheit ist ein Mitternachtswechsel genau
+zwischen Seed und Aufruf (Millisekundenfenster).
+
 ### Grenzen der Mechanik
 
 - **Kein Reset:** `first_due_at` bleibt unveraendert (Rueckstandsmessung); der alte
   Fehlertext bleibt als Vorgeschichte (`wiedervorlage-belegt N nach: …`).
 - `wiedervorlagen` zaehlt hoch, Obergrenze **2** (`WIEDERVORLAGE_MAX`), danach
   endgueltig `fehlgeschlagen`.
-- Nur `status=fehlgeschlagen`, nur nach kurzem Vorlauf (1 h), DLQ-Zeilen
-  ausgeschlossen, `source_fetch` nie.
+- Nur `status=fehlgeschlagen`, nur nach kurzem Vorlauf (1 h), nur Fehlschlaege des
+  laufenden Berliner Kalendertags, DLQ-Zeilen ausgeschlossen, `source_fetch` nie.
 - Leeres Muster = fail closed (RPC und JS waehlen nichts).
 - Standard der RPC ist Trockenlauf; das Fenster ruft sie bewusst mit
   `trockenlauf:false`.
@@ -98,9 +130,9 @@ Dateien: `lib/helmut/paket-nachzug.js`, `worker.js`,
 
 ## Belege (lokal, ohne Produktion/Modell)
 
-- `scalable-pipeline-wiedervorlage-belegt-test.js` **5/5** — belegt exakt die
-  16 Fälle, den Ausschluss von `rd-daddbd0777`, Grenzen (Typ, DLQ, Alter, Muster)
-  und die Obergrenze 2.
+- `scalable-pipeline-wiedervorlage-belegt-test.js` **7/7** — belegt exakt die
+  16 Faelle, den Ausschluss von `rd-daddbd0777`, den Ausschluss des Altbestands
+  (Produktionsmenge 732 -> 16), Grenzen (Typ, DLQ, Alter, Muster) und die Obergrenze 2.
 - `morgen-paket-nachzug-test.js` **7/7** — nur aktive Mandate, kein Ueberschreiben,
   CAS-Aufwertung, `null`->`undefined`, ehrliches `offen`, Zeitgrenze, Lesefehler.
 - `worker-queue-quittung-test.js` **53/53** — Fenster nutzt die beleggebundene, nicht
@@ -122,3 +154,7 @@ Die Migration wird **nicht** durch den Merge angewendet (Produktionsschutz). Bis
 Betreiberfreigabe und Anwendung liefert die RPC `migration-fehlt` — die Automatik
 behauptet dann kein Gruen. Der Merge selbst aendert keine Datenbank, keine
 Cronjobs, kein Budget.
+
+Der Trockenlauf gegen echte Produktionsdaten ist belegt: 732 Kandidaten ohne
+Tagesgrenze, davon 16 heute (gewaehlt) und 716 Altbestand (ausgeschlossen). Die
+Migrationsfreigabe steht weiterhin aus; dieser Stand fuehrt keine Datenbankaenderung aus.
