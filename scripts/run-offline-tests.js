@@ -138,6 +138,7 @@ const DENYLIST = new Set([
   "auth-store-cas-datenbank-test.js", // historischer Mengenlauf mit PostgreSQL + PostgREST
   "auth-quellen-kern-datenbank-test.js", // aktueller kleiner PostgreSQL-/PostgREST-Pflichtschritt
   "anbietersteuerung-datenbank-test.js", // eigener Pflichtschritt, fehlendes PostgreSQL gilt nicht als PASS
+  "jobqueue-wiedervorlage-belegt-datenbank-test.js", // eigener Pflichtschritt: beleggebundene Wiedervorlage, isolierte PostgreSQL
   "smoke-test.js", // zielt per Default auf die Production-URL
   "understanding-live-smoke.js", // echter HTTP-/LLM-Pfad
   "understanding-eval.js", // Goldset-Eval mit eigener Laufzeit/Reporting, kein PASS/FAIL-Gate
@@ -414,6 +415,8 @@ const STANDARD = new Set([
   "betriebsabdeckung-test.js",              // Tatsächlicher Katalog statt Seed als Betriebsbeleg
   "hetzner-quellenworker-test.js",           // Standalone Prozess und geschützte Umschaltung
   "worker-queue-quittung-test.js",           // Bestätigte Vertagung, Wiederzustellung und Laufstatus
+  "scalable-pipeline-wiedervorlage-belegt-test.js", // Beleggebundene Wiederaufnahme der 16 reparierbaren Quellenfehler
+  "morgen-paket-nachzug-test.js",          // Automatischer Paketnachzug nur nach Nachlieferung
   "cron-abdeckung-test.js",                 // Gemeinsamer Abschluss aller Quellencron-Pfade
   "fach-parteiquellen-test.js",             // Gleiche Zuordnung für Fachgebiete und Parteien
   "landesmodule-deutschland-test.js",        // Gleiches Landesmodell und echte Parserbelege

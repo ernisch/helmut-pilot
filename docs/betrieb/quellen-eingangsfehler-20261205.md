@@ -108,16 +108,23 @@ Kein Widerspruch, zwei getrennte Mengen:
 - **1** = echt offen: `rd-8ce6362b` (Kanon ohne erledigten Kanon-Job, offener
   Job `d65f0727`). Bleibt ehrlich unversorgt; nicht erzwingen.
 
+**Abgrenzung zur Wiedervorlage (05.12.2026).** Die beleggebundene Wiedervorlage im
+Hetzner-Fenster waehlt per `last_error`-Muster **11 Eingang + 5 Metadaten = 16**
+modellfreie Faelle (inkl. `rd-8ce6362b`, der am offenen Kanon-Job erneut vertagt
+wird). Der echte Modellfehlschlag `rd-daddbd0777` bleibt draussen und laeuft ueber
+den bestehenden `erneut`-Pfad. Details und Belege:
+[wiedervorlage-paketnachzug-20261205.md](wiedervorlage-paketnachzug-20261205.md).
+
 ## Selbstheilung — Nachweis der 6 Mechanismen (Stand 05.12.2026)
 
 | # | Mechanismus | Vorhandener Code | Status |
 |---|---|---|---|
 | 1 | Wiederholung temporaerer Quellenfehler | `roh-quellenstaende.js` Transportfehler + Schreibquittung (F16); `scalable-pipeline.js` non-terminale Vertagung (Klasse C Timing-Race); `storage.js` `zurueckgestellt` | vorhanden, belegt |
-| 2 | Wiederaufnahme reparierbarer Analyseauftraege | `loeseEingangsfehlerAuf` (modellfrei bei erledigtem Kanon-Job, vertagt bei offenem), `artikel-verarbeitungszustand.wiedergewinnen`; Ausloeser `wiedervorlage` (RPC, 24 h, max 2) im regulaeren `/api/cron/crawl` ohne `arbeitsfenster` | vorhanden; im Quellen-Arbeitsfenster bewusst aus, regulaerer Cron re-queued nach 24 h modellfrei |
+| 2 | Wiederaufnahme reparierbarer Analyseauftraege | `loeseEingangsfehlerAuf` (modellfrei bei erledigtem Kanon-Job, vertagt bei offenem), `artikel-verarbeitungszustand.wiedergewinnen`; im Hetzner-Fenster jetzt `wiedervorlageBelegt` (RPC `helmut_jobs_wiedervorlage_belegt`, Muster `artikel-eingangsfehler%`/`quellenstand-metadatenabweichung%`, 1 h, max 2); Vercel-Rueckweg unveraendert `wiedervorlage` (24 h) | umgesetzt 05.12.2026; 16 reparierbare Faelle (Wiedervorlage modellfrei, Folgepfad im bestehenden Limit), Modellfehlschlag ausgeschlossen |
 | 3 | Wiederverwendung analysierter Inhalte | Idempotenzschluessel `document_understanding|hash`; `runUnderstandingShadow` existing→duplicate; `leseErledigtenArtikelauftrag` | vorhanden, belegt |
 | 4 | DB-/Modell-/Timeout-Behandlung | Vertagung `zurueckgestellt`/`langeWarten`; ergebnisgebundene Budgetreservierung; `zeitVertagt`; aeusseres Slot-Timeout | vorhanden |
 | 5 | Isolation dauerhaft unbehebbarer Fehler | `quellen-abschluss.js` Klasse `abseits`/`gewollt`; `helmut_jobs_blockiert` (nach `wiedervorlagen`-Max); `artikel-abseits` | vorhanden |
-| 6 | Paketvervollstaendigung nach Nachlieferung | `morgenversorgung.speicherePaket` nur im Morgenfenster; `ausgabeFaellig("briefing")` nur 07:10–07:15/07:20–07:25 Berlin | **offen** (kein fensterloser Nachzug ohne neuen Cron/Budget) |
+| 6 | Paketvervollstaendigung nach Nachlieferung | `morgenversorgung.speicherePaket` nur im Morgenfenster; `ausgabeFaellig("briefing")` nur 07:10–07:15/07:20–07:25 Berlin; neu `paket-nachzug.js` im Hetzner-Fenster nach `erledigt>0` (CAS, cacheOnly, kein Push, keine KI) | umgesetzt 05.12.2026 (nur strukturell unvollstaendige Pakete) |
 
 ## Wurzel-Fix dieser Aenderung
 
