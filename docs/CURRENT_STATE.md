@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**05.12. Verkaufsblocker F3 behoben.** Bewusste Abschluesse sperren die Versorgung nicht mehr, nur echte Fehler. 11 Statuskonflikte, 14 Altfehler ohne Briefingwert; Morgenbriefing partial. [Beleg](betrieb/verkaufsblocker-status-20261205.md)
+**05.12. F3 behoben; CI-Baseline gruen.** Bewusste Abschluesse sperren nicht mehr; CURRENT_STATE 30.036→29.972 (Suite war rot), PR #1515 gemergt, heute 0 echte Fehler. [Sprint](betrieb/sprint-finalstatus-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md)
 
 **04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
 **04.12. Pilotabnahme, 21 Quellenluecken.** 101 Aufrufe, 0,857195 USD, `vollstaendig:false`; Kundenausgabe 58 Karten, 0 ohne Quelle (45/57/58 drei Lesepfade). Verkaufsfreigabe mit Teilversorgung, Vollversorgung nicht belegt. [Beleg](betrieb/pilotabnahme-20261204.md) · [Fix](betrieb/quellenkorrektur-ausschuss-dubletten-20261204.md)
