@@ -16,6 +16,14 @@
 -- ausdruecklich erlaubten, reparierbaren `last_error`-Klassen. Leeres Muster
 -- zieht NICHTS (fail closed).
 --
+-- NUR AKTUELLE FEHLER (05.12.2026): Ohne Zeitgrenze zog die Auswahl 732 Auftraege,
+-- davon 716 Altbestand bis 24.11. zurueck (belegt am 05.12.2026, 12:34 Berlin).
+-- Deshalb gilt zusaetzlich `finished_at >= Beginn des laufenden Berliner
+-- Kalendertags`. Damit bleiben genau die 16 heute gescheiterten, reparierbaren
+-- Auftraege uebrig; Altbestand wird nicht erneut verarbeitet und loest keine
+-- doppelten Modellkosten aus. Ehrliche Grenze: ein Fehlschlag kurz vor
+-- Mitternacht faellt am Folgetag aus diesem Fenster (kein stilles Nachholen).
+--
 -- WAS SIE TUT: setzt ausgewaehlte `fehlgeschlagen`-Auftraege wieder auf `wartend`
 -- (attempts=0, due_at=now()) und zaehlt `wiedervorlagen+1`. `first_due_at` bleibt
 -- unveraendert (Rueckstandsmessung), der Fehlerbeleg bleibt als Vorgeschichte in
@@ -45,7 +53,11 @@ security invoker
 set search_path = public, pg_temp
 as $$
 declare
-  v_grenze timestamptz := now() - (greatest(coalesce(p_aelter_als_stunden, 1), 1) * interval '1 hour');
+  -- 0 ist ausdruecklich erlaubt (nur fuer den belegten Trockenlauf/Test); der
+  -- Produktivpfad uebergibt unveraendert 1 Stunde Vorlauf.
+  v_grenze timestamptz := now() - (greatest(coalesce(p_aelter_als_stunden, 1), 0) * interval '1 hour');
+  -- Beginn des laufenden Berliner Kalendertags (SQL-gleich zum JS-Spiegel).
+  v_tagesbeginn timestamptz := date_trunc('day', now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin';
   v_max_wv integer     := greatest(coalesce(p_max_wiedervorlagen, 2), 0);
   v_max    integer     := greatest(coalesce(p_max_zeilen, 200), 1);
   v_muster text[]      := coalesce(p_muster, array[]::text[]);
@@ -63,6 +75,7 @@ begin
    where j.status = 'fehlgeschlagen'
      and (p_typen is null or j.job_type = any(p_typen))
      and j.finished_at < v_grenze
+     and j.finished_at >= v_tagesbeginn
      and j.wiedervorlagen < v_max_wv
      and j.last_error is not null
      and exists (select 1 from unnest(v_muster) as m where j.last_error ilike m)
@@ -79,6 +92,7 @@ begin
      where j.status = 'fehlgeschlagen'
        and (p_typen is null or j.job_type = any(p_typen))
        and j.finished_at < v_grenze
+       and j.finished_at >= v_tagesbeginn
        and j.wiedervorlagen < v_max_wv
        and j.last_error is not null
        and exists (select 1 from unnest(v_muster) as m where j.last_error ilike m)
@@ -113,7 +127,8 @@ $$;
 comment on function public.helmut_jobs_wiedervorlage_belegt(text[], integer, integer, integer, text[], boolean) is
   'Beleggebundene Wiedervorlage (05.12.2026): legt ausschliesslich per p_muster erlaubte, '
   'reparierbare Fehlerklassen (artikel-eingangsfehler*, quellenstand-metadatenabweichung*) '
-  'BEGRENZT oft wieder vor. Kein Modellfehlschlag, keine DLQ-Zeile, kein Reset des '
+  'BEGRENZT oft wieder vor, und nur Fehlschlaege des laufenden Berliner Kalendertags '
+  '(kein Altbestand). Kein Modellfehlschlag, keine DLQ-Zeile, kein Reset des '
   'Fehlerbelegs. Standard ist Trockenlauf.';
 
 revoke all on function public.helmut_jobs_wiedervorlage_belegt(text[], integer, integer, integer, text[], boolean) from public, anon, authenticated;

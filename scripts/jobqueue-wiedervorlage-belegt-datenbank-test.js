@@ -8,6 +8,8 @@
 //   * Ausgewaehlt werden NUR die per Muster erlaubten, reparierbaren Fehlerklassen:
 //     die 16 Faelle des Laufs `cron-crawl-20261205071500-x1o63`
 //     (11 x artikel-eingangsfehler, 5 x quellenstand-metadatenabweichung).
+//   * Nur der laufende Berliner Kalendertag: Altbestand (auch 1 Minute vor
+//     Mitternacht) wird nie wiedervorgelegt, auch nicht bei passendem Muster.
 //   * Der terminale Modellfehlschlag `artikel-pruefung-fehlgeschlagen` bleibt aussen.
 //   * `source_fetch` wird nie angefasst, DLQ-Zeilen werden nie zurueckgeholt.
 //   * Leeres Muster zieht NICHTS (fail closed), Standard ist Trockenlauf.
@@ -64,10 +66,14 @@ const wert = (sql) => psql(sql).trim().split("\n")[0];
 const zahl = (sql) => Number(wert(sql));
 
 function auftrag({ schluessel, typ = "document_understanding", status = "fehlgeschlagen",
-  fertigVorStunden = 48, wiedervorlagen = 0, fehler = "artikel-eingangsfehler: quellenstand-nicht-bestaetigt" }) {
+  fertigVorStunden = null, wiedervorlagen = 0, fehler = "artikel-eingangsfehler: quellenstand-nicht-bestaetigt" }) {
+  // Ohne feste Stundenzahl im laufenden Berliner Tag und in der Vergangenheit seeden:
+  // die Mitte zwischen Tagesbeginn und jetzt ist zu jeder Uhrzeit zulaessig.
   const finished = status === "wartend" || status === "laeuft"
     ? "null"
-    : `now() - interval '${Number(fertigVorStunden)} hours'`;
+    : fertigVorStunden === null
+      ? `(${TAGESBEGINN} + (now() - ${TAGESBEGINN}) / 2)`
+      : `now() - interval '${Number(fertigVorStunden)} hours'`;
   const lease = status === "laeuft" ? "'w1', now() + interval '5 minutes'" : "null, null";
   psql(`insert into public.helmut_jobs
     (job_type, idempotency_key, freshness_window, payload, status, attempts, max_attempts,
@@ -78,8 +84,12 @@ function auftrag({ schluessel, typ = "document_understanding", status = "fehlges
      now() - interval '72 hours', now() - interval '72 hours', now() - interval '72 hours');`);
 }
 
-const BELEGT = "(array['document_understanding'], 1, 2, 200, array['artikel-eingangsfehler%','quellenstand-metadatenabweichung%'], false)";
-const BELEGT_TROCKEN = "(array['document_understanding'], 1, 2, 200, array['artikel-eingangsfehler%','quellenstand-metadatenabweichung%'], true)";
+const TAGESBEGINN = "(date_trunc('day', now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin')";
+const HEUTE_MITTE = `(${TAGESBEGINN} + (now() - ${TAGESBEGINN}) / 2)`;
+// Vorlauf 0: der Produktivpfad nutzt 1 h; der Test prueft die 1-h-Grenze separat (7.1)
+// und waere mit 1 h in der ersten Stunde nach Berliner Mitternacht nicht lauffaehig.
+const BELEGT = "(array['document_understanding'], 0, 2, 200, array['artikel-eingangsfehler%','quellenstand-metadatenabweichung%'], false)";
+const BELEGT_TROCKEN = "(array['document_understanding'], 0, 2, 200, array['artikel-eingangsfehler%','quellenstand-metadatenabweichung%'], true)";
 
 function main() {
   console.log("Helmut — beleggebundene Wiedervorlage an echter PostgreSQL (05.12.2026)");
@@ -135,9 +145,9 @@ function main() {
   check("3.2 Der Auftrag bleibt unveraendert gescheitert",
     wert("select status from public.helmut_jobs;") === "fehlgeschlagen");
   check("3.3 Ohne p_trockenlauf-Parameter wird NICHTS veraendert",
-    zahl("select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt(array['document_understanding'],1,2,200,array['artikel-eingangsfehler%']);") === 0);
+    zahl("select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt(array['document_understanding'],0,2,200,array['artikel-eingangsfehler%']);") === 0);
   check("3.4 Der Trockenlauf meldet den Kandidaten, veraendert aber nichts",
-    zahl("select gefunden from public.helmut_jobs_wiedervorlage_belegt(array['document_understanding'],1,2,200,array['artikel-eingangsfehler%']);") === 1
+    zahl("select gefunden from public.helmut_jobs_wiedervorlage_belegt(array['document_understanding'],0,2,200,array['artikel-eingangsfehler%']);") === 1
     && wert("select status from public.helmut_jobs;") === "fehlgeschlagen");
 
   // ── 4 · Die 16 reparierbaren Faelle, der terminale nicht ─────────────────────────────
@@ -151,6 +161,17 @@ function main() {
   }
   auftrag({ schluessel: "du|rd-daddbd0777", fehler: "artikel-pruefung-fehlgeschlagen: skipped-failed" });
   auftrag({ schluessel: "sf|eingang", typ: "source_fetch", fehler: "artikel-eingangsfehler: quellenstand-nicht-bestaetigt" });
+  // Altbestand: reparierbare Klasse, aber Vortag (auch nur 1 Minute vor Mitternacht).
+  for (let i = 1; i <= 20; i += 1) {
+    auftrag({ schluessel: `du|alt-${i}`, fertigVorStunden: 24 * (i + 1) });
+  }
+  psql(`insert into public.helmut_jobs
+    (job_type, idempotency_key, freshness_window, payload, status, attempts, max_attempts,
+     finished_at, last_error, wiedervorlagen, first_due_at, due_at, created_at)
+    values ('document_understanding', 'du|alt-grenze', '2026-12-05T00Z', '{}'::jsonb,
+     'fehlgeschlagen', 5, 5, ${TAGESBEGINN} - interval '1 minute',
+     'artikel-eingangsfehler: quellenstand-nicht-bestaetigt', 0,
+     now() - interval '72 hours', now() - interval '72 hours', now() - interval '72 hours');`);
   const gefunden = zahl(`select gefunden from public.helmut_jobs_wiedervorlage_belegt${BELEGT_TROCKEN};`);
   check("4.1 Der Trockenlauf findet genau 16 Kandidaten", gefunden === 16, String(gefunden));
   const getan = zahl(`select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt${BELEGT};`);
@@ -162,7 +183,9 @@ function main() {
   check("4.5 Der terminale Modellfehlschlag bleibt gescheitert",
     wert("select status from public.helmut_jobs where idempotency_key='du|rd-daddbd0777';") === "fehlgeschlagen");
   check("4.6 source_fetch wird nie angefasst",
-    wert("select status from public.helmut_jobs where idempotency_key='sf|eingang';") === "fehlgeschlagen");
+    wert("select status from public.helmut_jobs where idempotency_key='sf|eingang';" ) === "fehlgeschlagen");
+  check("4.7 Altbestand bleibt unangetastet (kein Altfall wird wiedervorgelegt)",
+    zahl("select count(*) from public.helmut_jobs where idempotency_key like 'du|alt-%' and status='fehlgeschlagen';" ) === 21);
 
   // ── 5 · Bewahrung von Beleg und Rueckstand ───────────────────────────────────────────
   abschnitt("5 · Fehlerbeleg und Rueckstand bleiben erhalten");
@@ -186,11 +209,14 @@ function main() {
   // Muster `artikel-eingangsfehler%` nicht mehr auf die Vorgeschichte des Vorlaufs.
   psql("update public.helmut_jobs set status='fehlgeschlagen', attempts=5, "
     + "last_error='artikel-eingangsfehler: erneut', "
-    + "finished_at=now()-interval '2 hours' where status='wartend';");
+    + `finished_at=${HEUTE_MITTE} where status='wartend';`);
   check("6.1 Auch nach einem zweiten Fehlschlag kommt der Auftrag (Runde 2) erneut",
     zahl(`select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt${BELEGT};`) === 16);
-  // Zweite Wiedervorlage verbraucht -> `wiedervorlagen` steht auf 2.
-  psql("update public.helmut_jobs set status='fehlgeschlagen', attempts=5, finished_at=now()-interval '48 hours';");
+  // Zweite Wiedervorlage verbraucht -> `wiedervorlagen` steht auf 2. Nur die 16
+  // Reparaturfaelle aktualisieren; die Altbestandszeilen aus §4 bleiben unberuehrt.
+  psql("update public.helmut_jobs set status='fehlgeschlagen', attempts=5, "
+    + `finished_at=${HEUTE_MITTE} where idempotency_key like 'du|eingang-%' `
+    + "or idempotency_key like 'du|metadaten-%';");
   check("6.2 Nach zwei Wiedervorlagen bleibt der Auftrag endgueltig gescheitert",
     zahl(`select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt${BELEGT};`) === 0
     && wert("select status from public.helmut_jobs where idempotency_key='du|eingang-1';") === "fehlgeschlagen");
@@ -200,7 +226,7 @@ function main() {
   psql("truncate table public.helmut_quellen_dlq; truncate table public.helmut_jobs;");
   auftrag({ schluessel: "du|zu-jung", fertigVorStunden: 0 });
   check("7.1 Innerhalb des 1-h-Vorlaufs wird nichts vorgelegt",
-    zahl(`select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt${BELEGT};`) === 0);
+    zahl("select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt(array['document_understanding'],1,2,200,array['artikel-eingangsfehler%'],false);") === 0);
 
   psql("truncate table public.helmut_jobs;");
   auftrag({ schluessel: "du|dlq" });
@@ -212,7 +238,7 @@ function main() {
   psql("truncate table public.helmut_quellen_dlq; truncate table public.helmut_jobs;");
   for (let i = 0; i < 5; i += 1) auftrag({ schluessel: `du|limit-${i}` });
   check("7.3 p_max_zeilen begrenzt einen Aufruf",
-    zahl("select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt(array['document_understanding'],1,2,2,array['artikel-eingangsfehler%'],false);") === 2);
+    zahl("select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt(array['document_understanding'],0,2,2,array['artikel-eingangsfehler%'],false);") === 2);
 
   // ── 8 · Nebenlaeufigkeit ─────────────────────────────────────────────────────────────
   abschnitt("8 · Zwei gleichzeitige Laeufe nehmen denselben Auftrag nicht zweimal");
@@ -222,7 +248,7 @@ function main() {
     try {
       return Number(execFileSync("psql", ["-h", PG.host, "-p", String(PG.port), "-U", PG.user,
         "-d", PG.db, "-tA", "-v", "ON_ERROR_STOP=1", "-c",
-        "select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt(array['document_understanding'],1,2,3,array['artikel-eingangsfehler%'],false);"],
+        "select wiedervorgelegt from public.helmut_jobs_wiedervorlage_belegt(array['document_understanding'],0,2,3,array['artikel-eingangsfehler%'],false);"],
       { encoding: "utf8" }).trim());
     } catch (_) { return -1; }
   });

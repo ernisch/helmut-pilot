@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage im Hetzner-Fenster (16 reparierbare Faelle, modellfrei, max 2, kein Reset/Budget); Vercel nur Rueckweg. CAS-Nachzug wertet unvollstaendige Tagespakete cacheOnly auf (kein Push/KI). Migration freigabepflichtig. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
+**05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage nur am laufenden Berliner Tag (16 statt 732, Altbestand aus, modellfrei, max 2); Vercel nur Rueckweg. CAS-Nachzug wertet unvollstaendige Tagespakete cacheOnly auf (kein Push/KI). Migration freigabepflichtig. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **05.12. Dubletten + 17 Quellenfehler.** F3, Klasse C/E, DIP nur erledigter Kanon-Job; 17=11 Eingang/5 Metadaten/1 Modell, 16 reparierbar/1 offen. [Dubletten](betrieb/artikelversorgung-dubletten-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md)
 
 **04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
