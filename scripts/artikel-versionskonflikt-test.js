@@ -766,10 +766,93 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(gute[0].payload.quellenstaende[row.id], R.standHash(row));
     A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 1);
   });
+  // Regression (05.12.2026): Die Altform-Abfrage in `ladeRohdokumentRaw` lief in
+  // Production ueber `id=eq."<wert>"`. PostgREST wertet das als Literal INKLUSIVE
+  // der Quotes und liefert `[]`; dadurch blieb `kanonischerStandAlt` null und
+  // belegte Dubletten galten faelschlich als `kein-beleg`. Dieser Fall nutzt KEINEN
+  // `ladeRoh`-Mock und erzwingt die bewaehrte Listenform `id=in.(...)`.
+  await test("Altform-Ausschussbeleg laedt ueber id=in.(...) statt eq.-Quoting", async () => {
+    const w = welt({ gute: 0 });
+    const pdf = "https://dserver.bundestag.de/btd/21/095/2109519.pdf";
+    const kanonischItem = { ...w.items[0],
+      title: "Drucksache 21/9519: Synthetischer Entwurf zur inneren Sicherheit",
+      url: pdf, sourceId: "dip", sourceName: "DIP Bundestag", sourceType: "bundestag",
+      linkType: "direct", retrievalPathId: "rp-dip", publishedAt: "2026-12-01T09:00:00Z",
+      content: "Der Entwurf regelt die Zusammenarbeit der Sicherheitsbehoerden und wird zur Beratung an die zustaendigen Ausschuesse ueberwiesen. " +
+        "Die Sachverstaendigenanhoerung soll die praktischen Folgen fuer die Laender und Kommunen klaeren. " +
+        "Stellungnahmen der beteiligten Verbaende werden im weiteren Verfahren beruecksichtigt." };
+    const kanonisch = D.toRawDocumentRow(kanonischItem);
+    const feedId = "bt-fach-inneres-heimat-rss";
+    const feedItem = { ...kanonischItem, title: "Synthetischer Feedtitel Inneres", sourceId: feedId,
+      sourceName: "Ausschuss fuer Inneres und Heimat — amtlicher RSS", sourceType: "committee",
+      retrievalPathId: "rp-" + feedId, publishedAt: null, content: undefined };
+    const feedRow = D.toRawDocumentRow(feedItem), feedStand = R.standHash(feedRow);
+    A.equal(feedRow.id, kanonisch.id);
+    const archiv = new Map([[key(feedRow), structuredClone(feedRow)]]);
+    const gesehen = [];
+    // Bewusst ohne `ladeRoh`: der echte `ladeRohdokumentRaw`-Pfad muss greifen.
+    const readerDeps = {
+      ladeAktuell: async ids => ids.includes(kanonisch.id) ? [structuredClone(kanonisch)] : [],
+      request: async endpoint => {
+        const url = new URL(endpoint, "https://local.invalid");
+        if (url.pathname === "/rest/v1/helmut_store") {
+          A.equal(url.searchParams.get("select"), "id,data");
+          const idParam = url.searchParams.get("id").slice(3),
+            match = /-rohstand-([a-f0-9]{64})-([a-f0-9]{64})$/.exec(idParam);
+          A(match, "Nur exakte Artikelversionen lesen");
+          const row = archiv.get("rd-" + match[1] + ":" + match[2]);
+          return row ? [{ id: idParam, data: { version: 1, quellenHash: match[2], dokument: structuredClone(row) } }] : [];
+        }
+        if (url.pathname === "/rest/v1/raw_documents") {
+          A.equal(url.searchParams.get("select"), "id,raw");
+          const filter = url.searchParams.get("id");
+          gesehen.push(filter);
+          A(filter.startsWith("in.("), "Altform-Abfrage MUSS die Listenform id=in.(...) nutzen");
+          A(!filter.startsWith("eq."), "eq.-Quoting liefert in PostgREST immer []");
+          A.equal(filter, 'in.("' + kanonisch.id + '")');
+          return [{ id: kanonisch.id, raw: structuredClone(kanonisch.raw) }];
+        }
+        throw Error("unerwarteter Pfad: " + url.pathname + url.search);
+      }
+    };
+    let konflikt;
+    try { await S.ladeRohdokumentStaende([feedRow.id], { [feedRow.id]: feedStand }, readerDeps); } catch (e) { konflikt = e; }
+    A.equal(konflikt?.message, "quellenstand-metadatenabweichung");
+    const beleg = S.leseRohdokumentKonfliktBeleg(konflikt);
+    A.equal(beleg.aussDublette, true);
+    A.equal(beleg.kanonischerStand, R.standHash(kanonisch));
+    A.equal(beleg.kanonischerStandAlt, R.standHashMitRaw(kanonisch), "Altform-Stand aus id=in.(...)-Abfrage");
+    A.equal(gesehen.length, 1, "Genau eine Listenabfrage, keine eq.-Abfrage");
+    A.deepEqual(w.forbidden, []);
+
+    // End-to-End: der beim Einreihen gesetzte Eingangsfehler loest sich ueber den
+    // erledigten Altform-Job auf, ohne Modell und ohne eq.-Abfrage.
+    const altJob = P.einzelArtikelAuftrag({ id: feedRow.id, stand: beleg.kanonischerStandAlt });
+    const altJobId = "55555555-5555-4555-8555-555555555555";
+    const jobsStub = async endpoint => {
+      const url = new URL(endpoint, "https://local.invalid");
+      A.equal(url.pathname, "/rest/v1/helmut_jobs");
+      const status = url.searchParams.get("status");
+      if (url.searchParams.get("idempotency_key") !== "eq." + altJob.idempotencyKey) return [];
+      return status === "eq.erledigt" ? [{ id: altJobId, job_type: "document_understanding", tenant_id: null,
+        status: "erledigt", idempotency_key: altJob.idempotencyKey,
+        finished_at: new Date(now - 60000).toISOString(), payload: structuredClone(altJob.payload) }] : [];
+    };
+    const diagnose = { id: "77777777-7777-4777-8777-777777777777", job_type: "document_understanding",
+      payload: { dokumentIds: [feedRow.id], quellenstaende: { [feedRow.id]: feedStand },
+        artikelFehler: "quellenstand-nicht-bestaetigt" } };
+    const aufloesung = await P.HANDLER.document_understanding(diagnose, { ...w.deps, request: jobsStub,
+      ladeRohdokumentStaende: (ids, hashes) => S.ladeRohdokumentStaende(ids, hashes, readerDeps),
+      env: { ...env, HELMUT_VERSTEHEN_CAS: "on" } }, { auftragsDeadlineMs: now + 120000 });
+    A.equal(aufloesung.ok, true); A.equal(aufloesung.grund, "kanonischer-stand-bestaetigt");
+    A.equal(aufloesung.kanonischerJobId, altJobId);
+    A.equal(aufloesung.kanonischerStand, beleg.kanonischerStandAlt);
+    A.deepEqual(w.forbidden, []);
+  });
   // Regel A (24.11.2026) hat den Diagnose-Auftrag `quellenstand-versionskonflikt`
   // ersetzt: die archivierte Fassung wird verstanden statt als Eingangsfehler
   // verworfen. Die früheren Diagnose-Pfade (ACK-Robustheit, getrennte Konfliktstände,
   // Wiederbeobachtungsfenster der Diagnose) entfallen damit.
-    if (!only) A.equal(count, 21);
+    if (!only) A.equal(count, 22);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

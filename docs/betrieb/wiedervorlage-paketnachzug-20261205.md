@@ -119,10 +119,31 @@ laeuft **nur im bestehenden Hetzner-Fenster, nach tatsaechlich erledigter Arbeit
   ueberschrieben.
 - Gleicher Berliner Tag (erzwingt `speicherePaket`), harte Zeitgrenze je Lauf.
 - **Keine KI:** `__buildV3Briefing` und die `cacheOnly`-Lage sind reine
-  Lese-Transformationen. Fehlt die Lageansicht, wird `undefined` (nicht `null`)
-  uebergeben, damit der vorhandene Lagetext erhalten bleibt.
+  Lese-Transformationen. Liefert `buildLage(cacheOnly)` ein **ungebundenes Shell**
+  (kein Cache-Treffer: `available`/`fromCache` gesetzt, aber leere Absaetze), wird
+  dieses NICHT weitergereicht. Ist der vorhandene Lagetext unveraendert gueltig und
+  besitzt das Paket eine daran gebundene `lageAnsicht`, wird genau diese bestehende
+  Bindung wiederverwendet; andernfalls `undefined`. Beides verhindert den Volltext-
+  verlust; ein blosses `undefined`/`null` wuerde das Gate `BRIEFING_VOLLTEXT_ERHALT`
+  weiterhin korrekt ausloesen und den Nacchzug blockieren.
 - Kein Push, keine neue Frischequittung. CAS-Verweigerung/Schreibfehler zaehlen
   ehrlich als `offen`, nie als `aufgewertet`.
+
+### Nachtrag 05.12.2026, 15:00 Berlin — warum der Nachzug noch nicht schrieb
+
+Der Nachzug startete nach dem erledigten 14:00-Z-Lauf, baute neu (`edge_logs`: Burst
+`main-*`), endete aber ohne jeden Schreibzugriff auf `/rest/v1/briefings` und ohne
+Grund. Ursache (aus Produktionsdaten belegt): `buildLage(cacheOnly)` lieferte fuer
+`bf-cem-ince-mandatsbriefing-2026-12-05` nur einen Shell ohne Absaetze. Der alte
+Code reichte `null`/Shell weiter, der Speicher nullte den gueltigen Lagetext und
+blockierte korrekt mit `BRIEFING_VOLLTEXT_ERHALT` — ohne sichtbaren Grund. Der
+vorhandene Lagetext und seine `lageAnsicht` sind unveraendert gueltig (2 Absaetze,
+gleiche `koSetHash`/`quellenHash`); deshalb wird jetzt die gebundene Bestandsansicht
+wiederverwendet. Der `status` bleibt ehrlich: `paketVollstaendig` ist weiterhin
+`false`, solange `versorgung.zustand=offen` (19/41) ist; ein Schreibzugriff
+aktualisiert den Briefinginhalt aber unabhaengig davon, `aufgewertet` zaehlt erst
+bei vollstaendiger Versorgung. Grundcodes (`bilan.gruende`) und die
+`quellenfenster`-Logzeile (`paketNachzug`) machen den Ausgang kuenftig belegbar.
 
 Dateien: `lib/helmut/paket-nachzug.js`, `worker.js`,
 `lib/helmut/morgenversorgung.js` (`paketVollstaendig` als einheitliche Formel),
@@ -133,8 +154,9 @@ Dateien: `lib/helmut/paket-nachzug.js`, `worker.js`,
 - `scalable-pipeline-wiedervorlage-belegt-test.js` **7/7** — belegt exakt die
   16 Faelle, den Ausschluss von `rd-daddbd0777`, den Ausschluss des Altbestands
   (Produktionsmenge 732 -> 16), Grenzen (Typ, DLQ, Alter, Muster) und die Obergrenze 2.
-- `morgen-paket-nachzug-test.js` **7/7** — nur aktive Mandate, kein Ueberschreiben,
-  CAS-Aufwertung, `null`->`undefined`, ehrliches `offen`, Zeitgrenze, Lesefehler.
+- `morgen-paket-nachzug-test.js` **9/9** — nur aktive Mandate, kein Ueberschreiben,
+  CAS-Aufwertung, `null`->`undefined`, ungebundenes Shell -> gebundene Bestandsansicht
+  bleibt erhalten, unterscheidbare Gruende, ehrliches `offen`, Zeitgrenze, Lesefehler.
 - `worker-queue-quittung-test.js` **53/53** — Fenster nutzt die beleggebundene, nicht
   die universelle Wiedervorlage.
 - `quellen-versorgungsstand-test.js` **16/16**, `hetzner-quellenworker-test.js`

@@ -99,6 +99,35 @@ test("Unvollstaendiges Paket wird per CAS aufgewertet — Lageansicht nie null",
   });
 });
 
+test("Ungebundenes Shell ersetzt keine gebundene Bestandsansicht — Lagetext bleibt erhalten", async () => {
+  await mitPruefung(false, async () => {
+    // Produktionsbefund 05.12.2026: buildLage(cacheOnly) liefert ohne Cache-Treffer ein
+    // Shell (available/fromCache true, aber leere Absaetze). Dieses Shell darf den
+    // gueltigen Lagetext nicht nullen; stattdessen bleibt die bestehende, an genau
+    // diesen Text gebundene Ansicht erhalten.
+    const F = require("./fixtures/profilhash-integration");
+    const lage = F.fixture().text.payload;
+    const ansicht = B.lageAusgabe(lage);
+    assert.equal(B.lageAnsichtGebunden(lage, ansicht), true, "Fixture-Ansicht ist gebunden");
+    const aufrufe = [];
+    const bilan = await nachzug.nachziehen({
+      jetztMs: LAUF_MS, now,
+      deps: { isActiveMandate: () => true },
+      ladeProfile: async () => [aktivesProfil("u1")],
+      lesePaket: async () => ({ userId: "u1", tag: "2026-12-05",
+        payload: { briefing: {}, lage, lageAnsicht: ansicht } }),
+      buildBriefing: async () => ({ available: true, items: [{}] }),
+      buildLage: async () => ({ available: true, fromCache: true, pendingNarrative: false,
+        paragraphs: [], vorgaenge: [] }),
+      speicherePaket: async (args) => { aufrufe.push(args); return { beleg: { vollstaendig: true } }; }
+    });
+    assert.equal(aufrufe.length, 1);
+    assert.equal(aufrufe[0].lageAnsicht, ansicht,
+      "gebundene Bestandsansicht wird weitergegeben, kein ungebundenes Shell");
+    assert.equal(bilan.aufgewertet, 1);
+  });
+});
+
 test("CAS-Verweigerung oder Schreibfehler zaehlt ehrlich als offen, nie als Erfolg", async () => {
   await mitPruefung(false, async () => {
     const bilan = await nachzug.nachziehen({
@@ -162,6 +191,46 @@ test("Die harte Zeitgrenze bricht sauber ab, ohne Teilzustand zu behaupten", asy
     assert.equal(bilan.abgebrochen, "zeitbudget");
     assert.equal(bilan.geprueft, 0);
     assert.equal(bilan.aufgewertet, 0);
+  });
+});
+
+test("Gruende fuer offen sind unterscheidbar (Build, unveraendert, Schutz, Verweigerung)", async () => {
+  const basis = extra => ({
+    jetztMs: LAUF_MS, now,
+    deps: { isActiveMandate: () => true },
+    ladeProfile: async () => [aktivesProfil("u1")],
+    lesePaket: async () => paket("u1"),
+    buildBriefing: async () => ({ available: true, items: [{}] }),
+    buildLage: async () => ({}),
+    ...extra
+  });
+  await mitPruefung(false, async () => {
+    const bilan = await nachzug.nachziehen(basis({
+      buildBriefing: async () => ({ reason: "store-error" }),
+      speicherePaket: async () => { throw new Error("darf nicht speichern"); }
+    }));
+    assert.equal(bilan.gruende["store-error"], 1);
+  });
+  await mitPruefung(false, async () => {
+    const bilan = await nachzug.nachziehen(basis({
+      speicherePaket: async () => ({ beleg: { vollstaendig: false, unveraendert: true } })
+    }));
+    assert.equal(bilan.gruende.unveraendert, 1, "unveraenderter Inhalt ist kein Fehlschlag");
+    assert.equal(bilan.offen, 1);
+  });
+  await mitPruefung(false, async () => {
+    const bilan = await nachzug.nachziehen(basis({
+      speicherePaket: async () => {
+        throw Object.assign(new Error("briefing-volltextverlust-gesperrt"), { code: "BRIEFING_VOLLTEXT_ERHALT" });
+      }
+    }));
+    assert.equal(bilan.gruende.volltextschutz, 1);
+  });
+  await mitPruefung(false, async () => {
+    const bilan = await nachzug.nachziehen(basis({
+      speicherePaket: async () => ({ beleg: { vollstaendig: false, unveraendert: false } })
+    }));
+    assert.equal(bilan.gruende["nicht-vollstaendig"], 1);
   });
 });
 
