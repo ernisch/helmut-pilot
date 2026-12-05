@@ -106,6 +106,9 @@ bewussten Abschluss zurueckgeht.
 - `scripts/artikel-abseits-test.js` ist auf `origin/main` bereits rot
   (`abseits-geschlossen` vs `endgueltig-fehlgeschlagen`, Zeile 178); in
   sauberem Worktree reproduziert, nicht durch diesen PR verursacht.
+  **Erledigt 05.12.:** Test an die F3-Klassen angepasst, `artikel-abseits` im
+  Bereich `quellen` registriert; PR #1515 gemergt, beide Pflichtchecks gruen
+  ([Sprint](sprint-finalstatus-20261205.md)).
 - Die SQL-Zaehler `helmut_jobs_tagesstand` / `helmut_jobs_offen` nutzen
   `helmut_abschluss_klasse` nicht. Bewusst nicht geaendert (Datenbank/ Migration
   ausserhalb des Auftrags, keine Infrastrukturaenderung).
