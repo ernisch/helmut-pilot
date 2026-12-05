@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**05.12. F3 + Artikel-Dubletten.** F3 behoben; CI-Baseline gruen. Zusaetzlich Klasse C/E und DIP-Dublette an der Wurzel behoben: Timing-Race vertagt non-terminal, HIB-Index-Text nachgefuellt, DIP-Fundstelle bindet nur einen erledigten kanonischen Job. 19/19, 11/11, 28/28 lokal gruen. [Dubletten](betrieb/artikelversorgung-dubletten-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md)
+**05.12. Dubletten + 17 Quellenfehler behoben.** F3, Klasse C/E und DIP-Dublette an der Wurzel (Timing-Race non-terminal, HIB-Text nachgefuellt, DIP nur erledigter Kanon-Job); 17 = 11 Eingang/5 Metadaten/1 Modell, 1 echt offen. [Dubletten](betrieb/artikelversorgung-dubletten-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md) · [17](betrieb/quellen-eingangsfehler-20261205.md)
 
 **04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
 **04.12. Pilotabnahme, 21 Quellenluecken.** 101 Aufrufe, 0,857195 USD, `vollstaendig:false`; Kundenausgabe 58 Karten, 0 ohne Quelle (45/57/58 drei Lesepfade). Verkaufsfreigabe mit Teilversorgung, Vollversorgung nicht belegt. [Beleg](betrieb/pilotabnahme-20261204.md) · [Fix](betrieb/quellenkorrektur-ausschuss-dubletten-20261204.md)

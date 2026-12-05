@@ -1,0 +1,96 @@
+# 17 Quellenfehler vom 05.12.2026 (Lauf 08:15 Berlin / 07:15 UTC)
+
+Produktionslauf `cron-crawl-20261205071500-x1o63` (`warteschlange-crawl`,
+`location=hetzner-de`, `commit_ref=88ba5c88`): `status=partial`,
+`target_count=94`, `processed_count=4`, `failed_count=17`, `deferred_count=66`,
+`error_class=auftraege-endgueltig-fehlgeschlagen`, Dauer 07:15:00–07:17:14 UTC.
+Zweiter Datensatz `quellen-abdeckung`: `status=partial`, `reason=eingeschraenkt`
+(07:17:14–07:17:26 UTC).
+
+Alle 17 `document_understanding`-Fehlschläge im Fenster 07:14–07:18 UTC
+nachgezaehlt und zugeordnet:
+
+| Anzahl | `last_error` |
+|---|---|
+| 11 | `artikel-eingangsfehler: quellenstand-nicht-bestaetigt` |
+| 5 | `quellenstand-metadatenabweichung` |
+| 1 | `artikel-pruefung-fehlgeschlagen: skipped-failed` |
+
+## Ursachen
+
+**11× Eingangsfehler.** Der Fehler wurde beim Einreihen gesetzt
+(`scalable-pipeline.js`, Enqueue-Pfad), als der kanonische
+`raw_documents.summary` noch fehlte; der amtliche HIB-Text bzw. die
+Ausschuss-/DIP-Bindung kam erst danach. Der Diagnosejob traegt den Feed-Stand
+selbst als Hash. Produktions-SQL belegt fuer 10 der 11 Dokumente einen bereits
+`erledigt` abgeschlossenen Kanon-Job auf denselben Beleg:
+`rd-5a4e9ff6`, `rd-6d8c7ceb`, `rd-3a9c008c`, `rd-9ca251ed`, `rd-f3cb20c2`,
+`rd-4ff078c7`, `rd-057eceef`, `rd-885f25f0`, `rd-b335501a`, `rd-b14e0205`.
+HIB-Indexzeilen belegen dieselbe Meldung ueber den amtlichen HIB-Stand
+(Suffix `" - Deutscher Bundestag"`, `summary` kann null sein ↔ Ausschuss-RSS mit
+Rumpftitel und `published_at=null`).
+
+**5× Metadatenabweichung.** Zwei Faelle sind Verlag-/Herausgeberalias derselben
+Meldung: `rd-4fa001db` (SZ: `news-sueddeutsche`/`Süddeutsche Zeitung`/`media`
+gegen `fraction-cdu-csu`/`SZ.de`/`party`, Titel-md5 gleich) und `rd-4616be88`
+(ntv: `news-ntv`/`ntv`/`media` gegen `committee-finanzen`/`n-tv.de`/`committee`,
+beide `url=null`, `canonical_url=null`, `link_type=publisher`, Titel-md5 gleich,
+`summary=null`, gleiches `published_at`). Drei Faelle sind eine belegte NEUERE
+Fassung derselben Quelle und Adresse: `rd-bbeb9e19` (Kanon 2026-12-04 06:29:50
+→ Archiv 2026-12-04 17:18:11), `rd-ac06f140` (2026-11-26 11:26:12 →
+2026-12-03 07:33:49) und `rd-3e1749c9` (2026-12-01 16:40:00 →
+2026-12-03 16:40:35).
+
+**1× `skipped-failed` (`rd-daddbd0777…`).** Echter Modellfehlschlag, kein
+Codefehler. Kein Fix; der bestehende `erneut`-Pfad genuegt.
+
+## Fix (Wurzel)
+
+- `lib/helmut/quellenstand-bindung.js`
+  - SZ-Ver­lags­paar in `VERLAGSNAMEN`.
+  - `gleicherStandMitVerlagsalias`: textloser Verlagslink (`link_type=publisher`,
+    `url`/`canonical_url` beide null) bindet nur bei exakt gleicher ID, Titel,
+    `summary` und `published_at` plus passendem Katalog/Alias-Paar.
+  - `amtlicherAusschussFeedstand`/`amtlicherDipAusschussFeedstand` wieder strikt
+    (`summary` Pflicht).
+  - Neu `amtlicherHibAusschussFeedstand` (HIB-Suffix ↔ Ausschuss-Rumpftitel,
+    gleiche ID/URL, `summary` des Feeds darf null sein).
+- `lib/helmut/storage.js`: `hibAusschussMetadaten` in `aussDublette`; Konfliktbeleg
+  traegt `kanonischSourceId`/`kanonischUrl`.
+- `lib/helmut/scalable-pipeline.js`: `loeseEingangsfehlerAuf` loest einen
+  Eingangsfehler nur bei belegter Dublette und `erledigtem` Kanon-Job auf
+  (`kanonischer-stand-bestaetigt`); offener Kanon-Job wird non-terminal vertagt;
+  ohne Beleg bleibt der Fehler. Lesepfad akzeptiert bei
+  `quellenstand-metadatenabweichung` die gebundene neuere Fassung nur bei strikt
+  spaeterem `published_at`, gleicher `source_id` und gleicher `url`.
+- Tests: `artikel-versionskonflikt-test.js` (19→21), `verarbeitungskern-artikel-test.js`
+  (Eingangsfehler erzwingt Modellfreiheit).
+
+## Testbelege (lokal, ohne Produktion/Modell)
+
+21/21, 23/23, 9/9, 11/11, 64/64, 21/21, 20 PASS, 33 Gruppen
+`bundestag-artikelstand-test.js`, 9/9 `quellen-destatis-rss-stand-test.js`,
+7/7 `quellen-inhaltsversorgung-quellenlauf-test.js`.
+
+## Wirkung (read-only, echte Produktionsdaten)
+
+- **Morgenbriefing 05.12.: geliefert.** `morgenlage` `status=erfolg` um
+  06:20:29 UTC (07:20 Berlin); `mandatsbriefing`-Paket vorhanden (1,52 MB);
+  `lage`-Versorgung `zustand=offen`. Der fehlerhafte Lauf um 08:15 Berlin liegt
+  NACH dem Briefing und hat es daher nicht beeintraechtigt.
+- **Pflichtquellenversorgung: ehrlich offen.** Folgelaeufe
+  07:30–09:00 UTC alle `status=success`, aber `quellen-abdeckung` bleibt
+  `partial`. Stand 08:15 UTC: `offeneAbrufbelege=120`,
+  `faelligkeitsluecken=1787`, `verspaeteteFaelligkeiten=476`,
+  `fehlendePlanpositionen=0`, `fehlendeAbrufwege=0`. Die 17 Fehler sind ein
+  Beitrag, nicht die einzige offene Ursache.
+- **17 Dokumente noch ungeloest.** Fuer keinen der 17 Belege existiert ein
+  spaeterer Folgejob (> 07:18 UTC). Sie bleiben terminal `fehlgeschlagen`, bis
+  der bestehende Reparatur-/`erneut`-Pfad sie erneut einreiht; das Loesen
+  selbst ist modellfrei, der `skipped-failed`-Fall kostet einen Modellaufruf.
+
+## Ehrlich offen
+
+- `rd-8ce6362b`: Kanon ist selbst fremder Ausschuss-Feed ohne erledigten
+  Kanon-Job (offener Job `d65f0727…`). Bleibt offen, kein Fix.
+- Keine Schreib-SQL, keine Job-Resets, keine Modellaufrufe, keine Budgetaenderung.
