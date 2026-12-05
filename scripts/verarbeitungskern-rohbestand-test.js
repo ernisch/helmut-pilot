@@ -288,6 +288,27 @@ async function pruefeHibText() {
     A.equal(rows.get(id).source_id, "general-hib");
   }
   {
+    // Produktiv-reale Namensdifferenz: HIB-Index "Deutscher Bundestag" gegen
+    // amtliche Beobachtung "Bundestag". Der Text wird ergaenzt, die vorhandene
+    // Herkunft (source_id wie source_name) bleibt unveraendert.
+    const { persist, rows } = attrappe("hib-text");
+    await persist([index]);
+    const amtlichName = { ...amtlich, sourceName: "Bundestag" };
+    A.equal(D.toRawDocumentRow(amtlichName).id, id);
+    const lauf = await persist([amtlichName]);
+    A.equal(rows.get(id).summary, base.summary);
+    A.equal(rows.get(id).source_id, "general-hib");
+    A.equal(rows.get(id).source_name, "Deutscher Bundestag");
+  }
+  {
+    // Auch der zweite belegte HIB-Indexname ("bundestag.de") wird gefuellt.
+    const { persist, rows } = attrappe("hib-text");
+    await persist([{ ...index, sourceName: "bundestag.de" }]);
+    await persist([{ ...amtlich, sourceName: "Bundestag" }]);
+    A.equal(rows.get(id).summary, base.summary);
+    A.equal(rows.get(id).source_name, "bundestag.de");
+  }
+  {
     const { persist, rows } = attrappe("hib-text");
     await persist([index]);
     await persist([{ ...amtlich, sourceId: "process-hib-arbeit-soziales" }]);

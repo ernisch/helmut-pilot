@@ -13,12 +13,21 @@ ohne neue Kosten.
   vertagt (`artikelabschluss-noch-offen`), nicht versiegelt. Danach bindet der
   naechste Versuch den erledigten Job. `lib/helmut/scalable-pipeline.js`.
 - **Klasse E — textloser HIB-Index.** Ein textloser HIB-Index (`general-hib`,
-  `process-hib-*`) und die amtliche `bundestag`-Beobachtung teilen den Artikel,
-  nur die interne `source_id` differiert. Der Textnachfullblock verlangte
-  Identitaet und verwarf den amtlichen Text. Neu: `source_id` ist fuer genau
-  diesen belegten Fall aus der strikten Gleichheitsliste entfernt; die Herkunft
-  bleibt unveraendert, nur der fehlende Inhalt wird nachgetragen.
-  `lib/helmut/storage.js`.
+  `process-hib-*`) und die amtliche `bundestag`-Beobachtung teilen den Artikel
+  (gleiche URL, Titel, Standhash => gleiche `rd-`-Kennung), nur die interne
+  `source_id` differiert. Der Textnachfuellblock verlangte Identitaet und verwarf
+  den amtlichen Text. Neu: `source_id` ist fuer genau diesen belegten Fall aus
+  der strikten Gleichheitsliste entfernt; die Herkunft bleibt unveraendert, nur
+  der fehlende Inhalt wird nachgetragen. `lib/helmut/storage.js`.
+  - **Nachtrag (Wurzelbefund aus unabhaengiger Pruefung):** Produktiv traegt
+    die amtliche Beobachtung einen anderen **offiziellen** Anzeigenamen als der
+    HIB-Index (`bundestag`=\*Bundestag\* vs. `general-hib`=\*Deutscher
+    Bundestag\*/\*bundestag.de\*, belegt an 255/578/40 Zeilen der HIB-URLs). Die
+    anfaengliche Gleichheit auf `source_name` haette Klasse E damit real **immer**
+    gesperrt (still unwirksam). Korrigiert: nur die belegten amtlichen
+    Namensvarianten sind zulaessig; ein fremder Anzeigename sperrt die Fuellung
+    weiterhin, eine gleiche Quelle verlangt unveraendert denselben Namen.
+    Zwei realistische Testfaelle belegen das jetzt.
 - **DIP-Dublette.** Eine textlose Ausschuss-RSS-Fundstelle belegt erneut eine
   bereits analysierte DIP-Drucksache (identisch ueber die unveraenderliche
   PDF-Adresse). Der bisherige Ausschuss-Pfad verlangte kanonisch
@@ -45,7 +54,9 @@ ohne neue Kosten.
 
 - `scripts/artikel-versionskonflikt-test.js`: 19/19 (neu: DIP-Dublette inkl.
   Negativfaelle und Nie-als-Modelltext).
-- `scripts/verarbeitungskern-rohbestand-test.js`: 11/11 (Klasse E).
+- `scripts/verarbeitungskern-rohbestand-test.js`: 11/11 (Klasse E, inkl.
+  produktiv-reale Namensdifferenz "Bundestag" vs. "Deutscher Bundestag" und
+  "bundestag.de", sowie fremder Name sperrt weiterhin).
 - `scripts/quellen-bundestag-termine-test.js`: 28/28 (Fassungsnummern-Konflikt,
   kein Teil dieses Auftrags, mitgeprueft).
 - `node --check` auf allen geaenderten Quellen: OK.
