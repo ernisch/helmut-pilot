@@ -157,6 +157,17 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     for (const status of ["wartend", "laeuft", "fehlgeschlagen"]) {
       analysen = [{ ...analyse, status }]; await pruefe("offen", schnitt, 1, status === "fehlgeschlagen");
     }
+    // Bewusste Abschluesse (quellen-abschluss.js) blockieren die Tagesversorgung NICHT:
+    // der Auftrag bleibt `fehlgeschlagen`, ist aber kein Betriebsfehler. Nur die echte
+    // Klasse `fehler` (z. B. `skipped-failed`) bleibt eine offene Luecke.
+    for (const abgeschlossen of ["artikel-abseits: artikeldatum-abweichend",
+      "nicht-mehr-relevant", "titel-only: nur-ueberschrift"]) {
+      analysen = [{ ...analyse, status: "fehlgeschlagen", last_error: abgeschlossen }];
+      await pruefe("kein-bekannter-rueckstand", schnitt, 1);
+    }
+    analysen = [{ ...analyse, status: "fehlgeschlagen",
+      last_error: "artikel-pruefung-fehlgeschlagen: skipped-failed" }];
+    await pruefe("offen", schnitt, 1, true);
     analysen = [analyse]; await pruefe("kein-bekannter-rueckstand", schnitt, 1);
     analysen = [{ ...analyse, finished_at: iso(schnitt + 60000),
       payload: { ...analyse.payload, quellenRestDokumentIds: [], quellenAbschnitte: {} } }];
