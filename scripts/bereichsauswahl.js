@@ -103,6 +103,7 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/blob-relational/i, /(^|\/)lib\/helmut\/crawl-run-state/i,
       /(^|\/)lib\/helmut\/retention/i],
     suiten: [/^quellen/i, /^source/i, /^dedup/i, /^crawler/i, /^google-news/i, /^herausgeber/i,
+      /^artikel-abseits/i,
       /^artikelkontext/i, /^bundestag-artikelstand/i, /^berlin-artikelstand/i, /^dip-/i,
       /^quellentitel/i, /^incident-crawl/i, /^globalabruf/i,
       /^globalphase/i, /^shadow-/i, /^vorgang/i, /^seed-drift/i, /^seed-restore/i,

@@ -174,9 +174,17 @@ async function test(name, fn) { if (nurOffene && bestanden.has(name)) return; aw
     A.equal(w.q.alle()[0].payload.artikelVerarbeitungszustand, undefined);
     w.advance(121000); w.progressError = false; w.finishError = true;
     A.equal((await w.run()).ausgang, "nicht-uebernommen");
-    const z = clone(w.q.alle()[0].payload.artikelVerarbeitungszustand), loads = w.archivs.length;
-    w.advance(121000); w.finishError = false; A.equal((await w.run()).ausgang, "endgueltig-fehlgeschlagen");
-    A.deepEqual(w.q.alle()[0].payload.artikelVerarbeitungszustand, z); A.equal(w.archivs.length, loads); A.deepEqual(w.fach, []);
+    const z = clone(w.q.alle()[0].payload.artikelVerarbeitungszustand);
+    w.advance(121000); w.finishError = false;
+    // Der synthetische Artikel ist belegt `abseits` (kein bestaetigtes Artikelziel).
+    // Seit der Abschlussklassen-Trennung (F3, 02.12.2026) ist das kein Betriebsfehler,
+    // sondern ein eigenes Qualitaetssignal. Der dritte Lauf ist ein regulaerer
+    // Neuversuch und darf die Rohdokumentstaende erneut lesen. Entscheidend bleibt:
+    // der gesicherte Artikelzustand geht nicht verloren und es entsteht kein Fachobjekt.
+    const abschluss = await w.run();
+    A.equal(abschluss.ausgang, "abseits-geschlossen");
+    A.match(abschluss.fehler, /^artikel-abseits: /);
+    A.deepEqual(w.q.alle()[0].payload.artikelVerarbeitungszustand, z); A.deepEqual(w.fach, []);
     const fremdeLease = welt(); await fremdeLease.enqueue([...fremdeLease.docs.values()][0]);
     fremdeLease.deps.fortschritt = async () => { fremdeLease.q.alle()[0].lease_owner = "fremd"; return { verfuegbar: true, uebernommen: false }; };
     A.equal((await fremdeLease.run()).ausgang, "fortschritt-nicht-uebernommen"); A.deepEqual(fremdeLease.finishes, []);
@@ -219,6 +227,8 @@ async function test(name, fn) { if (nurOffene && bestanden.has(name)) return; aw
     w.deps.eagerUnderstanding = fail("Modellaufruf bei vorhandenem Marker");
     const legacy = await P.HANDLER.document_understanding({ payload }, { ...w.deps, env: { ...ENV, HELMUT_SCALABLE_PIPELINE: "off" } });
     A.deepEqual(legacy.artikelAbseits, z);
+    // Die Lesezugriffe der Vorbereitung (`w.pruefe`) gehoeren nicht zum CAS-off-Pfad.
+    w.reads.length = 0;
     const off = await P.HANDLER.document_understanding({ payload }, { ...w.deps, env: { ...ENV, HELMUT_VERSTEHEN_CAS: "off" } });
     A.equal(off.grund, "verstehen-cas-erforderlich"); A.deepEqual(w.reads, []);
     const ungueltig = { ...w.payload(d), dokumente: [d], artikelVerarbeitungszustand: z };
