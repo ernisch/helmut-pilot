@@ -89,6 +89,31 @@ Codefehler. Kein Fix; der bestehende `erneut`-Pfad genuegt.
   der bestehende Reparatur-/`erneut`-Pfad sie erneut einreiht; das Loesen
   selbst ist modellfrei, der `skipped-failed`-Fall kostet einen Modellaufruf.
 
+## Nachtrag 05.12.2026 — zweite Wiederaufnahme (15:00 Berlin)
+
+Die automatische Wiederaufnahme um 15:00 Berlin (14:00 Z) scheiterte fuer zwei
+Belege erneut. Ursachen getrennt belegt:
+
+**`rd-4ff078c7` — echter Softwarefehler (behoben).** Die Altform-Abfrage in
+`ladeRohdokumentRaw` nutzte `id=eq."<wert>"`. PostgREST wertet das in Anfuehrungs-
+zeichen gesetzte Einzelargument als **Literal inklusive der Quotes** und liefert
+dann `[]`. Folge: `kanonischerStandAlt` blieb immer `null`, belegte Ausschuss-/DIP-
+Dubletten galten faelschlich als `kein-beleg`, der Job endete terminal mit
+`artikel-eingangsfehler: quellenstand-nicht-bestaetigt` (2 Wiedervorlagen,
+`finished_at 14:01:06 Z`). Fix in `lib/helmut/storage.js`: Listenform
+`id=in.(<id>)` (bewaehrt aus `getRawDocumentsByIds`) und `request` bis in die
+Archivlesung durchreichen. Beleg: Resolve ohne `ladeRoh`-Mock liefert
+`aussDublette:true` und einen gesetzten `kanonischerStandAlt`;
+`artikel-versionskonflikt-test.js` **22/22**.
+
+**`rd-8ce6362b` — kein Softwarefehler (nicht repariert).** Das Rohdokument hat nur
+95 Zeichen ohne Text (`retrievalPathId=rp-bt-fach-sport-ehrenamt-rss`,
+`source_id=bt-fach-sport-ehrenamt-rss`, `retrieved_at 2026-12-05 00:02:54 Z`,
+`published_at null`). Der Kanon-Job (`1158d5c7`, `wartend`, `originalinhalt-fehlt`)
+liefert keinen Text. `aussDublette=false`; `kein-beleg` ist ehrlich und korrekt.
+Die Jobs `57f3d7af`/`ead46620` bleiben terminal (`attempts 1/1`, `wiedervorlagen 2`).
+Heilung erforderte neuen Enqueue mit echtem Inhalt — nicht ohne Beleg.
+
 ## Ehrlich offen
 
 - `rd-8ce6362b`: Kanon ist selbst fremder Ausschuss-Feed ohne erledigten

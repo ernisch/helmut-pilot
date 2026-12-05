@@ -119,7 +119,8 @@ async function fuehreQuellenfensterAus(lauf, log) {
     laufId: ergebnis.lauf?.laufId, status: ergebnis.lauftelemetrie?.status,
     quittungGespeichert: ergebnis.lauftelemetrie?.ende,
     grund: ergebnis.grund || ergebnis.reason || ergebnis.lauftelemetrie?.fehlerklasse,
-    erledigt: ergebnis.verarbeitung?.erledigt }));
+    erledigt: ergebnis.verarbeitung?.erledigt,
+    paketNachzug: ergebnis.paketNachzug }));
   return ergebnis;
 }
 
