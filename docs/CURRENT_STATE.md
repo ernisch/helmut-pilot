@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**05.12. F3 behoben; CI-Baseline gruen.** Bewusste Abschluesse sperren nicht mehr; CURRENT_STATE 30.036→29.972 (Suite war rot), PR #1515 gemergt, heute 0 echte Fehler. [Sprint](betrieb/sprint-finalstatus-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md)
+**05.12. F3 + Artikel-Dubletten.** F3 behoben; CI-Baseline gruen. Zusaetzlich Klasse C/E und DIP-Dublette an der Wurzel behoben: Timing-Race vertagt non-terminal, HIB-Index-Text nachgefuellt, DIP-Fundstelle bindet nur einen erledigten kanonischen Job. 19/19, 11/11, 28/28 lokal gruen. [Dubletten](betrieb/artikelversorgung-dubletten-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md)
 
 **04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
 **04.12. Pilotabnahme, 21 Quellenluecken.** 101 Aufrufe, 0,857195 USD, `vollstaendig:false`; Kundenausgabe 58 Karten, 0 ohne Quelle (45/57/58 drei Lesepfade). Verkaufsfreigabe mit Teilversorgung, Vollversorgung nicht belegt. [Beleg](betrieb/pilotabnahme-20261204.md) · [Fix](betrieb/quellenkorrektur-ausschuss-dubletten-20261204.md)
@@ -18,7 +18,7 @@
 
 **30.11. 29 amtliche Bundesfeeds aktiv.** 24 Bundestags-Ausschuesse und 5 Behoerden-RSS liefern HTTP 200; healthy/always_on, Plan 29/29. [Beleg](betrieb/amtliche-feeds-20261130.md)
 
-**29.11. Gelddeckel aktiv.** 2,00 USD je UTC-Tag, 60 USD gesamt, 300 Aufrufe/Tag in Hetzner **und** Vercel; Geldbuch kontrolliert umgeschrieben (Hash `e1643db6…`), Buchungen unveraendert. Altbestand: 706 alte Medien-Auftraege geschlossen statt KI, 92 amtliche bleiben; Warteschlange 1.037 → 322. [Beleg](betrieb/gelddeckel-20261129.md)
+**29.11. Gelddeckel aktiv.** 2,00 USD je UTC-Tag, 60 USD gesamt, 300 Aufrufe/Tag in Hetzner **und** Vercel; Buchungen unveraendert. Altbestand: 706 alte Medien-Auftraege geschlossen statt KI, 92 amtliche bleiben; Warteschlange 1.037 → 322. [Beleg](betrieb/gelddeckel-20261129.md)
 
 **29.11. Kein Stau.** Neueste zuerst, Relevanzfenster 72 h/14 Tage, Aufräumlauf, harte Obergrenze 1.200, Doppelungsfilter (nur Medien). [Beleg](betrieb/warteschlange-schutz-20261129.md) · [Relevanzfenster](betrieb/relevanzfenster-20261129.md)
 
@@ -26,7 +26,7 @@
 
 **30.11. Mac:** Hybridrouter für neue Aufträge deaktiviert. [Historische Hybridnachweise](betrieb/hybride-entwicklung-20261128.md#nachweisstand). [Direkter Modellbetrieb und Freigabegrenzen](betrieb/mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex). **25.11. Offline.** [Erhaltene Einzel-, Last- und Monatsnachweise](betrieb/pilot-restluecken-20261128.md#erhaltene-vergleichsnachweise).
 
-**25.11. Live.** 50/61 bis 06:45 Berlin, 07:20 ohne Tagesanlass. HTTP 521 stoppte um 08:47. Hetzner `5c28a53c` bereit, Mandatszuordnung an. Morgen offen. [521](https://github.com/ernisch/helmut-pilot/pull/1343) · [Lage](https://github.com/ernisch/helmut-pilot/pull/1348) · [503](https://github.com/ernisch/helmut-pilot/pull/1350) · [Beleg](betrieb/quellen-status-20261124.md) · [Hetzner-Updateautomatik aktiv](betrieb/hetzner-quellenworker.md#automatische-worker-updates)
+**25.11. Live.** 50/61 bis 06:45 Berlin, 07:20 ohne Tagesanlass. HTTP 521 stoppte um 08:47. Hetzner `5c28a53c` bereit, Mandatszuordnung an. Morgen offen. [521](https://github.com/ernisch/helmut-pilot/pull/1343) · [Beleg](betrieb/quellen-status-20261124.md) · [Hetzner-Updateautomatik aktiv](betrieb/hetzner-quellenworker.md#automatische-worker-updates)
 
 **23.11.** Appstart #1322 live (`54564ccf`). Androidabnahme offen.
 
@@ -36,13 +36,13 @@
 
 **20.11.2026 · 24 Stunden Betrieb aktiv.** 1 aktives Pilotmandat. [Start, erste Abrufbilanz und Rückweg](https://github.com/ernisch/helmut-pilot/blob/fefd4d34/docs/CURRENT_STATE.md).
 
-**25.11. Radar.** Lokaler Replay: 3 Fraktionskarten, je 1 belegte Wahlkreis- und Ausschusskarte. Originale ergänzen auch gefüllte Reiter, nach Publikationsdatum und ohne Duplikate. [Radar-Beleg](betrieb/radar-eigene-veroeffentlichungen-20261125.md)
+**25.11. Radar.** Replay: 3 Fraktionskarten, je 1 Wahlkreis- und Ausschusskarte; Originale ergaenzen auch gefuellte Reiter, ohne Duplikate. [Radar-Beleg](betrieb/radar-eigene-veroeffentlichungen-20261125.md)
 
 **Betrieb 20.11.** Quellen alle 15 Minuten; Lage 06:45/06:55, Paket 07:10/07:20 Berlin. Damals 16 Originale und 1 USD je UTC-Tag (heute: [Gelddeckel 29.11.](betrieb/gelddeckel-20261129.md)). 4,282173 USD abgerechnet, 6,190173 USD gebunden; einmalig 2 USD via [PR #1293](https://github.com/ernisch/helmut-pilot/pull/1293).
 
-**Verwaltung 20.11.** [PR #1291](https://github.com/ernisch/helmut-pilot/pull/1291) auf `217a6142` live, 102 Tagesbuchungen 0,790428 USD, 0 offen; Direktloeschung live. [Pruefbelege](betrieb/verwaltungsbelege-20261120.md)
+**Verwaltung 20.11.** [PR #1291](https://github.com/ernisch/helmut-pilot/pull/1291) live, 0 offen; Direktloeschung live. [Belege](betrieb/verwaltungsbelege-20261120.md)
 
-**Originalprobe 20.11.** Elf Adressen fuer fuenf Pflichtwege; Konfliktbeleg bei Arbeit/Soziales. [Einzelbilanz](betrieb/quellen-originalbedarf-20261120.md)
+**Originalprobe 20.11.** Fuenf Pflichtwege. [Einzelbilanz](betrieb/quellen-originalbedarf-20261120.md)
 
 **Erhaltene Betriebsbelege vom 17.–19.11.** [Damaliger Status mit Einzelwerten](https://github.com/ernisch/helmut-pilot/blob/bbd15da9/docs/CURRENT_STATE.md) · [Quellenbilanz](betrieb/quellen-abnahme-20261117.md) · [Briefingqualität](betrieb/briefing-qualitaet-20261117.md)
 

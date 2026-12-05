@@ -22,6 +22,20 @@ function attrappe(mode){
         const neu=batch.filter(row=>!rows.has(row.id));
         for(const row of neu)rows.set(row.id,row);return neu.map(r=>({id:r.id}));
       }
+      if(method==="PATCH"){
+        const q=new URL(url,"http://local").searchParams,id=q.get("id")?.slice(3),row=rows.get(id);
+        if(!row)return [];
+        for(const [k,v] of q){
+          if(k==="id"||k==="select")continue;
+          if(v==="is.null"){ if(row[k]!=null)return []; }
+          else if(v.startsWith("eq.")){
+            const expected=decodeURIComponent(v.slice(3));
+            if(k==="raw"){ if(JSON.stringify(row.raw??null)!==expected)return []; }
+            else if((row[k]==null?"":String(row[k]))!==expected)return [];
+          }
+        }
+        Object.assign(row,JSON.parse(opts.body));return [{id}];
+      }
       const filter=new URL(url,"http://local").searchParams.get("id");
       if(filter?.startsWith("eq.")){const row=rows.get(filter.slice(3));return row?[row]:[];}
       if(mode==="canonical-521")throw Error("Supabase storage failed (521): payload-ungueltig");
@@ -58,6 +72,7 @@ function attrappe(mode){
 }
 async function scenario(mode){
   if (mode === "hib") return pruefeHibFund();
+  if (mode === "hib-text") return pruefeHibText();
   if (["archive-521", "archive-read-timeout", "canonical-521"].includes(mode)) return pruefeArchivTransport(mode);
   if (mode === "archive-lost-ack") {
     const { persist, calls } = attrappe(mode);
@@ -66,7 +81,7 @@ async function scenario(mode){
     A.equal(result.transportOffen, 0);
     A.equal(result.artikelFehler.length, 0);
     A.deepEqual(Array.from(result.bestaetigteIds), [badId, goodId]);
-    A.equal(calls.filter(([url, method]) => url === "/rest/v1/helmut_store?select=id" && method === "POST").length, 2);
+    A.equal(calls.filter(([url, method]) => url === "/rest/v1/helmut_store?select=id,data" && method === "POST").length, 2);
     return;
   }
   const {persist,rows,archive,calls,findings}=attrappe(mode);
@@ -231,6 +246,62 @@ async function pruefeHibFund() {
   await A.rejects(run(suche, url => url.includes(originalHash) ? [] : request(url)), /verstehen-nicht-eingereiht/);
   await A.rejects(run(suche, request, () => [row, { ...row, title: "Anderer Artikel" }]), /verstehen-nicht-eingereiht/);
 }
+// Klasse E (05.12.2026): Ein textloser HIB-Index (general-hib) und die amtliche
+// Bundestag-Beobachtung sind DERSELBE Artikel, unterscheiden sich aber in der
+// internen Quellenkennung. Fehlender Text wird ergaenzt; die vorhandene Herkunft
+// bleibt unveraendert, jede fremde Quellen-/Namensabweichung wird nicht gefuellt.
+async function pruefeHibText() {
+  const D = req("./dedup"), R = req("./roh-quellenstaende");
+  const base = {
+    title: "HIB Meldung 9999",
+    url: "https://www.bundestag.de/presse/hib/kurzmeldungen-9999",
+    sourceName: "Deutscher Bundestag", sourceType: "bundestag", linkType: "direct",
+    publishedAt: "2026-12-04T13:37:52Z", retrievedAt: "2026-12-04T19:30:15Z",
+    summary: "Ein amtlicher HIB-Text beschreibt einen konkreten Entwurf mit geplanter Beratung im Parlament und benennt die zustaendige Institution."
+  };
+  // Der amtliche Feed wurde real FRUEHER abgerufen als der spaetere Indexfund;
+  // genau deshalb greift die Textnachfuellung, nicht die neuere-Fassung-Regel.
+  const index = { ...base, sourceId: "general-hib", summary: null,
+    retrievalPathId: "rp-general-hib", retrievedAt: "2026-12-04T19:30:15Z" };
+  const amtlich = { ...base, sourceId: "bundestag", retrievalPathId: "rp-bundestag",
+    retrievedAt: "2026-12-04T16:30:00Z" };
+  const id = D.toRawDocumentRow(index).id, leer = R.standHash(D.toRawDocumentRow(index));
+  A.equal(D.toRawDocumentRow(amtlich).id, id);
+  {
+    const { persist, rows, archive } = attrappe("hib-text");
+    await persist([index]);
+    A.equal(rows.get(id).summary, null);
+    const lauf = await persist([amtlich]);
+    A.ok(lauf.bestaetigteIds.includes(id));
+    A.equal(rows.get(id).summary, base.summary);          // Text ergaenzt
+    A.equal(rows.get(id).source_id, "general-hib");        // Herkunft unveraendert
+    const gefuellt = R.standHash({ ...rows.get(id) });
+    A.notEqual(gefuellt, leer);
+    A.equal(lauf.quellenstaende[id], gefuellt);            // Stand fortgeschrieben
+    A.ok(archive.has(`main-rohstand-${id.slice(3)}-${gefuellt}`));
+  }
+  {
+    const { persist, rows } = attrappe("hib-text");
+    await persist([index]);
+    await persist([{ ...amtlich, sourceName: "Anderer Anzeigename" }]);
+    A.equal(rows.get(id).summary, null);
+    A.equal(rows.get(id).source_id, "general-hib");
+  }
+  {
+    const { persist, rows } = attrappe("hib-text");
+    await persist([index]);
+    await persist([{ ...amtlich, sourceId: "process-hib-arbeit-soziales" }]);
+    A.equal(rows.get(id).summary, null);
+  }
+  {
+    const { persist, rows } = attrappe("hib-text");
+    const vorhanden = "Ein bereits belegter amtlicher Text beschreibt denselben Entwurf ausfuehrlich und bleibt bei einer spaeteren Textbeobachtung unveraendert erhalten.";
+    await persist([{ ...index, summary: vorhanden }]);
+    A.equal(rows.get(id).summary, vorhanden);
+    await persist([{ ...amtlich, summary: base.summary }]);
+    A.equal(rows.get(id).summary, vorhanden);
+  }
+}
 (async()=>{
   const only=process.argv.find(arg=>arg.startsWith("--only="))?.slice(7);let n=0;
   for(const [mode,name] of [["archive","einzelner Archivfehler erhaelt folgenden brauchbaren Artikel"],
@@ -242,7 +313,8 @@ async function pruefeHibFund() {
     ["missing","ein fehlender Rohdatensatz blockiert bestaetigte Nachbarn nicht"],
     ["findings-fk","abgewiesene Rohzeile verwirft Fundstellen guter Nachbarn nicht"],
     ["findings-write","echter Fundstellenfehler behaelt Kinder, beendet Quelle aber nicht erfolgreich"],
-    ["hib","textloser hib-Indexfund belegt denselben amtlichen Job mit seinem eigenen Archivhash"]]){
+    ["hib","textloser hib-Indexfund belegt denselben amtlichen Job mit seinem eigenen Archivhash"],
+    ["hib-text","textloser HIB-Index erhaelt amtlichen Text ohne Herkunftswechsel"]]){
     if(only&&only!==mode)continue;await scenario(mode);console.log("PASS "+name);n++;
   }
   console.log(`${n}/${n} gezielte Rohartikelpruefungen bestanden.`);
