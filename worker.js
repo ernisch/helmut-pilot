@@ -6,6 +6,7 @@ const arbeitsfenster = require("./lib/helmut/quellen-arbeitsfenster");
 const tagesbetrieb = require("./lib/helmut/quellen-tagesbetrieb");
 const workerBetrieb = require("./lib/helmut/worker-betrieb");
 const abdeckung = require("./lib/helmut/quellenarchitektur/cron-abdeckung");
+const paketNachzug = require("./lib/helmut/paket-nachzug");
 const { runCronUeberWarteschlange, helmutRunId } = require("./lib/helmut/quellen-warteschlangenlauf");
 const { baueResponsesUrl } = require("./lib/helmut/azure-endpunkt");
 const { listFullProfiles, readAuthStore, supabaseRequest, mutateAuthStore } = require("./lib/helmut/storage");
@@ -74,9 +75,9 @@ function quellenlauf({ adminAuftrag = null, bindung = null } = {}) {
   if (adminAuftrag) wiederaufnahme.pruefeBindung(adminAuftrag, bindung);
   return arbeitsfenster.fuehreAus({ ganztags: true, adminAuftrag,
     vorAdminReservierung: wiederaufnahme ? () => wiederaufnahme.pruefeLive(adminAuftrag, bindung) : null,
-    arbeit: ({ freigabe, startMs }) => {
+    arbeit: async ({ freigabe, startMs }) => {
     const runId = adminAuftrag ? require("./lib/helmut/quellen-adminstart").laufId(adminAuftrag) : helmutRunId("cron-crawl", startMs);
-    return abdeckung.runQuellenCronMitAbdeckung(
+    const ergebnis = await abdeckung.runQuellenCronMitAbdeckung(
       () => runCronUeberWarteschlange("crawl", {
         deadlineMs: 270000, runId, startedMs: startMs, arbeitsfenster: freigabe,
         buildV3Briefing: (...args) => require("./server").__buildV3Briefing(...args)
@@ -85,6 +86,29 @@ function quellenlauf({ adminAuftrag = null, bindung = null } = {}) {
       // der gemeinsame Leser zieht seine Schreibreserve von dieser Restzeit ab.
       { runId, cronName: "crawl", deadlineAt: startMs + ABSCHLUSSFRIST_MS, maxReadMs: ABSCHLUSSFRIST_MS }
     );
+    // AUTOMATISCHER PAKETNACHZUG (05.12.2026): nur nach tatsaechlich erledigter Arbeit
+    // (also nach einer erfolgreichen Nachlieferung), nie als paralleles System und ohne
+    // Push/Frischequittung. Reiner Lese-Build + bedingter CAS-Speicher; keine KI. Bleibt
+    // die Slotzeit zu knapp, wird ehrlich uebersprungen (naechstes arbeitsreiches Fenster).
+    try {
+      const restMs = Math.max(0, startMs + 295000 - Date.now());
+      const erledigt = Number(ergebnis?.verarbeitung?.erledigt) || 0;
+      if (erledigt > 0 && restMs > 15000) {
+        const zeiten = tagesbetrieb.zeiten(Date.now());
+        ergebnis.paketNachzug = await paketNachzug.nachziehen({
+          jetztMs: Date.now(), deadlineMs: Math.min(45000, restMs - 5000),
+          quellenBis: zeiten ? zeiten.redaktionsschluss : null,
+          buildBriefing: (...args) => require("./server").__buildV3Briefing(...args),
+          buildLage: (...args) => require("./server").__buildLageBriefing(...args)
+        });
+      } else {
+        ergebnis.paketNachzug = { uebersprungen: true,
+          grund: erledigt > 0 ? "zeitbudget-zu-knapp" : "keine-erledigte-arbeit" };
+      }
+    } catch (error) {
+      ergebnis.paketNachzug = { ok: false, grund: String((error && error.message) || "fehler").slice(0, 120) };
+    }
+    return ergebnis;
   } });
 }
 

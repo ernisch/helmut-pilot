@@ -57,11 +57,16 @@ test("Bestätigte Vertagung zählt und ergibt success", async t => {
   assert.equal(abschluss.deferred, 1);
 });
 
-test("Neuer Quellenplan löst keine altersbasierte Wiedervorlage aus", async t => {
-  const wiedervorlage = t.mock.method(pipeline, "wiedervorlage", async () => ({}));
+test("Neuer Quellenplan löst keine pauschale altersbasierte Wiedervorlage aus", async t => {
+  // 05.12.2026: Im Quellenfenster laeuft nur die BELEGTGEFILTERTE Wiedervorlage
+  // (reparierbare document_understanding-Klassen), nie die universelle Altersvariante.
+  const universell = t.mock.method(pipeline, "wiedervorlage", async () => ({}));
+  const belegt = t.mock.method(pipeline, "wiedervorlageBelegt", async () => ({ belegt: true, wiedervorgelegt: 3 }));
   const { ergebnis } = await laufquittung(t, { reserviert: 0, erledigt: 0 }, true, true);
-  assert.equal(wiedervorlage.mock.callCount(), 0);
-  assert.deepEqual(ergebnis.wiedervorlage, { uebersprungen: true, grund: "wiedervorlage-braucht-quellenbeleg" });
+  assert.equal(universell.mock.callCount(), 0);
+  assert.equal(belegt.mock.callCount(), 1);
+  assert.equal(ergebnis.wiedervorlage.belegt, true);
+  assert.equal(ergebnis.wiedervorlage.wiedervorgelegt, 3);
 });
 
 test("END-ACK nach HTTP 521 braucht die vollständige exakte Originalzeile und schreibt nie erneut", async t => {

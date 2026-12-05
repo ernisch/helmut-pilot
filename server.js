@@ -4836,6 +4836,9 @@ module.exports.__buildHelmutConfigDiagnose = buildHelmutConfigDiagnose;
 module.exports.__buildPipelineRecoveryStatus = buildPipelineRecoveryStatus;
 // Test-Hook (nur fuer Offline-Tests, wie __build* oben): der slot-aware Read-Pfad.
 module.exports.__buildV3Briefing = buildV3Briefing;
+// Test-/Nachzug-Hook: die cacheOnly-Lageansicht fuer den automatischen Paketnachzug im
+// Hetzner-Quellenfenster (05.12.2026). Liest nur vorhandene gepruefte Texte/Karten, keine KI.
+module.exports.__buildLageBriefing = buildLageBriefing;
 // Test-Hook (Offline): der oeffentliche Release-Serializer — prueft, dass keine
 // Modell-/Vendor-Details an anonyme Aufrufer durchsickern.
 module.exports.__publicReleasePayload = publicReleasePayload;
