@@ -1326,7 +1326,17 @@ async function handleRequest(request, response) {
             ausgabeBeleg: paket?.ausgabeBeleg || null,
             kennzahlen: (state.frische && state.frische.kennzahlen) || null,
             datenstand: (state.primaryItem && state.primaryItem.lastUpdated) || null,
-            grund: laufErfolg ? null : paketFehler ? "morgenpaket-nicht-bestaetigt" : (briefing && briefing.reason) || "unbekannt"
+            // Beleg 06.12.2026: ein Baufehler hinterliess nur das Sammellabel
+            // "build-error" — der Detailgrund (z. B. publication-eligibility-candidate-read-
+            // unavailable) war der Ablage nicht zu entnehmen. Der echte Text gehoert mit in
+            // `grund` (begrenzt), damit die Fehlerquittung den Fehlschlag selbst erklaert.
+            grund: laufErfolg ? null
+              : paketFehler ? "morgenpaket-nicht-bestaetigt"
+                : (briefing && briefing.reason)
+                  ? (briefing.error
+                    ? `${briefing.reason}: ${String(briefing.error).slice(0, 160)}`
+                    : briefing.reason)
+                  : "unbekannt"
           });
           const ergebnis = await briefingLauf.schreibeQuittung(storageModul, geschrieben);
           quittung = { uebersprungen: false, ...ergebnis };

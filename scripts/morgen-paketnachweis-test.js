@@ -393,6 +393,16 @@ async function test(name, fn) {
     assert.equal(generic.response.results[0].reason, "build-error");
     assert.equal(generic.response.results[0].ok, false);
     assert.equal(generic.response.results[0].fehler, "offline-build-error");
+    // Betriebsbefund 06.12.2026: die Fehlerquittung trug nur das Sammellabel
+    // "build-error". Der echte Grund muss in der Ablage selbst stehen, sonst ist
+    // ein Baufehler spaeter nicht von einem Quellenstand-Problem zu trennen.
+    const fehlerQuittung = generic.saved.rows.get(`bf-${profile.id}-morgenlage-fehler-${day}`);
+    assert.ok(fehlerQuittung, "Fehlerquittung muss geschrieben werden");
+    assert.equal(fehlerQuittung.payload.status, "fehler");
+    assert.equal(fehlerQuittung.payload.grund, "build-error: offline-build-error");
+    const storeQuittung = store.saved.rows.get(`bf-${profile.id}-morgenlage-fehler-${day}`);
+    assert.ok(String(storeQuittung?.payload.grund || "").startsWith("store-error: Supabase storage failed (521)"),
+      String(storeQuittung?.payload.grund));
     const timeout = await run([profile], { timeoutBuild: true });
     assert.equal(timeout.response.results[0].reason, "build-timeout");
     assert.equal(timeout.response.results[0].ok, false);
