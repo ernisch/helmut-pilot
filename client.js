@@ -6985,7 +6985,7 @@ function renderHstandUnavailable() {
 function briefingDisruption() {
   if (!briefing || briefing.available !== false) return null;
   const reason = String(briefing.reason || "");
-  if (reason === "store-error" || reason === "v3-store-disabled" || reason === "build-timeout") {
+  if (reason === "store-error" || reason === "v3-store-disabled" || reason === "build-timeout" || reason === "build-error") {
     return {
       kind: "stoerung", error: true,
       title: "Daten derzeit nicht verfügbar",
