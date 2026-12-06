@@ -86,3 +86,85 @@ pausiert.
    `versorgt` pruefen.
 
 Keine Kapazitaets- oder Budgeterhoehung; Compute bleibt Small/2 GB.
+
+## 6 · Fortsetzung 06./07.12. (ab 23:20 Berlin): zwei Softwarefehler belegt und behoben
+
+Rein lesende Fortsetzung nach §1–5. Die Bewertung aus §4 (**UNKNOWN**) bleibt
+als historischer Stand bestehen; dieser Abschnitt traegt einen eigenen,
+spaeteren Belegstand. Keine Migration, kein Secret, keine Budget-, Compute-
+oder Konfigurationsaenderung, kein Schreibzugriff auf Produktionsdaten.
+
+### 6.1 Belegte Softwarefehler (behoben, isoliert geprueft)
+
+| # | Fehler | Ursache | Fix | Beleg |
+| --- | --- | --- | --- | --- |
+| S1 | `/api/release/public` meldete dauerhaft `ready:false` | Der Endpunkt las `crawlRuns[0]` aus dem main-Blob. Dieser Ring friert seit dem Warteschlangenmotor ein (letzter Eintrag 11.11.), obwohl der Motor nachweislich arbeitet. | `storage.getLatestCrawlActivityAt`: liest `process_runs?process=eq.warteschlange-crawl&order=created_at.desc&limit=1`, faellt nur bei Fehlen/Fehler auf den Blob-Pfad zurueck. | `scripts/release-bereitschaft-test.js` **8/8** |
+| S2 | Quellenarbeit stand ab 20:00 UTC fuer den gesamten Resttag | Der DB-Ausfall liess die `process_runs`-Zeile `warteschlange-crawl` (`cron-crawl-20261206200003-65atg`) als `running` ohne `finished_at` zurueck. `quellen-automatik.pruefe` stufte das als `automatik-unbekannt` ein und brach **vor** jeder Arbeit ab — dauerhaft, weil die Zeile nie geschlossen wird. | Eine `running`-Zeile ohne Abschluss, die laenger als **10 Minuten** laeuft (Grenze und Begruendung wie die bestehende Waisen-Erkennung in `b055-einzelabschluss.js` und `briefing-pruefaufnahme-500.js`), gilt als belegbar abgebrochen; die unveraenderte Plan-/Queue-Pruefung entscheidet danach fail-closed weiter. Frische `running`-Zeilen, fehlende Tagesplaene und jede widerspruechliche Quittung bleiben `automatik-unbekannt`. | `scripts/quellen-automatik-test.js` **21/21** (3 neue Gruppen), `quellen-automatik-route-test` **7/7**, `-tagesfortsetzung-test` **9/9** |
+
+Beide Korrekturen sind klein und additiv: keine Migration, kein neuer Cron, kein
+neuer Anbieter, keine Aenderung an Abschlussklassifikation, Budget, Limits oder
+Schutzwachen.
+
+### 6.2 Produktionsdaten im Replay (virtuelle Uhr, isoliert)
+
+Der bestehende Replay laeuft unveraendert weiter (5 synthetische Fassungen,
+3 ausgewaehlte Pflichtquellen, 0 Modell-/Netzaufrufe). Ergaenzt wurde eine
+**siebte Gruppe** mit dem echten, rein lesend aggregierten Quellenstand des Tages
+(`scripts/fixtures/produktionsstand-20261206.js`): 75 verbrauchte Fenster,
+75 Slotmarker, 75 Tageslaeufe (64 `success`, 10 `partial`, 1 `running`) und der
+Tagesplan `fertig 196/196`. Nur Zaehler, Status und zwei echte Zeitstempel-Kanten —
+keine Inhalte, URLs, Personen- oder Mandantendaten.
+
+Ergebnis `scripts/morgen-reparatur-replay-test.js`: **7/7** (auch
+`--zeitformat=offset`). Mit den echten Quittungen liefert S2 jetzt
+`automatik-erledigt` ohne Restarbeit bzw. `automatik-restarbeit` bei faelliger
+Arbeit; derselbe Lauf mit frischem Start bleibt `automatik-unbekannt`. Die
+verbrauchte Reservierung bleibt bestehen und wird nicht erstattet.
+
+### 6.3 Datenbank und reale Schnittstellen
+
+| Pruefung | Beleg | Ergebnis |
+| --- | --- | --- |
+| Postgres-Neustart | `pg_postmaster_start_time` 21:05:04 UTC | kein weiterer Neustart waehrend der Fortsetzung |
+| Fehlerlage ab 21:15 UTC | `postgres_logs`, aggregiert | **keine** App-Fehler; alle `ERROR` stammen aus `mgmt-api` (Plattform: 42703/42P01/42501/42803/42804/42601/42883) |
+| Die 4× `42703` um 20:05–20:35 | `parsed.application_name` | ausschliesslich `mgmt-api`, Nachricht/Detail leer — **kein** HELMUT-Softwarefehler |
+| Schutzwachen | `/api/cron/lage-briefing` 403, `/api/cron/morning-briefing` 403, `/api/briefing/latest` 401, `/api/lage/check` 401, `/api/debug/public/status` 404 | korrekt fail-closed |
+| `/api/release/public` | vor dem Fix `{"ok":true,"ready":false,"storage":true}` | bestaetigt S1; Live-Wirkung erst nach Merge + Deployment |
+
+### 6.4 Kundenkette
+
+| Stueck | Beleg | Ergebnis |
+| --- | --- | --- |
+| Lage | `lage-test` 141 Assertions; `briefing-lagebindung-test` 8/8 | gruen |
+| Radar | `radar-test` 42/42 | gruen |
+| Morgenbriefing | `tagespaket-auslieferung-test` 27/27, Replay 7/7 | gruen in Isolation |
+| Quellen-Gesamtweg | `quellen-gesamtweg-test` 30/30 | gruen in Isolation |
+| **Heutige reale Ausgabe** | `process_runs` 06.12.: `briefing-morning` 5× `failed` (`fortsetzung-nicht-bestaetigt`, 21:04–21:05 UTC), 3× `partial` und 3× `running` (`morgenversorgung-unvollstaendig`) | **nicht vollstaendig** — Folge des DB-Ausfalls |
+
+Die drei haengenden `briefing-morning`-Zeilen sind veraltete `running`-Reste
+(letzter Start 20:32:59 UTC). Der Fairness-Code stuft einen `laufend`-Eintrag
+nach `staleMs` (30 min) als veraltet und nicht blockierend ein; sie sperren den
+naechsten Morgenlauf also nicht. Der heutige Morgenbriefing bleibt dennoch
+unvollstaendig — das ist eine Betriebsluecke, kein offener Softwarefehler.
+
+### 6.5 Ergebnis der Fortsetzung
+
+**UNKNOWN (Software gruen, Live-Wirkung offen).** Beide nachgewiesenen
+Softwarefehler sind behoben und isoliert belegt; die gesamte Kette
+Quellenabruf → Artikelanalyse → Datenbank → Lage/Radar/Morgenbriefing ist im
+Replay mit Produktionsstand und virtueller Uhr gruen, und die realen
+Schnittstellen verhalten sich korrekt fail-closed. Nicht belegt sind zum
+Redaktionsschluss dieses Abschnitts: (a) Uptime ≥ 2 h (erreicht ab
+23:05 UTC), (b) die Live-Wirkung von S1/S2 nach dem automatischen
+Worker-Update (Timer, Minute 10–12 je Viertelstunde, nur bei gruener CI auf
+`main`), (c) ein vollstaendiges Morgenpaket aus echten Quellen.
+
+Ein PASS wird erst nach diesen drei Nachweisen vergeben; ein FAIL liegt nicht
+vor, weil kein belegter Defekt offen ist.
+
+### 6.6 Naechster Schritt
+
+Nach Merge und gruener CI rein lesend pruefen: `ready` in
+`/api/release/public`, neue `warteschlange-crawl`-Quittung mit
+`finished_at` (S2-Wirkung), Uptime ≥ 2 h. Keine Handschreibung an der
+Waisen-Zeile, kein Budget, kein Compute.
