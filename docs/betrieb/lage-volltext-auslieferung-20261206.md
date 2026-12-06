@@ -59,3 +59,27 @@ Quellenversorgung ehrlich `teilweise` bleibt.
 
 Der fachliche Blocker bleibt die Quellenabdeckung; ohne ausdrueckliche Freigabe
 keine Kapazitaets- oder Kostenerhoehung.
+
+## Abnahme 06.12. (Fortsetzung nach Merge)
+
+- **Merge** `bbcdd042` (PR #1527), lokaler `main` = `origin/main`, Arbeitsbaum
+  ausser historischen, nicht versionierten Dateien sauber.
+- **Pflicht-CI am Merge-Kopf gruen:** `Syntax + Offline-Suiten` success,
+  `Browser-/Mobile-Smoke (Chromium)` success, `Mock100` bewusst skipped.
+- **Vercel Production** auf `bbcdd042` deployt, Status `success`
+  („Deployment has completed“, 14:52:48Z). Der Lesepfad-Fix ist damit live.
+- **Rein lesende Nachkontrolle des gespeicherten Pakets:** `payload.lage`
+  gueltig (2 Absaetze, `qualitaet.version=2`), `pruefung` ehrlich
+  `bestanden=false` mit `quellenversorgung-unvollstaendig` und
+  `briefing-ohne-tagesanlass`. Briefing inhaltlich vorhanden: 38 Eintraege,
+  38 Empfehlungen, 49 Tagespaket-Grundlagen, 50 Quellenstand-Vorgaenge,
+  4 Situationsabschnitte, 4 amtliche Quellenbelege.
+- **Betrieb heute gesund:** 139 `source_fetch` erledigt, 3
+  `document_understanding` erledigt, **0 neue `quellenstand-nicht-bestaetigt`**
+  (Fixes #1525/#1526 wirken); nur 2 Rand-Fehlschlaege
+  (`quellenstand-metadatenabweichung`: ein September-Artikel, ein Medienartikel).
+  Warteschlange 1.047, davon nur 1 aktuell faellig (geplante Staffelung, kein Stau).
+- **Ehrliche Grenze:** Die gespeicherte Zeile bleibt bei `lageAnsicht.paragraphs=0`;
+  der Fix sitzt im Laufzeit-Lesepfad. Die End-to-End-Livebestaetigung mit
+  `pendingNarrative=false` erfolgt am Wirklauf **07.12., 07:10/07:20 Berlin**.
+  Bis dahin lautet der Abnahmestatus fuer die Live-Anzeige **UNKNOWN**.
