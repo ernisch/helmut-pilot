@@ -99,6 +99,23 @@ function bindeTeststand(f) {
     A.deepEqual([...f.rows], before); A(!JSON.stringify(out).includes("mandatsbegruendung"));
     A.equal((await f.read({ profile: { ...profile, committees: ["Gesundheitsausschuss"] } })).briefing.available, false);
   });
+  await test("Veralteter cacheOnly-Anzeigestatus verdeckt gueltigen Lage-Volltext nicht", async () => {
+    const f = await state(), row = f.rows.get(f.row.id);
+    // Produktionsbefund 06.12.: die Anzeige stammt aus dem cacheOnly-Pfad
+    // (leer, pending, ohne Qualitaet), der gespeicherte Lage-Text ist aber
+    // bereits gueltig. Der Kundenleser muss den belegten Volltext zeigen.
+    row.payload.lageAnsicht = { ...B.lageAusgabe(row.payload.lage),
+      fromCache: false, pendingNarrative: true, paragraphs: [], qualitaet: null, wordCount: 0 };
+    bindeTeststand(f);
+    const before = clone([...f.rows]), out = (await f.read()).briefing.lageBriefing;
+    A.equal(out.available, true);
+    A.equal(out.fromCache, true);
+    A.equal(out.pendingNarrative, false);
+    A.equal(out.qualitaet.version, 2);
+    A(out.wordCount > 0);
+    A.equal(out.paragraphs.length, 2);
+    A.deepEqual([...f.rows], before);
+  });
   await test("Aktuelle belegte Karten ersetzen alte Cachegruende und ordnen Fachthema vor Stellvertretung", async () => {
     const f = await state(), row = f.rows.get(f.row.id);
     row.payload.lageAnsicht.vorgaenge = B.lageAusgabe(row.payload.lage).vorgaenge.map(k => ({ ...k,
