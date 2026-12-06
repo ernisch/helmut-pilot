@@ -40,8 +40,8 @@ const hibItem = { title: "Linke fragt nach Zwangsräumungen",
   sourceId: "bundestag", sourceType: "bundestag", linkType: "direct",
   publishedAt: "2026-11-06T15:46:00Z", retrievedAt: TAG + "T00:00:00Z" };
 const dgbItem = { title: "Dritte Tarifrunde im Gebäudereiniger-Handwerk endet ohne Ergebnis",
-  summary: "Die dritte Tarifrunde im Gebäudereiniger-Handwerk endet ohne Ergebnis. Die Gewerkschaft fordert einen Tarifvertrag mit höheren Löhnen.",
-  url: "https://www.dgb.de/themen/++co++gebaeudereiniger-dritte-tarifrunde", sourceName: "Deutscher Gewerkschaftsbund | DGB",
+  summary: "Die dritte Tarifrunde im Gebäudereiniger-Handwerk ist ohne Ergebnis zu Ende gegangen. Die IG BAU hält das neue Arbeitgeber-Angebot für völlig inakzeptabel und zeigt sich kampfbereit. Der aktuelle Tarifvertrag läuft Ende Dezember aus, die Friedenspflicht endet am 31. Dezember.",
+  url: "https://www.dgb.de/service/weiterer-service/tarifmeldungen/tarifmeldung/dritte-tarifrunde-im-gebaeudereiniger-handwerk-endet-ohne-ergebnis/", sourceName: "Deutscher Gewerkschaftsbund | DGB",
   sourceId: "dgb", sourceType: "association", linkType: "direct",
   publishedAt: "2026-11-06T09:26:29Z", retrievedAt: TAG + "T00:00:00Z" };
 const HIB_IDS = new Set(["bundestag", "general-hib", "process-hib-arbeit-soziales"]);
@@ -187,7 +187,8 @@ async function main() {
   Object.assign(process.env, env);
   globalThis.Date = new Proxy(EchtDate, { get: (t, k, r) => k === "now" ? now : Reflect.get(t, k, r),
     construct: (t, a, c) => Reflect.construct(t, a.length ? a : [clock], c) });
-  ersetze(globalThis, "fetch", verboten); ersetze(http, "request", verboten); ersetze(https, "request", verboten);
+  ersetze(globalThis, "fetch", verboten);  ersetze(http, "request", verboten); ersetze(http, "get", verboten);
+  ersetze(https, "request", verboten); ersetze(https, "get", verboten);
   ersetze(S, "supabaseRequest", verboten); ersetze(AI, "requestStructuredJson", verboten);
 
   const w = welt(now);
