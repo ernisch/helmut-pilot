@@ -14,7 +14,7 @@ const sourceSafety = require("./lib/helmut/sourceSafety");
 const mandatsklasse = require("./lib/helmut/mandatsklasse");
 const { runLageCheck, runSourceCrawl, runGlobaleErfassung, runMandatsProjektion, runGeteilteLageErfassung } = require("./lib/helmut/scheduler");
 const { buildLearningProfile } = require("./lib/helmut/learning");
-const { deleteProfileData, exportProfileData, getInteractions, getLatestCrawlRun, listCrawlRuns, getLatestLageCheck, getLatestPipelineDebugReport, getProfile, listProfiles, listFullProfiles, getStorageStatus, getStoreSummary, getTasks, getUserNotes, removePushSubscription, saveInteraction, saveProfile, saveFeedback, listFeedback, setFeedbackDone, savePushSubscription, saveTask, saveUserNote, updateTaskStatus, listPushEvents, saveKnowledgeObject, getKnowledgeObjectByVorgang, listPendingKnowledgeObjects, savePendingKnowledgeObject, listFailedKnowledgeObjects, resetUnderstandingToPending, markUnderstandingTerminal, getUnderstandingRetries, saveUnderstandingRetries, readAuthStore, writeAuthStore, getLlmUsage, getLlmUsageToday, getLlmUsageBreakdownToday, getRunCostReport, llmPriceProvenance, recordLlmUsage, canSpendLlm, getAdminStatsCosts, getAdminStatsCrawl, getAdminStatsOverview, getAdminStatsCrawlReport, getKnowledgeObjectCount, getClassificationCoverage, getAdminPeriodStats, listRecentRawDocuments, listKnowledgeObjects, getSources, getSourcesForVorgang, v3StoreReady, releasePipelineLock, understandingLockEnabled, bulkResetUnderstandingFailed, saveAdminRecoveryLastRun, getAdminRecoveryLastRun, getLatestCompleteKnowledgeObjectAt, saveWatchdogState, getLatestWatchdogState, tenantJwtModeEnabled, saveKnowledgeObjectEnrichment, profileDbModeEnabled, profileDbExclusiveEnabled, getProfileTelemetry, getProfileFromDb, diagnoseTenantJwt, recordProcessRun, listProcessRuns, saveMonitoringDeliveryState, getMonitoringDeliveryState, getLlmCostSince, getAdminCostsPerUser, listSourceArchitectureRows, getSourceModeShadowLastRun, listSourceCrawlTelemetry, readCronFairnessState, saveCronFairnessState } = require("./lib/helmut/storage");
+const { deleteProfileData, exportProfileData, getInteractions, getLatestCrawlRun, listCrawlRuns, getLatestLageCheck, getLatestPipelineDebugReport, getProfile, listProfiles, listFullProfiles, getStorageStatus, getStoreSummary, getTasks, getUserNotes, removePushSubscription, saveInteraction, saveProfile, saveFeedback, listFeedback, setFeedbackDone, savePushSubscription, saveTask, saveUserNote, updateTaskStatus, listPushEvents, saveKnowledgeObject, getKnowledgeObjectByVorgang, listPendingKnowledgeObjects, savePendingKnowledgeObject, listFailedKnowledgeObjects, resetUnderstandingToPending, markUnderstandingTerminal, getUnderstandingRetries, saveUnderstandingRetries, readAuthStore, writeAuthStore, getLlmUsage, getLlmUsageToday, getLlmUsageBreakdownToday, getRunCostReport, llmPriceProvenance, recordLlmUsage, canSpendLlm, getAdminStatsCosts, getAdminStatsCrawl, getAdminStatsOverview, getAdminStatsCrawlReport, getKnowledgeObjectCount, getClassificationCoverage, getAdminPeriodStats, listRecentRawDocuments, listKnowledgeObjects, getSources, getSourcesForVorgang, v3StoreReady, releasePipelineLock, understandingLockEnabled, bulkResetUnderstandingFailed, saveAdminRecoveryLastRun, getAdminRecoveryLastRun, getLatestCompleteKnowledgeObjectAt, saveWatchdogState, getLatestWatchdogState, tenantJwtModeEnabled, saveKnowledgeObjectEnrichment, profileDbModeEnabled, profileDbExclusiveEnabled, getProfileTelemetry, getProfileFromDb, diagnoseTenantJwt, recordProcessRun, recordProcessRunStart, listProcessRuns, saveMonitoringDeliveryState, getMonitoringDeliveryState, getLlmCostSince, getAdminCostsPerUser, listSourceArchitectureRows, getSourceModeShadowLastRun, listSourceCrawlTelemetry, readCronFairnessState, saveCronFairnessState } = require("./lib/helmut/storage");
 const llmBudgetLib = require("./lib/helmut/llm-budget");
 // OP-25: faire Mandantenreihenfolge der Mehrmandanten-Crons (Rotation nach aeltestem
 // Versuch statt alphabetisch). Reine Planung + Ausfuehrungsschleife, offline testbar.
@@ -1196,10 +1196,32 @@ async function handleRequest(request, response) {
     return handleAsync(response, async () => {
       const t0 = Date.now();
       const ganztags = url.searchParams.get("betrieb") === quellenTagesbetrieb.MODUS;
+      // SICHTBARER STARTBELEG: ein hart abgebrochener Lauf (Serverless-504,
+      // Zeitlimit) hinterliess bisher GAR KEINE Zeile. Am 06.12.2026 blieb so
+      // unbelegt, ob der 07:20-Termin ueberhaupt zugestellt wurde. Der Startbeleg
+      // ist relational-nativ und wird von der Endquittung desselben runId
+      // ueberschrieben; er kostet keinen Blob-Schreibvorgang.
+      const morgenRunId = helmutRunId("briefing-morning", t0);
+      const startBeleg = await recordProcessRunStart({
+        process: "briefing-morning", runId: morgenRunId, mode: "cron", location: helmutExecLocation(),
+        startedAt: new Date(t0).toISOString()
+      });
+      if (!startBeleg.ok && !startBeleg.uebersprungen) {
+        console.error(`[cron/morning-briefing] STARTBELEG-NICHT-GESPEICHERT run=${morgenRunId}`);
+      }
       if (ganztags && !quellenTagesbetrieb.ausgabeFaellig("briefing", t0)) {
         // Ein uebersprungenes Ausgabefenster ist sichtbar, nicht still: die beiden
         // Crontermine liegen dicht beieinander, ein Ausfall soll nachvollziehbar sein.
         console.log(`[cron/morning-briefing] uebersprungen grund=kein-berliner-ausgabefenster at=${new Date(t0).toISOString()}`);
+        // Auch der bewusste Skip erhaelt seine Quittung (status "blocked", kein
+        // Fehler): ohne sie ist spaeter nicht unterscheidbar, ob der Termin nicht
+        // zugestellt oder ordnungsgemaess uebersprungen wurde.
+        const skipBeleg = await recordProcessRun({
+          process: "briefing-morning", runId: morgenRunId, mode: "cron", location: helmutExecLocation(),
+          startedAt: new Date(t0).toISOString(), finishedAt: new Date().toISOString(),
+          durationMs: Date.now() - t0, status: "blocked", reason: "kein-berliner-ausgabefenster"
+        });
+        if (!skipBeleg.ok) console.error(`[cron/morning-briefing] LAUFTELEMETRIE-NICHT-GESPEICHERT run=${morgenRunId} grund=kein-berliner-ausgabefenster`);
         return { ok: true, uebersprungen: true, grund: "kein-berliner-ausgabefenster" };
       }
       const quellenBis = ganztags ? quellenTagesbetrieb.zeiten(t0).redaktionsschluss : null;
@@ -1390,7 +1412,7 @@ async function handleRequest(request, response) {
       const versorgung = require("./lib/helmut/morgenversorgung")
         .bilanziere(summary, berlinTag, briefingFrische.vertragAktiv());
       const morningTelemetrie = await recordProcessRun({
-        process: "briefing-morning", runId: helmutRunId("briefing-morning", t0), mode: "cron", location: helmutExecLocation(),
+        process: "briefing-morning", runId: morgenRunId, mode: "cron", location: helmutExecLocation(),
         startedAt: new Date(t0).toISOString(), finishedAt: new Date().toISOString(),
         durationMs: Date.now() - t0,
         processed: versorgung.versorgt,
