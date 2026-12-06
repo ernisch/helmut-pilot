@@ -168,3 +168,63 @@ Nach Merge und gruener CI rein lesend pruefen: `ready` in
 `/api/release/public`, neue `warteschlange-crawl`-Quittung mit
 `finished_at` (S2-Wirkung), Uptime ≥ 2 h. Keine Handschreibung an der
 Waisen-Zeile, kein Budget, kein Compute.
+
+## 7 · Live-Abschluss 07.12. (00:45-01:20 Berlin / 23:45-00:20 UTC)
+
+Rein lesende Fortsetzung auf `main` = `d5599992`. Keine Migration, kein Secret,
+keine Budget-, Compute- oder Konfigurationsaenderung, kein Schreibzugriff auf
+Produktionsdaten. §4 und §6.5 bleiben als historische Staende stehen.
+
+### 7.1 Live-Wirkung der beiden Fixes
+
+| Pruefung | Beleg | Ergebnis |
+| --- | --- | --- |
+| Worker-Update | `helmut-worker-deploy.service` 22:55:00 UTC; Prozess 421980 ab 22:55:09; `HELMUT_COMMIT_SHA` = `d5599992...` | automatisch, ohne Eingriff |
+| S2 live | `warteschlange-crawl` 23:00:01 → `success`, `finished_at` 23:01:42, `hetzner-de`; 23:15:00 → `success` 23:15:18 | alte Waise sperrt nicht mehr |
+| S1 live | `/api/release/public` = `{"ok":true,"ready":true,"storage":true}` (23:06 UTC) | `ready:true` |
+| Uptime | `pg_postmaster_start_time` 21:05:04 UTC; 23:06 UTC = **121 min** | ≥ 2 h ohne Neustart |
+| Fehlerlage | `postgres_logs` 22:50-23:18 UTC: 0 `ERROR`/`FATAL`/`PANIC` | sauber |
+
+### 7.2 Reale Kette mit frischen Produktionsdaten
+
+| Stueck | Beleg 23:00/23:15 UTC | Ergebnis |
+| --- | --- | --- |
+| Quellenabruf | `source_crawl_telemetry`: 7 `ok`, 105 gefunden, 4 neu, 0 Duplikate, 22 `provider-deferred` (Anbieterlimit) | Abruf laeuft |
+| Ablage | `raw_documents` Stunde 23: +4 (Stunden 20-22: 0 wegen Ausfall) | neue Rohdokumente |
+| Artikelanalyse | `document_understanding` 1-2 neue Auftraege `wartend`; Analyse laeuft planmaessig im Tagesbetrieb (heute 33 erledigt, 24 Wissensobjekte bis 18:46 UTC) | eingereiht, kein Fehler |
+| Lage | `briefings.slot='lage'` 18:54 UTC, 2 Absaetze/41 Woerter, `qualitaet` v2, `versorgung` offen | vorhanden, als Teilstand markiert |
+| Radar | `radar-test` 42/42; `/api/radar` 401 fail-closed | Software belegt |
+| Schutzwachen | `/api/cron/crawl` 403, `/api/briefing/latest` 401, `/api/lage/check` 401, `/api/radar` 401, `/api/debug/` 404 | korrekt fail-closed |
+| Replay (virtuelle Uhr) | `morgen-reparatur-replay-test.js` **7/7** auf `d5599992`, 0 Modell-/Netzaufrufe | gruen |
+
+Die wartenden Analyseauftraege sind ehrlich vertagt (`titel-only: artikeltext-fehlt`,
+`artikelkontext-offen`), nicht blockiert; der Worker bewertet sie in jedem Fenster
+neu (letzte Aktualisierung 23:15).
+
+### 7.3 Einziger offener Produktbeleg
+
+Heute existiert **kein vollstaendiges Morgenpaket aus echten Quellen**: der
+06:45-Lauf brach vor der Reparatur ab (`morgenlage-fehler`: `build-error`,
+`morgenpaket-nicht-bestaetigt`), und ein Nachholen am Abend waere ein
+zusaetzlicher bezahlter Produktionslauf, der nicht freigegeben ist. Der
+naechste regulaere Nachweis ist der Morgenlauf **07.12. 06:45 Berlin** auf
+`d5599992`.
+
+### 7.4 Ergebnis
+
+**UNKNOWN (Software und Live-Kette gruen, ein Produktbeleg offen).** Beide
+Softwarefehler sind behoben, automatisch ausgeliefert und live wirksam;
+Datenbank, Schnittstellen, Quellenabruf, Ablage und Replay mit Produktionsstand
+sind belegt. Es fehlt ausschliesslich das echte vollstaendige Morgenpaket.
+Kein belegter Defekt offen, daher kein FAIL.
+
+### 7.5 Naechster Schritt
+
+Morgenlauf 07.12. 06:45 Berlin rein lesend pruefen: `warteschlange-crawl`-
+Quittung, `briefings`-Paketstatus und `morgenlage-fehler` leer. Danach PASS
+setzen. Kein Budget, kein Compute, kein Eingriff.
+
+Sicherheitshinweis (nicht Teil der Abnahme): Der Hostschluessel von
+`2.28.77.245` (alter Testserver) hat sich geaendert; die Pruefung brach ab und
+wurde **nicht** umgangen. Der Produktionsworker laeuft auf `188.245.70.6`
+(`helmut-worker`) und war davon nicht betroffen.
