@@ -25,10 +25,44 @@ wurde nur rein lesend geprueft.
   danach wird der Haenger als `abgebrochen` gefuehrt. Kein Dauerblocker.
 - **Unvollstaendiges Tagespaket.** Fuer den 06.12. fehlten `morgenlage` und
   `morgenlage-fehler` vollstaendig. Das gespeicherte `mandatsbriefing` war
-  strukturell vorhanden, aber `versorgung:"offen"`; die Lage fehlte die
-  Pflichtabdeckung (`lage-briefing` zuletzt erfolgreich am 29.11.). Die
-  Quellenabdeckung bleibt der fachliche Blocker — ohne Freigabe keine
-  Kapazitaetserhoehung.
+  strukturell vorhanden, aber `versorgung:"offen"`. Die Quellenabdeckung bleibt
+  der fachliche Blocker — ohne Freigabe keine Kapazitaetserhoehung. Die
+  tatsaechliche Kundenausgabe dieses Tages steht unten im eigenen Abschnitt.
+
+### Kundenausgabe 06.12. (rein lesend geprueft)
+
+Alle Werte aus dem gespeicherten Paket `bf-cem-ince-mandatsbriefing-2026-12-06`
+(`created_at 06:30:21Z`, `generated_at 06:33:38Z`, `vorherigerStand` vorhanden).
+
+- **Die Lage ist NICHT leer.** `lageAnsicht.vorgaenge` = 10 Vorgangskarten mit
+  Detailtexten (197–293 Zeichen je Karte, eine Karte ohne Text), `lage` = 2
+  Absaetze mit 11 Quellen, Qualitaet v2, `koSetHash 463e30fd…`,
+  `quellenHash d3ee3b49…`. Der Auslieferungspfad
+  (`tagespaket-auslieferung.lese`) ergaenzt die Absaetze aus diesem gueltigen
+  `lage`-Text. Offen ist nur das Narrativ **der Ansicht**
+  (`lageAnsicht.paragraphs = 0`, `pendingNarrative: true`, keine
+  `quellenBindung`).
+- **Ursache dieser Ansichtsluecke: Cache-Miss, kein Codefehler.** Der
+  06:30-Crawl aenderte den Quellenstand nach dem Lage-Lauf (05:45/05:55). Der
+  Paketnachzug baut `cacheOnly`; ohne Cache-Treffer liefert `lage.js` nur Karten
+  statt Alttext unter neuem Quellenkontext. Das ist gewollt konservativ. Eine
+  Neuerzeugung des Narrativs ist ein kostenpflichtiger Modellaufruf und damit
+  freigabepflichtig; kein stiller Zusatzaufruf.
+- **Radar ehrlich `stale`.** `lastUpdated 2026-12-04T10:08:22Z`, 48 Artikel,
+  6 Dynamiken, 1 Erwaehnung. Keine neueren Treffer, kein Fehlzustand.
+- **Briefing strukturell vorhanden, fachlich begrenzt.** 38 Eintraege,
+  `currentHelmutState.status="empty"`, `emptyState.kind="gap"`,
+  `tagesAnlass=null`; `pruefung.fehler` = `quellenversorgung-unvollstaendig`,
+  `briefing-ohne-tagesanlass` — ehrlich, denn es gibt keinen Ausschuss- oder
+  Fristbezug des Tages.
+- **Versorgung unveraendert offen.** `versorgung.zustand="offen"`: Pflichtabrufe
+  39/41 geliefert, 23/41 bestaetigt; gesamt 78/84 geliefert, 62 bestaetigt.
+  Deshalb ist `bilanziere.versorgt = 0` korrekt und keine erfolgreiche
+  `morgenlage`-Quittung entstanden.
+- **Entscheidend fuer die Abnahme:** Alle Laeufe des 06.12. tragen
+  `commit_ref 7a8fd34c` (Merge #1522), also den Stand **vor** den Fixes aus
+  diesem Dokument. Die vier Korrekturen sind am 06.12. nie produktiv gelaufen; der
+  erste Wirklauf ist der 07.12., 07:10/07:20 Berlin.
 
 ## Ursachen und Fixes
 
@@ -88,8 +122,11 @@ Diff-Abnahme durch einen Pruefer, der den Diff nicht erstellt hat: APPROVE.
 
 ## Naechster Schritt
 
-Naechster regulaerer Lauf: Folgetag 07:10 Berlin (07:20 als Wiederholung). Danach
-rein lesend pruefen: `morgenlage`-Erfolgsquittung vorhanden, gespeichertes Paket
-`verifiziert` und `versorgung`, sowie Lage/Radar/Briefing in der Kundenausgabe.
-Der fachliche Blocker bleibt die Quellenabdeckung (Pflicht 23/41) — ohne
-ausdrueckliche Freigabe keine Kapazitaets- oder Kostenerhoehung.
+Naechster regulaerer Lauf: 07.12., 07:10 Berlin, mit 07:20 als Wiederholung — der
+**erste** Lauf auf dem korrigierten Code. Danach rein lesend pruefen:
+`process_runs.commit_ref` groesser/gleich `c54c051b`; `morgenlage`- oder
+`morgenlage-fehler`-Quittung fuer den Tag vorhanden (bisher kam keine stille
+Luecke mehr vor); `bilanziere.versorgt`; `lageAnsicht` ohne
+`pendingNarrative`-Shell; Kettenlaenge stabil. Der fachliche Blocker bleibt die
+Quellenabdeckung (Pflicht 23/41) — ohne ausdrueckliche Freigabe keine
+Kapazitaets- oder Kostenerhoehung.

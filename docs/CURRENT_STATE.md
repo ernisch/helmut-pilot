@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**06.12. Morgenversorgung stabilisiert.** 07:10 scheiterte an Ketten-Tiefe 20 (>8); 07:20 Absturz ohne Telemetrie (UNKNOWN); Tagespaket ohne `morgenlage`-Quittung. Fix: Kettenabtastung bis 32, Fenster-Fallback statt Sperre, Fehlerquittung nachgezogen, Bauzeit-Deduplizierung. [Beleg](betrieb/morgenversorgung-abbruch-20261206.md)
+**06.12. Morgenversorgung: Fixes gemergt, noch nicht produktiv.** 07:10 Ketten-Tiefe 20, 07:20 Absturz (UNKNOWN), kein `morgenlage`-Beleg. Laeufe auf `7a8fd34c`; Wirklauf 07.12. Kundenausgabe: 10 Lage-Karten + 2 Absaetze, Radar `stale`, 38 Briefing-Eintraege. [Beleg](betrieb/morgenversorgung-abbruch-20261206.md)
 **05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage nur am laufenden Berliner Tag (16 statt 732, Altbestand aus, modellfrei, max 2); Vercel nur Rueckweg. CAS-Nachzug wertet unvollstaendige Tagespakete cacheOnly auf (kein Push/KI). Migration freigabepflichtig. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **05.12. Dubletten + 17 Quellenfehler.** F3, Klasse C/E, DIP nur erledigter Kanon-Job; 17=11 Eingang/5 Metadaten/1 Modell, 16 reparierbar/1 offen. [Dubletten](betrieb/artikelversorgung-dubletten-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md)
 
