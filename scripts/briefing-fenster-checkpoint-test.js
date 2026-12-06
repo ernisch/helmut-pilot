@@ -35,7 +35,7 @@ function stand(tag, kind = "gap") {
         tag, paketId: basis.id, profilHash: B.profilHash(profile), briefingHash: B.hash(briefing) } }) };
   return { basis, receipt };
 }
-function welt(entries = []) {
+function welt(entries = [], opts = {}) {
   const map = new Map(entries.map(e => [e.receipt.payload.berlinTag, e])), reads = [], requests = [];
   const storage = {
     getRenderedBriefingV3: async (id, slot, tag, options) => {
@@ -62,7 +62,27 @@ function welt(entries = []) {
         return [clone(out)];
       } })
   };
+  if (opts.kette) storage.getBriefingFensterKette = (id, tag, o) => S.getBriefingFensterKette(id, tag, { ...o, bereit: true,
+    request: async (url, options) => {
+      A.equal(options, undefined); requests.push(url);
+      const q = new URL(url, "https://local.invalid"), root = map.get(tag)?.history;
+      if (!root) return [];
+      const out = {};
+      for (const column of q.searchParams.get("select").split(",")) {
+        const [alias, raw] = column.split(":");
+        if (!raw) { out[alias] = root[alias] ?? null; continue; }
+        out[alias] = raw.replace(/->>/g, "->").split("->").reduce((v, k) => v?.[k], root) ?? null;
+      }
+      return [clone(out)];
+    } });
   return { map, reads, requests, storage, run: () => L.fensterFuerMorgen(storage, profile, day, { jetzt: now }) };
+}
+// Ein unbeweisbares Fenster ist UNKNOWN, sperrt aber die Tagesausgabe nicht mehr.
+async function rueckfall(promise) {
+  const r = await promise, standard = F.frischeFenster({ jetzt: now });
+  A.equal(r.fenster.fensterUnbekannt, true); A.equal(r.fenster.quelle, "vorabend-standard");
+  A.equal(r.fenster.start, standard.start); A.equal(r.heutiger.lauf, null);
+  A.equal(typeof r.fenster.fensterGrund, "string"); return r;
 }
 function mitFolgepaketen(entry, anzahl = 1) {
   const paket = basis => ({ id: basis.id, user_id: basis.user_id, slot: basis.slot, generated_at: basis.generated_at,
@@ -121,17 +141,17 @@ async function main() {
       e=>{e.receipt.payload.fensterStart="ungueltig";},
       e=>{e.receipt.payload.fensterStart=day+"T08:40:00Z";}]) {
       const e=stand(day,"inhalt");change(e);const w=welt([e,stand("2026-11-12","inhalt")]);
-      await A.rejects(w.run(),{code:"BRIEFING_FENSTER_UNBEKANNT"});A.deepEqual(w.reads,[day]);
+      await rueckfall(w.run());A.deepEqual(w.reads,[day]);
     }
     const w=welt();w.storage.getRenderedBriefingV3=async()=>{throw Error("Transport unklar");};
-    await A.rejects(w.run(),{code:"BRIEFING_FENSTER_UNBEKANNT"});
+    await rueckfall(w.run());
     const previousFlag=process.env.HELMUT_V3_STORE;process.env.HELMUT_V3_STORE="false";
     try {
       A.equal(S.v3StoreReady(),false);
       A.equal(await S.getRenderedBriefingV3(profile.id,L.SLOT_ERFOLG,day),null,"Nonstrict bleibt inert");
       const unavailable=welt(),attempts=[];
       unavailable.storage.getRenderedBriefingV3=(...args)=>{attempts.push(args[2]);return S.getRenderedBriefingV3(...args);};
-      await A.rejects(unavailable.run(),{code:"BRIEFING_FENSTER_UNBEKANNT"});
+      await rueckfall(unavailable.run());
       A.deepEqual(attempts,[day],"Unbereiter nativer Store ist UNKNOWN vor historischem Weiterlesen");
       A.equal(unavailable.requests.length,0);
     } finally {if(previousFlag===undefined)delete process.env.HELMUT_V3_STORE;else process.env.HELMUT_V3_STORE=previousFlag;}
@@ -158,7 +178,7 @@ async function main() {
       A.equal(w.requests.length,3); A.equal(JSON.stringify(entry),before);
     }
   });
-  await test("Fremde manipulierte fehlende oder zu tiefe Vorfahren bleiben UNKNOWN vor jedem Morgenbuild", async () => {
+  await test("Fremde manipulierte fehlende oder zu tiefe Vorfahren bleiben UNKNOWN und sperren die Tagesausgabe nicht", async () => {
     for (const change of [e=>{delete e.history.payload.vorherigerStand;},
       e=>{e.history.payload.vorherigerStand.user_id="fremd";},
       e=>{e.history.payload.vorherigerStand.id="fremd";},
@@ -172,13 +192,14 @@ async function main() {
       e=>{e.receipt.payload.ausgabeBeleg.briefingHash="f".repeat(64);},
       e=>{e.history.payload.vorherigerStand.payload.vorherigerStand=e.history;}]) {
       const e=mitFolgepaketen(stand("2026-11-13"),3);change(e);const w=welt([e]);
-      await A.rejects(w.run(),{code:"BRIEFING_FENSTER_UNBEKANNT"});
+      await rueckfall(w.run());
     }
+    // Der bisherige Einzelstufenweg bleibt auf acht Stufen begrenzt (eingeschraenkter Speicher).
     const deep=welt([mitFolgepaketen(stand("2026-11-13"),9)]);
-    await A.rejects(deep.run(),{code:"BRIEFING_FENSTER_UNBEKANNT"});A.equal(deep.requests.length,9);
+    await rueckfall(deep.run());A.equal(deep.requests.length,9);
     const broken=welt([mitFolgepaketen(stand("2026-11-13"))]);
     broken.storage.getBriefingFensterVorgaenger=async()=>{throw Error("Transport unklar");};
-    await A.rejects(broken.run(),{code:"BRIEFING_FENSTER_UNBEKANNT"});
+    await rueckfall(broken.run());
   });
   await test("Bedarfsprojektion liest nur einen begrenzten Briefingvorwert ohne Lage private Pruefung oder Vollhistory", async () => {
     const e=mitFolgepaketen(stand("2026-11-13")),w=welt([e]);await w.run();
@@ -189,8 +210,11 @@ async function main() {
     A(columns.every(c=>c.split(":")[1].startsWith("payload->vorherigerStand->")));
     A(!columns.some(c=>/lage|pruefung|\*|:payload$|->vorherigerStand$/.test(c)));
     A(request.length<2000,"keine riesige History-URL fuer den echten Ein-Stufenfall");
-    for(const tiefe of [0,9,32,1.5])await A.rejects(S.getBriefingFensterVorgaenger(profile.id,day,tiefe,{bereit:true,
+    for(const tiefe of [0,-1,33,1.5,"2",null])await A.rejects(S.getBriefingFensterVorgaenger(profile.id,day,tiefe,{bereit:true,
       request:async()=>{throw Error("darf nicht lesen");}}),/speicher-nicht-bereit/);
+    for(const tiefe of [1,32])A.deepEqual(
+      await S.getBriefingFensterVorgaenger(profile.id,day,tiefe,{bereit:true,request:async()=>[]}),null,
+      "gebundene Tiefe bis zur Historiengrenze bleibt lesbar");
   });
   await test("Nativer Paketleser projiziert genau einmal Briefing ohne Lage Historie oder Hauptblob und bleibt mandantengefiltert", async () => {
     const e=stand(day,"inhalt"),w=welt([e]);await w.run();A.equal(w.requests.length,1);
@@ -212,9 +236,56 @@ async function main() {
     A.equal((await run()).fenster.start,"2026-11-12T08:26:31.371Z");
     A.equal((await run(true)).fenster.start,"2026-11-12T05:45:00.000Z");
     w.map.get(day).receipt.payload.ausgabeBeleg.briefingHash="0".repeat(64);
-    await A.rejects(run(),{code:"BRIEFING_FENSTER_UNBEKANNT"});
+    const fallback=await run();A.equal(fallback.fenster.fensterUnbekannt,true);
+    A.equal(fallback.fenster.start,F.frischeFenster({jetzt:now}).start,"kein erfundenes Fenster, aber auch keine Auslieferungssperre");
   });
-  A.equal(count,11);A.deepEqual(forbidden,[]);
+  await test("Tiefe Nachzugskette findet den gebundenen Stand auf Tiefe 20 ohne eine einzige Body-Lesung", async () => {
+    const a=stand("2026-11-12","inhalt"),b=mitFolgepaketen(stand("2026-11-13"),20);
+    const w=welt([a,b],{kette:true}),result=await w.run();
+    A.equal(result.fenster.start,a.receipt.payload.erzeugtAm);
+    const abtastung=w.requests.filter(r=>r.includes("stufe1ErzeugtAm"));
+    A(abtastung.length>=1&&abtastung.length<=4,"hoechstens vier Abfragen fuer 32 Stufen");
+    for(const r of abtastung){
+      const q=new URL(r,"https://local.invalid"),columns=q.searchParams.get("select").split(",");
+      A.equal(q.searchParams.get("id"),"eq."+b.basis.id);A.equal(q.searchParams.get("user_id"),"eq."+profile.id);
+      A.equal(q.searchParams.get("slot"),"eq.mandatsbriefing");A.equal(q.searchParams.get("limit"),"2");
+      A(!columns.some(c=>/briefing|lage|pruefung|\*/.test(c)),"keine Bodies in der Abtastung");
+      A(r.length<4000,"begrenzte Abfrage-URL");
+    }
+    const volle=w.requests.filter(r=>r.includes("gespeicherterBriefingHash"));
+    A.equal(volle.length,1,"die gebundene Fassung wird genau einmal vollstaendig gelesen");
+    A(volle[0].includes(Array(20).fill("payload->vorherigerStand").join("->")),"gelesen wird die gebundene Tiefe");
+  });
+  await test("Zu tiefe oder nicht abtastbare Kette bleibt UNKNOWN ohne die Tagesausgabe zu sperren", async () => {
+    await rueckfall(welt([mitFolgepaketen(stand("2026-11-13"),33)],{kette:true}).run());
+    for(const change of [e=>{e.history.payload.vorherigerStand.payload.erzeugtAm="ungueltig";},
+      e=>{e.history.payload.vorherigerStand.generated_at=e.history.generated_at;}]){
+      const e=mitFolgepaketen(stand("2026-11-13"),4);change(e);
+      await rueckfall(welt([e],{kette:true}).run());
+    }
+    const ohne=welt([mitFolgepaketen(stand("2026-11-13"),3)],{kette:true});
+    ohne.storage.getBriefingFensterKette=async()=>{throw Error("Transport unklar");};
+    await rueckfall(ohne.run());
+  });
+  await test("Geworfener Mandatsfehler wird als Fehlerquittung sichtbar statt still zu fehlen", async () => {
+    const source=fs.readFileSync(require.resolve("../server"),"utf8");
+    const start=source.indexOf("      // Ein geworfener Fehler verlaesst den Mandatsblock vor JEDER Quittung");
+    const end=source.indexOf("      const belegErgebnisse = (summary.results || [])",start);A(start>0&&end>start);
+    const script=new vm.Script("(async()=>{"+source.slice(start,end)+"return summary;})()"),quittungen=[];
+    const summary=await script.runInNewContext({briefingFrische:{vertragAktiv:()=>true},
+      briefingLauf:{...L,schreibeQuittung:async(storage,q)=>{quittungen.push(q);return {verifiziert:true};}},
+      storageModul:{},berlinTag:day,Date,console:{error(){}},summary:{results:[
+        {politicianId:"mandat-a",failed:true,error:"briefing-fenstergrundlage-unbekannt"},
+        {politicianId:"mandat-b",failed:true,error:"x",frischeBeleg:{tag:day}},
+        {politicianId:"mandat-c",skipped:true,reason:"laeuft-bereits"}]}});
+    A.equal(quittungen.length,1,"nur der beleglose Fehlschlag erhaelt eine Fehlerquittung");
+    A.equal(quittungen[0].status,"fehler");A.equal(quittungen[0].tenantId,"mandat-a");
+    A.equal(quittungen[0].grund,"briefing-fenstergrundlage-unbekannt");A.equal(quittungen[0].berlinTag,day);
+    A.equal(summary.results[0].frischeBeleg.status,"fehler");
+    A.deepEqual(summary.results[1].frischeBeleg,{tag:day},"bestehender Beleg bleibt unangetastet");
+    A.equal(summary.results[2].frischeBeleg,undefined);
+  });
+  A.equal(count,14);A.deepEqual(forbidden,[]);
   console.log(`${count}/${count} neue Checkpointgruppen bestanden; keine alten Tests Modelle Datenbank oder historischen Writes.`);
 }
 main().catch(error=>{console.error(error.stack||error);process.exitCode=1;}).finally(()=>{
