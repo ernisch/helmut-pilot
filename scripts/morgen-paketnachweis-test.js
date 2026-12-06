@@ -88,13 +88,21 @@ async function run(profiles = [profile], options = {}) {
     authorizeCron: () => true, handleAsync: (_r, fn) => fn(), storageModul: st,
     briefingFrische: { ...require("../lib/helmut/briefing-frische"), vertragAktiv: () => options.contract !== false }, briefingLauf: L,
     quellenTagesbetrieb: require("../lib/helmut/quellen-tagesbetrieb"),
-    withTimeout: p => p, sendBriefingReadyPush: async b => { saved.pushes.push(clone(b)); if (options.pushError) throw new Error("offline-push-error"); return { skipped: true }; },
+    withTimeout: (p, ms, label) => {
+      // Nur fuer den Regressionstest: einen ECHTEN Zeitlimit-Abbruch nachstellen,
+      // ohne die Attrappen-Promise zu beenden (wie Promise.race im Original).
+      if (options.timeoutBuild && label === "cron-briefing-build")
+        return Promise.reject(new Error(`Timeout nach ${ms}ms: ${label}`));
+      return p;
+    }, sendBriefingReadyPush: async b => { saved.pushes.push(clone(b)); if (options.pushError) throw new Error("offline-push-error"); return { skipped: true }; },
     tenantContext: { resolveCronTenants: () => T.resolveCronTenants({ listProfiles: async () => {
       if (options.listError) throw new Error("offline-list-error"); return profiles;
     } }) },
     activeProfile: async id => options.currentProfiles?.[id] || profiles.find(p => p.id === id),
     validateProfile: p => ({ disabled: !T.isActiveMandate(p) }),
     buildV3Briefing: async p => { calls.push(p.id); now += options.advanceMs || 0;
+      // Der reale Store wirft bei einem Supabase-Ausfall genau diese Form.
+      if (options.buildStoreError) throw new Error("Supabase storage failed (521): edge unavailable");
       if (options.buildError) throw new Error("offline-build-error");
       const b = clone(options.briefing || briefing); b.currentHelmutState.profileId = p.id; return b; },
     buildLageBriefing: async (p, opts) => {
@@ -371,6 +379,25 @@ async function test(name, fn) {
     assert.equal(empty.response.vollstaendig, true);
     const changed = await run([profile], { currentProfiles: { [profile.id]: { ...profile, aktiv: false } } });
     assert.equal(changed.calls.length, 0); assert.equal(changed.response.versorgung.vollstaendig, false);
+  });
+  await test("Baufehler traegt den echten Grund: Speicherstoerung statt build-timeout", async () => {
+    // Belegt 06.12.2026: ein 34-Sekunden-Lauf mit Supabase-521 wurde als
+    // "build-timeout" gemeldet (Limit 60 s). Jeder Grund wird jetzt korrekt benannt.
+    const store = await run([profile], { buildStoreError: true });
+    assert.equal(store.response.results[0].reason, "store-error");
+    assert.equal(store.response.results[0].ok, false);
+    assert.equal(store.response.results[0].bounded, true);
+    const generic = await run([profile], { buildError: true });
+    assert.equal(generic.response.results[0].reason, "build-error");
+    assert.equal(generic.response.results[0].ok, false);
+    const timeout = await run([profile], { timeoutBuild: true });
+    assert.equal(timeout.response.results[0].reason, "build-timeout");
+    assert.equal(timeout.response.results[0].ok, false);
+    // Keiner der drei Faelle darf ein Paket oder eine falsche Abnahme erzeugen.
+    for (const r of [store, generic, timeout]) {
+      assert.equal(r.response.frischevertrag.belegt, 0);
+      assert.equal(r.response.versorgung.paketeGespeichert, 0);
+    }
   });
   await test("Baufehler und ausgeschalteter Frischevertrag erzeugen keine falsche Abnahme", async () => {
     const failed = await run([profile], { buildError: true });

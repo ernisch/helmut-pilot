@@ -240,7 +240,13 @@ function fairnessUmgebung() {
         // nicht lesbarer V3-Store ist ebenfalls kein Erfolg); jetzt auch um Paket
         // und Quittungspersistenz. Der Vertrag bleibt:
         // build-/push-timeout MUESSEN ok:false/bounded in die Mandatsantwort heben.
-        && /buildTimeout \|\| pushTimeout \|\| speicherfehler \|\| paketFehler\s*\|\| \(briefingFrische\.vertragAktiv\(\) && !wiederholung && !quittung\.verifiziert\)\s*\?\s*\{ ok: false, bounded: true/.test(serverQuelle));
+        && /buildFehler \|\| pushTimeout \|\| speicherfehler \|\| paketFehler\s*\|\| \(briefingFrische\.vertragAktiv\(\) && !wiederholung && !quittung\.verifiziert\)\s*\?\s*\{ ok: false, bounded: true/.test(serverQuelle)
+        // P29-2 (06.12.2026): `buildFehler` umfasst jeden gescheiterten Bau; nur der
+        // echte Zeitlimit-Abbruch heisst weiter "build-timeout". Ein Speicher-
+        // Transportfehler wird als "store-error", alles andere als "build-error"
+        // gemeldet, damit kein 34-Sekunden-Lauf wie ein Timeout aussieht.
+        && serverQuelle.includes('? "store-error" : "build-error"')
+        && /const buildFehler = buildTimeout \|\| speicherfehler \|\| Boolean\(briefing && briefing\.reason === "build-error"\)/.test(serverQuelle));
     check("A12 lage-check hebt den maskierten Timeout (bounded) und push-timeout in die Mandatsantwort (Quelltextvertrag)",
       /const lageTimeout = Boolean\(lageCheck && lageCheck\.bounded === true\)/.test(serverQuelle)
         && /lageTimeout \|\| pushTimeout \? \{ ok: false, bounded: true/.test(serverQuelle));

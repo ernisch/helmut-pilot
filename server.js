@@ -1241,20 +1241,34 @@ async function handleRequest(request, response) {
           ? await briefingLauf.fensterFuerMorgen(storageModul, profile, berlinTag, { jetzt: new Date(t0), redaktionsschluss: ganztags })
           : { heutiger: { lauf: null, fehler: "vertrag-aus" }, fenster: null };
         const briefing = await withTimeout(buildV3Briefing(profile, tenantId, { frischeFenster: fenster, quellenBis }), 60000, "cron-briefing-build")
-          .catch((error) => ({ available: false, reason: "build-timeout", error: error && error.message, items: [], personalizedRecommendations: [], personMentions: [] }));
+          .catch((error) => {
+            // P29-2 (06.12.2026): Nur ein ECHTER Zeitlimit-Abbruch ist ein Timeout.
+            // Bisher trug JEDER geworfene Baufehler das Label "build-timeout" — auch
+            // ein Speicher-/Transportfehler (Supabase 521/503) mitten im Bau. Das
+            // verdeckte die echte Stoerung in Kundenantwort und Telemetrie und machte
+            // einen 34-Sekunden-Lauf wie einen 60-Sekunden-Abbruch aussehen.
+            const meldung = (error && error.message) || "";
+            const reason = /^Timeout nach \d+ms:/.test(meldung) ? "build-timeout"
+              : (/^(?:Supabase storage failed \(\d{3}\):|Supabase storage timed out after \d+ms:|Supabase request deadline exceeded)/.test(meldung)
+                ? "store-error" : "build-error");
+            return { available: false, reason, error: meldung.slice(0, 300), items: [], personalizedRecommendations: [], personMentions: [] };
+          });
         // P29-1: ein Timeout ist KEIN Erfolg. Der Befund wird in die Mandats-
         // antwort gehoben, damit die Fairness-Buchfuehrung ihn sieht
         // (cron-fairness.ergebnisFehlgeschlagen): kein erfundener letzter
         // Erfolg, keine faelschlich zurueckgesetzte Fehlerserie.
         const buildTimeout = Boolean(briefing && briefing.reason === "build-timeout");
         const speicherfehler = Boolean(briefing && ["store-error", "v3-store-disabled"].includes(briefing.reason));
+        // Jeder gescheiterte Bau sperrt Lage-Ansicht und Paket: ein Teilpaket oder
+        // eine leere Lage darf niemals als Erfolg durchgehen.
+        const buildFehler = buildTimeout || speicherfehler || Boolean(briefing && briefing.reason === "build-error");
         const morgenversorgung = require("./lib/helmut/morgenversorgung");
         // Die vollstaendige Lageansicht wird einmal im Hintergrund gebunden.
         // Sie darf hier nur vorhandene gepruefte Texte/Karten lesen, keine KI.
-        const lageAnsicht = !buildTimeout && !speicherfehler
+        const lageAnsicht = !buildFehler
           ? await withTimeout(buildLageBriefing(profile, { politicianId: tenantId, cacheOnly: true, quellenBis }), 15000, "morgen-lage-ansicht")
             .catch(() => null) : null;
-        const paket = !buildTimeout && !speicherfehler
+        const paket = !buildFehler
           ? await morgenversorgung.speicherePaket({ profile, userId: tenantId, briefing,
             lageAnsicht, storage: storageModul, tag: berlinTag, now: new Date() })
             .catch((error) => {
@@ -1266,7 +1280,7 @@ async function handleRequest(request, response) {
             })
           : null;
         const paketFehler = Boolean(paket && !paket.beleg.verifiziert);
-        const laufErfolg = !buildTimeout && !speicherfehler && !paketFehler;
+        const laufErfolg = !buildFehler && !paketFehler;
         // Bei einem bereits vollstaendigen Paket bleibt dessen gespeicherter
         // Inhalt massgeblich, auch wenn der frische Bau inzwischen anders ist.
         const ausgabe = paket?.briefing || briefing;
@@ -1346,11 +1360,12 @@ async function handleRequest(request, response) {
             verifiziert: Boolean(wiederholung || (quittung && quittung.verifiziert)),
             fehler: (quittung && quittung.fehler) || null
           } } : {}),
-          ...(buildTimeout || pushTimeout || speicherfehler || paketFehler
+          ...(buildFehler || pushTimeout || speicherfehler || paketFehler
             || (briefingFrische.vertragAktiv() && !wiederholung && !quittung.verifiziert)
             ? { ok: false, bounded: true, reason: buildTimeout ? "build-timeout"
-              : speicherfehler ? briefing.reason : paketFehler ? "morgenpaket-nicht-bestaetigt"
-                : pushTimeout ? "push-timeout" : "frischebeleg-nicht-bestaetigt" }
+              : speicherfehler ? briefing.reason : briefing && briefing.reason === "build-error" ? "build-error"
+                : paketFehler ? "morgenpaket-nicht-bestaetigt"
+                  : pushTimeout ? "push-timeout" : "frischebeleg-nicht-bestaetigt" }
             : {})
         };
       }, { deadlineMs: 240000, gleichberechtigt: true, persistenzPflicht: true });
