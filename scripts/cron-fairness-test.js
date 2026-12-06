@@ -209,6 +209,35 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     check("Kein Mandat ist bevorzugt (Spanne <= 1 Versuch)", Math.max(...werte) - Math.min(...werte) <= 1, JSON.stringify([...zaehler]));
   }
 
+  // ═══ 4b) Haengendes Mandat: harte Frist schliesst den Claim ════════════════════════════════
+  // BEFUND 06.12.2026 (Morgenversorgung): der 07:10-Lauf hing in einem Teilschritt. Weil die
+  // Scheibe nur ein Hinweis war, lief er unbegrenzt, die Instanz wurde getoetet und der Claim
+  // blieb `laufend` — er sperrte den 07:20-Wiederholungslauf fuer `staleMs` (30 min). Die harte
+  // Frist muss das Mandat REGULAER als Fehler abschliessen, damit der naechste Lauf greift.
+  abschnitt("4b) Haengendes Mandat: harte Frist schliesst den Claim");
+  {
+    const uhr = makeUhr();
+    const ablage = makeAblage({}, uhr);
+    const tenant = "anna-a";
+    const haengt = new Promise(() => {}); // wird nie erfuellt
+    const r = await F.runTenantsFairly({
+      cronName: "morning-briefing", tenantIds: [tenant], runId: "haenger-lauf",
+      deadlineMs: 400, reserveMs: 0, abschlussReserveMs: 0,
+      startedMs: uhr.now(), now: uhr.now,
+      loadState: ablage.load, saveState: ablage.save,
+      perTenant: () => haengt
+    });
+    const eintrag = F.entryOf(F.normalizeState(ablage.dump()), "morning-briefing", tenant);
+    check("Das haengende Mandat gilt als fehlgeschlagen (kein erfundener Erfolg)",
+      r.fairness.fehlgeschlagen.includes(tenant) && !r.fairness.erfolgreich.includes(tenant),
+      JSON.stringify({ e: r.fairness.erfolgreich, f: r.fairness.fehlgeschlagen }));
+    check("Der Claim wird GESCHLOSSEN (nicht 'laufend') — der Wiederholungslauf ist frei",
+      Boolean(eintrag) && eintrag.status === F.STATUS_FEHLER, eintrag && eintrag.status);
+    check("Der Abbruchgrund 'zeitbudget' ist sichtbar",
+      (r.results[0] || {}).failed === true && /zeitbudget/.test(String((r.results[0] || {}).error || "")),
+      JSON.stringify(r.results[0] || {}));
+  }
+
   // ═══ 5) Die Kennung bestimmt die Fairness nicht ═══════════════════════════════════════════
   abschnitt("5) Alphabetische Kennungen bestimmen die Fairness nicht");
   {

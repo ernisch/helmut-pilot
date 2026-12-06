@@ -164,6 +164,59 @@ Startzeile macht den naechsten Fall belegbar.
 diesen Diff fail-closed `mode=full` (geteilte Kerndateien); die Pflicht-CI
 entscheidet.
 
+## Dritter Fixblock 06.12.2026: haengender Mandatsclaim (Wurzel des 07:10/07:20-Ausfalls)
+
+Rein lesender Befund in `helmut_store/main-cron-fairness` (Stand
+`updated_at 06:20:09Z`): `crons["morning-briefing"]["cem-ince"]` stand auf
+`status:"laufend"` mit `letzterVersuchAt 06:20:09.381Z`, `beendetAt:null`,
+`ausgaenge:{cem-ince:"begonnen"}` und `letzteDauerMs:0`. Ein Lauf ist also
+**mitten im Mandat gestorben**, ohne Abschluss-Schreibvorgang. Der offene Claim
+sperrte das Mandat fuer `staleMs` (30 min) und damit den Wiederholungslauf 07:20.
+
+Ursache: `runTenantsFairly` rief `await perTenant(...)` **unbegrenzt**; die
+Fairness-Scheibe war laut Vertrag nur ein Hinweis. Ein haengender Teilschritt
+(Blob/DB/Netz ohne Antwort) lief bis zum Funktionslimit der Instanz, die den
+Prozess toetete — der Claim blieb `laufend`.
+
+Fix (`lib/helmut/cron-fairness.js`): neues `perTenantMitFrist` bindet jedes
+Mandat per `Promise.race` an die **Lauf-Deadline** (abzueglich
+`DEFAULT_ABSCHLUSS_RESERVE_MS = 2 s`). Ein Timeout landet im bestehenden
+`catch` → `finishPatch` schreibt den Claim regulaer als Fehler zu → der
+Wiederholungslauf 07:20 ist frei. Bewusst **nicht** an die Scheibe gebunden:
+das haette legitime Mandate unter ihrer bisherigen Zeit abgeschnitten. Die
+abgebrochene Promise laeuft ohne Fairness-Schreibvorgang aus und kann keinen
+Claim offen halten.
+
+### Tests (lokal ueber `scripts/lokal.js`)
+
+`cron-fairness-test` **291/291 PASS**, darunter neuer Abschnitt "4b) Haengendes
+Mandat: harte Frist schliesst den Claim" (kein erfundener Erfolg, Claim
+`fehlgeschlagen`, Grund `zeitbudget`). `node --check` beider Dateien OK.
+`scripts/ci-pruefplan.js` waehlt fail-closed `mode=full`; Pflicht-CI entscheidet.
+
+## Produktions-Ruecklesung 06.12.2026, 14:40 Berlin (rein lesend)
+
+- **Hetzner hat uebernommen:** `warteschlange-crawl` und `quellen-abdeckung` laufen
+  seit 14:15 Berlin mit `commit_ref 84296bd9` (#1525). 53 Crawl-Laeufe: 50 success,
+  3 partial, 0 failed.
+- **07:10 war der einzige Tageskarten-Lauf** (Status `failed`,
+  `morgenversorgung-unvollstaendig`, `commit_ref 7a8fd34c` = Stand VOR #1525).
+  Kein 07:20-Lauf, kein weiterer Morgenlauf heute.
+- **Heute 0 neue `quellenstand-nicht-bestaetigt`:** die 5825 `fehlgeschlagen`
+  `document_understanding` enthalten 524 QNB-Zeilen aus der Zeit VOR dem Fix
+  (305 Dokumente, neuestes 03.12., **0 innerhalb 48 h**). Heutige Fehlschlaege sind
+  ausschliesslich `ausserhalb-des-relevanzfensters` (178) + 1 sonstiger — erwartet,
+  kein Fehler.
+- **26 der 305 Alt-Dokumente haben jetzt einen aktiven Job** (wartend/laeuft):
+  die noch relevanten werden durch den normalen Crawl neu aufgegriffen; die
+  uebrigen 279 sind Altbestand ausserhalb des Relevanzfensters und werden korrekt
+  nicht erneut verarbeitet.
+- **Kundenausgabe 06.12.:** Lage 2 Absaetze / 44 Woerter (`gpt-5-mini-eu`);
+  Mandatsbriefing `pendingNarrative=true`, Karten 0, Absaetze 0, Lead leer — das
+  Narrativ wurde wegen des gescheiterten Laufs nie erzeugt. Eine Wiederherstellung
+  heute braucht einen bezahlten Modellaufruf (gesondertes GO); der Claim-Fix wirkt
+  ab dem regulaeren Lauf 07.12.
+
 ## Restrisiken (bewusst, begrenzt, dokumentiert)
 
 - Der Fenster-Fallback persistiert den `fensterUnbekannt`-Marker nur im Log, nicht
@@ -179,7 +232,7 @@ entscheidet.
 
 Naechster regulaerer Lauf: 07.12., 07:10 Berlin, mit 07:20 als Wiederholung — der
 **erste** Lauf auf dem korrigierten Code (Merge dieses Blocks, Branch
-`codex/morgenversorgung-titelonly-20261206`). Danach rein lesend pruefen:
+`codex/morgenversorgung-haengerfrist-20261206`, Haengerfrist). Danach rein lesend pruefen:
 `process_runs.commit_ref` entspricht diesem Merge; `morgenlage`- oder
 `morgenlage-fehler`-Quittung fuer den Tag vorhanden; fuer **beide**
 `briefing-morning`-Fenster (07:10 und 07:20) eine Startzeile `running` oder
