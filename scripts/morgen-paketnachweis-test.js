@@ -387,9 +387,12 @@ async function test(name, fn) {
     assert.equal(store.response.results[0].reason, "store-error");
     assert.equal(store.response.results[0].ok, false);
     assert.equal(store.response.results[0].bounded, true);
+    // Der echte Text muss in der Mandatsantwort stehen, nicht nur ein Sammellabel.
+    assert.ok(String(store.response.results[0].fehler).startsWith("Supabase storage failed (521)"));
     const generic = await run([profile], { buildError: true });
     assert.equal(generic.response.results[0].reason, "build-error");
     assert.equal(generic.response.results[0].ok, false);
+    assert.equal(generic.response.results[0].fehler, "offline-build-error");
     const timeout = await run([profile], { timeoutBuild: true });
     assert.equal(timeout.response.results[0].reason, "build-timeout");
     assert.equal(timeout.response.results[0].ok, false);

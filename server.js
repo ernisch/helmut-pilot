@@ -1251,6 +1251,9 @@ async function handleRequest(request, response) {
             const reason = /^Timeout nach \d+ms:/.test(meldung) ? "build-timeout"
               : (/^(?:Supabase storage failed \(\d{3}\):|Supabase storage timed out after \d+ms:|Supabase request deadline exceeded)/.test(meldung)
                 ? "store-error" : "build-error");
+            // Ohne den echten Text bleibt jede spaetere Ursachenklaerung offen. Die
+            // Meldung (max. 200 Zeichen) geht deshalb in Log UND Mandatsantwort.
+            console.error(`[cron/morning-briefing] BAUFEHLER mandat=${tenantId} reason=${reason} meldung=${meldung.slice(0, 200) || "(leer)"}`);
             return { available: false, reason, error: meldung.slice(0, 300), items: [], personalizedRecommendations: [], personMentions: [] };
           });
         // P29-1: ein Timeout ist KEIN Erfolg. Der Befund wird in die Mandats-
@@ -1345,6 +1348,10 @@ async function handleRequest(request, response) {
         const pushTimeout = Boolean(push && push.ok === false && push.reason === "push-timeout");
         return {
           available: Boolean(ausgabe && ausgabe.available),
+          // Der echte Baufehler-Text gehoert in die Mandatsantwort: sonst ist ein
+          // "build-error" ohne Meldung nicht von einem Quellenstand-Fehler zu
+          // unterscheiden (Beleg 06.12.2026). Auf 200 Zeichen begrenzt.
+          ...(briefing && briefing.error ? { fehler: String(briefing.error).slice(0, 200) } : {}),
           paketBeleg: paket?.beleg || { tag: berlinTag, gespeichert: false, verifiziert: false, vollstaendig: false },
           pushSkipped: Boolean(push && push.skipped),
           pushReason: (push && push.reason) || null,
