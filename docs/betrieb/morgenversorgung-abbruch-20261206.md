@@ -194,6 +194,29 @@ Mandat: harte Frist schliesst den Claim" (kein erfundener Erfolg, Claim
 `fehlgeschlagen`, Grund `zeitbudget`). `node --check` beider Dateien OK.
 `scripts/ci-pruefplan.js` waehlt fail-closed `mode=full`; Pflicht-CI entscheidet.
 
+## Produktions-Ruecklesung 06.12.2026, 14:40 Berlin (rein lesend)
+
+- **Hetzner hat uebernommen:** `warteschlange-crawl` und `quellen-abdeckung` laufen
+  seit 14:15 Berlin mit `commit_ref 84296bd9` (#1525). 53 Crawl-Laeufe: 50 success,
+  3 partial, 0 failed.
+- **07:10 war der einzige Tageskarten-Lauf** (Status `failed`,
+  `morgenversorgung-unvollstaendig`, `commit_ref 7a8fd34c` = Stand VOR #1525).
+  Kein 07:20-Lauf, kein weiterer Morgenlauf heute.
+- **Heute 0 neue `quellenstand-nicht-bestaetigt`:** die 5825 `fehlgeschlagen`
+  `document_understanding` enthalten 524 QNB-Zeilen aus der Zeit VOR dem Fix
+  (305 Dokumente, neuestes 03.12., **0 innerhalb 48 h**). Heutige Fehlschlaege sind
+  ausschliesslich `ausserhalb-des-relevanzfensters` (178) + 1 sonstiger — erwartet,
+  kein Fehler.
+- **26 der 305 Alt-Dokumente haben jetzt einen aktiven Job** (wartend/laeuft):
+  die noch relevanten werden durch den normalen Crawl neu aufgegriffen; die
+  uebrigen 279 sind Altbestand ausserhalb des Relevanzfensters und werden korrekt
+  nicht erneut verarbeitet.
+- **Kundenausgabe 06.12.:** Lage 2 Absaetze / 44 Woerter (`gpt-5-mini-eu`);
+  Mandatsbriefing `pendingNarrative=true`, Karten 0, Absaetze 0, Lead leer — das
+  Narrativ wurde wegen des gescheiterten Laufs nie erzeugt. Eine Wiederherstellung
+  heute braucht einen bezahlten Modellaufruf (gesondertes GO); der Claim-Fix wirkt
+  ab dem regulaeren Lauf 07.12.
+
 ## Restrisiken (bewusst, begrenzt, dokumentiert)
 
 - Der Fenster-Fallback persistiert den `fensterUnbekannt`-Marker nur im Log, nicht
