@@ -1196,8 +1196,12 @@ async function handleRequest(request, response) {
     return handleAsync(response, async () => {
       const t0 = Date.now();
       const ganztags = url.searchParams.get("betrieb") === quellenTagesbetrieb.MODUS;
-      if (ganztags && !quellenTagesbetrieb.ausgabeFaellig("briefing", t0))
+      if (ganztags && !quellenTagesbetrieb.ausgabeFaellig("briefing", t0)) {
+        // Ein uebersprungenes Ausgabefenster ist sichtbar, nicht still: die beiden
+        // Crontermine liegen dicht beieinander, ein Ausfall soll nachvollziehbar sein.
+        console.log(`[cron/morning-briefing] uebersprungen grund=kein-berliner-ausgabefenster at=${new Date(t0).toISOString()}`);
         return { ok: true, uebersprungen: true, grund: "kein-berliner-ausgabefenster" };
+      }
       const quellenBis = ganztags ? quellenTagesbetrieb.zeiten(t0).redaktionsschluss : null;
       // ALLE aktiven Mandate isoliert (kein Flag, kein bevorzugtes/geratenes Mandat):
       // jedes Mandat erhaelt seinen Morgen-Build + Push. 0 KI (reine Lese-Transformation);
@@ -1231,8 +1235,13 @@ async function handleRequest(request, response) {
         const paket = !buildTimeout && !speicherfehler
           ? await morgenversorgung.speicherePaket({ profile, userId: tenantId, briefing,
             lageAnsicht, storage: storageModul, tag: berlinTag, now: new Date() })
-            .catch(() => ({ beleg: { tag: berlinTag, gespeichert: false, verifiziert: false,
-              vollstaendig: false, fehler: "morgenpaket-nicht-bestaetigt" } }))
+            .catch((error) => {
+              // Der echte Grund darf nicht hinter einem Sammeltext verschwinden.
+              const grund = (error && error.message) || "morgenpaket-nicht-bestaetigt";
+              console.error(`[cron/morning-briefing] MORGENPAKET NICHT BESTAETIGT mandat=${tenantId} tag=${berlinTag} grund=${grund}`);
+              return { beleg: { tag: berlinTag, gespeichert: false, verifiziert: false,
+                vollstaendig: false, fehler: grund } };
+            })
           : null;
         const paketFehler = Boolean(paket && !paket.beleg.verifiziert);
         const laufErfolg = !buildTimeout && !speicherfehler && !paketFehler;
@@ -1332,6 +1341,28 @@ async function handleRequest(request, response) {
       // und damit exakt das falsche Gruen, das dieser Vertrag verhindern soll.
       // Als belegt zaehlt deshalb ausschliesslich: verifizierter ERFOLG oder eine
       // Wiederholung (die einen bereits persistierten Erfolg desselben Tages voraussetzt).
+      // Ein geworfener Fehler verlaesst den Mandatsblock vor JEDER Quittung; dann fehlte
+      // `morgenlage-fehler` und der Fehlschlag waere nur in der Fairness-Buchfuehrung
+      // sichtbar. Fuer Mandate ohne Beleg dieses Laufs wird die Fehlerquittung deshalb
+      // hier nachgezogen (eigene Zeile, ueberschreibt keinen Erfolg).
+      if (briefingFrische.vertragAktiv()) {
+        for (const r of (summary.results || [])) {
+          // Nur ein Mandat, das WIRKLICH begonnen wurde und dann geworfen hat, braucht
+          // die nachgezogene Fehlerquittung. Fairness-/Zeitbudget-Uebersprungen
+          // (`skipped`) haben keine Facharbeit begonnen; sie stehen bereits ehrlich in
+          // der Fairness-Buchfuehrung und der Lauftelemetrie — und `persistenzPflicht`
+          // verbietet dort bewusst jede Schreibarbeit.
+          if (!r || !r.failed || r.skipped || !r.politicianId || r.frischeBeleg) continue;
+          const grund = String(r.error || r.reason || "unbekannt").slice(0, 200);
+          const ergebnis = await briefingLauf.schreibeQuittung(storageModul, briefingLauf.quittung({
+            tenantId: r.politicianId, berlinTag, status: briefingLauf.STATUS_FEHLER,
+            ausloeser: briefingLauf.AUSLOESER_MORGENLAUF, erzeugtAm: new Date(), grund
+          }));
+          console.error(`[cron/morning-briefing] MORGENLAUF FEHLGESCHLAGEN mandat=${r.politicianId} tag=${berlinTag} grund=${grund} fehlerquittung=${ergebnis.verifiziert ? "bestaetigt" : "nicht-bestaetigt"}`);
+          if (ergebnis.verifiziert) r.frischeBeleg = { tag: berlinTag, status: briefingLauf.STATUS_FEHLER,
+            wiederholung: false, fensterStart: null, gespeichert: true, verifiziert: true, fehler: null };
+        }
+      }
       const belegErgebnisse = (summary.results || []).filter((r) => r && r.frischeBeleg);
       const frischeAbdeckung = {
         berlinTag,

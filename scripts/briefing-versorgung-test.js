@@ -92,5 +92,29 @@ function check(name, fn) { fn(); checks++; console.log("PASS " + name); }
     A.equal(view.fachinhalt.briefing, false); A(view.html.briefing.includes('data-empty-kind="gap"'));
     A.equal(read.payload.pruefung.bestanden, false);
   });
+  // Ketteninflation: Ein reiner Wiederaufbau, der sich ausschliesslich in
+  // Bauzeitstempeln unterscheidet, darf keine neue Paketversion anhaengen.
+  // Belegt 05.12.2026: 16:00-21:45, identischer Inhalt, 21 Stufen bis 18,4 MB.
+  const kettenRows = new Map(), kettenWrites = [];
+  const kettenStorage = { assertTenant: store.assertTenant,
+    getRenderedBriefingV3: async (id, slot, tag) => structuredClone(kettenRows.get(`bf-${id}-${slot}-${tag}`) || null),
+    insertRenderedBriefingV3: async row => { kettenWrites.push("insert"); kettenRows.set(row.id, structuredClone(row)); return { saved: true }; },
+    ergaenzeUnvollstaendigesBriefing: async (_before, after) => { kettenWrites.push("ergaenzen"); kettenRows.set(after.id, structuredClone(after)); return { saved: true }; } };
+  const baustand = (basis, zeit) => ({ ...structuredClone(basis), available: false, items: [], generatedAt: zeit,
+    currentHelmutState: { ...structuredClone(basis.currentHelmutState), generatedAt: zeit },
+    currentRadarState: { generatedAt: zeit, dynamics: [], quality: { sourcesLoaded: true } },
+    decisionMetrics: { generatedAt: zeit, react: 1, risks: 0, total: 1 },
+    helmutAssessment: { generatedAt: zeit, text: "Synthetische Einordnung." } });
+  const erst = baustand(b, "2026-11-09T05:15:33.000Z"), spaeter = baustand(b, "2026-11-09T05:20:33.000Z");
+  const k1 = await B.materialisiere({ profile, userId: profile.id, now: new Date(erst.generatedAt), storage: kettenStorage, briefing: erst });
+  const k2 = await B.materialisiere({ profile, userId: profile.id, now: new Date(spaeter.generatedAt), storage: kettenStorage, briefing: spaeter });
+  check("Reiner Wiederaufbau mit nur neuen Bauzeitstempeln haengt keine Kettenstufe an", () => {
+    A.equal(k1.gespeichert, true);
+    A.equal(k2.bereitsVorhanden, true);
+    A.equal(kettenWrites.length, 1, "nur der erste Lauf schreibt");
+    const row = kettenRows.get(`bf-${profile.id}-${B.SLOT}-2026-11-09`);
+    A.equal(row.payload.vorherigerStand, undefined);
+    A.equal(row.payload.erzeugtAm, erst.generatedAt);
+  });
   console.log(`${checks}/${checks} Versorgungsgruppen bestanden; keine Modellbefolgung oder Productionwirkung behauptet.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

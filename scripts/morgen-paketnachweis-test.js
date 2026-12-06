@@ -191,18 +191,25 @@ async function test(name, fn) {
     assert.equal(second.response.versorgung.versorgt, 1);
     assert.equal(saved.rows.get(`bf-${profile.id}-${B.SLOT}-${day}`).payload.briefing.currentHelmutState.primaryVorgangId, "vg-test");
   });
-  await test("Alte Quittung ohne Inhaltsbindung bleibt unbekannt und unveraendert", async () => {
+  await test("Alte Quittung ohne Inhaltsbindung blockiert nicht und wird mit echtem Beleg erneuert", async () => {
+    // Der Fensterbeleg ist ein Relevanzfilter, keine Auslieferungssperre. Eine
+    // historische Quittung ohne Inhaltsbindung darf den Morgenlauf deshalb nicht
+    // scheitern lassen. Sie wird NICHT als Fensterbeweis verwendet, sondern durch
+    // einen neuen, gegen das tatsaechlich gespeicherte Paket geprueften Beleg ersetzt.
     const first = await run(), id = L.laufId(profile.id, day);
+    const packetId = `bf-${profile.id}-${B.SLOT}-${day}`;
     delete first.saved.rows.get(id).payload.ausgabeBeleg;
-    const before = clone(first.saved.rows.get(id)), writes = first.saved.writes.length;
+    const before = clone(first.saved.rows.get(id));
+    assert.equal(before.payload.ausgabeBeleg, undefined);
     const second = await run([profile], { saved: first.saved, nowMs: startMs + 3600000, runId: "beleg-upgrade" });
-    assert.deepEqual(second.saved.rows.get(id), before);
-    assert.equal(second.saved.writes.length, writes);
-    assert.equal(second.saved.pushes.length, 1);
-    assert.equal(second.calls.length, 0);
-    assert.equal(second.response.results[0].error, "briefing-fenstergrundlage-unbekannt");
-    assert.equal(second.response.frischevertrag.belegt, 0);
-    assert.equal(second.response.status, "failed");
+    const upgraded = second.saved.rows.get(id);
+    assert.notDeepEqual(upgraded, before, "die ungebundene Altquittung bleibt nicht als Fensterbeweis stehen");
+    const A = require("../lib/helmut/briefing-ausgabebeleg");
+    assert.equal(upgraded.payload.status, L.STATUS_ERFOLG);
+    assert.equal(upgraded.payload.ausgabeBeleg?.version, 2);
+    assert.equal(A.quittiert(upgraded.payload, second.saved.rows.get(packetId)), true, "der neue Beleg bindet das echte Paket");
+    assert.equal(second.response.frischevertrag.belegt, 1);
+    assert.equal(second.saved.pushes.length, 1, "kein zweiter Push fuer denselben Tagesinhalt");
   });
   for (const mode of ["writeError", "readError", "noReadback", "foreignReadback"]) {
     await test("Paketfehler ist weder Erfolgsquittung noch Zustellung: " + mode, async () => {
@@ -295,9 +302,12 @@ async function test(name, fn) {
     row.payload.inhaltHash = B.inhaltHash(row.payload);
     const before = clone(row);
     const r = await run([profile], { saved, nowMs: startMs + 3600000 });
-    assert.equal(r.response.versorgung.vollstaendigePakete, 0);
-    assert.equal(r.saved.telemetry.at(-1).status, "failed");
-    assert.equal(r.response.results[0].error, "briefing-fenstergrundlage-unbekannt");
+    assert.equal(r.response.versorgung.vollstaendigePakete, 0, "die alte Quellenversion gilt nicht als vollstaendig");
+    // Ein unbeweisbares Fenster sperrt die Auslieferung nicht mehr (Relevanzfilter
+    // statt Sperre); der Lauf bleibt wegen der alten Quellenversion ehrlich partial.
+    assert.equal(r.saved.telemetry.at(-1).status, "partial");
+    assert.equal(r.response.ok, false);
+    assert.equal(r.response.status, "partial");
     assert.deepEqual(saved.rows.get(row.id), before, "Kein automatisches Umschreiben vollstaendiger Altbelege");
   });
   await test("500 aktive Profile behalten den vollen Nenner bei Zeitende und gespeicherter Fortsetzung", async () => {
