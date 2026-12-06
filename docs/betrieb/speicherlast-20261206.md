@@ -82,21 +82,20 @@ Hinweis: `parlamentsbelege-produkt-test` scheitert lokal vorbestehend an
 Pflichtlauf). Drei Auth-Suiten scheiterten lokal nur an einem Alt-Ordner in
 `.helmut-data` (`EISDIR`); ohne diesen Ordner PASS.
 
-## 6 · Blocker und naechster Schritt
+## 6 · Anwendung und Abnahme
 
-Die Migration ist gemergt, aber in Production **noch nicht angewendet**: der
-MCP-SQL-Zugang dieser Sitzung laeuft als `supabase_read_only_user` (kein
-`CREATE` in Datenbank/Schema, kein `service_role`), `psql`/Supabase-CLI und
-DB-Zugangsdaten sind nicht vorhanden. `execute_sql` kann daher kein DDL
-ausfuehren.
+Die Migration ist am **06.12.2026, 22:54:50 Berlin** in Production angewendet
+(Version `20261206215450`). Objektseitig belegt: Index `indisvalid`+`indisready`,
+Funktion ohne `basis as`-CTE mit `jsonb_object_agg`, Rechte nur `postgres` und
+`service_role`; das echte Lesemuster waehlt den Prefix-Index.
 
-Naechster Schritt: Datei unveraendert ueber den dokumentierten Weg anwenden
-(MCP `apply_migration` oder SQL-Editor) und danach rein lesend abnehmen:
+Noch offen ist die Live-Wirkung, weil seit der Migration kein Verkehr lief:
+`idx_scan` des neuen Index ist 0 und `helmut_job_metrics` wurde noch nicht
+aufgerufen. Die 2-h-Uptime-Grenze wird 00:05 Berlin erreicht; der Betrieb
+pausiert bis 01:00 Berlin (dokumentierter Fail-closed-Rueckweg nach dem Ausfall).
 
-- kein neuer Neustart, Uptime > 2 h,
-- `helmut_job_metrics` ohne Temp-Zuwachs (`temp_blks_written` konstant),
-- `helmut_store.seq_scan` deutlich niedriger, `idx_scan` steigt,
-- PostgREST/RPC 2xx, Latenzen im kleinen Bereich.
+Rein lesende Abnahme mit Einzelwerten und naechstem Pruefschritt:
+[Systemabnahme 06.12.](systemabnahme-20261206.md).
 
 Keine Kapazitaetserhoehung: Compute bleibt Small/2 GB; der Bedarf ist durch die
 Temp- und Scan-Zahlen belegt und wird durch den Fix gesenkt, nicht durch mehr RAM
