@@ -226,6 +226,41 @@ async function main() {
       assert.equal((await w.pruefe()).grund, "automatik-startfehler", String(last_error));
     }
   });
+  await check("verwaiste running-Zeile ohne Abschluss sperrt den Resttag nicht (belegt 06.12.2026)", async () => {
+    // Prozess-/DB-Ausfall schloss den Lauf nie. Nach der ueblichen 10-Minuten-Grenze
+    // ist er kein unklarer Ausgang mehr; die Plan-/Queue-Pruefung entscheidet weiter.
+    const w = welt(); w.verbraucht = 1;
+    w.laeufe = [{ runId: "waise", process: "warteschlange-crawl", status: "running", reason: null,
+      startedAt: new Date(w.now() - 61 * 60000).toISOString(), finishedAt: null }];
+    w.plan = { zustand: "fertig", cursor: 1, auftraege: [{}] };
+    w.offen = w.faellig = [{ id: "rest", attempts: 0, max_attempts: 3 }];
+    assert.equal((await w.pruefe()).grund, "automatik-restarbeit");
+    // Ohne offene Arbeit bleibt es ehrlich "erledigt" — keine erfundene Bestaetigung.
+    w.offen = w.faellig = [];
+    assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+    // Die verbrauchte Reservierung bleibt bestehen, sie wird nicht erstattet.
+    assert.equal(w.verbraucht, 1); assert.equal(w.reservierungen, 0);
+  });
+  await check("frische running-Zeile und widerspruechliche Quittung bleiben UNKNOWN", async () => {
+    const w = welt(); w.verbraucht = 1;
+    const lauf = (extra) => ({ runId: "lauf", process: "warteschlange-crawl", status: "running", reason: null,
+      startedAt: new Date(w.now() - 30000).toISOString(), finishedAt: null, ...extra });
+    w.laeufe = [lauf({})];
+    assert.equal((await w.pruefe()).grund, "automatik-unbekannt", "frisch laufend sperrt");
+    // Ein `running` MIT Abschlusszeit ist widerspruechlich und bleibt gesperrt.
+    w.laeufe = [lauf({ startedAt: new Date(w.now() - 61 * 60000).toISOString(),
+      finishedAt: new Date(w.now() - 1000).toISOString() })];
+    assert.equal((await w.pruefe()).grund, "automatik-unbekannt", "widerspruch sperrt");
+    // Eine andere Statuszeile ohne Abschlusszeit bleibt ebenfalls gesperrt.
+    w.laeufe = [lauf({ status: "success", startedAt: new Date(w.now() - 61 * 60000).toISOString() })];
+    assert.equal((await w.pruefe()).grund, "automatik-unbekannt", "success ohne Abschluss sperrt");
+  });
+  await check("verwaiste running-Zeile ohne Tagesplan bleibt fail-closed", async () => {
+    const w = welt(); w.verbraucht = 1; w.plan = null;
+    w.laeufe = [{ runId: "waise", process: "warteschlange-crawl", status: "running", reason: null,
+      startedAt: new Date(w.now() - 61 * 60000).toISOString(), finishedAt: null }];
+    assert.equal((await w.pruefe()).grund, "automatik-unbekannt");
+  });
   console.log(`PASS ${pass}/${pass} Quellenautomatik; nur lokale Ersatzantworten`);
 }
 main().catch(e => { console.error(e.stack); process.exitCode = 1; });

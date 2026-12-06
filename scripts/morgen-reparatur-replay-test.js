@@ -16,6 +16,7 @@ const C = require("../lib/helmut/briefingContract"), D = require("../lib/helmut/
 const Q = require("../lib/helmut/quellen-automatik"), W = require("../lib/helmut/quellen-arbeitsfenster");
 const BTpdf = require("../lib/helmut/quellen-bundestag-termine-pdf");
 const fixture = require("./fixtures/morgen-reparatur-replay"), { profile, env, clone } = fixture;
+const prod = require("./fixtures/produktionsstand-20261206");
 const EchtDate = Date, savedEnv = { ...process.env }, restores = [];
 let clock = Date.parse("2026-11-28T22:00:00Z"), groups = 0;
 const now = () => clock;
@@ -187,6 +188,48 @@ async function paket(w, versorgung, lage) {
   return result;
 }
 
+// Produktionsquittungen des Tages (aggregiert belegt) durch die reparierte
+// Automatik-Entscheidung — dieselbe virtuelle Uhr, kein Netz/DB/Modell.
+async function produktionsstand(p) {
+  A.equal(p.laeufe.gesamt, p.fenster.verbraucht, "Tageslaeufe und Fenster muessen uebereinstimmen");
+  A.equal(p.fenster.slotmarker, p.fenster.verbraucht, "Slotmarker und Fenster muessen uebereinstimmen");
+  const fueller = p.laeufe.gesamt - 1;
+  const von = Date.parse(p.laeufe.ersterStart), bis = Date.parse(p.laeufe.letzterTerminalerStart);
+  // Die 74 frueheren Tageslaeufe sind als Aggregat belegt (Erststart/letzter terminaler
+  // Start); nur der NEUESTE Lauf — die echte Waise — geht einzeln in die Entscheidung ein.
+  const laeufe = Array.from({ length: fueller }, (_, i) => {
+    const start = new Date(von + Math.floor((bis - von) * i / fueller));
+    return { runId: "crawl-aggregat-" + i, process: "warteschlange-crawl", status: "success", reason: null,
+      startedAt: start.toISOString(), finishedAt: new Date(start.getTime() + 20000).toISOString() };
+  });
+  laeufe.push({ ...p.laeufe.letzter });
+  const konten = [{ schluessel: "quellenarbeit|fenster", verbraucht: p.fenster.verbraucht },
+    ...Array.from({ length: p.fenster.slotmarker }, (_, i) => ({ schluessel: "quellenarbeit|slot|aggregat-" + i, verbraucht: 1 }))];
+  const plan = { zustand: p.plan.zustand, cursor: p.plan.cursor,
+    auftraege: Array.from({ length: p.plan.auftraege }, (_, i) => ({ idempotencyKey: "p" + i })) };
+  const welt = (faellig = []) => ({ laeufe, deps: {
+    leseLaeufe: async ({ process: typ }) => clone(laeufe.filter(r => r.process === typ)),
+    journal: { lesen: async () => clone(plan), offene: async () => ({ plaene: [], weitereVorhanden: false }) },
+    request: async url => {
+      if (url.startsWith("/rest/v1/helmut_anbieter_fenster?")) return clone(konten);
+      if (url.includes("status=eq.fehlgeschlagen")) return [];
+      if (url.includes("job_type=in.")) return clone(faellig);
+      if (url.includes("status=in.(wartend,laeuft)")) return faellig.length ? [{ id: "produktions-rest" }] : [];
+      return [];
+    } } });
+  setze(p.belegtAmUtc);
+  const ruhig = welt();
+  A.equal((await Q.pruefe({ env, now, deps: ruhig.deps })).grund, "automatik-erledigt");
+  A.equal((await Q.pruefe({ env, now, deps: welt([{ id: "produktions-rest", attempts: 0, max_attempts: 3 }]).deps })).grund,
+    "automatik-restarbeit");
+  // Grenze: derselbe Lauf frisch gestartet bleibt ehrlich gesperrt.
+  const frisch = clone(laeufe); frisch[frisch.length - 1].startedAt = new Date(clock - 60000).toISOString();
+  const frischWelt = { laeufe: frisch, deps: { ...ruhig.deps,
+    leseLaeufe: async ({ process: typ }) => clone(frisch.filter(r => r.process === typ)) } };
+  A.equal((await Q.pruefe({ env, now, deps: frischWelt.deps })).grund, "automatik-unbekannt");
+  pass("Produktionsstand 06.12.: Waise 20:00 ohne Ende sperrt nicht mehr; Plan 196/196 + Restarbeit entscheidet, frischer Lauf bleibt UNKNOWN");
+}
+
 async function main() {
   A.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv", "Aufruf nur über scripts/lokal.js");
   Object.assign(process.env, env);
@@ -237,8 +280,10 @@ async function main() {
   A(partialRead.briefing.paketStatus.fehler.includes("quellenversorgung-unvollstaendig"));
   A(partialRead.briefing.lageBriefing.paragraphs.length > 0); A.equal(w.calls.length, 5);
   pass("Fehlende heutige Quellenquittung →2/3→quittiertes ehrliches Teilpaket im normalen Kundenleser; alter Beleg ersetzt sie nicht");
+  await produktionsstand(prod);
   console.log(JSON.stringify({ ergebnis: "bestanden", gruppen: groups, synthetischeFassungen: 5,
-    ausgewaehltePflichtquellen: 3, modelldoubles: { understanding: w.calls.length, lage: w.lageCalls },
+    ausgewaehltePflichtquellen: 3, produktionsstand: prod.tag,
+    modelldoubles: { understanding: w.calls.length, lage: w.lageCalls },
     echteModellaufrufe: 0, externesNetz: 0, datenbank: "vorhandene Speicher-/Requestdoubles", fachlicheAbnahme: "offen" }));
 }
 main().catch(error => { console.error(error.stack); process.exitCode = 1; }).finally(() => {
