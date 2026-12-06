@@ -340,8 +340,9 @@ const FLAG_BE = { HELMUT_LANDESMODULE: "berlin" };
     && /cronFairness\.runTenantsFairly\(/.test(serverText)
     && /reason: "zeitbudget"/.test(fairnessText)
     // Die Schleife laeuft weiterhin ueber `planung.plan`, ein Mandat nach dem anderen.
+    // Seit dem 06.12. bindet `perTenantMitFrist` den Aufruf an die Lauf-Deadline.
     && /for \(let index = 0; index < planung\.plan\.length; index \+= 1\)/.test(fairnessText)
-    && /await perTenant\(tenantId, \{/.test(fairnessText));
+    && /await perTenantMitFrist\(perTenant, tenantId, \{/.test(fairnessText));
   // Seit dem Sprint 05.09. bekommt jedes Mandat eine eigene Obergrenze. Verhaltensbeleg statt
   // Quelltextbehauptung: bei fuenf offenen Mandaten und 240 s Budget darf keines mehr als den
   // fairen Anteil bekommen — genau das fehlte am 05.09., als ein Mandat 240,5 s verbrauchte.
