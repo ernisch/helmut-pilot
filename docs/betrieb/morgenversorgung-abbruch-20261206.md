@@ -228,6 +228,107 @@ Mandat: harte Frist schliesst den Claim" (kein erfundener Erfolg, Claim
 - Legacy-v1-Belege ohne exakten Paketanker nutzen den neuesten Stand bis zur
   Quittungszeit; bei mehrdeutiger Kette bleibt der Fallback. Kein Fehlbezug.
 
+## Nachtrag 06.12.2026 ab 20:59 Berlin: externer Supabase-Ausfall
+
+Der Abendbetrieb wurde vollstaendig belegt geprueft (CEO-GO 06.12.). Ergebnis:
+Die Kette scheitert **nicht** an HELMUT-Code, sondern an der Verfuegbarkeit der
+Supabase-REST-Schicht. Belege (MCP-Abfragen, Europe/Berlin):
+
+- **Edge 5xx in Schueben, viele Endpunkte:** 19:59 UTC `503 /rest/v1/briefings`;
+  20:00 UTC 26x `521` + 1x `520` (`helmut_anbieter_reserviere` 10x,
+  `helmut_store` 5x, `helmut_anbieter_melde` 2x, `process_runs` 2x,
+  `raw_documents` 2x, `helmut_claim_quellenfaelligkeit`, `helmut_finish_job`,
+  `helmut_job_metrics`, `helmut_klasse_gebe_frei`,
+  `source_crawl_telemetry` je 1x); 20:02 UTC 8x `521` + 1x `503`;
+  20:33 UTC 13x `521` + 1x `503`; 21:05 UTC 9x `521` (Nachmessung 21:08 UTC).
+  Kein Einzeltabellen-Problem, sondern die ganze REST-Oberflaeche.
+- **Postgres meldet Verbindungsabbruch:** SQLSTATE `08006` im Fenster 21:03-21:07 UTC.
+- **Datenbank selbst ist gesund und leer:** `pg_stat_activity` 7 von 90
+  Verbindungen, 1 aktiv; der KO-Select (`order by updated_at desc, id`, 500
+  Zeilen) laeuft in 0,9 ms ueber `knowledge_objects_updated_at_idx`. Keine
+  HELMUT-Last, kein Verbindungsstau, kein Query-Problem.
+- **Zwischen den Schueben alles 200** (31 Minuten 20:34-21:05 UTC ohne einen
+  einzigen 5xx; 425 erfolgreiche `knowledge_objects`-Lesungen 18:00-19:59 UTC).
+  `status.supabase.com` meldete durchgehend "Operational" und ist damit kein
+  Gegenbeweis fuer einen intermittierenden Ausfall.
+
+### Morgenlaeufe
+
+| Lauf (UTC) | Ergebnis | Ursache |
+|---|---|---|
+| 19:59 | `failed`, `morgenversorgung-unvollstaendig` | `build-error` (503 beim Bau) |
+| 20:32 | `failed`, `fortsetzung-nicht-bestaetigt` | 521 auf `helmut_store`/`briefings`, Claim danach nicht bestaetigt |
+| 21:04 | `failed`, `fortsetzung-nicht-bestaetigt` | 521 auf `helmut_store` (5) und `briefings` (2) trotz 31 min Ruhefenster; `publication-eligibility-candidate-read-unavailable` |
+
+Der 21:04-Lauf ist der **eine** kontrollierte Versuch nach belegtem Ruhefenster;
+kein weiterer Versuch am selben UTC-Tag (Regel: hoechstens zwei gezielte
+Versuche desselben technischen Wegs).
+
+Die Fehlerquittung des 20:32- und 21:04-Laufs konnte **nicht geschrieben werden**
+(521 auf `briefings`). In `briefings` steht fuer den 06.12. deshalb nur die
+19:59-Quittung mit `grund:"build-error"`; ein neuer Beleg mit Detailgrund setzt
+einen erfolgreichen Schreibvorgang voraus.
+
+### Quellen-Automatik: fail-closed, kein Defekt
+
+`quellen-automatik.pruefe()` haelt seit 20:15 UTC an und loggt alle 15 Minuten
+`{"ereignis":"quellenfenster","gestartet":false,"grund":"automatik-unbekannt"}`.
+Ursache: `cron-crawl-20261206200003-65atg` steht als `warteschlange-crawl` auf
+`running` mit `finished_at:null` — die Endquittung ging im 521-Fenster verloren
+(Log `[processRun] TELEMETRIEFEHLER ... Supabase storage failed (521)`). Die
+Pruefung `heute.length !== fenster` bzw. fehlendes `finishedAt` ist getestetes
+Soll-Verhalten (`scripts/quellen-automatik-test.js`: "verlorene Start-/Endquittung
+... bleiben gesperrt"). Eine Lockerung waere eine Senkung der Qualitaetspruefung
+und ist nicht zulaessig. Der Wiederaufnahmeweg (`quellen-wiederaufnahme.pruefeStand`)
+greift nicht: er verlangt `status:"failed"`, `error_class:"warteschlange-nicht-verfuegbar"`
+und `zaehler.used === 100`; heute stehen `running` und `used=37`.
+
+**Rueckweg ohne Eingriff:** `pruefe()` filtert Laeufe auf den aktuellen UTC-Tag
+(`Date.parse(startedAt) >= von`). Mit dem Tageswechsel 00:00 UTC (01:00 Berlin)
+faellt die haengende Zeile aus der Auswahl; der naechste 15-Minuten-Takt startet
+mit `automatik-erster-start`. Kein Reset, kein PATCH an Laufzeilen, kein
+Umgehen des Admin-/CSRF-Schutzes.
+
+### Umgesetzter Softwarefehler (einziger heute)
+
+Die Fehlerquittung `morgenlage-fehler` trug nur das Sammellabel (`build-error`)
+und damit keinen diagnostizierbaren Grund. PR #1532 traegt `"<reason>: <error>"`
+(begrenzt auf 160 Zeichen) in `payload.grund`; Unit-Test prueft Bau- und
+Speicherfall (24 PASS). Gemerged `88628a5e`, Production-Deployment 20:46 UTC.
+Ein Produktionsbeleg des neuen Detailgrunds ist erst nach einem erfolgreichen
+Schreibvorgang auf `briefings` moeglich und heute durch den Ausfall verhindert.
+
+### Kundenausgabe (live gelesen 21:08 UTC = 22:08 Berlin)
+
+`/api/cron/briefing-nachweis?mandat=cem-ince&tag=2026-12-06` -> HTTP 200 nach
+16,9 s, `available:true`, `pendingNarrative:false`, 2 Absaetze, 41 Woerter,
+Policy-Hash `23e4bb853f7de2faafc471c0408e7de1e51875e8bc8e740d760796ee5dfb7bff`,
+gespeicherter Stand nicht veraltet. Ein vollstaendiges Morgenpaket
+(`paketStatus`) existiert fuer den 06.12. nicht.
+
+Der Aufruf verlangt zwingend den Header `x-helmut-publication-eligibility-hash`;
+ohne ihn antwortet die Route korrekt mit `503 capture-policy-mismatch`. Ein
+erster Aufruf ohne Header (21:07 UTC) ist deshalb **kein** Systemausfall.
+
+### Weitere rein lesende Befunde 21:10-21:20 UTC
+
+- **Hetzner-Worker laeuft, aber auf `908a97ff`** (Stand vor #1532). Der
+  Deploy-Timer (`helmut-worker-deploy.timer`, :10/:25/:40/:55) wartet auf den
+  Nachweis eines regulaeren Laufs der neuen Version; ohne startendes
+  Quellenfenster erscheint er nicht. Der Rueckstand loest sich mit dem ersten
+  automatischen Fenster nach 00:00 UTC von selbst; kein Eingriff noetig.
+- **Warteschlange:** 952 `document_understanding` wartend, 16 `source_fetch`
+  wartend, 1 `source_fetch` haengend (Lease abgelaufen). 5.920 alte
+  `document_understanding`-Fehlschlaege bleiben als Altbestand.
+- **Drei offene Morgenlaeufe** (`briefing-morning` 17:51, 18:22, 20:32) ohne
+  Endquittung. Sie sind Folgen desselben 5xx-Fensters; eine Sperre des
+  morgigen Laufs durch diese Zeilen ist nicht belegt.
+- **Tageszaehler unveraendert:** `quellenarbeit|fenster` 75 von 96,
+  `originalabrufe` 11 von 16. Ein Operatorfenster ist heute technisch nicht
+  erreichbar: der Vercel-Operatorpfad verweigert im Hetzner-Modus, und der
+  Hetzner-Adminpfad verlangt eine gebundene Wiederaufnahme
+  (`quellen-wiederaufnahme.pruefeLive`), die fuer diesen Fall nicht vorliegt.
+
 ## Naechster Schritt
 
 Naechster regulaerer Lauf: 07.12., 07:10 Berlin, mit 07:20 als Wiederholung — der
