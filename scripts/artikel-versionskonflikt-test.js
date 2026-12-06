@@ -240,7 +240,7 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(result.grund, "klassengrenze-belegt: verstehen");
     A.deepEqual(gelesen, [[fund.id], { [fund.id]: stand }]);
     for (const diff of [{ title: "Ein anderer Bericht" }, { source_name: "Anderer Herausgeber" },
-      { quellenabrufpfad: "rp-fremd" }, { published_at: "2026-11-13T10:11:00Z" }]) {
+      { quellenabrufpfad: "rp-fremd" }, { published_at: "2026-11-13T10:30:00Z" }]) {
       w.kanonisch.set(amtlich.id, { ...projection, ...diff });
       let error;
       try { await w.native([fund.id], { [fund.id]: stand }); } catch (e) { error = e; }
@@ -414,7 +414,7 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.deepEqual(w.kanonisch.get(amtlich.id), fundstelle);
 
     for (const abweichung of [{ quellenabrufpfad: null }, { source_id: "fremde-quelle" }, { link_type: "indirect" },
-      { published_at: "2026-11-13T10:05:59Z" }, { published_at: "2026-11-13T10:22:00Z" },
+      { published_at: "2026-11-13T09:50:00Z" }, { published_at: "2026-11-13T10:22:00Z" },
       { published_at: "kein-datum" }, { url: "https://example.invalid/1234" }, { title: "Anderer Titel" }]) {
       w.kanonisch.set(amtlich.id, { ...fundstelle, ...abweichung });
       await A.rejects(w.native([amtlich.id], { [amtlich.id]: analyse.stand }), /quellenstand-metadatenabweichung/);
@@ -478,16 +478,30 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.q.alle().length, 0, "Kein neuer Artikeljob aus dem Feedstand");
     A.deepEqual(w.forbidden, []);
 
-    // Ohne erledigten kanonischen Job bleibt die Luecke sichtbar.
+    // Ohne erledigten kanonischen Job wird der belegte kanonische Stand
+    // verifiziert neu eingereiht (Fix 06.12.2026) statt den Lauf zu verwerfen.
     w.deps.request = jobsStub(kanonischerJob, () => []);
-    const offen = await w.run();
-    A.equal(offen.abrufErgebnis.art, "teilweise"); A.equal(offen.teilfehler, 1);
+    // Fail-closed, solange der kanonische Stand nicht archiviert lesbar ist.
+    const ohneArchiv = await w.run();
+    A.equal(ohneArchiv.abrufErgebnis.art, "teilweise"); A.equal(ohneArchiv.teilfehler, 1);
     A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 1);
+    // Mit archiviertem kanonischen Stand (Production 06.12.2026: 56 von 56)
+    // wird GENAU dieser Stand eingereiht, nie der Feedstand.
+    w.archiv.set(key(kanonisch), structuredClone(kanonisch));
+    const mitArchiv = await w.run();
+    A.equal(mitArchiv.ok, true); A.equal(mitArchiv.abrufErgebnis.art, "rohfassungen");
+    A.equal(mitArchiv.teilfehler, undefined);
+    const kanonischeJobs = w.q.alle().filter(j => j.payload.artikelFehler === undefined);
+    A.equal(kanonischeJobs.length, 1, "Genau ein verifizierter kanonischer Artikeljob");
+    A.deepEqual(kanonischeJobs[0].payload.quellenstaende, { [feedRow.id]: beleg.kanonischerStand });
+    A.deepEqual(mitArchiv.abrufErgebnis.analyse,
+      [{ rohId: feedRow.id, stand: beleg.kanonischerStand, jobId: kanonischeJobs[0].id }]);
+    A.deepEqual(w.kanonisch.get(feedRow.id), kanonisch);
 
-    // Jede belegte Metadatenabweichung sperrt die Dublette.
+    // Jede inhaltliche oder Herausgeber-Abweichung sperrt die Dublette.
     for (const diff of [{ title: "Anderer Ausschussbericht" }, { summary: "Ein anderer Auszug." },
       { source_id: "dip" }, { source_type: "media" }, { source_name: "Anderer Herausgeber" },
-      { raw: { ...kanonisch.raw, retrievalPathId: "rp-fremd" } }, { published_at: null },
+      { raw: { ...kanonisch.raw, retrievalPathId: "rp-fremd" } },
       { url: "https://example.invalid/anders" }, { canonical_url: "https://example.invalid/" }]) {
       w.kanonisch.set(feedRow.id, { ...kanonisch, ...diff });
       let e; try { await w.native([feedRow.id], { [feedRow.id]: feedStand }); } catch (x) { e = x; }
@@ -496,13 +510,28 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     w.kanonisch.set(feedRow.id, structuredClone(kanonisch));
     for (const diff of [{ raw: { ...feedRow.raw, retrievalPathId: "rp-fremd" } },
       { source_type: "media" }, { source_name: "Ausschuss - amtlicher RSS" },
-      { published_at: "2026-11-13T10:00:00Z" }, { url: "https://example.invalid/anders" },
+      { url: "https://example.invalid/anders" },
       { summary: "Ein anderer Auszug." }]) {
       const variante = { ...feedRow, ...diff }, varianteStand = R.standHash(variante);
       w.archiv.set(key(variante), structuredClone(variante));
       let e; try { await w.native([feedRow.id], { [feedRow.id]: varianteStand }); } catch (x) { e = x; }
       A.equal(S.leseRohdokumentKonfliktBeleg(e)?.aussDublette, false);
     }
+    // Der Standhash ignoriert den Abrufpfad; die Variante mit "rp-fremd" teilt
+    // deshalb den Archivschluessel des Original-Feedstands und ueberschreibt ihn.
+    // Fuer die folgenden Faelle gilt wieder die belegte Fundstelle.
+    w.archiv.set(key(feedRow), structuredClone(feedRow));
+    // Production 06.12.2026: 27 von 56 Fehlern trugen auf BEIDEN Seiten kein
+    // Veroeffentlichungsdatum. Ein beidseitig fehlendes Datum ist kein Widerspruch.
+    w.kanonisch.set(feedRow.id, { ...kanonisch, published_at: null });
+    let ohneDatum; try { await w.native([feedRow.id], { [feedRow.id]: feedStand }); } catch (x) { ohneDatum = x; }
+    A.equal(S.leseRohdokumentKonfliktBeleg(ohneDatum)?.aussDublette, true);
+    w.kanonisch.set(feedRow.id, structuredClone(kanonisch));
+    // Ein bereits vorhandenes, exakt gleiches Feed-Datum bleibt dieselbe Meldung.
+    const datiert = { ...feedRow, published_at: "2026-11-13T10:00:00Z" }, datiertStand = R.standHash(datiert);
+    w.archiv.set(key(datiert), structuredClone(datiert));
+    let mitDatum; try { await w.native([feedRow.id], { [feedRow.id]: datiertStand }); } catch (x) { mitDatum = x; }
+    A.equal(S.leseRohdokumentKonfliktBeleg(mitDatum)?.aussDublette, true);
 
     // Der Feedstand selbst wird nie zum Modelltext.
     const feedJob = { ...P.einzelArtikelAuftrag({ id: feedRow.id, stand: feedStand }),

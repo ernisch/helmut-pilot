@@ -109,6 +109,61 @@ Grün: `morgen-paketnachweis-test` 21/21, `briefing-fenster-checkpoint-test`
 ausdruecklich nicht bewiesen, nicht als PASS gewertet). Unabhaengige
 Diff-Abnahme durch einen Pruefer, der den Diff nicht erstellt hat: APPROVE.
 
+## Zweiter Fixblock 06.12.2026: 56 unversorgte Artikel (`quellenstand-nicht-bestaetigt`)
+
+Rein lesend gegen Production belegt (Abfrage auf `helmut_jobs`, 06.12.2026):
+56 eindeutige Artikel trugen `artikelFehler = quellenstand-nicht-bestaetigt`;
+der gebundene Archivstand war fuer 56/56 lesbar. Verteilung: 28x ohne
+`raw_documents.published_at`, 54x ohne Datum am Archivstand, **27x beidseitig
+ohne Datum**, nur zwei Faelle mit vorhandenem Archivdatum (Abstand -250 s und
+-4:10, also innerhalb 15 min). In den Fehlerfaellen waren die Rollen oft
+vertauscht: die vorhandene Canonical-Zeile war der Ausschuss-Feed, die
+archivierte Fundstelle ein anderer amtlicher Feed (oder umgekehrt). Der
+kanonische Stand war fuer **56/56** Artikel archiviert.
+
+Ursache: die bisherigen Praedikate verlangten einen amtlichen Abrufpfad exakt
+am kanonischen Datensatz (Production: bei 50/56 `rp=null`) und eine einseitig
+positive Feed-Zeit. Beides verwarf belegte Gleichheit als Eingangsfehler.
+
+Fix:
+
+- `quellenstand-bindung.amtlicheFassungsgleichheit` prueft symmetrisch nur
+  Feldgleichheit: gleiche Kennung, gleiche direkte amtliche Adresse, beide
+  `source_type` in `{bundestag, committee}`, beide `source_id` in der belegten
+  amtlichen Familie, je Familie exakter Herausgebername, vorhandener Abrufpfad
+  muss zur eigenen Quelle gehoeren (fehlend ist zulaessig), gleicher Inhalt
+  (beide textlos oder exakt gleicher Titel mit hoechstens dem Suffix
+  ` - Deutscher Bundestag`), Zeit hoechstens 15 min Abstand oder eine Seite
+  ohne Datum. Kein Fuzzy-Matching; der Fundstellen-Stand wird nie Modelltext.
+- `scalable-pipeline`: bei belegter Fassungsgleichheit wird zuerst ein
+  erledigter kanonischer Analysejob gebunden, dann ein offener vertagt; fehlt
+  beides, wird der kanonische Stand **verifiziert** eingereiht (Archivlesung
+  muss exakt einen der belegten Staende liefern). Sonst bleibt alles
+  fail-closed wie bisher.
+- `amtlicherHibFeedstand` akzeptiert die belegte Feed-Zeit auch **vor** der
+  Originalzeit (symmetrische 15-min-Toleranz, Beleg -4:10).
+
+## Sichtbarer Start- und Skip-Beleg (07:10/07:20)
+
+`server.js` schreibt vor jeder Verzweigung `recordProcessRunStart`
+(`status=running`). Ein bewusst ausserhalb des Berliner Fensters liegender
+Termin erhaelt anschliessend eine `blocked`-Quittung mit
+`reason=kein-berliner-ausgabefenster`; die Endquittung nutzt dieselbe `runId`.
+Damit ist kuenftig unterscheidbar, ob ein Termin zugestellt, uebersprungen oder
+hart abgebrochen wurde. `motor-health` zaehlt solche Skip-Zeilen nicht als
+"Slot vorhanden", sonst verdeckte der Nachbartermin einen echten Ausfall.
+
+Der 07:20-Lauf vom 06.12. hinterliess **keine** `process_runs`-Zeile. Ob er
+zugestellt wurde, ist ohne Vercel-Runtime-Logs weiterhin **UNKNOWN**; die neue
+Startzeile macht den naechsten Fall belegbar.
+
+### Tests (lokal ueber `scripts/lokal.js`)
+
+`artikel-versionskonflikt-test` 22/22, `motor-health-test` 69/69,
+`prozesslauf-telemetrie-test` 60/60. `scripts/ci-pruefplan.js` waehlt fuer
+diesen Diff fail-closed `mode=full` (geteilte Kerndateien); die Pflicht-CI
+entscheidet.
+
 ## Restrisiken (bewusst, begrenzt, dokumentiert)
 
 - Der Fenster-Fallback persistiert den `fensterUnbekannt`-Marker nur im Log, nicht
@@ -123,10 +178,13 @@ Diff-Abnahme durch einen Pruefer, der den Diff nicht erstellt hat: APPROVE.
 ## Naechster Schritt
 
 Naechster regulaerer Lauf: 07.12., 07:10 Berlin, mit 07:20 als Wiederholung — der
-**erste** Lauf auf dem korrigierten Code. Danach rein lesend pruefen:
-`process_runs.commit_ref` groesser/gleich `c54c051b`; `morgenlage`- oder
-`morgenlage-fehler`-Quittung fuer den Tag vorhanden (bisher kam keine stille
-Luecke mehr vor); `bilanziere.versorgt`; `lageAnsicht` ohne
-`pendingNarrative`-Shell; Kettenlaenge stabil. Der fachliche Blocker bleibt die
+**erste** Lauf auf dem korrigierten Code (Merge dieses Blocks, Branch
+`codex/morgenversorgung-titelonly-20261206`). Danach rein lesend pruefen:
+`process_runs.commit_ref` entspricht diesem Merge; `morgenlage`- oder
+`morgenlage-fehler`-Quittung fuer den Tag vorhanden; fuer **beide**
+`briefing-morning`-Fenster (07:10 und 07:20) eine Startzeile `running` oder
+eine Skip-Zeile `blocked`; `bilanziere.versorgt`; `lageAnsicht` ohne
+`pendingNarrative`-Shell; Kettenlaenge stabil; `payload.artikelFehler` ohne
+neue `quellenstand-nicht-bestaetigt`-Faelle. Der fachliche Blocker bleibt die
 Quellenabdeckung (Pflicht 23/41) — ohne ausdrueckliche Freigabe keine
 Kapazitaets- oder Kostenerhoehung.
