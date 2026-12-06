@@ -46,7 +46,7 @@ function lage(id) {
     payload: { ...checked, paragraphs: checked.paragraphs, qualitaet: checked.qualitaet, quellen,
       quellenVersion: E.VERSION, quellenHash: E.hashEingabe(quellen), koSetHash: "a".repeat(32) } };
 }
-function state() { return { rows: new Map(), fairness: {}, writes: [], pushes: [], telemetry: [] }; }
+function state() { return { rows: new Map(), fairness: {}, writes: [], pushes: [], telemetry: [], starts: [] }; }
 async function run(profiles = [profile], options = {}) {
   const saved = options.saved || state(); let now = options.nowMs || startMs; const calls = [];
   const st = {
@@ -84,7 +84,7 @@ async function run(profiles = [profile], options = {}) {
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
   const context = vm.createContext({
     require: createRequire(serverPath), Date: Clock, console: { log() {}, warn() {}, error() {} },
-    request: {}, response: {}, url: new URL("http://localhost/api/cron/morning-briefing"),
+    request: {}, response: {}, url: new URL("http://localhost/api/cron/morning-briefing" + (options.query || "")),
     authorizeCron: () => true, handleAsync: (_r, fn) => fn(), storageModul: st,
     briefingFrische: { ...require("../lib/helmut/briefing-frische"), vertragAktiv: () => options.contract !== false }, briefingLauf: L,
     quellenTagesbetrieb: require("../lib/helmut/quellen-tagesbetrieb"),
@@ -112,6 +112,13 @@ async function run(profiles = [profile], options = {}) {
       const auth = { processRuns: [] };
       return S.recordProcessRun(entry, { relationalAktiv: true, readAuth: async () => auth, writeAuth: async () => {},
         insertRelational: async row => { saved.telemetry.push(clone(row)); } });
+    },
+    // Der Startbeleg hat eine eigene Ablage: er darf die Endquittung nicht verdraengen
+    // (die Tests unten pruefen `telemetry[0]` als Abschluss des Laufs).
+    recordProcessRunStart: async entry => {
+      const auth = { processRuns: [] };
+      return S.recordProcessRunStart(entry, { relationalAktiv: true, readAuth: async () => auth, writeAuth: async () => {},
+        insertRelational: async row => { saved.starts.push(clone(row)); } });
     }
   });
   return { response: clean(await script.runInContext(context)), saved, calls, now };
@@ -389,6 +396,32 @@ async function test(name, fn) {
     assert.equal(r.response.versorgung.paketeGespeichert, 0);
     assert.equal(r.saved.writes.filter(s => s === B.SLOT).length, 0);
     assert.equal(r.saved.telemetry[0].status, "failed");
+  });
+  // Betriebsbefund 2026-12-06: der 07:20-Termin hinterliess keine Zeile. Ein hart
+  // abgebrochener Lauf war von einem nie zugestellten Termin nicht unterscheidbar.
+  // Der Startbeleg macht die Zustellung sichtbar, ohne die Endquittung zu ersetzen.
+  await test("Laufstart hinterlaesst einen sichtbaren running-Beleg mit derselben Laufkennung", async () => {
+    const r = await run();
+    assert.equal(r.saved.starts.length, 1);
+    assert.equal(r.saved.starts[0].process, "briefing-morning");
+    assert.equal(r.saved.starts[0].status, "running");
+    assert.equal(r.saved.starts[0].finished_at, null);
+    assert.equal(r.saved.starts[0].run_id, r.saved.telemetry[0].run_id,
+      "Start und Abschluss belegen denselben Lauf");
+  });
+  // Ausserhalb beider Berliner Ausgabefenster wird bewusst uebersprungen — aber
+  // sichtbar: am 06.12. war der Skip sonst ein stilles Nichts.
+  await test("Termin ausserhalb des Ausgabefensters quittiert sichtbar blocked statt zu schweigen", async () => {
+    const r = await run([], { query: "?betrieb=24h" });
+    assert.equal(r.response.uebersprungen, true);
+    assert.equal(r.response.grund, "kein-berliner-ausgabefenster");
+    assert.equal(r.saved.starts.length, 1);
+    assert.equal(r.saved.starts[0].status, "running");
+    assert.equal(r.saved.telemetry.length, 1, "genau eine Quittung, kein stiller Ausfall");
+    assert.equal(r.saved.telemetry[0].status, "blocked");
+    assert.equal(r.saved.telemetry[0].reason, "kein-berliner-ausgabefenster");
+    assert.equal(r.saved.telemetry[0].run_id, r.saved.starts[0].run_id);
+    assert.equal(r.saved.pushes.length, 0);
   });
   console.log(`${passed} PASS, 0 FAIL`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
