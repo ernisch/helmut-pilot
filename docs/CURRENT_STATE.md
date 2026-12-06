@@ -1,4 +1,5 @@
 # CURRENT STATE — Helmut
+**07.12. Quellenabnahme (Replay).** `bundestag` PASS, `bmas`/`bundesregierung` UNKNOWN, 0 Software-FAIL; kein Produktionsnachweis. [Beleg](betrieb/quellenabnahme-cem-ince-20261207.md)
 **07.12. 01:20: Abschluss UNKNOWN (Software gruen).** 2 Fehler behoben; Worker 22:55 UTC `d5599992`, Quellen live (23:00+23:15 ok, 4 neu), DB 121 min stabil, `ready:true`; echtes Morgenpaket offen. Quellen `teilweise`. [Abnahme](betrieb/systemabnahme-20261206.md) · [Morgen](betrieb/morgenversorgung-abbruch-20261206.md)
 **05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage nur am laufenden Berliner Tag (16 statt 732, Altbestand aus, modellfrei, max 2); Vercel nur Rueckweg. CAS-Nachzug wertet unvollstaendige Tagespakete cacheOnly auf (kein Push/KI). Migration freigabepflichtig. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **05.12. Dubletten + 17 Quellenfehler.** F3, Klasse C/E, DIP nur erledigter Kanon-Job; 17=11 Eingang/5 Metadaten/1 Modell, 16 reparierbar/1 offen. [Dubletten](betrieb/artikelversorgung-dubletten-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md)
@@ -344,7 +345,4 @@ PR #1052 auf `76b75e37` gemergt; Mock100 bleibt abgeschlossen. [Abnahme](betrieb
 ## Genau ein naechster Schritt
 **App-Start (06.11.2026):** PR1078/1081/1085 live; HTTP200, Briefing/10 Lagekarten, kein Androidwert. Brave-App haengt im nativen Android-Bild; Geraeteursache offen. [Messungen](betrieb/app-start-performance-20261106.md) · [Mobiler Start 11.11.](betrieb/mobiler-start-20261111.md). Keine weiteren synthetischen Vollversuche oder bezahlten Lasttests.
 
-Historische alte Anweisungen, darunter [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md), sind keine aktuellen Testauftraege. Alle alten Laufbelege,
-STOPs, UNKNOWNs, Grants und Journale bleiben erhalten.
-Vor konkreten Production Aktionen Wirkung, Risiko,
-Kosten, Nachkontrolle und Rueckweg benennen.
+Historische Anweisungen (z. B. [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md)) sind keine aktuellen Auftraege.
