@@ -164,6 +164,36 @@ Startzeile macht den naechsten Fall belegbar.
 diesen Diff fail-closed `mode=full` (geteilte Kerndateien); die Pflicht-CI
 entscheidet.
 
+## Dritter Fixblock 06.12.2026: haengender Mandatsclaim (Wurzel des 07:10/07:20-Ausfalls)
+
+Rein lesender Befund in `helmut_store/main-cron-fairness` (Stand
+`updated_at 06:20:09Z`): `crons["morning-briefing"]["cem-ince"]` stand auf
+`status:"laufend"` mit `letzterVersuchAt 06:20:09.381Z`, `beendetAt:null`,
+`ausgaenge:{cem-ince:"begonnen"}` und `letzteDauerMs:0`. Ein Lauf ist also
+**mitten im Mandat gestorben**, ohne Abschluss-Schreibvorgang. Der offene Claim
+sperrte das Mandat fuer `staleMs` (30 min) und damit den Wiederholungslauf 07:20.
+
+Ursache: `runTenantsFairly` rief `await perTenant(...)` **unbegrenzt**; die
+Fairness-Scheibe war laut Vertrag nur ein Hinweis. Ein haengender Teilschritt
+(Blob/DB/Netz ohne Antwort) lief bis zum Funktionslimit der Instanz, die den
+Prozess toetete — der Claim blieb `laufend`.
+
+Fix (`lib/helmut/cron-fairness.js`): neues `perTenantMitFrist` bindet jedes
+Mandat per `Promise.race` an die **Lauf-Deadline** (abzueglich
+`DEFAULT_ABSCHLUSS_RESERVE_MS = 2 s`). Ein Timeout landet im bestehenden
+`catch` → `finishPatch` schreibt den Claim regulaer als Fehler zu → der
+Wiederholungslauf 07:20 ist frei. Bewusst **nicht** an die Scheibe gebunden:
+das haette legitime Mandate unter ihrer bisherigen Zeit abgeschnitten. Die
+abgebrochene Promise laeuft ohne Fairness-Schreibvorgang aus und kann keinen
+Claim offen halten.
+
+### Tests (lokal ueber `scripts/lokal.js`)
+
+`cron-fairness-test` **291/291 PASS**, darunter neuer Abschnitt "4b) Haengendes
+Mandat: harte Frist schliesst den Claim" (kein erfundener Erfolg, Claim
+`fehlgeschlagen`, Grund `zeitbudget`). `node --check` beider Dateien OK.
+`scripts/ci-pruefplan.js` waehlt fail-closed `mode=full`; Pflicht-CI entscheidet.
+
 ## Restrisiken (bewusst, begrenzt, dokumentiert)
 
 - Der Fenster-Fallback persistiert den `fensterUnbekannt`-Marker nur im Log, nicht
@@ -179,7 +209,7 @@ entscheidet.
 
 Naechster regulaerer Lauf: 07.12., 07:10 Berlin, mit 07:20 als Wiederholung — der
 **erste** Lauf auf dem korrigierten Code (Merge dieses Blocks, Branch
-`codex/morgenversorgung-titelonly-20261206`). Danach rein lesend pruefen:
+`codex/morgenversorgung-haengerfrist-20261206`, Haengerfrist). Danach rein lesend pruefen:
 `process_runs.commit_ref` entspricht diesem Merge; `morgenlage`- oder
 `morgenlage-fehler`-Quittung fuer den Tag vorhanden; fuer **beide**
 `briefing-morning`-Fenster (07:10 und 07:20) eine Startzeile `running` oder
