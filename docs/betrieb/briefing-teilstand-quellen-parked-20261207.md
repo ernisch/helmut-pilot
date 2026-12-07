@@ -35,7 +35,8 @@ der Versorgungsstand folgten dieser Regel für `wartend` noch nicht.
 1. `client.js`: `<details>` entfernt — geprüfte Absätze stehen offen in
    `.ui-briefing-teilstand-inhalt`. Neue Stand-Karten im Lückenzustand
    (`renderHstandStandKarten`, max. 3): Titel, Entscheidungs-Chip, Kurzfassung,
-   „Warum das wichtig ist", „Quelle öffnen · Herausgeber", Veröffentlichungsdatum,
+   „Warum das wichtig ist", „Quelle öffnen · Herausgeber", Datum
+   („Veröffentlicht" nur bei echtem Publikationsdatum, sonst „Abgerufen"),
    Quellenhinweis. Auswahl unverändert streng: nur `decision != "Ignorieren"`
    **und** belegte, direkt öffnende https-Quelle. Keine Tagespriorität erfunden;
    Kicker „Belegter Stand — keine heutige Tagespriorität".
@@ -55,7 +56,9 @@ der Versorgungsstand folgten dieser Regel für `wartend` noch nicht.
 - Echte Kundenansicht mit den real gespeicherten Werten des Pakets
   `bf-cem-ince-mandatsbriefing-2026-12-07` durch die echte
   `renderHelmutStandView()` gerendert: 3 Stand-Karten (FDP 60 „Sofort
-  reagieren"; Lipödem 56; Endometriose 54), je mit Direktquelle und Datum;
+  reagieren", 03.12.2026 12:00 Berlin; Lipödem 56, 25.11.2026; Endometriose
+  54, 26.11.2026), je mit Direktquelle, Herausgeber und Datumszeile; die
+  Zeile darüber nennt „5 belegte relevante Vorgänge mit Quellennachweis";
   der als `Ignorieren` markierte Vorgang erscheint nicht; kein `<details>` im
   Stand-Block; ehrliche „keine heutige Tagespriorität".
 - Kompakter Produktionspfad (Herausgeber als `sourceName`) separat gerendert:

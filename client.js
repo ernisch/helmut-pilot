@@ -7079,7 +7079,11 @@ function hstandStandQuelle(item) {
   const quellen = [item && item.primarySource, ...((item && Array.isArray(item.sources)) ? item.sources : []), item].filter(Boolean);
   for (const q of quellen) {
     const href = sourceHref(q);
-    if (href) return { href, name: hstandText(q.name) || hstandText(q.sourceName) || hstandText(item.sourceName), when: hstandWhen(q.publishedAt || q.retrievedAt) };
+    if (!href) continue;
+    // Nur ein echtes Publikationsdatum heißt „Veröffentlicht“; fehlt es, wird das
+    // Abrufdatum als solches benannt (keine erfundene Veröffentlichung).
+    const published = hstandWhen(q.publishedAt);
+    return { href, name: hstandText(q.name) || hstandText(q.sourceName) || hstandText(item.sourceName), when: published || hstandWhen(q.retrievedAt), whenLabel: published ? "Veröffentlicht" : "Abgerufen" };
   }
   return null;
 }
@@ -7100,7 +7104,7 @@ function renderHstandStandKarten(kandidaten) {
       ${summary ? `<p class="hstand-body">${escapeHtml(uiSieText(summary))}</p>` : ""}
       ${why ? `<p class="hstand-body hstand-stand-why"><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${quelle.name ? ` · ${escapeHtml(quelle.name)}` : ""}</a>` : ""}
-      ${quelle && quelle.when ? `<p class="hstand-stand-meta">Veröffentlicht: ${escapeHtml(quelle.when)}</p>` : ""}
+      ${quelle && quelle.when ? `<p class="hstand-stand-meta">${escapeHtml(quelle.whenLabel || "Abgerufen")}: ${escapeHtml(quelle.when)}</p>` : ""}
       ${quelle ? renderSourceNotice(item, quelle.href) : ""}
     </article>`;
   }).filter(Boolean);
@@ -7155,8 +7159,8 @@ function renderHstandStateCard(state, kind) {
   // direkt darunter. Der Lage-Rueckfall behaelt die alte Titelzeile.
   const standLine = standKandidaten.length
     ? `<p class="hstand-state-lage">${standCount === 1
-      ? "1 belegter relevanter Vorgang ist geprüft und mit Quelle belegt; eine heutige Tagespriorität ist daraus nicht ableitbar."
-      : `${standCount} belegte relevante Vorgänge sind geprüft und mit Quelle belegt; eine heutige Tagespriorität ist daraus nicht ableitbar.`}</p>`
+      ? "1 belegter relevanter Vorgang mit Quellennachweis; eine heutige Tagespriorität ist daraus nicht ableitbar."
+      : `${standCount} belegte relevante Vorgänge mit Quellennachweis; eine heutige Tagespriorität ist daraus nicht ableitbar.`}</p>`
     : standThemen.length
       ? `<p class="hstand-state-lage">In der Lage ${lageCount === 1 ? "steht 1 Thema" : `stehen ${lageCount} Themen`}${standCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
       : "";
