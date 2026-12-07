@@ -1,13 +1,12 @@
 # CURRENT STATE — Helmut
-**07.12. Morgenbriefing-Speicherkette.** Belegte Absturzursache 07:10: DB-Tiefennavigation `payload->vorherigerStand` kopierte je Kettentiefe einen Teilbaum (>100 MB je Abfrage). Jetzt ein begrenzter Zeilenles + In-Memory-Kette, Mandantentrennung unveraendert. Tests gruen (14/14, 24/24, 27/27). [Beleg](betrieb/morgenbriefing-speicherkette-20261207.md)
+**07.12. Morgenbriefing-Speicherkette.** Absturz 07:10 durch DB-Tiefennavigation (>100 MB je Kette); Fix: ein Zeilenles + In-Memory-Kette. Tests gruen. [Beleg](betrieb/morgenbriefing-speicherkette-20261207.md)
 **07.12. 01:20: Abschluss UNKNOWN (Software gruen).** 2 Fehler behoben; Worker 22:55 UTC `d5599992`, Quellen live (23:00+23:15 ok, 4 neu), DB 121 min stabil, `ready:true`; echtes Morgenpaket offen. Quellen `teilweise`. [Abnahme](betrieb/systemabnahme-20261206.md) · [Morgen](betrieb/morgenversorgung-abbruch-20261206.md)
 **05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage nur am laufenden Berliner Tag (16 statt 732, Altbestand aus, modellfrei, max 2); Vercel nur Rueckweg. CAS-Nachzug wertet unvollstaendige Tagespakete cacheOnly auf (kein Push/KI). Migration freigabepflichtig. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **05.12. Dubletten + 17 Quellenfehler.** F3, Klasse C/E, DIP nur erledigter Kanon-Job; 17=11 Eingang/5 Metadaten/1 Modell, 16 reparierbar/1 offen. [Dubletten](betrieb/artikelversorgung-dubletten-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md)
-
 **04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
 **04.12. Pilotabnahme, 21 Quellenluecken.** 101 Aufrufe, 0,857195 USD, `vollstaendig:false`; Kundenausgabe 58 Karten, 0 ohne Quelle (45/57/58 drei Lesepfade). Verkaufsfreigabe mit Teilversorgung, Vollversorgung nicht belegt. [Beleg](betrieb/pilotabnahme-20261204.md) · [Fix](betrieb/quellenkorrektur-ausschuss-dubletten-20261204.md)
 
-**03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle (`inhaltstyp`) laufen nach dem Folgeschluessel-Fix: 20 PDF-Belege und 12 fertige Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105. Zweiter Zeitkonflikt: Cron-Lease 120→300 s; 00:00-Lauf 35 erledigt, 0 Fehler. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
+**03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle laufen: 20 PDF-Belege, 12 Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105; Cron-Lease 120→300 s. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
 
 **03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
 
