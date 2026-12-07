@@ -5653,7 +5653,13 @@ function renderLageViewInhalt() {
   const freshness = lageFreshnessLabel(items);
   const stand = checked || freshness;
   const disruption = lageDisruption(data);
-  return `${header}
+  // Tageswechsel (Auslieferung 08.12.2026): bis das neue Tagespaket steht, bleibt die geprüfte Lage des
+  // Vortags sichtbar, aber ausdrücklich als solche gekennzeichnet; ohne belegten Tag kein Hinweis-Datum.
+  const vortagTag = typeof data.vomVortag?.tag === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.vomVortag.tag) ? data.vomVortag.tag : "";
+  const vortagHinweis = data.vomVortag ? `<p class="ui-lage-vortag" data-ui-lage-vortag>${vortagTag
+    ? `Stand: ${escapeHtml(new Intl.DateTimeFormat("de-DE", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${vortagTag}T12:00:00Z`)))}.`
+    : "Stand: Vortag."} Die Lage für heute folgt, sobald das neue Briefing erstellt ist.</p>` : "";
+  return `${header}${vortagHinweis}
     ${data.demo ? '<p class="ui-preview-label">Beispiel-Lage · Demodaten</p>' : ""}
     ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein geprüfter Absatz ist verfügbar; ein weiterer wurde wegen fehlenden Profilbezugs zurückgehalten.") + '</div>' : ""}
     ${disruption ? `<div data-ui-lage-partial>${renderUiEmpty("Lage nur teilweise verfügbar", `${disruption.sub} Vorhandene Vorgangskarten bleiben sichtbar.`)}</div>` : ""}

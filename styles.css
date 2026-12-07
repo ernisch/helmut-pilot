@@ -10424,3 +10424,6 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
   .app-frame .ui-lage-workspace .ui-row-chevron { align-self: center; color: var(--ui-dim); font-size: 22px; }
   .app-frame .ui-lage-workspace [data-ui-lage-expand], .app-frame .ui-lage-workspace .ui-customer-disclosure > summary { padding-inline: 18px; }
 }
+
+/* Vortagsstand der Lage: ruhiger Hinweis, keine Warnfarbe. */
+.app-frame .ui-lage-vortag { margin: 0 0 16px; color: var(--ui-muted); font: 400 14px/1.5 var(--ui-sans); }
