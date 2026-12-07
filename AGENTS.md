@@ -1,6 +1,6 @@
 # HELMUT AGENT CONTRACT
 
-Stand: 28.11.2026. Diese Datei fuehrt Arbeitsweise, Freigaben und Zusammenarbeit.
+Stand: 07.12.2026. Diese Datei fuehrt Arbeitsweise, Freigaben und Zusammenarbeit.
 Technische Sicherheitsregeln: [CLAUDE.md §4–6](CLAUDE.md).
 Aktueller Betrieb und Belege: [CURRENT_STATE.md](docs/CURRENT_STATE.md).
 Aktueller Quellen Normalbetrieb: [ARCHITECTURE.md](docs/ARCHITECTURE.md) und
@@ -514,6 +514,27 @@ Ergebnis, echte offene Punkte und genau ein naechster Schritt. Freigaben, Thread
 oder Denkstufe nur nennen, wenn daraus eine konkrete Entscheidung folgt. Keine privaten
 Gedankenprotokolle, erfundenen Helfer, Laufzeiten, Prozentwerte oder Production-Erfolge.
 Waerend laengerer Arbeit sinnvolle Zwischenbefunde und echte Blocker sichtbar nennen.
+
+## Kontextschutz und Werkzeugausgaben (verbindlich)
+
+Der Modellkontext ist knapp und teuer; jede Werkzeugausgabe wird vollstaendig
+gelesen. Fuer Datenabfragen und Toolausgaben gelten daher feste Grenzen:
+
+- **Verboten:** `jsonb_pretty(data)`, `SELECT *` auf grossen Tabellen und jede
+  vollstaendige JSON-Speicherabfrage, die einen ganzen Blob in den Kontext zieht.
+- Stattdessen gezielte Spalten, `count(*)`, Aggregation und ein hartes `LIMIT`.
+- **Maximal 20 Ergebniszeilen** und insgesamt **10.000 Zeichen** pro Toolausgabe.
+  Groessere Ergebnisse serverseitig filtern/aggregieren, nicht ausgeben.
+- **Grosse Datenmengen ausschliesslich lokal und ausserhalb des Modellkontexts**
+  verarbeiten (Datei, Stream, Skript); nur das kompakte Ergebnis uebernehmen.
+- Production-Abfragen fuer Nachweise rein lesend (`BEGIN READ ONLY … ROLLBACK`
+  bzw. Nur-Lesen-Verbindung). Keine Schreib-, DDL- oder RPC-Aufrufe ohne
+  dokumentierte Freigabe.
+
+Regelmaessig und vor einem Threadwechsel einen **kompakten Arbeitsstand** sichern
+(Ziel, Stand/Zeitpunkt, Branch/Commit/PR, Production-Belege, offene Punkte,
+naechster Schritt), damit ein neuer Thread ohne Vollkontext fortsetzen kann.
+Details: Abschnitt `Threadwechsel und Übergabesicherung`.
 
 ## Threadwechsel und Übergabesicherung
 

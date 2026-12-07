@@ -1,6 +1,6 @@
 # CLAUDE.md — dauerhafte technische Repository-Regeln
 
-Stand: 28.11.2026. Arbeitsweise, Leseumfang, Agentenzusammenarbeit und Freigaben
+Stand: 07.12.2026. Arbeitsweise, Leseumfang, Agentenzusammenarbeit und Freigaben
 stehen ausschliesslich in [AGENTS.md](AGENTS.md); bei Ueberschneidung gilt `AGENTS.md`.
 Produktprinzipien: [START_HERE.md](docs/START_HERE.md). Aktueller Betrieb und Belege:
 [CURRENT_STATE.md](docs/CURRENT_STATE.md). Quellen Normalbetrieb seit 23.11.2026:
@@ -177,6 +177,15 @@ Gezielte lokale Befehle jeweils mit dem folgenden Schutzstarter verwenden:
   `--bereich <name>` oder `--extended --only <substring>`; Übersicht: `--bereiche`.
 
 ## 7 · Kontext und Dokumentation
+
+**Kontextschutz (verbindlich):** `jsonb_pretty(data)`, `SELECT *` auf großen Tabellen
+und vollständige JSON-Speicherabfragen sind verboten. Stattdessen gezielte Spalten,
+`count(*)`, Aggregation und ein hartes `LIMIT`. Maximal **20 Ergebniszeilen** und
+insgesamt **10.000 Zeichen** pro Werkzeugausgabe. Große Datenmengen ausschließlich
+lokal und außerhalb des Modellkontexts verarbeiten und nur das kompakte Ergebnis
+übernehmen. Production-Nachweise rein lesend (`BEGIN READ ONLY … ROLLBACK`);
+Schreib-, DDL- und RPC-Aufrufe nur mit dokumentierter Freigabe. Regelmäßig und vor
+einem Threadwechsel einen kompakten Arbeitsstand sichern.
 
 Gezielte Suche vor Dateilektuere, grosse Dateien nur abschnittsweise. Bestehende
 Zusammenfassungen/Belege nutzen und nur bei Luecken oder Widerspruch tiefer lesen.
