@@ -51,7 +51,7 @@ karten:42, mitText:42}`.
 | **Briefing** | 42 Karten, **0 ohne Titel**, **0 ohne Primärquelle**. |
 | **Teilbriefing** (`situationalBriefing`) | 4 Einträge, alle mit Titel, URL und Quelle. |
 | **Lage** | 2 Absätze, 12 Quellen, `versorgung.zustand:"offen"`, `vollstaendigeFaktenpruefung:false`. |
-| **Radar (angezeigt)** | `currentRadarState.anzeige` = `stale`, 0 Artikel, 0 Erwähnungen, 3 Dynamiken, Stand 04.12. 07:54Z. |
+| **Radar (angezeigt, gespeicherter Nachweis)** | `currentRadarState.anzeige` = `stale`, 0 Artikel, 0 Erwähnungen, 3 Dynamiken, Stand 04.12. 07:54Z; Live-Pfad ergänzt Eigen-Veröffentlichungen, siehe §5. |
 
 `homeSections`: topTasks 3, needsAttention 1, opportunities 3, risks 2,
 situational 3, partyFaction 3, `governmentPlans 0`, `changedSinceLastVisit 0`.
@@ -63,22 +63,27 @@ neuer Tagesanlass — Stand in der Lage". `pruefung.fehler =
 ["quellenversorgung-unvollstaendig","briefing-ohne-tagesanlass"]` ist der
 **erwartete** Teilstand (`expectedErrors` in `scripts/browser-smoke-test.js`).
 
-## 5 · Radar — bewusst strenge Anzeige (kein Bug)
+## 5 · Radar — Korrektur der Bewertung (07.12.)
 
 - Rohbestand: `fresh`, 48 Artikel, 1 Erwähnung, 5 Dynamiken, `lastUpdated`
   07.12. 09:57Z.
-- Angezeigt (was der Client rendert): `stale`, 0 Artikel, 0 Erwähnungen,
-  3 Dynamiken, Stand 04.12. 07:54Z.
-- Ursache: `radarAnzeige` in `lib/helmut/briefing-bereichsvertrag.js` filtert
-  streng — nur artikelgebundene Treffer, Partei-/Ausschussbezug, belegte
-  Beobachtung (≥2 datierte Quellen), Erwähnung nur bei vollem Profilnamen im
-  verlinkten Artikel. Der Rohbestand dient der Nachvollziehbarkeit, nicht der
-  Kundenanzeige.
-- **Bewertung:** by design, kein Softwarefehler. Bewusste Produktgrenze: der
-  Kunde sieht bewusst weniger, aber nur belegtes Material.
-- **Offener CEO-Punkt:** Anzeige ggf. transparenter machen (z. B. Hinweis
-  „Rohbestand höher, Anzeige nur belegt"). Das wäre eine Produktentscheidung,
-  kein Bugfix.
+- Angezeigt im **gespeicherten Nachweis** (`?tag=…`): `stale`, 0 Artikel,
+  0 Erwähnungen, 3 Dynamiken, Stand 04.12. 07:54Z.
+- **Partei ist korrekt:** `mandate_profiles` `cem-ince` = Die Linke/Die Linke;
+  `decisions` matchen `type: partei` ausschließlich „Die Linke“ (0 SPD/CDU/AfD).
+- **Eigene Veröffentlichungen erscheinen im Live-Pfad:** Die Kunden-UI liest
+  `/api/briefing/latest`; dieser Pfad ergänzt über
+  `radar-veroeffentlichungen.ergaenze(...)` bis zu 3 eigene Originalmeldungen je
+  Reiter. Production-Beleg: 8 `linksfraktion`/dielinkebt.de-Dokumente
+  (30.11.–02.12., `direct`) im 7-Tage-Fenster; gezielter Test 14/14 PASS.
+- **Ursache der früheren „0“:** Die Abnahme maß den gespeicherten Nachweis
+  (`?tag=…`, bewusst ohne Live-Ergänzung). Im Stand gilt `anzeige.party = 0`,
+  Rohbestand `party = 1`; der eine Treffer (29.11.) ist heute älter als 7 Tage.
+- **Bewertung korrigiert:** „by design, kein Bug“ war auf den gespeicherten
+  Nachweis bezogen richtig, als Aussage über die Kundenansicht aber falsch. Es
+  liegt **kein Softwarefehler** vor: Partei korrekt, Eigen-Veröffentlichungen im
+  Live-Pfad sichtbar, gespeicherter Nachweis zeigt sie nicht.
+- **Beleg:** [Nachprüfung](radar-partei-und-warteschlange-20261207.md).
 
 ## 6 · Quellenversorgung (letzte ~6 h)
 
@@ -111,11 +116,15 @@ neuer Tagesanlass — Stand in der Lage". `pruefung.fehler =
 - Alle vier Kundenausgaben vorhanden, sauber, quellenbelegt.
 - DB stabil, Ressourcen unauffällig, keine bezahlten Aufrufe.
 - **Kein bekannter verkaufsrelevanter Softwarefehler** aus diesem Lauf.
+- **Nachprüfung 07.12.:** Parteizugehörigkeit korrekt (Die Linke), eigene
+  Veröffentlichungen im Live-Pfad sichtbar; kein Codefix. Beleg:
+  [Nachprüfung](radar-partei-und-warteschlange-20261207.md).
 
 ## 9 · Offene CEO-Entscheidungen
 
 1. **Kommunikationsriegel produktiv aktiv** (`kommunikationGesperrt:true`) →
    Kunde erhält keinen Push/Benachrichtigung. Aufhebung ist GO-pflichtig
    (geschützte Production-Aktion).
-2. **Radar-Anzeige bewusst streng**: Rohbestand höher als Anzeige. Ob das
-   sichtbar erklärt werden soll, ist eine Produktentscheidung.
+2. **Nachweis vs. Kundenansicht:** Der gespeicherte `tag`-Nachweis zeigt den
+   Radar ohne Live-Ergänzung, der Kundenpfad mit. Künftig für Abnahmen
+   `/api/briefing/latest` messen oder den Unterschied ausweisen.
