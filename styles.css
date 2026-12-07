@@ -7634,6 +7634,15 @@ body:has(.lage2) {
 
 /* Aktueller Vorgang */
 .hstand-primary-title { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: var(--text); line-height: 1.32; }
+/* Belegter Stand im Lückenzustand: geprüfte Vorgänge direkt sichtbar */
+.hstand-stand-list { display: flex; flex-direction: column; }
+.hstand-stand-item { display: flex; flex-direction: column; gap: 7px; padding: 14px 0; border-top: 1px solid color-mix(in srgb, var(--line) 76%, transparent); }
+.hstand-stand-item:first-child { border-top: 0; padding-top: 2px; }
+.hstand-stand-item:last-child { padding-bottom: 2px; }
+.hstand-stand-why { font-size: 13.5px; line-height: 1.5; }
+.hstand-stand-why-label { display: block; margin-bottom: 2px; font: 500 11px/1.6 var(--ui-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--ui-label); }
+.hstand-stand-meta { margin: 0; font-size: 12.5px; color: color-mix(in srgb, var(--text) 62%, transparent); }
+.ui-page .hstand-card .hstand-stand-why { font: 400 15px/1.55 var(--ui-sans); color: color-mix(in srgb, var(--ui-muted) 90%, transparent); }
 .hstand-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 3px 0 0; padding-top: 11px; border-top: 1px solid var(--hairline); }
 .hstand-metric { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hstand-metric dt { font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted-2); }
