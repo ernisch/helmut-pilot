@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**07.12. Morgenbriefing.** Absturz 07:10 DB-Tiefennavigation; Fix: ein Zeilenles + In-Memory-Kette. Teilbriefing bleibt ohne Quittung sichtbar. [Beleg](betrieb/morgenbriefing-speicherkette-20261207.md) · [Teilstand](betrieb/briefing-teilstand-ungebunden-20261207.md)
+**07.12. Manueller Morgenlauf + Produktabnahme.** Ein Lauf cem-ince 12:26 (`partial`, #1542/#1543), 0 bezahlte Aufrufe; Briefing 42 Karten 0 ohne Quelle, Teilbriefing 4/4, Lage 12 Quellen; Radar bewusst streng; **0 verkaufsrelevante SW-Fehler.** [Beleg](betrieb/morgenbriefing-manual-20261207.md) · [Absturzfix](betrieb/morgenbriefing-speicherkette-20261207.md)
 **07.12. 01:20: Abschluss UNKNOWN (Software gruen).** 2 Fehler behoben; Worker 22:55 UTC `d5599992`, Quellen live (23:00+23:15 ok, 4 neu), DB 121 min stabil, `ready:true`; echtes Morgenpaket offen. Quellen `teilweise`. [Abnahme](betrieb/systemabnahme-20261206.md) · [Morgen](betrieb/morgenversorgung-abbruch-20261206.md)
 **05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage nur am laufenden Berliner Tag (16 statt 732, Altbestand aus, modellfrei, max 2); Vercel nur Rueckweg. CAS-Nachzug wertet unvollstaendige Tagespakete cacheOnly auf (kein Push/KI). Migration freigabepflichtig. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **05.12. Dubletten + 17 Quellenfehler.** F3, Klasse C/E, DIP nur erledigter Kanon-Job; 17=11 Eingang/5 Metadaten/1 Modell, 16 reparierbar/1 offen. [Dubletten](betrieb/artikelversorgung-dubletten-20261205.md) · [F3](betrieb/verkaufsblocker-status-20261205.md)
@@ -12,7 +12,7 @@
 
 **02.12. Quellen-Diagnose, F9-Fix, F3-Migration.** Artikel-Identitaet haengt nicht mehr am Abrufweg (171/Tag); Fehleranzeige trennt gewollte Abschluesse nach Migrationseinsatz. Offen: F6, F7, F10. [Beleg](betrieb/quellen-diagnose-20261202.md)
 
-**01.12. Briefing nur auf Text.** 24 Ausschuss-Feeds, CDU/SPD/FDP, DIP-PDF bis 40 MB (5/9 404). Briefing/Lage filtern Titel-only (Radar behaelt, Fallback <8). Gate 74/74 Text, 0 ohne Quelle. Geliefert≠vollstaendig getrennt; Lueckenzustand: Chip "Stand unvollstaendig", Stand + Lage-Themen; neueste Fassung + Vorgangsbildung repariert. [Beleg](betrieb/briefing-nur-text-20261201.md) · [DIP](betrieb/dip-volltext-20261130.md)
+**01.12. Briefing nur auf Text.** 24 Ausschuss-Feeds, CDU/SPD/FDP, DIP-PDF bis 40 MB. Briefing/Lage filtern Titel-only (Radar behaelt, Fallback <8); Gate 74/74 Text, 0 ohne Quelle; Lueckenzustand-Chip, neueste Fassung + Vorgangsbildung repariert. [Beleg](betrieb/briefing-nur-text-20261201.md) · [DIP](betrieb/dip-volltext-20261130.md)
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
 
