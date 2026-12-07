@@ -424,7 +424,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
               const results = [
                 absent(() => { briefing.vorlaeufigerBriefingstand = null; }),
                 absent(() => { briefing.paketStatus.quittungGebunden = false; }),
-                absent(() => { briefing.vorlaeufigerBriefingstand.abschluss = "offen"; }),
+                absent(() => { briefing.vorlaeufigerBriefingstand.quittungGebunden = false; }),
+                absent(() => { briefing.vorlaeufigerBriefingstand.quittungGebunden = "offen"; }),
                 absent(() => { briefing.vorlaeufigerBriefingstand.paketErzeugtAm = "ungueltig"; }),
                 absent(() => { briefing.vorlaeufigerBriefingstand.tag = "2026-09-12"; }),
                 absent(() => { briefing.vorlaeufigerBriefingstand.tag = briefing.paketStatus.tag = "2026-09-12";
@@ -528,6 +529,40 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             check(`${label}: Briefing zeigt keine Nebenprioritaeten mehr (die Lage fuehrt sie)`,
               await page.locator(".hstand-rel").count() === 0);
             assert.deepEqual(pageErrors, []); assert.deepEqual(apiErrors, []); assert.deepEqual(unexpected, []);
+          }
+          // Fehlt die Tagesquittung ganz, bleibt der geprueft gebundene Teilstand
+          // sichtbar, aber ausdruecklich als ungebunden. Reale Kundenansicht pruefen.
+          const tagesQuittung = rows.get(L.laufId(profile.id, day));
+          try {
+            assert(tagesQuittung, "Teilbriefingfall braucht die synthetische Tagesquittung");
+            rows.delete(L.laufId(profile.id, day));
+            pageErrors.length = 0; apiErrors.length = 0; methods.length = 0;
+            const ohneQuittungAntwort = page.waitForResponse(r => new URL(r.url()).pathname === "/api/app/start");
+            await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
+            const antwort = await ohneQuittungAntwort, startOhne = await antwort.json();
+            assert.equal(antwort.status(), 200); assert.equal(startOhne.profile?.id, profile.id);
+            const bo = startOhne.briefing;
+            assert.equal(bo.vorlaeufigerBriefingstand.quittungGebunden, false);
+            assert.equal(bo.paketStatus.quittungGebunden, false);
+            assert.equal(bo.vorlaeufigerBriefingstand.tag, day);
+            assert.equal(bo.vorlaeufigerBriefingstand.absaetze.length, text.payload.paragraphs.length);
+            assert.notEqual(bo.paketStatus.vollstaendig, true);
+            await page.waitForFunction(() => window.__helmutClientLoaded === true && !document.body.classList.contains("is-loading"));
+            await page.locator(`${isMobile ? ".mobile-dock" : ".nav-list"} [data-view="helmut"]`).click();
+            const karte = page.locator("[data-ui-briefing-teilstand]"); await karte.waitFor({ state: "visible" });
+            assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), 0, "Absaetze starten eingeklappt");
+            await karte.getByText("Geprüfte Einordnungen aus der Lage ansehen", { exact: true }).click();
+            assert.deepEqual(await karte.locator("[data-ui-briefing-absatz]").allTextContents(), text.payload.paragraphs.map(p => p.text));
+            check(`${label}: Geprüfter Teilstand bleibt ohne Tagesquittung sichtbar und ausdrücklich ungebunden`,
+              (await karte.innerText()).includes("keine Quittung vor")
+              && await page.locator(".ui-briefing-status .hstand-status").innerText() === "Vorläufiger Stand"
+              && (await page.locator(".ui-briefing-status .hstand-meta-line").innerText()).includes("Teilfassung erstellt:")
+              && await page.locator('.hstand-state-card[data-empty-kind="gap"]').count() === 1
+              && await page.locator(".ui-briefing-hero").count() === 0);
+            assert.deepEqual(pageErrors, []); assert.deepEqual(apiErrors, []); assert.deepEqual(unexpected, []);
+            assert(methods.every(method => method === "GET"));
+          } finally {
+            if (tagesQuittung) rows.set(L.laufId(profile.id, day), tagesQuittung);
           }
           continue; // Nur neue Teilbriefingfaelle; keine historischen Browsergruppen.
         }

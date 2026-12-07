@@ -1,11 +1,39 @@
 "use strict";
 // Neue rein lesende Teilbriefingfaelle. Vorhandene erfundene Quellen und echte
 // Paket-/Quittungs-/Policy-/Textpruefung; keine Modelle, DB oder Altsuiten.
-const A=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),B=require("../lib/helmut/briefing-speicher"),
+const A=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),B=require("../lib/helmut/briefing-speicher"),
   D=require("../lib/helmut/tagespaket-auslieferung"),L=require("../lib/helmut/briefing-lauf"),
   P=require("../lib/helmut/publication-eligibility"),S=require("../lib/helmut/storage"),
   AI=require("../lib/helmut/ai"),F=require("./fixtures/profilhash-integration");
 if(process.argv.length!==2)throw Error("Unbekannte Testauswahl");
+// Echte Kundenansicht: client.js-Renderer ohne Browser/Netz laden (Muster der bestehenden UI-Tests).
+function loadTeilstandClient(jetztMs){
+  // Feste Uhr im Renderer: die Kundenansicht prueft "heute" gegen den echten Kalender.
+  class TestDate extends Date{constructor(...args){super(...(args.length?args:[jetztMs]));}static now(){return jetztMs;}}
+  const noop=()=>{},node=()=>({classList:{toggle:noop,add:noop,remove:noop,contains:()=>false},style:{},dataset:{},
+    addEventListener:noop,removeEventListener:noop,querySelector:()=>null,querySelectorAll:()=>[],appendChild:noop,
+    setAttribute:noop,getAttribute:()=>null,removeAttribute:noop,focus:noop,blur:noop,click:noop,closest:()=>null,
+    contains:()=>false,insertAdjacentHTML:noop,scrollIntoView:noop,getBoundingClientRect:()=>({top:0,left:0}),
+    innerHTML:"",textContent:"",value:"",offsetParent:null});
+  const store={getItem:()=>null,setItem:noop,removeItem:noop,clear:noop};
+  const context={console,Intl,Date:TestDate,URL,URLSearchParams,setTimeout:()=>0,clearTimeout:noop,setInterval:()=>0,
+    clearInterval:noop,requestAnimationFrame:()=>0,cancelAnimationFrame:noop,
+    document:{querySelector:node,querySelectorAll:()=>[],getElementById:node,createElement:node,
+      createDocumentFragment:node,body:node(),documentElement:node(),addEventListener:noop,removeEventListener:noop,
+      cookie:"",visibilityState:"visible",hidden:false},
+    navigator:{userAgent:"offline-ui",language:"de-DE",onLine:true,sendBeacon:noop},localStorage:store,sessionStorage:store,
+    location:{search:"",href:"http://localhost/",pathname:"/",hash:"",origin:"http://localhost"},
+    matchMedia:()=>({matches:false,addEventListener:noop,removeEventListener:noop}),
+    fetch:()=>{throw Error("Kein Netz im Render-Test");},getComputedStyle:()=>({getPropertyValue:()=>""}),
+    performance:{now:()=>0},addEventListener:noop,removeEventListener:noop,scrollTo:noop};
+  context.window=context;context.self=context;context.globalThis=context;
+  let code=fs.readFileSync(path.join(__dirname,"..","client.js"),"utf8");
+  code=code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m,"");
+  code+=`\n;globalThis.__teilstandUi={set({briefing:b,profile:p,activePoliticianId:id}){briefing=b;profile=p;activePoliticianId=id;},
+    absaetze:state=>briefingTeilstandAbsaetze(state),render:state=>renderBriefingTeilstand(state)};`;
+  vm.runInNewContext(code,context,{filename:"client.js"});
+  return context.__teilstandUi;
+}
 const {profile,day,now}=F,clone=structuredClone,oldPolicy=process.env[P.ENV],oldBlock=process.env.HELMUT_SOURCE_BLOCKLIST;
 const originals=[S,AI].map(m=>[m,{...m}]),forbidden=[];
 const fail=name=>()=>{forbidden.push(name);throw Error("Verboten: "+name);};
@@ -63,7 +91,8 @@ function folgepaket(f,tiefe=1){
 async function main(){
   await test("Gebundener aktueller GAP erhaelt nur Referenzen auf vollstaendig gepruefte Absatzausgabe",async()=>{
     const f=await fixture(),before=JSON.stringify([...f.rows]),out=(await f.read()).briefing,m=out.vorlaeufigerBriefingstand;
-    A.deepEqual(Object.keys(m).sort(),["absaetze","paketErzeugtAm","quellenversorgung","tag","tagesprioritaet","version","zustand"].sort());
+    A.deepEqual(Object.keys(m).sort(),["absaetze","paketErzeugtAm","quellenversorgung","quittungGebunden","tag","tagesprioritaet","version","zustand"].sort());
+    A.equal(m.quittungGebunden,true);
     A.equal(m.tag,day);A.equal(m.paketErzeugtAm,f.row.generated_at);A.equal(m.quellenversorgung,"offen");
     A.equal(m.tagesprioritaet,"offen");A.equal(m.absaetze.length,2);
     for(const [i,p] of out.lageBriefing.paragraphs.entries())A.deepEqual(m.absaetze[i],
@@ -107,8 +136,9 @@ async function main(){
     const deep=await fixture();folgepaket(deep,33);A.equal((await deep.read()).briefing.available,false);
   });
   await test("Auch ein Folgepaket akzeptiert keine fehlende manipulierte fehlerhafte oder fremde Quittung",async()=>{
-    for(const change of [f=>f.rows.delete(L.laufId(profile.id,day)),
-      f=>{f.rows.get(L.laufId(profile.id,day)).payload.ausgabeBeleg.briefingHash="f".repeat(64);},
+    const ohne=await fixture();folgepaket(ohne);ohne.rows.delete(L.laufId(profile.id,day));
+    A.equal((await ohne.read()).briefing.vorlaeufigerBriefingstand.quittungGebunden,false);
+    for(const change of [f=>{f.rows.get(L.laufId(profile.id,day)).payload.ausgabeBeleg.briefingHash="f".repeat(64);},
       f=>{f.rows.get(L.laufId(profile.id,day)).payload.status=L.STATUS_FEHLER;},
       f=>{f.rows.get(L.laufId(profile.id,day)).payload.tenantId="fremd";},
       f=>{f.rows.get(L.laufId(profile.id,day)).payload.vertragVersion=999;},
@@ -116,12 +146,47 @@ async function main(){
       const f=await fixture();folgepaket(f);change(f);A.ok(!(await f.read()).briefing.vorlaeufigerBriefingstand);
     }
   });
-  await test("Fehlende manipulierte oder unlesbare Quittung erzeugt keinen Teilbriefinghinweis",async()=>{
-    for(const change of [f=>f.rows.delete(L.laufId(profile.id,day)),
-      f=>{f.rows.get(L.laufId(profile.id,day)).payload.ausgabeBeleg.briefingHash="f".repeat(64);},
+  await test("Fehlende manipulierte oder unlesbare Quittung erzeugt keinen gebundenen Teilbriefinghinweis",async()=>{
+    // Ohne Tagesquittung bleibt nur der AUSDRUECKLICH ungebundene, gepruefte Teilstand.
+    const ohne=await fixture();ohne.rows.delete(L.laufId(profile.id,day));
+    const ungebunden=(await ohne.read()).briefing;
+    A.equal(ungebunden.vorlaeufigerBriefingstand.quittungGebunden,false);
+    A.equal(ungebunden.paketStatus.quittungGebunden,false);
+    for(const change of [f=>{f.rows.get(L.laufId(profile.id,day)).payload.ausgabeBeleg.briefingHash="f".repeat(64);},
       f=>{const read=f.storage.getRenderedBriefingV3;f.storage.getRenderedBriefingV3=(id,slot,date)=>{
         if(slot===L.SLOT_ERFOLG)throw Error("Quittung unbekannt");return read(id,slot,date);};}]){
       const f=await fixture();change(f);A.ok(!(await f.read()).briefing.vorlaeufigerBriefingstand);
+    }
+  });
+  await test("Ungebundener Teilstand zeigt nur gepruefte Absaetze und bleibt in Kundenansicht als ungebunden erkennbar",async()=>{
+    const f=await fixture();
+    f.rows.delete(L.laufId(profile.id,day));
+    const ohneQuittung=await f.read(),b=ohneQuittung.briefing;
+    A.equal(b.vorlaeufigerBriefingstand.quittungGebunden,false);
+    A.equal(b.vorlaeufigerBriefingstand.absaetze.length,b.lageBriefing.paragraphs.length);
+    A.equal(b.vorlaeufigerBriefingstand.absaetze.length,2);
+    const decorated=require("../server").__decorateBriefingFreshness(b,ohneQuittung.frischeKontext);
+    A.equal(decorated.currentHelmutState.status,"empty");
+    A.notEqual(decorated.currentHelmutState.staleState,true);
+    A.equal(decorated.currentHelmutState.frischeVertrag.aktuell,false);
+    A.match(decorated.currentHelmutState.frischeVertrag.grundText,/keine Quittung belegt/);
+    const ui=loadTeilstandClient(now.getTime());
+    ui.set({briefing:decorated,profile,activePoliticianId:profile.id});
+    const absaetze=ui.absaetze(decorated.currentHelmutState);
+    A.equal(absaetze.length,2,"Kundenansicht muss die geprueften Absaetze zeigen");
+    const html=ui.render(decorated.currentHelmutState);
+    A.match(html,/Vorläufiger Briefingstand/);
+    A.match(html,/keine Quittung vor/);
+    A.ok(absaetze.every(p=>html.includes(p.text)));
+    // Fail-closed: ohne gueltige Absatz-/Quellenbindung erscheint nichts.
+    for(const change of [f2=>{f2.row.payload.lage.paragraphs[0].quellen_ids=["nicht-belegt"];f2.rebind();},
+      f2=>{f2.row.payload.lage.paragraphs[0].text="";f2.rebind();}]){
+      const n=await fixture();n.rows.delete(L.laufId(profile.id,day));change(n);
+      const nn=await n.read(),nb=nn.briefing;
+      if(!nb.vorlaeufigerBriefingstand) continue;
+      const nd=require("../server").__decorateBriefingFreshness(nb,nn.frischeKontext);
+      ui.set({briefing:nd,profile,activePoliticianId:profile.id});
+      A.equal(ui.absaetze(nd.currentHelmutState).length,0,"ungueltige Bindung darf nichts zeigen");
     }
   });
   await test("Unbelegte Primarymarkierung heilt keinen Auftrag; Ruhelage Fehler und unbekannte Versorgung bleiben gesperrt",async()=>{
@@ -181,7 +246,7 @@ async function main(){
       A.equal(calls.length,suffix?0:1);A.equal(result,suffix?"explizite-auswahl":value);
     }
   });
-  A.equal(count,10);A.deepEqual(forbidden,[]);console.log(`${count}/${count} neue Teilbriefinggruppen bestanden; keine Alttests Modelle oder DBwrites.`);
+  A.equal(count,11);A.deepEqual(forbidden,[]);console.log(`${count}/${count} neue Teilbriefinggruppen bestanden; keine Alttests Modelle oder DBwrites.`);
 }
 main().catch(e=>{console.error(e.stack||e);process.exitCode=1;}).finally(()=>{
   for(const [m,old] of originals)Object.assign(m,old);
