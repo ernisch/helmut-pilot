@@ -7171,6 +7171,7 @@ function renderHstandStateCard(state, kind) {
     <section class="hstand hstand--state" aria-label="Briefing">
       ${renderHstandHeader(state)}
       ${!isError ? renderBriefingTeilstand(state) : ""}
+      ${renderHstandStandKarten(standKarten)}
       <div class="hstand-state-card${isError ? " hstand-state-card--error" : ""}${quiet ? " hstand-state-card--quiet" : ""}"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
         <span class="hstand-state-mark" aria-hidden="true">${isError ? "!" : "H"}</span>
         <p class="hstand-state-title">${escapeHtml(uiSieText(quiet ? "Keine neue Tagespriorität" : title))}</p>
@@ -7178,7 +7179,6 @@ function renderHstandStateCard(state, kind) {
         ${quiet && sub ? `<details class="ui-source-evidence"><summary>Hinweis zum vorhandenen Stand</summary><p>${escapeHtml(uiSieText(sub))}</p></details>` : ""}
         ${standLine}${lageLine}${lageButton}
       </div>
-      ${renderHstandStandKarten(standKarten)}
     </section>`;
 }
 

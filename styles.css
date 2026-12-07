@@ -10355,3 +10355,23 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 :root[data-theme="light"] .mobile-dock button.active span { color: var(--text) !important; }
 :root[data-theme="light"] .mobile-dock button.active span { background: transparent !important; border-color: transparent !important; }
 :root[data-theme="light"] .mobile-dock button.active svg, :root[data-theme="light"] .mobile-dock button.active .ui-icon { color: var(--text) !important; }
+
+/* Lückenzustand: belegte Vorgänge zuerst, die Hinweiskarte danach ruhig und klein (07.12.2026). */
+.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] { background: transparent; padding: 20px 0 0; margin-top: 8px; border-top: 1px solid var(--hairline); border-radius: 0; }
+.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] .hstand-state-title { font: 500 16px/1.4 var(--ap-sans); letter-spacing: 0; color: var(--ui-text); }
+.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] .hstand-state-sub { margin-top: 4px; font: 400 14px/1.5 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] .hstand-state-lage { margin-top: 10px; font: 400 14px/1.5 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] .compact-button { margin-top: 12px; min-height: 0; width: auto; padding: 0; border: 0; background: transparent; color: var(--ui-text); font: 500 15px/1.4 var(--ap-sans); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ui-dim); }
+
+/* Belegter Stand (Lückenzustand): offene Liste statt Karte, ruhige Beschriftung. */
+.app-frame.view-helmut .hstand-stand { background: transparent; padding: 8px 0 0; }
+.app-frame.view-helmut .hstand-stand .hstand-kicker { font: 500 13px/1.4 var(--ap-sans); letter-spacing: 0; text-transform: none; color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-stand-list { display: flex; flex-direction: column; }
+.app-frame.view-helmut .hstand-stand-item { padding: 18px 0; border-top: 1px solid var(--hairline); }
+.app-frame.view-helmut .hstand-stand-item .hstand-primary-title { font: 600 19px/1.3 var(--ap-sans); letter-spacing: -.015em; }
+.app-frame.view-helmut .hstand-stand-why-label { display: block; margin-bottom: 2px; font: 500 13px/1.4 var(--ap-sans); letter-spacing: 0; text-transform: none; color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-stand-item .hstand-body { color: var(--ui-muted); font: 400 15px/1.5 var(--ap-sans); }
+.app-frame.view-helmut .hstand-quelle-link { font: 400 14px/1.4 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .hstand-stand-meta { font: 400 12.5px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-stand, .app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] { max-width: 720px; }
+.app-frame.view-helmut .hstand-stand .hstand-quelle-link { display: inline-block; width: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--ui-text) 25%, transparent); }
