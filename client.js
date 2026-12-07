@@ -7053,21 +7053,18 @@ function renderBriefingTeilstand(state) {
   const paragraphs = briefingTeilstandAbsaetze(state);
   if (!paragraphs.length) return "";
   // 07.12.2026: Die geprüften Einordnungen stehen offen im Briefing; seit dem Design-Review
-  // bleibt der erste Absatz offen und weitere liegen unter „Weitere Einordnungen“. Die Bindung
+  // bleibt der erste Absatz offen; Hinweise und weitere Einordnungen liegen unter „Mehr“. Die Bindung
   // (briefingTeilstandAbsaetze) bleibt unverändert streng.
+  const absatz = p => `<article><p data-ui-briefing-absatz>${escapeHtml(p.text)}</p>
+        <div class="vsheet-sources">${p.sources.map(vsheetSourceRow).join("")}</div></article>`;
+  const hinweise = `<p class="ui-evidence-note">Die Quellenversorgung ist noch unvollständig. Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt. Die folgenden Einordnungen sind geprüft und belegt; sie sind keine Tagespriorität.</p>
+    ${briefing.vorlaeufigerBriefingstand.quittungGebunden === true ? "" : '<p class="ui-evidence-note">Für den heutigen Morgenlauf liegt noch keine Quittung vor. Gezeigt werden ausschließlich geprüfte Einordnungen aus dem gespeicherten Tagespaket.</p>'}`;
+  // Ruhige Ansicht: erster geprüfter Absatz mit Quelle; Hinweise und weitere Einordnungen
+  // liegen unter EINEM „Mehr“. Nichts entfällt; der Status „Vorläufiger Stand“ steht im Kopf.
   return `<section class="ui-lage-einordnung" data-ui-briefing-teilstand aria-label="Vorläufiger Briefingstand">
     <h2>Vorläufiger Briefingstand</h2>
-    <p class="ui-evidence-note">Die Quellenversorgung ist noch unvollständig. Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt. Die folgenden Einordnungen sind geprüft und belegt; sie sind keine Tagespriorität.</p>
-    ${briefing.vorlaeufigerBriefingstand.quittungGebunden === true ? "" : '<p class="ui-evidence-note">Für den heutigen Morgenlauf liegt noch keine Quittung vor. Gezeigt werden ausschließlich geprüfte Einordnungen aus dem gespeicherten Tagespaket.</p>'}
-    <div class="ui-briefing-teilstand-inhalt">
-      ${(() => {
-        const absatz = p => `<article><p data-ui-briefing-absatz>${escapeHtml(p.text)}</p>
-        <div class="vsheet-sources">${p.sources.map(vsheetSourceRow).join("")}</div></article>`;
-        // Der erste geprüfte Absatz steht offen; weitere liegen unter einem schlichten Aufklapper (nichts entfällt).
-        return paragraphs.length < 2 ? paragraphs.map(absatz).join("")
-          : `${absatz(paragraphs[0])}<details class="ui-teilstand-mehr"><summary>Weitere Einordnungen (${paragraphs.length - 1})</summary>${paragraphs.slice(1).map(absatz).join("")}</details>`;
-      })()}
-    </div>
+    <div class="ui-briefing-teilstand-inhalt">${absatz(paragraphs[0])}</div>
+    <details class="ui-teilstand-mehr"><summary>Mehr</summary>${hinweise}${paragraphs.slice(1).map(absatz).join("")}</details>
   </section>`;
 }
 

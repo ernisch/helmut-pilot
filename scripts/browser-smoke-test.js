@@ -402,7 +402,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const card = page.locator("[data-ui-briefing-teilstand]"); await card.waitFor({ state: "visible" });
           // 07.12.2026: Die geprüften Einordnungen stehen offen im Briefing, nicht
           // mehr hinter einem aufklappbaren Element verborgen.
-          assert.equal(await card.locator("[data-ui-briefing-absatz]:visible").count(), Math.min(1, text.payload.paragraphs.length));
+          assert.equal(await card.locator("[data-ui-briefing-absatz]:visible").count(), 1);
           await card.evaluate(el => el.querySelectorAll(".ui-teilstand-mehr").forEach(d => { d.open = true; }));
           assert.equal(await card.locator("[data-ui-briefing-absatz]:visible").count(), text.payload.paragraphs.length);
           assert.deepEqual(await card.locator("[data-ui-briefing-absatz]").allTextContents(), text.payload.paragraphs.map(p => p.text));
@@ -412,7 +412,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             const date = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric" }).format(new Date(q.publishedAt));
             assert((await article.innerText()).includes(date));
           }
-          check(`${label}: Teilstatus steht sofort fest, geprüfte Lageabsätze mit Quelldaten öffnen auf Wunsch`,
+          // Seit 07.12.2026 (Design): Hinweise liegen hinter „Mehr“; der Status „Vorläufiger Stand“ steht im Kopf.
+          check(`${label}: Teilstatus steht fest, Hinweise und weitere Lageabsätze mit Quelldaten öffnen auf Wunsch`,
             (await card.innerText()).includes("Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt.")
             && await card.getByText("Der Abschluss des neueren Tagespakets ist noch offen.").count() === 0
             && await page.locator(".ui-briefing-status .hstand-status").innerText() === "Vorläufiger Stand"
@@ -553,7 +554,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             await page.waitForFunction(() => window.__helmutClientLoaded === true && !document.body.classList.contains("is-loading"));
             await page.locator(`${isMobile ? ".mobile-dock" : ".nav-list"} [data-view="helmut"]`).click();
             const karte = page.locator("[data-ui-briefing-teilstand]"); await karte.waitFor({ state: "visible" });
-            assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), Math.min(1, text.payload.paragraphs.length), "erster Absatz steht offen");
+            assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), 1, "erster Absatz steht offen");
             await karte.evaluate(el => el.querySelectorAll(".ui-teilstand-mehr").forEach(d => { d.open = true; }));
             assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), text.payload.paragraphs.length, "weitere Absaetze nach Aufklappen sichtbar");
             assert.deepEqual(await karte.locator("[data-ui-briefing-absatz]").allTextContents(), text.payload.paragraphs.map(p => p.text));
