@@ -10384,3 +10384,43 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 .app-frame.view-helmut .hstand-stand-details > summary .hstand-primary-title { margin: 0; }
 .app-frame.view-helmut .hstand-stand-details[open] > summary { margin-bottom: 12px; }
 .app-frame.view-helmut .hstand-stand-details > :not(summary) { margin-top: 8px; }
+
+/* Einheitlicher Link-Ton: sanftes Blau NUR für „mehr zeigen"-Links (Apple-Muster); sonst nahezu einfarbig. */
+:root { --ui-link: #8DB2E8; }
+:root[data-theme="light"] { --ui-link: #2F5FA8; }
+.app-frame .buero-more-topics > summary,
+.app-frame [data-ui-lage-expand],
+.app-frame .ui-teilstand-mehr > summary,
+.app-frame [data-lage-verweis],
+.app-frame .hstand-state-card[data-empty-kind="gap"] .compact-button {
+  color: var(--ui-link) !important; text-decoration-color: color-mix(in srgb, var(--ui-link) 45%, transparent);
+}
+.app-frame .buero-more-topics > summary .ui-icon, .app-frame .buero-more-topics > summary span { color: var(--ui-link) !important; }
+
+/* Einheitliche Zeilen für „mehr zeigen“: linksbündig, Pfeil rechts (Lage: Alle Vorgänge, Lageeinordnung, Amtliche Grundlagen). */
+.app-frame [data-ui-lage-expand], .app-frame .ui-customer-disclosure > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin: 0; padding: 6px 0;
+  border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; background: none; text-align: left; cursor: pointer;
+  font: 500 15px/1.4 var(--ui-sans); list-style: none;
+}
+.app-frame [data-ui-lage-expand] .ui-icon { width: 16px; height: 16px; flex: 0 0 16px; transform: rotate(90deg); color: var(--ui-dim); }
+.app-frame [data-ui-lage-expand][aria-expanded="true"] .ui-icon { transform: rotate(-90deg); }
+.app-frame .ui-customer-disclosure > summary { color: var(--ui-link) !important; }
+.app-frame [data-parlamentskontext] { margin-top: 0; padding: 0; border: 0; background: transparent; }
+.app-frame [data-parlamentskontext] .ui-customer-disclosure-content { padding: 8px 0 12px; color: var(--ui-muted); font: 400 14px/1.5 var(--ui-sans); }
+.app-frame [data-parlamentskontext] details { margin: 8px 0; }
+.app-frame [data-parlamentskontext] details > summary { color: var(--ui-text); font: 500 14px/1.4 var(--ui-sans); cursor: pointer; }
+
+/* Lage-Vorgänge: gleiche ruhige Zeilen wie in Profil & Einstellungen (Einzug, Luft, Pfeil rechts, kein grauer Block). */
+@media (max-width: 760px) {
+  .app-frame .ui-lage-workspace .ui-vorgang-row {
+    grid-template-columns: minmax(0, 1fr) 16px; align-items: center; column-gap: 16px;
+    padding: 18px 18px; background: transparent !important; border-radius: 0 !important; border-bottom: 1px solid var(--hairline);
+  }
+  .app-frame .ui-lage-workspace .ui-vorgang-row:is(.is-selected, :hover) { background: transparent !important; }
+  .app-frame .ui-lage-workspace .ui-row-content { gap: 6px; }
+  .app-frame .ui-lage-workspace .ui-row-title { font: 500 17px/1.3 var(--ui-sans); }
+  .app-frame .ui-lage-workspace .ui-row-summary { color: var(--ui-muted); font-size: 14px; line-height: 1.45; }
+  .app-frame .ui-lage-workspace .ui-row-chevron { align-self: center; color: var(--ui-dim); font-size: 22px; }
+  .app-frame .ui-lage-workspace [data-ui-lage-expand], .app-frame .ui-lage-workspace .ui-customer-disclosure > summary { padding-inline: 18px; }
+}

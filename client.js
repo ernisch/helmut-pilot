@@ -5673,7 +5673,7 @@ function renderLageViewInhalt() {
             </button>`;
           }).join("")}
         </div>
-        ${items.length > 5 ? `<button class="secondary-button" type="button" data-ui-lage-expand aria-expanded="${uiLageExpanded}">${uiLageExpanded ? "Weniger anzeigen" : `Alle Vorgänge anzeigen (${items.length})`}</button>` : ""}
+        ${items.length > 5 ? `<button class="secondary-button" type="button" data-ui-lage-expand aria-expanded="${uiLageExpanded}">${uiLageExpanded ? "Weniger anzeigen" : `Alle Vorgänge anzeigen (${items.length})`}${uiIcon("chevron")}</button>` : ""}
       </section>
       <article class="ui-detail ui-lage-detail" tabindex="0" aria-labelledby="ui-lage-detail-title">
         <button class="ui-mobile-back" type="button" data-ui-lage-back>${uiIcon("back")} ${backLabel}</button>
@@ -12061,7 +12061,8 @@ function renderDipBeratungsstand(source, articleHref) {
 }
 function renderParlamentsKontext(kontext) {
   if (kontext?.version !== 1 || kontext.coverage !== "partial" || !Array.isArray(kontext.belege) || kontext.belege.length > 5) return "";
-  return `<section class="ui-source-details" data-parlamentskontext><p class="ui-eyebrow">Amtliche parlamentarische Grundlagen</p><p>Begrenzter Quellenstand für Ihr Mandat; keine Zuordnung zu einer bestimmten Meldung.</p>${renderParlamentsOriginale(kontext.belege)}</section>`;
+  // Hintergrundwissen zum Mandat, keine Meldung: als geschlossene Zeile am Ende (Design 07.12.2026); Inhalt unverändert.
+  return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche parlamentarische Grundlagen", `<p>Begrenzter Quellenstand für Ihr Mandat; keine Zuordnung zu einer bestimmten Meldung.</p>${renderParlamentsOriginale(kontext.belege)}`)}</section>`;
 }
 function renderParlamentsOriginale(belege) {
   if (!Array.isArray(belege) || belege.length > 5) return "";
