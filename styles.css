@@ -10349,3 +10349,9 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 .app-frame.view-helmut .ui-lage-einordnung .vsheet-src-meta:not(:last-child) { display: none; }
 .app-frame.view-helmut .ui-teilstand-mehr > summary { margin-top: 8px; }
 .app-frame.view-helmut .ui-teilstand-mehr > .ui-evidence-note { margin: 12px 0 0; }
+
+/* Hell-Modus: aktives Dock-Label neutral wie im Dunkel-Modus (nahezu einfarbig). */
+:root[data-theme="light"] .mobile-dock button.active,
+:root[data-theme="light"] .mobile-dock button.active span { color: var(--text) !important; }
+:root[data-theme="light"] .mobile-dock button.active span { background: transparent !important; border-color: transparent !important; }
+:root[data-theme="light"] .mobile-dock button.active svg, :root[data-theme="light"] .mobile-dock button.active .ui-icon { color: var(--text) !important; }
