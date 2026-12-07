@@ -10320,3 +10320,16 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 .app-frame.view-helmut .ui-hero-details[open] > summary.ui-hero-more .ui-icon, .app-frame.view-helmut .ui-hero-details[open] > summary.ui-hero-more svg { color: var(--ui-dim); }
 .app-frame.view-helmut .ui-hero-details-body { margin-top: 22px; }
 .app-frame.view-helmut .ui-hero-details-body .compact-button[data-briefing-office] { margin: 14px 0 6px; }
+
+/* Vorläufiger Briefingstand: Inhalt bleibt offen (Betreiberentscheidung 07.12.2026), aber ruhiger und kompakter. */
+.app-frame.view-helmut .ui-lage-einordnung { max-width: 720px; margin-top: 8px; }
+.app-frame.view-helmut .ui-lage-einordnung > .ui-evidence-note { margin: 6px 0 0; font: 400 13px/1.5 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .ui-briefing-teilstand-inhalt { margin-top: 20px; display: flex; flex-direction: column; gap: 20px; }
+.app-frame.view-helmut .ui-briefing-teilstand-inhalt article { padding: 0 0 18px; border-bottom: 1px solid var(--hairline); }
+.app-frame.view-helmut .ui-briefing-teilstand-inhalt article:last-child { border-bottom: 0; }
+.app-frame.view-helmut .ui-briefing-teilstand-inhalt [data-ui-briefing-absatz] { margin: 0; font: 400 16px/1.5 var(--ap-sans); color: var(--ui-text); }
+.app-frame.view-helmut .ui-briefing-teilstand-inhalt .vsheet-sources { margin-top: 8px; }
+.app-frame.view-helmut .ui-briefing-teilstand-inhalt .vsheet-src { padding: 4px 0; border: 0; }
+.app-frame.view-helmut .ui-briefing-teilstand-inhalt .vsheet-src-name { font: 400 14px/1.4 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .ui-briefing-teilstand-inhalt .vsheet-src-meta { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font: 400 12.5px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .ui-briefing-teilstand-inhalt .vsheet-src-ext { display: none; }
