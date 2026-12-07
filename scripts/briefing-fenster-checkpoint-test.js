@@ -47,7 +47,7 @@ function welt(entries = [], opts = {}) {
         A.equal(options, undefined); requests.push(url);
         const row = map.get(tag)?.basis; return row ? [clone(row)] : [];
       } }),
-    getBriefingFensterVorgaenger: (id, tag, tiefe) => S.getBriefingFensterVorgaenger(id, tag, tiefe, { bereit: true,
+    getBriefingFensterVorgaenger: (id, tag, tiefe, o) => S.getBriefingFensterVorgaenger(id, tag, tiefe, { ...o, bereit: true,
       request: async (url, options) => {
         A.equal(options, undefined); requests.push(url);
         const q = new URL(url, "https://local.invalid"), root = map.get(tag)?.history;
@@ -240,12 +240,14 @@ async function main() {
     const fallback=await run();A.equal(fallback.fenster.fensterUnbekannt,true);
     A.equal(fallback.fenster.start,F.frischeFenster({jetzt:now}).start,"kein erfundenes Fenster, aber auch keine Auslieferungssperre");
   });
-  await test("Tiefe Nachzugskette findet den gebundenen Stand auf Tiefe 20 mit je einem Zeilenlesevorgang", async () => {
+  await test("Tiefe Nachzugskette findet den gebundenen Stand auf Tiefe 20 mit genau einem Zeilenlesevorgang", async () => {
     const a=stand("2026-11-12","inhalt"),b=mitFolgepaketen(stand("2026-11-13"),20);
     const w=welt([a,b],{kette:true}),result=await w.run();
     A.equal(result.fenster.start,a.receipt.payload.erzeugtAm);
     const kettenLese=w.requests.filter(r=>r.includes("select=id,user_id,slot,payload"));
-    A.equal(kettenLese.length,2,"Abtastung und gebundene Lesung je genau ein Zeilenlesevorgang");
+    // Eine Zeile, ein Transfer: die gebundene Stufe wird aus der bereits gelesenen
+    // Abtastzeile bedient. Ein zweiter Volltransfer derselben Zeile entfaellt.
+    A.equal(kettenLese.length,1,"genau ein Zeilenlesevorgang fuer Abtastung und gebundene Lesung");
     for(const r of kettenLese){
       const q=new URL(r,"https://local.invalid");
       A.equal(q.searchParams.get("id"),"eq."+b.basis.id);A.equal(q.searchParams.get("user_id"),"eq."+profile.id);
@@ -254,6 +256,12 @@ async function main() {
       A(!/->vorherigerStand|stufe\d+ErzeugtAm|\*/.test(r),"keine wiederholte Tiefennavigation oder Vollprojektion");
       A(r.length<2000,"begrenzte Abfrage-URL");
     }
+    // Eine mitgegebene Zeile wird strikt gebunden: fremde Kennung oder fremdes Mandat
+    // ist ein Fehler, keine stille Ausweichlesung.
+    for(const kaputt of [{id:"bf-fremd-mandatsbriefing-2026-11-13",user_id:profile.id,slot:"mandatsbriefing"},
+      {id:b.basis.id,user_id:"fremd",slot:"mandatsbriefing"},{id:b.basis.id,user_id:profile.id,slot:"lage"}])
+      await A.rejects(S.getBriefingFensterVorgaenger(profile.id,"2026-11-13",1,{bereit:true,zeile:kaputt,
+        request:async()=>{throw Error("darf nicht lesen");}}),/briefing-fenster-bindung/);
   });
   await test("Zu tiefe oder nicht abtastbare Kette bleibt UNKNOWN ohne die Tagesausgabe zu sperren", async () => {
     await rueckfall(welt([mitFolgepaketen(stand("2026-11-13"),33)],{kette:true}).run());

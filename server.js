@@ -19,6 +19,10 @@ const llmBudgetLib = require("./lib/helmut/llm-budget");
 // OP-25: faire Mandantenreihenfolge der Mehrmandanten-Crons (Rotation nach aeltestem
 // Versuch statt alphabetisch). Reine Planung + Ausfuehrungsschleife, offline testbar.
 const cronFairness = require("./lib/helmut/cron-fairness");
+// Absturzpraevention 08.12.2026: messbare Speicherschwelle vor schwerer Arbeit. Eine
+// Vertagung ist ein ehrlicher Skip im vorhandenen Fairness-Pfad (kein neuer Cron,
+// keine neue Tabelle) und wird im naechsten Lauf automatisch nachgeholt.
+const speicherSchutz = require("./lib/helmut/speicher-schutz");
 // Verbindlicher Frischevertrag des Morgenbriefings (Berliner Tageswechsel inkl.
 // Sommerzeit, Briefingfenster, Meldungsklassen) und sein Beleg (Lauf-Quittung).
 // EINE Wahrheit fuer Cron, API, Cache und Oberflaeche — siehe lib/helmut/briefing-frische.js.
@@ -1387,7 +1391,15 @@ async function handleRequest(request, response) {
                   : pushTimeout ? "push-timeout" : "frischebeleg-nicht-bestaetigt" }
             : {})
         };
-      }, { deadlineMs: 240000, gleichberechtigt: true, persistenzPflicht: true });
+      }, {
+        deadlineMs: 240000, gleichberechtigt: true, persistenzPflicht: true,
+        // Absturzpraevention (08.12.2026): vor jedem Mandat wird der EIGENE Prozessspeicher
+        // gemessen. Unter Druck beginnt das Mandat keine schwere Arbeit (Fensterkette,
+        // Briefingbau, Paket) und wird ehrlich vertagt — es gilt NICHT als versucht und
+        // steht im naechsten Lauf wieder vorn. Nur der Speicherbedarf dieser Instanz ist
+        // messbar; ein Host-Neustart der Plattform wird dadurch nicht verhindert.
+        vorpruefung: () => speicherSchutz.pruefe()
+      });
       // Abdeckung des Frischevertrags im heutigen Lauf: fuer wie viele Mandate ist ein
       // ERFOLGREICHES heutiges Briefing belegt? Ein uebersprungenes Mandat faellt hier
       // auf, statt still ohne aktuelles Briefing zu bleiben (kein falsches Gruen).
@@ -8534,7 +8546,7 @@ function sendMandateSelectionRequired(response, mandates = []) {
 // versucht vermerkt und bleiben deshalb im naechsten Lauf vorn.
 // `HELMUT_CRON_FAIRNESS=off` ist der Rueckweg fuer bisherige Aufrufer.
 // Der Lagepfad verlangt persistenzPflicht und beginnt dann keine Facharbeit.
-async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, runId = null, vorlauf = null, gleichberechtigt = false, persistenzPflicht = false } = {}) {
+async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, runId = null, vorlauf = null, gleichberechtigt = false, persistenzPflicht = false, vorpruefung = null } = {}) {
   const startedMs = Date.now();
   // R-6: die Laufkennung kommt jetzt von AUSSEN, wenn der Aufrufer sie kennt. Nur so kann
   // ein aeusserer Timeout-Catch (Promise.race, der NIE zurueckkehrt) genau DIESEN Lauf
@@ -8574,7 +8586,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
 
   const fairnessAn = cronFairness.fairnessEnabled();
   const lauf = await cronFairness.runTenantsFairly({
-    cronName, gleichberechtigt, persistenzPflicht,
+    cronName, gleichberechtigt, persistenzPflicht, vorpruefung,
     // Fairness aus -> exakt die alte alphabetische Reihenfolge (ids.sort()) und kein
     // Zustands-IO. Der Rueckweg ist damit eine Env-Variable, kein Deployment.
     reihenfolge: fairnessAn ? "fair" : "unveraendert",
@@ -8628,6 +8640,9 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
     // Fehler, nicht in der Kapazitaet. Getrennt sichtbar, weil nur hier ein Versuchsvermerk
     // ohne Abschluss zurueckbleibt.
     + ` sperreVerweigert=${(fairness.lockVerweigert || []).join(",") || "-"}`
+    // Vertagte Mandate (Speicherdruck): NICHT begonnen, kein Versuch, im naechsten
+    // Lauf wieder vorn. Getrennt von `zeitbudget`, weil der Grund ein anderer ist.
+    + ` vertagt=${(fairness.speicherdruck || []).join(",") || "-"}`
     + ` naechstes=${fairness.naechstesMandat || "-"}`
     + ` kapazitaet=${fairness.kapazitaet}`
     + ` obergrenzeLaeufe=${fairness.obergrenzeLaeufe === null ? "keine-garantie" : fairness.obergrenzeLaeufe}`
@@ -8664,6 +8679,17 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
           + ` (${budgetSkipped.map((r) => r.politicianId).join(", ")}). Naechster Lauf beginnt mit ${fairness.naechstesMandat || "unbekannt"}.`,
       path: `/api/cron/${cronName}`
     }).catch(() => {});
+  }
+  // Speicherdruck (Absturzpraevention 08.12.2026): vertagte Mandate sind NICHT
+  // verarbeitet — das muss sichtbar sein, aber ohne zusaetzlichen Schreibvorgang in
+  // der Datenbank. Der Prozess steht unter Druck; ein weiterer Speicher-/Transport-
+  // aufruf waere genau das Risiko, das die Schaltung vermeiden soll. Die vollstaendige
+  // Bilanz steht in der Lauftelemetrie des Aufrufers (deferred/fehlt).
+  const speicherVertagt = results.filter((r) => r && r.skipped && r.reason === speicherSchutz.VERTAGUNGSGRUND);
+  if (speicherVertagt.length) {
+    console.error(`[cron/${cronName}] Speicherdruck — ${speicherVertagt.length} von ${tenantIds.length} Mandaten vertagt`
+      + ` (${speicherVertagt.map((r) => r.politicianId).join(", ")}); kein Versuch registriert,`
+      + ` Wiederaufnahme im naechsten Lauf mit ${fairness.naechstesMandat || "unbekannt"}.`);
   }
   // F-CAS: Die Protokollzeile oben behauptet einen Ausgang je Mandat. Deckt die ABLAGE
   // ihn nicht, ist genau das der Vorfall vom 2026-08-02 (`erfolgreich=6` im Log, fuenf
