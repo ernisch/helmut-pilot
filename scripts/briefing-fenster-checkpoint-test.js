@@ -56,8 +56,9 @@ function welt(entries = [], opts = {}) {
         // Geschlossene PostgREST-JSONB-Projektion gegen die echte synthetische
         // Paketkette auswerten, niemals den gesamten Vorwert zurueckgeben.
         for (const column of q.searchParams.get("select").split(",")) {
-          const [alias, raw] = column.split(":"), fields = raw.replace(/->>/g, "->").split("->");
-          out[alias] = fields.reduce((v, k) => v?.[k], root) ?? null;
+          const [alias, raw] = column.split(":");
+          if (!raw) { out[alias] = root[alias] ?? null; continue; }
+          out[alias] = raw.replace(/->>/g, "->").split("->").reduce((v, k) => v?.[k], root) ?? null;
         }
         return [clone(out)];
       } })
@@ -201,15 +202,15 @@ async function main() {
     broken.storage.getBriefingFensterVorgaenger=async()=>{throw Error("Transport unklar");};
     await rueckfall(broken.run());
   });
-  await test("Bedarfsprojektion liest nur einen begrenzten Briefingvorwert ohne Lage private Pruefung oder Vollhistory", async () => {
+  await test("Fensterkette liest die Zeile einmal begrenzt ohne Vollhistory-URL oder wiederholte Tiefennavigation", async () => {
     const e=mitFolgepaketen(stand("2026-11-13")),w=welt([e]);await w.run();
-    const request=w.requests.find(r=>r.includes("vorherigerStand")),q=new URL(request,"https://local.invalid");
+    const request=w.requests.find(r=>r.includes("select=id,user_id,slot,payload")),q=new URL(request,"https://local.invalid");
     A.equal(q.searchParams.get("id"),"eq."+e.basis.id);A.equal(q.searchParams.get("user_id"),"eq."+profile.id);
     A.equal(q.searchParams.get("slot"),"eq.mandatsbriefing");A.equal(q.searchParams.get("limit"),"2");
-    const columns=q.searchParams.get("select").split(",");A.equal(columns.length,13);
-    A(columns.every(c=>c.split(":")[1].startsWith("payload->vorherigerStand->")));
-    A(!columns.some(c=>/lage|pruefung|\*|:payload$|->vorherigerStand$/.test(c)));
-    A(request.length<2000,"keine riesige History-URL fuer den echten Ein-Stufenfall");
+    A.equal(q.searchParams.get("select"),"id,user_id,slot,payload");
+    A(!/briefing|lage|pruefung|\*/.test(q.searchParams.get("select")),"keine Lage, Pruefung oder Body-Projektion in der Abtastung");
+    A(!/->vorherigerStand|stufe\d+ErzeugtAm/.test(request),"keine wiederholte DB-Tiefennavigation in der URL");
+    A(request.length<2000,"keine riesige Tiefen-URL");
     for(const tiefe of [0,-1,33,1.5,"2",null])await A.rejects(S.getBriefingFensterVorgaenger(profile.id,day,tiefe,{bereit:true,
       request:async()=>{throw Error("darf nicht lesen");}}),/speicher-nicht-bereit/);
     for(const tiefe of [1,32])A.deepEqual(
@@ -239,22 +240,20 @@ async function main() {
     const fallback=await run();A.equal(fallback.fenster.fensterUnbekannt,true);
     A.equal(fallback.fenster.start,F.frischeFenster({jetzt:now}).start,"kein erfundenes Fenster, aber auch keine Auslieferungssperre");
   });
-  await test("Tiefe Nachzugskette findet den gebundenen Stand auf Tiefe 20 ohne eine einzige Body-Lesung", async () => {
+  await test("Tiefe Nachzugskette findet den gebundenen Stand auf Tiefe 20 mit je einem Zeilenlesevorgang", async () => {
     const a=stand("2026-11-12","inhalt"),b=mitFolgepaketen(stand("2026-11-13"),20);
     const w=welt([a,b],{kette:true}),result=await w.run();
     A.equal(result.fenster.start,a.receipt.payload.erzeugtAm);
-    const abtastung=w.requests.filter(r=>r.includes("stufe1ErzeugtAm"));
-    A(abtastung.length>=1&&abtastung.length<=4,"hoechstens vier Abfragen fuer 32 Stufen");
-    for(const r of abtastung){
-      const q=new URL(r,"https://local.invalid"),columns=q.searchParams.get("select").split(",");
+    const kettenLese=w.requests.filter(r=>r.includes("select=id,user_id,slot,payload"));
+    A.equal(kettenLese.length,2,"Abtastung und gebundene Lesung je genau ein Zeilenlesevorgang");
+    for(const r of kettenLese){
+      const q=new URL(r,"https://local.invalid");
       A.equal(q.searchParams.get("id"),"eq."+b.basis.id);A.equal(q.searchParams.get("user_id"),"eq."+profile.id);
       A.equal(q.searchParams.get("slot"),"eq.mandatsbriefing");A.equal(q.searchParams.get("limit"),"2");
-      A(!columns.some(c=>/briefing|lage|pruefung|\*/.test(c)),"keine Bodies in der Abtastung");
-      A(r.length<4000,"begrenzte Abfrage-URL");
+      A.equal(q.searchParams.get("select"),"id,user_id,slot,payload","eine begrenzte Zeilenprojektion, keine Tiefennavigation");
+      A(!/->vorherigerStand|stufe\d+ErzeugtAm|\*/.test(r),"keine wiederholte Tiefennavigation oder Vollprojektion");
+      A(r.length<2000,"begrenzte Abfrage-URL");
     }
-    const volle=w.requests.filter(r=>r.includes("gespeicherterBriefingHash"));
-    A.equal(volle.length,1,"die gebundene Fassung wird genau einmal vollstaendig gelesen");
-    A(volle[0].includes(Array(20).fill("payload->vorherigerStand").join("->")),"gelesen wird die gebundene Tiefe");
   });
   await test("Zu tiefe oder nicht abtastbare Kette bleibt UNKNOWN ohne die Tagesausgabe zu sperren", async () => {
     await rueckfall(welt([mitFolgepaketen(stand("2026-11-13"),33)],{kette:true}).run());
