@@ -7054,14 +7054,60 @@ function briefingTeilstandAbsaetze(state) {
 function renderBriefingTeilstand(state) {
   const paragraphs = briefingTeilstandAbsaetze(state);
   if (!paragraphs.length) return "";
+  // 07.12.2026: Die geprüften Einordnungen stehen offen im Briefing. Ein
+  // aufklappbares Element hat den Inhalt in der Abnahme versteckt; die Bindung
+  // (briefingTeilstandAbsaetze) bleibt unverändert streng.
   return `<section class="ui-lage-einordnung" data-ui-briefing-teilstand aria-label="Vorläufiger Briefingstand">
     <h2>Vorläufiger Briefingstand</h2>
-    <p class="ui-evidence-note">Die Quellenversorgung ist noch unvollständig. Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt.</p>
+    <p class="ui-evidence-note">Die Quellenversorgung ist noch unvollständig. Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt. Die folgenden Einordnungen sind geprüft und belegt; sie sind keine Tagespriorität.</p>
     ${briefing.vorlaeufigerBriefingstand.quittungGebunden === true ? "" : '<p class="ui-evidence-note">Für den heutigen Morgenlauf liegt noch keine Quittung vor. Gezeigt werden ausschließlich geprüfte Einordnungen aus dem gespeicherten Tagespaket.</p>'}
-    <details class="ui-evidence-note"><summary>Geprüfte Einordnungen aus der Lage ansehen</summary>
+    <div class="ui-briefing-teilstand-inhalt">
       ${paragraphs.map(p => `<article><p data-ui-briefing-absatz>${escapeHtml(p.text)}</p>
         <div class="vsheet-sources">${p.sources.map(vsheetSourceRow).join("")}</div></article>`).join("")}
-    </details>
+    </div>
+  </section>`;
+}
+
+// BELEGTER STAND, REDAKTIONELL (07.12.2026): Im Lückenzustand zeigt das Briefing
+// die bereits geprüften Vorgänge direkt — Titel, Einordnung, Mandatsbezug und
+// öffnende Quelle. Nur Vorgänge mit decision != "Ignorieren" und belegter Quelle;
+// klar beschriftet als Stand, nicht als heutige Tagespriorität.
+function hstandStandQuelle(item) {
+  // Direkter Artikel-Link zuerst aus den belegten Quellen (Name + Datum), dann
+  // als Rueckfall das Item selbst. `sourceHref` wendet dieselbe Direkt-Pruefung an
+  // wie `hasPreciseSource` (kein Proxy, keine Herausgeber-Startseite).
+  const quellen = [item && item.primarySource, ...((item && Array.isArray(item.sources)) ? item.sources : []), item].filter(Boolean);
+  for (const q of quellen) {
+    const href = sourceHref(q);
+    if (href) return { href, name: hstandText(q.name) || hstandText(q.sourceName) || hstandText(item.sourceName), when: hstandWhen(q.publishedAt || q.retrievedAt) };
+  }
+  return null;
+}
+
+function renderHstandStandKarten(kandidaten) {
+  const karten = (Array.isArray(kandidaten) ? kandidaten : []).slice(0, 3).map((item) => {
+    if (!item || typeof item !== "object") return "";
+    const title = hstandText(item.displayTitle) || hstandText(item.title);
+    if (!title) return "";
+    const summary = hstandText(item.summary);
+    const why = hstandText(item.whyItMatters);
+    const decision = hstandText(item.decision);
+    const quelle = hstandStandQuelle(item);
+    const chipTone = decision === "Sofort reagieren" ? "warn" : "muted";
+    return `<article class="hstand-stand-item" data-hstand-stand-item>
+      <h3 class="hstand-primary-title">${escapeHtml(title)}</h3>
+      ${decision ? `<div class="hstand-chiprow"><span class="hstand-chip hstand-chip--${chipTone}"><span class="hstand-dot"></span>${escapeHtml(decision)}</span></div>` : ""}
+      ${summary ? `<p class="hstand-body">${escapeHtml(uiSieText(summary))}</p>` : ""}
+      ${why ? `<p class="hstand-body hstand-stand-why"><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
+      ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${quelle.name ? ` · ${escapeHtml(quelle.name)}` : ""}</a>` : ""}
+      ${quelle && quelle.when ? `<p class="hstand-stand-meta">Veröffentlicht: ${escapeHtml(quelle.when)}</p>` : ""}
+      ${quelle ? renderSourceNotice(item, quelle.href) : ""}
+    </article>`;
+  }).filter(Boolean);
+  if (!karten.length) return "";
+  return `<section class="hstand-card hstand-stand" aria-label="Belegter Stand" data-hstand-stand>
+    ${hstandKicker(HELMUT_ICON_DOC, "Belegter Stand — keine heutige Tagespriorität", "accent")}
+    <div class="hstand-stand-list">${karten.join("")}</div>
   </section>`;
 }
 
@@ -7105,11 +7151,16 @@ function renderHstandStateCard(state, kind) {
     : [];
   const standCount = standKandidaten.length || lageCount;
   const themenText = standThemen.map(t => `„${escapeHtml(t)}“`).join(", ");
-  const standLine = standThemen.length
-    ? `<p class="hstand-state-lage">${standKandidaten.length
-      ? (standCount === 1 ? "1 belegter relevanter Vorgang" : `${standCount} belegte relevante Vorgänge`)
-      : (lageCount === 1 ? "In der Lage steht 1 Thema" : `In der Lage stehen ${lageCount} Themen`)}${standCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
-    : "";
+  // Mit eigenen Stand-Karten nennt die Zeile nur die Zahl; die Titel stehen
+  // direkt darunter. Der Lage-Rueckfall behaelt die alte Titelzeile.
+  const standLine = standKandidaten.length
+    ? `<p class="hstand-state-lage">${standCount === 1
+      ? "1 belegter relevanter Vorgang ist geprüft und mit Quelle belegt; eine heutige Tagespriorität ist daraus nicht ableitbar."
+      : `${standCount} belegte relevante Vorgänge sind geprüft und mit Quelle belegt; eine heutige Tagespriorität ist daraus nicht ableitbar.`}</p>`
+    : standThemen.length
+      ? `<p class="hstand-state-lage">In der Lage ${lageCount === 1 ? "steht 1 Thema" : `stehen ${lageCount} Themen`}${standCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
+      : "";
+  const standKarten = (!isError && !disruption && !quiet && es && es.kind === "gap") ? standKandidaten.slice(0, 3) : [];
   const lageButton = lageCount
     ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${quiet ? "Zur Lage" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
   return `
@@ -7123,6 +7174,7 @@ function renderHstandStateCard(state, kind) {
         ${quiet && sub ? `<details class="ui-source-evidence"><summary>Hinweis zum vorhandenen Stand</summary><p>${escapeHtml(uiSieText(sub))}</p></details>` : ""}
         ${standLine}${lageLine}${lageButton}
       </div>
+      ${renderHstandStandKarten(standKarten)}
     </section>`;
 }
 
