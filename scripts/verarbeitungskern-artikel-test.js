@@ -142,6 +142,20 @@ async function test(name, fn) {
         status: "skipped-invalid", errors: ["quellenbeleg-parteien", "nicht-erlaubter-freitext:geheim"] }] })
     })), /artikel-pruefung-fehlgeschlagen: skipped-invalid \[quellenbeleg-parteien\]/);
   });
+  await test("Geparkter Vorgang bewahrt die Validierungsdiagnose ueber Wiederholungen (07.12.2026)", async () => {
+    const echt = "artikel-pruefung-fehlgeschlagen: skipped-invalid [quellenbeleg-parteien]";
+    // Versuch 2/3: der Vorgang ist nach der ungueltigen Antwort bereits geparkt. Der Motor
+    // meldet nur noch `skipped-failed` (ohne Codes, ohne zweiten bezahlten Aufruf). Der Job
+    // darf die bereits belegte Diagnose von Versuch 1 nicht mit dem generischen Grund
+    // ueberschreiben — sonst war nach dem Lauf kein Grund mehr nachweisbar.
+    await assert.rejects(P.HANDLER.document_understanding(job([docs[0].id], { attempts: 2, lastError: echt }), deps({
+      eagerUnderstanding: async () => ({ processed: 1, results: [{ status: "skipped-failed" }] })
+    })), (error) => error.message === echt && /quellenbeleg-parteien/.test(error.message));
+    // Ohne belegten Vorlauf bleibt der generische Grund ehrlich stehen (kein erfundener Code).
+    await assert.rejects(P.HANDLER.document_understanding(job([docs[0].id]), deps({
+      eagerUnderstanding: async () => ({ processed: 1, results: [{ status: "skipped-failed" }] })
+    })), /artikel-pruefung-fehlgeschlagen: skipped-failed$/);
+  });
   await test("Fehlende verteilte Grenze verhindert Claim und direkten Queueverbrauch", async () => {
     let claims = 0; const r = await P.arbeite({ env, deps: { claim: async () => { claims++; } } });
     assert.equal(r.grund, "verteilte-klassengrenzen-erforderlich"); assert.equal(claims, 0);
