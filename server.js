@@ -5120,18 +5120,24 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
   // Ein heutiger Morgenlauf kann eine bestaetigte Vorgaengerversion betreffen.
   // Der Tagespaketleser hat die CAS-Kette und die aktuellen Absatzbelege
   // geprueft. Das neue Paket bleibt ohne eigenen Gesamtabschluss unaktuell.
+  // Fehlt die Tagesquittung ganz, ist der gepruefte Teilstand ebenso zulaessig —
+  // aber ausdruecklich als ungebunden gekennzeichnet.
   const teil = briefing.vorlaeufigerBriefingstand, paket = briefing.paketStatus;
-  const offenerTeilstand = Boolean(teil?.version === 1 && teil.zustand === "vorlaeufig" && teil.abschluss === "offen"
+  const gepruefterTeilstand = Boolean(teil?.version === 1 && teil.zustand === "vorlaeufig"
+    && (teil.quittungGebunden === true || teil.quittungGebunden === false)
     && teil.quellenversorgung === "offen" && teil.tagesprioritaet === "offen"
     && Array.isArray(teil.absaetze) && teil.absaetze.length
-    && paket?.zustand === "teilweise" && paket.vollstaendig === false && paket.quittungGebunden === false
+    && paket?.zustand === "teilweise" && paket.vollstaendig === false
+    && paket.quittungGebunden === teil.quittungGebunden
     && paket.tag === teil.tag && briefing.gespeicherterNachweis?.erzeugtAm === teil.paketErzeugtAm
     && state?.status === "empty" && state.emptyState?.kind === "gap" && !state.errorState && !state.staleState
     && !state.primaryItem && !state.primaryVorgangId && !state.items?.length
     && frischeKontext?.speicherFehler === "tagespaket-quittung-fehlt");
-  if (offenerTeilstand && vertragBlockiert) vertrag = { ...vertrag, grund: "ausgabe-nicht-gebunden",
-    grundText: "Der heutige Morgenlauf ist belegt; für das neuere Tagespaket fehlt noch die passende Abschlussquittung.",
-    hinweis: "Der heutige Morgenlauf ist belegt; für das neuere Tagespaket fehlt noch die passende Abschlussquittung." };
+  const teilstandText = teil?.quittungGebunden === true
+    ? "Der heutige Morgenlauf ist belegt; für das neuere Tagespaket fehlt noch die passende Abschlussquittung."
+    : "Für den heutigen Morgenlauf ist noch keine Quittung belegt; die geprüften Einordnungen aus dem gespeicherten Tagespaket stehen vorläufig ohne Abschluss.";
+  if (gepruefterTeilstand && vertragBlockiert) vertrag = { ...vertrag, grund: "ausgabe-nicht-gebunden",
+    grundText: teilstandText, hinweis: teilstandText };
 
   let status = "Keine neue Entscheidung";
   if (vertragBlockiert) status = briefingFrische.LABEL_NICHT_AKTUELL;
@@ -5144,7 +5150,7 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
   const stateOut = hasState
     ? {
       ...state,
-      ...(vertragBlockiert && state.status !== "error" && !offenerTeilstand ? { status: "stale", staleState: true } : {}),
+      ...(vertragBlockiert && state.status !== "error" && !gepruefterTeilstand ? { status: "stale", staleState: true } : {}),
       ...(vertrag ? { frischeVertrag: vertrag } : {})
     }
     : state;
