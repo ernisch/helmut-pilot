@@ -402,6 +402,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const card = page.locator("[data-ui-briefing-teilstand]"); await card.waitFor({ state: "visible" });
           // 07.12.2026: Die geprüften Einordnungen stehen offen im Briefing, nicht
           // mehr hinter einem aufklappbaren Element verborgen.
+          assert.equal(await card.locator("[data-ui-briefing-absatz]:visible").count(), 1);
+          await card.evaluate(el => el.querySelectorAll(".ui-teilstand-mehr").forEach(d => { d.open = true; }));
           assert.equal(await card.locator("[data-ui-briefing-absatz]:visible").count(), text.payload.paragraphs.length);
           assert.deepEqual(await card.locator("[data-ui-briefing-absatz]").allTextContents(), text.payload.paragraphs.map(p => p.text));
           for (const [i, paragraph] of lageAnsicht.paragraphs.entries()) {
@@ -410,7 +412,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             const date = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric" }).format(new Date(q.publishedAt));
             assert((await article.innerText()).includes(date));
           }
-          check(`${label}: Teilstatus steht sofort fest, geprüfte Lageabsätze mit Quelldaten öffnen auf Wunsch`,
+          // Seit 07.12.2026 (Design): Hinweise liegen hinter „Mehr“; der Status „Vorläufiger Stand“ steht im Kopf.
+          check(`${label}: Teilstatus steht fest, Hinweise und weitere Lageabsätze mit Quelldaten öffnen auf Wunsch`,
             (await card.innerText()).includes("Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt.")
             && await card.getByText("Der Abschluss des neueren Tagespakets ist noch offen.").count() === 0
             && await page.locator(".ui-briefing-status .hstand-status").innerText() === "Vorläufiger Stand"
@@ -479,6 +482,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             if (isMobile) {
               const action = hero.locator(".ui-next-step");
               const source = hero.locator(".ui-source-direct");
+              await hero.locator(".ui-hero-more").click();
               assert(await action.isVisible() && await source.isVisible());
               assert(await action.evaluate(el => Boolean(el.compareDocumentPosition(el.closest(".ui-briefing-hero").querySelector(".ui-source-direct")) & Node.DOCUMENT_POSITION_FOLLOWING)));
               assert.equal(await page.locator("[data-ui-jump]").count(), 0);
@@ -550,7 +554,9 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             await page.waitForFunction(() => window.__helmutClientLoaded === true && !document.body.classList.contains("is-loading"));
             await page.locator(`${isMobile ? ".mobile-dock" : ".nav-list"} [data-view="helmut"]`).click();
             const karte = page.locator("[data-ui-briefing-teilstand]"); await karte.waitFor({ state: "visible" });
-            assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), text.payload.paragraphs.length, "Absaetze stehen offen");
+            assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), 1, "erster Absatz steht offen");
+            await karte.evaluate(el => el.querySelectorAll(".ui-teilstand-mehr").forEach(d => { d.open = true; }));
+            assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), text.payload.paragraphs.length, "weitere Absaetze nach Aufklappen sichtbar");
             assert.deepEqual(await karte.locator("[data-ui-briefing-absatz]").allTextContents(), text.payload.paragraphs.map(p => p.text));
             check(`${label}: Geprüfter Teilstand bleibt ohne Tagesquittung sichtbar und ausdrücklich ungebunden`,
               (await karte.innerText()).includes("keine Quittung vor")
@@ -1101,6 +1107,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           proposals: document.querySelectorAll(".ui-briefing-hero").length,
           why: document.querySelectorAll(".ui-recommendation-why").length
         }));
+        // Seit 07.12.2026: Begruendung und Originalquelle liegen hinter „Ausfuehrlich lesen“.
+        await page.evaluate(() => { document.querySelectorAll(".ui-hero-details").forEach((d) => { d.open = true; }); });
         check(`${label}: Briefing zeigt Empfehlung und eigenen Tagesanlass`,
           displayed.proposals === 1 && displayed.why === 1
             && await page.locator(".ui-recommendation-why").isVisible(), JSON.stringify(displayed));
@@ -1108,10 +1116,12 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         if (isMobile) {
           const next = page.locator(".ui-next-step");
           const original = page.locator(".ui-briefing-hero .ui-source-direct");
-          check(`${label}: Briefing zeigt nächsten Schritt vor der Quelle und Lageverweis erst in der Vertiefung`,
-            await next.isVisible() && await original.isVisible() && !await lageFromBriefing.isVisible()
-              && await next.evaluate(el => Boolean(el.compareDocumentPosition(el.closest(".ui-briefing-hero").querySelector(".ui-source-direct")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+          await page.evaluate(() => { document.querySelectorAll(".ui-hero-details").forEach((d) => { d.open = false; }); });
+          const lageVorOeffnen = await lageFromBriefing.isVisible();
           await page.locator(".ui-hero-more").click();
+          check(`${label}: Briefing zeigt nächsten Schritt vor der Quelle; Quelle und Lageverweis erst in der Vertiefung`,
+            await next.isVisible() && await original.isVisible() && !lageVorOeffnen
+              && await next.evaluate(el => Boolean(el.compareDocumentPosition(el.closest(".ui-briefing-hero").querySelector(".ui-source-direct")) & Node.DOCUMENT_POSITION_FOLLOWING)));
         }
         await lageFromBriefing.click();
         await page.waitForSelector(".vsheet-title", { timeout: 5000 });

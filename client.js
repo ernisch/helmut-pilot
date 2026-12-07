@@ -6701,31 +6701,29 @@ function renderUiBriefingHero(state, details = "") {
   const href = hstandQuelleHref(item);
   const original = href ? `<a class="ui-source-direct" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">Originalquelle öffnen${item.sourceName ? ` · ${escapeHtml(item.sourceName)}` : ""} ↗</a>${renderSourceNotice(item, href)}${renderDipBeratungsstand(item, href)}` : "";
   const lageLink = briefingLageVerweis(item);
-  const action = recommendation ? `<span class="ui-next-text"><span class="ui-next-label">Möglicher nächster Schritt</span><span class="ui-next-step">${escapeHtml(uiSieText(recommendation))}</span>${!compact && !orientierung ? '<span class="ui-next-cta">Im Büro öffnen</span>' : ""}</span>` : "";
+  const action = recommendation ? `<span class="ui-next-text"><span class="ui-next-label">Möglicher nächster Schritt</span><span class="ui-next-step">${escapeHtml(uiSieText(recommendation))}</span></span>` : "";
   const officeHint = recommendation && !orientierung && !officeAvailable
     ? '<p id="ui-office-binding-hint" class="ui-row-meta">Kein eindeutig zugeordneter Büroentwurf verfügbar. Prüfen Sie den Vorgang und seine Quellen.</p>' : "";
-  const officeButton = compact && !orientierung && recommendation
+  const officeButton = !orientierung && recommendation
     ? `<button type="button" class="compact-button" data-briefing-office ${officeAvailable ? "" : 'disabled aria-describedby="ui-office-binding-hint"'}>Im Büro öffnen ${uiIcon("arrow")}</button>` : "";
-  const extended = compact ? (recommendation ? context : "") + (!officeAvailable ? officeButton + officeHint : "") + (details || lageLink) : details;
+  const evidence = orientierung?.terminOriginal ? renderStrukturierterBriefingbeleg(orientierung)
+    : orientierung ? `<details class="ui-evidence-note"><summary>Beleg für die Vorbereitung</summary><blockquote>${escapeHtml(orientierung.text)}</blockquote><p>Gespeicherter Originalauszug; der Prüfauftrag ist eine Empfehlung.</p></details>`
+    : `<p class="ui-evidence-note">${recommendation ? "KI-Empfehlung und Begründung" : "KI-Einordnung"} · vor Verwendung prüfen. Aussagebezogene Originalauszüge werden hier nicht mitgeliefert.</p>`;
+  const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass:" : "Warum heute relevant:"}</strong> ${escapeHtml(uiSieText(why))}</p>` : "";
+  const metaPara = when ? `<p class="ui-hero-meta"><span>${HELMUT_ICON_CLOCK}Quellenstand ${escapeHtml(when)}</span></p>` : "";
+  // Ruhiger Kern: Titel, naechster Schritt und der Knopf „Ausfuehrlich lesen“. Begruendung, Originalquelle,
+  // „Im Buero oeffnen“, Hinweis, Kontext und Vertiefung liegen unter diesem einen Aufklapper.
+  const extended = `${whyPara}${original}${officeButton}${officeHint}${evidence}${metaPara}${recommendation ? context : ""}<div class="ui-hero-mandate">${renderUiMandateContext()}</div>${compact ? (details || lageLink) : details}`;
   return `<section class="ui-briefing-hero ${stale ? "is-stale" : ""}" aria-label="Wichtigster Vorgang" data-topic-title="${escapeAttribute(title)}">
     <div class="ui-hero-main"><span class="ui-eyebrow"><span class="ui-priority-dot" aria-hidden="true"></span>${eyebrow}</span>
       <h2>${escapeHtml(title)}</h2>
-      ${!compact || !recommendation ? context : ""}
-      ${compact ? "" : original + lageLink}
+      ${recommendation ? "" : context}
+      ${compact ? "" : lageLink}
     </div>
     <div class="ui-hero-next">
-      ${action && (compact || orientierung ? `<div class="ui-arrow-action">${action}</div>`
-        : `<button type="button" class="ui-arrow-action" data-briefing-office ${officeAvailable ? "" : 'disabled aria-describedby="ui-office-binding-hint"'}><span class="ui-arrow-circle">${uiIcon("arrow")}</span>${action}</button>`)}
-      ${why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass:" : "Warum heute relevant:"}</strong> ${escapeHtml(uiSieText(why))}</p>` : ""}
-      ${compact ? original : ""}
-      ${officeAvailable ? officeButton : ""}
-      ${compact ? "" : officeHint}
-      ${orientierung?.terminOriginal ? renderStrukturierterBriefingbeleg(orientierung)
-        : orientierung ? `<details class="ui-evidence-note"><summary>Beleg für die Vorbereitung</summary><blockquote>${escapeHtml(orientierung.text)}</blockquote><p>Gespeicherter Originalauszug; der Prüfauftrag ist eine Empfehlung.</p></details>`
-        : `<p class="ui-evidence-note">${recommendation ? "KI-Empfehlung und Begründung" : "KI-Einordnung"} · vor Verwendung prüfen. Aussagebezogene Originalauszüge werden hier nicht mitgeliefert.</p>`}
-      ${!compact && when ? `<p class="ui-hero-meta"><span>${HELMUT_ICON_CLOCK}Quellenstand ${escapeHtml(when)}</span></p>` : ""}
+      ${action ? `<div class="ui-arrow-action">${action}</div>` : ""}
     </div>
-    ${extended ? `<details class="ui-hero-details"><summary class="ui-hero-more"><span class="ui-more-closed">Ausführlich lesen</span><span class="ui-more-open">Weniger anzeigen</span>${uiIcon("arrow")}</summary><div class="ui-hero-details-body">${extended}</div></details>` : ""}
+    <details class="ui-hero-details"><summary class="ui-hero-more"><span class="ui-more-closed">Ausführlich lesen</span><span class="ui-more-open">Weniger anzeigen</span>${uiIcon("arrow")}</summary><div class="ui-hero-details-body">${extended}</div></details>
   </section>`;
 }
 
@@ -7054,17 +7052,19 @@ function briefingTeilstandAbsaetze(state) {
 function renderBriefingTeilstand(state) {
   const paragraphs = briefingTeilstandAbsaetze(state);
   if (!paragraphs.length) return "";
-  // 07.12.2026: Die geprüften Einordnungen stehen offen im Briefing. Ein
-  // aufklappbares Element hat den Inhalt in der Abnahme versteckt; die Bindung
+  // 07.12.2026: Die geprüften Einordnungen stehen offen im Briefing; seit dem Design-Review
+  // bleibt der erste Absatz offen; Hinweise und weitere Einordnungen liegen unter „Mehr“. Die Bindung
   // (briefingTeilstandAbsaetze) bleibt unverändert streng.
+  const absatz = p => `<article><p data-ui-briefing-absatz>${escapeHtml(p.text)}</p>
+        <div class="vsheet-sources">${p.sources.map(vsheetSourceRow).join("")}</div></article>`;
+  const hinweise = `<p class="ui-evidence-note">Die Quellenversorgung ist noch unvollständig. Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt. Die folgenden Einordnungen sind geprüft und belegt; sie sind keine Tagespriorität.</p>
+    ${briefing.vorlaeufigerBriefingstand.quittungGebunden === true ? "" : '<p class="ui-evidence-note">Für den heutigen Morgenlauf liegt noch keine Quittung vor. Gezeigt werden ausschließlich geprüfte Einordnungen aus dem gespeicherten Tagespaket.</p>'}`;
+  // Ruhige Ansicht: erster geprüfter Absatz mit Quelle; Hinweise und weitere Einordnungen
+  // liegen unter EINEM „Mehr“. Nichts entfällt; der Status „Vorläufiger Stand“ steht im Kopf.
   return `<section class="ui-lage-einordnung" data-ui-briefing-teilstand aria-label="Vorläufiger Briefingstand">
     <h2>Vorläufiger Briefingstand</h2>
-    <p class="ui-evidence-note">Die Quellenversorgung ist noch unvollständig. Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt. Die folgenden Einordnungen sind geprüft und belegt; sie sind keine Tagespriorität.</p>
-    ${briefing.vorlaeufigerBriefingstand.quittungGebunden === true ? "" : '<p class="ui-evidence-note">Für den heutigen Morgenlauf liegt noch keine Quittung vor. Gezeigt werden ausschließlich geprüfte Einordnungen aus dem gespeicherten Tagespaket.</p>'}
-    <div class="ui-briefing-teilstand-inhalt">
-      ${paragraphs.map(p => `<article><p data-ui-briefing-absatz>${escapeHtml(p.text)}</p>
-        <div class="vsheet-sources">${p.sources.map(vsheetSourceRow).join("")}</div></article>`).join("")}
-    </div>
+    <div class="ui-briefing-teilstand-inhalt">${absatz(paragraphs[0])}</div>
+    <details class="ui-teilstand-mehr"><summary>Mehr</summary>${hinweise}${paragraphs.slice(1).map(absatz).join("")}</details>
   </section>`;
 }
 
