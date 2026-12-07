@@ -9822,3 +9822,501 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 
 .app-frame:is(.view-profile-settings,.view-profile-topics,.view-profile-style) .topbar { display: none; }
 .app-frame:is(.view-profile-settings,.view-profile-topics,.view-profile-style) .ui-page::before { content: none; display: none; }
+
+/* ==========================================================================
+   Briefing — ruhiger, Apple-artiger Auftritt (reine Darstellung, 26.11.2026)
+   Nur .view-helmut (Briefing). Kein Markup, keine Daten, keine Logik betroffen:
+   Inhalte bleiben im DOM, werden nur leiser gewichtet. Zurueck = diesen Block
+   entfernen.
+   ========================================================================== */
+.app-frame.view-helmut {
+  --ap-sans: var(--ui-sans);
+  --ap-blue: var(--ui-text);
+}
+
+/* Kein Foto, kein Untertitel, keine Doppelung: Begruessung ist der Kopf. */
+.app-frame.view-helmut .ui-page::before { content: none; display: none; }
+.app-frame.view-helmut .ui-page-subtitle { display: none; }
+.app-frame.view-helmut .ui-page-header { min-height: 0; padding: 104px 0 20px; }
+.app-frame.view-helmut .ui-page-header > * { max-width: 720px; }
+.app-frame.view-helmut .ui-date { font: 500 14px/1.4 var(--ap-sans); letter-spacing: 0; color: var(--ui-dim); }
+.app-frame.view-helmut .ui-page-header h1 {
+  margin-top: 4px; font: 600 clamp(34px, 4vw, 48px)/1.08 var(--ap-sans); letter-spacing: -.028em;
+}
+.app-frame.view-helmut .ui-mandate-context { margin-top: 10px; }
+.app-frame.view-helmut .ui-mandate-context > summary { font: 400 14px/1.4 var(--ap-sans); color: var(--ui-dim); }
+
+/* Status: eine leise Zeile statt Pille + Linien. Inhalt bleibt vollstaendig. */
+.app-frame.view-helmut .hstand .ui-briefing-status { gap: 6px 14px; padding: 0 0 28px; max-width: 720px; }
+.app-frame.view-helmut .hstand-status {
+  min-height: 0; padding: 0; border: 0; background: transparent; border-radius: 0;
+  display: inline-flex; align-items: center; gap: 8px; font: 500 14px/1.4 var(--ap-sans); color: var(--ui-text);
+}
+.app-frame.view-helmut .hstand-status::before {
+  content: ""; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--ui-dim);
+}
+.app-frame.view-helmut .hstand-status--ok::before { background: var(--chance); }
+.app-frame.view-helmut .hstand-status--warn::before,
+.app-frame.view-helmut .hstand-status--danger::before { background: var(--watch); }
+.app-frame.view-helmut .hstand-status--ok, .app-frame.view-helmut .hstand-status--warn,
+.app-frame.view-helmut .hstand-status--danger, .app-frame.view-helmut .hstand-status--muted { color: var(--ui-text); background: transparent; border: 0; }
+.app-frame.view-helmut .ui-briefing-status .hstand-meta-line,
+.app-frame.view-helmut .ui-briefing-status .hstand-partial,
+.app-frame.view-helmut .ui-briefing-status .hstand-frische {
+  flex-basis: 100%; margin: 0; padding: 0; border: 0; background: transparent;
+  font: 400 13px/1.5 var(--ap-sans); color: var(--ui-dim);
+}
+.app-frame.view-helmut .ui-briefing-status svg { display: none; }
+
+/* Hauptvorgang: keine Box, kein Rahmen, eine Spalte, viel Luft. */
+.app-frame.view-helmut .ui-briefing-hero {
+  display: block; max-width: 720px; padding: 0; background: transparent; border: 0; border-radius: 0;
+}
+.app-frame.view-helmut .ui-hero-main > .ui-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; font: 500 14px/1.4 var(--ap-sans);
+  letter-spacing: 0; text-transform: none; color: var(--ui-dim);
+}
+.app-frame.view-helmut .ui-hero-main h2 {
+  margin: 12px 0 0; font: 600 clamp(28px, 3.2vw, 38px)/1.15 var(--ap-sans); letter-spacing: -.022em; color: var(--ui-text);
+}
+.app-frame.view-helmut .ui-hero-main > p { margin-top: 14px; font: 400 18px/1.5 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .ui-hero-next { padding: 28px 0 0; border: 0; gap: 16px; }
+.app-frame.view-helmut .ui-next-label { display: block; font: 500 13px/1.4 var(--ap-sans); letter-spacing: 0; color: var(--ui-dim); }
+.app-frame.view-helmut .ui-next-step { display: block; margin-top: 4px; font: 500 21px/1.35 var(--ap-sans); color: var(--ui-text); }
+.app-frame.view-helmut .ui-arrow-action { color: var(--ui-text); gap: 14px; margin-top: 0; }
+.app-frame.view-helmut .ui-recommendation-why { font: 400 16px/1.5 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .ui-recommendation-why strong { font-weight: 500; color: var(--ui-text); }
+
+/* Eine klare Hauptaktion: Apple-blaue Pille. */
+.app-frame.view-helmut .ui-next-cta, .app-frame.view-helmut .compact-button[data-briefing-office] {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; min-height: 44px;
+  padding: 0 22px; border: 0; border-radius: 999px; background: var(--ui-text); color: var(--ui-bg);
+  font: 500 16px/1 var(--ap-sans); box-shadow: none;
+}
+.app-frame.view-helmut .compact-button[data-briefing-office]:disabled { background: var(--ui-panel); color: var(--ui-dim); }
+.app-frame.view-helmut .ui-arrow-circle { border: 0; background: color-mix(in srgb, var(--ap-blue) 16%, transparent); color: var(--ap-blue); }
+
+/* Desktop: Aktion als ein Block, kein Pfeilkreis daneben. */
+.app-frame.view-helmut .ui-arrow-circle { display: none; }
+.app-frame.view-helmut .ui-arrow-action { display: block; width: auto; min-height: 0; padding: 0; background: transparent; border: 0; }
+.app-frame.view-helmut .ui-next-text { display: flex; flex-direction: column; align-items: flex-start; }
+.app-frame.view-helmut .ui-next-cta { width: auto; }
+
+/* Nebeninfos leise: Quelle, Hinweis, Details. */
+.app-frame.view-helmut .ui-source-direct { font: 400 15px/1.5 var(--ap-sans); color: var(--ap-blue); text-decoration: none; }
+.app-frame.view-helmut .ui-evidence-note, .app-frame.view-helmut .ui-hero-meta { font: 400 13px/1.5 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .ui-hero-details { margin-top: 24px; border: 0; border-top: 1px solid var(--hairline); }
+.app-frame.view-helmut .ui-hero-more { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 0; border: 0; border-radius: 0; background: transparent; font: 500 16px/1.4 var(--ap-sans); color: var(--ap-blue); padding: 16px 0; }
+
+/* Karten darunter: weiche Flaechen statt Rahmen. */
+.app-frame.view-helmut .hstand-card, .app-frame.view-helmut .ui-col, .app-frame.view-helmut .hstand-state-card,
+.app-frame.view-helmut .ui-page .hstand-state-card {
+  border: 0; border-radius: 20px; background: var(--ui-panel); box-shadow: none;
+}
+.app-frame.view-helmut .hstand-state-title { font: 600 26px/1.2 var(--ap-sans); letter-spacing: -.022em; color: var(--ui-text); }
+.app-frame.view-helmut .hstand-state-sub { font: 400 17px/1.5 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .hstand-state-card { padding: 28px; }
+.app-frame.view-helmut .hstand-state-mark { display: none; }
+.app-frame.view-helmut .hstand-card .hstand-kicker, .app-frame.view-helmut .ui-col-kicker {
+  font: 500 13px/1.4 var(--ap-sans); letter-spacing: 0; text-transform: none; color: var(--ui-dim);
+}
+/* Fusszeile wiederholt, was an den Inhalten steht. */
+.app-frame.view-helmut .ui-footer { display: none; }
+
+@media (max-width: 760px) {
+  .app-frame.view-helmut .ui-page-header { padding: calc(84px + env(safe-area-inset-top, 0px)) 0 16px; }
+  .app-frame.view-helmut .ui-hero-main h2 { font-size: 28px; }
+  .app-frame.view-helmut .ui-next-step { font-size: 19px; }
+}
+
+/* Briefing — Feinschliff: aufgeklappte Details und Karten (26.11.2026) */
+.app-frame.view-helmut .hstand-card { padding: 20px 22px; gap: 8px; }
+.app-frame.view-helmut .hstand-primary { padding: 20px 22px 8px; }
+.app-frame.view-helmut .ui-hero-details-body { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
+.app-frame.view-helmut .hstand-duo { gap: 12px; }
+.app-frame.view-helmut .ui-eyebrow { font: 500 13px/1.4 var(--ap-sans); letter-spacing: 0; text-transform: none; color: var(--ui-dim); }
+.app-frame.view-helmut .ui-source-details > .ui-eyebrow { margin: 8px 0 -2px; }
+.app-frame.view-helmut .ui-priority-dot { margin: 0; }
+.app-frame.view-helmut .ui-hero-main > .ui-eyebrow { gap: 8px; }
+
+/* Schritte, Titel, Zahlen: gleiche Systemschrift, keine Serife. */
+.app-frame.view-helmut .hstand-step .hstand-step-title { font: 500 18px/1.35 var(--ap-sans); letter-spacing: -.01em; color: var(--ui-text); }
+.app-frame.view-helmut .hstand-step .hstand-step-num { font: 500 15px/1.35 var(--ap-sans); color: var(--ui-dim); min-width: 18px; }
+.app-frame.view-helmut .hstand-primary-title { font: 600 18px/1.3 var(--ap-sans); letter-spacing: -.015em; }
+.app-frame.view-helmut .hstand-body { font: 400 16px/1.5 var(--ap-sans); color: var(--ui-text); }
+.app-frame.view-helmut .hstand-steps { border: 0; }
+.app-frame.view-helmut .hstand-step { border-color: var(--hairline); }
+
+/* Kennzahlen: Beschriftung klein und leise statt Grossbuchstaben. */
+.app-frame.view-helmut .hstand-metric dt { font: 400 13px/1.4 var(--ap-sans); letter-spacing: 0; text-transform: none; color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-metric dd { font: 500 15px/1.4 var(--ap-sans); }
+
+/* Chips: Flaeche statt Rahmen, normale Schreibung. */
+.app-frame.view-helmut .hstand-chip, .app-frame.view-helmut [class*="hstand-prio"], .app-frame.view-helmut .hstand-level {
+  border: 0; border-radius: 999px; padding: 4px 10px; font: 500 12.5px/1.3 var(--ap-sans); letter-spacing: 0; text-transform: none;
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent); color: var(--ui-muted);
+}
+.app-frame.view-helmut .hstand-comms-rec { display: flex; align-items: baseline; gap: 10px; }
+.app-frame.view-helmut .hstand-comms-rec-k {
+  border: 0; padding: 0; background: transparent; font: 400 13px/1.4 var(--ap-sans); letter-spacing: 0; text-transform: none; color: var(--ui-dim);
+}
+.app-frame.view-helmut .hstand-comms-rec-v { font: 500 15px/1.4 var(--ap-sans); color: var(--ui-text); }
+.app-frame.view-helmut .hstand-duo { display: grid; gap: 12px; row-gap: 12px; }
+
+/* Briefing — fast einfarbig: Farbe nur noch als Zustand (gruen/gelb), sonst neutral. */
+.app-frame.view-helmut .ui-priority-dot { background: var(--ui-dim); }
+.app-frame.view-helmut .ui-briefing-hero.is-stale .ui-priority-dot { background: var(--ui-yellow); }
+.app-frame.view-helmut .ui-mandate-context > summary { color: var(--ui-dim); }
+.app-frame.view-helmut .ui-mandate-context > summary::before, .app-frame.view-helmut .ui-mandate-context > summary svg { color: var(--ui-dim); }
+.app-frame.view-helmut .ui-source-direct { color: var(--ui-muted); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ui-text) 25%, transparent); text-underline-offset: 3px; }
+.app-frame.view-helmut .ui-hero-more { color: var(--ui-text); }
+.app-frame.view-helmut .ui-hero-more .ui-icon, .app-frame.view-helmut .ui-hero-more svg { color: var(--ui-dim); }
+
+/* Briefing — „Danach wichtig“, Radar- und Büro-Spalten im selben ruhigen Stil. */
+.app-frame.view-helmut .hstand-related { padding: 8px 22px 6px; }
+.app-frame.view-helmut .ui-section-rule { font: 600 20px/1.3 var(--ap-sans); letter-spacing: -.02em; color: var(--ui-text); margin: 12px 0 4px; }
+.app-frame.view-helmut .ui-section-rule::after, .app-frame.view-helmut .ui-section-rule::before { display: none; }
+.app-frame.view-helmut .ui-count { font: 400 14px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-rels { gap: 0; }
+.app-frame.view-helmut .hstand-rel { padding: 16px 0; border-color: var(--hairline); }
+.app-frame.view-helmut .hstand-rel:first-child { border-top: 0; }
+.app-frame.view-helmut .hstand-rel-title { font: 500 17px/1.35 var(--ap-sans); letter-spacing: -.01em; color: var(--ui-text); }
+.app-frame.view-helmut .hstand-rel-when { font: 400 13px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-rel-why { font: 400 15px/1.5 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .hstand-rel-why strong { font-weight: 500; color: var(--ui-text); }
+.app-frame.view-helmut .hstand-rel-quelle { font: 400 14px/1.4 var(--ap-sans); color: var(--ui-muted); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ui-text) 25%, transparent); text-underline-offset: 3px; }
+.app-frame.view-helmut .ui-briefing-cols { gap: 12px; }
+.app-frame.view-helmut .ui-col { padding: 20px 22px; }
+.app-frame.view-helmut .ui-col h3 { font: 600 18px/1.3 var(--ap-sans); letter-spacing: -.015em; }
+.app-frame.view-helmut .ui-col p { font: 400 15px/1.5 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .ui-col-kicker { color: var(--ui-dim); }
+.app-frame.view-helmut .ui-col-link { font: 500 15px/1.4 var(--ap-sans); color: var(--ui-text); }
+.app-frame.view-helmut .ui-col-list strong { font-weight: 500; color: var(--ui-text); }
+
+/* Briefing — Kern sichtbar, Rest aufklappbar. */
+.app-frame.view-helmut .ui-hero-next { padding-top: 20px; }
+.app-frame.view-helmut .ui-hero-details { margin-top: 28px; }
+.app-frame.view-helmut .ui-hero-details-body { padding: 4px 0 8px; gap: 14px; }
+.app-frame.view-helmut .ui-hero-details-body .ui-recommendation-why { margin: 0; }
+.app-frame.view-helmut .hstand-rel-more { margin-top: 6px; }
+.app-frame.view-helmut .hstand-rel-more > summary {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none;
+  font: 400 14px/1.4 var(--ap-sans); color: var(--ui-dim);
+}
+.app-frame.view-helmut .hstand-rel-more > summary::-webkit-details-marker { display: none; }
+.app-frame.view-helmut .hstand-rel-more > summary::after { content: "›"; display: inline-block; transition: transform .2s; }
+.app-frame.view-helmut .hstand-rel-more[open] > summary::after { transform: rotate(90deg); }
+.app-frame.view-helmut .hstand-rel-more > :not(summary) { margin-top: 10px; }
+.app-frame.view-helmut .hstand-rel:last-child { border-bottom: 0; }
+
+/* Briefing — noch ruhiger (26.11.2026) */
+/* Kopf: Mandat wandert in „Ausführlich lesen“, Status und Zeit als eine leise Zeile. */
+.app-frame.view-helmut .ui-page-header .ui-mandate-context { display: none; }
+.app-frame.view-helmut .ui-hero-mandate .ui-mandate-context { display: block; margin: 0; }
+.app-frame.view-helmut .ui-page-header { padding-bottom: 6px; }
+.app-frame.view-helmut .hstand .ui-briefing-status { display: block; padding-bottom: 36px; }
+.app-frame.view-helmut .ui-briefing-status .hstand-head-actions { display: inline-flex; margin-right: 8px; }
+.app-frame.view-helmut .ui-briefing-status .hstand-meta-line { display: inline; flex-basis: auto; }
+.app-frame.view-helmut .ui-briefing-status .hstand-partial,
+.app-frame.view-helmut .ui-briefing-status .hstand-frische { display: block; margin-top: 6px; }
+/* Hauptvorgang: Anlass-Zeile entfaellt bei normalem Stand, Schrittsatz ruhiger. */
+.app-frame.view-helmut .ui-briefing-hero:not(.is-stale) .ui-hero-main > .ui-eyebrow { display: none; }
+.app-frame.view-helmut .ui-hero-main h2 { margin-top: 0; font-weight: 600; }
+.app-frame.view-helmut .ui-hero-next { padding-top: 22px; }
+.app-frame.view-helmut .ui-next-step { font: 400 19px/1.45 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .ui-next-label { display: none; }
+.app-frame.view-helmut .ui-hero-details { margin-top: 36px; border-top-color: var(--hairline); }
+/* „Danach wichtig“: keine Box, Zeilen nur Titel + Zeit, ganze Zeile klappt auf. */
+.app-frame.view-helmut .hstand-related { background: transparent; padding: 0; margin-top: 40px; }
+.app-frame.view-helmut .ui-section-rule { margin: 0 0 4px; font: 600 22px/1.3 var(--ap-sans); }
+.app-frame.view-helmut .ui-count { display: inline; margin-left: 8px; font: 400 17px/1 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-rel { position: relative; padding: 16px 28px 16px 0; }
+.app-frame.view-helmut .hstand-rel-more { margin: 0; }
+.app-frame.view-helmut .hstand-rel-more > summary {
+  position: absolute; top: 0; left: 0; right: 0; height: 64px; font-size: 0; color: transparent; justify-content: flex-end; align-items: center;
+}
+.app-frame.view-helmut .hstand-rel-more > summary::after { font-size: 22px; line-height: 1; color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-rel-more[open] > summary { height: 56px; }
+.app-frame.view-helmut .hstand-rel-more > :not(summary) { margin-top: 12px; }
+.app-frame.view-helmut .hstand-rel-more[open] { padding-top: 4px; }
+.app-frame.view-helmut .ui-next-label { display: block; margin-bottom: 6px; font: 400 13px/1.4 var(--ap-sans); color: var(--ui-dim); }
+
+/* Hauptbutton wie auf mithelmut.de: hell, dunkle Schrift. */
+.app-frame.view-helmut .ui-next-cta, .app-frame.view-helmut .compact-button[data-briefing-office] { font-weight: 600; }
+.app-frame.view-helmut .compact-button[data-briefing-office]:disabled { background: var(--ui-surface); color: var(--ui-dim); }
+
+/* Briefing — Mobil: etwas straffer, Titel kleiner. */
+@media (max-width: 760px) {
+  .app-frame.view-helmut .ui-hero-main h2 { font-size: 26px; line-height: 1.18; }
+  .app-frame.view-helmut .hstand .ui-briefing-status { padding-bottom: 28px; }
+  .app-frame.view-helmut .ui-hero-next { padding-top: 18px; }
+  .app-frame.view-helmut .ui-hero-details { margin-top: 28px; }
+  .app-frame.view-helmut .hstand-related { margin-top: 32px; }
+}
+
+/* Briefing — Abstaende Mobil (Zaehlung steht an „Danach wichtig“). */
+@media (max-width: 760px) {
+  .app-frame.view-helmut .ui-hero-details { margin-top: 20px; }
+  .app-frame.view-helmut .hstand-related { margin-top: 22px; }
+  .app-frame.view-helmut .ui-hero-more { padding: 12px 0; }
+}
+.app-frame.view-helmut .ui-count { min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; }
+
+/* ==========================================================================
+   Radar — gleiche ruhige Linie wie das Briefing (26.11.2026)
+   Nur .view-radar, nur Darstellung. Zurueck = diesen Block entfernen.
+   ========================================================================== */
+.app-frame.view-radar { --ap-sans: var(--ui-sans); }
+.app-frame.view-radar .ui-page::before { content: none; display: none; }
+.app-frame.view-radar .ui-page-header { min-height: 0; padding: 104px 0 8px; }
+.app-frame.view-radar .ui-page-header > * { max-width: 720px; }
+.app-frame.view-radar .ui-date { font: 500 14px/1.4 var(--ap-sans); letter-spacing: 0; color: var(--ui-dim); }
+.app-frame.view-radar .ui-page-header h1 { margin-top: 4px; font: 600 clamp(34px, 4vw, 48px)/1.08 var(--ap-sans); letter-spacing: -.028em; }
+.app-frame.view-radar .ui-page-subtitle { display: none; }
+.app-frame.view-radar .ui-mandate-context > summary { font: 400 14px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-radar .ui-mandate-context > summary::before, .app-frame.view-radar .ui-mandate-context > summary svg { color: var(--ui-dim); }
+.app-frame.view-radar .ui-footer { display: none; }
+
+/* Status: eine leise Zeile, Punkt neutral. */
+.app-frame.view-radar .radar2-status { font: 400 14px/1.5 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-radar .radar2-status-dot { background: var(--ui-dim); box-shadow: none; }
+.app-frame.view-radar .radar2-refresh-note { font: 400 13px/1.5 var(--ap-sans); color: var(--ui-dim); }
+
+/* Abschnitte: gleiche Systemschrift, kein Serif, ruhige Hierarchie. */
+.app-frame.view-radar .radar2-section { margin-top: 40px; }
+.app-frame.view-radar .radar2-h2 { font: 600 22px/1.3 var(--ap-sans); letter-spacing: -.02em; color: var(--ui-text); }
+.app-frame.view-radar .radar2-card-title, .app-frame.view-radar .radar2-row-title {
+  font: 500 17px/1.35 var(--ap-sans); letter-spacing: -.01em; color: var(--ui-text);
+}
+.app-frame.view-radar .radar2-meta, .app-frame.view-radar .radar2-row-meta, .app-frame.view-radar .radar2-row-sub,
+.app-frame.view-radar .radar2-card-sub { font: 400 14px/1.5 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-radar .radar2-source-name { font-weight: 400; color: var(--ui-muted); }
+.app-frame.view-radar .radar2-card, .app-frame.view-radar .radar2-row { border-color: var(--hairline); background: transparent; box-shadow: none; }
+.app-frame.view-radar .radar2-chevron, .app-frame.view-radar .ui-customer-disclosure summary svg { color: var(--ui-dim); }
+
+/* Kennzeichnungen: Flaeche statt Rahmen. */
+.app-frame.view-radar .radar2-tag {
+  border: 0; border-radius: 999px; padding: 4px 10px; font: 500 12.5px/1.3 var(--ap-sans); letter-spacing: 0; text-transform: none;
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent); color: var(--ui-muted);
+}
+
+/* Aufklapper und Reiter: neutral statt blau. */
+.app-frame.view-radar .ui-customer-disclosure > summary, .app-frame.view-radar .radar2-more-link {
+  font: 500 15px/1.4 var(--ap-sans); color: var(--ui-text);
+}
+.app-frame.view-radar .radar2-segments { border-bottom-color: var(--hairline); }
+.app-frame.view-radar .radar2-seg { font: 500 15px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-radar .radar2-seg.is-active { color: var(--ui-text); border-bottom-color: var(--ui-text); }
+.app-frame.view-radar .radar2-summary { background: var(--ui-surface); border: 0; border-radius: 20px; }
+.app-frame.view-radar .radar2-summary-text, .app-frame.view-radar .radar2-summary-line { font: 400 15px/1.5 var(--ap-sans); color: var(--ui-muted); }
+@media (max-width: 760px) {
+  .app-frame.view-radar .ui-page-header { padding: calc(84px + env(safe-area-inset-top, 0px)) 0 8px; }
+  .app-frame.view-radar .radar2-section { margin-top: 32px; }
+}
+.app-frame.view-radar .radar2-seg.is-active::after { background: var(--ui-text); }
+
+/* ==========================================================================
+   Lage — gleiche ruhige Linie (26.11.2026). Nur .view-briefing, nur Darstellung.
+   ========================================================================== */
+.app-frame.view-briefing { --ap-sans: var(--ui-sans); }
+.app-frame.view-briefing .ui-page::before { content: none; display: none; }
+.app-frame.view-briefing .ui-page-header { min-height: 0; padding: 104px 0 8px; }
+.app-frame.view-briefing .ui-page-header > * { max-width: 720px; }
+.app-frame.view-briefing .ui-date { font: 500 14px/1.4 var(--ap-sans); letter-spacing: 0; color: var(--ui-dim); }
+.app-frame.view-briefing .ui-page-header h1 { margin-top: 4px; font: 600 clamp(34px, 4vw, 48px)/1.08 var(--ap-sans); letter-spacing: -.028em; }
+.app-frame.view-briefing .ui-page-subtitle { display: none; }
+.app-frame.view-briefing .ui-mandate-context > summary { font: 400 14px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-briefing .ui-mandate-context > summary::before, .app-frame.view-briefing .ui-mandate-context > summary svg { color: var(--ui-dim); }
+.app-frame.view-briefing .ui-footer { display: none; }
+
+/* Liste: Titel, ein Satz, Pfeil. */
+.app-frame.view-briefing .ui-eyebrow, .app-frame.view-briefing .ui-section-heading > span:first-child {
+  font: 400 13px/1.4 var(--ap-sans); letter-spacing: 0; text-transform: none; color: var(--ui-dim);
+}
+.app-frame.view-briefing .ui-row-title { font: 500 18px/1.35 var(--ap-sans); letter-spacing: -.012em; color: var(--ui-text); }
+.app-frame.view-briefing .ui-row-summary { font: 400 15px/1.5 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-briefing .ui-row-source, .app-frame.view-briefing .ui-row-source-name { font: 400 13px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-briefing .ui-row-number { font: 400 14px/1 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-briefing .ui-row-chevron { color: var(--ui-dim); }
+.app-frame.view-briefing .ui-vorgang-row { border-color: var(--hairline); background: transparent; box-shadow: none; }
+.app-frame.view-briefing .ui-vorgang-row.is-selected, .app-frame.view-briefing .ui-vorgang-row:hover { background: color-mix(in srgb, var(--ui-text) 5%, transparent); }
+
+/* Detail (Vorgangsblatt): Systemschrift, neutral, Kennzeichnungen als Flaeche. */
+.app-frame.view-briefing .vsheet-title { font: 600 clamp(26px, 3vw, 34px)/1.18 var(--ap-sans); letter-spacing: -.022em; color: var(--ui-text); }
+.app-frame.view-briefing .vsheet-metaline, .app-frame.view-briefing .vsheet-meta-type { font: 400 14px/1.5 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-briefing .vsheet-h { font: 500 13px/1.4 var(--ap-sans); letter-spacing: 0; text-transform: none; color: var(--ui-dim); }
+.app-frame.view-briefing .vsheet-lede, .app-frame.view-briefing .vsheet-why, .app-frame.view-briefing .vsheet-relevanz { font: 400 17px/1.55 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-briefing .vsheet-src, .app-frame.view-briefing .vsheet-chrono { border-color: var(--hairline); }
+.app-frame.view-briefing .vsheet-src-name { font: 500 16px/1.4 var(--ap-sans); color: var(--ui-text); }
+.app-frame.view-briefing .vsheet-src-meta { font: 400 13px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-briefing .lage2-vtag, .app-frame.view-briefing .vsheet-status {
+  border: 0; border-radius: 999px; padding: 4px 10px; font: 500 12.5px/1.3 var(--ap-sans); letter-spacing: 0; text-transform: none;
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent); color: var(--ui-muted);
+}
+.app-frame.view-briefing .ui-mobile-back { font: 500 15px/1.4 var(--ap-sans); color: var(--ui-text); }
+.app-frame.view-briefing .ui-detail { background: transparent; border: 0; }
+@media (max-width: 760px) {
+  .app-frame.view-briefing .ui-page-header { padding: calc(84px + env(safe-area-inset-top, 0px)) 0 8px; }
+}
+.app-frame.view-briefing .vsheet-status-dot { background: var(--ui-dim); } .app-frame.view-briefing .vsheet-status-dot.is-amber, .app-frame.view-briefing .is-amber .vsheet-status-dot { background: var(--ui-yellow); }
+
+/* ==========================================================================
+   Büro — gleiche ruhige Linie (26.11.2026). Nur .view-office, nur Darstellung.
+   ========================================================================== */
+.app-frame.view-office { --ap-sans: var(--ui-sans); }
+.app-frame.view-office .ui-page::before { content: none; display: none; }
+.app-frame.view-office .ui-footer { display: none; }
+.app-frame.view-office .ui-page-header h1 { font: 600 clamp(34px, 4vw, 48px)/1.08 var(--ap-sans); letter-spacing: -.028em; }
+.app-frame.view-office .ui-page-subtitle, .app-frame.view-office .buero-overview-header .ui-page-subtitle { font: 400 15px/1.5 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-office .buero-card-title { font: 500 18px/1.35 var(--ap-sans); letter-spacing: -.012em; color: var(--ui-text); }
+.app-frame.view-office .buero-card-provenance, .app-frame.view-office .buero-card-provenance.is-action { font: 400 14px/1.5 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-office .buero-topic-chevron { color: var(--ui-dim); }
+.app-frame.view-office .buero-draft-card { border-color: var(--hairline); background: transparent; box-shadow: none; }
+
+/* ==========================================================================
+   Leisten — Seitenleiste, untere Leiste, Titelzeile (26.11.2026)
+   Neutral statt blau, Systemschrift; Wortmarke „Helmut“ bleibt Marke (Spectral).
+   ========================================================================== */
+.mobile-dock button { font: 500 11px/1.2 var(--ui-sans); color: var(--ui-dim); }
+.mobile-dock button.active, .mobile-dock button[aria-current="page"], .mobile-dock .active { color: var(--ui-text); }
+.mobile-dock button.active svg, .mobile-dock button[aria-current="page"] svg, .mobile-dock .active svg { color: var(--ui-text); }
+.mobile-dock { border-top-color: var(--hairline); }
+.topbar .ui-compact-title { font: 600 17px/1.2 var(--ui-sans); letter-spacing: -.01em; color: var(--ui-text); }
+.sidebar .nav-list button { font: 500 15px/1.3 var(--ui-sans); color: var(--ui-muted); }
+.sidebar .nav-list button.active, .sidebar .nav-list button[aria-current="page"] { color: var(--ui-text); background: color-mix(in srgb, var(--ui-text) 8%, transparent); }
+.sidebar .nav-list button.active svg, .sidebar .nav-list button[aria-current="page"] svg { color: var(--ui-text); }
+.sidebar .brand .tagline, .sidebar .brand small { color: var(--ui-dim); }
+.sidebar-foot { border-top-color: var(--hairline); }
+.sidebar-logout { font: 400 14px/1.4 var(--ui-sans); color: var(--ui-dim); }
+
+/* Briefing — Desktop-Reste: keine Zaehlziffern/Serife in „Danach wichtig“, Aufklapper linksbuendig. */
+.app-frame.view-helmut .hstand .hstand-rel { display: block; padding: 16px 28px 16px 0; column-gap: 0; }
+.app-frame.view-helmut .hstand .hstand-rel::before { content: none; display: none; }
+.app-frame.view-helmut .hstand .hstand-rel > * { grid-column: auto; }
+.app-frame.view-helmut .hstand .hstand-rel-title { font: 500 17px/1.35 var(--ap-sans); letter-spacing: -.01em; color: var(--ui-text); }
+.app-frame.view-helmut .hstand .hstand-rel-when { margin: 4px 0 0; font: 400 13px/1.4 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .hstand .hstand-rel-why { margin: 8px 0 0; font: 400 15px/1.5 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .hstand .hstand-rel-quelle { color: var(--ui-muted); font: 400 14px/1.4 var(--ap-sans); }
+.app-frame.view-helmut .ui-hero-details > summary.ui-hero-more {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 0; padding: 14px 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--ui-text);
+}
+.app-frame.view-helmut .ui-hero-details > summary.ui-hero-more:hover { background: transparent; color: var(--ui-text); }
+.app-frame.view-helmut .ui-hero-details > summary.ui-hero-more { margin: 0; }
+.mobile-dock button.active .ui-icon, .sidebar .nav-list button.active .ui-icon { color: var(--ui-text); }
+
+/* Lage am Desktop — keine Zähler, ruhige Zeile */
+.app-frame.view-briefing .ui-vorgang-row .ui-row-number { display: none; }
+.app-frame.view-briefing .ui-vorgang-row { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+
+/* Radar — Symbolkachel neutral */
+.app-frame.view-radar .radar2-summary-icon { background: var(--ui-soft, rgba(255,255,255,.06)); color: var(--ui-muted); }
+
+/* Lage — Leerzustand wie das Briefing: Sans, volle Breite */
+.app-frame.view-briefing .lage2-empty { max-width: none; border: 0; border-radius: 20px; background: var(--ui-panel, rgba(255,255,255,.04)); }
+.app-frame.view-briefing .lage2-empty-title { font: 600 22px/1.25 var(--ui-sans); letter-spacing: 0; }
+
+/* Büro — Format-Sheet im ruhigen Stil, bis 767px volle Breite */
+.buero-format-sheet { border: 0; box-shadow: 0 -8px 40px rgba(0,0,0,.35); }
+.buero-format-sheet::backdrop { background: rgba(0,0,0,.5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.buero-sheet-header h2 { font: 600 22px/1.25 var(--ui-sans); letter-spacing: 0; }
+.buero-sheet-grabber { background: var(--ui-dim); opacity: .6; }
+.buero-format-action, .buero-more-formats > summary { font: 500 16px/1.4 var(--ui-sans); border-bottom-color: var(--hairline, var(--ui-border)); }
+.buero-sheet-note { color: var(--ui-muted); font-size: 13px; }
+@media (max-width: 767px) {
+  .buero-format-sheet { width: 100%; margin: auto 0 0; border-radius: 24px 24px 0 0; }
+}
+@media (min-width: 768px) {
+  .buero-format-sheet { border-radius: 24px; box-shadow: 0 24px 80px rgba(0,0,0,.4); }
+}
+
+/* Büro-Entwurf & leere Hinweise — gleiche ruhige Linie (nur Darstellung) */
+.app-frame:is(.view-office, .view-office-detail) .buero-back-btn,
+.app-frame:is(.view-office, .view-office-detail) .buero-choose-format { color: var(--ui-muted); font-weight: 500; }
+.app-frame:is(.view-office, .view-office-detail) .buero-back-btn .ui-icon { color: var(--ui-muted); }
+.app-frame:is(.view-office, .view-office-detail) .buero-choose-format { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ui-dim); }
+.app-frame:is(.view-office, .view-office-detail) .buero-group-eyebrow,
+.app-frame:is(.view-office, .view-office-detail) .buero-sources-title {
+  font: 500 13px/1.4 var(--ui-sans); letter-spacing: 0; text-transform: none; color: var(--ui-muted);
+}
+.app-frame:is(.view-office, .view-office-detail) .buero-source-name { font-weight: 600; }
+.app-frame:is(.view-office, .view-office-detail) .buero-source-meta { color: var(--ui-muted); }
+.app-frame:is(.view-office, .view-office-detail, .view-briefing, .view-radar) .ui-empty {
+  border: 0; border-radius: 20px; background: var(--ui-panel, rgba(255,255,255,.04)); padding: 24px 22px;
+}
+.app-frame:is(.view-office, .view-office-detail, .view-briefing, .view-radar) .ui-empty h2 { font: 600 22px/1.25 var(--ui-sans); margin: 0 0 8px; }
+.app-frame:is(.view-office, .view-office-detail, .view-briefing, .view-radar) .ui-empty .ui-priority-dot { display: none; }
+.app-frame:is(.view-office, .view-office-detail, .view-briefing, .view-radar) .ui-empty p { font-size: 15px; }
+
+/* Einstellungen & Mandatsprofil — gleiche ruhige Linie (nur Darstellung) */
+.app-frame:is(.view-settings, .view-profile-settings, .view-profile-topics, .view-profile-style) .ui-page::before { content: none; display: none; }
+.app-frame:is(.view-settings, .view-profile-settings, .view-profile-topics, .view-profile-style) :is(h1, h2, h3):not(.brand) {
+  font-family: var(--ui-sans); letter-spacing: 0;
+}
+.app-frame.view-settings h1 { font-weight: 600; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.15; }
+.app-frame.view-settings h2 { font-weight: 600; font-size: 22px; }
+.app-frame.view-settings .theme-option { border-radius: 12px; background: transparent; border-color: var(--ui-border); color: var(--ui-muted); font-weight: 500; }
+.app-frame.view-settings .theme-option.active { background: var(--ui-text); border-color: var(--ui-text); color: var(--ui-bg); font-weight: 600; }
+.app-frame.view-settings a, .app-frame.view-settings .updates-radar-link { color: var(--ui-muted); text-decoration-color: var(--ui-dim); }
+.app-frame.view-settings .stg-label { font: 600 22px/1.25 var(--ui-sans); letter-spacing: 0; text-transform: none; color: var(--ui-text); }
+.profile-editor .profile-editor-back { color: var(--ui-muted); font-weight: 500; }
+.profile-editor .profile-editor-back .ui-icon { color: var(--ui-muted); }
+.profile-editor .profile-editor-done { color: var(--ui-text); font-weight: 600; }
+.profile-editor h1 { font-family: var(--ui-sans); }
+.profile-editor .profile-editor-note { border: 0; border-radius: 16px; background: var(--ui-panel, rgba(127,127,127,.08)); color: var(--ui-muted); }
+.profile-editor .profile-topic-picker > summary { color: var(--ui-text); font-weight: 500; }
+
+/* Anmeldung — gleiche ruhige Linie wie die App (nur Darstellung, Formularlogik unberührt) */
+:root body .login-screen { background: var(--ui-bg); }
+:root body .login-screen .pilot-access-card {
+  background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 0; width: min(100%, 400px); padding: 0;
+}
+:root body .login-screen .pilot-access-card > p:first-of-type {
+  font-family: var(--ui-serif); font-size: 34px; letter-spacing: 0; color: var(--ui-text); margin: 0 0 28px;
+}
+:root body .login-screen .pilot-access-card h1 { font: 600 28px/1.2 var(--ui-sans); letter-spacing: 0; margin: 0 0 10px; color: var(--ui-text); }
+:root body .login-screen .pilot-access-card .pilot-access-copy { color: var(--ui-muted); font: 400 16px/1.5 var(--ui-sans); max-width: none; margin: 0 0 28px; }
+:root body .login-screen .pilot-access-form input {
+  border: 1px solid var(--ui-border); border-radius: 14px; background: var(--ui-panel, rgba(255,255,255,.04));
+  color: var(--ui-text); font: 400 16px/1.4 var(--ui-sans);
+}
+:root body .login-screen .pilot-access-form input:focus { outline: none; border-color: var(--ui-muted); }
+:root body .login-screen .pilot-access-form .primary-button {
+  border: 0; border-radius: 999px; background: var(--ui-text); color: var(--ui-bg); font: 600 16px/1 var(--ui-sans); box-shadow: none;
+}
+:root body .login-screen .pilot-access-form .primary-button:disabled { background: var(--ui-panel, rgba(255,255,255,.06)); color: var(--ui-dim); opacity: 1; }
+:root body .login-screen .pilot-access-form .primary-button:not(:disabled):hover { box-shadow: none; opacity: .9; }
+:root body .login-screen #loginError { color: var(--ui-muted); }
+
+/* Admin — gleiche ruhige Linie; Inhalt und Dichte bleiben (Betriebsinstrument) */
+.app-frame.view-admin .ui-page::before { content: none; display: none; }
+.app-frame.view-admin .adm-title { font: 600 clamp(26px, 3vw, 34px)/1.15 var(--ui-sans); letter-spacing: 0; }
+.app-frame.view-admin .adm-card-title { font: 600 17px/1.3 var(--ui-sans); letter-spacing: 0; text-transform: none; }
+.app-frame.view-admin .adm-subtitle { color: var(--ui-muted); }
+.app-frame.view-admin a { color: var(--ui-muted); text-decoration-color: var(--ui-dim); text-underline-offset: 3px; }
+.app-frame.view-admin .adm-card { border: 0; border-radius: 20px; background: var(--ui-panel); }
+.app-frame.view-admin .adm-tile { border: 0; border-radius: 14px; background: color-mix(in srgb, var(--ui-text) 5%, transparent); }
+.app-frame.view-admin .adm-nav-btn { border-radius: 999px; border-color: transparent; background: transparent; color: var(--ui-muted); font-weight: 500; }
+.app-frame.view-admin .adm-nav-btn.is-active { background: var(--ui-text); color: var(--ui-bg); border-color: var(--ui-text); font-weight: 600; }
+
+/* Briefing — neue Zustände von main (Vorläufiger Briefingstand, Belegter Stand): gleiche ruhige Linie */
+.app-frame.view-helmut .ui-lage-einordnung h2 { font: 600 22px/1.25 var(--ui-sans); letter-spacing: 0; }
+.app-frame.view-helmut .ui-lage-einordnung .vsheet-sources { border: 0; border-radius: 0; background: transparent; padding: 0; }
+.app-frame.view-helmut .ui-lage-einordnung .vsheet-src { padding: 12px 0; border-bottom: 1px solid var(--hairline); }
+.app-frame.view-helmut .ui-lage-einordnung .vsheet-src-name { font-weight: 500; }
+.app-frame.view-helmut .ui-lage-einordnung .vsheet-src:hover .vsheet-src-name,
+.app-frame.view-helmut .ui-lage-einordnung .vsheet-src:hover .vsheet-src-ext { color: var(--ui-text); }
+.app-frame.view-helmut .ui-lage-einordnung .vsheet-src-meta { color: var(--ui-muted); }
+
+/* Briefing: "Ausführlich lesen" ist die eine sichtbare Hauptaktion (helle Pille); "Im Büro öffnen" liegt darunter. */
+.app-frame.view-helmut .ui-hero-details { margin-top: 28px; border: 0; }
+.app-frame.view-helmut .ui-hero-details > summary.ui-hero-more {
+  display: inline-flex; width: auto; gap: 10px; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px;
+  border: 0; border-radius: 999px; background: var(--ui-text); color: var(--ui-bg); font: 600 16px/1 var(--ap-sans); cursor: pointer;
+}
+.app-frame.view-helmut .ui-hero-details > summary.ui-hero-more:hover { background: var(--ui-text); color: var(--ui-bg); opacity: .92; }
+.app-frame.view-helmut .ui-hero-details > summary.ui-hero-more .ui-icon, .app-frame.view-helmut .ui-hero-details > summary.ui-hero-more svg { color: var(--ui-bg); }
+.app-frame.view-helmut .ui-hero-details[open] > summary.ui-hero-more { background: transparent; color: var(--ui-muted); padding: 0; min-height: 0; justify-content: flex-start; font-weight: 500; }
+.app-frame.view-helmut .ui-hero-details[open] > summary.ui-hero-more .ui-icon, .app-frame.view-helmut .ui-hero-details[open] > summary.ui-hero-more svg { color: var(--ui-dim); }
+.app-frame.view-helmut .ui-hero-details-body { margin-top: 22px; }
+.app-frame.view-helmut .ui-hero-details-body .compact-button[data-briefing-office] { margin: 14px 0 6px; }

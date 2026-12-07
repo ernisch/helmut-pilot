@@ -6701,31 +6701,29 @@ function renderUiBriefingHero(state, details = "") {
   const href = hstandQuelleHref(item);
   const original = href ? `<a class="ui-source-direct" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">Originalquelle öffnen${item.sourceName ? ` · ${escapeHtml(item.sourceName)}` : ""} ↗</a>${renderSourceNotice(item, href)}${renderDipBeratungsstand(item, href)}` : "";
   const lageLink = briefingLageVerweis(item);
-  const action = recommendation ? `<span class="ui-next-text"><span class="ui-next-label">Möglicher nächster Schritt</span><span class="ui-next-step">${escapeHtml(uiSieText(recommendation))}</span>${!compact && !orientierung ? '<span class="ui-next-cta">Im Büro öffnen</span>' : ""}</span>` : "";
+  const action = recommendation ? `<span class="ui-next-text"><span class="ui-next-label">Möglicher nächster Schritt</span><span class="ui-next-step">${escapeHtml(uiSieText(recommendation))}</span></span>` : "";
   const officeHint = recommendation && !orientierung && !officeAvailable
     ? '<p id="ui-office-binding-hint" class="ui-row-meta">Kein eindeutig zugeordneter Büroentwurf verfügbar. Prüfen Sie den Vorgang und seine Quellen.</p>' : "";
-  const officeButton = compact && !orientierung && recommendation
+  const officeButton = !orientierung && recommendation
     ? `<button type="button" class="compact-button" data-briefing-office ${officeAvailable ? "" : 'disabled aria-describedby="ui-office-binding-hint"'}>Im Büro öffnen ${uiIcon("arrow")}</button>` : "";
-  const extended = compact ? (recommendation ? context : "") + (!officeAvailable ? officeButton + officeHint : "") + (details || lageLink) : details;
+  const evidence = orientierung?.terminOriginal ? renderStrukturierterBriefingbeleg(orientierung)
+    : orientierung ? `<details class="ui-evidence-note"><summary>Beleg für die Vorbereitung</summary><blockquote>${escapeHtml(orientierung.text)}</blockquote><p>Gespeicherter Originalauszug; der Prüfauftrag ist eine Empfehlung.</p></details>`
+    : `<p class="ui-evidence-note">${recommendation ? "KI-Empfehlung und Begründung" : "KI-Einordnung"} · vor Verwendung prüfen. Aussagebezogene Originalauszüge werden hier nicht mitgeliefert.</p>`;
+  const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass:" : "Warum heute relevant:"}</strong> ${escapeHtml(uiSieText(why))}</p>` : "";
+  const metaPara = when ? `<p class="ui-hero-meta"><span>${HELMUT_ICON_CLOCK}Quellenstand ${escapeHtml(when)}</span></p>` : "";
+  // Ruhiger Kern: Titel, naechster Schritt und der Knopf „Ausfuehrlich lesen“. Begruendung, Originalquelle,
+  // „Im Buero oeffnen“, Hinweis, Kontext und Vertiefung liegen unter diesem einen Aufklapper.
+  const extended = `${whyPara}${original}${officeButton}${officeHint}${evidence}${metaPara}${recommendation ? context : ""}<div class="ui-hero-mandate">${renderUiMandateContext()}</div>${compact ? (details || lageLink) : details}`;
   return `<section class="ui-briefing-hero ${stale ? "is-stale" : ""}" aria-label="Wichtigster Vorgang" data-topic-title="${escapeAttribute(title)}">
     <div class="ui-hero-main"><span class="ui-eyebrow"><span class="ui-priority-dot" aria-hidden="true"></span>${eyebrow}</span>
       <h2>${escapeHtml(title)}</h2>
-      ${!compact || !recommendation ? context : ""}
-      ${compact ? "" : original + lageLink}
+      ${recommendation ? "" : context}
+      ${compact ? "" : lageLink}
     </div>
     <div class="ui-hero-next">
-      ${action && (compact || orientierung ? `<div class="ui-arrow-action">${action}</div>`
-        : `<button type="button" class="ui-arrow-action" data-briefing-office ${officeAvailable ? "" : 'disabled aria-describedby="ui-office-binding-hint"'}><span class="ui-arrow-circle">${uiIcon("arrow")}</span>${action}</button>`)}
-      ${why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass:" : "Warum heute relevant:"}</strong> ${escapeHtml(uiSieText(why))}</p>` : ""}
-      ${compact ? original : ""}
-      ${officeAvailable ? officeButton : ""}
-      ${compact ? "" : officeHint}
-      ${orientierung?.terminOriginal ? renderStrukturierterBriefingbeleg(orientierung)
-        : orientierung ? `<details class="ui-evidence-note"><summary>Beleg für die Vorbereitung</summary><blockquote>${escapeHtml(orientierung.text)}</blockquote><p>Gespeicherter Originalauszug; der Prüfauftrag ist eine Empfehlung.</p></details>`
-        : `<p class="ui-evidence-note">${recommendation ? "KI-Empfehlung und Begründung" : "KI-Einordnung"} · vor Verwendung prüfen. Aussagebezogene Originalauszüge werden hier nicht mitgeliefert.</p>`}
-      ${!compact && when ? `<p class="ui-hero-meta"><span>${HELMUT_ICON_CLOCK}Quellenstand ${escapeHtml(when)}</span></p>` : ""}
+      ${action ? `<div class="ui-arrow-action">${action}</div>` : ""}
     </div>
-    ${extended ? `<details class="ui-hero-details"><summary class="ui-hero-more"><span class="ui-more-closed">Ausführlich lesen</span><span class="ui-more-open">Weniger anzeigen</span>${uiIcon("arrow")}</summary><div class="ui-hero-details-body">${extended}</div></details>` : ""}
+    <details class="ui-hero-details"><summary class="ui-hero-more"><span class="ui-more-closed">Ausführlich lesen</span><span class="ui-more-open">Weniger anzeigen</span>${uiIcon("arrow")}</summary><div class="ui-hero-details-body">${extended}</div></details>
   </section>`;
 }
 

@@ -479,6 +479,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             if (isMobile) {
               const action = hero.locator(".ui-next-step");
               const source = hero.locator(".ui-source-direct");
+              await hero.locator(".ui-hero-more").click();
               assert(await action.isVisible() && await source.isVisible());
               assert(await action.evaluate(el => Boolean(el.compareDocumentPosition(el.closest(".ui-briefing-hero").querySelector(".ui-source-direct")) & Node.DOCUMENT_POSITION_FOLLOWING)));
               assert.equal(await page.locator("[data-ui-jump]").count(), 0);
@@ -1101,6 +1102,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           proposals: document.querySelectorAll(".ui-briefing-hero").length,
           why: document.querySelectorAll(".ui-recommendation-why").length
         }));
+        // Seit 07.12.2026: Begruendung und Originalquelle liegen hinter „Ausfuehrlich lesen“.
+        await page.evaluate(() => { document.querySelectorAll(".ui-hero-details").forEach((d) => { d.open = true; }); });
         check(`${label}: Briefing zeigt Empfehlung und eigenen Tagesanlass`,
           displayed.proposals === 1 && displayed.why === 1
             && await page.locator(".ui-recommendation-why").isVisible(), JSON.stringify(displayed));
@@ -1108,10 +1111,12 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         if (isMobile) {
           const next = page.locator(".ui-next-step");
           const original = page.locator(".ui-briefing-hero .ui-source-direct");
-          check(`${label}: Briefing zeigt nächsten Schritt vor der Quelle und Lageverweis erst in der Vertiefung`,
-            await next.isVisible() && await original.isVisible() && !await lageFromBriefing.isVisible()
-              && await next.evaluate(el => Boolean(el.compareDocumentPosition(el.closest(".ui-briefing-hero").querySelector(".ui-source-direct")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+          await page.evaluate(() => { document.querySelectorAll(".ui-hero-details").forEach((d) => { d.open = false; }); });
+          const lageVorOeffnen = await lageFromBriefing.isVisible();
           await page.locator(".ui-hero-more").click();
+          check(`${label}: Briefing zeigt nächsten Schritt vor der Quelle; Quelle und Lageverweis erst in der Vertiefung`,
+            await next.isVisible() && await original.isVisible() && !lageVorOeffnen
+              && await next.evaluate(el => Boolean(el.compareDocumentPosition(el.closest(".ui-briefing-hero").querySelector(".ui-source-direct")) & Node.DOCUMENT_POSITION_FOLLOWING)));
         }
         await lageFromBriefing.click();
         await page.waitForSelector(".vsheet-title", { timeout: 5000 });

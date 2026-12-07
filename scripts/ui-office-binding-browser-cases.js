@@ -51,6 +51,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     return false;
   };
   const click = async selector => {
+    if (selector === "[data-briefing-office]") await evaluate("document.querySelectorAll('.ui-hero-details').forEach(d=>{d.open=true;})");
     const {x,y} = await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'nearest'});const b=e.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2};})()`);
     if (mobile) {
       await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]},s);
