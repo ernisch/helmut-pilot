@@ -26,7 +26,8 @@ globalThis.fetch = async (input, options = {}) => {
   const url = new URL(input), method = options.method || "GET";
   assert.equal(url.origin, "https://example.invalid");
   const body = options.body ? JSON.parse(options.body) : null;
-  calls.push({ method, path: url.pathname, body, bytes: Buffer.byteLength(options.body || "") });
+  calls.push({ method, path: url.pathname, body, bytes: Buffer.byteLength(options.body || ""),
+    select: url.searchParams.get("select") });
   const response = (status, data) => ({ ok: status < 400, status,
     text: async () => JSON.stringify(data) });
   if (method === "GET") {
@@ -242,6 +243,58 @@ async function check(name, run) { reset(); await run(); passed++; console.log("P
         assert.equal(blob.systemErrors[0].lastAt, peerIso);
         assert.equal(calls.filter(c => c.path.endsWith("helmut_auth_cas_patch_v1")).length, 2);
       } finally { globalThis.fetch = transport; Date.now = originalNow; }
+    });
+    await check("Feldbezogene Mutation liest nur die gewaehlten Felder, nie den ganzen Block", async () => {
+      blob.testKostenAuftrag = { version: 5, serviceContractHash: "synthetisch" };
+      const vorher = { budget: hash(blob.betriebskostenBudget), future: hash(blob.futureField),
+        auftrag: hash(blob.testKostenAuftrag), nutzung: blob.llmUsage.length };
+      const record = await storage.recordLlmUsage({ callType: "test-kein-modellaufruf", model: "none",
+        keinAufruf: true, success: false });
+      assert.ok(record);
+      const liest = calls.filter(c => c.method === "GET");
+      assert.equal(liest.length, 1);
+      assert.equal(liest[0].select,
+        "id,llmUsage:data->llmUsage,testKostenAuftrag:data->testKostenAuftrag,authRevision:data->_authStoreRevision");
+      const schreibt = calls.filter(c => c.method !== "GET");
+      assert.equal(schreibt.length, 1);
+      assert.equal(schreibt[0].path, "/rest/v1/rpc/helmut_auth_cas_patch_v1");
+      assert.deepEqual(Object.keys(schreibt[0].body.p_set), ["llmUsage"]);
+      assert.equal(blob.llmUsage.length, vorher.nutzung + 1);
+      assert.equal(hash(blob.betriebskostenBudget), vorher.budget);
+      assert.equal(hash(blob.futureField), vorher.future);
+      assert.equal(hash(blob.testKostenAuftrag), vorher.auftrag);
+    });
+    await check("Fehlersammler liest und schreibt ausschliesslich die Fehlerliste", async () => {
+      const budget = hash(blob.betriebskostenBudget), nutzung = hash(blob.llmUsage);
+      const result = await storage.recordPipelineError({ process: "offline-scope", error: new Error("timeout") });
+      assert.ok(result);
+      const liest = calls.filter(c => c.method === "GET");
+      assert.equal(liest.length, 1);
+      assert.equal(liest[0].select, "id,systemErrors:data->systemErrors,authRevision:data->_authStoreRevision");
+      const schreibt = calls.filter(c => c.method !== "GET");
+      assert.equal(schreibt.length, 1);
+      assert.deepEqual(Object.keys(schreibt[0].body.p_set), ["systemErrors"]);
+      assert.equal(hash(blob.betriebskostenBudget), budget);
+      assert.equal(hash(blob.llmUsage), nutzung);
+    });
+    await check("Feldbezogener Stand legt keine Zeile an, sondern faellt auf den vollen Pfad zurueck", async () => {
+      blob = null;
+      await storage.recordLlmUsage({ callType: "test-kein-modellaufruf", model: "none",
+        keinAufruf: true, success: false });
+      const liest = calls.filter(c => c.method === "GET");
+      assert.equal(liest.length, 2);
+      assert.match(liest[0].select, /authRevision:data->_authStoreRevision$/);
+      assert.equal(liest[1].select, "data");
+      assert.equal(calls.filter(c => c.method !== "GET").length, 1);
+      assert.equal(calls.find(c => c.method !== "GET").method, "POST");
+      assert.equal(blob.llmUsage.length, 1);
+    });
+    await check("Ohne gelesenen Auftragsstand wird die Nutzungshistorie nicht gekuerzt", async () => {
+      const vorher = hash(blob.llmUsage);
+      await assert.rejects(storage.mutateAuthStore(store => { store.llmUsage = []; }, { fields: ["llmUsage"] }),
+        /ohne Auftragsstand fuer llmUsage/);
+      assert.equal(calls.filter(c => c.method !== "GET").length, 0);
+      assert.equal(hash(blob.llmUsage), vorher);
     });
     console.log(`${passed}/${passed} Auth-Feldpatchgruppen bestanden; kein Production-Funktionsnachweis.`);
   } finally { globalThis.fetch = originalFetch; }

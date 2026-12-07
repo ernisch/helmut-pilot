@@ -138,7 +138,8 @@ check("D1d Der Blob bleibt vollstaendig kompatibel — er wird weiter geschriebe
 // existiert, weil `blobFensterVollstaendig` gegen genau diese Grenze
 // entscheidet, ob ein Berichtsfenster still gekuerzt wurde.
 check("D3 Die Ringpuffergrenze bleibt bei 5.000 Eintraegen (unveraendert, jetzt benannt)",
-  storageQuelle.includes("normalized.llmUsage = (normalized.llmUsage || []).slice(0, LLM_USAGE_RING_MAX)")
+  storageQuelle.includes("retainUsage(")
+    && storageQuelle.includes("LLM_USAGE_RING_MAX)")
     && storageQuelle.includes("const LLM_USAGE_RING_MAX = 5000;")
     && require("../lib/helmut/storage").LLM_USAGE_RING_MAX === 5000);
 
