@@ -10384,3 +10384,15 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 .app-frame.view-helmut .hstand-stand-details > summary .hstand-primary-title { margin: 0; }
 .app-frame.view-helmut .hstand-stand-details[open] > summary { margin-bottom: 12px; }
 .app-frame.view-helmut .hstand-stand-details > :not(summary) { margin-top: 8px; }
+
+/* Einheitlicher Link-Ton: sanftes Blau NUR für „mehr zeigen"-Links (Apple-Muster); sonst nahezu einfarbig. */
+:root { --ui-link: #8DB2E8; }
+:root[data-theme="light"] { --ui-link: #2F5FA8; }
+.app-frame .buero-more-topics > summary,
+.app-frame [data-ui-lage-expand],
+.app-frame .ui-teilstand-mehr > summary,
+.app-frame [data-lage-verweis],
+.app-frame .hstand-state-card[data-empty-kind="gap"] .compact-button {
+  color: var(--ui-link) !important; text-decoration-color: color-mix(in srgb, var(--ui-link) 45%, transparent);
+}
+.app-frame .buero-more-topics > summary .ui-icon, .app-frame .buero-more-topics > summary span { color: var(--ui-link) !important; }
