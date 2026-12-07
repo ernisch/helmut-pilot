@@ -7098,15 +7098,16 @@ function renderHstandStandKarten(kandidaten) {
     const decision = hstandText(item.decision);
     const quelle = hstandStandQuelle(item);
     const chipTone = decision === "Sofort reagieren" ? "warn" : "muted";
-    return `<article class="hstand-stand-item" data-hstand-stand-item>
-      <h3 class="hstand-primary-title">${escapeHtml(title)}</h3>
-      ${decision ? `<div class="hstand-chiprow"><span class="hstand-chip hstand-chip--${chipTone}"><span class="hstand-dot"></span>${escapeHtml(decision)}</span></div>` : ""}
+    // Ruhige Liste: Titel und Status sichtbar, Kurztext, Begründung und Quelle klappen auf (nichts entfällt).
+    return `<article class="hstand-stand-item" data-hstand-stand-item><details class="hstand-stand-details">
+      <summary><h3 class="hstand-primary-title">${escapeHtml(title)}</h3>
+      ${decision ? `<span class="hstand-chiprow"><span class="hstand-chip hstand-chip--${chipTone}"><span class="hstand-dot"></span>${escapeHtml(decision)}</span></span>` : ""}</summary>
       ${summary ? `<p class="hstand-body">${escapeHtml(uiSieText(summary))}</p>` : ""}
       ${why ? `<p class="hstand-body hstand-stand-why"><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${quelle.name ? ` · ${escapeHtml(quelle.name)}` : ""}</a>` : ""}
       ${quelle && quelle.when ? `<p class="hstand-stand-meta">${escapeHtml(quelle.whenLabel || "Abgerufen")}: ${escapeHtml(quelle.when)}</p>` : ""}
       ${quelle ? renderSourceNotice(item, quelle.href) : ""}
-    </article>`;
+    </details></article>`;
   }).filter(Boolean);
   if (!karten.length) return "";
   return `<section class="hstand-card hstand-stand" aria-label="Belegter Stand" data-hstand-stand>

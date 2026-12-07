@@ -10375,3 +10375,12 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 .app-frame.view-helmut .hstand-stand-meta { font: 400 12.5px/1.4 var(--ap-sans); color: var(--ui-dim); }
 .app-frame.view-helmut .hstand-stand, .app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] { max-width: 720px; }
 .app-frame.view-helmut .hstand-stand .hstand-quelle-link { display: inline-block; width: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--ui-text) 25%, transparent); }
+
+/* Belegter Stand: Titel + Status sichtbar, Rest unter dem Titel aufklappbar. */
+.app-frame.view-helmut .hstand-stand-details > summary { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; cursor: pointer; list-style: none; position: relative; padding-right: 28px; }
+.app-frame.view-helmut .hstand-stand-details > summary::-webkit-details-marker { display: none; }
+.app-frame.view-helmut .hstand-stand-details > summary::after { content: "›"; position: absolute; right: 2px; top: 2px; font-size: 22px; line-height: 1; color: var(--ui-dim); transition: transform .2s; }
+.app-frame.view-helmut .hstand-stand-details[open] > summary::after { transform: rotate(90deg); }
+.app-frame.view-helmut .hstand-stand-details > summary .hstand-primary-title { margin: 0; }
+.app-frame.view-helmut .hstand-stand-details[open] > summary { margin-bottom: 12px; }
+.app-frame.view-helmut .hstand-stand-details > :not(summary) { margin-top: 8px; }
