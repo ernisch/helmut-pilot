@@ -402,6 +402,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const card = page.locator("[data-ui-briefing-teilstand]"); await card.waitFor({ state: "visible" });
           // 07.12.2026: Die geprüften Einordnungen stehen offen im Briefing, nicht
           // mehr hinter einem aufklappbaren Element verborgen.
+          assert.equal(await card.locator("[data-ui-briefing-absatz]:visible").count(), Math.min(1, text.payload.paragraphs.length));
+          await card.evaluate(el => el.querySelectorAll(".ui-teilstand-mehr").forEach(d => { d.open = true; }));
           assert.equal(await card.locator("[data-ui-briefing-absatz]:visible").count(), text.payload.paragraphs.length);
           assert.deepEqual(await card.locator("[data-ui-briefing-absatz]").allTextContents(), text.payload.paragraphs.map(p => p.text));
           for (const [i, paragraph] of lageAnsicht.paragraphs.entries()) {
@@ -551,7 +553,9 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             await page.waitForFunction(() => window.__helmutClientLoaded === true && !document.body.classList.contains("is-loading"));
             await page.locator(`${isMobile ? ".mobile-dock" : ".nav-list"} [data-view="helmut"]`).click();
             const karte = page.locator("[data-ui-briefing-teilstand]"); await karte.waitFor({ state: "visible" });
-            assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), text.payload.paragraphs.length, "Absaetze stehen offen");
+            assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), Math.min(1, text.payload.paragraphs.length), "erster Absatz steht offen");
+            await karte.evaluate(el => el.querySelectorAll(".ui-teilstand-mehr").forEach(d => { d.open = true; }));
+            assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), text.payload.paragraphs.length, "weitere Absaetze nach Aufklappen sichtbar");
             assert.deepEqual(await karte.locator("[data-ui-briefing-absatz]").allTextContents(), text.payload.paragraphs.map(p => p.text));
             check(`${label}: Geprüfter Teilstand bleibt ohne Tagesquittung sichtbar und ausdrücklich ungebunden`,
               (await karte.innerText()).includes("keine Quittung vor")

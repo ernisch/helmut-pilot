@@ -10333,3 +10333,10 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 .app-frame.view-helmut .ui-briefing-teilstand-inhalt .vsheet-src-name { font: 400 14px/1.4 var(--ap-sans); color: var(--ui-muted); }
 .app-frame.view-helmut .ui-briefing-teilstand-inhalt .vsheet-src-meta { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font: 400 12.5px/1.4 var(--ap-sans); color: var(--ui-dim); }
 .app-frame.view-helmut .ui-briefing-teilstand-inhalt .vsheet-src-ext { display: none; }
+
+.app-frame.view-helmut .ui-teilstand-mehr { margin-top: 4px; }
+.app-frame.view-helmut .ui-teilstand-mehr > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; min-height: 44px; font: 500 15px/1.4 var(--ap-sans); color: var(--ui-text); }
+.app-frame.view-helmut .ui-teilstand-mehr > summary::-webkit-details-marker { display: none; }
+.app-frame.view-helmut .ui-teilstand-mehr > summary::after { content: "›"; display: inline-block; color: var(--ui-dim); transition: transform .2s; }
+.app-frame.view-helmut .ui-teilstand-mehr[open] > summary::after { transform: rotate(90deg); }
+.app-frame.view-helmut .ui-teilstand-mehr > article { margin-top: 20px; }
