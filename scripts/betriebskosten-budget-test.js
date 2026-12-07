@@ -421,5 +421,29 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       for (const k of Object.keys(process.env)) if (!(k in oldEnv)) delete process.env[k]; Object.assign(process.env, oldEnv);
     }
   });
+  await test("Erstanlage ohne Buch faellt genau einmal auf den vollen Pfad zurueck", async () => {
+    // Feldbezogener Stand kennt das Buch noch nicht und traegt keine Nutzungshistorie.
+    // Die Rueckdatierungspruefung braucht den vollen Stand; der Rueckfall darf genau
+    // einmal und ohne Teilstand-Anlage passieren.
+    const f = fixture(), aufrufe = [];
+    let vollerStand = null;
+    const storage = {
+      listFullProfiles: async () => f.profiles,
+      mutateAuthStore(change, options = {}) {
+        aufrufe.push(options.fields || null);
+        const stand = options.fields ? {} : structuredClone(f.read());
+        return Promise.resolve(change(stand)).then((result) => {
+          if (!options.fields) vollerStand = stand;
+          return result;
+        });
+      }
+    };
+    const ticket = await B.reserviere(ARGS, { ...f.deps, storage });
+    assert.equal(aufrufe.length, 2, "genau ein Rueckfall auf den vollen Stand");
+    assert.deepEqual(aufrufe[0], [B.KEY]);
+    assert.equal(aufrufe[1], null);
+    assert.ok(ticket && ticket.id);
+    assert.equal(vollerStand[B.KEY].calls[ticket.id].status, "reserviert");
+  });
   console.log(`${count}/${count} Betriebskosten-Gruppen bestanden. Ausschliesslich offline.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
