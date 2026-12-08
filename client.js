@@ -5639,7 +5639,10 @@ function renderLageViewInhalt() {
   // Die Kurzfassung ersetzt die fruehere Standard-Unterzeile: gleiche Hoehe im
   // Seitenkopf, aber eine Aussage statt einer Floskel.
   const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", `${kurz.titel} ${kurz.text}`)}</div>`;
-  const einordnung = renderLageEinordnung(data, compact);
+  // 08.12.2026: Der Sammelblock „Geprüfte Lageeinordnung“ entfällt in der Ansicht. Jeder geprüfte Absatz gehört zu genau
+  // einem Vorgang und steht dort unter „Zugeordnete Lageeinordnung lesen“; das Briefing zeigt den Tagesüberblick.
+  // renderLageEinordnung bleibt als geprüfte Hilfsfunktion bestehen (Tests), wird aber nicht mehr eingebunden.
+  const einordnung = "";
   if (!items.length) {
     const empty = renderLageEmpty("Politische Lage", lageDateLabel(), data && data.emptyState, data);
     return header + (compact ? empty + einordnung : einordnung + empty);
