@@ -10473,3 +10473,10 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
   .app-frame [data-parlamentskontext] a { display: inline-flex; align-items: center; min-height: 44px; }
   .app-frame .secondary-button.compact-button { min-height: 44px; }
 }
+
+/* Tippflächen im Briefing (Nachtrag zu #1569): die view-helmut-Regeln setzen min-height: 0 und gewinnen gegen den allgemeinen Block. */
+@media (max-width: 760px) {
+  .app-frame.view-helmut .hstand-state-card .compact-button,
+  .app-frame.view-helmut .hstand-stand .hstand-quelle-link { min-height: 44px !important; align-items: center; }
+  .app-frame.view-helmut .hstand-stand .hstand-quelle-link { display: inline-flex; }
+}
