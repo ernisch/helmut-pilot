@@ -882,6 +882,33 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
   // ersetzt: die archivierte Fassung wird verstanden statt als Eingangsfehler
   // verworfen. Die früheren Diagnose-Pfade (ACK-Robustheit, getrennte Konfliktstände,
   // Wiederbeobachtungsfenster der Diagnose) entfallen damit.
-    if (!only) A.equal(count, 22);
+  await test("Offener Artikel-Abschluss vertagt den Feed nur bis vor die Quellenfrist", async () => {
+    // Befund 08.12.2026: vier Pflicht-Feeds wurden durch die volle Budgetwartezeit
+    // (1 h) hinter den Redaktionsschluss (05:45 UTC) geschoben. Vor der Frist muss
+    // die Wartezeit auf die halbe Restzeit begrenzt werden (nicht unter die kurze
+    // Vorbedingungswarte, nicht ueber die Budgetwarte).
+    const frist = "2026-12-08T05:45:00Z";
+    const fristMs = Date.parse(frist);
+    const erwartet = restMs => Math.min(P.BUDGET_WARTE_MS,
+      Math.max(P.VORBEDINGUNG_WARTE_MS, Math.floor(restMs / 2)));
+    // Weit vor der Frist (4 h): die volle Budgetwartezeit bleibt.
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelabschluss-noch-offen",
+      frist, fristMs - 4 * 3600 * 1000), P.BUDGET_WARTE_MS);
+    // Zehn Minuten vor dem Schluss: hoechstens die halbe Restzeit.
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelabschluss-noch-offen",
+      frist, fristMs - 10 * 60 * 1000), erwartet(10 * 60 * 1000));
+    // Eine Minute vor dem Schluss: die kurze Vorbedingungswarte als Untergrenze.
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelabschluss-noch-offen",
+      frist, fristMs - 60 * 1000), erwartet(60 * 1000));
+    // Nach der Frist oder bei anderem Grund/Typ: kein Eingriff (bisheriges Verhalten).
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelabschluss-noch-offen",
+      frist, fristMs + 5 * 60 * 1000), null);
+    A.equal(P.quellenAbschlussWarteMs("document_understanding", "artikelabschluss-noch-offen",
+      frist, fristMs - 10 * 60 * 1000), null);
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "anbietergrenze", frist, fristMs - 10 * 60 * 1000), null);
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelabschluss-noch-offen",
+      undefined, fristMs - 10 * 60 * 1000), null);
+  });
+  if (!only) A.equal(count, 23);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
