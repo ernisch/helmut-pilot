@@ -91,7 +91,9 @@ function tmpJson(content) {
   check("5b PARDOK=shadow eingecheckt", checked.HELMUT_PARDOK_DISPATCH === "shadow");
   check("5c Quellenmodus=on (Gründer-Freigabe 'Go Quellen Cutover' 2026-07-15; relationale DB aktiv, Alt-Katalog Fallback)",
     checked.HELMUT_SOURCE_MODE === "on");
-  check("5d nichts Weiteres wirkt", Object.keys(checked).length === 3, JSON.stringify(Object.keys(checked)));
+  check("5d Landesmodul Berlin freigegeben (Betreiberfreigabe 2026-12-08), sonst nichts: kein Brandenburg",
+    checked.HELMUT_LANDESMODULE === "berlin");
+  check("5e nichts Weiteres wirkt", Object.keys(checked).length === 4, JSON.stringify(Object.keys(checked)));
 }
 
 // --- 6) Guards folgen der Präzedenz ---------------------------------------------------------

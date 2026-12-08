@@ -380,8 +380,8 @@ const FLAG_BE = { HELMUT_LANDESMODULE: "berlin" };
   check("8a Die Abnahme-Id steht in keiner aktiven Mandanten-/Quellenlogik", treffer.length === 0, treffer.join(","));
   check("8b Der Profilplan legt selbst nichts an (reine Daten + reine Helfer)",
     !/fetch\(|require\(["'](?!\.)/.test(fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "quellenarchitektur", "seeds", "berlin-profilplan.js"), "utf8")));
-  check("8c helmut-flags.json setzt weiterhin KEIN Landesmodul (Production unverändert)",
-    !JSON.parse(fs.readFileSync(path.join(__dirname, "..", "helmut-flags.json"), "utf8")).HELMUT_LANDESMODULE);
+  check("8c helmut-flags.json gibt ausschliesslich Berlin frei (Betreiberfreigabe 2026-12-08)",
+    JSON.parse(fs.readFileSync(path.join(__dirname, "..", "helmut-flags.json"), "utf8")).HELMUT_LANDESMODULE === "berlin");
   check("8d Das Runbook beschreibt den Profilschritt mit Datei statt nur mit Prosa",
     (() => {
       const t = fs.readFileSync(path.join(__dirname, "..", "docs", "betrieb", "berlin-aktivierung.md"), "utf8");

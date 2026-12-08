@@ -115,8 +115,8 @@ check("1d Es gibt KEIN Sammel-Schlüsselwort ('alle'/'*' sind wirkungslos)",
   && SM.freigegebeneLandesmodule({ HELMUT_LANDESMODULE: "*" }).size === 0);
 check("1e Groß-/Kleinschreibung und Trenner tolerant, Semantik unverändert",
   gleich([...SM.freigegebeneLandesmodule({ HELMUT_LANDESMODULE: " Berlin ; brandenburg " })].sort(), ["berlin", "brandenburg"]));
-check("1f Eingecheckte Flags-Datei setzt KEIN Landesmodul (Production bleibt gesperrt)",
-  !flags.loadFileFlags(path.join(__dirname, "..", "helmut-flags.json")).HELMUT_LANDESMODULE);
+check("1f Eingecheckte Flags-Datei gibt NUR Berlin frei (Betreiberfreigabe 2026-12-08), kein Brandenburg",
+  flags.loadFileFlags(path.join(__dirname, "..", "helmut-flags.json")).HELMUT_LANDESMODULE === "berlin");
 check("1g HELMUT_LANDESMODULE steht auf der Datei-Allowlist (Freigabe als reviewbarer Diff möglich)",
   flags.FILE_FLAG_ALLOWLIST.includes("HELMUT_LANDESMODULE"));
 check("1h Landeserkennung: Id-Präfix, legacy-Präfix und Paketbindung greifen je einzeln",
@@ -588,8 +588,8 @@ function rollbackTests() {
   check("10s Kein ausführbares Statement berührt Mandanten-/Profiltabellen",
     !/mandate_profiles|users|profil-/i.test(alleAusfuehrbar));
   check("10t Kein DDL, kein drop/truncate", !/\b(drop|truncate|alter)\b/i.test(alleAusfuehrbar));
-  check("10u Production-Konfiguration unverändert: helmut-flags.json setzt weiterhin kein Landesmodul",
-    !JSON.parse(fs.readFileSync(path.join(__dirname, "..", "helmut-flags.json"), "utf8")).HELMUT_LANDESMODULE);
+  check("10u Production-Konfiguration: helmut-flags.json gibt ausschliesslich Berlin frei (2026-12-08)",
+    JSON.parse(fs.readFileSync(path.join(__dirname, "..", "helmut-flags.json"), "utf8")).HELMUT_LANDESMODULE === "berlin");
   check("10v Alle 6 Voraussetzungen sind benannt und tragen eine objektive Prüfung",
     B.VORAUSSETZUNGEN.length === 6 && B.VORAUSSETZUNGEN.every((v) => v.id && v.titel && v.pruefbar));
   check("10w Die Betriebsdokumentation existiert und nennt Rollback und Abbruchkriterien",
