@@ -205,6 +205,7 @@ function resolverDeps({ kandidaten = [], exakt = null, links = {}, fehler = fals
     const r = await understandOneCluster(cluster, deps, {});
     A.equal(r.status, "skipped-bestandslesefehler");
     A.equal(r.begruendung, "artikel-bestandszuordnung-konflikt");
+    A.equal(r.bestandStatus, "complete", "Verstehensstand des gebundenen Vorgangs wird belegt mitgefuehrt");
     for (const fehler of [undefined, async () => null, async () => { throw lesefehler(); }]) {
       deps.hatVorgangDokumentLink = fehler;
       const ungeklärt = await understandOneCluster(cluster, deps, {});

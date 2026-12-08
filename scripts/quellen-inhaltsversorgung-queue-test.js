@@ -208,6 +208,33 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(r.ausgang, "zurueckgestellt");
     assert.equal(vertagungen, 1);
   });
+  await test("Bereits an einen vollstaendigen Vorgang gebundener Einzelartikel schliesst; jeder andere Bestandsfehler bleibt offen (08.12.2026)", async () => {
+    const doc = docs[0];
+    const alt = { ...P.einzelArtikelAuftrag({ id: doc.id, stand: "a".repeat(64) }), id: job.id, createdAt: "2026-12-08T00:00:00.000Z" };
+    const lauf = async ergebnisRest => {
+      let modell = 0;
+      const r = await understanding(alt, deps({
+        env: { ...env, HELMUT_SCALABLE_PIPELINE: "on", HELMUT_VERSTEHEN_CAS: "on" },
+        ladeRohdokumentStaende: async () => [doc],
+        vorbereiteGespeicherteInhalte: async () => ({ ...result([doc]), befund: [{ id: doc.id, status: "belegt" }] }),
+        budget: { reserviere: async () => ({ erlaubt: true }), melde: async () => {} },
+        eagerUnderstanding: async () => { modell++; return { skipped: false, processed: 1,
+          counts: { "skipped-bestandslesefehler": 1 }, results: [{ vorgangId: "vg-x", status: "skipped-bestandslesefehler",
+            reason: "bestandslesefehler", documents: 1, ...ergebnisRest }] }; }
+      }), { auftragsDeadlineMs: start + 120000 });
+      return { r, modell };
+    };
+    const konflikt = { begruendung: "artikel-bestandszuordnung-konflikt", lesefehler: "artikel-bereits-zugeordnet" };
+    const zu = await lauf({ ...konflikt, bestandStatus: "complete" });
+    assert.equal(zu.r.ok, true); assert.equal(zu.r.grund, "artikel-bereits-zugeordnet"); assert.equal(zu.r.verstanden, 0);
+    for (const rest of [{ ...konflikt, bestandStatus: "pending" }, { ...konflikt },
+      { begruendung: "bestandslesefehler", lesefehler: "StorageReadError", bestandStatus: "complete" },
+      { begruendung: "artikel-bestandszuordnung-nicht-pruefbar", lesefehler: "x", bestandStatus: "complete" }]) {
+      const offen = await lauf(rest);
+      assert.equal(offen.r.ok, false, JSON.stringify(rest)); assert.equal(offen.r.zurueckgestellt, true);
+      assert.match(offen.r.grund, /artikel-verarbeitung-offen: bestandslesefehler/);
+    }
+  });
   await test("Gefilterte Quellenluecke verschwindet nicht hinter erfolgreicher Teilmenge", async () => {
     const r = await understanding(job, deps({ vorbereiteGespeicherteInhalte: async () => ({ ...result([docs[0]]),
       befund: [{ id: docs[1].id, status: "luecke", reason: "quellensichtbarkeit-fehlt" }] }),

@@ -300,6 +300,41 @@ test("Plenarprotokoll und Bundesrat-Drucksache werden ebenfalls ueber den PDF-We
     assert.equal(u.network.length, 1);
   }
 });
+test("Sitzungsunterlage unter www.bundestag.de/resource/blob/ wird als Beleg gewonnen und validiert (08.12.2026)", async () => {
+  // Regression: der Abruf erlaubt die Blob-PDFs seit 03.12.2026, die Belegpruefung kannte nur
+  // dserver.bundestag.de und wies sie als `gewinnung-ungueltig` ab (6 Pflichtauftraege, 08.12.).
+  const url = "https://www.bundestag.de/resource/blob/1243272/37-Sitzung-09-12-2026-TO.pdf";
+  const pdfDoc = { id: "rd-blob-to", title: "37. Sitzung 09.12.2026 Tagesordnung",
+    summary: "", url, canonical_url: url, published_at: "2026-12-03T00:00:00Z",
+    source_name: "Ausschuss fuer Wohnen", source_type: "committee", link_type: "direct" };
+  const inhalt = "Ausschuss fuer Wohnen, Stadtentwicklung, Bauwesen und Kommunen. Die 37. Sitzung findet "
+    + "am Mittwoch, dem 9. Dezember 2026 statt. Tagesordnung: Anhoerung zum Bauturbo und zur Wohnungsgemeinnuetzigkeit. "
+    + "Beratung der Vorlagen der Bundesregierung zum Bauplanungsrecht.";
+  const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(inhalt) }) });
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  const r = await run(u, pdfDoc);
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.beleg.gewinnung.verfahren, "bundestag-drucksache-pdf-v1");
+  assert.equal(r.beleg.artikelUrl, url);
+});
+
+test("Listen-PDF ohne ganze Saetze liefert einen woertlichen Anfang statt dip-volltext-auszug-zu-kurz (08.12.2026)", async () => {
+  const url = "https://www.bundestag.de/resource/blob/1243574/37-Sitzung-09-12-2026-TO-1-E.pdf";
+  const pdfDoc = { id: "rd-blob-liste", title: "37. Sitzung 09.12.2026 Ergaenzungsmitteilung",
+    summary: "", url, canonical_url: url, published_at: "2026-12-07T00:00:00Z",
+    source_name: "Ausschuss fuer Wohnen", source_type: "committee", link_type: "direct" };
+  const inhalt = "1. Ergaenzungsmitteilung Berlin den 7 Dezember 2026 Tagesordnung der 37 Sitzung "
+    + "Punkt 1 Gesetzentwurf Bauturbo Drucksache 21 1234 Punkt 2 Antrag Wohngemeinnuetzigkeit Drucksache 21 1301 "
+    + "Punkt 3 Unterrichtung Staedtebaufoerderung Punkt 4 Verschiedenes";
+  const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(inhalt) }) });
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  const r = await run(u, pdfDoc);
+  assert.equal(r.ok, true, r.reason);
+  assert(r.beleg.text.length >= 200 && r.beleg.text.length <= 3000);
+  // Der Test-PDF-Erzeuger bricht Zeilen mitten im Wort; verglichen wird daher ohne Leerraum.
+  assert(inhalt.replace(/\s+/g, "").startsWith(r.beleg.text.replace(/\s+/g, "")), "woertlicher Anfang");
+});
+
 // Ein vor dem PDF-Weg gespeicherter Negativbeleg (version 1, reason inhaltstyp)
 // gilt als Altfall. Der Schluessel wird hier unabhaengig nachgebildet.
 const belegSchluessel = (art, d) => crypto.createHash("sha256")
