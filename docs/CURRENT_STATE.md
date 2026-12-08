@@ -1,5 +1,6 @@
 # CURRENT STATE — Helmut
 **08.12. 19 blockierende Artikelauftraege + KI-Fehlergrund.** Drei Softwareursachen behoben (#1581: Blob-PDF-Beleg, Listen-PDF-Auszug, Konfliktsperre „Artikel schon gebunden“); Zaehlregel unveraendert. KI-Fehlergrund des ersten Versuchs bleibt in `last_error` (`| zuvor:`). Wirkung nach Deployment offen; 3 KI-gesperrte Pflichtartikel, 1 Pressemitteilung. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
+**09.12. Quellenquittung ohne Fremdauftrag.** 08.12. nur 35/41 Pflichtquellen: Abrufe 00:01 UTC ok, Quittung wartete auf haengende fremde Artikelauftraege (bis 14:15 UTC). Abruf vertagt sich dafuer nie mehr. Wirkung am realen 09.12.-Lauf offen. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
 **08.12. Ladezeit /api/app/start (behoben, belegt).** Ursache: ~165 DB-Aufrufe bei nur 2 Plaetzen (`SUPABASE_REQUEST_PARALLEL`); Tagesansichten rissen ihr 5-s-Limit. Seit #1565 auf Production 3,5-5,7 s statt 14-29 s, 34 Aufrufe. Rest: Paket lesen ~2-3 s. Grenze 2 unveraendert.
 **08.12. Auth-Schreiblast.** `20261208021707` live (Journal `20261208025549`). [Beleg](betrieb/auth-cas-schreiblast-20261208.md)
