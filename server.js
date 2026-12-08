@@ -3684,13 +3684,14 @@ async function ladeFrischeKontext(tenantId, jetzt = new Date()) {
 // V3-Daten (verstandene knowledge_objects -> deterministische decisions ->
 // Contract-Adapter). KEIN V2-Blob, KEIN Regel-Scoring, KEIN V2-Fallback. Fehlen
 // V3-Daten, liefert der Adapter einen EXPLIZITEN Leerzustand (available:false).
-// Phasenmessung (nur Namen und Millisekunden, keine Inhalte): Der App-Start meldet sie als Server-Timing "b-<phase>".
-function phase(zeiten, name, lese) {
-  if (!Array.isArray(zeiten)) return lese();
-  const seit = Date.now();
-  return Promise.resolve().then(lese).finally(() => zeiten.push(`b-${name};dur=${Date.now() - seit}`));
-}
 async function latestBriefingPayload({ politicianId, profile, url, previewMode = false, compact = false, zeiten = null }) {
+  // Phasenmessung (nur Namen und Millisekunden, keine Inhalte): Der App-Start meldet sie als Server-Timing "b-<phase>".
+  // Bewusst lokal in der Funktion: Tests laden den Funktionstext isoliert.
+  const phase = (z, name, lese) => {
+    if (!Array.isArray(z)) return lese();
+    const seit = Date.now();
+    return Promise.resolve().then(lese).finally(() => z.push(`b-${name};dur=${Date.now() - seit}`));
+  };
   // Gespeicherter App Abruf: ausdruecklich historisch oder am aktuellen Profil
   // geprueft. Ohne Auswahl bleibt der regulaere frische V3 Lesepfad aktiv.
   const aktuellTag = url?.searchParams?.get("aktuellGespeichert");
