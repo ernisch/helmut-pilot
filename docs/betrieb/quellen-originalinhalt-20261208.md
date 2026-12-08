@@ -127,3 +127,52 @@ Schalter, keine neue Grenze, keine zusätzliche Modellarbeit. Test:
 Ehrlich offen: Für die zehn Artikel fehlt weiterhin der Originalinhalt
 (`originalinhalt-fehlt`); sie bleiben bis zum Ende ihres Fensters unversorgt.
 Das ist eine Quellenlücke, kein Ablauffehler.
+
+## 7. Abschlussprüfung 16:20 Berlin: fünf Pflichtquellen zu spät
+
+Die Pflichtmenge des Tages umfasst 41 Abrufe: 33 `rohfassungen`, 5 `terminstand`,
+3 `teilweise`; alle `erledigt`, je `attempts 1`. Die Abdeckungszahl `41 geplant /
+36 geliefert / 35 bestaetigt` (Stand 15:03 UTC) erklärt sich vollständig aus fünf
+Quittungen **nach** dem Redaktionsschluss 05:45 UTC:
+
+| Quelle | `first_due_at` | `due_at` | Quittung | Art |
+| --- | --- | --- | --- | --- |
+| `bundestag` | 00:00 | 08:45 | 08:45:23 | `rohfassungen` |
+| `bt-fach-finanzen-rss` | 00:00 | 14:00 | 14:15:16 | `rohfassungen` |
+| `bt-fach-gesundheit-rss` | 00:00 | 14:00 | 14:15:24 | `teilweise` |
+| `bt-fach-tourismus-rss` | 00:00 | 14:00 | 14:15:33 | `teilweise` |
+| `bt-fach-wirtschaft-energie-rss` | 00:00 | 14:00 | 14:15:40 | `rohfassungen` |
+
+`bestaetigt` und `geliefert` verlangen eine Quittung vor 05:45 UTC
+(`quellen-versorgungsstand.js`); deshalb zählen genau diese fünf heute als offen.
+Ursache ist die Vertagung wegen offenen Artikelabschlusses (Abschnitt 6) sowie
+die Stundenvertagung des Bundestagsabrufs (Abschnitt 2), nicht ein Abruffehler.
+
+Deploy-Zeitlinie laut Deployer-Journal: 13:25 UTC `877c38b7`, 14:10 UTC
+`713b9fed` (enthält `aec525bd`), 15:10 UTC `ff3e3e48` (alle vier Korrekturen).
+Die vier `bt-fach`-Quellen quittierten 14:15 UTC, also unmittelbar nach dem
+Ausrollen von `aec525bd`: Die Korrektur wirkt, aber erst nach der Morgenfrist.
+
+Erster regulärer Lauf des neuen Workers: `cron-crawl-20261208151501-82v6b`,
+15:15 UTC. Ergebnis: eine neue Quittung `rohfassungen`, ein Verstehen erledigt,
+fünf terminal `modellausgang-unbekannt: artikel bleibt durch CAS gesperrt`, zwei
+`ausserhalb-des-relevanzfensters`.
+
+Kundenansicht `bf-cem-ince-mandatsbriefing-2026-12-08` (neu gebaut 15:03 UTC):
+50 Karten, alle mit Textbeleg; `pruefung.bestanden = false`
+(`quellenversorgung-unvollstaendig`, `briefing-ohne-tagesanlass`); `themeOfDay`
+leer. Lage: 2 Absätze, 124 Wörter, `vollstaendigeFaktenpruefung: false`,
+Versorgung `offen`. Radar: `status fresh`, `anzeige.status stale`. Der gespeicherte
+Kopfstatus `Keine aktuellen Vorgänge` wird beim Ausliefern von
+`decorateBriefingFreshness` überschrieben; die Oberfläche zeigt damit keinen
+Widerspruch zu den 50 Karten.
+
+Kosten: `llm_budget_counters` 118 von 300 Aufrufen (15:03 UTC). `llm_usage` hat
+0 Zeilen; der Speicherfix `3e20dbd5` steckt in `ff3e3e48`, ist aber noch nicht
+durch einen bezahlten Aufruf belegt. Ein USD-Betrag ist damit nicht belegbar.
+
+Strukturell: Ein Morgenlauf kann die Pflichtabdeckung nur im Morgenfenster
+binden (`quellenBis === redaktionsschluss`). Der manuelle Lauf 14:34 UTC konnte
+daher unabhängig von den Korrekturen nur `morgenversorgung-unvollstaendig` bzw.
+`unbekannt` liefern. Der Wirkungsnachweis der vier Korrekturen steht aus und ist
+frühestens im automatischen Morgenlauf 09.12. (06:10/06:20 UTC) zu erbringen.
