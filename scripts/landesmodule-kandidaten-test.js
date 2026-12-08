@@ -94,7 +94,16 @@ check("URL-PRÄZISIERUNG Berlin: PARDOK-API mit belegten Endpunkten", ["plenum",
 // R3: die geratenen Direktfeeds (RBm-Feed, bbo_rss) waren real defekt (404/HTML) -> klar
 // abgegrenzter googlenews-Ersatz. Kein bbo_rss/rbmskzl mehr in den Wegen.
 check("R3: keine geratenen Direktfeeds mehr (kein bbo_rss/rbmskzl)", !alle.some((c) => /bbo_rss|rbmskzl/.test(c.url || "")));
-check("R3 Berlin Staatskanzlei: googlenews-Ersatz (RBm-Feed war real 404)", /news\.google\.com/.test(beByKlasse.staatskanzlei.url) && beByKlasse.staatskanzlei.method === "googlenews_search");
+check("Paket B Berlin Staatskanzlei: amtlicher LPD-Feed (method rss, KEIN Dispatch-Name, KEIN Google)", /^https:\/\/www\.berlin\.de\/presse\/pressemitteilungen\/index\/feed\?page=1$/.test(beByKlasse.staatskanzlei.url) && beByKlasse.staatskanzlei.method === "rss");
+check("Paket B: landesregierung/staatskanzlei/ministerien teilen EINE Feedadresse; Dispatch berlin_lpd_feed erkennt sie", (() => {
+  const sm = require("../lib/helmut/quellenarchitektur/source-mode");
+  const urls = ["landesregierung", "staatskanzlei", "ministerien"].map((k) => beByKlasse[k].url);
+  const pfad = { id: "rp-be-landesregierung", method: "rss", url: urls[0] };
+  const q = sm.toCrawlerSource(pfad);
+  return new Set(urls).size === 1 && sm.istBerlinerLpdFeedPath(pfad) && q.crawlMethod === "berlin_lpd_feed" && q.type === "government"
+    && !sm.istBerlinerLpdFeedPath({ ...pfad, url: "https://www.berlin.de/presse/pressemitteilungen/index/feed?page=1&institutions[]=x" })
+    && !sm.istBerlinerLpdFeedPath({ ...pfad, id: "rp-be-plenum" }) && !sm.istBerlinerLpdFeedPath({ ...pfad, method: "googlenews_search" });
+})());
 check("R3 Brandenburg Landesregierung/Ministerien: googlenews-Ersatz (bbo_rss war real defekt)", /news\.google\.com/.test(bbByKlasse.landesregierung.url) && /news\.google\.com/.test(bbByKlasse.ministerien.url));
 check("abgelehnt: berlin.de/sen/ + fraktionen-Landing + OParl + exportWP1 dokumentiert", ["/sen/","das-parlament/fraktionen","OParl","exportWP1"].every((n) => k.ABGELEHNTE_KANDIDATEN.some((a) => (a.kandidat + a.grund).includes(n))));
 check("Berlin partei_pilot Domain dielinke.berlin OHNE www", beByKlasse.partei_pilot.domain === "dielinke.berlin");
@@ -104,7 +113,7 @@ const q = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen")
 const seed = q.buildLandesmodulSeed();
 check("Struktur status 'prepared', 0 aktive Abrufwege", seed.summary.status === "prepared" && seed.summary.aktiveAbrufwege === 0);
 check("ALLE Abrufwege status='needs_review' + activation_mode='manual' (technisch inaktiv)", seed.retrievalPaths.every((p) => p.status === "needs_review" && p.activation_mode === "manual"));
-check("Dedup: 22 Abrufwege einschließlich eigenständigem LR-Suchkandidaten", seed.retrievalPaths.length === 22 && seed.retrievalPaths.length < 28);
+check("Dedup: 21 Abrufwege (LPD-Feed deckt drei Regierungsklassen mit EINEM Weg)", seed.retrievalPaths.length === 21 && seed.retrievalPaths.length < 28);
 check("rbb24 GLOBAL dedup: ein Abrufweg, zwei Paketreferenzen (BE+BB)", seed.summary.rbb24GlobalDedup && seed.packagePaths.filter((pp) => pp.retrieval_path_id === "rp-rbb24-politik").length === 2);
 check("Berlin PARDOK-API deckt alle 5 Parlamentsklassen ab (4 Wege)", (() => {
   const api = seed.retrievalPaths.filter((x) => x.id.startsWith("rp-be-") && x.method === "api");
@@ -121,7 +130,7 @@ check("Partei-/Fraktions-/Person-Pilot-Wege gehen NICHT ins Basispaket, sondern 
 })());
 check("berlin-basis/brandenburg-basis erhalten weiterhin alle NICHT-Pilot-Wege (Institutionen/Medien)", (() => {
   const basisCount = seed.packagePaths.filter((pp) => ["pkg-berlin-basis","pkg-brandenburg-basis"].includes(pp.package_id)).length;
-  return basisCount === 19; // 23 Zuordnungen gesamt - 4 Pilotklassen-Zuordnungen
+  return basisCount === 18; // 22 Zuordnungen gesamt - 4 Pilotklassen-Zuordnungen
 })());
 check("politische Ebene 'land' + Geografie je Abrufweg gesetzt", seed.pathExpectedLevels.every((l) => l.level === "land") && seed.pathExpectedGeographies.every((g) => ["geo-land-berlin","geo-land-brandenburg"].includes(g.geography_id)));
 check("neue Entitäten Landespartei/Fraktion/Person (nicht Bundes-Duplikate)", seed.entities.some((e) => e.id === "party-linke-berlin") && seed.entities.some((e) => e.id === "person-tobias-schulze") && seed.entities.some((e) => e.id === "party-linke-brandenburg"));

@@ -1,11 +1,12 @@
--- Helmut — Berlin-Aktivierung · Schritt 4 von 8 · Stufe 2 · 2 Google-News-Wege scharfschalten
+-- Helmut — Berlin-Aktivierung · Schritt 4 von 8 · Stufe 2 · 1 amtliche(n) LPD-Feedweg(e) scharfschalten
 -- Generiert von scripts/generate-berlin-aktivierung-sql.js. NICHT von Hand editieren.
 -- FREIGABEPFLICHTIG: mutiert Production-Daten. In Phase-1-Punkt 14/14A NICHT ausgeführt.
 -- Voraussetzungen (docs/betrieb/berlin-aktivierung.md §3): V1-neutralisierung · V2-live-verifikation · V3-landtagsprofil · V4-freigabeflag · V5-paketstatus · V6-sicherung
 --
--- Amtliche Ebene ueber Google News — bringt die Google-Last, deshalb nach Stufe 1.
+-- Amtliche Ebene ueber den LPD-Gesamtfeed (6 Seitenabrufe je Lauf, 0 Google-Requests) — nach
+-- Stufe 1.
 --
--- Berührte Abrufwege (retrieval_paths):       rp-be-landesregierung, rp-be-staatskanzlei
+-- Berührte Abrufwege (retrieval_paths):       rp-be-landesregierung
 -- Berührte Paketzuordnung (package_paths):    keine
 -- Berührter Paketstatus (source_packages):    keiner
 -- Rollback dieses Schritts: 20260726_berlin_aktivierung_b2_stufe2_rollback.sql
@@ -50,10 +51,10 @@ begin
 end $$;
 
 -- ---- MUTATION ----
--- Genau 2 Wege dieser Stufe scharfschalten. Kein Weg einer anderen Stufe
+-- Genau 1 Wege dieser Stufe scharfschalten. Kein Weg einer anderen Stufe
 -- wird hier genannt — die Trennung ist die Datei, nicht ein Kommentar.
 update public.retrieval_paths set status = 'healthy', activation_mode = 'auto'
-  where id in ('rp-be-landesregierung', 'rp-be-staatskanzlei')
+  where id in ('rp-be-landesregierung')
     and status = 'needs_review' and activation_mode = 'manual';
 
 -- ---- NACHBEDINGUNGEN (Teilausführung bricht ab) ----
@@ -61,10 +62,10 @@ do $$
 declare ist int;
 begin
   select count(*) into ist from public.retrieval_paths
-   where id in ('rp-be-landesregierung', 'rp-be-staatskanzlei')
+   where id in ('rp-be-landesregierung')
      and status = 'healthy' and activation_mode = 'auto';
-  if ist not in (2) then
-    raise exception 'NACHBEDINGUNG VERLETZT: Stufe 2 ist nur teilweise aktiv (Teilausfuehrung) (healthy/auto ist: %, erlaubt: 2)', ist;
+  if ist not in (1) then
+    raise exception 'NACHBEDINGUNG VERLETZT: Stufe 2 ist nur teilweise aktiv (Teilausfuehrung) (healthy/auto ist: %, erlaubt: 1)', ist;
   end if;
 end $$;
 

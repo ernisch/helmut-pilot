@@ -20,10 +20,10 @@ do $$
 declare ist int;
 begin
   select count(*) into ist from public.retrieval_paths
-   where id in ('rp-be-landesregierung', 'rp-be-staatskanzlei')
+   where id in ('rp-be-landesregierung')
      and status = 'needs_review' and activation_mode = 'manual';
-  if ist not in (2) then
-    raise exception 'VORBEDINGUNG VERLETZT: Stufe 2 ist aktiv: zuerst 20260726_berlin_aktivierung_b2_stufe2_rollback.sql ausfuehren, oder 20260726_berlin_aktivierung_rollback.sql fuer alle Stufen (needs_review/manual ist: %, erlaubt: 2)', ist;
+  if ist not in (1) then
+    raise exception 'VORBEDINGUNG VERLETZT: Stufe 2 ist aktiv: zuerst 20260726_berlin_aktivierung_b2_stufe2_rollback.sql ausfuehren, oder 20260726_berlin_aktivierung_rollback.sql fuer alle Stufen (needs_review/manual ist: %, erlaubt: 1)', ist;
   end if;
 end $$;
 
@@ -48,10 +48,10 @@ do $$
 declare ist int;
 begin
   select count(*) into ist from public.retrieval_paths
-   where id in ('rp-be-landesregierung', 'rp-be-staatskanzlei')
+   where id in ('rp-be-landesregierung')
      and status = 'needs_review' and activation_mode = 'manual';
-  if ist not in (2) then
-    raise exception 'NACHBEDINGUNG VERLETZT: Stufe 2 ist nicht mehr gesperrt (needs_review/manual ist: %, erlaubt: 2)', ist;
+  if ist not in (1) then
+    raise exception 'NACHBEDINGUNG VERLETZT: Stufe 2 ist nicht mehr gesperrt (needs_review/manual ist: %, erlaubt: 1)', ist;
   end if;
 end $$;
 

@@ -1,6 +1,6 @@
 # Berlin Stufe 2: Umstellung von Google News auf den amtlichen LPD-Feed (Vorlage, 30.11.2026)
 
-**Status: VORLAGE. Nichts geändert, nichts aktiviert.** Code liegt fertig und getestet auf
+**Status 08.12.2026: Paket (Seed, source-mode-Zuordnung, Aktivierungsset, SQL-Dateien, Abnahmetests) im PR umgesetzt (Betreiberfreigabe B erteilt). Production-DB-Umstellung (2 Zeilen) und Aktivierung stehen AUS und sind getrennt freigabepflichtig.** Ursprünglicher Stand: VORLAGE, nichts geändert. Code liegt fertig und getestet auf
 `codex/berlin-lpd-feed-20261130`; die Katalogdatei wurde bewusst **zurückgesetzt**, weil eine
 Seed-Änderung allein 13 bestehende Abnahmeprüfungen rot macht. Diese Vorlage beschreibt den
 vollständigen, abgestimmten Schnitt.
@@ -88,3 +88,17 @@ nur gegen die neue Quelle. Ein reines „Zahl anpassen" wäre ein Regelverstoß.
 1. **Freigabe für das Paket** (Seed + Aktivierungsset + 3 Testdateien + Doku in einem PR).
 2. **Getrennte Freigabe** für die zwei DB-Zeilen (geschützte Production-Aktion).
 3. Entscheidung: `rp-be-staatskanzlei` **behalten (inaktiv)** oder endgültig zusammenführen?
+
+## 8 · Umsetzung 08.12.2026 (PR, offline geprüft)
+
+- Entscheidung zu Punkt 7.3: `rp-be-staatskanzlei` geht im Seed endgültig im LPD-Feedweg `rp-be-landesregierung` auf
+  (Dedup über `method|url`); die DB-Zeile bleibt unangetastet bis zum freigegebenen DB-Schritt.
+- Seed: Berlin 21 Wege (vorher 22), Google-Kandidaten 10, Aktivierungsset 3, Stufe 2 = 1 Weg.
+- Last je Lauf: 8–16 Abrufe (6 Feedseiten + max. 8 Originalabrufe, 0 Google), max. 48 Dokumente, 240/Tag.
+- `source-mode.toCrawlerSource`: exakte Bindung (ID, `rss`, Feedadresse) → `crawlMethod berlin_lpd_feed`, Typ `government`.
+- Angepasst (Sicherheitswirkung erhalten, neue Quelle): `berlin-neutralitaet`, `berlin-aktivierung`, `berlin-staffelung`,
+  `landesmodul-seed`, `landesmodule-kandidaten`, `landesmodule-verifikation`, `landesmodul-mandatsgate`.
+- Geprüft über `scripts/lokal.js`: Bereichslauf `--aendert` 121/121 Suiten grün, dazu Feed-, Ketten-, Dispatch-Tests.
+- **Offen:** (1) DB: `rp-be-landesregierung` url auf Feed, `covers` + staatskanzlei; `rp-be-staatskanzlei` `needs_review/manual`;
+  Aktivierung Stufe 2 (SQL erzeugt, nicht ausgeführt). (2) Lesende Abnahme: tägliche Berliner Dokumente.
+  (3) Paket C (AGH-RSS) und A (PARDOK-API: Key, Attribution dl-de/by-2-0 im Ausgabepfad) folgen.
