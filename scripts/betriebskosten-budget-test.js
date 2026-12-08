@@ -360,7 +360,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       control: control.steuerungAktiv, canSpend: storage.canSpendLlmForTenant };
     const f = fixture({ ...CONTRACT, startsAt: new Date(Date.now() - 60000).toISOString() });
     let requests = 0, native = USAGE, transportError = false, modelResponse = '{"ok":true}';
-    const sentTickets = [];
+    const sentTickets = [], vorgefundeneReservierungen = new Set();
     try {
       Object.assign(process.env, f.deps.env, { AZURE_OPENAI_KEY: "offline", AZURE_OPENAI_ENDPOINT: "https://offline.openai.azure.com",
         AZURE_OPENAI_DEPLOYMENT: "gpt-5-mini", AZURE_OPENAI_UNDERSTANDING_DEPLOYMENT: "gpt-5-mini" });
@@ -374,7 +374,8 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       };
       https.request = (_url, _options, callback) => {
         requests++;
-        const pending = Object.values(f.read()[B.KEY].calls).filter(t => t.status === "reserviert");
+        const pending = Object.values(f.read()[B.KEY].calls)
+          .filter(t => t.status === "reserviert" && !vorgefundeneReservierungen.has(t.id));
         assert.equal(pending.length, 1); sentTickets.push(pending[0].id);
         const req = new EventEmitter(); req.write = () => {}; req.destroy = () => {};
         req.end = () => setImmediate(() => {
@@ -414,6 +415,30 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       const sourceless = await ai.generateCommunicationDraft({ ...input, decision: { title: decision.title } });
       assert.equal(sourceless.fallbackReason, "quellenbasis-fehlt");
       assert.equal(requests, 5, "Freier Prompt und unbelegter Anlass erreichen keinen Anbieter");
+
+      const job = { callType: "understanding", pipelineStep: "understanding", politicianId: null,
+        betriebskostenProfileId: CONTRACT.profileId, runId: "00000000-0000-4000-8000-000000000001" };
+      const alt = await B.reserviere({ ...ARGS, meta: job }, { ...f.deps, now: () => new Date() });
+      vorgefundeneReservierungen.add(alt.id);
+      const buchVorher = f.read()[B.KEY];
+      const anfrage = { ...job, vorgangId: "anderer-vorgang-nach-reclaim" };
+      for (const prompt of ["neuer Prompt nach DB-Ausfall", "neuer Prompt nach zweitem Reclaim"]) {
+        await assert.rejects(ai.requestStructuredJson(prompt, {}, anfrage),
+          { reason: "betriebskosten-auftragsausgang-ungeklaert", kiNichtGesendet: true });
+      }
+      assert.deepEqual(f.read()[B.KEY], buchVorher, "Alte Buchung und Reserve bleiben erhalten");
+      assert.equal(requests, 5, "Kein zweiter Provider-Aufruf mit derselben Queue-ID");
+      modelResponse = '{"ok":true}';
+      const rest = { ...anfrage, runId: "00000000-0000-4000-8000-000000000002" };
+      assert.deepEqual(await ai.requestStructuredJson("sichere Restarbeit", {}, rest), { ok: true });
+      assert.deepEqual(await ai.requestStructuredJson("weiterer belegter Abschnitt", {}, rest), { ok: true });
+      assert.equal(requests, 7, "Andere Aufträge und abgerechnete Vorbuchungen werden nicht blockiert");
+      const Abgleich = require("../lib/helmut/betriebskosten-abgleich");
+      await Abgleich.wendeAn(f.storage, [{ art: "ungeklaert", callId: alt.id }]);
+      await assert.rejects(ai.requestStructuredJson("nochmals nach Abgleich", {}, anfrage),
+        { reason: "betriebskosten-auftragsausgang-ungeklaert" });
+      assert.equal(requests, 7, "Auch eine als ungeklärt markierte Buchung sperrt den Anbieter");
+      assert.equal(f.read()[B.KEY].calls[alt.id].reserved, buchVorher.calls[alt.id].reserved);
     } finally {
       https.request = old.request; storage.mutateAuthStore = old.mutate; storage.listFullProfiles = old.profiles;
       storage.reserveLlmCall = old.reserve; storage.recordLlmUsage = old.record; control.steuerungAktiv = old.control;
