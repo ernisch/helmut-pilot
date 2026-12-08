@@ -105,6 +105,10 @@ async function main() {
     }
     console.log("PASS Gleichzeitige Schreiber bewahren fünf Änderungen je gemeinsamer und mandatsgebundener Zeile");
     await authPatch.pruefe({ psql, base, token, secret });
+    // Der v1-Nachweis endet mit seinem Rollback. Für den Vergleich wird
+    // dieselbe Ausgangsfunktion im isolierten Cluster erneut bereitgestellt.
+    authPatch.bereiteVor({ psql });
+    await require("./fixtures/auth-store-hot-datenbank").pruefe({ psql, base });
     await kontext.pruefe({ base, token });
     await rohbeleg.pruefe({ psql, base, token });
     await require("./fixtures/quellenplan-cursor-cas-datenbank").pruefe({ psql, base, token });

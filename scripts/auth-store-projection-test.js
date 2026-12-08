@@ -144,7 +144,7 @@ async function check(name, work) { reset(); await work(); passed++; console.log(
       assert.deepEqual(await storage.getLlmUsageToday("mandat-a", "2026-11-12"), { day: "2026-11-12", calls: 1, successfulCalls: 1, estimatedCostUsd: 0.1 });
       assert.deepEqual(await storage.getLlmCostSince("mandat-a", "2026-11-01"), { calls: 2, estimatedCostUsd: 0.4 });
       assert.deepEqual(await storage.getLlmUsageToday(null, "2026-11-12"), { day: "2026-11-12", calls: 2, successfulCalls: 1, estimatedCostUsd: 0.3 });
-      assert.ok(calls.every(c => c.method === "GET" && c.select === "id,llmUsage:data->llmUsage"));
+      assert.ok(calls.every(c => c.method === "GET" && c.select === "id,llmUsage:data->llmUsage,authRevision:data->_authStoreRevision"));
       assert.ok(bytes < fullBytes / 100);
       assert.equal(hash(blob), before);
     });
@@ -190,7 +190,7 @@ async function check(name, work) { reset(); await work(); passed++; console.log(
       assert.equal(hash(blob), before);
       const historyReads = calls.filter(c => c.select === "data" || c.select?.includes("llmUsage"));
       assert.equal(historyReads.length, 1, "ein Historienabruf statt eines Abrufs je Profil plus Teilstatistiken");
-      assert.equal(historyReads[0].select, "id,llmUsage:data->llmUsage");
+      assert.equal(historyReads[0].select, "id,llmUsage:data->llmUsage,authRevision:data->_authStoreRevision");
       assert.ok(calls.every(c => c.method === "GET"));
     });
 
@@ -209,7 +209,7 @@ async function check(name, work) { reset(); await work(); passed++; console.log(
       assert.equal(users.totalCostUsd, 1); assert.equal(users.perUser.length, 2);
       assert.equal(today.calls, 2); assert.equal(today.skips, 1);
       assert.equal(hash(blob), before);
-      assert.deepEqual(calls.map(c => c.select), Array(3).fill("id,llmUsage:data->llmUsage"));
+      assert.deepEqual(calls.map(c => c.select), Array(3).fill("id,llmUsage:data->llmUsage,authRevision:data->_authStoreRevision"));
     });
 
     await check("Geteilter Kostenlesestand behaelt Fehler statt erfundener Nullkosten", async () => {
