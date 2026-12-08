@@ -213,6 +213,13 @@ function bindeTeststand(f) {
     A.deepEqual(r.briefing.lageBriefing.vorgaenge, f.lageAnsicht.vorgaenge);
     A.deepEqual(aufrufe.filter(a => a.slot === B.SLOT), [{ slot: B.SLOT, ohneKette: true }]);
   });
+  await test("Phasenmessung liefert nur feste Namen und Millisekunden und aendert das Ergebnis nicht", async () => {
+    const f = await state(), zeiten = [];
+    const mit = await f.read({ zeiten }), ohne = await f.read();
+    A(zeiten.length >= 5); A(zeiten.every(z => /^p-[a-z]+;dur=\d+$/.test(z)));
+    A.deepEqual(mit.briefing.lageBriefing.vorgaenge, ohne.briefing.lageBriefing.vorgaenge);
+    A.equal(mit.briefing.paketStatus.quittungGebunden, ohne.briefing.paketStatus.quittungGebunden);
+  });
   await test("Ohne exakte Quittung wird die Kette nachgelesen und das Ergebnis bleibt gebunden", async () => {
     const f = await state(), roh = f.storage.getRenderedBriefingV3, aufrufe = [];
     f.storage.getRenderedBriefingV3 = async (id, slot, tag, opts = {}) => {
