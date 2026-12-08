@@ -144,8 +144,8 @@ check("1a Die Staffelung ist in sich schlüssig (disjunkte Stufen, zusammen das 
   B.staffelungspruefung().ok, JSON.stringify(B.staffelungspruefung()));
 check("1b Stufe 1 enthält genau 2 Direktwege — und genau die geplanten",
   gleich(S1, ["rp-be-regionale_leitmedien", "rp-rbb24-politik"]), S1.join(","));
-check("1c Stufe 2 enthält genau 2 Wege — und genau die geplanten",
-  gleich(S2, ["rp-be-landesregierung", "rp-be-staatskanzlei"]), S2.join(","));
+check("1c Stufe 2 enthält genau 1 Weg — den amtlichen LPD-Feedweg (Staatskanzlei ist darin aufgegangen)",
+  gleich(S2, ["rp-be-landesregierung"]), S2.join(","));
 check("1d Stufe 1 nennt in ihrem MUTATIONS-Teil KEINEN Weg aus Stufe 2",
   (() => {
     const mut = ausfuehrbar(lies(B.DATEI_S1)).replace(/do \$\$[\s\S]*?\$\$;/g, "");
@@ -217,7 +217,7 @@ check("3c Jede Aktivierungsstufe prüft ihre eigene Vollständigkeit NACH der Mu
   }));
 check("3d Stufe 1 prüft NACH der Mutation ausdrücklich, dass Stufe 2 gesperrt geblieben ist",
   SCHRITTE.find((s) => s.id === "S1").nachbedingungen
-    .some((b) => b.art === "wegzustand" && gleich(b.wege, S2) && b.status === "needs_review" && gleich(b.erlaubt, [2])));
+    .some((b) => b.art === "wegzustand" && gleich(b.wege, S2) && b.status === "needs_review" && gleich(b.erlaubt, [S2.length])));
 // Fail-closed heisst hier: eine Bedingung, die einen VORHANDENEN Zustand verlangt, darf gegen
 // eine leere Datenbanksicht NICHT „erfüllt" melden. Bedingungen, die ausdrücklich 0 erlauben
 // („keine Zuordnung mehr da"), sind davon per Definition ausgenommen.

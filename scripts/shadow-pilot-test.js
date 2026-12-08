@@ -25,8 +25,8 @@ check("Bot-Ausschlussliste = die 3 bekannten (be-partei/be-fraktion/bb-partei)",
 const laender = new Set(wege.flatMap((w) => String(w.land).split("+")));
 check("beide Länder abgedeckt (berlin + brandenburg)", laender.has("berlin") && laender.has("brandenburg"));
 const methoden = wege.reduce((m, w) => { m[w.method] = (m[w.method] || 0) + 1; return m; }, {});
-check("Methoden-Mix: 1x api (be-plenum, vorbereitet), 1x opendata_xml (bb-plenum), 2x rss, 2x googlenews_search",
-  methoden.api === 1 && methoden.opendata_xml === 1 && methoden.rss === 2 && methoden.googlenews_search === 2);
+check("Methoden-Mix: 1x api (be-plenum, vorbereitet), 1x opendata_xml (bb-plenum), 3x rss (inkl. LPD-Feed be-landesregierung), 1x googlenews_search",
+  methoden.api === 1 && methoden.opendata_xml === 1 && methoden.rss === 3 && methoden.googlenews_search === 1);
 check("2 kritische amtliche Primärquellen (be-plenum/bb-plenum kritisch)",
   wege.filter((w) => w.critical).length >= 2);
 

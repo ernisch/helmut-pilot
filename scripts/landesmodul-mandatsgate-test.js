@@ -224,7 +224,7 @@ check("2m Das Gate ist Regel 1: es greift VOR Paketstatus und Wegstatus",
     // Paket active + Wege healthy/auto + Berliner Mandat, aber Flag leer -> 0 Wege.
     const p = plan({ profiles: [P_BE], env: {} });
     return p.aktiv.filter((a) => beIds.includes(a.id)).length === 0
-      && /landesmodul-gesperrt/.test(grundVon(p, "rp-be-staatskanzlei") || "");
+      && /landesmodul-gesperrt/.test(grundVon(p, "rp-be-landesregierung") || "");
   })());
 check("2n Es gibt weiterhin kein Sammel-Schlüsselwort (fail-closed)",
   ["alle", "*", "all", "true", "on", "1"].every((wert) =>

@@ -16,9 +16,9 @@ const cls = klassifiziere(seed);
 // --- 1. Zeilenzahlen (Seed) ---
 check("4 neue Entitäten", seed.entities.length === 4);
 check("15 Herausgeber (MAZ und LR getrennt)", seed.publishers.length === 15);
-check("22 Abrufwege (LR als eigener Kandidat)", seed.retrievalPaths.length === 22);
-check("23 Paketzuordnungen", seed.packagePaths.length === 23);
-check("22 Ebenen + 23 Geografien (rbb für beide Länder)", seed.pathExpectedLevels.length === 22 && seed.pathExpectedGeographies.length === 23);
+check("21 Abrufwege (Berliner Regierungsklassen teilen sich EINEN amtlichen LPD-Feedweg)", seed.retrievalPaths.length === 21);
+check("22 Paketzuordnungen", seed.packagePaths.length === 22);
+check("21 Ebenen + 22 Geografien (rbb für beide Länder)", seed.pathExpectedLevels.length === 21 && seed.pathExpectedGeographies.length === 22);
 
 // --- 2. Technisch INAKTIV (hart im SQL) ---
 check("KEIN 'auto'/'always_on'/'healthy' im SQL", !/'auto'|'always_on'|'healthy'/.test(sql));
@@ -40,8 +40,8 @@ check("begin + commit + notify pgrst", /begin;/.test(sql) && /commit;/.test(sql)
 
 // --- 5. Klassifikation ---
 const byKat = cls.reduce((m, c) => { m[c.kategorie] = (m[c.kategorie] || 0) + 1; return m; }, {});
-check("12 Google-News-Suchkandidaten", byKat["Google-News-Ersatzweg"] === 12);
-check("5 direkte Primärquellen (4x PARDOK-API + 1x Brandenburg Open-Data)", byKat["direkte Primärquelle"] === 5);
+check("9 Google-News-Suchkandidaten (Berliner Regierungs- und Parlamentsmeldungsweg nicht mehr darunter)", byKat["Google-News-Ersatzweg"] === 9);
+check("7 direkte Primärquellen (4x PARDOK-API + LPD-Feed + AGH-Meldungsfeed + Brandenburg Open-Data)", byKat["direkte Primärquelle"] === 7);
 check("2 journalistische Quellen (Tagesspiegel/rbb24)", byKat["journalistische Quelle"] === 2);
 check("3 Partei-/Fraktionsquellen", byKat["Partei-/Fraktionsquelle (Eigeninteresse)"] === 3);
 

@@ -37,7 +37,7 @@ const seed = buildLandesmodulSeed();
   const code = N.pruefeBerlinNeutralitaet(N.codeBestand());
   check("1a Code-Abbild: berlin-basis ist neutral (0 Verstoesse)", code.neutral && code.verstoesse.length === 0,
     code.verstoesse.map((v) => v.weg).join(","));
-  check("1b Code-Abbild: alle 13 Berliner Paketzuordnungen sind eingestuft", code.geprueftePaketzuordnungen === 13);
+  check("1b Code-Abbild: alle 12 Berliner Paketzuordnungen sind eingestuft (Staatskanzlei im LPD-Feedweg aufgegangen)", code.geprueftePaketzuordnungen === 12);
   check("1c Keine Zuordnung bleibt 'unklar' (kein stilles Gruen)", code.unklar.length === 0, JSON.stringify(code.unklar));
 
   // Der Kern: dieselbe Funktion, angewandt auf den GEMESSENEN Datenbankbestand, muss den
@@ -151,9 +151,9 @@ const seed = buildLandesmodulSeed();
       const w = B.berlinWegeAusSeed().find((x) => x.id === id);
       return w && w.method !== "googlenews_search";
     }));
-  check("3f Stufe 2 enthaelt die Google-Wege", B.AKTIVIERUNGSSTUFEN[1].wege.every((id) => {
+  check("3f Stufe 2 enthaelt den amtlichen LPD-Feedweg (rss, KEIN Google)", B.AKTIVIERUNGSSTUFEN[1].wege.length === 1 && B.AKTIVIERUNGSSTUFEN[1].wege.every((id) => {
     const w = B.berlinWegeAusSeed().find((x) => x.id === id);
-    return w && w.method === "googlenews_search";
+    return w && w.method === "rss" && w.url === "https://www.berlin.de/presse/pressemitteilungen/index/feed?page=1";
   }));
   check("3g Die Stufen ueberschneiden sich nicht",
     B.AKTIVIERUNGSSTUFEN[0].wege.every((id) => !B.AKTIVIERUNGSSTUFEN[1].wege.includes(id)));
@@ -161,11 +161,11 @@ const seed = buildLandesmodulSeed();
   // Pflichtklassen-Tiefe: der Unterschied zwischen "eigener Weg" und "laeuft nur mit".
   const a = N.klassenAbdeckung(B.AKTIVIERUNGSSET);
   check("3h 12 Basis-Pflichtklassen insgesamt", a.gesamt === 12);
-  check("3i 4 Klassen eigenstaendig abgedeckt",
+  check("3i 3 Klassen eigenstaendig abgedeckt",
     gleich(a.eigenstaendig.slice().sort(),
-      ["landesregierung", "oer_landesberichterstattung", "regionale_leitmedien", "staatskanzlei"]), a.eigenstaendig.join(","));
-  check("3j 1 Klasse nur mitabgedeckt (ministerien laeuft an der Landesregierungs-Suche mit)",
-    gleich(a.mitabgedeckt, ["ministerien"]));
+      ["landesregierung", "oer_landesberichterstattung", "regionale_leitmedien"]), a.eigenstaendig.join(","));
+  check("3j 2 Klassen nur mitabgedeckt (ministerien und staatskanzlei laufen am LPD-Feedweg mit)",
+    gleich(a.mitabgedeckt.slice().sort(), ["ministerien", "staatskanzlei"]));
   check("3k 7 Klassen ohne liefernden Weg", a.nichtGeliefert.length === 7, a.nichtGeliefert.join(","));
   check("3l Summe stimmt (keine Klasse doppelt oder verloren)",
     a.eigenstaendig.length + a.mitabgedeckt.length + a.nichtGeliefert.length === 12);
@@ -305,10 +305,10 @@ const seed = buildLandesmodulSeed();
   check("5i EHRLICH: am gemessenen Spitzentag reicht es NICHT — und das steht auch so da",
     real.budgetReichtAmSpitzentag === false && /KEINEN Spielraum/.test(real.hinweis));
   check("5j Der Erstlauf ist als einmaliger Ausschlag getrennt ausgewiesen",
-    real.erstlaufDokumenteMax === 4 * 16 && real.erstlaufLlmCallsMax > real.zusaetzlicheLlmCallsProTagMittel);
+    real.erstlaufDokumenteMax === 3 * 16 && real.erstlaufLlmCallsMax > real.zusaetzlicheLlmCallsProTagMittel);
 
   check("5k Obergrenze und Realprognose sind BEIDE ausgewiesen (keine geschoente Punktzahl)",
-    grenze.dokumenteProTagMax === 320 && real.dokumenteProTagMittel < grenze.dokumenteProTagMax);
+    grenze.dokumenteProTagMax === 240 && real.dokumenteProTagMittel < grenze.dokumenteProTagMax);
   check("5l Die Laufzahl je Tag ist gemessen, nicht aus vercel.json geraten",
     B.LAST_ANNAHMEN.crawlLaeufeProTag === 5 && /gemessen/.test(B.LAST_ANNAHMEN.crawlLaeufeProTagQuelle));
   check("5m Wiederholungslaeufe loesen keinen zweiten Abruf aus (skipped-shared)",
@@ -385,8 +385,8 @@ const seed = buildLandesmodulSeed();
   const rbText = fs.readFileSync(path.join(seedDir, "20260726_berlin_aktivierung_rollback.sql"), "utf8");
   const rbVollText = fs.readFileSync(path.join(seedDir, "20260726_berlin_aktivierung_rollback_vollstaendig.sql"), "utf8");
   const basisWegeAlle = B.berlinWegeAusSeed().map((w) => w.id).filter((id) => !B.UMHAENGUNG.wege.includes(id));
-  check("6o Rollback Stufe 1 setzt ALLE 10 Basispaket-Wege zurueck, nicht nur die 4 aktivierten",
-    basisWegeAlle.length === 10 && basisWegeAlle.every((id) => rbText.includes(`'${id}'`)),
+  check("6o Rollback Stufe 1 setzt ALLE 9 Basispaket-Wege zurueck, nicht nur die 3 aktivierten",
+    basisWegeAlle.length === 9 && basisWegeAlle.every((id) => rbText.includes(`'${id}'`)),
     basisWegeAlle.filter((id) => !rbText.includes(`'${id}'`)).join(","));
   check("6p Rollback Stufe 2 ebenso", basisWegeAlle.every((id) => rbVollText.includes(`'${id}'`)));
   check("6q Insbesondere die zwei veralteten Wege stehen im Rollback (Alt-Aktivierung faengt sich)",
