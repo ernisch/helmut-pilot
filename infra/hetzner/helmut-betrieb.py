@@ -1,4 +1,4 @@
-#!/usr/bin/python3 -I -B
+#!/usr/bin/python3 -IB
 """Eng begrenzter Betriebszugang fuer den Benutzer `codex` (per sudo, ohne Passwort).
 
 Erlaubt nur: status, logs, restart-worker, set-zulassung. Kein Shell-Zugriff, keine
