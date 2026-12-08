@@ -10480,3 +10480,11 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
   .app-frame.view-helmut .hstand-stand .hstand-quelle-link { min-height: 44px !important; align-items: center; }
   .app-frame.view-helmut .hstand-stand .hstand-quelle-link { display: inline-flex; }
 }
+
+/* Mandatwähler in Profil & Einstellungen: Pfeil eingerückt (wie in der Seitenleiste) statt am Rand, volle Breite wie die Schaltfläche darunter. */
+.app-frame label > select.account-switch[data-profile-switch] {
+  width: 100%; max-width: none; min-height: 48px; padding: 0 44px 0 14px; -webkit-appearance: none; appearance: none;
+  background: var(--ui-hover) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23AEB8C9' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center / 16px 16px;
+}
+:root[data-theme="light"] .app-frame label > select.account-switch[data-profile-switch] { background-color: var(--ui-surface); }
+@media (max-width: 760px) { .app-frame .ui-account-tools > label { width: 100%; } }
