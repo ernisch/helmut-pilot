@@ -59,6 +59,7 @@ function welt() {
       if (url.startsWith("/rest/v1/helmut_anbieter_fenster?")) return w.konten || (w.verbraucht ? [
         { schluessel: "quellenarbeit|fenster", verbraucht: w.verbraucht },
         ...Array.from({ length: Math.max(0, w.verbraucht) }, (_, i) => ({ schluessel: `quellenarbeit|slot|${i}`, verbraucht: 1 }))] : []);
+      if (url.includes("lease_owner=like.")) return w.abgebrochene;
       assert.ok(url.startsWith("/rest/v1/helmut_jobs?")); assert.match(url, url.includes("job_type=in.") ? /limit=101/ : /limit=1/);
       // Der Server filtert bewusst geschlossene Auftraege (Relevanzfenster/Obergrenze/
       // entfallener Bedarf) aus der Fehlerlesung. Die Ersatzantwort bildet genau die
@@ -67,9 +68,10 @@ function welt() {
       return url.includes("job_type=in.") ? w.faellig : w.offen;
     }
   };
-  w.pruefe = () => pruefe({ env: ENV, now: w.now, deps: w.deps });
-  w.gate = (arbeit, adminAuftrag = null) => fenster.fuehreAus({ env: ENV, adminAuftrag, arbeit: async () => { w.arbeit++; return arbeit(); },
-    deps: { now: w.now, bereitschaft: async () => ({ bereit: true }), automatik: w.pruefe,
+  w.pruefe = (env = ENV) => pruefe({ env, now: w.now, deps: w.deps });
+  w.gate = (arbeit, adminAuftrag = null, ganztags = false) => fenster.fuehreAus({ env: w.env || ENV, adminAuftrag, ganztags,
+    arbeit: async () => { w.arbeit++; return arbeit(); },
+    deps: { now: w.now, bereitschaft: async () => ({ bereit: w.bereit !== false }), automatik: () => w.pruefe(w.env),
       reserviere: async () => { w.reservierungen++; return { verfuegbar: true, erlaubt: true }; },
       klassen: { belege: async () => ({ erlaubt: true, slot: "synthetic-slot" }), gebeFrei: async () => { w.frei++; } } } });
   w.fertig = () => { w.plan = { zustand: "fertig", cursor: 1, auftraege: [{}] }; w.verbraucht = 1; w.laeufe = [w.run("success")]; };
@@ -97,6 +99,56 @@ async function main() {
       w.weiter(15 * 60000); assert.equal((await w.gate(() => assert.fail("kein Fehler-Retry"))).grund, "automatik-startfehler");
     }
     assert.equal(w.reservierungen, 3); assert.equal(w.arbeit, 1);
+  });
+  const vorfall = () => {
+    const w = welt();
+    w.weiter(Date.parse("2026-12-08T01:15:00Z") - w.now());
+    w.fertig(); w.env = { ...ENV, HELMUT_VERSTEHEN_CAS: "on" };
+    w.laeufe = [{ runId: "cron-crawl-20261208004501-synth", process: "warteschlange-crawl", location: "hetzner-de",
+      status: "failed", reason: null, fehlerklasse: "warteschlange-nicht-verfuegbar",
+      startedAt: "2026-12-08T00:45:01Z", finishedAt: "2026-12-08T00:48:46Z",
+      zielmenge: 17, processed: 10, deferred: 5, fehlgeschlagen: 0, wiederholt: 1, leaseVerloren: 0 }];
+    w.abgebrochene = [{ id: "offene-analyse", job_type: "document_understanding", tenant_id: null,
+      lease_owner: w.laeufe[0].runId + "-0-synth", lease_expires_at: "2026-12-08T00:52:58Z",
+      attempts: 1, max_attempts: 3 }];
+    w.faellig = Array.from({ length: 105 }, (_, i) => ({ id: "rest-" + i, attempts: 0, max_attempts: 3 })).slice(0, 101);
+    w.offen = [w.faellig[0]];
+    return w;
+  };
+  await check("08.12. 02:15 Berlin: bestaetigte Restarbeit startet im regulaeren Fenster", async () => {
+    const w = vorfall();
+    w.bereit = false;
+    assert.equal((await w.gate(() => assert.fail("DB noch nicht bereit"), null, true)).grund,
+      "arbeitsfenster-vorflug-nicht-bereit");
+    assert.equal(w.reservierungen, 0);
+    w.bereit = true;
+    assert.equal((await w.gate(async () => ({ ok: true }), null, true)).ok, true);
+    assert.equal(w.arbeit, 1);
+    assert.equal(w.reservierungen, 3);
+    assert.match(decodeURIComponent(w.reads.find(url => url.includes("lease_owner=like."))),
+      /status=eq\.laeuft&lease_owner=like\.cron-crawl-20261208004501-synth-\*/);
+  });
+  await check("Wiederanlauf bleibt ohne passende abgelaufene Auftraege oder CAS gesperrt", async () => {
+    for (const aendere of [
+      w => { w.env.HELMUT_VERSTEHEN_CAS = "off"; },
+      w => { w.abgebrochene = []; },
+      w => { w.abgebrochene[0].lease_expires_at = new Date(w.now() + 1).toISOString(); },
+      w => { w.abgebrochene[0].lease_owner = "fremder-lauf"; },
+      w => { w.abgebrochene[0].job_type = "tenant_narrative"; },
+      w => { w.laeufe[0].leaseVerloren = 1; },
+      w => { w.laeufe[0].location = "fra1"; },
+      w => { w.laeufe[0].wiederholt = null; },
+      w => { w.laeufe[0].reason = "anderer-fehler"; }
+    ]) {
+      const w = vorfall(); aendere(w);
+      assert.equal((await w.gate(() => assert.fail("unklarer Wiederanlauf"), null, true)).grund, "automatik-startfehler");
+      assert.equal(w.reservierungen, 0);
+    }
+  });
+  await check("Wiederanlauf bei erneuter Lesestoerung bindet kein Fenster", async () => {
+    const w = vorfall(); w.abgebrochene = null;
+    assert.equal((await w.gate(() => assert.fail("Warteschlange unlesbar"), null, true)).grund, "automatik-unbekannt");
+    assert.equal(w.reservierungen, 0);
   });
   await check("echte Planreste und faellige Queueauftraege erlauben Fortsetzung", async () => {
     const w = welt(); w.fertig(); w.alt = [{ zustand: "offen" }];
