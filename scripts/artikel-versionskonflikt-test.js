@@ -666,13 +666,15 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       A.fail("unerwartete Statusabfrage: " + status);
     };
     const offenerJob = [{ id: "99999999-9999-4999-8999-999999999999", status: "laeuft" }];
-    // Nur ein laufender, kein erledigter Job: der Abruf wird non-terminal vertagt,
-    // ohne Fehlerartefakt und ohne neue Artikelanalyse (kein max_attempts:1-Siegel).
+    // Ein LAUFENDER kanonischer Job vertagt den Abruf nie (09.12.2026): die Quittung
+    // entsteht sofort und bindet den bestehenden Auftrag (kein Fehlerartefakt).
     w.deps.request = jobsStub([], offenerJob);
-    const vertagt = await w.run();
-    A.equal(vertagt.ok, false); A.equal(vertagt.zurueckgestellt, true); A.equal(vertagt.langeWarten, true);
-    A.equal(vertagt.grund, "artikelabschluss-noch-offen"); A.equal(vertagt.teilfehler, undefined);
-    A.equal(w.q.alle().length, 0, "Kein versiegelter Fehler- und kein Artikeljob");
+    const gebunden = await w.run();
+    A.equal(gebunden.ok, true); A.equal(gebunden.zurueckgestellt, undefined);
+    A.equal(gebunden.abrufErgebnis.art, "rohfassungen"); A.equal(gebunden.teilfehler, undefined);
+    A.deepEqual(gebunden.abrufErgebnis.analyse, [{ rohId: feedRow.id, stand: beleg.kanonischerStand,
+      jobId: offenerJob[0].id }]);
+    A.equal(w.q.alle().length, 0, "kein Fehler- und kein Artikeljob");
     A.deepEqual(w.kanonisch.get(feedRow.id), kanonisch);
     // Der naechste Versuch findet den nun erledigten Job und bindet ihn sauber.
     w.deps.request = jobsStub([{ id: "11111111-1111-4111-8111-111111111111", job_type: "document_understanding",
@@ -725,21 +727,19 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     const geparkt = [{ id: "77777777-7777-4777-8777-777777777777", status: "wartend",
       last_error: "zurueckgestellt: verstehen-uebersprungen: artikelkontext-offen: originalinhalt-fehlt" }];
     w.deps.request = jobsStub(geparkt);
-    // Vor der Frist bleibt es beim non-terminalen Warten (Timing-Race).
-    w.source.payload.faelligkeit = { frist: new Date(now + 45 * 60000).toISOString() };
-    const vorFrist = await w.run();
-    A.equal(vorFrist.ok, false); A.equal(vorFrist.zurueckgestellt, true);
-    A.equal(vorFrist.grund, "artikelabschluss-noch-offen");
-    A.equal(w.q.alle().length, 0);
-    // Nach der Frist darf keine Stundenschleife mehr entstehen: es gibt eine Quittung.
-    w.source.payload.faelligkeit = { frist: new Date(now - 15 * 60000).toISOString() };
-    const nachFrist = await w.run();
-    A.equal(nachFrist.zurueckgestellt, undefined, "kein Vertagen hinter die Frist");
-    A.equal(nachFrist.ok, true);
-    A.equal(nachFrist.abrufErgebnis.art, "teilweise");
-    A.equal(nachFrist.teilfehler, 1);
-    A.equal(nachFrist.grund, "artikel-eingangsfehler");
-    A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 1);
+    // Ein haengender Artikelkontext vertagt den Feed weder vor noch nach der Frist
+    // (09.12.2026): Quittung sofort, der Artikel bleibt in der Warteschlange sichtbar.
+    for (const frist of [now + 45 * 60000, now - 15 * 60000]) {
+      w.source.payload.faelligkeit = { frist: new Date(frist).toISOString() };
+      const lauf = await w.run();
+      A.equal(lauf.zurueckgestellt, undefined, "kein Vertagen, auch nicht vor der Frist");
+      A.equal(lauf.ok, true);
+      A.equal(lauf.abrufErgebnis.art, "rohfassungen");
+      A.equal(lauf.teilfehler, undefined);
+      A.equal(lauf.kanonischHaengend, 1);
+      A.deepEqual(lauf.abrufErgebnis.analyse, []);
+    }
+    A.equal(w.q.alle().length, 0, "kein Fehler- und kein Artikeljob");
     A.deepEqual(w.forbidden, []);
   });
   await test("Regel A: archivierte Fassung wird als normaler Verstehensauftrag eingereiht statt als Diagnose", async () => {
