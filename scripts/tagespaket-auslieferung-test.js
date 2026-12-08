@@ -175,12 +175,24 @@ function bindeTeststand(f) {
     A.equal(row.payload.briefing.currentHelmutState.versorgung.zustand, "offen");
     A.equal((await f.read({ now: new Date(now.getTime() + 2000) })).briefing.paketStatus.zustand, "teilweise");
   });
-  await test("Fehlendes Paket erzeugt weder Rueckfall auf gestern noch Neuberechnung", async () => {
+  await test("Fehlendes Paket erzeugt keine Neuberechnung und keinen Briefing-Rueckfall auf gestern", async () => {
     const f = await state(); f.rows.delete(f.row.id);
     const r = await f.read(); A.equal(r.briefing.available, false);
     A.equal(r.briefing.reason, "tagespaket-fehlt"); A.equal(r.briefing.generatedAt, null);
     A.equal(r.briefing.lageBriefing.demo, false); A.equal(r.briefing.lageBriefing.latestUpdatedAt, null);
-    A.deepEqual(r.briefing.lageBriefing.vorgaenge, []); A.equal(f.reads.length, 2);
+    A.deepEqual(r.briefing.lageBriefing.vorgaenge, []); A.equal(Object.hasOwn(r.briefing.lageBriefing, "vomVortag"), false);
+    A.equal(f.reads.length, 2 + 2 * 3); // heute (Paket, Quittung) + hoechstens zwei Vortage; kein Vortagspaket vorhanden
+  });
+  await test("Tageswechsel: gepruefte Lage des Vortags bleibt gekennzeichnet sichtbar, Briefing nicht", async () => {
+    const f = await state(), spaeter = new Date(now.getTime() + 26 * 3600 * 1000);
+    const r = await f.read({ now: spaeter });
+    A.deepEqual(r.briefing.lageBriefing.vorgaenge, f.lageAnsicht.vorgaenge);
+    A.equal(r.briefing.lageBriefing.vomVortag.tag, day);
+    A.equal(r.briefing.lageBriefing.vomVortag.erzeugtAm, f.row.generated_at);
+    A.equal(r.briefing.available, false); A.equal(r.briefing.reason, "tagespaket-fehlt"); A.equal(r.briefing.generatedAt, null);
+    A.deepEqual(r.briefing.items, []); A.equal(r.frischeKontext, null);
+    const zuAlt = await f.read({ now: new Date(now.getTime() + 74 * 3600 * 1000) });
+    A.deepEqual(zuAlt.briefing.lageBriefing.vorgaenge, []); A.equal(Object.hasOwn(zuAlt.briefing.lageBriefing, "vomVortag"), false);
   });
   await test("Nur-Anlage der Tageswarteschlange ueberschreibt auch bei parallelem Erstinsert nichts", async () => {
     const f = await state({ partial: true }), before = clone(f.row);
@@ -204,7 +216,9 @@ function bindeTeststand(f) {
     const f = await state();
     const r = await f.read({ now: new Date(day + "T23:30:00Z") });
     A.equal(r.briefing.paketStatus.tag, "2026-09-14"); A.equal(r.briefing.available, false);
-    A(f.reads.every(r => r[2] === "2026-09-14")); A.equal(f.reads.length, 3);
+    A(f.reads.slice(0, 3).every(r => r[2] === "2026-09-14"));
+    // Das Altpaket wird nicht umetikettiert: nur die Lage, ausdruecklich als Vortagsstand mit seinem echten Tag.
+    A.equal(r.briefing.lageBriefing.vomVortag.tag, day); A.equal(r.briefing.reason, "tagespaket-fehlt");
   });
   await test("Fremde Zeile, geaendertes Profil und manipulierte Quellen werden geschlossen abgewiesen", async () => {
     for (const change of [f => { f.rows.get(f.row.id).user_id = "foreign"; },
