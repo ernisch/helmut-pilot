@@ -1,0 +1,6 @@
+# /etc/sudoers.d/helmut-betrieb  (Modus 0440, mit visudo -cf pruefen)
+# codex darf genau diese vier Aufrufe ohne Passwort; set-zulassung nimmt ein JSON-Argument.
+codex ALL=(root) NOPASSWD: /usr/local/lib/helmut-betrieb/helmut-betrieb.py status, \
+  /usr/local/lib/helmut-betrieb/helmut-betrieb.py logs, \
+  /usr/local/lib/helmut-betrieb/helmut-betrieb.py restart-worker, \
+  /usr/local/lib/helmut-betrieb/helmut-betrieb.py set-zulassung *
