@@ -321,6 +321,21 @@ async function main() {
     assert.equal(r.status,'skipped-artikelkontext'); assert.equal(r.reason,'originalinhalt-fehlt'); assert.equal(w.prompts.length,0);
     await w.deps.releaseLock();
   });
+  await test("Update eines complete-Vorgangs: Altverknuepfung blockiert den Beleg-Gate nicht neu", async () => {
+    const w=welt([dgb]); await w.deps.acquireLock(S.GLOBALPHASE_LOCK); await w.deps.persistRawDocuments([dgb]);
+    const vorbereitet=await Anschluss.vorbereiteGlobaleInhalte({auftrag:{vorbereitet:true,hosts:['www.dgb.de']},
+      beobachtet:[dgb],neu:[dgb],profile:profiles,herkuenfte:{herkunftJeQuelle:{dgb:['test-a','test-b']}},
+      laufId:'altbestand',deadlineMs:w.now()+300000,persistenzOk:true,now:w.now},w.inhaltsversorgungDeps);
+    const aktuell=vorbereitet.dokumente[0];
+    // Altverknuepftes Bestandsdokument: braucht Inhalt, liegt aber NICHT im Versorgungsumfang dieses Jobs.
+    const alt={...aktuell,id:'rd-altbestand',url:'https://www.dgb.de/altbestand/',canonical_url:'https://dgb.de/altbestand/'};
+    assert.equal(Anschluss.brauchtInhalt(alt),true);
+    const r=await U.understandUpdate({documents:[aktuell]},{...w.modelDeps,artikelkontextVersorgung:vorbereitet.artikelkontextVersorgung},
+      {vorgangId:'vg-altbestand',existing:{id:'ko-altbestand',ko_version:2,understanding_status:'complete'},
+        neueDocs:[aktuell],alleDocs:[aktuell,alt],neueAnker:[],spur:{},vertrag:w.modelDeps.verstehenVertrag(),deadlineMs:w.now()+300000});
+    assert.notEqual(r.status,'skipped-artikelkontext',r.reason); assert.equal(r.status,'updated');
+    assert.equal(w.prompts.length,1); await w.deps.releaseLock();
+  });
   await test("Operator-Quellensperre hat Vorrang vor Hostfreigabe und bereits vorhandenem Originalbeleg", async () => {
     const vorher = process.env.HELMUT_SOURCE_BLOCKLIST;
     try {

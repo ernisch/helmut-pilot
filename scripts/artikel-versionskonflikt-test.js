@@ -690,6 +690,58 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 1);
     A.deepEqual(w.forbidden, []);
   });
+  await test("Offener Artikelauftrag vertagt den Feed nur bis zur Quellenfrist, danach ehrliche Quittung", async () => {
+    // Befund 08.12.2026: Vier Pflicht-Feeds wurden von seit 01.12. offenen
+    // Artikelkontexten in einer Stundenschleife hinter jede Frist geschoben
+    // (`due_at` 14:00 UTC) und hatten am Morgen gar keine Quittung.
+    const w = welt({ gute: 0 });
+    const kanonischItem = { ...w.items[0],
+      url: "https://www.bundestag.de/presse/pressemitteilungen/ausschuss-bericht",
+      sourceId: "bundestag", sourceName: "Bundestag", sourceType: "bundestag", linkType: "direct",
+      retrievalPathId: "rp-bundestag", publishedAt: "2026-11-13T10:00:00Z" };
+    const kanonisch = D.toRawDocumentRow(kanonischItem);
+    const feedItem = { ...kanonischItem, sourceId: "bt-fach-gesundheit-rss",
+      sourceName: "Ausschuss fuer Gesundheit — amtlicher RSS",
+      sourceType: "committee", retrievalPathId: "rp-bt-fach-gesundheit-rss", publishedAt: null };
+    const feedRow = D.toRawDocumentRow(feedItem);
+    w.items = [feedItem]; w.kanonisch.clear(); w.archiv.clear();
+    w.kanonisch.set(feedRow.id, structuredClone(kanonisch));
+    w.archiv.set(key(feedRow), structuredClone(feedRow));
+    let konflikt;
+    try { await w.native([feedRow.id], { [feedRow.id]: R.standHash(feedRow) }); } catch (e) { konflikt = e; }
+    const beleg = S.leseRohdokumentKonfliktBeleg(konflikt);
+    A.equal(beleg.aussDublette, true);
+    const kanonischerJob = P.einzelArtikelAuftrag({ id: feedRow.id, stand: beleg.kanonischerStand });
+    const jobsStub = offen => async endpoint => {
+      const url = new URL(endpoint, "https://local.invalid");
+      A.equal(url.pathname, "/rest/v1/helmut_jobs");
+      if (url.searchParams.get("idempotency_key") !== "eq." + kanonischerJob.idempotencyKey) return [];
+      const status = url.searchParams.get("status");
+      if (status === "eq.erledigt") return [];
+      if (status === "in.(wartend,laeuft)") return offen;
+      A.fail("unerwartete Statusabfrage: " + status);
+    };
+    // Ein seit Tagen geparkter Artikelkontext, kein laufender Lauf.
+    const geparkt = [{ id: "77777777-7777-4777-8777-777777777777", status: "wartend",
+      last_error: "zurueckgestellt: verstehen-uebersprungen: artikelkontext-offen: originalinhalt-fehlt" }];
+    w.deps.request = jobsStub(geparkt);
+    // Vor der Frist bleibt es beim non-terminalen Warten (Timing-Race).
+    w.source.payload.faelligkeit = { frist: new Date(now + 45 * 60000).toISOString() };
+    const vorFrist = await w.run();
+    A.equal(vorFrist.ok, false); A.equal(vorFrist.zurueckgestellt, true);
+    A.equal(vorFrist.grund, "artikelabschluss-noch-offen");
+    A.equal(w.q.alle().length, 0);
+    // Nach der Frist darf keine Stundenschleife mehr entstehen: es gibt eine Quittung.
+    w.source.payload.faelligkeit = { frist: new Date(now - 15 * 60000).toISOString() };
+    const nachFrist = await w.run();
+    A.equal(nachFrist.zurueckgestellt, undefined, "kein Vertagen hinter die Frist");
+    A.equal(nachFrist.ok, true);
+    A.equal(nachFrist.abrufErgebnis.art, "teilweise");
+    A.equal(nachFrist.teilfehler, 1);
+    A.equal(nachFrist.grund, "artikel-eingangsfehler");
+    A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 1);
+    A.deepEqual(w.forbidden, []);
+  });
   await test("Regel A: archivierte Fassung wird als normaler Verstehensauftrag eingereiht statt als Diagnose", async () => {
     const w = welt({ konflikte: 0, zeitlich: 1, gute: 0 }); const r = await w.run();
     A.equal(r.ok, true); A.equal(r.verstehenNeu, 1);
@@ -908,7 +960,17 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(P.quellenAbschlussWarteMs("source_fetch", "anbietergrenze", frist, fristMs - 10 * 60 * 1000), null);
     A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelabschluss-noch-offen",
       undefined, fristMs - 10 * 60 * 1000), null);
+    // 08.12.2026: derselbe Zeitbezug gilt fuer den offenen Artikelkontext. Der
+    // Bundestagsabruf wurde ab 00:01 UTC stuendlich zurueckgestellt und schloss
+    // erst 08:45 UTC ab (Morgenfenster 06:30 UTC).
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelkontext-offen: originalinhalt-fehlt",
+      frist, fristMs - 10 * 60 * 1000), erwartet(10 * 60 * 1000));
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelkontext-offen: befund-ohne-grund",
+      frist, fristMs - 60 * 1000), erwartet(60 * 1000));
+    // Andere Artikelgruende (eigenes Zeitbudget) bleiben beim alten Verhalten.
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelkontext-zeitbudget",
+      frist, fristMs - 10 * 60 * 1000), null);
   });
-  if (!only) A.equal(count, 23);
+  if (!only) A.equal(count, 24);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
