@@ -26,10 +26,13 @@ globalThis.fetch = async (input, options = {}) => {
   const url = new URL(input), method = options.method || "GET";
   assert.equal(url.origin, "https://example.invalid");
   const body = options.body ? JSON.parse(options.body) : null;
-  calls.push({ method, path: url.pathname, body, bytes: Buffer.byteLength(options.body || ""),
-    select: url.searchParams.get("select") });
   const response = (status, data) => ({ ok: status < 400, status,
     text: async () => JSON.stringify(data) });
+  if (method === "GET" && url.pathname === "/rest/v1/helmut_auth_store_v2") {
+    return response(404, { code: "PGRST205", message: "Could not find the table 'public.helmut_auth_store_v2' in the schema cache" });
+  }
+  calls.push({ method, path: url.pathname, body, bytes: Buffer.byteLength(options.body || ""),
+    select: url.searchParams.get("select") });
   if (method === "GET") {
     assert.equal(url.pathname, "/rest/v1/helmut_store");
     return response(200, blob ? [selectedRow("main-auth", blob, input)] : []);
