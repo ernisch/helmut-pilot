@@ -774,7 +774,7 @@ async function handleRequest(request, response) {
       // Leser unabhaengig. Alle Promises sofort beobachten, auch bei Teilfehlern.
       const dbStand = dbZaehler.neu();
       const [briefing, tasks, notes] = await dbZaehler.mitZaehler(dbStand, () => Promise.all([
-        timed("briefing", () => latestBriefingPayload({ politicianId, profile, url, previewMode, compact: true, zeiten: timings })),
+        timed("briefing", () => latestBriefingPayload({ politicianId, profile, url, previewMode, compact: true, zeiten: timings, tagesansichten: false })),
         timed("tasks", () => getTasks(profile.id)),
         timed("notes", () => getUserNotes(profile.id))
       ]));
@@ -3687,7 +3687,7 @@ async function ladeFrischeKontext(tenantId, jetzt = new Date()) {
 // V3-Daten (verstandene knowledge_objects -> deterministische decisions ->
 // Contract-Adapter). KEIN V2-Blob, KEIN Regel-Scoring, KEIN V2-Fallback. Fehlen
 // V3-Daten, liefert der Adapter einen EXPLIZITEN Leerzustand (available:false).
-async function latestBriefingPayload({ politicianId, profile, url, previewMode = false, compact = false, zeiten = null }) {
+async function latestBriefingPayload({ politicianId, profile, url, previewMode = false, compact = false, zeiten = null, tagesansichten = true }) {
   // Phasenmessung (nur Namen und Millisekunden, keine Inhalte): Der App-Start meldet sie als Server-Timing "b-<phase>".
   // Bewusst lokal in der Funktion: Tests laden den Funktionstext isoliert.
   const phase = (z, name, lese) => {
@@ -3760,7 +3760,10 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   // belegtem Stand "offen". Keine Entscheidungen, Quellen oder Daten aendern
   // sich; kein Modell, kein Netz, keine Schreibzugriffe.
   if (!previewMode) stand = await phase(zeiten, "nachzug", () => require("./lib/helmut/briefing-altstand-nachzug").nachzug(stand, jetzt));
-  if (!previewMode && term && jetzt.getTime() > term.frist
+  // `tagesansichten: false` (App-Start, 08.12.2026): Der Neuaufbau von Radar und Lage hatte ein 5-s-Limit, das
+  // auf Production jedes Mal riss (Ergebnis verworfen); die abgebrochene Arbeit lief weiter und belegte die nur
+  // 2 gleichzeitigen Datenbankplaetze (~165 Aufrufe je Start, 14 s). Der gespeicherte Morgenstand bleibt unveraendert.
+  if (!previewMode && tagesansichten !== false && term && jetzt.getTime() > term.frist
     && Date.parse(stand.redaktionsschluss || "") === term.redaktionsschluss) {
     // Der gespeicherte Morgenstand bleibt Grundlage für das Briefing. Die
     // Tagesansichten dürfen nur lesend dieselben Fach- und Quellengrenzen nutzen.

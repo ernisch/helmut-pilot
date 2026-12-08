@@ -116,4 +116,30 @@ test("App-Lesepfad wendet den Nachzug an, ohne den frischen Bau zu starten", asy
   A.equal(out.aktuellerLesestand.anzeigetitelNachgezogen, true);
 });
 
+test("Tagesansichten-Neuaufbau laeuft nur auf Wunsch, nicht im App-Start", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
+  const start = source.indexOf("async function latestBriefingPayload("), end = source.indexOf("\n// opts.slot", start);
+  const baue = async tagesansichten => {
+    let gebaut = 0, lageGebaut = 0;
+    const radar = { lese: async () => [], ergaenze: b => b };
+    const sandbox = { url: new URL("https://local.invalid/api/briefing"), previewMode: false, compact: true, storageModul: {},
+      v3StoreReady: () => true, quellenTagesbetrieb: { zeiten: () => ({ frist: 0, redaktionsschluss: 1 }) },
+      withTimeout: p => p, prepareBriefingResponse: w => w, radarVeroeffentlichungen: radar,
+      buildV3Briefing: async () => { gebaut++; return null; }, buildLageBriefing: async () => { lageGebaut++; return null; },
+      require: name => {
+        if (name === "./lib/helmut/tagespaket-auslieferung") return { lese: async () => ({ briefing: { ...paket(), redaktionsschluss: new Date(1).toISOString() }, frischeKontext: null }),
+          aktualisiereTagesansichten: s => s };
+        if (name === "./lib/helmut/radar-veroeffentlichungen") return radar;
+        if (name === "./lib/helmut/parlamentsbelege-produkt") return { ergaenzeAusgabe: async b => b };
+        if (name === "./lib/helmut/briefing-altstand-nachzug") return N;
+        throw new Error("Unerwartetes Modul: " + name);
+      } };
+    const fn = vm.runInNewContext(source.slice(start, end) + "\nlatestBriefingPayload", sandbox);
+    await fn({ politicianId: "synthetisch-start", profile: { id: "synthetisch-start" }, compact: true, ...(tagesansichten === undefined ? {} : { tagesansichten }) });
+    return { gebaut, lageGebaut };
+  };
+  A.deepEqual(await baue(undefined), { gebaut: 1, lageGebaut: 1 });
+  A.deepEqual(await baue(false), { gebaut: 0, lageGebaut: 0 });
+});
+
 console.log(`${passed}/${passed} Altstand-Nachzug-Faelle erfolgreich`);

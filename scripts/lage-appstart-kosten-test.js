@@ -39,7 +39,7 @@ let passed = 0;
     const out = await vm.runInNewContext(code, sandbox);
     await new Promise(resolve => setImmediate(resolve));
     A.equal(cacheCalls, 1); A.equal(liveCalls, 0);
-    A(calls.every(o => o.politicianId === "local-start-test" && o.compact === true));
+    A(calls.every(o => o.politicianId === "local-start-test" && o.compact === true && o.tagesansichten === false));
     A.equal(out.profile.id, "local-start-test");
     if (state === "error") {
       A.equal(out.briefing.lageBriefing.available, false);
