@@ -194,6 +194,39 @@ function bindeTeststand(f) {
     const zuAlt = await f.read({ now: new Date(now.getTime() + 74 * 3600 * 1000) });
     A.deepEqual(zuAlt.briefing.lageBriefing.vorgaenge, []); A.equal(Object.hasOwn(zuAlt.briefing.lageBriefing, "vomVortag"), false);
   });
+  await test("Auslieferung liest die Tageszeile ohne Vorgaengerkette, wenn die Quittung exakt gebunden ist", async () => {
+    const f = await state(), roh = f.storage.getRenderedBriefingV3, aufrufe = [];
+    f.rows.get(f.row.id).payload.vorherigerStand = { id: "kette-nicht-noetig", payload: { riesig: "x".repeat(1000) } };
+    f.rows.get(L.laufId(profile.id, day)).payload = L.quittung({ tenantId: profile.id, berlinTag: day, erzeugtAm: now,
+      status: L.STATUS_ERFOLG, ausgabeBeleg: require("../lib/helmut/briefing-ausgabebeleg").ausPaket(f.rows.get(f.row.id), 2),
+      fensterStart: day + "T00:00:00Z" });
+    f.storage.getRenderedBriefingV3 = async (id, slot, tag, opts = {}) => {
+      aufrufe.push({ slot, ohneKette: opts.ohneKette === true });
+      const zeile = await roh(id, slot, tag, opts);
+      if (!zeile || opts.ohneKette !== true || slot !== B.SLOT) return zeile;
+      const { vorherigerStand, ...payload } = zeile.payload;
+      const duenn = { ...zeile, payload }; Object.defineProperty(duenn, "ohneKette", { value: true, enumerable: false });
+      return duenn;
+    };
+    const r = await f.read();
+    A.equal(r.briefing.paketStatus.quittungGebunden, true); A.equal(r.briefing.paketStatus.vollstaendig, true);
+    A.deepEqual(r.briefing.lageBriefing.vorgaenge, f.lageAnsicht.vorgaenge);
+    A.deepEqual(aufrufe.filter(a => a.slot === B.SLOT), [{ slot: B.SLOT, ohneKette: true }]);
+  });
+  await test("Ohne exakte Quittung wird die Kette nachgelesen und das Ergebnis bleibt gebunden", async () => {
+    const f = await state(), roh = f.storage.getRenderedBriefingV3, aufrufe = [];
+    f.storage.getRenderedBriefingV3 = async (id, slot, tag, opts = {}) => {
+      aufrufe.push({ slot, ohneKette: opts.ohneKette === true });
+      const zeile = await roh(id, slot, tag, opts);
+      if (!zeile || opts.ohneKette !== true || slot !== B.SLOT) return zeile;
+      const { vorherigerStand, ...payload } = zeile.payload;
+      const duenn = { ...zeile, payload }; Object.defineProperty(duenn, "ohneKette", { value: true, enumerable: false });
+      return duenn;
+    };
+    const r = await f.read();
+    A.equal(r.briefing.paketStatus.quittungGebunden, true);
+    A.deepEqual(aufrufe.filter(a => a.slot === B.SLOT), [{ slot: B.SLOT, ohneKette: true }, { slot: B.SLOT, ohneKette: false }]);
+  });
   await test("Nur-Anlage der Tageswarteschlange ueberschreibt auch bei parallelem Erstinsert nichts", async () => {
     const f = await state({ partial: true }), before = clone(f.row);
     const input = { profile, userId: profile.id, now: new Date(now.getTime() + 1000),
