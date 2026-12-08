@@ -333,10 +333,11 @@ const FLAG_BE = { HELMUT_LANDESMODULE: "berlin" };
   const serverText = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
   const fairnessText = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "cron-fairness.js"), "utf8");
   check("7g Die Cron-Schleife ist sequenziell und zeitbudgetiert",
-    // Die Signatur traegt seit R-6 eine optionale Laufkennung und seit dem Sprint 05.09.
+    // Die Signatur traegt seit R-6 eine optionale Laufkennung, seit dem Sprint 05.09.
     // einen optionalen, standardmaessig ABWESENDEN Vorlauf (mandantenneutrale Arbeit, die
-    // sonst je Mandat erneut liefe) — das Zeitbudget selbst ist unveraendert.
-    /runCronForTenants\(cronName, perTenant, \{ deadlineMs = \d+(, runId = null)?(, vorlauf = null)?(, gleichberechtigt = false, persistenzPflicht = false)? \}/.test(serverText)
+    // sonst je Mandat erneut liefe) und seit 08.12. eine optionale, standardmaessig
+    // ABWESENDE Speicherschutz-Vorpruefung — das Zeitbudget selbst ist unveraendert.
+    /runCronForTenants\(cronName, perTenant, \{ deadlineMs = \d+(, runId = null)?(, vorlauf = null)?(, gleichberechtigt = false, persistenzPflicht = false)?(, vorpruefung = null)? \}/.test(serverText)
     && /cronFairness\.runTenantsFairly\(/.test(serverText)
     && /reason: "zeitbudget"/.test(fairnessText)
     // Die Schleife laeuft weiterhin ueber `planung.plan`, ein Mandat nach dem anderen.

@@ -1461,11 +1461,17 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     check("Aeussere Zeitgrenzen unveraendert (280 000 ms)", (serverSrc.match(/280000/g) || []).length >= 3);
     // Der Vorlauf (Sprint 05.09.) ist ein ZUSAETZLICHER, standardmaessig ABWESENDER Parameter:
     // ohne ihn verhaelt sich runCronForTenants unveraendert. Beides wird geprueft.
+    // PRAEZISIERT 08.12.: die Speicherschutz-Schaltung ist ein weiterer
+    // ZUSAETZLICHER, standardmaessig ABWESENDER Parameter (`vorpruefung = null`).
+    // Budget, Vorlauf und alle uebrigen Defaults bleiben unveraendert.
     check("Standardbudget von runCronForTenants unveraendert (240 000 ms)",
-      /runCronForTenants\(cronName, perTenant, \{ deadlineMs = 240000, runId = null, vorlauf = null, gleichberechtigt = false, persistenzPflicht = false \}/.test(serverSrc));
+      /runCronForTenants\(cronName, perTenant, \{ deadlineMs = 240000, runId = null, vorlauf = null, gleichberechtigt = false, persistenzPflicht = false, vorpruefung = null \}/.test(serverSrc));
     check("Vorlauf ist standardmaessig AUS (kein Verhalten ohne ausdruecklichen Vorlauf)",
-      /vorlauf = null, gleichberechtigt = false, persistenzPflicht = false \} = \{\}\) \{/.test(serverSrc)
+      /vorlauf = null, gleichberechtigt = false, persistenzPflicht = false, vorpruefung = null \} = \{\}\) \{/.test(serverSrc)
       && /if \(typeof vorlauf === "function"\) \{/.test(serverSrc));
+    check("Speicherschutz ist standardmaessig AUS (keine Vorpruefung ohne Aufrufer)",
+      /vorpruefung = null \} = \{\}\) \{/.test(serverSrc)
+      && /if \(typeof vorpruefung === "function"\) \{/.test(lies("lib/helmut/cron-fairness.js")));
     check("Gesamtbudget des Crawls unveraendert (240 000 ms Default)",
       /HELMUT_CRAWL_GESAMTBUDGET_MS \|\| 240000/.test(lies("lib/helmut/scheduler.js")));
 

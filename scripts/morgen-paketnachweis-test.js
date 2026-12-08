@@ -116,6 +116,11 @@ async function run(profiles = [profile], options = {}) {
     saveCronFairnessState: async patch => { saved.fairness = F.mergeState(saved.fairness, clean(patch), { nowMs: now });
       return { ok: true, state: clone(saved.fairness) }; },
     accounts: { recordSystemError: async () => {} }, helmutRunId: () => options.runId || "morning-local",
+    // Speicherschutz deterministisch: im Offline-Lauf wird NIE vertagt, es sei denn ein
+    // Test setzt eine Vertagung ausdruecklich. Die echte Messung ist umgebungsabhaengig
+    // und hat in einem Test nichts zu suchen.
+    speicherSchutz: options.speicherSchutz || { VERTAGUNGSGRUND: "speicherdruck",
+      pruefe: () => ({ erlaubt: true, vertagen: false, grund: "speicher-frei" }) },
     helmutExecLocation: () => "local", recordProcessRun: async entry => {
       const auth = { processRuns: [] };
       return S.recordProcessRun(entry, { relationalAktiv: true, readAuth: async () => auth, writeAuth: async () => {},
@@ -462,6 +467,32 @@ async function test(name, fn) {
     assert.equal(r.saved.telemetry[0].reason, "kein-berliner-ausgabefenster");
     assert.equal(r.saved.telemetry[0].run_id, r.saved.starts[0].run_id);
     assert.equal(r.saved.pushes.length, 0);
+  });
+  // Absturzpraevention 08.12.2026: unter Speicherdruck beginnt das Mandat KEINE schwere
+  // Arbeit. Der Skip ist ehrlich (kein Versuch, kein Fehler, keine Quittung), und der
+  // naechste Lauf nimmt das Mandat automatisch wieder auf.
+  await test("Speicherdruck vertagt das Mandat ehrlich und schreibt nichts", async () => {
+    const gemessen = { heapUsedMb: 1800, heapGrenzeMb: 2048, heapAnteil: 0.879, rssMb: 1900 };
+    const vertagt = { VERTAGUNGSGRUND: "speicherdruck",
+      pruefe: () => ({ erlaubt: false, vertagen: true, grund: "speicherdruck",
+        detail: "heap-0.879", messwert: gemessen }) };
+    const r = await run([profile], { speicherSchutz: vertagt });
+    assert.equal(r.response.results.length, 1);
+    assert.equal(r.response.results[0].politicianId, profile.id);
+    assert.equal(r.response.results[0].skipped, true);
+    assert.equal(r.response.results[0].reason, "speicherdruck");
+    assert.equal(r.response.results[0].vertagt, true);
+    assert.equal(r.saved.writes.length, 0, "keine schwere Arbeit: kein Briefing geschrieben");
+    assert.equal(r.saved.pushes.length, 0, "kein Push fuer ein nicht erzeugtes Briefing");
+    assert.equal(r.response.versorgung.fehlt, 1, "Vertagung ist ein fehlender, kein erfolgreicher Beleg");
+    assert.equal(r.response.frischevertrag.belegt, 0);
+    // Kein Versuchsvermerk: das Mandat bleibt im naechsten Lauf vorn (Wiederaufnahme).
+    const buch = r.saved.fairness?.crons?.["morning-briefing"];
+    assert(!buch || !buch[profile.id], "vertagtes Mandat gilt NICHT als versucht");
+    assert.equal(r.saved.fairness.laeufe["morning-briefing"].ausgaenge[profile.id], "speicherdruck",
+      "Laufprotokoll weist die Vertagung getrennt aus");
+    assert.equal(r.response.fairness.speicherdruck[0], profile.id);
+    assert.equal(r.saved.telemetry[0].status, "partial");
   });
   console.log(`${passed} PASS, 0 FAIL`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

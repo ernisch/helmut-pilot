@@ -1,4 +1,5 @@
 # CURRENT STATE — Helmut
+**08.12. Speicherschutz im Morgenlauf.** Unter belegtem Speicherdruck (Heap ≥ 85 %) vertagt der Morgenlauf Mandate ehrlich statt zu stuerzen: kein Versuch, Wiederaufnahme im naechsten Lauf, Schalter `HELMUT_SPEICHER_SCHUTZ=off`, eine Voll-Payload-Lesung weniger je Mandat. Kein Timeout-Wechsel (8 s bleiben), keine Migration, keine Budgetaenderung. [Beleg](betrieb/speicher-schutz-20261208.md)
 **08.12. Lage-Vortagsrueckfall (PR #1554, nicht live).** Nach Mitternacht fehlte bis zum Morgenlauf das Tagespaket (Lage leer). Neu: nur die Lage zeigt bis 2 Tage das letzte geprueft vorhandene Paket, gekennzeichnet `vomVortag`; Briefing ohne Rueckfall (Frischevertrag). Offen: Merge, Production lesend pruefen.
 **07.12. Manueller Morgenlauf + Produktabnahme (korrigiert).** Ein Lauf cem-ince 12:26 (`partial`, #1542/#1543), 0 bezahlte Aufrufe; Briefing 42 Karten 0 ohne Quelle, Teilbriefing 4/4, Lage 12 Quellen; Radar: Partei Die Linke korrekt, eigene Veroeffentlichungen live; Warteschlange 949 wartend/0 fällig, 12.888 offene KOs = quellenloser Altbestand, kein Rückstand; **0 verkaufsrelevante SW-Fehler.** [Beleg](betrieb/morgenbriefing-manual-20261207.md) · [Nachprüfung](betrieb/radar-partei-und-warteschlange-20261207.md) · [Absturzfix](betrieb/morgenbriefing-speicherkette-20261207.md) · **Abnahme-Fix:** Teilstand: 1 Absatz + „Mehr“, Stand als Titelliste (#1547/#1548); geparkte `titel-only`-Jobs blockieren keine Feeds mehr (27/41); echte Kundenansicht belegt. [Beleg](betrieb/briefing-teilstand-quellen-parked-20261207.md) · **Fix #1549:** Diagnose ueberlebt Retries ([Beleg](betrieb/verarbeitungsdiagnose-20261207.md)).
 **05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage nur am laufenden Berliner Tag (16 statt 732, Altbestand aus, modellfrei, max 2); Vercel nur Rueckweg. CAS-Nachzug wertet unvollstaendige Tagespakete cacheOnly auf (kein Push/KI). Migration freigabepflichtig. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
@@ -30,13 +31,10 @@
 
 **25.11. Live.** 50/61 bis 06:45 Berlin, 07:20 ohne Tagesanlass. HTTP 521 stoppte um 08:47. Hetzner `5c28a53c` bereit, Mandatszuordnung an. Morgen offen. [521](https://github.com/ernisch/helmut-pilot/pull/1343) · [Beleg](betrieb/quellen-status-20261124.md) · [Hetzner-Updateautomatik aktiv](betrieb/hetzner-quellenworker.md#automatische-worker-updates)
 
-**23.11.** Appstart #1322 live (`54564ccf`). Androidabnahme offen.
 
 **Sol Pilot 21.11.** [Vorschau bereit, Liveabnahme offen](betrieb/briefing-sol-20261121.md).
 
 **23.11. Hetzner, 20:20 Berlin.** `c6444d54` lief um 20:15 Uhr. Drei Quellenbelege, ein neues Rohdokument, Abdeckung nach 10,843 s eingeschränkt. 0 KI-Abschlüsse, 79 endgültige Fehler an der Profilbindung. Nur der relationale Bestand passt zur Zulassung. [Betriebsbeleg](betrieb/hetzner-live-20261123.md).
-
-**20.11.2026 · 24 Stunden Betrieb aktiv.** 1 aktives Pilotmandat. [Start, erste Abrufbilanz und Rückweg](https://github.com/ernisch/helmut-pilot/blob/fefd4d34/docs/CURRENT_STATE.md).
 
 **25.11. Radar.** Replay: 3 Fraktionskarten, je 1 Wahlkreis- und Ausschusskarte; Originale ergaenzen auch gefuellte Reiter, ohne Duplikate. [Radar-Beleg](betrieb/radar-eigene-veroeffentlichungen-20261125.md)
 
@@ -47,8 +45,6 @@
 **Originalprobe 20.11.** Fuenf Pflichtwege. [Einzelbilanz](betrieb/quellen-originalbedarf-20261120.md)
 
 **Erhaltene Betriebsbelege vom 17.–19.11.** [Damaliger Status mit Einzelwerten](https://github.com/ernisch/helmut-pilot/blob/bbd15da9/docs/CURRENT_STATE.md) · [Quellenbilanz](betrieb/quellen-abnahme-20261117.md) · [Briefingqualität](betrieb/briefing-qualitaet-20261117.md)
-
-**Paketübergabe.** #1287 auf `c4fe5294`. Der Produktleser liefert wieder die quittierte Teilfassung von 07:20:23 Berlin. Vollständige Kundenausgabe offen. [Betriebsbeleg](betrieb/quellenbetrieb-24h-vorbereitung-20261120.md#morgenbriefing-am-20112026)
 
 **Erhaltene Reparaturen 15.11.** Legalbeleg 240 Zeichen, FORMEX-Absatz (CELEX 32026D2505), BMG-Reden, Queue-Ledger; 12 erledigt / 53 vertagt / 0 Endfehler. [Quellen-Dauerbetrieb](betrieb/quellen-dauerbetrieb-20261115.md) · [Quellenabschluss](betrieb/quellen-abschlussfenster-20261115.md) · [Altstände](betrieb/quellen-altstaende-korrektur-20261115.md) · [DIP](betrieb/dip-fundstellen-korrektur-20261115.md).
 
