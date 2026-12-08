@@ -81,7 +81,7 @@ let passed = 0;
       A.equal(out.tasks[0].id, "task"); A.equal(out.notes[0].id, "note");
       A.equal(out.briefing.lageBriefing.latestUpdatedAt, "2026-11-06T05:00:00Z");
       A.match(headers["Server-Timing"], /start;dur=\d+/);
-      A(headers["Server-Timing"].split(", ").every(v => /^(profile|briefing|tasks|notes|start);dur=\d+$/.test(v)));
+      A(headers["Server-Timing"].split(", ").every(v => /^(profile|briefing|tasks|notes|start|[bp]-[a-z]+);dur=\d+$/.test(v)));
     } else A.equal(headers["Server-Timing"], undefined);
     console.log(`PASS paralleler Start: Profilgrenze, Mandat und ${failTasks ? "Fehler" : "vollstaendige Antwort und sichere Zeitmessung"}`); passed++;
   }

@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**08.12. Ladezeit /api/app/start (PR offen, nicht live).** 12-28 s: Tageszeile 6,4 MB, davon 5,7 MB `vorherigerStand`, bei jedem Start voll gelesen. Neu: Auslieferung liest nur feste Paketfelder, Kette nur bei nicht exakter Quittung. Offen: Merge, Messung auf Production.
+**08.12. Ladezeit /api/app/start (nicht geloest).** 12-28 s, Schritt „briefing" 14-16 s. #1561 (Tageszeile ohne 5,7 MB Kette) brachte nach Messung auf Production keine spuerbare Besserung; Ursache offen. PR offen: Phasen als Server-Timing `b-*`/`p-*` (nur Namen und ms). Danach gezielt beheben.
 **08.12. Auth-Schreiblast.** `20261208021707` live (Journal `20261208025549`). [Beleg](betrieb/auth-cas-schreiblast-20261208.md)
 **08.12. Worker-Wiederanlauf.** Bei bestaetigter Restarbeit koennen regulaere Quellenfenster nach Queue-Ausfall fortsetzen.
 **08.12. Speicherschutz im Morgenlauf.** Heap ≥ 85 % vertagt Mandate ohne Versuch. `HELMUT_SPEICHER_SCHUTZ=off` schaltet den Schutz aus. Eine Voll-Lesung weniger je Mandat. Frist 8 s. [Beleg](betrieb/speicher-schutz-20261208.md)
