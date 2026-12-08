@@ -44,7 +44,10 @@ test("Gleiches Dokumentziel, Ueberschrift und Datum sind Pflicht", () => {
   }
   reject({ ...response(), finalUrl: doc.url.replace("1234567", "1234568") });
   reject(response(), { ...doc, canonical_url: doc.url.replace("1234567", "1234568") });
-  reject(response(), { ...doc, published_at: null });
+  // Ohne geliefertes published_at bleibt der deklarierte Seitentag die einzige
+  // Datumsquelle; ein ungueltiger Seitentag bleibt gesperrt.
+  reject({ ...response(), body: response().body.replace('content="25.09.2026"', 'content="32.13.2026"') },
+    { ...doc, published_at: null });
 });
 test("Offizieller Sonderpfad gilt weder fuer fremde Hosts noch beliebige Bundestagsseiten", () => {
   for (const url of [doc.url.replace("www.bundestag.de", "evil.example"), doc.url.replace("/textarchiv/", "/other/")]) {
@@ -110,6 +113,12 @@ test("Herkunft kann keine spaetere Absatzwahl oder fremde Adresse verdecken", ()
 test("Datumsbindung verwendet Berliner Tag, aendert die Publikation nicht", () => {
   const d = { ...doc, published_at: "2026-09-24T22:30:00.000Z" };
   assert.equal(get(response(), d).ok, true); assert.equal(d.published_at, "2026-09-24T22:30:00.000Z");
+});
+test("Fehlendes published_at bindet nur den deklarierten Berliner Seitentag, nie die Zukunft", () => {
+  const d = { ...doc, published_at: null };
+  const r = get(response(), d); assert.equal(r.ok, true, r.reason);
+  assert.equal(d.published_at, null);
+  reject({ ...response(), body: response().body.replace('content="25.09.2026"', 'content="26.09.2026"') }, d);
 });
 const original = name => fs.readFileSync(path.join(__dirname, "fixtures", "artikelkontext-bundestag", name + ".html"), "utf8");
 const hibDoc = { id: "rd-5ebb3904de4b580a6c5cfb25471fb26a0f3498f581fad4e1e31465e7577f26e4",
