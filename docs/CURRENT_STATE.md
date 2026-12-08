@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**08.12. Ladezeit /api/app/start (Ursache belegt).** Je Start ~165 DB-Aufrufe, aber `SUPABASE_REQUEST_PARALLEL=2` → Rueckstau (~14 s). Tagesansichten rissen ihr 5-s-Limit und liefen weiter. PR offen: Neuaufbau im App-Start aus. Danach: Parlamentsbelege cachen/buendeln; Grenze nur mit Freigabe.
+**08.12. Ladezeit /api/app/start (behoben, belegt).** Ursache: ~165 DB-Aufrufe bei nur 2 Plaetzen (`SUPABASE_REQUEST_PARALLEL`); Tagesansichten rissen ihr 5-s-Limit. Seit #1565 auf Production 3,5-5,7 s statt 14-29 s, 34 Aufrufe. Rest: Paket lesen ~2-3 s. Grenze 2 unveraendert.
 **08.12. Auth-Schreiblast.** `20261208021707` live (Journal `20261208025549`). [Beleg](betrieb/auth-cas-schreiblast-20261208.md)
 **08.12. Worker-Wiederanlauf.** Bei bestaetigter Restarbeit koennen regulaere Quellenfenster nach Queue-Ausfall fortsetzen.
 **08.12. Speicherschutz im Morgenlauf.** Heap ≥ 85 % vertagt Mandate ohne Versuch. `HELMUT_SPEICHER_SCHUTZ=off` schaltet den Schutz aus. Eine Voll-Lesung weniger je Mandat. Frist 8 s. [Beleg](betrieb/speicher-schutz-20261208.md)
