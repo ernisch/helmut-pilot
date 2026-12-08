@@ -1479,7 +1479,12 @@ async function handleRequest(request, response) {
         versorgung, frischevertrag: frischeAbdeckung, lauftelemetrie: { gespeichert: morningTelemetrie.ok, vollstaendig: morningTelemetrie.vollstaendig, fehler: morningTelemetrie.fehler } };
       return require("./lib/helmut/quellen-arbeitsfenster-aktiv").aktiv()
         ? require("./lib/helmut/quellenarchitektur/cron-abdeckung").runQuellenCronMitAbdeckung(async () => antwort, {
-          runId: helmutRunId("briefing-morning", t0), deadlineAt: t0 + 250000, cronName: "morning-briefing"
+          runId: helmutRunId("briefing-morning", t0), cronName: "morning-briefing",
+          // 08.12.2026: Der Briefingbau darf bis 240 s des 300-s-Slots verbrauchen; die
+          // Abdeckungspruefung lief anschliessend nur mit den 6,5-s-Standardwerten und
+          // endete regelmaessig als `pruefung_zeitbudget` (blocked). Wie im Hetzner-Worker
+          // nutzt sie jetzt die verbleibende Slotzeit bis 290 s mit eigener Lese-/Schreibreserve.
+          deadlineAt: t0 + 290000, maxReadMs: 25000, maxWriteMs: 5000
         }) : antwort;
     });
   }
