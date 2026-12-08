@@ -338,10 +338,11 @@ async function sourceRuntimeProjectionCases() {
         headers: { host: "offline.invalid", ...(token ? { authorization: `Bearer ${token}` } : {}) } }, response);
     });
     const projected = response => names.map(n => response.body[n]);
-    // Echte Datei-Ebene (SOURCE_MODE=on, kein Landesflag), keine Datei manipulieren.
+    // Echte Datei-Ebene (SOURCE_MODE=on, Landesflag nur Berlin seit Betreiberfreigabe 2026-12-08),
+    // keine Datei manipulieren.
     let actual = await call();
     assert.equal(actual.status, 200);
-    assert.deepEqual(projected(actual), [true, false, false]);
+    assert.deepEqual(projected(actual), [true, true, false]);
     process.env.HELMUT_SOURCE_MODE = "off";
     process.env.HELMUT_LANDESMODULE = " BERLIN ; brandenburg ";
     actual = await call();

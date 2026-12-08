@@ -1476,11 +1476,11 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
       /HELMUT_CRAWL_GESAMTBUDGET_MS \|\| 240000/.test(lies("lib/helmut/scheduler.js")));
 
     const flags = JSON.parse(lies("helmut-flags.json"));
-    check("Berlin/Brandenburg bleiben deaktiviert (kein HELMUT_LANDESMODULE in der Flag-Datei)",
-      !Object.prototype.hasOwnProperty.call(flags, "HELMUT_LANDESMODULE"), Object.keys(flags).join(","));
-    check("Kein neues Flag in der Flag-Datei scharfgeschaltet",
+    check("Nur Berlin ist freigegeben, Brandenburg bleibt deaktiviert (Betreiberfreigabe 2026-12-08)",
+      flags.HELMUT_LANDESMODULE === "berlin", Object.keys(flags).join(","));
+    check("Kein weiteres Flag in der Flag-Datei scharfgeschaltet",
       Object.keys(flags).filter((k) => !k.startsWith("_")).sort().join(",")
-      === "HELMUT_PARDOK_DISPATCH,HELMUT_SOURCE_MODE,HELMUT_UNDERSTANDING_GATE");
+      === "HELMUT_LANDESMODULE,HELMUT_PARDOK_DISPATCH,HELMUT_SOURCE_MODE,HELMUT_UNDERSTANDING_GATE");
 
     // M-8 (Top-N ohne Schwellenwert) bleibt unangetastet: dieser Sprint fasst weder
     // Matching-Kandidaten noch Raenge noch Schwellenwerte an.
