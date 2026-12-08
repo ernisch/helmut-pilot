@@ -6754,7 +6754,8 @@ function hstandAbdeckungText(abrufabdeckung) {
 function hstandLeerLabel(state) {
   return state && state.emptyState && state.emptyState.kind === "gap"
     ? { label: "Stand unvollständig", tone: "muted" }
-    : { label: "Kein belegter Stand", tone: "muted" };
+    : briefing?.reason === "tagespaket-fehlt" && !state?.emptyState?.kind ? { label: "Noch nicht erstellt", tone: "muted" }
+      : { label: "Kein belegter Stand", tone: "muted" };
 }
 
 function renderHstandHeader(state) {
@@ -6782,7 +6783,8 @@ function renderHstandHeader(state) {
     state.primaryItem ? (when ? `Quellenstand: ${when}` : "Quellenstand nicht belegt") : "",
     vorlaeufig ? `Teilfassung erstellt: ${hstandWhen(briefing.vorlaeufigerBriefingstand.paketErzeugtAm)}`
       : created ? `${teilpaket ? "Teilfassung erstellt" : "Briefing erstellt"}: ${created}`
-        : "Erstellungszeit des Briefings nicht belegt"
+        : briefing?.reason === "tagespaket-fehlt" ? ""
+          : "Erstellungszeit des Briefings nicht belegt"
   ].filter(Boolean).join(" · ");
   const partial = state.qualityStatus === "partial";
   return `
@@ -7130,12 +7132,17 @@ function renderHstandStateCard(state, kind) {
   // Stoerungswahrheit: expliziter Ausfall-Grund schlaegt den generischen Leertext.
   const disruption = !isError && !es ? briefingDisruption() : null;
   if (disruption && disruption.error) isError = true;
+  // Tagespaket fehlt (z. B. nach Mitternacht bis zum Morgenlauf): ehrlich "noch nicht erstellt",
+  // nicht "keine Vorgänge". Kein Rückfall auf das gestrige Briefing (Frischevertrag); die Lage zeigt den Vortag.
+  const paketFehlt = !isError && !es && !disruption && briefing?.reason === "tagespaket-fehlt";
   const title = disruption ? disruption.title
     : isError ? "Stand konnte nicht geladen werden"
+    : paketFehlt ? "Das Briefing für heute ist noch nicht erstellt"
     : (es && es.headline ? es.headline : "Keine Tagespriorität belegt");
   const sub = disruption ? disruption.sub
     : isError
       ? "Die Auswertung ist derzeit nicht belastbar. Bitte später erneut prüfen."
+      : paketFehlt ? (lageData()?.vomVortag ? "Die Lage von gestern bleibt bis dahin in der Lage einsehbar." : "Sobald es vorliegt, erscheint es hier.")
       : (es && es.detail ? es.detail : "Für Ihr Mandat liegen derzeit keine belastbaren Vorgänge vor.");
   const emptyKind = disruption ? disruption.kind : (es ? es.kind : "");
   // Ruhiger Tag: das Briefing bleibt ehrlich leer. Laufende Themen gehoeren in die
@@ -7173,7 +7180,7 @@ function renderHstandStateCard(state, kind) {
       : "";
   const standKarten = (!isError && !disruption && !quiet && es && es.kind === "gap") ? standKandidaten.slice(0, 3) : [];
   const lageButton = lageCount
-    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${quiet ? "Zur Lage" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
+    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
   return `
     <section class="hstand hstand--state" aria-label="Briefing">
       ${renderHstandHeader(state)}
