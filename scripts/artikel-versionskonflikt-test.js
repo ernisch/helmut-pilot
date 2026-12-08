@@ -971,6 +971,70 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelkontext-zeitbudget",
       frist, fristMs - 10 * 60 * 1000), null);
   });
-  if (!only) A.equal(count, 24);
+  // Regression 08.12.2026: `getRawDocumentsByIds` projiziert nur Einzelfelder
+  // aus `raw` und liefert `raw` selbst nicht mit. Wurde der kanonische Stand aus
+  // dieser Projektion gebildet, traf er den archivierten Stand und den
+  // erledigten Analysejob NIE (`quellenstand-nicht-bestaetigt`, drei Pflichtfeeds).
+  await test("Kanonischer DIP-Stand wird auch ohne raw-Projektion aus dem Bestand gebildet", async () => {
+    const w = welt({ gute: 0 });
+    const pdf = "https://dserver.bundestag.de/btd/21/095/2109538.pdf";
+    const kanonischItem = { ...w.items[0],
+      title: "Drucksache 21/9538: Synthetischer Bericht zur Bewegungsfoerderung",
+      url: pdf, sourceId: "dip", sourceName: "DIP Bundestag", sourceType: "bundestag",
+      linkType: null, retrievalPathId: "rp-dip", publishedAt: "2026-12-02T00:00:00Z",
+      content: "Der Bericht beschreibt Massnahmen zur Bewegungsfoerderung von Kindern und Jugendlichen. "
+        + "Er nennt Ziele, Beteiligte und den Stand der Umsetzung in den Laendern. "
+        + "Empfehlungen und offene Punkte werden getrennt dargestellt." };
+    const kanonisch = D.toRawDocumentRow(kanonischItem);
+    // Production traegt die amtlichen DIP-Quellfelder IM raw; `standHash` bindet
+    // genau diese inhaltlichen Felder. Ohne sie waere die Projektion hashgleich.
+    kanonisch.raw = { ...kanonisch.raw,
+      helmutDipQuellfelder: { originaltitel: kanonisch.title, bindung: { titel: kanonisch.title } } };
+    const feedId = "bt-fach-gesundheit-rss";
+    const feedItem = { ...kanonischItem, title: "Ausschussbericht zur Bewegungsfoerderung",
+      sourceId: feedId, sourceName: "Ausschuss fuer Gesundheit — amtlicher RSS", sourceType: "committee",
+      linkType: "direct", retrievalPathId: "rp-" + feedId, publishedAt: null, content: undefined };
+    const feedRow = D.toRawDocumentRow(feedItem), feedStand = R.standHash(feedRow);
+    A.equal(feedRow.id, kanonisch.id);
+    // Production-Projektion ohne `raw`, aber mit dem projizierten Abrufpfad
+    // (`quellenbindung: true` in `getRawDocumentsByIds`).
+    const projiziert = { ...structuredClone(kanonisch), quellenabrufpfad: kanonisch.raw.retrievalPathId };
+    delete projiziert.raw;
+    const archiv = new Map([[key(feedRow), structuredClone(feedRow)],
+      [key(kanonisch), structuredClone(kanonisch)]]);
+    const readerDeps = {
+      ladeAktuell: async ids => ids.includes(kanonisch.id) ? [structuredClone(projiziert)] : [],
+      request: async endpoint => {
+        const url = new URL(endpoint, "https://local.invalid");
+        if (url.pathname === "/rest/v1/helmut_store") {
+          const idParam = url.searchParams.get("id").slice(3),
+            match = /-rohstand-([a-f0-9]{64})-([a-f0-9]{64})$/.exec(idParam);
+          A(match, "Nur exakte Artikelversionen lesen");
+          const row = archiv.get("rd-" + match[1] + ":" + match[2]);
+          return row ? [{ id: idParam, data: { version: 1, quellenHash: match[2], dokument: structuredClone(row) } }] : [];
+        }
+        if (url.pathname === "/rest/v1/raw_documents") {
+          A.equal(url.searchParams.get("select"), "id,raw");
+          A(url.searchParams.get("id").startsWith("in.("), "Listenform erwarten");
+          return [{ id: kanonisch.id, raw: structuredClone(kanonisch.raw) }];
+        }
+        throw Error("unerwarteter Pfad: " + url.pathname);
+      }
+    };
+    let konflikt;
+    try { await S.ladeRohdokumentStaende([feedRow.id], { [feedRow.id]: feedStand }, readerDeps); } catch (e) { konflikt = e; }
+    A.equal(konflikt?.message, "quellenstand-metadatenabweichung");
+    const beleg = S.leseRohdokumentKonfliktBeleg(konflikt);
+    A.equal(beleg.aussDublette, true);
+    A.notEqual(R.standHash(projiziert), R.standHash(kanonisch), "Projektion ohne raw ist nachweislich ein anderer Stand");
+    A.equal(beleg.kanonischerStand, R.standHash(kanonisch), "kanonischer Stand aus dem vollstaendigen raw");
+    A.equal(beleg.kanonischerStandAlt, R.standHashMitRaw(kanonisch));
+    // Der so gebildete Stand ist gegen das Archiv bestaetigbar (fail-closed bleibt).
+    const gelesen = await S.ladeRohdokumentStaende([kanonisch.id],
+      { [kanonisch.id]: beleg.kanonischerStand }, readerDeps);
+    A.equal(gelesen.length, 1);
+    A.equal(gelesen[0].id, kanonisch.id);
+  });
+  if (!only) A.equal(count, 25);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
