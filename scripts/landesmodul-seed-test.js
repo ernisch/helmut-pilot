@@ -40,8 +40,8 @@ check("begin + commit + notify pgrst", /begin;/.test(sql) && /commit;/.test(sql)
 
 // --- 5. Klassifikation ---
 const byKat = cls.reduce((m, c) => { m[c.kategorie] = (m[c.kategorie] || 0) + 1; return m; }, {});
-check("10 Google-News-Suchkandidaten (Berliner Regierungsweg nicht mehr darunter)", byKat["Google-News-Ersatzweg"] === 10);
-check("6 direkte Primärquellen (4x PARDOK-API + LPD-Feed + Brandenburg Open-Data)", byKat["direkte Primärquelle"] === 6);
+check("9 Google-News-Suchkandidaten (Berliner Regierungs- und Parlamentsmeldungsweg nicht mehr darunter)", byKat["Google-News-Ersatzweg"] === 9);
+check("7 direkte Primärquellen (4x PARDOK-API + LPD-Feed + AGH-Meldungsfeed + Brandenburg Open-Data)", byKat["direkte Primärquelle"] === 7);
 check("2 journalistische Quellen (Tagesspiegel/rbb24)", byKat["journalistische Quelle"] === 2);
 check("3 Partei-/Fraktionsquellen", byKat["Partei-/Fraktionsquelle (Eigeninteresse)"] === 3);
 

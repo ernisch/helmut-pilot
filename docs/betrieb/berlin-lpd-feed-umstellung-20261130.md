@@ -102,3 +102,15 @@ nur gegen die neue Quelle. Ein reines „Zahl anpassen" wäre ein Regelverstoß.
 - **Offen:** (1) DB: `rp-be-landesregierung` url auf Feed, `covers` + staatskanzlei; `rp-be-staatskanzlei` `needs_review/manual`;
   Aktivierung Stufe 2 (SQL erzeugt, nicht ausgeführt). (2) Lesende Abnahme: tägliche Berliner Dokumente.
   (3) Paket C (AGH-RSS) und A (PARDOK-API: Key, Attribution dl-de/by-2-0 im Ausgabepfad) folgen.
+
+## 9 · Paket C, erster Schnitt (08.12.2026, Betreiberfreigabe B und C)
+
+- `rp-be-landesparlament`: Katalogkandidat von Google-News auf `https://www.parlament-berlin.de/rss/meldungen` (`rss`).
+  Lesend belegt 08.12.2026: HTTP 200, robots erlaubt `/rss/`, 7 Items mit `pubDate`, juengstes 03.12.2026.
+  **Nur Titel (= Beschreibung), kein Body -> Radar**, keine Tagesaussage. Aktivierung bleibt gesperrt (separate Freigabe).
+- Generischer RSS-Leser dekodiert jetzt deutsche benannte Entitaeten (`&uuml;` usw.); vorher blieben sie im Titel.
+- **Ausschuss-Termine (`/rss/committee/<nr>-<name>`) NICHT umgesetzt:** der Feed-Hub `/rss` liefert HTTP 500, die
+  Ausschussliste ist nicht belegt, und die Committee-Items tragen kein `pubDate` (Datum nur im Beschreibungstext,
+  z. B. "Sitzung am 29.10.2026", Link `http://` auf PDF). Erfunden wird keine URL. Naechster Schritt: Ausschussliste
+  aus einer belegten Quelle ableiten, dann ein strenger Leser mit Textdatum (fail closed ohne Datum).
+- A (PARDOK-API) ist weiter NICHT freigegeben (Key offen).
