@@ -409,6 +409,57 @@ test("Ein bereits gescheiterter PDF-Folgeschluessel wird nicht erneut abgerufen"
   assert.equal(u.network.length, 0); assert.equal(u.rows.size, 2);
 });
 
+for (const grund of ["gewinnung-ungueltig", "dip-volltext-auszug-zu-kurz"]) {
+  test(`Alter PDF-Negativbeleg (${grund}) wird genau einmal ueber Revision 2 neu gewonnen (08.12.2026)`, async () => {
+    const url = "https://www.bundestag.de/resource/blob/1243999/37-Sitzung-Rev2-" + grund + ".pdf";
+    const pdfDoc = pdfAltDoc("rd-rev2-" + grund, url);
+    const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+    u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+    const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+    u.rows.set("isoliert-artikelkontext-" + altKey, altBeleg(altKey));
+    const folgeKey = belegSchluessel("artikelkontext-pdf-v1", pdfDoc);
+    const altFolge = altBeleg(folgeKey, grund);
+    u.rows.set("isoliert-artikelkontext-" + folgeKey, altFolge);
+    const r = await beschaffe(pdfDoc, { versuch: true, kontext: "einstieg" }, u.deps);
+    assert.equal(r.ok, true, r.reason);
+    assert.equal(u.network.length, 1);
+    assert.deepEqual(u.rows.get("isoliert-artikelkontext-" + folgeKey), altFolge);
+    assert.equal(u.rows.size, 3);
+    const again = await beschaffe(pdfDoc, { versuch: true, kontext: "einstieg" }, u.deps);
+    assert.equal(again.ok, true); assert.equal(u.network.length, 1);
+  });
+}
+
+test("Revision 2 ist endgueltig: ein erneut gescheiterter Abruf oeffnet keinen dritten Schluessel", async () => {
+  const url = "https://www.bundestag.de/resource/blob/1244000/37-Sitzung-Rev2-final.pdf";
+  const pdfDoc = pdfAltDoc("rd-rev2-final", url);
+  const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf("zu kurz") }) });
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + altKey, altBeleg(altKey));
+  const folgeKey = belegSchluessel("artikelkontext-pdf-v1", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + folgeKey, altBeleg(folgeKey, "gewinnung-ungueltig"));
+  const r = await beschaffe(pdfDoc, { versuch: true, kontext: "einstieg" }, u.deps);
+  assert.equal(r.ok, false);
+  const netz = u.network.length, zeilen = u.rows.size;
+  const r2 = await beschaffe(pdfDoc, { versuch: true, kontext: "einstieg" }, u.deps);
+  assert.equal(r2.ok, false); assert.equal(u.network.length, netz); assert.equal(u.rows.size, zeilen);
+});
+
+test("Andere PDF-Gruende (z. B. Zeitbudget) bekommen keine Revision 2", async () => {
+  const url = "https://dserver.bundestag.de/btd/21/074/2107404.pdf";
+  const pdfDoc = pdfAltDoc("rd-rev2-andere", url);
+  const u = umgebung();
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + altKey, altBeleg(altKey));
+  const folgeKey = belegSchluessel("artikelkontext-pdf-v1", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + folgeKey, altBeleg(folgeKey, "dip-volltext-zeitbudget"));
+  const r = await beschaffe(pdfDoc, { versuch: true, kontext: "einstieg" }, u.deps);
+  assert.equal(r.ok, false); assert.equal(r.reason, "dip-volltext-zeitbudget");
+  assert.equal(u.network.length, 0); assert.equal(u.rows.size, 2);
+});
+
 (async () => { for (const [name, fn] of tests) { await fn(); console.log("PASS " + name); }
   console.log(`PASS ${tests.length} Gruppen zur bestaetigten Artikelkontextbeschaffung`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
