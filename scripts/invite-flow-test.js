@@ -33,13 +33,13 @@ delete process.env.HELMUT_V3_STORE;
 const dataDir = path.join(root, ".helmut-data");
 const snapshots = new Map();
 if (fs.existsSync(dataDir)) {
-  for (const f of fs.readdirSync(dataDir)) snapshots.set(f, fs.readFileSync(path.join(dataDir, f)));
+  for (const f of fs.readdirSync(dataDir)) if (fs.statSync(path.join(dataDir, f)).isFile()) snapshots.set(f, fs.readFileSync(path.join(dataDir, f)));
 }
 function restoreStore() {
   try {
     if (!fs.existsSync(dataDir)) return;
     for (const f of fs.readdirSync(dataDir)) {
-      if (!snapshots.has(f)) fs.unlinkSync(path.join(dataDir, f));
+      if (!snapshots.has(f) && fs.statSync(path.join(dataDir, f)).isFile()) fs.unlinkSync(path.join(dataDir, f));
     }
     for (const [f, buf] of snapshots) fs.writeFileSync(path.join(dataDir, f), buf);
   } catch (_) { /* best effort */ }
