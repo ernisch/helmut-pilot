@@ -582,25 +582,22 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.waitForFunction(() => window.__helmutClientLoaded === true && !document.body.classList.contains("is-loading"));
           const nav = isMobile ? ".mobile-dock" : ".nav-list";
           await page.locator(`${nav} [data-view="briefing"]`).click();
-          const einordnung = page.locator("[data-ui-lage-einordnung]");
-          await einordnung.waitFor({ state: "visible" });
-          if (isMobile) {
-            assert.equal(await einordnung.locator("[data-ui-lage-absatz]").first().isVisible(), false);
-            await einordnung.locator("summary").click();
-            assert(await einordnung.locator("[data-ui-lage-absatz]").first().isVisible());
-          }
-          const texte = await einordnung.locator("[data-ui-lage-absatz]").allTextContents();
-          assert.deepEqual(texte, text.payload.paragraphs.map(p => p.text));
-          const mandatsgruende = await einordnung.locator("[data-ui-lage-mandatsbezug]").allTextContents();
-          assert.equal(mandatsgruende.length, 2);
-          assert.match(mandatsgruende[0], /Für Ihr Mandat:.*Haushaltsausschuss/);
-          assert.match(mandatsgruende[1], /Für Ihr Mandat:.*Pflege/);
+          // Der Sammelblock entfaellt (08.12.2026): jeder geprueften Absatz muss bei seinem Vorgang erreichbar bleiben.
+          assert.equal(await page.locator("[data-ui-lage-einordnung]").count(), 0, "kein Sammelblock mehr");
+          const zugeordnet = await page.evaluate(() => {
+            const daten = lageData();
+            return daten.paragraphs.map(p => {
+              const karten = lageVisibleVorgaenge(daten).filter(v => p.vorgangIds.includes(lageAnzeigeId(v)));
+              const html = karten.map(lageParagraphContextHtml).join("");
+              const box = document.createElement("div"); box.innerHTML = html;
+              return { text: p.text, karten: karten.length, gefunden: box.textContent.includes(p.text),
+                mandat: box.querySelectorAll("[data-ui-lage-mandatsbezug]").length, quelle: box.querySelectorAll(`a[href="${p.sources[0].url}"]`).length };
+            });
+          });
+          assert.deepEqual(zugeordnet.map(z => z.text), text.payload.paragraphs.map(p => p.text));
+          assert(zugeordnet.every(z => z.karten === 1 && z.gefunden && z.mandat === 1 && z.quelle === 1), JSON.stringify(zugeordnet));
           assert.equal(await page.locator(".ui-lage-detail .vsheet-relevanz").count(), 1);
           assert.deepEqual(row, gespeicherterVorwert, "Personalisierte Lesekopie veraendert kein bestaetigtes Paket");
-          for (const [i, paragraph] of lageAnsicht.paragraphs.entries()) {
-            assert.equal(await einordnung.locator("article").nth(i).locator(`a[href="${paragraph.sources[0].url}"]`).count(), 1);
-          }
-          const vorKarten = await einordnung.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector(".ui-lage-workspace")) & Node.DOCUMENT_POSITION_FOLLOWING));
           const titel = page.locator("[data-ui-lage-select] .ui-row-title").first();
           const titelStil = await titel.evaluate(el => ({ text: el.textContent, clamp: getComputedStyle(el).webkitLineClamp,
             overflow: getComputedStyle(el).overflow, height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
@@ -640,7 +637,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${nav} [data-view="helmut"]`).click();
           const gap = page.locator('.hstand-state-card[data-empty-kind="gap"]'); await gap.waitFor({ state: "visible" });
           check(`${label}: gepruefte Lage behaelt eigene Quellen sowie den passenden Platz und ehrlichen Briefinggap`,
-            vorKarten === !isMobile && texte.length === 2 && (await gap.innerText()).includes("Quellenlage noch nicht ausreichend ausgewertet")
+            zugeordnet.length === 2 && (await gap.innerText()).includes("Quellenlage noch nicht ausreichend ausgewertet")
             && await page.locator("[data-ui-lage-einordnung]").count() === 0
             && await page.locator(".ui-briefing-hero").count() === 0);
           await page.locator(`${nav} [data-view="radar"]`).click();
