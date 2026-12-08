@@ -491,9 +491,11 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
               visible.includes("Möglicher nächster Schritt") && visible.includes("Prüfen Sie")
               && !visible.includes("Heute entscheidend") && !visible.includes("Ihr nächster Schritt")
               && !visible.includes("aktuellen Briefingfenster"));
+            // Desktop: Die Ausfuehrliche Ansicht ist wie mobil zugeklappt und wird hier geoeffnet.
+            if (!isMobile) await hero.locator(".ui-hero-more").click();
             await hero.locator('.ui-evidence-note summary').click();
             check(`${label}: fachliche Begruendung und tragender Originalsatz sind getrennt sichtbar`,
-              visible.includes("Mandatsbezug und Anlass:") && await hero.locator('blockquote').isVisible()
+              (await hero.innerText()).includes("Mandatsbezug und Anlass:") && await hero.locator('blockquote').isVisible()
               && await hero.locator('blockquote').textContent() === original
               && await hero.locator('a[href="https://example.invalid/dokument/1"]').count() > 0);
             const escaped = await page.evaluate(() => {
@@ -796,11 +798,13 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${nav} [data-view="radar"]`).click();
           const radar = page.locator('.radar2-card--dynamic[href="https://example.invalid/dokument/1"]');
           check(`${label}: gespeicherte Radar-Dynamik mit oeffnender Originalquelle bleibt sichtbar`,
-            await radar.count() === 1 && (await radar.innerText()).includes("Gespeicherte synthetische Dynamik"));
+            await radar.count() === 1 && (await radar.innerText()).includes("Beratung eines Haushaltsentwurfs"));
+          // Die Radar-Ueberschrift ist an den exakten Quellenartikel gebunden (nicht an den gespeicherten Dynamiktitel).
           await page.locator(`${nav} [data-view="briefing"]`).click();
           const cards = page.locator("[data-ui-lage-select]");
           assert.equal(await cards.count(), 2);
-          await cards.first().click();
+          // Die Absaetze liegen beim Vorgang; die Kartenreihenfolge folgt der Relevanz, nicht den Absaetzen.
+          await cards.filter({ hasText: text.payload.paragraphs[0].text }).first().click();
           check(`${label}: gespeicherte gepruefte Lage bleibt nach JSONB-Auslieferung vollstaendig erreichbar`,
             (await page.locator(".ui-lage-detail .vsheet-lede").innerText()).includes(text.payload.paragraphs[0].text)
             && await page.locator('.ui-lage-detail .ui-source-access a[href="https://example.invalid/dokument/1"]').count() === 1);
