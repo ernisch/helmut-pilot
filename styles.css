@@ -10427,3 +10427,26 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 
 /* Vortagsstand der Lage: ruhiger Hinweis, keine Warnfarbe. */
 .app-frame .ui-lage-vortag { margin: 0 0 16px; color: var(--ui-muted); font: 400 14px/1.5 var(--ui-sans); }
+
+/* Einheitliche Listenzeilen (Lage, Radar, Büro) nach dem Profil-Stil: gleicher Einzug, ein Titelmaß, gedämpfte Unterzeile,
+   Pfeil rechts mittig, nur eine feine Linie — kein grauer Block, kein Kartenrahmen. Nur Darstellung, mobile Breite. */
+@media (max-width: 760px) {
+  .app-frame :is(.ui-lage-workspace .ui-vorgang-row, .radar2 .radar2-card, .radar2 .radar2-row, .ui-office-workspace .buero-topic-row) {
+    padding: 18px 18px !important; border: 0 !important; border-bottom: 1px solid var(--hairline) !important;
+    border-radius: 0 !important; background: transparent !important; box-shadow: none !important; align-items: center;
+  }
+  .app-frame :is(.ui-lage-workspace .ui-vorgang-row, .radar2 .radar2-card, .radar2 .radar2-row, .ui-office-workspace .buero-topic-row):is(:hover, .is-selected) {
+    background: transparent !important;
+  }
+  .app-frame .radar2-cards { gap: 0 !important; }
+  .app-frame :is(.ui-lage-workspace .ui-row-title, .radar2 .radar2-card-title, .radar2 .radar2-row-title, .ui-office-workspace .buero-topic-row .buero-card-title) {
+    font: 500 17px/1.3 var(--ui-sans) !important; letter-spacing: 0 !important; color: var(--ui-text);
+  }
+  .app-frame :is(.ui-lage-workspace .ui-row-summary, .radar2 .radar2-card-sub, .radar2 .radar2-row-sub, .ui-office-workspace .buero-topic-row .buero-card-provenance) {
+    color: var(--ui-muted) !important; font-size: 14px !important; line-height: 1.45 !important;
+  }
+  .app-frame :is(.ui-lage-workspace .ui-row-chevron, .radar2 .radar2-chevron, .ui-office-workspace .buero-topic-chevron) {
+    align-self: center; color: var(--ui-dim) !important; flex: 0 0 20px;
+  }
+  .app-frame .radar2 .radar2-chevron .ui-icon, .app-frame .radar2 .radar2-chevron svg { width: 20px; height: 20px; }
+}
