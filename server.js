@@ -28,6 +28,7 @@ const speicherSchutz = require("./lib/helmut/speicher-schutz");
 // EINE Wahrheit fuer Cron, API, Cache und Oberflaeche — siehe lib/helmut/briefing-frische.js.
 const briefingFrische = require("./lib/helmut/briefing-frische");
 const briefingLauf = require("./lib/helmut/briefing-lauf");
+const dbZaehler = require("./lib/helmut/db-zaehler");
 const storageModul = require("./lib/helmut/storage");
 // OP-25 K1 (Schattenpfad, DEFAULT AUS): Trennung von globaler Erfassung und
 // mandatsbezogener Projektion. Ohne HELMUT_CRON_GLOBALPHASE wird davon nichts betreten.
@@ -771,11 +772,13 @@ async function handleRequest(request, response) {
       const profile = await timed("profile", () => activeProfile(politicianId));
       // Nach der unveraenderten Autorisierung und Profilaufloesung sind diese
       // Leser unabhaengig. Alle Promises sofort beobachten, auch bei Teilfehlern.
-      const [briefing, tasks, notes] = await Promise.all([
+      const dbStand = dbZaehler.neu();
+      const [briefing, tasks, notes] = await dbZaehler.mitZaehler(dbStand, () => Promise.all([
         timed("briefing", () => latestBriefingPayload({ politicianId, profile, url, previewMode, compact: true, zeiten: timings })),
         timed("tasks", () => getTasks(profile.id)),
         timed("notes", () => getUserNotes(profile.id))
-      ]);
+      ]));
+      timings.push(...dbZaehler.serverTiming(dbStand));
       // Ausschliesslich feste Phasennamen und Millisekunden, keine Inhalte/IDs.
       // Gesamtzeit ab Profilabruf; Sitzungspruefung und Netztransfer liegen davor/danach.
       timings.push(`start;dur=${Date.now() - startAt}`);
