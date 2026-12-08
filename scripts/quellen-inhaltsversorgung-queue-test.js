@@ -235,6 +235,32 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       assert.match(offen.r.grund, /artikel-verarbeitung-offen: bestandslesefehler/);
     }
   });
+  await test("KI-Fehlergrund des ersten Versuchs ueberlebt CAS-Sperre und Parken (08.12.2026)", async () => {
+    const doc = docs[0];
+    const basis = { ...P.einzelArtikelAuftrag({ id: doc.id, stand: "a".repeat(64) }), id: job.id, createdAt: "2026-12-08T00:00:00.000Z" };
+    const lauf = (lastError, ergebnis) => understanding({ ...basis, lastError }, deps({
+      env: { ...env, HELMUT_SCALABLE_PIPELINE: "on", HELMUT_VERSTEHEN_CAS: "on" },
+      ladeRohdokumentStaende: async () => [doc],
+      vorbereiteGespeicherteInhalte: async () => ({ ...result([doc]), befund: [{ id: doc.id, status: "belegt" }] }),
+      budget: { reserviere: async () => ({ erlaubt: true }), melde: async () => {} },
+      eagerUnderstanding: async () => ergebnis }), { auftragsDeadlineMs: start + 120000 });
+    const unbekannt = { processed: 1, counts: { "skipped-ausgang-unbekannt": 1 },
+      results: [{ status: "skipped-ausgang-unbekannt", ausgang: "unbekannt" }] };
+    const geparkt = { processed: 1, counts: { "skipped-failed": 1 }, results: [{ status: "skipped-failed" }] };
+    // 1. Wiederholung: konkreter Grund des ersten Versuchs wird getragen.
+    await assert.rejects(lauf("ki-aufruf-zeitueberschreitung nach 60000 ms", unbekannt),
+      /^Error: modellausgang-unbekannt: artikel bleibt durch CAS gesperrt \| zuvor: ki-aufruf-zeitueberschreitung nach 60000 ms$/);
+    // 2. Wiederholung: derselbe Grund bleibt, wird nicht verdoppelt und nicht durch die Allgemeinmeldung ersetzt.
+    await assert.rejects(lauf("modellausgang-unbekannt: artikel bleibt durch CAS gesperrt | zuvor: ki-aufruf-zeitueberschreitung nach 60000 ms", unbekannt),
+      /^Error: modellausgang-unbekannt: artikel bleibt durch CAS gesperrt \| zuvor: ki-aufruf-zeitueberschreitung nach 60000 ms$/);
+    // Parken nach ungueltiger Antwort traegt den Grund ebenso.
+    await assert.rejects(lauf("verstehen-validierung: schema-feld-fehlt", geparkt),
+      /^Error: artikel-pruefung-fehlgeschlagen: skipped-failed \| zuvor: verstehen-validierung: schema-feld-fehlt$/);
+    // Ohne frueheren Grund oder nur mit Allgemeinmeldung entsteht kein leerer Zusatz.
+    await assert.rejects(lauf(null, unbekannt), /^Error: modellausgang-unbekannt: artikel bleibt durch CAS gesperrt$/);
+    await assert.rejects(lauf("modellausgang-unbekannt: artikel bleibt durch CAS gesperrt", unbekannt),
+      /^Error: modellausgang-unbekannt: artikel bleibt durch CAS gesperrt$/);
+  });
   await test("Gefilterte Quellenluecke verschwindet nicht hinter erfolgreicher Teilmenge", async () => {
     const r = await understanding(job, deps({ vorbereiteGespeicherteInhalte: async () => ({ ...result([docs[0]]),
       befund: [{ id: docs[1].id, status: "luecke", reason: "quellensichtbarkeit-fehlt" }] }),

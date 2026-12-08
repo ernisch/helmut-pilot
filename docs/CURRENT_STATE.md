@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**08.12. 19 blockierende Artikelauftraege: Ursachen behoben (Code, Wirkung nach Deployment offen).** Kein Inhaltsproblem, drei Softwarefehler: (1) Belegpruefung kannte nur `dserver.bundestag.de`, Sitzungs-PDFs unter `www.bundestag.de/resource/blob/` (seit 03.12. abrufbar) scheiterten als `gewinnung-ungueltig`; (2) Listen-PDFs (Tagesordnung, Ueberweisungen) ohne ganze Saetze scheiterten als `dip-volltext-auszug-zu-kurz` — jetzt woertlicher Anfang an der Wortgrenze; (3) `bestandslesefehler` war die Konfliktsperre „Artikel schon an vollstaendigen Vorgang gebunden“ (13 von 13 mit Link, 0 von 20 sonst) — dieser eng belegte Fall schliesst jetzt, jeder andere Bestandsfehler bleibt offen. Zaehlregel der Versorgung unveraendert. Rest: 1 `zwischenkontext-ungueltig` (Pressemitteilung), Selbstheilung nach 14 Tagen. Danach rein lesend pruefen.
+**08.12. 19 blockierende Artikelauftraege + KI-Fehlergrund.** Drei Softwareursachen behoben (#1581: Blob-PDF-Beleg, Listen-PDF-Auszug, Konfliktsperre „Artikel schon gebunden“); Zaehlregel unveraendert. KI-Fehlergrund des ersten Versuchs bleibt in `last_error` (`| zuvor:`). Wirkung nach Deployment offen; 3 KI-gesperrte Pflichtartikel, 1 Pressemitteilung. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
 **08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
 **08.12. Ladezeit /api/app/start (behoben, belegt).** Ursache: ~165 DB-Aufrufe bei nur 2 Plaetzen (`SUPABASE_REQUEST_PARALLEL`); Tagesansichten rissen ihr 5-s-Limit. Seit #1565 auf Production 3,5-5,7 s statt 14-29 s, 34 Aufrufe. Rest: Paket lesen ~2-3 s. Grenze 2 unveraendert.
 **08.12. Auth-Schreiblast.** `20261208021707` live (Journal `20261208025549`). [Beleg](betrieb/auth-cas-schreiblast-20261208.md)
@@ -16,9 +16,7 @@
 
 **03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
 
-**02.12. Quellen-Diagnose, F9-Fix, F3-Migration.** Artikel-Identitaet haengt nicht mehr am Abrufweg (171/Tag); Fehleranzeige trennt gewollte Abschluesse nach Migrationseinsatz. Offen: F6, F7, F10. [Beleg](betrieb/quellen-diagnose-20261202.md)
 
-**01.12. Briefing nur auf Text.** 24 Ausschuss-Feeds, CDU/SPD/FDP, DIP-PDF bis 40 MB. Briefing/Lage filtern Titel-only (Radar behaelt, Fallback <8); Gate 74/74 Text, 0 ohne Quelle; Lueckenzustand-Chip, neueste Fassung + Vorgangsbildung repariert. [Beleg](betrieb/briefing-nur-text-20261201.md) · [DIP](betrieb/dip-volltext-20261130.md)
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
 
