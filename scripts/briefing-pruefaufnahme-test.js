@@ -72,13 +72,23 @@ function fixture(userId = "test-kohorte-b-055") {
   const lageFehler = fixture("cem-ince");
   lageFehler.args.leseLage = async () => { throw Error("Lesefehler"); };
   await A.rejects(P.erfasse(lageFehler.args), /Lesefehler/);
+  // Kein Sonderpfad fuer einen bestimmten Mandanten: eine beliebige andere echte Kennung
+  // verhaelt sich identisch (Lage lesen, aktives Profil wird abgelehnt).
+  const anderer = fixture("anderer-echter-mandant"), andererResult = await P.erfasse(anderer.args);
+  A.equal(andererResult.profile.id, "anderer-echter-mandant"); A.equal(anderer.lageReads(), 1);
+  A.equal(andererResult.gespeichertesGesamtpaket, false);
+  const andererAktiv = fixture("anderer-echter-mandant"); andererAktiv.profile.profileActive = true;
+  await A.rejects(P.erfasse(andererAktiv.args)); A.equal(andererAktiv.counts().builds, 0);
   const cemAktiv = fixture("cem-ince"); cemAktiv.profile.profileActive = true;
   await A.rejects(P.erfasse(cemAktiv.args)); A.equal(cemAktiv.counts().builds, 0);
   for (const mutate of [a => { a.expectedCommit = "b".repeat(40); }, a => { a.production = false; },
-    a => { a.userId = "echtes-mandat"; }, a => { a.tag = "2026-09-14"; }, a => { a.commit = null; }]) {
+    a => { a.tag = "2026-09-14"; }, a => { a.commit = null; }]) {
     const f = fixture(); mutate(f.args); await A.rejects(P.erfasse(f.args));
     A.deepEqual(f.counts(), { reads: 0, builds: 0 });
   }
+  // Fremde Kennung ohne passendes Profil: ein Profilread, dann Abbruch ohne Build.
+  const fremd = fixture(); fremd.args.userId = "echtes-mandat"; await A.rejects(P.erfasse(fremd.args));
+  A.deepEqual(fremd.counts(), { reads: 1, builds: 0 });
   for (const mutate of [p => { p.profileActive = true; }, p => { delete p.profileActive; },
     p => { p.id = "test-kohorte-b-056"; }]) {
     const f = fixture(); mutate(f.profile); await A.rejects(P.erfasse(f.args)); A.equal(f.counts().builds, 0);
@@ -112,7 +122,7 @@ function fixture(userId = "test-kohorte-b-055") {
   }
   for (const id of ["test-kohorte-synthetik-bt-000", "test-kohorte-synthetik-bt-331",
     "test-kohorte-synthetik-be-121", "test-kohorte-synthetik-bb-051",
-    "test-kohorte-synthetik-bt-001-extra", "test-kohorte-synthetik-bt-1", "fremdes-mandat"]) {
+    "test-kohorte-synthetik-bt-001-extra", "test-kohorte-synthetik-bt-1"]) {
     const f = synthetischeFixture({ ...alle[0], id });
     await A.rejects(P.erfasse(f.args)); A.deepEqual(f.counts(), { reads: 0, builds: 0, writes: 0 });
   }
