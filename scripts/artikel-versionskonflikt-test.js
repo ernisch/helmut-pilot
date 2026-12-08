@@ -908,6 +908,16 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(P.quellenAbschlussWarteMs("source_fetch", "anbietergrenze", frist, fristMs - 10 * 60 * 1000), null);
     A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelabschluss-noch-offen",
       undefined, fristMs - 10 * 60 * 1000), null);
+    // 08.12.2026: derselbe Zeitbezug gilt fuer den offenen Artikelkontext. Der
+    // Bundestagsabruf wurde ab 00:01 UTC stuendlich zurueckgestellt und schloss
+    // erst 08:45 UTC ab (Morgenfenster 06:30 UTC).
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelkontext-offen: originalinhalt-fehlt",
+      frist, fristMs - 10 * 60 * 1000), erwartet(10 * 60 * 1000));
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelkontext-offen: befund-ohne-grund",
+      frist, fristMs - 60 * 1000), erwartet(60 * 1000));
+    // Andere Artikelgruende (eigenes Zeitbudget) bleiben beim alten Verhalten.
+    A.equal(P.quellenAbschlussWarteMs("source_fetch", "artikelkontext-zeitbudget",
+      frist, fristMs - 10 * 60 * 1000), null);
   });
   if (!only) A.equal(count, 23);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
