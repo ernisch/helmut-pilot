@@ -1,10 +1,11 @@
 # CURRENT STATE — Helmut
+**08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
 **08.12. Ladezeit /api/app/start (behoben, belegt).** Ursache: ~165 DB-Aufrufe bei nur 2 Plaetzen (`SUPABASE_REQUEST_PARALLEL`); Tagesansichten rissen ihr 5-s-Limit. Seit #1565 auf Production 3,5-5,7 s statt 14-29 s, 34 Aufrufe. Rest: Paket lesen ~2-3 s. Grenze 2 unveraendert.
 **08.12. Auth-Schreiblast.** `20261208021707` live (Journal `20261208025549`). [Beleg](betrieb/auth-cas-schreiblast-20261208.md)
 **08.12. Worker-Wiederanlauf.** Bei bestaetigter Restarbeit koennen regulaere Quellenfenster nach Queue-Ausfall fortsetzen.
 **08.12. Speicherschutz im Morgenlauf.** Heap ≥ 85 % vertagt Mandate ohne Versuch. `HELMUT_SPEICHER_SCHUTZ=off` schaltet den Schutz aus. Eine Voll-Lesung weniger je Mandat. Frist 8 s. [Beleg](betrieb/speicher-schutz-20261208.md)
-**08.12. Lage-Vortagsrueckfall (#1554 live, auf Production belegt).** Fehlt das Tagespaket (nach Mitternacht), zeigt nur die Lage bis 2 Tage das letzte geprueft vorhandene Paket als `vomVortag`; Briefing ohne Rueckfall (Frischevertrag), dort „noch nicht erstellt" (#1556).
-**08.12. Darstellung (#1566–#1575, nur UI, auf Production).** Listen in Lage/Radar/Büro einheitlich; Lage-Zeilen auf Desktop im Maß von Radar/Büro; Lageeinordnung ruhig, Sammelblock entfernt (Absätze beim Vorgang); Tippflächen 44 px; Parlamentshinweis einmal je Abschnitt; Mandatwähler mit Pfeil. Keine Daten-, Quellen- oder Kostenänderung.
+**08.12. Lage-Vortagsrueckfall (#1554 live).** Fehlt das Tagespaket, zeigt die Lage bis 2 Tage das letzte geprueft vorhandene Paket als `vomVortag`; Briefing ohne Rueckfall (#1556).
+**08.12. Darstellung (#1566–#1575, nur UI, auf Production).** Listen und Lage-Zeilen einheitlich, Sammelblock entfernt, Tippflächen 44 px, Mandatwähler mit Pfeil; keine Daten- oder Kostenänderung.
 **07.12. Manueller Morgenlauf + Produktabnahme (korrigiert).** Ein Lauf cem-ince 12:26 (`partial`, #1542/#1543), 0 bezahlte Aufrufe; Briefing 42 Karten 0 ohne Quelle, Lage 12 Quellen; Warteschlange 949 wartend/0 fällig, 12.888 offene KOs = quellenloser Altbestand; 0 verkaufsrelevante SW-Fehler. [Beleg](betrieb/morgenbriefing-manual-20261207.md) · [Nachprüfung](betrieb/radar-partei-und-warteschlange-20261207.md) · [Absturzfix](betrieb/morgenbriefing-speicherkette-20261207.md) · Teilstand #1547/#1548, Diagnose #1549 ([Beleg](betrieb/briefing-teilstand-quellen-parked-20261207.md)).
 **05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage nur am laufenden Berliner Tag (16 statt 732, Altbestand aus, modellfrei, max 2); Vercel nur Rueckweg. CAS-Nachzug wertet unvollstaendige Tagespakete cacheOnly auf (kein Push/KI). Migration freigabepflichtig. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
@@ -249,7 +250,7 @@ unter „Radar im Briefing“, „Wiederholung zwischen Ansichten“ statt „Do
 Brauchbar/Unbrauchbar. Ohne V3-Speicher bleibt alles „Nicht geprüft“.
 Production-Lesebeleg 06.11. (nur Strukturfelder): 1 Paket mit `currentRadarState.anzeige`,
 alle vier Radar-Abschnitte leer, `pruefung.fehler = [briefing-ohne-tagesanlass]`, `bestanden=false`;
-1 Erfolgsquittung mit `ausgabeBeleg`; 1 Lage mit Text. Seit PR „ruhiger Tag“ gilt: Ist ein ruhiger Tag ausdrücklich markiert (`currentHelmutState.emptyState.kind = "quiet"`) und der fehlende Tagesanlass der einzige Befund, zeigt die Verwaltung „Vollständig · Ruhiger Tag“. Die gemeinsame Prüfung `pruefeInhalt` bleibt unverändert. Tests: 8/8 Modul, 6/6 Route (Rollen, Paging 20/500/2000), 5/5 Verwaltungsansichten.
+1 Erfolgsquittung mit `ausgabeBeleg`; 1 Lage mit Text. Seit PR „ruhiger Tag“ gilt: Ist ein ruhiger Tag ausdrücklich markiert (`currentHelmutState.emptyState.kind = "quiet"`) und der fehlende Tagesanlass der einzige Befund, zeigt die Verwaltung „Vollständig · Ruhiger Tag“. Tests: 8/8 Modul, 6/6 Route, 5/5 Verwaltungsansichten.
 Auftrag abgeschlossen. Nächster Schritt: Betreiber sieht sich die Verwaltung mit eigenem Login an.
 
 ## Oberstes Ziel: Mock100 PASS, dann Helmut sicher live
