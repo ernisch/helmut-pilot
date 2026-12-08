@@ -28,6 +28,7 @@ const speicherSchutz = require("./lib/helmut/speicher-schutz");
 // EINE Wahrheit fuer Cron, API, Cache und Oberflaeche — siehe lib/helmut/briefing-frische.js.
 const briefingFrische = require("./lib/helmut/briefing-frische");
 const briefingLauf = require("./lib/helmut/briefing-lauf");
+const dbZaehler = require("./lib/helmut/db-zaehler");
 const storageModul = require("./lib/helmut/storage");
 // OP-25 K1 (Schattenpfad, DEFAULT AUS): Trennung von globaler Erfassung und
 // mandatsbezogener Projektion. Ohne HELMUT_CRON_GLOBALPHASE wird davon nichts betreten.
@@ -771,11 +772,13 @@ async function handleRequest(request, response) {
       const profile = await timed("profile", () => activeProfile(politicianId));
       // Nach der unveraenderten Autorisierung und Profilaufloesung sind diese
       // Leser unabhaengig. Alle Promises sofort beobachten, auch bei Teilfehlern.
-      const [briefing, tasks, notes] = await Promise.all([
-        timed("briefing", () => latestBriefingPayload({ politicianId, profile, url, previewMode, compact: true })),
+      const dbStand = dbZaehler.neu();
+      const [briefing, tasks, notes] = await dbZaehler.mitZaehler(dbStand, () => Promise.all([
+        timed("briefing", () => latestBriefingPayload({ politicianId, profile, url, previewMode, compact: true, zeiten: timings })),
         timed("tasks", () => getTasks(profile.id)),
         timed("notes", () => getUserNotes(profile.id))
-      ]);
+      ]));
+      timings.push(...dbZaehler.serverTiming(dbStand));
       // Ausschliesslich feste Phasennamen und Millisekunden, keine Inhalte/IDs.
       // Gesamtzeit ab Profilabruf; Sitzungspruefung und Netztransfer liegen davor/danach.
       timings.push(`start;dur=${Date.now() - startAt}`);
@@ -3689,7 +3692,14 @@ async function ladeFrischeKontext(tenantId, jetzt = new Date()) {
 // V3-Daten (verstandene knowledge_objects -> deterministische decisions ->
 // Contract-Adapter). KEIN V2-Blob, KEIN Regel-Scoring, KEIN V2-Fallback. Fehlen
 // V3-Daten, liefert der Adapter einen EXPLIZITEN Leerzustand (available:false).
-async function latestBriefingPayload({ politicianId, profile, url, previewMode = false, compact = false }) {
+async function latestBriefingPayload({ politicianId, profile, url, previewMode = false, compact = false, zeiten = null }) {
+  // Phasenmessung (nur Namen und Millisekunden, keine Inhalte): Der App-Start meldet sie als Server-Timing "b-<phase>".
+  // Bewusst lokal in der Funktion: Tests laden den Funktionstext isoliert.
+  const phase = (z, name, lese) => {
+    if (!Array.isArray(z)) return lese();
+    const seit = Date.now();
+    return Promise.resolve().then(lese).finally(() => z.push(`b-${name};dur=${Date.now() - seit}`));
+  };
   // Gespeicherter App Abruf: ausdruecklich historisch oder am aktuellen Profil
   // geprueft. Ohne Auswahl bleibt der regulaere frische V3 Lesepfad aktiv.
   const aktuellTag = url?.searchParams?.get("aktuellGespeichert");
@@ -3742,10 +3752,10 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   const radarVeroeffentlichungen = require("./lib/helmut/radar-veroeffentlichungen");
   const jetzt = new Date();
   const [paket, veroeffentlichungen] = await Promise.all([
-    tagespaket.lese({ userId: politicianId, profile, storage: storageModul, now: jetzt }),
-    !previewMode && v3StoreReady() ? withTimeout(radarVeroeffentlichungen.lese(profile, {
+    phase(zeiten, "paket", () => tagespaket.lese({ userId: politicianId, profile, storage: storageModul, now: jetzt, zeiten })),
+    !previewMode && v3StoreReady() ? phase(zeiten, "radar", () => withTimeout(radarVeroeffentlichungen.lese(profile, {
       now: jetzt, storage: storageModul
-    }), 2000, "radar-veroeffentlichungen").catch(() => []) : []
+    }), 2000, "radar-veroeffentlichungen").catch(() => [])) : []
   ]);
   const term = quellenTagesbetrieb.zeiten(jetzt.getTime());
   let stand = paket.briefing;
@@ -3754,23 +3764,26 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   // gespeicherten Belegfeldern und ersetzt den alten Fachstatus-Kopf nur bei
   // belegtem Stand "offen". Keine Entscheidungen, Quellen oder Daten aendern
   // sich; kein Modell, kein Netz, keine Schreibzugriffe.
-  if (!previewMode) stand = require("./lib/helmut/briefing-altstand-nachzug").nachzug(stand, jetzt);
+  if (!previewMode) stand = await phase(zeiten, "nachzug", () => require("./lib/helmut/briefing-altstand-nachzug").nachzug(stand, jetzt));
   if (!previewMode && term && jetzt.getTime() > term.frist
     && Date.parse(stand.redaktionsschluss || "") === term.redaktionsschluss) {
     // Der gespeicherte Morgenstand bleibt Grundlage für das Briefing. Die
     // Tagesansichten dürfen nur lesend dieselben Fach- und Quellengrenzen nutzen.
     let radarQuellen;
     const [aktuell, lage] = await Promise.all([
-      withTimeout(buildV3Briefing(profile, politicianId, { now: jetzt,
-        erfasseRadarQuellen: quellen => { radarQuellen = quellen; } }), 5000, "tagesradar").catch(() => null),
-      withTimeout(buildLageBriefing(profile, { politicianId, cacheOnly: true }), 5000, "tageslage").catch(() => null)
+      phase(zeiten, "tagesradar", () => withTimeout(buildV3Briefing(profile, politicianId, { now: jetzt,
+        erfasseRadarQuellen: quellen => { radarQuellen = quellen; } }), 5000, "tagesradar").catch(() => null)),
+      phase(zeiten, "tageslage", () => withTimeout(buildLageBriefing(profile, { politicianId, cacheOnly: true }), 5000, "tageslage").catch(() => null))
     ]);
     stand = tagespaket.aktualisiereTagesansichten(stand, aktuell, lage, { now: jetzt, profile, radarQuellen });
   }
   const ausgabe = previewMode ? stand
-    : await require("./lib/helmut/parlamentsbelege-produkt").ergaenzeAusgabe(stand, profile);
-  return prepareBriefingResponse(radarVeroeffentlichungen.ergaenze(ausgabe, veroeffentlichungen, jetzt, previewMode ? null : profile),
+    : await phase(zeiten, "parlament", () => require("./lib/helmut/parlamentsbelege-produkt").ergaenzeAusgabe(stand, profile));
+  const antwortSeit = Date.now();
+  const antwort = prepareBriefingResponse(radarVeroeffentlichungen.ergaenze(ausgabe, veroeffentlichungen, jetzt, previewMode ? null : profile),
     { previewMode, compact, frischeKontext: paket.frischeKontext });
+  if (Array.isArray(zeiten)) zeiten.push(`b-antwort;dur=${Date.now() - antwortSeit}`);
+  return antwort;
 }
 
 // opts.slot (optional): expliziter Slot-Override (Tests/Admin/spaetere Cron-Nutzung).
