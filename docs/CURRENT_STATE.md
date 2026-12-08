@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**08.12. Auth-Schreiblast.** Migration `20261208021707` für Production offen. [Messung](betrieb/auth-cas-schreiblast-20261208.md)
+**08.12. Auth-Schreiblast.** `20261208021707` live (Journal `20261208025549`). [Beleg](betrieb/auth-cas-schreiblast-20261208.md)
 **08.12. Worker-Wiederanlauf.** Bei bestaetigter Restarbeit koennen regulaere Quellenfenster nach Queue-Ausfall fortsetzen.
 **08.12. Speicherschutz im Morgenlauf.** Heap ≥ 85 % vertagt Mandate ohne Versuch. `HELMUT_SPEICHER_SCHUTZ=off` schaltet den Schutz aus. Eine Voll-Lesung weniger je Mandat. Frist 8 s. [Beleg](betrieb/speicher-schutz-20261208.md)
 **08.12. Lage-Vortagsrueckfall (PR #1554, nicht live).** Nach Mitternacht fehlte bis zum Morgenlauf das Tagespaket (Lage leer). Neu: nur die Lage zeigt bis 2 Tage das letzte geprueft vorhandene Paket, gekennzeichnet `vomVortag`; Briefing ohne Rueckfall (Frischevertrag). Offen: Merge, Production lesend pruefen.

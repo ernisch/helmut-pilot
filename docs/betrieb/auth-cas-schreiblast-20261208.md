@@ -1,6 +1,6 @@
 # KI-Nutzungsdaten im Kontospeicher
 
-Stand 08.12.2026. Die vorbereitete Migration `20261208021707` ist in Production offen.
+Stand 08.12.2026. Die Migration `20261208021707` ist auf Supabase Production angewendet.
 
 ## Änderung
 
@@ -68,3 +68,15 @@ Keine Lastprobe in Production auslösen.
 Der separate SQL-Rückweg führt die aktuellen Teilwerte und die gültige Revision
 atomar zurück, bevor er die Spalten entfernt. Danach ist die v1-Semantik wieder
 verfügbar. Der Rollback braucht ebenfalls eine eigene Production-Freigabe.
+
+## Production-Nachweis am 08.12.2026
+
+Vercel und der reguläre Hetzner-Worker führten vor Anwendung den kompatiblen
+Merge `d2cf2ff2` aus. Die Supabase Management API protokollierte die freigegebene
+SQL-Datei als `20261208025549` (`auth_store_hot_columns`). Die Lesekontrolle
+bestätigte den Schutz alter Schreibpfade, die Rechte für `service_role` und
+fehlende View- und RPC-Rechte der Browserrollen. [Implementierung](https://github.com/ernisch/helmut-pilot/pull/1558)
+
+Die Nachkontrolle im regulären Betrieb belegte einen erfolgreichen v2-Patch.
+Nutzungsverlauf und Kostenbuch liegen getrennt. Die sichtbare Revision entspricht
+der Zeilenrevision und die geprüfte bestehende Reservierung blieb erhalten.
