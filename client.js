@@ -12075,9 +12075,9 @@ function renderDipBeratungsstand(source, articleHref) {
 function renderParlamentsKontext(kontext) {
   if (kontext?.version !== 1 || kontext.coverage !== "partial" || !Array.isArray(kontext.belege) || kontext.belege.length > 5) return "";
   // Hintergrundwissen zum Mandat, keine Meldung: als geschlossene Zeile am Ende (Design 07.12.2026); Inhalt unverändert.
-  return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche parlamentarische Grundlagen", `<p>Begrenzter Quellenstand für Ihr Mandat; keine Zuordnung zu einer bestimmten Meldung.</p>${renderParlamentsOriginale(kontext.belege)}`)}</section>`;
+  return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche parlamentarische Grundlagen", `<p>Begrenzter Quellenstand für Ihr Mandat; keine Zuordnung zu einer bestimmten Meldung.</p><p>Quelle: Deutscher Bundestag. Strukturierte Angaben ausgewählt und gegliedert. Planungsangaben; Durchführung, Beschlüsse und spätere Änderungen sind nicht bestätigt. Kein persönlicher Anwesenheits- oder Handlungsauftrag.</p>${renderParlamentsOriginale(kontext.belege, true)}`)}</section>`;
 }
-function renderParlamentsOriginale(belege) {
+function renderParlamentsOriginale(belege, gemeinsamerHinweis = false) {
   if (!Array.isArray(belege) || belege.length > 5) return "";
   const datum = (v,zeit=false) => {
     if (!v) return "nicht belegt";
@@ -12110,7 +12110,7 @@ function renderParlamentsOriginale(belege) {
         `Original nennt Sitzung ${m.nummer}, ${datum(m.beginn||m.tag,Boolean(m.beginn))}.`).join(" ") : "";
       return `<p><a href="${escapeAttribute(url)}" target="_blank" rel="noopener noreferrer">Amtlicher Originalbeleg</a>${o.veroeffentlicht ? ` · Veröffentlichung ${escapeHtml(datum(o.veroeffentlicht))}` : ""}${o.fassungsdatum ? ` · Dokumentstand ${escapeHtml(datum(o.fassungsdatum))}` : ""}${einzel ? `<br>${escapeHtml(einzel)} Zusammenführung ungeklärt.` : ""}</p>`;
     }).join("");
-    return `<details class="source-notice" data-parlamentsbeleg><summary>${escapeHtml(`${b.name} · ${b.rolle}${b.dokumentnummer ? " · Drucksache "+b.dokumentnummer : ""}`)}</summary><p>Quelle: Deutscher Bundestag. Strukturierte Angaben ausgewählt und gegliedert. ${escapeHtml(lesezeit)}</p>${b.sitzungszuordnung === "unbekannt" ? "<p>Gemeinsames Plenarprogramm: Zuordnung dieser Drucksache zu einem einzelnen Sitzungstag oder TOP nicht bestätigt.</p>" : ""}<ul>${meetings}${wochen}</ul>${originale}<p>Planungsangaben; Durchführung, Beschlüsse und spätere Änderungen sind nicht bestätigt. Kein persönlicher Anwesenheits- oder Handlungsauftrag.</p></details>`;
+    return `<details class="source-notice" data-parlamentsbeleg><summary>${escapeHtml(`${b.name} · ${b.rolle}${b.dokumentnummer ? " · Drucksache "+b.dokumentnummer : ""}`)}</summary><p>${gemeinsamerHinweis ? "" : "Quelle: Deutscher Bundestag. Strukturierte Angaben ausgewählt und gegliedert. "}${escapeHtml(lesezeit)}</p>${b.sitzungszuordnung === "unbekannt" ? "<p>Gemeinsames Plenarprogramm: Zuordnung dieser Drucksache zu einem einzelnen Sitzungstag oder TOP nicht bestätigt.</p>" : ""}<ul>${meetings}${wochen}</ul>${originale}${gemeinsamerHinweis ? "" : `<p>Planungsangaben; Durchführung, Beschlüsse und spätere Änderungen sind nicht bestätigt. Kein persönlicher Anwesenheits- oder Handlungsauftrag.</p>`}</details>`;
   }).join("");
 }
 function renderDipBeratungsstandKern(source, articleHref) {
