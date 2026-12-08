@@ -39,10 +39,17 @@ Auftrag wurde im Stundentakt zurückgestellt, weil der Artikelabschluss offen
 blieb (Grund 1). Die Wartezeit war auf `BUDGET_WARTE_MS` (1 h) festgelegt und
 schob jeden Versuch über den Redaktionsschluss (05:45 UTC) hinaus.
 
-Behoben: `quellenAbschlussWarteMs` bindet jetzt auch `artikelkontext-offen…` an
-die Quellenfrist — vor der Frist höchstens die halbe Restzeit, danach
-unverändert 1 h. Kein neuer Schalter, keine neue Grenze.
+Behoben (08.12., zweite Runde): `quellenAbschlussWarteMs` bindet auch
+`artikelkontext-offen…` an die Quellenfrist — vor der Frist höchstens die halbe
+Restzeit. **Nach** der Frist griff weiterhin die volle Stunde, deshalb blieb der
+Abruf bis 08:45 UTC liegen. Mit Abschnitt 6 endet die Vertagung an der Frist.
 Test: `scripts/artikel-versionskonflikt-test.js`.
+
+Ehrlich: der konkrete Vertagungsgrund je Runde wird nach dem Abschluss nicht
+mehr gespeichert (`last_error` ist dann leer). Belegt sind `created_at` 00:00 UTC,
+`attempts = 1` und `due_at`/Abschluss 08:45 UTC — also acht Stunden nach
+Faelligkeit; im Code ist dafuer nur das stuendliche `BUDGET_WARTE_MS`-Vertagen
+vorgesehen.
 
 ## 3. Zeitabbruch der Abdeckungsprüfung
 
@@ -90,3 +97,33 @@ amtliche Seiten; **sie beheben diesen Fall nicht**.
 - 5 `bt-termine-*`-Quellen quittieren `art=terminstand` statt `rohfassungen`;
   ob sie in `pflichtAbrufabdeckung` als geliefert zählen, ist eine
   Zählregelfrage und wurde nicht geändert.
+
+## 6. Vier `bt-fach-*-rss` ohne Quittung: offener Artikel blockierte den Feed
+
+Belegt 08.12.: `bt-fach-finanzen-rss`, `bt-fach-gesundheit-rss`,
+`bt-fach-tourismus-rss`, `bt-fach-wirtschaft-energie-rss` standen mit
+`attempts = 0` bei `due_at` 14:00–14:03 UTC, also hinter jeder Frist des Tages
+(`frist` 05:45, `lageFrist` 06:10, `morgenbriefingFrist` 06:30 UTC), und hatten
+keine `main-quellenfaelligkeit-*`-Quittung. Zusätzlich lagen für dieselben Feeds
+Altjobs vom 06.12./07.12. mit derselben Vertagung vor.
+
+Kette: Zehn `document_understanding`-Jobs sind seit 01.12. offen mit
+`zurueckgestellt: verstehen-uebersprungen: artikelkontext-offen:
+originalinhalt-fehlt` (z. B. `rd-20d35d7f…`, „Nachweispflicht über ausreichenden
+Masernschutz“, `bt-fach-gesundheit-rss`). Amtliche Artikel haben ein 14-Tage-
+Fenster, das Warten ist also legitim. `quellen-abschluss.js` klassifiziert diesen
+Text aber als `fehler`; `leseOffenenArtikelAuftrag` meldet damit „offen“ und der
+Feed vertagt sich mit `artikelabschluss-noch-offen`. Nach der Frist lieferte
+`quellenAbschlussWarteMs` `null` → volle Stunde → jede Runde erneut → **kein
+Quittungsbeleg am Morgen**.
+
+Behoben: Die Vertagung wegen eines offenen kanonischen Auftrags gilt nur noch,
+**solange die Quellenfrist aussteht**. Danach läuft der Abruf wie ohne offenen
+Auftrag: belegter Archivstand wird verifiziert eingereiht, sonst bleibt der
+Artikel ehrlich `teilweise` / `quellenstand-nicht-bestaetigt`. Kein neuer
+Schalter, keine neue Grenze, keine zusätzliche Modellarbeit. Test:
+`scripts/artikel-versionskonflikt-test.js` (24/24).
+
+Ehrlich offen: Für die zehn Artikel fehlt weiterhin der Originalinhalt
+(`originalinhalt-fehlt`); sie bleiben bis zum Ende ihres Fensters unversorgt.
+Das ist eine Quellenlücke, kein Ablauffehler.
