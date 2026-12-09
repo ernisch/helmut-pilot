@@ -16,7 +16,7 @@ node scripts/helmut-lokal.js szenarien      # Katalog der Fehlerszenarien + letz
 node scripts/lokal.js -- node scripts/helmut-lokal.js szenario <id>  # ein Szenario; nach der Reparatur derselbe Befehl = gezielte Wiederholung
 node scripts/helmut-lokal.js sync --abrufen # Stand gegen origin/main (nur lesend, `git fetch`)
 node scripts/helmut-lokal.js reset          # Cluster und Uhr löschen (Werkzeuge/Berichte bleiben)
-npm run test:helmut-lokal                   # Offline-Vertragstest der Umgebung selbst (kein Netz, keine DB)
+node scripts/lokal.js -- node scripts/helmut-lokal-test.js  # Offline-Vertragstest der Umgebung
 ```
 
 Läufe: `lauf [sauberer-morgen|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
@@ -72,7 +72,7 @@ führt aus, hält den Verlauf (`berichte/szenarien.json`) und meldet bei Wiederh
 („fehlgeschlagen → bestanden: Reparatur bestätigt“ bzw. „REGRESSION“).
 
 Infrastrukturstörungen (`--stoerung`): `db-ausfall@03:00+4` (PostgREST/Supabase-API fällt für 4 Slots aus, Daten bleiben),
-`neustart@03:15` (Worker-/App-Prozess verliert Arbeitsspeicher: alle Anwendungsmodule werden verworfen und neu geladen).
+`neustart@03:15` (Worker-App-Module werden im selben Node-Prozess neu geladen. Prozesssignale, offener HTTP-Server und OS-Neustart sind außerhalb des Nachweises).
 Slotzeiten sind die produktiven UTC-Zeiten. Speicherdruck: `--speicher <MB>` (V8-Heap); der Prüfstand `zwei-tage` enthält
 zusätzlich die vorhandene 16-MiB-Worker-Heapprobe und die Pool-Engpassprobe (ein Verbindungs-Slot).
 
@@ -121,7 +121,8 @@ zusätzlich die vorhandene 16-MiB-Worker-Heapprobe und die Pool-Engpassprobe (ei
 
 * **Codex:** Die Standard-Sandbox verweigerte Loopback und das Starten des zusätzlichen macOS-Profils. Der konkret
   freigegebene Hostbefehl lief mit der separaten Prüfstands-Netzsperre. Reine Offline-Tests ohne Ports laufen regulär
-  im Codex-Sandboxmodus. Das Frontend bleibt über den separaten Browser-/Mobile-Smoke prüfbar.
+  im Codex-Sandboxmodus. Das Frontend bleibt über den separaten Browser-/Mobile-Smoke prüfbar. Die direkten
+  Prüfstandsbefehle brauchen keinen npm-Alias. Damit bleibt `package.json` außerhalb des Diffs für den automatischen Hetzner-Worker-Wechsel.
 * **Zed** (geschützter Arbeitsbereich ohne Git, ohne Netz, nur freigegebene Textdateien) startet die Umgebung **nicht**.
   Übergabe an Zed nur als bereinigter Auftragstext; `ergebnis.md` enthält weder Datensätze noch Geheimnisse (nur Zähler,
   Prüfungsnamen, Fehlertexte des Prüfstands). Freigabe der konkreten Inhalte bleibt beim Betreiber.

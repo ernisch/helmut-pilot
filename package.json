@@ -1,7 +1,5 @@
 {
   "scripts": {
-    "lokal": "node scripts/helmut-lokal.js",
-    "test:helmut-lokal": "node scripts/lokal.js scripts/helmut-lokal-test.js",
     "test:smtp": "node scripts/lokal.js scripts/invite-smtp-transport-test.js",
     "test": "node scripts/smoke-test.js",
     "test:tenant-neutral": "node scripts/tenant-neutrality-test.js",
