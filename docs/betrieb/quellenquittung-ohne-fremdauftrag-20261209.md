@@ -28,3 +28,19 @@ Rueckweg: Revert des PR. Keine Migration, kein Flag, keine Kosten-/Cron-Aenderun
 
 **Pruefung:** `artikel-versionskonflikt-test` 25/25, Bereichs-Regression 121/121. Wirkung: realer Lauf 09.12.
 (41/41 bis 06:45 Berlin) siehe Nachtrag in `docs/CURRENT_STATE.md`.
+
+## Nachtrag 09.12., 02:15 Berlin: Wirkung Teil 1 belegt, Teil 2 behoben
+
+**Teil 1 (Quittung):** `source_fetch` 09.12.: 41/41 Pflichtquellen bis 02:15 quittiert (08.12.: 35/41, Rest bis 15:15), keine
+`teilweise`-Quittung. Die vier vertagten `bt-fach-*` quittierten beim naechsten Versuch sofort.
+
+**Teil 2 (Morgenstand):** 434 an Pflichtquittungen gebundene Analysen: 346 erledigt, 43 Nur-Titel (zaehlen nicht), ca. 34
+endgueltig gescheitert (`skipped-failed`, CAS-gesperrt, `artikelkontext-offen`). Jede einzelne setzte bisher den
+Morgenstand auf `offen`; das Briefing ging dann in den Leerzustand ("Kein neuer Tagesanlass — Stand in der Lage") und
+wertete keinen Tagesanlass aus.
+
+**Aenderung:** `lib/helmut/quellen-versorgungsstand.js`: gescheiterte oder haengende (wartend mit Fehlertext)
+Pflichtanalysen sind eine sichtbare Luecke (`artikelLuecken`), solange sie hoechstens 25 % der gebundenen Analysen
+ausmachen. Darueber bleibt `offen`. Unberuehrte oder laufende Analysen bleiben `offen`; Fehler der Mandatsprojektion
+unveraendert streng. Bei einer einzelnen Analyse ohne Bezugsmenge bleibt es streng (bestehende Tests).
+Rueckweg: Revert. Keine Migration, kein Flag.

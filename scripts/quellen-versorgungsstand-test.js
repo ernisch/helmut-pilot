@@ -207,6 +207,14 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A.deepEqual(await leseMorgen(), { ...signal("kein-bekannter-rueckstand"), abrufabdeckung: { geplant: 162, bestaetigt: 152, geliefert: 152 },
       pflichtAbrufabdeckung: { geplant: 1, bestaetigt: 1, geliefert: 1 } });
   });
+  await test("Einzelne gescheiterte Artikelanalysen sperren den Morgenstand nicht, Massenausfall schon", async () => {
+    A.equal(V.zuvieleLuecken(0, 434), false);
+    A.equal(V.zuvieleLuecken(34, 434), false, "8 % sind eine sichtbare Luecke, keine Sperre");
+    A.equal(V.zuvieleLuecken(108, 434), false);
+    A.equal(V.zuvieleLuecken(109, 434), true, "ueber 25 % bleibt offen");
+    A.equal(V.zuvieleLuecken(1, 1), true, "ein einzelner Fehler ohne Bezugsmenge bleibt streng");
+    A.equal(V.zuvieleLuecken(1, 0), true);
+  });
   const rows = new Map(); let updates = 0;
   const storage = { assertTenant: require("../lib/helmut/storage").assertTenant,
     getRenderedBriefingV3: async (id, slot, day) => structuredClone(rows.get(`bf-${id}-${slot}-${day}`) || null),
