@@ -94,12 +94,13 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
       idempotency_key: auftrag.idempotencyKey, payload: auftrag.payload };
     const pflichtbeleg = { art: "rohfassungen", rohIds: [rohId], analyse: [{ rohId, stand, jobId: analyse.id }] };
     let queue = [row], belege = quittieren(), analysen = [];
+    let analyseIds = [analyse.id];
     const deps = { planungsrest: { lesen: async () => plan, offene: async () => A.fail("Altplanung") },
       leseAbdeckung: async () => A.fail("Tagesgesamtstand"),
       request: async path => {
         const url = new URL(path, "http://localhost");
         if (url.searchParams.get("job_type") === "eq.document_understanding") {
-          A.equal(url.searchParams.get("id"), `in.("${analyse.id}")`);
+          A.equal(url.searchParams.get("id"), `in.(${analyseIds.map(id => JSON.stringify(id)).join(",")})`);
           A.equal(url.searchParams.get("tenant_id"), "is.null");
           return analysen;
         }
@@ -119,13 +120,13 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
         return { verfuegbar: true, offen: 0, fehlgeschlagen: 0 };
       }
     };
-    const pruefe = async (zustand, quellenBis = schnitt, bestaetigt, beendet = false, geliefert = bestaetigt ?? 0) => A.deepEqual(await V.lese({ mandat: profile.id,
+    const pruefe = async (zustand, quellenBis = schnitt, bestaetigt, beendet = false, geliefert = bestaetigt ?? 0, artikelLuecken = 0) => A.deepEqual(await V.lese({ mandat: profile.id,
       jetztMs: morgen.getTime(), env: { ...env, HELMUT_SCALABLE_PIPELINE: "on" }, deps, quellenBis }),
     { ...signal(zustand), ...(zustand === "unbekannt" && bestaetigt === undefined ? {}
       : { abrufabdeckung: { geplant: 1, bestaetigt: bestaetigt ?? 0, ...(geliefert === undefined ? {} : { geliefert: geliefert ?? 0 }) },
         pflichtAbrufabdeckung: { geplant: faellig.priority === 35 ? 1 : 0, bestaetigt: faellig.priority === 35 ? bestaetigt ?? 0 : 0,
           ...(geliefert === undefined ? {} : { geliefert: faellig.priority === 35 ? geliefert ?? 0 : 0 }) } }),
-    ...(beendet ? { verarbeitungBeendet: true } : {}) });
+    ...(beendet ? { verarbeitungBeendet: true } : {}), ...(artikelLuecken ? { artikelLuecken } : {}) });
     await pruefe("kein-bekannter-rueckstand", schnitt, 1);
     queue = []; await pruefe("offen");
     for (const status of ["wartend", "laeuft", "fehlgeschlagen"]) {
@@ -155,7 +156,9 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
       await pruefe("unbekannt", schnitt, 1);
     }
     for (const status of ["wartend", "laeuft", "fehlgeschlagen"]) {
-      analysen = [{ ...analyse, status }]; await pruefe("offen", schnitt, 1, status === "fehlgeschlagen");
+      const terminal = status === "fehlgeschlagen";
+      analysen = [{ ...analyse, status, last_error: "artikel-pruefung-fehlgeschlagen: skipped-failed" }];
+      await pruefe("offen", schnitt, 1, terminal, 1, terminal ? 1 : 0);
     }
     // Bewusste Abschluesse (quellen-abschluss.js) blockieren die Tagesversorgung NICHT:
     // der Auftrag bleibt `fehlgeschlagen`, ist aber kein Betriebsfehler. Nur die echte
@@ -167,7 +170,28 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     }
     analysen = [{ ...analyse, status: "fehlgeschlagen",
       last_error: "artikel-pruefung-fehlgeschlagen: skipped-failed" }];
-    await pruefe("offen", schnitt, 1, true);
+    await pruefe("offen", schnitt, 1, true, 1, 1);
+    // Ein Fehler bleibt auch bei 1/4 und 1/5 eine Lücke, selbst wenn alle anderen
+    // gebundenen Analysen erfolgreich waren. Offene Arbeit bleibt erkennbar.
+    const weitereAnalysen = Array.from({ length: 4 }, (_, i) => {
+      const job = require("../lib/helmut/scalable-pipeline").einzelArtikelAuftrag({ id: "rd-" + String(i).repeat(64), stand });
+      return { ...analyse, id: "00000000-0000-0000-0000-00000000001" + i,
+        idempotency_key: job.idempotencyKey, payload: job.payload };
+    });
+    const fehlgeschlagen = analysen[0];
+    for (const anzahl of [3, 4]) {
+      const erfolgreich = weitereAnalysen.slice(0, anzahl);
+      analysen = [fehlgeschlagen, ...erfolgreich];
+      analyseIds = analysen.map(job => job.id);
+      const analyseBindungen = erfolgreich.map(job => ({ rohId: job.payload.dokumentIds[0], stand, jobId: job.id }));
+      belege = quittieren(iso(schnitt), { art: "rohfassungen", rohIds: [rohId, ...analyseBindungen.map(a => a.rohId)],
+        analyse: [...pflichtbeleg.analyse, ...analyseBindungen] });
+      await pruefe("offen", schnitt, 1, true, 1, 1);
+      analysen[1] = { ...analysen[1], status: "wartend", last_error: "zeitbudget" };
+      await pruefe("offen", schnitt, 1, false, 1, 1);
+    }
+    analyseIds = [analyse.id];
+    belege = quittieren(iso(schnitt), pflichtbeleg);
     analysen = [analyse]; await pruefe("kein-bekannter-rueckstand", schnitt, 1);
     analysen = [{ ...analyse, finished_at: iso(schnitt + 60000),
       payload: { ...analyse.payload, quellenRestDokumentIds: [], quellenAbschnitte: {} } }];
@@ -261,6 +285,17 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A.equal(state.emptyState.kind, "gap", "offene Versorgung bleibt gap");
     A.equal(state.emptyState.headline, "Kein neuer Tagesanlass — Stand in der Lage");
     A(!/noch nicht ausreichend ausgewertet/.test(state.emptyState.detail));
+  });
+  await test("Bestätigte Artikellücken erscheinen auch ohne Tagespriorität als Lücke", async () => {
+    const bericht = make({ ...signal("offen"), artikelLuecken: 2, verarbeitungBeendet: true });
+    const state = bericht.currentHelmutState;
+    A.equal(state.emptyState.kind, "gap");
+    A.equal(state.versorgung.artikelLuecken, 2);
+    const html = require("./lib/briefing-ansichten")(bericht, now.toISOString()).html.briefing;
+    A(html.includes("2 Artikelanalysen aus den Pflichtquellen sind fehlgeschlagen."));
+    A(!html.includes("hstand-state-card--quiet"));
+    for (const zustand of ["unbekannt", "kein-bekannter-rueckstand"])
+      A.equal(make({ ...signal(zustand), artikelLuecken: 2 }).currentHelmutState.versorgung.artikelLuecken, undefined);
   });
   await test("Bestaetigte Versorgung mit frischen Daten behaelt echte Ruhelage", async () => {
     const result = require("../server").__prepareBriefingResponse(make(signal("kein-bekannter-rueckstand")), { frischeKontext });

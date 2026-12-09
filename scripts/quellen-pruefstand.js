@@ -16,7 +16,8 @@ const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
 const TAG = 86400000;
 const terminkonfig = require("../vercel.json");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
-const saubererMorgen = process.argv[2] === "sauberer-morgen";
+const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
+const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke;
 const ki503 = process.env.HELMUT_LOKAL_KI_ERWARTUNG;
 const monat = process.argv[2] === "monat-mit-altbestand";
 const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
@@ -24,6 +25,38 @@ const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
 const kapazitaetsprobe = !saubererMorgen && !wiederanlauf;
 const szenarioTage = monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
   : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
+
+function setzeTerminaleArtikelLuecke(db) {
+  // Nur im frisch angelegten Fixture-Speicher. Den echten DIP-Beleg und seine
+  // erfolgreiche Analyse erhalten und einen zweiten terminalen Auftrag binden.
+  const { hash } = require("../lib/helmut/briefing-speicher");
+  const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
+  const zeilen = JSON.parse(db.psql(`select coalesce(json_agg(row_to_json(beleg)), '[]') from (
+    select s.id, s.data from public.helmut_store s
+    join public.helmut_jobs j on s.id = 'main-quellenfaelligkeit-' || j.id
+    where j.job_type = 'source_fetch' and j.priority between 35 and 50
+      and s.data->'ergebnis'->>'art' = 'rohfassungen'
+      and jsonb_array_length(s.data->'ergebnis'->'analyse') = 1 limit 2) beleg`));
+  assert.equal(zeilen.length, 1, "Genau ein bestätigter Pflichtabruf mit erfolgreicher Analyse erwartet");
+  const [{ id, data: { belegHash, ...basis } }] = zeilen;
+  const { ergebnis } = basis;
+  const rohId = `rd-${hash("fixture-pflichtartikel-fehlgeschlagen")}`;
+  const stand = hash("fixture-pflichtartikel-stand");
+  const jobId = randomUUID();
+  const auftrag = einzelArtikelAuftrag({ id: rohId, stand, fenster: basis.bestaetigtAm.slice(0, 10) + "T00Z" });
+  ergebnis.rohIds.push(rohId);
+  ergebnis.analyse.push({ rohId, stand, jobId });
+  const literal = wert => `'${wert.replaceAll("'", "''")}'`;
+  const geaendert = db.psql(`with fehler as (
+    insert into public.helmut_jobs
+      (id, job_type, idempotency_key, freshness_window, status, attempts, max_attempts, last_error, finished_at, payload)
+    values ('${jobId}', 'document_understanding', ${literal(auftrag.idempotencyKey)}, ${literal(auftrag.freshnessWindow)},
+      'fehlgeschlagen', 3, 3, 'artikel-pruefung-fehlgeschlagen: skipped-failed', now(), ${literal(JSON.stringify(auftrag.payload))})
+    returning id)
+    update public.helmut_store set data = ${literal(JSON.stringify({ ...basis, belegHash: hash(basis) }))}
+    where id = ${literal(id)} and data->>'belegHash' = ${literal(belegHash)} and exists (select 1 from fehler) returning id`);
+  assert.equal(geaendert, id, "Terminaler Pflichtartikel muss an den ursprünglichen Beleg gebunden sein");
+}
 const stoertag = monat ? monatsbestand.stoertage : wiederanlauf ? szenarioTage[1] : null;
 const optionalerStoertag = monat ? "2026-11-26" : null;
 const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
@@ -369,11 +402,12 @@ async function main(schreibeZwischenstand) {
 
     for (const tag of szenarioTage) {
       const beginn = performance.now(), start = await queue(db, tag), laeufe = [];
-      const frist = tagesbetrieb.zeiten(Date.parse(`${tag}T00:00:00Z`)).frist;
+      const { frist, redaktionsschluss } = tagesbetrieb.zeiten(Date.parse(`${tag}T00:00:00Z`));
       const slots = workerTermine(tag);
       assert.equal(slots.length, 93, "Produktive Quellenfenster je Testtag");
       const ablauf = [...slots, ...ausgaben].sort((a, b) => a.zeit.localeCompare(b.zeit));
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
+      let artikelLueckeGesetzt = false;
       for (const slot of ablauf) {
         if (tag === pruefzeiten[1] && slot.zeit === "00:15" && slot.worker) continue;
         // Lokale Infrastruktur-Stoerungen (scripts/lokal-umgebung/stoerungen.js), nur auf ausdruecklichen Wunsch.
@@ -382,6 +416,10 @@ async function main(schreibeZwischenstand) {
         const soll = sekunde(`${tag}T${slot.zeit}:00Z`) + verzoegerung;
         uhr.setze(soll * 1000);
         assert.equal(Number(await db.psql("select extract(epoch from now())::bigint")), soll, "Anwendungs- und SQL-Uhr weichen ab");
+        if (artikelLuecke && !artikelLueckeGesetzt && soll * 1000 >= redaktionsschluss) {
+          setzeTerminaleArtikelLuecke(db);
+          artikelLueckeGesetzt = true;
+        }
         if (monat && tag === szenarioTage[0] && !pflichtanalysenFreigegeben && slot.worker && soll * 1000 < frist) {
           pflichtanalysenFreigegeben = await monatsbestand.pflichtanalysenFreigeben(db, tag, soll * 1000);
         }
@@ -394,8 +432,13 @@ async function main(schreibeZwischenstand) {
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);
           morgenstand = { abrufbar: stand.available === true, vollstaendig: stand.paketStatus?.vollstaendig === true,
             lageAbsaetze: stand.lageBriefing?.paragraphs?.length || 0,
-            ...(ki503 ? { paketZustand: stand.paketStatus?.zustand, paketGebunden: stand.paketStatus?.quittungGebunden === true,
-              grund: stand.reason ?? null, ausstehenderLagetext: stand.lageBriefing?.pendingNarrative === true,
+            ...(artikelLuecke || ki503 ? { paketZustand: stand.paketStatus?.zustand,
+              paketGebunden: stand.paketStatus?.quittungGebunden === true } : {}),
+            ...(artikelLuecke ? { leerzustand: kopf?.emptyState?.kind ?? null,
+              tagesAnlass: Boolean(kopf?.tagesAnlass), qualitaet: kopf?.qualityStatus,
+              sichtbareArtikelLuecke: require("./lib/briefing-ansichten")(stand, new Date(soll * 1000).toISOString())
+                .html.briefing.includes("1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen.") } : {}),
+            ...(ki503 ? { grund: stand.reason ?? null, ausstehenderLagetext: stand.lageBriefing?.pendingNarrative === true,
               lageKarten: stand.lageBriefing?.vorgaenge?.length || 0, briefingKarten: stand.items?.length || 0 } : {}),
             prioritaeten: new Set(prioritaeten.map(p => p.id)).size,
             mitDipBeleg: prioritaeten.some(p => Boolean(p.dipDokumentbeleg)),
@@ -510,6 +553,19 @@ async function main(schreibeZwischenstand) {
         assert.deepEqual(transport.unbekannt, [], "Unbekannte Fixture-Ziele");
         assert(tagesbericht.originalReservierungen <= konfiguration.originalReservierungen, "Originalquote überschritten");
         const abdeckung = morgenstand?.versorgung?.abrufabdeckung;
+        if (artikelLuecke) {
+          assert(artikelLueckeGesetzt && morgenstand?.abrufbar && !morgenstand.vollstaendig && morgenstand.paketGebunden
+            && morgenstand.paketZustand === "teilweise" && morgenstand.mitDipBeleg && morgenstand.tagesAnlass
+            && morgenstand.qualitaet === "partial" && morgenstand.leerzustand !== "quiet"
+            && morgenstand.paketFehler?.includes("quellenversorgung-unvollstaendig"),
+          "Belegte Priorität in einer quittierten Teilfassung fehlt: " + JSON.stringify(morgenstand));
+          assert.equal(morgenstand.versorgung?.zustand, "offen");
+          assert.equal(morgenstand.versorgung?.verarbeitungBeendet, true);
+          assert.equal(morgenstand.versorgung?.artikelLuecken, 1, "Gescheiterter Pflichtartikel ist im Kundenleser nicht sichtbar");
+          assert.equal(morgenstand.sichtbareArtikelLuecke, true, "Die Artikellücke fehlt in der Briefingansicht");
+          note("Quittierte Teilfassung mit belegter Tagespriorität und einer Artikellücke", "geprueft", JSON.stringify(morgenstand));
+          continue;
+        }
         if (saubererMorgen && ki503) {
           const erwartungen = { "503-voll": [4, 1, 3], "503-teil": [4, 2, 2], "503-budget": [3, 1, 2] };
           const [anfragen, fehler, abgerechnet] = erwartungen[ki503];
@@ -650,7 +706,7 @@ if (require.main === module) {
     const daten = { commit, lauf, versuch: process.env.GITHUB_RUN_ATTEMPT || null,
       konfiguration, tage, pruefungen, abweichungen, vergleich };
     const bericht = !kapazitaetsprobe
-      ? { ...daten, szenario: monat ? "monat-mit-altbestand" : wiederanlauf ? "wiederanlauf" : "sauberer-morgen", ergebnis: process.exitCode ? "fehlgeschlagen"
+      ? { ...daten, szenario: process.argv[2], ergebnis: process.exitCode ? "fehlgeschlagen"
         : pruefungen.some(p => p.name === "Morgenabnahme abgeschlossen") ? "bestanden" : "offen" }
       : erstelleBericht({ ...daten, szenario: "produktionsnah-20261119" });
     const pfad = process.env.HELMUT_QUELLEN_PRUEFBERICHT;
