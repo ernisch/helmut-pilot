@@ -6792,6 +6792,11 @@ function renderHstandHeader(state) {
     || hstandWhen(state.primaryItem && state.primaryItem.meldungAt);
   const created = hstandWhen(vertrag?.lauf?.erzeugtAm);
   const luecken = hstandAbdeckungText(state.versorgung?.abrufabdeckung);
+  const artikelLuecken = state.versorgung?.version === 1 && state.versorgung.zustand === "offen"
+    ? state.versorgung.artikelLuecken : null;
+  const artikelHinweis = Number.isSafeInteger(artikelLuecken) && artikelLuecken > 0
+    ? (artikelLuecken === 1 ? "1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen."
+      : `${artikelLuecken} Artikelanalysen aus den Pflichtquellen sind fehlgeschlagen.`) : "";
   const teilpaket = briefing?.paketStatus?.zustand === "teilweise";
   const timeLabel = [
     state.primaryItem ? (when ? `Quellenstand: ${when}` : "Quellenstand nicht belegt") : "",
@@ -6810,6 +6815,7 @@ function renderHstandHeader(state) {
       <p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${escapeHtml(timeLabel)}</span></p>
       ${luecken ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(luecken)}</span></p>`
         : partial ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>Nur teilweise vollständig – einige Angaben fehlen noch.</span></p>` : ""}
+      ${artikelHinweis ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(artikelHinweis)}</span></p>` : ""}
       ${lageEinordnungFehlt() ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>Die geprüfte Lageeinordnung fehlt in dieser Teilfassung.</span></p>` : ""}
       ${renderHstandFrische(state)}
     </div>`;

@@ -432,10 +432,13 @@ async function main(schreibeZwischenstand) {
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);
           morgenstand = { abrufbar: stand.available === true, vollstaendig: stand.paketStatus?.vollstaendig === true,
             lageAbsaetze: stand.lageBriefing?.paragraphs?.length || 0,
-            ...(artikelLuecke ? { paketZustand: stand.paketStatus?.zustand, paketGebunden: stand.paketStatus?.quittungGebunden === true,
-              leerzustand: kopf?.emptyState?.kind ?? null } : {}),
-            ...(ki503 ? { paketZustand: stand.paketStatus?.zustand, paketGebunden: stand.paketStatus?.quittungGebunden === true,
-              grund: stand.reason ?? null, ausstehenderLagetext: stand.lageBriefing?.pendingNarrative === true,
+            ...(artikelLuecke || ki503 ? { paketZustand: stand.paketStatus?.zustand,
+              paketGebunden: stand.paketStatus?.quittungGebunden === true } : {}),
+            ...(artikelLuecke ? { leerzustand: kopf?.emptyState?.kind ?? null,
+              tagesAnlass: Boolean(kopf?.tagesAnlass), qualitaet: kopf?.qualityStatus,
+              sichtbareArtikelLuecke: require("./lib/briefing-ansichten")(stand, new Date(soll * 1000).toISOString())
+                .html.briefing.includes("1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen.") } : {}),
+            ...(ki503 ? { grund: stand.reason ?? null, ausstehenderLagetext: stand.lageBriefing?.pendingNarrative === true,
               lageKarten: stand.lageBriefing?.vorgaenge?.length || 0, briefingKarten: stand.items?.length || 0 } : {}),
             prioritaeten: new Set(prioritaeten.map(p => p.id)).size,
             mitDipBeleg: prioritaeten.some(p => Boolean(p.dipDokumentbeleg)),
@@ -552,12 +555,14 @@ async function main(schreibeZwischenstand) {
         const abdeckung = morgenstand?.versorgung?.abrufabdeckung;
         if (artikelLuecke) {
           assert(artikelLueckeGesetzt && morgenstand?.abrufbar && !morgenstand.vollstaendig && morgenstand.paketGebunden
-            && morgenstand.paketZustand === "teilweise" && morgenstand.mitDipBeleg && morgenstand.leerzustand !== "quiet"
+            && morgenstand.paketZustand === "teilweise" && morgenstand.mitDipBeleg && morgenstand.tagesAnlass
+            && morgenstand.qualitaet === "partial" && morgenstand.leerzustand !== "quiet"
             && morgenstand.paketFehler?.includes("quellenversorgung-unvollstaendig"),
           "Belegte Priorität in einer quittierten Teilfassung fehlt: " + JSON.stringify(morgenstand));
           assert.equal(morgenstand.versorgung?.zustand, "offen");
           assert.equal(morgenstand.versorgung?.verarbeitungBeendet, true);
           assert.equal(morgenstand.versorgung?.artikelLuecken, 1, "Gescheiterter Pflichtartikel ist im Kundenleser nicht sichtbar");
+          assert.equal(morgenstand.sichtbareArtikelLuecke, true, "Die Artikellücke fehlt in der Briefingansicht");
           note("Quittierte Teilfassung mit belegter Tagespriorität und einer Artikellücke", "geprueft", JSON.stringify(morgenstand));
           continue;
         }
