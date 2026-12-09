@@ -201,6 +201,8 @@ function pruefstandEnv(z, laufDir, ki = {}) {
   return {
     PATH: `${schreibeWrapper()}:${w.pfade.pgBin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: process.env.HOME, TZ: "UTC",
     HELMUT_LOKAL_PLATTFORM: "mac",
+    // Der Mac unter OS-Netzsperre ist langsamer als der Runner: 24-Minuten-Grenze des Pruefstands auf 240 verlaengern.
+    HELMUT_LOKAL_ZEITGRENZE_MIN: "240",
     // Die lokale Datenbank nutzt Vertrauens-Anmeldung (nur 127.0.0.1); einzelne Suiten verlangen formal
     // ein Passwort. Platzhalter, nirgends ein echtes Geheimnis.
     PGPASSWORD: "helmut-lokal-vertrauensanmeldung",
@@ -321,6 +323,7 @@ async function szenario(id, opt = {}) {
   const stand = sync();
   const vorher = merkeErgebnis(id, { zeit, commit: stand.head, ergebnis: code === 0 ? "bestanden" : "fehlgeschlagen", ...details });
   const jetzt = code === 0 ? "bestanden" : "fehlgeschlagen";
+  if (sz.status === "nicht-abschliessend-ausgewertet") console.log("\nHinweis: dieses Szenario ist NICHT ABSCHLIESSEND AUSGEWERTET (siehe Doku, Abschnitt Ergebnis); ein Ergebnis hier ist kein Kapazitaetsbefund.");
   if (sz.erwartet === "auswirkung-sichtbar") console.log(code === 0
     ? "\nBefund: das Produkt bleibt unter dieser Stoerung innerhalb des Szenario-Vertrags (robust)."
     : "\nBefund: die Stoerung hat eine SICHTBARE Auswirkung (Erstfehler siehe Bericht) — das ist die beabsichtigte Beobachtung, kein defekter Lauf. Nach einer Produktaenderung: derselbe Befehl.");
@@ -333,7 +336,7 @@ function szenarienListe() {
   const h = lies(HISTORIE) || {};
   return SZENARIEN.map(s => {
     const l = (h[s.id] || []).at(-1);
-    return `${s.id.padEnd(40)} ${s.ursprung === "vorfall" ? "Vorfall" : "Probe  "}  ${(l ? l.ergebnis : "noch nie").padEnd(14)} ${s.titel}`;
+    return `${s.id.padEnd(40)} ${s.ursprung === "vorfall" ? "Vorfall" : "Probe  "}  ${(s.status === "nicht-abschliessend-ausgewertet" ? "NICHT AUSGEW." : s.status === "suite-veraltet" ? "SUITE VERALTET" : l ? l.ergebnis : "noch nie").padEnd(14)} ${s.titel}`;
   }).join("\n");
 }
 

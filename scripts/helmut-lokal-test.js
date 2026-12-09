@@ -70,6 +70,7 @@ t("Szenariokatalog: eindeutige Kennungen, vorhandene Tests und Belege", () => {
   for (const s of SZENARIEN) {
     assert(["vorfall", "probe"].includes(s.ursprung), s.id);
     assert([undefined, "bestanden", "auswirkung-sichtbar"].includes(s.erwartet), s.id);
+    assert([undefined, "nicht-abschliessend-ausgewertet", "suite-veraltet"].includes(s.status), s.id);
     if (s.art === "tests") for (const x of s.tests) assert(fs.existsSync(path.join(__dirname, x)), `${s.id}: ${x} fehlt`);
     else assert(["wiederanlauf", "sauberer-morgen", "zwei-tage"].includes(s.variante), s.id);
     if (s.beleg) assert(fs.existsSync(path.join(__dirname, "..", s.beleg)), `${s.id}: Beleg fehlt`);

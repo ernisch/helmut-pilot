@@ -93,7 +93,9 @@ async function freierPort(host) {
   return port;
 }
 
-function rolleToken(secret, role, laufzeitS = 3600) {
+// Test-JWT: 1 Stunde Echtzeit (Runner). Die Mac-Umgebung laeuft mehrfach langsamer (zwei-tage: >3 h),
+// dort verlaengert HELMUT_LOKAL_PLATTFORM=mac die Gueltigkeit; sonst lief der Token mitten im Lauf ab.
+function rolleToken(secret, role, laufzeitS = process.env.HELMUT_LOKAL_PLATTFORM === "mac" ? 8 * 3600 : 3600) {
   const claims = { role, exp: Math.floor((performance.timeOrigin + performance.now()) / 1000) + laufzeitS };
   const text = [{ alg: "HS256", typ: "JWT" }, claims].map(objekt => Buffer.from(JSON.stringify(objekt)).toString("base64url")).join(".");
   return `${text}.${createHmac("sha256", secret).update(text).digest("base64url")}`;
@@ -224,7 +226,7 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
     const apiPort = await freierPort(host), secret = randomBytes(32).toString("hex");
     // Das lokal signierte Monats-Token muss die echte Laufzeit überstehen.
     // Rollen, Signaturprüfung und der tägliche Produktionsvertrag ändern sich nicht.
-    const token = rolleToken(secret, "service_role", monatslauf ? 7200 : 3600);
+    const token = rolleToken(secret, "service_role", process.env.HELMUT_LOKAL_PLATTFORM === "mac" ? 8 * 3600 : monatslauf ? 7200 : 3600);
     const restStart = () => spawn(binary, [], { env: { ...werkzeugEnv, PGRST_DB_URI: `postgresql://${restRolle}:${restPasswort}@${host}:${port}/${db}`,
       PGRST_DB_SCHEMAS: "public", PGRST_DB_ANON_ROLE: "anon", PGRST_JWT_SECRET: secret,
       PGRST_SERVER_HOST: host, PGRST_SERVER_PORT: String(apiPort), PGRST_LOG_LEVEL: "crit",

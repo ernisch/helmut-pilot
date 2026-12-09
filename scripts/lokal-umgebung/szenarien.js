@@ -9,6 +9,7 @@
 // art "tests":      vorhandene Offline-Suiten (scripts/*-test.js), jeweils ueber scripts/lokal.js
 // art "pruefstand": Variante des produktionsnahen Quellenpruefstands (PostgreSQL+PostgREST+worker.js+api)
 //                   mit optionaler Fehlerinjektion (KI, Datenbank, Neustart)
+// status: "nicht-abschliessend-ausgewertet"  Szenario ist angelegt, aber noch ohne belastbares Ergebnis (Grund am Eintrag)
 // erwartet: "bestanden"          Reparatur-/Regressionsszenario: gruen ist der Sollzustand
 //           "auswirkung-sichtbar" Fehlerinjektion ohne Garantie im Produkt: ein Fehlschlag des Szenario-Vertrags ist die
 //                                 BEOBACHTETE Auswirkung (Befund), kein defekter Lauf; gruen waere die Robustheit
@@ -30,7 +31,8 @@ const SZENARIEN = Object.freeze([
     tests: ["artikel-versionskonflikt-test.js", "cron-abdeckung-test.js", "quellen-inhaltsversorgung-anschluss-test.js"] },
   { id: "morgenabbruch-0710-20261206", titel: "07:10-Abbruch, fehlendes 07:20-Fenster, unvollstaendiges Tagespaket", ursprung: "vorfall",
     beleg: "docs/betrieb/morgenversorgung-abbruch-20261206.md", art: "tests", tests: ["quellen-automatik-test.js"] },
-  { id: "artikel-dubletten-20261205", titel: "Artikelversorgung: drei Dublettenklassen", ursprung: "vorfall",
+  { id: "artikel-dubletten-20261205", status: "suite-veraltet", // verarbeitungskern-rohbestand-test.js seit #1525 (06.12.) rot, nicht in CI; Test veraltet bzw. doppelter analyse-Eintrag ungeklaert
+    titel: "Artikelversorgung: drei Dublettenklassen", ursprung: "vorfall",
     beleg: "docs/betrieb/artikelversorgung-dubletten-20261205.md", art: "tests",
     tests: ["artikel-versionskonflikt-test.js", "verarbeitungskern-rohbestand-test.js"] },
   { id: "morgenreparatur-replay-20261128", titel: "Morgenversorgung 28.11.: gezielte Reparatur (Replay)", ursprung: "vorfall",
@@ -41,9 +43,13 @@ const SZENARIEN = Object.freeze([
     beleg: "docs/betrieb/quellen-monatssimulation-20261125.md", art: "pruefstand", variante: "wiederanlauf" },
   { id: "pilot-morgen-sauber", titel: "Sauberer simulierter Morgen (synthetisches Bundestagsmandat)", ursprung: "probe",
     beleg: "docs/betrieb/quellenpruefstand-20261119.md", art: "pruefstand", variante: "sauberer-morgen" },
-  { id: "pilot-relevanz-vertrag", titel: "Pilotprofil: Relevanzrangfolge und Entscheidungen (E2E-Vertrag, 97 Pruefungen)", ursprung: "probe",
+  { id: "pilot-relevanz-vertrag", status: "suite-veraltet", // pilot-e2e-vertrag-test.js seit #1238 (16.11.) rot, nicht in CI; Test veraltet
+    titel: "Pilotprofil: Relevanzrangfolge und Entscheidungen (E2E-Vertrag, 97 Pruefungen)", ursprung: "probe",
     beleg: "docs/betrieb/morgenabnahme-cem-ince-20261208.md", art: "tests", tests: ["pilot-e2e-vertrag-test.js"] },
   { id: "kapazitaet-zwei-tage", titel: "Zwei Arbeitstage mit 754 Altauftraegen, Speichergrenze, Poolengpass", ursprung: "vorfall",
+    // NICHT ABSCHLIESSEND AUSGEWERTET: vier Mac-Laeufe (09.12.2026) endeten durch Umgebungsgrenzen (Pruefstand-Zeitgrenze 24 min,
+    // dann Test-JWT 1 h), nie durch ein Produktergebnis; ein fuenfter Lauf wurde bewusst abgebrochen. Kein Kapazitaetsbefund.
+    status: "nicht-abschliessend-ausgewertet",
     beleg: "docs/betrieb/quellenpruefstand-20261119.md", art: "pruefstand", variante: "zwei-tage" },
   { id: "ki-fehlformat", erwartet: "auswirkung-sichtbar", titel: "KI liefert ungueltiges JSON (erster Modellaufruf)", ursprung: "probe", art: "pruefstand",
     variante: "sauberer-morgen", optionen: { kiFehler: "fehlformat:1" } },
