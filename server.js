@@ -2162,7 +2162,7 @@ async function handleRequest(request, response) {
       const mandatsErgebnisse = [];
       // Dieselbe aktive Zielmenge und persistente Fortsetzung wie beim Morgenlauf.
       // Keine Bevorzugung einzelner Profilklassen; Ablehnungen bleiben Ablehnungen.
-      const summary = await runCronForTenants("lage-briefing", async (tenantId) => {
+      const summary = await runCronForTenants("lage-briefing", async (tenantId, scheibe) => {
         try {
           const profile = await activeProfile(tenantId);
           if (validateProfile(profile).disabled)
@@ -2171,7 +2171,8 @@ async function handleRequest(request, response) {
             mandat: tenantId, jetztMs: lageBriefingStartMs, quellenBis
           });
           const rueckstand = versorgung && versorgung.zustand !== "kein-bekannter-rueckstand";
-          const res = await buildLageBriefing(profile, { politicianId: tenantId, quellenBis, ...(versorgung ? { versorgung } : {}) })
+          const res = await buildLageBriefing(profile, { politicianId: tenantId, quellenBis,
+            narrativFristMs: scheibe?.fristMs, ...(versorgung ? { versorgung } : {}) })
             .catch(e => ({ available: false, reason: "error", diagnose: lageDiagnose.sichereDiagnose(e?.diagnose) }));
           const diagnose = lageDiagnose.sichereDiagnose(res.diagnose);
           const ergebnis = lageDiagnose.mandatsErgebnis(tenantId, res);

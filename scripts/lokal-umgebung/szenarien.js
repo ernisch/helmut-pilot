@@ -59,6 +59,12 @@ const SZENARIEN = Object.freeze([
     variante: "sauberer-morgen", optionen: { kiFehler: "timeout:1" } },
   { id: "ki-kostenlimit", erwartet: "auswirkung-sichtbar", titel: "Tageslimit des Kostenvertrags ausgeschoepft", ursprung: "probe", art: "pruefstand",
     variante: "sauberer-morgen", optionen: { kiTageslimit: "0.0001" } },
+  { id: "morgen-ki-503", titel: "Ein KI-503 in der Lageprüfung wird einmal wiederholt", ursprung: "probe", art: "pruefstand",
+    variante: "sauberer-morgen", optionen: { kiFehler: "serverfehler:1:3", kiErwartung: "503-voll" } },
+  { id: "morgen-ki-503-teilfassung", titel: "Zwei KI-503 lassen eine abrufbare Teilfassung stehen", ursprung: "probe", art: "pruefstand",
+    variante: "sauberer-morgen", optionen: { kiFehler: "serverfehler:2:3", kiErwartung: "503-teil" } },
+  { id: "morgen-ki-503-budget", titel: "Ein KI-503 mit unzureichender Reserve lässt eine Teilfassung stehen", ursprung: "probe", art: "pruefstand",
+    variante: "sauberer-morgen", optionen: { kiFehler: "serverfehler:1:3", kiTageslimit: "0.30", kiErwartung: "503-budget" } },
   { id: "db-ausfall-nacht", erwartet: "bestanden", titel: "Supabase-API faellt 03:00-04:00 aus, Serverneustart 03:15", ursprung: "probe", art: "pruefstand",
     variante: "sauberer-morgen", optionen: { stoerung: "db-ausfall@03:00+4,neustart@03:15" } }
 ]);

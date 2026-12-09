@@ -1,4 +1,5 @@
 # CURRENT STATE — Helmut
+**10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und lesbare Teilfassung bei verbleibender Lagelücke lokal geprüft. [Nachweis](betrieb/morgenausgabe-ki-503-20261210.md)
 **09.12. Lokaler Mac-Prüfstand.** Codex-Morgen 51/51 synthetische Quellen. Virtualisierter Queue-Leerlauf, isolierte DB, KI-Fixtures. Zweitageskapazität weiterhin offen. [Abnahme](betrieb/lokale-produktionsumgebung-20261209.md#unabhängige-codex-abnahme-09122026)
 **09.12. Lokale Testumgebung (Mac, PR #1594).** `node scripts/helmut-lokal.js`: Morgenlauf, 17 Szenarien, KI-Modi, Stoerungen. Morgen/DB-Ausfall bestanden; `kapazitaet-zwei-tage` NICHT ausgewertet; 2 Suiten veraltet. Azure-Modus ungeprueft. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md)
 **08.12. 19 blockierende Artikelauftraege + KI-Fehlergrund.** Drei Softwareursachen behoben (#1581: Blob-PDF-Beleg, Listen-PDF-Auszug, Konfliktsperre „Artikel schon gebunden“); Zaehlregel unveraendert. KI-Fehlergrund des ersten Versuchs bleibt in `last_error` (`| zuvor:`). Wirkung nach Deployment offen; 3 KI-gesperrte Pflichtartikel, 1 Pressemitteilung. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
