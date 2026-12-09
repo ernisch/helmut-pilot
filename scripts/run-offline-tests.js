@@ -221,6 +221,7 @@ const SUITEN_ARGUMENTE = { "morgen-paketnachweis-test.js": ["--filter=."] };
 // Jede Zeile nennt den geschuetzten Vertrag. Aenderungen an dieser Liste sind die einzige
 // Stelle, an der ueber den Pflichtumfang entschieden wird.
 const STANDARD = new Set([
+  "helmut-lokal-test.js",
   "helmut-hybrid-test.js",
   "auth-store-partial-test.js",            // Revision, Feldpatch und Konflikt
   // Verbindlicher Kundenausschluss: Import/Write/Aktivierung/Verarbeitung sperren.

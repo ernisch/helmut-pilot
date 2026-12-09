@@ -1,0 +1,9 @@
+(version 1)
+;; Netzsperre der lokalen HELMUT-Testumgebung (macOS sandbox-exec).
+;; Erlaubt: Loopback (TCP/UDP; "localhost" ist in sandbox-exec die einzige zulaessige Host-Angabe).
+;; Verboten: jede andere Netzverbindung, auch DNS (die Aufloesung laeuft ueber den mDNSResponder-Socket).
+(allow default)
+(deny network*)
+(allow network-bind (local ip "localhost:*"))
+(allow network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:*"))

@@ -104,8 +104,9 @@ function start(args) {
     const result = spawnSync(process.execPath, [path.join(__dirname, auswahl[quelle]), pruefvariante], {
       // Reale Runnerzeit für PostgreSQL und beide synthetischen Tage. Die
       // Uhr, Cron-Zeitfenster und Abnahmefristen im Szenario sind separat.
-      stdio: "inherit", timeout: 24 * 60000, killSignal: "SIGKILL"
+      stdio: "inherit", killSignal: "SIGKILL", timeout: 24 * 60000
     });
+    if (result.signal) console.error(`quellen-entwicklungspruefung: Zeitgrenze erreicht, Pruefstand beendet (${result.signal}) — kein Produktbefund`);
     return result.status === 0 ? 0 : 1;
   }
   const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_SHA } = process.env;

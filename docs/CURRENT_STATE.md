@@ -1,4 +1,6 @@
 # CURRENT STATE — Helmut
+**09.12. Lokaler Mac-Prüfstand.** Codex-Morgen 51/51 synthetische Quellen. Virtualisierter Queue-Leerlauf, isolierte DB, KI-Fixtures. Zweitageskapazität weiterhin offen. [Abnahme](betrieb/lokale-produktionsumgebung-20261209.md#unabhängige-codex-abnahme-09122026)
+**09.12. Lokale Testumgebung (Mac, PR #1594).** `node scripts/helmut-lokal.js`: Morgenlauf, 17 Szenarien, KI-Modi, Stoerungen. Morgen/DB-Ausfall bestanden; `kapazitaet-zwei-tage` NICHT ausgewertet; 2 Suiten veraltet. Azure-Modus ungeprueft. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md)
 **08.12. 19 blockierende Artikelauftraege + KI-Fehlergrund.** Drei Softwareursachen behoben (#1581: Blob-PDF-Beleg, Listen-PDF-Auszug, Konfliktsperre „Artikel schon gebunden“); Zaehlregel unveraendert. KI-Fehlergrund des ersten Versuchs bleibt in `last_error` (`| zuvor:`). Wirkung nach Deployment offen; 3 KI-gesperrte Pflichtartikel, 1 Pressemitteilung. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
 **09.12. Quellenquittung ohne Fremdauftrag.** 08.12. nur 35/41 Pflichtquellen: Abrufe 00:01 UTC ok, Quittung wartete auf haengende fremde Artikelauftraege (bis 14:15 UTC). Abruf vertagt sich dafuer nie mehr. Wirkung am realen 09.12.-Lauf offen. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
@@ -338,11 +340,7 @@ Infrastrukturprojekte ohne konkrete Notwendigkeit.
 ## Private Produktintegration (05.11.2026, lokal geprueft)
 PR #1052 auf `76b75e37` gemergt; Mock100 bleibt abgeschlossen. [Abnahme](betrieb/release-prep-20261105.md) · [vorige Integration](betrieb/backend-ui-integration-20261105.md) · [UI](ui-backend.md). Keine Productionfreigabe.
 
-## Mobile Kundenansichten (20.11.2026)
-[PR #1289](https://github.com/ernisch/helmut-pilot/pull/1289) auf `d329389c` produktiv; beide Pflichtchecks grün, Browser 188/0. [Deployment](https://vercel.com/nohut/helmut-pilot/BTMofYkbEgoTkfYdfCJk5M8TH4wj) · [CI](https://github.com/ernisch/helmut-pilot/actions/runs/44706514662) · [Design 06.11.](https://github.com/ernisch/helmut-pilot/blob/4b023e9/docs/CURRENT_STATE.md#designangleich-und-ui-aufraeumen-06112026-erfolgreich-abgeschlossen)
-
 ## Genau ein naechster Schritt
-**App-Start (06.11.2026):** PR1078/1081/1085 live; HTTP200, Briefing/10 Lagekarten, kein Androidwert. Brave-App haengt im nativen Android-Bild; Geraeteursache offen. [Messungen](betrieb/app-start-performance-20261106.md) · [Mobiler Start 11.11.](betrieb/mobiler-start-20261111.md). Keine weiteren synthetischen Vollversuche oder bezahlten Lasttests.
 
 Historische alte Anweisungen, darunter [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md), sind keine aktuellen Testauftraege. Alle alten Laufbelege,
 STOPs, UNKNOWNs, Grants und Journale bleiben erhalten.
