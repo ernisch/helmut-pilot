@@ -12,7 +12,7 @@ const dg = require("./lokal-umgebung/diagnose");
 const { SZENARIEN, finde } = require("./lokal-umgebung/szenarien");
 const { QUELLEN } = require("./lokal-umgebung/werkzeuge");
 const { pruefeOsNetzsperre } = require("./lokal-umgebung/os-netzsperre");
-const { pruefstandEnv } = require("./helmut-lokal");
+const { pruefstandEnv, VARIANTEN } = require("./helmut-lokal");
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("PASS", name); };
@@ -60,7 +60,7 @@ t("Szenariokatalog: eindeutige Kennungen, vorhandene Tests und Belege", () => {
     assert([undefined, "bestanden", "auswirkung-sichtbar"].includes(s.erwartet), s.id);
     assert([undefined, "nicht-abschliessend-ausgewertet", "suite-veraltet"].includes(s.status), s.id);
     if (s.art === "tests") for (const x of s.tests) assert(fs.existsSync(path.join(__dirname, x)), `${s.id}: ${x} fehlt`);
-    else assert(["wiederanlauf", "sauberer-morgen", "zwei-tage"].includes(s.variante), s.id);
+    else assert(Object.hasOwn(VARIANTEN, s.variante), s.id);
     if (s.beleg) assert(fs.existsSync(path.join(__dirname, "..", s.beleg)), `${s.id}: Beleg fehlt`);
     if (s.optionen?.kiFehler) ki.parseFehler(s.optionen.kiFehler);
     if (s.optionen?.stoerung) st.parse(s.optionen.stoerung);

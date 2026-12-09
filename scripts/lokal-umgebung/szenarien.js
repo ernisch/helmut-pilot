@@ -44,7 +44,7 @@ const SZENARIEN = Object.freeze([
   { id: "pilot-morgen-sauber", titel: "Sauberer simulierter Morgen (synthetisches Bundestagsmandat)", ursprung: "probe",
     beleg: "docs/betrieb/quellenpruefstand-20261119.md", art: "pruefstand", variante: "sauberer-morgen" },
   { id: "morgen-artikelluecke", titel: "Ein gescheiterter Pflichtartikel bei belegter Tagespriorität", ursprung: "probe",
-    art: "pruefstand", variante: "morgen-artikelluecke" },
+    beleg: "docs/betrieb/quellenquittung-ohne-fremdauftrag-20261209.md", art: "pruefstand", variante: "morgen-artikelluecke" },
   { id: "pilot-relevanz-vertrag", status: "suite-veraltet", // pilot-e2e-vertrag-test.js seit #1238 (16.11.) rot, nicht in CI; Test veraltet
     titel: "Pilotprofil: Relevanzrangfolge und Entscheidungen (E2E-Vertrag, 97 Pruefungen)", ursprung: "probe",
     beleg: "docs/betrieb/morgenabnahme-cem-ince-20261208.md", art: "tests", tests: ["pilot-e2e-vertrag-test.js"] },
