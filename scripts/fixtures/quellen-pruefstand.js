@@ -158,6 +158,12 @@ function termine(saubererMorgen, wiederanlauf, monatstag) {
   return seiten;
 }
 
+let kiZustand;
+function kiModi() {
+  if (!kiZustand) kiZustand = require("../lokal-umgebung/ki-modi").erzeugeKi(process.env);
+  return kiZustand;
+}
+
 function modellAntwort(schema, eingabe) {
   const basis = require("./z3-plattform").baueSchemaAntwort(schema);
   if (typeof eingabe !== "string") return basis;
@@ -265,6 +271,13 @@ function antworten(uhr, saubererMorgen, stoertag, monat, optionalerStoertag) {
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? 2000 : 1000));
     if (url.origin === AZURE && url.pathname === "/openai/v1/responses" && methode === "POST") {
+      // Lokale KI-Betriebsmodi (scripts/lokal-umgebung/ki-modi.js): gezielte Fehlerinjektion und
+      // optional Weiterleitung an das Azure-Testgateway. Ohne Konfiguration unveraendert simuliert.
+      const ki = kiModi();
+      const fehlerArt = ki.naechste();
+      if (fehlerArt === "timeout") return { haengen: true };
+      if (fehlerArt) return require("../lokal-umgebung/ki-modi").fehlerAntwort(fehlerArt);
+      if (ki.modus === "azure" && ki.gateway) { ki.protokoll.weitergeleitet++; ki.sichere(); return { weiterleiten: ki.gateway }; }
       const schema = modellAnfrage?.text?.format?.schema;
       const text = JSON.stringify(modellAntwort(schema, modellAnfrage?.input));
       return { type: "application/json", body: JSON.stringify({
@@ -294,6 +307,13 @@ function antworten(uhr, saubererMorgen, stoertag, monat, optionalerStoertag) {
       }
     }
     const dip = dipProbe(tag, wiederanlauf);
+    // Amtliches Original der DIP-Drucksache (PDF). Der Produktionscode laedt es fuer den Belegtext
+    // (PDF-Belegpfad, #1584); ohne diese Antwort meldete der Pruefstand ein unbekanntes Ziel.
+    // Synthetischer, vollstaendig extrahierbarer Inhalt, an den DIP-Titel gebunden.
+    if (url.href === dip.original) return { type: "application/pdf", body: pdf([
+      "Deutscher Bundestag Drucksache 21/990", DIP_TITEL, "Der Bundestag wolle beschliessen:",
+      "Die Bundesregierung wird aufgefordert, ein Konzept zur Arbeitsmarktpolitik vorzulegen.",
+      "Begruendung: Synthetischer Pruefstandstext ohne reale Aussage."]) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache")
       return { type: "application/json", body: JSON.stringify({ documents: dokumente(tag, wiederanlauf)
       }) };
@@ -362,6 +382,19 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
     req.on("end", () => {
       try {
         const r = fixtures.antwort(new URL(req.headers["x-helmut-fixture-ziel"]), req.method, daten ? JSON.parse(daten) : null);
+        if (r.haengen) return; // Anbieter antwortet nicht: der Produktcode bricht nach seinem echten Timeout ab
+        if (r.weiterleiten) {
+          const gw = new URL(r.weiterleiten);
+          const up = http.request({ host: gw.hostname, port: gw.port, method: "POST", path: "/", headers: {
+            "content-type": "application/json", "x-helmut-fixture-ziel": req.headers["x-helmut-fixture-ziel"],
+            "content-length": Buffer.byteLength(daten) } }, antwortUp => {
+            res.writeHead(antwortUp.statusCode, antwortUp.headers);
+            antwortUp.pipe(res);
+          });
+          up.on("error", () => res.destroy());
+          up.end(daten);
+          return;
+        }
         res.writeHead(r.status || 200, { "content-type": r.type || "text/html; charset=utf-8", ...r.headers,
           ...(r.unterbrechen ? { "content-length": Buffer.byteLength(r.body) + 300 } : {}) });
         if (r.unterbrechen) res.write(r.body, () => res.destroy());

@@ -21,3 +21,6 @@ output/
 # GEBAUT (scripts/lambda-paket-bauen.js), nie committet — Binaerarchive gehoeren nicht in
 # die Versionsverwaltung.
 build/
+
+# Lokale produktionsnahe Testumgebung (scripts/helmut-lokal.js): gebaute Werkzeuge, Datenbankcluster, Berichte — nie ins Git.
+.helmut-lokal/

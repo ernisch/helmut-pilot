@@ -9,6 +9,7 @@ const http = require("node:http");
 const { performance } = require("node:perf_hooks");
 const { Worker } = require("node:worker_threads");
 const schutz = require("./lokaler-netzschutz");
+const stoerungen = require("./lokal-umgebung/stoerungen");
 const { erstelleBericht, formatiereBericht } = require("./quellen-pruefstand-bericht");
 const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
 
@@ -83,7 +84,8 @@ function setzeVertrag(fixture) {
     ...(!kapazitaetsprobe ? { HELMUT_V3_MATCHING: "on" } : {}),
     HELMUT_BETRIEBSKOSTENVERTRAG_JSON: JSON.stringify({
       version: 1, profileId: fixture.mandat.id, startsAt: "2026-11-01T00:00:00.000Z",
-      dailyLimitUsd: 1, totalLimitUsd: 30, route
+      // Lokale Pruefung "ausgeschoepftes Kostenlimit": der ECHTE Kostenvertrag entscheidet mit kleinerer Tagesgrenze.
+      dailyLimitUsd: require("./lokal-umgebung/ki-modi").parseTageslimit(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD) ?? 1, totalLimitUsd: 30, route
     }),
     AZURE_OPENAI_ENDPOINT: fixture.AZURE, AZURE_OPENAI_KEY: randomUUID(), AZURE_OPENAI_DEPLOYMENT: route.model,
     DIP_API_KEY: randomUUID(), CRON_SECRET: randomUUID()
@@ -330,7 +332,19 @@ async function main(schreibeZwischenstand) {
       `${konfiguration.historischWartendZuBeginn} synthetische Altaufträge`);
     const vorflug = await require("../lib/helmut/worker-betrieb").readiness();
     assert(vorflug.bereit, "Produktionsvorflug: " + JSON.stringify(vorflug.gruende));
-    const { quellenlauf } = require("../worker");
+    let { quellenlauf } = require("../worker");
+    // Simulierter Serverneustart: der Prozess verliert seinen Arbeitsspeicher (Caches, Zaehler,
+    // Zwischenstaende der Anwendungsmodule). Die Datenbank bleibt, wie bei einem Neustart des Workers.
+    function neustartWorker() {
+      const wurzel = require("node:path").resolve(__dirname, "..") + require("node:path").sep;
+      let n = 0;
+      for (const pfad of Object.keys(require.cache)) {
+        const rel = pfad.slice(wurzel.length);
+        if (pfad.startsWith(wurzel) && !pfad.includes("node_modules") && (/^(lib|worker\.js|server\.js|api)/.test(rel))) { delete require.cache[pfad]; n++; }
+      }
+      ({ quellenlauf } = require("../worker"));
+      return n;
+    }
     app = await startApp();
     assert.equal((await app.cron(ausgaben[0].path, false)).status, 403);
 
@@ -343,6 +357,8 @@ async function main(schreibeZwischenstand) {
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
       for (const slot of ablauf) {
         if (tag === pruefzeiten[1] && slot.zeit === "00:15" && slot.worker) continue;
+        // Lokale Infrastruktur-Stoerungen (scripts/lokal-umgebung/stoerungen.js), nur auf ausdruecklichen Wunsch.
+        const stoerungslauf = await stoerungen.vorSlot({ tag, slot, db, neustartWorker });
         const verzoegerung = tag === pruefzeiten[1] && slot.zeit === "05:30" && slot.worker ? 240 : 0;
         const soll = sekunde(`${tag}T${slot.zeit}:00Z`) + verzoegerung;
         uhr.setze(soll * 1000);
@@ -372,12 +388,21 @@ async function main(schreibeZwischenstand) {
         }
         const parallel = tag === szenarioTage[0] && slot === slots[0];
         let resultate;
-        if (slot.worker) {
-          resultate = await Promise.all(Array.from({ length: parallel ? 2 : 1 }, () => quellenlauf()));
-        } else {
-          const antwort = await app.cron(slot.path);
-          assert.equal(antwort.status, 200, `Cron-Transportfehler ${slot.path}`);
-          resultate = [antwort.data];
+        try {
+          if (slot.worker) {
+            resultate = await Promise.all(Array.from({ length: parallel ? 2 : 1 }, () => quellenlauf()));
+          } else {
+            const antwort = await app.cron(slot.path);
+            assert.equal(antwort.status, 200, `Cron-Transportfehler ${slot.path}`);
+            resultate = [antwort.data];
+          }
+        } catch (fehler) {
+          // Nur waehrend einer absichtlichen Stoerung ist ein gescheiterter Slot eine BEOBACHTUNG
+          // (der Produktcode haette sich zu erholen); sonst bleibt es ein Fehler des Szenarios.
+          if (!stoerungslauf.aktiv) throw fehler;
+          stoerungen.beobachte(slot.zeit, fehler);
+          laeufe.push({ slot: slot.zeit, pfad: slot.path, ok: false, grund: "stoerung: " + String(fehler.message).split("\n")[0].slice(0, 120), arbeitsfenster: false, simulierteMs: 0 });
+          continue;
         }
         const mitFenster = resultate.filter(r => r.arbeitsfenster);
         if (parallel) assert.equal(mitFenster.length, 1, "Keine eindeutige Arbeitsfensterreservierung bei Parallelstart");
@@ -385,6 +410,7 @@ async function main(schreibeZwischenstand) {
         if (slot.worker && mitFenster.length) {
           assert(r.lauf?.laufId && r.lauftelemetrie?.ende === true, "Worker-Lauf ohne bestätigten Abschluss");
         }
+        if (stoerungslauf.aktiv) stoerungen.slotErgebnis(slot.zeit, r.ok ?? null, r.grund || r.reason || r.lauftelemetrie?.fehlerklasse || null);
         const istLage = slot.path.startsWith("/api/cron/lage-briefing?");
         const istMorgen = slot.path.startsWith("/api/cron/morning-briefing?");
         laeufe.push({ slot: slot.zeit, startVerzoegerungS: verzoegerung, pfad: slot.path, ok: r.ok ?? null,

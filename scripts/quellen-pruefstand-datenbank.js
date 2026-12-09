@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { createHmac, randomBytes } = require("node:crypto");
 const { execFileSync, spawn } = require("node:child_process");
 const { once } = require("node:events");
-const { readFileSync } = require("node:fs");
+const { readFileSync, readdirSync } = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
 const { setTimeout: warte } = require("node:timers/promises");
@@ -49,6 +49,18 @@ const MIGRATIONEN = Object.freeze([
   "20261123110000_quellen_dlq.sql",
   "20261126005158_morgenpflicht_artikelprioritaet.sql"
 ]);
+// Das Pruefstand-Schema war eine feste Liste und blieb hinter Production zurueck (Befund 2026-12-09:
+// ko_quellenfassungen, job_defer_leaseablauf, titel_only, wiedervorlage_belegt, metrics_ein_pass,
+// auth_store_hot_columns fehlten; der Produktcode rief dadurch Funktionen/Relationen auf, die lokal
+// nicht existierten). Jede neuere Vorwaertsmigration (14-stelliger Zeitstempel, kein Rollback) nach dem
+// Ende der gepruefte Liste wird deshalb ebenfalls in Reihenfolge angewendet. Die aeltere Liste bleibt
+// unveraendert, weil sie bewusst Supabase-spezifische und einmalige Betriebsmigrationen auslaesst.
+const LETZTE_GEPRUEFTE_MIGRATION = MIGRATIONEN[MIGRATIONEN.length - 1];
+function neuereMigrationen() {
+  return readdirSync(path.join(SUPABASE, "migrations"))
+    .filter(name => /^\d{14}_[a-z0-9_]+\.sql$/.test(name) && name > LETZTE_GEPRUEFTE_MIGRATION)
+    .sort();
+}
 const PROFILE_FLAGS = {
   HELMUT_V3_STORE: "1",
   HELMUT_PROFILE_DB_MODE: "1",
@@ -57,9 +69,17 @@ const PROFILE_FLAGS = {
 
 function pruefeIsolation() {
   assert.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv", "Nur über scripts/lokal.js starten");
-  const schnittstellen = readFileSync("/proc/net/dev", "utf8").split("\n")
-    .flatMap(zeile => /^\s*([^ :]+):/.exec(zeile)?.[1] || []);
-  assert.deepEqual(schnittstellen, ["lo"], "Die Datenbankprobe benötigt einen eigenen Netzwerk-Namespace mit Loopback");
+  if (process.platform === "darwin") {
+    // Mac-Weg der lokalen Testumgebung: Betriebssystem-Netzsperre statt Netzwerk-Namespace.
+    // Der Nachweis ist ein echter Verbindungsversuch (siehe os-netzsperre.js), keine Selbstauskunft.
+    assert.equal(process.env.HELMUT_LOKAL_PLATTFORM, "mac", "Auf dem Mac nur über scripts/helmut-lokal.js starten");
+    const sperre = require("./lokal-umgebung/os-netzsperre").pruefeOsNetzsperre();
+    assert(sperre.ok, `Betriebssystem-Netzsperre nicht belegt (${sperre.grund})`);
+  } else {
+    const schnittstellen = readFileSync("/proc/net/dev", "utf8").split("\n")
+      .flatMap(zeile => /^\s*([^ :]+):/.exec(zeile)?.[1] || []);
+    assert.deepEqual(schnittstellen, ["lo"], "Die Datenbankprobe benötigt einen eigenen Netzwerk-Namespace mit Loopback");
+  }
   const restZugang = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_SECRET_KEY"];
   assert(restZugang.every(name => !process.env[name]), "Vor der lokalen Bindung sind keine REST-Zugangsdaten zulässig");
 }
@@ -116,11 +136,27 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
   const restPasswort = randomBytes(24).toString("hex");
   const psqlArgs = datenbank => ["-X", "-q", "-w", "-h", host, "-p", port, "-U", user,
     "-d", datenbank, "-tA", "-v", "ON_ERROR_STOP=1"];
-  const psqlEnv = { ...werkzeugEnv, PGCONNECT_TIMEOUT: "3", ...(env.PGPASSWORD ? { PGPASSWORD: env.PGPASSWORD } : {}) };
-  const psql = (input, datenbank = db) => execFileSync("psql", psqlArgs(datenbank), {
-    input, env: psqlEnv,
-    encoding: "utf8", timeout: 25000, stdio: ["pipe", "pipe", "pipe"]
-  }).trim();
+  // PGHOSTADDR: die Adresse ist numerisch festgelegt, libpq fragt keinen Namensdienst. Unter der
+  // Mac-Netzsperre ist DNS bewusst gesperrt; ein Namensdienstversuch scheiterte dort sporadisch.
+  const psqlEnv = { ...werkzeugEnv, PGHOSTADDR: host, PGCONNECT_TIMEOUT: "3", ...(env.PGPASSWORD ? { PGPASSWORD: env.PGPASSWORD } : {}) };
+  // Mac-Netzsperre: der Kernel lehnt Loopback-Verbindungen sporadisch mit EPERM ab (siehe
+  // scripts/lokal-umgebung/eperm-wiederholung.js). Nur DIESER Fehlertext wird, nur auf dem Mac,
+  // bis zu 5-mal wiederholt; jeder andere Fehler bleibt sofort ein Fehler.
+  const psql = (input, datenbank = db) => {
+    for (let versuch = 1; ; versuch++) {
+      try {
+        return execFileSync("psql", psqlArgs(datenbank), {
+          input, env: psqlEnv,
+          encoding: "utf8", timeout: 25000, stdio: ["pipe", "pipe", "pipe"]
+        }).trim();
+      } catch (error) {
+        const sperre = process.platform === "darwin" && process.env.HELMUT_LOKAL_PLATTFORM === "mac"
+          && /Operation not permitted/.test(String(error.stderr || ""));
+        if (!sperre || versuch >= 5) throw error;
+        process.stderr.write("[netzsperre] psql-Wiederholung nach EPERM der Betriebssystem-Sperre\n");
+      }
+    }
+  };
   const postgresVersion = psql("show server_version;", "postgres");
   assert.match(postgresVersion, /^17\.6\b/);
 
@@ -171,7 +207,8 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
     // Der gemessene Pilotbestand verwendet noch die Legacy-Tabelle ohne diese Migration.
     if (monatslauf) psql(`alter table public.llm_usage drop column tenant_id, drop column profile_id,
       drop column run_id, drop column pipeline_step;`);
-    for (const name of MIGRATIONEN) {
+    const angewendet = [...MIGRATIONEN, ...neuereMigrationen()];
+    for (const name of angewendet) {
       if (monatslauf && name === "20260902121500_llm_usage_relational.sql") continue;
       try { psql(readFileSync(path.join(SUPABASE, "migrations", name), "utf8")); }
       catch (error) { throw Error(`Migration im Prüfstand fehlgeschlagen (${name}): ${String(error.stderr || "").split("\n").find(zeile => zeile.startsWith("ERROR:")) || error.code}`); }
@@ -188,10 +225,11 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
     // Das lokal signierte Monats-Token muss die echte Laufzeit überstehen.
     // Rollen, Signaturprüfung und der tägliche Produktionsvertrag ändern sich nicht.
     const token = rolleToken(secret, "service_role", monatslauf ? 7200 : 3600);
-    api = spawn(binary, [], { env: { ...werkzeugEnv, PGRST_DB_URI: `postgresql://${restRolle}:${restPasswort}@${host}:${port}/${db}`,
+    const restStart = () => spawn(binary, [], { env: { ...werkzeugEnv, PGRST_DB_URI: `postgresql://${restRolle}:${restPasswort}@${host}:${port}/${db}`,
       PGRST_DB_SCHEMAS: "public", PGRST_DB_ANON_ROLE: "anon", PGRST_JWT_SECRET: secret,
       PGRST_SERVER_HOST: host, PGRST_SERVER_PORT: String(apiPort), PGRST_LOG_LEVEL: "crit",
       ...(begrenzterPool ? { PGRST_DB_POOL: "1", PGRST_DB_POOL_ACQUISITION_TIMEOUT: "1" } : {}) }, stdio: "ignore" });
+    api = restStart();
     await warteAufRest({ api, url: `http://${host}:${apiPort}`, token });
     gateway = await starteDatenbankTor({ postgrestPort: apiPort });
     Object.assign(env, beweisFlags, { SUPABASE_URL: gateway.url, SUPABASE_SERVICE_ROLE_KEY: token });
@@ -288,8 +326,20 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
       );`));
     }
 
-    return { psql, storage, seed, stoppe, stand, pruefeEngpass, restBericht: gateway.bericht, konfiguration: {
-      postgresVersion, postgrestVersion, migrationen: MIGRATIONEN, basis: "supabase/schema.sql",
+    return {
+    // Lokale Stoerungsprobe "Datenbank-/REST-Ausfall": PostgREST wird beendet und auf demselben Port neu
+    // gestartet. Der Produktcode sieht genau das, was bei einem Ausfall der Supabase-API passiert
+    // (Verbindungsfehler), und muss sich danach selbst erholen. Die PostgreSQL-Daten bleiben erhalten.
+    async unterbreche() {
+      if (api?.pid && api.exitCode === null && api.signalCode === null) { const ende = once(api, "exit"); api.kill("SIGKILL"); await ende; }
+    },
+    async stelleWiederHer() {
+      if (api && api.exitCode === null && api.signalCode === null) return;
+      api = restStart();
+      await warteAufRest({ api, url: `http://${host}:${apiPort}`, token });
+    },
+    psql, storage, seed, stoppe, stand, pruefeEngpass, restBericht: gateway.bericht, konfiguration: {
+      postgresVersion, postgrestVersion, migrationen: angewendet, basis: "supabase/schema.sql",
       pgvectorVersion: psql("select extversion from pg_extension where extname = 'vector';"), claimMd5,
       begrenzterPool, start: stand(),
       abweichungen: ["Lokaler REST-Proxy, Production-PostgREST-Version und Poolkonfiguration nicht bestätigt",
