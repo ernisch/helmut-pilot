@@ -5495,7 +5495,17 @@ function lageCheckedLabel(iso) {
 
 // STOERUNGSWAHRHEIT (Audit-Fix 2026-07): Lage-Ausfallgründe (Server: available:false
 // + reason) auf ehrliche Zustände mappen — Datenausfall/Budget nie als ruhiger Tag.
+function lageEinordnungFehlt() {
+  const paket = briefing?.paketStatus;
+  return paket?.zustand === "teilweise" && paket.fehler?.includes("lage-text-fehlt");
+}
+
 function lageDisruption(data) {
+  if (data?.pendingNarrative && lageEinordnungFehlt()) return {
+    kind: "datenluecke",
+    title: "Lageeinordnung fehlt",
+    sub: "Die geprüfte Lageeinordnung ist noch nicht verfügbar."
+  };
   if (!data || data.available !== false) return null;
   const reason = String(data.reason || "");
   if (reason === "store-error" || reason === "v3-disabled" || reason === "error") {
@@ -6770,6 +6780,7 @@ function renderHstandHeader(state) {
   const vorlaeufig = briefingTeilstandAbsaetze(state).length > 0;
   const st = vorlaeufig ? { label: "Vorläufiger Stand", tone: "warn" } : vertragOffen
     ? HSTAND_STATUS_LABEL.nicht_aktuell
+    : lageEinordnungFehlt() ? { label: "Teilfassung", tone: "warn" }
     : hstandCurrentQuiet(state)
       ? { label: "Aktuell", tone: "ok" }
       : state && state.status === "empty" ? hstandLeerLabel(state)
@@ -6799,6 +6810,7 @@ function renderHstandHeader(state) {
       <p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${escapeHtml(timeLabel)}</span></p>
       ${luecken ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(luecken)}</span></p>`
         : partial ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>Nur teilweise vollständig – einige Angaben fehlen noch.</span></p>` : ""}
+      ${lageEinordnungFehlt() ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>Die geprüfte Lageeinordnung fehlt in dieser Teilfassung.</span></p>` : ""}
       ${renderHstandFrische(state)}
     </div>`;
 }

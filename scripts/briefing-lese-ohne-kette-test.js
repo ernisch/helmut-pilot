@@ -10,6 +10,7 @@ const assert = require("node:assert/strict");
 const storage = require("../lib/helmut/storage");
 const original = globalThis.fetch;
 const urls = [];
+let ohneLage = false;
 const PAKET = { version: 1, mandat: "m-1", tag: "2026-12-08", profilHash: "a".repeat(64), profilHashVersion: 2,
   briefing: { items: [] }, lage: { quellen: [] }, lageAnsicht: { vorgaenge: [] }, pruefung: { fehler: [] },
   erzeugtAm: "2026-12-08T06:10:00.000Z", quellenStand: { x: 1 }, inhaltHash: "b".repeat(64) };
@@ -24,7 +25,8 @@ globalThis.fetch = async url => {
     generated_at: "2026-12-08T06:10:00+00:00", created_at: "2026-12-08T06:10:01+00:00", payload: { ...PAKET, vorherigerStand: { gross: true } } }]
     : [{ id: "bf-m-1-mandatsbriefing-2026-12-08", user_id: "m-1", slot: "mandatsbriefing",
       generated_at: "2026-12-08T06:10:00+00:00", created_at: "2026-12-08T06:10:01+00:00",
-      ...Object.fromEntries(Object.entries(PAKET).map(([k, v]) => [k, k === "lageAnsicht" && process.env.OHNE_ANSICHT ? null : v])) }];
+      ...Object.fromEntries(Object.entries(PAKET).map(([k, v]) =>
+        [k, (k === "lage" && ohneLage) || (k === "lageAnsicht" && process.env.OHNE_ANSICHT) ? null : v])) }];
   const text = JSON.stringify(body);
   return { ok: true, status: 200, statusText: "OK", headers: { get: () => null }, text: async () => text, json: async () => body };
 };
@@ -51,6 +53,15 @@ globalThis.fetch = async url => {
   });
   await test("Fremdmandant wird auch in der Projektion abgewiesen", async () => {
     await assert.rejects(storage.getRenderedBriefingV3("m-2", "mandatsbriefing", "2026-12-08", { strict: true, ohneKette: true }));
+  });
+  await test("Teilpaket behält ausdrücklich gespeicherte null-Lage und denselben Inhaltshash", async () => {
+    ohneLage = true;
+    try {
+      const row = await storage.getRenderedBriefingV3("m-1", "mandatsbriefing", "2026-12-08", { strict: true, ohneKette: true });
+      assert.deepEqual(row.payload, { ...PAKET, lage: null });
+      const { inhaltHash } = require("../lib/helmut/briefing-speicher");
+      assert.equal(inhaltHash(row.payload), inhaltHash({ ...PAKET, lage: null }));
+    } finally { ohneLage = false; }
   });
   globalThis.fetch = original;
   console.log(`${passed} PASS, ${failed} FAIL`);

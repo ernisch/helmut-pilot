@@ -17,6 +17,7 @@ const TAG = 86400000;
 const terminkonfig = require("../vercel.json");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const saubererMorgen = process.argv[2] === "sauberer-morgen";
+const ki503 = process.env.HELMUT_LOKAL_KI_ERWARTUNG;
 const monat = process.argv[2] === "monat-mit-altbestand";
 const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
 const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
@@ -393,6 +394,9 @@ async function main(schreibeZwischenstand) {
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);
           morgenstand = { abrufbar: stand.available === true, vollstaendig: stand.paketStatus?.vollstaendig === true,
             lageAbsaetze: stand.lageBriefing?.paragraphs?.length || 0,
+            ...(ki503 ? { paketZustand: stand.paketStatus?.zustand, paketGebunden: stand.paketStatus?.quittungGebunden === true,
+              grund: stand.reason ?? null, ausstehenderLagetext: stand.lageBriefing?.pendingNarrative === true,
+              lageKarten: stand.lageBriefing?.vorgaenge?.length || 0, briefingKarten: stand.items?.length || 0 } : {}),
             prioritaeten: new Set(prioritaeten.map(p => p.id)).size,
             mitDipBeleg: prioritaeten.some(p => Boolean(p.dipDokumentbeleg)),
             ...(!kapazitaetsprobe ? { versorgung: kopf?.versorgung, paketFehler: stand.paketStatus?.fehler } : {}),
@@ -506,6 +510,35 @@ async function main(schreibeZwischenstand) {
         assert.deepEqual(transport.unbekannt, [], "Unbekannte Fixture-Ziele");
         assert(tagesbericht.originalReservierungen <= konfiguration.originalReservierungen, "Originalquote überschritten");
         const abdeckung = morgenstand?.versorgung?.abrufabdeckung;
+        if (saubererMorgen && ki503) {
+          const erwartungen = { "503-voll": [4, 1, 3], "503-teil": [4, 2, 2], "503-budget": [3, 1, 2] };
+          const [anfragen, fehler, abgerechnet] = erwartungen[ki503];
+          const ki = transport.kiNachweis();
+          assert.equal(ki.anfragen, anfragen);
+          assert.equal(ki.injiziert.serverfehler, fehler);
+          const buch = JSON.parse(db.psql(`select jsonb_build_object(
+            'gebunden', (data->'betriebskostenBudget'->>'bound')::bigint,
+            'offen', (select count(*) from jsonb_each(data->'betriebskostenBudget'->'calls') as x(id,c) where c->>'status'='ungeklaert'),
+            'abgerechnet', (select count(*) from jsonb_each(data->'betriebskostenBudget'->'calls') as x(id,c) where c->>'status'='abgerechnet'),
+            'offeneReserve', (select coalesce(sum((c->>'reserved')::bigint),0) from jsonb_each(data->'betriebskostenBudget'->'calls') as x(id,c)
+              where c->>'status'='ungeklaert'))
+            from public.helmut_store where id='main-auth' limit 1`));
+          assert(buch.gebunden >= buch.offeneReserve && buch.offeneReserve > 0);
+          assert(buch.gebunden <= (Number(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD) || 1) * 1_000_000);
+          assert.equal(buch.offen, fehler);
+          assert.equal(buch.abgerechnet, abgerechnet);
+          note("KI-503 und gebundene Kostenreserven", "geprueft", JSON.stringify({ anfragen, fehler, ...buch }));
+          if (ki503 !== "503-voll") {
+            assert(morgenstand.abrufbar && !morgenstand.vollstaendig && morgenstand.paketGebunden
+              && morgenstand.paketZustand === "teilweise" && morgenstand.paketFehler?.includes("lage-text-fehlt")
+              && morgenstand.briefingKarten > 0 && morgenstand.lageKarten > 0
+              && morgenstand.lageAbsaetze === 0 && morgenstand.ausstehenderLagetext,
+            "Verifizierte Teilfassung mit sichtbarer Lagelücke fehlt: " + JSON.stringify(morgenstand));
+            note("Kundenleser liefert quittierte Teilfassung mit sichtbarer Lagelücke", "geprueft",
+              `${morgenstand.briefingKarten} Briefingkarten, ${morgenstand.lageKarten} Lagekarten, 0 unbelegte Lageabsätze`);
+            continue;
+          }
+        }
         if (wiederanlauf) assert(morgenstand?.dipDokumente.includes(fixture.dipProbe(tag, true).original),
           "Kein tagesaktueller DIP-Beleg: " + JSON.stringify(morgenstand));
         if (tag === stoertag) {

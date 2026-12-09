@@ -155,7 +155,8 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     assert.equal(f.read()[B.KEY].calls[ticket.id].cost, 130);
     const pending = await B.reserviere(args, f.deps), missing = await f.receipt(pending);
     await assert.rejects(B.abschliessen(pending, missing, { ...f.deps,
-      providerUsage: { input_tokens: null, output_tokens: 20 } }), { code: "BETRIEBSKOSTEN_UNKNOWN" });
+      providerUsage: { input_tokens: null, output_tokens: 20 } }),
+    { code: "BETRIEBSKOSTEN_UNKNOWN", reserveGebunden: true });
     const restarted = fixture(CONTRACT, f.read());
     assert.equal(B.pruefeBuch(restarted.read()[B.KEY], restarted.read()[B.KEY].contract).total, 212130);
     const next = await B.reserviere(args, restarted.deps);
@@ -244,7 +245,8 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     const f = fixture(), t = await B.reserviere(ARGS, f.deps);
     await B.nichtGesendet(t, Error("transport unknown"), f.deps);
     assert.equal(f.read()[B.KEY].calls[t.id].status, "reserviert");
-    f.fail = true; await assert.rejects(B.abschliessen(t, null, f.deps));
+    f.fail = true; await assert.rejects(B.abschliessen(t, null, f.deps),
+      { code: "BETRIEBSKOSTEN_UNKNOWN", reserveGebunden: false });
     assert.equal(f.read()[B.KEY].calls[t.id].status, "reserviert");
     await assert.rejects(B.reserviere(ARGS, f.deps), { kiNichtGesendet: true });
     f.fail = false; await B.nichtGesendet(t, { kiNichtGesendet: true }, f.deps);
@@ -358,8 +360,9 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     const oldEnv = { ...process.env }, old = { request: https.request, mutate: storage.mutateAuthStore,
       profiles: storage.listFullProfiles, reserve: storage.reserveLlmCall, record: storage.recordLlmUsage,
       control: control.steuerungAktiv, canSpend: storage.canSpendLlmForTenant };
-    const f = fixture({ ...CONTRACT, startsAt: new Date(Date.now() - 60000).toISOString() });
+    const f = fixture({ ...CONTRACT, dailyLimitUsd: 2, startsAt: new Date(Date.now() - 60000).toISOString() });
     let requests = 0, native = USAGE, transportError = false, modelResponse = '{"ok":true}';
+    let antwort503 = false, nachAntwort = () => {};
     const sentTickets = [], vorgefundeneReservierungen = new Set();
     try {
       Object.assign(process.env, f.deps.env, { AZURE_OPENAI_KEY: "offline", AZURE_OPENAI_ENDPOINT: "https://offline.openai.azure.com",
@@ -380,7 +383,9 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
         const req = new EventEmitter(); req.write = () => {}; req.destroy = () => {};
         req.end = () => setImmediate(() => {
           if (transportError) { req.emit("error", Object.assign(new Error("offline"), { code: "ETIMEDOUT" })); return; }
-          const res = new EventEmitter(); res.statusCode = 200; res.setEncoding = () => {};
+          const res = new EventEmitter(); res.statusCode = antwort503 ? 503 : 200;
+          res.complete = antwort503 === "vollständig"; res.setEncoding = () => {};
+          nachAntwort();
           callback(res); res.emit("data", JSON.stringify({ status: "completed", usage: native,
             output: [{ content: [{ type: "output_text", text: modelResponse }] }] })); res.emit("end");
         }); return req;
@@ -439,6 +444,24 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
         { reason: "betriebskosten-auftragsausgang-ungeklaert" });
       assert.equal(requests, 7, "Auch eine als ungeklärt markierte Buchung sperrt den Anbieter");
       assert.equal(f.read()[B.KEY].calls[alt.id].reserved, buchVorher.calls[alt.id].reserved);
+
+      const quellen = [{ vorgang_id: "vg-test", quellenbelege: [{ quelle_id: "q-test" }] }];
+      const profil = { id: CONTRACT.profileId, committees: ["Arbeit und Soziales"] };
+      const now = Date.now;
+      try {
+        for (const [antwort, zeitVerbraucht] of [["gekürzt", false], ["vollständig", true]]) {
+          antwort503 = antwort;
+          const frist = now() + 60_000;
+          nachAntwort = () => { if (zeitVerbraucht) Date.now = () => frist; };
+          const vorher = requests;
+          await assert.rejects(ai.generateLageBriefing(quellen, profil,
+            { politicianId: profil.id, narrativFristMs: frist }),
+          { code: "LAGE_AI_FAILURE", grund: zeitVerbraucht ? "ai-provider-http-503" : "ai-provider-unavailable" });
+          assert.equal(requests, vorher + 1, "Kein Retry bei gekürzter Antwort oder abgelaufener Frist");
+          assert.equal(f.read()[B.KEY].calls[sentTickets.at(-1)].status, "ungeklaert");
+          Date.now = now;
+        }
+      } finally { Date.now = now; }
     } finally {
       https.request = old.request; storage.mutateAuthStore = old.mutate; storage.listFullProfiles = old.profiles;
       storage.reserveLlmCall = old.reserve; storage.recordLlmUsage = old.record; control.steuerungAktiv = old.control;

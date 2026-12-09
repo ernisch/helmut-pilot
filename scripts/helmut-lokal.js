@@ -258,6 +258,7 @@ function pruefstandEnv(z, laufDir, ki = {}, checkout = w.ROOT) {
     HELMUT_LOKAL_KI_PROTOKOLL: path.join(laufDir, "ki-protokoll.json"),
     ...(ki.fehler ? { HELMUT_LOKAL_KI_FEHLER: ki.fehler } : {}),
     ...(ki.tageslimit ? { HELMUT_LOKAL_KI_TAGESLIMIT_USD: String(ki.tageslimit) } : {}),
+    ...(ki.erwartung ? { HELMUT_LOKAL_KI_ERWARTUNG: ki.erwartung } : {}),
     ...(ki.stoerung ? { HELMUT_LOKAL_STOERUNG: ki.stoerung } : {})
   };
 }
@@ -267,7 +268,8 @@ async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
   if (process.platform !== "darwin") throw new Error("Dieser Befehl ist der Mac-Weg; unter Linux gilt der Docker-Weg der CI (manuelle-quellenpruefung.yml).");
   if (opt.ki && opt.ki !== "simuliert") throw new Error("Der lokale Prüfstand unterstützt ausschließlich simulierte KI.");
   const kiModi = require("./lokal-umgebung/ki-modi");
-  const ki = { fehler: opt.kiFehler, tageslimit: opt.kiTageslimit, stoerung: opt.stoerung, speicherMb: opt.speicherMb };
+  const ki = { fehler: opt.kiFehler, tageslimit: opt.kiTageslimit, erwartung: opt.kiErwartung,
+    stoerung: opt.stoerung, speicherMb: opt.speicherMb };
   if (ki.speicherMb !== undefined && !(Number(ki.speicherMb) >= 64 && Number(ki.speicherMb) <= 16384)) throw new Error("--speicher: 64 bis 16384 (MB)");
   require("./lokal-umgebung/stoerungen").parse(ki.stoerung);
   kiModi.parseFehler(ki.fehler); kiModi.parseTageslimit(ki.tageslimit);

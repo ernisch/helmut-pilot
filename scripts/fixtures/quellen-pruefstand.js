@@ -362,7 +362,7 @@ function antworten(uhr, saubererMorgen, stoertag, monat, optionalerStoertag) {
     return { status: 503, body: "Fixture-Ziel fehlt" };
   }
   return { antwort, zaehler, unbekannt, proOriginal, anzahlStoerungen: () => stoerungen,
-    anzahlOptionaleStoerungen: () => optionaleStoerungen };
+    anzahlOptionaleStoerungen: () => optionaleStoerungen, kiNachweis: () => structuredClone(kiModi().protokoll) };
 }
 
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben

@@ -182,5 +182,16 @@ api.setBriefing(briefingMit([
 check("5e Regierung, Parlament und Behoerde ohne Text erscheinen nicht",
   api.sichtbar().length === 0, JSON.stringify(api.sichtbar().map(v => v.id)));
 
+const teil = briefingMit([karte(21, "Belastbarer Sachstand zur Beratung.")]);
+teil.lageBriefing.pendingNarrative = true;
+teil.paketStatus = { zustand: "teilweise", vollstaendig: false, fehler: ["lage-text-fehlt"] };
+api.setBriefing(teil);
+const teilHtml = api.render();
+check("Quittierte Teilfassung nennt die fehlende Lageeinordnung und behält belegte Karten",
+  teilHtml.includes("Die geprüfte Lageeinordnung ist noch nicht verfügbar.") && teilHtml.includes("Titel 21"));
+api.setBriefing({ ...teil, paketStatus: undefined });
+check("Normales Laden ohne Teilpaket meldet keine bestätigte Lagelücke",
+  !api.render().includes("Die geprüfte Lageeinordnung ist noch nicht verfügbar."));
+
 console.log(`\nERGEBNIS: ${pass} PASS / ${fail} FAIL`);
 if (fail) process.exitCode = 1;
