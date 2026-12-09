@@ -1,17 +1,7 @@
 "use strict";
 
-// KI-Betriebsmodi der lokalen Testumgebung.
-//
-// Beide Modi laufen durch DENSELBEN Produktionscode (lib/helmut/ai.js, Prompts, Schemas, Modellparameter,
-// Antwortpruefung, Fehlerbehandlung, Kostenvertrag/-buch). Der Unterschied liegt ausschliesslich
-// hinter dem HTTP-Aufruf — an der Stelle, an der in Production der Azure-Dienst antwortet:
-//
-//   simuliert (Standard)  Der Pruefstand-Fixture liefert vertragskonforme Antworten (kein Netz, 0 USD).
-//   azure                 Ein lokales Gateway (ki-gateway.js, AUSSERHALB der Netzsperre) leitet die
-//                         Anfrage an eine getrennte Azure-Test-Ressource weiter. Nur mit ausdruecklicher
-//                         Aktivierung (siehe pruefeAzureAktivierung).
-//
-// Fehlerinjektion (beide Modi): HELMUT_LOKAL_KI_FEHLER="art[:anzahl[:ab]],…" — die `anzahl` Modellaufrufe
+// Synthetische Modellantworten und Fehler auf der HTTP-Ebene.
+// Fehlerinjektion: HELMUT_LOKAL_KI_FEHLER="art[:anzahl[:ab]],…" — die `anzahl` Modellaufrufe
 // ab dem `ab`-ten Aufruf (Standard 1, absolut gezaehlt) werden gezielt gestoert. Arten:
 //   timeout        Anbieter antwortet nicht; der Produktcode bricht nach seinem echten Timeout ab
 //   fehlformat     200, aber abgeschnittenes/ungueltiges JSON im Antworttext
@@ -41,29 +31,6 @@ function parseTageslimit(wert) {
   return n;
 }
 
-// Azure-Aktivierung: ausdruecklich, getrennter Testzugang, nie die Production-Kennungen der Sitzung.
-function pruefeAzureAktivierung(env, { bestaetigt }) {
-  const fehler = [];
-  if (!bestaetigt) fehler.push("Echte KI nur mit ausdruecklicher Bestaetigung (--ki-ja).");
-  const ep = env.HELMUT_LOKAL_AZURE_TEST_ENDPOINT, key = env.HELMUT_LOKAL_AZURE_TEST_KEY;
-  if (!ep || !key) fehler.push("HELMUT_LOKAL_AZURE_TEST_ENDPOINT und HELMUT_LOKAL_AZURE_TEST_KEY (getrennte Test-Ressource) muessen gesetzt sein.");
-  let host = null;
-  if (ep) {
-    try {
-      const u = new URL(ep);
-      host = u.hostname;
-      if (u.protocol !== "https:") fehler.push("Der Testendpunkt muss https sein.");
-      if (!/\.(openai\.azure\.com|cognitiveservices\.azure\.com)$/.test(u.hostname)) fehler.push("Der Testendpunkt muss eine Azure-OpenAI-Adresse sein.");
-      if (u.username || u.password || u.search) fehler.push("Der Testendpunkt darf keine Zugangsdaten/Parameter enthalten.");
-    } catch { fehler.push("Der Testendpunkt ist keine gueltige Adresse."); }
-  }
-  if (ep && env.AZURE_OPENAI_ENDPOINT && String(env.AZURE_OPENAI_ENDPOINT).replace(/\/+$/, "") === String(ep).replace(/\/+$/, ""))
-    fehler.push("Der Testendpunkt ist identisch mit AZURE_OPENAI_ENDPOINT der Sitzung — das waere kein getrennter Zugang.");
-  if (key && env.AZURE_OPENAI_KEY && env.AZURE_OPENAI_KEY === key)
-    fehler.push("Der Testschluessel ist identisch mit AZURE_OPENAI_KEY der Sitzung — das waere kein getrennter Zugang.");
-  return { ok: fehler.length === 0, fehler, host };
-}
-
 // Entscheidungslogik fuer Aufruf Nr. n (1-basiert). Rein, damit testbar.
 function waehleFehler(fehlerListe, nr) {
   for (const f of fehlerListe) if (nr >= f.ab && nr <= f.ab + f.anzahl - 1) return f.art;
@@ -72,11 +39,9 @@ function waehleFehler(fehlerListe, nr) {
 
 function erzeugeKi(env = process.env) {
   const fehler = parseFehler(env.HELMUT_LOKAL_KI_FEHLER);
-  const modus = env.HELMUT_LOKAL_KI_MODUS === "azure" ? "azure" : "simuliert";
-  const protokoll = { modus, anfragen: 0, injiziert: {}, weitergeleitet: 0, tokens: { eingabe: 0, ausgabe: 0 } };
+  const protokoll = { modus: "simuliert", anfragen: 0, injiziert: {} };
   return {
-    modus, fehler, protokoll,
-    gateway: env.HELMUT_LOKAL_KI_GATEWAY || null,
+    protokoll,
     naechste() {
       protokoll.anfragen++;
       const art = waehleFehler(fehler, protokoll.anfragen);
@@ -110,4 +75,4 @@ function fehlerAntwort(art) {
   }
 }
 
-module.exports = { ARTEN, parseFehler, parseTageslimit, pruefeAzureAktivierung, waehleFehler, erzeugeKi, fehlerAntwort };
+module.exports = { ARTEN, parseFehler, parseTageslimit, waehleFehler, erzeugeKi, fehlerAntwort };

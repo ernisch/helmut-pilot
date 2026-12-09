@@ -31,7 +31,7 @@ const SZENARIEN = Object.freeze([
     tests: ["artikel-versionskonflikt-test.js", "cron-abdeckung-test.js", "quellen-inhaltsversorgung-anschluss-test.js"] },
   { id: "morgenabbruch-0710-20261206", titel: "07:10-Abbruch, fehlendes 07:20-Fenster, unvollstaendiges Tagespaket", ursprung: "vorfall",
     beleg: "docs/betrieb/morgenversorgung-abbruch-20261206.md", art: "tests", tests: ["quellen-automatik-test.js"] },
-  { id: "artikel-dubletten-20261205", status: "suite-veraltet", // verarbeitungskern-rohbestand-test.js seit #1525 (06.12.) rot, nicht in CI; Test veraltet bzw. doppelter analyse-Eintrag ungeklaert
+  { id: "artikel-dubletten-20261205", status: "suite-veraltet", // verarbeitungskern-rohbestand-test.js seit #1525 (06.12.) rot, nicht in CI; Test erwartet nur einen Abschluss-Read; doppelter Beleg ohne zweiten Queuejob reproduziert
     titel: "Artikelversorgung: drei Dublettenklassen", ursprung: "vorfall",
     beleg: "docs/betrieb/artikelversorgung-dubletten-20261205.md", art: "tests",
     tests: ["artikel-versionskonflikt-test.js", "verarbeitungskern-rohbestand-test.js"] },

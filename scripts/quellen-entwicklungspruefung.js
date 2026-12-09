@@ -104,11 +104,7 @@ function start(args) {
     const result = spawnSync(process.execPath, [path.join(__dirname, auswahl[quelle]), pruefvariante], {
       // Reale Runnerzeit für PostgreSQL und beide synthetischen Tage. Die
       // Uhr, Cron-Zeitfenster und Abnahmefristen im Szenario sind separat.
-      // Nur die lokale Mac-Umgebung (HELMUT_LOKAL_PLATTFORM=mac, langsamer als der Runner) darf die
-      // Grenze verlaengern; in der CI bleibt es bei 24 Minuten.
-      stdio: "inherit", killSignal: "SIGKILL",
-      timeout: (process.env.HELMUT_LOKAL_PLATTFORM === "mac" && Number(process.env.HELMUT_LOKAL_ZEITGRENZE_MIN) >= 24
-        ? Math.min(Number(process.env.HELMUT_LOKAL_ZEITGRENZE_MIN), 240) : 24) * 60000
+      stdio: "inherit", killSignal: "SIGKILL", timeout: 24 * 60000
     });
     if (result.signal) console.error(`quellen-entwicklungspruefung: Zeitgrenze erreicht, Pruefstand beendet (${result.signal}) — kein Produktbefund`);
     return result.status === 0 ? 0 : 1;

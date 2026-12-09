@@ -271,13 +271,11 @@ function antworten(uhr, saubererMorgen, stoertag, monat, optionalerStoertag) {
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? 2000 : 1000));
     if (url.origin === AZURE && url.pathname === "/openai/v1/responses" && methode === "POST") {
-      // Lokale KI-Betriebsmodi (scripts/lokal-umgebung/ki-modi.js): gezielte Fehlerinjektion und
-      // optional Weiterleitung an das Azure-Testgateway. Ohne Konfiguration unveraendert simuliert.
+      // Genau den vorgesehenen Aufruf am synthetischen HTTP-Endpunkt stören.
       const ki = kiModi();
       const fehlerArt = ki.naechste();
       if (fehlerArt === "timeout") return { haengen: true };
       if (fehlerArt) return require("../lokal-umgebung/ki-modi").fehlerAntwort(fehlerArt);
-      if (ki.modus === "azure" && ki.gateway) { ki.protokoll.weitergeleitet++; ki.sichere(); return { weiterleiten: ki.gateway }; }
       const schema = modellAnfrage?.text?.format?.schema;
       const text = JSON.stringify(modellAntwort(schema, modellAnfrage?.input));
       return { type: "application/json", body: JSON.stringify({
@@ -383,18 +381,6 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
       try {
         const r = fixtures.antwort(new URL(req.headers["x-helmut-fixture-ziel"]), req.method, daten ? JSON.parse(daten) : null);
         if (r.haengen) return; // Anbieter antwortet nicht: der Produktcode bricht nach seinem echten Timeout ab
-        if (r.weiterleiten) {
-          const gw = new URL(r.weiterleiten);
-          const up = http.request({ host: gw.hostname, port: gw.port, method: "POST", path: "/", headers: {
-            "content-type": "application/json", "x-helmut-fixture-ziel": req.headers["x-helmut-fixture-ziel"],
-            "content-length": Buffer.byteLength(daten) } }, antwortUp => {
-            res.writeHead(antwortUp.statusCode, antwortUp.headers);
-            antwortUp.pipe(res);
-          });
-          up.on("error", () => res.destroy());
-          up.end(daten);
-          return;
-        }
         res.writeHead(r.status || 200, { "content-type": r.type || "text/html; charset=utf-8", ...r.headers,
           ...(r.unterbrechen ? { "content-length": Buffer.byteLength(r.body) + 300 } : {}) });
         if (r.unterbrechen) res.write(r.body, () => res.destroy());

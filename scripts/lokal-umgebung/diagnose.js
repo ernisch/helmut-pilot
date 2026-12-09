@@ -24,16 +24,18 @@ function klassifiziere(text) {
   return { art: "produkt", hinweis: "Kein Umgebungsmuster erkannt: wahrscheinlich ein Verhaltensfehler im Produktcode oder im Szenario-Vertrag." };
 }
 
-function diagnose({ bericht, konsole = "", exitCode = null, ki = null, stoerungen = null }) {
+function diagnose({ bericht, konsole = "", exitCode = null, echtMs = null, ki = null, stoerungen = null }) {
   const pruefungen = Array.isArray(bericht?.pruefungen) ? bericht.pruefungen : [];
   const fehl = pruefungen.filter(p => /fehlgeschlagen|offen|abgewiesen/i.test(p.status) && p.art !== "simulation");
   const erstfehler = fehl[0] || null;
-  const ergebnis = bericht?.ergebnis || (exitCode === 0 ? "bestanden" : exitCode == null ? "unbekannt" : "fehlgeschlagen");
+  const ergebnis = exitCode === 0 ? bericht?.ergebnis || "unbekannt"
+    : exitCode == null ? "unbekannt" : "fehlgeschlagen";
   const grundtext = [erstfehler?.beleg, erstfehler?.name, konsole.split("\n").filter(z => /Error|ERROR|assert|Assertion/.test(z)).slice(0, 3).join("\n")].filter(Boolean).join("\n");
   const kl = ergebnis === "bestanden" ? null : klassifiziere(grundtext || konsole.slice(-2000));
   const tage = Array.isArray(bericht?.tage) ? bericht.tage : [];
   return {
-    ergebnis, exitCode,
+    ergebnis, exitCode, echtMs,
+    virtuelleLeerlaufzeitMs: bericht?.konfiguration?.lokaleZeitmessung?.virtuellerLeerlaufMs ?? null,
     geprueft: pruefungen.filter(p => /geprueft|bestanden/i.test(p.status)).length,
     auffaellig: fehl.length, gesamt: pruefungen.length,
     erstfehler: erstfehler ? { name: erstfehler.name, status: erstfehler.status, beleg: erstfehler.beleg } : null,
@@ -50,6 +52,7 @@ function alsText(d, { variante, laufDir } = {}) {
   const z = [];
   z.push(`# HELMUT lokaler Lauf${variante ? " · " + variante : ""}`, "");
   z.push(`**Ergebnis: ${d.ergebnis.toUpperCase()}** — ${d.geprueft} von ${d.gesamt} Einzelpruefungen belegt, ${d.auffaellig} auffaellig.`);
+  if (d.echtMs != null) z.push(`Reale Prüfdauer: ${(d.echtMs / 1000).toFixed(1)} s · virtueller Worker-Leerlauf: ${d.virtuelleLeerlaufzeitMs == null ? "unbekannt" : (d.virtuelleLeerlaufzeitMs / 1000).toFixed(1) + " s"}.`);
   if (d.erstfehler) {
     z.push("", "## Erstfehler", `- Pruefung: ${d.erstfehler.name} (${d.erstfehler.status})`, ...(d.erstfehler.beleg ? [`- Beleg: ${d.erstfehler.beleg}`] : []));
   }

@@ -42,23 +42,11 @@ t("Tageslimit nur in (0,1] USD", () => {
   assert.throws(() => ki.parseTageslimit("5"), /\(0, 1\]/);
   assert.throws(() => ki.parseTageslimit("0"), /\(0, 1\]/);
 });
-t("Echte KI: ohne Bestaetigung, ohne Testzugang oder mit Production-Kennung gesperrt", () => {
-  const gut = { HELMUT_LOKAL_AZURE_TEST_ENDPOINT: "https://helmut-test.openai.azure.com", HELMUT_LOKAL_AZURE_TEST_KEY: "testschluessel" };
-  assert.equal(ki.pruefeAzureAktivierung(gut, { bestaetigt: true }).ok, true);
-  assert.equal(ki.pruefeAzureAktivierung(gut, { bestaetigt: false }).ok, false);
-  assert.equal(ki.pruefeAzureAktivierung({}, { bestaetigt: true }).ok, false);
-  assert.equal(ki.pruefeAzureAktivierung({ ...gut, HELMUT_LOKAL_AZURE_TEST_ENDPOINT: "http://helmut-test.openai.azure.com" }, { bestaetigt: true }).ok, false);
-  assert.equal(ki.pruefeAzureAktivierung({ ...gut, HELMUT_LOKAL_AZURE_TEST_ENDPOINT: "https://evil.example.com" }, { bestaetigt: true }).ok, false);
-  assert.equal(ki.pruefeAzureAktivierung({ ...gut, HELMUT_LOKAL_AZURE_TEST_ENDPOINT: "https://u:p@helmut-test.openai.azure.com" }, { bestaetigt: true }).ok, false);
-  assert.equal(ki.pruefeAzureAktivierung({ ...gut, AZURE_OPENAI_ENDPOINT: "https://helmut-test.openai.azure.com/" }, { bestaetigt: true }).ok, false, "gleicher Endpunkt wie Sitzung");
-  assert.equal(ki.pruefeAzureAktivierung({ ...gut, AZURE_OPENAI_KEY: "testschluessel" }, { bestaetigt: true }).ok, false, "gleicher Schluessel wie Sitzung");
-});
-t("Der Lauf-Prozess erhaelt nie einen Schluessel, nur Schalter", () => {
-  const env = pruefstandEnv({ port: 1 }, "/tmp/x", { modus: "azure", gateway: "http://127.0.0.1:9", fehler: "timeout:1" });
-  assert.equal(env.HELMUT_LOKAL_KI_MODUS, "azure");
-  for (const k of Object.keys(env)) assert(!/KEY|TOKEN|SECRET|SERVICE_ROLE|SUPABASE_URL|AZURE_OPENAI/i.test(k), "verbotene Variable " + k);
+t("Nur simulierte KI, Offline-Suiten benötigen keine Datenbank", () => {
+  const env = pruefstandEnv(null, "/tmp/x", { fehler: "timeout:1" });
+  assert.equal(ki.erzeugeKi({ HELMUT_LOKAL_KI_MODUS: "azure" }).protokoll.modus, "simuliert");
+  for (const k of Object.keys(env)) assert(!/KEY|TOKEN|SECRET|PASSWORD|SUPABASE_URL|TEST_PG|AZURE_OPENAI/i.test(k), "verbotene Variable " + k);
   assert.equal(env.HELMUT_LOKAL_PLATTFORM, "mac");
-  assert.equal(env.HELMUT_TEST_PG_HOST, "127.0.0.1");
 });
 t("Stoerungsplan wird streng geparst", () => {
   assert.deepEqual(st.parse("db-ausfall@03:00+4,neustart@03:15"), [{ art: "db-ausfall", ab: "03:00", slots: 4 }, { art: "neustart", ab: "03:15", slots: 0 }]);
@@ -104,24 +92,15 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
 });
 
 (async () => {
-  // Gateway: leitet nur den einen Pfad an den einen Endpunkt weiter, haelt den Schluessel, begrenzt Aufrufe.
-  const http = require("node:http");
-  const { starteGateway } = require("./lokal-umgebung/ki-gateway");
-  const gesehen = [];
-  const oben = http.createServer((q, r) => { let b = ""; q.on("data", c => b += c); q.on("end", () => { gesehen.push({ pfad: q.url, key: q.headers["api-key"], auth: q.headers.authorization }); r.setHeader("content-type", "application/json"); r.end(JSON.stringify({ usage: { input_tokens: 7, output_tokens: 3 } })); }); });
-  await new Promise(r => oben.listen(0, "127.0.0.1", r));
-  const gw = await starteGateway({ endpoint: `http://127.0.0.1:${oben.address().port}`, key: "echter-testschluessel", maxAufrufe: 2, upstream: http });
-  const post = (pfad, extra = {}) => fetch(gw.url, { method: "POST", headers: { "x-helmut-fixture-ziel": "https://helmut-fixture.openai.azure.com" + pfad, "api-key": "platzhalter", ...extra }, body: "{}" });
-  assert.equal((await post("/openai/v1/responses")).status, 200);
-  assert.equal(gesehen[0].key, "echter-testschluessel", "Gateway setzt den Testschluessel selbst");
-  assert.equal(gesehen[0].auth, undefined);
-  assert.equal((await post("/openai/v1/files")).status, 404, "anderer Pfad wird nicht weitergeleitet");
-  assert.equal((await post("/openai/v1/responses")).status, 200);
-  assert.equal((await post("/openai/v1/responses")).status, 429, "Obergrenze der Aufrufe");
-  assert.equal(gw.stand.aufrufe, 2);
-  assert.deepEqual(gw.stand.tokens, { eingabe: 14, ausgabe: 6 });
-  assert.equal(gesehen.length, 2);
-  await gw.stoppe(); oben.close();
-  n++; console.log("PASS KI-Gateway: ein Pfad, eigener Schluessel, harte Obergrenze");
-  console.log(`\n${n} Pruefungen bestanden`);
-})().catch(e => { console.error(e); process.exit(1); });
+  const { virtuellerLeerlauf } = require("./lokal-umgebung/virtueller-leerlauf");
+  let jetzt = 1000;
+  const messung = { leerlaufAnzahl: 0, virtuellerLeerlaufMs: 0 };
+  const schlafe = virtuellerLeerlauf({ now: () => jetzt, setze: zeit => { jetzt = zeit; } }, messung);
+  await Promise.all([schlafe(20_000), schlafe(20_000)]);
+  assert.equal(jetzt, 21_000);
+  await schlafe(20_000);
+  assert.equal(jetzt, 41_000);
+  assert.deepEqual(messung, { leerlaufAnzahl: 3, virtuellerLeerlaufMs: 40_000 });
+  console.log("PASS Virtueller Worker-Leerlauf vereinigt parallele Warteintervalle");
+  console.log(`\n${n + 1} Pruefungen bestanden`);
+})().catch(error => { console.error(error); process.exitCode = 1; });

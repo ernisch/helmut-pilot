@@ -14,13 +14,15 @@
 
 const { spawn, spawnSync, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
+const { randomBytes } = require("node:crypto");
 const net = require("node:net");
 const path = require("node:path");
 const w = require("./lokal-umgebung/werkzeuge");
 const { diagnose, alsText } = require("./lokal-umgebung/diagnose");
 
-const RUN = path.join(w.BASIS, "run");
+const RUN = path.join(w.BASIS, "run-scram");
 const PG_DIR = path.join(RUN, "pg");
+const PG_PASS = path.join(RUN, "pg-testpasswort");
 const UHR = path.join(RUN, "uhr", "zeit");
 const STATE = path.join(RUN, "umgebung.json");
 const BERICHTE = path.join(w.BASIS, "berichte");
@@ -47,44 +49,25 @@ function pgEnv(extra = {}) {
 }
 function psql(port, sql, db = "postgres") {
   return execFileSync(w.pfade.psql, ["-X", "-q", "-w", "-h", "127.0.0.1", "-p", String(port), "-U", "postgres", "-d", db, "-tA", "-v", "ON_ERROR_STOP=1", "-c", sql],
-    { env: pgEnv({ PGCONNECT_TIMEOUT: "3" }), encoding: "utf8", timeout: 20000, stdio: ["ignore", "pipe", "pipe"] }).trim();
+    { env: pgEnv({ PGCONNECT_TIMEOUT: "3", PGPASSWORD: fs.readFileSync(PG_PASS, "utf8").trim() }), encoding: "utf8", timeout: 20000, stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 const warte = ms => new Promise(r => setTimeout(r, ms));
 
 function zustand() {
   const s = lies(STATE);
-  if (!s) return { laeuft: false };
-  return { ...s, laeuft: lebt(s.pid) };
+  let datei;
+  try { datei = fs.readFileSync(path.join(PG_DIR, "postmaster.pid"), "utf8").split("\n"); }
+  catch (error) { if (error.code !== "ENOENT") throw error; }
+  const pid = Number(datei?.[0]);
+  if (!Number.isSafeInteger(pid) || pid < 2 || !lebt(pid)) return { laeuft: false };
+  if (s?.pid !== pid || datei[1] !== PG_DIR || !Number.isSafeInteger(s?.port) || datei[3] !== String(s.port))
+    throw new Error("Lokale PostgreSQL-Instanz ist aktiv, aber ihre Identität ist unbestätigt");
+  return { ...s, laeuft: true };
 }
 
-async function start() {
-  const t = w.status();
-  if (!t.vollstaendig) throw new Error("Werkzeuge fehlen. Zuerst: node scripts/helmut-lokal.js werkzeuge");
-  const z = zustand();
-  if (z.laeuft) { log(`Datenbank laeuft bereits (Port ${z.port}).`); return z; }
-  fs.mkdirSync(RUN, { recursive: true });
-  if (!fs.existsSync(path.join(PG_DIR, "PG_VERSION"))) {
-    log("Initialisiere Datenbankcluster …");
-    execFileSync(w.pfade.initdb, ["-D", PG_DIR, "-U", "postgres", "-A", "trust", "-E", "UTF8", "--locale=C"], { env: pgEnv(), stdio: "ignore" });
-  }
-  schreibeUhr("2026-01-01 00:00:00");
-  const port = await freierPort();
-  // Gleiche Eckwerte wie Production/Linux-Pruefstand: 60 Verbindungen, 3 reserviert, UTC.
-  const args = ["-D", PG_DIR, "-p", String(port), "-k", RUN, "-c", "listen_addresses=127.0.0.1", "-c", "timezone=UTC",
-    "-c", "max_connections=60", "-c", "superuser_reserved_connections=3", "-c", "fsync=off", "-c", "full_page_writes=off"];
-  // Direkter Start OHNE /bin/sh/pg_ctl/nohup: SIP-geschuetzte Programme streichen DYLD_*-Variablen
-  // und damit die Datenbankuhr.
-  const log_ = fs.openSync(path.join(RUN, "postgres.log"), "a");
-  const kind = spawn(w.pfade.postgres, args, { detached: true, stdio: ["ignore", log_, log_], env: {
-    ...pgEnv(), DYLD_INSERT_LIBRARIES: w.pfade.faketime, DYLD_FORCE_FLAT_NAMESPACE: "1",
-    FAKETIME_TIMESTAMP_FILE: UHR, FAKETIME_NO_CACHE: "1", FAKETIME_DONT_FAKE_MONOTONIC: "1" } });
-  kind.unref();
-  fs.writeFileSync(STATE, JSON.stringify({ pid: kind.pid, port, gestartet: new Date().toISOString() }));
-  for (let i = 0; i < 60; i++) {
-    try { psql(port, "select 1"); break; } catch { await warte(500); }
-    if (!lebt(kind.pid)) throw new Error("PostgreSQL ist beendet: siehe " + path.join(RUN, "postgres.log"));
-  }
+function pruefeDatenbank(port) {
   // Uhr-Selbsttest wie im Linux-Pruefstand (1.1.2026 = 1767225600, danach 2.1.2026).
+  schreibeUhr("2026-01-01 00:00:00");
   if (psql(port, "select extract(epoch from now())::bigint") !== "1767225600") throw new Error("Datenbankuhr nicht kontrollierbar (libfaketime greift nicht)");
   schreibeUhr("2026-01-02 00:00:00");
   if (psql(port, "select extract(epoch from now())::bigint") !== "1767312000") throw new Error("Datenbankuhr folgt der Uhrdatei nicht");
@@ -92,15 +75,70 @@ async function start() {
   const ist = psql(port, "show server_version") + "/" + psql(port, "show max_connections") + "/" + psql(port, "show superuser_reserved_connections");
   if (ist !== "17.6/60/3") throw new Error("Unerwartete Datenbankeckwerte: " + ist);
   log(`Datenbank bereit: PostgreSQL 17.6, 127.0.0.1:${port}, Uhr kontrollierbar.`);
+}
+
+async function start() {
+  const t = w.status();
+  if (!t.vollstaendig) throw new Error("Werkzeuge fehlen. Zuerst: node scripts/helmut-lokal.js werkzeuge");
+  const z = zustand();
+  if (z.laeuft) {
+    if (psql(z.port, "show data_directory") !== PG_DIR) throw new Error("Lokale Datenbankbindung stimmt nicht");
+    pruefeDatenbank(z.port);
+    return z;
+  }
+  fs.mkdirSync(RUN, { recursive: true, mode: 0o700 });
+  if (!fs.existsSync(path.join(PG_DIR, "PG_VERSION"))) {
+    log("Initialisiere Datenbankcluster …");
+    fs.writeFileSync(PG_PASS, randomBytes(32).toString("hex") + "\n", { mode: 0o600 });
+    execFileSync(w.pfade.initdb, ["-D", PG_DIR, "-U", "postgres", "-A", "scram-sha-256", "--pwfile=" + PG_PASS,
+      "-E", "UTF8", "--locale=C"], { env: pgEnv(), stdio: "ignore" });
+  }
+  schreibeUhr("2026-01-01 00:00:00");
+  const port = await freierPort();
+  // Gleiche Eckwerte wie Production/Linux-Pruefstand: 60 Verbindungen, 3 reserviert, UTC.
+  const args = ["-D", PG_DIR, "-p", String(port), "-c", "unix_socket_directories=", "-c", "listen_addresses=127.0.0.1", "-c", "timezone=UTC",
+    "-c", "max_connections=60", "-c", "superuser_reserved_connections=3", "-c", "fsync=off", "-c", "full_page_writes=off"];
+  // SIP entfernt DYLD_* beim Start von sandbox-exec. Erst der eingeschlossene
+  // Node-Prozess setzt libfaketime für seinen ebenfalls eingeschlossenen PostgreSQL-Prozess.
+  const postgresEnv = pgEnv({ HOME: RUN, DYLD_INSERT_LIBRARIES: w.pfade.faketime, DYLD_FORCE_FLAT_NAMESPACE: "1",
+    FAKETIME_TIMESTAMP_FILE: UHR, FAKETIME_NO_CACHE: "1", FAKETIME_DONT_FAKE_MONOTONIC: "1" });
+  const starter = `
+    const { spawn } = require("node:child_process");
+    const { openSync } = require("node:fs");
+    const { pruefeOsNetzsperre } = require(${JSON.stringify(path.join(__dirname, "lokal-umgebung/os-netzsperre"))});
+    const netz = pruefeOsNetzsperre();
+    if (!netz.ok) throw new Error("Betriebssystem-Netzsperre nicht belegt: " + netz.grund);
+    const log = openSync(${JSON.stringify(path.join(RUN, "postgres.log"))}, "a", 0o600);
+    const child = spawn(${JSON.stringify(w.pfade.postgres)}, ${JSON.stringify(args)}, {
+      env: ${JSON.stringify(postgresEnv)}, detached: true, stdio: ["ignore", log, log]
+    });
+    child.once("spawn", () => { console.log(child.pid); child.unref(); });
+  `;
+  const result = spawnSync("/usr/bin/sandbox-exec", ["-f", SPERRE, process.execPath, "-e", starter],
+    { env: pgEnv({ HOME: RUN }), encoding: "utf8", timeout: 10000 });
+  const pid = Number(result.stdout?.trim());
+  if (result.status !== 0 || !Number.isSafeInteger(pid) || pid < 2)
+    throw new Error("Geschützter PostgreSQL-Start fehlgeschlagen: " + (result.stderr?.trim().slice(-800) || result.error?.code || result.signal));
+  fs.writeFileSync(STATE, JSON.stringify({ pid, port, gestartet: new Date().toISOString() }), { mode: 0o600 });
+  let verbunden = false;
+  for (let i = 0; i < 60; i++) {
+    try { verbunden = psql(port, "show data_directory") === PG_DIR; } catch { /* Startphase */ }
+    if (verbunden) break;
+    if (!lebt(pid)) throw new Error("PostgreSQL ist beendet: siehe " + path.join(RUN, "postgres.log"));
+    await warte(500);
+  }
+  if (!verbunden) throw new Error("Vorflug ohne bestätigte lokale PostgreSQL-Bindung");
+  pruefeDatenbank(port);
   return zustand();
 }
 
 async function stop() {
   const z = zustand();
   if (z.laeuft) {
-    process.kill(z.pid, "SIGTERM");
-    for (let i = 0; i < 40 && lebt(z.pid); i++) await warte(250);
-    if (lebt(z.pid)) process.kill(z.pid, "SIGKILL");
+    if (psql(z.port, "show data_directory") !== PG_DIR) throw new Error("Lokale Datenbankbindung stimmt nicht");
+    process.kill(z.pid, "SIGINT");
+    for (let i = 0; i < 40 && zustand().laeuft; i++) await warte(250);
+    if (zustand().laeuft) throw new Error("Lokaler PostgreSQL-Prozess hat das Stoppsignal noch nicht bestätigt");
     log("Datenbank gestoppt.");
   }
   fs.rmSync(STATE, { force: true });
@@ -116,7 +154,8 @@ function git(...a) { return spawnSync("git", a, { cwd: w.ROOT, encoding: "utf8" 
 
 function sync({ abrufen = false } = {}) {
   // Rein lesend bzw. nur `git fetch`; kein Checkout, Reset oder Merge (AGENTS.md: Arbeitsablauf).
-  if (abrufen) { const f = git("fetch", "origin"); if (f.status !== 0) log("git fetch fehlgeschlagen — Vergleich nutzt den alten Stand von origin/main."); }
+  if (abrufen && git("fetch", "origin").status !== 0)
+    throw new Error("git fetch fehlgeschlagen — aktueller GitHub-Stand unbekannt.");
   const head = git("rev-parse", "HEAD").stdout.trim();
   const main = git("rev-parse", "origin/main").stdout.trim();
   const branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.trim();
@@ -127,50 +166,58 @@ function sync({ abrufen = false } = {}) {
     aktuell: Number(abstand[0]) === 0, migrationenGegenMain: migrationen.length };
 }
 
-const CHECKOUT = path.join(w.BASIS, "checkout");
-
-// Eigener, privater Worktree fuer den Lauf. Gruende:
-//  * Der Pruefstand startet bewusst NICHT in einem Verzeichnis mit .env*-Dateien (Schutzregel,
-//    wird nicht umgangen): im Worktree liegen nur versionierte Dateien, nie Zugangsdateien.
-//  * `ref` bindet den Lauf an einen exakten Commit (origin/main = Gleichstand mit GitHub).
-//  * `arbeitsstand` legt zusaetzlich die lokalen, noch nicht committeten Aenderungen (versionierte
-//    und neue, nicht ignorierte Dateien) darueber — fuer den Fehler-beheben-und-neu-pruefen-Kreislauf.
-// Der Arbeitsbaum des Entwicklers wird dabei nur GELESEN.
-const GEHEIM = /(^|\/)(\.env[^/]*|env\.local[^/]*|[^/]*\.pem|[^/]*\.key|[^/]*secret[^/]*)$/i;
-
-function bereiteCheckoutVor({ ref = "HEAD", arbeitsstand = false }) {
-  const sha = git("rev-parse", "--verify", ref + "^{commit}");
+// Frischer Checkout ohne Schreibzugriff auf die Git-Metadaten des Entwicklers.
+function bereiteCheckoutVor(checkout, { ref = "HEAD", arbeitsstand = false }) {
+  const sha = git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}");
   if (sha.status !== 0) throw new Error("Unbekannte Git-Referenz: " + ref);
   const commit = sha.stdout.trim();
-  if (!fs.existsSync(path.join(CHECKOUT, ".git"))) {
-    fs.rmSync(CHECKOUT, { recursive: true, force: true });
-    const r = git("worktree", "add", "--detach", CHECKOUT, commit);
-    if (r.status !== 0) throw new Error("Worktree nicht anlegbar: " + r.stderr.split("\n")[0]);
-  } else {
-    // Privater Worktree: nur unser Verzeichnis wird zurueckgesetzt, nie der Arbeitsbaum des Entwicklers.
-    for (const a of [["checkout", "-f", "--detach", commit], ["clean", "-fdq"]]) {
-      const r = spawnSync("git", ["-C", CHECKOUT, ...a], { encoding: "utf8" });
-      if (r.status !== 0) throw new Error("Worktree-Aktualisierung fehlgeschlagen: " + r.stderr.split("\n")[0]);
-    }
+  execFileSync("/usr/bin/git", ["-c", "core.hooksPath=/dev/null", "clone", "--shared", "--no-checkout", "--", w.ROOT, checkout], { stdio: "pipe" });
+  execFileSync("/usr/bin/git", ["-C", checkout, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", commit], { stdio: "pipe" });
+  const nm = path.join(w.ROOT, "node_modules");
+  if (fs.existsSync(nm) && !fs.existsSync(path.join(checkout, "node_modules"))) {
+    fs.symlinkSync(nm, path.join(checkout, "node_modules"));
+    fs.appendFileSync(path.join(checkout, ".git/info/exclude"), "\n/node_modules\n");
   }
-  const nm = path.join(CHECKOUT, "node_modules");
-  if (!fs.existsSync(nm)) fs.symlinkSync(path.join(w.ROOT, "node_modules"), nm);
-  const ueberlagert = [], geloescht = [], uebersprungen = [];
+  const ueberlagert = [], geloescht = [];
   if (arbeitsstand) {
-    const liste = (...a) => git(...a).stdout.split("\0").filter(Boolean);
-    const geaendert = liste("ls-files", "-z", "-m", "-o", "--exclude-standard");
-    const fehlend = liste("ls-files", "-z", "-d");
-    for (const rel of new Set(geaendert)) {
-      if (GEHEIM.test(rel)) { uebersprungen.push(rel); continue; }
+    for (const rel of new Set(git("diff", "--name-only", "--no-renames", "-z", "HEAD").stdout.split("\0").filter(Boolean))) {
+      // Keine unversionierten/ignorierten Dateien, Symlinks oder Zugangsdaten übernehmen.
+      if (/(^|\/)(\.env[^/]*|env\.local[^/]*|[^/]*\.pem|[^/]*\.key|[^/]*secret[^/]*)$/i.test(rel)) continue;
       const von = path.join(w.ROOT, rel);
-      if (!fs.existsSync(von) || !fs.statSync(von).isFile()) continue;
-      fs.mkdirSync(path.dirname(path.join(CHECKOUT, rel)), { recursive: true });
-      fs.copyFileSync(von, path.join(CHECKOUT, rel));
-      ueberlagert.push(rel);
+      const ziel = path.join(checkout, rel);
+      const stat = fs.lstatSync(von, { throwIfNoEntry: false });
+      if (stat?.isFile() && fs.realpathSync(von) === von) {
+        fs.mkdirSync(path.dirname(ziel), { recursive: true });
+        fs.rmSync(ziel, { force: true });
+        fs.copyFileSync(von, ziel);
+        ueberlagert.push(rel);
+      } else if (!stat) {
+        fs.rmSync(ziel, { force: true });
+        geloescht.push(rel);
+      } else {
+        throw new Error("Lokale Überlagerung ist keine reguläre Projektdatei: " + rel);
+      }
     }
-    for (const rel of fehlend) { fs.rmSync(path.join(CHECKOUT, rel), { force: true }); geloescht.push(rel); }
   }
-  return { commit, ref, arbeitsstand, ueberlagert, geloescht, uebersprungenGeheim: uebersprungen };
+  return { commit, ref, arbeitsstand, ueberlagert, geloescht };
+}
+
+async function einzeln(arbeit) {
+  fs.mkdirSync(w.BASIS, { recursive: true, mode: 0o700 });
+  const sperre = path.join(w.BASIS, "aktiv");
+  try { fs.mkdirSync(sperre, { mode: 0o700 }); }
+  catch (error) {
+    if (error.code === "EEXIST") throw new Error("Lokale Umgebung belegt (Sperre: " + sperre + ")");
+    throw error;
+  }
+  let checkout;
+  try {
+    checkout = fs.mkdtempSync(path.join(w.BASIS, "checkout-"));
+    return await arbeit(checkout);
+  } finally {
+    try { if (checkout) fs.rmSync(checkout, { recursive: true, force: true }); }
+    finally { fs.rmdirSync(sperre); }
+  }
 }
 
 // psql-Huelle fuer den Mac: (1) numerische Adresse festlegen (PGHOSTADDR), damit libpq unter der gesperrten
@@ -196,85 +243,65 @@ done
   return WRAPPER_DIR;
 }
 
-function pruefstandEnv(z, laufDir, ki = {}) {
+function pruefstandEnv(z, laufDir, ki = {}, checkout = w.ROOT) {
   // LEERE Umgebung: nichts aus der Sitzung (keine Production-Kennungen, keine Tokens) gelangt in den Lauf.
   return {
-    PATH: `${schreibeWrapper()}:${w.pfade.pgBin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: process.env.HOME, TZ: "UTC",
+    PATH: `${z ? schreibeWrapper() : w.pfade.pgBin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: checkout, TZ: "UTC",
     HELMUT_LOKAL_PLATTFORM: "mac",
-    // Der Mac unter OS-Netzsperre ist langsamer als der Runner: 24-Minuten-Grenze des Pruefstands auf 240 verlaengern.
-    HELMUT_LOKAL_ZEITGRENZE_MIN: "240",
-    // Die lokale Datenbank nutzt Vertrauens-Anmeldung (nur 127.0.0.1); einzelne Suiten verlangen formal
-    // ein Passwort. Platzhalter, nirgends ein echtes Geheimnis.
-    PGPASSWORD: "helmut-lokal-vertrauensanmeldung",
     // Mac-Ausgleich fuer sporadische EPERM der OS-Netzsperre (nur Loopback, gezaehlt, siehe Modul).
     // Optional: --speicher <MB> begrenzt den V8-Heap (Speicherdruck-Probe; Cloud-Speicherlimits sind damit nur angenaehert).
-    NODE_OPTIONS: `--require ${path.join(CHECKOUT, "scripts/lokal-umgebung/eperm-wiederholung.js")}${ki.speicherMb ? ` --max-old-space-size=${ki.speicherMb}` : ""}`,
-    HELMUT_TEST_PG_HOST: "127.0.0.1", HELMUT_TEST_PG_PORT: String(z.port), HELMUT_TEST_PG_USER: "postgres",
-    HELMUT_TEST_POSTGREST_BIN: w.pfade.postgrest, HELMUT_QUELLEN_DB_UHR: UHR,
+    NODE_OPTIONS: `--require ${JSON.stringify(path.join(checkout, "scripts/lokal-umgebung/eperm-wiederholung.js"))}${ki.speicherMb ? ` --max-old-space-size=${ki.speicherMb}` : ""}`,
+    ...(z ? { HELMUT_TEST_PG_HOST: "127.0.0.1", HELMUT_TEST_PG_PORT: String(z.port), HELMUT_TEST_PG_USER: "postgres", PGPASSWORD: fs.readFileSync(PG_PASS, "utf8").trim(),
+      HELMUT_TEST_POSTGREST_BIN: w.pfade.postgrest, HELMUT_QUELLEN_DB_UHR: UHR } : {}),
     HELMUT_QUELLEN_PRUEFBERICHT: path.join(laufDir, "bericht"),
     // KI-Modi (siehe scripts/lokal-umgebung/ki-modi.js): nur diese Schalter, nie ein Schluessel.
-    HELMUT_LOKAL_KI_MODUS: ki.modus || "simuliert",
     HELMUT_LOKAL_KI_PROTOKOLL: path.join(laufDir, "ki-protokoll.json"),
-    ...(ki.gateway ? { HELMUT_LOKAL_KI_GATEWAY: ki.gateway } : {}),
     ...(ki.fehler ? { HELMUT_LOKAL_KI_FEHLER: ki.fehler } : {}),
     ...(ki.tageslimit ? { HELMUT_LOKAL_KI_TAGESLIMIT_USD: String(ki.tageslimit) } : {}),
     ...(ki.stoerung ? { HELMUT_LOKAL_STOERUNG: ki.stoerung } : {})
   };
 }
 
-async function lauf(variante = "sauberer-morgen", opt = {}) {
+async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
   if (!Object.hasOwn(VARIANTEN, variante)) throw new Error("Variante unbekannt: " + Object.keys(VARIANTEN).join(", "));
   if (process.platform !== "darwin") throw new Error("Dieser Befehl ist der Mac-Weg; unter Linux gilt der Docker-Weg der CI (manuelle-quellenpruefung.yml).");
+  if (opt.ki && opt.ki !== "simuliert") throw new Error("Der lokale Prüfstand unterstützt ausschließlich simulierte KI.");
+  const kiModi = require("./lokal-umgebung/ki-modi");
+  const ki = { fehler: opt.kiFehler, tageslimit: opt.kiTageslimit, stoerung: opt.stoerung, speicherMb: opt.speicherMb };
+  if (ki.speicherMb !== undefined && !(Number(ki.speicherMb) >= 64 && Number(ki.speicherMb) <= 16384)) throw new Error("--speicher: 64 bis 16384 (MB)");
+  require("./lokal-umgebung/stoerungen").parse(ki.stoerung);
+  kiModi.parseFehler(ki.fehler); kiModi.parseTageslimit(ki.tageslimit);
+  const co = bereiteCheckoutVor(checkout, opt);
+  if (!fs.existsSync(path.join(checkout, "scripts/lokal-umgebung/os-netzsperre.js")))
+    throw new Error("Gewählter Commit enthält den macOS-Prüfstand noch nicht.");
+  const startMs = performance.now();
   const z = await start();
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const laufDir = path.join(BERICHTE, `${stamp}-${variante}`);
   fs.mkdirSync(laufDir, { recursive: true });
   schreibeUhr("2026-01-01 00:00:00");
   const stand = sync();
-  const co = bereiteCheckoutVor(opt);
   fs.writeFileSync(path.join(laufDir, "stand.json"), JSON.stringify({ ...stand, variante, checkout: co, start: new Date().toISOString() }, null, 2));
   log(`Lauf „${variante}“ auf ${co.ref}@${co.commit.slice(0, 8)}${co.arbeitsstand ? ` + ${co.ueberlagert.length} lokale Dateiaenderungen` : ""} (Entwicklerzweig ${stand.branch}: ${stand.hinterMain} Commits hinter origin/main) …`);
-  // KI-Modus festlegen und pruefen, BEVOR irgendetwas startet.
-  const kiModi = require("./lokal-umgebung/ki-modi");
-  const ki = { modus: opt.ki || "simuliert", fehler: opt.kiFehler, tageslimit: opt.kiTageslimit, stoerung: opt.stoerung, speicherMb: opt.speicherMb };
-  if (ki.speicherMb !== undefined && !(Number(ki.speicherMb) >= 64 && Number(ki.speicherMb) <= 16384)) throw new Error("--speicher: 64 bis 16384 (MB)");
-  if (ki.stoerung) require("./lokal-umgebung/stoerungen"); // Angabe frueh pruefen (wirft bei Fehler)
-  kiModi.parseFehler(ki.fehler); kiModi.parseTageslimit(ki.tageslimit);
-  let gatewayProzess = null;
-  if (ki.modus !== "simuliert" && ki.modus !== "azure") throw new Error("--ki: simuliert | azure");
-  if (ki.modus === "azure") {
-    const akt = kiModi.pruefeAzureAktivierung(process.env, { bestaetigt: !!opt.kiJa });
-    if (!akt.ok) throw new Error("Echte KI nicht freigegeben:\n - " + akt.fehler.join("\n - "));
-    log(`ECHTE KI AKTIV: Azure-Testressource ${akt.host} (getrennter Testzugang, ueber lokales Gateway, max. ${process.env.HELMUT_LOKAL_KI_MAX_AUFRUFE || 40} Aufrufe). Kosten entstehen bis zur Tagesgrenze des Kostenvertrags.`);
-    gatewayProzess = spawn(process.execPath, [path.join(CHECKOUT, "scripts/lokal-umgebung/ki-gateway.js")], {
-      cwd: CHECKOUT, stdio: ["ignore", "pipe", "inherit"],
-      // Nur der Testzugang erreicht das Gateway; sonst nichts aus der Sitzung.
-      env: { PATH: process.env.PATH, HELMUT_LOKAL_AZURE_TEST_ENDPOINT: process.env.HELMUT_LOKAL_AZURE_TEST_ENDPOINT,
-        HELMUT_LOKAL_AZURE_TEST_KEY: process.env.HELMUT_LOKAL_AZURE_TEST_KEY, HELMUT_LOKAL_KI_MAX_AUFRUFE: process.env.HELMUT_LOKAL_KI_MAX_AUFRUFE || "" } });
-    ki.gateway = await new Promise((res, rej) => {
-      gatewayProzess.stdout.once("data", d => { try { res(JSON.parse(String(d)).url); } catch (e) { rej(e); } });
-      gatewayProzess.on("exit", () => rej(new Error("KI-Gateway beendet")));
-    });
-  }
   const konsole = fs.createWriteStream(path.join(laufDir, "konsole.log"));
-  const kind = spawn("sandbox-exec", ["-f", SPERRE, process.execPath, path.join(CHECKOUT, "scripts/lokal.js"), "--", process.execPath,
-    path.join(CHECKOUT, "scripts/quellen-entwicklungspruefung.js"), "produktionsnah", "ohne", variante],
-  { cwd: CHECKOUT, env: pruefstandEnv(z, laufDir, ki), stdio: ["ignore", "pipe", "pipe"] });
-  kind.stdout.on("data", d => { konsole.write(d); process.stdout.write(d); });
-  kind.stderr.on("data", d => { konsole.write(d); process.stderr.write(d); });
-  const code = await new Promise(res => kind.on("exit", c => res(c == null ? 1 : c)));
-  konsole.end();
-  if (gatewayProzess) gatewayProzess.kill("SIGTERM");
+  const kind = spawn("/usr/bin/sandbox-exec", ["-f", SPERRE, process.execPath, path.join(checkout, "scripts/lokal.js"), "--", process.execPath,
+    path.join(checkout, "scripts/quellen-entwicklungspruefung.js"), "produktionsnah", "ohne", variante],
+  { cwd: checkout, env: pruefstandEnv(z, laufDir, ki, checkout), stdio: ["ignore", "pipe", "pipe"] });
+  kind.stdout.pipe(konsole, { end: false });
+  kind.stderr.pipe(konsole, { end: false });
+  kind.on("error", error => konsole.write(error.message + "\n"));
+  const code = await new Promise(res => kind.on("close", c => res(c ?? 1)));
+  await new Promise((resolve, reject) => konsole.on("error", reject).end(resolve));
   const bericht = lies(path.join(laufDir, "bericht.json"));
   const d = diagnose({ bericht, konsole: fs.readFileSync(path.join(laufDir, "konsole.log"), "utf8"), exitCode: code,
-    stoerungen: lies(path.join(laufDir, "bericht.stoerungen.json")),
-    ki: { ...(lies(path.join(laufDir, "ki-protokoll.json")) || { modus: ki.modus, anfragen: 0, injiziert: {} }), fehlerSpec: ki.fehler || null, tageslimit: ki.tageslimit || null } });
+    stoerungen: lies(path.join(laufDir, "bericht.stoerungen.json")), echtMs: Math.round(performance.now() - startMs),
+    ki: { ...(lies(path.join(laufDir, "ki-protokoll.json")) || { modus: "simuliert", anfragen: 0, injiziert: {} }), fehlerSpec: ki.fehler || null, tageslimit: ki.tageslimit || null } });
   const text = alsText(d, { variante, laufDir });
   fs.writeFileSync(path.join(laufDir, "ergebnis.md"), text);
   fs.writeFileSync(path.join(laufDir, "diagnose.json"), JSON.stringify(d, null, 2));
   fs.writeFileSync(path.join(BERICHTE, "letzter"), laufDir);
   process.stdout.write("\n" + text);
-  return code;
+  return code || (d.ergebnis === "bestanden" ? 0 : 1);
 }
 
 const HISTORIE = path.join(BERICHTE, "szenarien.json");
@@ -291,25 +318,29 @@ function merkeErgebnis(id, eintrag) {
 
 // Fehlerszenario einzeln ausfuehren — und nach einer Reparatur gezielt wiederholen (derselbe Befehl).
 // Der Lauf nutzt standardmaessig HEAD + lokale Aenderungen, sieht also die Reparatur sofort.
-async function szenario(id, opt = {}) {
+async function szenario(id, opt = {}, checkout) {
   const { finde } = require("./lokal-umgebung/szenarien");
   const sz = finde(id);
   if (!sz) throw new Error("Szenario unbekannt. Liste: node scripts/helmut-lokal.js szenarien");
   const zeit = new Date().toISOString();
-  let code, details = null;
+  let code, details = null, commit, diagnoseLauf;
   if (sz.art === "pruefstand") {
-    code = await lauf(sz.variante, { ...opt, ...(sz.optionen || {}) });
-    details = { bericht: (letzterBericht() || {}).dir || null };
+    code = await lauf(sz.variante, { ...opt, ...(sz.optionen || {}) }, checkout);
+    const dir = letzterBericht().dir;
+    commit = lies(path.join(dir, "stand.json")).checkout.commit;
+    diagnoseLauf = lies(path.join(dir, "diagnose.json"));
+    details = { bericht: dir };
   } else {
-    const z = await start();
-    const co = bereiteCheckoutVor(opt);
+    const z = sz.datenbank ? await start() : null;
+    const co = bereiteCheckoutVor(checkout, opt);
+    commit = co.commit;
     log(`Szenario „${sz.id}“: ${sz.tests.length} vorhandene Suite(n) auf ${co.commit.slice(0, 8)}${co.arbeitsstand ? ` + ${co.ueberlagert.length} lokale Dateiaenderungen` : ""}`);
     const ergebnisse = [];
     for (const t of sz.tests) {
       const laufDir = path.join(BERICHTE, "szenario-" + id);
       fs.mkdirSync(laufDir, { recursive: true });
-      const r = spawnSync("sandbox-exec", ["-f", SPERRE, process.execPath, path.join(CHECKOUT, "scripts/lokal.js"), path.join(CHECKOUT, "scripts", t)],
-        { cwd: CHECKOUT, env: pruefstandEnv(z, laufDir), encoding: "utf8", timeout: 20 * 60000, maxBuffer: 1 << 26 });
+      const r = spawnSync("/usr/bin/sandbox-exec", ["-f", SPERRE, process.execPath, path.join(checkout, "scripts/lokal.js"), path.join(checkout, "scripts", t)],
+        { cwd: checkout, env: pruefstandEnv(z, laufDir, {}, checkout), encoding: "utf8", timeout: 20 * 60000, maxBuffer: 1 << 26 });
       const ausgabe = (r.stdout || "") + (r.stderr || "");
       fs.writeFileSync(path.join(laufDir, t + ".log"), ausgabe);
       const ok = r.status === 0;
@@ -320,8 +351,7 @@ async function szenario(id, opt = {}) {
     code = ergebnisse.every(e => e.ok) ? 0 : 1;
     details = { tests: ergebnisse.map(({ test, ok, exit }) => ({ test, ok, exit })) };
   }
-  const stand = sync();
-  const vorher = merkeErgebnis(id, { zeit, commit: stand.head, ergebnis: code === 0 ? "bestanden" : "fehlgeschlagen", ...details });
+  const vorher = merkeErgebnis(id, { zeit, commit, ergebnis: code === 0 ? "bestanden" : "fehlgeschlagen", ...details });
   const jetzt = code === 0 ? "bestanden" : "fehlgeschlagen";
   if (sz.status === "nicht-abschliessend-ausgewertet") console.log("\nHinweis: dieses Szenario ist NICHT ABSCHLIESSEND AUSGEWERTET (siehe Doku, Abschnitt Ergebnis); ein Ergebnis hier ist kein Kapazitaetsbefund.");
   if (sz.erwartet === "auswirkung-sichtbar") console.log(code === 0
@@ -349,11 +379,10 @@ function doctor() {
   const t = w.status();
   const z = zustand();
   const s = sync();
-  const sperre = require("./lokal-umgebung/os-netzsperre");
   let netz = { ok: false, grund: "nicht-geprueft" };
-  const r = spawnSync("sandbox-exec", ["-f", SPERRE, process.execPath, "-e", `const {pruefeOsNetzsperre}=require(${JSON.stringify(path.join(__dirname, "lokal-umgebung/os-netzsperre"))});console.log(JSON.stringify(pruefeOsNetzsperre()))`], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: process.env.HOME } });
+  const r = spawnSync("/usr/bin/sandbox-exec", ["-f", SPERRE, process.execPath, "-e", `const {pruefeOsNetzsperre}=require(${JSON.stringify(path.join(__dirname, "lokal-umgebung/os-netzsperre"))});console.log(JSON.stringify(pruefeOsNetzsperre()))`], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: process.env.HOME } });
   try { netz = JSON.parse(r.stdout.trim()); } catch { /* bleibt nicht-geprueft */ }
-  void sperre;
+  if (!netz.ok && r.stderr) netz.grund = r.stderr.trim().split("\n")[0];
   const prod = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "VERCEL_TOKEN", "AZURE_OPENAI_KEY"].filter(n => process.env[n]);
   return { werkzeuge: t, datenbank: z, netzsperre: netz, git: s,
     sitzungMitProductionKennungen: prod.length ? `${prod.length} Kennung(en) in der Sitzung — werden NICHT an Laeufe weitergegeben (leere Umgebung + lokal.js)` : "keine" };
@@ -370,8 +399,7 @@ const HILFE = `HELMUT lokale produktionsnahe Testumgebung (macOS)
                                                 Pruefstand unter Netzsperre ausfuehren, Bericht + Diagnose erzeugen.
                                                 Standard: HEAD + lokale Aenderungen (Fehler beheben, neu pruefen).
                                                 --ref origin/main = exakter GitHub-Stand; --nur-commit = HEAD ohne Aenderungen
-                                                KI: --ki simuliert (Standard, 0 USD) | --ki azure --ki-ja (echte Azure-TESTRESSOURCE,
-                                                    nur mit HELMUT_LOKAL_AZURE_TEST_ENDPOINT/_KEY, Gateway, Kostenvertrag aktiv)
+                                                KI: --ki simuliert (0 USD)
                                                     --ki-fehler timeout:2,fehlformat:1:3   (Art:Anzahl:ab-Aufruf; Arten siehe Doku)
                                                     --ki-tageslimit 0.001                  (ausgeschoepftes Kostenlimit, echter Kostenvertrag)
                                                 --speicher <MB>   V8-Heap-Grenze (Speicherdruck; Cloud-Limits nur angenaehert)
@@ -394,9 +422,9 @@ async function main(argv) {
   switch (befehl) {
     case "werkzeuge": console.log(JSON.stringify(w.bauen({ log }), null, 2)); return 0;
     case "doctor": console.log(JSON.stringify(doctor(), null, 2)); return 0;
-    case "start": console.log(JSON.stringify(await start(), null, 2)); return 0;
-    case "stop": await stop(); return 0;
-    case "reset": await reset(); return 0;
+    case "start": return einzeln(async () => { console.log(JSON.stringify(await start(), null, 2)); return 0; });
+    case "stop": return einzeln(async () => { await stop(); return 0; });
+    case "reset": return einzeln(async () => { await reset(); return 0; });
     case "sync": console.log(JSON.stringify(sync({ abrufen: rest.includes("--abrufen") }), null, 2)); return 0;
     case "lauf": {
       const o = { ref: "HEAD", arbeitsstand: true }, pos = [];
@@ -405,7 +433,6 @@ async function main(argv) {
         if (a === "--ref") { o.ref = rest[++i]; o.arbeitsstand = false; }
         else if (a === "--nur-commit") o.arbeitsstand = false;
         else if (a === "--ki") o.ki = rest[++i];
-        else if (a === "--ki-ja") o.kiJa = true;
         else if (a === "--ki-fehler") o.kiFehler = rest[++i];
         else if (a === "--ki-tageslimit") o.kiTageslimit = rest[++i];
         else if (a === "--stoerung") o.stoerung = rest[++i];
@@ -413,13 +440,13 @@ async function main(argv) {
         else if (a.startsWith("--")) throw new Error("Unbekannte Option " + a);
         else pos.push(a);
       }
-      return lauf(pos[0], o);
+      return einzeln(checkout => lauf(pos[0], o, checkout));
     }
     case "szenarien": console.log(szenarienListe()); return 0;
     case "szenario": {
       const o = { ref: "HEAD", arbeitsstand: true };
       for (let i = 1; i < rest.length; i++) { if (rest[i] === "--ref") { o.ref = rest[++i]; o.arbeitsstand = false; } else if (rest[i] === "--nur-commit") o.arbeitsstand = false; }
-      return szenario(rest[0], o);
+      return einzeln(checkout => szenario(rest[0], o, checkout));
     }
     case "bericht": { const b = letzterBericht(); console.log(b?.text || "Noch kein Lauf."); return b ? 0 : 1; }
     case "hilfe": case "--help": case "-h": console.log(HILFE); return 0;

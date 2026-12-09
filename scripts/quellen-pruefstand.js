@@ -278,6 +278,11 @@ async function main(schreibeZwischenstand) {
   assert.equal(ausgaben.length, 8);
   konfiguration.quellenfenster = workerTermine(szenarioTage[0]).length;
   const uhr = uhrStart(process.env.HELMUT_QUELLEN_DB_UHR);
+  const mac = process.platform === "darwin" && process.env.HELMUT_LOKAL_PLATTFORM === "mac";
+  const zeiten = { leerlaufAnzahl: 0, virtuellerLeerlaufMs: 0, slots: [] };
+  const schlafe = require("./lokal-umgebung/virtueller-leerlauf").virtuellerLeerlauf(uhr, zeiten);
+  if (mac) konfiguration.lokaleZeitmessung = zeiten;
+  let produktpipeline, originalArbeite;
   let db, transport, app;
   try {
     const { starteQuellenDatenbank } = require("./quellen-pruefstand-datenbank");
@@ -332,6 +337,18 @@ async function main(schreibeZwischenstand) {
       `${konfiguration.historischWartendZuBeginn} synthetische Altaufträge`);
     const vorflug = await require("../lib/helmut/worker-betrieb").readiness();
     assert(vorflug.bereit, "Produktionsvorflug: " + JSON.stringify(vorflug.gruende));
+    function installiereLeerlaufAdapter() {
+      if (!mac) return;
+      // Der Produktworker hat dafür einen Schlaf-Adapter. Nur sein Leerlauf bewegt
+      // die gemeinsame Prüfuhr vor; Netzwerk-, Lease- und Prozesswächter bleiben echt.
+      produktpipeline = require("../lib/helmut/scalable-pipeline");
+      originalArbeite = produktpipeline.arbeite;
+      produktpipeline.arbeite = (optionen) => originalArbeite({
+        ...optionen,
+        deps: { schlafe, ...optionen.deps }
+      });
+    }
+    installiereLeerlaufAdapter();
     let { quellenlauf } = require("../worker");
     // Simulierter Serverneustart: der Prozess verliert seinen Arbeitsspeicher (Caches, Zaehler,
     // Zwischenstaende der Anwendungsmodule). Die Datenbank bleibt, wie bei einem Neustart des Workers.
@@ -342,6 +359,7 @@ async function main(schreibeZwischenstand) {
         const rel = pfad.slice(wurzel.length);
         if (pfad.startsWith(wurzel) && !pfad.includes("node_modules") && (/^(lib|worker\.js|server\.js|api)/.test(rel))) { delete require.cache[pfad]; n++; }
       }
+      installiereLeerlaufAdapter();
       ({ quellenlauf } = require("../worker"));
       return n;
     }
@@ -386,6 +404,7 @@ async function main(schreibeZwischenstand) {
           schreibeZwischenstand();
           if (!kapazitaetsprobe && !monat && tag === szenarioTage.at(-1)) break;
         }
+        const slotStart = performance.now();
         const parallel = tag === szenarioTage[0] && slot === slots[0];
         let resultate;
         try {
@@ -403,6 +422,9 @@ async function main(schreibeZwischenstand) {
           stoerungen.beobachte(slot.zeit, fehler);
           laeufe.push({ slot: slot.zeit, pfad: slot.path, ok: false, grund: "stoerung: " + String(fehler.message).split("\n")[0].slice(0, 120), arbeitsfenster: false, simulierteMs: 0 });
           continue;
+        } finally {
+          if (mac) zeiten.slots.push({ tag, slot: slot.zeit, worker: !!slot.worker,
+            echtMs: Math.round(performance.now() - slotStart), virtuellMs: uhr.now() - soll * 1000 });
         }
         const mitFenster = resultate.filter(r => r.arbeitsfenster);
         if (parallel) assert.equal(mitFenster.length, 1, "Keine eindeutige Arbeitsfensterreservierung bei Parallelstart");
@@ -558,6 +580,7 @@ async function main(schreibeZwischenstand) {
     await app?.stoppe();
     await transport?.stoppe();
     await db?.stoppe();
+    if (produktpipeline) produktpipeline.arbeite = originalArbeite;
     uhr.stoppe();
   }
 }
