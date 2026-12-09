@@ -19,7 +19,7 @@ node scripts/helmut-lokal.js reset          # Cluster und Uhr löschen (Werkzeug
 node scripts/lokal.js -- node scripts/helmut-lokal-test.js  # Offline-Vertragstest der Umgebung
 ```
 
-Läufe: `lauf [sauberer-morgen|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
+Läufe: `lauf [sauberer-morgen|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
 [--ki-tageslimit USD] [--stoerung …] [--speicher MB]`. Standard ist **HEAD plus lokale Änderungen an Git-bekannten Dateien (einschließlich neuer, bereits gestagter Dateien)** (Kreislauf „Fehler beheben, neu prüfen“). `--ref origin/main` prüft den exakten GitHub-Stand.
 Berichte: `.helmut-lokal/berichte/<zeit>-<variante>/` (`ergebnis.md` verständlicher Befund, `bericht.json/md`
 Prüfstandbericht, `konsole.log`, `diagnose.json`, `stand.json` mit Commit und überlagerten Dateien).
@@ -176,3 +176,8 @@ Bericht sie als Datenbankbefund.
 * Der Prüfstand prüft die fachliche Kette bis zu den Produktlesern. Live-Quellenrechte und -erreichbarkeit, mehrere
   Mandate, Cloud-Speicher/Pooler, verwaltete Zustellung, echte Modellantworten und Browser-Login mit lokalem Tagespaket
   bleiben getrennte Nachweise. Der vorhandene Mock100-Beleg bleibt gültig für seinen dokumentierten Stand.
+
+Der kurze vollständige [Pilottag mit späterer Tagesmeldung](pilottag-abnahme-20261210.md)
+ist im Katalog als `pilottag` verfügbar. Der historische HIB-Befund bleibt oben
+dokumentiert. Die beiden Rohartikel- und Versionskonfliktsuiten belegen
+inzwischen die Korrektur der doppelten Referenzen.

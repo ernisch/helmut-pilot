@@ -75,6 +75,15 @@ async function check(name, fn) {
     assert(entries.every(e => !e.diagnose));
     assert(!JSON.stringify(r.rows).includes("geheimer-modelltext"));
   });
+  await check("Ungeklärter Verarbeitungsausgang und knappes Zeitbudget behalten ihren Grund", async () => {
+    const r = await run([{ id: "local-unclear" }, { id: "local-deadline" }], {
+      results: { "local-unclear": { available: false, reason: "verarbeitung-ausgang-unklar" },
+        "local-deadline": { available: false, reason: "lage-ki-restzeit-zu-knapp" } }
+    });
+    const entries = persisted(r);
+    assert.deepEqual(entries.map(e => e.grund), ["verarbeitung-ausgang-unklar", "lage-ki-restzeit-zu-knapp"]);
+    assert(entries.every(e => !e.lageGespeichert));
+  });
   await check("500 aktive und vier inaktive Profile: alle 500 Ergebnisse passen in die vorhandene Ablage", async () => {
     const profiles = Array.from({ length: 500 }, (_, i) => ({ id: "local-target-" + i }));
     const r = await run([...Array.from({ length: 4 }, (_, i) => ({ id: "local-inactive-" + i, profileActive: false })), ...profiles]);

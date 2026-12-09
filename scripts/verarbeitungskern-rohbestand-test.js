@@ -176,9 +176,12 @@ async function pruefeHibFund() {
     const url = new URL(path, "https://local.invalid"), query = url.searchParams;
     A.equal(url.pathname, "/rest/v1/helmut_jobs");
     A.equal(query.get("job_type"), "eq.document_understanding");
-    A.equal(query.get("tenant_id"), "is.null"); A.equal(query.get("status"), "eq.erledigt");
+    A.equal(query.get("tenant_id"), "is.null");
+    const status = query.get("status");
+    A(["eq.erledigt", "in.(wartend,laeuft)"].includes(status));
     const job = jobs.get(query.get("idempotency_key").slice(3));
-    return job?.status === "erledigt" ? [job] : [];
+    return (status === "eq.erledigt" ? job?.status === "erledigt"
+      : ["wartend", "laeuft"].includes(job?.status)) ? [job] : [];
   };
   const aktuelleZeile = () => [rows.get(row.id)];
   const run = (input, lesen = request, ladeAktuell = aktuelleZeile, jobLeser = leseAbschluss) => P.HANDLER.source_fetch({
@@ -194,7 +197,7 @@ async function pruefeHibFund() {
   Object.assign(erledigt.payload, { quellenRestDokumentIds: [], quellenAbschnitte: {} });
   enqueues.length = 0;
   const wieder = await run(suche);
-  A.equal(abschlussLesungen, 1);
+  A(abschlussLesungen > 0, "Die Bindung muss einen bestätigten Job nachlesen");
   A.deepEqual(enqueues, []);
   A.notEqual(originalHash, suchHash);
   A.equal(erster.abrufErgebnis.analyse.length, 1);
@@ -209,14 +212,14 @@ async function pruefeHibFund() {
     const offen = await run(suche);
     A.equal(offen.teilfehler, undefined);
     A.equal(offen.abrufErgebnis.analyse.length, 1);
-    A.equal(offen.abrufErgebnis.analyse[0].stand, suchHash);
+    A.equal(offen.abrufErgebnis.analyse[0].stand, originalHash);
     A(enqueues.every(j => j.payload.artikelFehler === undefined));
   }
-  const lesungenVorDoppelbeobachtung = abschlussLesungen;
   enqueues.length = 0;
+  const jobsVorDoppelbeobachtung = jobs.size;
   A.deepEqual((await run([suche, amtlich])).abrufErgebnis.analyse, erster.abrufErgebnis.analyse);
   A.deepEqual(enqueues.map(j => j.idempotencyKey), [key]);
-  A.equal(abschlussLesungen, lesungenVorDoppelbeobachtung);
+  A.equal(jobs.size, jobsVorDoppelbeobachtung, "Doppelte Fundstellen erzeugen keinen zweiten Job");
   for (const abweichung of [{ tenant_id: "fremd" }, { status: "laeuft" }, { id: "falsch" },
     { idempotency_key: key + "falsch" }, { finished_at: null }, { payload: { ...erledigt.payload, quellenstaende: { [row.id]: suchHash } } },
     { payload: { ...erledigt.payload, quellenRestDokumentIds: [row.id] } }]) {

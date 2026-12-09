@@ -16,6 +16,11 @@ const DIP_RESSORT = "Bundesministerium für Arbeit und Soziales";
 const DIP_VORGANG = "990002";
 const DIP_DATUM = "2026-11-19";
 const DIP_ORIGINAL = "https://dserver.bundestag.de/btd/21/099/2109900.pdf";
+const PILOTTAG_MELDUNG = Object.freeze({
+  url: VERLAG + "/artikel/synthetik-pilottag",
+  titel: "Bundeskabinett berät über Arbeitsmarktpolitik",
+  publikation: "2026-11-19T13:00:00Z"
+});
 const mandat = Object.freeze({
   id: "synthetik-quellenpruefstand", fullName: "Mara Beispiel", name: "Mara Beispiel",
   party: "Fraktionslos", parliamentType: "Bundestag", constituency: "Beispielregion",
@@ -200,7 +205,8 @@ function modellAntwort(schema, eingabe) {
   // passende Fixture-Antwort. Die übrigen Modell- und Quellenfälle bleiben.
   if (!schema?.properties?.was_ist_passiert) return basis;
   const quellen = zeilen.filter(z => z.startsWith("{")).map(json).filter(q => q?.quelle_id && q.titel);
-  const regierungsfassung = quellen.find(q => /^https:\/\/www\.bundesregierung\.de\/synthetik-monatsprobe\/beleg-[12]$/.test(q.url)
+  const regierungsfassung = quellen.find(q => (q.url === PILOTTAG_MELDUNG.url
+    || /^https:\/\/www\.bundesregierung\.de\/synthetik-monatsprobe\/beleg-[12]$/.test(q.url))
     && q.auszug?.includes("Synthetischer Bericht zu einer öffentlichen parlamentarischen Beratung."));
   if (regierungsfassung) return {
     ...Object.fromEntries(Object.entries(basis).map(([k, v]) => [k, Array.isArray(v) ? [] : v])),
@@ -253,7 +259,7 @@ function monatsfeed(quelle, tag) {
     titel, "Mon, 23 Nov 2026 20:00:00 GMT", quelle.url)));
 }
 
-function antworten(uhr, saubererMorgen, stoertag, monat, optionalerStoertag) {
+function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag }) {
   const wiederanlauf = Boolean(stoertag);
   const bt = termine(saubererMorgen, wiederanlauf), tage = new Map(), zaehler = new Map(), unbekannt = [], proAdresse = new Map(), proOriginal = new Map();
   const plenum = require("../../lib/helmut/quellen-bundestag-termine").QUELLEN.find(q => q.art === "plenum").url;
@@ -345,6 +351,10 @@ function antworten(uhr, saubererMorgen, stoertag, monat, optionalerStoertag) {
       return { body: "<html><head><meta property='og:image' content='https://nachrichten.fixture.invalid/bild.png'></head><body>Synthetischer Artikel.</body></html>" };
     }
     if (url.origin === VERLAG && /^\/feeds\/\d+\.xml$/.test(url.pathname)) {
+      if (pilottag && url.pathname === "/feeds/11.xml" && jetzt >= new Date(PILOTTAG_MELDUNG.publikation)) {
+        return { type: "application/rss+xml", body: rss([item(PILOTTAG_MELDUNG.url, PILOTTAG_MELDUNG.titel,
+          new Date(PILOTTAG_MELDUNG.publikation).toUTCString())]) };
+      }
       if (tag === optionalerStoertag && url.pathname === "/feeds/10.xml"
         && jetzt.getTime() < require("../../lib/helmut/quellen-tagesbetrieb").zeiten(jetzt.getTime()).redaktionsschluss + 300000) {
         optionaleStoerungen++;
@@ -367,8 +377,8 @@ function antworten(uhr, saubererMorgen, stoertag, monat, optionalerStoertag) {
 
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
-async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false, optionalerStoertag = null } = {}) {
-  const fixtures = antworten(uhr, saubererMorgen, stoertag, monat, optionalerStoertag);
+async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false, optionalerStoertag = null, pilottag = false } = {}) {
+  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag });
   const server = http.createServer((req, res) => {
     let daten = "";
     req.on("data", chunk => {
@@ -433,4 +443,4 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
   return { ...fixtures, stoppe };
 }
 
-module.exports = { mandat, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE };
+module.exports = { mandat, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE, PILOTTAG_MELDUNG };

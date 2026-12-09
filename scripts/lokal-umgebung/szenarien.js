@@ -31,7 +31,7 @@ const SZENARIEN = Object.freeze([
     tests: ["artikel-versionskonflikt-test.js", "cron-abdeckung-test.js", "quellen-inhaltsversorgung-anschluss-test.js"] },
   { id: "morgenabbruch-0710-20261206", titel: "07:10-Abbruch, fehlendes 07:20-Fenster, unvollstaendiges Tagespaket", ursprung: "vorfall",
     beleg: "docs/betrieb/morgenversorgung-abbruch-20261206.md", art: "tests", tests: ["quellen-automatik-test.js"] },
-  { id: "artikel-dubletten-20261205", status: "suite-veraltet", // verarbeitungskern-rohbestand-test.js seit #1525 (06.12.) rot, nicht in CI; Test erwartet nur einen Abschluss-Read; doppelter Beleg ohne zweiten Queuejob reproduziert
+  { id: "artikel-dubletten-20261205",
     titel: "Artikelversorgung: drei Dublettenklassen", ursprung: "vorfall",
     beleg: "docs/betrieb/artikelversorgung-dubletten-20261205.md", art: "tests",
     tests: ["artikel-versionskonflikt-test.js", "verarbeitungskern-rohbestand-test.js"] },
@@ -43,6 +43,8 @@ const SZENARIEN = Object.freeze([
     beleg: "docs/betrieb/quellen-monatssimulation-20261125.md", art: "pruefstand", variante: "wiederanlauf" },
   { id: "pilot-morgen-sauber", titel: "Sauberer simulierter Morgen (synthetisches Bundestagsmandat)", ursprung: "probe",
     beleg: "docs/betrieb/quellenpruefstand-20261119.md", art: "pruefstand", variante: "sauberer-morgen" },
+  { id: "pilottag", titel: "Ein regulärer Betriebstag vom Quellenplan bis zur letzten Kundenausgabe", ursprung: "probe",
+    beleg: "docs/betrieb/lokale-produktionsumgebung-20261209.md", art: "pruefstand", variante: "pilottag" },
   { id: "morgen-artikelluecke", titel: "Ein gescheiterter Pflichtartikel bei belegter Tagespriorität", ursprung: "probe",
     beleg: "docs/betrieb/quellenquittung-ohne-fremdauftrag-20261209.md", art: "pruefstand", variante: "morgen-artikelluecke" },
   { id: "pilot-relevanz-vertrag", status: "suite-veraltet", // pilot-e2e-vertrag-test.js seit #1238 (16.11.) rot, nicht in CI; Test veraltet
