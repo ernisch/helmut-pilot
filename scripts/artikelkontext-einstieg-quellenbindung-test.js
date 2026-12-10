@@ -168,6 +168,17 @@ function synthetischerArtikel(absaetze, headings = absaetze.slice(1).map(() => "
   return { doc, html, text };
 }
 
+test("Gebundener Microdata-Volltext bleibt bei Medientyp ein sichtbarer Formatkonflikt", () => {
+  const { doc } = synthetischerArtikel(["Die Kommune beschließt verbindliche Arbeitsbedingungen für ihre Eigenbetriebe."]);
+  const text = `<head><link rel="canonical" href="${doc.url}"><meta property="og:title" content="${doc.title}">
+    <meta property="og:type" content="article"></head><article itemscope itemtype="https://schema.org/NewsArticle">
+    <h1 itemprop="name">${doc.title}</h1><time itemprop="datePublished" datetime="${doc.published_at}"></time>
+    <div itemprop="articleBody"><p>Die Kommune beschließt verbindliche Arbeitsbedingungen für ihre Eigenbetriebe.</p></div></article>`;
+  assert.equal(full(doc, text).ok, true);
+  assert.deepEqual(full(doc, text.replace('content="article"', 'content="video.other"')),
+    { ok: false, reason: "inhalt-format-widerspruch" });
+});
+
 test("v3 bindet den ganzen vorhandenen DGB-Artikel einschliesslich fuenftem Absatz und Radio unverkuerzt", () => {
   const before = structuredClone([dgb, radio]);
   const jsonld = JSON.parse(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/i.exec(dgbHtml)[1]);

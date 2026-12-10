@@ -39,6 +39,15 @@ async function main() {
     assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason: "bezahlschranke" });
     const begleitet = body.replace(meta, `<div itemscope itemtype="https://schema.org/VideoObject">${meta}</div>`);
     assert.equal(E.fromHtml(document, { body: begleitet, finalUrl: raw.url }).ok, true);
+    const mitMikrodaten = (typ, ueberschrift = title) => `<html><head>${html()}<meta property="og:type" content="${typ}"></head>
+      <body><article itemscope itemtype="https://schema.org/NewsArticle"><h1 itemprop="name">${ueberschrift}</h1>
+      <meta itemprop="isAccessibleForFree" content="true"><time itemprop="datePublished" datetime="${raw.publishedAt}"></time>
+      <div itemprop="articleBody"><p>${summary}</p></div></article></body></html>`;
+    assert.equal(E.fromHtml(document, { body: mitMikrodaten("article"), finalUrl: raw.url }).ok, true);
+    assert.deepEqual(E.fromHtml(document, { body: mitMikrodaten("video.other"), finalUrl: raw.url }),
+      { ok: false, reason: "inhalt-format-widerspruch" });
+    assert.deepEqual(E.fromHtml(document, { body: mitMikrodaten("video.other", "Andere verlinkte Meldung"), finalUrl: raw.url }),
+      { ok: false, reason: "inhalt-video" });
     const podcast = { "@type": "WebPage", url: raw.url, mainEntity: { "@type": "PodcastEpisode" } };
     const folge = `<html><head>${html()}<script type="application/ld+json">${JSON.stringify(podcast)}</script></head></html>`;
     assert.deepEqual(E.fromHtml(document, { body: folge, finalUrl: raw.url }), { ok: false, reason: "inhalt-podcast" });
