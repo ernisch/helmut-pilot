@@ -5529,6 +5529,13 @@ function lageDisruption(data) {
       sub: "Ältere Vorgänge bleiben als Hintergrund verfügbar. Für einen neuen Briefingtext fehlen aktuelle, datierte Quellen."
     };
   }
+  if (reason === "parlamentarischer-kontext") {
+    return {
+      kind: "datenluecke",
+      title: "Parlamentarische Entwicklungen sind belegt",
+      sub: "Die Quellen tragen die gezeigten Karten. Für den heutigen persönlichen Lagetext fehlen hinreichende aktuelle Belege."
+    };
+  }
   if (reason === "no-vorgaenge") {
     return {
       kind: "datenluecke",
