@@ -228,6 +228,29 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.equal(rateBericht.klasse, "umgebung");
   assert.match(rateBericht.empfehlung, /Azure antwortete mit HTTP 429/);
   console.log("PASS Azure-429 stoppt den Morgen und bleibt im Diagnosebericht sichtbar");
+  const fremdeDaten = "VERTRAULICH_NUR_ATTRAPPE";
+  const sichereHeader = { "apim-request-id": "12345678-1234-1234-1234-123456789abc",
+    "x-ratelimit-remaining-tokens": "42", "retry-after-ms": "700" };
+  const providerAntwort = await liesAzureAntwort(Object.assign(
+    Readable.from([Buffer.from(JSON.stringify({ error: { code: 429, message: fremdeDaten } }))]),
+    { complete: true, statusCode: 429, headers: { ...sichereHeader, "set-cookie": fremdeDaten,
+      authorization: fremdeDaten, "x-request-id": fremdeDaten, "x-ratelimit-remaining-requests": [1, 2] } }
+  ));
+  const journal = [];
+  const ratelimit = anfragen(f, z => journal.push(z), async () => providerAntwort, () => jetztFreigabe);
+  const ablehnung = await ratelimit(a);
+  assert.equal(ablehnung.status, 429);
+  assert.equal(JSON.parse(ablehnung.body).error.code, "azure-lokal-providerstatus");
+  assert.deepEqual(journal.at(-1), { phase: "unklar", nr: 1, status: 429, antwortheader: sichereHeader, providercode: "429" });
+  assert(!JSON.stringify(journal).includes(fremdeDaten));
+  const okmitHeader = anfragen(f, z => journal.push(z), async () => ({
+    status: 200, body: antwort, antwortheader: { ...sichereHeader, "api-key": fremdeDaten }
+  }), () => jetztFreigabe);
+  assert.equal((await okmitHeader(a)).status, 200);
+  assert.equal(journal.at(-1).modellstatus, "completed");
+  assert.deepEqual(journal.at(-1).antwortheader, sichereHeader);
+  assert(!JSON.stringify(journal).includes(fremdeDaten));
+  console.log("PASS Azure-Belege speichern nur erlaubte Fehlercodes und sichere Antwortheader");
   const http = require("node:http"), https = require("node:https"), { once } = require("node:events");
   const fixture = require("./fixtures/quellen-pruefstand");
   let wire;
@@ -287,5 +310,5 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
     await new Promise(resolve => bridge.close(resolve));
   }
   console.log("PASS Quellen bleiben lokal und der Azure-Vermittler erhält nur den unveränderten Modell-POST");
-  console.log(`\n${n + 6} Pruefungen bestanden`);
+  console.log(`\n${n + 7} Pruefungen bestanden`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -14,6 +14,36 @@ const { kiProviderTimeoutMs } = require("../../lib/helmut/verstehen-restzeit");
 const MAX_BYTES = 1024 * 1024;
 const WEG = "/openai/v1/responses";
 const AUSGABE = 8000;
+const ZAHLENHEADER = [
+  "x-ratelimit-limit-requests", "x-ratelimit-limit-tokens",
+  "x-ratelimit-remaining-requests", "x-ratelimit-remaining-tokens"
+];
+const ZEITHEADER = ["x-ratelimit-reset-requests", "x-ratelimit-reset-tokens", "retry-after", "retry-after-ms"];
+const KENNUNGSHEADER = ["apim-request-id", "x-ms-request-id", "x-ms-correlation-request-id", "x-request-id"];
+const PROVIDERCODES = new Set([
+  "429", "500", "502", "503", "TooManyRequests", "RateLimitExceeded", "rate_limit_exceeded", "insufficient_quota",
+  "BadRequest", "invalid_request_error", "DeploymentNotFound", "Unauthorized", "Forbidden", "ServiceUnavailable", "content_filter"
+]);
+
+function sichereAntwortheader(header = {}) {
+  const gruppen = [
+    [ZAHLENHEADER, /^\d{1,14}$/],
+    [ZEITHEADER, /^\d{1,10}(?:\.\d{1,3})?(?:ms|s|m)?$/],
+    [KENNUNGSHEADER, /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i]
+  ];
+  return Object.fromEntries(gruppen.flatMap(([namen, form]) => namen.flatMap(name => {
+    const wert = header[name];
+    return typeof wert === "string" && form.test(wert) ? [[name, wert]] : [];
+  })));
+}
+
+function azureFehlercode(body) {
+  try {
+    const code = JSON.parse(body)?.error?.code;
+    if (typeof code === "number") return PROVIDERCODES.has(String(code)) ? String(code) : undefined;
+    return PROVIDERCODES.has(code) ? code : undefined;
+  } catch { return undefined; }
+}
 
 async function liesBytes(stream) {
   const teile = [];
@@ -70,10 +100,12 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
       offen = false;
       return ablehnung(403, "azure-lokal-lauf-gesperrt");
     }
+    let antwortbeleg = { status: null };
     try {
       const r = await senden(bytes, signal);
+      antwortbeleg = { status: r.status, antwortheader: sichereAntwortheader(r.antwortheader) };
       if (r.status !== 200) {
-        buchen({ phase: "unklar", nr, status: r.status });
+        buchen({ phase: "unklar", nr, ...antwortbeleg, providercode: azureFehlercode(r.body) });
         return ablehnung(r.status >= 400 && r.status <= 599 ? r.status : 502, "azure-lokal-providerstatus");
       }
       const antwort = JSON.parse(r.body);
@@ -84,12 +116,14 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
         || (usage.total_tokens !== undefined && usage.total_tokens !== usage.input_tokens + usage.output_tokens))
         throw Error("azure-lokal-verbrauch-unbestaetigt");
       const microUsd = kosten(usage.input_tokens, usage.output_tokens);
-      buchen({ phase: "bestaetigt", nr, microUsd });
+      const begrenzung = antwort.incomplete_details?.reason;
+      buchen({ phase: "bestaetigt", nr, microUsd, ...antwortbeleg, modellstatus: antwort.status,
+        ...(["max_output_tokens", "content_filter"].includes(begrenzung) ? { begrenzung } : {}) });
       reserve += microUsd - maximal;
       offen = false;
       return r;
     } catch {
-      buchen({ phase: "unklar", nr, status: null });
+      buchen({ phase: "unklar", nr, ...antwortbeleg });
       return ablehnung(502, "azure-lokal-ausgang-unklar");
     }
   };
@@ -108,7 +142,7 @@ function schluessel(endpoint) {
 async function liesAzureAntwort(res) {
   const body = await liesBytes(res);
   if (!res.complete) throw Error("azure-lokal-antwort-unvollstaendig");
-  return { status: res.statusCode, body };
+  return { status: res.statusCode, body, antwortheader: sichereAntwortheader(res.headers) };
 }
 
 function azureSenden(endpoint, key, bis) {
@@ -206,10 +240,13 @@ function bericht(freigabe) {
   const bestaetigtMicroUsd = fertig.reduce((n, z) => n + z.microUsd, 0);
   const providerFehler = zeilen.filter(z => z.phase === "unklar" && Number.isInteger(z.status) && z.status >= 400 && z.status <= 599)
     .map(z => z.status);
+  const antwortbelege = zeilen.filter(z => z.phase === "bestaetigt" || z.phase === "unklar")
+    .map(({ nr, status, providercode, modellstatus, begrenzung, antwortheader }) =>
+      ({ nr, status, providercode, modellstatus, begrenzung, antwortheader }));
   return { modus: "azure", anfragen: reserviert.length, bestaetigt: fertig.length,
     unbekannt: reserviert.length - fertig.length - nichtGesendet, nichtGesendet,
     art: reserviert.filter(z => bestaetigteNr.has(z.nr)).map(z => z.art), budgetMicroUsd: freigabe.budgetMicroUsd,
-    providerFehler,
+    providerFehler, antwortbelege,
     budgetstopp: zeilen.some(z => z.phase === "abgewiesen" && z.grund === "testbudget"),
     gebundenMicroUsd: bestaetigtMicroUsd + reserviert.filter(z => !bestaetigteNr.has(z.nr)).reduce((n, z) => n + z.maximal, 0),
     bestaetigtMicroUsd };

@@ -540,6 +540,14 @@ async function main(schreibeZwischenstand) {
       const tagesbericht = await messung(db, tag, start, laeufe, uhr, transport, profil, katalog, performance.now() - beginn);
       tagesbericht.morgenstand = morgenstand;
       tagesbericht.briefingFrist &&= morgenstand?.abrufbar === true;
+      if (azure) {
+        const analysen = tagesbericht.folgearbeit.filter(a => a.job_type === "document_understanding");
+        const gesamt = analysen.reduce((n, a) => n + Number(a.anzahl), 0);
+        const fertig = analysen.filter(a => a.status === "erledigt").reduce((n, a) => n + Number(a.anzahl), 0);
+        note("Artikelanalysen im Azure-Morgen", gesamt > 0 && fertig === gesamt ? "geprueft" : "fehlgeschlagen",
+          `${fertig} von ${gesamt} Analyseaufträgen abgeschlossen`);
+        if (gesamt === 0 || fertig !== gesamt) process.exitCode = 1;
+      }
       if (pilottag) tagesbericht.kundenausgaben = kundenausgaben;
       if (pilotfolge) {
         tagesbericht.budgettage = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(tage) order by tag), '[]'::jsonb) from (
