@@ -37,6 +37,13 @@ async function main() {
     const podcast = { "@type": "WebPage", url: raw.url, mainEntity: { "@type": "PodcastEpisode" } };
     const folge = `<html><head>${html()}<script type="application/ld+json">${JSON.stringify(podcast)}</script></head></html>`;
     assert.deepEqual(E.fromHtml(document, { body: folge, finalUrl: raw.url }), { ok: false, reason: "inhalt-podcast" });
+    const mitEmpfehlung = folge.replace("</head>", `<script type="application/ld+json">${JSON.stringify({
+      "@type": "NewsArticle", mainEntityOfPage: "https://example.org/politik/anderer-artikel"
+    })}</script></head>`);
+    assert.deepEqual(E.fromHtml(document, { body: mitEmpfehlung, finalUrl: raw.url }), { ok: false, reason: "inhalt-podcast" });
+    const gesperrteEntitaet = { "@type": "WebPage", url: raw.url, mainEntity: data };
+    const gesperrterArtikel = `<html><head>${html()}<script type="application/ld+json">${JSON.stringify(gesperrteEntitaet)}</script></head></html>`;
+    assert.deepEqual(E.fromHtml(document, { body: gesperrterArtikel, finalUrl: raw.url }), { ok: false, reason: "bezahlschranke" });
     const uneindeutig = `<html><head>${html()}<script type="application/ld+json">{</script>
       <script type="application/ld+json">${JSON.stringify(data)}</script></head></html>`;
     assert.deepEqual(E.fromHtml(document, { body: uneindeutig, finalUrl: raw.url }),
