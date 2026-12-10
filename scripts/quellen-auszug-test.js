@@ -34,6 +34,10 @@ async function main() {
     assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason: "bezahlschranke" });
     const begleitet = body.replace(meta, `<div itemscope itemtype="https://schema.org/VideoObject">${meta}</div>`);
     assert.equal(E.fromHtml(document, { body: begleitet, finalUrl: raw.url }).ok, true);
+    const uneindeutig = `<html><head>${html()}<script type="application/ld+json">{</script>
+      <script type="application/ld+json">${JSON.stringify(data)}</script></head></html>`;
+    assert.deepEqual(E.fromHtml(document, { body: uneindeutig, finalUrl: raw.url }),
+      { ok: false, reason: "strukturierte-daten-ungueltig" });
   });
   await test("Kein Volltextfallback, Titelduplikat, Logintext oder abgeschnittener Satz", () => {
     assert.equal(E.fromHtml(document, { body: `<title>${title}</title><main>${summary}</main>`, finalUrl: raw.url }).ok, false);
