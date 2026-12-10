@@ -53,10 +53,85 @@ Prüfstandbericht, `konsole.log`, `diagnose.json`, `stand.json` mit Commit und �
 
 ## KI-Verarbeitung
 
-Der Prüfstand nutzt denselben Produktpfad für Prompts, Antwortprüfung, Fehlerbehandlung und Kostenvertrag.
-HTTP-Antworten stammen aus dem lokalen Fixture. Modellqualität, Tokenpreise und echte Azure-Latenz bleiben offen.
-Der kostenpflichtige Gateway-Entwurf aus der Übergabe wurde entfernt. Die Prüfung der Sitzungsvariablen allein konnte
-eine getrennte Testressource nicht belegen.
+Der Prüfstand nutzt denselben Produktpfad für Prompts, Modellparameter, Antwortprüfung,
+Fehlerbehandlung und Kostenvertrag. Modellantworten stammen standardmäßig aus dem lokalen
+Fixture. Dieser Modus verursacht 0 USD.
+
+### Optionaler Azure-Morgen
+
+Für einen freigegebenen Lauf auf einem sauberen Git-Commit:
+
+```sh
+node scripts/lokal.js -- node scripts/helmut-lokal.js lauf sauberer-morgen \
+  --nur-commit --ki azure --azure-freigabe /absoluter/privater/pfad/freigabe.json
+```
+
+Der Lauf verwendet einen synchron zum geprüften Commit gestarteten Worker, eine lokale
+API und eine neu angelegte Testdatenbank mit synthetischem Mandat und Fixture-Quellen.
+Die macOS-Netzsperre bleibt für Anwendung und Datenbank aktiv. Ein separater
+Loopback-Vermittler sendet ausschließlich den Responses-POST an den gebundenen
+Testendpunkt. Bei abweichendem Azure-Deploymentnamen übersetzt er nur diesen
+Routingwert. Prompts, Antwortschema und Modellparameter stammen aus dem Produktcode.
+Der Azure-Schlüssel bleibt in diesem Prozess. Die lokalen
+Lage- und Briefing-Leser prüfen Quellenreferenzen, Ausgabe und gespeicherte Paketbindung.
+Die beiden lokalen Übergaben werden getrennt authentifiziert.
+Eine fehlende Artikelanalyse, ein abgelehnter Lageabsatz oder ein unvollständiges
+Morgenbriefing wird als Befund ausgewiesen.
+
+Der Betreiber legt die private Freigabedatei vor dem Lauf außerhalb des
+Arbeitsbaums mit Dateirechten `0600` an. Sie enthält ausschließlich folgende Felder:
+
+| Feld | Inhalt |
+| --- | --- |
+| `version`, `id`, `zweck` | `1`, eine UUID und `synthetischer-morgen` |
+| `commit`, `arbeitsbereich` | Exakte 40-stellige Commit-Kennung und kanonischer absoluter Worktree-Pfad |
+| `von`, `bis` | Freigegebenes Zeitfenster als ISO-Zeitpunkte mit Zeitzone, höchstens zwei Stunden |
+| `abgeglichenAm` | Zeitpunkt der letzten lesenden Bestandsprüfung als ISO-Zeitpunkt mit Zeitzone, beim Start höchstens 15 Minuten alt |
+| `maxAufrufe`, `budgetMicroUsd` | Freigegebene ganze Werte, höchstens 12 Aufrufe und 2.000.000 Mikro-USD |
+| `produktion`, `test` | Lesend bestätigte Deployment-Metadaten beider Azure-Ressourcen |
+
+Pro Deployment gehören aus der Azure-Verwaltung die Kontodaten `resourceId`,
+`endpoint` und `location` in den Beleg. Dazu kommen die Deployment-Daten
+`deploymentId`, `model`, `modelVersion`, `sku`, `versionUpgradeOption`
+und `provisioningState`. Das entspricht in Azure CLI der Kontoabfrage
+`az cognitiveservices account show` und der Deployment-Abfrage
+`az cognitiveservices account deployment show`. Der bekannte Produktionsstand ist
+`helmut-resource` mit Alias `gpt-5-mini-eu`, Modell `gpt-5-mini` Version
+`2025-08-07`, Sweden Central, DataZoneStandard und NoAutoUpgrade. Die
+Testressource braucht eine eigene Azure-Konto-ID, einen eigenen Endpunkt und
+denselben aktuellen Modellstand. Der Vermittler prüft die gemeldete Modellversion
+jeder Antwort, bevor er sie an HELMUT weitergibt.
+Der separate Test-API-Schlüssel wird im macOS-Schlüsselbund als generisches
+Passwort mit dem Dienstnamen `helmut-lokal-azure:<Testendpunkt-Hostname>`
+hinterlegt. Die Freigabedatei enthält keinen Schlüssel. [Produktionsmodell](blocker3-eu-kostenvertrag-20261011.md) · [Microsoft zu Deploymentnamen und -versionen](https://learn.microsoft.com/en-us/azure/ai-studio/ai-services/concepts/endpoints)
+
+Der Vermittler reserviert vor jedem Versand die vertragliche Obergrenze.
+Ein Aufruf mit 3.000 maximalen Ausgabetokens bindet beispielsweise 0,212 USD.
+Ein endgültiger Azure-Status mit passender Modellversion und stimmigem
+Tokenverbrauch löst den unverbrauchten Teil der jeweiligen Reserve. Die
+Aufrufzahl bleibt gebunden.
+Die Freigabe ist einmalig. Ihr Journal liegt unter
+`.helmut-lokal/azure-freigaben/` und bleibt bei `reset` erhalten. Bei einem
+ungeklärten Ausgang bleiben die Vollreserven gebunden und der Vermittler stoppt
+weitere Aufrufe. Gezählt werden reservierte Versuche, bestätigte Antwortverbräuche,
+ungesendete und ungeklärte Ausgänge. Die Kostenzahlen sind konservative Vertragswerte,
+die Azure-Abrechnung wird getrennt geprüft.
+
+Lokale Abnahme am 10.12.2026: 19/19 Prüfstandstests, 10/10 Gruppen zur
+Lage-Quellenbindung, 21/21 Gruppen zur Artikel- und Akteursbindung und 12/12
+Morgen-Störfälle. Der isolierte kostenlose Morgen bestand 5/5 Prüfungen mit
+drei simulierten Modellaufrufen in 35,7 Sekunden.
+
+Der separat freigegebene Azure-Morgen lief am 10.12.2026 um 10:46 Uhr Berliner
+Zeit auf `ffb103f8` mit höchstens 0,50 USD und sechs Aufrufen. Azure ARM
+bestätigte das getrennte Testkonto `helmut-openai-eu` und das Deployment
+`helmut-briefing-test-mini5` mit der gleichen Modellversion `2025-08-07`.
+Die erste Artikelanalyse erhielt HTTP 429. Der Lauf endete nach 28,9 Sekunden
+mit genau einem reservierten Versuch. Für diesen Versuch blieben 0,212 USD
+ungeklärt gebunden. Es gab keinen Anbieter-Folgeaufruf. Lage und Morgenbriefing
+erreichten den fachlichen Live-Nachweis nicht. Die Testbereitstellung meldete
+im Azure-Management 5.000 Tokens und fünf Anfragen pro Minute. Den konkreten
+Azure-429-Untergrund weist der gespeicherte Antwortbeleg nicht aus.
 
 **Fehlerinjektion** ( `--ki-fehler art[:anzahl[:ab]],…`): `timeout` (Anbieter schweigt, der Produktcode bricht nach
 seinem echten 20-s-Timeout ab), `fehlformat` (200, abgeschnittenes JSON), `leer`, `limit-429` (mit `Retry-After`),

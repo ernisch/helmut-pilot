@@ -3,7 +3,7 @@
 const http = require("node:http");
 const https = require("node:https");
 const assert = require("node:assert/strict");
-const { createHash } = require("node:crypto");
+const { createHash, randomBytes } = require("node:crypto");
 const { once } = require("node:events");
 
 const BT = "https://www.bundestag.de";
@@ -265,7 +265,7 @@ function monatsfeed(quelle, tag) {
     titel, "Mon, 23 Nov 2026 20:00:00 GMT", quelle.url)));
 }
 
-function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge }) {
+function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, azure }) {
   const wiederanlauf = Boolean(stoertag);
   const bt = termine(saubererMorgen, wiederanlauf), tage = new Map(), zaehler = new Map(), unbekannt = [], proAdresse = new Map(), proOriginal = new Map();
   const plenum = require("../../lib/helmut/quellen-bundestag-termine").QUELLEN.find(q => q.art === "plenum").url;
@@ -281,8 +281,9 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     proAdresse.set(adresse, vorher + 1);
     if (art === "original") proOriginal.set(adresse, vorher + 1);
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
-    uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? 2000 : 1000));
+    uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
     if (url.origin === AZURE && url.pathname === "/openai/v1/responses" && methode === "POST") {
+      if (azure) return { weiterleiten: true };
       // Genau den vorgesehenen Aufruf am synthetischen HTTP-Endpunkt stören.
       const ki = kiModi();
       const fehlerArt = ki.naechste();
@@ -384,19 +385,46 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
 
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
-async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false, optionalerStoertag = null, pilottag = false, pilotfolge = false } = {}) {
-  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge });
+async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false,
+  optionalerStoertag = null, pilottag = false, pilotfolge = false, azure = null } = {}) {
+  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, azure });
+  const weg = "/openai/v1/responses";
+  const eingang = azure ? randomBytes(32).toString("hex") : null;
   const server = http.createServer((req, res) => {
-    let daten = "";
+    if (eingang && req.headers["x-helmut-fixture-freigabe"] !== eingang) {
+      res.writeHead(403).end();
+      return;
+    }
+    const teile = [];
+    let bytes = 0;
     req.on("data", chunk => {
-      if (req.headers["x-helmut-fixture-ziel"]?.startsWith(AZURE + "/")) {
-        daten += chunk;
-        if (daten.length > 1024 * 1024) req.destroy();
+      if (req.headers["x-helmut-fixture-ziel"] === AZURE + weg) {
+        bytes += chunk.length;
+        if (bytes > 1024 * 1024) req.destroy();
+        else teile.push(chunk);
       }
     });
     req.on("end", () => {
       try {
-        const r = fixtures.antwort(new URL(req.headers["x-helmut-fixture-ziel"]), req.method, daten ? JSON.parse(daten) : null);
+        const daten = Buffer.concat(teile);
+        const r = fixtures.antwort(new URL(req.headers["x-helmut-fixture-ziel"]), req.method,
+          !azure && daten.length ? JSON.parse(daten) : null);
+        if (r.weiterleiten) {
+          // Nur dieser POST geht weiter, bytegleich und ohne Eingangsheader.
+          const anfang = performance.now();
+          const ablauf = http.request(`http://127.0.0.1:${azure.port}${weg}`, { method: "POST",
+            headers: { "content-type": "application/json", "content-length": daten.length,
+              "x-helmut-lokal-freigabe": azure.token } }, antwort => {
+            uhr.setze(uhr.now() + Math.ceil(performance.now() - anfang));
+            res.writeHead(antwort.statusCode, { "content-type": "application/json" });
+            antwort.on("error", () => res.destroy());
+            antwort.pipe(res);
+          });
+          res.on("close", () => ablauf.destroy());
+          ablauf.on("error", () => res.destroy());
+          ablauf.end(daten);
+          return;
+        }
         if (r.haengen) return; // Anbieter antwortet nicht: der Produktcode bricht nach seinem echten Timeout ab
         res.writeHead(r.status || 200, { "content-type": r.type || "text/html; charset=utf-8", ...r.headers,
           ...(r.unterbrechen ? { "content-length": Buffer.byteLength(r.body) + 300 } : {}) });
@@ -423,7 +451,8 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
     const options = typeof input === "object" && !(input instanceof URL) ? input :
       typeof weitere === "object" ? weitere : {};
     const req = httpRequest(ziel, { method: options.method, signal: options.signal, timeout: options.timeout,
-      headers: { ...options.headers, "x-helmut-fixture-ziel": url.href } },
+      headers: { ...options.headers, "x-helmut-fixture-ziel": url.href,
+        ...(eingang ? { "x-helmut-fixture-freigabe": eingang } : {}) } },
     [callback, weitere].find(fn => typeof fn === "function"));
     if (get) req.end();
     return req;
@@ -438,6 +467,7 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
     assert(!(input instanceof Request), "Unerwarteter Fixture-Request");
     const headers = new Headers(init?.headers);
     headers.set("x-helmut-fixture-ziel", url.href);
+    if (eingang) headers.set("x-helmut-fixture-freigabe", eingang);
     return fetch(ziel, { ...init, headers, redirect: "error" });
   };
   async function stoppe() {

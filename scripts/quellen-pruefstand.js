@@ -28,6 +28,10 @@ const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
 const kapazitaetsprobe = !saubererMorgen && !wiederanlauf;
 const szenarioTage = monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
   : pilotfolge ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
+const kiModi = require("./lokal-umgebung/ki-modi");
+const azure = kiModi.azureVermittlung();
+assert(!azure || process.argv[2] === "sauberer-morgen", "Echte KI nur für den frischen synthetischen Morgen");
+const tageslimit = azure ? azure.budgetMicroUsd / 1e6 : kiModi.parseTageslimit(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD) ?? 1;
 
 function setzeTerminaleArtikelLuecke(db) {
   // Nur im frisch angelegten Fixture-Speicher. Den echten DIP-Beleg und seine
@@ -66,16 +70,18 @@ const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
   node: process.version, mandatsprofile: 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
   region: terminkonfig.regions, fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: 300, originalReservierungen: 16,
-  googleReservierungenJeMinute: 30, modellTageslimitUsd: 1, modellGesamtlimitUsd: 30,
+  googleReservierungenJeMinute: 30, modellTageslimitUsd: tageslimit, modellGesamtlimitUsd: azure ? tageslimit : 30,
   arbeitstage: szenarioTage, historischWartendZuBeginn: monat ? 685 : kapazitaetsprobe ? 754 : 0,
-  transportMillisekunden: { google: 2000, modell: 2000, sonstige: 1000 },
-  externeAbrufe: 0, bezahlteModellaufrufe: 0
+  transportMillisekunden: { google: 2000, modell: azure ? null : 2000, sonstige: 1000 },
+  externeQuellenabrufe: 0, externeAbrufe: azure ? null : 0, bezahlteModellaufrufe: azure ? null : 0,
+  modellantworten: azure ? "testressource (Zaehler im separaten Budgetbeleg)" : "simuliert"
 };
 const abweichungen = [
   ...(kapazitaetsprobe ? ["Bereinigter Mengen- und Protokollmix. Die 754 gemessenen wartenden Aufträge dienen als synthetischer Startbestand. In Production war dies ein nachgelagerter Snapshot."] : []),
   "Vercel Cold Starts, Instanzgrenzen, Cron-Zustellung, DNS, TLS, Region und Netzwerkjitter sind nur in Production messbar.",
   "Die verwaltete Datenbank und ihr Pooler werden durch isoliertes PostgreSQL/PostgREST mit ausgewählten Vertragsmigrationen angenähert.",
-  "Modellantworten und Tokenverbrauch kommen aus einem lokalen Fixture. Der DIP-Abruf erhält eine an seinen Titel gebundene Modelltestantwort. Semantik, reale Tokenkosten und Modelllatenz bleiben offen.",
+  azure ? "Modellantworten kommen über die getrennte Azure-Testressource. Mandat, Quellen und Datenbankinhalt sind synthetisch."
+    : "Modellantworten und Tokenverbrauch kommen aus einem lokalen Fixture. Der DIP-Abruf erhält eine an seinen Titel gebundene Modelltestantwort. Semantik, reale Tokenkosten und Modelllatenz bleiben offen.",
   "Nicht belegte Mandats-, Modell-, Abruf- und Dispatch-Overrides werden durch den getesteten Code-Standard oder ausgewiesene Fixture-Flags ersetzt."
 ];
 const pruefungen = [];
@@ -109,20 +115,20 @@ function uhrStart(pfad) {
 function sekunde(iso) { return Math.floor(Date.parse(iso) / 1000); }
 
 function setzeVertrag(fixture) {
-  const route = { provider: "azure", responsesUrl: fixture.AZURE + "/openai/v1/responses", model: "gpt-5-mini" };
+  const route = { provider: "azure", responsesUrl: fixture.AZURE + "/openai/v1/responses", model: azure?.model || "gpt-5-mini" };
   Object.assign(process.env, {
     HELMUT_SOURCE_MODE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on",
     HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_SOURCE_TELEMETRY: "on",
     HELMUT_QUELLEN_FENSTER_TAG: "8", HELMUT_QUELLEN_SEKUNDEN_TAG: "2400", HELMUT_ORIGINALABRUFE_TAG: "16",
     HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_ANBIETER_GOOGLE_MINUTE: "30",
     HELMUT_KLASSEN_GRENZEN: "on", HELMUT_JOB_DISPATCH_MODE: "off", HELMUT_TESTKOHORTE_QUELLEN: "aktiv",
-    ...(monat ? { HELMUT_MAX_LLM_CALLS_PER_DAY: "100" } : {}),
+    ...(monat || azure ? { HELMUT_MAX_LLM_CALLS_PER_DAY: azure ? "300" : "100" } : {}),
     HELMUT_V3_STORE: "1", HELMUT_BRIEFING_FRISCHE: "on", HELMUT_VERSTEHEN_CAS: "on",
     ...(!kapazitaetsprobe ? { HELMUT_V3_MATCHING: "on" } : {}),
     HELMUT_BETRIEBSKOSTENVERTRAG_JSON: JSON.stringify({
       version: 1, profileId: fixture.mandat.id, startsAt: "2026-11-01T00:00:00.000Z",
       // Lokale Pruefung "ausgeschoepftes Kostenlimit": der ECHTE Kostenvertrag entscheidet mit kleinerer Tagesgrenze.
-      dailyLimitUsd: require("./lokal-umgebung/ki-modi").parseTageslimit(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD) ?? 1, totalLimitUsd: 30, route
+      dailyLimitUsd: tageslimit, totalLimitUsd: azure ? tageslimit : 30, route
     }),
     AZURE_OPENAI_ENDPOINT: fixture.AZURE, AZURE_OPENAI_KEY: randomUUID(), AZURE_OPENAI_DEPLOYMENT: route.model,
     DIP_API_KEY: randomUUID(), CRON_SECRET: randomUUID()
@@ -360,7 +366,7 @@ async function main(schreibeZwischenstand) {
     db = await starteQuellenDatenbank({ monatslauf: monat });
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
-    transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag, pilottag, pilotfolge });
+    transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, azure });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
@@ -464,9 +470,14 @@ async function main(schreibeZwischenstand) {
           if (pilottag) kundenausgaben.push(kundenstand(stand, soll * 1000, tag));
           const kopf = stand.currentHelmutState;
           const prioritaeten = [kopf?.primaryItem, ...(kopf?.items || [])].filter(Boolean);
+          const absaetze = stand.lageBriefing?.paragraphs || [];
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);
           morgenstand = { abrufbar: stand.available === true, vollstaendig: stand.paketStatus?.vollstaendig === true,
-            lageAbsaetze: stand.lageBriefing?.paragraphs?.length || 0,
+            lageAbsaetze: absaetze.length,
+            ...(azure ? { lageQuellenGebunden: absaetze.length >= 2 && absaetze.every(p => p.vorgangIds?.length === 1
+              && p.sources?.length === 1 && p.sources[0].quelleId && p.sources[0].url)
+              && stand.lageBriefing?.model === azure.model,
+              paketGebunden: stand.paketStatus?.quittungGebunden === true } : {}),
             ...(artikelLuecke || ki503 ? { paketZustand: stand.paketStatus?.zustand,
               paketGebunden: stand.paketStatus?.quittungGebunden === true } : {}),
             ...(artikelLuecke ? { leerzustand: kopf?.emptyState?.kind ?? null,
@@ -660,6 +671,12 @@ async function main(schreibeZwischenstand) {
         assert(laeufe.some(lauf => lauf.lage?.vollstaendig), "Kein vollständiger Lage-Lauf vor 07:30 Uhr");
         assert(morgenstand?.abrufbar && morgenstand.vollstaendig && morgenstand.lageAbsaetze > 0 && morgenstand.mitDipBeleg,
           "Gesunder Morgen ohne vollständiges Briefing und DIP-Beleg: " + JSON.stringify(morgenstand));
+        if (azure) {
+          assert(morgenstand.lageQuellenGebunden && morgenstand.paketGebunden,
+            "Azure-Morgen ohne geprüfte Quellenreferenzen oder gespeicherte Paketbindung");
+          note("Azure-Quellenreferenzen in der Kundenausgabe", "geprueft",
+            `${morgenstand.lageAbsaetze} Absätze mit je einem gebundenen Dokument und quittiertem Morgenbriefing`);
+        }
         note(`Vollständiger Morgen vor 07:30 Uhr mit DIP-Beleg am ${tag}`, "geprueft",
           `${abdeckung.bestaetigt} von ${abdeckung.geplant} fälligen Quellen bestätigt`);
         if (pilottag) {

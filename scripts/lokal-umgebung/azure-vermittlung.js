@@ -1,0 +1,236 @@
+"use strict";
+
+const http = require("node:http");
+const https = require("node:https");
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFileSync, fork } = require("node:child_process");
+const { randomBytes, timingSafeEqual } = require("node:crypto");
+const { once } = require("node:events");
+const { kosten } = require("../../lib/helmut/betriebskosten-budget");
+const { baueResponsesUrl } = require("../../lib/helmut/azure-endpunkt");
+const { kiProviderTimeoutMs } = require("../../lib/helmut/verstehen-restzeit");
+
+const MAX_BYTES = 1024 * 1024;
+const WEG = "/openai/v1/responses";
+const AUSGABE = 8000;
+
+async function liesBytes(stream) {
+  const teile = [];
+  let bytes = 0;
+  for await (const teil of stream) {
+    bytes += teil.length;
+    if (bytes > MAX_BYTES) throw Error("azure-lokal-antwortgrenze");
+    teile.push(teil);
+  }
+  return Buffer.concat(teile);
+}
+
+function fachanfrage(bytes, model) {
+  if (!Buffer.isBuffer(bytes) || bytes.length > MAX_BYTES) return null;
+  try {
+    const b = JSON.parse(bytes);
+    const format = b?.text?.format, felder = format?.schema?.properties;
+    if (b.model !== model || typeof b.input !== "string" || !b.input.trim()
+      || !Number.isSafeInteger(b.max_output_tokens) || b.max_output_tokens < 1 || b.max_output_tokens > AUSGABE
+      || Object.keys(b).sort().join() !== "input,max_output_tokens,model,reasoning,text"
+      || !["minimal", "low", "medium"].includes(b.reasoning?.effort)
+      || format?.type !== "json_schema" || typeof format.strict !== "boolean"
+      || !felder || typeof felder !== "object") return null;
+    const art = felder.was_ist_passiert ? "artikel" : felder.paragraphs ? "lage"
+      : felder.ersatz ? "lage-ergaenzung" : felder.pruefungen && felder.vergleiche ? "quellenpruefung" : null;
+    return art ? { art, ausgabe: b.max_output_tokens } : null;
+  } catch { return null; }
+}
+
+function ablehnung(status, grund) {
+  return { status, body: Buffer.from(JSON.stringify({ error: { code: grund } })) };
+}
+
+function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
+  let anfragen = 0, reserve = 0, offen = false;
+  return async (bytes, signal) => {
+    const fach = fachanfrage(bytes, freigabe.model);
+    if (!fach) return ablehnung(400, "azure-lokal-anfrage-gesperrt");
+    if (jetzt() >= freigabe.bis || signal?.aborted || offen)
+      return ablehnung(403, "azure-lokal-lauf-gesperrt");
+    const maximal = kosten(400000, fach.ausgabe);
+    if (anfragen >= freigabe.maxAufrufe || reserve + maximal > freigabe.budgetMicroUsd) {
+      buchen({ phase: "abgewiesen", grund: "testbudget" });
+      return ablehnung(429, "azure-lokal-testbudget-ausgeschoepft");
+    }
+    offen = true;
+    const nr = ++anfragen;
+    reserve += maximal;
+    // Vor I/O dauerhaft verbuchen. Bei unbekanntem Ausgang bleibt die
+    // Vollreserve gebunden.
+    buchen({ phase: "reserviert", nr, art: fach.art, maximal, maxAusgabeTokens: fach.ausgabe, anfrageBytes: bytes.length });
+    if (jetzt() >= freigabe.bis || signal?.aborted) {
+      buchen({ phase: "nicht-gesendet", nr });
+      offen = false;
+      return ablehnung(403, "azure-lokal-lauf-gesperrt");
+    }
+    try {
+      const r = await senden(bytes, signal);
+      if (r.status !== 200) {
+        buchen({ phase: "unklar", nr, status: r.status });
+        return ablehnung(r.status >= 400 && r.status <= 599 ? r.status : 502, "azure-lokal-providerstatus");
+      }
+      const antwort = JSON.parse(r.body);
+      if (!["completed", "incomplete"].includes(antwort?.status) || antwort.model !== freigabe.replyModel)
+        throw Error("azure-lokal-modellantwort-unbestaetigt");
+      const usage = antwort.usage;
+      if (!usage || usage.output_tokens > fach.ausgabe
+        || (usage.total_tokens !== undefined && usage.total_tokens !== usage.input_tokens + usage.output_tokens))
+        throw Error("azure-lokal-verbrauch-unbestaetigt");
+      const microUsd = kosten(usage.input_tokens, usage.output_tokens);
+      buchen({ phase: "bestaetigt", nr, microUsd });
+      reserve += microUsd - maximal;
+      offen = false;
+      return r;
+    } catch {
+      buchen({ phase: "unklar", nr, status: null });
+      return ablehnung(502, "azure-lokal-ausgang-unklar");
+    }
+  };
+}
+
+function schluessel(endpoint) {
+  const konto = new URL(endpoint).hostname;
+  try {
+    const key = execFileSync("/usr/bin/security", ["find-generic-password", "-s", "helmut-lokal-azure:" + konto, "-w"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }).trim();
+    if (/^[A-Za-z0-9._-]{20,256}$/.test(key)) return key;
+  } catch { /* Fehler ohne Ausgabe von Schlüsselbunddetails */ }
+  throw Error("azure-lokal-testschluessel-fehlt");
+}
+
+async function liesAzureAntwort(res) {
+  const body = await liesBytes(res);
+  if (!res.complete) throw Error("azure-lokal-antwort-unvollstaendig");
+  return { status: res.statusCode, body };
+}
+
+function azureSenden(endpoint, key, bis) {
+  const url = baueResponsesUrl(endpoint);
+  return async (bytes, signal) => {
+    const rest = bis - Date.now();
+    if (rest <= 0 || signal.aborted) throw Error("azure-lokal-lauf-gesperrt");
+    const frist = AbortSignal.timeout(Math.min(kiProviderTimeoutMs(), rest));
+    return new Promise((resolve, reject) => {
+      const r = https.request(url, { method: "POST", agent: false, signal: AbortSignal.any([signal, frist]),
+        headers: { "content-type": "application/json", "content-length": bytes.length, "api-key": key } },
+      res => liesAzureAntwort(res).then(resolve, reject));
+      r.on("error", reject);
+      r.end(bytes);
+    });
+  };
+}
+
+function azureDrahtpaket(bytes, freigabe) {
+  // Das API-Feld model adressiert das Deployment. Nur diesen Routingwert
+  // uebersetzen; Prompt, Schema, Reasoning- und Tokenparameter bleiben gleich.
+  return freigabe.testDeployment === freigabe.model ? bytes
+    : Buffer.from(JSON.stringify({ ...JSON.parse(bytes), model: freigabe.testDeployment }));
+}
+
+function stimmt(token, erwartung) {
+  return typeof token === "string" && /^[0-9a-f]{64}$/.test(token)
+    && timingSafeEqual(Buffer.from(token), Buffer.from(erwartung));
+}
+
+async function dienst(freigabe) {
+  const key = schluessel(freigabe.testEndpoint);
+  const ordner = path.dirname(freigabe.journal);
+  fs.mkdirSync(ordner, { recursive: true, mode: 0o700 });
+  const stat = fs.lstatSync(ordner);
+  if (fs.realpathSync(ordner) !== ordner || !stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077))
+    throw Error("azure-lokal-journal-nicht-privat");
+  const fd = fs.openSync(freigabe.journal, "wx", 0o600);
+  const buchen = zeile => {
+    fs.writeFileSync(fd, JSON.stringify({ ...zeile, zeit: new Date().toISOString() }) + "\n");
+    fs.fsyncSync(fd);
+  };
+  buchen({ phase: "freigegeben", hash: freigabe.hash, commit: freigabe.commit,
+    budgetMicroUsd: freigabe.budgetMicroUsd, maxAufrufe: freigabe.maxAufrufe });
+  const sende = azureSenden(freigabe.testEndpoint, key, freigabe.bis);
+  const fachaufruf = anfragen(freigabe, buchen, (bytes, signal) => sende(azureDrahtpaket(bytes, freigabe), signal));
+  const token = randomBytes(32).toString("hex");
+  const server = http.createServer({ requestTimeout: 5000, headersTimeout: 5000 }, async (req, res) => {
+    const abbruch = new AbortController();
+    res.on("close", () => abbruch.abort());
+    let r;
+    try {
+      r = req.method === "POST" && req.url === WEG && stimmt(req.headers["x-helmut-lokal-freigabe"], token)
+        ? await fachaufruf(await liesBytes(req), abbruch.signal) : ablehnung(403, "azure-lokal-zugang-gesperrt");
+    } catch { r = ablehnung(502, "azure-lokal-vermittlung-fehler"); }
+    if (!res.destroyed) res.writeHead(r.status, { "content-type": "application/json" }).end(r.body);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  process.send({ port: server.address().port, token });
+}
+
+async function starteAzure(datei, freigabe) {
+  const child = fork(__filename, [], { execArgv: [], env: { HOME: process.env.HOME, PATH: "/usr/bin:/bin" },
+    stdio: ["ignore", "ignore", "ignore", "ipc"] });
+  async function stoppe() {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    const beendet = once(child, "exit");
+    if (child.connected) child.disconnect();
+    else child.kill();
+    await beendet;
+  }
+  let timer;
+  try {
+    const meldung = await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(Error("azure-lokal-startzeit")), 8000);
+      child.once("error", () => reject(Error("azure-lokal-startfehler")));
+      child.once("exit", () => reject(Error("azure-lokal-vermittlung-beendet")));
+      child.once("message", resolve);
+      child.send({ datei, hash: freigabe.hash });
+    });
+    if (meldung.grund) throw Error(meldung.grund);
+    return { ...meldung, model: freigabe.model, budgetMicroUsd: freigabe.budgetMicroUsd, stoppe };
+  } catch (error) {
+    await stoppe();
+    throw error;
+  } finally { clearTimeout(timer); }
+}
+
+function bericht(freigabe) {
+  const zeilen = fs.readFileSync(freigabe.journal, "utf8").trim().split("\n").map(z => JSON.parse(z));
+  const reserviert = zeilen.filter(z => z.phase === "reserviert"), fertig = zeilen.filter(z => z.phase === "bestaetigt");
+  const nichtGesendet = zeilen.filter(z => z.phase === "nicht-gesendet").length;
+  const bestaetigteNr = new Set(fertig.map(z => z.nr));
+  const bestaetigtMicroUsd = fertig.reduce((n, z) => n + z.microUsd, 0);
+  const providerFehler = zeilen.filter(z => z.phase === "unklar" && Number.isInteger(z.status) && z.status >= 400 && z.status <= 599)
+    .map(z => z.status);
+  return { modus: "azure", anfragen: reserviert.length, bestaetigt: fertig.length,
+    unbekannt: reserviert.length - fertig.length - nichtGesendet, nichtGesendet,
+    art: reserviert.filter(z => bestaetigteNr.has(z.nr)).map(z => z.art), budgetMicroUsd: freigabe.budgetMicroUsd,
+    providerFehler,
+    budgetstopp: zeilen.some(z => z.phase === "abgewiesen" && z.grund === "testbudget"),
+    gebundenMicroUsd: bestaetigtMicroUsd + reserviert.filter(z => !bestaetigteNr.has(z.nr)).reduce((n, z) => n + z.maximal, 0),
+    bestaetigtMicroUsd };
+}
+
+if (require.main === module && process.send) {
+  process.once("disconnect", () => process.exit(0));
+  process.once("message", async ({ datei, hash }) => {
+    try {
+      const { ROOT } = require("./werkzeuge");
+      const git = args => execFileSync("/usr/bin/git", ["-c", "core.fsmonitor=false", ...args],
+        { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+      const f = require("./azure-freigabe").leseFreigabe(datei, { commit: git(["rev-parse", "HEAD"]), arbeitsbereich: fs.realpathSync(ROOT) });
+      if (f.hash !== hash || git(["status", "--porcelain", "--untracked-files=no"])) throw Error("azure-lokal-bindung");
+      await dienst(f);
+    } catch (error) {
+      const grund = error.code === "EEXIST" ? "azure-lokal-freigabe-verbraucht"
+        : error.message === "azure-lokal-testschluessel-fehlt" ? error.message : "azure-lokal-startfehler";
+      process.send({ grund }, () => process.exit(1));
+    }
+  });
+}
+
+module.exports = { starteAzure, anfragen, fachanfrage, bericht, liesAzureAntwort, azureDrahtpaket };

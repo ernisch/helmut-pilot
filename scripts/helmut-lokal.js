@@ -257,11 +257,14 @@ function pruefstandEnv(z, laufDir, ki = {}, checkout = w.ROOT) {
     ...(z ? { HELMUT_TEST_PG_HOST: "127.0.0.1", HELMUT_TEST_PG_PORT: String(z.port), HELMUT_TEST_PG_USER: "postgres", PGPASSWORD: fs.readFileSync(PG_PASS, "utf8").trim(),
       HELMUT_TEST_POSTGREST_BIN: w.pfade.postgrest, HELMUT_QUELLEN_DB_UHR: UHR } : {}),
     HELMUT_QUELLEN_PRUEFBERICHT: path.join(laufDir, "bericht"),
-    // KI-Modi (siehe scripts/lokal-umgebung/ki-modi.js): nur diese Schalter, nie ein Schluessel.
+    // Beim Azure-Lauf sieht der abgeschottete Prozess nur den lokalen Vermittler.
     HELMUT_LOKAL_KI_PROTOKOLL: path.join(laufDir, "ki-protokoll.json"),
     ...(ki.fehler ? { HELMUT_LOKAL_KI_FEHLER: ki.fehler } : {}),
     ...(ki.tageslimit ? { HELMUT_LOKAL_KI_TAGESLIMIT_USD: String(ki.tageslimit) } : {}),
     ...(ki.erwartung ? { HELMUT_LOKAL_KI_ERWARTUNG: ki.erwartung } : {}),
+    ...(ki.azure ? { HELMUT_LOKAL_AZURE_VERMITTLUNG: JSON.stringify({
+      port: ki.azure.port, token: ki.azure.token, model: ki.azure.model, budgetMicroUsd: ki.azure.budgetMicroUsd
+    }) } : {}),
     ...(ki.stoerung ? { HELMUT_LOKAL_STOERUNG: ki.stoerung } : {})
   };
 }
@@ -269,7 +272,14 @@ function pruefstandEnv(z, laufDir, ki = {}, checkout = w.ROOT) {
 async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
   if (!Object.hasOwn(VARIANTEN, variante)) throw new Error("Variante unbekannt: " + Object.keys(VARIANTEN).join(", "));
   if (process.platform !== "darwin") throw new Error("Dieser Befehl ist der Mac-Weg; unter Linux gilt der Docker-Weg der CI (manuelle-quellenpruefung.yml).");
-  if (opt.ki && opt.ki !== "simuliert") throw new Error("Der lokale Prüfstand unterstützt ausschließlich simulierte KI.");
+  if (opt.ki !== undefined && !["simuliert", "azure"].includes(opt.ki)) throw Error("--ki erwartet simuliert oder azure");
+  if (opt.azureFreigabe !== undefined && opt.ki !== "azure") throw Error("--azure-freigabe erfordert --ki azure");
+  const azure = opt.ki === "azure";
+  if (azure && (variante !== "sauberer-morgen" || opt.arbeitsstand || opt.ref !== "HEAD"
+    || opt.kiFehler !== undefined || opt.kiTageslimit !== undefined || opt.kiErwartung !== undefined
+    || opt.stoerung !== undefined || opt.speicherMb !== undefined || !opt.azureFreigabe
+    || git("status", "--porcelain", "--untracked-files=no").stdout.trim()))
+    throw Error("Azure erfordert einen sauberen Commit, sauberer-morgen --nur-commit und eine private Freigabedatei");
   const kiModi = require("./lokal-umgebung/ki-modi");
   const ki = { fehler: opt.kiFehler, tageslimit: opt.kiTageslimit, erwartung: opt.kiErwartung,
     stoerung: opt.stoerung, speicherMb: opt.speicherMb };
@@ -277,6 +287,8 @@ async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
   require("./lokal-umgebung/stoerungen").parse(ki.stoerung);
   kiModi.parseFehler(ki.fehler); kiModi.parseTageslimit(ki.tageslimit);
   const co = bereiteCheckoutVor(checkout, opt);
+  const freigabe = azure ? require("./lokal-umgebung/azure-freigabe")
+    .leseFreigabe(opt.azureFreigabe, { commit: co.commit, arbeitsbereich: fs.realpathSync(w.ROOT) }) : null;
   if (!fs.existsSync(path.join(checkout, "scripts/lokal-umgebung/os-netzsperre.js")))
     throw new Error("Gewählter Commit enthält den macOS-Prüfstand noch nicht.");
   const startMs = performance.now();
@@ -288,19 +300,27 @@ async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
   const stand = sync();
   fs.writeFileSync(path.join(laufDir, "stand.json"), JSON.stringify({ ...stand, variante, checkout: co, start: new Date().toISOString() }, null, 2));
   log(`Lauf „${variante}“ auf ${co.ref}@${co.commit.slice(0, 8)}${co.arbeitsstand ? ` + ${co.ueberlagert.length} lokale Dateiaenderungen` : ""} (Entwicklerzweig ${stand.branch}: ${stand.hinterMain} Commits hinter origin/main) …`);
-  const konsole = fs.createWriteStream(path.join(laufDir, "konsole.log"));
-  const kind = spawn("/usr/bin/sandbox-exec", ["-f", SPERRE, process.execPath, path.join(checkout, "scripts/lokal.js"), "--", process.execPath,
-    path.join(checkout, "scripts/quellen-entwicklungspruefung.js"), "produktionsnah", "ohne", variante],
-  { cwd: checkout, env: pruefstandEnv(z, laufDir, ki, checkout), stdio: ["ignore", "pipe", "pipe"] });
-  kind.stdout.pipe(konsole, { end: false });
-  kind.stderr.pipe(konsole, { end: false });
-  kind.on("error", error => konsole.write(error.message + "\n"));
-  const code = await new Promise(res => kind.on("close", c => res(c ?? 1)));
-  await new Promise((resolve, reject) => konsole.on("error", reject).end(resolve));
+  const vermittlung = azure ? require("./lokal-umgebung/azure-vermittlung") : null;
+  if (vermittlung) ki.azure = await vermittlung.starteAzure(opt.azureFreigabe, freigabe);
+  let code;
+  try {
+    const konsole = fs.createWriteStream(path.join(laufDir, "konsole.log"), { mode: 0o600 });
+    const kind = spawn("/usr/bin/sandbox-exec", ["-f", SPERRE, process.execPath, path.join(checkout, "scripts/lokal.js"), "--", process.execPath,
+      path.join(checkout, "scripts/quellen-entwicklungspruefung.js"), "produktionsnah", "ohne", variante],
+    { cwd: checkout, env: pruefstandEnv(z, laufDir, ki, checkout), stdio: ["ignore", "pipe", "pipe"] });
+    kind.stdout.pipe(konsole, { end: false });
+    kind.stderr.pipe(konsole, { end: false });
+    kind.on("error", error => konsole.write(error.message + "\n"));
+    code = await new Promise(res => kind.on("close", c => res(c ?? 1)));
+    await new Promise((resolve, reject) => konsole.on("error", reject).end(resolve));
+  } finally { await ki.azure?.stoppe(); }
   const bericht = lies(path.join(laufDir, "bericht.json"));
+  const azureBeleg = vermittlung?.bericht(freigabe);
+  if (azureBeleg && (azureBeleg.unbekannt || !["artikel", "lage", "quellenpruefung"].every(art => azureBeleg.art.includes(art)))) code ||= 1;
   const d = diagnose({ bericht, konsole: fs.readFileSync(path.join(laufDir, "konsole.log"), "utf8"), exitCode: code,
     stoerungen: lies(path.join(laufDir, "bericht.stoerungen.json")), echtMs: Math.round(performance.now() - startMs),
-    ki: { ...(lies(path.join(laufDir, "ki-protokoll.json")) || { modus: "simuliert", anfragen: 0, injiziert: {} }), fehlerSpec: ki.fehler || null, tageslimit: ki.tageslimit || null } });
+    ki: azureBeleg || { ...(lies(path.join(laufDir, "ki-protokoll.json")) || { modus: "simuliert", anfragen: 0, injiziert: {} }),
+      fehlerSpec: ki.fehler || null, tageslimit: ki.tageslimit || null } });
   const text = alsText(d, { variante, laufDir });
   fs.writeFileSync(path.join(laufDir, "ergebnis.md"), text);
   fs.writeFileSync(path.join(laufDir, "diagnose.json"), JSON.stringify(d, null, 2));
@@ -405,6 +425,7 @@ const HILFE = `HELMUT lokale produktionsnahe Testumgebung (macOS)
                                                 Standard: HEAD + lokale Aenderungen (Fehler beheben, neu pruefen).
                                                 --ref origin/main = exakter GitHub-Stand; --nur-commit = HEAD ohne Aenderungen
                                                 KI: --ki simuliert (0 USD)
+                                                    sauberer-morgen --nur-commit --ki azure --azure-freigabe <private JSON-Datei>
                                                     --ki-fehler timeout:2,fehlformat:1:3   (Art:Anzahl:ab-Aufruf; Arten siehe Doku)
                                                     --ki-tageslimit 0.001                  (ausgeschoepftes Kostenlimit, echter Kostenvertrag)
                                                 --speicher <MB>   V8-Heap-Grenze (Speicherdruck; Cloud-Limits nur angenaehert)
@@ -437,7 +458,8 @@ async function main(argv) {
         const a = rest[i];
         if (a === "--ref") { o.ref = rest[++i]; o.arbeitsstand = false; }
         else if (a === "--nur-commit") o.arbeitsstand = false;
-        else if (a === "--ki") o.ki = rest[++i];
+        else if (a === "--ki") { o.ki = rest[++i]; if (!o.ki) throw Error("--ki erwartet simuliert oder azure"); }
+        else if (a === "--azure-freigabe") { o.azureFreigabe = rest[++i]; if (!o.azureFreigabe) throw Error("--azure-freigabe erwartet eine private JSON-Datei"); }
         else if (a === "--ki-fehler") o.kiFehler = rest[++i];
         else if (a === "--ki-tageslimit") o.kiTageslimit = rest[++i];
         else if (a === "--stoerung") o.stoerung = rest[++i];

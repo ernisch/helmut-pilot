@@ -13,6 +13,17 @@
 
 const ARTEN = Object.freeze(["timeout", "fehlformat", "leer", "limit-429", "serverfehler"]);
 
+function azureVermittlung(env = process.env) {
+  if (!Object.hasOwn(env, "HELMUT_LOKAL_AZURE_VERMITTLUNG")) return null;
+  const a = JSON.parse(env.HELMUT_LOKAL_AZURE_VERMITTLUNG);
+  if (env.HELMUT_LOKAL_PLATTFORM !== "mac" || env.HELMUT_LOKAL_KI_FEHLER
+    || !Number.isInteger(a?.port) || a.port < 1024 || a.port > 65535
+    || !/^[0-9a-f]{64}$/.test(a.token) || a.model !== "gpt-5-mini-eu"
+    || !Number.isSafeInteger(a.budgetMicroUsd) || a.budgetMicroUsd <= 0 || a.budgetMicroUsd > 2_000_000)
+    throw Error("azure-lokal-vermittlung-ungueltig");
+  return a;
+}
+
 function parseFehler(spec) {
   if (!spec) return [];
   return String(spec).split(",").map(t => t.trim()).filter(Boolean).map(teil => {
@@ -75,4 +86,4 @@ function fehlerAntwort(art) {
   }
 }
 
-module.exports = { ARTEN, parseFehler, parseTageslimit, waehleFehler, erzeugeKi, fehlerAntwort };
+module.exports = { ARTEN, parseFehler, parseTageslimit, waehleFehler, erzeugeKi, fehlerAntwort, azureVermittlung };
