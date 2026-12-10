@@ -127,5 +127,34 @@ nachverfolgt. Mehrere Gruppen können dieselbe Ursache beschreiben.
   `Isoliertes PostgREST nicht bereit (1)`. Der Neustart des isolierten
   Prüfclusters ermöglichte die erfolgreiche Wiederholung.
 
-Der nächste reguläre Morgen für Cem bleibt die Lesekontrolle für Lage,
-Radar, Morgenbriefing und die aktuelle Anzahl der bestätigten Pflichtquellen.
+## Lage-Quellenreferenzen am 10.12.2026
+
+Die Produktionsquittungen auf `66433fb7` melden um 06:45:44 und 06:55:44 Uhr
+`ai-text-source-reference`. Im Zeitfenster lag ein gespeicherter Entwurf von
+06:45:47 Uhr mit zwei Absätzen vor. Eine der beiden angegebenen
+Vorgangskennungen existierte beim lesenden Abgleich im Wissensbestand.
+Es gab im selben Fenster keinen zweiten Entwurf und keinen Prüfstart.
+Die Quittungen um 07:10 und 07:20 Uhr melden jeweils
+`morgenversorgung-unvollstaendig`. Die exakte historische Liste der dem Modell
+angebotenen Dokumente ist in diesen Belegen nicht enthalten.
+
+Der Betriebsentwurf verlangte zwei voneinander unabhängige Freitextkennungen
+für dasselbe Dokument. Im lokalen Azure-Transport reproduzierte eine
+nicht angebotene Vorgangskennung den gespeicherten Fehlercode. Der gezielte
+Gegentest war vor der Korrektur rot. Der Generator gibt jetzt für die Lage
+und ihre einmalige Ergänzung nur die angebotenen Dokumentkennungen als Auswahl
+vor. HELMUT ordnet der gewählten Quelle den gebundenen Vorgang zu. Fremde
+Kennungen sowie widersprüchliche Paare bleiben gesperrt. Die unabhängige
+Prüfstufe für belegte Aussagen und Mandatsbezug entscheidet weiterhin
+über die Ausgabe. Die reservierten Kosten und die einmaligen Phasen gelten
+auch für verworfene Entwürfe. Der gespeicherte Entwurf vom 10.12. bleibt
+erhalten. Die Korrektur wirkt beim nächsten neuen Entwurf.
+
+Lokal über `scripts/lokal.js` bestanden: 10/10 Betriebsgruppen, 10/10
+Ergänzungsgruppen, 2/2 Azure-Kostenvertragsfälle für die Ergänzung und
+12/12 kombinierte Morgen-Störfälle. Die Dokumentbindungsprüfung ist grün.
+Der lokale Nachweis verwendet synthetische Quellen und Modellantworten.
+Es fallen 0 USD an. Der reguläre Folgelauf bleibt der gesonderte
+Live-Nachweis für echte Modellantworten, Quellenversorgung und Kundenausgabe.
+Azure dokumentiert die Unterstützung für Enum im strikten Schema.
+[Azure OpenAI Structured Outputs](https://learn.microsoft.com/en-us/azure/ai-services/openai/how-to/structured-outputs)

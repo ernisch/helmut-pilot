@@ -14,8 +14,12 @@ const PROFILE = { id: "schema-alpha", committees: [" Arbeit   und Soziales ", "A
   deputyCommittees: ["Haushaltsausschuss"], focusTopics: ["Barrierefreiheit", "Testthema42"],
   constituency: "Wahlkreis Alpha", bundesland: "Berlin", governmentRole: "Opposition",
   party: "Partei Delta", faction: "Fraktion Delta", fullName: "Nicht als Mandatswert", unsupportedField: "Unerlaubter Wert" };
-const SOURCES = [{ vorgang_id: "vg-test", quellenbelege: [{ quelle_id: "q-test", url: "https://example.org/entwurf",
-  titel: "Die Quelle berichtet ueber einen Entwurf. Ein Termin ist noch nicht benannt.", quelle: "Test" }] }];
+const SOURCES = [
+  { vorgang_id: "vg-test", quellenbelege: [{ quelle_id: "q-test", url: "https://example.org/entwurf",
+    titel: "Die Quelle berichtet ueber einen Entwurf. Ein Termin ist noch nicht benannt.", quelle: "Test" }] },
+  { vorgang_id: "vg-termin", quellenbelege: [{ quelle_id: "q-termin", url: "https://example.org/termin",
+    titel: "Ein Termin ist noch nicht benannt.", quelle: "Test" }] }
+];
 const BASE_SCHEMA = JSON.stringify(ai.LAGE_BRIEFING_SCHEMA);
 const clone = structuredClone;
 function draft(profile) {
@@ -25,7 +29,7 @@ function draft(profile) {
     auswahlbegruendung: `${ref.wert}: PRIVATE_AUSWAHL beschreibt die fachliche Passung.` })) };
 }
 function review(raw) {
-  return { pruefungen: raw.paragraphs.map((p, absatz) => ({ absatz, quelle_id: "q-test", belegfeld: "titel",
+  return { pruefungen: raw.paragraphs.map((p, absatz) => ({ absatz, quelle_id: p.quelle_id, belegfeld: "titel",
     vollstaendig_belegt: true, themenrein: true, profilbezug: true, textart: "konkreter_sachverhalt",
     pruefbegruendung: "Benannter Vorschlag mit Quellenbeleg.",
     mandatsbegruendung: `${p.mandatsbezug.wert}: Der Vorschlag betrifft die fachliche Aufgabe dieses Mandatsfeldes.` })),
@@ -36,7 +40,8 @@ function matches(schema, ref) {
   return schema.anyOf.some(branch => Object.keys(ref).length === 2
     && branch.properties.feld.enum.includes(ref.feld) && branch.properties.wert.enum.includes(ref.wert));
 }
-async function run({ profile = PROFILE, operating = true, azure = true, changeDraft, changeReview, dailyLimitUsd = 1 } = {}) {
+async function run({ profile = PROFILE, operating = true, azure = true, changeDraft, changeReview,
+  sources = SOURCES, dailyLimitUsd = 2, gespeicherterEntwurf } = {}) {
   const oldEnv = { ...process.env }, names = ["mutateAuthStore", "readAuthStore", "listFullProfiles", "reserveLlmCall", "recordLlmUsage"];
   const old = Object.fromEntries(names.map(name => [name, storage[name]]));
   const oldRequest = https.request, oldControl = control.steuerungAktiv;
@@ -45,7 +50,8 @@ async function run({ profile = PROFILE, operating = true, azure = true, changeDr
   if (changeDraft) changeDraft(privateDraft);
   const privateReview = review(privateDraft);
   if (changeReview) changeReview(privateReview);
-  const meta = { politicianId: profile.id, runId: "cron-schema-offline", briefingDatum: "2026-11-06T05:00:00.000Z" };
+  const meta = { politicianId: profile.id, runId: "cron-schema-offline", briefingDatum: "2026-11-06T05:00:00.000Z",
+    gespeicherterEntwurf };
   let result, error;
   try {
     delete process.env[B.ENV]; delete process.env.HELMUT_TESTLAUF_KOMMUNIKATION;
@@ -54,7 +60,7 @@ async function run({ profile = PROFILE, operating = true, azure = true, changeDr
     if (azure) Object.assign(process.env, { AZURE_OPENAI_KEY: "offline", AZURE_OPENAI_ENDPOINT: "https://offline.openai.azure.com",
       AZURE_OPENAI_DEPLOYMENT: "gpt-5-mini" });
     if (operating) process.env[B.ENV] = JSON.stringify({ version: 1, profileId: profile.id,
-      startsAt: new Date(Date.now() - 60000).toISOString(), dailyLimitUsd, totalLimitUsd: 30,
+      startsAt: new Date(Date.now() - 60000).toISOString(), dailyLimitUsd, totalLimitUsd: 60,
       route: { provider: "azure", responsesUrl: "https://offline.openai.azure.com/openai/v1/responses", model: "gpt-5-mini" } });
     storage.mutateAuthStore = change => {
       const pending = queue.then(async () => {
@@ -83,7 +89,7 @@ async function run({ profile = PROFILE, operating = true, azure = true, changeDr
         response.emit("end");
       }); return req;
     };
-    try { result = await ai.generateLageBriefing(SOURCES, profile, meta); } catch (caught) { error = caught; }
+    try { result = await ai.generateLageBriefing(sources, profile, meta); } catch (caught) { error = caught; }
     assert.equal(JSON.stringify(ai.LAGE_BRIEFING_SCHEMA), BASE_SCHEMA, "Geteiltes historisches Schema bleibt unveraendert");
     assert(!JSON.stringify(logs).includes("PRIVATE_AUSWAHL"), "Kein Modellrohtext im Kostenlog");
     return { result, error, bodies, wireBodies, auth, meta };
@@ -170,6 +176,51 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     const negative = await run({ changeReview: raw => { raw.pruefungen[0].profilbezug = false; } });
     assert.equal(negative.error?.grund, "ai-text-source-support"); assert.equal(negative.bodies.length, 2);
     assert.equal(negative.result, undefined); assert.equal(negative.auth[B.KEY].bound, 260);
+  });
+  await test("Ein freier falscher Vorgang sperrt wie in der Produktionsquittung den Entwurf", async () => {
+    const alterEntwurf = draft(PROFILE);
+    alterEntwurf.paragraphs[0].vorgang_ids = ["vg-nicht-angeboten"];
+    const r = await run({ changeDraft: raw => { raw.paragraphs = clone(alterEntwurf.paragraphs); } });
+    assert.equal(r.error?.grund, "ai-text-source-reference");
+    assert.equal(r.bodies.length, 1);
+    assert.equal(r.auth[B.KEY].bound, 130);
+    const wiederlesen = await run({ gespeicherterEntwurf: alterEntwurf });
+    assert.equal(wiederlesen.error?.grund, "ai-text-source-reference");
+    assert.equal(wiederlesen.bodies.length, 0);
+    assert.equal(wiederlesen.auth[B.KEY], undefined);
+  });
+  await test("Betriebs-HTTPS erlaubt nur angebotene Quellen und leitet beide Vorgänge aus der Auswahl ab", async () => {
+    const r = await run({ changeDraft: raw => {
+      raw.paragraphs[1].quelle_id = "q-termin";
+      for (const p of raw.paragraphs) delete p.vorgang_ids;
+    } });
+    const request = r.bodies[0], fields = request.text.format.schema.properties.paragraphs.items;
+    assert.deepEqual(fields.properties.quelle_id.enum, ["q-test", "q-termin"]);
+    assert.equal(fields.properties.vorgang_ids, undefined);
+    assert(!fields.required.includes("vorgang_ids"));
+    assert(!request.input.includes('"vorgang_ids"'), "Kein altes Ausgabefeld im Promptbeispiel");
+    assert.ifError(r.error);
+    assert.deepEqual(r.result.paragraphs.map(p => [p.vorgang_ids, p.quellen_ids]),
+      [[["vg-test"], ["q-test"]], [["vg-termin"], ["q-termin"]]]);
+    assert.equal(r.bodies.length, 2);
+    assert.equal(r.auth[B.KEY].bound, 260);
+  });
+  await test("Fremde Quellen und widersprüchliche Paare bleiben vor Review und Ausgabe gesperrt", async () => {
+    for (const felder of [{ quelle_id: "q-fremd" }, { quelle_id: "q-termin", vorgang_ids: ["vg-test"] }]) {
+      const r = await run({ changeDraft: raw => {
+        delete raw.paragraphs[0].vorgang_ids;
+        Object.assign(raw.paragraphs[0], felder);
+      } });
+      assert.equal(r.error?.grund, "ai-text-source-reference");
+      assert.equal(r.result, undefined);
+      assert.equal(r.bodies.length, 1);
+      assert.equal(r.auth[B.KEY].bound, 130);
+    }
+    const sources = [...SOURCES, { vorgang_id: "vg-anders", quellenbelege: SOURCES[0].quellenbelege }];
+    const ambiguous = await run({ sources });
+    assert.equal(ambiguous.error?.grund, "ai-text-source-reference");
+    assert.equal(ambiguous.bodies.length, 0);
+    assert.equal(ambiguous.auth[B.KEY], undefined);
   });
   await test("Historische Azure-/OpenAI-Payloads und Promptbytes bleiben ohne Betriebsvertrag unveraendert", async () => {
     for (const azure of [true, false]) {
