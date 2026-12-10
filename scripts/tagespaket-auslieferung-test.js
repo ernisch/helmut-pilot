@@ -213,6 +213,35 @@ function bindeTeststand(f) {
     A.deepEqual(r.briefing.lageBriefing.vorgaenge, f.lageAnsicht.vorgaenge);
     A.deepEqual(aufrufe.filter(a => a.slot === B.SLOT), [{ slot: B.SLOT, ohneKette: true }]);
   });
+  await test("Ein neuerer Gegenbeleg entzieht dem quittierten Vorgänger seine Bürogrundlage", async () => {
+    const f = await state();
+    const first = f.rows.get(f.row.id);
+    first.payload.briefing.engine = "v3";
+    first.payload.briefing.sachbelegVersion = 1;
+    const item = first.payload.briefing.items[0];
+    item.knowledgeObjectId = "ko-synth-1";
+    item.decision = "Beobachten";
+    item.buero = { version: 2, url: item.sources[0].url, text: "Der Ausschuss hat den Antrag zur Verkehrspolitik beraten.",
+      grund: "Die Beratungsunterlagen geben Anlass zur Vorbereitung.", rang: null, gewicht: 75, ausschuesse: [] };
+    bindeTeststand(f);
+    const jetzt = new Date(now.getTime() + 2000);
+    const { briefingsAusgabe } = require("../lib/helmut/briefing-sachbelege");
+    const vor = await f.read({ now: jetzt });
+    A.equal(briefingsAusgabe(vor.briefing, jetzt).officeTopics.length, 1);
+    const next = clone(first);
+    next.generated_at = new Date(now.getTime() + 1000).toISOString();
+    next.payload.erzeugtAm = next.generated_at;
+    next.payload.vorherigerStand = clone(first);
+    next.payload.briefing.items[0].title = "Der Antrag wurde inzwischen zurückgezogen";
+    next.payload.briefing.items[0].buero = null;
+    next.payload.quellenStand = D.quellenStand(next.payload);
+    next.payload.inhaltHash = B.inhaltHash(next.payload);
+    f.rows.set(next.id, next);
+    const nach = await f.read({ now: jetzt });
+    A.equal(nach.briefing.paketStatus.quittungGebunden, true);
+    A.equal(nach.briefing.items[0].title, item.title);
+    A.deepEqual(briefingsAusgabe(nach.briefing, jetzt).officeTopics || [], []);
+  });
   await test("Phasenmessung liefert nur feste Namen und Millisekunden und aendert das Ergebnis nicht", async () => {
     const f = await state(), zeiten = [];
     const mit = await f.read({ zeiten }), ohne = await f.read();

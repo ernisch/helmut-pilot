@@ -1149,9 +1149,14 @@ async function handleRequest(request, response) {
         const matches = (current?.officeTopics || []).filter(item => item.vorgangId === vorgangId
           && item.knowledgeObjectId === koId && item.bueroQuellenbindung === requested.bueroQuellenbindung
           && ["Sofort reagieren", "Beobachten"].includes(item.decision));
-        if (matches.length !== 1) return { aiEnabled: false, degraded: true,
-          fallbackReason: "anlass-nicht-verfuegbar", text: "",
-          sourceNote: "Der Anlass ist nicht mehr eindeutig mit Ihrer aktuellen Lage verbunden." };
+        // Die Tagesquittung bleibt stabil. Ein neuer Quellenstand darf
+        // trotzdem keinen Entwurf zur inzwischen überholten Fassung starten.
+        const aktuell = matches.length === 1 ? require("./lib/helmut/buero-auswahl").ansicht(
+          await buildV3Briefing(commProfile, politicianId), new Date()) : [];
+        if (!aktuell.some(item => item.vorgangId === vorgangId && item.knowledgeObjectId === koId
+          && item.bueroQuellenbindung === requested.bueroQuellenbindung))
+          return { aiEnabled: false, degraded: true, fallbackReason: "anlass-nicht-verfuegbar", text: "",
+            sourceNote: "Der angezeigte Quellenstand ist nicht mehr eindeutig bestätigt." };
         decision = matches[0];
       }
       const result = await generateCommunicationDraft({

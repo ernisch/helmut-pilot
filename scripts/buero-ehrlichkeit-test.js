@@ -142,15 +142,21 @@ function check(name, cond, detail = "") {
   const start = serverSource.indexOf('  if (url.pathname === "/api/communication/generate"');
   const end = serverSource.indexOf('  if (url.pathname === "/api/learning/status"', start);
   let generated = [], reads = [], routeBody = {};
-  const canonical = { ...sourced, id:"item-vg-a", vorgangId:"vg-a", knowledgeObjectId:"ko-a", decision:"Sofort reagieren" };
+  const bueroAuswahl = require("../lib/helmut/buero-auswahl");
+  const liveItem = { ...sourced, id:"item-vg-a", vorgangId:"vg-a", knowledgeObjectId:"ko-a", decision:"Sofort reagieren",
+    buero:{version:2,url:source.url,text:source.summary,grund:"Belegte Vorbereitung.",rang:null,gewicht:0,ausschuesse:["Testausschuss"]} };
+  let liveBriefing = {items:[liveItem]};
+  const [canonical] = bueroAuswahl.ansicht(liveBriefing, new Date());
   let currentItems = [canonical];
   const routeSandbox = { previewMode:false, politicianId:"tenant-a", String, Boolean,
+    require: name=>require(path.join(root,name)),
     allowRate:()=>true, handleJson:(_req,_res,fn)=>fn(routeBody),
     activeProfile:async id=>({id}), getInteractions:async id=>{reads.push(id);return [];},
     latestBriefingPayload:async ({profile,politicianId:id,tagesansichten})=>{
       if (tagesansichten !== false) throw Error("Falscher Lesepfad");
       reads.push(profile.id,id); return {officeTopics:currentItems};
     },
+    buildV3Briefing:async (profile,id)=>{reads.push(profile.id,id);return liveBriefing;},
     buildLearningProfile:()=>({}), generateCommunicationDraft:async input=>{generated.push(input);return input;},
     sendPreviewReadOnly:()=>({preview:true}) };
   vm.createContext(routeSandbox);
@@ -175,6 +181,11 @@ function check(name, cond, detail = "") {
       (await send({office:true,userInitiated:true,decision:injected})).fallbackReason === "anlass-nicht-verfuegbar" && generated.length === before);
   }
   currentItems = [canonical];
+  const geaendert = {...source,summary:"Der bisherige Originalauszug wurde im aktuellen Quellenbestand abgelöst."};
+  liveBriefing = {items:[{...liveItem,sources:[geaendert],primarySource:geaendert,buero:{...liveItem.buero,text:geaendert.summary}}]};
+  check("Neuer Korpusbeleg stoppt auch bei unverändertem quittiertem Tagespaket",
+    (await send({office:true,userInitiated:true,decision:injected})).fallbackReason === "anlass-nicht-verfuegbar" && generated.length === before);
+  liveBriefing = {items:[liveItem]};
   for (const invalid of [{}, {...injected,vorgangId:"other"}, {...injected,knowledgeObjectId:"other"}, {...injected,vorgang_id:"foreign"}]) {
     const result = await send({office:true,userInitiated:true,channel:"press",decision:invalid});
     check("Fehlende/fremde/widersprüchliche Kennungen stoppen vor Generator", result.fallbackReason === "anlass-nicht-verfuegbar" && result.text === "");
@@ -256,6 +267,7 @@ function check(name, cond, detail = "") {
     projected.html.includes(doc.url) && projected.html.includes("Änderungen und offene Fragen prüfen"));
   routeSandbox.previewMode = false;
   currentItems = compacted.officeTopics;
+  liveBriefing = rawBriefing;
   const displayed = projected.decision;
   const fromView = await send({office:true,userInitiated:true,channel:"press",decision:displayed});
   check("Büro und Entwurfsroute verwenden denselben aufbereiteten Originalauszug",

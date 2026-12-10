@@ -99,7 +99,7 @@ test("Die Paketquittung gibt amtliche Alttexte ohne Abschnittsnachweis nicht fre
 
 test("Ausschussfragen folgen dem nachgewiesenen Gremium im ausgewählten Original", () => {
   const auswahl = require("../lib/helmut/buero-auswahl");
-  const quelle = { ...doc, title: "Beratung über Pflege", summary:
+  const quelle = { ...doc, title: "Beratung über Pflegeversorgung", summary:
     "Der Bundestag hat den Gesetzentwurf zur Pflegeversorgung im Ausschuss für Gesundheit beraten." };
   const beleg = S.original([quelle], ko, now);
   const item = { id: "pflege", vorgangId: "vg-pflege", knowledgeObjectId: "ko-pflege", title: quelle.title,
@@ -113,6 +113,14 @@ test("Ausschussfragen folgen dem nachgewiesenen Gremium im ausgewählten Origina
   const [neu] = auswahl.ansicht({ items: [{ ...item, buero: { ...zustaendig, text: beleg.text + " Der Bundestag informierte über die Beratung." } }] }, now);
   assert.notEqual(basis.bueroQuellenbindung, neu.bueroQuellenbindung);
   assert.deepEqual(auswahl.ansicht({ items: [{ ...item, buero: { ...zustaendig, version: undefined } }] }, now), []);
+  const gemischt = { ...doc, title: "Gynäkologische Versorgung", summary:
+    "Der Ausschuss für Gesundheit hat den Antrag zur gynäkologischen Versorgung für behinderte Frauen beraten. "
+    + "Der Bundestag hat den Antrag des Verteidigungsausschusses zu einer Anhörung zur Luftabwehr angenommen." };
+  const auszug = S.original([gemischt], ko, now);
+  const thema = auswahl.grundlage({ ...item, title: gemischt.title, sources: [gemischt] }, auszug,
+    { ...profile, focusTopics: ["Gesundheit"] });
+  assert.deepEqual(thema.ausschuesse, []);
+  assert.doesNotMatch(thema.grund + thema.text, /Luftabwehr|Verteidigung/i);
 });
 
 test("Büro reiht einen gebundenen Tagesauftrag vor hoch bewerteten Sachständen ein", () => {
@@ -135,7 +143,7 @@ test("Büro reiht einen gebundenen Tagesauftrag vor hoch bewerteten Sachständen
   assert.deepEqual(auswahl.ansicht({ items, currentHelmutState }, now).map(i => i.id), ["item-frist", "item-sachstand"]);
   assert.deepEqual(auswahl.ansicht({ items, currentHelmutState }, new Date("2026-11-24T07:00:00Z")).map(i => i.id),
     ["item-sachstand"]);
-  assert.equal(auswahl.grundlage(sachstand, { ...beleg, belegteStufen: [] }, profile), null);
+  assert.equal(auswahl.grundlage(sachstand, { ...beleg, text: "Der Text beschreibt den allgemeinen Hintergrund zur Arbeitsmarktpolitik.", belegteStufen: [] }, profile), null);
 });
 
 test("Gespeicherte Ausgaben behalten bestätigte Absätze, aber kein ungeprüftes Kartenfeld", () => {
