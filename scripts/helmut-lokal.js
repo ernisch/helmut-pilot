@@ -295,7 +295,8 @@ async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
   const z = await start();
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const laufDir = path.join(BERICHTE, `${stamp}-${variante}`);
-  fs.mkdirSync(laufDir, { recursive: true });
+  fs.mkdirSync(BERICHTE, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(laufDir, { mode: 0o700 });
   schreibeUhr("2026-01-01 00:00:00");
   const stand = sync();
   fs.writeFileSync(path.join(laufDir, "stand.json"), JSON.stringify({ ...stand, variante, checkout: co, start: new Date().toISOString() }, null, 2));
@@ -323,7 +324,7 @@ async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
       fehlerSpec: ki.fehler || null, tageslimit: ki.tageslimit || null } });
   const text = alsText(d, { variante, laufDir });
   fs.writeFileSync(path.join(laufDir, "ergebnis.md"), text);
-  fs.writeFileSync(path.join(laufDir, "diagnose.json"), JSON.stringify(d, null, 2));
+  fs.writeFileSync(path.join(laufDir, "diagnose.json"), JSON.stringify(d, null, 2), { mode: 0o600 });
   fs.writeFileSync(path.join(BERICHTE, "letzter"), laufDir);
   process.stdout.write("\n" + text);
   return code || (d.ergebnis === "bestanden" ? 0 : 1);
