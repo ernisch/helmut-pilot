@@ -435,6 +435,26 @@ test("Unbelegter PDF-Negativstand oeffnet keine neue Abrufreservierung", async (
 });
 
 for (const grund of ["gewinnung-ungueltig", "dip-volltext-auszug-zu-kurz"]) {
+  test(`PDF-Altfehler im Einstieg (${grund}) öffnet genau die bestehende Revision 2`, async () => {
+    const url = "https://www.bundestag.de/resource/blob/1243999/Einstiegsbeleg-" + grund + ".pdf";
+    const pdfDoc = pdfAltDoc("rd-einstiegsbeleg-" + grund, url);
+    const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+    u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+    const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+    const rev2Key = belegSchluessel("artikelkontext-pdf-v2", pdfDoc);
+    const alt = altBeleg(altKey, grund);
+    u.rows.set("isoliert-artikelkontext-" + altKey, alt);
+    const opts = { versuch: true, kontext: "einstieg" };
+    assert.equal((await beschaffe(pdfDoc, opts, u.deps)).ok, true);
+    assert.equal((await beschaffe(pdfDoc, { ...opts, nurBestand: true }, u.deps)).ok, true);
+    assert.equal(u.network.length, 1);
+    assert.deepEqual(u.rows.get("isoliert-artikelkontext-" + altKey), alt);
+    assert.equal(u.rows.get("isoliert-artikelkontext-" + rev2Key).zustand, "belegt");
+    u.rows.set("isoliert-artikelkontext-" + rev2Key, altBeleg(rev2Key, grund));
+    assert.equal((await beschaffe(pdfDoc, opts, u.deps)).reason, grund);
+    assert.equal(u.network.length, 1);
+    assert.equal(u.rows.size, 2);
+  });
   test(`Alter PDF-Negativbeleg (${grund}) wird genau einmal ueber Revision 2 neu gewonnen (08.12.2026)`, async () => {
     const url = "https://www.bundestag.de/resource/blob/1243999/37-Sitzung-Rev2-" + grund + ".pdf";
     const pdfDoc = pdfAltDoc("rd-rev2-" + grund, url);
