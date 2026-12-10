@@ -76,7 +76,10 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
         buchen({ phase: "unklar", nr, status: r.status });
         return ablehnung(r.status >= 400 && r.status <= 599 ? r.status : 502, "azure-lokal-providerstatus");
       }
-      const usage = JSON.parse(r.body)?.usage;
+      const antwort = JSON.parse(r.body);
+      if (!["completed", "incomplete"].includes(antwort?.status) || antwort.model !== freigabe.replyModel)
+        throw Error("azure-lokal-modellantwort-unbestaetigt");
+      const usage = antwort.usage;
       if (!usage || usage.output_tokens > fach.ausgabe
         || (usage.total_tokens !== undefined && usage.total_tokens !== usage.input_tokens + usage.output_tokens))
         throw Error("azure-lokal-verbrauch-unbestaetigt");
@@ -124,6 +127,13 @@ function azureSenden(endpoint, key, bis) {
   };
 }
 
+function azureDrahtpaket(bytes, freigabe) {
+  // Das API-Feld model adressiert das Deployment. Nur diesen Routingwert
+  // uebersetzen; Prompt, Schema, Reasoning- und Tokenparameter bleiben gleich.
+  return freigabe.testDeployment === freigabe.model ? bytes
+    : Buffer.from(JSON.stringify({ ...JSON.parse(bytes), model: freigabe.testDeployment }));
+}
+
 function stimmt(token, erwartung) {
   return typeof token === "string" && /^[0-9a-f]{64}$/.test(token)
     && timingSafeEqual(Buffer.from(token), Buffer.from(erwartung));
@@ -143,7 +153,8 @@ async function dienst(freigabe) {
   };
   buchen({ phase: "freigegeben", hash: freigabe.hash, commit: freigabe.commit,
     budgetMicroUsd: freigabe.budgetMicroUsd, maxAufrufe: freigabe.maxAufrufe });
-  const fachaufruf = anfragen(freigabe, buchen, azureSenden(freigabe.testEndpoint, key, freigabe.bis));
+  const sende = azureSenden(freigabe.testEndpoint, key, freigabe.bis);
+  const fachaufruf = anfragen(freigabe, buchen, (bytes, signal) => sende(azureDrahtpaket(bytes, freigabe), signal));
   const token = randomBytes(32).toString("hex");
   const server = http.createServer({ requestTimeout: 5000, headersTimeout: 5000 }, async (req, res) => {
     const abbruch = new AbortController();
@@ -219,4 +230,4 @@ if (require.main === module && process.send) {
   });
 }
 
-module.exports = { starteAzure, anfragen, fachanfrage, bericht, liesAzureAntwort };
+module.exports = { starteAzure, anfragen, fachanfrage, bericht, liesAzureAntwort, azureDrahtpaket };

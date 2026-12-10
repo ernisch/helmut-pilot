@@ -69,8 +69,10 @@ node scripts/lokal.js -- node scripts/helmut-lokal.js lauf sauberer-morgen \
 Der Lauf verwendet einen synchron zum geprüften Commit gestarteten Worker, eine lokale
 API und eine neu angelegte Testdatenbank mit synthetischem Mandat und Fixture-Quellen.
 Die macOS-Netzsperre bleibt für Anwendung und Datenbank aktiv. Ein separater
-Loopback-Vermittler sendet ausschließlich den ursprünglichen Responses-POST an den
-gebundenen Testendpunkt. Der Azure-Schlüssel bleibt in diesem Prozess. Die lokalen
+Loopback-Vermittler sendet ausschließlich den Responses-POST an den gebundenen
+Testendpunkt. Bei abweichendem Azure-Deploymentnamen übersetzt er nur diesen
+Routingwert. Prompts, Antwortschema und Modellparameter stammen aus dem Produktcode.
+Der Azure-Schlüssel bleibt in diesem Prozess. Die lokalen
 Lage- und Briefing-Leser prüfen Quellenreferenzen, Ausgabe und gespeicherte Paketbindung.
 Die beiden lokalen Übergaben werden getrennt authentifiziert.
 Eine fehlende Artikelanalyse, ein abgelehnter Lageabsatz oder ein unvollständiges
@@ -84,6 +86,7 @@ Arbeitsbaums mit Dateirechten `0600` an. Sie enthält ausschließlich folgende F
 | `version`, `id`, `zweck` | `1`, eine UUID und `synthetischer-morgen` |
 | `commit`, `arbeitsbereich` | Exakte 40-stellige Commit-Kennung und kanonischer absoluter Worktree-Pfad |
 | `von`, `bis` | Freigegebenes Zeitfenster als ISO-Zeitpunkte mit Zeitzone, höchstens zwei Stunden |
+| `abgeglichenAm` | Zeitpunkt der letzten lesenden Bestandsprüfung als ISO-Zeitpunkt mit Zeitzone, beim Start höchstens 15 Minuten alt |
 | `maxAufrufe`, `budgetMicroUsd` | Freigegebene ganze Werte, höchstens 12 Aufrufe und 2.000.000 Mikro-USD |
 | `produktion`, `test` | Lesend bestätigte Deployment-Metadaten beider Azure-Ressourcen |
 
@@ -95,15 +98,18 @@ und `provisioningState`. Das entspricht in Azure CLI der Kontoabfrage
 `az cognitiveservices account deployment show`. Der bekannte Produktionsstand ist
 `helmut-resource` mit Alias `gpt-5-mini-eu`, Modell `gpt-5-mini` Version
 `2025-08-07`, Sweden Central, DataZoneStandard und NoAutoUpgrade. Die
-Testressource braucht eine eigene Azure-Konto-ID und einen eigenen Endpunkt.
+Testressource braucht eine eigene Azure-Konto-ID, einen eigenen Endpunkt und
+denselben aktuellen Modellstand. Der Vermittler prüft die gemeldete Modellversion
+jeder Antwort, bevor er sie an HELMUT weitergibt.
 Der separate Test-API-Schlüssel wird im macOS-Schlüsselbund als generisches
 Passwort mit dem Dienstnamen `helmut-lokal-azure:<Testendpunkt-Hostname>`
 hinterlegt. Die Freigabedatei enthält keinen Schlüssel. [Produktionsmodell](blocker3-eu-kostenvertrag-20261011.md) · [Microsoft zu Deploymentnamen und -versionen](https://learn.microsoft.com/en-us/azure/ai-studio/ai-services/concepts/endpoints)
 
 Der Vermittler reserviert vor jedem Versand die vertragliche Obergrenze.
 Ein Aufruf mit 3.000 maximalen Ausgabetokens bindet beispielsweise 0,212 USD.
-Eine bestätigte, in sich stimmige Azure-Verbrauchsquittung löst den
-unverbrauchten Teil der jeweiligen Reserve. Die Aufrufzahl bleibt gebunden.
+Ein endgültiger Azure-Status mit passender Modellversion und stimmigem
+Tokenverbrauch löst den unverbrauchten Teil der jeweiligen Reserve. Die
+Aufrufzahl bleibt gebunden.
 Die Freigabe ist einmalig. Ihr Journal liegt unter
 `.helmut-lokal/azure-freigaben/` und bleibt bei `reset` erhalten. Bei einem
 ungeklärten Ausgang bleiben die Vollreserven gebunden und der Vermittler stoppt

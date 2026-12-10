@@ -14,7 +14,7 @@ const { QUELLEN } = require("./lokal-umgebung/werkzeuge");
 const { pruefeOsNetzsperre } = require("./lokal-umgebung/os-netzsperre");
 const { pruefstandEnv, VARIANTEN } = require("./helmut-lokal");
 const { pruefeFreigabe, leseFreigabe } = require("./lokal-umgebung/azure-freigabe");
-const { anfragen, fachanfrage, liesAzureAntwort } = require("./lokal-umgebung/azure-vermittlung");
+const { anfragen, fachanfrage, liesAzureAntwort, azureDrahtpaket } = require("./lokal-umgebung/azure-vermittlung");
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("PASS", name); };
@@ -62,6 +62,7 @@ function deployment(konto, rg) {
 function freigabe(arbeitsbereich = "/workspace/helmut") {
   return { version: 1, id: "00000000-0000-0000-0000-000000000002", commit: "a".repeat(40),
     arbeitsbereich, zweck: "synthetischer-morgen", von: "2026-12-10T08:30:00Z", bis: "2026-12-10T10:00:00Z",
+    abgeglichenAm: "2026-12-10T08:55:00Z",
     maxAufrufe: 4, budgetMicroUsd: 900000,
     produktion: deployment("helmut-resource", "prod"), test: deployment("synthetische-testressource", "test") };
 }
@@ -70,6 +71,9 @@ t("Azure-Freigabe bindet zwei unterschiedliche Ressourcen, Modellversion, Checko
   const f = freigabe(), r = pruefe(f);
   assert.equal(r.testEndpoint, f.test.endpoint);
   assert.equal(r.model, "gpt-5-mini-eu");
+  const anderesDeployment = { ...f.test, deploymentId: f.test.resourceId + "/deployments/briefing-test-mini",
+    versionUpgradeOption: "OnceNewDefaultVersionAvailable" };
+  assert.equal(pruefe({ ...f, test: anderesDeployment }).testDeployment, "briefing-test-mini");
   assert.throws(() => pruefe({ ...f, test: f.produktion }), /nicht-getrennt/);
   assert.throws(() => pruefe({ ...f, test: { ...f.test, endpoint: f.produktion.endpoint } }), /ressourcenbindung/);
   assert.throws(() => pruefe({ ...f, test: { ...f.test, modelVersion: "2026-01-01" } }), /modellstand/);
@@ -77,6 +81,7 @@ t("Azure-Freigabe bindet zwei unterschiedliche Ressourcen, Modellversion, Checko
   assert.throws(() => pruefe({ ...f, commit: "b".repeat(40) }), /freigabe-ungueltig/);
   assert.throws(() => pruefe({ ...f, bis: "2026-12-10T09:00:00Z" }), /freigabezeit/);
   assert.throws(() => pruefe({ ...f, bis: "2026-12-10T10:00:00" }), /freigabezeit/);
+  assert.throws(() => pruefe({ ...f, abgeglichenAm: "2026-12-10T08:40:00Z" }), /bestand-nicht-aktuell/);
   assert.throws(() => pruefe({ ...f, budgetMicroUsd: 2000001 }), /budget-ungueltig/);
 });
 t("Azure-Freigabe ist privat und ihr Nachweis hängt nicht am Dateinamen", () => {
@@ -161,10 +166,14 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   const f = pruefe(freigabe());
   const bytes = felder => Buffer.from(JSON.stringify({ model: f.model, input: "Fiktiver Beleg", max_output_tokens: 3000,
     reasoning: { effort: "low" }, text: { format: { type: "json_schema", strict: true, schema: { properties: felder } } } }));
-  const antwort = Buffer.from(JSON.stringify({ status: "completed", usage: { input_tokens: 10, output_tokens: 20 } }));
+  const modellantwort = { status: "completed", model: f.replyModel, usage: { input_tokens: 10, output_tokens: 20 } };
+  const antwort = Buffer.from(JSON.stringify(modellantwort));
   const a = bytes({ was_ist_passiert: {} }), l = bytes({ paragraphs: {} }), q = bytes({ pruefungen: {}, vergleiche: {} });
   assert.equal(fachanfrage(bytes({ frei: {} }), f.model), null);
   assert.equal(fachanfrage(a, "anderes-modell"), null);
+  assert.equal(azureDrahtpaket(a, f), a);
+  assert.deepEqual(JSON.parse(azureDrahtpaket(a, { ...f, testDeployment: "briefing-test-mini" })),
+    { ...JSON.parse(a), model: "briefing-test-mini" });
   const zeilen = [], empfangen = [];
   const sende = anfragen({ ...f, budgetMicroUsd: 500000, maxAufrufe: 3 }, z => zeilen.push(z), async input => {
     assert.equal(zeilen.at(-1).phase, "reserviert");
@@ -176,15 +185,17 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.deepEqual(zeilen.filter(z => z.phase === "reserviert").map(z => z.art), ["artikel", "lage", "quellenpruefung"]);
   assert.equal((await sende(q)).status, 429);
   assert.equal(empfangen.length, 3);
-  const volleAntwort = Buffer.from(JSON.stringify({ usage: { input_tokens: 400000, output_tokens: 3000, total_tokens: 403000 } }));
+  const volleAntwort = Buffer.from(JSON.stringify({ ...modellantwort,
+    usage: { input_tokens: 400000, output_tokens: 3000, total_tokens: 403000 } }));
   const knapp = anfragen({ ...f, budgetMicroUsd: 500000 }, () => {}, async () => ({ status: 200, body: volleAntwort }),
     () => jetztFreigabe);
   for (const b of [a, l]) assert.equal((await knapp(b)).status, 200);
   assert.equal((await knapp(q)).status, 429);
   console.log("PASS Produktionsmodell-Anfragen bleiben bytegleich, die Vollreserve greift vor dem Versand");
-  for (const body of ["{}", JSON.stringify({ usage: { input_tokens: 10, output_tokens: 20, total_tokens: 31 } })]) {
+  for (const datum of [{}, { ...modellantwort, status: "in_progress" }, { ...modellantwort, model: "abweichender-modellstand" },
+    { ...modellantwort, usage: { input_tokens: 10, output_tokens: 20, total_tokens: 31 } }]) {
     let netz = 0;
-    const unklar = anfragen(f, z => zeilen.push(z), async () => { netz++; return { status: 200, body: Buffer.from(body) }; },
+    const unklar = anfragen(f, z => zeilen.push(z), async () => { netz++; return { status: 200, body: Buffer.from(JSON.stringify(datum)) }; },
       () => jetztFreigabe);
     assert.equal((await unklar(a)).status, 502);
     assert.equal((await unklar(a)).status, 403);
