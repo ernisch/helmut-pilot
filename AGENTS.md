@@ -1,6 +1,6 @@
 # HELMUT AGENT CONTRACT
 
-Stand: 07.12.2026. Diese Datei fuehrt Arbeitsweise, Freigaben und Zusammenarbeit.
+Stand: 10.12.2026. Diese Datei fuehrt Arbeitsweise, Freigaben und Zusammenarbeit.
 Technische Sicherheitsregeln: [CLAUDE.md §4–6](CLAUDE.md).
 Aktueller Betrieb und Belege: [CURRENT_STATE.md](docs/CURRENT_STATE.md).
 Aktueller Quellen Normalbetrieb: [ARCHITECTURE.md](docs/ARCHITECTURE.md) und
@@ -50,6 +50,19 @@ Zugang ist keine Schreibfreigabe. Abgelaufene Anmeldung oder fehlende Rechte
 konkret benennen; keine Schutzumgehung oder neue Berechtigung ableiten.
 Kanonische Befehle, Zugangsgrenzen und Sicherungsbelege:
 [Lokale Mac-Entwicklung](docs/betrieb/mac-arbeitsablauf-20261128.md).
+
+### Local First bei Produktionsfehlern
+
+Fehler und betroffenen Code- und Konfigurationsstand mit begrenzten, rein
+lesenden Produktionsbelegen eingrenzen. Jeden identifizierten Produktionsfehler
+vor der Korrektur im isolierten lokalen Prüfstand über den betroffenen Pfad
+unter möglichst gleichen Bedingungen reproduzieren. Den Erstfehler festhalten,
+die Ursache beheben und denselben Fall sowie betroffene Schutzgrenzen gezielt
+erneut prüfen. Fehlende Belege und nicht reproduzierbare Ursachen ausdrücklich
+dokumentieren. Production dient nach der regulären Integration der abschließenden
+lesenden Wirkungskontrolle. Echte Modellantworten und externe Quellen getrennt
+verifizieren. Lokale Fixtures belegen den jeweiligen lokalen Fall. Bestehende
+Freigaben, Datenschutz, Zeit- und Kostengrenzen gelten für jede Prüfung.
 
 ### Direkte Standardentwicklung in Zed
 

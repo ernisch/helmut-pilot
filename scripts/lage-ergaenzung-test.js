@@ -115,6 +115,8 @@ async function welt({ anzahl = 3 } = {}) {
         f.requests.push({ phase, body });
         if (phase === unknown) { req.emit("error", Object.assign(Error("Unbekannter Anbieterabschluss"), { kiNichtGesendet: true })); return; }
         const raw = f.raw(), result = phase === "entwurf" ? (draft || { ersatz: raw.paragraphs[1] }) : urteil(raw);
+        if (phase === "entwurf" && !draft && !body.text.format.schema.properties.ersatz.required.includes("vorgang_ids"))
+          delete result.ersatz.vorgang_ids;
         if (phase === "pruefung") {
           A(f.phaseWrites.includes("entwurf"), "Entwurf muss vor Review bestaetigt sein");
           if (negativ) result.pruefungen[1].profilbezug = false;
@@ -284,6 +286,9 @@ async function main() {
     try {
       A.equal((await f.run()).paragraphs.length, 2);
       A.deepEqual(f.requests.map(r => r.phase), ["entwurf", "pruefung"]); A.equal(f.reservations, 2);
+      const ersatz = f.requests[0].body.text.format.schema.properties.ersatz;
+      A.deepEqual(ersatz.properties.quelle_id.enum, f.data().alternativen.flatMap(v => v.quellenbelege.map(q => q.quelle_id)));
+      A.equal(ersatz.properties.vorgang_ids, undefined);
       A.equal(k.metas.length, 2); A(k.metas.every(m => m.costInputVersionHash === null && m.costAdmission === null));
       A.equal(new Set(k.tickets).size, 2);
       const auth = k.buch(), book = auth[K.KEY], calls = Object.values(book.calls);

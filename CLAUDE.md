@@ -1,6 +1,6 @@
 # CLAUDE.md — dauerhafte technische Repository-Regeln
 
-Stand: 07.12.2026. Arbeitsweise, Leseumfang, Agentenzusammenarbeit und Freigaben
+Stand: 10.12.2026. Arbeitsweise, Leseumfang, Agentenzusammenarbeit und Freigaben
 stehen ausschliesslich in [AGENTS.md](AGENTS.md); bei Ueberschneidung gilt `AGENTS.md`.
 Produktprinzipien: [START_HERE.md](docs/START_HERE.md). Aktueller Betrieb und Belege:
 [CURRENT_STATE.md](docs/CURRENT_STATE.md). Quellen Normalbetrieb seit 23.11.2026:
@@ -18,6 +18,16 @@ anschliessendes lokales Fast-Forward synchronisieren. Keine alten Arbeitsstaende
 reaktivieren. [Befehle und vier lesende Zugangsnachweise](docs/betrieb/mac-arbeitsablauf-20261128.md).
 Produktionsabfragen von lokalen Tests trennen: verbundene Tools bzw. bestehendes
 SSH fuer autorisierte Betriebslesevorgaenge, `scripts/lokal.js` fuer Tests.
+
+Für [Local First](AGENTS.md#local-first-bei-produktionsfehlern) den betroffenen
+Produktionspfad im lokalen Prüfstand mit isolierter Ablage und belegten
+Fehlermerkmalen ausführen. Codepfad, Konfiguration, Zeitfenster und Wachen
+möglichst gleich halten. Externe Antworten bei Bedarf in bereinigten Fixtures
+nachbilden. Erst den Fehler reproduzieren, dann die Ursache korrigieren und
+denselben Fall gezielt wiederholen. Fehlende Produktionsbelege und verbleibende
+Abweichungen festhalten. In Production nach regulärer Integration die Wirkung
+lesend prüfen. Echte Modellantworten und externe Quellen gesondert im
+freigegebenen Rahmen verifizieren.
 
 In Zed bearbeitet Flash High geeignete Standardaufgaben direkt mit dem
 [geschuetzten Starter](docs/betrieb/mac-arbeitsablauf-20261128.md#geschützter-zed-arbeitsbereich).
