@@ -931,6 +931,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(E.brauchtInhalt({ ...doc, summary: summary.replace("22. Dezember 2026.", "2026...") }), true);
     assert.equal(E.brauchtInhalt({ ...doc, source_id: "suchweg" }), true);
     assert.equal(E.brauchtInhalt({ ...doc, url: "https://www.g-ba.de/service/fachnews/123/" }), true);
+    assert.equal(E.satzpraefix(summary, summary.length, { kalenderdatumAmSatzende: true }), "");
     let lesungen = 0;
     const out = await inhalt.vorbereiteGlobaleInhalte({ auftrag: { vorbereitet: true, hosts: [] },
       beobachtet: [doc], neu: [doc], profile: [profile], herkuenfte: { herkunftJeDokument: { [doc.id]: [profile.id] } },
