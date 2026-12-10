@@ -6,7 +6,7 @@ Production ausschließlich anhand vorhandener Quittungen, Kataloge, Queue- und
 Kostenbelege geprüft. Die 27 offenen Gruppen sind unten in derselben Reihenfolge
 nachverfolgt. Mehrere Gruppen können dieselbe Ursache beschreiben.
 
-## Drei reproduzierte Reparaturen
+## Reproduzierte Reparaturen
 
 1. **KI-Validierungsgrund beim Erstversuch.** Fünf neue Pflichtanalysen
    wurden ab 01:15 Uhr angelegt, standen bei der Nachprüfung auf unbekanntem
@@ -39,15 +39,26 @@ nachverfolgt. Mehrere Gruppen können dieselbe Ursache beschreiben.
    Gesamtstatus eingeschränkt. Gezielte Gegenproben umfassen einen unzulässigen
    Abrufweg, einen erst nach dem Stichtag abgeschlossenen Job und ein fehlendes
    Paket bei bereits vorhandenem Quelleninhalt.
+4. **PDF-Altfehler im Einstieg.** Bei fünf aktuell fälligen Pflichtartikeln
+   meldete die reguläre Verarbeitung um 03:01 Uhr erneut denselben
+   PDF-Fehler. Der gezielte Cacheabgleich ergab drei `gewinnung-ungueltig`
+   und zwei `dip-volltext-auszug-zu-kurz` im Einstiegsschlüssel. Beide
+   PDF-Folgeschlüssel waren in allen fünf Fällen unbelegt. Der alte
+   Revisionspfad betrachtete nur PDF-v1. Der Einstieg darf nun bei einem
+   bestätigten Altfehler und fehlendem PDF-v1 direkt die bestehende einmalige
+   Revision 2 verwenden. Ein vorhandener offener, positiver oder anders
+   begründet negativer PDF-v1-Stand hat Vorrang. Ein ausgeschalteter
+   PDF-Parser verbraucht die Revision nicht. Die Gegenproben bewahren Altstand,
+   Originalabrufgrenze und alle Berechtigungen.
 
 ## 27 zuvor ungeklärte Befundgruppen
 
 | Nr. | Gruppe | Ergebnis der Vertiefung |
 | --- | --- | --- |
 | 1 | 19 Artikelprüfungen, 1 am 10.12. terminal | Alle 19 tragen `skipped-failed`, der ursprüngliche Validatorcode fehlt in diesen Altständen. Eine automatische Wiederholung ist gesperrt. Die heutige Diagnosekorrektur erhält künftig den Erstgrund. |
-| 2 | Drei ungültige Artikelgewinne | Alle drei amtliche Bundestags-Blob-PDFs, ursprüngliche Claims 04.–05.12., vor #1581. Sie sind in aktuellen Pflichtquittungen gebunden. Der lokal belegte #1581-Folgepfad ist vorhanden. Mit dem gespeicherten alten Fehlertext allein ist kein weiterer fehlerhafter neuer Abruf belegt. |
+| 2 | Drei ungültige Artikelgewinne | Alle drei amtliche Bundestags-Blob-PDFs, ursprüngliche Claims 04.–05.12., vor #1581. Die Fälle sind in aktuellen Pflichtquittungen gebunden. Um 03:01 Uhr nochmals aufgegriffen. Der Fehler liegt im Einstieg, beide vorhandenen PDF-Revisionen waren unbenutzt. Der fehlende Übergang aus dem Einstieg ist lokal repariert. |
 | 3 | Artikelzwischenkontext | Pflichtquittung des Tages, Erstclaim 03.12., alte Fehlerspur. Kein gültiger Kontextnachweis. Ein verborgener oder ungültiger Auszug bleibt ausgeschlossen. |
-| 4 | Bestandslesefehler | Pflichtquittung des Tages, Erstclaim 03.12. Der Altcode unterscheidet den bestätigten vollständigen Konfliktfall von #1581 und einen generischen Lesefehler nicht. |
+| 4 | Bestandslesefehler | Pflichtquittung des Tages, Erstclaim 03.12. Genau ein gebundener Vorgang mit Zustand `failed`. Der durch #1581 behobene Konfliktpfad setzt einen als `complete` bestätigten Vorgang voraus. Diese Ausnahme greift für den vorliegenden Bestand nicht. |
 | 5 | 337 beziehungsweise 338 Befunde | 338 am 10.12. um 02:33:42 Uhr auf `af76a003`. 338 = 143 Warnungen und 195 Hinweise. Die Auswertung begrenzt die Detailliste auf 100 und meldet 238 ausgelassene Befunde. Die Laufquittung speichert Zähler und ausgewählte Befundcodes. Die historischen Einzelzeilen sind daraus nicht rekonstruierbar. |
 | 6 | 142 beziehungsweise 143 Warnungen | Weitere Warnung zwischen zwei Stichproben verifiziert. Alte und neue Warnungen bleiben im jeweiligen Lauf erhalten. Abgerufene Katalog- und Inhaltsdaten ändern sich zwischen den Messzeitpunkten. |
 | 7 | 55 beziehungsweise 53 unbekannte Wege | Für die 02:33-Probe 186 Katalog- und 8 dynamische Quellidentitäten im Tagesplan. Sechs Katalogwege haben auch in 14 Tagen keinerlei generische Crawl-Zeile, aber eine exakt gebundene aktuelle Direktquittung. Null weitere geplante Identitäten mit einem Erfolg außerhalb der jüngsten 1.000 Zeilen und ganz ohne Zeile in der Probe. Ein dynamischer Weg ohne belegte Beobachtung bleibt offen. |
@@ -78,8 +89,9 @@ nachverfolgt. Mehrere Gruppen können dieselbe Ursache beschreiben.
   Aufrufen und 0,687730 USD. Für 09.12. 90 abgerechnete Aufrufe mit 0,769205 USD
   und eine offene Reservierung über 0,212000 USD. Buchungen und Limits erhalten.
 - Zwei bisherige DIP-Auszugfehler sind ebenfalls Bundestags-Blob-PDFs aus
-  dem vor #1581 beanspruchten Bestand und an aktuelle Pflichtquittungen
-  gebunden. Die getestete Revision bewahrt alte Negativstände.
+  dem vor #1581 beanspruchten Bestand, an aktuelle Pflichtquittungen
+  gebunden und durch den fehlenden Revisionsübergang betroffen. Der
+  vorgesehene Revisionsweg bewahrt die alten Negativstände.
 - Alter Vortagsauftrag nach drei Versuchen in Quarantäne, ohne Bindung im
   aktuellen Manifest. Rechteprüfungen und externe Anbietergrenzen bleiben wirksam.
 - Relevanztest im Altvertrag 90/97, aktueller Mandatsbezugstest 28/28,
@@ -97,18 +109,23 @@ nachverfolgt. Mehrere Gruppen können dieselbe Ursache beschreiben.
 
 ## Abnahme auf dem Mac
 
-- 29/29 PDF-Beschaffung, 41/41 Queue-Inhaltsversorgung, 18/18
+- 33/33 PDF-Beschaffung, 41/41 Queue-Inhaltsversorgung, 18/18
   Betriebsabdeckung, 24/24 Fälligkeit, 21/21 Cron-Abdeckung und 33/33 Basisabdeckung.
-- Unabhängige Freigabe am exakten Code-Commit `2a5eeceb`. Sieben zusätzliche
+- Unabhängige Freigabe der Abdeckung am Code-Commit `2a5eeceb`. Sieben zusätzliche
   integrierte Gegenproben umfassen Stichtag, Freigabe, Terminkonflikt, Manifest,
   fremde Queue-Bindung und fehlende Ausgabe. Artikel-Wiedergewinnung 10/10 und
-  Artikel-Abseits 8/8 unabhängig bestanden.
+  Artikel-Abseits 8/8 unabhängig bestanden. Der vollständige PDF-Diff auf
+  `c773a7ed` ist unabhängig freigegeben. Die Gegenproben betreffen offene,
+  fertige und nicht revidierbare PDF-v1-Stände sowie PDF-Verarbeitung aus/an.
 - Zwei reguläre Pilottage auf einer leeren Startdatenbank am Code-Commit
-  `2a5eeceb`, 11/11 belegt, **122,78 Sekunden reale Befehlsdauer**. 93
+  `c773a7ed`, 11/11 belegt, **122,15 Sekunden reale Befehlsdauer**. 93
   Quellenfenster und drei Kundenlesungen je Tag, frisches DIP-PDF und
   vollständige Lage, Radar und Briefing. Acht simulierte KI-Aufrufe, 0 USD,
   eigener Budgettag je Tag, kein virtueller Leerlauf. Lokaler Bericht unter
-  `.helmut-lokal/berichte/2026-12-10T01-59-07-296Z-pilottage`.
+  `.helmut-lokal/berichte/2026-12-10T02-08-25-688Z-pilottage`. Die erste
+  Ausführung desselben Kopfs stoppte vor Beginn der Tagesprüfung mit
+  `Isoliertes PostgREST nicht bereit (1)`. Der Neustart des isolierten
+  Prüfclusters ermöglichte die erfolgreiche Wiederholung.
 
 Der nächste reguläre Morgen für Cem bleibt die Lesekontrolle für Lage,
 Radar, Morgenbriefing und die aktuelle Anzahl der bestätigten Pflichtquellen.
