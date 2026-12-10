@@ -100,10 +100,15 @@ test("Zeit- und Quellenkonflikte liefern keinen neuen Sachtext", () => {
 });
 
 test("Ein Nebensatz schreibt dem Hauptakteur keinen fremden Beschluss zu", () => {
-  const auszug = "Der Bundestag hat darüber beraten, ob der Bundesrat den Gesetzentwurf zur Arbeitsmarktpolitik beschlossen hat.";
-  assert.deepEqual(S.verfahren(auszug), { art: "beratung", akteur: "bundestag" });
-  assert(!S.verfahrenGebunden("Der Bundestag hat den Gesetzentwurf zur Arbeitsmarktpolitik beschlossen.", { auszug }));
-  assert(S.verfahrenGebunden(auszug, { auszug }));
+  for (const auszug of [
+    "Der Bundestag hat darüber beraten, ob der Bundesrat den Gesetzentwurf zur Arbeitsmarktpolitik beschlossen hat.",
+    "Der Bundestag hat den Gesetzentwurf zur Arbeitsmarktpolitik, den der Bundesrat beschlossen hat, beraten.",
+    "Der Bundestag hat über den Gesetzentwurf zur Arbeitsmarktpolitik beraten, den der Bundesrat beschlossen hat."
+  ]) {
+    assert.deepEqual(S.verfahren(auszug), { art: "beratung", akteur: "bundestag" });
+    assert(!S.verfahrenGebunden("Der Bundestag hat den Gesetzentwurf zur Arbeitsmarktpolitik beschlossen.", { auszug }));
+    assert(S.verfahrenGebunden(auszug, { auszug }));
+  }
 });
 
 test("Aufforderungen bleiben je Adressat an den zugehörigen Auftrag gebunden", () => {
@@ -117,11 +122,15 @@ test("Eine sachfremde amtliche Quelle gibt eine kritische Einzelmeldung nicht fr
   const title = "Abgeordnete Nora Test wegen Bestechung verhaftet";
   const meldung = { ...doc, id: "meldung", title, summary: title, url: "https://www.tagesschau.de/inland/testfall", source_type: "media" };
   const amt = { ...doc, id: "amt", title: "Termine des Ausschusses" };
+  const dementi = { ...amt, title: title + "? Amtliches Dementi",
+    summary: `Die Behauptung „${title}“ ist falsch.` };
   const bestaetigung = { ...meldung, id: "bestaetigung", url: "https://www.spiegel.de/politik/testfall" };
   const ausgabe = quellen => C.toBriefingContractV3({ profile: { parliamentType: "Bundestag" },
     decisions: [{ knowledge_object_id: ko.id, vorgang_id: ko.vorgang_id, decision: "Beobachten", score: 50 }],
     kosById: { [ko.id]: ko }, sourcesByVorgang: { [ko.vorgang_id]: quellen }, now, originalbelege: true });
   assert.doesNotMatch(JSON.stringify(ausgabe([meldung, amt])), /Nora Test/);
+  assert.equal(S.kritischBelegt(title, [meldung, dementi]), false);
+  assert(!ausgabe([meldung, dementi]).items.some(item => item.title === title));
   assert.equal(S.original([meldung], ko, now).titel, "Quellenhinweis");
   assert.equal(S.original([meldung, bestaetigung], ko, now).titel, title);
 });

@@ -57,6 +57,7 @@ async function main() {
   await test("Radar trennt Beratung, angekündigte Abstimmung, Vollzug und Beschluss", () => {
     const schritt = summary => K.belege(wahl, [{ ...wahlDoc, summary }], profile, now)[0];
     assert.equal(schritt("Der Bundestag hat darüber beraten, ob der Bundesrat den Gesetzentwurf zur Arbeitsmarktpolitik beschlossen hat.")?.art, "beratung");
+    assert.equal(schritt("Der Bundestag hat den Gesetzentwurf zur Arbeitsmarktpolitik, den der Bundesrat beschlossen hat, beraten.")?.art, "beratung");
     assert.equal(schritt("Der Bundestag beschließt am Freitag den Antrag zur Arbeitsmarktpolitik. Die Abstimmung steht auf der Tagesordnung."), undefined);
     assert.equal(K.label(schritt("Der Bundestag hat über den Antrag abgestimmt. Ein Ergebnis wurde nicht veröffentlicht.")), "Parlamentarische Abstimmung");
     assert.equal(schritt("Der Bundestag beschloss den Antrag zur Arbeitsmarktpolitik. Die Beratung ist beendet.")?.art, "entscheidung");
@@ -142,6 +143,9 @@ async function main() {
     for (const compact of [false, true]) {
       const payload = server.__prepareBriefingResponse({ ...briefing, lageBriefing: lage }, { compact });
       assert.equal(payload.currentRadarState.anzeige.dynamics.length, 0);
+      assert.equal(payload.currentRadarState.anzeige.lastUpdated, null);
+      assert.equal(payload.currentRadarState.anzeige.status, "empty");
+      assert.equal(payload.currentRadarState.summary.line2, "");
     }
     const ohneLage = render(briefing, now.toISOString()).html.radar;
     assert(ohneLage.includes("Angekündigte parlamentarische Beratung"));
@@ -151,8 +155,9 @@ async function main() {
     const spaeter = await server.__buildV3Briefing(profile, profile.id, { now,
       versorgung: { version: 1, zustand: "kein-bekannter-rueckstand" } });
     assert(render({ ...spaeter, lageBriefing: lage }, now.toISOString()).html.radar.includes("Parlamentarische Entscheidung"));
-    assert(server.__prepareBriefingResponse({ ...spaeter, lageBriefing: lage }).currentRadarState.anzeige.dynamics
-      .some(d => d.beobachtungsBeleg.schritt === "bundestag|entscheidung|"));
+    const radar = server.__prepareBriefingResponse({ ...spaeter, lageBriefing: lage }).currentRadarState;
+    assert(radar.anzeige.dynamics.some(d => d.beobachtungsBeleg.schritt === "bundestag|entscheidung|"));
+    assert.match(radar.summary.line2, /eine Entwicklung/u);
     sources[wahl.vorgang_id].pop();
   });
   await test("Amtliche Bundestagsbefassung verbindet die belegte Landeswahl ohne Namensregel", async () => {
