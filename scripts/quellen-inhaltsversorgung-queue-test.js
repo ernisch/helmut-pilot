@@ -247,6 +247,14 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const unbekannt = { processed: 1, counts: { "skipped-ausgang-unbekannt": 1 },
       results: [{ status: "skipped-ausgang-unbekannt", ausgang: "unbekannt" }] };
     const geparkt = { processed: 1, counts: { "skipped-failed": 1 }, results: [{ status: "skipped-failed" }] };
+    const ersteValidierung = { processed: 1, counts: { "skipped-invalid": 1 }, results: [{
+      status: "skipped-invalid", ausgang: "unbekannt", errors: ["quellenbeleg-mentioned_people", "privater Modellinhalt"]
+    }] };
+    const erstgrund = "modellausgang-unbekannt: quellenbeleg-mentioned_people";
+    await assert.rejects(lauf(null, ersteValidierung), { message: erstgrund });
+    await assert.rejects(lauf(erstgrund, unbekannt), {
+      message: `modellausgang-unbekannt: artikel bleibt durch CAS gesperrt | zuvor: ${erstgrund}`
+    });
     // 1. Wiederholung: konkreter Grund des ersten Versuchs wird getragen.
     await assert.rejects(lauf("ki-aufruf-zeitueberschreitung nach 60000 ms", unbekannt),
       /^Error: modellausgang-unbekannt: artikel bleibt durch CAS gesperrt \| zuvor: ki-aufruf-zeitueberschreitung nach 60000 ms$/);
