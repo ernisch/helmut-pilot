@@ -143,9 +143,14 @@ test("Eine sachfremde amtliche Quelle gibt eine kritische Einzelmeldung nicht fr
 test("Historische Empfehlungen geben ungeprüfte Kommunikationsentwürfe und Aufgaben nicht aus", () => {
   const entwurf = { recommendedCommunication: { communicationLine: unsupported }, actionItems: [{ what: unsupported }] };
   const item = { id: ko.id, ...entwurf, sources: [{ title: doc.title, url: doc.url, publishedAt: doc.published_at }] };
-  const ausgabe = S.briefingsAusgabe({ engine: "v3", items: [item],
+  const ausgabe = S.briefingsAusgabe({ engine: "v3", generatedAt: now.toISOString(), items: [item],
+    helmutAssessment: { assessment: unsupported, recommendation: unsupported, risk: unsupported },
     currentHelmutState: { ...entwurf, primaryItem: item, items: [item] } }, now);
   assert.doesNotMatch(JSON.stringify(ausgabe), /Bundestag fordert/);
+  assert.deepEqual(ausgabe.helmutAssessment, { assessment: "", chance: "", engine: "v3", generatedAt: now.toISOString(),
+    greeting: "", priorityStatus: "stable", recommendation: "", risk: "", source: "deterministic", whyImportant: "" });
+  const gepruefterStand = C.toBriefingContractV3({ now, originalbelege: true });
+  assert.equal(S.briefingsAusgabe(gepruefterStand, now), gepruefterStand);
 });
 
 test("Die API liefert die belegte Radaranzeige auch über die alten Feldnamen", () => {
