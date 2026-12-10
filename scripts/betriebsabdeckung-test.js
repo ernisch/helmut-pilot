@@ -76,7 +76,7 @@ test("Nur ein bestätigter aktueller Direktabruf belegt die technische Versorgun
   input.telemetrie = input.telemetrie.filter(r => r.source_id !== "parlament");
   input.documents = input.documents.filter(r => r.source_id !== "parlament");
   const quelle = { wegId: "rp-parlament", aktuell: true, direktabruf: true, urspruenglichFaelligAm: new Date(NOW - 3600000).toISOString(),
-    abruf: "terminstand", belegHash: "a".repeat(64), grund: "zuordnung_nicht_belegt" };
+    direktabrufBestaetigtAm: date(0), abruf: "terminstand", belegHash: "a".repeat(64), grund: "zuordnung_nicht_belegt" };
   const auswerten = (...faelligkeiten) => audit({ ...input, faelligkeiten: { faelligkeiten } });
   const belegt = auswerten(quelle);
   assert.equal(path(belegt).state, "gesund");
@@ -84,9 +84,22 @@ test("Nur ein bestätigter aktueller Direktabruf belegt die technische Versorgun
   assert.equal(path(auswerten({ ...quelle, direktabruf: false })).state, "unbekannt");
   assert.equal(path(auswerten({ ...quelle, grund: "queue_auftrag_abweichend" })).state, "unbekannt");
   assert.equal(path(auswerten({ ...quelle, belegHash: null })).state, "unbekannt");
+  assert.equal(path(auswerten({ ...quelle, direktabrufBestaetigtAm: new Date(NOW + 1000).toISOString() })).state, "unbekannt");
   const folge = { ...quelle, urspruenglichFaelligAm: new Date(NOW - 1800000).toISOString(), abruf: "teilweise" };
   assert.equal(path(auswerten(quelle, folge)).state, "unbekannt");
   assert.equal(path(auswerten(quelle, { ...folge, urspruenglichFaelligAm: new Date(NOW + 1000).toISOString() })).state, "gesund");
+});
+test("Ein technisch und inhaltlich belegter Direktabruf verdeckt keine fehlende Ausgabebindung", () => {
+  const input = fixture();
+  input.telemetrie = input.telemetrie.filter(r => r.source_id !== "parlament");
+  input.faelligkeiten = { zustand: "eingeschraenkt", faelligkeiten: [{
+    wegId: "rp-parlament", aktuell: true, direktabruf: true, urspruenglichFaelligAm: date(0),
+    direktabrufBestaetigtAm: date(0), abruf: "terminstand", belegHash: "a".repeat(64), grund: "zuordnung_nicht_belegt"
+  }] };
+  const r = audit(input);
+  assert.equal(path(r).state, "gesund");
+  assert.equal(r.status, "eingeschraenkt");
+  assert.equal(audit({ ...input, faelligkeiten: { zustand: "unbekannt" } }).status, "unbekannt");
 });
 test("Leerer DB-Katalog bleibt leer und zeigt fehlende Sollpakete", () => {
   const input = fixture(); input.catalog = { publishers: [], packages: [], retrievalPaths: [], packagePaths: [] };

@@ -708,6 +708,9 @@ async function main() {
     const direkt = C.abgleichen({ ...basis, manifest: { cursor: 1, auftraege: [geplant] } });
     A.equal(direkt.faelligkeiten[0].direktabruf, true);
     A.equal(direkt.faelligkeiten[0].abruf, "rohfassungen");
+    A.equal(direkt.faelligkeiten[0].direktabrufBestaetigtAm, beleg.bestaetigtAm);
+    A.equal(C.abgleichen({ ...basis, manifest: { cursor: 1, auftraege: [geplant] },
+      jetztMs: Date.parse("2026-11-19T04:32:00Z") }).faelligkeiten[0].direktabrufBestaetigtAm, null);
     A.equal(C.abgleichen(basis).faelligkeiten[0].direktabruf, undefined);
     const quellen = [{ vorgang_id: "vg-fixture", quellenbelege: [{ quelle_id: "q-fixture", documentId: rohId,
       titel, auszug, url, dokumentangaben: { quellfelderHash: original.hash } }] }];
