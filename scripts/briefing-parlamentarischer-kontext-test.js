@@ -22,7 +22,7 @@ const doc = (k, summary, felder = {}) => ({
 const wahl = ko("wahl", "Föderale Zuständigkeiten im Parlament", "Der Bundestag debattiert erstmals über einen Antrag zur Neuordnung föderaler Zuständigkeiten.");
 const wahlDoc = doc(wahl,
   "Inneres/Antrag Der Bundestag debattiert am Donnerstag erstmals über einen Antrag zur Neuordnung föderaler Zuständigkeiten. Grundlage ist die veröffentlichte Drucksache.");
-const medizin = ko("medizin", "Bundestag entscheidet über die Organspende", "Der Bundestag hat eine Änderung bei der Organspende beschlossen. Sie betrifft die Gesundheitsversorgung.");
+const medizin = ko("medizin", "Bundestag entscheidet über die Organspende", "Der Bundestag hat eine neue Regelung bei der Organspende beschlossen. Sie betrifft die Gesundheitsversorgung.");
 const medizinDoc = doc(medizin, "Der Bundestag hat die Einführung einer Widerspruchsregelung bei der Organspende beschlossen. Die Vorlage wurde in dritter Lesung angenommen.", {
   url: "https://www.deutschlandfunk.de/test-organspende-100.html", source_name: "Deutschlandfunk", source_type: "media"
 });
@@ -114,6 +114,7 @@ async function main() {
     assert.equal(lage.vorgaenge[1].recommendation, "");
     assert(lage.tagespaketGrundlage.some(k => k.id === wahl.id));
     assert(lage.vorgaenge[0].relevanz.belege.some(b => b.text.includes("Gesundheit")));
+    assert.match(lage.vorgaenge[0].relevanz.satz, /Organspende.*Gesundheit/u);
     assert(geladen.includes(wahl.vorgang_id) && geladen.includes(medizin.vorgang_id));
     assert(!geladen.includes(personalie.vorgang_id));
     assert.equal(briefing.currentRadarState.anzeige.dynamics.length, 2);
@@ -125,7 +126,38 @@ async function main() {
     assert.equal(briefing.currentHelmutState.items.length, 0);
     const { html } = render({ ...briefing, lageBriefing: lage }, now.toISOString());
     assert(html.lage.includes("Parlamentarischer Kontext"));
-    assert(html.radar.includes("Angekündigte parlamentarische Beratung"));
+    assert(!html.radar.includes("Angekündigte parlamentarische Beratung"));
+    assert(!html.radar.includes("Parlamentarische Entscheidung"));
+    assert(!html.lage.includes("KI-Einordnung · kann Fehler enthalten"));
+    const ohneLage = render(briefing, now.toISOString()).html.radar;
+    assert(ohneLage.includes("Angekündigte parlamentarische Beratung"));
+    // Ein eigener späterer Schritt bleibt selbst beim selben Vorgang sichtbar.
+    sources[wahl.vorgang_id].push({ ...wahlDoc, id: "rd-wahl-beschluss", url: wahlDoc.url + "-beschluss",
+      published_at: zeit(1), summary: "Der Bundestag hat den Antrag zur Neuordnung föderaler Zuständigkeiten beschlossen. Dem Beschluss ging eine ausführliche Plenardebatte voraus." });
+    const spaeter = await server.__buildV3Briefing(profile, profile.id, { now,
+      versorgung: { version: 1, zustand: "kein-bekannter-rueckstand" } });
+    assert(render({ ...spaeter, lageBriefing: lage }, now.toISOString()).html.radar.includes("Parlamentarische Entscheidung"));
+    sources[wahl.vorgang_id].pop();
+  });
+  await test("Amtliche Bundestagsbefassung verbindet die belegte Landeswahl ohne Namensregel", async () => {
+    const zusammenhang = "Zwei Tage nach der Wahl von Lea Muster zur Ministerpräsidentin von Brandenburg hat der Bundestag über Konsequenzen aus der Bildung der Landesregierung debattiert.";
+    const folge = ko("folge", "Bundestag berät Folgen der Regierungsbildung", zusammenhang + " Den Abgeordneten lag ein Antrag vor.");
+    const original = doc(folge, folge.was_ist_passiert);
+    assert.equal(K.belege(folge, [original], profile, now)[0]?.stufe, "durchgefuehrt");
+    assert(!K.belege(folge, [{ ...original, summary: zusammenhang.replace("über Konsequenzen aus der Bildung der Landesregierung", "über einen Antrag zum Schienenverkehr") }], profile, now).length);
+    assert(!K.belege(folge, [{ ...original, published_at: zeit(-1) }], profile, now).length);
+    assert(!K.belege(folge, [{ ...original, url: medizinDoc.url, source_type: "media" }], profile, now).length);
+    bestand = [folge];
+    sources[folge.vorgang_id] = [original];
+    const mitFamilie = { ...profile, focusTopics: [...profile.focusTopics, "Familie"] };
+    assert(!P.bewerte(folge, mitFamilie).passt);
+    assert(P.bewerte(ko("bildung", "Stärkere Bildung für Kinder"), mitFamilie).passt);
+    const lage = await server.__buildLageBriefing(mitFamilie, { countOnly: true });
+    const briefing = await server.__buildV3Briefing(mitFamilie, profile.id, { now,
+      versorgung: { version: 1, zustand: "kein-bekannter-rueckstand" } });
+    assert.match(lage.vorgaenge[0].displayTitle, /Bundestagsberatung.*Wahl von Lea Muster/u);
+    assert.equal(lage.vorgaenge[0].sources[0].url, original.url);
+    assert.equal(briefing.currentHelmutState.items.length, 0);
   });
   await test("Inkrafttreten erzeugt keine zweite Karte zum selben Beschluss", async () => {
     const erneuteMeldung = ko("medizin-erklaerung", "Bundestag beschließt Widerspruchsregelung zur Organspende");
@@ -161,10 +193,10 @@ async function main() {
     assert(lage.vorgaenge.slice(0, 5).every(v => v.vorgangId.startsWith("vg-fach-")));
     assert.deepEqual(briefing.currentRadarState.anzeige.dynamics.map(d => d.vorgangId).sort(),
       kontexte.map(k => k.vorgang_id).sort());
-    const { html } = render({ ...briefing, lageBriefing: lage }, now.toISOString());
-    assert.equal(html.lage.match(/data-ui-lage-select=/g)?.length, 5);
-    assert.equal(html.radar.match(/class="radar2-card radar2-card--dynamic"/g)?.length, 3);
-    assert(html.radar.includes("Alle Signale anzeigen (4)"));
+    assert.equal(render({ ...briefing, lageBriefing: lage }, now.toISOString()).html.lage.match(/data-ui-lage-select=/g)?.length, 5);
+    const nurRadar = render(briefing, now.toISOString()).html.radar;
+    assert.equal(nurRadar.match(/class="radar2-card radar2-card--dynamic"/g)?.length, 3);
+    assert(nurRadar.includes("Alle Signale anzeigen (4)"));
     assert.equal(briefing.currentHelmutState.items.length, 0);
   });
 }

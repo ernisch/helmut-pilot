@@ -57,6 +57,28 @@ test("Bevorstehende Beratung zählt ohne neue Quelle",()=>{
   const s=state(ko,[{...doc,summary:"Die öffentliche Beratung zur Pflegereform findet am 2026-11-11 mit den beteiligten Verbänden im Parlament statt."}]);
   A.equal(s.tagesAnlass.art,"bevorstehender-schritt"); A(s.recommendation.includes("2026-11-11"));
 });
+test("Amtlicher Plenartermin mit ausgeschriebenem Datum trägt heute einen Fachauftrag", () => {
+  const k = { ...ko, headline: "Bundestag: Entwurf zur Modernisierung der Arbeitsförderung",
+    was_ist_passiert: "Der Ausschuss für Arbeit und Soziales hat über den Gesetzentwurf zur Arbeitsförderung beraten." };
+  const kandidat = { ...dec, knowledge_object_id: k.id, vorgang_id: k.vorgang_id };
+  const profile = { id: "arbeitsfoerderung", parliamentType: "Bundestag", committees: ["Arbeit und Soziales"],
+    reportingTopics: ["Arbeitsförderung"] };
+  const aktuell = { ...doc, url: "https://www.bundestag.de/dokumente/textarchiv/synthetische-arbeitsfoerderung", title: k.headline,
+    summary: "Der Bundestag debattiert am Montag, 9. November 2026, über den Gesetzentwurf zur Modernisierung der Arbeitsförderung." };
+  const ausschuss = { ...doc, id: "vorheriger-ausschuss", published_at: "2026-11-05T05:30:00Z",
+    summary: "Der Gesetzentwurf über die Arbeitsförderung wurde im Ausschuss beschlossen." };
+  const auswahl = (docs, p = profile) => C.buildCurrentHelmutState({ profile: p, decisions: [kandidat],
+    kosById: { [k.id]: k }, sourcesByVorgang: { [k.vorgang_id]: docs }, now });
+  const stand = auswahl([aktuell, ausschuss]);
+  A.equal(stand.tagesAnlass?.termin, "2026-11-09");
+  A.deepEqual(stand.tagesAnlass.documentIds, [aktuell.id]);
+  A.match(stand.tagesAnlass.recommendation, /Unterlagen.*offenen Fragen/u);
+  A.equal(C.pruefeGespeichertenHelmutStand(stand, profile, now).stand.tagesAnlass?.termin, "2026-11-09");
+  A.equal(auswahl([{ ...aktuell, url: doc.url }]).primaryItem, null);
+  A.equal(auswahl([aktuell], { ...profile, reportingTopics: ["Verkehr"], committees: ["Verkehr"] }).primaryItem, null);
+  A.equal(auswahl([aktuell, { ...ausschuss, published_at: "2026-11-08T05:30:00Z",
+    summary: "Die Bundestagsberatung zum Gesetzentwurf über die Arbeitsförderung wurde abgesagt." }]).primaryItem, null);
+});
 test("Vergangener Verfahrensschritt wird nicht wiederbelebt",()=>A.equal(state(ko,[{...doc,summary:"Die öffentliche Beratung zur Pflegereform findet am 2026-11-08 mit den beteiligten Verbänden im Parlament statt."}]).primaryItem,null));
 test("Kommende belegte Frist erlaubt Vorbereitung ohne heutige Dringlichkeit",()=>{
   const s=state({...ko,deadline:"2026-11-12"},[{...doc,summary:"Die Einreichungsfrist für Stellungnahmen zur Pflegereform endet am 2026-11-12. Die Verbände können ihre Stellungnahmen einreichen."}]);

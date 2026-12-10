@@ -6070,7 +6070,7 @@ function vsheetContentHtml(v) {
     ${warumPoints.length ? `
     <section class="vsheet-sec">
       <h3 class="vsheet-h">Zusätzliche Einordnung</h3>
-      <p class="ui-evidence-note">KI-Einordnung · kann Fehler enthalten. Vor Verwendung prüfen.</p>
+      <p class="ui-evidence-note">${v.displayCategory === "Parlamentarischer Kontext" ? "Parlamentarischer Verfahrensstand · aus der verlinkten Originalquelle" : "KI-Einordnung · kann Fehler enthalten. Vor Verwendung prüfen."}</p>
       <ul class="vsheet-why">
         ${warumPoints.map((p) => `<li>${escapeHtml(uiSieText(p))}</li>`).join("")}
       </ul>
@@ -8513,14 +8513,15 @@ function renderRadarInner(state) {
     quality: state.quality || state.anzeige.quality,
     emptyState: state.emptyState || state.anzeige.emptyState
   } : state;
-  const fullState = state;
   // Der Radar-Selektor wird auch isoliert ausgefuehrt (briefing-vollstaendigkeit-test
   // schneidet genau diese Funktion heraus). Dort gibt es den Lage-Abgleich nicht;
   // dann bleibt die Anzeige wie bisher.
   const lageAbgleich = typeof radarLageAbgleich === "function"
-    ? radarLageAbgleich(state && state.articles)
+    ? radarLageAbgleich(state && state.articles, state && state.dynamics)
     : { rest: radarOpenableItems(state && state.articles), doppelt: 0 };
-  if (state) state = { ...state, articles: lageAbgleich.rest, lageDoppelt: lageAbgleich.doppelt };
+  const fullState = state && lageAbgleich.dynamics?.length < radarOpenableItems(state.dynamics).length
+    ? { ...state, dynamics: lageAbgleich.dynamics } : state;
+  if (state) state = { ...fullState, articles: lageAbgleich.rest, lageDoppelt: lageAbgleich.doppelt };
   const active = RADAR_SEGMENTS.some(s => s.key === radarSegment) ? radarSegment : "party";
   const visibleCount = radarOpenableItems(state?.mentions).length
     + radarOpenableItems(state?.environment?.[active]).length
@@ -8984,15 +8985,21 @@ function radarOpenableItems(list) {
 // bietet das Radar nicht erneut an. Laeuft VOR jeder Kappung, damit die Zaehler
 // ("Alle Signale anzeigen") und das Kartenbudget ausgeblendete Artikel nicht
 // mitzaehlen.
-function radarLageAbgleich(articles) {
+function radarLageAbgleich(articles, dynamics) {
   const alle = radarOpenableItems(articles);
-  const lageIds = new Set(lageVisibleVorgaenge(lageData())
+  const karten = lageVisibleVorgaenge(lageData());
+  const lageIds = new Set(karten
     .map((v) => String((v && (v.vorgangId || v.id)) || "")).filter(Boolean));
   if (!lageIds.size) return { rest: alle, doppelt: 0 };
+  const beschrieben = new Set(karten.flatMap(v => v.beschriebeneVerfahrenssignale || []));
+  const neueSignale = radarOpenableItems(dynamics).filter(item => {
+    const beleg = item.beobachtungsBeleg;
+    return beleg?.art !== "parlamentarischer-schritt" || !beschrieben.has(`${item.vorgangId}|${beleg.schritt}`);
+  });
   const istDoppelt = (a) => Boolean(a && a.vorgangId && lageIds.has(String(a.vorgangId)));
   // Gezaehlt werden THEMEN (Vorgaenge), nicht Artikel: mehrere Meldungen zu
   // demselben Vorgang ergeben eine Zeile, nicht drei.
-  return { rest: alle.filter((a) => !istDoppelt(a)),
+  return { rest: alle.filter((a) => !istDoppelt(a)), dynamics: neueSignale,
     doppelt: new Set(alle.filter(istDoppelt).map((a) => String(a.vorgangId))).size };
 }
 
