@@ -118,7 +118,7 @@ stehen im [Störungsabgleich](pilottag-abnahme-20261210.md).
 
 | Befund | Einstufung | Nachweis oder Grenze |
 | --- | --- | --- |
-| Lage 06:45 Uhr, Budget | Ungeklärter Befund | Beide damaligen Profile meldeten `budget` vor bestätigtem Modellversand. #1596 repariert die nachgewiesene Blockierkette. Welche Budgetwache historisch ablehnte, bleibt offen. |
+| Lage 06:45 Uhr, Budget | Ungeklärter Befund | Beide damaligen Profile meldeten `budget` vor bestätigtem Modellversand. Die vor dem Slot angelegten Buchungen binden einschließlich einer offenen Reservierung 0,599045 USD bei 2 USD Tageslimit. #1596 repariert die nachgewiesene Blockierkette. Welche Budgetwache historisch ablehnte, bleibt offen. |
 | Lage 06:55 Uhr, unbekannter Fehlergrund | Ungeklärter Befund | Beide damaligen Profile meldeten `unbekannter-grund`. Die lokal reproduzierte Kette erklärt, wie der alte Code diesen Ausgang erzeugte. Der konkrete Legacy-Grund ist nicht gespeichert. |
 | Morgenbriefing 07:10 und 07:20 Uhr | Bereits behoben | Alte Teilstände bestätigt. #1595 erhält die Lesbarkeit bei fehlender Lage. #1590 meldet endgültige Pflichtartikelausfälle sichtbar. Der nächste Live-Morgen bleibt als Wirkungskontrolle fällig. |
 | Fünf teilweise erfolgreiche Hetzner-Läufe | Ungeklärter Befund | Fünf `partial`, 79 `success`. Der Sammelstatus enthält verschiedene Auftragsursachen. |
@@ -145,10 +145,10 @@ stehen im [Störungsabgleich](pilottag-abnahme-20261210.md).
 
 | Prüfung | Einstufung | Nachweis oder Grenze |
 | --- | --- | --- |
-| Supabase-Speicher und Datenbankfehler | Ungeklärter Befund | In 887 Postgres- und PostgREST-Zeilen am 10.12. bis 01:41 Uhr und 12.455 am 09.12. keine Treffer für Speichermangel, zu viele Verbindungen, Verbindungsabbruch durch Postgres oder Statement-Timeout. Die Logstichprobe ist keine Messreihe des Speichers. |
+| Supabase-Speicher und Datenbankfehler | Ungeklärter Befund | In 887 Postgres- und PostgREST-Zeilen am 10.12. bis 01:41 Uhr und 12.455 am 09.12. keine Treffer für Speichermangel, zu viele Verbindungen, Verbindungsabbruch durch Postgres oder Statement-Timeout. 31 beziehungsweise 372 PostgREST-Zeilen meldeten den bekannten Warp-Timeout-Logtyp. Im abgefragten REST-Edge-Log waren alle 6.861 beziehungsweise 67.300 Antworten erfolgreich. Die Logstichprobe ist keine Messreihe des Speichers. [Supabase-Einordnung](https://supabase.com/kb/troubleshooting/postgrest-error-warp-server-error-thread-killed-by-timeout-manager-e6e9b1) |
 | Hetzner Worker und Neustarts | Ungeklärter Befund | Bis 01:41 Uhr drei erfolgreiche und ein partieller Lauf mit Ende belegt. Der Folgelauf um 01:45 Uhr endete ebenfalls erfolgreich. Auto-Deployment-Timer aktiv, letzter Dienstabschluss erfolgreich. Die Container-Neustarthistorie ist mit dem vorhandenen Lesekonto nicht zugänglich. |
 | Vercel-Funktionsfehler und Timeouts | Ungeklärter Befund | Runtime-Fehlerübersicht für das angefragte Fenster leer. Vollständigkeit historischer Logs hängt von der Aufbewahrung ab. |
-| Azure und Kostenreservierungen | Erwartetes Schutzverhalten | Finanziell unklare Aufrufe bleiben reserviert. Keine separate Azure-Kostenprobe und kein erneuter Modellaufruf. |
+| Azure und Kostenreservierungen | Erwartetes Schutzverhalten | Bis 01:41 Uhr 20 abgerechnete Analysen mit 0,184050 USD im Tagesbuch des 10.12. Am 09.12. 90 abgerechnete Aufrufe mit 0,769205 USD und eine ungeklärte Reservierung über 0,212000 USD. Das Geldbuch ist ungefroren, die Limits bleiben 2 USD je Budgettag und 60 USD gesamt. Finanziell unklare Aufrufe bleiben reserviert. |
 | Warteschlangenstau oder blockierte Arbeit | Noch ausstehende reguläre Verarbeitung | 144 Zukunftsaufträge und fälliger Artikelrückstand getrennt belegt. Der Rückstand sank zwischen den lesenden Abfragen. Kein aktuelles fehlendes Manifest-Soll. |
 | Fehlerquarantäne | Erwartetes Schutzverhalten | Der Vortagsfall gehört nicht zum aktuellen Manifest. Quarantäne und Originalbefund erhalten. |
 | Fehlende oder verspätete Crons | Noch ausstehende reguläre Verarbeitung | Quellenintervalle 01:00, 01:15 und 01:30 belegt. Um 01:41 Uhr lagen 01:45 und die Ausgabe-Crons noch in der Zukunft. |

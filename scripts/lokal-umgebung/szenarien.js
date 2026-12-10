@@ -46,7 +46,7 @@ const SZENARIEN = Object.freeze([
   { id: "pilottag", titel: "Ein regulärer Betriebstag vom Quellenplan bis zur letzten Kundenausgabe", ursprung: "probe",
     beleg: "docs/betrieb/lokale-produktionsumgebung-20261209.md", art: "pruefstand", variante: "pilottag" },
   { id: "pilottage", titel: "Zwei reguläre Betriebstage mit Queue- und Budgetwechsel", ursprung: "probe",
-    beleg: "docs/betrieb/pilottag-abnahme-20261210.md", art: "pruefstand", variante: "pilottage" },
+    beleg: "docs/betrieb/pilotabnahme-zwei-tage-20261210.md", art: "pruefstand", variante: "pilottage" },
   { id: "morgen-artikelluecke", titel: "Ein gescheiterter Pflichtartikel bei belegter Tagespriorität", ursprung: "probe",
     beleg: "docs/betrieb/quellenquittung-ohne-fremdauftrag-20261209.md", art: "pruefstand", variante: "morgen-artikelluecke" },
   { id: "pilot-relevanz-vertrag", status: "suite-veraltet", // pilot-e2e-vertrag-test.js seit #1238 (16.11.) rot, nicht in CI; Test veraltet
