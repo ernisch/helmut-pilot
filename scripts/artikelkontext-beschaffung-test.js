@@ -85,6 +85,7 @@ const run = (u, d = doc) => beschaffe(d, { versuch: true }, u.deps);
 test("Belegte Medienziele und nicht freigegebene Dateiformate sparen Originalabruf und Reservierung", async () => {
   for (const [url, reason] of [
     ["https://www.welt.de/podcasts/sendung/video6b11ef875dd56e60f2c8c485/folge.html", "inhalt-video"],
+    ["https://www.n-tv.de/mediathek/videos/politik/ausschuss-id123456.html", "inhalt-video"],
     ["https://www.bundestag.de/mediathek?videoid=123", "inhalt-video"],
     ["https://www.bundestag.de/mediathek?videoid=123#player", "quelle-nicht-gebunden"],
     ["https://www.swp-berlin.org/publications/products/WebMonitore/probe.pdf", "pdf-ohne-freigabe"],
@@ -101,6 +102,12 @@ test("Belegte Medienziele und nicht freigegebene Dateiformate sparen Originalabr
     assert.equal(u.network.length, 0);
     assert(u.calls.every(c => c.method === "GET"));
   }
+  const article = { ...doc, url: doc.url + "?videoid=123", canonical_url: doc.url + "?videoid=123" };
+  const u = umgebung({ fetch: () => antwort(article) });
+  assert.equal((await run(u, article)).ok, true);
+  assert.equal(u.network.length, 1);
+  assert.equal(require("../lib/helmut/quellen-inhaltstyp")
+    .zielOhneTextleser("https://www.bundestag.de/mediathek/parlamentsfernsehen/untertitel"), null);
 });
 
 test("HTTP 402 bleibt als Bezahlschranke belegt und löst keinen zweiten Abruf aus", async () => {

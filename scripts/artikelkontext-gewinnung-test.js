@@ -68,6 +68,13 @@ test("Explizite Microdata-Bezahlschranke am maßgeblichen Article bleibt eine L�
   const r = { ...response(), body };
   assert.deepEqual(G.gewinneArtikeltext(doc, r), { ok: false, reason: "bezahlschranke" });
   assert.equal(G.gewinneArtikeltext(doc, { ...r, body: body.replace('content="false"', 'content="true"') }).ok, true);
+  const kombiniert = response({ article: { datePublished: doc.published_at }, htmlChange: html => html.replace("<article>",
+    '<article><meta itemprop="isAccessibleForFree" content="false">') });
+  fail(kombiniert, "bezahlschranke");
+  assert.deepEqual(G.gewinneArtikelEinstieg(doc, kombiniert), { ok: false, reason: "bezahlschranke" });
+  const eingebettet = body.replace('<meta itemprop="isAccessibleForFree" content="false">',
+    '<div itemprop="video" itemscope itemtype="https://schema.org/VideoObject"><meta itemprop="isAccessibleForFree" content="false"></div>');
+  assert.equal(G.gewinneArtikeltext(doc, { ...r, body: eingebettet }).ok, true);
 });
 
 test("Primäre Medienformate und Anzeigen sind keine Artikel; eingebettetes Video bleibt Begleitmaterial", () => {
@@ -77,9 +84,19 @@ test("Primäre Medienformate und Anzeigen sind keine Artikel; eingebettetes Vide
     fail(r, reason);
     assert.deepEqual(G.gewinneArtikeltext(doc, r), { ok: false, reason });
   }
+  const medienDaten = { "@type": "VideoObject", url: doc.url, isAccessibleForFree: false };
   const r = response({ article: { datePublished: doc.published_at }, htmlChange: html => html.replace("</head>",
-    '<script type="application/ld+json">{"@type":"VideoObject","name":"Zusatzmaterial"}</script></head>') });
+    `<script type="application/ld+json">${JSON.stringify(medienDaten)}</script></head>`) });
+  assert.equal(get(r).ok, true);
   assert.equal(G.gewinneArtikeltext(doc, r).ok, true);
+});
+
+test("Kommentierter Kopf kann die Sperre des tatsächlichen Herausgeberkopfs weder ersetzen noch erzeugen", () => {
+  const leer = "<!-- <head><meta property='og:type' content='video.other'></head> -->";
+  const r = response({ htmlChange: html => leer + html });
+  assert.equal(get(r).ok, true);
+  const gesperrt = response({ htmlChange: html => leer + html.replace("</head>", '<meta name="robots" content="noai"></head>') });
+  fail(gesperrt, "original-metadaten-gesperrt");
 });
 
 test("Ohne JSON-LD articleBody traegt der eindeutige article-Bereich den Beleg", () => {

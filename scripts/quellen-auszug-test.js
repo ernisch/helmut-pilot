@@ -29,6 +29,11 @@ async function main() {
       const body = `<html><head>${html()}${metadaten}</head><body></body></html>`;
       assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason });
     }
+    const meta = '<meta itemprop="isAccessibleForFree" content="false">';
+    const body = `<html><head>${html()}</head><body><article>${meta}<p>${summary}</p></article></body></html>`;
+    assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason: "bezahlschranke" });
+    const begleitet = body.replace(meta, `<div itemscope itemtype="https://schema.org/VideoObject">${meta}</div>`);
+    assert.equal(E.fromHtml(document, { body: begleitet, finalUrl: raw.url }).ok, true);
   });
   await test("Kein Volltextfallback, Titelduplikat, Logintext oder abgeschnittener Satz", () => {
     assert.equal(E.fromHtml(document, { body: `<title>${title}</title><main>${summary}</main>`, finalUrl: raw.url }).ok, false);
