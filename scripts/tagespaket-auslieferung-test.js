@@ -76,6 +76,77 @@ function bindeTeststand(f) {
     A.equal(f.reads.length, 2); A.equal(JSON.stringify([...f.rows]), before);
     A.equal(result.briefing.paketStatus.fachlicheVollabnahme, false);
   });
+  await test("Gebündelter Tagesleser prüft Mandat, Tag, Quittung und Quellen bei jedem Start", async () => {
+    const f = await state(), zeilen = f.rows, receiptId = L.laufId(profile.id, day);
+    const originalReceipt = clone(zeilen.get(receiptId)), originalRow = clone(f.row);
+    const alt = require("../lib/helmut/briefing-ausgabebeleg");
+    originalReceipt.payload.ausgabeBeleg = alt.ausPaket(originalRow, 2);
+    zeilen.set(receiptId, clone(originalReceipt));
+    f.row.payload.vorherigerStand = { id: "nur-bei-versionswechsel-lesen" };
+    const erwarteteIds = [f.row.id, receiptId, L.laufId(profile.id, day, L.SLOT_FEHLER)];
+    const oldFetch = globalThis.fetch, alteEnv = { ...process.env }, queries = [];
+    Object.assign(process.env, { SUPABASE_URL: "https://example.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch", HELMUT_V3_STORE: "1" });
+    globalThis.fetch = async (input, options) => {
+      const u = new URL(input), n = u.searchParams;
+      A.equal(u.origin, "https://example.invalid");
+      A.equal(u.pathname, "/rest/v1/briefings");
+      A.equal(options.method || "GET", "GET");
+      A.equal(n.get("user_id"), "eq." + profile.id);
+      const ids = n.get("id").startsWith("in.(") ? n.get("id").slice(4, -1).split(",") : [n.get("id").slice(3)];
+      const select = n.get("select");
+      queries.push(select);
+      if (ids.length > 1) A.deepEqual(ids, erwarteteIds);
+      const result = ids.filter(id => zeilen.has(id)).map(id => {
+        const row = zeilen.get(id);
+        if (select === "*") return row;
+        A(!select.includes("vorherigerStand"));
+        return Object.fromEntries(select.split(",").map(feld => {
+          const [name, json] = feld.split(":payload->");
+          return [name, json ? row.payload[json] ?? null : row[name]];
+        }));
+      });
+      return new Response(JSON.stringify(result));
+    };
+    const lies = (jetzt = now) => f.read({ storage: S, buendelTageszeilen: true, now: jetzt });
+    try {
+      const gut = await lies();
+      A.equal(gut.briefing.paketStatus.vollstaendig, true);
+      A.equal(gut.briefing.paketStatus.quittungGebunden, true);
+      A.equal(queries.length, 1);
+      zeilen.get(receiptId).payload.berlinTag = "2026-09-12";
+      A.equal((await lies()).briefing.reason, "tagespaket-quittung-nicht-bestaetigt");
+      zeilen.set(receiptId, clone(originalReceipt));
+      zeilen.get(f.row.id).user_id = "fremdes-mandat";
+      A.equal((await lies()).briefing.reason, "tagespaket-nicht-bestaetigt");
+      zeilen.set(f.row.id, clone(originalRow));
+      process.env.HELMUT_SOURCE_BLOCKLIST = "example.invalid";
+      A.equal((await lies()).briefing.reason, "tagespaket-quellenstand-nicht-bestaetigt");
+      delete process.env.HELMUT_SOURCE_BLOCKLIST;
+      // Ein neuer, noch nicht quittierter Stand darf den bisherigen nicht ersetzen.
+      const neu = clone(originalRow);
+      neu.generated_at = neu.payload.erzeugtAm = new Date(now.getTime() + 1000).toISOString();
+      neu.payload.briefing.lastUpdated = neu.generated_at;
+      neu.payload.quellenStand = D.quellenStand(neu.payload);
+      neu.payload.inhaltHash = B.inhaltHash(neu.payload);
+      neu.payload.vorherigerStand = originalRow;
+      zeilen.set(neu.id, neu);
+      const altStand = await lies(new Date(now.getTime() + 2000));
+      A.ok(altStand.briefing.gespeicherterNachweis, altStand.briefing.reason);
+      A.equal(altStand.briefing.gespeicherterNachweis.inhaltHash, originalRow.payload.inhaltHash);
+      A.equal(queries.at(-1), "*");
+      zeilen.set(receiptId, { ...clone(originalReceipt), generated_at: neu.generated_at,
+        payload: { ...originalReceipt.payload, erzeugtAm: neu.generated_at, ausgabeBeleg: alt.ausPaket(neu, 2) } });
+      const frisch = await lies(new Date(now.getTime() + 2000));
+      A.ok(frisch.briefing.gespeicherterNachweis, frisch.briefing.reason);
+      A.equal(frisch.briefing.gespeicherterNachweis.inhaltHash, neu.payload.inhaltHash);
+      A.notEqual(queries.at(-1), "*");
+    } finally {
+      globalThis.fetch = oldFetch;
+      for (const key of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "HELMUT_V3_STORE", "HELMUT_SOURCE_BLOCKLIST"]) {
+        if (alteEnv[key] === undefined) delete process.env[key]; else process.env[key] = alteEnv[key];
+      }
+    }
+  });
   await test("Offene Einzelartikel erhalten Lage, Radar und Briefing als ehrlichen Teilstand", async () => {
     const f = await state({ partial: true }), result = await f.read();
     A.equal(result.briefing.paketStatus.zustand, "teilweise");
@@ -88,7 +159,8 @@ function bindeTeststand(f) {
     const f = await state(), before = clone([...f.rows]), out = (await f.read()).briefing;
     const paragraphs = out.lageBriefing.paragraphs;
     A.equal(paragraphs.length, 2);
-    A.match(paragraphs[0].relevanz.satz, /Stellvertretung.*Haushaltsausschuss/);
+    // Die Fixture belegt das Fachgebiet, aber keine Tätigkeit im Ausschuss.
+    A.match(paragraphs[0].relevanz.satz, /Fachgebiet des Haushaltsausschusses/);
     A.match(paragraphs[1].relevanz.satz, /Pflege/);
     for (const [index, p] of paragraphs.entries()) {
       const { relevanz, ...original } = p;
@@ -116,14 +188,14 @@ function bindeTeststand(f) {
     A.equal(out.paragraphs.length, 2);
     A.deepEqual([...f.rows], before);
   });
-  await test("Aktuelle belegte Karten ersetzen alte Cachegruende und ordnen Fachthema vor Stellvertretung", async () => {
+  await test("Aktuelle belegte Karten ersetzen alte Cachegruende und ordnen den Schwerpunkt vor dem Fachgebiet", async () => {
     const f = await state(), row = f.rows.get(f.row.id);
     row.payload.lageAnsicht.vorgaenge = B.lageAusgabe(row.payload.lage).vorgaenge.map(k => ({ ...k,
       relevanz: { satz: "VERALTETER PERSOENLICHER GRUND", belege: [] }, whyRelevant: "VERALTETER PERSOENLICHER GRUND" }));
     bindeTeststand(f); const before = clone([...f.rows]), out = (await f.read()).briefing.lageBriefing;
     A.deepEqual(out.vorgaenge.map(k => k.vorgangId), ["vg-synth-2", "vg-synth-1"]);
     A.match(out.vorgaenge[0].relevanz.satz, /Pflege/);
-    A.match(out.vorgaenge[1].relevanz.satz, /Stellvertretung/);
+    A.match(out.vorgaenge[1].relevanz.satz, /Fachgebiet des Haushaltsausschusses/);
     A(!JSON.stringify(out).includes("VERALTETER")); A.deepEqual([...f.rows], before);
   });
   await test("Mandatsgruende bleiben am eigenen Original und am jeweiligen freigegebenen Absatz gebunden", async () => {

@@ -36,6 +36,17 @@ async function request(endpoint,opts={}) {
     return [row];
   }
   assert(!opts.method || opts.method==="GET");
+  const gruppen = u.searchParams.get("or");
+  if (gruppen) {
+    assert.equal(u.searchParams.get("order"), "data->>gelesenAm.desc,id.desc");
+    const praefixe = gruppen.slice(1, -1).split(",").map(f => {
+      assert.match(f, /^id\.like\.offline-dipstand-\d+-\*$/);
+      return f.slice(8, -1);
+    });
+    return [...rows.values()].filter(r => praefixe.some(p => r.id.startsWith(p)))
+      .sort((a,b) => b.data.gelesenAm.localeCompare(a.data.gelesenAm) || b.id.localeCompare(a.id))
+      .slice(0, Number(u.searchParams.get("limit"))).map(copy);
+  }
   const filter=u.searchParams.get("id");
   if (filter.startsWith("eq.")) return rows.has(filter.slice(3)) ? [copy(rows.get(filter.slice(3)))] : [];
   assert(filter.startsWith("like.")); assert.equal(u.searchParams.get("order"),"data->>gelesenAm.desc,id.desc");
@@ -93,6 +104,34 @@ async function main() {
   await test("Hashdrift, Zusatzfeld und manipulierte Federfuehrung werden verworfen",async()=>{
     const s=await read();for (const change of [x=>x.vorgang.beratungsstand="Abgeschlossen",x=>x.fremd=true,
       x=>x.positionen[0].ueberweisungen[0].federfuehrung="false"]){const b=copy(s);change(b);assert.throws(()=>F.pruefeVorgangsstand(b));}
+  });
+  await test("DIP-Sammelabruf wahrt pro Vorgang den neuesten gebundenen Stand und die Einzelprüfung", async () => {
+    const erster = await read(), zweiteId = "987654321";
+    function variante(basis, vorgangId, gelesenAm) {
+      const { hash: _hash, ...body } = copy(basis);
+      body.vorgang.id = vorgangId;
+      body.gelesenAm = gelesenAm;
+      body.positionen = [];
+      body.positionenVollstaendig = false;
+      return { ...body, hash: require("../lib/helmut/briefing-speicher").hash(body) };
+    }
+    const zweiter = variante(erster, zweiteId, erster.gelesenAm);
+    await store().speichern(erster);
+    await store().speichern(zweiter);
+    calls = [];
+    assert.deepEqual(await store().leseMehrere([id, zweiteId]), new Map([[id, erster], [zweiteId, zweiter]]));
+    assert.equal(calls.length, 1);
+    const neuer = variante(erster, id, new Date(now() + 1000).toISOString());
+    await store().speichern(neuer);
+    const defekt = variante(erster, id, new Date(now() + 2000).toISOString());
+    rows.set(`offline-dipstand-${id}-${defekt.hash}`, {
+      id: `offline-dipstand-${id}-${defekt.hash}`, data: { ...defekt, hash: "f".repeat(64) }
+    });
+    calls = [];
+    assert.deepEqual(await store().leseMehrere([id, zweiteId]), new Map([[id, null], [zweiteId, zweiter]]));
+    // Die zweite Kennung fiel aus der global begrenzten Antwort und wird gezielt nachgelesen.
+    assert.equal(calls.length, 2);
+    assert.match(calls[1].url, /id=like\.offline-dipstand-987654321-/);
   });
   await test("Insert-only, bestaetigter Readback und verlorene Schreibantwort erhalten vorhandene Originale",async()=>{
     const s=await read();loseWrite=true;assert.deepEqual(await store().speichern(s),s);
