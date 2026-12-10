@@ -473,6 +473,13 @@ test("Niedriger bewertete heutige Frist steht vor neuer belegter Vorbereitung mi
     "vg-b": [doc("neue-vorbereitung", "2026-09-24", {
       summary: "Für das neue Verkehrsgesetz wurden Nachbesserungen zur weiteren parlamentarischen Beratung angekündigt." })] });
   args.decisions[0].score = 99; args.decisions[1].score = 41;
+  const amtlicheQuellen = Object.fromEntries(Object.entries(args.sourcesByVorgang).map(([vorgang, docs]) => [
+    vorgang, docs.map(d => ({ ...d, url: `https://www.bundestag.de/presse/hib/kurzmeldungen-${d.id}`, link_type: "direct" }))
+  ]));
+  const kunde = C.toBriefingContractV3({ ...args, sourcesByVorgang: amtlicheQuellen, originalbelege: true });
+  const { officeTopics } = require("../lib/helmut/briefing-sachbelege").briefingsAusgabe(kunde, now);
+  assert.deepEqual(officeTopics.map(t => t.vorgangId), ["vg-a", "vg-b"]);
+  assert.equal(officeTopics[0].primarySource.url, amtlicheQuellen["vg-a"][0].url);
   const scoring = process.env.HELMUT_SCORING_MODE;
   try {
     for (const mode of ["off", "on"]) {

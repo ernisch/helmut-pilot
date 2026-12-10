@@ -406,8 +406,9 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       assert.equal(calls[0].cost, 130); assert.equal(calls[1].status, "ungeklaert");
       assert.equal(calls[2].status, "ungeklaert"); assert.equal(calls[3].cost, 130);
       modelResponse = '{"text":"Synthetischer quellengebundener Bueroauftrag.","rationale":"Offlinepruefung"}';
-      const decision = { title: "Synthetischer Anlass", sources: [{ url: "https://example.test/original",
-        summary: "Synthetischer Originalauszug als Grundlage fuer diesen Bueroauftrag." }] };
+      const original = { url: "https://example.test/original",
+        summary: "Synthetischer Originalauszug als Grundlage fuer diesen Bueroauftrag." };
+      const decision = { title: "Synthetischer Anlass", sources: [original], buero: { url: original.url, text: original.summary } };
       const input = { office: true, decision, profile: { id: CONTRACT.profileId }, channel: "internal_line" };
       const draft = await ai.generateCommunicationDraft(input);
       assert.equal(draft.aiEnabled, true); assert.match(draft.text, /Synthetischer quellengebundener/);
@@ -417,7 +418,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       assert.equal(officeCall.politicianId, CONTRACT.profileId); assert.equal(officeCall.cost, 130);
       const blocked = await ai.generateCommunicationDraft({ ...input, office: false });
       assert.equal(blocked.fallbackReason, "entwurf-nicht-freigegeben");
-      const sourceless = await ai.generateCommunicationDraft({ ...input, decision: { title: decision.title } });
+      const sourceless = await ai.generateCommunicationDraft({ ...input, decision: { title: decision.title, buero: decision.buero } });
       assert.equal(sourceless.fallbackReason, "quellenbasis-fehlt");
       assert.equal(requests, 5, "Freier Prompt und unbelegter Anlass erreichen keinen Anbieter");
 

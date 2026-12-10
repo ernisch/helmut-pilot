@@ -75,7 +75,7 @@ Neue Funktionen sind nachrangig gegenueber diesem Ziel.
 | **Heute / Briefing** | Tagespriorität und nächster Schritt mit belegtem Tagesanlass; kein zweiter Lagebericht |
 | **Lage** | Mandatsrelevanter Sachstand, Einordnung, Unsicherheit und Quellen |
 | **Radar** | Belegte Vorzeichen, kommende Fristen und neue Resonanz; kein allgemeiner Themenfeed |
-| **Büro** | kompakte Übersicht mit vollständiger Themen-/Entwurfszahl: zwei Themen, weitere aufklappbar; keine erneute Mandatsbegründung; neue Texte erst nach ausdrücklicher Format-/Erstellaktion bei ausreichendem Quellentext; Originalquellen und Text prüfen, dann teilen |
+| **Büro** | zwei Themen, weitere aufklappbar, mit Themen- und Entwurfszahl. Belegte Tagesprioritäten mit geeignetem Text zuerst. Weitere Themen brauchen Fachbezug und einen Vorbereitungszweck. Originalquelle und Auswahlgrund stehen vor der Formatwahl. Neue Entwürfe entstehen auf ausdrücklichen Auftrag. |
 | **Profil** | Drei kompakte Seiten: Mandat mit Auswahllisten und Ausschüssen, Schwerpunkte mit wirksamer Priorität sowie Schreibstil mit optionalen Hinweisen; sichere getrennte Speicherung |
 | **Admin** | Betreibersicht: Nutzer, Quellen, Kosten, Datenstand, Betriebsmetadaten |
 

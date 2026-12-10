@@ -69,7 +69,7 @@ function check(name, cond, detail = "") {
     !clientSource.includes('const readyCount =') && !clientSource.includes('const readyFormats ='));
 
   const source = {url:"https://example.test/beleg", summary:"Synthetischer Originalauszug zum Testvorgang."};
-  const sourced = {...decision, sources:[source], primarySource:source};
+  const sourced = {...decision, sources:[source], primarySource:source, buero:{url:source.url,text:source.summary}};
   const basis = ai.officeCommunicationBasis;
   check("URL ohne Quellentext genügt nicht", basis({...decision,sources:[{url:source.url}]}, {}, "press").reason === "quellenbasis-fehlt");
   check("Bloßer Quellenrest genügt nicht", basis({...decision,sources:[{url:source.url,summary:"…"}]}, {}, "press").reason === "quellenbasis-fehlt");
@@ -86,8 +86,11 @@ function check(name, cond, detail = "") {
   const btBasis = basis(sourced, {parliamentType:"Bundestag",committee:"Testausschuss"}, "committee_question");
   check("Landtag und Bundestag getrennt aus vorhandenen Profilfeldern",
     lt.mandate.parliamentType === "Landtag" && lt.mandate.state === "Berlin" && btBasis.mandate.parliamentType === "Bundestag");
-  const refused = await ai.generateCommunicationDraft({office:true,decision,profile:{id:"t"},channel:"press"});
+  const refused = await ai.generateCommunicationDraft({office:true,decision:{...decision,buero:sourced.buero},profile:{id:"t"},channel:"press"});
   check("Fehlende Quellen stoppen vor KI und liefern keinen Fertigtext", refused.fallbackReason === "quellenbasis-fehlt" && refused.text === "" && refused.aiEnabled === false);
+  const onlyKeyword = await ai.generateCommunicationDraft({office:true,decision:{...sourced,buero:null},profile:{id:"t"},channel:"press"});
+  check("Quellentext und Schlagwort allein schalten keine Büroerstellung frei",
+    onlyKeyword.fallbackReason === "anlass-nicht-verfuegbar" && onlyKeyword.text === "" && onlyKeyword.aiEnabled === false);
 
   let capturedPrompt = "", capturedMeta = null, mockedModelCalls = 0, modelError = null, preBudget = {allowed:true};
   const aiSandbox = { require: name => name === "./storage"
@@ -217,23 +220,27 @@ function check(name, cond, detail = "") {
   const contract = require("../lib/helmut/briefingContract");
   const sourceProfile = {id:"office-source-projection",party:"SPD",committee:"Gesundheit",focusTopics:["Pflege"]};
   const now = new Date();
-  const doc = {id:"doc-source-projection",url:"https://example.test/pflege/beratung",link_type:"direct",
+  const doc = {id:"doc-source-projection",url:"https://www.bundestag.de/presse/hib/kurzmeldungen-test-pflege",link_type:"direct",
     source_name:"Synthetische Prüfquelle",title:"Synthetische Pflegeberatung",published_at:now.toISOString(),
-    summary:"Ein synthetischer Quellentext dokumentiert eine parlamentarische Beratung zur Pflege. Ausschließlich Testdaten."};
+    summary:"Der Ausschuss für Gesundheit hat den synthetischen Antrag zur Pflege in öffentlicher Sitzung beraten. Ausschließlich Testdaten."};
   const ko = {id:"ko-source-projection",vorgang_id:"vg-source-projection",status:"neu",understanding_status:"complete",
     headline:doc.title,display_title:doc.title,display_summary:doc.summary,was_ist_passiert:doc.summary,
     why_relevant:"Der synthetische Vorgang betrifft den Ausschuss Gesundheit.",recommendation:"Den belegten Sachstand prüfen.",
     parteien:["SPD"],ausschuesse:["Gesundheit"],tags:["Pflege"],source_document_count:1,confidence_score:80,
     best_source_url:doc.url,updated_at:now.toISOString()};
-  const rawBriefing = contract.buildContractFromKnowledgeObjects(sourceProfile,[ko],{[ko.vorgang_id]:[doc]},{now});
+  const rawBriefing = contract.toBriefingContractV3({profile:sourceProfile,kosById:{[ko.id]:ko},
+    decisions:[{knowledge_object_id:ko.id,score:62,decision:"Sofort reagieren"}],
+    sourcesByVorgang:{[ko.vorgang_id]:[doc]},now,originalbelege:true});
   check("V3-Adapter liefert den gespeicherten Originalkurztext als source.summary",rawBriefing.items[0]?.sources[0]?.summary === doc.summary);
   check("Backend akzeptiert diese kanonische Quellenbasis bereits vor App-Komprimierung",!basis(rawBriefing.items[0],sourceProfile,"press").reason);
-  const compacted = compactApi.compactBriefingPayload(rawBriefing);
+  const compacted = compactApi.compactBriefingPayload(require("../lib/helmut/briefing-sachbelege").briefingsAusgabe(rawBriefing, now));
   const projected = bt.project({profile:sourceProfile,briefing:compacted,tasks:[],notes:[]});
   check("Kompakter Appstart erhält den tatsächlichen Quellentext",compacted.items[0]?.sources[0]?.excerpt === doc.summary);
   check("Kompakte Empfehlung erhält dieselbe Quellenbasis",compacted.personalizedRecommendations[0]?.sources[0]?.excerpt === doc.summary);
   check("Büro erkennt den über den echten Datenweg geladenen Quellentext",projected.ready);
   check("Büro bietet Formatwahl statt falscher Fehlmeldung",projected.html.includes("Format wählen") && !projected.html.includes("Quellentext fehlt"));
+  check("Büro zeigt Originalquelle und Auswahlgrund vor der Formatwahl",
+    projected.html.includes(doc.url) && projected.html.includes("Änderungen und offene Fragen prüfen"));
   const longExcerpt = compactApi.compactSource({...doc,summary:doc.summary.repeat(5)}).excerpt;
   check("Quellenvorschau bleibt auf 160 Zeichen begrenzt",typeof longExcerpt === "string" && longExcerpt.length <= 160);
   const missingText = compactApi.compactSource({url:doc.url,relevanceReason:"Eine redaktionelle Mandatsbegründung ist kein Originalquellentext und darf keinen Entwurf freigeben."});

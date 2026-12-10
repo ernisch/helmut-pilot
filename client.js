@@ -700,18 +700,8 @@ function applyStartPayload(startPayload, accessGeneration = privateAccessGenerat
   // skalierbar auf 5–10, ohne andere Views zu berühren.
   decisions = sortedDecisions.slice(0, 3);
 
-  // Büro keeps the complete available work pool. Alternative representations
-  // of the same KO/vorgang are aliases; conflicting KOs remain for rejection.
-  const officeItems = [];
-  const officeIdentity = item => JSON.stringify([
-    decisionEntityId(item, "vorgangId", "vorgang_id"),
-    decisionEntityId(item, "knowledgeObjectId", "knowledge_object_id")]);
-  for (const pool of [prominentPool, activeItems, situationalItems]) {
-    const prior = new Set(officeItems.map(officeIdentity));
-    officeItems.push(...pool.filter(item => !prior.has(officeIdentity(item))));
-  }
-  officeTopicPool = officeItems.filter(hasPreciseSource)
-    .filter(item => item.decision !== "Ignorieren").sort(decisionComparator).map(toDecision);
+  // Büro verwendet die serverseitig am Original geprüfte Auswahl und Reihenfolge.
+  officeTopicPool = (Array.isArray(briefing.officeTopics) ? briefing.officeTopics : []).map(toDecision);
 
   const allHelmutRaw = [
     ...recommendations.map(recommendationToDecisionItem),
@@ -4473,6 +4463,7 @@ function decisionEntityId(item, camel, snake) {
 function toDecision(item) {
   return {
     ...decisionIdentityFields(item),
+    bueroBegruendung: item.bueroBegruendung,
     ereignisTeilrollen: item.ereignisTeilrollen,
     ereignisKontexte: item.ereignisKontexte,
     id: item.id,
@@ -7144,13 +7135,12 @@ function renderHstandStandKarten(kandidaten) {
     if (!title) return "";
     const summary = hstandText(item.summary);
     const why = hstandText(item.whyItMatters);
-    const decision = hstandText(item.decision);
+    const verfahrenshinweis = hstandText(item.verfahrenshinweis);
     const quelle = hstandStandQuelle(item);
-    const chipTone = decision === "Sofort reagieren" ? "warn" : "muted";
-    // Ruhige Liste: Titel und Status sichtbar, Kurztext, Begründung und Quelle klappen auf (nichts entfällt).
+    // Ein belegter Sachstand ohne Tagesanlass trägt keine Dringlichkeitsstufe.
     return `<article class="hstand-stand-item" data-hstand-stand-item><details class="hstand-stand-details">
-      <summary><h3 class="hstand-primary-title">${escapeHtml(title)}</h3>
-      ${decision ? `<span class="hstand-chiprow"><span class="hstand-chip hstand-chip--${chipTone}"><span class="hstand-dot"></span>${escapeHtml(decision)}</span></span>` : ""}</summary>
+      <summary><h3 class="hstand-primary-title">${escapeHtml(title)}</h3></summary>
+      ${verfahrenshinweis ? `<p class="hstand-stand-meta">${escapeHtml(verfahrenshinweis)}</p>` : ""}
       ${summary ? `<p class="hstand-body">${escapeHtml(uiSieText(summary))}</p>` : ""}
       ${why ? `<p class="hstand-body hstand-stand-why"><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${quelle.name ? ` · ${escapeHtml(quelle.name)}` : ""}</a>` : ""}
@@ -7989,7 +7979,8 @@ function officeDecisions() {
     && decisionEntityId(d, "knowledgeObjectId", "knowledge_object_id")
     && decisionEntityId(d, "vorgangId", "vorgang_id")
     && officeDraftSources(d).length > 0
-    && typeof d.summary === "string" && d.summary.trim().length >= 30);
+    && typeof d.bueroBegruendung === "string" && d.bueroBegruendung.trim()
+    && officeCreationReady(d));
   const counts = new Map();
   for (const d of eligible) {
     const id = decisionEntityId(d, "vorgangId", "vorgang_id");
@@ -8100,6 +8091,7 @@ function renderOfficeFormatSheet() {
     <header class="buero-sheet-header"><h2 id="office-format-title">Format wählen</h2>
       <button type="button" class="buero-sheet-close" data-office-format-close aria-label="Formatwahl schließen" autofocus>×</button>
       <p id="office-format-topic">${escapeHtml(decision.title)}</p></header>
+    ${renderOfficeTopicEvidence(decision)}
     ${!ready ? '<p class="buero-sheet-note" role="status">Für dieses Thema fehlt noch ausreichender Originalquellentext. Neue Entwürfe können erst danach erstellt werden.</p>' : ""}
     <div class="buero-format-actions">${primary.map(row).join("")}
       ${more.length ? `<details class="buero-more-formats"><summary>Weitere Formate ${uiIcon("chevron")}</summary>${more.map(row).join("")}</details>` : ""}
@@ -8175,6 +8167,17 @@ function uiOfficeSelection(decision, format) {
   return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)) };
 }
 
+function renderOfficeTopicEvidence(decision) {
+  const [quelle] = officeDraftSources(decision);
+  if (!quelle || !decision.bueroBegruendung) return "";
+  const datum = officeSourceDateLabel(quelle.publishedAt);
+  return `<div class="buero-topic-evidence">
+    <p>${escapeHtml(decision.bueroBegruendung)}</p>
+    <a class="buero-source-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(quelle.sourceName || quelle.name || "Originalquelle")}${datum ? ` · ${escapeHtml(datum)}` : ""}</a>
+    ${renderSourceNotice(quelle, quelle.href)}
+  </div>`;
+}
+
 function renderOfficeDraftCard(decision) {
   const existing = officeExistingDrafts(decision);
   const format = existing[0]?.format;
@@ -8183,12 +8186,13 @@ function renderOfficeDraftCard(decision) {
   const status = existing.length ? `Entwurf bereit · ${format.label}${existing.length > 1 ? ` +${existing.length - 1}` : ""}`
     : generating ? "Entwurf wird erstellt …" : officeCreationReady(decision) ? "Format wählen" : "Quellentext fehlt";
   return `
-    <article class="buero-draft-card buero-topic-row"
-      data-office-open="${escapeAttribute(key)}"
-      data-office-decision="${escapeAttribute(JSON.stringify({ id: decision.id, knowledgeObjectId: decisionEntityId(decision, "knowledgeObjectId", "knowledge_object_id"), vorgangId: decisionEntityId(decision, "vorgangId", "vorgang_id") }))}"
-      role="button" tabindex="0" aria-haspopup="${existing.length ? "false" : "dialog"}" aria-label="${escapeAttribute(decision.title + ": " + status)}">
+    <article class="buero-draft-card buero-topic-row">
       <div class="buero-card-body">
-        <h2 class="buero-card-title">${escapeHtml(decision.title)}</h2>
+        <h2><button type="button" class="buero-card-title"
+          data-office-open="${escapeAttribute(key)}"
+          data-office-decision="${escapeAttribute(JSON.stringify({ id: decision.id, knowledgeObjectId: decisionEntityId(decision, "knowledgeObjectId", "knowledge_object_id"), vorgangId: decisionEntityId(decision, "vorgangId", "vorgang_id") }))}"
+          aria-haspopup="${existing.length ? "false" : "dialog"}" aria-label="${escapeAttribute(decision.title + ": " + status)}">${escapeHtml(decision.title)}</button></h2>
+        ${renderOfficeTopicEvidence(decision)}
         <p class="buero-card-provenance${existing.length ? " is-ready" : " is-action"}">${escapeHtml(status)}</p>
       </div>
       <span class="buero-topic-chevron" aria-hidden="true">${uiIcon("chevron")}</span>
@@ -10661,7 +10665,6 @@ function bindActions() {
       app.querySelector(".ui-page")?.scrollTo({ top: 0 });
     };
     card.addEventListener("click", open);
-    card.addEventListener("keydown", (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(); } });
   });
 
   app.querySelectorAll("[data-office-back]").forEach((btn) => {

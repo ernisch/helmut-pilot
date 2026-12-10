@@ -44,6 +44,7 @@ test("Stufen binden denselben Akteur und unterscheiden Ankündigung, Beratung, A
   assert.equal(stage("Der Bundestag hat über den Antrag abgestimmt."), "abstimmung");
   assert.equal(stage("Der Bundestag hat den Antrag angenommen."), "beschluss");
   assert.equal(stage("Der Landtag beschloss den Antrag."), "beschluss");
+  assert.equal(stage("Der Gesundheitsausschuss hat den Gesetzentwurf gebilligt."), "beschluss");
   assert.equal(stage("Zu Beginn der Plenarsitzung am Freitag, 25. September 2026, hat der Bundestag den Gesetzentwurf angenommen."), "beschluss");
   assert.equal(stage("Der Bundestag hat den Antrag abgelehnt."), "ablehnung");
   assert.equal(stage("Der Bundestag hat den Antrag nicht beschlossen."), undefined);
@@ -57,6 +58,52 @@ test("Stufen binden denselben Akteur und unterscheiden Ankündigung, Beratung, A
   assert(!S.verfahrenGebunden("Der Landtag beschloss den Antrag.", { auszug: "Der Landtag hat über den Antrag abgestimmt." }));
   assert(!Q.sachdetailsGebunden([{ text: "Der Bundestag hat eine öffentliche Anhörung beschlossen.", quellen_ids: [source.quelle_id] }],
     [{ quellenbelege: [source] }], now));
+});
+
+test("Amtliche Langtexte im gebundenen Altstand behalten Verfahrensstand und Original", () => {
+  const intro = "Deutscher Bundestag Drucksache und Testunterlagen. ";
+  const empfehlung = "Der federführende Ausschuss für Arbeit und Soziales empfiehlt dem Bundesrat, zu dem Gesetzentwurf wie folgt Stellung zu nehmen:";
+  const testPdf = { ...doc, summary: intro + empfehlung + " Der Bundestag hat den Antrag beraten.".repeat(45) };
+  assert.equal(S.original([testPdf], ko, now).text, "");
+  const auszug = S.original([testPdf], ko, now, { quittierterAltstand: true });
+  assert.equal(auszug.text, empfehlung.slice(0, -1) + ".");
+  assert.deepEqual(auszug.belegteStufen, ["empfehlung"]);
+  const media = { ...testPdf, url: "https://www.tagesschau.de/inland/dokument.pdf" };
+  assert.equal(S.original([media], ko, now, { quittierterAltstand: true }).text, "");
+  const konflikt = { ...testPdf, publishedAt: "2026-11-21T11:00:00Z" };
+  assert.equal(S.original([konflikt], ko, now, { quittierterAltstand: true }).text, "");
+  const agenda = { ...testPdf, summary: "21. Wahlperiode Haushaltsausschuss 1. Änderungsmitteilung. Die Tagesordnung der 57. Sitzung des Haushaltsausschusses am Freitag, dem 20. November 2026, wird ergänzt. "
+    + "Weitere Verfahrensunterlagen sind im amtlichen Original einsehbar.".repeat(40) };
+  const stand = S.original([agenda], ko, now, { quittierterAltstand: true });
+  assert.equal(stand.titel, "Tagesordnung zur 57. Sitzung – Haushaltsausschuss");
+  assert.equal(stand.termin, "2026-11-20");
+  const auswahl = require("../lib/helmut/buero-auswahl");
+  const item = { vorgangId: ko.vorgang_id, knowledgeObjectId: ko.id, decision: "Sofort reagieren",
+    sources: [agenda], matchedFeatures: [{ type: "ausschuss", value: "Haushalt" }] };
+  assert.equal(auswahl.grundlage(item, stand, now, { committees: ["Haushalt"] }), null);
+});
+
+test("Büro reiht einen gebundenen Tagesauftrag vor hoch bewerteten Sachständen ein", () => {
+  const auswahl = require("../lib/helmut/buero-auswahl");
+  const url = doc.url;
+  const quelle = { url, title: doc.title, linkType: "direct", publishedAt: doc.published_at };
+  const prim = { id: "vg-frist", sourceUrl: url, sourceIds: [doc.id] };
+  const tagesAnlass = { art: "heutige-frist", text: "Für Ihr Fachthema endet heute die Stellungnahmefrist.",
+    recommendation: "Bereiten Sie Ihre Stellungnahme vor.", documentIds: [doc.id],
+    beleg: { documentId: doc.id, url }, profilbezug: { satz: "Die Quelle betrifft Ihr Fachgebiet.", belege: [{}] } };
+  const currentHelmutState = { status: "fresh", generatedAt: now.toISOString(), primaryVorgangId: prim.id, primaryItem: prim, tagesAnlass };
+  const item = { id: "item-frist", title: doc.title, vorgangId: prim.id, knowledgeObjectId: "ko-frist",
+    decision: "Beobachten", finalScore: 42, sources: [quelle] };
+  const sachstand = { ...item, id: "item-sachstand", vorgangId: "vg-sachstand", knowledgeObjectId: "ko-sachstand", finalScore: 99 };
+  const beleg = S.original([doc], ko, now);
+  const profile = { committees: ["Arbeit und Soziales"] };
+  const anlass = auswahl.prioritaeten(currentHelmutState, now).get(prim.id);
+  const items = [{ ...sachstand, buero: auswahl.grundlage(sachstand, beleg, now, profile) },
+    { ...item, buero: auswahl.grundlage(item, beleg, now, profile, anlass) }];
+  assert.deepEqual(auswahl.ansicht({ items, currentHelmutState }, now).map(i => i.id), ["item-frist", "item-sachstand"]);
+  assert.deepEqual(auswahl.ansicht({ items, currentHelmutState }, new Date("2026-11-24T07:00:00Z")).map(i => i.id),
+    ["item-sachstand"]);
+  assert.equal(auswahl.grundlage(sachstand, { ...beleg, belegteStufen: [] }, now, profile), null);
 });
 
 test("Gespeicherte Ausgaben behalten bestätigte Absätze, aber kein ungeprüftes Kartenfeld", () => {
