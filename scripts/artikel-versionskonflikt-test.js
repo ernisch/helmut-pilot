@@ -345,6 +345,43 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(jobs[0].payload.quellenstaende[id], R.standHash(juengste));
     A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 0);
   });
+  await test("HIB-Metadatenkonflikt: Eine spaetere Suchzeit eines fremden Wegs erzeugt keinen normalen Analyseauftrag", async () => {
+    const w = welt({ konflikte: 0, gute: 0 });
+    const eingang = { ...item(0), title: "Synthetische Meldung zur Arbeitsvermittlung - Deutscher Bundestag",
+      url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1234", content: null,
+      sourceId: "ausschuss-arbeit-soziales", sourceName: "Ausschuss Arbeit und Soziales", sourceType: "committee",
+      retrievalPathId: "rp-ausschuss-arbeit-soziales", linkType: "direct", publishedAt: "2026-11-13T11:59:13Z" };
+    const row = D.toRawDocumentRow(eingang);
+    const kanonisch = { ...row, source_id: "process-hib-arbeit-soziales", source_name: "Deutscher Bundestag",
+      source_type: "bundestag", published_at: "2026-11-13T11:43:41Z", quellenabrufpfad: "rp-process-hib-arbeit-soziales" };
+    delete kanonisch.raw; // Native aktuelle Leseprojektion.
+    w.items = [eingang];
+    w.kanonisch.set(row.id, kanonisch);
+    w.archiv.set(key(row), row);
+    w.source.payload.quelle = { id: eingang.sourceId, retrievalPathId: eingang.retrievalPathId };
+    await A.rejects(w.native([row.id], { [row.id]: R.standHash(row) }), /quellenstand-metadatenabweichung/);
+    const abruf = await w.run();
+    A.equal(abruf.abrufErgebnis.art, "teilweise");
+    A.deepEqual(abruf.abrufErgebnis.analyse, []);
+    A.equal(w.calls.length, 1);
+    const [diagnose] = w.q.alle();
+    A.equal(diagnose.payload.artikelFehler, "quellenstand-nicht-bestaetigt");
+    A.equal(w.calls[0].maxAttempts, 1);
+    await A.rejects(P.HANDLER.document_understanding(diagnose, { ...w.deps, request: async () => [] },
+      { auftragsDeadlineMs: now + 120000 }), /artikel-eingangsfehler: quellenstand-nicht-bestaetigt/);
+    A.deepEqual(w.kanonisch.get(row.id), kanonisch);
+    A.deepEqual(w.forbidden, []);
+  });
+  await test("Einreihung: Gleiche Zeit einer inhaltlich abweichenden Fassung bleibt eine Eingangslaecke", async () => {
+    const w = welt({ konflikte: 1, gute: 0 });
+    const row = D.toRawDocumentRow(w.items[0]);
+    w.kanonisch.set(row.id, { ...w.kanonisch.get(row.id), published_at: row.published_at });
+    const abruf = await w.run();
+    A.equal(abruf.abrufErgebnis.art, "teilweise");
+    A.equal(w.calls.length, 1);
+    A.equal(w.calls[0].payload.artikelFehler, "quellenstand-nicht-bestaetigt");
+    A.deepEqual(w.forbidden, []);
+  });
   await test("Bekannte Verlagsnamen binden auf der exakten Originaladresse dieselbe Artikelfassung", async () => {
     for (const [host, quelle, name, alias, aliasImAbruf] of [
       ["www.n-tv.de", "news-ntv", "ntv", "n-tv.de", false],
