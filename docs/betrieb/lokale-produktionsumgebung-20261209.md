@@ -157,8 +157,17 @@ reproduzierte die Ablehnung mit den gespeicherten Eingaben und dem Quellenurteil
 Im synthetischen PDF steht an der Stelle der Platzhalterbegründung jetzt ein
 eigenständiger Ausschussbeschluss zu einer Anhörung. Beide Sachverhalte sind
 über den regulären DIP-PDF-Textauszug belegt und werden auch in der kostenlosen
-Modellsimulation verwendet. Die echte Morgenabnahme mit den korrigierten
-Testdaten steht aus.
+Modellsimulation verwendet.
+
+Die echte lokale Morgenabnahme mit korrigierten Testdaten bestand am
+10.12.2026 auf `46df6608` in 58,1 Sekunden mit 7/7 Prüfungen. 51/51
+geplante Abrufe, darunter 6/6 Pflichtabrufe, und der einzige Artikelauftrag
+waren bestätigt. Beide eigenständigen Lageabsätze waren an je einen
+DIP-Beleg gebunden. Der Produktleser bestätigte zum simulierten Abnahmetermin
+07:30 Uhr Berlin ein vollständiges, verifiziert gespeichertes Morgenbriefing.
+Alle drei Modellantworten meldeten `gpt-5-mini-2025-08-07` mit HTTP 200.
+Konservativ verbucht wurden 0,019655 USD. Lokaler Prüfbericht unter
+`.helmut-lokal/berichte/2026-12-10T11-19-07-844Z-sauberer-morgen/azure-morgen-abnahme.md`.
 
 **Fehlerinjektion** ( `--ki-fehler art[:anzahl[:ab]],…`): `timeout` (Anbieter schweigt, der Produktcode bricht nach
 seinem echten 20-s-Timeout ab), `fehlformat` (200, abgeschnittenes JSON), `leer`, `limit-429` (mit `Retry-After`),
