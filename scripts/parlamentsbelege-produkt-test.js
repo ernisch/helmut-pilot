@@ -151,6 +151,15 @@ async function main(){
       A.equal(M.ergaenze(widerspruch, [], zeit, mandat), widerspruch);
       A.equal(M.ergaenze(ausgang, [], new Date("2026-11-11T12:00:00Z"), mandat), ausgang);
       A.equal(M.ergaenze(ausgang, [], new Date(+zeit + 25 * 3600000), mandat), ausgang);
+      const ergaenzung = text.replace("Mitteilung", "1. Ergänzungsmitteilung\nDie Tagesordnung wird um folgende Tagesordnungspunkte ergänzt.");
+      const spaeter = E.tagesordnung(q, { url: dokument.url.replace("fixture.pdf", "ergaenzung.pdf"),
+        listedDay: "2026-11-07", listedMeeting: "59", revision: 1, visibility: "nichtoeffentlich" },
+      Buffer.from(ergaenzung), [ergaenzung]);
+      stored = [row(E.baueStand(q, [dokument, spaeter], zeit.toISOString(), "a".repeat(64)))];
+      const zweiOriginale = await T.leseKontext(mandat, { ...deps(), now: () => +zeit });
+      const radar = M.ergaenze({ ...ausgang, lageBriefing: { parlamentsKontext: zweiOriginale } }, [], zeit, mandat);
+      A.deepEqual(radar.currentRadarState.anzeige.environment.committees.map(item => item.sourceUrl),
+        [spaeter.url, bestaetigt.sourceUrl]);
     });
     await test("Falscher Namespace, geaenderter Hash, Zukunft und Zeitkonflikt werden unbekannt",async()=>{
       for(const change of [r=>r.id="fremd",r=>r.data.documents[0].meetings[0].day="2026-11-12",r=>{

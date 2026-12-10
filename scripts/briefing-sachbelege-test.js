@@ -44,6 +44,7 @@ test("Stufen binden denselben Akteur und unterscheiden Ankündigung, Beratung, A
   assert.equal(stage("Der Bundestag hat über den Antrag abgestimmt."), "abstimmung");
   assert.equal(stage("Der Bundestag hat den Antrag angenommen."), "beschluss");
   assert.equal(stage("Der Landtag beschloss den Antrag."), "beschluss");
+  assert.equal(stage("Zu Beginn der Plenarsitzung am Freitag, 25. September 2026, hat der Bundestag den Gesetzentwurf angenommen."), "beschluss");
   assert.equal(stage("Der Bundestag hat den Antrag abgelehnt."), "ablehnung");
   assert.equal(stage("Der Bundestag hat den Antrag nicht beschlossen."), undefined);
   assert.equal(stage("Antrag angenommen"), undefined);
@@ -52,6 +53,7 @@ test("Stufen binden denselben Akteur und unterscheiden Ankündigung, Beratung, A
   assert(!S.verfahrenGebunden("Der Bundestag hat eine öffentliche Anhörung beschlossen.", source));
   assert(!S.verfahrenGebunden("Der Ausschuss für Gesundheit hat eine öffentliche Anhörung beschlossen.", source));
   assert(!S.verfahrenGebunden("Der Bundestag fordert ein Konzept zur Arbeitsmarktpolitik.", source));
+  assert(!S.verfahrenGebunden("Der Bundestag beschließt das Konzept zur Arbeitsmarktpolitik.", source));
   assert(!S.verfahrenGebunden("Der Landtag beschloss den Antrag.", { auszug: "Der Landtag hat über den Antrag abgestimmt." }));
   assert(!Q.sachdetailsGebunden([{ text: "Der Bundestag hat eine öffentliche Anhörung beschlossen.", quellen_ids: [source.quelle_id] }],
     [{ quellenbelege: [source] }], now));
@@ -76,4 +78,13 @@ test("Zeit- und Quellenkonflikte liefern keinen neuen Sachtext", () => {
   const konflikt = { ...doc, published_at: "2026-11-21T11:00:00Z" };
   assert.equal(S.original([doc, konflikt], ko, now).titel, "Quellenhinweis");
   assert.equal(S.original([{ ...doc, summary: "Zugriff verweigert" }], ko, now).text, "");
+});
+
+test("Die API liefert die belegte Radaranzeige auch über die alten Feldnamen", () => {
+  const anzeige = { dynamics: [{ title: doc.title }], articles: [], mentions: [], environment: {}, summary: {} };
+  const radar = { anzeige, dynamics: [{ title: unsupported }], articles: [{ title: unsupported }] };
+  const api = S.briefingsAusgabe({ engine: "v3", sachbelegVersion: 1, currentRadarState: radar }, now);
+  assert.deepEqual(api.currentRadarState.dynamics, anzeige.dynamics);
+  assert.deepEqual(api.currentRadarState.articles, []);
+  assert.equal(radar.dynamics[0].title, unsupported);
 });
