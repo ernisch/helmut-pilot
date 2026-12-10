@@ -71,6 +71,23 @@ test("Fehlender Livekatalog wird nicht durch Code-Seeds ersetzt", () => {
   assert.equal(r.packages, undefined);
   assert(r.limits.some((s) => s.includes("installierte Quellenkatalog")));
 });
+test("Nur ein bestätigter aktueller Direktabruf belegt die technische Versorgung", () => {
+  const input = fixture();
+  input.telemetrie = input.telemetrie.filter(r => r.source_id !== "parlament");
+  input.documents = input.documents.filter(r => r.source_id !== "parlament");
+  const quelle = { wegId: "rp-parlament", aktuell: true, direktabruf: true, urspruenglichFaelligAm: new Date(NOW - 3600000).toISOString(),
+    abruf: "terminstand", belegHash: "a".repeat(64), grund: "zuordnung_nicht_belegt" };
+  const auswerten = (...faelligkeiten) => audit({ ...input, faelligkeiten: { faelligkeiten } });
+  const belegt = auswerten(quelle);
+  assert.equal(path(belegt).state, "gesund");
+  assert.deepEqual(pkg(belegt).unprovenClasses, ["parlament_bund"]);
+  assert.equal(path(auswerten({ ...quelle, direktabruf: false })).state, "unbekannt");
+  assert.equal(path(auswerten({ ...quelle, grund: "queue_auftrag_abweichend" })).state, "unbekannt");
+  assert.equal(path(auswerten({ ...quelle, belegHash: null })).state, "unbekannt");
+  const folge = { ...quelle, urspruenglichFaelligAm: new Date(NOW - 1800000).toISOString(), abruf: "teilweise" };
+  assert.equal(path(auswerten(quelle, folge)).state, "unbekannt");
+  assert.equal(path(auswerten(quelle, { ...folge, urspruenglichFaelligAm: new Date(NOW + 1000).toISOString() })).state, "gesund");
+});
 test("Leerer DB-Katalog bleibt leer und zeigt fehlende Sollpakete", () => {
   const input = fixture(); input.catalog = { publishers: [], packages: [], retrievalPaths: [], packagePaths: [] };
   const r = audit(input);
