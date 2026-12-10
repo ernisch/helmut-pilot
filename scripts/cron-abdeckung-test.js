@@ -99,6 +99,33 @@ async function runRoute(cronName, selected, f, fails = false) {
     const f = fixture(); await runRoute("crawl", "warteschlange", f); await runRoute("crawl", "warteschlange", f);
     assert.equal(f.rows.size, 1); assert.equal(f.auth.processRuns.length, 1);
   });
+  await test("Warnungsgruppen bleiben beim echten Quittungs-Roundtrip vollständig oder unbekannt", async () => {
+    const f = fixture(), warnungenNachGrund = { beleg_lueckenhaft: 145, zugriffsrechte_ungeklaert: 1 };
+    f.deps.buildReport = () => ({ status: "eingeschraenkt", erhobenAm: new Date(NOW).toISOString(),
+      summary: { warnings: 146, omittedFindings: 241 }, warnungenNachGrund,
+      findingCodes: Object.keys(warnungenNachGrund), findings: [{ code: "beleg_lueckenhaft", message: "synthetic-private" }] });
+    const result = await runRoute("crawl", "warteschlange", f);
+    const row = [...f.rows.values()][0];
+    assert.deepEqual(result.quellenAbdeckung.warnungenNachGrund, warnungenNachGrund);
+    assert.equal(result.quellenAbdeckung.summary.warnings, 146);
+    assert.deepEqual(row.telemetrie.gruppen, { warnungen_v1: 1, ...warnungenNachGrund });
+    assert(!JSON.stringify(row).includes("synthetic-private"));
+    const readBack = relationalRowToProcessRun(row);
+    assert.deepEqual(audit.abdeckungAusProzesslauf(readBack).warnungenNachGrund, warnungenNachGrund);
+    assert.equal(audit.abdeckungAusProzesslauf({ ...readBack, gruppen: null }).warnungenNachGrund, null);
+    assert.equal(audit.abdeckungAusProzesslauf({ ...readBack, gruppen: { warnungen_v1: 1, beleg_lueckenhaft: 145 } }).warnungenNachGrund, null);
+    const altbeleg = { ...readBack, ergebnisse: { warnings: 1 }, gruppen: { synthetische_profilkennung: 1 } };
+    assert.equal(audit.abdeckungAusProzesslauf(altbeleg).warnungenNachGrund, null);
+    const fremdgruppe = { ...altbeleg, gruppen: { warnungen_v1: 1, synthetische_profilkennung: 1 } };
+    assert.equal(audit.abdeckungAusProzesslauf(fremdgruppe).warnungenNachGrund, null);
+  });
+  await test("Eine gemessene Null bleibt von historischen Quittungen unterscheidbar", async () => {
+    const f = fixture();
+    await runRoute("crawl", "warteschlange", f);
+    const readBack = relationalRowToProcessRun([...f.rows.values()][0]);
+    assert.deepEqual(audit.abdeckungAusProzesslauf(readBack).warnungenNachGrund, {});
+    assert.equal(audit.abdeckungAusProzesslauf({ ...readBack, gruppen: null }).warnungenNachGrund, null);
+  });
   await test("Fehlgeschlagener Dispatch wird weiterhin geprüft und nicht zum erfolgreichen Quellenlauf umgedeutet", async () => {
     const f = fixture(); const r = await runRoute("crawl", "alt", f, true);
     assert.equal(r.ok, false); assert.equal(r.reason, "crawl-timeout");

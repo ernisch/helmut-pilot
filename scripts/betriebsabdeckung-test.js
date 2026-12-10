@@ -197,4 +197,25 @@ test("Automatische Zusammenfassung enthält keine Detailbefunde oder Profile", (
   assert.equal(summary.findings, undefined); assert.equal(summary.profiles, undefined);
   assert(!JSON.stringify(summary).includes("synthetic-private"));
 });
+test("Die Detailgrenze entfernt weder Warnungsarten noch ihre Anzahl aus der Laufbilanz", () => {
+  const input = fixture();
+  input.paketInventur = { pakete: [] };
+  for (let i = 0; i < 101; i++) {
+    const id = "aaa-" + String(i).padStart(3, "0");
+    const path = { ...input.catalog.retrievalPaths[0], id: "rp-" + id, legacy_source_id: id, url: `https://${id}.example/feed` };
+    input.catalog.retrievalPaths.push(path);
+    input.catalog.packagePaths.push({ package_id: "pkg-bund", retrieval_path_id: path.id });
+    input.documents.push({ ...input.documents[0], source_id: id, summary: null });
+  }
+  const rights = { ...input.catalog.retrievalPaths[0], id: "rp-zzz-rechte", legacy_source_id: "zzz-rechte",
+    url: "https://rechte.example/feed", rights_review_required: true };
+  input.catalog.retrievalPaths.push(rights);
+  input.catalog.packagePaths.push({ package_id: "pkg-bund", retrieval_path_id: rights.id });
+  const report = audit(input), published = summarizeBetriebsabdeckung(report);
+  assert.equal(report.findings.length, 100);
+  assert.equal(report.findings.some(f => f.code === "zugriffsrechte_ungeklaert"), false);
+  assert.equal(published.findingCodes.includes("zugriffsrechte_ungeklaert"), true);
+  assert.deepEqual(published.warnungenNachGrund, { beleg_lueckenhaft: 101, zugriffsrechte_ungeklaert: 1 });
+  assert.equal(published.summary.warnings, 102);
+});
 console.log(`\n${passed}/${passed} Betriebsabdeckungs-Integrationsprüfungen bestanden.`);
