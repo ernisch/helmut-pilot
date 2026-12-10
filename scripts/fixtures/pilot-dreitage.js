@@ -2,12 +2,15 @@
 
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 const soll = require("./pilot-dreitage-quellen.json");
 const { abrufwege } = require("../../lib/helmut/source-demand");
 const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
 
 const tage = Object.freeze(["2026-12-14", "2026-12-15", "2026-12-16"]);
 const artBudget = Object.freeze({ googleMinute: 30, originaleTag: 16 });
+const mandatsarten = ["ausschuss-themen", "fraktion-partei", "ministerien", "person-aktuell", "person-archiv",
+  "regierung-vorhaben", "region", "themen-medien"].sort();
 const artikelPfad = tag => `/synthetik-pilotmorgen/arbeitsmarkt-${tag}`;
 
 function vorbereiten(basis) {
@@ -55,19 +58,34 @@ function planbeleg(plan) {
   for (const { payload: { quelle, art } } of plan) {
     const id = quelle.retrievalPathId || (art === "dip" || quelle.id === "dip" ? "rp-dip" : null);
     if (id) oeffentlich.set(id, quelle);
-    else mandatswege.push(art.startsWith("person-") ? art : quelle.id.split("|").at(-1));
+    else mandatswege.push(art.startsWith("person-") ? art : quelle.id);
   }
   return { auftraege: plan.length, oeffentlich: oeffentlich.size, wegeHash: hashWege(oeffentlich), mandatswege };
 }
 
+function nachweisGebunden(bericht) {
+  const { tag, planbeleg: plan, quellen, dreitagesbeleg: { stoerungen } } = bericht;
+  const erwarteteStoerungen = tag === tage[1] ? [["rp-bmas", 503], ["rp-committee-sport", 429]] : [];
+  return {
+    planGebunden: plan.auftraege === soll.katalog.length + mandatsarten.length && plan.oeffentlich === soll.katalog.length
+      && plan.wegeHash === soll.wegeHash && isDeepStrictEqual(plan.mandatswege.map(weg => weg.split("-news-").at(-1)).sort(), mandatsarten)
+      && bericht.planluecken === 0,
+    wiederaufnahme: isDeepStrictEqual(stoerungen.map(({ id, antwort }) => [id, antwort]).sort(), erwarteteStoerungen)
+      && stoerungen.every(s => abgerufen(quellen.find(q => q.wegId === s.id)))
+  };
+}
+
+function abgerufen(q) {
+  return q?.belegHash && ["rohfassungen", "terminstand", "keine-funde", "bestaetigt_unveraendert"].includes(q.abruf);
+}
+
 function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauftraege, tageslimit, dipOriginal }) {
-  const { tag, planbeleg: plan, morgenstand, kundenausgaben, budgettage, quellen } = bericht;
+  const { tag, morgenstand, kundenausgaben, budgettage, quellen } = bericht;
   const pflicht = morgenstand?.versorgung?.pflichtAbrufabdeckung;
   const abdeckung = morgenstand?.versorgung?.abrufabdeckung;
   const tagesbuch = budgettage.find(b => b.tag === tag);
   const dip = quellen.find(q => q.wegId === "rp-dip");
   const analysen = bericht.folgearbeit.filter(a => a.job_type === "document_understanding");
-  const abgerufen = q => q?.belegHash && ["rohfassungen", "terminstand", "keine-funde", "bestaetigt_unveraendert"].includes(q.abruf);
   const stoerungen = transport.injizierteAntworten.filter(s => s.tag === tag);
   const spitzenwertGoogle = Number(db.psql(`select coalesce(max(verbraucht),0) from public.helmut_anbieter_fenster
     where schluessel='google|news|quellenabruf' and fensterart='minute'
@@ -83,8 +101,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
   bericht.dreitagesbeleg = { spitzenwertGoogle, folgeOffen, altbestand, stoerungen,
     unbekannteAdressen: transport.unbekannt.length, bestaetigteAbrufe: quellen.filter(abgerufen).length };
   return {
-    planGebunden: plan.auftraege === soll.katalog.length + 8 && plan.oeffentlich === soll.katalog.length
-      && plan.wegeHash === soll.wegeHash && plan.mandatswege.length === 8 && bericht.planluecken === 0,
+    ...nachweisGebunden(bericht),
     ganzerTag: bericht.laeufe.filter(l => l.pfad === "worker.js").length === slots
       && bericht.laeufe.length === slots + cronTermine && kundenausgaben.length === 3,
     quellenBestaetigt: quellen.every(abgerufen) && transport.unbekannt.length === 0,
@@ -103,8 +120,6 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     altAuftraegeAbgeschlossen: altbestand.length === 2 && altbestand.every(a =>
       a.status === "erledigt" || (a.job_type === "document_understanding" && a.status === "fehlgeschlagen" && a.grund === "nicht-mehr-relevant")),
     anbieterlimits: spitzenwertGoogle <= artBudget.googleMinute && bericht.originalReservierungen <= artBudget.originaleTag,
-    wiederaufnahme: tag === tage[1] ? stoerungen.length === 2 && stoerungen.every(s =>
-      abgerufen(quellen.find(q => q.wegId === s.id))) : stoerungen.length === 0,
     modellAufrufe: tagesbuch?.aufrufe === 4 && tagesbuch.aufrufe === bericht.httpAnfragen.modell
       && tagesbuch.nicht_abgerechnet === 0 && tagesbuch.abgerechnet_mikro_usd > 0
       && tagesbuch.abgerechnet_mikro_usd <= tageslimit * 1_000_000
@@ -142,4 +157,4 @@ async function seedAltauftraege(db, start, profil) {
   return [histAbruf.id, analyse.id];
 }
 
-module.exports = { tage, artikelPfad, vorbereiten, planbeleg, pruefeTag, seedAltauftraege, wegeHash: soll.wegeHash };
+module.exports = { tage, artikelPfad, vorbereiten, planbeleg, pruefeTag, nachweisGebunden, seedAltauftraege, wegeHash: soll.wegeHash };
