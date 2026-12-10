@@ -192,7 +192,11 @@ test("Quelldaten, Entscheidung und Profil bleiben unverändert",()=>{
     A.equal(b.debugPrimary.candidateStats.decisionCountAfterAugment,2);
     A.equal(b.currentHelmutState.primaryVorgangId,ko.vorgang_id);
     A.equal(b.debugPrimary.candidates.find(c=>c.vorgang_id===ko.vorgang_id).reasonIfRejected,null);
-    A.equal(render(b,now.toISOString()).fachinhalt.briefing,true);
+    const ausgabe=render(b,now.toISOString());
+    A.equal(ausgabe.fachinhalt.briefing,true);
+    A.equal(b.currentHelmutState.qualityStatus,"partial");
+    A.match(ausgabe.html.briefing,/Belegter Prüfauftrag/);
+    A.doesNotMatch(ausgabe.html.briefing,/>Teilweise</);
   });
   console.log(`${count}/${count} Orientierungsgruppen bestanden`);
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,79 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const S = require("../lib/helmut/briefing-sachbelege");
+const Q = require("../lib/helmut/lage-textqualitaet");
+const C = require("../lib/helmut/briefingContract");
+
+const now = new Date("2026-11-23T07:00:00Z");
+const motion = "Der Bundestag wolle beschliessen: Die Bundesregierung wird aufgefordert, ein Konzept zur Arbeitsmarktpolitik vorzulegen.";
+const committee = "Der Ausschuss für Arbeit und Soziales hat eine öffentliche Anhörung zur digitalen Arbeitsvermittlung beschlossen.";
+const unsupported = "Bundestag fordert Konzept zur Arbeitsmarktpolitik";
+const doc = { id: "rd-dip-sachbeleg", url: "https://dserver.bundestag.de/btd/21/099/2109900.pdf",
+  title: "Antrag zur Beratung über Arbeitsmarktpolitik", source_type: "bundestag", source_name: "DIP Bundestag",
+  published_at: "2026-11-22T11:00:00Z", link_type: "direct",
+  summary: "Deutscher Bundestag Drucksache 21/9900 Antrag zur Beratung über Arbeitsmarktpolitik " + motion + " Begründung: " + committee };
+const ko = { id: "ko-dip-sachbeleg", vorgang_id: "dip-sachbeleg", status: "neu", understanding_status: "complete",
+  created_at: doc.published_at, display_title: unsupported, headline: unsupported,
+  display_summary: "Der Bundestag hat die Anhörung beschlossen.", was_ist_passiert: unsupported,
+  mentioned_people: ["Erfundene Person"], source_document_count: 1 };
+
+test("Die Azure-Fehlzuschreibung ist reproduzierbar und verschwindet aus der Ausgabe", () => {
+  const belege = S.original([doc], ko, now);
+  assert.equal(belege.titel, doc.title);
+  assert.equal(belege.text, `${motion} ${committee}`);
+  assert.deepEqual(belege.stufen, ["antrag", "beschluss"]);
+  assert.equal(belege.verfahrenshinweis, "Antrag · Ausschussbeschluss");
+  const args = { profile: { parliamentType: "Bundestag", focusTopics: ["Arbeitsmarktpolitik"] },
+    decisions: [{ knowledge_object_id: ko.id, vorgang_id: ko.vorgang_id, decision: "Beobachten", score: 50 }],
+    kosById: { [ko.id]: ko }, sourcesByVorgang: { [ko.vorgang_id]: [doc] }, now };
+  assert.equal(C.toBriefingContractV3(args).items[0].title, unsupported);
+  const ausgabe = C.toBriefingContractV3({ ...args, originalbelege: true });
+  assert.equal(ausgabe.items[0].title, doc.title);
+  assert.equal(ausgabe.items[0].summary, belege.text);
+  assert.equal(ausgabe.items[0].primarySource.url, doc.url);
+  assert.doesNotMatch(JSON.stringify(ausgabe.items), /Bundestag fordert|Erfundene Person/);
+});
+
+test("Stufen binden denselben Akteur und unterscheiden Ankündigung, Beratung, Abstimmung und Ergebnis", () => {
+  const stage = sentence => S.verfahren(sentence)?.art;
+  assert.equal(stage(motion), "antrag");
+  assert.equal(stage("Der Bundestag wird über den Antrag abstimmen."), "ankuendigung");
+  assert.equal(stage("Der Bundestag hat den Antrag beraten."), "beratung");
+  assert.equal(stage("Der Bundestag hat über den Antrag abgestimmt."), "abstimmung");
+  assert.equal(stage("Der Bundestag hat den Antrag angenommen."), "beschluss");
+  assert.equal(stage("Der Landtag beschloss den Antrag."), "beschluss");
+  assert.equal(stage("Der Bundestag hat den Antrag abgelehnt."), "ablehnung");
+  assert.equal(stage("Der Bundestag hat den Antrag nicht beschlossen."), undefined);
+  assert.equal(stage("Antrag angenommen"), undefined);
+  const source = { titel: doc.title, auszug: doc.summary, url: doc.url, quelle_id: "q-dip" };
+  assert(S.verfahrenGebunden(committee, source));
+  assert(!S.verfahrenGebunden("Der Bundestag hat eine öffentliche Anhörung beschlossen.", source));
+  assert(!S.verfahrenGebunden("Der Ausschuss für Gesundheit hat eine öffentliche Anhörung beschlossen.", source));
+  assert(!S.verfahrenGebunden("Der Bundestag fordert ein Konzept zur Arbeitsmarktpolitik.", source));
+  assert(!S.verfahrenGebunden("Der Landtag beschloss den Antrag.", { auszug: "Der Landtag hat über den Antrag abgestimmt." }));
+  assert(!Q.sachdetailsGebunden([{ text: "Der Bundestag hat eine öffentliche Anhörung beschlossen.", quellen_ids: [source.quelle_id] }],
+    [{ quellenbelege: [source] }], now));
+});
+
+test("Gespeicherte Ausgaben behalten bestätigte Absätze, aber kein ungeprüftes Kartenfeld", () => {
+  const src = { title: doc.title, url: doc.url, publishedAt: doc.published_at };
+  const alt = { engine: "v3", lageBriefing: { paragraphs: [{ text: committee, vorgangIds: [ko.vorgang_id], sources: [src] }],
+    vorgaenge: [{ vorgangId: ko.vorgang_id, displayTitle: unsupported, displaySummary: unsupported, sources: [src] }] },
+    items: [{ id: "item-alt", vorgangId: ko.vorgang_id, title: unsupported, sources: [src] }],
+    homeSections: { topTasks: [{ id: "item-alt", title: unsupported }] } };
+  const neu = S.briefingsAusgabe(alt, now);
+  assert.equal(neu.lageBriefing.vorgaenge[0].displayTitle, doc.title);
+  assert.equal(neu.lageBriefing.vorgaenge[0].displaySummary, committee);
+  assert.deepEqual(neu.lageBriefing.paragraphs, alt.lageBriefing.paragraphs);
+  assert.equal(neu.homeSections.topTasks[0].title, doc.title);
+  assert.equal(alt.items[0].title, unsupported);
+  assert.doesNotMatch(JSON.stringify(neu), /Bundestag fordert/);
+});
+
+test("Zeit- und Quellenkonflikte liefern keinen neuen Sachtext", () => {
+  const konflikt = { ...doc, published_at: "2026-11-21T11:00:00Z" };
+  assert.equal(S.original([doc, konflikt], ko, now).titel, "Quellenhinweis");
+  assert.equal(S.original([{ ...doc, summary: "Zugriff verweigert" }], ko, now).text, "");
+});

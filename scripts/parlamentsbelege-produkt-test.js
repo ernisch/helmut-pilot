@@ -123,9 +123,9 @@ async function main(){
       A.equal(ctx.belege[0].sitzungen[0].tops[0].fristen[0].status,"abgelaufen");
       A.equal(ctx.belege[0].sitzungen[0].tops[0].fristen[0].zeitpunkt,null);
     });
-    await test("Amtliche Unterlage der Stellvertretung erreicht den Radar mit Datum und Originallink", async () => {
+    await test("Nur die anstehende Sitzung der Stellvertretung erscheint als belegter Termin im Radar", async () => {
       const M = require("../lib/helmut/radar-veroeffentlichungen");
-      const zeit = new Date("2026-11-11T12:00:00Z");
+      const zeit = new Date("2026-11-11T08:00:00Z");
       const mandat = { ...profile, committees: [], deputyCommittees: profile.committees };
       const dokument = pd(), s = E.baueStand(q, [dokument], zeit.toISOString(), "a".repeat(64));
       stored = [row(s)];
@@ -140,6 +140,8 @@ async function main(){
       A.equal(karte.publishedAt, dokument.publishedDay);
       A.equal(karte.relationLabel, "Stellvertretung im Ausschuss");
       A.equal(karte.beobachtungsBeleg.standHash, s.standHash);
+      A.equal(karte.beobachtungsBeleg.art, "geplanter-ausschusstermin");
+      A.match(karte.evidence, /10:30 Uhr als geplanten Sitzungsbeginn/);
       A.deepEqual(stand.currentRadarState.anzeige.environment.committees, [karte, bestaetigt]);
       A.equal(M.ergaenze(stand, [], zeit, mandat), stand);
       A.deepEqual(ausgang, vorher);
@@ -147,6 +149,7 @@ async function main(){
       const widerspruch = copy(ausgang);
       widerspruch.lageBriefing.parlamentsKontext.belege[0].originale[0].url = "https://example.invalid/fremd";
       A.equal(M.ergaenze(widerspruch, [], zeit, mandat), widerspruch);
+      A.equal(M.ergaenze(ausgang, [], new Date("2026-11-11T12:00:00Z"), mandat), ausgang);
       A.equal(M.ergaenze(ausgang, [], new Date(+zeit + 25 * 3600000), mandat), ausgang);
     });
     await test("Falscher Namespace, geaenderter Hash, Zukunft und Zeitkonflikt werden unbekannt",async()=>{
@@ -390,8 +393,8 @@ async function main(){
         Buffer.from(frueherUnklar), [frueherUnklar]);
       A.deepEqual(await anlaesse(spaetereFassung, alteFassung), ["2026-11-19"]);
 
-      const widerspruch = anders.replace("1. Änderungsmitteilung", "Änderungsmitteilung")
-        .replace(", 10:30 Uhr", ", um 09:00 Uhr");
+      // Die Listenfassung 2 widerspricht der im PDF ausdrücklich genannten Fassung 1.
+      const widerspruch = anders.replace(", 10:30 Uhr", ", um 09:00 Uhr");
       const zweiteFassung = E.tagesordnung(q, {
         ...link, url: link.url.replace("fixture.pdf", "zweite-fassung.pdf"), revision: 2, meetingDay: "2026-11-20",
       }, Buffer.from(widerspruch), [widerspruch]);
@@ -399,6 +402,10 @@ async function main(){
       A.equal(zweiteFassung.meetings[0].day, null);
       A(zweiteFassung.conflicts.includes("fassungsnummer-widerspruch"));
       A.deepEqual(await anlaesse(spaetereFassung, zweiteFassung), []);
+      const ohnePdfNummer = widerspruch.replace("1. Änderungsmitteilung", "Änderungsmitteilung");
+      const listenfassung = E.tagesordnung(q, { ...link, url: zweiteFassung.url, revision: 2 },
+        Buffer.from(ohnePdfNummer), [ohnePdfNummer]);
+      A(!listenfassung.conflicts.includes("fassungsnummer-widerspruch"));
     });
     await test("Native Lage liefert den getrennten Mandatskontext auch ohne belegte Tagesprioritaet",async()=>{
       const previous=process.env.HELMUT_SUPABASE_STORE_ID;process.env.HELMUT_SUPABASE_STORE_ID="offline";

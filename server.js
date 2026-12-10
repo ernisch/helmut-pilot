@@ -3647,7 +3647,9 @@ function isCompactResponse(url) {
 
 function prepareBriefingResponse(briefing, { previewMode = false, compact = false, frischeKontext = null } = {}) {
   const { amtlicheQuellenbelege, ...ausgabe } = briefing || {};
-  const decorated = decorateBriefingFreshness(amtlicheQuellenbelege ? ausgabe : briefing, frischeKontext);
+  const stand = amtlicheQuellenbelege ? ausgabe : briefing;
+  const sachstand = require("./lib/helmut/briefing-sachbelege").briefingsAusgabe(stand, frischeKontext?.jetzt || new Date());
+  const decorated = decorateBriefingFreshness(sachstand, frischeKontext);
   const payload = compact ? compactBriefingPayload(decorated) : decorated;
   return withPreviewMode(payload, previewMode);
 }
@@ -3961,7 +3963,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
     return ausgabe(briefingContract.toBriefingContractV3({
       profile, decisions: [], kosById: {}, sourcesByVorgang: mentionSources, reason, briefingType,
       knowledgeObjects: kandidaten.filter(ko => require("./lib/helmut/briefing-quellenqualitaet").quellengebunden(ko, mentionSources[ko.vorgang_id] || []))
-        .map(ko => require("./lib/helmut/briefing-quellenqualitaet").mitBelegtenHandlungsfristen(ko, mentionSources[ko.vorgang_id] || [], now)), now, frischeFenster, versorgung
+        .map(ko => require("./lib/helmut/briefing-quellenqualitaet").mitBelegtenHandlungsfristen(ko, mentionSources[ko.vorgang_id] || [], now)), now, frischeFenster, versorgung,
+      originalbelege: !opts.aussagenEingabe
     }), mentionSources);
   };
 
@@ -4069,7 +4072,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   for (const ko of themenreineKos) kosById[ko.id] = ko;
   if (!safeDecisions.length) return emptyKeepMentions("keine-treffer", themenreineKos,
     kontextKos.length ? sourcesByVorgang : null);
-  const briefing = briefingContract.toBriefingContractV3({ profile, decisions: safeDecisions, kosById, sourcesByVorgang, now, briefingType, knowledgeObjects: themenreineKos, frischeFenster, versorgung });
+  const briefing = briefingContract.toBriefingContractV3({ profile, decisions: safeDecisions, kosById, sourcesByVorgang, now, briefingType, knowledgeObjects: themenreineKos, frischeFenster, versorgung,
+    originalbelege: !opts.aussagenEingabe });
   // Read-only Auswahl-Diagnose (nur bei ?debugPrimary=1 -> opts.debug). Aus dem ECHTEN
   // Read-Pfad, additiv, ohne die normale Antwort zu veraendern. Fehlerrobust (nie Crash).
   if (opts && opts.debug) {

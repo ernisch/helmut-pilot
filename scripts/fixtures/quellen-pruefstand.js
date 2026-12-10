@@ -146,6 +146,10 @@ function pdf(zeilen) {
   return Buffer.from(text + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`, "latin1");
 }
 
+function drucksachennummer(dip) {
+  return Number(new URL(dip.original).pathname.match(/\/21(\d+)\.pdf$/u)[1]);
+}
+
 function termine(saubererMorgen, wiederanlauf, monatstag) {
   const terminDatum = monatstag && new Date(Date.parse(monatstag) + 86400000).toLocaleDateString("de-DE", {weekday:"long", day:"2-digit", month:"2-digit", year:"numeric", timeZone:"UTC"}).replace(", ", ", dem ");
   const kalenderDatum = datum => datum.replaceAll("-", "");
@@ -175,7 +179,9 @@ function termine(saubererMorgen, wiederanlauf, monatstag) {
         : `der 7. Sitzung am ${wiederanlauf ? termin : "Dienstag, dem 24.11.2026"}, 09 Uhr`;
       const pilotAusschuss = q.key === "arbeit-soziales";
       const revision = pilotAusschuss && i ? `${i}. Ergänzungsmitteilung` : null;
-      const drucksachen = monatstag && pilotAusschuss ? [Number("99" + monatstag.slice(-2))] : wiederanlauf && pilotAusschuss ? [9923, 9924, 9925] : [pilotAusschuss && i === 0 ? 9900 : 9001 + i];
+      const drucksachen = monatstag && pilotAusschuss ? [drucksachennummer(dipProbe(monatstag, true))]
+        : wiederanlauf && pilotAusschuss ? [9923, 9924, 9925]
+          : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
       seiten.set(url, tag => ({ type: "application/pdf", body:
         nummer === 1 && i === 1 && tag === "2026-11-19" ? "%PDF-fehlerhaft" :
           pdf(["Berlin, den 19.11.2026", "Tagesordnung " + sitzung,
@@ -397,7 +403,8 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     // (PDF-Belegpfad, #1584); ohne diese Antwort meldete der Pruefstand ein unbekanntes Ziel.
     // Synthetischer, vollstaendig extrahierbarer Inhalt, an den DIP-Titel gebunden.
     if (url.href === dip.original) return { type: "application/pdf", body: pdf([
-      "Deutscher Bundestag Drucksache 21/990", DIP_TITEL, "Der Bundestag wolle beschliessen:",
+      `Deutscher Bundestag Drucksache 21/${drucksachennummer(dip)}`,
+      DIP_TITEL, "Der Bundestag wolle beschliessen:",
       DIP_VORSCHLAG, "Begründung:", ...DIP_ANHOERUNG]) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache")
       return { type: "application/json", body: JSON.stringify({ documents: dokumente(tag, wiederanlauf || pilotfolge || pilotMorgen || abnahme)

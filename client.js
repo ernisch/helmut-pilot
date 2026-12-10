@@ -6630,7 +6630,9 @@ function hstandPriorityChip(p) {
   return `<span class="hstand-prio hstand-prio--${tone}">${escapeHtml(label)}</span>`;
 }
 
-function hstandQuality(q) {
+function hstandQuality(q, anlass) {
+  if (q === "partial" && anlass?.beleg && anlass?.recommendation)
+    return `<span class="hstand-q" title="Der Prüfauftrag ist belegt. Weitergehende fachliche Einordnung bleibt offen.">Belegter Prüfauftrag</span>`;
   const m = HSTAND_QUALITY[String(q || "").toLowerCase()] || HSTAND_QUALITY.empty;
   return `<span class="hstand-q"><span class="hstand-qdot hstand-qdot--${m.tone}"></span>${escapeHtml(m.label)}</span>`;
 }
@@ -6949,11 +6951,12 @@ function renderHstandPrimary(state) {
     <section class="hstand-card hstand-primary" aria-label="Aktueller Vorgang">
       ${hstandKicker(HELMUT_ICON_DOC, "Aktueller Vorgang", "accent")}
       <h3 class="hstand-primary-title">${escapeHtml(title)}</h3>
+      ${p.verfahrenshinweis ? `<p class="ui-evidence-note">${escapeHtml(p.verfahrenshinweis)}</p>` : ""}
       ${(urgency || chips) ? `<div class="hstand-chiprow">${urgency}${chips}</div>` : ""}
       <dl class="hstand-metrics">
         <div class="hstand-metric"><dt>Quellen</dt><dd>${Number.isFinite(count) && count > 0 ? count : "—"}</dd></div>
         <div class="hstand-metric"><dt><span class="hstand-mk-full">Quellenstand</span><span class="hstand-mk-short">Quelle</span></dt><dd>${when ? escapeHtml(when) : "Nicht belegt"}</dd></div>
-        <div class="hstand-metric"><dt>Qualität</dt><dd>${hstandQuality(p.qualityStatus)}</dd></div>
+        <div class="hstand-metric"><dt>Einordnung</dt><dd>${hstandQuality(p.qualityStatus, p.tagesAnlass || state.tagesAnlass)}</dd></div>
       </dl>
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${p.sourceName ? ` · ${escapeHtml(p.sourceName)}` : ""}</a>` : ""}
       ${quelle ? renderSourceNotice(p, quelle) : ""}
@@ -6995,7 +6998,7 @@ function renderHstandSources(state) {
     <footer class="hstand-foot" aria-label="Quellen und Qualität">
       <span class="hstand-foot-cell">${escapeHtml(countLabel)}</span>
       ${when ? `<span class="hstand-foot-cell">Neueste Quelle: ${escapeHtml(when)}</span>` : ""}
-      <span class="hstand-foot-cell">${hstandQuality(s.qualityStatus)}</span>
+      <span class="hstand-foot-cell">${hstandQuality(s.qualityStatus, state.tagesAnlass)}</span>
     </footer>`;
 }
 
@@ -8602,7 +8605,9 @@ function renderRadarSummary(state) {
   const s = state.summary || {};
   const dynamics = radarOpenableItems(state.dynamics).length;
   const environment = ["party", "constituency", "committees"]
-    .reduce((sum, key) => sum + radarOpenableItems(state.environment?.[key]).length, 0);
+    .reduce((sum, key) => sum + radarOpenableItems(state.environment?.[key])
+      .filter(i => !["geplanter-ausschusstermin", "eigene-veroeffentlichung", "wahlkreis-veroeffentlichung",
+        "ausschuss-veroeffentlichung"].includes(i.beobachtungsBeleg?.art)).length, 0);
   const line2 = dynamics === 1 ? "In Ihrem politischen Umfeld wird eine Entwicklung beobachtet."
     : dynamics > 1 ? `In Ihrem politischen Umfeld werden ${dynamics} Entwicklungen beobachtet.`
       : environment === 1 ? "Eine Entwicklung aus Ihrem politischen Umfeld ist relevant."
