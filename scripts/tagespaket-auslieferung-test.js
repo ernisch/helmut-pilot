@@ -88,7 +88,8 @@ function bindeTeststand(f) {
     const f = await state(), before = clone([...f.rows]), out = (await f.read()).briefing;
     const paragraphs = out.lageBriefing.paragraphs;
     A.equal(paragraphs.length, 2);
-    A.match(paragraphs[0].relevanz.satz, /Stellvertretung.*Haushaltsausschuss/);
+    A.match(paragraphs[0].relevanz.satz, /Haushaltsausschuss/);
+    A(paragraphs[0].relevanz.belege.some(beleg => beleg.art === "stellvertretung" && /Haushalt/.test(beleg.text)));
     A.match(paragraphs[1].relevanz.satz, /Pflege/);
     for (const [index, p] of paragraphs.entries()) {
       const { relevanz, ...original } = p;
@@ -123,7 +124,8 @@ function bindeTeststand(f) {
     bindeTeststand(f); const before = clone([...f.rows]), out = (await f.read()).briefing.lageBriefing;
     A.deepEqual(out.vorgaenge.map(k => k.vorgangId), ["vg-synth-2", "vg-synth-1"]);
     A.match(out.vorgaenge[0].relevanz.satz, /Pflege/);
-    A.match(out.vorgaenge[1].relevanz.satz, /Stellvertretung/);
+    A.match(out.vorgaenge[1].relevanz.satz, /Haushaltsausschuss/);
+    A(out.vorgaenge[1].relevanz.belege.some(beleg => beleg.art === "stellvertretung" && /Haushalt/.test(beleg.text)));
     A(!JSON.stringify(out).includes("VERALTETER")); A.deepEqual([...f.rows], before);
   });
   await test("Mandatsgruende bleiben am eigenen Original und am jeweiligen freigegebenen Absatz gebunden", async () => {
