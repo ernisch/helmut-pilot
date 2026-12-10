@@ -1002,6 +1002,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     for (const [reason, grund] of [
       ["inhalt-video", "titel-only: inhalt-video"], ["inhalt-podcast", "titel-only: inhalt-podcast"],
       ["inhalt-werbung", "titel-only: inhalt-werbung"],
+      ["inhalt-format-widerspruch", "artikelkontext-offen: inhalt-format-widerspruch"],
       ["inhalt-transkript", "artikelkontext-offen: inhalt-transkript"],
       ["pdf-ohne-freigabe", "artikelkontext-offen: pdf-ohne-freigabe"]
     ]) {
@@ -1019,11 +1020,12 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       assert.equal(r.wiederFaelligMs, start + 7 * 24 * 60 * 60 * 1000);
     }
   });
-  await test("Nach der Warteobergrenze bleiben ein belegtes Video und eine Bezahlschranke getrennt", async () => {
+  await test("Nach der Warteobergrenze bleiben Medien, belegte Luecken und unbekannte Gruende getrennt", async () => {
     const doc = { ...docs[0], published_at: null };
     for (const [reason, abschluss] of [
       ["inhalt-video", "titel-only: inhalt-video"],
       ["bezahlschranke", "artikel-abseits: bezahlschranke"],
+      ["inhalt-format-widerspruch", "artikel-abseits: inhalt-format-widerspruch"],
       ["inhaltstyp", "verstehen-uebersprungen-dauerhaft: artikelkontext-offen: inhaltstyp"]
     ]) {
       await assert.rejects(understanding({
@@ -1035,6 +1037,24 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
         eagerUnderstanding: async () => { assert.fail("Modell ohne Inhalt"); }
       }), { auftragsDeadlineMs: start + 120000 }), { message: abschluss });
     }
+  });
+  await test("Fehlende Herausgeberfreigabe bleibt als belegte Rechte- und Textluecke sichtbar", async () => {
+    const doc = { ...docs[0], published_at: null, link_type: "direct", url: "https://example.org/politik/artikel" };
+    const input = befund => deps({ ladeRohdokumente: async () => [doc],
+      vorbereiteGespeicherteInhalte: async () => ({ ...result([doc]),
+        befund: [{ id: doc.id, status: "luecke", reason: befund }] }),
+      eagerUnderstanding: async () => { assert.fail("Modell ohne Inhalt"); }
+    });
+    const auftrag = { id: "veraltete-rechteluecke", payload: { dokumentIds: [doc.id] } };
+    const kontext = { auftragsDeadlineMs: start + 120000 };
+    const jung = await understanding({ ...auftrag, createdAt: new Date(start).toISOString() },
+      input("herausgeber-nicht-freigegeben"), kontext);
+    assert.equal(jung.grund, "artikelkontext-offen: herausgeber-nicht-freigegeben");
+    const alt = { ...auftrag, createdAt: new Date(start - 90 * 24 * 60 * 60 * 1000).toISOString() };
+    await assert.rejects(understanding(alt, input("herausgeber-nicht-freigegeben"), kontext),
+      { message: "artikel-abseits: herausgeber-nicht-freigegeben" });
+    await assert.rejects(understanding(alt, input("quelle-nicht-gebunden"), kontext),
+      { message: "verstehen-uebersprungen-dauerhaft: titel-only: artikeltext-fehlt" });
   });
   console.log(`${count}/${count} Queue-Inhaltsversorgung PASS`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -172,7 +172,8 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     await pruefe("kein-bekannter-rueckstand", schnitt, 1);
     analysen = [{ ...analyse, status: "wartend", last_error: "zurueckgestellt: artikelkontext-offen: bezahlschranke" }];
     await pruefe("offen", schnitt, 1);
-    for (const grund of ["bezahlschranke", "original-metadaten-gesperrt", "pdf-ohne-freigabe", "inhalt-transkript"]) {
+    for (const grund of ["bezahlschranke", "original-metadaten-gesperrt", "herausgeber-nicht-freigegeben",
+      "pdf-ohne-freigabe", "inhalt-transkript", "inhalt-format-widerspruch"]) {
       analysen = [{ ...analyse, status: "fehlgeschlagen", last_error: "artikel-abseits: " + grund }];
       await pruefe("offen", schnitt, 1, true, 1, 1);
     }

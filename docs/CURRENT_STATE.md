@@ -8,7 +8,7 @@
 **08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
 **08.12. Ladezeit /api/app/start (behoben, belegt).** Ursache: ~165 DB-Aufrufe bei nur 2 Plaetzen (`SUPABASE_REQUEST_PARALLEL`); Tagesansichten rissen ihr 5-s-Limit. Seit #1565 auf Production 3,5-5,7 s statt 14-29 s, 34 Aufrufe. Rest: Paket lesen ~2-3 s. Grenze 2 unveraendert.
 **08.12. Auth-Schreiblast.** `20261208021707` live (Journal `20261208025549`). [Beleg](betrieb/auth-cas-schreiblast-20261208.md)
-**10.12. Queue.** SQL-Zählkorrektur `20261210140000` braucht die separate Production-Freigabe. **08.12.** Worker setzt bei bestätigter Restarbeit fort.
+**10.12. Queue.** SQL-Zählkorrektur `20261210140000` für Production freigegeben. **08.12.** Worker setzt bei bestätigter Restarbeit fort.
 **08.12. Speicherschutz im Morgenlauf.** Heap ≥ 85 % vertagt Mandate ohne Versuch. `HELMUT_SPEICHER_SCHUTZ=off` schaltet den Schutz aus. Eine Voll-Lesung weniger je Mandat. Frist 8 s. [Beleg](betrieb/speicher-schutz-20261208.md)
 **08.12. Lage-Vortagsrueckfall (#1554 live).** Fehlt das Tagespaket, zeigt die Lage bis 2 Tage das letzte geprueft vorhandene Paket als `vomVortag`; Briefing ohne Rueckfall (#1556).
 **08.12. Darstellung (#1566–#1575, nur UI, auf Production).** Listen und Lage-Zeilen einheitlich, Sammelblock entfernt, Tippflächen 44 px, Mandatwähler mit Pfeil; keine Daten- oder Kostenänderung.
