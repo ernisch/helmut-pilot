@@ -1835,8 +1835,14 @@ jobs:
           set -euo pipefail
           chromium="$(node -p 'require("playwright").chromium.executablePath()')"
           test -x "$chromium"
+          parent_net="$(readlink /proc/self/ns/net)"
+          node_bin="$(command -v node)"
+          # Nur unshare braucht Root. Der Prüfer bestätigt den neuen Netzraum
+          # selbst und liest den Checkout mit den Rechten des Runner-Nutzers.
           sudo -n env -i PATH="$PATH" UI_CHROMIUM_EXECUTABLE="$chromium" \
-            node scripts/lokal.js -- python3 -I scripts/ui-preview-isolated.py --only ui-office-binding-browser-test.js
+            unshare --net setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups \
+            "$node_bin" scripts/lokal.js -- python3 -I scripts/ui-preview-isolated.py \
+            --inside "$parent_net" "$node_bin" --only ui-office-binding-browser-test.js
 
       - name: Gespeichertes Tagespaket - gebundenen Browserbeleg wiederverwenden
         if: steps.plan.outputs.verarbeitungskern == 'true'
