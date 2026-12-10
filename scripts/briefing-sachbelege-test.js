@@ -74,6 +74,25 @@ test("Gespeicherte Ausgaben behalten bestätigte Absätze, aber kein ungeprüfte
   assert.doesNotMatch(JSON.stringify(neu), /Bundestag fordert/);
 });
 
+test("Ein positives Azure-Urteil kann einen vertauschten Adressaten nicht freigeben", () => {
+  const text = "Die Drucksache berichtet, der Bundestag werde aufgefordert, dass die Bundesregierung ein Konzept zur Arbeitsmarktpolitik vorlegen soll.";
+  const q = { quelle_id: "q-dip", titel: doc.title, auszug: doc.summary, url: doc.url };
+  const vorgaenge = [{ vorgang_id: ko.vorgang_id, quellenbelege: [q] }];
+  const paragraph = { text, quelle_id: q.quelle_id, vorgang_ids: [ko.vorgang_id],
+    mandatsbezug: { feld: "schwerpunkt", wert: "Arbeitsmarktpolitik" } };
+  const review = { pruefungen: [{ absatz: 0, quelle_id: q.quelle_id, belegfeld: "auszug", vollstaendig_belegt: true,
+    themenrein: true, profilbezug: true, textart: "konkreter_sachverhalt", pruefbegruendung: "Der Antrag ist in der Drucksache enthalten.",
+    mandatsbegruendung: "Arbeitsmarktpolitik: Beantragt wird ein Konzept zur Arbeitsmarktpolitik." }], vergleiche: [] };
+  const profile = { focusTopics: ["Arbeitsmarktpolitik"] };
+  assert.deepEqual(Q.pruefe([paragraph], vorgaenge, review, profile).diagnose,
+    { absatz: 0, fehler: ["aussage-unbelegt"] });
+  assert(Q.pruefe([{ ...paragraph, text: motion }], vorgaenge, review, profile).ok);
+  assert(S.verfahrenGebunden("Die Landesregierung werde aufgefordert, einen Bericht vorzulegen.",
+    { auszug: "Der Antrag fordert die Landesregierung auf, einen Bericht vorzulegen." }));
+  assert(!S.verfahrenGebunden("Der Landtag werde aufgefordert, einen Bericht vorzulegen.",
+    { auszug: "Der Landtag berät einen Antrag. Der Antrag fordert die Landesregierung auf, einen Bericht vorzulegen." }));
+});
+
 test("Zeit- und Quellenkonflikte liefern keinen neuen Sachtext", () => {
   const konflikt = { ...doc, published_at: "2026-11-21T11:00:00Z" };
   assert.equal(S.original([doc, konflikt], ko, now).titel, "Quellenhinweis");
