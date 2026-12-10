@@ -147,6 +147,19 @@ Gegenprobe prüft jetzt die Bindung an Deployment und Modellversion sowie den
 Stopp bei fehlendem oder falschem Versionsbeleg. Das alte Einmaljournal bleibt
 gesperrt. Lage und Morgenbriefing warten auf den vollständigen Live-Nachweis.
 
+Der Morgenlauf auf `7ff30687` um 11:58 Uhr Berliner Zeit bestätigte
+`x-ms-served-model: gpt-5-mini-2025-08-07` in allen drei Azure-POST-Antworten.
+Der Artikelauftrag wurde abgeschlossen. Der Lagegenerator hatte genau einen
+einzigen DIP-Beleg. Er nutzte dessen konkreten Antrag im ersten Absatz und
+zitierte die synthetische Platzhalterbegründung im zweiten. Die Quellenprüfung
+lehnte den zweiten Absatz als Fülltext ab. Der unveränderte Fachvalidator
+reproduzierte die Ablehnung mit den gespeicherten Eingaben und dem Quellenurteil.
+Im synthetischen PDF steht an der Stelle der Platzhalterbegründung jetzt ein
+eigenständiger Ausschussbeschluss zu einer Anhörung. Beide Sachverhalte sind
+über den regulären DIP-PDF-Textauszug belegt und werden auch in der kostenlosen
+Modellsimulation verwendet. Die echte Morgenabnahme mit den korrigierten
+Testdaten steht aus.
+
 **Fehlerinjektion** ( `--ki-fehler art[:anzahl[:ab]],…`): `timeout` (Anbieter schweigt, der Produktcode bricht nach
 seinem echten 20-s-Timeout ab), `fehlformat` (200, abgeschnittenes JSON), `leer`, `limit-429` (mit `Retry-After`),
 `serverfehler` (503). **Ausgeschöpftes Kostenlimit:** `--ki-tageslimit 0.0001` setzt die Tagesgrenze des echten
