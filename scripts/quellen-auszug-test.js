@@ -34,6 +34,9 @@ async function main() {
     assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason: "bezahlschranke" });
     const begleitet = body.replace(meta, `<div itemscope itemtype="https://schema.org/VideoObject">${meta}</div>`);
     assert.equal(E.fromHtml(document, { body: begleitet, finalUrl: raw.url }).ok, true);
+    const podcast = { "@type": "WebPage", url: raw.url, mainEntity: { "@type": "PodcastEpisode" } };
+    const folge = `<html><head>${html()}<script type="application/ld+json">${JSON.stringify(podcast)}</script></head></html>`;
+    assert.deepEqual(E.fromHtml(document, { body: folge, finalUrl: raw.url }), { ok: false, reason: "inhalt-podcast" });
     const uneindeutig = `<html><head>${html()}<script type="application/ld+json">{</script>
       <script type="application/ld+json">${JSON.stringify(data)}</script></head></html>`;
     assert.deepEqual(E.fromHtml(document, { body: uneindeutig, finalUrl: raw.url }),

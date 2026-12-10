@@ -75,6 +75,10 @@ test("Explizite Microdata-Bezahlschranke am maßgeblichen Article bleibt eine L�
   const eingebettet = body.replace('<meta itemprop="isAccessibleForFree" content="false">',
     '<div itemprop="video" itemscope itemtype="https://schema.org/VideoObject"><meta itemprop="isAccessibleForFree" content="false"></div>');
   assert.equal(G.gewinneArtikeltext(doc, { ...r, body: eingebettet }).ok, true);
+  const begleitvideo = { "@type": "VideoObject", url: doc.url, isAccessibleForFree: false };
+  const microUndVideo = eingebettet.replace("</head>",
+    `<script type="application/ld+json">${JSON.stringify(begleitvideo)}</script></head>`);
+  assert.equal(G.gewinneArtikeltext(doc, { ...r, body: microUndVideo }).ok, true);
 });
 
 test("Primäre Medienformate und Anzeigen sind keine Artikel; eingebettetes Video bleibt Begleitmaterial", () => {
