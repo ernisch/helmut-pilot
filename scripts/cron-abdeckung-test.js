@@ -22,7 +22,12 @@ function fixture() {
   const store = {
     listSourceArchitectureRows: async () => { calls.push("catalog"); return { publishers: [], retrievalPaths: [], packages: [], packagePaths: [] }; },
     listFullProfiles: async () => { calls.push("profiles"); return []; },
-    listSourceCrawlTelemetry: async (opts) => { calls.push("telemetry"); assert.deepEqual(opts, { days: 14, limit: 2000 }); return []; },
+    listSourceCrawlTelemetry: async ({ days, limit, deadlineAt }) => {
+      calls.push("telemetry");
+      assert.deepEqual({ days, limit }, { days: 14, limit: 2000 });
+      assert(Number.isFinite(deadlineAt));
+      return [];
+    },
     listRawDocuments: async (opts) => { calls.push("documents"); assert.deepEqual(opts, { days: 30, limit: 800 }); return []; },
     recordProcessRun: async (entry) => {
       calls.push("save");
@@ -164,6 +169,62 @@ async function runRoute(cronName, selected, f, fails = false) {
     const result = await audit.runQuellenCronMitAbdeckung(async () => ({ ok: true }), opts, f.deps);
     assert.deepEqual(states, ["gesund", "unbekannt"]);
     assert.equal(result.quellenAbdeckung.summary.unknownPaths, 1);
+  });
+  await test("Telemetrieseiten überlappen bei gleichem Zeitstempel und neuem Eintrag nicht", async () => {
+    const zeit = new Date(NOW - 1000).toISOString();
+    const row = id => ({ id, created_at: zeit, source_id: `quelle-${id}` });
+    const daten = Array.from({ length: 1002 }, (_, index) => row(1002 - index));
+    const budgets = [];
+    let jetzt = NOW;
+    const ergebnis = await storage.listSourceCrawlTelemetry({ limit: 1002, deadlineAt: NOW + 100 }, {
+      bereit: () => true, now: () => jetzt,
+      lesen: async (url, { timeoutMs }) => {
+        budgets.push(timeoutMs);
+        const query = new URL(url, "http://localhost").searchParams;
+        assert.equal(query.get("order"), "created_at.desc,id.desc");
+        assert.equal(query.get("offset"), null);
+        if (budgets.length === 1) {
+          assert.equal(query.get("or"), null);
+          const seite = daten.slice(0, 1000);
+          daten.unshift(row(1003));
+          jetzt += 30;
+          return seite;
+        }
+        assert.equal(query.get("or"), `(created_at.lt.${zeit},and(created_at.eq.${zeit},id.lt.3))`);
+        assert.equal(query.get("limit"), "2");
+        return daten.filter(({ id }) => id < 3);
+      }
+    });
+    assert.deepEqual(budgets, [100, 70]);
+    assert.equal(ergebnis.length, 1002);
+    assert.equal(new Set(ergebnis.map(r => r.source_id)).size, 1002);
+    assert.deepEqual(ergebnis.at(-1), { created_at: zeit, source_id: "quelle-1" });
+  });
+  await test("Verfristete oder fehlerhafte Leseseiten ergeben keinen technischen Nachweis", async () => {
+    const zeilen = Array.from({ length: 1000 }, (_, index) => ({
+      id: 1001 - index, created_at: new Date(NOW - 1000).toISOString()
+    }));
+    for (const verfristet of [true, false]) {
+      let jetzt = NOW, anfragen = 0;
+      const ergebnis = await storage.listSourceCrawlTelemetry({ limit: 2000, deadlineAt: NOW + 100 }, {
+        bereit: () => true, now: () => jetzt,
+        lesen: async () => {
+          anfragen++;
+          if (anfragen === 2) return { unerwarteteAntwort: true };
+          if (verfristet) jetzt += 100;
+          return zeilen;
+        }
+      });
+      assert.deepEqual(ergebnis, []);
+      assert.equal(anfragen, verfristet ? 1 : 2);
+    }
+    const f = fixture();
+    let jetzt = NOW;
+    f.deps.now = () => jetzt;
+    f.store.listSourceCrawlTelemetry = async ({ deadlineAt }) => { jetzt = deadlineAt; return []; };
+    f.deps.leseFaelligkeiten = async () => { assert.fail("Nach der Lesefrist startet kein Fälligkeitsabgleich"); };
+    const r = await audit.runQuellenCronMitAbdeckung(async () => ({ ok: true }), opts, f.deps);
+    assert(r.quellenAbdeckung.findingCodes.includes("pruefung_zeitbudget"));
   });
   await test("Hetzner prüft nach der Queue bis zur bestehenden Frist mit Schreibreserve", async () => {
     const { mock } = require("node:test"), { einmal } = require("../worker");
