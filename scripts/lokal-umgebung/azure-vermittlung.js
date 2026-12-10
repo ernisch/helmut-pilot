@@ -24,6 +24,11 @@ const PROVIDERCODES = new Set([
   "429", "500", "502", "503", "TooManyRequests", "RateLimitExceeded", "rate_limit_exceeded", "insufficient_quota",
   "BadRequest", "invalid_request_error", "DeploymentNotFound", "Unauthorized", "Forbidden", "ServiceUnavailable", "content_filter"
 ]);
+const ANTWORTGRUENDE = new Set([
+  "azure-lokal-antwortgrenze", "azure-lokal-antwort-unvollstaendig", "azure-lokal-antwort-json-ungueltig",
+  "azure-lokal-modellstatus-unbestaetigt", "azure-lokal-modellangabe-fehlt",
+  "azure-lokal-modellversion-abweichend", "azure-lokal-verbrauch-unbestaetigt"
+]);
 
 function sichereAntwortheader(header = {}) {
   const gruppen = [
@@ -108,22 +113,32 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
         buchen({ phase: "unklar", nr, ...antwortbeleg, providercode: azureFehlercode(r.body) });
         return ablehnung(r.status >= 400 && r.status <= 599 ? r.status : 502, "azure-lokal-providerstatus");
       }
-      const antwort = JSON.parse(r.body);
-      if (!["completed", "incomplete"].includes(antwort?.status) || antwort.model !== freigabe.replyModel)
-        throw Error("azure-lokal-modellantwort-unbestaetigt");
+      let antwort;
+      try { antwort = JSON.parse(r.body); } catch { throw Error("azure-lokal-antwort-json-ungueltig"); }
+      if (typeof antwort?.id === "string" && /^resp_[a-zA-Z0-9_-]{1,100}$/.test(antwort.id))
+        antwortbeleg.antwortId = antwort.id;
+      const modellstatus = antwort?.status;
+      if (["completed", "incomplete", "queued", "in_progress", "failed", "cancelled"].includes(modellstatus))
+        antwortbeleg.modellstatus = modellstatus;
+      if (!["completed", "incomplete"].includes(modellstatus)) throw Error("azure-lokal-modellstatus-unbestaetigt");
+      if (antwort.model == null || antwort.model === "") throw Error("azure-lokal-modellangabe-fehlt");
+      if (antwort.model !== freigabe.replyModel) throw Error("azure-lokal-modellversion-abweichend");
       const usage = antwort.usage;
       if (!usage || usage.output_tokens > fach.ausgabe
         || (usage.total_tokens !== undefined && usage.total_tokens !== usage.input_tokens + usage.output_tokens))
         throw Error("azure-lokal-verbrauch-unbestaetigt");
-      const microUsd = kosten(usage.input_tokens, usage.output_tokens);
+      let microUsd;
+      try { microUsd = kosten(usage.input_tokens, usage.output_tokens); }
+      catch { throw Error("azure-lokal-verbrauch-unbestaetigt"); }
       const begrenzung = antwort.incomplete_details?.reason;
-      buchen({ phase: "bestaetigt", nr, microUsd, ...antwortbeleg, modellstatus: antwort.status,
+      buchen({ phase: "bestaetigt", nr, microUsd, ...antwortbeleg,
         ...(["max_output_tokens", "content_filter"].includes(begrenzung) ? { begrenzung } : {}) });
       reserve += microUsd - maximal;
       offen = false;
       return r;
-    } catch {
-      buchen({ phase: "unklar", nr, ...antwortbeleg });
+    } catch (error) {
+      const grund = ANTWORTGRUENDE.has(error?.message) ? error.message : "azure-lokal-antwort-oder-transport-unklar";
+      buchen({ phase: "unklar", nr, ...antwortbeleg, grund });
       return ablehnung(502, "azure-lokal-ausgang-unklar");
     }
   };
@@ -241,8 +256,8 @@ function bericht(freigabe) {
   const providerFehler = zeilen.filter(z => z.phase === "unklar" && Number.isInteger(z.status) && z.status >= 400 && z.status <= 599)
     .map(z => z.status);
   const antwortbelege = zeilen.filter(z => z.phase === "bestaetigt" || z.phase === "unklar")
-    .map(({ nr, status, providercode, modellstatus, begrenzung, antwortheader }) =>
-      ({ nr, status, providercode, modellstatus, begrenzung, antwortheader }));
+    .map(({ nr, status, providercode, modellstatus, begrenzung, antwortheader, antwortId, grund }) =>
+      ({ nr, status, providercode, modellstatus, begrenzung, antwortheader, antwortId, grund }));
   return { modus: "azure", anfragen: reserviert.length, bestaetigt: fertig.length,
     unbekannt: reserviert.length - fertig.length - nichtGesendet, nichtGesendet,
     art: reserviert.filter(z => bestaetigteNr.has(z.nr)).map(z => z.art), budgetMicroUsd: freigabe.budgetMicroUsd,

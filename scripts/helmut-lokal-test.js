@@ -192,14 +192,25 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   for (const b of [a, l]) assert.equal((await knapp(b)).status, 200);
   assert.equal((await knapp(q)).status, 429);
   console.log("PASS Produktionsmodell-Anfragen bleiben bytegleich, die Vollreserve greift vor dem Versand");
-  for (const datum of [{}, { ...modellantwort, status: "in_progress" }, { ...modellantwort, model: "abweichender-modellstand" },
-    { ...modellantwort, usage: { input_tokens: 10, output_tokens: 20, total_tokens: 31 } }]) {
+  for (const [body, grund] of [
+    ["{", "azure-lokal-antwort-json-ungueltig"],
+    [JSON.stringify({ ...modellantwort, status: "in_progress", id: "resp_test123" }), "azure-lokal-modellstatus-unbestaetigt"],
+    [JSON.stringify({ ...modellantwort, model: undefined }), "azure-lokal-modellangabe-fehlt"],
+    [JSON.stringify({ ...modellantwort, model: "abweichender-modellstand" }), "azure-lokal-modellversion-abweichend"],
+    [JSON.stringify({ ...modellantwort, usage: { input_tokens: 10, output_tokens: 20, total_tokens: 31 } }),
+      "azure-lokal-verbrauch-unbestaetigt"]
+  ]) {
     let netz = 0;
-    const unklar = anfragen(f, z => zeilen.push(z), async () => { netz++; return { status: 200, body: Buffer.from(JSON.stringify(datum)) }; },
+    const unklar = anfragen(f, z => zeilen.push(z), async () => { netz++; return { status: 200, body: Buffer.from(body) }; },
       () => jetztFreigabe);
     assert.equal((await unklar(a)).status, 502);
     assert.equal((await unklar(a)).status, 403);
     assert.equal(netz, 1);
+    assert.equal(zeilen.at(-1).grund, grund);
+    if (grund === "azure-lokal-modellstatus-unbestaetigt") {
+      assert.equal(zeilen.at(-1).antwortId, "resp_test123");
+      assert.equal(zeilen.at(-1).modellstatus, "in_progress");
+    }
   }
   assert.equal(zeilen.at(-1).phase, "unklar");
   assert.equal((await anfragen(f, () => assert.fail(), () => assert.fail(), () => f.bis)(a)).status, 403);
