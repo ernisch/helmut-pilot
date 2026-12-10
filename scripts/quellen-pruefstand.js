@@ -18,8 +18,9 @@ const terminkonfig = require("../vercel.json");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
+const dreitage = process.argv[2] === "pilot-dreitage" && require("./fixtures/pilot-dreitage");
 const PILOT_PFLICHTWEGE = 41;
-const pilotfolge = process.argv[2] === "pilottage";
+const pilotfolge = process.argv[2] === "pilottage" || Boolean(dreitage);
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
 const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag || pilotMorgen;
 const abnahmeAbgeschlossen = pilottag ? "Tagesabnahme abgeschlossen" : "Morgenabnahme abgeschlossen";
@@ -28,7 +29,7 @@ const monat = process.argv[2] === "monat-mit-altbestand";
 const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
 const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
 const kapazitaetsprobe = !saubererMorgen && !wiederanlauf;
-const szenarioTage = monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
+const szenarioTage = dreitage ? dreitage.tage : monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
   : pilotMorgen ? ["2026-12-11"] : pilotfolge ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
 const kiModi = require("./lokal-umgebung/ki-modi");
 const azure = kiModi.azureVermittlung();
@@ -73,7 +74,7 @@ const konfiguration = {
   node: process.version, mandatsprofile: 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
   region: terminkonfig.regions, fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: 300, originalReservierungen: 16,
   googleReservierungenJeMinute: 30, modellTageslimitUsd: tageslimit, modellGesamtlimitUsd: azure ? tageslimit : 30,
-  arbeitstage: szenarioTage, historischWartendZuBeginn: monat ? 685 : kapazitaetsprobe ? 754 : 0,
+  arbeitstage: szenarioTage, historischWartendZuBeginn: dreitage ? 1 : monat ? 685 : kapazitaetsprobe ? 754 : 0,
   transportMillisekunden: { google: 2000, modell: azure ? null : 2000, sonstige: 1000 },
   externeQuellenabrufe: 0, externeAbrufe: azure ? null : 0, bezahlteModellaufrufe: azure ? null : 0,
   modellantworten: azure ? "testressource (Zaehler im separaten Budgetbeleg)" : "simuliert"
@@ -249,6 +250,7 @@ async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, 
   const abgleich = await require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich")
     .lese({ catalog: katalog, profiles: [mandat], jetztMs: uhr.now() });
   const plan = (manifest?.auftraege || []).filter(j => j.jobType === "source_fetch");
+  const planbeleg = dreitage && dreitage.planbeleg(plan);
   const mitBefund = new Map(abgleich.faelligkeiten.map(j => [j.kennung, j]));
   const schluessel = value => require("../lib/helmut/briefing-speicher").hash(value);
   const quellen = plan.map(j => {
@@ -300,7 +302,7 @@ async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, 
     alteFaelligkeiten: abgleich.faelligkeiten.filter(q => !q.aktuell),
     httpAnfragen: Object.fromEntries([...transport.zaehler].filter(([k]) => k.startsWith(tag + "|"))
       .map(([k, n]) => [k.split("|")[1], n])),
-    laeufe, folgearbeit, dipAnalyse, quellen
+    laeufe, folgearbeit, dipAnalyse, quellen, ...(dreitage ? { planbeleg } : {})
   };
 }
 
@@ -369,8 +371,9 @@ async function main(schreibeZwischenstand) {
     db = await starteQuellenDatenbank({ monatslauf: monat });
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
+    const abnahme = dreitage ? dreitage.vorbereiten(fixture) : null;
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
-      pilottag, pilotfolge, pilotMorgen, azure });
+      pilottag, pilotfolge, pilotMorgen, abnahme, azure });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
@@ -386,14 +389,17 @@ async function main(schreibeZwischenstand) {
     vergleich = { vorher: { arbeitsschluessel, bedarf: 1, httpAnfragen: 2 },
       nachher: { arbeitsschluessel, bedarf: 1, httpAnfragen } };
     note("Identische leere RSS-Antwort", "geprueft", "7b1f55b0 → Arbeitsstand: 2 → 1 Abrufe, 1 → 0 falsche Fundstücke");
-    const eingabe = fixture.katalog(monat, pilotMorgen);
+    const eingabe = abnahme?.katalog || fixture.katalog(monat, pilotMorgen);
+    const mandat = abnahme?.mandat || fixture.mandat;
     konfiguration.fixtureHash = createHash("sha256").update(JSON.stringify({
-      katalog: eingabe, mandat: fixture.mandat, ...(saubererMorgen ? { saubererMorgen } : {}),
+      katalog: eingabe, mandat, ...(saubererMorgen ? { saubererMorgen } : {}),
       ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag, pilotfolge } : {})
     })).digest("hex");
-    const { catalog: katalog } = await db.seed({ profile: fixture.mandat, catalog: eingabe });
-    assert.deepEqual((await db.storage.listFullProfiles()).map(p => p.id), [fixture.mandat.id]);
-    const profil = await db.storage.getProfile(fixture.mandat.id);
+    const { catalog: katalog } = await db.seed({ profile: mandat, catalog: eingabe, legacySources: abnahme?.legacySources });
+    assert.deepEqual((await db.storage.listFullProfiles()).map(p => p.id), [mandat.id]);
+    const profil = await db.storage.getProfile(mandat.id);
+    const altauftraege = dreitage ? await dreitage.seedAltauftraege(db, START, profil) : [];
+    if (dreitage) konfiguration.pilotplan = { manifest: abnahme.manifest, wegeHash: dreitage.wegeHash, altauftraege };
     if (kapazitaetsprobe) await seedRueckstand(db.storage, profil);
     if (monat) {
       konfiguration.synthetischerStartbestand = await monatsbestand.startbestand(db, profil, fixture);
@@ -478,10 +484,11 @@ async function main(schreibeZwischenstand) {
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);
           morgenstand = { abrufbar: stand.available === true, vollstaendig: stand.paketStatus?.vollstaendig === true,
             lageAbsaetze: absaetze.length,
-            ...(azure || pilotMorgen ? { lageQuellenGebunden: absaetze.length >= 2 && absaetze.every(p => p.vorgangIds?.length === 1
+            ...(azure || pilotMorgen || dreitage ? { lageQuellenGebunden: absaetze.length >= 2 && absaetze.every(p => p.vorgangIds?.length === 1
               && p.sources?.length === 1 && p.sources[0].quelleId && p.sources[0].url)
               && (!azure || stand.lageBriefing?.model === azure.model),
               paketGebunden: stand.paketStatus?.quittungGebunden === true } : {}),
+            ...(dreitage ? { lageQuellenUrls: absaetze.map(p => p.sources?.[0]?.url ?? null) } : {}),
             ...(artikelLuecke || ki503 ? { paketZustand: stand.paketStatus?.zustand,
               paketGebunden: stand.paketStatus?.quittungGebunden === true } : {}),
             ...(artikelLuecke ? { leerzustand: kopf?.emptyState?.kind ?? null,
@@ -553,7 +560,7 @@ async function main(schreibeZwischenstand) {
         if (gesamt === 0 || fertig !== gesamt) process.exitCode = 1;
       }
       if (pilottag || pilotMorgen) tagesbericht.kundenausgaben = kundenausgaben;
-      if (pilotMorgen) {
+      if (pilotMorgen || dreitage) {
         const [ausgabe] = kundenausgaben;
         tagesbericht.lageFrist = laeufe.some(lauf => lauf.lage?.vollstaendig)
           && tagesbericht.ausgaben.some(a => a.slot === "lage" && Date.parse(a.generated_at) <= paketStart);
@@ -621,6 +628,17 @@ async function main(schreibeZwischenstand) {
         continue;
       }
       tage.push(tagesbericht);
+      if (dreitage) {
+        const checks = dreitage.pruefeTag(db, tagesbericht, tage.at(-2), {
+          slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, dipOriginal: fixture.dipProbe(tag, true).original
+        });
+        for (const [name, ok] of Object.entries(checks)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
+        const fehlend = Object.keys(checks).filter(name => !checks[name]);
+        if (fehlend.length) process.exitCode = 1;
+        schreibeZwischenstand();
+        console.log(JSON.stringify({ tag, laufzeitMs: tagesbericht.laufzeitMs, fehlend }));
+        continue;
+      }
       schreibeZwischenstand();
       if (!kapazitaetsprobe) {
         assert.deepEqual(transport.unbekannt, [], "Unbekannte Fixture-Ziele");
@@ -770,7 +788,7 @@ async function main(schreibeZwischenstand) {
         note("Archivwechsel über den gesamten Monat", archiv.fenster >= 4 && archiv.erledigt >= 4 ? "geprueft" : "fehlgeschlagen", JSON.stringify(archiv));
         if(pruefungen.some(p=>p.status==="fehlgeschlagen")) process.exitCode=1;
       }
-      note(abnahmeAbgeschlossen, "geprueft");
+      if (!process.exitCode) note(abnahmeAbgeschlossen, "geprueft");
       return;
     }
     const archivreste = await db.psql("select count(*) from public.helmut_jobs where job_type='source_fetch' and payload->>'art'='person-archiv'");
@@ -856,7 +874,7 @@ if (require.main === module) {
     return bericht;
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
-    pilottag ? "## HELMUT regulärer Pilottag"
+    dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
       : wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
     `Commit ${bericht.commit} · Lauf ${bericht.lauf}/${bericht.versuch} · Ergebnis **${bericht.ergebnis}**`, "",
     ...bericht.pruefungen.map(p => `- ${p.name} · ${p.status}${p.beleg ? " · " + p.beleg : ""}`), ""

@@ -257,7 +257,7 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
       for (const [name, tabelle] of Object.entries(tabellen)) {
         const gruppen = new Map();
         for (const zeile of catalog?.[name] || []) {
-          const felder = Object.keys(zeile).sort().join(",");
+          const felder = Object.keys(zeile).filter(feld => zeile[feld] !== undefined).sort().join(",");
           if (!gruppen.has(felder)) gruppen.set(felder, []);
           gruppen.get(felder).push(zeile);
         }
