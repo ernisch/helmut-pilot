@@ -919,6 +919,27 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(r.wiederFaelligMs, start + 7 * 24 * 60 * 60 * 1000);
     assert.equal(vertagt, 0, "Die Frist setzt der Aufrufer, nicht der Handler");
   });
+  await test("Amtlicher G-BA-Feed liefert einen vollständigen Satz mit ausgeschriebenem Fristdatum", async () => {
+    const E = require("../lib/helmut/quellen-auszug");
+    const inhalt = require("../lib/helmut/quellen-inhaltsversorgung-anschluss");
+    const summary = "Die Nutzenbewertung ist veröffentlicht, die schriftliche Stellungnahme endet am 22. Dezember 2026.";
+    const doc = D.toRawDocumentRow({ title: "Synthetische Nutzenbewertung zum Beispielverfahren",
+      sourceId: "fach-g-ba-rss", sourceName: "Gemeinsamer Bundesausschuss", linkType: "direct",
+      url: "https://www.g-ba.de/bewertungsverfahren/nutzenbewertung/123456/", summary });
+    assert.equal(E.brauchtInhalt(doc), false);
+    assert.equal(E.brauchtInhalt({ ...doc, summary: summary.replace("22. Dezember", "31. Februar") }), true);
+    assert.equal(E.brauchtInhalt({ ...doc, summary: summary.replace("22. Dezember 2026.", "2026...") }), true);
+    assert.equal(E.brauchtInhalt({ ...doc, source_id: "suchweg" }), true);
+    assert.equal(E.brauchtInhalt({ ...doc, url: "https://www.g-ba.de/service/fachnews/123/" }), true);
+    let lesungen = 0;
+    const out = await inhalt.vorbereiteGlobaleInhalte({ auftrag: { vorbereitet: true, hosts: [] },
+      beobachtet: [doc], neu: [doc], profile: [profile], herkuenfte: { herkunftJeDokument: { [doc.id]: [profile.id] } },
+      laufId: "gba-frist-offline", deadlineMs: start + 120000, now: () => start, persistenzOk: true },
+    { leseDokumente: async () => { lesungen++; return []; } });
+    assert.deepEqual(out.dokumente.map(d => d.summary), [summary]);
+    assert.equal(lesungen, 0);
+    assert.deepEqual(out.befund, []);
+  });
   await test("Nur-Titel ist kein Freibrief: lesbarer Bundestagsartikel ohne Text bleibt Textbeschaffung offen", async () => {
     // Der Kern der 4-Kategorien-Regel: kein Text ist erst dann "Nur Titel", wenn es
     // strukturell keinen Versorgungsweg gibt. Ein direkter Link auf einem
