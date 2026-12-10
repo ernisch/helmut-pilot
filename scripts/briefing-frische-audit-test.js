@@ -266,7 +266,7 @@ function zeilenSpeicher() {
     sourcesByVorgang: { "vg-g": [originalQuelle({ id: "d4", url: "https://beispiel.de/politik/d4", published_at: "2026-07-14T05:00:00Z" }, "Gestern frueh")] },
     now: JETZT, briefingType: "morning",
     knowledgeObjects: [{ ...basisKo, id: "g", vorgang_id: "vg-g", created_at: "2026-07-14T05:00:00Z", updated_at: "2026-07-14T05:00:00Z" }],
-    frischeFenster: fensterGestern
+    frischeFenster: fensterGestern, originalbelege: true
   });
   check("F3a Der Stand weiss, dass die gezeigten Daten NICHT von heute sind",
     gestrigesBriefing.currentHelmutState.datenstandVonHeute === false
@@ -297,7 +297,7 @@ function zeilenSpeicher() {
     kosById: { h: { ...basisKo, id: "h", vorgang_id: "vg-h", display_title: "Heute frueh",
       created_at: "2026-07-15T03:10:00Z", updated_at: "2026-07-15T03:10:00Z" } },
     sourcesByVorgang: { "vg-h": [originalQuelle({ id: "d5", url: "https://beispiel.de/politik/d5", published_at: "2026-07-15T03:10:00Z" }, "Heute frueh")] },
-    now: JETZT, briefingType: "morning", frischeFenster: FENSTER
+    now: JETZT, briefingType: "morning", frischeFenster: FENSTER, originalbelege: true
   });
   const antwortHeute = server.__prepareBriefingResponse(heutigesBriefing, {
     frischeKontext: { jetzt: JETZT, berlinTag: HEUTE, lauf: heutigerBeleg, fenster: FENSTER, datenstand: "2026-07-15T03:10:00Z", speicherFehler: null }

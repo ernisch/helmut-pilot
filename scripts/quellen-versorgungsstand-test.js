@@ -345,7 +345,9 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     const positive = C.toBriefingContractV3({ profile, decisions: [{ knowledge_object_id: ko.id,
       vorgang_id: ko.vorgang_id, decision: "Reagieren", priority_type: "risk", score: 90, matched_features: [] }],
       kosById: { [ko.id]: fachKo }, sourcesByVorgang: { [ko.vorgang_id]: [quelle] }, now });
-    A(positive.currentHelmutState.primaryItem); row.payload.briefing = positive;
+    A(positive.currentHelmutState.primaryItem);
+    A.equal(positive.sachbelegVersion, undefined, "Altstand ohne dokumentgebundene Belegaufbereitung");
+    row.payload.briefing = positive;
     row.payload.quellenStand = require("../lib/helmut/tagespaket-auslieferung").quellenStand(row.payload, row.payload.quellenStand.sicherheitsHash);
     row.payload.inhaltHash = B.inhaltHash(row.payload); rows.set(id, row);
     const before = structuredClone(row);
@@ -356,15 +358,17 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     const input = { ...positive, currentHelmutState: { ...positive.currentHelmutState, versorgung: signal("offen") } };
     const inputBefore = JSON.stringify(input);
     const response = require("../server").__prepareBriefingResponse(input, { frischeKontext });
-    A.equal(response.currentHelmutState.status, positive.currentHelmutState.status);
+    A.equal(response.currentHelmutState.status, "empty");
     A.equal(response.currentHelmutState.frischeVertrag.aktuell, true);
     A.equal(response.currentHelmutState.frischeVertrag.ruhelage, false);
-    A.deepEqual(response.currentHelmutState.primaryItem, {
-      ...positive.currentHelmutState.primaryItem,
-      summary: quelle.summary,
-      verfahrenshinweis: "",
-      whyRelevant: positive.currentHelmutState.tagesAnlass.text
-    });
+    A.equal(response.currentHelmutState.emptyState.kind, "gap");
+    A.equal(response.currentHelmutState.primaryItem, null);
+    A.equal(response.currentHelmutState.tagesAnlass, null);
+    A(response.items.some(item => item.sources.some(source => source.url === quelle.url)));
+    A(!JSON.stringify(response).includes(quelle.summary));
+    const html = require("./lib/briefing-ansichten")(response, now.toISOString()).html.briefing;
+    A(html.includes("Quellentext im Altstand nicht belegt"));
+    A(!html.includes("hstand-state-card--quiet"));
     A.equal(JSON.stringify(input), inputBefore);
   });
   await test("Echter Server-Leerpfad liest heutigen Versorgungsstand und zeigt keine Ruhe", async () => {
