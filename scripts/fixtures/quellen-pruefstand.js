@@ -285,7 +285,7 @@ function dokumente(tag, wiederanlauf) {
   const aktuell = {
         id: Number(dip.dokumentId), titel: DIP_TITEL, drucksachetyp: "Antrag",
         dokumentart: "Drucksache", datum: dip.datum, wahlperiode: 21,
-        urheber: [{ titel: "Bundesregierung" }],
+        urheber: [{ titel: "Fraktion Beispiel", einbringer: true }],
         ressort: [{ titel: DIP_RESSORT }],
         vorgangsbezug: [{ id: dip.vorgangId, titel: DIP_TITEL, vorgangstyp: "Antrag" }],
         fundstelle: { pdf_url: dip.original }
@@ -404,7 +404,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     // Synthetischer, vollstaendig extrahierbarer Inhalt, an den DIP-Titel gebunden.
     if (url.href === dip.original) return { type: "application/pdf", body: pdf([
       `Deutscher Bundestag Drucksache 21/${drucksachennummer(dip)}`,
-      DIP_TITEL, "Der Bundestag wolle beschliessen:",
+      DIP_TITEL, "Antrag der Fraktion Beispiel", "Der Bundestag wolle beschliessen:",
       DIP_VORSCHLAG, "Begründung:", ...DIP_ANHOERUNG]) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache")
       return { type: "application/json", body: JSON.stringify({ documents: dokumente(tag, wiederanlauf || pilotfolge || pilotMorgen || abnahme)

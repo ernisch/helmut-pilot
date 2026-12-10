@@ -91,6 +91,11 @@ test("Ein positives Azure-Urteil kann einen vertauschten Adressaten nicht freige
     { auszug: "Der Antrag fordert die Landesregierung auf, einen Bericht vorzulegen." }));
   assert(!S.verfahrenGebunden("Der Landtag werde aufgefordert, einen Bericht vorzulegen.",
     { auszug: "Der Landtag berät einen Antrag. Der Antrag fordert die Landesregierung auf, einen Bericht vorzulegen." }));
+  const erneut = "Die Drucksache berichtet, der Bundestag werde aufgefordert, dass die Bundesregierung ein Konzept zur Arbeitsmarktpolitik vorlegt, so die DIP Bundestag-Drucksache.";
+  assert.deepEqual(Q.pruefe([{ ...paragraph, text: erneut }], vorgaenge, review, profile).diagnose,
+    { absatz: 0, fehler: ["aussage-unbelegt"] });
+  assert(Q.pruefe([{ ...paragraph, text: "Der Antrag fordert die Bundesregierung auf, ein Konzept zur Arbeitsmarktpolitik vorzulegen." }],
+    vorgaenge, review, profile).ok);
 });
 
 test("Zeit- und Quellenkonflikte liefern keinen neuen Sachtext", () => {
