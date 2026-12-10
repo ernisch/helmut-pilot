@@ -453,11 +453,11 @@ check("Lage Detail erklaert die zeitliche Grenze des Status",
 const profilbezug = require("../lib/helmut/lage-profilbezug");
 for (const [ebene, mandat, sachverhalt, grund] of [
   ["Bund", { parliamentType: "Bundestag", committees: ["Ausschuss für Arbeit und Soziales"] },
-    "Der Bundestag berät das Rentengesetz.", "Für Ihre Arbeit im Ausschuss für Arbeit und Soziales relevant"],
+    "Der Bundestag berät das Rentengesetz.", "fällt in das Fachgebiet des Ausschusses für Arbeit und Soziales."],
   ["Berlin", { parliamentType: "Landtag", state: "Berlin", reportingTopics: ["Pflege"] },
-    "Berlin stärkt die Pflegeversorgung.", "Für Ihre Fachaufgabe „Pflege“ relevant"],
+    "Berlin stärkt die Pflegeversorgung.", "betrifft Ihre Fachaufgabe „Pflege“."],
   ["Brandenburg", { parliamentType: "Landtag", state: "Brandenburg", constituency: "Potsdam" },
-    "Potsdam eröffnet eine Beratungsstelle.", "Für Ihren Wahlkreis „Potsdam“ relevant"]
+    "Potsdam eröffnet eine Beratungsstelle.", "betrifft Ihren Wahlkreis „Potsdam“."]
 ]) {
   const persoenlich = profilbezug.bewerte({ headline: sachverhalt }, mandat).erklaerung;
   const v = { ...pflegeVorgang, id: `vg-synthetisch-${ebene}`, vorgangId: `vg-synthetisch-${ebene}`,
@@ -465,7 +465,7 @@ for (const [ebene, mandat, sachverhalt, grund] of [
   api.setBriefing({ lageBriefing: { available: true, vorgaenge: [v] } });
   check(`Synthetik ${ebene}: Liste zeigt den konkreten persoenlichen Bezug`,
     Boolean(persoenlich) && api.lageView().includes('class="ui-row-relevance"')
-    && api.lageView().includes(api.esc(api.sie(persoenlich.satz))) && persoenlich.satz.startsWith(grund));
+    && api.lageView().includes(api.esc(api.sie(persoenlich.satz))) && persoenlich.satz.endsWith(grund));
 }
 const ohnePersoenlich = { ...pflegeVorgang, policyField: "Gesundheitsausschuss", relevanz: null };
 api.setBriefing({ lageBriefing: { available: true, vorgaenge: [ohnePersoenlich] } });

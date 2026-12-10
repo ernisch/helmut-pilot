@@ -56,7 +56,10 @@ const server = require("../server.js");
   sourceDate = now.toISOString();
   const current = await server.__buildV3Briefing(profile, profile.id);
   assert.equal(current.items.length, 1, "Aktuelle Quellen bleiben im bestehenden fachlichen Pruefpfad");
-  assert.equal(current.items[0].recommendedAction, recommendation);
+  assert.match(current.items[0].summary, /Einreichungsfrist morgen bis 12 Uhr/u);
+  assert.equal(current.items[0].recommendedAction, "");
+  assert(!current.currentHelmutState.tagesAnlass?.recommendation, "Eine relative Frist ohne belegte persönliche Handlung trägt keinen Auftrag");
+  assert(!JSON.stringify(current).includes(recommendation), "Die alte Handlungsempfehlung ersetzt keinen belegten Auftrag");
   sourceDate = old; recommendation = "Die beschriebenen Erfahrungen als Hintergrund einordnen.";
   assert.equal((await server.__buildV3Briefing(profile, profile.id)).items.length, 1,
     "Historischer Hintergrund ohne relative Handlungsfrist bleibt lesbar");

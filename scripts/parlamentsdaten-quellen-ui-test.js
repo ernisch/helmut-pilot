@@ -260,10 +260,12 @@ test("HTML-Inhalte werden als Text escaped, unsichere Original- und Lizenzlinks 
   for (const url of ["http://dip.bundestag.de", "https://name@dip.bundestag.de", "https://dip.bundestag.de:444/", "data:text/html,test"])
     assert(!api.renderSourceNotice({ ...bundespuls, sourceNotice: { ...bundespuls.sourceNotice, originalUrl: url, licenseUrl: null } }).includes("href="));
 });
-test("Qualitäts- und Relationslabels bleiben außerhalb des Herkunftshinweises unverändert", () => {
+test("Die Einordnung bleibt vom Herkunftshinweis getrennt", () => {
   const html = api.renderHstandPrimary({ primaryItem: bundespuls });
-  assert(html.includes("Qualität"));
-  assert(!api.renderSourceNotice(bundespuls).includes("Sicherheit"));
+  assert(html.includes("<dt>Einordnung</dt>"));
+  const herkunft = api.renderSourceNotice(bundespuls);
+  assert(!herkunft.includes("<dt>Einordnung</dt>"));
+  assert(!herkunft.includes("Sicherheit"));
 });
 test("Heutiger Bundespuls-Abruf bleibt von unbekannter Veröffentlichung getrennt", () => {
   const retrievedAt = new Date().toISOString();

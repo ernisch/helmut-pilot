@@ -359,7 +359,12 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A.equal(response.currentHelmutState.status, positive.currentHelmutState.status);
     A.equal(response.currentHelmutState.frischeVertrag.aktuell, true);
     A.equal(response.currentHelmutState.frischeVertrag.ruhelage, false);
-    A.deepEqual(response.currentHelmutState.primaryItem, positive.currentHelmutState.primaryItem);
+    A.deepEqual(response.currentHelmutState.primaryItem, {
+      ...positive.currentHelmutState.primaryItem,
+      summary: quelle.summary,
+      verfahrenshinweis: "",
+      whyRelevant: positive.currentHelmutState.tagesAnlass.text
+    });
     A.equal(JSON.stringify(input), inputBefore);
   });
   await test("Echter Server-Leerpfad liest heutigen Versorgungsstand und zeigt keine Ruhe", async () => {

@@ -76,9 +76,11 @@ const withHint = dueHint => ({ ...ko, action_items_struct: [{ ...ko.action_items
   await test("Echter Builder erhaelt die synthetisch belegte erreichbare Frist", async () => {
     const b = await server.__buildV3Briefing(profile, profile.id, { now: before });
     assert.equal(b.items.length, 1);
-    assert.equal(b.personalizedRecommendations[0].actionItems[0].dueHint, "heute 16 Uhr");
+    assert.deepEqual(b.personalizedRecommendations[0].actionItems, []);
     assert.equal(b.currentHelmutState.tagesAnlass.art, "heutige-frist");
     assert.equal(b.currentHelmutState.tagesAnlass.beleg.documentId, doc.id);
+    assert.equal(b.currentHelmutState.tagesAnlass.termin, "2026-09-13");
+    assert.match(b.currentHelmutState.tagesAnlass.text, /16:00 Uhr \(Berliner Zeit\)/u);
     assert.deepEqual(b.currentHelmutState.actionItems, [], "Belegter Pruefanlass ist keine automatische Einreichungspflicht");
   });
   for (const hint of ["heute 16 Uhr", "heute 18 Uhr"])
@@ -115,8 +117,9 @@ const withHint = dueHint => ({ ...ko, action_items_struct: [{ ...ko.action_items
     assert.equal(b.items.length,1);
     assert(!JSON.stringify(b).includes("heute 16 Uhr"));
     assert(!JSON.stringify(b).includes("Heute 16 Uhr"));
-    assert.equal(b.personalizedRecommendations[0].actionItems[0].title,"Unterlagen einreichen");
-    assert.equal(b.personalizedRecommendations[0].actionItems[0].dueHint,"");
+    assert.equal(b.items[0].title, doc.title);
+    assert.deepEqual(b.personalizedRecommendations[0].actionItems, []);
+    assert.equal(b.currentHelmutState.tagesAnlass, undefined);
     assert.equal(JSON.stringify({input,docs}),snapshot);
   });
   console.log(`${passed}/${passed + failed} Gruppen bestanden; ${failed} fehlgeschlagen.`);

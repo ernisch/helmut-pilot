@@ -299,7 +299,7 @@ async function main() {
     assert.equal(R.normiereGebunden(doc, { [doc.id]: neu }).id, doc.id, "Neustand bleibt gueltig");
     assert.throws(() => R.normiereGebunden(doc, { [doc.id]: "f".repeat(64) }), /quellenstand-eingabe-abweichend/);
   });
-  await test("Singlepromptbytes aus main 6763dc8e werden nur um die neue Parteiauswahl ergaenzt", async () => {
+  await test("Singlepromptbytes aus main 6763dc8e werden nur um Parteiauswahl und Verfahrensrollen ergaenzt", async () => {
     const f = fixture(), sha = s => crypto.createHash("sha256").update(s).digest("hex");
     const historischerPrompt = prompt => {
       const zeilen = prompt.split("\n");
@@ -308,6 +308,11 @@ async function main() {
       assert.match(zeilen[start + 1], /^Fuer bekannte Parteien\/Fraktionen nur Bezeichnungen aus dieser Auswahl verwenden\./);
       assert.match(zeilen[start + 2], /^Partei oder Fraktion des Herausgebers/);
       zeilen.splice(start, 3);
+      const rollen = "Unterscheide Antrag, Ankuendigung, erfolgte Beratung, erfolgte Abstimmung und belegtes Ergebnis. 'Der Bundestag wolle beschliessen' ist ein Antrag. Ein Beschluss eines Ausschusses ist kein Beschluss des Plenums. Eine erfolgte Abstimmung ohne genanntes Ergebnis belegt keine Annahme.";
+      const rolle = zeilen.indexOf(rollen);
+      assert(rolle >= 0);
+      assert.equal(rolle, zeilen.lastIndexOf(rollen));
+      zeilen.splice(rolle, 1);
       return zeilen.join("\n");
     };
     assert.equal(sha(historischerPrompt(U.buildUnderstandingPrompt(f.cluster))), "5aa5cfb6be34bacb06a6727cac9ebfcc389e7ae96772a5048ebba05750f7a016");
