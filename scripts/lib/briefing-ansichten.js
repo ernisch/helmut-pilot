@@ -9,8 +9,9 @@ function loadClient(now) {
   code = code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");
   // Test-Hook im SELBEN Scope anhaengen (Zugriff auf `briefing`-let + Render-Funktion).
   code += `\n;globalThis.__helmutTest = {
-    render: (b) => {
+    render: (b, mandat) => {
       briefing = b;
+      profile = mandat || null;
       radarMentionsExpanded = true; radarDynamicsExpanded = true; radarEnvExpanded = true;
       const r = b.currentRadarState?.anzeige || b.currentRadarState;
       const html = {
@@ -75,7 +76,7 @@ function loadClient(now) {
 }
 
 
-module.exports = function render(briefing, now) {
+module.exports = function render(briefing, now, mandat = null) {
   if (!Number.isFinite(Date.parse(now))) throw new Error("bereichspruefung-zeit-fehlt");
-  return loadClient(now).render(briefing);
+  return loadClient(now).render(briefing, mandat);
 };

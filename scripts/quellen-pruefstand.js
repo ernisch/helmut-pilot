@@ -204,6 +204,25 @@ async function leseKundenausgabe(app, profil) {
   return r.data;
 }
 
+function sichereAzureKundenausgabe(stand, profil, zeitMs, tag) {
+  const pfad = process.env.HELMUT_QUELLEN_PRUEFBERICHT;
+  if (!pfad) return;
+  const { html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), profil);
+  const teile = [["Lage", html.lage], ["Radar", html.radar], ["Morgenbriefing", html.briefing]];
+  const stil = "body{font:16px/1.6 system-ui,sans-serif;max-width:65rem;margin:auto;padding:2rem;color:#17282d}"
+    + "main>section{border-top:1px solid #d5dddd;padding:1rem 0}svg{width:1em;height:1em}a{color:#145876}button{font:inherit}"
+    + "article,.radar2-card{display:block;border:1px solid #d5dddd;margin:.75rem 0;padding:.75rem}p{max-width:75ch}";
+  writeFileSync(`${pfad}.kundenausgabe-${tag}.html`, `<!doctype html><html lang="de"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>HELMUT · Synthetische Azure-Abnahme</title><style>${stil}</style>
+<main><h1>HELMUT · Synthetische Azure-Abnahme</h1>
+<p>Virtueller Morgen am ${tag}, 07:30 Uhr Berliner Zeit. Mandat, Quellen und politische Fallinhalte sind synthetisch.
+Der Kundenstand stammt aus dem lokalen Rücklesen nach der Verarbeitung mit dem getrennten Azure-Testdeployment.</p>
+${teile.map(([titel, darstellung]) => `<section><h2>${titel}</h2>${darstellung}</section>`).join("\n")}</main></html>`,
+  { flag: "wx", mode: 0o600 });
+}
+
 function kundenstand(stand, zeitMs, tag) {
   const kopf = stand.currentHelmutState;
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
@@ -477,6 +496,7 @@ async function main(schreibeZwischenstand) {
         }
         if (soll * 1000 === frist && morgenstand === null) {
           const stand = await leseKundenausgabe(app, profil);
+          if (azure) sichereAzureKundenausgabe(stand, profil, soll * 1000, tag);
           if (pilottag || pilotMorgen) kundenausgaben.push(kundenstand(stand, soll * 1000, tag));
           const kopf = stand.currentHelmutState;
           const prioritaeten = [kopf?.primaryItem, ...(kopf?.items || [])].filter(Boolean);
