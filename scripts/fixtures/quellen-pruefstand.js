@@ -13,6 +13,9 @@ const AZURE = "https://helmut-fixture.openai.azure.com";
 const DIP = "https://search.dip.bundestag.de/api/v1";
 const DIP_TITEL = "Antrag zur Beratung über Arbeitsmarktpolitik";
 const DIP_RESSORT = "Bundesministerium für Arbeit und Soziales";
+const DIP_VORSCHLAG = "Die Bundesregierung wird aufgefordert, ein Konzept zur Arbeitsmarktpolitik vorzulegen.";
+const DIP_ANHOERUNG = ["Der Ausschuss für Arbeit und Soziales hat eine öffentliche Anhörung",
+  "zur Anerkennung ausländischer Berufsabschlüsse beschlossen."];
 const DIP_VORGANG = "990002";
 const DIP_DATUM = "2026-11-19";
 const DIP_ORIGINAL = "https://dserver.bundestag.de/btd/21/099/2109900.pdf";
@@ -179,19 +182,19 @@ function modellAntwort(schema, eingabe) {
   if (typeof eingabe !== "string") return basis;
   const zeilen = eingabe.split("\n");
   const json = text => { try { return JSON.parse(text); } catch { return null; } };
-  const aussagen = [
-    { text: "Der Antrag sieht eine Beratung über Arbeitsmarktpolitik vor.", belegfeld: "titel" },
-    { text: "DIP führt das " + DIP_RESSORT + " als Ressort des Antrags auf.", belegfeld: "auszug" }
-  ];
-  const mandatstext = "Arbeit und Soziales: Der Antrag betrifft die Beratung zur Arbeitsmarktpolitik.";
-  const amtlich = q => q?.titel === DIP_TITEL && q.auszug?.includes(DIP_RESSORT) && q.quelle === "DIP Bundestag";
+  const sachverhalte = [DIP_VORSCHLAG, DIP_ANHOERUNG.join(" ")];
+  const aussagen = sachverhalte.map(satz => "Laut DIP Bundestag: " + satz);
+  const mandatstexte = ["Der Ausschuss Arbeit und Soziales ist für den arbeitsmarktpolitischen Antrag zuständig.",
+    "Der Ausschuss Arbeit und Soziales hat laut Quelle die Anhörung zur Anerkennung beschlossen."];
+  const amtlich = q => q?.titel === DIP_TITEL && q.quelle === "DIP Bundestag"
+    && sachverhalte.every(satz => q.auszug?.includes(satz));
   if (schema?.properties?.paragraphs) {
     const quellen = zeilen.filter(z => z.startsWith("[vg-")).map(z => json(z.slice(z.indexOf("] ") + 2)));
     const vorgang = quellen.find(v => v?.quellenbelege?.some(amtlich));
     const quelle = vorgang?.quellenbelege.find(amtlich);
     if (!quelle) return basis;
-    return { paragraphs: aussagen.map(({ text }) => ({ text, vorgang_ids: [vorgang.vorgang_id],
-      quelle_id: quelle.quelle_id, auswahlbegruendung: mandatstext,
+    return { paragraphs: aussagen.map((text, i) => ({ text, vorgang_ids: [vorgang.vorgang_id],
+      quelle_id: quelle.quelle_id, auswahlbegruendung: mandatstexte[i],
       mandatsbezug: { feld: "ausschuss", wert: "Arbeit und Soziales" } })) };
   }
   if (schema?.properties?.pruefungen && schema.properties.vergleiche) {
@@ -199,12 +202,12 @@ function modellAntwort(schema, eingabe) {
     const quellen = aus("QUELLEN: "), absaetze = aus("ABSAETZE: ");
     const quelle = quellen?.flatMap(v => v.quellenbelege).find(amtlich);
     if (!quelle || absaetze?.length !== 2 || !absaetze.every((p, i) =>
-      p.quelle_id === quelle.quelle_id && p.text === aussagen[i].text)) return basis;
-    return { pruefungen: aussagen.map(({ belegfeld }, absatz) => ({ absatz, quelle_id: quelle.quelle_id,
-      belegfeld, pruefbegruendung: "Die jeweilige Angabe steht im DIP-Beleg.", vollstaendig_belegt: true,
-      themenrein: true, mandatsbegruendung: mandatstext, profilbezug: true, textart: "konkreter_sachverhalt" })),
+      p.quelle_id === quelle.quelle_id && p.text === aussagen[i])) return basis;
+    return { pruefungen: aussagen.map((_, absatz) => ({ absatz, quelle_id: quelle.quelle_id,
+      belegfeld: "auszug", pruefbegruendung: "Die jeweilige Angabe steht im DIP-Beleg.", vollstaendig_belegt: true,
+      themenrein: true, mandatsbegruendung: mandatstexte[absatz], profilbezug: true, textart: "konkreter_sachverhalt" })),
       vergleiche: [{ erster_absatz: 0, zweiter_absatz: 1, eigenstaendige_sachverhalte: true,
-        pruefbegruendung: "Beratungsgegenstand und gelistetes Ressort sind zwei getrennte Angaben." }] };
+        pruefbegruendung: "Der Antrag fordert ein Arbeitsmarktkonzept. Der Ausschuss hat eine Anhörung zur Anerkennung beschlossen." }] };
   }
   // Nur das vorhandene synthetische DIP-Dokument besitzt eine fachlich
   // passende Fixture-Antwort. Die übrigen Modell- und Quellenfälle bleiben.
@@ -323,8 +326,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     // Synthetischer, vollstaendig extrahierbarer Inhalt, an den DIP-Titel gebunden.
     if (url.href === dip.original) return { type: "application/pdf", body: pdf([
       "Deutscher Bundestag Drucksache 21/990", DIP_TITEL, "Der Bundestag wolle beschliessen:",
-      "Die Bundesregierung wird aufgefordert, ein Konzept zur Arbeitsmarktpolitik vorzulegen.",
-      "Begruendung: Synthetischer Pruefstandstext ohne reale Aussage."]) };
+      DIP_VORSCHLAG, "Begründung:", ...DIP_ANHOERUNG]) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache")
       return { type: "application/json", body: JSON.stringify({ documents: dokumente(tag, wiederanlauf || pilotfolge)
       }) };

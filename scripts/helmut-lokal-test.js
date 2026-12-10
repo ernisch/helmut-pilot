@@ -1,7 +1,7 @@
 "use strict";
 
 // Offline-Vertragstest der lokalen Testumgebung (scripts/helmut-lokal.js, scripts/lokal-umgebung/*).
-// Prueft nur reine Logik und Schutzgrenzen — kein Netz, keine Datenbank, keine Werkzeugkette.
+// Prueft Logik, Schutzgrenzen und den lokalen Quellenpfad ohne externe Dienste.
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -328,6 +328,16 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
     });
     await lade("https://www.bundestag.de/robots.txt", { method: "GET" });
     assert.equal(wire, undefined);
+    const dipUrl = fixture.dipProbe("2026-11-19", false).original;
+    const dipAuszug = await require("../lib/helmut/dip-volltext").holeText(dipUrl, {
+      fetchUrl: async url => ({ status: 200, finalUrl: url, bytes: await lade(url, { method: "GET" }) })
+    });
+    assert.equal(dipAuszug.ok, true, dipAuszug.reason);
+    assert.match(dipAuszug.auszug, /ein Konzept zur Arbeitsmarktpolitik vorzulegen\./);
+    assert.match(dipAuszug.auszug, /eine öffentliche Anhörung zur Anerkennung ausländischer Berufsabschlüsse beschlossen\./);
+    assert.doesNotMatch(dipAuszug.auszug, /Pruefstandstext ohne reale Aussage/);
+    assert.equal(wire, undefined);
+    console.log("PASS DIP-PDF liefert dem Lagepfad Antrag und eigenständigen Ausschussbeschluss als Beleg");
     const utf8 = Buffer.from(a.toString().replace("Fiktiver", "Fiktiver für Prüfung"));
     const direkterStatus = await new Promise((resolve, reject) => {
       const req = nativ(fixtureZiel, { method: "POST", headers: {
@@ -352,5 +362,5 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
     await new Promise(resolve => bridge.close(resolve));
   }
   console.log("PASS Quellen bleiben lokal und der Azure-Vermittler erhält nur den unveränderten Modell-POST");
-  console.log(`\n${n + 8} Pruefungen bestanden`);
+  console.log(`\n${n + 9} Pruefungen bestanden`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
