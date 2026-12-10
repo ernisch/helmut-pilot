@@ -134,6 +134,79 @@ async function runRoute(cronName, selected, f, fails = false) {
     assert.equal(f.calls.filter((c) => c === "save").length, 1);
   });
   const opts = { runId: "fixture-budget", cronName: "crawl", deadlineAt: NOW + 10000 };
+  await test("Quellenabschluss liest vorhandenen fassungsgleichen Originaltext ohne neuen Abruf", async () => {
+    const f = fixture();
+    const raw = { id: "rd-abdeckung", source_id: "medium", source_name: "Beispielmedium", link_type: "direct",
+      title: "Kommunen beraten über Bahnanschluss", url: "https://example.org/politik/bahnanschluss",
+      published_at: "2026-11-06T09:00:00.000Z", summary: null };
+    const satz = "Die Vertreter der Gemeinden erörtern gemeinsam die Finanzierung einer zusätzlichen Zugverbindung.";
+    const gelesenAm = "2026-11-06T10:00:00.000Z";
+    const daten = { "@type": "NewsArticle", headline: raw.title, url: raw.url,
+      datePublished: raw.published_at, articleBody: satz };
+    const body = `<head><link rel="canonical" href="${raw.url}"><meta property="og:title" content="${raw.title}">
+      <script type="application/ld+json">${JSON.stringify(daten)}</script></head><body><article><p>${satz}</p></article></body>`;
+    const gewinnung = require("../lib/helmut/artikelkontext-gewinnung");
+    const belege = require("../lib/helmut/artikelkontext-belegspeicher");
+    const result = gewinnung.gewinneArtikelEinstieg(raw, { finalUrl: raw.url, body, gelesenAm });
+    assert.equal(result.ok, true, result.reason);
+    const { key } = belege.bereiteArtikelkontextVor(raw, { kontext: "einstieg" });
+    const row = { id: `main-artikelkontext-${key}`, data: { version: 1, schluessel: key,
+      versuchId: "12345678-1111-2222-3333-123456789012", reserviertAm: gelesenAm, abgeschlossenAm: gelesenAm,
+      zustand: "belegt", beleg: result.beleg } };
+    const pfad = { id: "rp-medium", legacy_source_id: "medium", expected_frequency: "weekly" };
+    const neueFassung = { ...raw, source_id: "anderes-medium", retrieved_at: gelesenAm };
+    const neuerKey = belege.bereiteArtikelkontextVor(neueFassung, { kontext: "einstieg" }).key;
+    const altUnterNeuemKey = { id: `main-artikelkontext-${neuerKey}`, data: { ...row.data, schluessel: neuerKey } };
+    const zweiterPfad = { ...pfad, id: "rp-anderes-medium", legacy_source_id: "anderes-medium" };
+    const pkg = { id: "pkg-basis", key: "bund-basis", status: "active" };
+    const catalog = { publishers: [], retrievalPaths: [pfad, zweiterPfad], packages: [pkg],
+      packagePaths: [pfad, zweiterPfad].map(p => ({ package_id: pkg.id, retrieval_path_id: p.id })) };
+    const profiles = [{ id: "fixture-mandat", name: "Testprofil", party: "Fraktionslos", parliamentType: "Bundestag" }];
+    f.store.listRawDocuments = async () => [raw, neueFassung];
+    f.store.artikelkontextSpeicher = () => belege.erzeugeBelegspeicher({ storeId: "main", request: async (endpoint, options) => {
+      f.calls.push("artikelkontext");
+      assert.match(endpoint, /^\/rest\/v1\/helmut_store\?id=in\.\(/);
+      assert(options.timeoutMs > 0 && options.timeoutMs <= 2500);
+      return [row, altUnterNeuemKey].filter(r => endpoint.includes(r.id));
+    } });
+    let report;
+    f.deps.buildReport = ({ documents, now }) => {
+      const { buildAbdeckungspruefung } = require("../lib/helmut/quellenarchitektur/abdeckungspruefung");
+      return report = buildAbdeckungspruefung({ catalog, documents, now, profiles });
+    };
+    f.deps.leseFaelligkeiten = async () => ({ faelligkeiten: [], luecken: [] });
+    const abschluss = await audit.runQuellenCronMitAbdeckung(async () => ({ ok: true }), opts, f.deps);
+    assert.equal(report.paths[0].documents.missingExcerpt, 0);
+    assert.equal(report.paths[1].documents.missingExcerpt, 1);
+    assert.equal(abschluss.quellenAbdeckung.warnungenNachGrund.beleg_lueckenhaft, 1);
+    assert.equal(f.calls.filter(call => call === "artikelkontext").length, 2);
+    assert.equal(raw.summary, null);
+  });
+  await test("Unlesbarer Originalbeleg lässt die Inhaltslücke und ihr Leselimit sichtbar", async () => {
+    const f = fixture();
+    const dokument = { id: "rd-abdeckung", title: "Synthetische Überschrift", link_type: "direct",
+      source_id: "medium", url: "https://example.org/politik/artikel", summary: null };
+    f.store.listRawDocuments = async () => [dokument];
+    f.store.artikelkontextSpeicher = () => ({ leseStapel: async () => { throw new Error("offline"); } });
+    f.deps.leseFaelligkeiten = async () => ({ faelligkeiten: [], luecken: [] });
+    f.deps.buildReport = inputs => {
+      assert.deepEqual(inputs.documents, [dokument]);
+      assert.equal(inputs.artikelbelegeVollstaendig, false);
+      return require("../lib/helmut/quellenarchitektur/betriebsabdeckung").buildBetriebsabdeckung(inputs);
+    };
+    const abschluss = await audit.runQuellenCronMitAbdeckung(async () => ({ ok: true }), opts, f.deps);
+    assert(abschluss.quellenAbdeckung.findingCodes.includes("artikelbelege_unvollstaendig"));
+  });
+  await test("Nach der absoluten Lesefrist eingetroffene Belege werden nicht übernommen", async () => {
+    let jetzt = 100;
+    const { erzeugeStapelLeser } = require("../lib/helmut/artikelkontext-belegspeicher");
+    const leser = erzeugeStapelLeser({ leseStapel: async () => {
+      jetzt = 160;
+      return new Map([["ersatz", { zustand: "belegt" }]]);
+    } }, { deadlineAt: 150, now: () => jetzt });
+    await assert.rejects(leser.lesen("ersatz"), /zeitbudget/);
+    assert.equal(leser.vollstaendig, false);
+  });
   await test("Abrufbelege weisen fällige, künftige und historische Aufträge getrennt aus", async () => {
     const f = fixture();
     const faelligkeit = (offset, grund, aktuell = true, abruf = "offen") => ({

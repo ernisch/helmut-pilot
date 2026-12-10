@@ -24,6 +24,7 @@ const PILOTTAG_MELDUNG = Object.freeze({
   titel: "Bundeskabinett berät über Arbeitsmarktpolitik",
   publikation: "2026-11-19T13:00:00Z"
 });
+const PILOTMORGEN_ARTIKEL = "https://www.bundesregierung.de/synthetik-pilotmorgen/arbeitsmarkt";
 function pilotmeldung(tag) {
   return tag === DIP_DATUM ? PILOTTAG_MELDUNG : { ...PILOTTAG_MELDUNG,
     url: PILOTTAG_MELDUNG.url + "-" + tag, publikation: tag + "T13:00:00Z",
@@ -41,7 +42,22 @@ function monatsquellen() {
   return ids.map(id => require("../../lib/helmut/sources").v1Sources.find(q => q.id === id));
 }
 
-function katalog(monat = false) {
+function pilotPflichtfeeds() {
+  const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
+  const { v1Sources } = require("../../lib/helmut/sources");
+  const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
+  const { amtlicheMorgenPrioritaet, abrufwege } = require("../../lib/helmut/source-demand");
+  const legacy = new Map(v1Sources.map(q => [q.id, q]));
+  const feeds = modell.retrievalPaths.flatMap(pfad => {
+    if (amtlicheMorgenPrioritaet(toCrawlerSource(pfad)) !== 50) return [];
+    const quelle = toCrawlerSource(pfad, legacy);
+    return [{ pfad, abrufwege: abrufwege(quelle), startseite: quelle.url }];
+  });
+  const herausgeber = new Set(feeds.map(f => f.pfad.publisher_id));
+  return { feeds, publishers: modell.publishers.filter(p => herausgeber.has(p.id)) };
+}
+
+function katalog(monat = false, pilotMorgen = false) {
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
   const { resolveProfilePackages } = require("../../lib/helmut/quellenarchitektur/profile-packages");
   const pakete = resolveProfilePackages(mandat);
@@ -65,6 +81,16 @@ function katalog(monat = false) {
     retrievalPaths.push({ status: "healthy", activation_mode: "auto", ...row });
     links.add(packageId);
     packagePaths.push({ package_id: packageId, retrieval_path_id: row.id });
+  }
+  if (pilotMorgen) {
+    const pilot = pilotPflichtfeeds();
+    for (const { id, name, canonical_domain, publisher_type, evidence_role } of pilot.publishers) {
+      if (!publishers.some(p => p.id === id)) publishers.push({ id, name, canonical_domain, publisher_type, evidence_role });
+    }
+    for (const { pfad: { id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority, max_items } } of pilot.feeds) {
+      // Fiktive Aktivierung nur im frisch angelegten Prüfstand-Katalog.
+      weg({ id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority, max_items }, "pkg-bund-basis");
+    }
   }
   if (monat) for (const q of monatsquellen()) weg({
     id:"rp-" + q.id, legacy_source_id:q.id, publisher_id:"publisher-" + new URL(q.rssUrl).hostname.replace(/^www\./,""),
@@ -209,11 +235,11 @@ function modellAntwort(schema, eingabe) {
       vergleiche: [{ erster_absatz: 0, zweiter_absatz: 1, eigenstaendige_sachverhalte: true,
         pruefbegruendung: "Der Antrag fordert ein Arbeitsmarktkonzept. Der Ausschuss hat eine Anhörung zur Anerkennung beschlossen." }] };
   }
-  // Nur das vorhandene synthetische DIP-Dokument besitzt eine fachlich
-  // passende Fixture-Antwort. Die übrigen Modell- und Quellenfälle bleiben.
+  // Nur bekannte, belegte Fixture-Dokumente erhalten fachliche Modellantworten.
   if (!schema?.properties?.was_ist_passiert) return basis;
   const quellen = zeilen.filter(z => z.startsWith("{")).map(json).filter(q => q?.quelle_id && q.titel);
   const regierungsfassung = quellen.find(q => (q.url === PILOTTAG_MELDUNG.url
+    || q.url === PILOTMORGEN_ARTIKEL
     || ["2026-11-23", "2026-11-24"].some(tag => q.url === pilotmeldung(tag).url)
     || /^https:\/\/www\.bundesregierung\.de\/synthetik-monatsprobe\/beleg-[12]$/.test(q.url))
     && q.auszug?.includes("Synthetischer Bericht zu einer öffentlichen parlamentarischen Beratung."));
@@ -268,8 +294,12 @@ function monatsfeed(quelle, tag) {
     titel, "Mon, 23 Nov 2026 20:00:00 GMT", quelle.url)));
 }
 
-function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, azure }) {
+function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, azure }) {
   const wiederanlauf = Boolean(stoertag);
+  const dynamischeTermine = monat || pilotfolge || pilotMorgen;
+  const pilotFeeds = pilotMorgen ? pilotPflichtfeeds().feeds : [];
+  const pilotAdressen = new Set(pilotFeeds.flatMap(f => f.abrufwege));
+  const pilotStartseiten = new Set(pilotFeeds.map(f => new URL(f.startseite).href));
   const bt = termine(saubererMorgen, wiederanlauf), tage = new Map(), zaehler = new Map(), unbekannt = [], proAdresse = new Map(), proOriginal = new Map();
   const plenum = require("../../lib/helmut/quellen-bundestag-termine").QUELLEN.find(q => q.art === "plenum").url;
   let stoerungen = 0, optionaleStoerungen = 0;
@@ -307,8 +337,8 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       return { status: 503, body: "Vorübergehend ausgefallener Bundestag-Abruf im Prüfstand" };
     }
     if (url.origin === BT) {
-      if ((monat || pilotfolge) && !tage.has(tag)) tage.set(tag, termine(true, true, tag));
-      const seiten = monat || pilotfolge ? tage.get(tag) : bt;
+      if (dynamischeTermine && !tage.has(tag)) tage.set(tag, termine(true, true, tag));
+      const seiten = dynamischeTermine ? tage.get(tag) : bt;
       if (seiten.has(url.pathname)) return seiten.get(url.pathname)(tag);
     }
     if (monat) {
@@ -320,7 +350,20 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
           "<html><head><title>" + quelle.name + " – Startseite</title></head><body>Übersicht des Ministeriums.</body></html>" };
       }
     }
-    const dip = dipProbe(tag, wiederanlauf || pilotfolge);
+    if (pilotMorgen && pilotAdressen.has(url.href) && url.hostname === "www.bundesregierung.de") {
+      return { type: "application/rss+xml", body: rss([item(PILOTMORGEN_ARTIKEL,
+        "Bundeskabinett berät über Arbeitsmarktpolitik", new Date(tag + "T00:00:00Z").toUTCString(), url.origin)]) };
+    }
+    if (pilotAdressen.has(url.href)) return { type: "application/rss+xml", body: leer };
+    if (pilotStartseiten.has(url.href)) return { type: "text/html; charset=utf-8", body:
+      "<html><head><title>Synthetische Startseite</title></head><body>Keine weiteren Meldungen.</body></html>" };
+    if (pilotMorgen && methode === "GET" && url.origin + url.pathname === require("../../lib/helmut/quellen-eurlex-cellar").ENDPOINT
+      && url.searchParams.get("format") === "application/sparql-results+json" && url.searchParams.has("query")) {
+      return { type: "application/sparql-results+json", body: JSON.stringify({
+        head: { vars: ["work", "celex", "published", "ojIdentity", "title"] }, results: { bindings: [] }
+      }) };
+    }
+    const dip = dipProbe(tag, wiederanlauf || pilotfolge || pilotMorgen);
     // Amtliches Original der DIP-Drucksache (PDF). Der Produktionscode laedt es fuer den Belegtext
     // (PDF-Belegpfad, #1584); ohne diese Antwort meldete der Pruefstand ein unbekanntes Ziel.
     // Synthetischer, vollstaendig extrahierbarer Inhalt, an den DIP-Titel gebunden.
@@ -328,7 +371,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       "Deutscher Bundestag Drucksache 21/990", DIP_TITEL, "Der Bundestag wolle beschliessen:",
       DIP_VORSCHLAG, "Begründung:", ...DIP_ANHOERUNG]) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache")
-      return { type: "application/json", body: JSON.stringify({ documents: dokumente(tag, wiederanlauf || pilotfolge)
+      return { type: "application/json", body: JSON.stringify({ documents: dokumente(tag, wiederanlauf || pilotfolge || pilotMorgen)
       }) };
     if (url.origin === new URL(DIP).origin && url.pathname === `/api/v1/vorgang/${dip.vorgangId}`)
       return { type: "application/json", body: JSON.stringify({ id: dip.vorgangId, typ: "Vorgang",
@@ -388,8 +431,8 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
 async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false,
-  optionalerStoertag = null, pilottag = false, pilotfolge = false, azure = null } = {}) {
-  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, azure });
+  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, azure = null } = {}) {
+  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, azure });
   const weg = "/openai/v1/responses";
   const eingang = azure ? randomBytes(32).toString("hex") : null;
   const server = http.createServer((req, res) => {
@@ -482,4 +525,4 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
   return { ...fixtures, stoppe };
 }
 
-module.exports = { mandat, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE, pilotmeldung };
+module.exports = { mandat, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE, pilotmeldung, pilotPflichtfeeds };

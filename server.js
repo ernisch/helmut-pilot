@@ -7569,8 +7569,10 @@ async function buildAdminSourcesStatus() {
   }).catch(() => ({ zustand: "unbekannt", grund: "faelligkeitsabgleich-lesefehler" }));
   let abdeckung;
   try {
-    abdeckung = require("./lib/helmut/quellenarchitektur/betriebsabdeckung").buildBetriebsabdeckung({
-      catalog: rows, profiles: mandate, telemetrie, documents: quellendokumente, sampleLimit: 800, faelligkeiten: faelligkeitsabgleich
+    const { buildBetriebsabdeckung, mitAbdeckungsbelegen } = require("./lib/helmut/quellenarchitektur/betriebsabdeckung");
+    const dokumentbelege = await mitAbdeckungsbelegen(quellendokumente, require("./lib/helmut/storage"), { deadlineAt: Date.now() + 2500 });
+    abdeckung = buildBetriebsabdeckung({
+      catalog: rows, profiles: mandate, telemetrie, ...dokumentbelege, sampleLimit: 800, faelligkeiten: faelligkeitsabgleich
     });
   } catch (error) {
     console.error("[admin] Quellenabdeckung nicht prüfbar:", error && error.message);
