@@ -31,7 +31,10 @@ function diagnose({ bericht, konsole = "", exitCode = null, echtMs = null, ki = 
   const ergebnis = exitCode === 0 ? bericht?.ergebnis || "unbekannt"
     : exitCode == null ? "unbekannt" : "fehlgeschlagen";
   const grundtext = [erstfehler?.beleg, erstfehler?.name, konsole.split("\n").filter(z => /Error|ERROR|assert|Assertion/.test(z)).slice(0, 3).join("\n")].filter(Boolean).join("\n");
-  const kl = ergebnis === "bestanden" ? null : klassifiziere(grundtext || konsole.slice(-2000));
+  const azureBlocker = ki?.modus === "azure" && (ki.unbekannt ? "Azure-Ausgang ungeklärt. Reservierung und Einmalbeleg bleiben gebunden."
+    : ki.budgetstopp ? "Der freigegebene Azure-Testbetrag reichte für die noch nötigen Aufrufe nicht aus." : null);
+  const kl = ergebnis === "bestanden" ? null : azureBlocker ? { art: "umgebung", hinweis: azureBlocker }
+    : klassifiziere(grundtext || konsole.slice(-2000));
   const tage = Array.isArray(bericht?.tage) ? bericht.tage : [];
   return {
     ergebnis, exitCode, echtMs,
@@ -60,7 +63,14 @@ function alsText(d, { variante, laufDir } = {}) {
   if (d.simuliert.length) z.push("", "## Nur simuliert (nicht mit Production gleichzusetzen)", ...d.simuliert.map(n => `- ${n}`));
   if (d.ki) {
     const inj = Object.entries(d.ki.injiziert || {}).map(([k, v]) => `${k}×${v}`).join(", ") || "keine";
-    z.push("", "## KI", `- Modus: ${d.ki.modus === "azure" ? "ECHTE Azure-Testressource" : "simuliert (0 USD)"} · Modellaufrufe: ${d.ki.anfragen}`,
+    z.push("", "## KI", d.ki.modus === "azure"
+      ? `- Modus: Azure-Testressource · Reservierte Modellversuche: ${d.ki.anfragen}`
+      : `- Modus: simuliert (0 USD) · Modellaufrufe: ${d.ki.anfragen}`,
+      ...(d.ki.modus === "azure" ? [
+        `- Bestätigte Antworten: ${d.ki.bestaetigt} · ungeklärt: ${d.ki.unbekannt} · ungesendet: ${d.ki.nichtGesendet} · Phasen: ${d.ki.art.join(", ") || "keine"}`,
+        `- Testbudget: ${d.ki.budgetMicroUsd / 1e6} USD · Vollreserven: ${d.ki.reserviertMicroUsd / 1e6} USD · bestätigte konservative Kosten: ${d.ki.bestaetigtMicroUsd / 1e6} USD`,
+        ...(d.ki.budgetstopp ? ["- Ein weiterer Modellaufruf wurde vor dem Versand am Testbudget gestoppt."] : [])
+      ] : []),
       `- Injizierte Fehler: ${inj}${d.ki.fehlerSpec ? ` (Angabe: ${d.ki.fehlerSpec})` : ""}`,
       ...(d.ki.tageslimit ? [`- Tageslimit des Kostenvertrags fuer diesen Lauf: ${d.ki.tageslimit} USD (Ablehnung entscheidet der Produktcode)`] : []));
     if (Object.keys(d.ki.injiziert || {}).length && d.ergebnis !== "bestanden")

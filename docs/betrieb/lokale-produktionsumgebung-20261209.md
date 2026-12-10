@@ -53,10 +53,67 @@ Prüfstandbericht, `konsole.log`, `diagnose.json`, `stand.json` mit Commit und �
 
 ## KI-Verarbeitung
 
-Der Prüfstand nutzt denselben Produktpfad für Prompts, Antwortprüfung, Fehlerbehandlung und Kostenvertrag.
-HTTP-Antworten stammen aus dem lokalen Fixture. Modellqualität, Tokenpreise und echte Azure-Latenz bleiben offen.
-Der kostenpflichtige Gateway-Entwurf aus der Übergabe wurde entfernt. Die Prüfung der Sitzungsvariablen allein konnte
-eine getrennte Testressource nicht belegen.
+Der Prüfstand nutzt denselben Produktpfad für Prompts, Modellparameter, Antwortprüfung,
+Fehlerbehandlung und Kostenvertrag. Modellantworten stammen standardmäßig aus dem lokalen
+Fixture. Dieser Modus verursacht 0 USD.
+
+### Optionaler Azure-Morgen
+
+Für einen freigegebenen Lauf auf einem sauberen Git-Commit:
+
+```sh
+node scripts/lokal.js -- node scripts/helmut-lokal.js lauf sauberer-morgen \
+  --nur-commit --ki azure --azure-freigabe /absoluter/privater/pfad/freigabe.json
+```
+
+Der Lauf verwendet einen synchron zum geprüften Commit gestarteten Worker, eine lokale
+API und eine neu angelegte Testdatenbank mit synthetischem Mandat und Fixture-Quellen.
+Die macOS-Netzsperre bleibt für Anwendung und Datenbank aktiv. Ein separater
+Loopback-Vermittler sendet ausschließlich den ursprünglichen Responses-POST an den
+gebundenen Testendpunkt. Der Azure-Schlüssel bleibt in diesem Prozess. Die lokalen
+Lage- und Briefing-Leser prüfen Quellenreferenzen, Ausgabe und gespeicherte Paketbindung.
+Eine fehlende Artikelanalyse, ein abgelehnter Lageabsatz oder ein unvollständiges
+Morgenbriefing wird als Befund ausgewiesen.
+
+Der Betreiber legt die private Freigabedatei vor dem Lauf außerhalb des
+Arbeitsbaums mit Dateirechten `0600` an. Sie enthält ausschließlich folgende Felder:
+
+| Feld | Inhalt |
+| --- | --- |
+| `version`, `id`, `zweck` | `1`, eine UUID und `synthetischer-morgen` |
+| `commit`, `arbeitsbereich` | Exakte 40-stellige Commit-Kennung und kanonischer absoluter Worktree-Pfad |
+| `von`, `bis` | Freigegebenes Zeitfenster als ISO-Zeitpunkte mit Zeitzone, höchstens zwei Stunden |
+| `maxAufrufe`, `budgetMicroUsd` | Freigegebene ganze Werte, höchstens 12 Aufrufe und 2.000.000 Mikro-USD |
+| `produktion`, `test` | Lesend bestätigte Deployment-Metadaten beider Azure-Ressourcen |
+
+Pro Deployment gehören aus der Azure-Verwaltung die Kontodaten `resourceId`,
+`endpoint` und `location` in den Beleg. Dazu kommen die Deployment-Daten
+`deploymentId`, `model`, `modelVersion`, `sku`, `versionUpgradeOption`
+und `provisioningState`. Das entspricht in Azure CLI der Kontoabfrage
+`az cognitiveservices account show` und der Deployment-Abfrage
+`az cognitiveservices account deployment show`. Der bekannte Produktionsstand ist
+`helmut-resource` mit Alias `gpt-5-mini-eu`, Modell `gpt-5-mini` Version
+`2025-08-07`, Sweden Central, DataZoneStandard und NoAutoUpgrade. Die
+Testressource braucht eine eigene Azure-Konto-ID und einen eigenen Endpunkt.
+Der separate Test-API-Schlüssel wird im macOS-Schlüsselbund als generisches
+Passwort mit dem Dienstnamen `helmut-lokal-azure:<Testendpunkt-Hostname>`
+hinterlegt. Die Freigabedatei enthält keinen Schlüssel. [Produktionsmodell](blocker3-eu-kostenvertrag-20261011.md) · [Microsoft zu Deploymentnamen und -versionen](https://learn.microsoft.com/en-us/azure/ai-studio/ai-services/concepts/endpoints)
+
+Der Vermittler reserviert vor jedem Versand die vertragliche Obergrenze.
+Ein Aufruf mit 3.000 maximalen Ausgabetokens bindet beispielsweise 0,212 USD.
+Die Freigabe ist einmalig. Ihr Journal liegt unter
+`.helmut-lokal/azure-freigaben/` und bleibt bei `reset` erhalten. Bei einem
+ungeklärten Ausgang bleiben die Vollreserven gebunden und der Vermittler stoppt
+weitere Aufrufe. Gezählt werden reservierte Versuche, bestätigte Antwortverbräuche,
+ungesendete und ungeklärte Ausgänge. Die Kostenzahlen sind konservative Vertragswerte,
+die Azure-Abrechnung wird getrennt geprüft.
+
+Lokale Abnahme am 10.12.2026: 17/17 Prüfstandstests, 10/10 Gruppen zur
+Lage-Quellenbindung, 21/21 Gruppen zur Artikel- und Akteursbindung und 12/12
+Morgen-Störfälle. Der isolierte kostenlose Morgen bestand 5/5 Prüfungen mit
+drei simulierten Modellaufrufen in 35,7 Sekunden. Der echte Modellnachweis
+erfordert die belegte Testressource, den Testschlüssel und die konkrete
+Budgetfreigabe für den Lauf.
 
 **Fehlerinjektion** ( `--ki-fehler art[:anzahl[:ab]],…`): `timeout` (Anbieter schweigt, der Produktcode bricht nach
 seinem echten 20-s-Timeout ab), `fehlformat` (200, abgeschnittenes JSON), `leer`, `limit-429` (mit `Retry-After`),

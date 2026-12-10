@@ -13,6 +13,8 @@ const { SZENARIEN, finde } = require("./lokal-umgebung/szenarien");
 const { QUELLEN } = require("./lokal-umgebung/werkzeuge");
 const { pruefeOsNetzsperre } = require("./lokal-umgebung/os-netzsperre");
 const { pruefstandEnv, VARIANTEN } = require("./helmut-lokal");
+const { pruefeFreigabe, leseFreigabe } = require("./lokal-umgebung/azure-freigabe");
+const { anfragen, fachanfrage } = require("./lokal-umgebung/azure-vermittlung");
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("PASS", name); };
@@ -47,6 +49,59 @@ t("Nur simulierte KI, Offline-Suiten benötigen keine Datenbank", () => {
   assert.equal(ki.erzeugeKi({ HELMUT_LOKAL_KI_MODUS: "azure" }).protokoll.modus, "simuliert");
   for (const k of Object.keys(env)) assert(!/KEY|TOKEN|SECRET|PASSWORD|SUPABASE_URL|TEST_PG|AZURE_OPENAI/i.test(k), "verbotene Variable " + k);
   assert.equal(env.HELMUT_LOKAL_PLATTFORM, "mac");
+});
+
+const jetztFreigabe = Date.parse("2026-12-10T09:00:00Z");
+function deployment(konto, rg) {
+  const resourceId = "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/" + rg
+    + "/providers/Microsoft.CognitiveServices/accounts/" + konto;
+  return { resourceId, deploymentId: resourceId + "/deployments/gpt-5-mini-eu",
+    endpoint: "https://" + konto + ".openai.azure.com", model: "gpt-5-mini", modelVersion: "2025-08-07",
+    location: "swedencentral", sku: "DataZoneStandard", versionUpgradeOption: "NoAutoUpgrade", provisioningState: "Succeeded" };
+}
+function freigabe(arbeitsbereich = "/workspace/helmut") {
+  return { version: 1, id: "00000000-0000-0000-0000-000000000002", commit: "a".repeat(40),
+    arbeitsbereich, zweck: "synthetischer-morgen", von: "2026-12-10T08:30:00Z", bis: "2026-12-10T10:00:00Z",
+    maxAufrufe: 4, budgetMicroUsd: 900000,
+    produktion: deployment("helmut-resource", "prod"), test: deployment("synthetische-testressource", "test") };
+}
+const pruefe = f => pruefeFreigabe(f, { commit: "a".repeat(40), arbeitsbereich: f.arbeitsbereich, jetzt: jetztFreigabe });
+t("Azure-Freigabe bindet zwei unterschiedliche Ressourcen, Modellversion, Checkout und Zeit", () => {
+  const f = freigabe(), r = pruefe(f);
+  assert.equal(r.testEndpoint, f.test.endpoint);
+  assert.equal(r.model, "gpt-5-mini-eu");
+  assert.throws(() => pruefe({ ...f, test: f.produktion }), /nicht-getrennt/);
+  assert.throws(() => pruefe({ ...f, test: { ...f.test, endpoint: f.produktion.endpoint } }), /ressourcenbindung/);
+  assert.throws(() => pruefe({ ...f, test: { ...f.test, modelVersion: "2026-01-01" } }), /modellstand/);
+  assert.throws(() => pruefe({ ...f, test: { ...f.test, endpoint: "https://synthetisch.example.invalid" } }), /ressourcenbindung/);
+  assert.throws(() => pruefe({ ...f, commit: "b".repeat(40) }), /freigabe-ungueltig/);
+  assert.throws(() => pruefe({ ...f, bis: "2026-12-10T09:00:00Z" }), /freigabezeit/);
+  assert.throws(() => pruefe({ ...f, budgetMicroUsd: 2000001 }), /budget-ungueltig/);
+});
+t("Azure-Freigabe ist privat und ihr Nachweis hängt nicht am Dateinamen", () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(require("node:os").tmpdir(), "azure-freigabe-test-")));
+  const arbeitsbereich = path.join(dir, "arbeitsbereich");
+  const bindung = { commit: "a".repeat(40), arbeitsbereich, jetzt: jetztFreigabe };
+  try {
+    const p = path.join(dir, "freigabe.json"), kopie = path.join(dir, "kopie.json");
+    const raw = JSON.stringify(freigabe(arbeitsbereich));
+    fs.writeFileSync(p, raw, { mode: 0o644 });
+    assert.throws(() => leseFreigabe(p, bindung), /nicht-privat/);
+    fs.chmodSync(p, 0o600);
+    fs.writeFileSync(kopie, raw, { mode: 0o600 });
+    const r = leseFreigabe(p, bindung);
+    assert.equal(r.journal, leseFreigabe(kopie, bindung).journal);
+    assert.equal(r.hash, leseFreigabe(kopie, bindung).hash);
+    fs.symlinkSync(p, path.join(dir, "link.json"));
+    assert.throws(() => leseFreigabe(path.join(dir, "link.json"), bindung), /freigabedatei-ungueltig/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+t("Anwendung erhält nur den authentifizierten Loopback-Port der Vermittlung", () => {
+  const env = pruefstandEnv(null, "/tmp/x", { azure: { port: 43210, token: "1".repeat(64), model: "gpt-5-mini-eu",
+    budgetMicroUsd: 900000, key: "niemals-im-kind", endpoint: "https://niemals-im-kind.invalid" } });
+  assert(!JSON.stringify(env).includes("niemals-im-kind"));
+  assert.equal(ki.azureVermittlung(env).port, 43210);
+  assert.throws(() => ki.azureVermittlung({ ...env, HELMUT_LOKAL_PLATTFORM: "linux" }), /vermittl/);
 });
 t("Stoerungsplan wird streng geparst", () => {
   assert.deepEqual(st.parse("db-ausfall@03:00+4,neustart@03:15"), [{ art: "db-ausfall", ab: "03:00", slots: 4 }, { art: "neustart", ab: "03:15", slots: 0 }]);
@@ -102,5 +157,82 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.equal(jetzt, 41_000);
   assert.deepEqual(messung, { leerlaufAnzahl: 3, virtuellerLeerlaufMs: 40_000 });
   console.log("PASS Virtueller Worker-Leerlauf vereinigt parallele Warteintervalle");
-  console.log(`\n${n + 1} Pruefungen bestanden`);
+  const f = pruefe(freigabe());
+  const bytes = felder => Buffer.from(JSON.stringify({ model: f.model, input: "Fiktiver Beleg", max_output_tokens: 3000,
+    reasoning: { effort: "low" }, text: { format: { type: "json_schema", strict: true, schema: { properties: felder } } } }));
+  const antwort = Buffer.from(JSON.stringify({ status: "completed", usage: { input_tokens: 10, output_tokens: 20 } }));
+  const a = bytes({ was_ist_passiert: {} }), l = bytes({ paragraphs: {} }), q = bytes({ pruefungen: {}, vergleiche: {} });
+  assert.equal(fachanfrage(bytes({ frei: {} }), f.model), null);
+  assert.equal(fachanfrage(a, "anderes-modell"), null);
+  const zeilen = [], empfangen = [];
+  const sende = anfragen({ ...f, budgetMicroUsd: 636000 }, z => zeilen.push(z), async input => {
+    assert.equal(zeilen.at(-1).phase, "reserviert");
+    empfangen.push(input);
+    return { status: 200, body: antwort };
+  }, () => jetztFreigabe);
+  for (const b of [a, l, q]) assert.equal((await sende(b)).body, antwort);
+  assert.deepEqual(empfangen, [a, l, q]);
+  assert.deepEqual(zeilen.filter(z => z.phase === "reserviert").map(z => z.art), ["artikel", "lage", "quellenpruefung"]);
+  assert.equal((await sende(q)).status, 429);
+  assert.equal(empfangen.length, 3);
+  console.log("PASS Produktionsmodell-Anfragen bleiben bytegleich, die Vollreserve greift vor dem Versand");
+  let netz = 0;
+  const unklar = anfragen(f, z => zeilen.push(z), async () => { netz++; return { status: 200, body: Buffer.from("{}") }; }, () => jetztFreigabe);
+  assert.equal((await unklar(a)).status, 502);
+  assert.equal((await unklar(a)).status, 403);
+  assert.equal(netz, 1);
+  assert.equal(zeilen.at(-1).phase, "unklar");
+  assert.equal((await anfragen(f, () => assert.fail(), () => assert.fail(), () => f.bis)(a)).status, 403);
+  const ohneBeleg = anfragen(f, () => { throw Error("das Journal ist nicht beschreibbar"); }, () => assert.fail(), () => jetztFreigabe);
+  await assert.rejects(ohneBeleg(a), /Journal/);
+  let jetztVorVersand = jetztFreigabe;
+  const spaet = anfragen(f, z => { zeilen.push(z); jetztVorVersand = f.bis; }, () => assert.fail(), () => jetztVorVersand);
+  assert.equal((await spaet(a)).status, 403);
+  assert.equal(zeilen.at(-1).phase, "nicht-gesendet");
+  console.log("PASS Unklarer Ausgang, Ablauf und fehlender Journalbeleg stoppen weitere Modellaufrufe");
+  const http = require("node:http"), https = require("node:https"), { once } = require("node:events");
+  const fixture = require("./fixtures/quellen-pruefstand");
+  let wire;
+  const token = "1".repeat(64);
+  const bridge = http.createServer(async (req, res) => {
+    const teile = [];
+    for await (const teil of req) teile.push(teil);
+    wire = { body: Buffer.concat(teile), url: req.url, headers: req.headers };
+    res.writeHead(200).end(antwort);
+  });
+  bridge.listen(0, "127.0.0.1");
+  await once(bridge, "listening");
+  let uhr = Date.parse("2026-11-19T05:30:00Z");
+  let transport;
+  try {
+    transport = await fixture.transport({ now: () => uhr, setze: zeit => { uhr = zeit; } },
+      { saubererMorgen: true, azure: { port: bridge.address().port, token } });
+    const lade = (url, opts, body) => new Promise((resolve, reject) => {
+      const req = https.request(url, opts, async res => {
+        try {
+          const teile = [];
+          for await (const teil of res) teile.push(teil);
+          resolve(Buffer.concat(teile));
+        } catch (error) { reject(error); }
+      });
+      req.on("error", reject);
+      if (body) req.end(body); else req.end();
+    });
+    await lade("https://www.bundestag.de/robots.txt", { method: "GET" });
+    assert.equal(wire, undefined);
+    const utf8 = Buffer.from(a.toString().replace("Fiktiver", "Fiktiver für Prüfung"));
+    assert.deepEqual(await lade(fixture.AZURE + "/openai/v1/responses", {
+      method: "POST", headers: { "api-key": "nur-attrappe" }
+    }, utf8), antwort);
+    assert.deepEqual(wire.body, utf8);
+    assert.equal(wire.url, "/openai/v1/responses");
+    assert.equal(wire.headers["x-helmut-lokal-freigabe"], token);
+    assert.equal(wire.headers["api-key"], undefined);
+  } finally {
+    await transport?.stoppe();
+    bridge.closeAllConnections();
+    await new Promise(resolve => bridge.close(resolve));
+  }
+  console.log("PASS Quellen bleiben lokal und der Azure-Vermittler erhält nur den unveränderten Modell-POST");
+  console.log(`\n${n + 4} Pruefungen bestanden`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
