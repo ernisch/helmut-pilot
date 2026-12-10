@@ -157,6 +157,19 @@ test("Echte Pressemitteilung behaelt Zeit, Ort und Zutrittshinweis vor und nach 
   assert(r.beleg.text.includes("zu einem Gespräch.")); assert(r.beleg.text.endsWith("Zutritt zur Präsidialebene ab 14.50 Uhr"));
   assert.equal(r.beleg.gewinnung.absaetze.length, 3);
 });
+test("Amtliche Pressemitteilung behaelt sichtbare Listen zwischen den Absaetzen", () => {
+  const baseline = original("presse-20261104");
+  const liste = '<ul class="bt-liste"><li><span><strong>Vortrag:</strong> Eine Fachperson berichtet.</span></li>'
+    + '<li><span><strong>Diskussion:</strong> Die Teilnehmenden beantworten Fragen.</span></li></ul>';
+  const mitListe = markup => baseline.replace('</p>', '</p>' + markup);
+  const r = full(presseDoc, mitListe(liste));
+  assert.equal(r.ok, true, r.reason);
+  assert(r.beleg.gewinnung.zwischenTexte.includes('Vortrag: Eine Fachperson berichtet. Diskussion: Die Teilnehmenden beantworten Fragen.'));
+  assert.equal(A.pruefeArtikelkontext([presseDoc], r.beleg).text, r.beleg.text);
+  for (const markup of [liste.replace('<li>', '<li hidden>'), liste.replace('<span>', '<span aria-hidden="true">'),
+    liste.replace('</li>', '</li>Danebenstehender Text'), liste.replace('bt-liste', 'fremde-liste'),
+    liste.replace('</ul>', '')]) assert.equal(full(presseDoc, mitListe(markup)).ok, false);
+});
 test("Artikelkontext gewinnt Pressemitteilung ohne JSON-LD als Meldungsabsatz", () => {
   // Der Beschaffer nutzt gewinneArtikelkontext (nicht den Volltextpfad).
   // Pressemitteilungen haben kein Article-JSON-LD; der Routenpfad muss sie trotzdem
