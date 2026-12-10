@@ -409,7 +409,52 @@ test("Ein bereits gescheiterter PDF-Folgeschluessel wird nicht erneut abgerufen"
   assert.equal(u.network.length, 0); assert.equal(u.rows.size, 2);
 });
 
+test("Unbelegter PDF-Negativstand oeffnet keine neue Abrufreservierung", async () => {
+  const url = "https://www.bundestag.de/resource/blob/1243999/37-Sitzung-Standschutz.pdf";
+  const pdfDoc = pdfAltDoc("rd-pdf-standsicherung", url);
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+  const folgeKey = belegSchluessel("artikelkontext-pdf-v1", pdfDoc);
+  for (const phase of ["basis", "folge"]) {
+    const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+    u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+    const basis = altBeleg(altKey);
+    if (phase === "basis") basis.abgeschlossenAm = null;
+    u.rows.set("isoliert-artikelkontext-" + altKey, basis);
+    if (phase === "folge") {
+      const folge = altBeleg(folgeKey, "gewinnung-ungueltig");
+      folge.abgeschlossenAm = null;
+      u.rows.set("isoliert-artikelkontext-" + folgeKey, folge);
+    }
+    const zeilen = u.rows.size;
+    const r = await beschaffe(pdfDoc, { versuch: true, kontext: "einstieg" }, u.deps);
+    assert.equal(r.ok, false, phase);
+    assert.equal(r.reason, "belegstand-ungueltig", phase);
+    assert.equal(u.network.length, 0, phase);
+    assert.equal(u.rows.size, zeilen, phase);
+  }
+});
+
 for (const grund of ["gewinnung-ungueltig", "dip-volltext-auszug-zu-kurz"]) {
+  test(`PDF-Altfehler im Einstieg (${grund}) öffnet genau die bestehende Revision 2`, async () => {
+    const url = "https://www.bundestag.de/resource/blob/1243999/Einstiegsbeleg-" + grund + ".pdf";
+    const pdfDoc = pdfAltDoc("rd-einstiegsbeleg-" + grund, url);
+    const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+    u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+    const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+    const rev2Key = belegSchluessel("artikelkontext-pdf-v2", pdfDoc);
+    const alt = altBeleg(altKey, grund);
+    u.rows.set("isoliert-artikelkontext-" + altKey, alt);
+    const opts = { versuch: true, kontext: "einstieg" };
+    assert.equal((await beschaffe(pdfDoc, opts, u.deps)).ok, true);
+    assert.equal((await beschaffe(pdfDoc, { ...opts, nurBestand: true }, u.deps)).ok, true);
+    assert.equal(u.network.length, 1);
+    assert.deepEqual(u.rows.get("isoliert-artikelkontext-" + altKey), alt);
+    assert.equal(u.rows.get("isoliert-artikelkontext-" + rev2Key).zustand, "belegt");
+    u.rows.set("isoliert-artikelkontext-" + rev2Key, altBeleg(rev2Key, grund));
+    assert.equal((await beschaffe(pdfDoc, opts, u.deps)).reason, grund);
+    assert.equal(u.network.length, 1);
+    assert.equal(u.rows.size, 2);
+  });
   test(`Alter PDF-Negativbeleg (${grund}) wird genau einmal ueber Revision 2 neu gewonnen (08.12.2026)`, async () => {
     const url = "https://www.bundestag.de/resource/blob/1243999/37-Sitzung-Rev2-" + grund + ".pdf";
     const pdfDoc = pdfAltDoc("rd-rev2-" + grund, url);
@@ -429,6 +474,46 @@ for (const grund of ["gewinnung-ungueltig", "dip-volltext-auszug-zu-kurz"]) {
     assert.equal(again.ok, true); assert.equal(u.network.length, 1);
   });
 }
+
+test("PDF-Altfehler im Einstieg uebergeht keinen offenen oder fertigen PDF-Folgebeleg", async () => {
+  const url = "https://www.bundestag.de/resource/blob/1243999/Einstieg-mit-Folge.pdf";
+  const pdfDoc = pdfAltDoc("rd-einstieg-mit-folge", url);
+  const opts = { versuch: true, kontext: "einstieg" };
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+  const folgeKey = belegSchluessel("artikelkontext-pdf-v1", pdfDoc);
+  const alt = altBeleg(altKey, "gewinnung-ungueltig");
+  const offen = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+  offen.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  offen.rows.set("isoliert-artikelkontext-" + altKey, alt);
+  const { abgeschlossenAm, reason, ...reservierung } = altBeleg(folgeKey);
+  offen.rows.set("isoliert-artikelkontext-" + folgeKey, { ...reservierung, zustand: "reserviert" });
+  assert.equal((await beschaffe(pdfDoc, opts, offen.deps)).reason, "abruf-ausgang-offen");
+  assert.equal(offen.network.length, 0);
+
+  const fertig = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+  fertig.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  assert.equal((await beschaffe(pdfDoc, opts, fertig.deps)).ok, true);
+  fertig.rows.set("isoliert-artikelkontext-" + altKey, alt);
+  assert.equal((await beschaffe(pdfDoc, opts, fertig.deps)).ok, true);
+  assert.equal(fertig.network.length, 1);
+  assert.equal(fertig.rows.size, 2);
+});
+
+test("Deaktivierter PDF-Parser verbraucht die eindeutige Reparaturrevision nicht", async () => {
+  const url = "https://www.bundestag.de/resource/blob/1243999/Einstieg-PDF-Flag.pdf";
+  const pdfDoc = pdfAltDoc("rd-einstieg-pdf-flag", url);
+  const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + altKey, altBeleg(altKey, "gewinnung-ungueltig"));
+  const opts = { versuch: true, kontext: "einstieg" };
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "off";
+  assert.equal((await beschaffe(pdfDoc, opts, u.deps)).reason, "gewinnung-ungueltig");
+  assert.equal(u.network.length, 0);
+  assert.equal(u.rows.size, 1);
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  assert.equal((await beschaffe(pdfDoc, opts, u.deps)).ok, true);
+  assert.equal(u.network.length, 1);
+});
 
 test("Revision 2 ist endgueltig: ein erneut gescheiterter Abruf oeffnet keinen dritten Schluessel", async () => {
   const url = "https://www.bundestag.de/resource/blob/1244000/37-Sitzung-Rev2-final.pdf";

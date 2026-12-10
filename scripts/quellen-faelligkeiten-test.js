@@ -703,6 +703,15 @@ async function main() {
       manifest: null, jobs: [job], belege: new Map([[id, beleg]]), ausgaben: new Map([[key, paket]]),
       analyseJobs: [{ id: jobId, status: "erledigt", finished_at: "2026-11-19T04:40:00Z",
         payload: { quellenstaende: { [rohId]: stand } } }], jetztMs: Date.parse("2026-11-19T06:00:00Z"), env };
+    const geplant = { jobType: "source_fetch", idempotencyKey: job.idempotency_key, dueAt: due,
+      freshnessWindow: job.freshness_window, priority: job.priority, payload: job.payload };
+    const direkt = C.abgleichen({ ...basis, manifest: { cursor: 1, auftraege: [geplant] } });
+    A.equal(direkt.faelligkeiten[0].direktabruf, true);
+    A.equal(direkt.faelligkeiten[0].abruf, "rohfassungen");
+    A.equal(direkt.faelligkeiten[0].direktabrufBestaetigtAm, beleg.bestaetigtAm);
+    A.equal(C.abgleichen({ ...basis, manifest: { cursor: 1, auftraege: [geplant] },
+      jetztMs: Date.parse("2026-11-19T04:32:00Z") }).faelligkeiten[0].direktabrufBestaetigtAm, null);
+    A.equal(C.abgleichen(basis).faelligkeiten[0].direktabruf, undefined);
     const quellen = [{ vorgang_id: "vg-fixture", quellenbelege: [{ quelle_id: "q-fixture", documentId: rohId,
       titel, auszug, url, dokumentangaben: { quellfelderHash: original.hash } }] }];
     function pruefeLage(generated_at, quelle_id = "q-fixture") {

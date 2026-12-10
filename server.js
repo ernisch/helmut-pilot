@@ -7564,19 +7564,18 @@ async function buildAdminSourcesStatus() {
     paketInventur = null;
   }
 
+  const faelligkeitsabgleich = await require("./lib/helmut/quellenarchitektur/faelligkeitsabgleich").lese({
+    catalog: rows, profiles: mandate
+  }).catch(() => ({ zustand: "unbekannt", grund: "faelligkeitsabgleich-lesefehler" }));
   let abdeckung;
   try {
     abdeckung = require("./lib/helmut/quellenarchitektur/betriebsabdeckung").buildBetriebsabdeckung({
-      catalog: rows, profiles: mandate, telemetrie, documents: quellendokumente, sampleLimit: 800
+      catalog: rows, profiles: mandate, telemetrie, documents: quellendokumente, sampleLimit: 800, faelligkeiten: faelligkeitsabgleich
     });
   } catch (error) {
     console.error("[admin] Quellenabdeckung nicht prüfbar:", error && error.message);
     abdeckung = { status: "unbekannt", summary: null, findings: [], limits: ["Die Quellenprüfung konnte nicht abgeschlossen werden."] };
   }
-  const faelligkeitsabgleich = await require("./lib/helmut/quellenarchitektur/faelligkeitsabgleich").lese({
-    catalog: rows, profiles: mandate
-  }).catch(() => ({ zustand: "unbekannt", grund: "faelligkeitsabgleich-lesefehler" }));
-
   return {
     generatedAt: new Date().toISOString(),
     verfuegbar: Boolean(rows && Array.isArray(rows.retrievalPaths)),
