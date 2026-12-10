@@ -22,7 +22,7 @@ function fixture() {
   const store = {
     listSourceArchitectureRows: async () => { calls.push("catalog"); return { publishers: [], retrievalPaths: [], packages: [], packagePaths: [] }; },
     listFullProfiles: async () => { calls.push("profiles"); return []; },
-    listSourceCrawlTelemetry: async (opts) => { calls.push("telemetry"); assert.deepEqual(opts, { days: 14, limit: 1000 }); return []; },
+    listSourceCrawlTelemetry: async (opts) => { calls.push("telemetry"); assert.deepEqual(opts, { days: 14, limit: 2000 }); return []; },
     listRawDocuments: async (opts) => { calls.push("documents"); assert.deepEqual(opts, { days: 30, limit: 800 }); return []; },
     recordProcessRun: async (entry) => {
       calls.push("save");
@@ -123,6 +123,47 @@ async function runRoute(cronName, selected, f, fails = false) {
     const readBack = audit.abdeckungAusProzesslauf(relationalRowToProcessRun([...f.rows.values()][0]));
     assert.deepEqual(readBack.summary, report.summary);
     assert(readBack.findingCodes.includes("analyse_nicht_belegt"));
+  });
+  await test("Zweite Telemetrieseite belegt seltene Quellen ohne Anbietervertagungen als Versuch zu zählen", async () => {
+    const f = fixture();
+    const day = 86400000;
+    const catalog = {
+      publishers: [{ id: "amt", canonical_domain: "example.org", evidence_role: "official_primary" }],
+      packages: [{ id: "basis", key: "bund-basis", status: "active", is_base: true }],
+      retrievalPaths: ["quelle-a", "quelle-b"].map(id => ({
+        id, publisher_id: "amt", url: `https://example.org/${id}`, method: "rss",
+        activation_mode: "auto", status: "healthy", expected_frequency: "weekly"
+      })),
+      packagePaths: ["quelle-a", "quelle-b"].map(retrieval_path_id => ({ package_id: "basis", retrieval_path_id }))
+    };
+    const zeile = (source_id, alter, status = "ok") => ({
+      source_id, status, created_at: new Date(NOW - alter).toISOString(),
+      found_documents: status === "ok" ? 1 : 0, new_documents: 0, retry_count: 0,
+      error_code: status === "provider-deferred" ? "provider-limit" : null
+    });
+    const abschluesse = [
+      ...Array.from({ length: 996 }, (_, i) => zeile("haeufige-quelle", i * 1000)),
+      zeile("quelle-a", day), zeile("quelle-b", day),
+      zeile("quelle-a", 2 * day), zeile("quelle-b", 2 * day),
+      zeile("quelle-a", 4 * day), zeile("quelle-b", 4 * day, "provider-deferred")
+    ];
+    f.store.listSourceArchitectureRows = async () => catalog;
+    f.store.listFullProfiles = async () => [{ id: "fixture-mandat", name: "Testprofil", party: "Fraktionslos", parliamentType: "Bundestag" }];
+    f.store.listSourceCrawlTelemetry = async ({ days, limit }) => {
+      assert.equal(days, 14);
+      return abschluesse.slice(0, limit);
+    };
+    f.deps.leseFaelligkeiten = async () => null;
+    const { buildBetriebsabdeckung } = require("../lib/helmut/quellenarchitektur/betriebsabdeckung");
+    let states;
+    f.deps.buildReport = inputs => {
+      const report = buildBetriebsabdeckung({ ...inputs, expectedCatalog: catalog, paketInventur: { pakete: [] } });
+      states = report.paths.map(({ state }) => state);
+      return report;
+    };
+    const result = await audit.runQuellenCronMitAbdeckung(async () => ({ ok: true }), opts, f.deps);
+    assert.deepEqual(states, ["gesund", "unbekannt"]);
+    assert.equal(result.quellenAbdeckung.summary.unknownPaths, 1);
   });
   await test("Hetzner prüft nach der Queue bis zur bestehenden Frist mit Schreibreserve", async () => {
     const { mock } = require("node:test"), { einmal } = require("../worker");
