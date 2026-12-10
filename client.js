@@ -5148,7 +5148,7 @@ function lageKurzfassung(items) {
   if (!liste.length) return { titel: "Heute kein Thema mit belastbarem Inhalt.",
     text: "Die Meldungen des Tages finden Sie im Radar." };
   const mitMandat = liste.filter((v) => lageField(v && v.relevanz && v.relevanz.satz)).length;
-  const text = mitMandat === 0 ? "Keines mit Bezug zu Ihrem Profil."
+  const text = mitMandat === 0 ? "Für diese Themen ist hier kein Mandatsbezug ausgewiesen."
     : mitMandat === 1 ? "1 mit Bezug zu Ihrem Profil." : `${mitMandat} mit Bezug zu Ihrem Profil.`;
   return { titel: liste.length === 1 ? "Heute 1 Thema." : `Heute ${liste.length} Themen.`, text };
 }
@@ -5451,10 +5451,14 @@ function renderVorgangCard(v) {
 // Serverfeld, keine Behauptung): Zeitpunkt der neuesten Quelle, heute mit Uhrzeit.
 function lageFreshnessLabel(vorgaenge) {
   let newest = 0;
+  let tagesdatum = false;
   for (const v of vorgaenge || []) {
     for (const s of (v && Array.isArray(v.sources) ? v.sources : [])) {
       const t = Date.parse(s && s.publishedAt ? s.publishedAt : "");
-      if (Number.isFinite(t) && t > newest) newest = t;
+      if (Number.isFinite(t) && t > newest) {
+        newest = t;
+        tagesdatum = /^\d{4}-\d{2}-\d{2}$/.test(s.publishedAt);
+      }
     }
   }
   if (!newest) return "";
@@ -5464,6 +5468,7 @@ function lageFreshnessLabel(vorgaenge) {
   // DE vom Rest der App ab. Tagesvergleich über den Berlin-Kalendertag.
   const berlinDay = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
   if (berlinDay(d) === berlinDay(new Date())) {
+    if (tagesdatum) return "Neueste Quelle von heute.";
     const uhr = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }).format(d);
     return `Neueste Quelle heute, ${uhr} Uhr.`;
   }
@@ -5527,6 +5532,13 @@ function lageDisruption(data) {
       kind: "datenluecke",
       title: "Keine ausreichend aktuellen Quellen für das Briefing",
       sub: "Ältere Vorgänge bleiben als Hintergrund verfügbar. Für einen neuen Briefingtext fehlen aktuelle, datierte Quellen."
+    };
+  }
+  if (reason === "parlamentarischer-kontext") {
+    return {
+      kind: "datenluecke",
+      title: "Parlamentarische Entwicklungen sind belegt",
+      sub: "Die Quellen tragen die gezeigten Karten. Für den heutigen persönlichen Lagetext fehlen hinreichende aktuelle Belege."
     };
   }
   if (reason === "no-vorgaenge") {
@@ -6063,7 +6075,7 @@ function vsheetContentHtml(v) {
     ${warumPoints.length ? `
     <section class="vsheet-sec">
       <h3 class="vsheet-h">Zusätzliche Einordnung</h3>
-      <p class="ui-evidence-note">KI-Einordnung · kann Fehler enthalten. Vor Verwendung prüfen.</p>
+      <p class="ui-evidence-note">${v.displayCategory === "Parlamentarischer Kontext" ? "Parlamentarischer Verfahrensstand · aus der verlinkten Originalquelle" : "KI-Einordnung · kann Fehler enthalten. Vor Verwendung prüfen."}</p>
       <ul class="vsheet-why">
         ${warumPoints.map((p) => `<li>${escapeHtml(uiSieText(p))}</li>`).join("")}
       </ul>
@@ -6584,7 +6596,9 @@ function hstandWhen(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   try {
-    return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
+    const tagesdatum = typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso);
+    return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "short", year: "numeric",
+      ...(tagesdatum ? {} : { hour: "2-digit", minute: "2-digit" }) }).format(d);
   } catch { return ""; }
 }
 
@@ -6623,7 +6637,9 @@ function hstandPriorityChip(p) {
   return `<span class="hstand-prio hstand-prio--${tone}">${escapeHtml(label)}</span>`;
 }
 
-function hstandQuality(q) {
+function hstandQuality(q, anlass) {
+  if (q === "partial" && anlass?.beleg && anlass?.recommendation)
+    return `<span class="hstand-q" title="Der Prüfauftrag ist belegt. Weitergehende fachliche Einordnung bleibt offen.">Belegter Prüfauftrag</span>`;
   const m = HSTAND_QUALITY[String(q || "").toLowerCase()] || HSTAND_QUALITY.empty;
   return `<span class="hstand-q"><span class="hstand-qdot hstand-qdot--${m.tone}"></span>${escapeHtml(m.label)}</span>`;
 }
@@ -6805,7 +6821,10 @@ function renderHstandHeader(state) {
         : briefing?.reason === "tagespaket-fehlt" ? ""
           : "Erstellungszeit des Briefings nicht belegt"
   ].filter(Boolean).join(" · ");
-  const partial = state.qualityStatus === "partial";
+  const belegterPruefauftrag = briefing?.paketStatus?.vollstaendig === true
+    && state.versorgung?.zustand !== "offen" && state.versorgung?.zustand !== "unbekannt"
+    && state.tagesAnlass?.beleg && state.tagesAnlass?.recommendation;
+  const partial = state.qualityStatus === "partial" && !belegterPruefauftrag;
   return `
     ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
     <div class="hstand-head ui-briefing-status">
@@ -6942,11 +6961,12 @@ function renderHstandPrimary(state) {
     <section class="hstand-card hstand-primary" aria-label="Aktueller Vorgang">
       ${hstandKicker(HELMUT_ICON_DOC, "Aktueller Vorgang", "accent")}
       <h3 class="hstand-primary-title">${escapeHtml(title)}</h3>
+      ${p.verfahrenshinweis ? `<p class="ui-evidence-note">${escapeHtml(p.verfahrenshinweis)}</p>` : ""}
       ${(urgency || chips) ? `<div class="hstand-chiprow">${urgency}${chips}</div>` : ""}
       <dl class="hstand-metrics">
         <div class="hstand-metric"><dt>Quellen</dt><dd>${Number.isFinite(count) && count > 0 ? count : "—"}</dd></div>
         <div class="hstand-metric"><dt><span class="hstand-mk-full">Quellenstand</span><span class="hstand-mk-short">Quelle</span></dt><dd>${when ? escapeHtml(when) : "Nicht belegt"}</dd></div>
-        <div class="hstand-metric"><dt>Qualität</dt><dd>${hstandQuality(p.qualityStatus)}</dd></div>
+        <div class="hstand-metric"><dt>Einordnung</dt><dd>${hstandQuality(p.qualityStatus, p.tagesAnlass || state.tagesAnlass)}</dd></div>
       </dl>
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${p.sourceName ? ` · ${escapeHtml(p.sourceName)}` : ""}</a>` : ""}
       ${quelle ? renderSourceNotice(p, quelle) : ""}
@@ -6981,14 +7001,14 @@ function renderHstandSources(state) {
   const count = Number(s.sourceCount);
   // Der zusammengefasste Schreibstand belegt keine neue Publikation.
   const sourceTimes = [state.primaryItem, ...(Array.isArray(state.items) ? state.items : [])]
-    .map(item => item && Date.parse(item.meldungAt)).filter(Number.isFinite);
-  const when = sourceTimes.length ? hstandWhen(new Date(Math.max(...sourceTimes)).toISOString()) : "";
+    .map(item => item?.meldungAt).filter(t => Number.isFinite(Date.parse(t)));
+  const when = hstandWhen(sourceTimes.sort((a, b) => Date.parse(b) - Date.parse(a))[0]);
   const countLabel = Number.isFinite(count) && count > 0 ? `${count} ${count === 1 ? "Quelle" : "Quellen"}` : "Keine Quellen";
   return `
     <footer class="hstand-foot" aria-label="Quellen und Qualität">
       <span class="hstand-foot-cell">${escapeHtml(countLabel)}</span>
       ${when ? `<span class="hstand-foot-cell">Neueste Quelle: ${escapeHtml(when)}</span>` : ""}
-      <span class="hstand-foot-cell">${hstandQuality(s.qualityStatus)}</span>
+      <span class="hstand-foot-cell">${hstandQuality(s.qualityStatus, state.tagesAnlass)}</span>
     </footer>`;
 }
 
@@ -8506,14 +8526,15 @@ function renderRadarInner(state) {
     quality: state.quality || state.anzeige.quality,
     emptyState: state.emptyState || state.anzeige.emptyState
   } : state;
-  const fullState = state;
   // Der Radar-Selektor wird auch isoliert ausgefuehrt (briefing-vollstaendigkeit-test
   // schneidet genau diese Funktion heraus). Dort gibt es den Lage-Abgleich nicht;
   // dann bleibt die Anzeige wie bisher.
   const lageAbgleich = typeof radarLageAbgleich === "function"
-    ? radarLageAbgleich(state && state.articles)
+    ? radarLageAbgleich(state && state.articles, state && state.dynamics)
     : { rest: radarOpenableItems(state && state.articles), doppelt: 0 };
-  if (state) state = { ...state, articles: lageAbgleich.rest, lageDoppelt: lageAbgleich.doppelt };
+  const fullState = state && lageAbgleich.dynamics?.length < radarOpenableItems(state.dynamics).length
+    ? { ...state, dynamics: lageAbgleich.dynamics } : state;
+  if (state) state = { ...fullState, articles: lageAbgleich.rest, lageDoppelt: lageAbgleich.doppelt };
   const active = RADAR_SEGMENTS.some(s => s.key === radarSegment) ? radarSegment : "party";
   const visibleCount = radarOpenableItems(state?.mentions).length
     + radarOpenableItems(state?.environment?.[active]).length
@@ -8594,7 +8615,9 @@ function renderRadarSummary(state) {
   const s = state.summary || {};
   const dynamics = radarOpenableItems(state.dynamics).length;
   const environment = ["party", "constituency", "committees"]
-    .reduce((sum, key) => sum + radarOpenableItems(state.environment?.[key]).length, 0);
+    .reduce((sum, key) => sum + radarOpenableItems(state.environment?.[key])
+      .filter(i => !["geplanter-ausschusstermin", "eigene-veroeffentlichung", "wahlkreis-veroeffentlichung",
+        "ausschuss-veroeffentlichung"].includes(i.beobachtungsBeleg?.art)).length, 0);
   const line2 = dynamics === 1 ? "In Ihrem politischen Umfeld wird eine Entwicklung beobachtet."
     : dynamics > 1 ? `In Ihrem politischen Umfeld werden ${dynamics} Entwicklungen beobachtet.`
       : environment === 1 ? "Eine Entwicklung aus Ihrem politischen Umfeld ist relevant."
@@ -8977,15 +9000,21 @@ function radarOpenableItems(list) {
 // bietet das Radar nicht erneut an. Laeuft VOR jeder Kappung, damit die Zaehler
 // ("Alle Signale anzeigen") und das Kartenbudget ausgeblendete Artikel nicht
 // mitzaehlen.
-function radarLageAbgleich(articles) {
+function radarLageAbgleich(articles, dynamics) {
   const alle = radarOpenableItems(articles);
-  const lageIds = new Set(lageVisibleVorgaenge(lageData())
+  const karten = lageVisibleVorgaenge(lageData());
+  const lageIds = new Set(karten
     .map((v) => String((v && (v.vorgangId || v.id)) || "")).filter(Boolean));
   if (!lageIds.size) return { rest: alle, doppelt: 0 };
+  const beschrieben = new Set(karten.flatMap(v => v.beschriebeneVerfahrenssignale || []));
+  const neueSignale = radarOpenableItems(dynamics).filter(item => {
+    const beleg = item.beobachtungsBeleg;
+    return beleg?.art !== "parlamentarischer-schritt" || !beschrieben.has(`${item.vorgangId}|${beleg.schritt}`);
+  });
   const istDoppelt = (a) => Boolean(a && a.vorgangId && lageIds.has(String(a.vorgangId)));
   // Gezaehlt werden THEMEN (Vorgaenge), nicht Artikel: mehrere Meldungen zu
   // demselben Vorgang ergeben eine Zeile, nicht drei.
-  return { rest: alle.filter((a) => !istDoppelt(a)),
+  return { rest: alle.filter((a) => !istDoppelt(a)), dynamics: neueSignale,
     doppelt: new Set(alle.filter(istDoppelt).map((a) => String(a.vorgangId))).size };
 }
 

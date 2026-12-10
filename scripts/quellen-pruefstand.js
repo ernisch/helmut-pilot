@@ -35,6 +35,9 @@ const kiModi = require("./lokal-umgebung/ki-modi");
 const azure = kiModi.azureVermittlung();
 assert(!azure || process.argv[2] === "sauberer-morgen", "Echte KI nur für den frischen synthetischen Morgen");
 const tageslimit = azure ? azure.budgetMicroUsd / 1e6 : kiModi.parseTageslimit(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD) ?? 1;
+// Die isolierte Produktbuchung reserviert den kompletten Modellkontext.
+// Echte Testausgaben begrenzt ausschließlich der separate Azure-Vermittler.
+const lokalesBuchLimit = azure ? Math.max(tageslimit, 0.25) : tageslimit;
 
 function setzeTerminaleArtikelLuecke(db) {
   // Nur im frisch angelegten Fixture-Speicher. Den echten DIP-Beleg und seine
@@ -73,7 +76,8 @@ const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
   node: process.version, mandatsprofile: 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
   region: terminkonfig.regions, fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: 300, originalReservierungen: 16,
-  googleReservierungenJeMinute: 30, modellTageslimitUsd: tageslimit, modellGesamtlimitUsd: azure ? tageslimit : 30,
+  googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: azure ? lokalesBuchLimit : 30,
+  ...(azure ? { externesTestlimitUsd: tageslimit } : {}),
   arbeitstage: szenarioTage, historischWartendZuBeginn: dreitage ? 1 : monat ? 685 : kapazitaetsprobe ? 754 : 0,
   transportMillisekunden: { google: 2000, modell: azure ? null : 2000, sonstige: 1000 },
   externeQuellenabrufe: 0, externeAbrufe: azure ? null : 0, bezahlteModellaufrufe: azure ? null : 0,
@@ -131,7 +135,7 @@ function setzeVertrag(fixture) {
     HELMUT_BETRIEBSKOSTENVERTRAG_JSON: JSON.stringify({
       version: 1, profileId: fixture.mandat.id, startsAt: "2026-11-01T00:00:00.000Z",
       // Lokale Pruefung "ausgeschoepftes Kostenlimit": der ECHTE Kostenvertrag entscheidet mit kleinerer Tagesgrenze.
-      dailyLimitUsd: tageslimit, totalLimitUsd: azure ? tageslimit : 30, route
+      dailyLimitUsd: lokalesBuchLimit, totalLimitUsd: azure ? lokalesBuchLimit : 30, route
     }),
     AZURE_OPENAI_ENDPOINT: fixture.AZURE, AZURE_OPENAI_KEY: randomUUID(), AZURE_OPENAI_DEPLOYMENT: route.model,
     DIP_API_KEY: randomUUID(), CRON_SECRET: randomUUID()
@@ -202,6 +206,25 @@ async function leseKundenausgabe(app, profil) {
   const r = await app.cron(`/api/cron/briefing-nachweis?mandat=${encodeURIComponent(profil.id)}`);
   assert.equal(r.status, 200, "Gespeicherte Kundenausgabe nicht rücklesbar");
   return r.data;
+}
+
+function sichereAzureKundenausgabe(stand, profil, zeitMs, tag) {
+  const pfad = process.env.HELMUT_QUELLEN_PRUEFBERICHT;
+  if (!pfad) return;
+  const { html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), profil);
+  const teile = [["Lage", html.lage], ["Radar", html.radar], ["Morgenbriefing", html.briefing]];
+  const stil = "body{font:16px/1.6 system-ui,sans-serif;max-width:65rem;margin:auto;padding:2rem;color:#17282d}"
+    + "main>section{border-top:1px solid #d5dddd;padding:1rem 0}svg{width:1em;height:1em}a{color:#145876}button{font:inherit}"
+    + "article,.radar2-card{display:block;border:1px solid #d5dddd;margin:.75rem 0;padding:.75rem}p{max-width:75ch}";
+  writeFileSync(`${pfad}.kundenausgabe-${tag}.html`, `<!doctype html><html lang="de"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>HELMUT · Synthetische Azure-Abnahme</title><style>${stil}</style>
+<main><h1>HELMUT · Synthetische Azure-Abnahme</h1>
+<p>Virtueller Morgen am ${tag}, 07:30 Uhr Berliner Zeit. Mandat, Quellen und politische Fallinhalte sind synthetisch.
+Der Kundenstand stammt aus dem lokalen Rücklesen nach der Verarbeitung mit dem getrennten Azure-Testdeployment.</p>
+${teile.map(([titel, darstellung]) => `<section><h2>${titel}</h2>${darstellung}</section>`).join("\n")}</main></html>`,
+  { flag: "wx", mode: 0o600 });
 }
 
 function kundenstand(stand, zeitMs, tag) {
@@ -477,10 +500,16 @@ async function main(schreibeZwischenstand) {
         }
         if (soll * 1000 === frist && morgenstand === null) {
           const stand = await leseKundenausgabe(app, profil);
+          if (azure) sichereAzureKundenausgabe(stand, profil, soll * 1000, tag);
           if (pilottag || pilotMorgen) kundenausgaben.push(kundenstand(stand, soll * 1000, tag));
           const kopf = stand.currentHelmutState;
           const prioritaeten = [kopf?.primaryItem, ...(kopf?.items || [])].filter(Boolean);
           const absaetze = stand.lageBriefing?.paragraphs || [];
+          if (azure && process.env.HELMUT_QUELLEN_PRUEFBERICHT) {
+            const { lageAbsatzHash } = require("./lokal-umgebung/azure-vermittlung");
+            const hash = lageAbsatzHash(absaetze.map(p => ({ text: p.text, quelle_id: p.sources?.[0]?.quelleId })));
+            writeFileSync(`${process.env.HELMUT_QUELLEN_PRUEFBERICHT}.lage-ausgabehash`, hash || "", { mode: 0o600 });
+          }
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);
           morgenstand = { abrufbar: stand.available === true, vollstaendig: stand.paketStatus?.vollstaendig === true,
             lageAbsaetze: absaetze.length,

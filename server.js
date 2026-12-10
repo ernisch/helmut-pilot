@@ -2195,7 +2195,7 @@ async function handleRequest(request, response) {
       // liefert ein Ergebnis; ein Telemetriefehler wird im Abschlussstatus ausgewiesen.
       const lageErfolg = results.filter(r => r.available === true).length;
       const lageFehler = results.filter(r => !r.available
-        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id", "no-current-sources", "no-vorgaenge"].includes(r.reason)).length;
+        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id", "no-current-sources", "no-vorgaenge", "parlamentarischer-kontext"].includes(r.reason)).length;
       // Ein gespeicherter Text kann bei offenem/unbekanntem Quellenstand
       // verfuegbar sein. Der ausdrueckliche Einzelfehler gilt auch im Abschluss.
       const lageVollstaendig = summary.ok !== false && !summary.fairnessGestoert
@@ -3647,7 +3647,9 @@ function isCompactResponse(url) {
 
 function prepareBriefingResponse(briefing, { previewMode = false, compact = false, frischeKontext = null } = {}) {
   const { amtlicheQuellenbelege, ...ausgabe } = briefing || {};
-  const decorated = decorateBriefingFreshness(amtlicheQuellenbelege ? ausgabe : briefing, frischeKontext);
+  const stand = amtlicheQuellenbelege ? ausgabe : briefing;
+  const sachstand = require("./lib/helmut/briefing-sachbelege").briefingsAusgabe(stand, frischeKontext?.jetzt || new Date());
+  const decorated = decorateBriefingFreshness(sachstand, frischeKontext);
   const payload = compact ? compactBriefingPayload(decorated) : decorated;
   return withPreviewMode(payload, previewMode);
 }
@@ -3739,6 +3741,11 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
         auswahl: aktuellTag ? "aktuell" : "historisch", profilHash: row.payload.profilHash,
         vorgaengerId: row.payload.profilkontextUebergang?.vorgaengerId || null,
         pruefung: row.payload.pruefung } };
+    if (row.payload.lage && (!gespeicherteAusgabe.lageBriefing || gespeicherteAusgabe.lageBriefing.pendingNarrative)) {
+      const paket = gespeicherteAusgabe.paketStatus;
+      gespeicherteAusgabe.paketStatus = { ...paket, zustand: "teilweise", vollstaendig: false,
+        fehler: [...new Set([...(paket?.fehler || []), "lage-text-fehlt"])] };
+    }
     const stand = gespeicherteAusgabe.currentHelmutState;
     if (stand?.tagesAnlass?.beleg?.terminOriginal || stand?.items?.some(item => item.tagesAnlass?.beleg?.terminOriginal)) {
       const geprueft = await require("./lib/helmut/tagespaket-auslieferung").pruefeArbeitsauftraege(stand,
@@ -3953,15 +3960,16 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // UND (Review-Fix) die Erwaehnungs-Quellen nachladen: mit hartem
   // sourcesByVorgang:{} verschwanden belegte Eigenerwaehnungen ohne
   // best_source_url auf genau diesen Leerpfaden weiterhin still.
-  const emptyKeepMentions = async (reason, kandidaten = understood) => {
-    let mentionSources = korrekturDaten ? korrekturDaten.sourcesByVorgang
-      : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(kandidaten, opts) : {};
-    if (!korrekturDaten) await loadMentionSourcesInto(profile, kandidaten, mentionSources);
+  const emptyKeepMentions = async (reason, kandidaten = understood, geladeneQuellen = null) => {
+    let mentionSources = geladeneQuellen || (korrekturDaten ? korrekturDaten.sourcesByVorgang
+      : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(kandidaten, opts) : {});
+    if (!korrekturDaten && !geladeneQuellen) await loadMentionSourcesInto(profile, kandidaten, mentionSources);
     mentionSources = quellenTagesbetrieb.quellenstandBis(mentionSources, opts.quellenBis);
     return ausgabe(briefingContract.toBriefingContractV3({
       profile, decisions: [], kosById: {}, sourcesByVorgang: mentionSources, reason, briefingType,
       knowledgeObjects: kandidaten.filter(ko => require("./lib/helmut/briefing-quellenqualitaet").quellengebunden(ko, mentionSources[ko.vorgang_id] || []))
-        .map(ko => require("./lib/helmut/briefing-quellenqualitaet").mitBelegtenHandlungsfristen(ko, mentionSources[ko.vorgang_id] || [], now)), now, frischeFenster, versorgung
+        .map(ko => require("./lib/helmut/briefing-quellenqualitaet").mitBelegtenHandlungsfristen(ko, mentionSources[ko.vorgang_id] || [], now)), now, frischeFenster, versorgung,
+      originalbelege: !opts.aussagenEingabe
     }), mentionSources);
   };
 
@@ -3975,7 +3983,9 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
     : decisionsEngine.decideForUser(profile, understood, { userId, limit: 50 });
   const orientierungsKos = korrekturDaten?.priorisierung ? []
     : require("./lib/helmut/briefing-orientierung").vorwahl(understood, profile);
-  if (!decisions.length && !orientierungsKos.length) return emptyKeepMentions("keine-treffer");
+  const kontextKos = korrekturDaten ? [] : require("./lib/helmut/briefing-parlamentarischer-kontext")
+    .vorwahl(understood, profile, new Set(decisions.map(d => d.vorgang_id)));
+  if (!decisions.length && !orientierungsKos.length && !kontextKos.length) return emptyKeepMentions("keine-treffer");
   // Fresh-aware Kandidaten-Vervollstaendigung (on-read, 0 KI, deterministisch):
   // Der Top-Relevanz-Cut oben (limit 50, Ranking nach PROFIL-AEHNLICHKEIT) kann einen
   // FRISCHEN, hoch relevanten Vorgang von heute abschneiden — er liegt dann nicht wegen
@@ -4002,12 +4012,13 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   const kosById = {};
   for (const ko of understood) if (ko && ko.id) kosById[ko.id] = ko;
   const selected = provisionalCandidateDecisions.map((d) => kosById[d.knowledge_object_id]).filter(Boolean);
+  const selectedIds = new Set(selected.map(ko => ko.vorgang_id));
   // Die interne Inhaltsabnahme muss auch begruendete Auslassungen ausserhalb
-  // der automatischen Vorauswahl beurteilen koennen. Nur bereits eingelesene,
-  // verarbeitete KOs; keine neuen Kandidaten im normalen Appabruf.
+  // der automatischen Vorauswahl beurteilen koennen. Im normalen Abruf werden
+  // nur die vorhandene Vorauswahl und bis zu sechs Radar-Kontextkandidaten gelesen.
   let sourcesByVorgang = korrekturDaten ? korrekturDaten.sourcesByVorgang
     : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(understood, opts)
-      : await loadSourcesByVorgang(selected);
+      : await loadSourcesByVorgang(selected.concat(kontextKos.filter(ko => !selectedIds.has(ko.vorgang_id))));
   // Radar-Erwähnungen belegen (Audit-Folgebranch): "Über dich" zeigt eine
   // Eigenerwähnung nur mit echter Quellen-URL. Quellen wurden aber bisher NUR für
   // die Top-50-Decisions geladen; eine Erwähnung außerhalb davon fiel auf
@@ -4064,8 +4075,10 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   const themenreineKos = understood.filter(ko => Q.quellengebunden(ko, sourcesByVorgang[ko.vorgang_id] || []))
     .map(ko => Q.mitBelegtenHandlungsfristen(ko, sourcesByVorgang[ko.vorgang_id] || [], now));
   for (const ko of themenreineKos) kosById[ko.id] = ko;
-  if (!safeDecisions.length) return emptyKeepMentions("keine-treffer", themenreineKos);
-  const briefing = briefingContract.toBriefingContractV3({ profile, decisions: safeDecisions, kosById, sourcesByVorgang, now, briefingType, knowledgeObjects: themenreineKos, frischeFenster, versorgung });
+  if (!safeDecisions.length) return emptyKeepMentions("keine-treffer", themenreineKos,
+    kontextKos.length ? sourcesByVorgang : null);
+  const briefing = briefingContract.toBriefingContractV3({ profile, decisions: safeDecisions, kosById, sourcesByVorgang, now, briefingType, knowledgeObjects: themenreineKos, frischeFenster, versorgung,
+    originalbelege: !opts.aussagenEingabe });
   // Read-only Auswahl-Diagnose (nur bei ?debugPrimary=1 -> opts.debug). Aus dem ECHTEN
   // Read-Pfad, additiv, ohne die normale Antwort zu veraendern. Fehlerrobust (nie Crash).
   if (opts && opts.debug) {

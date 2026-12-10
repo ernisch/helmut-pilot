@@ -320,6 +320,18 @@ async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
   const bericht = lies(path.join(laufDir, "bericht.json"));
   const azureBeleg = vermittlung?.bericht(freigabe);
   if (azureBeleg && (azureBeleg.unbekannt || !["artikel", "lage", "quellenpruefung"].every(art => azureBeleg.art.includes(art)))) code ||= 1;
+  if (azureBeleg) {
+    const datei = path.join(laufDir, "bericht.lage-ausgabehash");
+    const ausgabeHash = fs.existsSync(datei) ? fs.readFileSync(datei, "utf8") : "";
+    const { entwurf, review } = azureBeleg.lageNachweis;
+    const identisch = Boolean(ausgabeHash && ausgabeHash === entwurf && entwurf === review);
+    azureBeleg.lageNachweis = { entwurf, review, ausgabe: ausgabeHash || null, identisch };
+    if (!identisch) code ||= 1;
+    if (bericht) bericht.pruefungen.push({ name: "Azure-Lage vom Entwurf über die Prüfung bis zur Kundenausgabe",
+      status: identisch ? "geprueft" : "fehlgeschlagen", art: "produktionscode",
+      beleg: identisch ? "Identischer Absatz- und Quellenhash in Entwurf, Prüfauftrag und Kundenausgabe."
+        : "Kein identischer Absatz- und Quellenhash über alle drei Stufen." });
+  }
   const d = diagnose({ bericht, konsole: fs.readFileSync(path.join(laufDir, "konsole.log"), "utf8"), exitCode: code,
     stoerungen: lies(path.join(laufDir, "bericht.stoerungen.json")), echtMs: Math.round(performance.now() - startMs),
     ki: azureBeleg || { ...(lies(path.join(laufDir, "ki-protokoll.json")) || { modus: "simuliert", anfragen: 0, injiziert: {} }),

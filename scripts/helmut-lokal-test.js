@@ -224,6 +224,22 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   for (const b of [a, l]) assert.equal((await knapp(b)).status, 200);
   assert.equal((await knapp(q)).status, 429);
   console.log("PASS Produktionsmodell-Anfragen bleiben bytegleich, die Vollreserve greift vor dem Versand");
+  const kleinJournal = [];
+  const klein = anfragen({ ...f, budgetMicroUsd: 100000, maxAufrufe: 6 }, z => kleinJournal.push(z),
+    async () => ({ status: 200, body: antwort }), () => jetztFreigabe);
+  for (const request of [a, l, q]) assert.equal((await klein(request)).status, 200);
+  assert(kleinJournal.filter(z => z.phase === "reserviert").every(z => z.maximal <= 100000 && z.maxEingabeTokens < 400000));
+  const sprengt = anfragen({ ...f, budgetMicroUsd: 100000 }, () => {},
+    async () => ({ status: 200, body: volleAntwort }), () => jetztFreigabe);
+  assert.equal((await sprengt(a)).status, 502);
+  assert.equal((await sprengt(l)).status, 403);
+  const zuGross = Buffer.from(JSON.stringify({ ...JSON.parse(a), input: "x".repeat(80000) }));
+  assert.equal((await klein(zuGross)).status, 429);
+  const { lageAbsatzHash } = require("./lokal-umgebung/azure-vermittlung");
+  const absatz = { text: "Ein  belegter Antrag.", quelle_id: "q-1" };
+  assert.equal(lageAbsatzHash([absatz]), lageAbsatzHash([{ ...absatz, text: "Ein belegter Antrag." }]));
+  assert.notEqual(lageAbsatzHash([absatz]), lageAbsatzHash([{ ...absatz, quelle_id: "q-2" }]));
+  console.log("PASS Das kleine Testbudget beschränkt die Anfragen und bindet Lageabsätze an ihre Quelle");
   for (const [body, grund] of [
     ["{", "azure-lokal-antwort-json-ungueltig"],
     [JSON.stringify({ ...modellantwort, status: "in_progress", id: "resp_test123" }), "azure-lokal-modellstatus-unbestaetigt"],

@@ -8,6 +8,9 @@ const Q = require("../lib/helmut/lage-quellenbeleg");
 const storage = require("../lib/helmut/storage");
 const now = new Date("2026-09-13T07:18:08Z");
 const sha256 = value => crypto.createHash("sha256").update(value).digest("hex");
+const quellenspalten = "knowledge_object_id,raw_source_version_id,raw_source_version_sha256,"
+  + "raw_documents!inner(id,title,url,canonical_url,published_at,";
+const zeitstempelProjektion = quellenspalten + "source_id,document_type,retrieved_at,dip_quellfelder:raw->helmutDipQuellfelder)";
 const profile = { id: "mandat-fixture", committees: ["Arbeit und Soziales"], focusTopics: ["Pflege"] };
 const ko = id => ({ id, vorgang_id: "vg-" + id, status: "neu", understanding_status: "complete",
   headline: "Neue Beratung zur Pflege", was_ist_passiert: "Neue Beratung zur Pflege",
@@ -176,16 +179,29 @@ function brandenburgStandQuelle(tag, nummer) {
     await assert.rejects(() => L.loadRankedVorgaenge(s, null, profile, profile.id, { quellenzeit: now }), e => e.storeError === true);
   });
   await test("Metadaten werden gebuendelt, aktuell und in vollstaendigen Seiten gelesen", async () => {
-    const requests = [], rows = Array.from({length:1000},(_,i)=>({knowledge_object_id:"eins",raw_documents:{id:"doc-"+i}}));
+    const requests = [];
+    const gebunden = {
+      knowledge_object_id: "eins",
+      raw_source_version_id: `main-rohstand-${sha256("dokument")}-${sha256("stand")}`,
+      raw_source_version_sha256: sha256("archiv"),
+      raw_documents: { id: `rd-${sha256("dokument")}` }
+    };
+    const rows = [gebunden, ...Array.from({ length: 999 }, (_, i) => ({
+      knowledge_object_id: "eins", raw_documents: { id: "doc-" + i }
+    }))];
     const result = await storage.listAktuelleLageQuellen(["eins", "eins"], now, {
       ready:()=>true, request:async endpoint=>{ requests.push(endpoint); return requests.length===1 ? rows : []; }
     });
-    // Ein Lesestapel nutzt jetzt vier begrenzte Pfade: den unveraenderten Zeitstempelpfad
+    // Ein Lesestapel nutzt vier begrenzte Pfade: den Zeitstempelpfad
     // (hier zwei Seiten) sowie je einen ebenso begrenzten Artikelstandspfad fuer
     // Bundestag, Berlin und Brandenburg (je eigener Namespace).
     assert.equal(result.length,1000); assert.equal(requests.length,5);
+    assert.deepEqual(result[0].raw_documents.helmutQuellenfassung, {
+      id: gebunden.raw_source_version_id, sha256: gebunden.raw_source_version_sha256
+    });
+    assert.deepEqual(result[1].raw_documents, rows[1].raw_documents);
     const p = new URL("https://example.org"+requests[0]).searchParams;
-    assert.equal(p.get("select"),"knowledge_object_id,raw_documents!inner(id,title,url,canonical_url,published_at)");
+    assert.equal(p.get("select"), zeitstempelProjektion);
     assert.equal(p.get("knowledge_object_id"),'in.("eins")');
     assert.deepEqual(p.getAll("raw_documents.published_at"),["gte.2026-08-30T07:18:08.000Z","lte.2026-09-13T07:18:08.000Z"]);
     assert.equal(p.get("order"),"knowledge_object_id.asc,raw_document_id.asc");
@@ -193,17 +209,18 @@ function brandenburgStandQuelle(tag, nummer) {
     // Zweiter, ebenso begrenzter Lesepfad: ausschliesslich Artikelstaende
     // (published_at absichtlich NULL) mit gezielter Projektion.
     const s = new URL("https://example.org"+requests[1]).searchParams;
-    assert.equal(s.get("select"),"knowledge_object_id,raw_documents!inner(id,title,url,canonical_url,published_at,summary,"
-      + "bundestag_artikelstand:raw->helmutBundestagArtikelstand,bundestag_abgerufen_at:retrieved_at)");
+    assert.equal(s.get("select"), quellenspalten + "summary,bundestag_artikelstand:raw->helmutBundestagArtikelstand,"
+      + "bundestag_abgerufen_at:retrieved_at)");
     assert.equal(s.get("knowledge_object_id"),'in.("eins")');
     assert.deepEqual(s.getAll("raw_documents.published_at"),["is.null"]);
+    assert.equal(s.get("raw_documents.raw->helmutBundestagArtikelstand"), "not.is.null");
     assert.equal(s.get("order"),"knowledge_object_id.asc,raw_document_id.asc");
     assert.equal(s.get("offset"),"0");
     // Dritter, ebenso begrenzter Lesepfad: ausschliesslich Berliner Artikelstaende
     // (published_at absichtlich NULL) mit eigener, geschlossener Projektion.
     const b = new URL("https://example.org"+requests[2]).searchParams;
-    assert.equal(b.get("select"),"knowledge_object_id,raw_documents!inner(id,title,url,canonical_url,published_at,summary,"
-      + "berlin_artikelstand:raw->helmutBerlinArtikelstand,berlin_abgerufen_at:retrieved_at)");
+    assert.equal(b.get("select"), quellenspalten + "summary,berlin_artikelstand:raw->helmutBerlinArtikelstand,"
+      + "berlin_abgerufen_at:retrieved_at)");
     assert.equal(b.get("knowledge_object_id"),'in.("eins")');
     assert.deepEqual(b.getAll("raw_documents.published_at"),["is.null"]);
     assert.equal(b.get("raw_documents.raw->helmutBerlinArtikelstand"),"not.is.null");
@@ -212,8 +229,8 @@ function brandenburgStandQuelle(tag, nummer) {
     // Vierter, ebenso begrenzter Lesepfad: ausschliesslich Brandenburger
     // Landtags-Presseartikelstaende (published_at NULL) mit eigener, geschlossener Projektion.
     const bb = new URL("https://example.org"+requests[3]).searchParams;
-    assert.equal(bb.get("select"),"knowledge_object_id,raw_documents!inner(id,title,url,canonical_url,published_at,summary,"
-      + "brandenburg_artikelstand:raw->helmutBrandenburgLandtagPresseArtikelstand,brandenburg_abgerufen_at:retrieved_at)");
+    assert.equal(bb.get("select"), quellenspalten
+      + "summary,brandenburg_artikelstand:raw->helmutBrandenburgLandtagPresseArtikelstand,brandenburg_abgerufen_at:retrieved_at)");
     assert.equal(bb.get("knowledge_object_id"),'in.("eins")');
     assert.deepEqual(bb.getAll("raw_documents.published_at"),["is.null"]);
     assert.equal(bb.get("raw_documents.raw->helmutBrandenburgLandtagPresseArtikelstand"),"not.is.null");
@@ -434,9 +451,9 @@ function brandenburgStandQuelle(tag, nummer) {
       assert.equal(standAnfrage.get("select").includes("summary"), true);
       assert.equal(standAnfrage.get("select").includes("raw->helmutBundestagArtikelstand"), true);
       assert.deepEqual(standAnfrage.getAll("raw_documents.published_at"), ["is.null"]);
-      // Der gewoehnliche Zeitstempelpfad bleibt unveraendert und ohne Stand-Alias.
+      // Der gewoehnliche Zeitstempelpfad projiziert keinen Artikelstand.
       const zeitAnfrage = anfragen.find(p => p.getAll("raw_documents.published_at").length === 2);
-      assert.equal(zeitAnfrage.get("select"), "knowledge_object_id,raw_documents!inner(id,title,url,canonical_url,published_at)");
+      assert.equal(zeitAnfrage.get("select"), zeitstempelProjektion);
       // Kein Ersatzdatum aus retrieved_at/created_at: undatierte gewoehnliche
       // Quelle wird verworfen, auch wenn der Server sie faelschlich liefert.
       const undatiert = { ko: "ko-stand", doc: { id: "rd-ohne-stand", title: "Synthetische undatierte Quelle",

@@ -84,6 +84,17 @@ function ablehnung(status, grund) {
   return { status, body: Buffer.from(JSON.stringify({ error: { code: grund } })) };
 }
 
+function lageAbsatzHash(absätze) {
+  if (!Array.isArray(absätze) || !absätze.length || absätze.some(p =>
+    typeof p.text !== "string" || !p.text.trim() || typeof p.quelle_id !== "string" || !p.quelle_id)) return null;
+  return require("crypto").createHash("sha256").update(JSON.stringify(absätze.map(p =>
+    [p.quelle_id, p.text.replace(/\s+/gu, " ").trim()]))).digest("hex");
+}
+
+function jsonOderNull(text) {
+  try { return JSON.parse(text); } catch { return null; }
+}
+
 function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
   let anfragen = 0, reserve = 0, offen = false;
   return async (bytes, signal) => {
@@ -91,7 +102,14 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
     if (!fach) return ablehnung(400, "azure-lokal-anfrage-gesperrt");
     if (jetzt() >= freigabe.bis || signal?.aborted || offen)
       return ablehnung(403, "azure-lokal-lauf-gesperrt");
-    const maximal = kosten(400000, fach.ausgabe);
+    const vollreserve = kosten(400000, fach.ausgabe);
+    // Kleine einmalige Freigaben sind auf kurze, strukturierte Wire-Pakete
+    // beschränkt. Reserve: zweimal die vollständigen UTF-8-Bytes plus 8192
+    // Tokens Protokollpuffer. Die Produktionsbuchung bleibt vollständig separat.
+    const drahtBytes = azureDrahtpaket(bytes, freigabe).length;
+    const maxEingabe = freigabe.budgetMicroUsd < vollreserve && drahtBytes <= 65536
+      ? 2 * drahtBytes + 8192 : 400000;
+    const maximal = kosten(maxEingabe, fach.ausgabe);
     if (anfragen >= freigabe.maxAufrufe || reserve + maximal > freigabe.budgetMicroUsd) {
       buchen({ phase: "abgewiesen", grund: "testbudget" });
       return ablehnung(429, "azure-lokal-testbudget-ausgeschoepft");
@@ -101,7 +119,11 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
     reserve += maximal;
     // Vor I/O dauerhaft verbuchen. Bei unbekanntem Ausgang bleibt die
     // Vollreserve gebunden.
-    buchen({ phase: "reserviert", nr, art: fach.art, maximal, maxAusgabeTokens: fach.ausgabe, anfrageBytes: bytes.length });
+    const reviewZeile = fach.art === "quellenpruefung"
+      && JSON.parse(bytes).input.split("\n").find(z => z.startsWith("ABSAETZE: "));
+    const reviewAbsatzHash = reviewZeile && lageAbsatzHash(jsonOderNull(reviewZeile.slice("ABSAETZE: ".length)));
+    buchen({ phase: "reserviert", nr, art: fach.art, maximal, maxAusgabeTokens: fach.ausgabe, anfrageBytes: bytes.length,
+      maxEingabeTokens: maxEingabe, ...(reviewAbsatzHash ? { reviewAbsatzHash } : {}) });
     if (jetzt() >= freigabe.bis || signal?.aborted) {
       buchen({ phase: "nicht-gesendet", nr });
       offen = false;
@@ -131,14 +153,18 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
       if ((!istDeploymentname && antwort.model !== freigabe.replyModel) || modellversion !== freigabe.replyModel)
         throw Error("azure-lokal-modellversion-abweichend");
       const usage = antwort.usage;
-      if (!usage || usage.output_tokens > fach.ausgabe
+      if (!usage || usage.output_tokens > fach.ausgabe || usage.input_tokens > maxEingabe
         || (usage.total_tokens !== undefined && usage.total_tokens !== usage.input_tokens + usage.output_tokens))
         throw Error("azure-lokal-verbrauch-unbestaetigt");
       let microUsd;
       try { microUsd = kosten(usage.input_tokens, usage.output_tokens); }
       catch { throw Error("azure-lokal-verbrauch-unbestaetigt"); }
       const begrenzung = antwort.incomplete_details?.reason;
+      const entwurfText = fach.art === "lage" && antwort.output?.flatMap(o => o.content || [])
+        .find(o => o.type === "output_text")?.text;
+      const entwurfAbsatzHash = entwurfText && lageAbsatzHash(jsonOderNull(entwurfText)?.paragraphs);
       buchen({ phase: "bestaetigt", nr, microUsd, ...antwortbeleg,
+        ...(entwurfAbsatzHash ? { entwurfAbsatzHash } : {}),
         ...(["max_output_tokens", "content_filter"].includes(begrenzung) ? { begrenzung } : {}) });
       reserve += microUsd - maximal;
       offen = false;
@@ -266,10 +292,13 @@ function bericht(freigabe) {
   const antwortbelege = zeilen.filter(z => z.phase === "bestaetigt" || z.phase === "unklar")
     .map(({ nr, status, providercode, modellstatus, begrenzung, antwortheader, antwortId, grund }) =>
       ({ nr, status, providercode, modellstatus, begrenzung, antwortheader, antwortId, grund }));
+  const entwurf = fertig.find(z => z.entwurfAbsatzHash);
+  const review = reserviert.find(z => z.reviewAbsatzHash && z.nr > (entwurf?.nr ?? Infinity) && bestaetigteNr.has(z.nr));
   return { modus: "azure", anfragen: reserviert.length, bestaetigt: fertig.length,
     unbekannt: reserviert.length - fertig.length - nichtGesendet, nichtGesendet,
     art: reserviert.filter(z => bestaetigteNr.has(z.nr)).map(z => z.art), budgetMicroUsd: freigabe.budgetMicroUsd,
     providerFehler, antwortbelege,
+    lageNachweis: { entwurf: entwurf?.entwurfAbsatzHash || null, review: review?.reviewAbsatzHash || null },
     budgetstopp: zeilen.some(z => z.phase === "abgewiesen" && z.grund === "testbudget"),
     gebundenMicroUsd: bestaetigtMicroUsd + reserviert.filter(z => !bestaetigteNr.has(z.nr)).reduce((n, z) => n + z.maximal, 0),
     bestaetigtMicroUsd };
@@ -293,4 +322,4 @@ if (require.main === module && process.send) {
   });
 }
 
-module.exports = { starteAzure, anfragen, fachanfrage, bericht, liesAzureAntwort, azureDrahtpaket };
+module.exports = { starteAzure, anfragen, fachanfrage, bericht, liesAzureAntwort, azureDrahtpaket, lageAbsatzHash };

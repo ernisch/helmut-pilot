@@ -264,18 +264,18 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       const originalTitle = "Gewerkschaften legen einen Vorschlag für mehr Tarifbindung vor";
       const rows = P.mitQuellenbezug([ko], profile, { [ko.vorgang_id]: [doc(ko, "", originalTitle)] });
       A.equal(rows.length, 1);
-      A(rows[0].relevanz_erklaerung.satz.includes("Für Ihre Arbeit im Ausschuss für Arbeit und Soziales"));
-      A(rows[0].relevanz_erklaerung.satz.includes(originalTitle));
+      A.match(rows[0].relevanz_erklaerung.satz, /Sachstand zur Tarifbindung.*Ausschusses für Arbeit und Soziales/u);
+      A(!rows[0].relevanz_erklaerung.satz.includes(originalTitle));
       A(!rows[0].relevanz_erklaerung.satz.includes("konkrete Fachaufgabe"));
       const proof = P.bewerte({ headline: originalTitle }, profile).belege;
       const before = JSON.stringify(profile);
       A.deepEqual(P.ausBelegen(proof, profile).erklaerung, rows[0].relevanz_erklaerung);
       const firstPerson = "Wir fordern eine staerkere Tarifbindung";
       const quoted = P.mitQuellenbezug([ko], profile, { [ko.vorgang_id]: [doc(ko, "", firstPerson)] });
-      A(quoted[0].relevanz_erklaerung.satz.includes(`Die Quelle berichtet: „${firstPerson}“`));
-      A(!quoted[0].relevanz_erklaerung.satz.includes(`relevant: ${firstPerson}`), "Keine zugeschriebene politische Position des Mandats");
+      A(quoted[0].relevanz_erklaerung.satz.includes("Sachstand zur Tarifbindung"));
+      A(!quoted[0].relevanz_erklaerung.satz.includes(firstPerson), "Keine zugeschriebene politische Position des Mandats");
       const excerptOnly = P.bewerte({ headline: "Eine aktuelle Meldung", was_ist_passiert: "Gewerkschaften nennen EXKLUSIVER-AUSZUG-MARKER." }, profile);
-      A(excerptOnly.passt); A(excerptOnly.erklaerung.satz.includes("Die Quelle nennt gewerkschaften"));
+      A(excerptOnly.passt); A(excerptOnly.erklaerung.satz.includes("Ausschusses für Arbeit und Soziales"));
       A(!JSON.stringify(excerptOnly.erklaerung).includes("EXKLUSIVER-AUSZUG-MARKER"), "Keine neue Auszugskopie ohne artikelbezogene Attribution");
       const noHeadline = P.bewerte({ was_ist_passiert: "Gewerkschaften nennen EXKLUSIVER-AUSZUG-MARKER." }, profile);
       A(!JSON.stringify(noHeadline.erklaerung).includes("EXKLUSIVER-AUSZUG-MARKER"), "Fehlende Headline macht den Auszug nicht zum Titel");
@@ -380,8 +380,27 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       const ko = F.ko("doppelbezug", "Tariftreuegesetz und digitale Verwaltung");
       const rows = P.mitQuellenbezug([ko], F.profile, { [ko.vorgang_id]: [doc(ko, "", "Digitale Verwaltung modernisieren")] });
       A.equal(rows.length, 1);
-      A(rows[0].relevanz_erklaerung.satz.includes("Stellvertretung"));
-      A(!rows[0].relevanz_erklaerung.satz.includes("Hauptzuständigkeit"));
+      const { satz, belege } = rows[0].relevanz_erklaerung;
+      A.match(satz, /berührt das Fachgebiet des Ausschusses/u);
+      A(belege.some(b => b.art === "stellvertretung"));
+      A(!belege.some(b => b.art === "haupt"));
+      A.doesNotMatch(satz, /Stellvertretung|Mitglied|hat.*beraten/u);
+    });
+    await test("Ein fremder Landesvorgang belegt Fachnähe, aber keine Zuständigkeit der Stellvertretung", async () => {
+      const profile = { id: "lokal-brandenburg-stellvertretung", parliamentType: "Landtag", state: "Brandenburg",
+        deputyCommittees: ["Ausschuss für Inneres und Kommunales"] };
+      const titel = "Berliner Abgeordnetenhaus berät über den Einsatz der Polizei bei Pyrotechnik";
+      const text = "Im Land Berlin berät der Ausschuss für Inneres, Sicherheit und Ordnung über einen verstärkten Polizeieinsatz. Es geht um die Regeln für Pyrotechnik.";
+      const ko = F.ko("berlin-polizei-pyrotechnik", titel, { was_ist_passiert: text, decision_level: "land",
+        affected_geographies: ["geo-land-berlin"] });
+      const quelle = { ...doc(ko), title: titel, summary: text, link_type: "direct", source_type: "media",
+        source_name: "Deutschlandfunk", url: "https://www.deutschlandfunk.de/synthetische-berlinmeldung-100.html" };
+      setup(profile, [ko], { docs: { [ko.vorgang_id]: [quelle] } });
+      const { vorgaenge } = await L.buildLageBriefing(profile, { cacheOnly: true });
+      const bezug = vorgaenge.find(karte => karte.vorgangId === ko.vorgang_id)?.relevanz;
+      A(bezug?.belege.some(beleg => beleg.art === "stellvertretung"));
+      A.match(bezug.satz, /berührt das Fachgebiet des Ausschusses für Inneres und Kommunales/u);
+      A.doesNotMatch(bezug.satz, /Aufgabenbereich|Stellvertretung|Mitgliedschaft/u);
     });
     await test("Gleiche Vorgangsmenge verwendet Cache nur beim selben fachlichen Profilstand", async () => {
       const pool = [F.positive[0]], docs = setup(F.profile, pool);

@@ -109,6 +109,17 @@ async function main() {
       assert.equal(Q.quellenangaben(d).ereignisdatum, null);
     }
   });
+  test("Ein Präfix aus DIP-Urheber und Ressort bleibt außerhalb des belegten Lageauszugs", () => {
+    const auszug = "Der Bundestag wolle beschliessen: Die Bundesregierung wird aufgefordert, einen Bericht vorzulegen.";
+    const d = { ...row, summary: `${row.summary} — ${auszug}` };
+    const vorgaenge = L.baueEingabe(kos, { "vg-dip": [d] }, now);
+    const [beleg] = vorgaenge[0].quellenbelege;
+    assert.equal(beleg.auszug, auszug);
+    assert.deepEqual(beleg.dokumentangaben, expected);
+    const prompt = require("../lib/helmut/ai").buildLageBriefingPrompt(vorgaenge, {}, { briefingDatum: now.toISOString() });
+    assert.match(prompt, /ist die Regierung die Adressatin/u);
+    assert(prompt.includes(`"auszug":${JSON.stringify(auszug)}`));
+  });
   test("Getrennte Rollenflags bleiben true, false oder unbekannt; keine Rollenableitung aus Namen", () => {
     const n = DIP.normalizeDrucksache({ ...original,
       urheber:[{ titel:"Fraktion Beispiel",bezeichnung:"BEI",einbringer:false,rolle:"U" }],
