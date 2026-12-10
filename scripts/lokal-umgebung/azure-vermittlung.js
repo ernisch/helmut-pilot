@@ -62,8 +62,8 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
     offen = true;
     const nr = ++anfragen;
     reserve += maximal;
-    // Vor I/O dauerhaft verbuchen. Die Vollreserve wird innerhalb dieser
-    // Einmalfreigabe auch bei bestätigtem Abschluss nicht erneut ausgegeben.
+    // Vor I/O dauerhaft verbuchen. Bei unbekanntem Ausgang bleibt die
+    // Vollreserve gebunden.
     buchen({ phase: "reserviert", nr, art: fach.art, maximal });
     if (jetzt() >= freigabe.bis || signal?.aborted) {
       buchen({ phase: "nicht-gesendet", nr });
@@ -77,9 +77,12 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
         return ablehnung(r.status >= 400 && r.status <= 599 ? r.status : 502, "azure-lokal-providerstatus");
       }
       const usage = JSON.parse(r.body)?.usage;
-      if (!usage || usage.output_tokens > fach.ausgabe) throw Error("azure-lokal-verbrauch-unbestaetigt");
+      if (!usage || usage.output_tokens > fach.ausgabe
+        || (usage.total_tokens !== undefined && usage.total_tokens !== usage.input_tokens + usage.output_tokens))
+        throw Error("azure-lokal-verbrauch-unbestaetigt");
       const microUsd = kosten(usage.input_tokens, usage.output_tokens);
       buchen({ phase: "bestaetigt", nr, microUsd });
+      reserve += microUsd - maximal;
       offen = false;
       return r;
     } catch {
@@ -99,6 +102,12 @@ function schluessel(endpoint) {
   throw Error("azure-lokal-testschluessel-fehlt");
 }
 
+async function liesAzureAntwort(res) {
+  const body = await liesBytes(res);
+  if (!res.complete) throw Error("azure-lokal-antwort-unvollstaendig");
+  return { status: res.statusCode, body };
+}
+
 function azureSenden(endpoint, key, bis) {
   const url = baueResponsesUrl(endpoint);
   return async (bytes, signal) => {
@@ -107,14 +116,8 @@ function azureSenden(endpoint, key, bis) {
     const frist = AbortSignal.timeout(Math.min(kiProviderTimeoutMs(), rest));
     return new Promise((resolve, reject) => {
       const r = https.request(url, { method: "POST", agent: false, signal: AbortSignal.any([signal, frist]),
-        headers: { "content-type": "application/json", "content-length": bytes.length, "api-key": key } }, async res => {
-        if (res.statusCode !== 200) {
-          res.destroy();
-          resolve({ status: res.statusCode });
-          return;
-        }
-        try { resolve({ status: 200, body: await liesBytes(res) }); } catch (error) { reject(error); }
-      });
+        headers: { "content-type": "application/json", "content-length": bytes.length, "api-key": key } },
+      res => liesAzureAntwort(res).then(resolve, reject));
       r.on("error", reject);
       r.end(bytes);
     });
@@ -189,11 +192,13 @@ function bericht(freigabe) {
   const reserviert = zeilen.filter(z => z.phase === "reserviert"), fertig = zeilen.filter(z => z.phase === "bestaetigt");
   const nichtGesendet = zeilen.filter(z => z.phase === "nicht-gesendet").length;
   const bestaetigteNr = new Set(fertig.map(z => z.nr));
+  const bestaetigtMicroUsd = fertig.reduce((n, z) => n + z.microUsd, 0);
   return { modus: "azure", anfragen: reserviert.length, bestaetigt: fertig.length,
     unbekannt: reserviert.length - fertig.length - nichtGesendet, nichtGesendet,
     art: reserviert.filter(z => bestaetigteNr.has(z.nr)).map(z => z.art), budgetMicroUsd: freigabe.budgetMicroUsd,
     budgetstopp: zeilen.some(z => z.phase === "abgewiesen" && z.grund === "testbudget"),
-    reserviertMicroUsd: reserviert.reduce((n, z) => n + z.maximal, 0), bestaetigtMicroUsd: fertig.reduce((n, z) => n + z.microUsd, 0) };
+    gebundenMicroUsd: bestaetigtMicroUsd + reserviert.filter(z => !bestaetigteNr.has(z.nr)).reduce((n, z) => n + z.maximal, 0),
+    bestaetigtMicroUsd };
 }
 
 if (require.main === module && process.send) {
@@ -214,4 +219,4 @@ if (require.main === module && process.send) {
   });
 }
 
-module.exports = { starteAzure, anfragen, fachanfrage, bericht, MAX_BYTES, WEG };
+module.exports = { starteAzure, anfragen, fachanfrage, bericht, liesAzureAntwort };

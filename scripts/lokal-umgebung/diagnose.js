@@ -68,7 +68,7 @@ function alsText(d, { variante, laufDir } = {}) {
       : `- Modus: simuliert (0 USD) · Modellaufrufe: ${d.ki.anfragen}`,
       ...(d.ki.modus === "azure" ? [
         `- Bestätigte Antworten: ${d.ki.bestaetigt} · ungeklärt: ${d.ki.unbekannt} · ungesendet: ${d.ki.nichtGesendet} · Phasen: ${d.ki.art.join(", ") || "keine"}`,
-        `- Testbudget: ${d.ki.budgetMicroUsd / 1e6} USD · Vollreserven: ${d.ki.reserviertMicroUsd / 1e6} USD · bestätigte konservative Kosten: ${d.ki.bestaetigtMicroUsd / 1e6} USD`,
+        `- Testbudget: ${d.ki.budgetMicroUsd / 1e6} USD · gebunden: ${d.ki.gebundenMicroUsd / 1e6} USD · bestätigte konservative Kosten: ${d.ki.bestaetigtMicroUsd / 1e6} USD`,
         ...(d.ki.budgetstopp ? ["- Ein weiterer Modellaufruf wurde vor dem Versand am Testbudget gestoppt."] : [])
       ] : []),
       `- Injizierte Fehler: ${inj}${d.ki.fehlerSpec ? ` (Angabe: ${d.ki.fehlerSpec})` : ""}`,

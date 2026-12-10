@@ -10,6 +10,7 @@ const { pruefeEndpunkt } = require("../../lib/helmut/azure-endpunkt");
 const PRODUKTION = Object.freeze({ konto: "helmut-resource", modell: "gpt-5-mini",
   deployment: "gpt-5-mini-eu", version: "2025-08-07", region: "swedencentral", sku: "DataZoneStandard" });
 const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const ISO_MIT_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const ACCOUNT = /^\/subscriptions\/[0-9a-f-]{36}\/resourceGroups\/[a-z0-9_.()-]+\/providers\/Microsoft\.CognitiveServices\/accounts\/([a-z0-9-]+)$/i;
 const exakt = (o, keys) => o && typeof o === "object" && !Array.isArray(o)
   && Object.keys(o).sort().join() === [...keys].sort().join();
@@ -37,7 +38,7 @@ function pruefeFreigabe(f, { commit, arbeitsbereich, jetzt = Date.now() }) {
     && f.zweck === "synthetischer-morgen" && /^[0-9a-f]{40}$/.test(f.commit) && f.commit === commit
     && f.arbeitsbereich === arbeitsbereich && path.isAbsolute(arbeitsbereich), "freigabe-ungueltig");
   const von = Date.parse(f.von), bis = Date.parse(f.bis);
-  fordere(Number.isFinite(von) && Number.isFinite(bis) && von <= jetzt && jetzt < bis
+  fordere(ISO_MIT_ZONE.test(f.von) && ISO_MIT_ZONE.test(f.bis) && Number.isFinite(von) && Number.isFinite(bis) && von <= jetzt && jetzt < bis
     && bis - von <= 2 * 60 * 60 * 1000, "freigabezeit-ungueltig");
   fordere(Number.isSafeInteger(f.maxAufrufe) && f.maxAufrufe > 0 && f.maxAufrufe <= 12
     && Number.isSafeInteger(f.budgetMicroUsd) && f.budgetMicroUsd > 0 && f.budgetMicroUsd <= 2_000_000

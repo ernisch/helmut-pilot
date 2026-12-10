@@ -14,7 +14,7 @@ const { QUELLEN } = require("./lokal-umgebung/werkzeuge");
 const { pruefeOsNetzsperre } = require("./lokal-umgebung/os-netzsperre");
 const { pruefstandEnv, VARIANTEN } = require("./helmut-lokal");
 const { pruefeFreigabe, leseFreigabe } = require("./lokal-umgebung/azure-freigabe");
-const { anfragen, fachanfrage } = require("./lokal-umgebung/azure-vermittlung");
+const { anfragen, fachanfrage, liesAzureAntwort } = require("./lokal-umgebung/azure-vermittlung");
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("PASS", name); };
@@ -76,6 +76,7 @@ t("Azure-Freigabe bindet zwei unterschiedliche Ressourcen, Modellversion, Checko
   assert.throws(() => pruefe({ ...f, test: { ...f.test, endpoint: "https://synthetisch.example.invalid" } }), /ressourcenbindung/);
   assert.throws(() => pruefe({ ...f, commit: "b".repeat(40) }), /freigabe-ungueltig/);
   assert.throws(() => pruefe({ ...f, bis: "2026-12-10T09:00:00Z" }), /freigabezeit/);
+  assert.throws(() => pruefe({ ...f, bis: "2026-12-10T10:00:00" }), /freigabezeit/);
   assert.throws(() => pruefe({ ...f, budgetMicroUsd: 2000001 }), /budget-ungueltig/);
 });
 t("Azure-Freigabe ist privat und ihr Nachweis hängt nicht am Dateinamen", () => {
@@ -165,7 +166,7 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.equal(fachanfrage(bytes({ frei: {} }), f.model), null);
   assert.equal(fachanfrage(a, "anderes-modell"), null);
   const zeilen = [], empfangen = [];
-  const sende = anfragen({ ...f, budgetMicroUsd: 636000 }, z => zeilen.push(z), async input => {
+  const sende = anfragen({ ...f, budgetMicroUsd: 500000, maxAufrufe: 3 }, z => zeilen.push(z), async input => {
     assert.equal(zeilen.at(-1).phase, "reserviert");
     empfangen.push(input);
     return { status: 200, body: antwort };
@@ -175,12 +176,20 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.deepEqual(zeilen.filter(z => z.phase === "reserviert").map(z => z.art), ["artikel", "lage", "quellenpruefung"]);
   assert.equal((await sende(q)).status, 429);
   assert.equal(empfangen.length, 3);
+  const volleAntwort = Buffer.from(JSON.stringify({ usage: { input_tokens: 400000, output_tokens: 3000, total_tokens: 403000 } }));
+  const knapp = anfragen({ ...f, budgetMicroUsd: 500000 }, () => {}, async () => ({ status: 200, body: volleAntwort }),
+    () => jetztFreigabe);
+  for (const b of [a, l]) assert.equal((await knapp(b)).status, 200);
+  assert.equal((await knapp(q)).status, 429);
   console.log("PASS Produktionsmodell-Anfragen bleiben bytegleich, die Vollreserve greift vor dem Versand");
-  let netz = 0;
-  const unklar = anfragen(f, z => zeilen.push(z), async () => { netz++; return { status: 200, body: Buffer.from("{}") }; }, () => jetztFreigabe);
-  assert.equal((await unklar(a)).status, 502);
-  assert.equal((await unklar(a)).status, 403);
-  assert.equal(netz, 1);
+  for (const body of ["{}", JSON.stringify({ usage: { input_tokens: 10, output_tokens: 20, total_tokens: 31 } })]) {
+    let netz = 0;
+    const unklar = anfragen(f, z => zeilen.push(z), async () => { netz++; return { status: 200, body: Buffer.from(body) }; },
+      () => jetztFreigabe);
+    assert.equal((await unklar(a)).status, 502);
+    assert.equal((await unklar(a)).status, 403);
+    assert.equal(netz, 1);
+  }
   assert.equal(zeilen.at(-1).phase, "unklar");
   assert.equal((await anfragen(f, () => assert.fail(), () => assert.fail(), () => f.bis)(a)).status, 403);
   const ohneBeleg = anfragen(f, () => { throw Error("das Journal ist nicht beschreibbar"); }, () => assert.fail(), () => jetztFreigabe);
@@ -190,6 +199,14 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.equal((await spaet(a)).status, 403);
   assert.equal(zeilen.at(-1).phase, "nicht-gesendet");
   console.log("PASS Unklarer Ausgang, Ablauf und fehlender Journalbeleg stoppen weitere Modellaufrufe");
+  const { Readable } = require("node:stream");
+  const provider503 = complete => Object.assign(Readable.from([Buffer.from("Test-503")]), { complete, statusCode: 503 });
+  const voll503 = anfragen(f, () => {}, () => liesAzureAntwort(provider503(true)), () => jetztFreigabe);
+  assert.equal((await voll503(a)).status, 503);
+  const abgebrochen503 = anfragen(f, () => {}, () => liesAzureAntwort(provider503(false)), () => jetztFreigabe);
+  assert.equal((await abgebrochen503(a)).status, 502);
+  assert.equal((await abgebrochen503(a)).status, 403);
+  console.log("PASS Status 503 bleibt an eine vollständige Azure-Antwort gebunden");
   const http = require("node:http"), https = require("node:https"), { once } = require("node:events");
   const fixture = require("./fixtures/quellen-pruefstand");
   let wire;
@@ -203,7 +220,12 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   bridge.listen(0, "127.0.0.1");
   await once(bridge, "listening");
   let uhr = Date.parse("2026-11-19T05:30:00Z");
-  let transport;
+  let transport, fixtureZiel;
+  const nativ = http.request;
+  http.request = (url, optionen, callback) => {
+    if (optionen?.headers?.["x-helmut-fixture-ziel"]) fixtureZiel = url;
+    return nativ(url, optionen, callback);
+  };
   try {
     transport = await fixture.transport({ now: () => uhr, setze: zeit => { uhr = zeit; } },
       { saubererMorgen: true, azure: { port: bridge.address().port, token } });
@@ -221,6 +243,15 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
     await lade("https://www.bundestag.de/robots.txt", { method: "GET" });
     assert.equal(wire, undefined);
     const utf8 = Buffer.from(a.toString().replace("Fiktiver", "Fiktiver für Prüfung"));
+    const direkterStatus = await new Promise((resolve, reject) => {
+      const req = nativ(fixtureZiel, { method: "POST", headers: {
+        "x-helmut-fixture-ziel": fixture.AZURE + "/openai/v1/responses"
+      } }, res => { res.resume(); resolve(res.statusCode); });
+      req.on("error", reject);
+      req.end(utf8);
+    });
+    assert.equal(direkterStatus, 403);
+    assert.equal(wire, undefined);
     assert.deepEqual(await lade(fixture.AZURE + "/openai/v1/responses", {
       method: "POST", headers: { "api-key": "nur-attrappe" }
     }, utf8), antwort);
@@ -230,9 +261,10 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
     assert.equal(wire.headers["api-key"], undefined);
   } finally {
     await transport?.stoppe();
+    http.request = nativ;
     bridge.closeAllConnections();
     await new Promise(resolve => bridge.close(resolve));
   }
   console.log("PASS Quellen bleiben lokal und der Azure-Vermittler erhält nur den unveränderten Modell-POST");
-  console.log(`\n${n + 4} Pruefungen bestanden`);
+  console.log(`\n${n + 5} Pruefungen bestanden`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

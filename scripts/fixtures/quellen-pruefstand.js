@@ -3,7 +3,7 @@
 const http = require("node:http");
 const https = require("node:https");
 const assert = require("node:assert/strict");
-const { createHash } = require("node:crypto");
+const { createHash, randomBytes } = require("node:crypto");
 const { once } = require("node:events");
 
 const BT = "https://www.bundestag.de";
@@ -389,7 +389,12 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
   optionalerStoertag = null, pilottag = false, pilotfolge = false, azure = null } = {}) {
   const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, azure });
   const weg = "/openai/v1/responses";
+  const eingang = azure ? randomBytes(32).toString("hex") : null;
   const server = http.createServer((req, res) => {
+    if (eingang && req.headers["x-helmut-fixture-freigabe"] !== eingang) {
+      res.writeHead(403).end();
+      return;
+    }
     const teile = [];
     let bytes = 0;
     req.on("data", chunk => {
@@ -446,7 +451,8 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
     const options = typeof input === "object" && !(input instanceof URL) ? input :
       typeof weitere === "object" ? weitere : {};
     const req = httpRequest(ziel, { method: options.method, signal: options.signal, timeout: options.timeout,
-      headers: { ...options.headers, "x-helmut-fixture-ziel": url.href } },
+      headers: { ...options.headers, "x-helmut-fixture-ziel": url.href,
+        ...(eingang ? { "x-helmut-fixture-freigabe": eingang } : {}) } },
     [callback, weitere].find(fn => typeof fn === "function"));
     if (get) req.end();
     return req;
@@ -461,6 +467,7 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
     assert(!(input instanceof Request), "Unerwarteter Fixture-Request");
     const headers = new Headers(init?.headers);
     headers.set("x-helmut-fixture-ziel", url.href);
+    if (eingang) headers.set("x-helmut-fixture-freigabe", eingang);
     return fetch(ziel, { ...init, headers, redirect: "error" });
   };
   async function stoppe() {

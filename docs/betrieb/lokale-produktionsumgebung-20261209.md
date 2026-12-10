@@ -72,6 +72,7 @@ Die macOS-Netzsperre bleibt für Anwendung und Datenbank aktiv. Ein separater
 Loopback-Vermittler sendet ausschließlich den ursprünglichen Responses-POST an den
 gebundenen Testendpunkt. Der Azure-Schlüssel bleibt in diesem Prozess. Die lokalen
 Lage- und Briefing-Leser prüfen Quellenreferenzen, Ausgabe und gespeicherte Paketbindung.
+Die beiden lokalen Übergaben werden getrennt authentifiziert.
 Eine fehlende Artikelanalyse, ein abgelehnter Lageabsatz oder ein unvollständiges
 Morgenbriefing wird als Befund ausgewiesen.
 
@@ -101,6 +102,8 @@ hinterlegt. Die Freigabedatei enthält keinen Schlüssel. [Produktionsmodell](bl
 
 Der Vermittler reserviert vor jedem Versand die vertragliche Obergrenze.
 Ein Aufruf mit 3.000 maximalen Ausgabetokens bindet beispielsweise 0,212 USD.
+Eine bestätigte, in sich stimmige Azure-Verbrauchsquittung löst den
+unverbrauchten Teil der jeweiligen Reserve. Die Aufrufzahl bleibt gebunden.
 Die Freigabe ist einmalig. Ihr Journal liegt unter
 `.helmut-lokal/azure-freigaben/` und bleibt bei `reset` erhalten. Bei einem
 ungeklärten Ausgang bleiben die Vollreserven gebunden und der Vermittler stoppt
@@ -108,7 +111,7 @@ weitere Aufrufe. Gezählt werden reservierte Versuche, bestätigte Antwortverbr�
 ungesendete und ungeklärte Ausgänge. Die Kostenzahlen sind konservative Vertragswerte,
 die Azure-Abrechnung wird getrennt geprüft.
 
-Lokale Abnahme am 10.12.2026: 17/17 Prüfstandstests, 10/10 Gruppen zur
+Lokale Abnahme am 10.12.2026: 18/18 Prüfstandstests, 10/10 Gruppen zur
 Lage-Quellenbindung, 21/21 Gruppen zur Artikel- und Akteursbindung und 12/12
 Morgen-Störfälle. Der isolierte kostenlose Morgen bestand 5/5 Prüfungen mit
 drei simulierten Modellaufrufen in 35,7 Sekunden. Der echte Modellnachweis
