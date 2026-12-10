@@ -475,6 +475,46 @@ for (const grund of ["gewinnung-ungueltig", "dip-volltext-auszug-zu-kurz"]) {
   });
 }
 
+test("PDF-Altfehler im Einstieg uebergeht keinen offenen oder fertigen PDF-Folgebeleg", async () => {
+  const url = "https://www.bundestag.de/resource/blob/1243999/Einstieg-mit-Folge.pdf";
+  const pdfDoc = pdfAltDoc("rd-einstieg-mit-folge", url);
+  const opts = { versuch: true, kontext: "einstieg" };
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+  const folgeKey = belegSchluessel("artikelkontext-pdf-v1", pdfDoc);
+  const alt = altBeleg(altKey, "gewinnung-ungueltig");
+  const offen = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+  offen.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  offen.rows.set("isoliert-artikelkontext-" + altKey, alt);
+  const { abgeschlossenAm, reason, ...reservierung } = altBeleg(folgeKey);
+  offen.rows.set("isoliert-artikelkontext-" + folgeKey, { ...reservierung, zustand: "reserviert" });
+  assert.equal((await beschaffe(pdfDoc, opts, offen.deps)).reason, "abruf-ausgang-offen");
+  assert.equal(offen.network.length, 0);
+
+  const fertig = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+  fertig.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  assert.equal((await beschaffe(pdfDoc, opts, fertig.deps)).ok, true);
+  fertig.rows.set("isoliert-artikelkontext-" + altKey, alt);
+  assert.equal((await beschaffe(pdfDoc, opts, fertig.deps)).ok, true);
+  assert.equal(fertig.network.length, 1);
+  assert.equal(fertig.rows.size, 2);
+});
+
+test("Deaktivierter PDF-Parser verbraucht die eindeutige Reparaturrevision nicht", async () => {
+  const url = "https://www.bundestag.de/resource/blob/1243999/Einstieg-PDF-Flag.pdf";
+  const pdfDoc = pdfAltDoc("rd-einstieg-pdf-flag", url);
+  const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(pdfAltInhalt) }) });
+  const altKey = belegSchluessel("artikelkontext-einstieg-v2", pdfDoc);
+  u.rows.set("isoliert-artikelkontext-" + altKey, altBeleg(altKey, "gewinnung-ungueltig"));
+  const opts = { versuch: true, kontext: "einstieg" };
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "off";
+  assert.equal((await beschaffe(pdfDoc, opts, u.deps)).reason, "gewinnung-ungueltig");
+  assert.equal(u.network.length, 0);
+  assert.equal(u.rows.size, 1);
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  assert.equal((await beschaffe(pdfDoc, opts, u.deps)).ok, true);
+  assert.equal(u.network.length, 1);
+});
+
 test("Revision 2 ist endgueltig: ein erneut gescheiterter Abruf oeffnet keinen dritten Schluessel", async () => {
   const url = "https://www.bundestag.de/resource/blob/1244000/37-Sitzung-Rev2-final.pdf";
   const pdfDoc = pdfAltDoc("rd-rev2-final", url);
