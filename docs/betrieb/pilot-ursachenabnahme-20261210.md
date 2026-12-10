@@ -161,3 +161,49 @@ Es fallen 0 USD an. Der reguläre Folgelauf bleibt der gesonderte
 Live-Nachweis für echte Modellantworten, Quellenversorgung und Kundenausgabe.
 Azure dokumentiert die Unterstützung für Enum im strikten Schema.
 [Azure OpenAI Structured Outputs](https://learn.microsoft.com/en-us/azure/ai-services/openai/how-to/structured-outputs)
+
+## Lesender Folgeabgleich am 10.12.2026 nach dem Azure-Nachweis
+
+- Die Produktionsquittung um 12:15:25 Uhr auf `2d3fd366` führt 338 Befunde,
+  darunter 143 Warnungen und 238 ausgelassene Einzelzeilen, 34 unbekannte Wege
+  und 13 Konfigurationsabweichungen. Der Tagesplan ist für das aktive Mandat
+  vollständig. Zum Stichtag waren null fällige Abrufbelege offen, 86 zukünftige
+  und 573 historische. 1.919 Fälligkeitslücken und 504 verspätete Fälligkeiten
+  enthalten auch Analyse-, Ausgabe- und historische Fristbefunde. Die
+  Einzelhistorie der ausgelassenen Befunde ist aus der Quittung nicht ableitbar.
+- Die produktive Lage scheiterte um 06:45 und 06:55 Uhr auf `66433fb7`, das
+  Morgenbriefing blieb um 07:10 und 07:20 Uhr `partial`. Der danach integrierte
+  Quellenreferenz-Fix und der [bestandene synthetische Azure-Morgen](lokale-produktionsumgebung-20261209.md#optionaler-azure-morgen)
+  belegen die Korrektur lokal. Der vollständige reguläre Produktionsmorgen
+  mit dem neuen Code bleibt ein eigener Betriebsnachweis.
+- Unter den heute aktualisierten Artikeljobs lagen 24 terminale
+  Artikelprüfungen und 11 durch CAS gesperrte Modellausgänge vor. Zwei der
+  terminalen Prüfungen bewahren den neuen Detailcode `quellenbeleg-parteien`.
+  Die unbelegte Parteibeteiligung bleibt gesperrt. Die genaue Rohantwort ist
+  aus den erhaltenen Quittungen nicht rekonstruierbar. Der Wartestand hatte
+  877 Titel-ohne-Artikeltext-Fälle, drei gebundene hib-Datumsfehler, eine
+  Pressemitteilung mit Layoutfehler und einen bestandsgesperrten Vorgang.
+  Bei letzterem ist ein alter `pending`-Vorgang belegt. Ein belastbarer
+  abgeschlossener Bestand oder eine genauere heutige Fehlerursache fehlt.
+- Drei heutige hib-Wartestände lesen exakt die Negativbelege vom 03.12.
+  (`artikeldatum-abweichend`). Der aktuelle Parser gewinnt aus den drei
+  identischen öffentlichen Artikeladressen den amtlichen Kalendertag auch bei
+  fehlendem `published_at`. Ein früherer Antwortkörper fehlt im Cache. Ein
+  gleichfalls am 03.12. gespeicherter Negativbeleg einer Pressemitteilung ist
+  mit dem aktuellen Original als Parserfehler reproduziert. [#1606](https://github.com/ernisch/helmut-pilot/pull/1606)
+  erhält die sichtbare amtliche Liste und bewahrt Titel-, Datums-, Rechte-
+  und Herkunftsprüfung. Beide Altbefundarten haben keinen Originalzeiger.
+  Die Korrektur setzt diese bestätigten Altbelege nicht zurück.
+- 108 heutige Abrufquittungen mit 763 Artikelreferenzen enthielten keine
+  doppelten Bindungen in einer Quittung und keine widersprüchlichen Rohfassungen
+  oder Doppeljobs. Aktuelle Abrufstörungen sind Anbietervertagungen und ein
+  um 01:18 Uhr nachgeholter Petitionsabruf. `radar-arbeitszeit` wurde am 09.12.
+  um 08:30 Uhr erfolgreich nachgeholt. Für den korrigierten Berliner Hostweg
+  fehlt ein erneuter gebundener Produktionsabruf. Der zuletzt belegte
+  Terminkonflikt betrifft den Ausschuss Arbeit und Soziales am 05.12.
+  Rechtevorbehalte und Konflikte bleiben sichtbare Einschränkungen.
+- Vercels Fehlerübersicht meldete im gelesenen Tagesfenster keine
+  Runtime-Fehler. Supabase wies 222 PostgREST-Warp-Timeoutmeldungen aus.
+  Im gleichen Fenster ergaben 6.343 Postgres-Logzeilen keinen OOM-Befund
+  und keinen Statement-Timeout. Die aggregierten Daten erlauben keine
+  sichere Zuordnung zum offenen Bestandslesefehler.

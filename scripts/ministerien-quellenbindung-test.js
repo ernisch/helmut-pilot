@@ -32,7 +32,8 @@ function stand(antwort, waehrendAufruf = () => {}) {
   const deps = {
     canSpend: async () => ({ allowed: true }),
     requestUnderstanding: async eingabe => { p.aufrufe++; p.prompt = eingabe; waehrendAufruf(); return structuredClone(antwort); },
-    save: async ko => { p.gespeichert.push(ko); return true; }, saveSources: async () => {},
+    save: async ko => { p.gespeichert.push(ko); return true; },
+    saveSources: async (_koId, dokumente) => ({ saved: dokumente.length }),
     markFailed: async () => { p.failed++; }, logSkip: () => {}, modelName: () => "attrappe",
     findVorgangCandidates: async () => [], listVorgangDocuments: async () => []
   };
