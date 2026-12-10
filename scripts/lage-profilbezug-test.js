@@ -380,8 +380,27 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       const ko = F.ko("doppelbezug", "Tariftreuegesetz und digitale Verwaltung");
       const rows = P.mitQuellenbezug([ko], F.profile, { [ko.vorgang_id]: [doc(ko, "", "Digitale Verwaltung modernisieren")] });
       A.equal(rows.length, 1);
-      A(rows[0].relevanz_erklaerung.satz.includes("Stellvertretung"));
-      A(!rows[0].relevanz_erklaerung.satz.includes("Hauptzuständigkeit"));
+      const { satz, belege } = rows[0].relevanz_erklaerung;
+      A.match(satz, /berührt das Fachgebiet des Ausschusses/u);
+      A(belege.some(b => b.art === "stellvertretung"));
+      A(!belege.some(b => b.art === "haupt"));
+      A.doesNotMatch(satz, /Stellvertretung|Mitglied|hat.*beraten/u);
+    });
+    await test("Ein fremder Landesvorgang belegt Fachnähe, aber keine Zuständigkeit der Stellvertretung", async () => {
+      const profile = { id: "lokal-brandenburg-stellvertretung", parliamentType: "Landtag", state: "Brandenburg",
+        deputyCommittees: ["Ausschuss für Inneres und Kommunales"] };
+      const titel = "Berliner Abgeordnetenhaus berät über den Einsatz der Polizei bei Pyrotechnik";
+      const text = "Im Land Berlin berät der Ausschuss für Inneres, Sicherheit und Ordnung über einen verstärkten Polizeieinsatz. Es geht um die Regeln für Pyrotechnik.";
+      const ko = F.ko("berlin-polizei-pyrotechnik", titel, { was_ist_passiert: text, decision_level: "land",
+        affected_geographies: ["geo-land-berlin"] });
+      const quelle = { ...doc(ko), title: titel, summary: text, link_type: "direct", source_type: "media",
+        source_name: "Deutschlandfunk", url: "https://www.deutschlandfunk.de/synthetische-berlinmeldung-100.html" };
+      setup(profile, [ko], { docs: { [ko.vorgang_id]: [quelle] } });
+      const { vorgaenge } = await L.buildLageBriefing(profile, { cacheOnly: true });
+      const bezug = vorgaenge.find(karte => karte.vorgangId === ko.vorgang_id)?.relevanz;
+      A(bezug?.belege.some(beleg => beleg.art === "stellvertretung"));
+      A.match(bezug.satz, /berührt das Fachgebiet des Ausschusses für Inneres und Kommunales/u);
+      A.doesNotMatch(bezug.satz, /Aufgabenbereich|Stellvertretung|Mitgliedschaft/u);
     });
     await test("Gleiche Vorgangsmenge verwendet Cache nur beim selben fachlichen Profilstand", async () => {
       const pool = [F.positive[0]], docs = setup(F.profile, pool);
