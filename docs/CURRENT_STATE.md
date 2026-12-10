@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**10.12. Regulärer Pilottag lokal.** 93 Quellenfenster und Kundenlesungen bis zum Abend geprüft. [Tagesbeleg und Störungsabgleich](betrieb/pilottag-abnahme-20261210.md)
+**10.12. Zwei reguläre Pilottage lokal.** Quellen, Budgetwechsel und Kundenausgaben belegt. Live-Morgen und Quellenlücken offen. [Pilotabnahme](betrieb/pilotabnahme-zwei-tage-20261210.md)
 **10.12. Pflichtartikel im Morgenbriefing (#1590).** Endgültige Analysefehler werden in der Teilfassung gezählt. Belegte Prioritäten bleiben sichtbar. [Lokaler Nachweis](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und lesbare Teilfassung bei verbleibender Lagelücke lokal geprüft. [Nachweis](betrieb/morgenausgabe-ki-503-20261210.md)
 **09.12. Lokaler Mac-Prüfstand.** Codex-Morgen 51/51 synthetische Quellen. Virtualisierter Queue-Leerlauf, isolierte DB, KI-Fixtures. Zweitageskapazität weiterhin offen. [Abnahme](betrieb/lokale-produktionsumgebung-20261209.md#unabhängige-codex-abnahme-09122026)
