@@ -30,6 +30,8 @@ const crypto = require("crypto");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
+const migration = (name) => path.join(ROOT, "supabase", "migrations", name);
+const VORBEDINGUNGEN = "20261210140000_quellen_vorbedingung_abschlussklassen.sql";
 const BASIS = path.join(ROOT, "supabase", "migrations", "20260808_scalable_job_queue.sql");
 const ABHAENGIG = path.join(ROOT, "supabase", "migrations", "20260808_jobqueue_abhaengigkeiten.sql");
 const MIGRATION = path.join(ROOT, "supabase", "migrations",
@@ -149,7 +151,6 @@ function main() {
           where datname = '${PG.db}' and pid <> pg_backend_pid()) t`, { db: "postgres" });
   psql(`drop database if exists ${PG.db}`, { db: "postgres" });
   psql(`create database ${PG.db}`, { db: "postgres" });
-  psql("create extension if not exists pgcrypto");
   // SUPABASE-ROLLEN (Korrektur 2026-08-28). `20260808_scalable_job_queue.sql` enthaelt
   // unbedingte `revoke … from public, anon, authenticated` (Z. 197/540/542 ff.). Auf einem
   // FRISCHEN Cluster gibt es diese Rollen nicht, und die Basismigration bricht mit
@@ -529,6 +530,7 @@ function main() {
         `Attrappe ${attrappeLeerGlobal.offen} · Datenbank ${leerGlobal.offen}`);
 
       await rueckfallGegenPostgrest();
+      pruefeVorbedingungen();
       abschluss();
     })().catch((error) => {
       console.error(`\nLAUFFEHLER (§10): ${error && error.stack ? error.stack : error}`);
@@ -661,6 +663,72 @@ async function rueckfallGegenPostgrest() {
     psql(null, { datei: KORREKTUR });   // kanonischen Konvergenzstand wieder herstellen
     try { fs.rmSync(arbeit, { recursive: true, force: true }); } catch (_) { /* egal */ }
   }
+}
+
+function pruefeVorbedingungen() {
+  abschnitt("12 · Tagesstand und Vorbedingungen unterscheiden Titel, Arbeit und Quellenluecken");
+  psql(null, { datei: migration("20261203120000_titel_only.sql") });
+  psql(`alter table public.helmut_jobs add column last_seen_window text;
+        delete from public.helmut_jobs;`);
+  // Nur die bestehende Tagesstand-Funktion, ohne die anderen Objekte dieser Migration.
+  const bisher = fs.readFileSync(migration("20261113165614_frische_tagesarbeit.sql"), "utf8");
+  const anfang = bisher.indexOf("create or replace function public.helmut_jobs_tagesstand(");
+  const ende = bisher.indexOf("$$;", anfang);
+  if (anfang < 0 || ende < 0) throw Error("Tagesstand-Funktion fehlt");
+  psql(bisher.slice(anfang, ende + 3));
+  psql(`revoke all on function public.helmut_jobs_tagesstand(text[],text[],text) from public, anon, authenticated;
+        grant execute on function public.helmut_jobs_tagesstand(text[],text[],text) to service_role;`);
+  psql(`
+    insert into public.helmut_jobs
+      (idempotency_key, job_type, status, last_error, freshness_window, last_seen_window,
+       tenant_id, lease_owner, lease_expires_at)
+    select id, typ, status, fehler, original, erneut, mandat,
+           case when status = 'laeuft' then 'test-worker' end,
+           case when status = 'laeuft' then now() + interval '1 minute' end
+      from (values
+        ('video', 'document_understanding', 'wartend', 'zurueckgestellt: titel-only: inhalt-video', 'F1', null, null),
+        ('alter-titel', 'document_understanding', 'wartend', 'titel-only: artikeltext-fehlt', 'F0', 'F1', null),
+        ('rechte-offen', 'document_understanding', 'wartend', 'artikelkontext-offen: bezahlschranke', 'F1', null, null),
+        ('nachschau-laeuft', 'document_understanding', 'laeuft', 'titel-only: inhalt-podcast', 'F1', null, null),
+        ('rechte-zu', 'document_understanding', 'fehlgeschlagen', 'artikel-abseits: original-metadaten-gesperrt', 'F1', null, null),
+        ('cas', 'document_understanding', 'fehlgeschlagen', 'modellausgang-unbekannt: CAS', 'F1', null, null),
+        ('entfallen', 'document_understanding', 'fehlgeschlagen', 'nicht-mehr-relevant: alt', 'F1', null, null),
+        ('titel-zu', 'document_understanding', 'fehlgeschlagen', 'titel-only: inhalt-podcast', 'F1', null, null),
+        ('unbekannt', 'document_understanding', 'fehlgeschlagen', null, 'F1', null, null),
+        ('fertig', 'document_understanding', 'erledigt', null, 'F1', null, null),
+        ('abruf-fehler', 'source_fetch', 'fehlgeschlagen', 'titel-only: inhalt-video', 'F1', null, null),
+        ('mandat-a', 'mandate_projection', 'wartend', null, 'F1', null, ' a '),
+        ('mandat-b', 'mandate_projection', 'wartend', null, 'F1', null, 'b'),
+        ('geteilt', 'source_fetch', 'wartend', null, 'F1', null, E'\\t')
+      ) as probe(id, typ, status, fehler, original, erneut, mandat);`);
+
+  const artikel = "array['document_understanding']";
+  const stand = (name, typen = artikel, mandat = "null", fenster = "array['F1']") =>
+    psql(`select offen,wartend,laufend,fehlgeschlagen,erledigt
+            from public.helmut_jobs_${name}(${fenster},${typen},${mandat});`).out;
+  const rechte = () => psql(`select proname, prosecdef, provolatile, proconfig, proacl
+                               from pg_proc where oid in
+                               ('public.helmut_jobs_offen(text[],text[],text)'::regprocedure,
+                                'public.helmut_jobs_tagesstand(text[],text[],text)'::regprocedure)
+                              order by proname;`).out;
+  const rechteVorher = rechte();
+  check("12.1 Vorgaenger zaehlen geparkte Titel und gewollte Abschluesse mit",
+    stand("offen") === "3|2|1|5|1" && stand("tagesstand") === "4|3|1|5|1");
+  psql(null, { datei: migration(VORBEDINGUNGEN) });
+  check("12.2 Beide Zaehler behalten echte Arbeit, Rechtebefunde, CAS und unbekannte Fehler",
+    stand("offen") === "2|1|1|3|1" && stand("tagesstand") === "2|1|1|3|1");
+  check("12.3 Mandatsgrenzen, geteilter Abruf und fachfremde Fehler bleiben erhalten",
+    stand("offen", "array['source_fetch']", "null") === "1|1|0|1|0"
+      && stand("offen", "null", "' a '") === "4|3|1|4|1"
+      && stand("tagesstand", "null", "null") === "5|4|1|4|1");
+  psql(`update public.helmut_jobs set last_seen_window='F1', freshness_window='F0'
+         where idempotency_key='rechte-offen';`);
+  check("12.4 Neue Beobachtung bindet die echte Luecke nur im Tagesstand",
+    stand("offen") === "1|0|1|3|1" && stand("tagesstand") === "2|1|1|3|1");
+  check("12.5 Eigenschaften und Ausfuehrungsrechte bleiben erhalten", rechte() === rechteVorher);
+  psql(null, { datei: migration("rollback_" + VORBEDINGUNGEN) });
+  check("12.6 Rollback stellt beide bisherigen Abfragen und ihre Rechte wieder her",
+    stand("offen") === "2|1|1|5|1" && stand("tagesstand") === "4|3|1|5|1" && rechte() === rechteVorher);
 }
 
 function abschluss() {

@@ -24,7 +24,12 @@ async function main() {
     for (const [metadaten, reason] of [
       [`<script type="application/ld+json">${JSON.stringify(data)}</script>`, "bezahlschranke"],
       ['<meta property="article:content_tier" content="locked">', "bezahlschranke"],
-      ['<meta property="og:type" content="video.other">', "inhalt-video"]
+      ['<meta property="og:type" content="video.other">', "inhalt-video"],
+      ['<meta property="og:type" content="video.other"><meta property="article:content_tier" content="locked">', "bezahlschranke"],
+      ['<meta property="og:type" content="podcast"><meta name="robots" content="nosnippet">', "original-metadaten-gesperrt"],
+      ['<meta property="og:type" content="article"><meta property="og:type" content="video.other">', "inhalt-format-widerspruch"],
+      ['<meta property="og:type" content="podcast"><meta property="og:type" content="video.other">', "inhalt-format-widerspruch"],
+      ['<meta property="og:type" content="video.other"><meta property="og:type" content="video.episode">', "inhalt-video"]
     ]) {
       const body = `<html><head>${html()}${metadaten}</head><body></body></html>`;
       assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason });
@@ -34,6 +39,15 @@ async function main() {
     assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason: "bezahlschranke" });
     const begleitet = body.replace(meta, `<div itemscope itemtype="https://schema.org/VideoObject">${meta}</div>`);
     assert.equal(E.fromHtml(document, { body: begleitet, finalUrl: raw.url }).ok, true);
+    const mitMikrodaten = (typ, ueberschrift = title) => `<html><head>${html()}<meta property="og:type" content="${typ}"></head>
+      <body><article itemscope itemtype="https://schema.org/NewsArticle"><h1 itemprop="name">${ueberschrift}</h1>
+      <meta itemprop="isAccessibleForFree" content="true"><time itemprop="datePublished" datetime="${raw.publishedAt}"></time>
+      <div itemprop="articleBody"><p>${summary}</p></div></article></body></html>`;
+    assert.equal(E.fromHtml(document, { body: mitMikrodaten("article"), finalUrl: raw.url }).ok, true);
+    assert.deepEqual(E.fromHtml(document, { body: mitMikrodaten("video.other"), finalUrl: raw.url }),
+      { ok: false, reason: "inhalt-format-widerspruch" });
+    assert.deepEqual(E.fromHtml(document, { body: mitMikrodaten("video.other", "Andere verlinkte Meldung"), finalUrl: raw.url }),
+      { ok: false, reason: "inhalt-video" });
     const podcast = { "@type": "WebPage", url: raw.url, mainEntity: { "@type": "PodcastEpisode" } };
     const folge = `<html><head>${html()}<script type="application/ld+json">${JSON.stringify(podcast)}</script></head></html>`;
     assert.deepEqual(E.fromHtml(document, { body: folge, finalUrl: raw.url }), { ok: false, reason: "inhalt-podcast" });
@@ -44,6 +58,16 @@ async function main() {
     const gesperrteEntitaet = { "@type": "WebPage", url: raw.url, mainEntity: data };
     const gesperrterArtikel = `<html><head>${html()}<script type="application/ld+json">${JSON.stringify(gesperrteEntitaet)}</script></head></html>`;
     assert.deepEqual(E.fromHtml(document, { body: gesperrterArtikel, finalUrl: raw.url }), { ok: false, reason: "bezahlschranke" });
+    const mitVideoKopf = entitaet => `<html><head>${html()}<meta property="og:type" content="video.other">
+      <script type="application/ld+json">${JSON.stringify(entitaet)}</script></head></html>`;
+    for (const [entitaet, reason] of [
+      [data, "bezahlschranke"],
+      [{ ...data, isAccessibleForFree: true }, "inhalt-format-widerspruch"],
+      [{ ...gesperrteEntitaet, mainEntity: { ...data, isAccessibleForFree: true } }, "inhalt-format-widerspruch"],
+      [{ ...data, mainEntityOfPage: "https://example.org/anderes" }, "inhalt-video"]
+    ]) {
+      assert.deepEqual(E.fromHtml(document, { body: mitVideoKopf(entitaet), finalUrl: raw.url }), { ok: false, reason });
+    }
     const uneindeutig = `<html><head>${html()}<script type="application/ld+json">{</script>
       <script type="application/ld+json">${JSON.stringify(data)}</script></head></html>`;
     assert.deepEqual(E.fromHtml(document, { body: uneindeutig, finalUrl: raw.url }),
