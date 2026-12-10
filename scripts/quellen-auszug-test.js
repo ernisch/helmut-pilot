@@ -24,7 +24,9 @@ async function main() {
     for (const [metadaten, reason] of [
       [`<script type="application/ld+json">${JSON.stringify(data)}</script>`, "bezahlschranke"],
       ['<meta property="article:content_tier" content="locked">', "bezahlschranke"],
-      ['<meta property="og:type" content="video.other">', "inhalt-video"]
+      ['<meta property="og:type" content="video.other">', "inhalt-video"],
+      ['<meta property="og:type" content="video.other"><meta property="article:content_tier" content="locked">', "bezahlschranke"],
+      ['<meta property="og:type" content="podcast"><meta name="robots" content="nosnippet">', "original-metadaten-gesperrt"]
     ]) {
       const body = `<html><head>${html()}${metadaten}</head><body></body></html>`;
       assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason });

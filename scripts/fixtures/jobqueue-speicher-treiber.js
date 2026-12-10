@@ -1,5 +1,7 @@
 "use strict";
 
+const { abschlussKlasse } = require("../../lib/helmut/quellen-abschluss");
+
 // Helmut — IN-SPEICHER-TREIBER der Arbeitswarteschlange (Testhilfe, OP-30).
 // =============================================================================================
 // EHRLICHE EINORDNUNG, ganz oben, weil sie die wichtigste Aussage ueber diese Datei ist:
@@ -296,6 +298,10 @@ function erzeugeSpeicherWarteschlange({ now = () => Date.now() } = {}) {
       if (typMenge && !typMenge.has(z.job_type)) continue;
       const zeileMandat = zeilenKennung(z.tenant_id);
       if (mandatsKennung && zeileMandat && zeileMandat !== mandatsKennung) continue;
+      if (z.job_type === "document_understanding" && (z.status === "wartend" || z.status === "fehlgeschlagen")) {
+        const klasse = abschlussKlasse(z.last_error);
+        if (klasse === "titel" || (z.status === "fehlgeschlagen" && klasse === "gewollt")) continue;
+      }
       if (z.status === "wartend") wartend += 1;
       else if (z.status === "laeuft") laufend += 1;
       else if (z.status === "fehlgeschlagen") fehlgeschlagen += 1;

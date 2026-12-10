@@ -28,6 +28,9 @@ function filterTerm(t, job) {
     return gruppe[1] === "and" ? teile.every(x => filterTerm(x, job)) : teile.some(x => filterTerm(x, job));
   }
   if (t === "last_error.is.null") return job.last_error == null;
+  if (t === "job_type.neq.document_understanding") return job.job_type !== "document_understanding";
+  if (t === "status.eq.laeuft") return job.status === "laeuft";
+  if (t.startsWith("due_at.lte.")) return Date.parse(job.due_at) <= Date.parse(t.slice("due_at.lte.".length));
   const m = /^last_error\.not\.ilike\.(.*)$/.exec(t);
   if (!m) throw Error("unbekannter Filter: " + t);
   if (job.last_error == null) return false;                 // SQL: NOT ILIKE auf NULL ist NULL
@@ -65,7 +68,7 @@ function welt() {
       // entfallener Bedarf) aus der Fehlerlesung. Die Ersatzantwort bildet genau die
       // gesendete Abfrage nach — keine zweite Absichtspruefung.
       if (url.includes("status=eq.fehlgeschlagen")) return w.fehlgeschlagen.filter(j => orFilterLiest(j, url)).slice(0, 1);
-      return url.includes("job_type=in.") ? w.faellig : w.offen;
+      return url.includes("job_type=in.") ? w.faellig : w.offen.filter(j => orFilterLiest(j, url)).slice(0, 1);
     }
   };
   w.pruefe = (env = ENV) => pruefe({ env, now: w.now, deps: w.deps });
@@ -78,6 +81,32 @@ function welt() {
   return w;
 }
 async function main() {
+  await check("Nur-Titel-Nachschau ist erst ab Fälligkeit Arbeit für die Automatik", async () => {
+    const w = welt(); w.fertig();
+    const titel = { id: "video", job_type: "document_understanding", status: "wartend",
+      due_at: new Date(w.now() + 60000).toISOString(), attempts: 0, max_attempts: 3,
+      last_error: "zurueckgestellt: titel-only: inhalt-video" };
+    w.offen = [titel];
+    assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+    w.weiter(60000);
+    w.faellig = [titel];
+    assert.equal((await w.pruefe()).grund, "automatik-restarbeit");
+    w.faellig = [];
+    w.offen = [{ ...titel, due_at: new Date(w.now() + 60000).toISOString(),
+      last_error: "zurueckgestellt: artikelkontext-offen: bezahlschranke" }];
+    assert.equal((await w.pruefe()).grund, "automatik-wartet");
+  });
+  await check("Terminales Nur-Titel und die CAS-Sperre eines Artikels halten andere Quellen nicht an", async () => {
+    const w = welt(); w.fertig();
+    const gesperrt = "modellausgang-unbekannt: artikel bleibt durch CAS gesperrt";
+    w.fehlgeschlagen = [
+      { id: "video", job_type: "document_understanding", last_error: "titel-only: inhalt-video" },
+      { id: "artikel", job_type: "document_understanding", last_error: gesperrt }
+    ];
+    assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+    w.fehlgeschlagen = [{ id: "anderer-typ", job_type: "source_fetch", last_error: gesperrt }];
+    assert.equal((await w.pruefe()).grund, "automatik-startfehler");
+  });
   await check("Default aus liest nichts und schafft keine Freigabe", async () => {
     assert.equal((await pruefe({ env: {}, deps: { request: () => assert.fail("kein IO") } })).grund, "automatik-aus");
   });

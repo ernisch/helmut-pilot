@@ -168,6 +168,14 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
       analysen = [{ ...analyse, status: "fehlgeschlagen", last_error: abgeschlossen }];
       await pruefe("kein-bekannter-rueckstand", schnitt, 1);
     }
+    analysen = [{ ...analyse, status: "wartend", last_error: "zurueckgestellt: titel-only: inhalt-video" }];
+    await pruefe("kein-bekannter-rueckstand", schnitt, 1);
+    analysen = [{ ...analyse, status: "wartend", last_error: "zurueckgestellt: artikelkontext-offen: bezahlschranke" }];
+    await pruefe("offen", schnitt, 1);
+    for (const grund of ["bezahlschranke", "original-metadaten-gesperrt", "pdf-ohne-freigabe", "inhalt-transkript"]) {
+      analysen = [{ ...analyse, status: "fehlgeschlagen", last_error: "artikel-abseits: " + grund }];
+      await pruefe("offen", schnitt, 1, true, 1, 1);
+    }
     analysen = [{ ...analyse, status: "fehlgeschlagen",
       last_error: "artikel-pruefung-fehlgeschlagen: skipped-failed" }];
     await pruefe("offen", schnitt, 1, true, 1, 1);

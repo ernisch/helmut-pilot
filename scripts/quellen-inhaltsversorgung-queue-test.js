@@ -992,25 +992,49 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.match(r.grund, /^artikelkontext-offen: keine-artikelabsaetze$/);
     assert.equal(r.wiederFaelligMs, undefined, "kein 7-Tage-Parken fuer beschaffbare Artikel");
   });
-  await test("Video-Mediathek liefert keinen Artikel: Nur-Titel statt Abrufkreis", async () => {
+  await test("Belegte Medien erscheinen als Nur-Titel; eine Textlücke bleibt offen", async () => {
     // Bundestag-Mediathek-Links (videoid) sind keine Artikel. Sie duerfen nicht als
     // Textbeschaffung offen endlos abgerufen werden, sondern sind Nur-Titel (Radar).
     const video = { ...D.toRawDocumentRow({ title: "Ausschuss live", sourceName: "Ausschuss", sourceType: "committee",
       linkType: "direct", url: "https://www.bundestag.de/mediathek?videoid=7668832&mod=mediathek",
       publishedAt: "2026-11-06T11:11:24Z" }), summary: "" };
     assert.equal(require("../lib/helmut/quellen-auszug").brauchtInhalt(video), true, "Fixture muss textlos sein");
-    const r = await understanding(
+    for (const [reason, grund] of [
+      ["inhalt-video", "titel-only: inhalt-video"], ["inhalt-podcast", "titel-only: inhalt-podcast"],
+      ["inhalt-werbung", "titel-only: inhalt-werbung"],
+      ["inhalt-transkript", "artikelkontext-offen: inhalt-transkript"],
+      ["pdf-ohne-freigabe", "artikelkontext-offen: pdf-ohne-freigabe"]
+    ]) {
+      const r = await understanding(
       { id: "mediathek-job", payload: { dokumentIds: [video.id] }, createdAt: new Date(start).toISOString() },
       deps({ env: { ...env, HELMUT_SUCHWEGAUSZUEGE_HOSTS: "www.dgb.de,www.radio-hannover.de,www.bundestag.de" },
         ladeRohdokumente: async () => [video],
         vorbereiteGespeicherteInhalte: async () => ({ ...result([video]),
-          befund: [{ id: video.id, status: "luecke", reason: "keine-artikelabsaetze" }] }),
+          befund: [{ id: video.id, status: "luecke", reason }] }),
         eagerUnderstanding: async () => { throw Error("Modell ohne Text"); },
         finish: async () => { throw Error("Kein Abschluss"); } }),
       { auftragsDeadlineMs: start + 120000 });
-    assert.equal(r.zurueckgestellt, true);
-    assert.equal(r.grund, "titel-only: artikeltext-fehlt");
-    assert.equal(r.wiederFaelligMs, start + 7 * 24 * 60 * 60 * 1000);
+      assert.equal(r.zurueckgestellt, true);
+      assert.equal(r.grund, grund);
+      assert.equal(r.wiederFaelligMs, start + 7 * 24 * 60 * 60 * 1000);
+    }
+  });
+  await test("Nach der Warteobergrenze bleiben ein belegtes Video und eine Bezahlschranke getrennt", async () => {
+    const doc = { ...docs[0], published_at: null };
+    for (const [reason, abschluss] of [
+      ["inhalt-video", "titel-only: inhalt-video"],
+      ["bezahlschranke", "artikel-abseits: bezahlschranke"],
+      ["inhaltstyp", "verstehen-uebersprungen-dauerhaft: artikelkontext-offen: inhaltstyp"]
+    ]) {
+      await assert.rejects(understanding({
+        id: "alter-formatbefund", payload: { dokumentIds: [doc.id] },
+        createdAt: new Date(start - 90 * 24 * 60 * 60 * 1000).toISOString()
+      }, deps({ ladeRohdokumente: async () => [doc],
+        vorbereiteGespeicherteInhalte: async () => ({ ...result([doc]),
+          befund: [{ id: doc.id, status: "luecke", reason }] }),
+        eagerUnderstanding: async () => { assert.fail("Modell ohne Inhalt"); }
+      }), { auftragsDeadlineMs: start + 120000 }), { message: abschluss });
+    }
   });
   console.log(`${count}/${count} Queue-Inhaltsversorgung PASS`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
