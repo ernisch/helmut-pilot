@@ -1088,6 +1088,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(gelesen.length, 1);
     A.equal(gelesen[0].id, kanonisch.id);
   });
-  if (!only) A.equal(count, 25);
+  if (!only) A.equal(count, 27);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
