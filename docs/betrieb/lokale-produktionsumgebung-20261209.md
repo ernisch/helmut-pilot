@@ -19,12 +19,69 @@ node scripts/helmut-lokal.js reset          # Cluster und Uhr löschen (Werkzeug
 node scripts/lokal.js -- node scripts/helmut-lokal-test.js  # Offline-Vertragstest der Umgebung
 ```
 
-Läufe: `lauf [sauberer-morgen|pilot-morgen|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
+Läufe: `lauf [sauberer-morgen|pilot-morgen|pilot-dreitage|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
 [--ki-tageslimit USD] [--stoerung …] [--speicher MB]`. Standard ist **HEAD plus lokale Änderungen an Git-bekannten Dateien (einschließlich neuer, bereits gestagter Dateien)** (Kreislauf „Fehler beheben, neu prüfen“). `--ref origin/main` prüft den exakten GitHub-Stand.
 Berichte: `.helmut-lokal/berichte/<zeit>-<variante>/` (`ergebnis.md` verständlicher Befund, `bericht.json/md`
 Prüfstandbericht, `konsole.log`, `diagnose.json`, `stand.json` mit Commit und überlagerten Dateien).
 
 `pilot-morgen` verwendet einen leeren lokalen Bestand und simuliert den 11.12.2026 bis zum Kundenlesepunkt um 07:30 Uhr Berlin. Die 41 amtlichen Pflichtwege folgen dem Code-Katalog und dem für die Abnahme bestätigten Pilotplan. Die Variante prüft jeden Abrufbeleg, zwei fertige Analysen, beide Lage-Quellenreferenzen, ein sichtbares Radar-Signal und das gespeicherte Morgenbriefing. Optionale Wege und Antworten sind synthetisch. Zur Live-Versorgung und zu externen Modellantworten braucht es eigene Betriebsbelege.
+
+### Dreitagesabnahme
+
+```bash
+node scripts/lokal.js -- node scripts/helmut-lokal.js lauf pilot-dreitage --nur-commit --ki simuliert
+```
+
+Die drei virtuellen Budget- und Verarbeitungstage vom 14. bis 16.12.2026
+teilen sich eine isolierte Datenbank. Jeder umfasst 24 Stunden ab 01:00 Uhr
+Berliner Zeit. Der Kundenleser prüft täglich um 07:30, 13:05 und 23:59 Uhr
+Lage, Radar und das gespeicherte Morgenbriefing.
+
+Der Lauf bindet 186 öffentliche Katalogwege an die Abrufdefinitionen des
+Pilotplans vom 10.12.2026 (Manifest `06c09fafd100b795`). Sechs
+mandatsabhängige Suchen sowie die aktuelle und archivierte Personensuche
+haben synthetische Suchbegriffe. Die Quellenantworten und das Mandat sind
+simuliert. Der Archivauftrag behält sein Wochenfenster. Ein alter
+Quellenauftrag wird nachgeholt, ein abgelaufener
+Artikelauftrag endet ohne Modellaufruf. Am zweiten Tag lösen das BMAS und
+die Sportsuche einmalig HTTP 503 bzw. 429 aus. Der Lauf prüft die
+bestätigten Abschlüsse beider Quellen, die Anbietergrenzen, die
+Versionsbindung der DIP-Originale und die Kostenbuchung je Tag.
+
+Der lokale Modellvertrag rechnet simuliert mit 1 USD pro Tag und 30 USD
+insgesamt. Die Quellenanbietergrenzen liegen bei 30 Google-Reservierungen
+pro Minute und 16 Originalreservierungen pro Tag.
+
+**Bestanden am 10.12.2026.** Der geschützte Lauf `8998feb4-8fd9-4c0b-84a5-d6fa9dda2652`
+prüfte den Produktstand `fee8b72b` mit Prüfstand `3ffd81a3` in 309,3 Sekunden.
+
+| Virtueller Tag | Quellenwege bestätigt | Pflichtabrufe bestätigt | Artikelanalysen erledigt | Fällige Aufträge offen | Reale Tageslaufzeit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 14.12. | 194/194 | 41/41 | 2/2 | 0 | 75,6 s |
+| 15.12. | 194/194 | 41/41 | 2/2 | 0 | 100,2 s |
+| 16.12. | 194/194 | 41/41 | 2/2 | 0 | 124,0 s |
+
+Alle drei Tage lieferten rechtzeitig Lage mit zwei Absätzen am jeweiligen
+DIP-Tagesoriginal, sichtbare Radar-Signale und ein vollständig quittiertes
+Morgenbriefing. Beide simulierten Störungen wurden am selben Tag aufgeholt.
+12 simulierte Modellaufrufe deckten sechs Analysen und je drei Lageentwürfe
+und Quellenprüfungen ab. Tagsüber wurden höchstens sechs Google-Reservierungen
+pro Minute und fünf Originalreservierungen pro Tag erreicht. Echte Modellkosten
+und Produktiv-Zusatzläufe lagen bei null.
+
+34 Pflichtfeeds je Tag lieferten bestätigte leere Antworten. Je ein
+analysierter synthetischer Regierungsartikel blieb ohne einzelnen
+Ausgabebeleg. Die abgelaufene Frist des absichtlich alten Abrufauftrags
+blieb im Bericht erhalten. Die gezielten lokalen Gegenproben deckten den
+HIB-Zeitstempelkonflikt, die Behandlung von Medienformaten, Bezahlschranken
+und die historische Ausgabebindung ab. Echte Quellenverfügbarkeit,
+Nutzungsrechte und Modellantworten brauchen weiterhin Betriebsbelege.
+
+Der lokale Rohbericht liegt unter
+`.helmut-lokal/berichte/2026-12-10T17-44-11-551Z-pilot-dreitage/bericht.json`.
+SHA-256 `9f3c2ce6e2c8b04d17827ae643a4073c0868b44cdb3d901af967d8886b598905`.
+Die strengeren Assertions zu Sucharten und HTTP-Störungen wurden zusätzlich
+gegen denselben Bericht und gegen absichtlich doppelte Einträge geprüft.
 
 ## Was wiederverwendet wird (und was neu ist)
 

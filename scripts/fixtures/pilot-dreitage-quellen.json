@@ -1,0 +1,369 @@
+{
+  "manifest": "06c09fafd100b795",
+  "wegeHash": "e69adfe65a029782f221cb373af356d516131796ae3980e10423527945737dcc",
+  "katalog": [
+    "rp-ausschuss-arbeit-soziales",
+    "rp-bmas",
+    "rp-bmg-meldungen-rss",
+    "rp-bt-fach-arbeit-soziales-rss",
+    "rp-bt-fach-auswaertiges-rss",
+    "rp-bt-fach-bildung-familie-senioren-frauen-jugend-rss",
+    "rp-bt-fach-digitales-staatsmodernisierung-rss",
+    "rp-bt-fach-europaeische-union-rss",
+    "rp-bt-fach-finanzen-rss",
+    "rp-bt-fach-forschung-technologie-raumfahrt-rss",
+    "rp-bt-fach-gesundheit-rss",
+    "rp-bt-fach-haushalt-rss",
+    "rp-bt-fach-inneres-heimat-rss",
+    "rp-bt-fach-kultur-medien-rss",
+    "rp-bt-fach-landwirtschaft-ernaehrung-heimat-rss",
+    "rp-bt-fach-menschenrechte-humanitaere-hilfe-rss",
+    "rp-bt-fach-petitionen-rss",
+    "rp-bt-fach-recht-verbraucherschutz-rss",
+    "rp-bt-fach-sport-ehrenamt-rss",
+    "rp-bt-fach-tourismus-rss",
+    "rp-bt-fach-umwelt-klimaschutz-naturschutz-nukleare-sicherheit-rss",
+    "rp-bt-fach-verkehr-rss",
+    "rp-bt-fach-verteidigung-rss",
+    "rp-bt-fach-wahlpruefung-immunitaet-geschaeftsordnung-rss",
+    "rp-bt-fach-wirtschaft-energie-rss",
+    "rp-bt-fach-wirtschaftliche-zusammenarbeit-entwicklung-rss",
+    "rp-bt-fach-wohnen-stadtentwicklung-bauwesen-kommunen-rss",
+    "rp-bt-termine-arbeit-soziales",
+    "rp-bt-termine-digitales",
+    "rp-bt-termine-plenum",
+    "rp-bt-termine-sitzungswochen",
+    "rp-bt-termine-wirtschaft-energie",
+    "rp-bundespuls-vorgaenge-rss",
+    "rp-bundesregierung",
+    "rp-bundestag",
+    "rp-bundle-ausschuss-arbeit-soziales",
+    "rp-bundle-ausschuss-arbeitsmarkt",
+    "rp-bundle-ausschuss-arbeitszeit",
+    "rp-bundle-ausschuss-armut",
+    "rp-bundle-ausschuss-ausbildung",
+    "rp-bundle-ausschuss-ausschuss-anhoerung",
+    "rp-bundle-ausschuss-bmas-vorhaben",
+    "rp-bundle-ausschuss-buergergeld",
+    "rp-bundle-ausschuss-bundesregierung-vorhaben",
+    "rp-bundle-ausschuss-gewerkschaften",
+    "rp-bundle-ausschuss-grundsicherung",
+    "rp-bundle-ausschuss-haushalt-soziales",
+    "rp-bundle-ausschuss-inklusion",
+    "rp-bundle-ausschuss-lohnentwicklung",
+    "rp-bundle-ausschuss-migration-arbeit",
+    "rp-bundle-ausschuss-mindestlohn",
+    "rp-bundle-ausschuss-opposition-linie",
+    "rp-bundle-ausschuss-ost-west-lohn",
+    "rp-bundle-ausschuss-pflege",
+    "rp-bundle-ausschuss-rente",
+    "rp-bundle-ausschuss-sozialstaat",
+    "rp-bundle-ausschuss-sozialversicherung",
+    "rp-bundle-ausschuss-tarifbindung",
+    "rp-bundle-ausschuss-tariftreue",
+    "rp-bundle-ausschuss-wohnungslosigkeit",
+    "rp-committee-auswaertiges",
+    "rp-committee-bau-wohnen",
+    "rp-committee-bildung",
+    "rp-committee-digitales",
+    "rp-committee-entwicklung",
+    "rp-committee-europa",
+    "rp-committee-familie",
+    "rp-committee-finanzen",
+    "rp-committee-gesundheit",
+    "rp-committee-haushalt",
+    "rp-committee-inneres",
+    "rp-committee-klima-umwelt",
+    "rp-committee-kultur-medien",
+    "rp-committee-landwirtschaft",
+    "rp-committee-menschenrechte",
+    "rp-committee-petitionen",
+    "rp-committee-recht",
+    "rp-committee-sport",
+    "rp-committee-tourismus",
+    "rp-committee-verkehr",
+    "rp-committee-verteidigung",
+    "rp-committee-wirtschaft",
+    "rp-deutschlandfunk-politik",
+    "rp-dgb",
+    "rp-die-linke",
+    "rp-dip",
+    "rp-eurlex-amtsblatt-l-rss",
+    "rp-fach-destatis-aktuell-rss",
+    "rp-fach-dji-rss",
+    "rp-fach-g-ba-rss",
+    "rp-fach-irights-rss",
+    "rp-fach-rki-rss",
+    "rp-fach-swp-rss",
+    "rp-fach-uba-rss",
+    "rp-fraction-afd",
+    "rp-fraction-bsw",
+    "rp-fraction-cdu-csu",
+    "rp-fraction-fdp",
+    "rp-fraction-gruene",
+    "rp-fraction-linke",
+    "rp-fraction-spd",
+    "rp-fraction-ssw",
+    "rp-general-bundeskabinett",
+    "rp-general-bundesregierung-vorhaben",
+    "rp-general-bundestag-plenum",
+    "rp-general-hib",
+    "rp-general-koalition",
+    "rp-institution-bmas-forschungsberichte",
+    "rp-institution-boeckler",
+    "rp-institution-bundesagentur-statistik",
+    "rp-institution-bundesrechnungshof-soziales",
+    "rp-institution-deutscher-verein",
+    "rp-institution-eurofound-deutschland",
+    "rp-institution-ilo-deutschland",
+    "rp-institution-minijob-zentrale",
+    "rp-institution-oecd-arbeit",
+    "rp-institution-wsi",
+    "rp-institution-zoll-finanzkontrolle",
+    "rp-linksfraktion",
+    "rp-news-arbeitsagentur",
+    "rp-news-ard",
+    "rp-news-bda",
+    "rp-news-bdi",
+    "rp-news-bundesgesundheitsministerium-pflege",
+    "rp-news-bundesrat-soziales",
+    "rp-news-caritas",
+    "rp-news-cducsu-fraktion-arbeit",
+    "rp-news-destatis-soziales",
+    "rp-news-deutsche-rentenversicherung",
+    "rp-news-diakonie",
+    "rp-news-faz",
+    "rp-news-handelsblatt",
+    "rp-news-iab",
+    "rp-news-ig-metall",
+    "rp-news-ntv",
+    "rp-news-paritaet",
+    "rp-news-politico",
+    "rp-news-rnd",
+    "rp-news-sozialverband-deutschland",
+    "rp-news-sozialverband-vdk",
+    "rp-news-spd-fraktion-arbeit",
+    "rp-news-spiegel",
+    "rp-news-sueddeutsche",
+    "rp-news-table-media",
+    "rp-news-tagesspiegel",
+    "rp-news-taz",
+    "rp-news-verdi",
+    "rp-news-welt",
+    "rp-news-wirtschaftswoche",
+    "rp-news-zdfheute",
+    "rp-news-zdh",
+    "rp-news-zeit",
+    "rp-partei-cdu-direkt-rss",
+    "rp-partei-fdp-direkt-rss",
+    "rp-partei-spd-direkt-rss",
+    "rp-process-anhoerung-sozialausschuss",
+    "rp-process-bundeskabinett-sozialpolitik",
+    "rp-process-bundesrat-sozialpolitik",
+    "rp-process-bundestag-tagesordnung-soziales",
+    "rp-process-eckpunkte-arbeit-soziales",
+    "rp-process-gesetzentwurf-arbeit-soziales",
+    "rp-process-hib-arbeit-soziales",
+    "rp-radar-arbeitsmarkt",
+    "rp-radar-arbeitszeit",
+    "rp-radar-armut",
+    "rp-radar-ausschuss-arbeit-soziales",
+    "rp-radar-bmas-vorhaben",
+    "rp-radar-buergergeld",
+    "rp-radar-mindestlohn",
+    "rp-radar-pflege",
+    "rp-radar-rente",
+    "rp-radar-tariftreue",
+    "rp-region-braunschweig-arbeit-soziales",
+    "rp-region-niedersachsen-arbeit-soziales",
+    "rp-region-salzgitter-arbeit-soziales",
+    "rp-region-wolfenbuttel-arbeit-soziales",
+    "rp-signal-arbeitslosigkeit",
+    "rp-signal-armutsbericht",
+    "rp-signal-lohnentwicklung",
+    "rp-signal-medienkritik-buergergeld",
+    "rp-signal-mindestlohnkommission",
+    "rp-signal-pflegekrise",
+    "rp-signal-rentenstreit",
+    "rp-signal-sozialhaushalt",
+    "rp-signal-tarifflucht",
+    "rp-tagesschau-politik"
+  ],
+  "abweichungen": {
+    "rp-bmg-meldungen-rss": {
+      "status": "needs_review",
+      "activation_mode": "auto"
+    },
+    "rp-bt-fach-arbeit-soziales-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-auswaertiges-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-bildung-familie-senioren-frauen-jugend-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-digitales-staatsmodernisierung-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-europaeische-union-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-finanzen-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-forschung-technologie-raumfahrt-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-gesundheit-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-haushalt-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-inneres-heimat-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-kultur-medien-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-landwirtschaft-ernaehrung-heimat-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-menschenrechte-humanitaere-hilfe-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-petitionen-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-recht-verbraucherschutz-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-sport-ehrenamt-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-tourismus-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-umwelt-klimaschutz-naturschutz-nukleare-sicherheit-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-verkehr-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-verteidigung-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-wahlpruefung-immunitaet-geschaeftsordnung-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-wirtschaft-energie-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-wirtschaftliche-zusammenarbeit-entwicklung-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-fach-wohnen-stadtentwicklung-bauwesen-kommunen-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-bt-termine-arbeit-soziales": {
+      "status": "needs_review"
+    },
+    "rp-bt-termine-digitales": {
+      "status": "needs_review"
+    },
+    "rp-bt-termine-plenum": {
+      "status": "needs_review"
+    },
+    "rp-bt-termine-sitzungswochen": {
+      "status": "needs_review"
+    },
+    "rp-bt-termine-wirtschaft-energie": {
+      "status": "needs_review"
+    },
+    "rp-bundespuls-vorgaenge-rss": {
+      "status": "needs_review",
+      "activation_mode": "auto"
+    },
+    "rp-committee-bau-wohnen": {
+      "url": "https://news.google.com/rss/search?q=(Wohnungspolitik%20OR%20Mieten%20OR%20Wohnungsbau%20OR%20Mietpreisbremse%20OR%20Bauminister)%20(Bundestag%20OR%20Bundesregierung%20OR%20Gesetzentwurf%20OR%20Ausschuss%20OR%20Reform)&hl=de&gl=DE&ceid=DE:de"
+    },
+    "rp-committee-bildung": {
+      "url": "https://news.google.com/rss/search?q=(Bildungspolitik%20OR%20Forschung%20OR%20Hochschule%20OR%20Wissenschaft%20OR%20BAf%C3%B6G%20OR%20Schule)%20(Bundestag%20OR%20Bundesregierung%20OR%20Gesetzentwurf%20OR%20Ausschuss%20OR%20Reform)&hl=de&gl=DE&ceid=DE:de"
+    },
+    "rp-committee-digitales": {
+      "url": "https://news.google.com/rss/search?q=(Digitalpolitik%20OR%20Digitalisierung%20OR%20%22K%C3%BCnstliche%20Intelligenz%22%20OR%20Datenschutz%20OR%20Breitband)%20(Bundestag%20OR%20Bundesregierung%20OR%20Gesetzentwurf%20OR%20Ausschuss%20OR%20Reform)&hl=de&gl=DE&ceid=DE:de"
+    },
+    "rp-committee-familie": {
+      "url": "https://news.google.com/rss/search?q=(Familienpolitik%20OR%20Kindergeld%20OR%20Kindergrundsicherung%20OR%20Jugend%20OR%20Gleichstellung)%20(Bundestag%20OR%20Bundesregierung%20OR%20Gesetzentwurf%20OR%20Ausschuss%20OR%20Reform)&hl=de&gl=DE&ceid=DE:de"
+    },
+    "rp-committee-klima-umwelt": {
+      "url": "https://news.google.com/rss/search?q=(Klimaschutz%20OR%20Umwelt%20OR%20Energiewende%20OR%20Naturschutz%20OR%20Klimapolitik)%20(Bundestag%20OR%20Bundesregierung%20OR%20Gesetzentwurf%20OR%20Ausschuss%20OR%20Reform)&hl=de&gl=DE&ceid=DE:de"
+    },
+    "rp-committee-landwirtschaft": {
+      "url": "https://news.google.com/rss/search?q=(Landwirtschaft%20OR%20Ern%C3%A4hrung%20OR%20Bauern%20OR%20Agrarpolitik%20OR%20Tierschutz)%20(Bundestag%20OR%20Bundesregierung%20OR%20Gesetzentwurf%20OR%20Ausschuss%20OR%20Reform)&hl=de&gl=DE&ceid=DE:de"
+    },
+    "rp-committee-recht": {
+      "url": "https://news.google.com/rss/search?q=(Justiz%20OR%20Rechtspolitik%20OR%20Justizminister%20OR%20Strafrecht%20OR%20Verfassung)%20(Bundestag%20OR%20Bundesregierung%20OR%20Gesetzentwurf%20OR%20Ausschuss%20OR%20Reform)&hl=de&gl=DE&ceid=DE:de"
+    },
+    "rp-committee-sport": {
+      "url": "https://news.google.com/rss/search?q=(Sportpolitik%20OR%20Sportf%C3%B6rderung%20OR%20Spitzensport)%20(Bundestag%20OR%20Bundesregierung%20OR%20Gesetzentwurf%20OR%20Ausschuss%20OR%20Reform)&hl=de&gl=DE&ceid=DE:de"
+    },
+    "rp-eurlex-amtsblatt-l-rss": {
+      "status": "needs_review",
+      "activation_mode": "always_on"
+    },
+    "rp-fach-destatis-aktuell-rss": {
+      "status": "needs_review",
+      "activation_mode": "auto"
+    },
+    "rp-fach-dji-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-fach-g-ba-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-fach-irights-rss": {
+      "status": "needs_review",
+      "activation_mode": "auto"
+    },
+    "rp-fach-rki-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-fach-swp-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    },
+    "rp-fach-uba-rss": {
+      "status": "healthy",
+      "activation_mode": "always_on"
+    }
+  }
+}
