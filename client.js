@@ -5148,7 +5148,7 @@ function lageKurzfassung(items) {
   if (!liste.length) return { titel: "Heute kein Thema mit belastbarem Inhalt.",
     text: "Die Meldungen des Tages finden Sie im Radar." };
   const mitMandat = liste.filter((v) => lageField(v && v.relevanz && v.relevanz.satz)).length;
-  const text = mitMandat === 0 ? "Keines mit Bezug zu Ihrem Profil."
+  const text = mitMandat === 0 ? "Für diese Themen ist hier kein Mandatsbezug ausgewiesen."
     : mitMandat === 1 ? "1 mit Bezug zu Ihrem Profil." : `${mitMandat} mit Bezug zu Ihrem Profil.`;
   return { titel: liste.length === 1 ? "Heute 1 Thema." : `Heute ${liste.length} Themen.`, text };
 }

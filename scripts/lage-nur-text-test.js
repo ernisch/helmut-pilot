@@ -138,7 +138,7 @@ check("2c Kopfzeile steht im HTML und nutzt die Sie-Form",
 // 3) Ohne Mandatsbezug bleibt die Aussage ehrlich.
 api.setBriefing(briefingMit([karte(4, "Ein Sachstand ohne Mandatsbezug."), karte(5, "Noch ein Sachstand.")]));
 check("3a zwei Themen ohne Mandatsbezug", api.kurz().titel === "Heute 2 Themen."
-  && api.kurz().text === "Keines mit Bezug zu Ihrem Profil.", JSON.stringify(api.kurz()));
+  && api.kurz().text === "Für diese Themen ist hier kein Mandatsbezug ausgewiesen.", JSON.stringify(api.kurz()));
 
 // 4) Nur Titel-Karten: ehrlicher Leerzustand mit Verweis aufs Radar.
 api.setBriefing(briefingMit([karte(6, HINWEIS_TITEL), karte(7, HINWEIS_TITEL)]));
