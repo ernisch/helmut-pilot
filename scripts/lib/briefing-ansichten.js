@@ -12,6 +12,7 @@ function loadClient(now) {
     render: (b, mandat) => {
       briefing = b;
       profile = mandat || null;
+      activePoliticianId = profile?.id || "";
       radarMentionsExpanded = true; radarDynamicsExpanded = true; radarEnvExpanded = true;
       const r = b.currentRadarState?.anzeige || b.currentRadarState;
       const html = {

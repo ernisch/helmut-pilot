@@ -291,8 +291,10 @@ const review = { pruefungen: paragraphs.map((p, absatz) => ({ absatz, quelle_id:
     assert.equal(ausgabe.vorgaenge[0].displaySummary, payload.paragraphs.map(p => p.text).join("\n\n"));
     assert.deepEqual(ausgabe.vorgaenge[0].sources.map(q => q.quelleId), ["q-1", "q-2"]);
     assert.equal(ausgabe.vorgaenge[0].displayTitle, docs[0].quellenbelege[0].titel);
-    const rendered = require("./lib/briefing-ansichten")({ lageBriefing: ausgabe }, payload.generatedAt);
+    const mandat = { id: "synthetik-lageexport", parliamentType: "Bundestag" };
+    const rendered = require("./lib/briefing-ansichten")({ lageBriefing: ausgabe }, payload.generatedAt, mandat);
     assert.equal(rendered.fachinhalt.lage, true);
+    assert(rendered.html.lage.includes("Zugeordnete Lageeinordnung lesen"));
     for (const p of payload.paragraphs) assert(rendered.html.lage.includes(p.text));
     for (const q of docs[0].quellenbelege) assert(rendered.html.lage.includes(q.url));
     assert(!rendered.html.lage.includes("https://example.org/unbenutzt"));
