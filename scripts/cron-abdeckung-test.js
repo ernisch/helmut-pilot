@@ -197,6 +197,16 @@ async function runRoute(cronName, selected, f, fails = false) {
     const abschluss = await audit.runQuellenCronMitAbdeckung(async () => ({ ok: true }), opts, f.deps);
     assert(abschluss.quellenAbdeckung.findingCodes.includes("artikelbelege_unvollstaendig"));
   });
+  await test("Nach der absoluten Lesefrist eingetroffene Belege werden nicht übernommen", async () => {
+    let jetzt = 100;
+    const { erzeugeStapelLeser } = require("../lib/helmut/artikelkontext-belegspeicher");
+    const leser = erzeugeStapelLeser({ leseStapel: async () => {
+      jetzt = 160;
+      return new Map([["ersatz", { zustand: "belegt" }]]);
+    } }, { deadlineAt: 150, now: () => jetzt });
+    await assert.rejects(leser.lesen("ersatz"), /zeitbudget/);
+    assert.equal(leser.vollstaendig, false);
+  });
   await test("Abrufbelege weisen fällige, künftige und historische Aufträge getrennt aus", async () => {
     const f = fixture();
     const faelligkeit = (offset, grund, aktuell = true, abruf = "offen") => ({
