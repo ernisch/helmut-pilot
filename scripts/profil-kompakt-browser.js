@@ -196,21 +196,25 @@ async function verify({ browser, baseUrl, storage, fixture, check }) {
         const affiliationsSelected = await save();
         check(`${label}: Partei und Fraktion aus Auswahlliste echt gespeichert`, affiliationsSelected.party === "SPD" && affiliationsSelected.faction === "SPD");
         const cache = await page.evaluate(() => {
-          const decision = {id:"synthetic-profile-cache",vorgangId:"synthetic-vg",knowledgeObjectId:"synthetic-ko"}, format={id:"presse"};
+          const decision = {id:"synthetic-profile-cache",vorgangId:"synthetic-vg",knowledgeObjectId:"synthetic-ko",
+            bueroQuellenbindung:"a".repeat(64)}, format={id:"presse"};
           const text="Dies ist ein künstlicher Büroentwurf für die lokale Prüfung. Er beschreibt keine reale politische Position und dient ausschließlich der Cacheprüfung.";
           const key=officeDraftKey(decision,format), binding=officeDraftBinding(decision,format);
           officeDrafts[key]={binding,source:"ki",text,createdAt:Date.now()};
           const before=Boolean(officeDraftEntry(decision,format));
           const legacy={...JSON.parse(binding),version:2,profile:{...profile}};
+          delete legacy.decision.bueroQuellenbindung;
           officeDrafts[key].binding=JSON.stringify(legacy);
-          const legacyCompatible=Boolean(officeDraftEntry(decision,format));
+          const legacyAccepted=Boolean(officeDraftEntry(decision,format));
+          officeDrafts[key].binding=binding;
           profile.updatedAt="2099-01-01T00:00:00Z"; profile.profilValidierung={state:"vollstaendig"}; profile.currentCampaigns=["synthetic change"];
           const metadata=Boolean(officeDraftEntry(decision,format));
           profile.communicationStyle="Vermittelnd";
           const content=Boolean(officeDraftEntry(decision,format));
-          return {before,legacyCompatible,metadata,content};
+          return {before,legacyAccepted,metadata,content};
         });
-        check(`${label}: Bürocache ignoriert Metadaten, bindet aber wirkliche Stiländerung`, cache.before && cache.legacyCompatible && cache.metadata && !cache.content);
+        check(`${label}: Bürocache verwirft V2 ohne Quellenquittung`, cache.before && !cache.legacyAccepted);
+        check(`${label}: Bürocache ignoriert Metadaten, bindet aber wirkliche Stiländerung`, cache.before && cache.metadata && !cache.content);
         check(`${label}: kein automatischer Büro-Modellaufruf und keine JS-Fehler`, generateCalls === 0 && errors.length === 0, errors.join(" | "));
       } finally { await context.close(); }
     }
