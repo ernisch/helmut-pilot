@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**10.12. Pilotabnahme.** Lage-Quellenreferenz lokal korrigiert, Live-Nachweis offen. [Beleg](betrieb/pilot-ursachenabnahme-20261210.md)
+**10.12. Pilotabnahme.** Virtueller Morgen am 11.12. mit 41/41 Pflichtabrufen, Artikelanalysen, belegter Lage, Radar und Morgenbriefing lokal bestanden. Live-Nachweis offen. [Prüfstand](betrieb/lokale-produktionsumgebung-20261209.md#bedienung) · [Lagekorrektur](betrieb/pilot-ursachenabnahme-20261210.md)
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
 **10.12. Lokaler Azure-Morgen bestanden.** 7/7 in 58,1 s, 51/51 Abrufe, zwei belegte Lageabsätze, vollständiges Briefing. 3 Aufrufe, 0,019655 USD konservativ. [Abnahme](betrieb/lokale-produktionsumgebung-20261209.md#optionaler-azure-morgen)

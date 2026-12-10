@@ -19,10 +19,12 @@ node scripts/helmut-lokal.js reset          # Cluster und Uhr löschen (Werkzeug
 node scripts/lokal.js -- node scripts/helmut-lokal-test.js  # Offline-Vertragstest der Umgebung
 ```
 
-Läufe: `lauf [sauberer-morgen|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
+Läufe: `lauf [sauberer-morgen|pilot-morgen|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
 [--ki-tageslimit USD] [--stoerung …] [--speicher MB]`. Standard ist **HEAD plus lokale Änderungen an Git-bekannten Dateien (einschließlich neuer, bereits gestagter Dateien)** (Kreislauf „Fehler beheben, neu prüfen“). `--ref origin/main` prüft den exakten GitHub-Stand.
 Berichte: `.helmut-lokal/berichte/<zeit>-<variante>/` (`ergebnis.md` verständlicher Befund, `bericht.json/md`
 Prüfstandbericht, `konsole.log`, `diagnose.json`, `stand.json` mit Commit und überlagerten Dateien).
+
+`pilot-morgen` verwendet einen leeren lokalen Bestand und simuliert den 11.12.2026 bis zum Kundenlesepunkt um 07:30 Uhr Berlin. Die 41 amtlichen Pflichtwege folgen dem Code-Katalog und dem für die Abnahme bestätigten Pilotplan. Die Variante prüft jeden Abrufbeleg, zwei fertige Analysen, beide Lage-Quellenreferenzen, ein sichtbares Radar-Signal und das gespeicherte Morgenbriefing. Optionale Wege und Antworten sind synthetisch. Zur Live-Versorgung und zu externen Modellantworten braucht es eigene Betriebsbelege.
 
 ## Was wiederverwendet wird (und was neu ist)
 

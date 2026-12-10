@@ -17,9 +17,11 @@ const TAG = 86400000;
 const terminkonfig = require("../vercel.json");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
+const pilotMorgen = process.argv[2] === "pilot-morgen";
+const PILOT_PFLICHTWEGE = 41;
 const pilotfolge = process.argv[2] === "pilottage";
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
-const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag;
+const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag || pilotMorgen;
 const abnahmeAbgeschlossen = pilottag ? "Tagesabnahme abgeschlossen" : "Morgenabnahme abgeschlossen";
 const ki503 = process.env.HELMUT_LOKAL_KI_ERWARTUNG;
 const monat = process.argv[2] === "monat-mit-altbestand";
@@ -27,7 +29,7 @@ const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
 const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
 const kapazitaetsprobe = !saubererMorgen && !wiederanlauf;
 const szenarioTage = monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
-  : pilotfolge ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
+  : pilotMorgen ? ["2026-12-11"] : pilotfolge ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
 const kiModi = require("./lokal-umgebung/ki-modi");
 const azure = kiModi.azureVermittlung();
 assert(!azure || process.argv[2] === "sauberer-morgen", "Echte KI nur für den frischen synthetischen Morgen");
@@ -214,7 +216,8 @@ function kundenstand(stand, zeitMs, tag) {
       hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing },
     lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
       sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url) },
-    radar: { vorhanden: Boolean(stand.currentRadarState), sichtbareSignale: fachinhalt.radar },
+    radar: { vorhanden: Boolean(stand.currentRadarState),
+      status: stand.currentRadarState?.anzeige?.status ?? null, sichtbareSignale: fachinhalt.radar },
     fehler: stand.paketStatus?.fehler || []
   };
 }
@@ -277,12 +280,12 @@ async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, 
     left join public.helmut_jobs a on a.id::text = beleg->>'jobId'
     where s.job_type = 'source_fetch' and s.payload->'quelle'->>'id' = 'dip' and s.first_due_at::date = '${tag}'::date`));
   return {
-    tag, bedarf: pilottag || wiederanlauf ? heute.length : tag === pruefzeiten[0] ? 162 : 161,
+    tag, bedarf: pilottag || wiederanlauf || pilotMorgen ? heute.length : tag === pruefzeiten[0] ? 162 : 161,
     eingeplant: heute.length - heute.filter(q => q.abruf === "fehlt").length,
     technischErledigt: gruppen.erledigt, fristgerecht: heute.filter(q => !q.grund && !q.verspaetet && q.belegHash).length,
     blockiert: heute.filter(q => q.abruf === "gesperrt" || /(?:http[- ](?:429|503)|verbindungsabbruch)/i.test(q.blocker || "")).length,
     vertagt: heute.filter(q => q.abruf === "voruebergehend_blockiert").length,
-    googleBedarf: pilottag || wiederanlauf ? heute.filter(q => q.anbieter === "google").length : tag === pruefzeiten[0] ? 145 : 144,
+    googleBedarf: pilottag || wiederanlauf || pilotMorgen ? heute.filter(q => q.anbieter === "google").length : tag === pruefzeiten[0] ? 145 : 144,
     googleErledigt: gruppen.googleErledigt, googleReservierungen,
     googleAbschluesseGesamt: gruppen.googleAbschluesseGesamt,
     originalReservierungen, fenster, laufzeitMs: Math.round(laufzeitMs),
@@ -366,7 +369,8 @@ async function main(schreibeZwischenstand) {
     db = await starteQuellenDatenbank({ monatslauf: monat });
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
-    transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, azure });
+    transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
+      pilottag, pilotfolge, pilotMorgen, azure });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
@@ -382,7 +386,7 @@ async function main(schreibeZwischenstand) {
     vergleich = { vorher: { arbeitsschluessel, bedarf: 1, httpAnfragen: 2 },
       nachher: { arbeitsschluessel, bedarf: 1, httpAnfragen } };
     note("Identische leere RSS-Antwort", "geprueft", "7b1f55b0 → Arbeitsstand: 2 → 1 Abrufe, 1 → 0 falsche Fundstücke");
-    const eingabe = fixture.katalog(monat);
+    const eingabe = fixture.katalog(monat, pilotMorgen);
     konfiguration.fixtureHash = createHash("sha256").update(JSON.stringify({
       katalog: eingabe, mandat: fixture.mandat, ...(saubererMorgen ? { saubererMorgen } : {}),
       ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag, pilotfolge } : {})
@@ -435,7 +439,7 @@ async function main(schreibeZwischenstand) {
 
     for (const tag of szenarioTage) {
       const beginn = performance.now(), start = await queue(db, tag), laeufe = [];
-      const { frist, redaktionsschluss } = tagesbetrieb.zeiten(Date.parse(`${tag}T00:00:00Z`));
+      const { frist, paketStart, redaktionsschluss } = tagesbetrieb.zeiten(Date.parse(`${tag}T00:00:00Z`));
       const slots = workerTermine(tag);
       assert.equal(slots.length, 93, "Produktive Quellenfenster je Testtag");
       const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
@@ -467,16 +471,16 @@ async function main(schreibeZwischenstand) {
         }
         if (soll * 1000 === frist && morgenstand === null) {
           const stand = await leseKundenausgabe(app, profil);
-          if (pilottag) kundenausgaben.push(kundenstand(stand, soll * 1000, tag));
+          if (pilottag || pilotMorgen) kundenausgaben.push(kundenstand(stand, soll * 1000, tag));
           const kopf = stand.currentHelmutState;
           const prioritaeten = [kopf?.primaryItem, ...(kopf?.items || [])].filter(Boolean);
           const absaetze = stand.lageBriefing?.paragraphs || [];
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);
           morgenstand = { abrufbar: stand.available === true, vollstaendig: stand.paketStatus?.vollstaendig === true,
             lageAbsaetze: absaetze.length,
-            ...(azure ? { lageQuellenGebunden: absaetze.length >= 2 && absaetze.every(p => p.vorgangIds?.length === 1
+            ...(azure || pilotMorgen ? { lageQuellenGebunden: absaetze.length >= 2 && absaetze.every(p => p.vorgangIds?.length === 1
               && p.sources?.length === 1 && p.sources[0].quelleId && p.sources[0].url)
-              && stand.lageBriefing?.model === azure.model,
+              && (!azure || stand.lageBriefing?.model === azure.model),
               paketGebunden: stand.paketStatus?.quittungGebunden === true } : {}),
             ...(artikelLuecke || ki503 ? { paketZustand: stand.paketStatus?.zustand,
               paketGebunden: stand.paketStatus?.quittungGebunden === true } : {}),
@@ -498,7 +502,7 @@ async function main(schreibeZwischenstand) {
           if (!pilottag && !kapazitaetsprobe && !monat && tag === szenarioTage.at(-1)) break;
         }
         const slotStart = performance.now();
-        const parallel = !pilottag && tag === szenarioTage[0] && slot === slots[0];
+        const parallel = !pilottag && !pilotMorgen && tag === szenarioTage[0] && slot === slots[0];
         let resultate;
         try {
           if (slot.worker) {
@@ -548,7 +552,13 @@ async function main(schreibeZwischenstand) {
           `${fertig} von ${gesamt} Analyseaufträgen abgeschlossen`);
         if (gesamt === 0 || fertig !== gesamt) process.exitCode = 1;
       }
-      if (pilottag) tagesbericht.kundenausgaben = kundenausgaben;
+      if (pilottag || pilotMorgen) tagesbericht.kundenausgaben = kundenausgaben;
+      if (pilotMorgen) {
+        const [ausgabe] = kundenausgaben;
+        tagesbericht.lageFrist = laeufe.some(lauf => lauf.lage?.vollstaendig)
+          && tagesbericht.ausgaben.some(a => a.slot === "lage" && Date.parse(a.generated_at) <= paketStart);
+        tagesbericht.briefingFrist = ausgabe?.gebunden === true && ausgabe.vollstaendig && Date.parse(ausgabe.paketErzeugtAm) <= frist;
+      }
       if (pilotfolge) {
         tagesbericht.budgettage = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(tage) order by tag), '[]'::jsonb) from (
           select c->>'day' as tag, count(*) as aufrufe,
@@ -687,6 +697,30 @@ async function main(schreibeZwischenstand) {
         }
         note(`Vollständiger Morgen vor 07:30 Uhr mit DIP-Beleg am ${tag}`, "geprueft",
           `${abdeckung.bestaetigt} von ${abdeckung.geplant} fälligen Quellen bestätigt`);
+        if (pilotMorgen) {
+          const pflicht = morgenstand.versorgung.pflichtAbrufabdeckung;
+          const wege = ["dip", ...require("../lib/helmut/quellen-bundestag-termine").QUELLEN.map(q => q.id),
+            ...fixture.pilotPflichtfeeds().feeds.map(({ pfad }) => pfad.legacy_source_id)];
+          const belege = tagesbericht.quellen.filter(q => q.aktuell && q.morgenbriefingFrist && q.belegHash);
+          assert.equal(start.offen, 0, "Pilotmorgen braucht einen leeren Startbestand");
+          assert.equal(wege.length, PILOT_PFLICHTWEGE, "Pflichtplan weicht vom bestätigten Pilotmorgen ab");
+          assert.deepEqual(belege.map(q => q.quelle).sort(), wege.sort(), "Ein Pilot-Pflichtweg fehlt im Rücklesen");
+          assert.deepEqual(pflicht, { geplant: PILOT_PFLICHTWEGE, geliefert: PILOT_PFLICHTWEGE, bestaetigt: PILOT_PFLICHTWEGE });
+          assert.equal(tagesbericht.planluecken, 0);
+          assert.deepEqual(laeufe.map(lauf => [lauf.slot, lauf.pfad]), ablauf.filter(termin =>
+            Date.parse(`${tag}T${termin.zeit}:00Z`) < frist).map(termin => [termin.zeit, termin.path]));
+          const analysen = tagesbericht.folgearbeit.filter(a => a.job_type === "document_understanding");
+          assert.deepEqual(analysen.map(a => [a.status, Number(a.anzahl)]), [["erledigt", 2]], "RSS- und DIP-Analyse müssen abgeschlossen sein");
+          assert.equal(tagesbericht.dipAnalyse.length, 1);
+          assert.equal(tagesbericht.dipAnalyse[0].status, "erledigt");
+          const [ausgabe] = kundenausgaben;
+          assert(tagesbericht.lageFrist && tagesbericht.briefingFrist && ausgabe.briefing.hatTagesanlass && morgenstand.lageQuellenGebunden
+            && ausgabe.lage.sichtbareVorgaenge && ausgabe.lage.absaetze === 2
+            && ausgabe.radar.vorhanden && ausgabe.radar.status === "fresh" && ausgabe.radar.sichtbareSignale,
+          "Gebundene Kundenausgabe fehlt oder ist verspätet");
+          note("Pilot-Pflichtquellen und Kundenausgaben", "geprueft",
+            `${PILOT_PFLICHTWEGE} rückgelesene Pflichtquellen, 2 abgeschlossene Analysen, Lage, Radar-Signal und Morgenbriefing.`);
+        }
         if (pilottag) {
           assert.equal(start.offen, 0, "Der Pilottag muss ohne Queue-Altbestand beginnen");
           assert.deepEqual(laeufe.map(lauf => [lauf.slot, lauf.pfad]),
