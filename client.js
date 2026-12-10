@@ -5451,10 +5451,14 @@ function renderVorgangCard(v) {
 // Serverfeld, keine Behauptung): Zeitpunkt der neuesten Quelle, heute mit Uhrzeit.
 function lageFreshnessLabel(vorgaenge) {
   let newest = 0;
+  let tagesdatum = false;
   for (const v of vorgaenge || []) {
     for (const s of (v && Array.isArray(v.sources) ? v.sources : [])) {
       const t = Date.parse(s && s.publishedAt ? s.publishedAt : "");
-      if (Number.isFinite(t) && t > newest) newest = t;
+      if (Number.isFinite(t) && t > newest) {
+        newest = t;
+        tagesdatum = /^\d{4}-\d{2}-\d{2}$/.test(s.publishedAt);
+      }
     }
   }
   if (!newest) return "";
@@ -5464,6 +5468,7 @@ function lageFreshnessLabel(vorgaenge) {
   // DE vom Rest der App ab. Tagesvergleich über den Berlin-Kalendertag.
   const berlinDay = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
   if (berlinDay(d) === berlinDay(new Date())) {
+    if (tagesdatum) return "Neueste Quelle von heute.";
     const uhr = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" }).format(d);
     return `Neueste Quelle heute, ${uhr} Uhr.`;
   }
@@ -6591,7 +6596,9 @@ function hstandWhen(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   try {
-    return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
+    const tagesdatum = typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso);
+    return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "short", year: "numeric",
+      ...(tagesdatum ? {} : { hour: "2-digit", minute: "2-digit" }) }).format(d);
   } catch { return ""; }
 }
 
@@ -6814,7 +6821,10 @@ function renderHstandHeader(state) {
         : briefing?.reason === "tagespaket-fehlt" ? ""
           : "Erstellungszeit des Briefings nicht belegt"
   ].filter(Boolean).join(" · ");
-  const partial = state.qualityStatus === "partial";
+  const belegterPruefauftrag = briefing?.paketStatus?.vollstaendig === true
+    && state.versorgung?.zustand !== "offen" && state.versorgung?.zustand !== "unbekannt"
+    && state.tagesAnlass?.beleg && state.tagesAnlass?.recommendation;
+  const partial = state.qualityStatus === "partial" && !belegterPruefauftrag;
   return `
     ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
     <div class="hstand-head ui-briefing-status">
@@ -6991,8 +7001,8 @@ function renderHstandSources(state) {
   const count = Number(s.sourceCount);
   // Der zusammengefasste Schreibstand belegt keine neue Publikation.
   const sourceTimes = [state.primaryItem, ...(Array.isArray(state.items) ? state.items : [])]
-    .map(item => item && Date.parse(item.meldungAt)).filter(Number.isFinite);
-  const when = sourceTimes.length ? hstandWhen(new Date(Math.max(...sourceTimes)).toISOString()) : "";
+    .map(item => item?.meldungAt).filter(t => Number.isFinite(Date.parse(t)));
+  const when = hstandWhen(sourceTimes.sort((a, b) => Date.parse(b) - Date.parse(a))[0]);
   const countLabel = Number.isFinite(count) && count > 0 ? `${count} ${count === 1 ? "Quelle" : "Quellen"}` : "Keine Quellen";
   return `
     <footer class="hstand-foot" aria-label="Quellen und Qualität">

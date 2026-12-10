@@ -82,6 +82,15 @@ async function main(){
       sources:[{dipBeratungsstaende:[{vorgangId:"99988119"}]}]});
     A.deepEqual([...ids],["interner-sichtbarer-vorgang"]);
   });
+  await test("DIP-Datumsangabe erzeugt auch nach Postgres-Rundlauf keine Publikationsuhrzeit", async () => {
+    const d = { ...doc(), published_at: "2026-11-10T00:00:00+00:00" };
+    A.equal(L.mapSource(d).publishedAt, "2026-11-10");
+    A.equal(L.buildChronology([d])[0].timeLabel, "");
+    A.equal(C.buildSources({}, [d])[0].publishedAt, "2026-11-10");
+    A.equal(require("../lib/helmut/briefing-frische").berlinZeitLabel("2026-11-10", new Date("2026-11-10T07:00:00Z")), "Heute");
+    A.equal(L.mapSource({ ...d, source_id: "rss", published_at: "2026-11-10T00:00:00Z" }).publishedAt,
+      "2026-11-10T00:00:00Z");
+  });
   await test("Normaler gespeicherter Apppfad entfernt unbelegte Mengen auch ohne DIP und Rechteaktivierung",async()=>{
     const card={id:"synthetische-vorsorge",vorgangId:"synthetische-vorsorge",displaySummary:"Bestehende Vertraege laufen weiter.",
       whyRelevant:"Die Reform betrifft Millionen Vertraege.",summary:{warumWichtig:"Die Reform aendert neue Vorsorgeprodukte."},

@@ -197,6 +197,13 @@ test("Quelldaten, Entscheidung und Profil bleiben unverändert",()=>{
     A.equal(b.currentHelmutState.qualityStatus,"partial");
     A.match(ausgabe.html.briefing,/Belegter Prüfauftrag/);
     A.doesNotMatch(ausgabe.html.briefing,/>Teilweise</);
+    const komplett = { ...b, paketStatus: { vollstaendig: true } };
+    A.doesNotMatch(render(komplett,now.toISOString()).html.briefing,/Nur teilweise vollständig/);
+    const teilweise = { ...komplett, paketStatus: { vollstaendig: false, zustand: "teilweise" },
+      currentHelmutState: { ...b.currentHelmutState, versorgung: { version: 1, zustand: "offen", artikelLuecken: 1 } } };
+    const sichtbareLuecke = render(teilweise,now.toISOString()).html.briefing;
+    A.match(sichtbareLuecke,/Nur teilweise vollständig/);
+    A.match(sichtbareLuecke,/1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen/);
   });
   console.log(`${count}/${count} Orientierungsgruppen bestanden`);
 })().catch(e=>{console.error(e);process.exitCode=1;});
