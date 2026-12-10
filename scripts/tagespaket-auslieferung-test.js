@@ -78,12 +78,13 @@ function bindeTeststand(f) {
   });
   await test("Gebündelter Tagesleser prüft Mandat, Tag, Quittung und Quellen bei jedem Start", async () => {
     const f = await state(), zeilen = f.rows, receiptId = L.laufId(profile.id, day);
+    const fehlerId = L.laufId(profile.id, day, L.SLOT_FEHLER);
     const originalReceipt = clone(zeilen.get(receiptId)), originalRow = clone(f.row);
     const alt = require("../lib/helmut/briefing-ausgabebeleg");
     originalReceipt.payload.ausgabeBeleg = alt.ausPaket(originalRow, 2);
     zeilen.set(receiptId, clone(originalReceipt));
     f.row.payload.vorherigerStand = { id: "nur-bei-versionswechsel-lesen" };
-    const erwarteteIds = [f.row.id, receiptId, L.laufId(profile.id, day, L.SLOT_FEHLER)];
+    const erwarteteIds = [f.row.id, receiptId, fehlerId];
     const oldFetch = globalThis.fetch, alteEnv = { ...process.env }, queries = [];
     Object.assign(process.env, { SUPABASE_URL: "https://example.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch", HELMUT_V3_STORE: "1" });
     globalThis.fetch = async (input, options) => {
@@ -113,6 +114,14 @@ function bindeTeststand(f) {
       A.equal(gut.briefing.paketStatus.vollstaendig, true);
       A.equal(gut.briefing.paketStatus.quittungGebunden, true);
       A.equal(queries.length, 1);
+      zeilen.delete(receiptId);
+      zeilen.set(fehlerId, { id: fehlerId, user_id: profile.id, slot: L.SLOT_FEHLER,
+        generated_at: now.toISOString(), payload: "unlesbare-quittung" });
+      const defekt = await lies();
+      A.equal(defekt.briefing.available, false);
+      A.equal(defekt.briefing.reason, "tagespaket-quittung-nicht-bestaetigt");
+      zeilen.delete(fehlerId);
+      zeilen.set(receiptId, clone(originalReceipt));
       zeilen.get(receiptId).payload.berlinTag = "2026-09-12";
       A.equal((await lies()).briefing.reason, "tagespaket-quittung-nicht-bestaetigt");
       zeilen.set(receiptId, clone(originalReceipt));
