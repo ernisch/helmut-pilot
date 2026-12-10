@@ -21,6 +21,11 @@ const PILOTTAG_MELDUNG = Object.freeze({
   titel: "Bundeskabinett berät über Arbeitsmarktpolitik",
   publikation: "2026-11-19T13:00:00Z"
 });
+function pilotmeldung(tag) {
+  return tag === DIP_DATUM ? PILOTTAG_MELDUNG : { ...PILOTTAG_MELDUNG,
+    url: PILOTTAG_MELDUNG.url + "-" + tag, publikation: tag + "T13:00:00Z",
+    titel: PILOTTAG_MELDUNG.titel + " am " + tag.slice(-2) + ". November" };
+}
 const mandat = Object.freeze({
   id: "synthetik-quellenpruefstand", fullName: "Mara Beispiel", name: "Mara Beispiel",
   party: "Fraktionslos", parliamentType: "Bundestag", constituency: "Beispielregion",
@@ -206,6 +211,7 @@ function modellAntwort(schema, eingabe) {
   if (!schema?.properties?.was_ist_passiert) return basis;
   const quellen = zeilen.filter(z => z.startsWith("{")).map(json).filter(q => q?.quelle_id && q.titel);
   const regierungsfassung = quellen.find(q => (q.url === PILOTTAG_MELDUNG.url
+    || ["2026-11-23", "2026-11-24"].some(tag => q.url === pilotmeldung(tag).url)
     || /^https:\/\/www\.bundesregierung\.de\/synthetik-monatsprobe\/beleg-[12]$/.test(q.url))
     && q.auszug?.includes("Synthetischer Bericht zu einer öffentlichen parlamentarischen Beratung."));
   if (regierungsfassung) return {
@@ -259,7 +265,7 @@ function monatsfeed(quelle, tag) {
     titel, "Mon, 23 Nov 2026 20:00:00 GMT", quelle.url)));
 }
 
-function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag }) {
+function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge }) {
   const wiederanlauf = Boolean(stoertag);
   const bt = termine(saubererMorgen, wiederanlauf), tage = new Map(), zaehler = new Map(), unbekannt = [], proAdresse = new Map(), proOriginal = new Map();
   const plenum = require("../../lib/helmut/quellen-bundestag-termine").QUELLEN.find(q => q.art === "plenum").url;
@@ -297,8 +303,8 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       return { status: 503, body: "Vorübergehend ausgefallener Bundestag-Abruf im Prüfstand" };
     }
     if (url.origin === BT) {
-      if (monat && !tage.has(tag)) tage.set(tag, termine(true, true, tag));
-      const seiten = monat ? tage.get(tag) : bt;
+      if ((monat || pilotfolge) && !tage.has(tag)) tage.set(tag, termine(true, true, tag));
+      const seiten = monat || pilotfolge ? tage.get(tag) : bt;
       if (seiten.has(url.pathname)) return seiten.get(url.pathname)(tag);
     }
     if (monat) {
@@ -310,7 +316,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
           "<html><head><title>" + quelle.name + " – Startseite</title></head><body>Übersicht des Ministeriums.</body></html>" };
       }
     }
-    const dip = dipProbe(tag, wiederanlauf);
+    const dip = dipProbe(tag, wiederanlauf || pilotfolge);
     // Amtliches Original der DIP-Drucksache (PDF). Der Produktionscode laedt es fuer den Belegtext
     // (PDF-Belegpfad, #1584); ohne diese Antwort meldete der Pruefstand ein unbekanntes Ziel.
     // Synthetischer, vollstaendig extrahierbarer Inhalt, an den DIP-Titel gebunden.
@@ -319,7 +325,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       "Die Bundesregierung wird aufgefordert, ein Konzept zur Arbeitsmarktpolitik vorzulegen.",
       "Begruendung: Synthetischer Pruefstandstext ohne reale Aussage."]) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache")
-      return { type: "application/json", body: JSON.stringify({ documents: dokumente(tag, wiederanlauf)
+      return { type: "application/json", body: JSON.stringify({ documents: dokumente(tag, wiederanlauf || pilotfolge)
       }) };
     if (url.origin === new URL(DIP).origin && url.pathname === `/api/v1/vorgang/${dip.vorgangId}`)
       return { type: "application/json", body: JSON.stringify({ id: dip.vorgangId, typ: "Vorgang",
@@ -351,9 +357,10 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       return { body: "<html><head><meta property='og:image' content='https://nachrichten.fixture.invalid/bild.png'></head><body>Synthetischer Artikel.</body></html>" };
     }
     if (url.origin === VERLAG && /^\/feeds\/\d+\.xml$/.test(url.pathname)) {
-      if (pilottag && url.pathname === "/feeds/11.xml" && jetzt >= new Date(PILOTTAG_MELDUNG.publikation)) {
-        return { type: "application/rss+xml", body: rss([item(PILOTTAG_MELDUNG.url, PILOTTAG_MELDUNG.titel,
-          new Date(PILOTTAG_MELDUNG.publikation).toUTCString())]) };
+      if (pilottag && url.pathname === "/feeds/11.xml") {
+        const meldung = pilotmeldung(tag);
+        if (jetzt >= new Date(meldung.publikation))
+          return { type: "application/rss+xml", body: rss([item(meldung.url, meldung.titel, new Date(meldung.publikation).toUTCString())]) };
       }
       if (tag === optionalerStoertag && url.pathname === "/feeds/10.xml"
         && jetzt.getTime() < require("../../lib/helmut/quellen-tagesbetrieb").zeiten(jetzt.getTime()).redaktionsschluss + 300000) {
@@ -377,8 +384,8 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
 
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
-async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false, optionalerStoertag = null, pilottag = false } = {}) {
-  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag });
+async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false, optionalerStoertag = null, pilottag = false, pilotfolge = false } = {}) {
+  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge });
   const server = http.createServer((req, res) => {
     let daten = "";
     req.on("data", chunk => {
@@ -443,4 +450,4 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
   return { ...fixtures, stoppe };
 }
 
-module.exports = { mandat, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE, PILOTTAG_MELDUNG };
+module.exports = { mandat, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE, pilotmeldung };
