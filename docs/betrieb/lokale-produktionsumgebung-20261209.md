@@ -117,12 +117,21 @@ weitere Aufrufe. Gezählt werden reservierte Versuche, bestätigte Antwortverbr�
 ungesendete und ungeklärte Ausgänge. Die Kostenzahlen sind konservative Vertragswerte,
 die Azure-Abrechnung wird getrennt geprüft.
 
-Lokale Abnahme am 10.12.2026: 18/18 Prüfstandstests, 10/10 Gruppen zur
+Lokale Abnahme am 10.12.2026: 19/19 Prüfstandstests, 10/10 Gruppen zur
 Lage-Quellenbindung, 21/21 Gruppen zur Artikel- und Akteursbindung und 12/12
 Morgen-Störfälle. Der isolierte kostenlose Morgen bestand 5/5 Prüfungen mit
-drei simulierten Modellaufrufen in 35,7 Sekunden. Der echte Modellnachweis
-erfordert die belegte Testressource, den Testschlüssel und die konkrete
-Budgetfreigabe für den Lauf.
+drei simulierten Modellaufrufen in 35,7 Sekunden.
+
+Der separat freigegebene Azure-Morgen lief am 10.12.2026 um 10:46 Uhr Berliner
+Zeit auf `ffb103f8` mit höchstens 0,50 USD und sechs Aufrufen. Azure ARM
+bestätigte das getrennte Testkonto `helmut-openai-eu` und das Deployment
+`helmut-briefing-test-mini5` mit der gleichen Modellversion `2025-08-07`.
+Die erste Artikelanalyse erhielt HTTP 429. Der Lauf endete nach 28,9 Sekunden
+mit genau einem reservierten Versuch. Für diesen Versuch blieben 0,212 USD
+ungeklärt gebunden. Es gab keinen Anbieter-Folgeaufruf. Lage und Morgenbriefing
+erreichten den fachlichen Live-Nachweis nicht. Die Testbereitstellung meldete
+im Azure-Management 5.000 Tokens und fünf Anfragen pro Minute. Den konkreten
+Azure-429-Untergrund weist der gespeicherte Antwortbeleg nicht aus.
 
 **Fehlerinjektion** ( `--ki-fehler art[:anzahl[:ab]],…`): `timeout` (Anbieter schweigt, der Produktcode bricht nach
 seinem echten 20-s-Timeout ab), `fehlformat` (200, abgeschnittenes JSON), `leer`, `limit-429` (mit `Retry-After`),

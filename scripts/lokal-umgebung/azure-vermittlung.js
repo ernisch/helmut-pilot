@@ -64,7 +64,7 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
     reserve += maximal;
     // Vor I/O dauerhaft verbuchen. Bei unbekanntem Ausgang bleibt die
     // Vollreserve gebunden.
-    buchen({ phase: "reserviert", nr, art: fach.art, maximal });
+    buchen({ phase: "reserviert", nr, art: fach.art, maximal, maxAusgabeTokens: fach.ausgabe, anfrageBytes: bytes.length });
     if (jetzt() >= freigabe.bis || signal?.aborted) {
       buchen({ phase: "nicht-gesendet", nr });
       offen = false;
@@ -204,9 +204,12 @@ function bericht(freigabe) {
   const nichtGesendet = zeilen.filter(z => z.phase === "nicht-gesendet").length;
   const bestaetigteNr = new Set(fertig.map(z => z.nr));
   const bestaetigtMicroUsd = fertig.reduce((n, z) => n + z.microUsd, 0);
+  const providerFehler = zeilen.filter(z => z.phase === "unklar" && Number.isInteger(z.status) && z.status >= 400 && z.status <= 599)
+    .map(z => z.status);
   return { modus: "azure", anfragen: reserviert.length, bestaetigt: fertig.length,
     unbekannt: reserviert.length - fertig.length - nichtGesendet, nichtGesendet,
     art: reserviert.filter(z => bestaetigteNr.has(z.nr)).map(z => z.art), budgetMicroUsd: freigabe.budgetMicroUsd,
+    providerFehler,
     budgetstopp: zeilen.some(z => z.phase === "abgewiesen" && z.grund === "testbudget"),
     gebundenMicroUsd: bestaetigtMicroUsd + reserviert.filter(z => !bestaetigteNr.has(z.nr)).reduce((n, z) => n + z.maximal, 0),
     bestaetigtMicroUsd };

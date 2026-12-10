@@ -218,6 +218,16 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.equal((await abgebrochen503(a)).status, 502);
   assert.equal((await abgebrochen503(a)).status, 403);
   console.log("PASS Status 503 bleibt an eine vollständige Azure-Antwort gebunden");
+  let tatsaechlicheAufrufe = 0;
+  const rate = anfragen(f, z => zeilen.push(z), async () => { tatsaechlicheAufrufe++; return { status: 429 }; }, () => jetztFreigabe);
+  assert.equal((await rate(a)).status, 429);
+  assert.equal((await rate(l)).status, 403);
+  assert.equal(tatsaechlicheAufrufe, 1);
+  assert.equal(zeilen.at(-1).status, 429);
+  const rateBericht = dg.diagnose({ exitCode: 1, ki: { modus: "azure", providerFehler: [429], unbekannt: 1 } });
+  assert.equal(rateBericht.klasse, "umgebung");
+  assert.match(rateBericht.empfehlung, /Azure antwortete mit HTTP 429/);
+  console.log("PASS Azure-429 stoppt den Morgen und bleibt im Diagnosebericht sichtbar");
   const http = require("node:http"), https = require("node:https"), { once } = require("node:events");
   const fixture = require("./fixtures/quellen-pruefstand");
   let wire;
@@ -277,5 +287,5 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
     await new Promise(resolve => bridge.close(resolve));
   }
   console.log("PASS Quellen bleiben lokal und der Azure-Vermittler erhält nur den unveränderten Modell-POST");
-  console.log(`\n${n + 5} Pruefungen bestanden`);
+  console.log(`\n${n + 6} Pruefungen bestanden`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -31,7 +31,8 @@ function diagnose({ bericht, konsole = "", exitCode = null, echtMs = null, ki = 
   const ergebnis = exitCode === 0 ? bericht?.ergebnis || "unbekannt"
     : exitCode == null ? "unbekannt" : "fehlgeschlagen";
   const grundtext = [erstfehler?.beleg, erstfehler?.name, konsole.split("\n").filter(z => /Error|ERROR|assert|Assertion/.test(z)).slice(0, 3).join("\n")].filter(Boolean).join("\n");
-  const azureBlocker = ki?.modus === "azure" && (ki.unbekannt ? "Azure-Ausgang ungeklärt. Reservierung und Einmalbeleg bleiben gebunden."
+  const providerStatus = ki?.providerFehler?.length ? `Azure antwortete mit HTTP ${ki.providerFehler.join(", ")}. ` : "";
+  const azureBlocker = ki?.modus === "azure" && (ki.unbekannt ? `${providerStatus}Azure-Verbrauch ungeklärt. Reservierung und Einmalbeleg bleiben gebunden.`
     : ki.budgetstopp ? "Der freigegebene Azure-Testbetrag reichte für die noch nötigen Aufrufe nicht aus." : null);
   const kl = ergebnis === "bestanden" ? null : azureBlocker ? { art: "umgebung", hinweis: azureBlocker }
     : klassifiziere(grundtext || konsole.slice(-2000));
