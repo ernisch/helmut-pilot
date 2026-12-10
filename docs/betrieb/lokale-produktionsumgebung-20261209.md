@@ -100,7 +100,11 @@ und `provisioningState`. Das entspricht in Azure CLI der Kontoabfrage
 `2025-08-07`, Sweden Central, DataZoneStandard und NoAutoUpgrade. Die
 Testressource braucht eine eigene Azure-Konto-ID, einen eigenen Endpunkt und
 denselben aktuellen Modellstand. Der Vermittler prüft die gemeldete Modellversion
-jeder Antwort, bevor er sie an HELMUT weitergibt.
+jeder Antwort, bevor er sie an HELMUT weitergibt. Meldet Azure Responses im
+Antwortkörper den gebundenen Testdeploymentnamen, ist `x-ms-served-model` mit
+der exakten Modellversion aus derselben Antwort erforderlich. Eine abweichende
+Version, ein fremder Deploymentname oder ein widersprüchlicher Header sperren
+den Lauf. [Responses-Modellkennung und Versionsheader](https://github.com/openai/openai-python/issues/3271)
 Der separate Test-API-Schlüssel wird im macOS-Schlüsselbund als generisches
 Passwort mit dem Dienstnamen `helmut-lokal-azure:<Testendpunkt-Hostname>`
 hinterlegt. Die Freigabedatei enthält keinen Schlüssel. [Produktionsmodell](blocker3-eu-kostenvertrag-20261011.md) · [Microsoft zu Deploymentnamen und -versionen](https://learn.microsoft.com/en-us/azure/ai-studio/ai-services/concepts/endpoints)
@@ -132,6 +136,16 @@ ungeklärt gebunden. Es gab keinen Anbieter-Folgeaufruf. Lage und Morgenbriefing
 erreichten den fachlichen Live-Nachweis nicht. Die Testbereitstellung meldete
 im Azure-Management 5.000 Tokens und fünf Anfragen pro Minute. Den konkreten
 Azure-429-Untergrund weist der gespeicherte Antwortbeleg nicht aus.
+
+Der Folgelauf am 10.12.2026 um 11:41 Uhr Berliner Zeit auf `815c3cdd`
+bestätigte 30.000 Tokens pro Minute und endete nach 40,2 Sekunden. Azure meldete
+die erste Artikelantwort als HTTP 200 und `completed`. Ein lesender Abruf der
+vorhandenen Antwort bestätigte im Feld `model` den Testdeploymentnamen und
+8.023 Tokens (7.248 Eingabe, 775 Ausgabe). Der Vermittler verwarf den Namen,
+weil er im Feld `model` die datierte Modellkennung erwartete. Die lokale
+Gegenprobe prüft jetzt die Bindung an Deployment und Modellversion sowie den
+Stopp bei fehlendem oder falschem Versionsbeleg. Das alte Einmaljournal bleibt
+gesperrt. Lage und Morgenbriefing warten auf den vollständigen Live-Nachweis.
 
 **Fehlerinjektion** ( `--ki-fehler art[:anzahl[:ab]],…`): `timeout` (Anbieter schweigt, der Produktcode bricht nach
 seinem echten 20-s-Timeout ab), `fehlformat` (200, abgeschnittenes JSON), `leer`, `limit-429` (mit `Retry-After`),

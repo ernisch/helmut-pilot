@@ -174,6 +174,38 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.equal(azureDrahtpaket(a, f), a);
   assert.deepEqual(JSON.parse(azureDrahtpaket(a, { ...f, testDeployment: "briefing-test-mini" })),
     { ...JSON.parse(a), model: "briefing-test-mini" });
+  const { Readable } = require("node:stream");
+  const fAzure = { ...f, testDeployment: "briefing-test-mini", budgetMicroUsd: 500000, maxAufrufe: 3 };
+  const azureAntwort = Buffer.from(JSON.stringify({ status: "completed", model: fAzure.testDeployment,
+    usage: { input_tokens: 7248, output_tokens: 775, total_tokens: 8023 } }));
+  const azureTransport = (body, servedModel) => liesAzureAntwort(Object.assign(Readable.from([body]), {
+    complete: true, statusCode: 200, headers: servedModel === undefined ? {} : { "x-ms-served-model": servedModel }
+  }));
+  const azureJournal = [];
+  const azure = anfragen(fAzure, z => azureJournal.push(z), () => azureTransport(azureAntwort, fAzure.replyModel),
+    () => jetztFreigabe);
+  assert.equal((await azure(a)).body.toString(), azureAntwort.toString());
+  assert.equal((await azure(l)).status, 200);
+  assert.equal((await azure(q)).status, 200);
+  assert.deepEqual(azureJournal.filter(z => z.phase === "reserviert").map(z => z.art), ["artikel", "lage", "quellenpruefung"]);
+  assert.deepEqual(azureJournal.filter(z => z.phase === "bestaetigt").map(z => z.microUsd), [6724, 6724, 6724]);
+  assert.equal(azureJournal[1].antwortheader["x-ms-served-model"], fAzure.replyModel);
+  assert.equal((await azure(q)).status, 429);
+  for (const [body, servedModel] of [
+    [azureAntwort, undefined],
+    [azureAntwort, "gpt-5-mini-2026-01-01"],
+    [azureAntwort, `${fAzure.replyModel}, ${fAzure.replyModel}`],
+    [antwort, "gpt-5-mini-2026-01-01"],
+    [Buffer.from(JSON.stringify({ ...modellantwort, model: "fremdes-deployment" })), fAzure.replyModel]
+  ]) {
+    const gesperrt = anfragen(fAzure, () => {}, () => azureTransport(body, servedModel), () => jetztFreigabe);
+    assert.equal((await gesperrt(a)).status, 502);
+    assert.equal((await gesperrt(l)).status, 403);
+  }
+  const mehrdeutig = anfragen({ ...fAzure, testDeployment: fAzure.replyModel }, () => {},
+    () => azureTransport(antwort), () => jetztFreigabe);
+  assert.equal((await mehrdeutig(a)).status, 502);
+  console.log("PASS Azure-Deploymentname braucht den passenden Modellversionsheader, Abweichungen sperren den Lauf");
   const zeilen = [], empfangen = [];
   const sende = anfragen({ ...f, budgetMicroUsd: 500000, maxAufrufe: 3 }, z => zeilen.push(z), async input => {
     assert.equal(zeilen.at(-1).phase, "reserviert");
@@ -221,7 +253,6 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.equal((await spaet(a)).status, 403);
   assert.equal(zeilen.at(-1).phase, "nicht-gesendet");
   console.log("PASS Unklarer Ausgang, Ablauf und fehlender Journalbeleg stoppen weitere Modellaufrufe");
-  const { Readable } = require("node:stream");
   const provider503 = complete => Object.assign(Readable.from([Buffer.from("Test-503")]), { complete, statusCode: 503 });
   const voll503 = anfragen(f, () => {}, () => liesAzureAntwort(provider503(true)), () => jetztFreigabe);
   assert.equal((await voll503(a)).status, 503);
@@ -321,5 +352,5 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
     await new Promise(resolve => bridge.close(resolve));
   }
   console.log("PASS Quellen bleiben lokal und der Azure-Vermittler erhält nur den unveränderten Modell-POST");
-  console.log(`\n${n + 7} Pruefungen bestanden`);
+  console.log(`\n${n + 8} Pruefungen bestanden`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

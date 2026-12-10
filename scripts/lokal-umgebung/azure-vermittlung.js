@@ -14,6 +14,7 @@ const { kiProviderTimeoutMs } = require("../../lib/helmut/verstehen-restzeit");
 const MAX_BYTES = 1024 * 1024;
 const WEG = "/openai/v1/responses";
 const AUSGABE = 8000;
+const MODELLHEADER = "x-ms-served-model";
 const ZAHLENHEADER = [
   "x-ratelimit-limit-requests", "x-ratelimit-limit-tokens",
   "x-ratelimit-remaining-requests", "x-ratelimit-remaining-tokens"
@@ -34,7 +35,8 @@ function sichereAntwortheader(header = {}) {
   const gruppen = [
     [ZAHLENHEADER, /^\d{1,14}$/],
     [ZEITHEADER, /^\d{1,10}(?:\.\d{1,3})?(?:ms|s|m)?$/],
-    [KENNUNGSHEADER, /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i]
+    [KENNUNGSHEADER, /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i],
+    [[MODELLHEADER], /^[a-z0-9][a-z0-9.-]{0,100}-\d{4}-\d{2}-\d{2}$/]
   ];
   return Object.fromEntries(gruppen.flatMap(([namen, form]) => namen.flatMap(name => {
     const wert = header[name];
@@ -122,7 +124,12 @@ function anfragen(freigabe, buchen, senden, jetzt = Date.now) {
         antwortbeleg.modellstatus = modellstatus;
       if (!["completed", "incomplete"].includes(modellstatus)) throw Error("azure-lokal-modellstatus-unbestaetigt");
       if (antwort.model == null || antwort.model === "") throw Error("azure-lokal-modellangabe-fehlt");
-      if (antwort.model !== freigabe.replyModel) throw Error("azure-lokal-modellversion-abweichend");
+      // Azure Responses kann im Body den Deploymentnamen liefern. In diesem
+      // Fall muss der Versionsnachweis aus derselben HTTP-Antwort kommen.
+      const istDeploymentname = antwort.model === freigabe.testDeployment;
+      const modellversion = r.bedientesModell === undefined && !istDeploymentname ? antwort.model : r.bedientesModell;
+      if ((!istDeploymentname && antwort.model !== freigabe.replyModel) || modellversion !== freigabe.replyModel)
+        throw Error("azure-lokal-modellversion-abweichend");
       const usage = antwort.usage;
       if (!usage || usage.output_tokens > fach.ausgabe
         || (usage.total_tokens !== undefined && usage.total_tokens !== usage.input_tokens + usage.output_tokens))
@@ -157,7 +164,8 @@ function schluessel(endpoint) {
 async function liesAzureAntwort(res) {
   const body = await liesBytes(res);
   if (!res.complete) throw Error("azure-lokal-antwort-unvollstaendig");
-  return { status: res.statusCode, body, antwortheader: sichereAntwortheader(res.headers) };
+  return { status: res.statusCode, body, antwortheader: sichereAntwortheader(res.headers),
+    bedientesModell: res.headers?.[MODELLHEADER] };
 }
 
 function azureSenden(endpoint, key, bis) {
