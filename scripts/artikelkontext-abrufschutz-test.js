@@ -97,6 +97,15 @@ test("Redirects, fremder Inhaltstyp und Komprimierung werden vor dem Antworttext
     const n = netz(options); await assert.rejects(n.fetch(target, 0, n.deps)); assert.equal(n.calls.length, 1); assert(n.calls[0].response.destroyed);
   }
 });
+test("Audio, Video, Untertitel, Bilder und unbekannte MIME-Typen bleiben vor der HTML-Auswertung sichtbar", async () => {
+  for (const [mime, reason] of [["audio/mpeg", "inhalt-audio"], ["video/mp4", "inhalt-video"],
+    ["text/vtt;charset=utf-8", "inhalt-transkript"], ["image/webp", "inhalt-bild"], ["application/octet-stream", "inhaltstyp"]]) {
+    const n = netz({ headers: { "content-type": mime } });
+    await assert.rejects(n.fetch(target, 0, n.deps), { message: "artikelkontext-" + reason });
+    assert.equal(n.calls.length, 1);
+    assert(n.calls[0].response.destroyed);
+  }
+});
 test("HTTP 429 und 503 bleiben Anbieterfehler statt einer gesunden Quellenluecke", async () => {
   for (const status of [429, 503]) {
     const n = netz({ status }); await assert.rejects(n.fetch(target, 0, n.deps));

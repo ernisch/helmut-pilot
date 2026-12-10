@@ -398,6 +398,31 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       assert.equal(r.leerlaufWarten, 0); assert.equal(sleeps, 0); assert.equal(prepared, 1);
     }
   });
+  await test("Bezahlschranke bleibt eine belegte Versorgungslücke und verbraucht keinen weiteren Slot", async () => {
+    const doc = docs[0], row = { id: "bezahlschranke", job_type: "document_understanding",
+      payload: { dokumentIds: [doc.id] }, created_at: new Date(start).toISOString(), attempts: 1 };
+    let prepared = 0, due = start;
+    const woche = 7 * 24 * 60 * 60 * 1000;
+    const r = await P.arbeite({ env: { ...env, HELMUT_SCALABLE_PIPELINE: "on" }, budgetMs: 240000,
+      leaseMs: 300000, stapel: 1, deps: deps({
+        claim: async () => ({ verfuegbar: true, auftraege: start >= due ? [row] : [] }),
+        ladeRohdokumente: async () => [doc],
+        vorbereiteGespeicherteInhalte: async () => { prepared++; return { ...result([doc]),
+          befund: [{ id: doc.id, status: "luecke", reason: "bezahlschranke" }] }; },
+        zurueckstellen: async ({ delayMs, grund }) => {
+          assert.equal(delayMs, woche);
+          assert.equal(grund, "artikelkontext-offen: bezahlschranke");
+          assert.equal(require("../lib/helmut/quellen-abschluss").abschlussKlasse("zurueckgestellt: " + grund), "fehler");
+          due = start + delayMs;
+          return { verfuegbar: true, uebernommen: true };
+        },
+        eagerUnderstanding: async () => { assert.fail("Modell ohne Inhalt"); },
+        finish: async () => { assert.fail("Fehlerabschluss statt Wartezeit"); }
+      }) });
+    assert.equal(r.zurueckgestellt, 1);
+    assert.equal(r.kurzZurueckgestellt, 0);
+    assert.equal(prepared, 1);
+  });
   await test("Restzeit vor Quellenbindung verbraucht keinen Fehlversuch und beendet den Slot ohne erneuten Claim", async () => {
     const Anschluss = require("../lib/helmut/quellen-inhaltsversorgung-anschluss");
     for (const alter of [0, 72 * 3600000]) {

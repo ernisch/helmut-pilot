@@ -42,6 +42,67 @@ test("Automatische Auswahl liefert einen ganzen Originalabsatz samt reproduzierb
   assert.deepEqual(get(r), result); assert.deepEqual({ doc, r }, before);
 });
 
+test("Ausdrücklich markierte Bezahlschranken sperren auch vollständig sichtbaren Text", () => {
+  for (const article of [{ isAccessibleForFree: false }, { isAccessibleForFree: "false" },
+    { isAccessibleForFree: true, hasPart: { "@type": "WebPageElement", isAccessibleForFree: false, cssSelector: ".abo" } }]) {
+    const r = response({ article: { datePublished: doc.published_at, ...article } });
+    fail(r, "bezahlschranke");
+    for (const gewinne of [G.gewinneArtikelEinstieg, G.gewinneArtikeltext])
+      assert.deepEqual(gewinne(doc, r), { ok: false, reason: "bezahlschranke" });
+  }
+  const frei = response({ article: { datePublished: doc.published_at, isAccessibleForFree: true } });
+  assert.equal(G.gewinneArtikeltext(doc, frei).ok, true);
+});
+
+test("Erstleser und Einstieg beachten denselben Nutzungswiderspruch des Herausgebers", () => {
+  const r = response({ article: { datePublished: doc.published_at }, htmlChange: html => html.replace("</head>",
+    '<meta name="robots" content="noai"><meta name="helmutbot" content="nosnippet"></head>') });
+  fail(r, "original-metadaten-gesperrt");
+  assert.deepEqual(G.gewinneArtikeltext(doc, r), { ok: false, reason: "original-metadaten-gesperrt" });
+});
+
+test("Explizite Microdata-Bezahlschranke am maßgeblichen Article bleibt eine Lücke", () => {
+  const body = `<html><head><link rel="canonical" href="${doc.url}"></head><body><article>
+    <h1 itemprop="name">${doc.title}</h1><time itemprop="datePublished" datetime="${doc.published_at}"></time>
+    <meta itemprop="isAccessibleForFree" content="false"><div itemprop="articleBody"><p>${chosen}</p></div></article></body></html>`;
+  const r = { ...response(), body };
+  assert.deepEqual(G.gewinneArtikeltext(doc, r), { ok: false, reason: "bezahlschranke" });
+  assert.equal(G.gewinneArtikeltext(doc, { ...r, body: body.replace('content="false"', 'content="true"') }).ok, true);
+  const kombiniert = response({ article: { datePublished: doc.published_at }, htmlChange: html => html.replace("<article>",
+    '<article><meta itemprop="isAccessibleForFree" content="false">') });
+  fail(kombiniert, "bezahlschranke");
+  assert.deepEqual(G.gewinneArtikelEinstieg(doc, kombiniert), { ok: false, reason: "bezahlschranke" });
+  const eingebettet = body.replace('<meta itemprop="isAccessibleForFree" content="false">',
+    '<div itemprop="video" itemscope itemtype="https://schema.org/VideoObject"><meta itemprop="isAccessibleForFree" content="false"></div>');
+  assert.equal(G.gewinneArtikeltext(doc, { ...r, body: eingebettet }).ok, true);
+  const begleitvideo = { "@type": "VideoObject", url: doc.url, isAccessibleForFree: false };
+  const microUndVideo = eingebettet.replace("</head>",
+    `<script type="application/ld+json">${JSON.stringify(begleitvideo)}</script></head>`);
+  assert.equal(G.gewinneArtikeltext(doc, { ...r, body: microUndVideo }).ok, true);
+});
+
+test("Primäre Medienformate und Anzeigen sind keine Artikel; eingebettetes Video bleibt Begleitmaterial", () => {
+  for (const [type, reason] of [["VideoObject", "inhalt-video"], ["PodcastEpisode", "inhalt-podcast"],
+    ["LiveBlogPosting", "inhalt-liveticker"], ["ImageGallery", "inhalt-bildergalerie"], ["AdvertiserContentArticle", "inhalt-werbung"]]) {
+    const r = response({ article: { "@type": ["NewsArticle", type], datePublished: doc.published_at } });
+    fail(r, reason);
+    assert.deepEqual(G.gewinneArtikeltext(doc, r), { ok: false, reason });
+  }
+  const medienDaten = { "@type": "VideoObject", url: doc.url, isAccessibleForFree: false };
+  const r = response({ article: { datePublished: doc.published_at }, htmlChange: html => html.replace("</head>",
+    `<script type="application/ld+json">${JSON.stringify(medienDaten)}</script></head>`) });
+  assert.equal(get(r).ok, true);
+  assert.equal(G.gewinneArtikeltext(doc, r).ok, true);
+});
+
+test("Kommentierter Kopf kann die Sperre des tatsächlichen Herausgeberkopfs weder ersetzen noch erzeugen", () => {
+  const leer = "<!-- <head><meta property='og:type' content='video.other'></head> -->";
+  const r = response({ htmlChange: html => leer + html });
+  assert.equal(get(r).ok, true);
+  const gesperrt = response({ htmlChange: html => leer + html.replace("</head>", '<meta name="robots" content="noai"></head>') });
+  fail(gesperrt, "original-metadaten-gesperrt");
+});
+
 test("Ohne JSON-LD articleBody traegt der eindeutige article-Bereich den Beleg", () => {
   // Viele Verlagsseiten liefern kein articleBody, haben aber einen vollstaendigen
   // Artikelbereich. Die Auswahlpruefung (Titelbezug, Eindeutigkeit, Grenzen) bleibt.

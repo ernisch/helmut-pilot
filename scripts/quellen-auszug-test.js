@@ -19,6 +19,36 @@ async function main() {
     assert.equal(E.fromHtml(document, { body: html().replace(raw.url, "https://example.org/anderes"), finalUrl: raw.url }).ok, false);
     assert.equal(E.fromHtml(document, { body: html().replace(title, "Neuigkeiten auf unserem Nachrichtenportal"), finalUrl: raw.url }).ok, false);
   });
+  await test("Metadatenauszug übernimmt weder Bezahlvorschau noch Titel eines primären Videoformats", () => {
+    const data = { "@type": "NewsArticle", headline: title, mainEntityOfPage: raw.url, isAccessibleForFree: false };
+    for (const [metadaten, reason] of [
+      [`<script type="application/ld+json">${JSON.stringify(data)}</script>`, "bezahlschranke"],
+      ['<meta property="article:content_tier" content="locked">', "bezahlschranke"],
+      ['<meta property="og:type" content="video.other">', "inhalt-video"]
+    ]) {
+      const body = `<html><head>${html()}${metadaten}</head><body></body></html>`;
+      assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason });
+    }
+    const meta = '<meta itemprop="isAccessibleForFree" content="false">';
+    const body = `<html><head>${html()}</head><body><article>${meta}<p>${summary}</p></article></body></html>`;
+    assert.deepEqual(E.fromHtml(document, { body, finalUrl: raw.url }), { ok: false, reason: "bezahlschranke" });
+    const begleitet = body.replace(meta, `<div itemscope itemtype="https://schema.org/VideoObject">${meta}</div>`);
+    assert.equal(E.fromHtml(document, { body: begleitet, finalUrl: raw.url }).ok, true);
+    const podcast = { "@type": "WebPage", url: raw.url, mainEntity: { "@type": "PodcastEpisode" } };
+    const folge = `<html><head>${html()}<script type="application/ld+json">${JSON.stringify(podcast)}</script></head></html>`;
+    assert.deepEqual(E.fromHtml(document, { body: folge, finalUrl: raw.url }), { ok: false, reason: "inhalt-podcast" });
+    const mitEmpfehlung = folge.replace("</head>", `<script type="application/ld+json">${JSON.stringify({
+      "@type": "NewsArticle", mainEntityOfPage: "https://example.org/politik/anderer-artikel"
+    })}</script></head>`);
+    assert.deepEqual(E.fromHtml(document, { body: mitEmpfehlung, finalUrl: raw.url }), { ok: false, reason: "inhalt-podcast" });
+    const gesperrteEntitaet = { "@type": "WebPage", url: raw.url, mainEntity: data };
+    const gesperrterArtikel = `<html><head>${html()}<script type="application/ld+json">${JSON.stringify(gesperrteEntitaet)}</script></head></html>`;
+    assert.deepEqual(E.fromHtml(document, { body: gesperrterArtikel, finalUrl: raw.url }), { ok: false, reason: "bezahlschranke" });
+    const uneindeutig = `<html><head>${html()}<script type="application/ld+json">{</script>
+      <script type="application/ld+json">${JSON.stringify(data)}</script></head></html>`;
+    assert.deepEqual(E.fromHtml(document, { body: uneindeutig, finalUrl: raw.url }),
+      { ok: false, reason: "strukturierte-daten-ungueltig" });
+  });
   await test("Kein Volltextfallback, Titelduplikat, Logintext oder abgeschnittener Satz", () => {
     assert.equal(E.fromHtml(document, { body: `<title>${title}</title><main>${summary}</main>`, finalUrl: raw.url }).ok, false);
     assert.equal(E.excerpt(title, title), null);
