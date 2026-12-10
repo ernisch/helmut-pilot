@@ -464,6 +464,22 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.q.alle().length, 0, "Kein neuer Artikeljob aus dem Feedstand");
     A.deepEqual(w.kanonisch.get(feedRow.id), kanonisch); A.deepEqual(w.forbidden, []);
 
+    // Eine Fundstelle bindet den erledigten Job, das gleichzeitig gelieferte
+    // Original liest dieselbe Queue-Kennung über den idempotenten Enqueue.
+    const enqueue = w.deps.enqueue;
+    w.deps.enqueue = async job => {
+      A.equal(job.idempotencyKey, kanonischerJob.idempotencyKey);
+      return { verfuegbar: true, neu: false, id: kanonischeJobId };
+    };
+    w.items = [feedItem, kanonischItem];
+    const doppelt = await w.run();
+    A.deepEqual(doppelt.abrufErgebnis.analyse, r.abrufErgebnis.analyse,
+      "Identische Bindung erscheint nur einmal in derselben Abrufquittung");
+    A.equal(w.q.alle().length, 0);
+    w.items = [feedItem];
+    w.deps.enqueue = enqueue;
+    w.archiv.delete(key(kanonisch));
+
     // Altform vor F9: der erledigte Job traegt den kanonischen Stand mit vollem raw.
     const altStand = R.standHashMitRaw(kanonisch);
     A.notEqual(altStand, beleg.kanonischerStand);

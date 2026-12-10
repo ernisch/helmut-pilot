@@ -17,7 +17,9 @@ const TAG = 86400000;
 const terminkonfig = require("../vercel.json");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
-const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke;
+const pilottag = process.argv[2] === "pilottag";
+const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag;
+const abnahmeAbgeschlossen = pilottag ? "Tagesabnahme abgeschlossen" : "Morgenabnahme abgeschlossen";
 const ki503 = process.env.HELMUT_LOKAL_KI_ERWARTUNG;
 const monat = process.argv[2] === "monat-mit-altbestand";
 const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
@@ -69,7 +71,7 @@ const konfiguration = {
   externeAbrufe: 0, bezahlteModellaufrufe: 0
 };
 const abweichungen = [
-  "Bereinigter Mengen- und Protokollmix. Die 754 gemessenen wartenden Aufträge dienen als synthetischer Startbestand. In Production war dies ein nachgelagerter Snapshot.",
+  ...(kapazitaetsprobe ? ["Bereinigter Mengen- und Protokollmix. Die 754 gemessenen wartenden Aufträge dienen als synthetischer Startbestand. In Production war dies ein nachgelagerter Snapshot."] : []),
   "Vercel Cold Starts, Instanzgrenzen, Cron-Zustellung, DNS, TLS, Region und Netzwerkjitter sind nur in Production messbar.",
   "Die verwaltete Datenbank und ihr Pooler werden durch isoliertes PostgreSQL/PostgREST mit ausgewählten Vertragsmigrationen angenähert.",
   "Modellantworten und Tokenverbrauch kommen aus einem lokalen Fixture. Der DIP-Abruf erhält eine an seinen Titel gebundene Modelltestantwort. Semantik, reale Tokenkosten und Modelllatenz bleiben offen.",
@@ -186,6 +188,30 @@ async function startApp() {
   };
 }
 
+async function leseKundenausgabe(app, profil) {
+  const r = await app.cron(`/api/cron/briefing-nachweis?mandat=${encodeURIComponent(profil.id)}`);
+  assert.equal(r.status, 200, "Gespeicherte Kundenausgabe nicht rücklesbar");
+  return r.data;
+}
+
+function kundenstand(stand, zeitMs) {
+  const kopf = stand.currentHelmutState;
+  const { PILOTTAG_MELDUNG } = require("./fixtures/quellen-pruefstand");
+  const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString());
+  return {
+    gelesenAm: new Date(zeitMs).toISOString(),
+    paket: stand.paketStatus?.zustand ?? null, gebunden: stand.paketStatus?.quittungGebunden === true,
+    vollstaendig: stand.paketStatus?.vollstaendig === true,
+    paketErzeugtAm: stand.gespeicherterNachweis?.erzeugtAm ?? null,
+    briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
+      hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing },
+    lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
+      sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(PILOTTAG_MELDUNG.url) },
+    radar: { vorhanden: Boolean(stand.currentRadarState), sichtbareSignale: fachinhalt.radar },
+    fehler: stand.paketStatus?.fehler || []
+  };
+}
+
 function termine(pfad) {
   return terminkonfig.crons.filter(cron => pfad.test(cron.path)).flatMap(({ path, schedule }) => {
     const [minuten, stunden, ...rest] = schedule.split(" ");
@@ -244,12 +270,12 @@ async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, 
     left join public.helmut_jobs a on a.id::text = beleg->>'jobId'
     where s.job_type = 'source_fetch' and s.payload->'quelle'->>'id' = 'dip' and s.first_due_at::date = '${tag}'::date`));
   return {
-    tag, bedarf: wiederanlauf ? heute.length : tag === pruefzeiten[0] ? 162 : 161,
+    tag, bedarf: pilottag || wiederanlauf ? heute.length : tag === pruefzeiten[0] ? 162 : 161,
     eingeplant: heute.length - heute.filter(q => q.abruf === "fehlt").length,
     technischErledigt: gruppen.erledigt, fristgerecht: heute.filter(q => !q.grund && !q.verspaetet && q.belegHash).length,
     blockiert: heute.filter(q => q.abruf === "gesperrt" || /(?:http[- ](?:429|503)|verbindungsabbruch)/i.test(q.blocker || "")).length,
     vertagt: heute.filter(q => q.abruf === "voruebergehend_blockiert").length,
-    googleBedarf: wiederanlauf ? heute.filter(q => q.anbieter === "google").length : tag === pruefzeiten[0] ? 145 : 144,
+    googleBedarf: pilottag || wiederanlauf ? heute.filter(q => q.anbieter === "google").length : tag === pruefzeiten[0] ? 145 : 144,
     googleErledigt: gruppen.googleErledigt, googleReservierungen,
     googleAbschluesseGesamt: gruppen.googleAbschluesseGesamt,
     originalReservierungen, fenster, laufzeitMs: Math.round(laufzeitMs),
@@ -308,8 +334,8 @@ async function main(schreibeZwischenstand) {
   assert(![".env.local", ".env", "env.local", "env.local.html"].some(pfad => existsSync(pfad)),
     "Prüfstand braucht einen Checkout ohne lokale Zugangsdaten");
   assert.equal(konfiguration.maxDurationS, 300, "Maximale Funktionsdauer weicht vom geprüften Quellenfenster ab");
-  const ausgaben = termine(/^\/api\/cron\/(lage-briefing|morning-briefing)(\?|$)/);
-  assert.equal(ausgaben.length, 8);
+  const ausgaben = termine(pilottag ? /^\/api\/cron\// : /^\/api\/cron\/(lage-briefing|morning-briefing)(\?|$)/);
+  if (!pilottag) assert.equal(ausgaben.length, 8);
   konfiguration.quellenfenster = workerTermine(szenarioTage[0]).length;
   const uhr = uhrStart(process.env.HELMUT_QUELLEN_DB_UHR);
   const mac = process.platform === "darwin" && process.env.HELMUT_LOKAL_PLATTFORM === "mac";
@@ -333,7 +359,7 @@ async function main(schreibeZwischenstand) {
     db = await starteQuellenDatenbank({ monatslauf: monat });
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
-    transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag });
+    transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag, pilottag });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
@@ -352,7 +378,7 @@ async function main(schreibeZwischenstand) {
     const eingabe = fixture.katalog(monat);
     konfiguration.fixtureHash = createHash("sha256").update(JSON.stringify({
       katalog: eingabe, mandat: fixture.mandat, ...(saubererMorgen ? { saubererMorgen } : {}),
-      ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {})
+      ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag } : {})
     })).digest("hex");
     const { catalog: katalog } = await db.seed({ profile: fixture.mandat, catalog: eingabe });
     assert.deepEqual((await db.storage.listFullProfiles()).map(p => p.id), [fixture.mandat.id]);
@@ -405,7 +431,12 @@ async function main(schreibeZwischenstand) {
       const { frist, redaktionsschluss } = tagesbetrieb.zeiten(Date.parse(`${tag}T00:00:00Z`));
       const slots = workerTermine(tag);
       assert.equal(slots.length, 93, "Produktive Quellenfenster je Testtag");
-      const ablauf = [...slots, ...ausgaben].sort((a, b) => a.zeit.localeCompare(b.zeit));
+      const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
+      const kundenabrufe = pilottag ? [[13, 5], [23, 59]].map(([stunde, minute]) => ({
+        zeit: berlinZeitpunkt(tag, stunde, minute).toISOString().slice(11, 16), kundenabruf: true
+      })) : [];
+      const kundenausgaben = [];
+      const ablauf = [...slots, ...ausgaben, ...kundenabrufe].sort((a, b) => a.zeit.localeCompare(b.zeit));
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
       let artikelLueckeGesetzt = false;
       for (const slot of ablauf) {
@@ -416,6 +447,10 @@ async function main(schreibeZwischenstand) {
         const soll = sekunde(`${tag}T${slot.zeit}:00Z`) + verzoegerung;
         uhr.setze(soll * 1000);
         assert.equal(Number(await db.psql("select extract(epoch from now())::bigint")), soll, "Anwendungs- und SQL-Uhr weichen ab");
+        if (slot.kundenabruf) {
+          kundenausgaben.push(kundenstand(await leseKundenausgabe(app, profil), soll * 1000));
+          continue;
+        }
         if (artikelLuecke && !artikelLueckeGesetzt && soll * 1000 >= redaktionsschluss) {
           setzeTerminaleArtikelLuecke(db);
           artikelLueckeGesetzt = true;
@@ -424,9 +459,8 @@ async function main(schreibeZwischenstand) {
           pflichtanalysenFreigegeben = await monatsbestand.pflichtanalysenFreigeben(db, tag, soll * 1000);
         }
         if (soll * 1000 === frist && morgenstand === null) {
-          const r = await app.cron(`/api/cron/briefing-nachweis?mandat=${encodeURIComponent(profil.id)}`);
-          assert.equal(r.status, 200, "Gespeicherte Kundenausgabe nicht rücklesbar");
-          const stand = r.data;
+          const stand = await leseKundenausgabe(app, profil);
+          if (pilottag) kundenausgaben.push(kundenstand(stand, soll * 1000));
           const kopf = stand.currentHelmutState;
           const prioritaeten = [kopf?.primaryItem, ...(kopf?.items || [])].filter(Boolean);
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);
@@ -449,10 +483,10 @@ async function main(schreibeZwischenstand) {
           note(`Produktleser um 07:30 Uhr Berlin am ${tag}`, "geprueft",
             `Abrufbar: ${morgenstand.abrufbar}. Vollständig: ${morgenstand.vollstaendig}. Lageabsätze: ${morgenstand.lageAbsaetze}. Tagesprioritäten: ${morgenstand.prioritaeten}. DIP-Beleg: ${morgenstand.mitDipBeleg}.`);
           schreibeZwischenstand();
-          if (!kapazitaetsprobe && !monat && tag === szenarioTage.at(-1)) break;
+          if (!pilottag && !kapazitaetsprobe && !monat && tag === szenarioTage.at(-1)) break;
         }
         const slotStart = performance.now();
-        const parallel = tag === szenarioTage[0] && slot === slots[0];
+        const parallel = !pilottag && tag === szenarioTage[0] && slot === slots[0];
         let resultate;
         try {
           if (slot.worker) {
@@ -490,10 +524,11 @@ async function main(schreibeZwischenstand) {
           ...(istMorgen ? { morgenversorgung: r.versorgung ?? null,
             morgenergebnisse: (r.results || []).map(({ reason, paketBeleg }) => ({ reason, paketBeleg })) } : {}) });
       }
-      if (monat || kapazitaetsprobe || tag !== szenarioTage.at(-1)) uhr.setze(Date.parse(`${tag}T23:59:00Z`));
+      if (pilottag || monat || kapazitaetsprobe || tag !== szenarioTage.at(-1)) uhr.setze(Date.parse(`${tag}T23:59:00Z`));
       const tagesbericht = await messung(db, tag, start, laeufe, uhr, transport, profil, katalog, performance.now() - beginn);
       tagesbericht.morgenstand = morgenstand;
       tagesbericht.briefingFrist &&= morgenstand?.abrufbar === true;
+      if (pilottag) tagesbericht.kundenausgaben = kundenausgaben;
       if (monat) {
         tagesbericht.betriebsbuch = monatsbestand.tagesbeleg(db, tag, konfiguration.betriebsbuchVorwert);
         const rechtzeitig = new Set(tagesbericht.ausgaben
@@ -618,6 +653,23 @@ async function main(schreibeZwischenstand) {
           "Gesunder Morgen ohne vollständiges Briefing und DIP-Beleg: " + JSON.stringify(morgenstand));
         note(`Vollständiger Morgen vor 07:30 Uhr mit DIP-Beleg am ${tag}`, "geprueft",
           `${abdeckung.bestaetigt} von ${abdeckung.geplant} fälligen Quellen bestätigt`);
+        if (pilottag) {
+          assert.equal(start.offen, 0, "Der Pilottag muss ohne Queue-Altbestand beginnen");
+          assert.deepEqual(laeufe.map(lauf => [lauf.slot, lauf.pfad]),
+            ablauf.filter(termin => !termin.kundenabruf).map(termin => [termin.zeit, termin.path]));
+          assert.equal(tagesbericht.planluecken, 0, "Abweichung zwischen Quellenplan und Queue");
+          assert.equal(tagesbericht.rueckstandEnde, 0, "Quellenaufträge sind am Tagesende offen");
+          assert.equal(kundenausgaben.length, 3);
+          assert(kundenausgaben.every(ausgabe => ausgabe.gebunden && ausgabe.vollstaendig && ausgabe.briefing.sichtbarerFachinhalt
+            && ausgabe.lage.sichtbareVorgaenge && ausgabe.radar.vorhanden),
+          "Kundenansichten fehlen an einem Tageslesepunkt: " + JSON.stringify(kundenausgaben));
+          assert(kundenausgaben.slice(0, 2).every(ausgabe => !ausgabe.lage.tagesmeldungSichtbar));
+          assert(kundenausgaben[2].lage.tagesmeldungSichtbar
+            && kundenausgaben.every(ausgabe => ausgabe.paketErzeugtAm === kundenausgaben[0].paketErzeugtAm),
+          "Die Tagesmeldung muss in der Lage sichtbar sein und der Morgenstand muss seine Bindung behalten");
+          note("Regulärer Tag ohne Altbestand vollständig ausgeführt", "geprueft",
+            `${slots.length} Quellenfenster, ${ausgaben.length} Ausgabe-Crontermine, ${kundenausgaben.length} bestätigte Kundenlesungen`);
+        }
         continue;
       }
       assert.equal(tagesbericht.eingeplant, tagesbericht.bedarf, `Tagesplan oder Queue unvollständig für ${tag}`);
@@ -631,7 +683,7 @@ async function main(schreibeZwischenstand) {
         note("Archivwechsel über den gesamten Monat", archiv.fenster >= 4 && archiv.erledigt >= 4 ? "geprueft" : "fehlgeschlagen", JSON.stringify(archiv));
         if(pruefungen.some(p=>p.status==="fehlgeschlagen")) process.exitCode=1;
       }
-      note("Morgenabnahme abgeschlossen", "geprueft");
+      note(abnahmeAbgeschlossen, "geprueft");
       return;
     }
     const archivreste = await db.psql("select count(*) from public.helmut_jobs where job_type='source_fetch' and payload->>'art'='person-archiv'");
@@ -707,7 +759,7 @@ if (require.main === module) {
       konfiguration, tage, pruefungen, abweichungen, vergleich };
     const bericht = !kapazitaetsprobe
       ? { ...daten, szenario: process.argv[2], ergebnis: process.exitCode ? "fehlgeschlagen"
-        : pruefungen.some(p => p.name === "Morgenabnahme abgeschlossen") ? "bestanden" : "offen" }
+        : pruefungen.some(p => p.name === abnahmeAbgeschlossen) ? "bestanden" : "offen" }
       : erstelleBericht({ ...daten, szenario: "produktionsnah-20261119" });
     const pfad = process.env.HELMUT_QUELLEN_PRUEFBERICHT;
     if (pfad) {
@@ -717,7 +769,8 @@ if (require.main === module) {
     return bericht;
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
-    wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
+    pilottag ? "## HELMUT regulärer Pilottag"
+      : wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
     `Commit ${bericht.commit} · Lauf ${bericht.lauf}/${bericht.versuch} · Ergebnis **${bericht.ergebnis}**`, "",
     ...bericht.pruefungen.map(p => `- ${p.name} · ${p.status}${p.beleg ? " · " + p.beleg : ""}`), ""
   ].join("\n");

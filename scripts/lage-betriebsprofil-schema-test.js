@@ -36,7 +36,7 @@ function matches(schema, ref) {
   return schema.anyOf.some(branch => Object.keys(ref).length === 2
     && branch.properties.feld.enum.includes(ref.feld) && branch.properties.wert.enum.includes(ref.wert));
 }
-async function run({ profile = PROFILE, operating = true, azure = true, changeDraft, changeReview } = {}) {
+async function run({ profile = PROFILE, operating = true, azure = true, changeDraft, changeReview, dailyLimitUsd = 1 } = {}) {
   const oldEnv = { ...process.env }, names = ["mutateAuthStore", "readAuthStore", "listFullProfiles", "reserveLlmCall", "recordLlmUsage"];
   const old = Object.fromEntries(names.map(name => [name, storage[name]]));
   const oldRequest = https.request, oldControl = control.steuerungAktiv;
@@ -54,7 +54,7 @@ async function run({ profile = PROFILE, operating = true, azure = true, changeDr
     if (azure) Object.assign(process.env, { AZURE_OPENAI_KEY: "offline", AZURE_OPENAI_ENDPOINT: "https://offline.openai.azure.com",
       AZURE_OPENAI_DEPLOYMENT: "gpt-5-mini" });
     if (operating) process.env[B.ENV] = JSON.stringify({ version: 1, profileId: profile.id,
-      startsAt: new Date(Date.now() - 60000).toISOString(), dailyLimitUsd: 1, totalLimitUsd: 30,
+      startsAt: new Date(Date.now() - 60000).toISOString(), dailyLimitUsd, totalLimitUsd: 30,
       route: { provider: "azure", responsesUrl: "https://offline.openai.azure.com/openai/v1/responses", model: "gpt-5-mini" } });
     storage.mutateAuthStore = change => {
       const pending = queue.then(async () => {
@@ -134,6 +134,27 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       const r = await run({ profile }); assert.equal(r.error?.grund, "ai-text-profile-reference");
       assert.equal(r.bodies.length, 0); assert.equal(r.auth[B.KEY], undefined); assert.deepEqual(r.auth.llmUsage, []);
     }
+  });
+  await test("Abgewiesene Dollarreserve lässt den unverbrauchten Lagestart lösbar", async () => {
+    const r = await run({ dailyLimitUsd: 0.0001 });
+    assert.equal(r.error?.reason, "betriebskosten-grenze-erreicht");
+    assert.equal(r.bodies.length, 0);
+    assert.equal(r.auth[B.KEY], undefined);
+    const { begin } = require("../lib/helmut/lage-verarbeitungsbeleg");
+    const args = { userId: PROFILE.id, tag: "2026-11-06", eingabe: SOURCES };
+    const zeilen = new Map();
+    const belegSpeicher = {
+      assertTenant: storage.assertTenant,
+      getLageVerarbeitungsbeleg: async (_userId, id) => zeilen.get(id) || null,
+      insertLageVerarbeitungsbeleg: async row => zeilen.set(row.id, row),
+      loeseLageVerarbeitungsstart: async (userId, id, owner) => {
+        const row = zeilen.get(id);
+        if (row?.user_id === userId && row.payload.owner === owner) zeilen.delete(id);
+      }
+    };
+    const start = await begin(args, belegSpeicher);
+    assert.equal(await start.nichtGesendet(r.error), true);
+    assert.equal(await begin({ ...args, nurLesen: true }, belegSpeicher), null);
   });
   await test("Erzwungene ungueltige Modellantworten bleiben vor dem Review gesperrt, ohne Retry", async () => {
     for (const ref of [{ feld: "ausschuss", wert: "Berlin" }, { feld: "fraktion", wert: "Fraktion Delta" },

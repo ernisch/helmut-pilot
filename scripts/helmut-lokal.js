@@ -30,6 +30,7 @@ const SPERRE = path.join(__dirname, "lokal-umgebung/netzsperre.sb");
 const VARIANTEN = Object.freeze({
   "zwei-tage": "Kapazitaetsprobe: zwei Arbeitstage, 754 Altauftraege, Poolengpass (laengster Lauf)",
   "sauberer-morgen": "Ein sauberer Morgen: Quellenfenster, PDF/DIP/ICS, Queue, Lage, Radar, Morgenbriefing",
+  "pilottag": "Ein regulärer Tag mit einem synthetischen Pilotmandat, ohne Altaufträge",
   "morgen-artikelluecke": "Ein Morgen mit einem gebundenen, endgültig gescheiterten Pflichtartikel",
   "wiederanlauf": "Drei Tage mit Quellenstoerung am zweiten Tag und Nachholung"
 });
