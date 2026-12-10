@@ -3741,6 +3741,11 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
         auswahl: aktuellTag ? "aktuell" : "historisch", profilHash: row.payload.profilHash,
         vorgaengerId: row.payload.profilkontextUebergang?.vorgaengerId || null,
         pruefung: row.payload.pruefung } };
+    if (row.payload.lage && (!gespeicherteAusgabe.lageBriefing || gespeicherteAusgabe.lageBriefing.pendingNarrative)) {
+      const paket = gespeicherteAusgabe.paketStatus;
+      gespeicherteAusgabe.paketStatus = { ...paket, zustand: "teilweise", vollstaendig: false,
+        fehler: [...new Set([...(paket?.fehler || []), "lage-text-fehlt"])] };
+    }
     const stand = gespeicherteAusgabe.currentHelmutState;
     if (stand?.tagesAnlass?.beleg?.terminOriginal || stand?.items?.some(item => item.tagesAnlass?.beleg?.terminOriginal)) {
       const geprueft = await require("./lib/helmut/tagespaket-auslieferung").pruefeArbeitsauftraege(stand,

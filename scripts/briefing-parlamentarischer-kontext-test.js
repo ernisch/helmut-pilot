@@ -50,6 +50,16 @@ async function main() {
     assert.deepEqual(K.belege(land, [d], profile, now), []);
     assert.deepEqual(K.belege(land, [d], { parliamentType: "Landtag", state: "Sachsen" }, now), []);
     assert.equal(K.belege(land, [d], { parliamentType: "Landtag", state: "Brandenburg" }, now)[0]?.art, "wahl");
+    const fremd = { ...d, title: "Sächsischer Landtag stimmt Zusammenarbeit zu",
+      summary: "Der Landtag hat den Antrag zur Zusammenarbeit mit dem Landtag Brandenburg beschlossen. Die Vorlage betrifft eine gemeinsame Initiative." };
+    assert.deepEqual(K.belege(land, [fremd], { parliamentType: "Landtag", state: "Brandenburg" }, now), []);
+  });
+  await test("Radar trennt Beratung, angekündigte Abstimmung, Vollzug und Beschluss", () => {
+    const schritt = summary => K.belege(wahl, [{ ...wahlDoc, summary }], profile, now)[0];
+    assert.equal(schritt("Der Bundestag hat darüber beraten, ob der Bundesrat den Gesetzentwurf zur Arbeitsmarktpolitik beschlossen hat.")?.art, "beratung");
+    assert.equal(schritt("Der Bundestag beschließt am Freitag den Antrag zur Arbeitsmarktpolitik. Die Abstimmung steht auf der Tagesordnung."), undefined);
+    assert.equal(K.label(schritt("Der Bundestag hat über den Antrag abgestimmt. Ein Ergebnis wurde nicht veröffentlicht.")), "Parlamentarische Abstimmung");
+    assert.equal(schritt("Der Bundestag beschloss den Antrag zur Arbeitsmarktpolitik. Die Beratung ist beendet.")?.art, "entscheidung");
   });
   await test("Vermutungen, bloße Nennung des Parlaments und ungeeignete Quellen bleiben ausgeschlossen", () => {
     for (const artikel of [
@@ -129,6 +139,10 @@ async function main() {
     assert(!html.radar.includes("Angekündigte parlamentarische Beratung"));
     assert(!html.radar.includes("Parlamentarische Entscheidung"));
     assert(!html.lage.includes("KI-Einordnung · kann Fehler enthalten"));
+    for (const compact of [false, true]) {
+      const payload = server.__prepareBriefingResponse({ ...briefing, lageBriefing: lage }, { compact });
+      assert.equal(payload.currentRadarState.anzeige.dynamics.length, 0);
+    }
     const ohneLage = render(briefing, now.toISOString()).html.radar;
     assert(ohneLage.includes("Angekündigte parlamentarische Beratung"));
     // Ein eigener späterer Schritt bleibt selbst beim selben Vorgang sichtbar.
@@ -137,6 +151,8 @@ async function main() {
     const spaeter = await server.__buildV3Briefing(profile, profile.id, { now,
       versorgung: { version: 1, zustand: "kein-bekannter-rueckstand" } });
     assert(render({ ...spaeter, lageBriefing: lage }, now.toISOString()).html.radar.includes("Parlamentarische Entscheidung"));
+    assert(server.__prepareBriefingResponse({ ...spaeter, lageBriefing: lage }).currentRadarState.anzeige.dynamics
+      .some(d => d.beobachtungsBeleg.schritt === "bundestag|entscheidung|"));
     sources[wahl.vorgang_id].pop();
   });
   await test("Amtliche Bundestagsbefassung verbindet die belegte Landeswahl ohne Namensregel", async () => {

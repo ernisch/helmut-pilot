@@ -75,6 +75,8 @@ test("Amtlicher Plenartermin mit ausgeschriebenem Datum trägt heute einen Facha
   A.match(stand.tagesAnlass.recommendation, /Unterlagen.*offenen Fragen/u);
   A.equal(C.pruefeGespeichertenHelmutStand(stand, profile, now).stand.tagesAnlass?.termin, "2026-11-09");
   A.equal(auswahl([{ ...aktuell, url: doc.url }]).primaryItem, null);
+  A.equal(auswahl([{ ...aktuell,
+    summary: "Der Bundestag debattiert über den Gesetzentwurf zur Modernisierung der Arbeitsförderung vom 9. November 2026." }]).primaryItem, null);
   A.equal(auswahl([aktuell], { ...profile, reportingTopics: ["Verkehr"], committees: ["Verkehr"] }).primaryItem, null);
   A.equal(auswahl([aktuell, { ...ausschuss, published_at: "2026-11-08T05:30:00Z",
     summary: "Die Bundestagsberatung zum Gesetzentwurf über die Arbeitsförderung wurde abgesagt." }]).primaryItem, null);

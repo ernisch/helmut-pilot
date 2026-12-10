@@ -271,7 +271,8 @@ const review = { pruefungen: paragraphs.map((p, absatz) => ({ absatz, quelle_id:
     await B.materialisiere({ profile, userId: profile.id, now, storage, briefing });
     const before = clone(row);
     lage = { payload: { paragraphs: Q.pruefe(paragraphs, docs, review).paragraphs,
-      qualitaet: { version: require("../lib/helmut/lage-textqualitaet").VERSION }, quellen: docs } };
+      qualitaet: { version: Q.VERSION }, quellen: docs, quellenVersion: E.VERSION,
+      quellenHash: E.hashEingabe(docs), koSetHash: "a".repeat(32) } };
     const r = await B.materialisiere({ profile, userId: profile.id, now: new Date(now.getTime() + 1000), storage, briefing });
     assert.equal(r.vollstaendig, true); assert.equal(r.qualitaetBestanden, false); assert.equal(replacements, 1);
     assert.deepEqual(row.payload.vorherigerStand, before);
@@ -299,7 +300,10 @@ const review = { pruefungen: paragraphs.map((p, absatz) => ({ absatz, quelle_id:
     for (const q of docs[0].quellenbelege) assert(rendered.html.lage.includes(q.url));
     assert(!rendered.html.lage.includes("https://example.org/unbenutzt"));
     assert.deepEqual(payload, before);
-    assert.equal(B.lageAusgabe({ ...payload, quellenHash: "f".repeat(64) }).vorgaenge.length, 0);
+    const ungeprueft = B.lageAusgabe({ ...payload, quellenHash: "f".repeat(64) });
+    assert.equal(ungeprueft.vorgaenge.length, 0);
+    assert.deepEqual(ungeprueft.paragraphs, []);
+    assert.equal(ungeprueft.pendingNarrative, true);
     assert.equal(B.lageAusgabe({ ...payload, quellenVersion: 0 }).vorgaenge.length, 0);
     assert.equal(B.lageAusgabe(null), null);
   });
