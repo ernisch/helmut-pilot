@@ -215,12 +215,17 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       assert.equal(r.result, undefined);
       assert.equal(r.bodies.length, 1);
       assert.equal(r.auth[B.KEY].bound, 130);
+      assert.equal(ai.istInternerNichtversandBeleg(r.error), false, "Abgerechnete Entwürfe behalten ihren Startbeleg");
     }
     const sources = [...SOURCES, { vorgang_id: "vg-anders", quellenbelege: SOURCES[0].quellenbelege }];
     const ambiguous = await run({ sources });
     assert.equal(ambiguous.error?.grund, "ai-text-source-reference");
     assert.equal(ambiguous.bodies.length, 0);
     assert.equal(ambiguous.auth[B.KEY], undefined);
+    assert.equal(ai.istInternerNichtversandBeleg(ambiguous.error), true, "Der unbenutzte Start ist lösbar");
+    const alt = await run({ sources, gespeicherterEntwurf: draft(PROFILE) });
+    assert.equal(alt.bodies.length, 0);
+    assert.equal(ai.istInternerNichtversandBeleg(alt.error), false, "Ein vorhandener Entwurf darf keinen Start freigeben");
   });
   await test("Historische Azure-/OpenAI-Payloads und Promptbytes bleiben ohne Betriebsvertrag unveraendert", async () => {
     for (const azure of [true, false]) {

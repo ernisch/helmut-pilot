@@ -147,12 +147,15 @@ vor. HELMUT ordnet der gewählten Quelle den gebundenen Vorgang zu. Fremde
 Kennungen sowie widersprüchliche Paare bleiben gesperrt. Die unabhängige
 Prüfstufe für belegte Aussagen und Mandatsbezug entscheidet weiterhin
 über die Ausgabe. Die reservierten Kosten und die einmaligen Phasen gelten
-auch für verworfene Entwürfe. Der gespeicherte Entwurf vom 10.12. bleibt
+auch für verworfene Entwürfe. Bei einer mehrdeutigen Eingabe vor Versand
+erlaubt der interne Nichtversandbeleg, den unbenutzten Start zu lösen.
+Der gespeicherte Entwurf vom 10.12. bleibt
 erhalten. Die Korrektur wirkt beim nächsten neuen Entwurf.
 
 Lokal über `scripts/lokal.js` bestanden: 10/10 Betriebsgruppen, 10/10
 Ergänzungsgruppen, 2/2 Azure-Kostenvertragsfälle für die Ergänzung und
-12/12 kombinierte Morgen-Störfälle. Die Dokumentbindungsprüfung ist grün.
+12/12 kombinierte Morgen-Störfälle und 17/17 Verarbeitungsbelegprüfungen.
+Die Dokumentbindungsprüfung ist grün.
 Der lokale Nachweis verwendet synthetische Quellen und Modellantworten.
 Es fallen 0 USD an. Der reguläre Folgelauf bleibt der gesonderte
 Live-Nachweis für echte Modellantworten, Quellenversorgung und Kundenausgabe.
