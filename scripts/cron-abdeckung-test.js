@@ -102,6 +102,28 @@ async function runRoute(cronName, selected, f, fails = false) {
     assert.equal(f.calls.filter((c) => c === "save").length, 1);
   });
   const opts = { runId: "fixture-budget", cronName: "crawl", deadlineAt: NOW + 10000 };
+  await test("Abrufbelege weisen fällige, künftige und historische Aufträge getrennt aus", async () => {
+    const f = fixture();
+    const faelligkeit = (offset, grund, aktuell = true, abruf = "offen") => ({
+      aktuell, grund, abruf, urspruenglichFaelligAm: new Date(NOW + offset).toISOString()
+    });
+    f.deps.leseFaelligkeiten = async () => ({ zustand: "eingeschraenkt", planluecken: 0,
+      faelligkeiten: [faelligkeit(5000, null), faelligkeit(0, "abruf_ausstehend"),
+        faelligkeit(-5000, "abruf_endfehler", false), faelligkeit(-1000, null, true, "rohfassungen"),
+        faelligkeit(-1000, "analyse_nicht_belegt", true, "rohfassungen")],
+      luecken: [{ grund: "abruf_ausstehend" }, { grund: "abruf_endfehler" }, { grund: "analyse_nicht_belegt" }] });
+    const r = await audit.runQuellenCronMitAbdeckung(async () => ({ ok: true }), opts, f.deps);
+    const report = r.quellenAbdeckung;
+    assert.equal(report.status, "eingeschraenkt");
+    assert.equal(report.summary.offeneAbrufbelege, 2);
+    assert.equal(report.summary.offeneFaelligeAbrufbelege, 1);
+    assert.equal(report.summary.offeneKuenftigeAbrufbelege, 1);
+    assert.equal(report.summary.historischeOffeneAbrufbelege, 1);
+    assert.equal(report.summary.faelligkeitsluecken, 3);
+    const readBack = audit.abdeckungAusProzesslauf(relationalRowToProcessRun([...f.rows.values()][0]));
+    assert.deepEqual(readBack.summary, report.summary);
+    assert(readBack.findingCodes.includes("analyse_nicht_belegt"));
+  });
   await test("Hetzner prüft nach der Queue bis zur bestehenden Frist mit Schreibreserve", async () => {
     const { mock } = require("node:test"), { einmal } = require("../worker");
     const arbeitsfenster = require("../lib/helmut/quellen-arbeitsfenster");

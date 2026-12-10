@@ -17,7 +17,8 @@ const TAG = 86400000;
 const terminkonfig = require("../vercel.json");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
-const pilottag = process.argv[2] === "pilottag";
+const pilotfolge = process.argv[2] === "pilottage";
+const pilottag = process.argv[2] === "pilottag" || pilotfolge;
 const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag;
 const abnahmeAbgeschlossen = pilottag ? "Tagesabnahme abgeschlossen" : "Morgenabnahme abgeschlossen";
 const ki503 = process.env.HELMUT_LOKAL_KI_ERWARTUNG;
@@ -26,7 +27,7 @@ const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
 const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
 const kapazitaetsprobe = !saubererMorgen && !wiederanlauf;
 const szenarioTage = monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
-  : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
+  : pilotfolge ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
 
 function setzeTerminaleArtikelLuecke(db) {
   // Nur im frisch angelegten Fixture-Speicher. Den echten DIP-Beleg und seine
@@ -194,9 +195,9 @@ async function leseKundenausgabe(app, profil) {
   return r.data;
 }
 
-function kundenstand(stand, zeitMs) {
+function kundenstand(stand, zeitMs, tag) {
   const kopf = stand.currentHelmutState;
-  const { PILOTTAG_MELDUNG } = require("./fixtures/quellen-pruefstand");
+  const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
   const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString());
   return {
     gelesenAm: new Date(zeitMs).toISOString(),
@@ -206,7 +207,7 @@ function kundenstand(stand, zeitMs) {
     briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
       hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing },
     lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
-      sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(PILOTTAG_MELDUNG.url) },
+      sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url) },
     radar: { vorhanden: Boolean(stand.currentRadarState), sichtbareSignale: fachinhalt.radar },
     fehler: stand.paketStatus?.fehler || []
   };
@@ -359,7 +360,7 @@ async function main(schreibeZwischenstand) {
     db = await starteQuellenDatenbank({ monatslauf: monat });
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
-    transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag, pilottag });
+    transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag, pilottag, pilotfolge });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
@@ -378,7 +379,7 @@ async function main(schreibeZwischenstand) {
     const eingabe = fixture.katalog(monat);
     konfiguration.fixtureHash = createHash("sha256").update(JSON.stringify({
       katalog: eingabe, mandat: fixture.mandat, ...(saubererMorgen ? { saubererMorgen } : {}),
-      ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag } : {})
+      ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag, pilotfolge } : {})
     })).digest("hex");
     const { catalog: katalog } = await db.seed({ profile: fixture.mandat, catalog: eingabe });
     assert.deepEqual((await db.storage.listFullProfiles()).map(p => p.id), [fixture.mandat.id]);
@@ -448,7 +449,7 @@ async function main(schreibeZwischenstand) {
         uhr.setze(soll * 1000);
         assert.equal(Number(await db.psql("select extract(epoch from now())::bigint")), soll, "Anwendungs- und SQL-Uhr weichen ab");
         if (slot.kundenabruf) {
-          kundenausgaben.push(kundenstand(await leseKundenausgabe(app, profil), soll * 1000));
+          kundenausgaben.push(kundenstand(await leseKundenausgabe(app, profil), soll * 1000, tag));
           continue;
         }
         if (artikelLuecke && !artikelLueckeGesetzt && soll * 1000 >= redaktionsschluss) {
@@ -460,7 +461,7 @@ async function main(schreibeZwischenstand) {
         }
         if (soll * 1000 === frist && morgenstand === null) {
           const stand = await leseKundenausgabe(app, profil);
-          if (pilottag) kundenausgaben.push(kundenstand(stand, soll * 1000));
+          if (pilottag) kundenausgaben.push(kundenstand(stand, soll * 1000, tag));
           const kopf = stand.currentHelmutState;
           const prioritaeten = [kopf?.primaryItem, ...(kopf?.items || [])].filter(Boolean);
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);
@@ -477,7 +478,7 @@ async function main(schreibeZwischenstand) {
             prioritaeten: new Set(prioritaeten.map(p => p.id)).size,
             mitDipBeleg: prioritaeten.some(p => Boolean(p.dipDokumentbeleg)),
             ...(!kapazitaetsprobe ? { versorgung: kopf?.versorgung, paketFehler: stand.paketStatus?.fehler } : {}),
-            ...(wiederanlauf ? { dipDokumente: [...new Set(prioritaeten.flatMap(p =>
+            ...(wiederanlauf || pilotfolge ? { dipDokumente: [...new Set(prioritaeten.flatMap(p =>
               p.dipDokumentbeleg?.url ? [p.dipDokumentbeleg.url] : []))] } : {}) };
           assert(morgenstand.prioritaeten <= 3, "Mehr als drei Tagesprioritäten");
           note(`Produktleser um 07:30 Uhr Berlin am ${tag}`, "geprueft",
@@ -529,6 +530,14 @@ async function main(schreibeZwischenstand) {
       tagesbericht.morgenstand = morgenstand;
       tagesbericht.briefingFrist &&= morgenstand?.abrufbar === true;
       if (pilottag) tagesbericht.kundenausgaben = kundenausgaben;
+      if (pilotfolge) {
+        tagesbericht.budgettage = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(tage) order by tag), '[]'::jsonb) from (
+          select c->>'day' as tag, count(*) as aufrufe,
+            count(*) filter (where c->>'status' <> 'abgerechnet') as nicht_abgerechnet,
+            sum((c->>'cost')::bigint) as abgerechnet_mikro_usd
+          from public.helmut_store s cross join lateral jsonb_each(s.data->'betriebskostenBudget'->'calls') as x(id,c)
+          where s.id='main-auth' group by 1) tage`));
+      }
       if (monat) {
         tagesbericht.betriebsbuch = monatsbestand.tagesbeleg(db, tag, konfiguration.betriebsbuchVorwert);
         const rechtzeitig = new Set(tagesbericht.ausgaben
@@ -630,7 +639,7 @@ async function main(schreibeZwischenstand) {
             continue;
           }
         }
-        if (wiederanlauf) assert(morgenstand?.dipDokumente.includes(fixture.dipProbe(tag, true).original),
+        if (wiederanlauf || pilotfolge) assert(morgenstand?.dipDokumente.includes(fixture.dipProbe(tag, true).original),
           "Kein tagesaktueller DIP-Beleg: " + JSON.stringify(morgenstand));
         if (tag === stoertag) {
           assert(transport.anzahlStoerungen() > 0, "503 am Bundestag wurde nicht ausgelöst");
@@ -669,6 +678,25 @@ async function main(schreibeZwischenstand) {
           "Die Tagesmeldung muss in der Lage sichtbar sein und der Morgenstand muss seine Bindung behalten");
           note("Regulärer Tag ohne Altbestand vollständig ausgeführt", "geprueft",
             `${slots.length} Quellenfenster, ${ausgaben.length} Ausgabe-Crontermine, ${kundenausgaben.length} bestätigte Kundenlesungen`);
+          if (pilotfolge) {
+            const vorher = tage.at(-2);
+            assert.deepEqual(tagesbericht.budgettage.map(eintrag => eintrag.tag), szenarioTage.slice(0, tage.length));
+            const buch = tagesbericht.budgettage.at(-1);
+            assert(buch.aufrufe > 0 && buch.nicht_abgerechnet === 0);
+            assert.equal(buch.aufrufe, tagesbericht.httpAnfragen.modell);
+            const tageslimit = (Number(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD) || 1) * 1_000_000;
+            assert(Number.isSafeInteger(buch.abgerechnet_mikro_usd) && buch.abgerechnet_mikro_usd > 0
+              && buch.abgerechnet_mikro_usd <= tageslimit, "Tagesabrechnung fehlt oder überschreitet das Fixture-Limit");
+            assert(tagesbericht.dipAnalyse.length > 0 && tagesbericht.dipAnalyse.every(a => a.status === "erledigt"),
+              "Der DIP-PDF-Beleg muss auch mit abgeschlossener Analyse quittiert sein");
+            if (vorher) {
+              assert.deepEqual(tagesbericht.budgettage.slice(0, -1), vorher.budgettage, "Buchungen vom Vortag wurden verändert");
+              assert(Date.parse(kundenausgaben[0].paketErzeugtAm) > Date.parse(vorher.kundenausgaben[0].paketErzeugtAm),
+                "Der neue Tag muss ein frisch quittiertes Morgenpaket liefern");
+            }
+            note(`UTC-Budgettag ${tag} und unabhängige Kundenausgabe bestätigt`, "geprueft",
+              `${buch.aufrufe} abgerechnete Fixture-Modellaufrufe`);
+          }
         }
         continue;
       }

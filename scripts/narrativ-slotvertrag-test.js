@@ -265,12 +265,19 @@ const SLOT_BUDGET_MS = Number((narrativZweig.match(/budgetMs:\s*(\d+)/) || [])[1
   workerBetrieb.durchlauf = echterDurchlauf;
   const telemetrie = [];
   const echtesRecord = storage.recordProcessRun;
+  const queueGrund = "helmut_claim_jobs fehlt (Migration nicht angewendet)";
+  const klassen = {
+    belege: async () => { throw Error("Ohne Auftrag darf kein Klassenslot belegt werden"); },
+    gebeFrei: async () => { throw Error("Ohne Auftrag darf kein Klassenslot freigegeben werden"); }
+  };
+  let claims = 0;
   scalable.arbeite = async (args) => echtesArbeite({
     ...args,
     deps: {
       ...(args.deps || {}),
       now: () => Date.now(),
-      claim: async () => ({ verfuegbar: false, grund: "helmut_claim_jobs fehlt (Migration nicht angewendet)" })
+      klassen,
+      claim: async () => { claims++; return { verfuegbar: false, grund: queueGrund }; }
     }
   });
   // `recordProcessRun` wird von server.js beim Require destrukturiert; die Ablage selbst
@@ -289,22 +296,24 @@ const SLOT_BUDGET_MS = Number((narrativZweig.match(/budgetMs:\s*(\d+)/) || [])[1
   check("4.4 Die Antwort benennt die Warteschlange als nicht verfuegbar",
     res.verfuegbar === false, `verfuegbar=${res.verfuegbar}`);
   check("4.5 Die Antwort nennt einen Grund",
-    typeof res.grund === "string" && res.grund.length > 0, `grund=${res.grund}`);
+    claims > 0 && res.grund === queueGrund, `claims=${claims} grund=${res.grund}`);
   check("4.6 Die Lauftelemetrie steht NICHT auf 'success'",
     letzter ? String(letzter.status || letzter.zustand) !== "success" : true,
     `status=${letzter && (letzter.status || letzter.zustand)}`);
 
   // GEGENPROBE: bei erreichbarer (leerer) Warteschlange ist derselbe Lauf ein Erfolg —
   // sonst wuerde 4.3/4.4 auch dann feuern, wenn schlicht nichts zu tun ist.
+  claims = 0;
   scalable.arbeite = async (args) => echtesArbeite({
     ...args,
-    deps: { ...(args.deps || {}), now: () => Date.now(), claim: async () => ({ verfuegbar: true, auftraege: [] }) }
+    deps: { ...(args.deps || {}), now: () => Date.now(), klassen,
+      claim: async () => { claims++; return { verfuegbar: true, auftraege: [] }; } }
   });
   const resLeer = parse(await req(server, "/api/cron/lage-briefing"));
   scalable.arbeite = echtesArbeite;
   check("4.7 GEGENPROBE: eine erreichbare, leere Warteschlange ist ein Erfolg",
-    resLeer.ok === true && resLeer.verfuegbar === true,
-    `ok=${resLeer.ok} verfuegbar=${resLeer.verfuegbar}`);
+    claims > 0 && resLeer.ok === true && resLeer.verfuegbar === true,
+    `claims=${claims} ok=${resLeer.ok} verfuegbar=${resLeer.verfuegbar}`);
 
   server.close();
   lage.buildLageBriefing = echteBuildLage;
