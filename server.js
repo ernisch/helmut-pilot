@@ -1135,9 +1135,6 @@ async function handleRequest(request, response) {
       const [commProfile, interactions] = await Promise.all([activeProfile(politicianId), getInteractions(politicianId)]);
       let decision = body.decision;
       if (body.office === true) {
-        // Reuse the existing read-only, tenant-scoped briefing and its source
-        // filters. Never send client-supplied political facts to the model.
-        const current = await buildV3Briefing(commProfile, politicianId);
         const requested = body.decision || {};
         const identity = (value, camel, snake) => {
           const a = String(value?.[camel] || "").trim(), b = String(value?.[snake] || "").trim();
@@ -1145,15 +1142,19 @@ async function handleRequest(request, response) {
         };
         const vorgangId = identity(requested, "vorgangId", "vorgang_id");
         const koId = identity(requested, "knowledgeObjectId", "knowledge_object_id");
-        const matches = vorgangId && koId ? (current.items || []).filter(item =>
-          item.vorgangId === vorgangId && item.knowledgeObjectId === koId
-          && ["Sofort reagieren", "Beobachten"].includes(item.decision)) : [];
+        // Derselbe tagesgebundene Leseweg wie beim Appstart. Neu auflösen
+        // und mit der angezeigten Fassung vergleichen, bevor Kosten entstehen.
+        const current = vorgangId && koId && /^[a-f0-9]{64}$/.test(requested.bueroQuellenbindung || "")
+          ? await latestBriefingPayload({ politicianId, profile: commProfile, tagesansichten: false }) : null;
+        const matches = (current?.officeTopics || []).filter(item => item.vorgangId === vorgangId
+          && item.knowledgeObjectId === koId && item.bueroQuellenbindung === requested.bueroQuellenbindung
+          && ["Sofort reagieren", "Beobachten"].includes(item.decision));
         if (matches.length !== 1) return { aiEnabled: false, degraded: true,
           fallbackReason: "anlass-nicht-verfuegbar", text: "",
           sourceNote: "Der Anlass ist nicht mehr eindeutig mit Ihrer aktuellen Lage verbunden." };
         decision = matches[0];
       }
-      return generateCommunicationDraft({
+      const result = await generateCommunicationDraft({
         prompt: String(body.prompt || "").slice(0, 1200),
         channel: body.channel,
         decision,
@@ -1161,6 +1162,7 @@ async function handleRequest(request, response) {
         learningProfile: buildLearningProfile(interactions),
         office: body.office === true
       });
+      return body.office === true ? { ...result, bueroQuellenbindung: decision.bueroQuellenbindung } : result;
     });
   }
 

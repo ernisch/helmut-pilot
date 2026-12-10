@@ -64,7 +64,8 @@ function payloadFor(scenario = "valid") {
     vorgangId: "vorgang-f", vorgang_id: "vorgang-f", title: "Synthetischer Vorgang F", finalScore: 55 });
   const officeTopics = [...items].sort((a, b) => scenario === "missing-primary"
     ? b.finalScore - a.finalScore : Number(b.vorgangId === "vorgang-a") - Number(a.vorgangId === "vorgang-a") || b.finalScore - a.finalScore)
-    .map(item => ({ ...item, bueroBegruendung: "Die belegte Beratung ist ein Anlass, offene Fragen vorzubereiten." }));
+    .map(item => ({ ...item, bueroBegruendung: "Die belegte Beratung ist ein Anlass, offene Fragen vorzubereiten.",
+      bueroQuellenbindung: "a".repeat(64), bueroAusschuesse: scenario === "fachfremder-ausschuss" ? [] : ["Testausschuss"] }));
   return {
     profile: { id: "ui-binding-profile", fullName: "Synthetisches UI Profil", active: true,
       onboardedAt: now, party: "Testpartei", faction: "Testfraktion", constituency: "Testwahlkreis",

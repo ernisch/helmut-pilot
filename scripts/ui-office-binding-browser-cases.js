@@ -32,6 +32,7 @@ function apiResponse(request) {
     if (failureReason) return { aiEnabled:false, degraded:true, fallbackReason:failureReason, text:"",
       sourceNote:"Untrusted provider detail must never be displayed" };
     const response = { aiEnabled: true, channel: body.channel, channelLabel: body.channel,
+      bueroQuellenbindung: body.decision.bueroQuellenbindung,
       text: `Synthetischer Entwurf für ${body.decision.vorgang_id}. Nur UI-Testdaten. `.repeat(4) };
     if (holdNext) { holdNext = false; return new Promise(resolve=>{releaseResponse=()=>resolve(response);}); }
     return response;
@@ -218,14 +219,14 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     verify(kind+" disables handoff honestly",await evaluate("!!document.querySelector('[data-briefing-office]:disabled') && document.querySelector('#ui-office-binding-hint')?.textContent.includes('Kein eindeutig zugeordneter Büroentwurf')"));
     verify(kind+" rejects handoff without fallback",await evaluate("openOfficeForBriefing()===false && selectedOfficeDraft===null && currentView==='helmut'") && writes.length===before);
   }
-  for (const kind of ["land-mandate","unknown-mandate"]) {
+  for (const kind of ["land-mandate","unknown-mandate","fachfremder-ausschuss"]) {
     scenario=kind;
     const before=writes.length;
     await evaluate("officeDrafts={};officeDraftErrors={};officeBriefingTarget=null;selectedOfficeDraft=null;persistView('helmut');currentView='helmut';loadBriefing().then(()=>true)");
     verify(kind+" refresh remains free of model calls",writes.length===before);
     verify(kind+" committee alternatives follow known mandate",await evaluate(kind==='land-mandate'
-      ? "profileParliamentType()==='Landtag' && activeOfficeFormats().some(f=>f.id==='anfrage')"
-      : "!profile.parliamentType && !profile.politische_ebene && profile.politicalLevel==='Bund' && !activeOfficeFormats().some(f=>f.id==='anfrage')"));
+      ? "profileParliamentType()==='Landtag' && activeOfficeFormats(officeDecisions()[0]).some(f=>f.id==='anfrage')"
+      : "officeDecisions().length>0 && !activeOfficeFormats(officeDecisions()[0]).some(f=>f.id==='anfrage')"));
   }
   if (!mobile) {
     scenario="valid";

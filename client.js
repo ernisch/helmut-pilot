@@ -4464,6 +4464,8 @@ function toDecision(item) {
   return {
     ...decisionIdentityFields(item),
     bueroBegruendung: item.bueroBegruendung,
+    bueroAusschuesse: item.bueroAusschuesse,
+    bueroQuellenbindung: item.bueroQuellenbindung,
     ereignisTeilrollen: item.ereignisTeilrollen,
     ereignisKontexte: item.ereignisKontexte,
     id: item.id,
@@ -7980,6 +7982,7 @@ function officeDecisions() {
     && decisionEntityId(d, "vorgangId", "vorgang_id")
     && officeDraftSources(d).length > 0
     && typeof d.bueroBegruendung === "string" && d.bueroBegruendung.trim()
+    && /^[a-f0-9]{64}$/.test(d.bueroQuellenbindung || "")
     && officeCreationReady(d));
   const counts = new Map();
   for (const d of eligible) {
@@ -8040,7 +8043,7 @@ function openOfficeForDecision(decision) {
 }
 
 function officeExistingDrafts(decision) {
-  return activeOfficeFormats().map((format) => ({ format, entry: officeDraftEntry(decision, format) }))
+  return activeOfficeFormats(decision).map((format) => ({ format, entry: officeDraftEntry(decision, format) }))
     .filter(({ entry }) => entry).sort((a, b) => b.entry.createdAt - a.entry.createdAt);
 }
 
@@ -8076,7 +8079,7 @@ function renderOfficeFormatSheet() {
     officeFormatTarget = null;
     return "";
   }
-  const formats = activeOfficeFormats();
+  const formats = activeOfficeFormats(decision);
   const primary = ["presse", "x"].map((id) => formats.find((f) => f.id === id)).filter(Boolean);
   const more = formats.filter((f) => !primary.includes(f));
   const ready = officeCreationReady(decision);
@@ -8113,7 +8116,7 @@ function recommendedOfficeFormat(decision) {
   const structured = recommendation && typeof recommendation === "object" ? recommendation : {};
   const hint = [structured.recommendedChannel, structured.recommendedFormat, decision?.recommendedChannel,
     decision?.actionType, decision?.action_type].filter(Boolean).join(" ").toLowerCase();
-  const formats = activeOfficeFormats();
+  const formats = activeOfficeFormats(decision);
   let id = "presse";
   let reason = "Ein kurzes Statement macht den belegten Anlass verständlich und lässt sich vielseitig verwenden.";
   if (/ausschuss|committee|parliamentary/.test(hint) && formats.some((f) => f.id === "anfrage")) {
@@ -8136,7 +8139,7 @@ function renderOfficeView() {
   loadOfficeDraftCache();
   let detailOpen = currentView === "office-detail";
   const topDecisions = officeDecisions();
-  const allCards = topDecisions.flatMap((decision) => activeOfficeFormats().map((format) => ({ decision, format })));
+  const allCards = topDecisions.flatMap((decision) => activeOfficeFormats(decision).map((format) => ({ decision, format })));
   if (officeBriefingTarget) {
     const target = officeBriefingTarget;
     const match = profile.id === target.profileId && allCards.find(({decision, format}) =>
@@ -8182,7 +8185,7 @@ function renderOfficeDraftCard(decision) {
   const existing = officeExistingDrafts(decision);
   const format = existing[0]?.format;
   const key = `${decisionEntityId(decision, "vorgangId", "vorgang_id")}:${decisionEntityId(decision, "knowledgeObjectId", "knowledge_object_id")}`;
-  const generating = activeOfficeFormats().some((f) => officeDraftGeneratingKey === officeDraftKey(decision, f));
+  const generating = activeOfficeFormats(decision).some((f) => officeDraftGeneratingKey === officeDraftKey(decision, f));
   const status = existing.length ? `Entwurf bereit · ${format.label}${existing.length > 1 ? ` +${existing.length - 1}` : ""}`
     : generating ? "Entwurf wird erstellt …" : officeCreationReady(decision) ? "Format wählen" : "Quellentext fehlt";
   return `
@@ -8496,7 +8499,7 @@ function renderGeneratedCommunicationText(text) {
 }
 
 function renderCommunicationVariants(decision) {
-  const variants = activeOfficeFormats().map((f) => [f.label, channelFallbackStatement(decision, f.channel)]);
+  const variants = activeOfficeFormats(decision).map((f) => [f.label, channelFallbackStatement(decision, f.channel)]);
   return `
     <div class="statement-variants" aria-label="Statement Varianten">
       ${variants.map(([label, text]) => `
@@ -10633,7 +10636,7 @@ function bindActions() {
   app.querySelectorAll("[data-office-create]").forEach((button) => {
     button.addEventListener("click", () => {
       const decision = officeFormatDecision();
-      const format = activeOfficeFormats().find((f) => f.id === button.dataset.officeCreate);
+      const format = activeOfficeFormats(decision).find((f) => f.id === button.dataset.officeCreate);
       if (!decision || !format || officeDraftsGenerating) return;
       selectedOfficeDraft = uiOfficeSelection(decision, format);
       officeFormatTarget = null;
@@ -11640,7 +11643,7 @@ function taskShareText(task) {
   ]).join("\n");
 }
 
-function activeOfficeFormats() {
+function activeOfficeFormats(decision) {
   // Existing formats remain available on demand; preferences never fan out model calls.
   // Legacy politicalLevel may be blankProfile's "Bund" default. It cannot
   // establish a parliamentary jurisdiction for a Büro question.
@@ -11650,7 +11653,7 @@ function activeOfficeFormats() {
   const parliamentType = levels.size === 1 ? (levels.has("landtag") ? "Landtag" : "Bundestag") : "";
   return OFFICE_FORMATS.filter((f) => !["rede", "intern"].includes(f.id) && (f.id !== "anfrage" || Boolean(parliamentType
     && (parliamentType !== "Landtag" || String(profile?.state || profile?.bundesland || "").trim())
-    && [profile?.committee, ...(Array.isArray(profile?.committees) ? profile.committees : [])].some((value) => typeof value === "string" && value.trim()))));
+    && decision?.bueroAusschuesse?.length)));
 }
 
 function officeDraftCacheKey() {
@@ -11676,7 +11679,7 @@ function officeDraftBinding(decision, format) {
       timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit"
     }).format(date) : "";
   };
-  return JSON.stringify({ version: 3, profile: officeDraftProfileContext(),
+  return JSON.stringify({ version: 4, profile: officeDraftProfileContext(),
     briefingDay: day(briefing?.generatedAt || briefing?.date || ""), useDay: day(Date.now()),
     decision, format: format.id });
 }
@@ -11684,18 +11687,8 @@ function officeDraftBinding(decision, format) {
 function officeDraftEntry(decision, format) {
   const entry = officeDrafts[officeDraftKey(decision, format)];
   const binding = officeDraftBinding(decision, format);
-  let compatible = entry?.binding === binding;
-  if (entry && !compatible) {
-    try {
-      const old = JSON.parse(entry.binding);
-      if (old.version === 2 && old.profile?.id === profile.id) {
-        compatible = JSON.stringify({ version: 3, profile: officeDraftProfileContext(old.profile),
-          briefingDay: old.briefingDay, useDay: old.useDay, decision: old.decision, format: old.format }) === binding;
-      }
-    } catch (_) { /* Ein unbekannter oder beschädigter Vertrag gilt nicht. */ }
-  }
   const age = Date.now() - Number(entry?.createdAt);
-  return entry && compatible && entry.source === "ki"
+  return entry && entry.binding === binding && entry.source === "ki"
     && Number.isFinite(age) && age >= 0 && age < 24 * 60 * 60 * 1000
     && isValidDraft(entry.text) && String(entry.text).trim() ? entry : null;
 }
@@ -11731,7 +11724,7 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   if (!privateAccessIsCurrent(context) || previewMode || !selectedOfficeDraft) return;
   const { decision, format } = selectedOfficeDraft;
   if (!officeDecisions().some((d) => officeDraftBinding(d, format) === officeDraftBinding(decision, format))
-    || !activeOfficeFormats().some((f) => f.id === format.id)) return;
+    || !activeOfficeFormats(decision).some((f) => f.id === format.id)) return;
   loadOfficeDraftCache();
   if (officeDraftEntry(decision, format)) return;
   const key = officeDraftKey(decision, format);
@@ -11752,6 +11745,10 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   try {
     const result = await generateStatementWithBackend(`Bereiten Sie das Format ${format.label} zum belegten Anlass vor.`, decision, format.channel || "press", { office: true, userInitiated: true });
     if (!stillAssigned()) return;
+    if (result.aiEnabled && result.bueroQuellenbindung !== decision.bueroQuellenbindung) {
+      officeDraftErrors[key] = "anlass-nicht-verfuegbar";
+      return;
+    }
     if (!result.aiEnabled || result.degraded || !isValidDraft(result.text) || !String(result.text || "").trim()) {
       const safeReasons = new Set(["quellenbasis-fehlt", "anlass-nicht-verfuegbar", "zustaendigkeit-offen", "budget-erschoepft", "entwurf-nicht-freigegeben", "entwurf-nicht-beauftragt", "kostenpruefung-fehlgeschlagen", "format-unbekannt"]);
       officeDraftErrors[key] = safeReasons.has(result.fallbackReason) ? result.fallbackReason : "ki-fehler";

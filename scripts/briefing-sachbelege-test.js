@@ -60,27 +60,59 @@ test("Stufen binden denselben Akteur und unterscheiden Ankündigung, Beratung, A
     [{ quellenbelege: [source] }], now));
 });
 
-test("Amtliche Langtexte im gebundenen Altstand behalten Verfahrensstand und Original", () => {
+test("Die Paketquittung gibt amtliche Alttexte ohne Abschnittsnachweis nicht frei", () => {
   const intro = "Deutscher Bundestag Drucksache und Testunterlagen. ";
   const empfehlung = "Der federführende Ausschuss für Arbeit und Soziales empfiehlt dem Bundesrat, zu dem Gesetzentwurf wie folgt Stellung zu nehmen:";
   const testPdf = { ...doc, summary: intro + empfehlung + " Der Bundestag hat den Antrag beraten.".repeat(45) };
   assert.equal(S.original([testPdf], ko, now).text, "");
-  const auszug = S.original([testPdf], ko, now, { quittierterAltstand: true });
-  assert.equal(auszug.text, empfehlung.slice(0, -1) + ".");
-  assert.deepEqual(auszug.belegteStufen, ["empfehlung"]);
-  const media = { ...testPdf, url: "https://www.tagesschau.de/inland/dokument.pdf" };
-  assert.equal(S.original([media], ko, now, { quittierterAltstand: true }).text, "");
-  const konflikt = { ...testPdf, publishedAt: "2026-11-21T11:00:00Z" };
-  assert.equal(S.original([konflikt], ko, now, { quittierterAltstand: true }).text, "");
-  const agenda = { ...testPdf, summary: "21. Wahlperiode Haushaltsausschuss 1. Änderungsmitteilung. Die Tagesordnung der 57. Sitzung des Haushaltsausschusses am Freitag, dem 20. November 2026, wird ergänzt. "
+  const altItem = { title: doc.title, summary: empfehlung, sources: [{ ...testPdf, excerpt: empfehlung }],
+    vorgangId: ko.vorgang_id, knowledgeObjectId: ko.id, decision: "Sofort reagieren" };
+  const alt = S.briefingsAusgabe({ engine: "v3", paketStatus: { quittungGebunden: true }, items: [altItem] }, now);
+  assert.equal(alt.items[0].sources[0].url, doc.url);
+  assert.equal(alt.items[0].summary, "");
+  assert.deepEqual(alt.officeTopics, []);
+  assert.ok(!JSON.stringify(alt).includes(empfehlung));
+  // Positivkontrolle am vorhandenen Abschnittsnachweis. Die Projektion im
+  // jetzigen Produktionspfad erhält den bestätigten Abschnitt.
+  const L = require("../lib/helmut/quellen-lektuerebeleg");
+  const mitQuittung = quelle => {
+    const receipt = L.quellenLektuereBeleg(L.quelleFuerPrompt(quelle, 0, null, 0));
+    const b = { version: 2, vorgangId: ko.vorgang_id, koVersion: 1,
+      quellen: [{ ...receipt, geleseneAbschnitte: [receipt.textstandHash] }] };
+    b.belegHash = L.hash([b.version, b.vorgangId, b.koVersion, b.quellen]);
+    return { ...ko, headline: quelle.title, was_ist_passiert: quelle.summary.slice(0, 170),
+      ko_version: 1, classification_confidence: { helmut_quellen_lektuere: b } };
+  };
+  const gebunden = S.original([testPdf], mitQuittung(testPdf), now);
+  assert.equal(gebunden.text, empfehlung.slice(0, -1) + ".");
+  assert.deepEqual(gebunden.belegteStufen, ["empfehlung"]);
+  const agenda = { ...testPdf, summary: "21. Wahlperiode Haushaltsausschuss 1. Änderungsmitteilung. Die Tagesordnung der 57. Sitzung des Haushaltsausschusses am Freitag, dem 27. November 2026, ist wegen Absage gegenstandslos. "
     + "Weitere Verfahrensunterlagen sind im amtlichen Original einsehbar.".repeat(40) };
-  const stand = S.original([agenda], ko, now, { quittierterAltstand: true });
-  assert.equal(stand.titel, "Tagesordnung zur 57. Sitzung – Haushaltsausschuss");
-  assert.equal(stand.termin, "2026-11-20");
+  const stand = S.original([agenda], mitQuittung(agenda), now);
+  assert.deepEqual(stand.belegteStufen, ["tagesordnung-ungeklaert"]);
+  assert.match(stand.verfahrenshinweis, /Absage/);
   const auswahl = require("../lib/helmut/buero-auswahl");
   const item = { vorgangId: ko.vorgang_id, knowledgeObjectId: ko.id, decision: "Sofort reagieren",
     sources: [agenda], matchedFeatures: [{ type: "ausschuss", value: "Haushalt" }] };
-  assert.equal(auswahl.grundlage(item, stand, now, { committees: ["Haushalt"] }), null);
+  assert.equal(auswahl.grundlage(item, stand, { committees: ["Haushalt"] }), null);
+});
+
+test("Ausschussfragen folgen dem nachgewiesenen Gremium im ausgewählten Original", () => {
+  const auswahl = require("../lib/helmut/buero-auswahl");
+  const quelle = { ...doc, title: "Beratung über Pflege", summary:
+    "Der Bundestag hat den Gesetzentwurf zur Pflegeversorgung im Ausschuss für Gesundheit beraten." };
+  const beleg = S.original([quelle], ko, now);
+  const item = { id: "pflege", vorgangId: "vg-pflege", knowledgeObjectId: "ko-pflege", title: quelle.title,
+    decision: "Beobachten", sources: [quelle] };
+  const profile = { parliamentType: "Bundestag", focusTopics: ["Pflege"], committees: ["Verteidigung"] };
+  const fachfremd = auswahl.grundlage(item, beleg, profile);
+  const zustaendig = auswahl.grundlage(item, beleg, { ...profile, committees: ["Gesundheit", "Verteidigung"] });
+  assert.deepEqual(fachfremd.ausschuesse, []);
+  assert.deepEqual(zustaendig.ausschuesse, ["Gesundheit"]);
+  const [basis] = auswahl.ansicht({ items: [{ ...item, buero: zustaendig }] }, now);
+  const [neu] = auswahl.ansicht({ items: [{ ...item, buero: { ...zustaendig, text: beleg.text + " Der Bundestag informierte über die Beratung." } }] }, now);
+  assert.notEqual(basis.bueroQuellenbindung, neu.bueroQuellenbindung);
+  assert.deepEqual(auswahl.ansicht({ items: [{ ...item, buero: { ...zustaendig, version: undefined } }] }, now), []);
 });
 
 test("Büro reiht einen gebundenen Tagesauftrag vor hoch bewerteten Sachständen ein", () => {
@@ -98,12 +130,12 @@ test("Büro reiht einen gebundenen Tagesauftrag vor hoch bewerteten Sachständen
   const beleg = S.original([doc], ko, now);
   const profile = { committees: ["Arbeit und Soziales"] };
   const anlass = auswahl.prioritaeten(currentHelmutState, now).get(prim.id);
-  const items = [{ ...sachstand, buero: auswahl.grundlage(sachstand, beleg, now, profile) },
-    { ...item, buero: auswahl.grundlage(item, beleg, now, profile, anlass) }];
+  const items = [{ ...sachstand, buero: auswahl.grundlage(sachstand, beleg, profile) },
+    { ...item, buero: auswahl.grundlage(item, beleg, profile, anlass) }];
   assert.deepEqual(auswahl.ansicht({ items, currentHelmutState }, now).map(i => i.id), ["item-frist", "item-sachstand"]);
   assert.deepEqual(auswahl.ansicht({ items, currentHelmutState }, new Date("2026-11-24T07:00:00Z")).map(i => i.id),
     ["item-sachstand"]);
-  assert.equal(auswahl.grundlage(sachstand, { ...beleg, belegteStufen: [] }, now, profile), null);
+  assert.equal(auswahl.grundlage(sachstand, { ...beleg, belegteStufen: [] }, profile), null);
 });
 
 test("Gespeicherte Ausgaben behalten bestätigte Absätze, aber kein ungeprüftes Kartenfeld", () => {
