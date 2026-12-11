@@ -31,6 +31,7 @@ const VARIANTEN = Object.freeze({
   "zwei-tage": "Kapazitaetsprobe: zwei Arbeitstage, 754 Altauftraege, Poolengpass (laengster Lauf)",
   "sauberer-morgen": "Ein sauberer Morgen: Quellenfenster, PDF/DIP/ICS, Queue, Lage, Radar, Morgenbriefing",
   "pilot-morgen": "Regulärer Pilotmorgen mit allen amtlichen Pflichtwegen und simulierten Antworten",
+  "pilot-betriebstag": "Betriebsnachlauf am 11.12. bis zum belegten Stichtag mit synthetischen Testdaten",
   "pilot-dreitage": "Drei vollständige Pilottage mit öffentlichem Pilotplan, Altaufträgen und Störungen",
   "pilottag": "Ein regulärer Tag mit einem synthetischen Pilotmandat, ohne Altaufträge",
   "pilottage": "Zwei reguläre Tage mit einem synthetischen Pilotmandat und gemeinsamem Speicher",

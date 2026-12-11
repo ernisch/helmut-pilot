@@ -9,14 +9,16 @@ function loadClient(now) {
   code = code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");
   // Test-Hook im SELBEN Scope anhaengen (Zugriff auf `briefing`-let + Render-Funktion).
   code += `\n;globalThis.__helmutTest = {
-    render: (b, mandat) => {
+    render: (b, mandat, mitBuero) => {
       briefing = b;
       profile = mandat || null;
       activePoliticianId = profile?.id || "";
       radarMentionsExpanded = true; radarDynamicsExpanded = true; radarEnvExpanded = true;
+      if (mitBuero) officeTopicPool = (Array.isArray(b.officeTopics) ? b.officeTopics : []).map(toDecision);
       const r = b.currentRadarState?.anzeige || b.currentRadarState;
       const html = {
         briefing: renderHelmutStandView(),
+        ...(mitBuero ? { buero: renderOfficeView() } : {}),
         lage: renderLageView() + lageVisibleVorgaenge(lageData()).map(vsheetContentHtml).join(""),
         radar: renderRadarInner(r) + ["party", "constituency", "committees"].map(key => {
           radarSegment = key; return renderRadarEnvironment(r || {});
@@ -77,7 +79,7 @@ function loadClient(now) {
 }
 
 
-module.exports = function render(briefing, now, mandat = null) {
+module.exports = function render(briefing, now, mandat = null, mitBuero = false) {
   if (!Number.isFinite(Date.parse(now))) throw new Error("bereichspruefung-zeit-fehlt");
-  return loadClient(now).render(briefing, mandat);
+  return loadClient(now).render(briefing, mandat, mitBuero);
 };
