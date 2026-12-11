@@ -127,6 +127,29 @@ A.equal(L.mapSource({ ...kurzerDipTitel, summary: kurzerDipTitel.summary + " —
 A.equal(L.mapSource({ ...dip, summary: dip.title }).textbelegt, false);
 A.equal(L.mapSource({ ...dip, summary: dip.summary + " — " + dip.title.slice(0, 300) }).textbelegt, false);
 A.equal(L.mapSource({ ...dipText, source_id: "rss" }).textbelegt, false, "Ungebundene Quelle bleibt bei der bisherigen Regel");
+const label = "<b>Amtlicher Urheber erfasst Beratung Sicherheit, Wirtschaftsprüfung &amp; Finanzierung sowie Berichtspflichten für zukünftige Haushaltsjahre.</b>";
+const envVorher = process.env.HELMUT_QUELLEN_ARBEITSFENSTER;
+try {
+  process.env.HELMUT_QUELLEN_ARBEITSFENSTER = "on";
+  const nurMetadaten = D.toRawDocumentRow(S.dipDocToRawItem(DIP.normalizeDrucksache({
+    ...original, urheber: [{ titel: label }]
+  })));
+  A(nurMetadaten.summary.includes(" & "));
+  A(!nurMetadaten.summary.includes("&amp;") && !nurMetadaten.summary.includes("<b>"));
+  A.equal(L.mapSource(nurMetadaten).textbelegt, false, "Die gespeicherten DIP-Rollenlabels sind auch nach HTML-Dekodierung kein Textbeleg");
+  A.equal(T.karteHatText({ sources: BC.buildSources({}, [nurMetadaten]) }), false);
+  const metadatenMitAuszug = { ...nurMetadaten, summary: nurMetadaten.summary + " — " + auszug };
+  A.equal(L.mapSource(metadatenMitAuszug).textbelegt, true);
+  process.env.HELMUT_QUELLEN_ARBEITSFENSTER = "off";
+  const alteProjektion = D.toRawDocumentRow(S.dipDocToRawItem(DIP.normalizeDrucksache({
+    ...original, urheber: [{ titel: label }], ressort: [{ titel: "Ressort für die parlamentarische Begleitung und die Koordination der Beteiligung im Haushaltsverfahren der synthetischen Modellregion" }]
+  })));
+  A.equal(alteProjektion.summary, nurMetadaten.summary, "Der Altpfad hat nur das erste Rollenlabel gespeichert");
+  A.equal(L.mapSource(alteProjektion).textbelegt, false, "Ein gekürzter Metadatenkopf zählt nicht als Originaltext");
+} finally {
+  if (envVorher === undefined) delete process.env.HELMUT_QUELLEN_ARBEITSFENSTER;
+  else process.env.HELMUT_QUELLEN_ARBEITSFENSTER = envVorher;
+}
 console.log("PASS Gebundene DIP-Quellen behalten echten Text, reine Metadaten bleiben ausgeschlossen");
 
 console.log("8/8 Rollentrennung-Gruppen bestanden.");

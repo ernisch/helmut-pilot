@@ -99,6 +99,23 @@ function langeAmtlicheTitel() {
     assert.deepEqual(B.baueEingabe({ briefing: { items: [] }, sourcesByVorgang: { "vg-dip": [row] },
       profile: { id: "synthetisch" }, userId: "synthetisch", day: "2026-11-27", kos }).quellen[0].dokumentangaben, q);
   });
+  test("Ein Unicode-Zeichen an der historischen Titelgröße senkt das Belegbudget nicht", () => {
+    const urheber = Array.from({ length: 20 }, () => ({ titel: "U", bezeichnung: "B" }));
+    const kontrolltitel = "T".repeat(601);
+    const { hash, ...kontrolle } = DIP.normalizeDrucksache({
+      ...original, titel: kontrolltitel, urheber
+    }).dipQuellfelder;
+    const zusatz = 4993 - JSON.stringify(kontrolle).length;
+    for (const [i, eintrag] of urheber.entries()) {
+      eintrag.titel = "U".repeat(1 + Math.floor(zusatz / 20) + Number(i < zusatz % 20));
+    }
+    const titel = "T".repeat(599) + "🌍";
+    const dip = DIP.normalizeDrucksache({ ...original, titel, urheber });
+    assert.equal(DIP.quellfelderDiagnose(dip), undefined);
+    const raw = D.toRawDocumentRow(S.dipDocToRawItem(dip));
+    assert.equal(Q.lese(raw).originaltitel, titel);
+    assert.equal(raw.title, titel);
+  });
   test("Langtitel bleiben an die Quelle und die serialisierte Gesamtgröße gebunden", () => {
     const d = langeOriginale[0];
     const item = S.dipDocToRawItem(DIP.normalizeDrucksache(d), { primary: true });
