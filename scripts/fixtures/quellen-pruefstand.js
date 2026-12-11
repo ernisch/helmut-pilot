@@ -183,7 +183,9 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
       const drucksachen = monatstag && pilotAusschuss ? [drucksachennummer(dipProbe(monatstag, true))]
         : wiederanlauf && pilotAusschuss ? [9923, 9924, 9925]
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
-      const tops = process.argv[2] === "pilot-paketerholung" && !pilotAusschuss
+      // Im gebundenen Pilotszenario führen fremde Tagesordnungen keine
+      // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
+      const tops = ["pilot-dreitage", "pilot-paketerholung"].includes(process.argv[2]) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
         : drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);

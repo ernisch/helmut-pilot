@@ -116,6 +116,8 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
   const dip = quellen.find(q => q.wegId === "rp-dip");
   const analysen = bericht.folgearbeit.filter(a => a.job_type === "document_understanding");
   const erwartetTeil = tag === dipUnbelegt.tag;
+  const plenumVerspaetet = tag === tage[2];
+  const morgenTeil = erwartetTeil || plenumVerspaetet;
   const dipEingangsfehler = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(fall) order by dokument), '[]'::jsonb) from (
     select payload->>'dipDokumentId' as dokument, status, attempts from public.helmut_jobs
     where job_type='document_understanding' and freshness_window like '${tag}%'
@@ -149,10 +151,10 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     select job_type, status, attempts, split_part(last_error, ':', 1) as grund from public.helmut_jobs
     where id in (${altauftraege.map(id => "'"+id+"'").join(",")}) order by job_type) bilanz`));
   const buchUebernahme = vorher ? budgettage.filter(b => b.tag !== tag) : [];
-  const belegtTeilweise = l => erwartetTeil && dipEhrlich && l.lage?.gespeichert === 1
+  const belegtTeilweise = l => morgenTeil && dipEhrlich && l.lage?.gespeichert === 1
     && l.lage.ergebnisse.length === 1 && l.lage.ergebnisse[0]?.available === true
     && l.lage.ergebnisse[0].reason === "quellenversorgung-offen";
-  const lageRechtzeitig = erwartetTeil ? bericht.laeufe.some(belegtTeilweise)
+  const lageRechtzeitig = morgenTeil ? bericht.laeufe.some(belegtTeilweise)
     && bericht.ausgaben.some(a => a.slot === "lage" && Date.parse(a.generated_at) <= paketStart) : bericht.lageFrist;
   bericht.dreitagesbeleg = { spitzenwertGoogle, folgeOffen, altbestand, stoerungen, dipEingangsfehler, wiwoAltauftrag, regierungsfassung,
     unbekannteAdressen: transport.unbekannt.length, bestaetigteAbrufe: quellen.filter(abgerufen).length };
@@ -163,17 +165,26 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     quellenBestaetigt: quellen.every(q => erwartetTeil && q === dip
       ? q.belegHash && q.abruf === "teilweise" && q.grund === "abruf_inhalt_unvollstaendig"
       : abgerufen(q)) && transport.unbekannt.length === 0 && dipEhrlich,
-    pflichtenRechtzeitig: pflicht?.geplant === 41 && pflicht.geliefert === 41 && pflicht.bestaetigt === (erwartetTeil ? 40 : 41)
-      && abdeckung?.geplant > 0 && abdeckung.geplant - abdeckung.bestaetigt === (erwartetTeil ? 1 : 0),
-    kundenausgabenBelegt: lageRechtzeitig && (erwartetTeil || bericht.briefingFrist) && morgenstand?.lageQuellenGebunden
-      && morgenstand.dipDokumente.includes(dipOriginal) && (erwartetTeil || (dip?.grund === null && dip.produkt === "mandatspaket_belegt"))
+    pflichtenRechtzeitig: pflicht?.geplant === 41 && pflicht.geliefert === (plenumVerspaetet ? 40 : 41)
+      && pflicht.bestaetigt === (morgenTeil ? 40 : 41)
+      && abdeckung?.geplant > 0 && abdeckung.geplant - abdeckung.bestaetigt === (morgenTeil ? 1 : 0),
+    kundenausgabenBelegt: lageRechtzeitig && (morgenTeil || bericht.briefingFrist) && morgenstand?.lageQuellenGebunden
+      && morgenstand.dipDokumente.includes(dipOriginal) && (morgenTeil || (dip?.grund === null && dip.produkt === "mandatspaket_belegt"))
       && morgenstand.lageQuellenUrls.length === 2 && morgenstand.lageQuellenUrls.every(url => url === dipOriginal)
-      && kundenausgaben.every(a => a.gebunden && a.vollstaendig === !erwartetTeil && a.lage.sichtbareVorgaenge
-        && a.briefing.sichtbarerFachinhalt && a.radar.vorhanden && a.radar.sichtbareSignale
-        && (erwartetTeil ? a.paket === "teilweise" && a.fehler.includes("quellenversorgung-unvollstaendig")
-          && a.briefing.sichtbareQuellenluecke : !a.briefing.sichtbareQuellenluecke)
-        && Date.parse(a.paketErzeugtAm) <= frist && a.paketErzeugtAm === kundenausgaben[0].paketErzeugtAm)
+      && kundenausgaben.every((a, i) => {
+        const teilweise = erwartetTeil || (plenumVerspaetet && i === 0);
+        return a.gebunden && a.vollstaendig === !teilweise && a.lage.sichtbareVorgaenge
+          && a.briefing.sichtbarerFachinhalt && a.radar.vorhanden && a.radar.sichtbareSignale
+          && (teilweise ? a.paket === "teilweise" && a.fehler.includes("quellenversorgung-unvollstaendig")
+            && a.briefing.sichtbareQuellenluecke : !a.briefing.sichtbareQuellenluecke)
+          && (i === 0 || !plenumVerspaetet ? Date.parse(a.paketErzeugtAm) <= frist
+            && a.paketErzeugtAm === kundenausgaben[0].paketErzeugtAm : Date.parse(a.paketErzeugtAm) > frist);
+      })
       && (!vorher || Date.parse(kundenausgaben[0].paketErzeugtAm) > Date.parse(vorher.kundenausgaben[0].paketErzeugtAm)),
+    artikelLueckeSichtbar: kundenausgaben.every(a => a.briefing.sichtbareArtikelLuecke === erwartetTeil
+      && a.kundenstart?.briefing.sichtbareArtikelLuecke === erwartetTeil),
+    plenumNachzug: !plenumVerspaetet || quellen.some(q => q.quelle === "bt-termine-plenum"
+      && q.belegHash && q.verspaetet && q.abruf === "terminstand") && kundenausgaben.slice(1).every(a => a.vollstaendig),
     radarMitAktuellemBeleg: kundenausgaben.flatMap(a => [a, a.kundenstart]).every(a => a?.radar.status === "fresh"
       && a.radar.letzterBeleg?.startsWith(tag) && Date.parse(a.radar.letzterBeleg) <= Date.parse(a.gelesenAm)
       && a.radar.sichtbaresAusschussoriginal),
@@ -183,7 +194,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
       && a.kundenstart.briefing.sichtbareQuellenluecke === a.briefing.sichtbareQuellenluecke
       && a.kundenstart.lage.sichtbareVorgaenge && a.kundenstart.briefing.sichtbarerFachinhalt),
     keineTechnischenLaufabbrueche: bericht.laeufe.every(l => l.ok === true || l.lage?.vollstaendig || belegtTeilweise(l)
-      || (erwartetTeil && dipEhrlich && l.grund === "morgenversorgung-unvollstaendig"
+      || (morgenTeil && dipEhrlich && l.grund === "morgenversorgung-unvollstaendig"
         && l.morgenversorgung?.status === "partial" && l.morgenversorgung?.paketeGespeichert === 1
         && l.morgenversorgung?.fehlgeschlagen === 0)
       || (l.pfad === "worker.js" && ["automatik-wartet", "automatik-erledigt"].includes(l.grund))),
@@ -198,8 +209,12 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     artikelanalysenAbgeschlossen: analysen.find(a => a.status === "erledigt")?.anzahl === 2
       && analysen.every(a => a.status === "erledigt"
         || (tag === tage[0] && a.status === "wartend" && a.grund === "zurueckgestellt" && a.anzahl === 1)
-        || (erwartetTeil && a.status === "fehlgeschlagen" && a.grund === "artikel-eingangsfehler" && a.anzahl === dipUnbelegt.ids.length))
-      && bericht.dipAnalyse.length === 1 && bericht.dipAnalyse[0].status === "erledigt",
+        || (erwartetTeil && a.status === "fehlgeschlagen" && ((a.grund === "artikel-eingangsfehler" && a.anzahl === dipUnbelegt.ids.length)
+          || (a.grund === "artikel-pruefung-fehlgeschlagen" && a.anzahl === 1))))
+      && bericht.dipAnalyse.length === (erwartetTeil ? 2 : 1)
+      && bericht.dipAnalyse.filter(a => a.status === "erledigt").length === 1
+      && (!erwartetTeil || bericht.dipAnalyse.some(a => a.status === "fehlgeschlagen"
+        && a.grund === "artikel-pruefung-fehlgeschlagen: skipped-failed")),
     wirtschaftswocheRechtefallUnveraendert: isDeepStrictEqual(wiwoAltauftrag, [{
       id: fassungskonflikte.wiwoJob, status: "wartend", attempts: 0,
       grund: "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben"

@@ -6758,16 +6758,16 @@ function renderUiBriefingHero(state, details = "") {
 // Ehrliche Abdeckungszeile: GELIEFERT und VOLLSTAENDIG sind zwei Zahlen
 // (Betreiberentscheidung 01.12.2026). Eine Quelle mit einzelnen Artikel-Fehlern
 // hat geliefert; sie wird nicht mehr als "nicht bestaetigt" verschwiegen.
-function hstandAbdeckungText(abrufabdeckung) {
+function hstandAbdeckungText(abrufabdeckung, quellenart = "Quellen") {
   const { geplant, bestaetigt, geliefert } = abrufabdeckung || {};
   if (!Number.isSafeInteger(geplant) || geplant <= 0) return "";
   if (Number.isSafeInteger(geliefert) && Number.isSafeInteger(bestaetigt)) {
-    if (geliefert < geplant) return `${geliefert} von ${geplant} fälligen Quellen haben geliefert (${bestaetigt} vollständig).`;
-    if (bestaetigt < geplant) return `${geplant} von ${geplant} fälligen Quellen haben geliefert; ${geplant - bestaetigt} mit Lücken.`;
+    if (geliefert < geplant) return `${geliefert} von ${geplant} fälligen ${quellenart} haben geliefert (${bestaetigt} vollständig).`;
+    if (bestaetigt < geplant) return `${geplant} von ${geplant} fälligen ${quellenart} haben geliefert; ${geplant - bestaetigt} mit Lücken.`;
     return "";
   }
   return Number.isSafeInteger(bestaetigt) && bestaetigt >= 0 && geplant > bestaetigt
-    ? `${bestaetigt} von ${geplant} fälligen Quellen sind zum Redaktionsschluss bestätigt.` : "";
+    ? `${bestaetigt} von ${geplant} fälligen ${quellenart} sind zum Redaktionsschluss bestätigt.` : "";
 }
 
 // Genaue Leerbeschriftung (Betreiberentscheidung 01.12.2026): "Kein aktueller
@@ -6800,7 +6800,9 @@ function renderHstandHeader(state) {
   const when = (state.primaryItem && state.primaryItem.zeitLabel)
     || hstandWhen(state.primaryItem && state.primaryItem.meldungAt);
   const created = hstandWhen(vertrag?.lauf?.erzeugtAm);
-  const luecken = hstandAbdeckungText(state.versorgung?.abrufabdeckung);
+  const pflichtabrufe = state.versorgung?.pflichtAbrufabdeckung;
+  const luecken = pflichtabrufe ? hstandAbdeckungText(pflichtabrufe, "Pflichtquellen")
+    : hstandAbdeckungText(state.versorgung?.abrufabdeckung);
   const artikelLuecken = state.versorgung?.version === 1 && state.versorgung.zustand === "offen"
     ? state.versorgung.artikelLuecken : null;
   const artikelHinweis = Number.isSafeInteger(artikelLuecken) && artikelLuecken > 0
