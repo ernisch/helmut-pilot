@@ -1121,6 +1121,26 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.deepEqual(result.abrufErgebnis.analyse, [{ rohId: row.id, stand, jobId }]);
     A.equal(w.q.alle().length, 0);
     A.deepEqual(w.forbidden, []);
+    w.archiv.set(key(row), row);
+    w.deps.request = async () => [];
+    const enqueue = w.deps.enqueue;
+    for (const scheitert of [
+      () => ({ verfuegbar: false, grund: "synthetischer Queue-Fehler" }),
+      () => { throw Error("synthetische fehlende Schreibbestätigung"); }
+    ]) {
+      w.deps.enqueue = async auftrag => auftrag.payload.artikelFehler ? enqueue(auftrag) : scheitert();
+      await A.rejects(w.run(), /verstehen-nicht-eingereiht/);
+      A.equal(w.q.alle().length, 0, "Temporärer Queue-Fehler erzeugt keinen dauerhaften Artikelfehler");
+    }
+    w.deps.enqueue = enqueue;
+    const wiederaufnahme = await w.run();
+    A.equal(wiederaufnahme.abrufErgebnis.art, "rohfassungen");
+    const [analyse] = w.q.alle();
+    A.equal(w.q.alle().length, 1);
+    A.deepEqual(analyse.payload.quellenstaende, { [row.id]: stand });
+    A.deepEqual(wiederaufnahme.abrufErgebnis.analyse, [{ rohId: row.id, stand, jobId: analyse.id }]);
+    await w.run();
+    A.equal(w.q.alle().length, 1);
   });
   await test("Bundesregierung: belegter Original-RSS-Stand nach alter textloser Suchfundstelle", async () => {
     const w = welt({ konflikte: 0, gute: 0 });

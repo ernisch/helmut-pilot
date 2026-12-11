@@ -189,7 +189,7 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
       // Im gebundenen Pilotszenario führen fremde Tagesordnungen keine
       // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
-      const tops = ["pilot-dreitage", "pilot-paketerholung"].includes(process.argv[2]) && !pilotAusschuss
+      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-pflichtquellen"].includes(process.argv[2]) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
         : drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
@@ -328,6 +328,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
   ] : [];
   const dreiTageRss = new Set(dreiTageFeeds.flatMap(abrufwege).map(kanonischeUrl));
   const dreiTageStartseiten = new Set(dreiTageFeeds.filter(q => q.url).map(q => new URL(q.url).href));
+  const pflichtquellenStoerungen = abnahme ? require("./pilot-dreitage").pflichtquellenStoerungen : [];
   const injizierteAntworten = [];
   const bt = termine(saubererMorgen, wiederanlauf), tage = new Map(), zaehler = new Map(), unbekannt = [], proAdresse = new Map(), proOriginal = new Map();
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
@@ -390,9 +391,19 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     if (abnahme && dreiTageRss.has(kanonischeUrl(url.href))) {
       const { artikelPfad, tage: proefentage, wiwo } = require("./pilot-dreitage");
       const weg = kanonischeUrl(url.href);
+      const pflicht = !vorher && pflichtquellenStoerungen.find(([id, , datum]) => datum === tag && id !== "rp-dip"
+        && abrufwege(abnahme.quellen.get(id)).map(kanonischeUrl).includes(weg));
+      if (pflicht) {
+        const [id, status] = pflicht;
+        injizierteAntworten.push({ tag, id, antwort: status, gelesenAm: jetzt.toISOString() });
+        return status === 503 ? { status, body: "Synthetischer Ausfall des Regierungsfeeds" }
+          : { type: "text/html", body: '<html><head><title>Synthetische HIB-Einzelmeldung</title>'
+          + '<meta property="article:published_time" content="' + jetzt.toISOString() + '">'
+          + '<meta name="description" content="Diese Meldung deckt den HIB-Themenfeed nicht ab."></head></html>' };
+      }
       const stoerquelle = [ ["rp-bmas", 503], ["rp-committee-sport", 429] ].find(([id]) =>
         abrufwege(abnahme.quellen.get(id)).map(kanonischeUrl).includes(weg));
-      if (process.argv[2] !== "pilot-paketerholung" && tag === proefentage[1] && !vorher && stoerquelle) {
+      if (!["pilot-paketerholung", "pilot-pflichtquellen"].includes(process.argv[2]) && tag === proefentage[1] && !vorher && stoerquelle) {
         const [id, status] = stoerquelle;
         injizierteAntworten.push({ tag, id, antwort: status, gelesenAm: jetzt.toISOString() });
         return { status, headers: status === 429 ? { "retry-after": "1" } : {}, body: "Synthetische vorübergehende Störung" };
@@ -440,6 +451,10 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
         const { nummerAusUrl } = require("../../lib/helmut/dip-terminnachladung");
         return { type: "application/json", body: JSON.stringify({ documents: belege.filter(
           doc => nummerAusUrl(doc.fundstelle.pdf_url) === nummer) }) };
+      }
+      if (!vorher && !nummer && pflichtquellenStoerungen.some(([id, , datum]) => id === "rp-dip" && datum === tag)) {
+        injizierteAntworten.push({ tag, id: "rp-dip", antwort: 503, gelesenAm: jetzt.toISOString() });
+        return { status: 503, body: "Synthetischer Ausfall der amtlichen DIP-Liste" };
       }
       const documents = dokumente(tag, wiederanlauf || pilotfolge || pilotMorgen || abnahme);
       const { dipUnbelegt } = abnahme ? require("./pilot-dreitage") : {};

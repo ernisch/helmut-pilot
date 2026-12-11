@@ -20,7 +20,8 @@ const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
 const paketerholung = process.argv[2] === "pilot-paketerholung" && require("./fixtures/pilot-paketerholung");
-const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketerholung) && require("./fixtures/pilot-dreitage");
+const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
+const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketerholung || pflichtquellen) && require("./fixtures/pilot-dreitage");
 const PILOT_PFLICHTWEGE = 41;
 const pilotfolge = process.argv[2] === "pilottage" || Boolean(dreitage);
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
@@ -74,7 +75,7 @@ function setzeTerminaleArtikelLuecke(db, tag) {
   assert.equal(geaendert, id, "Terminaler Pflichtartikel muss an den ursprünglichen Beleg gebunden sein");
 }
 const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[0]
-  : wiederanlauf ? szenarioTage[1] : dreitage && !betriebstag ? szenarioTage[2] : null;
+  : wiederanlauf ? szenarioTage[1] : dreitage && !betriebstag && !pflichtquellen ? szenarioTage[2] : null;
 const optionalerStoertag = monat ? "2026-11-26" : null;
 const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {

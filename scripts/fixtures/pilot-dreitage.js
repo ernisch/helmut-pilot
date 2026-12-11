@@ -9,7 +9,10 @@ const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-
 
 const betriebstag = process.argv[2] === "pilot-betriebstag";
 const paketerholung = process.argv[2] === "pilot-paketerholung";
-const tage = Object.freeze(betriebstag ? ["2026-12-11"] : paketerholung ? ["2026-12-11", "2026-12-12"] : ["2026-12-14", "2026-12-15", "2026-12-16"]);
+const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
+const tage = Object.freeze(betriebstag ? ["2026-12-11"] : paketerholung ? ["2026-12-11", "2026-12-12"]
+  : pflichtquellen ? ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
+    : ["2026-12-14", "2026-12-15", "2026-12-16"]);
 const artBudget = Object.freeze({ googleMinute: 30, originaleTag: 16 });
 const mandatsarten = ["ausschuss-themen", "fraktion-partei", "ministerien", "person-aktuell", "person-archiv",
   "regierung-vorhaben", "region", "themen-medien"].sort();
@@ -20,7 +23,13 @@ const wiwo = Object.freeze({
   originalZeit: tage[0] + "T00:15:05Z",
   fundZeit: tage[0] + "T00:20:47Z"
 });
-const dipUnbelegt = Object.freeze({ tag: paketerholung ? null : tage[betriebstag ? 0 : 1], ids: Object.freeze(["990181", "990182", "990183"]) });
+const dipUnbelegt = Object.freeze({ tag: paketerholung ? null : tage[pflichtquellen ? 3 : betriebstag ? 0 : 1],
+  ids: Object.freeze(["990181", "990182", "990183"]) });
+const pflichtquellenStoerungen = Object.freeze(pflichtquellen ? [
+  ["rp-bundesregierung", 503, tage[0]], ["rp-bt-fach-landwirtschaft-ernaehrung-heimat-rss", 200, tage[1]],
+  ["rp-dip", 503, tage[2]], ["rp-bundesregierung", 503, tage[3]],
+  ["rp-bt-fach-landwirtschaft-ernaehrung-heimat-rss", 200, tage[3]], ["rp-dip", 503, tage[3]]
+] : []);
 
 function vorbereiten(basis) {
   const mandat = { ...basis.mandat, relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
@@ -73,15 +82,21 @@ function planbeleg(plan) {
 }
 
 function nachweisGebunden(bericht) {
-  const { tag, planbeleg: plan, quellen, dreitagesbeleg: { stoerungen } } = bericht;
-  const erwarteteStoerungen = tag === tage[1] ? [["rp-bmas", 503], ["rp-committee-sport", 429]]
+  const { tag, planbeleg: plan, quellen, dreitagesbeleg: { stoerungen, pflichtquittungen } } = bericht;
+  const erwarteteStoerungen = pflichtquellen ? pflichtquellenStoerungen.filter(s => s[2] === tag).map(s => s.slice(0, 2)).sort()
+    : tag === tage[1] ? [["rp-bmas", 503], ["rp-committee-sport", 429]]
     : tag === tage[2] ? [["rp-bt-termine-wirtschaft-energie", 503]] : [];
   return {
     planGebunden: plan.auftraege === soll.katalog.length + mandatsarten.length && plan.oeffentlich === soll.katalog.length
       && plan.wegeHash === soll.wegeHash && isDeepStrictEqual(plan.mandatswege.map(weg => weg.split("-news-").at(-1)).sort(), mandatsarten)
       && bericht.planluecken === 0,
     wiederaufnahme: isDeepStrictEqual(stoerungen.map(({ id, antwort }) => [id, antwort]).sort(), erwarteteStoerungen)
-      && stoerungen.every(s => abgerufen(quellen.find(q => q.wegId === s.id)))
+      && stoerungen.every(s => {
+        const q = quellen.find(q => q.wegId === s.id);
+        const quittung = pflichtquittungen?.find(p => p.weg === s.id && p.belegHash === q?.belegHash);
+        return (pflichtquellen && s.id === "rp-dip" && tag === dipUnbelegt.tag ? q?.abruf === "teilweise" && q.belegHash : abgerufen(q))
+          && (!pflichtquellen || (quittung?.status === "erledigt" && Date.parse(quittung.zeit) > Date.parse(s.gelesenAm)));
+      })
   };
 }
 
@@ -117,7 +132,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
   const dip = quellen.find(q => q.wegId === "rp-dip");
   const analysen = bericht.folgearbeit.filter(a => a.job_type === "document_understanding");
   const erwartetTeil = tag === dipUnbelegt.tag;
-  const plenumVerspaetet = tag === tage[2];
+  const plenumVerspaetet = !pflichtquellen && tag === tage[2];
   const morgenTeil = erwartetTeil || plenumVerspaetet;
   const dipEingangsfehler = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(fall) order by dokument), '[]'::jsonb) from (
     select payload->>'dipDokumentId' as dokument, status, attempts from public.helmut_jobs
@@ -168,15 +183,27 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     select job_type, status, attempts, split_part(last_error, ':', 1) as grund from public.helmut_jobs
     where id in (${altauftraege.map(id => "'"+id+"'").join(",")}) order by job_type) bilanz`));
   const buchUebernahme = vorher ? budgettage.filter(b => b.tag !== tag) : [];
+  const htmlAlsQuelle = pflichtquellen && Number(db.psql(`select count(*) from public.raw_documents
+    where url in ('https://www.bundesregierung.de', 'https://www.bundesregierung.de/',
+      'https://www.bundestag.de/static/appdata/includes/rss/landwirtschafternaehrung.rss')`));
+  const pflichtquittungen = pflichtquellen && JSON.parse(db.psql(`select coalesce(json_agg(to_jsonb(q) order by weg), '[]') from (
+    select j.payload#>>'{quelle,retrievalPathId}' weg, j.status, j.attempts,
+      b.data->>'bestaetigtAm' zeit, b.data->>'belegHash' "belegHash", b.data#>>'{ergebnis,art}' ergebnis
+    from public.helmut_jobs j join public.helmut_store b on b.id='main-quellenfaelligkeit-' || j.id
+    where j.job_type='source_fetch' and j.freshness_window = '${tag}T00Z'
+      and j.payload#>>'{quelle,retrievalPathId}' in
+      ('rp-bundesregierung','rp-bt-fach-landwirtschaft-ernaehrung-heimat-rss','rp-dip')) q`));
   const belegtTeilweise = l => morgenTeil && dipEhrlich && l.lage?.gespeichert === 1
     && l.lage.ergebnisse.length === 1 && l.lage.ergebnisse[0]?.available === true
     && l.lage.ergebnisse[0].reason === "quellenversorgung-offen";
   const lageRechtzeitig = morgenTeil ? bericht.laeufe.some(belegtTeilweise)
     && bericht.ausgaben.some(a => a.slot === "lage" && Date.parse(a.generated_at) <= paketStart) : bericht.lageFrist;
   bericht.dreitagesbeleg = { spitzenwertGoogle, folgeOffen, altbestand, stoerungen, dipEingangsfehler, wiwoAltauftrag, regierungsfassung, listenbelege,
+    ...(pflichtquellen ? { pflichtquittungen } : {}),
     unbekannteAdressen: transport.unbekannt.length, bestaetigteAbrufe: quellen.filter(abgerufen).length };
   return {
     ...nachweisGebunden(bericht),
+    ...(pflichtquellen ? { keineHtmlErsatzmeldung: htmlAlsQuelle === 0 } : {}),
     ganzerTag: bericht.laeufe.filter(l => l.pfad === "worker.js").length === slots
       && bericht.laeufe.length === slots + cronTermine && kundenausgaben.length === 3,
     quellenBestaetigt: quellen.every(q => erwartetTeil && q === dip
@@ -302,5 +329,5 @@ async function seedFassungskonflikte(db) {
   return { wiwoRohId: id, wiwoJob: job.id };
 }
 
-module.exports = { tage, artikelPfad, wiwo, dipUnbelegt, vorbereiten, planbeleg, pruefeTag, nachweisGebunden,
+module.exports = { tage, artikelPfad, wiwo, dipUnbelegt, pflichtquellenStoerungen, vorbereiten, planbeleg, pruefeTag, nachweisGebunden,
   pruefeRadarQuellen, seedAltauftraege, seedFassungskonflikte, wegeHash: soll.wegeHash };
