@@ -94,4 +94,39 @@ const wenigeText = [...Array.from({ length: 3 }, (_, i) => lageKarte("t" + i, tr
 A.equal(L.selectLageVorgaenge(wenigeText).length, 4, "Lage-Fallback behaelt alle Karten");
 console.log("PASS Lage-Verdrahtung filtert echte Karten (mapSource -> selectLageVorgaenge)");
 
-console.log("7/7 Rollentrennung-Gruppen bestanden.");
+const DIP = require("../lib/helmut/dip");
+const D = require("../lib/helmut/dedup");
+const S = require("../lib/helmut/scheduler");
+const BC = require("../lib/helmut/briefingContract");
+const original = { id: 990012, datum: "2026-11-26", titel: "Synthetische Unterrichtung ".padEnd(1237, "T"),
+  urheber: [{ titel: "Synthetischer Urhebername ".padEnd(130, "U") }],
+  fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/099/2109900.pdf" } };
+const dip = D.toRawDocumentRow(S.dipDocToRawItem(DIP.normalizeDrucksache(original), { primary: true }));
+const auszug = "Der Haushaltsausschuss überprüft regelmäßig die vorgesehene Finanzierungsstruktur. "
+  + "Berichterstatter haben öffentlich zusätzliche Kostenpositionen für das kommende Haushaltsjahr erläutert. "
+  + "Die zuständige Arbeitsgruppe veröffentlichte dazu ein eigenes Prüfergebnis.";
+const dipText = { ...dip, summary: dip.summary + " — " + auszug };
+A(auszug.length < original.titel.length);
+A.equal(L.mapSource(dipText).textbelegt, true, "Amtlicher Auszug bleibt trotz längerem Titel Text");
+A.equal(T.karteHatText({ sources: BC.buildSources({}, [dipText]) }), true);
+const langkarte = { sources: BC.buildSources({}, [dipText]) };
+const titelfund = { sources: BC.buildSources({}, [dip]) };
+const mitAmtlichemText = T.anwenden({ items: [...items.slice(0, 8), langkarte, titelfund],
+  recommendations: Array(10).fill(null) }, {});
+A.equal(mitAmtlichemText.angewendet, true);
+A.equal(mitAmtlichemText.items.at(-1), langkarte);
+A(!mitAmtlichemText.items.includes(titelfund));
+A.equal(L.mapSource(dip).textbelegt, false, "Urheberlabel ist kein Originalauszug");
+const kurzerDipTitel = D.toRawDocumentRow(S.dipDocToRawItem(DIP.normalizeDrucksache({
+  ...original, titel: "Kurze amtliche Unterrichtung"
+})));
+A.equal(T.karteHatText({ sources: BC.buildSources({}, [kurzerDipTitel]) }), false, "Langer Metadatenkopf zählt auch am kurzen Titel nicht");
+const listenAuszug = "Erste Beratungsunterlage zum öffentlichen Haushaltsplan ".repeat(5);
+A.equal(L.mapSource({ ...kurzerDipTitel, summary: kurzerDipTitel.summary + " — " + listenAuszug }).textbelegt, true,
+  "Vorhandener DIP-Listenauszug behält seine Textversorgung");
+A.equal(L.mapSource({ ...dip, summary: dip.title }).textbelegt, false);
+A.equal(L.mapSource({ ...dip, summary: dip.summary + " — " + dip.title.slice(0, 300) }).textbelegt, false);
+A.equal(L.mapSource({ ...dipText, source_id: "rss" }).textbelegt, false, "Ungebundene Quelle bleibt bei der bisherigen Regel");
+console.log("PASS Gebundene DIP-Quellen behalten echten Text, reine Metadaten bleiben ausgeschlossen");
+
+console.log("8/8 Rollentrennung-Gruppen bestanden.");

@@ -95,7 +95,7 @@ test("Gleiche Dokumentkennung, Version1 und leere Referenzliste erzwingen keinen
 });
 test("Unvollstaendige, doppelte, ungueltige und uebergrosse Referenzmengen werden verworfen", () => {
   for (const refs of [[ref("0")], [ref("770012"),ref("770012")], [{id:"770012",titel:"Titel"}],
-    [{...ref("770012"),titel:"x".repeat(601)}], Array.from({length:21},(_,i)=>ref(String(770100+i)))]) {
+    [{...ref("770012"),titel:"x".repeat(16000)}], Array.from({length:21},(_,i)=>ref(String(770100+i)))]) {
     const o = original(990115,refs), normalized = DIP.normalizeDrucksache(o);
     assert.equal(Q.neu(o,normalized),null);
   }
