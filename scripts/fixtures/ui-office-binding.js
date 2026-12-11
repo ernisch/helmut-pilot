@@ -30,7 +30,9 @@ function payloadFor(scenario = "valid") {
     }))];
     if (scenario === "after-thin") {
       recommendations = recommendations.slice(0, 4);
-      recommendations.slice(0, 3).forEach(r => { r.summary = "Kurz."; });
+      recommendations.slice(0, 3).forEach(r => {
+        r.summary = "Kurz."; r.sources = [{ ...source, excerpt: "" }]; r.primarySource = r.sources[0];
+      });
     }
   }
   if (scenario === "url-only") {
@@ -60,6 +62,10 @@ function payloadFor(scenario = "valid") {
     recommendedAction: r.recommended_action, primarySource: r.primarySource, sources: r.sources, sourceCount: 1 }));
   if (scenario === "many") items.push({ ...items[0], id: "item-f", signalId: "ko-f", knowledgeObjectId: "ko-f",
     vorgangId: "vorgang-f", vorgang_id: "vorgang-f", title: "Synthetischer Vorgang F", finalScore: 55 });
+  const officeTopics = [...items].sort((a, b) => scenario === "missing-primary"
+    ? b.finalScore - a.finalScore : Number(b.vorgangId === "vorgang-a") - Number(a.vorgangId === "vorgang-a") || b.finalScore - a.finalScore)
+    .map(item => ({ ...item, bueroBegruendung: "Die belegte Beratung ist ein Anlass, offene Fragen vorzubereiten.",
+      bueroQuellenbindung: "a".repeat(64), bueroAusschuesse: scenario === "fachfremder-ausschuss" ? [] : ["Testausschuss"] }));
   return {
     profile: { id: "ui-binding-profile", fullName: "Synthetisches UI Profil", active: true,
       onboardedAt: now, party: "Testpartei", faction: "Testfraktion", constituency: "Testwahlkreis",
@@ -69,7 +75,7 @@ function payloadFor(scenario = "valid") {
       ...(scenario === "unknown-mandate" ? { politicalLevel: "Bund", function: "Bundestagsabgeordnete:r" } : {}),
       committee: "Testausschuss", communicationStyle: "Sachlich", officeFormats: ["presse", "linkedin"], focusTopics: [] },
     briefing: { engine: "v3", available: true, generatedAt: now, status: "Aktuell",
-      items, personalizedRecommendations: recommendations, situationalBriefing: [], tasks: [],
+      items, personalizedRecommendations: recommendations, situationalBriefing: [], officeTopics, tasks: [],
       themeOfDay: { ...items[0], vorgangId: "vorgang-a", signalId: "ko-a" },
       currentHelmutState: { profileId: "ui-binding-profile", status: "fresh", generatedAt: now,
         primaryVorgangId: scenario === "missing-primary" ? null : "vorgang-a",

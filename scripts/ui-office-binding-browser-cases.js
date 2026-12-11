@@ -32,6 +32,7 @@ function apiResponse(request) {
     if (failureReason) return { aiEnabled:false, degraded:true, fallbackReason:failureReason, text:"",
       sourceNote:"Untrusted provider detail must never be displayed" };
     const response = { aiEnabled: true, channel: body.channel, channelLabel: body.channel,
+      bueroQuellenbindung: body.decision.bueroQuellenbindung,
       text: `Synthetischer Entwurf für ${body.decision.vorgang_id}. Nur UI-Testdaten. `.repeat(4) };
     if (holdNext) { holdNext = false; return new Promise(resolve=>{releaseResponse=()=>resolve(response);}); }
     return response;
@@ -218,14 +219,14 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     verify(kind+" disables handoff honestly",await evaluate("!!document.querySelector('[data-briefing-office]:disabled') && document.querySelector('#ui-office-binding-hint')?.textContent.includes('Kein eindeutig zugeordneter Büroentwurf')"));
     verify(kind+" rejects handoff without fallback",await evaluate("openOfficeForBriefing()===false && selectedOfficeDraft===null && currentView==='helmut'") && writes.length===before);
   }
-  for (const kind of ["land-mandate","unknown-mandate"]) {
+  for (const kind of ["land-mandate","unknown-mandate","fachfremder-ausschuss"]) {
     scenario=kind;
     const before=writes.length;
     await evaluate("officeDrafts={};officeDraftErrors={};officeBriefingTarget=null;selectedOfficeDraft=null;persistView('helmut');currentView='helmut';loadBriefing().then(()=>true)");
     verify(kind+" refresh remains free of model calls",writes.length===before);
     verify(kind+" committee alternatives follow known mandate",await evaluate(kind==='land-mandate'
-      ? "profileParliamentType()==='Landtag' && activeOfficeFormats().some(f=>f.id==='anfrage')"
-      : "!profile.parliamentType && !profile.politische_ebene && profile.politicalLevel==='Bund' && !activeOfficeFormats().some(f=>f.id==='anfrage')"));
+      ? "profileParliamentType()==='Landtag' && activeOfficeFormats(officeDecisions()[0]).some(f=>f.id==='anfrage')"
+      : "officeDecisions().length>0 && !activeOfficeFormats(officeDecisions()[0]).some(f=>f.id==='anfrage')"));
   }
   if (!mobile) {
     scenario="valid";
@@ -269,7 +270,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
   await evaluate("previewMode=false;officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;officeTopicsExpanded=false;persistView('office');currentView='office';loadBriefing().then(()=>true)");
   verify("Büro includes all six available topics while Briefing stays at three",await evaluate("officeDecisions().length===6 && decisions.length===3 && document.querySelector('[data-office-count]').textContent==='6 Themen · 0 Entwürfe'"));
   verify("only two topics are initially visible",await evaluate("Array.from(document.querySelectorAll('[data-office-open]')).filter(e=>e.checkVisibility()).length===2 && !document.querySelector('[data-office-more]').open"));
-  verify("overview has no repeated briefing or mandate explanation",await evaluate("!document.querySelector('.buero-view').textContent.includes('Synthetischer Profilbezug') && !document.querySelector('.buero-view').textContent.includes('fiktiver Bericht')"));
+  verify("overview shows a source and the selected preparation reason",await evaluate("document.querySelector('.buero-topic-evidence a').href==='https://example.test/ui/beleg' && document.querySelector('.buero-topic-evidence').textContent.includes('offene Fragen vorzubereiten') && !document.querySelector('.buero-view').textContent.includes('Synthetischer Profilbezug')"));
   await evaluate("document.querySelector('#toast').classList.remove('visible');document.getSelection()?.removeAllRanges()");
   await screenshot("office-topic-count");
   if (mobile) await click("[data-office-more] > summary");
@@ -303,13 +304,9 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
   scenario="url-only";
   const beforeMissingSource=writes.length;
   await evaluate("loadBriefing().then(()=>true)");
-  verify("missing original text is signalled in the overview",await evaluate("document.querySelector('[data-office-open]').textContent.includes('Quellentext fehlt')"));
-  await click("[data-office-open]");
-  verify("missing original text disables creation before any API request",await evaluate("document.querySelector('[data-office-format-sheet]').textContent.includes('Originalquellentext') && Array.from(document.querySelectorAll('[data-office-create]')).every(button=>button.disabled)") && writes.length===beforeMissingSource);
-  await screenshot("office-source-pending");
-  await evaluate("selectedOfficeDraft=uiOfficeSelection(officeDecisions()[0],activeOfficeFormats()[0]);generateSelectedOfficeDraft({userInitiated:true}).then(()=>true)");
-  verify("generator also blocks direct attempts without source text",writes.length===beforeMissingSource && await evaluate("Object.values(officeDraftErrors).includes('quellenbasis-fehlt')"));
-  verify("a source alias with original text is sufficient even when the primary link has none",await evaluate("(()=>{const d=officeDecisions()[0];return officeCreationReady({...d,sources:[{...d.sources[0],excerpt:'Synthetischer Originaltext mit ausreichend belegtem Sachstand.'}]});})()"));
+  verify("a link without original text offers no office topic or creation",
+    await evaluate("!document.querySelector('[data-office-open], [data-office-format-sheet]') && officeDecisions().length===0") && writes.length===beforeMissingSource);
+  verify("a source alias with original text is sufficient even when the primary link has none",await evaluate("(()=>{const d=officeTopicPool[0];return officeCreationReady({...d,sources:[{...d.sources[0],excerpt:'Synthetischer Originaltext mit ausreichend belegtem Sachstand.'}]});})()"));
   verify("mandate reset clears the complete topic pool and expansion",await evaluate("clearPrivateMandateState();officeTopicPool.length===0 && !officeTopicsExpanded"));
   verify("only explicitly mocked APIs requested",unexpected.length===0,unexpected);
   runs.push({label,writes:JSON.parse(JSON.stringify(writes)),reads:[...reads],unexpected:[...unexpected]});
