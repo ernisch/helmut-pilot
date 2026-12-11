@@ -1829,7 +1829,10 @@ jobs:
           HELMUT_SOURCE_MODE: "off"
         run: node scripts/lokal.js -- node scripts/prosa-vorschau-test.js
       - name: Büro-Auswahl und Formatbindung im isolierten Linux-Netzraum
-        if: always() && !cancelled() && steps.chromium.outcome == 'success' && github.event.pull_request.head.ref == 'codex/buero-quellenbezug-20261210'
+        if: >-
+          always() && !cancelled() &&
+          (github.event.pull_request.head.ref == 'codex/paket-erholung-20261211' ||
+          (steps.chromium.outcome == 'success' && github.event.pull_request.head.ref == 'codex/buero-quellenbezug-20261210'))
         timeout-minutes: 5
         run: |
           set -euo pipefail

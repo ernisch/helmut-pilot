@@ -258,6 +258,29 @@ die Worker-Quittungen (53/53). Das Frische-Audit bestand 40/40. Die Simulation b
 bei nachweislich vollständigen Lieferungen. Die drei gespeicherten Produktions-
 Teilbelege brauchen einen eigenen regulären Wirkungsnachweis.
 
+### Unabhängige Nachabnahme vom 11.12.2026
+
+Die Prüfung des ursprünglichen Commits `5ff33a6b` reproduzierte drei
+Vertragsabweichungen. Der neue Folgestand schützt die vollständige gespeicherte
+Fachausgabe beim reinen Fortschritt der Abrufzähler. Der Quittungswechsel prüft
+die Auslieferungssperren des Kundenlesers und vergleicht die beim Nachzug
+gelesene Vorquittung im bestehenden CAS. Wenn sich der Quittungsstand inzwischen
+geändert hat, bleibt die jüngere Veröffentlichung erhalten. Für verspätet
+eingegangene Quellen gleichen Tages reicht ein Publikationsdatum ohne Uhrzeit
+für den Schnitt um 06:45 Uhr nicht aus. Das gilt auch für auf UTC-Mitternacht
+normalisierte Datumsfelder. Die bestätigte Abrufmenge wird davon getrennt
+ausgewiesen.
+
+| Historischer Teilbeleg | Erneute lokale Gegenprobe |
+| --- | --- |
+| Bundesregierung | #1622 bindet die nachgewiesene amtliche RSS-Fassung trotz eines alten textlosen Suchfunds an den Originalauftrag und die Analyse. |
+| HIB Landwirtschaft | #1620 bindet denselben amtlichen Artikel trotz der unterschiedlich kodierten Trennzeichen an die bereits erledigte Originalanalyse. |
+| DIP | Drei früher genehmigte lesende Einzelabrufe haben die Diagnosehashes mit 1.027, 1.237 und 1.445 Titelzeichen gebunden. #1624 verarbeitet diese Formen innerhalb der bestehenden Gesamtbudgets. Der separate unbekannte Modellausgang bleibt gesperrt. |
+
+Die ursprünglich gespeicherten Teilquittungen bleiben historisch teilweise.
+Der reguläre Wirkungsnachweis der DIP-Langtitelkorrektur setzt weiterhin
+einen passenden neuen Eingang voraus. Es gab keine neuen externen Abrufe.
+
 ### Vorbereitung der Produktionsfreigabe
 
 Der Rückweg ist ein Revert des Code-Commits über den regulären Deploymentpfad.

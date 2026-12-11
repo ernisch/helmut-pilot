@@ -74,6 +74,12 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
       { ...spaeter, id: "rd-ohne-zeit", published_at: null }, { ...spaeter, id: "rd-nicht-gelesen", retrieved_at: new Date(eingang + 1000).toISOString() }] };
     A.deepEqual(quellenstandBis(docs, schnitt), { vorgang: [] });
     A.deepEqual(quellenstandBis(docs, schnitt, eingang), { vorgang: [spaeter] });
+    const vortag = { ...spaeter, id: "rd-dip-vortag", published_at: "2026-12-10" };
+    const datum = { ...spaeter, id: "rd-dip-nur-datum", published_at: "2026-12-11" };
+    const mitternacht = { ...datum, id: "rd-dip-aus-postgres", published_at: "2026-12-11T00:00:00+00:00" };
+    const morgensGelesen = { ...datum, id: "rd-dip-schon-vorhanden", retrieved_at: new Date(schnitt - 1000).toISOString() };
+    A.deepEqual(quellenstandBis({ vorgang: [vortag, datum, mitternacht, morgensGelesen] }, schnitt, eingang),
+      { vorgang: [vortag, morgensGelesen] });
   });
   await test("Morgenprüfung bindet fällige Abrufe und die konkret quittierten Pflichtanalysen", async () => {
     const F = require("../lib/helmut/quellen-faelligkeit");

@@ -5,6 +5,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "codex/paket-erholung-20261211": false,
       "codex/appstart-warm-20261210": false,
       "codex/tagesnachlauf-20261211": false,
       "codex/quellenbelege-1530-20261211": false,

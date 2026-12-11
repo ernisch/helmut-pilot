@@ -345,6 +345,97 @@ function bindeTeststand(f) {
     A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 0);
     A.equal(f.rows.get(alt.id).generated_at, zeit.toISOString());
   });
+  await test("Ein reiner Zaehlerfortschritt erhaelt sichtbare gepruefte Karten", async () => {
+    const f = await state({ partial: true });
+    const row = f.rows.get(f.row.id);
+    const abrufe = (geliefert, bestaetigt) => ({ version: 1, zustand: "offen",
+      abrufabdeckung: { geplant: 77, geliefert, bestaetigt },
+      pflichtAbrufabdeckung: { geplant: 41, geliefert: 41, bestaetigt: 38 } });
+    Object.assign(row.payload.briefing.currentHelmutState, { status: "empty", profileId: profile.id,
+      tenantId: profile.id, primaryItem: null, primaryVorgangId: null, tagesAnlass: null, items: [],
+      emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage" }, versorgung: abrufe(73, 70) });
+    row.payload.pruefung = B.pruefeInhalt(row.payload.briefing, row.payload.lage, row.payload.lageAnsicht);
+    bindeTeststand(f);
+    const zeit = new Date(now.getTime() + 4 * 3600000);
+    const vorher = (await f.read({ now: zeit })).briefing;
+    const neu = clone(row.payload.briefing);
+    neu.currentHelmutState.versorgung = abrufe(77, 74);
+    neu.currentRadarState.articles = [];
+    const duenneLage = { ...f.lageAnsicht, vorgaenge: f.lageAnsicht.vorgaenge.slice(0, 1) };
+    f.storage.saveRenderedBriefingV3 = async entry => { f.rows.set(entry.id, clone(entry)); return { saved: true }; };
+    const result = await require("../lib/helmut/paket-nachzug").nachziehen({
+      jetztMs: Date.now(), now: () => zeit, storage: f.storage, ladeProfile: async () => [profile],
+      quellenBis: require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss,
+      deps: { isActiveMandate: () => true }, buildBriefing: async () => neu, buildLage: async () => duenneLage
+    });
+    const nachher = (await f.read({ now: zeit })).briefing;
+    A.equal(result.teilstandVeroeffentlicht, 1);
+    A.equal(nachher.currentHelmutState.versorgung.abrufabdeckung.geliefert, 77);
+    A.equal(nachher.paketStatus.vollstaendig, false);
+    A.deepEqual(nachher.currentRadarState, vorher.currentRadarState);
+    A.deepEqual(nachher.lageBriefing.vorgaenge, vorher.lageBriefing.vorgaenge);
+    A.deepEqual(nachher.items, vorher.items);
+  });
+  await test("Nachzug quittiert kein Paket mit aktuell gesperrter Quelle", async () => {
+    const f = await state({ partial: true });
+    const heldUrl = "https://example.invalid/held";
+    const zeit = new Date(now.getTime() + 60000);
+    process.env[P.ENV] = JSON.stringify({ version: 1, holds: [{ publicationUrl: heldUrl,
+      reason: "unresolved-event-relation", review: { id: "synthetic", receiptSHA256: "a".repeat(64),
+        koSHA256: "b".repeat(64), sourceSHA256: "c".repeat(64) } }] });
+    try {
+      const alt = f.rows.get(f.row.id);
+      alt.payload.briefing.publicationEligibilityPolicy = P.publicInfo();
+      bindeTeststand(f);
+      f.storage.getPublicationSourceIdentities = async deps => Object.fromEntries(deps.map(d => [d.id,
+        d.id === "ko-synth-3" ? [{ url: heldUrl }] : []]));
+      const neu = clone(alt.payload.briefing);
+      neu.currentHelmutState.versorgung = { version: 1, zustand: "kein-bekannter-rueckstand" };
+      neu.tagespaketGrundlage.push({ id: "ko-synth-3", vorgang_id: "vg-synth-3" });
+      neu.currentRadarState.articles.push({ vorgangId: "vg-synth-3", title: "Neuer gesperrter Radarhinweis" });
+      await B.materialisiere({ profile, userId: profile.id, now: zeit, briefing: neu,
+        lageAnsicht: f.lageAnsicht, storage: f.storage });
+      let quittiert = false;
+      f.storage.saveRenderedBriefingV3 = async entry => {
+        quittiert = true; f.rows.set(entry.id, clone(entry)); return { saved: true };
+      };
+      const nachzug = await require("../lib/helmut/paket-nachzug").nachziehen({
+        jetztMs: Date.now(), now: () => new Date(zeit.getTime() + 2000), storage: f.storage,
+        ladeProfile: async () => [profile], deps: { isActiveMandate: () => true },
+        buildBriefing: () => A.fail("Das neue Paket ist bereits gespeichert")
+      });
+      A.equal(nachzug.aufgewertet, 0);
+      A.equal(quittiert, false);
+      const kunde = (await f.read({ now: new Date(zeit.getTime() + 2000) })).briefing;
+      A.equal(kunde.available, true);
+      A.equal(kunde.gespeicherterNachweis.inhaltHash, alt.payload.inhaltHash);
+    } finally { delete process.env[P.ENV]; }
+  });
+  await test("Quittungs-CAS schuetzt den seit der Nachzugspruefung publizierten Zwischenstand", async () => {
+    const f = await state({ partial: true });
+    const id = L.laufId(profile.id, day), alt = clone(f.rows.get(id));
+    const ABeleg = require("../lib/helmut/briefing-ausgabebeleg");
+    const naechster = async (ms, anzahl) => {
+      const zeit = new Date(now.getTime() + ms);
+      const briefing = clone(f.briefing);
+      briefing.currentHelmutState.versorgung.abrufabdeckung = { geplant: 3, geliefert: anzahl, bestaetigt: 1 };
+      await B.materialisiere({ profile, userId: profile.id, now: zeit, briefing,
+        lageAnsicht: f.lageAnsicht, storage: f.storage });
+      const row = f.rows.get(f.row.id);
+      return L.quittung({ ...alt.payload, erzeugtAm: zeit, signatur: L.inhaltsSignatur(row.payload.briefing),
+        ausgabeBeleg: ABeleg.ausPaket(row, 2) });
+    };
+    const zwischen = await naechster(60000, 2);
+    f.rows.set(id, { ...alt, generated_at: zwischen.erzeugtAm, payload: zwischen });
+    const neu = await naechster(120000, 3);
+    const ergebnis = await S.saveRenderedBriefingV3({ ...alt, generated_at: neu.erzeugtAm, payload: neu }, {
+      bereit: true, lese: f.storage.getRenderedBriefingV3,
+      erwarteteMorgenquittung: L.ausZeile(alt, { tenantId: profile.id, tagKey: day }),
+      request: () => A.fail("Ein alter Vergleich darf den aktuellen Stand nicht ersetzen")
+    });
+    A.equal(ergebnis.error, "morgenquittung-vorstand-geaendert");
+    A.deepEqual(f.rows.get(id).payload, zwischen);
+  });
   await test("Auslieferung liest die Tageszeile ohne Vorgaengerkette, wenn die Quittung exakt gebunden ist", async () => {
     const f = await state(), roh = f.storage.getRenderedBriefingV3, aufrufe = [];
     f.rows.get(f.row.id).payload.vorherigerStand = { id: "kette-nicht-noetig", payload: { riesig: "x".repeat(1000) } };
