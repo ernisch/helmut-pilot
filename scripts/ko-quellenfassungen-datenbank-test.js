@@ -347,15 +347,27 @@ async function main() {
         ...old, id: "rd-" + "7".repeat(64), title: "Belegter Altbericht zur Arbeitsvermittlung",
         url: "https://example.invalid/zweiter-altbericht", canonical_url: "https://example.invalid/zweiter-altbericht"
       };
+      const dritteQuelle = {
+        ...zweiteQuelle, id: "rd-" + "8".repeat(64), title: "Bereits archivierter Altbericht",
+        url: "https://example.invalid/dritter-altbericht", canonical_url: "https://example.invalid/dritter-altbericht"
+      };
+      const altesArchiv = { ...dritteQuelle, retrieved_at: "2026-08-19T04:01:43.145Z" };
+      assert.equal(R.standHash(altesArchiv), R.standHash(dritteQuelle));
+      archiveInsert(altesArchiv);
       psql(`insert into public.raw_documents select (jsonb_populate_record(null::public.raw_documents,${json(zweiteQuelle)})).*;
-        insert into public.ko_document_links(raw_document_id,knowledge_object_id) values (${literal(zweiteQuelle.id)},${literal(korrekt.ko)});
-        update public.knowledge_objects set source_document_count=2 where id=${literal(korrekt.ko)};`);
+        insert into public.raw_documents select (jsonb_populate_record(null::public.raw_documents,${json(dritteQuelle)})).*;
+        insert into public.ko_document_links(raw_document_id,knowledge_object_id) values
+          (${literal(zweiteQuelle.id)},${literal(korrekt.ko)}),(${literal(dritteQuelle.id)},${literal(korrekt.ko)});
+        update public.knowledge_objects set source_document_count=3 where id=${literal(korrekt.ko)};`);
       const alteQuelle = (await storage.listKoDocuments(korrekt.ko)).find(d => d.id === zweiteQuelle.id);
+      const bereitsArchiviert = (await storage.listKoDocuments(korrekt.ko)).find(d => d.id === dritteQuelle.id);
       assert.equal(Object.hasOwn(alteQuelle, B.FELD), false);
       await assert.rejects(storage.bindeBregAltquellen(korrekt.ko, 1, [{ ...alteQuelle, title: "Abweichung" }]),
         /breg-altquelle-abweichend/);
-      const [gebundeneAltquelle] = await storage.bindeBregAltquellen(korrekt.ko, 1, [alteQuelle]);
-      korrekt.altLinks = [B.link(korrekt.ko, gebundeneAltquelle)];
+      const altquellen = await storage.bindeBregAltquellen(korrekt.ko, 1, [alteQuelle, bereitsArchiviert]);
+      assert.deepEqual(altquellen[1][B.FELD], B.bindeArchiv(altesArchiv)[B.FELD]);
+      assert.equal(altquellen[1].retrieved_at, altesArchiv.retrieved_at);
+      korrekt.altLinks = altquellen.map(d => B.link(korrekt.ko, d));
       const { understandUpdate } = require("../lib/helmut/understanding");
       const neu = { ...korrekt.nachher, bregOriginalNachSuchfund: true };
       let modellstarts = 0;
@@ -411,6 +423,7 @@ async function main() {
       assert.equal(quelle.summary, korrekt.nachher.summary);
       assert.equal(Date.parse(quelle.published_at), Date.parse(korrekt.nachher.published_at));
       assert.equal((await storage.listKoDocuments(korrekt.ko)).find(d => d.id === zweiteQuelle.id)?.title, zweiteQuelle.title);
+      assert.equal((await storage.listKoDocuments(korrekt.ko)).find(d => d.id === dritteQuelle.id)?.title, dritteQuelle.title);
       assert.equal((await storage.getRawDocumentsByIds([korrekt.vorher.id]))[0].title, korrekt.vorher.title);
 
       psql(`update public.helmut_verstehen_reservierungen set besitzer='lokal', fencing=4,
