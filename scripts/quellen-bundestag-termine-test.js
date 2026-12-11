@@ -60,6 +60,98 @@ test("Amtlich benannter AJAX-Endpunkt statt leerer Tabelle; kein fremder Host/Pf
   A.equal(B.dokumentLinks(q, row(1))[0].revisionHint, "ergaenzung");
   A.throws(() => B.dokumentLinks(q, row(4).replace("www.bundestag.de", "fremd.test")), /liste-leer/);
 });
+test("Eine amtliche Live-Liste ersetzt die HTTP-503-Einstiegsseite nur bei exakt belegter aktueller Abdeckung", async () => {
+  const endpoint = "https://www.bundestag.de/ajax/filterlist/de/ausschuesse/a09_wirtschaft/wp21_a09_Tagesordnung/1057676-1057676";
+  const robots = "https://www.bundestag.de/robots.txt";
+  const list = row(0).replace("10. November", "5. November").replace("den 11. November", "den 19. November");
+  const original = body().replace("dem 11. November", "dem 19. November").replace("11.11.2026", "19.11.2026");
+  const error = statusCode => Object.assign(Error("Begrenzte synthetische Antwort"), { statusCode });
+  let uhr = now(), zuletzt, vor, landingFehler, listenText = list, pdfFehlt = false, calls = [];
+  const rows = new Map();
+  const speicher = B.speicher({ storeId: "fixture", now: () => uhr, request: async (pfad, opts) => {
+    if (opts?.method === "POST") {
+      const row = JSON.parse(opts.body);
+      if (rows.has(row.id)) throw Error("Eindeutige Quittung existiert bereits");
+      rows.set(row.id, row);
+      throw Error("Schreibantwort verloren");
+    }
+    const filter = new URL(pfad, "https://example.test").searchParams.get("id");
+    return [...rows.values()].filter(r => r.id === filter.slice(3));
+  } });
+  const abruf = () => B.aufnahme(q, { katalog: catalog(), rightsForSource: rights, now: () => uhr, deadlineMs: uhr + 20000,
+    teilspeicher: { ...speicher, leseVorgaenger: async () => vor },
+    fetchUrl: async ziel => {
+      calls.push(ziel);
+      if (ziel === q.url && landingFehler) throw landingFehler;
+      if (ziel === url(0) && pdfFehlt) throw error(503);
+      const text = ziel === robots ? "User-agent: *" : ziel === q.url ? JSON.stringify({ endpoint })
+        : ziel === endpoint ? listenText : "%PDF-fixture";
+      return { status: 200, finalUrl: ziel, bytes: Buffer.from(text) };
+    }, reserveOriginal: async () => ({ erlaubt: true, geprueft: true }), pdfText: async () => [original],
+    save: async stand => { zuletzt = stand; return { ok: true, standHash: stand.standHash, belegHash: stand.belegHash }; } });
+  A.deepEqual((await abruf()).conflicts, []);
+  vor = zuletzt;
+  uhr += 86400000;
+  landingFehler = error(503);
+  calls = [];
+  A.equal((await abruf()).listenErsatz, true);
+  A.deepEqual(calls, [robots, q.url, endpoint, url(0)]);
+  A.equal(zuletzt.standHash, vor.standHash);
+  A.deepEqual(B.leseStand(zuletzt), B.baueStand(q, zuletzt.documents, zuletzt.retrievedAt, zuletzt.listHash));
+  const ersatzNachweis = await speicher.leseListenNachweis(zuletzt);
+  A.equal(ersatzNachweis.ursprungBelegHash, vor.belegHash);
+  await A.rejects(speicher.sichereListenNachweis(zuletzt, { ...ersatzNachweis, http: 429 }), /listenersatz-bindung/);
+  const vorwert = vor;
+  const ohneQuittung = B.baueStand(q, vor.documents, new Date(now() - 1000).toISOString(), vor.listHash);
+  const andererPfad = B.baueStand(q, vor.documents, new Date(now() - 2000).toISOString(), vor.listHash);
+  await speicher.sichereListenNachweis(andererPfad, { url: endpoint.replace("1057676-1057676", "2-2") });
+  for (const stand of [ohneQuittung, andererPfad]) {
+    vor = stand;
+    calls = [];
+    await A.rejects(abruf(), e => e === landingFehler);
+    A.deepEqual(calls, [robots, q.url]);
+  }
+  vor = vorwert;
+  const F = require("../lib/helmut/quellen-faelligkeit");
+  const auftrag = { id: "00000000-0000-0000-0000-000000000001", tenantId: null,
+    firstDueAt: new Date(uhr - 1000).toISOString(), payload: { quelle: q } };
+  const beleg = { version: 1, bindung: F.quellbindung(auftrag), bestaetigtAm: new Date(uhr).toISOString(),
+    ergebnis: { art: "terminstand", standHash: zuletzt.standHash, belegHash: zuletzt.belegHash, listenErsatz: true } };
+  A(F.belegGueltig({ ...beleg, belegHash: require("../lib/helmut/briefing-speicher").hash(beleg) }, auftrag));
+  for (const gesperrt of [error(403), error(429), error(451), Object.assign(error(503), { retryAfterVorhanden: true })]) {
+    landingFehler = gesperrt;
+    calls = [];
+    await A.rejects(abruf(), e => e === gesperrt);
+    A.deepEqual(calls, [robots, q.url]);
+  }
+  landingFehler = error(503);
+  for (const folge of [list + "<!-- andere Fassung -->", "<table></table>"]) {
+    listenText = folge;
+    calls = [];
+    await A.rejects(abruf());
+    A.deepEqual(calls, [robots, q.url, endpoint]);
+  }
+  listenText = list;
+  pdfFehlt = true;
+  const publiziert = zuletzt;
+  await A.rejects(abruf(), e => e.statusCode === 503);
+  A.equal(zuletzt, publiziert);
+  vor = publiziert;
+  uhr += 86400000;
+  calls = [];
+  await A.rejects(abruf(), e => e === landingFehler);
+  A.deepEqual(calls, [robots, q.url], "Ein früherer Ersatz verlängert die Originalbindung nicht");
+  await A.rejects(speicher.sichereListenNachweis(vorwert, { url: endpoint.replace("1057676-1057676", "2-2") }),
+    /listennachweis-konflikt/);
+  await A.rejects(speicher.sichereListenNachweis(publiziert, { url: endpoint }), /listennachweis-konflikt/);
+  A.deepEqual(await speicher.leseListenNachweis(vorwert), { url: endpoint });
+  A.deepEqual(await speicher.leseListenNachweis(publiziert), ersatzNachweis, "Ein Normalabruf kann eine quittierte Ersatzfassung nicht entwerten");
+  const konkurrierend = B.baueStand(q, vorwert.documents, new Date(now() - 3000).toISOString(), vorwert.listHash);
+  const wege = [endpoint, endpoint.replace("1057676-1057676", "2-2")];
+  const schreibausgaenge = await Promise.allSettled(wege.map(url => speicher.sichereListenNachweis(konkurrierend, { url })));
+  A.deepEqual(schreibausgaenge.map(e => e.status).sort(), ["fulfilled", "rejected"]);
+  A.deepEqual(await speicher.leseListenNachweis(konkurrierend), { url: wege[schreibausgaenge.findIndex(e => e.status === "fulfilled")] });
+});
 test("Plenum erkennt die amtliche Komplettdatei der kommenden Woche ohne fremde PDF-Dateien", () => {
   const plenum = B.QUELLEN.find(quelle => quelle.art === "plenum");
   // Beobachtete Linkform der amtlichen Liste vom28Nov. Kein neuer Originalabruf.
@@ -468,6 +560,12 @@ test("Vorhandener HTTP-Transport bewahrt Binaerbytes und begrenzt Antwortgroesse
     await A.rejects(C.fetchUrl(url(1), 0, facts), /weiterleitung/); A.equal(calls, 3);
     status = 200; headers = { "tdm-reservation": "1" };
     await A.rejects(C.fetchUrl(url(1), 0, facts), /nutzungsvorbehalt/);
+    status = 503;
+    await A.rejects(C.fetchUrl(url(1), 0, facts), /nutzungsvorbehalt/);
+    headers = { "x-robots-tag": "notdm" };
+    await A.rejects(C.fetchUrl(url(1), 0, facts), /nutzungsvorbehalt/);
+    headers = { "retry-after": "unverstaendlich" };
+    await A.rejects(C.fetchUrl(url(1), 0, facts), e => e.statusCode === 503 && e.retryAfterVorhanden === true);
   } finally { https.get = original; }
 });
 const originalDir = process.argv.find(a => a.startsWith("--original-dir="))?.slice(15);

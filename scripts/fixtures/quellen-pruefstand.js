@@ -172,9 +172,13 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
       continue;
     }
     const pfad = new URL(q.url).pathname;
+    const wirtschaftErsatz = process.argv[2] === "pilot-dreitage" && q.key === "wirtschaft-energie"
+      && ["2026-12-15", "2026-12-16"].includes(monatstag);
+    const listenTag = wirtschaftErsatz ? "15.12.2026" : publikation;
     const liste = Array.from({ length: saubererMorgen ? 1 : 5 }, (_, i) => {
       const url = link(i + 1, q.art === "plenum" ? "Tagesordnung-komplett.pdf" : `tagesordnung-${i + 1}.pdf`);
-      const termin = terminDatum || (wiederanlauf ? "Donnerstag, dem 26.11.2026" : "Dienstag, dem 24. November 2026");
+      const termin = wirtschaftErsatz ? "Donnerstag, dem 17.12.2026"
+        : terminDatum || (wiederanlauf ? "Donnerstag, dem 26.11.2026" : "Dienstag, dem 24. November 2026");
       const plenumTermin = saubererMorgen ? termin : "24.11.2026";
       const sitzung = q.art === "plenum" ? `7. Sitzung des Deutschen Bundestages am ${plenumTermin}, 09 Uhr`
         : `der 7. Sitzung am ${wiederanlauf ? termin : "Dienstag, dem 24.11.2026"}, 09 Uhr`;
@@ -183,22 +187,26 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
       const drucksachen = monatstag && pilotAusschuss ? [drucksachennummer(dipProbe(monatstag, true))]
         : wiederanlauf && pilotAusschuss ? [9923, 9924, 9925]
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
-      const tops = process.argv[2] === "pilot-paketerholung" && !pilotAusschuss
+      // Im gebundenen Pilotszenario führen fremde Tagesordnungen keine
+      // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
+      const tops = ["pilot-dreitage", "pilot-paketerholung"].includes(process.argv[2]) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
         : drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
       seiten.set(url, tag => ({ type: "application/pdf", body:
         nummer === 1 && i === 1 && tag === "2026-11-19" ? "%PDF-fehlerhaft" :
-          pdf(["Berlin, den " + publikation, "Tagesordnung " + sitzung,
+          pdf(["Berlin, den " + listenTag, "Tagesordnung " + sitzung,
             ...(revision ? [revision, "Die Tagesordnung wird um folgende Tagesordnungspunkte ergänzt."] : []),
             ...tops,
             ...(tag === "2026-11-20" && i === 0 ? ["Geaenderte Fassung"] : [])])
       }));
       const sitzungstag = wiederanlauf ? termin : "Dienstag, dem 24.11.2026";
-      return `<tr><td>${publikation}</td><td><a href="${url}">7. Sitzung am ${sitzungstag}${revision ? `, ${revision}` : ""}</a></td></tr>`;
+      return `<tr><td>${listenTag}</td><td><a href="${url}">7. Sitzung am ${sitzungstag}${revision ? `, ${revision}` : ""}</a></td></tr>`;
     }).join("");
     if (q.art === "ausschuss") {
-      const endpoint = `/ajax/filterlist/de${pfad}/1-1`;
+      const endpoint = wirtschaftErsatz
+        ? new URL(require("../../lib/helmut/quellen-bundestag-termine").amtlicheListenUrl(q)).pathname
+        : `/ajax/filterlist/de${pfad}/1-1`;
       seiten.set(pfad, tag => ({ body: `{"endpoint":"${endpoint}"}`,
         ...(nummer === 2 && tag === "2026-11-20" ? { headers: { "tdm-reservation": "1" } } : {}) }));
       seiten.set(endpoint, () => ({ body: `<table>${liste}</table>` }));
@@ -322,7 +330,9 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
   const dreiTageStartseiten = new Set(dreiTageFeeds.filter(q => q.url).map(q => new URL(q.url).href));
   const injizierteAntworten = [];
   const bt = termine(saubererMorgen, wiederanlauf), tage = new Map(), zaehler = new Map(), unbekannt = [], proAdresse = new Map(), proOriginal = new Map();
-  const plenum = require("../../lib/helmut/quellen-bundestag-termine").QUELLEN.find(q => q.art === "plenum").url;
+  const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
+  const plenum = QUELLEN.find(q => q.art === "plenum").url;
+  const wirtschaft = QUELLEN.find(q => q.key === "wirtschaft-energie");
   let stoerungen = 0, optionaleStoerungen = 0;
   function antwort(url, methode, modellAnfrage) {
     const jetzt = new Date(uhr.now()), tag = jetzt.toISOString().slice(0, 10);
@@ -354,6 +364,10 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       }) };
     }
     if (url.origin === BT && url.pathname === "/robots.txt") return { body: "User-agent: *\nDisallow: /xml/\n" };
+    if (process.argv[2] === "pilot-dreitage" && tag === "2026-12-16" && url.href === wirtschaft.url) {
+      injizierteAntworten.push({ tag, id: wirtschaft.retrievalPathId, antwort: 503, gelesenAm: jetzt.toISOString() });
+      return { status: 503, body: "Synthetischer Ausfall der Einstiegsseite" };
+    }
     if ((Array.isArray(stoertag) ? stoertag.includes(tag) : tag === stoertag) && url.href === plenum
       && jetzt.getTime() < require("../../lib/helmut/quellen-tagesbetrieb").zeiten(jetzt.getTime()).frist) {
       stoerungen++;

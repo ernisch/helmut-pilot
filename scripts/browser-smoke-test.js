@@ -141,6 +141,9 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
     }] } };
     briefing.publicationEligibilityPolicy = P.publicInfo();
   }
+  if (jsonb) briefing.currentHelmutState.versorgung = { version: 1, zustand: "kein-bekannter-rueckstand",
+    abrufabdeckung: { geplant: 3, bestaetigt: 2, geliefert: 2 },
+    pflichtAbrufabdeckung: { geplant: 2, bestaetigt: 2, geliefert: 2 } };
   let langerTitel;
   let artikelStory;
   if (radarArtikel) {
@@ -313,6 +316,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
       visible && dom.cards.length === 1 && dom.cards[0].kind === "quiet"
       && dom.cards[0].sub === "Das ist keine Entwarnung."
       && String(dom.cards[0].lage).includes("2 Themen weiter"), detail);
+    check(`${label}: Technischer Ausfall eines Zusatzabrufs erscheint nicht als Kundenlücke`,
+      !/von 3 fälligen Quellen/.test(await page.locator(".ui-briefing-status").innerText()));
   }
   let server, browser;
   try {
@@ -668,6 +673,11 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             && ohneDynamik.startsWith("Eine Entwicklung aus ") && ohneDynamik.endsWith("politischen Umfeld ist relevant.")
             && await page.locator(".radar2-card--dynamic").count() === 0
             && await lines.first().textContent() === originalLine1 && !/neue Signale|neues Signal/.test(await summary.textContent()));
+          await page.locator(`${nav} [data-view="office"]`).click();
+          const buero = page.locator(".buero-view");
+          check(`${label}: Büro zeigt ohne gebundenen Anlass den Leerzustand`,
+            (await buero.innerText()).includes("Noch kein belastbarer Anlass")
+            && (await buero.locator("[data-office-count]").innerText()) === "0 Themen · 0 Entwürfe");
           assert.equal(packageReads - readsBefore, 2); assert.equal(identityReads - identityReadsBefore, 2);
           assert.deepEqual(pageErrors, []); assert.deepEqual(apiErrors, []); assert.deepEqual(unexpected, []);
           assert(methods.every(method => method === "GET"));
@@ -770,6 +780,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         }
         if (jsonb) {
           const b = start.briefing;
+          assert.deepEqual(b?.currentHelmutState?.versorgung, briefing.currentHelmutState.versorgung);
           if (ruhelageOnly) {
             await page.waitForFunction(() => window.__helmutClientLoaded === true && !document.body.classList.contains("is-loading"));
             await pruefeRuhelage(page, label, isMobile ? ".mobile-dock" : ".nav-list");
@@ -837,13 +848,17 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           check(`${label}: ${view} aus gespeichertem Paket erreichbar`, await page.locator(`${nav} [data-view="${view}"].active`).count() === 1);
         }
         const cards = page.locator("[data-ui-lage-select]");
+        const sichtbareTitel = await cards.locator(".ui-row-title").allTextContents();
         check(`${label}: beide gespeicherten Lagekarten bleiben sichtbar`, await cards.count() === 2
-          && (await cards.allTextContents()).every((title, i) => title.includes(lageAnsicht.vorgaenge[i].displayTitle)));
-        await cards.first().click();
+          && lageAnsicht.vorgaenge.every(v => sichtbareTitel.includes(v.displayTitle)));
+        const absatz = lageAnsicht.paragraphs[0];
+        const absatzVorgang = lageAnsicht.vorgaenge.find(v => absatz.vorgangIds.includes(v.vorgangId));
+        assert(absatzVorgang, "Der geprüfte Absatz braucht einen sichtbaren Vorgang");
+        await cards.filter({ hasText: absatzVorgang.displayTitle }).click();
         check(`${label}: gespeicherter belegter Text erscheint im Lage-Detail`,
-          (await page.locator(".ui-lage-detail .vsheet-lede").innerText()).includes(text.payload.paragraphs[0].text));
+          (await page.locator(".ui-lage-detail .vsheet-lede").innerText()).includes(absatz.text));
         check(`${label}: Originalquelle der gespeicherten Karte bleibt erhalten`, await page.locator(
-          '.ui-lage-detail .ui-source-access a[href="https://example.invalid/dokument/1"]').count() === 1);
+          `.ui-lage-detail .ui-source-access a[href="${absatz.sources[0].url}"]`).count() === 1);
         check(`${label}: Start und Navigation brauchen nur Paket und Quittung`, packageReads - readsBefore === 2);
         check(`${label}: keine JS-/API-Fehler, externen Abrufe oder Schreibauftraege`, pageErrors.length === 0
           && apiErrors.length === 0 && unexpected.length === 0 && methods.every(method => method === "GET"),

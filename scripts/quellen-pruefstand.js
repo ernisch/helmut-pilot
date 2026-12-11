@@ -41,7 +41,7 @@ const tageslimit = azure ? azure.budgetMicroUsd / 1e6 : kiModi.parseTageslimit(p
 // Echte Testausgaben begrenzt ausschließlich der separate Azure-Vermittler.
 const lokalesBuchLimit = azure ? Math.max(tageslimit, 0.25) : tageslimit;
 
-function setzeTerminaleArtikelLuecke(db) {
+function setzeTerminaleArtikelLuecke(db, tag) {
   // Nur im frisch angelegten Fixture-Speicher. Den echten DIP-Beleg und seine
   // erfolgreiche Analyse erhalten und einen zweiten terminalen Auftrag binden.
   const { hash } = require("../lib/helmut/briefing-speicher");
@@ -50,7 +50,8 @@ function setzeTerminaleArtikelLuecke(db) {
     select s.id, s.data from public.helmut_store s
     join public.helmut_jobs j on s.id = 'main-quellenfaelligkeit-' || j.id
     where j.job_type = 'source_fetch' and j.priority between 35 and 50
-      and s.data->'ergebnis'->>'art' = 'rohfassungen'
+      and j.payload->'quelle'->>'id' = 'dip' and j.freshness_window = '${tag}T00Z'
+      and s.data->'ergebnis'->>'art' in ('rohfassungen', 'teilweise')
       and jsonb_array_length(s.data->'ergebnis'->'analyse') = 1 limit 2) beleg`));
   assert.equal(zeilen.length, 1, "Genau ein bestätigter Pflichtabruf mit erfolgreicher Analyse erwartet");
   const [{ id, data: { belegHash, ...basis } }] = zeilen;
@@ -72,7 +73,8 @@ function setzeTerminaleArtikelLuecke(db) {
     where id = ${literal(id)} and data->>'belegHash' = ${literal(belegHash)} and exists (select 1 from fehler) returning id`);
   assert.equal(geaendert, id, "Terminaler Pflichtartikel muss an den ursprünglichen Beleg gebunden sein");
 }
-const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[0] : wiederanlauf ? szenarioTage[1] : null;
+const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[0]
+  : wiederanlauf ? szenarioTage[1] : dreitage && !betriebstag ? szenarioTage[2] : null;
 const optionalerStoertag = monat ? "2026-11-26" : null;
 const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
@@ -250,7 +252,8 @@ function kundenstand(stand, zeitMs, tag, profil) {
     paketHash: stand.gespeicherterNachweis?.inhaltHash ?? null,
     briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
       hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing,
-      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") || (paketerholung && html.briefing.includes("Teilfassung erstellt")),
+      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") || (dreitage && html.briefing.includes("Teilfassung erstellt")),
+      ...(dreitage ? { sichtbareArtikelLuecke: html.briefing.includes("1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen.") } : {}),
       ...(paketerholung ? { prioritaeten: kopf?.primaryItem ? 1 + (kopf.items?.length || 0) : 0,
         art: kopf?.tagesAnlass?.art ?? null, original: kopf?.primaryItem?.sourceUrl ?? null,
         belegSichtbar: Boolean(kopf?.primaryItem?.sourceUrl && html.briefing.includes(kopf.primaryItem.sourceUrl)),
@@ -524,8 +527,9 @@ async function main(schreibeZwischenstand) {
           kundenausgaben.push(ausgabe);
           continue;
         }
-        if (artikelLuecke && !artikelLueckeGesetzt && soll * 1000 >= redaktionsschluss) {
-          setzeTerminaleArtikelLuecke(db);
+        const pruefeArtikelLuecke = artikelLuecke || (dreitage && !betriebstag && tag === dreitage.dipUnbelegt.tag);
+        if (pruefeArtikelLuecke && !artikelLueckeGesetzt && soll * 1000 >= redaktionsschluss) {
+          setzeTerminaleArtikelLuecke(db, tag);
           artikelLueckeGesetzt = true;
         }
         if (monat && tag === szenarioTage[0] && !pflichtanalysenFreigegeben && slot.worker && soll * 1000 < frist) {
@@ -703,7 +707,7 @@ async function main(schreibeZwischenstand) {
         tagesbericht.gesperrteAnalyse = gesperrteAnalyse;
         const quellenchecks = dreitage.pruefeTag(db, tagesbericht, null, {
           slots: slots.length, cronTermine: tagesCrons.length, transport, altauftraege, tageslimit,
-          fassungskonflikte, frist, paketStart, dipOriginal: fixture.dipProbe(tag, true).original
+          fassungskonflikte, frist, paketStart, dipOriginal: fixture.dipProbe(tag, true).original, mandatsId: profil.id
         });
         betriebstag.abschluss({ tagesbericht, morgenstand, kundenausgaben, transport, note, slots, tagesCrons, quellenchecks });
         schreibeZwischenstand();
@@ -723,7 +727,7 @@ async function main(schreibeZwischenstand) {
       if (dreitage) {
         const checks = dreitage.pruefeTag(db, tagesbericht, tage.at(-2), {
           slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, fassungskonflikte, frist, paketStart,
-          dipOriginal: fixture.dipProbe(tag, true).original
+          dipOriginal: fixture.dipProbe(tag, true).original, mandatsId: profil.id
         });
         for (const [name, ok] of Object.entries(checks)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
         const fehlend = Object.keys(checks).filter(name => !checks[name]);

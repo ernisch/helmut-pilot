@@ -261,6 +261,14 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     neuerStand[161].priority = 100;
     A.deepEqual(await leseMorgen(), { ...signal("kein-bekannter-rueckstand"), abrufabdeckung: { geplant: 162, bestaetigt: 152, geliefert: 152 },
       pflichtAbrufabdeckung: { geplant: 1, bestaetigt: 1, geliefert: 1 } });
+    const optionaleQuittung = belege[1];
+    for (const beschaedigt of [{ belegHash: "0".repeat(64) }, { bestaetigtAm: { toString: 0 } }]) {
+      belege[1] = { ...optionaleQuittung, data: { ...optionaleQuittung.data, ...beschaedigt } };
+      A.deepEqual(await leseMorgen(), { ...signal("kein-bekannter-rueckstand"), abrufabdeckung: { geplant: 162, bestaetigt: 151, geliefert: 151 },
+        pflichtAbrufabdeckung: { geplant: 1, bestaetigt: 1, geliefert: 1 } });
+    }
+    neuerStand[1].priority = 35;
+    A.deepEqual(await leseMorgen(), signal("unbekannt"));
   });
   const rows = new Map(); let updates = 0;
   const storage = { assertTenant: require("../lib/helmut/storage").assertTenant,

@@ -1,12 +1,13 @@
 # CURRENT STATE — Helmut
-**11.12. Paketnachzug (#1628).** Lokal 26/26 auf `1689b9f9`. Merge `94343e5a` auf [Vercel READY](https://vercel.com/nohut/helmut-pilot/5CafUPaimqL4inhn7NTP284G6kne) und Hetzner 19:45 (`cron-crawl-20261211184500-fe59e`). Paket 19:45:56, Nachlaufquittung 19:46:05, Kundenleser 19:47 und Chromium zeigen quittierte Teilfassung. Abrufe 77/77 geliefert, 74 bestätigt (zuvor 73/77 geliefert, 70 bestätigt). Pflicht 38/41 bestätigt. Teilbelege bei Bundesregierung, HIB Landwirtschaft und DIP, kein belegter Tagesanlass. Kundenübergabe offen. [Fachbeleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
+**11.12. Stabilisierung [#1631](https://github.com/ernisch/helmut-pilot/pull/1631).** Lokal 64/64 auf `f6c36cda`. Bei Ausfall der Ausschuss-Einstiegsseite zählt die nachweislich identische amtliche Liste mit geprüften Originalen. Ersatz für Bundesregierung, HIB Landwirtschaft und DIP sowie 99 % bis 07:30 Berlin offen. [Beleg](betrieb/verkaufsstabilisierung-20261211.md)
+**11.12. Paketnachzug (#1628).** Auf `94343e5a` [Vercel READY](https://vercel.com/nohut/helmut-pilot/5CafUPaimqL4inhn7NTP284G6kne). Regulärer Nachzug 19:46 Berlin, 77 geliefert, 74 bestätigt, Pflicht 38/41. Quittierte Teilfassung ohne belegten Tagesanlass. [Fachbeleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
 **10.12. Redaktion [#1616](https://github.com/ernisch/helmut-pilot/pull/1616).** Azure 8/8, zwei geprüfte Absätze, 3 Aufrufe/0,018481 USD. `bcc249b1` auf [Vercel READY](https://vercel.com/nohut/helmut-pilot/dpl_Ax5SqEYBZgPDQoVf7Xw1sNhwJjr9). Hetzner 22:30 `success` (`cron-crawl-20261210213001-beejh`, 3 verarbeitet, 3 vertagt, 0 Fehler). Kundenabnahme 11.12. regulär. 11.12. Büro #1619 lokal, Alttexte ohne Nachweis gesperrt.
 **09.12. Mac-Prüfstand (#1594).** Morgen/DB-Ausfall bestanden, Kapazitätsprobe offen und zwei Suiten veraltet. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md)
-**08.12. 19 blockierende Artikelauftraege + KI-Fehlergrund.** Drei Softwareursachen behoben (#1581: Blob-PDF-Beleg, Listen-PDF-Auszug, Konfliktsperre „Artikel schon gebunden“); Zaehlregel unveraendert. KI-Fehlergrund des ersten Versuchs bleibt in `last_error` (`| zuvor:`). Wirkung nach Deployment offen; 3 KI-gesperrte Pflichtartikel, 1 Pressemitteilung. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
+**08.12. 19 blockierende Artikelaufträge.** Blob-PDF-Beleg, Listen-PDF-Auszug und Bestandskonflikt in #1581 korrigiert. Der KI-Erstfehler bleibt im Auftrag. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
 **08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
-**08.12. Ladezeit /api/app/start (behoben, belegt).** Ursache: ~165 DB-Aufrufe bei nur 2 Plaetzen (`SUPABASE_REQUEST_PARALLEL`); Tagesansichten rissen ihr 5-s-Limit. Seit #1565 auf Production 3,5-5,7 s statt 14-29 s, 34 Aufrufe. Rest: Paket lesen ~2-3 s. Grenze 2 unveraendert.
+**08.12. `/api/app/start` (#1565).** Live 3,5–5,7 s statt 14–29 s durch 34 statt rund 165 DB-Aufrufe bei zwei Plätzen. Paketlesen rund 2–3 s.
 **08.12. Auth-Schreiblast.** `20261208021707` live (Journal `20261208025549`). [Beleg](betrieb/auth-cas-schreiblast-20261208.md)
 **10.12. Queue.** SQL-Zählkorrektur `20261210140000` für Production freigegeben. **08.12.** Worker setzt bei bestätigter Restarbeit fort.
 **08.12. Speicherschutz im Morgenlauf.** Heap ≥ 85 % vertagt Mandate ohne Versuch. `HELMUT_SPEICHER_SCHUTZ=off` schaltet den Schutz aus. Eine Voll-Lesung weniger je Mandat. Frist 8 s. [Beleg](betrieb/speicher-schutz-20261208.md)
@@ -20,7 +21,6 @@
 **03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle laufen: 20 PDF-Belege, 12 Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105; Cron-Lease 120→300 s. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
 
 **03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
-
 
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)

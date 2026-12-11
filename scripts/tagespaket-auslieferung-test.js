@@ -341,7 +341,8 @@ function bindeTeststand(f) {
     A.equal(nachher.paketStatus.quittungGebunden, true);
     A.deepEqual(f.rows.get(alt.id).payload.vorherigerStand, alt);
     const { html } = require("./lib/briefing-ansichten")(nachher, zeit.toISOString(), profile, true);
-    A.match(html.briefing, /77 von 77 fälligen Quellen haben geliefert; 3 mit Lücken/);
+    A.match(html.briefing, /41 von 41 fälligen Pflichtquellen haben geliefert; 3 mit Lücken/);
+    A.doesNotMatch(html.briefing, /77 von 77 fälligen Quellen/);
     A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 0);
     A.equal(f.rows.get(alt.id).generated_at, zeit.toISOString());
   });
