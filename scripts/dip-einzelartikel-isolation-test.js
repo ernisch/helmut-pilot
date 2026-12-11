@@ -36,7 +36,7 @@ function welt(docs = [dokument(990010, true), dokument(990011), dokument(990012)
   w.deps = { env, now: () => now,
     klassen: { belege: async () => ({ erlaubt: true, slot: "synthetischer-slot" }), gebeFrei: async () => { w.freed++; } },
     listFullProfiles: async () => [profile], leseDipKatalog: async () => katalog,
-    dipQueueDocuments: async () => w.docs, dipDocToRawItem: doc => S.dipDocToRawItem(doc, { primary: true }),
+    dipQueueDocuments: async () => w.docs, dipDocToRawItem: (doc, beiAblehnung) => S.dipDocToRawItem(doc, { primary: true, beiAblehnung }),
     persistRohdokumente: async items => {
       w.persistCalls++; const neuIds = [], rows = items.map(item => {
         A(Q.lese(item), "Nur unveraendert bestaetigte DIP-Dokumente duerfen persistiert werden");
@@ -99,6 +99,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(jobs.filter(j => !j.payload.artikelFehler).length, 2);
     const bad = jobs.find(j => j.payload.artikelFehler);
     A.equal(bad.payload.artikelFehler, "dip-quellfelder-nicht-bestaetigt");
+    A.deepEqual(bad.payload.dipFehlerdiagnose, { version: 1, phase: "bindung",
+      feld: "hash", grund: "hashabweichung", reproduktion: {} });
     A.equal(bad.payload.dipDokumentId, "990010"); A.equal(bad.max_attempts, 1);
     A(jobs.every(j => j.tenant_id === null));
     A(!JSON.stringify(bad.payload).includes("Bundesregierung"));
@@ -150,6 +152,132 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const w = welt(); w.deps.persistRohdokumente = async () => ({ ok: false, bestaetigteIds: [], grund: "synthetischer Timeout" });
     await A.rejects(w.run(), /persistenz-fehlgeschlagen-oder-unbekannt/);
     A.equal(w.q.groesse(), 0); A.equal(w.freed, 1);
+  });
+  await test("DIP Queueclient speichert die konkrete Ablehnung ohne Feldwerte oder Zugangsdaten", async () => {
+    const basis = { titel: "Synthetische Drucksache zur Arbeit", datum: "2026-11-08" };
+    const geheim = "synthetisch-nie-in-der-quittung";
+    const docs = [
+      { ...basis, id: 990020 },
+      { ...basis, id: 990021, ressort: [{ titel: geheim, federfuehrend: geheim }] },
+      { ...basis, id: 990022, urheber: Array.from({ length: 21 }, () => ({ titel: geheim })) },
+      { ...basis, id: 990023, fundstelle: { pdf_url: `https://${geheim}@dip.bundestag.de/` } },
+      { ...basis, id: 990024, vorgangsbezug: [1, 1].map(id => ({ id, titel: geheim, vorgangstyp: "Antrag" })) },
+      { id: 990025, ressort: [{ titel: geheim }] }
+    ];
+    const w = welt([]);
+    w.deps.dipQueueDocuments = (ziel, opts) => DIP.getQueueDocuments(ziel, {
+      ...opts,
+      // Keine Nebenlesung aus der Produktionsumgebung.
+      env: { ...opts.env, DIP_API_KEY: geheim, HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off" },
+      anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
+        melde: async () => ({ verfuegbar: true }) },
+      fetch: async (url, options) => {
+        A.equal(new URL(url).pathname, "/api/v1/drucksache");
+        A.equal(options.headers.Authorization, "ApiKey " + geheim);
+        return new Response(JSON.stringify({ documents: docs }), { headers: { "content-type": "application/json" } });
+      }
+    });
+    const result = await w.run();
+    A.equal(result.teilfehler, 5);
+    A.equal(w.persisted.size, 1);
+    const jobs = w.q.alle().filter(j => j.payload.artikelFehler);
+    const belege = Object.fromEntries(jobs.map(j => [j.payload.dipDokumentId, j.payload.dipFehlerdiagnose]));
+    A.deepEqual(belege, {
+      990021: { version: 1, phase: "normalisierung", feld: "ressort[0].federfuehrend",
+        grund: "boolean-erwartet", reproduktion: { typ: "string" } },
+      990022: { version: 1, phase: "normalisierung", feld: "urheber",
+        grund: "liste-zu-lang", reproduktion: { typ: "array", laenge: 21, grenze: 20 } },
+      990023: { version: 1, phase: "normalisierung", feld: "fundstelle.pdf_url",
+        grund: "amtliche-https-adresse-erwartet", reproduktion: { typ: "string" } },
+      990024: { version: 1, phase: "normalisierung", feld: "vorgangsbezug[1].id",
+        grund: "vorgangskennung-doppelt", reproduktion: { typ: "number" } },
+      990025: { version: 1, phase: "normalisierung", feld: "titel",
+        grund: "titel-fehlt", reproduktion: { typ: "undefined" } }
+    });
+    const nochmal = await w.run();
+    A.equal(nochmal.teilfehler, 5);
+    A.equal(w.q.alle().length, 6);
+    A(!JSON.stringify({ jobs, result, nochmal }).includes(geheim));
+    A(jobs.every(j => j.max_attempts === 1 && j.tenant_id === null));
+    A.deepEqual(w.forbidden, []);
+  });
+  await test("DIP berichtet überzählige verworfene Listeneinträge als begrenzten Sammelbeleg", async () => {
+    const zeit = now + 60 * 60000;
+    const docs = await DIP.getQueueDocuments([profile], {
+      env: { ...env, HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off" },
+      now: () => zeit, deadlineMs: zeit + 60000,
+      anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
+        melde: async () => ({ verfuegbar: true }) },
+      fetch: async () => new Response(JSON.stringify({
+        documents: Array.from({ length: 14 }, (_, i) => ({ id: 990100 + i }))
+      }), { headers: { "content-type": "application/json" } })
+    });
+    A.equal(docs.length, 0);
+    const belege = DIP.ausgelasseneQueueEingaenge(docs);
+    A.equal(belege.length, 13);
+    A.deepEqual(belege.at(-1), { diagnose: { version: 1, phase: "normalisierung", feld: "antwort.documents",
+      grund: "diagnosegrenze", reproduktion: { weitere: 2, grenze: 12 } } });
+  });
+  await test("DIP Termin-Nachladung protokolliert verworfene Titel und Drucksachennummern", async () => {
+    const S = require("../lib/helmut/storage"), T = require("../lib/helmut/parlamentsbelege-produkt");
+    const originalRequest = S.supabaseRequest, originalStaende = T.leseStaende;
+    const zeit = now + 2 * 60 * 60000;
+    let aufrufe = 0;
+    S.supabaseRequest = async () => [];
+    T.leseStaende = async () => [{ stand: { meetings: [{ tops: [{ references: ["21/3025", "21/3026"] }] }] } }];
+    try {
+      const docs = await DIP.getQueueDocuments([profile], {
+        env: { ...env, HELMUT_ANBIETER_STEUERUNG: "on" }, now: () => zeit, deadlineMs: zeit + 60000,
+        anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
+          melde: async () => ({ verfuegbar: true }) },
+        fetch: async url => {
+          aufrufe++;
+          const nummer = new URL(url).searchParams.get("f.dokumentnummer");
+          const doc = !nummer ? { id: 990030, titel: "Synthetische Drucksache zur Arbeit", datum: "2026-11-08" }
+            : { id: nummer === "21/3025" ? 990031 : 990032,
+              fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/030/2103025.pdf" },
+              vorgangsbezug: [{ id: "123", titel: "Synthetischer Vorgang", vorgangstyp: "Antrag" }] };
+          return new Response(JSON.stringify({ documents: [doc] }), { headers: { "content-type": "application/json" } });
+        }
+      });
+      A.deepEqual(docs.map(d => d.id), ["990030"]);
+      A.equal(aufrufe, 3);
+      A.deepEqual(DIP.ausgelasseneQueueEingaenge(docs).map(e => [e.dipDokumentId, e.diagnose]), [
+        ["990031", { version: 1, phase: "terminnachladung", feld: "titel", grund: "titel-fehlt",
+          reproduktion: { typ: "undefined" } }],
+        ["990032", { version: 1, phase: "terminnachladung", feld: "fundstelle.pdf_url",
+          grund: "drucksachennummer-nicht-bestaetigt", reproduktion: {} }]
+      ]);
+    } finally { S.supabaseRequest = originalRequest; T.leseStaende = originalStaende; }
+  });
+  await test("DIP gebundene Listen akzeptieren null und verwerfen explizites undefined", async () => {
+    const doc = DIP.normalizeDrucksache({ id: 990040, titel: "Synthetische Drucksache zur Arbeit", datum: "2026-11-08" });
+    const row = S.dipDocToRawItem(doc);
+    A(Q.lese(row));
+    for (const feld of ["urheber", "ressort"]) {
+      let diagnose;
+      A.equal(Q.lese({ ...row, dipQuellfelder: { ...row.dipQuellfelder, [feld]: undefined } },
+        befund => { diagnose = befund; }), null);
+      A.deepEqual(diagnose, { version: 1, phase: "bindung", feld, grund: "liste-erwartet", reproduktion: { typ: "undefined" } });
+    }
+  });
+  await test("DIP Abbildungs- und Bindungsdiagnose lassen fremden Text aus", async () => {
+    const w = welt([dokument(990010), dokument(990011)]);
+    const convert = w.deps.dipDocToRawItem;
+    const fremd = "synthetisch-nie-in-der-diagnose";
+    w.deps.dipDocToRawItem = (doc, beiAblehnung) => {
+      if (doc.id === "990010") throw Error(fremd);
+      return { ...convert(doc, beiAblehnung), title: fremd };
+    };
+    A.equal((await w.run()).teilfehler, 2);
+    const payloads = w.q.alle().map(j => j.payload);
+    A.deepEqual(payloads.map(p => p.dipFehlerdiagnose), [
+      { version: 1, phase: "abbildung", feld: "dokument", grund: "abbildung-fehlgeschlagen", reproduktion: {} },
+      { version: 1, phase: "bindung", feld: "bindung.titel", grund: "bindungsabweichung", reproduktion: {} }
+    ]);
+    A(!JSON.stringify(payloads).includes(fremd));
+    A.equal(w.persistCalls, 0);
+    A.deepEqual(w.forbidden, []);
   });
   await test("Ohne modernen Kern bleibt die vorhandene strenge DIP-Stapelgrenze bestehen", async () => {
     const w = welt(); w.deps.env = { ...env, HELMUT_SCALABLE_PIPELINE: "off" };

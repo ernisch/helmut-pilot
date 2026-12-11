@@ -1192,6 +1192,46 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal((await w.run()).abrufErgebnis.art, "teilweise");
     A.deepEqual(w.forbidden, []);
   });
-  if (!only) A.equal(count, 30);
+  await test("taz: belegter Verlagsalias erhält den geparkten Nur-Titel-Auftrag", async () => {
+    const w = welt({ konflikte: 0, gute: 0 });
+    const einstieg = { ...item(0), title: "Synthetische Meldung zur Rentenreform - taz.de",
+      content: undefined, url: null, linkType: "publisher", sourceType: "media",
+      sourceName: "taz", sourceId: "news-taz", retrievalPathId: "rp-news-taz" };
+    const suchfund = { ...einstieg, sourceName: "taz.de", sourceId: "synthetische-themensuche",
+      retrievalPathId: undefined, retrievedAt: new Date(now).toISOString() };
+    const bestand = D.toRawDocumentRow(einstieg), fund = D.toRawDocumentRow(suchfund);
+    A.equal(bestand.id, fund.id);
+    w.items = [suchfund]; w.kanonisch.set(bestand.id, bestand);
+    w.archiv.set(key(bestand), bestand); w.archiv.set(key(fund), fund);
+    w.readerDeps.ladeAktuell = async ids => ids.map(id => {
+      const { raw, ...zeile } = w.kanonisch.get(id);
+      return { ...zeile, quellenabrufpfad: raw?.retrievalPathId };
+    });
+    const job = P.einzelArtikelAuftrag({ id: bestand.id, stand: R.standHash(bestand) });
+    const jobId = "22222222-2222-4222-8222-222222222222";
+    w.deps.request = async endpoint => {
+      const request = new URL(endpoint, "https://local.invalid");
+      A.equal(request.pathname, "/rest/v1/helmut_jobs");
+      if (request.searchParams.get("idempotency_key") !== "eq." + job.idempotencyKey
+        || request.searchParams.get("status") !== "in.(wartend,laeuft)") return [];
+      return [{ id: jobId, status: "wartend", last_error: "zurueckgestellt: titel-only: artikeltext-fehlt" }];
+    };
+    const r = await w.run();
+    A.equal(r.abrufErgebnis.art, "rohfassungen");
+    A.deepEqual(r.abrufErgebnis.analyse, [], "Die Textlücke bleibt offen");
+    A.equal(r.kanonischHaengend, 1);
+    A.deepEqual(w.q.alle(), [], "Keine zusätzliche Analyse und kein neuer Fehlerauftrag");
+    A.deepEqual(w.kanonisch.get(bestand.id), bestand);
+    for (const diff of [{ title: "Andere Überschrift - taz.de" }, { source_type: "committee" },
+      { published_at: "2026-11-13T10:01:00Z" }, { summary: "Eigenständiger Auszug" },
+      { url: "https://taz.de/andere-quelle" }]) {
+      w.kanonisch.set(bestand.id, { ...bestand, ...diff });
+      await A.rejects(w.native([fund.id], { [fund.id]: R.standHash(fund) }), error =>
+        error.message === "quellenstand-metadatenabweichung"
+          && S.leseRohdokumentKonfliktBeleg(error)?.aussDublette === false);
+    }
+    A.deepEqual(w.forbidden, []);
+  });
+  if (!only) A.equal(count, 31);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
