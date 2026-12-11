@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**11.12. Stabilisierung [#1631](https://github.com/ernisch/helmut-pilot/pull/1631).** Lokal 64/64. `0d42d519` auf Vercel bereit, Hetzner-Lauf 22:15 Berlin bestätigt. Drei Ausschüsse mit belegtem Listenersatz. Live quittierte Teilfassung mit 38/41. Bundesregierung, HIB Landwirtschaft, DIP und 99 % bis 07:30 Berlin weiter offen. [Beleg](betrieb/verkaufsstabilisierung-20261211.md)
+**11.12. Pflichtquellen.** Lokal 109/109 auf `196e4085`. Bundesregierung, HIB und DIP erholen sich nach vorübergehenden Fehlern. Echte DIP-Lücke bleibt sichtbar. 99 % bis 07:30 Berlin offen. [Abnahme](betrieb/pflichtquellen-wiederanlauf-20261211.md) · [Vorstufe #1631 und Live-Teilfassung](betrieb/verkaufsstabilisierung-20261211.md)
 **11.12. Paketnachzug (#1628).** Auf `94343e5a` [Vercel READY](https://vercel.com/nohut/helmut-pilot/5CafUPaimqL4inhn7NTP284G6kne). Regulärer Nachzug 19:46 Berlin, 77 geliefert, 74 bestätigt, Pflicht 38/41. Quittierte Teilfassung ohne belegten Tagesanlass. [Fachbeleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)

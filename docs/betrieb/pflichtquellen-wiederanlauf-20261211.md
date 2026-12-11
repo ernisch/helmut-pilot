@@ -1,6 +1,6 @@
 # Wiederanlauf amtlicher Pflichtquellen · 11.12.2026
 
-Die drei Morgenaufträge des 11.12. waren technisch erledigt und hatten jeweils eine Teilquittung. Das bestätigte die Lesung der gebundenen Aufträge und Quittungen. Bundesregierung schloss um 01:01:30 Uhr, DIP um 01:01:37 Uhr und HIB Landwirtschaft um 01:15:52 Uhr Berliner Zeit. Die Meldungen der Vollständigkeit brauchen erheblich mehr als diesen technischen Abschluss. [Kundenausgabe und frühere Ursachen](wiedervorlage-paketnachzug-20261205.md#nachtrag-11122026--lieferung-und-kundenansicht)
+Die drei Morgenaufträge des 11.12. waren technisch erledigt und hatten jeweils eine Teilquittung. Die gebundenen Aufträge schlossen um 01:01:30 Uhr (Bundesregierung), 01:01:37 Uhr (DIP) und 01:15:52 Uhr (HIB Landwirtschaft) Berliner Zeit. Die Kundenfassung wies 38 von 41 bestätigten Pflichtabrufen aus. [Kundenausgabe und frühere Ursachen](wiedervorlage-paketnachzug-20261205.md#nachtrag-11122026--lieferung-und-kundenansicht)
 
 | Pflichtbereich | Amtlich belegbare Teilabdeckung | Grenze |
 | --- | --- | --- |
@@ -17,3 +17,19 @@ Ein vorübergehender Fehler beim Einreihen der nachweislich identischen kanonisc
 DIP beendete die Seitenfolge, wenn alle Datensätze einer Seite abgewiesen wurden, obwohl der amtliche Cursor eine Folgeseite zeigte. Zudem hielt der Cache fehlerhafte Listen fest und ließ beim Wiederanlauf bereits gefundene, noch ungespeicherte Drucksachen aus der Termin-Nachladung weg. Die Seitenfolge bleibt begrenzt und Abweisungen bleiben sichtbar. Nur die bestätigte Basisliste für dieselbe Wahlperiode und dasselbe amtliche Datumsfenster darf aus dem Cache kommen. Die Termin-Nachladung prüft erneut den vorhandenen Bestand. Der gemeinsame Morgenauftrag berücksichtigt die bereits zugelassene globale Nachladegrenze zusätzlich zum vorhandenen Profillimit.
 
 Historische Quittungen und ungeklärte Modellausgänge bleiben bestehen. Die Korrekturen nutzen dieselben Mandats-, Rechte-, Auftrags- und Kostengrenzen. Der Rückweg ist ein Code-Revert über die reguläre Auslieferung.
+
+## Lokale Abnahme
+
+Der geschützte Lauf `pilot-pflichtquellen --nur-commit --ki simuliert` bestand 109 von 109 Prüfungen auf `196e4085`. PostgreSQL und PostgREST teilten einen fortlaufenden isolierten Bestand mit virtueller Uhr. Die 20 simulierten Modellaufrufe und Fixture-Quellen verursachten 0 USD und keine externen Abrufe.
+
+| Virtueller Tag | Störung und gebundene Wiederaufnahme | Kundenfassung um 07:30 Uhr Berliner Zeit |
+| --- | --- | --- |
+| 14.12. | Regierungsfeed HTTP 503. Amtlicher RSS-Abruf im zweiten Versuch um 01:15:01 Uhr bestätigt. | Vollständig seit 07:10 Uhr, 41 von 41. |
+| 15.12. | HIB lieferte HTTP 200 mit fremder HTML-Struktur. Gültige leere Themenliste im zweiten Versuch um 01:01:08 Uhr bestätigt. | Vollständig seit 07:10 Uhr, 41 von 41. |
+| 16.12. | DIP-Liste HTTP 503. Amtliche Fassung im zweiten Versuch um 01:00:28 Uhr bestätigt. | Vollständig seit 07:10 Uhr, 41 von 41. |
+| 17.12. | Alle drei Störungen gleichzeitig. Bundesregierung und HIB erholten sich automatisch. DIP lieferte erneut, aber drei Dokumente blieben unbelegt. Eine separate terminale Artikelanalyse wurde sichtbar. | Quittierte Teilfassung seit 07:20 Uhr, 40 von 41. Quellen- und Artikellücke blieben bis zum Abend sichtbar. |
+| 18.12. | Reguläre amtliche Lieferungen ohne manuellen Eingriff. | Vollständig seit 07:10 Uhr, 41 von 41. |
+
+Der geschützte Nachweisleser und der authentifizierte Kundenstart lieferten jeweils dieselbe gebundene Paketfassung. Chromium bestand 53 Prüfungen für Lage, Radar, Briefing und Büro auf Desktop und Mobil. Dazu bestanden 25 Fälligkeitsgruppen, 32 Artikel-Versionsgruppen und 17 DIP-Isolationsfälle. Der erste integrierte Lauf zeigte einen Fehler der Prüfauswertung. Das feldabhängige Admin-Datum war für einzelne Quellen nicht ausgegeben. Die abschließende Prüfung vergleicht den exakten Quittungshash und den relationalen Bestätigungszeitpunkt unmittelbar mit der injizierten Störung.
+
+Rohbericht `.helmut-lokal/berichte/2026-12-11T22-30-25-009Z-pilot-pflichtquellen/bericht.json`, SHA-256 `4826cecdc4cec4e5a10bcbd7b9fe70e48859eb5ff35c5bd6db21d743b92c6570`. Das 99-Prozent-Betriebsziel bleibt anhand regulärer Produktionsausgaben über einen längeren Zeitraum zu belegen.
