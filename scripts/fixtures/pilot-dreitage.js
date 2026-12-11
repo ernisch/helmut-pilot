@@ -168,13 +168,17 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
       && morgenstand.lageQuellenUrls.length === 2 && morgenstand.lageQuellenUrls.every(url => url === dipOriginal)
       && kundenausgaben.every(a => a.gebunden && a.vollstaendig === !erwartetTeil && a.lage.sichtbareVorgaenge
         && a.briefing.sichtbarerFachinhalt && a.radar.vorhanden && a.radar.sichtbareSignale
-        && (!erwartetTeil || (a.paket === "teilweise" && a.fehler.includes("quellenversorgung-unvollstaendig")))
+        && (erwartetTeil ? a.paket === "teilweise" && a.fehler.includes("quellenversorgung-unvollstaendig")
+          && a.briefing.sichtbareQuellenluecke : !a.briefing.sichtbareQuellenluecke)
         && Date.parse(a.paketErzeugtAm) <= frist && a.paketErzeugtAm === kundenausgaben[0].paketErzeugtAm)
       && (!vorher || Date.parse(kundenausgaben[0].paketErzeugtAm) > Date.parse(vorher.kundenausgaben[0].paketErzeugtAm)),
     radarMitAktuellemBeleg: kundenausgaben.flatMap(a => [a, a.kundenstart]).every(a => a?.radar.status === "fresh"
-      && a.radar.letzterBeleg?.startsWith(tag) && Date.parse(a.radar.letzterBeleg) <= Date.parse(a.gelesenAm)),
+      && a.radar.letzterBeleg?.startsWith(tag) && Date.parse(a.radar.letzterBeleg) <= Date.parse(a.gelesenAm)
+      && a.radar.sichtbaresAusschussoriginal),
     kundenstartQuittungsgebunden: kundenausgaben.every(a => a.kundenstart?.gebunden
+      && /^[a-f0-9]{64}$/.test(a.paketHash || "") && a.kundenstart.paketHash === a.paketHash
       && a.kundenstart.paketErzeugtAm === a.paketErzeugtAm && a.kundenstart.vollstaendig === a.vollstaendig
+      && a.kundenstart.briefing.sichtbareQuellenluecke === a.briefing.sichtbareQuellenluecke
       && a.kundenstart.lage.sichtbareVorgaenge && a.kundenstart.briefing.sichtbarerFachinhalt),
     keineTechnischenLaufabbrueche: bericht.laeufe.every(l => l.ok === true || l.lage?.vollstaendig || belegtTeilweise(l)
       || (erwartetTeil && dipEhrlich && l.grund === "morgenversorgung-unvollstaendig"

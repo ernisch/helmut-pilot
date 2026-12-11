@@ -1146,7 +1146,7 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       }
     }, { auftragsDeadlineMs: now + 120000 });
     A.equal((await verstehen()).ok, true);
-    A.deepEqual(gelesen, [gebunden(row)]);
+    A.deepEqual(gelesen, [{ ...gebunden(row), bregOriginalNachSuchfund: true }]);
     A.deepEqual(w.kanonisch.get(row.id), alt);
     for (const konflikt of [{ ...alt, summary: "Ein belegter älterer Originaltext bleibt geschützt." },
       { ...alt, source_id: "fremder-abruf" }, { ...alt, published_at: row.published_at }]) {

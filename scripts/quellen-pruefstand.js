@@ -244,12 +244,18 @@ function kundenstand(stand, zeitMs, tag) {
     paket: stand.paketStatus?.zustand ?? null, gebunden: stand.paketStatus?.quittungGebunden === true,
     vollstaendig: stand.paketStatus?.vollstaendig === true,
     paketErzeugtAm: stand.gespeicherterNachweis?.erzeugtAm ?? null,
+    paketHash: stand.gespeicherterNachweis?.inhaltHash ?? null,
     briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
-      hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing },
+      hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing,
+      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") },
     lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
       sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url) },
     radar: { vorhanden: Boolean(radar), status: radar?.status ?? null,
-      letzterBeleg: radar?.lastUpdated ?? null, sichtbareSignale: fachinhalt.radar },
+      letzterBeleg: radar?.lastUpdated ?? null, sichtbareSignale: fachinhalt.radar,
+      sichtbaresAusschussoriginal: (radar?.environment?.committees || []).some(i =>
+        i.publishedAt === tag && i.beobachtungsBeleg?.art === "geplanter-ausschusstermin"
+        && i.sourceUrl?.startsWith("https://www.bundestag.de/resource/blob/")
+        && html.radar.includes(i.sourceUrl)) },
     fehler: stand.paketStatus?.fehler || []
   };
 }

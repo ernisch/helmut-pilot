@@ -5,6 +5,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "codex/pilot-restursachen-20261211": false,
       "codex/buero-quellenbezug-20261210": false,
       "codex/parlamentarischer-kontext-20261210": false,
       "codex/radar-artikelanzeige-20261114": false,

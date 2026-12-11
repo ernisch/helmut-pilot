@@ -309,9 +309,13 @@ async function main() {
           || (d.title===current.title && d.published_at.startsWith("2026-11-25")));
       }
     });
-    await test("BReg-Erstbindung: bestätigte Archivfassung erscheint im Kundenleser, falscher Feed bleibt kanonisch", async () => {
+    await test("BReg-Erstbindung: CAS, Originalarchiv und Kundenleser bleiben atomar; Rückweg erhält die Belege", async () => {
+      psql(fs.readFileSync("supabase/migrations/20260814180000_verstehen_cas.sql", "utf8"));
+      const vorschrift = "public.helmut_ko_quellen_verknuepfe(jsonb,jsonb,jsonb)";
+      const funktionsstand = () => psql(`select oid,proacl,prosecdef from pg_proc where oid='${vorschrift}'::regprocedure;`);
+      const vorherigeFunktion = funktionsstand();
       const zeit = stunden => psql(`select to_char((now() at time zone 'UTC') - interval '${stunden} hours','YYYY-MM-DD"T"HH24:MI:SS"Z"');`);
-      function fall(kennung, abrufpfad) {
+      function fall(kennung, aenderung = {}, archivstand = R.standHashMitRaw) {
         const url = `https://www.bundesregierung.de/breg-de/aktuelles/synthetische-arbeitsvermittlung-${kennung}`;
         const vorher = { ...old, id: "rd-" + crypto.createHash("sha256").update(url).digest("hex"),
           url, canonical_url: url.replace("www.", ""), link_type: "direct", summary: null,
@@ -319,30 +323,72 @@ async function main() {
         const nachher = { ...vorher, source_id: "bundesregierung", source_name: "Bundesregierung", published_at: zeit(2),
           title: "Synthetische amtliche Neufassung",
           summary: "Der Bundestag hat den synthetischen Entwurf über eine schnellere Arbeitsvermittlung gebilligt.",
-          raw: { retrievalPathId: abrufpfad } };
+          raw: { retrievalPathId: "rp-bundesregierung" }, ...aenderung };
         const ko = "ko-breg-" + kennung, vorgang = "breg-" + kennung;
         psql(`insert into public.raw_documents select (jsonb_populate_record(null::public.raw_documents,${json(vorher)})).*;
-          insert into public.knowledge_objects(id,vorgang_id,source_document_count) values (${literal(ko)},${literal(vorgang)},1);`);
-        archiveInsert(nachher);
-        return { vorher, nachher, ko, vorgang };
+          insert into public.knowledge_objects(id,vorgang_id,source_document_count,headline) values
+            (${literal(ko)},${literal(vorgang)},1,'Altstand');
+          insert into public.ko_document_links(raw_document_id,knowledge_object_id) values (${literal(vorher.id)},${literal(ko)});
+          insert into public.helmut_verstehen_reservierungen(vorgang_id,besitzer,fencing,lease_bis,zustand)
+            values (${literal(vorgang)},'lokal',3,now()+interval '1 hour','modell-laeuft');`);
+        const stand = archivstand(nachher);
+        const gebunden = B.bindeArchiv(nachher, "main", stand);
+        const datei = { version: 1, quellenHash: stand, dokument: nachher };
+        psql(`insert into public.helmut_store(id,data) values (${literal(gebunden[B.FELD].id)},${json(datei)});`);
+        const summary = typeof nachher.summary === "string" ? nachher.summary : JSON.stringify(nachher.summary);
+        const link = { ...B.link(ko, gebunden), breg_originalauszug_sha256: crypto.createHash("sha256").update(summary).digest("hex") };
+        return { vorher, nachher, link, stand, ko, vorgang };
       }
-      const korrekt = fall("2440901", "rp-bundesregierung");
-      const fremd = fall("2440902", "rp-fremd");
-      const speichern = ({ ko, nachher }) => storage.saveKoDocumentLinks(ko, [B.bindeArchiv(nachher)], { koVersion: 1 });
+      const korrekt = fall("2440901");
+      const fremd = fall("2440902", { raw: { retrievalPathId: "rp-fremd" } });
+      const ungueltig = fall("2440903", { published_at: "2026-12-11Tdefekt" }, R.standHash);
+      const keinText = fall("2440904", { summary: { text: "Kein amtlicher Originalauszug. ".repeat(5) } });
+      const speichern = ({ ko, vorgang, link }, aenderung = {}, auth = token) => rest("/rpc/helmut_verstehen_speichere_mit_breg_fassung",
+        { method: "POST", body: JSON.stringify({ p_vorgang_id: vorgang, p_besitzer: "lokal", p_fencing: 3,
+          p_ko: { id: ko, vorgang_id: vorgang, ko_version: 2, source_document_count: 1, headline: "Neufassung" },
+          p_ergebnis_hash: "a".repeat(64), p_links: [{ ...link, ...aenderung }] }) }, auth);
       const lesen = ({ vorgang }) => storage.getPruefSourcesByVorgaenge([{ vorgang_id: vorgang }]).then(r => r[vorgang][0]);
-      assert.equal((await speichern(korrekt)).saved, 1);
-      assert.equal((await lesen(korrekt)).title, korrekt.vorher.title, "Erstfehler vor der Migration nachstellen");
-
+      const casStand = ({ vorgang }) => psql(`select k.ko_version,k.headline,r.zustand from public.knowledge_objects k
+        join public.helmut_verstehen_reservierungen r using(vorgang_id) where k.vorgang_id=${literal(vorgang)};`);
+      assert.equal((await lesen(korrekt)).title, korrekt.vorher.title);
+      await assert.rejects(storage.ladeRohdokumentStaende([korrekt.vorher.id], { [korrekt.vorher.id]: korrekt.stand }), e =>
+        storage.leseRohdokumentKonfliktBeleg(e)?.dokument[B.FELD].id === korrekt.link.raw_source_version_id);
       psql(fs.readFileSync("supabase/migrations/20261211110000_ko_breg_originalfassung.sql", "utf8"));
-      assert.equal((await speichern(korrekt)).saved, 1);
-      assert.equal((await speichern(korrekt)).saved, 1);
+      assert.equal(funktionsstand(), vorherigeFunktion);
+      const signatur = "public.helmut_verstehen_speichere_mit_breg_fassung(text,text,bigint,jsonb,text,jsonb)";
+      assert.equal(psql(`select has_function_privilege('service_role','${signatur}','execute'),
+        has_function_privilege('authenticated','${signatur}','execute'),prosecdef from pg_proc where oid='${signatur}'::regprocedure;`), "t|f|f");
+      for (let versuch = 0; versuch < 20; versuch++) {
+        const probe = await speichern(fremd);
+        if (probe.value?.code !== "PGRST202") break;
+        await pause(100);
+      }
+      assert.equal((await speichern(korrekt, {}, jwt("authenticated"))).ok, false);
+      const einzeln = await rest("/rpc/helmut_ko_quellen_verknuepfe", { method: "POST",
+        body: JSON.stringify({ p_links: [korrekt.link], p_versionen: { [korrekt.ko]: 1 } }) });
+      assert.equal(einzeln.value, 1);
+      assert.equal((await lesen(korrekt)).title, korrekt.vorher.title);
+      for (const fall of [fremd, ungueltig, keinText]) {
+        assert.match((await speichern(fall)).value.message, /breg-quellenfassung-manifest-fehlt/);
+        assert.equal(casStand(fall), "1|Altstand|modell-laeuft");
+        assert.equal((await lesen(fall)).title, fall.vorher.title);
+      }
+      assert.match((await speichern(korrekt, { raw_source_version_sha256: "b".repeat(64) })).value.message, /archiv-abweichend/);
+      assert.equal(casStand(korrekt), "1|Altstand|modell-laeuft");
+      assert.equal((await lesen(korrekt)).title, korrekt.vorher.title);
+      assert.equal((await speichern(korrekt)).value, "gespeichert");
+      assert.equal(casStand(korrekt), "2|Neufassung|fertig");
+      assert.equal((await speichern(korrekt)).value, "zustand-fertig");
       const quelle = await lesen(korrekt);
       assert.equal(quelle.title, korrekt.nachher.title);
       assert.equal(quelle.summary, korrekt.nachher.summary);
       assert.equal(Date.parse(quelle.published_at), Date.parse(korrekt.nachher.published_at));
       assert.equal((await storage.getRawDocumentsByIds([korrekt.vorher.id]))[0].title, korrekt.vorher.title);
-      assert.equal((await speichern(fremd)).saved, 1);
-      assert.equal((await lesen(fremd)).title, fremd.vorher.title);
+
+      psql(fs.readFileSync("supabase/migrations/rollback_20261211110000_ko_breg_originalfassung.sql", "utf8"));
+      assert.equal(funktionsstand(), vorherigeFunktion);
+      assert.equal((await lesen(korrekt)).title, korrekt.nachher.title);
+      assert.equal((await speichern(korrekt)).ok, false);
       assert.equal(rights(), oldRights);
     });
     await test("Schema-Rollback ohne gesetzte Pointer entfernt nur neue Schnittstellen und bewahrt Altbestand", async () => {
