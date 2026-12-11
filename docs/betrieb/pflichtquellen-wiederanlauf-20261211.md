@@ -33,3 +33,7 @@ Der geschützte Lauf `pilot-pflichtquellen --nur-commit --ki simuliert` bestand 
 Der geschützte Nachweisleser und der authentifizierte Kundenstart lieferten jeweils dieselbe gebundene Paketfassung. Chromium bestand 53 Prüfungen für Lage, Radar, Briefing und Büro auf Desktop und Mobil. Dazu bestanden 25 Fälligkeitsgruppen, 32 Artikel-Versionsgruppen und 17 DIP-Isolationsfälle. Der erste integrierte Lauf zeigte einen Fehler der Prüfauswertung. Das feldabhängige Admin-Datum war für einzelne Quellen nicht ausgegeben. Die abschließende Prüfung vergleicht den exakten Quittungshash und den relationalen Bestätigungszeitpunkt unmittelbar mit der injizierten Störung.
 
 Rohbericht `.helmut-lokal/berichte/2026-12-11T22-30-25-009Z-pilot-pflichtquellen/bericht.json`, SHA-256 `4826cecdc4cec4e5a10bcbd7b9fe70e48859eb5ff35c5bd6db21d743b92c6570`. Das 99-Prozent-Betriebsziel bleibt anhand regulärer Produktionsausgaben über einen längeren Zeitraum zu belegen.
+
+## GitHub-Abnahme
+
+Der erste Pflichtlauf auf `203fee60` fand zwei veraltete Testannahmen. Die Beratungsstand- und Profilproben trennen ihre Assertions jetzt von der Termin-Nachladung. Der Cache-Positivfall liefert ausschließlich belegbare Eingänge, der abgewiesene Titel wird weiter gesondert geprüft. Lokal bestanden danach Beratungsstand 18/18, Profilfilter und Aufnahme 11/11 sowie die DIP-Isolation 17/17. Der Produktcode und das Fünftages-Fixture blieben unverändert. [Erstfehler](https://github.com/ernisch/helmut-pilot/actions/runs/48891519378)

@@ -62,10 +62,10 @@ async function main() {
     { id: "990001", titel: "Arbeit und Soziales: Bericht", datum: "2026-11-16" },
     { id: "990002", titel: "Neue Förderprogramme", datum: "2026-11-16", ressort: [{ titel: "Wirtschaft und Energie" }] },
     { id: "990003", titel: "Digitales und Staatsmodernisierung: Bericht", datum: "2026-11-16" },
-    { id: "990004", titel: "Sachstand zum Naturschutz", datum: "2026-11-16" },
-    { id: "990005", titel: "", datum: "2026-11-16", ressort: [{ titel: "Wirtschaft und Energie" }] }
+    { id: "990004", titel: "Sachstand zum Naturschutz", datum: "2026-11-16" }
   ];
-  const normalisiert = dokumente.map(DIP.normalizeDrucksache).filter(Boolean);
+  const titelFehlt = { id: "990005", titel: "", datum: "2026-11-16", ressort: [{ titel: "Wirtschaft und Energie" }] };
+  const normalisiert = [...dokumente, titelFehlt].map(DIP.normalizeDrucksache).filter(Boolean);
   const deputy = [" Wirtschaft und Energie ", "Digitales und Staatsmodernisierung"];
   // Eingangsrelevanz liefert auch fuer LT amtlichen Hintergrund. Sie bestaetigt
   // KEINE Mitgliedschaft in einem Bundesausschuss; die acht obigen Grenzen bleiben.
@@ -85,7 +85,7 @@ async function main() {
   const provider = require("../lib/helmut/anbieter-steuerung");
   const originalProvider = { reserviere: provider.reserviere, melde: provider.melde, starteLeaseWache: provider.starteLeaseWache };
   let zeit = Date.parse("2026-11-17T12:00:00Z"), requests = 0;
-  const env = { DIP_API_KEY: "declared-offline-source-filter", HELMUT_ANBIETER_STEUERUNG: "on" };
+  const env = { DIP_API_KEY: "declared-offline-source-filter", HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off" };
   provider.reserviere = async () => ({ erlaubt: true }); provider.melde = async () => ({});
   provider.starteLeaseWache = () => ({ signal: new AbortController().signal, verloren: () => false, beenden() {} });
   const response = async (url, options) => {
