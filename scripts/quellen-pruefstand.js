@@ -707,7 +707,7 @@ async function main(schreibeZwischenstand) {
         tagesbericht.gesperrteAnalyse = gesperrteAnalyse;
         const quellenchecks = dreitage.pruefeTag(db, tagesbericht, null, {
           slots: slots.length, cronTermine: tagesCrons.length, transport, altauftraege, tageslimit,
-          fassungskonflikte, frist, paketStart, dipOriginal: fixture.dipProbe(tag, true).original
+          fassungskonflikte, frist, paketStart, dipOriginal: fixture.dipProbe(tag, true).original, mandatsId: profil.id
         });
         betriebstag.abschluss({ tagesbericht, morgenstand, kundenausgaben, transport, note, slots, tagesCrons, quellenchecks });
         schreibeZwischenstand();
@@ -727,7 +727,7 @@ async function main(schreibeZwischenstand) {
       if (dreitage) {
         const checks = dreitage.pruefeTag(db, tagesbericht, tage.at(-2), {
           slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, fassungskonflikte, frist, paketStart,
-          dipOriginal: fixture.dipProbe(tag, true).original
+          dipOriginal: fixture.dipProbe(tag, true).original, mandatsId: profil.id
         });
         for (const [name, ok] of Object.entries(checks)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
         const fehlend = Object.keys(checks).filter(name => !checks[name]);

@@ -74,7 +74,8 @@ function planbeleg(plan) {
 
 function nachweisGebunden(bericht) {
   const { tag, planbeleg: plan, quellen, dreitagesbeleg: { stoerungen } } = bericht;
-  const erwarteteStoerungen = tag === tage[1] ? [["rp-bmas", 503], ["rp-committee-sport", 429]] : [];
+  const erwarteteStoerungen = tag === tage[1] ? [["rp-bmas", 503], ["rp-committee-sport", 429]]
+    : tag === tage[2] ? [["rp-bt-termine-wirtschaft-energie", 503]] : [];
   return {
     planGebunden: plan.auftraege === soll.katalog.length + mandatsarten.length && plan.oeffentlich === soll.katalog.length
       && plan.wegeHash === soll.wegeHash && isDeepStrictEqual(plan.mandatswege.map(weg => weg.split("-news-").at(-1)).sort(), mandatsarten)
@@ -108,7 +109,7 @@ function pruefeRadarQuellen() {
 }
 
 function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauftraege, tageslimit, dipOriginal,
-  fassungskonflikte, frist, paketStart }) {
+  fassungskonflikte, frist, paketStart, mandatsId }) {
   const { tag, morgenstand, kundenausgaben, budgettage, quellen } = bericht;
   const pflicht = morgenstand?.versorgung?.pflichtAbrufabdeckung;
   const abdeckung = morgenstand?.versorgung?.abrufabdeckung;
@@ -140,6 +141,22 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     where d.url='https://www.bundesregierung.de${artikelPfad(tag)}' and d.id=beleg->>'rohId'
       and s.data#>>'{dokument,source_id}'='bundesregierung' and nullif(s.data#>>'{dokument,summary}', '') is not null`));
   const stoerungen = transport.injizierteAntworten.filter(s => s.tag === tag);
+  assert.match(mandatsId, /^[a-z0-9-]+$/);
+  const listenbelege = JSON.parse(db.psql(`select coalesce(json_agg(to_jsonb(nachweis)), '[]') from (
+    select l.data->'nachweis' as ersatz, s.data->>'listHash' = v.data->>'listHash' as gleiche_liste,
+      s.data->'documents' = v.data->'documents' as gleiche_originale,
+      exists (select 1 from public.briefings p where p.user_id = '${mandatsId}' and p.slot = 'mandatsbriefing'
+        and p.payload->>'tag' = '${tag}' and p.payload#>'{briefing,amtlicheQuellenbelege}' @>
+          jsonb_build_array(jsonb_build_object('sourceId', 'bt-termine-wirtschaft-energie',
+            'belegHash', s.data->>'belegHash', 'standHash', s.data->>'standHash', 'aktuell', true))) as im_paket
+    from public.helmut_jobs j
+    join public.helmut_store b on b.id = 'main-quellenfaelligkeit-' || j.id
+    join public.helmut_store s on s.id = 'main-bt-terminstand-' || (b.data#>>'{ergebnis,belegHash}')
+    join public.helmut_store l on l.id = 'main-bt-listennachweis-' || (s.data->>'belegHash')
+    join public.helmut_store v on v.id = 'main-bt-terminstand-' || (l.data#>>'{nachweis,ursprungBelegHash}')
+    where j.job_type='source_fetch' and j.freshness_window = '${tag}T00Z'
+    and j.payload#>>'{quelle,id}' = 'bt-termine-wirtschaft-energie' and b.data#>>'{ergebnis,listenErsatz}' = 'true'
+    limit 2) nachweis`));
   const spitzenwertGoogle = Number(db.psql(`select coalesce(max(verbraucht),0) from public.helmut_anbieter_fenster
     where schluessel='google|news|quellenabruf' and fensterart='minute'
     and fenster_start >= '${tag}'::date and fenster_start < '${tag}'::date + 1`));
@@ -156,7 +173,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     && l.lage.ergebnisse[0].reason === "quellenversorgung-offen";
   const lageRechtzeitig = morgenTeil ? bericht.laeufe.some(belegtTeilweise)
     && bericht.ausgaben.some(a => a.slot === "lage" && Date.parse(a.generated_at) <= paketStart) : bericht.lageFrist;
-  bericht.dreitagesbeleg = { spitzenwertGoogle, folgeOffen, altbestand, stoerungen, dipEingangsfehler, wiwoAltauftrag, regierungsfassung,
+  bericht.dreitagesbeleg = { spitzenwertGoogle, folgeOffen, altbestand, stoerungen, dipEingangsfehler, wiwoAltauftrag, regierungsfassung, listenbelege,
     unbekannteAdressen: transport.unbekannt.length, bestaetigteAbrufe: quellen.filter(abgerufen).length };
   return {
     ...nachweisGebunden(bericht),
@@ -185,6 +202,12 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
       && a.kundenstart?.briefing.sichtbareArtikelLuecke === erwartetTeil),
     plenumNachzug: !plenumVerspaetet || quellen.some(q => q.quelle === "bt-termine-plenum"
       && q.belegHash && q.verspaetet && q.abruf === "terminstand") && kundenausgaben.slice(1).every(a => a.vollstaendig),
+    amtlicherErsatz: plenumVerspaetet
+      ? listenbelege.length === 1 && listenbelege[0].ersatz?.http === 503 && listenbelege[0].gleiche_liste
+        && listenbelege[0].gleiche_originale && listenbelege[0].im_paket && quellen.some(q => q.quelle === "bt-termine-wirtschaft-energie"
+          && q.listenErsatz && abgerufen(q) && Date.parse(q.direktabrufBestaetigtAm) <= Date.parse(q.frist))
+        && kundenausgaben.slice(1).every(a => a.vollstaendig)
+      : listenbelege.length === 0 && !quellen.some(q => q.listenErsatz),
     radarMitAktuellemBeleg: kundenausgaben.flatMap(a => [a, a.kundenstart]).every(a => a?.radar.status === "fresh"
       && a.radar.letzterBeleg?.startsWith(tag) && Date.parse(a.radar.letzterBeleg) <= Date.parse(a.gelesenAm)
       && a.radar.sichtbaresAusschussoriginal),
