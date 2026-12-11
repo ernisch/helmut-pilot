@@ -218,6 +218,49 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.deepEqual(belege.at(-1), { diagnose: { version: 1, phase: "normalisierung", feld: "antwort.documents",
       grund: "diagnosegrenze", reproduktion: { weitere: 2, grenze: 12 } } });
   });
+  await test("DIP Termin-Nachladung protokolliert verworfene Titel und Drucksachennummern", async () => {
+    const S = require("../lib/helmut/storage"), T = require("../lib/helmut/parlamentsbelege-produkt");
+    const originalRequest = S.supabaseRequest, originalStaende = T.leseStaende;
+    const zeit = now + 2 * 60 * 60000;
+    let aufrufe = 0;
+    S.supabaseRequest = async () => [];
+    T.leseStaende = async () => [{ stand: { meetings: [{ tops: [{ references: ["21/3025", "21/3026"] }] }] } }];
+    try {
+      const docs = await DIP.getQueueDocuments([profile], {
+        env: { ...env, HELMUT_ANBIETER_STEUERUNG: "on" }, now: () => zeit, deadlineMs: zeit + 60000,
+        anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
+          melde: async () => ({ verfuegbar: true }) },
+        fetch: async url => {
+          aufrufe++;
+          const nummer = new URL(url).searchParams.get("f.dokumentnummer");
+          const doc = !nummer ? { id: 990030, titel: "Synthetische Drucksache zur Arbeit", datum: "2026-11-08" }
+            : { id: nummer === "21/3025" ? 990031 : 990032,
+              fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/030/2103025.pdf" },
+              vorgangsbezug: [{ id: "123", titel: "Synthetischer Vorgang", vorgangstyp: "Antrag" }] };
+          return new Response(JSON.stringify({ documents: [doc] }), { headers: { "content-type": "application/json" } });
+        }
+      });
+      A.deepEqual(docs.map(d => d.id), ["990030"]);
+      A.equal(aufrufe, 3);
+      A.deepEqual(DIP.ausgelasseneQueueEingaenge(docs).map(e => [e.dipDokumentId, e.diagnose]), [
+        ["990031", { version: 1, phase: "terminnachladung", feld: "titel", grund: "titel-fehlt",
+          reproduktion: { typ: "undefined" } }],
+        ["990032", { version: 1, phase: "terminnachladung", feld: "fundstelle.pdf_url",
+          grund: "drucksachennummer-nicht-bestaetigt", reproduktion: {} }]
+      ]);
+    } finally { S.supabaseRequest = originalRequest; T.leseStaende = originalStaende; }
+  });
+  await test("DIP gebundene Listen akzeptieren null und verwerfen explizites undefined", async () => {
+    const doc = DIP.normalizeDrucksache({ id: 990040, titel: "Synthetische Drucksache zur Arbeit", datum: "2026-11-08" });
+    const row = S.dipDocToRawItem(doc);
+    A(Q.lese(row));
+    for (const feld of ["urheber", "ressort"]) {
+      let diagnose;
+      A.equal(Q.lese({ ...row, dipQuellfelder: { ...row.dipQuellfelder, [feld]: undefined } },
+        befund => { diagnose = befund; }), null);
+      A.deepEqual(diagnose, { version: 1, phase: "bindung", feld, grund: "liste-erwartet", reproduktion: { typ: "undefined" } });
+    }
+  });
   await test("DIP Abbildungs- und Bindungsdiagnose lassen fremden Text aus", async () => {
     const w = welt([dokument(990010), dokument(990011)]);
     const convert = w.deps.dipDocToRawItem;
