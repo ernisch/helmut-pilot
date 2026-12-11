@@ -272,25 +272,26 @@ async function main() {
   }
   await test("Regulaerer DIP-Aufrufer bindet Anbieterwache, wirklichen Faktenleser, Originalablage und Produktleser",async()=>{
     const A=require("../lib/helmut/anbieter-steuerung"), old={reserviere:A.reserviere,melde:A.melde,starteLeaseWache:A.starteLeaseWache};
+    const queueEnv = { ...env, HELMUT_TERMINNACHLADUNG: "off" };
     const oldRequest=S.supabaseRequest;let admits=0;const savedEnv={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY,HELMUT_SUPABASE_STORE_ID:process.env.HELMUT_SUPABASE_STORE_ID};
     A.reserviere=async()=>{admits++;return {erlaubt:true};};A.melde=async()=>({});
     A.starteLeaseWache=()=>({signal:new AbortController().signal,verloren:()=>false,beenden(){}});
     S.supabaseRequest=request;process.env.HELMUT_SUPABASE_STORE_ID="offline";
     try {
-      const docs=await DIP.getQueueDocuments({committee:"Haushalt"},{env,now,deadlineMs:now()+30000,fetch:api});
+      const docs=await DIP.getQueueDocuments({committee:"Haushalt"},{env:queueEnv,now,deadlineMs:now()+30000,fetch:api});
       assert.equal(docs.length,1);assert.equal(admits,4);assert.equal(rows.size,1);
       const native=doc();calls=[];
       const [out]=await B.mitGespeichertenStaenden([native]);assert.equal(H.quellenhinweisFelder(out,out.url).dipBeratungsstaende[0].stand,"Überwiesen");
       assert(calls.every(c=>c.method==="GET"));
       // Dokumentcache bleibt nutzbar, aber erlaubt keine unbewachten Metadatenabrufe.
       calls=[];rows.clear();admits=0;A.reserviere=async()=>{admits++;return {erlaubt:false};};
-      const cached=await DIP.getQueueDocuments({committee:"Haushalt"},{env,now,deadlineMs:now()+30000,fetch:api});
+      const cached=await DIP.getQueueDocuments({committee:"Haushalt"},{env:queueEnv,now,deadlineMs:now()+30000,fetch:api});
       assert.equal(cached.length,1);assert.equal(admits,1);assert.equal(rows.size,0);
       assert(calls.every(c=>c.url.startsWith("/rest/v1/helmut_store")));
       // Auch der neue Stand darf nach verlorenem letzten Lease nicht geschrieben werden.
       calls=[];let verloren=false,http=0;A.reserviere=async()=>({erlaubt:true});
       A.starteLeaseWache=()=>({signal:new AbortController().signal,verloren:()=>verloren,beenden(){}});
-      await assert.rejects(()=>DIP.getQueueDocuments({committee:"Haushalt"},{env,now,deadlineMs:now()+30000,
+      await assert.rejects(()=>DIP.getQueueDocuments({committee:"Haushalt"},{env:queueEnv,now,deadlineMs:now()+30000,
         fetch:async(url,opts)=>{const response=await api(url,opts);if(++http===3)verloren=true;return response;}}),/dip-lease-verloren/);
       assert.equal(http,3);assert.equal(rows.size,0);assert(calls.every(c=>c.method!=="POST"));
     } finally {Object.assign(A,old);S.supabaseRequest=oldRequest;for(const[k,v]of Object.entries(savedEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}

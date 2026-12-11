@@ -250,6 +250,104 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       ]);
     } finally { S.supabaseRequest = originalRequest; T.leseStaende = originalStaende; }
   });
+  await test("Geteilter Morgenauftrag übernimmt die nachgeladene Drucksache neben zwölf Basisdokumenten und behält sie beim Retry", async () => {
+    const storage = require("../lib/helmut/storage"), termine = require("../lib/helmut/parlamentsbelege-produkt");
+    const originalRequest = storage.supabaseRequest, originalStaende = termine.leseStaende;
+    const basis = Array.from({ length: 12 }, (_, i) => ({
+      id: 990100 + i, titel: "Synthetische Drucksache zur Arbeit " + i, datum: "2026-11-13"
+    }));
+    const termin = { ...basis[0], id: 990200,
+      fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/030/2103025.pdf" },
+      vorgangsbezug: [{ id: "123", titel: "Synthetischer Vorgang", vorgangstyp: "Antrag" }] };
+    const w = welt([]);
+    const geteilt = { ...source, tenantId: null, payload: { quelle: source.payload.quelle, art: "dip-geteilt" } };
+    const zeit = now + 3 * 3600000;
+    let gespeichert = false, basisAbrufe = 0, terminAbrufe = 0;
+    storage.supabaseRequest = async () => gespeichert ? [{ url: termin.fundstelle.pdf_url }] : [];
+    termine.leseStaende = async () => [{ stand: { meetings: [{ tops: [{ references: ["21/3025"] }] }] } }];
+    try {
+      w.deps.dipQueueDocuments = (ziel, opts) => DIP.getQueueDocuments(ziel, {
+        ...opts, now: () => zeit, deadlineMs: zeit + 60000,
+        env: { ...opts.env, HELMUT_ANBIETER_STEUERUNG: "on" },
+        anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
+          melde: async () => ({ verfuegbar: true }) },
+        fetch: async url => {
+          const nummer = new URL(url).searchParams.get("f.dokumentnummer");
+          if (nummer) { A.equal(nummer, "21/3025"); terminAbrufe++; } else basisAbrufe++;
+          return new Response(JSON.stringify({ documents: nummer ? [termin] : basis }),
+            { headers: { "content-type": "application/json" } });
+        }
+      });
+      const persist = w.deps.persistRohdokumente;
+      w.deps.persistRohdokumente = async () => { throw Error("synthetische persistenz vor dem Schreiben fehlgeschlagen"); };
+      await A.rejects(w.run(geteilt), /vor dem Schreiben/);
+      A.equal(w.persisted.size, 0);
+      w.deps.persistRohdokumente = persist;
+      const ergebnis = await w.run(geteilt);
+      A.equal(ergebnis.abrufErgebnis.art, "rohfassungen");
+      A.equal(w.persisted.size, 13);
+      A([...w.persisted.values()].some(row => row.url === termin.fundstelle.pdf_url));
+      A.equal(basisAbrufe, 1);
+      A.equal(terminAbrufe, 2);
+      gespeichert = true;
+      await w.run(geteilt);
+      A.equal(terminAbrufe, 2, "Bereits vorhandene Termin-Drucksache wird nicht erneut geladen");
+      A.deepEqual(w.forbidden, []);
+      w.deps.dipQueueDocuments = async () => Array.from({ length: 21 }, (_, i) => dokument(991000 + i));
+      await A.rejects(w.run(geteilt), /dip-eingang-ungueltig/);
+    } finally { storage.supabaseRequest = originalRequest; termine.leseStaende = originalStaende; }
+  });
+  await test("DIP geht nach verworfener Seite weiter und liest die teilweise Antwort bei Wiederaufnahme frisch", async () => {
+    const zeit = now + 4 * 3600000;
+    const belege = [{ id: 990210, titel: "Synthetische Drucksache zur Arbeit", datum: "2026-11-13" },
+      { id: 990211, titel: "Synthetische Drucksache zu Arbeit und sozialer Beratung", datum: "2026-11-13" }];
+    const cursorAbrufe = [];
+    let korrigiert = false;
+    const abrufen = () => DIP.getQueueDocuments([profile], {
+      env: { ...env, HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off" },
+      now: () => zeit, deadlineMs: zeit + 60000,
+      anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
+        melde: async () => ({ verfuegbar: true }) },
+      fetch: async url => {
+        const cursor = new URL(url).searchParams.get("cursor");
+        cursorAbrufe.push(cursor);
+        const doc = !cursor && !korrigiert ? { id: belege[0].id } : belege[cursor ? 1 : 0];
+        return new Response(JSON.stringify({ documents: [doc], cursor: "seite-zwei" }),
+          { headers: { "content-type": "application/json" } });
+      }
+    });
+    const teilweise = await abrufen();
+    A.deepEqual(teilweise.map(d => d.id), ["990211"]);
+    A.equal(DIP.ausgelasseneQueueEingaenge(teilweise)[0]?.diagnose.grund, "titel-fehlt");
+    korrigiert = true;
+    const voll = await abrufen();
+    A.deepEqual(voll.map(d => d.id), ["990210", "990211"]);
+    A.deepEqual(DIP.ausgelasseneQueueEingaenge(voll), []);
+    A.deepEqual(cursorAbrufe, [null, "seite-zwei", null, "seite-zwei"]);
+  });
+  await test("DIP teilt den Basiscache nur innerhalb desselben amtlichen Datumsfensters und derselben Wahlperiode", async () => {
+    let zeit = Date.parse("2026-11-13T23:50:00Z");
+    const abfragen = [];
+    const abrufen = periode => DIP.getQueueDocuments([profile], {
+      env: { ...env, DIP_WAHLPERIODE: periode, HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off" },
+      now: () => zeit, deadlineMs: zeit + 60000,
+      anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
+        melde: async () => ({ verfuegbar: true }) },
+      fetch: async url => {
+        const parameter = new URL(url).searchParams;
+        abfragen.push([parameter.get("f.wahlperiode"), parameter.get("f.datum.start")]);
+        const documents = [{ id: 990219 + abfragen.length, titel: "Synthetische Drucksache zur Arbeit",
+          datum: new Date(zeit).toISOString().slice(0, 10) }];
+        return new Response(JSON.stringify({ documents }), { headers: { "content-type": "application/json" } });
+      }
+    });
+    A.equal((await abrufen("21"))[0]?.id, "990220");
+    A.equal((await abrufen("21"))[0]?.id, "990220");
+    zeit = Date.parse("2026-11-14T00:01:00Z");
+    A.equal((await abrufen("21"))[0]?.id, "990221");
+    A.equal((await abrufen("22"))[0]?.id, "990222");
+    A.deepEqual(abfragen, [["21", "2026-10-23"], ["21", "2026-10-24"], ["22", "2026-10-24"]]);
+  });
   await test("DIP gebundene Listen akzeptieren null und verwerfen explizites undefined", async () => {
     const doc = DIP.normalizeDrucksache({ id: 990040, titel: "Synthetische Drucksache zur Arbeit", datum: "2026-11-08" });
     const row = S.dipDocToRawItem(doc);

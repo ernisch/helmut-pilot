@@ -66,6 +66,32 @@ async function main() {
     A.equal(lauf.results[0].status, "empty");
     A.deepEqual(lauf.rawItems, []);
   });
+  await test("Regierungs- und HIB-Landwirtschaftsfeed ersetzen einen RSS-Fehler nie durch eine HTML-Meldung", async () => {
+    const regierung = require("../lib/helmut/sources").v1Sources.find(q => q.id === "bundesregierung");
+    const archiv = require("../lib/helmut/quellenarchitektur").buildFullModel();
+    const pfad = archiv.retrievalPaths.find(p => p.id === "rp-bt-fach-landwirtschaft-ernaehrung-heimat-rss");
+    const hib = require("../lib/helmut/quellenarchitektur/source-mode").toCrawlerSource(pfad, new Map());
+    const html = '<html><head><title>Synthetische Einzelmeldung</title>'
+      + '<meta property="article:published_time" content="2026-11-19T02:15:00Z">'
+      + '<meta name="description" content="Diese einzelne Meldung belegt den amtlichen Feed nicht."></head></html>';
+    for (const quelle of [regierung, hib]) {
+      const { crawlSource } = require("../lib/helmut/crawler");
+      for (const erstantwort of ["http", "html", "vertagt", "leer"]) {
+        const abrufe = [];
+        const f = () => crawlSource(quelle, { fetchUrl: async url => {
+          abrufe.push(url);
+          if (abrufe.length === 1 && erstantwort === "http") throw Error("HTTP 503");
+          if (abrufe.length === 1 && erstantwort === "vertagt") throw Object.assign(Error("Anbieterpause"), {
+            anbieterVertagung: { grund: "anbieterwartezeit", wartenMs: 120000 } });
+          return { status: 200, finalUrl: url, body: erstantwort === "leer" ? "<rss><channel></channel></rss>" : html };
+        } });
+        if (erstantwort === "leer") A.deepEqual(await f(), []);
+        else await A.rejects(f, error => erstantwort === "vertagt"
+          ? error.anbieterVertagung?.wartenMs === 120000 : /HTTP 503|Ungültige RSS-Antwort/.test(error.message));
+        A.deepEqual(abrufe, [quelle.rssUrl]);
+      }
+    }
+  });
   await test("Fristen für Morgen, übrige Tagesarbeit und exaktes Archivfenster bleiben erhalten", () => {
     const frist = Q.fristen({ priority: 40 }, due);
     A.deepEqual(frist, { urspruenglichFaelligAm: "2026-11-19T03:00:00.000Z",
