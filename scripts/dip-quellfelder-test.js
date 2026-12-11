@@ -39,7 +39,50 @@ function beidePfade(d) {
   return { lage, fach };
 }
 const langeOriginale = ["292778", "292779"].map(id => require(`./fixtures/dip-originale-20261127/${id}.json`));
+// Synthetische Originale mit den drei gemessenen Dokumenttitellängen und
+// jeweils vier verknüpften Vorgängen. Keine echten abgewiesenen Texte im Test.
+const gemesseneLangtitel = [1027, 1237, 1445, 1601, 2000].map((laenge, i) => ({
+  ...original, id: 990510 + i, datum: "2026-11-26",
+  titel: `Synthetische Unterrichtung zu mehreren dokumentierten Themen ${i} `.padEnd(laenge, "T"),
+  fundstelle: { pdf_url: `https://dserver.bundestag.de/btd/21/099/21099${10 + i}.pdf` },
+  vorgangsbezug: [0, 1, 2, 3].map(n => ({
+    id: 991000 + n, titel: `Synthetischer Vorgang ${n} `.padEnd(500, "V"), vorgangstyp: "Antrag"
+  }))
+}));
 function langeAmtlicheTitel() {
+  test("DIP-Langtitel der gemessenen Längen bleiben über alle fachlichen Leser vollständig gebunden", () => {
+    for (const original of gemesseneLangtitel) {
+      const item = S.dipDocToRawItem(DIP.normalizeDrucksache(original), { primary: true });
+      const row = D.toRawDocumentRow(item), belegt = Q.quellenangaben(row);
+      assert(belegt, `DIP-Titel mit ${original.titel.length} Zeichen muss belegbar bleiben`);
+      assert.equal(row.title, original.titel);
+      assert.equal(belegt.originaltitel, original.titel);
+      assert.equal(belegt.vorgangsbezuegeLautDIP.length, 4);
+      assert(U.buildUnderstandingPrompt({ documents: [row] }).includes(JSON.stringify(original.titel)));
+      const lage = L.baueEingabe(kos, { "vg-dip": [row] }, new Date("2026-11-27T12:42:02Z"));
+      assert.equal(lage[0].quellenbelege[0].titel, original.titel);
+      assert.deepEqual(lage[0].quellenbelege[0].dokumentangaben, belegt);
+      assert.deepEqual(B.baueEingabe({ briefing: { items: [] }, sourcesByVorgang: { "vg-dip": [row] },
+        profile: { id: "synthetisch" }, userId: "synthetisch", day: "2026-11-27", kos }).quellen[0].dokumentangaben, belegt);
+    }
+  });
+  test("Mehrere große DIP-Belege nutzen das bestehende Gesamtbudget der Analyse", () => {
+    const { KNOWLEDGE_OBJECT_SCHEMA } = require("../lib/helmut/understanding-schema");
+    const docs = Array.from({ length: 12 }, (_, i) => {
+      const o = { ...original, id: 990940 + i, titel: `Synthetische Drucksache ${i} `.padEnd(7000, "A"),
+        fundstelle: { pdf_url: `https://dserver.bundestag.de/btd/21/099/21099${40 + i}.pdf` } };
+      return D.toRawDocumentRow(S.dipDocToRawItem(DIP.normalizeDrucksache(o), { primary: true }));
+    });
+    const byId = new Map(docs.map(doc => [doc.id, doc]));
+    const prompt = U.buildUnderstandingPrompt({ documents: docs });
+    const quellen = prompt.split("\n").filter(l => l.startsWith('{"quelle_id":')).map(l => JSON.parse(l));
+    assert(quellen.length > 0 && quellen.length < docs.length);
+    assert(Buffer.byteLength(JSON.stringify({ input: prompt, schema: KNOWLEDGE_OBJECT_SCHEMA }), "utf8") + 4096 <= 128000);
+    for (const quelle of quellen) {
+      assert.equal(quelle.titel, byId.get(quelle.quelle_id).title);
+      assert.equal(quelle.dokumentangaben.originaltitel, quelle.titel);
+    }
+  });
   for (const original of langeOriginale) test(`Amtlicher Langtitel ${original.id}: unverkuerzt durch Adapter, Rohprojektion und Fachbelege`, () => {
     assert.equal(original.titel.length, 472);
     const item = S.dipDocToRawItem(DIP.normalizeDrucksache(original), { primary: true });
@@ -56,12 +99,32 @@ function langeAmtlicheTitel() {
     assert.deepEqual(B.baueEingabe({ briefing: { items: [] }, sourcesByVorgang: { "vg-dip": [row] },
       profile: { id: "synthetisch" }, userId: "synthetisch", day: "2026-11-27", kos }).quellen[0].dokumentangaben, q);
   });
-  test("Langtitel bleiben eng an eine gueltige DIP-Bindung und 600 Zeichen gebunden", () => {
+  test("Ein Unicode-Zeichen an der historischen Titelgröße senkt das Belegbudget nicht", () => {
+    const urheber = Array.from({ length: 20 }, () => ({ titel: "U", bezeichnung: "B" }));
+    const kontrolltitel = "T".repeat(601);
+    const { hash, ...kontrolle } = DIP.normalizeDrucksache({
+      ...original, titel: kontrolltitel, urheber
+    }).dipQuellfelder;
+    const zusatz = 4993 - JSON.stringify(kontrolle).length;
+    for (const [i, eintrag] of urheber.entries()) {
+      eintrag.titel = "U".repeat(1 + Math.floor(zusatz / 20) + Number(i < zusatz % 20));
+    }
+    const titel = "T".repeat(599) + "🌍";
+    const dip = DIP.normalizeDrucksache({ ...original, titel, urheber });
+    assert.equal(DIP.quellfelderDiagnose(dip), undefined);
+    const raw = D.toRawDocumentRow(S.dipDocToRawItem(dip));
+    assert.equal(Q.lese(raw).originaltitel, titel);
+    assert.equal(raw.title, titel);
+  });
+  test("Langtitel bleiben an die Quelle und die serialisierte Gesamtgröße gebunden", () => {
     const d = langeOriginale[0];
     const item = S.dipDocToRawItem(DIP.normalizeDrucksache(d), { primary: true });
-    const maximal = S.dipDocToRawItem(DIP.normalizeDrucksache({ ...d, titel: "T".repeat(600) }));
-    assert.equal(D.toRawDocumentRow(maximal).title.length, 600);
-    const zuLang = S.dipDocToRawItem(DIP.normalizeDrucksache({ ...d, titel: "T".repeat(601) }));
+    const maximal = S.dipDocToRawItem(DIP.normalizeDrucksache({ ...d, titel: "T".repeat(6000) }));
+    assert.equal(D.toRawDocumentRow(maximal).title.length, 6000);
+    const zuGross = DIP.normalizeDrucksache({ ...d, titel: "T".repeat(9000) });
+    assert.equal(DIP.quellfelderDiagnose(zuGross).grund, "beleg-zu-gross");
+    assert.equal(DIP.quellfelderDiagnose(zuGross).reproduktion.grenze, L.MAX_EINGABE_ZEICHEN);
+    const zuLang = S.dipDocToRawItem(zuGross);
     assert.equal(D.toRawDocumentRow(zuLang).title, null);
     assert.equal(Q.quellenangaben(D.toRawDocumentRow(zuLang)), null);
     for (const bad of [{ ...item, sourceId: "rss" }, { ...item, dipQuellfelder: undefined },
@@ -76,6 +139,15 @@ function langeAmtlicheTitel() {
     const zuViel = DIP.normalizeDrucksache({ ...d, urheber: Array(20).fill({
       titel: "U".repeat(160), bezeichnung: "B".repeat(160), einbringer: false }) });
     assert.equal(zuViel.dipQuellfelder, undefined, "Die unveraenderte5k-Gesamtgrenze bleibt wirksam");
+    const zuVielMitLangtitel = DIP.normalizeDrucksache({ ...d, titel: "T".repeat(1445),
+      urheber: Array(20).fill({ titel: "U".repeat(160), bezeichnung: "B".repeat(160) }) });
+    assert.equal(Q.lese(S.dipDocToRawItem(zuVielMitLangtitel)), null);
+    const langerVorgang = DIP.normalizeDrucksache({ ...d, titel: "T".repeat(1445),
+      vorgangsbezug: [{ id: 991000, titel: "V".repeat(601), vorgangstyp: "Antrag" }] });
+    assert.equal(Q.lese(S.dipDocToRawItem(langerVorgang)).vorgangsbezug[0].titel.length, 601);
+    const fremdeURL = DIP.normalizeDrucksache({ ...d, titel: "T".repeat(1445),
+      fundstelle: { pdf_url: "https://example.invalid/amtlich.pdf" } });
+    assert.equal(Q.lese(S.dipDocToRawItem(fremdeURL)), null);
   });
 }
 async function main() {
@@ -154,7 +226,7 @@ async function main() {
     assert.deepEqual(Q.quellenangaben(d), expected);
   });
   test("Ueberlange oder untypisierte Felder werden ganz abgelehnt, niemals gekuerzt", () => {
-    for (const patch of [{ titel:"Lang ".repeat(121) }, { urheber:Array(21).fill({ titel:"Regierung" }) },
+    for (const patch of [{ titel:"Lang ".repeat(1800) }, { urheber:Array(21).fill({ titel:"Regierung" }) },
       { ressort:[{ titel:"Lang ".repeat(40) }] }, { drucksachetyp:{ falsch:true } }, { urheber:"Regierung" },
       { fundstelle:{ pdf_url:"https://dip.bundestag.de.fremd.example/a" } }]) {
       const n = DIP.normalizeDrucksache({ ...original, ...patch });
@@ -201,8 +273,14 @@ async function main() {
         if (c === "quellenauszug_beleg:raw->helmutQuellenkontext") return ["quellenauszug_beleg",null];
         return [c,d[c]];
       }).filter(([,v]) => v !== undefined)));
-      if (u.pathname.endsWith("/helmut_ko_quellen")) result = result.map(d => ({
-        knowledge_object_id:"ko-vg-dip", raw_document_id:d.id, raw_documents:d }));
+      if (u.pathname.endsWith("/helmut_ko_quellen")) {
+        const filter = u.searchParams.get("raw_document_id");
+        if (filter?.startsWith("in.(")) {
+          const ids = JSON.parse("[" + filter.slice(4, -1) + "]");
+          result = result.filter(d => ids.includes(d.id));
+        }
+        result = result.map(d => ({ knowledge_object_id:"ko-vg-dip", raw_document_id:d.id, raw_documents:d }));
+      }
     }
     res.writeHead(200, { "Content-Type":"application/json" }); res.end(JSON.stringify(result));
   });
@@ -234,16 +312,16 @@ async function main() {
       assert.deepEqual(Q.quellenangaben(result[0]),expected,name); beidePfade(result[0]);
       passed++; console.log("PASS " + name + ": gebundene Dokumentangaben in beiden Fachpfaden");
     }
-    const longItems = langeOriginale.map(o => S.dipDocToRawItem(DIP.normalizeDrucksache(o), { primary: true }));
+    const longItems = [...langeOriginale, ...gemesseneLangtitel].map(o => S.dipDocToRawItem(DIP.normalizeDrucksache(o), { primary: true }));
     const longRows = longItems.map(D.toRawDocumentRow);
     const expectedLong = new Map(longRows.map(d => [d.id, Q.quellenangaben(d)]));
     saved.clear();
     assert.equal((await storage.persistiereRohdokumenteWarteschlange(longItems)).ok, true);
-    assert.equal(saved.size, 2);
+    assert.equal(saved.size, longRows.length);
     for (const d of saved.values()) assert.deepEqual(Q.quellenangaben(d), expectedLong.get(d.id));
     saved.clear();
-    assert.equal((await storage.persistRawDocumentsDeduped(longRows)).persisted, 2);
-    assert.equal(saved.size, 2);
+    assert.equal((await storage.persistRawDocumentsDeduped(longRows)).persisted, longRows.length);
+    assert.equal(saved.size, longRows.length);
     for (const d of saved.values()) assert.deepEqual(Q.quellenangaben(d), expectedLong.get(d.id));
     passed++; console.log("PASS Amtliche Langtitel: beide echten Schreibwege erhalten Titel und Quellenbindung");
     const longStored = [...saved.values()];
@@ -253,12 +331,19 @@ async function main() {
       ["Warteschlangenauftrag", () => storage.getRawDocumentsByIds(longStored.map(d => d.id))],
       ["Aktualisierung", () => storage.listKoDocuments("ko-vg-dip")],
       ["Vorgangsquellen", () => storage.getSourcesForVorgang("vg-dip")],
-      ["Gebundene Lagequellen", () => storage.getSourcesForVorgang("vg-dip",{ lageKoId:"ko-vg-dip",lageQuellen:longStored })]
+      ["Gebundene Lagequellen", async () => {
+        const gelesen = [];
+        for (let i = 0; i < longStored.length; i += L.MAX_BELEGE) {
+          const ausschnitt = longStored.slice(i, i + L.MAX_BELEGE);
+          gelesen.push(...await storage.getSourcesForVorgang("vg-dip", { lageKoId: "ko-vg-dip", lageQuellen: ausschnitt }));
+        }
+        return gelesen;
+      }]
     ];
     for (const [name,read] of longReaders) {
-      const result = await read(); assert.equal(result.length, 2, name);
+      const result = await read(); assert.equal(result.length, longRows.length, name);
       for (const d of result) {
-        assert.equal(d.title.length, 472, name);
+        assert.equal(d.title.length, expectedLong.get(d.id).originaltitel.length, name);
         assert.equal(Object.hasOwn(d, "raw"), false, name);
         assert.deepEqual(Q.quellenangaben(d), expectedLong.get(d.id), name);
         assert(U.buildUnderstandingPrompt({ documents: [d] }).includes(JSON.stringify(d.title)));

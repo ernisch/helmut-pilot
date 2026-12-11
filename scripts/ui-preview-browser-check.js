@@ -139,7 +139,7 @@ class CDP {
 
 async function main() {
   fs.mkdirSync(output, {recursive: true});
-  const chrome = spawn("/usr/bin/chromium", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--remote-debugging-pipe",
+  const chrome = spawn(process.env.UI_CHROMIUM_EXECUTABLE || "/usr/bin/chromium", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--remote-debugging-pipe",
     "--disable-background-networking", "--disable-component-update", "--disable-sync", "--no-first-run", "--no-default-browser-check",
     "--disable-features=Translate,MediaRouter,OptimizationHints", "--renderer-process-limit=1", "--no-proxy-server",
     "--user-data-dir=" + path.join(process.env.HOME, "chromium")], {stdio:["ignore","ignore","pipe","pipe","pipe"]});

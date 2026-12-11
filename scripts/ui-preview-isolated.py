@@ -23,6 +23,8 @@ if "--inside" not in sys.argv:
     node = shutil.which("node")
     assert node, "Node unavailable; no install attempted"
     clean = {"PATH": os.environ["PATH"], "HELMUT_SOURCE_MODE": "off"}
+    if "UI_CHROMIUM_EXECUTABLE" in os.environ:
+        clean["UI_CHROMIUM_EXECUTABLE"] = os.environ["UI_CHROMIUM_EXECUTABLE"]
     result = subprocess.run([
         "unshare", "--user", "--map-root-user", "--net", sys.executable,
         "-I", str(Path(__file__).resolve()), "--inside", parent_ns, node, *sys.argv[1:],
@@ -66,6 +68,10 @@ with tempfile.TemporaryDirectory(prefix="ui-browser-", dir=out) as home:
     clean = {"PATH": os.environ["PATH"], "HOME": home,
              "HELMUT_SOURCE_MODE": "off", "UI_NETWORK_PROOF": str(proof_path),
              "HELMUT_STORAGE_BACKEND": "local"}
+    if "UI_CHROMIUM_EXECUTABLE" in os.environ:
+        executable = Path(os.environ["UI_CHROMIUM_EXECUTABLE"])
+        assert executable.is_absolute() and executable.is_file() and os.access(executable, os.X_OK)
+        clean["UI_CHROMIUM_EXECUTABLE"] = str(executable)
     scripts = ["helmut-tab-ui-test.js", "radar-ui-test.js", "buero-ehrlichkeit-test.js",
                "ehrlichkeit-ui-test.js", "ui-preview-browser-check.js"]
     if "--only" in sys.argv:

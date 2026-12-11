@@ -84,7 +84,7 @@ function baueBriefing({ fenster = FENSTER } = {}) {
   return contract.toBriefingContractV3({
     profile: TESTPROFIL,
     decisions: DECISIONS, kosById: KOS_BY_ID, sourcesByVorgang: SOURCES, now: JETZT,
-    briefingType: "morning", knowledgeObjects: KOS, frischeFenster: fenster
+    briefingType: "morning", knowledgeObjects: KOS, frischeFenster: fenster, originalbelege: true
   });
 }
 

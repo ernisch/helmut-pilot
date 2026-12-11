@@ -7,11 +7,19 @@ const soll = require("./pilot-dreitage-quellen.json");
 const { abrufwege } = require("../../lib/helmut/source-demand");
 const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
 
-const tage = Object.freeze(["2026-12-14", "2026-12-15", "2026-12-16"]);
+const betriebstag = process.argv[2] === "pilot-betriebstag";
+const tage = Object.freeze(betriebstag ? ["2026-12-11"] : ["2026-12-14", "2026-12-15", "2026-12-16"]);
 const artBudget = Object.freeze({ googleMinute: 30, originaleTag: 16 });
 const mandatsarten = ["ausschuss-themen", "fraktion-partei", "ministerien", "person-aktuell", "person-archiv",
   "regierung-vorhaben", "region", "themen-medien"].sort();
-const artikelPfad = tag => `/synthetik-pilotmorgen/arbeitsmarkt-${tag}`;
+const artikelPfad = tag => `/breg-de/aktuelles/synthetische-arbeitsvermittlung-${tag.replaceAll("-", "")}`;
+const wiwo = Object.freeze({
+  url: "https://www.wiwo.de/politik/deutschland/synthetische-pflegevorlage/100276000.html",
+  titel: "Bundestag berät die synthetische Pflegevorlage - WirtschaftsWoche",
+  originalZeit: tage[0] + "T00:15:05Z",
+  fundZeit: tage[0] + "T00:20:47Z"
+});
+const dipUnbelegt = Object.freeze({ tag: tage[betriebstag ? 0 : 1], ids: Object.freeze(["990181", "990182", "990183"]) });
 
 function vorbereiten(basis) {
   const mandat = { ...basis.mandat, relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
@@ -79,13 +87,55 @@ function abgerufen(q) {
   return q?.belegHash && ["rohfassungen", "terminstand", "keine-funde", "bestaetigt_unveraendert"].includes(q.abruf);
 }
 
-function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauftraege, tageslimit, dipOriginal }) {
+function pruefeRadarQuellen() {
+  const { beobachtung } = require("../../lib/helmut/briefing-bereichsvertrag");
+  const urtext = {
+    title: "Synthetische Ministerpräsidentenkonferenz berät gemeinsame Vorhaben",
+    summary: "Bei der synthetischen Ministerpräsidentenkonferenz wurden die Vorhaben erörtert. Die Beteiligten haben einen weiteren Austausch angekündigt.",
+    url: "https://www.deutschlandfunk.de/synthetische-ministerpraesidentenkonferenz-100.html",
+    id: "rd-fixture-mpk-100", published_at: "2026-12-10T18:35:06Z"
+  };
+  const neuerAbruf = { ...urtext, id: "rd-fixture-mpk-106",
+    url: urtext.url.replace("-100.html", "-106.html"), published_at: "2026-12-11T06:27:04Z" };
+  const jetzt = new Date("2026-12-11T10:15:00Z");
+  assert.equal(beobachtung([urtext, neuerAbruf], jetzt), null);
+  const echterSachstand = { ...neuerAbruf,
+    summary: "Die Beteiligten haben laut synthetischem Beschluss ein gemeinsames Finanzierungskonzept für den Regionalverkehr verabschiedet." };
+  const signal = beobachtung([urtext, echterSachstand], jetzt);
+  assert.equal(signal?.publishedAt, echterSachstand.published_at);
+  assert.deepEqual(signal.documentIds, [urtext.id, echterSachstand.id]);
+}
+
+function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauftraege, tageslimit, dipOriginal,
+  fassungskonflikte, frist, paketStart }) {
   const { tag, morgenstand, kundenausgaben, budgettage, quellen } = bericht;
   const pflicht = morgenstand?.versorgung?.pflichtAbrufabdeckung;
   const abdeckung = morgenstand?.versorgung?.abrufabdeckung;
   const tagesbuch = budgettage.find(b => b.tag === tag);
   const dip = quellen.find(q => q.wegId === "rp-dip");
   const analysen = bericht.folgearbeit.filter(a => a.job_type === "document_understanding");
+  const erwartetTeil = tag === dipUnbelegt.tag;
+  const dipEingangsfehler = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(fall) order by dokument), '[]'::jsonb) from (
+    select payload->>'dipDokumentId' as dokument, status, attempts from public.helmut_jobs
+    where job_type='document_understanding' and freshness_window like '${tag}%'
+    and payload->>'artikelFehler'='dip-quellfelder-nicht-bestaetigt') fall`));
+  const dipEhrlich = isDeepStrictEqual(dipEingangsfehler, erwartetTeil
+    ? dipUnbelegt.ids.map(dokument => ({ dokument, status: "fehlgeschlagen", attempts: 1 })) : []);
+  const wiwoAltauftrag = JSON.parse(db.psql(`select coalesce(jsonb_agg(jsonb_build_object(
+    'id', id, 'status', status, 'attempts', attempts, 'grund', last_error)), '[]'::jsonb)
+    from public.helmut_jobs where job_type='document_understanding' and payload->'dokumentIds' ? '${fassungskonflikte.wiwoRohId}'`));
+  const regierungsfassung = JSON.parse(db.psql(`select coalesce(jsonb_agg(jsonb_build_object(
+    'stand', s.data->>'quellenHash', 'quelle', d.source_id, 'analyse', a.status, 'gebunden', f.raw_source_version_id is not null)), '[]'::jsonb)
+    from public.raw_documents d
+    join public.helmut_jobs q on q.job_type='source_fetch' and q.payload->'quelle'->>'retrievalPathId'='rp-bundesregierung'
+      and q.freshness_window like '${tag}%'
+    join public.helmut_store b on b.id='main-quellenfaelligkeit-' || q.id
+    cross join lateral jsonb_array_elements(b.data#>'{ergebnis,analyse}') beleg
+    join public.helmut_jobs a on a.id::text=beleg->>'jobId'
+    join public.helmut_store s on s.id='main-rohstand-' || substring(d.id from 4) || '-' || (beleg->>'stand')
+    left join public.helmut_ko_quellenfassungen f on f.raw_document_id=d.id and f.raw_source_version_id=s.id
+    where d.url='https://www.bundesregierung.de${artikelPfad(tag)}' and d.id=beleg->>'rohId'
+      and s.data#>>'{dokument,source_id}'='bundesregierung' and nullif(s.data#>>'{dokument,summary}', '') is not null`));
   const stoerungen = transport.injizierteAntworten.filter(s => s.tag === tag);
   const spitzenwertGoogle = Number(db.psql(`select coalesce(max(verbraucht),0) from public.helmut_anbieter_fenster
     where schluessel='google|news|quellenabruf' and fensterart='minute'
@@ -98,23 +148,43 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     select job_type, status, attempts, split_part(last_error, ':', 1) as grund from public.helmut_jobs
     where id in (${altauftraege.map(id => "'"+id+"'").join(",")}) order by job_type) bilanz`));
   const buchUebernahme = vorher ? budgettage.filter(b => b.tag !== tag) : [];
-  bericht.dreitagesbeleg = { spitzenwertGoogle, folgeOffen, altbestand, stoerungen,
+  const belegtTeilweise = l => erwartetTeil && dipEhrlich && l.lage?.gespeichert === 1
+    && l.lage.ergebnisse.length === 1 && l.lage.ergebnisse[0]?.available === true
+    && l.lage.ergebnisse[0].reason === "quellenversorgung-offen";
+  const lageRechtzeitig = erwartetTeil ? bericht.laeufe.some(belegtTeilweise)
+    && bericht.ausgaben.some(a => a.slot === "lage" && Date.parse(a.generated_at) <= paketStart) : bericht.lageFrist;
+  bericht.dreitagesbeleg = { spitzenwertGoogle, folgeOffen, altbestand, stoerungen, dipEingangsfehler, wiwoAltauftrag, regierungsfassung,
     unbekannteAdressen: transport.unbekannt.length, bestaetigteAbrufe: quellen.filter(abgerufen).length };
   return {
     ...nachweisGebunden(bericht),
     ganzerTag: bericht.laeufe.filter(l => l.pfad === "worker.js").length === slots
       && bericht.laeufe.length === slots + cronTermine && kundenausgaben.length === 3,
-    quellenBestaetigt: quellen.every(abgerufen) && transport.unbekannt.length === 0,
-    pflichtenRechtzeitig: pflicht?.geplant === 41 && pflicht.geliefert === 41 && pflicht.bestaetigt === 41
-      && abdeckung?.geplant > 0 && abdeckung.geplant === abdeckung.bestaetigt,
-    kundenausgabenVollstaendig: bericht.lageFrist && bericht.briefingFrist && morgenstand?.lageQuellenGebunden
-      && morgenstand.dipDokumente.includes(dipOriginal) && dip?.grund === null && dip.produkt === "mandatspaket_belegt"
+    quellenBestaetigt: quellen.every(q => erwartetTeil && q === dip
+      ? q.belegHash && q.abruf === "teilweise" && q.grund === "abruf_inhalt_unvollstaendig"
+      : abgerufen(q)) && transport.unbekannt.length === 0 && dipEhrlich,
+    pflichtenRechtzeitig: pflicht?.geplant === 41 && pflicht.geliefert === 41 && pflicht.bestaetigt === (erwartetTeil ? 40 : 41)
+      && abdeckung?.geplant > 0 && abdeckung.geplant - abdeckung.bestaetigt === (erwartetTeil ? 1 : 0),
+    kundenausgabenBelegt: lageRechtzeitig && (erwartetTeil || bericht.briefingFrist) && morgenstand?.lageQuellenGebunden
+      && morgenstand.dipDokumente.includes(dipOriginal) && (erwartetTeil || (dip?.grund === null && dip.produkt === "mandatspaket_belegt"))
       && morgenstand.lageQuellenUrls.length === 2 && morgenstand.lageQuellenUrls.every(url => url === dipOriginal)
-      && kundenausgaben.every(a => a.gebunden && a.vollstaendig && a.lage.sichtbareVorgaenge
+      && kundenausgaben.every(a => a.gebunden && a.vollstaendig === !erwartetTeil && a.lage.sichtbareVorgaenge
         && a.briefing.sichtbarerFachinhalt && a.radar.vorhanden && a.radar.sichtbareSignale
-        && a.paketErzeugtAm === kundenausgaben[0].paketErzeugtAm)
+        && (erwartetTeil ? a.paket === "teilweise" && a.fehler.includes("quellenversorgung-unvollstaendig")
+          && a.briefing.sichtbareQuellenluecke : !a.briefing.sichtbareQuellenluecke)
+        && Date.parse(a.paketErzeugtAm) <= frist && a.paketErzeugtAm === kundenausgaben[0].paketErzeugtAm)
       && (!vorher || Date.parse(kundenausgaben[0].paketErzeugtAm) > Date.parse(vorher.kundenausgaben[0].paketErzeugtAm)),
-    keineTechnischenLaufabbrueche: bericht.laeufe.every(l => l.ok === true || l.lage?.vollstaendig
+    radarMitAktuellemBeleg: kundenausgaben.flatMap(a => [a, a.kundenstart]).every(a => a?.radar.status === "fresh"
+      && a.radar.letzterBeleg?.startsWith(tag) && Date.parse(a.radar.letzterBeleg) <= Date.parse(a.gelesenAm)
+      && a.radar.sichtbaresAusschussoriginal),
+    kundenstartQuittungsgebunden: kundenausgaben.every(a => a.kundenstart?.gebunden
+      && /^[a-f0-9]{64}$/.test(a.paketHash || "") && a.kundenstart.paketHash === a.paketHash
+      && a.kundenstart.paketErzeugtAm === a.paketErzeugtAm && a.kundenstart.vollstaendig === a.vollstaendig
+      && a.kundenstart.briefing.sichtbareQuellenluecke === a.briefing.sichtbareQuellenluecke
+      && a.kundenstart.lage.sichtbareVorgaenge && a.kundenstart.briefing.sichtbarerFachinhalt),
+    keineTechnischenLaufabbrueche: bericht.laeufe.every(l => l.ok === true || l.lage?.vollstaendig || belegtTeilweise(l)
+      || (erwartetTeil && dipEhrlich && l.grund === "morgenversorgung-unvollstaendig"
+        && l.morgenversorgung?.status === "partial" && l.morgenversorgung?.paketeGespeichert === 1
+        && l.morgenversorgung?.fehlgeschlagen === 0)
       || (l.pfad === "worker.js" && ["automatik-wartet", "automatik-erledigt"].includes(l.grund))),
     keinFaelligerRueckstand: bericht.rueckstandEnde === 0 && folgeOffen.length === 0,
     altAuftraegeAbgeschlossen: altbestand.length === 2 && altbestand.every(a =>
@@ -124,8 +194,18 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
       && tagesbuch.nicht_abgerechnet === 0 && tagesbuch.abgerechnet_mikro_usd > 0
       && tagesbuch.abgerechnet_mikro_usd <= tageslimit * 1_000_000
       && JSON.stringify(buchUebernahme) === JSON.stringify(vorher?.budgettage || []),
-    artikelanalysenAbgeschlossen: analysen.length === 1 && analysen[0].status === "erledigt" && analysen[0].anzahl === 2
-      && bericht.dipAnalyse.length === 1 && bericht.dipAnalyse[0].status === "erledigt"
+    artikelanalysenAbgeschlossen: analysen.find(a => a.status === "erledigt")?.anzahl === 2
+      && analysen.every(a => a.status === "erledigt"
+        || (tag === tage[0] && a.status === "wartend" && a.grund === "zurueckgestellt" && a.anzahl === 1)
+        || (erwartetTeil && a.status === "fehlgeschlagen" && a.grund === "artikel-eingangsfehler" && a.anzahl === dipUnbelegt.ids.length))
+      && bericht.dipAnalyse.length === 1 && bericht.dipAnalyse[0].status === "erledigt",
+    wirtschaftswocheRechtefallUnveraendert: isDeepStrictEqual(wiwoAltauftrag, [{
+      id: fassungskonflikte.wiwoJob, status: "wartend", attempts: 0,
+      grund: "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben"
+    }]) && (tag !== tage[0] || quellen.find(q => q.wegId === "rp-signal-pflegekrise")?.abruf === "rohfassungen"),
+    bundesregierungNeufassungGebunden: quellen.find(q => q.wegId === "rp-bundesregierung")?.abruf === "rohfassungen"
+      && regierungsfassung.length === 1 && regierungsfassung[0].quelle === "process-gesetzentwurf-arbeit-soziales"
+      && regierungsfassung[0].analyse === "erledigt" && regierungsfassung[0].gebunden
   };
 }
 
@@ -157,4 +237,31 @@ async function seedAltauftraege(db, start, profil) {
   return [histAbruf.id, analyse.id];
 }
 
-module.exports = { tage, artikelPfad, vorbereiten, planbeleg, pruefeTag, nachweisGebunden, seedAltauftraege, wegeHash: soll.wegeHash };
+async function seedFassungskonflikte(db) {
+  const { einzelArtikelAuftrag } = require("../../lib/helmut/scalable-pipeline");
+  const suchfunde = tage.map(tag => ({
+    url: "https://www.bundesregierung.de" + artikelPfad(tag), title: "Kabinett: Älterer Suchfund - bundesregierung.de",
+    sourceId: "process-gesetzentwurf-arbeit-soziales", sourceName: "bundesregierung.de", sourceType: "ministry",
+    linkType: "direct", retrievedAt: "2026-07-15T08:30:00Z", publishedAt: "2026-07-15T08:00:00Z"
+  }));
+  const index = { url: wiwo.url, title: "Versorgung: " + wiwo.titel, sourceType: "media", sourceName: "WirtschaftsWoche",
+    sourceId: "news-wirtschaftswoche", retrievalPathId: "rp-news-wirtschaftswoche", linkType: "direct",
+    publishedAt: wiwo.originalZeit, retrievedAt: wiwo.originalZeit };
+  const stand = await db.storage.persistiereRohdokumenteWarteschlange([...suchfunde, index]);
+  assert.equal(stand.quellenversionen?.length, tage.length + 1);
+  const id = require("../../lib/helmut/dedup").toRawDocumentRow(index).id;
+  const version = stand.quellenversionen.find(v => v.id === id);
+  assert(version);
+  const job = await db.storage.jobQueueEnqueue({
+    ...einzelArtikelAuftrag({ ...version, fenster: tage[0] + "T00Z" }), dueAt: "2026-12-19T00:00:00Z"
+  });
+  assert(job.neu && /^[a-f0-9-]{36}$/.test(job.id));
+  // Gespeicherter Rechtebefund mit bereits geplanter Nachschau. Der Suchfund
+  // darf diesen Originalauftrag weder neu ausführen noch als Erfolg quittieren.
+  db.psql(`update public.helmut_jobs set last_error='zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben'
+    where id='${job.id}' and status='wartend';`);
+  return { wiwoRohId: id, wiwoJob: job.id };
+}
+
+module.exports = { tage, artikelPfad, wiwo, dipUnbelegt, vorbereiten, planbeleg, pruefeTag, nachweisGebunden,
+  pruefeRadarQuellen, seedAltauftraege, seedFassungskonflikte, wegeHash: soll.wegeHash };

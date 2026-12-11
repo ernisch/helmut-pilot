@@ -40,7 +40,11 @@ globalThis.fetch = async (input, options = {}) => {
   if (url.pathname === "/rest/v1/rpc/helmut_auth_cas_patch_v1") {
     assert.equal(method, "POST"); assert.equal(body.p_id, "main-auth");
     if (rpcMissing) return response(404, { code: "PGRST202" });
-    if (peer) { peer = false; blob = { ...blob, peerField: "preserved", _authStoreRevision: crypto.randomUUID() }; }
+    if (peer) {
+      if (typeof peer === "function") peer(blob);
+      peer = false;
+      blob = { ...blob, peerField: "preserved", _authStoreRevision: crypto.randomUUID() };
+    }
     if (!blob || (blob._authStoreRevision ?? null) !== body.p_expected_revision) return response(200, []);
     const next = structuredClone(blob);
     for (const key of body.p_remove) delete next[key];
@@ -104,6 +108,67 @@ async function check(name, run) { reset(); await run(); passed++; console.log("P
       peer = true; await accounts.createSession("synthetic-user");
       assert.equal(blob.sessions.length, 1); assert.equal(blob.peerField, "preserved");
       assert.equal(calls.filter(c => c.path.endsWith("helmut_auth_cas_patch_v1")).length, 2);
+    });
+    await check("Sessionverlaengerung liest nach einer fremden CAS-Revision erneut", async () => {
+      const token = "synthetische-session";
+      const vorher = new Date(Date.now() + 7200000).toISOString();
+      blob.users = [{ id: "synthetic-user", active: true }];
+      blob.sessions = [{ id: "session-fixture", userId: "synthetic-user", tokenHash: crypto.createHash("sha256").update(token).digest("hex"), expiresAt: vorher }];
+      peer = true;
+      assert.ok(await accounts.extendSession(token) > 0);
+      assert.equal(blob.peerField, "preserved");
+      assert.ok(blob.sessions[0].expiresAt > vorher);
+      const writes = calls.filter(c => c.method === "POST");
+      assert.equal(writes.length, 2);
+      assert.deepEqual(writes.map(r => Object.keys(r.body.p_set)), [["sessions"], ["sessions"]]);
+      assert(calls.filter(c => c.method === "GET").every(c => c.select !== "data"));
+    });
+    await check("Sessionverlaengerung respektiert den konkurrierenden Widerruf", async () => {
+      const token = "synthetische-session-widerruf";
+      blob.users = [{ id: "synthetic-user", active: true }];
+      blob.sessions = [{ id: "session-fixture", userId: "synthetic-user", tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
+        expiresAt: new Date(Date.now() + 7200000).toISOString() }];
+      peer = store => { store.sessions = []; };
+      assert.equal(await accounts.extendSession(token), null);
+      assert.deepEqual(blob.sessions, []);
+      const writes = calls.filter(c => c.method === "POST");
+      assert.deepEqual(writes.map(r => Object.keys(r.body.p_set)), [["sessions"], []]);
+    });
+    await check("Sessionverlaengerung wiederholt keinen unklaren Schreibausgang", async () => {
+      const token = "synthetische-session-unklar";
+      blob.users = [{ id: "synthetic-user", active: true }];
+      blob.sessions = [{ id: "session-fixture", userId: "synthetic-user", tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
+        expiresAt: new Date(Date.now() + 7200000).toISOString() }];
+      loseReply = true;
+      await assert.rejects(accounts.extendSession(token), /Antwortverlust/);
+      assert.equal(calls.filter(c => c.method !== "GET").length, 1);
+    });
+    for (const [name, widerrufen] of [["Logout", accounts.destroySession],
+      ["Kontoweiter Widerruf", () => accounts.destroyUserSessions("synthetic-user")]]) {
+      await check(name + " widerruft auch nach einer konkurrierenden Verlaengerung", async () => {
+        const token = "synthetische-session-ausloggen";
+        blob.users = [{ id: "synthetic-user", active: true }];
+        blob.sessions = [{ id: "session-fixture", userId: "synthetic-user", tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
+          expiresAt: new Date(Date.now() + 7200000).toISOString() }, { id: "andere-session", userId: "anderer-nutzer" }];
+        peer = store => { store.sessions[0].expiresAt = new Date(Date.now() + 86400000).toISOString(); };
+        await widerrufen(token);
+        assert.deepEqual(blob.sessions.map(session => session.id), ["andere-session"]);
+        assert.equal(await accounts.resolveSession(token), null);
+        assert.deepEqual(calls.filter(c => c.method === "POST").map(r => Object.keys(r.body.p_set)), [["sessions"], ["sessions"]]);
+      });
+    }
+    await check("Logout ohne passende Session schreibt nicht", async () => {
+      await accounts.destroySession("synthetische-session-unbekannt");
+      await accounts.destroyUserSessions("synthetischer-nutzer-ohne-session");
+      assert(calls.every(c => c.method === "GET"));
+    });
+    await check("Logout wiederholt keinen unklaren Widerruf", async () => {
+      const token = "synthetische-session-ausgang-unklar";
+      blob.sessions = [{ id: "session-fixture", tokenHash: crypto.createHash("sha256").update(token).digest("hex") }];
+      loseReply = true;
+      await assert.rejects(accounts.destroySession(token), /Antwortverlust/);
+      assert.deepEqual(blob.sessions, []);
+      assert.equal(calls.filter(c => c.method !== "GET").length, 1);
     });
     await check("Verlorene RPC Antwort wird weder wiederholt noch ueber altes PATCH umgangen", async () => {
       loseReply = true;
