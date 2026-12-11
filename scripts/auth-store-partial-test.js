@@ -143,6 +143,33 @@ async function check(name, run) { reset(); await run(); passed++; console.log("P
       await assert.rejects(accounts.extendSession(token), /Antwortverlust/);
       assert.equal(calls.filter(c => c.method !== "GET").length, 1);
     });
+    for (const [name, widerrufen] of [["Logout", accounts.destroySession],
+      ["Kontoweiter Widerruf", () => accounts.destroyUserSessions("synthetic-user")]]) {
+      await check(name + " widerruft auch nach einer konkurrierenden Verlaengerung", async () => {
+        const token = "synthetische-session-ausloggen";
+        blob.users = [{ id: "synthetic-user", active: true }];
+        blob.sessions = [{ id: "session-fixture", userId: "synthetic-user", tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
+          expiresAt: new Date(Date.now() + 7200000).toISOString() }, { id: "andere-session", userId: "anderer-nutzer" }];
+        peer = store => { store.sessions[0].expiresAt = new Date(Date.now() + 86400000).toISOString(); };
+        await widerrufen(token);
+        assert.deepEqual(blob.sessions.map(session => session.id), ["andere-session"]);
+        assert.equal(await accounts.resolveSession(token), null);
+        assert.deepEqual(calls.filter(c => c.method === "POST").map(r => Object.keys(r.body.p_set)), [["sessions"], ["sessions"]]);
+      });
+    }
+    await check("Logout ohne passende Session schreibt nicht", async () => {
+      await accounts.destroySession("synthetische-session-unbekannt");
+      await accounts.destroyUserSessions("synthetischer-nutzer-ohne-session");
+      assert(calls.every(c => c.method === "GET"));
+    });
+    await check("Logout wiederholt keinen unklaren Widerruf", async () => {
+      const token = "synthetische-session-ausgang-unklar";
+      blob.sessions = [{ id: "session-fixture", tokenHash: crypto.createHash("sha256").update(token).digest("hex") }];
+      loseReply = true;
+      await assert.rejects(accounts.destroySession(token), /Antwortverlust/);
+      assert.deepEqual(blob.sessions, []);
+      assert.equal(calls.filter(c => c.method !== "GET").length, 1);
+    });
     await check("Verlorene RPC Antwort wird weder wiederholt noch ueber altes PATCH umgangen", async () => {
       loseReply = true;
       await assert.rejects(accounts.createSession("synthetic-user"), /Antwortverlust/);
