@@ -3765,10 +3765,16 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   }
   const tagespaket = require("./lib/helmut/tagespaket-auslieferung");
   const radarVeroeffentlichungen = require("./lib/helmut/radar-veroeffentlichungen");
+  const parlamentsbelege = require("./lib/helmut/parlamentsbelege-produkt");
   const jetzt = new Date();
+  const storeBereit = v3StoreReady();
+  // Derselbe frisch gelesene amtliche Stand fuer alle Belegpruefungen dieses Abrufs.
+  let parlamentsStaende;
+  const leseParlamentsStaende = () => parlamentsStaende ??= parlamentsbelege.leseStaende({ now: () => jetzt.getTime() });
   const [paket, veroeffentlichungen] = await Promise.all([
-    phase(zeiten, "paket", () => tagespaket.lese({ userId: politicianId, profile, storage: storageModul, now: jetzt, zeiten })),
-    !previewMode && v3StoreReady() ? phase(zeiten, "radar", () => withTimeout(radarVeroeffentlichungen.lese(profile, {
+    phase(zeiten, "paket", () => tagespaket.lese({ userId: politicianId, profile, storage: storageModul, now: jetzt, zeiten,
+      leseParlamentsStaende, buendelTageszeilen: tagesansichten === false && storeBereit })),
+    !previewMode && storeBereit ? phase(zeiten, "radar", () => withTimeout(radarVeroeffentlichungen.lese(profile, {
       now: jetzt, storage: storageModul
     }), 2000, "radar-veroeffentlichungen").catch(() => [])) : []
   ]);
@@ -3796,7 +3802,7 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
     stand = tagespaket.aktualisiereTagesansichten(stand, aktuell, lage, { now: jetzt, profile, radarQuellen });
   }
   const ausgabe = previewMode ? stand
-    : await phase(zeiten, "parlament", () => require("./lib/helmut/parlamentsbelege-produkt").ergaenzeAusgabe(stand, profile));
+    : await phase(zeiten, "parlament", () => parlamentsbelege.ergaenzeAusgabe(stand, profile, { leseParlamentsStaende }));
   const antwortSeit = Date.now();
   const antwort = prepareBriefingResponse(radarVeroeffentlichungen.ergaenze(ausgabe, veroeffentlichungen, jetzt, previewMode ? null : profile),
     { previewMode, compact, frischeKontext: paket.frischeKontext });
