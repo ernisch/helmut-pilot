@@ -6,7 +6,7 @@ set local statement_timeout='30s';
 
 create or replace function public.helmut_ko_quellen_verknuepfe(p_links jsonb,p_versionen jsonb default '{}'::jsonb,p_fassungen jsonb default null)
 returns integer language plpgsql security invoker set search_path = pg_catalog, public as $$
-declare kid text; aktuelle_version integer; erwartete_version integer; geschuetzt boolean;
+declare kid text; aktuelle_version integer; erwartete_version integer; geschuetzt boolean; breg_bestaetigt boolean;
   soll_anzahl integer; bestand_vollstaendig boolean; besteht boolean;
   gruppe jsonb; entry jsonb; manifest jsonb; mh text; anzahl integer;
 begin
@@ -30,7 +30,7 @@ begin
     -- nachweislich neueren amtlichen Originalfassung nach einem alten Suchfund.
     -- Die kanonische Rohzeile ist weiterhin unverändert. Ohne diese Bindung
     -- würde der Kundenleser wieder Datum und Text des alten Suchfunds laden.
-    if not geschuetzt and erwartete_version is not null
+    if erwartete_version is not null
       and current_setting('helmut.breg_fassung_cas', true)=kid then
       select exists(
         select 1
@@ -57,7 +57,9 @@ begin
             and pg_input_is_valid(d->>'published_at', 'timestamp with time zone') then
             (d->>'published_at')::timestamptz>r.published_at and (d->>'published_at')::timestamptz<=now()
           else false end
-      ) into geschuetzt;
+      ) into breg_bestaetigt;
+      if not breg_bestaetigt then raise exception 'breg-quellenfassung-original-nicht-bestaetigt'; end if;
+      geschuetzt := true;
     end if;
     if geschuetzt and erwartete_version is not null then
       if erwartete_version is distinct from aktuelle_version then raise exception 'ko-quellenfassung-ko-version-veraltet'; end if;
