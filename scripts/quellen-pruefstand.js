@@ -208,6 +208,13 @@ async function leseKundenausgabe(app, profil) {
   return r.data;
 }
 
+async function leseKundenstart(app, profil) {
+  const r = await app.cron(`/api/app/start?politicianId=${encodeURIComponent(profil.id)}`, false);
+  assert.equal(r.status, 200, "Lokaler Kundenstart nicht rücklesbar");
+  assert.equal(r.data.profile?.id, profil.id, "Kundenstart weicht vom lokalen Mandat ab");
+  return r.data.briefing;
+}
+
 function sichereAzureKundenausgabe(stand, profil, zeitMs, tag) {
   const pfad = process.env.HELMUT_QUELLEN_PRUEFBERICHT;
   if (!pfad) return;
@@ -229,6 +236,7 @@ ${teile.map(([titel, darstellung]) => `<section><h2>${titel}</h2>${darstellung}<
 
 function kundenstand(stand, zeitMs, tag) {
   const kopf = stand.currentHelmutState;
+  const radar = stand.currentRadarState?.anzeige || stand.currentRadarState;
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
   const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString());
   return {
@@ -236,12 +244,18 @@ function kundenstand(stand, zeitMs, tag) {
     paket: stand.paketStatus?.zustand ?? null, gebunden: stand.paketStatus?.quittungGebunden === true,
     vollstaendig: stand.paketStatus?.vollstaendig === true,
     paketErzeugtAm: stand.gespeicherterNachweis?.erzeugtAm ?? null,
+    paketHash: stand.gespeicherterNachweis?.inhaltHash ?? null,
     briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
-      hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing },
+      hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing,
+      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") },
     lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
       sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url) },
-    radar: { vorhanden: Boolean(stand.currentRadarState),
-      status: stand.currentRadarState?.anzeige?.status ?? null, sichtbareSignale: fachinhalt.radar },
+    radar: { vorhanden: Boolean(radar), status: radar?.status ?? null,
+      letzterBeleg: radar?.lastUpdated ?? null, sichtbareSignale: fachinhalt.radar,
+      sichtbaresAusschussoriginal: (radar?.environment?.committees || []).some(i =>
+        i.publishedAt === tag && i.beobachtungsBeleg?.art === "geplanter-ausschusstermin"
+        && i.sourceUrl?.startsWith("https://www.bundestag.de/resource/blob/")
+        && html.radar.includes(i.sourceUrl)) },
     fehler: stand.paketStatus?.fehler || []
   };
 }
@@ -422,7 +436,12 @@ async function main(schreibeZwischenstand) {
     assert.deepEqual((await db.storage.listFullProfiles()).map(p => p.id), [mandat.id]);
     const profil = await db.storage.getProfile(mandat.id);
     const altauftraege = dreitage ? await dreitage.seedAltauftraege(db, START, profil) : [];
-    if (dreitage) konfiguration.pilotplan = { manifest: abnahme.manifest, wegeHash: dreitage.wegeHash, altauftraege };
+    const fassungskonflikte = dreitage ? await dreitage.seedFassungskonflikte(db) : null;
+    if (dreitage) {
+      dreitage.pruefeRadarQuellen();
+      note("Radar: identischer Neudruck bleibt ohne Signal, belegte Weiterentwicklung erhält ihre Originalzeit", "geprueft");
+      konfiguration.pilotplan = { manifest: abnahme.manifest, wegeHash: dreitage.wegeHash, altauftraege };
+    }
     if (kapazitaetsprobe) await seedRueckstand(db.storage, profil);
     if (monat) {
       konfiguration.synthetischerStartbestand = await monatsbestand.startbestand(db, profil, fixture);
@@ -488,7 +507,9 @@ async function main(schreibeZwischenstand) {
         uhr.setze(soll * 1000);
         assert.equal(Number(await db.psql("select extract(epoch from now())::bigint")), soll, "Anwendungs- und SQL-Uhr weichen ab");
         if (slot.kundenabruf) {
-          kundenausgaben.push(kundenstand(await leseKundenausgabe(app, profil), soll * 1000, tag));
+          const ausgabe = kundenstand(await leseKundenausgabe(app, profil), soll * 1000, tag);
+          if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag);
+          kundenausgaben.push(ausgabe);
           continue;
         }
         if (artikelLuecke && !artikelLueckeGesetzt && soll * 1000 >= redaktionsschluss) {
@@ -501,7 +522,11 @@ async function main(schreibeZwischenstand) {
         if (soll * 1000 === frist && morgenstand === null) {
           const stand = await leseKundenausgabe(app, profil);
           if (azure) sichereAzureKundenausgabe(stand, profil, soll * 1000, tag);
-          if (pilottag || pilotMorgen) kundenausgaben.push(kundenstand(stand, soll * 1000, tag));
+          if (pilottag || pilotMorgen) {
+            const ausgabe = kundenstand(stand, soll * 1000, tag);
+            if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag);
+            kundenausgaben.push(ausgabe);
+          }
           const kopf = stand.currentHelmutState;
           const prioritaeten = [kopf?.primaryItem, ...(kopf?.items || [])].filter(Boolean);
           const absaetze = stand.lageBriefing?.paragraphs || [];
@@ -659,7 +684,8 @@ async function main(schreibeZwischenstand) {
       tage.push(tagesbericht);
       if (dreitage) {
         const checks = dreitage.pruefeTag(db, tagesbericht, tage.at(-2), {
-          slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, dipOriginal: fixture.dipProbe(tag, true).original
+          slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, fassungskonflikte, frist, paketStart,
+          dipOriginal: fixture.dipProbe(tag, true).original
         });
         for (const [name, ok] of Object.entries(checks)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
         const fehlend = Object.keys(checks).filter(name => !checks[name]);

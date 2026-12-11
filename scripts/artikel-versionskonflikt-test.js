@@ -296,7 +296,10 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       eagerUnderstanding: async (docs) => { gelesen = docs;
         return { processed: 1, counts: { saved: 1 }, results: [{ status: "saved" }] }; } };
     const r = await P.HANDLER.document_understanding(job, deps, { auftragsDeadlineMs: now + 120000 });
-    A.equal(r.ok, true); A.deepEqual(gelesen, [gebunden(row)]); A.deepEqual(w.forbidden, []);
+    A.equal(r.ok, true);
+    A.deepEqual(gelesen, [gebunden(row, "main", altStand)]);
+    A.match(gelesen[0].helmutQuellenfassung.id, new RegExp("-" + altStand + "$"));
+    A.deepEqual(w.forbidden, []);
   });
   await test("Archiv mit neuem belegtem Auszug braucht seine eigene Lektüre auch ohne Originalabruf", async () => {
     const w = welt({ konflikte: 0, gute: 0, zeitlich: 1 });
@@ -1119,6 +1122,76 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.q.alle().length, 0);
     A.deepEqual(w.forbidden, []);
   });
-  if (!only) A.equal(count, 28);
+  await test("Bundesregierung: belegter Original-RSS-Stand nach alter textloser Suchfundstelle", async () => {
+    const w = welt({ konflikte: 0, gute: 0 });
+    const original = { ...item(0), title: "Vermittlung in Arbeit stärken", sourceId: "bundesregierung",
+      sourceName: "Bundesregierung", sourceType: "ministry", linkType: "direct", retrievalPathId: "rp-bundesregierung",
+      url: "https://www.bundesregierung.de/breg-de/aktuelles/vermittlung-in-arbeit-1000001",
+      content: "Der Bundestag hat dem synthetischen Gesetzentwurf zur Modernisierung der Arbeitsförderung zugestimmt. Das Vorhaben betrifft die Vermittlung in Arbeit." };
+    const suche = { ...original, title: "Kabinett: Vermittlung wird moderner - bundesregierung.de",
+      sourceId: "process-gesetzentwurf-arbeit-soziales", sourceName: "bundesregierung.de", retrievalPathId: undefined,
+      publishedAt: "2026-07-15T08:00:00Z", content: undefined };
+    const row = D.toRawDocumentRow(original), alt = D.toRawDocumentRow(suche);
+    w.items = [original]; w.kanonisch.set(alt.id, alt);
+    w.archiv.set(key(row), row); w.archiv.set(key(alt), alt);
+    const abruf = await w.run();
+    A.equal(abruf.abrufErgebnis.art, "rohfassungen");
+    const [job] = w.q.alle();
+    A.deepEqual(job.payload.quellenstaende, { [row.id]: R.standHash(row) });
+    const gelesen = [];
+    const verstehen = () => P.HANDLER.document_understanding(job, {
+      ...w.deps, env: { ...env, HELMUT_VERSTEHEN_CAS: "on" }, budget: null,
+      eagerUnderstanding: async (docs, options) => {
+        gelesen.push(...docs);
+        A.deepEqual(options.quellenRestDokumentIds, [row.id], "Die neue Fassung benötigt eigene Lektüre");
+        return { processed: 1, counts: { saved: 1 }, results: [{ status: "saved",
+          promptDokumentIds: [row.id] }] };
+      }
+    }, { auftragsDeadlineMs: now + 120000 });
+    A.equal((await verstehen()).ok, true);
+    A.deepEqual(gelesen, [{ ...gebunden(row), bregOriginalNachSuchfund: true }]);
+    A.deepEqual(w.kanonisch.get(row.id), alt);
+    for (const konflikt of [{ ...alt, summary: "Ein belegter älterer Originaltext bleibt geschützt." },
+      { ...alt, source_id: "fremder-abruf" }, { ...alt, published_at: row.published_at }]) {
+      w.kanonisch.set(row.id, konflikt);
+      await A.rejects(verstehen(), /quellenstand-metadatenabweichung/);
+    }
+    A.deepEqual(w.forbidden, []);
+  });
+  await test("WirtschaftsWoche: textlose Suchdubletten mit verschiedenen Rubrikzeilen", async () => {
+    const w = welt({ konflikte: 0, gute: 0 });
+    const titel = 'Bundestag berät die synthetische Pflegevorlage - WirtschaftsWoche';
+    const eins = { ...item(0), title: "Versorgung: " + titel, content: undefined, sourceType: "media",
+      sourceName: "WirtschaftsWoche", sourceId: "news-wirtschaftswoche", retrievalPathId: "rp-news-wirtschaftswoche",
+      linkType: "direct", url: "https://www.wiwo.de/politik/deutschland/synthetische-pflegevorlage/100276000.html",
+      publishedAt: "2026-11-14T03:15:05Z" };
+    const zwei = { ...eins, title: "Pflegereform: " + titel, sourceId: "signal-pflegekrise",
+      retrievalPathId: "rp-signal-pflegekrise", publishedAt: "2026-11-14T03:20:47Z" };
+    const bestand = D.toRawDocumentRow(eins), fund = D.toRawDocumentRow(zwei);
+    w.items = [zwei]; w.kanonisch.set(bestand.id, bestand);
+    w.archiv.set(key(bestand), bestand); w.archiv.set(key(fund), fund);
+    const job = P.einzelArtikelAuftrag({ id: bestand.id, stand: R.standHash(bestand) });
+    const jobId = "22222222-2222-4222-8222-222222222222";
+    w.deps.request = async endpoint => {
+      const request = new URL(endpoint, "https://local.invalid");
+      A.equal(request.pathname, "/rest/v1/helmut_jobs");
+      if (request.searchParams.get("idempotency_key") !== "eq." + job.idempotencyKey
+        || request.searchParams.get("status") !== "in.(wartend,laeuft)") return [];
+      return [{ id: jobId, job_type: "document_understanding", tenant_id: null, status: "wartend",
+        idempotency_key: job.idempotencyKey, last_error: "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben",
+        payload: job.payload }];
+    };
+    const r = await w.run();
+    A.equal(r.abrufErgebnis.art, "rohfassungen");
+    A.deepEqual(r.abrufErgebnis.analyse, [], "Die Rechte-Lücke ist kein Analyseerfolg");
+    A.equal(r.kanonischHaengend, 1, "Der geparkte Originalauftrag bleibt erhalten");
+    A.equal(w.q.alle().length, 0, "Kein zweiter Auftrag für die Fundstelle");
+    A.deepEqual(w.kanonisch.get(bestand.id), bestand);
+    const falsch = { ...zwei, title: "Pflegereform: Andere Drucksache - WirtschaftsWoche" };
+    w.items = [falsch];
+    A.equal((await w.run()).abrufErgebnis.art, "teilweise");
+    A.deepEqual(w.forbidden, []);
+  });
+  if (!only) A.equal(count, 30);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
