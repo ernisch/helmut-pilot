@@ -678,7 +678,7 @@ async function main(schreibeZwischenstand) {
       tage.push(tagesbericht);
       if (dreitage) {
         const checks = dreitage.pruefeTag(db, tagesbericht, tage.at(-2), {
-          slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, fassungskonflikte, frist,
+          slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, fassungskonflikte, frist, paketStart,
           dipOriginal: fixture.dipProbe(tag, true).original
         });
         for (const [name, ok] of Object.entries(checks)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");

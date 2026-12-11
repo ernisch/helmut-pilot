@@ -105,7 +105,8 @@ function pruefeRadarQuellen() {
   assert.deepEqual(signal.documentIds, [urtext.id, echterSachstand.id]);
 }
 
-function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauftraege, tageslimit, dipOriginal, fassungskonflikte, frist }) {
+function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauftraege, tageslimit, dipOriginal,
+  fassungskonflikte, frist, paketStart }) {
   const { tag, morgenstand, kundenausgaben, budgettage, quellen } = bericht;
   const pflicht = morgenstand?.versorgung?.pflichtAbrufabdeckung;
   const abdeckung = morgenstand?.versorgung?.abrufabdeckung;
@@ -146,6 +147,11 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     select job_type, status, attempts, split_part(last_error, ':', 1) as grund from public.helmut_jobs
     where id in (${altauftraege.map(id => "'"+id+"'").join(",")}) order by job_type) bilanz`));
   const buchUebernahme = vorher ? budgettage.filter(b => b.tag !== tag) : [];
+  const belegtTeilweise = l => erwartetTeil && dipEhrlich && l.lage?.gespeichert === 1
+    && l.lage.ergebnisse.length === 1 && l.lage.ergebnisse[0]?.available === true
+    && l.lage.ergebnisse[0].reason === "quellenversorgung-offen";
+  const lageRechtzeitig = erwartetTeil ? bericht.laeufe.some(belegtTeilweise)
+    && bericht.ausgaben.some(a => a.slot === "lage" && Date.parse(a.generated_at) <= paketStart) : bericht.lageFrist;
   bericht.dreitagesbeleg = { spitzenwertGoogle, folgeOffen, altbestand, stoerungen, dipEingangsfehler, wiwoAltauftrag, regierungsfassung,
     unbekannteAdressen: transport.unbekannt.length, bestaetigteAbrufe: quellen.filter(abgerufen).length };
   return {
@@ -157,7 +163,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
       : abgerufen(q)) && transport.unbekannt.length === 0 && dipEhrlich,
     pflichtenRechtzeitig: pflicht?.geplant === 41 && pflicht.geliefert === 41 && pflicht.bestaetigt === (erwartetTeil ? 40 : 41)
       && abdeckung?.geplant > 0 && abdeckung.geplant - abdeckung.bestaetigt === (erwartetTeil ? 1 : 0),
-    kundenausgabenBelegt: bericht.lageFrist && (erwartetTeil || bericht.briefingFrist) && morgenstand?.lageQuellenGebunden
+    kundenausgabenBelegt: lageRechtzeitig && (erwartetTeil || bericht.briefingFrist) && morgenstand?.lageQuellenGebunden
       && morgenstand.dipDokumente.includes(dipOriginal) && (erwartetTeil || (dip?.grund === null && dip.produkt === "mandatspaket_belegt"))
       && morgenstand.lageQuellenUrls.length === 2 && morgenstand.lageQuellenUrls.every(url => url === dipOriginal)
       && kundenausgaben.every(a => a.gebunden && a.vollstaendig === !erwartetTeil && a.lage.sichtbareVorgaenge
@@ -170,7 +176,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     kundenstartQuittungsgebunden: kundenausgaben.every(a => a.kundenstart?.gebunden
       && a.kundenstart.paketErzeugtAm === a.paketErzeugtAm && a.kundenstart.vollstaendig === a.vollstaendig
       && a.kundenstart.lage.sichtbareVorgaenge && a.kundenstart.briefing.sichtbarerFachinhalt),
-    keineTechnischenLaufabbrueche: bericht.laeufe.every(l => l.ok === true || l.lage?.vollstaendig
+    keineTechnischenLaufabbrueche: bericht.laeufe.every(l => l.ok === true || l.lage?.vollstaendig || belegtTeilweise(l)
       || (erwartetTeil && dipEhrlich && l.grund === "morgenversorgung-unvollstaendig"
         && l.morgenversorgung?.status === "partial" && l.morgenversorgung?.paketeGespeichert === 1
         && l.morgenversorgung?.fehlgeschlagen === 0)

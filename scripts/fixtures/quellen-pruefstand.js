@@ -150,9 +150,10 @@ function drucksachennummer(dip) {
   return Number(new URL(dip.original).pathname.match(/\/21(\d+)\.pdf$/u)[1]);
 }
 
-function termine(saubererMorgen, wiederanlauf, monatstag) {
+function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) {
   const terminDatum = monatstag && new Date(Date.parse(monatstag) + 86400000).toLocaleDateString("de-DE", {weekday:"long", day:"2-digit", month:"2-digit", year:"numeric", timeZone:"UTC"}).replace(", ", ", dem ");
   const kalenderDatum = datum => datum.replaceAll("-", "");
+  const publikation = tagesaktuell ? monatstag.split("-").reverse().join(".") : "19.11.2026";
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
   const seiten = new Map();
   for (const [nummer, q] of QUELLEN.entries()) {
@@ -184,14 +185,14 @@ function termine(saubererMorgen, wiederanlauf, monatstag) {
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
       seiten.set(url, tag => ({ type: "application/pdf", body:
         nummer === 1 && i === 1 && tag === "2026-11-19" ? "%PDF-fehlerhaft" :
-          pdf(["Berlin, den 19.11.2026", "Tagesordnung " + sitzung,
+          pdf(["Berlin, den " + publikation, "Tagesordnung " + sitzung,
             ...(revision ? [revision, "Die Tagesordnung wird um folgende Tagesordnungspunkte ergänzt."] : []),
             ...drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
               "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]),
             ...(tag === "2026-11-20" && i === 0 ? ["Geaenderte Fassung"] : [])])
       }));
       const sitzungstag = wiederanlauf ? termin : "Dienstag, dem 24.11.2026";
-      return `<tr><td>19.11.2026</td><td><a href="${url}">7. Sitzung am ${sitzungstag}${revision ? `, ${revision}` : ""}</a></td></tr>`;
+      return `<tr><td>${publikation}</td><td><a href="${url}">7. Sitzung am ${sitzungstag}${revision ? `, ${revision}` : ""}</a></td></tr>`;
     }).join("");
     if (q.art === "ausschuss") {
       const endpoint = `/ajax/filterlist/de${pfad}/1-1`;
@@ -354,7 +355,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       return { status: 503, body: "Vorübergehend ausgefallener Bundestag-Abruf im Prüfstand" };
     }
     if (url.origin === BT) {
-      if (dynamischeTermine && !tage.has(tag)) tage.set(tag, termine(true, true, tag));
+      if (dynamischeTermine && !tage.has(tag)) tage.set(tag, termine(true, true, tag, Boolean(abnahme)));
       const seiten = dynamischeTermine ? tage.get(tag) : bt;
       if (seiten.has(url.pathname)) return seiten.get(url.pathname)(tag);
     }

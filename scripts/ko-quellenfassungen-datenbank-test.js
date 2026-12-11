@@ -34,7 +34,7 @@ async function main() {
   const migrationStandhash = fs.readFileSync("supabase/migrations/20261202120000_ko_quellenfassung_standhash_inhalt.sql", "utf8");
   let api, gateway, created = false, passed = 0;
   const only=process.argv.find(a=>a.startsWith("--only="))?.slice(7);
-  if(only && !["Nachholung","Schreibvertrag"].includes(only))throw Error("Unbekannte native Testauswahl");
+  if(only && !["Nachholung","Schreibvertrag","BReg-Erstbindung"].includes(only))throw Error("Unbekannte native Testauswahl");
   const test = async (name, fn) => { if(only && !name.includes(only))return; await fn(); console.log(`PASS ${++passed} ${name}`); };
   try {
     psql(`create database ${db}`, "postgres"); created = true;
@@ -308,6 +308,42 @@ async function main() {
         assert.ok((d.title===old.title && d.published_at.startsWith("2026-04-17"))
           || (d.title===current.title && d.published_at.startsWith("2026-11-25")));
       }
+    });
+    await test("BReg-Erstbindung: bestätigte Archivfassung erscheint im Kundenleser, falscher Feed bleibt kanonisch", async () => {
+      const zeit = stunden => psql(`select to_char((now() at time zone 'UTC') - interval '${stunden} hours','YYYY-MM-DD"T"HH24:MI:SS"Z"');`);
+      function fall(kennung, abrufpfad) {
+        const url = `https://www.bundesregierung.de/breg-de/aktuelles/synthetische-arbeitsvermittlung-${kennung}`;
+        const vorher = { ...old, id: "rd-" + crypto.createHash("sha256").update(url).digest("hex"),
+          url, canonical_url: url.replace("www.", ""), link_type: "direct", summary: null,
+          source_id: "process-gesetzentwurf-arbeit-soziales", source_name: "bundesregierung.de", published_at: zeit(48) };
+        const nachher = { ...vorher, source_id: "bundesregierung", source_name: "Bundesregierung", published_at: zeit(2),
+          title: "Synthetische amtliche Neufassung",
+          summary: "Der Bundestag hat den synthetischen Entwurf über eine schnellere Arbeitsvermittlung gebilligt.",
+          raw: { retrievalPathId: abrufpfad } };
+        const ko = "ko-breg-" + kennung, vorgang = "breg-" + kennung;
+        psql(`insert into public.raw_documents select (jsonb_populate_record(null::public.raw_documents,${json(vorher)})).*;
+          insert into public.knowledge_objects(id,vorgang_id,source_document_count) values (${literal(ko)},${literal(vorgang)},1);`);
+        archiveInsert(nachher);
+        return { vorher, nachher, ko, vorgang };
+      }
+      const korrekt = fall("2440901", "rp-bundesregierung");
+      const fremd = fall("2440902", "rp-fremd");
+      const speichern = ({ ko, nachher }) => storage.saveKoDocumentLinks(ko, [B.bindeArchiv(nachher)], { koVersion: 1 });
+      const lesen = ({ vorgang }) => storage.getPruefSourcesByVorgaenge([{ vorgang_id: vorgang }]).then(r => r[vorgang][0]);
+      assert.equal((await speichern(korrekt)).saved, 1);
+      assert.equal((await lesen(korrekt)).title, korrekt.vorher.title, "Erstfehler vor der Migration nachstellen");
+
+      psql(fs.readFileSync("supabase/migrations/20261211110000_ko_breg_originalfassung.sql", "utf8"));
+      assert.equal((await speichern(korrekt)).saved, 1);
+      assert.equal((await speichern(korrekt)).saved, 1);
+      const quelle = await lesen(korrekt);
+      assert.equal(quelle.title, korrekt.nachher.title);
+      assert.equal(quelle.summary, korrekt.nachher.summary);
+      assert.equal(Date.parse(quelle.published_at), Date.parse(korrekt.nachher.published_at));
+      assert.equal((await storage.getRawDocumentsByIds([korrekt.vorher.id]))[0].title, korrekt.vorher.title);
+      assert.equal((await speichern(fremd)).saved, 1);
+      assert.equal((await lesen(fremd)).title, fremd.vorher.title);
+      assert.equal(rights(), oldRights);
     });
     await test("Schema-Rollback ohne gesetzte Pointer entfernt nur neue Schnittstellen und bewahrt Altbestand", async () => {
       psql("delete from public.helmut_ko_quellenfassungen;");
