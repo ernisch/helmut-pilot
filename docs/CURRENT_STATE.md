@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**10.12. Pilotabnahme.** Drei lokale Tage bestanden. Je 194/194 Quellenwege, 41 Pflichtabrufe und 0 Rückstand. Lage, Radar und Briefing vollständig. Live-Nachweis offen. [Prüfstand](betrieb/lokale-produktionsumgebung-20261209.md#dreitagesabnahme)
+**11.12. #1624 `987d5b3a` live.** Vercel READY, Hetzner 15:45 `success`, 9 fällige Abrufbelege offen. DIP-Livebeleg offen (Abruf 12.12. ab 01:00). #1622 SQL-Journal `20261211121944`. [Prüfstand](betrieb/lokale-produktionsumgebung-20261209.md#dreitagesabnahme)
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
 **10.12. Redaktion [#1616](https://github.com/ernisch/helmut-pilot/pull/1616).** Azure 8/8, zwei geprüfte Absätze, 3 Aufrufe/0,018481 USD. `bcc249b1` auf [Vercel READY](https://vercel.com/nohut/helmut-pilot/dpl_Ax5SqEYBZgPDQoVf7Xw1sNhwJjr9). Hetzner 22:30 `success` (`cron-crawl-20261210213001-beejh`, 3 verarbeitet, 3 vertagt, 0 Fehler). Kundenabnahme 11.12. regulär. 11.12. Büro #1619 lokal, Alttexte ohne Nachweis gesperrt.
