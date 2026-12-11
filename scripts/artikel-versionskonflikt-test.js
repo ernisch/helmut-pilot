@@ -1088,6 +1088,37 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(gelesen.length, 1);
     A.equal(gelesen[0].id, kanonisch.id);
   });
-  if (!only) A.equal(count, 27);
+  await test("HIB-Trennzeichen im amtlichen RSS bindet den erledigten Originalauftrag", async () => {
+    const w = welt({ gute: 0 });
+    const feedId = "bt-fach-landwirtschaft-ernaehrung-heimat-rss";
+    const original = { ...w.items[0], title: "Beratung zur Wiederherstellungs\u00adverordnung",
+      url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1234", sourceId: "bundestag",
+      sourceName: "Bundestag", sourceType: "bundestag", linkType: "direct",
+      retrievalPathId: "rp-bundestag", publishedAt: "2026-11-13T10:00:00Z" };
+    const rss = { ...original, title: original.title.replace("\u00ad", "&shy;"),
+      sourceId: feedId, sourceName: "Ausschuss für Landwirtschaft, Ernährung und Heimat — amtlicher RSS",
+      sourceType: "committee", retrievalPathId: "rp-" + feedId, publishedAt: null };
+    const row = D.toRawDocumentRow(original), fundstelle = D.toRawDocumentRow(rss);
+    const stand = R.standHash(row);
+    const job = P.einzelArtikelAuftrag({ id: row.id, stand });
+    const jobId = "11111111-1111-4111-8111-111111111111";
+    w.items = [rss]; w.kanonisch.clear(); w.archiv.clear();
+    w.kanonisch.set(row.id, row);
+    w.archiv.set(key(fundstelle), fundstelle);
+    w.deps.request = async endpoint => {
+      const url = new URL(endpoint, "https://local.invalid");
+      A.equal(url.pathname, "/rest/v1/helmut_jobs");
+      if (url.searchParams.get("idempotency_key") !== "eq." + job.idempotencyKey
+        || url.searchParams.get("status") !== "eq.erledigt") return [];
+      return [{ id: jobId, job_type: "document_understanding", tenant_id: null, status: "erledigt",
+        idempotency_key: job.idempotencyKey, finished_at: new Date(now - 60000).toISOString(), payload: job.payload }];
+    };
+    const result = await w.run();
+    A.equal(result.abrufErgebnis.art, "rohfassungen");
+    A.deepEqual(result.abrufErgebnis.analyse, [{ rohId: row.id, stand, jobId }]);
+    A.equal(w.q.alle().length, 0);
+    A.deepEqual(w.forbidden, []);
+  });
+  if (!only) A.equal(count, 28);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
