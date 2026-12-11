@@ -7,7 +7,8 @@ const soll = require("./pilot-dreitage-quellen.json");
 const { abrufwege } = require("../../lib/helmut/source-demand");
 const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
 
-const tage = Object.freeze(["2026-12-14", "2026-12-15", "2026-12-16"]);
+const betriebstag = process.argv[2] === "pilot-betriebstag";
+const tage = Object.freeze(betriebstag ? ["2026-12-11"] : ["2026-12-14", "2026-12-15", "2026-12-16"]);
 const artBudget = Object.freeze({ googleMinute: 30, originaleTag: 16 });
 const mandatsarten = ["ausschuss-themen", "fraktion-partei", "ministerien", "person-aktuell", "person-archiv",
   "regierung-vorhaben", "region", "themen-medien"].sort();
@@ -18,7 +19,7 @@ const wiwo = Object.freeze({
   originalZeit: tage[0] + "T00:15:05Z",
   fundZeit: tage[0] + "T00:20:47Z"
 });
-const dipUnbelegt = Object.freeze({ tag: tage[1], ids: Object.freeze(["990181", "990182", "990183"]) });
+const dipUnbelegt = Object.freeze({ tag: tage[betriebstag ? 0 : 1], ids: Object.freeze(["990181", "990182", "990183"]) });
 
 function vorbereiten(basis) {
   const mandat = { ...basis.mandat, relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
@@ -247,7 +248,7 @@ async function seedFassungskonflikte(db) {
     sourceId: "news-wirtschaftswoche", retrievalPathId: "rp-news-wirtschaftswoche", linkType: "direct",
     publishedAt: wiwo.originalZeit, retrievedAt: wiwo.originalZeit };
   const stand = await db.storage.persistiereRohdokumenteWarteschlange([...suchfunde, index]);
-  assert.equal(stand.quellenversionen?.length, 4);
+  assert.equal(stand.quellenversionen?.length, tage.length + 1);
   const id = require("../../lib/helmut/dedup").toRawDocumentRow(index).id;
   const version = stand.quellenversionen.find(v => v.id === id);
   assert(version);

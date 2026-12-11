@@ -261,6 +261,14 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     // 2. Wiederholung: derselbe Grund bleibt, wird nicht verdoppelt und nicht durch die Allgemeinmeldung ersetzt.
     await assert.rejects(lauf("modellausgang-unbekannt: artikel bleibt durch CAS gesperrt | zuvor: ki-aufruf-zeitueberschreitung nach 60000 ms", unbekannt),
       /^Error: modellausgang-unbekannt: artikel bleibt durch CAS gesperrt \| zuvor: ki-aufruf-zeitueberschreitung nach 60000 ms$/);
+    // Der geparkte Vorgang darf die Quarantaene eines offenen Modellausgangs
+    // nicht in einen allgemeinen Artikelpruefungsfehler umetikettieren.
+    const gesperrt = "modellausgang-unbekannt: artikel bleibt durch CAS gesperrt | zuvor: ki-aufruf-zeitueberschreitung";
+    await assert.rejects(lauf(gesperrt, geparkt), { message: gesperrt });
+    await assert.rejects(lauf("modellausgang-unbekannt: quellenbeleg-ausschuesse", geparkt),
+      { message: "modellausgang-unbekannt: quellenbeleg-ausschuesse" });
+    await assert.rejects(lauf("artikel-pruefung-fehlgeschlagen: skipped-failed | zuvor: modellausgang-unbekannt: quellenbeleg-ausschuesse", geparkt),
+      { message: "modellausgang-unbekannt: quellenbeleg-ausschuesse" });
     // Parken nach ungueltiger Antwort traegt den Grund ebenso.
     await assert.rejects(lauf("verstehen-validierung: schema-feld-fehlt", geparkt),
       /^Error: artikel-pruefung-fehlgeschlagen: skipped-failed \| zuvor: verstehen-validierung: schema-feld-fehlt$/);

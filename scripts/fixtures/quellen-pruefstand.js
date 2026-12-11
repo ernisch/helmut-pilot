@@ -210,7 +210,7 @@ function kiModi() {
   return kiZustand;
 }
 
-function modellAntwort(schema, eingabe, tagesoriginal) {
+function modellAntwort(schema, eingabe, tagesoriginal, tagesRegierungsfassung) {
   const basis = require("./z3-plattform").baueSchemaAntwort(schema);
   if (typeof eingabe !== "string") return basis;
   const zeilen = eingabe.split("\n");
@@ -248,7 +248,7 @@ function modellAntwort(schema, eingabe, tagesoriginal) {
   const quellen = zeilen.filter(z => z.startsWith("{")).map(json).filter(q => q?.quelle_id && q.titel);
   const regierungsfassung = quellen.find(q => (q.url === PILOTTAG_MELDUNG.url
     || q.url === PILOTMORGEN_ARTIKEL
-    || /^https:\/\/www\.bundesregierung\.de\/breg-de\/aktuelles\/synthetische-arbeitsvermittlung-2026121[4-6]$/.test(q.url)
+    || q.url === tagesRegierungsfassung
     || ["2026-11-23", "2026-11-24"].some(tag => q.url === pilotmeldung(tag).url)
     || /^https:\/\/www\.bundesregierung\.de\/synthetik-monatsprobe\/beleg-[12]$/.test(q.url))
     && q.auszug?.includes("Synthetischer Bericht zu einer öffentlichen parlamentarischen Beratung."));
@@ -341,7 +341,9 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       if (fehlerArt === "timeout") return { haengen: true };
       if (fehlerArt) return require("../lokal-umgebung/ki-modi").fehlerAntwort(fehlerArt);
       const schema = modellAnfrage?.text?.format?.schema;
-      const text = JSON.stringify(modellAntwort(schema, modellAnfrage?.input, abnahme ? dipProbe(tag, true).original : null));
+      const regierungsfassung = abnahme ? "https://www.bundesregierung.de" + require("./pilot-dreitage").artikelPfad(tag) : null;
+      const text = JSON.stringify(modellAntwort(schema, modellAnfrage?.input,
+        abnahme ? dipProbe(tag, true).original : null, regierungsfassung));
       return { type: "application/json", body: JSON.stringify({
         id: "fixture-antwort", status: "completed",
         output_text: text, output: [{ type: "message", content: [{ type: "output_text", text }] }],

@@ -18,7 +18,8 @@ const terminkonfig = require("../vercel.json");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
-const dreitage = process.argv[2] === "pilot-dreitage" && require("./fixtures/pilot-dreitage");
+const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
+const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag) && require("./fixtures/pilot-dreitage");
 const PILOT_PFLICHTWEGE = 41;
 const pilotfolge = process.argv[2] === "pilottage" || Boolean(dreitage);
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
@@ -34,7 +35,7 @@ const szenarioTage = dreitage ? dreitage.tage : monat ? monatsbestand.tage : wie
 const kiModi = require("./lokal-umgebung/ki-modi");
 const azure = kiModi.azureVermittlung();
 assert(!azure || process.argv[2] === "sauberer-morgen", "Echte KI nur für den frischen synthetischen Morgen");
-const tageslimit = azure ? azure.budgetMicroUsd / 1e6 : kiModi.parseTageslimit(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD) ?? 1;
+const tageslimit = azure ? azure.budgetMicroUsd / 1e6 : kiModi.parseTageslimit(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD) ?? (betriebstag ? 2 : 1);
 // Die isolierte Produktbuchung reserviert den kompletten Modellkontext.
 // Echte Testausgaben begrenzt ausschließlich der separate Azure-Vermittler.
 const lokalesBuchLimit = azure ? Math.max(tageslimit, 0.25) : tageslimit;
@@ -76,7 +77,7 @@ const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
   node: process.version, mandatsprofile: 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
   region: terminkonfig.regions, fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: 300, originalReservierungen: 16,
-  googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: azure ? lokalesBuchLimit : 30,
+  googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: azure ? lokalesBuchLimit : betriebstag ? 60 : 30,
   ...(azure ? { externesTestlimitUsd: tageslimit } : {}),
   arbeitstage: szenarioTage, historischWartendZuBeginn: dreitage ? 1 : monat ? 685 : kapazitaetsprobe ? 754 : 0,
   transportMillisekunden: { google: 2000, modell: azure ? null : 2000, sonstige: 1000 },
@@ -129,13 +130,13 @@ function setzeVertrag(fixture) {
     HELMUT_QUELLEN_FENSTER_TAG: "8", HELMUT_QUELLEN_SEKUNDEN_TAG: "2400", HELMUT_ORIGINALABRUFE_TAG: "16",
     HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_ANBIETER_GOOGLE_MINUTE: "30",
     HELMUT_KLASSEN_GRENZEN: "on", HELMUT_JOB_DISPATCH_MODE: "off", HELMUT_TESTKOHORTE_QUELLEN: "aktiv",
-    ...(monat || azure ? { HELMUT_MAX_LLM_CALLS_PER_DAY: azure ? "300" : "100" } : {}),
+    ...(monat || azure || betriebstag ? { HELMUT_MAX_LLM_CALLS_PER_DAY: azure || betriebstag ? "300" : "100" } : {}),
     HELMUT_V3_STORE: "1", HELMUT_BRIEFING_FRISCHE: "on", HELMUT_VERSTEHEN_CAS: "on",
     ...(!kapazitaetsprobe ? { HELMUT_V3_MATCHING: "on" } : {}),
     HELMUT_BETRIEBSKOSTENVERTRAG_JSON: JSON.stringify({
       version: 1, profileId: fixture.mandat.id, startsAt: "2026-11-01T00:00:00.000Z",
       // Lokale Pruefung "ausgeschoepftes Kostenlimit": der ECHTE Kostenvertrag entscheidet mit kleinerer Tagesgrenze.
-      dailyLimitUsd: lokalesBuchLimit, totalLimitUsd: azure ? lokalesBuchLimit : 30, route
+      dailyLimitUsd: lokalesBuchLimit, totalLimitUsd: azure ? lokalesBuchLimit : betriebstag ? 60 : 30, route
     }),
     AZURE_OPENAI_ENDPOINT: fixture.AZURE, AZURE_OPENAI_KEY: randomUUID(), AZURE_OPENAI_DEPLOYMENT: route.model,
     DIP_API_KEY: randomUUID(), CRON_SECRET: randomUUID()
@@ -238,7 +239,7 @@ function kundenstand(stand, zeitMs, tag) {
   const kopf = stand.currentHelmutState;
   const radar = stand.currentRadarState?.anzeige || stand.currentRadarState;
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
-  const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString());
+  const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), null, Boolean(betriebstag));
   return {
     gelesenAm: new Date(zeitMs).toISOString(),
     paket: stand.paketStatus?.zustand ?? null, gebunden: stand.paketStatus?.quittungGebunden === true,
@@ -256,6 +257,7 @@ function kundenstand(stand, zeitMs, tag) {
         i.publishedAt === tag && i.beobachtungsBeleg?.art === "geplanter-ausschusstermin"
         && i.sourceUrl?.startsWith("https://www.bundestag.de/resource/blob/")
         && html.radar.includes(i.sourceUrl)) },
+    ...(betriebstag ? { buero: betriebstag.buero(stand, html.buero) } : {}),
     fehler: stand.paketStatus?.fehler || []
   };
 }
@@ -488,22 +490,25 @@ async function main(schreibeZwischenstand) {
     for (const tag of szenarioTage) {
       const beginn = performance.now(), start = await queue(db, tag), laeufe = [];
       const { frist, paketStart, redaktionsschluss } = tagesbetrieb.zeiten(Date.parse(`${tag}T00:00:00Z`));
-      const slots = workerTermine(tag);
-      assert.equal(slots.length, 93, "Produktive Quellenfenster je Testtag");
+      const slots = workerTermine(tag).filter(slot => !betriebstag || betriebstag.slots.includes(slot.zeit));
+      assert.equal(slots.length, betriebstag ? betriebstag.slots.length : 93, "Belegte Quellenfenster je Testtag");
       const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
-      const kundenabrufe = pilottag ? [[13, 5], [23, 59]].map(([stunde, minute]) => ({
-        zeit: berlinZeitpunkt(tag, stunde, minute).toISOString().slice(11, 16), kundenabruf: true
+      const kundenabrufe = pilottag ? (betriebstag ? [[13, 5], [17, 6]] : [[13, 5], [23, 59]]).map(([stunde, minute]) => ({
+        zeit: berlinZeitpunkt(tag, stunde, minute).toISOString().slice(11, 16), kundenabruf: true,
+        ...(betriebstag && stunde === 17 ? { genaueZeit: Date.parse(betriebstag.stichtag) } : {})
       })) : [];
       const kundenausgaben = [];
-      const ablauf = [...slots, ...ausgaben, ...kundenabrufe].sort((a, b) => a.zeit.localeCompare(b.zeit));
+      const tagesCrons = ausgaben.filter(slot => !betriebstag || betriebstag.cron(slot));
+      const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => a.zeit.localeCompare(b.zeit));
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
-      let artikelLueckeGesetzt = false;
+      let artikelLueckeGesetzt = false, gesperrteAnalyse = null;
+      const modellaufrufe = () => transport.zaehler.get(tag + "|modell") || 0;
       for (const slot of ablauf) {
         if (tag === pruefzeiten[1] && slot.zeit === "00:15" && slot.worker) continue;
         // Lokale Infrastruktur-Stoerungen (scripts/lokal-umgebung/stoerungen.js), nur auf ausdruecklichen Wunsch.
         const stoerungslauf = await stoerungen.vorSlot({ tag, slot, db, neustartWorker });
         const verzoegerung = tag === pruefzeiten[1] && slot.zeit === "05:30" && slot.worker ? 240 : 0;
-        const soll = sekunde(`${tag}T${slot.zeit}:00Z`) + verzoegerung;
+        const soll = slot.genaueZeit ? slot.genaueZeit / 1000 : sekunde(`${tag}T${slot.zeit}:00Z`) + verzoegerung;
         uhr.setze(soll * 1000);
         assert.equal(Number(await db.psql("select extract(epoch from now())::bigint")), soll, "Anwendungs- und SQL-Uhr weichen ab");
         if (slot.kundenabruf) {
@@ -562,6 +567,9 @@ async function main(schreibeZwischenstand) {
           schreibeZwischenstand();
           if (!pilottag && !kapazitaetsprobe && !monat && tag === szenarioTage.at(-1)) break;
         }
+        const analyse = betriebstag && slot.worker && slot.zeit === betriebstag.pruefslot
+          ? await betriebstag.seedGesperrteAnalyse(db, soll * 1000) : null;
+        const vorherAufrufe = analyse ? modellaufrufe() : 0;
         const slotStart = performance.now();
         const parallel = !pilottag && !pilotMorgen && tag === szenarioTage[0] && slot === slots[0];
         let resultate;
@@ -584,6 +592,7 @@ async function main(schreibeZwischenstand) {
           if (mac) zeiten.slots.push({ tag, slot: slot.zeit, worker: !!slot.worker,
             echtMs: Math.round(performance.now() - slotStart), virtuellMs: uhr.now() - soll * 1000 });
         }
+        if (analyse) gesperrteAnalyse = betriebstag.pruefeGesperrteAnalyse(db, analyse, modellaufrufe() - vorherAufrufe);
         const mitFenster = resultate.filter(r => r.arbeitsfenster);
         if (parallel) assert.equal(mitFenster.length, 1, "Keine eindeutige Arbeitsfensterreservierung bei Parallelstart");
         const r = mitFenster[0] || resultate[0];
@@ -601,7 +610,8 @@ async function main(schreibeZwischenstand) {
           ...(istMorgen ? { morgenversorgung: r.versorgung ?? null,
             morgenergebnisse: (r.results || []).map(({ reason, paketBeleg }) => ({ reason, paketBeleg })) } : {}) });
       }
-      if (pilottag || monat || kapazitaetsprobe || tag !== szenarioTage.at(-1)) uhr.setze(Date.parse(`${tag}T23:59:00Z`));
+      if (betriebstag) uhr.setze(Date.parse(betriebstag.stichtag));
+      else if (pilottag || monat || kapazitaetsprobe || tag !== szenarioTage.at(-1)) uhr.setze(Date.parse(`${tag}T23:59:00Z`));
       const tagesbericht = await messung(db, tag, start, laeufe, uhr, transport, profil, katalog, performance.now() - beginn);
       tagesbericht.morgenstand = morgenstand;
       tagesbericht.briefingFrist &&= morgenstand?.abrufbar === true;
@@ -682,6 +692,16 @@ async function main(schreibeZwischenstand) {
         continue;
       }
       tage.push(tagesbericht);
+      if (betriebstag) {
+        tagesbericht.gesperrteAnalyse = gesperrteAnalyse;
+        const quellenchecks = dreitage.pruefeTag(db, tagesbericht, null, {
+          slots: slots.length, cronTermine: tagesCrons.length, transport, altauftraege, tageslimit,
+          fassungskonflikte, frist, paketStart, dipOriginal: fixture.dipProbe(tag, true).original
+        });
+        betriebstag.abschluss({ tagesbericht, morgenstand, kundenausgaben, transport, note, slots, tagesCrons, quellenchecks });
+        schreibeZwischenstand();
+        continue;
+      }
       if (dreitage) {
         const checks = dreitage.pruefeTag(db, tagesbericht, tage.at(-2), {
           slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, fassungskonflikte, frist, paketStart,
@@ -929,7 +949,7 @@ if (require.main === module) {
     return bericht;
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
-    dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
+    betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
       : wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
     `Commit ${bericht.commit} · Lauf ${bericht.lauf}/${bericht.versuch} · Ergebnis **${bericht.ergebnis}**`, "",
     ...bericht.pruefungen.map(p => `- ${p.name} · ${p.status}${p.beleg ? " · " + p.beleg : ""}`), ""
