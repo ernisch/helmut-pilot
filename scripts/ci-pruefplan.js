@@ -5,7 +5,7 @@ const A = require("./bereichsauswahl.js");
 
 const FULL_FILES = [
   /^docs\/betrieb\/native-witness-abi\.inert\.sql$/i,
-  /(^|\/)\.github\/workflows\//i,
+  /(^|\/)\.github\/(?:workflows|actions)\//i,
   /(^|\/)scripts\/ci-pruefplan(?:-test)?\.js$/i,
   /(^|\/)scripts\/bereichsauswahl(?:-test)?\.js$/i,
   /(^|\/)scripts\/run-offline-tests\.js$/i,

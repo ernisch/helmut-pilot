@@ -119,6 +119,15 @@ check("CI Aenderung prueft die CI selbst voll", () => {
   assert.equal(p.browser, true);
 });
 
+check("Lokale GitHub-Aktion prueft die CI-Werkzeugkette", () => {
+  const p = P.plan([".github/actions/w15-existing-tools/action.yml"]);
+  assert.equal(p.mode, "full");
+  assert.equal(p.standard, true);
+  assert.equal(p.database, true);
+  assert.equal(p.syntax, true);
+  assert.equal(p.browser, false);
+});
+
 check("Alte Datenbank-Mengenläufe bleiben im Workflow erhalten und bei jedem Ereignis gesperrt", () => {
   const workflow = require("node:fs").readFileSync(require("node:path").join(__dirname, "../.github/workflows/ci.yml"), "utf8");
   const steps = workflow.split(/^      - name: /m).slice(1);
