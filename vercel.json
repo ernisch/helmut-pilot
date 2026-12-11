@@ -5,6 +5,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "codex/dip-amtliche-langtitel-20261211": false,
       "codex/taz-verlagslink-20261211": false,
       "codex/pilot-restursachen-20261211": false,
       "codex/buero-quellenbezug-20261210": false,

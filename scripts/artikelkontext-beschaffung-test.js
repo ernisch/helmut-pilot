@@ -315,6 +315,31 @@ test("Amtliche Drucksachen-PDF wird ueber den PDF-Weg als Beleg gewonnen", async
   assert.equal(u.network.length, 1);
 });
 
+test("Gebundenes DIP-PDF behält den Langtitel und mehr als 100 belegte Titelwörter", async () => {
+  const DIP = require("../lib/helmut/dip"), S = require("../lib/helmut/scheduler"), D = require("../lib/helmut/dedup");
+  const url = "https://dserver.bundestag.de/btd/21/073/2107376.pdf";
+  const woerter = Array.from({ length: 140 }, (_, i) => "feld" + String(i).padStart(3, "0")).join(" ");
+  const titel = (woerter + " Synthetische Unterrichtung ").padEnd(1800, "T");
+  const dip = D.toRawDocumentRow(S.dipDocToRawItem(DIP.normalizeDrucksache({
+    id: 990012, titel, datum: "2026-12-02", fundstelle: { pdf_url: url }
+  }), { primary: true }));
+  const inhalt = woerter + ". Die synthetische Begründung beschreibt bereits vorliegende Beratungsunterlagen.";
+  const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(inhalt) }) });
+  u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  const r = await run(u, dip);
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.beleg.artikelTitel, titel);
+  assert(r.beleg.gewinnung.titelTreffer > 100);
+  assert.throws(() => A.pruefeArtikelkontext([dip], { ...r.beleg, gewinnung: {
+    ...r.beleg.gewinnung, titelTreffer: r.beleg.gewinnung.titelTreffer + 1
+  } }), /gewinnung-ungueltig/u);
+  const ohneBindung = { ...dip, raw: {} };
+  const fremd = await run(u, ohneBindung);
+  assert.equal(fremd.ok, false);
+  assert.equal(fremd.reason, "quelle-nicht-gebunden");
+  assert.equal(u.network.length, 1);
+});
+
 test("Plenarprotokoll und Bundesrat-Drucksache werden ebenfalls ueber den PDF-Weg gewonnen", async () => {
   // 03.12.2026: /btp/ (Protokoll) und /brd/ (Bundesrat-Drucksache) sind amtliche PDFs
   // desselben Hosts und durchlaufen denselben begrenzten PDF-Weg wie /btd/.
