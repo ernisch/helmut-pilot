@@ -296,7 +296,10 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       eagerUnderstanding: async (docs) => { gelesen = docs;
         return { processed: 1, counts: { saved: 1 }, results: [{ status: "saved" }] }; } };
     const r = await P.HANDLER.document_understanding(job, deps, { auftragsDeadlineMs: now + 120000 });
-    A.equal(r.ok, true); A.deepEqual(gelesen, [gebunden(row)]); A.deepEqual(w.forbidden, []);
+    A.equal(r.ok, true);
+    A.deepEqual(gelesen, [gebunden(row, "main", altStand)]);
+    A.match(gelesen[0].helmutQuellenfassung.id, new RegExp("-" + altStand + "$"));
+    A.deepEqual(w.forbidden, []);
   });
   await test("Archiv mit neuem belegtem Auszug braucht seine eigene Lektüre auch ohne Originalabruf", async () => {
     const w = welt({ konflikte: 0, gute: 0, zeitlich: 1 });
