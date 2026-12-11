@@ -86,12 +86,29 @@ function bindeTeststand(f) {
     f.row.payload.vorherigerStand = { id: "nur-bei-versionswechsel-lesen" };
     const erwarteteIds = [f.row.id, receiptId, fehlerId];
     const oldFetch = globalThis.fetch, alteEnv = { ...process.env }, queries = [];
+    let revision = null, manipulierteStufe = false;
     Object.assign(process.env, { SUPABASE_URL: "https://example.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch", HELMUT_V3_STORE: "1" });
     globalThis.fetch = async (input, options) => {
       const u = new URL(input), n = u.searchParams;
       A.equal(u.origin, "https://example.invalid");
-      A.equal(u.pathname, "/rest/v1/briefings");
       A.equal(options.method || "GET", "GET");
+      if (u.pathname === "/rest/v1/rpc/helmut_appstart_paketstufe") {
+        A.equal(n.get("p_user_id"), profile.id);
+        A.equal(n.get("p_tag"), day);
+        if (revision === null) return new Response('{"code":"PGRST202"}', { status: 404 });
+        const kopf = zeilen.get(f.row.id);
+        const ganz = n.get("p_revision") !== revision;
+        queries.push(ganz ? "voll-pruefen" : "einzelstufe");
+        let paket = clone(kopf);
+        if (!ganz) {
+          A.equal(n.get("p_tiefe"), "2");
+          paket = paket.payload.vorherigerStand.payload.vorherigerStand;
+          delete paket.payload.vorherigerStand;
+          if (manipulierteStufe) paket.payload.briefing.items[0].title = "Manipuliert";
+        }
+        return new Response(JSON.stringify([{ revision, ganz, kopfzeit: kopf.generated_at, kopfhash: kopf.payload.inhaltHash, paket }]));
+      }
+      A.equal(u.pathname, "/rest/v1/briefings");
       A.equal(n.get("user_id"), "eq." + profile.id);
       const ids = n.get("id").startsWith("in.(") ? n.get("id").slice(4, -1).split(",") : [n.get("id").slice(3)];
       const select = n.get("select");
@@ -149,6 +166,32 @@ function bindeTeststand(f) {
       A.ok(frisch.briefing.gespeicherterNachweis, frisch.briefing.reason);
       A.equal(frisch.briefing.gespeicherterNachweis.inhaltHash, neu.payload.inhaltHash);
       A.notEqual(queries.at(-1), "*");
+
+      const kopf = clone(neu);
+      kopf.generated_at = kopf.payload.erzeugtAm = new Date(now.getTime() + 2000).toISOString();
+      kopf.payload.vorherigerStand = neu;
+      zeilen.set(kopf.id, kopf);
+      zeilen.set(receiptId, clone(originalReceipt));
+      const pruefzeit = new Date(now.getTime() + 3000);
+      revision = "db/zeilenrevision-1";
+      const kalt = await lies(pruefzeit);
+      A.equal(kalt.briefing.gespeicherterNachweis?.inhaltHash, originalRow.payload.inhaltHash);
+      A.equal(queries.at(-1), "voll-pruefen");
+      A.deepEqual(await lies(pruefzeit), kalt);
+      A.equal(queries.at(-1), "einzelstufe");
+      manipulierteStufe = true;
+      A.equal((await lies(pruefzeit)).briefing.available, false);
+      manipulierteStufe = false;
+      process.env.HELMUT_SOURCE_BLOCKLIST = "example.invalid";
+      A.equal((await lies(pruefzeit)).briefing.available, false);
+      A.equal(queries.at(-1), "voll-pruefen");
+      delete process.env.HELMUT_SOURCE_BLOCKLIST;
+      // Dieselbe Kopfzeit und derselbe Kopfhash reichen nach einer Zeilenmutation
+      // nicht aus. Auch ein beschädigter Zwischenstand sperrt die alte Ausgabe.
+      revision = "db/zeilenrevision-2";
+      kopf.payload.vorherigerStand.payload.briefing.items[0].title = "Beschädigte Zwischenfassung";
+      A.equal((await lies(pruefzeit)).briefing.reason, "tagespaket-quittung-nicht-bestaetigt");
+      A.equal(queries.at(-1), "voll-pruefen");
     } finally {
       globalThis.fetch = oldFetch;
       for (const key of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "HELMUT_V3_STORE", "HELMUT_SOURCE_BLOCKLIST"]) {
