@@ -1232,6 +1232,107 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     }
     A.deepEqual(w.forbidden, []);
   });
-  if (!only) A.equal(count, 31);
+  await test("Textlose Suchvariante derselben Direktadresse behält den belegten Nur-Titel-Auftrag", async () => {
+    for (const mitKatalogpfad of [true, false]) {
+      const w = welt({ konflikte: 0, gute: 0 });
+      const quelle = { id: mitKatalogpfad ? "process-gesetzentwurf-arbeit-soziales" : "synthetisch-news-themen-medien",
+        ...(mitKatalogpfad ? { retrievalPathId: "rp-process-gesetzentwurf-arbeit-soziales" } : {}),
+        type: mitKatalogpfad ? "ministry" : "media", crawlMethod: "rss", url: "https://news.google.com/rss/search?q=synthetisch" };
+      w.source.payload.quelle = quelle;
+      const ersterFund = { ...item(0), title: "Versorgung: Reform bleibt offen (Meinung) - Beispielverlag",
+        content: undefined, url: "https://www.beispielverlag.de/politik/reform-38668642.html",
+        originalUrl: "https://news.google.com/rss/articles/alter_Indexfund?oc=5", linkType: "direct",
+        sourceId: quelle.id, retrievalPathId: quelle.retrievalPathId, sourceType: quelle.type, sourceName: "Beispielverlag" };
+      const neuerFund = { ...ersterFund, title: "Bei der Reform der Versorgung ist wieder alles offen - Beispielverlag",
+        originalUrl: mitKatalogpfad ? "https://news.google.com/rss/articles/neuer_Indexfund?oc=5" : ersterFund.originalUrl };
+      const bestand = D.toRawDocumentRow(ersterFund), fund = D.toRawDocumentRow(neuerFund);
+      A.equal(bestand.id, fund.id);
+      A.notEqual(R.standHash(bestand), R.standHash(fund));
+      w.items = [neuerFund];
+      w.kanonisch.set(bestand.id, bestand);
+      w.archiv.set(key(bestand), bestand);
+      w.readerDeps.ladeAktuell = async ids => ids.map(id => {
+        const { raw, ...zeile } = w.kanonisch.get(id);
+        return { ...zeile, quellenabrufpfad: raw?.retrievalPathId };
+      });
+      const persistiere = w.deps.persistRohdokumente;
+      w.deps.persistRohdokumente = async inputs => {
+        const p = await persistiere(inputs);
+        return { ...p, quellenversionen: p.quellenversionen.filter(v => v.stand === p.quellenstaende[v.id]) };
+      };
+      const job = P.einzelArtikelAuftrag({ id: bestand.id, stand: R.standHash(bestand) });
+      const geparkt = { id: "22222222-2222-4222-8222-222222222222", job_type: "document_understanding",
+        tenant_id: null, status: "wartend", idempotency_key: job.idempotencyKey, payload: job.payload,
+        last_error: "zurueckgestellt: titel-only: artikeltext-fehlt" };
+      const antwort = async endpoint => {
+        const query = new URL(endpoint, "https://local.invalid").searchParams;
+        return query.get("idempotency_key") === "eq." + job.idempotencyKey
+          && query.get("status") === "in.(wartend,laeuft)" ? [geparkt] : [];
+      };
+      w.deps.request = antwort;
+      const Q = require("../lib/helmut/quellen-faelligkeit");
+      const abruf = { ...w.source, id: "33333333-3333-4333-8333-333333333333", tenantId: null,
+        firstDueAt: new Date(now - 60000).toISOString() };
+      let quittung;
+      const speicher = Q.speicher({ storeId: "fixture", now: () => now, request: async (_endpoint, options) => {
+        A.equal(options?.method, "POST");
+        A.equal(quittung, undefined);
+        const zeile = JSON.parse(options.body);
+        quittung = zeile.data;
+        return [zeile];
+      } });
+      const r = await P.HANDLER.source_fetch(abruf, { ...w.deps, quellenbelegSpeicher: () => speicher },
+        { auftragsDeadlineMs: now + 120000 });
+      A.equal(r.abrufErgebnis.art, "rohfassungen", mitKatalogpfad ? "Registrierter Suchweg" : "Dynamische Themensuche");
+      A(Q.belegGueltig(quittung, abruf));
+      const { faelligkeiten } = require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich").abgleichen({
+        catalog: { retrievalPaths: [], packages: [], packagePaths: [] }, profiles: [], manifest: null,
+        jobs: [{ id: abruf.id, idempotency_key: "synthetischer-abruf", tenant_id: null, status: "erledigt",
+          priority: 90, first_due_at: abruf.firstDueAt, finished_at: new Date(now).toISOString(), payload: abruf.payload }],
+        belege: new Map([[abruf.id, quittung]]), analyseJobs: [], ausgaben: new Map(), jetztMs: now, env });
+      A.equal(faelligkeiten[0].abruf, "rohfassungen");
+      A.equal(faelligkeiten[0].produkt, "ausstehend");
+      A.equal(faelligkeiten[0].grund, "zuordnung_nicht_belegt");
+      A.equal(r.kanonischHaengend, 1);
+      A.deepEqual(r.abrufErgebnis.analyse, [], "Kein Analysebeleg für den abweichenden Suchtitel");
+      A.deepEqual(w.calls, [], "Kein Diagnose- oder weiterer Analyseauftrag");
+      A.deepEqual(w.kanonisch.get(bestand.id), bestand);
+      A.deepEqual(w.archiv.get(key(fund)), fund, "Die Titelvariante bleibt unverändert im Archiv");
+      await A.rejects(w.native([fund.id], { [fund.id]: R.standHash(fund) }), error => {
+        const konflikt = S.leseRohdokumentKonfliktBeleg(error);
+        return error.message === "quellenstand-metadatenabweichung" && konflikt?.inhaltlichAbweichend === true
+          && konflikt.aussDublette === false && konflikt.kanonischerSuchstand === R.standHash(bestand);
+      }, "Die Archivvariante bleibt für das Lesen einer Artikelfassung gesperrt");
+
+      for (const diff of [{ published_at: "2026-11-13T10:01:00Z" }, { source_name: "Fremder Verlag" },
+        { url: "https://www.beispielverlag.de/politik/andere-meldung.html" }, { link_type: "google_proxy" },
+        { summary: "Ein eigenständiger Originalauszug darf weder verworfen noch einem älteren Titel zugeordnet werden." },
+        { raw: { ...bestand.raw, originalUrl: "https://news.google.com.evil.invalid/rss/articles/alter_Indexfund" } },
+        { raw: { ...bestand.raw, retrievalPathId: "rp-fremd" } },
+        ...(!mitKatalogpfad ? [{ raw: { ...bestand.raw, originalUrl: "https://news.google.com/rss/articles/anderer_Indexfund?oc=5" } }] : [])]) {
+        w.kanonisch.set(bestand.id, { ...bestand, ...diff });
+        await A.rejects(w.native([fund.id], { [fund.id]: R.standHash(fund) }), error =>
+          error.message === "quellenstand-metadatenabweichung"
+            && S.leseRohdokumentKonfliktBeleg(error)?.kanonischerSuchstand === null);
+      }
+      w.kanonisch.set(bestand.id, bestand);
+      for (const status of [null, { ...geparkt, status: "laeuft" },
+        { ...geparkt, last_error: "zurueckgestellt: titel-only: inhalt-video" },
+        { ...geparkt, payload: { ...geparkt.payload, quellenstaende: { [bestand.id]: R.standHash(fund) } } }]) {
+        w.deps.request = async endpoint => (await antwort(endpoint)).length && status ? [status] : [];
+        w.calls.length = 0;
+        const konflikt = await w.run();
+        A.equal(konflikt.abrufErgebnis.art, "teilweise");
+        A.deepEqual(konflikt.abrufErgebnis.analyse, []);
+        A.equal(w.calls.length, 1);
+        A.equal(w.calls[0].payload.artikelFehler, "quellenstand-nicht-bestaetigt");
+      }
+      w.deps.request = antwort;
+      w.source.payload.quelle = { ...quelle, url: "https://www.beispielverlag.de/rss" };
+      A.equal((await w.run()).abrufErgebnis.art, "teilweise", "Ein fremder Abrufweg darf keinen Titelauftrag übernehmen");
+      A.deepEqual(w.forbidden, []);
+    }
+  });
+  if (!only) A.equal(count, 32);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
