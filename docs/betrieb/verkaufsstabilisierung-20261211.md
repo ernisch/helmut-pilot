@@ -17,6 +17,20 @@ Die Priorisierung amtlicher Morgenquellen und die Wiederaufnahme fehlender Arbei
 
 Der HIB-Ersatzbeleg bindet einen einzelnen identischen amtlichen Artikel an seine geprüfte kanonische Analyse. Die übrigen Teile desselben Feeds bleiben gesondert prüfpflichtig. DIP, Plenartagesordnung und Sitzungskalender belegen verschiedene Gegenstände. Für die drei offenen Pflichtwege fehlt ein nachweislich gleichwertiger Ersatz für den vollständigen fälligen Bereich. Deshalb bleiben die offenen Pflichtbelege im Freigabepfad wirksam. [Originalbindung](quellenkorrektur-ausschuss-dubletten-20261204.md) · [Amtlicher Faktenbetrieb](bundestag-faktenbetrieb-20261118.md)
 
+## Lokale Abnahme
+
+Der geschützte Lauf auf `74a0c0b9` bestand 61 von 61 Prüfungen. PostgreSQL und PostgREST teilten einen fortlaufenden isolierten Bestand. Zwölf simulierte Modellaufrufe und Fixture-Quellen erzeugten keine externen Abrufe oder Modellkosten. Der Baseline-Lauf auf `4b84ef20` belegte zusätzlich eine veraltete Testannahme zur synthetischen DIP-Terminnachladung. Das Fixture hatte eine amtliche Drucksache referenziert, für die keine synthetische Antwort existierte.
+
+| Virtueller Tag | Kundenstand |
+| --- | --- |
+| 14.12. | Vollständig seit 07:10 Uhr, 41 von 41 Pflichtabrufen bestätigt. |
+| 15.12. | Quittierte Teilfassung um 07:30 Uhr mit 40 von 41 Pflichtabrufen, belegter Tagespriorität und sichtbarem terminalem Artikelfehler. Die unbestätigten DIP-Dokumente blieben ausgeschlossen. |
+| 16.12. | DIP lief regulär wieder. Um 07:30 Uhr fehlte der Plenarbeleg. Ab 07:30:07 Uhr war das vollständige Paket automatisch gespeichert und quittiert. Mittags und abends lieferte der Kundenstart dieselbe Fassung. |
+
+Chromium bestand auf Desktop und Mobil 29 Prüfungen für das quittierte Tagespaket, 17 für JSONB-Auslieferung und geprüfte Ruhelage sowie 7 für die Kundenansichten einschließlich Büro-Leerzustand. Die alte Lageprobe hatte die erste sortierte Karte mit dem ersten Absatz gleichgesetzt. Sie prüft nun den zugehörigen Vorgang und Originalverweis. Ergänzend bestanden 18 Versorgungsprüfungen, 39 Paketprüfungen, 32 Artikel-Versionsprüfungen, 83 Büro-Fachprüfungen und 12 kombinierte Störfälle.
+
+Rohbericht `.helmut-lokal/berichte/2026-12-11T19-59-18-567Z-pilot-dreitage/bericht.json`, SHA-256 `ffdaca800e77967cbce28b2dfb3c11d741f954ade1c78060556165fde32a4fa0`. Die Simulation prüft eine echte Pflichtlücke, verspätete Lieferung, automatische Erholung und den Ausfall eines Zusatzabrufs. Die vollständige fachliche Substitution eines der drei offenen Produktionswege bleibt ein offenes Abnahmekriterium.
+
 ## Produktion, rein lesend
 
-Vercel meldete `94343e5a` als produktiv `READY`. Der Build des reinen Dokumentationsmerges `4b84ef20` wurde übersprungen. Die relationale Workerquittung des regulären 20:45-Uhr-Laufs auf `94343e5a` meldete zwei verarbeitete Aufträge und keinen Workerfehler. Die separate Quellenabdeckung blieb `partial`. Die Kundenpaketzeile von 19:45:56 Uhr mit Nachlaufquittung von 19:46:05 Uhr blieb bei 38 von 41 bestätigten Pflichtabrufen und 74 von 77 insgesamt. Der direkte dokumentierte Hetzner-SSH-Zugang verweigerte die Anmeldung. Die Laufdaten und Paketwerte wurden über rein lesende Supabase-Abfragen bestätigt. [Vercel](https://vercel.com/nohut/helmut-pilot/5CafUPaimqL4inhn7NTP284G6kne) · [Vorheriger Kundenlesebeleg](wiedervorlage-paketnachzug-20261205.md)
+Vercel meldete `94343e5a` als produktiv `READY`. Der Build des reinen Dokumentationsmerges `4b84ef20` wurde übersprungen. Die relationale Workerquittung des regulären 20:45-Uhr-Laufs auf `94343e5a` meldete zwei verarbeitete Aufträge und keinen Workerfehler. Die separate Quellenabdeckung blieb `partial`. Die Kundenpaketzeile von 19:45:56 Uhr mit Nachlaufquittung von 19:46:05 Uhr blieb bei 38 von 41 bestätigten Pflichtabrufen und 74 von 77 insgesamt. Der geschützte Produktionsleser bestätigte die gebundene Teilfassung, zwei Lageabsätze und keinen belegten Tagesanlass. Der direkte Hetzner-SSH-Zugang verweigerte die Anmeldung. Laufdaten und Paketwerte wurden über rein lesende Supabase-Abfragen bestätigt. [Vercel](https://vercel.com/nohut/helmut-pilot/5CafUPaimqL4inhn7NTP284G6kne) · [Build-Skip](https://vercel.com/nohut/helmut-pilot/4aNNiDWr3UAnwziC4ZhQbAhS8TXk)
