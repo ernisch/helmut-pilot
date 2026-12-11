@@ -84,9 +84,11 @@ test("Unvollstaendiges Paket wird per CAS aufgewertet — Lageansicht nie null",
       buildBriefing: async (profil, id, opts) => ({ available: true, items: [{}], opts }),
       // Fehlende Lageansicht -> null; der Nachzug muss daraus `undefined` machen.
       buildLage: async () => null,
+      storage: { getRenderedBriefingV3: async () => null },
+      schreibeQuittung: async () => ({ verifiziert: true }),
       speicherePaket: async (args) => {
         aufrufe.push(args);
-        return { beleg: { vollstaendig: true } };
+        return { zeile: { payload: { briefing: args.briefing } }, ausgabeBeleg: { version: 2 }, beleg: { vollstaendig: true } };
       }
     });
     assert.equal(aufrufe.length, 1);
@@ -119,7 +121,12 @@ test("Ungebundenes Shell ersetzt keine gebundene Bestandsansicht — Lagetext bl
       buildBriefing: async () => ({ available: true, items: [{}] }),
       buildLage: async () => ({ available: true, fromCache: true, pendingNarrative: false,
         paragraphs: [], vorgaenge: [] }),
-      speicherePaket: async (args) => { aufrufe.push(args); return { beleg: { vollstaendig: true } }; }
+      storage: { getRenderedBriefingV3: async () => null },
+      schreibeQuittung: async () => ({ verifiziert: true }),
+      speicherePaket: async (args) => {
+        aufrufe.push(args);
+        return { zeile: { payload: { briefing: args.briefing } }, ausgabeBeleg: { version: 2 }, beleg: { vollstaendig: true } };
+      }
     });
     assert.equal(aufrufe.length, 1);
     assert.equal(aufrufe[0].lageAnsicht, ansicht,

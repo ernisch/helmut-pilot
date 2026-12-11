@@ -3926,8 +3926,10 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
     ? briefingLanguage.normalizeBriefingType(opts.slot)
     : briefingLanguage.deriveBriefingTypeFromDate(now, "Europe/Berlin");
   const frischeFenster = (opts && opts.frischeFenster) || null;
+  const nachlieferungen = opts.nachlieferungen === true;
+  const eingangBis = nachlieferungen ? now.getTime() : opts.quellenBis;
   const versorgung = opts.versorgung || await require("./lib/helmut/quellen-versorgungsstand").lese({
-    mandat: userId, jetztMs: now.getTime(), quellenBis: opts.quellenBis ?? null });
+    mandat: userId, jetztMs: now.getTime(), quellenBis: opts.quellenBis ?? null, nachlieferungen });
   const empty = (reason) => ausgabe(briefingContract.toBriefingContractV3({ profile, decisions: [], kosById: {}, sourcesByVorgang: {}, reason, briefingType, frischeFenster, versorgung, now }));
 
   // REVIEW-FIXTURE (nur PR-/Preview-/Lokal-Abnahme): streng hinter HELMUT_REVIEW_FIXTURE
@@ -3977,7 +3979,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
     let mentionSources = geladeneQuellen || (korrekturDaten ? korrekturDaten.sourcesByVorgang
       : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(kandidaten, opts) : {});
     if (!korrekturDaten && !geladeneQuellen) await loadMentionSourcesInto(profile, kandidaten, mentionSources);
-    mentionSources = quellenTagesbetrieb.quellenstandBis(mentionSources, opts.quellenBis);
+    mentionSources = quellenTagesbetrieb.quellenstandBis(mentionSources, opts.quellenBis, eingangBis);
     return ausgabe(briefingContract.toBriefingContractV3({
       profile, decisions: [], kosById: {}, sourcesByVorgang: mentionSources, reason, briefingType,
       knowledgeObjects: kandidaten.filter(ko => require("./lib/helmut/briefing-quellenqualitaet").quellengebunden(ko, mentionSources[ko.vorgang_id] || []))
@@ -4040,7 +4042,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // für die wenigen Erwähnungs-KOs ohne geladene Quelle diese gezielt nachladen
   // (deterministisch, 0 KI, hart gedeckelt). Nur ADDITIV — keine Decision entsteht.
   if (!korrekturDaten) await loadMentionSourcesInto(profile, understood, sourcesByVorgang);
-  sourcesByVorgang = quellenTagesbetrieb.quellenstandBis(sourcesByVorgang, opts.quellenBis);
+  sourcesByVorgang = quellenTagesbetrieb.quellenstandBis(sourcesByVorgang, opts.quellenBis, eingangBis);
   // Ein heutiges KO.updated_at kann eine reine Metadatenkorrektur sein.
   // Erst mit den bereits geladenen Quellen die zusaetzlichen Kandidaten
   // binden; regulaere Top-50 und heutige Erstaufnahmen bleiben erhalten.

@@ -66,6 +66,21 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     d.offeneVorbedingungen = async ({ fenster }) => fenster ? { verfuegbar: true, offen: 0, fehlgeschlagen: 0 } : { verfuegbar: false };
     A.deepEqual(await lese(d), signal("unbekannt"));
   });
+  await test("Spät gelesener Originalinhalt ändert den Publikationsschnitt nicht", async () => {
+    const { quellenstandBis } = require("../lib/helmut/quellen-tagesbetrieb");
+    const schnitt = Date.parse("2026-12-11T05:45:00Z"), eingang = Date.parse("2026-12-11T07:30:00Z");
+    const spaeter = { id: "rd-amtlich", retrieved_at: new Date(eingang).toISOString(), published_at: new Date(schnitt - 1000).toISOString() };
+    const docs = { vorgang: [spaeter, { ...spaeter, id: "rd-neu", published_at: new Date(schnitt + 1000).toISOString() },
+      { ...spaeter, id: "rd-ohne-zeit", published_at: null }, { ...spaeter, id: "rd-nicht-gelesen", retrieved_at: new Date(eingang + 1000).toISOString() }] };
+    A.deepEqual(quellenstandBis(docs, schnitt), { vorgang: [] });
+    A.deepEqual(quellenstandBis(docs, schnitt, eingang), { vorgang: [spaeter] });
+    const vortag = { ...spaeter, id: "rd-dip-vortag", published_at: "2026-12-10" };
+    const datum = { ...spaeter, id: "rd-dip-nur-datum", published_at: "2026-12-11" };
+    const mitternacht = { ...datum, id: "rd-dip-aus-postgres", published_at: "2026-12-11T00:00:00+00:00" };
+    const morgensGelesen = { ...datum, id: "rd-dip-schon-vorhanden", retrieved_at: new Date(schnitt - 1000).toISOString() };
+    A.deepEqual(quellenstandBis({ vorgang: [vortag, datum, mitternacht, morgensGelesen] }, schnitt, eingang),
+      { vorgang: [vortag, morgensGelesen] });
+  });
   await test("Morgenprüfung bindet fällige Abrufe und die konkret quittierten Pflichtanalysen", async () => {
     const F = require("../lib/helmut/quellen-faelligkeit");
     const { hash } = require("../lib/helmut/briefing-speicher");
@@ -135,6 +150,13 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     queue = [{ ...row, tenant_id: "anderes-mandat" }]; await pruefe("unbekannt");
     queue = [row]; belege = []; await pruefe("offen");
     belege = quittieren(iso(schnitt + 1)); await pruefe("offen");
+    const nachzug = () => V.lese({ mandat: profile.id, jetztMs: morgen.getTime(), env: { ...env, HELMUT_SCALABLE_PIPELINE: "on" },
+      deps, quellenBis: schnitt, nachlieferungen: true });
+    const geliefert = await nachzug();
+    A.equal(geliefert.zustand, "kein-bekannter-rueckstand", "Fällige Quellen müssen mit späterer belastbarer Quittung nachgezogen werden können");
+    A.deepEqual(geliefert.pflichtAbrufabdeckung, { geplant: 1, geliefert: 1, bestaetigt: 1 });
+    belege = quittieren(iso(schnitt), { art: "teilweise", rohIds: [rohId], analyse: [] });
+    A.equal((await nachzug()).zustand, "offen", "Eine dokumentierte Teilquelle darf der Nachzug nicht für vollständig erklären");
     belege = quittieren(iso(schnitt), { art: "teilweise", rohIds: [], analyse: [] }); await pruefe("offen");
     // NEU (01.12.2026): eine Quelle mit geliefertem Inhalt und einzelnen
     // Artikel-Fehlern ist geliefert, aber nicht vollstaendig bestaetigt.

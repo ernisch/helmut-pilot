@@ -19,7 +19,8 @@ const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
-const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag) && require("./fixtures/pilot-dreitage");
+const paketerholung = process.argv[2] === "pilot-paketerholung" && require("./fixtures/pilot-paketerholung");
+const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketerholung) && require("./fixtures/pilot-dreitage");
 const PILOT_PFLICHTWEGE = 41;
 const pilotfolge = process.argv[2] === "pilottage" || Boolean(dreitage);
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
@@ -71,7 +72,7 @@ function setzeTerminaleArtikelLuecke(db) {
     where id = ${literal(id)} and data->>'belegHash' = ${literal(belegHash)} and exists (select 1 from fehler) returning id`);
   assert.equal(geaendert, id, "Terminaler Pflichtartikel muss an den ursprünglichen Beleg gebunden sein");
 }
-const stoertag = monat ? monatsbestand.stoertage : wiederanlauf ? szenarioTage[1] : null;
+const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[0] : wiederanlauf ? szenarioTage[1] : null;
 const optionalerStoertag = monat ? "2026-11-26" : null;
 const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
@@ -235,11 +236,12 @@ ${teile.map(([titel, darstellung]) => `<section><h2>${titel}</h2>${darstellung}<
   { flag: "wx", mode: 0o600 });
 }
 
-function kundenstand(stand, zeitMs, tag) {
+function kundenstand(stand, zeitMs, tag, profil) {
   const kopf = stand.currentHelmutState;
   const radar = stand.currentRadarState?.anzeige || stand.currentRadarState;
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
-  const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), null, Boolean(betriebstag));
+  const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), profil || null, Boolean(betriebstag || paketerholung));
+  if (paketerholung && profil) paketerholung.sichereAnsichten(html, zeitMs);
   return {
     gelesenAm: new Date(zeitMs).toISOString(),
     paket: stand.paketStatus?.zustand ?? null, gebunden: stand.paketStatus?.quittungGebunden === true,
@@ -248,7 +250,12 @@ function kundenstand(stand, zeitMs, tag) {
     paketHash: stand.gespeicherterNachweis?.inhaltHash ?? null,
     briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
       hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing,
-      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") },
+      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") || (paketerholung && html.briefing.includes("Teilfassung erstellt")),
+      ...(paketerholung ? { prioritaeten: kopf?.primaryItem ? 1 + (kopf.items?.length || 0) : 0,
+        art: kopf?.tagesAnlass?.art ?? null, original: kopf?.primaryItem?.sourceUrl ?? null,
+        belegSichtbar: Boolean(kopf?.primaryItem?.sourceUrl && html.briefing.includes(kopf.primaryItem.sourceUrl)),
+        mandatsbezugSichtbar: html.briefing.includes("betrifft Ihren Hauptausschuss Arbeit und Soziales"),
+        abrufe: kopf?.versorgung?.pflichtAbrufabdeckung ?? null } : {}) },
     lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
       sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url) },
     radar: { vorhanden: Boolean(radar), status: radar?.status ?? null,
@@ -257,7 +264,7 @@ function kundenstand(stand, zeitMs, tag) {
         i.publishedAt === tag && i.beobachtungsBeleg?.art === "geplanter-ausschusstermin"
         && i.sourceUrl?.startsWith("https://www.bundestag.de/resource/blob/")
         && html.radar.includes(i.sourceUrl)) },
-    ...(betriebstag ? { buero: betriebstag.buero(stand, html.buero) } : {}),
+    ...((betriebstag || paketerholung) ? { buero: (betriebstag || require("./fixtures/pilot-betriebstag")).buero(stand, html.buero) } : {}),
     fehler: stand.paketStatus?.fehler || []
   };
 }
@@ -493,7 +500,7 @@ async function main(schreibeZwischenstand) {
       const slots = workerTermine(tag).filter(slot => !betriebstag || betriebstag.slots.includes(slot.zeit));
       assert.equal(slots.length, betriebstag ? betriebstag.slots.length : 93, "Belegte Quellenfenster je Testtag");
       const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
-      const kundenabrufe = pilottag ? (betriebstag ? [[13, 5], [17, 6]] : [[13, 5], [23, 59]]).map(([stunde, minute]) => ({
+      const kundenabrufe = pilottag ? (betriebstag ? [[13, 5], [17, 6]] : paketerholung ? [[13, 5], [18, 5], [23, 59]] : [[13, 5], [23, 59]]).map(([stunde, minute]) => ({
         zeit: berlinZeitpunkt(tag, stunde, minute).toISOString().slice(11, 16), kundenabruf: true,
         ...(betriebstag && stunde === 17 ? { genaueZeit: Date.parse(betriebstag.stichtag) } : {})
       })) : [];
@@ -513,7 +520,7 @@ async function main(schreibeZwischenstand) {
         assert.equal(Number(await db.psql("select extract(epoch from now())::bigint")), soll, "Anwendungs- und SQL-Uhr weichen ab");
         if (slot.kundenabruf) {
           const ausgabe = kundenstand(await leseKundenausgabe(app, profil), soll * 1000, tag);
-          if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag);
+          if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag, paketerholung ? profil : null);
           kundenausgaben.push(ausgabe);
           continue;
         }
@@ -529,7 +536,7 @@ async function main(schreibeZwischenstand) {
           if (azure) sichereAzureKundenausgabe(stand, profil, soll * 1000, tag);
           if (pilottag || pilotMorgen) {
             const ausgabe = kundenstand(stand, soll * 1000, tag);
-            if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag);
+            if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag, paketerholung ? profil : null);
             kundenausgaben.push(ausgabe);
           }
           const kopf = stand.currentHelmutState;
@@ -699,6 +706,17 @@ async function main(schreibeZwischenstand) {
           fassungskonflikte, frist, paketStart, dipOriginal: fixture.dipProbe(tag, true).original
         });
         betriebstag.abschluss({ tagesbericht, morgenstand, kundenausgaben, transport, note, slots, tagesCrons, quellenchecks });
+        schreibeZwischenstand();
+        continue;
+      }
+      if (paketerholung) {
+        tagesbericht.eingangsfehler = JSON.parse(db.psql(`select coalesce(json_agg(to_jsonb(d)), '[]') from (
+          select payload->>'artikelFehler' as code, payload->'dipFehlerdiagnose' as diagnose, status
+          from public.helmut_jobs where job_type='document_understanding' and freshness_window like '${tag}%'
+          and payload ? 'artikelFehler') d`));
+        const belege = paketerholung.pruefeTag(tagesbericht, tag === szenarioTage[0], fixture.dipProbe(tag, true).original);
+        for (const [name, ok] of Object.entries(belege)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
+        if (Object.values(belege).some(ok => !ok)) process.exitCode = 1;
         schreibeZwischenstand();
         continue;
       }
@@ -949,7 +967,7 @@ if (require.main === module) {
     return bericht;
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
-    betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
+    paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
       : wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
     `Commit ${bericht.commit} · Lauf ${bericht.lauf}/${bericht.versuch} · Ergebnis **${bericht.ergebnis}**`, "",
     ...bericht.pruefungen.map(p => `- ${p.name} · ${p.status}${p.beleg ? " · " + p.beleg : ""}`), ""

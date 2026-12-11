@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**11.12. `f9148ac2` (#1626).** Nachlauf bis 17:06:47 Uhr. Session-CAS und Analyse-Sperrgrund lokal korrigiert. Übergabe und DIP-Livebeleg offen. SQL-Journal #1622 `20261211121944`. [Kriterien](betrieb/quellenbelege-kundenuebergabe-20261211.md)
+**11.12. Paketnachzug.** Kundenansicht blieb auf 07:10 Uhr. Korrektur lokal 26/26, Folgemorgen 07:10 vollständig. Drei Live-Teilbelege und Ausrollung offen. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md#nachtrag-11122026--lieferung-und-kundenansicht)
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
 **10.12. Redaktion [#1616](https://github.com/ernisch/helmut-pilot/pull/1616).** Azure 8/8, zwei geprüfte Absätze, 3 Aufrufe/0,018481 USD. `bcc249b1` auf [Vercel READY](https://vercel.com/nohut/helmut-pilot/dpl_Ax5SqEYBZgPDQoVf7Xw1sNhwJjr9). Hetzner 22:30 `success` (`cron-crawl-20261210213001-beejh`, 3 verarbeitet, 3 vertagt, 0 Fehler). Kundenabnahme 11.12. regulär. 11.12. Büro #1619 lokal, Alttexte ohne Nachweis gesperrt.

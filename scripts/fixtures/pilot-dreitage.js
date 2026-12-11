@@ -8,7 +8,8 @@ const { abrufwege } = require("../../lib/helmut/source-demand");
 const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
 
 const betriebstag = process.argv[2] === "pilot-betriebstag";
-const tage = Object.freeze(betriebstag ? ["2026-12-11"] : ["2026-12-14", "2026-12-15", "2026-12-16"]);
+const paketerholung = process.argv[2] === "pilot-paketerholung";
+const tage = Object.freeze(betriebstag ? ["2026-12-11"] : paketerholung ? ["2026-12-11", "2026-12-12"] : ["2026-12-14", "2026-12-15", "2026-12-16"]);
 const artBudget = Object.freeze({ googleMinute: 30, originaleTag: 16 });
 const mandatsarten = ["ausschuss-themen", "fraktion-partei", "ministerien", "person-aktuell", "person-archiv",
   "regierung-vorhaben", "region", "themen-medien"].sort();
@@ -19,7 +20,7 @@ const wiwo = Object.freeze({
   originalZeit: tage[0] + "T00:15:05Z",
   fundZeit: tage[0] + "T00:20:47Z"
 });
-const dipUnbelegt = Object.freeze({ tag: tage[betriebstag ? 0 : 1], ids: Object.freeze(["990181", "990182", "990183"]) });
+const dipUnbelegt = Object.freeze({ tag: paketerholung ? null : tage[betriebstag ? 0 : 1], ids: Object.freeze(["990181", "990182", "990183"]) });
 
 function vorbereiten(basis) {
   const mandat = { ...basis.mandat, relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
