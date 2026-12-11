@@ -24,7 +24,7 @@ runs:
         echo "bc17c508ffeed0ec622934f9b7fa72f8e78da65350e63c3eceb56fa688aa5e12  $RUNNER_TEMP/w15-mock-image/node" | sha256sum -c -
         echo "870a77f49508479bc87c5504b6b0c3715c7220926932d916b0d73952b297c617  $RUNNER_TEMP/w15-mock-image/postgrest" | sha256sum -c -
         if [[ "$NATIVE_VECTOR_DIAGNOSTIC" = 'true' ]]; then
-          curl -fsSL --max-time 90 -o "$RUNNER_TEMP/w15-mock-image/pgvector.deb" https://apt.postgresql.org/pub/repos/apt/pool/main/p/pgvector/postgresql-17-pgvector_0.8.7-1.pgdg12+1_amd64.deb
+          curl -fsSL --max-time 90 -o "$RUNNER_TEMP/w15-mock-image/pgvector.deb" https://apt-archive.postgresql.org/pub/repos/apt/pool/main/p/pgvector/postgresql-17-pgvector_0.8.7-1.pgdg12+1_amd64.deb
           echo "acb5569b6a5bb71d5968205a4da15911ff3b2a15a57a2a9d765560882f53e3ea  $RUNNER_TEMP/w15-mock-image/pgvector.deb" | sha256sum -c -
           cp scripts/fixtures/resource-diagnostic-pgvector.Dockerfile "$RUNNER_TEMP/w15-mock-image/Dockerfile"
         elif [[ "$NATIVE_VECTOR_DIAGNOSTIC" = 'false' ]]; then
