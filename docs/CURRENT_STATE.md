@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**11.12. Stabilisierung.** Dreitagesabnahme lokal 61/61 auf `74a0c0b9`. Kundenansicht zeigt Pflichtabrufe und belegte Analysefehler. Für Bundesregierung, HIB Landwirtschaft und DIP fehlt gleichwertige Abdeckung. Übergabe und Betriebsziel 99 % bis 07:30 Berlin offen. [Abnahmebeleg](betrieb/verkaufsstabilisierung-20261211.md)
+**11.12. Stabilisierung [#1631](https://github.com/ernisch/helmut-pilot/pull/1631).** Lokal 64/64 auf `f6c36cda`. Bei Ausfall der Ausschuss-Einstiegsseite zählt die nachweislich identische amtliche Liste mit geprüften Originalen. Ersatz für Bundesregierung, HIB Landwirtschaft und DIP sowie 99 % bis 07:30 Berlin offen. [Beleg](betrieb/verkaufsstabilisierung-20261211.md)
 **11.12. Paketnachzug (#1628).** Auf `94343e5a` [Vercel READY](https://vercel.com/nohut/helmut-pilot/5CafUPaimqL4inhn7NTP284G6kne). Regulärer Nachzug 19:46 Berlin, 77 geliefert, 74 bestätigt, Pflicht 38/41. Quittierte Teilfassung ohne belegten Tagesanlass. [Fachbeleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
