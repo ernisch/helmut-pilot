@@ -86,14 +86,11 @@ function quellenlauf({ adminAuftrag = null, bindung = null } = {}) {
       // der gemeinsame Leser zieht seine Schreibreserve von dieser Restzeit ab.
       { runId, cronName: "crawl", deadlineAt: startMs + ABSCHLUSSFRIST_MS, maxReadMs: ABSCHLUSSFRIST_MS }
     );
-    // AUTOMATISCHER PAKETNACHZUG (05.12.2026): nur nach tatsaechlich erledigter Arbeit
-    // (also nach einer erfolgreichen Nachlieferung), nie als paralleles System und ohne
-    // Push/Frischequittung. Reiner Lese-Build + bedingter CAS-Speicher; keine KI. Bleibt
-    // die Slotzeit zu knapp, wird ehrlich uebersprungen (naechstes arbeitsreiches Fenster).
+    // Auch ein ruhiges Folgefenster kann einen unterbrochenen Nachzug abschliessen.
+    // Der bestehende CAS-Pfad bindet die Fassung ohne Push und ohne Modellaufruf.
     try {
       const restMs = Math.max(0, startMs + 295000 - Date.now());
-      const erledigt = Number(ergebnis?.verarbeitung?.erledigt) || 0;
-      if (erledigt > 0 && restMs > 15000) {
+      if (restMs > 15000) {
         const zeiten = tagesbetrieb.zeiten(Date.now());
         ergebnis.paketNachzug = await paketNachzug.nachziehen({
           jetztMs: Date.now(), deadlineMs: Math.min(45000, restMs - 5000),
@@ -103,7 +100,7 @@ function quellenlauf({ adminAuftrag = null, bindung = null } = {}) {
         });
       } else {
         ergebnis.paketNachzug = { uebersprungen: true,
-          grund: erledigt > 0 ? "zeitbudget-zu-knapp" : "keine-erledigte-arbeit" };
+          grund: "zeitbudget-zu-knapp" };
       }
     } catch (error) {
       ergebnis.paketNachzug = { ok: false, grund: String((error && error.message) || "fehler").slice(0, 120) };

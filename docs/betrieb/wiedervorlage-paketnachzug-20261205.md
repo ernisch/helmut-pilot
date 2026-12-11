@@ -180,3 +180,91 @@ Cronjobs, kein Budget.
 Der Trockenlauf gegen echte Produktionsdaten ist belegt: 732 Kandidaten ohne
 Tagesgrenze, davon 16 heute (gewaehlt) und 716 Altbestand (ausgeschlossen). Die
 Migrationsfreigabe steht weiterhin aus; dieser Stand fuehrt keine Datenbankaenderung aus.
+
+## Nachtrag 11.12.2026 · Lieferung und Kundenansicht
+
+Der frühere Nachlauf bis 17:06:47 Uhr auf `f9148ac2` (#1626) hatte Session-CAS
+und Analyse-Sperrgrund lokal bestätigt. Das SQL-Journal zu #1622 steht auf
+`20261211121944`. Übergabe und regulärer DIP-Wirkungsnachweis blieben offen.
+
+Um 18:05 Uhr war die von der Kundenansicht verwendete Tagesfassung weiterhin an
+die Quittung von 07:10:36 Uhr gebunden. Diese Fassung wies 73 von 77 fälligen
+Abrufen als geliefert aus, davon 70 bestätigt. Die 41 fälligen Pflichtabrufe
+waren geliefert, davon 38 bestätigt. Die zuletzt um 17:16:51 Uhr gespeicherte
+Fassung hatte keine neue Auslieferungsquittung und scheiterte strukturell an
+`quellenversorgung-unvollstaendig` und `briefing-ohne-tagesanlass`.
+
+| Ursprünglich fälliger Abruf | Belegte Lieferung (Berlin) |
+| --- | --- |
+| Bundesrat Sozialpolitik | 07:30:34 |
+| ZDFheute | 07:30:40 |
+| Ausschussthemen-Suche | 07:32:59 |
+| Klima/Umwelt | 07:45:12 |
+
+Der bisherige Nachzug verglich sowohl Fälligkeit als auch Eingang mit 06:45 Uhr.
+Der korrigierte Nachzug behält denselben Fälligkeits- und Publikationsschnitt
+und berücksichtigt bis zum tatsächlichen Nachlauf belegte Eingänge. Inhalte mit
+später Publikation und spät eingegangene Inhalte ohne belegte Publikationszeit
+bleiben ausgeschlossen. Die Nachprüfung nutzt das reguläre redaktionelle
+Morgenfenster. Das fachliche Tagesanlass-Gate gilt unverändert.
+
+Die Paketfassung und ihre Auslieferungsquittung müssen beide bestätigt sein.
+Der Nachzug bindet über den vorhandenen versionierten CAS exakt Inhalt und
+Speicherzeit des Pakets. Er kann die Quittung in einem ruhigen Folgefenster
+vervollständigen, wenn die Paketfassung bereits verifiziert gespeichert war.
+Ein verbesserter, weiterhin offener Abrufstand ohne Tagesanlass bleibt als
+Teilfassung sichtbar, wenn der Lagetext gleich und gültig gebunden ist und
+mindestens eine bestätigte Abrufzahl oder Lieferzahl steigt, ohne dass eine
+andere sinkt. Eine vollständige Fassung
+erfordert die bestehende Inhalts- und Lageprüfung. Zeit- und Kostengrenzen
+bleiben wirksam.
+
+Für die drei tatsächlichen Teilbelege von Bundesregierung, HIB Landwirtschaft
+und DIP fehlt ein bestätigter Abschluss. Die damaligen Eingangsdiagnosen und
+ungeklärten Modellausgänge lassen sich aus den verfügbaren Belegen nicht vollständig
+rekonstruieren. Vier verspätete Lieferungen allein ergeben im lokalen Gegenfall
+77 Lieferungen, davon 74 bestätigt, und keine erfundene Tagespriorität. Die
+Produktionshistorie bleibt unverändert.
+
+### Lokaler Nachweis
+
+`node scripts/lokal.js scripts/helmut-lokal.js lauf pilot-paketerholung --ki simuliert`
+bestand 26 von 26 Prüfungen in 156 Sekunden. Der Code- und Testdiff wurde auf
+Basis `738d69ec` im isolierten PostgreSQL/PostgREST-Prüfstand ausgeführt. Beide
+Tage liefen mit virtueller Uhr und durchgehendem Bestand. Der Prüflauf verwendete
+den öffentlichen Pilotquellenplan, ein synthetisches Mandat und bereinigte
+Fehlerformen aus dem Betrieb. Acht simulierte Modellaufrufe, 0 USD. Der Rückstand
+fiel am ersten Tagesende von einem Altauftrag auf null und blieb am Folgetag null.
+
+| Kundenstart (Berlin) | Sichtbare Ausgabe und Paketbindung |
+| --- | --- |
+| 11.12., 07:30 | Teilfassung von 07:20 Uhr, 40 von 41 Pflichtabrufen bestätigt. |
+| 11.12., 13:05 bis 23:59 | Nachlieferung und automatische Bindung um 07:30:17 Uhr. Kundenstart zeigt diese vollständige Fassung mit 41 von 41 bestätigten Pflichtabrufen, auch um 18:05 Uhr. |
+| 12.12., 07:30 bis 23:59 | Vollständige reguläre Fassung seit 07:10 Uhr mit 41 von 41 bestätigten Pflichtabrufen. |
+
+Die gerenderten Ansichten zeigen je zwei geprüfte Lageabsätze und ein Radar mit
+belegtem Ausschusstermin. Die jeweilige Briefingpriorität für die
+Ausschussvorbereitung beruht auf dem synthetischen TOP und der verknüpften
+Drucksache 21/9911 bzw. 21/9912. Büro zeigt den vorgesehenen Leerzustand, weil
+im Prüfbestand kein geeigneter weiterer Auftrag belegt ist. Die drei HTML-Stände
+07:30 und 18:05 sowie Folgemorgen wurden gezielt in Chromium geprüft. Die
+separate Kundenansichtsprobe auf Desktop und Mobil bestand 5 von 5 Prüfungen.
+Der zusätzliche Linux-Büro-Browsertest braucht den Linux-Netznamespace und lief
+auf dem Mac nicht an. Die lokale Büro-Gegenprobe bestand 83 von 83 Prüfungen.
+
+Die gezielten Regressionen belegen die Abrufbindung (18/18), die Paketauslieferung
+inklusive Verbleib der drei realen Teilbelege (36/36), den Paketnachzug (9/9) und
+die Worker-Quittungen (53/53). Das Frische-Audit bestand 40/40. Die Simulation belegt die automatische Erholung
+bei nachweislich vollständigen Lieferungen. Die drei gespeicherten Produktions-
+Teilbelege brauchen einen eigenen regulären Wirkungsnachweis.
+
+### Vorbereitung der Produktionsfreigabe
+
+Der Rückweg ist ein Revert des Code-Commits über den regulären Deploymentpfad.
+Es gibt keine Migration, Konfigurations- oder Budgetänderung. Bereits gebundene
+Ausgaben und historische Quittungen bleiben erhalten. Vor der Produktionsfreigabe
+stehen die unabhängige Prüfung und beide Pflichtchecks am exakten PR-Kopf an.
+Nach freigegebener Ausrollung Vercel-Produktionsalias und Hetzner-Commit prüfen.
+Die Kundenabnahme verwendet die regulären Quittungen sowie die tatsächlich
+ausgelieferte Lage, Radar, Briefing und Büro gemäß den
+[verbindlichen Kriterien](quellenbelege-kundenuebergabe-20261211.md).

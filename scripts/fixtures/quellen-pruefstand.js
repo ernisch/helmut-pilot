@@ -183,12 +183,15 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
       const drucksachen = monatstag && pilotAusschuss ? [drucksachennummer(dipProbe(monatstag, true))]
         : wiederanlauf && pilotAusschuss ? [9923, 9924, 9925]
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
+      const tops = process.argv[2] === "pilot-paketerholung" && !pilotAusschuss
+        ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
+        : drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
+          "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
       seiten.set(url, tag => ({ type: "application/pdf", body:
         nummer === 1 && i === 1 && tag === "2026-11-19" ? "%PDF-fehlerhaft" :
           pdf(["Berlin, den " + publikation, "Tagesordnung " + sitzung,
             ...(revision ? [revision, "Die Tagesordnung wird um folgende Tagesordnungspunkte ergänzt."] : []),
-            ...drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
-              "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]),
+            ...tops,
             ...(tag === "2026-11-20" && i === 0 ? ["Geaenderte Fassung"] : [])])
       }));
       const sitzungstag = wiederanlauf ? termin : "Dienstag, dem 24.11.2026";
@@ -375,7 +378,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       const weg = kanonischeUrl(url.href);
       const stoerquelle = [ ["rp-bmas", 503], ["rp-committee-sport", 429] ].find(([id]) =>
         abrufwege(abnahme.quellen.get(id)).map(kanonischeUrl).includes(weg));
-      if (tag === proefentage[1] && !vorher && stoerquelle) {
+      if (process.argv[2] !== "pilot-paketerholung" && tag === proefentage[1] && !vorher && stoerquelle) {
         const [id, status] = stoerquelle;
         injizierteAntworten.push({ tag, id, antwort: status, gelesenAm: jetzt.toISOString() });
         return { status, headers: status === 429 ? { "retry-after": "1" } : {}, body: "Synthetische vorübergehende Störung" };
@@ -414,6 +417,16 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       DIP_TITEL, "Antrag der Fraktion Beispiel", "Der Bundestag wolle beschliessen:",
       DIP_VORSCHLAG, "Begründung:", ...DIP_ANHOERUNG]) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache") {
+      const nummer = url.searchParams.get("f.dokumentnummer");
+      if (abnahme && nummer) {
+        // Ein DIP-Einzelabruf liefert das angefragte Dokument, auch wenn es aus
+        // dem Vortagsbestand stammt. Die tagesgleiche Liste wäre eine Falschantwort.
+        const { tage: prueftage } = require("./pilot-dreitage");
+        const belege = prueftage.flatMap(prueftag => dokumente(prueftag, true));
+        const { nummerAusUrl } = require("../../lib/helmut/dip-terminnachladung");
+        return { type: "application/json", body: JSON.stringify({ documents: belege.filter(
+          doc => nummerAusUrl(doc.fundstelle.pdf_url) === nummer) }) };
+      }
       const documents = dokumente(tag, wiederanlauf || pilotfolge || pilotMorgen || abnahme);
       const { dipUnbelegt } = abnahme ? require("./pilot-dreitage") : {};
       if (tag === dipUnbelegt?.tag) {
