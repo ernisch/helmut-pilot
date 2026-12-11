@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**11.12. Pflichtquellen.** Lokal 109/109 auf `196e4085`. Bundesregierung, HIB und DIP erholen sich nach vorübergehenden Fehlern. Echte DIP-Lücke bleibt sichtbar. 99 % bis 07:30 Berlin offen. [Abnahme](betrieb/pflichtquellen-wiederanlauf-20261211.md) · [Vorstufe #1631 und Live-Teilfassung](betrieb/verkaufsstabilisierung-20261211.md)
+**12.12. Pflichtquellen [#1633](https://github.com/ernisch/helmut-pilot/pull/1633).** Lokal 109/109. `34fb6e27` bei Vercel und Hetzner bestätigt. Lauf 00:45 Berlin ohne Workerfehler, Quellen `partial`. 99 % bis 07:30 Berlin offen. [Abnahme und Betrieb](betrieb/pflichtquellen-wiederanlauf-20261211.md) · [Vorstufe #1631](betrieb/verkaufsstabilisierung-20261211.md)
 **11.12. Paketnachzug (#1628).** Auf `94343e5a` [Vercel READY](https://vercel.com/nohut/helmut-pilot/5CafUPaimqL4inhn7NTP284G6kne). Regulärer Nachzug 19:46 Berlin, 77 geliefert, 74 bestätigt, Pflicht 38/41. Quittierte Teilfassung ohne belegten Tagesanlass. [Fachbeleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
