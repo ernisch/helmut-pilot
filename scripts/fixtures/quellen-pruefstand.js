@@ -247,7 +247,7 @@ function modellAntwort(schema, eingabe, tagesoriginal) {
   const quellen = zeilen.filter(z => z.startsWith("{")).map(json).filter(q => q?.quelle_id && q.titel);
   const regierungsfassung = quellen.find(q => (q.url === PILOTTAG_MELDUNG.url
     || q.url === PILOTMORGEN_ARTIKEL
-    || /^https:\/\/www\.bundesregierung\.de\/synthetik-pilotmorgen\/arbeitsmarkt-2026-12-1[4-6]$/.test(q.url)
+    || /^https:\/\/www\.bundesregierung\.de\/breg-de\/aktuelles\/synthetische-arbeitsvermittlung-2026121[4-6]$/.test(q.url)
     || ["2026-11-23", "2026-11-24"].some(tag => q.url === pilotmeldung(tag).url)
     || /^https:\/\/www\.bundesregierung\.de\/synthetik-monatsprobe\/beleg-[12]$/.test(q.url))
     && q.auszug?.includes("Synthetischer Bericht zu einer öffentlichen parlamentarischen Beratung."));
@@ -368,7 +368,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       }
     }
     if (abnahme && dreiTageRss.has(kanonischeUrl(url.href))) {
-      const { artikelPfad, tage: proefentage } = require("./pilot-dreitage");
+      const { artikelPfad, tage: proefentage, wiwo } = require("./pilot-dreitage");
       const weg = kanonischeUrl(url.href);
       const stoerquelle = [ ["rp-bmas", 503], ["rp-committee-sport", 429] ].find(([id]) =>
         abrufwege(abnahme.quellen.get(id)).map(kanonischeUrl).includes(weg));
@@ -377,10 +377,14 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
         injizierteAntworten.push({ tag, id, antwort: status, gelesenAm: jetzt.toISOString() });
         return { status, headers: status === 429 ? { "retry-after": "1" } : {}, body: "Synthetische vorübergehende Störung" };
       }
+      if (tag === proefentage[0] && abrufwege(abnahme.quellen.get("rp-signal-pflegekrise")).map(kanonischeUrl).includes(weg))
+        return { type: "application/rss+xml", body: rss([`<item><title>Pflegereform: ${wiwo.titel}</title>
+          <link>${wiwo.url}</link><pubDate>${new Date(wiwo.fundZeit).toUTCString()}</pubDate>
+          <source url="https://www.wiwo.de">WirtschaftsWoche</source></item>`]) };
       if (url.hostname === "www.bundesregierung.de") {
         const artikel = url.origin + artikelPfad(tag);
         return { type: "application/rss+xml", body: rss([item(artikel,
-          "Bundeskabinett berät über Arbeitsmarktpolitik am " + tag.slice(-2) + ". Dezember",
+          "Bundeskabinett berät über digitale Arbeitsvermittlung in Jobcentern am " + tag.slice(-2) + ". Dezember",
           new Date(tag + "T00:00:00Z").toUTCString(), url.origin)]) };
       }
       return { type: "application/rss+xml", body: leer };
@@ -406,9 +410,18 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       `Deutscher Bundestag Drucksache 21/${drucksachennummer(dip)}`,
       DIP_TITEL, "Antrag der Fraktion Beispiel", "Der Bundestag wolle beschliessen:",
       DIP_VORSCHLAG, "Begründung:", ...DIP_ANHOERUNG]) };
-    if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache")
-      return { type: "application/json", body: JSON.stringify({ documents: dokumente(tag, wiederanlauf || pilotfolge || pilotMorgen || abnahme)
-      }) };
+    if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache") {
+      const documents = dokumente(tag, wiederanlauf || pilotfolge || pilotMorgen || abnahme);
+      const { dipUnbelegt } = abnahme ? require("./pilot-dreitage") : {};
+      if (tag === dipUnbelegt?.tag) {
+        // Abgewiesene Metadaten wie im Betriebsbeleg, ohne die unbekannten
+        // Originalfelder der drei realen Dokumente nachzubilden.
+        documents.push(...dipUnbelegt.ids.map(id => ({
+          ...documents[0], id, fundstelle: { pdf_url: "https://fremde-fixture.invalid/drucksache.pdf" }
+        })));
+      }
+      return { type: "application/json", body: JSON.stringify({ documents }) };
+    }
     if (url.origin === new URL(DIP).origin && url.pathname === `/api/v1/vorgang/${dip.vorgangId}`)
       return { type: "application/json", body: JSON.stringify({ id: dip.vorgangId, typ: "Vorgang",
         titel: DIP_TITEL, vorgangstyp: "Antrag", wahlperiode: 21, datum: dip.datum,
