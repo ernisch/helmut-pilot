@@ -448,7 +448,8 @@ async function main() {
       /deadlineMs:\s*understandingStartMs \+ 280000/.test(serverJs)
       && /deadlineMs:\s*startTs \+ 240000/.test(serverJs));
     check("§9.5 Warteschlange: Handler-Aufruf traegt auftragsDeadlineMs, Verstehens-Handler nutzt sie",
-      /auftragsDeadlineMs:\s*d\.now\(\) \+ auftragsBudget/.test(pipeline)
+      /const auftragsDeadlineMs = d\.now\(\) \+ auftragsBudget;\s*ergebnis = await mitZeitgrenze\(/.test(pipeline)
+      && /handlerMitMandatsgrenze\(handler, normalisiereAuftrag\(auftrag\), d, \{\s*auftragsDeadlineMs,/.test(pipeline)
       && /Number\(kontext\.auftragsDeadlineMs\)/.test(pipeline));
     // Echte Zahlenbeziehung statt einer Schreibweise des Request-Literals.
     // Den Transport und die Timer-/Streambereinigung prueft die HTTPS-Suite.
