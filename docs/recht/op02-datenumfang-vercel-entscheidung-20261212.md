@@ -96,3 +96,51 @@ gegebenenfalls Hetzner-Kontobelege zuzuordnen. Das private Rechtspaket v0.5
 wird für die passende Vertragsvariante benötigt. Kontozugang, sichere
 Mandantensperren und Löschvollzug brauchen eigene technische Abnahmen.
 Die Entscheidung zur rechtlichen Aufnahme folgt erst aus diesen Belegen.
+
+## Engste Lösung und Abnahmepunkte
+
+Der kontobezogene Schriftweg bleibt der erste Entscheidungspunkt. Die letzte
+einschlägige Nachfrage im vorhandenen Vorgang ging am 21.11. aus. In der
+gezielten Suche am 12.12. lag keine inhaltliche Antwort vor. Eine wirksame
+Ausnahme muss den Vorrang des DPA vor widersprechenden Vertragsbestimmungen
+nach § 3.1 berücksichtigen und Schedule 1 Nr. 6 für den beschriebenen
+Datenfluss ausdrücklich erfassen. Ein öffentliches FAQ, eine allgemeine
+AVV-Bestätigung oder der europäische Funktionsstandort genügen dafür nicht.
+
+**Zur späteren Freigabe vorbereitete Rückfrage.** Kann das bestehende
+Pro-Konto für die konkret benannten Runtime-, CDN-, Log- und Supportdienste
+öffentlich belegte politische personenbezogene Angaben und zwingend
+erforderliche mandatsbezogene Inhalte unter Schedule 1 Nr. 6 verarbeiten?
+Falls ja, bitte schriftliche Bindung an das Konto und die Vertragsfassung,
+zulässige Kategorien, Grenzen der Verarbeitung, Unterauftragswege und
+Löschfristen im bestehenden Tarif bestätigen. Ohne belegte Vertragswirkung
+bleibt das Verkaufstor geschlossen. Weitere Kontaktaufnahme bedarf Freigabe.
+
+**Technische Option im vorhandenen Bestand.** Falls die Ausnahme ausscheidet,
+prüfe als kleinste sinnvolle Variante eine direkte, einheitliche App-Herkunft
+auf dem vorhandenen Hetzner-Host. Alle authentifizierten Browserpfade führen
+direkt zu derselben Herkunft, einschließlich Login/Reset, Konto, Verwaltung,
+privater Profilfelder, Lage, Radar, Briefing, Büro und Rechteanfragen.
+Supabase, Azure und SMTP bleiben jeweils nach eigener Vertragsabnahme
+angebunden. Die App darf keine sensitiven Requests oder Antworten durch
+Vercel-Rewrites, Redirectparameter, Proxy, CDN, Vorschau oder Telemetrie
+leiten. Falls weiterhin benötigt, bleibt Vercel für einen getrennten
+neutralen Auftritt mit direkten Links ohne Nutzer-/Mandatskennungen geeignet.
+Eine Aufteilung des angemeldeten Clients über zwei Herkünfte brächte mehr
+CORS-, Cookie- und Protokollierungsgrenzen für denselben Zweck.
+
+**Freigabe für diese Option erst nach lokalem Nachweis.** Mit zwei synthetischen
+Mandaten die vollständigen vier Produktfunktionen sowie Konto, sichere
+Einmallinks, Mandantentrennung, Rechteanfragen und Administration prüfen.
+Empfängerausgaben und ältere App-/Preview-URLs auf Mandats- und Tokenmarker
+prüfen. Verfügbare Kapazität gegen bestehenden Worker und Zeitfenster messen.
+Ein gemeinsamer Quellenverbraucher bleibt Bedingung. TLS, App-Herkunft,
+Mail-Linkbasis, Monitoring, Zugriff und Rückweg planen. Der Rückweg darf
+keinen vertraglich ungeklärten sensitiven Vercel-Pfad wieder öffnen.
+Vercel-Rückweg für Quellen nur in seinem bestehenden geschützten und rechtlich
+abgenommenen Umfang verwenden. Erst nach Abnahme des konkreten Hetzner-AVV,
+Aufwands, Rückwegs und Betreiberfreigabe wäre eine gesonderte
+Inbetriebnahmeentscheidung möglich.
+
+[Datenschutz- und Anbieterakte](verkaufsabnahme-datenschutz-20261212.md) ·
+[Hetzner-Nachweis](../betrieb/hetzner-live-20261123.md)
