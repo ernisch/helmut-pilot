@@ -1,35 +1,59 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { readFileSync, statSync } = require("node:fs");
 const https = require("node:https");
 const { EventEmitter } = require("node:events");
 const Destatis = require("../../lib/helmut/quellen-destatis-rss-stand");
 const { ZUSAETZLICHE_QUELLEN } = require("../../lib/helmut/quellenarchitektur/seeds/fach-parteiquellen");
-const { canonicalizeUrl } = require("../../lib/helmut/dedup");
+const { canonicalizeUrl, toRawDocumentRow } = require("../../lib/helmut/dedup");
 const { buildSources } = require("../../lib/helmut/briefingContract");
 const B = require("../../lib/helmut/briefing-speicher");
 const { berlinTagKey } = require("../../lib/helmut/briefing-frische");
 
 const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
 
+async function bueroPruefdokument(now) {
+  const source = ZUSAETZLICHE_QUELLEN.find(q => q.id === Destatis.SOURCE_ID);
+  const datei = process.env.HELMUT_TEST_OP03_DESTATIS_XML;
+  if (datei) {
+    const stat = statSync(datei);
+    assert(stat.isFile() && stat.size <= 512 * 1024);
+    const original = readFileSync(datei);
+    const hash = createHash("sha256").update(original).digest("hex");
+    assert.equal(hash, process.env.HELMUT_TEST_OP03_DESTATIS_SHA256);
+    const { crawlSource } = require("../../lib/helmut/crawler");
+    const items = await crawlSource(source, { fetchUrl: async url => {
+      assert.equal(url, Destatis.FEED_URL);
+      return { body: original.toString("utf8") };
+    } });
+    const doc = items.map(toRawDocumentRow).find(row => row?.summary && Destatis.read(row)
+      && Date.parse(row.published_at) <= stat.mtimeMs);
+    assert(doc, "Erfasster Destatis-Feed enthält kein zulässiges datiertes Original");
+    return { doc: { ...doc, retrieved_at: stat.mtime.toISOString() }, feedHash: hash };
+  }
+  const publishedAt = new Date(now.getTime() - 3_600_000).toISOString();
+  const text = "Die fiktive Erhebung beschreibt, wie Beschäftigte ihre Arbeitszeit im Modellversuch über mehrere Wochen verteilt haben.";
+  const title = "Fiktiver Modellversuch zur Arbeitszeit";
+  const url = "https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/12/PD26_HELMUT_TEST.html";
+  const proof = Destatis.build(source, { title, url, publishedAt, content: text });
+  assert(proof);
+  return { doc: {
+    id: "rd-" + proof.standHash, url, canonical_url: canonicalizeUrl(url), content_hash: proof.standHash,
+    source_id: Destatis.SOURCE_ID, source_name: Destatis.NAME, source_type: "official", link_type: "direct",
+    title, summary: text, published_at: publishedAt, retrieved_at: now.toISOString(),
+    raw: { parlamentsdatenHerkunft: proof }
+  } };
+}
+
 async function pruefeOp03Buero({ psql, appBase, headers, accessToken, restBase, publishableKey }) {
   const mandate = "op03-bestand-a";
   const vorgang = "op03-arbeitszeit";
   const koId = "ko-" + vorgang;
   const now = new Date();
-  const publishedAt = new Date(now.getTime() - 3_600_000).toISOString();
-  const text = "Die fiktive Erhebung beschreibt, wie Beschäftigte ihre Arbeitszeit im Modellversuch über mehrere Wochen verteilt haben.";
-  const title = "Fiktiver Modellversuch zur Arbeitszeit";
-  const url = "https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/12/PD26_HELMUT_TEST.html";
-  const source = ZUSAETZLICHE_QUELLEN.find(q => q.id === Destatis.SOURCE_ID);
-  const proof = Destatis.build(source, { title, url, publishedAt, content: text });
-  assert(proof);
-  const doc = {
-    id: "rd-" + proof.standHash, url, canonical_url: canonicalizeUrl(url), content_hash: proof.standHash,
-    source_id: Destatis.SOURCE_ID, source_name: Destatis.NAME, source_type: "official", link_type: "direct",
-    title, summary: text, published_at: publishedAt, retrieved_at: now.toISOString(),
-    raw: { parlamentsdatenHerkunft: proof }
-  };
+  const { doc, feedHash } = await bueroPruefdokument(now);
+  const { title, url, summary: text } = doc;
   psql(`insert into public.raw_documents
       select * from jsonb_populate_record(null::public.raw_documents,
         ${literal(JSON.stringify({ ...doc, finding_count: 1 }))}::jsonb);
@@ -73,7 +97,7 @@ async function pruefeOp03Buero({ psql, appBase, headers, accessToken, restBase, 
   const briefing = { engine: "v3", sachbelegVersion: 1, available: true, generatedAt: now.toISOString(),
     items: [{ id: "op03-buero-a", vorgangId: vorgang, knowledgeObjectId: koId, title, displayTitle: title,
       decision: "Beobachten", finalScore: 80, sources,
-      buero: { version: 2, url, text, ausschuesse: [], grund: "Synthetischer Freigabebeleg",
+      buero: { version: 2, url, text, ausschuesse: [], grund: "Lokaler OP-03-Prüffall",
         rang: null, gewicht: 1, profilRevision: profile.updatedAt } }] };
   const day = berlinTagKey(now);
   const payload = { version: B.VERSION, profilHashVersion: 2, mandat: mandate, tag: day,
@@ -181,6 +205,7 @@ async function pruefeOp03Buero({ psql, appBase, headers, accessToken, restBase, 
     if (priorRate === undefined) delete process.env.HELMUT_ANBIETER_STEUERUNG;
     else process.env.HELMUT_ANBIETER_STEUERUNG = priorRate;
   }
+  if (feedHash) console.log("PASS OP 03 Destatis-Original:", url, doc.published_at, "RSS-SHA256", feedHash);
   console.log("PASS OP 03: regulärer Büroentwurf aus dem bestätigten Original, atomare Reservierung und Sperren vor dem Modelltransport einschließlich Profilwechsel nach Reservierung.");
 }
 

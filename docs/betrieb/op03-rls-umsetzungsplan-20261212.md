@@ -160,7 +160,18 @@ die Werkzeugrevision vor dem Aufruf.
 Der reguläre Büroendpunkt hat lokal mit einer echten OP-03-Sitzung einen
 bereits im Tagespaket sichtbaren, zulässig gespeicherten Destatis-RSS-Auszug
 erneut am Originalstand bestätigt und einen Entwurf über den simulierten
-Modelltransport erzeugt. PostgreSQL bestätigte je eine atomare Buchung für
+Modelltransport erzeugt. Die zusätzliche Originalabnahme am 12.12.2026
+verwendete Pressemitteilung 433 vom 11.12.2026, 08:00 Uhr Berliner Zeit, aus
+dem einmalig erfassten amtlichen RSS. Der existente Crawler verarbeitete den
+Feed offline. Der HTTP-Büropfad übernahm den nach den bestehenden Rechtefiltern
+zulässigen Auszug mit Originaladresse und Herkunft. Der Test lässt sich mit
+`HELMUT_TEST_OP03_DESTATIS_XML` und dem erwarteten
+`HELMUT_TEST_OP03_DESTATIS_SHA256` an eine erfasste Feed-Datei binden. Der
+bestätigte Feed hatte SHA-256
+`70f2bdbffb87bea857990ec69f7cb080cd774c0f2400ea9a06969868e0fc2cb0`.
+[Destatis-Original](https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/12/PD26_433_61211.html)
+
+PostgreSQL bestätigte je eine atomare Buchung für
 Mandat und Gesamtbudget. Der vorhandene Anbieterriegel buchte die
 Minutenreservierung im selben lokalen Lauf. Wechselte die Profilrevision erst
 nach der Reservierung, wurde kein weiterer Modelltransport ausgelöst. Die
