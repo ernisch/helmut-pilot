@@ -208,7 +208,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(r.ausgang, "zurueckgestellt");
     assert.equal(vertagungen, 1);
   });
-  await test("Bereits an einen vollstaendigen Vorgang gebundener Einzelartikel schliesst; jeder andere Bestandsfehler bleibt offen (08.12.2026)", async () => {
+  await test("Ein vorhandener Link und ein abgeschlossener Vorgang quittieren keine offene Pflichtlektüre", async () => {
     const doc = docs[0];
     const alt = { ...P.einzelArtikelAuftrag({ id: doc.id, stand: "a".repeat(64) }), id: job.id, createdAt: "2026-12-08T00:00:00.000Z" };
     const lauf = async ergebnisRest => {
@@ -225,9 +225,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       return { r, modell };
     };
     const konflikt = { begruendung: "artikel-bestandszuordnung-konflikt", lesefehler: "artikel-bereits-zugeordnet" };
-    const zu = await lauf({ ...konflikt, bestandStatus: "complete" });
-    assert.equal(zu.r.ok, true); assert.equal(zu.r.grund, "artikel-bereits-zugeordnet"); assert.equal(zu.r.verstanden, 0);
-    for (const rest of [{ ...konflikt, bestandStatus: "pending" }, { ...konflikt },
+    for (const rest of [{ ...konflikt, bestandStatus: "complete" }, { ...konflikt, bestandStatus: "pending" }, { ...konflikt },
+      { ...konflikt, begruendung: "bundestags-sitzungskonflikt", bestandStatus: "complete" },
       { begruendung: "bestandslesefehler", lesefehler: "StorageReadError", bestandStatus: "complete" },
       { begruendung: "artikel-bestandszuordnung-nicht-pruefbar", lesefehler: "x", bestandStatus: "complete" }]) {
       const offen = await lauf(rest);
