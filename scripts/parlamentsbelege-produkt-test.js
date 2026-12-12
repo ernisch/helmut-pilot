@@ -318,10 +318,10 @@ async function main(){
       return "<row>" + Object.entries(felder).map(([name,value]) => `<field name="${name}">${value}</field>`).join("")
         + '<field name="address" xsi:nil="true" /><field name="capacity" xsi:nil="true" /></row>';
     };
-    const kalender = (zeilen, abgerufenAm = "2026-11-16T10:00:00.000Z") => {
-      const xml = '<?xml version="1.0"?><resultset statement="CALL GetAppointmentsForNewsMLG2(8)"'
+    const kalender = (zeilen, abgerufenAm = "2026-11-16T10:00:00.000Z", quelle = K.QUELLEN[1]) => {
+      const xml = `<?xml version="1.0"?><resultset statement="CALL GetAppointmentsForNewsMLG2(${quelle.sqlId})"`
         + ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' + zeilen.join("") + "</resultset>";
-      return D.toRawDocumentRow(K.kalenderRohdokument({ url:quellUrl, xml, abgerufenAm }));
+      return D.toRawDocumentRow(K.kalenderRohdokument({ url:quelle.url, xml, abgerufenAm }));
     };
     const alt = kalender([zeile()]);
     const aktuell = kalender([zeile({ zeit:"2026-11-18 11:30:00", aktualisiert:"2026-11-16 10:30:00" }),
@@ -342,6 +342,17 @@ async function main(){
     A.equal(await ausgabe([aktuell, konflikt]), undefined);
     A.equal(await ausgabe([alt, aktuell, absage]), undefined);
     A.equal(await ausgabe([alt, aktuell], { ...mandat, committees:[] }), undefined);
+    const plenum = K.QUELLEN[0];
+    const cancelled = { id:"5125", committee:"Plenum", zeit:"2026-12-10 10:00:00", aktualisiert:"2026-09-24 08:32:12" };
+    const plenarstand = kalender([zeile(cancelled), zeile({ ...cancelled, id:"5126", zeit:"2026-12-11 11:00:00" })],
+      "2026-11-25T07:00:00.000Z", plenum);
+    const am = async tag => (await T.ergaenzeAusgabe(paket, mandat, {
+      now: () => Date.parse(tag + "T08:00:00Z"),
+      storage:{ getBerlinSitzungsstaende: async () => [plenarstand] }
+    })).lageBriefing.parlamentsKontext?.belege[0].termine.map(t => t.tag);
+    A.deepEqual(await am("2026-11-25"), ["2026-12-10", "2026-12-11"]);
+    A.deepEqual(await am("2026-11-26"), ["2026-12-10", "2026-12-11"]);
+    A.deepEqual(await am("2026-11-27"), ["2026-12-11"]);
   });
   await test("Normaler Brandenburger Apppfad trennt Presse, Drucksache und Terminfundstelle", async () => {
     const docs = [presseBb, drsBb, terminBb], paket = paketMitQuellen(docs), alt = S.getPruefSourcesByVorgaenge;

@@ -71,7 +71,7 @@ weg, App läuft; fail-closed = Zugriff/Aktion wird verweigert) · Rotationsbedar
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` (auch `HELMUT_VAPID_PUBLIC_KEY` / `HELMUT_VAPID_PRIVATE_KEY` / `HELMUT_VAPID_SUBJECT`) | O·S | Web-Push-Schlüssel. Ohne: Push deaktiviert (App läuft). Erzeugung: `scripts/generate-vapid-keys.js`. | push.js · Prod · fail-open (Push aus) · Rot: nur bei Kompromittierung (invalidiert ALLE Push-Abos) |
 | `CALLMEBOT_PHONE` / `CALLMEBOT_APIKEY` | O·S | WhatsApp-Health-Report an den Betreiber. **Ohne → dieser Kanal wird STILL übersprungen** (siehe Zweitkanal `HELMUT_MONITORING_WEBHOOK_URL`). | server.js · Prod · fail-open (still!) · Rot: CallMeBot-Neuregistrierung |
 | `DIP_API_KEY` | O·S | Bundestag-DIP-API (Drucksachen). Ohne: DIP-Feature inaktiv. | dip.js · Prod · fail-open (DIP aus) · Rot: bei Ablauf/Leak |
-| `HELMUT_PARDOK_API_KEY` | O·S | Berliner Parlamentsdaten (PARDOK-API, Abgeordnetenhaus). Ohne: der PARDOK-Abruf bricht vor jedem Aufruf ab (`berlin-pardok-api-schluessel-fehlt`), alle anderen Wege laufen unveraendert. | crawler.js · **nicht gesetzt** · Anforderung offen · Rot: bei Leak |
+| `HELMUT_PARDOK_API_KEY` | O·S | Berliner Parlamentsdaten (PARDOK-API, Abgeordnetenhaus). Ohne Schlüssel stoppt der PARDOK-Abruf vor dem Netzwerkzugriff mit `berlin-pardok-api-schluessel-fehlt`. | Individueller Zugang seit 02.12.2026 · am 12.12.2026 im lokalen macOS-Schlüsselbund hinterlegt und bestätigt · produktive Variable ausstehend · Rotation bei Offenlegung |
 | `OPENAI_MODEL` | O | Modellname für den direkten OpenAI-Pfad. Default gpt-4.1. | ai.js · alle · Default greift · — |
 
 ## 2. Betriebsmodus / Auth (nicht geheim)

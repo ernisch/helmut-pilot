@@ -73,7 +73,7 @@ bestätigt den Antrag und teilt mit, dass **nicht alle Fragen in ihre Zuständig
 Sie halten deshalb Rücksprache mit den zuständigen Fachbereichen und kündigen eine
 „zeitnahe" Rückmeldung **zu den Fragen und zu einem individuellen API-Schlüssel** an.
 
-**30.11.2026 — Zweite Mail: alle sechs Fragen beantwortet.** Wörtlich belegt:
+**02.12.2026 — Die Parlamentsdokumentation beantwortete die sechs Fragen.**
 
 1. **Kommerzielle Nutzung:** „grundsätzlich zulässig" auf Grundlage von `dl-de/by-2-0`.
    Zusammenfassungen sind erlaubt, wenn sie der wahrheitsgetreuen Information über das
@@ -89,8 +89,10 @@ Sie halten deshalb Rücksprache mit den zuständigen Fachbereichen und kündigen
    **keine verbindlichen Vorankündigungsfristen**; regelmäßige Prüfung der Doku empfohlen.
 6. **Wahlperiode:** Wechsel erfordert **keine strukturelle Anpassung** der API.
 
-**Was weiterhin NICHT belegt ist:** ein individueller API-Schlüssel — die zweite Mail enthält
-keinen. Der veröffentlichte Testschlüssel gilt bis 31.12.2026.
+**02.12.2026 — Individueller API-Schlüssel erteilt.** Eine gesonderte Nachricht
+bestätigt den Zugang. Der Herausgeber nennt 500 Abfragen pro Tag und eine
+anfängliche Gültigkeit von zehn Jahren. Die Zugangsdaten stehen in der
+privaten Originalkorrespondenz.
 
 ### Folgen für die Umsetzung
 
@@ -100,7 +102,24 @@ keinen. Der veröffentlichte Testschlüssel gilt bis 31.12.2026.
 - **Bearbeitung kennzeichnen:** Zusammenfassungen müssen zusätzlich zum Quellenvermerk als
   eigenständige Bearbeitung erkennbar sein.
 - **Doku-Wache:** ohne Vorankündigungsfristen muss die Open-Data-Seite regelmäßig geprüft werden.
-- **Schlüssel:** offen; bei ausbleibender Nachlieferung einmalig nachfassen.
+- **Schlüssel:** Der individuelle Zugang ist bereits erteilt. Eine erneute
+  Anfrage ist damit erledigt. Die Betreiberfreigabe vom 12.12.2026 umfasst
+  die sichere lokale Ablage und eine begrenzte Metadatenabnahme. Die
+  produktive Bereitstellung und Serienaktivierung sind eigene Schritte.
 
-**Nächster Schritt:** Ende der zweiten Dezemberwoche nachfassen, falls keine Rückmeldung
-vorliegt. Bis dahin keine zweite Anfrage.
+### Begrenzte Abnahme am 12.12.2026
+
+Der individuelle Schlüssel wurde im lokalen macOS-Anmeldeschlüsselbund
+gespeichert und bytegleich zurückgelesen. Die öffentliche OpenAPI-Datei
+antwortete mit HTTP 200. Auch der separat geprüfte direkte TLS-Handshake
+war erfolgreich.
+
+Die Metadatenprobe war auf `/api/v1/drucksache`, Wahlperiode 20,
+Aktualisierungen seit 05.12.2026 und maximal einen Datensatz begrenzt.
+Volltext war abgewählt. Der erste HTTPS-Versuch endete ohne bestätigte
+Antwort. Der gezielte Versuch über den für die öffentliche Dokumentation
+erfolgreichen macOS-Transport endete mit Zeitüberschreitung (curl 28).
+Ein HTTP-Status oder die Bewertung des individuellen Schlüssels durch
+den Metadatenendpunkt konnte in diesen beiden Versuchen nicht festgestellt
+werden. Der belegte Parserstand bleibt lokal verfügbar. Die Abnahme
+mit einer echten Antwort und die Serienaktivierung bleiben offen.
