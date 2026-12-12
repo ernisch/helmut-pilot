@@ -1169,6 +1169,18 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     const anders = await w.run();
     A.equal(anders.abrufErgebnis.art, "teilweise");
     A(w.calls.every(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt"));
+
+    const suchstand = D.toRawDocumentRow({ ...original, sourceId: "general-hib", sourceType: "bundestag",
+      sourceName: "Deutscher Bundestag", retrievalPathId: "rp-general-hib", title: original.title + " - Deutscher Bundestag",
+      content: undefined });
+    w.calls.length = 0; w.kanonisch.set(row.id, suchstand); w.archiv.clear();
+    w.archiv.set(key(suchstand), suchstand);
+    w.items = [feed];
+    const hibKonflikt = await w.run();
+    A.equal(hibKonflikt.abrufErgebnis.art, "teilweise", "Alter Suchstand ohne Text bestätigt keinen belegpflichtigen neu gelieferten Auszug");
+    A.deepEqual(hibKonflikt.abrufErgebnis.analyse, []);
+    A.equal(w.calls.length, 1);
+    A.equal(w.calls[0].payload.artikelFehler, "quellenstand-nicht-bestaetigt");
   });
   for (const [sourceId, sourceType, sourceName] of [
     ["process-gesetzentwurf-arbeit-soziales", "ministry", "bundesregierung.de"],
