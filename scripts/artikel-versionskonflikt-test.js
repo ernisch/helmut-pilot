@@ -1181,6 +1181,39 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.deepEqual(hibKonflikt.abrufErgebnis.analyse, []);
     A.equal(w.calls.length, 1);
     A.equal(w.calls[0].payload.artikelFehler, "quellenstand-nicht-bestaetigt");
+
+    // Ein früherer Hauptfeedabruf hat den datierten Originaltext bereits
+    // archiviert. Kanonisch steht weiterhin die textlose Suchprojektion.
+    const amtlicherArchivstand = { ...row, published_at: "2026-10-25T09:53:00Z" };
+    let datierteOriginale = [amtlicherArchivstand];
+    w.deps.leseEindeutigeBundestagFassung = R.erzeuge({ storeId: "main", request: async endpoint => {
+      const url = new URL(endpoint, "https://local.invalid");
+      A.equal(url.pathname, "/rest/v1/helmut_store");
+      A.equal(url.searchParams.get("id"), `like.main-rohstand-${row.id.slice(3)}-*`);
+      A.equal(url.searchParams.get("data->dokument->>source_id"), "eq.bundestag");
+      A.equal(url.searchParams.get("limit"), "5");
+      return datierteOriginale.map(dokument => {
+        const quellenHash = R.standHash(dokument);
+        return { id: `main-rohstand-${row.id.slice(3)}-${quellenHash}`, data: { version: 1, quellenHash, dokument } };
+      });
+    } }).leseEindeutigeBundestagFassung;
+    w.calls.length = 0;
+    const archivErsatz = await w.run();
+    A.equal(archivErsatz.abrufErgebnis.art, "rohfassungen");
+    A.deepEqual(archivErsatz.abrufErgebnis.analyse, []);
+    A.deepEqual(w.calls, []);
+
+    for (const original of [
+      [{ ...amtlicherArchivstand, summary: "Ein abweichender amtlicher Auszug" }],
+      [amtlicherArchivstand, { ...amtlicherArchivstand, published_at: "2026-11-13T10:00:00Z" }]
+    ]) {
+      datierteOriginale = original; w.calls.length = 0;
+      const ungeklaert = await w.run();
+      A.equal(ungeklaert.abrufErgebnis.art, "teilweise");
+      A.deepEqual(ungeklaert.abrufErgebnis.analyse, []);
+      A.equal(w.calls.length, 1);
+      A.equal(w.calls[0].payload.artikelFehler, "quellenstand-nicht-bestaetigt");
+    }
   });
   for (const [sourceId, sourceType, sourceName] of [
     ["process-gesetzentwurf-arbeit-soziales", "ministry", "bundesregierung.de"],
