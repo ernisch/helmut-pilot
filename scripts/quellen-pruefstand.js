@@ -18,6 +18,7 @@ const terminkonfig = require("../vercel.json");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
+const zweiMandate = process.argv[2] === "zwei-mandate-morgen";
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
 const paketerholung = process.argv[2] === "pilot-paketerholung" && require("./fixtures/pilot-paketerholung");
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
@@ -25,7 +26,7 @@ const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketer
 const PILOT_PFLICHTWEGE = 41;
 const pilotfolge = process.argv[2] === "pilottage" || Boolean(dreitage);
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
-const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag || pilotMorgen;
+const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag || pilotMorgen || zweiMandate;
 const abnahmeAbgeschlossen = pilottag ? "Tagesabnahme abgeschlossen" : "Morgenabnahme abgeschlossen";
 const ki503 = process.env.HELMUT_LOKAL_KI_ERWARTUNG;
 const monat = process.argv[2] === "monat-mit-altbestand";
@@ -33,7 +34,7 @@ const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
 const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
 const kapazitaetsprobe = !saubererMorgen && !wiederanlauf;
 const szenarioTage = dreitage ? dreitage.tage : monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
-  : pilotMorgen ? ["2026-12-11"] : pilotfolge ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
+  : pilotMorgen ? ["2026-12-11"] : (pilotfolge || zweiMandate) ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
 const kiModi = require("./lokal-umgebung/ki-modi");
 const azure = kiModi.azureVermittlung();
 assert(!azure || process.argv[2] === "sauberer-morgen", "Echte KI nur für den frischen synthetischen Morgen");
@@ -79,7 +80,7 @@ const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[
 const optionalerStoertag = monat ? "2026-11-26" : null;
 const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
-  node: process.version, mandatsprofile: 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
+  node: process.version, mandatsprofile: zweiMandate ? 2 : 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
   region: terminkonfig.regions, fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: 300, originalReservierungen: 16,
   googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: azure ? lokalesBuchLimit : betriebstag ? 60 : 30,
   ...(azure ? { externesTestlimitUsd: tageslimit } : {}),
@@ -390,6 +391,166 @@ async function pruefeSpeichergrenze() {
   }
 }
 
+// Die kurze Abnahme verwendet denselben Cluster für zwei reguläre Morgen.
+async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgaben, profil, schreibeZwischenstand }) {
+  const B = {
+    id: "synthetik-zweites-morgenmandat", fullName: "Nora Zweites Testmandat", parliamentType: "Bundestag",
+    party: "SPD", faction: "SPD", state: "Niedersachsen", constituency: "Stadt Hannover I",
+    committees: ["Gesundheit"], deputyCommittees: ["Arbeit und Soziales"], focusTopics: ["Arbeit", "Gesundheit"],
+    profileActive: false
+  };
+  const BUDGET_A = 8, BUDGET_B = 1;
+  const { storage } = db;
+  const kosten = require("../lib/helmut/betriebskosten-budget");
+  const konto = await require("../lib/helmut/accounts").createUser({
+    email: "zweites-morgenmandat@example.org", name: B.fullName, role: "abgeordneter", politicianId: B.id, active: false
+  });
+  assert.equal(konto.politicianId, B.id);
+  assert.equal(konto.active, false);
+  await storage.saveProfile(B);
+  assert.equal((await storage.getProfile(B.id)).profileActive, false);
+  process.env.HELMUT_TENANT_LLM_CAP = "on";
+  process.env.HELMUT_TENANT_LLM_LIMITS = JSON.stringify({ [profil.id]: BUDGET_A, [B.id]: BUDGET_B });
+  const vertrag = kosten.vertrag();
+  assert.deepEqual(kosten.pruefeProfile(vertrag, await storage.listFullProfiles()).profileIds, [profil.id]);
+  note("Gesperrtes zweites Konto und inaktives Mandatsprofil im selben Datenbestand", "geprueft");
+  schreibeZwischenstand();
+
+  function auftraege(tag, id) {
+    return Number(db.psql(`select count(*) from public.helmut_jobs
+      where first_due_at::date = '${tag}'::date and tenant_id = '${id}'`));
+  }
+  function buch(tag) {
+    return JSON.parse(db.psql(`select coalesce(jsonb_agg(jsonb_build_array(x.id,x.c) order by x.id),'[]')::text
+      from public.helmut_store s cross join lateral jsonb_each(s.data->'betriebskostenBudget'->'calls') as x(id,c)
+      where s.id = 'main-auth' and c->>'day' = '${tag}'`));
+  }
+  const beobachte = async (id, tag) => {
+    const [stand, pakete] = await Promise.all([
+      leseKundenausgabe(app, { id }),
+      storage.listRenderedBriefingsV3ForTenants([id], ["mandatsbriefing"], tag)
+    ]);
+    const info = kundenstand(stand, uhr.now(), tag);
+    return { info, stand, erzeugtAm: pakete[0]?.generated_at ?? null };
+  };
+
+  let vormorgen;
+  for (const tag of szenarioTage) {
+    uhr.setze(Date.parse(`${tag}T00:00:00Z`));
+    const zweiterTag = tag === szenarioTage[1];
+    if (zweiterTag) {
+      await storage.saveProfile({ ...B, profileActive: true });
+      const bestand = await storage.listFullProfiles();
+      assert.throws(() => kosten.pruefeProfile(vertrag, bestand), /aktive-profile-abweichend/,
+        "Die bisherige Einprofilzulassung muss bei zwei aktiven Profilen sperren");
+      process.env[kosten.ZULASSUNG_ENV] = JSON.stringify({
+        version: 1, budgetContractHash: vertrag.contractHash, profileIds: [profil.id, B.id]
+      });
+      assert.deepEqual(kosten.pruefeProfile(vertrag, bestand).profileIds, [profil.id, B.id].sort());
+      note("Bewusste lokale Aktivierung mit zwei ausdrücklich zugelassenen Profilen", "geprueft");
+      schreibeZwischenstand();
+    }
+
+    const { frist, redaktionsschluss } = tagesbetrieb.zeiten(uhr.now());
+    const termine = [...workerTermine(tag), ...ausgaben]
+      .map(slot => ({ ...slot, soll: Date.parse(`${tag}T${slot.zeit}:00Z`) }))
+      .sort((a, b) => a.soll - b.soll);
+    const ausfuehren = async ({ soll, ...slot }) => {
+      uhr.setze(soll);
+      assert.equal(Number(db.psql("select extract(epoch from now())::bigint")), soll / 1000);
+      if (slot.worker) {
+        const run = await quellenlauf();
+        if (run.arbeitsfenster) assert.equal(run.lauftelemetrie?.ende, true, "Worker-Abschluss nicht quittiert");
+      } else {
+        assert.equal((await app.cron(slot.path)).status, 200, `Ausgabe-Cron ${slot.path}`);
+      }
+    };
+    for (const slot of termine.filter(t => t.soll < frist)) await ausfuehren(slot);
+    uhr.setze(frist);
+
+    const A = await beobachte(profil.id, tag);
+    const teilabrufe = A.info.vollstaendig ? [] : JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(t)), '[]')
+      from (select j.payload->'quelle'->>'id' as quelle, b.data#>>'{ergebnis,art}' as quittung, j.status
+        from public.helmut_jobs j
+        join public.helmut_store b on b.id = 'main-quellenfaelligkeit-' || j.id
+        where j.job_type = 'source_fetch' and j.first_due_at::date = '${tag}'::date
+          and j.first_due_at <= to_timestamp(${redaktionsschluss / 1000})
+          and (j.tenant_id is null or j.tenant_id = '${profil.id}')
+          and b.data#>>'{ergebnis,art}' = 'teilweise'
+        order by quelle limit 8) t`));
+    const eingangsfehler = teilabrufe.length === 0 ? [] : JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(t)), '[]')
+      from (select payload->>'dipDokumentId' as dokument, payload->>'artikelFehler' as code, status,
+          payload#>>'{dipFehlerdiagnose,phase}' as phase, payload#>>'{dipFehlerdiagnose,feld}' as feld,
+          payload#>>'{dipFehlerdiagnose,grund}' as grund
+        from public.helmut_jobs where job_type = 'document_understanding' and freshness_window like '${tag}%'
+          and payload ? 'artikelFehler' order by dokument, code limit 8) t`));
+    const bestandsbeleg = {
+      ...A.info, abrufabdeckung: A.stand.currentHelmutState?.versorgung?.abrufabdeckung ?? null,
+      pflichtAbrufabdeckung: A.stand.currentHelmutState?.versorgung?.pflichtAbrufabdeckung ?? null,
+      artikelLuecken: A.stand.currentHelmutState?.versorgung?.artikelLuecken ?? null,
+      ...(teilabrufe.length ? { teilabrufe, eingangsfehler } : {})
+    };
+    const bestandVollstaendig = A.info.gebunden && A.info.vollstaendig && A.info.lage.absaetze > 0
+      && A.info.briefing.hatTagesanlass && A.info.radar.vorhanden;
+    const bestandPuenktlich = A.erzeugtAm && Date.parse(A.erzeugtAm) <= frist;
+    const bestandGeprueft = bestandPuenktlich && bestandVollstaendig;
+    note(`${tag} vollständige Bestandsausgabe bis 07:30 Uhr Berlin`,
+      bestandGeprueft ? "geprueft" : "fehlgeschlagen", bestandGeprueft ? undefined : JSON.stringify(bestandsbeleg));
+    if (!bestandGeprueft) process.exitCode = 1;
+    assert(!JSON.stringify(A.stand).includes(B.fullName), "Bestandspaket enthält fremden Profilnamen");
+    const dipAbrufe = db.psql(`select count(*), count(*) filter (where status = 'erledigt' and tenant_id is null)
+      from public.helmut_jobs where job_type = 'source_fetch' and first_due_at::date = '${tag}'::date
+      and payload->'quelle'->>'id' = 'dip'`).split("|").map(Number);
+    assert.deepEqual(dipAbrufe, [1, 1], "Geteilter amtlicher Abruf muss genau einmal und ohne Mandatsbindung abgeschlossen sein");
+    const bericht = { tag, mandatsprofile: zweiterTag ? 2 : 1, bestand: bestandsbeleg, dipAbschluesse: dipAbrufe[1] };
+    tage.push(bericht);
+    schreibeZwischenstand();
+    if (!zweiterTag) {
+      assert.equal(auftraege(tag, B.id), 0, "Inaktives Mandat hat Aufträge");
+      assert.deepEqual(await storage.listRenderedBriefingsV3ForTenants([B.id], ["mandatsbriefing", "lage", "morgenlage"], tag), []);
+      note("Inaktives Zweitmandat hat weder Aufträge noch Morgenpakete", "geprueft");
+      schreibeZwischenstand();
+      // Der zweite Morgen übernimmt den regulären Abendbestand und keine per
+      // Zeitsprung künstlich liegen gelassenen Aufträge des ersten Tages.
+      for (const slot of termine.filter(t => t.soll >= frist)) await ausfuehren(slot);
+      const [abendPaket] = await storage.listRenderedBriefingsV3ForTenants([profil.id], ["mandatsbriefing"], tag);
+      vormorgen = { tag, paketHash: abendPaket?.payload?.inhaltHash, buch: buch(tag) };
+      assert(vormorgen.paketHash && vormorgen.buch.length > 0);
+    } else {
+      const neu = await beobachte(B.id, tag);
+      const zaehler = Object.fromEntries(JSON.parse(db.psql(`select coalesce(jsonb_agg(jsonb_build_array(scope,used)),'[]')
+        from public.llm_budget_counters where day = '${tag}'`)));
+      assert.equal(zaehler["tenant:" + B.id], BUDGET_B, "Zweitmandatsgrenze wurde nicht erreicht");
+      assert(zaehler["tenant:" + profil.id] > 0 && zaehler.global > BUDGET_B, "Bestandsmandat konnte kein KI-Budget nutzen");
+      const used = zaehler.global;
+      const limit = await storage.reserveLlmCall({ politicianId: B.id, callType: "lageBriefing" });
+      assert.equal(limit.allowed, false);
+      assert.equal(limit.scope, "tenant");
+      assert.equal(limit.reason, "tenant-daily-budget-reached");
+      assert.equal(limit.atomic, true);
+      assert.equal(Number(db.psql(`select used from public.llm_budget_counters where day = '${tag}' and scope = 'global'`)), used,
+        "Der abgewiesene Tenant-Call darf den globalen Zähler nicht anrühren");
+      assert(auftraege(tag, B.id) > 0, "Aktives Zweitmandat hat keine gebundenen Aufträge");
+      if (neu.erzeugtAm) {
+        assert(neu.info.gebunden && neu.info.paketHash && neu.info.paketHash !== A.info.paketHash,
+          "Zweitmandatspaket ist ungeprüft oder mit dem Bestandspaket vermischt");
+      } else {
+        assert.equal(neu.info.paket, "fehlt", "Nicht gespeichertes Zweitmandatspaket wird nicht ehrlich ausgewiesen");
+      }
+      assert(!JSON.stringify(neu.stand).includes(profil.fullName), "Zweitmandat enthält fremden Profilnamen");
+      assert.deepEqual(buch(vormorgen.tag), vormorgen.buch, "Buchungen des ersten Tags wurden verändert");
+      const [alt] = await storage.listRenderedBriefingsV3ForTenants([profil.id], ["mandatsbriefing"], vormorgen.tag);
+      assert(alt && alt.payload?.inhaltHash === vormorgen.paketHash, "Bestandspaket vom Vortag hat seine Bindung verloren");
+      Object.assign(bericht, { zweitmandat: neu.info, zaehler, zweitmandatsgrenze: limit.reason });
+      note("Zweitmandatsgrenze sperrt atomar ohne Verbrauch im gemeinsamen Aufrufzähler", "geprueft", limit.reason);
+      note("Getrennte Paketbindung und unveränderte Bestandsquittungen des Vortags", "geprueft");
+    }
+    schreibeZwischenstand();
+  }
+  assert.deepEqual(transport.unbekannt, [], "Unbekannte Fixture-Ziele");
+  if (!process.exitCode) note(abnahmeAbgeschlossen, "geprueft");
+}
+
 async function main(schreibeZwischenstand) {
   assert(process.env.HELMUT_LOKALER_SCHUTZ === "aktiv" && !schutz.simulierteUmgebung() && !schutz.pruefe().length,
     "Prüfstand braucht den aktiven lokalen Netzschutz");
@@ -423,7 +584,7 @@ async function main(schreibeZwischenstand) {
     const fixture = require("./fixtures/quellen-pruefstand");
     const abnahme = dreitage ? dreitage.vorbereiten(fixture) : null;
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
-      pilottag, pilotfolge, pilotMorgen, abnahme, azure });
+      pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, abnahme, azure, dipFixtureTage: zweiMandate ? szenarioTage : null });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
@@ -497,6 +658,11 @@ async function main(schreibeZwischenstand) {
     }
     app = await startApp();
     assert.equal((await app.cron(ausgaben[0].path, false)).status, 403);
+
+    if (zweiMandate) {
+      await pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgaben, profil, schreibeZwischenstand });
+      return;
+    }
 
     for (const tag of szenarioTage) {
       const beginn = performance.now(), start = await queue(db, tag), laeufe = [];
@@ -973,6 +1139,7 @@ if (require.main === module) {
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
     paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
+      : zweiMandate ? "## HELMUT Zwei-Mandats-Morgennachweis"
       : wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
     `Commit ${bericht.commit} · Lauf ${bericht.lauf}/${bericht.versuch} · Ergebnis **${bericht.ergebnis}**`, "",
     ...bericht.pruefungen.map(p => `- ${p.name} · ${p.status}${p.beleg ? " · " + p.beleg : ""}`), ""
