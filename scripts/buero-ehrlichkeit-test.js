@@ -70,7 +70,7 @@ function check(name, cond, detail = "") {
 
   const source = {url:"https://example.test/beleg", summary:"Synthetischer Originalauszug zum Testvorgang."};
   const sourced = {...decision, sources:[source], primarySource:source,
-    bueroQuellenbindung:"a".repeat(64), bueroAusschuesse:["Testausschuss"]};
+    bueroQuellenbindung:"a".repeat(64), bueroAusschuesse:["Ausschuss für Gesundheit"]};
   const basis = ai.officeCommunicationBasis;
   check("URL ohne Quellentext genügt nicht", basis({...decision,sources:[{url:source.url}]}, {}, "press").reason === "quellenbasis-fehlt");
   check("Bloßer Quellenrest genügt nicht", basis({...decision,sources:[{url:source.url,summary:"…"}]}, {}, "press").reason === "quellenbasis-fehlt");
@@ -78,14 +78,18 @@ function check(name, cond, detail = "") {
   check("Nicht-HTTPS-Quelle genügt nicht", basis({...decision,sources:[{...source,url:"http://example.test/beleg"}]}, {}, "press").reason === "quellenbasis-fehlt");
   check("Quellen werden dedupliziert", basis(sourced, {}, "press").evidence.length === 1);
   check("Unbekanntes Format wird nicht als Statement erzeugt", basis(sourced, {}, "erfunden").reason === "format-unbekannt");
-  check("Ausschussfragen erfordern gesichertes Mandat", basis(sourced, {committee:"Testausschuss"}, "committee_question").reason === "zustaendigkeit-offen");
-  check("Alter Bund-Profilstandard ist keine gesicherte Zuständigkeit", basis(sourced, {politicalLevel:"Bund",function:"Bundestagsabgeordnete:r",committee:"Testausschuss"}, "committee_question").reason === "zustaendigkeit-offen");
-  check("Widersprüchliche explizite Mandatsebenen werden nicht geraten", basis(sourced, {parliamentType:"Bundestag",politische_ebene:"landtag",committee:"Testausschuss",state:"Berlin"}, "committee_question").reason === "zustaendigkeit-offen");
-  check("Landtag ohne Land gesperrt", basis(sourced, {parliamentType:"Landtag",committee:"Testausschuss"}, "committee_question").reason === "zustaendigkeit-offen");
+  check("Ausschussfragen erfordern gesichertes Mandat", basis(sourced, {committee:"Ausschuss für Gesundheit"}, "committee_question").reason === "zustaendigkeit-offen");
+  check("Alter Bund-Profilstandard ist keine gesicherte Zuständigkeit", basis(sourced, {politicalLevel:"Bund",function:"Bundestagsabgeordnete:r",committee:"Ausschuss für Gesundheit"}, "committee_question").reason === "zustaendigkeit-offen");
+  check("Widersprüchliche explizite Mandatsebenen werden nicht geraten", basis(sourced, {parliamentType:"Bundestag",politische_ebene:"landtag",committee:"Ausschuss für Gesundheit",state:"Berlin"}, "committee_question").reason === "zustaendigkeit-offen");
+  check("Landtag ohne Land gesperrt", basis(sourced, {parliamentType:"Landtag",committee:"Ausschuss für Gesundheit"}, "committee_question").reason === "zustaendigkeit-offen");
   check("Ausschusszuständigkeit wird nicht geraten", basis({...sourced,bueroAusschuesse:[]},
     {parliamentType:"Bundestag",committee:"Fachfremder Ausschuss"}, "committee_question").reason === "zustaendigkeit-offen");
-  const lt = basis(sourced, {politische_ebene:"landtag",bundesland:"Berlin",committee:"Testausschuss"}, "committee_question");
-  const btBasis = basis(sourced, {parliamentType:"Bundestag",committee:"Testausschuss"}, "committee_question");
+  const privaterAusschuss = { ...sourced, bueroAusschuesse:["Gesundheit Interne Klausur"] };
+  check("Privat erweiterte Ausschussbezeichnung erreicht weder die Mandatsprojektion noch das Frageformat",
+    basis(privaterAusschuss, { parliamentType:"Bundestag" }, "press").mandate.committees.length === 0
+    && basis(privaterAusschuss, { parliamentType:"Bundestag" }, "committee_question").reason === "zustaendigkeit-offen");
+  const lt = basis(sourced, {politische_ebene:"landtag",bundesland:"Berlin",committee:"Ausschuss für Gesundheit"}, "committee_question");
+  const btBasis = basis(sourced, {parliamentType:"Bundestag",committee:"Ausschuss für Gesundheit"}, "committee_question");
   check("Landtag und Bundestag getrennt aus vorhandenen Profilfeldern",
     lt.mandate.parliamentType === "Landtag" && lt.mandate.state === "Berlin" && btBasis.mandate.parliamentType === "Bundestag");
   const refused = await ai.generateCommunicationDraft({office:true,decision:{...decision,bueroQuellenbindung:sourced.bueroQuellenbindung},profile:{id:"t"},channel:"press"});
@@ -104,7 +108,7 @@ function check(name, cond, detail = "") {
   vm.createContext(aiSandbox);
   vm.runInContext(aiSource + '\n isAiEnabled=()=>true; requestJson=async (prompt,meta)=>capture(prompt,meta);', aiSandbox);
   const officeResult = await aiSandbox.module.exports.generateCommunicationDraft({office:true,decision:sourced,
-    profile:{id:"tenant-a",parliamentType:"Landtag",state:"Berlin",committee:"Testausschuss",governmentRole:"opposition",communicationStyle:"Vermittelnd",fullName:"PRIVATE-MARKER-NAME",
+    profile:{id:"tenant-a",parliamentType:"Landtag",state:"Berlin",committee:"Ausschuss für Gesundheit",governmentRole:"opposition",communicationStyle:"Vermittelnd",fullName:"PRIVATE-MARKER-NAME",
       email:"privat@example.invalid",noGoTopics:["PRIVATE-MARKER-NOGO"], publicPositions:["PRIVATE-MARKER-POSITION"],
       function:"LEGACY_UNVERIFIED_FUNCTION",relevantMinistries:["LEGACY_UNVERIFIED_MINISTRY"]},
     channel:"committee_question",prompt:"REQUEST_INSTRUCTION_MUST_NOT_REACH_MODEL",
@@ -155,7 +159,7 @@ function check(name, cond, detail = "") {
   let generated = [], reads = [], routeBody = {};
   const bueroAuswahl = require("../lib/helmut/buero-auswahl");
   const liveItem = { ...sourced, id:"item-vg-a", vorgangId:"vg-a", knowledgeObjectId:"ko-a", decision:"Sofort reagieren",
-    buero:{version:2,url:source.url,text:source.summary,grund:"Belegte Vorbereitung.",rang:null,gewicht:0,ausschuesse:["Testausschuss"]} };
+    buero:{version:2,url:source.url,text:source.summary,grund:"Belegte Vorbereitung.",rang:null,gewicht:0,ausschuesse:["Ausschuss für Gesundheit"]} };
   let liveBriefing = {items:[liveItem]};
   const [canonical] = bueroAuswahl.ansicht(liveBriefing, new Date());
   let currentItems = [canonical];

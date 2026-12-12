@@ -43,6 +43,14 @@ console.log("PASS gesamtes Mandat, alle Absaetze und Paar-/Zeitpruefung bleiben 
 // schreibt Metadatenlabels in summary; diese duerfen kein Dokumentauszug werden.
 const L=require("../lib/helmut/lage-quellenbeleg"),DIP=require("../lib/helmut/dip-quellfelder");
 const ai=require("../lib/helmut/ai"),C=require("../lib/helmut/lage-verarbeitungsbeleg");
+const wiederaufnahme = { paragraphs: paragraphs.slice(0, 2).map(p => ({
+  ...p, auswahlbegruendung: "Interne Klausur ist im Profil hinterlegt.",
+  mandatsbezug: { feld: "schwerpunkt", wert: "Interne Klausur" }
+})) };
+A.throws(() => ai.prepareLageReviewInput(wiederaufnahme, docs, {focusTopics:["Interne Klausur", "Pflege"]}),
+  error => error.grund === "ai-text-profile-reference");
+console.log("PASS privater Profilwert aus gespeichertem Entwurf stoppt vor Modellreview");
+
 const now=new Date("2026-11-27T05:45:00Z");
 function dipDoc(urheber,ressort=null){
   const doc={id:"rd-"+"a".repeat(64),title:"Beratungsangebote in Gemeinden",summary:"",
