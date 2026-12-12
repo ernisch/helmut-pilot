@@ -10,4 +10,6 @@ Der bestehende Quellenauftrag prüft den freigegebenen Katalog, das berechtigte 
 
 Die drei Lesefunktionen prüfen den aktiven Mandatszugang in der Datenbank. Die Struktur, Herkunft, Version und der Inhaltsdigest werden vor der Antwort geprüft. Der lokale Rückweg entfernt ausschließlich die zugehörigen Lesefunktionen. Bei späterer Aktivierung bleiben der Rückweg über den einzelnen Katalogeintrag und die separat freizugebenden Datenbankänderungen maßgeblich.
 
+Der lokale Worker-Replay des aktuellen Bundestag-Fensters hat alle vier gelisteten amtlichen PDFs gemeinsam verarbeitet. Der gehashte Listenstand enthält auch beide getrennten Abstimmungen vom 09.12. zu BT-Drs. 21/7570. Der Replay meldete vier Ergebnisse, keine Formatlücke und sechs simulierte Originalreservierungen für Index, Liste und PDFs.
+
 Der native Schlüsselbundzugriff für PARDOK ist bestätigt. Ein einmaliger WP20-Plenarprotokollabruf ohne Volltext erreichte erfolgreich DNS, TCP und gültiges TLS. Nach 14 Sekunden fehlte weiterhin das erste HTTP-Antwortbyte. Die Schlüsselannahme und der produktive PARDOK-Abruf bleiben unbestätigt. Für Plenar- und Ausschuss-PDFs fehlt zusätzlich die bestätigte Zuordnung ihrer konkreten Dateiverweise. [Diagnose](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7654051837)
