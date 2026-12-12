@@ -50,7 +50,17 @@ function abstimmungPdf(drucksache = "21/7570") {
   ]]);
 }
 
+const wp8Original = "https://www.parlamentsdokumentation.brandenburg.de/starweb/LBB/ELVIS/parladoku/w8/drs/ab_2700/2701.pdf";
+function wp8Xml(tag) {
+  return '<?xml version="1.0" encoding="utf-8" ?>'
+    + `<Export aktualisiert="${tag}T02:24:18"><Vorgang><VNr>V-430001</VNr><VTypL>Gesetzgebung</VTypL>`
+    + `<Dokument><Wp>8</Wp><DHerk>BRA</DHerk><DokArt>Drs</DokArt><DokNr>08/2701</DokNr>`
+    + `<DokDat>${tag.split("-").reverse().join(".")}</DokDat><Titel>Synthetischer Text</Titel>`
+    + `<LokURL>${wp8Original}</LokURL></Dokument></Vorgang></Export>`;
+}
+
 module.exports = {
+  wp8: { original: wp8Original, xml: wp8Xml },
   havel: { tag, url, index, pdf: havelPdf },
   bundestag: { url: abstimmungUrl, index: abstimmungIndex, liste: abstimmungsliste, pdf: abstimmungPdf }
 };

@@ -8,7 +8,8 @@ const kalender = require("../lib/helmut/berlin-sitzungskalender");
 const fristen = require("../lib/helmut/brandenburg-landtag-vorgangsfrist");
 const beschluesse = require("../lib/helmut/brandenburg-landtag-beschlussstand");
 const havel = require("../lib/helmut/brandenburg-havel-amtsblatt");
-const { havel: havelFixture, bundestag: btFixture } = require("./fixtures/amtliche-serien");
+const { havel: havelFixture, bundestag: btFixture, wp8: wp8Fixture } = require("./fixtures/amtliche-serien");
+const wp8 = require("../lib/helmut/brandenburg-wp8-serienstand");
 const B = require("../lib/helmut/bundestag-abstimmungslisten");
 const pardokSerie = require("../lib/helmut/berlin-pardok-serienstand");
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
@@ -57,8 +58,15 @@ async function pruefeSerienauftrag() {
   assert.equal(pardokPfade.length, 4);
   assert(pardokPfade.every(p => p.status === "needs_review" && p.activation_mode === "manual" && A.serienQuelle(p)));
   assert(!katalog.retrievalPaths.some(p => A.pardokKennung(p.id)), "PARDOK bleibt im bestehenden Landesmodul-Seed");
-  katalog.retrievalPaths.push(...pardokPfade);
-  katalog.packagePaths.push(...landesmodul.packagePaths.filter(p => A.pardokKennung(p.retrieval_path_id)));
+  const wp8Seed = landesmodul.retrievalPaths.find(p => A.wp8Kennung(p.id));
+  assert.equal(wp8Seed.method, "opendata_xml");
+  // Der bestehende SQL-Generator speichert opendata_xml als structured_download.
+  const wp8Pfad = { ...wp8Seed, method: "structured_download" };
+  assert.equal(wp8Pfad.status, "needs_review");
+  assert.equal(A.serienQuelle(wp8Pfad).url, wp8.URL);
+  assert.equal(A.serienQuelle({ ...wp8Pfad, url: wp8.URL.replace("WP8", "WP7") }), null);
+  katalog.retrievalPaths.push(...pardokPfade, wp8Pfad);
+  katalog.packagePaths.push(...landesmodul.packagePaths.filter(p => A.pardokKennung(p.retrieval_path_id) || A.wp8Kennung(p.retrieval_path_id)));
   const serienEnv = { HELMUT_SOURCE_MODE: "on", HELMUT_LANDESMODULE: "berlin,brandenburg",
     HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on", HELMUT_PARDOK_API_KEY: "nur-synthetischer-schluessel" };
   const profiles = [
@@ -78,9 +86,9 @@ async function pruefeSerienauftrag() {
   }));
   profiles.push(...bundProfile);
   const serienPfade = katalog.retrievalPaths.filter(p => A.serienKennung(p.id));
-  assert.equal(serienPfade.length, 9);
+  assert.equal(serienPfade.length, 10);
   assert(serienPfade.every(p => p.activation_mode === "manual"
-    && p.status === (A.pardokKennung(p.id) ? "needs_review" : "paused")));
+    && p.status === (A.pardokKennung(p.id) || A.wp8Kennung(p.id) ? "needs_review" : "paused")));
   const plan = () => buildRelationalCrawlPlan({ ...katalog, profiles, env: serienEnv });
   assert(!plan().aktiv.some(p => A.serienKennung(p.id)));
   const pardokQuelle = pardokSerie.QUELLEN.find(q => q.endpunkt === "drucksache");
@@ -89,13 +97,13 @@ async function pruefeSerienauftrag() {
   const basis = katalog.packages.filter(p => ["berlin-basis", "brandenburg-basis", "regional-brandenburg"].includes(p.key));
   katalog.packages = katalog.packages.map(p => basis.includes(p) ? { ...p, status: "active" } : p);
   const landesQuellen = plan().aktiv.filter(p => A.serienKennung(p.id)).map(p => p.source);
-  assert.equal(landesQuellen.length, 6);
+  assert.equal(landesQuellen.length, 7);
   const now = () => Date.parse("2026-12-12T10:00:00.000Z");
   const bedarf = await kompiliereQuellenbedarf({ profile: profiles, jetztMs: now(), env: serienEnv,
     quellenFuerProfil: p => planQuellenFuerProfil(plan(), p).filter(q => A.serienKennung(q.id)) });
-  assert.equal(bedarf.auftraege.length, 6);
+  assert.equal(bedarf.auftraege.length, 7);
   assert(bedarf.auftraege.every(j => j.tenantId === null));
-  assert.equal(bedarf.auftraege.filter(j => j.payload.angefordertVon === 2).length, 4);
+  assert.equal(bedarf.auftraege.filter(j => j.payload.angefordertVon === 2).length, 5);
   assert.equal(bedarf.auftraege.find(j => j.payload.quelle.id === havel.SOURCE_ID).payload.angefordertVon, 1);
   assert.equal(bedarf.auftraege.find(j => j.payload.quelle.id === B.SOURCE_ID).payload.angefordertVon, 4);
   assert(!planQuellenFuerProfil(plan(), profiles[2]).some(q => q.id === havel.SOURCE_ID));
@@ -107,12 +115,15 @@ async function pruefeSerienauftrag() {
   const plenumJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === kalender.QUELLEN[0].sourceId), "1");
   const beschlussJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === beschluesse.SOURCE_ID), "2");
   const havelJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === havel.SOURCE_ID), "7");
+  const wp8Job = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === wp8.SOURCE_ID), "B");
+  assert.equal(wp8Job.payload.angefordertVon, 2);
+  assert(!planQuellenFuerProfil(plan(), { ...profiles[2], wahlperiode: 7 }).some(q => q.id === wp8.SOURCE_ID));
   const pardokJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === pardokQuelle.id), "9");
   const abstimmungsJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === B.SOURCE_ID), "A");
   const quittungen = new Map();
   const F = require("../lib/helmut/quellen-faelligkeit");
   const robotsBerlin = "User-agent: *\nDisallow: /opendata/\n";
-  let havelZeile, pardokZeile, abstimmungsZeile;
+  let havelZeile, pardokZeile, abstimmungsZeile, wp8Zeile;
   const deps = {
     env: serienEnv, now, leseLandesfaktenKatalog: async () => katalog, listFullProfiles: async () => profiles,
     leseLandesfaktenAbrufpause: async () => null,
@@ -135,6 +146,14 @@ async function pruefeSerienauftrag() {
       aufgezeichnet.push(target);
       const url = new URL(target);
       const isBerlin = url.hostname === "www.parlament-berlin.de";
+      if (url.hostname === "www." + wp8.HOST) {
+        const antworten = new Map([[new URL("/robots.txt", wp8.URL).href, "User-agent: *\nAllow: /opendata/\nDisallow: /\n"],
+          [wp8.URL, wp8Fixture.xml("2026-12-11")]]);
+        assert(antworten.has(target));
+        assert.equal(optionen.allowedHost, wp8.HOST);
+        if (target === wp8.URL) assert.equal(optionen.maxBytes, wp8.MAX_XML_BYTES);
+        return { status: 200, finalUrl: target, bytes: Buffer.from(antworten.get(target)) };
+      }
       if (url.hostname === "www.bundestag.de") {
         const testAntworten = new Map([
           ["https://www.bundestag.de/robots.txt", Buffer.from("User-agent: *\nDisallow: /xml/\n")],
@@ -181,6 +200,7 @@ async function pruefeSerienauftrag() {
       assert(!JSON.stringify(row).includes(entlarvenderText));
       if (row.source_id === havel.SOURCE_ID) havelZeile = row;
       if (row.source_id === pardokQuelle.id) pardokZeile = row;
+      if (row.source_id === wp8.SOURCE_ID) wp8Zeile = row;
       if (row.source_id === B.SOURCE_ID) abstimmungsZeile = row;
       aufgezeichnet.push("speicher");
       return { ok: true, fundstellenBestaetigt: true, bestaetigteIds: [row.id] };
@@ -210,6 +230,28 @@ async function pruefeSerienauftrag() {
   assert.deepEqual(havel.leseAmtsblattstand(havelZeile).beschluesse, [{ sitzungstag: "2026-11-25", nummer: "207/2026" }]);
   const produkt = require("../lib/helmut/parlamentsbelege-produkt");
   const briefing = { lageBriefing: { vorgaenge: [] } };
+  const wp8Ergebnis = await run(wp8Job);
+  assert.equal(wp8Ergebnis.abrufErgebnis.rohId, wp8Zeile.id);
+  assert.deepEqual(aufgezeichnet.splice(0), [new URL("/robots.txt", wp8.URL).href, "quote", wp8.URL, "speicher"]);
+  const wp8Row = toRawDocumentRow(wp8Zeile);
+  assert.equal(wp8Row.canonical_url, wp8.URL);
+  assert.equal(wp8.leseStand(wp8Row).dokumente[0].dokumentnummer, "8/2701");
+  assert(!JSON.stringify(wp8Row).includes("Synthetischer Text"));
+  const wp8Leser = zeilen => async endpoint => {
+    const query = new URL(endpoint, "https://fixture.invalid").searchParams;
+    assert.equal(query.get("source_id"), "eq.bb-plenum");
+    assert.equal(query.get("url"), "eq." + wp8.URL);
+    assert.equal(query.get("limit"), "2");
+    return zeilen.map(row => ({ ...row, stand: row.raw[wp8.ROHFELD] }));
+  };
+  const wp8Kunde = await produkt.ergaenzeAusgabe(briefing, profiles[2], { now, storage: { supabaseRequest: wp8Leser([wp8Row]) } });
+  const wp8Anzeige = wp8Kunde.lageBriefing.parlamentsKontext.belege[0];
+  assert.equal(wp8Anzeige.originalUrl, wp8Fixture.original);
+  assert.equal(wp8Anzeige.dokumentnummer, "8/2701");
+  assert.equal(wp8Anzeige.wp8.datensatzUrl, wp8.URL);
+  const wp8Defekt = await produkt.ergaenzeAusgabe(wp8Kunde, profiles[2], { now,
+    storage: { supabaseRequest: wp8Leser([{ ...wp8Row, content_hash: "0".repeat(64) }, wp8Row]) } });
+  assert.equal(wp8Defekt.lageBriefing.parlamentsKontext, undefined);
   const havelLegacyLeser = zeilen => async endpoint => {
     const query = new URL(endpoint, "https://fixture.invalid").searchParams;
     assert.equal(query.get("source_id"), "eq.bb-havel-amtsblatt");
