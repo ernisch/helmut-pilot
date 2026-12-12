@@ -1,5 +1,7 @@
 # Datenschutz Masterakte — Helmut
 
+> Zur Abnahme der bezahlten Aufnahme gilt die [Datenschutz- und Anbieterakte vom 12.12.2026](verkaufsabnahme-datenschutz-20261212.md). Diese Masterakte bleibt historischer Herkunftsbeleg.
+
 **Stand:** 06.10.2026
 **Status:** Arbeitsgrundlage, keine anwaltliche Freigabe
 **Übernommen in `main`:** 29.11.2026, Inhalt aus PR #811 (letzter inhaltlicher Stand 06.10.2026); veraltete Deployment-Angaben sind auf den belegten Cutover-Stand gebracht. Inhaltliche Aktualisierung (DPA-Stände, Freigaben) bleibt offen.  
