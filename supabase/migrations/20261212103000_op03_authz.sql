@@ -454,6 +454,40 @@ as $$
 $$;
 revoke all on function helmut_authz.export_belongs(jsonb, text, text, text[]) from public, anon, authenticated;
 
+create or replace function helmut_authz.export_system_errors(p_source jsonb, p_mandate_id text, p_account_id text)
+returns jsonb language sql stable set search_path = ''
+as $$
+  -- Pipeline-Deduplizierung kann fremde Wiederholungen mitzählen. Nur die
+  -- unveränderlichen Metadaten des ersten eindeutig gebundenen Ereignisses ausgeben.
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'createdAt', v.stamp,
+    'scope', case when v.scope = 'pipeline' then 'pipeline' else 'system' end,
+    'errorType', case when v.scope = 'pipeline' and v.kind in (
+      'llm-provider', 'rate-limit', 'timeout', 'db', 'schema-invalid', 'dns', 'connection',
+      'tls', 'empty-feed', 'http-5xx', 'http-4xx', 'parse', 'unknown')
+      then v.kind else 'unknown' end) order by v.stamp, e.ordinality), '[]'::jsonb)
+  from jsonb_array_elements(coalesce(p_source->'systemErrors', '[]'::jsonb)) with ordinality as e(item, ordinality)
+  cross join lateral (select e.item->>'createdAt' stamp, e.item->>'scope' scope, e.item->>'errorType' kind) v
+  cross join lateral (
+    select count(*) > 0 and bool_and(jsonb_typeof(e.item->field) = 'string'
+      and e.item->>field = case when field in ('accountId', 'account_id') then p_account_id else p_mandate_id end) as owned
+    from unnest(array['accountId', 'account_id', 'politicianId', 'politician_id', 'profileId', 'profile_id',
+      'tenantId', 'tenant_id', 'mandateId', 'mandate_id']) as subject(field)
+    where e.item->field is not null and e.item->field <> 'null'::jsonb
+  ) binding
+  where jsonb_typeof(e.item) = 'object'
+    and binding.owned
+    -- Die Altkennung vermischt Konten und Mandate, wird in der Pipeline
+    -- gekürzt und bleibt nach Löschung eines Kontos ggf. mehrdeutig.
+    and coalesce(e.item->'userId', 'null'::jsonb) = 'null'::jsonb
+    and coalesce(e.item->'user_id', 'null'::jsonb) = 'null'::jsonb
+    and case when v.stamp ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$'
+        and pg_input_is_valid(v.stamp, 'timestamp with time zone')
+      then to_char(v.stamp::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') = v.stamp
+      else false end;
+$$;
+revoke all on function helmut_authz.export_system_errors(jsonb, text, text) from public, anon, authenticated, service_role;
+
 create or replace function public.op03_export_rows(
   p_mandate_id text, p_table text, p_offset integer, p_limit integer
 )
@@ -529,7 +563,7 @@ begin
   if jsonb_typeof(source) is distinct from 'object' or jsonb_typeof(source->'users') is distinct from 'array' then
     raise exception using errcode = 'PT503', message = 'Kontenspeicher unbestätigt';
   end if;
-  foreach key in array array['sessions', 'passwordTokens', 'assignments', 'dailyInputs', 'auditEvents', 'llmUsage'] loop
+  foreach key in array array['sessions', 'passwordTokens', 'assignments', 'dailyInputs', 'auditEvents', 'llmUsage', 'systemErrors'] loop
     if source ? key and jsonb_typeof(source->key) is distinct from 'array' then
       raise exception using errcode = 'PT503', message = 'Kontenspeicher unbestätigt';
     end if;
@@ -589,6 +623,7 @@ begin
       'akteur', case when item->>'userId' = account_key then 'eigenes Konto' else '[dritte Person – redigiert]' end))
       from jsonb_array_elements(coalesce(source->'auditEvents', '[]'::jsonb)) item
       where item->>'userId' = account_key or item->>'politicianId' = p_mandate_id), '[]'::jsonb),
+    'systemfehler', helmut_authz.export_system_errors(source, p_mandate_id, account_key),
     'kiNutzung', coalesce((select jsonb_agg(jsonb_build_object(
       'createdAt', item->'createdAt', 'model', item->'model', 'callType', item->'callType',
       'success', item->'success'))
