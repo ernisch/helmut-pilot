@@ -6,8 +6,13 @@ module.exports = function storeResponse(rows, input, options = {}) {
   const params = new URL(input).searchParams;
   const method = options.method || "GET";
   const body = options.body ? JSON.parse(options.body) : null;
-  const id = body?.id || params.get("id")?.replace(/^eq\./, "");
-  if (method === "GET") return { status: 200, body: rows.has(id) ? [require("./store-json-selection")(id, rows.get(id), input)] : [] };
+  const filter = params.get("id");
+  const id = body?.id || filter?.replace(/^eq\./, "");
+  if (method === "GET") {
+    const wanted = filter?.startsWith("in.(") && filter.endsWith(")") ? filter.slice(4, -1).split(",") : [id];
+    const select = require("./store-json-selection");
+    return { status: 200, body: wanted.filter(key => rows.has(key)).map(key => select(key, rows.get(key), input)) };
+  }
   const prefer = String(options.headers?.Prefer || options.headers?.prefer || "");
   if (method === "POST") {
     if (rows.has(id) && !prefer.includes("resolution=merge-duplicates")) return { status: 409, body: { code: "23505" } };
