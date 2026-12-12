@@ -94,8 +94,12 @@ async function main() {
     const basis = readFileSync(path.join(repo, "supabase/schema.sql"), "utf8");
     const vector = basis.indexOf("create extension if not exists vector;");
     assert(vector > 0);
-    sql(basis.slice(0, vector));
-    sql("create table public.profile_embeddings(id text primary key,user_id text not null references public.profiles(id))");
+    const matching = basis.indexOf("create table if not exists public.matching_results", vector);
+    const vectorRpc = basis.indexOf("-- pgvector-Suche als RPC", matching);
+    assert(matching > vector && vectorRpc > matching);
+    sql(basis.slice(0, vector) +
+      "create table public.profile_embeddings(user_id text primary key references public.profiles(id));" +
+      basis.slice(matching, vectorRpc));
   } else {
     datei("supabase/schema.sql");
   }
@@ -111,6 +115,7 @@ async function main() {
     "('kosten-fremd'," + quote(nachbar) + "," + quote(nachbar) + ",1.25,null)");
   const erster = job(testMandat, "test-aktiv", { mandatsId: testMandat });
   const geplant = job(testMandat, "test-geplant", { mandatsId: testMandat });
+  sql("update public.helmut_jobs set tenant_id='' where id=" + quote(geplant));
   const nachbarJob = job(nachbar, "test-nachbar", { mandatsId: nachbar });
   const geteilt = job(null, "test-geteilt", { art: "geteilt", beispielMandate: [testMandat, nachbar] });
   const alterFehler = job(testMandat, "test-quarantaene", { mandatsId: testMandat });
@@ -276,6 +281,42 @@ async function main() {
     assert.equal(rpc("helmut_mandatsloeschung_sperren", { p_mandat: unklar, p_store: "main" })[0], "quellenbesitz-unklar");
     assert.deepEqual(JSON.parse(sql("select data->'rawItems' from public.helmut_store where id='main'")), [widerspruch]);
     assert.equal(sql("select public.helmut_mandatsloeschung_warteschlange(" + quote(unklar) + ")->>'status'"), "nicht-gesperrt");
+  });
+  const neuerNachbar = testMandat + "-news-team";
+  pruefe("Kanonische neue Personenquelle eines unabhängigen Mandats bleibt schreibfähig", () => {
+    sql("insert into public.profiles(id,name) values (" + quote(neuerNachbar) + ",'Synthetische neue Person')");
+    sql("insert into public.raw_documents(id,source_id,source_type) values ('rd-" + "d".repeat(64) + "'," +
+      quote(neuerNachbar + "-news") + ",'person')");
+    assert.equal(sql("select count(*) from public.raw_documents where source_id=" + quote(neuerNachbar + "-news")), "1");
+  });
+
+  const zeitMandat = "synthetisch-starttimeout";
+  const spaeterJob = job(zeitMandat, "test-zeitgrenze", { mandatsId: zeitMandat });
+  assert.equal(sql("select uebernommen from public.helmut_claim_tagesauftrag(" + quote(spaeterJob) + ",'zeit',300000)"), "t");
+  let antwortFreigeben;
+  const nachZeit = new Promise(resolve => { antwortFreigeben = resolve; });
+  let endeEmpfangen;
+  const registrierungFertig = new Promise(resolve => { endeEmpfangen = resolve; });
+  let handlerStarts = 0;
+  const pipeline = require("../lib/helmut/scalable-pipeline");
+  await pipeline.fuehreAuftragAus({ auftrag: { id: spaeterJob, job_type: "source_fetch",
+    tenant_id: zeitMandat, attempts: 1, max_attempts: 3 },
+  besitzer: "zeit", restzeitMs: 1000, deps: {
+    env: { HELMUT_MANDATSLOESCHUNG_V1: "true" }, now: Date.now,
+    handler: { source_fetch: async () => { handlerStarts++; return { ok: true }; } },
+    finish: async () => ({ verfuegbar: true, uebernommen: true, neuerStatus: "wartend" }),
+    mandatsloeschungRpc: async (name, args) => {
+      const result = rpc(name, args);
+      if (name === "helmut_mandatsarbeit_start") await nachZeit;
+      else endeEmpfangen();
+      return result;
+    }
+  } });
+  antwortFreigeben();
+  await registrierungFertig;
+  pruefe("Nach einem Timeout startet auch bei bestätigtem Vorflug kein Fachhandler mehr", () => {
+    assert.equal(handlerStarts, 0);
+    assert.equal(sql("select count(*) from helmut_loeschschutz.ausfuehrungen where job_id=" + quote(spaeterJob)), "0");
   });
   console.log(checks + " native Abnahmefälle bestanden");
 }

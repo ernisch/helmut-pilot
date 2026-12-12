@@ -312,6 +312,8 @@ end
 $op01$;
 select jsonb_build_object('mandate', count(*), 'profileVerbleibend', (select count(*) from public.profiles),
   'rohobjekteVerbleibend', (select jsonb_array_length(coalesce(data->'rawItems','[]')) from public.helmut_store where id='main'),
+  'mandatssperren', case when to_regclass('helmut_loeschschutz.sperren') is not null
+    then 'nachgefuehrt' else 'sperrschema-fehlt' end,
   'altzugangGesperrt', true, 'wiederfreigabe', false)
 from op01_mandate;
 commit;

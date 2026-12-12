@@ -42,8 +42,12 @@ eine neue Kennung und den üblichen WT2-Aufnahmevertrag.
    nicht als vollständiger Vollzug quittiert werden.
 
 Ein späterer Wiederherstellungstest übernimmt bestätigte Sperren aus dem
-verschlüsselten OP-01-Nachlaufjournal. Die Abnahme des isolierten Restore bleibt
-Voraussetzung für jeden späteren betrieblichen Wiederanlauf.
+verschlüsselten OP-01-Nachlaufjournal. Altarchive ohne Sperrschema werden
+entsprechend quittiert und bleiben in der isolierten Prüfung. Vor einer
+Wiederöffnung sind das Sperrschema und der Nachlauf nachzuweisen. Das zentrale
+Budgetbuch bleibt im OP-01-Prüfstand erhalten. Der ältere Nachlauf verwirft
+individuelle Nutzungszeilen. Vor einer Wiederöffnung müssen daher aktuelle
+Abrechnungs- und Reservierungsstände unabhängig abgeglichen sein.
 
 ## Grenze einer späteren Freigabe
 
@@ -53,7 +57,9 @@ müssen die App, der Hetzner-Worker und jeder zugelassene alternative
 Queue-Verbraucher den Ausführungsnachweis unterstützen. Altstände und laufende
 Handler müssen vor der Freigabe nachweislich beendet sein. Erst danach
 `HELMUT_MANDATSLOESCHUNG_V1=true` für die konkret autorisierten Prozesse
-freigeben. Ohne diese Einstellung sperrt die App den gehosteten Löschvollzug.
+freigeben. Vor der Migration bleibt der bisherige Pfad verfügbar. Sobald die Datenbank
+die neuen Funktionen kennt, sperrt eine App ohne aktivierten Ausführungsnachweis
+den gehosteten Löschvollzug.
 
 Ein Rollback der Anwendung hält Account- und Mandatslöschungen geschlossen,
 solange der kompatible Schutz fehlt. Die SQL-Rückmigration verweigert den

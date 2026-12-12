@@ -61,6 +61,24 @@ returns boolean language sql set search_path = pg_catalog as $$
     and (exists (select from public.profiles p where p.id=refs.id) or helmut_loeschschutz.gesperrt(refs.id)))
 $$;
 
+-- Current personal sources are generated as "<profile.id>-news". Give a
+-- present canonical profile (or its explicit tombstone) precedence for new
+-- writes and claims. Historic purge candidates still use all legacy aliases
+-- and suspend the purge when a second actual owner cannot be excluded.
+create function helmut_loeschschutz.personenreferenz_aktuell(quelle text)
+returns setof text language sql set search_path = pg_catalog as $$
+  with exakt as (select left(quelle,-5) mandat where quelle like '%-news'
+    and (exists (select from public.profiles p where p.id=left(quelle,-5))
+      or helmut_loeschschutz.gesperrt(left(quelle,-5))))
+  select mandat from exakt
+  union all
+  select helmut_loeschschutz.personenreferenzen(quelle) where not exists (select from exakt)
+$$;
+
+create index helmut_mandatsloeschung_rohstand_schluessel
+  on public.helmut_store ((right(id,139)))
+  where id ~ '-rohstand-[a-f0-9]{64}-[a-f0-9]{64}$';
+
 create function helmut_loeschschutz.rohmandate(typ text, payload jsonb)
 returns setof text language sql set search_path = pg_catalog as $$
   with ids as (
@@ -70,10 +88,11 @@ returns setof text language sql set search_path = pg_catalog as $$
     select d.source_id from ids r join public.raw_documents d on d.id=r.id where d.source_type='person'
     union
     select s.data->'dokument'->>'source_id' from ids r
-    join public.helmut_store s on s.id like '%-rohstand-' || substring(r.id from 4) || '-' || (payload->'quellenstaende'->>r.id)
-    where s.data->'dokument'->>'source_type'='person' and s.data->'dokument'->>'id'=r.id
+    join public.helmut_store s on right(s.id,139) =
+      '-rohstand-' || substring(r.id from 4) || '-' || (payload->'quellenstaende'->>r.id)
+    where s.id ~ '-rohstand-[a-f0-9]{64}-[a-f0-9]{64}$' and s.data->'dokument'->>'source_type'='person' and s.data->'dokument'->>'id'=r.id
   )
-  select distinct m from quellen cross join lateral helmut_loeschschutz.personenreferenzen(source_id) m
+  select distinct m from quellen cross join lateral helmut_loeschschutz.personenreferenz_aktuell(source_id) m
 $$;
 
 -- Job row triggers cover both enqueue variants, both normal claims and the
@@ -90,7 +109,7 @@ begin
       (old.status <> 'laeuft' or old.lease_owner is distinct from new.lease_owner
         or old.attempts is distinct from new.attempts);
   end if;
-  if new.tenant_id is not null and nullif(new.payload->>'mandatsId', '') is not null
+  if nullif(new.tenant_id,'') is not null and nullif(new.payload->>'mandatsId', '') is not null
       and new.tenant_id <> new.payload->>'mandatsId' then
     raise exception using errcode = '23514', message = 'mandatsbindung-abweichend';
   end if;
@@ -338,7 +357,7 @@ declare
 begin
   if tg_table_name = 'raw_documents' then
     if row_data->>'source_type' = 'person' then
-      for mandat in select helmut_loeschschutz.personenreferenzen(row_data->>'source_id') order by 1
+      for mandat in select helmut_loeschschutz.personenreferenz_aktuell(row_data->>'source_id') order by 1
       loop
         perform helmut_loeschschutz.bestehe_schreibfreigabe(mandat);
       end loop;
@@ -469,7 +488,7 @@ begin
   end if;
   if new.id ~ '-rohstand-[a-f0-9]{64}-[a-f0-9]{64}$' then
     if new.data->'dokument'->>'source_type' = 'person' then
-      for mandat in select helmut_loeschschutz.personenreferenzen(new.data->'dokument'->>'source_id') order by 1
+      for mandat in select helmut_loeschschutz.personenreferenz_aktuell(new.data->'dokument'->>'source_id') order by 1
       loop
         perform helmut_loeschschutz.bestehe_schreibfreigabe(mandat);
       end loop;
@@ -512,7 +531,7 @@ begin
       for mandat in select id from (
         select helmut_loeschschutz.blob_eigentuemer(eintrag) id
         union
-        select helmut_loeschschutz.personenreferenzen(helmut_loeschschutz.blob_personenquelle(eintrag))
+        select helmut_loeschschutz.personenreferenz_aktuell(helmut_loeschschutz.blob_personenquelle(eintrag))
       ) bezug order by id
       loop
         perform helmut_loeschschutz.bestehe_schreibfreigabe(mandat);
@@ -636,7 +655,7 @@ begin
   end if;
   perform helmut_loeschschutz.bestehe_schreibfreigabe(mandat);
   if mandat is null and daten->>'source_category' = 'profil' then
-    for mandat in select helmut_loeschschutz.personenreferenzen(quelle) order by 1 loop
+    for mandat in select helmut_loeschschutz.personenreferenz_aktuell(quelle) order by 1 loop
       perform helmut_loeschschutz.bestehe_schreibfreigabe(mandat);
     end loop;
   end if;

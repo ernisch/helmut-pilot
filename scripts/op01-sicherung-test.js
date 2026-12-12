@@ -161,8 +161,25 @@ try {
   assert.equal(geschuetzt.nachlauf.profileVerbleibend, 1);
   assert.equal(geschuetzt.nachlauf.rohobjekteVerbleibend, 2);
   assert.equal(geschuetzt.nachlauf.altzugangGesperrt, true);
+  assert.equal(geschuetzt.nachlauf.mandatssperren, "nachgefuehrt");
   assert.equal(geschuetzt.wiederfreigabe, false);
   ok("Getrenntes Journal mit Hash und Stichtag bindet Loeschung und sperrt alte Zugaenge");
+
+  sql("drop table helmut_loeschschutz.sperren; drop schema helmut_loeschschutz;");
+  const altArchiv = path.join(archiveDir, "altschema.hlb");
+  const altJournal = path.join(nachlaufDir, "altschema.gcm");
+  cli("sichern", { ...optionen, archiv: altArchiv });
+  const altStichtag = new Date().toISOString();
+  fs.writeFileSync(protokoll, JSON.stringify({
+    von: vorSnapshot, bis: altStichtag, loeschungen: [{ mandat: "op01-a", zeit: altStichtag }]
+  }), { mode: 0o600 });
+  const altBeleg = cli("nachlauf-siegeln", { archiv: altArchiv, schluessel, protokoll, journal: altJournal });
+  const altGeprueft = cli("nachlauf-pruefen", { ...nachlauf, archiv: altArchiv, journal: altJournal,
+    "journal-sha256": altBeleg.journalSha256, stichtag: altStichtag });
+  assert.equal(altGeprueft.nachlauf.mandatssperren, "sperrschema-fehlt");
+  assert.equal(altGeprueft.wiederfreigabe, false);
+  ok("Altarchiv ohne Sperrschema bleibt isoliert und weist die fehlende Struktur aus");
+
 
   sql("update public.helmut_store set data=data || '{\"rawItems\":[{\"politicianId\":\"op01-a\",\"profileId\":\"op01-b\"}]}' where id='main';");
   const konfliktArchiv = path.join(archiveDir, "konflikt.hlb");

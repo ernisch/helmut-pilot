@@ -12,6 +12,7 @@ end $$;
 
 drop trigger helmut_mandatsloeschung_auftrag on public.helmut_jobs;
 drop trigger helmut_mandatsloeschung_storeschutz on public.helmut_store;
+drop index public.helmut_mandatsloeschung_rohstand_schluessel;
 drop trigger helmut_mandatsloeschung_quellenbeleg on public.helmut_store;
 drop trigger helmut_mandatsloeschung_quellenzeiten on public.source_crawl_telemetry;
 drop trigger helmut_mandatsloeschung_kosten on public.llm_usage;
