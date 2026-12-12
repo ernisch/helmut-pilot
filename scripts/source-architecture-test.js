@@ -159,7 +159,12 @@ console.log("== Migration: Katalogabbildung ==");
 // 24. staendige Ausschuss (Wahlpruefung, Immunitaet und Geschaeftsordnung) ist ergaenzt.
 check("Erweiterter kuratierter Quellenkatalog — KEINE Personenquelle (entsteht dynamisch als '<id>-news')",
   v1Sources.length >= 225 && v1Sources.every((s) => s.type !== "person" && !s.demoOnly));
-check("Alle Katalogquellen, DIP und fünf amtliche Faktenwege im Basiskatalog abgebildet", M.retrievalPaths.length === v1Sources.length + 6);
+check("Alle Katalogquellen, DIP und sechs amtliche Faktenwege im Basiskatalog abgebildet", M.retrievalPaths.length === v1Sources.length + 7);
+const hauptausschussVerlauf = M.retrievalPaths.find(p => p.legacy_source_id === "be-hauptausschuss-verlauf");
+check("Berliner Hauptausschuss-Verlauf ist als pausierter manueller Faktenweg im Basispaket vorbereitet",
+  hauptausschussVerlauf?.id === "rp-be-hauptausschuss-verlauf" && hauptausschussVerlauf.status === "paused"
+  && hauptausschussVerlauf.activation_mode === "manual" && hauptausschussVerlauf.parser === "landesfakten"
+  && M.packagePaths.some(pp => pp.package_id === "pkg-berlin-basis" && pp.retrieval_path_id === hauptausschussVerlauf.id));
 check("keine unzugeordnete Quelle (unmapped=0)", M.unmapped.length === 0);
 check("jeder Abrufweg traegt legacy_source_id (ID-Kompatibilitaet)", M.retrievalPaths.every((p) => !!p.legacy_source_id));
 // Ist-Zustand: ZWEI Abrufwege gehoeren BEWUSST zu je zwei Paketen ->
