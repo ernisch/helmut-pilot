@@ -10,6 +10,7 @@ const { Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { createInterface } = require("node:readline");
 const { parseArgs } = require("node:util");
+const nachlauf = require("./op01-wiederanlaufschutz");
 
 const MAGIC = Buffer.from("HLOP01A1");
 const NONCE_BYTES = 12;
@@ -319,6 +320,42 @@ async function kopieren(archiv, ziel, key, geprueft = null) {
   });
 }
 
+async function nachlaufDatei(datei, limit) {
+  privaterOrdner(path.dirname(datei));
+  const { handle, info } = await privateDatei(datei);
+  try {
+    if (info.size > limit) throw Error("Nachlaufdatei zu gross");
+    const bytes = await handle.readFile();
+    if (bytes.length !== info.size) throw Error("Nachlaufdatei waehrend des Lesens geaendert");
+    return bytes;
+  } finally { await handle.close(); }
+}
+
+async function nachlaufSiegeln(opt, key) {
+  getrennterJournalordner(opt);
+  const { quittung } = await pruefen(opt.archiv, key);
+  const protokoll = await nachlaufDatei(opt.protokoll, nachlauf.MAX_JOURNAL);
+  let eingabe;
+  try { eingabe = JSON.parse(protokoll.toString("utf8")); }
+  catch { throw Error("Nachlaufprotokoll ist kein gueltiges JSON"); }
+  finally { protokoll.fill(0); }
+  const bytes = nachlauf.siegeln(eingabe, quittung, key);
+  return veroeffentliche(opt.journal, async datei => {
+    await fsp.writeFile(datei, bytes, { flag: "wx", mode: 0o600 });
+    const sha256 = hash(await nachlaufDatei(datei, nachlauf.MAX_JOURNAL + 36));
+    if (sha256 !== hash(bytes)) throw Error("Nachlaufjournal stimmt nach Ruecklesen nicht");
+    return { archivSha256: quittung.sha256, journalSha256: sha256, bis: eingabe.bis };
+  });
+}
+
+function getrennterJournalordner(opt) {
+  const journal = privaterOrdner(path.dirname(opt.journal));
+  const archiv = privaterOrdner(path.dirname(opt.archiv));
+  if (journal === archiv || journal.startsWith(archiv + path.sep) || archiv.startsWith(journal + path.sep)) {
+    throw Error("Nachlaufjournal braucht eine getrennte Ablage ausserhalb des Archivordners");
+  }
+}
+
 async function wiederherstellen(opt, key) {
   // Eigener 0700-Bereich, Window zwischen Authentifizierung und Import ohne
   // fremden Schreibzugriff. Kein entpacktes Dumpfile und kein frei waehlbares Ziel.
@@ -333,6 +370,11 @@ async function wiederherstellen(opt, key) {
     await kopieren(opt.archiv, archiv, key, geprueft);
     await fsp.chmod(archiv, 0o400);
     const { meta, quittung } = geprueft;
+    if (opt.journal) getrennterJournalordner(opt);
+    const journal = opt.journal ? nachlauf.oeffnen(
+      await nachlaufDatei(opt.journal, nachlauf.MAX_JOURNAL + 36), quittung, key,
+      opt["journal-sha256"], opt.stichtag
+    ) : null;
     // OID 10 ist in PostgreSQL die Bootstrap-Rolle. Der gleiche Name erhaelt
     // die Semantik von GRANTED BY bei der Wiederherstellung von Mitgliedschaften.
     const rolle = meta.inventar.bootstrap;
@@ -371,7 +413,10 @@ async function wiederherstellen(opt, key) {
     const abweichungen = Object.keys(abgleich).filter(name =>
       JSON.stringify(abgleich[name]) !== JSON.stringify(meta.inventar[name]));
     if (abweichungen.length) throw Error("Restore weicht vom Snapshot ab: " + abweichungen.join(", "));
+    const schutz = journal && JSON.parse(sql(bin, args, db, nachlauf.nachlaufSql(journal)));
     return { ...quittung, tabellenGeprueft: Object.keys(bestaende).length, wiederhergestellt: true,
+      nachlauf: schutz && { ...schutz, journalSha256: journal.sha256, bis: journal.bis },
+      wiederfreigabe: false,
       ziel: "isolierter Unix-Socket, danach entfernt" };
   } finally {
     if (gestartet || fs.existsSync(path.join(cluster, "postmaster.pid"))) {
@@ -404,6 +449,8 @@ const BEFEHLE = {
   pruefen: ["archiv", "schluessel"],
   kopieren: ["archiv", "ziel", "schluessel"],
   wiederherstellen: ["archiv", "pg-bin", "schluessel"],
+  "nachlauf-siegeln": ["archiv", "schluessel", "protokoll", "journal"],
+  "nachlauf-pruefen": ["archiv", "pg-bin", "schluessel", "journal", "journal-sha256", "stichtag"],
   loeschen: ["archiv", "sha256", "schluessel"]
 };
 
@@ -432,7 +479,8 @@ async function main() {
   if (befehl === "sichern") quittung = await sichern(values, key);
   if (befehl === "pruefen") quittung = (await pruefen(values.archiv, key)).quittung;
   if (befehl === "kopieren") quittung = await kopieren(values.archiv, values.ziel, key);
-  if (befehl === "wiederherstellen") quittung = await wiederherstellen(values, key);
+  if (befehl === "nachlauf-siegeln") quittung = await nachlaufSiegeln(values, key);
+  if (befehl === "wiederherstellen" || befehl === "nachlauf-pruefen") quittung = await wiederherstellen(values, key);
   if (befehl === "loeschen") quittung = await abgelaufenLoeschen(values, key);
   console.log(JSON.stringify(quittung));
 }
