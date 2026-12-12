@@ -991,7 +991,15 @@ async function main(){
     A.equal(client().renderDipBeratungsstand({ dipAbstimmungen: [abstimmungsbeleg] }, dipDokument.replace("7570", "7571")), "");
     A.equal(client().renderDipBeratungsstand({ dipAbstimmungen: [{ ...abstimmungsbeleg,
       stimmen: { ...abstimmungsbeleg.stimmen, ja: 999 } }] }, dipDokument), "");
-    serienBrowserHtml = havelMarkup + pardokMarkup + bundMarkup;
+    const WP8 = require("../lib/helmut/brandenburg-wp8-serienstand");
+    const { wp8 } = require("./fixtures/amtliche-serien");
+    const wp8Beleg = { art: "drucksache", originalUrl: wp8.original, dokumentnummer: "8/2701",
+      dokumentdatum: "2026-12-11", wp8: { datensatzUrl: WP8.URL, begrenzt: true } };
+    const wp8Markup = renderLand("brandenburg", wp8Beleg);
+    A(wp8Markup.includes("Drucksache (PDF) · 8/2701") && wp8Markup.includes("Umfang begrenzt.")
+      && wp8Markup.includes(wp8.original) && wp8Markup.includes(WP8.URL));
+    A(!renderLand("brandenburg", { ...wp8Beleg, wp8: { datensatzUrl: "https://example.invalid/" } }).includes("WP8-Metadaten"));
+    serienBrowserHtml = havelMarkup + pardokMarkup + bundMarkup + wp8Markup;
   });
   if(process.argv.includes("--browser")){
     const {spawn}=require("node:child_process"),root=path.resolve(__dirname,".."),runner=fs.readFileSync(path.join(__dirname,"ui-preview-browser-check.js"),"utf8");
@@ -1024,7 +1032,7 @@ async function main(){
             view:innerWidth
           };
         })()`);
-        A.equal(state.count,14);A.equal(state.nested,0);A(state.text.includes("abgelaufen"));A(state.width<=state.view);
+        A.equal(state.count,15);A.equal(state.nested,0);A(state.text.includes("abgelaufen"));A(state.width<=state.view);
         A(state.text.includes("Amtliche Landesbelege · Berlin"));
         A(state.text.includes("Amtliche Landesbelege · Brandenburg"));
         A(state.text.includes("Im Plenum behandelt"));
@@ -1042,6 +1050,8 @@ async function main(){
         A(state.text.includes("Beratungsstand laut DIP: Überwiesen"));
         A(state.text.includes("Beschluss 207/2026") && state.originalLinks.includes(havel.url));
         A(state.text.includes("PARDOK-Datensatz") && state.originalLinks.includes(pardokBeleg.pardok.lizenzUrl));
+        A(state.text.includes("Drucksache (PDF) · 8/2701") && state.text.includes("Umfang begrenzt.")
+          && state.originalLinks.includes(require("./fixtures/amtliche-serien").wp8.original));
         A(state.text.includes("356 Ja, 225 Nein, 10 Enthaltungen") && state.originalLinks.includes(bundestag.url));
         A(state.originalLinks.includes(require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0].fundstelle.pdf_url));
         A(!state.originalLinks.includes(BESCHLUSS_ZWEITE_DRUCKSACHE_URL));

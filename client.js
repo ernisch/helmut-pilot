@@ -12231,6 +12231,10 @@ function renderLandesParlamentsKontext(kontext) {
     if (!url || !Object.hasOwn(arte, beleg.art)) return "";
     const publikation = tagAnzeige(beleg.publikationstag), dokument = tagAnzeige(beleg.dokumentdatum);
     const nummer = /^V-\d{1,12}$/.test(beleg.vorgang?.nummer || "") ? beleg.vorgang.nummer : "";
+    const wp8Datensatz = "https://www.parlamentsdokumentation.brandenburg.de/opendata/exportWP8.xml";
+    const wp8 = land === "Brandenburg" && beleg.wp8?.datensatzUrl === wp8Datensatz
+      && /^https:\/\/www\.parlamentsdokumentation\.brandenburg\.de\/starweb\/LBB\/ELVIS\/parladoku\/w8\/(?:drs|plpr|apr)\//.test(url);
+    const dokumentnummer = wp8 && /^8\/[1-9]\d{0,7}$/.test(beleg.dokumentnummer || "") ? beleg.dokumentnummer : "";
     const angaben = [publikation && "Veröffentlichung " + publikation, dokument && "Dokumentdatum " + dokument,
       nummer && [beleg.vorgang.typ, nummer].filter(Boolean).join(" "),
       Object.hasOwn(status, beleg.beratungsstand) && status[beleg.beratungsstand]].filter(Boolean);
@@ -12277,9 +12281,12 @@ function renderLandesParlamentsKontext(kontext) {
       && p.lizenzUrl === "https://www.govdata.de/dl-de/by-2-0"
       ? ["Parlamentsdokumentation, Abgeordnetenhaus von Berlin · " + referenz(p.datensatzUrl, "PARDOK-Datensatz")
         + " · " + referenz(p.lizenzUrl, "dl-de/by-2-0") + " · Metadaten ausgewählt."] : [];
-    const details = [...termine, ...fristen, ...beschluesse, ...pardokHinweis];
+    const wp8Hinweis = wp8 ? ["Parlamentsdokumentation, Landtag Brandenburg · "
+      + referenz(wp8Datensatz, "WP8-Metadaten") + (beleg.wp8.begrenzt === true ? " · Umfang begrenzt." : ".")] : [];
+    const details = [...termine, ...fristen, ...beschluesse, ...pardokHinweis, ...wp8Hinweis];
     const zeilen = details.length ? `<ul>${details.map(zeile => `<li>${zeile}</li>`).join("")}</ul>` : "";
-    return `<li data-parlamentsbeleg>${referenz(url, arte[beleg.art])}${angaben.length ? " · " + escapeHtml(angaben.join(" · ")) : ""}${zeilen}</li>`;
+    const label = dokumentnummer ? `${arte[beleg.art]} · ${dokumentnummer}` : arte[beleg.art];
+    return `<li data-parlamentsbeleg${wp8 ? " data-wp8-serienbeleg" : ""}>${referenz(url, label)}${angaben.length ? " · " + escapeHtml(angaben.join(" · ")) : ""}${zeilen}</li>`;
   }).join("");
   if (!belege) return "";
   return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche Landesbelege · " + land, `<p>Ausgewählte amtliche Fakten und Originale. Sitzungstermine geben den veröffentlichten Planungsstand wieder.</p><ul>${belege}</ul>`)}</section>`;

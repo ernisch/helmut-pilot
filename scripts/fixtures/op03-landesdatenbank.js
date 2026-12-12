@@ -6,14 +6,16 @@ const { join } = require("node:path");
 const K = require("../../lib/helmut/berlin-sitzungskalender");
 const H = require("../../lib/helmut/brandenburg-havel-amtsblatt");
 const P = require("../../lib/helmut/berlin-pardok-serienstand");
+const WP8 = require("../../lib/helmut/brandenburg-wp8-serienstand");
 const API = require("../../lib/helmut/berlin-pardok-api");
 const { berlinTagKey } = require("../../lib/helmut/briefing-frische");
 const { toRawDocumentRow } = require("../../lib/helmut/dedup");
 const { crawlSource } = require("../../lib/helmut/crawler");
 const { ABRUFMETHODE } = require("../../lib/helmut/landesfakten-abruf");
-const { havel: havelFixture } = require("./amtliche-serien");
+const { havel: havelFixture, wp8: wp8Fixture } = require("./amtliche-serien");
 const havelMigration = "20261212163000_havel_amtsblatt_lesepfad.sql";
 const pardokMigration = "20261212165000_berlin_pardok_lesepfad.sql";
+const wp8Migration = "20261212190000_brandenburg_wp8_lesepfad.sql";
 const migrations = join(__dirname, "..", "..", "supabase", "migrations");
 
 const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
@@ -44,7 +46,7 @@ function kalenderAusFixture(now) {
 }
 
 async function pruefeOp03Landesfakten({ psql, cookie }) {
-  for (const migration of [havelMigration, pardokMigration]) psql(readFileSync(join(migrations, migration), "utf8"));
+  for (const migration of [havelMigration, pardokMigration, wp8Migration]) psql(readFileSync(join(migrations, migration), "utf8"));
   psql("notify pgrst, 'reload schema';");
   const fixtures = require("../parlamentsbelege-produkt-test");
   const berlin = fixtures.berlinStandAusOriginal().find(doc => doc.raw.helmutPardokBeleg?.dokumenttyp === "Behandlung im Plenum");
@@ -89,7 +91,11 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
     return toRawDocumentRow(P.pardokRohdokument({ url: weg.url, seit, limit, abgerufenAm: beobachtet,
       seiten: [{ url, metadaten }] }));
   });
-  const rohstaende = [berlin, bb, kalender, frist, beschluss, havel, ...pardok];
+  const wp8Roh = WP8.serienRohdokument({ url: WP8.URL, abgerufenAm: beobachtet,
+    xml: wp8Fixture.xml(berlinTagKey(new Date(beobachtet))) });
+  const wp8Row = toRawDocumentRow(wp8Roh);
+  assert(WP8.leseStand(wp8Row));
+  const rohstaende = [berlin, bb, kalender, frist, beschluss, havel, wp8Roh, ...pardok];
   const gespeichert = await storage.persistiereRohdokumenteWarteschlange(rohstaende);
   assert.equal(gespeichert.ok, true, gespeichert.grund);
   assert.deepEqual(new Set(gespeichert.bestaetigteIds), new Set(rohstaende.map(d => d.id)));
@@ -129,11 +135,16 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
       });
       assert.deepEqual(await amtsblattRpc("op03-bestand-b"), []);
       assert.deepEqual(await pardokRpc("op03-bestand-b"), []);
+      const wp8Rpc = id => storage.supabaseRequest("/rest/v1/rpc/op03_brandenburg_wp8_serienstaende", {
+        method: "POST", body: JSON.stringify({ p_mandate_id: id })
+      });
+      assert.deepEqual(await wp8Rpc("op03-bestand-b"), []);
       const visible = { lageBriefing: { vorgaenge: [{ vorgangId: id, sources: docs.map(d => ({ id: d.id, url: d.url })) }] } };
       const context = (await ergaenzeAusgabe(visible, profile)).lageBriefing.parlamentsKontext;
       assert.equal(context.land, land.toLowerCase());
       if (land === "Berlin") {
         assert.deepEqual(await amtsblattRpc(mandate), []);
+        assert.deepEqual(await wp8Rpc(mandate), []);
         const belegePardok = await pardokRpc(mandate);
         assert.equal(belegePardok.length, 2);
         assert(belegePardok.every(r => P.lesePardokStand(r)));
@@ -158,6 +169,22 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
           where id = ${literal(kalender.id)};`);
       } else {
         assert.deepEqual(await pardokRpc(mandate), []);
+        const wp8Lesebelege = await wp8Rpc(mandate);
+        assert.deepEqual(wp8Lesebelege.map(row => row.id), [wp8Row.id]);
+        assert.equal(WP8.leseStand(wp8Lesebelege[0]).dokumente[0].originalUrl, wp8Fixture.original);
+        assert.equal(psql("select has_function_privilege('anon', 'public.op03_brandenburg_wp8_serienstaende(text)', 'EXECUTE')"
+          + " or has_function_privilege('service_role', 'public.op03_brandenburg_wp8_serienstaende(text)', 'EXECUTE')"), "f");
+        const profilExtras = psql("select profil_extras from public.mandate_profiles where user_id='op03-bestand-a'");
+        psql("update public.mandate_profiles set profil_extras=jsonb_build_object('wahlperiode','7') where user_id='op03-bestand-a'");
+        assert.deepEqual(await wp8Rpc(mandate), []);
+        psql(`update public.mandate_profiles set profil_extras=${profilExtras ? literal(profilExtras) + "::jsonb" : "null"}
+          where user_id='op03-bestand-a'`);
+        const defekt = { ...wp8Row, id: "rd-" + "7".repeat(64), content_hash: "7".repeat(64), finding_count: 1,
+          retrieved_at: new Date(Date.now() - 60000).toISOString() };
+        psql(`insert into public.raw_documents select * from jsonb_populate_record(null::public.raw_documents,
+          ${literal(JSON.stringify(defekt))}::jsonb);`);
+        assert.deepEqual(await wp8Rpc(mandate), []);
+        psql(`delete from public.raw_documents where id=${literal(defekt.id)};`);
         const [havelBeleg] = await amtsblattRpc(mandate);
         assert.equal(havelBeleg.id, havel.id);
         assert.deepEqual(H.leseAmtsblattstand(havelBeleg).beschluesse, [{ sitzungstag: "2026-11-25", nummer: "207/2026" }]);
@@ -165,10 +192,11 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
         const havelProfil = { ...profile, constituency: "Brandenburg an der Havel II", wahlperiode: 8 };
         const nurRegional = { lageBriefing: { vorgaenge: [] } };
         const ausgabe = await ergaenzeAusgabe(nurRegional, havelProfil);
-        assert.deepEqual(ausgabe.lageBriefing.parlamentsKontext.belege[0].kommunaleBeschluesse,
+        assert.deepEqual(ausgabe.lageBriefing.parlamentsKontext.belege.find(b => b.kommunaleBeschluesse).kommunaleBeschluesse,
           [{ sitzungstag: "2026-11-25", nummer: "207/2026" }]);
         const ausserhalb = await ergaenzeAusgabe(ausgabe, { ...havelProfil, constituency: "Potsdam I" });
-        assert.equal(ausserhalb.lageBriefing.parlamentsKontext, undefined);
+        assert(ausserhalb.lageBriefing.parlamentsKontext.belege.some(b => b.originalUrl === wp8Fixture.original));
+        assert(!ausserhalb.lageBriefing.parlamentsKontext.belege.some(b => b.kommunaleBeschluesse));
         psql("update public.mandate_profiles set wahlkreis='Potsdam I' where user_id='op03-bestand-a'");
         assert.deepEqual(await amtsblattRpc(mandate), []);
         psql("update public.mandate_profiles set wahlkreis='Brandenburg an der Havel II' where user_id='op03-bestand-a'");
@@ -222,11 +250,12 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
   }
   const legacyStaende = await storage.getBrandenburgBeschlussstaende(mandate, new Date().toISOString());
   assert.deepEqual(legacyStaende.map(row => row.id), [ruecknahme.id, erstseite.id]);
-  for (const migration of [pardokMigration, havelMigration])
+  for (const migration of [wp8Migration, pardokMigration, havelMigration])
     psql(readFileSync(join(migrations, "rollback_" + migration), "utf8"));
   assert.equal(psql("select to_regprocedure('public.op03_havel_amtsblattstaende(text)') is null"), "t");
   assert.equal(psql("select to_regprocedure('public.op03_berlin_pardok_serienstaende(text)') is null"), "t");
-  console.log("PASS OP 03: Berliner PARDOK-Serienbelege und Kalenderdaten, Brandenburger Sitzungsbeginn, Entwurfsfrist, Gesetzesbeschluss und kommunales Amtsblatt.");
+  assert.equal(psql("select to_regprocedure('public.op03_brandenburg_wp8_serienstaende(text)') is null"), "t");
+  console.log("PASS OP 03: WP8-Originalstand, Berliner PARDOK-Serienbelege und Kalenderdaten, Brandenburger Sitzungsbeginn, Entwurfsfrist, Gesetzesbeschluss und kommunales Amtsblatt.");
 }
 
 module.exports = { pruefeOp03Landesfakten };
