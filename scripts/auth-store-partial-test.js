@@ -16,7 +16,7 @@ let blob, calls, peer, loseReply, rpcMissing, passed = 0;
 const hash = value => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function reset() {
   process.env.HELMUT_AUTH_PATCH_V1 = "on";
-  blob = { _authStoreRevision: crypto.randomUUID(), users: [], sessions: [],
+  blob = { _authStoreRevision: crypto.randomUUID(), users: [{ id: "synthetic-user", active: true }], sessions: [],
     llmUsage: [{ id: "retained", history: "x".repeat(3000000) }],
     betriebskostenBudget: { calls: { held: { status: "ungeklaert", reserved: 212000 } } },
     futureField: { nested: { keep: true } } };
@@ -196,11 +196,20 @@ async function check(name, run) { reset(); await run(); passed++; console.log("P
       assert.equal(calls.filter(c => c.method !== "GET").length, 0);
     });
     await check("Fehlende Zeile bleibt ein einzelner Insert, Altstand ohne Revision wird bedingt gepatcht", async () => {
-      blob = null; await accounts.createSession("synthetic-user"); assert.equal(calls[1].path, "/rest/v1/helmut_store");
-      assert.equal(calls[1].method, "POST");
+      blob = null;
+      await assert.rejects(accounts.createSession("synthetic-user"), { statusCode: 401 });
+      assert(calls.every(c => c.method === "GET"));
+      calls = [];
+      const user = await accounts.createUser({
+        email: "auth-store-partial@example.invalid", role: "abgeordneter", password: "Synthetischer-Pruefzugang"
+      });
+      assert.deepEqual(calls.filter(c => c.method !== "GET").map(c => [c.method, c.path]),
+        [["POST", "/rest/v1/helmut_store"]]);
       delete blob._authStoreRevision; calls = [];
-      await accounts.createSession("synthetic-user"); assert.equal(calls[1].body.p_expected_revision, null);
-      assert.equal(blob.sessions.length, 2);
+      await accounts.createSession(user.id);
+      assert.equal(calls[1].body.p_expected_revision, null);
+      assert.equal(blob.sessions.length, 1);
+      assert.equal(blob.sessions[0].userId, user.id);
     });
     await check("Teilsichten und nicht gelesene Objekte bleiben unbeschreibbar", async () => {
       const view = await storage.readAuthStore({ fields: ["users"] });
