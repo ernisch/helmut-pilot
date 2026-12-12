@@ -74,6 +74,9 @@ const { redactSensitive } = require("./lib/helmut/redact");
 const { derivePolicyFields } = require("./lib/helmut/matching");
 const { pushStatus, sendBriefingReadyPush, sendLageChangePush, sendPushToPolitician } = require("./lib/helmut/push");
 const auth = require("./lib/helmut/auth");
+const op03Runtime = require("./lib/helmut/op03-runtime");
+const { SESSION_PREFIX, Op03AuthError } = require("./lib/helmut/op03-supabase-auth");
+const { createAccountTransition, canUseGoTrue } = require("./lib/helmut/op03-kontowechsel");
 const accounts = require("./lib/helmut/accounts");
 const inviteMail = require("./lib/helmut/invite-mail");
 // Timing-Schutz des anonymen Passwort-Resets (Entkopplung + Antwortgitter).
@@ -610,6 +613,13 @@ async function handleRequest(request, response) {
     // Invite-/Passwort-Flow (Umsetzungsnotiz §6): oeffentlich, ohne Session erreichbar
     // (die Person HAT noch keine Session). Wie der Login vor dem CSRF-Guard registriert;
     // Schutz: Rate-Limit + einmalige, ablaufende Tokens (im Store nur SHA-256-Hash).
+    if (url.pathname === "/api/auth/op03-password" && request.method === "POST" && op03Runtime.configured()) {
+      if (!allowRate(request, "set-password", 10, 15 * 60 * 1000)) return sendTooManyRequests(response);
+      return handleJson(request, response, async (body) => {
+        await op03Transition().complete({ accountId: body.accountId, tokenHash: body.tokenHash, password: body.password });
+        return { ok: true };
+      });
+    }
     if (url.pathname === "/api/auth/set-password" && request.method === "POST") {
       return handleAuthSetPassword(request, response);
     }
@@ -628,12 +638,13 @@ async function handleRequest(request, response) {
     }
 
     let ctx;
-    try { ctx = await auth.getAuthContext(request); }
+    try { ctx = await auth.getAuthContext(request, { refresh: url.pathname === "/api/auth/session" }); }
     catch { return sendAuthUnavailable(response); }
     authUser = ctx?.user || null;
+    if (ctx?.op03) op03Runtime.bindRequest(ctx.op03);
 
     if (url.pathname === "/api/auth/session") {
-      try { return await handleAuthSession(response, authUser, ctx?.token); }
+      try { return await handleAuthSession(response, authUser, ctx?.token, ctx?.cookie); }
       catch { return sendAuthUnavailable(response); }
     }
 
@@ -648,6 +659,23 @@ async function handleRequest(request, response) {
       }
       // sonst: durchfallen zur statischen Auslieferung / Cron-Routen unten
     }
+  }
+
+  if (url.pathname === "/api/admin/op03-transition" && request.method === "POST" && op03Runtime.configured()) {
+    if (!requireRoleOr403(response, authUser, "admin")) return;
+    if (previewMode) return sendPreviewReadOnly(response);
+    if (!hasValidCsrf(request)) return sendCsrfForbidden(response);
+    return handleJson(request, response, async (body) => {
+      const transition = op03Transition({ userId: authUser.id, token: auth.readCookie(request, auth.SESSION_COOKIE) });
+      switch (body.action) {
+        case "plan": return transition.plan(body);
+        case "prepare": return transition.prepare(body);
+        case "issue": return transition.issueRecovery({ accountId: body.accountId });
+        case "resume": return transition.resume({ accountId: body.accountId });
+        case "rollback": return transition.rollback({ accountId: body.accountId });
+        default: throw accounts.httpError(400, "Unbekannter OP-03-Vorgang.");
+      }
+    });
   }
 
   // Globaler Adminauftrag: keine Mandatsaufloesung und kein Secret-Bypass.
@@ -686,7 +714,7 @@ async function handleRequest(request, response) {
     allowedPoliticians = await auth.getAllowedPoliticianIds(authUser);
     const requested = url.searchParams.get("politicianId") || url.searchParams.get("profileId");
     politicianId = auth.pickPoliticianId(authUser, requested, allowedPoliticians);
-    if (!politicianId) politicianId = await defaultPoliticianIdForUser(authUser, allowedPoliticians);
+    if (!politicianId && !op03Runtime.currentSession()) politicianId = await defaultPoliticianIdForUser(authUser, allowedPoliticians);
     // DATENLECK-SCHUTZ: Ein eingeloggter Account-Nutzer OHNE gültiges Mandat darf
     // NIE still auf ein fremdes Mandat fallen. Klarer Zustand statt
     // fremder Daten: API -> 403 (no-mandate); SPA-HTML/Assets fallen durch (Leerzustand).
@@ -991,6 +1019,11 @@ async function handleRequest(request, response) {
   if (url.pathname === "/api/user/notification-settings" && request.method === "PATCH") {
     if (!authUser) return sendUnauthorized(response);
     return handleJson(request, response, async (body) => {
+      const session = op03Runtime.currentSession();
+      if (session) {
+        const notificationSettings = await op03Runtime.createRuntime().notificationSettings(session.accessToken, body);
+        return { ok: true, notificationSettings };
+      }
       const updated = await accounts.updateUser(authUser.id, { notificationSettings: body });
       return { ok: true, notificationSettings: updated.notificationSettings };
     });
@@ -4969,7 +5002,7 @@ function safeReturnPath(url) {
 // kein Request haengen bleibt und Fehler intern protokolliert werden.
 function requestHandler(request, response) {
   Promise.resolve()
-    .then(() => handleRequest(request, response))
+    .then(() => op03Runtime.withRequest(() => handleRequest(request, response)))
     .catch((error) => {
       console.error("Unhandled request error", error);
       accounts.recordSystemError({ scope: "server", message: error && error.message, path: request.url }).catch(() => {});
@@ -6586,6 +6619,31 @@ function requireRoleOr403(response, user, roles) {
   return false;
 }
 
+const OP03_COOKIE_TTL = 24 * 60 * 60;
+
+function op03Transition(actor) {
+  const runtime = op03Runtime.createRuntime();
+  const storage = require("./lib/helmut/storage");
+  const checked = (operation) => async (...args) => {
+    if (actor) await accounts.confirmOp03Admin(actor);
+    return operation(...args);
+  };
+  return createAccountTransition({
+    readAuthStore: checked(storage.readAuthStore),
+    mutateAuthStore: actor ? (change, options = {}) => storage.mutateAuthStore((store) => {
+      accounts.requireCurrentOp03Admin(store, actor);
+      return change(store);
+    }, options.fields ? { ...options, fields: [...new Set([...options.fields, "users", "sessions"])] } : options)
+      : storage.mutateAuthStore,
+    requestAdmin: checked(runtime.requestAdmin),
+    supabaseAuth: {
+      ...runtime.auth,
+      provision: checked(runtime.auth.provision),
+      issueRecovery: checked(runtime.auth.issueRecovery)
+    }
+  });
+}
+
 function handleAuthLogin(request, response, url) {
   if (!allowRate(request, "login", 10, 15 * 60 * 1000)) {
     return sendTooManyRequests(response, "Zu viele Loginversuche. Bitte später erneut.");
@@ -6598,6 +6656,24 @@ function handleAuthLogin(request, response, url) {
     try { await accounts.ensureAdminSeed(); }
     catch { return sendAuthUnavailable(response); }
     const user = await accounts.getUserByEmailRaw(email);
+    if (user?.active !== false && canUseGoTrue(user)) {
+      let result;
+      try {
+        result = await auth.signInOp03(user, password);
+      } catch (error) {
+        if (!(error instanceof Op03AuthError) || ![400, 401, 403, 422].includes(error.status)) {
+          return sendAuthUnavailable(response);
+        }
+      }
+      if (!result) {
+        response.writeHead(401, jsonHeaders());
+        response.end(JSON.stringify({ error: "E-Mail oder Passwort ist nicht korrekt." }));
+        return null;
+      }
+      response.writeHead(200, jsonHeaders({ "Set-Cookie": auth.sessionCookieHeader(result.cookie, OP03_COOKIE_TTL) }));
+      response.end(JSON.stringify({ ok: true, user: publicUser(result.user) }));
+      return null;
+    }
     // Generische Antwort: keine Unterscheidung zwischen "kein Nutzer", "deaktiviert"
     // oder "falsches Passwort" (kein User-Enumeration). SICHERHEIT: verifyPassword wird
     // IMMER aufgerufen (auch ohne/deaktivierten Nutzer, dann gegen einen Dummy-Salt) —
@@ -6626,7 +6702,12 @@ function handleAuthLogin(request, response, url) {
 
 async function handleAuthLogout(request, response) {
   const token = auth.readCookie(request, auth.SESSION_COOKIE);
-  if (token) await accounts.destroySession(token);
+  if (token.startsWith(SESSION_PREFIX) && op03Runtime.configured()) {
+    try { await auth.logoutOp03(token); }
+    catch { return sendAuthUnavailable(response); }
+  } else if (token && !token.startsWith(SESSION_PREFIX)) {
+    await accounts.destroySession(token);
+  }
   response.writeHead(200, jsonHeaders({ "Set-Cookie": auth.clearSessionCookieHeader() }));
   response.end(JSON.stringify({ ok: true }, null, 2));
 }
@@ -6861,7 +6942,7 @@ function sendAuthUnavailable(response) {
   return null;
 }
 
-async function handleAuthSession(response, authUser, token) {
+async function handleAuthSession(response, authUser, token, op03Cookie) {
   if (!authUser) {
     response.writeHead(200, jsonHeaders());
     response.end(JSON.stringify({ authenticated: false }, null, 2));
@@ -6875,6 +6956,9 @@ async function handleAuthSession(response, authUser, token) {
   const [extraHeaders, { allowed, profiles }] = await Promise.all([
     (async () => {
       try {
+        if (op03Runtime.currentSession()) {
+          return op03Cookie ? { "Set-Cookie": auth.sessionCookieHeader(op03Cookie, OP03_COOKIE_TTL) } : {};
+        }
         const ttlSeconds = token ? await accounts.extendSession(token) : null;
         return ttlSeconds ? { "Set-Cookie": auth.sessionCookieHeader(token, ttlSeconds) } : {};
       } catch (error) {
