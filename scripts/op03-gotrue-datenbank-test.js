@@ -531,20 +531,31 @@ async function pruefeDipOriginale({ psql, cookie }) {
   const { bundestag: bt } = require("./fixtures/amtliche-serien");
   const migration = "20261212171000_bundestag_abstimmungslesepfad.sql";
   const migrations = join(__dirname, "..", "supabase", "migrations");
+  const verkuendungenMigration = "20261212200500_dip_verkuendungen.sql";
   psql(readFileSync(join(migrations, migration), "utf8"));
+  psql(readFileSync(join(migrations, verkuendungenMigration), "utf8"));
   psql("notify pgrst, 'reload schema';");
   const originalPosition = require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0];
   const ref = { id: originalPosition.vorgang_id, titel: originalPosition.titel, vorgangstyp: "Gesetzgebung" };
   const procedure = require("../lib/helmut/dip-vorgangsfakten");
   const readAt = Date.parse("2026-09-20T12:00:00.000Z");
+  const originalVerkuendung = "https://www.recht.bund.de/eli/bund/BGBl_1/2026/228";
+  const publication = { verkuendungsdatum: "2026-07-29", jahrgang: "2026", heftnummer: "228", originalUrl: originalVerkuendung };
   const verified = await procedure.lese({ vorgangId: ref.id, tag: "2026-09-20" }, {
     env: { DIP_API_KEY: "offline-dip", HELMUT_ANBIETER_STEUERUNG: "on" },
     now: () => readAt, deadlineMs: readAt + 30000,
     fetch: async url => Response.json(new URL(url).pathname.endsWith("/vorgangsposition")
       ? { documents: [originalPosition], numFound: 1, cursor: "" }
       : { ...ref, typ: "Vorgang", wahlperiode: 21, beratungsstand: "Überwiesen",
-        datum: originalPosition.datum, aktualisiert: "2026-09-20T09:00:00+02:00" })
+        datum: originalPosition.datum, aktualisiert: "2026-09-20T09:00:00+02:00",
+        verkuendung: [{ verkuendungsblatt_kuerzel: "BGBl I", verkuendungsdatum: publication.verkuendungsdatum,
+          jahrgang: publication.jahrgang, heftnummer: publication.heftnummer, pdf_url: originalVerkuendung }] })
   });
+  const dipSpeicher = require("../lib/helmut/dip-beratungsstand").speicher({ request: storage.supabaseRequest, storeId: "main" });
+  assert.deepEqual((await dipSpeicher.speichern(verified)).vorgang.verkuendungen, [publication]);
+  const basis = await dipSpeicher.lesen(ref.id);
+  assert.equal(basis.vorgang.verkuendungen, undefined);
+  assert.deepEqual((await dipSpeicher.leseMehrere([ref.id])).get(ref.id).vorgang.verkuendungen, [publication]);
   const sponsors = [{ titel: "Fraktion der SPD", einbringer: true, rolle: "U" },
     { titel: "Fraktion der CDU/CSU", einbringer: true, rolle: "U" }];
   const makeDocument = (id, number, original = {}) => ({ ...toRawDocumentRow(dipDocToRawItem(normalizeDrucksache({
@@ -569,9 +580,7 @@ async function pruefeDipOriginale({ psql, cookie }) {
       ('dip-eigen','op03-bestand-a','ko-dip-eigen','dip-eigen'), ('dip-fremd','op03-bestand-b','ko-dip-fremd','dip-fremd'),
       ('dip-bezugsfall','op03-bestand-a','ko-dip-bezugsfall','dip-bezugsfall');
     insert into public.ko_document_links values ('ko-dip-eigen',${literal(own.id)}), ('ko-dip-fremd',${literal(foreign.id)}),
-      ('ko-dip-bezugsfall',${literal(other.id)});
-    insert into public.helmut_store (id, data) values
-      (${literal("main-dipstand-" + ref.id + "-" + verified.hash)}, ${literal(JSON.stringify(verified))}::jsonb);`);
+      ('ko-dip-bezugsfall',${literal(other.id)});`);
   const checked = await auth.getAuthContext({ headers: { cookie } });
   await runtime.withRequest(async () => {
     runtime.bindRequest(checked.op03);
@@ -626,6 +635,18 @@ async function pruefeDipOriginale({ psql, cookie }) {
     assert.equal(bezugsfall.sources[0].dipFraktionsaktivitaet, undefined);
     const [beratung] = bezugsfall.sources[0].dipBeratungsstaende;
     assert.equal(beratung.stand, "Überwiesen");
+    assert.deepEqual(beratung.verkuendungen, [publication]);
+    psql(readFileSync(join(migrations, "rollback_" + verkuendungenMigration), "utf8"));
+    const rueckweg = (await ausgabe()).lageBriefing.vorgaenge[2].sources[0].dipBeratungsstaende[0];
+    assert.equal(rueckweg.stand, beratung.stand);
+    assert.deepEqual(rueckweg.schritte, beratung.schritte);
+    assert.equal(rueckweg.verkuendungen, undefined);
+    psql(readFileSync(join(migrations, verkuendungenMigration), "utf8"));
+    const addonId = "main-dipverkuendung-" + ref.id + "-" + basis.hash;
+    psql(`update public.helmut_store set data = data || '{"hash":"falsch"}'::jsonb where id = ${literal(addonId)};`);
+    const fehler = (await ausgabe()).lageBriefing.vorgaenge[2].sources[0].dipBeratungsstaende[0];
+    assert.equal(fehler.stand, beratung.stand);
+    assert.equal(fehler.verkuendungen, undefined);
     assert.deepEqual(beratung.schritte.map(step => [step.datum, step.dokumentart, step.phase, step.originalUrl]),
       [[originalPosition.datum, "Plenarprotokoll", "1. Beratung", originalPosition.fundstelle.pdf_url]]);
     for (const rawField of ["abstract", "mitberaten", "fundstelle", "beschlusstenor"]) {
@@ -660,6 +681,7 @@ async function pruefeDipOriginale({ psql, cookie }) {
     assert.equal(limited.length, 25);
     assert.equal(limited.filter(d => d.dip_beratungsstaende?.length).length, 24);
   });
+  psql(readFileSync(join(migrations, "rollback_" + verkuendungenMigration), "utf8"));
   psql(readFileSync(join(migrations, "rollback_" + migration), "utf8"));
   assert.equal(psql("select to_regprocedure('public.op03_bundestag_abstimmungsstaende(text)') is null"), "t");
   console.log("PASS OP 03: DIP-Fraktionsurheberschaft, Beratungsstand und amtliche Abstimmung im eigenen Vorgang, Fremd- und Altbelege gesperrt.");

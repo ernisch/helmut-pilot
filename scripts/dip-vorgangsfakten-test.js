@@ -6,7 +6,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { lese } = require("../lib/helmut/dip-vorgangsfakten");
+const { MAX_VERKUENDUNGEN, lese, pruefeVorgangsstand, pruefeVerkuendungen } = require("../lib/helmut/dip-vorgangsfakten");
+const { hash } = require("../lib/helmut/briefing-speicher");
 const { binde } = require("../lib/helmut/prosa-faktenplan");
 const copy = x => structuredClone(x);
 const tag = "2026-09-20", positionIds = ["99001"];
@@ -28,6 +29,28 @@ async function test(name, run) {
   payload = copy(basis); calls = []; transport = null;
   await run(); passed++; console.log("PASS " + name);
 }
+const GELESEN_AM = "2026-09-20T09:00:00.000Z";
+const VORGANG = { id:"88001", typ:"Vorgang", titel:"Synthetisches Gesetzgebungsvorhaben", vorgangstyp:"Gesetzgebung",
+  wahlperiode:21, beratungsstand:"Verkündet", datum:"2026-09-18", aktualisiert:"2026-09-19T13:00:00.000Z" };
+const BGBL = "https://www.recht.bund.de/bgbl/1/2026/";
+function verkuendung(heftnummer = "9", zusatz = {}) {
+  return { jahrgang:"2026", heftnummer, verkuendungsdatum:"2026-09-18", verkuendungsblatt_kuerzel:"BGBl I",
+    pdf_url:BGBL + heftnummer + "/VO.html", titel:"Freier Testtext außerhalb der Projektion",
+    ausfertigungsdatum:"2026-09-16", inkrafttreten:[{ datum:"2026-10-01" }], ...zusatz };
+}
+function vorgangsabruf(ersteAntwort, zweiteAntwort = ersteAntwort) {
+  let index = 0;
+  return lese({ vorgangId:VORGANG.id, tag }, {
+    now:() => Date.parse(GELESEN_AM), deadlineMs:Date.parse(GELESEN_AM) + 60000,
+    env:{ DIP_API_KEY:"synthetischer-verkuendungs-key" },
+    fetch:async (url, opts) => {
+      calls.push({ url, opts });
+      const antworten = [ersteAntwort, { documents:[], numFound:0, cursor:"synthetischer-cursor" }, zweiteAntwort];
+      return new Response(JSON.stringify(antworten[index++]), { headers:{ "content-type":"application/json" } });
+    }
+  });
+}
+
 async function main() {
   assert.equal(process.env.HELMUT_LOKALER_SCHUTZ,"aktiv");
   process.env.DIP_API_KEY = "offline-test-key";
@@ -164,6 +187,83 @@ async function main() {
       assert.equal(gebunden.pruefe(plan,saved).gebunden,false);
       assert.throws(() => gebunden.formuliere({ ...plan,felder:[{ ...plan.felder[0],zweck:"option" }] }));
     } finally { await fs.rm(dir,{ recursive:true,force:true }); }
+  });
+  await test("Alte Vorgangsstände ohne Verkündungsfeld bleiben byte- und hashkompatibel", async () => {
+    const readback = await vorgangsabruf(VORGANG);
+    const { datum, ...felder } = VORGANG;
+    const { aktualisiert, ...alteVorgangsfelder } = felder;
+    const kern = { version:1, vorgang:{ ...alteVorgangsfelder, dokumentdatum:datum, aktualisiert },
+      positionen:[], anzahlPositionen:0, positionenVollstaendig:true, gelesenAm:GELESEN_AM };
+    assert.deepEqual(readback, { ...kern, hash:hash(kern) });
+    assert.equal(JSON.stringify(readback), JSON.stringify({ ...kern, hash:hash(kern) }));
+    assert.equal(pruefeVorgangsstand(readback), readback);
+  });
+  await test("Verkündung ergänzt nur geschlossene Bundesgesetzblatt-I-Fakten über die drei bestehenden Requests", async () => {
+    const neun = verkuendung(), zehn = verkuendung("10", { pdf_url:"https://recht.bund.de/bgbl/1/2026/10/VO.html" });
+    const elf = verkuendung("11", { pdf_url:"https://www.recht.bund.de/eli/bund/bgbl-1/2026/11" });
+    const fremderTeil = verkuendung("4", { verkuendungsblatt_kuerzel:"BGBl II" });
+    const readback = await vorgangsabruf({ ...VORGANG, verkuendung:[zehn, neun, elf, fremderTeil] },
+      { ...VORGANG, verkuendung:[elf, neun, zehn] });
+    const basis = "https://search.dip.bundestag.de/api/v1/";
+    assert.deepEqual(calls.map(c => c.url), [basis + "vorgang/88001?format=json",
+      basis + "vorgangsposition?f.vorgang=88001&format=json", basis + "vorgang/88001?format=json"]);
+    const erwartet = [neun, zehn, elf].map(({ verkuendungsdatum, jahrgang, heftnummer, pdf_url }) =>
+      ({ verkuendungsdatum, jahrgang, heftnummer, originalUrl:pdf_url }));
+    assert.deepEqual(readback.vorgang.verkuendungen, erwartet);
+    assert.deepEqual(pruefeVerkuendungen(readback.vorgang, GELESEN_AM), erwartet);
+    assert.equal(pruefeVorgangsstand(readback), readback);
+    assert(!JSON.stringify(readback).match(/Freier Testtext|ausfertigungsdatum|inkrafttreten|BGBl II/));
+  });
+  await test("Ungültige optionale Fundstellen lassen den alten amtlichen Vorgangsstand erhalten", async () => {
+    const alt = await vorgangsabruf(VORGANG);
+    const gueltig = verkuendung();
+    for (const array of [null, {}, Array(MAX_VERKUENDUNGEN + 1).fill(gueltig), [null],
+      [{ ...gueltig, jahrgang:2026 }], [{ ...gueltig, heftnummer:"09" }],
+      [{ ...gueltig, verkuendungsdatum:"2026-09-31" }], [{ ...gueltig, verkuendungsdatum:"2026-09-21" }],
+      [{ ...gueltig, verkuendungsdatum:"2025-03-24", jahrgang:"2025",
+        pdf_url:"https://www.recht.bund.de/bgbl/1/2025/9/VO.html" }],
+      [{ ...gueltig, verkuendungsdatum:"2025-09-18" }],
+      [{ ...gueltig, pdf_url:BGBL + "10/VO.html" }],
+      [{ ...gueltig, pdf_url:gueltig.pdf_url.replace("/1/", "/2/") }],
+      [{ ...gueltig, pdf_url:gueltig.pdf_url + "?unklar=1" }],
+      [{ ...gueltig, pdf_url:"https://www.recht.bund.de/eli/bund/BGBl_1/2026/999" }],
+      [{ ...gueltig, pdf_url:"https://www.recht.bund.de/eli/bund/bgbl-2/2026/9" }],
+      [{ ...gueltig, pdf_url:"https://www.recht.bund.de.example/bgbl/1/2026/9/VO.html" }],
+      [{ ...gueltig, pdf_url:"http://www.recht.bund.de/bgbl/1/2026/9/VO.html" }],
+      [{ ...gueltig, pdf_url:BGBL + "9/regelungstext.pdf?__blob=publicationFile" }]]) {
+      assert.deepEqual(await vorgangsabruf({ ...VORGANG, verkuendung:array }), alt);
+    }
+    const fremde = [{ ...VORGANG, wahlperiode:20 }, { ...VORGANG, vorgangstyp:"Antrag" }];
+    for (const v of fremde)
+      assert.deepEqual(await vorgangsabruf({ ...v, verkuendung:[gueltig] }), await vorgangsabruf(v));
+  });
+  await test("Widerspruch derselben Fundstelle oder zwischen Antworten sperrt ausschließlich den optionalen Beleg", async () => {
+    const alt = await vorgangsabruf(VORGANG);
+    const gueltig = verkuendung();
+    const abweichend = verkuendung("9", { verkuendungsdatum:"2026-09-17" });
+    assert.deepEqual(await vorgangsabruf({ ...VORGANG, verkuendung:[gueltig, abweichend] }), alt);
+    assert.deepEqual(await vorgangsabruf({ ...VORGANG, verkuendung:[gueltig] },
+      { ...VORGANG, verkuendung:[abweichend] }), alt);
+    assert.deepEqual(await vorgangsabruf({ ...VORGANG, verkuendung:[gueltig] }, VORGANG), alt);
+    await assert.rejects(() => vorgangsabruf(VORGANG, { ...VORGANG, beratungsstand:"Andere Basis" }), /waehrend-abruf-geaendert/);
+  });
+  await test("Standprüfung bindet Form, Sortierung, Datum, Kennung und Hash auch nach Rücklesen", async () => {
+    const stand = await vorgangsabruf({ ...VORGANG, verkuendung:[verkuendung(), verkuendung("10")] });
+    const geaendert = copy(stand);
+    geaendert.vorgang.verkuendungen[0].originalUrl = "https://recht.bund.de/bgbl/1/2026/9/VO.html";
+    assert.throws(() => pruefeVorgangsstand(geaendert), /stand-bindung/);
+    function mitHash(aendern) {
+      const { hash:vorher, ...kern } = copy(stand);
+      aendern(kern.vorgang.verkuendungen);
+      return { ...kern, hash:hash(kern) };
+    }
+    for (const aendern of [liste => liste.reverse(), liste => liste.push(liste[0]),
+      liste => { liste[0].verkuendungsdatum = "2026-09-21"; },
+      liste => { liste[0].originalUrl += "#fremd"; }, liste => { liste[0].person = "Nur synthetisch"; }]) {
+      const erneuert = mitHash(aendern);
+      assert.equal(pruefeVerkuendungen(erneuert.vorgang, GELESEN_AM), null);
+      assert.throws(() => pruefeVorgangsstand(erneuert), /stand-bindung/);
+    }
   });
   console.log(`${passed}/${passed} DIP Fakteneingangsgruppen bestanden; produktive Fachabnahme bleibt offen.`);
 }
