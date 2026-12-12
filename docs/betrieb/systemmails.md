@@ -1,7 +1,7 @@
 # Helmut-Systemmails — Inhalte, Gestaltung, Nachweis
 
-**Stand:** 2026-11-12 · **Zustand:** umgesetzt, lokal nachgewiesen, **in Production nicht
-aktiviert** (es gibt weiterhin keinen scharfgeschalteten Versand).
+**Gestaltungsstand 12.12.2026.** Die Nachweise für den SMTP-Versand und den eigenen
+Zugangstest stehen unter [echter Nutzerbetrieb](#8--was-für-den-echten-nutzerbetrieb-noch-fehlt).
 
 **Zweck dieser Datei:** die eine kanonische Stelle für die Frage *„Welche Mails schickt Helmut,
 was steht drin, wie sehen sie aus und wie weist man das nach?"*
@@ -45,19 +45,19 @@ Eintrag im Feld `absaetze`, mehr nicht.
 
 ## 3 · Gestaltungsregeln (bewusst eng)
 
-- Dunkler Helmut-Hintergrund (`#070b16`), ruhige Karte (`#0c1322`), Inhaltsspalte **max. 600 px**.
+- Marineblauer Rahmen (`#070b16`), warmweiße Karte (`#f5f1e8`) und hellblaue Schaltfläche (`#7fa8e0`). Die Inhaltsspalte ist höchstens 600 px breit.
 - **Tabellenlayout mit direkten `style`-Attributen.** Abstände auf kleinen Schirmen sind eine
   zusätzliche Verbesserung; auch ohne Style-Block bleiben alle Inhalte lesbar.
 - **Helmut-Schriften mit lokalen Ersatzschriften:** Spectral → Georgia/Times für Wortmarke
   und Überschrift; Hanken Grotesk → Systemschrift/Arial für Text. Keine externen Font-Abrufe.
   Eine pixelgleiche Schrift in allen Mailprogrammen ist damit nicht zugesichert.
-- **Keine Bilder, Grafiken, Zählpixel, Animationen, Social-Links oder versteckten Vorschautexte.**
-  Die Wortmarke ist echter Text; es wird kein Ersatzlogo erfunden.
+- Das [Helmut-Zeichen](../../assets/helmut_logo.svg) ist als statische Vektorgrafik
+  eingebettet. Wenn ein Mailprogramm SVG entfernt, bleibt der Helmut-Schriftzug als
+  Text sichtbar. Die Mail lädt keine Bilder, Schriften oder Zählpixel nach.
 - Genau **zwei** Linkziele: Aktionslink und Impressum.
-- Markenfarben aus `verwaltung/einfach/styles.css`, deckende Hex-Werte für Mailprogramme.
-  Alle fünf Textkombinationen erfüllen **WCAG AAA** (≥ 7:1); die Suite rechnet jeweils gegen
-  den tatsächlichen Hintergrund nach: Fließtext `#eaeef6`, Nebentext `#aeb8c9`, Links und
-  Schaltfläche `#7fa8e0`, Schaltflächentext `#0a0f1c`, Fußzeile `#9ca8bc`.
+- Deckende Markenfarben aus der Verwaltung und dem Designsystem. Die Vorlagen-Suite
+  prüft den Kontrast des Fließtexts, der Hinweise, der Links, des Schaltflächentexts
+  und der Fußzeile jeweils gegen ihren tatsächlichen Hintergrund auf WCAG AAA (mindestens 7:1).
 - **Durchgehend Sie-Ansprache** in beiden Mails und auf den zugehörigen Zugangsseiten.
   Einladung: „Willkommen bei Helmut.“ mit „Passwort setzen“. Passwort-Hilfe: „Ein neues
   Passwort.“ mit „Neues Passwort festlegen“. Kurze Erklärung des tatsächlichen App-Ablaufs.
@@ -98,7 +98,7 @@ von `HELMUT_INVITE_TOKEN_TTL_MS` / `HELMUT_RESET_TOKEN_TTL_MS` (`lib/helmut/acco
 wer eine der beiden Variablen setzt, bekommt eine Mail, die den Empfänger nachweislich falsch
 informiert. Eine Zahl, die nicht dauerhaft korrekt gehalten wird, gehört nach Belegpflicht und
 „kein falsches Grün" nicht in die Mail. Der Hinweis nennt die Befristung deshalb ohne Zahl:
-*„Der Link ist nur für dich bestimmt, zeitlich begrenzt und kann nur einmal verwendet
+*„Der Link ist nur für Sie bestimmt, zeitlich begrenzt und kann nur einmal verwendet
 werden."* — die Befristung ohne Zahl, die Einmaligkeit mit klarer Aussage.
 
 ## 5 · Sicherheit der HTML-Fassung
@@ -175,14 +175,23 @@ wieder gelöscht.
 
 ## 8 · Was für den echten Nutzerbetrieb noch fehlt
 
-**Versand weiterhin deaktiviert.** Aktuell wird das vorhandene Tophoster-Postfach mit SMTP
-vorbereitet. Verbindungsdaten, sichere Konfiguration, Nachweise und Aktivierung stehen unter
-[Tophoster-SMTP](mailversand-tophoster.md). Das Passwort und der echte Posteingangstest fehlen.
-Resend bleibt als bereits vorbereitete Alternative erhalten; dessen Domainverifizierung und
-API-Schlüssel sind für SMTP nicht erforderlich. Historische Resend-Anforderungen bleiben in
-[der Resend-Anleitung](mailversand-resend.md) erhalten.
+Das vorhandene Tophoster-Postfach nahm beim freigegebenen eigenen Zugangstest vom
+12.11.2026 eine Einladung an. Posteingang, persönliches Passwortsetzen und Anmeldung
+sind in diesem Beleg offen. Für die Dezember-Abnahme ist ein eigener, ausdrücklich
+freigegebener Testempfänger mit bestätigtem Empfang und Login erforderlich.
+[Livebeleg PR #1169](https://github.com/ernisch/helmut-pilot/pull/1169) ·
+[SMTP-Betriebsanleitung](mailversand-tophoster.md).
 
-Bis zum bestätigten Versand bleibt der Kopierlink im Admin der Rückfallweg.
+1. Vor dem Anlegen die Sicherheitsfreigabe, Mandatszuordnung, Daten und
+   Versorgungsvorprüfung bestätigen. Echte Anlage und Aktivierung separat freigeben lassen.
+2. Beim Einladungsschritt die bestätigte E-Mail-Adresse verwenden. Die Person
+   setzt ihr Passwort über den Einmallink selbst.
+3. Bei Zustellproblemen den Versandbeleg und die Adresse in der Verwaltung prüfen.
+   Der kopierbare Zugangslink steht bei fehlender Versandbestätigung als Rückweg bereit.
+   Bei unklarem Ausgang vor einem neuen Link klären, was bereits zugestellt wurde.
+4. Zum Passwortwechsel auf die Passworthilfe oder die Reset-Aktion in der Verwaltung
+   verweisen. Zur Sperre oder Deaktivierung die vorhandene Kontoverwaltung verwenden.
+   Die Zugangs- und die Mandatsversorgung anschließend separat überprüfen.
 
 ## 9 · Aktuelle Gestaltungsvorschau und Freigabestand (12.11.2026)
 
@@ -191,4 +200,4 @@ Der Betreiber hat `Helmut <hallo@mithelmut.de>` als Absender gewählt; Antworten
 an das vorhandene Hauptpostfach `hallo@mithelmut.de`. Persönliche Kommunikation und automatische
 Einladungen verwenden dieselbe Adresse. Ein zusätzliches Postfach ist nicht nötig, wohl aber
 eine beim Versanddienst verifizierte Domain.
-Der Versand ist dadurch noch nicht konfiguriert oder freigeschaltet.
+Der damalige Gestaltungsstand ist von dem späteren SMTP-Nachweis getrennt dokumentiert.

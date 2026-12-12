@@ -311,7 +311,8 @@ function hrefs(html) {
 
   // ── E · Keine externen Ressourcen, kein Zaehlpixel ──────────────────────────────────────
   for (const [name, mail] of [["Einladung", einladung], ["Reset", reset]]) {
-    check(`E13 ${name}: kein Bild-Element`, !/<img\b/i.test(mail.html));
+    check(`E13 ${name}: keine nachladbaren Bildelemente`,
+      !/<(?:img|image|use|foreignObject)\b/i.test(mail.html));
     check(`E13 ${name}: keine externe Schriftart (@font-face / fonts.googleapis)`,
       !/@font-face/i.test(mail.html) && !/fonts\.(googleapis|gstatic)/i.test(mail.html));
     check(`E13 ${name}: kein @import, kein <link>, kein <script>`,
@@ -370,9 +371,18 @@ function hrefs(html) {
   check("G Tabellenbasiertes Layout mit direkten Stilen",
     einladung.html.includes('role="presentation"') && (einladung.html.match(/<table/g) || []).length >= 3
     && einladung.html.includes('cellpadding="0"'));
-  check("G Dunkle Helmut-Farben (Seite und Karte)",
-    einladung.html.includes("background-color:#070b16") && einladung.html.includes("background-color:#0c1322"));
-  check("G Helmut-Schriftzug ist echter Text, kein Logo", sichtbarerText(einladung.html).startsWith("Helmut"));
+  for (const [name, mail] of [["Einladung", einladung], ["Reset", reset]]) {
+    check(`G ${name}: marineblauer Rahmen, warmweiße Karte und hellblaue Schaltfläche`,
+      mail.html.includes("background-color:#070b16") && mail.html.includes("background-color:#f5f1e8")
+      && mail.html.includes("background-color:#7fa8e0"));
+    const marke = mail.html.match(/<svg\b[^>]*>.*?<\/svg>/i);
+    check(`G ${name}: einmaliges dekoratives Helmut-Zeichen ohne Verweise`,
+      marke && (mail.html.match(/<svg\b/g) || []).length === 1
+      && marke[0].includes('aria-hidden="true"') && marke[0].includes('<path fill="#EDEFF4"')
+      && !/(?:href|src)\s*=/i.test(marke[0]));
+    check(`G ${name}: Helmut-Schriftzug bleibt ohne Zeichen lesbar`,
+      marke && sichtbarerText(mail.html.replace(marke[0], "")).startsWith("Helmut"));
+  }
   check("G Markenschriften mit passenden lokalen Ersatzschriften", einladung.html.includes("-apple-system")
     && einladung.html.includes("'Spectral', Georgia") && einladung.html.includes("'Hanken Grotesk'")
     && einladung.html.includes("Arial, sans-serif") && !/Inter|Roboto:wght|@font-face/.test(einladung.html.replace("Roboto,", "")));
@@ -384,8 +394,8 @@ function hrefs(html) {
   check("G Mobil-Regel vorhanden (Abstaende auf schmalen Schirmen)",
     einladung.html.includes("@media only screen and (max-width:620px)")
     && einladung.html.includes('<meta name="viewport"'));
-  check("G Farben stammen aus der neuen Helmut-Verwaltung",
-    layout.FARBE.text === "#eaeef6" && layout.FARBE.akzent === "#7fa8e0" && layout.FARBE.karte === "#0c1322");
+  check("G Sichtbarer Rückfall-Link verwendet den kontrastreichen Linkfarbton",
+    einladung.html.includes(`color:${layout.FARBE.link};text-decoration:underline;`));
   for (const [mail, titel] of [[einladung, "Willkommen bei Helmut."], [reset, "Ein neues Passwort."]]) {
     check(`G Sichtbare Hauptueberschrift auch im Text: ${titel}`,
       /<h1\b/.test(mail.html) && sichtbarerText(mail.html).includes(titel) && mail.text.includes(titel));
@@ -412,7 +422,7 @@ function hrefs(html) {
       ["Fliesstext", layout.FARBE.text, layout.FARBE.karte],
       ["Nebentext auf der Karte", layout.FARBE.gedaempft, layout.FARBE.karte],
       ["Schaltflaechenbeschriftung", layout.FARBE.aufAkzent, layout.FARBE.akzent],
-      ["Links auf der Karte", layout.FARBE.akzent, layout.FARBE.karte],
+      ["Links auf der Karte", layout.FARBE.link, layout.FARBE.karte],
       ["Fusszeile auf dem Seitenhintergrund", layout.FARBE.gedaempftAufSeite, layout.FARBE.seite]
     ];
     for (const [was, vorn, hinten] of paare) {
