@@ -118,8 +118,8 @@ async function main() {
   A.equal((await lies(changed)).briefing.reason, "tagespaket-nicht-bestaetigt");
   responseLost = true;
   const regulaer = await gate(async ({ freigabe }) => {
-    A.deepEqual(freigabe.profilnachlauf, [first.id]);
-    return planen(freigabe.profilnachlauf);
+    A.deepEqual(freigabe.profilnachlauf.mandate, [first.id]);
+    return planen(freigabe.profilnachlauf.mandate);
   });
   A.equal(regulaer.profilnachlauf.offen, 1);
   A.equal(reservierungen, 3);
@@ -183,6 +183,12 @@ async function main() {
   A.equal(out.gespeicherterNachweis.profilHash, S.profilHash(changed));
   A.equal(out.paketStatus.vollstaendig, false);
   A.equal(out.paketStatus.quittungGebunden, false);
+  const lean = { ...checkout(first.id), payload: { ...checkout(first.id).payload } };
+  delete lean.payload.vorherigerStand;
+  Object.defineProperty(lean, "ohneKette", { value: true });
+  const app = await D.lese({ userId: first.id, profile: changed, now: new Date(time), buendelTageszeilen: true,
+    storage: { ...storage, getTagespaketZeilen: async () => ({ paket: lean, erfolg: basisQuittung, fehler: null }) } });
+  A.deepEqual(app.briefing.items, out.items);
   A.equal(out.currentHelmutState.versorgung.pflichtAbrufabdeckung, undefined);
   await A.rejects(S.materialisiere({ profile: changed, userId: first.id, now: new Date(time + 1000),
     briefing: rendere(changed, alterPflichtstand), lageAnsicht: null, storage }), /briefing-profilnachlauf-versorgung-unbestaetigt/);
@@ -198,16 +204,44 @@ async function main() {
   rows.set(erhalten.id, erhalten);
   console.log("PASS Tatsächlicher Tagesleser liefert richtige Teilfassung und weist manipulierten Altbeleg ab");
 
-  time += 15 * 60000;
-  profiles = [first, second];
-  A.equal((await planen()).profilnachlauf.neu, 2);
-  const { auftraege: rueckwechsel } = await queue.claim({ owner: "fixture-rueckwechsel" });
-  A.equal(rueckwechsel.length, 2);
+  time = Date.parse(day + "T22:45:00Z");
+  profiles = [first, { ...second, committees: ["Haushaltsausschuss"] }];
+  const letzterSlot = await gate(async ({ freigabe }) => {
+    A.deepEqual(freigabe.profilnachlauf.mandate, [first.id, second.id]);
+    return planen(freigabe.profilnachlauf.mandate);
+  });
+  A.equal(letzterSlot.profilnachlauf.neu, 4);
+  const altauftrag = await queue.enqueue({ jobType: "mandate_projection", tenantId: "fixture-fremd",
+    freshnessWindow: "2026-12-11T00Z", idempotencyKey: "fixture-fremder-altauftrag",
+    dueAt: "2026-12-11T06:00:00Z", payload: { mandatsId: "fixture-fremd" } });
+  const rueckwechsel = queue.alle().filter(j => letzterSlot.profilnachlauf.auftraege.some(v => v.id === j.id));
+  const { begrenzterClaim } = require("../lib/helmut/quellen-profilnachlauf");
+  const claimCalls = [];
+  const claimArgs = { owner: "fixture-rueckwechsel", types: ["mandate_projection", "briefing_materialization"] };
+  const claim = begrenzterClaim(letzterSlot.profilnachlauf.auftraege, async ({ jobId }) => {
+    claimCalls.push(jobId);
+    const j = rueckwechsel.find(row => row.id === jobId);
+    A(j, "Der Altauftrag ist erreichbar, darf aber nie beansprucht werden");
+    return { verfuegbar: true, uebernommen: true, id: j.id, jobType: j.job_type, tenantId: j.tenant_id,
+      payload: j.payload, dueAt: j.first_due_at, freshnessWindow: j.freshness_window };
+  });
+  for (const typ of ["mandate_projection", "mandate_projection", "briefing_materialization", "briefing_materialization"]) {
+    const { auftraege: [job] } = await claim(claimArgs);
+    A.equal(job.job_type, typ);
+  }
+  A.deepEqual(await claim(claimArgs), { verfuegbar: true, auftraege: [] });
+  A(!claimCalls.includes(altauftrag.id));
+  A.equal(queue.alle().find(job => job.id === altauftrag.id).attempts, 0);
+  const fremdClaim = begrenzterClaim(letzterSlot.profilnachlauf.auftraege, async () => ({
+    verfuegbar: true, uebernommen: true, id: altauftrag.id }));
+  A.equal((await fremdClaim(claimArgs)).grund, "profilnachlauf-claimbindung-abweichend");
+  console.log("PASS Reiner Nachlauf beansprucht ausschließlich bestätigte Job-IDs, auch bei fälligem Altbestand");
+  A.equal(rueckwechsel.length, 4);
   A(rueckwechsel.every(j => !nachlauf.some(v => v.idempotency_key === j.idempotency_key)));
   time += 24 * 3600000;
   A.equal((await ausfuehren(rueckwechsel[0])).grund, "profilnachlauf-ueberholt");
   A.equal(writes.length, 1);
-  console.log("PASS Rückwechsel verwendet neue Schlüssel und alte Berliner Tagesaufträge laufen aus");
+  console.log("PASS Zwei Änderungen im letzten Berliner Slot, getrennte Rückwechselschlüssel und Tagesablauf");
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
