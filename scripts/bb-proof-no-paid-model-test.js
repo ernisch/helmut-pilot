@@ -171,7 +171,9 @@ stub("lazyUnderstanding", {
   runLazyUnderstandingShadow: async ({ profiles }) => { spy.lazy += 1; lazyProfiles = profiles; return { ok: true }; },
   interestedProfiles: (cluster, profiles) => cluster.documents.some(doc => doc.id === "raw-1") ? profiles : []
 });
-stub("matching", { runMatchingShadow: async () => { spy.matching += 1; return { ok: true }; } });
+const { normalizeParty, derivePolicyFields, POLICY_FIELD_LABELS } = require(path.join(LIB, "matching"));
+stub("matching", { normalizeParty, derivePolicyFields, POLICY_FIELD_LABELS,
+  runMatchingShadow: async () => { spy.matching += 1; return { ok: true }; } });
 stub("decisions", { runDecisionShadow: async () => { spy.decisions += 1; return { ok: true }; } });
 
 const schedulerPath = require.resolve(path.join(LIB, "scheduler"));
