@@ -86,7 +86,7 @@ an Fraktion, Ausschuss oder Wahlkreis als aktueller Beleg abgewiesen. Die
 ursprüngliche Zeile bleibt erhalten. Die zwei vorbereiteten Fraktionsfeeds
 bleiben im Abrufplan pausiert.
 
-**Offener Tagesnachlauf.** In allen drei Fällen behalten bereits geplante
+**Ausgangsbefund zum Tagesnachlauf.** In allen drei Fällen behielten bereits geplante
 Projektion und Briefingmaterialisierung nach einem Profilwechsel im selben
 Zeitfenster ihre Auftragsschlüssel. Die Arbeitswarteschlange behält vorhandene
 Aufträge bei gleichem Schlüssel. Im Arbeitsfensterpfad hat außerdem das bereits
@@ -98,8 +98,9 @@ Quittung. [Planer](../../lib/helmut/source-demand.js) ·
 [Tagesmanifest](../../lib/helmut/scalable-pipeline.js) ·
 [Warteschlangenschlüssel](../../supabase/migrations/20260808_scalable_job_queue.sql)
 
-WT1 hat den Folgeauftrag auf dem geprüften Kopf von PR #1648 lokal
-nachgewiesen. Die Übergabegrenze bleibt der bestätigte neue Profilstand.
+WT1 hat den Folgeauftrag am geprüften Kopf von PR #1648 nachgewiesen.
+Der PR ist in main enthalten. Die Übergabegrenze bleibt der bestätigte neue
+Profilstand. Nach Übernahme bestanden die acht Produktpfadprüfungen erneut.
 [Abnahme des Profilnachlaufs](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7642762147)
 
 ### Amtliche Landesbelege im Briefing

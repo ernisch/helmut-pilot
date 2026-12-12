@@ -149,7 +149,8 @@ die Werkzeugrevision vor dem Aufruf.
   Datenbankoperationen. Betreiberfelder und direkter Schreibzugriff auf
   Briefings oder Büroausgaben bleiben gesperrt. Der lokale reguläre Admin-Test
   belegt inaktive Anlage, getrennte Profilpflege und unveränderten Bestand
-  mit 42/42 Assertions.
+  mit 42/42 Assertions. Die Ausschussstellvertretung bindet zudem gespeicherte
+  Browserentwürfe an den Fachstand. Die fokussierte Büroprüfung bestand 85/85.
 - Der native Prüfstand bestätigte die gebundene Ausgabe Berliner und
   Brandenburger Originalverweise ohne Dokumenttexte. Die [Mandatsmatrix](../quellenarchitektur/mandatsmatrix-bund-berlin-brandenburg-20261212.md)
   führt die zusätzlichen Offline- und Browsernachweise.
