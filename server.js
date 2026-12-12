@@ -1077,6 +1077,10 @@ async function handleRequest(request, response) {
         response.end(JSON.stringify({ error: "Deletion requires confirm: DELETE" }, null, 2));
         return null;
       }
+      if (op03Runtime.currentSession()) {
+        throw accounts.httpError(409, "Vor der Löschung muss der OP-03-Zugang kontrolliert zurückgenommen werden.");
+      }
+      if (op03Runtime.configured()) await accounts.ensureMandateDeletable(politicianId);
       const result = await deleteProfileData(politicianId);
       await accounts.recordAudit({
         action: "privacy.delete",

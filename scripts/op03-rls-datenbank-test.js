@@ -174,11 +174,13 @@ async function pruefeOp03Rls({ psql, auth, restBase, publishableKey, serviceKey,
       'corpus', has_any_column_privilege('authenticated','public.raw_documents','SELECT'),
       'anon', has_table_privilege('anon','public.profiles','SELECT'),
       'blobWrite', has_any_column_privilege('authenticated','public.helmut_store','UPDATE'),
+      'notesRpc', has_function_privilege('authenticated',
+        'public.op03_write_user_notes(text,jsonb,boolean,text)','EXECUTE'),
       'admin', has_function_privilege('authenticated',
         'public.op03_account_transition(text,uuid,bigint,text)','EXECUTE'),
       'service', has_table_privilege('service_role','public.raw_documents','SELECT'));
   `);
-  assert.deepEqual(JSON.parse(privileges), { corpus: false, anon: false, blobWrite: false, admin: false, service: true });
+  assert.deepEqual(JSON.parse(privileges), { corpus: false, anon: false, blobWrite: false, notesRpc: true, admin: false, service: true });
   console.log("PASS OP 03: echte GoTrue-Sitzungen, getrennte Mandatsleser und -schreiber, Delegation, Sitzungswiderruf und geschlossene gemeinsame Daten");
 }
 
@@ -202,9 +204,11 @@ async function pruefeOp03RlsRueckweg({ psql }) {
       'active', (select count(*) from helmut_authz.accounts where status in ('pending','active')),
       'browser', has_any_column_privilege('authenticated','public.helmut_store','SELECT'),
       'session', has_function_privilege('authenticated','public.op03_session_context()','EXECUTE'),
+      'notesRpc', has_function_privilege('authenticated',
+        'public.op03_write_user_notes(text,jsonb,boolean,text)','EXECUTE'),
       'service', has_table_privilege('service_role','public.office_outputs','SELECT'));
   `);
-  assert.deepEqual(JSON.parse(result), { active: 0, browser: false, session: false, service: true });
+  assert.deepEqual(JSON.parse(result), { active: 0, browser: false, session: false, notesRpc: false, service: true });
   console.log("PASS OP 03: Rückweg schließt Kundenregeln und erhält Mitgliedschaften, Widerrufe und Fachdaten");
 }
 

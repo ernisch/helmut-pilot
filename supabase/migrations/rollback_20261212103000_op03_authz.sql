@@ -8,8 +8,8 @@ update helmut_authz.accounts
       sessions_valid_after = greatest(sessions_valid_after, clock_timestamp())
   where status in ('pending', 'active');
 
-revoke all on function public.op03_session_context(), public.op03_revoke_session(), public.op03_notification_settings(jsonb)
-  from public, anon, authenticated;
+revoke all on function public.op03_session_context(), public.op03_revoke_session(), public.op03_notification_settings(jsonb),
+  public.op03_write_user_notes(text, jsonb, boolean, text) from public, anon, authenticated;
 revoke all on function helmut_authz.can_access(text, boolean) from public, anon, authenticated;
 
 do $$

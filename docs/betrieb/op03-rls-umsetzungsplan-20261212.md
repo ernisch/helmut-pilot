@@ -97,3 +97,43 @@ bestandener lokaler Rückweg sind Voraussetzungen zur technischen Integration.
 Die Entscheidung zu Bestandskennwörtern und Sitzungsübergang sowie Freigaben
 für produktive Migration, Rollenänderungen und echte Aktivierung sind getrennt
 einzuholen. Dieser Plan dokumentiert den Auftrag zur lokalen Umsetzung.
+
+## Lokaler Nachweis vom 12.12.2026
+
+Der lokale Einstieg ist auf Loopback und den expliziten Schalter `HELMUT_OP03_LOCAL`
+begrenzt. Er nutzt die vorhandene Kontoanmeldung, das sichere Sitzungscookie,
+verifizierte GoTrue-Sitzungen und den PostgREST-Transport unter `authenticated`.
+Die bisherige Anmeldung bleibt für nicht umgestellte Konten aktiv. Der
+Bestandswechsel sperrt die alte Anmeldung spätestens vor dem bestätigten
+Passwortschreibschritt. Ein unklarer Schreibausgang hält die betroffene
+Bindung geschlossen.
+
+Die Migration führt `helmut_authz.accounts`, `memberships` und `revoked_sessions`
+ein. Der Sitzungskontext und die Tabellenregeln prüfen die aktuelle Mitgliedschaft
+und den aktiven Mandatsstand. Benutzeranfragen erhalten weder den privilegierten
+Betriebscache noch einen erneuten Abruf mit der Dienstrolle.
+
+Der [native Prüflauf](../../scripts/op03-gotrue-datenbank-test.js) verwendet die
+vorhandene PostgreSQL-17-/PostgREST-12.2.3-Testumgebung, ergänzt um echten lokal
+gebauten GoTrue v2.199.0, Commit `0725a1d9`. Beim lokalen Aufruf über
+`scripts/lokal.js` übergibt der isolierte Cluster `HELMUT_TEST_PG_HOST`,
+`HELMUT_TEST_PG_PORT`, `HELMUT_TEST_PG_USER` und ein kurzlebiges `PGPASSWORD`.
+Die Binärdateien werden über `HELMUT_TEST_GOTRUE_BIN` und
+`HELMUT_TEST_POSTGREST_BIN` gebunden. Der Test erzeugt und entfernt seine eigene
+synthetische Datenbank. Die Auth-, App- und RLS-Prüfungen laufen ohne externe
+E-Mail-Zustellung und ohne bezahlten Modellaufruf.
+
+Der mit WT3 bestätigte OP-01-Kopf `f6eede59` stellte einen verschlüsselten
+Snapshot aus `auth`, `helmut_authz` und dem App-Auth-Store in einem getrennten
+lokalen Cluster wieder her. Der getrennte Rückweg im laufenden Prüfstand
+schloss die umgestellte Sitzung, erhielt die zweite Legacy-Sitzung und öffnete
+den zurückgeführten Zugang erst nach einem neuen verifizierten Einmalzugang.
+Der kombinierte Nachweis ist im nativen Prüflauf mit
+`HELMUT_TEST_OP01_SCRIPT` und `HELMUT_TEST_OP01_COMMIT` zuschaltbar und prüft
+die Werkzeugrevision vor dem Aufruf.
+
+Der Konto-/Audit-Anteil des Kundendatenexports weist eine gesonderte Auskunft
+aus. Die produktbezogene Freigabe weiterer Blob-Schreibpfade, der Reset eines
+bereits umgestellten GoTrue-Kontos und Ausgabewege mit bisher gemeinsam
+gelesenen, noch nicht für Kunden klassifizierten Beständen stehen aus. Die
+lokalen Nachweise geben dafür keinen pauschalen Zugriff frei.

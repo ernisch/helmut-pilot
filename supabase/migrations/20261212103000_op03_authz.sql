@@ -225,6 +225,101 @@ begin
 end;
 $$;
 
+-- Nur die Notizeneingabe im bestehenden mandatsgebundenen Blob. Die
+-- bestätigte serverseitige Revision ist nach dem Schreiben der neue Lesestand.
+create or replace function public.op03_write_user_notes(
+  p_mandate_id text, p_entries jsonb, p_expected_exists boolean, p_expected_revision text
+)
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare
+  note_keys constant text[] := array[
+    'id', 'user_id', 'recommendation_id', 'political_item_id', 'type', 'text', 'status', 'created_at', 'updated_at'];
+  iso_utc constant text := '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$';
+  account_key text := helmut_authz.session_account_id();
+  row_key text := 'main-p-' || p_mandate_id;
+  new_revision text := gen_random_uuid()::text;
+  saved_key text;
+  note jsonb;
+begin
+  if p_mandate_id is null or p_mandate_id <> btrim(p_mandate_id)
+      or length(p_mandate_id) not between 1 and 200
+      or p_expected_exists is null or (not p_expected_exists and p_expected_revision is not null)
+      or (p_expected_revision is not null and p_expected_revision !~* '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$') then
+    raise exception using errcode = 'PT400', message = 'Notiz-Schreibauftrag ungültig';
+  end if;
+  if new_revision = lower(p_expected_revision) then
+    raise exception using errcode = 'PT503', message = 'Neue Notizversion unbestätigt';
+  end if;
+
+  -- Status- und Mitgliedschaftsschreiber sperren dasselbe Konto. Das
+  -- Mandatsprofil bleibt während des Schreibens aktiv und vorhanden.
+  perform 1 from helmut_authz.accounts a
+    where a.account_id = account_key and a.auth_user_id = auth.uid() and a.status = 'active' for share;
+  if not found then
+    raise exception using errcode = 'PT403', message = 'Notiz-Schreibzugang geschlossen';
+  end if;
+  perform 1 from public.mandate_profiles p
+    where p.user_id = p_mandate_id and p.aktiv is true and p.geloescht_at is null for share;
+  if not found or not helmut_authz.can_access(p_mandate_id, true) then
+    raise exception using errcode = 'PT403', message = 'Notiz-Schreibzugang geschlossen';
+  end if;
+
+  if jsonb_typeof(p_entries) is distinct from 'array' then
+    raise exception using errcode = 'PT400', message = 'Notizliste ungültig';
+  end if;
+  if jsonb_array_length(p_entries) > 80 or octet_length(p_entries::text) > 1500000 then
+    raise exception using errcode = 'PT400', message = 'Notizliste überschreitet die Größe';
+  end if;
+  for note in select entry from jsonb_array_elements(p_entries) entries(entry)
+  loop
+    if jsonb_typeof(note) is distinct from 'object' then
+      raise exception using errcode = 'PT400', message = 'Notizeintrag ungültig';
+    end if;
+    if not (note ?& note_keys) or note - note_keys <> '{}'::jsonb then
+      raise exception using errcode = 'PT400', message = 'Notizeintrag ungültig';
+    end if;
+    if exists (select 1 from jsonb_each(note) e where jsonb_typeof(e.value) <> 'string')
+        or note->>'user_id' is distinct from p_mandate_id
+        or length(btrim(note->>'id')) < 1 or length(note->>'id') > 200
+        or length(note->>'recommendation_id') > 200 or length(note->>'political_item_id') > 200
+        or length(btrim(note->>'type')) < 1 or length(note->>'type') > 64
+        or length(btrim(note->>'status')) < 1 or length(note->>'status') > 64
+        or length(note->>'text') > 4000
+        or note->>'created_at' !~ iso_utc or note->>'updated_at' !~ iso_utc then
+      raise exception using errcode = 'PT400', message = 'Notizeintrag ungültig';
+    end if;
+    begin
+      if (note->>'updated_at')::timestamptz < (note->>'created_at')::timestamptz then
+        raise exception using errcode = 'PT400', message = 'Notizzeitpunkt ungültig';
+      end if;
+    exception when invalid_datetime_format or datetime_field_overflow then
+      raise exception using errcode = 'PT400', message = 'Notizzeitpunkt ungültig';
+    end;
+  end loop;
+  if (select count(distinct entry->>'id') from jsonb_array_elements(p_entries) entries(entry))
+      <> jsonb_array_length(p_entries) then
+    raise exception using errcode = 'PT400', message = 'Notizkennungen müssen eindeutig sein';
+  end if;
+
+  if p_expected_exists then
+    update public.helmut_store s
+      set data = s.data || jsonb_build_object('userNotes', p_entries, '_storeRevision', new_revision)
+      where s.id = row_key and jsonb_typeof(s.data) = 'object'
+        and (s.data->>'_storeRevision') is not distinct from p_expected_revision
+      returning s.id into saved_key;
+  else
+    insert into public.helmut_store(id, data)
+      values (row_key, jsonb_build_object('userNotes', p_entries, '_storeRevision', new_revision))
+      on conflict (id) do nothing returning id into saved_key;
+  end if;
+  if saved_key is distinct from row_key then
+    raise exception using errcode = 'PT409', message = 'Notizstand hat sich geändert';
+  end if;
+  return jsonb_build_object('id', saved_key, 'revision', new_revision);
+end;
+$$;
+
 -- Ein berechtigter Zugriff auf zwei Mandate erlaubt keinen Besitzerwechsel
 -- einer bestehenden Zeile. Gleichlautendes user_id beim Upsert bleibt zulässig.
 create or replace function helmut_authz.guard_output_owner()
@@ -361,7 +456,7 @@ begin
   for func in select p.oid, p.proname, pg_get_function_identity_arguments(p.oid) as signature
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and p.prokind = 'f'
-      and p.proname not in ('op03_session_context', 'op03_revoke_session', 'op03_notification_settings')
+      and p.proname not in ('op03_session_context', 'op03_revoke_session', 'op03_notification_settings', 'op03_write_user_notes')
   loop
     if has_function_privilege('service_role', func.oid, 'EXECUTE') then
       execute format('grant execute on function public.%I(%s) to service_role', func.proname, func.signature);
@@ -371,10 +466,10 @@ begin
 end
 $$;
 
-revoke all on function public.op03_session_context(), public.op03_revoke_session(), public.op03_notification_settings(jsonb)
-  from public, anon, authenticated, service_role;
-grant execute on function public.op03_session_context(), public.op03_revoke_session(), public.op03_notification_settings(jsonb)
-  to authenticated;
+revoke all on function public.op03_session_context(), public.op03_revoke_session(), public.op03_notification_settings(jsonb),
+  public.op03_write_user_notes(text, jsonb, boolean, text) from public, anon, authenticated, service_role;
+grant execute on function public.op03_session_context(), public.op03_revoke_session(), public.op03_notification_settings(jsonb),
+  public.op03_write_user_notes(text, jsonb, boolean, text) to authenticated;
 revoke all on function public.op03_account_get(text), public.op03_memberships_get(text),
   public.op03_account_transition(text, uuid, bigint, text),
   public.op03_membership_set(text, text, text, boolean, timestamptz, boolean, bigint)

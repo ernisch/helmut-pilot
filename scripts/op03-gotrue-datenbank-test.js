@@ -257,6 +257,23 @@ async function main() {
     assert.equal((await settings.json()).notificationSettings.briefing, false);
     assert.equal((await accounts.getUserByIdRaw(first.id)).notificationSettings.briefing, false);
     assert.equal((await accounts.getUserByIdRaw(second.id)).notificationSettings.briefing, true);
+    const note = await fetch(appBase + "/api/notes", {
+      method: "POST",
+      headers: { Cookie: originalCookie, "Content-Type": "application/json", "X-CSRF-Token": csrf.token },
+      body: JSON.stringify({ text: "Synthetische OP-03-Notiz" })
+    });
+    assert.equal(note.status, 200);
+    assert.equal((await note.json()).user_id, "op03-bestand-a");
+    const notes = await fetch(appBase + "/api/notes", { headers: { Cookie: originalCookie } });
+    assert.equal(notes.status, 200);
+    assert.equal((await notes.json()).length, 1);
+    const deleteReply = await fetch(appBase + "/api/privacy/delete", {
+      method: "POST",
+      headers: { Cookie: originalCookie, "Content-Type": "application/json", "X-CSRF-Token": csrf.token },
+      body: JSON.stringify({ confirm: "DELETE" })
+    });
+    assert.equal(deleteReply.status, 409);
+    assert.equal(psql("select count(*) from public.profiles where id='op03-bestand-a'"), "1");
     const logout = await fetch(appBase + "/api/auth/logout", { method: "POST", headers: { Cookie: originalCookie } });
     assert.equal(logout.status, 200);
     const afterLogout = await fetch(appBase + "/api/auth/session", { headers: { Cookie: originalCookie } });
