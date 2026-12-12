@@ -75,7 +75,7 @@ function katalog({ berlinWegeAktiv = true, brandenburgWegeAktiv = true, berlinPa
       const istBe = p.id.startsWith("rp-be-") || p.id === "rp-rbb24-politik";
       const scharf = istBe ? (berlinWegeAktiv && beAktiv.has(p.id)) : brandenburgWegeAktiv;
       return {
-        id: p.id, legacy_source_id: p.legacy_source_id,
+        id: p.id, legacy_source_id: p.legacy_source_id, publisher_id: p.publisher_id, parser: p.parser,
         method: p.method === "opendata_xml" || p.method === "api_xml" ? "structured_download" : p.method,
         url: p.url, priority: p.priority, max_items: p.max_items,
         status: scharf ? "healthy" : "needs_review",
