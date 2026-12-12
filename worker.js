@@ -90,7 +90,9 @@ function quellenlauf({ adminAuftrag = null, bindung = null } = {}) {
     // Der bestehende CAS-Pfad bindet die Fassung ohne Push und ohne Modellaufruf.
     try {
       const restMs = Math.max(0, startMs + 295000 - Date.now());
-      if (restMs > 15000) {
+      if (freigabe.profilnachlauf) {
+        ergebnis.paketNachzug = { uebersprungen: true, grund: "profilbedarf-nicht-bestaetigt" };
+      } else if (restMs > 15000) {
         const zeiten = tagesbetrieb.zeiten(Date.now());
         ergebnis.paketNachzug = await paketNachzug.nachziehen({
           jetztMs: Date.now(), deadlineMs: Math.min(45000, restMs - 5000),

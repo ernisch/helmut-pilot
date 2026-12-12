@@ -5082,6 +5082,7 @@ module.exports.__SPLASH_WATCHDOG_SCRIPT = SPLASH_WATCHDOG_SCRIPT;
 // Onboarding, Namensvarianten) korrekt uebernommen/validiert werden und Bearbeiten
 // nie ungewollt Felder loescht.
 module.exports.__normalizeProfile = normalizeProfile;
+module.exports.__mergeProfileDefaults = mergeProfileDefaults;
 // Test-Hooks (Offline): Betriebs-Metadaten-Leser fuer den Admin. Pruefen die
 // EHRLICHE Degradation, wenn vercel.json (config=null) oder eine Workflow-Datei
 // nicht lesbar/nicht gebundelt ist — Rueckgabe null bzw. { verfuegbar:false }.
