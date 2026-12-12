@@ -7,8 +7,13 @@ const A = require("../lib/helmut/landesfakten-abruf");
 const kalender = require("../lib/helmut/berlin-sitzungskalender");
 const fristen = require("../lib/helmut/brandenburg-landtag-vorgangsfrist");
 const beschluesse = require("../lib/helmut/brandenburg-landtag-beschlussstand");
+const havel = require("../lib/helmut/brandenburg-havel-amtsblatt");
+const { havel: havelFixture, bundestag: btFixture } = require("./fixtures/amtliche-serien");
+const B = require("../lib/helmut/bundestag-abstimmungslisten");
+const pardokSerie = require("../lib/helmut/berlin-pardok-serienstand");
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
-const { buildRelationalCrawlPlan } = require("../lib/helmut/quellenarchitektur/source-mode");
+const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
+const { buildRelationalCrawlPlan, planQuellenFuerProfil } = require("../lib/helmut/quellenarchitektur/source-mode");
 const { kompiliereQuellenbedarf } = require("../lib/helmut/source-demand");
 const { HANDLER } = require("../lib/helmut/scalable-pipeline");
 
@@ -47,8 +52,15 @@ const verzeichnis = html(A.BESCHLUSS_URL.split("?")[0], `<h1>Beschlossene Gesetz
 
 async function pruefeSerienauftrag() {
   const katalog = buildFullModel();
+  const landesmodul = buildLandesmodulSeed();
+  const pardokPfade = landesmodul.retrievalPaths.filter(p => A.pardokKennung(p.id));
+  assert.equal(pardokPfade.length, 4);
+  assert(pardokPfade.every(p => p.status === "needs_review" && p.activation_mode === "manual" && A.serienQuelle(p)));
+  assert(!katalog.retrievalPaths.some(p => A.pardokKennung(p.id)), "PARDOK bleibt im bestehenden Landesmodul-Seed");
+  katalog.retrievalPaths.push(...pardokPfade);
+  katalog.packagePaths.push(...landesmodul.packagePaths.filter(p => A.pardokKennung(p.retrieval_path_id)));
   const serienEnv = { HELMUT_SOURCE_MODE: "on", HELMUT_LANDESMODULE: "berlin,brandenburg",
-    HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on" };
+    HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on", HELMUT_PARDOK_API_KEY: "nur-synthetischer-schluessel" };
   const profiles = [
     { id: "fixture-berlin-a", fullName: "Synthetisches Berlin A", party: "SPD", faction: "SPD",
       profileActive: true, parliamentType: "Landtag", state: "Berlin", wahlperiode: 20, committees: ["Hauptausschuss"] },
@@ -57,32 +69,50 @@ async function pruefeSerienauftrag() {
     { id: "fixture-brandenburg", fullName: "Synthetisches Brandenburg", party: "SPD", faction: "SPD",
       profileActive: true, parliamentType: "Landtag", state: "Brandenburg", wahlperiode: 8, committees: ["Finanzen"] }
   ];
+  const havelProfil = { ...profiles[2], id: "fixture-havel", constituency: "Brandenburg an der Havel II", wahlperiode: 8 };
+  profiles.push(havelProfil);
+  const bundProfile = ["Bündnis 90/Die Grünen", "SPD", "CDU", "Die Linke"].map((party, index) => ({
+    id: "fixture-bund-" + index, fullName: "Synthetischer Bund " + index, party,
+    faction: party === "CDU" ? "CDU/CSU" : party, profileActive: true, parliamentType: "Bundestag",
+    state: "Brandenburg", wahlperiode: 21, committees: ["Finanzen"]
+  }));
+  profiles.push(...bundProfile);
   const serienPfade = katalog.retrievalPaths.filter(p => A.serienKennung(p.id));
-  assert.equal(serienPfade.length, 3);
-  assert(serienPfade.every(p => p.status === "paused" && p.activation_mode === "manual"));
+  assert.equal(serienPfade.length, 9);
+  assert(serienPfade.every(p => p.activation_mode === "manual"
+    && p.status === (A.pardokKennung(p.id) ? "needs_review" : "paused")));
   const plan = () => buildRelationalCrawlPlan({ ...katalog, profiles, env: serienEnv });
   assert(!plan().aktiv.some(p => A.serienKennung(p.id)));
-  serienPfade.forEach(p => Object.assign(p, { status: "healthy", activation_mode: "auto", rights_review_required: false }));
-  const basis = katalog.packages.filter(p => ["berlin-basis", "brandenburg-basis"].includes(p.key));
+  const pardokQuelle = pardokSerie.QUELLEN.find(q => q.endpunkt === "drucksache");
+  serienPfade.filter(p => p.method !== "api" || p.id === pardokQuelle.pathId)
+    .forEach(p => Object.assign(p, { status: "healthy", activation_mode: "auto", rights_review_required: false }));
+  const basis = katalog.packages.filter(p => ["berlin-basis", "brandenburg-basis", "regional-brandenburg"].includes(p.key));
   katalog.packages = katalog.packages.map(p => basis.includes(p) ? { ...p, status: "active" } : p);
   const landesQuellen = plan().aktiv.filter(p => A.serienKennung(p.id)).map(p => p.source);
-  assert.equal(landesQuellen.length, 3);
-  const now = () => Date.parse(abgerufenAm);
+  assert.equal(landesQuellen.length, 6);
+  const now = () => Date.parse("2026-12-12T10:00:00.000Z");
   const bedarf = await kompiliereQuellenbedarf({ profile: profiles, jetztMs: now(), env: serienEnv,
-    quellenFuerProfil: p => landesQuellen.filter(q => A.serienWeg(q).land === p.state.toLowerCase()) });
-  assert.equal(bedarf.auftraege.length, 3);
+    quellenFuerProfil: p => planQuellenFuerProfil(plan(), p).filter(q => A.serienKennung(q.id)) });
+  assert.equal(bedarf.auftraege.length, 6);
   assert(bedarf.auftraege.every(j => j.tenantId === null));
-  assert.equal(bedarf.auftraege.filter(j => j.payload.angefordertVon === 2).length, 2);
+  assert.equal(bedarf.auftraege.filter(j => j.payload.angefordertVon === 2).length, 4);
+  assert.equal(bedarf.auftraege.find(j => j.payload.quelle.id === havel.SOURCE_ID).payload.angefordertVon, 1);
+  assert.equal(bedarf.auftraege.find(j => j.payload.quelle.id === B.SOURCE_ID).payload.angefordertVon, 4);
+  assert(!planQuellenFuerProfil(plan(), profiles[2]).some(q => q.id === havel.SOURCE_ID));
 
   const aufgezeichnet = [];
   const quelleAus = job => job.payload.quelle;
   const queueZeile = (job, suffix) => ({ ...job, id: "30000000-0000-4000-8000-00000000000" + suffix,
-    firstDueAt: "2026-06-22T00:00:00.000Z", attempts: 1 });
+    firstDueAt: "2026-12-12T00:00:00.000Z", attempts: 1 });
   const plenumJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === kalender.QUELLEN[0].sourceId), "1");
   const beschlussJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === beschluesse.SOURCE_ID), "2");
+  const havelJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === havel.SOURCE_ID), "7");
+  const pardokJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === pardokQuelle.id), "9");
+  const abstimmungsJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === B.SOURCE_ID), "A");
   const quittungen = new Map();
   const F = require("../lib/helmut/quellen-faelligkeit");
   const robotsBerlin = "User-agent: *\nDisallow: /opendata/\n";
+  let havelZeile, pardokZeile, abstimmungsZeile;
   const deps = {
     env: serienEnv, now, leseLandesfaktenKatalog: async () => katalog, listFullProfiles: async () => profiles,
     leseLandesfaktenAbrufpause: async () => null,
@@ -105,6 +135,40 @@ async function pruefeSerienauftrag() {
       aufgezeichnet.push(target);
       const url = new URL(target);
       const isBerlin = url.hostname === "www.parlament-berlin.de";
+      if (url.hostname === "www.bundestag.de") {
+        const testAntworten = new Map([
+          ["https://www.bundestag.de/robots.txt", Buffer.from("User-agent: *\nDisallow: /xml/\n")],
+          [B.INDEX_URL, Buffer.from(btFixture.index)], [B.LISTEN_URL, Buffer.from(btFixture.liste)],
+          [btFixture.url, btFixture.pdf()]
+        ]);
+        assert(testAntworten.has(target));
+        return { status: 200, finalUrl: target, bytes: testAntworten.get(target) };
+      }
+      if (url.hostname === "pardok.parlament-berlin.de") {
+        if (url.pathname === "/robots.txt") {
+          assert.equal(optionen.extraHeaders, undefined);
+          return { status: 200, finalUrl: target, bytes: Buffer.from("User-agent: *\nDisallow: /starweb/\n") };
+        }
+        assert.equal(optionen.extraHeaders?.["X-API-Key"], serienEnv.HELMUT_PARDOK_API_KEY);
+        assert.equal(url.searchParams.get("f.volltext_anzeigen"), "false");
+        assert.equal(url.searchParams.get("f.wahlperiode"), "20");
+        assert.equal(url.searchParams.get("f.aktualisiert.start"), "2026-12-05");
+        const folgendeSeite = url.searchParams.has("cursor");
+        const nummer = folgendeSeite ? "112" : "111";
+        const body = { numFound: 2, cursor: folgendeSeite ? "" : "weiter", documents: [{
+          id: [{ main: "D-460" + nummer }], wahlperiode: [{ main: "20" }], datum: "2026.12.09",
+          dokumentart: [{ main: "D" }], dokumentnummer: [{ main: nummer }],
+          titel: [{ t: entlarvenderText }], volltext: [{ text: entlarvenderText }],
+          vorgangsbezug: [{ main: "V-460042" }],
+          pdf_url: [{ main: `https://pardok.parlament-berlin.de/starweb/adis/citat/VT/20/DruckSachen/d20-${nummer}.pdf` }]
+        }] };
+        return { status: 200, finalUrl: target, bytes: Buffer.from(JSON.stringify(body)) };
+      }
+      if (url.hostname === "www.stadt-brandenburg.de") {
+        const bytes = target === havelFixture.url ? havelFixture.pdf()
+          : Buffer.from(target === havel.INDEX_URL ? havelFixture.index : "User-agent: *\nDisallow: /rathaus/stadtverordnete/termine-vorlagen/\n");
+        return { status: 200, finalUrl: target, bytes };
+      }
       const text = url.pathname === "/robots.txt" ? (isBerlin ? robotsBerlin : "template not found")
         : isBerlin ? kalendervorlage(kalender.QUELLEN[0])
           : verzeichnis.replace('href="#">2</a>', 'href="#">1</a>');
@@ -115,6 +179,9 @@ async function pruefeSerienauftrag() {
       assert.equal(row.published_at, null);
       assert.equal(row.summary, null);
       assert(!JSON.stringify(row).includes(entlarvenderText));
+      if (row.source_id === havel.SOURCE_ID) havelZeile = row;
+      if (row.source_id === pardokQuelle.id) pardokZeile = row;
+      if (row.source_id === B.SOURCE_ID) abstimmungsZeile = row;
       aufgezeichnet.push("speicher");
       return { ok: true, fundstellenBestaetigt: true, bestaetigteIds: [row.id] };
     }
@@ -133,6 +200,98 @@ async function pruefeSerienauftrag() {
   const stop = await run(beschlussJob);
   assert.equal(stop.grund, "landesfakten-zugriff-nicht-bestaetigt");
   assert.deepEqual(aufgezeichnet.splice(0), ["https://www.landtag.brandenburg.de/robots.txt"]);
+  const havelRobots = "https://www.stadt-brandenburg.de/robots.txt";
+  assert.equal((await run(havelJob, { listFullProfiles: async () => [profiles[2]] })).grund,
+    "landesfakten-katalog-oder-mandat-nicht-freigegeben");
+  assert.deepEqual(aufgezeichnet, []);
+  const havelErgebnis = await run(havelJob);
+  assert.equal(havelErgebnis.abrufErgebnis.rohId, havelZeile.id);
+  assert.deepEqual(aufgezeichnet.splice(0), [havelRobots, "quote", havel.INDEX_URL, "quote", havelFixture.url, "speicher"]);
+  assert.deepEqual(havel.leseAmtsblattstand(havelZeile).beschluesse, [{ sitzungstag: "2026-11-25", nummer: "207/2026" }]);
+  const produkt = require("../lib/helmut/parlamentsbelege-produkt");
+  const briefing = { lageBriefing: { vorgaenge: [] } };
+  const havelLegacyLeser = zeilen => async endpoint => {
+    const query = new URL(endpoint, "https://fixture.invalid").searchParams;
+    assert.equal(query.get("source_id"), "eq.bb-havel-amtsblatt");
+    assert.equal(query.get("limit"), "2");
+    assert(!query.has("source_type"));
+    return zeilen.map(row => ({ ...row, landes_havel_amtsblatt: row.raw[havel.ROHFELD] }));
+  };
+  const ausgabe = await produkt.ergaenzeAusgabe(briefing, havelProfil, { now,
+    storage: { supabaseRequest: havelLegacyLeser([havelZeile]) }
+  });
+  assert.deepEqual(ausgabe.lageBriefing.parlamentsKontext.belege, [{
+    art: "kommunales-amtsblatt", originalUrl: havelFixture.url, publikationstag: havelFixture.tag,
+    ausgabenummer: "31", ausgabejahr: "2026", kommunaleBeschluesse: [{ sitzungstag: "2026-11-25", nummer: "207/2026" }]
+  }]);
+  assert.equal((await produkt.ergaenzeAusgabe(ausgabe, profiles[2], { now,
+    storage: { supabaseRequest: () => assert.fail("Kein Fremdabruf") }
+  })).lageBriefing.parlamentsKontext, undefined);
+  assert.equal((await produkt.ergaenzeAusgabe(briefing, havelProfil, { now,
+    storage: { supabaseRequest: havelLegacyLeser([{ ...havelZeile, source_type: "media" }, havelZeile]) }
+  })).lageBriefing.parlamentsKontext, undefined);
+  const darfNichtPdf = await run(queueZeile(havelJob, "8"), { bundestagTermineFetch: async (target, redirect, optionen) => {
+    if (target !== havelRobots) return deps.bundestagTermineFetch(target, redirect, optionen);
+    aufgezeichnet.push(target);
+    return { status: 200, finalUrl: target, bytes: Buffer.from("User-agent: *\nDisallow: /fileadmin/pdf/\n") };
+  } });
+  assert.equal(darfNichtPdf.grund, "landesfakten-zugriff-nicht-bestaetigt");
+  assert.deepEqual(aufgezeichnet.splice(0), [havelRobots, "quote", havel.INDEX_URL]);
+  const ohnePardokSchluessel = await run(pardokJob, { env: { ...serienEnv, HELMUT_PARDOK_API_KEY: undefined } });
+  assert.equal(ohnePardokSchluessel.grund, "berlin-pardok-api-schluessel-fehlt");
+  assert.deepEqual(aufgezeichnet, []);
+  const pardokErgebnis = await run(pardokJob);
+  assert.equal(pardokErgebnis.abrufErgebnis.rohId, pardokZeile.id);
+  const pardokGespeichert = pardokSerie.lesePardokStand(pardokZeile);
+  assert.deepEqual(pardokGespeichert.dokumente.map(d => d.dokumentnummer), ["111", "112"]);
+  const abfolge = aufgezeichnet.splice(0);
+  assert.equal(abfolge[0], "https://pardok.parlament-berlin.de/robots.txt");
+  assert.equal(abfolge.filter(x => x === "quote").length, 2);
+  assert.equal(abfolge.at(-1), "speicher");
+  const pardokLegacyLeser = zeilen => async endpoint => {
+    const query = new URL(endpoint, "https://fixture.invalid").searchParams;
+    const q = pardokSerie.QUELLEN.find(q => "eq." + q.id === query.get("source_id"));
+    assert.equal(query.get("url"), "eq." + q.url);
+    assert(!query.has("source_type") && !query.has("document_type"));
+    return q.id === pardokQuelle.id ? zeilen.map(row => ({ ...row, stand: row.raw[pardokSerie.ROHFELD] })) : [];
+  };
+  const pardokAusgabe = await produkt.ergaenzeAusgabe(briefing, profiles[0], { now,
+    storage: { supabaseRequest: pardokLegacyLeser([pardokZeile]) }
+  });
+  assert.equal(pardokAusgabe.lageBriefing.parlamentsKontext.belege.length, 2);
+  assert.equal((await produkt.ergaenzeAusgabe(briefing, profiles[0], { now,
+    storage: { supabaseRequest: pardokLegacyLeser([{ ...pardokZeile, document_type: "abweichend" }, pardokZeile]) }
+  })).lageBriefing.parlamentsKontext, undefined);
+  const abstimmungsErgebnis = await run(abstimmungsJob);
+  assert.equal(abstimmungsErgebnis.abrufErgebnis.rohId, abstimmungsZeile.id);
+  assert.deepEqual(aufgezeichnet.splice(0), ["https://www.bundestag.de/robots.txt", "quote", B.INDEX_URL,
+    "quote", B.LISTEN_URL, "quote", btFixture.url, "speicher"]);
+  const bundesstand = B.leseAbstimmungsstand(abstimmungsZeile);
+  assert.equal(bundesstand.abstimmungen[0].stimmen.ja, 356);
+  assert.deepEqual(bundesstand.abstimmungen[0].drucksachen, [{ nummer: "21/7570" }]);
+  const dip = require("../lib/helmut/dip").normalizeDrucksache({
+    id: "99007570", titel: "Synthetische Drucksache", datum: "2026-12-08", drucksachetyp: "Antrag", dokumentart: "Drucksache",
+    wahlperiode: 21, fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/075/2107570.pdf" },
+    vorgangsbezug: [{ id: "99000", titel: "Synthetischer Vorgang", vorgangstyp: "Antrag" }]
+  });
+  const dipDok = toRawDocumentRow(require("../lib/helmut/scheduler").dipDocToRawItem(dip));
+  const bundBriefing = { lageBriefing: { vorgaenge: [{ vorgangId: "bund-serie",
+    sources: [{ documentId: dipDok.id, name: "DIP", url: dipDok.url }] }] } };
+  const bundAusgabe = zeilen => produkt.ergaenzeAusgabe(bundBriefing, bundProfile[0], { now, storage: {
+    getPruefSourcesByVorgaenge: async () => ({ "bund-serie": [dipDok] }),
+    supabaseRequest: async endpoint => {
+      const query = new URL(endpoint, "https://fixture.invalid").searchParams;
+      assert.equal(query.get("url"), "eq." + B.LISTEN_URL);
+      assert(!query.has("source_type") && !query.has("document_type"));
+      return zeilen.map(row => ({ ...row, stand: row.raw[B.ROHFELD] }));
+    }
+  } });
+  assert.equal((await bundAusgabe([abstimmungsZeile])).lageBriefing.vorgaenge[0].sources[0].dipAbstimmungen[0].stimmen.ja, 356);
+  assert.equal((await bundAusgabe([{ ...abstimmungsZeile, source_type: "media" }, abstimmungsZeile]))
+    .lageBriefing.vorgaenge[0].sources[0].dipAbstimmungen, undefined);
+  const altAusgabe = await produkt.ergaenzeAusgabe({ aktuellerBeleg: { dipAbstimmungen: [{ datum: "2026-12-09" }] } },
+    bundProfile[0], { now, storage: {} });
+  assert.equal(altAusgabe.aktuellerBeleg.dipAbstimmungen, undefined);
   const ohneMandat = await run(plenumJob, { listFullProfiles: async () => [profiles.at(-1)] });
   assert.equal(ohneMandat.grund, "landesfakten-katalog-oder-mandat-nicht-freigegeben");
   assert.deepEqual(aufgezeichnet, []);

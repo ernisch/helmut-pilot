@@ -27,7 +27,8 @@ async function bereiteOp03RlsVor({ psql }) {
       user_id text primary key, aktiv boolean not null default false, geloescht_at timestamptz,
       updated_at timestamptz not null default now(), fachpolitische_schwerpunkte text[] not null default '{}',
       regionale_interessen text[] not null default '{}', bevorzugte_kanaele text[] not null default '{}',
-      kommunikationsstil text, politische_ebene text, bundesland text);
+      kommunikationsstil text, politische_ebene text, bundesland text, wahlkreis text,
+      profil_extras jsonb not null default '{}'::jsonb);
     create table if not exists public.decisions (
       id text primary key, user_id text not null, knowledge_object_id text, vorgang_id text, decision text);
     create table if not exists public.knowledge_objects (

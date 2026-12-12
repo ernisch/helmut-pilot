@@ -159,7 +159,7 @@ console.log("== Migration: Katalogabbildung ==");
 // 24. staendige Ausschuss (Wahlpruefung, Immunitaet und Geschaeftsordnung) ist ergaenzt.
 check("Erweiterter kuratierter Quellenkatalog — KEINE Personenquelle (entsteht dynamisch als '<id>-news')",
   v1Sources.length >= 225 && v1Sources.every((s) => s.type !== "person" && !s.demoOnly));
-check("Alle Katalogquellen, DIP und drei amtliche Landesfaktenwege als Abrufwege abgebildet", M.retrievalPaths.length === v1Sources.length + 4);
+check("Alle Katalogquellen, DIP und fünf amtliche Faktenwege im Basiskatalog abgebildet", M.retrievalPaths.length === v1Sources.length + 6);
 check("keine unzugeordnete Quelle (unmapped=0)", M.unmapped.length === 0);
 check("jeder Abrufweg traegt legacy_source_id (ID-Kompatibilitaet)", M.retrievalPaths.every((p) => !!p.legacy_source_id));
 // Ist-Zustand: ZWEI Abrufwege gehoeren BEWUSST zu je zwei Paketen ->
@@ -178,7 +178,9 @@ console.log("== Migration: Bundesbasis nicht verloren (Bestandsschutz) ==");
 const legacyIds = new Set(M.retrievalPaths.map((p) => p.legacy_source_id));
 check("gesunde Bundesquellen erhalten (DLF/Tagesschau/BMAS)", ["deutschlandfunk-politik", "tagesschau-politik", "bmas"].every((id) => legacyIds.has(id)));
 const bundBasis = M.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").length;
-check("Bund-Basis-Paket traegt 54 Bestandswege + DIP + Fachausschuss + vorbereiteten Bundespuls = 57 Abrufwege", bundBasis === 57);
+check("Bund-Basis-Paket trägt 57 Bestandswege und die vorbereitete amtliche Abstimmungsserie", bundBasis === 58
+  && M.packagePaths.some(pp => pp.package_id === "pkg-bund-basis" && pp.retrieval_path_id === "rp-bundestag-abstimmungslisten")
+  && M.retrievalPaths.some(p => p.id === "rp-bundestag-abstimmungslisten" && p.status === "paused" && p.activation_mode === "manual"));
 check("Bestehende Sozialquellen bleiben erhalten", M.packagePaths.filter((pp) => pp.package_id === "pkg-arbeit-und-soziales").length >= 84);
 // 11 = 7 benannte Pflichtwege (vorbereitet, status 'paused') + 4 ergaenzende Themensuchen.
 check("Regional Niedersachsen = 11 Abrufwege (7 benannt/vorbereitet + 4 Themensuchen)", M.packagePaths.filter((pp) => pp.package_id === "pkg-regional-niedersachsen").length === 11);

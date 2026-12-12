@@ -220,6 +220,7 @@ insert into public.publishers (id, name, canonical_domain, publisher_type, evide
   ('publisher-medienservice.sachsen.de', 'Medienservice Sachsen — Medieninformationen der Pressestellen', 'medienservice.sachsen.de', 'government', 'official_primary', 'unbekannt', 'active', null),
   ('publisher-eur-lex.europa.eu', 'Amt für Veröffentlichungen der Europäischen Union — EUR-Lex', 'eur-lex.europa.eu', 'authority', 'official_primary', 'hoch', 'active', null),
   ('publisher-bundespuls.de', 'Bundespuls (DIP-Aggregator)', 'bundespuls.de', 'aggregator', 'aggregator', 'unbekannt', 'active', null),
+  ('publisher-stadt-brandenburg.de', 'Stadt Brandenburg an der Havel – Amtsblatt', 'stadt-brandenburg.de', 'parliament', 'official_primary', 'unbekannt', 'active', null),
   ('publisher-dip.bundestag.de', 'Deutscher Bundestag', 'dip.bundestag.de', 'parliament', 'official_primary', 'hoch', 'active', 'parliament-bundestag')
 on conflict (id) do update set name = excluded.name, evidence_role = excluded.evidence_role, trust = excluded.trust, entity_id = excluded.entity_id;
 
@@ -533,6 +534,8 @@ insert into public.retrieval_paths (id, publisher_id, legacy_source_id, name, me
   ('rp-be-landtag-termine-plenum', 'publisher-parlament-berlin.de', 'be-landtag-termine-plenum', 'Abgeordnetenhaus Berlin – Plenartermine', 'structured_download', 'https://www.parlament-berlin.de/appointments_plen_utf8.xml', null, 'landesfakten', 65, 'paused', 'manual', false, 1, null),
   ('rp-be-landtag-termine-ausschuesse', 'publisher-parlament-berlin.de', 'be-landtag-termine-ausschuesse', 'Abgeordnetenhaus Berlin – Ausschusstermine', 'structured_download', 'https://www.parlament-berlin.de/appointments_com_utf8.xml', null, 'landesfakten', 65, 'paused', 'manual', false, 1, null),
   ('rp-bb-landtag-beschlossene-gesetze', 'publisher-landtag.brandenburg.de', 'bb-landtag-beschlossene-gesetze', 'Landtag Brandenburg – Beschlussdaten', 'html', 'https://www.landtag.brandenburg.de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257', null, 'landesfakten', 65, 'paused', 'manual', false, 1, null),
+  ('rp-bb-havel-amtsblatt', 'publisher-stadt-brandenburg.de', 'bb-havel-amtsblatt', 'Stadt Brandenburg an der Havel – Amtsblatt', 'html', 'https://www.stadt-brandenburg.de/rathaus/amtsblatt', null, 'landesfakten', 65, 'paused', 'manual', false, 1, null),
+  ('rp-bundestag-abstimmungslisten', 'publisher-bundestag.de', 'bundestag-abstimmungslisten', 'Deutscher Bundestag – endgültige namentliche Abstimmungen', 'html', 'https://www.bundestag.de/parlament/plenum/abstimmung/liste', null, 'landesfakten', 65, 'paused', 'manual', false, 1, null),
   ('rp-dip', 'publisher-dip.bundestag.de', 'dip', 'DIP — Dokumentations- und Informationssystem (Bundestag)', 'api', 'https://search.dip.bundestag.de/api/v1', null, 'dip-json', 96, 'healthy', 'always_on', true, null, null)
 on conflict (id) do update set publisher_id = excluded.publisher_id, method = excluded.method, status = excluded.status, priority = excluded.priority;
 
@@ -821,6 +824,8 @@ insert into public.package_paths (package_id, retrieval_path_id) values
   ('pkg-berlin-basis', 'rp-be-landtag-termine-plenum'),
   ('pkg-berlin-basis', 'rp-be-landtag-termine-ausschuesse'),
   ('pkg-brandenburg-basis', 'rp-bb-landtag-beschlossene-gesetze'),
+  ('pkg-regional-brandenburg', 'rp-bb-havel-amtsblatt'),
+  ('pkg-bund-basis', 'rp-bundestag-abstimmungslisten'),
   ('pkg-bund-basis', 'rp-dip')
 on conflict (package_id, retrieval_path_id) do nothing;
 
