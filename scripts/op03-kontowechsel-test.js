@@ -35,6 +35,7 @@ function fixture() {
   let issuedRecovery, recoverySerial = 0, currentTime = NOW;
   const providerIds = new Map([[FIRST_ACCOUNT, FIRST_AUTH], [SECOND_ACCOUNT, SECOND_AUTH]]);
   const flow = createAccountTransition({
+    confirmEnrollment: async () => fault.enrollmentProof ?? null,
     readAuthStore: async () => structuredClone(store),
     mutateAuthStore: async fn => {
       const current = structuredClone(store);
@@ -128,6 +129,37 @@ test("Bestandsübergang bindet GoTrue, Mandat und bestätigten Vorwert", async (
   assert.equal(f.store.auditEvents[0].detail.to, "gotrue");
   assert.equal(JSON.stringify(f.store).includes("Neue lokale Testphrase"), false);
   assert.equal(JSON.stringify(f.store).includes("lokale-fixture"), false);
+});
+
+test("Neue OP-03-Konten brauchen belegte Ausgabe, versiegelten Einmallink und geschlossenen Rückweg", async () => {
+  const f = fixture();
+  f.firstUser().op03Enrollment = true;
+  f.firstUser().status = "eingeladen";
+  await prepare(f);
+  const input = { accountId: FIRST_ACCOUNT };
+  await assert.rejects(() => f.flow.issueEnrollment(input), { code: "OP03_ENROLLMENT_OUTPUT" });
+  f.fault.enrollmentProof = "a".repeat(64);
+  const first = await f.flow.issueEnrollment(input);
+  await assert.rejects(() => f.flow.issueEnrollment({ ...input, renewExpired: true }), { code: "OP03_ENROLLMENT_EXISTS" });
+  assert.deepEqual(await f.flow.inspectEnrollment(first), { valid: true, purpose: "invite" });
+  f.advance(31 * 60 * 1000);
+  await assert.rejects(() => f.flow.inspectEnrollment(first), { code: "OP03_ENROLLMENT_EXPIRED" });
+  const next = await f.flow.issueEnrollment(input);
+  const setPassword = { ...next, password: "Neue lokale Testphrase", sealedEnrollment: true };
+  await assert.rejects(() => f.flow.complete({ ...setPassword, sealedEnrollment: false }), { code: "OP03_ENROLLMENT_EXPIRED" });
+  f.fault.enrollmentProof = "b".repeat(64);
+  await assert.rejects(() => f.flow.complete(setPassword), { code: "OP03_ENROLLMENT_OUTPUT" });
+  assert.equal(f.calls.includes("password-write"), false);
+  f.fault.enrollmentProof = "a".repeat(64);
+  assert.equal((await f.flow.complete(setPassword)).status, "active");
+  assert.equal(f.firstUser().status, "aktiv");
+  assert.equal((await f.flow.resume(input)).status, "active");
+  await assert.rejects(() => f.flow.inspectEnrollment(next), { code: "OP03_TRANSITION_PHASE" });
+  assert.equal((await f.flow.rollback(input)).status, "legacy");
+  assert.equal((await f.flow.rollback(input)).status, "legacy");
+  assert.equal(canIssueLegacyReset(f.firstUser()), false);
+  assert.equal(legacyPasswordTokenAllowed(f.firstUser(), { purpose: "reset", createdAt: EXPIRES }), false);
+  assert.equal(canUseGoTrue(f.firstUser()), false);
 });
 
 test("Rückweg sperrt GoTrue und lässt nur einen neuen verifizierten Legacy-Reset zu", async () => {

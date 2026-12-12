@@ -369,6 +369,29 @@ function main() {
     check("16.3 Aufrufende Umgebung bleibt unveraendert", namen.every(n => env[n] === marker));
   }
 
+  abschnitt("17 · Geerbte OP-03-Hosted-Konfiguration bleibt außerhalb lokaler Tests");
+  {
+    const marker = "SYNTHETISCHER-OP03-PRUEFWERT";
+    const op03Hosted = {
+      SUPABASE_SECRET_KEY: marker, SUPABASE_PUBLISHABLE_KEY: marker,
+      HELMUT_OP03_COOKIE_KEY: marker, HELMUT_OP03_HOSTED: "1"
+    };
+    for (const [name, wert] of Object.entries(op03Hosted)) {
+      const r = starte('console.log("UNZULÄSSIG-GESTARTET")', sauber({ [name]: wert }));
+      check(`17.x ${name} sperrt den direkten Start`, r.abgebrochen && r.aus === "" && r.fehler.includes(name));
+      check(`17.x ${name}: Kein Schlüsselwert in der Diagnose`, !r.fehler.includes(marker));
+    }
+    const env = sauber({ ...op03Hosted, HELMUT_OP03_LOCAL: "1" });
+    const code = `const namen = ${JSON.stringify(Object.keys(op03Hosted))};
+      console.log(namen.every(name => !Object.hasOwn(process.env, name)) && process.env.HELMUT_OP03_LOCAL === "1"
+        && process.env.HELMUT_LOKALER_SCHUTZ === "aktiv" ? "lokal-geschützt" : "nicht-bereinigt");`;
+    const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/lokal.js"), "--", process.execPath, "-e", code],
+      { encoding: "utf8", env, timeout: 30000 });
+    check("17.1 Starter entfernt Hosted-Werte und erhält den lokalen OP-03-Modus",
+      r.status === 0 && String(r.stdout || "").trim() === "lokal-geschützt");
+    check("17.2 Starter gibt keine Schlüsselwerte aus", !String(r.stderr || "").includes(marker) && !String(r.stdout || "").includes(marker));
+  }
+
   console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}  (gesamt ${pass + fail})`);
   console.log("\nKein einziger echter Netzzugriff: alle nicht-lokalen Ziele sind `.invalid`-Namen,");
   console.log("und der Schutz greift ohnehin vor der Namensaufloesung.");

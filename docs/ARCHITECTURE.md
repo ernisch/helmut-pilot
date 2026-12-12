@@ -141,6 +141,11 @@ schreibt er eine auftragsgebundene Quittung. Kalender- und Verzeichnisfassungen
 erzeugen dabei keine Analysejobs. Der
 [Mandatsnachweis](quellenarchitektur/mandatsmatrix-bund-berlin-brandenburg-20261212.md#regulärer-abruf-und-kundenausgabe) führt die vorbereiteten Wege und ihre Abrufgrenzen.
 
+DIP-Drucksachen geben die im amtlichen Urheberfeld bestätigte Fraktionsaktivität
+mit Originalverweis aus. Der OP-03-Leser liefert die Metadaten anhand der
+Entscheidungs- und Dokumentbindung des angemeldeten Mandats. Eine fehlende oder
+abweichende Originalfassung lässt die Ergänzung geschlossen.
+
 **Quellenfälligkeiten nach [#1266](https://github.com/ernisch/helmut-pilot/issues/1266#issuecomment-7004523155).**
 Der vorhandene Manifest-Cursor setzt frühere Pläne im regulären Quellenfenster fort.
 Die Queue bewahrt die ursprüngliche Fälligkeit, der Manifestauftrag die fachliche

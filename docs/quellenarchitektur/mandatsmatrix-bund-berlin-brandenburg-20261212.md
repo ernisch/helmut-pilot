@@ -40,6 +40,26 @@ die direkten Wege vorbereitet. Bei der Linken ist der vorhandene Fraktionsweg im
 über seine Bundestagsentität erkennbar. Für keinen der vier synthetischen Fälle gilt die
 Fraktionsversorgung ohne Abruf- und Originalbelege als nachgewiesen.
 
+### Amtliche Fraktionsaktivität im Bundestag
+
+Der gemeinsame DIP-Pfad belegt parlamentarische Aktivitäten anhand einzelner amtlicher Originale der 21. Wahlperiode. Das antragstellende Organ und der Herausgeber des Dokuments sind getrennte Angaben. Zustimmung, Beratung und Einbringung sind unterschiedliche Sachverhalte. Die folgenden Originale betreffen Fraktionen. Positionen der Bundesparteien brauchen eigene Belege. [Bundestag: Parlamentsdokumentation](https://www.bundestag.de/dokumente/parlamentsdokumentation/) · [DIP-API](https://search.dip.bundestag.de/api/v1/swagger-ui/)
+
+| Fraktion | Amtliches Original und Verfahrensbeleg |
+| --- | --- |
+| CDU/CSU, SPD | Gemeinsamer Antrag 21/8913. Am 06.11.2026 angenommen. Ein Original mit zwei einbringenden Fraktionen. [BT-Drs. 21/8913](https://dserver.bundestag.de/btd/21/089/2108913.pdf) · [BT-PlPr. 21/106](https://dserver.bundestag.de/btp/21/21106.pdf#page=44) |
+| Bündnis 90/Die Grünen | Antrag 21/8580. Am 06.11.2026 federführend an den Umweltausschuss überwiesen. Die im selben Protokoll belegte Zustimmung zu 21/8913 ist keine Miteinbringung. [BT-Drs. 21/8580](https://dserver.bundestag.de/btd/21/085/2108580.pdf) · [Amtliches Protokoll der 106. Sitzung](https://www.bundestag.de/resource/blob/1232632/amtpr21106.pdf#page=2) |
+| Die Linke | Antrag 21/7906. Im Plenum am 10.12.2026 mit der Beschlussempfehlung 21/9679 beraten. [BT-Drs. 21/7906](https://dserver.bundestag.de/btd/21/079/2107906.pdf) · [Sitzung 115, Beratung](https://www.bundestag.de/mediathek/video?videoid=7669328) |
+
+Der lokale Auslesepfad verwendet den vorhandenen DIP-Beleg aus `/drucksache`. Im OpenAPI-Schema ist `urheber[]` körperschaftlich. Die Projektion setzt `einbringer: true`, einen eindeutigen strukturierten Fraktionstitel und eine gebundene Fundstelle einer Bundestagsdrucksache der 21. Wahlperiode voraus. Sie gibt Fraktionskennung, Drucksachennummer, Datum, Original und Attribution aus. Die vier synthetischen Fälle prüfen diese Trennung über den vorhandenen Adapter. Die Projektion liest ausschließlich bereits gebundene Dokumente. Die genannten realen Originale und Protokolle dienen als externe Sachbelege. Der bisherige DIP-Abruf liest Drucksachen; ein kompletter separater Plenarprotokollabruf ist damit nicht abgenommen. [Amtliches OpenAPI-Schema](https://search.dip.bundestag.de/api/v1/openapi.yaml) · [Lokaler Test](../../scripts/fach-parteiquellen-test.js)
+
+Die veröffentlichten DIP-Bedingungen erlauben die Weiterverarbeitung maschinenlesbarer Daten unter Quellenangabe und Kennzeichnung von Änderungen. Bei Wiedergabe amtlicher Werke gehören Dokumentart und Nummer dazu. Kommerzielle Nutzung erfordert zusätzlich den verlinkten Hinweis auf die kostenfreie Verfügbarkeit in DIP. Amtliche PDF-Originale unterliegen dem Änderungsverbot. Rechte Dritter sind gesondert zu prüfen. Am 12.12.2026 kam die OpenAPI-Datei auf `search.dip.bundestag.de` mit HTTP 200. Seine `robots.txt` und die auf `dserver.bundestag.de` antworteten mit 404; `dip.bundestag.de` lieferte HTML ohne auswertbare Robots-Regeln. Die Hauptdomain sperrt unter anderem `/xml/` für allgemeine Crawler. Der bestehende dokumentierte API-Weg benötigt keine Erschließung dieses Pfads. [DIP-Bedingungen, Ziffern 3–6](https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf) · [Bundestag-Impressum](https://www.bundestag.de/services/impressum) · [Open Data](https://www.bundestag.de/services/opendata/) · [Robots: Hauptdomain](https://www.bundestag.de/robots.txt) · [DIP](https://dip.bundestag.de/robots.txt) · [API](https://search.dip.bundestag.de/robots.txt) · [Dokumentserver](https://dserver.bundestag.de/robots.txt)
+
+### Bundesparteien und direkte Fraktionsseiten
+
+Öffentliche Parteipräsenz ist belegt über die CDU-Bundespresse, die SPD-Pressemitteilungsliste mit Eintrag vom 11.12.2026, den Terminkalender der grünen Bundespartei mit der Bundesdelegiertenkonferenz vom 04.–06.12.2026 und die Linke-Presseerklärungsliste mit Eintrag vom 09.12.2026. Diese Belege werden als Herausgeber- und Originalverweise geführt, ohne Texte aus diesen Seiten zu übernehmen. Die Rechte für kommerzielle Textausgabe bleiben je Weg offen wie oben dokumentiert. [CDU](https://www.cdu.de/presse/) · [SPD](https://www.spd.de/service/pressemitteilungen/) · [Grüne](https://www.gruene.de/service/termine) · [Die Linke](https://www.die-linke.de/start/presse/presseerklaerungen/)
+
+Die öffentlichen `robots.txt` der acht aufgeführten Partei- und Fraktionsdomains lieferten am 12.12.2026 HTTP 200. Die SPD-Bundespartei unterscheidet Such- und Nutzerabrufe von KI-Bots mit vollständiger Sperre. Die Linke-Bundestagsfraktion veröffentlicht `Crawl-delay: 10`. Vor einem neuen Direktabruf sind die jeweils aktuellen Regeln für Pfad und Agent sowie tatsächliche HTTP-Sperren verbindlich. Diese Belege erteilen keine Textfreigabe. [CDU](https://www.cdu.de/robots.txt) · [SPD](https://www.spd.de/robots.txt) · [Grüne](https://www.gruene.de/robots.txt) · [Die Linke](https://www.die-linke.de/robots.txt) · [CDU/CSU-Fraktion](https://www.cducsu.de/robots.txt) · [SPD-Fraktion](https://www.spdfraktion.de/robots.txt) · [Grünen-Fraktion](https://www.gruene-bundestag.de/robots.txt) · [Linke-Fraktion](https://www.dielinkebt.de/robots.txt)
+
 ## Landesverband und Landesfraktion · Lokale Zuordnung vom 12.12.2026
 
 | Parlament | Partei und zugehörige Fraktion | Paketstatus |
@@ -196,6 +216,32 @@ geprüften Stände vom 17.09.2026 und 16.11.2026 decken keine laufende
 BVV-Versorgung ab. [Abrufregeln BVV Mitte](https://www.sitzungsdienst-mitte.de/robots.txt) ·
 [Treptow-Köpenick](https://daten.berlin.de/datensaetze/simple_search_wwwberlindebatreptowkoepenickpolitikundverwaltungbezirksamtbeschluessesimplesearch) ·
 [Steglitz-Zehlendorf](https://daten.berlin.de/datensaetze/simple_search_wwwberlindebasteglitzzehle_fad5eadf6ae893ce539a41e9a8a585d5_rsichtderbeschluesse)
+
+## Ergänzende amtliche Originale und Zugangsvoraussetzungen
+
+- **Bund.** Die Kundenausgabe zeigt je eindeutig gebundener DIP-Drucksache die
+  amtlich genannten einbringenden Fraktionen, die Drucksachennummer und den
+  DIP-Hinweis. Das gilt auch bei gemeinsam eingebrachten Drucksachen. Der
+  OP-03-Leser prüft die tatsächliche Entscheidung des aktiven Mandats und die
+  verknüpfte Originalfassung. Eigene Parteistellungnahmen brauchen weiter den
+  je Herausgeber belegten Abruf- und Nutzungsweg.
+  [DIP-Schnittstelle](https://search.dip.bundestag.de/api/v1/swagger-ui/)
+- **Berlin.** Der vorhandene PARDOK-Dispatch fragt im lokalen Prüfpfad die 20.
+  Wahlperiode und belegte Metadaten ab. Der individuelle Schlüssel wurde bereits
+  beantragt. Vor einer Seriennutzung fehlen der bestätigte Zugang, eine echte
+  Antwortprobe und die Abnahme der mandatsgebundenen Projektion samt Attribution.
+  [Antragsnachweis](../betrieb/berlin-pardok-apikey-anfrage-20261130.md) ·
+  [API-Vertrag](https://pardok.parlament-berlin.de/api/v1/openapi.json)
+- **Brandenburg.** Für eine verknüpfte Drucksache kann die Kundenausgabe zusätzlich
+  eine aus derselben amtlichen Verzeichniszeile bestätigte Verkündung mit Datum
+  und Fundstellennummer zeigen. Fristbitte, Beschluss und Verkündung sind getrennt.
+  Ein Inkrafttreten erfordert einen eigenen Originalbeleg.
+  [Amtliches Beschlussverzeichnis](https://www.landtag.brandenburg.de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257?skip=12)
+- **Region Berlin.** Die amtliche JSON-Jahresliste Treptow-Köpenick belegt lokal
+  20 von 99 Einträgen mit Beschlussnummer, Sitzungstag und Einzeloriginal. Der
+  Katalogstand 17.09.2026 begrenzt den Nachweis auf Bezirksamtsbeschlüsse im
+  Archiv. Laufende BVV-Beratungen und Fristen bleiben offen.
+  [Amtlicher Datensatz mit Lizenz](https://daten.berlin.de/datensaetze/simple_search_wwwberlindebatreptowkoepenickpolitikundverwaltungbezirksamtbeschluessesimplesearch)
 
 ## Lokale Prüfung am Stand `cd554f58`
 

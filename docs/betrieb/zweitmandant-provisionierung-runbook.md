@@ -29,6 +29,15 @@ Profil erst nach eigenständiger Zuordnungsprüfung bearbeiten. Das neue Profil
 separat mit `profileActive: false` speichern. Reine Profilkorrekturen behalten
 den Aktivitätszustand bei.
 
+Für Hosted OP 03 bleibt ein neu vorbereitetes Konto an die Ersteinrichtung
+gebunden. Die Zugangsstufe bestätigt weiterhin zunächst das Konto. Beim
+Einladen prüft der Server für jedes zugeordnete Mandat die aktive Profilfassung
+und die vollständige Ausgabe mit Quittung vom laufenden Berliner Tag. Fehlt der
+Beleg oder ändert sich die Profilfassung, bleibt der Einmallink geschlossen.
+Neue Referenten benötigen die bestätigte Mandatsdelegation aus dem OP-03-Plan.
+Bestehende Konten behalten den kontrollierten Bestandswechsel. Nach dem Rückweg
+eines neu vorbereiteten Kontos bleibt dessen bisheriger Passwortweg gesperrt.
+
 ## Was der Prozess anlegt/zuordnet (idempotent)
 1. **Auth-Nutzer** (Rolle `abgeordneter`, gebunden an die `politicianId` = Profil-id).
 2. **Mandatsprofil** (`store.profiles[id]` + `mandateProfiles[id]`).

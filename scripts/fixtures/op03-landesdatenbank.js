@@ -109,7 +109,8 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
         assert(context.belege.some(b => b.fristen?.some(f => f.nummer === "8/2624"
           && f.tag === "2026-06-05" && f.uhrzeit === null && f.fassung === "entwurf")));
         assert(context.belege.some(b => b.beschluesse?.some(f => f.art === "gesetz-beschlossen"
-          && f.tag === "2026-06-17" && f.drucksachen.some(d => d.nummer === "8/2624"))));
+          && f.tag === "2026-06-17" && f.drucksachen.some(d => d.nummer === "8/2624")
+          && f.verkuendung?.verkuendungsdatum === "2026-06-22" && f.verkuendung.gvbl.nummer === "19")));
         psql(`insert into public.raw_documents
           select * from jsonb_populate_record(null::public.raw_documents,
             ${literal(JSON.stringify({ ...fristLeer, finding_count: 1 }))}::jsonb);`);

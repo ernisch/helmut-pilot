@@ -110,6 +110,7 @@ const BEREICHE = {
       /^anbieterausfall/i,
       /^abdeckungspruefung/i, /^betriebsabdeckung/i, /^cron-abdeckung/i, /^fach-parteiquellen/i, /^landesmodule-deutschland/i,
       /^sachsen-medienservice/i, /^parlamentsdaten-quellen/i, /^parlamentsbelege-produkt-test\.js$/i,
+      /^berlin-(?:pardok|bezirksbeschluss)-/i, /^brandenburg-landtag-beschlussstand-test\.js$/i,
       /^brandenburg-landtag-vorgangsfrist-test\.js$/i, /^landesfakten-abruf-test\.js$/i, /^datenquellen-aktivierungsplan/i,
       /^neutrale-quellenzuordnung-plan/i, /^regionaler-profilbezug-test\.js$/i]
   },
@@ -129,8 +130,9 @@ const BEREICHE = {
   },
   auth: {
     quelle: [/(^|\/)lib\/helmut\/auth/i, /(^|\/)lib\/helmut\/invite-mail/i,
-      /(^|\/)lib\/helmut\/reset-timing/i],
-    suiten: [/^auth/i, /^login/i, /^invite/i, /^reset-/i, /^passwort/i, /^tenant-/i, /^jwt-/i, /^op03-buero-beleg-test\.js$/i]
+      /(^|\/)lib\/helmut\/reset-timing/i, /(^|\/)lib\/helmut\/op03-/i],
+    suiten: [/^auth/i, /^login/i, /^invite/i, /^reset-/i, /^passwort/i, /^tenant-/i, /^jwt-/i,
+      /^op03-(?:buero-beleg|hosted-transport|kontowechsel)-test\.js$/i]
   },
   admin: {
     // Separate Verwaltung inkl. Paket und Adapter: vorhandene Admin-Vertragstests.
