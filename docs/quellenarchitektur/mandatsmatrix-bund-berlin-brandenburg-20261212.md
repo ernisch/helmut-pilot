@@ -61,6 +61,55 @@ Pakete planen noch keine Abrufe. Das vorhandene Brandenburger Kontextpaket der L
 als Katalogeintrag erhalten. Es wird in der aktuellen Wahlperiode keinem Linke-Landesmandat
 zugeordnet.
 
+## Profilwechsel im Produktpfad · Lokaler Stand `decea80d`
+
+Der neue Offline-Test prüft drei synthetische Vorher-/Nachherstände desselben
+Mandats. Er verwendet den vorhandenen Katalog, den Resolver, die Suchdefinitionen
+des Schedulers, den Quellenbedarfscompiler und den Briefing-Leser.
+
+| Ebene | Geprüfter Wechsel |
+| --- | --- |
+| Bundestag | CDU mit CDU/CSU-Fraktion zu SPD. Finanz- zu Gesundheitsausschuss und anderer Wahlkreis. |
+| Berlin | Grüne zu Die Linke. Geänderter Ausschuss und Übergang vom Wahlkreis- zum Listenprofil. Die Regionalsuche nutzt danach Berlin. |
+| Brandenburg | SPD zu CDU. Geänderter Ausschuss und anderer Wahlkreis. |
+
+[Paket- und Briefingtest](../../scripts/mandatswechsel-produktpfad-test.js)
+
+Der Lauf über `scripts/lokal.js` bestand acht Prüfgruppen. Neu kompilierte
+Discovery-Aufträge enthalten Partei oder Fraktion, Ausschuss und Region aus
+dem bestätigten Profil und erhalten bei geändertem Suchbegriff einen neuen
+Schlüssel. Die Paketnachfrage wechselt mit dem Profil. Bei fehlender Berliner
+Fraktionszuordnung bleibt die Landesbindung als Lücke sichtbar. Eine
+Deaktivierung entfernt die Nachfrage dieses Mandats und erhält die Nachfrage
+des zweiten Mandats. Das gespeicherte Briefing wird nach einer einzelnen Änderung
+an Fraktion, Ausschuss oder Wahlkreis als aktueller Beleg abgewiesen. Die
+ursprüngliche Zeile bleibt erhalten. Die zwei vorbereiteten Fraktionsfeeds
+bleiben im Abrufplan pausiert.
+
+**Offener Tagesnachlauf.** In allen drei Fällen behalten bereits geplante
+Projektion und Briefingmaterialisierung nach einem Profilwechsel im selben
+Zeitfenster ihre Auftragsschlüssel. Die Arbeitswarteschlange behält vorhandene
+Aufträge bei gleichem Schlüssel. Im Arbeitsfensterpfad hat außerdem das bereits
+gesicherte Tagesmanifest Vorrang vor einem frisch berechneten Plan. Ein schon
+erledigter Auftrag für den alten Profilstand löst damit keinen nachgewiesenen
+automatischen Nachlauf für den neuen Stand aus. Für die Abnahme fehlt der
+gebundene Nachfolgepfad für das aktuelle Tagespaket unter Erhalt der bisherigen
+Quittung. [Planer](../../lib/helmut/source-demand.js) ·
+[Tagesmanifest](../../lib/helmut/scalable-pipeline.js) ·
+[Warteschlangenschlüssel](../../supabase/migrations/20260808_scalable_job_queue.sql)
+
+Die bestehenden Berliner PARDOK-/LPD- und Brandenburger Readerprüfungen bleiben
+separate technische Belege. Der amtliche Kontext im regulären Briefing bindet
+Bundestagstermine und DIP-Drucksachen. Ein entsprechender Nachweis vom
+Landesdokument bis zur Sitzungs- oder Fristanzeige fehlt für Berlin und Brandenburg.
+[Amtliche Belege im Produktpfad](../../lib/helmut/parlamentsbelege-produkt.js)
+
+Für den konkreten PARDOK-WP20-XML-Weg ist die
+Bindung an den lizenzierten Datensatz noch nachzuweisen. PDF-, Partei- und
+Fraktionstexte brauchen den jeweiligen Rechtebeleg. Bei den Brandenburger
+Wegen zuerst amtliche Fakten und Originalverweise je Dokumentart prüfen.
+[Rechtebelege WT3](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7641731162)
+
 ## Lokale Prüfung am Stand `cd554f58`
 
 Alle Befehle liefen über `scripts/lokal.js`. Die Simulation hat keine Netzanfrage, Zustellung oder fachliche Morgenausgabe ausgeführt.
