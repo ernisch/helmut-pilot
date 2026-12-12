@@ -454,6 +454,55 @@ as $$
 $$;
 revoke all on function helmut_authz.export_belongs(jsonb, text, text, text[]) from public, anon, authenticated;
 
+create or replace function helmut_authz.export_system_errors(p_source jsonb, p_mandate_id text, p_account_id text)
+returns jsonb language sql stable set search_path = ''
+as $$
+  with subjects as (
+    select array['userId', 'user_id', 'politicianId', 'politician_id', 'profileId', 'profile_id',
+      'tenantId', 'tenant_id', 'mandateId', 'mandate_id'] as fields,
+      p_mandate_id <> p_account_id and (
+        exists (select 1 from jsonb_array_elements(p_source->'users') u where u->>'id' = p_mandate_id)
+        or exists (select 1 from helmut_authz.accounts a where a.account_id = p_mandate_id)
+      ) as mandate_is_account,
+      p_mandate_id <> p_account_id and (
+        exists (select 1 from public.profiles p where p.id = p_account_id)
+        or exists (select 1 from public.mandate_profiles p where p.user_id = p_account_id)
+        or exists (select 1 from helmut_authz.memberships m where m.mandate_id = p_account_id)
+        or exists (select 1 from jsonb_array_elements(p_source->'users') u where u->>'politicianId' = p_account_id)
+        or exists (select 1 from jsonb_array_elements(coalesce(p_source->'assignments', '[]'::jsonb)) a
+          where a->>'politicianId' = p_account_id)
+      ) as account_is_mandate
+  )
+  -- Pipeline-Deduplizierung kann fremde Wiederholungen mitzählen. Nur die
+  -- unveränderlichen Metadaten des ersten eindeutig gebundenen Ereignisses ausgeben.
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'createdAt', v.stamp,
+    'scope', case when v.scope = 'pipeline' then 'pipeline' else 'system' end,
+    'errorType', case when v.scope = 'pipeline' and v.kind in (
+      'llm-provider', 'rate-limit', 'timeout', 'db', 'schema-invalid', 'dns', 'connection',
+      'tls', 'empty-feed', 'http-5xx', 'http-4xx', 'parse', 'unknown')
+      then v.kind else 'unknown' end) order by v.stamp, e.ordinality), '[]'::jsonb)
+  from jsonb_array_elements(coalesce(p_source->'systemErrors', '[]'::jsonb)) with ordinality as e(item, ordinality)
+  cross join lateral (select e.item->>'createdAt' stamp, e.item->>'scope' scope, e.item->>'errorType' kind) v
+  cross join subjects s
+  where jsonb_typeof(e.item) = 'object'
+    and helmut_authz.export_belongs(e.item, p_mandate_id, p_account_id, s.fields)
+    and not exists (select 1 from unnest(s.fields) as subject(field)
+      where jsonb_typeof(e.item->subject.field) not in ('string', 'null'))
+    and coalesce(e.item->'accountId', 'null'::jsonb) in ('null'::jsonb, to_jsonb(p_account_id))
+    and coalesce(e.item->'account_id', 'null'::jsonb) in ('null'::jsonb, to_jsonb(p_account_id))
+    and not exists (select 1 from (values (e.item->>'userId'), (e.item->>'user_id')) as legacy(id)
+      where (s.mandate_is_account and legacy.id = p_mandate_id)
+        or (s.account_is_mandate and legacy.id = p_account_id)
+        -- Der Pipeline-Schreiber kürzt dieses Altfeld auf 80 Zeichen.
+        or (v.scope = 'pipeline' and octet_length(legacy.id) >= 80))
+    and case when v.stamp ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$'
+        and pg_input_is_valid(v.stamp, 'timestamp with time zone')
+      then to_char(v.stamp::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') = v.stamp
+      else false end;
+$$;
+revoke all on function helmut_authz.export_system_errors(jsonb, text, text) from public, anon, authenticated, service_role;
+
 create or replace function public.op03_export_rows(
   p_mandate_id text, p_table text, p_offset integer, p_limit integer
 )
@@ -512,9 +561,6 @@ declare
   own_user jsonb;
   binding_count integer;
   key text;
-  error_subjects constant text[] := array[
-    'userId', 'user_id', 'politicianId', 'politician_id', 'profileId', 'profile_id',
-    'tenantId', 'tenant_id', 'mandateId', 'mandate_id'];
   result jsonb;
   receipt uuid;
 begin
@@ -592,27 +638,7 @@ begin
       'akteur', case when item->>'userId' = account_key then 'eigenes Konto' else '[dritte Person – redigiert]' end))
       from jsonb_array_elements(coalesce(source->'auditEvents', '[]'::jsonb)) item
       where item->>'userId' = account_key or item->>'politicianId' = p_mandate_id), '[]'::jsonb),
-    -- Die Pipeline dedupliziert auch mandatsübergreifend. Nur die unveränderlichen
-    -- Metadaten des ersten eindeutig gebundenen Ereignisses gehören zum Export.
-    'systemfehler', coalesce((select jsonb_agg(jsonb_build_object(
-      'createdAt', stamp,
-      'scope', case when v.scope = 'pipeline' then 'pipeline' else 'system' end,
-      'errorType', case when v.scope = 'pipeline' and v.kind in (
-        'llm-provider', 'rate-limit', 'timeout', 'db', 'schema-invalid', 'dns', 'connection',
-        'tls', 'empty-feed', 'http-5xx', 'http-4xx', 'parse', 'unknown')
-        then v.kind else 'unknown' end) order by stamp, e.ordinality)
-      from jsonb_array_elements(coalesce(source->'systemErrors', '[]'::jsonb)) with ordinality as e(item, ordinality)
-      cross join lateral (select e.item->>'createdAt' stamp, e.item->>'scope' scope, e.item->>'errorType' kind) v
-      where jsonb_typeof(e.item) = 'object'
-        and helmut_authz.export_belongs(e.item, p_mandate_id, account_key, error_subjects)
-        and not exists (select 1 from unnest(error_subjects) as subject(field)
-          where jsonb_typeof(e.item->subject.field) not in ('string', 'null'))
-        and coalesce(e.item->'accountId', 'null'::jsonb) in ('null'::jsonb, to_jsonb(account_key))
-        and coalesce(e.item->'account_id', 'null'::jsonb) in ('null'::jsonb, to_jsonb(account_key))
-        and case when stamp ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$'
-            and pg_input_is_valid(stamp, 'timestamp with time zone')
-          then to_char(stamp::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') = stamp
-          else false end), '[]'::jsonb),
+    'systemfehler', helmut_authz.export_system_errors(source, p_mandate_id, account_key),
     'kiNutzung', coalesce((select jsonb_agg(jsonb_build_object(
       'createdAt', item->'createdAt', 'model', item->'model', 'callType', item->'callType',
       'success', item->'success'))

@@ -317,6 +317,23 @@ async function main() {
     assert.deepEqual(ownExport.authDaten.tagesinputs.map(row => row.title), ["Mandat A Tagesinput"]);
     assert(ownExport.authDaten.auditEreignisse.some(row => row.action === "OP03-fixture-own-account"));
     assert.deepEqual(ownExport.authDaten.systemfehler, [eigenesSystemproblem, eigenesPipelineproblem]);
+    const exportSystemErrors = (mandat, systemErrors, users = []) => JSON.parse(psql(
+      `select helmut_authz.export_system_errors($test$${JSON.stringify({ users, systemErrors })}$test$::jsonb,
+        '${mandat}', '${first.id}');`
+    ));
+    const marker = { ...eigenesPipelineproblem, createdAt: "2026-11-28T07:28:24.026Z" };
+    assert.deepEqual(exportSystemErrors("op03-bestand-a", [
+      { ...eigenesSystemproblem, userId: first.id },
+      { ...eigenesPipelineproblem, user_id: "op03-bestand-a" },
+      { ...marker, mandateId: "op03-bestand-a" }
+    ], [{ id: "op03-bestand-a" }, { politicianId: first.id }]), [marker]);
+    const longMandate = "mandat-" + "x".repeat(73);
+    assert.deepEqual(exportSystemErrors(longMandate, [
+      { ...eigenesPipelineproblem, userId: longMandate },
+      { ...marker, mandateId: longMandate }
+    ]), [marker]);
+    assert.equal(psql(`select count(*) from unnest(array['anon', 'authenticated', 'service_role']) r
+      where has_function_privilege(r, 'helmut_authz.export_system_errors(jsonb,text,text)', 'execute');`), "0");
     assert.deepEqual(ownExport.v3Tabellen.tabellen.matching_runs.map(row => row.id), ["export-a"]);
     for (const table of ["profile_embeddings", "matching_weights"]) {
       assert.deepEqual(ownExport.v3Tabellen.tabellen[table].map(row => row.user_id), ["op03-bestand-a"]);
