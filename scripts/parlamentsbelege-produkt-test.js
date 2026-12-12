@@ -40,15 +40,18 @@ function brandenburgBeschlussAusFixture({ abgerufenAm = "2026-06-22T10:00:00.000
   }));
 }
 
-function brandenburgVorgangsfristAusFixture({ abgerufenAm = "2026-06-02T10:00:00.000Z", mitBitte = true, fristtag = "05.06.2026" } = {}) {
-  const { fristRohdokument } = require("../lib/helmut/brandenburg-landtag-vorgangsfrist");
+function fristFixtureHtml({ mitBitte = true, fristtag = "05.06.2026" } = {}) {
   const url = FRIST_TERMIN_URL;
   const position = mitBitte ? `<p>(Um Einreichung von Änderungsanträgen wird bis zum ${fristtag} gebeten.)</p>` : "";
-  const html = `<!doctype html><html lang="de"><head><link rel="canonical" href="${url}"></head>
+  return `<!doctype html><html lang="de"><head><link rel="canonical" href="${url}"></head>
     <body><main class="col-lg"><h6>Tagesordnung</h6><h6>Entwurf der Tagesordnung</h6>
     <p><strong>3. Synthetischer Vorgang</strong><br />Gesetzentwurf – Drucksache <a href="${FRIST_DRUCKSACHE_URL}">8/2624</a></p>
     ${position}<h6>Beschreibung</h6></main></body></html>`;
-  return D.toRawDocumentRow(fristRohdokument({ url, html, abgerufenAm }));
+}
+
+function brandenburgVorgangsfristAusFixture({ abgerufenAm = "2026-06-02T10:00:00.000Z", ...inhalt } = {}) {
+  const { fristRohdokument } = require("../lib/helmut/brandenburg-landtag-vorgangsfrist");
+  return D.toRawDocumentRow(fristRohdokument({ url: FRIST_TERMIN_URL, html: fristFixtureHtml(inhalt), abgerufenAm }));
 }
 
 function brandenburgStandAusOriginal(html = fs.readFileSync(WOCHENMELDUNG_DATEI, "utf8"), zeit = "12:57:00") {
@@ -907,5 +910,5 @@ async function main(){
   console.log(`${passed}/${passed} gezielte parlamentarische Produktgruppen bestanden; keine Production-/Quellen-/Modellaufrufe.`);
 }
 module.exports = { berlinStandAusOriginal, brandenburgStandAusOriginal, brandenburgVorgangsfristAusFixture,
-  brandenburgBeschlussAusFixture, FRIST_TERMIN_URL, FRIST_DRUCKSACHE_URL, BESCHLUSS_URL };
+  brandenburgBeschlussAusFixture, beschlussFixtureHtml, fristFixtureHtml, FRIST_TERMIN_URL, FRIST_DRUCKSACHE_URL, BESCHLUSS_URL };
 if (require.main === module) main().catch(e=>{console.error(e);process.exitCode=1;});

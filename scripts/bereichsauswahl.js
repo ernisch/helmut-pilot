@@ -91,7 +91,7 @@ const BEREICHE = {
   },
   quellen: {
     quelle: [/(^|\/)lib\/helmut\/quellenarchitektur\//i, /(^|\/)lib\/helmut\/scheduler\.js$/i,
-      /(^|\/)lib\/helmut\/dedup\.js$/i, /(^|\/)lib\/helmut\/crawler\.js$/i,
+      /(^|\/)lib\/helmut\/dedup\.js$/i, /(^|\/)lib\/helmut\/crawler\.js$/i, /(^|\/)lib\/helmut\/landesfakten-abruf\.js$/i,
       /(^|\/)lib\/helmut\/sachsen-medienservice\.js$/i,
       /(^|\/)lib\/helmut\/google-news-hardening/i, /(^|\/)lib\/helmut\/sources\.js$/i,
       /(^|\/)lib\/helmut\/source-/i, /(^|\/)lib\/helmut\/sourceSafety/i,
@@ -110,7 +110,7 @@ const BEREICHE = {
       /^anbieterausfall/i,
       /^abdeckungspruefung/i, /^betriebsabdeckung/i, /^cron-abdeckung/i, /^fach-parteiquellen/i, /^landesmodule-deutschland/i,
       /^sachsen-medienservice/i, /^parlamentsdaten-quellen/i, /^parlamentsbelege-produkt-test\.js$/i,
-      /^brandenburg-landtag-vorgangsfrist-test\.js$/i, /^datenquellen-aktivierungsplan/i,
+      /^brandenburg-landtag-vorgangsfrist-test\.js$/i, /^landesfakten-abruf-test\.js$/i, /^datenquellen-aktivierungsplan/i,
       /^neutrale-quellenzuordnung-plan/i]
   },
   verstehen: {

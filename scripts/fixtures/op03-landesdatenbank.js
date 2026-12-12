@@ -3,8 +3,23 @@
 const assert = require("node:assert/strict");
 const K = require("../../lib/helmut/berlin-sitzungskalender");
 const { berlinTagKey } = require("../../lib/helmut/briefing-frische");
+const { toRawDocumentRow } = require("../../lib/helmut/dedup");
+const { crawlSource } = require("../../lib/helmut/crawler");
+const { ABRUFMETHODE } = require("../../lib/helmut/landesfakten-abruf");
 
 const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
+
+async function abrufAusFixture(id, url, original, abgerufenAm) {
+  const [rohzeile] = await crawlSource({ id, url, type: "parliament", crawlMethod: ABRUFMETHODE }, {
+    landesfaktenLokal: true,
+    now: () => Date.parse(abgerufenAm),
+    fetchUrl: async anfrage => {
+      assert.equal(anfrage, url);
+      return { status: 200, finalUrl: url, bytes: Buffer.from(original) };
+    }
+  });
+  return toRawDocumentRow(rohzeile);
+}
 
 function kalenderAusFixture(now) {
   const jetzt = new Date(now.getTime() - 3_600_000);
@@ -16,31 +31,41 @@ function kalenderAusFixture(now) {
   const xml = '<?xml version="1.0"?><resultset statement="CALL GetAppointmentsForNewsMLG2(7)"'
     + ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><row>' + entry
     + '<field name="address" xsi:nil="true" /><field name="capacity" xsi:nil="true" /></row></resultset>';
-  return K.kalenderRohdokument({ url: K.QUELLEN[0].url, xml, abgerufenAm: jetzt.toISOString() });
+  return abrufAusFixture(K.QUELLEN[0].sourceId, K.QUELLEN[0].url, xml, jetzt.toISOString());
 }
 
 async function pruefeOp03Landesfakten({ psql, cookie }) {
   const fixtures = require("../parlamentsbelege-produkt-test");
   const berlin = fixtures.berlinStandAusOriginal().find(doc => doc.raw.helmutPardokBeleg?.dokumenttyp === "Behandlung im Plenum");
   const bb = fixtures.brandenburgStandAusOriginal();
-  const kalender = kalenderAusFixture(new Date());
-  const frist = fixtures.brandenburgVorgangsfristAusFixture();
-  const beschluss = fixtures.brandenburgBeschlussAusFixture();
+  const kalender = await kalenderAusFixture(new Date());
+  const frist = await abrufAusFixture("bb-landtag-ausschuesse", fixtures.FRIST_TERMIN_URL,
+    fixtures.fristFixtureHtml(), "2026-06-02T10:00:00.000Z");
+  const fristAlias = fixtures.FRIST_TERMIN_URL.replace("www.", "");
+  const fristLeer = await abrufAusFixture("bb-landtag-ausschuesse", fristAlias,
+    fixtures.fristFixtureHtml({ mitBitte: false }).replace(fixtures.FRIST_TERMIN_URL, fristAlias), "2026-06-03T10:00:00.000Z");
+  const beschluss = await abrufAusFixture("bb-landtag-beschlossene-gesetze", fixtures.BESCHLUSS_URL,
+    fixtures.beschlussFixtureHtml(), "2026-06-22T10:00:00.000Z");
   const verzeichnis = beschluss.url.split("?")[0];
   const erstseite = fixtures.brandenburgBeschlussAusFixture({ url: verzeichnis });
   const ruecknahme = fixtures.brandenburgBeschlussAusFixture({
     url: verzeichnis.replace("www.", "") + "?skip=0", abgerufenAm: "2026-06-23T10:00:00.000Z", mitBeschluss: false
   });
   const drs = { id: "original-bb-frist-drs", url: fixtures.FRIST_DRUCKSACHE_URL,
-    source_id: "bb-plenum", source_type: "parliament", raw: {} };
+    source_id: "bb-plenum", source_type: "parliament", raw: {}, finding_count: 1 };
   const mandate = "op03-bestand-a";
   const runtime = require("../../lib/helmut/op03-runtime");
   const storage = require("../../lib/helmut/storage");
   const auth = require("../../lib/helmut/auth");
   const { ergaenzeAusgabe } = require("../../lib/helmut/parlamentsbelege-produkt");
+  const rohstaende = [berlin, bb, kalender, frist, beschluss];
+  const gespeichert = await storage.persistiereRohdokumenteWarteschlange(rohstaende);
+  assert.equal(gespeichert.ok, true, gespeichert.grund);
+  assert.deepEqual(new Set(gespeichert.bestaetigteIds), new Set(rohstaende.map(d => d.id)));
+  assert.equal(gespeichert.fundstellenBestaetigt, true);
   psql(`insert into public.raw_documents
       select * from jsonb_populate_recordset(null::public.raw_documents,
-        ${literal(JSON.stringify([berlin, bb, kalender, frist, drs, beschluss]))}::jsonb);
+        ${literal(JSON.stringify([drs]))}::jsonb);
     insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id) values
       ('be-entscheidung', 'op03-bestand-a', 'ko-land-be', 'land-be'),
       ('bb-entscheidung', 'op03-bestand-a', 'ko-land-bb', 'land-bb');
@@ -69,6 +94,11 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
         assert(context.belege.some(b => b.originalUrl === berlin.url && b.beratungsstand === "im-plenum-behandelt"
           && b.vorgang?.nummer === "V-460244" && b.dokumentdatum === "2026-10-29"));
         assert(context.belege.some(b => b.originalUrl === kalender.url && b.termine?.[0]?.uhrzeit === "10:00"));
+        psql(`update public.raw_documents set canonical_url = ${literal(K.QUELLEN[1].url)}
+          where id = ${literal(kalender.id)};`);
+        assert.deepEqual(await storage.getBerlinSitzungsstaende(mandate), []);
+        psql(`update public.raw_documents set canonical_url = ${literal(kalender.canonical_url)}
+          where id = ${literal(kalender.id)};`);
       } else {
         assert.deepEqual(await storage.getBerlinSitzungsstaende(mandate), []);
         assert(context.belege.some(b => b.termine?.some(t => t.originalUrl.endsWith("/46786")
@@ -78,8 +108,13 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
         assert(context.belege.some(b => b.beschluesse?.some(f => f.art === "gesetz-beschlossen"
           && f.tag === "2026-06-17" && f.drucksachen.some(d => d.nummer === "8/2624"))));
         psql(`insert into public.raw_documents
+          select * from jsonb_populate_record(null::public.raw_documents,
+            ${literal(JSON.stringify({ ...fristLeer, finding_count: 1 }))}::jsonb);`);
+        const ohneFrist = (await ergaenzeAusgabe(visible, profile)).lageBriefing.parlamentsKontext;
+        assert(!ohneFrist.belege.some(b => b.fristen?.length), "Amtliche Leerfassung hebt die Fristbitte auf");
+        psql(`insert into public.raw_documents
           select * from jsonb_populate_recordset(null::public.raw_documents,
-            ${literal(JSON.stringify([erstseite, ruecknahme]))}::jsonb);
+            ${literal(JSON.stringify([erstseite, ruecknahme].map(doc => ({ ...doc, finding_count: 1 }))))}::jsonb);
           insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id)
             values ('bb-erstseite', 'op03-bestand-a', 'ko-land-bb-erstseite', 'land-bb-erstseite');
           insert into public.ko_document_links values

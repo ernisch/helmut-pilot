@@ -43,6 +43,7 @@ async function bereiteOp03RlsVor({ psql }) {
     create table if not exists public.raw_documents (
       id text primary key, marker text, url text, canonical_url text, source_id text, source_type text,
       source_name text, title text, summary text, content_hash text, link_type text,
+      cluster_id text, confidence text, document_type text,
       published_at timestamptz, retrieved_at timestamptz, wahlperiode text, raw jsonb not null default '{}');
     create table if not exists public.ko_document_links (
       knowledge_object_id text not null, raw_document_id text not null, created_at timestamptz not null default now(),
@@ -55,6 +56,8 @@ async function bereiteOp03RlsVor({ psql }) {
     grant select, insert, update on public.profiles, public.mandate_profiles, public.decisions,
       public.matching_results, public.office_outputs, public.briefings, public.helmut_store to service_role;
   `);
+  await psql(fs.readFileSync(path.join(migrations, "20260715_dedup_findings.sql"), "utf8"));
+  await psql("grant select,insert on public.raw_documents, public.document_findings to service_role;");
   await psql(fs.readFileSync(path.join(migrations, "20260717_llm_budget_reservation.sql"), "utf8"));
   await psql("grant select,insert,update on public.llm_budget_counters to service_role;"
     + " grant execute on function public.helmut_reserve_llm_call(text,text,integer) to service_role;");

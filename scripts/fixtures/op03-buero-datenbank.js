@@ -31,7 +31,8 @@ async function pruefeOp03Buero({ psql, appBase, headers, accessToken, restBase, 
     raw: { parlamentsdatenHerkunft: proof }
   };
   psql(`insert into public.raw_documents
-      select * from jsonb_populate_record(null::public.raw_documents, ${literal(JSON.stringify(doc))}::jsonb);
+      select * from jsonb_populate_record(null::public.raw_documents,
+        ${literal(JSON.stringify({ ...doc, finding_count: 1 }))}::jsonb);
     insert into public.knowledge_objects values (${literal(koId)}, ${literal(vorgang)}, 'complete');
     insert into public.ko_document_links values (${literal(koId)}, ${literal(doc.id)});
     insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id, decision) values

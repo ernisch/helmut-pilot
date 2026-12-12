@@ -137,12 +137,21 @@ Belegmenge den Lesegrenzwert überschreitet, bleibt die Ausgabe dieses Vorgangs
 gesperrt. Andere Vorgänge behalten ihre Belege.
 [Amtliches Beschlussverzeichnis](https://www.landtag.brandenburg.de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257?skip=12)
 
+Der [lokale Fakteneingang](../../lib/helmut/landesfakten-abruf.js) nutzt den
+vorhandenen Crawler im geschützten OP-03-Prüfstand. Er verarbeitet ausdrücklich
+gebundene, bereits erfasste Originalantworten ohne eigenen Netztransport.
+Die native Abnahme führt die Faktenzeilen über Dedup und den regulären
+Rohdokumentspeicher bis zur mandatsgebundenen Kundenausgabe. Ein freigegebener
+Serienabruf der betroffenen Landeswege bleibt ein eigener Betriebsnachweis.
+
 Die Artikel- und PDF-Texte werden über diese Faktenwege nicht übernommen.
 WT3 bestätigte den zulässigen Rahmen getrennt vom jeweiligen Abruf.
 Die Verknüpfung des konkreten PARDOK-WP20-XML mit den Lizenzbedingungen
 bleibt für eine weitergehende Textnutzung gesondert nachzuweisen. Der
 Brandenburger WP8-Export bleibt für automatischen Abruf gesperrt. Die
 amtlichen HTML-/RSS-Fakten und Originale sind getrennt zu behandeln.
+[Berliner Abrufregeln](https://www.parlament-berlin.de/robots.txt) sperren
+`/opendata/`; die beiden Kalender-XML liegen außerhalb dieses Pfads.
 [Rechtebelege WT3](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7641731162)
 [Ausgabepfad](../../lib/helmut/parlamentsbelege-produkt.js) ·
 [Offline- und Browsertest](../../scripts/parlamentsbelege-produkt-test.js)

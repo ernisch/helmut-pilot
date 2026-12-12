@@ -741,7 +741,7 @@ begin
       'version', 1, 'beschluesse', termine, 'abgerufenAm', b->>'abgerufenAm', 'originalUrl', p_url, 'belegHash', p_content_hash));
   end if;
   if p_source = 'bb-landtag-ausschuesse'
-    and p_url ~ '^https://www[.]landtag[.]brandenburg[.]de/de/termine/[A-Za-z0-9._()-]+/[0-9]{1,10}$'
+    and p_url ~ '^https://(www[.])?landtag[.]brandenburg[.]de/de/termine/([A-Za-z0-9._()-]|%2[89]){1,220}/[0-9]{1,10}$'
     and f->'version' = '1'::jsonb and f->>'originalUrl' = p_url and f->>'belegHash' = p_content_hash
     and p_content_hash ~ '^[a-f0-9]{64}$'
     and f->>'abgerufenAm' = to_char(p_retrieved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
@@ -845,9 +845,11 @@ begin
         where r.source_id = b.source_id and r.source_type = 'parliament'
           and r.retrieved_at <= statement_timestamp()
           and case when b.seite is not null then helmut_authz.bb_beschluss_seite(r.url) = b.seite
-            else r.url = b.url and (r.canonical_url is null or r.canonical_url ~ official_url) end
+            else replace(r.url, 'https://www.', 'https://') = replace(b.url, 'https://www.', 'https://')
+              and (r.canonical_url is null or r.canonical_url ~ official_url) end
         order by r.retrieved_at desc, r.id desc limit 2) current_version
-      where (b.source_id = 'bb-landtag-ausschuesse' and b.url like 'https://www.landtag.brandenburg.de/de/termine/%')
+      where (b.source_id = 'bb-landtag-ausschuesse'
+          and replace(b.url, 'https://www.', 'https://') like 'https://landtag.brandenburg.de/de/termine/%')
         or b.seite is not null
   ), complete_bindings as (
     -- Eine abgeschnittene Menge kann eine neuere Fassung oder die sichtbare Bindung verlieren.
@@ -914,7 +916,9 @@ begin
         or (t->>'stand' in ('abgesagt','unklar') and t->'tag' = 'null'::jsonb and t->'uhrzeit' = 'null'::jsonb))
   ) kalender
   where n.rank = 1 and n.versions = 1 and n.stand->'version' = '1'::jsonb
-    and n.stand->>'fundstelleUrl' = n.url and (n.canonical_url = n.url or n.canonical_url is null)
+    and n.stand->>'fundstelleUrl' = n.url
+    and (n.canonical_url is null or replace(n.canonical_url, 'https://www.', 'https://')
+      = replace(n.url, 'https://www.', 'https://'))
     and n.content_hash ~ '^[a-f0-9]{64}$' and n.content_hash = n.stand->>'belegHash' and n.id = 'rd-' || n.content_hash
     and n.stand->>'abgerufenAm' = to_char(n.retrieved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
     and n.source_id = 'be-landtag-termine-' || case n.stand->>'terminart' when 'plenum' then 'plenum' when 'ausschuss' then 'ausschuesse' end
