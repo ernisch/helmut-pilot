@@ -125,6 +125,38 @@ async function pruefeKostenbuch(psql) {
   console.log("PASS Budget auf echtem v2-CAS: Tages- und Gesamtgrenze, einmalige Abrechnung, Abbruch und Antwortverlust ohne zweite Reservierung");
 }
 
+async function pruefeErstanlage({ base, storage }) {
+  const { attachSnapshot, writeConditional } = require("../../lib/helmut/auth-store-cas");
+  const rowId = "op03-erstschreiben-auth";
+  const target = `${base}|${rowId}`;
+  const absent = () => attachSnapshot({ users: [] }, { exists: false, revision: null, target });
+  const a = absent(), b = absent();
+  const options = { request: storage.supabaseRequest, rowId, target };
+  const winner = await writeConditional(a, options);
+  await assert.rejects(writeConditional(b, options), { code: "AUTH_STORE_CONFLICT" });
+  const persisted = await storage.supabaseRequest(`/rest/v1/helmut_store?id=eq.${rowId}&select=id,revision:data-%3E%3E_authStoreRevision`);
+  assert.deepEqual(persisted, [{ id: rowId, revision: winner._authStoreRevision }]);
+  console.log("PASS Auth-Erstanlage über PostgREST: bestätigte Dublette bewahrt den gespeicherten Stand");
+}
+
+async function pruefeSitzungstrennung() {
+  const accounts = require("../../lib/helmut/accounts");
+  const fixture = id => ({ email: `${id}@op03.fixture.invalid`, name: `Lokales Mandat ${id}`,
+    politicianId: `synthetik-${id}`, role: "abgeordneter", active: true });
+  const [a, b] = await Promise.all(["op03-a", "op03-b"].map(id => accounts.createUser(fixture(id))));
+  const [sessionA, sessionB] = await Promise.all([a, b].map(account => accounts.createSession(account.id)));
+  const beforeA = await accounts.resolveSession(sessionA.token);
+  const beforeB = await accounts.resolveSession(sessionB.token);
+  assert.equal(beforeA?.user.politicianId, a.politicianId);
+  assert.equal(beforeB?.user.politicianId, b.politicianId);
+  assert.notEqual(beforeA.user.id, beforeB.user.id);
+  await accounts.destroyUserSessions(a.id);
+  assert.equal(await accounts.resolveSession(sessionA.token), null);
+  const afterB = await accounts.resolveSession(sessionB.token);
+  assert.deepEqual(afterB, beforeB);
+  console.log("PASS Zwei v2-Konten: kontoweiter Sitzungswiderruf erhält die Sitzung und Zuordnung des anderen Mandats");
+}
+
 async function pruefeRest({ base }) {
   const storagePath = require.resolve("../../lib/helmut/storage");
   const previous = require.cache[storagePath], flag = process.env.HELMUT_AUTH_PATCH_V1;
@@ -165,6 +197,10 @@ async function pruefeRest({ base }) {
     const outcomes = await Promise.allSettled([storage.writeAuthStore(a), storage.writeAuthStore(b)]);
     assert.equal(outcomes.filter(r => r.status === "fulfilled").length, 1);
     assert.equal(outcomes.find(r => r.status === "rejected").reason.code, "AUTH_STORE_CONFLICT");
+    await pruefeErstanlage({ base, storage });
+    const v2Vorher = v2Writes;
+    await pruefeSitzungstrennung();
+    assert.ok(v2Writes > v2Vorher, "Sitzungstrennung muss den echten v2-Schreibweg nutzen");
   } finally {
     globalThis.fetch = transport;
     if (flag === undefined) delete process.env.HELMUT_AUTH_PATCH_V1; else process.env.HELMUT_AUTH_PATCH_V1 = flag;
@@ -210,7 +246,7 @@ async function pruefe({ psql, base }) {
     if (psql("select to_regclass('public.helmut_auth_store_v2') is not null") === "t") psql(sql(`rollback_${migration}`));
   }
   console.log("PASS SQL-Rechte, veraltete Revision, Altpfad-Sperre und hashgleicher Rückweg auf v1");
-  return base ? 4 : 3;
+  return base ? 6 : 3;
 }
 
 module.exports = { pruefe };
