@@ -145,6 +145,10 @@ die Werkzeugrevision vor dem Aufruf.
   relationalen Datenbereiche einschließlich archivierter Büroausgaben. Die
   Auskunft wird erst mit persistent gelesener Quittung ausgeliefert. Geheimnisse,
   Auditdetails Dritter und interne Fehler- und Kostenfelder bleiben geschützt.
+  Bei eindeutig konto- oder mandatsgebundenen Systemfehlern liefert er
+  Erfassungszeitpunkt, grobe Herkunft und eine feste Fehlerklasse.
+  Freitext, Adressen und von anderen Mandaten mitbeeinflusste
+  Wiederholungsmetadaten bleiben im Betriebsspeicher.
 - Eigene Aufgaben, Notizen und Profilpräferenzen nutzen eng begrenzte
   Datenbankoperationen. Betreiberfelder und direkter Schreibzugriff auf
   Briefings oder Büroausgaben bleiben gesperrt. Der lokale reguläre Admin-Test
