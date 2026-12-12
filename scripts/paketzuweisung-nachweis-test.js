@@ -69,7 +69,7 @@ const prodKatalog = baueProduktionsfoermigenKatalog();
 // Alle Identitaeten sind klar kuenstlich. Kein realer Mandant, kein Pilot.
 const P_BUND = { id: "testprofil-bund", fullName: "Testprofil Bundestag", partei: "SPD", fraktion: "SPD", politische_ebene: "bundestag", ausschuesse: ["Ausschuss für Arbeit und Soziales"], bundesland: "Hessen", aktiv: true, profileActive: true };
 const P_BERLIN = { id: "testprofil-berlin", fullName: "Testprofil Abgeordnetenhaus", partei: "CDU", fraktion: "CDU", politische_ebene: "landtag", bundesland: "Berlin", ausschuesse: ["Ausschuss für Inneres"], aktiv: true, profileActive: true };
-const P_BRANDENBURG = { id: "testprofil-brandenburg", fullName: "Testprofil Landtag Brandenburg", partei: "Die Linke", fraktion: "Die Linke", politische_ebene: "landtag", bundesland: "Brandenburg", ausschuesse: ["Ausschuss für Wirtschaft"], aktiv: true, profileActive: true };
+const P_BRANDENBURG = { id: "testprofil-brandenburg", fullName: "Testprofil Landtag Brandenburg", partei: "SPD", fraktion: "SPD", politische_ebene: "landtag", bundesland: "Brandenburg", ausschuesse: ["Ausschuss für Wirtschaft"], aktiv: true, profileActive: true };
 const P_BESTAND = { id: BESTANDS_MANDAT, fullName: "Bestandsmandat Eins", partei: "Die Linke", fraktion: "Die Linke", politische_ebene: "bundestag", bundesland: "Niedersachsen", ausschuesse: ["Arbeit und Soziales"], fachpolitische_schwerpunkte: ["Rente"], regionale_interessen: ["Salzgitter"], aktiv: true, profileActive: true };
 
 const KATALOGE = [["Code-Seed", seedKatalog], ["produktionsfoermig", prodKatalog]];
@@ -115,18 +115,30 @@ console.log("== 4) Fachpakete entstehen aus den Profildaten (nicht aus einer Nam
 const rBund = pp.resolveProfilePackages(P_BUND);
 check("Ausschuss 'Arbeit und Soziales' -> arbeit-und-soziales", rBund.optional.includes("arbeit-und-soziales"));
 const rBb = pp.resolveProfilePackages(P_BRANDENBURG);
-check("Partei 'Die Linke' -> die-linke-bund", rBb.optional.includes("die-linke-bund"));
+check("Partei 'Die Linke' -> die-linke-bund", pp.resolveProfilePackages(P_BESTAND).optional.includes("die-linke-bund"));
 check("Region Niedersachsen -> regional-niedersachsen", pp.resolveProfilePackages(P_BESTAND).optional.includes("regional-niedersachsen"));
 check("Fachthema allein (ohne Ausschuss) genuegt", pp.resolveProfilePackages({ id: "t", fullName: "T", partei: "SPD", politische_ebene: "bundestag", fachpolitische_schwerpunkte: ["Mindestlohn"], profileActive: true }).optional.includes("arbeit-und-soziales"));
 // Landes-Parteipakete (P0-2, Architektur-Audit 29): das Landes-BASISpaket bleibt neutral,
 // das Parteipaket des Mandats kommt als eigenes, optionales Landespaket dazu.
-check("Landtag Brandenburg + Die Linke -> die-linke-brandenburg", rBb.optional.includes("die-linke-brandenburg"));
-check("Landtag Brandenburg + Die Linke -> NICHT die-linke-berlin", !rBb.all.includes("die-linke-berlin"));
+check("Landtag Brandenburg + SPD -> partei-spd-brandenburg bleibt optional",
+  rBb.optional.includes("partei-spd-brandenburg") && !rBb.required.includes("partei-spd-brandenburg"));
 {
-  const berlinLinke = pp.resolveProfilePackages({ id: "t-be-linke", fullName: "T", partei: "Die Linke", politische_ebene: "landtag", bundesland: "Berlin", profileActive: true });
+  // Synthetischer Negativfall für den historischen Paketkey im Bestand.
+  const bbLinke = pp.resolveProfilePackages({ ...P_BRANDENBURG, partei: "Die Linke", fraktion: "Die Linke" });
+  check("Historischer Landes-Parteischlüssel Die Linke Brandenburg bleibt nicht anwendbar",
+    bbLinke.diagnostics.landespartei?.status === "nicht_anwendbar" &&
+    bbLinke.optional.includes("die-linke-bund") &&
+    !bbLinke.all.includes("die-linke-brandenburg") && !bbLinke.all.includes("die-linke-berlin"));
+}
+{
+  const profil = { id: "t-be-linke", fullName: "T", partei: "Die Linke", politische_ebene: "landtag", bundesland: "Berlin", profileActive: true };
+  const berlinLinke = pp.resolveProfilePackages({ ...profil, fraktion: "Die Linke" });
   check("Landtag Berlin + Die Linke -> die-linke-berlin", berlinLinke.optional.includes("die-linke-berlin"));
   check("Landes-Parteipaket ist optional, nie Pflicht", !berlinLinke.required.includes("die-linke-berlin"));
   check("Landtag Berlin + Die Linke -> NICHT die-linke-brandenburg", !berlinLinke.all.includes("die-linke-brandenburg"));
+  const ohneFraktion = pp.resolveProfilePackages(profil);
+  check("Landtag Berlin + Die Linke ohne Fraktion: offener Landesbezug und kein Landes-Parteipaket",
+    ohneFraktion.diagnostics.landespartei?.status === "zuordnung_offen" && !ohneFraktion.all.includes("die-linke-berlin"));
 }
 check("nicht-sozialer Ausschuss erzeugt KEIN Fachpaket", !pp.resolveProfilePackages({ id: "t", fullName: "T", partei: "SPD", politische_ebene: "bundestag", ausschuesse: ["Verkehrsausschuss"], profileActive: true }).optional.includes("arbeit-und-soziales"));
 
@@ -204,21 +216,33 @@ for (const [label, prof] of UNVOLLSTAENDIG) {
   check("computeGlobalActivation vertraegt kaputte Profile in der Liste", err === null, err && err.message);
 }
 
-// ============ 8) Unbekannte Region -> kontrolliertes Ergebnis ============
-console.log("== 8) Unbekannte/fehlende Region fuehrt zu einem kontrollierten Ergebnis ==");
-for (const land of ["Sachsen", "Bayern", "Fantasialand", ""]) {
+// ============ 8) Vorbereitete und unbekannte Regionen bleiben unversorgt ============
+console.log("== 8) Vorbereitete, unbekannte und fehlende Landesversorgung ==");
+for (const [land, basis, fehlend] of [
+  ["Sachsen", "sachsen-basis", null], ["Bayern", "bayern-basis", null],
+  ["Fantasialand", null, "landespaket:fantasialand"], ["", null, "landespaket:unbekannt"]
+]) {
+  const label = `Landtag '${land || "(leer)"}'`;
   const prof = { id: "lt-" + (land || "leer"), fullName: "LT", partei: "SPD", politische_ebene: "landtag", bundesland: land, profileActive: true };
   const r = pp.resolveProfilePackages(prof);
-  check(`Landtag '${land || "(leer)"}': KEIN geratenes Landespaket`, !r.required.some((k) => k !== "bund-basis"));
-  check(`Landtag '${land || "(leer)"}': requiredMissing benennt die Luecke`, r.requiredMissing.length === 1 && /^landespaket:/.test(r.requiredMissing[0]));
+  const erwartet = basis ? ["bund-basis", basis] : ["bund-basis"];
+  check(`${label}: exakte Pflichtpakete`,
+    JSON.stringify([...r.required].sort()) === JSON.stringify(erwartet.sort()));
+  check(`${label}: exakte Zuordnungslücke`,
+    JSON.stringify(r.requiredMissing) === JSON.stringify(fehlend ? [fehlend] : []));
   const s = pp.profileSupplyStatus(prof, prodKatalog);
-  check(`Landtag '${land || "(leer)"}': nicht vollstaendig aktiviert, Grund pflichtpaket-unversorgt`, s.fullyActivated === false && s.reason === "pflichtpaket-unversorgt");
-  check(`Landtag '${land || "(leer)"}': als kein-landesmodul ausgewiesen`, s.missingBasePackages.some((m) => m.reason === "kein-landesmodul"));
+  check(`${label}: nicht vollständig aktiviert, Grund pflichtpaket-unversorgt`,
+    s.fullyActivated === false && s.reason === "pflichtpaket-unversorgt");
+  check(`${label}: Versorgungslücke mit exaktem Paket und Grund`, s.missingBasePackages.length === 1 &&
+    s.missingBasePackages.some((m) => m.key === (basis || fehlend) && m.reason === (basis ? "paket-status-prepared" : "kein-landesmodul")));
+  const a = pp.computeGlobalActivation({ ...prodKatalog, profiles: [prof] });
+  const landesstatus = a.packageStatus.filter((p) => p.key !== "bund-basis" && p.key.endsWith("-basis"));
+  check(`${label}: kein fremdes oder aktives Landes-Basispaket`,
+    (!basis || landesstatus.some((p) => p.key === basis)) &&
+    landesstatus.every((p) => p.key === basis
+      ? p.refCount === 1 && p.activation === "requested_unsupplied"
+      : p.refCount === 0 && p.activation === "inactive"));
 }
-check("unbekannte Region aktiviert kein einziges Landespaket", (() => {
-  const a = pp.computeGlobalActivation({ ...prodKatalog, profiles: [{ id: "lt-sachsen", fullName: "LT", partei: "SPD", politische_ebene: "landtag", bundesland: "Sachsen", profileActive: true }] });
-  return ["berlin-basis", "brandenburg-basis"].every((k) => a.packageStatus.find((p) => p.key === k).activation === "inactive");
-})());
 
 // ============ 9) Keine fest codierte Abhaengigkeit von einem Mandanten ============
 console.log("== 9) Keine fest codierte Mandanten-/Pilotabhaengigkeit in der Zuweisungslogik ==");
@@ -293,14 +317,34 @@ console.log("== 10) Ein neues Profil aendert an bestehenden Mandanten nichts =="
 console.log("== Konsistenz: Annahmen der Paket-Inventur ==");
 check("Code-Seed enthaelt ausschliesslich Sachpakete (kein Personenpaket im Code)",
   M.packages.length > 0 && M.packages.every((p) => !p.key.startsWith("profil-")));
-check("Code-Seed enthaelt die 8 erwarteten Paketschluessel",
-  JSON.stringify(M.packages.map((p) => p.key).sort()) === JSON.stringify([
-    "arbeit-und-soziales", "berlin-basis", "brandenburg-basis", "bund-basis",
-    "die-linke-berlin", "die-linke-brandenburg", "die-linke-bund", "regional-niedersachsen"
-  ]));
+const LANDESKUERZEL = [
+  ["baden-wuerttemberg", "bw"], ["bayern", "by"], ["berlin", "be"], ["brandenburg", "bb"],
+  ["bremen", "hb"], ["hamburg", "hh"], ["hessen", "he"], ["mecklenburg-vorpommern", "mv"],
+  ["niedersachsen", "ni"], ["nordrhein-westfalen", "nw"], ["rheinland-pfalz", "rp"], ["saarland", "sl"],
+  ["sachsen", "sn"], ["sachsen-anhalt", "st"], ["schleswig-holstein", "sh"], ["thueringen", "th"]
+];
+const ERWARTETE_PAKETSCHLUESSEL = [
+  "bund-basis", "arbeit-und-soziales", "die-linke-bund", "regional-niedersachsen",
+  "die-linke-berlin", "die-linke-brandenburg",
+  ...LANDESKUERZEL.map(([land]) => `${land}-basis`),
+  ...[
+    "wahlpruefung-immunitaet-geschaeftsordnung", "petitionen", "auswaertiges", "inneres-heimat", "sport-ehrenamt",
+    "recht-verbraucherschutz", "finanzen", "haushalt", "wirtschaft-energie", "landwirtschaft-ernaehrung-heimat",
+    "verteidigung", "bildung-familie-senioren-frauen-jugend", "gesundheit", "verkehr",
+    "umwelt-klimaschutz-naturschutz-nukleare-sicherheit", "menschenrechte-humanitaere-hilfe", "forschung-technologie-raumfahrt",
+    "wirtschaftliche-zusammenarbeit-entwicklung", "europaeische-union", "digitales-staatsmodernisierung",
+    "kultur-medien", "tourismus", "wohnen-stadtentwicklung-bauwesen-kommunen"
+  ].map((fach) => `fach-${fach}`),
+  ...["cdu", "csu", "spd", "gruene", "afd", "fdp", "bsw", "ssw", "freie-waehler"].map((partei) => `partei-${partei}-bund`),
+  "partei-cdu-berlin", "partei-spd-berlin", "partei-gruene-berlin", "partei-cdu-brandenburg", "partei-spd-brandenburg"
+];
+check("Code-Seed enthält genau die erwarteten Paketschlüssel",
+  JSON.stringify(M.packages.map((p) => p.key).sort()) === JSON.stringify(ERWARTETE_PAKETSCHLUESSEL.sort()));
 check("berlin-basis und brandenburg-basis sind Pflicht-Basispakete", ["berlin-basis", "brandenburg-basis"].every((k) => M.packages.find((p) => p.key === k).is_base === true));
 check("berlin-basis und brandenburg-basis sind 'prepared' (nicht aktivierbar)", ["berlin-basis", "brandenburg-basis"].every((k) => M.packages.find((p) => p.key === k).status === "prepared"));
-check("nur Berlin und Brandenburg haben ein Landespaket-Mapping", JSON.stringify(Object.keys(pp.LANDESPAKET_BY_BUNDESLAND).sort()) === JSON.stringify(["berlin", "brandenburg"]));
+const erwarteteLandeszuordnung = LANDESKUERZEL.flatMap(([land, kurz]) => [[land, `${land}-basis`], [kurz, `${land}-basis`]]);
+check("alle 16 Länder und ihre Kürzel zeigen genau auf ihr eigenes Landespaket",
+  JSON.stringify(Object.entries(pp.LANDESPAKET_BY_BUNDESLAND).sort()) === JSON.stringify(erwarteteLandeszuordnung.sort()));
 check("jedes gemappte Landespaket existiert auch als Paket", Object.values(pp.LANDESPAKET_BY_BUNDESLAND).every((k) => M.packages.some((p) => p.key === k)));
 
 console.log(`\n== Ergebnis: ${pass} PASS, ${fail} FAIL ==`);

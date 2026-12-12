@@ -98,6 +98,10 @@ Quittung. [Planer](../../lib/helmut/source-demand.js) ·
 [Tagesmanifest](../../lib/helmut/scalable-pipeline.js) ·
 [Warteschlangenschlüssel](../../supabase/migrations/20260808_scalable_job_queue.sql)
 
+WT1 hat den Folgeauftrag auf dem geprüften Kopf von PR #1648 lokal
+nachgewiesen. Die Übergabegrenze bleibt der bestätigte neue Profilstand.
+[Abnahme des Profilnachlaufs](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7642762147)
+
 ### Amtliche Landesbelege im Briefing
 
 Der reguläre Briefing-Lesepfad bindet die angebotenen Originale sichtbarer
@@ -133,6 +137,12 @@ Alle Befehle liefen über `scripts/lokal.js`. Die Simulation hat keine Netzanfra
 | `profilpaket-berlin-brandenburg-test.js` | 59 PASS, 0 FAIL. Formale Prüfung des vorhandenen deaktivierten Importpakets. |
 | `paketzuweisung-nachweis-test.js` | 139 PASS, 8 FAIL. Sechs Erwartungen zu fehlenden Modulen für Sachsen/Bayern sowie die Beschränkung auf acht Paketkeys und zwei Landesmodule passen nicht mehr zum Katalog. Der Altfall eines Linke-Landesmandats in Brandenburg ist für die Dezemberabnahme ungeeignet. |
 | Kleine Resolver-Simulation | Vier Bundesszenarien mit zutreffendem Parteipaket, aber ohne Berliner Regionalpaket. Vier Berliner und zwei Brandenburger Landesfälle mit erwarteter Basiszuordnung und im Seed ohne vollständige Basispaketversorgung. Nur der Berliner Linke-Fall hat ein lokales Parteipaket. Jede lokal erzeugte Namenssuche verwendet den vollständigen Namen ihres Profils. Bei leeren Wahlkreisfeldern nur die eingetragene Region in der Regionalsuche. |
+
+Der gezielte aktuelle Paketzuweisungsnachweis bestand 151/151. Er prüft die
+vorbereiteten Landesmodule, unbekannte Länder, die Berliner Fraktionsbindung
+und den Brandenburger Sollbestand. Der vorausgehende Befund bleibt oben
+dokumentiert. Die parlamentarische Produktsuite bestand 26/26, die Berliner und
+Brandenburger Kundenansichten zusätzlich in Chromium bei 390 und 1280 Pixeln.
 
 ## Erweitern und abnehmen
 
