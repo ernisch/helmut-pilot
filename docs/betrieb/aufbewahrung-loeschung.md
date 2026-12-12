@@ -1,5 +1,7 @@
 # Aufbewahrung & Löschung — Datenklassen-Matrix & Retention-Konzept
 
+> Für die bezahlte Aufnahme gelten die ergänzenden [Betreiberabläufe zu Betroffenenrechten, Offboarding und Wiederherstellung](../recht/verkaufsabnahme-betrieb-20261212.md).
+
 > **Status: TECHNISCHE EMPFEHLUNG, NICHT AKTIV.** Kein automatisches Löschen läuft.
 > Die konkreten Fristen sind eine **Gründer- und Rechtsfreigabe** (Frist = juristische
 > Entscheidung, hier nur die technische Grundlage). Bezug: Audit R11 (raw_documents
