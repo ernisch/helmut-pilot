@@ -46,7 +46,8 @@ const byKey = new Map(A.pakete.map((p) => [p.key, p]));
 // rot — kein stilles Wachsen des Paketbestands.
 const ERWARTETE_PAKETE = [
   "bund-basis", "arbeit-und-soziales", "die-linke-bund", "regional-niedersachsen",
-  "berlin-basis", "brandenburg-basis", "die-linke-berlin", "die-linke-brandenburg"
+  "berlin-basis", "brandenburg-basis", "die-linke-berlin", "die-linke-brandenburg",
+  "partei-cdu-berlin", "partei-spd-berlin", "partei-gruene-berlin", "partei-cdu-brandenburg", "partei-spd-brandenburg"
 ].sort();
 
 // Pakete, die BLEIBEN duerfen, ohne "vollstaendig" zu sein — mit belegtem Grund. Jede andere
@@ -67,7 +68,7 @@ const NDS_BENANNT = [
 
 // ============ 1 · Kein erwartetes Paket fehlt, keines kommt still dazu ============
 console.log("== 1 · Paketbestand ==");
-check("Alle bisherigen Pakete plus Erweiterungen einschließlich FREIE WÄHLER vorhanden", A.pakete.length === 54
+check("Alle bisherigen Pakete plus Erweiterungen einschließlich FREIE WÄHLER vorhanden", A.pakete.length === 59
   && ERWARTETE_PAKETE.every((key) => byKey.has(key)) && byKey.has("partei-freie-waehler-bund"));
 check("jedes Paket hat eine fachliche Anforderung (Zweck + Zustaendigkeit + Beleg)",
   A.pakete.every((p) => PACKAGE_REQUIREMENTS[p.key] && p.zweck && p.zustaendigkeit && p.belegt));
@@ -330,12 +331,17 @@ check("Profil-Resolver und Paketinhalt nutzen dieselbe Regionsliste", (() => {
 
 // ============ 10 · Vorbereitete Pakete und Wege bleiben inaktiv ============
 console.log("== 10 · Vorbereitet bleibt inaktiv ==");
-const VORBEREITET = ["berlin-basis", "brandenburg-basis", "die-linke-berlin", "die-linke-brandenburg"];
-check("alle vier Landespakete stehen auf 'prepared'", VORBEREITET.every((k) => byKey.get(k).status === "prepared"));
+const VORBEREITET = [
+  "berlin-basis", "brandenburg-basis", "die-linke-berlin", "die-linke-brandenburg",
+  "partei-cdu-berlin", "partei-spd-berlin", "partei-gruene-berlin",
+  "partei-cdu-brandenburg", "partei-spd-brandenburg"
+];
+check("vorbereitete Landesbasis- und Landesparteipakete stehen auf 'prepared'",
+  VORBEREITET.every((k) => byKey.get(k)?.status === "prepared"));
 check("kein Landespaket ist 'active'", VORBEREITET.every((k) => byKey.get(k).status !== "active"));
 check("Alle bisherigen Landesmodul-Wege bleiben needs_review + manual", (() => {
   const L = buildLandesmodulSeed();
-  return L.retrievalPaths.length === 19
+  return L.retrievalPaths.length === 21
     && L.retrievalPaths.every((p) => p.status === "needs_review" && p.activation_mode === "manual");
 })());
 check("kein Landesmodul-Weg ist auto/always_on", (() => buildLandesmodulSeed().summary.aktiveAbrufwege === 0)());
@@ -367,8 +373,8 @@ check("Negativkontrolle: waere berlin-basis 'active', wuerden die Landeswege akt
   return akt.activePathIds.some((id) => LAND_PATH_IDS.has(id));
 })());
 check("die Referenz auf ein vorbereitetes Pflichtpaket bleibt ehrlich unversorgt", (() => {
-  const r = resolveProfilePackages({ id: "tenant-beta", politische_ebene: "landtag", bundesland: "Brandenburg", partei: "Die Linke" });
-  return r.required.includes("brandenburg-basis") && r.optional.includes("die-linke-brandenburg");
+  const r = resolveProfilePackages({ id: "tenant-beta", politische_ebene: "landtag", bundesland: "Brandenburg", partei: "CDU", fraktion: "CDU" });
+  return r.required.includes("brandenburg-basis") && r.optional.includes("partei-cdu-brandenburg");
 })());
 
 // ============ 11 · Unvollstaendiges kann nicht als vollstaendig gelten ============

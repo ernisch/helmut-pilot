@@ -49,19 +49,46 @@ check("Region Niedersachsen -> regional-niedersachsen", rc.optional.includes("re
 check("Fachthema (Rente) allein -> arbeit-und-soziales", pp.resolveProfilePackages({ fullName: "x", party: "SPD", politische_ebene: "bundestag", fachpolitische_schwerpunkte: ["Rente"], profileActive: true }).optional.includes("arbeit-und-soziales"));
 check("Nicht-Sozial-Ausschuss -> KEIN Sozialpaket", !pp.resolveProfilePackages(bundestag).optional.includes("arbeit-und-soziales"));
 
-// ====================== P0-2: LANDES-PARTEI-PAKET (Architektur-Audit 29) ======================
-// Nachweis, dass die Neutralisierung der Landes-Basispakete (Partei-/Personenquellen raus)
-// ein echtes Linke-Mandat in Berlin/Brandenburg NICHT unversorgt zurueckliess: es erhaelt sein
-// Partei-Paket weiterhin automatisch — nur eben ueber ein eigenes optionales Paket statt ueber
-// das Pflicht-Basispaket. Klar kuenstliche Fixtures, kein realer Mandant.
-console.log("== 3b) Landes-Partei-Paket: Linke-Mandat in Berlin/Brandenburg bleibt versorgt (P0-2) ==");
-const berlinLinke = { id: "berlinLinke", fullName: "Berlin Linke MdA", party: "Die Linke", politische_ebene: "landtag", bundesland: "Berlin", profileActive: true };
-const brandenburgLinke = { id: "bbLinke", fullName: "BB Linke MdL", party: "Die Linke", politische_ebene: "landtag", bundesland: "Brandenburg", profileActive: true };
-check("Berlin + Die Linke -> optional enthaelt die-linke-berlin", pp.resolveProfilePackages(berlinLinke).optional.includes("die-linke-berlin"));
-check("Brandenburg + Die Linke -> optional enthaelt die-linke-brandenburg", pp.resolveProfilePackages(brandenburgLinke).optional.includes("die-linke-brandenburg"));
-check("Berlin + SPD (nicht Linke) -> KEIN die-linke-berlin", !pp.resolveProfilePackages(berlin).optional.includes("die-linke-berlin"));
-check("Brandenburg + CDU (nicht Linke) -> KEIN die-linke-brandenburg", !pp.resolveProfilePackages(brandenburg).optional.includes("die-linke-brandenburg"));
-check("Bundestagsprofil (kein Landtag) loest NIEMALS ein Landes-Partei-Paket aus, auch bei Die Linke", !pp.resolveProfilePackages(vollprofil).optional.some((k) => /^die-linke-(berlin|brandenburg)$/.test(k)));
+// Landesparteien und Fraktionen werden für die geprüfte Wahlperiode getrennt zugeordnet.
+console.log("== 3b) Landespartei- und Fraktionszuordnung für Berlin und Brandenburg ==");
+const berlinLinke = { id: "berlinLinke", fullName: "Fiktives Berliner Mandat", party: "Die Linke", faction: "Die Linke", politische_ebene: "landtag", bundesland: "Berlin", profileActive: true };
+const zielprofile = [
+  ["Berlin", "CDU", "CDU-Fraktion", "partei-cdu-berlin"],
+  ["Berlin", "SPD", "Fraktion der SPD", "partei-spd-berlin"],
+  ["Berlin", "Bündnis 90/Die Grünen", "Bündnis 90/Die Grünen", "partei-gruene-berlin"],
+  ["Berlin", "Die Linke", "Die Linke", "die-linke-berlin"],
+  ["Brandenburg", "CDU", "CDU", "partei-cdu-brandenburg"],
+  ["Brandenburg", "SPD", "SPD-Fraktion", "partei-spd-brandenburg"]
+];
+const landesParteipakete = zielprofile.map(([, , , key]) => key);
+for (const [state, party, faction, key] of zielprofile) {
+  const resolved = pp.resolveProfilePackages({ ...berlinLinke, bundesland: state, party, faction });
+  check(`${state} + ${party}: bestätigte Fraktionszuordnung bindet genau ${key}`,
+    resolved.optional.filter((k) => landesParteipakete.includes(k)).join(",") === key
+    && resolved.diagnostics.landespartei?.status === "zugeordnet");
+  check(`${key} bleibt vorbereitet und der regionale Bedarf sichtbar`,
+    base.packages.find((p) => p.key === key)?.status === "prepared"
+    && resolved.optionalMissing.includes(`regionalpaket:${state.toLowerCase()}`));
+}
+for (const party of ["Bündnis 90/Die Grünen", "Die Linke"]) {
+  const resolved = pp.resolveProfilePackages({ ...berlinLinke, bundesland: "Brandenburg", party, faction: party });
+  check(`Brandenburg, 8. WP: ${party} ohne anwendbare Landesfraktion`,
+    resolved.diagnostics.landespartei?.status === "nicht_anwendbar"
+    && !resolved.optional.some((k) => landesParteipakete.includes(k) || k === "die-linke-brandenburg"));
+}
+for (const faction of ["", "CDU/CSU", "SPD"]) {
+  const resolved = pp.resolveProfilePackages({ ...berlinLinke, party: "CDU", faction });
+  check(`Berlin: fehlende oder unpassende Fraktion '${faction}' bleibt sichtbar`,
+    resolved.diagnostics.landespartei?.status === "zuordnung_offen"
+    && !resolved.optional.includes("partei-cdu-berlin")
+    && resolved.optionalMissing.includes("landesparteipaket:berlin:cdu"));
+}
+const alteWahlperiode = pp.resolveProfilePackages({ ...berlinLinke, wahlperiode: 19 });
+check("Berlin: abweichende Wahlperiode lässt die Landeszuordnung offen",
+  alteWahlperiode.diagnostics.landespartei?.status === "zuordnung_offen"
+  && !alteWahlperiode.optional.includes("die-linke-berlin"));
+check("Bundestagsprofil erhält kein Landesparteipaket",
+  !pp.resolveProfilePackages(vollprofil).optional.some((k) => landesParteipakete.includes(k)));
 // Bindend statt vakuos: 'required' kann strukturell nie einen Parteischluessel enthalten, ein
 // blosses "nicht enthalten" konnte also nie fehlschlagen. Geprueft wird jetzt die exakte
 // Pflichtmenge — sie faellt rot, wenn ein Parteipaket in die Pflicht rutscht ODER das neutrale
