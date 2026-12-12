@@ -132,8 +132,40 @@ Der kombinierte Nachweis ist im nativen Prüflauf mit
 `HELMUT_TEST_OP01_SCRIPT` und `HELMUT_TEST_OP01_COMMIT` zuschaltbar und prüft
 die Werkzeugrevision vor dem Aufruf.
 
-Der Konto-/Audit-Anteil des Kundendatenexports weist eine gesonderte Auskunft
-aus. Die produktbezogene Freigabe weiterer Blob-Schreibpfade, der Reset eines
-bereits umgestellten GoTrue-Kontos und Ausgabewege mit bisher gemeinsam
-gelesenen, noch nicht für Kunden klassifizierten Beständen stehen aus. Die
-lokalen Nachweise geben dafür keinen pauschalen Zugriff frei.
+### Lokal bestätigte Kundenpfade
+
+- Der reguläre Admin-Kopierlink zum Reset eines bereits umgestellten Kontos
+  erreicht die vorhandene Passwortseite. Die native Prüfung bestätigt den
+  echten Passwortwechsel und den Widerruf älterer Sitzungen. Ein Passwort
+  oberhalb von 72 UTF-8-Bytes verbraucht den Link nicht. Bei einer von GoTrue
+  eindeutig bestätigten Ablehnung des bisherigen Passworts ist ein neuer Link
+  nötig. Der bestätigte Kontostand bleibt nutzbar und ältere Sitzungen bleiben
+  widerrufen. Unklare Schreibergebnisse halten den Zugang geschlossen.
+- Der Kundenexport umfasst die bestätigten eigenen Konto-, Audit-, Roh- und
+  relationalen Datenbereiche einschließlich archivierter Büroausgaben. Die
+  Auskunft wird erst mit persistent gelesener Quittung ausgeliefert. Geheimnisse,
+  Auditdetails Dritter und interne Fehler- und Kostenfelder bleiben geschützt.
+- Eigene Aufgaben, Notizen und Profilpräferenzen nutzen eng begrenzte
+  Datenbankoperationen. Betreiberfelder und direkter Schreibzugriff auf
+  Briefings oder Büroausgaben bleiben gesperrt. Der lokale reguläre Admin-Test
+  belegt inaktive Anlage, getrennte Profilpflege und unveränderten Bestand
+  mit 42/42 Assertions.
+- Der native Prüfstand bestätigte die gebundene Ausgabe Berliner und
+  Brandenburger Originalverweise ohne Dokumenttexte. Die [Mandatsmatrix](../quellenarchitektur/mandatsmatrix-bund-berlin-brandenburg-20261212.md)
+  führt die zusätzlichen Offline- und Browsernachweise.
+
+### Offene Abnahme und Freigabe
+
+Ungebundene Büroaltstände erscheinen in der Auskunft als gespeicherte Daten.
+Eine aktuelle Neugenerierung im regulären Büropfad benötigt einen unter
+OP 03 nachgewiesenen frischen Originalstand, Profilbindung und erfolgreiche
+Kostenprüfung. Für Kunden bleiben gemeinsame Wissens- und Rohdaten geschlossen.
+Die Löschung eines umgestellten Mandats setzt zunächst den kontrollierten
+Zugangsrückweg voraus.
+
+Für die produktive Abnahme stehen die Auth-/RLS-Migration, aktivierbare
+Konfiguration und der kontrollierte Bestandswechsel aus. Dazu gehören die
+Entscheidung über Bestandssitzungen, ein freigegebener echter Zustell- und
+Anmeldetest sowie vor der ersten echten Aufnahme die fachliche und rechtliche
+Vorprüfung des jeweiligen Mandats. Der lokale Nachweis umfasst keine
+Produktionsumschaltung.

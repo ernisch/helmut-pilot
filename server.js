@@ -938,12 +938,9 @@ async function handleRequest(request, response) {
       if (!isValidChannel(outputType)) throw accounts.httpError(400, `Unbekannter outputType: ${outputType}`);
       const userId = politicianId;
       if (op03Runtime.currentSession()) {
-        // Gespeicherte Ausgaben sind mandatsgebunden. Ein neuer Modelllauf
-        // braucht einen separat klassifizierten und freigegebenen Belegpfad.
-        if (!isOfficeEnabled()) return { skipped: true, reason: "office-disabled" };
-        const cached = await require("./lib/helmut/storage").getOfficeOutput(userId, vorgangId, outputType);
-        return cached ? { status: "cache-hit", content: cached.content, id: cached.id }
-          : { skipped: true, reason: "ko-not-ready" };
+        // Altzeilen belegen weder den aktuellen Profilstand noch die Quellenfassung.
+        // Der reguläre Büropfad bestätigt den aktuellen Anlass erneut.
+        return { skipped: true, reason: isOfficeEnabled() ? "ko-not-ready" : "office-disabled" };
       }
       const ko = await getKnowledgeObjectByVorgang(vorgangId);
       return generateOfficeOutput(userId, vorgangId, outputType, ko);

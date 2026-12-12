@@ -355,7 +355,10 @@ async function main() {
       method: "POST", headers, body: JSON.stringify({ vorgangId: "op03-vorgang", outputType: channel })
     });
     assert.equal(officeReply.status, 200);
-    assert.deepEqual(await officeReply.json(), { status: "cache-hit", id: outputId, content: "Gespeicherte Testausgabe für Mandat A" });
+    assert.deepEqual(await officeReply.json(), { skipped: true, reason: "ko-not-ready" });
+    const archiveReply = await fetch(appBase + "/api/privacy/export", { headers: { Cookie: originalCookie } });
+    assert.equal(archiveReply.status, 200);
+    assert.deepEqual((await archiveReply.json()).v3Tabellen.tabellen.office_outputs.map(row => row.id), [outputId]);
     const berlinOriginal = require("../lib/helmut/quellenarchitektur/pardok-parser")
       .parsePardokDocumentsFromString(readFileSync(join(__dirname, "fixtures/landesmodule-20261106/berlin-wp20.xml"), "utf8"),
         { land: "berlin" }).documents
@@ -395,7 +398,7 @@ async function main() {
       });
     }
     console.log("PASS OP 03: Berliner und Brandenburger Originalverweise bleiben im zugeordneten Mandat und enthalten keine Dokumenttexte.");
-    console.log("PASS OP 03: eigene Aufgaben revisionsgebunden ändern und gespeicherte Büroausgabe über die Kundenendpunkte abrufen.");
+    console.log("PASS OP 03: eigene Aufgaben revisionsgebunden ändern und ungebundene Büroaltstände nur im Mandatsarchiv ausgeben.");
     const deleteReply = await fetch(appBase + "/api/privacy/delete", {
       method: "POST",
       headers: { Cookie: originalCookie, "Content-Type": "application/json", "X-CSRF-Token": csrf.token },
