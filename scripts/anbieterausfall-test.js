@@ -29,7 +29,7 @@ function check(name, ok, detail = "") {
 }
 function abschnitt(t) { console.log(`\n== ${t} ==`); }
 
-const AN = { HELMUT_SCALABLE_PIPELINE: "on" };
+const AN = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_TESTKOHORTE_QUELLEN: "aktiv" };
 const klein = process.argv.includes("--klein");
 const D = require("../lib/helmut/dedup"), H = require("../lib/helmut/roh-quellenstaende");
 const T0 = Date.parse("2026-08-08T00:00:00Z");
@@ -85,6 +85,8 @@ function grundAttrappen(u, w) {
     ladeRohdokumente: async () => [],
     eagerUnderstanding: async () => ({ processed: 0, deferred: 0 }),
     getActiveProfile: async (id) => w.profile.find((p) => p.id === id) || null,
+    leseQuellenprofil: async id => w.profile.find(p => p.id === id) || null,
+    lesePersonenkatalog: async () => w.katalog,
     matching: async () => ({ matched: 0 }),
     decisions: async () => ({ saved: 0 }),
     materialisiereBriefing: require("./fixtures/briefing-speicher").materialisierer(),
@@ -96,7 +98,17 @@ async function main() {
   console.log("Helmut — Anbieterausfall (Google News) im Warteschlangenpfad (OP-30, Phase 6)");
   console.log("  offline · kein Netz · zwei Attrappen: Anbieter erreichbar / Anbieter ausgefallen\n");
 
-  const profile = erzeugeMandate(klein ? 3 : 50);
+  const profile = erzeugeMandate(klein ? 3 : 50).map((profil, index) => ({ ...profil,
+    fullName: "Testperson " + String.fromCharCode(65 + Math.floor(index / 26), 65 + index % 26) }));
+  const personenkatalog = {
+    packages: profile.map(({ id }) => ({ id: "pkg-" + id, key: "profil-" + id, status: "active" })),
+    packagePaths: profile.map(({ id }) => ({ package_id: "pkg-" + id, retrieval_path_id: "rp-" + id + "-news" })),
+    retrievalPaths: profile.map(({ id, fullName }) => ({
+      id: "rp-" + id + "-news", legacy_source_id: id + "-news", status: "healthy",
+      activation_mode: "auto", method: "googlenews_search", publisher_id: "aggregator-google-news",
+      url: "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + fullName + '"')
+    }))
+  };
 
   // ═══ 1 · Welche Arbeit haengt ueberhaupt an Google? ═══════════════════════
   abschnitt("1 · Welche Auftraege brauchen zwingend Google News (Phase 6.1)");
@@ -129,13 +141,14 @@ async function main() {
   {
     const u = uhr();
     const q = erzeugeSpeicherWarteschlange({ now: u.jetzt });
-    const w = { profile };
+    const w = { profile, katalog: personenkatalog };
     const deps = {
       ...grundAttrappen(u, w), claim: q.claim, finish: q.finish, extendLease: q.extendLease,
       enqueue: q.enqueue, crawlAllSources: abrufAttrappe({ ausgefallen: [] })
     };
-    const quelle = bedarf.auftraege[0].payload.quelle;
-    const r = await SP.HANDLER.source_fetch({ id: "j1", payload: { quelle }, freshnessWindow: "F1" }, deps);
+    const auftrag = bedarf.auftraege[0];
+    const r = await SP.HANDLER.source_fetch({ id: "j1", payload: auftrag.payload,
+      tenantId: auftrag.tenantId, freshnessWindow: auftrag.freshnessWindow }, deps);
     check("2.1 Der Abruf gelingt", r.ok === true && r.gespeichert > 0, `${r.gespeichert} Dokumente`);
     check("2.2 Er reiht Verstehensarbeit ein", r.verstehensAuftraege > 0, String(r.verstehensAuftraege));
   }
@@ -145,7 +158,7 @@ async function main() {
   {
     const u = uhr();
     const q = erzeugeSpeicherWarteschlange({ now: u.jetzt });
-    const w = { profile };
+    const w = { profile, katalog: personenkatalog };
     const deps = {
       ...grundAttrappen(u, w), claim: q.claim, finish: q.finish, extendLease: q.extendLease,
       enqueue: q.enqueue, offeneVorbedingungen: q.offeneVorbedingungen, zurueckstellen: q.zurueckstellen,
@@ -200,7 +213,7 @@ async function main() {
   {
     const u = uhr();
     const q = erzeugeSpeicherWarteschlange({ now: u.jetzt });
-    const w = { profile };
+    const w = { profile, katalog: personenkatalog };
     const deps = {
       ...grundAttrappen(u, w), claim: q.claim, finish: q.finish, extendLease: q.extendLease,
       enqueue: q.enqueue, crawlAllSources: abrufAttrappe({ ausgefallen: ["google-news"] })
