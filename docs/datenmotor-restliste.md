@@ -149,7 +149,7 @@ P-Schemata**. Ab sofort gilt genau EIN Schema:
 | `HELMUT_UNDERSTANDING_PRIORITY` | AUS | OP-14 |
 | `HELMUT_CRAWL_RUNS_RELATIONAL` + Migration `20260720` (nicht angewandt) | AUS | OP-17 |
 | `HELMUT_RETENTION_EXECUTE` (echte Löschung) | AUS (nur Trockenlauf) | OP-12 |
-| Migration `20260721` (DB-Härtung, Advisor-Fixes) | vorbereitet, nicht angewandt | OP-03 |
+| Migration `20260721` (DB-Härtung, Advisor-Fixes) | eingetragen als `20260716221109`, lesend bestätigt am 12.12.2026 | OP-03 |
 | `HELMUT_TENANT_LLM_CAP` (+ Limit-Envs) — Per-Mandant-Kostendeckel | AUS (verhaltensneutral) | OP-03 |
 | `HELMUT_V3_LAZY_UNDERSTANDING` (Lazy-Pfad; Feldbug inzwischen gefixt) | AUS | — (nur bei Reaktivierung relevant) |
 | Gate **on** / Cheap-Triage | shadow / aus | OP-18 |
@@ -196,8 +196,8 @@ P-Schemata**. Ab sofort gilt genau EIN Schema:
 - **Freigabe:** **JA** (Gründer + Anwalt/DSB).
 
 #### OP-03 · Zweitmandanten-Freigabepaket (Sicherheits-Scharfschaltung vor dem ersten zahlenden Zweitmandanten)
-- **Status:** offen; Provisionierung, Guards und Per-Mandant-Deckel sind gebaut und getestet (PR #96), aber: Migration `20260721` (DB-Härtung) **nicht angewandt**, `HELMUT_TENANT_LLM_CAP` **AUS**, DB-seitige Durchsetzung (RLS-Backstop vs. stillgelegter JWT-Modus, `main-auth`-Blob-Restlücke) nur als App-Schicht wirksam.
-- **Fehlender Schritt:** (a) Migration `20260721` einspielen (Rollback + Runbook vorhanden), (b) `HELMUT_TENANT_LLM_CAP=1` + Limits setzen, (c) dokumentierte Entscheidung zur DB-seitigen Durchsetzung (Nachfolgekonzept für den stillgelegten JWT-Modus bzw. bewusste App-Guard-Akzeptanz) inkl. Schließung der `main-auth`-Blob-Restlücke, (d) Provisionierungs-Probelauf für einen Testmandanten dokumentieren.
+- **Status am 12.12.2026:** offen. Die DB-Härtung `20260721_security_advisor_hardening` steht unter `20260716221109` im Produktionsjournal. Die lesende Prüfung bestätigt 17 `tenant_isolation`-Policies und `BYPASSRLS` für `service_role`. Die App-Guards bleiben wirksam und erforderlich. Das Auth-Schreiblast-Update hat Nutzungs- und Budgetfelder ausgelagert. Die gemeinsame Ablage für Konten und Sitzungen bleibt Teil von OP 03. [Abgleich in Issue 1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7639725513)
+- **Fehlende Schritte:** (a) den mandatsbezogenen Kostendeckel und die vorgesehenen Limits in beiden Umgebungen verifizieren und gegebenenfalls gesondert freigeben, (b) die Entscheidung zur DB-seitigen Durchsetzung und zur gemeinsamen Auth-Ablage dokumentieren und abnehmen, (c) gefahrlos gestufte Mandatsaufnahme einschließlich zweier synthetischer Mandate und unveränderter Bestandsversorgung nachweisen.
 - **Abhängigkeiten:** OP-01 empfohlen vorher (Backups vor Migrationen); OP-04 (saubere Mandantenbasis).
 - **Risiko:** mittel — Migration additiv mit Rollback; zu niedrige Limits könnten Mandanten drosseln (bewusst freigabepflichtig).
 - **Parallelisierbarkeit:** (a)–(d) untereinander sequenziell sinnvoll; als Paket parallel zu OP-05…OP-10.

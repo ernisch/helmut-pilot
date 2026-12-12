@@ -2660,14 +2660,17 @@ async function handleRequest(request, response) {
     }
     if (request.method === "POST") {
       return handleJson(request, response, async (body) => {
+        const quickStartKeys = ["party", "faction", "committee", "constituency", "state"];
+        const hasQuickStart = quickStartKeys.some((key) => String(body[key] || "").trim())
+          || (Array.isArray(body.focusTopics) && body.focusTopics.length);
+        if (body.active === false && String(body.role || "").trim().toLowerCase() === "abgeordneter" && hasQuickStart) {
+          throw accounts.httpError(400, "Gesperrtes Konto separat anlegen und das Mandatsprofil anschließend bewusst inaktiv speichern.");
+        }
         const user = await accounts.createUser(body);
         // Schnellstart: optionale Kern-Mandatsdaten direkt ins Profil schreiben,
         // damit Helmut ab Tag 1 personalisiert. DSGVO: nur berufliche Pflichtfelder,
         // editier-/löschbar durch den/die Abgeordnete:n.
         if (user.role === "abgeordneter" && user.politicianId) {
-          const quickStartKeys = ["party", "faction", "committee", "constituency", "state"];
-          const hasQuickStart = quickStartKeys.some((key) => String(body[key] || "").trim())
-            || (Array.isArray(body.focusTopics) && body.focusTopics.length);
           if (hasQuickStart) {
             await saveProfile(await normalizeProfile({
               fullName: user.name,
