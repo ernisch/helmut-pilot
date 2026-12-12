@@ -1186,15 +1186,15 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     // archiviert. Kanonisch steht weiterhin die textlose Suchprojektion.
     const amtlicherArchivstand = { ...row, published_at: "2026-10-25T09:53:00Z" };
     let datierteOriginale = [amtlicherArchivstand];
-    w.deps.leseEindeutigeBundestagFassung = R.erzeuge({ storeId: "main", request: async endpoint => {
+    w.deps.leseEindeutigeBundestagFassung = R.erzeuge({ storeId: "lokal_archiv", request: async endpoint => {
       const url = new URL(endpoint, "https://local.invalid");
       A.equal(url.pathname, "/rest/v1/helmut_store");
-      A.equal(url.searchParams.get("id"), `like.main-rohstand-${row.id.slice(3)}-*`);
+      A.equal(url.searchParams.get("id"), `like.lokal\\_archiv-rohstand-${row.id.slice(3)}-*`);
       A.equal(url.searchParams.get("data->dokument->>source_id"), "eq.bundestag");
       A.equal(url.searchParams.get("limit"), "5");
       return datierteOriginale.map(dokument => {
         const quellenHash = R.standHash(dokument);
-        return { id: `main-rohstand-${row.id.slice(3)}-${quellenHash}`, data: { version: 1, quellenHash, dokument } };
+        return { id: `lokal_archiv-rohstand-${row.id.slice(3)}-${quellenHash}`, data: { version: 1, quellenHash, dokument } };
       });
     } }).leseEindeutigeBundestagFassung;
     w.calls.length = 0;
