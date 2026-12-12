@@ -233,9 +233,12 @@ BVV-Versorgung ab. [Abrufregeln BVV Mitte](https://www.sitzungsdienst-mitte.de/r
   je Herausgeber belegten Abruf- und Nutzungsweg.
   [DIP-Schnittstelle](https://search.dip.bundestag.de/api/v1/swagger-ui/)
 - **Berlin.** Der vorhandene PARDOK-Dispatch fragt im lokalen Prüfpfad die 20.
-  Wahlperiode und belegte Metadaten ab. Der individuelle Schlüssel wurde bereits
-  beantragt. Vor einer Seriennutzung fehlen der bestätigte Zugang, eine echte
-  Antwortprobe und die Abnahme der mandatsgebundenen Projektion samt Attribution.
+  Wahlperiode und belegte Metadaten ab. Der Herausgeber hat den individuellen
+  Schlüssel am 02.12.2026 erteilt. Die lokale Ablage im macOS-Schlüsselbund
+  wurde am 12.12.2026 bestätigt. Der begrenzte authentifizierte Abruf lieferte
+  bis zur Zeitgrenze keine bestätigte Antwort. Für die Abnahme fehlen
+  weiter ein echter Metadatenstand und die mandatsgebundene Projektion samt
+  Attribution für genau diesen Datenweg.
   [Antragsnachweis](../betrieb/berlin-pardok-apikey-anfrage-20261130.md) ·
   [API-Vertrag](https://pardok.parlament-berlin.de/api/v1/openapi.json)
 - **Brandenburg.** Für eine verknüpfte Drucksache kann die Kundenausgabe zusätzlich
