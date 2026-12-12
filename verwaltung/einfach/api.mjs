@@ -1,6 +1,6 @@
 import { createAdminReader } from '../api.mjs';
 import { createAdminActions, AdminMutationError } from '../original-actions.mjs';
-import { berlinDay, validId, canManageAccess } from './model.mjs';
+import { berlinDay, validId, canManageAccess, isPreparedCustomer, profileActivationState } from './model.mjs';
 import { profilePartyOptions, profileFactionOptions, federalStateOptions, constituencyChoices } from './profil-auswahl.mjs';
 import { createQuellenlauf } from '../original-quellenlauf.mjs';
 export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now=()=>new Date(), origin=globalThis.location?.origin||'http://localhost', host=globalThis.window }={}) {
@@ -88,11 +88,13 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
     return readback;
  }
  async function invite(id){if(!validId(id))throw new AdminMutationError(400);
-   const users=await request('/api/admin/users');const user=users.find(u=>u.id===id);
-   if(!user||user.role!=='abgeordneter'||['gekuendigt','deaktiviert'].includes(user.status))throw new AdminMutationError(409);
-   if(user.active===false)await actions.setAccess(id,true);
+   const users=await request('/api/admin/users');
+   const targets=Array.isArray(users)?users.filter(user=>user?.id===id):[];
+   const user=targets[0];
+   if(targets.length!==1||!canManageAccess(user)||user.active!==true)throw new AdminMutationError(409);
    const result=await request(`/api/admin/users/${encodeURIComponent(id)}/invite`,{method:'POST',body:{}});
-   const url=new URL(result.inviteUrl,origin);
+   let url;
+   try{url=new URL(result.inviteUrl,origin);}catch{throw new AdminMutationError(0,true);}
    // Kanonische App-Adresse nur ausgeben, niemals als Fetch-Ziel verwenden.
    const sameOrigin=url.origin===origin;
    if((url.protocol!=='https:'&&!(sameOrigin&&url.protocol==='http:'))||url.username||url.password||url.pathname!=='/passwort-setzen'||!url.searchParams.get('token')||typeof result.mail?.sent!=='boolean')throw new AdminMutationError(0,true);
@@ -126,16 +128,20 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
     const saved=await saveProfile(account.politicianId,{fullName:name,...fields},{requireNew:true});
     const optionalMissing=dto.focusTopics.length?[]:['mind. ein Schwerpunkt oder Ausschuss'];
     if(saved.profile?.profileActive!==false||!Array.isArray(saved.validierung?.fehlendePflichtfelder)||saved.validierung.fehlendePflichtfelder.some(label=>!optionalMissing.includes(label))||Object.keys(fields).some(k=>JSON.stringify(saved.profile?.[k])!==JSON.stringify(fields[k])))throw new AdminMutationError(0,true);
-    stage='invite';
-    const invitation=await invite(account.id);
-    const users=await request('/api/admin/users'),matches=users.filter(u=>u.id===account.id);
-    if(matches.length!==1||matches[0].active!==true||matches[0].politicianId!==account.politicianId||matches[0].email!==dto.email||invitation.purpose!=='invite')throw new AdminMutationError(0,true);
-    return {user:matches[0],...saved,invitation,invitationSent:invitation.mail.sent===true};
+    stage='readback';
+    const users=await request('/api/admin/users');
+    const matches=Array.isArray(users)?users.filter(user=>user?.politicianId===account.politicianId):[];
+    const prepared=matches[0];
+    if(matches.length!==1||!isPreparedCustomer(prepared)||prepared.id!==account.id
+      ||prepared.email!==dto.email||prepared.invite!==null)throw new AdminMutationError(0,true);
+    return {user:prepared,...saved};
    }catch(error){
     const known=error instanceof AdminMutationError?error:new AdminMutationError(0,true);
     if(account){
      known.partialAccount={id:account.id,politicianId:account.politicianId,email:account.email};known.stage=stage;
-     known.message=stage==='profile'?'Der Kunde wurde angelegt. Die Mandatsangaben wurden nicht vollständig bestätigt; es wurde keine Einladung versendet. Bitte den angelegten Kunden prüfen.':'Kunde und Mandat wurden angelegt. Die Einladung wurde nicht bestätigt. Bitte den angelegten Kunden prüfen, bevor Sie die Einladung erneut senden.';
+     known.message=stage==='profile'
+      ?'Das Konto wurde angelegt. Die Mandatsangaben konnten noch nicht vollständig bestätigt werden. Prüfen Sie den Kundenstand.'
+      :'Die Anlage konnte noch nicht vollständig bestätigt werden. Prüfen Sie den Kundenstand vor einer weiteren Änderung.';
     }
     throw known;
    }
@@ -144,9 +150,14 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
   activateProfile(id){if(!validId(id))return Promise.reject(new AdminMutationError(400));return mutate(async()=>{
    const before=await request(`/api/admin/profile/${encodeURIComponent(id)}`);
    if(before.profile?.id!==id||before.profile.profileActive!==false||!Array.isArray(before.validierung?.fehlendePflichtfelder)||before.validierung.fehlendePflichtfelder.length||before.validierung?.budgetProbleme?.length)throw new AdminMutationError(409);
+   const users=await request('/api/admin/users');
+   if(!Array.isArray(users))throw new AdminMutationError();
+   const matches=users.filter(user=>user?.politicianId===id);
+   if(matches.some(isPreparedCustomer)&&(matches.length!==1||profileActivationState(before)!=='ready'))throw new AdminMutationError(409);
    const result=await request(`/api/admin/profile/${encodeURIComponent(id)}`,{method:'PATCH',body:{profileActive:true}});
    if(result.profile?.id!==id||result.profile.profileActive!==true)throw new AdminMutationError(0,true);
-   const after=await request(`/api/admin/profile/${encodeURIComponent(id)}`);
+   let after;
+   try{after=await request(`/api/admin/profile/${encodeURIComponent(id)}`);}catch(error){throw new AdminMutationError(error.status,true);}
    if(after.profile?.id!==id||after.profile.profileActive!==true)throw new AdminMutationError(0,true);
    return after;
   });},
@@ -155,6 +166,12 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
    const users=await request('/api/admin/users'),matches=Array.isArray(users)?users.filter(u=>u.id===id):[];
    const before=matches[0];
    if(matches.length!==1||!canManageAccess(before)||before.active===active)throw new AdminMutationError(409);
+   if(active&&isPreparedCustomer(before)){
+    if(!validId(before.politicianId)||users.filter(user=>user?.politicianId===before.politicianId).length!==1)throw new AdminMutationError(409);
+    const detail=await request(`/api/admin/profile/${encodeURIComponent(before.politicianId)}`);
+    if(detail.profile?.id!==before.politicianId||detail.profile.profileActive!==true||profileActivationState(detail)!=='ready')
+     throw new AdminMutationError(409,false,{message:'Prüfen Sie das Mandat und aktivieren Sie die Versorgung vor der Zugangsfreigabe.'});
+   }
    const consistent=u=>u?.id===id&&u.role===before.role&&u.status===before.status&&u.politicianId===before.politicianId&&u.active===active;
    const result=await actions.setAccess(id,active);
    if(!consistent(result))throw new AdminMutationError(0,true);

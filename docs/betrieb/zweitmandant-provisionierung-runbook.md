@@ -6,24 +6,28 @@ Admin-Prozess, **kein** Self-Service, **kein** Referentenzugang.
 
 ## Inaktive Anlage in der Verwaltung
 
-Konto- und Profilaktivität sind getrennte Zustände. Über die Admin-API zuerst
-das Abgeordnetenkonto ausdrücklich gesperrt anlegen (`active: false`). Der
-Kontoaufruf akzeptiert dabei keine fachlichen Schnellstartfelder und erstellt
-keinen Einladungslink. Anschließend die zugeordnete Mandatskennung und den
-erwarteten fehlenden Profilstand lesen. Ein vorhandenes Profil erst nach
-eigenständiger Zuordnungsprüfung bearbeiten. Das neue Profil bewusst über die
-Admin-Profilroute mit `profileActive: false` speichern. Reine Profilkorrekturen
-behalten diesen Zustand bei. Die allgemeine Einladungsschaltfläche ist für
-bereits zur Einladung freigegebene Konten.
+1. **Kunde anlegen.** Kontaktdaten und bestätigte Mandatsdaten eintragen.
+   Im Stand **In Vorbereitung** sind das Konto gesperrt und das Mandat inaktiv.
+   Die Anlage verschickt keine Einladung. Bei einer Teilanlage den gespeicherten
+   Kundenstand prüfen, bevor ein weiterer Versuch erfolgt.
+2. **Versorgung vorprüfen.** Konto, Mandatskennung, Profilstand, Pflichtversorgung
+   und Nutzungsrechte bestätigen. Die Verwaltung prüft die technischen
+   Profilvoraussetzungen. Die fachliche Vorprüfung und
+   [OP 03](../datenmotor-restliste.md#op-03--zweitmandanten-freigabepaket-sicherheits-scharfschaltung-vor-dem-ersten-zahlenden-zweitmandanten)
+   brauchen eigene Belege. Bei offenen Pflichtbelegen bleibt das Mandat inaktiv.
+3. **Versorgung, Zugang und Einladung freigeben.** Nach der konkreten Freigabe
+   nacheinander **Versorgung aktivieren**, **Zugang freigeben** und **Einladung
+   senden** wählen. Die Person setzt das Passwort über den Einmallink selbst.
+   [Zustellbeleg, Passwortreset und Support](systemmails.md).
+4. **Deaktivierung prüfen.** Für den Rückweg Versorgung und Zugang getrennt
+   sperren. Zugangsentzug und Bestandsversorgung anschließend lesend bestätigen.
 
-Bei der Aufnahme eines zusätzlichen Mandats vor jeder Freigabe den gespeicherten
-Konto- und Profilstand, Rolle, eindeutige Zuordnung, tatsächliche Pflichtversorgung,
-Quellenrechte und [OP 03](../datenmotor-restliste.md#op-03--zweitmandanten-freigabepaket-sicherheits-scharfschaltung-vor-dem-ersten-zahlenden-zweitmandanten)
-prüfen. Bei offenen Pflichtbelegen die Anlage gesperrt lassen. Ein gesondert
-freigegebener Einladungslink kommt erst nach Freigabe des Kontos in Betracht.
-Die Person setzt das Passwort selbst. Für Ausstieg und Rückweg Profil und Konto
-getrennt deaktivieren und den Zugangsentzug sowie die Bestandsversorgung lesend
-kontrollieren.
+Für die Admin-API zuerst das Abgeordnetenkonto mit `active: false` anlegen.
+Dabei sind fachliche Schnellstartfelder gesperrt. Anschließend die zugeordnete
+Mandatskennung und den erwarteten fehlenden Profilstand lesen. Ein vorhandenes
+Profil erst nach eigenständiger Zuordnungsprüfung bearbeiten. Das neue Profil
+separat mit `profileActive: false` speichern. Reine Profilkorrekturen behalten
+den Aktivitätszustand bei.
 
 ## Was der Prozess anlegt/zuordnet (idempotent)
 1. **Auth-Nutzer** (Rolle `abgeordneter`, gebunden an die `politicianId` = Profil-id).

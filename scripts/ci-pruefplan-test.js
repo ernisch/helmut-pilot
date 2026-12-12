@@ -84,6 +84,14 @@ check("Verwaltungsdateien bleiben relevant, Gestaltung erhaelt Browserpruefung",
   assert.deepEqual(markup.bereiche, ["admin", "ui"]);
 });
 
+check("Module der einfachen Verwaltung verlangen Browserpruefung", () => {
+  for (const file of ["api.mjs", "app.mjs", "model.mjs", "preview.mjs"]) {
+    const plan = P.plan([`verwaltung/einfach/${file}`]);
+    assert.equal(plan.browser, true, file);
+    assert(plan.bereiche.includes("admin"), file);
+  }
+});
+
 check("Unbekannte Skripte behalten die konservative Vollpruefung", () => {
   const p = P.plan(["scripts/unbekannte-verwaltungsschnittstelle.js"]);
   assert.equal(p.mode, "full");

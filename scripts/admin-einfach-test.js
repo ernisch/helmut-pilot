@@ -74,18 +74,21 @@ async function run({browser=false,evidenceDir=null}={}){
   });
   const mandate={party:'SPD',faction:'SPD',parliamentType:'Bundestag',state:'Berlin',constituency:'Kein Wahlkreis (Landesliste)',focusTopics:['Fiktives Thema']};
   let user;
-  await check('Vollstaendige Anlage speichert Konto und Mandat vor der einmaligen Einladung',async()=>{
+  await check('Vollständige Anlage bestätigt gesperrtes Konto und inaktives Mandat ohne Einladung',async()=>{
    await storage.saveProfile({id:'fiktiver-kunde-einfach',fullName:'Fiktiver Kunde Einfach',party:'SPD',faction:'SPD',profileActive:false});
    const result=await api.createCustomer({...mandate,name:'Fiktiver Kunde Einfach',email:'einfach@example.invalid'});user=result.user;
    assert.match(user.politicianId,/^kunde-/);assert.notEqual(user.politicianId,'fiktiver-kunde-einfach');
    assert.equal((await storage.getProfile('fiktiver-kunde-einfach')).fullName,'Fiktiver Kunde Einfach');
-   const stored=await accounts.getUserByIdRaw(user.id);assert.equal(stored.name,'Fiktiver Kunde Einfach');assert.equal(stored.active,true);assert.equal(stored.status,'eingeladen');assert.equal(stored.passwordHash,null);
+   const stored=await accounts.getUserByIdRaw(user.id);assert.equal(stored.name,'Fiktiver Kunde Einfach');assert.equal(stored.active,false);assert.equal(stored.status,'eingeladen');assert.equal(stored.passwordHash,null);
    assert.doesNotMatch(stored.customer.internalNote,/Ansprechpartner|Tarifwunsch/);
-   assert.ok((await accounts.listPendingInvites())[user.id]);
+   assert.equal((await accounts.listPendingInvites())[user.id],undefined);
    assert.equal((await storage.getProfile(user.politicianId)).profileActive,false);
    assert.deepEqual((await storage.getProfile(user.politicianId)).focusTopics,mandate.focusTopics);
-   assert.equal(mailCalls.length,1);assert.equal(mailCalls[0].message.to,user.email);
-   assert.equal(mailCalls[0].profile.fullName,user.name);assert.equal(result.invitation.mail.sent,false);
+   assert.equal(mailCalls.length,0);assert.equal(result.invitation,undefined);
+   await assert.rejects(api.invite(user.id),e=>e.status===409);
+   await assert.rejects(api.setAccess(user.id,true),e=>e.status===409);
+   assert.equal((await accounts.getUserByIdRaw(user.id)).active,false);
+   assert.equal((await accounts.listPendingInvites())[user.id],undefined);
    assert.equal((await api.load()).customers.some(c=>c.userId===user.id),true);
   });
   await check('Doppelte E-Mail legt kein zweites Konto an',async()=>{
@@ -99,10 +102,10 @@ async function run({browser=false,evidenceDir=null}={}){
    await assert.rejects(api.createCustomer({...mandate,name:'Fiktiv Falsch',email:'falsch@example.invalid',constituency:'Falscher Wahlkreis'}),e=>e.status===400);
    assert.equal((await accounts.listUsers()).length,before);assert.equal(mailCalls.length,mailCount);
   });
-  await check('Leere oder ausgelassene Schwerpunkte erlauben Anlage und Einladung, Versorgung bleibt pausiert',async()=>{
+  await check('Leere oder ausgelassene Schwerpunkte erlauben die gesperrte Anlage, die Versorgung bleibt pausiert',async()=>{
    for(const [email,focusTopics] of [['ohne-themen@example.invalid',[]],['spaeter@example.invalid',undefined]]){
     const result=await api.createCustomer({...mandate,name:'Fiktiv ohne Schwerpunkte',email,focusTopics});
-    assert.equal(result.user.active,true);assert.ok((await accounts.listPendingInvites())[result.user.id]);assert.deepEqual((await storage.getProfile(result.user.politicianId)).focusTopics,[]);
+    assert.equal(result.user.active,false);assert.equal((await accounts.listPendingInvites())[result.user.id],undefined);assert.deepEqual((await storage.getProfile(result.user.politicianId)).focusTopics,[]);
     assert.deepEqual(result.validierung.fehlendePflichtfelder,['mind. ein Schwerpunkt oder Ausschuss']);
     const data=await api.load();assert.equal(customerState(data,data.customers.find(c=>c.userId===result.user.id)).label,'Schwerpunkte offen');
     await assert.rejects(api.activateProfile(result.user.politicianId),e=>e.status===409);assert.equal((await storage.getProfile(result.user.politicianId)).profileActive,false);
@@ -116,12 +119,19 @@ async function run({browser=false,evidenceDir=null}={}){
    const c=await accounts.getUserByIdRaw(failure.partialAccount.id);assert.equal(c.active,false);
    assert.equal(await storage.getProfile(c.politicianId),null);assert.equal((await accounts.listPendingInvites())[c.id],undefined);assert.equal(mailCalls.length,mailCount);broken.dispose();
   });
-  await check('Unklare Einladungsantwort wird nicht wiederholt und nennt bestehenden Kunden',async()=>{
+  await check('Unklare Antwort einer ausdrücklich gestarteten Einladung wird nicht automatisch wiederholt',async()=>{
    let sends=0;
    const broken=createSimpleApi({origin:base,fetcher:async(url,options={})=>{const r=await authenticated(url,options);if(url.endsWith('/invite')){sends++;throw new Error('Synthetischer Antwortverlust');}return r;}});
-   await broken.load();let failure;
-   await assert.rejects(broken.createCustomer({...mandate,name:'Fiktiver Antwortverlust',email:'antwortverlust@example.invalid'}),e=>{failure=e;return e.stage==='invite'&&e.outcomeUnknown&&!!e.partialAccount;});
-   assert.equal(sends,1);assert.ok((await accounts.listPendingInvites())[failure.partialAccount.id]);assert.equal((await storage.getProfile(failure.partialAccount.politicianId)).profileActive,false);broken.dispose();
+   await api.load();
+   const staged=(await api.createCustomer({...mandate,name:'Fiktiver Antwortverlust',email:'antwortverlust@example.invalid'})).user;
+   await api.activateProfile(staged.politicianId);
+   await api.setAccess(staged.id,true);
+   await broken.load();
+   await assert.rejects(broken.invite(staged.id),e=>e.outcomeUnknown);
+   assert.equal(sends,1);
+   assert.ok((await accounts.listPendingInvites())[staged.id]);
+   assert.equal((await accounts.getUserByIdRaw(staged.id)).active,true);
+   broken.dispose();
   });
   await check('Mandatsangaben werden wirklich gespeichert und bleiben zunaechst inaktiv',async()=>{
    const input={fullName:user.name,party:'SPD',faction:'SPD',parliamentType:'Bundestag',state:'Berlin',constituency:'Fiktiver Wahlkreis',focusTopics:['Fiktives Thema']};
@@ -138,10 +148,40 @@ async function run({browser=false,evidenceDir=null}={}){
   await check('Aktivierung ist explizit und erzeugt noch keinen Briefing-Erfolgsnachweis',async()=>{
    const r=await api.activateProfile(user.politicianId);assert.equal(r.profile.profileActive,true);
    const d=await api.load(),c=d.customers.find(c=>c.userId===user.id);assert.equal(customerState(d,c).key,'unknown');
+   assert.equal((await accounts.getUserByIdRaw(user.id)).active,false);
+   assert.equal((await accounts.listPendingInvites())[user.id],undefined);
+  });
+  await check('Fehlender aktueller Profilnachweis verhindert Freigabe und Einladung',async()=>{
+   let writes=0;
+   const client=createSimpleApi({origin:base,fetcher:async(url,options={})=>{
+    if(options.method==='PATCH'||url.endsWith('/invite'))writes++;
+    const response=await authenticated(url,options);
+    if(url.endsWith('/profile/'+user.politicianId)){
+     const detail=await response.json();delete detail.bereitschaft;return Response.json(detail);
+    }
+    return response;
+   }});
+   await client.load();
+   await assert.rejects(client.setAccess(user.id,true),e=>e.status===409);
+   await assert.rejects(client.invite(user.id),e=>e.status===409);
+   assert.equal(writes,0);assert.equal((await accounts.getUserByIdRaw(user.id)).active,false);
+   client.dispose();
+  });
+  await check('Erst bestätigte Freigabe erlaubt bewusste Einladung ohne Profiländerung',async()=>{
+   const before=await storage.getProfile(user.politicianId);
+   const count=mailCalls.length;
+   const released=await api.setAccess(user.id,true);
+   assert.equal(released.active,true);assert.equal(released.invite,null);assert.equal(mailCalls.length,count);
+   const invitation=await api.invite(user.id);
+   assert.equal(invitation.purpose,'invite');assert.equal(invitation.mail.sent,false);
+   assert.ok((await accounts.listPendingInvites())[user.id]);
+   assert.deepEqual(await storage.getProfile(user.politicianId),before);
+   assert.equal(mailCalls.length,count+1);assert.equal(mailCalls[count].message.to,user.email);
   });
   const managed=await accounts.createUser({name:'Fiktive Zugangsprobe',email:'zugangsprobe@example.invalid',role:'abgeordneter',password:'Only-Synthetic-123!'});
   await storage.saveProfile({id:managed.politicianId,fullName:managed.name,party:'SPD',faction:'SPD',profileActive:false});
   await check('Zugangsanzeige trennt Einladung, Freigabe, Sperre und unbekannten Stand',async()=>{
+   assert.equal(accessState({active:false,status:'eingeladen',role:'abgeordneter'}).key,'prepared');
    assert.equal(accessState({active:true,status:'eingeladen'}).key,'invited');
    assert.equal(accessState({active:true,status:'aktiv'}).key,'active');
    assert.equal(accessState({active:false,status:'aktiv'}).key,'blocked');
@@ -260,7 +300,7 @@ async function run({browser=false,evidenceDir=null}={}){
    const oldProfile=await storage.getProfile(user.politicianId);
    await storage.saveProfile({...oldProfile,party:'Fiktive Regionalpartei',faction:'Fiktive Fraktion',constituency:'Fiktive Region'});
    const {chromium}=require('playwright');
-   browserInstance=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking']});
+   browserInstance=await chromium.launch({executablePath:process.env.HELMUT_BROWSER_EXECUTABLE_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking']});
    const context=await browserInstance.newContext({viewport:{width:1440,height:1100}});
    await context.addCookies([{name:'helmut_session',value:cookie.slice(cookie.indexOf('=')+1),url:base}]);
    const page=await context.newPage();
@@ -296,12 +336,37 @@ async function run({browser=false,evidenceDir=null}={}){
    if(evidenceDir){await page.setViewportSize({width:390,height:1100});await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(evidenceDir,'app-mandat-dropdown-mobil.png'),fullPage:true});}
    await page.locator('#new-customer button[type="submit"]').click();
    await page.getByRole('heading',{name:'Fiktiver Browserkunde',exact:true}).waitFor();
-   await check('Browser speichert Dropdownwerte, ohne den Kunden als versorgt auszugeben',async()=>{const c=(await accounts.listUsers()).find(u=>u.email==='browser@example.invalid');const p=await storage.getProfile(c.politicianId);assert.equal(p.parliamentType,'Landtag');assert.equal(p.party,'SPD');assert.equal(p.faction,'SPD');assert.equal(p.constituency,'Kein Wahlkreis (Landesliste)');assert.equal(p.profileActive,false);assert.match(await page.locator('main').innerText(),/Die Versorgung ist noch nicht aktiv/);});
-   await check('Ein Klick legt den Kunden an und uebergibt die Einladung an den gesperrten Mailweg',async()=>{
-    const c=await accounts.getUserByEmailRaw('browser@example.invalid');assert.equal(c.active,true);assert.equal(c.status,'eingeladen');assert.equal(c.passwordHash,null);
-    assert.equal(mailCalls.filter(m=>m.message.to===c.email).length,1);assert.ok(mailCalls.find(m=>m.message.to===c.email).profile);
-    assert.ok((await accounts.listPendingInvites())[c.id]);assert.equal(await page.getByText('Kunde angelegt.',{exact:true}).count(),1);
-    assert.equal(await page.getByText('Einladung versendet.',{exact:true}).count(),0);assert.equal(await page.locator('#invite-url').count(),1);
+   await check('Browser speichert Dropdownwerte, ohne den Kunden als versorgt auszugeben',async()=>{const c=(await accounts.listUsers()).find(u=>u.email==='browser@example.invalid');const p=await storage.getProfile(c.politicianId);assert.equal(p.parliamentType,'Landtag');assert.equal(p.party,'SPD');assert.equal(p.faction,'SPD');assert.equal(p.constituency,'Kein Wahlkreis (Landesliste)');assert.equal(p.profileActive,false);assert.match(await page.locator('main').innerText(),/Aufnahme in Vorbereitung/);});
+   await check('Anlage lässt den Kundenzugang gesperrt und erzeugt keinen Zugangslink',async()=>{
+    const c=await accounts.getUserByEmailRaw('browser@example.invalid');assert.equal(c.active,false);assert.equal(c.status,'eingeladen');assert.equal(c.passwordHash,null);
+    assert.equal(mailCalls.filter(m=>m.message.to===c.email).length,0);
+    assert.equal((await accounts.listPendingInvites())[c.id],undefined);
+    assert.equal(await page.getByText('Kunde angelegt.',{exact:true}).count(),1);
+    assert.equal(await page.locator('[data-action="access-enable"]').count(),0);
+    assert.equal(await page.locator('[data-action="invite"]').isDisabled(),true);
+    assert.equal(await page.locator('#invite-url').count(),0);
+   });
+   async function releaseCustomer(){
+    await page.locator('[data-action="activate"]').click();
+    await page.getByText('Aktiv',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Heute bereit',{exact:true}).count(),0);
+    const c=await accounts.getUserByEmailRaw(await page.locator('main .head .sub').innerText());
+    assert.equal(c.active,false);
+    await page.locator('[data-action="access-enable"]').click();
+    await page.getByText('Zugang freigegeben.',{exact:true}).waitFor();
+    assert.equal((await accounts.listPendingInvites())[c.id],undefined);
+    assert.equal(await page.locator('#invite-url').count(),0);
+    assert.equal(mailCalls.filter(m=>m.message.to===c.email).length,0);
+   }
+   await check('Bewusste Aktivierung und Zugangsfreigabe versenden keine Einladung',releaseCustomer);
+   await page.locator('[data-action="invite"]').click();
+   await page.locator('#invite-url').waitFor();
+   await check('Erst die Einladungsaktion erstellt den richtigen Einmallink',async()=>{
+    const c=await accounts.getUserByEmailRaw('browser@example.invalid');
+    assert.equal(c.active,true);
+    assert.equal(mailCalls.filter(m=>m.message.to===c.email).length,1);
+    assert.ok(mailCalls.find(m=>m.message.to===c.email).profile.profileActive);
+    assert.ok((await accounts.listPendingInvites())[c.id]);
    });
    const invitationUrl=await page.locator('#invite-url').inputValue(),invitation=new URL(invitationUrl);
    const customerContext=await browserInstance.newContext({viewport:{width:390,height:900}});
@@ -321,9 +386,7 @@ async function run({browser=false,evidenceDir=null}={}){
    });
    await customerContext.close();
    await page.locator('[data-action="refresh"]:visible').first().click();
-   await page.locator('[data-action="activate"]').click();
-   await page.getByText('Aktiv',{exact:true}).waitFor();
-   await check('Aktivieren bleibt getrennt vom tatsaechlichen Briefing',async()=>{assert.equal(await page.getByText('Heute bereit',{exact:true}).count(),0);});
+   await page.getByText('Zugang aktiv',{exact:true}).waitFor();
    await page.locator('[data-action="invite"]').click();await page.locator('#invite-url').waitFor();
    await check('Nach Passwortsetzen entsteht ein Reset-Einmaltoken statt einer zweiten Einladung',async()=>{const token=new URL(await page.locator('#invite-url').inputValue()).searchParams.get('token');const state=await accounts.inspectPasswordToken(token);assert.equal(state.valid,true);assert.equal(state.purpose,'reset');assert.equal(await page.getByText('Einladung versendet.',{exact:true}).count(),0);});
    await page.locator('[data-action="hide-invite"]').click();
@@ -361,14 +424,31 @@ async function run({browser=false,evidenceDir=null}={}){
    await context.route(invitePattern,async route=>{const response=await route.fetch();const body=await response.json();body.mail={sent:true,synthetic:true};await route.fulfill({response,json:body});});
    await fillNewCustomer('Fiktive Versandprobe','versandprobe@example.invalid');await page.locator('#new-customer button[type="submit"]').click();
    await page.getByRole('heading',{name:'Fiktive Versandprobe',exact:true}).waitFor();
-   await check('Ein synthetischer positiver Versandbeleg zeigt die abgeschickte Einladung',async()=>{assert.match(await page.locator('[role="status"]').innerText(),/an versandprobe@example.invalid versendet/);assert.equal(await page.getByText('Einladung versendet.',{exact:true}).count(),1);assert.equal(mailCalls.filter(m=>m.message.to==='versandprobe@example.invalid').length,1);});
+   await releaseCustomer();
+   await page.locator('[data-action="invite"]').click();await page.locator('#invite-url').waitFor();
+   await check('Ein synthetischer positiver Versandbeleg zeigt die abgeschickte Einladung',async()=>{
+    const receipt=page.getByRole('status').filter({hasText:'Einladung versendet.'});
+    assert.match(await receipt.innerText(),/An versandprobe@example.invalid/);
+    assert.equal(mailCalls.filter(m=>m.message.to==='versandprobe@example.invalid').length,1);
+   });
    await context.unroute(invitePattern);
    await fillNewCustomer('Fiktiv spaetere Schwerpunkte','spaetere-schwerpunkte@example.invalid');await page.locator('#topics').fill('');
    await page.setViewportSize({width:390,height:900});await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));
    if(evidenceDir)await page.screenshot({path:path.join(evidenceDir,'app-kunde-ohne-schwerpunkte-mobil.png'),fullPage:true});
    await page.locator('#new-customer button[type="submit"]').click();await page.getByRole('heading',{name:'Fiktiv spaetere Schwerpunkte',exact:true}).waitFor();
-   await check('Browser legt einen Kunden ohne Schwerpunkte an und bietet den Einladungslink an',async()=>{assert.equal(await page.locator('[data-action="activate"]').count(),0);assert.equal(await page.locator('.customer-tools .setting-row small').filter({hasText:'Schwerpunkte können später ergänzt werden.'}).count(),1);assert.ok((await accounts.listPendingInvites())[(await accounts.getUserByEmailRaw('spaetere-schwerpunkte@example.invalid')).id]);});
-   const laterInvitation=new URL(await page.locator('#invite-url').inputValue());
+   const staged=await accounts.getUserByEmailRaw('spaetere-schwerpunkte@example.invalid');
+   await check('Browser zeigt fehlende Schwerpunkte und sperrt die Aufnahme',async()=>{
+    assert.equal(await page.locator('[data-action="activate"]').count(),0);
+    assert.equal(await page.locator('[data-action="access-enable"]').count(),0);
+    assert.equal(await page.locator('[data-action="invite"]').isDisabled(),true);
+    assert.equal(await page.locator('#invite-url').count(),0);
+    assert.equal((await accounts.listPendingInvites())[staged.id],undefined);
+   });
+   // Separater lokaler Vorzustand eines bereits vor der Schutzänderung freigegebenen Kontos.
+   await accounts.updateUser(staged.id,{active:true});
+   const legacyToken=await accounts.createPasswordToken(staged.id,'invite');
+   const laterInvitation=new URL('/passwort-setzen',base);
+   laterInvitation.searchParams.set('token',legacyToken.token);
    const laterContext=await browserInstance.newContext({viewport:{width:390,height:900}});
    await laterContext.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
    const laterPage=await laterContext.newPage();await laterPage.goto(base+laterInvitation.pathname+laterInvitation.search);await laterPage.locator('#formView').waitFor({state:'visible'});
@@ -376,7 +456,7 @@ async function run({browser=false,evidenceDir=null}={}){
    await laterPage.locator('[data-view="settings"]:visible').first().waitFor();
    if(await laterPage.locator('[data-onboard-skip]:visible').count())await laterPage.locator('[data-onboard-skip]:visible').click();
    await laterPage.locator('[data-view="settings"]:visible').first().click();await laterPage.locator('[data-view="profile-topics"]:visible').click();await laterPage.locator('#profileForm').waitFor();
-   await check('Kunde kann sich ohne Schwerpunkte anmelden und die leere Profilauswahl oeffnen',async()=>{assert.equal(await laterPage.locator('[name^="topicPriority:"]').count(),0);await laterPage.getByText('Noch keine Schwerpunkte ausgewählt.',{exact:true}).waitFor();});
+   await check('Ein bereits freigegebenes Bestandskonto kann seine noch leere Profilauswahl öffnen',async()=>{assert.equal(await laterPage.locator('[name^="topicPriority:"]').count(),0);await laterPage.getByText('Noch keine Schwerpunkte ausgewählt.',{exact:true}).waitFor();});
    await laterPage.locator('.profile-topic-picker > summary').click();await laterPage.locator('[data-profile-add-topic="Wirtschaft"]').click();
    const savedLater=laterPage.waitForResponse(r=>r.request().method()==='PATCH'&&new URL(r.url()).pathname==='/api/profile/current');
    await laterPage.locator('#profileForm [type="submit"]').click();assert.equal((await savedLater).status(),200);await laterPage.locator('#profileForm').waitFor({state:'detached'});

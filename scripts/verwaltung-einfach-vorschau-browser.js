@@ -5,7 +5,7 @@ const {previewHtml}=require('./verwaltung-einfach-export');
 const dir=process.argv[2]?path.resolve(process.argv[2]):path.resolve(__dirname,'../docs/ui/verwaltung-einfach-20261111');
 (async()=>{
  const html=previewHtml();assert.equal(html,fs.readFileSync(path.join(dir,'vorschau.html'),'utf8'));
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking']});
+ const browser=await chromium.launch({executablePath:process.env.HELMUT_BROWSER_EXECUTABLE_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking']});
  const context=await browser.newContext({offline:true,viewport:{width:1440,height:1100}}),page=await context.newPage(),errors=[],external=[];
  let checks=0;const check=(name,value)=>{assert.ok(value,name);checks++;console.log('PASS '+name);};
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url()))external.push(r.url());});page.on('dialog',d=>d.accept());
@@ -40,7 +40,11 @@ const dir=process.argv[2]?path.resolve(process.argv[2]):path.resolve(__dirname,'
   await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));
   await page.screenshot({path:path.join(dir,'vorschau-kunde-komplett-mobil.png'),fullPage:true});
   await page.locator('#new-customer button[type="submit"]').click();await page.getByRole('heading',{name:'Fiktiver Vorschaukunde',exact:true}).waitFor();
-  check('Vollstaendiger Beispielkunde wird mit Einladung und pausierter Versorgung geoeffnet',await page.locator('main').innerText().then(t=>t.includes('Kunde angelegt.')&&t.includes('Es wurde keine E-Mail verschickt.')&&t.includes('Die Versorgung ist noch nicht aktiv.')));
+  check('Vollständiger Beispielkunde bleibt bis zur Freigabe in Vorbereitung',await page.locator('main').innerText().then(t=>t.includes('Kunde angelegt.')&&t.includes('Aufnahme in Vorbereitung.')&&t.includes('Es wurde keine Einladung verschickt.'))&&await page.locator('#invite-url').count()===0);
+  await page.locator('[data-action="activate"]').click();
+  await page.locator('[data-action="access-enable"]').click();
+  check('Vorschau schaltet den Zugang gesondert frei und versendet keine Einladung',await page.locator('#invite-url').count()===0);
+  await page.locator('[data-action="invite"]').click();
   check('Vorschau zeigt einen ausdruecklich fiktiven Zugangslink',await page.locator('#invite-url').inputValue().then(t=>t.endsWith('token=fiktiver-vorschaulink')));
   await page.locator('[data-action="profile"]').first().click();await page.locator('#profile-form').waitFor();
   check('Mandatsangaben bleiben nach der Anlage in der Vorschau erhalten',(await page.locator('#party').inputValue())==='CDU'&&(await page.locator('#state').inputValue())==='Brandenburg'&&(await page.locator('#topics').inputValue())==='Fiktives Thema');
@@ -51,7 +55,7 @@ const dir=process.argv[2]?path.resolve(process.argv[2]):path.resolve(__dirname,'
   await page.setViewportSize({width:390,height:900});await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));
   await page.screenshot({path:path.join(dir,'vorschau-ohne-schwerpunkte-mobil.png'),fullPage:true});
   await page.locator('#new-customer button[type="submit"]').click();await page.getByRole('heading',{name:'Fiktiv ohne Schwerpunkte',exact:true}).waitFor();
-  check('Vorschau erlaubt Anlage ohne Schwerpunkte mit Einladung und ehrlichem offenem Stand',await page.locator('main').innerText().then(t=>t.includes('Kunde angelegt.')&&t.includes('Schwerpunkte können später ergänzt werden.'))&&await page.locator('#invite-url').count()===1);
+  check('Vorschau hält Aufnahme ohne Schwerpunkte gesperrt',await page.locator('main').innerText().then(t=>t.includes('Kunde angelegt.')&&t.includes('Schwerpunkte können später ergänzt werden.'))&&await page.locator('#invite-url').count()===0&&await page.locator('[data-action="access-enable"]').count()===0);
   check('Vorschau bietet keine Briefingaktivierung ohne fachliche Angaben an',await page.locator('[data-action="activate"]').count()===0);
   await page.locator('[data-action="profile"]').first().click();await page.locator('#profile-form').waitFor();await page.locator('#profile-form button[type="submit"]').click();await page.getByRole('heading',{name:'Fiktiv ohne Schwerpunkte',exact:true}).waitFor();
   check('Leere Schwerpunkte bleiben auch beim Bearbeiten speicherbar',await page.locator('.customer-tools .setting-row small').filter({hasText:'Schwerpunkte können später ergänzt werden.'}).count()===1);

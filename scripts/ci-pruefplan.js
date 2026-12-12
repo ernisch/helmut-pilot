@@ -22,6 +22,7 @@ const BROWSER_DIRECT = [
   /(^|\/)index\.html$/i,
   /(^|\/)sw\.js$/i,
   /(^|\/)assets\//i,
+  /(^|\/)verwaltung\/einfach\/.*\.mjs$/i,
   /(^|\/)server\.js$/i,
   /(^|\/)api\/index\.js$/i,
   /(^|\/)package(?:-lock)?\.json$/i,
