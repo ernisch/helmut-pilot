@@ -15,6 +15,7 @@ let conflictOnce;
 let conflictSequence;
 let loseReply;
 let malformedRead;
+let beforeInsert;
 let passed = 0;
 let failed = 0;
 
@@ -44,7 +45,13 @@ globalThis.fetch = async (url, options = {}) => {
   } else {
     assert.equal(method, "POST");
     assert.equal(value.id, "main-auth");
-    if (blob && !prefer.includes("resolution=merge-duplicates")) return response(409, { message: "duplicate key" });
+    if (beforeInsert) {
+      const probe = beforeInsert;
+      beforeInsert = null;
+      const failure = probe();
+      if (failure) return failure;
+    }
+    if (blob && !prefer.includes("resolution=merge-duplicates")) return response(409, { code: "23505" });
   }
   blob = value.data;
   if (loseReply) { loseReply = false; throw new Error("simulierter Antwortverlust nach Schreiben"); }
@@ -59,7 +66,7 @@ async function check(name, run) {
   const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
   if (only && !name.includes(only)) return;
   blob = { users: [], adminSettings: { existing: "preserve" } };
-  calls = []; conflictOnce = false; conflictSequence = 0; loseReply = false; malformedRead = false;
+  calls = []; conflictOnce = false; conflictSequence = 0; loseReply = false; malformedRead = false; beforeInsert = null;
   try { await run(); passed += 1; console.log(`PASS  ${name}`); }
   catch (error) { failed += 1; console.error(`FAIL  ${name}: ${error.message}`); }
 }
@@ -244,6 +251,28 @@ async function check(name, run) {
       assert.ok(insert);
       assert.ok(!insert.options.headers.Prefer.includes("merge-duplicates"));
       assert.equal(blob.users.length, 2);
+    });
+    await check("Erstanlage: bestätigte Eindeutigkeitsverletzung erlaubt genau einen frischen Lesestand", async () => {
+      blob = null;
+      beforeInsert = () => {
+        blob = { _authStoreRevision: require("node:crypto").randomUUID(), users: [],
+          adminSettings: { parallel: "erhalten" } };
+      };
+      const account = await accounts.createUser(user(1));
+      assert.equal(blob.users[0].id, account.id);
+      assert.deepEqual(blob.adminSettings, { parallel: "erhalten" });
+      assert.deepEqual(calls.map(call => call.method), ["GET", "POST", "GET", "PATCH"]);
+    });
+    await check("Erstanlage: anderer Konflikt oder unvollständiger DB-Beleg bleibt ohne Wiederholung", async () => {
+      for (const [status, payload] of [[409, { code: "23503" }], [409, {}], [521, { message: "409" }]]) {
+        blob = null;
+        calls = [];
+        beforeInsert = () => response(status, payload);
+        await assert.rejects(accounts.createUser(user(1)),
+          error => error.message.startsWith(`Supabase storage failed (${status}):`) && !error.code);
+        assert.equal(blob, null);
+        assert.deepEqual(calls.map(call => call.method), ["GET", "POST"]);
+      }
     });
     await check("Unklarer Schreibausgang wird nicht blind wiederholt", async () => {
       loseReply = true;
