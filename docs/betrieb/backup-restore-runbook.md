@@ -1,4 +1,109 @@
-# Backup & Restore — Runbook (Stand 2026-07-28, OP-01-Sprint)
+# Backup & Restore — Runbook
+
+## Aktueller OP-01-Weg · 12.12.2026
+
+Supabase Pro bietet tägliche native Sicherungen. Für OP 01 ist der Weg innerhalb
+des bestehenden Kostenrahmens eine native Hauptsicherung plus verschlüsselte
+logische Zweitkopie. PITR bleibt ausgeschaltet. Die Metadatenprüfung in
+[#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7641938311)
+fand 53 produktive Anwendungstabellen. Der alte REST-Export erfasst 41 davon
+und `restore-drill.js` lässt zusätzlich `matching_runs` aus. Die JSON-Werkzeuge
+bleiben ausschließlich für dokumentierte Teilumfänge und historische Belege.
+Ein frischer Nachweis des nativen Wiederherstellungspunkts und eine autorisierte
+Abnahme mit dem aktuellen produktiven Sicherungsumfang stehen aus.
+
+### Lokal durchführen und quittieren
+
+Das Werkzeug [op01-sicherung.js](../../scripts/op01-sicherung.js) erstellt einen
+konsistenten PostgreSQL-Custom-Dump. Ein gemeinsamer MVCC-Snapshot bindet
+Datenbankinventar, RLS-Policies, Tabellenbestände und Dump. Der clusterweite
+Rollenexport kommt ohne DB-Passworthashes hinzu. App- und GoTrue-Datensätze,
+sofern vorhanden, gehören zum verschlüsselten Backup. Bei belegten
+Storage-Dateien bricht die Sicherung ab. Das schließt eine irreführende
+Vollsicherungsquittung ohne Objektdaten aus.
+
+Der Dump wird ohne Klartext-Zwischendatei als AES-256-GCM-Archiv geschrieben.
+Archiv und Manifest werden vor der Veröffentlichung zurückgelesen. Die Kopie
+wird am Ziel erneut authentifiziert und gegen den Quellhash geprüft.
+Gleichnamige Dateien werden nicht überschrieben. Archiv, Kopie und
+Schlüsseldatei benötigen eigene private Ablageordner mit Modus 0700 außerhalb
+von Git und Dateien mit Modus 0600. Den Schlüssel getrennt vom Archiv auf vorhandener
+verschlüsselter Betreiberablage verwahren und seinen Rückweg getrennt sichern.
+
+Lokales Beispiel mit einem eigenen Testcluster und privatem Unix-Socket.
+`<pg-bin>` ist der absolute Pfad zur vorhandenen PostgreSQL-Werkzeugkette,
+`<cluster>` ist der Datenordner dieses laufenden lokalen Clusters.
+Die Platzhalter für die Ablagen bezeichnen bereits angelegte private Ordner.
+
+```sh
+node scripts/op01-sicherung.js schluessel --schluessel <schluesselordner>/op01.key
+node scripts/op01-sicherung.js sichern --cluster <cluster> --db postgres \
+  --user postgres --pg-bin <pg-bin> --archiv <archivordner>/stand.hlb \
+  --schluessel <schluesselordner>/op01.key
+node scripts/op01-sicherung.js kopieren --archiv <archivordner>/stand.hlb \
+  --ziel <kopieordner>/stand.hlb --schluessel <schluesselordner>/op01.key
+node scripts/op01-sicherung.js pruefen --archiv <kopieordner>/stand.hlb \
+  --schluessel <schluesselordner>/op01.key
+node scripts/op01-sicherung.js wiederherstellen --archiv <kopieordner>/stand.hlb \
+  --pg-bin <pg-bin> --schluessel <schluesselordner>/op01.key
+```
+
+Wiederherstellung prüft zuerst die ganze verschlüsselte Kopie und verwendet
+einen frischen, temporären PostgreSQL-Cluster ohne TCP-Listener. Die Quittung
+nennt die Quellversion. Der Drill vergleicht nach dem Restore Objekte, Rollen,
+Relationsrechte, Policies und Tabellenbestände. Er entfernt die Testdatenbank
+nach bestätigtem Stopp. Den lokalen Drill nur mit synthetischen Daten betreiben.
+Rollenpasswörter, externe Secrets, Rechte und Einstellungen auf Datenbankebene,
+Storage-Dateien und Daten hinter Fremdtabellen brauchen eigene Nachweise.
+Das Feld `anderesDateisystem` prüft das Dateisystem und
+belegt allein keine getrennte physische Ausfallursache.
+
+Neue Quittungen enthalten Commit, Zeitpunkt des MVCC-Snapshots, Archivzeit, Löschdatum in Berliner Zeit,
+Schlüsselkennung, Umfang und SHA-256. Die bestehenden drei Monate und das
+Ausdünnen abgeschlossener Monate auf den letzten bestätigten Stand gelten
+für die eigenen Kopien. Für die Löschung wegen Fristablaufs wird jede Datei
+einzeln authentifiziert. `loeschen --archiv … --schluessel … --sha256 …`
+akzeptiert nur einen abgelaufenen Stand mit passender Prüfsumme. Die
+Ausdünnung früherer Tagesstände bleibt eine getrennte Betreiberhandlung.
+
+Lokale Abnahme am 12.12.2026 auf der Basis `decea80d`: **10/10 Prüfgruppen**.
+Zwei native PostgreSQL-17.6-Cluster ohne TCP-Listener prüften den vollständigen
+Weg über zwei Kopien mit synthetischem App-Auth, GoTrue-Tabellen und einem
+synthetischen OP-03-Register. Die Gegenproben umfassten Rollenmitgliedschaften,
+effektive Rechte, manipulierte Archive, falschen Schlüssel, belegte
+Storage-Dateien und die gebundene Löschung einer fälligen Testkopie.
+Gezielte Wiederholung bei Änderung des Sicherungswegs:
+
+```sh
+HELMUT_OP01_PG_BIN=<pg-bin> node scripts/lokal.js -- node scripts/op01-sicherung-test.js
+```
+
+### Betriebsfreigabe und Rückweg
+
+Arbeitsziele zur Betreiberentscheidung sind höchstens 24 Stunden
+Datenverlust bei erfolgreicher nativer Tagessicherung und bis zu sieben Tage
+bei Ausfall dieses Weges und erfolgreicher Wochenkopie. Wiederanlaufziele und
+tatsächliches Alter der letzten bestätigten Haupt- und Zweitsicherung
+gesondert festhalten. Vor einer ersten produktiven Kopie Ziel/Schutz,
+Zugriffsweg, Transferkontingent, Speicherkapazität und Löschvollzug konkret
+freigeben. Dieses Werkzeug verbindet sich für den Dump nur mit einem
+privaten, lokal gebundenen Unix-Socket. Eine spätere autorisierte
+Produktionsabnahme benötigt daher ihren eigenen geprüften Exportweg.
+Die geplante Kadenz erzeugt keinen neuen Scheduler und keine laufenden Kosten.
+
+WT2 und OP 01 unterscheiden wiederhergestellte Daten und die spätere
+Wiederfreigabe. App-Auth-Store und ein künftiges GoTrue-Schema werden als
+ganzer DB-Stand gesichert. Das Archiv ist kein aktueller
+Widerrufsnachweis. Vor einer Wiederöffnung neuere Passwortänderungen,
+Deaktivierungen, Verbrauch von Einmallinks, Sitzungswiderrufe und
+Konto-/Mandatsbindungen aus den bestätigten Änderungsbelegen abgleichen.
+Welche Ablage und welches Journal OP 03 verwenden wird, steht noch aus.
+Bei unklarem Stand bleibt das betroffene Konto bis zu einem bestätigten
+erneuten Einmalzugang gesperrt. Ebenso bleiben Job-Schreiber und
+Modellreservierungen bis zum Abgleich späterer Quittungen geschlossen.
+Der Testcluster belegt keinen Kunden-Login. [WT2-Abstimmung](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7642011949)
+
+## Historischer Nachweis vom 28.07.2026
 
 **Ehrliche Ausgangslage:** Supabase läuft auf dem **Free-Plan** (am 2026-07-28
 über die Management-API gegengeprüft: Organisation `plan: free`) — KEINE
@@ -16,7 +121,7 @@ Production-Strukturreferenz und pgvector-Matching. Beleg:
 [`restore-uebung-2026-07-28.md`](restore-uebung-2026-07-28.md). Werkzeuge:
 Abschnitt 3c.
 
-## 0. Datenklassen, RPO und RTO (verbindlich für den Pilotbetrieb)
+## 0. Historische Datenklassen, RPO und RTO vom 28.07.2026
 
 | Datenklasse | Tabellen (Auszug) | Kritikalität | Wiederbeschaffbar? | Sicherungstyp |
 |---|---|---|---|---|
@@ -41,7 +146,7 @@ Abschnitt 3c.
   Zweit-Cloud-Konto): für die ersten zehn Mandanten trägt der tägliche
   geprüfte Export + geübter Rückweg; ab Pro-Plan übernimmt PITR den RPO-Teil.
 
-## 1. Sofort verfügbar: manuelles Voll-Backup (read-only)
+## 1. Historischer JSON-Export (heute nur für definierte Teilrückwege)
 
 ```
 SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/backup-export.js
@@ -153,7 +258,7 @@ age -d -i backup-key.txt <stamp>.tar.gz.age | tar -xz -C /tmp/restore-probe
 - Schlüsselverlust = Backup-Verlust: Private Key bzw. Passphrase gehören in
   den Passwort-Manager des Betreibers.
 
-## 2. Restore (manuell, NUR nach Freigabe — verändert Production-Daten!)
+## 2. Historischer JSON-Restore (Production nur nach ausdrücklicher Freigabe)
 
 Es gibt bewusst KEIN automatisches Restore-Skript: Ein Restore ist immer eine
 bewusste, freigegebene Einzelfall-Entscheidung (Gefahr: alte Daten überschreiben
@@ -176,14 +281,11 @@ neuere). Vorgehen:
 6. **Dokumentation:** Vorfall, Ursache, wiederhergestellter Stand, Datenverlust-
    Fenster (relevant für DSGVO-Meldepflicht-Prüfung durch DSB).
 
-## 3. Nach OP-01 (Supabase Pro + PITR; früher FA-7)
+## 3. Historischer Vorschlag für Pro mit PITR
 
-- PITR aktivieren; vor jeder riskanten Aktion den Zeitstempel notieren
-  (Preflight-Checklisten verlangen das bereits).
-- `scripts/backup-export.js` bleibt als wöchentliche Offsite-Zweitsicherung.
-- **Monatliche Restore-Übung** (30 Min): PITR-Restore in ein Branch-/
-  Testprojekt, App dagegen booten, Stichproben — ein ungeübter Restore ist
-  kein Restore.
+Der frühere Vorschlag sah PITR, einen wöchentlichen JSON-Export und einen
+monatlichen PITR-Restore vor. Der aktuelle OP-01-Weg steht am Anfang dieses
+Runbooks.
 
 ## 3b. Restore-ÜBUNG (vorbereitet, jederzeit gefahrlos ausführbar)
 
