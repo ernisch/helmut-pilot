@@ -170,6 +170,23 @@ function isOutputStale(completeKoAt) {
 
 async function handleRequest(request, response) {
   const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+  if (url.pathname === "/api/cron/betriebsmonitor") {
+    if (!String(request.headers.authorization || "").startsWith("Bearer "))
+      return sendForbidden(response, "Ungültiger Betriebszugang.");
+    if (!authorizeCron(request, url, response)) return;
+    if (request.method !== "GET" || !["", "?morgen=1"].includes(url.search)) {
+      response.writeHead(request.method === "GET" ? 400 : 405, jsonHeaders({ Allow: "GET" }));
+      return response.end(JSON.stringify({ ok: false, grund: "monitor-aufruf-ungueltig" }));
+    }
+    // Vor jedem Kontovorlauf. Auch ein Lesefehler darf keine Fehlerablage auslösen.
+    try {
+      const monitor = require("./lib/helmut/betriebsmonitor");
+      return sendJson(response, await withTimeout(monitor.lese({ morgen: url.search !== "" }), 22000, "betriebsmonitor"));
+    } catch {
+      response.writeHead(503, jsonHeaders());
+      return response.end(JSON.stringify({ ok: false, grund: "monitor-nicht-lesbar" }));
+    }
+  }
   // Public, fixed synthetic code probes before any account/session work.
   if (url.pathname === "/api/release/dip-resolver") {
     return require("./lib/helmut/dip-resolver-runtime-witness")

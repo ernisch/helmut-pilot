@@ -1,55 +1,105 @@
 "use strict";
 
-// P1-7 — Meta-Heartbeat: prüft /api/cron/health-report?dryRun=1 (VORBEREITET).
-// ============================================================================
-// Zweiter, vom Health-Report-Versand UNABHÄNGIGER Kontrollpfad: fällt der
-// Report-Cron selbst aus oder meldet er einen nicht-grünen Zustand, schlägt dieser
-// Check fehl -> GitHub schickt eine Failure-Mail (unabhängiger Alarmkanal).
-//
-// dryRun=1 baut den kompletten Report OHNE zu versenden und OHNE systemError —
-// gefahrlos prüfbar. Aktivierung (schedule in .github/workflows/health-watch.yml)
-// ist FREIGABEPFLICHTIG; die Datei ist bewusst workflow_dispatch-only.
-//
-// Die Auswertung ist eine reine Funktion (offline getestet); der Netzaufruf ist
-// injizierbar.
+const { VERSION, BEFUNDE } = require("../lib/helmut/betriebsmonitor");
+const APP_ORIGIN = "https://helmut-pilot.vercel.app";
+const bekannteBefunde = new Set(Object.values(BEFUNDE));
 
-// Reine Auswertung der dryRun-Antwort. Liefert { ok, reason }.
-function evaluateHealthDryRun(json) {
-  if (!json || typeof json !== "object") return { ok: false, reason: "keine-antwort" };
-  if (json.dryRun !== true) return { ok: false, reason: "kein-dryrun" };
-  if (json.ok !== true) return { ok: false, reason: `report-nicht-gruen(${json.state || "unbekannt"})` };
-  // Beide Kanäle unkonfiguriert bei grünem Report ist ein Vorbereitungsmangel,
-  // aber kein Betriebsfehler -> nur Warnung, kein Fehlschlag.
-  return { ok: true, reason: "gruen" };
+async function leseAntwort(fetch, url, { typ, limit, timeoutMs, bearer }) {
+  const res = await fetch(url, {
+    method: "GET", redirect: "error", cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { Accept: typ, ...(bearer ? { Authorization: "Bearer " + bearer } : {}) }
+  });
+  const contentType = res.headers.get("content-type")?.split(";")[0].trim();
+  if (!res.ok || contentType !== typ || !res.body) {
+    await res.body?.cancel();
+    return null;
+  }
+  const decoder = new TextDecoder();
+  let text = "", bytes = 0;
+  for await (const chunk of res.body) {
+    bytes += chunk.byteLength;
+    if (bytes > limit) throw new Error("antwort-zu-gross");
+    text += decoder.decode(chunk, { stream: true });
+  }
+  text += decoder.decode();
+  return typ === "application/json" ? JSON.parse(text) : text;
 }
 
-async function run(deps = {}) {
-  const baseUrl = String(deps.baseUrl || process.env.BASE_URL || "https://helmut-pilot.vercel.app").replace(/\/+$/, "");
-  const cronSecret = deps.cronSecret || process.env.CRON_SECRET || "";
-  const doFetch = deps.fetch || (typeof fetch === "function" ? fetch : null);
-  if (!cronSecret) return { ok: false, reason: "cron-secret-fehlt", exitCode: 1 };
-  if (!doFetch) return { ok: false, reason: "kein-fetch", exitCode: 1 };
+async function pruefeAppShell(fetch, origin) {
   try {
-    const res = await doFetch(`${baseUrl}/api/cron/health-report?dryRun=1`, {
-      method: "GET",
-      headers: { Authorization: `Bearer ${cronSecret}` },
-      signal: deps.signal
-    });
-    if (!res || !res.ok) return { ok: false, reason: `http-${res ? res.status : "?"}`, exitCode: 1 };
-    const json = await res.json();
-    const verdict = evaluateHealthDryRun(json);
-    return { ...verdict, exitCode: verdict.ok ? 0 : 1 };
-  } catch (error) {
-    return { ok: false, reason: `netzfehler:${error && error.message}`, exitCode: 1 };
+    const html = await leseAntwort(fetch, origin + "/", { typ: "text/html", limit: 128 * 1024, timeoutMs: 8000 });
+    return typeof html === "string" && html.includes('id="app"') && /<script\b[^>]+src="\/?client\.js(?:\?[^"]*)?"/.test(html)
+      ? [] : ["app-shell-fehlt"];
+  } catch {
+    return ["app-shell-nicht-erreichbar"];
   }
 }
 
-module.exports = { evaluateHealthDryRun, run };
+async function pruefeBereitschaft(fetch, origin) {
+  try {
+    const daten = await leseAntwort(fetch, origin + "/api/release/public",
+      { typ: "application/json", limit: 1024, timeoutMs: 8000 });
+    if (daten?.ok !== true || typeof daten.ready !== "boolean" || typeof daten.storage !== "boolean")
+      return ["app-bereitschaft-unbestimmt"];
+    return daten.ready && daten.storage ? [] : ["app-nicht-bereit"];
+  } catch {
+    return ["app-bereitschaft-nicht-erreichbar"];
+  }
+}
+
+async function pruefeBetrieb(fetch, origin, { morgen, cronSecret }) {
+  if (!cronSecret) return ["monitor-zugang-fehlt"];
+  try {
+    const modus = morgen ? "morgen" : "betrieb";
+    const daten = await leseAntwort(fetch, origin + "/api/cron/betriebsmonitor" + (morgen ? "?morgen=1" : ""),
+      { typ: "application/json", limit: 4096, timeoutMs: 25000, bearer: cronSecret });
+    if (daten?.version !== VERSION || daten.modus !== modus
+        || !Array.isArray(daten.befunde) || !daten.befunde.every(code => bekannteBefunde.has(code))
+        || daten.ok !== (daten.befunde.length === 0)
+        || (morgen ? !["geprueft", "vor-frist"].includes(daten.morgen) : daten.morgen !== "nicht-geprueft"))
+      return ["monitor-antwort-unbestimmt"];
+    return daten.morgen === "vor-frist" ? ["monitor-morgen-vor-frist", ...daten.befunde] : daten.befunde;
+  } catch {
+    return ["monitor-nicht-erreichbar"];
+  }
+}
+
+async function run({ baseUrl = APP_ORIGIN, cronSecret = "", morgen = false, fetch = globalThis.fetch } = {}) {
+  let origin;
+  try {
+    const url = new URL(baseUrl);
+    if (url.protocol !== "https:" || url.href !== url.origin + "/") throw new Error("ungueltige-herkunft");
+    origin = url.origin;
+  } catch {
+    return { ok: false, befunde: ["monitor-herkunft-ungueltig"] };
+  }
+  const befunde = (await Promise.all([
+    pruefeAppShell(fetch, origin),
+    pruefeBereitschaft(fetch, origin),
+    pruefeBetrieb(fetch, origin, { morgen, cronSecret })
+  ])).flat();
+  return { ok: !befunde.length, befunde: [...new Set(befunde)].sort() };
+}
+
+module.exports = { run };
 
 if (require.main === module) {
-  run().then((r) => {
-    if (r.ok) console.log(`[health-watch] OK — ${r.reason}`);
-    else console.error(`::error::[health-watch] FEHLER — ${r.reason}`);
-    process.exit(r.exitCode);
-  });
+  const [modus, ...rest] = process.argv.slice(2);
+  if (!["betrieb", "morgen"].includes(modus) || rest.length) {
+    console.error("::error::[health-watch] Ungültiger Prüfmodus.");
+    process.exitCode = 1;
+  } else {
+    run({ baseUrl: process.env.BASE_URL || APP_ORIGIN, cronSecret: process.env.CRON_SECRET,
+      morgen: modus === "morgen" })
+      .then(({ ok, befunde }) => {
+        if (ok) console.log("[health-watch] Gelesene Betriebsnachweise in Ordnung.");
+        else console.error("::error::[health-watch] " + befunde.join(", "));
+        process.exitCode = ok ? 0 : 1;
+      })
+      .catch(() => {
+        console.error("::error::[health-watch] Monitor nicht auswertbar.");
+        process.exitCode = 1;
+      });
+  }
 }

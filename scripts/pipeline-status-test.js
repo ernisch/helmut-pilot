@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { leseWarteschlangenStatus, pruefeWarteschlangenLauf } = require("../lib/helmut/pipeline-status");
+const { leseWarteschlangenLaeufe, leseWarteschlangenStatus, pruefeWarteschlangenLauf } = require("../lib/helmut/pipeline-status");
 const { pruefeRegulaerenErfolg } = require("./watchdog-pipeline-check");
 const slot = Date.parse("2026-09-07T04:00:00Z"), jetzt = Date.parse("2026-09-07T10:34:00Z");
 const row = { run_id: "cron-crawl-20260907040028-ph8vi", process: "warteschlange-crawl",
@@ -36,6 +36,40 @@ const read = r => leseWarteschlangenStatus({ request: async (url, opts) => {
       finished_at: "2026-09-07T05:04:10Z" };
     const r = await read([row, neuer]);
     assert.equal(r.ok, true); assert.equal(r.latestRun.runId, neuer.run_id);
+  });
+  await test("Health Watch liest reguläre Hetzner-Quittungen und trennt belegte Planungsreste von Störungen", async () => {
+    const calls = [];
+    const antwort = await leseWarteschlangenLaeufe({ nurHetznerCrawl: true, request: async (target, options) => {
+      const { searchParams } = new URL(target, "https://synthetisch.invalid");
+      calls.push(searchParams.get("process"));
+      assert.deepEqual(options, { method: "GET" });
+      assert.equal(searchParams.get("limit"), "1");
+      if (searchParams.get("process") === "eq.warteschlange-crawl") {
+        assert.equal(searchParams.get("location"), "eq.hetzner-de");
+        assert.equal(searchParams.get("run_id"), "like.cron-crawl-*");
+        return [{ ...row, status: "partial", reason: "planung-zeitbudget-fortsetzbar",
+          error_class: "planung-zeitbudget" }];
+      }
+      assert.equal(searchParams.has("location"), false);
+      assert.equal(searchParams.has("run_id"), false);
+      return [];
+    } });
+    assert.deepEqual(calls, ["eq.warteschlange-crawl", "eq.warteschlange-pipeline"]);
+    assert.equal(antwort.ok, true);
+    assert.equal(antwort.laeufe["warteschlange-crawl"].startedAt, row.started_at);
+    assert.equal(antwort.laeufe["warteschlange-crawl"].planungsrestFortsetzbar, true);
+    assert.equal(antwort.laeufe["warteschlange-pipeline"], null);
+    const lese = lauf => leseWarteschlangenLaeufe({ nurHetznerCrawl: true, request: async target =>
+      target.includes("process=eq.warteschlange-crawl") ? [{ ...row, ...lauf }] : [] });
+    const manuell = await lese({ run_id: "admin-quellen-synthetisch" });
+    assert.equal(manuell.ok, false);
+    for (const patch of [{ error_class: "lease-verloren" }, { error_class: "vertagung-unbestaetigt" },
+      { error_class: "planung-zeitbudget", failed_count: null }]) {
+      const teil = await lese({ status: "partial", reason: "planung-zeitbudget-fortsetzbar", ...patch });
+      assert.equal(teil.ok, true);
+      assert.equal(teil.laeufe["warteschlange-crawl"].planungsrestFortsetzbar, false);
+      assert.doesNotMatch(JSON.stringify(teil), /zeitbudget|vertagung|lease-verloren/i);
+    }
   });
   await test("Lesefehler und ungueltige Antwort erzeugen keinen behaupteten Leerbestand", async () => {
     assert.equal((await leseWarteschlangenStatus({ request: async () => { throw new Error("secret"); } })).ok, false);
