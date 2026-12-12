@@ -351,6 +351,7 @@ async function main(){
       storage:{ getBerlinSitzungsstaende: async () => [plenarstand] }
     })).lageBriefing.parlamentsKontext?.belege[0].termine.map(t => t.tag);
     A.deepEqual(await am("2026-11-25"), ["2026-12-10", "2026-12-11"]);
+    A.deepEqual(await am("2026-11-26"), ["2026-12-10", "2026-12-11"]);
     A.deepEqual(await am("2026-11-27"), ["2026-12-11"]);
   });
   await test("Normaler Brandenburger Apppfad trennt Presse, Drucksache und Terminfundstelle", async () => {

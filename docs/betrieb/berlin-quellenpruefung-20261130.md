@@ -101,5 +101,7 @@ führt Termin-ID 5125 für die 20. Wahlperiode weiterhin am 10.12.2026 um
 
 In der lokalen Wiedervorlage vor dem Termin erschien die Uhrzeit zunächst als
 geplant. Der gemeinsame Berliner Ausgabepfad berücksichtigt jetzt die
-belegte Absage für genau diese Kalenderkennung und diesen Tag. Die originäre
-XML-Quittung bleibt lesbar. Andere Sitzungen behalten ihre eigene Zuordnung.
+belegte Absage für genau diese Kalenderkennung und diesen Tag. Der Filter
+greift ab dem Folgetag des Beschlusses, da dessen Uhrzeit nicht belegt ist.
+Die originäre XML-Quittung bleibt lesbar. Andere Sitzungen behalten ihre
+eigene Zuordnung.
