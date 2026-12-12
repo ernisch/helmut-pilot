@@ -90,3 +90,16 @@ Feeds der einzelnen Häuser sind **seit 2021 eingefroren** und dürfen nicht ver
 6. **Landesfraktionen:** kein zentraler Feed; je Fraktion einzeln prüfen (AfD bleibt ausgeschlossen).
 7. **Wahlperioden-Bindung:** alte Pfade tragen `wp19`/`19-`, geliefert werden WP-20-Inhalte – Pfade
    vor Aktivierung fixieren, sonst stille Fehlzuordnung.
+
+## Nachtrag am 12.12.2026 · Amtlich abgesagter Plenartermin
+
+Der öffentlich bereitgestellte [XML-Plenarkalender](https://www.parlament-berlin.de/appointments_plen_utf8.xml)
+führt Termin-ID 5125 für die 20. Wahlperiode weiterhin am 10.12.2026 um
+10:00 Uhr. Als Änderung steht 24.09.2026 im Eintrag. Das Plenum hat am
+26.11.2026 den Ausfall dieses Termins beschlossen.
+[Amtliches Plenarprotokoll 20/3, gedruckte S. 64](https://www.parlament-berlin.de/ados/20/IIIPlen/protokoll/plen20-003-pp.pdf#page=4)
+
+In der lokalen Wiedervorlage vor dem Termin erschien die Uhrzeit zunächst als
+geplant. Der gemeinsame Berliner Ausgabepfad berücksichtigt jetzt die
+belegte Absage für genau diese Kalenderkennung und diesen Tag. Die originäre
+XML-Quittung bleibt lesbar. Andere Sitzungen behalten ihre eigene Zuordnung.
