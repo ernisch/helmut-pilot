@@ -257,7 +257,8 @@ BVV-Versorgung ab. [Abrufregeln BVV Mitte](https://www.sitzungsdienst-mitte.de/r
 Für die EEG-Abstimmung in der 115. Sitzung am 10.12.2026 liefert das
 endgültige Original 578 abgegebene Stimmen, davon 307 Ja, 194 Nein und
 77 Enthaltungen. Der Beleg gehört zu 21/7867, 21/8298 und 21/9691 Buchstabe a.
-Die redaktionelle Einleitung nennt abweichend 308 Ja-Stimmen. Für die
+Die redaktionelle Einleitung nennt abweichend 308 Ja-Stimmen und
+78 Enthaltungen. Für die
 Zahlen gilt das gesonderte amtliche Ergebnis. [Ergebnis-PDF](https://www.bundestag.de/resource/blob/1244202/20261210_1.pdf) ·
 [Bundestagsbericht](https://www.bundestag.de/dokumente/textarchiv/2026/kw50-de-energiepolitik-1243970)
 

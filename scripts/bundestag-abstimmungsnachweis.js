@@ -82,7 +82,9 @@ async function main() {
 }
 
 if (require.main === module) main().catch(error => {
-  console.error(error.message);
+  const meldung = error?.message;
+  console.error(typeof meldung === "string" && /^(Abstimmungsnachweis:|Aufruf unter scripts\/lokal\.js)/.test(meldung)
+    ? meldung : "Abstimmungsnachweis: Original konnte lokal nicht gelesen werden");
   process.exitCode = 1;
 });
 
