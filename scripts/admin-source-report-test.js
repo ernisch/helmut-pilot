@@ -41,7 +41,17 @@ check("welche Länder vorbereitet: Berlin/Brandenburg", ["Berlin", "Brandenburg"
 check("Niedersachsen: Landesbasis vorbereitet, Regionalpaket separat", !!lp.laender.find((l) => l.name === "Niedersachsen" && l.status === "vorbereitet"));
 check("Alle 16 Länder haben ein Modul", rEmpty.counts.laenderKeinModul === 0);
 const berlinLand = lp.laender.find((l) => l.name === "Berlin");
-check("welche Pflichtklassen fehlen: Berlin 15/15 fehlend (ehrlich, keine Quellen)", berlinLand.pflichtklassen.total === 15 && berlinLand.pflichtklassen.missing.length === 15);
+const berlinOffeneKlassen = ["landesparlament", "plenum", "ausschuesse", "drucksachen", "schriftliche_anfragen",
+  "gesetzgebung", "landesregierung", "staatskanzlei", "ministerien", "landesfraktionen", "regionale_leitmedien",
+  "oer_landesberichterstattung", "partei_pilot", "fraktion_pilot", "person_pilot", "wahlkreismedien", "regionalquellen"].sort();
+const berlinKalender = M.retrievalPaths.filter(p => ["rp-be-landtag-termine-plenum", "rp-be-landtag-termine-ausschuesse"].includes(p.id));
+const berlinRegion = lp.pakete.find(p => p.key === "regional-berlin");
+check("Berlin meldet alle 17 Lücken einschließlich Regionalbedarf; pausierte Kalender sind keine Versorgung",
+  berlinLand.pflichtklassen.total === 17 && berlinLand.pflichtklassen.present === 0
+  && JSON.stringify(berlinLand.pflichtklassen.missing.slice().sort()) === JSON.stringify(berlinOffeneKlassen)
+  && berlinKalender.length === 2 && berlinKalender.every(p => p.status === "paused" && p.activation_mode === "manual"
+    && !activation.activePathIds.includes(p.id))
+  && berlinRegion?.supply === "vorbereitet" && berlinRegion.pathCount === 0);
 check("Bayern hat dieselben zwölf Landespflichtklassen", lp.laender.find((l) => l.name === "Bayern").pflichtklassen.total === 12);
 check("Pakete: berlin/brandenburg 'vorbereitet'", ["berlin-basis", "brandenburg-basis"].every((k) => lp.pakete.find((p) => p.key === k && p.supply === "vorbereitet")));
 // Ohne candidateReadiness-Rollup: readiness EHRLICH als nicht verfügbar (keine erfundene Abdeckung).

@@ -34,15 +34,16 @@ check("classifyOrphans ohne Datenkontext: nur dip", (() => { const rows = classi
 console.log("== Migrations-Mapper: Coverage (strukturell) ==");
 const vStruct = mm.validateMigration({ catalog: cat });
 // Der Quellenausbau darf die Sollmenge vergroessern. Entscheidend ist die
-// identische Zuordnung aller Eingabe-IDs plus DIP, nicht eine historische Zahl:
-// Ein fehlender und ein zusaetzlicher Weg wuerden denselben Zaehler ergeben.
+// identische Zuordnung aller Legacy- und relationalen Eingabe-IDs. Ein fehlender
+// und ein zusätzlicher Weg würden denselben Zähler ergeben.
 const inputSourceIds = v1Sources.map((s) => s.id);
-const expectedLegacyIds = new Set([...inputSourceIds, "dip"]);
+const relationalSourceIds = ["dip", "be-landtag-termine-plenum", "be-landtag-termine-ausschuesse", "bb-landtag-beschlossene-gesetze"];
+const expectedLegacyIds = new Set([...inputSourceIds, ...relationalSourceIds]);
 const mappedLegacyIds = cat.retrievalPaths.map((p) => p.legacy_source_id);
-check("Eingabequellen haben eindeutige Kennungen; DIP ist der separate API-Weg",
+check("Legacy-Quellen und die getrennten relationalen Quellen haben eindeutige Kennungen",
   inputSourceIds.every((id) => typeof id === "string" && id.trim().length > 0)
-  && new Set(inputSourceIds).size === inputSourceIds.length && !inputSourceIds.includes("dip"));
-check("jede v1Sources-Quelle plus DIP ist genau einmal als Abrufweg abgebildet",
+  && expectedLegacyIds.size === inputSourceIds.length + relationalSourceIds.length);
+check("Jede Legacy-Quelle sowie DIP und die amtlichen Landesfakten sind jeweils einmal abgebildet",
   mappedLegacyIds.length === expectedLegacyIds.size
   && new Set(mappedLegacyIds).size === mappedLegacyIds.length
   && mappedLegacyIds.every((id) => expectedLegacyIds.has(id)));
