@@ -1902,7 +1902,6 @@ async function handleRequest(request, response) {
         // hier weder „0 von 0" noch einen gesunden Zustand behaupten — und er darf vor
         // allem NICHT schweigen. Vorher endete der Lauf hier ohne jede Meldung: genau
         // dann, wenn der Betreiber nichts mehr sieht, kam auch keine Nachricht mehr.
-        await accounts.recordSystemError({ scope: "health-report", message: "Mandantenliste nicht ladbar — Health-Report uebersprungen.", path: "/api/cron/health-report" }).catch(() => {});
         const unbestimmtText = "Briefingstufen: Status nicht bestimmbar — die Liste der aktiven Mandate"
           + " ist nicht lesbar. Weder Vorbereitung noch Push-Empfänger noch Versand sind belegbar;"
           + " das ist ausdrücklich KEIN Nachweis, dass es keine Mandate oder keine Empfänger gibt.";
@@ -1915,6 +1914,7 @@ async function handleRequest(request, response) {
         if (dryRun) {
           return { dryRun: true, ok: false, skipped: true, reason, tenants: 0, text: unbestimmtText, reports: [] };
         }
+        await accounts.recordSystemError({ scope: "health-report", message: "Mandantenliste nicht ladbar — Health-Report uebersprungen.", path: "/api/cron/health-report" }).catch(() => {});
         const [dl, wh] = await Promise.all([
           sendCallMeBotMessage(buildAlarmText(unbestimmtAggregat)),
           sendMonitoringWebhook(unbestimmtAggregat)
