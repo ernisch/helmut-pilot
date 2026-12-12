@@ -220,6 +220,12 @@ einen Zustand ab (gesund · eingeschränkt · ausgefallen · inaktiv · unbekann
   `lib/helmut/accounts.js`). Identität wird **ausschließlich serverseitig** aus dem
   Session-Cookie `helmut_session` aufgelöst; `pickPoliticianId` validiert gegen die
   Session — eine `user_id` aus dem Request wird nie übernommen.
+- Lokaler OP-03-Prüfstand (12.12.2026): GoTrue bestätigt Identität und Sitzung.
+  PostgREST erhält das Sitzungstoken. Die aktiven Mandatsmitgliedschaften und
+  Schreibrechte werden in PostgreSQL geprüft. Die Bindung, Widerrufe und
+  Exportquittungen liegen in einem privaten Schema. Der Bestands- und Rückweg
+  ist an denselben App-Auth-Store gebunden. Die bisherige Produktionsarchitektur
+  gilt bis zur gesonderten Freigabe. [Aufbau und Abnahme](betrieb/op03-rls-umsetzungsplan-20261212.md)
 - Rollen-Gate je Route: `requireRoleOr403(…, "admin")`.
 - Globaler CSRF-Guard: HMAC-Token via `GET /api/security/csrf`, Header `X-CSRF-Token`.
 - Getrennt davon: Pilot-Zugang über `POST /api/pilot/unlock` (Cookie `helmut_pilot`,

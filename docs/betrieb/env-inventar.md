@@ -46,6 +46,7 @@ weg, App läuft; fail-closed = Zugriff/Aktion wird verweigert) · Rotationsbedar
 | `SUPABASE_JWT_SECRET` | O·S | Nur für den (stillgelegten) Tenant-JWT-Modus. Aktuell wirkungslos. → Abschnitt 9 | storage.js · — · wirkungslos · Rot: entfällt (veraltet) |
 | `SUPABASE_ANON_KEY` | O·S | Anon-Key für authenticated-Requests (nur JWT-Modus). | storage.js · — · wirkungslos (JWT-Modus aus) · Rot: entfällt |
 | `PILOT_SECRET` (auch `HELMUT_PILOT_SECRET`) | P·S | Geteilter Pilot-Zugangscode. **Fail-closed:** auf Vercel ohne diesen Wert kein Zugang. Rotation = Freigabepunkt FA-1 (früher F1; am 2026-07-15 ausgeführt, `/api/pilot/unlock` → HTTP 200 verifiziert). | server.js · Prod · fail-closed · Rot: FA-1 erledigt / sonst bei Verdacht |
+| `HELMUT_OP03_COOKIE_KEY` | O·S | Schlüssel zur Verschlüsselung und Authentifizierung der OP-03-Sitzungs- und Rücksetzcookies. Der isolierte Prüfstand verwendet einen temporären Base64url-kodierten Schlüssel mit 32 Byte. | op03-runtime.js / op03-supabase-auth.js · nur lokaler Prüfstand · Zugriff bei fehlendem oder ungültigem Schlüssel gesperrt · keine Werte protokollieren |
 | `HELMUT_ADMIN_SECRET` | O·S | Admin-/Debug-Bypass für einzelne Endpunkte; Default = `CRON_SECRET` (empfohlen: SEPARAT setzen, sonst gewährt das Cron-Secret Debug-Vollzugriff). | server.js · Prod · fail-closed (404 ohne Secret) · Rot: bei Verdacht |
 | `CRON_SECRET` (GitHub-Secret: `HELMUT_CRON_SECRET`) | P·S | Bearer für alle `/api/cron/*`. **Fail-closed:** ohne → 503. **Doppelpflege:** identischer Wert in Vercel UND als GitHub-Secret `HELMUT_CRON_SECRET` (briefing-watchdog). | server.js · Prod+GitHub · fail-closed · Rot: beide Orte gleichzeitig |
 | `OPENAI_API_KEY` | P*·S | OpenAI-Key. *Pflicht nur, wenn Azure NICHT gesetzt. Ohne KI: Regel-Fallbacks. | ai.js · Prod (+GitHub staff-backfill) · fail-open (Regelmotor) · Rot: Provider-Konsole |
@@ -83,6 +84,9 @@ weg, App läuft; fail-closed = Zugriff/Aktion wird verweigert) · Rotationsbedar
 | Variable | P/O | Zweck / Default | Merkmale |
 |---|---|---|---|
 | `HELMUT_AUTH_MODE` | O | `accounts` = Konten-Login; sonst Legacy-Pilotgate. | server.js/auth.js · Prod · Default Legacy-Gate · — |
+| `HELMUT_OP03_LOCAL` | O | Gibt den lokalen OP-03-Prüfpfad frei. Er setzt Kontenanmeldung voraus und verweigert den Start unter Production- oder Vercel-Kennung. | op03-runtime.js · nur lokaler Prüfstand · Standard aus · — |
+| `HELMUT_OP03_AUTH_URL` | O | GoTrue-Basisadresse des isolierten Prüfstands. Der Guard akzeptiert nur HTTP auf `127.0.0.1` mit explizitem Port. | op03-runtime.js / op03-supabase-auth.js · nur lokaler Prüfstand · Zugriff bei fehlender oder ungültiger Adresse gesperrt · — |
+| `HELMUT_LOKALER_SCHUTZ` | O | Laufzeitmarker des geschützten lokalen Starters. Die Netzsperre setzt ihn nach ihrer Initialisierung. Der lokale Landesfaktenpfad benötigt zusätzlich einen ausgeschalteten Quellenmodus. | scripts/lokaler-netzschutz.js / landesfakten-abruf.js · nur lokaler Prüfstand · kein Landesfaktenabruf ohne aktiven Schutz · — |
 | `HELMUT_PROTECTED_TENANT_IDS` | O | Optionale zusätzliche Schutzliste (Komma-Liste von Mandats-IDs) für die Provisionierung; bestehende, nicht vom Werkzeug angelegte Mandanten sind auch ohne Wert datengetrieben geschützt. | provisioning.js · alle · Default leer (Marker-Schutz greift) · — |
 | `HELMUT_TENANT_MODE` | O | Default `pilot`. | server.js · alle · Default greift · — |
 | `HELMUT_TENANT_JWT_MODE` | O | **Stillgelegt** (tenantJwtModeEnabled()=false). Ohne Wirkung. → Abschnitt 9 | storage.js · — · wirkungslos · — |

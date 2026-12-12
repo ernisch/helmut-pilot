@@ -79,8 +79,9 @@ function check(name, cond, detail = "") {
 
   // ── 3) Onboarding-Freigabe: Server liefert Validierung ──────────────────────
   const serverSource = fs.readFileSync(path.join(root, "server.js"), "utf8");
+  const profileRoute = serverSource.match(/^  if \(url\.pathname === "\/api\/profile\/current"\) \{([\s\S]*?)^  \}/m)?.[1];
   check("PATCH /api/profile/current liefert profilValidierung zurück",
-    /saveProfile\(await normalizeProfile\(body, politicianId\)\);\s*\n\s*return \{ \.\.\.saved, profilValidierung: validateProfile\(saved\) \};/.test(serverSource));
+    /request\.method === "PATCH"[\s\S]*return \{ \.\.\.saved, profilValidierung: validateProfile\(saved\) \};/.test(profileRoute || ""));
   check("app/start-Profil trägt profilValidierung",
     serverSource.includes("profile: { ...profile, profilValidierung: validateProfile(profile) }"));
 

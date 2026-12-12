@@ -91,7 +91,7 @@ const BEREICHE = {
   },
   quellen: {
     quelle: [/(^|\/)lib\/helmut\/quellenarchitektur\//i, /(^|\/)lib\/helmut\/scheduler\.js$/i,
-      /(^|\/)lib\/helmut\/dedup\.js$/i, /(^|\/)lib\/helmut\/crawler\.js$/i,
+      /(^|\/)lib\/helmut\/dedup\.js$/i, /(^|\/)lib\/helmut\/crawler\.js$/i, /(^|\/)lib\/helmut\/landesfakten-abruf\.js$/i,
       /(^|\/)lib\/helmut\/sachsen-medienservice\.js$/i,
       /(^|\/)lib\/helmut\/google-news-hardening/i, /(^|\/)lib\/helmut\/sources\.js$/i,
       /(^|\/)lib\/helmut\/source-/i, /(^|\/)lib\/helmut\/sourceSafety/i,
@@ -109,7 +109,8 @@ const BEREICHE = {
       /^globalphase/i, /^shadow-/i, /^vorgang/i, /^seed-drift/i, /^seed-restore/i,
       /^anbieterausfall/i,
       /^abdeckungspruefung/i, /^betriebsabdeckung/i, /^cron-abdeckung/i, /^fach-parteiquellen/i, /^landesmodule-deutschland/i,
-      /^sachsen-medienservice/i, /^parlamentsdaten-quellen/i, /^datenquellen-aktivierungsplan/i,
+      /^sachsen-medienservice/i, /^parlamentsdaten-quellen/i, /^parlamentsbelege-produkt-test\.js$/i,
+      /^brandenburg-landtag-vorgangsfrist-test\.js$/i, /^landesfakten-abruf-test\.js$/i, /^datenquellen-aktivierungsplan/i,
       /^neutrale-quellenzuordnung-plan/i]
   },
   verstehen: {
@@ -129,7 +130,7 @@ const BEREICHE = {
   auth: {
     quelle: [/(^|\/)lib\/helmut\/auth/i, /(^|\/)lib\/helmut\/invite-mail/i,
       /(^|\/)lib\/helmut\/reset-timing/i],
-    suiten: [/^auth/i, /^login/i, /^invite/i, /^reset-/i, /^passwort/i, /^tenant-/i, /^jwt-/i]
+    suiten: [/^auth/i, /^login/i, /^invite/i, /^reset-/i, /^passwort/i, /^tenant-/i, /^jwt-/i, /^op03-buero-beleg-test\.js$/i]
   },
   admin: {
     // Separate Verwaltung inkl. Paket und Adapter: vorhandene Admin-Vertragstests.

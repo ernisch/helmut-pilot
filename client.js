@@ -11671,7 +11671,10 @@ function officeDraftProfileContext(p = profile) {
     "constituency", "state", "bundesland", "location", "focusTopics", "topicPriorities",
     "communicationStyle", "noGoTopics", "mainQuestion", "governmentRole", "regierungsrolle",
     "publicPositions", "keyAudiences", "riskTopics", "opportunityTopics", "parliamentType", "politische_ebene"];
-  return Object.fromEntries(keys.filter(key => p?.[key] !== undefined).map(key => [key, p[key]]));
+  const context = Object.fromEntries(keys.filter(key => p?.[key] !== undefined).map(key => [key, p[key]]));
+  const deputies = p?.deputyCommittees ?? p?.stellvertretende_ausschuesse;
+  if (Array.isArray(deputies) && deputies.length) context.deputyCommittees = deputies;
+  return context;
 }
 
 function officeDraftBinding(decision, format) {
@@ -12126,9 +12129,76 @@ function renderDipBeratungsstand(source, articleHref) {
 }
 function renderParlamentsKontext(kontext) {
   if (kontext?.version !== 1 || kontext.coverage !== "partial" || !Array.isArray(kontext.belege) || kontext.belege.length > 5) return "";
+  if (kontext.ebene === "land") return renderLandesParlamentsKontext(kontext);
   // Hintergrundwissen zum Mandat, keine Meldung: als geschlossene Zeile am Ende (Design 07.12.2026); Inhalt unverändert.
   return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche parlamentarische Grundlagen", `<p>Begrenzter Quellenstand für Ihr Mandat; keine Zuordnung zu einer bestimmten Meldung.</p><p>Quelle: Deutscher Bundestag. Strukturierte Angaben ausgewählt und gegliedert. Planungsangaben; Durchführung, Beschlüsse und spätere Änderungen sind nicht bestätigt. Kein persönlicher Anwesenheits- oder Handlungsauftrag.</p>${renderParlamentsOriginale(kontext.belege, true)}`)}</section>`;
 }
+function renderLandesParlamentsKontext(kontext) {
+  const land = kontext.land === "berlin" ? "Berlin" : kontext.land === "brandenburg" ? "Brandenburg" : "";
+  if (!land) return "";
+  const arte = {
+    landesregierung: "Mitteilung der Landesregierung", pressemitteilung: "Parlamentsmitteilung",
+    drucksache: "Drucksache (PDF)", anfragedokument: "Dokument zu einer schriftlichen Anfrage (PDF)",
+    plenarprotokoll: "Plenarprotokoll (PDF)", ausschussprotokoll: "Ausschussprotokoll (PDF)",
+    terminverweis: "Amtlicher Terminverweis", beschlussverzeichnis: "Amtliches Gesetzesverzeichnis"
+  };
+  const hoste = land === "Berlin" ? ["berlin.de", "parlament-berlin.de", "pardok.parlament-berlin.de"]
+    : ["landtag.brandenburg.de", "parlamentsdokumentation.brandenburg.de"];
+  const tagAnzeige = value => /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value.split("-").reverse().join(".") : "";
+  const uhrAnzeige = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value || "") ? value + " Uhr" : "";
+  const original = value => {
+    if (typeof value !== "string" || value.length > 700) return null;
+    let url;
+    try { url = new URL(value); } catch { return null; }
+    const bezifferteSeite = /^\?skip=(0|[1-9]\d{0,5})$/.exec(url.search);
+    const verzeichnis = land === "Brandenburg" && url.hostname.replace(/^www\./, "") === "landtag.brandenburg.de"
+      && url.pathname === "/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257"
+      && bezifferteSeite && Number(bezifferteSeite[1]) % 12 === 0;
+    return url.protocol === "https:" && !url.username && !url.password && !url.port && (!url.search || verzeichnis) && !url.hash
+      && hoste.includes(url.hostname.replace(/^www\./, "")) ? url.href : null;
+  };
+  const referenz = (href, label) => `<a href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+  const status = { "im-plenum-behandelt": "Im Plenum behandelt", "im-ausschuss-behandelt": "Im Ausschuss behandelt" };
+  const belege = kontext.belege.map(beleg => {
+    const url = original(beleg?.originalUrl);
+    if (!url || !Object.hasOwn(arte, beleg.art)) return "";
+    const publikation = tagAnzeige(beleg.publikationstag), dokument = tagAnzeige(beleg.dokumentdatum);
+    const nummer = /^V-\d{1,12}$/.test(beleg.vorgang?.nummer || "") ? beleg.vorgang.nummer : "";
+    const angaben = [publikation && "Veröffentlichung " + publikation, dokument && "Dokumentdatum " + dokument,
+      nummer && [beleg.vorgang.typ, nummer].filter(Boolean).join(" "),
+      Object.hasOwn(status, beleg.beratungsstand) && status[beleg.beratungsstand]].filter(Boolean);
+    const termine = (Array.isArray(beleg.termine) ? beleg.termine : []).slice(0, 12).flatMap(termin => {
+      const href = original(termin?.originalUrl), fundstelle = original(termin?.fundstelleUrl);
+      const tag = tagAnzeige(termin?.tag), zeit = uhrAnzeige(termin?.uhrzeit);
+      if (!href || !fundstelle || !tag || !zeit || termin.typ !== "sitzungsbeginn" || termin.stand !== "angekuendigt") return [];
+      const gremium = typeof termin.gremium === "string" && termin.gremium.length <= 130 ? " · " + termin.gremium : "";
+      const beschriftung = `Sitzungsbeginn · ${tag}, ${zeit}${gremium}`;
+      return [href === url ? escapeHtml(beschriftung) : referenz(href, beschriftung)];
+    });
+    const fristen = (Array.isArray(beleg.fristen) ? beleg.fristen : []).slice(0, 10).flatMap(frist => {
+      const href = original(frist?.originalUrl), tag = tagAnzeige(frist?.tag);
+      if (!href || !tag || frist.art !== "einreichung-aenderungsantraege" || !/^\d{1,2}\/\d{1,8}$/.test(frist.nummer || "")) return [];
+      const zeit = uhrAnzeige(frist.uhrzeit);
+      const beschriftung = `Fristbitte für Änderungsanträge laut Entwurf zu Drs. ${frist.nummer} · ${tag}${zeit ? ", " + zeit : ""}`;
+      return [href === url ? escapeHtml(beschriftung) : referenz(href, beschriftung)];
+    });
+    const beschluesse = (Array.isArray(beleg.beschluesse) ? beleg.beschluesse : []).slice(0, 10).flatMap(beschluss => {
+      const tag = tagAnzeige(beschluss?.tag), href = original(beschluss?.originalUrl);
+      if (!href || !tag || beschluss.art !== "gesetz-beschlossen" || !Array.isArray(beschluss.drucksachen)) return [];
+      const drs = beschluss.drucksachen.slice(0, 12).flatMap(d => {
+        const ziel = original(d?.url);
+        return ziel && /^8\/\d{1,8}$/.test(d.nummer || "") ? [referenz(ziel, "Drs. " + d.nummer)] : [];
+      });
+      return drs.length ? ["Gesetz beschlossen am " + escapeHtml(tag) + " · " + drs.join(", ")] : [];
+    });
+    const details = [...termine, ...fristen, ...beschluesse];
+    const zeilen = details.length ? `<ul>${details.map(zeile => `<li>${zeile}</li>`).join("")}</ul>` : "";
+    return `<li data-parlamentsbeleg>${referenz(url, arte[beleg.art])}${angaben.length ? " · " + escapeHtml(angaben.join(" · ")) : ""}${zeilen}</li>`;
+  }).join("");
+  if (!belege) return "";
+  return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche Landesbelege · " + land, `<p>Ausgewählte amtliche Fakten und Originale. Sitzungstermine geben den veröffentlichten Planungsstand wieder.</p><ul>${belege}</ul>`)}</section>`;
+}
+
 function renderParlamentsOriginale(belege, gemeinsamerHinweis = false) {
   if (!Array.isArray(belege) || belege.length > 5) return "";
   const datum = (v,zeit=false) => {

@@ -136,6 +136,10 @@ const DENYLIST = new Set([
   "realkohorte-500-endweg-datenbank-test.js", // eigener Pflichtschritt: echte isolierte PostgreSQL, kein Offline-Scheinbeleg
   "lage-quellen-rest-datenbank-test.js", // separater isolierter REST Nachweis; fehlende Umgebung ist kein PASS
   "auth-store-cas-datenbank-test.js", // historischer Mengenlauf mit PostgreSQL + PostgREST
+  // Separater lokaler OP-03-Nachweis mit isoliertem PostgreSQL, PostgREST und echtem GoTrue.
+  // Aufruf im vorbereiteten Prüfstand: node scripts/lokal.js scripts/op03-gotrue-datenbank-test.js
+  "op03-gotrue-datenbank-test.js",
+  "op03-rls-datenbank-test.js", // vom nativen GoTrue-Einstieg importierter Helfer ohne eigenen Testlauf
   "auth-quellen-kern-datenbank-test.js", // aktueller kleiner PostgreSQL-/PostgREST-Pflichtschritt
   "anbietersteuerung-datenbank-test.js", // eigener Pflichtschritt, fehlendes PostgreSQL gilt nicht als PASS
   "jobqueue-wiedervorlage-belegt-datenbank-test.js", // eigener Pflichtschritt: beleggebundene Wiedervorlage, isolierte PostgreSQL

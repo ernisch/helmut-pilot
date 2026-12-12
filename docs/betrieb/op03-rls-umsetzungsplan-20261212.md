@@ -97,3 +97,101 @@ bestandener lokaler Rückweg sind Voraussetzungen zur technischen Integration.
 Die Entscheidung zu Bestandskennwörtern und Sitzungsübergang sowie Freigaben
 für produktive Migration, Rollenänderungen und echte Aktivierung sind getrennt
 einzuholen. Dieser Plan dokumentiert den Auftrag zur lokalen Umsetzung.
+
+## Lokaler Nachweis vom 12.12.2026
+
+Der lokale Einstieg ist auf Loopback und den expliziten Schalter `HELMUT_OP03_LOCAL`
+begrenzt. Er nutzt die vorhandene Kontoanmeldung, das sichere Sitzungscookie,
+verifizierte GoTrue-Sitzungen und den PostgREST-Transport unter `authenticated`.
+Die bisherige Anmeldung bleibt für nicht umgestellte Konten aktiv. Der
+Bestandswechsel sperrt die alte Anmeldung spätestens vor dem bestätigten
+Passwortschreibschritt. Ein unklarer Schreibausgang hält die betroffene
+Bindung geschlossen.
+
+Die Migration führt `helmut_authz.accounts`, `memberships` und `revoked_sessions`
+ein. Der Sitzungskontext und die Tabellenregeln prüfen die aktuelle Mitgliedschaft
+und den aktiven Mandatsstand. Benutzeranfragen erhalten weder den privilegierten
+Betriebscache noch einen erneuten Abruf mit der Dienstrolle.
+
+Der [native Prüflauf](../../scripts/op03-gotrue-datenbank-test.js) verwendet die
+vorhandene PostgreSQL-17-/PostgREST-12.2.3-Testumgebung, ergänzt um echten lokal
+gebauten GoTrue v2.199.0, Commit `0725a1d9`. Beim lokalen Aufruf über
+`scripts/lokal.js` übergibt der isolierte Cluster `HELMUT_TEST_PG_HOST`,
+`HELMUT_TEST_PG_PORT`, `HELMUT_TEST_PG_USER` und ein kurzlebiges `PGPASSWORD`.
+Die Binärdateien werden über `HELMUT_TEST_GOTRUE_BIN` und
+`HELMUT_TEST_POSTGREST_BIN` gebunden. Der Test erzeugt und entfernt seine eigene
+synthetische Datenbank. Die Auth-, App- und RLS-Prüfungen laufen ohne externe
+E-Mail-Zustellung und ohne bezahlten Modellaufruf.
+
+Der mit WT3 bestätigte OP-01-Kopf `f6eede59` stellte einen verschlüsselten
+Snapshot aus `auth`, `helmut_authz` und dem App-Auth-Store in einem getrennten
+lokalen Cluster wieder her. Der getrennte Rückweg im laufenden Prüfstand
+schloss die umgestellte Sitzung, erhielt die zweite Legacy-Sitzung und öffnete
+den zurückgeführten Zugang erst nach einem neuen verifizierten Einmalzugang.
+Der kombinierte Nachweis ist im nativen Prüflauf mit
+`HELMUT_TEST_OP01_SCRIPT` und `HELMUT_TEST_OP01_COMMIT` zuschaltbar und prüft
+die Werkzeugrevision vor dem Aufruf.
+
+### Lokal bestätigte Kundenpfade
+
+- Der reguläre Admin-Kopierlink zum Reset eines bereits umgestellten Kontos
+  erreicht die vorhandene Passwortseite. Die native Prüfung bestätigt den
+  echten Passwortwechsel und den Widerruf älterer Sitzungen. Ein Passwort
+  oberhalb von 72 UTF-8-Bytes verbraucht den Link nicht. Bei einer von GoTrue
+  eindeutig bestätigten Ablehnung des bisherigen Passworts ist ein neuer Link
+  nötig. Der bestätigte Kontostand bleibt nutzbar und ältere Sitzungen bleiben
+  widerrufen. Unklare Schreibergebnisse halten den Zugang geschlossen.
+- Der Kundenexport umfasst die bestätigten eigenen Konto-, Audit-, Roh- und
+  relationalen Datenbereiche einschließlich archivierter Büroausgaben. Die
+  Auskunft wird erst mit persistent gelesener Quittung ausgeliefert. Geheimnisse,
+  Auditdetails Dritter und interne Fehler- und Kostenfelder bleiben geschützt.
+- Eigene Aufgaben, Notizen und Profilpräferenzen nutzen eng begrenzte
+  Datenbankoperationen. Betreiberfelder und direkter Schreibzugriff auf
+  Briefings oder Büroausgaben bleiben gesperrt. Der lokale reguläre Admin-Test
+  belegt inaktive Anlage, getrennte Profilpflege und unveränderten Bestand
+  mit 42/42 Assertions. Die Ausschussstellvertretung bindet zudem gespeicherte
+  Browserentwürfe an den Fachstand. Die fokussierte Büroprüfung bestand 85/85.
+- Der native Prüfstand bestätigte die gebundene Ausgabe Berliner und
+  Brandenburger Originalverweise ohne Dokumenttexte. Die [Mandatsmatrix](../quellenarchitektur/mandatsmatrix-bund-berlin-brandenburg-20261212.md)
+  führt die zusätzlichen Offline- und Browsernachweise.
+
+### Regulärer Büroweg und offene Freigaben
+
+Der reguläre Büroendpunkt hat lokal mit einer echten OP-03-Sitzung einen
+bereits im Tagespaket sichtbaren, zulässig gespeicherten Destatis-RSS-Auszug
+erneut am Originalstand bestätigt und einen Entwurf über den simulierten
+Modelltransport erzeugt. Die zusätzliche Originalabnahme am 12.12.2026
+verwendete Pressemitteilung 433 vom 11.12.2026, 08:00 Uhr Berliner Zeit, aus
+dem einmalig erfassten amtlichen RSS. Der existente Crawler verarbeitete den
+Feed offline. Der HTTP-Büropfad übernahm den nach den bestehenden Rechtefiltern
+zulässigen Auszug mit Originaladresse und Herkunft. Der Test lässt sich mit
+`HELMUT_TEST_OP03_DESTATIS_XML` und dem erwarteten
+`HELMUT_TEST_OP03_DESTATIS_SHA256` an eine erfasste Feed-Datei binden. Der
+bestätigte Feed hatte SHA-256
+`70f2bdbffb87bea857990ec69f7cb080cd774c0f2400ea9a06969868e0fc2cb0`.
+[Destatis-Original](https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/12/PD26_433_61211.html)
+
+PostgreSQL bestätigte je eine atomare Buchung für
+Mandat und Gesamtbudget. Der vorhandene Anbieterriegel buchte die
+Minutenreservierung im selben lokalen Lauf. Wechselte die Profilrevision erst
+nach der Reservierung, wurde kein weiterer Modelltransport ausgelöst. Die
+Quellenabfrage gibt nur Typdaten, Herkunft und
+einen Textdigest aus. Bei geschützten Wissensobjekten muss die aktuelle
+Quellenfassung zusätzlich zum kanonischen Dokument passen. Vor Versand
+werden Sitzungsrecht, Profilrevision und Beleg erneut geprüft, vor Ausgabe
+wird derselbe Beleg noch einmal bestätigt. Fremde Mandate, geänderte
+Originale, eine neuere Quellenfassung, nicht mehr passende Entscheidungen
+und fehlende Budgetbuchungen bleiben geschlossen. [Nativer Büroprüffall](../../scripts/fixtures/op03-buero-datenbank.js)
+
+Der geprüfte Büro-Textrahmen umfasst den artikelgebundenen Destatis-RSS-Weg.
+Aktive vorgangsweite Publikationssperren halten die Einzelprüfung geschlossen.
+Ungebundene Büroaltstände erscheinen in der Auskunft als gespeicherte Daten.
+Die Löschung eines umgestellten Mandats setzt den kontrollierten Zugangsrückweg
+voraus.
+
+Für die produktive Abnahme stehen die Auth-/RLS-Migration, aktivierbare
+Konfiguration und der kontrollierte Bestandswechsel aus. Dazu gehören die
+Entscheidung über Bestandssitzungen, ein freigegebener echter Zustell- und
+Anmeldetest sowie vor der ersten echten Aufnahme die fachliche und rechtliche
+Vorprüfung des jeweiligen Mandats. Der lokale Nachweis umfasst keine
+Produktionsumschaltung.

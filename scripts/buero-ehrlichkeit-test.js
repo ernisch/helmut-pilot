@@ -148,7 +148,7 @@ function check(name, cond, detail = "") {
   let liveBriefing = {items:[liveItem]};
   const [canonical] = bueroAuswahl.ansicht(liveBriefing, new Date());
   let currentItems = [canonical];
-  const routeSandbox = { previewMode:false, politicianId:"tenant-a", String, Boolean,
+  const routeSandbox = { previewMode:false, politicianId:"tenant-a", String, Boolean, op03Runtime: { currentSession: () => null },
     require: name=>require(path.join(root,name)),
     allowRate:()=>true, handleJson:(_req,_res,fn)=>fn(routeBody),
     activeProfile:async id=>({id}), getInteractions:async id=>{reads.push(id);return [];},
@@ -204,7 +204,7 @@ function check(name, cond, detail = "") {
     cardStatus: (d, f) => officeCardStatus(d, f), draftStatus: (f) => draftStatus(f), formats: () => activeOfficeFormats(),
     keyFor: (d, f) => officeDraftKey(d, f),
     project: payload => { applyStartPayload(payload); const d = officeDecisions()[0]; return {decision:d,ready:officeCreationReady(d),html:renderOfficeDraftCard(d)}; },
-    setDrafts: (o) => { officeDrafts = o; }, setErrors: (o) => { officeDraftErrors = o; }, setGenerating: (b, key) => { officeDraftsGenerating = b; officeDraftGeneratingKey = key || ""; }, binding: (d,f) => officeDraftBinding(d,f) };`;
+    setDrafts: (o) => { officeDrafts = o; }, setErrors: (o) => { officeDraftErrors = o; }, setGenerating: (b, key) => { officeDraftsGenerating = b; officeDraftGeneratingKey = key || ""; }, binding: (d,f) => officeDraftBinding(d,f), setProfile: value => { profile = value; } };`;
   const noop = () => {};
   const fakeNode = () => ({ classList: { toggle: noop, add: noop, remove: noop, contains: () => false }, style: {}, dataset: {},
     addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: () => [], appendChild: noop,
@@ -300,6 +300,15 @@ function check(name, cond, detail = "") {
     // (a) gültiger Entwurf -> bereit
     bt.setGenerating(false); bt.setErrors({}); bt.setDrafts({ [key]: { text: "Fertiger, belastbarer Entwurf.", source: "ki", binding, createdAt: Date.now() } });
     check("bereit: gültiger Entwurf -> officeCardStatus 'Entwurf bereit'", bt.cardStatus(decision, readyFmt) === "Entwurf bereit");
+    bt.setProfile({ deputyCommittees: ["Finanzausschuss"] });
+    check("Eine neue Stellvertretung entzieht dem alten Entwurf die Profilbindung",
+      bt.cardStatus(decision, readyFmt) === "Noch kein Entwurf");
+    const delegatedBinding = bt.binding(decision, readyFmt);
+    bt.setDrafts({ [key]: { text: "Entwurf für den Finanzausschuss.", source: "ki", binding: delegatedBinding, createdAt: Date.now() } });
+    bt.setProfile({ stellvertretende_ausschuesse: ["Gesundheitsausschuss"] });
+    check("Ein Wechsel der Stellvertretung sperrt auch eine zuvor gebundene Fassung",
+      bt.cardStatus(decision, readyFmt) === "Noch kein Entwurf");
+    bt.setProfile({});
     // (b) wird gerade generiert, kein Entwurf -> NICHT bereit
     bt.setDrafts({}); bt.setGenerating(true, key);
     check("wird vorbereitet: kein Entwurf + generating -> 'Wird vorbereitet' (nicht bereit)", bt.cardStatus(decision, readyFmt) === "Wird vorbereitet");

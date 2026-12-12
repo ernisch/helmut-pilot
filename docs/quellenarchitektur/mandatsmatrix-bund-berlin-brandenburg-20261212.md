@@ -61,6 +61,101 @@ Pakete planen noch keine Abrufe. Das vorhandene Brandenburger Kontextpaket der L
 als Katalogeintrag erhalten. Es wird in der aktuellen Wahlperiode keinem Linke-Landesmandat
 zugeordnet.
 
+## Profilwechsel im Produktpfad · Lokaler Stand `decea80d`
+
+Der neue Offline-Test prüft drei synthetische Vorher-/Nachherstände desselben
+Mandats. Er verwendet den vorhandenen Katalog, den Resolver, die Suchdefinitionen
+des Schedulers, den Quellenbedarfscompiler und den Briefing-Leser.
+
+| Ebene | Geprüfter Wechsel |
+| --- | --- |
+| Bundestag | CDU mit CDU/CSU-Fraktion zu SPD. Finanz- zu Gesundheitsausschuss und anderer Wahlkreis. |
+| Berlin | Grüne zu Die Linke. Geänderter Ausschuss und Übergang vom Wahlkreis- zum Listenprofil. Die Regionalsuche nutzt danach Berlin. |
+| Brandenburg | SPD zu CDU. Geänderter Ausschuss und anderer Wahlkreis. |
+
+[Paket- und Briefingtest](../../scripts/mandatswechsel-produktpfad-test.js)
+
+Der Lauf über `scripts/lokal.js` bestand acht Prüfgruppen. Neu kompilierte
+Discovery-Aufträge enthalten Partei oder Fraktion, Ausschuss und Region aus
+dem bestätigten Profil und erhalten bei geändertem Suchbegriff einen neuen
+Schlüssel. Die Paketnachfrage wechselt mit dem Profil. Bei fehlender Berliner
+Fraktionszuordnung bleibt die Landesbindung als Lücke sichtbar. Eine
+Deaktivierung entfernt die Nachfrage dieses Mandats und erhält die Nachfrage
+des zweiten Mandats. Das gespeicherte Briefing wird nach einer einzelnen Änderung
+an Fraktion, Ausschuss oder Wahlkreis als aktueller Beleg abgewiesen. Die
+ursprüngliche Zeile bleibt erhalten. Die zwei vorbereiteten Fraktionsfeeds
+bleiben im Abrufplan pausiert.
+
+**Ausgangsbefund zum Tagesnachlauf.** In allen drei Fällen behielten bereits geplante
+Projektion und Briefingmaterialisierung nach einem Profilwechsel im selben
+Zeitfenster ihre Auftragsschlüssel. Die Arbeitswarteschlange behält vorhandene
+Aufträge bei gleichem Schlüssel. Im Arbeitsfensterpfad hat außerdem das bereits
+gesicherte Tagesmanifest Vorrang vor einem frisch berechneten Plan. Ein schon
+erledigter Auftrag für den alten Profilstand löst damit keinen nachgewiesenen
+automatischen Nachlauf für den neuen Stand aus. Für die Abnahme fehlt der
+gebundene Nachfolgepfad für das aktuelle Tagespaket unter Erhalt der bisherigen
+Quittung. [Planer](../../lib/helmut/source-demand.js) ·
+[Tagesmanifest](../../lib/helmut/scalable-pipeline.js) ·
+[Warteschlangenschlüssel](../../supabase/migrations/20260808_scalable_job_queue.sql)
+
+WT1 hat den Folgeauftrag am geprüften Kopf von PR #1648 nachgewiesen.
+Der PR ist in main enthalten. Die Übergabegrenze bleibt der bestätigte neue
+Profilstand. Nach Übernahme bestanden die acht Produktpfadprüfungen erneut.
+[Abnahme des Profilnachlaufs](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7642762147)
+
+### Amtliche Landesbelege im Briefing
+
+Der reguläre Briefing-Lesepfad bindet amtliche Fakten an die gespeicherten
+Originale sichtbarer Vorgänge. In Berlin weist der WP20-Ausschnitt für
+V-460244 die Drucksachen vom 26. und 28.10.2026 sowie die Behandlung im Plenum
+am 29.10.2026 aus. Beide amtlichen Berliner Kalenderdateien lieferten im
+einmaligen lesenden Originalabruf HTTP 200. Der vorhandene strukturierte
+XML-Pfad bestätigte im Offline-Lauf vier Plenar- und 19 Ausschusstermine der
+WP20. Für das Mandat werden Plenum und zugeordnete Ausschüsse getrennt geprüft.
+Neuere Fassung, Absage und Widerspruch bestimmen, ob eine Uhrzeit angezeigt
+werden kann. Der Kalender liefert Sitzungsbeginn und -ende. Für fallbezogene
+Berliner WP20-Fristen fehlt darin ein Feld.
+[Amtskalender Berlin](https://www.parlament-berlin.de/dokumente/open-data)
+
+Die Brandenburger Wochenmeldung 50253 belegt den angekündigten Beginn des
+Hauptausschusses am 07.10.2026 um 11:00 Uhr Berliner Zeit mit eigener
+Terminseite. Der amtliche Tagesordnungsentwurf 45272 belegt für TOP 3 und
+Drucksache 8/2624 die Fristbitte für Änderungsanträge zum 05.06.2026.
+Die Zeile enthält keine nachgewiesene Fristuhrzeit. Die abgegrenzte Sitzungszeit
+wird als solche behandelt. Drucksache und Terminseite müssen im selben
+sichtbaren Vorgang bestätigt sein. Eine neuere bestätigte Leere hebt die alte
+Fristbitte auf. [Original 45272](https://www.landtag.brandenburg.de/de/termine/sitzung_des_ausschusses_fuer_wissenschaft_forschung_und_kultur/45272)
+
+Für denselben Vorgang belegt Zeile 30 des amtlichen Verzeichnisses den
+Gesetzesbeschluss vom 17.06.2026 und bindet ihn an die amtlichen Links zur
+Vorlage 8/2624 und Beschlussempfehlung 8/2983. Die Ausgabe verwendet nur
+die im eigenen Vorgang belegten Dokumente. Die Fristbitte im Entwurf, der
+Sitzungstermin und der tatsächliche Beschluss erscheinen getrennt.
+Der native Rücklesetest bestätigt die neuere Fassung auch bei Wechsel zwischen
+amtlichen URL-Varianten derselben Verzeichnisseite. Wenn die vollständige
+Belegmenge den Lesegrenzwert überschreitet, bleibt die Ausgabe dieses Vorgangs
+gesperrt. Andere Vorgänge behalten ihre Belege.
+[Amtliches Beschlussverzeichnis](https://www.landtag.brandenburg.de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257?skip=12)
+
+Der [lokale Fakteneingang](../../lib/helmut/landesfakten-abruf.js) nutzt den
+vorhandenen Crawler im geschützten OP-03-Prüfstand. Er verarbeitet ausdrücklich
+gebundene, bereits erfasste Originalantworten ohne eigenen Netztransport.
+Die native Abnahme führt die Faktenzeilen über Dedup und den regulären
+Rohdokumentspeicher bis zur mandatsgebundenen Kundenausgabe. Ein freigegebener
+Serienabruf der betroffenen Landeswege bleibt ein eigener Betriebsnachweis.
+
+Die Artikel- und PDF-Texte werden über diese Faktenwege nicht übernommen.
+WT3 bestätigte den zulässigen Rahmen getrennt vom jeweiligen Abruf.
+Die Verknüpfung des konkreten PARDOK-WP20-XML mit den Lizenzbedingungen
+bleibt für eine weitergehende Textnutzung gesondert nachzuweisen. Der
+Brandenburger WP8-Export bleibt für automatischen Abruf gesperrt. Die
+amtlichen HTML-/RSS-Fakten und Originale sind getrennt zu behandeln.
+[Berliner Abrufregeln](https://www.parlament-berlin.de/robots.txt) sperren
+`/opendata/`; die beiden Kalender-XML liegen außerhalb dieses Pfads.
+[Rechtebelege WT3](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7641731162)
+[Ausgabepfad](../../lib/helmut/parlamentsbelege-produkt.js) ·
+[Offline- und Browsertest](../../scripts/parlamentsbelege-produkt-test.js)
+
 ## Lokale Prüfung am Stand `cd554f58`
 
 Alle Befehle liefen über `scripts/lokal.js`. Die Simulation hat keine Netzanfrage, Zustellung oder fachliche Morgenausgabe ausgeführt.
@@ -73,6 +168,12 @@ Alle Befehle liefen über `scripts/lokal.js`. Die Simulation hat keine Netzanfra
 | `profilpaket-berlin-brandenburg-test.js` | 59 PASS, 0 FAIL. Formale Prüfung des vorhandenen deaktivierten Importpakets. |
 | `paketzuweisung-nachweis-test.js` | 139 PASS, 8 FAIL. Sechs Erwartungen zu fehlenden Modulen für Sachsen/Bayern sowie die Beschränkung auf acht Paketkeys und zwei Landesmodule passen nicht mehr zum Katalog. Der Altfall eines Linke-Landesmandats in Brandenburg ist für die Dezemberabnahme ungeeignet. |
 | Kleine Resolver-Simulation | Vier Bundesszenarien mit zutreffendem Parteipaket, aber ohne Berliner Regionalpaket. Vier Berliner und zwei Brandenburger Landesfälle mit erwarteter Basiszuordnung und im Seed ohne vollständige Basispaketversorgung. Nur der Berliner Linke-Fall hat ein lokales Parteipaket. Jede lokal erzeugte Namenssuche verwendet den vollständigen Namen ihres Profils. Bei leeren Wahlkreisfeldern nur die eingetragene Region in der Regionalsuche. |
+
+Der gezielte aktuelle Paketzuweisungsnachweis bestand 151/151. Er prüft die
+vorbereiteten Landesmodule, unbekannte Länder, die Berliner Fraktionsbindung
+und den Brandenburger Sollbestand. Der vorausgehende Befund bleibt oben
+dokumentiert. Die parlamentarische Produktsuite bestand 31/31, die Berliner und
+Brandenburger Kundenansichten zusätzlich in Chromium bei 390 und 1280 Pixeln.
 
 ## Erweitern und abnehmen
 
