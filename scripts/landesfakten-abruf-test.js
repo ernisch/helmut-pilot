@@ -12,6 +12,7 @@ const { havel: havelFixture, bundestag: btFixture } = require("./fixtures/amtlic
 const B = require("../lib/helmut/bundestag-abstimmungslisten");
 const pardokSerie = require("../lib/helmut/berlin-pardok-serienstand");
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
+const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
 const { buildRelationalCrawlPlan, planQuellenFuerProfil } = require("../lib/helmut/quellenarchitektur/source-mode");
 const { kompiliereQuellenbedarf } = require("../lib/helmut/source-demand");
 const { HANDLER } = require("../lib/helmut/scalable-pipeline");
@@ -51,6 +52,13 @@ const verzeichnis = html(A.BESCHLUSS_URL.split("?")[0], `<h1>Beschlossene Gesetz
 
 async function pruefeSerienauftrag() {
   const katalog = buildFullModel();
+  const landesmodul = buildLandesmodulSeed();
+  const pardokPfade = landesmodul.retrievalPaths.filter(p => A.pardokKennung(p.id));
+  assert.equal(pardokPfade.length, 4);
+  assert(pardokPfade.every(p => p.status === "needs_review" && p.activation_mode === "manual" && A.serienQuelle(p)));
+  assert(!katalog.retrievalPaths.some(p => A.pardokKennung(p.id)), "PARDOK bleibt im bestehenden Landesmodul-Seed");
+  katalog.retrievalPaths.push(...pardokPfade);
+  katalog.packagePaths.push(...landesmodul.packagePaths.filter(p => A.pardokKennung(p.retrieval_path_id)));
   const serienEnv = { HELMUT_SOURCE_MODE: "on", HELMUT_LANDESMODULE: "berlin,brandenburg",
     HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on", HELMUT_PARDOK_API_KEY: "nur-synthetischer-schluessel" };
   const profiles = [
@@ -71,7 +79,8 @@ async function pruefeSerienauftrag() {
   profiles.push(...bundProfile);
   const serienPfade = katalog.retrievalPaths.filter(p => A.serienKennung(p.id));
   assert.equal(serienPfade.length, 9);
-  assert(serienPfade.every(p => p.status === "paused" && p.activation_mode === "manual"));
+  assert(serienPfade.every(p => p.activation_mode === "manual"
+    && p.status === (A.pardokKennung(p.id) ? "needs_review" : "paused")));
   const plan = () => buildRelationalCrawlPlan({ ...katalog, profiles, env: serienEnv });
   assert(!plan().aktiv.some(p => A.serienKennung(p.id)));
   const pardokQuelle = pardokSerie.QUELLEN.find(q => q.endpunkt === "drucksache");

@@ -1,6 +1,6 @@
 # Amtliche Serien für die Mandatsausgabe · 12.12.2026
 
-Der bestehende Quellenauftrag prüft den freigegebenen Katalog, das berechtigte Mandat, Abrufregeln, Zeit und Originalquote. Er speichert pro Serie einen hashgebundenen öffentlichen Faktenstand mit bestätigter Quittung. Die Kundenausgabe liest diese Daten aus dem Speicher. Die drei Wege stehen im Seed auf `paused/manual` mit offener Rechteprüfung. [Abnahme und Freigaben in #1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7654051837)
+Der bestehende Quellenauftrag prüft den freigegebenen Katalog, das berechtigte Mandat, Abrufregeln, Zeit und Originalquote. Er speichert pro Serie einen hashgebundenen öffentlichen Faktenstand mit bestätigter Quittung. Die Kundenausgabe liest diese Daten aus dem Speicher. Im Basisseed stehen Bundestag und Havel auf `paused/manual`. PARDOK verwendet die bestehenden vier Zeilen des Landesmodul-Seeds mit `needs_review/manual`. [Abnahme und Freigaben in #1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7654051837)
 
 | Weg | Begrenzter Abruf und Verwendung |
 | --- | --- |
