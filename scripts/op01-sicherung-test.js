@@ -90,7 +90,20 @@ try {
   assert.equal(fs.statSync(archiv).mode & 0o777, 0o600);
   assert(!fs.readFileSync(archiv).includes(Buffer.from("Synthetisch A")));
   assert.equal(cli("pruefen", { archiv, schluessel }).sha256, quellQuittung.sha256);
+  assert(Number.isFinite(Date.parse(quellQuittung.snapshotZeit)));
+  assert(Date.parse(quellQuittung.snapshotZeit) <= Date.parse(quellQuittung.erstellt));
   ok("Konsistenter Dump mit Rollen und verschluesseltem, authentifiziertem Manifest");
+
+  const falscherCluster = path.join(root, "cluster-attrappe");
+  const socketZiel = path.join(root, "socket,attrappe");
+  const socketAlias = path.join(root, "socket-alias");
+  fs.mkdirSync(falscherCluster, { mode: 0o700 });
+  fs.mkdirSync(socketZiel, { mode: 0o700 });
+  fs.symlinkSync(socketZiel, socketAlias);
+  fs.writeFileSync(path.join(falscherCluster, "postmaster.pid"),
+    ["1", falscherCluster, "1", "5432", socketAlias, ""].join("\n"));
+  cli("sichern", { ...optionen, cluster: falscherCluster }, { fehler: /Kanonischer PostgreSQL-Socket-Pfad/ });
+  ok("Kanonischer Socket-Pfad kann keine libpq-Hostliste bilden");
 
   const kopieQuittung = cli("kopieren", { archiv, ziel: kopie, schluessel });
   assert.equal(kopieQuittung.sha256, quellQuittung.sha256);

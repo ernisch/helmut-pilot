@@ -49,16 +49,16 @@ node scripts/op01-sicherung.js wiederherstellen --archiv <kopieordner>/stand.hlb
 ```
 
 Wiederherstellung prüft zuerst die ganze verschlüsselte Kopie und verwendet
-einen frischen, temporären PostgreSQL-Cluster ohne TCP-Listener. Sie bindet
-die Version, stellt Rollen, Schema und Daten wieder her und vergleicht die
-gesicherten Objekte, Rollen, Rechte, Policies und Tabellenbestände. Die Testdatenbank wird nach
-bestätigtem Stopp entfernt. Den lokalen Drill nur mit synthetischen Daten
-betreiben. Rollenpasswörter, fremde Secrets, externe Konfiguration und
-Storage-Objekte liegen außerhalb des Dumps bzw. benötigen einen eigenen
-gebundenen Nachweis. Das Feld `anderesDateisystem` prüft das Dateisystem und
+einen frischen, temporären PostgreSQL-Cluster ohne TCP-Listener. Die Quittung
+nennt die Quellversion. Der Drill vergleicht nach dem Restore Objekte, Rollen,
+Relationsrechte, Policies und Tabellenbestände. Er entfernt die Testdatenbank
+nach bestätigtem Stopp. Den lokalen Drill nur mit synthetischen Daten betreiben.
+Rollenpasswörter, externe Secrets, Rechte und Einstellungen auf Datenbankebene,
+Storage-Dateien und Daten hinter Fremdtabellen brauchen eigene Nachweise.
+Das Feld `anderesDateisystem` prüft das Dateisystem und
 belegt allein keine getrennte physische Ausfallursache.
 
-Jede Quittung enthält Commit, Sicherungszeit, Löschdatum in Berliner Zeit,
+Neue Quittungen enthalten Commit, Zeitpunkt des MVCC-Snapshots, Archivzeit, Löschdatum in Berliner Zeit,
 Schlüsselkennung, Umfang und SHA-256. Die bestehenden drei Monate und das
 Ausdünnen abgeschlossener Monate auf den letzten bestätigten Stand gelten
 für die eigenen Kopien. Für die Löschung wegen Fristablaufs wird jede Datei
@@ -66,7 +66,7 @@ einzeln authentifiziert. `loeschen --archiv … --schluessel … --sha256 …`
 akzeptiert nur einen abgelaufenen Stand mit passender Prüfsumme. Die
 Ausdünnung früherer Tagesstände bleibt eine getrennte Betreiberhandlung.
 
-Lokale Abnahme am 12.12.2026 auf der Basis `decea80d`: **9/9 Prüfgruppen**.
+Lokale Abnahme am 12.12.2026 auf der Basis `decea80d`: **10/10 Prüfgruppen**.
 Zwei native PostgreSQL-17.6-Cluster ohne TCP-Listener prüften den vollständigen
 Weg über zwei Kopien mit synthetischem App-Auth, GoTrue-Tabellen und einem
 synthetischen OP-03-Register. Die Gegenproben umfassten Rollenmitgliedschaften,

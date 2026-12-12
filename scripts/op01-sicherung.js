@@ -125,6 +125,7 @@ function lokalbindung(bin, cluster, db, user) {
     throw Error("Eigener lokaler PostgreSQL-Unix-Socket erforderlich; TCP ist gesperrt");
   }
   const socketOrdner = privaterOrdner(socket);
+  if (/[,\s]/.test(socketOrdner)) throw Error("Kanonischer PostgreSQL-Socket-Pfad ist unzulaessig");
   const listener = fs.lstatSync(path.join(socketOrdner, ".s.PGSQL." + port));
   if (!listener.isSocket() || listener.uid !== process.getuid()) throw Error("PostgreSQL-Socket passt nicht zur lokalen Instanz");
   const args = ["-h", socketOrdner, "-p", port, "-U", user, "-w"];
@@ -158,7 +159,7 @@ async function snapshot(bin, args, db) {
   const zeilen = createInterface({ input: session.prozess.stdout });
   const erste = zeilen[Symbol.asyncIterator]();
   session.prozess.stdin.write("begin isolation level repeatable read read only;\n" +
-    "select jsonb_build_object('snapshot',pg_export_snapshot(),'version',current_setting('server_version')," +
+    "select jsonb_build_object('snapshot',pg_export_snapshot(),'snapshotZeit',transaction_timestamp(),'version',current_setting('server_version')," +
     "'encoding',current_setting('server_encoding'),'lcCollate',datcollate,'lcCtype',datctype," +
     "'bootstrap',pg_get_userbyid(10),'bootstrapCreate',format('CREATE ROLE %I;',pg_get_userbyid(10))," +
     "'objekte',(" + KATALOG + "),'policies',(" + POLICIES + "),'rollenstand',(" + rollenstand() +
@@ -297,7 +298,7 @@ async function pruefen(datei, key) {
       !Array.isArray(meta.inventar.policies) || typeof meta.rollen !== "string" || !dumpBytes) {
     throw Error("Sicherungsmanifest passt nicht zum Archiv");
   }
-  const quittung = { commit: meta.commit, erstellt: meta.erstellt, loeschdatum: meta.loeschdatum,
+  const quittung = { commit: meta.commit, erstellt: meta.erstellt, snapshotZeit: meta.inventar.snapshotZeit ?? null, loeschdatum: meta.loeschdatum,
     schluessel: key.id, postgres: meta.inventar.version, objekte: meta.inventar.objekte.length,
     tabellenPublic: meta.inventar.objekte.filter(o => o.schema === "public" && ["r", "p"].includes(o.art)).length,
     policies: meta.inventar.policies.length, dumpBytes, sha256: digest.digest("hex") };
