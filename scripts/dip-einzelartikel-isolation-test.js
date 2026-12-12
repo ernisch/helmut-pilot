@@ -250,15 +250,16 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       ]);
     } finally { S.supabaseRequest = originalRequest; T.leseStaende = originalStaende; }
   });
-  await test("Geteilter Morgenauftrag übernimmt die nachgeladene Drucksache neben zwölf Basisdokumenten und behält sie beim Retry", async () => {
+  await test("Geteilter Morgenauftrag bindet die nachgeladene Drucksache mit mehreren Vorgängen auch beim Retry", async () => {
     const storage = require("../lib/helmut/storage"), termine = require("../lib/helmut/parlamentsbelege-produkt");
     const originalRequest = storage.supabaseRequest, originalStaende = termine.leseStaende;
     const basis = Array.from({ length: 12 }, (_, i) => ({
       id: 990100 + i, titel: "Synthetische Drucksache zur Arbeit " + i, datum: "2026-11-13"
     }));
-    const termin = { ...basis[0], id: 990200,
+    const termin = { ...basis[0], id: 990200, datum: "2026-11-12",
       fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/030/2103025.pdf" },
-      vorgangsbezug: [{ id: "123", titel: "Synthetischer Vorgang", vorgangstyp: "Antrag" }] };
+      vorgangsbezug: [{ id: "123", titel: "Synthetischer Vorgang", vorgangstyp: "Antrag" },
+        { id: "124", titel: "Weiterer amtlicher Vorgang", vorgangstyp: "Gesetzgebung" }] };
     const w = welt([]);
     const geteilt = { ...source, tenantId: null, payload: { quelle: source.payload.quelle, art: "dip-geteilt" } };
     const zeit = now + 3 * 3600000;
@@ -286,7 +287,9 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       const ergebnis = await w.run(geteilt);
       A.equal(ergebnis.abrufErgebnis.art, "rohfassungen");
       A.equal(w.persisted.size, 13);
-      A([...w.persisted.values()].some(row => row.url === termin.fundstelle.pdf_url));
+      const nachgeladen = [...w.persisted.values()].find(row => row.url === termin.fundstelle.pdf_url);
+      A.deepEqual(Q.lese(nachgeladen)?.vorgangsbezug, termin.vorgangsbezug);
+      A(ergebnis.abrufErgebnis.analyse.some(b => b.rohId === nachgeladen.id && b.stand === R.standHash(nachgeladen)));
       A.equal(basisAbrufe, 1);
       A.equal(terminAbrufe, 2);
       gespeichert = true;
