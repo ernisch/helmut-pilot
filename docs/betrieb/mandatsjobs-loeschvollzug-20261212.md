@@ -51,10 +51,16 @@ Abrechnungs- und Reservierungsstände unabhängig abgeglichen sein.
 
 ## Grenze einer späteren Freigabe
 
-Die SQL-Datei führt beim Anwenden keine Mandatslöschung aus. Sie setzt einen
-gesondert freizugebenden Datenbankstand voraus. Vor einer produktiven Aktivierung
-müssen die App, der Hetzner-Worker und jeder zugelassene alternative
-Queue-Verbraucher den Ausführungsnachweis unterstützen. Altstände und laufende
+Die SQL-Datei führt beim Anwenden keine Mandatslöschung aus. Die Anwendung
+der Migration ist gesondert freizugeben. Vor der Migration den Eingang für
+Legacy-Mandatslöschungen schließen und den belegten Abschluss aller bereits
+angenommenen Löschanfragen abwarten. Die alte Prüfung und die einzelnen
+Schreibzugriffe nutzen getrennte HTTP-Transaktionen. Erst nach diesem
+Nachweis darf die Migration beginnen.
+
+Vor einer produktiven Aktivierung müssen die App, der Hetzner-Worker und
+jeder zugelassene alternative Queue-Verbraucher den Ausführungsnachweis
+unterstützen. Altstände und laufende
 Handler müssen vor der Freigabe nachweislich beendet sein. Erst danach
 `HELMUT_MANDATSLOESCHUNG_V1=true` für die konkret autorisierten Prozesse
 freigeben. Vor der Migration bleibt der bisherige Pfad verfügbar. Sobald die Datenbank
