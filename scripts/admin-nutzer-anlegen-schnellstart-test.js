@@ -169,6 +169,53 @@ async function login(port, email, password) {
     check("Server schreibt die mitgesendeten Schnellstart-Felder weiterhin ins Profil",
       legacyProfile.profile && legacyProfile.profile.party === "SPD" && legacyProfile.profile.committee === "Gesundheit",
       JSON.stringify(legacyProfile.profile || {}));
+
+    const identity = {
+      name: "Sina Prüfmandat", email: "sina-pruefmandat@example.org", role: "abgeordneter", active: false
+    };
+    const mandate = {
+      fullName: identity.name, party: "Bündnis 90/Die Grünen", faction: "Bündnis 90/Die Grünen",
+      committee: "Umwelt", constituency: "Berlin-Mitte", state: "Berlin",
+      focusTopics: ["Klimaanpassung"]
+    };
+    const combined = await req(port, "POST", "/api/admin/users", {
+      headers: adminWrite, body: { ...identity, ...mandate }
+    });
+    check("Gesperrte Kontoanlage verlangt getrennte Profilanlage", combined.status === 400
+      && /Mandatsprofil.*inaktiv/.test(parse(combined.body).error || ""));
+    const staged = await req(port, "POST", "/api/admin/users", { headers: adminWrite, body: identity });
+    const stagedUser = parse(staged.body);
+    check("Gesperrtes zweites Mandat ohne Einladung angelegt", staged.status === 200
+      && stagedUser.active === false && !stagedUser.inviteUrl
+      && stagedUser.politicianId !== legacyProfile.profile?.id);
+    const stagedProfilePath = `/api/admin/profile/${encodeURIComponent(stagedUser.politicianId)}`;
+    const beforeProfile = await req(port, "GET", stagedProfilePath, { headers: { Cookie: adminCookie } });
+    check("Gesperrte Kontoanlage schreibt noch kein Mandatsprofil", beforeProfile.status === 404);
+    const draft = await req(port, "POST", stagedProfilePath, { headers: adminWrite, body: {
+      ...mandate, parliamentType: "Bundestag", profileActive: false
+    } });
+    check("Profil kann separat inaktiv gespeichert werden", draft.status === 200);
+    const stagedProfile = parse((await req(port, "GET", stagedProfilePath,
+      { headers: { Cookie: adminCookie } })).body);
+    check("Profil des gesperrten Mandats bleibt aus der Versorgung",
+      stagedProfile.profile?.profileActive === false && stagedProfile.validierung?.deaktiviert === true);
+    check("Zweites Mandat hat nur seine eigene fachliche Konfiguration",
+      stagedProfile.profile?.faction === "Bündnis 90/Die Grünen"
+      && stagedProfile.profile?.constituency === "Berlin-Mitte"
+      && stagedProfile.profile?.committee === "Umwelt"
+      && stagedProfile.profile?.focusTopics?.includes("Klimaanpassung"));
+
+    const edit = await req(port, "PATCH", stagedProfilePath, { headers: adminWrite, body: {
+      focusTopics: ["Hitzevorsorge"]
+    } });
+    const editedProfile = parse(edit.body).profile;
+    check("Fachliche Profiländerung aktiviert das Mandat nicht", edit.status === 200
+      && editedProfile?.profileActive === false && editedProfile?.focusTopics?.includes("Hitzevorsorge"));
+
+    const currentLegacy = parse((await req(port, "GET", `/api/admin/profile/${encodeURIComponent(legacyProfile.profile.id)}`,
+      { headers: { Cookie: adminCookie } })).body);
+    check("Bestandsmandat nach Anlage und Profiländerung unverändert", legacyProfile.profile?.profileActive === true
+      && JSON.stringify(currentLegacy.profile) === JSON.stringify(legacyProfile.profile));
   } finally {
     await new Promise((r) => server.close(r));
   }
