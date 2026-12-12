@@ -1,6 +1,6 @@
 // Nur fuer die ausdruecklich getrennte private Gestaltungsvorschau. Der normale
 // App-Einstieg importiert diese Datei nie. Keine Netzaufrufe oder Ablage.
-import { berlinDay } from './model.mjs';
+import { berlinDay, isPreparedCustomer, profileActivationState } from './model.mjs';
 export function createPreviewApi() {
  const now=new Date().toISOString(),day=berlinDay(now);
  const pos=(stufe=3,ursache=null)=>({stufe,ursache,code:null});
@@ -14,6 +14,7 @@ export function createPreviewApi() {
  const results={'mandat-nord':{...result('mandat-nord'),positionen:{briefing:pos(0,'fehlt'),lage:pos(),zustellung:pos(0,'fehlt')}},'mandat-mitte':result('mandat-mitte')};
  const validation=p=>{const missing=p.focusTopics?.length||p.committee||p.committees?.length?[]:['mind. ein Schwerpunkt oder Ausschuss'];return {bereit:p.profileActive!==false&&!missing.length,fehlendePflichtfelder:missing,budgetProbleme:[]};};
  const clone=value=>structuredClone(value);
+ const profileDetail=p=>({profile:clone(p),validierung:validation(p),bereitschaft:{zutreffend:p.parliamentType==='Bundestag',bereit:validation(p).fehlendePflichtfelder.length===0}});
  const previewInvite=()=>({inviteUrl:(globalThis.location.origin==='null'?'https://vorschau.invalid':globalThis.location.origin)+'/passwort-setzen?token=fiktiver-vorschaulink',purpose:'invite',mail:{sent:false}});
  let listener=()=>{},sourceState={zustand:'bereit',busy:false,offen:false},closed=false;
  const sourceHistory={processRuns:[{process:'warteschlange-crawl',startedAt:new Date(Date.now()-3600000).toISOString(),finishedAt:new Date(Date.now()-3300000).toISOString(),status:'partial'}],zeitplan:[{path:'/api/cron/crawl',schedule:'0 4 * * *'},{path:'/api/cron/crawl?arbeitsfenster=1',schedule:'0,15,30,45 3 * * *'}]};
@@ -23,17 +24,24 @@ export function createPreviewApi() {
  return {
   sourceRun,
   async load(){return clone({customers,overview:{mandates:Object.values(profiles).map(p=>({...p,validierung:validation(p)}))},results,resultDay:day,now,generatedAt:now,supply:{sources:sourceData,history:sourceHistory}});},
-  async profile(id){return profiles[id]?clone({profile:profiles[id],validierung:validation(profiles[id])}):null;},
+  async profile(id){return profiles[id]?profileDetail(profiles[id]):null;},
   async createCustomer({name,email,...fields}){
    if(customers.some(c=>c.email.toLowerCase()===email.toLowerCase()))throw Object.assign(new Error('Diese E-Mail-Adresse wird bereits verwendet.'),{status:409});
-   const c={userId:'preview-'+customers.length,id:'preview-'+customers.length,politicianId:'mandat-'+customers.length,name,email,role:'abgeordneter',active:true,status:'eingeladen'};
+   const c={userId:'preview-'+customers.length,id:'preview-'+customers.length,politicianId:'mandat-'+customers.length,name,email,role:'abgeordneter',active:false,status:'eingeladen'};
    customers.push(c);profiles[c.politicianId]={...clone(fields),id:c.politicianId,fullName:name,profileActive:false};
-   return {user:clone(c),profile:clone(profiles[c.politicianId]),validierung:validation(profiles[c.politicianId]),invitation:previewInvite(),invitationSent:false};
+   return {user:clone(c),...profileDetail(profiles[c.politicianId])};
   },
-  async saveProfile(id,input){profiles[id]={...profiles[id],...clone(input),id,profileActive:profiles[id]?.profileActive===true};return {profile:clone(profiles[id]),validierung:validation(profiles[id])};},
-  async activateProfile(id){if(validation(profiles[id]).fehlendePflichtfelder.length)throw new Error('Bitte zuerst die Schwerpunkte im Profil ergänzen.');profiles[id].profileActive=true;return {profile:clone(profiles[id]),validierung:validation(profiles[id])};},
-  async invite(id){const c=customers.find(c=>c.userId===id);return {...previewInvite(),purpose:c.status==='eingeladen'?'invite':'reset'};},
-  async setAccess(id,active){const c=customers.find(c=>c.userId===id);c.active=active;return clone(c);},
+  async saveProfile(id,input){profiles[id]={...profiles[id],...clone(input),id,profileActive:profiles[id]?.profileActive===true};return profileDetail(profiles[id]);},
+  async activateProfile(id){if(profileActivationState(profileDetail(profiles[id]))!=='ready')throw new Error('Prüfen Sie zuerst das Mandat.');profiles[id].profileActive=true;return profileDetail(profiles[id]);},
+  async invite(id){const c=customers.find(c=>c.userId===id);if(!c?.active)throw new Error('Geben Sie zuerst den Zugang frei.');return {...previewInvite(),purpose:c.status==='eingeladen'?'invite':'reset'};},
+  async setAccess(id,active){
+   const c=customers.find(c=>c.userId===id);
+   if(active&&isPreparedCustomer(c)){
+    const profile=profiles[c.politicianId];
+    if(!profile?.profileActive||profileActivationState(profileDetail(profile))!=='ready')throw new Error('Aktivieren Sie zuerst die Versorgung.');
+   }
+   c.active=active;return clone(c);
+  },
   async settings(key){return key==='budget'?{kostenwahrheit:{gesamt:{kostenUsd:0.12,kostenUnbekannt:0}}}:key==='runs'?{processRuns:[{process:'Morgenbriefing',startedAt:now,status:'erfolgreich · fiktives Beispiel'}]}:{verfuegbar:true,zaehler:{abrufwege:12,herausgeber:8},statusCounts:{broken:1,degraded:0}};},
   dispose(){closed=true;listener=()=>{};}
  };

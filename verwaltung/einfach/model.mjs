@@ -16,7 +16,7 @@ export function customerState(data, customer) {
   const profile=profileFor(data,customer);
   if (!profile) return state('setup','Einrichtung prüfen','warn','Das Mandat ist noch nicht bestätigt.','Prüfen Sie die Zuordnung und ergänzen Sie die Mandatsangaben.');
   const missing=profile.validierung?.fehlendePflichtfelder;
-  if(profile.profileActive===false&&Array.isArray(missing)&&missing.length===1&&missing[0]==='mind. ein Schwerpunkt oder Ausschuss') return state('paused','Schwerpunkte offen','','Schwerpunkte können später ergänzt werden.','Der Kunde kann sie selbst im Profil eintragen. Die Briefingversorgung ist noch pausiert.');
+  if(profile.profileActive===false&&Array.isArray(missing)&&missing.length===1&&missing[0]==='mind. ein Schwerpunkt oder Ausschuss') return state('paused','Schwerpunkte offen','','Schwerpunkte können später ergänzt werden.',isPreparedCustomer(customer)?'Ergänzen Sie die Angaben vor der Freigabe. Die Briefingversorgung ist noch pausiert.':'Der Kunde kann sie selbst im Profil eintragen. Die Briefingversorgung ist noch pausiert.');
   if (Array.isArray(missing)&&missing.length) return state('setup','Angaben fehlen','warn','Das Mandat braucht noch Angaben.',missing.join(', '));
   if (profile.profileActive===false) return state('paused','Versorgung pausiert','','Die Versorgung ist noch nicht aktiv.','Das Konto und das Mandat sind angelegt. Es wird noch kein neues Briefing erwartet.');
   if (profile.profileActive!==true) return state('unknown','Noch nicht geprüft','','Der aktuelle Zustand ist offen.','Der Versorgungsstatus konnte nicht bestätigt werden.');
@@ -41,9 +41,27 @@ export function resultRows(result) {
   });
 }
 
+export const isPreparedCustomer = c => c?.role === 'abgeordneter' && c.active === false && c.status === 'eingeladen';
+
+export function profileActivationState(detail) {
+  const profile = detail?.profile;
+  const validation = detail?.validierung;
+  const readiness = detail?.bereitschaft;
+  if (!profile || !Array.isArray(validation?.fehlendePflichtfelder)
+    || !Array.isArray(validation.budgetProbleme) || typeof readiness?.zutreffend !== 'boolean') return 'unknown';
+  if (!(profile.parliamentType === 'Bundestag'
+    || (profile.parliamentType === 'Landtag' && ['Berlin','Brandenburg'].includes(profile.state)))) return 'unsupported';
+  if (readiness.zutreffend !== (profile.parliamentType === 'Bundestag')
+    || (readiness.zutreffend && typeof readiness.bereit !== 'boolean')) return 'unknown';
+  if (validation.fehlendePflichtfelder.length || validation.budgetProbleme.length
+    || (readiness.zutreffend && !readiness.bereit)) return 'incomplete';
+  return 'ready';
+}
+
 // Zugang wird aus dem Kontostand gelesen; ein aktiver Zugang ist kein Briefingnachweis.
 export function accessState(customer) {
   const c=customer||{},known=['aktiv','testphase','pausiert','eingeladen'];
+  if(isPreparedCustomer(c))return {key:'prepared',label:'In Vorbereitung',tone:'warn',detail:'Der Zugang ist gesperrt. Die Freigabe erfolgt gesondert.'};
   if(c.active===false||['deaktiviert','gekuendigt'].includes(c.status))return {key:'blocked',label:'Zugang gesperrt',tone:'warn',detail:'Der Kunde kann Helmut derzeit nicht öffnen.'};
   if(c.active!==true||!known.includes(c.status))return {key:'unknown',label:'Zugang noch offen',tone:'',detail:'Der aktuelle Kontostand ist noch nicht bestätigt.'};
   if(c.status==='eingeladen')return {key:'invited',label:'Passwort offen',tone:'warn',detail:'Der Kunde hat sein Passwort noch nicht festgelegt.'};
