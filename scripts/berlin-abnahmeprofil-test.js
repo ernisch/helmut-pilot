@@ -313,11 +313,11 @@ const FLAG_BE = { HELMUT_LANDESMODULE: "berlin" };
   // laufen daher je Crawl zusätzlich — unabhängig vom Landesmodul-Flag.
   const mandatsquellen = scheduler.mandateNewsSources(A);
   const codeZeile = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "scheduler.js"), "utf8");
-  check("7a Der Code baut je Profil 1 Personenquelle + die Mandatsquellen",
-    codeZeile.includes("[personNewsSource(profile), ...mandateNewsSources(profile)]"));
+  check("7a Eine Personenquelle braucht den serverseitigen Katalog",
+    codeZeile.includes("[personNewsSourceAusKatalog(profile, planCache.personenkatalog), ...mandateNewsSources(profile)]"));
   check("7b Die Zahl der zusätzlichen Mandatsquellen ist klein und benannt",
     mandatsquellen.length >= 1 && mandatsquellen.length <= 6, `gemessen: ${mandatsquellen.length}`);
-  console.log(`      -> gemessen: ${mandatsquellen.length} Mandatsquellen + 1 Personenquelle = ${mandatsquellen.length + 1} zusätzliche Abrufe je Crawl-Lauf`);
+  console.log(`      -> gemessen: ${mandatsquellen.length} Mandatsquellen + maximal 1 bestätigte Personenquelle = ${mandatsquellen.length + 1} zusätzliche Abrufe je Crawl-Lauf`);
   check("7c Alle zusätzlichen Profilquellen laufen über Google News (verstärkt Befund B1)",
     mandatsquellen.every((s) => /news\.google\.com/.test(String(s.rssUrl || (s.rssUrls || [])[0] || ""))));
   check("7d Keine der Profilquellen ist ein Landesmodul-Weg (sie hängen am Profil, nicht am Paket)",

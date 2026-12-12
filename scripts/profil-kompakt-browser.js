@@ -141,7 +141,10 @@ async function verify({ browser, baseUrl, storage, fixture, check }) {
         await page.locator('[name="mainQuestion"]').fill("");
         const style = await save();
         const model = require("../lib/helmut/ai").publicProfile(style);
-        check(`${label}: Stil und Position erreichen aktives Modellprofil`, model.communicationStyle === "Vermittelnd" && model.publicPositions[0] === "Synthetische verbindliche Position");
+        check(`${label}: Stil und Position werden im Profil gespeichert`, style.communicationStyle === "Vermittelnd"
+          && style.publicPositions[0] === "Synthetische verbindliche Position");
+        check(`${label}: Allgemeiner Modellkontext übernimmt keine Profilposition`, !Object.hasOwn(model, "publicPositions")
+          && !Object.hasOwn(model, "communicationStyle"));
         check(`${label}: Leitfrage leer, Themen und entfernte Altangaben unverändert`, style.mainQuestion === "" && style.topicPriorities.Arbeit === 5 && style.focusTopics.includes("Tarifbindung")
           && JSON.stringify(style.noGoTopics) === JSON.stringify(seed.noGoTopics) && !Object.hasOwn(patches.at(-1), "noGoTopics"));
         await open("profile-style");

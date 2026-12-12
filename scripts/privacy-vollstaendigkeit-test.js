@@ -188,6 +188,12 @@ const PFLICHT_TABELLEN = [
   await storage.recordLlmUsage({ callType: "communicationDraft", politicianId: "mdb-x", model: "test", promptTokens: 1, completionTokens: 1 });
   await storage.recordLlmUsage({ callType: "communicationDraft", politicianId: "mdb-y", model: "test", promptTokens: 1, completionTokens: 1 });
 
+  const newError = JSON.parse(fs.readFileSync(path.join(dataDir, "auth.json"), "utf8"))
+    .systemErrors.find(e => e.userId === mdbX.id);
+  check("Neuer technischer Fehler enthält nur Klasse, Zweckbereich und interne Zuordnung",
+    newError?.errorType === "tls" && newError.scope === "account" && !("path" in newError)
+    && !JSON.stringify(newError).includes("TEST-"));
+
   const authExp = await accounts.exportAuthDataForPolitician("mdb-x");
   check("Auth-Export enthaelt Konto, Sitzungs-Metadaten, Audit und KI-Log",
     authExp.konten.length === 1 && authExp.sitzungen.length === 1
@@ -209,7 +215,7 @@ const PFLICHT_TABELLEN = [
     inserted === 1 && authDel.before.systemFehler === 2 && authDel.verifiziert.systemFehler === 0
     && !errorsAfter.some((e) => e.userId === mdbX.id || e.userId === "mdb-x")
     && errorsAfter.some((e) => e.userId === mdbY.id)
-    && errorsAfter.some((e) => !e.userId && e.message === "TEST-ALLGEMEIN"));
+    && errorsAfter.some((e) => !e.userId && e.scope === "server" && e.errorType === "unknown"));
   const afterUsers = await accounts.listUsers();
   check("Konto des Mandats ist geloescht, fremde Konten bleiben",
     !afterUsers.some((u) => u.politicianId === "mdb-x")

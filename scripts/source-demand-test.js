@@ -34,7 +34,7 @@ function profil(ueberschreibung = {}) {
     id: "m1",
     fullName: "Testperson Eins",
     parliamentType: "Bundestag",
-    party: "Partei A", faction: "Fraktion A",
+    party: "SPD", faction: "SPD",
     committee: "Ausschuss fuer Arbeit und Soziales",
     committees: ["Ausschuss fuer Arbeit und Soziales"],
     relevantMinistries: ["Bundesministerium fuer Arbeit und Soziales"],
@@ -163,10 +163,12 @@ async function main() {
     check("5.5 Der Streuwert ist stabil", SD.streuwert("abc") === SD.streuwert("abc") && SD.streuwert("abc") !== SD.streuwert("abd"));
   }
 
+  const testName = index => "Testperson " + index.toString(26).replace(/[0-9a-p]/g, zeichen => String.fromCharCode(97 + parseInt(zeichen, 26)));
+
   abschnitt("6 · Faelligkeiten werden gestreut (§7.8) und halten 24 h ein (§7.9)");
   {
     const profile = [];
-    for (let i = 0; i < 200; i += 1) profile.push(profil({ id: `m-${i}`, fullName: `Person ${i}`, constituency: `WK ${i}` }));
+    for (let i = 0; i < 200; i += 1) profile.push(profil({ id: `m-${i}`, fullName: testName(i), constituency: `WK ${i}` }));
     const r = await SD.kompiliereQuellenbedarf({ profile, quellenFuerProfil: eigeneQuellen, jetztMs: T0 });
     const person = r.auftraege.filter((x) => x.payload.art === "person-aktuell");
     const zeiten = person.map((x) => Date.parse(x.dueAt));
@@ -210,7 +212,7 @@ async function main() {
   abschnitt("7 · Keine harte Mandatsgrenze (§7.12)");
   {
     const profile = [];
-    for (let i = 0; i < 700; i += 1) profile.push(profil({ id: `g-${i}`, fullName: `Person ${i}`, constituency: `WK ${i}` }));
+    for (let i = 0; i < 700; i += 1) profile.push(profil({ id: `g-${i}`, fullName: testName(i), constituency: `WK ${i}` }));
     const r = await SD.kompiliereQuellenbedarf({ profile, quellenFuerProfil: eigeneQuellen, jetztMs: T0 });
     check("7.1 Alle 700 Profile werden verarbeitet — nichts wird abgeschnitten",
       r.statistik.profile === 700 && r.statistik.profilePlaene === 700, JSON.stringify(r.statistik));
@@ -254,7 +256,7 @@ async function main() {
       r.auftraege.every((x) => JSON.stringify(x.payload).length < 4000),
       String(Math.max(...r.auftraege.map((x) => JSON.stringify(x.payload).length))));
     const grosseListe = [];
-    for (let i = 0; i < 500; i += 1) grosseListe.push(profil({ id: `q-${i}`, fullName: `P ${i}` }));
+    for (let i = 0; i < 500; i += 1) grosseListe.push(profil({ id: `q-${i}`, fullName: testName(i) }));
     const r2 = await SD.kompiliereQuellenbedarf({ profile: grosseListe, quellenFuerProfil: eigeneQuellen, jetztMs: T0 });
     const groesster = Math.max(...r2.auftraege.map((x) => JSON.stringify(x.payload).length));
     check("8.6 Auch bei 500 anfordernden Mandaten bleibt der Payload klein (Beispielliste gedeckelt)",

@@ -11,9 +11,9 @@ const ai = require("../lib/helmut/ai");
 const B = require("../lib/helmut/betriebskosten-budget");
 const Q = require("../lib/helmut/lage-textqualitaet");
 const PROFILE = { id: "schema-alpha", committees: [" Arbeit   und Soziales ", "Arbeit und Soziales", "Testausschuss42", " "],
-  deputyCommittees: ["Haushaltsausschuss"], focusTopics: ["Barrierefreiheit", "Testthema42"],
-  constituency: "Wahlkreis Alpha", bundesland: "Berlin", governmentRole: "Opposition",
-  party: "Partei Delta", faction: "Fraktion Delta", fullName: "Nicht als Mandatswert", unsupportedField: "Unerlaubter Wert" };
+  deputyCommittees: ["Haushaltsausschuss"], focusTopics: ["Barrierefreiheit", "Testthema42", "Interne Klausur"],
+  constituency: "Berlin-Pankow", bundesland: "Berlin", governmentRole: "Opposition",
+  party: "SPD", faction: "SPD", fullName: "Nicht als Mandatswert", unsupportedField: "Unerlaubter Wert" };
 const SOURCES = [
   { vorgang_id: "vg-test", quellenbelege: [{ quelle_id: "q-test", url: "https://example.org/entwurf",
     titel: "Die Quelle berichtet ueber einen Entwurf. Ein Termin ist noch nicht benannt.", quelle: "Test" }] },
@@ -115,9 +115,10 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       assert.deepEqual(branch.required, ["feld", "wert"]); assert.equal(branch.properties.feld.enum.length, 1);
       return branch.properties.wert.enum.map(wert => ({ feld: branch.properties.feld.enum[0], wert }));
     });
-    assert.deepEqual(actual, Q.mandatsbezugAuswahl(PROFILE));
+    assert.deepEqual(actual, Q.externeMandatsbezugAuswahl(PROFILE));
     assert(matches(ref, { feld: "ausschuss", wert: "Haushaltsausschuss" }), "Stellvertretungen sind vorhandener Profilkontext");
-    assert(matches(ref, { feld: "partei", wert: "Fraktion Delta" }));
+    assert(matches(ref, { feld: "partei", wert: "SPD" }));
+    assert(!JSON.stringify(r.wireBodies).includes("Interne Klausur"));
     for (const invalid of [{ feld: "ausschuss", wert: "Berlin" }, { feld: "fraktion", wert: "Fraktion Delta" },
       { feld: "ausschuss", wert: "Testausschuss42" }, { feld: "schwerpunkt", wert: "" },
       { feld: "unsupportedField", wert: "Unerlaubter Wert" }, { feld: "ausschuss", wert: "Nicht als Mandatswert" }])
