@@ -96,7 +96,7 @@ for (const land of LANDESMODULE) {
     assert.deepEqual(r.requiredMissing, []);
   }
 }
-assert(R.resolveProfilePackages({politische_ebene:"landtag",bundesland:"Berlin",party:"Die Linke"}).all.includes("die-linke-berlin"),"Bestandsversorgung erhalten");
+assert(R.resolveProfilePackages({politische_ebene:"landtag",bundesland:"Berlin",party:"Die Linke",faction:"Die Linke"}).all.includes("die-linke-berlin"),"Bestandsversorgung bei bestätigter Landesfraktion erhalten");
 assert.equal(E.FRACTIONS.length,5);
 assert(!E.FRACTIONS.some((f)=>/fdp|bsw|ssw/.test(f.id)));
 assert(E.FRACTIONS.find((f)=>f.id==='group-bt-linke').name.includes("Fraktion") || E.FRACTIONS.find((f)=>f.id==='group-bt-linke').name.includes("fraktion"));
@@ -124,6 +124,90 @@ assert.equal(S.ZUSAETZLICHE_QUELLEN.find((s)=>s.id==='partei-csu-direkt-rss').ve
 // unveraenderten Soziales-Suchweg; belegtes Wirtschafts-, Digital- und Sozialangebot.
 const C = require("../lib/helmut/quellenarchitektur/catalog"), model = require("../lib/helmut/quellenarchitektur/model");
 const { v1Sources } = require("../lib/helmut/sources");
+const { buildRelationalCrawlPlan } = require("../lib/helmut/quellenarchitektur/source-mode");
+
+// Vier synthetische Mandate der 21. Wahlperiode. Die Quellrolle folgt dem
+// registrierten Herausgeber. Eine allgemeine Fraktionssuche bleibt Discovery.
+const bundestagsfaelle = [
+  {
+    party: "CDU", faction: "CDU/CSU", state: "Nordrhein-Westfalen", committees: ["Wirtschaft"],
+    partyKey: "cdu", factionKey: "cdu-csu", packageKey: "partei-cdu-bund", fachKey: "fach-wirtschaft-energie",
+    partySource: "partei-cdu-direkt-rss", partyMethod: "rss"
+  },
+  {
+    party: "SPD", faction: "SPD", state: "Niedersachsen", deputyCommittees: ["Verkehr"],
+    partyKey: "spd", factionKey: "spd", packageKey: "partei-spd-bund", fachKey: "fach-verkehr",
+    partySource: "partei-spd-direkt-rss", partyMethod: "rss",
+    factionRss: "https://www.spdfraktion.de/presse/pressemitteilungen/feed"
+  },
+  {
+    party: "Bündnis 90/Die Grünen", faction: "Bündnis 90/Die Grünen", state: "Berlin", focusTopics: ["Klimapolitik"],
+    partyKey: "gruene", factionKey: "gruene", packageKey: "partei-gruene-bund", fachKey: "fach-umwelt-klimaschutz-naturschutz-nukleare-sicherheit",
+    partySource: "partei-gruene-originalsuche", partyMethod: "googlenews_search",
+    factionRss: "https://www.gruene-bundestag.de/pressemitteilungen-rss-feed.xml"
+  },
+  {
+    party: "Die Linke", faction: "Die Linke", state: "Sachsen", committees: ["Wohnen"],
+    partyKey: "linke", factionKey: "linke", packageKey: "die-linke-bund", fachKey: "fach-wohnen-stadtentwicklung-bauwesen-kommunen",
+    partySource: "die-linke", partyMethod: "googlenews_search",
+    factionRss: "https://www.dielinkebt.de/presse/pressemitteilungen/feed.rss"
+  }
+];
+const bundesKatalog = C.buildCatalog();
+const neueFraktionswege = ["fraction-spd-direkt-rss", "fraction-gruene-direkt-rss"];
+const bestandsquellen = v1Sources.filter((s) => !neueFraktionswege.includes(s.id));
+const bestandskatalog = C.buildCatalog({ sources: bestandsquellen });
+for (const fall of bundestagsfaelle) {
+  const { party, faction, state, committees, deputyCommittees, focusTopics, partyKey, factionKey, packageKey, fachKey } = fall;
+  const profile = { id: `synthetisch-bund-${partyKey}`, fullName: `Testmandat ${partyKey}`, parliamentType: "Bundestag",
+    party, faction, state, committees, deputyCommittees, focusTopics };
+  assert(R.isActivationEligible(profile), partyKey);
+  const resolved = R.resolveProfilePackages(profile);
+  assert.deepEqual(resolved.required, ["bund-basis"]);
+  assert.deepEqual(resolved.optional.filter((key) => S.PARTEIPAKETE.some((p) => p.key === key)), [packageKey]);
+  assert(resolved.optional.includes(fachKey), fachKey);
+
+  const partyPath = bundesKatalog.retrievalPaths.find((p) => p.legacy_source_id === fall.partySource);
+  const partyPublisher = bundesKatalog.publishers.find((p) => p.id === partyPath.publisher_id);
+  assert.equal(partyPublisher.entity_id, `party-${partyKey}`);
+  assert.equal(partyPublisher.publisher_type, "party");
+  assert.equal(partyPath.method, fall.partyMethod);
+  assert.deepEqual(bundesKatalog.packagePaths.filter((p) => p.retrieval_path_id === partyPath.id).map((p) => p.package_id), [`pkg-${packageKey}`]);
+
+  const discovery = bundesKatalog.retrievalPaths.find((p) => p.legacy_source_id === `fraction-${factionKey}`);
+  assert.equal(discovery.method, "googlenews_search");
+  assert.equal(bundesKatalog.publishers.find((p) => p.id === discovery.publisher_id).publisher_type, "aggregator");
+  const directId = factionKey === "linke" ? "linksfraktion" : `fraction-${factionKey}-direkt-rss`;
+  const direct = bundesKatalog.retrievalPaths.find((p) => p.legacy_source_id === directId);
+  assert.equal(direct?.url, fall.factionRss, factionKey);
+  if (direct) {
+    const publisher = bundesKatalog.publishers.find((p) => p.id === direct.publisher_id);
+    assert.equal(publisher.entity_id, `group-bt-${factionKey}`);
+    assert.equal(publisher.publisher_type, "parliamentary_group");
+    assert.equal(direct.method, "rss");
+    assert.equal(direct.parser, "rss-regex");
+    assert.deepEqual(bundesKatalog.packagePaths.filter((p) => p.retrieval_path_id === direct.id).map((p) => p.package_id), [`pkg-${packageKey}`]);
+  }
+
+  const plan = buildRelationalCrawlPlan({ ...bundesKatalog, profiles: [profile], legacySources: v1Sources, env: {} });
+  const altplan = buildRelationalCrawlPlan({ ...bestandskatalog, profiles: [profile], legacySources: bestandsquellen, env: {} });
+  assert.deepEqual(plan.aktiv, altplan.aktiv, partyKey);
+  assert.deepEqual(plan.defekt, altplan.defekt, partyKey);
+  if (neueFraktionswege.includes(directId)) {
+    assert.equal(direct.status, "paused");
+    assert.equal(direct.activation_mode, "manual");
+    assert.equal(direct.prepared_only, true);
+    assert.equal(direct.party_package_only, true);
+    assert.equal(direct.rights_review_required, true);
+    assert.equal(direct.usage_policy.commercialUseApproved, false);
+    assert.equal(direct.usage_policy.imagesAllowed, false);
+    assert.equal(direct.usage_policy.aiTrainingAllowed, false);
+    assert.equal(direct.source_verification.feedParsed, true);
+    assert.equal(direct.source_verification.httpStatus, 200);
+    assert.equal(S.parteiAusPmDirektquelle(directId), null);
+    assert.equal(plan.ausgeschlossen.find((p) => p.id === direct.id)?.grund, "nicht-reaktiviert (status=paused)");
+  }
+}
 
 // Der Seed muss den belegten Produktionszustand vom 01.12.2026 abbilden: healthy +
 // always_on. Ohne diese Zielwerte wuerde ein Seed-/Restore-Lauf die Aktivierung
@@ -392,4 +476,4 @@ for (const [state, key] of [["Bayern", "bayern"], ["Nordrhein-Westfalen", "nordr
   assert(!r.required.includes(`${key}-basis`), "Landesmandatsgate nicht durch Regionalbedarf umgehen");
 }
 assert(R.resolveProfilePackages({ parliamentType: "Bundestag", state: "NI" }).optional.includes("regional-niedersachsen"));
-console.log("PASS Fach-/Parteiversorgung: aktuelle24Ausschüsse, symmetrische10Parteizuordnungen,16Länder, Fraktionslosigkeit, inaktive Destatis-/iRights-Wege, Textlizenz-/Attributionsbeleg, Rechte-/Aktivierungsschranken");
+console.log("PASS Fach-/Parteiversorgung: aktuelle24Ausschüsse, symmetrische10Parteizuordnungen, 4 Bundestagsfälle mit getrennten Herausgebern, 16Länder, Fraktionslosigkeit, inaktive Destatis-/iRights-Wege, Textlizenz-/Attributionsbeleg, Rechte-/Aktivierungsschranken");

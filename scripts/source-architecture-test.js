@@ -263,7 +263,7 @@ check("RLS aktiviert + restriktiv (nur service_role, KEINE authenticated-Leseric
 
 // ============================ SEED-VOLLSTAENDIGKEIT ============================
 console.log("== Seed-Vollstaendigkeit ==");
-check("54 Fach-, Partei-, Landes- und Bestandspakete — KEIN Personenpaket im Code-Seed", M.packages.length === 54 && M.packages.every((p) => !p.key.startsWith("profil-")));
+check("59 Fach-, Partei-, Landes- und Bestandspakete — KEIN Personenpaket im Code-Seed", M.packages.length === 59 && M.packages.every((p) => !p.key.startsWith("profil-")));
 check("Berlin+Brandenburg als prepared Basispakete", (() => {
   const b = M.packages.find((p) => p.key === "berlin-basis");
   const bb = M.packages.find((p) => p.key === "brandenburg-basis");

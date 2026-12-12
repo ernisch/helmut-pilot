@@ -4,6 +4,7 @@
 // Keine Production-IDs, keine Netz-/Datenbank-/Modellaufrufe.
 const assert = require("node:assert/strict");
 const { buildAbdeckungspruefung: audit } = require("../lib/helmut/quellenarchitektur/abdeckungspruefung");
+const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
 const NOW = Date.parse("2026-11-06T12:00:00Z"), DAY = 86400000;
 const date = (days) => new Date(NOW - days * DAY).toISOString();
 const profile = { id: "fixture-mandat", name: "Testprofil", party: "Fraktionslos", parliamentType: "Bundestag" };
@@ -248,4 +249,46 @@ test("Gleiche Eingaben erzeugen dieselbe Ausgabe ohne Mutation", () => {
   assert.deepEqual(audit(input), audit(input));
   assert.equal(JSON.stringify(input), copy);
 });
+test("Vorbereitete Landesparteipakete und Regionalbedarf bleiben als offene Abdeckung sichtbar", () => {
+  const { LANDESPARTEI_KANDIDATEN } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-deutschland");
+  const catalog = buildFullModel();
+  const labels = { cdu: "CDU", spd: "SPD", gruene: "Bündnis 90/Die Grünen", linke: "Die Linke" };
+  const profiles = LANDESPARTEI_KANDIDATEN.map((k, i) => ({
+    id: `landesbeleg-${i}`, fullName: `Fiktives Mandat ${i + 1}`, parliamentType: "Landtag",
+    state: k.land === "berlin" ? "Berlin" : "Brandenburg",
+    party: labels[k.partei], faction: labels[k.fraktion], focusTopics: ["Haushalt"],
+    constituency: "", profileActive: true
+  }));
+  const r = audit({ catalog, profiles, now: NOW });
+  assert.equal(r.status, "eingeschraenkt");
+  LANDESPARTEI_KANDIDATEN.forEach((k, i) => {
+    const row = r.profiles.find((p) => p.id === profiles[i].id);
+    assert.equal(row.landespartei.paket, k.paket);
+    assert(row.missingPackages.includes(`regionalpaket:${k.land}`));
+    const paket = r.packages.find((p) => p.key === k.paket);
+    assert.equal(paket.activeDemand, true);
+    assert.equal(paket.healthyPathCount, 0);
+    assert.equal(paket.status, "eingeschraenkt");
+  });
+});
+test("Bundesparteipakete verlangen getrennte Belege von Partei und direkter Bundestagsfraktion", () => {
+  const cases = [
+    ["CDU", "CDU/CSU", "partei-cdu-bund", "fehlend"],
+    ["SPD", "SPD", "partei-spd-bund", "unbestätigt"],
+    ["Bündnis 90/Die Grünen", "Bündnis 90/Die Grünen", "partei-gruene-bund", "unbestätigt"],
+    ["Die Linke", "Die Linke", "die-linke-bund", "unbestätigt"]
+  ];
+  const profiles = cases.map(([party, faction]) => ({ ...profile, id: party, party, faction }));
+  const r = run({ catalog: buildFullModel(), profiles, documents: [], telemetrie: [] });
+  for (const [, , key, factionState] of cases) {
+    const row = r.packages.find((p) => p.key === key);
+    assert.deepEqual(row.requiredClasses, ["parteiquellen_bund", "bundestagsfraktionen"]);
+    assert.equal(row.status, "eingeschraenkt");
+    const gaps = factionState === "fehlend" ? row.missingClasses : row.unprovenClasses;
+    assert(gaps.includes("bundestagsfraktionen"), key);
+  }
+  assert(!path(r, "rp-fraction-cdu-csu").coverageClasses.includes("bundestagsfraktionen"));
+  assert(path(r, "rp-linksfraktion").coverageClasses.includes("bundestagsfraktionen"));
+});
+
 console.log(`\n${count}/${count} Abdeckungsprüfungen bestanden.`);

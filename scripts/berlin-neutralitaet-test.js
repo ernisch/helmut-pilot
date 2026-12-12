@@ -222,7 +222,7 @@ const seed = buildLandesmodulSeed();
     !PP.resolveProfilePackages(g.brandenburg).all.includes("berlin-basis")
     && PP.resolveProfilePackages(g.brandenburg).required.includes("brandenburg-basis"));
   check("4k Berliner Linke-Profil erhaelt zusaetzlich das Parteipaket",
-    PP.resolveProfilePackages(g.berlinLinke).optional.includes("die-linke-berlin"));
+    PP.resolveProfilePackages({ ...g.berlinLinke, fraktion: "Die Linke" }).optional.includes("die-linke-berlin"));
   check("4l Berliner Nicht-Linke-Profil erhaelt das Linke-Paket NICHT",
     !PP.resolveProfilePackages(abnahme).all.includes("die-linke-berlin"));
   check("4m Profil mit falschem Bundesland zieht kein Berliner Paket",

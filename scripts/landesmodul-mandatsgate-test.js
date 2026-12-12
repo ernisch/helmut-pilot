@@ -111,7 +111,7 @@ const P_BUND = { ...basis, id: "t-bund", name: "Testprofil Bund", fullName: "Tes
 // Der reale Production-Fall: Bundestagsmandat MIT Bundesland Berlin (4 von 6 aktiven Profilen).
 const P_BUND_IN_BERLIN = { ...basis, id: "t-bund-be", name: "Testprofil Bund Berlin", fullName: "Testprofil Bund Berlin", politische_ebene: "bundestag", partei: "CDU", party: "CDU", state: "Berlin", bundesland: "Berlin" };
 const P_BE = { ...basis, id: "t-be", name: "Testprofil Berlin", fullName: "Testprofil Berlin", politische_ebene: "landtag", partei: "CDU", party: "CDU", state: "Berlin", bundesland: "Berlin" };
-const P_BE_LINKE = { ...basis, id: "t-be-linke", name: "Testprofil Berlin Linke", fullName: "Testprofil Berlin Linke", politische_ebene: "landtag", partei: "Die Linke", party: "Die Linke", state: "Berlin", bundesland: "Berlin" };
+const P_BE_LINKE = { ...basis, id: "t-be-linke", name: "Testprofil Berlin Linke", fullName: "Testprofil Berlin Linke", politische_ebene: "landtag", partei: "Die Linke", party: "Die Linke", fraktion: "Die Linke", state: "Berlin", bundesland: "Berlin" };
 const P_BB = { ...basis, id: "t-bb", name: "Testprofil Brandenburg", fullName: "Testprofil Brandenburg", politische_ebene: "landtag", partei: "SPD", party: "SPD", state: "Brandenburg", bundesland: "Brandenburg" };
 const P_BE_INAKTIV = { ...P_BE, id: "t-be-aus", aktiv: false, profileActive: false };
 const P_BE_GELOESCHT = { ...P_BE, id: "t-be-weg", geloescht_at: "2026-07-01T00:00:00Z" };
