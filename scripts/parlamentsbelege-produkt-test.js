@@ -164,6 +164,15 @@ async function main(){
       "2026-11-10T00:00:00Z");
   });
   await test("Reguläre Kundenausgabe zeigt bestätigte Fraktionsurheber und DIP-Attribution für vier Mandatsfälle", async () => {
+    const position = require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0];
+    const verfahrensstand = { vorgangId: position.vorgang_id, titel: position.titel, stand: {
+      titel: position.titel, stand: "Überwiesen", dokumentdatum: position.datum,
+      aktualisiert: "2026-09-20T09:00:00+02:00", gelesenAm: "2026-09-20T12:00:00.000Z",
+      positionenVollstaendig: true, schritte: [{ id: position.id, datum: position.datum, phase: position.vorgangsposition,
+        dokumentart: position.dokumentart, zuordnung: position.zuordnung, fortsetzung: false, nachtrag: false,
+        originalUrl: position.fundstelle.pdf_url, dokumentnummer: position.fundstelle.dokumentnummer,
+        beschluesse: [], ueberweisungen: [] }]
+    } };
     const konstellationen = [
       ["CDU/CSU", ["CDU/CSU", "SPD"]], ["SPD", ["CDU/CSU", "SPD"]],
       ["BÜNDNIS 90/DIE GRÜNEN", ["BÜNDNIS 90/DIE GRÜNEN"]], ["Die Linke", ["Die Linke"]]
@@ -175,7 +184,8 @@ async function main(){
       const { BUNDESTAG_21 } = require("../lib/helmut/quellenarchitektur/seeds/parlamentszusammensetzung");
       const dip = { id:d.id, url:d.url, canonical_url:d.canonical_url, source_id:"dip", dip_tag:eingang.datum,
         dip_hash:d.raw.helmutDipQuellfelder.hash, dip_fraktionen:BUNDESTAG_21.fraktionen
-          .filter(f => names.some(name => name.toLowerCase() === f.name.toLowerCase())).map(f => f.key) };
+          .filter(f => names.some(name => name.toLowerCase() === f.name.toLowerCase())).map(f => f.key),
+        dip_beratungsstaende: [verfahrensstand] };
       const caseId = "synthetische-dip-fraktion";
       const fremdeKarte = "synthetischer-fremdvorgang";
       const radar = vorgangId => ({ vorgangId, documentId:d.id, sourceUrl:d.url, sourceName:"DIP" });
@@ -191,10 +201,14 @@ async function main(){
       A.equal(ausgabe.lageBriefing.vorgaenge[1].sources[0].dipFraktionsaktivitaet, undefined);
       A.deepEqual(ausgabe.currentRadarState.anzeige.belege[0].dipFraktionsaktivitaet, shown.dipFraktionsaktivitaet);
       A.equal(ausgabe.currentRadarState.anzeige.belege[1].dipFraktionsaktivitaet, undefined);
+      A.deepEqual(ausgabe.currentRadarState.anzeige.belege[0].dipBeratungsstaende, shown.dipBeratungsstaende);
+      A.equal(ausgabe.currentRadarState.anzeige.belege[1].dipBeratungsstaende, undefined);
       A.deepEqual([...shown.dipFraktionsaktivitaet.fraktionen.map(f => f.name.toLowerCase())].sort(),
         names.map(name => name.toLowerCase()).sort());
       const html = client().renderDipBeratungsstand(shown, d.url);
       A(html.includes("BT-Drs. 21/8119") && html.includes("Originaldaten kostenlos bei DIP"));
+      A(html.includes("Beratungsstand laut DIP: Überwiesen"));
+      A(html.includes(position.fundstelle.pdf_url));
       A(!html.includes("ungeprueft"));
       fraktionsBrowserHtml += html;
       const fremd = await normaleAppAusgabe(paket, { mandat: { ...profile, party }, storage: {
@@ -202,6 +216,18 @@ async function main(){
       } });
       A.equal(fremd.lageBriefing.vorgaenge[0].sources[0].dipFraktionsaktivitaet, undefined);
     }
+  });
+  await test("Der bisherige Leser erhält gespeicherte Beratungsstände bei einer Lesestörung", async () => {
+    const d = doc();
+    const gespeicherterStand = [{ stand: "Überwiesen" }];
+    const paket = { lageBriefing: { vorgaenge: [{ vorgangId: "vorheriger-vorgang", sources: [
+      { name: "DIP", url: d.url, documentId: d.id, dipBeratungsstaende: gespeicherterStand, dipDokumentUrl: d.url }
+    ] }] } };
+    const ausgabe = await normaleAppAusgabe(paket, { storage: {
+      ...S, getDipOriginalverweise: async () => null,
+      getPruefSourcesByVorgaenge: async () => { throw new Error("synthetische Lesestörung"); }
+    } });
+    A.deepEqual(ausgabe.lageBriefing.vorgaenge[0].sources[0].dipBeratungsstaende, gespeicherterStand);
   });
   await test("Normaler gespeicherter Apppfad entfernt unbelegte Mengen auch ohne DIP und Rechteaktivierung",async()=>{
     const card={id:"synthetische-vorsorge",vorgangId:"synthetische-vorsorge",displaySummary:"Bestehende Vertraege laufen weiter.",
@@ -959,6 +985,8 @@ async function main(){
         A(state.text.includes("Verkündet am 22.06.2026 · GVBl. I/2026/Nr. 19"));
         A(state.text.includes("Einbringende Fraktionen: CDU/CSU, SPD"));
         A(state.text.includes("Originaldaten kostenlos bei DIP"));
+        A(state.text.includes("Beratungsstand laut DIP: Überwiesen"));
+        A(state.originalLinks.includes(require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0].fundstelle.pdf_url));
         A(!state.originalLinks.includes(BESCHLUSS_ZWEITE_DRUCKSACHE_URL));
         A.deepEqual(Array.from(state.fristzeilen), ["Fristbitte für Änderungsanträge laut Entwurf zu Drs. 8/2624 · 05.06.2026"]);
       }
