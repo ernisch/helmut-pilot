@@ -5,6 +5,7 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const K = require("../../lib/helmut/berlin-sitzungskalender");
 const H = require("../../lib/helmut/brandenburg-havel-amtsblatt");
+const V = require("../../lib/helmut/berlin-hauptausschuss-verlauf");
 const P = require("../../lib/helmut/berlin-pardok-serienstand");
 const API = require("../../lib/helmut/berlin-pardok-api");
 const { berlinTagKey } = require("../../lib/helmut/briefing-frische");
@@ -14,6 +15,7 @@ const { ABRUFMETHODE } = require("../../lib/helmut/landesfakten-abruf");
 const { havel: havelFixture } = require("./amtliche-serien");
 const havelMigration = "20261212163000_havel_amtsblatt_lesepfad.sql";
 const pardokMigration = "20261212165000_berlin_pardok_lesepfad.sql";
+const verlaufMigration = "20261212201500_berlin_hauptausschuss_lesepfad.sql";
 const migrations = join(__dirname, "..", "..", "supabase", "migrations");
 
 const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
@@ -44,7 +46,9 @@ function kalenderAusFixture(now) {
 }
 
 async function pruefeOp03Landesfakten({ psql, cookie }) {
-  for (const migration of [havelMigration, pardokMigration]) psql(readFileSync(join(migrations, migration), "utf8"));
+  psql(`alter table public.mandate_profiles add column if not exists ausschuesse text[],
+    add column if not exists stellvertretende_ausschuesse text[];`);
+  for (const migration of [havelMigration, pardokMigration, verlaufMigration]) psql(readFileSync(join(migrations, migration), "utf8"));
   psql("notify pgrst, 'reload schema';");
   const fixtures = require("../parlamentsbelege-produkt-test");
   const berlin = fixtures.berlinStandAusOriginal().find(doc => doc.raw.helmutPardokBeleg?.dokumenttyp === "Behandlung im Plenum");
@@ -71,6 +75,24 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
   const auth = require("../../lib/helmut/auth");
   const { ergaenzeAusgabe } = require("../../lib/helmut/parlamentsbelege-produkt");
   const beobachtet = new Date(Date.now() - 3_600_000).toISOString();
+  const sitzungsdatum = new Date(Date.now() - 86_400_000);
+  const sitzungstag = berlinTagKey(sitzungsdatum);
+  const wochentag = new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: "Europe/Berlin" }).format(sitzungsdatum);
+  const tagAnzeige = sitzungstag.split("-").reverse().join(".");
+  const verlaufHtml = `<main><h1>Liveticker Hauptausschuss</h1><h2>Liveticker zur 3. Sitzung</h2>
+    <p>${wochentag}, ${tagAnzeige} 10:00 Uhr</p><p>Beginn der Sitzung: 10:05 Uhr</p>
+    <p>Sitzung beendet (seit 12:18)</p><h3>Tagesordnung</h3></main>`;
+  const verlauf = await abrufAusFixture(V.SOURCE_ID, V.URL, verlaufHtml, beobachtet);
+  assert.equal(V.leseStand(verlauf)?.beendet, "12:18");
+  const kalenderQuelle = K.QUELLEN[1];
+  const ausschussFelder = { Termin_ID: "90211", committee_name: "Hauptausschuss", wahlperiode: "20",
+    date_time: sitzungstag + " 10:00:00", date_time_end: sitzungstag + " 18:00:00",
+    title: "Synthetische Ausschusssitzung", updated: sitzungstag + " 00:01:00" };
+  const ausschussXml = '<?xml version="1.0"?><resultset statement="CALL GetAppointmentsForNewsMLG2(8)"'
+    + ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><row>'
+    + Object.entries(ausschussFelder).map(([field, value]) => `<field name="${field}">${value}</field>`).join("")
+    + '<field name="address" xsi:nil="true" /><field name="capacity" xsi:nil="true" /></row></resultset>';
+  const ausschussKalender = await abrufAusFixture(kalenderQuelle.sourceId, kalenderQuelle.url, ausschussXml, beobachtet);
   const havel = toRawDocumentRow(await H.amtsblattRohdokument({
     ausgabe: H.neuesteAusgabe({ url: H.INDEX_URL, html: havelFixture.index, abgerufenAm: beobachtet }),
     url: havelFixture.url, bytes: havelFixture.pdf(), abgerufenAm: beobachtet
@@ -89,7 +111,7 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
     return toRawDocumentRow(P.pardokRohdokument({ url: weg.url, seit, limit, abgerufenAm: beobachtet,
       seiten: [{ url, metadaten }] }));
   });
-  const rohstaende = [berlin, bb, kalender, frist, beschluss, havel, ...pardok];
+  const rohstaende = [verlauf, ausschussKalender, berlin, bb, kalender, frist, beschluss, havel, ...pardok];
   const gespeichert = await storage.persistiereRohdokumenteWarteschlange(rohstaende);
   assert.equal(gespeichert.ok, true, gespeichert.grund);
   assert.deepEqual(new Set(gespeichert.bestaetigteIds), new Set(rohstaende.map(d => d.id)));
@@ -114,6 +136,10 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
     psql(`update public.mandate_profiles set politische_ebene='landtag', bundesland=${literal(land)},
       wahlkreis=${land === "Brandenburg" ? "'Brandenburg an der Havel II'" : "null"}
       where user_id='op03-bestand-a'`);
+    psql(`update public.mandate_profiles set profil_extras = profil_extras
+      || jsonb_build_object('wahlperiode', ${land === "Berlin" ? 20 : 8}),
+      ausschuesse = '{}'::text[], stellvertretende_ausschuesse = ${land === "Berlin" ? "array['Hauptausschuss']" : "'{}'::text[]"}
+      where user_id = 'op03-bestand-a';`);
     const checked = await auth.getAuthContext({ headers: { cookie } });
     await runtime.withRequest(async () => {
       runtime.bindRequest(checked.op03);
@@ -127,12 +153,32 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
       const pardokRpc = id => storage.supabaseRequest("/rest/v1/rpc/op03_berlin_pardok_serienstaende", {
         method: "POST", body: JSON.stringify({ p_mandate_id: id })
       });
+      const tickerRpc = id => storage.supabaseRequest("/rest/v1/rpc/op03_berlin_hauptausschuss_verlaeufe", {
+        method: "POST", body: JSON.stringify({ p_mandate_id: id })
+      });
+      assert.deepEqual(await tickerRpc("op03-bestand-b"), []);
       assert.deepEqual(await amtsblattRpc("op03-bestand-b"), []);
       assert.deepEqual(await pardokRpc("op03-bestand-b"), []);
       const visible = { lageBriefing: { vorgaenge: [{ vorgangId: id, sources: docs.map(d => ({ id: d.id, url: d.url })) }] } };
       const context = (await ergaenzeAusgabe(visible, profile)).lageBriefing.parlamentsKontext;
       assert.equal(context.land, land.toLowerCase());
       if (land === "Berlin") {
+        const [ticker] = await tickerRpc(mandate);
+        assert.equal(V.leseStand(ticker).begonnen, "10:05");
+        const [sitzung] = context.belege.filter(b => b.art === "sitzungsverlauf");
+        assert.deepEqual([sitzung.tag, sitzung.geplant, sitzung.begonnen, sitzung.beendet, sitzung.kalenderUrl],
+          [sitzungstag, "10:00", "10:05", "12:18", kalenderQuelle.url]);
+        psql("update public.mandate_profiles set stellvertretende_ausschuesse = '{}'::text[] where user_id = 'op03-bestand-a'");
+        assert.deepEqual(await tickerRpc(mandate), []);
+        psql("update public.mandate_profiles set ausschuesse = array['Hauptausschuss'] where user_id = 'op03-bestand-a'");
+        const neuerFehlerTicker = { ...verlauf, id: "rd-" + "7".repeat(64), content_hash: "7".repeat(64),
+          finding_count: 1, retrieved_at: new Date(Date.now() - 60000).toISOString() };
+        psql(`insert into public.raw_documents select * from jsonb_populate_record(null::public.raw_documents,
+          ${literal(JSON.stringify(neuerFehlerTicker))}::jsonb);`);
+        assert.deepEqual(await tickerRpc(mandate), []);
+        psql(`delete from public.raw_documents where id=${literal(neuerFehlerTicker.id)};`);
+        assert.equal(psql("select has_function_privilege('anon', 'public.op03_berlin_hauptausschuss_verlaeufe(text)', 'EXECUTE')"
+          + " or has_function_privilege('service_role', 'public.op03_berlin_hauptausschuss_verlaeufe(text)', 'EXECUTE')"), "f");
         assert.deepEqual(await amtsblattRpc(mandate), []);
         const belegePardok = await pardokRpc(mandate);
         assert.equal(belegePardok.length, 2);
@@ -153,10 +199,11 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
         assert(context.belege.some(b => b.originalUrl === kalender.url && b.termine?.[0]?.uhrzeit === "10:00"));
         psql(`update public.raw_documents set canonical_url = ${literal(K.QUELLEN[1].url)}
           where id = ${literal(kalender.id)};`);
-        assert.deepEqual(await storage.getBerlinSitzungsstaende(mandate), []);
+        assert.deepEqual((await storage.getBerlinSitzungsstaende(mandate)).map(row => row.id), [ausschussKalender.id]);
         psql(`update public.raw_documents set canonical_url = ${literal(kalender.canonical_url)}
           where id = ${literal(kalender.id)};`);
       } else {
+        assert.deepEqual(await tickerRpc(mandate), []);
         assert.deepEqual(await pardokRpc(mandate), []);
         const [havelBeleg] = await amtsblattRpc(mandate);
         assert.equal(havelBeleg.id, havel.id);
@@ -226,6 +273,8 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
     psql(readFileSync(join(migrations, "rollback_" + migration), "utf8"));
   assert.equal(psql("select to_regprocedure('public.op03_havel_amtsblattstaende(text)') is null"), "t");
   assert.equal(psql("select to_regprocedure('public.op03_berlin_pardok_serienstaende(text)') is null"), "t");
+  psql(readFileSync(join(migrations, "rollback_" + verlaufMigration), "utf8"));
+  assert.equal(psql("select to_regprocedure('public.op03_berlin_hauptausschuss_verlaeufe(text)') is null"), "t");
   console.log("PASS OP 03: Berliner PARDOK-Serienbelege und Kalenderdaten, Brandenburger Sitzungsbeginn, Entwurfsfrist, Gesetzesbeschluss und kommunales Amtsblatt.");
 }
 

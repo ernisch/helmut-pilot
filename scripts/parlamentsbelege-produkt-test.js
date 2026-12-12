@@ -342,6 +342,37 @@ async function main(){
     A.equal(await ausgabe([aktuell, konflikt]), undefined);
     A.equal(await ausgabe([alt, aktuell, absage]), undefined);
     A.equal(await ausgabe([alt, aktuell], { ...mandat, committees:[] }), undefined);
+    const H = require("../lib/helmut/berlin-hauptausschuss-verlauf");
+    const verlauf = D.toRawDocumentRow(H.verlaufRohdokument({ url: H.URL, abgerufenAm: "2026-11-17T10:00:00.000Z",
+      html: `<main><h1>Liveticker Hauptausschuss</h1><h2>Liveticker zur 2. Sitzung</h2>
+        <p>Montag, 16.11.2026 10:00 Uhr</p><p>Beginn der Sitzung: 10:05 Uhr</p>
+        <p>Sitzung beendet (seit 12:30)</p><h3>Tagesordnung</h3></main>` }));
+    let gelesen = 0;
+    const haupt = { ...mandat, wahlperiode: 20, committees: [], deputyCommittees: ["Hauptausschuss"] };
+    const hauptAusgabe = async (rows, profil = haupt, verlaufRows = [verlauf]) => (await T.ergaenzeAusgabe(paket, profil, {
+      now, storage: { getBerlinSitzungsstaende: async () => rows, supabaseRequest: async endpoint => {
+        if (!endpoint.includes(H.SOURCE_ID)) return [];
+        gelesen++;
+        return verlaufRows.map(({ raw, ...row }) => ({ ...row, stand: raw[H.ROHFELD] }));
+      } }
+    })).lageBriefing.parlamentsKontext;
+    const hauptkalender = (eintraege, abgerufenAm = "2026-11-17T09:00:00.000Z") => kalender(eintraege.map(e => zeile({
+      committee: "Hauptausschuss", zeit: "2026-11-16 10:00:00", ...e })), abgerufenAm);
+    const hauptTermin = hauptkalender([{}]);
+    const hauptkontext = await hauptAusgabe([hauptTermin]);
+    A.equal(hauptkontext.belege[0].art, "sitzungsverlauf");
+    const ausgabeHtml = client().renderParlamentsKontext(hauptkontext);
+    A(ausgabeHtml.includes("Angesetzt 10:00 Uhr · Begonnen 10:05 Uhr · Beendet 12:30 Uhr"));
+    A(ausgabeHtml.includes(H.URL) && ausgabeHtml.includes(K.QUELLEN[1].url));
+    landesBrowserHtml += ausgabeHtml;
+    A.equal(await hauptAusgabe([hauptkalender([{ wp: "19" }])]), undefined);
+    A.equal(await hauptAusgabe([hauptkalender([{}, { id: "7780" }])]), undefined);
+    A.equal(await hauptAusgabe([hauptkalender([{ zeit: "2026-11-16 09:00:00" }])]), undefined);
+    A.equal(await hauptAusgabe([hauptTermin], haupt, [{ ...verlauf, raw: {} }, verlauf]), undefined);
+    const vorFremd = gelesen;
+    A.equal(await hauptAusgabe([hauptTermin], { ...haupt, wahlperiode: 19 }), undefined);
+    A.equal(await hauptAusgabe([hauptTermin], { ...haupt, deputyCommittees: [] }), undefined);
+    A.equal(gelesen, vorFremd);
     const plenum = K.QUELLEN[0];
     const cancelled = { id:"5125", committee:"Plenum", zeit:"2026-12-10 10:00:00", aktualisiert:"2026-09-24 08:32:12" };
     const plenarstand = kalender([zeile(cancelled), zeile({ ...cancelled, id:"5126", zeit:"2026-12-11 11:00:00" })],
@@ -1024,11 +1055,13 @@ async function main(){
             view:innerWidth
           };
         })()`);
-        A.equal(state.count,14);A.equal(state.nested,0);A(state.text.includes("abgelaufen"));A(state.width<=state.view);
+        A.equal(state.count,15);A.equal(state.nested,0);A(state.text.includes("abgelaufen"));A(state.width<=state.view);
         A(state.text.includes("Amtliche Landesbelege · Berlin"));
         A(state.text.includes("Amtliche Landesbelege · Brandenburg"));
         A(state.text.includes("Im Plenum behandelt"));
         A(state.text.includes("Sitzungsbeginn · 18.11.2026, 11:30 Uhr"));
+        A(state.text.includes("Angesetzt 10:00 Uhr · Begonnen 10:05 Uhr · Beendet 12:30 Uhr"));
+        A(state.originalLinks.includes(require("../lib/helmut/berlin-hauptausschuss-verlauf").URL));
         A(state.originalLinks.includes(berlin[2].url));
         A(state.originalLinks.includes(require("../lib/helmut/berlin-sitzungskalender").QUELLEN[1].url));
         A(state.originalLinks.includes(FRIST_TERMIN_URL));
