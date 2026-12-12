@@ -145,3 +145,32 @@ Inbetriebnahmeentscheidung möglich.
 [Lokal geprüfter Direktpfad und Betreiberfreigabe](../betrieb/hetzner-app-direkt-20261212.md) ·
 [Datenschutz- und Anbieterakte](verkaufsabnahme-datenschutz-20261212.md) ·
 [Hetzner-Nachweis](../betrieb/hetzner-live-20261123.md)
+
+## Technische Datenminimierung im Anwendungsstand
+
+- Generische KI-Aufrufe erhalten fachliche Mandatsmerkmale und die für die
+  jeweilige Ausgabe ausgewählten Inhalte. Der Name für die Begrüßung bleibt
+  in der App. Nicht nachgewiesene eigene Positionen, sensible Profilthemen,
+  Zielgruppen, private Ortsinteressen und gelernte Nutzungsschwerpunkte
+  werden diesen Aufrufen nicht als Profilkontext mitgegeben. Beim Büro
+  erhalten Format, gewählte Stiloption, Zuständigkeit und geprüfte
+  Originalbelege ihre Funktion. Die Lage behält ihren lokalen Auswahl-,
+  Beleg- und Cachekontext.
+- Dynamische Google-News-Suchen verwenden feste öffentliche Sach-, Amts- und
+  Regionsbegriffe. Freie Profilwerte wie Standort und interne Themen gelangen
+  dadurch nicht als Suchtext an den Dienst. Die Transportprüfung erfasst
+  auch gespeicherte Aufträge mit veralteten Suchwegen. Die Namenssuche
+  übermittelt einen getrennten Vollnamen mit Zeitfenster. Der Altpfad kennt
+  weiterhin den editierbaren Profilnamen. Die Formprüfung ersetzt daher
+  keine beleggebundene Identität. Vor weiteren Echtmandaten muss die
+  Namensquelle gegen das jeweilige amtliche Profil bestätigt und gegen
+  Änderungen im Self-Service gebunden werden. Für den laufenden Pilotfall
+  gilt der vorhandene öffentliche Mandatsbeleg.
+  [Pilotbeleg](../betrieb/cem-einprofilbetrieb-20261105.md)
+- Systemfehler im Auth-Speicher erhalten eine technische Klasse und den
+  erforderlichen internen Kontobezug für Auskunft und Löschung. Die
+  Admin-Leseansicht gibt auch bei älteren Einträgen weder die rohe Meldung
+  noch den Requestpfad aus. Fehler im Google-Abruf enthalten keine Such-URLs.
+  Ältere Speicherkopien und anbieterbetriebene Zugriffsprotokolle unterliegen
+  weiterhin ihrer eigenen Aufbewahrung und Abnahme. WT4 führt die
+  Protokollierung seiner Serverpfade gesondert.

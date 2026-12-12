@@ -25,12 +25,16 @@ for(const [p,v] of [
   [null,docs],[paragraphs,null]
 ]) A.throws(()=>Q.pruefQuellen(p,v),/nicht-eindeutig/);
 console.log("PASS fremde, fehlende und mehrdeutige Referenzen stoppen vor dem Pruefmodell");
-const profile={committees:["Gesundheit"],deputyCommittees:["Finanzen"],focusTopics:["Pflege"]};
+const profile={committees:["Gesundheit"],deputyCommittees:["Finanzen"],focusTopics:["Pflege"],
+  location:"Privatmarker Ort", regionalInterests:["Privatmarker Interesse"], regionalTopics:["Privatmarker Region"],
+  reportingTopics:["Pflegeversicherung", "privat@example.invalid"]};
 const prompt=Q.prompt(paragraphs,docs,profile);
 const fields=Object.fromEntries(prompt.split("\n").filter(x=>/^(MANDAT|QUELLEN|ABSAETZE): /.test(x))
   .map(x=>[x.slice(0,x.indexOf(":")),JSON.parse(x.slice(x.indexOf(":")+2))]));
 A.deepEqual(fields.QUELLEN,result);A.deepEqual(fields.ABSAETZE,paragraphs);
-A.deepEqual(fields.MANDAT,Q.modellProfilKontext(profile));
+A.deepEqual(fields.MANDAT,Q.externerMandatskontext(profile));
+A.deepEqual(fields.MANDAT.fachaufgaben,["Pflegeversicherung"]);
+A(!/Privatmarker|example\.invalid/.test(prompt));
 A(prompt.includes("genau ein Urteil fuer jedes Paar"));A(prompt.includes(Q.ZEITREGEL));
 A.deepEqual(Q.pruefQuellen([],[]),[]);
 console.log("PASS gesamtes Mandat, alle Absaetze und Paar-/Zeitpruefung bleiben erhalten");

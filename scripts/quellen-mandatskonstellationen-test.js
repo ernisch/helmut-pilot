@@ -45,7 +45,7 @@ const FAELLE = [
   const fraktionsKey = ebene === "bund" && partei === "cdu" ? "cdu-csu" : partei;
   const profil = {
     id: `synthetisch-quellen-${ebene}-${partei}`,
-    fullName: `Fiktives Quellenmandat ${String(index + 1).padStart(2, "0")}`,
+    fullName: "Fiktives Quellenmandat " + String.fromCharCode(65 + index),
     parliamentType, wahlperiode, state, constituency, listMandate: !constituency, regionalInterests: [region],
     party: PARTEIEN[partei], faction: fraktionsKey === "cdu-csu" ? "CDU/CSU" : PARTEIEN[partei],
     committees: [ausschuss], focusTopics: [thema], profileActive: true

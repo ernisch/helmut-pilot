@@ -76,9 +76,9 @@ test("Lage gewichtet nur belegte aktive Fachthemen und ordnet 1/3/5 unterschiedl
 test("Quellensuche verwendet aktive Themen und deren echte Reihenfolge", () => {
   A.deepEqual(C.topProfileTopics(profile(1)), ["Energie", "Wohnen", "Pflege"]);
   A.deepEqual(C.topProfileTopics(profile(5)), ["Pflege", "Energie", "Wohnen"]);
-  const sources = C.mandateNewsSources({ ...profile(1), location: "Szenario-Ort" });
-  A(sources.some(source => source.id.endsWith("-news-region") && source.queryTerms.includes("Szenario-Ort")));
-  A(sources.every(source => !source.queryTerms.includes("Abgewaehlt")));
+  const sources = C.mandateNewsSources({ ...profile(1), state: "Berlin", location: "Szenario-Ort" });
+  A(sources.some(source => source.id.endsWith("-news-region") && source.queryTerms.includes("Berlin")));
+  A(sources.every(source => !source.queryTerms.includes("Abgewaehlt") && !source.url.includes("Szenario-Ort")));
   A.equal(C.filterRelevantItemsForProfile([{ title: "Pflege: Gesetzentwurf vorgestellt", content: "Pflegegesetz wird beraten",
     sourceName: "Lokale Testquelle", sourceType: "media", publishedAt: new Date(now).toISOString() }],
     { id: "lokal-normal", focusTopics: ["Pflege"], topicPriorities: { Pflege: 1 } }).length, 1);
@@ -104,6 +104,30 @@ test("Historischer Profilkontext bleibt erhalten und fehlende Gewichte sind neut
     D.decideForUser({ ...p, id: "lokal-neutral", topicPriorities: { Pflege: 1 } }, [pool[0]])[0].score);
 });
 (async () => {
+  const crawler = require("../lib/helmut/crawler");
+  const p = { ...profile(1), state: "Berlin", parliamentType: "Landtag", wahlperiode: 20,
+    constituency: "Pankow", location: "Privatmarker Ort", regionalInterests: ["Privatmarker Region"],
+    focusTopics: ["Pflege", "Privatmarker Thema"], fullName: "Dana Beispiel" };
+  const gebiet = C.mandateNewsSources(p).find(quelle => quelle.id.endsWith("-news-region"));
+  const person = C.personNewsSource(p);
+  const privat = encodeURIComponent('"Privatmarker Region"');
+  const alterWeg = { ...gebiet, rssUrls: [gebiet.rssUrl + "&q=" + privat] };
+  const altersName = { ...person, rssUrls: [person.rssUrl.replace("when%3A7d", "Privatmarker")] };
+  const aufrufe = [];
+  const { results } = await crawler.crawlAllSources([gebiet, person, alterWeg, altersName], {
+    fetchUrl: async url => {
+      aufrufe.push(new URL(url).searchParams.get("q"));
+      return { body: "<rss><channel></channel></rss>", headers: {}, statusCode: 200 };
+    }
+  });
+  A.equal(results.filter(result => result.error === "profil-suchweg-nicht-freigegeben").length, 2);
+  A(aufrufe.some(query => query.includes("Pankow") && query.includes("Pflege")));
+  A(aufrufe.some(query => query === '"Dana Beispiel" when:7d'));
+  A(aufrufe.every(query => !query.includes("Privatmarker")));
+  A.equal(C.personNewsSource({ ...p, fullName: "Dana <dana@example.invalid>" }).active, false);
+  passed++;
+  console.log("PASS Zulässige Themen und öffentlicher Name erreichen den Transport; alte private Suchwege werden zuvor gesperrt");
+
   // Der produktive Matchingpfad bekommt ausschliesslich injizierte Speicher-
   // funktionen. Rang, Evidenzgate und Hash werden am wirklichen Aufruf geprueft.
   const ranks = [];

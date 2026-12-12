@@ -104,8 +104,11 @@ function check(name, cond, detail = "") {
   vm.createContext(aiSandbox);
   vm.runInContext(aiSource + '\n isAiEnabled=()=>true; requestJson=async (prompt,meta)=>capture(prompt,meta);', aiSandbox);
   const officeResult = await aiSandbox.module.exports.generateCommunicationDraft({office:true,decision:sourced,
-    profile:{id:"tenant-a",parliamentType:"Landtag",state:"Berlin",committee:"Testausschuss",governmentRole:"opposition",function:"LEGACY_UNVERIFIED_FUNCTION",relevantMinistries:["LEGACY_UNVERIFIED_MINISTRY"]},
-    channel:"committee_question",prompt:"REQUEST_INSTRUCTION_MUST_NOT_REACH_MODEL"});
+    profile:{id:"tenant-a",parliamentType:"Landtag",state:"Berlin",committee:"Testausschuss",governmentRole:"opposition",communicationStyle:"Vermittelnd",fullName:"PRIVATE-MARKER-NAME",
+      email:"privat@example.invalid",noGoTopics:["PRIVATE-MARKER-NOGO"], publicPositions:["PRIVATE-MARKER-POSITION"],
+      function:"LEGACY_UNVERIFIED_FUNCTION",relevantMinistries:["LEGACY_UNVERIFIED_MINISTRY"]},
+    channel:"committee_question",prompt:"REQUEST_INSTRUCTION_MUST_NOT_REACH_MODEL",
+    learningProfile:{ eventCount:9, topicWeights:[{score:3,label:"PRIVATE-MARKER-LEARNING"}] }});
   check("Büro erzeugt genau das benötigte Format mit gemocktem Modell", officeResult.aiEnabled === true && mockedModelCalls === 1);
   check("Nur der quellengeprüfte Büroaufruf trägt die interne Kostenfreigabe", capturedMeta.office === true && capturedMeta.callType === "communicationDraft");
   check("Modell erhält Landtagszuordnung und echten Quellentext", capturedPrompt.includes('"parliamentType": "Landtag"') && capturedPrompt.includes(source.summary));
@@ -113,6 +116,8 @@ function check(name, cond, detail = "") {
     !capturedPrompt.includes("REQUEST_INSTRUCTION_MUST_NOT_REACH_MODEL") && !capturedPrompt.includes("Bundesregierung konkret messen"));
   check("Ungesicherte alte Rollen- und Ministeriumsstandards erreichen Büro-Modell nicht",
     !capturedPrompt.includes("LEGACY_UNVERIFIED_FUNCTION") && !capturedPrompt.includes("LEGACY_UNVERIFIED_MINISTRY"));
+  check("Büro übermittelt eine erlaubte Stiloption und keine privaten Profil- oder Nutzungsdaten",
+    capturedPrompt.includes('"writingStyle": "Vermittelnd"') && !/PRIVATE-MARKER|example\.invalid/.test(capturedPrompt));
   check("Fakten, KI-Einordnung, Auszüge und formelle Anfragen bleiben getrennt",
     capturedPrompt.includes("keine zusätzlichen Tatsachenbelege") && capturedPrompt.includes("keine formgerechte Kleine Anfrage")
     && capturedPrompt.includes("Keine eigene Position") && capturedPrompt.includes("Aus Auszügen niemals"));
