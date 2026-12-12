@@ -29,6 +29,18 @@ Grundlage: `landtag-playbook-20261130.md`, Paket `pkg-brandenburg-basis`.
 
 Nicht erneut angetastet gemäß Auftrag: `berlin.de`, `zeit.de` (403, nicht umgangen).
 
+## Nachtrag am 12.12.2026 · Primärbeleg für die Verkündung
+
+Die amtliche [BRAVORS-Jahresübersicht](https://bravors.brandenburg.de/de/veroeffentlichungsblaetter_chronologisch/2026)
+verlinkt zum [Ausgabeblatt I/2026/Nr. 19](https://bravors.brandenburg.de/fm/76/GVBl_I_19_2026.pdf).
+Der lokale PDF-Leser bestätigte auf der Titelseite den 22.06.2026, die
+Ausgabenummer 19 und den Titel des Hochschulgesetzes zu Drs. 8/2624.
+SHA-256 `6b4bbc06bfd2edc019d63f5e35787fbb7330dfda387d971455452d35bf7cadfc`.
+Die Kundenausgabe verlinkt auf das direkte BRAVORS-Original, wenn der bereits
+mandatsgebundene Gesetzesbeleg Ausgabeteil, Jahr, Nummer und Datum bestätigt.
+Der neue Link entsteht aus dem belegten Original, nicht aus einer vermuteten
+Dateiadresse. Die BRAVORS-Abrufregeln geben 20 Sekunden Wartezeit vor.
+
 ## 2 · Empfehlung
 
 **Sofort nutzbar (RSS + verwertbarer Text, kein gefundener TDM-Vorbehalt):**
