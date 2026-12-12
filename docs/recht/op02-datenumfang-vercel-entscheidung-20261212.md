@@ -142,5 +142,6 @@ abgenommenen Umfang verwenden. Erst nach Abnahme des konkreten Hetzner-AVV,
 Aufwands, Rückwegs und Betreiberfreigabe wäre eine gesonderte
 Inbetriebnahmeentscheidung möglich.
 
+[Lokal geprüfter Direktpfad und Betreiberfreigabe](../betrieb/hetzner-app-direkt-20261212.md) ·
 [Datenschutz- und Anbieterakte](verkaufsabnahme-datenschutz-20261212.md) ·
 [Hetzner-Nachweis](../betrieb/hetzner-live-20261123.md)
