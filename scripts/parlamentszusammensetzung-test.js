@@ -18,7 +18,7 @@
 // Reiner Offline-Test: kein Netz, keine KI, kein DB-Zugriff, kein Datei-Schreiben.
 
 const {
-  BUNDESTAG_21, LANDTAG_BRANDENBURG_8, PARLAMENTE, parlament,
+  BUNDESTAG_21, LANDTAG_BERLIN_20, LANDTAG_BRANDENBURG_8, PARLAMENTE, parlament,
   fraktionsLage, validateSollmenge, vergleicheFraktionen, nameEnthaeltBezeichnung
 } = require("../lib/helmut/quellenarchitektur/seeds/parlamentszusammensetzung");
 const {
@@ -58,6 +58,32 @@ check("Bundestag: Sitzsumme geht auf (5 Fraktionen + 1 SSW = 630)", (() => {
     + BUNDESTAG_21.ohneFraktionsstatus.reduce((a, o) => a + o.sitze, 0);
   return s === BUNDESTAG_21.sitze;
 })());
+check("Berlin: amtliches Wahlergebnis und geprüfte Fraktionsübersicht zur 20. Wahlperiode", (() => {
+  const berl = parlament("landtag-berlin");
+  return berl === LANDTAG_BERLIN_20 && berl.wahlperiode === 20 && berl.wahltag === "2026-09-20"
+    && berl.belege.some(b => b.startsWith("https://www.wahlen-berlin.de/"))
+    && berl.belege.includes(berl.aktuellerStand.beleg)
+    && berl.aktuellerStand.geprueftAm === "2026-12-12";
+})());
+check("Berlin: 153 Sitze in fünf Fraktionen und zwei fraktionslosen Sitzen", (() => {
+  const { fraktionen, aktuellerStand, gruppen, ohneFraktionsstatus, sitze } = LANDTAG_BERLIN_20;
+  return sitze === 153 && fraktionen.length === 5 && gruppen.length === 0
+    && aktuellerStand.fraktionslos === 2 && ohneFraktionsstatus.length === 0
+    && fraktionen.reduce((summe, f) => summe + f.sitze, aktuellerStand.fraktionslos) === sitze;
+})());
+check("Berlin: vier Zielparteien mit amtlich belegtem Fraktionsstand", (() => {
+  const sitzeJePartei = { cdu: 33, spd: 21, gruene: 25, linke: 43 };
+  return Object.entries(sitzeJePartei).every(([partei, sitze]) => {
+    const lage = fraktionsLage({ parlament: "landtag-berlin", wahlperiode: 20, partei });
+    return lage.bekannt && lage.hatFraktion && lage.hatMandate && lage.eintrag.sitze === sitze;
+  });
+})());
+check("Berlin: fehlender Parteieintrag bei offener Zuordnung der Fraktionslosen liefert kein Mandatsurteil", (() => {
+  const lage = fraktionsLage({ parlament: "landtag-berlin", wahlperiode: 20, partei: "fdp" });
+  return lage.bekannt === false && !Object.hasOwn(lage, "hatMandate") && /fraktionslosen Sitze/.test(lage.grund);
+})());
+check("Berlin: ältere Wahlperiode liefert kein aktuelles Urteil",
+  fraktionsLage({ parlament: "landtag-berlin", wahlperiode: 19, partei: "gruene" }).bekannt === false);
 check("Brandenburg: erwartete Wahlperiode ist die 8. (2024–2029)",
   LANDTAG_BRANDENBURG_8.wahlperiode === 8 && LANDTAG_BRANDENBURG_8.wahltag === "2024-09-22");
 check("Brandenburg: 4 Fraktionen (SPD/AfD/BSW/CDU), Die Linke nicht vertreten", (() => {
@@ -68,6 +94,11 @@ check("Brandenburg: 4 Fraktionen (SPD/AfD/BSW/CDU), Die Linke nicht vertreten", 
 check("Brandenburg: amtliche Belege (Landeswahlleiterin + Landtagshandbuch)",
   LANDTAG_BRANDENBURG_8.belege.some((b) => /wahlen\.brandenburg\.de/.test(b))
   && LANDTAG_BRANDENBURG_8.belege.some((b) => /landtag\.brandenburg\.de/.test(b)));
+check("Brandenburg: Grüne in der 8. Wahlperiode ausdrücklich ohne Mandat und Fraktion", (() => {
+  const lage = fraktionsLage({ parlament: "landtag-brandenburg", wahlperiode: 8, partei: "gruene" });
+  return lage.bekannt && lage.nichtVertreten && !lage.hatMandate && !lage.hatFraktion && !lage.hatGruppe
+    && lage.eintrag.ergebnis.includes("4,13 %") && lage.belege.some(b => lage.eintrag.beleg.endsWith(b));
+})());
 check("alle Sollmengen sind in sich gueltig (Typen, Kennungen, Belege, Widerspruchsfreiheit)", (() => {
   const v = validateSollmenge();
   if (!v.ok) console.log("      -> " + v.fehler.join(" | "));
