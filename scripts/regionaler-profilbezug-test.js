@@ -82,6 +82,13 @@ assert.equal(widerspruechlichesLand.diagnostics.regional.status, "land_offen");
 assert(widerspruechlichesLand.optionalMissing.includes("regionalpaket:unbekannt"));
 assert(!widerspruechlichesLand.optional.some(key => key.startsWith("regional-")));
 
+const ohneRegionalangabe = resolveProfilePackages({ ...bund, state: undefined, constituency: undefined });
+assert.equal(ohneRegionalangabe.diagnostics.regional.status, "kein_regionalbezug");
+assert(!ohneRegionalangabe.optionalMissing.some(key => key.startsWith("regionalpaket:")));
+const angefordertOhneLand = resolveProfilePackages({ ...bund, state: undefined, constituency: "74" });
+assert.equal(angefordertOhneLand.diagnostics.regional.status, "land_offen");
+assert(angefordertOhneLand.optionalMissing.includes("regionalpaket:unbekannt"));
+
 const aktivierung = computeGlobalActivation({ profiles: [berlin, brandenburg], packages: PACKAGE_DEFINITIONS });
 for (const key of ["regional-berlin", "regional-brandenburg"]) {
   assert.equal(aktivierung.packageStatus.find(p => p.key === key).activation, "requested_unsupplied");
