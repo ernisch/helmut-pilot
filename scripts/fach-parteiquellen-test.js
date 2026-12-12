@@ -209,6 +209,58 @@ for (const fall of bundestagsfaelle) {
   }
 }
 
+// Synthetische Drucksachen laufen über DIP-Normalisierung und Rohbeleg.
+// Die beiden Koalitionsfraktionen teilen einen Beleg, keine Paketkopie.
+const DIP = require("../lib/helmut/dip");
+const Q = require("../lib/helmut/dip-quellfelder");
+const { dipDocToRawItem } = require("../lib/helmut/scheduler");
+const { toRawDocumentRow } = require("../lib/helmut/dedup");
+function synthetischerDipBeleg(nummer, urheber, wahlperiode = 21) {
+  const original = {
+    id: `99${nummer}`, titel: "Synthetischer Antrag mit Erwähnung der Fraktion Die Linke",
+    drucksachetyp: "Antrag", dokumentart: "Drucksache", datum: "2026-12-10", wahlperiode, urheber,
+    fundstelle: { pdf_url: `https://dserver.bundestag.de/btd/${wahlperiode}/${nummer.slice(0, 3)}/${wahlperiode}${nummer}.pdf` }
+  };
+  return toRawDocumentRow(dipDocToRawItem(DIP.normalizeDrucksache(original), { primary: true }));
+}
+const koalitionsbeleg = synthetischerDipBeleg("09997", [
+  { titel: "Fraktion der CDU/CSU", bezeichnung: "CDU/CSU", einbringer: true },
+  { titel: "Fraktion der SPD", bezeichnung: "SPD", einbringer: true },
+  { titel: "Fraktion Die Linke", bezeichnung: "Die Linke", einbringer: false }
+]);
+const gruenerBeleg = synthetischerDipBeleg("09998", [
+  { titel: "Fraktion BÜNDNIS 90/DIE GRÜNEN", bezeichnung: "B90/GR", einbringer: true }
+]);
+const linkerBeleg = synthetischerDipBeleg("09999", [
+  { titel: "Fraktion Die Linke", bezeichnung: "Die Linke", einbringer: true }
+]);
+for (const [doc, nummer, keys] of [
+  [koalitionsbeleg, "21/9997", ["cdu-csu", "spd"]],
+  [gruenerBeleg, "21/9998", ["gruene"]],
+  [linkerBeleg, "21/9999", ["linke"]]
+]) {
+  const aktivitaet = Q.fraktionsaktivitaet(doc, doc.url);
+  assert.deepEqual(aktivitaet.fraktionen.map(f => f.id), keys.map(k => `group-bt-${k}`));
+  assert.equal(aktivitaet.dokumentnummer, nummer);
+  assert.equal(aktivitaet.dokumentbezeichnung, "BT-Drs.");
+  assert.equal(aktivitaet.dokumenttyp, "Antrag");
+  assert.equal(aktivitaet.datum, "2026-12-10");
+  assert.equal(aktivitaet.originalUrl, doc.url);
+  assert.equal(aktivitaet.quellfelderHash, Q.lese(doc).hash);
+  assert.equal(aktivitaet.quelle, "Deutscher Bundestag/Bundesrat – DIP");
+  assert.equal(aktivitaet.dipUrl, "https://dip.bundestag.de/");
+  assert.equal(aktivitaet.dipHinweis, "Originaldaten kostenlos bei DIP");
+  assert.equal(Q.fraktionsaktivitaet(doc, "https://www.bundestag.de/"), null);
+}
+const parteiUndErwaehnung = synthetischerDipBeleg("09996", [
+  { titel: "SPD", bezeichnung: "Bundespartei", einbringer: true },
+  { titel: "Fraktion Die Linke", bezeichnung: "Die Linke" }
+]);
+assert.equal(Q.fraktionsaktivitaet(parteiUndErwaehnung, parteiUndErwaehnung.url), null);
+const alteWahlperiode = synthetischerDipBeleg("09999", [{ titel: "Fraktion Die Linke", einbringer: true }], 20);
+assert.equal(Q.fraktionsaktivitaet(alteWahlperiode, alteWahlperiode.url), null);
+assert.equal(Q.fraktionsaktivitaet({ ...linkerBeleg, title: "Nachträglich verändert" }, linkerBeleg.url), null);
+
 // Der Seed muss den belegten Produktionszustand vom 01.12.2026 abbilden: healthy +
 // always_on. Ohne diese Zielwerte wuerde ein Seed-/Restore-Lauf die Aktivierung
 // zuruecknehmen (status 'paused' bzw. 'needs_review' + activation_mode 'manual').
@@ -476,4 +528,4 @@ for (const [state, key] of [["Bayern", "bayern"], ["Nordrhein-Westfalen", "nordr
   assert(!r.required.includes(`${key}-basis`), "Landesmandatsgate nicht durch Regionalbedarf umgehen");
 }
 assert(R.resolveProfilePackages({ parliamentType: "Bundestag", state: "NI" }).optional.includes("regional-niedersachsen"));
-console.log("PASS Fach-/Parteiversorgung: aktuelle24Ausschüsse, symmetrische10Parteizuordnungen, 4 Bundestagsfälle mit getrennten Herausgebern, 16Länder, Fraktionslosigkeit, inaktive Destatis-/iRights-Wege, Textlizenz-/Attributionsbeleg, Rechte-/Aktivierungsschranken");
+console.log("PASS Fach-/Parteiversorgung: aktuelle24Ausschüsse, symmetrische10Parteizuordnungen, 4 Bundestagsfälle mit getrennten Herausgebern und DIP-Fraktionsbelegen, 16Länder, Fraktionslosigkeit, inaktive Destatis-/iRights-Wege, Textlizenz-/Attributionsbeleg, Rechte-/Aktivierungsschranken");

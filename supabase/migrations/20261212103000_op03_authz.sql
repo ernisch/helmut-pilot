@@ -698,6 +698,8 @@ declare
   w jsonb := p_raw->'helmutBrandenburgSitzungsstand';
   f jsonb := p_raw->'helmutBrandenburgVorgangsfristen';
   b jsonb := p_raw->'helmutBrandenburgBeschlussstand';
+  v jsonb := p_raw->'helmutBrandenburgVerkuendungsstand';
+  verkuendungen jsonb;
   termine jsonb;
 begin
   if p_source in ('be-landtag-pardok-wp20', 'be-plenum', 'bb-plenum')
@@ -737,8 +739,23 @@ begin
         and jsonb_array_length(drs.belege) = (case when jsonb_typeof(t->'drucksachen') = 'array'
           then jsonb_array_length(t->'drucksachen') else -1 end);
     if jsonb_array_length(termine) <> jsonb_array_length(b->'beschluesse') then return '{}'::jsonb; end if;
+    if v->'version' = '1'::jsonb and v->>'beschlussHash' = p_content_hash
+      and v->>'belegHash' ~ '^[a-f0-9]{64}$' and jsonb_typeof(v->'verkuendungen') = 'array' then
+      if jsonb_array_length(v->'verkuendungen') between 1 and jsonb_array_length(termine) then
+        select coalesce(jsonb_agg(jsonb_build_object('laufendeNummer', t->>'laufendeNummer',
+          'verkuendungsdatum', t->>'verkuendungsdatum', 'gvbl', jsonb_build_object('teil', t->'gvbl'->>'teil',
+          'jahr', t->'gvbl'->>'jahr', 'nummer', t->'gvbl'->>'nummer')) order by ordinal), '[]'::jsonb)
+          into verkuendungen from jsonb_array_elements(v->'verkuendungen') with ordinality as list(t, ordinal)
+          where t->>'laufendeNummer' ~ '^[0-9]{1,5}$' and t->>'verkuendungsdatum' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            and t->'gvbl'->>'teil' in ('I', 'II') and t->'gvbl'->>'jahr' ~ '^[0-9]{4}$'
+            and t->'gvbl'->>'nummer' ~ '^[1-9][0-9]{0,3}$';
+        if jsonb_array_length(verkuendungen) <> jsonb_array_length(v->'verkuendungen') then verkuendungen := null; end if;
+      end if;
+    end if;
     return jsonb_build_object('content_hash', p_content_hash, 'landes_beschluesse', jsonb_build_object(
-      'version', 1, 'beschluesse', termine, 'abgerufenAm', b->>'abgerufenAm', 'originalUrl', p_url, 'belegHash', p_content_hash));
+      'version', 1, 'beschluesse', termine, 'abgerufenAm', b->>'abgerufenAm', 'originalUrl', p_url, 'belegHash', p_content_hash))
+      || case when verkuendungen is null then '{}'::jsonb else jsonb_build_object('landes_verkuendungen',
+        jsonb_build_object('version', 1, 'beschlussHash', p_content_hash, 'belegHash', v->>'belegHash', 'verkuendungen', verkuendungen)) end;
   end if;
   if p_source = 'bb-landtag-ausschuesse'
     and p_url ~ '^https://(www[.])?landtag[.]brandenburg[.]de/de/termine/([A-Za-z0-9._()-]|%2[89]){1,220}/[0-9]{1,10}$'
@@ -949,6 +966,145 @@ as $$ select helmut_authz.berlin_sitzungsstaende(p_mandate_id) $$;
 revoke all on function helmut_authz.berlin_sitzungsstaende(text), public.op03_berlin_sitzungsstaende(text)
   from public, anon, authenticated, service_role;
 grant execute on function helmut_authz.berlin_sitzungsstaende(text), public.op03_berlin_sitzungsstaende(text) to authenticated;
+
+-- Öffentliches DIP-Metadatum bleibt an die eigene Entscheidung und den
+-- bereits verknüpften Originalstand gebunden. Geschützte Wissensobjekte
+-- benötigen zusätzlich denselben Beleg im bestätigten aktuellen Manifest.
+create or replace function helmut_authz.dip_original_matches_archive(p_ko text, p_document jsonb)
+returns boolean language plpgsql stable security invoker set search_path = ''
+as $$
+declare
+  protected boolean;
+  archived jsonb;
+begin
+  if to_regclass('public.helmut_ko_quellenfassungen') is null then return true; end if;
+  execute 'select exists (select 1 from public.helmut_ko_quellenfassungen where knowledge_object_id = $1)'
+    into protected using p_ko;
+  if not protected then return true; end if;
+  if to_regclass('public.helmut_ko_quellen') is null then return false; end if;
+  execute 'select public.helmut_quellenfassung_dokument(q.raw_document_id,
+      q.raw_source_version_id, q.raw_source_version_sha256, q.source_archive)
+    from public.helmut_ko_quellen q
+    where q.knowledge_object_id = $1 and q.raw_document_id = $2 and q.geschuetzt and q.manifest_vollstaendig'
+    into archived using p_ko, p_document->>'id';
+  if archived is null then return false; end if;
+  return jsonb_build_object('id', archived->>'id', 'url', archived->>'url', 'canonical_url', archived->>'canonical_url',
+    'title', archived->>'title', 'published_at', (archived->>'published_at')::timestamptz,
+    'document_type', archived->>'document_type', 'source_id', archived->>'source_id',
+    'dip_quellfelder', archived->'raw'->'helmutDipQuellfelder') = p_document
+    and archived->>'source_type' = 'bundestag';
+end
+$$;
+revoke all on function helmut_authz.dip_original_matches_archive(text, jsonb) from public, anon, authenticated, service_role;
+
+create or replace function helmut_authz.dip_original_refs(p_mandate_id text, p_vorgang_ids text[])
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  response jsonb;
+begin
+  if p_vorgang_ids is null or cardinality(p_vorgang_ids) > 50
+    or exists (select 1 from unnest(p_vorgang_ids) id where id is null or id !~ '^[[:alnum:]_-]{1,200}$') then
+    raise exception using errcode = 'PT400', message = 'DIP-Beleganfrage ungültig';
+  end if;
+  if not helmut_authz.can_access(p_mandate_id, false) or not exists (
+    select 1 from public.mandate_profiles p where p.user_id = p_mandate_id
+      and p.politische_ebene = 'bundestag' and p.aktiv is true and p.geloescht_at is null) then
+    return '{}'::jsonb;
+  end if;
+
+  with binding as (
+    select distinct d.vorgang_id, d.knowledge_object_id, r.id
+    from public.decisions d
+    join public.ko_document_links l on l.knowledge_object_id = d.knowledge_object_id
+    join public.raw_documents r on r.id = l.raw_document_id
+    where d.user_id = p_mandate_id and d.vorgang_id = any(p_vorgang_ids)
+      and d.knowledge_object_id = 'ko-' || d.vorgang_id
+      and r.source_id = 'dip' and r.source_type = 'bundestag'
+      and r.id ~ '^rd-[a-f0-9]{64}$'
+      and r.url ~ '^https://dserver[.]bundestag[.]de/btd/21/[0-9]{3}/21[0-9]{5,7}[.]pdf$'
+      and substring(split_part(r.url, '/', 7) from 3 for 3) = split_part(r.url, '/', 6)
+      and split_part(r.url, '/', 7) !~ '^210{5,7}[.]pdf$'
+      and (r.canonical_url is null or r.canonical_url = r.url)
+  ), complete_bindings as (
+    select vorgang_id from binding group by vorgang_id having count(*) <= 40
+  ), typed as (
+    select b.vorgang_id, b.knowledge_object_id, r.id, jsonb_build_object(
+      'id', r.id, 'url', r.url, 'canonical_url', r.canonical_url, 'title', r.title,
+      'published_at', r.published_at, 'document_type', r.document_type, 'source_id', r.source_id,
+      'dip_quellfelder', f.fields) document,
+      jsonb_build_object('id', r.id, 'url', r.url, 'canonical_url', r.canonical_url, 'source_id', 'dip',
+        'dip_fraktionen', einbringer.keys, 'dip_tag', f.fields->>'datum', 'dip_hash', f.fields->>'hash') display
+    from complete_bindings c join binding b using (vorgang_id)
+    join public.raw_documents r on r.id = b.id
+    cross join lateral (select r.raw->'helmutDipQuellfelder' fields) f
+    cross join lateral (
+      select jsonb_agg(fr.actor_key order by fr.sort_key) keys
+      from (values (1, 'cdu-csu', 'cdu/csu'), (2, 'spd', 'spd'), (3, 'gruene', 'bündnis 90/die grünen'),
+        (4, 'linke', 'die linke'), (5, 'afd', 'afd')) fr(sort_key, actor_key, titel)
+      where exists (
+        select 1 from jsonb_array_elements(case when jsonb_typeof(f.fields->'urheber') = 'array'
+          then f.fields->'urheber' else '[]'::jsonb end) u
+        where u->'einbringer' = 'true'::jsonb
+          -- Dieselben Fraktionsnamen wie im Bundestagskatalog, auch unter C-Locale.
+          and translate(normalize(btrim(u->>'titel'), NFC), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÜ', 'abcdefghijklmnopqrstuvwxyzü')
+            in ('fraktion ' || fr.titel, 'fraktion der ' || fr.titel))
+    ) einbringer
+    where length(r.title) between 1 and 16000 and length(r.document_type) between 1 and 80
+      -- DIP-Kalendertag und UTC-Speicheranker müssen denselben Originaltag tragen.
+      and r.published_at <= statement_timestamp() and r.published_at = date_trunc('day', r.published_at, 'UTC')
+      and f.fields->>'datum' = to_char(r.published_at at time zone 'UTC', 'YYYY-MM-DD')
+      and einbringer.keys is not null
+      and jsonb_typeof(f.fields) = 'object' and octet_length(f.fields::text) <= 65536
+      and f.fields->'version' in ('1'::jsonb, '2'::jsonb)
+      and f.fields->>'herkunft' = 'dip-api-drucksache'
+      and f.fields->>'dokumentId' ~ '^[0-9]{1,20}$' and f.fields->>'hash' ~ '^[a-f0-9]{64}$'
+      and f.fields->'bindung' = jsonb_build_object('titel', r.title, 'url', r.url, 'typ', r.document_type,
+        'publikation', to_char(r.published_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+      and jsonb_typeof(f.fields->'originaltitel') = 'string'
+      and jsonb_typeof(f.fields->'dokumenttyp') = 'string' and length(f.fields->>'dokumenttyp') between 1 and 80
+      and f.fields->'dokumentart' = '"Drucksache"'::jsonb and jsonb_typeof(f.fields->'datum') = 'string'
+      and case when jsonb_typeof(f.fields->'urheber') = 'array' then
+        jsonb_array_length(f.fields->'urheber') <= 20 and not exists (
+          select 1 from jsonb_array_elements(f.fields->'urheber') u
+          where u <> jsonb_build_object('titel', u->'titel', 'bezeichnung', u->'bezeichnung',
+            'einbringer', u->'einbringer', 'rolle', u->'rolle')
+          or jsonb_typeof(u->'titel') not in ('string', 'null') or jsonb_typeof(u->'bezeichnung') not in ('string', 'null')
+          or jsonb_typeof(u->'einbringer') not in ('boolean', 'null') or jsonb_typeof(u->'rolle') not in ('string', 'null'))
+        else f.fields->'urheber' = 'null'::jsonb end
+      and case when jsonb_typeof(f.fields->'ressort') = 'array' then
+        jsonb_array_length(f.fields->'ressort') <= 20 and not exists (
+          select 1 from jsonb_array_elements(f.fields->'ressort') rr
+          where rr <> jsonb_build_object('titel', rr->'titel', 'federfuehrend', rr->'federfuehrend')
+          or jsonb_typeof(rr->'titel') <> 'string' or jsonb_typeof(rr->'federfuehrend') not in ('boolean', 'null'))
+        else f.fields->'ressort' = 'null'::jsonb end
+      and case when f.fields->'version' = '1'::jsonb then not (f.fields ? 'vorgangsbezug')
+        when jsonb_typeof(f.fields->'vorgangsbezug') = 'array' then
+          jsonb_array_length(f.fields->'vorgangsbezug') <= 20 and not exists (
+            select 1 from jsonb_array_elements(f.fields->'vorgangsbezug') v
+            where v <> jsonb_build_object('id', v->'id', 'titel', v->'titel', 'vorgangstyp', v->'vorgangstyp')
+            or jsonb_typeof(v->'id') <> 'string' or jsonb_typeof(v->'titel') <> 'string'
+            or jsonb_typeof(v->'vorgangstyp') <> 'string')
+        else false end
+      and not exists (select 1 from jsonb_object_keys(case when jsonb_typeof(f.fields) = 'object'
+        then f.fields else '{}'::jsonb end) key where key not in ('version', 'herkunft', 'dokumentId', 'originaltitel',
+          'dokumenttyp', 'dokumentart', 'urheber', 'ressort', 'datum', 'vorgangsbezug', 'bindung', 'hash'))
+  )
+  select coalesce(jsonb_object_agg(vorgang_id, originals), '{}'::jsonb) into response
+  from (select vorgang_id, jsonb_agg(display order by id) originals from typed
+    where helmut_authz.dip_original_matches_archive(knowledge_object_id, document)
+    group by vorgang_id) grouped;
+  if octet_length(response::text) > 2097152 then return '{}'::jsonb; end if;
+  return response;
+end
+$$;
+
+create or replace function public.op03_dip_original_refs(p_mandate_id text, p_vorgang_ids text[])
+returns jsonb language sql stable security invoker set search_path = ''
+as $$ select helmut_authz.dip_original_refs(p_mandate_id, p_vorgang_ids) $$;
+revoke all on function helmut_authz.dip_original_refs(text, text[]), public.op03_dip_original_refs(text, text[])
+  from public, anon, authenticated, service_role;
+grant execute on function helmut_authz.dip_original_refs(text, text[]), public.op03_dip_original_refs(text, text[]) to authenticated;
 
 -- Büro erhält über die Sitzung nur Prüfdaten eines aktuellen, bereits
 -- zugeordneten Originalauszugs. Weder der Inhalt noch die interne Rohzeile

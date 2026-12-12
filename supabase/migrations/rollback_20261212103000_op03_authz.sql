@@ -17,6 +17,9 @@ revoke all on function public.op03_session_context(), public.op03_revoke_session
 revoke all on function helmut_authz.can_access(text, boolean) from public, anon, authenticated;
 revoke all on function helmut_authz.berlin_sitzungsstaende(text), public.op03_berlin_sitzungsstaende(text)
   from public, anon, authenticated;
+revoke all on function helmut_authz.dip_original_matches_archive(text, jsonb),
+  helmut_authz.dip_original_refs(text, text[]), public.op03_dip_original_refs(text, text[])
+  from public, anon, authenticated, service_role;
 revoke all on function helmut_authz.office_original_proof(text, text, text, text, timestamptz),
   public.op03_office_original_proof(text, text, text, text, timestamptz) from public, anon, authenticated;
 

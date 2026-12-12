@@ -76,7 +76,8 @@ const { pushStatus, sendBriefingReadyPush, sendLageChangePush, sendPushToPolitic
 const auth = require("./lib/helmut/auth");
 const op03Runtime = require("./lib/helmut/op03-runtime");
 const {
-  SESSION_PREFIX, Op03AuthError, localBase, isActiveRecoveryToken, sealActiveRecovery, openActiveRecovery
+  SESSION_PREFIX, Op03AuthError, localBase, isActiveRecoveryToken, sealActiveRecovery, openActiveRecovery,
+  isPendingEnrollmentToken, sealPendingEnrollment, openPendingEnrollment
 } = require("./lib/helmut/op03-supabase-auth");
 const { createAccountTransition, canUseGoTrue } = require("./lib/helmut/op03-kontowechsel");
 const accounts = require("./lib/helmut/accounts");
@@ -615,7 +616,7 @@ async function handleRequest(request, response) {
     // Invite-/Passwort-Flow (Umsetzungsnotiz §6): oeffentlich, ohne Session erreichbar
     // (die Person HAT noch keine Session). Wie der Login vor dem CSRF-Guard registriert;
     // Schutz: Rate-Limit + einmalige, ablaufende Tokens (im Store nur SHA-256-Hash).
-    if (url.pathname === "/api/auth/op03-password" && request.method === "POST" && op03Runtime.configured()) {
+    if (url.pathname === "/api/auth/op03-password" && request.method === "POST" && op03Runtime.localConfigured()) {
       if (!allowRate(request, "set-password", 10, 15 * 60 * 1000)) return sendTooManyRequests(response);
       return handleJson(request, response, async (body) => {
         await op03Transition().complete({ accountId: body.accountId, tokenHash: body.tokenHash, password: body.password });
@@ -673,7 +674,11 @@ async function handleRequest(request, response) {
       switch (body.action) {
         case "plan": return transition.plan(body);
         case "prepare": return transition.prepare(body);
-        case "issue": return transition.issueRecovery({ accountId: body.accountId });
+        case "issue": {
+          const base = op03ResetBase(request);
+          const issued = await transition.issueEnrollment({ accountId: body.accountId });
+          return { inviteUrl: op03ResetUrl(base, issued, "invite"), expiresAt: issued.expiresAt };
+        }
         case "resume": return transition.resume({ accountId: body.accountId });
         case "rollback": return transition.rollback({ accountId: body.accountId });
         default: throw accounts.httpError(400, "Unbekannter OP-03-Vorgang.");
@@ -2736,13 +2741,16 @@ async function handleRequest(request, response) {
     }
     if (request.method === "POST") {
       return handleJson(request, response, async (body) => {
+        const role = String(body.role || "").trim().toLowerCase();
+        const op03Enrollment = process.env.HELMUT_OP03_HOSTED === "1" && ["abgeordneter", "referent"].includes(role);
+        const accountInput = op03Enrollment ? { ...body, active: body.active ?? false } : body;
         const quickStartKeys = ["party", "faction", "committee", "constituency", "state"];
         const hasQuickStart = quickStartKeys.some((key) => String(body[key] || "").trim())
           || (Array.isArray(body.focusTopics) && body.focusTopics.length);
-        if (body.active === false && String(body.role || "").trim().toLowerCase() === "abgeordneter" && hasQuickStart) {
+        if (accountInput.active === false && role === "abgeordneter" && hasQuickStart) {
           throw accounts.httpError(400, "Gesperrtes Konto separat anlegen und das Mandatsprofil anschließend bewusst inaktiv speichern.");
         }
-        const user = await accounts.createUser(body);
+        const user = await accounts.createUser(accountInput, { op03Enrollment });
         // Schnellstart: optionale Kern-Mandatsdaten direkt ins Profil schreiben,
         // damit Helmut ab Tag 1 personalisiert. DSGVO: nur berufliche Pflichtfelder,
         // editier-/löschbar durch den/die Abgeordnete:n.
@@ -2810,12 +2818,28 @@ async function handleRequest(request, response) {
       const target = await accounts.getUserByIdRaw(inviteUserId);
       if (!target) throw accounts.httpError(404, "Nutzer nicht gefunden.");
       if (canUseGoTrue(target)) {
-        if (!op03Runtime.configured()) throw accounts.httpError(409, "Lokaler OP-03-Reset ist nicht verfügbar.");
+        if (!op03Runtime.configured()) throw accounts.httpError(409, "Der OP-03-Reset ist nicht verfügbar.");
         const base = op03ResetBase(request);
         const actor = { userId: authUser.id, token: auth.readCookie(request, auth.SESSION_COOKIE) };
         const issued = await op03Transition(actor).issueActiveRecovery({ accountId: target.id });
         return { ok: true, purpose: "reset", inviteUrl: op03ResetUrl(base, issued), expiresAt: issued.expiresAt,
-          mail: { sent: false, reason: "lokaler-op03-kopierlink" } };
+          mail: { sent: false, reason: "op03-kopierlink" } };
+      }
+      if (target.op03Enrollment === true) {
+        if (!op03Runtime.configured()) throw accounts.httpError(409, "Die OP-03-Ersteinrichtung ist nicht verfügbar.");
+        const base = op03ResetBase(request);
+        if (!await bestaetigeOp03Aufnahme(target)) {
+          throw accounts.httpError(409, "Für dieses Mandat fehlt eine bestätigte vollständige Tagesausgabe.");
+        }
+        const actor = { userId: authUser.id, token: auth.readCookie(request, auth.SESSION_COOKIE) };
+        const transition = op03Transition(actor);
+        if (target.op03Transition?.phase !== "pending") {
+          if (target.role === "referent") throw accounts.httpError(409, "Bestätigen Sie zuerst die Mandatsdelegationen für OP 03.");
+          const input = { accountId: target.id, confirmedEmail: target.email };
+          const plan = await transition.plan(input);
+          await transition.prepare({ ...input, expectedVersion: plan.version });
+        }
+        return zustellenOp03Enrollment(target, base, transition);
       }
       const purpose = target.passwordHash ? "reset" : "invite";
       const issued = await accounts.createPasswordToken(target.id, purpose);
@@ -2870,7 +2894,7 @@ async function handleRequest(request, response) {
       if (body.password !== undefined && body.password !== "") {
         throw accounts.httpError(400, "Passwoerter werden nicht mehr admin-seitig gesetzt — Zugangslink erstellen (Einladung/Reset).");
       }
-      const user = await accounts.updateUser(userId, body);
+      const user = await accounts.updateUser(userId, body, { op03Only: process.env.HELMUT_OP03_HOSTED === "1" });
       // Deaktivierte Nutzer sofort ausloggen — auch wenn der Status
       // (gekuendigt/deaktiviert) den Login serverseitig gesperrt hat.
       if (user.active === false) {
@@ -2971,7 +2995,8 @@ async function handleRequest(request, response) {
     if (request.method === "GET") return handleAsync(response, () => accounts.listAssignments());
     if (request.method === "POST") {
       return handleJson(request, response, async (body) => {
-        const assignments = await accounts.addAssignment(body.userId, body.politicianId);
+        const assignments = await accounts.addAssignment(body.userId, body.politicianId,
+          { op03Only: process.env.HELMUT_OP03_HOSTED === "1" });
         await accounts.recordAudit({ action: "admin.assignment.add", userId: authUser.id, actorEmail: authUser.email, politicianId: accounts.slugify(body.politicianId), detail: body.userId });
         return { ok: true, assignments };
       });
@@ -3889,7 +3914,7 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
     stand = tagespaket.aktualisiereTagesansichten(stand, aktuell, lage, { now: jetzt, profile, radarQuellen });
   }
   const ausgabe = previewMode ? stand
-    : await phase(zeiten, "parlament", () => parlamentsbelege.ergaenzeAusgabe(stand, profile, { leseParlamentsStaende }));
+    : await phase(zeiten, "parlament", () => parlamentsbelege.ergaenzeAusgabe(stand, profile, { storage: storageModul, leseParlamentsStaende }));
   const antwortSeit = Date.now();
   const antwort = prepareBriefingResponse(radarVeroeffentlichungen.ergaenze(ausgabe, veroeffentlichungen, jetzt, previewMode ? null : profile),
     { previewMode, compact, frischeKontext: paket.frischeKontext });
@@ -4765,7 +4790,7 @@ function sendSetPasswordPage(response) {
       (function () {
         var token = new URLSearchParams(window.location.search).get("token") || "";
         var recoveryToken = new URLSearchParams(window.location.hash.slice(1)).get("token") || "";
-        var op03Reset = recoveryToken.indexOf("op03-reset.") === 0;
+        var op03Reset = recoveryToken.indexOf("op03-reset.") === 0 || recoveryToken.indexOf("op03-start.") === 0;
         if (op03Reset) {
           token = recoveryToken;
           window.history.replaceState(null, "", window.location.pathname);
@@ -5133,7 +5158,7 @@ module.exports.__pilotReadiness = pilotReadiness;
 
 if (require.main === module) {
   const server = http.createServer(requestHandler);
-  const address = op03Runtime.configured() ? { port, host: "127.0.0.1" } : { port };
+  const address = op03Runtime.localConfigured() ? { port, host: "127.0.0.1" } : { port };
   server.listen(address, () => {
     console.log(`Helmut running at http://localhost:${port}`);
   });
@@ -6693,6 +6718,31 @@ function requireRoleOr403(response, user, roles) {
 
 const OP03_COOKIE_TTL = 24 * 60 * 60;
 
+async function bestaetigeOp03Aufnahme(user) {
+  try {
+    const mandate = user.role === "abgeordneter" ? [user.politicianId]
+      : (await accounts.assignmentsForUser(user.id)).map(row => row.politicianId);
+    if (!mandate.length || new Set(mandate).size !== mandate.length) return null;
+    const now = new Date();
+    const tag = briefingFrische.berlinTagKey(now);
+    const speicher = require("./lib/helmut/briefing-speicher");
+    const bindungen = [];
+    for (const id of mandate.sort()) {
+      const userId = tenantContext.requireTenantId(id, "OP-03-Aufnahme");
+      const stored = await getProfile(userId);
+      const profile = stored && mergeProfileDefaults(stored);
+      if (profile?.id !== userId || profile.profileActive !== true || !validateProfile(profile).ready) return null;
+      const profilHash = speicher.profilHash(profile);
+      const { briefing } = await require("./lib/helmut/tagespaket-auslieferung").lese({ userId, profile, tag, now });
+      const stand = briefing?.paketStatus;
+      if (stand?.tag !== tag || stand.zustand !== "gespeichert" || stand.vollstaendig !== true
+          || stand.quittungGebunden !== true || briefing.gespeicherterNachweis?.profilHash !== profilHash) return null;
+      bindungen.push([userId, profilHash]);
+    }
+    return speicher.hash(bindungen);
+  } catch { return null; }
+}
+
 function op03Transition(actor) {
   const runtime = op03Runtime.createRuntime();
   const storage = require("./lib/helmut/storage");
@@ -6701,6 +6751,7 @@ function op03Transition(actor) {
     return operation(...args);
   };
   return createAccountTransition({
+    confirmEnrollment: bestaetigeOp03Aufnahme,
     readAuthStore: checked(storage.readAuthStore),
     mutateAuthStore: actor ? (change, options = {}) => storage.mutateAuthStore((store) => {
       accounts.requireCurrentOp03Admin(store, actor);
@@ -6855,6 +6906,15 @@ async function issueInvite(request, user) {
 function op03ResetBase(request) {
   const configured = process.env.HELMUT_PUBLIC_URL;
   // Die Host-Kopfzeile ist kein Vertrauensanker für einen Recovery-Link.
+  if (op03Runtime.hostedConfigured()) {
+    try {
+      const url = new URL(configured);
+      if (url.protocol === "https:" && (configured === url.origin || configured === url.origin + "/")
+          && !url.port && url.hostname.includes(".") && !require("node:net").isIP(url.hostname)
+          && !/\.(?:localhost|local|internal)$/i.test(url.hostname)) return url.origin;
+    } catch { /* Fehlende oder ungültige Betreiberadresse. */ }
+    throw accounts.httpError(503, "Die bestätigte HTTPS-Adresse für den Passwort-Link fehlt.");
+  }
   if (configured) return localBase(configured);
   if (["127.0.0.1", "::ffff:127.0.0.1"].includes(request?.socket?.localAddress)) {
     return localBase("http://127.0.0.1:" + request.socket.localPort);
@@ -6862,9 +6922,10 @@ function op03ResetBase(request) {
   throw accounts.httpError(503, "Lokale Adresse für den Passwort-Link fehlt.");
 }
 
-function op03ResetUrl(base, issued) {
+function op03ResetUrl(base, issued, purpose = "reset") {
   const url = new URL("/passwort-setzen", base);
-  const token = sealActiveRecovery(issued, process.env.HELMUT_OP03_COOKIE_KEY);
+  const seal = purpose === "invite" ? sealPendingEnrollment : sealActiveRecovery;
+  const token = seal(issued, process.env.HELMUT_OP03_COOKIE_KEY);
   // Fragmente bleiben beim Laden der Seite im Browser. Die Prüfung sendet
   // den geheimen Link ausschließlich im Anfragekörper, nie als URL-Parameter.
   url.hash = new URLSearchParams({ token }).toString();
@@ -6872,18 +6933,38 @@ function op03ResetUrl(base, issued) {
 }
 
 function op03MailResetBase() {
-  if (!op03Runtime.configured() || String(process.env.HELMUT_MAIL_TRANSPORT || "").trim().toLowerCase() !== "mailpit"
-      || !inviteMail.isMailConfigured()) return null;
+  if (!op03Runtime.configured() || !inviteMail.isMailConfigured()) return null;
+  if (op03Runtime.localConfigured() && String(process.env.HELMUT_MAIL_TRANSPORT || "").trim().toLowerCase() !== "mailpit") return null;
   try { return op03ResetBase(); } catch { return null; }
 }
 
-async function zustellenOp03Reset(user, base) {
-  const issued = await op03Transition().issueActiveRecovery({ accountId: user.id });
+async function darfOp03MailSenden(user) {
+  const { erlaubt } = require("./lib/helmut/kommunikationsriegel").pruefe({
+    kanal: "einladung", kennung: await kontoKennung(user), empfaenger: user.email
+  });
+  return erlaubt === true;
+}
+
+async function zustellenOp03Reset(user, base, renewExpired = false) {
+  if (!await darfOp03MailSenden(user)) return { sent: false };
+  const issued = await op03Transition().issueActiveRecovery({ accountId: user.id, renewExpired });
   const resetUrl = op03ResetUrl(base, issued);
   return inviteMail.sendAccessMail(
     { to: user.email, ...inviteMail.buildResetMail({ name: user.name, resetUrl }) },
-    { kennung: await kontoKennung(user), env: { ...process.env, HELMUT_MAIL_TRANSPORT: "mailpit" } }
+    { kennung: await kontoKennung(user) }
   );
+}
+
+async function zustellenOp03Enrollment(user, base, transition = op03Transition(), renewExpired = false) {
+  const purpose = "invite";
+  if (renewExpired && !await darfOp03MailSenden(user)) return null;
+  const issued = await transition.issueEnrollment({ accountId: user.id, renewExpired });
+  const inviteUrl = op03ResetUrl(base, issued, purpose);
+  const mail = op03MailResetBase() === base ? await inviteMail.sendAccessMail(
+    { to: user.email, ...inviteMail.buildInviteMail({ name: user.name, inviteUrl }) },
+    { kennung: await kontoKennung(user) }
+  ) : { sent: false, reason: "op03-kopierlink" };
+  return { ok: true, purpose, inviteUrl, expiresAt: issued.expiresAt, mail };
 }
 
 // POST /api/auth/set-password — { token, password }: Token pruefen (gueltig,
@@ -6896,10 +6977,14 @@ function handleAuthSetPassword(request, response) {
     const token = String(body.token || "").trim();
     if (!token) throw accounts.httpError(400, "Token ist erforderlich.");
     const password = String(body.password || "");
-    if (isActiveRecoveryToken(token)) {
-      const recovery = op03Runtime.configured() && openActiveRecovery(token, process.env.HELMUT_OP03_COOKIE_KEY);
+    const enrollment = isPendingEnrollmentToken(token);
+    if (enrollment || isActiveRecoveryToken(token)) {
+      const open = enrollment ? openPendingEnrollment : openActiveRecovery;
+      const recovery = op03Runtime.configured() && open(token, process.env.HELMUT_OP03_COOKIE_KEY);
       if (!recovery) throw accounts.httpError(410, "Der Link ist abgelaufen oder wurde bereits verwendet.");
-      await op03Transition().completeActiveRecovery({ ...recovery, password });
+      const transition = op03Transition();
+      if (enrollment) await transition.complete({ ...recovery, password, sealedEnrollment: true });
+      else await transition.completeActiveRecovery({ ...recovery, password });
       // Nur eine neue GoTrue-Anmeldung kann die neue Sitzungsepoche erfüllen.
       // Ein Fehler beim Login macht ein bereits gesetztes Passwort nicht rückgängig.
       const user = await accounts.getUserByIdRaw(recovery.accountId).catch(() => null);
@@ -7032,13 +7117,15 @@ function handleAuthRequestReset(request, response) {
     // wuerde nur den einzigen Zustellweg zerstoeren (createPasswordToken invalidiert
     // offene Links, z. B. den vom Admin kopierten Einladungs-Link). Deshalb: ohne
     // Mail-Dienst erzeugen NUR eingeloggte Besitzer ("Passwort aendern") einen Token.
-    const op03Base = activeOp03 ? op03MailResetBase() : null;
+    const pendingOp03 = user?.op03Enrollment === true && user?.op03Transition?.phase === "pending";
+    const op03Base = activeOp03 || pendingOp03 ? op03MailResetBase() : null;
     const zustellbar = Boolean(user && user.active !== false
-      && (activeOp03 ? op03Base : inviteMail.isMailConfigured()));
+      && (activeOp03 || user.op03Enrollment === true ? op03Base : inviteMail.isMailConfigured()));
     const versand = zustellbar
       ? resetTiming.starteHintergrundarbeit(() => activeOp03
-        ? zustellenOp03Reset(user, op03Base)
-        : zustellenAnonymerReset(user, { basisUrl: publicBaseUrl(request), ip: auth.clientIp(request) }))
+        ? zustellenOp03Reset(user, op03Base, true)
+        : pendingOp03 ? zustellenOp03Enrollment(user, op03Base, undefined, true)
+          : zustellenAnonymerReset(user, { basisUrl: publicBaseUrl(request), ip: auth.clientIp(request) }))
       : null;
     await resetTiming.warteBisFreigabe(beginn);
     sendJson(response, generic);
@@ -7057,10 +7144,13 @@ function handleAuthPasswordToken(request, response, url) {
   }
   if (request.method === "POST") {
     return handleJson(request, response, async (body) => {
-      const recovery = openActiveRecovery(body?.token, process.env.HELMUT_OP03_COOKIE_KEY);
+      const enrollment = isPendingEnrollmentToken(body?.token);
+      const open = enrollment ? openPendingEnrollment : openActiveRecovery;
+      const recovery = open(body?.token, process.env.HELMUT_OP03_COOKIE_KEY);
       if (!recovery) return { valid: false, purpose: null };
       try {
-        return await op03Transition().inspectActiveRecovery(recovery);
+        const transition = op03Transition();
+        return enrollment ? await transition.inspectEnrollment(recovery) : await transition.inspectActiveRecovery(recovery);
       } catch {
         return { valid: false, purpose: null };
       }

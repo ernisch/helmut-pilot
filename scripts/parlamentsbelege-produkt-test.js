@@ -22,6 +22,7 @@ function beschlussFixtureHtml({ mitBeschluss = true, drucksacheUrl = FRIST_DRUCK
     <div class="table-responsive my-4"><table><thead><tr><th><abbr>lfd. Nr.</abbr></th><th>Gesetz</th></tr></thead><tbody>
       <tr><td>30</td><td><strong>Synthetisches Testgesetz</strong><br>
       <span class="icon-calendar d-block my-1">Verkündung: 22.06.2026 | Ausfertigung: 22.06.2026 | ${mitBeschluss ? "Beschluss: 17.06.2026" : ""}</span>
+      <span class="icon-quiz d-block my-1">Gesetz- und Verordnungsblatt: I/2026/Nr. 19</span>
       <a class="download parldoc" href="${drucksacheUrl}">8/2624</a>
       <a class="download parldoc" href="${BESCHLUSS_ZWEITE_DRUCKSACHE_URL}">8/2983</a></td></tr>
     </tbody></table></div>
@@ -98,7 +99,7 @@ const seed=require(seedPath),savedSeed=require.cache[seedPath].exports;
 const ohneFreigabe={...seed,BUNDESTAG_TERMINE_NUTZUNGSBELEGE:[]};
 const approval={id:q.id,url:q.url,rightsReviewRequired:false,usagePolicy:{scope:"structured_parliamentary_facts",commercialUseApproved:true,
   fullTextAllowed:false,imagesAllowed:false,aiTrainingAllowed:false,evidenceUrls:["https://example.test/deklarierter-testbeleg"]}};
-let stored,calls,passed=0,browserHtml="",landesBrowserHtml="";
+let stored,calls,passed=0,browserHtml="",landesBrowserHtml="",fraktionsBrowserHtml="";
 const request=async(endpoint,opts={})=>{
   A(!opts.method||opts.method==="GET","Produktlesen bleibt GET");calls.push(endpoint);
   const u=new URL(endpoint,"https://offline.invalid");A.equal(u.pathname,"/rest/v1/helmut_store");
@@ -161,6 +162,46 @@ async function main(){
     A.equal(require("../lib/helmut/briefing-frische").berlinZeitLabel("2026-11-10", new Date("2026-11-10T07:00:00Z")), "Heute");
     A.equal(L.mapSource({ ...d, source_id: "rss", published_at: "2026-11-10T00:00:00Z" }).publishedAt,
       "2026-11-10T00:00:00Z");
+  });
+  await test("Reguläre Kundenausgabe zeigt bestätigte Fraktionsurheber und DIP-Attribution für vier Mandatsfälle", async () => {
+    const konstellationen = [
+      ["CDU/CSU", ["CDU/CSU", "SPD"]], ["SPD", ["CDU/CSU", "SPD"]],
+      ["BÜNDNIS 90/DIE GRÜNEN", ["BÜNDNIS 90/DIE GRÜNEN"]], ["Die Linke", ["Die Linke"]]
+    ];
+    for (const [party, names] of konstellationen) {
+      const eingang = { ...original, urheber: names.map(name => ({ titel: `Fraktion ${name}`, einbringer: true, rolle: "U" })) };
+      const d = D.toRawDocumentRow(Scheduler.dipDocToRawItem(DIP.normalizeDrucksache(eingang)));
+      const source = { name: "DIP", url: d.url, documentId: d.id, dipFraktionsaktivitaet: { ungeprueft: true } };
+      const { BUNDESTAG_21 } = require("../lib/helmut/quellenarchitektur/seeds/parlamentszusammensetzung");
+      const dip = { id:d.id, url:d.url, canonical_url:d.canonical_url, source_id:"dip", dip_tag:eingang.datum,
+        dip_hash:d.raw.helmutDipQuellfelder.hash, dip_fraktionen:BUNDESTAG_21.fraktionen
+          .filter(f => names.some(name => name.toLowerCase() === f.name.toLowerCase())).map(f => f.key) };
+      const caseId = "synthetische-dip-fraktion";
+      const fremdeKarte = "synthetischer-fremdvorgang";
+      const radar = vorgangId => ({ vorgangId, documentId:d.id, sourceUrl:d.url, sourceName:"DIP" });
+      const paket = { lageBriefing: { vorgaenge: [{ vorgangId: caseId, sources: [source] },
+        { vorgangId: fremdeKarte, sources: [{ ...source }] }] },
+      currentRadarState: { anzeige: { belege: [radar(caseId), radar(fremdeKarte)] } } };
+      const ausgabe = await normaleAppAusgabe(paket, { mandat: { ...profile, party }, storage: {
+        ...S, getDipOriginalverweise: async (id, ids) => {
+          A.equal(id, profile.id); A.deepEqual([...ids], [caseId, fremdeKarte]); return { [caseId]: [dip] };
+        }, getPruefSourcesByVorgaenge: async () => A.fail("Kein Service-Fallback bei OP 03")
+      } });
+      const shown = ausgabe.lageBriefing.vorgaenge[0].sources[0];
+      A.equal(ausgabe.lageBriefing.vorgaenge[1].sources[0].dipFraktionsaktivitaet, undefined);
+      A.deepEqual(ausgabe.currentRadarState.anzeige.belege[0].dipFraktionsaktivitaet, shown.dipFraktionsaktivitaet);
+      A.equal(ausgabe.currentRadarState.anzeige.belege[1].dipFraktionsaktivitaet, undefined);
+      A.deepEqual([...shown.dipFraktionsaktivitaet.fraktionen.map(f => f.name.toLowerCase())].sort(),
+        names.map(name => name.toLowerCase()).sort());
+      const html = client().renderDipBeratungsstand(shown, d.url);
+      A(html.includes("BT-Drs. 21/8119") && html.includes("Originaldaten kostenlos bei DIP"));
+      A(!html.includes("ungeprueft"));
+      fraktionsBrowserHtml += html;
+      const fremd = await normaleAppAusgabe(paket, { mandat: { ...profile, party }, storage: {
+        ...S, getDipOriginalverweise: async () => ({})
+      } });
+      A.equal(fremd.lageBriefing.vorgaenge[0].sources[0].dipFraktionsaktivitaet, undefined);
+    }
   });
   await test("Normaler gespeicherter Apppfad entfernt unbelegte Mengen auch ohne DIP und Rechteaktivierung",async()=>{
     const card={id:"synthetische-vorsorge",vorgangId:"synthetische-vorsorge",displaySummary:"Bestehende Vertraege laufen weiter.",
@@ -393,7 +434,7 @@ async function main(){
       html:beschlussFixtureHtml(), abgerufenAm:"2026-06-16T10:00:00.000Z" }), /stand-uneindeutig/);
     A.equal(quelle.beschlussVerzeichnisUrl(BESCHLUSS_URL + "&fremd=1"), null);
 
-    const eintrag = { ...app, landes_beschluesse:stand, raw:null };
+    const eintrag = { ...app, landes_beschluesse:stand, landes_verkuendungen:quelle.leseVerkuendungsstand(app), raw:null };
     const drs = { id:"bb-offline-drucksache-2624", url:FRIST_DRUCKSACHE_URL, source_id:"bb-plenum", source_type:"parliament" };
     const zweiterLink = { ...drs, id:"bb-offline-drucksache-2983", url:BESCHLUSS_ZWEITE_DRUCKSACHE_URL };
     const kern = { vorgangId:"sichtbarer-beschlussvorgang", sources:[eintrag, drs].map(r => ({ url:r.url, documentId:r.id })) };
@@ -403,7 +444,8 @@ async function main(){
     const beschluesse = kontext => kontext?.belege.flatMap(b => b.beschluesse || []) || [];
     const kontext = await lesen({ [kern.vorgangId]:[eintrag, drs, zweiterLink] });
     A.deepEqual(beschluesse(kontext), [{
-      art:"gesetz-beschlossen", tag:"2026-06-17", drucksachen:[{ nummer:"8/2624", url:FRIST_DRUCKSACHE_URL }], originalUrl:BESCHLUSS_URL
+      art:"gesetz-beschlossen", tag:"2026-06-17", drucksachen:[{ nummer:"8/2624", url:FRIST_DRUCKSACHE_URL }], originalUrl:BESCHLUSS_URL,
+      verkuendung:{ laufendeNummer:"30", verkuendungsdatum:"2026-06-22", gvbl:{ teil:"I", jahr:"2026", nummer:"19" } }
     }]);
     A(!JSON.stringify(kontext).includes("Synthetisches Testgesetz"));
     landesBrowserHtml += client().renderParlamentsKontext(kontext);
@@ -881,6 +923,7 @@ async function main(){
     const chrome=spawn(mac ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/chromium",
       ["--headless",...(mac ? [] : ["--no-sandbox"]),"--disable-dev-shm-usage","--remote-debugging-pipe","--disable-background-networking","--disable-component-update","--disable-sync","--no-first-run","--no-proxy-server","--disable-features=Translate,MediaRouter,OptimizationHints","--user-data-dir="+dir],{env:{PATH:process.env.PATH,HOME:dir},stdio:["ignore","ignore","pipe","pipe","pipe"]});
     chrome.stderr.resume();const cdp=new CDP(chrome);
+    const geschlossen = new Promise(resolve => { chrome.once("close", resolve); chrome.once("error", resolve); });
     try{
       const target=await cdp.send("Target.createTarget",{url:"about:blank"}),{sessionId}=await cdp.send("Target.attachToTarget",{targetId:target.targetId,flatten:true});
       await cdp.send("Page.enable",{},sessionId);await cdp.send("Runtime.enable",{},sessionId);await cdp.send("Network.enable",{},sessionId);
@@ -888,7 +931,7 @@ async function main(){
       const {frameTree}=await cdp.send("Page.getFrameTree",{},sessionId),css=fs.readFileSync(path.join(root,"styles.css"),"utf8");
       for(const width of [390,1280]){
         await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:844,deviceScaleFactor:1,mobile:width<500},sessionId);
-        await cdp.send("Page.setDocumentContent",{frameId:frameTree.frame.id,html:`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style><main style="padding:16px;max-width:800px">${browserHtml}${landesBrowserHtml}</main>`},sessionId);
+        await cdp.send("Page.setDocumentContent",{frameId:frameTree.frame.id,html:`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style><main style="padding:16px;max-width:800px">${browserHtml}${landesBrowserHtml}${fraktionsBrowserHtml}</main>`},sessionId);
         const state=await cdp.evaluate(sessionId,`(() => {
           document.querySelectorAll("details").forEach(disclosure => disclosure.open = true);
           return {
@@ -913,11 +956,19 @@ async function main(){
         A(state.originalLinks.includes(FRIST_DRUCKSACHE_URL));
         A(state.originalLinks.includes(BESCHLUSS_URL));
         A(state.text.includes("Gesetz beschlossen am 17.06.2026 · Drs. 8/2624"));
+        A(state.text.includes("Verkündet am 22.06.2026 · GVBl. I/2026/Nr. 19"));
+        A(state.text.includes("Einbringende Fraktionen: CDU/CSU, SPD"));
+        A(state.text.includes("Originaldaten kostenlos bei DIP"));
         A(!state.originalLinks.includes(BESCHLUSS_ZWEITE_DRUCKSACHE_URL));
         A.deepEqual(Array.from(state.fristzeilen), ["Fristbitte für Änderungsanträge laut Entwurf zu Drs. 8/2624 · 05.06.2026"]);
       }
       console.log("PASS echter Chromium 390/1280: amtliche Originale, Beratungsstand, Sitzungsbeginn, getrennte Fristbitte und bestätigter Gesetzesbeschluss.");
-    }finally{await cdp.send("Browser.close").catch(()=>{});chrome.kill("SIGTERM");fs.rmSync(dir,{recursive:true,force:true});}
+    } finally {
+      await cdp.send("Browser.close").catch(() => {});
+      if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGTERM");
+      await geschlossen;
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
   }
   console.log(`${passed}/${passed} gezielte parlamentarische Produktgruppen bestanden; keine Production-/Quellen-/Modellaufrufe.`);
 }
