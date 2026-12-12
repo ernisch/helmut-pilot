@@ -252,6 +252,27 @@ BVV-Versorgung ab. [Abrufregeln BVV Mitte](https://www.sitzungsdienst-mitte.de/r
   Archiv. Laufende BVV-Beratungen und Fristen bleiben offen.
   [Amtlicher Datensatz mit Lizenz](https://daten.berlin.de/datensaetze/simple_search_wwwberlindebatreptowkoepenickpolitikundverwaltungbezirksamtbeschluessesimplesearch)
 
+### Endgültiges Ergebnis der namentlichen Bundestagsabstimmung
+
+Für die EEG-Abstimmung in der 115. Sitzung am 10.12.2026 liefert das
+endgültige Original 578 abgegebene Stimmen, davon 307 Ja, 194 Nein und
+77 Enthaltungen. Der Beleg gehört zu 21/7867, 21/8298 und 21/9691 Buchstabe a.
+Die redaktionelle Einleitung nennt abweichend 308 Ja-Stimmen und
+78 Enthaltungen. Für die
+Zahlen gilt das gesonderte amtliche Ergebnis. [Ergebnis-PDF](https://www.bundestag.de/resource/blob/1244202/20261210_1.pdf) ·
+[Bundestagsbericht](https://www.bundestag.de/dokumente/textarchiv/2026/kw50-de-energiepolitik-1243970)
+
+Der [lokale Originalprüfer](../../scripts/bundestag-abstimmungsnachweis.js)
+liest nur die Ergebnisseite über den bestehenden PDF-Adapter. Er
+bestätigt Originalhash, Datum, Nummer, Drucksachenbezug und Stimmensummen
+und gibt ausschließlich strukturierte Angaben mit Originalverweis aus.
+Er wird mit `node scripts/lokal.js -- node scripts/bundestag-abstimmungsnachweis.js`
+und den Argumenten PDF-Datei, Originaladresse und erwartetem SHA-256 aufgerufen.
+Der bestätigte SHA-256 dieses Originals lautet
+`5893a3fe054c79209b5d2e6196c33abee994487be7f8e13808b0550d5b66cb1d`.
+Die automatische Aufnahme in die Kundenausgabe braucht noch einen belegten
+Serienweg und die Bindung an den jeweils sichtbaren Mandatsvorgang.
+
 ## Lokale Prüfung am Stand `cd554f58`
 
 Alle Befehle liefen über `scripts/lokal.js`. Die Simulation hat keine Netzanfrage, Zustellung oder fachliche Morgenausgabe ausgeführt.
