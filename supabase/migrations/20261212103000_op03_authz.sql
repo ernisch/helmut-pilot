@@ -677,13 +677,15 @@ end
 $$;
 
 -- Das amtliche Gesetzesverzeichnis hat ausdrücklich paginierte Original-URLs.
-create or replace function helmut_authz.bb_beschluss_url(p_url text)
-returns boolean language sql immutable security invoker set search_path = ''
+create or replace function helmut_authz.bb_beschluss_seite(p_url text)
+returns text language sql immutable security invoker set search_path = ''
 as $$
-  select coalesce(p_url ~ '^https://(www[.])?landtag[.]brandenburg[.]de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8[.]_wahlperiode/39257([?]skip=(0|[1-9][0-9]{0,5}))?$', false)
+  select case when p_url ~ '^https://(www[.])?landtag[.]brandenburg[.]de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8[.]_wahlperiode/39257([?]skip=(0|[1-9][0-9]{0,5}))?$'
     and coalesce(substring(p_url from '[?]skip=([0-9]{1,6})$')::integer % 12 = 0, true)
+    then split_part(replace(p_url, 'https://www.', 'https://'), '?', 1)
+      || '?skip=' || coalesce(substring(p_url from '[?]skip=([0-9]{1,6})$'), '0') end
 $$;
-revoke all on function helmut_authz.bb_beschluss_url(text) from public, anon, authenticated;
+revoke all on function helmut_authz.bb_beschluss_seite(text) from public, anon, authenticated;
 
 -- Projektion des amtlichen Formularbestands ohne Titel, Freitexte, Urheber
 -- oder die vollständige Eingabe. Die App prüft die Bindung an ID und Digest.
@@ -712,7 +714,7 @@ begin
       'dokumentdatum', case when p->>'dokumentdatum' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then p->>'dokumentdatum' end,
       'dokumenttyp', case when p->>'dokumenttyp' in ('Behandlung im Ausschuss', 'Behandlung im Plenum') then p->>'dokumenttyp' end));
   end if;
-  if p_source = 'bb-landtag-beschlossene-gesetze' and helmut_authz.bb_beschluss_url(p_url)
+  if p_source = 'bb-landtag-beschlossene-gesetze' and helmut_authz.bb_beschluss_seite(p_url) is not null
     and b->'version' = '1'::jsonb and b->>'originalUrl' = p_url and b->>'belegHash' = p_content_hash
     and p_content_hash ~ '^[a-f0-9]{64}$'
     and b->>'abgerufenAm' = to_char(p_retrieved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
@@ -818,17 +820,18 @@ begin
   end if;
 
   with binding as (
-    select distinct d.vorgang_id, r.id, r.url, r.source_id
+    select distinct d.vorgang_id, r.id, r.url, r.source_id, beschluss.seite
       from public.decisions d
       join public.ko_document_links l on l.knowledge_object_id = d.knowledge_object_id
       join public.raw_documents r on r.id = l.raw_document_id
+      cross join lateral (select case when r.source_id = 'bb-landtag-beschlossene-gesetze'
+        then helmut_authz.bb_beschluss_seite(r.url) end as seite) beschluss
       where d.user_id = p_mandate_id and d.vorgang_id = any(p_vorgang_ids)
         and d.knowledge_object_id = 'ko-' || d.vorgang_id
         and r.source_id = any(allowed_sources)
         and r.source_type in ('parliament', 'government')
-        and ((r.source_id = 'bb-landtag-beschlossene-gesetze' and helmut_authz.bb_beschluss_url(r.url)
-            and (r.canonical_url is null or replace(r.canonical_url, 'https://www.', 'https://')
-              = replace(r.url, 'https://www.', 'https://')))
+        and ((r.source_id = 'bb-landtag-beschlossene-gesetze' and beschluss.seite is not null
+            and (r.canonical_url is null or helmut_authz.bb_beschluss_seite(r.canonical_url) = beschluss.seite))
           or (r.source_id <> 'bb-landtag-beschlossene-gesetze'
             and coalesce(r.url, r.canonical_url) ~ official_url and (r.url is null or r.url ~ official_url)
             and (r.canonical_url is null or r.canonical_url ~ official_url)))
@@ -839,26 +842,30 @@ begin
     union
     select b.vorgang_id, current_version.id from binding b
       cross join lateral (select r.id from public.raw_documents r
-        where r.source_id = b.source_id and r.url = b.url and r.source_type = 'parliament'
+        where r.source_id = b.source_id and r.source_type = 'parliament'
           and r.retrieved_at <= statement_timestamp()
-          and (r.canonical_url is null or r.canonical_url ~ official_url
-            or ((r.source_id = 'bb-landtag-beschlossene-gesetze')
-              and replace(r.canonical_url, 'https://www.', 'https://') = replace(r.url, 'https://www.', 'https://')))
+          and case when b.seite is not null then helmut_authz.bb_beschluss_seite(r.url) = b.seite
+            else r.url = b.url and (r.canonical_url is null or r.canonical_url ~ official_url) end
         order by r.retrieved_at desc, r.id desc limit 2) current_version
       where (b.source_id = 'bb-landtag-ausschuesse' and b.url like 'https://www.landtag.brandenburg.de/de/termine/%')
-        or (b.source_id = 'bb-landtag-beschlossene-gesetze' and helmut_authz.bb_beschluss_url(b.url))
+        or b.seite is not null
+  ), complete_bindings as (
+    -- Eine abgeschnittene Menge kann eine neuere Fassung oder die sichtbare Bindung verlieren.
+    select vorgang_id from identities group by vorgang_id having count(*) <= 40
   ), linked as (
-    select i.vorgang_id, r.id, r.url, r.canonical_url, r.source_id, r.source_type,
+    select i.vorgang_id, r.id, r.url, r.source_id, r.source_type,
+      case when r.source_id <> 'bb-landtag-beschlossene-gesetze' or
+        helmut_authz.bb_beschluss_seite(r.canonical_url) = helmut_authz.bb_beschluss_seite(r.url)
+        then r.canonical_url end as canonical_url,
       helmut_authz.land_facts(r.source_id, coalesce(r.url, r.canonical_url), r.wahlperiode, r.content_hash, r.retrieved_at, r.raw) as facts
-      from identities i join public.raw_documents r on r.id = i.id
-  ), limited as (
-    select linked.*, row_number() over (partition by vorgang_id order by id) as ordinal from linked
+      from complete_bindings c join identities i using (vorgang_id)
+      join public.raw_documents r on r.id = i.id
   )
   select coalesce(jsonb_object_agg(vorgang_id, originals), '{}'::jsonb) into response
   from (select vorgang_id,
       jsonb_agg(jsonb_build_object('id', id, 'url', url, 'canonical_url', canonical_url,
         'source_id', source_id, 'source_type', source_type) || facts order by id) originals
-    from limited where ordinal <= 40 group by vorgang_id) grouped;
+    from linked group by vorgang_id) grouped;
   return response;
 end
 $$;

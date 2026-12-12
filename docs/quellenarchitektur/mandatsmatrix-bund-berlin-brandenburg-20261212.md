@@ -131,6 +131,10 @@ Gesetzesbeschluss vom 17.06.2026 und bindet ihn an die amtlichen Links zur
 Vorlage 8/2624 und Beschlussempfehlung 8/2983. Die Ausgabe verwendet nur
 die im eigenen Vorgang belegten Dokumente. Die Fristbitte im Entwurf, der
 Sitzungstermin und der tatsächliche Beschluss erscheinen getrennt.
+Der native Rücklesetest bestätigt die neuere Fassung auch bei Wechsel zwischen
+amtlichen URL-Varianten derselben Verzeichnisseite. Wenn die vollständige
+Belegmenge den Lesegrenzwert überschreitet, bleibt die Ausgabe dieses Vorgangs
+gesperrt. Andere Vorgänge behalten ihre Belege.
 [Amtliches Beschlussverzeichnis](https://www.landtag.brandenburg.de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257?skip=12)
 
 Die Artikel- und PDF-Texte werden über diese Faktenwege nicht übernommen.

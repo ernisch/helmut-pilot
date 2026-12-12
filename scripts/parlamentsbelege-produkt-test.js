@@ -15,7 +15,7 @@ const FRIST_DRUCKSACHE_URL = "https://www.parlamentsdokumentation.brandenburg.de
 const BESCHLUSS_URL = "https://www.landtag.brandenburg.de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257?skip=12";
 const BESCHLUSS_ZWEITE_DRUCKSACHE_URL = "https://www.parlamentsdokumentation.brandenburg.de/starweb/LBB/ELVIS/parladoku/w8/drs/ab_2900/2983.pdf";
 
-function beschlussFixtureHtml({ mitBeschluss = true, drucksacheUrl = FRIST_DRUCKSACHE_URL } = {}) {
+function beschlussFixtureHtml({ mitBeschluss = true, drucksacheUrl = FRIST_DRUCKSACHE_URL, seite = 2 } = {}) {
   const canonical = BESCHLUSS_URL.split("?")[0];
   return `<!doctype html><html lang="de"><head><link rel="canonical" href="${canonical}"></head>
     <body><main class="col-lg"><h1>Beschlossene Gesetze der 8. Wahlperiode</h1>
@@ -26,15 +26,17 @@ function beschlussFixtureHtml({ mitBeschluss = true, drucksacheUrl = FRIST_DRUCK
       <a class="download parldoc" href="${BESCHLUSS_ZWEITE_DRUCKSACHE_URL}">8/2983</a></td></tr>
     </tbody></table></div>
     <nav class="pagination-wrapper" aria-label="In den Ergebnissen blättern"><ul class="pagination">
-    <li class="page-item active" aria-current="page"><a class="page-link" href="#">2</a></li>
+    <li class="page-item active" aria-current="page"><a class="page-link" href="#">${seite}</a></li>
     </ul></nav>
     </main></body></html>`;
 }
 
-function brandenburgBeschlussAusFixture({ abgerufenAm = "2026-06-22T10:00:00.000Z", mitBeschluss = true } = {}) {
+function brandenburgBeschlussAusFixture({ abgerufenAm = "2026-06-22T10:00:00.000Z",
+  mitBeschluss = true, url = BESCHLUSS_URL } = {}) {
   const { beschlussRohdokument } = require("../lib/helmut/brandenburg-landtag-beschlussstand");
+  const seite = Number(new URL(url).searchParams.get("skip") || 0) / 12 + 1;
   return D.toRawDocumentRow(beschlussRohdokument({
-    url: BESCHLUSS_URL, html: beschlussFixtureHtml({ mitBeschluss }), abgerufenAm
+    url, html: beschlussFixtureHtml({ mitBeschluss, seite }), abgerufenAm
   }));
 }
 

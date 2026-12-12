@@ -26,6 +26,11 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
   const kalender = kalenderAusFixture(new Date());
   const frist = fixtures.brandenburgVorgangsfristAusFixture();
   const beschluss = fixtures.brandenburgBeschlussAusFixture();
+  const verzeichnis = beschluss.url.split("?")[0];
+  const erstseite = fixtures.brandenburgBeschlussAusFixture({ url: verzeichnis });
+  const ruecknahme = fixtures.brandenburgBeschlussAusFixture({
+    url: verzeichnis.replace("www.", "") + "?skip=0", abgerufenAm: "2026-06-23T10:00:00.000Z", mitBeschluss: false
+  });
   const drs = { id: "original-bb-frist-drs", url: fixtures.FRIST_DRUCKSACHE_URL,
     source_id: "bb-plenum", source_type: "parliament", raw: {} };
   const mandate = "op03-bestand-a";
@@ -72,7 +77,29 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
           && f.tag === "2026-06-05" && f.uhrzeit === null && f.fassung === "entwurf")));
         assert(context.belege.some(b => b.beschluesse?.some(f => f.art === "gesetz-beschlossen"
           && f.tag === "2026-06-17" && f.drucksachen.some(d => d.nummer === "8/2624"))));
+        psql(`insert into public.raw_documents
+          select * from jsonb_populate_recordset(null::public.raw_documents,
+            ${literal(JSON.stringify([erstseite, ruecknahme]))}::jsonb);
+          insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id)
+            values ('bb-erstseite', 'op03-bestand-a', 'ko-land-bb-erstseite', 'land-bb-erstseite');
+          insert into public.ko_document_links values
+            ('ko-land-bb-erstseite', ${literal(erstseite.id)}), ('ko-land-bb-erstseite', ${literal(drs.id)});`);
+        const zeilen = await storage.getLandesOriginalverweise(mandate, [id, "land-bb-erstseite"]);
+        assert(!zeilen[id].some(row => row.id === ruecknahme.id), "Eine andere Verzeichnisseite bleibt getrennt");
+        assert(zeilen["land-bb-erstseite"].some(row => row.id === ruecknahme.id),
+          "Die neuere Fassung unter der gleichwertigen URL muss vorliegen");
+        const erstseiteSichtbar = { lageBriefing: { vorgaenge: [{ vorgangId: "land-bb-erstseite",
+          sources: [erstseite, drs].map(d => ({ id: d.id, url: d.url })) }] } };
+        const nachRuecknahme = (await ergaenzeAusgabe(erstseiteSichtbar, profile)).lageBriefing.parlamentsKontext;
+        assert(!nachRuecknahme?.belege.some(b => b.beschluesse?.length));
 
+        psql(`insert into public.raw_documents (id, url, source_id, source_type, raw)
+            select 'bb-zusatz-' || n, ${literal(drs.url)}, 'bb-plenum', 'parliament', '{}'::jsonb
+            from generate_series(1, 39) n;
+          insert into public.ko_document_links select 'ko-land-bb-erstseite', 'bb-zusatz-' || n
+            from generate_series(1, 39) n;`);
+        const ueberlauf = await storage.getLandesOriginalverweise(mandate, [id, "land-bb-erstseite"]);
+        assert.deepEqual(Object.keys(ueberlauf), [id], "Überlauf darf keine abgeschnittenen Belege ausgeben");
       }
     });
   }
