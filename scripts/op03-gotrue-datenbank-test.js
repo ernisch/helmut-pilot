@@ -66,9 +66,20 @@ function verifyRecoveryArchive({ db, pgUser, psql }) {
   const directory = mkdtempSync("/private/tmp/helmut-op03-restore.");
   const archive = join(directory, "op03.archive");
   const key = join(directory, "op03.key");
-  const run = (action, ...args) => JSON.parse(execFileSync(process.execPath, [script, action, ...args], {
-    cwd: process.cwd(), encoding: "utf8", timeout: 120000, stdio: ["ignore", "pipe", "pipe"]
-  }));
+  const run = (action, ...args) => {
+    try {
+      return JSON.parse(execFileSync(process.execPath, [
+        join(process.cwd(), "scripts/lokal.js"), "--", process.execPath, script, action, ...args
+      ], {
+        cwd: process.cwd(), env: { PATH: process.env.PATH, LANG: "C" },
+        encoding: "utf8", timeout: 120000, stdio: ["ignore", "pipe", "pipe"]
+      }));
+    } catch (error) {
+      const diagnostic = String(error.stderr || "").split("\n").find(line => line.startsWith("OP 01:"));
+      if (diagnostic) console.error(diagnostic);
+      throw new Error("Lokale OP-01-Prüfung fehlgeschlagen: " + action);
+    }
+  };
   try {
     const expected = psql("select count(*) from pg_namespace where nspname in ('auth','helmut_authz','public')");
     assert.equal(expected, "3");

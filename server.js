@@ -6956,9 +6956,7 @@ async function handleAuthSession(response, authUser, token, op03Cookie) {
   const [extraHeaders, { allowed, profiles }] = await Promise.all([
     (async () => {
       try {
-        if (op03Runtime.currentSession()) {
-          return op03Cookie ? { "Set-Cookie": auth.sessionCookieHeader(op03Cookie, OP03_COOKIE_TTL) } : {};
-        }
+        if (op03Cookie) return { "Set-Cookie": auth.sessionCookieHeader(op03Cookie, OP03_COOKIE_TTL) };
         const ttlSeconds = token ? await accounts.extendSession(token) : null;
         return ttlSeconds ? { "Set-Cookie": auth.sessionCookieHeader(token, ttlSeconds) } : {};
       } catch (error) {
