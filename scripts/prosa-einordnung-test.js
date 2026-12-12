@@ -136,16 +136,18 @@ const setup = (bereich = "briefing", klasse = 0) => {
     const L = require("../lib/helmut/lage-textqualitaet");
     const profile = { id: "anderes-mandat", ausschuesse: [" Gesundheit ", "Testausschuss7"],
       stellvertretende_ausschuesse: ["Finanzen"], fachpolitische_schwerpunkte: ["Pflege"],
-      reportingTopics: ["Rente"], wahlkreis: "Bonn", bundesland: "Nordrhein-Westfalen",
+      reportingTopics: ["Rente", "Interne Klausur"], wahlkreis: "Bonn", bundesland: "Nordrhein-Westfalen",
       regierungsrolle: "Opposition", partei: "Beispielpartei", fraktion: "Beispielfraktion" };
     const before = structuredClone(profile);
     A.deepEqual(L.mandatsbezugAuswahl(profile), [
       { feld: "ausschuss", wert: "Gesundheit" }, { feld: "ausschuss", wert: "Finanzen" },
-      { feld: "schwerpunkt", wert: "Pflege" }, { feld: "schwerpunkt", wert: "Rente" },
+      { feld: "schwerpunkt", wert: "Pflege" }, { feld: "schwerpunkt", wert: "Rente" }, { feld: "schwerpunkt", wert: "Interne Klausur" },
       { feld: "wahlkreis", wert: "Bonn" }, { feld: "bundesland", wert: "Nordrhein-Westfalen" },
       { feld: "regierungsrolle", wert: "Opposition" }, { feld: "partei", wert: "Beispielpartei" },
       { feld: "partei", wert: "Beispielfraktion" }
     ]);
+    A(!JSON.stringify(L.externeMandatsbezugAuswahl(profile)).includes("Interne Klausur"));
+    A(!JSON.stringify(L.externerMandatskontext(profile)).includes("Interne Klausur"));
     A.deepEqual(profile, before);
     A.equal(L.mandatsbezugGueltig({ feld: "Ausschuss", wert: "Finanzen" }, profile), false);
     A.equal(L.mandatsbezugGueltig({ feld: "ausschuss", wert: " finanzen " }, profile), true);

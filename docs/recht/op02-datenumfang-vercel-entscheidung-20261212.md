@@ -145,3 +145,34 @@ Inbetriebnahmeentscheidung möglich.
 [Lokal geprüfter Direktpfad und Betreiberfreigabe](../betrieb/hetzner-app-direkt-20261212.md) ·
 [Datenschutz- und Anbieterakte](verkaufsabnahme-datenschutz-20261212.md) ·
 [Hetzner-Nachweis](../betrieb/hetzner-live-20261123.md)
+
+## Technische Datenminimierung im Anwendungsstand
+
+- Generische KI-Aufrufe erhalten fachliche Mandatsmerkmale und die für die
+  jeweilige Ausgabe ausgewählten Inhalte. Der Name für die Begrüßung bleibt
+  in der App. Nicht nachgewiesene eigene Positionen, sensible Profilthemen,
+  Zielgruppen, private Ortsinteressen und gelernte Nutzungsschwerpunkte
+  werden diesen Aufrufen nicht als Profilkontext mitgegeben. Beim Büro
+  erhalten Format, gewählte Stiloption, Zuständigkeit und geprüfte
+  Originalbelege ihre Funktion. Die Lage behält ihren lokalen Auswahl-,
+  Beleg- und Cachekontext. Dieselben fachlichen Auswahllisten begrenzen
+  Modellprompt und Antwortschema. Ausschlussformulierungen werden erst
+  nach der Entwurfserstellung im lokalen Anwendungspfad geprüft.
+- Dynamische Google-News-Suchen verwenden feste öffentliche Sach-, Amts- und
+  Regionsbegriffe. Freie Profilwerte wie Standort und interne Themen gelangen
+  dadurch nicht als Suchtext an den Dienst. Die Transportprüfung erfasst
+  auch gespeicherte Aufträge mit veralteten Suchwegen. Die Namenssuche
+  verwendet die exakte Zuordnung aus dem aktiven persönlichen Paket und
+  seinem geschützten Katalogweg. Änderungen des Anzeigenamens im Profil
+  ändern die Suchanfrage nicht. Die vorhandene Pilotbindung wurde lesend
+  gegen den amtlich belegten Namen kontrolliert. Für weitere Echtmandate
+  ist ein eigener, gegen das amtliche Profil bestätigter Katalogweg Teil
+  der Aufnahme. Bis dahin stehen die Sach- und Originalquellen bereit.
+  [Pilotbeleg](../betrieb/cem-einprofilbetrieb-20261105.md)
+- Systemfehler im Auth-Speicher erhalten eine technische Klasse und den
+  erforderlichen internen Kontobezug für Auskunft und Löschung. Die
+  Admin-Leseansicht gibt auch bei älteren Einträgen weder die rohe Meldung
+  noch den Requestpfad aus. Fehler im Google-Abruf enthalten keine Such-URLs.
+  Ältere Speicherkopien und anbieterbetriebene Zugriffsprotokolle unterliegen
+  weiterhin ihrer eigenen Aufbewahrung und Abnahme. WT4 führt die
+  Protokollierung seiner Serverpfade gesondert.

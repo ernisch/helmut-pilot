@@ -9724,10 +9724,10 @@ function renderProfileTopicsEditor(d) {
 function renderProfileStyleEditor(d) {
   const styles = uniqueViewList(["Sachlich", "Lösungsorientiert", "Vermittelnd", d.communicationStyle]);
   const tone = styles.map(style => `<label class="profile-editor-check profile-editor-tone"><span>${escapeHtml(style)}</span><input type="radio" name="communicationStyle" value="${escapeAttribute(style)}" ${style === d.communicationStyle ? "checked" : ""}></label>`).join("");
-  const other = profileEditorArea("mainQuestion", "Leitfrage", d.mainQuestion, "Welche Frage soll Helmut bei neuen Texten berücksichtigen?")
+  const other = profileEditorArea("mainQuestion", "Leitfrage", d.mainQuestion, "Eigene Notiz für die redaktionelle Prüfung.")
     + profileEditorArea("riskTopics", "Sensible Themen", d.riskTopics)
     + profileEditorArea("opportunityTopics", "Chancen", d.opportunityTopics);
-  return '<p class="profile-editor-subtitle">Für neue Bürotexte.</p>' + profileEditorGroup("Ton", tone)
+  return '<p class="profile-editor-subtitle">Der gewählte Ton gilt für neue Bürotexte. Persönliche Angaben bleiben als Notizen im Profil.</p>' + profileEditorGroup("Ton", tone)
     + profileEditorGroup("Optional",
       profileEditorDisclosure("Eigene Positionen", profileEditorArea("publicPositions", "Eigene Positionen", d.publicPositions), d.publicPositions.length ? "Hinterlegt" : "")
       + profileEditorDisclosure("Zielgruppen", profileEditorArea("keyAudiences", "Zielgruppen", d.keyAudiences), d.keyAudiences.length ? "Hinterlegt" : "")

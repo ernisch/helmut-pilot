@@ -87,8 +87,31 @@ function specs(){return P.erzeuge().profile.map(p=>({id:p.mandatsId,name:p.volln
   party:p.partei,faction:p.fraktion,parliamentType:p.parlament==="bundestag"?"Bundestag":"Landtag",
   state:p.bundesland,constituency:p.wahlkreis,committees:[],focusTopics:p.themen,
   synthetischErlaubt:true,email:p.mandatsId+"@example.invalid"}));}
-function selectedSpecs(count){assert([2,3,100].includes(count));const all=specs();
-  return count===100?[...all.slice(0,66),...all.slice(330,354),...all.slice(450,460)]:count===3?[all[0],all[330],all[450]]:all.slice(0,count);}
+function selectedSpecs(count) {
+  assert([2,3,100].includes(count));
+  const all=specs(), selected=count===100
+    ? [...all.slice(0,66),...all.slice(330,354),...all.slice(450,460)]
+    : count===3 ? [all[0],all[330],all[450]] : all.slice(0,count);
+  // Synthetische Personen bleiben fiktiv. Zulässige öffentliche Ortswerte
+  // erlauben eine eindeutige Bindung des Modellkontexts ohne Personenkennung.
+  const R=require("../../lib/helmut/quellenarchitektur/seeds/regionale-originale");
+  const gebiete={
+    Berlin: R.BERLIN_BEZIRKE.flatMap(([bezirk,zahl])=>Array.from({length:zahl},(_,i)=>bezirk+" "+(i+1))),
+    Brandenburg:Object.values(R.BRANDENBURG_WAHLKREISNAMEN)
+  };
+  const bereits=new Map();
+  return selected.map(profil=>{
+    const gruppe=JSON.stringify([profil.parliamentType,profil.state,profil.focusTopics]);
+    const index=bereits.get(gruppe)||0;
+    bereits.set(gruppe,index+1);
+    const [,von,bis]=R.BUND_LAENDER[profil.state.toLowerCase()];
+    const liste=profil.parliamentType==="Bundestag"
+      ? Object.entries(R.BUND_WAHLKREISNAMEN).filter(([nummer])=>Number(nummer)>=von&&Number(nummer)<=bis).map(([,name])=>name)
+      : gebiete[profil.state];
+    assert(liste[index],"diagnostic-synthetic-profile-selector-required");
+    return {...profil,constituency:liste[index]};
+  });
+}
 function requestPhase(schema){return schema?.properties?.paragraphs?"entwurf":schema?.properties?.pruefungen?"pruefung":"understanding";}
 function requestContext(request,schema){
   const prefix=requestPhase(schema)==="entwurf"?"Fachlicher Mandatskontext: ":"MANDAT: ";

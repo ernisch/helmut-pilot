@@ -10,7 +10,7 @@ const { erzeugeSpeicherWarteschlange } = require("./fixtures/jobqueue-speicher-t
 const jetzt = Date.parse("2026-11-19T03:30:00Z");
 const env = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on",
   HELMUT_JOB_DISPATCH_MODE: "off", DIP_API_KEY: "fixture" };
-const profile = { id: "fixture-bund", name: "Testmandat Bund", party: "Fraktionslos",
+const profile = { id: "fixture-bund", name: "Testmandat Bund", fullName: "Testmandat Bund", party: "Fraktionslos",
   parliamentType: "Bundestag", focusTopics: ["Wirtschaft"], committees: ["Wirtschaft und Energie"] };
 const id = "00000000-0000-4000-8000-000000000001", quelle = B.QUELLEN[1];
 const due = "2026-11-19T03:00:00Z";
@@ -299,6 +299,13 @@ async function main() {
     const S = require("../lib/helmut/scheduler");
     const D = require("../lib/helmut/source-demand");
     const eigen = { ...profile, fullName: "Mara Beispiel" };
+    const catalog = {
+      packages: [{ id: "pkg-fixture", key: "profil-" + eigen.id, status: "active" }],
+      packagePaths: [{ package_id: "pkg-fixture", retrieval_path_id: "rp-" + eigen.id + "-news" }],
+      retrievalPaths: [{ id: "rp-" + eigen.id + "-news", legacy_source_id: eigen.id + "-news",
+        publisher_id: "aggregator-google-news", status: "needs_review", activation_mode: "auto",
+        method: "googlenews_search", url: "https://news.google.com/rss/search?q=%22Mara%20Beispiel%22" }]
+    };
     const plan = await D.kompiliereQuellenbedarf({ profile: [eigen], env, jetztMs: jetzt,
       quellenFuerProfil: async p => [S.personNewsSource(p)] });
     const geplant = plan.auftraege.find(j => j.payload.art === "person-aktuell");
@@ -314,7 +321,10 @@ async function main() {
       + `<pubDate>Thu, 12 Nov 2026 10:00:00 GMT</pubDate><link>${fremd}</link></item></channel></rss>`;
     const abrufe = [], gespeichert = [];
     const deps = { env, now: () => jetzt, klassen: {}, handler: P.HANDLER, googleOriginale: new Map(),
-      leseQuellenprofil: async mandatsId => { A.equal(mandatsId, eigen.id); return eigen; },
+      leseQuellenprofil: async mandatsId => {
+        A.equal(mandatsId, eigen.id); return { ...eigen, fullName: "Privater Vermerk" };
+      },
+      lesePersonenkatalog: async () => catalog,
       hardeningConfig: () => ({ enabled: false }), quellenbelegSpeicher: () => ({
         sichern: async (auftrag, beleg) => { A.equal(beleg.art,
           auftrag.payload.art === "person-archiv" ? "keine-funde" : "rohfassungen"); } }),
@@ -335,6 +345,9 @@ async function main() {
       const abgewiesen = await P.fuehreAuftragAus({ auftrag: job, deps: { ...deps, leseQuellenprofil: async () => profil } });
       A.equal(abgewiesen.grund, "quellenmandat-nicht-mehr-aktiv");
     }
+    const ohneKatalog = await P.fuehreAuftragAus({ auftrag: job,
+      deps: { ...deps, lesePersonenkatalog: async () => ({ ...catalog, packagePaths: [] }) } });
+    A.equal(ohneKatalog.grund, "personensuche-nicht-mehr-bestaetigt");
     const archiv = { ...job, payload: { ...job.payload, art: "person-archiv" } };
     A.equal((await P.fuehreAuftragAus({ auftrag: archiv, deps })).grund, "personensuche-nicht-mehr-bestaetigt");
     const altQuelle = { ...archivPlan.payload.quelle, url: archivPlan.payload.quelle.url.replace(/%20when%3A7d$/, "") };
@@ -604,10 +617,11 @@ async function main() {
     const person = require("../lib/helmut/scheduler").personNewsSource(profil);
     const legacyUrl = person.rssUrl.replace("%20when%3A7d", "");
     const catalog = { retrievalPaths: [
-      { id: "rp-person", legacy_source_id: person.id, method: "googlenews_search", url: legacyUrl,
-        represents_type: "person", activation_mode: "always_on", status: "healthy" },
+      { id: "rp-" + person.id, legacy_source_id: person.id, method: "googlenews_search", url: legacyUrl,
+        publisher_id: "aggregator-google-news", represents_type: "person", activation_mode: "always_on", status: "healthy" },
       { id: "rp-fehlt", method: "rss", url: "https://amt.example/feed", activation_mode: "always_on", status: "healthy" }
-    ], packages: [], packagePaths: [] };
+    ], packages: [{ id: "pkg-fixture", key: "profil-" + profil.id, status: "active" }],
+    packagePaths: [{ package_id: "pkg-fixture", retrieval_path_id: "rp-" + person.id }] };
     const auftraege = person.rssUrls.map((url, index) => ({
       jobType: "source_fetch", idempotencyKey: "personenfeed-" + index, tenantId: profil.id,
       payload: { art: index === 0 ? "person-aktuell" : "person-archiv", quelle: { ...person, rssUrl: url, rssUrls: [url] } }
@@ -617,14 +631,14 @@ async function main() {
       jobs: [], belege: new Map(), analyseJobs: [], ausgaben: new Map()
     }).luecken;
     const luecken = bericht(auftraege);
-    A(!luecken.some(l => l.wegId === "rp-person" || l.grund === "personensuche_nicht_geplant"));
+    A(!luecken.some(l => l.wegId === "rp-" + person.id || l.grund === "personensuche_nicht_geplant"));
     A(luecken.some(l => l.wegId === "rp-fehlt" && l.grund === "abrufweg_nicht_eingeplant"));
     A(bericht(auftraege.map(j => ({ ...j, tenantId: "fremd" })))
       .some(l => l.wegId === "person-aktuell" && l.grund === "personensuche_nicht_geplant"));
-    A(bericht(auftraege, [{ ...profil, fullName: "" }])
-      .some(l => l.wegId === "rp-person" && l.grund === "abrufdefinition_abweichend"));
-    A(bericht(auftraege, [profil, { ...profil, id: "weiteres-mandat" }])
-      .some(l => l.wegId === "rp-person" && l.grund === "abrufdefinition_abweichend"));
+    A(!bericht(auftraege, [{ ...profil, fullName: "Interner Vermerk" }])
+      .some(l => l.grund === "personensuche_nicht_geplant"));
+    A(!bericht(auftraege, [profil, { ...profil, id: "weiteres-mandat" }])
+      .some(l => l.grund === "personensuche_nicht_geplant"));
   });
   await test("Leser spart Analyseabfragen für Teilabrufe; fehlende Abschlüsse bleiben sichtbar", async () => {
     const rohId = "rd-" + "a".repeat(64), stand = "b".repeat(64);
