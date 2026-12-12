@@ -480,12 +480,24 @@ async function main(){
     })).lageBriefing.parlamentsKontext;
     const beschluesse = kontext => kontext?.belege.flatMap(b => b.beschluesse || []) || [];
     const kontext = await lesen({ [kern.vorgangId]:[eintrag, drs, zweiterLink] });
+    const verkuendungsOriginal = "https://bravors.brandenburg.de/fm/76/GVBl_I_19_2026.pdf";
     A.deepEqual(beschluesse(kontext), [{
       art:"gesetz-beschlossen", tag:"2026-06-17", drucksachen:[{ nummer:"8/2624", url:FRIST_DRUCKSACHE_URL }], originalUrl:BESCHLUSS_URL,
-      verkuendung:{ laufendeNummer:"30", verkuendungsdatum:"2026-06-22", gvbl:{ teil:"I", jahr:"2026", nummer:"19" } }
+      verkuendung:{ laufendeNummer:"30", verkuendungsdatum:"2026-06-22", gvbl:{ teil:"I", jahr:"2026", nummer:"19" },
+        originalUrl:verkuendungsOriginal }
     }]);
     A(!JSON.stringify(kontext).includes("Synthetisches Testgesetz"));
-    landesBrowserHtml += client().renderParlamentsKontext(kontext);
+    const html = client().renderParlamentsKontext(kontext);
+    A(html.includes('href="' + verkuendungsOriginal + '"'));
+    landesBrowserHtml += html;
+    const widerspruch = structuredClone(kontext);
+    beschluesse(widerspruch)[0].verkuendung.originalUrl = verkuendungsOriginal.replace("_19_", "_20_");
+    A(!client().renderParlamentsKontext(widerspruch).includes("https://bravors.brandenburg.de"));
+    beschluesse(widerspruch)[0].verkuendung.gvbl.nummer = "20";
+    A(!client().renderParlamentsKontext(widerspruch).includes("https://bravors.brandenburg.de"));
+    beschluesse(widerspruch)[0].verkuendung = { ...beschluesse(kontext)[0].verkuendung, verkuendungsdatum:"2026-06-23" };
+    A(!client().renderParlamentsKontext(widerspruch).includes("https://bravors.brandenburg.de"));
+    A.equal(quelle.verkuendungsOriginalUrl({ ...beschluesse(kontext)[0].verkuendung, verkuendungsdatum:"2026-06-23" }), null);
     A.deepEqual(beschluesse(await lesen({ [kern.vorgangId]:[eintrag, zweiterLink], "fremder-vorgang":[drs] })), []);
     A.deepEqual(beschluesse(await lesen({ [kern.vorgangId]:[eintrag, drs, naechster] })), []);
 
@@ -994,6 +1006,7 @@ async function main(){
         A(state.originalLinks.includes(BESCHLUSS_URL));
         A(state.text.includes("Gesetz beschlossen am 17.06.2026 · Drs. 8/2624"));
         A(state.text.includes("Verkündet am 22.06.2026 · GVBl. I/2026/Nr. 19"));
+        A(state.originalLinks.includes("https://bravors.brandenburg.de/fm/76/GVBl_I_19_2026.pdf"));
         A(state.text.includes("Einbringende Fraktionen: CDU/CSU, SPD"));
         A(state.text.includes("Originaldaten kostenlos bei DIP"));
         A(state.text.includes("Beratungsstand laut DIP: Überwiesen"));

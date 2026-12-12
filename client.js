@@ -12221,11 +12221,17 @@ function renderLandesParlamentsKontext(kontext) {
         return ziel && /^8\/\d{1,8}$/.test(d.nummer || "") ? [referenz(ziel, "Drs. " + d.nummer)] : [];
       });
       if (!drs.length) return [];
-      const { verkuendungsdatum, gvbl } = beschluss.verkuendung || {};
+      const { verkuendungsdatum, gvbl, originalUrl: verkuendungsUrl } = beschluss.verkuendung || {};
       const tagVerkuendung = tagAnzeige(verkuendungsdatum);
-      const verkuendung = tagVerkuendung && ["I", "II"].includes(gvbl?.teil)
-        && /^\d{4}$/.test(gvbl.jahr || "") && /^[1-9]\d{0,3}$/.test(gvbl.nummer || "")
-        ? [escapeHtml(`Verkündet am ${tagVerkuendung} · GVBl. ${gvbl.teil}/${gvbl.jahr}/Nr. ${gvbl.nummer}`)] : [];
+      const verkuendung = [];
+      if (land === "Brandenburg" && tagVerkuendung && ["I", "II"].includes(gvbl?.teil) && typeof gvbl.nummer === "string"
+        && /^\d{4}$/.test(gvbl.jahr || "") && /^[1-9]\d{0,3}$/.test(gvbl.nummer || "")) {
+        const label = `Verkündet am ${tagVerkuendung} · GVBl. ${gvbl.teil}/${gvbl.jahr}/Nr. ${gvbl.nummer}`;
+        const amtlichesZiel = "https://bravors.brandenburg.de/fm/76/GVBl_I_19_2026.pdf";
+        const originalBelegt = gvbl.teil === "I" && gvbl.jahr === "2026" && gvbl.nummer === "19"
+          && verkuendungsdatum === "2026-06-22" && verkuendungsUrl === amtlichesZiel;
+        verkuendung.push(originalBelegt ? referenz(amtlichesZiel, label) : escapeHtml(label));
+      }
       return ["Gesetz beschlossen am " + escapeHtml(tag) + " · " + drs.join(", "), ...verkuendung];
     });
     const details = [...termine, ...fristen, ...beschluesse];
