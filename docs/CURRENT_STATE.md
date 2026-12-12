@@ -1,5 +1,6 @@
 # CURRENT STATE — Helmut
-**12.12. Pflichtquellen [#1633](https://github.com/ernisch/helmut-pilot/pull/1633).** Lokal 109/109. `34fb6e27` bei Vercel und Hetzner bestätigt. Lauf 00:45 Berlin ohne Workerfehler, Quellen `partial`. 99 % bis 07:30 Berlin offen. [Abnahme und Betrieb](betrieb/pflichtquellen-wiederanlauf-20261211.md) · [Vorstufe #1631](betrieb/verkaufsstabilisierung-20261211.md)
+**12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Betriebsbeleg](betrieb/produktionsauftraege-0215-20261212.md)
+**12.12. Pflichtquellen.** Lokal 109/109. `34fb6e27` bei Vercel und Hetzner, 00:45 Berlin Quellen `partial`. 99 % bis 07:30 offen. [Abnahme #1633 und Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)
 **11.12. Paketnachzug (#1628).** Auf `94343e5a` [Vercel READY](https://vercel.com/nohut/helmut-pilot/5CafUPaimqL4inhn7NTP284G6kne). Regulärer Nachzug 19:46 Berlin, 77 geliefert, 74 bestätigt, Pflicht 38/41. Quittierte Teilfassung ohne belegten Tagesanlass. [Fachbeleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
@@ -17,7 +18,6 @@
 **05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage am laufenden Berliner Tag, modellfrei. CAS-Nachzug `cacheOnly`. [Schutzgrenzen und Rückweg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
 **04.12. Pilotabnahme, 21 Quellenluecken.** 101 Aufrufe, 0,857195 USD, `vollstaendig:false`; Kundenausgabe 58 Karten, 0 ohne Quelle (45/57/58 drei Lesepfade). Verkaufsfreigabe mit Teilversorgung, Vollversorgung nicht belegt. [Beleg](betrieb/pilotabnahme-20261204.md) · [Fix](betrieb/quellenkorrektur-ausschuss-dubletten-20261204.md)
-
 **03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle laufen: 20 PDF-Belege, 12 Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105; Cron-Lease 120→300 s. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
 
 **03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
