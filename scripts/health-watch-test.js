@@ -162,6 +162,19 @@ test("Ausfall, veralteter App-Stand und private Antwortinhalte ergeben nur feste
     { ok: false, befunde: ["monitor-herkunft-ungueltig"] });
 });
 
+test("Grüne Fremdantwort und fehlende Monitorantwort sind keine Betriebsfreigabe", async () => {
+  for (const [monitorAntwort, befund] of [
+    [() => json({ dryRun: true, ok: true, state: "Gesund" }), "monitor-antwort-unbestimmt"],
+    [() => { throw Error("interner Verbindungsfehler"); }, "monitor-nicht-erreichbar"]
+  ]) {
+    const r = await run({ cronSecret: "lokaler-testschluessel", fetch: async target => {
+      if (target.endsWith("/api/cron/betriebsmonitor")) return monitorAntwort();
+      return target.endsWith("/") ? app() : bereit();
+    } });
+    assert.deepEqual(r, { ok: false, befunde: [befund] });
+  }
+});
+
 test("Echter HTTP-Handler schützt Monitor vor fehlendem Bearer, POST und Query-Fallback", async () => {
   const konto = require("../lib/helmut/accounts");
   const monitor = require("../lib/helmut/betriebsmonitor");
