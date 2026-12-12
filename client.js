@@ -12126,7 +12126,27 @@ function withSourceNotice(markup, source, articleHref) {
 function renderDipBeratungsstand(source, articleHref) {
   return renderDipBeratungsstandKern(source,articleHref)
     + renderDipFraktionsaktivitaet(source?.dipFraktionsaktivitaet, articleHref)
+    + renderDipAbstimmungen(source?.dipAbstimmungen, articleHref)
     + (source?.parlamentsDokumentUrl === articleHref ? renderParlamentsOriginale(source.parlamentsBelege) : "");
+}
+
+function renderDipAbstimmungen(belege, articleHref) {
+  const drs = /^https:\/\/dserver\.bundestag\.de\/btd\/21\/(\d{3})\/21(\d{5,7})\.pdf$/.exec(articleHref);
+  if (!drs || !drs[2].startsWith(drs[1]) || !Array.isArray(belege) || belege.length > 3) return "";
+  const nummer = "21/" + Number(drs[2]);
+  return belege.flatMap(b => {
+    const pdf = /^https:\/\/www\.bundestag\.de\/resource\/blob\/[1-9]\d{0,14}\/(\d{8})_([1-9]\d{0,2})\.pdf$/.exec(b?.originalUrl);
+    if (!pdf || b.dokumentUrl !== articleHref || b.dokumentnummer !== nummer
+        || !/^\d{4}-\d{2}-\d{2}$/.test(b.datum) || b.datum.replaceAll("-", "") !== pdf[1]
+        || b.abstimmungsnummer !== Number(pdf[2]) || !Number.isInteger(b.sitzung) || b.sitzung < 1
+        || (b.buchstabe !== null && !/^[a-z]$/.test(b.buchstabe || ""))) return [];
+    const { ja, nein, enthaltungen, abgegeben, nichtAbgegeben, ungueltig } = b.stimmen || {};
+    if (![ja, nein, enthaltungen, abgegeben, nichtAbgegeben, ungueltig].every(n => Number.isInteger(n) && n >= 0)
+        || !abgegeben || ja + nein + enthaltungen + ungueltig !== abgegeben || abgegeben + nichtAbgegeben > 1000) return [];
+    const datum = b.datum.split("-").reverse().join(".");
+    const bezug = "BT-Drs. " + nummer + (b.buchstabe ? " Buchstabe " + b.buchstabe : "");
+    return [`<p class="source-notice" data-dip-abstimmung>${escapeHtml(bezug)} · ${datum}. ${ja} Ja, ${nein} Nein, ${enthaltungen} Enthaltungen${ungueltig ? ", " + ungueltig + " ungültig" : ""}. <a href="${escapeAttribute(b.originalUrl)}" target="_blank" rel="noopener noreferrer">Endgültiges Ergebnis · Deutscher Bundestag</a></p>`];
+  }).join("");
 }
 
 function renderDipFraktionsaktivitaet(beleg, articleHref) {
@@ -12175,6 +12195,22 @@ function renderLandesParlamentsKontext(kontext) {
   const referenz = (href, label) => `<a href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
   const status = { "im-plenum-behandelt": "Im Plenum behandelt", "im-ausschuss-behandelt": "Im Ausschuss behandelt" };
   const belege = kontext.belege.map(beleg => {
+    if (beleg?.art === "kommunales-amtsblatt" && land === "Brandenburg") {
+      const link = /^https:\/\/www\.stadt-brandenburg\.de\/fileadmin\/pdf\/10\/Buero_SVV\/Amtsblatt\/(20\d{2})\/Amtsblatt_(\d{1,3})_(\d{2})\.pdf$/.exec(beleg.originalUrl);
+      const publikation = tagAnzeige(beleg.publikationstag);
+      if (!link || link[1] !== beleg.ausgabejahr || link[1].slice(2) !== link[3] || !publikation
+          || !beleg.publikationstag.startsWith(link[1]) || !/^[1-9]\d{0,2}$/.test(beleg.ausgabenummer)
+          || Number(link[2]) !== Number(beleg.ausgabenummer) || !Array.isArray(beleg.kommunaleBeschluesse)
+          || beleg.kommunaleBeschluesse.length > 12) return "";
+      const beschluesse = beleg.kommunaleBeschluesse.flatMap(b => {
+        const tag = tagAnzeige(b?.sitzungstag);
+        return tag && b.sitzungstag <= beleg.publikationstag && /^[1-9]\d{0,5}\/20\d{2}$/.test(b?.nummer || "")
+          ? [`<li>Öffentliche Sitzung am ${tag} · Beschluss ${b.nummer}</li>`] : [];
+      });
+      if (!beschluesse.length) return "";
+      return `<li data-parlamentsbeleg data-kommunales-amtsblatt>${referenz(beleg.originalUrl,
+        "Amtsblatt Brandenburg an der Havel · " + beleg.ausgabenummer + "/" + beleg.ausgabejahr)} · Veröffentlichung ${publikation}<ul>${beschluesse.join("")}</ul></li>`;
+    }
     const url = original(beleg?.originalUrl);
     if (!url || !Object.hasOwn(arte, beleg.art)) return "";
     const publikation = tagAnzeige(beleg.publikationstag), dokument = tagAnzeige(beleg.dokumentdatum);
@@ -12218,7 +12254,14 @@ function renderLandesParlamentsKontext(kontext) {
       }
       return ["Gesetz beschlossen am " + escapeHtml(tag) + " · " + drs.join(", "), ...verkuendung];
     });
-    const details = [...termine, ...fristen, ...beschluesse];
+    const p = beleg.pardok;
+    const pardokHinweis = land === "Berlin" && beleg.art === "drucksache"
+      && /^https:\/\/pardok\.parlament-berlin\.de\/starweb\/adis\/citat\/VT\/20\/DruckSachen\/d20-\d{1,8}\.pdf$/.test(url)
+      && /^https:\/\/pardok\.parlament-berlin\.de\/api\/v1\/drucksache\/D-\d{1,10}$/.test(p?.datensatzUrl || "")
+      && p.lizenzUrl === "https://www.govdata.de/dl-de/by-2-0"
+      ? ["Parlamentsdokumentation, Abgeordnetenhaus von Berlin · " + referenz(p.datensatzUrl, "PARDOK-Datensatz")
+        + " · " + referenz(p.lizenzUrl, "dl-de/by-2-0") + " · Metadaten ausgewählt."] : [];
+    const details = [...termine, ...fristen, ...beschluesse, ...pardokHinweis];
     const zeilen = details.length ? `<ul>${details.map(zeile => `<li>${zeile}</li>`).join("")}</ul>` : "";
     return `<li data-parlamentsbeleg>${referenz(url, arte[beleg.art])}${angaben.length ? " · " + escapeHtml(angaben.join(" · ")) : ""}${zeilen}</li>`;
   }).join("");

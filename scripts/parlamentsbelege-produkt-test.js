@@ -963,6 +963,36 @@ async function main(){
       A(previous.lageBriefing.parlamentsKontext,"Gespeicherte Eingabe bleibt erhalten");
     });
   }finally{require.cache[seedPath].exports=savedSeed;S.supabaseRequest=oldRequest;S.listSourceArchitectureRows=oldCatalog;}
+  const { havel, bundestag } = require("./fixtures/amtliche-serien");
+  const havelBeleg = { art: "kommunales-amtsblatt", originalUrl: havel.url, publikationstag: havel.tag,
+    ausgabenummer: "31", ausgabejahr: "2026", kommunaleBeschluesse: [{ sitzungstag: "2026-11-25", nummer: "207/2026" }] };
+  const pardokBeleg = { art: "drucksache", dokumentdatum: "2026-12-09",
+    originalUrl: "https://pardok.parlament-berlin.de/starweb/adis/citat/VT/20/DruckSachen/d20-111.pdf",
+    pardok: { datensatzUrl: "https://pardok.parlament-berlin.de/api/v1/drucksache/D-460811",
+      lizenzUrl: "https://www.govdata.de/dl-de/by-2-0" } };
+  const dipDokument = "https://dserver.bundestag.de/btd/21/075/2107570.pdf";
+  const abstimmungsbeleg = { dokumentUrl: dipDokument, dokumentnummer: "21/7570", buchstabe: null,
+    datum: "2026-12-09", originalUrl: bundestag.url, abstimmungsnummer: 1, sitzung: 114,
+    stimmen: { abgegeben: 591, nichtAbgegeben: 39, ja: 356, nein: 225, enthaltungen: 10, ungueltig: 0 } };
+  const renderLand = (land, beleg) => client().renderParlamentsKontext({ version: 1, ebene: "land", land,
+    coverage: "partial", belege: [beleg] });
+  let serienBrowserHtml = "";
+  await test("Reguläre Serienbelege zeigen Originale, kommunalen Bezug und PARDOK-Attribution", async () => {
+    const havelMarkup = renderLand("brandenburg", havelBeleg);
+    const pardokMarkup = renderLand("berlin", pardokBeleg);
+    const bundMarkup = client().renderDipBeratungsstand({ dipAbstimmungen: [abstimmungsbeleg] }, dipDokument);
+    A(havelMarkup.includes("Beschluss 207/2026") && havelMarkup.includes(havel.url));
+    A.equal(renderLand("berlin", havelBeleg), "");
+    A.equal(renderLand("brandenburg", { ...havelBeleg, ausgabenummer: "30" }), "");
+    A(pardokMarkup.includes(pardokBeleg.pardok.datensatzUrl) && pardokMarkup.includes("dl-de/by-2-0"));
+    A(!renderLand("berlin", { ...pardokBeleg, pardok: { ...pardokBeleg.pardok, datensatzUrl: "https://example.invalid/" } })
+      .includes("PARDOK-Datensatz"));
+    A(bundMarkup.includes("356 Ja, 225 Nein, 10 Enthaltungen") && bundMarkup.includes(bundestag.url));
+    A.equal(client().renderDipBeratungsstand({ dipAbstimmungen: [abstimmungsbeleg] }, dipDokument.replace("7570", "7571")), "");
+    A.equal(client().renderDipBeratungsstand({ dipAbstimmungen: [{ ...abstimmungsbeleg,
+      stimmen: { ...abstimmungsbeleg.stimmen, ja: 999 } }] }, dipDokument), "");
+    serienBrowserHtml = havelMarkup + pardokMarkup + bundMarkup;
+  });
   if(process.argv.includes("--browser")){
     const {spawn}=require("node:child_process"),root=path.resolve(__dirname,".."),runner=fs.readFileSync(path.join(__dirname,"ui-preview-browser-check.js"),"utf8");
     const start=runner.indexOf("class CDP {"),end=runner.indexOf("\nasync function main()",start);
@@ -980,7 +1010,7 @@ async function main(){
       const {frameTree}=await cdp.send("Page.getFrameTree",{},sessionId),css=fs.readFileSync(path.join(root,"styles.css"),"utf8");
       for(const width of [390,1280]){
         await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:844,deviceScaleFactor:1,mobile:width<500},sessionId);
-        await cdp.send("Page.setDocumentContent",{frameId:frameTree.frame.id,html:`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style><main style="padding:16px;max-width:800px">${browserHtml}${landesBrowserHtml}${fraktionsBrowserHtml}</main>`},sessionId);
+        await cdp.send("Page.setDocumentContent",{frameId:frameTree.frame.id,html:`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style><main style="padding:16px;max-width:800px">${browserHtml}${landesBrowserHtml}${fraktionsBrowserHtml}${serienBrowserHtml}</main>`},sessionId);
         const state=await cdp.evaluate(sessionId,`(() => {
           document.querySelectorAll("details").forEach(disclosure => disclosure.open = true);
           return {
@@ -994,7 +1024,7 @@ async function main(){
             view:innerWidth
           };
         })()`);
-        A.equal(state.count,12);A.equal(state.nested,0);A(state.text.includes("abgelaufen"));A(state.width<=state.view);
+        A.equal(state.count,14);A.equal(state.nested,0);A(state.text.includes("abgelaufen"));A(state.width<=state.view);
         A(state.text.includes("Amtliche Landesbelege · Berlin"));
         A(state.text.includes("Amtliche Landesbelege · Brandenburg"));
         A(state.text.includes("Im Plenum behandelt"));
@@ -1010,6 +1040,9 @@ async function main(){
         A(state.text.includes("Einbringende Fraktionen: CDU/CSU, SPD"));
         A(state.text.includes("Originaldaten kostenlos bei DIP"));
         A(state.text.includes("Beratungsstand laut DIP: Überwiesen"));
+        A(state.text.includes("Beschluss 207/2026") && state.originalLinks.includes(havel.url));
+        A(state.text.includes("PARDOK-Datensatz") && state.originalLinks.includes(pardokBeleg.pardok.lizenzUrl));
+        A(state.text.includes("356 Ja, 225 Nein, 10 Enthaltungen") && state.originalLinks.includes(bundestag.url));
         A(state.originalLinks.includes(require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0].fundstelle.pdf_url));
         A(!state.originalLinks.includes(BESCHLUSS_ZWEITE_DRUCKSACHE_URL));
         A.deepEqual(Array.from(state.fristzeilen), ["Fristbitte für Änderungsanträge laut Entwurf zu Drs. 8/2624 · 05.06.2026"]);

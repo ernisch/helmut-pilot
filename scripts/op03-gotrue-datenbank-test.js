@@ -527,6 +527,12 @@ async function pruefeDipOriginale({ psql, cookie }) {
   const auth = require("../lib/helmut/auth");
   const runtime = require("../lib/helmut/op03-runtime");
   const { ergaenzeAusgabe } = require("../lib/helmut/parlamentsbelege-produkt");
+  const B = require("../lib/helmut/bundestag-abstimmungslisten");
+  const { bundestag: bt } = require("./fixtures/amtliche-serien");
+  const migration = "20261212171000_bundestag_abstimmungslesepfad.sql";
+  const migrations = join(__dirname, "..", "supabase", "migrations");
+  psql(readFileSync(join(migrations, migration), "utf8"));
+  psql("notify pgrst, 'reload schema';");
   const originalPosition = require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0];
   const ref = { id: originalPosition.vorgang_id, titel: originalPosition.titel, vorgangstyp: "Gesetzgebung" };
   const procedure = require("../lib/helmut/dip-vorgangsfakten");
@@ -550,6 +556,12 @@ async function pruefeDipOriginale({ psql, cookie }) {
   const foreign = makeDocument("99008120", "08120", { datum: originalPosition.datum, vorgangsbezug: [ref] });
   const other = makeDocument("99008121", "08121", { datum: originalPosition.datum, urheber: [], vorgangsbezug: [ref] });
   const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
+  const abstimmungen = toRawDocumentRow(await B.abstimmungsRohdokument({
+    url: B.LISTEN_URL, html: bt.liste, abgerufenAm: new Date(Date.now() - 3_600_000).toISOString(),
+    originale: [{ url: bt.url, bytes: bt.pdf("21/8119 und 21/8120") }]
+  }));
+  const gespeichert = await storage.persistiereRohdokumenteWarteschlange([abstimmungen]);
+  assert(gespeichert.ok && gespeichert.fundstellenBestaetigt && gespeichert.bestaetigteIds.includes(abstimmungen.id));
   psql(`update public.mandate_profiles set politische_ebene='bundestag' where user_id='op03-bestand-a';
     insert into public.raw_documents select * from jsonb_populate_recordset(null::public.raw_documents,
       ${literal(JSON.stringify([own, foreign, other]))}::jsonb);
@@ -589,6 +601,16 @@ async function pruefeDipOriginale({ psql, cookie }) {
     assert.deepEqual(eigener.sources[0].dipFraktionsaktivitaet?.fraktionen.map(f => f.name), ["CDU/CSU", "SPD"]);
     assert.equal(fremder.sources[0].dipFraktionsaktivitaet, undefined);
     assert.equal(fremder.sources[0].dipBeratungsstaende, undefined);
+    const [abstimmung] = eigener.sources[0].dipAbstimmungen;
+    assert.equal(abstimmung.originalUrl, bt.url);
+    assert.equal(abstimmung.dokumentnummer, "21/8119");
+    assert.equal(abstimmung.stimmen.ja, 356);
+    assert.equal(fremder.sources[0].dipAbstimmungen, undefined);
+    const abstimmungsRpc = id => storage.supabaseRequest("/rest/v1/rpc/op03_bundestag_abstimmungsstaende", {
+      method: "POST", body: JSON.stringify({ p_mandate_id: id })
+    });
+    assert.deepEqual(await abstimmungsRpc("op03-bestand-b"), []);
+    assert.equal(B.leseAbstimmungsstand((await abstimmungsRpc(mandate))[0]).abstimmungen.length, 1);
     assert.equal(bezugsfall.sources[0].dipFraktionsaktivitaet, undefined);
     const [beratung] = bezugsfall.sources[0].dipBeratungsstaende;
     assert.equal(beratung.stand, "Überwiesen");
@@ -626,7 +648,9 @@ async function pruefeDipOriginale({ psql, cookie }) {
     assert.equal(limited.length, 25);
     assert.equal(limited.filter(d => d.dip_beratungsstaende?.length).length, 24);
   });
-  console.log("PASS OP 03: DIP-Fraktionsurheberschaft und Beratungsstand mit amtlicher Protokollfundstelle im eigenen Vorgang, Fremd- und Altbelege gesperrt.");
+  psql(readFileSync(join(migrations, "rollback_" + migration), "utf8"));
+  assert.equal(psql("select to_regprocedure('public.op03_bundestag_abstimmungsstaende(text)') is null"), "t");
+  console.log("PASS OP 03: DIP-Fraktionsurheberschaft, Beratungsstand und amtliche Abstimmung im eigenen Vorgang, Fremd- und Altbelege gesperrt.");
 }
 
 main().catch(error => {
