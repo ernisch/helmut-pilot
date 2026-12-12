@@ -5,7 +5,7 @@ const { execFileSync, spawn } = require("node:child_process");
 const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const { randomUUID } = require("node:crypto");
 const path = require("node:path");
-const { mitAusfuehrungsnachweis } = require("../lib/helmut/mandatsloeschung");
+const { mitAusfuehrungsnachweis, altpfadVerfuegbar } = require("../lib/helmut/mandatsloeschung");
 const { erzeugePlanungsrest } = require("../lib/helmut/quellen-planungsrest");
 
 const bin = process.env.HELMUT_OP01_PG_BIN;
@@ -124,9 +124,22 @@ async function main() {
     assert.equal(sql("select uebernommen from public.helmut_claim_tagesauftrag(" + quote(erster) + ",'worker',300000)"), "t");
   });
 
+  const restLesen = async (url, opts) => {
+    assert.equal(url, "/rest/v1/helmut_store?id=in.(main,helmut-mandatsloeschung-vertrag-v1)&select=id");
+    assert.equal(opts.cache, "no-store");
+    return JSON.parse(sql("select coalesce(jsonb_agg(jsonb_build_object('id',id)),'[]') " +
+      "from public.helmut_store where id in ('main','helmut-mandatsloeschung-vertrag-v1')"));
+  };
+  assert.equal(await altpfadVerfuegbar("main", restLesen), true);
   datei("supabase/migrations/" + migration);
+  assert.equal(await altpfadVerfuegbar("main", restLesen), false);
   datei("supabase/migrations/rollback_" + migration);
+  assert.equal(await altpfadVerfuegbar("main", restLesen), true);
   datei("supabase/migrations/" + migration);
+  assert.equal(await altpfadVerfuegbar("main", restLesen), false);
+  assert.equal(await altpfadVerfuegbar("main", async () => []), false);
+  await assert.rejects(altpfadVerfuegbar("main", async () => { throw Error("HTTP 404"); }), /HTTP 404/);
+  pruefe("Atomare Datenbankkennung erlaubt den Altpfad nur vor Aktivierung des neuen DB-Vertrags", () => {});
   pruefe("Migration und unbenutzter Rückweg. RPC nur für Dienstrolle", () => {
     assert.equal(sql("select has_function_privilege('authenticated','public.helmut_mandatsloeschung_vollzug(text,text)','execute')," +
       "has_function_privilege('anon','public.helmut_mandatsarbeit_start(uuid,text,uuid,text,integer)','execute')," +

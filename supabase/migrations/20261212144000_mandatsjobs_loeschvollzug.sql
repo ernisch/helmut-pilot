@@ -786,4 +786,9 @@ grant execute on function public.helmut_mandatsarbeit_start(uuid,text,uuid,text,
   public.helmut_mandatsloeschung_gesperrte(text[]),public.helmut_mandatsloeschung_warteschlange(text)
   to service_role;
 
+-- The old REST table stays readable through schema-cache refresh. Publish this
+-- marker atomically with the database contract so a stale cache cannot allow
+-- the legacy customer deletion while the migration is in effect.
+insert into public.helmut_store(id,data)
+values ('helmut-mandatsloeschung-vertrag-v1','{"version":1}'::jsonb);
 commit;

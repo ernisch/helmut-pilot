@@ -35,4 +35,5 @@ drop function public.helmut_mandatsarbeit_start(uuid,text,uuid,text,integer),
   public.helmut_mandatsloeschung_gesperrte(text[]),public.helmut_mandatsloeschung_warteschlange(text);
 
 drop schema helmut_loeschschutz cascade;
+delete from public.helmut_store where id='helmut-mandatsloeschung-vertrag-v1';
 commit;
