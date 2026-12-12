@@ -149,8 +149,9 @@ die Werkzeugrevision vor dem Aufruf.
   Erfassungszeitpunkt, grobe Herkunft und eine feste Fehlerklasse.
   Freitext, Adressen und von anderen Mandaten mitbeeinflusste
   Wiederholungsmetadaten bleiben im Betriebsspeicher.
-  Mehrdeutige Altkennungen und an der Länge abgeschnittene
-  Pipeline-Kennungen bleiben aus der Kundenausgabe ausgeschlossen.
+  Dafür ist ein ausdrücklich typisierter Konto- oder Mandatsschlüssel
+  erforderlich. Die untypisierte und in der Pipeline gekürzte Altkennung
+  `userId` erlaubt auch nach einer Kontolöschung keine sichere Zuordnung.
 - Eigene Aufgaben, Notizen und Profilpräferenzen nutzen eng begrenzte
   Datenbankoperationen. Betreiberfelder und direkter Schreibzugriff auf
   Briefings oder Büroausgaben bleiben gesperrt. Der lokale reguläre Admin-Test

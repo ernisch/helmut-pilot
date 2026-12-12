@@ -203,16 +203,16 @@ async function main() {
     const eigenesSystemproblem = { createdAt: "2026-11-28T07:26:24.026Z", scope: "system", errorType: "unknown" };
     const eigenesPipelineproblem = { createdAt: "2026-11-28T07:27:24.026Z", scope: "pipeline", errorType: "timeout" };
     const systemErrors = [
-      { ...eigenesSystemproblem, userId: first.id, scope: "intern-scope", errorType: "intern-klasse",
+      { ...eigenesSystemproblem, accountId: first.id, scope: "intern-scope", errorType: "intern-klasse",
         message: "intern-fehlertext", path: "intern-pfad", ip: "192.0.2.203", id: "intern-fehler-id" },
-      { ...eigenesPipelineproblem, userId: "op03-bestand-a", count: 40, retry: 30,
+      { ...eigenesPipelineproblem, mandateId: "op03-bestand-a", count: 40, retry: 30,
         lastAt: "2026-12-01T22:42:44.429Z", fingerprint: "gemeinsamer-fingerprint" },
-      { ...eigenesPipelineproblem, userId: second.id },
-      { ...eigenesPipelineproblem, userId: first.id, politicianId: "op03-bestand-b" },
-      { ...eigenesPipelineproblem, userId: first.id, accountId: second.id },
-      { ...eigenesPipelineproblem, userId: first.id, profileId: { id: "op03-bestand-a" } },
+      { ...eigenesPipelineproblem, accountId: second.id },
+      { ...eigenesPipelineproblem, accountId: first.id, politicianId: "op03-bestand-b" },
+      { ...eigenesPipelineproblem, mandateId: "op03-bestand-a", accountId: second.id },
+      { ...eigenesPipelineproblem, accountId: first.id, profileId: { id: "op03-bestand-a" } },
       { ...eigenesPipelineproblem },
-      { ...eigenesPipelineproblem, userId: first.id, createdAt: "2026-02-31T12:00:00.000Z" }
+      { ...eigenesPipelineproblem, accountId: first.id, createdAt: "2026-02-31T12:00:00.000Z" }
     ];
     psql(`update public.helmut_store set data = jsonb_set(data, '{systemErrors}', $test$${JSON.stringify(systemErrors)}$test$::jsonb)
       where id = 'main-auth';`);
@@ -317,16 +317,21 @@ async function main() {
     assert.deepEqual(ownExport.authDaten.tagesinputs.map(row => row.title), ["Mandat A Tagesinput"]);
     assert(ownExport.authDaten.auditEreignisse.some(row => row.action === "OP03-fixture-own-account"));
     assert.deepEqual(ownExport.authDaten.systemfehler, [eigenesSystemproblem, eigenesPipelineproblem]);
-    const exportSystemErrors = (mandat, systemErrors, users = []) => JSON.parse(psql(
-      `select helmut_authz.export_system_errors($test$${JSON.stringify({ users, systemErrors })}$test$::jsonb,
+    const exportSystemErrors = (mandat, systemErrors) => JSON.parse(psql(
+      `select helmut_authz.export_system_errors($test$${JSON.stringify({ systemErrors })}$test$::jsonb,
         '${mandat}', '${first.id}');`
     ));
     const marker = { ...eigenesPipelineproblem, createdAt: "2026-11-28T07:28:24.026Z" };
     assert.deepEqual(exportSystemErrors("op03-bestand-a", [
       { ...eigenesSystemproblem, userId: first.id },
       { ...eigenesPipelineproblem, user_id: "op03-bestand-a" },
+      { ...eigenesPipelineproblem, userId: first.id, mandateId: "op03-bestand-a" },
       { ...marker, mandateId: "op03-bestand-a" }
-    ], [{ id: "op03-bestand-a" }, { politicianId: first.id }]), [marker]);
+    ]), [marker]);
+    assert.deepEqual(exportSystemErrors(second.id, [
+      { ...eigenesPipelineproblem, userId: second.id },
+      { ...marker, mandateId: second.id }
+    ]), [marker]);
     const longMandate = "mandat-" + "x".repeat(73);
     assert.deepEqual(exportSystemErrors(longMandate, [
       { ...eigenesPipelineproblem, userId: longMandate },

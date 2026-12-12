@@ -457,22 +457,6 @@ revoke all on function helmut_authz.export_belongs(jsonb, text, text, text[]) fr
 create or replace function helmut_authz.export_system_errors(p_source jsonb, p_mandate_id text, p_account_id text)
 returns jsonb language sql stable set search_path = ''
 as $$
-  with subjects as (
-    select array['userId', 'user_id', 'politicianId', 'politician_id', 'profileId', 'profile_id',
-      'tenantId', 'tenant_id', 'mandateId', 'mandate_id'] as fields,
-      p_mandate_id <> p_account_id and (
-        exists (select 1 from jsonb_array_elements(p_source->'users') u where u->>'id' = p_mandate_id)
-        or exists (select 1 from helmut_authz.accounts a where a.account_id = p_mandate_id)
-      ) as mandate_is_account,
-      p_mandate_id <> p_account_id and (
-        exists (select 1 from public.profiles p where p.id = p_account_id)
-        or exists (select 1 from public.mandate_profiles p where p.user_id = p_account_id)
-        or exists (select 1 from helmut_authz.memberships m where m.mandate_id = p_account_id)
-        or exists (select 1 from jsonb_array_elements(p_source->'users') u where u->>'politicianId' = p_account_id)
-        or exists (select 1 from jsonb_array_elements(coalesce(p_source->'assignments', '[]'::jsonb)) a
-          where a->>'politicianId' = p_account_id)
-      ) as account_is_mandate
-  )
   -- Pipeline-Deduplizierung kann fremde Wiederholungen mitzählen. Nur die
   -- unveränderlichen Metadaten des ersten eindeutig gebundenen Ereignisses ausgeben.
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -484,18 +468,19 @@ as $$
       then v.kind else 'unknown' end) order by v.stamp, e.ordinality), '[]'::jsonb)
   from jsonb_array_elements(coalesce(p_source->'systemErrors', '[]'::jsonb)) with ordinality as e(item, ordinality)
   cross join lateral (select e.item->>'createdAt' stamp, e.item->>'scope' scope, e.item->>'errorType' kind) v
-  cross join subjects s
+  cross join lateral (
+    select count(*) > 0 and bool_and(jsonb_typeof(e.item->field) = 'string'
+      and e.item->>field = case when field in ('accountId', 'account_id') then p_account_id else p_mandate_id end) as owned
+    from unnest(array['accountId', 'account_id', 'politicianId', 'politician_id', 'profileId', 'profile_id',
+      'tenantId', 'tenant_id', 'mandateId', 'mandate_id']) as subject(field)
+    where e.item->field is not null and e.item->field <> 'null'::jsonb
+  ) binding
   where jsonb_typeof(e.item) = 'object'
-    and helmut_authz.export_belongs(e.item, p_mandate_id, p_account_id, s.fields)
-    and not exists (select 1 from unnest(s.fields) as subject(field)
-      where jsonb_typeof(e.item->subject.field) not in ('string', 'null'))
-    and coalesce(e.item->'accountId', 'null'::jsonb) in ('null'::jsonb, to_jsonb(p_account_id))
-    and coalesce(e.item->'account_id', 'null'::jsonb) in ('null'::jsonb, to_jsonb(p_account_id))
-    and not exists (select 1 from (values (e.item->>'userId'), (e.item->>'user_id')) as legacy(id)
-      where (s.mandate_is_account and legacy.id = p_mandate_id)
-        or (s.account_is_mandate and legacy.id = p_account_id)
-        -- Der Pipeline-Schreiber kürzt dieses Altfeld auf 80 Zeichen.
-        or (v.scope = 'pipeline' and octet_length(legacy.id) >= 80))
+    and binding.owned
+    -- Die Altkennung vermischt Konten und Mandate, wird in der Pipeline
+    -- gekürzt und bleibt nach Löschung eines Kontos ggf. mehrdeutig.
+    and coalesce(e.item->'userId', 'null'::jsonb) = 'null'::jsonb
+    and coalesce(e.item->'user_id', 'null'::jsonb) = 'null'::jsonb
     and case when v.stamp ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$'
         and pg_input_is_valid(v.stamp, 'timestamp with time zone')
       then to_char(v.stamp::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') = v.stamp
