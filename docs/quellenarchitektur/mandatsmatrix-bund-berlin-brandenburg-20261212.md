@@ -223,7 +223,13 @@ BVV-Versorgung ab. [Abrufregeln BVV Mitte](https://www.sitzungsdienst-mitte.de/r
   amtlich genannten einbringenden Fraktionen, die Drucksachennummer und den
   DIP-Hinweis. Das gilt auch bei gemeinsam eingebrachten Drucksachen. Der
   OP-03-Leser prüft die tatsächliche Entscheidung des aktiven Mandats und die
-  verknüpfte Originalfassung. Eigene Parteistellungnahmen brauchen weiter den
+  verknüpfte Originalfassung. Er zeigt zu einer solchen Drucksache den
+  gespeicherten amtlichen Beratungsstand und gebundene Verfahrensschritte
+  mit amtlichen Protokollfundstellen. Das gilt auch bei Dokumenten ohne
+  Fraktionseinbringer. Ein unbestätigter jüngerer Stand unterdrückt die
+  ältere Verfahrensanzeige. Der Abruf bleibt beim bestehenden DIP-Worker.
+  Ein eigenständiges Plenarprotokollarchiv ist damit noch nicht abgenommen.
+  Eigene Parteistellungnahmen brauchen weiter den
   je Herausgeber belegten Abruf- und Nutzungsweg.
   [DIP-Schnittstelle](https://search.dip.bundestag.de/api/v1/swagger-ui/)
 - **Berlin.** Der vorhandene PARDOK-Dispatch fragt im lokalen Prüfpfad die 20.

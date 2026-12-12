@@ -997,6 +997,121 @@ end
 $$;
 revoke all on function helmut_authz.dip_original_matches_archive(text, jsonb) from public, anon, authenticated, service_role;
 
+-- dip-quellfelder.js hasht in seiner festen Feldreihenfolge, während jsonb
+-- die Objektfelder umsortiert. Die V2-Reihenfolge bindet auch die Bezugsnummern.
+create or replace function helmut_authz.dip_fields_hash_v2(p_fields jsonb)
+returns text language sql immutable strict set search_path = ''
+as $$
+  with keys as (
+    select * from unnest(array['version', 'herkunft', 'dokumentId', 'originaltitel', 'dokumenttyp',
+      'dokumentart', 'urheber', 'ressort', 'datum', 'vorgangsbezug', 'bindung']) with ordinality as x(key, n)
+  ), serialized as (
+    select k.key, k.n, case
+      when k.key = 'bindung' then wrap.ordered
+      when jsonb_typeof(p_fields->k.key) = 'array' then leaf.items
+      else (p_fields->k.key)::text end as value
+    from keys k
+    cross join lateral (
+      select '{' || string_agg(to_jsonb(f)::text || ':' || (p_fields->'bindung'->f)::text, ',' order by i) || '}' as ordered
+      from unnest(array['titel', 'url', 'publikation', 'typ']) with ordinality as b(f, i)
+      where k.key = 'bindung'
+    ) wrap
+    cross join lateral (
+      select '[' || coalesce(string_agg(obj.value, ',' order by r.i), '') || ']' as items
+      from jsonb_array_elements(case when jsonb_typeof(p_fields->k.key) = 'array'
+        then p_fields->k.key else '[]'::jsonb end) with ordinality as r(item, i)
+      cross join lateral (
+        select '{' || string_agg(to_jsonb(f)::text || ':' || (r.item->f)::text, ',' order by j) || '}' as value
+        from unnest(case k.key when 'urheber' then array['titel', 'bezeichnung', 'einbringer', 'rolle']
+          when 'ressort' then array['titel', 'federfuehrend']
+          when 'vorgangsbezug' then array['id', 'titel', 'vorgangstyp']
+          else array[]::text[] end) with ordinality as members(f, j)
+      ) obj
+    ) leaf
+  )
+  select encode(sha256(convert_to('{' || string_agg(to_jsonb(key)::text || ':' || value, ',' order by n) || '}', 'UTF8')), 'hex')
+  from serialized where (select count(value) from serialized) = 11;
+$$;
+revoke all on function helmut_authz.dip_fields_hash_v2(jsonb) from public, anon, authenticated, service_role;
+
+-- Ein veralteter, aber gültiger Vorgänger ersetzt keinen defekten neueren
+-- Stand. Der bestehende Worker speichert den verifizierten Inhalt mit seinem Hash.
+create or replace function helmut_authz.dip_procedure_state(p_id text, p_type text)
+returns jsonb language plpgsql stable security invoker set search_path = ''
+as $$
+declare
+  prefix text := 'main-dipstand-' || p_id || '-';
+  value jsonb;
+  root jsonb;
+  row_id text;
+  read_at text;
+  steps jsonb;
+  total integer;
+begin
+  if p_id is null or p_id !~ '^[1-9][0-9]{0,11}$' then return null; end if;
+  select s.id, s.data into row_id, value from public.helmut_store s
+    where s.id like prefix || '%' order by s.data->>'gelesenAm' desc nulls first, s.id desc limit 1;
+  if value is null or octet_length(value::text) > 160000
+    or value->'version' is distinct from '1'::jsonb
+    or row_id is distinct from prefix || (value->>'hash')
+    or value->>'hash' is distinct from encode(sha256(convert_to(public.helmut_quellenfassung_json(value - 'hash'), 'UTF8')), 'hex')
+    or jsonb_typeof(value->'positionen') is distinct from 'array'
+    or jsonb_typeof(value->'positionenVollstaendig') is distinct from 'boolean' then return null;
+  end if;
+  root := value->'vorgang';
+  read_at := value->>'gelesenAm';
+  if root->>'id' is distinct from p_id or root->>'vorgangstyp' is distinct from p_type
+    or root->'wahlperiode' is distinct from '21'::jsonb or root->>'typ' is distinct from 'Vorgang'
+    or jsonb_typeof(root->'titel') is distinct from 'string' or length(root->>'titel') not between 1 and 2400
+    or not (root ? 'beratungsstand')
+    or jsonb_typeof(root->'beratungsstand') not in ('string', 'null') or length(root->>'beratungsstand') > 2400
+    or coalesce(read_at, '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$'
+    or not coalesce(pg_input_is_valid(read_at, 'timestamp with time zone'), false)
+    or not coalesce(pg_input_is_valid(root->>'aktualisiert', 'timestamp with time zone'), false)
+    or length(root->>'aktualisiert') > 60 or root->>'aktualisiert' !~ 'T'
+    or jsonb_array_length(value->'positionen') > 12 then return null;
+  end if;
+  if to_char(read_at::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') <> read_at
+    or read_at::timestamptz > statement_timestamp() or (root->>'aktualisiert')::timestamptz > read_at::timestamptz
+    or (root->>'dokumentdatum' is not null and (not pg_input_is_valid(root->>'dokumentdatum', 'date')
+      or root->>'dokumentdatum' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' or root->>'dokumentdatum' > left(read_at, 10))) then return null;
+  end if;
+  select count(distinct step->>'id'), coalesce(jsonb_agg(jsonb_build_object(
+    'id', step->'id', 'datum', step->'dokumentdatum', 'phase', step->'vorgangsposition',
+    'zuordnung', step->'zuordnung', 'dokumentart', step->'dokumentart',
+    'fortsetzung', step->'fortsetzung', 'nachtrag', step->'nachtrag',
+    'originalUrl', fundstelle->'pdf_url', 'dokumentnummer', fundstelle->'dokumentnummer',
+    'beschluesse', '[]'::jsonb, 'ueberweisungen', '[]'::jsonb) order by n), '[]'::jsonb)
+    into total, steps
+    from jsonb_array_elements(value->'positionen') with ordinality as p(step, n)
+    cross join lateral (select step->'fundstelle' as fundstelle) f
+    where step->>'id' ~ '^[1-9][0-9]{0,11}$' and step->>'vorgang_id' = p_id
+      and step->>'zuordnung' in ('BT', 'BR') and step->>'dokumentart' in ('Drucksache', 'Plenarprotokoll')
+      and step->>'dokumentdatum' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      and pg_input_is_valid(step->>'dokumentdatum', 'date')
+      and step->>'dokumentdatum' <= coalesce(root->>'dokumentdatum', left(read_at, 10))
+      and jsonb_typeof(step->'vorgangsposition') = 'string' and length(step->>'vorgangsposition') between 1 and 500
+      and jsonb_typeof(step->'fortsetzung') = 'boolean' and jsonb_typeof(step->'nachtrag') = 'boolean'
+      and fundstelle->>'herausgeber' = step->>'zuordnung' and fundstelle->>'dokumentart' = step->>'dokumentart'
+      and fundstelle->>'datum' = step->>'dokumentdatum'
+      and jsonb_typeof(fundstelle->'dokumentnummer') = 'string' and length(fundstelle->>'dokumentnummer') between 1 and 80
+      and length(fundstelle->>'pdf_url') <= 500
+      and fundstelle->>'pdf_url' ~ '^https://dserver[.]bundestag[.]de/(bt[dp]|br[dp])/[0-9]{2}/[A-Za-z0-9_./-]+[.]pdf(#[A-Za-z0-9._=~-]+)?$'
+      and fundstelle->>'pdf_url' !~ '/[.]{1,2}/'
+      and split_part(fundstelle->>'pdf_url', '/', 4) = lower(step->>'zuordnung') ||
+        case when step->>'dokumentart' = 'Plenarprotokoll' then 'p' else 'd' end;
+  if total <> jsonb_array_length(value->'positionen') or total <> jsonb_array_length(steps)
+    or octet_length(steps::text) > 46000
+    or (value->'positionenVollstaendig' = 'true'::jsonb and value->'anzahlPositionen' is distinct from to_jsonb(total))
+    or (value->'positionenVollstaendig' = 'false'::jsonb and total <> 0) then return null;
+  end if;
+  return jsonb_build_object('titel', root->'titel', 'stand', coalesce(root->>'beratungsstand', 'unbekannt'),
+    'dokumentdatum', root->'dokumentdatum', 'aktualisiert', root->'aktualisiert', 'gelesenAm', read_at,
+    'positionenVollstaendig', value->'positionenVollstaendig', 'schritte', steps);
+end
+$$;
+revoke all on function helmut_authz.dip_procedure_state(text, text) from public, anon, authenticated, service_role;
+
 create or replace function helmut_authz.dip_original_refs(p_mandate_id text, p_vorgang_ids text[])
 returns jsonb language plpgsql stable security definer set search_path = ''
 as $$
@@ -1032,7 +1147,7 @@ begin
     select b.vorgang_id, b.knowledge_object_id, r.id, jsonb_build_object(
       'id', r.id, 'url', r.url, 'canonical_url', r.canonical_url, 'title', r.title,
       'published_at', r.published_at, 'document_type', r.document_type, 'source_id', r.source_id,
-      'dip_quellfelder', f.fields) document,
+      'dip_quellfelder', f.fields) document, f.fields->'vorgangsbezug' as refs,
       jsonb_build_object('id', r.id, 'url', r.url, 'canonical_url', r.canonical_url, 'source_id', 'dip',
         'dip_fraktionen', einbringer.keys, 'dip_tag', f.fields->>'datum', 'dip_hash', f.fields->>'hash') display
     from complete_bindings c join binding b using (vorgang_id)
@@ -1054,7 +1169,7 @@ begin
       -- DIP-Kalendertag und UTC-Speicheranker müssen denselben Originaltag tragen.
       and r.published_at <= statement_timestamp() and r.published_at = date_trunc('day', r.published_at, 'UTC')
       and f.fields->>'datum' = to_char(r.published_at at time zone 'UTC', 'YYYY-MM-DD')
-      and einbringer.keys is not null
+      and (einbringer.keys is not null or f.fields->'version' = '2'::jsonb)
       and jsonb_typeof(f.fields) = 'object' and octet_length(f.fields::text) <= 65536
       and f.fields->'version' in ('1'::jsonb, '2'::jsonb)
       and f.fields->>'herkunft' = 'dip-api-drucksache'
@@ -1083,17 +1198,48 @@ begin
           jsonb_array_length(f.fields->'vorgangsbezug') <= 20 and not exists (
             select 1 from jsonb_array_elements(f.fields->'vorgangsbezug') v
             where v <> jsonb_build_object('id', v->'id', 'titel', v->'titel', 'vorgangstyp', v->'vorgangstyp')
-            or jsonb_typeof(v->'id') <> 'string' or jsonb_typeof(v->'titel') <> 'string'
-            or jsonb_typeof(v->'vorgangstyp') <> 'string')
+            or jsonb_typeof(v->'id') <> 'string' or v->>'id' !~ '^[1-9][0-9]{0,11}$'
+            or jsonb_typeof(v->'titel') <> 'string' or length(v->>'titel') = 0
+            or jsonb_typeof(v->'vorgangstyp') <> 'string' or length(v->>'vorgangstyp') not between 1 and 120)
+          and jsonb_array_length(f.fields->'vorgangsbezug') = (
+            select count(distinct v->>'id') from jsonb_array_elements(f.fields->'vorgangsbezug') v)
         else false end
       and not exists (select 1 from jsonb_object_keys(case when jsonb_typeof(f.fields) = 'object'
         then f.fields else '{}'::jsonb end) key where key not in ('version', 'herkunft', 'dokumentId', 'originaltitel',
           'dokumenttyp', 'dokumentart', 'urheber', 'ressort', 'datum', 'vorgangsbezug', 'bindung', 'hash'))
+  ), verified as materialized (
+    select vorgang_id, id, refs, display from typed where (refs is null or document->'dip_quellfelder'->>'hash'
+      = helmut_authz.dip_fields_hash_v2(document->'dip_quellfelder'))
+      and helmut_authz.dip_original_matches_archive(knowledge_object_id, document)
+  ), bounded as materialized (
+    -- Die Stände können sich in mehreren Drucksachen wiederholen. Vor dem
+    -- Auflösen begrenzen, wie viele Referenzen die Antwort insgesamt einbettet.
+    select vorgang_id, id, refs from (
+      select vorgang_id, id, refs, sum(jsonb_array_length(refs)) over (
+        order by display->>'dip_tag' desc, vorgang_id, id rows unbounded preceding) as ref_count
+      from verified where refs is not null and not exists (
+        select 1 from jsonb_array_elements(refs) r where length(r->>'titel') > 2400)
+    ) ranked where ref_count <= 24
+  ), requested as (
+    select distinct ref->>'id' as id, ref->>'vorgangstyp' as kind
+    from bounded cross join lateral jsonb_array_elements(refs) as r(ref)
+    order by id, kind limit 12
+  ), states as materialized (
+    select id, kind, helmut_authz.dip_procedure_state(id, kind) as state from requested
   )
   select coalesce(jsonb_object_agg(vorgang_id, originals), '{}'::jsonb) into response
-  from (select vorgang_id, jsonb_agg(display order by id) originals from typed
-    where helmut_authz.dip_original_matches_archive(knowledge_object_id, document)
-    group by vorgang_id) grouped;
+  from (select v.vorgang_id, jsonb_agg(v.display ||
+    case when b.refs is null then '{}'::jsonb
+      else jsonb_build_object('dip_beratungsstaende', legal_refs.value) end
+    order by v.id) originals
+    from verified v left join bounded b using (vorgang_id, id)
+    cross join lateral (
+      select coalesce(jsonb_agg(jsonb_build_object('vorgangId', ref->'id', 'titel', ref->'titel',
+        'stand', s.state) order by n), '[]'::jsonb) as value
+      from jsonb_array_elements(coalesce(b.refs, '[]'::jsonb)) with ordinality as r(ref, n)
+      left join states s on s.id = ref->>'id' and s.kind = ref->>'vorgangstyp'
+    ) legal_refs
+    group by v.vorgang_id) grouped;
   if octet_length(response::text) > 2097152 then return '{}'::jsonb; end if;
   return response;
 end

@@ -486,24 +486,44 @@ async function pruefeDipOriginale({ psql, cookie }) {
   const auth = require("../lib/helmut/auth");
   const runtime = require("../lib/helmut/op03-runtime");
   const { ergaenzeAusgabe } = require("../lib/helmut/parlamentsbelege-produkt");
-  const makeDocument = (id, number) => ({ ...toRawDocumentRow(dipDocToRawItem(normalizeDrucksache({
+  const originalPosition = require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0];
+  const ref = { id: originalPosition.vorgang_id, titel: originalPosition.titel, vorgangstyp: "Gesetzgebung" };
+  const procedure = require("../lib/helmut/dip-vorgangsfakten");
+  const readAt = Date.parse("2026-09-20T12:00:00.000Z");
+  const verified = await procedure.lese({ vorgangId: ref.id, tag: "2026-09-20" }, {
+    env: { DIP_API_KEY: "offline-dip", HELMUT_ANBIETER_STEUERUNG: "on" },
+    now: () => readAt, deadlineMs: readAt + 30000,
+    fetch: async url => Response.json(new URL(url).pathname.endsWith("/vorgangsposition")
+      ? { documents: [originalPosition], numFound: 1, cursor: "" }
+      : { ...ref, typ: "Vorgang", wahlperiode: 21, beratungsstand: "Überwiesen",
+        datum: originalPosition.datum, aktualisiert: "2026-09-20T09:00:00+02:00" })
+  });
+  const sponsors = [{ titel: "Fraktion der SPD", einbringer: true, rolle: "U" },
+    { titel: "Fraktion der CDU/CSU", einbringer: true, rolle: "U" }];
+  const makeDocument = (id, number, original = {}) => ({ ...toRawDocumentRow(dipDocToRawItem(normalizeDrucksache({
     id, titel: "Synthetische DIP-Drucksache", datum: "2026-11-10", drucksachetyp: "Antrag", dokumentart: "Drucksache",
     wahlperiode: 21, fundstelle: { pdf_url: `https://dserver.bundestag.de/btd/21/081/21${number}.pdf` },
-    urheber: [{ titel: "Fraktion der SPD", einbringer: true, rolle: "U" }, { titel: "Fraktion der CDU/CSU", einbringer: true, rolle: "U" }]
-  }))), published_at: "2026-11-10T00:00:00.000Z", finding_count: 1 });
-  const [own, foreign] = [makeDocument("99008119", "08119"), makeDocument("99008120", "08120")];
+    urheber: sponsors, ...original
+  }))), published_at: (original.datum || "2026-11-10") + "T00:00:00.000Z", finding_count: 1 });
+  const own = makeDocument("99008119", "08119");
+  const foreign = makeDocument("99008120", "08120", { datum: originalPosition.datum, vorgangsbezug: [ref] });
+  const other = makeDocument("99008121", "08121", { datum: originalPosition.datum, urheber: [], vorgangsbezug: [ref] });
   const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
   psql(`update public.mandate_profiles set politische_ebene='bundestag' where user_id='op03-bestand-a';
     insert into public.raw_documents select * from jsonb_populate_recordset(null::public.raw_documents,
-      ${literal(JSON.stringify([own, foreign]))}::jsonb);
+      ${literal(JSON.stringify([own, foreign, other]))}::jsonb);
     insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id) values
-      ('dip-eigen','op03-bestand-a','ko-dip-eigen','dip-eigen'), ('dip-fremd','op03-bestand-b','ko-dip-fremd','dip-fremd');
-    insert into public.ko_document_links values ('ko-dip-eigen',${literal(own.id)}), ('ko-dip-fremd',${literal(foreign.id)});`);
+      ('dip-eigen','op03-bestand-a','ko-dip-eigen','dip-eigen'), ('dip-fremd','op03-bestand-b','ko-dip-fremd','dip-fremd'),
+      ('dip-bezugsfall','op03-bestand-a','ko-dip-bezugsfall','dip-bezugsfall');
+    insert into public.ko_document_links values ('ko-dip-eigen',${literal(own.id)}), ('ko-dip-fremd',${literal(foreign.id)}),
+      ('ko-dip-bezugsfall',${literal(other.id)});
+    insert into public.helmut_store (id, data) values
+      (${literal("main-dipstand-" + ref.id + "-" + verified.hash)}, ${literal(JSON.stringify(verified))}::jsonb);`);
   const checked = await auth.getAuthContext({ headers: { cookie } });
   await runtime.withRequest(async () => {
     runtime.bindRequest(checked.op03);
     const mandate = "op03-bestand-a";
-    const rows = await storage.getDipOriginalverweise(mandate, ["dip-eigen", "dip-fremd"]);
+    const rows = await storage.getDipOriginalverweise(mandate, ["dip-eigen", "dip-fremd", "dip-bezugsfall"]);
     if (!rows["dip-eigen"]) {
       const diagnose = psql(`select jsonb_build_object('gate', (select aktiv and politische_ebene='bundestag' and geloescht_at is null
         from public.mandate_profiles where user_id='op03-bestand-a'), 'type', source_type,
@@ -512,19 +532,60 @@ async function pruefeDipOriginale({ psql, cookie }) {
         from public.raw_documents where id=${literal(own.id)};`);
       console.error("DIP-Projektionsfixture", diagnose);
     }
-    assert.deepEqual(Object.keys(rows), ["dip-eigen"]);
+    assert.deepEqual(Object.keys(rows).sort(), ["dip-bezugsfall", "dip-eigen"]);
     assert.equal(rows["dip-eigen"].length, 1);
     assert.deepEqual(Object.keys(rows["dip-eigen"][0]).sort(),
       ["canonical_url", "dip_fraktionen", "dip_hash", "dip_tag", "id", "source_id", "url"]);
     const source = d => ({ name: "DIP", documentId: d.id, url: d.url });
-    const stand = await ergaenzeAusgabe({ lageBriefing: { vorgaenge: [
-      { vorgangId: "dip-eigen", sources: [source(own)] }, { vorgangId: "dip-fremd", sources: [source(foreign)] }
-    ] } }, { id: mandate, parliamentType: "Bundestag" });
-    const [eigener, fremder] = stand.lageBriefing.vorgaenge;
+    const vorlage = { lageBriefing: { vorgaenge: [
+      { vorgangId: "dip-eigen", sources: [source(own)] }, { vorgangId: "dip-fremd", sources: [
+        { ...source(foreign), dipBeratungsstaende: [{ stand: "Fremder Altstand" }] }] },
+      { vorgangId: "dip-bezugsfall", sources: [source(other)] }
+    ] } };
+    const ausgabe = () => ergaenzeAusgabe(vorlage, { id: mandate, parliamentType: "Bundestag" });
+    const stand = await ausgabe();
+    const [eigener, fremder, bezugsfall] = stand.lageBriefing.vorgaenge;
     assert.deepEqual(eigener.sources[0].dipFraktionsaktivitaet?.fraktionen.map(f => f.name), ["CDU/CSU", "SPD"]);
     assert.equal(fremder.sources[0].dipFraktionsaktivitaet, undefined);
+    assert.equal(fremder.sources[0].dipBeratungsstaende, undefined);
+    assert.equal(bezugsfall.sources[0].dipFraktionsaktivitaet, undefined);
+    const [beratung] = bezugsfall.sources[0].dipBeratungsstaende;
+    assert.equal(beratung.stand, "Überwiesen");
+    assert.deepEqual(beratung.schritte.map(step => [step.datum, step.dokumentart, step.phase, step.originalUrl]),
+      [[originalPosition.datum, "Plenarprotokoll", "1. Beratung", originalPosition.fundstelle.pdf_url]]);
+    for (const rawField of ["abstract", "mitberaten", "fundstelle", "beschlusstenor"]) {
+      assert(!JSON.stringify(rows["dip-bezugsfall"]).includes('"' + rawField + '"'));
+    }
+    const unconfirmed = { ...verified, gelesenAm: "2026-09-21T12:00:00.000Z", hash: "a".repeat(64) };
+    psql(`insert into public.helmut_store (id, data) values
+      (${literal("main-dipstand-" + ref.id + "-" + unconfirmed.hash)}, ${literal(JSON.stringify(unconfirmed))}::jsonb);`);
+    const unknown = (await ausgabe()).lageBriefing.vorgaenge[2].sources[0].dipBeratungsstaende[0];
+    assert.equal(unknown.stand, "unbekannt");
+    assert.deepEqual(unknown.schritte, []);
+    psql(`update public.raw_documents set raw = jsonb_set(raw,
+      '{helmutDipQuellfelder,vorgangsbezug,0,id}', '"998811"'::jsonb) where id = ${literal(other.id)};`);
+    assert.deepEqual(await storage.getDipOriginalverweise(mandate, ["dip-bezugsfall"]), {});
+    let fallbackReads = 0;
+    const failed = await ergaenzeAusgabe(vorlage, { id: mandate, parliamentType: "Bundestag" }, { storage: {
+      ...storage,
+      getDipOriginalverweise: async () => { throw new Error("synthetische Lesestörung"); },
+      getPruefSourcesByVorgaenge: async () => { fallbackReads++; return {}; }
+    } });
+    assert.equal(fallbackReads, 0);
+    assert.equal(failed.lageBriefing.vorgaenge[1].sources[0].dipBeratungsstaende, undefined);
+    const bulk = Array.from({ length: 25 }, (_, index) => makeDocument(String(99008122 + index), String(8122 + index).padStart(5, "0"),
+      { datum: originalPosition.datum, urheber: [], vorgangsbezug: [ref] }));
+    psql(`insert into public.raw_documents select * from jsonb_populate_recordset(null::public.raw_documents,
+      ${literal(JSON.stringify(bulk))}::jsonb);
+      insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id) values
+        ('dip-budget','op03-bestand-a','ko-dip-budget','dip-budget');
+      insert into public.ko_document_links select 'ko-dip-budget', id from public.raw_documents
+        where id in (${bulk.map(d => literal(d.id)).join(",")});`);
+    const limited = (await storage.getDipOriginalverweise(mandate, ["dip-budget"]))["dip-budget"];
+    assert.equal(limited.length, 25);
+    assert.equal(limited.filter(d => d.dip_beratungsstaende?.length).length, 24);
   });
-  console.log("PASS OP 03: amtliche DIP-Fraktionsurheberschaft mit zwei Einbringern im eigenen Vorgang, Fremdbeleg gesperrt.");
+  console.log("PASS OP 03: DIP-Fraktionsurheberschaft und Beratungsstand mit amtlicher Protokollfundstelle im eigenen Vorgang, Fremd- und Altbelege gesperrt.");
 }
 
 main().catch(error => {
