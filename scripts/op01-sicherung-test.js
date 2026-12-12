@@ -51,7 +51,13 @@ try {
     "create role op01_test_member nologin noinherit; grant authenticated to op01_test_member with inherit false;" +
     "create schema auth; create schema storage;" +
     "create function auth.jwt() returns jsonb language sql stable as $f$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $f$;" +
-    "create table auth.users(id uuid primary key); create table auth.sessions(id uuid primary key, user_id uuid references auth.users);" +
+    "create table auth.users(id uuid primary key, banned_until timestamptz, encrypted_password text);" +
+    "create table auth.sessions(id uuid primary key, user_id uuid references auth.users);" +
+    "create schema helmut_authz;" +
+    "create table helmut_authz.accounts(account_id text primary key,auth_user_id uuid references auth.users," +
+      "status text,revision bigint,sessions_valid_after timestamptz,updated_at timestamptz);" +
+    "create table helmut_authz.memberships(account_id text references helmut_authz.accounts," +
+      "mandate_id text,role text,active boolean,can_write boolean);" +
     "create schema op03_synthetisch; create table op03_synthetisch.ueberleitung(auth_id uuid references auth.users, revision integer);" +
     "create table storage.objects(id uuid primary key);");
   const supabase = path.join(__dirname, "../supabase");
@@ -62,12 +68,19 @@ try {
     sql(fs.readFileSync(path.join(supabase, "migrations", migration), "utf8"));
   }
   sql("insert into public.profiles(id,name) values ('op01-a','Synthetisch A'),('op01-b','Synthetisch B');" +
+    "update public.helmut_store set data=data || '{\"rawItems\":[{\"sourceId\":\"op01-a-news\"},{\"sourceId\":\"op01-a-news-x-news\"},{\"sourceId\":\"op01-a-news\",\"politicianId\":\"op01-b\"}]}' where id='main';" +
     "insert into public.briefings(id,user_id) values ('op01-a','op01-a'),('op01-b','op01-b');" +
-    "insert into public.helmut_store(id,data) values ('main-auth','{\"sessions\":[{\"id\":\"synthetisch\"}]}');" +
-    "select public.helmut_auth_cas_patch_v2('main-auth',null,gen_random_uuid(),' {\"betriebskostenBudget\":{\"ausgang\":\"UNKNOWN\"}}',array[]::text[]);" +
-    "insert into auth.users(id) values ('a0000000-0000-4000-8000-000000000001');" +
+    "insert into public.helmut_store(id,data) values ('main-auth','{\"users\":[{\"id\":\"konto-a\",\"politicianId\":\"op01-a\",\"passwordHash\":\"alt\"},{\"id\":\"konto-b\",\"politicianId\":\"op01-b\",\"passwordHash\":\"alt\"}],\"sessions\":[{\"id\":\"synthetisch\"}],\"passwordTokens\":[{\"id\":\"altlink\"}]}');" +
+    "insert into public.helmut_store(id,data) values ('main-p-op01-a','{\"briefings\":[1]}');" +
+    "select public.helmut_auth_cas_patch_v2('main-auth',null,gen_random_uuid(),' {\"betriebskostenBudget\":{\"ausgang\":\"UNKNOWN\"},\"llmUsage\":[{\"politicianId\":\"op01-a\"},{\"politicianId\":\"op01-b\"}]}',array[]::text[]);" +
+    "insert into public.helmut_store(id,data) values ('main-cron-fairness','{\"crons\":{\"crawl\":{\"op01-a\":{},\"op01-b\":{}}},\"laeufe\":{\"run\":{\"geplant\":[\"op01-a\",\"op01-b\"],\"blockiert\":[\"op01-a\"],\"ausgaenge\":{\"op01-a\":{},\"op01-b\":{}}}}}');" +
+    "insert into auth.users(id,encrypted_password) values ('a0000000-0000-4000-8000-000000000001','synthetischer-altwert')," +
+      "('a0000000-0000-4000-8000-000000000003','synthetischer-zweitwert');" +
     "insert into auth.sessions values ('a0000000-0000-4000-8000-000000000002','a0000000-0000-4000-8000-000000000001');" +
-    "insert into op03_synthetisch.ueberleitung values ('a0000000-0000-4000-8000-000000000001',2);");
+    "insert into helmut_authz.accounts values ('konto-a','a0000000-0000-4000-8000-000000000001','active',2,now(),now())," +
+      "('konto-b','a0000000-0000-4000-8000-000000000003','active',1,now(),now());" +
+    "insert into helmut_authz.memberships values ('konto-a','op01-a','owner',true,true),('konto-b','op01-b','owner',true,true);" +
+    "insert into op03_synthetisch.ueberleitung values ('a0000000-0000-4000-8000-000000000003',2);");
 
   const keyDir = path.join(root, "keys");
   const archiveDir = path.join(root, "backups");
@@ -114,9 +127,54 @@ try {
 
   const restore = cli("wiederherstellen", { archiv: kopie, "pg-bin": bin, schluessel });
   assert.equal(restore.wiederhergestellt, true);
+  assert.equal(restore.wiederfreigabe, false);
   assert.equal(restore.sha256, quellQuittung.sha256);
   assert(restore.tabellenGeprueft >= quellQuittung.tabellenPublic + 4);
   ok("Restore in zweitem Cluster mit RLS, App-Auth, GoTrue-Testbestand und synthetischem OP-03-Register");
+
+  const nachlaufDir = path.join(root, "nachlauf");
+  fs.mkdirSync(nachlaufDir, { mode: 0o700 });
+  const protokoll = path.join(nachlaufDir, "eingabe.json");
+  const journal = path.join(nachlaufDir, "journal.gcm");
+  const stichtag = new Date().toISOString();
+  const vorSnapshot = new Date(Date.parse(quellQuittung.snapshotZeit) - 1000).toISOString();
+  fs.writeFileSync(protokoll, JSON.stringify({
+    von: vorSnapshot,
+    bis: stichtag,
+    loeschungen: [{ mandat: "op01-a", zeit: stichtag }, { mandat: "op01-b", zeit: vorSnapshot }]
+  }), { mode: 0o600 });
+  const sealed = cli("nachlauf-siegeln", { archiv: kopie, schluessel, protokoll, journal });
+  assert(!fs.readFileSync(journal).includes(Buffer.from("op01-a")));
+  const verschachtelt = path.join(copyDir, "journalordner");
+  fs.mkdirSync(verschachtelt, { mode: 0o700 });
+  cli("nachlauf-siegeln", { archiv: kopie, schluessel, protokoll, journal: path.join(verschachtelt, "verboten") }, { fehler: /getrennte Ablage/ });
+  const fehlerProtokoll = path.join(nachlaufDir, "ungueltig.json");
+  fs.writeFileSync(fehlerProtokoll, "synthetischer-Klartext-darf-nicht-ausgegeben-werden", { mode: 0o600 });
+  cli("nachlauf-siegeln", { archiv: kopie, schluessel, protokoll: fehlerProtokoll,
+    journal: path.join(nachlaufDir, "ungueltig.gcm") }, { fehler: /^OP 01: Nachlaufprotokoll ist kein gueltiges JSON\n?$/ });
+  const nachlauf = { archiv: kopie, "pg-bin": bin, schluessel, journal, "journal-sha256": sealed.journalSha256, stichtag };
+  cli("nachlauf-pruefen", { ...nachlauf, "journal-sha256": "0".repeat(64) }, { fehler: /Pruefsumme/ });
+  cli("nachlauf-pruefen", { ...nachlauf, stichtag: new Date(Date.parse(stichtag) - 1000).toISOString() }, { fehler: /Stichtag/ });
+  const geschuetzt = cli("nachlauf-pruefen", nachlauf);
+  assert.equal(geschuetzt.nachlauf.mandate, 1);
+  assert.equal(geschuetzt.nachlauf.profileVerbleibend, 1);
+  assert.equal(geschuetzt.nachlauf.rohobjekteVerbleibend, 2);
+  assert.equal(geschuetzt.nachlauf.altzugangGesperrt, true);
+  assert.equal(geschuetzt.wiederfreigabe, false);
+  ok("Getrenntes Journal mit Hash und Stichtag bindet Loeschung und sperrt alte Zugaenge");
+
+  sql("update public.helmut_store set data=data || '{\"rawItems\":[{\"politicianId\":\"op01-a\",\"profileId\":\"op01-b\"}]}' where id='main';");
+  const konfliktArchiv = path.join(archiveDir, "konflikt.hlb");
+  const konfliktJournal = path.join(nachlaufDir, "konflikt.gcm");
+  cli("sichern", { ...optionen, archiv: konfliktArchiv });
+  const konfliktStichtag = new Date().toISOString();
+  fs.writeFileSync(protokoll, JSON.stringify({
+    von: vorSnapshot, bis: konfliktStichtag, loeschungen: [{ mandat: "op01-a", zeit: konfliktStichtag }]
+  }), { mode: 0o600 });
+  const konfliktBeleg = cli("nachlauf-siegeln", { archiv: konfliktArchiv, schluessel, protokoll, journal: konfliktJournal });
+  cli("nachlauf-pruefen", { ...nachlauf, archiv: konfliktArchiv, journal: konfliktJournal,
+    "journal-sha256": konfliktBeleg.journalSha256, stichtag: konfliktStichtag }, { fehler: /psql fehlgeschlagen/ });
+  ok("Widerspruechliche Mandatsbindung sperrt den Nachlauf statt Daten eines zweiten Mandats zu loeschen");
 
   const manipuliert = path.join(archiveDir, "manipuliert.hlb");
   const bytes = fs.readFileSync(kopie);
