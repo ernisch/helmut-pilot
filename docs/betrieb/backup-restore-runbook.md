@@ -109,8 +109,10 @@ Für eine Wiederherstellungsübung mit Lösch- und Authentifizierungsnachlauf
 bestätigt der Betreiber aus einer unabhängigen aktuellen Ablage den
 Stichtag und die lückenlose Abdeckung seit dem Snapshot. Das Protokoll hat
 die Felder `von`, `bis` (RFC 3339) und `loeschungen`. Je bestätigter
-Mandatslöschung erfasst es `mandat` und `zeit`. Zeit und Art aus der
-ursprünglichen Entscheidung übernehmen. Keine Namen, Texte oder
+Mandatslöschung erfasst es `mandat` und als `zeit` den belegten Zeitstempel
+des wirksam gespeicherten Löschvollzugs. Antrags-, Entscheidungs- und
+Startzeit können davor liegen. Ist unklar, ob der Snapshot den Abschluss
+bereits enthält, bleibt die Wiederöffnung gesperrt. Keine Namen, Texte oder
 Zugangsmerkmale hinzufügen. Die Eingabe liegt während der Arbeit in einer
 privaten Datei auf dem verschlüsselten Betreiber-Dateisystem.
 
