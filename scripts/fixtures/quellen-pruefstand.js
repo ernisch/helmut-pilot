@@ -189,7 +189,7 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
       // Im gebundenen Pilotszenario führen fremde Tagesordnungen keine
       // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
-      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-pflichtquellen"].includes(process.argv[2]) && !pilotAusschuss
+      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-pflichtquellen", "zwei-mandate-morgen"].includes(process.argv[2]) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
         : drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
@@ -314,7 +314,7 @@ function monatsfeed(quelle, tag) {
     titel, "Mon, 23 Nov 2026 20:00:00 GMT", quelle.url)));
 }
 
-function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure }) {
+function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage }) {
   const wiederanlauf = Boolean(stoertag);
   const dynamischeTermine = monat || pilotfolge || pilotMorgen || abnahme;
   const pilotFeeds = pilotMorgen ? pilotPflichtfeeds().feeds : [];
@@ -434,19 +434,22 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       }) };
     }
     const dip = dipProbe(tag, wiederanlauf || pilotfolge || pilotMorgen || abnahme);
+    const archivTage = dipFixtureTage?.filter(tagImArchiv => tagImArchiv <= tag);
+    const archiv = archivTage ? archivTage.map(tagImArchiv => dipProbe(tagImArchiv, true)) : [dip];
+    const original = archiv.find(stand => stand.original === url.href);
     // Amtliches Original der DIP-Drucksache (PDF). Der Produktionscode laedt es fuer den Belegtext
     // (PDF-Belegpfad, #1584); ohne diese Antwort meldete der Pruefstand ein unbekanntes Ziel.
     // Synthetischer, vollstaendig extrahierbarer Inhalt, an den DIP-Titel gebunden.
-    if (url.href === dip.original) return { type: "application/pdf", body: pdf([
-      `Deutscher Bundestag Drucksache 21/${drucksachennummer(dip)}`,
+    if (original) return { type: "application/pdf", body: pdf([
+      `Deutscher Bundestag Drucksache 21/${drucksachennummer(original)}`,
       DIP_TITEL, "Antrag der Fraktion Beispiel", "Der Bundestag wolle beschliessen:",
       DIP_VORSCHLAG, "Begründung:", ...DIP_ANHOERUNG]) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache") {
       const nummer = url.searchParams.get("f.dokumentnummer");
-      if (abnahme && nummer) {
+      if (nummer && (abnahme || archivTage)) {
         // Ein DIP-Einzelabruf liefert das angefragte Dokument, auch wenn es aus
         // dem Vortagsbestand stammt. Die tagesgleiche Liste wäre eine Falschantwort.
-        const { tage: prueftage } = require("./pilot-dreitage");
+        const prueftage = archivTage || require("./pilot-dreitage").tage;
         const belege = prueftage.flatMap(prueftag => dokumente(prueftag, true));
         const { nummerAusUrl } = require("../../lib/helmut/dip-terminnachladung");
         return { type: "application/json", body: JSON.stringify({ documents: belege.filter(
@@ -467,12 +470,13 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       }
       return { type: "application/json", body: JSON.stringify({ documents }) };
     }
-    if (url.origin === new URL(DIP).origin && url.pathname === `/api/v1/vorgang/${dip.vorgangId}`)
-      return { type: "application/json", body: JSON.stringify({ id: dip.vorgangId, typ: "Vorgang",
-        titel: DIP_TITEL, vorgangstyp: "Antrag", wahlperiode: 21, datum: dip.datum,
-        aktualisiert: `${dip.datum}T01:00:00Z` }) };
+    const vorgang = archiv.find(stand => url.pathname === `/api/v1/vorgang/${stand.vorgangId}`);
+    if (url.origin === new URL(DIP).origin && vorgang)
+      return { type: "application/json", body: JSON.stringify({ id: vorgang.vorgangId, typ: "Vorgang",
+        titel: DIP_TITEL, vorgangstyp: "Antrag", wahlperiode: 21, datum: vorgang.datum,
+        aktualisiert: `${vorgang.datum}T01:00:00Z` }) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/vorgangsposition"
-      && url.searchParams.get("f.vorgang") === dip.vorgangId)
+      && archiv.some(stand => url.searchParams.get("f.vorgang") === stand.vorgangId))
       return { type: "application/json", body: JSON.stringify({ numFound: 0, documents: [], cursor: "" }) };
     if (!abnahme && url.origin === GOOGLE && url.pathname === "/rss/search") {
       if (saubererMorgen) return { type: "application/rss+xml", body: leer };
@@ -525,8 +529,8 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
 async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false,
-  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, abnahme = null, azure = null } = {}) {
-  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure });
+  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, abnahme = null, azure = null, dipFixtureTage = null } = {}) {
+  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage });
   const weg = "/openai/v1/responses";
   const eingang = azure ? randomBytes(32).toString("hex") : null;
   const server = http.createServer((req, res) => {

@@ -36,6 +36,7 @@ const VARIANTEN = Object.freeze({
   "pilot-dreitage": "Drei vollständige Pilottage mit öffentlichem Pilotplan, Altaufträgen und Störungen",
   "pilot-pflichtquellen": "Regierungsfeed, HIB und DIP einzeln und gemeinsam gestört, mit Produktleser und Folgetag",
   "pilottag": "Ein regulärer Tag mit einem synthetischen Pilotmandat, ohne Altaufträge",
+  "zwei-mandate-morgen": "Zwei Morgen im selben Bestand mit gestufter Aufnahme und getrenntem KI-Callcap",
   "pilottage": "Zwei reguläre Tage mit einem synthetischen Pilotmandat und gemeinsamem Speicher",
   "morgen-artikelluecke": "Ein Morgen mit einem gebundenen, endgültig gescheiterten Pflichtartikel",
   "wiederanlauf": "Drei Tage mit Quellenstoerung am zweiten Tag und Nachholung"

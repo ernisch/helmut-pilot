@@ -90,7 +90,7 @@ function start(args) {
   if (args.length > 3 || !Object.hasOwn(auswahl, quelle)
     || !["ohne", "bundestag", "landtag"].includes(mandat)
     || !["zwei-tage", "sauberer-morgen", "pilot-morgen", "pilot-betriebstag", "pilot-paketerholung", "pilot-dreitage",
-      "pilot-pflichtquellen", "pilottag", "pilottage", "morgen-artikelluecke", "wiederanlauf"].includes(pruefvariante)
+      "pilot-pflichtquellen", "pilottag", "pilottage", "zwei-mandate-morgen", "morgen-artikelluecke", "wiederanlauf"].includes(pruefvariante)
     || (pruefvariante !== "zwei-tage" && quelle !== "produktionsnah")
     || (quelle !== "bundestag-kalender" && mandat !== "ohne")) {
     console.error("quellen-entwicklungspruefung: auswahl-ungueltig");

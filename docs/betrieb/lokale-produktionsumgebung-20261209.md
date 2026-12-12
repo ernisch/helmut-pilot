@@ -83,6 +83,40 @@ SHA-256 `9f3c2ce6e2c8b04d17827ae643a4073c0868b44cdb3d901af967d8886b598905`.
 Die strengeren Assertions zu Sucharten und HTTP-Störungen wurden zusätzlich
 gegen denselben Bericht und gegen absichtlich doppelte Einträge geprüft.
 
+### Gestufter Zwei-Mandats-Morgen
+
+```sh
+node scripts/lokal.js -- node scripts/helmut-lokal.js lauf zwei-mandate-morgen --nur-commit --ki simuliert
+```
+
+Der kurze Lauf verwendet für beide Morgen denselben isolierten Datenbestand.
+Am ersten Morgen muss das Bestandsmandat bis 07:30 Uhr Berlin eine vollständige
+quittierte Ausgabe erhalten. Das gesperrte zweite Konto hat ein inaktives Profil,
+für das bis 07:30 Uhr keine eigenen Aufträge oder Pakete entstehen. Die regulären
+Quellenfenster des ersten Tages stellen den fortlaufenden Abendbestand her.
+
+Für den zweiten Morgen wird ausschließlich das synthetische Profil im
+Prüfstand aktiviert. Der Prüfstand weist zuerst die Sperre mit der alten
+Einprofilzulassung nach und setzt dann die explizite Zwei-Profil-Zulassung
+für denselben unveränderten Geldvertrag. Er prüft erneut die vollständige
+Bestandsausgabe, genau einen gemeinsamen DIP-Quellenauftrag je Tag, getrennte
+Paketbindungen und die unveränderten Quittungen des Vortags. Der atomare
+Aufrufdeckel des zweiten Mandats weist den nächsten Aufruf vor einer
+Buchung im gemeinsamen Aufrufzähler ab. Sein Paketstatus wird separat erfasst.
+
+Der Lauf verwendet simulierte Quellen und Modellantworten. Das zweite Konto
+bleibt gesperrt. Echte Einladung, Kundenzugang, Büroausgaben und
+Produktionskapazität brauchen eigene Nachweise.
+
+**Lokaler Nachweis am 12.12.2026.** Auf `9f4d1a6b` mit der
+Prüfstandsänderung bestätigte der Lauf 10/10 Prüfungen und beide vollständigen
+Bestandsmorgen mit jeweils 6/6 bestätigten Pflichtabrufen. Das Zweitmandat
+erhielt eine quittierte Teilfassung. Sieben simulierte Modellaufrufe und
+0 USD. Der erste Zwei-Profil-Lauf und eine Ein-Profil-Gegenprobe zeigten
+dieselbe DIP-Teilquittung am zweiten Morgen. Die synthetische Terminabfrage
+hatte die angeforderte Drucksachennummer mit der Tagesantwort verwechselt.
+Die gezielte Fixture-Korrektur bindet Nachladungen an die angeforderte Nummer.
+
 ## Was wiederverwendet wird (und was neu ist)
 
 | Baustein | Quelle |
