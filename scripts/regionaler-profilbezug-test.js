@@ -44,6 +44,23 @@ assert(potsdam.optional.includes("regional-brandenburg"));
 assert(potsdam.optionalMissing.includes("regionalpaket:brandenburg"));
 assert(!potsdam.optional.includes("regional-berlin"));
 
+const wahlkreiseBrandenburg = [];
+for (let nummer = 1; nummer <= 44; nummer++) {
+  const { wahlkreis } = regionalerProfilbezug({ ...brandenburg, constituency: `WK ${nummer}` });
+  assert.equal(wahlkreis.nummer, nummer);
+  assert.ok(wahlkreis.name, `Amtlicher Name für Wahlkreis ${nummer}`);
+  assert.deepEqual(regionalerProfilbezug({ ...brandenburg, constituency: wahlkreis.name }).wahlkreis, wahlkreis);
+  wahlkreiseBrandenburg.push(wahlkreis.name);
+}
+assert.equal(new Set(wahlkreiseBrandenburg).size, 44);
+const havelI = regionalerProfilbezug({ ...brandenburg, constituency: "Brandenburg an der Havel I/Potsdam-Mittelmark I" });
+assert.equal(havelI.wahlkreis.nummer, 16);
+assert(havelI.originale.some(o => o.originalUrl.endsWith("/ergebnisse_wahlkreis_16.html")));
+const havelII = regionalerProfilbezug({ ...brandenburg, constituency: "Brandenburg an der Havel II" });
+assert.equal(havelII.wahlkreis.nummer, 17);
+assert(havelII.originale.some(o => o.originalUrl.endsWith("/ergebnisse_wahlkreis_17.html")));
+assert.equal(regionalerProfilbezug({ ...brandenburg, constituency: "Brandenburg an der Havel" }).status, "wahlkreis_offen");
+
 const liste = regionalerProfilbezug({ ...berlin, listenmandat: true, constituency: "Mitte 7", location: "Mitte",
   regionalInterests: ["Pankow", "Niedersachsen"], regionNote: "Pankow" });
 assert.equal(liste.status, "listenregion");
@@ -63,6 +80,7 @@ assert(!resolveProfilePackages({ ...bund, constituency: "Salzgitter", listenmand
 
 for (const profil of [
   { ...berlin, wahlkreis: "Mitte 8" }, { ...berlin, wahlkreis: "WK 0805: Mitte 1" }, { ...brandenburg, constituency: "45" },
+  { ...brandenburg, constituency: "16: Brandenburg an der Havel II" },
   { ...bund, state: "Bayern", constituency: "74" }, { ...bund, state: "Berlin", constituency: "74: Berlin-Neukölln" },
   { ...bund, state: "Berlin", constituency: "Berlin-Mitte", wahlkreis: "Berlin-Pankow" },
   { ...bund, state: "Brandenburg", constituency: "Berlin-Mitte" }
@@ -96,4 +114,4 @@ for (const key of ["regional-berlin", "regional-brandenburg"]) {
   assert.deepEqual(packageKeysForSource({ id: key, name: key, regional: true, regionalPaket: key }), [key]);
 }
 
-console.log("PASS regionale Profilbindung: 6 Bundeswahlkreise, Berlin/Brandenburg, Direkt- und Listenmandate, Widersprüche, amtliche Originale und unveränderte Aktivierungsgrenzen");
+console.log("PASS regionale Profilbindung: 6 Bundeswahlkreise, Berlin und alle 44 Brandenburger Wahlkreise, Direkt- und Listenmandate, Widersprüche und amtliche Originale");

@@ -5,6 +5,10 @@ keine Produktionsdaten geändert. Alle Abrufe 30.11.2026 zwischen 12:15 und 12:3
 Berlin (`Europe/Berlin`), einfacher `curl`-Client, keine Bot-Umgehung, kein Retry auf 403.
 Grundlage: `landtag-playbook-20261130.md`, Paket `pkg-brandenburg-basis`.
 
+Die Abrufbefunde und Empfehlungen vom 30.11. sind historische Technikbefunde.
+Insbesondere „sofort nutzbar (Text)“ belegt keine kommerziellen Textrechte.
+Für die weitere Nutzung gilt der [Rechtebefund in #1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7641731162).
+
 ## 1 · Befund je Quelle
 
 | class | Quelle (exakte URL) | HTTP | robots.txt | RSS/Text | Textlänge | Lizenz/Nutzung | Urteil |
@@ -40,6 +44,58 @@ Die Kundenausgabe verlinkt auf das direkte BRAVORS-Original, wenn der bereits
 mandatsgebundene Gesetzesbeleg Ausgabeteil, Jahr, Nummer und Datum bestätigt.
 Der neue Link entsteht aus dem belegten Original, nicht aus einer vermuteten
 Dateiadresse. Die BRAVORS-Abrufregeln geben 20 Sekunden Wartezeit vor.
+
+## Nachtrag am 12.12.2026 · Kommunaler Originalbeleg für Brandenburg an der Havel
+
+Die Stadt veröffentlicht im [amtlichen Jahresindex](https://www.stadt-brandenburg.de/rathaus/amtsblatt)
+die Ausgabe 31 vom 09.12.2026. Das [Original, Seite 2](https://www.stadt-brandenburg.de/fileadmin/pdf/10/Buero_SVV/Amtsblatt/2026/Amtsblatt_31_26.pdf#page=2)
+belegt den Beschluss 207/2026 in der öffentlichen Sitzung der Stadtverordnetenversammlung
+am 25.11.2026. Die [Abrufregeln der Stadt](https://www.stadt-brandenburg.de/robots.txt)
+sperren diesen Index und den PDF-Pfad für allgemeine Clients nicht. Der gesperrte Pfad
+`/rathaus/stadtverordnete/termine-vorlagen/` bleibt ausgeschlossen.
+
+Lokaler Nachweis mit dem bestehenden begrenzten PDF-Leser. Nach einem begrenzten
+Abruf des exakten kommunalen Originals `PFAD_ZUM_ORIGINAL.pdf` ersetzen.
+Die Prüfsumme bindet die Felder an diese Fassung. Der Befehl gibt keine Textpassage aus.
+
+```bash
+node scripts/lokal.js -- node - PFAD_ZUM_ORIGINAL.pdf <<'NODE'
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { createHash } = require("node:crypto");
+const { lesen } = require("./lib/helmut/quellen-bundestag-termine-pdf");
+
+async function pruefen() {
+  const bytes = readFileSync(process.argv[2]);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  assert.equal(sha256, "91889f45ccd4e194f2eac0164a1f17a685888d43805f7dd4b96ac43f70fbbd25");
+  const [titel, seite] = await lesen(bytes, {
+    grenzen: { maxPages: 2, seitenKappen: true, maxBytes: 1048576 },
+  });
+  assert.ok(/Brandenburg an der Havel, 09\.12\.2026\s+Nr\.\s*31\b/.test(titel), "Ausgabe fehlt");
+  assert.ok(/Stadtverordnetenversammlung der Stadt Brandenburg an der Havel vom 25\.11\.2026/.test(seite),
+    "Sitzung fehlt");
+  const zeilen = seite.split("\n");
+  const beschluss = zeilen.findIndex(zeile => /^\s*Beschluss-Nr\. 207\/2026\s*$/.test(zeile));
+  assert.ok(beschluss > 0, "Beschlussnummer fehlt");
+  const abschnitt = zeilen.slice(0, beschluss).reverse()
+    .find(zeile => /-\s*(?:nicht\s*)?öffentliche Sitzung\s*-/.test(zeile));
+  assert.ok(/^\s*-\s*öffentliche Sitzung\s*-\s*$/.test(abschnitt), "Öffentlicher Abschnitt fehlt");
+  console.log({ ausgabe: "31/2026", veroeffentlicht: "2026-12-09",
+    sitzung: "2026-11-25", beschluss: "207/2026", sha256 });
+}
+pruefen().catch(() => {
+  console.error("Die Datei entspricht dem dokumentierten Originalbeleg nicht.");
+  process.exitCode = 1;
+});
+NODE
+```
+
+Wiederverwendbar sind hier Ort und Gremium, Sitzungs- und Veröffentlichungsdatum,
+Ausgaben- und Beschlussnummer mit Direktlink. Der Probeumfang umfasst einen öffentlichen
+Beschluss. Für regelmäßige regionale Verarbeitung fehlen noch ein geprüfter
+Serienabruf sowie die fachliche Zuordnung über die vorhandenen Gebietsbindungen.
+Personenangaben und Amtsblatttexte gehören nicht zum festgehaltenen Datenumfang.
 
 ## 2 · Empfehlung
 
