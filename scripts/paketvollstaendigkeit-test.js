@@ -46,6 +46,7 @@ const byKey = new Map(A.pakete.map((p) => [p.key, p]));
 // rot — kein stilles Wachsen des Paketbestands.
 const ERWARTETE_PAKETE = [
   "bund-basis", "arbeit-und-soziales", "die-linke-bund", "regional-niedersachsen",
+  "regional-berlin", "regional-brandenburg",
   "berlin-basis", "brandenburg-basis", "die-linke-berlin", "die-linke-brandenburg",
   "partei-cdu-berlin", "partei-spd-berlin", "partei-gruene-berlin", "partei-cdu-brandenburg", "partei-spd-brandenburg"
 ].sort();
@@ -68,7 +69,7 @@ const NDS_BENANNT = [
 
 // ============ 1 · Kein erwartetes Paket fehlt, keines kommt still dazu ============
 console.log("== 1 · Paketbestand ==");
-check("Alle bisherigen Pakete plus Erweiterungen einschließlich FREIE WÄHLER vorhanden", A.pakete.length === 59
+check("Alle bisherigen Pakete plus Regionalpakete Berlin und Brandenburg vorhanden", A.pakete.length === 61
   && ERWARTETE_PAKETE.every((key) => byKey.has(key)) && byKey.has("partei-freie-waehler-bund"));
 check("jedes Paket hat eine fachliche Anforderung (Zweck + Zustaendigkeit + Beleg)",
   A.pakete.every((p) => PACKAGE_REQUIREMENTS[p.key] && p.zweck && p.zustaendigkeit && p.belegt));
@@ -86,6 +87,14 @@ console.log("== 2 · Zuordnungen vorhanden ==");
 check("Jedes aktive Paket trägt Abrufwege", A.pakete.filter((p) => p.status === "active").every((p) => p.wege > 0));
 check("Leere vorbereitete Pakete werden ausdrücklich blockiert ausgewiesen",
   A.pakete.filter((p) => p.wege === 0).every((p) => p.status === "prepared" && p.ergebnis === "blockiert"));
+for (const key of ["regional-berlin", "regional-brandenburg"]) {
+  const paket = byKey.get(key);
+  check(`${key}: belegte Regionalbindung lässt alle sechs Versorgungsklassen bis zur Freigabe offen`,
+    paket.status === "prepared" && paket.ergebnis === "blockiert" && paket.wege === 0
+    && JSON.stringify(paket.pflichtklassen) === JSON.stringify(byKey.get("regional-niedersachsen").pflichtklassen)
+    && paket.fehlend.length === 6 && paket.pflichtrollen.includes("official_primary") && paket.pflichtrollen.includes("journalistic")
+    && paket.einschraenkungen.length === 2);
+}
 check("die vier vorbereiteten Landespakete sind im vereinigten Modell NICHT leer",
   ["berlin-basis", "brandenburg-basis", "die-linke-berlin", "die-linke-brandenburg"].every((k) => byKey.get(k).wege > 0));
 check("Neue Landesquellen sind im gemeinsamen Katalog vorhanden", (() => {
@@ -437,7 +446,12 @@ check("die 5 always_on-Kernwege plus die drei freigegebenen Partei-Direktfeeds s
 })());
 // 145 seit der Ausschuss-Korrektur: genau EIN neuer Abrufweg (der bis dahin fehlende
 // 24. staendige Ausschuss). Belegt in scripts/bundestag-ausschuesse-test.js.
-check("Alle Katalogquellen plus DIP sind abgebildet", buildFullModel().retrievalPaths.length === v1Sources.length + 1);
+check("Alle Katalogquellen sowie DIP und die drei vorbereiteten Landesfaktenwege sind abgebildet", (() => {
+  const ids = buildFullModel().retrievalPaths.map(p => p.id);
+  return ids.length === v1Sources.length + 4
+    && ["rp-dip", "rp-be-landtag-termine-plenum", "rp-be-landtag-termine-ausschuesse",
+      "rp-bb-landtag-beschlossene-gesetze"].every(id => ids.includes(id));
+})());
 check("Vorbereitete Erweiterungen erzeugen keine zusätzlichen automatischen Quellen", (() => {
   const m = buildFullModel();
   const z = m.retrievalPaths.reduce((acc, p) => { acc[p.activation_mode] = (acc[p.activation_mode] || 0) + 1; return acc; }, {});

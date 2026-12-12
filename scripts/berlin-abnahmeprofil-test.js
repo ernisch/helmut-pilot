@@ -117,8 +117,12 @@ const FLAG_BE = { HELMUT_LANDESMODULE: "berlin" };
   check("2e Pflichtpakete sind genau bund-basis + berlin-basis",
     gleich(r.required.slice().sort(), P.ERWARTETE_PAKETE.required.slice().sort()), r.required.join(","));
   check("2f Kein Pflichtpaket fehlt (requiredMissing leer)", r.requiredMissing.length === 0, r.requiredMissing.join(","));
-  check("2g Optional ist ausschliesslich das (nicht existierende) persönliche Paket",
-    gleich(r.optional, P.ERWARTETE_PAKETE.optionalErlaubt), r.optional.join(","));
+  check("2g Optional sind das vorbereitete Regionalpaket und die folgenlose persönliche Referenz",
+    gleich(r.optional.slice().sort(), [...P.ERWARTETE_PAKETE.optionalErlaubt, "regional-berlin"].sort())
+    && gleich(r.optionalMissing, ["regionalpaket:berlin"])
+    && r.diagnostics.regional.paket === "regional-berlin"
+    && PACKAGE_DEFINITIONS.some(pk => pk.key === "regional-berlin" && pk.status === "prepared" && !pk.is_base),
+    [...r.optional, ...r.optionalMissing].join(","));
   check("2h Kein verbotenes Paket wird gezogen",
     P.ERWARTETE_PAKETE.verboten.every((k) => !r.all.includes(k)), r.all.join(","));
   check("2i Die Referenz auf das persönliche Paket bleibt folgenlos (kein solches Paket existiert)",

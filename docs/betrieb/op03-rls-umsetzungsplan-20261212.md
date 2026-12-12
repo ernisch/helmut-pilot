@@ -195,3 +195,52 @@ Entscheidung über Bestandssitzungen, ein freigegebener echter Zustell- und
 Anmeldetest sowie vor der ersten echten Aufnahme die fachliche und rechtliche
 Vorprüfung des jeweiligen Mandats. Der lokale Nachweis umfasst keine
 Produktionsumschaltung.
+
+### Freigabevorbereitung für Supabase und den Pilotbetrieb
+
+Der Stand `87ef87ed` unterstützt den isolierten GoTrue-Betrieb auf Loopback.
+Der Schutz sperrt Production und Vercel. Die lokalen Auth- und
+Rücksetzpfade sind an Loopback gebunden und der lokale Zustelltest nutzt
+Mailpit. Für Production fehlen ein separater Hosted-Adapter und eine
+Abnahme mit den tatsächlich vorgesehenen Dienstrollen. Die bisherigen
+GoTrue-, Bestandswechsel- und Restore-Belege bleiben für den lokalen
+Umfang gültig. [Lokale Abnahme in PR #1649](https://github.com/ernisch/helmut-pilot/pull/1649)
+
+1. **Hosted-Kandidat vorbereiten.** Supabase Auth und PostgREST an genau
+   dasselbe freigegebene Projekt und feste HTTPS-Endpunkte binden. Das
+   Kunden-JWT bleibt der Nutzerbeleg für PostgREST. Publishable- und
+   Dienstschlüssel erhalten ihren jeweiligen API-Key-Zweck. Der
+   Dienstzugriff bleibt auf vorhandene Betriebsdienste, ausdrücklich
+   berechtigte Verwaltungsaktionen und die begrenzten Abrechnungsoperationen
+   beschränkt. Ein fester vertrauenswürdiger HTTPS-Ursprung bindet
+   Rücksetzlinks und Cookies. Die lokale Sperre bleibt bestehen.
+   [Supabase-Schlüsselvertrag](https://supabase.com/docs/guides/getting-started/api-keys)
+2. **Wiederherstellung und wirksame Rechte vor der Migration nachweisen.**
+   WT3 bestätigt gemeinsam den produktiven Export und dessen isolierten
+   Restore. OP 01 wartet auf den serverseitig erzwungenen Sicherungszugang.
+   Inventar und Prüfreihenfolge binden Commit, wirksame Rechte an Tabellen,
+   Spalten, Views und Funktionen, Dienstpfade, Sitzungs-/Mandatsbindungen
+   und die bestehenden Pilotaufträge. Die OP-03-Migration berührt Grants
+   im exponierten Schema auch bei geschlossenem App-Schalter.
+   [OP-01-Blocker](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7643577186)
+3. **Migration und Umschaltung einzeln freigeben.** Erst nach bestätigtem
+   Vorwert, Restore und eigener Migrationsfreigabe folgt die versionierte
+   Transaktion bei geschlossenem App-Schalter. Anschließend die erwarteten
+   Rechte und die laufende Pilotversorgung lesend prüfen. Für den Hosted-Start
+   und echte Zustellung braucht es eine gesonderte Freigabe mit einem
+   eindeutig benannten Testmandat und einer bestätigten Testadresse. Login,
+   Logout, Einmalreset, Zugriffstrennung und Auslieferung im normalen Pfad
+   abnehmen. Bestandskonten erst danach je bestätigter Kontobindung und
+   eigener Freigabe umstellen.
+4. **Rückweg offen halten.** Bei FAIL, unklarem Schreibausgang, fremdem
+   Zugriff, ungebundener Zustellung oder Pilotregression weitere Wechsel
+   anhalten und den betroffenen Zugang geschlossen bestätigen. Den
+   vorgesehenen Rückweg für das Konto ausführen, Sperrzeitpunkt und Widerruf
+   lesen und den neuen Legacy-Einmalzugang gebunden ausgeben. Die vorhandene
+   Datenbanksperre widerruft den Mandatszugriff. Die Hosted-Abnahme muss
+   zusätzlich die Abmeldung beim Auth-Anbieter bestätigen. Der globale
+   SQL-Rückweg sperrt die neuen Kundenrechte und erhält Daten, ersetzt
+   aber weder die Kontoabwicklung noch die Wiederherstellung. Ein Restore
+   hat eine eigene Entscheidung und muss vor Wiederöffnung mit neueren
+   Widerrufen, Passwortständen, Aufträgen und Budgetbuchungen abgeglichen
+   werden.

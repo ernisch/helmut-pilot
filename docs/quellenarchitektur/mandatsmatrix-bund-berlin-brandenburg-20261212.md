@@ -156,6 +156,47 @@ amtlichen HTML-/RSS-Fakten und Originale sind getrennt zu behandeln.
 [Ausgabepfad](../../lib/helmut/parlamentsbelege-produkt.js) ·
 [Offline- und Browsertest](../../scripts/parlamentsbelege-produkt-test.js)
 
+## Regulärer Abruf und Kundenausgabe
+
+Die gemeinsame lokale Abnahme führt vier Bundestags-, vier Berliner und zwei
+Brandenburger Konstellationen durch Resolver, Auftragsplanung, Morgenpaket
+und Kundenausgabe. Alle zehn liefern eine Teilfassung mit den jeweils belegten
+Fundstellen. In keiner Konstellation ist die fachliche Versorgung vollständig.
+Eine bloße Fundstelle erzeugt weder einen Radareintrag noch einen Büroentwurf.
+[Abnahmesuite](../../scripts/quellen-mandatskonstellationen-test.js)
+
+Zwei Berliner Kalender-XML und die erste Seite des Brandenburger
+Beschlussverzeichnisses sind als pausierte Katalogwege angelegt. Im lokalen
+Worker-Test teilen sich mehrere Berliner Mandate je Kalender einen Abruf.
+Bestätigte Faktenstände werden datensparsam abgelegt und quittiert. Der
+Brandenburger Kundenpfad kann die neueste Verzeichnisfassung auf eine im eigenen
+Vorgang belegte Drucksache beziehen. Die Verzeichnisdaten bestehen aus amtlichen
+öffentlichen Fakten und Originalverweisen. Änderungen der Fassung können einen
+bisher angezeigten Beschlussstand zurücknehmen.
+[Berliner Plenarkalender](https://www.parlament-berlin.de/appointments_plen_utf8.xml) ·
+[Berliner Ausschusskalender](https://www.parlament-berlin.de/appointments_com_utf8.xml) ·
+[Brandenburger Verzeichnis](https://www.landtag.brandenburg.de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257)
+
+Beim Brandenburger Landtag antworteten die geprüften amtlichen RSS-Wege. Der
+Abruf von `/robots.txt` auf demselben Host lieferte eine HTML-Fehlerseite. Der
+reguläre Faktenabruf hält daher vor dem Original an. Der amtliche WP8-Export
+liegt auf einem anderen Host mit ausdrücklicher Abrufsperre. Berlin hat weiter
+eine Lücke bei regelmäßig abrufbaren Vorgängen, Beratungsständen und Fristen.
+Die Parteipakete bleiben bei offenen Nutzungsrechten auf die belegten amtlichen
+Fakten und Originalverweise begrenzt. [Brandenburger RSS-Übersicht](https://www.landtag.brandenburg.de/de/rss-infodienste/12411) ·
+[Rechtebelege WT3](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7641731162)
+
+`regional-berlin` und `regional-brandenburg` verwenden denselben Resolver wie die
+bisherigen Regionalpakete. Direktmandate erhalten die bestätigte amtliche
+Gebietszuordnung. Listenmandate verwenden die ausdrücklich gewählte Region.
+Widersprüche bleiben sichtbar. Die Automatik der Regionalpakete bleibt blockiert.
+Die geprüften BVV-Sitzungsdienste sperren automatischen Abruf. Zwei offene
+Datensätze zu Berliner Bezirksamtsbeschlüssen belegen einen Archivpfad. Die
+geprüften Stände vom 17.09.2026 und 16.11.2026 decken keine laufende
+BVV-Versorgung ab. [Abrufregeln BVV Mitte](https://www.sitzungsdienst-mitte.de/robots.txt) ·
+[Treptow-Köpenick](https://daten.berlin.de/datensaetze/simple_search_wwwberlindebatreptowkoepenickpolitikundverwaltungbezirksamtbeschluessesimplesearch) ·
+[Steglitz-Zehlendorf](https://daten.berlin.de/datensaetze/simple_search_wwwberlindebasteglitzzehle_fad5eadf6ae893ce539a41e9a8a585d5_rsichtderbeschluesse)
+
 ## Lokale Prüfung am Stand `cd554f58`
 
 Alle Befehle liefen über `scripts/lokal.js`. Die Simulation hat keine Netzanfrage, Zustellung oder fachliche Morgenausgabe ausgeführt.
