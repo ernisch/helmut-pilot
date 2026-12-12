@@ -359,45 +359,11 @@ async function main() {
     const archiveReply = await fetch(appBase + "/api/privacy/export", { headers: { Cookie: originalCookie } });
     assert.equal(archiveReply.status, 200);
     assert.deepEqual((await archiveReply.json()).v3Tabellen.tabellen.office_outputs.map(row => row.id), [outputId]);
-    const berlinOriginal = require("../lib/helmut/quellenarchitektur/pardok-parser")
-      .parsePardokDocumentsFromString(readFileSync(join(__dirname, "fixtures/landesmodule-20261106/berlin-wp20.xml"), "utf8"),
-        { land: "berlin" }).documents
-      .map(row => require("../lib/helmut/quellenarchitektur/pardok-dokumentklassen").zuRohdokument(row,
-        { sourceId: "be-landtag-pardok-wp20" }))
-      .find(row => row.url.includes("/DruckSachen/")).url;
-    const bbOriginal = "https://www.landtag.brandenburg.de/de/termine/28._(oeffentliche)_sitzung_des_hauptausschusses/46786";
-    assert(readFileSync(join(__dirname, "fixtures/brandenburg-landtag-termine-50253-20261002.html"), "utf8").includes(bbOriginal));
-    const literal = (value) => "'" + value.replaceAll("'", "''") + "'";
-    psql(`insert into public.raw_documents (id, marker, url, source_id, source_type) values
-        ('original-be', 'Kein Kundentext', ${literal(berlinOriginal)}, 'be-landtag-pardok-wp20', 'parliament'),
-        ('original-bb', 'Kein Kundentext', ${literal(bbOriginal)}, 'bb-landtag-ausschuesse', 'parliament');
-      insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id) values
-        ('be-entscheidung', 'op03-bestand-a', 'ko-land-be', 'land-be'),
-        ('bb-entscheidung', 'op03-bestand-a', 'ko-land-bb', 'land-bb');
-      insert into public.ko_document_links values ('ko-land-be', 'original-be'), ('ko-land-bb', 'original-bb');`);
-    const productRuntime = require("../lib/helmut/op03-runtime");
-    const storage = require("../lib/helmut/storage");
-    const productAuth = require("../lib/helmut/auth");
-    for (const [land, id, alternative, original] of [
-      ["Berlin", "land-be", "land-bb", berlinOriginal],
-      ["Brandenburg", "land-bb", "land-be", bbOriginal]
-    ]) {
-      psql(`update public.mandate_profiles set politische_ebene='landtag', bundesland=${literal(land)}
-        where user_id='op03-bestand-a'`);
-      const checked = await productAuth.getAuthContext({ headers: { cookie: originalCookie } });
-      await productRuntime.withRequest(async () => {
-        productRuntime.bindRequest(checked.op03);
-        const sourceRows = await storage.getLandesOriginalverweise("op03-bestand-a", [id, alternative]);
-        assert.deepEqual(Object.keys(sourceRows), [id]);
-        assert.deepEqual(Object.keys(sourceRows[id][0]).sort(), ["canonical_url", "id", "source_id", "source_type", "url"]);
-        const profileNow = await storage.getProfile("op03-bestand-a");
-        const visible = { lageBriefing: { vorgaenge: [{ vorgangId: id, sources: [{ url: original }] }] } };
-        const prepared = await require("../lib/helmut/parlamentsbelege-produkt").ergaenzeAusgabe(visible, profileNow);
-        assert.equal(prepared.lageBriefing.parlamentsKontext.land, land.toLowerCase());
-        assert.deepEqual(prepared.lageBriefing.parlamentsKontext.belege.map(row => row.originalUrl), [original]);
-      });
-    }
-    console.log("PASS OP 03: Berliner und Brandenburger Originalverweise bleiben im zugeordneten Mandat und enthalten keine Dokumenttexte.");
+    const officeSession = await auth.signIn({ email: first.email, password: newPassword });
+    await require("./fixtures/op03-buero-datenbank").pruefeOp03Buero({
+      psql, appBase, headers, accessToken: officeSession.accessToken, restBase, publishableKey
+    });
+    await require("./fixtures/op03-landesdatenbank").pruefeOp03Landesfakten({ psql, cookie: originalCookie });
     console.log("PASS OP 03: eigene Aufgaben revisionsgebunden ändern und ungebundene Büroaltstände nur im Mandatsarchiv ausgeben.");
     const deleteReply = await fetch(appBase + "/api/privacy/delete", {
       method: "POST",

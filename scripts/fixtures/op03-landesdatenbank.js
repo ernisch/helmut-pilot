@@ -1,0 +1,82 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const K = require("../../lib/helmut/berlin-sitzungskalender");
+const { berlinTagKey } = require("../../lib/helmut/briefing-frische");
+
+const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
+
+function kalenderAusFixture(now) {
+  const jetzt = new Date(now.getTime() - 3_600_000);
+  const morgen = berlinTagKey(new Date(now.getTime() + 86_400_000));
+  const fields = { Termin_ID: "90210", committee_name: "Plenum", wahlperiode: "20",
+    date_time: morgen + " 10:00:00", date_time_end: morgen + " 18:00:00", title: "Synthetische Sitzung",
+    updated: berlinTagKey(jetzt) + " 00:01:00" };
+  const entry = Object.entries(fields).map(([field, value]) => `<field name="${field}">${value}</field>`).join("");
+  const xml = '<?xml version="1.0"?><resultset statement="CALL GetAppointmentsForNewsMLG2(7)"'
+    + ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><row>' + entry
+    + '<field name="address" xsi:nil="true" /><field name="capacity" xsi:nil="true" /></row></resultset>';
+  return K.kalenderRohdokument({ url: K.QUELLEN[0].url, xml, abgerufenAm: jetzt.toISOString() });
+}
+
+async function pruefeOp03Landesfakten({ psql, cookie }) {
+  const fixtures = require("../parlamentsbelege-produkt-test");
+  const berlin = fixtures.berlinStandAusOriginal().find(doc => doc.raw.helmutPardokBeleg?.dokumenttyp === "Behandlung im Plenum");
+  const bb = fixtures.brandenburgStandAusOriginal();
+  const kalender = kalenderAusFixture(new Date());
+  const frist = fixtures.brandenburgVorgangsfristAusFixture();
+  const beschluss = fixtures.brandenburgBeschlussAusFixture();
+  const drs = { id: "original-bb-frist-drs", url: fixtures.FRIST_DRUCKSACHE_URL,
+    source_id: "bb-plenum", source_type: "parliament", raw: {} };
+  const mandate = "op03-bestand-a";
+  const runtime = require("../../lib/helmut/op03-runtime");
+  const storage = require("../../lib/helmut/storage");
+  const auth = require("../../lib/helmut/auth");
+  const { ergaenzeAusgabe } = require("../../lib/helmut/parlamentsbelege-produkt");
+  psql(`insert into public.raw_documents
+      select * from jsonb_populate_recordset(null::public.raw_documents,
+        ${literal(JSON.stringify([berlin, bb, kalender, frist, drs, beschluss]))}::jsonb);
+    insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id) values
+      ('be-entscheidung', 'op03-bestand-a', 'ko-land-be', 'land-be'),
+      ('bb-entscheidung', 'op03-bestand-a', 'ko-land-bb', 'land-bb');
+    insert into public.ko_document_links values
+      ('ko-land-be', ${literal(berlin.id)}), ('ko-land-bb', ${literal(bb.id)}),
+      ('ko-land-bb', ${literal(frist.id)}), ('ko-land-bb', ${literal(drs.id)}),
+      ('ko-land-bb', ${literal(beschluss.id)});`);
+
+  for (const [land, id, alternative, docs] of [
+    ["Berlin", "land-be", "land-bb", [berlin]],
+    ["Brandenburg", "land-bb", "land-be", [bb, frist, drs, beschluss]]
+  ]) {
+    psql(`update public.mandate_profiles set politische_ebene='landtag', bundesland=${literal(land)}
+      where user_id='op03-bestand-a'`);
+    const checked = await auth.getAuthContext({ headers: { cookie } });
+    await runtime.withRequest(async () => {
+      runtime.bindRequest(checked.op03);
+      const sourceRows = await storage.getLandesOriginalverweise(mandate, [id, alternative]);
+      assert.deepEqual(Object.keys(sourceRows), [id]);
+      assert(sourceRows[id].every(row => !Object.hasOwn(row, "summary") && !Object.hasOwn(row, "raw")));
+      const profile = await storage.getProfile(mandate);
+      const visible = { lageBriefing: { vorgaenge: [{ vorgangId: id, sources: docs.map(d => ({ id: d.id, url: d.url })) }] } };
+      const context = (await ergaenzeAusgabe(visible, profile)).lageBriefing.parlamentsKontext;
+      assert.equal(context.land, land.toLowerCase());
+      if (land === "Berlin") {
+        assert(context.belege.some(b => b.originalUrl === berlin.url && b.beratungsstand === "im-plenum-behandelt"
+          && b.vorgang?.nummer === "V-460244" && b.dokumentdatum === "2026-10-29"));
+        assert(context.belege.some(b => b.originalUrl === kalender.url && b.termine?.[0]?.uhrzeit === "10:00"));
+      } else {
+        assert.deepEqual(await storage.getBerlinSitzungsstaende(mandate), []);
+        assert(context.belege.some(b => b.termine?.some(t => t.originalUrl.endsWith("/46786")
+          && t.tag === "2026-10-07" && t.uhrzeit === "11:00")));
+        assert(context.belege.some(b => b.fristen?.some(f => f.nummer === "8/2624"
+          && f.tag === "2026-06-05" && f.uhrzeit === null && f.fassung === "entwurf")));
+        assert(context.belege.some(b => b.beschluesse?.some(f => f.art === "gesetz-beschlossen"
+          && f.tag === "2026-06-17" && f.drucksachen.some(d => d.nummer === "8/2624"))));
+
+      }
+    });
+  }
+  console.log("PASS OP 03: scoped Berliner Vorgangs-/Kalenderdaten und Brandenburger Sitzungsbeginn, Entwurfsfrist und tatsächlicher Gesetzesbeschluss.");
+}
+
+module.exports = { pruefeOp03Landesfakten };

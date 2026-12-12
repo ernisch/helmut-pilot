@@ -1183,8 +1183,13 @@ async function handleRequest(request, response) {
         aiEnabled: false, degraded: true, fallbackReason: "entwurf-nicht-beauftragt", text: "",
         sourceNote: "Wählen Sie ein Format und beauftragen Sie die Erstellung ausdrücklich."
       };
+      const scoped = op03Runtime.currentSession();
+      const anlassFehlt = () => ({ aiEnabled: false, degraded: true, fallbackReason: "anlass-nicht-verfuegbar", text: "",
+        sourceNote: "Der angezeigte Quellenstand ist nicht mehr eindeutig bestätigt." });
+      if (scoped && body.office !== true) return anlassFehlt();
       const [commProfile, interactions] = await Promise.all([activeProfile(politicianId), getInteractions(politicianId)]);
       let decision = body.decision;
+      let recheckOffice;
       if (body.office === true) {
         const requested = body.decision || {};
         const identity = (value, camel, snake) => {
@@ -1200,17 +1205,34 @@ async function handleRequest(request, response) {
         const matches = (current?.officeTopics || []).filter(item => item.vorgangId === vorgangId
           && item.knowledgeObjectId === koId && item.bueroQuellenbindung === requested.bueroQuellenbindung
           && ["Sofort reagieren", "Beobachten"].includes(item.decision));
-        // Die Tagesquittung bleibt stabil. Ein neuer Quellenstand darf
-        // trotzdem keinen Entwurf zur inzwischen überholten Fassung starten.
-        const aktuell = matches.length === 1 ? require("./lib/helmut/buero-auswahl").ansicht(
-          await buildV3Briefing(commProfile, politicianId), new Date()) : [];
-        if (!aktuell.some(item => item.vorgangId === vorgangId && item.knowledgeObjectId === koId
-          && item.bueroQuellenbindung === requested.bueroQuellenbindung))
-          return { aiEnabled: false, degraded: true, fallbackReason: "anlass-nicht-verfuegbar", text: "",
-            sourceNote: "Der angezeigte Quellenstand ist nicht mehr eindeutig bestätigt." };
+        if (matches.length !== 1) return anlassFehlt();
         decision = matches[0];
+        if (scoped) {
+          const P = require("./lib/helmut/publication-eligibility");
+          const B = require("./lib/helmut/briefing-speicher");
+          const policy = P.current();
+          const source = decision.primarySource;
+          // Eine einzelne Quelle genügt bei aktiven vorgangsweiten Sperren nicht.
+          if (policy.hash || !P.sourceSafetyStandard(policy) || !source?.documentId
+            || !commProfile.updatedAt || decision.bueroProfilRevision !== commProfile.updatedAt
+            || current?.gespeicherterNachweis?.profilHash !== B.profilHash(commProfile)) return anlassFehlt();
+          recheckOffice = async () => {
+            if (!P.sourceSafetyStandard(P.current())) return false;
+            const proof = await storageModul.getOp03OfficeOriginal(politicianId,
+              { vorgangId, documentId: source.documentId, url: source.url, profileUpdate: commProfile.updatedAt });
+            P.assertSame(policy);
+            return require("./lib/helmut/op03-buero-beleg").pruefe({ mandateId: politicianId, officeItem: decision, beleg: proof });
+          };
+          if (!await recheckOffice()) return anlassFehlt();
+        } else {
+          // Ein neuer Korpusstand darf keinen Entwurf zur überholten Fassung starten.
+          const aktuell = require("./lib/helmut/buero-auswahl").ansicht(
+            await buildV3Briefing(commProfile, politicianId), new Date());
+          if (!aktuell.some(item => item.vorgangId === vorgangId && item.knowledgeObjectId === koId
+            && item.bueroQuellenbindung === requested.bueroQuellenbindung)) return anlassFehlt();
+        }
       }
-      const result = await generateCommunicationDraft({
+      const generate = () => generateCommunicationDraft({
         prompt: String(body.prompt || "").slice(0, 1200),
         channel: body.channel,
         decision,
@@ -1218,6 +1240,9 @@ async function handleRequest(request, response) {
         learningProfile: buildLearningProfile(interactions),
         office: body.office === true
       });
+      const result = await (scoped ? op03Runtime.withApprovedOffice(politicianId, recheckOffice, generate) : generate());
+      if (scoped && (result.fallbackReason === "op03-buero-beleg-geaendert"
+        || result.aiEnabled && !await recheckOffice())) return anlassFehlt();
       return body.office === true ? { ...result, bueroQuellenbindung: decision.bueroQuellenbindung } : result;
     });
   }

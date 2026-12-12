@@ -15,6 +15,10 @@ revoke all on function public.op03_session_context(), public.op03_revoke_session
   public.op03_update_profile_preferences(text, jsonb, timestamptz), public.op03_land_original_refs(text, text[])
   from public, anon, authenticated;
 revoke all on function helmut_authz.can_access(text, boolean) from public, anon, authenticated;
+revoke all on function helmut_authz.berlin_sitzungsstaende(text), public.op03_berlin_sitzungsstaende(text)
+  from public, anon, authenticated;
+revoke all on function helmut_authz.office_original_proof(text, text, text, text, timestamptz),
+  public.op03_office_original_proof(text, text, text, text, timestamptz) from public, anon, authenticated;
 
 do $$
 declare

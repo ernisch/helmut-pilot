@@ -155,14 +155,28 @@ die Werkzeugrevision vor dem Aufruf.
   Brandenburger Originalverweise ohne Dokumenttexte. Die [Mandatsmatrix](../quellenarchitektur/mandatsmatrix-bund-berlin-brandenburg-20261212.md)
   führt die zusätzlichen Offline- und Browsernachweise.
 
-### Offene Abnahme und Freigabe
+### Regulärer Büroweg und offene Freigaben
 
+Der reguläre Büroendpunkt hat lokal mit einer echten OP-03-Sitzung einen
+bereits im Tagespaket sichtbaren, zulässig gespeicherten Destatis-RSS-Auszug
+erneut am Originalstand bestätigt und einen Entwurf über den simulierten
+Modelltransport erzeugt. PostgreSQL bestätigte je eine atomare Buchung für
+Mandat und Gesamtbudget. Der vorhandene Anbieterriegel buchte die
+Minutenreservierung im selben lokalen Lauf. Wechselte die Profilrevision erst
+nach der Reservierung, wurde kein weiterer Modelltransport ausgelöst. Die
+Quellenabfrage gibt nur Typdaten, Herkunft und
+einen Textdigest aus. Bei geschützten Wissensobjekten muss die aktuelle
+Quellenfassung zusätzlich zum kanonischen Dokument passen. Vor Versand
+werden Sitzungsrecht, Profilrevision und Beleg erneut geprüft, vor Ausgabe
+wird derselbe Beleg noch einmal bestätigt. Fremde Mandate, geänderte
+Originale, eine neuere Quellenfassung, nicht mehr passende Entscheidungen
+und fehlende Budgetbuchungen bleiben geschlossen. [Nativer Büroprüffall](../../scripts/fixtures/op03-buero-datenbank.js)
+
+Der geprüfte Büro-Textrahmen umfasst den artikelgebundenen Destatis-RSS-Weg.
+Aktive vorgangsweite Publikationssperren halten die Einzelprüfung geschlossen.
 Ungebundene Büroaltstände erscheinen in der Auskunft als gespeicherte Daten.
-Eine aktuelle Neugenerierung im regulären Büropfad benötigt einen unter
-OP 03 nachgewiesenen frischen Originalstand, Profilbindung und erfolgreiche
-Kostenprüfung. Für Kunden bleiben gemeinsame Wissens- und Rohdaten geschlossen.
-Die Löschung eines umgestellten Mandats setzt zunächst den kontrollierten
-Zugangsrückweg voraus.
+Die Löschung eines umgestellten Mandats setzt den kontrollierten Zugangsrückweg
+voraus.
 
 Für die produktive Abnahme stehen die Auth-/RLS-Migration, aktivierbare
 Konfiguration und der kontrollierte Bestandswechsel aus. Dazu gehören die

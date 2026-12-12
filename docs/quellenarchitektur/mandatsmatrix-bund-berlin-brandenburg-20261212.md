@@ -105,26 +105,43 @@ Profilstand. Nach Übernahme bestanden die acht Produktpfadprüfungen erneut.
 
 ### Amtliche Landesbelege im Briefing
 
-Der reguläre Briefing-Lesepfad bindet die angebotenen Originale sichtbarer
-Vorgänge erneut an ihre gespeicherten Quellen. Im Offline-Nachweis zeigt Berlin
-Drucksachen und ein Plenarprotokoll aus dem hinterlegten WP20-Ausschnitt.
-Brandenburg zeigt eine Pressemitteilung mit belegtem Veröffentlichungstag, eine
-Drucksache und einen amtlichen Terminverweis. Der Browser rendert die beiden
-Landeskontexte mit getrennten Herausgeberpfaden. Titel, Textauszüge und
-angesetzte Uhrzeiten werden für diese Landesbelege ausgelassen.
+Der reguläre Briefing-Lesepfad bindet amtliche Fakten an die gespeicherten
+Originale sichtbarer Vorgänge. In Berlin weist der WP20-Ausschnitt für
+V-460244 die Drucksachen vom 26. und 28.10.2026 sowie die Behandlung im Plenum
+am 29.10.2026 aus. Beide amtlichen Berliner Kalenderdateien lieferten im
+einmaligen lesenden Originalabruf HTTP 200. Der vorhandene strukturierte
+XML-Pfad bestätigte im Offline-Lauf vier Plenar- und 19 Ausschusstermine der
+WP20. Für das Mandat werden Plenum und zugeordnete Ausschüsse getrennt geprüft.
+Neuere Fassung, Absage und Widerspruch bestimmen, ob eine Uhrzeit angezeigt
+werden kann. Der Kalender liefert Sitzungsbeginn und -ende. Für fallbezogene
+Berliner WP20-Fristen fehlt darin ein Feld.
+[Amtskalender Berlin](https://www.parlament-berlin.de/dokumente/open-data)
 
-Unklare Quellen- oder Versionsbindungen bleiben leer. Das Briefing zeigt
-Beratungsstände, Sitzungsbeginn und Fristen weiterhin erst nach einem eigenen
-Nachweis. Für PARDOK und die amtlichen Landesfeeds stehen die Rechte- und
-Abruffreigaben des jeweiligen Wegs aus.
-[Amtliche Belege im Produktpfad](../../lib/helmut/parlamentsbelege-produkt.js) ·
-[Offline- und Browsertest](../../scripts/parlamentsbelege-produkt-test.js)
+Die Brandenburger Wochenmeldung 50253 belegt den angekündigten Beginn des
+Hauptausschusses am 07.10.2026 um 11:00 Uhr Berliner Zeit mit eigener
+Terminseite. Der amtliche Tagesordnungsentwurf 45272 belegt für TOP 3 und
+Drucksache 8/2624 die Fristbitte für Änderungsanträge zum 05.06.2026.
+Die Zeile enthält keine nachgewiesene Fristuhrzeit. Die abgegrenzte Sitzungszeit
+wird als solche behandelt. Drucksache und Terminseite müssen im selben
+sichtbaren Vorgang bestätigt sein. Eine neuere bestätigte Leere hebt die alte
+Fristbitte auf. [Original 45272](https://www.landtag.brandenburg.de/de/termine/sitzung_des_ausschusses_fuer_wissenschaft_forschung_und_kultur/45272)
 
-Für den konkreten PARDOK-WP20-XML-Weg ist die
-Bindung an den lizenzierten Datensatz noch nachzuweisen. PDF-, Partei- und
-Fraktionstexte brauchen den jeweiligen Rechtebeleg. Bei den Brandenburger
-Wegen zuerst amtliche Fakten und Originalverweise je Dokumentart prüfen.
+Für denselben Vorgang belegt Zeile 30 des amtlichen Verzeichnisses den
+Gesetzesbeschluss vom 17.06.2026 und bindet ihn an die amtlichen Links zur
+Vorlage 8/2624 und Beschlussempfehlung 8/2983. Die Ausgabe verwendet nur
+die im eigenen Vorgang belegten Dokumente. Die Fristbitte im Entwurf, der
+Sitzungstermin und der tatsächliche Beschluss erscheinen getrennt.
+[Amtliches Beschlussverzeichnis](https://www.landtag.brandenburg.de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257?skip=12)
+
+Die Artikel- und PDF-Texte werden über diese Faktenwege nicht übernommen.
+WT3 bestätigte den zulässigen Rahmen getrennt vom jeweiligen Abruf.
+Die Verknüpfung des konkreten PARDOK-WP20-XML mit den Lizenzbedingungen
+bleibt für eine weitergehende Textnutzung gesondert nachzuweisen. Der
+Brandenburger WP8-Export bleibt für automatischen Abruf gesperrt. Die
+amtlichen HTML-/RSS-Fakten und Originale sind getrennt zu behandeln.
 [Rechtebelege WT3](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7641731162)
+[Ausgabepfad](../../lib/helmut/parlamentsbelege-produkt.js) ·
+[Offline- und Browsertest](../../scripts/parlamentsbelege-produkt-test.js)
 
 ## Lokale Prüfung am Stand `cd554f58`
 
@@ -142,7 +159,7 @@ Alle Befehle liefen über `scripts/lokal.js`. Die Simulation hat keine Netzanfra
 Der gezielte aktuelle Paketzuweisungsnachweis bestand 151/151. Er prüft die
 vorbereiteten Landesmodule, unbekannte Länder, die Berliner Fraktionsbindung
 und den Brandenburger Sollbestand. Der vorausgehende Befund bleibt oben
-dokumentiert. Die parlamentarische Produktsuite bestand 26/26, die Berliner und
+dokumentiert. Die parlamentarische Produktsuite bestand 31/31, die Berliner und
 Brandenburger Kundenansichten zusätzlich in Chromium bei 390 und 1280 Pixeln.
 
 ## Erweitern und abnehmen

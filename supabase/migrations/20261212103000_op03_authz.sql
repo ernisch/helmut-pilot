@@ -676,6 +676,115 @@ begin
 end
 $$;
 
+-- Das amtliche Gesetzesverzeichnis hat ausdrücklich paginierte Original-URLs.
+create or replace function helmut_authz.bb_beschluss_url(p_url text)
+returns boolean language sql immutable security invoker set search_path = ''
+as $$
+  select coalesce(p_url ~ '^https://(www[.])?landtag[.]brandenburg[.]de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8[.]_wahlperiode/39257([?]skip=(0|[1-9][0-9]{0,5}))?$', false)
+    and coalesce(substring(p_url from '[?]skip=([0-9]{1,6})$')::integer % 12 = 0, true)
+$$;
+revoke all on function helmut_authz.bb_beschluss_url(text) from public, anon, authenticated;
+
+-- Projektion des amtlichen Formularbestands ohne Titel, Freitexte, Urheber
+-- oder die vollständige Eingabe. Die App prüft die Bindung an ID und Digest.
+create or replace function helmut_authz.land_facts(p_source text, p_url text, p_wahlperiode text,
+  p_content_hash text, p_retrieved_at timestamptz, p_raw jsonb)
+returns jsonb language plpgsql stable security invoker set search_path = ''
+as $$
+declare
+  p jsonb := p_raw->'helmutPardokBeleg';
+  w jsonb := p_raw->'helmutBrandenburgSitzungsstand';
+  f jsonb := p_raw->'helmutBrandenburgVorgangsfristen';
+  b jsonb := p_raw->'helmutBrandenburgBeschlussstand';
+  termine jsonb;
+begin
+  if p_source in ('be-landtag-pardok-wp20', 'be-plenum', 'bb-plenum')
+    and p->>'land' in ('berlin', 'brandenburg') and p->>'herkunft' in ('BLN', 'BRA')
+    and p_wahlperiode in ('8', '19', '20') and p_wahlperiode = p->>'wahlperiode'
+    and p_content_hash ~ '^[a-f0-9]{64}$' and p->>'fingerabdruck' ~ '^pardok-[a-f0-9]{40}$'
+    and p->>'externe_id' ~ '^(D-[0-9]{1,12}|V-[0-9]{1,12}#[A-Za-z0-9]{1,12})$'
+    and p->>'dokumentart' in ('Drucksache', 'Plenarprotokoll', 'Ausschussprotokoll')
+  then return jsonb_build_object('content_hash', p_content_hash, 'wahlperiode', p_wahlperiode, 'landes_pardok',
+    jsonb_build_object('land', p->>'land', 'herkunft', p->>'herkunft', 'wahlperiode', p_wahlperiode,
+      'fingerabdruck', p->>'fingerabdruck', 'externe_id', p->>'externe_id', 'dokumentart', p->>'dokumentart',
+      'vorgangsnummer', case when p->>'vorgangsnummer' ~ '^V-[0-9]{1,12}$' then p->>'vorgangsnummer' end,
+      'vorgangstyp', case when p->>'vorgangstyp' in ('Anfrage', 'Antrag', 'Debatte', 'Gesetzgebung', 'Sonstiges') then p->>'vorgangstyp' end,
+      'dokumentdatum', case when p->>'dokumentdatum' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then p->>'dokumentdatum' end,
+      'dokumenttyp', case when p->>'dokumenttyp' in ('Behandlung im Ausschuss', 'Behandlung im Plenum') then p->>'dokumenttyp' end));
+  end if;
+  if p_source = 'bb-landtag-beschlossene-gesetze' and helmut_authz.bb_beschluss_url(p_url)
+    and b->'version' = '1'::jsonb and b->>'originalUrl' = p_url and b->>'belegHash' = p_content_hash
+    and p_content_hash ~ '^[a-f0-9]{64}$'
+    and b->>'abgerufenAm' = to_char(p_retrieved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    and jsonb_typeof(b->'beschluesse') = 'array'
+  then
+    if jsonb_array_length(b->'beschluesse') > 12 then return '{}'::jsonb; end if;
+    select coalesce(jsonb_agg(jsonb_build_object('laufendeNummer', t->>'laufendeNummer',
+      'art', 'gesetz-beschlossen', 'tag', t->>'tag', 'drucksachen', drs.belege) order by ordinal), '[]'::jsonb)
+      into termine from jsonb_array_elements(b->'beschluesse') with ordinality as list(t, ordinal)
+      cross join lateral (
+        select coalesce(jsonb_agg(jsonb_build_object('nummer', d->>'nummer', 'url', d->>'url')
+          order by d_ord), '[]'::jsonb) as belege
+        from jsonb_array_elements(case when jsonb_typeof(t->'drucksachen') = 'array'
+          then t->'drucksachen' else '[]'::jsonb end) with ordinality as docs(d, d_ord)
+        where d->>'nummer' ~ '^8/[0-9]{1,8}$'
+          and d->>'url' ~ '^https://(www[.])?parlamentsdokumentation[.]brandenburg[.]de/starweb/LBB/ELVIS/parladoku/w8/drs/(ab_[0-9]+/)?[0-9]+[.]pdf$'
+      ) drs
+      where t->>'art' = 'gesetz-beschlossen' and t->>'laufendeNummer' ~ '^[0-9]{1,4}$'
+        and t->>'tag' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' and jsonb_array_length(drs.belege) between 1 and 12
+        and jsonb_array_length(drs.belege) = (case when jsonb_typeof(t->'drucksachen') = 'array'
+          then jsonb_array_length(t->'drucksachen') else -1 end);
+    if jsonb_array_length(termine) <> jsonb_array_length(b->'beschluesse') then return '{}'::jsonb; end if;
+    return jsonb_build_object('content_hash', p_content_hash, 'landes_beschluesse', jsonb_build_object(
+      'version', 1, 'beschluesse', termine, 'abgerufenAm', b->>'abgerufenAm', 'originalUrl', p_url, 'belegHash', p_content_hash));
+  end if;
+  if p_source = 'bb-landtag-ausschuesse'
+    and p_url ~ '^https://www[.]landtag[.]brandenburg[.]de/de/termine/[A-Za-z0-9._()-]+/[0-9]{1,10}$'
+    and f->'version' = '1'::jsonb and f->>'originalUrl' = p_url and f->>'belegHash' = p_content_hash
+    and p_content_hash ~ '^[a-f0-9]{64}$'
+    and f->>'abgerufenAm' = to_char(p_retrieved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    and jsonb_typeof(f->'fristen') = 'array'
+  then
+    if jsonb_array_length(f->'fristen') > 40 then return '{}'::jsonb; end if;
+    select coalesce(jsonb_agg(jsonb_build_object('nummer', t->>'nummer', 'top', t->>'top',
+      'art', 'einreichung-aenderungsantraege', 'tag', t->>'tag', 'uhrzeit', t->>'uhrzeit',
+      'zeitzone', 'Europe/Berlin', 'originalUrl', p_url, 'drucksacheUrl', t->>'drucksacheUrl',
+      'fassung', 'entwurf') order by ordinal), '[]'::jsonb) into termine
+      from jsonb_array_elements(f->'fristen') with ordinality as list(t, ordinal)
+      where t->>'art' = 'einreichung-aenderungsantraege' and t->>'originalUrl' = p_url
+        and t->>'fassung' = 'entwurf' and t->>'zeitzone' = 'Europe/Berlin' and t->>'nummer' ~ '^8/[0-9]{1,8}$'
+        and t->>'drucksacheUrl' ~ '^https://(www[.])?parlamentsdokumentation[.]brandenburg[.]de/starweb/LBB/ELVIS/parladoku/w8/drs/(ab_[0-9]+/)?[0-9]+[.]pdf$'
+        and t->>'top' ~ '^[0-9]{1,2}$' and t->>'tag' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        and (t->'uhrzeit' = 'null'::jsonb or t->>'uhrzeit' ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    if jsonb_array_length(termine) <> jsonb_array_length(f->'fristen') then return '{}'::jsonb; end if;
+    return jsonb_build_object('content_hash', p_content_hash, 'landes_fristen', jsonb_build_object(
+      'version', 1, 'fristen', termine, 'abgerufenAm', f->>'abgerufenAm', 'originalUrl', p_url, 'belegHash', p_content_hash));
+  end if;
+  if p_source not in ('bb-landesparlament', 'bb-landtag-presse')
+    or p_url !~ '^https://(www[.])?landtag[.]brandenburg[.]de/de/meldungen/termine_des_landtages_brandenburg_[^/?#[:space:]]+/[0-9]{1,10}$'
+    or w->'version' is distinct from '1'::jsonb or jsonb_typeof(w->'termine') is distinct from 'array'
+    or not coalesce(w->>'artikelstandHash' ~ '^[a-f0-9]{64}$' and w->>'belegHash' ~ '^[a-f0-9]{64}$'
+      and w->>'fundstelleUrl' = replace(p_url, 'https://www.', 'https://')
+      and w->>'publikationszeitpunktUtc' ~ '^[0-9T:.-]{20,23}Z$', false)
+  then return '{}'::jsonb; end if;
+  if jsonb_array_length(w->'termine') not between 1 and 40 then return '{}'::jsonb; end if;
+
+  select jsonb_agg(jsonb_build_object('typ', 'sitzungsbeginn', 'tag', t->>'tag', 'uhrzeit', t->>'uhrzeit',
+      'originalUrl', t->>'originalUrl', 'stand', t->>'stand') order by ordinal) into termine
+    from jsonb_array_elements(w->'termine') with ordinality as list(t, ordinal)
+    where t->>'typ' = 'sitzungsbeginn'
+      and t->>'originalUrl' ~ '^https://(www[.])?landtag[.]brandenburg[.]de/de/termine/[A-Za-z0-9._()-]+/[0-9]{1,10}$'
+      and ((t->>'stand' = 'angekuendigt' and t->>'tag' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        and t->>'uhrzeit' ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        or (t->>'stand' in ('abgesagt','unklar') and t->'tag' = 'null'::jsonb and t->'uhrzeit' = 'null'::jsonb));
+  if termine is null or jsonb_array_length(termine) <> jsonb_array_length(w->'termine') then return '{}'::jsonb; end if;
+  return jsonb_build_object('landes_termine', jsonb_build_object('version', 1, 'termine', termine,
+    'artikelstandHash', w->>'artikelstandHash', 'belegHash', w->>'belegHash', 'fundstelleUrl', w->>'fundstelleUrl',
+    'publikationszeitpunktUtc', w->>'publikationszeitpunktUtc'));
+end
+$$;
+revoke all on function helmut_authz.land_facts(text, text, text, text, timestamptz, jsonb) from public, anon, authenticated;
+
 -- Enger Leseweg für amtliche Originalverweise bereits zugeordneter Vorgänge.
 -- Die Anzeige bindet diese Metadaten erneut an die sichtbare Quellen-ID/URL.
 create or replace function public.op03_land_original_refs(p_mandate_id text, p_vorgang_ids text[])
@@ -701,14 +810,15 @@ begin
     allowed_sources := array['be-landesregierung', 'be-landtag-presse', 'be-landtag-anfragen', 'be-landtag-pardok-wp20', 'be-plenum'];
     official_url := '^https://(www[.])?(berlin[.]de|parlament-berlin[.]de|pardok[.]parlament-berlin[.]de)/[^?#[:space:]]+$';
   elsif land in ('brandenburg', 'bb') then
-    allowed_sources := array['bb-landesparlament', 'bb-landtag-presse', 'bb-landtag-plenum', 'bb-landtag-ausschuesse', 'bb-plenum'];
+    allowed_sources := array['bb-landesparlament', 'bb-landtag-presse', 'bb-landtag-plenum',
+      'bb-landtag-ausschuesse', 'bb-plenum', 'bb-landtag-beschlossene-gesetze'];
     official_url := '^https://(www[.])?(landtag[.]brandenburg[.]de|parlamentsdokumentation[.]brandenburg[.]de)/[^?#[:space:]]+$';
   else
     return '{}'::jsonb;
   end if;
 
-  with linked as (
-    select distinct d.vorgang_id, r.id, r.url, r.canonical_url, r.source_id, r.source_type
+  with binding as (
+    select distinct d.vorgang_id, r.id, r.url, r.source_id
       from public.decisions d
       join public.ko_document_links l on l.knowledge_object_id = d.knowledge_object_id
       join public.raw_documents r on r.id = l.raw_document_id
@@ -716,22 +826,212 @@ begin
         and d.knowledge_object_id = 'ko-' || d.vorgang_id
         and r.source_id = any(allowed_sources)
         and r.source_type in ('parliament', 'government')
-        and coalesce(r.url, r.canonical_url) ~ official_url
-        and (r.url is null or r.url ~ official_url)
-        and (r.canonical_url is null or r.canonical_url ~ official_url)
+        and ((r.source_id = 'bb-landtag-beschlossene-gesetze' and helmut_authz.bb_beschluss_url(r.url)
+            and (r.canonical_url is null or replace(r.canonical_url, 'https://www.', 'https://')
+              = replace(r.url, 'https://www.', 'https://')))
+          or (r.source_id <> 'bb-landtag-beschlossene-gesetze'
+            and coalesce(r.url, r.canonical_url) ~ official_url and (r.url is null or r.url ~ official_url)
+            and (r.canonical_url is null or r.canonical_url ~ official_url)))
         and length(coalesce(r.url, r.canonical_url)) <= 700
         and length(coalesce(r.canonical_url, '')) <= 700
+  ), identities as (
+    select vorgang_id, id from binding
+    union
+    select b.vorgang_id, current_version.id from binding b
+      cross join lateral (select r.id from public.raw_documents r
+        where r.source_id = b.source_id and r.url = b.url and r.source_type = 'parliament'
+          and r.retrieved_at <= statement_timestamp()
+          and (r.canonical_url is null or r.canonical_url ~ official_url
+            or ((r.source_id = 'bb-landtag-beschlossene-gesetze')
+              and replace(r.canonical_url, 'https://www.', 'https://') = replace(r.url, 'https://www.', 'https://')))
+        order by r.retrieved_at desc, r.id desc limit 2) current_version
+      where (b.source_id = 'bb-landtag-ausschuesse' and b.url like 'https://www.landtag.brandenburg.de/de/termine/%')
+        or (b.source_id = 'bb-landtag-beschlossene-gesetze' and helmut_authz.bb_beschluss_url(b.url))
+  ), linked as (
+    select i.vorgang_id, r.id, r.url, r.canonical_url, r.source_id, r.source_type,
+      helmut_authz.land_facts(r.source_id, coalesce(r.url, r.canonical_url), r.wahlperiode, r.content_hash, r.retrieved_at, r.raw) as facts
+      from identities i join public.raw_documents r on r.id = i.id
   ), limited as (
     select linked.*, row_number() over (partition by vorgang_id order by id) as ordinal from linked
   )
   select coalesce(jsonb_object_agg(vorgang_id, originals), '{}'::jsonb) into response
   from (select vorgang_id,
       jsonb_agg(jsonb_build_object('id', id, 'url', url, 'canonical_url', canonical_url,
-        'source_id', source_id, 'source_type', source_type) order by id) originals
+        'source_id', source_id, 'source_type', source_type) || facts order by id) originals
     from limited where ordinal <= 40 group by vorgang_id) grouped;
   return response;
 end
 $$;
+
+-- Die Berliner XML-Terminbestände liefern nur redigierte amtliche Kalenderdaten.
+-- Neueste bestätigte Beobachtung je genauem Original; gleichzeitige Fassungen
+-- werden wie ein fehlender Bestand behandelt.
+create or replace function helmut_authz.berlin_sitzungsstaende(p_mandate_id text)
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  response jsonb;
+begin
+  if not helmut_authz.can_access(p_mandate_id, false) or not exists (
+    select 1 from public.mandate_profiles p where p.user_id = p_mandate_id
+      and lower(p.politische_ebene) = 'landtag' and lower(btrim(p.bundesland)) in ('berlin','be')
+  ) then return '[]'::jsonb; end if;
+  with newest as (
+    select r.id,r.url,r.canonical_url,r.source_id,r.source_type,r.content_hash,r.retrieved_at,
+      r.raw->'helmutBerlinSitzungsstand' as stand,
+      dense_rank() over (partition by r.source_id order by r.retrieved_at desc) as rank,
+      count(*) over (partition by r.source_id,r.retrieved_at) as versions
+    from public.raw_documents r
+    where r.source_type = 'parliament' and r.retrieved_at <= statement_timestamp()
+      and ((r.source_id = 'be-landtag-termine-plenum' and r.url = 'https://www.parlament-berlin.de/appointments_plen_utf8.xml')
+        or (r.source_id = 'be-landtag-termine-ausschuesse' and r.url = 'https://www.parlament-berlin.de/appointments_com_utf8.xml'))
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'url', n.url, 'canonical_url', n.canonical_url,
+    'source_id', n.source_id, 'source_type', n.source_type, 'content_hash', n.content_hash,
+    'landes_berlin_termine', jsonb_build_object('version', 1, 'fundstelleUrl', n.url,
+      'belegHash', n.content_hash, 'abgerufenAm', n.stand->>'abgerufenAm', 'terminart', n.stand->>'terminart',
+      'termine', kalender.termine)) order by n.source_id), '[]'::jsonb) into response
+  from newest n
+  cross join lateral (
+    select coalesce(jsonb_agg(jsonb_build_object('id', t->>'id', 'ausschuss', t->>'ausschuss',
+      'geaendertAm', t->>'geaendertAm', 'stand', t->>'stand', 'tag', t->>'tag', 'uhrzeit', t->>'uhrzeit')
+      order by ordinal), '[]'::jsonb) as termine
+    from jsonb_array_elements(case when jsonb_typeof(n.stand->'termine') = 'array'
+      and (case when jsonb_typeof(n.stand->'termine') = 'array' then jsonb_array_length(n.stand->'termine') else 201 end) <= 200
+      then n.stand->'termine' else '[]'::jsonb end) with ordinality as tt(t, ordinal)
+    where t->>'id' ~ '^[0-9]{1,10}$'
+      and t->>'ausschuss' ~ '^[[:alpha:]0-9 ()/.,&-]{1,130}$'
+      and t->>'geaendertAm' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$'
+      and ((t->>'stand' = 'angekuendigt' and t->>'tag' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        and t->>'uhrzeit' ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        or (t->>'stand' in ('abgesagt','unklar') and t->'tag' = 'null'::jsonb and t->'uhrzeit' = 'null'::jsonb))
+  ) kalender
+  where n.rank = 1 and n.versions = 1 and n.stand->'version' = '1'::jsonb
+    and n.stand->>'fundstelleUrl' = n.url and (n.canonical_url = n.url or n.canonical_url is null)
+    and n.content_hash ~ '^[a-f0-9]{64}$' and n.content_hash = n.stand->>'belegHash' and n.id = 'rd-' || n.content_hash
+    and n.stand->>'abgerufenAm' = to_char(n.retrieved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    and n.source_id = 'be-landtag-termine-' || case n.stand->>'terminart' when 'plenum' then 'plenum' when 'ausschuss' then 'ausschuesse' end
+    and jsonb_array_length(kalender.termine) = (case when jsonb_typeof(n.stand->'termine') = 'array'
+      then jsonb_array_length(n.stand->'termine') else -1 end);
+  return response;
+end
+$$;
+
+create or replace function public.op03_berlin_sitzungsstaende(p_mandate_id text)
+returns jsonb language sql stable security invoker set search_path = ''
+as $$ select helmut_authz.berlin_sitzungsstaende(p_mandate_id) $$;
+revoke all on function helmut_authz.berlin_sitzungsstaende(text), public.op03_berlin_sitzungsstaende(text)
+  from public, anon, authenticated, service_role;
+grant execute on function helmut_authz.berlin_sitzungsstaende(text), public.op03_berlin_sitzungsstaende(text) to authenticated;
+
+-- Büro erhält über die Sitzung nur Prüfdaten eines aktuellen, bereits
+-- zugeordneten Originalauszugs. Weder der Inhalt noch die interne Rohzeile
+-- verlassen die Datenbank. Die Zweckfreigabe wird im Kundenpfad erneut geprüft.
+create or replace function helmut_authz.office_original_proof(
+  p_mandate_id text, p_vorgang_id text, p_document_id text, p_original_url text, p_profile_update timestamptz
+)
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  current_document jsonb;
+  archived_document jsonb;
+  protected boolean;
+begin
+  if p_profile_update is null or p_vorgang_id is null or p_vorgang_id !~ '^[[:alnum:]_-]{1,197}$'
+    or p_document_id is null or p_document_id !~ '^rd-[a-f0-9]{64}$'
+    or p_original_url is null or length(p_original_url) > 500
+    or p_original_url !~ '^https://www[.]destatis[.]de/DE/Presse/Pressemitteilungen/[^?#[:space:]]+[.]html$'
+  then return null; end if;
+  if not helmut_authz.can_access(p_mandate_id, true) then
+    raise exception using errcode = 'PT403', message = 'Bürobeleg nicht verfügbar';
+  end if;
+
+  select jsonb_build_object(
+    'mandateId', p_mandate_id, 'vorgangId', p_vorgang_id, 'knowledgeObjectId', k.id,
+    'id', r.id, 'source_id', r.source_id, 'source_type', r.source_type, 'source_name', r.source_name,
+    'url', r.url, 'canonical_url', r.canonical_url, 'title', r.title, 'published_at', r.published_at,
+    'content_hash', r.content_hash, 'raw', jsonb_build_object('parlamentsdatenHerkunft', proof.entry),
+    'excerptSha256', encode(sha256(convert_to(r.summary, 'UTF8')), 'hex')
+  ) into current_document
+  from public.raw_documents r
+  join public.ko_document_links l on l.raw_document_id = r.id
+  join public.knowledge_objects k on k.id = l.knowledge_object_id
+  cross join lateral (select r.raw->'parlamentsdatenHerkunft' as entry) proof
+  where r.id = p_document_id and k.id = 'ko-' || p_vorgang_id and k.vorgang_id = p_vorgang_id
+    and k.understanding_status = 'complete' and r.source_id = 'fach-destatis-aktuell-rss'
+    and r.source_type = 'official' and r.link_type = 'direct'
+    and r.url = p_original_url
+    and r.canonical_url in (r.url, replace(r.url, 'https://www.destatis.de/', 'https://destatis.de/'))
+    and r.retrieved_at <= statement_timestamp() and r.published_at <= r.retrieved_at
+    and length(r.title) between 1 and 300 and length(r.summary) between 60 and 480
+    and r.id = 'rd-' || r.content_hash
+    and proof.entry->>'standHash' = r.content_hash
+    and proof.entry->>'scope' = 'licensed_rss_excerpt' and proof.entry->>'articleUrl' = r.url
+    and length(proof.entry::text) <= 2400
+    and proof.entry = jsonb_build_object(
+      'version', 1, 'sourceId', r.source_id, 'scope', 'licensed_rss_excerpt',
+      'feedUrl', 'https://www.destatis.de/SiteGlobals/Functions/RSSFeed/DE/RSSNewsfeed/Aktuell.xml',
+      'licenseUrl', 'https://www.destatis.de/DE/Service/Impressum/_inhalt.html',
+      'publisher', 'Statistisches Bundesamt (Destatis)', 'articleUrl', r.url, 'title', r.title,
+      'publishedAt', proof.entry->'publishedAt', 'excerptHash', proof.entry->'excerptHash',
+      'rights', proof.entry->'rights', 'standHash', r.content_hash,
+      'provenanceHash', proof.entry->'provenanceHash')
+    and proof.entry->>'excerptHash' ~ '^[a-f0-9]{64}$'
+    and proof.entry->>'provenanceHash' ~ '^[a-f0-9]{64}$'
+    and (proof.entry->>'publishedAt') = to_char(r.published_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    and case when jsonb_typeof(proof.entry->'rights') = 'array' then
+      not exists (select 1 from jsonb_array_elements_text(proof.entry->'rights') notice
+        where notice is null or notice !~ '^(© )?Statistisches Bundesamt [(]Destatis[)],? 20[0-9]{2}[.]?$'
+          and notice <> 'Statistisches Bundesamt, Wiesbaden 2019')
+      else false end
+    and exists (select 1 from public.mandate_profiles p
+      where p.user_id = p_mandate_id and p.updated_at = p_profile_update)
+    and exists (select 1 from public.decisions d
+      where d.user_id = p_mandate_id and d.knowledge_object_id = k.id and d.vorgang_id = k.vorgang_id
+        and d.decision in ('Sofort reagieren', 'Beobachten'))
+    and not exists (select 1 from public.raw_documents newer where newer.id <> r.id
+      and newer.source_id = r.source_id
+      and (newer.canonical_url in (r.url, r.canonical_url) or newer.url in (r.url, r.canonical_url))
+      and (newer.retrieved_at is null or newer.retrieved_at >= r.retrieved_at));
+
+  if current_document is null then return null; end if;
+  -- Für bereits geschützte Wissensobjekte darf eine alte Linkkante allein
+  -- keine Freigabe tragen. Archiv und aktuelle kanonische Zeile müssen passen.
+  if to_regclass('public.helmut_ko_quellenfassungen') is not null then
+    execute 'select exists (select 1 from public.helmut_ko_quellenfassungen where knowledge_object_id = $1)'
+      into protected using 'ko-' || p_vorgang_id;
+    if protected then
+      if to_regclass('public.helmut_ko_quellen') is null then return null; end if;
+      execute 'select public.helmut_quellenfassung_dokument(q.raw_document_id,
+        q.raw_source_version_id, q.raw_source_version_sha256, q.source_archive)
+        from public.helmut_ko_quellen q
+        where q.knowledge_object_id = $1 and q.raw_document_id = $2
+          and q.geschuetzt and q.manifest_vollstaendig'
+        into archived_document using 'ko-' || p_vorgang_id, p_document_id;
+      if archived_document is null
+        or archived_document->'raw'->'parlamentsdatenHerkunft'
+          is distinct from current_document->'raw'->'parlamentsdatenHerkunft'
+        or encode(sha256(convert_to(archived_document->>'summary', 'UTF8')), 'hex')
+          is distinct from current_document->>'excerptSha256' then return null;
+      end if;
+    end if;
+  end if;
+  return current_document;
+end
+$$;
+
+create or replace function public.op03_office_original_proof(
+  p_mandate_id text, p_vorgang_id text, p_document_id text, p_original_url text, p_profile_update timestamptz
+)
+returns jsonb language sql stable security invoker set search_path = ''
+as $$
+  select helmut_authz.office_original_proof(p_mandate_id, p_vorgang_id, p_document_id, p_original_url, p_profile_update)
+$$;
+
+revoke all on function helmut_authz.office_original_proof(text, text, text, text, timestamptz),
+  public.op03_office_original_proof(text, text, text, text, timestamptz) from public, anon, authenticated, service_role;
+grant execute on function helmut_authz.office_original_proof(text, text, text, text, timestamptz),
+  public.op03_office_original_proof(text, text, text, text, timestamptz) to authenticated;
 
 create or replace function public.op03_account_get(p_account_id text)
 returns jsonb language sql stable security invoker set search_path = ''

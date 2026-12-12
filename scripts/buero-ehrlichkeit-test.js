@@ -148,7 +148,7 @@ function check(name, cond, detail = "") {
   let liveBriefing = {items:[liveItem]};
   const [canonical] = bueroAuswahl.ansicht(liveBriefing, new Date());
   let currentItems = [canonical];
-  const routeSandbox = { previewMode:false, politicianId:"tenant-a", String, Boolean,
+  const routeSandbox = { previewMode:false, politicianId:"tenant-a", String, Boolean, op03Runtime: { currentSession: () => null },
     require: name=>require(path.join(root,name)),
     allowRate:()=>true, handleJson:(_req,_res,fn)=>fn(routeBody),
     activeProfile:async id=>({id}), getInteractions:async id=>{reads.push(id);return [];},

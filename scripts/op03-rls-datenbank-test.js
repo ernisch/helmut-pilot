@@ -29,18 +29,24 @@ async function bereiteOp03RlsVor({ psql }) {
       regionale_interessen text[] not null default '{}', bevorzugte_kanaele text[] not null default '{}',
       kommunikationsstil text, politische_ebene text, bundesland text);
     create table if not exists public.decisions (
-      id text primary key, user_id text not null, knowledge_object_id text, vorgang_id text);
+      id text primary key, user_id text not null, knowledge_object_id text, vorgang_id text, decision text);
+    create table if not exists public.knowledge_objects (
+      id text primary key, vorgang_id text not null, understanding_status text not null, ko_version integer not null default 1);
     create table if not exists public.matching_results (id text primary key, user_id text not null);
     create table if not exists public.office_outputs (
       id text primary key, user_id text not null, decision_id text, knowledge_object_id text, channel text, content text not null);
     create table if not exists public.briefings (
-      id text primary key, user_id text not null, payload jsonb not null);
+      id text primary key, user_id text not null, payload jsonb not null, slot text,
+      generated_at timestamptz, created_at timestamptz not null default now());
     create table if not exists public.helmut_store (
       id text primary key, data jsonb not null, updated_at timestamptz not null default now());
     create table if not exists public.raw_documents (
-      id text primary key, marker text, url text, canonical_url text, source_id text, source_type text);
+      id text primary key, marker text, url text, canonical_url text, source_id text, source_type text,
+      source_name text, title text, summary text, content_hash text, link_type text,
+      published_at timestamptz, retrieved_at timestamptz, wahlperiode text, raw jsonb not null default '{}');
     create table if not exists public.ko_document_links (
-      knowledge_object_id text not null, raw_document_id text not null, primary key (knowledge_object_id, raw_document_id));
+      knowledge_object_id text not null, raw_document_id text not null, created_at timestamptz not null default now(),
+      primary key (knowledge_object_id, raw_document_id));
     alter table public.raw_documents enable row level security;
     drop policy if exists op03_legacy_shared_fixture on public.raw_documents;
     create policy op03_legacy_shared_fixture on public.raw_documents for select to authenticated using (true);
@@ -49,7 +55,13 @@ async function bereiteOp03RlsVor({ psql }) {
     grant select, insert, update on public.profiles, public.mandate_profiles, public.decisions,
       public.matching_results, public.office_outputs, public.briefings, public.helmut_store to service_role;
   `);
-  await psql(fs.readFileSync(path.join(migrations, migration), "utf8"));
+  await psql(fs.readFileSync(path.join(migrations, "20260717_llm_budget_reservation.sql"), "utf8"));
+  await psql("grant select,insert,update on public.llm_budget_counters to service_role;"
+    + " grant execute on function public.helmut_reserve_llm_call(text,text,integer) to service_role;");
+  for (const datei of ["20260808_scalable_job_queue.sql", "20260813090000_jobqueue_outbox.sql",
+    "20260813090100_verteilte_grenzen.sql", "20260814090000_queue_verbraucher.sql", "20260814090100_anbieter_steuerung.sql",
+    "20261127131039_ko_quellenfassungen.sql", "20261202120000_ko_quellenfassung_standhash_inhalt.sql", migration])
+    await psql(fs.readFileSync(path.join(migrations, datei), "utf8"));
 }
 
 function makeRequest(restBase, publishableKey) {
@@ -219,9 +231,11 @@ async function pruefeOp03RlsRueckweg({ psql }) {
       'session', has_function_privilege('authenticated','public.op03_session_context()','EXECUTE'),
       'notesRpc', has_function_privilege('authenticated',
         'public.op03_write_user_notes(text,jsonb,boolean,text)','EXECUTE'),
+      'officeProof', has_function_privilege('authenticated',
+        'public.op03_office_original_proof(text,text,text,text,timestamptz)','EXECUTE'),
       'service', has_table_privilege('service_role','public.office_outputs','SELECT'));
   `);
-  assert.deepEqual(JSON.parse(result), { active: 0, browser: false, session: false, notesRpc: false, service: true });
+  assert.deepEqual(JSON.parse(result), { active: 0, browser: false, session: false, notesRpc: false, officeProof: false, service: true });
   console.log("PASS OP 03: Rückweg schließt Kundenregeln und erhält Mitgliedschaften, Widerrufe und Fachdaten");
 }
 
