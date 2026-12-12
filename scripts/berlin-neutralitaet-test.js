@@ -209,8 +209,11 @@ const seed = buildLandesmodulSeed();
   check("4e Kein Pflichtpaket fehlt (Bundesland ist aufloesbar)", r.requiredMissing.length === 0);
   check("4f Kein verbotenes Paket wird gezogen",
     P.ERWARTETE_PAKETE.verboten.every((k) => !r.all.includes(k)), r.all.join(","));
-  check("4g Nur die erlaubte optionale Referenz (persoenliches Paket, das es nicht gibt)",
-    gleich(r.optional, P.ERWARTETE_PAKETE.optionalErlaubt));
+  const regional = PP.computeGlobalActivation({ profiles: [abnahme] }).packageStatus.find(p => p.key === "regional-berlin");
+  check("4g Nur persönlicher Bezug und neutrales Regionalpaket; Regionalversorgung bleibt offen",
+    gleich(r.optional.slice().sort(), [...P.ERWARTETE_PAKETE.optionalErlaubt, "regional-berlin"].sort())
+    && gleich(r.optionalMissing, ["regionalpaket:berlin"])
+    && regional?.status === "prepared" && regional.refCount === 1 && regional.activation === "requested_unsupplied");
   check("4h Die persoenliche Paketreferenz bleibt folgenlos, solange kein solches Paket existiert",
     !PACKAGE_DEFINITIONS.some((p) => p.key === P.ERWARTETE_PAKETE.optionalErlaubt[0]));
 

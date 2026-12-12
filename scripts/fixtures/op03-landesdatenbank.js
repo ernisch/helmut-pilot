@@ -53,6 +53,7 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
   });
   const drs = { id: "original-bb-frist-drs", url: fixtures.FRIST_DRUCKSACHE_URL,
     source_id: "bb-plenum", source_type: "parliament", raw: {}, finding_count: 1 };
+  const fremdeDrs = { ...drs, id: "original-bb-ohne-beschluss", url: drs.url.replace("2624.pdf", "2625.pdf") };
   const mandate = "op03-bestand-a";
   const runtime = require("../../lib/helmut/op03-runtime");
   const storage = require("../../lib/helmut/storage");
@@ -65,14 +66,16 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
   assert.equal(gespeichert.fundstellenBestaetigt, true);
   psql(`insert into public.raw_documents
       select * from jsonb_populate_recordset(null::public.raw_documents,
-        ${literal(JSON.stringify([drs]))}::jsonb);
+        ${literal(JSON.stringify([drs, fremdeDrs]))}::jsonb);
     insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id) values
       ('be-entscheidung', 'op03-bestand-a', 'ko-land-be', 'land-be'),
-      ('bb-entscheidung', 'op03-bestand-a', 'ko-land-bb', 'land-bb');
+      ('bb-entscheidung', 'op03-bestand-a', 'ko-land-bb', 'land-bb'),
+      ('bb-entscheidung-ohne-beschluss', 'op03-bestand-a', 'ko-land-bb-ohne-beschluss', 'land-bb-ohne-beschluss');
     insert into public.ko_document_links values
       ('ko-land-be', ${literal(berlin.id)}), ('ko-land-bb', ${literal(bb.id)}),
       ('ko-land-bb', ${literal(frist.id)}), ('ko-land-bb', ${literal(drs.id)}),
-      ('ko-land-bb', ${literal(beschluss.id)});`);
+      ('ko-land-bb', ${literal(beschluss.id)}),
+      ('ko-land-bb-ohne-beschluss', ${literal(fremdeDrs.id)});`);
 
   for (const [land, id, alternative, docs] of [
     ["Berlin", "land-be", "land-bb", [berlin]],
@@ -113,18 +116,25 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
         const ohneFrist = (await ergaenzeAusgabe(visible, profile)).lageBriefing.parlamentsKontext;
         assert(!ohneFrist.belege.some(b => b.fristen?.length), "Amtliche Leerfassung hebt die Fristbitte auf");
         psql(`insert into public.raw_documents
-          select * from jsonb_populate_recordset(null::public.raw_documents,
-            ${literal(JSON.stringify([erstseite, ruecknahme].map(doc => ({ ...doc, finding_count: 1 }))))}::jsonb);
+          select * from jsonb_populate_record(null::public.raw_documents,
+            ${literal(JSON.stringify({ ...erstseite, finding_count: 1 }))}::jsonb);
           insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id)
             values ('bb-erstseite', 'op03-bestand-a', 'ko-land-bb-erstseite', 'land-bb-erstseite');
           insert into public.ko_document_links values
-            ('ko-land-bb-erstseite', ${literal(erstseite.id)}), ('ko-land-bb-erstseite', ${literal(drs.id)});`);
+            ('ko-land-bb-erstseite', ${literal(drs.id)});`);
+        const erstseiteSichtbar = { lageBriefing: { vorgaenge: [{ vorgangId: "land-bb-erstseite",
+          sources: [{ id: drs.id, url: drs.url }] }] } };
+        const automatisch = (await ergaenzeAusgabe(erstseiteSichtbar, profile)).lageBriefing.parlamentsKontext;
+        assert(automatisch?.belege.some(b => b.originalUrl === erstseite.url && b.beschluesse?.length));
+        const ohneBeschluss = await storage.getLandesOriginalverweise(mandate, ["land-bb-ohne-beschluss"]);
+        assert.deepEqual(ohneBeschluss["land-bb-ohne-beschluss"].map(row => row.id), [fremdeDrs.id]);
+        psql(`insert into public.raw_documents
+          select * from jsonb_populate_record(null::public.raw_documents,
+            ${literal(JSON.stringify({ ...ruecknahme, finding_count: 1 }))}::jsonb);`);
         const zeilen = await storage.getLandesOriginalverweise(mandate, [id, "land-bb-erstseite"]);
-        assert(!zeilen[id].some(row => row.id === ruecknahme.id), "Eine andere Verzeichnisseite bleibt getrennt");
+        assert(!zeilen["land-bb-erstseite"].some(row => row.id === beschluss.id), "Eine andere Verzeichnisseite bleibt getrennt");
         assert(zeilen["land-bb-erstseite"].some(row => row.id === ruecknahme.id),
           "Die neuere Fassung unter der gleichwertigen URL muss vorliegen");
-        const erstseiteSichtbar = { lageBriefing: { vorgaenge: [{ vorgangId: "land-bb-erstseite",
-          sources: [erstseite, drs].map(d => ({ id: d.id, url: d.url })) }] } };
         const nachRuecknahme = (await ergaenzeAusgabe(erstseiteSichtbar, profile)).lageBriefing.parlamentsKontext;
         assert(!nachRuecknahme?.belege.some(b => b.beschluesse?.length));
 
@@ -138,6 +148,8 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
       }
     });
   }
+  const legacyStaende = await storage.getBrandenburgBeschlussstaende(mandate, new Date().toISOString());
+  assert.deepEqual(legacyStaende.map(row => row.id), [ruecknahme.id, erstseite.id]);
   console.log("PASS OP 03: scoped Berliner Vorgangs-/Kalenderdaten und Brandenburger Sitzungsbeginn, Entwurfsfrist und tatsächlicher Gesetzesbeschluss.");
 }
 

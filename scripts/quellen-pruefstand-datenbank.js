@@ -201,7 +201,20 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
       grant usage on schema auth to authenticated, service_role;
       create function auth.jwt() returns jsonb language sql stable as $jwt$
         select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
-      $jwt$;`);
+      $jwt$;
+      -- Dieser Prüfstand verwendet ausschließlich PostgREST mit lokalen Prüftokens.
+      -- Die leeren Relationen liefern nur den SQL-Vertrag für die OP03-Migration.
+      create table auth.users(id uuid primary key);
+      create table auth.sessions(
+        id uuid primary key,
+        user_id uuid not null references auth.users(id),
+        created_at timestamptz,
+        updated_at timestamptz,
+        not_after timestamptz
+      );
+      create function auth.uid() returns uuid language sql stable as $uid$
+        select nullif(auth.jwt() ->> 'sub', '')::uuid
+      $uid$;`);
 
     psql(readFileSync(path.join(SUPABASE, "schema.sql"), "utf8"));
     // Das lokale Grundschema enthält die späteren optionalen Ledger-Spalten.
@@ -344,7 +357,7 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
       pgvectorVersion: psql("select extversion from pg_extension where extname = 'vector';"), claimMd5,
       begrenzterPool, start: stand(),
       abweichungen: ["Lokaler REST-Proxy, Production-PostgREST-Version und Poolkonfiguration nicht bestätigt",
-        "Verwalteter Supabase-Auth, Supabase-Pg-Cron und übrige fachfremde Migrationen fehlen im Prüfcluster"]
+        "Leerer lokaler SQL-Vertrag für auth.users/auth.sessions; keine GoTrue-Sitzungen, Supabase-Pg-Cron oder übrige fachfremde Migrationen"]
     } };
   } catch (error) {
     await stoppe();

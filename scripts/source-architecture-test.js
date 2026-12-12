@@ -159,7 +159,7 @@ console.log("== Migration: Katalogabbildung ==");
 // 24. staendige Ausschuss (Wahlpruefung, Immunitaet und Geschaeftsordnung) ist ergaenzt.
 check("Erweiterter kuratierter Quellenkatalog — KEINE Personenquelle (entsteht dynamisch als '<id>-news')",
   v1Sources.length >= 225 && v1Sources.every((s) => s.type !== "person" && !s.demoOnly));
-check("Alle Katalogquellen plus DIP als Abrufwege abgebildet", M.retrievalPaths.length === v1Sources.length + 1);
+check("Alle Katalogquellen, DIP und drei amtliche Landesfaktenwege als Abrufwege abgebildet", M.retrievalPaths.length === v1Sources.length + 4);
 check("keine unzugeordnete Quelle (unmapped=0)", M.unmapped.length === 0);
 check("jeder Abrufweg traegt legacy_source_id (ID-Kompatibilitaet)", M.retrievalPaths.every((p) => !!p.legacy_source_id));
 // Ist-Zustand: ZWEI Abrufwege gehoeren BEWUSST zu je zwei Paketen ->
@@ -263,7 +263,8 @@ check("RLS aktiviert + restriktiv (nur service_role, KEINE authenticated-Leseric
 
 // ============================ SEED-VOLLSTAENDIGKEIT ============================
 console.log("== Seed-Vollstaendigkeit ==");
-check("59 Fach-, Partei-, Landes- und Bestandspakete — KEIN Personenpaket im Code-Seed", M.packages.length === 59 && M.packages.every((p) => !p.key.startsWith("profil-")));
+check("61 Fach-, Partei-, Landes-, Regional- und Bestandspakete — KEIN Personenpaket im Code-Seed",
+  M.packages.length === 61 && M.packages.every((p) => !p.key.startsWith("profil-")));
 check("Berlin+Brandenburg als prepared Basispakete", (() => {
   const b = M.packages.find((p) => p.key === "berlin-basis");
   const bb = M.packages.find((p) => p.key === "brandenburg-basis");

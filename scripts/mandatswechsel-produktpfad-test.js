@@ -25,8 +25,8 @@ const faelle = [
   {
     label: "Berlin",
     basis: { id: "synthetisch-wechsel-berlin", fullName: "Synthetisches Berliner Mandat", parliamentType: "Landtag", state: "Berlin", wahlperiode: 20 },
-    vorher: { party: "Bündnis 90/Die Grünen", faction: "Bündnis 90/Die Grünen", committees: ["Hauptausschuss"], constituency: "Mitte" },
-    aktuell: { party: "Die Linke", faction: "Die Linke", committees: ["Inneres"], constituency: "" },
+    vorher: { party: "Bündnis 90/Die Grünen", faction: "Bündnis 90/Die Grünen", committees: ["Hauptausschuss"], constituency: "Mitte 1" },
+    aktuell: { party: "Die Linke", faction: "Die Linke", committees: ["Inneres"], constituency: "", listenmandat: true },
     altesPaket: "partei-gruene-berlin", neuesPaket: "die-linke-berlin"
   },
   {
@@ -133,6 +133,19 @@ test("Entfall der Berliner Fraktionszugehörigkeit entfernt nur die Fraktionsbin
   assert(!jetzt.optional.includes("partei-gruene-berlin"));
   assert(jetzt.optional.includes("partei-gruene-bund"));
   assert(jetzt.optionalMissing.includes("landesparteipaket:berlin:gruene"));
+});
+
+test("Listenprofil und widersprüchliche Länderangaben erzeugen keinen erfundenen regionalen Abruf", async () => {
+  const [basis] = profile(faelle[1]);
+  const liste = { ...basis, listenmandat: true, location: "Alter Wahlkreisort", regionalInterests: ["Pankow"] };
+  const quellen = await discovery(liste);
+  const region = suchbegriffe(auftrag(quellen, "-news-region").query);
+  assert(region.includes("Pankow"));
+  assert(!region.includes(basis.constituency) && !region.includes(liste.location));
+  assert(suchbegriffe(auftrag(quellen, "-news-landtag").query).includes("Abgeordnetenhaus Berlin"));
+  assert(suchbegriffe(auftrag(quellen, "-news-fraktion-partei").query).includes("Berlin"));
+  const konflikt = await discovery({ ...liste, bundesland: "Brandenburg" });
+  assert(!konflikt.some(job => /-(?:news-region|news-landtag|news-ministerien|news-ausschuss-themen)$/.test(job.payload.quelle.id)));
 });
 
 test("Deaktivierung beendet die Paketnachfrage des Mandats und erhält das zweite Mandat", () => {

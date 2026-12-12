@@ -7,6 +7,10 @@ const A = require("../lib/helmut/landesfakten-abruf");
 const kalender = require("../lib/helmut/berlin-sitzungskalender");
 const fristen = require("../lib/helmut/brandenburg-landtag-vorgangsfrist");
 const beschluesse = require("../lib/helmut/brandenburg-landtag-beschlussstand");
+const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
+const { buildRelationalCrawlPlan } = require("../lib/helmut/quellenarchitektur/source-mode");
+const { kompiliereQuellenbedarf } = require("../lib/helmut/source-demand");
+const { HANDLER } = require("../lib/helmut/scalable-pipeline");
 
 const abgerufenAm = "2026-06-22T10:00:00.000Z";
 const env = { ...process.env, HELMUT_OP03_LOCAL: "1", HELMUT_AUTH_MODE: "accounts" };
@@ -40,6 +44,129 @@ const verzeichnis = html(A.BESCHLUSS_URL.split("?")[0], `<h1>Beschlossene Gesetz
     <nav class="pagination-wrapper" aria-label="In den Ergebnissen blättern"><ul class="pagination">
     <li class="page-item active" aria-current="page"><a class="page-link" href="#">2</a></li>
     </ul></nav>`);
+
+async function pruefeSerienauftrag() {
+  const katalog = buildFullModel();
+  const serienEnv = { HELMUT_SOURCE_MODE: "on", HELMUT_LANDESMODULE: "berlin,brandenburg",
+    HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on" };
+  const profiles = [
+    { id: "fixture-berlin-a", fullName: "Synthetisches Berlin A", party: "SPD", faction: "SPD",
+      profileActive: true, parliamentType: "Landtag", state: "Berlin", wahlperiode: 20, committees: ["Hauptausschuss"] },
+    { id: "fixture-berlin-b", fullName: "Synthetisches Berlin B", party: "CDU", faction: "CDU",
+      profileActive: true, parliamentType: "Landtag", state: "Berlin", wahlperiode: 20, committees: ["Hauptausschuss"] },
+    { id: "fixture-brandenburg", fullName: "Synthetisches Brandenburg", party: "SPD", faction: "SPD",
+      profileActive: true, parliamentType: "Landtag", state: "Brandenburg", wahlperiode: 8, committees: ["Finanzen"] }
+  ];
+  const serienPfade = katalog.retrievalPaths.filter(p => A.serienKennung(p.id));
+  assert.equal(serienPfade.length, 3);
+  assert(serienPfade.every(p => p.status === "paused" && p.activation_mode === "manual"));
+  const plan = () => buildRelationalCrawlPlan({ ...katalog, profiles, env: serienEnv });
+  assert(!plan().aktiv.some(p => A.serienKennung(p.id)));
+  serienPfade.forEach(p => Object.assign(p, { status: "healthy", activation_mode: "auto", rights_review_required: false }));
+  const basis = katalog.packages.filter(p => ["berlin-basis", "brandenburg-basis"].includes(p.key));
+  katalog.packages = katalog.packages.map(p => basis.includes(p) ? { ...p, status: "active" } : p);
+  const landesQuellen = plan().aktiv.filter(p => A.serienKennung(p.id)).map(p => p.source);
+  assert.equal(landesQuellen.length, 3);
+  const now = () => Date.parse(abgerufenAm);
+  const bedarf = await kompiliereQuellenbedarf({ profile: profiles, jetztMs: now(), env: serienEnv,
+    quellenFuerProfil: p => landesQuellen.filter(q => A.serienWeg(q).land === p.state.toLowerCase()) });
+  assert.equal(bedarf.auftraege.length, 3);
+  assert(bedarf.auftraege.every(j => j.tenantId === null));
+  assert.equal(bedarf.auftraege.filter(j => j.payload.angefordertVon === 2).length, 2);
+
+  const aufgezeichnet = [];
+  const quelleAus = job => job.payload.quelle;
+  const queueZeile = (job, suffix) => ({ ...job, id: "30000000-0000-4000-8000-00000000000" + suffix,
+    firstDueAt: "2026-06-22T00:00:00.000Z", attempts: 1 });
+  const plenumJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === kalender.QUELLEN[0].sourceId), "1");
+  const beschlussJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === beschluesse.SOURCE_ID), "2");
+  const quittungen = new Map();
+  const F = require("../lib/helmut/quellen-faelligkeit");
+  const robotsBerlin = "User-agent: *\nDisallow: /opendata/\n";
+  const deps = {
+    env: serienEnv, now, leseLandesfaktenKatalog: async () => katalog, listFullProfiles: async () => profiles,
+    leseLandesfaktenAbrufpause: async () => null,
+    quellenbelegSpeicher: options => F.speicher({ ...options, storeId: "test",
+      request: async (target, req) => {
+        if (req?.method === "POST") {
+          const row = JSON.parse(req.body);
+          quittungen.set(row.id, row);
+          return [row];
+        }
+        const id = new URL(target, "http://127.0.0.1").searchParams.get("id").slice(3);
+        return quittungen.has(id) ? [quittungen.get(id)] : [];
+      }
+    }),
+    enqueue: async () => assert.fail("Keine Modellaufträge aus Faktenständen"),
+    reserviereBundestagOriginal: async () => { aufgezeichnet.push("quote"); return { geprueft: true, erlaubt: true }; },
+    bundestagTermineFetch: async (target, redirect, optionen) => {
+      assert.equal(redirect, 0);
+      assert.equal(optionen.bundestagFakten, true);
+      aufgezeichnet.push(target);
+      const url = new URL(target);
+      const isBerlin = url.hostname === "www.parlament-berlin.de";
+      const text = url.pathname === "/robots.txt" ? (isBerlin ? robotsBerlin : "template not found")
+        : isBerlin ? kalendervorlage(kalender.QUELLEN[0])
+          : verzeichnis.replace('href="#">2</a>', 'href="#">1</a>');
+      return { status: 200, finalUrl: target, bytes: Buffer.from(text) };
+    },
+    persistRohdokumente: async rows => {
+      const [row] = rows.map(toRawDocumentRow);
+      assert.equal(row.published_at, null);
+      assert.equal(row.summary, null);
+      assert(!JSON.stringify(row).includes(entlarvenderText));
+      aufgezeichnet.push("speicher");
+      return { ok: true, fundstellenBestaetigt: true, bestaetigteIds: [row.id] };
+    }
+  };
+  const run = (job, overrides) => HANDLER.source_fetch(job, { ...deps, ...overrides }, {
+    auftragsDeadlineMs: now() + 45000
+  });
+  const ok = await run(plenumJob);
+  assert.equal(ok.abrufErgebnis.art, "faktenstand");
+  assert.equal(ok.abrufErgebnis.rohId, "rd-" + ok.abrufErgebnis.belegHash);
+  assert.deepEqual(aufgezeichnet.splice(0), [
+    "https://www.parlament-berlin.de/robots.txt", "quote", quelleAus(plenumJob).url, "speicher"
+  ]);
+  assert.deepEqual(await run({ ...plenumJob, attempts: 2 }), { ok: true });
+  assert.deepEqual(aufgezeichnet, []);
+  const stop = await run(beschlussJob);
+  assert.equal(stop.grund, "landesfakten-zugriff-nicht-bestaetigt");
+  assert.deepEqual(aufgezeichnet.splice(0), ["https://www.landtag.brandenburg.de/robots.txt"]);
+  const ohneMandat = await run(plenumJob, { listFullProfiles: async () => [profiles.at(-1)] });
+  assert.equal(ohneMandat.grund, "landesfakten-katalog-oder-mandat-nicht-freigegeben");
+  assert.deepEqual(aufgezeichnet, []);
+  const rechtePfad = serienPfade.find(p => p.id === quelleAus(plenumJob).retrievalPathId);
+  rechtePfad.rights_review_required = true;
+  assert.equal((await run(plenumJob)).grund, "landesfakten-katalog-oder-mandat-nicht-freigegeben");
+  rechtePfad.rights_review_required = false;
+  assert.deepEqual(aufgezeichnet, []);
+  const ohneQuittung = queueZeile(plenumJob, "3");
+  await assert.rejects(() => run(ohneQuittung, { persistRohdokumente: async () => ({ ok: true }) }),
+    /speicherausgang-unbekannt/);
+  aufgezeichnet.length = 0;
+  assert.equal((await run({ ...ohneQuittung, attempts: 2 })).grund, "landesfakten-quittung-unbekannt");
+  assert.deepEqual(aufgezeichnet, []);
+  await assert.rejects(() => run({ ...plenumJob, id: "" }), /quittungsbindung-fehlt/);
+  const rate = await run(queueZeile(plenumJob, "4"), { bundestagTermineFetch: async () => {
+    throw Object.assign(new Error("synthetische 429"), { statusCode: 429, retryAfterMs: 120000 });
+  } });
+  assert(rate.bundestagAbrufpauseMs >= 120000);
+  const pausierterFolgeauftrag = await run(queueZeile(plenumJob, "6"), {
+    leseLandesfaktenAbrufpause: async (id, zeit) => {
+      assert.equal(id, quelleAus(plenumJob).id);
+      assert.equal(zeit, now());
+      return rate;
+    }
+  });
+  assert.equal(pausierterFolgeauftrag, rate);
+  assert.deepEqual(aufgezeichnet, []);
+  let laufzeit = now();
+  await assert.rejects(() => run(queueZeile(plenumJob, "5"), { now: () => laufzeit,
+    persistRohdokumente: async () => { laufzeit += 45000; throw new Error("Verspätete Speicherantwort"); }
+  }), /speicherausgang-unbekannt/);
+  console.log("PASS Serienauftrag: Katalog, Mandatsgate, gemeinsamer Plan, Robots, Quote, bestätigte Ablage und kein Modellauftrag");
+}
 
 async function main() {
   assert.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv");
@@ -103,6 +230,7 @@ async function main() {
       fetchUrl: async () => ({ status: 200, finalUrl: erlaubt.url, headers, bytes: Buffer.from(faelle[0][1]) })
     }), /nutzungsvorbehalt/);
   console.log("PASS Berliner XML und Brandenburger Originalfamilien: geschlossene Rohzeilen, explizite Einzelabrufe und gesperrte Fremdwege");
+  await pruefeSerienauftrag();
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -133,6 +133,14 @@ Drei sauber getrennte Ebenen (Details:
 - **Paket** (`packages`) — wofür gebündelt wird; Profile bekommen Pakete über den
   Resolver, nicht einzelne Quellen.
 
+Amtliche Landesfakten können über denselben `source_fetch`-Auftrag wie andere
+Quellen eingehen. Der Katalog bindet Herausgeber, Originaladresse und Faktenleser.
+Der Worker prüft die Abruffreigabe, die aktiven Mandate und den aktuellen
+Zugriffshinweis des Herausgebers. Nach bestätigter Ablage im Rohdokumentspeicher
+schreibt er eine auftragsgebundene Quittung. Kalender- und Verzeichnisfassungen
+erzeugen dabei keine Analysejobs. Der
+[Mandatsnachweis](quellenarchitektur/mandatsmatrix-bund-berlin-brandenburg-20261212.md#regulärer-abruf-und-kundenausgabe) führt die vorbereiteten Wege und ihre Abrufgrenzen.
+
 **Quellenfälligkeiten nach [#1266](https://github.com/ernisch/helmut-pilot/issues/1266#issuecomment-7004523155).**
 Der vorhandene Manifest-Cursor setzt frühere Pläne im regulären Quellenfenster fort.
 Die Queue bewahrt die ursprüngliche Fälligkeit, der Manifestauftrag die fachliche

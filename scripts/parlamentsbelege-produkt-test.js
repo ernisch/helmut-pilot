@@ -409,6 +409,18 @@ async function main(){
     landesBrowserHtml += client().renderParlamentsKontext(kontext);
     A.deepEqual(beschluesse(await lesen({ [kern.vorgangId]:[eintrag, zweiterLink], "fremder-vorgang":[drs] })), []);
     A.deepEqual(beschluesse(await lesen({ [kern.vorgangId]:[eintrag, drs, naechster] })), []);
+
+    const verzeichnis = brandenburgBeschlussAusFixture({ url: quelle.VERZEICHNIS_START_URL });
+    const nurDrucksache = { lageBriefing:{ vorgaenge:[{ ...kern, sources:[kern.sources[1]] }] } };
+    const gemeinsamerStand = async roh => (await T.ergaenzeAusgabe(nurDrucksache, mandat, {
+      now, storage:{
+        getLandesOriginalverweise:async () => null,
+        getPruefSourcesByVorgaenge:async () => ({ [kern.vorgangId]:roh }),
+        getBrandenburgBeschlussstaende:async () => [verzeichnis]
+      }
+    })).lageBriefing.parlamentsKontext;
+    A.equal(beschluesse(await gemeinsamerStand([drs, zweiterLink]))[0]?.originalUrl, quelle.VERZEICHNIS_START_URL);
+    A.deepEqual(beschluesse(await gemeinsamerStand([zweiterLink])), []);
   });
   await test("Fremde, verdeckte und mehrdeutige Originale tragen keinen Landesbeleg", async () => {
     const originalDoc = berlin[0], paket = paketMitQuellen([originalDoc]);

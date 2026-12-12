@@ -111,7 +111,7 @@ const BEREICHE = {
       /^abdeckungspruefung/i, /^betriebsabdeckung/i, /^cron-abdeckung/i, /^fach-parteiquellen/i, /^landesmodule-deutschland/i,
       /^sachsen-medienservice/i, /^parlamentsdaten-quellen/i, /^parlamentsbelege-produkt-test\.js$/i,
       /^brandenburg-landtag-vorgangsfrist-test\.js$/i, /^landesfakten-abruf-test\.js$/i, /^datenquellen-aktivierungsplan/i,
-      /^neutrale-quellenzuordnung-plan/i]
+      /^neutrale-quellenzuordnung-plan/i, /^regionaler-profilbezug-test\.js$/i]
   },
   verstehen: {
     quelle: [/(^|\/)lib\/helmut\/understanding/i, /(^|\/)lib\/helmut\/verstehen/i,
