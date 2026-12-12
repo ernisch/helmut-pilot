@@ -325,6 +325,7 @@ const LANDESKUERZEL = [
 ];
 const ERWARTETE_PAKETSCHLUESSEL = [
   "bund-basis", "arbeit-und-soziales", "die-linke-bund", "regional-niedersachsen",
+  "regional-berlin", "regional-brandenburg",
   "die-linke-berlin", "die-linke-brandenburg",
   ...LANDESKUERZEL.map(([land]) => `${land}-basis`),
   ...[

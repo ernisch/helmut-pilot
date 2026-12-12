@@ -837,8 +837,23 @@ begin
             and (r.canonical_url is null or r.canonical_url ~ official_url)))
         and length(coalesce(r.url, r.canonical_url)) <= 700
         and length(coalesce(r.canonical_url, '')) <= 700
+  ), beschlussverzeichnis as (
+    select r.id, r.raw->'helmutBrandenburgBeschlussstand' as stand from public.raw_documents r
+    where land in ('brandenburg', 'bb') and r.source_id = 'bb-landtag-beschlossene-gesetze'
+      and r.source_type = 'parliament' and r.retrieved_at <= statement_timestamp()
+      and helmut_authz.bb_beschluss_seite(r.url) =
+        'https://landtag.brandenburg.de/de/parlament/plenum_und_gesetze/beschlossene_gesetze/beschlossene_gesetze_der_8._wahlperiode/39257?skip=0'
+    order by r.retrieved_at desc, r.id desc limit 2
   ), identities as (
     select vorgang_id, id from binding
+    union
+    select b.vorgang_id, r.id from binding b cross join beschlussverzeichnis r
+    where b.source_id = 'bb-plenum' and b.url ~
+      '^https://(www[.])?parlamentsdokumentation[.]brandenburg[.]de/starweb/LBB/ELVIS/parladoku/w8/drs/(ab_[0-9]+/)?[0-9]+[.]pdf$'
+      and exists (select 1 from beschlussverzeichnis belegt where jsonb_path_exists(belegt.stand,
+        '$.beschluesse[*].drucksachen[*] ? (@.url == $url || @.url == $www)',
+        jsonb_build_object('url', replace(b.url, 'https://www.', 'https://'),
+          'www', replace(replace(b.url, 'https://www.', 'https://'), 'https://', 'https://www.'))))
     union
     select b.vorgang_id, current_version.id from binding b
       cross join lateral (select r.id from public.raw_documents r
