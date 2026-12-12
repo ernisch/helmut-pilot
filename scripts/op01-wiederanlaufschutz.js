@@ -268,6 +268,19 @@ begin
     from (select array(select id from op01_mandate) mandate) ids
     where s.id='main-cron-fairness' and s.data ? 'laeufe';
 
+  -- A restored snapshot also needs the durable stop entries that were
+  -- created after its cutoff. The later operating procedure still owns the
+  -- shared source and queue checks, so these rows certify a stop only.
+  if to_regclass('helmut_loeschschutz.sperren') is not null then
+    insert into helmut_loeschschutz.sperren(mandat_hash)
+      select sha256(convert_to(id,'UTF8')) from op01_mandate
+      on conflict do nothing;
+    if exists (select sha256(convert_to(id,'UTF8')) from op01_mandate
+        except select mandat_hash from helmut_loeschschutz.sperren) then
+      raise exception 'OP 01: bestaetigte Mandatssperre fehlt';
+    end if;
+  end if;
+
   if to_regclass('public.helmut_jobs') is not null and to_regclass('public.helmut_quellen_dlq') is not null then
     delete from public.helmut_quellen_dlq d using public.helmut_jobs j
       where d.job_id=j.id and j.tenant_id in (select id from op01_mandate);
@@ -299,6 +312,8 @@ end
 $op01$;
 select jsonb_build_object('mandate', count(*), 'profileVerbleibend', (select count(*) from public.profiles),
   'rohobjekteVerbleibend', (select jsonb_array_length(coalesce(data->'rawItems','[]')) from public.helmut_store where id='main'),
+  'mandatssperren', case when to_regclass('helmut_loeschschutz.sperren') is not null
+    then 'nachgefuehrt' else 'sperrschema-fehlt' end,
   'altzugangGesperrt', true, 'wiederfreigabe', false)
 from op01_mandate;
 commit;

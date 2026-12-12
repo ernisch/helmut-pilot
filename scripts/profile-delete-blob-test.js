@@ -121,6 +121,15 @@ function emptyMain() { return { profiles: {}, mandateProfiles: {}, rawItems: [] 
     check("E: relationale Loeschung profiles (DELETE)", relDelete("/rest/v1/profiles"));
     check("E: SQL-Zeilen entfernt", profilesTable.size === 0 && mandateTable.size === 0);
     check("E: Ergebnis vorhanden", rE && rE.politicianId === id);
+
+    console.log("== F) Migrierter Vertrag ohne aktiven Ausführungsnachweis -> keine Löschung ==");
+    await storage.saveProfile(testPoliticianOne);
+    blobRows.set("helmut-mandatsloeschung-vertrag-v1", { version: 1 });
+    reset();
+    const rF = await storage.deleteProfileData(id);
+    check("F: Löschung sichtbar gesperrt", rF?.ok === false && rF.loeschstatus === "mandatsloeschung-nicht-freigegeben");
+    check("F: keine Lösch- oder Aktualisierungsanfrage", calls.every(c => c.method === "GET"));
+    check("F: eigene relationale Profilzeilen erhalten", profilesTable.has(id) && mandateTable.has(id));
   } finally {
     // fetch bleibt im Testprozess ersetzt; Prozess endet ohnehin.
   }
