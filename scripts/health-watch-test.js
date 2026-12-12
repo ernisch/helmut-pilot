@@ -15,6 +15,19 @@ const versorgt = { version: 1, zustand: "kein-bekannter-rueckstand",
 const queue = { verfuegbar: true, zustand: "gruen", motor: { aktiv: true },
   kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 0 }, blockiert: { anzahl: 0 } };
 
+function laufstand(now, { crawl = {}, pipeline = null } = {}) {
+  const frisch = {
+    status: "success",
+    startedAt: new Date(now.getTime() - 6 * 60000).toISOString(),
+    createdAt: new Date(now.getTime() - 5 * 60000).toISOString()
+  };
+  const quellenlauf = crawl === null ? null : { ...frisch, ...crawl };
+  const pipelinelauf = pipeline === null ? null : { ...frisch, ...pipeline };
+  return { ok: true, latestRun: pipelinelauf || quellenlauf, laeufe: {
+    "warteschlange-crawl": quellenlauf, "warteschlange-pipeline": pipelinelauf
+  } };
+}
+
 function stand(tag, erzeugtAm, quittung = erzeugtAm, vollstaendig = true) {
   return { briefing: { available: true, paketStatus: { tag, quittungGebunden: true, vollstaendig },
     gespeicherterNachweis: { erzeugtAm }, privateNotiz: "BLEIBT-INTERN" },
@@ -25,7 +38,7 @@ function deps(extras = {}, storage = {}) {
   return {
     now: winter,
     leseQueue: async () => queue,
-    leseLauf: async () => ({ ok: true, latestRun: { status: "success" } }),
+    leseLauf: async () => laufstand(extras.now || winter),
     lesePaket: async () => stand("2026-12-12", "2026-12-12T06:28:00Z"),
     leseQuellen: async () => versorgt,
     storage: {
@@ -45,7 +58,8 @@ test("Technikprüfung und zu früher Morgentakt lesen keine Profile oder Pakete"
     listFullProfiles: () => { profileGelesen++; }
   });
   assert.equal((await lese(d)).morgen, "nicht-geprueft");
-  const frueh = await lese({ ...d, morgen: true, now: new Date("2026-12-12T06:29:59Z") });
+  const fruehZeit = new Date("2026-12-12T06:29:59Z");
+  const frueh = await lese({ ...d, morgen: true, now: fruehZeit, leseLauf: () => laufstand(fruehZeit) });
   assert.deepEqual(frueh, { version: VERSION, modus: "morgen", morgen: "vor-frist", ok: true, befunde: [] });
   assert.equal(profileGelesen, 0);
   assert.equal(paketeGelesen, 0);
@@ -104,7 +118,7 @@ test("Unbestimmte Queue und bestätigte kritische Fehler bleiben gleichzeitig si
   const r = await lese(deps({
     leseQueue: () => ({ ...queue, zustand: "kritisch", blockiert: { anzahl: null },
       kennzahlen: { abgelaufeneLeases: 1, endgueltigFehler: 1 } }),
-    leseLauf: () => ({ ok: true, latestRun: { status: "failed" } })
+    leseLauf: () => laufstand(winter, { crawl: { status: "failed" } })
   }, {
     verstehenKennzahlen: () => ({ verfuegbar: true, zustaende: [{ zustand: "unbekannt", anzahl: 1 }] }),
     readAuthStore: () => ({ systemErrors: [{ scope: "server", createdAt: "2026-12-12T06:05:00Z",
@@ -114,6 +128,28 @@ test("Unbestimmte Queue und bestätigte kritische Fehler bleiben gleichzeitig si
     B.queueUnbekannt, B.queueKritisch, B.lease, B.terminal, B.casOffen, B.laufFehler, B.serverFehler
   ]));
   assert.doesNotMatch(JSON.stringify(r), /PRIVAT|intern.invalid/);
+});
+
+test("Alter, Stillstand und manueller Rückweg der Laufquittungen bleiben getrennt", async () => {
+  const alterLauf = { startedAt: "2026-12-12T05:20:00Z", createdAt: "2026-12-12T05:24:00Z" };
+  for (const [laeufe, erwartet] of [
+    [{ crawl: alterLauf, pipeline: {} }, ["quellenlauf-veraltet"]],
+    [{ crawl: null, pipeline: {} }, ["quellenlauf-unbestimmt"]],
+    [{ crawl: { status: "running", startedAt: "2026-12-12T06:28:59Z", createdAt: null } },
+      ["quellenlauf-ohne-abschluss"]],
+    [{ crawl: { status: "running", startedAt: "2026-12-12T06:34:00Z", createdAt: null } }, []],
+    [{ crawl: { createdAt: null } }, ["quellenlauf-unbestimmt"]],
+    [{ crawl: { createdAt: "2026-12-12T06:36:01Z" } }, ["quellenlauf-unbestimmt"]],
+    [{ crawl: { status: "skipped" } }, ["quellenlauf-unbestimmt"]],
+    [{ crawl: { status: "partial" }, pipeline: { status: "failed", ...alterLauf } }, []],
+    [{ pipeline: { status: "running", startedAt: "2026-12-12T06:28:59Z", createdAt: null } },
+      ["pipelinelauf-ohne-abschluss"]],
+    [{ pipeline: { status: "failed" } }, ["pipelinelauf-fehlgeschlagen"]]
+  ]) {
+    const r = await lese(deps({ leseLauf: () => laufstand(winter, laeufe) }));
+    assert.deepEqual(r.befunde, erwartet);
+    assert.equal(r.ok, erwartet.length === 0);
+  }
 });
 
 const app = () => new Response('<main id="app"></main><script src="client.js?v=1"></script>',

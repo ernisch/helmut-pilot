@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { leseWarteschlangenStatus, pruefeWarteschlangenLauf } = require("../lib/helmut/pipeline-status");
+const { leseWarteschlangenLaeufe, leseWarteschlangenStatus, pruefeWarteschlangenLauf } = require("../lib/helmut/pipeline-status");
 const { pruefeRegulaerenErfolg } = require("./watchdog-pipeline-check");
 const slot = Date.parse("2026-09-07T04:00:00Z"), jetzt = Date.parse("2026-09-07T10:34:00Z");
 const row = { run_id: "cron-crawl-20260907040028-ph8vi", process: "warteschlange-crawl",
@@ -36,6 +36,25 @@ const read = r => leseWarteschlangenStatus({ request: async (url, opts) => {
       finished_at: "2026-09-07T05:04:10Z" };
     const r = await read([row, neuer]);
     assert.equal(r.ok, true); assert.equal(r.latestRun.runId, neuer.run_id);
+  });
+  await test("Health Watch liest Hetzner-Crawl und manuellen Pipeline-Beleg getrennt", async () => {
+    const calls = [];
+    const antwort = await leseWarteschlangenLaeufe({ nurHetznerCrawl: true, request: async (target, options) => {
+      const { searchParams } = new URL(target, "https://synthetisch.invalid");
+      calls.push(searchParams.get("process"));
+      assert.deepEqual(options, { method: "GET" });
+      assert.equal(searchParams.get("limit"), "1");
+      if (searchParams.get("process") === "eq.warteschlange-crawl") {
+        assert.equal(searchParams.get("location"), "eq.hetzner-de");
+        return [row];
+      }
+      assert.equal(searchParams.has("location"), false);
+      return [];
+    } });
+    assert.deepEqual(calls, ["eq.warteschlange-crawl", "eq.warteschlange-pipeline"]);
+    assert.equal(antwort.ok, true);
+    assert.equal(antwort.laeufe["warteschlange-crawl"].startedAt, row.started_at);
+    assert.equal(antwort.laeufe["warteschlange-pipeline"], null);
   });
   await test("Lesefehler und ungueltige Antwort erzeugen keinen behaupteten Leerbestand", async () => {
     assert.equal((await leseWarteschlangenStatus({ request: async () => { throw new Error("secret"); } })).ok, false);
