@@ -4,6 +4,7 @@
 // der Fetcher wird injiziert (Gold-Fixtures als String). Prueft Feature-Guard, Shadow-only-
 // Isolation (0 Items in die Pipeline) und die crawlSource-Anbindung.
 
+const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const D = require("../lib/helmut/quellenarchitektur/pardok-dispatch");
@@ -88,6 +89,10 @@ function fetcherOf(xml) { let calls = 0; const f = async () => { calls += 1; ret
     const spyCsShadow = fetcherOf(beXml);
     const csShadow = await crawlSource({ id: "be-plenum", crawlMethod: "structured_download", url: "https://x/be.xml" }, { fetchText: spyCsShadow });
     check("7b crawlSource structured_download + Guard shadow -> [] in Pipeline, aber geparst (Fetch 1x)", csShadow.length === 0 && spyCsShadow.calls() === 1);
+    for (const id of ["be-plenum", "be-drucksachen", "be-ausschuesse", "be-gesetzgebung"]) {
+      await assert.rejects(() => crawlSource({ id, crawlMethod: "structured_download",
+        url: "https://www.parlament-berlin.de/opendata/pardok-wp20.xml" }), /^Error: landesfakten-serie-nur-quellenauftrag$/);
+    }
 
     // 7c: bestehende Methode manual bleibt unveraendert (kein Dispatch, kein Fetch).
     const spyManual = fetcherOf(beXml);
