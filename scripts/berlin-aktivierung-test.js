@@ -93,7 +93,7 @@ function katalog({ berlinAktiv = false, neutralisiert = false, ueberschreibungen
 
 const P_BUND = { id: "t-bund", aktiv: true, politische_ebene: "bundestag", name: "Testprofil Bund", partei: "SPD", ausschuesse: ["Ausschuss für Arbeit und Soziales"] };
 const P_BERLIN_CDU = { id: "t-be-cdu", aktiv: true, politische_ebene: "landtag", bundesland: "Berlin", name: "Testprofil Berlin CDU", partei: "CDU", ausschuesse: ["Innenausschuss"] };
-const P_BERLIN_LINKE = { id: "t-be-linke", aktiv: true, politische_ebene: "landtag", bundesland: "Berlin", name: "Testprofil Berlin Linke", partei: "Die Linke" };
+const P_BERLIN_LINKE = { id: "t-be-linke", aktiv: true, politische_ebene: "landtag", bundesland: "Berlin", name: "Testprofil Berlin Linke", partei: "Die Linke", fraktion: "Die Linke" };
 const P_BRANDENBURG = { id: "t-bb", aktiv: true, politische_ebene: "landtag", bundesland: "Brandenburg", name: "Testprofil Brandenburg", partei: "SPD" };
 
 const plan = (opts = {}) => SM.buildRelationalCrawlPlan({

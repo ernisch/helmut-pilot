@@ -331,13 +331,16 @@ check("die 3 Quellen ohne Fraktionsstatus bleiben im Basispaket (keine Quelle ve
   const imBasis = new Set(M.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").map((pp) => pp.retrieval_path_id));
   return ["rp-fraction-fdp", "rp-fraction-bsw", "rp-fraction-ssw"].every((id) => imBasis.has(id));
 })());
-check("kein Fraktions-/Parteiweg hat seinen Aktivierungsmodus oder Status geaendert", (() => {
-  const M = buildFullModel();
-  const wege = M.retrievalPaths.filter((p) => /^rp-fraction-/.test(p.id));
+const neueDirektwege = new Set(["rp-fraction-gruene-direkt-rss", "rp-fraction-spd-direkt-rss"]);
+const fraktionswege = buildFullModel().retrievalPaths.filter((p) => p.id.startsWith("rp-fraction-"));
+check("acht Bestandswege behalten needs_review und auto", (() => {
+  const wege = fraktionswege.filter((p) => !neueDirektwege.has(p.id));
   return wege.length === 8 && wege.every((p) => p.activation_mode === "auto" && p.status === "needs_review");
 })());
-check("die Umstellung erzeugt keinen zusaetzlichen Abrufweg (8 fraction-Wege wie vorher)",
-  buildFullModel().retrievalPaths.filter((p) => /^rp-fraction-/.test(p.id)).length === 8);
+check("nur die zwei neuen Direktwege kommen hinzu und beide bleiben pausiert", (() => {
+  const wege = fraktionswege.filter((p) => neueDirektwege.has(p.id));
+  return wege.length === 2 && wege.every((p) => p.activation_mode === "manual" && p.status === "paused" && p.prepared_only);
+})());
 check("zwei Laeufe liefern dasselbe Urteil (deterministisch)",
   JSON.stringify(pruefeFraktionsSollmenge()) === JSON.stringify(pruefeFraktionsSollmenge()));
 
