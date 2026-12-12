@@ -23,6 +23,12 @@ const attribution = "Eine fiktive Pressestelle teilt zum synthetischen Beratungs
   detail = "Die beteiligten Stellen beraten ueber moegliche Aenderungen. Der neue Vorschlag ist noch nicht beschlossen und ersetzt keine bestehende Regel.",
   correction = "Die fiktive Beratung wurde nicht abgesagt. Ueber den weiteren Zeitplan liegen in diesem Beispiel keine bestaetigten Angaben vor.";
 function document(kind) {
+  if (kind === "bundestag-pm") {
+    const url = "https://www.bundestag.de/presse/pressemitteilungen/2026/pm-261113-synthetisch-1234567";
+    return { id: "rd-synthetische-bundestag-pm", title: "Synthetische Beratung zur Tarifbindung", summary: null,
+      url, canonical_url: url.replace("www.", ""), source_id: "bundestag", source_name: "Bundestag",
+      published_at: "2026-11-13T08:00:00Z", link_type: "direct" };
+  }
   if (kind === "bmg-presse") return presseDocument();
   if (kind === "zdf") return zdfDocument();
   if (kind === "bmas") return bmasDocument();
@@ -35,6 +41,12 @@ function document(kind) {
     published_at: "2026-11-13T08:00:00+00:00", retrieved_at: "2026-11-14T03:00:00+00:00", link_type: "direct" };
 }
 function response(kind, d = document(kind)) {
+  if (kind === "bundestag-pm") return { finalUrl: d.url, gelesenAm: now.toISOString(), body: `<html><head>`
+    + `<meta property="og:type" content="article"><meta name="date" content="13.11.2026">`
+    + `<meta property="og:title" content="${d.title}"><meta property="og:url" content="${d.url}"></head><body>`
+    + `<article class="bt-artikel"><h1>${d.title}</h1><div class="bt-artikel__article">`
+    + `<p>${intro}</p><ul class="bt-liste"><li><span><strong>Vortrag:</strong> Eine Fachperson berichtet.</span></li></ul>`
+    + `<p>${detail}</p></div></article></body></html>` };
   if (kind === "bmg-presse") return presseResponse(d);
   if (kind === "zdf") return zdfResponse(d);
   if (kind === "bmas") return bmasResponse(d);
@@ -191,7 +203,7 @@ let count = 0; async function test(name, fn) {
   if (zdfOnly && !name.startsWith("ZDF ")) return;
   if (presseOnly && !name.startsWith("BMG-Presse ")) return;
   if (adhocOnly && !name.startsWith("Ad-hoc ")) return;
-  if (cacheOnly && !/^(?:Frischer Basisstand|Reserviert kaputt|Alte positive|Unbekannte Folgelesung|Originalquota)/.test(name)) return;
+  if (cacheOnly && !/^(?:Bundestags-Pressefolge|Frischer Basisstand|Reserviert kaputt|Alte positive|Unbekannte Folgelesung|Originalquota)/.test(name)) return;
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
@@ -571,6 +583,52 @@ let count = 0; async function test(name, fn) {
       T.deepEqual(output, out); T.ok(f.calls.slice(reads).every(c => c.method === "GET"));
     }
   });
+  await test("Bundestags-Pressefolge repariert einen bestätigten Altbefund über genau einen begrenzten Originalabruf", async () => {
+    const f = environment("bundestag-pm"), negativ = { ...f.oldData, reason: "zwischenkontext-ungueltig" };
+    f.rows.set(f.rowId(f.old.key), negativ);
+    const nurBestand = () => B.beschaffeArtikelkontext(f.d, { ...opts, nurBestand: true }, f.deps);
+    T.equal((await nurBestand()).ok, false); T.equal(f.net.length, 0); T.equal(f.limits.length, 0);
+    const ergebnis = await f.run();
+    T.equal(ergebnis.ok, true, ergebnis.reason);
+    T.deepEqual(ergebnis.beleg.gewinnung.zwischenTexte, ["Vortrag: Eine Fachperson berichtet."]);
+    T.deepEqual(await nurBestand(), ergebnis);
+    T.deepEqual(await f.run(), ergebnis);
+    T.deepEqual(f.rows.get(f.rowId(f.old.key)), negativ);
+    T.equal(f.net.length, 1); T.equal(f.limits.length, 1);
+    T.equal(f.calls.filter(c => c.method === "POST").length, 1);
+    T.equal(f.calls.filter(c => c.method === "PATCH").length, 1);
+
+    for (const stand of [
+      { ...negativ, abgeschlossenAm: "2026-12-10T11:32:01.000Z" },
+      { ...negativ, reason: "artikelmetadaten-mehrdeutig-oder-fehlend" },
+      { version: 1, schluessel: f.old.key, versuchId: negativ.versuchId,
+        reserviertAm: negativ.reserviertAm, zustand: "reserviert" },
+      { ...negativ, extra: true }
+    ]) {
+      const sperre = environment("bundestag-pm");
+      sperre.rows.set(sperre.rowId(sperre.old.key), stand);
+      T.equal((await sperre.run()).ok, false);
+      T.equal(sperre.net.length, 0); T.equal(sperre.limits.length, 0);
+    }
+    const unsicher = environment("bundestag-pm");
+    unsicher.rows.set(unsicher.rowId(unsicher.old.key), negativ);
+    const folge = S.bereiteQuellenlayoutFolge(unsicher.old, negativ, opts);
+    unsicher.failRead((id, rows) => id === unsicher.rowId(folge.key) && rows.has(id));
+    T.equal((await unsicher.run()).reason, "reservierung-nicht-bestaetigt");
+    unsicher.failRead(null);
+    T.equal((await unsicher.run()).reason, "abruf-ausgang-offen");
+    T.equal(unsicher.net.length, 0); T.equal(unsicher.limits.length, 0);
+
+    const ohneRechte = environment("bundestag-pm");
+    ohneRechte.rows.set(ohneRechte.rowId(ohneRechte.old.key), negativ);
+    T.equal((await ohneRechte.run({ erlaubeNeuenAbruf: () => "herausgeber-nicht-freigegeben" })).reason,
+      "herausgeber-nicht-freigegeben");
+    T.equal(ohneRechte.net.length, 0); T.equal(ohneRechte.limits.length, 0);
+    ohneRechte.quota(false);
+    T.equal((await ohneRechte.run()).reason, "original-tagesgrenze");
+    T.equal(ohneRechte.net.length, 0); T.equal(ohneRechte.limits.length, 1);
+    T.deepEqual(ohneRechte.rows.get(ohneRechte.rowId(ohneRechte.old.key)), negativ);
+  });
   await test("Reserviert kaputt abwesend anderer Grund oder Host erzeugen keinen Revisionsescape", async () => {
     for (const change of [s => { delete s.abgeschlossenAm; delete s.reason; s.zustand = "reserviert"; },
       s => { s.reason = "http-status"; }, s => { s.reserviertAm = "kaputt"; }, s => { s.extra = true; }]) {
@@ -610,7 +668,7 @@ let count = 0; async function test(name, fn) {
     const host = environment(); host.rows.clear(); T.equal((await host.run({ erlaubeNeuenAbruf: () => "herausgeber-nicht-freigegeben" })).reason, "herausgeber-nicht-freigegeben");
     T.equal(host.net.length, 0); T.ok(host.calls.every(c => c.method === "GET"));
   });
-  T.equal(count, adhocOnly ? 5 : bmgOnly ? 5 : bmasOnly || zdfOnly || presseOnly ? 4 : cacheOnly ? 5 : 31); T.deepEqual(forbidden, []);
+  T.equal(count, adhocOnly ? 5 : bmgOnly ? 5 : bmasOnly || zdfOnly || presseOnly ? 4 : cacheOnly ? 6 : 32); T.deepEqual(forbidden, []);
   console.log(`${count}/${count} ausgefuehrte Quellenlayoutgruppen bestanden; keine Modelle oder Produktionszugriffe.`);
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => {
   for (const [name, value] of Object.entries(originals)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
