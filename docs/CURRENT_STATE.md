@@ -5,7 +5,7 @@
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
 **10.12. Redaktion [#1616](https://github.com/ernisch/helmut-pilot/pull/1616).** Azure 8/8, zwei geprüfte Absätze, 3 Aufrufe/0,018481 USD. `bcc249b1` auf [Vercel READY](https://vercel.com/nohut/helmut-pilot/dpl_Ax5SqEYBZgPDQoVf7Xw1sNhwJjr9). Hetzner 22:30 `success` (`cron-crawl-20261210213001-beejh`, 3 verarbeitet, 3 vertagt, 0 Fehler). Kundenabnahme 11.12. regulär. 11.12. Büro #1619 lokal, Alttexte ohne Nachweis gesperrt.
-**09.12. Mac-Prüfstand (#1594).** Morgen/DB-Ausfall bestanden, Kapazitätsprobe offen und zwei Suiten veraltet. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md)
+**09.12. Mac-Prüfstand (#1594).** Morgen/DB-Ausfall bestanden, Kapazitätsprobe offen und zwei Suiten veraltet. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md) · [12.12. Betriebsabnahme](betrieb/abschnitt-e-betriebsabnahme-20261212.md)
 **08.12. 19 blockierende Artikelaufträge.** Blob-PDF-Beleg, Listen-PDF-Auszug und Bestandskonflikt in #1581 korrigiert. Der KI-Erstfehler bleibt im Auftrag. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
 **08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
 **08.12. `/api/app/start` (#1565).** Live 3,5–5,7 s statt 14–29 s durch 34 statt rund 165 DB-Aufrufe bei zwei Plätzen. Paketlesen rund 2–3 s.
