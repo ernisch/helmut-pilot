@@ -7,16 +7,21 @@ const DB = require("../lib/helmut/storage");
 const D = require("../lib/helmut/tagespaket-auslieferung");
 const L = require("../lib/helmut/briefing-lauf");
 const Beleg = require("../lib/helmut/briefing-ausgabebeleg");
+const Automatik = require("../lib/helmut/quellen-automatik");
+const Fenster = require("../lib/helmut/quellen-arbeitsfenster");
 const Demand = require("../lib/helmut/source-demand");
 const { erzeugeSpeicherWarteschlange } = require("./fixtures/jobqueue-speicher-treiber");
 
 const day = "2026-12-12";
-const env = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" };
+const env = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SOURCE_MODE: "off",
+  HELMUT_KLASSEN_GRENZEN: "on", HELMUT_QUELLEN_FENSTER_TAG: "8", HELMUT_QUELLEN_SEKUNDEN_TAG: "2400",
+  HELMUT_ORIGINALABRUFE_TAG: "16" };
 const first = { id: "fixture-profilwechsel", fullName: "Fiktives Wechselmandat", profileActive: true,
   parliamentType: "Bundestag", state: "Berlin", party: "SPD", faction: "SPD", constituency: "Nord",
   committees: ["Gesundheitsausschuss"], focusTopics: ["Pflege"] };
-const second = { ...first, id: "fixture-bestand", fullName: "Fiktives Bestandsmandat" };
-const changed = { ...first, party: "CDU", faction: "CDU/CSU", constituency: "Süd", committees: ["Verkehrsausschuss"] };
+const second = { ...first, id: "fixture-bestand", fullName: "Fiktives Bestandsmandat", constituency: "unbekannt" };
+const changed = { ...first, party: "CDU", faction: "CDU", parliamentType: "Landtag", politicalLevel: "Land",
+  constituency: "Süd", committees: ["Verkehrsausschuss"] };
 
 async function main() {
   let time = Date.parse(day + "T08:00:00Z"), profiles = [first, second];
@@ -56,8 +61,10 @@ async function main() {
       sources: [{ url: "https://example.invalid/dokument", publishedAt: day + "T05:30:00Z" }] }],
     currentHelmutState: { status: "fresh", versorgung: stand }, currentRadarState: {} });
   const originalZeit = new Date(Date.parse(day + "T06:10:00Z"));
+  const alterPflichtstand = { version: 1, zustand: "kein-bekannter-rueckstand",
+    pflichtAbrufabdeckung: { geplant: 1, bestaetigt: 1, geliefert: 1 } };
   for (const profil of profiles) {
-    await S.materialisiere({ profile: profil, userId: profil.id, briefing: rendere(profil), lageAnsicht: null,
+    await S.materialisiere({ profile: profil, userId: profil.id, briefing: rendere(profil, alterPflichtstand), lageAnsicht: null,
       storage, now: originalZeit });
     const receipt = L.quittung({ tenantId: profil.id, berlinTag: day, erzeugtAm: originalZeit,
       status: L.STATUS_ERFOLG, ausgabeBeleg: Beleg.ausPaket(checkout(profil.id), 2), fensterStart: day + "T00:00:00Z" });
@@ -69,21 +76,54 @@ async function main() {
   const lesebindung = async id => checkout(id)?.payload;
   const basisQuittung = structuredClone(rows.get(L.laufId(first.id, day)));
   let responseLost = false;
-  const deps = { now: () => time, planungsrest: { lesen: async () => plan, offene: async () => ({ plaene: [] }) },
+  const deps = { now: () => time, planungsrest: { lesen: async () => plan,
+    offene: async () => ({ plaene: [], weitereVorhanden: false }) },
     listFullProfiles: async () => profiles, leseProfilnachlaufPaket: lesebindung, enqueue: async job => {
       const eingereiht = await queue.enqueue(job);
       if (responseLost) { responseLost = false; return { verfuegbar: false }; }
       return eingereiht;
     } };
-  const planen = () => P.setzePlanungFort({ jetztMs: time, darfNeuPlanen: true, ganztags: true, env, deps });
+  const planen = nurProfilnachlauf => P.setzePlanungFort({ jetztMs: time, darfNeuPlanen: true, ganztags: true, env, deps,
+    nurProfilnachlauf });
+  let reservierungen = 0;
+  const lesetest = { ...deps, journal: deps.planungsrest, leseLaeufe: async ({ process }) => process === "warteschlange-crawl"
+    ? [{ process, runId: "fixture-voriger-lauf", status: "success", startedAt: originalZeit.toISOString(),
+      finishedAt: originalZeit.toISOString() }] : [],
+    profilnachlaufQueueRequest: async url => {
+      const q = new URL(url, "https://example.invalid").searchParams;
+      A(q.has("tenant_id")); A(q.has("idempotency_key"));
+      return queue.alle().filter(j => q.get("idempotency_key") === "eq." + j.idempotency_key
+        && q.get("tenant_id") === "eq." + j.tenant_id);
+    },
+    request: async url => {
+      if (url.startsWith("/rest/v1/helmut_anbieter_fenster")) return [
+        { schluessel: "quellenarbeit|fenster", verbraucht: 1 }, { schluessel: "quellenarbeit|slot|06:00", verbraucht: 1 } ];
+      A.match(url, /^\/rest\/v1\/helmut_jobs\?/);
+      if (url.includes("status=eq.fehlgeschlagen")) return [];
+      return queue.nachStatus("wartend");
+    } };
+  const gate = arbeit => Fenster.fuehreAus({ env, ganztags: true, arbeit, deps: {
+    now: deps.now, automatik: args => Automatik.pruefe({ ...args, deps: lesetest }),
+    bereitschaft: async () => ({ bereit: true }),
+    klassen: { belege: async () => ({ erlaubt: true, slot: "isoliert" }), gebeFrei: async () => {} },
+    reserviere: async () => { reservierungen++; return { verfuegbar: true, erlaubt: true }; }
+  } });
   profiles = [first, { ...second, updatedAt: new Date(time).toISOString(), contactEmail: "fixture@example.invalid" }];
   A.deepEqual((await planen()).profilnachlauf, { neu: 0, vorhanden: 0, offen: 0 });
   A.equal((await lies(second)).briefing.items[0].title, "Belegte Beratung SPD");
+  A.equal((await gate(() => A.fail("ruhiger Slot ohne Änderung"))).grund, "automatik-erledigt");
+  A.equal(reservierungen, 0);
   console.log("PASS Bestandsmandat und reine Metadatenänderung erzeugen keinen Auftrag");
   profiles = [changed, profiles[1]];
   A.equal((await lies(changed)).briefing.reason, "tagespaket-nicht-bestaetigt");
   responseLost = true;
-  A.equal((await planen()).profilnachlauf.offen, 1);
+  const regulaer = await gate(async ({ freigabe }) => {
+    A.deepEqual(freigabe.profilnachlauf, [first.id]);
+    return planen(freigabe.profilnachlauf);
+  });
+  A.equal(regulaer.profilnachlauf.offen, 1);
+  A.equal(reservierungen, 3);
+  console.log("PASS Ruhiger Cron-Vorflug öffnet nur für den geänderten Profilstand und reserviert erst nach Readback");
   const neu = await planen();
   A.deepEqual(neu.profilnachlauf, { neu: 1, vorhanden: 1, offen: 0 });
   A.deepEqual((await planen()).profilnachlauf, { neu: 0, vorhanden: 2, offen: 0 });
@@ -106,13 +146,13 @@ async function main() {
       A.equal(qp.get("idempotency_key"), "eq." + projektion.idempotency_key);
       return [{ ...projektion, status: projektionFertig ? "erledigt" : "laeuft" }];
     },
-    request: async () => { throw Error("Fixture für offene Versorgung"); },
+    request: async () => { A.fail("Nachlauf darf keine alte Abrufquote für den neuen Pflichtbedarf lesen"); },
     matching: async ({ profile }) => { A.equal(profile.party, "CDU"); fachaufrufe.push("matching"); return {}; },
     decisions: async ({ profile }) => { A.deepEqual(profile.committees, changed.committees); fachaufrufe.push("decisions"); return {}; },
     buildV3Briefing: async (profile, id, opts) => {
       A.equal(id, first.id); A.equal(profile.constituency, "Süd");
       A.equal(opts.quellenBis, Date.parse(day + "T05:45:00Z"));
-      A.notEqual(opts.versorgung.zustand, "vollstaendig");
+      A.deepEqual(opts.versorgung, { version: 1, zustand: "unbekannt" });
       fachaufrufe.push("briefing"); return rendere(profile, opts.versorgung);
     },
     lageNarrativ: async (_, opts) => { A.equal(opts.cacheOnly, true); fachaufrufe.push("lage-cache"); return null; },
@@ -143,6 +183,12 @@ async function main() {
   A.equal(out.gespeicherterNachweis.profilHash, S.profilHash(changed));
   A.equal(out.paketStatus.vollstaendig, false);
   A.equal(out.paketStatus.quittungGebunden, false);
+  A.equal(out.currentHelmutState.versorgung.pflichtAbrufabdeckung, undefined);
+  await A.rejects(S.materialisiere({ profile: changed, userId: first.id, now: new Date(time + 1000),
+    briefing: rendere(changed, alterPflichtstand), lageAnsicht: null, storage }), /briefing-profilnachlauf-versorgung-unbestaetigt/);
+  const nachziehen = await require("../lib/helmut/paket-nachzug").nachziehen({ ladeProfile: async () => [changed], storage,
+    now: () => new Date(time), buildBriefing: async () => A.fail("Alter Pflichtstand darf neuen nicht bestätigen") });
+  A.equal(nachziehen.gruende["profilbedarf-nicht-bestaetigt"], 1);
   A.equal((await lies(first)).briefing.reason, "tagespaket-nicht-bestaetigt");
   A.deepEqual(checkout(second.id), baseline);
   A.deepEqual(rows.get(L.laufId(first.id, day)), basisQuittung);
