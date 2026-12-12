@@ -103,6 +103,53 @@ erneuten Einmalzugang gesperrt. Ebenso bleiben Job-Schreiber und
 Modellreservierungen bis zum Abgleich späterer Quittungen geschlossen.
 Der Testcluster belegt keinen Kunden-Login. [WT2-Abstimmung](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7642011949)
 
+### Geprüfter Nachlauf im isolierten Restore
+
+Für eine Wiederherstellungsübung mit Lösch- und Authentifizierungsnachlauf
+bestätigt der Betreiber aus einer unabhängigen aktuellen Ablage den
+Stichtag und die lückenlose Abdeckung seit dem Snapshot. Das Protokoll hat
+die Felder `von`, `bis` (RFC 3339) und `loeschungen`. Je bestätigter
+Mandatslöschung erfasst es `mandat` und `zeit`. Zeit und Art aus der
+ursprünglichen Entscheidung übernehmen. Keine Namen, Texte oder
+Zugangsmerkmale hinzufügen. Die Eingabe liegt während der Arbeit in einer
+privaten Datei auf dem verschlüsselten Betreiber-Dateisystem.
+
+```sh
+node scripts/op01-sicherung.js nachlauf-siegeln --archiv <archiv> \
+  --schluessel <schluessel> --protokoll <private-eingabe> --journal <getrenntes-journal>
+node scripts/op01-sicherung.js nachlauf-pruefen --archiv <archiv> \
+  --pg-bin <pg-bin> --schluessel <schluessel> --journal <getrenntes-journal> \
+  --journal-sha256 <aus-unabhaengiger-bestaetigung> --stichtag <bestaetigtes-ende>
+```
+
+Journal und Prüfsumme getrennt von der wiederherzustellenden Kopie verwahren.
+Zwei Ordner auf einem Datenträger belegen keine physische Trennung. Das
+Werkzeug authentifiziert Journal und Archiv, bindet den genauen Snapshot und
+den bestätigten Stichtag, schützt die Mandatskennungen zusätzlich per
+AES-256-GCM und schreibt keine bestehende Datei um. Ältere Löschungen vor
+dem Snapshot werden nicht wieder angewendet. Der bestätigte Abdeckungszeitraum
+beruht auf dem unabhängigen Löschnachweis. Ein altes gültiges Siegel beweist
+keinen heutigen Stand. Bei fehlender unabhängiger Bestätigung bleibt die
+Wiederöffnung gesperrt.
+
+Der Prüflauf entfernt nachvollziehbar gebundene Mandatsdaten, Kontospuren und
+personalisierte Warteschlangenreferenzen in einer Transaktion im lokalen
+Restore. Bei unerwarteten relationalen Mandatsresten schlägt er fehl. Geteilte
+amtliche Originale und ungeklärte historische Zuordnungen anhand ihrer
+konkreten Provenienz gesondert beurteilen. Alte Legacy-Passworthashes,
+Sitzungen und Einmallinks sowie vorhandene GoTrue-Sitzungen werden aus dem
+Prüfstand entfernt bzw. gesperrt. OP-03-Bindungen verbleibender Konten werden
+deaktiviert. Das Auth-Budget bleibt erhalten. Der Prüflauf öffnet keinen
+Kundenpfad, entfernt seinen Zielcluster und quittiert immer
+`wiederfreigabe: false`. Nach einer später gesondert freigegebenen
+Wiederöffnung erfordern verbliebene Konten einen frisch verifizierten Zugang.
+Gemeinsame Worker und Budgetbuchungen bleiben bis zum gesonderten Abgleich
+der neuesten Aufträge, Quittungen und laufenden Reservierungen gesperrt.
+
+Der lokale Nachweis ersetzt weder einen produktiven Export noch ein
+unabhängig betriebenes Journal mit aktuellen Einträgen. Der Betreiber legt die
+konkrete Journalablage und Erfassung vor einem produktiven Wiederanlauf fest.
+
 ## Historischer Nachweis vom 28.07.2026
 
 **Ehrliche Ausgangslage:** Supabase läuft auf dem **Free-Plan** (am 2026-07-28

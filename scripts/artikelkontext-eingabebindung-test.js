@@ -81,12 +81,24 @@ async function main() {
     const result = G.gewinneArtikeltext(doc, { body: fs.readFileSync(path.join(__dirname, "fixtures/inhaltsversorgung-20261108/dgb-artikel.html"), "utf8"),
       finalUrl: url, gelesenAm: "2026-11-08T08:00:00.000Z" });
     assert.equal(result.ok, true, result.reason);
-    const s = pruefstand(), f = { cluster: { documents: [doc] }, beleg: result.beleg };
-    const saved = await run(f, s); assert.equal(saved.status, "saved");
+    const s = pruefstand({ runId: "auftrag-dgb", listVorgangDocuments: async () => [doc] });
+    const f = { cluster: { documents: [doc] }, beleg: result.beleg };
+    const rest = { quellenRestDokumentIds: [doc.id] };
+    const saved = await run(f, s, rest); assert.equal(saved.status, "saved");
     const sent = sources(s.p.prompts[0])[0].artikelkontext;
     assert.equal(sent.text, result.beleg.text); assert(sent.text.includes("700.000 Menschen"));
     assert(sent.text.includes("500.000 von ihnen")); assert.equal(sent.gewinnung.verfahren, "artikeltext-v3");
     assert.deepEqual(saved.promptDokumentIds, [doc.id]);
+    let bestandslesungen = 0;
+    s.deps.artikelkontextVersorgung = Object.assign(async () => {
+      bestandslesungen++;
+      return { angefordert: true, ok: true, beleg: result.beleg };
+    }, { nurBestand: true });
+    s.vertrag.vormerkungLese = async () => ({ verfuegbar: false });
+    const replay = await run(f, s, { ...rest, artikelkontextVersuch: undefined, existing: s.p.kos[0] });
+    assert.equal(replay.promptBereitsGespeichert, true);
+    assert.equal(bestandslesungen, 1);
+    assert.equal(s.p.prompts.length, 1);
   });
   await test("Volltextbudget zaehlt serialisierte Eingabe und setzt ganze nichtgesendete Quellen fort", async () => {
     const f = fixture(), hash = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -198,6 +210,111 @@ async function main() {
       assert.equal(r.promptBereitsGespeichert, undefined, mode); assert.equal(s.p.prompts.length, 0, mode);
     }
   });
+  await test("Exakt gespeicherte Restlektüre bleibt bei erschöpfter oder nicht lesbarer Vormerkung nachholbar", async () => {
+    const f = mehrere(), ids = f.cluster.documents.map(d => d.id);
+    const s = pruefstand({ runId: "auftrag-vormerkung", listVorgangDocuments: async () => f.cluster.documents });
+    const input = { artikelkontextVersuch: undefined, artikelkontextBelege: f.belege, quellenRestDokumentIds: ids };
+    const first = await run(f, s, input);
+    assert.equal(first.status, "saved");
+    const existing = s.p.kos[0];
+    const hashes = [...s.p.hashes], schritte = [...s.p.schritte];
+    s.deps.artikelkontextVersorgung = async () => assert.fail("Kein Originalabruf zur Quittung");
+    s.deps.saveSources = async () => assert.fail("Bestandsquittung bleibt lesend");
+    s.vertrag.vormerkungErhoehe = s.vertrag.vormerkungLoese = async () => assert.fail("Vormerkung bleibt erhalten");
+    const rest = [ids[0]];
+    for (const vormerkung of [{ verfuegbar: true, vorhanden: true, fehlversuche: 3 }, { verfuegbar: false }]) {
+      s.vertrag.vormerkungLese = async () => vormerkung;
+      const replay = await run(f, s, { ...input, quellenRestDokumentIds: rest, existing });
+      assert.equal(replay.status, "duplicate");
+      assert.equal(replay.begruendung, "eingabe-bereits-verstanden");
+      assert.equal(replay.promptBereitsGespeichert, true);
+      assert.deepEqual(replay.promptDokumentIds, rest);
+    }
+    s.vertrag.vormerkungLese = async () => ({ verfuegbar: true, vorhanden: true, fehlversuche: 3 });
+    const doc = f.cluster.documents[0];
+    for (const bestand of [[], [{ ...doc, summary: "Ein älterer Stand." }]]) {
+      s.deps.listVorgangDocuments = async () => bestand;
+      const offen = await run(f, s, { ...input, quellenRestDokumentIds: rest, existing });
+      assert.equal(offen.status, "skipped-update-final");
+      assert.equal(offen.promptBereitsGespeichert, undefined);
+    }
+    let gelesen = 0;
+    s.deps.listVorgangDocuments = async () => { gelesen++; return f.cluster.documents; };
+    s.deps.getExistingStreng = async () => gelesen > 1 ? { ...existing, ko_version: existing.ko_version + 1 } : existing;
+    const gewechselt = await run(f, s, { ...input, quellenRestDokumentIds: rest, existing });
+    assert.equal(gewechselt.status, "skipped-update-final");
+    assert.equal(gewechselt.promptBereitsGespeichert, undefined);
+    assert.deepEqual(s.p.hashes, hashes);
+    assert.deepEqual(s.p.schritte, schritte);
+    assert.equal(s.p.kos.length, 1);
+    assert.equal(s.p.prompts.length, 1);
+  });
+  await test("Gesperrte Vormerkung quittiert keine leeren, ungültigen oder älteren Restbelege", async () => {
+    const f = fixture(), ids = f.cluster.documents.map(d => d.id);
+    const s = pruefstand({ runId: "auftrag-vormerkung-negativ", listVorgangDocuments: async () => f.cluster.documents });
+    const input = { quellenRestDokumentIds: ids };
+    assert.equal((await run(f, s, input)).status, "saved");
+    const existing = s.p.kos[0], nurLink = structuredClone(existing);
+    delete nurLink.classification_confidence.helmut_quellen_lektuere;
+    const leer = structuredClone(existing), l = leer.classification_confidence.helmut_quellen_lektuere;
+    l.quellen = [];
+    l.belegHash = require("../lib/helmut/quellen-lektuerebeleg").hash([l.version, l.vorgangId, l.koVersion, l.quellen]);
+    const manipuliert = structuredClone(existing);
+    manipuliert.classification_confidence.helmut_quellen_lektuere.quellen[0].textstandHash = "0".repeat(64);
+    const andererText = { ...f.beleg, text: "Dieser Absatz beschreibt einen neuen, noch nicht analysierten Beschluss." };
+    const neuerStand = structuredClone(f);
+    neuerStand.cluster.documents[0].summary += " Eine weitere, bisher ungelesene Änderung.";
+    neuerStand.beleg.quellenHash = A.quellenstandHash(neuerStand.cluster.documents[0]);
+    const bregNeufassung = structuredClone(f);
+    bregNeufassung.cluster.documents[0].bregOriginalNachSuchfund = true;
+    let originalabrufe = 0, archivaufrufe = 0;
+    s.vertrag.vormerkungLese = async () => ({ verfuegbar: true, vorhanden: true, fehlversuche: 3 });
+    s.deps.saveSources = async () => assert.fail("Ohne passenden Nachweis keine Verknüpfung");
+    s.deps.artikelkontextVersorgung = async () => { originalabrufe++; throw Error("unerwarteter Originalabruf"); };
+    s.deps.bindeBregAltquellen = async (_id, _version, docs) => { archivaufrufe++; return docs; };
+    const schritte = [...s.p.schritte];
+    for (const [fixture, opts, status] of [
+      [f, { existing: nurLink }, "skipped-update-final"],
+      [f, { existing: leer }, "skipped-update-final"],
+      [f, { existing: manipuliert }, "skipped-bestandslesefehler"],
+      [f, { existing, artikelkontextVersuch: andererText }, "skipped-update-final"],
+      [neuerStand, { existing }, "skipped-update-final"],
+      [bregNeufassung, { existing }, "skipped-update-final"],
+      [f, { existing, artikelkontextVersuch: undefined }, "skipped-update-final"],
+      [f, { existing, deadlineMs: Date.now() - 1 }, "skipped-update-final"]
+    ]) {
+      const r = await run(fixture, s, { ...input, ...opts });
+      assert.equal(r.status, status);
+      assert.equal(r.promptBereitsGespeichert, undefined);
+    }
+    s.deps.getExistingStreng = async () => ({ ...existing, ko_version: existing.ko_version + 1 });
+    const veraltet = await run(f, s, { ...input, existing });
+    assert.equal(veraltet.status, "skipped-update-final");
+    assert.equal(veraltet.promptBereitsGespeichert, undefined);
+    assert.deepEqual(s.p.schritte, schritte);
+    assert.equal(originalabrufe, 0);
+    assert.equal(archivaufrufe, 0);
+  });
+  await test("Lesende Restquittung verlangt bei archivierter Quelle dieselbe Archivbindung", async () => {
+    const f = fixture();
+    const { bindeArchiv } = require("../lib/helmut/ko-quellenfassung");
+    const archiv = bindeArchiv(f.cluster.documents[0]);
+    f.cluster.documents[0] = archiv;
+    const s = pruefstand({ runId: "auftrag-vormerkung-archiv", listVorgangDocuments: async () => [archiv] });
+    const input = { quellenRestDokumentIds: [archiv.id] };
+    assert.equal((await run(f, s, input)).status, "saved");
+    const existing = s.p.kos[0];
+    s.vertrag.vormerkungLese = async () => ({ verfuegbar: true, vorhanden: true, fehlversuche: 3 });
+    s.deps.saveSources = async () => assert.fail("Geschützte Verknüpfung bleibt lesend");
+    assert.equal((await run(f, s, { ...input, existing })).promptBereitsGespeichert, true);
+    const andererDigest = { ...archiv, helmutQuellenfassung: { ...archiv.helmutQuellenfassung, sha256: "f".repeat(64) } };
+    s.deps.listVorgangDocuments = async () => [andererDigest];
+    assert.equal((await run(f, s, { ...input, existing })).status, "skipped-update-final");
+    const { helmutQuellenfassung, ...ungebunden } = archiv;
+    s.deps.listVorgangDocuments = async () => [ungebunden];
+    assert.equal((await run(f, s, { ...input, existing })).status, "skipped-update-final");
+    assert.equal(s.p.prompts.length, 1);
+  });
   await test("Globaler Lektuerebeleg bindet separaten Textstand und weist Manipulation sowie konkurrierenden Bestand ab", async () => {
     const f = fixture(), ids = f.cluster.documents.map(d => d.id);
     const s = pruefstand({ runId: "auftrag-original", listVorgangDocuments: async () => f.cluster.documents });
@@ -245,6 +362,15 @@ async function main() {
     assert.equal(read.length, 12); assert(!read.includes(fremd.id));
     const rest = docs.filter(d => !read.includes(d.id)).map(d => d.id);
     assert.equal(rest.length, 1);
+    const vormerkungLese = s.vertrag.vormerkungLese;
+    s.vertrag.vormerkungLese = async () => ({ verfuegbar: true, vorhanden: true, fehlversuche: 3 });
+    const replay = await U.runUnderstandingShadow([...docs, fremd], { ...deps, quellenRestDokumentIds: [read[0]] });
+    assert.equal(replay.results[0].promptBereitsGespeichert, true);
+    assert.deepEqual(replay.results[0].promptDokumentIds, [read[0]]);
+    const ungelesen = await U.runUnderstandingShadow([...docs, fremd], { ...deps, quellenRestDokumentIds: rest });
+    assert.equal(ungelesen.results[0].status, "skipped-update-final");
+    assert.equal(s.p.prompts.length, 1);
+    s.vertrag.vormerkungLese = vormerkungLese;
     const next = await U.runUnderstandingShadow([...docs, fremd], { ...deps, quellenRestDokumentIds: rest });
     assert.equal(next.clusters, 1); assert.equal(next.results[0].status, "updated");
     assert(next.results[0].promptDokumentIds.includes(rest[0]));
@@ -530,6 +656,18 @@ async function main() {
       const replay = await run(f, s, { ...extra, existing });
       assert.equal(replay.status, "duplicate"); assert.equal(replay.promptBereitsGespeichert, true);
       assert.equal(s.p.prompts.length, vorher, "Speichern vor Cursorwrite darf keinen zweiten Modellaufruf ausloesen");
+      const vormerkungLese = s.vertrag.vormerkungLese;
+      s.vertrag.vormerkungLese = async () => ({ verfuegbar: false });
+      const nachgeholt = await run(f, s, { ...extra, existing });
+      assert.equal(nachgeholt.promptBereitsGespeichert, true);
+      assert.equal(nachgeholt.promptAbschnitte[doc.id].index, index);
+      if (index + 1 < bundle.count) {
+        const ungelesen = await run(f, s, { ...extra, existing, quellenAbschnitte: { [doc.id]: index + 1 } });
+        assert.equal(ungelesen.status, "skipped-bestandslesefehler");
+        assert.equal(ungelesen.promptAbschnitte, undefined);
+      }
+      assert.equal(s.p.prompts.length, vorher);
+      s.vertrag.vormerkungLese = vormerkungLese;
     }
     assert.equal(gesendet.join(""), doc.summary);
     assert.equal(existing.classification_confidence.helmut_quellen_lektuere.quellen[0].geleseneAbschnitte.length, bundle.count);
