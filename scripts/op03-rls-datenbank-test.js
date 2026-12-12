@@ -24,16 +24,23 @@ async function bereiteOp03RlsVor({ psql }) {
 
     create table if not exists public.profiles (id text primary key, name text not null);
     create table if not exists public.mandate_profiles (
-      user_id text primary key, aktiv boolean not null default false, geloescht_at timestamptz);
-    create table if not exists public.decisions (id text primary key, user_id text not null);
+      user_id text primary key, aktiv boolean not null default false, geloescht_at timestamptz,
+      updated_at timestamptz not null default now(), fachpolitische_schwerpunkte text[] not null default '{}',
+      regionale_interessen text[] not null default '{}', bevorzugte_kanaele text[] not null default '{}',
+      kommunikationsstil text, politische_ebene text, bundesland text);
+    create table if not exists public.decisions (
+      id text primary key, user_id text not null, knowledge_object_id text, vorgang_id text);
     create table if not exists public.matching_results (id text primary key, user_id text not null);
     create table if not exists public.office_outputs (
-      id text primary key, user_id text not null, decision_id text, content text not null);
+      id text primary key, user_id text not null, decision_id text, knowledge_object_id text, channel text, content text not null);
     create table if not exists public.briefings (
       id text primary key, user_id text not null, payload jsonb not null);
     create table if not exists public.helmut_store (
       id text primary key, data jsonb not null, updated_at timestamptz not null default now());
-    create table if not exists public.raw_documents (id text primary key, marker text);
+    create table if not exists public.raw_documents (
+      id text primary key, marker text, url text, canonical_url text, source_id text, source_type text);
+    create table if not exists public.ko_document_links (
+      knowledge_object_id text not null, raw_document_id text not null, primary key (knowledge_object_id, raw_document_id));
     alter table public.raw_documents enable row level security;
     drop policy if exists op03_legacy_shared_fixture on public.raw_documents;
     create policy op03_legacy_shared_fixture on public.raw_documents for select to authenticated using (true);
@@ -139,9 +146,11 @@ async function pruefeOp03Rls({ psql, auth, restBase, publishableKey, serviceKey,
   for (const [suffix, token] of [["a", aa], ["b", bb]]) {
     const body = { id: `buero-${suffix}`, user_id: `op03-mandat-${suffix}`,
       decision_id: `entscheidung-${suffix}`, content: "Fiktiver Büroentwurf" };
-    assert.deepEqual(await request(token, "/office_outputs?select=id", body), [{ id: body.id }]);
+    assert.deepEqual(await request(serviceKey, "/office_outputs?select=id", body), [{ id: body.id }]);
+    assert.deepEqual(await request(token, "/office_outputs?select=id"), [{ id: body.id }]);
     const briefing = { id: `briefing-${suffix}`, user_id: `op03-mandat-${suffix}`, payload: { test: true } };
-    assert.deepEqual(await request(token, "/briefings?select=id", briefing), [{ id: briefing.id }]);
+    assert.deepEqual(await request(serviceKey, "/briefings?select=id", briefing), [{ id: briefing.id }]);
+    assert.deepEqual(await request(token, "/briefings?select=id"), [{ id: briefing.id }]);
   }
 
   dAccount = await member(dAccount, "op03-mandat-a", { delegated: true });
@@ -174,14 +183,18 @@ async function pruefeOp03Rls({ psql, auth, restBase, publishableKey, serviceKey,
       'corpus', has_any_column_privilege('authenticated','public.raw_documents','SELECT'),
       'anon', has_table_privilege('anon','public.profiles','SELECT'),
       'blobWrite', has_any_column_privilege('authenticated','public.helmut_store','UPDATE'),
+      'officeWrite', has_any_column_privilege('authenticated','public.office_outputs','INSERT')
+        or has_any_column_privilege('authenticated','public.office_outputs','UPDATE'),
+      'briefingWrite', has_any_column_privilege('authenticated','public.briefings','INSERT')
+        or has_any_column_privilege('authenticated','public.briefings','UPDATE'),
       'notesRpc', has_function_privilege('authenticated',
         'public.op03_write_user_notes(text,jsonb,boolean,text)','EXECUTE'),
       'admin', has_function_privilege('authenticated',
         'public.op03_account_transition(text,uuid,bigint,text)','EXECUTE'),
       'service', has_table_privilege('service_role','public.raw_documents','SELECT'));
   `);
-  assert.deepEqual(JSON.parse(privileges), { corpus: false, anon: false, blobWrite: false, notesRpc: true, admin: false, service: true });
-  console.log("PASS OP 03: echte GoTrue-Sitzungen, getrennte Mandatsleser und -schreiber, Delegation, Sitzungswiderruf und geschlossene gemeinsame Daten");
+  assert.deepEqual(JSON.parse(privileges), { corpus: false, anon: false, blobWrite: false, officeWrite: false, briefingWrite: false, notesRpc: true, admin: false, service: true });
+  console.log("PASS OP 03: echte GoTrue-Sitzungen, getrennte Mandatsdaten, geprüfte Schreibrechte, Delegation, Sitzungswiderruf und geschlossene gemeinsame Daten");
 }
 
 async function pruefeOp03RlsRueckweg({ psql }) {

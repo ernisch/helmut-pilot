@@ -6,6 +6,9 @@ const {
   createAccountTransition, legacyAccessBlocked, canUseGoTrue, canIssueLegacyReset,
   legacyPasswordTokenAllowed, completeLegacyPasswordReset
 } = require("../lib/helmut/op03-kontowechsel");
+const {
+  sealActiveRecovery, openActiveRecovery, sealSession, openSession, createSupabaseAuth
+} = require("../lib/helmut/op03-supabase-auth");
 
 const FIRST_ACCOUNT = "test-a";
 const SECOND_ACCOUNT = "test-b";
@@ -28,6 +31,8 @@ function fixture() {
     assignments: [], auditEvents: [], llmUsage: [{ userId: SECOND_ACCOUNT }]
   };
   const db = new Map(), membership = new Map(), calls = [], fault = {};
+  const transitions = [];
+  let issuedRecovery, recoverySerial = 0, currentTime = NOW;
   const providerIds = new Map([[FIRST_ACCOUNT, FIRST_AUTH], [SECOND_ACCOUNT, SECOND_AUTH]]);
   const flow = createAccountTransition({
     readAuthStore: async () => structuredClone(store),
@@ -46,6 +51,8 @@ function fixture() {
       if (fault.before === method) throw new Error("Unbestätigter Ausgang");
       assert.equal(p.p_expected_revision, row?.revision ?? null);
       if (method === "op03_account_transition") {
+        if (fault.confirmedStatus === p.p_status) throw new Error("Statuswechsel unbestätigt");
+        transitions.push(p.p_status);
         db.set(id, { account_id: id, auth_user_id: p.p_auth_user_id, status: p.p_status, revision: (row?.revision || 0) + 1 });
       } else {
         const updated = {
@@ -60,22 +67,36 @@ function fixture() {
     },
     supabaseAuth: {
       provision: async ({ accountId }) => ({ authUserId: providerIds.get(accountId) }),
-      issueRecovery: async ({ authUserId }) => ({ authUserId, tokenHash: "lokale-fixture" }),
+      issueRecovery: async ({ authUserId }) => {
+        issuedRecovery = { authUserId, tokenHash: "lokale-fixture-" + ++recoverySerial };
+        delete fault.consumed;
+        return issuedRecovery;
+      },
       redeemRecovery: async ({ tokenHash, authUserId }) => {
-        if (tokenHash !== "lokale-fixture" || fault.consumed) throw new Error("Einmalzugang ungeeignet");
+        if (tokenHash !== issuedRecovery?.tokenHash || authUserId !== issuedRecovery?.authUserId || fault.consumed) {
+          throw new Error("Einmalzugang ungeeignet");
+        }
         fault.consumed = true;
         return { authUserId };
       },
-      setRecoveryPassword: async ({ authUserId }) => {
+      setRecoveryPassword: async ({ authUserId, revokeAllSessions }) => {
         if (fault.prePassword) throw new Error("Provider verweigert Schreibfreigabe");
         calls.push("password-write");
+        if (revokeAllSessions) {
+          assert.equal([...db.values()].find(row => row.auth_user_id === authUserId)?.status, "suspended");
+          calls.push("global-logout");
+        }
         if (fault.password) throw new Error("Passwortschreibstand unbestätigt");
         return { authUserId };
       }
     },
-    now: () => NOW
+    now: () => currentTime
   });
-  return { flow, store, db, membership, calls, fault, firstUser: () => store.users[0] };
+  return {
+    flow, store, db, membership, calls, fault, transitions,
+    advance: ms => { currentTime += ms; },
+    firstUser: () => store.users[0]
+  };
 }
 
 async function prepare(f, accountId = FIRST_ACCOUNT, delegations = []) {
@@ -217,4 +238,99 @@ test("Datenbankverlust nach bestätigter Bindung erzeugt keine neue Auth-Identit
   f.db.delete(FIRST_ACCOUNT);
   await assert.rejects(prepare(f), { code: "OP03_DATABASE_PHASE" });
   assert.equal(f.db.size, 0);
+});
+
+async function activeRecoveryFixture() {
+  const f = fixture();
+  await prepare(f);
+  await complete(f);
+  f.transitions.length = 0;
+  f.calls.length = 0;
+  return f;
+}
+
+test("Aktiver Reset sperrt die Datenbanksitzungen vor dem Passwortschritt und fordert neuen Login", async () => {
+  const f = await activeRecoveryFixture();
+  const second = structuredClone(f.store.users[1]);
+  const issued = await f.flow.issueActiveRecovery({ accountId: FIRST_ACCOUNT });
+  assert.equal(f.db.get(FIRST_ACCOUNT).status, "active");
+  assert.equal(canUseGoTrue(f.firstUser()), true);
+  assert.deepEqual(await f.flow.inspectActiveRecovery(issued), { valid: true, purpose: "reset" });
+  assert.equal(JSON.stringify(f.store).includes(issued.tokenHash), false);
+  assert.equal((await f.flow.completeActiveRecovery({ ...issued, password: "Neue aktive lokale Testphrase" })).status, "active");
+  assert.deepEqual(f.transitions, ["suspended", "pending", "active"]);
+  assert.deepEqual(f.calls.filter(call => call === "password-write" || call === "global-logout"),
+    ["password-write", "global-logout"]);
+  assert.deepEqual(f.store.users[1], second);
+  assert.equal(canUseGoTrue(f.firstUser()), true);
+  assert.equal(legacyAccessBlocked(f.firstUser()), true);
+  await assert.rejects(f.flow.inspectActiveRecovery(issued), { code: "OP03_ACTIVE_RECOVERY_EXPIRED" });
+  assert.equal(JSON.stringify(f.store).includes("Neue aktive lokale Testphrase"), false);
+});
+
+test("Ersetzter oder abgelaufener Reset-Link lässt die gültige GoTrue-Sitzung unverändert", async () => {
+  const f = await activeRecoveryFixture();
+  const old = await f.flow.issueActiveRecovery({ accountId: FIRST_ACCOUNT });
+  const next = await f.flow.issueActiveRecovery({ accountId: FIRST_ACCOUNT });
+  await assert.rejects(f.flow.completeActiveRecovery({ ...old, password: "Neue aktive lokale Testphrase" }),
+    { code: "OP03_ACTIVE_RECOVERY_EXPIRED" });
+  f.advance(31 * 60 * 1000);
+  await assert.rejects(f.flow.inspectActiveRecovery(next), { code: "OP03_ACTIVE_RECOVERY_EXPIRED" });
+  assert.equal(f.db.get(FIRST_ACCOUNT).status, "active");
+  assert.equal(f.fault.consumed, undefined);
+  assert.equal(f.calls.includes("password-write"), false);
+});
+
+test("Unbestätigter aktiver Passwortwechsel bleibt in GoTrue und in Legacy geschlossen", async () => {
+  const f = await activeRecoveryFixture();
+  const issued = await f.flow.issueActiveRecovery({ accountId: FIRST_ACCOUNT });
+  f.fault.password = true;
+  await assert.rejects(f.flow.completeActiveRecovery({ ...issued, password: "Neue aktive lokale Testphrase" }),
+    /Passwortschreibstand unbestätigt/);
+  assert.equal(f.db.get(FIRST_ACCOUNT).status, "suspended");
+  assert.equal((await f.flow.read(FIRST_ACCOUNT)).phase, "reset-writing");
+  assert.equal(canUseGoTrue(f.firstUser()), false);
+  assert.equal(legacyAccessBlocked(f.firstUser()), true);
+  await assert.rejects(f.flow.resume({ accountId: FIRST_ACCOUNT }), { code: "OP03_TRANSITION_PHASE" });
+  assert.equal(f.calls.filter(call => call === "password-write").length, 1);
+});
+
+test("Bestätigter aktiver Passwortwechsel wird nach Datenbankfehler ohne erneutes Passwortschreiben fertiggestellt", async () => {
+  const f = await activeRecoveryFixture();
+  const issued = await f.flow.issueActiveRecovery({ accountId: FIRST_ACCOUNT });
+  f.fault.confirmedStatus = "pending";
+  await assert.rejects(f.flow.completeActiveRecovery({ ...issued, password: "Neue aktive lokale Testphrase" }),
+    { code: "OP03_DATABASE_UNCONFIRMED" });
+  assert.equal(f.db.get(FIRST_ACCOUNT).status, "suspended");
+  assert.equal((await f.flow.read(FIRST_ACCOUNT)).phase, "reset-ready");
+  delete f.fault.confirmedStatus;
+  assert.equal((await f.flow.resume({ accountId: FIRST_ACCOUNT })).status, "active");
+  assert.equal(f.calls.filter(call => call === "password-write").length, 1);
+});
+
+test("Lokaler Reset-Link und Sitzungscookie sind getrennt versiegelt", () => {
+  const key = Buffer.alloc(32, 1).toString("base64url");
+  const payload = { accountId: FIRST_ACCOUNT, tokenHash: "native-once-token" };
+  const reset = sealActiveRecovery(payload, key);
+  const cookie = sealSession({ accessToken: "fixture-access", refreshToken: "fixture-refresh" }, key);
+  assert.deepEqual(openActiveRecovery(reset, key), payload);
+  assert.equal(reset.includes(payload.tokenHash), false);
+  assert.equal(openActiveRecovery(cookie.replace(/^op03\./, "op03-reset."), key), null);
+  assert.equal(openSession(reset.replace(/^op03-reset\./, "op03."), key), null);
+});
+
+test("GoTrue stellt Recovery nur nach bestätigter UUID und E-Mail aus", async () => {
+  const calls = [];
+  const auth = createSupabaseAuth({
+    baseUrl: "http://127.0.0.1:8888",
+    publishableKey: "fixture-anon",
+    serviceKey: "fixture-service",
+    fetchImpl: async (target) => {
+      calls.push(new URL(target).pathname);
+      return Response.json({ id: FIRST_AUTH, email: "andere@example.invalid", app_metadata: { helmut_account_id: FIRST_ACCOUNT } });
+    }
+  });
+  await assert.rejects(auth.issueRecovery({ email: FIRST_EMAIL, authUserId: FIRST_AUTH, accountId: FIRST_ACCOUNT }),
+    { code: "op03-recovery-binding-invalid" });
+  assert.deepEqual(calls, ["/admin/users/" + FIRST_AUTH]);
 });

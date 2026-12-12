@@ -6,7 +6,7 @@ const net = require("node:net");
 const http = require("node:http");
 const { execFileSync, spawn } = require("node:child_process");
 const { once } = require("node:events");
-const { mkdtempSync, rmSync, realpathSync } = require("node:fs");
+const { mkdtempSync, rmSync, realpathSync, readFileSync } = require("node:fs");
 const { dirname, join, isAbsolute } = require("node:path");
 const { starteDatenbankTor } = require("./fixtures/z3-plattform");
 const authPatch = require("./fixtures/auth-store-partial-datenbank");
@@ -147,6 +147,11 @@ async function main() {
     execFileSync(goTrue, ["migrate"], { env: authEnv, timeout: 30000, stdio: "pipe" });
     authProcess = start(goTrue, ["serve"], authEnv);
     await waitReady(authBase + "/health", authProcess);
+    psql("create table public.matching_runs (id text primary key, user_id text not null, marker text not null);"
+      + " create table public.profile_embeddings (user_id text primary key, marker text not null);"
+      + " create table public.matching_weights (user_id text primary key, marker text not null);"
+      + " create table public.llm_usage (id text primary key, tenant_id text, profile_id text, politician_id text, user_id text,"
+      + " model text, call_type text, success boolean, error text, created_at timestamptz not null default now());");
     await bereiteOp03RlsVor({ psql });
     psql("alter table public.mandate_profiles add foreign key(user_id) references public.profiles(id)");
     authPatch.bereiteVor({ psql });
@@ -167,7 +172,7 @@ async function main() {
     Object.assign(process.env, {
       HELMUT_AUTH_MODE: "accounts", HELMUT_OP03_LOCAL: "1",
       HELMUT_OP03_AUTH_URL: authBase, HELMUT_OP03_COOKIE_KEY: crypto.randomBytes(32).toString("base64url"),
-      HELMUT_STORAGE_BACKEND: "supabase", HELMUT_V3_STORE: "on",
+      HELMUT_STORAGE_BACKEND: "supabase", HELMUT_V3_STORE: "on", HELMUT_V3_OFFICE: "on",
       HELMUT_PROFILE_DB_MODE: "on", HELMUT_PROFILE_DB_EXCLUSIVE: "on", SUPABASE_URL: gateway.url,
       SUPABASE_ANON_KEY: publishableKey, SUPABASE_SERVICE_ROLE_KEY: serviceKey,
       HELMUT_SUPABASE_AUTH_STORE_ID: "main-auth"
@@ -189,6 +194,24 @@ async function main() {
       politicianId: "op03-bestand-b", role: "abgeordneter", active: true, password });
     const oldA = await accounts.createSession(first.id);
     const oldB = await accounts.createSession(second.id);
+    await accounts.recordAudit({
+      action: "OP03-fixture-own-account", userId: first.id, politicianId: "op03-bestand-a",
+      actorEmail: "drittperson@example.invalid", detail: "internes-pruefdetail"
+    });
+    await accounts.recordAudit({ action: "OP03-fixture-second-account", userId: second.id });
+    await accounts.addDailyInput({ politicianId: "op03-bestand-a", title: "Mandat A Tagesinput", createdBy: "drittperson@example.invalid" });
+    psql(`insert into public.matching_runs values
+      ('export-a', 'op03-bestand-a', 'Mandat A Verlauf'), ('export-b', 'op03-bestand-b', 'Mandat B Verlauf');
+      insert into public.profile_embeddings values ('op03-bestand-a','Profil A'), ('op03-bestand-b','Profil B');
+      insert into public.matching_weights values ('op03-bestand-a','Gewichtung A'), ('op03-bestand-b','Gewichtung B');
+      insert into public.llm_usage(id,tenant_id,profile_id,politician_id,user_id,model,call_type,success,error) values
+        ('usage-a','op03-bestand-a','op03-bestand-a','op03-bestand-a',null,'lokal','fixture',true,'internes-logdetail'),
+        ('usage-b','op03-bestand-b',null,'op03-bestand-b',null,'lokal','fixture',true,null),
+        ('usage-konflikt','op03-bestand-b',null,'op03-bestand-a',null,'lokal','fixture',true,null);
+      insert into public.helmut_store (id, data) values ('main', '{"rawItems":[
+        {"id":"roh-a","politicianId":"op03-bestand-a"}, {"id":"roh-b","politicianId":"op03-bestand-b"},
+        {"id":"gemeinsam"}, {"id":"uneindeutig","politicianId":"op03-bestand-a","profileId":"op03-bestand-b"}
+      ]}') on conflict (id) do update set data = excluded.data;`);
     psql("insert into public.profiles(id, name) values ('op03-bestand-a', 'Bestand A'), ('op03-bestand-b', 'Bestand B');"
       + " insert into public.mandate_profiles(user_id, aktiv) values ('op03-bestand-a', true), ('op03-bestand-b', true);");
     const operator = await accounts.createUser({ email: "betreiber@example.invalid", name: "Betreiber-Testkonto",
@@ -239,15 +262,56 @@ async function main() {
     assert.deepEqual(session.allowedPoliticians, ["op03-bestand-a"]);
     const profile = await fetch(appBase + "/api/profile/current", { headers: { Cookie: originalCookie } });
     assert.equal(profile.status, 200);
-    assert.equal((await profile.json()).fullName, "Bestand A");
+    const beforeProfile = await profile.json();
+    assert.equal(beforeProfile.fullName, "Bestand A");
     const exported = await fetch(appBase + "/api/privacy/export", { headers: { Cookie: originalCookie } });
     assert.equal(exported.status, 200);
     const ownExport = await exported.json();
     assert.equal(ownExport.profile.id, "op03-bestand-a");
-    assert.equal(ownExport.vollstaendig, false);
+    assert.equal(ownExport.vollstaendig, true);
+    assert.match(ownExport.quittung, /^[0-9a-f-]{36}$/);
+    assert.deepEqual(ownExport.v3Tabellen.tabellen.llm_usage.map(row => row.id), ["usage-a"]);
+    assert.equal(psql(`select count(*) from helmut_authz.export_receipts
+      where id = '${ownExport.quittung}' and mandate_id = 'op03-bestand-a'`), "1");
+    assert.deepEqual(ownExport.authDaten.konten.map(row => row.id), [first.id]);
+    assert(ownExport.authDaten.sitzungen.some(row => row.createdAt));
+    assert.deepEqual(ownExport.authDaten.tagesinputs.map(row => row.title), ["Mandat A Tagesinput"]);
+    assert(ownExport.authDaten.auditEreignisse.some(row => row.action === "OP03-fixture-own-account"));
+    assert.deepEqual(ownExport.v3Tabellen.tabellen.matching_runs.map(row => row.id), ["export-a"]);
+    for (const table of ["profile_embeddings", "matching_weights"]) {
+      assert.deepEqual(ownExport.v3Tabellen.tabellen[table].map(row => row.user_id), ["op03-bestand-a"]);
+    }
+    assert.deepEqual(ownExport.rawItems.map(row => row.id), ["roh-a"]);
+    const serialized = JSON.stringify(ownExport);
+    for (const privateValue of ["drittperson@example.invalid", "internes-pruefdetail", "export-b",
+      "roh-b", "uneindeutig", "usage-konflikt", "internes-logdetail", "passwordHash", "passwordSalt", "tokenHash", second.email]) {
+      assert(!serialized.includes(privateValue), "Auskunft weist nur den vorgesehenen Datenumfang aus");
+    }
+    console.log("PASS OP 03: Konto-, Audit-, Rohdaten- und relationaler Export bleiben in der bestätigten Inhaberschaft.");
     const csrfReply = await fetch(appBase + "/api/security/csrf", { headers: { Cookie: originalCookie } });
     assert.equal(csrfReply.status, 200);
     const csrf = await csrfReply.json();
+    const preferenceHeaders = { Cookie: originalCookie, "Content-Type": "application/json", "X-CSRF-Token": csrf.token };
+    const preferences = await fetch(appBase + "/api/profile/current", {
+      method: "PATCH", headers: preferenceHeaders,
+      body: JSON.stringify({ focusTopics: ["Verkehr"], regionalInterests: ["Berlin"], updatedAt: beforeProfile.updatedAt })
+    });
+    assert.equal(preferences.status, 200);
+    const updatedProfile = await preferences.json();
+    assert.deepEqual(updatedProfile.focusTopics, ["Verkehr"]);
+    assert.deepEqual(updatedProfile.regionalInterests, ["Berlin"]);
+    const storedProfile = await fetch(appBase + "/api/profile/current", { headers: { Cookie: originalCookie } });
+    assert.deepEqual((await storedProfile.json()).focusTopics, ["Verkehr"]);
+    const operatorField = await fetch(appBase + "/api/profile/current", {
+      method: "PATCH", headers: preferenceHeaders, body: JSON.stringify({ party: "SPD" })
+    });
+    assert.equal(operatorField.status, 409);
+    const oldPreference = await fetch(appBase + "/api/profile/current", {
+      method: "PATCH", headers: preferenceHeaders,
+      body: JSON.stringify({ focusTopics: ["Haushalt"], updatedAt: beforeProfile.updatedAt })
+    });
+    assert.equal(oldPreference.status, 409);
+    console.log("PASS OP 03: eigene fachliche Präferenzen versionsgebunden ändern; Betreiberfelder bleiben geschützt.");
     const settings = await fetch(appBase + "/api/user/notification-settings", {
       method: "PATCH",
       headers: { Cookie: originalCookie, "Content-Type": "application/json", "X-CSRF-Token": csrf.token },
@@ -267,6 +331,71 @@ async function main() {
     const notes = await fetch(appBase + "/api/notes", { headers: { Cookie: originalCookie } });
     assert.equal(notes.status, 200);
     assert.equal((await notes.json()).length, 1);
+    const headers = { Cookie: originalCookie, "Content-Type": "application/json", "X-CSRF-Token": csrf.token };
+    const task = await fetch(appBase + "/api/tasks", {
+      method: "POST", headers, body: JSON.stringify({ title: "Eigenen Vorgang vorbereiten" })
+    });
+    assert.equal(task.status, 200);
+    const taskBody = await task.json();
+    assert.equal(taskBody.politicianId, "op03-bestand-a");
+    const updatedTask = await fetch(appBase + "/api/tasks/" + encodeURIComponent(taskBody.id), {
+      method: "PATCH", headers, body: JSON.stringify({ status: "done" })
+    });
+    assert.equal(updatedTask.status, 200);
+    assert.equal((await updatedTask.json()).status, "done");
+    const savedTasks = await fetch(appBase + "/api/tasks", { headers: { Cookie: originalCookie } });
+    assert.deepEqual((await savedTasks.json()).map(entry => entry.title), ["Eigenen Vorgang vorbereiten"]);
+
+    const channel = require("../lib/helmut/office").OFFICE_CHANNELS[0];
+    const outputId = require("../lib/helmut/storage").officeOutputId("op03-bestand-a", "op03-vorgang", channel);
+    assert.match(outputId, /^[a-zA-Z0-9_-]+$/);
+    psql(`insert into public.office_outputs (id, user_id, knowledge_object_id, channel, content) values
+      ('${outputId}', 'op03-bestand-a', 'ko-op03-vorgang', '${channel}', 'Gespeicherte Testausgabe für Mandat A')`);
+    const officeReply = await fetch(appBase + "/api/office/generate", {
+      method: "POST", headers, body: JSON.stringify({ vorgangId: "op03-vorgang", outputType: channel })
+    });
+    assert.equal(officeReply.status, 200);
+    assert.deepEqual(await officeReply.json(), { status: "cache-hit", id: outputId, content: "Gespeicherte Testausgabe für Mandat A" });
+    const berlinOriginal = require("../lib/helmut/quellenarchitektur/pardok-parser")
+      .parsePardokDocumentsFromString(readFileSync(join(__dirname, "fixtures/landesmodule-20261106/berlin-wp20.xml"), "utf8"),
+        { land: "berlin" }).documents
+      .map(row => require("../lib/helmut/quellenarchitektur/pardok-dokumentklassen").zuRohdokument(row,
+        { sourceId: "be-landtag-pardok-wp20" }))
+      .find(row => row.url.includes("/DruckSachen/")).url;
+    const bbOriginal = "https://www.landtag.brandenburg.de/de/termine/28._(oeffentliche)_sitzung_des_hauptausschusses/46786";
+    assert(readFileSync(join(__dirname, "fixtures/brandenburg-landtag-termine-50253-20261002.html"), "utf8").includes(bbOriginal));
+    const literal = (value) => "'" + value.replaceAll("'", "''") + "'";
+    psql(`insert into public.raw_documents (id, marker, url, source_id, source_type) values
+        ('original-be', 'Kein Kundentext', ${literal(berlinOriginal)}, 'be-landtag-pardok-wp20', 'parliament'),
+        ('original-bb', 'Kein Kundentext', ${literal(bbOriginal)}, 'bb-landtag-ausschuesse', 'parliament');
+      insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id) values
+        ('be-entscheidung', 'op03-bestand-a', 'ko-land-be', 'land-be'),
+        ('bb-entscheidung', 'op03-bestand-a', 'ko-land-bb', 'land-bb');
+      insert into public.ko_document_links values ('ko-land-be', 'original-be'), ('ko-land-bb', 'original-bb');`);
+    const productRuntime = require("../lib/helmut/op03-runtime");
+    const storage = require("../lib/helmut/storage");
+    const productAuth = require("../lib/helmut/auth");
+    for (const [land, id, alternative, original] of [
+      ["Berlin", "land-be", "land-bb", berlinOriginal],
+      ["Brandenburg", "land-bb", "land-be", bbOriginal]
+    ]) {
+      psql(`update public.mandate_profiles set politische_ebene='landtag', bundesland=${literal(land)}
+        where user_id='op03-bestand-a'`);
+      const checked = await productAuth.getAuthContext({ headers: { cookie: originalCookie } });
+      await productRuntime.withRequest(async () => {
+        productRuntime.bindRequest(checked.op03);
+        const sourceRows = await storage.getLandesOriginalverweise("op03-bestand-a", [id, alternative]);
+        assert.deepEqual(Object.keys(sourceRows), [id]);
+        assert.deepEqual(Object.keys(sourceRows[id][0]).sort(), ["canonical_url", "id", "source_id", "source_type", "url"]);
+        const profileNow = await storage.getProfile("op03-bestand-a");
+        const visible = { lageBriefing: { vorgaenge: [{ vorgangId: id, sources: [{ url: original }] }] } };
+        const prepared = await require("../lib/helmut/parlamentsbelege-produkt").ergaenzeAusgabe(visible, profileNow);
+        assert.equal(prepared.lageBriefing.parlamentsKontext.land, land.toLowerCase());
+        assert.deepEqual(prepared.lageBriefing.parlamentsKontext.belege.map(row => row.originalUrl), [original]);
+      });
+    }
+    console.log("PASS OP 03: Berliner und Brandenburger Originalverweise bleiben im zugeordneten Mandat und enthalten keine Dokumenttexte.");
+    console.log("PASS OP 03: eigene Aufgaben revisionsgebunden ändern und gespeicherte Büroausgabe über die Kundenendpunkte abrufen.");
     const deleteReply = await fetch(appBase + "/api/privacy/delete", {
       method: "POST",
       headers: { Cookie: originalCookie, "Content-Type": "application/json", "X-CSRF-Token": csrf.token },
@@ -274,11 +403,68 @@ async function main() {
     });
     assert.equal(deleteReply.status, 409);
     assert.equal(psql("select count(*) from public.profiles where id='op03-bestand-a'"), "1");
-    const logout = await fetch(appBase + "/api/auth/logout", { method: "POST", headers: { Cookie: originalCookie } });
+    const secondCookie = await appLogin();
+    const resetRequest = await fetch(appBase + "/api/auth/request-reset", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: first.email })
+    });
+    assert.equal(resetRequest.status, 200);
+    const resetNotice = await resetRequest.json();
+    assert.equal(resetNotice.ok, true);
+    assert.equal(Object.hasOwn(resetNotice, "resetUrl"), false);
+
+    async function issueActiveAppReset() {
+      const issue = await fetch(appBase + "/api/admin/users/" + encodeURIComponent(first.id) + "/invite", {
+        method: "POST", headers: { Cookie: adminCookie, "Content-Type": "application/json", "X-CSRF-Token": adminCsrf },
+        body: "{}"
+      });
+      assert.equal(issue.status, 200);
+      const resetLink = new URL((await issue.json()).inviteUrl);
+      assert.equal(resetLink.origin, appBase);
+      assert.equal(resetLink.search, "");
+      const token = new URLSearchParams(resetLink.hash.slice(1)).get("token");
+      assert.match(token, /^op03-reset\./);
+      return token;
+    }
+    const resetHeaders = { "Content-Type": "application/json" };
+    const tryToken = token => fetch(appBase + "/api/auth/password-token", {
+      method: "POST", headers: resetHeaders, body: JSON.stringify({ token })
+    });
+    const firstReset = await issueActiveAppReset();
+    const lengthRejected = await fetch(appBase + "/api/auth/set-password", {
+      method: "POST", headers: resetHeaders, body: JSON.stringify({ token: firstReset, password: "ä".repeat(37) })
+    });
+    assert.equal(lengthRejected.status, 400);
+    assert.deepEqual(await (await tryToken(firstReset)).json(), { valid: true, purpose: "reset" });
+    const stillActive = await fetch(appBase + "/api/auth/session", { headers: { Cookie: originalCookie } });
+    assert.equal((await stillActive.json()).authenticated, true);
+
+    const reuseRejected = await fetch(appBase + "/api/auth/set-password", {
+      method: "POST", headers: resetHeaders, body: JSON.stringify({ token: firstReset, password: newPassword })
+    });
+    assert.equal(reuseRejected.status, 409);
+    assert.deepEqual(await (await tryToken(firstReset)).json(), { valid: false, purpose: null });
+    const unchangedCookie = await appLogin();
+
+    const token = await issueActiveAppReset();
+    assert.deepEqual(await (await tryToken(token)).json(), { valid: true, purpose: "reset" });
+    const resetPassword = "Neues-lokales-GoTrue-Passwort!";
+    const confirmReset = await fetch(appBase + "/api/auth/set-password", {
+      method: "POST", headers: resetHeaders, body: JSON.stringify({ token, password: resetPassword })
+    });
+    assert.equal(confirmReset.status, 200);
+    assert.deepEqual(await confirmReset.json(), { ok: true, authenticated: true });
+    const resetCookie = (confirmReset.headers.get("set-cookie") || "").split(";")[0];
+    assert.match(resetCookie, /^helmut_session=op03\./);
+    for (const oldCookie of [originalCookie, secondCookie, unchangedCookie]) {
+      const afterReset = await fetch(appBase + "/api/auth/session", { headers: { Cookie: oldCookie } });
+      assert.equal((await afterReset.json()).authenticated, false);
+    }
+    const logout = await fetch(appBase + "/api/auth/logout", { method: "POST", headers: { Cookie: resetCookie } });
     assert.equal(logout.status, 200);
-    const afterLogout = await fetch(appBase + "/api/auth/session", { headers: { Cookie: originalCookie } });
+    const afterLogout = await fetch(appBase + "/api/auth/session", { headers: { Cookie: resetCookie } });
     assert.equal((await afterLogout.json()).authenticated, false);
-    const cookie = await appLogin();
+    const cookie = await appLogin(first.email, resetPassword);
+    console.log("PASS OP 03: aktiver GoTrue-Reset verwirft Überlänge vor Tokenverbrauch, bleibt nach bestätigter Ablehnung nutzbar und widerruft alte Sitzungen.");
     verifyRecoveryArchive({ db, pgUser, psql });
     await adminAction("rollback");
     const after = await fetch(appBase + "/api/auth/session", { headers: { Cookie: cookie } });

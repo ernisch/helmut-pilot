@@ -9,7 +9,11 @@ update helmut_authz.accounts
   where status in ('pending', 'active');
 
 revoke all on function public.op03_session_context(), public.op03_revoke_session(), public.op03_notification_settings(jsonb),
-  public.op03_write_user_notes(text, jsonb, boolean, text) from public, anon, authenticated;
+  public.op03_write_user_notes(text, jsonb, boolean, text),
+  public.op03_write_task(text, jsonb, boolean, boolean, text),
+  public.op03_export_rows(text, text, integer, integer), public.op03_export_account(text),
+  public.op03_update_profile_preferences(text, jsonb, timestamptz), public.op03_land_original_refs(text, text[])
+  from public, anon, authenticated;
 revoke all on function helmut_authz.can_access(text, boolean) from public, anon, authenticated;
 
 do $$

@@ -31,12 +31,20 @@ create table if not exists helmut_authz.revoked_sessions (
   revoked_at timestamptz not null default now()
 );
 
+create table if not exists helmut_authz.export_receipts (
+  id uuid primary key default gen_random_uuid(),
+  account_id text not null,
+  mandate_id text not null,
+  created_at timestamptz not null default clock_timestamp()
+);
+alter table helmut_authz.export_receipts enable row level security;
+
 alter table helmut_authz.accounts enable row level security;
 alter table helmut_authz.memberships enable row level security;
 alter table helmut_authz.revoked_sessions enable row level security;
 revoke all on all tables in schema helmut_authz from public, anon, authenticated;
 grant select, insert, update on helmut_authz.accounts, helmut_authz.memberships to service_role;
-grant select on helmut_authz.revoked_sessions to service_role;
+grant select on helmut_authz.revoked_sessions, helmut_authz.export_receipts to service_role;
 
 -- PostgREST hat das Auth-Token bereits geprüft. Die Sitzungskennung kommt
 -- ausschließlich aus dem signierten Anspruch dieser Anfrage.
@@ -320,19 +328,410 @@ begin
 end;
 $$;
 
--- Ein berechtigter Zugriff auf zwei Mandate erlaubt keinen Besitzerwechsel
--- einer bestehenden Zeile. Gleichlautendes user_id beim Upsert bleibt zulässig.
-create or replace function helmut_authz.guard_output_owner()
-returns trigger language plpgsql security invoker set search_path = ''
+-- Erhält bestehende Aufgabenbelege. Der Benutzer ändert nur die schon im
+-- Aufgabenformular vorgesehenen editierbaren Felder.
+create or replace function public.op03_write_task(
+  p_mandate_id text, p_patch jsonb, p_create boolean, p_expected_exists boolean, p_expected_revision text
+)
+returns jsonb language plpgsql security definer set search_path = ''
 as $$
+declare
+  allowed constant text[] := array['id', 'title', 'description', 'priority', 'dueDate', 'assignee', 'status'];
+  account_key text := helmut_authz.session_account_id();
+  row_key text := 'main-p-' || p_mandate_id;
+  new_revision text := gen_random_uuid()::text;
+  stamp text := to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  current_data jsonb;
+  task_rows jsonb;
+  task_row jsonb;
+  matches integer;
+  position integer;
+  saved_key text;
+  row_exists boolean;
 begin
-  if current_user = 'authenticated' and new.user_id is distinct from old.user_id then
-    raise exception using errcode = 'PT403', message = 'Mandatsbindung des Ergebnisses ist unveränderlich';
+  if p_mandate_id is null or p_mandate_id <> btrim(p_mandate_id) or length(p_mandate_id) not between 1 and 200
+      or p_create is null or p_expected_exists is null or (not p_expected_exists and p_expected_revision is not null)
+      or (p_expected_revision is not null and p_expected_revision !~* '^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$')
+      or jsonb_typeof(p_patch) is distinct from 'object' then
+    raise exception using errcode = 'PT400', message = 'Aufgabenänderung ungültig';
   end if;
-  return new;
-end;
+  if p_patch - allowed <> '{}'::jsonb or not (p_patch ?& array['id', 'status'])
+      or (p_create and not (p_patch ?& allowed))
+      or length(btrim(p_patch->>'id')) not between 1 and 200
+      or p_patch->>'status' not in ('open', 'in_progress', 'done')
+      or (p_patch ? 'priority' and p_patch->>'priority' not in ('high', 'medium', 'low'))
+      or exists (select 1 from jsonb_each(p_patch) p
+        where jsonb_typeof(p.value) <> 'string'
+          or length(p_patch->>p.key) > (case p.key when 'description' then 4000 else 250 end)) then
+    raise exception using errcode = 'PT400', message = 'Aufgabenänderung ungültig';
+  end if;
+
+  perform 1 from helmut_authz.accounts a
+    where a.account_id = account_key and a.auth_user_id = auth.uid() and a.status = 'active' for share;
+  if not found then
+    raise exception using errcode = 'PT403', message = 'Aufgabenzugang geschlossen';
+  end if;
+  perform 1 from public.mandate_profiles p
+    where p.user_id = p_mandate_id and p.aktiv is true and p.geloescht_at is null for share;
+  if not found or not helmut_authz.can_access(p_mandate_id, true) then
+    raise exception using errcode = 'PT403', message = 'Aufgabenzugang geschlossen';
+  end if;
+
+  select s.data into current_data from public.helmut_store s where s.id = row_key for update;
+  row_exists := found;
+  if row_exists is distinct from p_expected_exists
+      or (current_data->>'_storeRevision') is distinct from p_expected_revision then
+    raise exception using errcode = 'PT409', message = 'Aufgabenstand hat sich geändert';
+  end if;
+  current_data := coalesce(current_data, '{}'::jsonb);
+  task_rows := coalesce(current_data->'tasks', '[]'::jsonb);
+  if jsonb_typeof(current_data) <> 'object' or jsonb_typeof(task_rows) <> 'array' then
+    raise exception using errcode = 'PT409', message = 'Aufgabenstand ist nicht eindeutig';
+  end if;
+
+  select count(*), min(i)::integer into matches, position from jsonb_array_elements(task_rows)
+    with ordinality as tasks(item, i) where item->>'id' = p_patch->>'id';
+  if matches > 1 then
+    raise exception using errcode = 'PT409', message = 'Aufgabenkennung ist nicht eindeutig';
+  elsif matches = 0 then
+    if not p_create then return null; end if;
+    task_row := jsonb_build_object('politicianId', p_mandate_id, 'createdAt', stamp,
+      'sources', '[]'::jsonb, 'primarySource', null) || p_patch || jsonb_build_object('updatedAt', stamp);
+    task_rows := jsonb_build_array(task_row) || task_rows;
+  else
+    task_row := task_rows->(position - 1);
+    if task_row->>'politicianId' is distinct from p_mandate_id then
+      raise exception using errcode = 'PT409', message = 'Aufgabenbindung unbestätigt';
+    end if;
+    task_row := task_row || p_patch || jsonb_build_object('updatedAt', stamp);
+    task_rows := jsonb_set(task_rows, array[(position - 1)::text], task_row, false);
+  end if;
+
+  if row_exists then
+    update public.helmut_store s set data = s.data || jsonb_build_object('tasks', task_rows, '_storeRevision', new_revision)
+      where s.id = row_key returning s.id into saved_key;
+  else
+    insert into public.helmut_store(id, data) values (row_key, jsonb_build_object('tasks', task_rows, '_storeRevision', new_revision))
+      on conflict (id) do nothing returning id into saved_key;
+  end if;
+  if saved_key is distinct from row_key then
+    raise exception using errcode = 'PT409', message = 'Aufgabenstand hat sich geändert';
+  end if;
+  return jsonb_build_object('id', saved_key, 'revision', new_revision, 'task', task_row);
+end
 $$;
-revoke all on function helmut_authz.guard_output_owner() from public, anon, authenticated;
+
+-- Auskunft nur für die bestätigte eigene Mandatsinhaberschaft. Die App
+-- bekommt weder den globalen Kontenspeicher noch frei wählbare Tabellen.
+create or replace function helmut_authz.export_owner(p_mandate_id text)
+returns text language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  account_key text := helmut_authz.session_account_id();
+begin
+  if account_key is null or not helmut_authz.can_access(p_mandate_id, false)
+    or not exists (select 1 from helmut_authz.memberships
+      where account_id = account_key and mandate_id = p_mandate_id and role = 'owner' and active
+        and (valid_until is null or valid_until > statement_timestamp())) then
+    raise exception using errcode = 'PT403', message = 'Auskunft benötigt eine bestätigte Mandatsinhaberschaft';
+  end if;
+  return account_key;
+end
+$$;
+revoke all on function helmut_authz.export_owner(text) from public, anon, authenticated;
+
+-- Verschiedene Schlüssel aus Alt- und Neubestand können denselben Inhaber
+-- bezeichnen. Eine einzige passende Angabe reicht bei Widerspruch nicht.
+create or replace function helmut_authz.export_belongs(
+  p_item jsonb, p_mandate_id text, p_account_id text, p_fields text[]
+)
+returns boolean language sql immutable set search_path = ''
+as $$
+  select count(*) > 0 and bool_and(value = p_mandate_id
+    or (field in ('user_id', 'userId') and value = p_account_id))
+  from (select field, nullif(p_item->>field, '') as value from unnest(p_fields) field) subjects
+  where value is not null;
+$$;
+revoke all on function helmut_authz.export_belongs(jsonb, text, text, text[]) from public, anon, authenticated;
+
+create or replace function public.op03_export_rows(
+  p_mandate_id text, p_table text, p_offset integer, p_limit integer
+)
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  predicate text;
+  output_row text := 'to_jsonb(r)';
+  account_key text := helmut_authz.export_owner(p_mandate_id);
+  page jsonb;
+begin
+  if p_limit is null or p_limit not between 1 and 1000 or p_offset is null
+      or p_offset not between 0 and 200000 or p_table is null then
+    raise exception using errcode = 'PT400', message = 'Auskunftsbereich ungültig';
+  end if;
+
+  if p_table = 'profiles' then
+    predicate := 'id = $1';
+  elsif p_table = 'llm_usage' then
+    predicate := 'helmut_authz.export_belongs(to_jsonb(t), $1, $4, array[''tenant_id'', ''profile_id'', ''politician_id'', ''user_id''])';
+    output_row := 'jsonb_build_object(''id'', r.id, ''model'', r.model, ''call_type'', r.call_type,'
+      || '''success'', r.success, ''created_at'', r.created_at)';
+  elsif p_table in (
+    'mandate_profiles', 'briefings', 'decisions', 'matching_results', 'matching_runs',
+    'profile_embeddings', 'office_outputs', 'matching_weights', 'topic_memory', 'interactions',
+    'user_notes', 'daily_tasks', 'communication_drafts', 'political_items',
+    'personalized_recommendations', 'priority_changes'
+  ) then
+    predicate := 'user_id = $1';
+  else
+    raise exception using errcode = 'PT400', message = 'Auskunftsbereich ungültig';
+  end if;
+
+  if not exists (select 1 from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relname = p_table and c.relkind in ('r', 'p')) then
+    return jsonb_build_object('angelegt', false, 'zeilen', '[]'::jsonb);
+  end if;
+  execute format('select coalesce(jsonb_agg(%s), ''[]''::jsonb) from ('
+    || 'select t.* from public.%I t where %s order by %I limit $2 offset $3) r',
+    output_row, p_table, predicate,
+    case when p_table in ('mandate_profiles', 'profile_embeddings', 'matching_weights') then 'user_id' else 'id' end)
+    into page using p_mandate_id, p_limit, p_offset, account_key;
+  return jsonb_build_object('angelegt', true, 'zeilen', page);
+end
+$$;
+
+create or replace function public.op03_export_account(p_mandate_id text)
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare
+  account_key text := helmut_authz.export_owner(p_mandate_id);
+  uid uuid := auth.uid();
+  source jsonb;
+  shared_rows jsonb;
+  own_user jsonb;
+  binding_count integer;
+  key text;
+  result jsonb;
+  receipt uuid;
+begin
+  if to_regclass('public.helmut_auth_store_v2') is not null then
+    select s.data into source from public.helmut_auth_store_v2 s where s.id = 'main-auth';
+  else
+    -- Eine teilweise installierte Aufteilung ist kein belegter Leerstand.
+    if exists (select 1 from pg_catalog.pg_attribute
+      where attrelid = 'public.helmut_store'::regclass and not attisdropped
+      and attname in ('auth_cas_revision', 'auth_llm_usage', 'auth_betriebskosten_budget')) then
+      raise exception using errcode = 'PT503', message = 'Kontenspeicherlayout unbestätigt';
+    end if;
+    select data into source from public.helmut_store where id = 'main-auth';
+  end if;
+  if jsonb_typeof(source) is distinct from 'object' or jsonb_typeof(source->'users') is distinct from 'array' then
+    raise exception using errcode = 'PT503', message = 'Kontenspeicher unbestätigt';
+  end if;
+  foreach key in array array['sessions', 'passwordTokens', 'assignments', 'dailyInputs', 'auditEvents', 'llmUsage'] loop
+    if source ? key and jsonb_typeof(source->key) is distinct from 'array' then
+      raise exception using errcode = 'PT503', message = 'Kontenspeicher unbestätigt';
+    end if;
+  end loop;
+
+  select count(*) into binding_count from jsonb_array_elements(source->'users') item
+    where item->>'id' = account_key;
+  select item into own_user from jsonb_array_elements(source->'users') item where item->>'id' = account_key limit 1;
+  if binding_count <> 1 or own_user->>'role' is distinct from 'abgeordneter'
+     or own_user->>'politicianId' is distinct from p_mandate_id
+     or own_user->'active' is distinct from 'true'::jsonb
+     or own_user->'op03Transition'->>'authUserId' is distinct from uid::text
+     or own_user->'op03Transition'->>'phase' is distinct from 'gotrue' then
+    raise exception using errcode = 'PT403', message = 'Auskunftsbindung unbestätigt';
+  end if;
+
+  select data->'rawItems' into shared_rows from public.helmut_store where id = 'main';
+  if shared_rows is not null and jsonb_typeof(shared_rows) is distinct from 'array' then
+    raise exception using errcode = 'PT503', message = 'Rohdatenbestand unbestätigt';
+  end if;
+
+  -- Explizite Projektion für Identität, Sitzungen und Audit. Passwortdaten,
+  -- Einmalwerte, IPs, Fremdidentitäten und frei geformte Audit-Details bleiben verborgen.
+  result := jsonb_build_object(
+    'vollstaendig', true,
+    'konten', jsonb_build_array(jsonb_build_object(
+      'id', account_key, 'email', own_user->'email', 'name', own_user->'name',
+      'role', own_user->'role', 'politicianId', p_mandate_id, 'active', true,
+      'status', own_user->'status', 'createdAt', own_user->'createdAt',
+      'updatedAt', own_user->'updatedAt', 'lastLoginAt', own_user->'lastLoginAt',
+      'notificationSettings', own_user->'notificationSettings')),
+    'sitzungen', coalesce((select jsonb_agg(jsonb_build_object(
+      'createdAt', s.created_at, 'expiresAt', s.not_after, 'lastSeenAt', s.updated_at,
+      'widerrufen', r.session_id is not null) order by s.created_at)
+      from auth.sessions s left join helmut_authz.revoked_sessions r
+        on r.session_id = s.id and r.auth_user_id = s.user_id where s.user_id = uid), '[]'::jsonb)
+      || coalesce((select jsonb_agg(jsonb_build_object(
+        'createdAt', item->'createdAt', 'expiresAt', item->'expiresAt', 'lastSeenAt', item->'lastSeenAt'))
+        from jsonb_array_elements(coalesce(source->'sessions', '[]'::jsonb)) item
+        where item->>'userId' = account_key), '[]'::jsonb),
+    'passwortLinks', coalesce((select jsonb_agg(jsonb_build_object(
+      'purpose', item->'purpose', 'createdAt', item->'createdAt', 'expiresAt', item->'expiresAt', 'usedAt', item->'usedAt'))
+      from jsonb_array_elements(coalesce(source->'passwordTokens', '[]'::jsonb)) item
+      where item->>'userId' = account_key), '[]'::jsonb),
+    'zuweisungen', coalesce((select jsonb_agg(jsonb_build_object(
+      'politicianId', m.mandate_id, 'role', m.role, 'active', m.active, 'validUntil', m.valid_until))
+      from helmut_authz.memberships m where m.account_id = account_key), '[]'::jsonb),
+    'tagesinputs', coalesce((select jsonb_agg(jsonb_build_object(
+      'id', item->'id', 'politicianId', p_mandate_id, 'day', item->'day', 'title', item->'title',
+      'datetime', item->'datetime', 'context', item->'context', 'goal', item->'goal',
+      'desiredPrep', item->'desiredPrep', 'createdAt', item->'createdAt', 'updatedAt', item->'updatedAt'))
+      from jsonb_array_elements(coalesce(source->'dailyInputs', '[]'::jsonb)) item
+      where item->>'politicianId' = p_mandate_id), '[]'::jsonb),
+    'auditEreignisse', coalesce((select jsonb_agg(jsonb_build_object(
+      'action', item->'action', 'createdAt', item->'createdAt',
+      'politicianId', case when item->>'politicianId' = p_mandate_id then p_mandate_id end,
+      'akteur', case when item->>'userId' = account_key then 'eigenes Konto' else '[dritte Person – redigiert]' end))
+      from jsonb_array_elements(coalesce(source->'auditEvents', '[]'::jsonb)) item
+      where item->>'userId' = account_key or item->>'politicianId' = p_mandate_id), '[]'::jsonb),
+    'kiNutzung', coalesce((select jsonb_agg(jsonb_build_object(
+      'createdAt', item->'createdAt', 'model', item->'model', 'callType', item->'callType',
+      'success', item->'success'))
+      from jsonb_array_elements(coalesce(source->'llmUsage', '[]'::jsonb)) item
+      where helmut_authz.export_belongs(item, p_mandate_id, account_key,
+        array['tenantId', 'profileId', 'politicianId', 'userId'])), '[]'::jsonb)
+  );
+  insert into helmut_authz.export_receipts(account_id, mandate_id) values (account_key, p_mandate_id)
+    returning id into receipt;
+  return jsonb_build_object('konto', result, 'quittung', receipt, 'rawItems', coalesce((
+    select jsonb_agg(item)
+    from jsonb_array_elements(coalesce(shared_rows, '[]'::jsonb)) item
+    where jsonb_typeof(item) = 'object'
+      and (item->>'politicianId' = p_mandate_id or item->>'profileId' = p_mandate_id or item->>'user_id' = p_mandate_id)
+      and coalesce(item->>'politicianId', p_mandate_id) = p_mandate_id
+      and coalesce(item->>'profileId', p_mandate_id) = p_mandate_id
+      and coalesce(item->>'user_id', p_mandate_id) = p_mandate_id
+  ), '[]'::jsonb));
+end
+$$;
+
+-- Der Inhaber pflegt seine fachlichen Präferenzen. Amt, Zugehörigkeit,
+-- Berechtigungen und Lebenszyklus bleiben im Betreiberpfad.
+create or replace function public.op03_update_profile_preferences(
+  p_mandate_id text, p_patch jsonb, p_expected_update timestamptz
+)
+returns jsonb language plpgsql security definer set search_path = ''
+as $$
+declare
+  allowed constant text[] := array[
+    'fachpolitische_schwerpunkte', 'regionale_interessen', 'bevorzugte_kanaele', 'kommunikationsstil'];
+  account_key text := helmut_authz.export_owner(p_mandate_id);
+  current_row public.mandate_profiles%rowtype;
+  desired public.mandate_profiles%rowtype;
+  field record;
+begin
+  if jsonb_typeof(p_patch) is distinct from 'object' or p_patch = '{}'::jsonb
+      or p_patch - allowed <> '{}'::jsonb or octet_length(p_patch::text) > 16000 then
+    raise exception using errcode = 'PT400', message = 'Profilpräferenzen ungültig';
+  end if;
+  for field in select key, value from jsonb_each(p_patch)
+  loop
+    if field.key = 'kommunikationsstil' then
+      if jsonb_typeof(field.value) not in ('string', 'null') or length(field.value #>> '{}') > 2000 then
+        raise exception using errcode = 'PT400', message = 'Kommunikationsstil ungültig';
+      end if;
+    else
+      if jsonb_typeof(field.value) <> 'array' then
+        raise exception using errcode = 'PT400', message = 'Profilpräferenzen ungültig';
+      end if;
+      if jsonb_array_length(field.value) > 80 or exists (
+        select 1 from jsonb_array_elements(field.value) entry
+        where jsonb_typeof(entry) <> 'string' or length(entry #>> '{}') > 250
+      ) then
+        raise exception using errcode = 'PT400', message = 'Profilpräferenzen überschreiten die Größe';
+      end if;
+    end if;
+  end loop;
+
+  perform 1 from helmut_authz.accounts a
+    where a.account_id = account_key and a.auth_user_id = auth.uid() and a.status = 'active' for share;
+  if not found or helmut_authz.export_owner(p_mandate_id) is distinct from account_key
+      or not helmut_authz.can_access(p_mandate_id, true) then
+    raise exception using errcode = 'PT403', message = 'Profilzugang geschlossen';
+  end if;
+  select * into current_row from public.mandate_profiles
+    where user_id = p_mandate_id and aktiv is true and geloescht_at is null for update;
+  if not found or current_row.updated_at is distinct from p_expected_update then
+    raise exception using errcode = 'PT409', message = 'Profilstand hat sich geändert';
+  end if;
+
+  desired := jsonb_populate_record(current_row, p_patch);
+  if row(desired.fachpolitische_schwerpunkte, desired.regionale_interessen,
+      desired.bevorzugte_kanaele, desired.kommunikationsstil)
+      is distinct from row(current_row.fachpolitische_schwerpunkte, current_row.regionale_interessen,
+        current_row.bevorzugte_kanaele, current_row.kommunikationsstil) then
+    update public.mandate_profiles
+      set fachpolitische_schwerpunkte = desired.fachpolitische_schwerpunkte,
+        regionale_interessen = desired.regionale_interessen,
+        bevorzugte_kanaele = desired.bevorzugte_kanaele,
+        kommunikationsstil = desired.kommunikationsstil, updated_at = clock_timestamp()
+      where user_id = p_mandate_id returning * into current_row;
+  end if;
+  return to_jsonb(current_row);
+end
+$$;
+
+-- Enger Leseweg für amtliche Originalverweise bereits zugeordneter Vorgänge.
+-- Die Anzeige bindet diese Metadaten erneut an die sichtbare Quellen-ID/URL.
+create or replace function public.op03_land_original_refs(p_mandate_id text, p_vorgang_ids text[])
+returns jsonb language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  land text;
+  allowed_sources text[];
+  official_url text;
+  response jsonb;
+begin
+  if p_vorgang_ids is null or cardinality(p_vorgang_ids) > 50
+     or exists (select 1 from unnest(p_vorgang_ids) id where id is null or id !~ '^[[:alnum:]_-]{1,200}$') then
+    raise exception using errcode = 'PT400', message = 'Landesbeleganfrage ungültig';
+  end if;
+  if not helmut_authz.can_access(p_mandate_id, false) then
+    raise exception using errcode = 'PT403', message = 'Mandatsbeleg nicht verfügbar';
+  end if;
+  select lower(btrim(p.bundesland)) into land from public.mandate_profiles p
+    where p.user_id = p_mandate_id and lower(p.politische_ebene) = 'landtag'
+      and p.aktiv is true and p.geloescht_at is null;
+  if land in ('berlin', 'be') then
+    allowed_sources := array['be-landesregierung', 'be-landtag-presse', 'be-landtag-anfragen', 'be-landtag-pardok-wp20', 'be-plenum'];
+    official_url := '^https://(www[.])?(berlin[.]de|parlament-berlin[.]de|pardok[.]parlament-berlin[.]de)/[^?#[:space:]]+$';
+  elsif land in ('brandenburg', 'bb') then
+    allowed_sources := array['bb-landesparlament', 'bb-landtag-presse', 'bb-landtag-plenum', 'bb-landtag-ausschuesse', 'bb-plenum'];
+    official_url := '^https://(www[.])?(landtag[.]brandenburg[.]de|parlamentsdokumentation[.]brandenburg[.]de)/[^?#[:space:]]+$';
+  else
+    return '{}'::jsonb;
+  end if;
+
+  with linked as (
+    select distinct d.vorgang_id, r.id, r.url, r.canonical_url, r.source_id, r.source_type
+      from public.decisions d
+      join public.ko_document_links l on l.knowledge_object_id = d.knowledge_object_id
+      join public.raw_documents r on r.id = l.raw_document_id
+      where d.user_id = p_mandate_id and d.vorgang_id = any(p_vorgang_ids)
+        and d.knowledge_object_id = 'ko-' || d.vorgang_id
+        and r.source_id = any(allowed_sources)
+        and r.source_type in ('parliament', 'government')
+        and coalesce(r.url, r.canonical_url) ~ official_url
+        and (r.url is null or r.url ~ official_url)
+        and (r.canonical_url is null or r.canonical_url ~ official_url)
+        and length(coalesce(r.url, r.canonical_url)) <= 700
+        and length(coalesce(r.canonical_url, '')) <= 700
+  ), limited as (
+    select linked.*, row_number() over (partition by vorgang_id order by id) as ordinal from linked
+  )
+  select coalesce(jsonb_object_agg(vorgang_id, originals), '{}'::jsonb) into response
+  from (select vorgang_id,
+      jsonb_agg(jsonb_build_object('id', id, 'url', url, 'canonical_url', canonical_url,
+        'source_id', source_id, 'source_type', source_type) order by id) originals
+    from limited where ordinal <= 40 group by vorgang_id) grouped;
+  return response;
+end
+$$;
 
 create or replace function public.op03_account_get(p_account_id text)
 returns jsonb language sql stable security invoker set search_path = ''
@@ -456,7 +855,7 @@ begin
   for func in select p.oid, p.proname, pg_get_function_identity_arguments(p.oid) as signature
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and p.prokind = 'f'
-      and p.proname not in ('op03_session_context', 'op03_revoke_session', 'op03_notification_settings', 'op03_write_user_notes')
+      and p.proname not in ('op03_session_context', 'op03_revoke_session', 'op03_notification_settings', 'op03_write_user_notes', 'op03_write_task', 'op03_export_rows', 'op03_export_account', 'op03_update_profile_preferences', 'op03_land_original_refs')
   loop
     if has_function_privilege('service_role', func.oid, 'EXECUTE') then
       execute format('grant execute on function public.%I(%s) to service_role', func.proname, func.signature);
@@ -467,9 +866,16 @@ end
 $$;
 
 revoke all on function public.op03_session_context(), public.op03_revoke_session(), public.op03_notification_settings(jsonb),
-  public.op03_write_user_notes(text, jsonb, boolean, text) from public, anon, authenticated, service_role;
+  public.op03_write_user_notes(text, jsonb, boolean, text),
+  public.op03_write_task(text, jsonb, boolean, boolean, text),
+  public.op03_export_rows(text, text, integer, integer), public.op03_export_account(text),
+  public.op03_update_profile_preferences(text, jsonb, timestamptz), public.op03_land_original_refs(text, text[])
+  from public, anon, authenticated, service_role;
 grant execute on function public.op03_session_context(), public.op03_revoke_session(), public.op03_notification_settings(jsonb),
-  public.op03_write_user_notes(text, jsonb, boolean, text) to authenticated;
+  public.op03_write_user_notes(text, jsonb, boolean, text),
+  public.op03_write_task(text, jsonb, boolean, boolean, text),
+  public.op03_export_rows(text, text, integer, integer), public.op03_export_account(text),
+  public.op03_update_profile_preferences(text, jsonb, timestamptz), public.op03_land_original_refs(text, text[]) to authenticated;
 revoke all on function public.op03_account_get(text), public.op03_memberships_get(text),
   public.op03_account_transition(text, uuid, bigint, text),
   public.op03_membership_set(text, text, text, boolean, timestamptz, boolean, bigint)
@@ -479,32 +885,26 @@ grant execute on function public.op03_account_get(text), public.op03_memberships
   public.op03_membership_set(text, text, text, boolean, timestamptz, boolean, bigint)
   to service_role;
 
--- Nur fachlich aufgerufene Lesepfade und für den Kundenpfad benötigte
--- Schreibtabellen freigeben. Restriktive Regeln bleiben auch neben alten
--- permissiven Policies verbindlich.
+-- Kunden lesen nur mandatsgebundene Daten. Gespeicherte Ausgaben und
+-- redaktionelle Belege werden ausschließlich im getrennten Betriebspfad
+-- geschrieben. Kontoeinstellungen, Präferenzen, Aufgaben und Notizen
+-- verwenden die jeweils gebundenen RPCs.
 do $$
 declare
   target record;
   allowed_read text;
-  allowed_write text;
 begin
   for target in select * from (values
-    ('profiles', 'id', false),
-    ('mandate_profiles', 'user_id', false),
-    ('decisions', 'user_id', false),
-    ('matching_results', 'user_id', false),
-    ('office_outputs', 'user_id', true),
-    ('briefings', 'user_id', true),
-    ('helmut_store', 'case when left(id, 7) = ''main-p-'' then substr(id, 8) end', false)
-  ) config(table_name, subject, writable)
+    ('profiles', 'id'),
+    ('mandate_profiles', 'user_id'),
+    ('decisions', 'user_id'),
+    ('matching_results', 'user_id'),
+    ('office_outputs', 'user_id'),
+    ('briefings', 'user_id'),
+    ('helmut_store', 'case when left(id, 7) = ''main-p-'' then substr(id, 8) end')
+  ) config(table_name, subject)
   loop
     allowed_read := format('helmut_authz.can_access(%s, false)', target.subject);
-    allowed_write := format('helmut_authz.can_access(%s, true)', target.subject);
-    if target.table_name = 'office_outputs' then
-      allowed_write := allowed_write || ' and (decision_id is null or exists ('
-        || 'select 1 from public.decisions d where d.id = office_outputs.decision_id and d.user_id = office_outputs.user_id))';
-    end if;
-
     execute format('alter table public.%I enable row level security', target.table_name);
     execute format('drop policy if exists op03_read on public.%I', target.table_name);
     execute format('drop policy if exists op03_read_scope on public.%I', target.table_name);
@@ -515,23 +915,6 @@ begin
       execute 'grant select (id, data, updated_at) on public.helmut_store to authenticated';
     else
       execute format('grant select on public.%I to authenticated', target.table_name);
-    end if;
-
-    if target.writable then
-      execute format('drop trigger if exists op03_guard_output_owner on public.%I', target.table_name);
-      execute format('create trigger op03_guard_output_owner before update of user_id on public.%I '
-        || 'for each row execute function helmut_authz.guard_output_owner()', target.table_name);
-      execute format('drop policy if exists op03_insert on public.%I', target.table_name);
-      execute format('drop policy if exists op03_insert_scope on public.%I', target.table_name);
-      execute format('drop policy if exists op03_update on public.%I', target.table_name);
-      execute format('drop policy if exists op03_update_scope on public.%I', target.table_name);
-      execute format('create policy op03_insert on public.%I for insert to authenticated with check (true)', target.table_name);
-      execute format('create policy op03_insert_scope on public.%I as restrictive for insert to authenticated with check (%s)',
-        target.table_name, allowed_write);
-      execute format('create policy op03_update on public.%I for update to authenticated using (true) with check (true)', target.table_name);
-      execute format('create policy op03_update_scope on public.%I as restrictive for update to authenticated using (%s) with check (%s)',
-        target.table_name, allowed_write, allowed_write);
-      execute format('grant insert, update on public.%I to authenticated', target.table_name);
     end if;
   end loop;
 end
