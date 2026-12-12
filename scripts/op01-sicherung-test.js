@@ -53,6 +53,7 @@ try {
     "create function auth.jwt() returns jsonb language sql stable as $f$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $f$;" +
     "create table auth.users(id uuid primary key, banned_until timestamptz, encrypted_password text);" +
     "create table auth.sessions(id uuid primary key, user_id uuid references auth.users);" +
+    "create schema helmut_loeschschutz; create table helmut_loeschschutz.sperren(mandat_hash bytea primary key);" +
     "create schema helmut_authz;" +
     "create table helmut_authz.accounts(account_id text primary key,auth_user_id uuid references auth.users," +
       "status text,revision bigint,sessions_valid_after timestamptz,updated_at timestamptz);" +

@@ -726,6 +726,16 @@ jobs:
           node scripts/lokal.js scripts/jobqueue-wiedervorlage-datenbank-test.js | tee "$RUNNER_TEMP/quellen-dlq.txt"
           grep -Fq 'PASS  10.8 Rückweg bewahrt alle Originalaufträge und den DLQ Beleg' "$RUNNER_TEMP/quellen-dlq.txt"
 
+      - name: Mandatslöschung und Queue-Rennen gegen isolierte PostgreSQL
+        if: steps.plan.outputs.database == 'true'
+        timeout-minutes: 2
+        env:
+          HELMUT_TEST_PG_HOST: "127.0.0.1"
+          HELMUT_TEST_PG_PORT: "5433"
+          HELMUT_TEST_PG_USER: "helmut"
+          PGPASSWORD: "helmut"
+        run: node scripts/lokal.js scripts/mandatsjobs-loeschvollzug-datenbank-test.js
+
       - name: Beleggebundene Wiedervorlage gegen isolierte PostgreSQL
         if: steps.plan.outputs.database == 'true'
         timeout-minutes: 2

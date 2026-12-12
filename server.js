@@ -1103,9 +1103,12 @@ async function handleRequest(request, response) {
       const result = await deleteProfileData(politicianId);
       // Die Betriebsquittung darf nach der Kaskade keine gelöschten
       // Mandats- oder Verbindungsdaten neu anlegen.
+      const auditStatus = result?.loeschstatus === "wartet-auf-mandatsarbeit"
+        ? "wartet auf Mandatsarbeit"
+        : "TEILWEISE FEHLGESCHLAGEN — Nacharbeit noetig";
       await accounts.recordAudit({
         action: "privacy.delete",
-        detail: result && result.ok ? "vollstaendig" : "TEILWEISE FEHLGESCHLAGEN — Nacharbeit noetig"
+        detail: result?.ok ? "vollstaendig" : auditStatus
       }).catch(() => {});
       return result;
     });
