@@ -181,7 +181,8 @@ const PFLICHT_TABELLEN = [
   await accounts.createSession(mdbX.id, {});
   await accounts.recordAudit({ action: "auth.login", userId: mdbX.id, politicianId: "mdb-x" });
   await accounts.recordSystemError({ userId: mdbX.id, scope: "account", message: "TLS connection failed; TEST-FREITEXT", path: "/test?token=TEST-URL" });
-  await storage.recordPipelineError({ userId: "mdb-x", process: "privacy-fixture", error: "timeout" });
+  const firstPipeline = await storage.recordPipelineError({ userId: "mdb-x", process: "privacy-fixture", error: "timeout" });
+  const repeatedPipeline = await storage.recordPipelineError({ userId: "mdb-y", process: "privacy-fixture", error: "timeout" });
   await accounts.recordSystemError({ userId: mdbY.id, scope: "account", message: "TEST-FREMD" });
   await accounts.recordSystemError({ scope: "server", message: "TEST-ALLGEMEIN" });
   await storage.recordLlmUsage({ callType: "communicationDraft", politicianId: "mdb-x", model: "test", promptTokens: 1, completionTokens: 1 });
@@ -197,6 +198,8 @@ const PFLICHT_TABELLEN = [
     authExp.systemFehler?.length === 2
     && authExp.systemFehler.some((e) => e.fehlerTyp === "tls")
     && authExp.systemFehler.some((e) => e.fehlerTyp === "timeout")
+    && firstPipeline?.id === repeatedPipeline?.id && repeatedPipeline?.count === 2 && repeatedPipeline.userId === "mdb-x"
+    && authExp.systemFehler.every((e) => !("count" in e) && !("lastAt" in e))
     && !JSON.stringify(authExp.systemFehler).includes("TEST-"));
 
   const { result: authDel, inserted } = await deleteWithLateSystemError("mdb-x", mdbX.id);
