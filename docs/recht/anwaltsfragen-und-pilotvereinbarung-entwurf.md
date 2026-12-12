@@ -1,5 +1,7 @@
 # Fragenkatalog Anwalt/DSB + Pilotvereinbarung (ARBEITSENTWURF)
 
+> Die Vorlage für einen entgeltlichen Pilot steht in der [Vertragsakte vom 12.12.2026](verkaufsabnahme-vertrag-20261212.md). Der folgende Entwurf betrifft den früheren unentgeltlichen Pilot.
+
 **Status: unverbindlicher ARBEITSENTWURF (Audit 2026-07-15). KEINE
 Rechtsberatung, KEINE Verwendung ohne anwaltliche Prüfung.**
 
