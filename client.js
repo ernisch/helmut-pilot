@@ -11671,7 +11671,10 @@ function officeDraftProfileContext(p = profile) {
     "constituency", "state", "bundesland", "location", "focusTopics", "topicPriorities",
     "communicationStyle", "noGoTopics", "mainQuestion", "governmentRole", "regierungsrolle",
     "publicPositions", "keyAudiences", "riskTopics", "opportunityTopics", "parliamentType", "politische_ebene"];
-  return Object.fromEntries(keys.filter(key => p?.[key] !== undefined).map(key => [key, p[key]]));
+  const context = Object.fromEntries(keys.filter(key => p?.[key] !== undefined).map(key => [key, p[key]]));
+  const deputies = p?.deputyCommittees ?? p?.stellvertretende_ausschuesse;
+  if (Array.isArray(deputies) && deputies.length) context.deputyCommittees = deputies;
+  return context;
 }
 
 function officeDraftBinding(decision, format) {
