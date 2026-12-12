@@ -12126,9 +12126,36 @@ function renderDipBeratungsstand(source, articleHref) {
 }
 function renderParlamentsKontext(kontext) {
   if (kontext?.version !== 1 || kontext.coverage !== "partial" || !Array.isArray(kontext.belege) || kontext.belege.length > 5) return "";
+  if (kontext.ebene === "land") return renderLandesParlamentsKontext(kontext);
   // Hintergrundwissen zum Mandat, keine Meldung: als geschlossene Zeile am Ende (Design 07.12.2026); Inhalt unverändert.
   return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche parlamentarische Grundlagen", `<p>Begrenzter Quellenstand für Ihr Mandat; keine Zuordnung zu einer bestimmten Meldung.</p><p>Quelle: Deutscher Bundestag. Strukturierte Angaben ausgewählt und gegliedert. Planungsangaben; Durchführung, Beschlüsse und spätere Änderungen sind nicht bestätigt. Kein persönlicher Anwesenheits- oder Handlungsauftrag.</p>${renderParlamentsOriginale(kontext.belege, true)}`)}</section>`;
 }
+function renderLandesParlamentsKontext(kontext) {
+  const land = kontext.land === "berlin" ? "Berlin" : kontext.land === "brandenburg" ? "Brandenburg" : "";
+  if (!land) return "";
+  const arte = {
+    landesregierung: "Mitteilung der Landesregierung", pressemitteilung: "Parlamentsmitteilung",
+    drucksache: "Drucksache (PDF)", anfragedokument: "Dokument zu einer schriftlichen Anfrage (PDF)",
+    plenarprotokoll: "Plenarprotokoll (PDF)", ausschussprotokoll: "Ausschussprotokoll (PDF)",
+    terminverweis: "Amtlicher Terminverweis"
+  };
+  const hoste = land === "Berlin" ? ["berlin.de", "parlament-berlin.de", "pardok.parlament-berlin.de"]
+    : ["landtag.brandenburg.de", "parlamentsdokumentation.brandenburg.de"];
+  const belege = kontext.belege.map(beleg => {
+    if (!beleg || !Object.hasOwn(arte, beleg.art) || typeof beleg.originalUrl !== "string"
+      || beleg.originalUrl.length > 700) return "";
+    let url;
+    try { url = new URL(beleg.originalUrl); } catch { return ""; }
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash
+      || !hoste.includes(url.hostname.replace(/^www\./, ""))) return "";
+    const tag = /^\d{4}-\d{2}-\d{2}$/.test(beleg.publikationstag || "") ? beleg.publikationstag : "";
+    const datum = tag ? " · Veröffentlichung " + tag.split("-").reverse().join(".") : "";
+    return `<li data-parlamentsbeleg><a href="${escapeAttribute(url.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(arte[beleg.art])}</a>${escapeHtml(datum)}</li>`;
+  }).join("");
+  if (!belege) return "";
+  return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche Landesbelege · " + land, `<p>Originale zu sichtbaren Vorgängen. Beratungsstände, Sitzungsbeginn und Fristen separat prüfen.</p><ul>${belege}</ul>`)}</section>`;
+}
+
 function renderParlamentsOriginale(belege, gemeinsamerHinweis = false) {
   if (!Array.isArray(belege) || belege.length > 5) return "";
   const datum = (v,zeit=false) => {

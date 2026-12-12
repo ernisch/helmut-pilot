@@ -98,11 +98,22 @@ Quittung. [Planer](../../lib/helmut/source-demand.js) ·
 [Tagesmanifest](../../lib/helmut/scalable-pipeline.js) ·
 [Warteschlangenschlüssel](../../supabase/migrations/20260808_scalable_job_queue.sql)
 
-Die bestehenden Berliner PARDOK-/LPD- und Brandenburger Readerprüfungen bleiben
-separate technische Belege. Der amtliche Kontext im regulären Briefing bindet
-Bundestagstermine und DIP-Drucksachen. Ein entsprechender Nachweis vom
-Landesdokument bis zur Sitzungs- oder Fristanzeige fehlt für Berlin und Brandenburg.
-[Amtliche Belege im Produktpfad](../../lib/helmut/parlamentsbelege-produkt.js)
+### Amtliche Landesbelege im Briefing
+
+Der reguläre Briefing-Lesepfad bindet die angebotenen Originale sichtbarer
+Vorgänge erneut an ihre gespeicherten Quellen. Im Offline-Nachweis zeigt Berlin
+Drucksachen und ein Plenarprotokoll aus dem hinterlegten WP20-Ausschnitt.
+Brandenburg zeigt eine Pressemitteilung mit belegtem Veröffentlichungstag, eine
+Drucksache und einen amtlichen Terminverweis. Der Browser rendert die beiden
+Landeskontexte mit getrennten Herausgeberpfaden. Titel, Textauszüge und
+angesetzte Uhrzeiten werden für diese Landesbelege ausgelassen.
+
+Unklare Quellen- oder Versionsbindungen bleiben leer. Das Briefing zeigt
+Beratungsstände, Sitzungsbeginn und Fristen weiterhin erst nach einem eigenen
+Nachweis. Für PARDOK und die amtlichen Landesfeeds stehen die Rechte- und
+Abruffreigaben des jeweiligen Wegs aus.
+[Amtliche Belege im Produktpfad](../../lib/helmut/parlamentsbelege-produkt.js) ·
+[Offline- und Browsertest](../../scripts/parlamentsbelege-produkt-test.js)
 
 Für den konkreten PARDOK-WP20-XML-Weg ist die
 Bindung an den lizenzierten Datensatz noch nachzuweisen. PDF-, Partei- und

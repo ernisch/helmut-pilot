@@ -27,7 +27,7 @@ const seed=require(seedPath),savedSeed=require.cache[seedPath].exports;
 const ohneFreigabe={...seed,BUNDESTAG_TERMINE_NUTZUNGSBELEGE:[]};
 const approval={id:q.id,url:q.url,rightsReviewRequired:false,usagePolicy:{scope:"structured_parliamentary_facts",commercialUseApproved:true,
   fullTextAllowed:false,imagesAllowed:false,aiTrainingAllowed:false,evidenceUrls:["https://example.test/deklarierter-testbeleg"]}};
-let stored,calls,passed=0,browserHtml="";
+let stored,calls,passed=0,browserHtml="",landesBrowserHtml="";
 const request=async(endpoint,opts={})=>{
   A(!opts.method||opts.method==="GET","Produktlesen bleibt GET");calls.push(endpoint);
   const u=new URL(endpoint,"https://offline.invalid");A.equal(u.pathname,"/rest/v1/helmut_store");
@@ -44,7 +44,7 @@ function client(){
     .replace("{ renderSourceNotice,","{ renderParlamentsKontext,renderParlamentsOriginale,renderDipBeratungsstand,renderUiBriefingHero,renderSourceNotice,");
   return vm.runInNewContext(code+"\nloadClient()",{root,fs,vm,assert:A,console,path,URL,URLSearchParams,Intl,Date});
 }
-async function normaleAppAusgabe(briefing, { suche = "", storage = S, zeit = now() } = {}) {
+async function normaleAppAusgabe(briefing, { suche = "", storage = S, zeit = now(), mandat = profile } = {}) {
   // Der wirkliche HTTP-Leseeinstieg, gespeicherter Pakettransport ersetzt.
   // Die bestehenden Paket-/Quittungspruefungen werden dadurch nicht neu abgenommen.
   const src=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8"),start=src.indexOf("async function latestBriefingPayload("),end=src.indexOf("\n// opts.slot",start);
@@ -63,7 +63,7 @@ async function normaleAppAusgabe(briefing, { suche = "", storage = S, zeit = now
       throw Error("Unerwarteter Apppfad: "+name);
     },storageModul:storage,v3StoreReady:()=>false,quellenTagesbetrieb:require("../lib/helmut/quellen-tagesbetrieb"),
     Date:class extends Date { constructor(){ super(zeit); } },prepareBriefingResponse:value=>value});
-  return fn({politicianId:profile.id,profile,url:new URL("https://offline.invalid/api/briefing"+suche)});
+  return fn({politicianId:mandat.id,profile:mandat,url:new URL("https://offline.invalid/api/briefing"+suche)});
 }
 async function main(){
   A.equal(process.env.HELMUT_LOKALER_SCHUTZ,"aktiv");
@@ -109,6 +109,127 @@ async function main(){
       A.deepEqual(out.gespeicherterNachweis,paket.gespeicherterNachweis);A.deepEqual(out.paketStatus,paket.paketStatus);
       A.deepEqual(paket,before);A.equal(out.lageBriefing.parlamentsKontext,undefined);A.equal(calls.length,0);
     }finally{S.getPruefSourcesByVorgaenge=old;}
+  });
+  const pfad = (...teile) => fs.readFileSync(path.resolve(__dirname, "..", ...teile), "utf8");
+  const p = require("../lib/helmut/quellenarchitektur/pardok-parser");
+  const map = require("../lib/helmut/quellenarchitektur/pardok-dokumentklassen").zuRohdokument;
+  const berlin = p.parsePardokDocumentsFromString(pfad("scripts", "fixtures", "landesmodule-20261106", "berlin-wp20.xml"),
+    { land:"berlin" }).documents.map(d => map(d, { sourceId:"be-landtag-pardok-wp20" }));
+  const presseModul = require("../lib/helmut/brandenburg-landtag-presseartikelstand");
+  const presseBasis = { url: "https://landtag.brandenburg.de/de/meldungen/offline_probe/50901",
+    titel: "Deklarierte Presseprobe", publikationstag: "2026-11-06", publikationszeitpunktUtc: "2026-11-06T09:00:00.000Z",
+    absatzHash: "a".repeat(64), volltextHash: "b".repeat(64) };
+  const presseStand = { version: 1, herkunft: presseModul.HERKUNFT, ...presseBasis,
+    standHash: presseModul.standHashFuer(presseBasis) };
+  const presseBb = { id: presseModul.kennungFuerStand(presseStand), url: presseStand.url,
+    source_id: "bb-landesparlament", source_type: "parliament", title: presseStand.titel,
+    published_at: null, brandenburg_artikelstand: presseStand };
+  const drsBb = p.parsePardokDocumentsFromString(pfad("test", "fixtures", "pardok", "brandenburg-gold.xml"),
+    { land:"brandenburg" }).documents.map(d => map(d, { sourceId:"bb-plenum" }))
+    .find(d => d.url.includes("/w8/drs/") && d.url.endsWith(".pdf"));
+  const terminUrl = "https://www.landtag.brandenburg.de/de/termine/28._(oeffentliche)_sitzung_des_hauptausschusses/46786";
+  A(pfad("scripts", "fixtures", "brandenburg-landtag-termine-50253-20261002.html").includes(terminUrl));
+  const terminBb = { id:"bb-offline-termin", url:terminUrl, source_id:"bb-landtag-ausschuesse", source_type:"parliament",
+    published_at:"2026-10-07T22:00:00Z", title:"Deklarierte Terminprobe" };
+  const mandatsvorlage = { id:"synthetisches-landesmandat", parliamentType:"Landtag" };
+  const paketMitQuellen = (docs) => ({ lageBriefing:{ vorgaenge:[
+    { vorgangId:"sichtbarer-landesvorgang", sources:docs.map(doc => ({ url:doc.url, name:doc.source_name || "Amtlicher Beleg" })) }
+  ] }, paketStatus:{ zustand:"partial" }, gespeicherterNachweis:{ inhaltHash:"vorhandener-paketstand" } });
+  const reader = docs => async kos => {
+    A.deepEqual(kos.map(ko => ko.vorgang_id), ["sichtbarer-landesvorgang"]);
+    return { "sichtbarer-landesvorgang":docs };
+  };
+  await test("Normaler Berliner Apppfad verlinkt amtliche Drucksachen und Protokoll aus WP20-Fakten", async () => {
+    const paket = paketMitQuellen(berlin), vorher = copy(paket), alt = S.getPruefSourcesByVorgaenge;
+    S.getPruefSourcesByVorgaenge = reader([...berlin, drsBb]);
+    try {
+      const out = await normaleAppAusgabe(paket, { mandat: { ...mandatsvorlage, state:"Berlin" } });
+      const kontext = out.lageBriefing.parlamentsKontext;
+      A.deepEqual(kontext.belege.map(beleg => beleg.art), ["drucksache", "drucksache", "plenarprotokoll"]);
+      A.deepEqual(kontext.belege.map(beleg => beleg.originalUrl), berlin.map(doc => doc.url));
+      A(kontext.belege.every(beleg => beleg.publikationstag === null));
+      A.deepEqual(out.paketStatus, paket.paketStatus);
+      A.deepEqual(out.gespeicherterNachweis, paket.gespeicherterNachweis);
+      A.deepEqual(paket, vorher);
+      landesBrowserHtml += client().renderParlamentsKontext(kontext);
+      A(landesBrowserHtml.includes("Amtliche Landesbelege · Berlin"));
+      A(!landesBrowserHtml.includes(berlin[0].title));
+      A(!landesBrowserHtml.includes("Deutscher Bundestag"));
+    } finally { S.getPruefSourcesByVorgaenge = alt; }
+  });
+  await test("Normaler Brandenburger Apppfad trennt Presse, Drucksache und Terminfundstelle", async () => {
+    const docs = [presseBb, drsBb, terminBb], paket = paketMitQuellen(docs), alt = S.getPruefSourcesByVorgaenge;
+    S.getPruefSourcesByVorgaenge = reader(docs);
+    try {
+      const out = await normaleAppAusgabe(paket, { mandat: { ...mandatsvorlage, state:"BB" } });
+      const kontext = out.lageBriefing.parlamentsKontext;
+      A.deepEqual(kontext.belege.map(beleg => [beleg.art, beleg.publikationstag]),
+        [["pressemitteilung","2026-11-06"],["drucksache",null],["terminverweis",null]]);
+      const html = client().renderParlamentsKontext(kontext);
+      A(html.includes("Amtlicher Terminverweis"));
+      A(html.includes("Veröffentlichung 06.11.2026"));
+      A(!html.includes("07.10.2026"));
+      A(!html.includes(presseStand.titel));
+      landesBrowserHtml += html;
+    } finally { S.getPruefSourcesByVorgaenge = alt; }
+  });
+  await test("Fremde, verdeckte und mehrdeutige Originale tragen keinen Landesbeleg", async () => {
+    const originalDoc = berlin[0], paket = paketMitQuellen([originalDoc]);
+    const mandate = { ...mandatsvorlage, state:"Berlin" };
+    const alt = S.getPruefSourcesByVorgaenge;
+    S.getPruefSourcesByVorgaenge = reader([
+      { ...originalDoc, source_id:"bb-plenum" }, { ...originalDoc, canonical_url:berlin[1].url }, berlin[1]
+    ]);
+    try {
+      const run = (eingabe, mandat) => normaleAppAusgabe(eingabe, { mandat });
+      A.equal((await run(paket,mandate)).lageBriefing.parlamentsKontext,undefined);
+      let reads = 0;
+      S.getPruefSourcesByVorgaenge = async (...args) => { reads++; return reader([originalDoc, { ...originalDoc, id:"doppelter-stand" }])(...args); };
+      A.equal((await run(paket,mandate)).lageBriefing.parlamentsKontext,undefined);
+      A.equal(reads,1);
+      const altstand = { ...paket, lageBriefing:{ ...paket.lageBriefing,
+        parlamentsKontext:{ version:1, ebene:"land", land:"berlin", coverage:"partial", belege:[{ art:"drucksache", originalUrl:originalDoc.url }] } } };
+      S.getPruefSourcesByVorgaenge = async () => { throw Error("offline-leseausfall"); };
+      A.equal((await run(altstand,mandate)).lageBriefing.parlamentsKontext,undefined);
+      A.equal((await run(paket,{ ...mandate, bundesland:"Brandenburg" })).lageBriefing.parlamentsKontext,undefined);
+      A.equal((await run(paket,{ ...mandate, profileActive:false })).lageBriefing.parlamentsKontext,undefined);
+      A.equal((await run(paket,{ ...mandate, fraktion:"AfD" })).lageBriefing.parlamentsKontext,undefined);
+      A.equal(client().renderParlamentsKontext({ version:1, ebene:"land",land:"berlin",coverage:"partial",
+        belege:[{art:"drucksache",originalUrl:"https://landtag.brandenburg.de/fremd"}] }),"");
+    } finally { S.getPruefSourcesByVorgaenge = alt; }
+  });
+  await test("Mandatsgebundener Landesleser erhält sichtbare Vorgänge und fällt nur bei null zurück", async () => {
+    const mandat = { ...mandatsvorlage, state:"Berlin" };
+    const paket = paketMitQuellen([berlin[0]]);
+    paket.paketStatus.quellenStand = { abhaengigkeiten:[{ vorgang_id:"verdeckter-vorgang" }] };
+    const [original, fremderBeleg] = berlin.map(({ id, url, canonical_url, source_id, source_type }) =>
+      ({ id, url, canonical_url, source_id, source_type }));
+    let antwort = { "sichtbarer-landesvorgang":[original, fremderBeleg] };
+    let begrenzteLesezugriffe = 0, legacyLesezugriffe = 0;
+    const storage = {
+      async getLandesOriginalverweise(profileId, vorgaenge) {
+        begrenzteLesezugriffe++;
+        A.equal(profileId, mandat.id);
+        A.deepEqual(vorgaenge, ["sichtbarer-landesvorgang"]);
+        if (antwort instanceof Error) throw antwort;
+        return antwort;
+      },
+      async getPruefSourcesByVorgaenge(kos) {
+        legacyLesezugriffe++;
+        return reader([berlin[0]])(kos);
+      }
+    };
+    const lesen = async () => (await T.ergaenzeAusgabe(paket, mandat, { ...deps(), storage })).lageBriefing.parlamentsKontext;
+    A.deepEqual((await lesen()).belege, [{ art:"drucksache", originalUrl:original.url, publikationstag:null }]);
+    antwort = {};
+    A.equal(await lesen(), undefined);
+    antwort = new Error("mandatspfad-gesperrt");
+    A.equal(await lesen(), undefined);
+    A.equal(legacyLesezugriffe, 0);
+    antwort = null;
+    A.deepEqual((await lesen()).belege.map(beleg => beleg.originalUrl), [original.url]);
+    A.equal(legacyLesezugriffe, 1);
+    A.equal(begrenzteLesezugriffe, 4);
   });
   require.cache[seedPath].exports={...seed,BUNDESTAG_TERMINE_NUTZUNGSBELEGE:[approval]};
   const oldRequest=S.supabaseRequest,oldCatalog=S.listSourceArchitectureRows;
@@ -506,7 +627,9 @@ async function main(){
     const start=runner.indexOf("class CDP {"),end=runner.indexOf("\nasync function main()",start);
     const CDP=vm.runInNewContext(runner.slice(start,end)+"\nCDP",{setTimeout,clearTimeout});
     const dir=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"parlamentsbelege-browser-"));
-    const chrome=spawn("/usr/bin/chromium",["--headless","--no-sandbox","--disable-dev-shm-usage","--remote-debugging-pipe","--disable-background-networking","--disable-component-update","--disable-sync","--no-first-run","--no-proxy-server","--disable-features=Translate,MediaRouter,OptimizationHints","--user-data-dir="+dir],{env:{PATH:process.env.PATH,HOME:dir},stdio:["ignore","ignore","pipe","pipe","pipe"]});
+    const mac=process.platform==="darwin";
+    const chrome=spawn(mac ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/chromium",
+      ["--headless",...(mac ? [] : ["--no-sandbox"]),"--disable-dev-shm-usage","--remote-debugging-pipe","--disable-background-networking","--disable-component-update","--disable-sync","--no-first-run","--no-proxy-server","--disable-features=Translate,MediaRouter,OptimizationHints","--user-data-dir="+dir],{env:{PATH:process.env.PATH,HOME:dir},stdio:["ignore","ignore","pipe","pipe","pipe"]});
     chrome.stderr.resume();const cdp=new CDP(chrome);
     try{
       const target=await cdp.send("Target.createTarget",{url:"about:blank"}),{sessionId}=await cdp.send("Target.attachToTarget",{targetId:target.targetId,flatten:true});
@@ -515,9 +638,11 @@ async function main(){
       const {frameTree}=await cdp.send("Page.getFrameTree",{},sessionId),css=fs.readFileSync(path.join(root,"styles.css"),"utf8");
       for(const width of [390,1280]){
         await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:844,deviceScaleFactor:1,mobile:width<500},sessionId);
-        await cdp.send("Page.setDocumentContent",{frameId:frameTree.frame.id,html:`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style><main style="padding:16px;max-width:800px">${browserHtml}</main>`},sessionId);
+        await cdp.send("Page.setDocumentContent",{frameId:frameTree.frame.id,html:`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${css}</style><main style="padding:16px;max-width:800px">${browserHtml}${landesBrowserHtml}</main>`},sessionId);
         const state=await cdp.evaluate(sessionId,"(()=>{document.querySelectorAll('details').forEach(x=>x.open=true);return{count:document.querySelectorAll('[data-parlamentsbeleg]').length,nested:document.querySelectorAll('a a').length,text:document.body.innerText,width:document.documentElement.scrollWidth,view:innerWidth}})()");
-        A.equal(state.count,1);A.equal(state.nested,0);A(state.text.includes("abgelaufen"));A(state.width<=state.view);
+        A.equal(state.count,7);A.equal(state.nested,0);A(state.text.includes("abgelaufen"));A(state.width<=state.view);
+        A(state.text.includes("Amtliche Landesbelege · Berlin"));
+        A(state.text.includes("Amtliche Landesbelege · Brandenburg"));
       }
       console.log("PASS echter Chromium390/1280: sichtbarer parlamentarischer Kontext, historische Frist, getrennte Links, kein Ueberlauf; Renderer offline.");
     }finally{await cdp.send("Browser.close").catch(()=>{});chrome.kill("SIGTERM");fs.rmSync(dir,{recursive:true,force:true});}
