@@ -12125,7 +12125,22 @@ function withSourceNotice(markup, source, articleHref) {
 
 function renderDipBeratungsstand(source, articleHref) {
   return renderDipBeratungsstandKern(source,articleHref)
+    + renderDipFraktionsaktivitaet(source?.dipFraktionsaktivitaet, articleHref)
     + (source?.parlamentsDokumentUrl === articleHref ? renderParlamentsOriginale(source.parlamentsBelege) : "");
+}
+
+function renderDipFraktionsaktivitaet(beleg, articleHref) {
+  if (beleg?.originalUrl !== articleHref || typeof articleHref !== "string"
+      || !/^https:\/\/dserver\.bundestag\.de\/btd\/21\/\d{3}\/21\d{5,7}\.pdf$/.test(articleHref)
+      || !/^21\/[1-9]\d{0,6}$/.test(beleg?.dokumentnummer || "") || beleg.dokumentbezeichnung !== "BT-Drs."
+      || beleg.dipUrl !== "https://dip.bundestag.de/"
+      || !Array.isArray(beleg.fraktionen) || !beleg.fraktionen.length || beleg.fraktionen.length > 10
+      || !beleg.fraktionen.every(f => typeof f?.name === "string" && f.name.length > 0 && f.name.length <= 120)) return "";
+  const fraktionen = beleg.fraktionen.map(f => f.name).join(", ");
+  return `<p class="source-notice" data-dip-fraktionsaktivitaet>Einbringende Fraktionen: ${escapeHtml(fraktionen)}. `
+    + `<a href="${escapeAttribute(articleHref)}" target="_blank" rel="noopener noreferrer">BT-Drs. ${escapeHtml(beleg.dokumentnummer)}</a>. `
+    + `Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="https://dip.bundestag.de/" target="_blank" rel="noopener noreferrer">Originaldaten kostenlos bei DIP</a>. `
+    + `Strukturierte Metadaten für die Anzeige ausgewählt und Fraktionen zugeordnet.</p>`;
 }
 function renderParlamentsKontext(kontext) {
   if (kontext?.version !== 1 || kontext.coverage !== "partial" || !Array.isArray(kontext.belege) || kontext.belege.length > 5) return "";
@@ -12189,7 +12204,13 @@ function renderLandesParlamentsKontext(kontext) {
         const ziel = original(d?.url);
         return ziel && /^8\/\d{1,8}$/.test(d.nummer || "") ? [referenz(ziel, "Drs. " + d.nummer)] : [];
       });
-      return drs.length ? ["Gesetz beschlossen am " + escapeHtml(tag) + " · " + drs.join(", ")] : [];
+      if (!drs.length) return [];
+      const { verkuendungsdatum, gvbl } = beschluss.verkuendung || {};
+      const tagVerkuendung = tagAnzeige(verkuendungsdatum);
+      const verkuendung = tagVerkuendung && ["I", "II"].includes(gvbl?.teil)
+        && /^\d{4}$/.test(gvbl.jahr || "") && /^[1-9]\d{0,3}$/.test(gvbl.nummer || "")
+        ? [escapeHtml(`Verkündet am ${tagVerkuendung} · GVBl. ${gvbl.teil}/${gvbl.jahr}/Nr. ${gvbl.nummer}`)] : [];
+      return ["Gesetz beschlossen am " + escapeHtml(tag) + " · " + drs.join(", "), ...verkuendung];
     });
     const details = [...termine, ...fristen, ...beschluesse];
     const zeilen = details.length ? `<ul>${details.map(zeile => `<li>${zeile}</li>`).join("")}</ul>` : "";

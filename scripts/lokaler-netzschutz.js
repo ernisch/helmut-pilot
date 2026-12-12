@@ -73,6 +73,7 @@ function istLokalerHost(host) {
 const REINE_ZUGANGSDATEN = [
   "HELMUT_SMTP_PASSWORD",
   "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_ANON_KEY",
+  "SUPABASE_SECRET_KEY", "SUPABASE_PUBLISHABLE_KEY", "HELMUT_OP03_COOKIE_KEY",
   "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "SERPAPI_KEY",
   // BELEGTE LUECKE (Skalierungssprint Z3, 2026-08-26). Der TATSAECHLICHE Produktionsanbieter
   // fuer KI ist Azure (`lib/helmut/ai.js: isAzure()` -> `AZURE_OPENAI_KEY` +
@@ -92,7 +93,8 @@ const REINE_ZUGANGSDATEN = [
 // Umgebung des Kindprozesses. Adressvariablen gehoeren dazu, weil eine geerbte fremde
 // Datenbankadresse denselben Schaden anrichtet wie ein geerbter Schluessel.
 const PRODUCTION_KENNUNGEN = [
-  ...REINE_ZUGANGSDATEN, "SUPABASE_DB_URL", "POSTGRES_URL", "DATABASE_URL", "PGURL"
+  ...REINE_ZUGANGSDATEN, "SUPABASE_DB_URL", "POSTGRES_URL", "DATABASE_URL", "PGURL",
+  "HELMUT_OP03_HOSTED"
 ];
 
 // Datenbankvariablen, deren Adresse lokal sein MUSS, wenn sie gesetzt ist.
@@ -129,6 +131,9 @@ function pruefe(env = process.env) {
   if (gefunden.length) {
     gruende.push(`Production-/Anbieterkennungen in der Umgebung: ${gefunden.join(", ")} `
       + `(Werte werden bewusst nicht ausgegeben)`);
+  }
+  if (env.HELMUT_OP03_HOSTED === "1") {
+    gruende.push("HELMUT_OP03_HOSTED ist für den geschützten lokalen Lauf nicht zulässig");
   }
 
   // (1)+(4) Datenbankadressen muessen lokal UND brauchbar sein.
