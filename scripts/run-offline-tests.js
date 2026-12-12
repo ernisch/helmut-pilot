@@ -142,6 +142,7 @@ const DENYLIST = new Set([
   "op03-rls-datenbank-test.js", // vom nativen GoTrue-Einstieg importierter Helfer ohne eigenen Testlauf
   "auth-quellen-kern-datenbank-test.js", // aktueller kleiner PostgreSQL-/PostgREST-Pflichtschritt
   "anbietersteuerung-datenbank-test.js", // eigener Pflichtschritt, fehlendes PostgreSQL gilt nicht als PASS
+  "mandatsjobs-loeschvollzug-datenbank-test.js", // eigener Pflichtschritt gegen isolierte PostgreSQL
   "jobqueue-wiedervorlage-belegt-datenbank-test.js", // eigener Pflichtschritt: beleggebundene Wiedervorlage, isolierte PostgreSQL
   "smoke-test.js", // zielt per Default auf die Production-URL
   "understanding-live-smoke.js", // echter HTTP-/LLM-Pfad

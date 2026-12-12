@@ -3322,7 +3322,7 @@ function bindAdmActions() {
         if (res.ok && res.json && res.json.ok) {
           showToast("Mandatsdaten gelöscht — Audit-Eintrag geschrieben.");
         } else if (res.ok && res.json && res.json.ok === false) {
-          showToast("Löschung TEILWEISE fehlgeschlagen — bitte Audit-Log prüfen.");
+          showToast(privacyDeleteStatus(res.json) || "Löschung TEILWEISE fehlgeschlagen — bitte Audit-Log prüfen.");
         } else {
           if (err) err.textContent = (res.json && res.json.error) || `Löschung fehlgeschlagen (HTTP ${res.status}).`;
           btn.disabled = false;
@@ -11025,7 +11025,8 @@ function bindActions() {
         // als Erfolg angezeigt werden — sonst glaubt der Nutzer an eine
         // vollständige Löschung, während Daten zurückbleiben (Art. 17).
         if (result && result.ok === false) {
-          showToast("Löschung nur TEILWEISE erfolgreich — es sind noch Daten vorhanden. Bitte den Administrator informieren.");
+          showToast(privacyDeleteStatus(result) ||
+            "Löschung nur TEILWEISE erfolgreich — es sind noch Daten vorhanden. Bitte den Administrator informieren.");
           button.disabled = false;
           button.textContent = "Löschung wiederholen";
           return;
@@ -11300,6 +11301,21 @@ async function exportPrivacyData() {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+function privacyDeleteStatus(result) {
+  switch (result?.loeschstatus) {
+    case "wartet-auf-mandatsarbeit":
+      return "Die Sperre ist aktiv. Sobald die laufenden Aufträge beendet sind, kann die Löschung fortgesetzt werden.";
+    case "quellenbesitz-unklar":
+    case "quellenherkunft-der-ablagen-offen":
+    case "geteilte-analysen-der-quellen-offen":
+      return "Die Löschung wartet auf die Klärung gemeinsam genutzter Quellen. Bitte den Administrator informieren.";
+    case "mandatsloeschung-nicht-freigegeben":
+      return "Die Mandatslöschung ist für diese Umgebung noch gesperrt.";
+    default:
+      return null;
+  }
 }
 
 async function deletePrivacyData() {
