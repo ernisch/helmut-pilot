@@ -473,6 +473,17 @@ async function main() {
       JSON.stringify(webhookSpion.map((x) => ({ ok: x.ok, s: x.severity }))));
     check("Meldung sagt ausdruecklich „Status nicht bestimmbar“",
       String(a.json.text || "").includes("Briefingstufen: Status nicht bestimmbar"), a.json.text);
+    check("Regulärer Fehlerbericht speichert den Systemfehler",
+      aufrufe.recordSystemError === 1);
+
+    const netzVorDryRun = netzVersuche;
+    const dryRun = await lauf({ tenantIds: [], tenantReason: "mandanten-liste-nicht-ladbar" },
+      "/api/cron/health-report?dryRun=1");
+    check("Dry-Run meldet die Ladestörung ohne Aufruf der Fehlerablage oder Alarmkanäle",
+      dryRun.json?.dryRun === true && dryRun.json.ok === false
+        && dryRun.json.reason === "mandanten-liste-nicht-ladbar"
+        && !aufrufe.recordSystemError && webhookSpion.length === 0 && netzVersuche === netzVorDryRun,
+      `Systemfehler-Schreibaufrufe=${aufrufe.recordSystemError || 0}`);
 
     const b = await lauf({ briefingFehler: "briefings-timeout" });
     const stB = b.json.briefingStufen;
