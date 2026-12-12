@@ -1,4 +1,5 @@
 -- Gemeinsame, öffentliche WP20-Fakten. Sitzungsrechte gelten auch für diese Projektion.
+begin;
 create or replace function helmut_authz.berlin_pardok_serienstaende(p_mandate_id text)
 returns jsonb language sql stable security definer set search_path = ''
 as $$
@@ -86,3 +87,5 @@ revoke all on function helmut_authz.berlin_pardok_serienstaende(text), public.op
   from public, anon, authenticated, service_role;
 grant execute on function helmut_authz.berlin_pardok_serienstaende(text), public.op03_berlin_pardok_serienstaende(text)
   to authenticated;
+
+commit;

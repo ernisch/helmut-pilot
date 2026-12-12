@@ -1,4 +1,5 @@
 -- Öffentliche kommunale Fakten für ein aktives, eigenes Brandenburger Mandat.
+begin;
 create or replace function helmut_authz.havel_amtsblattstaende(p_mandate_id text)
 returns jsonb language sql stable security definer set search_path = ''
 as $$
@@ -77,3 +78,5 @@ revoke all on function helmut_authz.havel_amtsblattstaende(text), public.op03_ha
   from public, anon, authenticated, service_role;
 grant execute on function helmut_authz.havel_amtsblattstaende(text), public.op03_havel_amtsblattstaende(text)
   to authenticated;
+
+commit;

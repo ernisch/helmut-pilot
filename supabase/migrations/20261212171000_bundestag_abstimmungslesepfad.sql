@@ -1,4 +1,5 @@
 -- Gemeinsame amtliche Abstimmungssummen für ein eigenes Bundestagsmandat.
+begin;
 create or replace function helmut_authz.bundestag_abstimmungsstaende(p_mandate_id text)
 returns jsonb language sql stable security definer set search_path = ''
 as $$
@@ -104,3 +105,5 @@ revoke all on function helmut_authz.bundestag_abstimmungsstaende(text), public.o
   from public, anon, authenticated, service_role;
 grant execute on function helmut_authz.bundestag_abstimmungsstaende(text), public.op03_bundestag_abstimmungsstaende(text)
   to authenticated;
+
+commit;
