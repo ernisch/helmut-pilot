@@ -30,6 +30,7 @@ function dokument(nr, titel, text) {
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
+const crawl = (quelle, deps) => C.crawlSource(quelle, { uebernehmePardokMetadaten: async () => {}, ...deps });
 
 function mitSchluessel(fn) {
   return async () => {
@@ -38,10 +39,12 @@ function mitSchluessel(fn) {
   };
 }
 
-test("zwei Dokumente werden zu zwei Rohzeilen, Schluessel wird als Header gesendet",
+test("zwei Dokumente liefern nur WP20-Metadaten an den lokalen Faktenleser",
   mitSchluessel(async () => {
     const gesehen = [];
-    const rows = await C.crawlSource(QUELLE, {
+    let daten;
+    const rows = await crawl(QUELLE, {
+      uebernehmePardokMetadaten: async paket => { daten = paket; },
       fetchUrl: async (url, depth, opts) => {
         gesehen.push({ url, opts });
         return { status: 200, finalUrl: url, body: JSON.stringify({
@@ -51,15 +54,19 @@ test("zwei Dokumente werden zu zwei Rohzeilen, Schluessel wird als Header gesend
         }) };
       }
     });
-    assert.strictEqual(rows.length, 2);
-    assert.strictEqual(rows[0].title, "Integrationspolitik");
-    assert.strictEqual(rows[0].linkType, "direct");
-    assert.ok(rows[0].url.startsWith(PDF));
-    assert.strictEqual(rows[0].publishedAt, "2026-11-24T00:00:00.000Z");
+    assert.deepStrictEqual(rows, []);
+    assert.strictEqual(daten.dokumente.length, 2);
+    assert.strictEqual(daten.vollstaendig, true);
+    assert.ok(daten.dokumente[0].originalUrl.startsWith(PDF));
+    assert.strictEqual(daten.dokumente[0].datum, "2026-11-24");
+    assert.ok(!JSON.stringify(daten).match(/Integrationspolitik|Der Senat berichtet|Expo 2035|Antrag der Fraktion/));
     assert.strictEqual(gesehen.length, 1);
     assert.strictEqual(gesehen[0].opts.allowedHost, "pardok.parlament-berlin.de");
     assert.strictEqual(gesehen[0].opts.extraHeaders["X-API-Key"], "test-schluessel");
     assert.ok(gesehen[0].url.startsWith(FETCH_QUELLE + "?limit=50"));
+    const url = new URL(gesehen[0].url);
+    assert.deepStrictEqual(url.searchParams.getAll("f.wahlperiode"), ["20"]);
+    assert.deepStrictEqual(url.searchParams.getAll("f.volltext_anzeigen"), ["false"]);
   }));
 
 test("ohne Schluessel kein Abruf", async () => {
@@ -88,17 +95,22 @@ test("fremde Adresse bricht vor jedem Abruf ab", mitSchluessel(async () => {
 }));
 
 test("fehlerhafte Seite bricht den ganzen Lauf ab (kein Teilergebnis)", mitSchluessel(async () => {
+  let uebernommen = false;
   await assert.rejects(
-    () => C.crawlSource(QUELLE, {
+    () => crawl(QUELLE, {
+      uebernehmePardokMetadaten: async () => { uebernommen = true; },
       fetchUrl: async (url) => ({ status: 200, finalUrl: url, body: JSON.stringify({ numFound: 1, documents: [] }) })
     }),
     /huelle-unerwartet/);
+  assert.strictEqual(uebernommen, false);
 }));
 
 test("Cursor wird gefolgt, doppelte Kennungen werden nicht doppelt uebernommen",
   mitSchluessel(async () => {
     let ruf = 0;
-    const rows = await C.crawlSource(QUELLE, {
+    let daten;
+    const rows = await crawl(QUELLE, {
+      uebernehmePardokMetadaten: async paket => { daten = paket; },
       fetchUrl: async (url) => {
         ruf += 1;
         const ersterLauf = ruf === 1;
@@ -110,12 +122,13 @@ test("Cursor wird gefolgt, doppelte Kennungen werden nicht doppelt uebernommen",
       }
     });
     assert.strictEqual(ruf, 2);
-    assert.strictEqual(rows.length, 2);
+    assert.deepStrictEqual(rows, []);
+    assert.strictEqual(daten.dokumente.length, 2);
   }));
 
 test("ueberlieferter Wasserstand geht als Zeitfilter in die Adresse", mitSchluessel(async () => {
   let adresse = "";
-  await C.crawlSource(QUELLE, {
+  await crawl(QUELLE, {
     pardokSeit: "2026-12-01",
     fetchUrl: async (url) => {
       adresse = url;
@@ -128,7 +141,7 @@ test("ueberlieferter Wasserstand geht als Zeitfilter in die Adresse", mitSchlues
 
 test("ohne Wasserstand gilt ein kurzes Rueckblickfenster (7 Tage)", mitSchluessel(async () => {
   let adresse = "";
-  await C.crawlSource(QUELLE, {
+  await crawl(QUELLE, {
     now: () => Date.parse("2026-12-10T12:00:00Z"),
     fetchUrl: async (url) => {
       adresse = url;
@@ -142,12 +155,30 @@ test("ohne Wasserstand gilt ein kurzes Rueckblickfenster (7 Tage)", mitSchluesse
 test("ungueltiger Wasserstand bricht vor jedem Abruf ab", mitSchluessel(async () => {
   let gerufen = false;
   await assert.rejects(
-    () => C.crawlSource(QUELLE, {
+    () => crawl(QUELLE, {
       pardokSeit: "01.12.2026",
       fetchUrl: async () => { gerufen = true; return {}; }
     }),
     /berlin-pardok-api-seit-ungueltig/);
   assert.strictEqual(gerufen, false);
+}));
+
+test("Schlüssel ohne lokalen Faktenleser löst keinen Abruf aus", mitSchluessel(async () => {
+  let gerufen = false;
+  await assert.rejects(() => C.crawlSource(QUELLE, { fetchUrl: async () => { gerufen = true; } }), /faktenpfad-fehlt/);
+  assert.strictEqual(gerufen, false);
+}));
+
+test("abweichende Antwortadresse und fremde Wahlperiode werden nie übergeben", mitSchluessel(async () => {
+  let uebernommen = false;
+  const uebernehmePardokMetadaten = async () => { uebernommen = true; };
+  await assert.rejects(() => crawl(QUELLE, { uebernehmePardokMetadaten,
+    fetchUrl: async url => ({ status: 200, finalUrl: `${url}&f.wahlperiode=19` }) }), /antwortadresse-ungueltig/);
+  const wp19 = { ...dokument("460810", "WP19", ""), wahlperiode: [{ main: "19" }] };
+  await assert.rejects(() => crawl(QUELLE, { uebernehmePardokMetadaten,
+    fetchUrl: async url => ({ status: 200, finalUrl: url,
+      body: JSON.stringify({ numFound: 1, cursor: "", documents: [wp19] }) }) }), /wahlperiode-fremd/);
+  assert.strictEqual(uebernommen, false);
 }));
 
 (async () => {

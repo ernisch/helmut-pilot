@@ -121,6 +121,52 @@ test("mehr als 100 Dokumente werden abgelehnt (kein unbegrenzter Abzug)", () => 
   assert.throws(() => A.pruefePardokAntwort(eingabe(huelle(viele))), /zu-viele-dokumente/);
 });
 
+test("WP20-Projektion enthält nur bestätigte Dokumentfakten und den vollständigen Quellenvermerk", () => {
+  const roh = drucksache({ titel: undefined });
+  Object.defineProperty(roh, "volltext", { get() { assert.fail("Volltext wird im Metadatenpfad nicht gelesen"); } });
+  const [d] = A.leseMetadatenWp20(eingabe(huelle([roh]))).dokumente;
+  const datensatz = `${URL_DS}/D-460810`;
+  assert.deepStrictEqual(d, {
+    id: "D-460810", endpunkt: "drucksache", wahlperiode: "20", datum: "2026-11-24", dokumentart: "D",
+    dokumentnummer: "0033", vorgangsnummer: "V-460809", beratungsstand: null, originalUrl: PDF, datensatzUrl: datensatz,
+    quellenvermerk: `${A.BEREITSTELLER}, dl-de/by-2-0, ${A.LIZENZ_URL}, ${datensatz}. Daten geändert (Metadaten ausgewählt).`
+  });
+});
+
+test("nur echte WP20-Dateien sind Originale, keine PDF-Platzhalter und keine historische Ausgabe", () => {
+  for (const main of ["https://pardok.parlament-berlin.de/starweb/adis/citat", PDF.replace("/20/", "/19/")]) {
+    const [d] = A.leseMetadatenWp20(eingabe(huelle([drucksache({ pdf_url: [{ main }] })]))).dokumente;
+    assert.strictEqual(d.originalUrl, null);
+  }
+  assert.throws(() => A.leseMetadatenWp20(eingabe(huelle([drucksache({ wahlperiode: [{ main: "19" }] })]))), /wahlperiode-fremd/);
+  assert.throws(() => A.leseMetadatenWp20(eingabe(huelle([drucksache({ dokumentart: [{ main: "A" }] })]))), /endpunkt-dokumentart-unerwartet/);
+});
+
+test("Vorgangsmetadaten bleiben von ungeprüften Anlagen und Fristbeschreibungen getrennt", () => {
+  const url = URL_DS.replace("drucksache", "vorgang");
+  const [d] = A.leseMetadatenWp20(eingabe(huelle([{
+    id: [{ main: "V-460809" }], wahlperiode: [{ main: "20" }], datum: "2026.11.24",
+    unterlagen: [{ freitext: "Fristverlängerung bis 01.02.2027", anhang: PDF }]
+  }]), { url })).dokumente;
+  assert.strictEqual(d.vorgangsnummer, "V-460809");
+  assert.strictEqual(d.datensatzUrl, `${url}/V-460809`);
+  assert.strictEqual(d.originalUrl, null);
+  assert.strictEqual(d.beratungsstand, null);
+  assert(!JSON.stringify(d).includes("Fristverlängerung"));
+  const abfrage = new URL(A.urlFuerMetadaten(url + "?f.wahlperiode=19", { seit: "2026-12-01", limit: 50 }));
+  assert.deepStrictEqual(abfrage.searchParams.getAll("f.wahlperiode"), ["20"]);
+  assert(!abfrage.searchParams.has("f.volltext_anzeigen"));
+});
+
+test("nur ein ausdrücklich bestätigter Beratungstyp wird aus dem Protokoll übernommen", () => {
+  const url = URL_DS.replace("drucksache", "plenarprotokoll");
+  const [d] = A.leseMetadatenWp20(eingabe(huelle([drucksache({
+    dokumentart: [{ main: "P" }], drucksachentyp: [{ main: "Behandlung im Plenum" }]
+  })]), { url })).dokumente;
+  assert.strictEqual(d.beratungsstand, "Behandlung im Plenum");
+  assert.strictEqual(d.vorgangsnummer, "V-460809");
+});
+
 let fehler = 0;
 for (const t of tests) {
   try { t.fn(); console.log("ok   " + t.name); }

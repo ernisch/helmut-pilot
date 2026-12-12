@@ -247,11 +247,34 @@ async function main() {
     const plan = await adminAction("plan", { confirmedEmail: first.email });
     await adminAction("prepare", { confirmedEmail: first.email, expectedVersion: plan.version });
     const link = await adminAction("issue");
-    const activate = await fetch(appBase + "/api/auth/op03-password", {
+    const invitation = new URL(link.inviteUrl);
+    assert.equal(invitation.origin, appBase);
+    assert.equal(invitation.search, "");
+    const enrollmentToken = new URLSearchParams(invitation.hash.slice(1)).get("token");
+    assert.match(enrollmentToken, /^op03-start\./);
+    const checkEnrollment = () => fetch(appBase + "/api/auth/password-token", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accountId: first.id, tokenHash: link.tokenHash, password: newPassword })
+      body: JSON.stringify({ token: enrollmentToken })
+    });
+    assert.deepEqual(await (await checkEnrollment()).json(), { valid: true, purpose: "invite" });
+    const activate = await fetch(appBase + "/api/auth/set-password", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: enrollmentToken, password: newPassword })
     });
     assert.equal(activate.status, 200);
+    assert.equal((await activate.json()).authenticated, true);
+    assert.deepEqual(await (await checkEnrollment()).json(), { valid: false, purpose: null });
+    const unready = await accounts.createUser({ email: "op03-vorbereitung@example.invalid", name: "Vorbereitung",
+      politicianId: "op03-vorbereitung", role: "abgeordneter", active: false }, { op03Enrollment: true });
+    await accounts.updateUser(unready.id, { active: true });
+    await assert.rejects(() => accounts.createSession(unready.id), error => error.statusCode === 401);
+    await assert.rejects(() => accounts.createPasswordToken(unready.id), error => error.statusCode === 409);
+    const unreadyInvite = await fetch(appBase + "/api/admin/users/" + unready.id + "/invite", {
+      method: "POST", headers: { Cookie: adminCookie, "Content-Type": "application/json", "X-CSRF-Token": adminCsrf }, body: "{}"
+    });
+    assert.equal(unreadyInvite.status, 409);
+    assert.equal((await accounts.getUserByIdRaw(unready.id)).op03Transition, undefined);
+    console.log("PASS OP 03: versiegelter Ersteinrichtungslink über den Produktpfad, erneuter Zugriff gesperrt und ungeprüfte Neukundenaufnahme geschlossen.");
     assert.equal(await accounts.resolveSession(oldA.token), null);
     assert.equal((await accounts.resolveSession(oldB.token))?.user.id, second.id);
     const originalCookie = await appLogin();
@@ -363,6 +386,7 @@ async function main() {
     await require("./fixtures/op03-buero-datenbank").pruefeOp03Buero({
       psql, appBase, headers, accessToken: officeSession.accessToken, restBase, publishableKey
     });
+    await pruefeDipOriginale({ psql, cookie: originalCookie });
     await require("./fixtures/op03-landesdatenbank").pruefeOp03Landesfakten({ psql, cookie: originalCookie });
     console.log("PASS OP 03: eigene Aufgaben revisionsgebunden ändern und ungebundene Büroaltstände nur im Mandatsarchiv ausgeben.");
     const deleteReply = await fetch(appBase + "/api/privacy/delete", {
@@ -452,6 +476,55 @@ async function main() {
     await Promise.all([stopChild(restProcess), stopChild(authProcess)]);
     psql("drop database " + db, "postgres");
   }
+}
+
+async function pruefeDipOriginale({ psql, cookie }) {
+  const { normalizeDrucksache } = require("../lib/helmut/dip");
+  const { dipDocToRawItem } = require("../lib/helmut/scheduler");
+  const { toRawDocumentRow } = require("../lib/helmut/dedup");
+  const storage = require("../lib/helmut/storage");
+  const auth = require("../lib/helmut/auth");
+  const runtime = require("../lib/helmut/op03-runtime");
+  const { ergaenzeAusgabe } = require("../lib/helmut/parlamentsbelege-produkt");
+  const makeDocument = (id, number) => ({ ...toRawDocumentRow(dipDocToRawItem(normalizeDrucksache({
+    id, titel: "Synthetische DIP-Drucksache", datum: "2026-11-10", drucksachetyp: "Antrag", dokumentart: "Drucksache",
+    wahlperiode: 21, fundstelle: { pdf_url: `https://dserver.bundestag.de/btd/21/081/21${number}.pdf` },
+    urheber: [{ titel: "Fraktion der SPD", einbringer: true, rolle: "U" }, { titel: "Fraktion der CDU/CSU", einbringer: true, rolle: "U" }]
+  }))), published_at: "2026-11-10T00:00:00.000Z", finding_count: 1 });
+  const [own, foreign] = [makeDocument("99008119", "08119"), makeDocument("99008120", "08120")];
+  const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
+  psql(`update public.mandate_profiles set politische_ebene='bundestag' where user_id='op03-bestand-a';
+    insert into public.raw_documents select * from jsonb_populate_recordset(null::public.raw_documents,
+      ${literal(JSON.stringify([own, foreign]))}::jsonb);
+    insert into public.decisions (id, user_id, knowledge_object_id, vorgang_id) values
+      ('dip-eigen','op03-bestand-a','ko-dip-eigen','dip-eigen'), ('dip-fremd','op03-bestand-b','ko-dip-fremd','dip-fremd');
+    insert into public.ko_document_links values ('ko-dip-eigen',${literal(own.id)}), ('ko-dip-fremd',${literal(foreign.id)});`);
+  const checked = await auth.getAuthContext({ headers: { cookie } });
+  await runtime.withRequest(async () => {
+    runtime.bindRequest(checked.op03);
+    const mandate = "op03-bestand-a";
+    const rows = await storage.getDipOriginalverweise(mandate, ["dip-eigen", "dip-fremd"]);
+    if (!rows["dip-eigen"]) {
+      const diagnose = psql(`select jsonb_build_object('gate', (select aktiv and politische_ebene='bundestag' and geloescht_at is null
+        from public.mandate_profiles where user_id='op03-bestand-a'), 'type', source_type,
+        'urlExact', url=canonical_url, 'dateBound', raw->'helmutDipQuellfelder'->'bindung'->>'publikation'
+          = to_char(published_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+        from public.raw_documents where id=${literal(own.id)};`);
+      console.error("DIP-Projektionsfixture", diagnose);
+    }
+    assert.deepEqual(Object.keys(rows), ["dip-eigen"]);
+    assert.equal(rows["dip-eigen"].length, 1);
+    assert.deepEqual(Object.keys(rows["dip-eigen"][0]).sort(),
+      ["canonical_url", "dip_fraktionen", "dip_hash", "dip_tag", "id", "source_id", "url"]);
+    const source = d => ({ name: "DIP", documentId: d.id, url: d.url });
+    const stand = await ergaenzeAusgabe({ lageBriefing: { vorgaenge: [
+      { vorgangId: "dip-eigen", sources: [source(own)] }, { vorgangId: "dip-fremd", sources: [source(foreign)] }
+    ] } }, { id: mandate, parliamentType: "Bundestag" });
+    const [eigener, fremder] = stand.lageBriefing.vorgaenge;
+    assert.deepEqual(eigener.sources[0].dipFraktionsaktivitaet?.fraktionen.map(f => f.name), ["CDU/CSU", "SPD"]);
+    assert.equal(fremder.sources[0].dipFraktionsaktivitaet, undefined);
+  });
+  console.log("PASS OP 03: amtliche DIP-Fraktionsurheberschaft mit zwei Einbringern im eigenen Vorgang, Fremdbeleg gesperrt.");
 }
 
 main().catch(error => {

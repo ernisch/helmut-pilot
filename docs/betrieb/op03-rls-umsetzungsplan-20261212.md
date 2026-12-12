@@ -198,22 +198,26 @@ Produktionsumschaltung.
 
 ### Freigabevorbereitung für Supabase und den Pilotbetrieb
 
-Der Stand `87ef87ed` unterstützt den isolierten GoTrue-Betrieb auf Loopback.
-Der Schutz sperrt Production und Vercel. Die lokalen Auth- und
-Rücksetzpfade sind an Loopback gebunden und der lokale Zustelltest nutzt
-Mailpit. Für Production fehlen ein separater Hosted-Adapter und eine
-Abnahme mit den tatsächlich vorgesehenen Dienstrollen. Die bisherigen
-GoTrue-, Bestandswechsel- und Restore-Belege bleiben für den lokalen
-Umfang gültig. [Lokale Abnahme in PR #1649](https://github.com/ernisch/helmut-pilot/pull/1649)
+Der isolierte GoTrue-Betrieb bleibt an Loopback und Mailpit gebunden. Der
+separate Hosted-Adapter ist standardmäßig ausgeschaltet. Die technische
+Vorbereitung umfasst den Projekt- und Schlüsselvertrag, die versiegelte
+Ersteinrichtung und die bestehenden Zugangs- und Rücksetzseiten. Die tatsächlichen
+Dienstrollen, Zustellung und Wiederherstellung benötigen ihre eigene Abnahme.
+[Lokale Abnahme in PR #1649](https://github.com/ernisch/helmut-pilot/pull/1649)
 
-1. **Hosted-Kandidat vorbereiten.** Supabase Auth und PostgREST an genau
-   dasselbe freigegebene Projekt und feste HTTPS-Endpunkte binden. Das
-   Kunden-JWT bleibt der Nutzerbeleg für PostgREST. Publishable- und
-   Dienstschlüssel erhalten ihren jeweiligen API-Key-Zweck. Der
+1. **Hosted-Kandidat konfigurieren und getrennt prüfen.** Supabase Auth und
+   PostgREST verwenden denselben kanonischen HTTPS-Projektursprung. Der
+   Anwendungstransport bindet Mandatsanfragen an das Benutzer-JWT und den
+   Publishable-Key. Der Hosted-Dienstschlüssel wird im `apikey`-Header verwendet.
+   Den Zielursprung, `HELMUT_OP03_HOSTED`, beide Schlüssel, den unabhängigen
+   Cookie-Schlüssel und `HELMUT_PUBLIC_URL` anhand des Inventars für die konkrete
+   freigegebene Umgebung prüfen. Der
    Dienstzugriff bleibt auf vorhandene Betriebsdienste, ausdrücklich
    berechtigte Verwaltungsaktionen und die begrenzten Abrechnungsoperationen
    beschränkt. Ein fester vertrauenswürdiger HTTPS-Ursprung bindet
-   Rücksetzlinks und Cookies. Die lokale Sperre bleibt bestehen.
+   Rücksetzlinks und Cookies. Eine Ersteinrichtung erhält ihren eigenen
+   versiegelten, befristeten Einmallink. Der lokale Schlüssel und der Hosted-Schlüssel
+   gehören in getrennte Umgebungen. Der Schutzstarter entfernt ererbte Hosted-Zugangsdaten.
    [Supabase-Schlüsselvertrag](https://supabase.com/docs/guides/getting-started/api-keys)
 2. **Wiederherstellung und wirksame Rechte vor der Migration nachweisen.**
    WT3 bestätigt gemeinsam den produktiven Export und dessen isolierten
