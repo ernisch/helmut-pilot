@@ -25,12 +25,16 @@ for(const [p,v] of [
   [null,docs],[paragraphs,null]
 ]) A.throws(()=>Q.pruefQuellen(p,v),/nicht-eindeutig/);
 console.log("PASS fremde, fehlende und mehrdeutige Referenzen stoppen vor dem Pruefmodell");
-const profile={committees:["Gesundheit"],deputyCommittees:["Finanzen"],focusTopics:["Pflege"]};
+const profile={committees:["Gesundheit"],deputyCommittees:["Finanzen"],focusTopics:["Pflege"],
+  location:"Privatmarker Ort", regionalInterests:["Privatmarker Interesse"], regionalTopics:["Privatmarker Region"],
+  reportingTopics:["Pflegeversicherung", "Privatmarker Fachthema", "privat@example.invalid"]};
 const prompt=Q.prompt(paragraphs,docs,profile);
 const fields=Object.fromEntries(prompt.split("\n").filter(x=>/^(MANDAT|QUELLEN|ABSAETZE): /.test(x))
   .map(x=>[x.slice(0,x.indexOf(":")),JSON.parse(x.slice(x.indexOf(":")+2))]));
 A.deepEqual(fields.QUELLEN,result);A.deepEqual(fields.ABSAETZE,paragraphs);
-A.deepEqual(fields.MANDAT,Q.modellProfilKontext(profile));
+A.deepEqual(fields.MANDAT,Q.externerMandatskontext(profile));
+A.deepEqual(fields.MANDAT.fachaufgaben,["Pflegeversicherung"]);
+A(!/Privatmarker|example\.invalid/.test(prompt));
 A(prompt.includes("genau ein Urteil fuer jedes Paar"));A(prompt.includes(Q.ZEITREGEL));
 A.deepEqual(Q.pruefQuellen([],[]),[]);
 console.log("PASS gesamtes Mandat, alle Absaetze und Paar-/Zeitpruefung bleiben erhalten");
@@ -39,6 +43,14 @@ console.log("PASS gesamtes Mandat, alle Absaetze und Paar-/Zeitpruefung bleiben 
 // schreibt Metadatenlabels in summary; diese duerfen kein Dokumentauszug werden.
 const L=require("../lib/helmut/lage-quellenbeleg"),DIP=require("../lib/helmut/dip-quellfelder");
 const ai=require("../lib/helmut/ai"),C=require("../lib/helmut/lage-verarbeitungsbeleg");
+const wiederaufnahme = { paragraphs: paragraphs.slice(0, 2).map(p => ({
+  ...p, auswahlbegruendung: "Interne Klausur ist im Profil hinterlegt.",
+  mandatsbezug: { feld: "schwerpunkt", wert: "Interne Klausur" }
+})) };
+A.throws(() => ai.prepareLageReviewInput(wiederaufnahme, docs, {focusTopics:["Interne Klausur", "Pflege"]}),
+  error => error.grund === "ai-text-profile-reference");
+console.log("PASS privater Profilwert aus gespeichertem Entwurf stoppt vor Modellreview");
+
 const now=new Date("2026-11-27T05:45:00Z");
 function dipDoc(urheber,ressort=null){
   const doc={id:"rd-"+"a".repeat(64),title:"Beratungsangebote in Gemeinden",summary:"",

@@ -211,8 +211,11 @@ function simulatedCallLimit(c){const data=Fixture.cases(c.datasetEpochUTC);retur
 function mockResponseFactory(c,data){let first=false;const phases=[];return(request,schema)=>{
   try{const value=Fixture.response(request,schema,c.datasetEpochUTC,data),phase=Fixture.requestPhase(schema);
     let ownerHash=null,profileContextSHA256=null;if(phase!=="understanding"){
-      const context=Fixture.requestContext(request,schema),owners=Fixture.selectedSpecs(c.count).filter(p=>p.constituency===context.wahlkreis);
-      assert.equal(owners.length,1,"diagnostic-mock-profile-binding");ownerHash=Fixture.sha(owners[0].id);profileContextSHA256=require("../lib/helmut/briefing-speicher").hash(context);
+      const {hash}=require("../lib/helmut/briefing-speicher");
+      const {externerMandatskontext}=require("../lib/helmut/lage-textqualitaet");
+      profileContextSHA256=hash(Fixture.requestContext(request,schema));
+      const owners=Fixture.selectedSpecs(c.count).filter(p=>hash(externerMandatskontext(p))===profileContextSHA256);
+      assert.equal(owners.length,1,"diagnostic-mock-profile-binding");ownerHash=Fixture.sha(owners[0].id);
       assert(!phases.some(p=>p.ownerHash===ownerHash&&p.phase===phase),"diagnostic-exact-model-phases-required");}
     assert(phases.length<simulatedCallLimit(c),"diagnostic-exact-model-phases-required");
     phases.push({phase,ownerHash,profileContextSHA256,requestSHA256:Fixture.sha(request)});
@@ -359,7 +362,9 @@ function production(c){
   function phases(profile){const entries=privateJSON(path.join(c.resultRoot,"MODEL_PHASES.SAFE.json"),262144);
     assert.equal(entries.nonce,c.nonce);const own=entries.phases.filter(p=>p.ownerHash===Fixture.sha(profile.id));
     assert.deepEqual(own.map(p=>p.phase),["entwurf","pruefung"],"diagnostic-exact-model-phases-required");
-    assert(own.every(p=>p.profileContextSHA256===require("../lib/helmut/briefing-speicher").profilHash(profile)),"diagnostic-mock-profile-binding");
+    const {hash}=require("../lib/helmut/briefing-speicher");
+    const {externerMandatskontext}=require("../lib/helmut/lage-textqualitaet");
+    assert(own.every(p=>p.profileContextSHA256===hash(externerMandatskontext(profile))),"diagnostic-mock-profile-binding");
     const used=N.usage().filter(r=>r.politicianId===profile.id||r.profileId===profile.id);
     assert.equal(used.length,2,"diagnostic-exact-model-phases-required");
     assert(used.every(r=>r.callType==="lageBriefing"&&r.success===true&&!r.keinAufruf),"diagnostic-exact-model-phases-required");

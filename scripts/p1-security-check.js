@@ -390,8 +390,9 @@ function staticChecks() {
 
   // Mandantenneutralisierung: der KI-/Entity-Pfad kennt KEINE hartkodierte Person.
   const ai = fs.readFileSync(path.join(root, "lib/helmut/ai.js"), "utf8");
-  check("KI: Anrede wird aus dem Profil abgeleitet (kein hartkodierter Personen-Fallbackname)",
-    ai.includes('firstName ? `Guten Abend, ${firstName}.` : "Guten Abend."'));
+  check("KI: Anrede wird lokal aus dem Profil abgeleitet, ohne Modell-Anrede",
+    ai.includes('greeting: firstName ? `${phase.greeting}, ${firstName}.` : `${phase.greeting}.`')
+    && ai.includes('greeting: fallback.greeting'));
   const configExports = Object.keys(require(path.join(root, "lib/helmut/config.js"))).sort();
   check("Config: exportiert NUR neutrale Helfer, KEIN Code-Seed-/Personenprofil",
     JSON.stringify(configExports) === JSON.stringify(["accountTypeOf", "inferEntities", "parliamentTypeOf", "profileCompleteness"]),

@@ -525,8 +525,7 @@ function sechsProfile() {
 
     // 2.3 Personenquellen
     const personen = ids.filter((id) => /-news$/.test(id));
-    check("2.3 jede mandatsindividuelle Personenquelle bleibt erhalten",
-      profile.every((p) => personen.includes(`${p.id}-news`)) && personen.length === profile.length,
+    check("2.3 Der Altkatalog erzeugt ohne geschützte Bindung keine Namenssuche", personen.length === 0,
       JSON.stringify(personen));
 
     // 2.4 Parteispezifisch
@@ -608,10 +607,10 @@ function sechsProfile() {
       planFehler.fehlerhafteProfile.length === 1
       && planFehler.fehlerhafteProfile[0].politicianId === "m-1"
       && planFehler.quellen.length > 0
-      && profile.slice(1).every((p) => planFehler.quellen.some((q) => q.id === `${p.id}-news`)),
+      && profile.slice(1).every((p) => planFehler.quellen.some((q) => q.id === `${p.id}-news-ausschuss-themen`)),
       JSON.stringify(planFehler.fehlerhafteProfile));
     check("2.12b das fehlerhafte Profil erscheint NICHT als versorgt",
-      !planFehler.quellen.some((q) => q.id === "m-1-news"));
+      !planFehler.quellen.some((q) => q.id === "m-1-news-ausschuss-themen"));
 
     // Zusatz: Vereinigung ist Teilmenge — es entsteht kein Weg aus dem Nichts
     const alleErlaubten = new Set(profilQuellen.flatMap((e) => e.quellen.map((q) => q.id)));
@@ -646,11 +645,32 @@ function sechsProfile() {
       profil("m-be", { politicalLevel: "Landtag", parliamentType: "Landtag", state: "Berlin", party: "SPD", committee: "Inneres" }),
       profil("m-bb", { politicalLevel: "Landtag", parliamentType: "Landtag", state: "Brandenburg", party: "SPD", committee: "Inneres" })
     ];
+    // Personenwege brauchen im Betriebsmodus ein explizit verbundenes
+    // Katalogpaket. Die fiktiven Anzeigenamen bleiben davon unabhängig.
+    relational.retrievalPaths = [...relational.retrievalPaths];
+    relational.packages = [...relational.packages];
+    relational.packagePaths = [...relational.packagePaths];
+    for (const [index, mandat] of profile.entries()) {
+      const paket = "pkg-profil-" + mandat.id, id = mandat.id + "-news", weg = "rp-" + id;
+      const name = "Beispiel Mandat " + String.fromCharCode(65 + index);
+      relational.packages.push({ id: paket, key: "profil-" + mandat.id, status: "active" });
+      relational.packagePaths.push({ package_id: paket, retrieval_path_id: weg });
+      relational.retrievalPaths.push({ id: weg, legacy_source_id: id, method: "googlenews_search",
+        activation_mode: "auto", status: "healthy", publisher_id: "aggregator-google-news",
+        url: "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + name + '"') });
+    }
     const welt = baueWelt({ profile, uhr, relationaleQuellen: relational });
     const scheduler = ladeScheduler(welt.doubles);
 
+    const quellenmodusVorwert = process.env.HELMUT_SOURCE_MODE;
     const profilQuellen = [];
-    for (const p of profile) profilQuellen.push({ politicianId: p.id, quellen: await scheduler.getSourcesForProfile(p) });
+    try {
+      process.env.HELMUT_SOURCE_MODE = "on";
+      for (const p of profile) profilQuellen.push({ politicianId: p.id, quellen: await scheduler.getSourcesForProfile(p) });
+    } finally {
+      if (quellenmodusVorwert === undefined) delete process.env.HELMUT_SOURCE_MODE;
+      else process.env.HELMUT_SOURCE_MODE = quellenmodusVorwert;
+    }
     const plan = G.planGlobaleQuellen({ profilQuellen });
     const ids = plan.quellen.map((q) => q.id);
 
@@ -661,7 +681,8 @@ function sechsProfile() {
       JSON.stringify(G.fehlendeQuellen({ profilQuellen, vereinigung: plan.quellen }).slice(0, 10)));
     check("2b.3 jede Kennung genau einmal", new Set(ids).size === ids.length);
     check("2b.4 alle acht Personenquellen erhalten",
-      profile.every((p) => ids.includes(`${p.id}-news`)));
+      profile.every((p) => ids.includes(`${p.id}-news`)),
+      JSON.stringify(profile.filter(p => !ids.includes(p.id + "-news")).map(p => p.id)));
     check("2b.5 BERLIN bleibt bei null aktiven Landeswegen — trotz Berliner Landtagsprofil",
       !plan.quellen.some((q) => /berlin/i.test(String(q.id)) && /pardok|plenum|abgeordnetenhaus/i.test(String(q.id)))
       && !ids.some((id) => /^be-/.test(String(id))),
@@ -867,8 +888,8 @@ function sechsProfile() {
     check("5.14 ein fehlerhaftes Profil laesst die uebrigen versorgt und meldet TEILWEISE",
       mitProfilFehler.datenstand.status === G.DATENSTAND_TEILWEISE
       && mitProfilFehler.datenstand.fehlerhafteProfile.join(",") === "m-3"
-      && welt3.abrufe.includes("m-1-news") && welt3.abrufe.includes("m-6-news")
-      && !welt3.abrufe.includes("m-3-news"),
+      && welt3.abrufe.includes("m-1-news-ausschuss-themen") && welt3.abrufe.includes("m-6-news-ausschuss-themen")
+      && !welt3.abrufe.includes("m-3-news-ausschuss-themen"),
       JSON.stringify({ status: mitProfilFehler.datenstand.status, profile: mitProfilFehler.datenstand.fehlerhafteProfile }));
 
     // Abrufbudget erschoepft: der Abruf MUSS stufenweise abbrechen. `crawlAllSources` selbst
@@ -879,16 +900,24 @@ function sechsProfile() {
     const welt4 = baueWelt({ profile: sechsProfile(), uhr: uhr4 });
     const scheduler4 = ladeScheduler(welt4.doubles);
     GN.resetSharedFetchLedger();
-    const knapp = await scheduler4.runGlobaleErfassung({
-      // 20 Wege je Stufe x 1 500 ms = 30 000 ms — nach der ersten Stufe ist Schluss.
-      tenantIds: SECHS, budgetMs: 30000, startedMs: uhr4.now(), runId: "g-knapp", deps: { now: uhr4.now }
-    });
+    const stufenVorwert = process.env.HELMUT_GLOBALPHASE_ABRUF_STUFE;
+    const knappesBudget = 3 * KOSTEN.abrufMs;
+    let knapp;
+    try {
+      process.env.HELMUT_GLOBALPHASE_ABRUF_STUFE = "3";
+      knapp = await scheduler4.runGlobaleErfassung({
+        tenantIds: SECHS, budgetMs: knappesBudget, startedMs: uhr4.now(), runId: "g-knapp", deps: { now: uhr4.now }
+      });
+    } finally {
+      if (stufenVorwert === undefined) delete process.env.HELMUT_GLOBALPHASE_ABRUF_STUFE;
+      else process.env.HELMUT_GLOBALPHASE_ABRUF_STUFE = stufenVorwert;
+    }
     check("5.15 Abrufbudget erschoepft: der Abruf bricht ab, statt das Fenster zu ueberziehen",
       // Abgebrochen (nicht alle geplanten Wege geholt) und die Ueberziehung ist auf HOECHSTENS
-      // eine Stufe begrenzt (20 Wege x 1 500 ms) — mehr kann die Pruefung zwischen den Stufen
+      // eine Stufe begrenzt (3 Wege x 1 500 ms) — mehr kann die Pruefung zwischen den Stufen
       // strukturell nicht verhindern, und genau das ist die zugesagte Schranke.
       welt4.abrufe.length > 0 && welt4.abrufe.length < 49
-      && (uhr4.now() - BASIS_MS) < 30000 + 20 * KOSTEN.abrufMs,
+      && (uhr4.now() - BASIS_MS) < knappesBudget + 3 * KOSTEN.abrufMs,
       JSON.stringify({ abrufe: welt4.abrufe.length, verbrauchtMs: uhr4.now() - BASIS_MS }));
     check("5.16 der Datenstand meldet den Abbruch — TEILWEISE mit benanntem Grund, kein falsches Gruen",
       knapp.datenstand.status === G.DATENSTAND_TEILWEISE
