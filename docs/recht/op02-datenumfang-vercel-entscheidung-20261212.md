@@ -155,17 +155,19 @@ Inbetriebnahmeentscheidung möglich.
   werden diesen Aufrufen nicht als Profilkontext mitgegeben. Beim Büro
   erhalten Format, gewählte Stiloption, Zuständigkeit und geprüfte
   Originalbelege ihre Funktion. Die Lage behält ihren lokalen Auswahl-,
-  Beleg- und Cachekontext.
+  Beleg- und Cachekontext. Dieselben fachlichen Auswahllisten begrenzen
+  Modellprompt und Antwortschema. Ausschlussformulierungen werden erst
+  nach der Entwurfserstellung im lokalen Anwendungspfad geprüft.
 - Dynamische Google-News-Suchen verwenden feste öffentliche Sach-, Amts- und
   Regionsbegriffe. Freie Profilwerte wie Standort und interne Themen gelangen
   dadurch nicht als Suchtext an den Dienst. Die Transportprüfung erfasst
   auch gespeicherte Aufträge mit veralteten Suchwegen. Die Namenssuche
-  übermittelt einen getrennten Vollnamen mit Zeitfenster. Der Altpfad kennt
-  weiterhin den editierbaren Profilnamen. Die Formprüfung ersetzt daher
-  keine beleggebundene Identität. Vor weiteren Echtmandaten muss die
-  Namensquelle gegen das jeweilige amtliche Profil bestätigt und gegen
-  Änderungen im Self-Service gebunden werden. Für den laufenden Pilotfall
-  gilt der vorhandene öffentliche Mandatsbeleg.
+  verwendet die exakte Zuordnung aus dem aktiven persönlichen Paket und
+  seinem geschützten Katalogweg. Änderungen des Anzeigenamens im Profil
+  ändern die Suchanfrage nicht. Die vorhandene Pilotbindung wurde lesend
+  gegen den amtlich belegten Namen kontrolliert. Für weitere Echtmandate
+  ist ein eigener, gegen das amtliche Profil bestätigter Katalogweg Teil
+  der Aufnahme. Bis dahin stehen die Sach- und Originalquellen bereit.
   [Pilotbeleg](../betrieb/cem-einprofilbetrieb-20261105.md)
 - Systemfehler im Auth-Speicher erhalten eine technische Klasse und den
   erforderlichen internen Kontobezug für Auskunft und Löschung. Die

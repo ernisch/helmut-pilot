@@ -140,6 +140,12 @@ function check(name, cond, detail = "") {
   preBudget={allowed:true};
   await aiSandbox.module.exports.generateCommunicationDraft({...draftInput,office:false});
   check("Freier Kommunikationsprompt erhält keine Bürofreigabe",!Object.hasOwn(capturedMeta,"office"));
+  const gesperrt = await aiSandbox.module.exports.generateCommunicationDraft({
+    ...draftInput, profile:{...draftInput.profile,noGoTopics:["Synthetischer Testentwurf"]}
+  });
+  check("No-Go-Formulierungen werden nach der Generierung lokal gesperrt",
+    gesperrt.fallbackReason === "lokale-formulierungspruefung" && gesperrt.text === ""
+    && !capturedPrompt.includes("Synthetischer Testentwurf"));
 
   // Exercise the actual route body with isolated reads and a recording generator.
   // No server, database, model transport or source fetch is started by this test.

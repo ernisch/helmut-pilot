@@ -27,7 +27,7 @@ for(const [p,v] of [
 console.log("PASS fremde, fehlende und mehrdeutige Referenzen stoppen vor dem Pruefmodell");
 const profile={committees:["Gesundheit"],deputyCommittees:["Finanzen"],focusTopics:["Pflege"],
   location:"Privatmarker Ort", regionalInterests:["Privatmarker Interesse"], regionalTopics:["Privatmarker Region"],
-  reportingTopics:["Pflegeversicherung", "privat@example.invalid"]};
+  reportingTopics:["Pflegeversicherung", "Privatmarker Fachthema", "privat@example.invalid"]};
 const prompt=Q.prompt(paragraphs,docs,profile);
 const fields=Object.fromEntries(prompt.split("\n").filter(x=>/^(MANDAT|QUELLEN|ABSAETZE): /.test(x))
   .map(x=>[x.slice(0,x.indexOf(":")),JSON.parse(x.slice(x.indexOf(":")+2))]));

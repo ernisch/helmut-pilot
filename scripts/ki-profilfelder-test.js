@@ -29,7 +29,8 @@ function check(name, cond, detail = "") {
   const profil = {
     fullName: "Canary Personenname", email: "person@example.invalid",
     party: "SPD", governmentRole: "regierung", committees: ["Verkehr"],
-    focusTopics: ["Bahn", "Kontakt person@example.invalid"],
+    focusTopics: ["Bahn", "Kontakt person@example.invalid", "Canary interne Klausur"],
+    function: "Canary freie Amtsbezeichnung", state: "Canary privater Ort",
     mainQuestion: "Canary interne Frage", publicPositions: ["Canary private Position"],
     keyAudiences: ["Canary Zielgruppe"], riskTopics: ["Canary Risiko"],
     opportunityTopics: ["Canary Chance"], noGoTopics: ["Canary Formulierung"]
