@@ -1142,14 +1142,46 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     await w.run();
     A.equal(w.q.alle().length, 1);
   });
-  await test("Bundesregierung: belegter Original-RSS-Stand nach alter textloser Suchfundstelle", async () => {
+  await test("Undatierter Ausschuss-Feed macht nachweislich alte amtliche Originale nicht wieder aktuell", async () => {
+    const w = welt({ gute: 0 });
+    const feedId = "bt-fach-europaeische-union-rss";
+    const original = { ...item(0), title: "Beleg einer früheren Ausschussberatung",
+      url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1234", sourceId: "bundestag",
+      sourceName: "Bundestag", sourceType: "bundestag", linkType: "direct",
+      retrievalPathId: "rp-bundestag", publishedAt: "2026-10-25T10:00:00Z" };
+    const row = D.toRawDocumentRow(original);
+    const feed = { ...original, sourceId: feedId, sourceName: "Ausschuss — amtlicher RSS", sourceType: "committee",
+      retrievalPathId: "rp-" + feedId, publishedAt: null };
+    w.source.payload.quelle = { id: feedId };
+    w.items = [feed]; w.kanonisch.set(row.id, row); w.archiv.set(key(row), row);
+    const abruf = await w.run();
+    A.equal(abruf.abrufErgebnis.art, "rohfassungen");
+    A.deepEqual(abruf.abrufErgebnis.rohIds, [row.id]);
+    A.deepEqual(abruf.abrufErgebnis.analyse, []);
+    A.deepEqual(w.calls, []);
+    w.archiv.delete(key(row));
+    A.equal((await w.run()).abrufErgebnis.art, "teilweise", "Ohne bestätigten Archivstand bleibt die Lücke bestehen");
+    w.archiv.set(key(row), row);
+    w.calls.length = 0;
+    // Ein abweichender Text bleibt eine eigene, unbestätigte Fassung.
+    w.archiv.delete(key(D.toRawDocumentRow(feed)));
+    w.items = [{ ...feed, title: "Andere Ausschussberatung", content: "Der Ausschuss hat später andere Sachverhalte beraten." }];
+    const anders = await w.run();
+    A.equal(anders.abrufErgebnis.art, "teilweise");
+    A(w.calls.every(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt"));
+  });
+  for (const [sourceId, sourceType, sourceName] of [
+    ["process-gesetzentwurf-arbeit-soziales", "ministry", "bundesregierung.de"],
+    ["general-bundeskabinett", "ministry", "bundesregierung.de"],
+    ["committee-digitales", "committee", "Bundesregierung"]
+  ]) await test(`Bundesregierung: Original-RSS-Stand nach textlosem Suchfund ${sourceId}`, async () => {
     const w = welt({ konflikte: 0, gute: 0 });
     const original = { ...item(0), title: "Vermittlung in Arbeit stärken", sourceId: "bundesregierung",
       sourceName: "Bundesregierung", sourceType: "ministry", linkType: "direct", retrievalPathId: "rp-bundesregierung",
       url: "https://www.bundesregierung.de/breg-de/aktuelles/vermittlung-in-arbeit-1000001",
       content: "Der Bundestag hat dem synthetischen Gesetzentwurf zur Modernisierung der Arbeitsförderung zugestimmt. Das Vorhaben betrifft die Vermittlung in Arbeit." };
     const suche = { ...original, title: "Kabinett: Vermittlung wird moderner - bundesregierung.de",
-      sourceId: "process-gesetzentwurf-arbeit-soziales", sourceName: "bundesregierung.de", retrievalPathId: undefined,
+      sourceId, sourceType, sourceName, retrievalPathId: undefined,
       publishedAt: "2026-07-15T08:00:00Z", content: undefined };
     const row = D.toRawDocumentRow(original), alt = D.toRawDocumentRow(suche);
     w.items = [original]; w.kanonisch.set(alt.id, alt);
@@ -1172,7 +1204,8 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.deepEqual(gelesen, [{ ...gebunden(row), bregOriginalNachSuchfund: true }]);
     A.deepEqual(w.kanonisch.get(row.id), alt);
     for (const konflikt of [{ ...alt, summary: "Ein belegter älterer Originaltext bleibt geschützt." },
-      { ...alt, source_id: "fremder-abruf" }, { ...alt, published_at: row.published_at }]) {
+      { ...alt, source_id: "fremder-abruf" }, { ...alt, source_name: "Fremder Herausgeber" },
+      { ...alt, source_type: "media" }, { ...alt, published_at: row.published_at }]) {
       w.kanonisch.set(row.id, konflikt);
       await A.rejects(verstehen(), /quellenstand-metadatenabweichung/);
     }
@@ -1353,6 +1386,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       A.deepEqual(w.forbidden, []);
     }
   });
-  if (!only) A.equal(count, 32);
+  if (!only) A.equal(count, 35);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
