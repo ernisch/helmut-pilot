@@ -18,6 +18,7 @@ const queue = { verfuegbar: true, zustand: "gruen", motor: { aktiv: true },
 function laufstand(now, { crawl = {}, pipeline = null } = {}) {
   const frisch = {
     status: "success",
+    abschlussUnauffaellig: true,
     startedAt: new Date(now.getTime() - 6 * 60000).toISOString(),
     createdAt: new Date(now.getTime() - 5 * 60000).toISOString()
   };
@@ -141,7 +142,10 @@ test("Alter, Stillstand und manueller Rückweg der Laufquittungen bleiben getren
     [{ crawl: { createdAt: null } }, ["quellenlauf-unbestimmt"]],
     [{ crawl: { createdAt: "2026-12-12T06:36:01Z" } }, ["quellenlauf-unbestimmt"]],
     [{ crawl: { status: "skipped" } }, ["quellenlauf-unbestimmt"]],
-    [{ crawl: { status: "partial" }, pipeline: { status: "failed", ...alterLauf } }, []],
+    [{ crawl: { status: "partial", planungsrestFortsetzbar: true }, pipeline: { status: "failed", ...alterLauf } }, []],
+    [{ crawl: { status: "partial" } }, ["quellenlauf-abschluss-offen"]],
+    [{ crawl: { abschlussUnauffaellig: false } }, ["quellenlauf-abschluss-offen"]],
+    [{ pipeline: { status: "partial" } }, ["pipelinelauf-abschluss-offen"]],
     [{ pipeline: { status: "running", startedAt: "2026-12-12T06:28:59Z", createdAt: null } },
       ["pipelinelauf-ohne-abschluss"]],
     [{ pipeline: { status: "failed" } }, ["pipelinelauf-fehlgeschlagen"]]
