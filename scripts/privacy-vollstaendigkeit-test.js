@@ -45,6 +45,33 @@ function check(name, cond, detail = "") {
   else { failed += 1; console.log(`FAIL  ${name}${detail ? "  — " + detail : ""}`); }
 }
 
+// Nach der ersten Kaskade schreibt ein verzögerter Fehlerpfad erneut einen
+// Datensatz zur alten Konto-ID, ohne das Konto wieder anzulegen.
+async function deleteWithLateSystemError(politicianId, userId, persistent = false) {
+  const load = fs.readFileSync;
+  const authFile = path.join(dataDir, "auth.json");
+  let inserted = 0;
+  fs.readFileSync = function (file, encoding) {
+    const raw = load.apply(this, arguments);
+    if (file !== authFile || encoding !== "utf8" || (inserted > 0 && !persistent)) return raw;
+    const store = JSON.parse(raw);
+    if (store.users.some((u) => u.id === userId)) return raw;
+    if (!store.systemErrors.some((e) => e.userId === userId)) {
+      store.systemErrors.unshift({ id: "late-system-error", userId, scope: "server" });
+      inserted += 1;
+      const next = JSON.stringify(store);
+      fs.writeFileSync(authFile, next);
+      return next;
+    }
+    return raw;
+  };
+  try {
+    return { result: await accounts.deleteAuthDataForPolitician(politicianId), inserted };
+  } finally {
+    fs.readFileSync = load;
+  }
+}
+
 // Die Nutzertabellen, die eine Loeschung/ein Export MINDESTENS erfassen muss
 // (Auftrag Prioritaet 6 + dsgvo-checklist.md "Pro Nutzer (loeschbar)").
 const PFLICHT_TABELLEN = [
@@ -150,8 +177,14 @@ const PFLICHT_TABELLEN = [
   await accounts.createUser({ email: "admin@test.local", name: "Admin", role: "admin", password: "admin-pass-123" })
     .catch(() => {}); // Admin darf aus einem frueheren Lauf existieren
   const mdbX = await accounts.getUserByEmailRaw("mdb-x@test.local");
+  const mdbY = await accounts.getUserByEmailRaw("andere@test.local");
   await accounts.createSession(mdbX.id, {});
   await accounts.recordAudit({ action: "auth.login", userId: mdbX.id, politicianId: "mdb-x" });
+  await accounts.recordSystemError({ userId: mdbX.id, scope: "account", message: "TLS connection failed; TEST-FREITEXT", path: "/test?token=TEST-URL" });
+  const firstPipeline = await storage.recordPipelineError({ userId: "mdb-x", process: "privacy-fixture", error: "timeout" });
+  const repeatedPipeline = await storage.recordPipelineError({ userId: "mdb-y", process: "privacy-fixture", error: "timeout" });
+  await accounts.recordSystemError({ userId: mdbY.id, scope: "account", message: "TEST-FREMD" });
+  await accounts.recordSystemError({ scope: "server", message: "TEST-ALLGEMEIN" });
   await storage.recordLlmUsage({ callType: "communicationDraft", politicianId: "mdb-x", model: "test", promptTokens: 1, completionTokens: 1 });
   await storage.recordLlmUsage({ callType: "communicationDraft", politicianId: "mdb-y", model: "test", promptTokens: 1, completionTokens: 1 });
 
@@ -161,9 +194,22 @@ const PFLICHT_TABELLEN = [
     && authExp.auditEreignisse.length >= 1 && authExp.kiNutzung.length === 1);
   check("Auth-Export enthaelt NIE Passwort-Hashes oder Session-Tokens",
     !JSON.stringify(authExp).includes("passwordHash") && !JSON.stringify(authExp).includes("tokenHash"));
+  check("Auth-Export: nur eigene Fehlerdaten (Konto-ID und Mandats-Slug), keine Rohtexte/Pfade",
+    authExp.systemFehler?.length === 2
+    && authExp.systemFehler.some((e) => e.fehlerTyp === "tls")
+    && authExp.systemFehler.some((e) => e.fehlerTyp === "timeout")
+    && firstPipeline?.id === repeatedPipeline?.id && repeatedPipeline?.count === 2 && repeatedPipeline.userId === "mdb-x"
+    && authExp.systemFehler.every((e) => !("count" in e) && !("lastAt" in e))
+    && !JSON.stringify(authExp.systemFehler).includes("TEST-"));
 
-  const authDel = await accounts.deleteAuthDataForPolitician("mdb-x");
+  const { result: authDel, inserted } = await deleteWithLateSystemError("mdb-x", mdbX.id);
   check("Auth-Loeschung meldet Umfang", authDel.ok === true && authDel.before.konten === 1 && authDel.before.sitzungen === 1);
+  const errorsAfter = await accounts.listSystemErrors();
+  check("Auth-Loeschung: Fehlerdaten entfernt und verifiziert, fremde und allgemeine Fehler bleiben",
+    inserted === 1 && authDel.before.systemFehler === 2 && authDel.verifiziert.systemFehler === 0
+    && !errorsAfter.some((e) => e.userId === mdbX.id || e.userId === "mdb-x")
+    && errorsAfter.some((e) => e.userId === mdbY.id)
+    && errorsAfter.some((e) => !e.userId && e.message === "TEST-ALLGEMEIN"));
   const afterUsers = await accounts.listUsers();
   check("Konto des Mandats ist geloescht, fremde Konten bleiben",
     !afterUsers.some((u) => u.politicianId === "mdb-x")
@@ -183,12 +229,21 @@ const PFLICHT_TABELLEN = [
   check("Gesamtexport traegt v3Tabellen + authDaten + Vollstaendigkeits-Flag",
     exportAll.v3Tabellen !== undefined && exportAll.authDaten !== undefined && exportAll.vollstaendig !== undefined);
 
-  // ── 4) Endpunkte protokollieren Export/Loeschung im Audit-Log ───────────────
+  await accounts.createUser({ email: "mdb-persist@test.local", role: "abgeordneter",
+    password: "test-persist-123", politicianId: "mdb-persist" });
+  const persistUser = await accounts.getUserByEmailRaw("mdb-persist@test.local");
+  const persistent = await deleteWithLateSystemError("mdb-persist", persistUser.id, true);
+  check("Persistierender paralleler Fehler meldet keine vollständige Löschung",
+    persistent.inserted === 3 && persistent.result.ok === false && persistent.result.verifiziert.systemFehler === 1);
+  let missingMandate;
+  try { await accounts.deleteAuthDataForPolitician(); } catch (error) { missingMandate = error.statusCode; }
+  check("Fehlende Mandatskennung kann kein rollenloses/globales Konto treffen",
+    missingMandate === 400 && Boolean(await accounts.getUserByEmailRaw("admin@test.local")));
+
+  // ── 4) Export protokolliert, HTTP-Löschquittung in privacy-authz-test.js ──────
   const serverSource = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
   check("privacy/export schreibt Audit-Eintrag (privacy.export)",
     /privacy\.export/.test(serverSource) && /privacy\/export[\s\S]{0,1400}recordAudit/.test(serverSource));
-  check("privacy/delete schreibt Audit-Eintrag inkl. Teilfehler-Hinweis",
-    /privacy\.delete/.test(serverSource) && /TEILWEISE FEHLGESCHLAGEN/.test(serverSource));
 
   // Wiederherstellung der Store-Snapshots uebernimmt der exit-Handler (restoreStores).
   console.log(`\n${passed} PASS, ${failed} FAIL`);

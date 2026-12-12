@@ -1101,10 +1101,10 @@ async function handleRequest(request, response) {
       }
       if (op03Runtime.configured()) await accounts.ensureMandateDeletable(politicianId);
       const result = await deleteProfileData(politicianId);
+      // Die Betriebsquittung darf nach der Kaskade keine gelöschten
+      // Mandats- oder Verbindungsdaten neu anlegen.
       await accounts.recordAudit({
         action: "privacy.delete",
-        politicianId,
-        ip: auth.clientIp(request),
         detail: result && result.ok ? "vollstaendig" : "TEILWEISE FEHLGESCHLAGEN — Nacharbeit noetig"
       }).catch(() => {});
       return result;

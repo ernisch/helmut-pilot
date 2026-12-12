@@ -5,8 +5,8 @@
 // oder einem Admin ausgeführt werden. Ein zugewiesener REFERENT darf NICHT — sonst
 // könnte er via Auth-Löschkaskade das Konto des MdB entfernen und ihn aussperren.
 // Treibt den ECHTEN In-Process-Handler über HTTP (kein Netz nach außen, lokaler
-// Datei-Store mit Snapshot/Restore). Es wird NICHTS real gelöscht: der 403 fällt
-// VOR deleteProfileData.
+// Datei-Store mit Snapshot/Restore). Die Löschprüfung verwendet nur synthetische
+// Mandate, die Teilfehler-Gegenprobe injiziert ein unvollständiges Ergebnis.
 
 const http = require("http");
 const fs = require("fs");
@@ -19,7 +19,7 @@ delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 // Store-Hermetik.
 const dataDir = path.join(root, ".helmut-data");
-const GUARDED = ["auth.json", "store.json", "p-mdb-h1.json"];
+const GUARDED = ["auth.json", "store.json", "p-mdb-h1.json", "p-mdb-h1-zwei.json"];
 const snap = new Map(GUARDED.map((n) => [n, fs.existsSync(path.join(dataDir, n)) ? fs.readFileSync(path.join(dataDir, n)) : null]));
 process.on("exit", () => {
   for (const [n, c] of snap) {
@@ -28,7 +28,14 @@ process.on("exit", () => {
   }
 });
 
+const storage = require("../lib/helmut/storage");
+const realDelete = storage.deleteProfileData;
+let simulatePartial = false;
+storage.deleteProfileData = (id) => simulatePartial
+  ? Promise.resolve({ ok: false, v3Tabellen: { ok: false }, authDaten: { ok: true } })
+  : realDelete(id);
 const handler = require("../server.js");
+storage.deleteProfileData = realDelete;
 const accounts = require("../lib/helmut/accounts");
 
 let passed = 0, failed = 0;
@@ -60,7 +67,9 @@ async function login(server, email, password) {
 (async () => {
   // Fixtures (idempotent).
   await accounts.deleteAuthDataForPolitician("mdb-h1").catch(() => {});
+  await accounts.deleteAuthDataForPolitician("mdb-h1-zwei").catch(() => {});
   await accounts.createUser({ email: "mdb-h1@test.local", name: "MdB H1", role: "abgeordneter", password: "mdb-h1-pass-123", politicianId: "mdb-h1" });
+  await accounts.createUser({ email: "mdb-h1-zwei@test.local", name: "MdB H1 Zwei", role: "abgeordneter", password: "mdb-h1-pass-zwei", politicianId: "mdb-h1-zwei" });
   await accounts.createUser({ email: "ref-h1@test.local", name: "Ref H1", role: "referent", password: "ref-h1-pass-123" });
   const refUser = await accounts.getUserByEmailRaw("ref-h1@test.local");
   const mdb = await accounts.getUserByEmailRaw("mdb-h1@test.local");
@@ -90,17 +99,41 @@ async function login(server, email, password) {
     const mdbStill = await accounts.getUserByEmailRaw("mdb-h1@test.local");
     check("MdB-Konto nach Referent-Löschversuch UNVERSEHRT", Boolean(mdbStill && mdbStill.id === mdb.id));
 
-    // 3) Mandatsinhaber selbst wird vom Rollen-Gate NICHT blockiert (403 kommt nicht
-    //    vom Gate). Wir prüfen nur, dass der Owner das Gate passiert — die eigentliche
-    //    Löschung läuft ohne Supabase in den Blob-Pfad; um echtes Löschen zu vermeiden,
-    //    senden wir OHNE confirm -> erwartet 400 (Gate passiert, Löschung nicht ausgeführt).
+    // 3) Mandatsinhaber passiert das Rollen-Gate. Ohne Bestätigung bleibt das Konto erhalten.
     const owner = await login(server, "mdb-h1@test.local", "mdb-h1-pass-123");
+    const ownerCsrf = JSON.parse((await req(server, { pathname: "/api/security/csrf", headers: { Cookie: owner.cookie } })).body).token;
+    const deletionHeaders = { "Content-Type": "application/json", "x-csrf-token": ownerCsrf, Cookie: owner.cookie };
     const ownerNoConfirm = await req(server, {
       method: "POST", pathname: "/api/privacy/delete?politicianId=mdb-h1",
-      headers: { "Content-Type": "application/json", "Content-Length": 2, "x-csrf-token": csrf, Cookie: owner.cookie }, body: "{}"
+      headers: { ...deletionHeaders, "Content-Length": 2 }, body: "{}"
     });
     check("Mandatsinhaber passiert das Rollen-Gate (kein 403; 400 mangels confirm)",
       ownerNoConfirm.status === 400, `status=${ownerNoConfirm.status}`);
+
+    const deleteAsOwner = () => req(server, {
+      method: "POST", pathname: "/api/privacy/delete?politicianId=mdb-h1",
+      headers: { ...deletionHeaders, "Content-Length": Buffer.byteLength(delBody) }, body: delBody
+    });
+    simulatePartial = true;
+    const partial = await deleteAsOwner();
+    simulatePartial = false;
+    const partialEvent = (await accounts.listAuditEvents()).find((e) => e.action === "privacy.delete");
+    check("Teilfehler bleibt ok=false, Audit meldet keinen Löschabschluss",
+      partial.status === 200 && JSON.parse(partial.body).ok === false &&
+      partialEvent?.detail === "TEILWEISE FEHLGESCHLAGEN — Nacharbeit noetig");
+    check("Teilfehler-Audit speichert keine Mandatskennung oder IP",
+      partialEvent && partialEvent.politicianId === null && partialEvent.ip === null);
+
+    const deleted = await deleteAsOwner();
+    check("Bestätigte Löschung entfernt das Konto und lässt das zweite Mandat bestehen",
+      deleted.status === 200 && JSON.parse(deleted.body).ok === true &&
+      !await accounts.getUserByEmailRaw("mdb-h1@test.local") && Boolean(await accounts.getUserByEmailRaw("mdb-h1-zwei@test.local")));
+    const successEvent = (await accounts.listAuditEvents()).find((e) => e.action === "privacy.delete");
+    check("Löscherfolg speichert nur den technischen Status ohne Mandat, Konto, IP und E-Mail",
+      successEvent?.detail === "vollstaendig" && successEvent.politicianId === null &&
+      successEvent.userId === null && successEvent.actorEmail === null && successEvent.ip === null);
+    check("Löschung hinterlässt kein Audit des entfernten Mandats",
+      !(await accounts.listAuditEvents()).some((e) => e.politicianId === "mdb-h1" || e.userId === mdb.id));
   } finally {
     await new Promise((r) => server.close(r));
   }
