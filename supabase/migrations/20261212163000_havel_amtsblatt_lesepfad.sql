@@ -2,16 +2,33 @@
 create or replace function helmut_authz.havel_amtsblattstaende(p_mandate_id text)
 returns jsonb language sql stable security definer set search_path = ''
 as $$
-  with erlaubnis as (
-    select p.user_id from public.mandate_profiles p
+  with profil as (
+    select p.user_id,p.regionale_interessen,p.profil_extras,
+      regexp_replace(regexp_replace(lower(btrim(p.wahlkreis)), '[[:space:]]+', ' ', 'g'), '^(wahlkreis|wk) ', '') as wahlkreis,
+      p.profil_extras @> '{"listenmandat":true}' or p.profil_extras @> '{"listMandate":true}'
+        or coalesce(nullif(p.profil_extras->>'mandatsart', ''), p.profil_extras->'herkunft'->>'mandatsart', '')
+          ~* '(^|[^[:alnum:]_])(landeslistenmandat|listenmandat)($|[^[:alnum:]_])' as liste
+    from public.mandate_profiles p
     where p.user_id = p_mandate_id and helmut_authz.can_access(p_mandate_id, false)
       and lower(p.politische_ebene) = 'landtag' and lower(btrim(p.bundesland)) in ('brandenburg', 'bb')
+      and coalesce(p.profil_extras->>'wahlperiode', '8') ~ '^0*8$'
+  ), erlaubnis as (
+    select p.user_id from profil p where
+      (not coalesce(p.liste, false) and (
+        p.wahlkreis ~ '^0{0,2}1[67]$'
+        or p.wahlkreis ~ '^(0{0,2}16([[:space:]]*[:–-][[:space:]]*| ))?brandenburg an der havel i */ *potsdam-mittelmark i$'
+        or p.wahlkreis ~ '^(0{0,2}17([[:space:]]*[:–-][[:space:]]*| ))?brandenburg an der havel ii$'
+      )) or (p.liste and exists (
+        select 1 from unnest(coalesce(p.regionale_interessen, '{}'::text[])
+          || array[p.profil_extras->>'regionNote', p.profil_extras->>'regionHinweis']) as region(ort)
+        where regexp_replace(lower(btrim(region.ort)), '[[:space:]]+', ' ', 'g') = 'brandenburg an der havel'
+      ))
   ), neueste as (
     select r.id,r.url,r.canonical_url,r.source_id,r.source_type,r.content_hash,r.retrieved_at,
       r.raw->'helmutBrandenburgHavelAmtsblatt' as stand
     from public.raw_documents r
     where exists (select 1 from erlaubnis)
-      and r.source_type = 'parliament' and r.source_id = 'bb-havel-amtsblatt'
+      and r.source_id = 'bb-havel-amtsblatt'
       and r.retrieved_at <= statement_timestamp()
     order by r.retrieved_at desc, r.id
     limit 2
@@ -27,13 +44,14 @@ as $$
   ) order by n.retrieved_at desc, n.id), '[]'::jsonb) else '[]'::jsonb end
   from neueste n cross join lateral (
     select coalesce(jsonb_agg(jsonb_build_object('sitzungstag', t->>'sitzungstag',
-      'nummer', t->>'nummer') order by ordinal), '[]'::jsonb) as beschluesse
+      'nummer', t->>'nummer') order by ordinal), '[]'::jsonb) as beschluesse,
+      coalesce(jsonb_agg(jsonb_build_array(t->>'sitzungstag', t->>'nummer') order by ordinal), '[]'::jsonb) as paare
     from jsonb_array_elements(case when jsonb_typeof(n.stand->'beschluesse') = 'array'
       then case when jsonb_array_length(n.stand->'beschluesse') <= 40 then n.stand->'beschluesse'
         else '[]'::jsonb end else '[]'::jsonb end) with ordinality as tt(t, ordinal)
     where t->>'sitzungstag' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' and t->>'nummer' ~ '^[1-9][0-9]{0,5}/20[0-9]{2}$'
   ) b
-  where n.stand->'version' = '1'::jsonb and n.content_hash ~ '^[a-f0-9]{64}$'
+  where n.source_type = 'parliament' and n.stand->'version' = '1'::jsonb and n.content_hash ~ '^[a-f0-9]{64}$'
     and n.id = 'rd-' || n.content_hash and n.content_hash = n.stand->>'belegHash'
     and n.stand->>'indexUrl' = 'https://www.stadt-brandenburg.de/rathaus/amtsblatt'
     and n.stand->>'originalUrl' = n.url
@@ -45,7 +63,11 @@ as $$
     and n.stand->>'pdfSha256' ~ '^[a-f0-9]{64}$'
     and case when jsonb_typeof(n.stand->'beschluesse') = 'array' then jsonb_array_length(n.stand->'beschluesse')
       else -1 end = jsonb_array_length(b.beschluesse)
-    and jsonb_array_length(b.beschluesse) <= 40;
+    and jsonb_array_length(b.beschluesse) <= 40
+    and encode(sha256(convert_to(public.helmut_quellenfassung_json(jsonb_build_array(
+      'helmutBrandenburgHavelAmtsblatt', n.stand->>'indexUrl', n.url, n.stand->>'ausgabenummer',
+      n.stand->>'ausgabejahr', n.stand->>'veroeffentlichtAm', n.stand->>'abgerufenAm', n.stand->>'pdfSha256',
+      b.paare)), 'UTF8')), 'hex') = n.content_hash;
 $$;
 
 create or replace function public.op03_havel_amtsblattstaende(p_mandate_id text)

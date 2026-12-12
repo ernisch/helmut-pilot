@@ -9,15 +9,14 @@ as $$
     select p.user_id from public.mandate_profiles p
     where p.user_id = p_mandate_id and helmut_authz.can_access(p_mandate_id, false)
       and lower(p.politische_ebene) = 'landtag' and lower(btrim(p.bundesland)) in ('berlin','be')
+      and coalesce(p.profil_extras->>'wahlperiode', '20') ~ '^0*20$'
   ), neueste as (
     select n.* from erlaubt cross join wege w cross join lateral (
-      select r.id,r.url,r.source_id,r.source_name,r.source_type,r.document_type,r.link_type,r.content_hash,r.title,r.retrieved_at,
-        r.raw->'helmutBerlinPardokSerienstand' as stand
+      select r.id,r.url,r.canonical_url,r.source_id,r.source_name,r.source_type,r.document_type,r.link_type,
+        r.content_hash,r.title,r.retrieved_at,r.wahlperiode,r.published_at,r.summary,
+        w.endpunkt,w.titel,r.raw->'helmutBerlinPardokSerienstand' as stand
       from public.raw_documents r
       where r.source_id = w.id and r.url = 'https://pardok.parlament-berlin.de/api/v1/' || w.endpunkt
-        and r.url = r.canonical_url and r.source_type = 'parliament' and r.document_type = 'pardok-serienstand'
-        and r.source_name = 'Parlamentsdokumentation, Abgeordnetenhaus von Berlin' and r.link_type = 'direct'
-        and r.wahlperiode::text = '20' and r.title = w.titel and r.published_at is null and r.summary is null
         and r.retrieved_at <= statement_timestamp()
       order by r.retrieved_at desc, r.id limit 2
     ) n
@@ -28,7 +27,7 @@ as $$
     'title', n.title, 'published_at', null,
     'retrieved_at', n.retrieved_at, 'wahlperiode', '20', 'content_hash', n.content_hash,
     'raw', jsonb_build_object('helmutBerlinPardokSerienstand', jsonb_build_object(
-      'version', n.stand->'version', 'apiUrl', n.url, 'endpunkt', n.stand->>'endpunkt',
+      'version', 1, 'apiUrl', n.url, 'endpunkt', n.endpunkt,
       'wahlperiode', '20', 'seit', n.stand->>'seit', 'limit', n.stand->'limit', 'seitenAnzahl', n.stand->'seitenAnzahl',
       'abgerufenAm', n.stand->>'abgerufenAm', 'numFound', n.stand->'numFound', 'belegHash', n.content_hash,
       'nutzung', jsonb_build_object('bereitsteller', 'Parlamentsdokumentation, Abgeordnetenhaus von Berlin',
@@ -56,15 +55,27 @@ as $$
       and (doc->'beratungsstand' = 'null'::jsonb or doc->>'beratungsstand' in ('Behandlung im Plenum','Behandlung im Ausschuss'))
       and doc->>'dokumentbeleg' in ('api_verlinkt','fehlend','beschraenkt','nicht_anwendbar')
   ) d
-  where n.content_hash ~ '^[a-f0-9]{64}$' and n.id = 'rd-' || n.content_hash
+  where n.url = n.canonical_url and n.source_type = 'parliament' and n.document_type = 'pardok-serienstand'
+    and n.source_name = 'Parlamentsdokumentation, Abgeordnetenhaus von Berlin' and n.link_type = 'direct'
+    and n.wahlperiode::text = '20' and n.title = n.titel and n.published_at is null and n.summary is null
+    and n.content_hash ~ '^[a-f0-9]{64}$' and n.id = 'rd-' || n.content_hash
     and n.content_hash = n.stand->>'belegHash' and n.url = n.stand->>'apiUrl' and n.stand->>'wahlperiode' = '20'
+    and n.stand->'version' = '1'::jsonb and n.stand->>'endpunkt' = n.endpunkt
+    and n.stand->>'seit' ~ '^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+    and jsonb_typeof(n.stand->'limit') = 'number' and n.stand->>'limit' ~ '^([1-9]|1[0-9]|20)$'
+    and jsonb_typeof(n.stand->'seitenAnzahl') = 'number' and n.stand->>'seitenAnzahl' ~ '^[1-3]$'
+    and jsonb_typeof(n.stand->'numFound') = 'number' and n.stand->>'numFound' ~ '^([0-9]|[1-5][0-9]|60)$'
     and n.stand->>'abgerufenAm' = to_char(n.retrieved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
     and case when jsonb_typeof(n.stand->'dokumente') = 'array' then jsonb_array_length(n.stand->'dokumente')
       else -1 end = jsonb_array_length(d.dokumente)
+  ), geschlossen as (
+    select * from geprueft
+    where encode(sha256(convert_to(public.helmut_quellenfassung_json(
+      (zeile->'raw'->'helmutBerlinPardokSerienstand') - 'belegHash'), 'UTF8')), 'hex') = zeile->>'content_hash'
   )
   select coalesce(jsonb_agg(g.zeile order by g.source_id, g.retrieved_at desc, g.id), '[]'::jsonb)
-  from geprueft g
-  where (select count(*) from geprueft v where v.source_id = g.source_id)
+  from geschlossen g
+  where (select count(*) from geschlossen v where v.source_id = g.source_id)
     = (select count(*) from neueste n where n.source_id = g.source_id);
 $$;
 

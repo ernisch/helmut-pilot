@@ -611,6 +611,18 @@ async function pruefeDipOriginale({ psql, cookie }) {
     });
     assert.deepEqual(await abstimmungsRpc("op03-bestand-b"), []);
     assert.equal(B.leseAbstimmungsstand((await abstimmungsRpc(mandate))[0]).abstimmungen.length, 1);
+    const altbeleg = structuredClone(vorlage);
+    altbeleg.lageBriefing.vorgaenge[0].sources[0].dipDokumentbeleg = {
+      documentId: own.id, url: own.url, quellfelderHash: "7".repeat(64)
+    };
+    const alteAusgabe = await ergaenzeAusgabe(altbeleg, { id: mandate, parliamentType: "Bundestag" });
+    assert.equal(alteAusgabe.lageBriefing.vorgaenge[0].sources[0].dipAbstimmungen, undefined);
+    const schadstand = { ...abstimmungen, id: "rd-" + "8".repeat(64), content_hash: "8".repeat(64), finding_count: 1,
+      title: "Synthetischer neuer Stand mit falscher Signatur", retrieved_at: new Date(Date.now() - 60000).toISOString() };
+    psql(`insert into public.raw_documents select * from jsonb_populate_record(null::public.raw_documents,
+      ${literal(JSON.stringify(schadstand))}::jsonb);`);
+    assert.deepEqual(await abstimmungsRpc(mandate), []);
+    psql(`delete from public.raw_documents where id=${literal(schadstand.id)};`);
     assert.equal(bezugsfall.sources[0].dipFraktionsaktivitaet, undefined);
     const [beratung] = bezugsfall.sources[0].dipBeratungsstaende;
     assert.equal(beratung.stand, "Überwiesen");

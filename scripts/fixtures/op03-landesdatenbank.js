@@ -111,7 +111,8 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
     ["Berlin", "land-be", "land-bb", [berlin]],
     ["Brandenburg", "land-bb", "land-be", [bb, frist, drs, beschluss]]
   ]) {
-    psql(`update public.mandate_profiles set politische_ebene='landtag', bundesland=${literal(land)}
+    psql(`update public.mandate_profiles set politische_ebene='landtag', bundesland=${literal(land)},
+      wahlkreis=${land === "Brandenburg" ? "'Brandenburg an der Havel II'" : "null"}
       where user_id='op03-bestand-a'`);
     const checked = await auth.getAuthContext({ headers: { cookie } });
     await runtime.withRequest(async () => {
@@ -139,6 +140,14 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
         const druck = context.belege.find(b => b.originalUrl === originalPardok);
         assert.equal(druck?.beratungsstand, "im-plenum-behandelt");
         assert.equal(druck?.pardok.lizenzUrl, API.LIZENZ_URL);
+        const fehlt = pardok.find(row => row.source_id === "be-drucksachen");
+        const neuerFehler = { ...fehlt, id: "rd-" + "7".repeat(64), content_hash: "7".repeat(64), finding_count: 1,
+          title: "Synthetische fehlerhafte Fassung", retrieved_at: new Date(Date.now() - 60000).toISOString(),
+          raw: { [P.ROHFELD]: { ...fehlt.raw[P.ROHFELD], limit: { rohtext: "Synthetisch, nicht projizieren" } } } };
+        psql(`insert into public.raw_documents select * from jsonb_populate_record(null::public.raw_documents,
+          ${literal(JSON.stringify(neuerFehler))}::jsonb);`);
+        assert.deepEqual((await pardokRpc(mandate)).map(row => row.source_id), ["be-plenum"]);
+        psql(`delete from public.raw_documents where id=${literal(neuerFehler.id)};`);
         assert(context.belege.some(b => b.originalUrl === berlin.url && b.beratungsstand === "im-plenum-behandelt"
           && b.vorgang?.nummer === "V-460244" && b.dokumentdatum === "2026-10-29"));
         assert(context.belege.some(b => b.originalUrl === kalender.url && b.termine?.[0]?.uhrzeit === "10:00"));
@@ -160,6 +169,9 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
           [{ sitzungstag: "2026-11-25", nummer: "207/2026" }]);
         const ausserhalb = await ergaenzeAusgabe(ausgabe, { ...havelProfil, constituency: "Potsdam I" });
         assert.equal(ausserhalb.lageBriefing.parlamentsKontext, undefined);
+        psql("update public.mandate_profiles set wahlkreis='Potsdam I' where user_id='op03-bestand-a'");
+        assert.deepEqual(await amtsblattRpc(mandate), []);
+        psql("update public.mandate_profiles set wahlkreis='Brandenburg an der Havel II' where user_id='op03-bestand-a'");
         assert.equal(psql("select has_function_privilege('anon', 'public.op03_havel_amtsblattstaende(text)', 'EXECUTE')"
           + " or has_function_privilege('service_role', 'public.op03_havel_amtsblattstaende(text)', 'EXECUTE')"), "f");
         assert.deepEqual(await storage.getBerlinSitzungsstaende(mandate), []);
