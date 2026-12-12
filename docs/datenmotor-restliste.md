@@ -166,26 +166,20 @@ P-Schemata**. Ab sofort gilt genau EIN Schema:
 
 ### P0 — Verkaufsblocker
 
-#### OP-01 · Supabase Pro + Point-in-Time-Recovery (früher FA-7) — DRINGEND
-- **Status:** **teilweise abgeschlossen (06.09.2026): Pro aktiv, Micro und native Sicherung unabhängig bestätigt; PITR bleibt ausgeschaltet.** Neuer Beleg: [Sicherheitsrahmen §52](betrieb/500-funktionstest-sicherheitsrahmen-2026-09-01.md). Sicherung und isolierter Restore vom 28.07. bleiben bewiesen; die getrennte PITR Kostenentscheidung steht aus.
-  Der kostenfreie Teil ist vollständig: aktuelle Production-Vollsicherung (40/40 Tabellen, 74 844
-  Datensätze, Prüfsumme `c63f1d95…`, gitignored, gebunden an `main` `0f8d33a`) **und** ein praktisch
-  durchgeführter, feld- und mengenmäßig bewiesener Restore in eine isolierte lokale PostgreSQL —
-  18/18 Prüfungen inkl. funktionaler Mandantentrennung (RLS-Probe), Policies/Trigger/Funktionen
-  gegen die Production-Strukturreferenz und pgvector-Matching; RTO gemessen (Export 50 s, Restore+
-  Beweis 20 s). Dabei geschlossen: Backup-Deckungslücke (38→40 Tabellen — `source_crawl_telemetry`,
-  `process_runs` fehlten). Beleg: [`betrieb/restore-uebung-2026-07-28.md`](betrieb/restore-uebung-2026-07-28.md),
-  Werkzeuge `scripts/restore-verify-local.js` (+ Test), Runbook §0/3c/3d aktualisiert (RPO/RTO/Datenklassen).
-  Die frühere Free Plan Aussage ist überholt: native Sicherung vom 06.09. um 18:38:15 UTC sichtbar, weiterhin kein PITR. Die ältere isolierte Restore Übung beweist keine Wiederherstellung aus dieser neuen nativen Sicherung.
-- **Fehlender Schritt:** Gesonderte Betreiberentscheidung über PITR; nach erlaubter Aktivierung
-  eine PITR-Restore-Übung dokumentieren (Runbook §3). Zusätzlich offen
-  (klein, kein Blocker): belegten Schema-Drift Repo↔Production bereinigen
-  (`scripts/produktions-strukturreferenz.json` → `schemaDrift`; Migration oder schema.sql-Angleich).
-- **Abhängigkeiten:** keine.
-- **Risiko bei Nichtstun:** mittel (vorher hoch) — der Rückweg existiert und ist geübt, aber bis zu
-  24 h Datenverlust bleiben möglich; für zahlende Mandanten nicht ausreichend.
-- **Parallelisierbarkeit:** vollständig parallel zu allem.
-- **Freigabe:** **JA** (Kosten, Betreiber-Dashboard) — genau diese eine Entscheidung steht aus.
+#### OP-01 · Sicherung und Wiederherstellung (früher FA-7)
+- **Stand 12.12.2026:** Supabase Pro und native Sicherung sind durch Betriebsbelege dokumentiert.
+  PITR bleibt ausgeschaltet. Der kostenneutrale Weg kombiniert das Pro-Tagesbackup mit einer
+  transaktionalen verschlüsselten Zweitkopie, Kopienprüfung und isoliertem Restore.
+  Ablauf und lokale Prüfung stehen im [Backup-Runbook](betrieb/backup-restore-runbook.md).
+- **Noch offen:** Betreiber entscheidet Wiederherstellungspunkt und Wiederanlaufzeit sowie
+  geschützte Ablagen. Aktuellsten nativen Sicherungsstand und den autorisierten Export-/Restore-Weg
+  am heutigen Sicherungsumfang abnehmen. Der Alt-JSON-Export ist nur für definierte Teilrückwege geeignet.
+- **Abhängigkeiten:** Neuere Kontenstände, Bindungen und Widerrufe vor der Wiederöffnung mit OP 03
+  abgleichen. OP 02 entscheidet über Löschvollzug und Anbieteraufbewahrung.
+- **Freigabe:** Eine produktive personenbezogene Zweitkopie und jeder produktive Restore benötigen
+  die konkrete Betreiberfreigabe. Zusätzliche Kosten und Konfigurationsänderungen sind gesondert.
+- **Historischer Beleg:** 40/40 Tabellen und 18/18 isolierte Prüfungen bestanden am 28.07.2026.
+  [Restore-Übung](betrieb/restore-uebung-2026-07-28.md) · [Späterer Pro- und Backup-Beleg](betrieb/500-funktionstest-sicherheitsrahmen-2026-09-01.md)
 
 #### OP-02 · Rechtliche Festlegungen (früher FA-9): Pilotvereinbarung, AVV, DSFA, Art.-9-Grundlage, Retention-Fristen
 - **Status:** offen; vollständige Entwürfe liegen unter `docs/recht/` (+ DSFA-Vorprüfung, Datenklassen-Matrix mit `knowledge_objects` als Art.-9-Daten).

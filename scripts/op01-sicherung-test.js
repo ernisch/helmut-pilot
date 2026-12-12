@@ -1,0 +1,141 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { loeschdatum } = require("./op01-sicherung");
+
+const bin = process.env.HELMUT_OP01_PG_BIN;
+assert(path.isAbsolute(bin || ""), "HELMUT_OP01_PG_BIN ist der absolute Pfad zur vorhandenen PostgreSQL-Version");
+assert.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv");
+const root = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "op01-test-"));
+const cluster = path.join(root, "pg");
+const psqlArgs = ["-h", root, "-U", "postgres", "-d", "postgres", "-XqAt", "-v", "ON_ERROR_STOP=1"];
+let laeuft = false;
+let passed = 0;
+const umgebung = { PATH: "/usr/bin:/bin", LANG: "C", TZ: "UTC", PGCONNECT_TIMEOUT: "5" };
+function native(name, args, input) {
+  const result = spawnSync(path.join(bin, name), args, { env: umgebung, encoding: "utf8", input, timeout: 35000 });
+  assert.equal(result.status, 0, name + " " + (result.error || result.stderr));
+  return result.stdout.trim();
+}
+function sql(anweisungen) { return native("psql", psqlArgs, anweisungen); }
+function cli(befehl, options, { fehler, env = process.env } = {}) {
+  const args = Object.entries(options).flatMap(([name, wert]) => ["--" + name, wert]);
+  const result = spawnSync(process.execPath, [path.join(__dirname, "op01-sicherung.js"), befehl, ...args], {
+    env, encoding: "utf8", timeout: 45000
+  });
+  assert.ifError(result.error);
+  if (fehler) {
+    assert.equal(result.status, 1, result.stdout || result.stderr);
+    assert.match(result.stderr, fehler);
+    assert.equal(result.stdout, "");
+    return;
+  }
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+function ok(name) { console.log("PASS " + name); passed++; }
+
+try {
+  assert.equal(loeschdatum(new Date("2026-01-31T12:00:00Z")), "2026-04-30");
+  assert.equal(loeschdatum(new Date("2026-03-30T22:30:00Z")), "2026-06-30");
+  ok("Drei Kalendermonate in Berliner Zeit mit Monatsende");
+
+  native("initdb", ["-D", cluster, "-U", "postgres", "-A", "trust", "-E", "UTF8", "--locale=C"]);
+  native("pg_ctl", ["-D", cluster, "-l", path.join(root, "pg.log"), "-o",
+    "-c listen_addresses= -c unix_socket_directories=" + root, "-w", "start"]);
+  laeuft = true;
+  sql("create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;" +
+    "create role op01_test_member nologin noinherit; grant authenticated to op01_test_member with inherit false;" +
+    "create schema auth; create schema storage;" +
+    "create function auth.jwt() returns jsonb language sql stable as $f$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $f$;" +
+    "create table auth.users(id uuid primary key); create table auth.sessions(id uuid primary key, user_id uuid references auth.users);" +
+    "create schema op03_synthetisch; create table op03_synthetisch.ueberleitung(auth_id uuid references auth.users, revision integer);" +
+    "create table storage.objects(id uuid primary key);");
+  const supabase = path.join(__dirname, "../supabase");
+  sql(fs.readFileSync(path.join(supabase, "schema.sql"), "utf8"));
+  for (const migration of ["20260712_tenant_rls_policies.sql", "20260717_llm_budget_reservation.sql",
+    "20260808_scalable_job_queue.sql", "20260809_jobqueue_wiedervorlage.sql", "20261112130226_auth_store_cas_patch_v1.sql",
+    "20261123110000_quellen_dlq.sql", "20261208021707_auth_store_hot_columns.sql"]) {
+    sql(fs.readFileSync(path.join(supabase, "migrations", migration), "utf8"));
+  }
+  sql("insert into public.profiles(id,name) values ('op01-a','Synthetisch A'),('op01-b','Synthetisch B');" +
+    "insert into public.briefings(id,user_id) values ('op01-a','op01-a'),('op01-b','op01-b');" +
+    "insert into public.helmut_store(id,data) values ('main-auth','{\"sessions\":[{\"id\":\"synthetisch\"}]}');" +
+    "select public.helmut_auth_cas_patch_v2('main-auth',null,gen_random_uuid(),' {\"betriebskostenBudget\":{\"ausgang\":\"UNKNOWN\"}}',array[]::text[]);" +
+    "insert into auth.users(id) values ('a0000000-0000-4000-8000-000000000001');" +
+    "insert into auth.sessions values ('a0000000-0000-4000-8000-000000000002','a0000000-0000-4000-8000-000000000001');" +
+    "insert into op03_synthetisch.ueberleitung values ('a0000000-0000-4000-8000-000000000001',2);");
+
+  const keyDir = path.join(root, "keys");
+  const archiveDir = path.join(root, "backups");
+  const copyDir = path.join(root, "copy");
+  for (const dir of [keyDir, archiveDir, copyDir]) fs.mkdirSync(dir, { mode: 0o700 });
+  const schluessel = path.join(keyDir, "key");
+  const falscherSchluessel = path.join(keyDir, "anderer-key");
+  const archiv = path.join(archiveDir, "beleg.hlb");
+  const kopie = path.join(copyDir, "beleg.hlb");
+  const optionen = { archiv, schluessel, cluster, db: "postgres", user: "postgres", "pg-bin": bin };
+  const id = cli("schluessel", { schluessel }).schluessel;
+  assert.equal(fs.statSync(schluessel).mode & 0o777, 0o600);
+  cli("schluessel", { schluessel }, { fehler: /EEXIST/ });
+  assert.equal(fs.statSync(schluessel).size, 32);
+  ok("Schluessel ist privat und wird nie ueberschrieben");
+
+  const quellQuittung = cli("sichern", optionen, { env: { ...process.env, PGOPTIONS: "-c statement_timeout=1" } });
+  assert.equal(quellQuittung.schluessel, id);
+  assert(quellQuittung.dumpBytes > 0 && quellQuittung.policies > 0);
+  assert.equal(fs.statSync(archiv).mode & 0o777, 0o600);
+  assert(!fs.readFileSync(archiv).includes(Buffer.from("Synthetisch A")));
+  assert.equal(cli("pruefen", { archiv, schluessel }).sha256, quellQuittung.sha256);
+  ok("Konsistenter Dump mit Rollen und verschluesseltem, authentifiziertem Manifest");
+
+  const kopieQuittung = cli("kopieren", { archiv, ziel: kopie, schluessel });
+  assert.equal(kopieQuittung.sha256, quellQuittung.sha256);
+  assert.equal(kopieQuittung.anderesDateisystem, false);
+  cli("kopieren", { archiv, ziel: kopie, schluessel }, { fehler: /EEXIST/ });
+  assert.equal(cli("pruefen", { archiv: kopie, schluessel }).sha256, quellQuittung.sha256);
+  ok("Rueckgelesene Kopie und atomarer Schutz vor Ueberschreiben");
+
+  const restore = cli("wiederherstellen", { archiv: kopie, "pg-bin": bin, schluessel });
+  assert.equal(restore.wiederhergestellt, true);
+  assert.equal(restore.sha256, quellQuittung.sha256);
+  assert(restore.tabellenGeprueft >= quellQuittung.tabellenPublic + 4);
+  ok("Restore in zweitem Cluster mit RLS, App-Auth, GoTrue-Testbestand und synthetischem OP-03-Register");
+
+  const manipuliert = path.join(archiveDir, "manipuliert.hlb");
+  const bytes = fs.readFileSync(kopie);
+  bytes[bytes.length - 4] ^= 1;
+  fs.writeFileSync(manipuliert, bytes, { mode: 0o600 });
+  cli("wiederherstellen", { archiv: manipuliert, "pg-bin": bin, schluessel }, { fehler: /authenticat/i });
+  cli("schluessel", { schluessel: falscherSchluessel });
+  cli("pruefen", { archiv, schluessel: falscherSchluessel }, { fehler: /manifest|authenticat/i });
+  ok("Manipulierte Archive und ein fremder Schluessel sperren den Restore");
+
+  const ungeeignet = path.join(archiveDir, "ungeeignet.hlb");
+  sql("insert into storage.objects(id) values (gen_random_uuid())");
+  cli("sichern", { ...optionen, archiv: ungeeignet }, { fehler: /Storage enthaelt Dateien/ });
+  assert(!fs.existsSync(ungeeignet));
+  ok("Storage-Objekte sperren ein unvollstaendiges reines Datenbankbackup");
+
+  cli("loeschen", { archiv, schluessel, sha256: "0".repeat(64) }, { fehler: /Pruefsumme/ });
+  cli("loeschen", { archiv, schluessel, sha256: quellQuittung.sha256 }, { fehler: /Loeschdatum/ });
+  assert(fs.existsSync(archiv));
+  ok("Vorzeitiges oder ungebundenes Loeschen gesperrt");
+
+  const uhr = path.join(root, "fixture-uhr.cjs");
+  fs.writeFileSync(uhr, 'const RealDate = Date; global.Date = class extends Date { constructor(...args) { super(...(args.length ? args : [RealDate.UTC(2099, 0, 1)])); } };\n', { mode: 0o600 });
+  const geloescht = cli("loeschen", { archiv: kopie, schluessel, sha256: kopieQuittung.sha256 }, {
+    env: { ...process.env, NODE_OPTIONS: process.env.NODE_OPTIONS + " --require " + uhr }
+  });
+  assert.equal(geloescht.geloescht, true);
+  assert(!fs.existsSync(kopie));
+  assert(fs.existsSync(archiv));
+  ok("Faellige Loeschung erfasst nur die ausdruecklich gebundene synthetische Kopie");
+  console.log(passed + "/" + passed + " OP-01-Pruefgruppen bestanden");
+} finally {
+  if (laeuft) native("pg_ctl", ["-D", cluster, "-m", "fast", "-w", "stop"]);
+  fs.rmSync(root, { force: true, recursive: true });
+}
