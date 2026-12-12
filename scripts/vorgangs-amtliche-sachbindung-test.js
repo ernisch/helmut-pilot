@@ -6,6 +6,8 @@ const V = require("../lib/helmut/vorgang-identity");
 const { resolveVorgang, understandOneCluster } = require("../lib/helmut/understanding");
 const DIP = require("../lib/helmut/dip");
 const S = require("../lib/helmut/scheduler");
+const DESTATIS = require("../lib/helmut/quellen-destatis-rss-stand");
+const { toRawDocumentRow } = require("../lib/helmut/dedup");
 const doc = (id, title, day, summary = "") => ({ id, title, summary, published_at: `${day}T00:00:00Z` });
 const haushalt = doc("haushalt", "Entwurf eines Gesetzes über die Feststellung des Bundeshaushaltsplans für das Haushaltsjahr 2027 (Haushaltsgesetz 2027 - HG 2027) Finanzplan des Bundes 2026 bis 2030", "2026-09-25");
 const energie = doc("energie", "Entwurf eines Gesetzes zur Änderung des Energiewirtschaftsgesetzes zur Gewährung eines Zuschusses zu den Übertragungsnetzkosten für die Jahre 2027 bis 2029", "2026-10-02");
@@ -28,6 +30,20 @@ const digital39 = { id: "digital-39", source_type: "committee",
 const wohnen37 = { id: "wohnen-37", source_type: "committee",
   title: "Bauwesen, Bau, Wohnen, Kommunen, Städtebau, Stadtentwicklung: 37. Sitzung am Mittwoch, 9. Dezember 2026, 11:30 Uhr - 2. Ergänzungsmitteilung",
   url: "https://www.bundestag.de/resource/blob/1244094/37-Sitzung-09-12-2026-TO-2-E.pdf" };
+function destatis(datei, title, content, day) {
+  const item = { sourceId: DESTATIS.SOURCE_ID, sourceName: DESTATIS.NAME, sourceType: "official", linkType: "direct",
+    url: `https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/${day.slice(5, 7)}/${datei}.html`,
+    title, content, publishedAt: `${day}T07:00:00Z` };
+  item.parlamentsdatenHerkunft = DESTATIS.build({ id: DESTATIS.SOURCE_ID, url: DESTATIS.FEED_URL }, item);
+  assert.ok(item.parlamentsdatenHerkunft);
+  return toRawDocumentRow(item);
+}
+const handelsauszug = "Der Umsatz der Einzelhandelsunternehmen ist im Oktober gegenüber September 2026 kalender- und saisonbereinigt gestiegen. Im Vergleich zum Vorjahresmonat war der Umsatz niedriger.";
+const handel = destatis("PD26_415_45212", "Einzelhandelsumsatz im Oktober 2026 real um 0,5 % höher als im Vormonat", handelsauszug, "2026-11-30");
+const exporte = destatis("PD26_427_51", "Exporte im Oktober 2026: -2,1 % zum September 2026",
+  "Die deutschen Exporte und Importe sind im Oktober 2026 gegenüber September kalender- und saisonbereinigt gesunken. Im Vergleich zum Vorjahresmonat waren beide höher.", "2026-12-09");
+const maut = destatis("PD26_428_421", "Lkw-Maut-Fahrleistungsindex im November 2026: -1,1 % zum Vormonat",
+  "Die Fahrleistung der mautpflichtigen Lastkraftwagen ist im November gegenüber Oktober 2026 auf Bundesautobahnen kalender- und saisonbereinigt gesunken.", "2026-12-09");
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log("PASS " + name); }
 test("Bundeshaushalt und Energienetzgesetz bleiben in beiden Richtungen getrennt", () => {
@@ -141,6 +157,41 @@ test("Unvollständige, fremde oder widersprüchliche Sitzungsangaben bilden kein
     assert.notEqual(V.docsShareEvent(variante, arbeit46).grund, "bundestags-sitzungskonflikt");
   }
 });
+test("Amtliche Destatis-Meldungen erklären verschiedene Berichtsgegenstände trotz ähnlicher Statistikformeln", () => {
+  for (const [a, b] of [[handel, exporte], [handel, maut], [exporte, maut]]) {
+    for (const [neu, alt] of [[a, b], [b, a]]) {
+      assert.equal(V.docsShareEvent(neu, alt).grund, "destatis-serienkonflikt");
+      const { raw, source_type: _fundweg, ...bestandsprojektion } = alt;
+      const bestehendeQuelle = { ...bestandsprojektion, parlamentsdatenHerkunft: raw.parlamentsdatenHerkunft };
+      assert.equal(V.sameVorgang({ documents: [neu] }, { documents: [bestehendeQuelle] }).grund, "destatis-serienkonflikt");
+    }
+  }
+  assert.equal(V.clusterRawDocuments([handel, exporte, maut]).length, 3);
+});
+test("Ein begleitender Wirtschaftsbericht verbindet verschiedene amtliche Reihen nicht mittelbar", () => {
+  const bericht = doc("wirtschaft", "Exporte und Einzelhandelsumsatz im Oktober 2026", "2026-12-02",
+    handelsauszug + " Die deutschen Exporte sind gegenüber September kalender- und saisonbereinigt gesunken.");
+  assert.equal(V.docsShareEvent(handel, bericht).gleich, true);
+  assert.equal(V.docsShareEvent(exporte, bericht).gleich, true);
+  for (const rows of permutations([handel, exporte, bericht]))
+    assert.equal(V.clusterRawDocuments(rows).length, 2);
+  assert.equal(V.sameVorgang({ documents: [exporte] }, { documents: [bericht, handel] }).grund, "destatis-serienkonflikt");
+});
+test("Revision derselben Statistik und nicht eindeutig belegte Pressepfade behalten die Sachprüfung", () => {
+  const revision = destatis("PD26_416_45212", "Einzelhandelsumsatz im Oktober 2026 real um 0,6 % höher als im Vormonat",
+    "Der Oktoberwert für den Umsatz im Einzelhandel wurde aufgrund nachgemeldeter Umsätze revidiert. Im Oktober 2026 bleibt der kalender- und saisonbereinigte Umsatz höher.", "2026-11-30");
+  assert.equal(V.docsShareEvent(handel, revision).gleich, true);
+  assert.equal(V.sameVorgang({ documents: [revision] }, { documents: [handel] }).gleich, true);
+  const strom = destatis("PD26_406_51", "Elektrischer Strom im Wert von 4,3 Milliarden Euro im 1. bis 3. Quartal 2026 exportiert",
+    "Die Außenhandelsstatistik beziffert den Stromexport im Berichtszeitraum anhand ausgewerteter Warenpositionen. Die Handelswerte wurden anhand neu eingegangener Meldungen aktualisiert.", "2026-11-20");
+  const sammelmeldung = destatis("PD26_417_51", exporte.title + " und der Einzelhandelsumsatz im Oktober 2026",
+    handelsauszug, "2026-12-01");
+  for (const variante of [strom, sammelmeldung, { ...exporte, raw: {} },
+    { ...exporte, raw: { parlamentsdatenHerkunft: { ...exporte.raw.parlamentsdatenHerkunft, standHash: "0".repeat(64) } } },
+    { ...exporte, url: exporte.url.replace("www.destatis.de", "destatis.de.example.invalid") }]) {
+    assert.notEqual(V.docsShareEvent(handel, variante).grund, "destatis-serienkonflikt");
+  }
+});
 async function main() {
   const existing = { id: "ko-haushalt", vorgang_id: "vg-haushalt", headline: haushalt.title, updated_at: "2026-10-01" };
   const resolution = await resolveVorgang({ documents: [energie] }, {
@@ -151,24 +202,24 @@ async function main() {
   assert.equal(resolution.spuren.length, 1);
   assert.equal(resolution.spuren[0].gleich, false);
   passed++; console.log("PASS Resolver dokumentiert die sachliche Ablehnung des Bestands");
-  const altSitzung = { id: "ko-plenum-108", vorgang_id: "vg-plenum-108",
-    headline: protokoll108.title, understanding_status: "complete" };
-  const sitzungsDeps = {
-    findVorgangCandidates: async () => [altSitzung], getExistingStreng: async () => null,
-    listVorgangDocuments: async () => [protokoll108]
-  };
-  const neueSitzung = await resolveVorgang({ documents: [protokoll114] }, sitzungsDeps);
-  assert.equal(neueSitzung.resolution, "neu");
-  assert.equal(neueSitzung.spuren[0].grund, "bundestags-sitzungskonflikt");
   const gesperrt = () => assert.fail("Historische Fehlzuordnung darf keinen Modell- oder Schreibpfad öffnen");
-  const historischGemischt = await understandOneCluster({ documents: [protokoll114] }, {
-    ...sitzungsDeps, listVorgangDocuments: async () => [protokoll108, protokoll114],
-    verstehenVertrag: gesperrt, requestUnderstanding: gesperrt, save: gesperrt
-  });
-  assert.equal(historischGemischt.status, "skipped-bestandslesefehler");
-  assert.equal(historischGemischt.begruendung, "bundestags-sitzungskonflikt");
-  assert.equal(historischGemischt.bestandStatus, "complete");
-  passed++; console.log("PASS Resolver trennt neue Sitzungen und lässt historische Bindung gesperrt");
+  for (const [neu, alt, grund] of [[protokoll114, protokoll108, "bundestags-sitzungskonflikt"],
+    [exporte, handel, "destatis-serienkonflikt"]]) {
+    const altVorgang = { id: "ko-alt", vorgang_id: "vg-alt", headline: alt.title, understanding_status: "complete" };
+    const deps = { findVorgangCandidates: async () => [altVorgang], getExistingStreng: async () => null,
+      listVorgangDocuments: async () => [alt] };
+    const aufloesung = await resolveVorgang({ documents: [neu] }, deps);
+    assert.equal(aufloesung.resolution, "neu");
+    assert.equal(aufloesung.spuren[0].grund, grund);
+    const historischGemischt = await understandOneCluster({ documents: [neu] }, {
+      ...deps, listVorgangDocuments: async () => [alt, neu],
+      verstehenVertrag: gesperrt, requestUnderstanding: gesperrt, save: gesperrt
+    });
+    assert.equal(historischGemischt.status, "skipped-bestandslesefehler");
+    assert.equal(historischGemischt.begruendung, grund);
+    assert.equal(historischGemischt.bestandStatus, "complete");
+  }
+  passed++; console.log("PASS Resolver trennt amtliche Gegenstände und lässt historische Bindung gesperrt");
   console.log(`${passed}/${passed} Gruppen erfolgreich; offline, keine Production-Aktion.`);
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });
