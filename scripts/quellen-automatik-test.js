@@ -61,8 +61,11 @@ function welt() {
       assert.equal(options, undefined, "Entscheidung darf ausschliesslich lesen"); w.reads.push(url);
       if (url.startsWith("/rest/v1/helmut_anbieter_fenster?")) return w.konten || (w.verbraucht ? [
         { schluessel: "quellenarbeit|fenster", verbraucht: w.verbraucht },
+        ...(url.includes("reservierte-sekunden") ? [{ schluessel: "quellenarbeit|reservierte-sekunden",
+          verbraucht: w.sekunden ?? w.verbraucht * 300 }] : []),
         ...Array.from({ length: Math.max(0, w.verbraucht) }, (_, i) => ({ schluessel: `quellenarbeit|slot|${i}`, verbraucht: 1 }))] : []);
       if (url.includes("lease_owner=like.")) return w.abgebrochene;
+      if (url.includes("select=id&status=eq.laeuft")) return w.laufendeJobs || [];
       assert.ok(url.startsWith("/rest/v1/helmut_jobs?")); assert.match(url, url.includes("job_type=in.") ? /limit=101/ : /limit=1/);
       // Der Server filtert bewusst geschlossene Auftraege (Relevanzfenster/Obergrenze/
       // entfallener Bedarf) aus der Fehlerlesung. Die Ersatzantwort bildet genau die
@@ -71,11 +74,11 @@ function welt() {
       return url.includes("job_type=in.") ? w.faellig : w.offen.filter(j => orFilterLiest(j, url)).slice(0, 1);
     }
   };
-  w.pruefe = (env = ENV) => pruefe({ env, now: w.now, deps: w.deps });
-  w.gate = (arbeit, adminAuftrag = null, ganztags = false) => fenster.fuehreAus({ env: w.env || ENV, adminAuftrag, ganztags,
-    arbeit: async () => { w.arbeit++; return arbeit(); },
-    deps: { now: w.now, bereitschaft: async () => ({ bereit: w.bereit !== false }), automatik: () => w.pruefe(w.env),
-      reserviere: async () => { w.reservierungen++; return { verfuegbar: true, erlaubt: true }; },
+  w.pruefe = (env = ENV, ganztags = false, reparatur = null) => pruefe({ env, now: w.now, deps: w.deps, ganztags, reparatur });
+  w.gate = (arbeit, adminAuftrag = null, ganztags = false, reparatur = null) => fenster.fuehreAus({ env: w.env || ENV, adminAuftrag, ganztags,
+    arbeit: async ({ freigabe }) => { w.arbeit++; return arbeit(freigabe); },
+    deps: { now: w.now, bereitschaft: async () => ({ bereit: w.bereit !== false }), automatik: () => w.pruefe(w.env, ganztags, reparatur),
+      reserviere: async args => { w.reservierungen++; return w.reserviere ? w.reserviere(args) : { verfuegbar: true, erlaubt: true }; },
       klassen: { belege: async () => ({ erlaubt: true, slot: "synthetic-slot" }), gebeFrei: async () => { w.frei++; } } } });
   w.fertig = () => { w.plan = { zustand: "fertig", cursor: 1, auftraege: [{}] }; w.verbraucht = 1; w.laeufe = [w.run("success")]; };
   return w;
@@ -128,6 +131,96 @@ async function main() {
       w.weiter(15 * 60000); assert.equal((await w.gate(() => assert.fail("kein Fehler-Retry"))).grund, "automatik-startfehler");
     }
     assert.equal(w.reservierungen, 3); assert.equal(w.arbeit, 1);
+  });
+  await check("Quittierter vorübergehender Archiv-Leseausfall darf genau einen Folgetakt nutzen", async () => {
+    const w = welt(); w.weiter(30 * 60000); w.verbraucht = 1;
+    w.plan = { zustand: "offen", cursor: 0, auftraege: [{}] };
+    const lauf = { ...w.run("failed", "planung-archivtransport-fortsetzbar"),
+      runId: "cron-crawl-20261111031501-synth", location: "hetzner-de", fehlerklasse: "planung-fehlgeschlagen",
+      zielmenge: 4, processed: 2, deferred: 2, wiederholt: 0, fehlgeschlagen: 0, leaseVerloren: 0 };
+    w.laeufe = [lauf];
+    const pruefen = () => pruefe({ env: ENV, now: w.now, deps: w.deps, ganztags: true });
+    assert.equal((await pruefen()).grund, "automatik-restarbeit");
+    for (const abweichung of [{ deferred: 1 }, { leaseVerloren: 1 }, { location: "vercel" },
+      { reason: "planung-archivursprung-nicht-bestaetigt" }]) {
+      w.laeufe = [{ ...lauf, ...abweichung }];
+      assert.equal((await pruefen()).grund, "automatik-startfehler");
+    }
+    w.verbraucht = 2;
+    w.laeufe = [lauf, { ...lauf, runId: "cron-crawl-20261111030001-synth",
+      startedAt: "2026-11-11T03:00:01.000Z", finishedAt: "2026-11-11T03:01:00.000Z" }];
+    assert.equal((await pruefen()).grund, "automatik-startfehler");
+  });
+  await check("Behobener Archiv-Planfehler nutzt genau den regulären Slot mit gebundener Freigabe", async () => {
+    const w = welt(); w.weiter(30 * 60000); w.verbraucht = 1;
+    const tag = "2026-11-11", altTag = "2026-11-10";
+    const person = require("../lib/helmut/scheduler").personNewsSource({ id: "fixture", fullName: "Mara Beispiel" });
+    const archive = person.rssUrls[1];
+    const quelle = { ...person, rssUrl: archive, rssUrls: [archive] };
+    const alt = { jobType: "source_fetch", idempotencyKey: "archiv", tenantId: "fixture", priority: 300, maxAttempts: 3,
+      freshnessWindow: altTag + "T00Z", dueAt: altTag + "T03:00:00Z",
+      payload: { art: "person-archiv", quelle: { ...quelle, name: "Mara Beispiel News-Suche" } } };
+    const auftrag = { ...alt, dueAt: tag + "T03:15:00Z", payload: { ...alt.payload, quelle } };
+    const manifestHash = "c".repeat(64), fehlerCommit = "a".repeat(40), fixCommit = "b".repeat(40);
+    w.plan = { tag, manifestHash, zustand: "offen", cursor: 0, auftraege: [auftrag] };
+    const ursprung = { tag: altTag, zustand: "fertig", cursor: 1, auftraege: [alt] };
+    w.deps.journal.lesen = async t => t === tag ? w.plan : t === altTag ? ursprung : null;
+    const fehler = { ...w.run("failed", "planung-archivursprung-abweichend"),
+      runId: "cron-crawl-20261111031501-synth", location: "hetzner-de", fehlerklasse: "planung-fehlgeschlagen", commit: fehlerCommit,
+      startedAt: tag + "T03:15:01Z", finishedAt: tag + "T03:19:00Z",
+      planreparaturHash: require("../lib/helmut/quellen-planungsrest").archivfehlerBindung(w.plan),
+      zielmenge: 4, processed: 2, deferred: 2, wiederholt: 0, fehlgeschlagen: 0, leaseVerloren: 0 };
+    w.laeufe = [fehler];
+    w.env = { ...ENV, HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_COMMIT_SHA: fixCommit, HELMUT_SOURCE_MODE: "on", HELMUT_VERSTEHEN_CAS: "on" };
+    const reparatur = { laufId: "admin-quellen-" + tag + "-00000000-0000-4000-8000-000000000001",
+      ziel: { runId: fehler.runId, fehlerCommit, fixCommit, manifestHash, cursor: 0 } };
+    const pruefen = (r = reparatur, env = w.env) => w.pruefe(env, true, r);
+    assert.equal((await pruefen(null)).grund, "automatik-startfehler");
+    assert.equal((await pruefen()).grund, "automatik-restarbeit");
+    w.laeufe = [{ ...fehler, planreparaturHash: undefined }];
+    assert.equal((await pruefen()).grund, "automatik-startfehler");
+    w.laeufe = [fehler];
+    w.sekunden = 0;
+    assert.equal((await pruefen()).erlaubt, false);
+    delete w.sekunden;
+    w.verbraucht = 2;
+    w.laeufe = [fehler, { ...w.run("success"), runId: reparatur.laufId,
+      startedAt: tag + "T03:00:01Z", finishedAt: tag + "T03:01:00Z" }];
+    assert.equal((await pruefen()).erlaubt, false);
+    w.verbraucht = 1;
+    w.laeufe = [fehler];
+    for (const ziel of [{ cursor: 1 }, { manifestHash: "e".repeat(64) }, { fixCommit: fehlerCommit },
+      { fehlerCommit: "f".repeat(40) }, { runId: "cron-crawl-20261111031501-fremd" }]) {
+      assert.equal((await pruefen({ ...reparatur, ziel: { ...reparatur.ziel, ...ziel } })).erlaubt, false);
+    }
+    assert.equal((await pruefen(reparatur, { ...w.env, HELMUT_EXEC_LOCATION: "vercel" })).erlaubt, false);
+    assert.equal((await pruefen(reparatur, { ...w.env, HELMUT_SOURCE_MODE: "off" })).erlaubt, false);
+    w.laufendeJobs = [{ id: "aktive-lease" }];
+    assert.equal((await pruefen()).erlaubt, false);
+    w.laufendeJobs = [];
+    alt.payload.quelle = { ...alt.payload.quelle, url: "https://example.invalid/andere-quelle" };
+    assert.equal((await pruefen()).erlaubt, false);
+    alt.payload.quelle = { ...quelle, name: "Mara Beispiel News-Suche" };
+    const vorher = structuredClone(w.plan);
+    const verbucht = [];
+    w.reserviere = ({ schluessel }) => {
+      verbucht.push(schluessel);
+      return { verfuegbar: true, erlaubt: true };
+    };
+    const repariert = await w.gate(freigabe => {
+      assert.equal(freigabe.slot, "03:30");
+      w.verbraucht = 2;
+      w.laeufe = [fehler, { ...w.run("success"), runId: reparatur.laufId }];
+      return { ok: true };
+    }, null, true, reparatur);
+    assert.equal(repariert.ok, true);
+    assert.deepEqual(verbucht, ["quellenarbeit|slot|03:30", "quellenarbeit|fenster", "quellenarbeit|reservierte-sekunden"]);
+    assert.deepEqual(w.plan, vorher);
+    w.weiter(15 * 60000);
+    assert.equal((await w.gate(() => assert.fail("keine Wiederholung"), null, true, reparatur)).grund, "automatik-startfehler");
+    assert.equal(w.arbeit, 1);
+    assert.equal(w.reservierungen, 3);
+    assert.equal((await pruefen(null)).erlaubt, true);
   });
   const vorfall = () => {
     const w = welt();

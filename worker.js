@@ -70,18 +70,27 @@ function konfigurationsfehler(env = process.env) {
   return null;
 }
 
-function quellenlauf({ adminAuftrag = null, bindung = null } = {}) {
-  const wiederaufnahme = adminAuftrag ? require("./lib/helmut/quellen-wiederaufnahme") : null;
+function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null } = {}) {
+  const wiederaufnahme = adminAuftrag || planbindung ? require("./lib/helmut/quellen-wiederaufnahme") : null;
+  if (adminAuftrag && planbindung) throw Error("wiederaufnahme-auftrag");
   if (adminAuftrag) wiederaufnahme.pruefeBindung(adminAuftrag, bindung);
+  if (planbindung) wiederaufnahme.pruefePlanbindung(planbindung);
+  const betreiberauftrag = adminAuftrag || planbindung?.auftrag;
   return arbeitsfenster.fuehreAus({ ganztags: true, adminAuftrag,
-    vorAdminReservierung: wiederaufnahme ? () => wiederaufnahme.pruefeLive(adminAuftrag, bindung) : null,
+    vorAdminReservierung: adminAuftrag ? () => wiederaufnahme.pruefeLive(adminAuftrag, bindung) : null,
+    // Die Plankorrektur nutzt denselben Slot und dieselben Grenzen wie die
+    // Automatik. Die Lesefreigabe wird innerhalb der vorhandenen Lease geprüft.
+    ...(planbindung ? { deps: { automatik: () => wiederaufnahme.pruefePlanLive(planbindung) } } : {}),
     arbeit: async ({ freigabe, startMs }) => {
-    const runId = adminAuftrag ? require("./lib/helmut/quellen-adminstart").laufId(adminAuftrag) : helmutRunId("cron-crawl", startMs);
+    const runId = betreiberauftrag ? require("./lib/helmut/quellen-adminstart").laufId(betreiberauftrag) : helmutRunId("cron-crawl", startMs);
+    const verarbeite = () => runCronUeberWarteschlange("crawl", {
+      deadlineMs: 270000, runId, startedMs: startMs, arbeitsfenster: freigabe, planreparatur: Boolean(planbindung),
+      buildV3Briefing: (...args) => require("./server").__buildV3Briefing(...args)
+    });
+    const reparierterLauf = planbindung ? await verarbeite() : null;
+    if (planbindung && !wiederaufnahme.ausgangBestaetigt(reparierterLauf)) return reparierterLauf;
     const ergebnis = await abdeckung.runQuellenCronMitAbdeckung(
-      () => runCronUeberWarteschlange("crawl", {
-        deadlineMs: 270000, runId, startedMs: startMs, arbeitsfenster: freigabe,
-        buildV3Briefing: (...args) => require("./server").__buildV3Briefing(...args)
-      }),
+      planbindung ? () => reparierterLauf : verarbeite,
       // Nach der Queue-Arbeit nutzt die Abdeckung nur die verbleibende Slotzeit;
       // der gemeinsame Leser zieht seine Schreibreserve von dieser Restzeit ab.
       { runId, cronName: "crawl", deadlineAt: startMs + ABSCHLUSSFRIST_MS, maxReadMs: ABSCHLUSSFRIST_MS }

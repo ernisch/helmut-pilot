@@ -27,15 +27,18 @@ async function laufquittung(t, bilanz, verfuegbar = true, neuGeplant = false, op
     quittungen.push(eintrag);
     return optionen.schreibeQuittung ? optionen.schreibeQuittung(eintrag) : { ok: true };
   });
-  t.mock.method(pipeline, "setzePlanungFort", async () => ({ ok: true, ausstehend: 0, tagesplan: {}, neuGeplant }));
+  t.mock.method(pipeline, "setzePlanungFort", async () => ({ ok: true, ausstehend: 0, tagesplan: {}, neuGeplant, ...optionen.plan }));
   t.mock.method(pipeline, "betriebsstatus", async () => ({ zustand: "test" }));
-  t.mock.method(dispatch, "abgleich", async () => ({}));
-  t.mock.method(dispatch, "versendeAbsichten", async () => ({}));
+  if (optionen.wieder) t.mock.method(pipeline, "wiedervorlageBelegt", async () => optionen.wieder);
+  t.mock.method(dispatch, "abgleich", async () => optionen.outbox || { uebersprungen: true, grund: "dispatch-off" });
+  t.mock.method(dispatch, "versendeAbsichten", async () => optionen.weck || { uebersprungen: true, grund: "dispatch-off" });
   t.mock.method(worker, "durchlauf", async () => ({ ...bilanz,
     ...(optionen.blobSpiegel ? { blobSpiegel: optionen.blobSpiegel } : {}),
     bilanzen: [{ ...bilanz, verfuegbar }] }));
-  const ergebnis = await runCronUeberWarteschlange("crawl", { arbeitsfenster: {} });
-  assert.equal(quittungen.length, 2);
+  const ergebnis = await runCronUeberWarteschlange("crawl", { arbeitsfenster: optionen.arbeitsfenster || {},
+    planreparatur: optionen.planreparatur });
+  assert.equal(quittungen.length, optionen.planreparatur && !ergebnis.lauftelemetrie.start ? 1 : 2);
+  if (quittungen.length === 1) return { ergebnis, abschluss: null };
   assert.equal(quittungen[1].status, ergebnis.lauftelemetrie.status);
   return { ergebnis, abschluss: quittungen[1] };
 }
@@ -55,6 +58,55 @@ test("Bestätigte Vertagung zählt und ergibt success", async t => {
   assert.equal(ergebnis.ok, true);
   assert.equal(abschluss.status, "success");
   assert.equal(abschluss.deferred, 1);
+});
+
+test("Archiv-Lesestörung erlaubt nur vollständig quittierter Arbeit ein Folgetakt", async t => {
+  const plan = { ok: false, grund: "planung-archivtransport-fortsetzbar", ausstehend: 1 };
+  const voll = { reserviert: 2, erledigt: 1, zurueckgestellt: 1, endgueltigFehlgeschlagen: 0, leaseVerloren: 0,
+    nichtUebernommen: 0, zurueckstellungNichtVerfuegbar: 0, stapelrestNichtZurueckgegeben: 0 };
+  for (const [name, bilanz, zusatz, grund] of [
+    ["bestätigt", voll, {}, plan.grund],
+    ["unvollständig", { ...voll, reserviert: 3 }, {}, "planung-archivursprung-nicht-bestaetigt"],
+    ["Spiegel fehlt", voll, { blobSpiegel: { geschrieben: false } }, "planung-archivursprung-nicht-bestaetigt"],
+    ["Wiedervorlage ungeklärt", voll, { wieder: { verfuegbar: false } }, "planung-archivursprung-nicht-bestaetigt"],
+    ["Outbox ungeklärt", voll, { outbox: { verfuegbar: false } }, "planung-archivursprung-nicht-bestaetigt"],
+    ["Versand ungeklärt", voll, { weck: { transportVerfuegbar: true, unbestaetigt: 1 } }, "planung-archivursprung-nicht-bestaetigt"],
+    ["Nach Versand fehlt der Speicherbeleg", voll, { outbox: { verfuegbar: true },
+      weck: { transportVerfuegbar: true, vergeben: 1, versendet: 1, fehlgeschlagen: 0 } }, "planung-archivursprung-nicht-bestaetigt"],
+    ["Bestätigte leere Schatten-Outbox", voll, { outbox: { verfuegbar: true },
+      weck: { transportVerfuegbar: true, vergeben: 0, versendet: 0, fehlgeschlagen: 0 } }, plan.grund]
+  ]) {
+    await t.test(name, async unter => {
+      const { abschluss } = await laufquittung(unter, bilanz, true, false, { plan, arbeitsfenster: { ganztags: true },
+        wieder: { verfuegbar: true }, ...zusatz });
+      assert.equal(abschluss.status, "failed");
+      assert.equal(abschluss.reason, grund);
+    });
+  }
+});
+
+test("Relationale Fehlquittung bindet genau den engen Reparaturhash", async () => {
+  const basis = { process: "warteschlange-crawl", runId: "cron-crawl-20261213000001-synth", location: "hetzner-de",
+    status: "failed", fehlerklasse: "planung-fehlgeschlagen", reason: "planung-archivursprung-abweichend",
+    planreparaturHash: "a".repeat(64) };
+  const schreiben = async entry => storage.schreibeWarteschlangenLaufquittung(entry, { bereit: true, insertRelational: async () => {} });
+  const { relationalRowToProcessRun } = require("../lib/helmut/blob-relational");
+  const gut = await schreiben(basis);
+  assert.equal(gut.zeile.telemetrie.planreparaturHash, basis.planreparaturHash);
+  assert.equal(relationalRowToProcessRun(gut.zeile).planreparaturHash, basis.planreparaturHash);
+  for (const anders of [{ status: "success" }, { reason: "anderer-grund" }, { planreparaturHash: "unzulässiger Freitext" }]) {
+    const { zeile } = await schreiben({ ...basis, ...anders });
+    assert.equal(zeile.telemetrie?.planreparaturHash, undefined);
+  }
+});
+
+test("Kontrollierte Wiederaufnahme ohne bestätigte Startquittung fasst den Plan und die Queue nicht an", async t => {
+  const { ergebnis, abschluss } = await laufquittung(t, {}, true, false,
+    { planreparatur: true, schreibeQuittung: () => ({ ok: false }) });
+  assert.equal(abschluss, null);
+  assert.equal(ergebnis.lauftelemetrie.status, "unbekannt");
+  assert.equal(pipeline.setzePlanungFort.mock.callCount(), 0);
+  assert.equal(worker.durchlauf.mock.callCount(), 0);
 });
 
 test("Neuer Quellenplan löst keine pauschale altersbasierte Wiedervorlage aus", async t => {

@@ -162,6 +162,73 @@ async function pruefeWiederaufnahme() {
     const child=spawnSync(process.execPath,["-e",childCode],{input:JSON.stringify(gut),encoding:"utf8",timeout:5000});
     assert.equal(child.status,exit,child.stderr);assert.deepEqual(JSON.parse(child.stdout).nativeAntwort,native);checks++;
   }
+  const planbindung = { version: 2, auftrag: gut.auftrag, gelesenAm: gut.gelesenAm, buchHash: "d".repeat(64),
+    ziel: { runId: "cron-crawl-20261128080001-synth", fehlerCommit: "b".repeat(40),
+      fixCommit: "a".repeat(40), manifestHash: "e".repeat(64), cursor: 3 },
+    codeHashes: { ...gut.codeHashes, "lib/helmut/quellen-planungsrest.js": "c".repeat(64),
+      "lib/helmut/scalable-pipeline.js": "c".repeat(64), "lib/helmut/source-demand.js": "c".repeat(64),
+      "lib/helmut/quellen-warteschlangenlauf.js": "c".repeat(64),
+      "lib/helmut/storage.js": "c".repeat(64), "lib/helmut/blob-relational.js": "c".repeat(64) } };
+  planbindung.digest = W.digest(planbindung);
+  W.pruefePlanbindung(planbindung, zeit); checks++;
+  assert.equal((await W.pruefePlanLive(planbindung, { jetzt: () => zeit, lese: async () => ({ ...planbindung }) })).erlaubt, true);
+  checks++;
+  for (const aendere of [b => b.ziel.cursor++, b => b.ziel.fixCommit = b.ziel.fehlerCommit, b => b.gelesenAm = new Date(zeit - 300001).toISOString()]) {
+    const b = structuredClone(planbindung);
+    aendere(b);
+    assert.throws(() => W.pruefePlanbindung(b, zeit), /wiederaufnahme-/);
+    checks++;
+  }
+  for (const aktualisieren of [b => b.buchHash = "f".repeat(64), b => b.codeHashes["worker.js"] = "f".repeat(64)]) {
+    const frisch = structuredClone(planbindung);
+    aktualisieren(frisch);
+    frisch.digest = W.digest(frisch);
+    await assert.rejects(W.pruefePlanLive(planbindung, { jetzt: () => zeit, lese: async () => frisch }), /vorwert-drift/);
+    checks++;
+  }
+  {
+    const file = require.resolve("../lib/helmut/quellen-wiederaufnahme");
+    const childCode = `const M=require('node:module'),load=M._load,file=${JSON.stringify(file)};
+      process.argv=[process.execPath,file,'--freigeben'];Date.now=()=>${zeit};
+      M._load=function(id,parent,isMain){if(parent?.filename===file&&id==='../../worker')return{
+        quellenlauf:async ({ planbindung, adminAuftrag })=>{
+          if(planbindung?.version!==2 || adminAuftrag) throw Error("wiederaufnahme-auftrag");
+          return ${JSON.stringify(success)};
+        }};return load.apply(this,arguments);};M._load(file,null,true);`;
+    const child = spawnSync(process.execPath, ["-e", childCode], { input: JSON.stringify(planbindung), encoding: "utf8", timeout: 5000 });
+    assert.equal(child.status, 0, child.stderr);
+    const antwort = JSON.parse(child.stdout);
+    assert.equal(antwort.ergebnis.zustand, "abgeschlossen");
+    assert.equal(antwort.nativeAntwort, undefined);
+    checks++;
+  }
+  {
+    const file = require.resolve("../worker");
+    const childCode = `const M=require('node:module'),load=M._load,file=${JSON.stringify(file)};
+      const A=require('node:assert/strict'), V=require('./lib/helmut/quellen-wiederaufnahme');
+      Date.now=()=>${zeit};
+      M._load=function(id,parent,isMain){if(parent?.filename===file){
+        if(id.endsWith('/quellen-arbeitsfenster'))return{fuehreAus:async ({adminAuftrag,deps,arbeit})=>{
+          A.equal(adminAuftrag,null);
+          A.equal((await deps.automatik()).erlaubt,true);
+          return arbeit({freigabe:{slot:"12:00"},startMs:Date.now()});
+        }};
+        if(id.endsWith('/quellen-wiederaufnahme'))return{...V,pruefePlanLive:async()=>({erlaubt:true})};
+        if(id.endsWith('/quellen-warteschlangenlauf'))return{runCronUeberWarteschlange:async (_,o)=>{
+          A.equal(o.planreparatur,true);
+          A.match(o.runId,/^admin-quellen-/);
+          return {ok:false,lauftelemetrie:{start:false,ende:false,status:"unbekannt"}};
+        }};
+        if(id.endsWith('/cron-abdeckung'))return {runQuellenCronMitAbdeckung:async (...args)=>A.fail("keine Abdeckung")};
+        if(id.endsWith('/paket-nachzug'))return {nachziehen:async (...args)=>A.fail("kein Nachzug")};
+      }return load.apply(this,arguments);};
+      M._load(file,null,false).quellenlauf({planbindung:${JSON.stringify(planbindung)}}).then(r=>{
+        A.equal(r.lauftelemetrie.status,"unbekannt");
+      }).catch(e=>{console.error(e);process.exitCode=1;});`;
+    const child = spawnSync(process.execPath, ["-e", childCode], { encoding: "utf8", timeout: 5000 });
+    assert.equal(child.status, 0, child.stderr);
+    checks++;
+  }
   console.log("PASS "+checks+" gezielte Wiederaufnahme-Bindungen; keine Netzwerk-/Modellaufrufe");
 }
 
