@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { loeschdatum } = require("./op01-sicherung");
+const { nachlaufSql } = require("./op01-wiederanlaufschutz");
 
 const bin = process.env.HELMUT_OP01_PG_BIN;
 assert(path.isAbsolute(bin || ""), "HELMUT_OP01_PG_BIN ist der absolute Pfad zur vorhandenen PostgreSQL-Version");
@@ -73,7 +74,7 @@ try {
     "insert into public.briefings(id,user_id) values ('op01-a','op01-a'),('op01-b','op01-b');" +
     "insert into public.helmut_store(id,data) values ('main-auth','{\"users\":[{\"id\":\"konto-a\",\"politicianId\":\"op01-a\",\"passwordHash\":\"alt\"},{\"id\":\"konto-b\",\"politicianId\":\"op01-b\",\"passwordHash\":\"alt\"}],\"sessions\":[{\"id\":\"synthetisch\"}],\"passwordTokens\":[{\"id\":\"altlink\"}]}');" +
     "insert into public.helmut_store(id,data) values ('main-p-op01-a','{\"briefings\":[1]}');" +
-    "select public.helmut_auth_cas_patch_v2('main-auth',null,gen_random_uuid(),' {\"betriebskostenBudget\":{\"ausgang\":\"UNKNOWN\"},\"llmUsage\":[{\"politicianId\":\"op01-a\"},{\"politicianId\":\"op01-b\"}]}',array[]::text[]);" +
+    "select public.helmut_auth_cas_patch_v2('main-auth',null,gen_random_uuid(),' {\"betriebskostenBudget\":{\"ausgang\":\"UNKNOWN\"},\"llmUsage\":[{\"id\":\"auth-beleg-a\",\"politicianId\":\"op01-a\",\"totalTokens\":47,\"estimatedCost\":0.75,\"runId\":\"alter-lauf\",\"error\":\"detail\"},{\"id\":\"auth-beleg-tenant-a\",\"tenantId\":\"op01-a\",\"costIntentId\":\"kostenplan\",\"runId\":\"alter-lauf\"},{\"id\":\"auth-beleg-b\",\"politicianId\":\"op01-b\",\"error\":\"fremder-bestand\"}]}',array[]::text[]);" +
     "insert into public.helmut_store(id,data) values ('main-cron-fairness','{\"crons\":{\"crawl\":{\"op01-a\":{},\"op01-b\":{}}},\"laeufe\":{\"run\":{\"geplant\":[\"op01-a\",\"op01-b\"],\"blockiert\":[\"op01-a\"],\"ausgaenge\":{\"op01-a\":{},\"op01-b\":{}}}}}');" +
     "insert into auth.users(id,encrypted_password) values ('a0000000-0000-4000-8000-000000000001','synthetischer-altwert')," +
       "('a0000000-0000-4000-8000-000000000003','synthetischer-zweitwert');" +
@@ -162,6 +163,7 @@ try {
   assert.equal(geschuetzt.nachlauf.rohobjekteVerbleibend, 2);
   assert.equal(geschuetzt.nachlauf.altzugangGesperrt, true);
   assert.equal(geschuetzt.nachlauf.mandatssperren, "nachgefuehrt");
+  assert.equal(geschuetzt.nachlauf.loeschvollzug, "altbestand-teilnachweis");
   assert.equal(geschuetzt.wiederfreigabe, false);
   ok("Getrenntes Journal mit Hash und Stichtag bindet Loeschung und sperrt alte Zugaenge");
 
@@ -193,6 +195,93 @@ try {
   cli("nachlauf-pruefen", { ...nachlauf, archiv: konfliktArchiv, journal: konfliktJournal,
     "journal-sha256": konfliktBeleg.journalSha256, stichtag: konfliktStichtag }, { fehler: /psql fehlgeschlagen/ });
   ok("Widerspruechliche Mandatsbindung sperrt den Nachlauf statt Daten eines zweiten Mandats zu loeschen");
+
+  const zielDb = "op01_wiederherstellung";
+  sql("create database " + zielDb + " template postgres");
+  const zielSql = text => native("psql", [...psqlArgs, "-d", zielDb], text);
+  for (const migration of [
+    "20260718_source_crawl_telemetry.sql", "20260728_matching_audit.sql", "20260813090000_jobqueue_outbox.sql",
+    "20260813090100_verteilte_grenzen.sql", "20260814090000_queue_verbraucher.sql", "20261113165614_frische_tagesarbeit.sql",
+    "20261119091317_quellenfaelligkeit_claim.sql", "20261127131039_ko_quellenfassungen.sql"
+  ]) {
+    zielSql(fs.readFileSync(path.join(supabase, "migrations", migration), "utf8"));
+  }
+  zielSql("update public.helmut_store set data = jsonb_set(data,'{rawItems}','[]') where id='main';" +
+    "insert into public.raw_documents(id,source_id,source_type) values " +
+    "('rd-op01-privat','rp-op01-a-news-alt','person'),('rd-op01-amtlich','parlament','amtlich');" +
+    "insert into public.llm_usage(id,politician_id,user_id,estimated_cost,error) values " +
+    "('op01-kosten-a','op01-a','op01-a',0.75,'detail'),('op01-kosten-b','op01-b','op01-b',1.25,null);");
+  const queue = (type, key, payload, tenant = "null") => zielSql("select id from public.helmut_enqueue_job_mit_outbox(" +
+    "'" + type + "','" + key + "','2026-12-12T00Z','" + JSON.stringify(payload) + "',now(),80::smallint,3," + tenant + ",1)");
+  const jobPrivat = queue("source_fetch", "op01-privat-job", { mandatsId: "op01-a" }, "'op01-a'");
+  const jobGeteilt = queue("source_fetch", "op01-geteilt-job", { beispielMandate: ["op01-a", "op01-b"] });
+  const jobGemischt = queue("document_understanding", "op01-gemischter-job", { dokumentIds: ["rd-op01-privat", "rd-op01-amtlich"] });
+  const tag = "2026-12-12";
+  const auftraege = [
+    { tenantId: "op01-a", idempotencyKey: "op01-plan-privat", payload: { mandatsId: "op01-a" } },
+    { tenantId: "op01-b", idempotencyKey: "op01-plan-fremd", payload: { mandatsId: "op01-b" } }
+  ];
+  const tagesplan = { reihenfolge: ["op01-a", "op01-b"], zuteilung: { "op01-a": {}, "op01-b": {} } };
+  const manifestHash = zielSql("select encode(sha256(convert_to(public.helmut_quellenfassung_json('" +
+    JSON.stringify([tag, auftraege, tagesplan]) + "'),'UTF8')),'hex')");
+  zielSql("insert into public.helmut_store(id,data) values ('main-quellenplan-" + tag + "','" +
+    JSON.stringify({ version: 1, tag, auftraege, tagesplan, cursor: 1, zustand: "offen", manifestHash }) + "')");
+  zielSql(fs.readFileSync(path.join(supabase, "migrations", "20261212144000_mandatsjobs_loeschvollzug.sql"), "utf8"));
+  const nachlaufJetzt = nachlaufSql({ mandate: ["op01-a"] });
+  assert.throws(() => zielSql(nachlaufJetzt), /OP 01: Quellen- oder Sperrbindung nicht bestaetigt/);
+  assert.equal(zielSql("select count(*) from public.profiles"), "2");
+  assert.equal(zielSql("select count(*) from public.helmut_jobs where id='" + jobGemischt + "'"), "1");
+  zielSql("delete from public.helmut_jobs where id='" + jobGemischt + "'");
+  assert.equal(zielSql("select uebernommen from public.helmut_claim_tagesauftrag('" + jobPrivat + "','alter-worker',300000)"), "t");
+  assert.throws(() => zielSql(nachlaufJetzt), /OP 01: Warteschlange nicht freigegeben/);
+  assert.equal(zielSql("select count(*) from public.profiles"), "2");
+  zielSql("update public.helmut_jobs set status='wartend',lease_owner=null,lease_expires_at=null where id='" + jobPrivat + "'");
+  ok("Kanonischer Nachlauf sperrt bei gemischter Herkunft oder ungeklärtem laufenden Auftrag");
+
+  const vollzugArchiv = path.join(archiveDir, "vollzug.hlb");
+  const vollzugJournal = path.join(nachlaufDir, "vollzug.gcm");
+  const sicherung = cli("sichern", { ...optionen, db: zielDb, archiv: vollzugArchiv });
+  const vollzugStichtag = new Date().toISOString();
+  fs.writeFileSync(protokoll, JSON.stringify({
+    von: sicherung.snapshotZeit, bis: vollzugStichtag, loeschungen: [{ mandat: "op01-a", zeit: vollzugStichtag }]
+  }), { mode: 0o600 });
+  const vollzugSiegel = cli("nachlauf-siegeln", { archiv: vollzugArchiv, schluessel, protokoll, journal: vollzugJournal });
+  const vollzugRestore = cli("nachlauf-pruefen", {
+    ...nachlauf, archiv: vollzugArchiv, journal: vollzugJournal,
+    "journal-sha256": vollzugSiegel.journalSha256, stichtag: vollzugStichtag
+  });
+  assert.equal(vollzugRestore.nachlauf.loeschvollzug, "vollzogen");
+  assert.equal(vollzugRestore.wiederfreigabe, false);
+  assert.equal(zielSql("select count(*) from public.profiles"), "2");
+  ok("Verschlüsselter Restore mit echtem Löschschema quittiert den Nachlauf nur im zweiten Cluster");
+
+  const vollzugNachweis = JSON.parse(zielSql(nachlaufJetzt));
+  assert.equal(vollzugNachweis.loeschvollzug, "vollzogen");
+  assert.equal(vollzugNachweis.wiederfreigabe, false);
+  assert.equal(zielSql("select id from public.profiles"), "op01-b");
+  assert.equal(zielSql("select id from public.raw_documents"), "rd-op01-amtlich");
+  assert.equal(zielSql("select id from public.helmut_jobs"), jobGeteilt);
+  assert.equal(zielSql("select payload->'beispielMandate' from public.helmut_jobs"), '["op01-b"]');
+  assert.equal(zielSql("select job_id from public.helmut_job_outbox"), jobGeteilt);
+  const planNachlauf = JSON.parse(zielSql("select data from public.helmut_store where id='main-quellenplan-" + tag + "'"));
+  assert.deepEqual(planNachlauf.auftraege, [auftraege[1]]);
+  assert.equal(planNachlauf.cursor, 0);
+  assert.notEqual(planNachlauf.manifestHash, manifestHash);
+
+  assert.equal(zielSql("select sum(estimated_cost) from public.llm_usage"), "2.00");
+  assert.equal(zielSql("select politician_id is null and user_id is null and error is null from public.llm_usage where id='op01-kosten-a'"), "t");
+  assert.equal(zielSql("select vollzogen_at is not null from helmut_loeschschutz.sperren where mandat_hash=helmut_loeschschutz.schluessel('op01-a')"), "t");
+  assert.equal(zielSql("select count(*) from auth.sessions"), "0");
+  assert.deepEqual(JSON.parse(zielSql("select llm_usage from public.helmut_auth_store_v2 where id='main-auth'")), [
+    { id: "auth-beleg-a", totalTokens: 47, estimatedCost: 0.75 },
+    { id: "auth-beleg-tenant-a", costIntentId: "kostenplan" },
+    { id: "auth-beleg-b", politicianId: "op01-b", error: "fremder-bestand" }
+  ]);
+  assert.deepEqual(JSON.parse(zielSql("select betriebskosten_budget from public.helmut_auth_store_v2 where id='main-auth'")),
+    { ausgang: "UNKNOWN" });
+
+  assert.throws(() => zielSql("insert into public.profiles(id,name) values ('op01-a','zu spaet')"), /mandatsloeschung-gesperrt/);
+  ok("Kanonischer Nachlauf entfernt Einzelmandat, private Quelle und Queue, erhält fremde Arbeit und Kosten");
 
   const manipuliert = path.join(archiveDir, "manipuliert.hlb");
   const bytes = fs.readFileSync(kopie);

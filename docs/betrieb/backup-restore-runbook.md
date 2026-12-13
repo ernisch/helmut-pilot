@@ -97,7 +97,8 @@ ganzer DB-Stand gesichert. Das Archiv ist kein aktueller
 Widerrufsnachweis. Vor einer Wiederöffnung neuere Passwortänderungen,
 Deaktivierungen, Verbrauch von Einmallinks, Sitzungswiderrufe und
 Konto-/Mandatsbindungen aus den bestätigten Änderungsbelegen abgleichen.
-Welche Ablage und welches Journal OP 03 verwenden wird, steht noch aus.
+Der lokale OP-03-Stand bindet GoTrue, App-Auth und das private
+Register `helmut_authz`. Die produktive Abgleichquelle steht noch aus.
 Bei unklarem Stand bleibt das betroffene Konto bis zu einem bestätigten
 erneuten Einmalzugang gesperrt. Ebenso bleiben Job-Schreiber und
 Modellreservierungen bis zum Abgleich späterer Quittungen geschlossen.
@@ -134,13 +135,21 @@ beruht auf dem unabhängigen Löschnachweis. Ein altes gültiges Siegel beweist
 keinen heutigen Stand. Bei fehlender unabhängiger Bestätigung bleibt die
 Wiederöffnung gesperrt.
 
-Der Prüflauf entfernt nachvollziehbar gebundene Mandatsdaten, Kontospuren und
-personalisierte Warteschlangenreferenzen in einer Transaktion im lokalen
-Restore. Bei unerwarteten relationalen Mandatsresten schlägt er fehl. Geteilte
-amtliche Originale und ungeklärte historische Zuordnungen anhand ihrer
-konkreten Provenienz gesondert beurteilen. Alte Legacy-Passworthashes,
-Sitzungen und Einmallinks sowie vorhandene GoTrue-Sitzungen werden aus dem
-Prüfstand entfernt bzw. gesperrt. OP-03-Bindungen verbleibender Konten werden
+Der Prüflauf verwendet im isolierten Zielcluster eine Transaktion.
+Mit der vorhandenen Migration für Mandatsjobs nutzt er den regulären
+Löschvollzug auch im Restore. Er prüft die Herkunft und den Queue-Zustand,
+bereinigt gebundene Pläne und eigene Quelldaten, erhält fremde Aufträge und
+amtliche Originale und entkoppelt relationale Kostenbelege vom Mandat.
+Kostenbelege im Auth-Speicher behalten ihre Abrechnungsfelder und verlieren
+die Mandatsbindung. Der Prüfstand liest den bereinigten Belegbestand und
+das unveränderte Budgetbuch zurück. Bei gemischter Herkunft, einem
+ungeklärten laufenden Auftrag oder
+verbliebenen Mandatsdaten bricht der Nachlauf ab. Ein Altarchiv ohne
+diesen vollständigen Datenbankvertrag liefert nur `altbestand-teilnachweis`.
+Ältere Kopien brauchen vor einer Wiederöffnung denselben abgeglichenen
+Lösch- und Abrechnungsstand. Alte Legacy-Passworthashes, Sitzungen und
+Einmallinks sowie vorhandene GoTrue-Sitzungen werden im Prüfstand gesperrt
+oder entfernt. OP-03-Bindungen verbleibender Konten werden
 deaktiviert. Das Auth-Budget bleibt erhalten. Der Prüflauf öffnet keinen
 Kundenpfad, entfernt seinen Zielcluster und quittiert immer
 `wiederfreigabe: false`. Nach einer später gesondert freigegebenen
