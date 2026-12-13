@@ -30,6 +30,11 @@ async function run(profiles, options = {}) {
     require: id => id === "./lib/helmut/quellen-versorgungsstand"
       ? { lese: options.leseVersorgung || (async ({ mandat }) => options.versorgung?.[mandat] || null) }
       : serverRequire(id), crypto, Date: Clock,
+    classifyPipelineError: require("../lib/helmut/redact").classifyPipelineError,
+    speicherSchutz: {
+      VERTAGUNGSGRUND: require("../lib/helmut/speicher-schutz").VERTAGUNGSGRUND,
+      pruefe: () => ({ erlaubt: true, vertagen: false })
+    },
     console: { log() {}, warn() {}, error() {} },
     accounts: { recordSystemError: async () => {} },
     tenantContext: { resolveCronTenants: () => tenants.resolveCronTenants({ listProfiles: async () => {

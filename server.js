@@ -9046,7 +9046,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
       scope: `cron-${cronName}`,
       // Mandatskennungen verbleiben im geschuetzten Fairness-Laufdatensatz.
       message: fairness.ohneFortschritt
-        ? `KEIN Mandat begonnen (0 von ${tenantIds.length}) — Lauf ohne Fortschritt. Keine Fairnessgarantie.`
+        ? `KEIN Mandat begonnen (0 von ${tenantIds.length}) — Lauf ohne Fortschritt. KEINE Fairnessgarantie.`
         : `Zeitbudget erschoepft: ${budgetSkipped.length} von ${tenantIds.length} Mandaten nicht verarbeitet.`,
       path: `/api/cron/${cronName}`
     }).catch(() => {});
