@@ -1,0 +1,270 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const test = require("node:test");
+const { BEFUNDE: B, VERSION, lese } = require("../lib/helmut/betriebsmonitor");
+const { run } = require("./health-watch-check");
+
+const winter = new Date("2026-12-12T06:36:00Z");
+const sommer = new Date("2026-07-12T05:36:00Z");
+const profile = { id: "synthetisch-a", profileActive: true };
+const versorgt = { version: 1, zustand: "kein-bekannter-rueckstand",
+  pflichtAbrufabdeckung: { geplant: 4, bestaetigt: 4 } };
+const queue = { verfuegbar: true, zustand: "gruen", motor: { aktiv: true },
+  kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 0 }, blockiert: { anzahl: 0 } };
+
+function laufstand(now, { crawl = {}, pipeline = null } = {}) {
+  const frisch = {
+    status: "success",
+    abschlussUnauffaellig: true,
+    startedAt: new Date(now.getTime() - 6 * 60000).toISOString(),
+    createdAt: new Date(now.getTime() - 5 * 60000).toISOString()
+  };
+  const quellenlauf = crawl === null ? null : { ...frisch, ...crawl };
+  const pipelinelauf = pipeline === null ? null : { ...frisch, ...pipeline };
+  return { ok: true, latestRun: pipelinelauf || quellenlauf, laeufe: {
+    "warteschlange-crawl": quellenlauf, "warteschlange-pipeline": pipelinelauf
+  } };
+}
+
+function stand(tag, erzeugtAm, quittung = erzeugtAm, vollstaendig = true) {
+  return { briefing: { available: true, paketStatus: { tag, quittungGebunden: true, vollstaendig },
+    gespeicherterNachweis: { erzeugtAm }, privateNotiz: "BLEIBT-INTERN" },
+  frischeKontext: { lauf: { erzeugtAm: quittung } } };
+}
+
+function deps(extras = {}, storage = {}) {
+  return {
+    now: winter,
+    leseQueue: async () => queue,
+    leseLauf: async () => laufstand(extras.now || winter),
+    lesePaket: async () => stand("2026-12-12", "2026-12-12T06:28:00Z"),
+    leseQuellen: async () => versorgt,
+    storage: {
+      listFullProfiles: async () => [profile],
+      verstehenKennzahlen: async () => ({ verfuegbar: true, zustaende: [] }),
+      readAuthStore: async () => ({ systemErrors: [] }),
+      ...storage
+    },
+    ...extras
+  };
+}
+
+test("Technikprüfung und zu früher Morgentakt lesen keine Profile oder Pakete", async () => {
+  let profileGelesen = 0;
+  let paketeGelesen = 0;
+  const d = deps({ lesePaket: () => { paketeGelesen++; } }, {
+    listFullProfiles: () => { profileGelesen++; }
+  });
+  assert.equal((await lese(d)).morgen, "nicht-geprueft");
+  const fruehZeit = new Date("2026-12-12T06:29:59Z");
+  const frueh = await lese({ ...d, morgen: true, now: fruehZeit, leseLauf: () => laufstand(fruehZeit) });
+  assert.deepEqual(frueh, { version: VERSION, modus: "morgen", morgen: "vor-frist", ok: true, befunde: [] });
+  assert.equal(profileGelesen, 0);
+  assert.equal(paketeGelesen, 0);
+});
+
+test("Berliner Frist und Redaktionsschluss stimmen im Winter und Sommer", async () => {
+  for (const [now, tag, ende, schnitt] of [
+    [winter, "2026-12-12", "06:30", "05:45"],
+    [sommer, "2026-07-12", "05:30", "04:45"]
+  ]) {
+    const gelesen = [];
+    const d = deps({ now, morgen: true,
+      lesePaket: ({ userId, profile: p, buendelTageszeilen }) => {
+        assert.equal(userId, p.id);
+        assert.equal(buendelTageszeilen, true);
+        gelesen.push(userId);
+        return stand(tag, tag + "T" + ende + ":00Z");
+      },
+      leseQuellen: ({ quellenBis, nachlieferungen }) => {
+        assert.equal(new Date(quellenBis).toISOString(), tag + "T" + schnitt + ":00.000Z");
+        assert.equal(nachlieferungen, true);
+        return versorgt;
+      }
+    }, { listFullProfiles: async () => [profile, { id: "synthetisch-inaktiv", profileActive: false }] });
+    assert.deepEqual(await lese(d), { version: VERSION, modus: "morgen", morgen: "geprueft", ok: true, befunde: [] });
+    assert.deepEqual(gelesen, [profile.id]);
+  }
+});
+
+test("Fehlendes Briefing verdeckt keine Quellenlücke eines anderen aktiven Mandats", async () => {
+  const d = deps({ morgen: true,
+    lesePaket: ({ userId }) => userId === profile.id
+      ? { briefing: { reason: "tagespaket-fehlt" } }
+      : stand("2026-12-12", "2026-12-12T06:31:00Z", "2026-12-12T06:32:00Z", false),
+    leseQuellen: ({ mandat }) => mandat === profile.id ? { ...versorgt, zustand: "offen",
+      pflichtAbrufabdeckung: { geplant: 4, bestaetigt: 3 } } : versorgt
+  }, { listFullProfiles: async () => [profile, { id: "synthetisch-b" }] });
+  const result = await lese(d);
+  assert.equal(result.ok, false);
+  assert.deepEqual(new Set(result.befunde), new Set([B.ausgabeFehlt, B.ausgabeSpaet, B.paketTeilweise, B.quellenOffen]));
+  assert.doesNotMatch(JSON.stringify(result), /synthetisch|BLEIBT-INTERN/);
+});
+
+test("Fehlende Quittung, unlesbare Quellen und leerer Bestandsnenner bleiben unbestimmt", async () => {
+  const paket = stand("2026-12-12", "2026-12-12T06:28:00Z");
+  paket.briefing.paketStatus.quittungGebunden = false;
+  const r = await lese(deps({ morgen: true, lesePaket: () => paket,
+    leseQuellen: () => { throw Error("vertrauliches Detail"); } }));
+  assert.deepEqual(new Set(r.befunde), new Set([B.ausgabeUnbekannt, B.quellenUnbekannt]));
+  const leer = await lese(deps({ morgen: true }, { listFullProfiles: () => [] }));
+  assert.deepEqual(leer.befunde, [B.mandatUnbekannt]);
+  assert.equal(leer.ok, false);
+});
+
+test("Unbestimmte Queue und bestätigte kritische Fehler bleiben gleichzeitig sichtbar", async () => {
+  const r = await lese(deps({
+    leseQueue: () => ({ ...queue, zustand: "kritisch", blockiert: { anzahl: null },
+      kennzahlen: { abgelaufeneLeases: 1, endgueltigFehler: 1 } }),
+    leseLauf: () => laufstand(winter, { crawl: { status: "failed" } })
+  }, {
+    verstehenKennzahlen: () => ({ verfuegbar: true, zustaende: [{ zustand: "unbekannt", anzahl: 1 }] }),
+    readAuthStore: () => ({ systemErrors: [{ scope: "server", createdAt: "2026-12-12T06:05:00Z",
+      message: "POLITISCHER PRIVATTEXT", path: "https://intern.invalid", userId: "PRIVAT" }] })
+  }));
+  assert.deepEqual(new Set(r.befunde), new Set([
+    B.queueUnbekannt, B.queueKritisch, B.lease, B.terminal, B.casOffen, B.laufFehler, B.serverFehler
+  ]));
+  assert.doesNotMatch(JSON.stringify(r), /PRIVAT|intern.invalid/);
+});
+
+test("Alter, Stillstand und manueller Rückweg der Laufquittungen bleiben getrennt", async () => {
+  const alterLauf = { startedAt: "2026-12-12T05:20:00Z", createdAt: "2026-12-12T05:24:00Z" };
+  for (const [laeufe, erwartet] of [
+    [{ crawl: alterLauf, pipeline: {} }, ["quellenlauf-veraltet"]],
+    [{ crawl: null, pipeline: {} }, ["quellenlauf-unbestimmt"]],
+    [{ crawl: { status: "running", startedAt: "2026-12-12T06:28:59Z", createdAt: null } },
+      ["quellenlauf-ohne-abschluss"]],
+    [{ crawl: { status: "running", startedAt: "2026-12-12T06:34:00Z", createdAt: null } }, []],
+    [{ crawl: { createdAt: null } }, ["quellenlauf-unbestimmt"]],
+    [{ crawl: { createdAt: "2026-12-12T06:36:01Z" } }, ["quellenlauf-unbestimmt"]],
+    [{ crawl: { status: "skipped" } }, ["quellenlauf-unbestimmt"]],
+    [{ crawl: { status: "partial", planungsrestFortsetzbar: true }, pipeline: { status: "failed", ...alterLauf } }, []],
+    [{ crawl: { status: "partial" } }, ["quellenlauf-abschluss-offen"]],
+    [{ crawl: { abschlussUnauffaellig: false } }, ["quellenlauf-abschluss-offen"]],
+    [{ pipeline: { status: "partial" } }, ["pipelinelauf-abschluss-offen"]],
+    [{ pipeline: { status: "running", startedAt: "2026-12-12T06:28:59Z", createdAt: null } },
+      ["pipelinelauf-ohne-abschluss"]],
+    [{ pipeline: { status: "failed" } }, ["pipelinelauf-fehlgeschlagen"]]
+  ]) {
+    const r = await lese(deps({ leseLauf: () => laufstand(winter, laeufe) }));
+    assert.deepEqual(r.befunde, erwartet);
+    assert.equal(r.ok, erwartet.length === 0);
+  }
+});
+
+const app = () => new Response('<main id="app"></main><script src="client.js?v=1"></script>',
+  { headers: { "content-type": "text/html; charset=utf-8" } });
+const json = (data, status = 200) => Response.json(data, { status });
+const bereit = () => json({ ok: true, ready: true, storage: true });
+
+test("Unabhängiger Prüfer liest ausschließlich feste GET-Ziele und authentifiziert nur den Monitor", async () => {
+  const calls = [];
+  const result = await run({ cronSecret: "lokaler-testschluessel", morgen: true, fetch: async (target, options) => {
+    const path = new URL(target).pathname;
+    calls.push(path);
+    assert.equal(options.method, "GET");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.signal.aborted, false);
+    if (path === "/api/cron/betriebsmonitor") {
+      assert.equal(new URL(target).search, "?morgen=1");
+      assert.equal(options.headers.Authorization, "Bearer lokaler-testschluessel");
+      return json({ version: VERSION, modus: "morgen", morgen: "geprueft", ok: true, befunde: [] });
+    }
+    assert.equal(options.headers.Authorization, undefined);
+    return path === "/" ? app() : bereit();
+  } });
+  assert.deepEqual(result, { ok: true, befunde: [] });
+  assert.deepEqual(calls.sort(), ["/", "/api/cron/betriebsmonitor", "/api/release/public"]);
+});
+
+test("Ausfall, veralteter App-Stand und private Antwortinhalte ergeben nur feste Fehlermeldungen", async () => {
+  const result = await run({ cronSecret: "lokaler-testschluessel", fetch: async target => {
+    if (target.endsWith("/")) throw Error("DNS und geheimes Detail");
+    if (target.endsWith("/api/release/public")) return json({ ok: true, ready: false, storage: true });
+    return json({ version: VERSION, modus: "betrieb", morgen: "nicht-geprueft",
+      ok: false, befunde: ["POLITISCHER PRIVATTEXT"] });
+  } });
+  assert.deepEqual(result.befunde, ["app-nicht-bereit", "app-shell-nicht-erreichbar", "monitor-antwort-unbestimmt"]);
+  assert.equal(result.ok, false);
+
+  const defekt = await run({ cronSecret: "lokaler-testschluessel", fetch: async target => {
+    if (target.endsWith("/")) return new Response(null, { status: 302, headers: { location: "https://anders.invalid" } });
+    if (target.endsWith("/api/release/public")) return new Response("Login", { status: 200 });
+    return json({ version: VERSION, modus: "betrieb", morgen: "nicht-geprueft",
+      ok: false, befunde: [B.lease] });
+  } });
+  assert.deepEqual(defekt.befunde, ["app-bereitschaft-unbestimmt", "app-shell-fehlt", B.lease].sort());
+  assert.deepEqual(await run({ baseUrl: "https://nutzer:token@example.invalid/", fetch: () => assert.fail() }),
+    { ok: false, befunde: ["monitor-herkunft-ungueltig"] });
+});
+
+test("Grüne Fremdantwort und fehlende Monitorantwort sind keine Betriebsfreigabe", async () => {
+  for (const [monitorAntwort, befund] of [
+    [() => json({ dryRun: true, ok: true, state: "Gesund" }), "monitor-antwort-unbestimmt"],
+    [() => { throw Error("interner Verbindungsfehler"); }, "monitor-nicht-erreichbar"]
+  ]) {
+    const r = await run({ cronSecret: "lokaler-testschluessel", fetch: async target => {
+      if (target.endsWith("/api/cron/betriebsmonitor")) return monitorAntwort();
+      return target.endsWith("/") ? app() : bereit();
+    } });
+    assert.deepEqual(r, { ok: false, befunde: [befund] });
+  }
+});
+
+test("Echter HTTP-Handler schützt Monitor vor fehlendem Bearer, POST und Query-Fallback", async () => {
+  const konto = require("../lib/helmut/accounts");
+  const monitor = require("../lib/helmut/betriebsmonitor");
+  const handler = require("../server");
+  const alt = { lese: monitor.lese, fehler: konto.recordSystemError, secret: process.env.CRON_SECRET };
+  let reads = 0, writes = 0;
+  process.env.CRON_SECRET = "nur-loopback-test";
+  konto.recordSystemError = async () => { writes++; };
+  monitor.lese = async ({ morgen }) => {
+    reads++;
+    if (morgen) throw Error("GEHEIMES-FEHLERDETAIL");
+    return { version: VERSION, modus: "betrieb", morgen: "nicht-geprueft", ok: true, befunde: [] };
+  };
+  const server = http.createServer(handler);
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const target = "http://127.0.0.1:" + server.address().port + "/api/cron/betriebsmonitor";
+    const headers = { Authorization: "Bearer nur-loopback-test" };
+    assert.equal((await fetch(target + "?secret=nur-loopback-test")).status, 403);
+    assert.equal((await fetch(target, { headers: { Authorization: "Bearer falsch" } })).status, 403);
+    assert.equal((await fetch(target, { method: "POST", headers })).status, 405);
+    assert.equal((await fetch(target + "?morgen=1&morgen=1", { headers })).status, 400);
+    assert.equal(reads, 0);
+    const ok = await fetch(target, { headers });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get("cache-control"), "no-store");
+    assert.equal((await ok.json()).ok, true);
+    const fehler = await fetch(target + "?morgen=1", { headers });
+    assert.equal(fehler.status, 503);
+    assert.deepEqual(await fehler.json(), { ok: false, grund: "monitor-nicht-lesbar" });
+    assert.equal(reads, 2);
+    assert.equal(writes, 0);
+  } finally {
+    monitor.lese = alt.lese;
+    konto.recordSystemError = alt.fehler;
+    if (alt.secret === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = alt.secret;
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test("Workflow hat keinen aktiven Zeitplan und der manuelle Job besitzt keinen Produktionsschlüssel", () => {
+  const workflow = fs.readFileSync(require.resolve("../.github/workflows/health-watch.yml"), "utf8");
+  assert.doesNotMatch(workflow, /^\s*schedule\s*:/m);
+  const [manuell, geplant] = workflow.split(/^  betriebsbeobachtung:/m);
+  assert.match(manuell, /github\.event_name == 'workflow_dispatch'/);
+  assert.match(manuell, /scripts\/lokal\.js -- node --test scripts\/health-watch-test\.js/);
+  assert.doesNotMatch(manuell, /secrets\.|https?:\/\//);
+  assert.match(geplant, /github\.event_name == 'schedule' && github\.ref == 'refs\/heads\/main' && vars\.HELMUT_HEALTH_WATCH_ACTIVE == '1'/);
+});
