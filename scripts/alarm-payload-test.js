@@ -7,11 +7,8 @@
 // NIE Nutzerinhalte, Briefingtexte, politische Profile, Dokumentinhalte oder
 // Secrets den Alarmkanal. Auch ein (fehlerhaft) mit Inhalt gefüllter Report darf
 // nichts durchlassen. Nur synthetische Daten.
-//
-// Zusätzlich: die reine Auswertung des Meta-Heartbeats (evaluateHealthDryRun).
 
 const { buildAlarmPayload, buildAlarmText } = require("../lib/helmut/alarm-payload");
-const { evaluateHealthDryRun } = require("./health-watch-check");
 
 let passed = 0, failed = 0;
 function check(name, cond, detail = "") {
@@ -58,12 +55,6 @@ const text = buildAlarmText(report, fakeEnv);
 check("Text-Kanal: E-Mail redigiert", !text.includes("person@example.invalid"));
 check("Text-Kanal: Secret redigiert", !text.includes("cronsecretFAKE1234567890"));
 check("Text-Kanal: technischer Status bleibt lesbar", text.includes("145 Quellen") && text.includes("Briefing: 7"));
-
-// ── Meta-Heartbeat-Auswertung (evaluateHealthDryRun) ───────────────────────
-check("Heartbeat: grüner dryRun -> ok", evaluateHealthDryRun({ dryRun: true, ok: true, state: "Gesund" }).ok === true);
-check("Heartbeat: nicht-grün -> Fehler", evaluateHealthDryRun({ dryRun: true, ok: false, state: "Veraltet" }).ok === false);
-check("Heartbeat: kein dryRun -> Fehler", evaluateHealthDryRun({ ok: true }).ok === false);
-check("Heartbeat: keine Antwort -> Fehler", evaluateHealthDryRun(null).ok === false);
 
 // ── KAPPUNG BEI 2000 ZEICHEN ZERSCHNEIDET KEIN ZEICHEN ──────────────────────
 // Belegter Anlass (Abnahme 26.08., im echten Routentest bei fuenf Mandaten

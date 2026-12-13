@@ -1,47 +1,56 @@
-name: Health Watch (Meta-Heartbeat)
-
-# P1-7 — Zweiter, UNABHÄNGIGER Kontrollpfad (Meta-Heartbeat).
-# Prüft /api/cron/health-report?dryRun=1 (baut den Report, versendet NICHTS) und
-# schlägt fehl (-> GitHub-Failure-Mail), wenn der Report-Cron ausfällt oder einen
-# nicht-grünen Zustand meldet. Ergänzt den briefing-watchdog (der nur die Pipeline
-# prüft) um die Alarm-/Health-Achse.
-#
-# ⚠️ VORBEREITET, NICHT AKTIVIERT (freigabepflichtig): Es gibt BEWUSST KEINEN
-# `schedule:`-Trigger — der Workflow läuft nur manuell (workflow_dispatch). Die
-# Aktivierung (Ergänzen eines `schedule:`-Cron) ist ein Gründer-Freigabepunkt
-# (neuer Alarmkanal, Audit R10). Bis dahin lässt er sich gefahrlos manuell testen.
+name: Health Watch (unabhängige Betriebsüberwachung)
 
 on:
   workflow_dispatch: {}
-  # SCHEDULE BEWUSST DEAKTIVIERT — Aktivierung = Freigabe (dann hier ergänzen):
+  # Aktivierung getrennt freigeben. Vorgesehene Berliner Zeitfenster:
   # schedule:
-  #   - cron: "15 6 * * *"   # 06:15 UTC = 08:15 Berlin (Sommer), kurz nach health-report (06:00 UTC)
+  #   - cron: "11,41 * * * *"
+  #     timezone: "Europe/Berlin"
+  #   - cron: "36 7,8 * * *"
+  #     timezone: "Europe/Berlin"
+
+permissions:
+  contents: read
 
 concurrency:
   group: health-watch
   cancel-in-progress: false
 
 jobs:
-  health-check:
+  gegenproben:
+    # Manuelle Prüfung ausschließlich mit synthetischen Antworten auf Loopback.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
-      - name: Repo auschecken
-        uses: actions/checkout@v4
-
-      - name: Node einrichten
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Monitor ohne Produktionszugriff prüfen
+        run: node scripts/lokal.js -- node --test scripts/health-watch-test.js
 
-      - name: Health-Report Dry-Run prüfen (testbare Logik, kein Inline-Bash)
+  betriebsbeobachtung:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.HELMUT_HEALTH_WATCH_ACTIVE == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Betriebsnachweise lesen
         env:
-          BASE_URL: ${{ vars.HELMUT_PROD_URL || 'https://helmut-pilot.vercel.app' }}
+          BASE_URL: https://helmut-pilot.vercel.app
           CRON_SECRET: ${{ secrets.HELMUT_CRON_SECRET }}
+          MONITOR_SCHEDULE: ${{ github.event.schedule }}
         run: |
-          set -euo pipefail
-          if [ -z "${CRON_SECRET:-}" ]; then
-            echo "::error::HELMUT_CRON_SECRET ist nicht gesetzt."
-            exit 1
-          fi
-          node scripts/health-watch-check.js
+          case "$MONITOR_SCHEDULE" in
+            "11,41 * * * *") node scripts/health-watch-check.js betrieb ;;
+            "36 7,8 * * *") node scripts/health-watch-check.js morgen ;;
+            *) echo "::error::[health-watch] Ungeprüfter Zeitplan."; exit 1 ;;
+          esac
