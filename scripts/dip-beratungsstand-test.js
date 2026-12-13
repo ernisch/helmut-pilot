@@ -29,11 +29,12 @@ async function request(endpoint,opts={}) {
   calls.push({url:endpoint,method:opts.method||"GET"});
   const u=new URL(endpoint,"http://localhost"); assert.equal(u.pathname,"/rest/v1/helmut_store");
   if (opts.method==="POST") {
-    const row=JSON.parse(opts.body);
+    const body = JSON.parse(opts.body);
+    const zeilen = Array.isArray(body) ? body : [body];
     assert.equal(opts.headers.Prefer,"resolution=ignore-duplicates,return=representation");
-    if (!rows.has(row.id)) rows.set(row.id,row);
+    for (const row of zeilen) if (!rows.has(row.id)) rows.set(row.id,row);
     if (loseWrite) throw Error("Antwort verloren");
-    return [row];
+    return zeilen;
   }
   assert(!opts.method || opts.method==="GET");
   const gruppen = u.searchParams.get("or");
@@ -49,6 +50,11 @@ async function request(endpoint,opts={}) {
   }
   const filter=u.searchParams.get("id");
   if (filter.startsWith("eq.")) return rows.has(filter.slice(3)) ? [copy(rows.get(filter.slice(3)))] : [];
+  if (filter.startsWith("in.(")) {
+    const ids = filter.slice(4, -1).split(",");
+    assert(ids.length <= 12 && ids.every(id => /^offline-dip(?:stand|verkuendung)-[1-9][0-9]{0,11}-[a-f0-9]{64}$/.test(id)));
+    return ids.filter(id => rows.has(id)).map(id => copy(rows.get(id)));
+  }
   assert(filter.startsWith("like.")); assert.equal(u.searchParams.get("order"),"data->>gelesenAm.desc,id.desc");
   const prefix=filter.slice(5,-1);
   return [...rows.values()].filter(r=>r.id.startsWith(prefix))
@@ -120,7 +126,12 @@ async function main() {
     await store().speichern(zweiter);
     calls = [];
     assert.deepEqual(await store().leseMehrere([id, zweiteId]), new Map([[id, erster], [zweiteId, zweiter]]));
-    assert.equal(calls.length, 1);
+    assert.equal(calls.length, 2);
+    const extra = new URL(calls[1].url, "http://localhost").searchParams.get("id");
+    assert.match(extra, /^in\.\(.+\)$/);
+    assert.deepEqual(new Set(extra.slice(4, -1).split(",")), new Set([
+      `offline-dipverkuendung-${id}-${erster.hash}`, `offline-dipverkuendung-${zweiteId}-${zweiter.hash}`
+    ]));
     const neuer = variante(erster, id, new Date(now() + 1000).toISOString());
     await store().speichern(neuer);
     const defekt = variante(erster, id, new Date(now() + 2000).toISOString());
@@ -130,8 +141,10 @@ async function main() {
     calls = [];
     assert.deepEqual(await store().leseMehrere([id, zweiteId]), new Map([[id, null], [zweiteId, zweiter]]));
     // Die zweite Kennung fiel aus der global begrenzten Antwort und wird gezielt nachgelesen.
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.match(calls[1].url, /id=like\.offline-dipstand-987654321-/);
+    assert.equal(new URL(calls[2].url, "http://localhost").searchParams.get("id"),
+      `in.(offline-dipverkuendung-${zweiteId}-${zweiter.hash})`);
   });
   await test("Insert-only, bestaetigter Readback und verlorene Schreibantwort erhalten vorhandene Originale",async()=>{
     const s=await read();loseWrite=true;assert.deepEqual(await store().speichern(s),s);
