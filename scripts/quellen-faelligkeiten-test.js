@@ -775,12 +775,14 @@ async function main() {
     const start = "2026-11-19T00Z", morgen = "2026-11-20T03:10:00Z";
     const person = require("../lib/helmut/scheduler").personNewsSource({ ...profile, fullName: "Mara Beispiel" });
     const archivFeed = person.rssUrls[1];
-    const altQuelle = { ...person, url: person.url.replace(/%20when%3A7d$/, ""), rssUrl: archivFeed, rssUrls: [archivFeed] };
+    const altQuelle = { ...person, name: "Mara Beispiel News-Suche",
+      url: person.url.replace(/%20when%3A7d$/, ""), rssUrl: archivFeed, rssUrls: [archivFeed] };
     const auftrag = { jobType: "source_fetch", idempotencyKey: "archiv", tenantId: profile.id,
       priority: 300, freshnessWindow: start, dueAt: due,
       payload: { art: "person-archiv", quelle: altQuelle } };
     const erstmals = { ...auftrag, payload: { ...auftrag.payload, faelligkeit: Q.fristen(auftrag, due) } };
-    const heute = { ...auftrag, dueAt: morgen, payload: { ...auftrag.payload, quelle: { ...altQuelle, url: person.url },
+    const heute = { ...auftrag, dueAt: morgen, payload: { ...auftrag.payload,
+      quelle: { ...altQuelle, name: person.name, url: person.url },
       faelligkeit: Q.fristen(auftrag, morgen) } };
     const job = { id, idempotency_key: "archiv", tenant_id: profile.id, first_due_at: due, due_at: due,
       freshness_window: start, priority: 300, status: "wartend", payload: erstmals.payload };
@@ -830,11 +832,19 @@ async function main() {
     A.equal((await P.setzePlanungFort(folgetag)).altrest.vorhanden, 1);
     A.equal(plaene.get(alterTag).zustand, "fertig");
     A.equal(queue.size, 1);
-    const fremd = { ...heute, payload: { ...heute.payload, quelle: { ...heute.payload.quelle, url: "https://fixture.invalid/fremd" } } };
-    plaene.set(neuerTag, { ...plaene.get(neuerTag), cursor: 0, zustand: "offen", auftraege: [fremd] });
-    A.equal((await P.setzePlanungFort(folgetag)).grund, "planung-archivursprung-abweichend");
-    A.equal(plaene.get(neuerTag).cursor, 0);
-    A.equal(queue.size, 1);
+    for (const abweichung of [
+      { url: "https://fixture.invalid/fremd" },
+      { name: "Andere Beispiel News-Suche" },
+      { rssUrls: [archivFeed, person.rssUrls[0]] }
+    ]) {
+      const fremd = { ...heute, payload: { ...heute.payload, quelle: { ...heute.payload.quelle, ...abweichung } } };
+      plaene.set(neuerTag, { ...plaene.get(neuerTag), cursor: 0, zustand: "offen", auftraege: [fremd] });
+      A.equal((await P.setzePlanungFort(folgetag)).grund, "planung-archivursprung-abweichend");
+      A.equal(plaene.get(neuerTag).cursor, 0);
+      A.equal(queue.size, 1);
+    }
+    A.equal(erstmals.payload.quelle.name, "Mara Beispiel News-Suche");
+    A.equal(heute.payload.quelle.name, "Öffentliche Personennennungen");
     const wechsel = "2026-11-26";
     const naherPlan = { tag: wechsel, auftraege: [{ ...heute, idempotencyKey: "archiv-neu",
       freshnessWindow: `${wechsel}T00Z`, dueAt: `${wechsel}T03:00:00Z` }] };
