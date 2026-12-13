@@ -92,16 +92,30 @@ function meldungen(url, jetzt) {
   }).filter(a => Date.parse(a.publishedAt) <= jetzt.getTime());
 }
 
-function passenderBeleg(quellen) {
-  if (quellen.length !== 1) return null;
-  const [q] = quellen;
+function passenderBeleg(q) {
   const archiv = q.url?.startsWith("https://nachrichten.fixture.invalid/nachrichtentag-archiv/");
   const neu = q.url?.startsWith("https://www.bundestag.de/synthetischer-nachrichtentag/");
   if (!archiv && !neu) return null;
   const nr = Number(q.url.split("/").at(-1));
   if (!Number.isInteger(nr) || nr < 0 || nr >= (archiv ? BEREIT : 36)) return null;
   const a = artikel(nr, archiv, "https://www.bundestag.de");
-  return q.url === a.url && q.titel === a.title && q.auszug?.includes(a.content) ? q : null;
+  return q.url === a.url && q.titel === a.title && q.auszug?.includes(a.content) ? a : null;
+}
+
+function analyseAntwort(quellen, basis) {
+  // Folgeaufträge enthalten auch bereits gelesene Fassungen. Die Antwort
+  // darf diesen Fall nur abdecken, wenn wirklich jeder Beleg im Fixture liegt.
+  const belege = quellen.map(passenderBeleg);
+  if (!belege.length || belege.some(b => !b)) return null;
+  return {
+    ...Object.fromEntries(Object.entries(basis).map(([k, v]) => [k, Array.isArray(v) ? [] : v])),
+    headline: belege[0].title, display_title: belege[0].title,
+    was_ist_passiert: [...new Set(belege.map(b => b.content))].slice(0, 3).join(" "),
+    confidence_score: 70, source_document_count: belege.length, status: "neu", zeitdruck: "keiner", decision_level: "bund",
+    event_type: "bericht", warum_wichtig: "Die Fachstelle legt einen Bericht zur öffentlichen Beratung vor.",
+    wer_ist_betroffen: "Die im Quelltext genannte Fachstelle und die Mitglieder der Sitzung.",
+    handlungsempfehlung: "Keine Handlung aus den gelieferten Quellen ableitbar."
+  };
 }
 
 function original(url) {
@@ -153,7 +167,14 @@ function bilanz(db) {
     from pruefstand.ueberhang u left join public.helmut_jobs j on j.id=u.id group by u.gruppe) b;`));
 }
 
-function auswerten(db, bericht, { mandatsausgaben, slots, tagesCrons, transport, frist, note, wegeHash, budget }) {
+function casStand(db) {
+  return JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(k) order by zustand, grund), '[]') from (
+    select zustand, letzter_grund as grund, count(*) as anzahl
+    from public.helmut_verstehen_reservierungen group by 1,2
+  ) k;`));
+}
+
+function auswerten(db, bericht, { mandatsausgaben, casZurFrist, slots, tagesCrons, transport, frist, note, wegeHash, budget }) {
   const { tag, planbeleg, laeufe, quellen, budgettage } = bericht;
   const ueberhang = Object.fromEntries(bilanz(db).map(({ gruppe, ...stand }) => [gruppe, stand]));
   const neueAnalysen = JSON.parse(db.psql(`with dokumente as (
@@ -180,7 +201,10 @@ function auswerten(db, bericht, { mandatsausgaben, slots, tagesCrons, transport,
   const laengsterWorkerMs = Math.max(0, ...laeufe.filter(l => l.pfad === "worker.js").map(l => l.simulierteMs));
   const meldungenSichtbar = mandatsausgaben.map(({ mandat, pflichtabrufe, paketErzeugtAm, vollstaendig, fehler }) =>
     ({ mandat, pflichtabrufe, paketErzeugtAm, vollstaendig, fehler }));
+  const cas = { zurFrist: casZurFrist, tagesende: casStand(db) };
   const pruefung = {
+    casBelegt: Object.values(cas).every(rows => rows.some(r => r.zustand === "fertig")
+      && rows.every(r => !["unbekannt", "modell-laeuft"].includes(r.zustand))),
     quellenplan: planbeleg.oeffentlich === 186 && planbeleg.wegeHash === wegeHash
       && planbeleg.auftraege > 194 && planbeleg.mandatswege.filter(w => w === "person-aktuell").length === 3
       && planbeleg.mandatswege.filter(w => w === "person-archiv").length === 3 && dip === 1,
@@ -203,13 +227,13 @@ function auswerten(db, bericht, { mandatsausgaben, slots, tagesCrons, transport,
       && budgettage.reduce((sum, b) => sum + b.abgerechnet_mikro_usd, 0) <= budget.gesamtUsd * 1000000
       && maximaleGoogleMinute <= 30 && bericht.originalReservierungen <= 16)
   };
-  Object.assign(bericht, { mandatsausgaben, ueberhang, neueAnalysen, dipMandatslosAbgeschlossen: dip,
+  Object.assign(bericht, { mandatsausgaben, cas, ueberhang, neueAnalysen, dipMandatslosAbgeschlossen: dip,
     bestaetigteQuellen, analyseAbweichungen, maximaleGoogleMinute, laengsterWorkerMs, unbekannteAdressen: transport.unbekannt });
-  const belege = { kundenausgaben: meldungenSichtbar, ueberhang, nachrichten: neueAnalysen,
+  const belege = { casBelegt: cas, kundenausgaben: meldungenSichtbar, ueberhang, nachrichten: neueAnalysen,
     abrufe: { bestaetigteQuellen, plan: planbeleg.auftraege, unbekannteAdressen: transport.unbekannt }, kostenUndQuoten: buch };
   for (const [name, ok] of Object.entries(pruefung))
     note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen", belege[name] && JSON.stringify(belege[name]));
   if (Object.values(pruefung).some(ok => !ok)) process.exitCode = 1;
 }
 
-module.exports = { WEITERE_MANDATE, meldungen, original, passenderBeleg, startbestand, auswerten };
+module.exports = { WEITERE_MANDATE, meldungen, original, analyseAntwort, startbestand, casStand, auswerten };

@@ -273,8 +273,9 @@ function modellAntwort(schema, eingabe, tagesoriginal, tagesRegierungsfassung, v
     wer_ist_betroffen: "Das Bundeskabinett ist in der Überschrift genannt.",
     handlungsempfehlung: "Die parlamentarische Beratung beobachten."
   };
-  const altbeleg = nachrichtentag ? nachrichtentag.passenderBeleg(quellen)
-    : volltag ? require("./pilot-volltag").bestaetigterAltbeleg(quellen) : null;
+  const nachrichtenanalyse = nachrichtentag && nachrichtentag.analyseAntwort(quellen, basis);
+  if (nachrichtenanalyse) return nachrichtenanalyse;
+  const altbeleg = volltag && !nachrichtentag ? require("./pilot-volltag").bestaetigterAltbeleg(quellen) : null;
   if (altbeleg) return {
     ...Object.fromEntries(Object.entries(basis).map(([k, v]) => [k, Array.isArray(v) ? [] : v])),
     headline: altbeleg.titel, display_title: altbeleg.titel, was_ist_passiert: altbeleg.titel + ".",

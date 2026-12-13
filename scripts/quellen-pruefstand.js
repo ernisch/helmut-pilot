@@ -717,7 +717,7 @@ async function main(schreibeZwischenstand) {
       const kundenausgaben = [], mandatsausgaben = [];
       const tagesCrons = ausgaben.filter(slot => !betriebstag || betriebstag.cron(slot));
       const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => a.zeit.localeCompare(b.zeit));
-      let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
+      let morgenstand = null, casZurFrist = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
       let artikelLueckeGesetzt = false, gesperrteAnalyse = null;
       const modellaufrufe = () => transport.zaehler.get(tag + "|modell") || 0;
       for (const slot of ablauf) {
@@ -748,6 +748,7 @@ async function main(schreibeZwischenstand) {
         if (soll * 1000 === frist && morgenstand === null) {
           const stand = await leseKundenausgabe(app, profil);
           if (nachrichtentag) {
+            casZurFrist = nachrichtentag.casStand(db);
             for (const p of profile) {
               const mandatsstand = p.id === profil.id ? stand : await leseKundenausgabe(app, p);
               const ausgabe = kundenstand(mandatsstand, soll * 1000, tag, p);
@@ -952,7 +953,7 @@ async function main(schreibeZwischenstand) {
         continue;
       }
       if (nachrichtentag) {
-        nachrichtentag.auswerten(db, tagesbericht, { mandatsausgaben, slots, tagesCrons, transport, frist, note,
+        nachrichtentag.auswerten(db, tagesbericht, { mandatsausgaben, casZurFrist, slots, tagesCrons, transport, frist, note,
           wegeHash: dreitage.wegeHash, budget: volltag.BUDGET });
         schreibeZwischenstand();
         continue;

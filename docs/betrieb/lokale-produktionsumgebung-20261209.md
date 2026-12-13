@@ -169,17 +169,53 @@ Sekunden vollständig durch. 11 von 14 Prüfungen bestanden.
 | Kosten | 74 von 300 Modellaufrufen simuliert und abgerechnet. 0,609188 USD im lokalen Kostenbuch bei 2 USD Tagesrahmen und 60 USD Gesamtgrenze. Reale Modellaufrufe und Kosten jeweils null. |
 
 75 Analyseaufträge endeten mit durch CAS gesperrtem unbekanntem
-Modellausgang. Die Sammelursache unterscheidet den ersten internen Fehler
-im Produktpfad und den Einfluss der synthetischen Testantworten noch nicht.
-Der Lauf belegt deshalb keine vollständige Kundenversorgung unter dieser
-Last. Schutz und Teilzustand blieben wirksam. Die Feedinhalte und
-Originaladressen sind synthetisch; echte Artikelkontexte und Anbieterantworten
-sind nicht Gegenstand dieses Laufs.
+Modellausgang. Die erste Auswertung hielt nur diesen Sammelstatus fest.
+Schutz und Teilzustand blieben wirksam. Die nachfolgende Ursachenprüfung
+ergänzt den Erstfehler.
 
 Der Bericht
 `.helmut-lokal/berichte/2026-12-13T13-32-40-569Z-pilot-nachrichtentag/bericht.json`
 hat den SHA-256-Digest
 `a4072d4c0874e8d3c1bd15d421e759500c8af06346dab28dd20a5eb1577fdb47`.
+
+#### Ursache und erneute Abnahme am 13.12.2026
+
+Der befristete Diagnose-Replay `1622b504b4df4` zeigte um 07:30 Uhr
+Berliner Zeit fünf gesperrte Vorgänge mit dem gespeicherten Erstgrund
+`validierung-fehlgeschlagen`. Diese fünf Vorgänge hatten jeweils einen
+abgeschlossenen ersten Modellaufruf und einen weiteren Aufruf zur
+Aktualisierung. Zu diesem Zeitpunkt trugen bereits 17 Analyseaufträge
+die Sperre. Ein gesperrter Vorgang kann mehrere Aufträge betreffen.
+
+Die frühere Testantwort verlangte genau ein Dokument. Bei Aktualisierungen
+mit mehreren Dokumenten verwendete der Prüfstand deshalb seine generische
+Schemaantwort. Der Produktvalidator wies deren unbelegte Partei- und
+Ausschusszuordnungen zurück. Die CAS-Sperre blockierte weitere Versuche
+für betroffene Vorgänge. Die Regression verwendet zwei echte Eingaben aus
+dem lokalen Fixture und prüft sowohl die abgelehnte Schemaantwort als auch
+die belegte Antwort. Abweichende URLs und Auszüge erhalten weiterhin
+keine fachliche Testantwort. Der Zuordnungs- und Speicherpfad blieb in
+seiner geprüften Produktversion.
+
+**Lokal bestanden** mit demselben Quellenplan, Analysebestand, Zeitprofil
+und denselben Limits. Lauf `d95a681e-7c88-4a87-ade0-e7eeccc51957`,
+16 von 16 Prüfungen in 154,3 Sekunden. Der gezielte Prüfstandvertrag
+bestand 24 von 24 Prüfungen.
+
+| Messpunkt | Korrigierter Lauf |
+| --- | --- |
+| Kundenausgabe | 3/3 vollständige, getrennte Morgenbriefings um 07:10 Uhr Berliner Zeit gespeichert und um 07:30 Uhr über die Kundenansicht quittungsgebunden rückgelesen. Je Mandat 41/41 Pflichtabrufe. |
+| Analyse | 36/36 neue Meldungen einmalig abgeschlossen. 96/96 fällige Altaufträge abgeschlossen. 724 spätere oder gesperrte Vormerkungen zeilengleich erhalten. Keine unbekannten Modellausgänge zur Briefingfrist oder zum Tagesende. |
+| Quellen und Kosten | 210/210 fristgerechte Abrufe. Längstes simuliertes Worker-Fenster 214,603 von 300 Sekunden. 140 simulierte Modellaufrufe und 1,154150 USD bei 2 USD Tagesrahmen. Reale Modellaufrufe und reale Zusatzkosten jeweils null. |
+
+Der Diagnosebericht liegt unter
+`.helmut-lokal/berichte/2026-12-13T13-44-39-267Z-pilot-nachrichtentag/bericht.json`
+(SHA-256 `1622b504b4df4f15a7c8511032488d5edac8271844486fe0e7811cc70ebbb235`).
+Der vollständige korrigierte Bericht liegt unter
+`.helmut-lokal/berichte/2026-12-13T13-53-28-999Z-pilot-nachrichtentag/bericht.json`
+(SHA-256 `62772e136b9b618a7c1502b95c04897b68c2e3619562ce80f093bc7dcb78daff`).
+Die Abnahme gilt für die synthetischen Inhalte und simulierten Antworten;
+reale Artikel- und Modellqualität brauchen getrennte Belege.
 
 ### Gestufter Zwei-Mandats-Morgen
 

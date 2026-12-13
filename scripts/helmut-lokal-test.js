@@ -63,6 +63,32 @@ t("Lokales Prüftoken wird vor Ablauf erneuert und behält die signierte Rolle",
   assert.equal(dienstToken(), erneut, "auch jenseits der abgelaufenen ursprünglichen Stunde bleibt die Rolle gültig");
 });
 
+t("Nachrichtentag-Analyse bleibt auch bei Folgeaufträgen an alle Belege gebunden", () => {
+  const fixture = require("./fixtures/pilot-nachrichtentag");
+  const { buildUnderstandingPrompt } = require("../lib/helmut/understanding");
+  const { KNOWLEDGE_OBJECT_SCHEMA } = require("../lib/helmut/understanding-schema");
+  const { ohneFalschTypisierteAkteure, ohneUnbelegteAkteurswerte, pruefeAkteurslistenQuellenbindung } =
+    require("../lib/helmut/akteurslisten-quellenbindung");
+  const { baueSchemaAntwort } = require("./fixtures/z3-plattform");
+  const feed = new URL("https://www.bundestag.de/static/appdata/includes/rss/arbeitsoziales.rss");
+  const meldungen = fixture.meldungen(feed, new Date("2026-12-14T00:00:00Z")).slice(0, 2);
+  const documents = meldungen.map((m, i) => ({ id: "probe-" + i, title: m.title, url: m.url,
+    summary: m.content, published_at: m.publishedAt, source_name: "Deutscher Bundestag" }));
+  const prompt = buildUnderstandingPrompt({ documents });
+  const quellen = prompt.split("\n").filter(z => z.startsWith("{")).map(JSON.parse).filter(q => q.quelle_id);
+  const basis = baueSchemaAntwort(KNOWLEDGE_OBJECT_SCHEMA);
+  const bereinigen = a => ohneUnbelegteAkteurswerte(ohneFalschTypisierteAkteure(a, prompt), prompt);
+  assert.equal(quellen.length, 2);
+  assert.deepEqual(pruefeAkteurslistenQuellenbindung(bereinigen(basis), prompt).errors,
+    ["quellenbeleg-parteien", "quellenbeleg-ausschuesse"]);
+  const antwort = fixture.analyseAntwort(quellen, basis);
+  assert.equal(antwort.source_document_count, 2);
+  assert.equal(antwort.was_ist_passiert, meldungen.map(m => m.content).join(" "));
+  assert.equal(pruefeAkteurslistenQuellenbindung(bereinigen(antwort), prompt).valid, true);
+  assert.equal(fixture.analyseAntwort([{ ...quellen[0], auszug: "Abweichender Auszug" }, quellen[1]], basis), null);
+  assert.equal(fixture.analyseAntwort([quellen[0], { ...quellen[1], url: "https://fremd.fixture.invalid" }], basis), null);
+});
+
 t("Nur simulierte KI, Offline-Suiten benötigen keine Datenbank", () => {
   const env = pruefstandEnv(null, "/tmp/x", { fehler: "timeout:1" });
   assert.equal(ki.erzeugeKi({ HELMUT_LOKAL_KI_MODUS: "azure" }).protokoll.modus, "simuliert");
