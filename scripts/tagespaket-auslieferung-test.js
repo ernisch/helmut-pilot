@@ -57,6 +57,51 @@ function bindeTeststand(f) {
     ausgabeBeleg: require("../lib/helmut/briefing-ausgabebeleg").ausPaket(row), fensterStart: day + "T00:00:00Z" });
 }
 (async () => {
+  await test("Radar behält einen quittierten Originalbeleg auch ohne gleichnamige Briefingkarte", async () => {
+    const f = await state({ partial: true });
+    const payload = f.row.payload, vorgangId = "vg-radar-eigenstaendig", dipId = "vg-radar-dip";
+    const quelle = { id: "rd-radar-original", title: "Amtliche Beratungsunterlage",
+      url: "https://www.deutschlandfunk.de/test-beratung-100.html",
+      canonical_url: "https://deutschlandfunk.de/test-beratung-100.html",
+      published_at: day + "T05:00:00Z", retrieved_at: day + "T05:30:00Z" };
+    const signal = { vorgangId, documentId: quelle.id, title: quelle.title,
+      sourceUrl: quelle.canonical_url, lastUpdatedAt: quelle.published_at, signalType: "officialAttention",
+      beobachtungsBeleg: { art: "parlamentarischer-schritt", documentIds: [quelle.id] } };
+    const dip = { ...quelle, id: "rd-radar-dip", title: "Synthetische DIP-Drucksache",
+      url: "https://dserver.bundestag.de/brd/2026/0707-26(zu).pdf",
+      canonical_url: "https://dserver.bundestag.de/brd/2026/0707-26(zu).pdf" };
+    const dipSignal = { vorgangId: dipId, title: dip.title, sourceUrl: dip.url,
+      relatedDocumentIds: [dip.id], lastUpdatedAt: dip.published_at, signalType: "officialAttention",
+      beobachtungsBeleg: { art: "officialAttention", documentIds: [] } };
+    payload.briefing.redaktionsschluss = day + "T06:45:00Z";
+    const erwartet = [vorgangId, dipId].map(id => ({ id: "ko-" + id, vorgang_id: id }));
+    payload.briefing.tagespaketGrundlage.push(...erwartet);
+    payload.briefing.currentRadarState = { anzeige: { status: "fresh", dynamics: [signal, dipSignal] } };
+    bindeTeststand(f);
+    let belege = [quelle], abrufe = 0;
+    f.storage.getPruefSourcesByVorgaenge = async (auswahl) => {
+      abrufe++;
+      A.deepEqual(auswahl, erwartet.toSorted((a, b) => a.id.localeCompare(b.id)));
+      return { [vorgangId]: belege, [dipId]: [dip] };
+    };
+    const vorher = clone(f.row);
+    let result = await f.read();
+    A.deepEqual(result.briefing.currentRadarState.anzeige.dynamics, [signal, dipSignal]);
+    A.deepEqual(result.briefing.items, f.briefing.items);
+    A.equal(result.briefing.paketStatus.vollstaendig, false);
+    for (belege of [[{ ...quelle, id: "fremde-fassung" }],
+      [{ ...quelle, published_at: day + "T05:01:00Z" }],
+      [{ ...quelle, retrieved_at: day + "T13:00:00Z" }], []]) {
+      result = await f.read();
+      A.deepEqual(result.briefing.currentRadarState.anzeige.dynamics, [dipSignal]);
+    }
+    A.equal(abrufe, 5);
+    A.deepEqual(f.row, vorher);
+    f.rows.delete(L.laufId(profile.id, day));
+    result = await f.read();
+    A.deepEqual(result.briefing.currentRadarState.anzeige.dynamics, []);
+    A.equal(abrufe, 5);
+  });
   await test("Morgenpaket bestätigt nach JSONB-Rücklesen vorhandene Inhalte mit optionalen Anzeigefeldern", async () => {
     const w = await state({ partial: true, jsonb: true });
     A.equal(w.row.payload.briefing.currentRadarState.articles[0].title, "Gespeicherter Radarhinweis");
