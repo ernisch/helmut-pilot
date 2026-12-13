@@ -2915,11 +2915,6 @@ async function handleRequest(request, response) {
         throw accounts.httpError(400, "Passwoerter werden nicht mehr admin-seitig gesetzt — Zugangslink erstellen (Einladung/Reset).");
       }
       const user = await accounts.updateUser(userId, body, { op03Only: process.env.HELMUT_OP03_HOSTED === "1" });
-      // Deaktivierte Nutzer sofort ausloggen — auch wenn der Status
-      // (gekuendigt/deaktiviert) den Login serverseitig gesperrt hat.
-      if (user.active === false) {
-        await accounts.destroyUserSessions(userId);
-      }
       await accounts.recordAudit({ action: "admin.user.update", userId: authUser.id, actorEmail: authUser.email, detail: user.email });
       return user;
     });
@@ -6836,7 +6831,7 @@ function handleAuthLogin(request, response, url) {
       ip: auth.clientIp(request),
       userAgent: request.headers["user-agent"] || "",
       email: user.email
-    });
+    }, user);
     response.writeHead(200, jsonHeaders({ "Set-Cookie": auth.sessionCookieHeader(token, ttlSeconds) }));
     response.end(JSON.stringify({ ok: true, user: publicUser(user) }, null, 2));
     return null;
@@ -7014,19 +7009,10 @@ function handleAuthSetPassword(request, response) {
       response.end(JSON.stringify({ ok: true, authenticated: Boolean(signedIn) }));
       return null;
     }
-    const user = await accounts.setPasswordWithToken(token, password);
-    // SICHERHEIT (Review-Fix): Ein Passwort-Reset muss denjenigen aussperren, der
-    // das Konto gerade haelt (gestohlene/geteilte Session) — sonst ueberlebt eine
-    // fremde Session den Reset dank rollierender Verlaengerung unbegrenzt. Gleiche
-    // Garantie wie der fruehere Admin-Reset-Pfad: alle Alt-Sessions verwerfen,
-    // erst dann die neue Session ausstellen.
-    await accounts.destroyUserSessions(user.id);
-    const { token: sessionToken, ttlSeconds } = await accounts.createSession(user.id, {
+    const { user, token: sessionToken, ttlSeconds } = await accounts.setPasswordAndCreateSession(token, password, {
       ip: auth.clientIp(request),
       userAgent: request.headers["user-agent"] || ""
     });
-    await accounts.markLogin(user.id);
-    await accounts.recordAudit({ action: "password.set", userId: user.id, actorEmail: user.email, ip: auth.clientIp(request) });
     response.writeHead(200, jsonHeaders({ "Set-Cookie": auth.sessionCookieHeader(sessionToken, ttlSeconds) }));
     response.end(JSON.stringify({ ok: true, user: publicUser(user) }, null, 2));
     return null;
