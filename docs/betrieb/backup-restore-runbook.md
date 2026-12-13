@@ -139,8 +139,11 @@ Der Prüflauf verwendet im isolierten Zielcluster eine Transaktion.
 Mit der vorhandenen Migration für Mandatsjobs nutzt er den regulären
 Löschvollzug auch im Restore. Er prüft die Herkunft und den Queue-Zustand,
 bereinigt gebundene Pläne und eigene Quelldaten, erhält fremde Aufträge und
-amtliche Originale und entkoppelt die relationalen Kostenbelege vom Mandat.
-Bei gemischter Herkunft, einem ungeklärten laufenden Auftrag oder
+amtliche Originale und entkoppelt relationale Kostenbelege vom Mandat.
+Kostenbelege im Auth-Speicher behalten ihre Abrechnungsfelder und verlieren
+die Mandatsbindung. Der Prüfstand liest den bereinigten Belegbestand und
+das unveränderte Budgetbuch zurück. Bei gemischter Herkunft, einem
+ungeklärten laufenden Auftrag oder
 verbliebenen Mandatsdaten bricht der Nachlauf ab. Ein Altarchiv ohne
 diesen vollständigen Datenbankvertrag liefert nur `altbestand-teilnachweis`.
 Ältere Kopien brauchen vor einer Wiederöffnung denselben abgeglichenen

@@ -74,7 +74,7 @@ try {
     "insert into public.briefings(id,user_id) values ('op01-a','op01-a'),('op01-b','op01-b');" +
     "insert into public.helmut_store(id,data) values ('main-auth','{\"users\":[{\"id\":\"konto-a\",\"politicianId\":\"op01-a\",\"passwordHash\":\"alt\"},{\"id\":\"konto-b\",\"politicianId\":\"op01-b\",\"passwordHash\":\"alt\"}],\"sessions\":[{\"id\":\"synthetisch\"}],\"passwordTokens\":[{\"id\":\"altlink\"}]}');" +
     "insert into public.helmut_store(id,data) values ('main-p-op01-a','{\"briefings\":[1]}');" +
-    "select public.helmut_auth_cas_patch_v2('main-auth',null,gen_random_uuid(),' {\"betriebskostenBudget\":{\"ausgang\":\"UNKNOWN\"},\"llmUsage\":[{\"politicianId\":\"op01-a\"},{\"politicianId\":\"op01-b\"}]}',array[]::text[]);" +
+    "select public.helmut_auth_cas_patch_v2('main-auth',null,gen_random_uuid(),' {\"betriebskostenBudget\":{\"ausgang\":\"UNKNOWN\"},\"llmUsage\":[{\"id\":\"auth-beleg-a\",\"politicianId\":\"op01-a\",\"totalTokens\":47,\"estimatedCost\":0.75,\"runId\":\"alter-lauf\",\"error\":\"detail\"},{\"id\":\"auth-beleg-tenant-a\",\"tenantId\":\"op01-a\",\"costIntentId\":\"kostenplan\",\"runId\":\"alter-lauf\"},{\"id\":\"auth-beleg-b\",\"politicianId\":\"op01-b\",\"error\":\"fremder-bestand\"}]}',array[]::text[]);" +
     "insert into public.helmut_store(id,data) values ('main-cron-fairness','{\"crons\":{\"crawl\":{\"op01-a\":{},\"op01-b\":{}}},\"laeufe\":{\"run\":{\"geplant\":[\"op01-a\",\"op01-b\"],\"blockiert\":[\"op01-a\"],\"ausgaenge\":{\"op01-a\":{},\"op01-b\":{}}}}}');" +
     "insert into auth.users(id,encrypted_password) values ('a0000000-0000-4000-8000-000000000001','synthetischer-altwert')," +
       "('a0000000-0000-4000-8000-000000000003','synthetischer-zweitwert');" +
@@ -272,6 +272,14 @@ try {
   assert.equal(zielSql("select politician_id is null and user_id is null and error is null from public.llm_usage where id='op01-kosten-a'"), "t");
   assert.equal(zielSql("select vollzogen_at is not null from helmut_loeschschutz.sperren where mandat_hash=helmut_loeschschutz.schluessel('op01-a')"), "t");
   assert.equal(zielSql("select count(*) from auth.sessions"), "0");
+  assert.deepEqual(JSON.parse(zielSql("select llm_usage from public.helmut_auth_store_v2 where id='main-auth'")), [
+    { id: "auth-beleg-a", totalTokens: 47, estimatedCost: 0.75 },
+    { id: "auth-beleg-tenant-a", costIntentId: "kostenplan" },
+    { id: "auth-beleg-b", politicianId: "op01-b", error: "fremder-bestand" }
+  ]);
+  assert.deepEqual(JSON.parse(zielSql("select betriebskosten_budget from public.helmut_auth_store_v2 where id='main-auth'")),
+    { ausgang: "UNKNOWN" });
+
   assert.throws(() => zielSql("insert into public.profiles(id,name) values ('op01-a','zu spaet')"), /mandatsloeschung-gesperrt/);
   ok("Kanonischer Nachlauf entfernt Einzelmandat, private Quelle und Queue, erhält fremde Arbeit und Kosten");
 

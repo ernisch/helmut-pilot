@@ -102,11 +102,16 @@ do $op01$
 declare
   eintrag record;
   rest boolean;
-  felder text[] := array['assignments','dailyInputs','auditEvents','llmUsage','systemErrors'];
+  felder text[] := array['assignments','dailyInputs','auditEvents','systemErrors'];
+  -- Same permitted receipt fields as deleteAuthDataForPolitician(kostenErhalten).
+  kostenfelder constant text[] := array['id','createdAt','model','callType','promptTokens','completionTokens',
+    'totalTokens','estimatedCost','durationMs','success','keinAufruf','serviceContractHash','tariffId',
+    'budgetTicketId','costIntentId','costPlanHash','costRequestHash','costPhase','costBasis'];
   feld text;
   authdaten jsonb;
   authrevision text;
   authBudget jsonb;
+  nutzungsbelege jsonb;
   gefunden text;
   mandat text;
   vollzugVorhanden boolean := to_regprocedure('public.helmut_mandatsloeschung_vollzug(text,text)') is not null;
@@ -193,6 +198,15 @@ begin
             (item->>'politicianId',item->>'profileId',item->>'mandateId',item->>'userId'))
           and not exists(select 1 from op01_konten k where k.id=item->>'userId')));
     end loop;
+    if authdaten ? 'llmUsage' then
+      select coalesce(jsonb_agg(case when exists(select from op01_mandate m where m.id in
+          (item->>'politicianId',item->>'profileId',item->>'mandateId',item->>'tenantId',item->>'userId'))
+        or exists(select from op01_konten k where k.id=item->>'userId') then
+          (select coalesce(jsonb_object_agg(k,v),'{}') from jsonb_each(item) e(k,v) where k=any(kostenfelder))
+        else item end order by ord),'[]') into nutzungsbelege
+      from jsonb_array_elements(authdaten->'llmUsage') with ordinality as a(item,ord);
+      authdaten := jsonb_set(authdaten,'{llmUsage}',nutzungsbelege);
+    end if;
     if to_regclass('public.helmut_auth_store_v2') is not null then
       select u.id into strict gefunden from public.helmut_auth_cas_patch_v2(
         'main-auth',authrevision,gen_random_uuid(),authdaten - '_authStoreRevision',array[]::text[]) u;
@@ -208,6 +222,9 @@ begin
     end if;
     if authBudget is distinct from (authdaten->'betriebskostenBudget') then
       raise exception 'OP 01: Budgetstand unerwartet geaendert';
+    end if;
+    if nutzungsbelege is distinct from (authdaten->'llmUsage') then
+      raise exception 'OP 01: Auth-Kostenbelege nicht bestaetigt';
     end if;
     foreach feld in array felder loop
       if exists(select 1 from jsonb_array_elements(coalesce(authdaten->feld,'[]')) item
