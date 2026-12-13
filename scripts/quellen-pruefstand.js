@@ -20,9 +20,11 @@ const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
 const zweiMandate = process.argv[2] === "zwei-mandate-morgen";
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
+const volltag = process.argv[2] === "pilot-volltag" && require("./fixtures/pilot-volltag");
 const paketerholung = process.argv[2] === "pilot-paketerholung" && require("./fixtures/pilot-paketerholung");
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
-const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketerholung || pflichtquellen) && require("./fixtures/pilot-dreitage");
+const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketerholung || pflichtquellen || volltag)
+  && require("./fixtures/pilot-dreitage");
 const PILOT_PFLICHTWEGE = 41;
 const pilotfolge = process.argv[2] === "pilottage" || Boolean(dreitage);
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
@@ -38,7 +40,10 @@ const szenarioTage = dreitage ? dreitage.tage : monat ? monatsbestand.tage : wie
 const kiModi = require("./lokal-umgebung/ki-modi");
 const azure = kiModi.azureVermittlung();
 assert(!azure || process.argv[2] === "sauberer-morgen", "Echte KI nur für den frischen synthetischen Morgen");
-const tageslimit = azure ? azure.budgetMicroUsd / 1e6 : kiModi.parseTageslimit(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD) ?? (betriebstag ? 2 : 1);
+assert(!volltag || !process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD, "Der Volltag verwendet den gebundenen Produktionsvertrag");
+const tageslimit = azure ? azure.budgetMicroUsd / 1e6 : kiModi.parseTageslimit(process.env.HELMUT_LOKAL_KI_TAGESLIMIT_USD)
+  ?? (volltag ? volltag.BUDGET.tagUsd : betriebstag ? 2 : 1);
+const gesamtlimit = azure ? Math.max(tageslimit, 0.25) : volltag ? volltag.BUDGET.gesamtUsd : betriebstag ? 60 : 30;
 // Die isolierte Produktbuchung reserviert den kompletten Modellkontext.
 // Echte Testausgaben begrenzt ausschließlich der separate Azure-Vermittler.
 const lokalesBuchLimit = azure ? Math.max(tageslimit, 0.25) : tageslimit;
@@ -82,10 +87,11 @@ const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
   node: process.version, mandatsprofile: zweiMandate ? 2 : 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
   region: terminkonfig.regions, fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: 300, originalReservierungen: 16,
-  googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: azure ? lokalesBuchLimit : betriebstag ? 60 : 30,
+  googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: gesamtlimit,
+  ...(volltag ? { modellaufrufeProUtcTag: volltag.BUDGET.aufrufe, gemesseneAntwortzeiten: dreitage.volltagZeitprofil } : {}),
   ...(azure ? { externesTestlimitUsd: tageslimit } : {}),
   arbeitstage: szenarioTage, historischWartendZuBeginn: dreitage ? 1 : monat ? 685 : kapazitaetsprobe ? 754 : 0,
-  transportMillisekunden: { google: 2000, modell: azure ? null : 2000, sonstige: 1000 },
+  ...(!volltag ? { transportMillisekunden: { google: 2000, modell: azure ? null : 2000, sonstige: 1000 } } : {}),
   externeQuellenabrufe: 0, externeAbrufe: azure ? null : 0, bezahlteModellaufrufe: azure ? null : 0,
   modellantworten: azure ? "testressource (Zaehler im separaten Budgetbeleg)" : "simuliert"
 };
@@ -94,7 +100,8 @@ const abweichungen = [
   "Vercel Cold Starts, Instanzgrenzen, Cron-Zustellung, DNS, TLS, Region und Netzwerkjitter sind nur in Production messbar.",
   "Die verwaltete Datenbank und ihr Pooler werden durch isoliertes PostgreSQL/PostgREST mit ausgewählten Vertragsmigrationen angenähert.",
   azure ? "Modellantworten kommen über die getrennte Azure-Testressource. Mandat, Quellen und Datenbankinhalt sind synthetisch."
-    : "Modellantworten und Tokenverbrauch kommen aus einem lokalen Fixture. Der DIP-Abruf erhält eine an seinen Titel gebundene Modelltestantwort. Semantik, reale Tokenkosten und Modelllatenz bleiben offen.",
+    : volltag ? "Synthetische Inhalte und Antworten. Modellzeiten und Mediantoken stammen aus aggregierten Produktionsmessungen. Jede fünfte Antwort pro Klasse verwendet p90. Für DIP/ICS/PDF dient der aggregierte übrige Quellenmix als Ersatz."
+      : "Modellantworten und Tokenverbrauch kommen aus einem lokalen Fixture. Der DIP-Abruf erhält eine an seinen Titel gebundene Modelltestantwort. Semantik, reale Tokenkosten und Modelllatenz bleiben offen.",
   "Nicht belegte Mandats-, Modell-, Abruf- und Dispatch-Overrides werden durch den getesteten Code-Standard oder ausgewiesene Fixture-Flags ersetzt."
 ];
 const pruefungen = [];
@@ -106,10 +113,14 @@ function uhrStart(pfad) {
   assert(pfad && existsSync(pfad), "Kontrollierte Datenbankuhr fehlt");
   let millis = START;
   const Echtzeit = globalThis.Date;
+  // Die Datei, aus der libfaketime PostgreSQL steuert, hat Sekundenauflösung.
+  // Der Volltag zählt gemessene Transport-Millisekunden weiter exakt zusammen,
+  // beide Seiten des Produkts sehen aber denselben ganzen Sekundenwert.
+  const produktzeit = () => volltag ? Math.floor(millis / 1000) * 1000 : millis;
   const ersatz = new Proxy(Echtzeit, {
-    get(target, property, receiver) { return property === "now" ? () => millis : Reflect.get(target, property, receiver); },
-    construct(target, args, targetClass) { return Reflect.construct(target, args.length ? args : [millis], targetClass); },
-    apply() { return new Echtzeit(millis).toString(); }
+    get(target, property, receiver) { return property === "now" ? produktzeit : Reflect.get(target, property, receiver); },
+    construct(target, args, targetClass) { return Reflect.construct(target, args.length ? args : [produktzeit()], targetClass); },
+    apply() { return new Echtzeit(produktzeit()).toString(); }
   });
   globalThis.Date = ersatz;
   function setze(zeit) {
@@ -135,13 +146,14 @@ function setzeVertrag(fixture) {
     HELMUT_QUELLEN_FENSTER_TAG: "8", HELMUT_QUELLEN_SEKUNDEN_TAG: "2400", HELMUT_ORIGINALABRUFE_TAG: "16",
     HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_ANBIETER_GOOGLE_MINUTE: "30",
     HELMUT_KLASSEN_GRENZEN: "on", HELMUT_JOB_DISPATCH_MODE: "off", HELMUT_TESTKOHORTE_QUELLEN: "aktiv",
-    ...(monat || azure || betriebstag ? { HELMUT_MAX_LLM_CALLS_PER_DAY: azure || betriebstag ? "300" : "100" } : {}),
+    ...(monat || azure || betriebstag || volltag ? { HELMUT_MAX_LLM_CALLS_PER_DAY:
+      String(volltag ? volltag.BUDGET.aufrufe : azure || betriebstag ? 300 : 100) } : {}),
     HELMUT_V3_STORE: "1", HELMUT_BRIEFING_FRISCHE: "on", HELMUT_VERSTEHEN_CAS: "on",
     ...(!kapazitaetsprobe ? { HELMUT_V3_MATCHING: "on" } : {}),
     HELMUT_BETRIEBSKOSTENVERTRAG_JSON: JSON.stringify({
       version: 1, profileId: fixture.mandat.id, startsAt: "2026-11-01T00:00:00.000Z",
       // Lokale Pruefung "ausgeschoepftes Kostenlimit": der ECHTE Kostenvertrag entscheidet mit kleinerer Tagesgrenze.
-      dailyLimitUsd: lokalesBuchLimit, totalLimitUsd: azure ? lokalesBuchLimit : betriebstag ? 60 : 30, route
+      dailyLimitUsd: lokalesBuchLimit, totalLimitUsd: gesamtlimit, route
     }),
     AZURE_OPENAI_ENDPOINT: fixture.AZURE, AZURE_OPENAI_KEY: randomUUID(), AZURE_OPENAI_DEPLOYMENT: route.model,
     DIP_API_KEY: randomUUID(), CRON_SECRET: randomUUID()
@@ -581,10 +593,19 @@ async function main(schreibeZwischenstand) {
     }
     db = await starteQuellenDatenbank({ monatslauf: monat });
     konfiguration.datenbank = db.konfiguration;
+    if (volltag) {
+      uhr.setze(START + dreitage.volltagZeitprofil.rss.p50Ms);
+      try {
+        assert.equal(Number(db.psql("select extract(epoch from now()) * 1000")), Date.now(),
+          "Quellbeleg und PostgreSQL-Abschluss brauchen dieselbe Uhr nach einer Subsekundenantwort");
+      } finally { uhr.setze(START); }
+      note("Synchronisierte Produktuhr bei gemessener Subsekundenantwort", "geprueft");
+    }
     const fixture = require("./fixtures/quellen-pruefstand");
     const abnahme = dreitage ? dreitage.vorbereiten(fixture) : null;
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
-      pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, abnahme, azure, dipFixtureTage: zweiMandate ? szenarioTage : null });
+      pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, abnahme, azure,
+      dipFixtureTage: zweiMandate ? szenarioTage : null, zeitprofil: volltag ? dreitage.volltagZeitprofil : null });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
@@ -616,6 +637,7 @@ async function main(schreibeZwischenstand) {
       note("Radar: identischer Neudruck bleibt ohne Signal, belegte Weiterentwicklung erhält ihre Originalzeit", "geprueft");
       konfiguration.pilotplan = { manifest: abnahme.manifest, wegeHash: dreitage.wegeHash, altauftraege };
     }
+    if (volltag) konfiguration.synthetischerAnalysebestand = await volltag.seedAnalysebestand(db, START);
     if (kapazitaetsprobe) await seedRueckstand(db.storage, profil);
     if (monat) {
       konfiguration.synthetischerStartbestand = await monatsbestand.startbestand(db, profil, fixture);
@@ -666,6 +688,7 @@ async function main(schreibeZwischenstand) {
 
     for (const tag of szenarioTage) {
       const beginn = performance.now(), start = await queue(db, tag), laeufe = [];
+      const analysestand = volltag ? { beginn: volltag.analyseRueckstand(db) } : null;
       const { frist, paketStart, redaktionsschluss } = tagesbetrieb.zeiten(Date.parse(`${tag}T00:00:00Z`));
       const slots = workerTermine(tag).filter(slot => !betriebstag || betriebstag.slots.includes(slot.zeit));
       assert.equal(slots.length, betriebstag ? betriebstag.slots.length : 93, "Belegte Quellenfenster je Testtag");
@@ -681,6 +704,7 @@ async function main(schreibeZwischenstand) {
       let artikelLueckeGesetzt = false, gesperrteAnalyse = null;
       const modellaufrufe = () => transport.zaehler.get(tag + "|modell") || 0;
       for (const slot of ablauf) {
+        db.dienstTokenErneuern();
         if (tag === pruefzeiten[1] && slot.zeit === "00:15" && slot.worker) continue;
         // Lokale Infrastruktur-Stoerungen (scripts/lokal-umgebung/stoerungen.js), nur auf ausdruecklichen Wunsch.
         const stoerungslauf = await stoerungen.vorSlot({ tag, slot, db, neustartWorker });
@@ -688,6 +712,8 @@ async function main(schreibeZwischenstand) {
         const soll = slot.genaueZeit ? slot.genaueZeit / 1000 : sekunde(`${tag}T${slot.zeit}:00Z`) + verzoegerung;
         uhr.setze(soll * 1000);
         assert.equal(Number(await db.psql("select extract(epoch from now())::bigint")), soll, "Anwendungs- und SQL-Uhr weichen ab");
+        if (analysestand && !analysestand.redaktionsschluss && soll * 1000 >= redaktionsschluss)
+          analysestand.redaktionsschluss = volltag.analyseRueckstand(db);
         if (slot.kundenabruf) {
           const ausgabe = kundenstand(await leseKundenausgabe(app, profil), soll * 1000, tag);
           if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag, paketerholung ? profil : null);
@@ -790,7 +816,12 @@ async function main(schreibeZwischenstand) {
       }
       if (betriebstag) uhr.setze(Date.parse(betriebstag.stichtag));
       else if (pilottag || monat || kapazitaetsprobe || tag !== szenarioTage.at(-1)) uhr.setze(Date.parse(`${tag}T23:59:00Z`));
+      db.dienstTokenErneuern();
       const tagesbericht = await messung(db, tag, start, laeufe, uhr, transport, profil, katalog, performance.now() - beginn);
+      if (analysestand) {
+        tagesbericht.analyseRueckstand = { ...analysestand, ende: volltag.analyseRueckstand(db) };
+        tagesbericht.transportzeitProfil = transport.zeitnutzung;
+      }
       tagesbericht.morgenstand = morgenstand;
       tagesbericht.briefingFrist &&= morgenstand?.abrufbar === true;
       if (azure) {
@@ -896,6 +927,17 @@ async function main(schreibeZwischenstand) {
           slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, fassungskonflikte, frist, paketStart,
           dipOriginal: fixture.dipProbe(tag, true).original, mandatsId: profil.id
         });
+        if (volltag) {
+          const buch = tagesbericht.budgettage.find(b => b.tag === tag);
+          checks.prodAufrufgrenze = Boolean(buch && buch.aufrufe <= volltag.BUDGET.aufrufe
+            && buch.abgerechnet_mikro_usd <= volltag.BUDGET.tagUsd * 1000000 && buch.nicht_abgerechnet === 0);
+          checks.gemessenerTransport = Object.values(transport.zeitnutzung).every(n => n.antwortzeitMs > 0)
+            && ["google", "rss", "sonstige", "verstehen", "lage"].every(k => transport.zeitnutzung[k]?.aufrufe > 0);
+          const { beginn, redaktionsschluss, ende } = tagesbericht.analyseRueckstand;
+          checks.bestandAusgewertet = beginn.offen === 833 && beginn.faellig === 13 && !!redaktionsschluss
+            && ende.offen === beginn.offen - beginn.faellig && ende.faellig === 0
+            && ende.erledigt === 14 && ende.endfehler === 1;
+        }
         for (const [name, ok] of Object.entries(checks)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
         const fehlend = Object.keys(checks).filter(name => !checks[name]);
         if (fehlend.length) process.exitCode = 1;
@@ -1138,7 +1180,7 @@ if (require.main === module) {
     return bericht;
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
-    paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
+    paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : volltag ? "## HELMUT vollständige lokale Tagessimulation" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
       : zweiMandate ? "## HELMUT Zwei-Mandats-Morgennachweis"
       : wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
     `Commit ${bericht.commit} · Lauf ${bericht.lauf}/${bericht.versuch} · Ergebnis **${bericht.ergebnis}**`, "",

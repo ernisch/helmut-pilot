@@ -94,8 +94,10 @@ async function freierPort(host) {
 }
 
 // Das REST-Token folgt der echten Uhr von PostgREST, unabhängig vom simulierten Datum.
-function rolleToken(secret, role, laufzeitS = 3600) {
-  const claims = { role, exp: Math.floor((performance.timeOrigin + performance.now()) / 1000) + laufzeitS };
+const echteSekunde = () => Math.floor((performance.timeOrigin + performance.now()) / 1000);
+
+function rolleToken(secret, role, laufzeitS = 3600, jetztS = echteSekunde()) {
+  const claims = { role, exp: jetztS + laufzeitS };
   const text = [{ alg: "HS256", typ: "JWT" }, claims].map(objekt => Buffer.from(JSON.stringify(objekt)).toString("base64url")).join(".");
   return `${text}.${createHmac("sha256", secret).update(text).digest("base64url")}`;
 }
@@ -236,17 +238,17 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
     const claimMd5 = psql(`select md5(prosrc) from pg_proc where oid = '${claimSignatur}'::regprocedure;`);
     assert.equal(claimMd5, "6a88011286ac4a1beae5ac5fc10f0e8d", "Quellenclaim weicht vom dokumentierten Stand des 19.11. ab");
     const apiPort = await freierPort(host), secret = randomBytes(32).toString("hex");
-    // Das lokal signierte Monats-Token muss die echte Laufzeit überstehen.
-    // Rollen, Signaturprüfung und der tägliche Produktionsvertrag ändern sich nicht.
-    const token = rolleToken(secret, "service_role", monatslauf ? 7200 : 3600);
+    const dienstToken = erzeugeDienstToken(secret);
+    const dienstTokenErneuern = () => { env.SUPABASE_SERVICE_ROLE_KEY = dienstToken(); };
     const restStart = () => spawn(binary, [], { env: { ...werkzeugEnv, PGRST_DB_URI: `postgresql://${restRolle}:${restPasswort}@${host}:${port}/${db}`,
       PGRST_DB_SCHEMAS: "public", PGRST_DB_ANON_ROLE: "anon", PGRST_JWT_SECRET: secret,
       PGRST_SERVER_HOST: host, PGRST_SERVER_PORT: String(apiPort), PGRST_LOG_LEVEL: "crit",
       ...(begrenzterPool ? { PGRST_DB_POOL: "1", PGRST_DB_POOL_ACQUISITION_TIMEOUT: "1" } : {}) }, stdio: "ignore" });
     api = restStart();
-    await warteAufRest({ api, url: `http://${host}:${apiPort}`, token });
+    await warteAufRest({ api, url: `http://${host}:${apiPort}`, token: dienstToken() });
     gateway = await starteDatenbankTor({ postgrestPort: apiPort });
-    Object.assign(env, beweisFlags, { SUPABASE_URL: gateway.url, SUPABASE_SERVICE_ROLE_KEY: token });
+    Object.assign(env, beweisFlags, { SUPABASE_URL: gateway.url });
+    dienstTokenErneuern();
     const storage = require("../lib/helmut/storage");
     for (const [rolle, status] of [["anon", 401], ["authenticated", 403]]) {
       await assert.rejects(storage.supabaseRequest("/rest/v1/rpc/helmut_claim_quellenfaelligkeit", { method: "POST",
@@ -350,9 +352,10 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
     async stelleWiederHer() {
       if (api && api.exitCode === null && api.signalCode === null) return;
       api = restStart();
-      await warteAufRest({ api, url: `http://${host}:${apiPort}`, token });
+      await warteAufRest({ api, url: `http://${host}:${apiPort}`, token: dienstToken() });
+      dienstTokenErneuern();
     },
-    psql, storage, seed, stoppe, stand, pruefeEngpass, restBericht: gateway.bericht, konfiguration: {
+    psql, storage, seed, stoppe, stand, pruefeEngpass, dienstTokenErneuern, restBericht: gateway.bericht, konfiguration: {
       postgresVersion, postgrestVersion, migrationen: angewendet, basis: "supabase/schema.sql",
       pgvectorVersion: psql("select extversion from pg_extension where extname = 'vector';"), claimMd5,
       begrenzterPool, start: stand(),
@@ -365,4 +368,18 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
   }
 }
 
-module.exports = { starteQuellenDatenbank };
+// Pro Prüf-Datenbank bleibt der Signaturschlüssel gleich. Ein Lauf tauscht
+// nur sein lokales Diensttoken vor Ablauf aus; echte Rollenprüfung bleibt aktiv.
+function erzeugeDienstToken(secret, jetzt = echteSekunde) {
+  let token, erneuernAb = 0;
+  return () => {
+    const zeit = jetzt();
+    if (!token || zeit >= erneuernAb) {
+      token = rolleToken(secret, "service_role", 3600, zeit);
+      erneuernAb = zeit + 3300;
+    }
+    return token;
+  };
+}
+
+module.exports = { starteQuellenDatenbank, erzeugeDienstToken };

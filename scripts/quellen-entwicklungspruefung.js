@@ -90,7 +90,7 @@ function start(args) {
   if (args.length > 3 || !Object.hasOwn(auswahl, quelle)
     || !["ohne", "bundestag", "landtag"].includes(mandat)
     || !["zwei-tage", "sauberer-morgen", "pilot-morgen", "pilot-betriebstag", "pilot-paketerholung", "pilot-dreitage",
-      "pilot-pflichtquellen", "pilottag", "pilottage", "zwei-mandate-morgen", "morgen-artikelluecke", "wiederanlauf"].includes(pruefvariante)
+      "pilot-pflichtquellen", "pilottag", "pilottage", "pilot-volltag", "zwei-mandate-morgen", "morgen-artikelluecke", "wiederanlauf"].includes(pruefvariante)
     || (pruefvariante !== "zwei-tage" && quelle !== "produktionsnah")
     || (quelle !== "bundestag-kalender" && mandat !== "ohne")) {
     console.error("quellen-entwicklungspruefung: auswahl-ungueltig");
@@ -103,9 +103,12 @@ function start(args) {
   }
   if (quelle === "produktionsnah") {
     const result = spawnSync(process.execPath, [path.join(__dirname, auswahl[quelle]), pruefvariante], {
-      // Reale Runnerzeit für PostgreSQL und beide synthetischen Tage. Die
-      // Uhr, Cron-Zeitfenster und Abnahmefristen im Szenario sind separat.
-      stdio: "inherit", killSignal: "SIGKILL", timeout: 24 * 60000
+      // Nur der ursprünglich auf dem Mac an der realen Grenze abgebrochene
+      // Rückstandslauf erhält ein größeres, weiterhin begrenztes Hostfenster.
+      // Produktfristen, übrige Szenarien und die externe CI behalten ihre Grenzen.
+      stdio: "inherit", killSignal: "SIGKILL",
+      timeout: process.env.HELMUT_LOKAL_PLATTFORM === "mac" && pruefvariante === "zwei-tage"
+        ? 6 * 60 * 60000 : 24 * 60000
     });
     if (result.signal) console.error(`quellen-entwicklungspruefung: Zeitgrenze erreicht, Pruefstand beendet (${result.signal}) — kein Produktbefund`);
     return result.status === 0 ? 0 : 1;

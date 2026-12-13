@@ -19,7 +19,7 @@ node scripts/helmut-lokal.js reset          # Cluster und Uhr löschen (Werkzeug
 node scripts/lokal.js -- node scripts/helmut-lokal-test.js  # Offline-Vertragstest der Umgebung
 ```
 
-Läufe: `lauf [sauberer-morgen|pilot-morgen|pilot-dreitage|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
+Läufe: `lauf [sauberer-morgen|pilot-morgen|pilot-dreitage|pilot-volltag|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
 [--ki-tageslimit USD] [--stoerung …] [--speicher MB]`. Standard ist **HEAD plus lokale Änderungen an Git-bekannten Dateien (einschließlich neuer, bereits gestagter Dateien)** (Kreislauf „Fehler beheben, neu prüfen“). `--ref origin/main` prüft den exakten GitHub-Stand.
 Berichte: `.helmut-lokal/berichte/<zeit>-<variante>/` (`ergebnis.md` verständlicher Befund, `bericht.json/md`
 Prüfstandbericht, `konsole.log`, `diagnose.json`, `stand.json` mit Commit und überlagerten Dateien).
@@ -82,6 +82,54 @@ Der lokale Rohbericht liegt unter
 SHA-256 `9f3c2ce6e2c8b04d17827ae643a4073c0868b44cdb3d901af967d8886b598905`.
 Die strengeren Assertions zu Sucharten und HTTP-Störungen wurden zusätzlich
 gegen denselben Bericht und gegen absichtlich doppelte Einträge geprüft.
+
+### Volltag mit gemessenen Antwortzeiten
+
+```sh
+node scripts/lokal.js -- node scripts/helmut-lokal.js lauf pilot-volltag --ki simuliert
+```
+
+Der lokale Lauf simuliert den 14.12.2026 für ein synthetisches Pilotmandat.
+Er übernimmt die 186 öffentlichen Abrufdefinitionen des abgeglichenen
+Pilotplans und acht synthetische mandatsbezogene Suchwege. Es gelten
+die aktuellen Pilotgrenzen von 300 Sekunden je Fenster, 30 Google-Reservierungen
+je Minute, 16 Originalreservierungen je Tag und 2 USD je Abrechnungstag,
+60 USD insgesamt sowie 300 Modellaufrufen je Abrechnungstag.
+
+Google, RSS, übrige Abrufe, Artikelanalysen und Lagebriefing verwenden
+aggregierte Messwerte. Pro Klasse nutzt jede fünfte Antwort das gemessene
+90. Perzentil, sonst den Median. Für DIP, ICS und PDF dient der gemessene
+übrige Quellenmix als Näherung. Das Kostenbuch verarbeitet die simulierten
+Mediantoken über den Anwendungspfad. Der Vorbestand bildet Mengen und
+Fälligkeiten synthetisch ab. Für 819 erst nach dem Prüftag fällige Aufträge
+enthält der Stand ausschließlich Queue-Einträge.
+
+Die Auswertung trennt Abruf, Artikelanalyse und Ausgabe. Eine bestätigte
+leere Antwort belegt den Abruf. Für fachliche Inhalte braucht die Ausgabe
+einen eigenen Beleg. Für Live-Erreichbarkeit, Tagesvariabilität,
+Modellqualität und Mehrmandantenlast sind eigene Nachweise erforderlich.
+
+**Lokal bestanden am 13.12.2026.** Lauf
+`244cc74e-1182-4c86-8978-dcb49745c791` auf Produktbasis `19264cef`,
+28 von 28 Prüfungen in 87,6 Sekunden.
+
+| Messpunkt | Ergebnis des simulierten Tags |
+| --- | --- |
+| Quellen | 194/194 fristgerecht belegt, darunter 41/41 Pflichtwege. 186 bestätigte Leerantworten, fünf Termin- oder Beratungsstände, drei Abrufe mit Rohfassungen. Der vorgemerkte Altquellenauftrag wurde nachgeholt. |
+| Durchsatz | 73 von 93 geplanten Fenstern genutzt. Längster simulierter Worker-Lauf 124,801 von 300 Sekunden. Spitzenwerte fünf von 30 Google-Reservierungen je Minute und fünf von 16 Originalreservierungen am Tag. |
+| Analysen | Zu Beginn 833 offen, davon 13 fällig. Zwölf alte und zwei neue Analysen erfolgreich. Ein abgelaufener Altauftrag endete nach der bestehenden Gültigkeitsregel. Zum Ende 820 offen, davon null fällig. Der Rechtefall blieb in der Warteschlange. |
+| Kundenausgabe | Lage um 06:45:14 Uhr und Morgenbriefing um 07:10 Uhr Berliner Zeit gespeichert. Die Kundenansicht lieferte um 07:30, 13:05 und 23:59 Uhr dasselbe vollständige Paket. |
+| Kosten | 16 von 300 simulierten Modellaufrufen abgerechnet, entsprechend 0,131502 USD von 2 USD Tagesrahmen. Reale Modellaufrufe und Kosten jeweils null. |
+
+Der Digest des Rohberichts `bericht.json` unter
+`.helmut-lokal/berichte/2026-12-13T13-20-29-397Z-pilot-volltag/` ist
+`65044a0740bf5903a6b9b8e856984a0480b97174898c642b435e14e778dbe0d9`
+(SHA-256). Der Bericht hält die Produktbasis, die überlagerten Prüfstanddateien
+und jeden Abrufbeleg fest. Der Prüfstand verwendet hier eine gemeinsame
+Sekundenauflösung für Anwendungs- und Datenbankuhr, bei gemessener
+Transportdauer in Millisekunden. Der separate Prüfstandvertrag bestand 23
+gezielte Prüfungen einschließlich Tokenwechsel. Das historische
+Zwei-Tages-Szenario wurde für diesen Auftrag nicht erneut ausgeführt.
 
 ### Gestufter Zwei-Mandats-Morgen
 
@@ -290,8 +338,8 @@ zusätzlich die vorhandene 16-MiB-Worker-Heapprobe und die Pool-Engpassprobe (ei
 | Vercel | Node 24.x, Region fra1, `maxDuration` 300 s, 4,5 MB Request/Response | Vercel-Connector `get_project`, `vercel.json` | 300 s im Szenario geprüft; **Node lokal 22.x** (siehe Abweichungen) |
 | Vercel | Speicher/vCPU je Funktion (Pro-Standard 2 GB/1 vCPU, bis 4 GB/2 vCPU laut Anbieterdoku) | Anbieterdoku, nicht kontoseitig lesbar | nur `--speicher` (Heap), **keine CPU-Begrenzung** |
 | Hetzner | Worker-Container `node:22-bookworm-slim`, `restart: unless-stopped`, SIGTERM + 5 min Grace, `cap_drop ALL` | `Dockerfile`, `compose.yaml` | Worker-Code identisch; Container-Isolation **nicht** nachgebildet; Servergröße (CX22 laut Anleitung) nicht live belegt |
-| Azure OpenAI | KI-Timeout 20 s (hart), 2 USD/UTC-Tag, 60 USD gesamt, 300 Aufrufe/Tag | `lib/helmut/verstehen-restzeit.js`, `AGENTS.md` | Timeout echt (Injektion), Kostenvertrag echt, Prüfstand nutzt dessen 1 USD/30 USD-Fixture |
-| Quellen | 8 Fenster/Tag, 2.400 s, 16 Originalreservierungen, Google 30/min | `quellen-pruefstand.js` Konfiguration | echt (Produktionscode) |
+| Azure OpenAI | KI-Timeout 20 s (hart), 2 USD je Abrechnungstag, 60 USD gesamt, 300 Aufrufe je Abrechnungstag | `lib/helmut/verstehen-restzeit.js`, `AGENTS.md` | Timeout per Injektion und Buchung im Produktionscode. `pilot-volltag` übernimmt die genannten Geld- und Aufrufgrenzen, historische Szenarien behalten ihren Fixture-Vertrag |
+| Quellen | Im Ganztagsbetrieb höchstens 96 Viertelstundenfenster je Abrechnungstag, davon 93 geplant. Je 300 s, 16 Originalreservierungen je Abrechnungstag, Google 30/min | `quellen-tagesbetrieb.js`, `quellen-arbeitsfenster.js` | Zeitplan und Quoten im Produktionscode |
 
 ## Verbleibende Unterschiede zu Production
 
@@ -309,7 +357,11 @@ zusätzlich die vorhandene 16-MiB-Worker-Heapprobe und die Pool-Engpassprobe (ei
    Cron-Slots springen auf die geplante Uhrzeit und Fixture-Antworten verbuchen die modellierte Transportdauer.
    Unter macOS erhöht der vorhandene Schlafadapter der Queue die Prüfuhr um den geplanten Leerlauf. Parallele
    Warteintervalle werden anhand ihrer absoluten Zielzeit zusammengeführt. HTTP-Timeouts, Engpass, Prozesswächter
-   und JWT-Gültigkeit laufen in Echtzeit. Der Bericht misst reale Slotdauer und virtuelle Leerlaufschritte.
+   und JWT-Gültigkeit laufen in Echtzeit. Der Prüfstand erneuert das lokal
+   signierte Dienst-JWT nach 55 Echtzeitminuten vor dem Ablauf nach einer Stunde.
+   Der frühere 24-Minuten-Abbruch des Szenarios `zwei-tage` auf dem Mac ist
+   durch ein begrenztes Hostfenster von sechs Stunden adressiert. Das
+   externe CI-Zeitfenster und die produktiven Zeitgrenzen gelten weiter. Der Bericht misst reale Slotdauer und virtuelle Leerlaufschritte.
 5. **KI:** simulierte HTTP-Antworten prüfen den technischen Vertrag. Modellqualität, Tokenkosten und echte Latenz bleiben offen.
 6. **Laufzeit:** Node lokal 22.x (wie der Hetzner-Worker `node:22`), Vercel-API und CI nutzen 24.x. macOS/x64 statt Linux.
    PostgREST-Binärdatei: Release 12.2.3 für macOS (Prüfsumme beim ersten Bezug festgehalten, kein unabhängig

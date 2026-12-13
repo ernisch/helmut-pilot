@@ -221,7 +221,7 @@ function kiModi() {
   return kiZustand;
 }
 
-function modellAntwort(schema, eingabe, tagesoriginal, tagesRegierungsfassung) {
+function modellAntwort(schema, eingabe, tagesoriginal, tagesRegierungsfassung, volltag = false) {
   const basis = require("./z3-plattform").baueSchemaAntwort(schema);
   if (typeof eingabe !== "string") return basis;
   const zeilen = eingabe.split("\n");
@@ -272,6 +272,15 @@ function modellAntwort(schema, eingabe, tagesoriginal, tagesRegierungsfassung) {
     wer_ist_betroffen: "Das Bundeskabinett ist in der Überschrift genannt.",
     handlungsempfehlung: "Die parlamentarische Beratung beobachten."
   };
+  const altbeleg = volltag ? require("./pilot-volltag").bestaetigterAltbeleg(quellen) : null;
+  if (altbeleg) return {
+    ...Object.fromEntries(Object.entries(basis).map(([k, v]) => [k, Array.isArray(v) ? [] : v])),
+    headline: altbeleg.titel, display_title: altbeleg.titel, was_ist_passiert: altbeleg.titel + ".",
+    confidence_score: 70, source_document_count: 1, status: "neu", zeitdruck: "keiner", decision_level: "bund",
+    event_type: "bericht", warum_wichtig: "Der historische Prüfverlag dokumentiert den Sachstand.",
+    wer_ist_betroffen: "Im belegten Text genannte öffentliche Stellen.",
+    handlungsempfehlung: "Den vorhandenen Sachstand im Archiv belassen."
+  };
   if (quellen.length !== 1 || quellen[0].titel !== DIP_TITEL
     || quellen[0].herausgeber !== "DIP Bundestag") return basis;
   return {
@@ -314,7 +323,8 @@ function monatsfeed(quelle, tag) {
     titel, "Mon, 23 Nov 2026 20:00:00 GMT", quelle.url)));
 }
 
-function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage }) {
+function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure,
+  dipFixtureTage, zeitprofil }) {
   const wiederanlauf = Boolean(stoertag);
   const dynamischeTermine = monat || pilotfolge || pilotMorgen || abnahme;
   const pilotFeeds = pilotMorgen ? pilotPflichtfeeds().feeds : [];
@@ -346,7 +356,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     proAdresse.set(adresse, vorher + 1);
     if (art === "original") proOriginal.set(adresse, vorher + 1);
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
-    uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
+    if (!zeitprofil) uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
     if (url.origin === AZURE && url.pathname === "/openai/v1/responses" && methode === "POST") {
       if (azure) return { weiterleiten: true };
       // Genau den vorgesehenen Aufruf am synthetischen HTTP-Endpunkt stören.
@@ -355,13 +365,14 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       if (fehlerArt === "timeout") return { haengen: true };
       if (fehlerArt) return require("../lokal-umgebung/ki-modi").fehlerAntwort(fehlerArt);
       const schema = modellAnfrage?.text?.format?.schema;
+      const modellprofil = zeitprofil?.[schema?.properties?.was_ist_passiert ? "verstehen" : "lage"];
       const regierungsfassung = abnahme ? "https://www.bundesregierung.de" + require("./pilot-dreitage").artikelPfad(tag) : null;
       const text = JSON.stringify(modellAntwort(schema, modellAnfrage?.input,
-        abnahme ? dipProbe(tag, true).original : null, regierungsfassung));
+        abnahme ? dipProbe(tag, true).original : null, regierungsfassung, Boolean(zeitprofil)));
       return { type: "application/json", body: JSON.stringify({
         id: "fixture-antwort", status: "completed",
         output_text: text, output: [{ type: "message", content: [{ type: "output_text", text }] }],
-        usage: { input_tokens: 400, output_tokens: 2 }
+        usage: { input_tokens: modellprofil?.input ?? 400, output_tokens: modellprofil?.output ?? 2 }
       }) };
     }
     if (url.origin === BT && url.pathname === "/robots.txt") return { body: "User-agent: *\nDisallow: /xml/\n" };
@@ -522,15 +533,25 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     unbekannt.push(url.origin + url.pathname);
     return { status: 503, body: "Fixture-Ziel fehlt" };
   }
-  return { antwort, zaehler, unbekannt, proOriginal, injizierteAntworten, anzahlStoerungen: () => stoerungen,
+  return { antwort, zaehler, unbekannt, proOriginal, injizierteAntworten,
+    antwortklasse: (url, modellAnfrage) => url.origin === GOOGLE ? "google"
+      : url.origin === AZURE ? (modellAnfrage?.text?.format?.schema?.properties?.was_ist_passiert ? "verstehen" : "lage")
+      : dreiTageRss.has(kanonischeUrl(url.href)) ? "rss" : "sonstige",
+    anzahlStoerungen: () => stoerungen,
     anzahlOptionaleStoerungen: () => optionaleStoerungen, kiNachweis: () => structuredClone(kiModi().protokoll) };
 }
 
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
 async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false,
-  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, abnahme = null, azure = null, dipFixtureTage = null } = {}) {
-  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage });
+  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, abnahme = null, azure = null,
+  dipFixtureTage = null, zeitprofil = null } = {}) {
+  if (zeitprofil && azure) throw Error("Gemessenes Transportprofil nur für Fixture-Antworten");
+  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag,
+    pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage, zeitprofil });
+  const zeitnutzung = {};
+  const warte = zeitprofil ? require("../lokal-umgebung/virtueller-leerlauf").virtuellerLeerlauf(uhr,
+    { leerlaufAnzahl: 0, virtuellerLeerlaufMs: 0 }) : null;
   const weg = "/openai/v1/responses";
   const eingang = azure ? randomBytes(32).toString("hex") : null;
   const server = http.createServer((req, res) => {
@@ -547,11 +568,22 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
         else teile.push(chunk);
       }
     });
-    req.on("end", () => {
+    req.on("end", async () => {
       try {
         const daten = Buffer.concat(teile);
-        const r = fixtures.antwort(new URL(req.headers["x-helmut-fixture-ziel"]), req.method,
-          !azure && daten.length ? JSON.parse(daten) : null);
+        const url = new URL(req.headers["x-helmut-fixture-ziel"]);
+        const modellAnfrage = !azure && daten.length ? JSON.parse(daten) : null;
+        const r = fixtures.antwort(url, req.method, modellAnfrage);
+        if (warte) {
+          const klasse = fixtures.antwortklasse(url, modellAnfrage);
+          const nutzung = zeitnutzung[klasse] ??= { aufrufe: 0, p90: 0, antwortzeitMs: 0 };
+          nutzung.aufrufe++;
+          const hoch = nutzung.aufrufe % 5 === 0;
+          const dauer = zeitprofil[klasse][hoch ? "p90Ms" : "p50Ms"];
+          if (hoch) nutzung.p90++;
+          nutzung.antwortzeitMs += dauer;
+          await warte(dauer);
+        }
         if (r.weiterleiten) {
           // Nur dieser POST geht weiter, bytegleich und ohne Eingangsheader.
           const anfang = performance.now();
@@ -620,7 +652,7 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
   }
-  return { ...fixtures, stoppe };
+  return { ...fixtures, zeitnutzung, stoppe };
 }
 
 module.exports = { mandat, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE, pilotmeldung, pilotPflichtfeeds };

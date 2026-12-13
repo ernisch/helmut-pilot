@@ -8,12 +8,23 @@ const { abrufwege } = require("../../lib/helmut/source-demand");
 const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
 
 const betriebstag = process.argv[2] === "pilot-betriebstag";
+const volltag = process.argv[2] === "pilot-volltag";
 const paketerholung = process.argv[2] === "pilot-paketerholung";
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
-const tage = Object.freeze(betriebstag ? ["2026-12-11"] : paketerholung ? ["2026-12-11", "2026-12-12"]
+const tage = Object.freeze(betriebstag ? ["2026-12-11"] : volltag ? ["2026-12-14"] : paketerholung ? ["2026-12-11", "2026-12-12"]
   : pflichtquellen ? ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
     : ["2026-12-14", "2026-12-15", "2026-12-16"]);
 const artBudget = Object.freeze({ googleMinute: 30, originaleTag: 16 });
+// Ausschließlich aggregierte Produktionsmesswerte, ohne Originaltexte oder IDs.
+const volltagZeitprofil = Object.freeze({
+  google: { n: 415, p50Ms: 2189, p90Ms: 3451 },
+  rss: { n: 129, p50Ms: 176, p90Ms: 364 },
+  // Kein separater HTTP-Beleg für DIP, ICS und PDF. Der beobachtete
+  // übrige Abrufmix wird für diese Fixture-Antworten konservativ verwendet.
+  sonstige: { n: 18, p50Ms: 3401, p90Ms: 4813 },
+  verstehen: { n: 602, p50Ms: 9168, p90Ms: 12464, input: 7121, output: 1174 },
+  lage: { n: 13, p50Ms: 7271, p90Ms: 7740, input: 8720, output: 898 }
+});
 const mandatsarten = ["ausschuss-themen", "fraktion-partei", "ministerien", "person-aktuell", "person-archiv",
   "regierung-vorhaben", "region", "themen-medien"].sort();
 const artikelPfad = tag => `/breg-de/aktuelles/synthetische-arbeitsvermittlung-${tag.replaceAll("-", "")}`;
@@ -32,7 +43,8 @@ const pflichtquellenStoerungen = Object.freeze(pflichtquellen ? [
 ] : []);
 
 function vorbereiten(basis) {
-  const mandat = { ...basis.mandat, relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
+  const mandat = { ...basis.mandat, party: "SPD", state: "Hessen", constituency: "Frankfurt am Main I",
+    relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
   const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
   const { v1Sources } = require("../../lib/helmut/sources");
   const vorlagen = basis.katalog();
@@ -58,12 +70,24 @@ function vorbereiten(basis) {
   const packages = vorlagen.packages.filter(p => pakete.has(p.id));
   const packagePaths = [...paketLinks, ...retrievalPaths.filter(p => p.method !== "structured_download")
     .map(p => ({ package_id: "pkg-bund-basis", retrieval_path_id: p.id }))];
-  const { mandateNewsSources, personNewsSource } = require("../../lib/helmut/scheduler");
-  const mandatsquellen = [...mandateNewsSources(mandat), personNewsSource(mandat)];
-  assert.equal(mandatsquellen.length, 7);
   assert.equal(hashWege(quellen), soll.wegeHash, "Katalogleser muss die öffentliche Planprobe exakt binden");
-  return { mandat, katalog: { retrievalPaths, publishers, packages, packagePaths }, legacySources,
-    quellen, mandatsquellen, manifest: soll.manifest };
+  const { mandateNewsSources, personNewsSource, personNewsSourceAusKatalog } = require("../../lib/helmut/scheduler");
+  const { personalPackageKeyFor } = require("../../lib/helmut/quellenarchitektur/profile-packages");
+  const { GOOGLE_NEWS_PUBLISHER_ID } = require("../../lib/helmut/quellenarchitektur/model");
+  const person = personNewsSource(mandat), personPfad = "rp-" + person.id, paketKey = personalPackageKeyFor(mandat.id);
+  assert(publisherIds.has(GOOGLE_NEWS_PUBLISHER_ID));
+  packages.push({ id: "pkg-" + paketKey, key: paketKey, name: "Synthetische Personenquelle", status: "active" });
+  packagePaths.push({ package_id: "pkg-" + paketKey, retrieval_path_id: personPfad });
+  retrievalPaths.push({ id: personPfad, legacy_source_id: person.id, publisher_id: GOOGLE_NEWS_PUBLISHER_ID,
+    name: person.name, url: person.rssUrl, method: "googlenews_search", parser: "rss", represents_type: "person",
+    status: "healthy", activation_mode: "auto", priority: person.priority, max_items: person.maxItems });
+  const katalog = { retrievalPaths, publishers, packages, packagePaths };
+  const gebundenePerson = personNewsSourceAusKatalog(mandat, katalog);
+  assert(gebundenePerson.active, "Die synthetische Personensuche braucht einen gültigen Katalogweg");
+  quellen.set(personPfad, gebundenePerson);
+  const mandatsquellen = [...mandateNewsSources(mandat), gebundenePerson];
+  assert.equal(mandatsquellen.length, 7);
+  return { mandat, katalog, legacySources, quellen, mandatsquellen, manifest: soll.manifest };
 }
 
 function hashWege(quellen) {
@@ -252,7 +276,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     altAuftraegeAbgeschlossen: altbestand.length === 2 && altbestand.every(a =>
       a.status === "erledigt" || (a.job_type === "document_understanding" && a.status === "fehlgeschlagen" && a.grund === "nicht-mehr-relevant")),
     anbieterlimits: spitzenwertGoogle <= artBudget.googleMinute && bericht.originalReservierungen <= artBudget.originaleTag,
-    modellAufrufe: tagesbuch?.aufrufe === 4 && tagesbuch.aufrufe === bericht.httpAnfragen.modell
+    modellAufrufe: (volltag ? tagesbuch?.aufrufe >= 4 : tagesbuch?.aufrufe === 4) && tagesbuch.aufrufe === bericht.httpAnfragen.modell
       && tagesbuch.nicht_abgerechnet === 0 && tagesbuch.abgerechnet_mikro_usd > 0
       && tagesbuch.abgerechnet_mikro_usd <= tageslimit * 1_000_000
       && JSON.stringify(buchUebernahme) === JSON.stringify(vorher?.budgettage || []),
@@ -330,4 +354,5 @@ async function seedFassungskonflikte(db) {
 }
 
 module.exports = { tage, artikelPfad, wiwo, dipUnbelegt, pflichtquellenStoerungen, vorbereiten, planbeleg, pruefeTag, nachweisGebunden,
+  volltagZeitprofil,
   pruefeRadarQuellen, seedAltauftraege, seedFassungskonflikte, wegeHash: soll.wegeHash };

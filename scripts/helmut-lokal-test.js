@@ -44,6 +44,25 @@ t("Tageslimit nur in (0,1] USD", () => {
   assert.throws(() => ki.parseTageslimit("5"), /\(0, 1\]/);
   assert.throws(() => ki.parseTageslimit("0"), /\(0, 1\]/);
 });
+t("Lokales Prüftoken wird vor Ablauf erneuert und behält die signierte Rolle", () => {
+  const { createHmac } = require("node:crypto");
+  const { erzeugeDienstToken } = require("./quellen-pruefstand-datenbank");
+  const secret = "rein-synthetischer-signaturschluessel";
+  let uhr = 100;
+  const dienstToken = erzeugeDienstToken(secret, () => uhr);
+  const anfang = dienstToken();
+  uhr += 3299;
+  assert.equal(dienstToken(), anfang);
+  uhr++;
+  const erneut = dienstToken();
+  assert.notEqual(erneut, anfang);
+  const [header, claims, signatur] = erneut.split(".");
+  assert.deepEqual(JSON.parse(Buffer.from(claims, "base64url").toString()), { role: "service_role", exp: uhr + 3600 });
+  assert.equal(signatur, createHmac("sha256", secret).update(header + "." + claims).digest("base64url"));
+  uhr += 400;
+  assert.equal(dienstToken(), erneut, "auch jenseits der abgelaufenen ursprünglichen Stunde bleibt die Rolle gültig");
+});
+
 t("Nur simulierte KI, Offline-Suiten benötigen keine Datenbank", () => {
   const env = pruefstandEnv(null, "/tmp/x", { fehler: "timeout:1" });
   assert.equal(ki.erzeugeKi({ HELMUT_LOKAL_KI_MODUS: "azure" }).protokoll.modus, "simuliert");
