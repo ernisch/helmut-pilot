@@ -168,6 +168,8 @@ async function main(){
     const verfahrensstand = { vorgangId: position.vorgang_id, titel: position.titel, stand: {
       titel: position.titel, stand: "Überwiesen", dokumentdatum: position.datum,
       aktualisiert: "2026-09-20T09:00:00+02:00", gelesenAm: "2026-09-20T12:00:00.000Z",
+      verkuendungen: [{ verkuendungsdatum: "2026-07-29", jahrgang: "2026", heftnummer: "228",
+        originalUrl: "https://www.recht.bund.de/eli/bund/BGBl_1/2026/228" }],
       positionenVollstaendig: true, schritte: [{ id: position.id, datum: position.datum, phase: position.vorgangsposition,
         dokumentart: position.dokumentart, zuordnung: position.zuordnung, fortsetzung: false, nachtrag: false,
         originalUrl: position.fundstelle.pdf_url, dokumentnummer: position.fundstelle.dokumentnummer,
@@ -209,6 +211,12 @@ async function main(){
       A(html.includes("BT-Drs. 21/8119") && html.includes("Originaldaten kostenlos bei DIP"));
       A(html.includes("Beratungsstand laut DIP: Überwiesen"));
       A(html.includes(position.fundstelle.pdf_url));
+      A(html.includes("Verkündet am 2026-07-29") && html.includes("BGBl. I 2026 Nr. 228"));
+      A(html.includes("https://www.recht.bund.de/eli/bund/BGBl_1/2026/228") && !html.includes("Inkrafttreten"));
+      const falsch = structuredClone(shown);
+      falsch.dipBeratungsstaende[0].verkuendungen[0].originalUrl += "?fremd";
+      A(!client().renderDipBeratungsstand(falsch, d.url).includes("Verkündet am"));
+      A(!client().renderDipBeratungsstand(shown, d.url.replace("8119", "8120")).includes("Verkündet am"));
       A(!html.includes("ungeprueft"));
       fraktionsBrowserHtml += html;
       const fremd = await normaleAppAusgabe(paket, { mandat: { ...profile, party }, storage: {
@@ -1081,6 +1089,8 @@ async function main(){
         A(state.text.includes("Einbringende Fraktionen: CDU/CSU, SPD"));
         A(state.text.includes("Originaldaten kostenlos bei DIP"));
         A(state.text.includes("Beratungsstand laut DIP: Überwiesen"));
+        A(state.text.includes("Verkündet am 2026-07-29") && state.text.includes("BGBl. I 2026 Nr. 228"));
+        A(state.originalLinks.includes("https://www.recht.bund.de/eli/bund/BGBl_1/2026/228"));
         A(state.text.includes("Beschluss 207/2026") && state.originalLinks.includes(havel.url));
         A(state.text.includes("PARDOK-Datensatz") && state.originalLinks.includes(pardokBeleg.pardok.lizenzUrl));
         A(state.text.includes("Drucksache (PDF) · 8/2701") && state.text.includes("Umfang begrenzt.")

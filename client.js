@@ -12354,10 +12354,23 @@ function renderDipBeratungsstandKern(source, articleHref) {
     if (s?.version!==1 || !/^[1-9]\d{0,11}$/.test(s.vorgangId||"") || s.artikelUrl!==articleHref
       || s.originalUrl!==`https://dip.bundestag.de/vorgang/-/${s.vorgangId}` || s.folgestand!=="unbekannt"
       || typeof s.titel!=="string" || typeof s.stand!=="string" || !Array.isArray(s.schritte) || s.schritte.length>12
-      || s.gelesenAm!==null && !Number.isFinite(Date.parse(s.gelesenAm))) return "";
+      || s.gelesenAm!==null && (typeof s.gelesenAm !== "string" || !Number.isFinite(Date.parse(s.gelesenAm)))) return "";
     const read=s.gelesenAm ? ` Zuletzt abgerufen: ${s.gelesenAm}.` : " Kein gespeicherter Abrufbeleg vorhanden.";
     const dates=[s.dokumentdatum ? `Dokumentstand: ${s.dokumentdatum}` : "",
       s.aktualisiert ? `DIP-Aktualisierung: ${s.aktualisiert}` : ""].filter(Boolean).join(" · ");
+    const verkuendungen = Array.isArray(s.verkuendungen) && s.verkuendungen.length <= 4 && s.gelesenAm
+      ? s.verkuendungen.map(v => {
+        const datum = v?.verkuendungsdatum;
+        if (typeof datum !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(datum)
+          || datum < "2025-03-25" || datum > s.gelesenAm.slice(0, 10)
+          || new Date(datum).toJSON()?.slice(0, 10) !== datum || v.jahrgang !== datum.slice(0, 4)
+          || typeof v.heftnummer !== "string" || !/^[1-9]\d{0,7}$/.test(v.heftnummer)) return "";
+        const fundstelle = v.jahrgang + "/" + v.heftnummer;
+        const pfade = ["/bgbl/1/" + fundstelle + "/VO.html", "/eli/bund/BGBl_1/" + fundstelle, "/eli/bund/bgbl-1/" + fundstelle];
+        if (!pfade.some(pfad => v.originalUrl === "https://recht.bund.de" + pfad
+          || v.originalUrl === "https://www.recht.bund.de" + pfad)) return "";
+        return `<p>Verkündet am ${escapeHtml(datum)} · <a href="${escapeAttribute(v.originalUrl)}" target="_blank" rel="noopener noreferrer">BGBl. I ${escapeHtml(v.jahrgang)} Nr. ${escapeHtml(v.heftnummer)}</a></p>`;
+      }).join("") : "";
     const details=s.schritte.map(p=>{
       const url=pdf(p.originalUrl);
       if (!url || !/^\d{4}-\d\d-\d\d$/.test(p.datum||"") || typeof p.phase!=="string"
@@ -12373,7 +12386,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
         p.fortsetzung ? "Fortsetzung" : "",p.nachtrag ? "Nachtrag" : ""].filter(Boolean).join(" · ");
       return `<p>${escapeHtml(`${p.datum}: ${kontext}; ${p.phase}; ${p.dokumentnummer}`)} <a href="${escapeAttribute(url)}" target="_blank" rel="noopener noreferrer">Originalbeleg</a>${[...b,...u].map(v=>`<br>${escapeHtml(v)}`).join("")}</p>`;
     }).join("");
-    return `<div class="source-notice" data-dip-beratungsstand><p>Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="${escapeAttribute(s.originalUrl)}" target="_blank" rel="noopener noreferrer">DIP-Vorgang ${escapeHtml(s.vorgangId)} · Originaldaten kostenlos</a>. Strukturierte Angaben für diese Anzeige ausgewählt und gegliedert.</p>${escapeHtml(s.titel)}<p>Beratungsstand laut DIP: ${escapeHtml(s.stand)}.${escapeHtml(read)} ${escapeHtml(dates)}</p><p>Spätere Änderungen sind nicht bestätigt.</p>${s.positionenVollstaendig===false ? '<p>Der Verfahrensverlauf ist nicht vollständig belegt.</p>' : ""}${details ? `<details><summary>Belegte Verfahrensschritte</summary>${details}</details>` : ""}</div>`;
+    return `<div class="source-notice" data-dip-beratungsstand><p>Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="${escapeAttribute(s.originalUrl)}" target="_blank" rel="noopener noreferrer">DIP-Vorgang ${escapeHtml(s.vorgangId)} · Originaldaten kostenlos</a>. Strukturierte Angaben für diese Anzeige ausgewählt und gegliedert.</p>${escapeHtml(s.titel)}<p>Beratungsstand laut DIP: ${escapeHtml(s.stand)}.${escapeHtml(read)} ${escapeHtml(dates)}</p>${verkuendungen}<p>Spätere Änderungen sind nicht bestätigt.</p>${s.positionenVollstaendig===false ? '<p>Der Verfahrensverlauf ist nicht vollständig belegt.</p>' : ""}${details ? `<details><summary>Belegte Verfahrensschritte</summary>${details}</details>` : ""}</div>`;
   }).join("");
 }
 
