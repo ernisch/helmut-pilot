@@ -108,6 +108,8 @@ declare
   authrevision text;
   authBudget jsonb;
   gefunden text;
+  mandat text;
+  vollzugVorhanden boolean := to_regprocedure('public.helmut_mandatsloeschung_vollzug(text,text)') is not null;
 begin
   if current_setting('listen_addresses') <> '' or current_database() <> 'op01_wiederherstellung' then
     raise exception 'OP 01 braucht den isolierten Wiederherstellungscluster';
@@ -116,6 +118,22 @@ begin
       or not exists(select 1 from public.helmut_store where id='main' and jsonb_typeof(data)='object')
       or exists(select 1 from public.helmut_store where id like '%-auth' and id <> 'main-auth') then
     raise exception 'OP 01: unbekanntes Anwendungs- oder Kontoinventar';
+  end if;
+
+  -- Use the same ownership checks as the normal deletion path before
+  -- changing restored data. An old running job stays unresolved.
+  if vollzugVorhanden then
+    for mandat in select id from op01_mandate order by id loop
+      if public.helmut_mandatsloeschung_sperren(mandat,'main') is distinct from 'gesperrt' then
+        raise exception 'OP 01: Quellen- oder Sperrbindung nicht bestaetigt';
+      end if;
+      if public.helmut_mandatsloeschung_warteschlange(mandat)->>'status' is distinct from 'bereit' then
+        raise exception 'OP 01: Warteschlange nicht freigegeben';
+      end if;
+      if public.helmut_mandatsloeschung_plaene(mandat,'main')->>'status' is distinct from 'bereinigt' then
+        raise exception 'OP 01: Tagesplan nicht bereinigt';
+      end if;
+    end loop;
   end if;
 
   insert into op01_konten
@@ -232,22 +250,24 @@ begin
     from (select array(select id from op01_mandate) mandate) ids where s.id='main';
   update public.helmut_store s set data=jsonb_set(s.data,'{mandateProfiles}',(s.data->'mandateProfiles') - ids.mandate)
     from (select array(select id from op01_mandate) mandate) ids where s.id='main' and s.data ? 'mandateProfiles';
-  if exists(select from public.helmut_store s
-    cross join lateral jsonb_array_elements(coalesce(s.data->'rawItems','[]')) item
-    cross join lateral (select array_remove(array[nullif(item->>'politicianId',''),
-      nullif(item->>'profileId',''),nullif(item->>'user_id','')],null) ids) x
-    where s.id='main' and exists(select from op01_mandate m where m.id=any(x.ids))
-      and exists(select from unnest(x.ids) bound(id) where bound.id not in (select id from op01_mandate))) then
-    raise exception 'OP 01: widerspruechliche Mandatsbindung eines Rohbelegs';
+  if not vollzugVorhanden then
+    if exists(select from public.helmut_store s
+      cross join lateral jsonb_array_elements(coalesce(s.data->'rawItems','[]')) item
+      cross join lateral (select array_remove(array[nullif(item->>'politicianId',''),
+        nullif(item->>'profileId',''),nullif(item->>'user_id','')],null) ids) x
+      where s.id='main' and exists(select from op01_mandate m where m.id=any(x.ids))
+        and exists(select from unnest(x.ids) bound(id) where bound.id not in (select id from op01_mandate))) then
+      raise exception 'OP 01: widerspruechliche Mandatsbindung eines Rohbelegs';
+    end if;
+    update public.helmut_store s set data=jsonb_set(s.data,'{rawItems}',(
+      select coalesce(jsonb_agg(item order by ord),'[]')
+      from jsonb_array_elements(s.data->'rawItems') with ordinality as a(item,ord)
+      where not exists(select 1 from op01_mandate m
+        where m.id in (item->>'politicianId',item->>'profileId',item->>'user_id')
+          or (coalesce(nullif(item->>'politicianId',''),nullif(item->>'profileId',''),nullif(item->>'user_id','')) is null
+            and lower(item->>'sourceId') in (m.id||'-news','rp-'||m.id||'-news')))))
+      where s.id='main' and s.data ? 'rawItems';
   end if;
-  update public.helmut_store s set data=jsonb_set(s.data,'{rawItems}',(
-    select coalesce(jsonb_agg(item order by ord),'[]')
-    from jsonb_array_elements(s.data->'rawItems') with ordinality as a(item,ord)
-    where not exists(select 1 from op01_mandate m
-      where m.id in (item->>'politicianId',item->>'profileId',item->>'user_id')
-        or (coalesce(nullif(item->>'politicianId',''),nullif(item->>'profileId',''),nullif(item->>'user_id','')) is null
-          and lower(item->>'sourceId') in (m.id||'-news','rp-'||m.id||'-news')))))
-    where s.id='main' and s.data ? 'rawItems';
   delete from public.helmut_store where id in (select 'main-p-'||id from op01_mandate);
 
   update public.helmut_store s set data=jsonb_set(s.data,'{crons}',(
@@ -270,8 +290,8 @@ begin
 
   -- A restored snapshot also needs the durable stop entries that were
   -- created after its cutoff. The later operating procedure still owns the
-  -- shared source and queue checks, so these rows certify a stop only.
-  if to_regclass('helmut_loeschschutz.sperren') is not null then
+  -- shared source and queue checks for old snapshots, which certify a stop only.
+  if not vollzugVorhanden and to_regclass('helmut_loeschschutz.sperren') is not null then
     insert into helmut_loeschschutz.sperren(mandat_hash)
       select sha256(convert_to(id,'UTF8')) from op01_mandate
       on conflict do nothing;
@@ -281,7 +301,8 @@ begin
     end if;
   end if;
 
-  if to_regclass('public.helmut_jobs') is not null and to_regclass('public.helmut_quellen_dlq') is not null then
+  if not vollzugVorhanden and to_regclass('public.helmut_jobs') is not null
+      and to_regclass('public.helmut_quellen_dlq') is not null then
     delete from public.helmut_quellen_dlq d using public.helmut_jobs j
       where d.job_id=j.id and j.tenant_id in (select id from op01_mandate);
   end if;
@@ -292,6 +313,9 @@ begin
     left join (values ${schluessel.join(",")}) known(ntabelle,nspalte)
       on known.ntabelle=c.relname and known.nspalte=a.attname
     where n.nspname='public' and c.relkind in ('r','p')
+      -- The canonical purge needs the original jobs to bind all receipts
+      -- and preserves monetary amounts while dropping the personal links.
+      and (not vollzugVorhanden or c.relname not in ('helmut_jobs','llm_usage'))
       and ((c.relname='profiles' and a.attname='id')
         or (a.attname in ('user_id','politician_id','mandate_id','tenant_id')
           and a.atttypid in ('text'::regtype,'varchar'::regtype)))
@@ -303,6 +327,14 @@ begin
        eintrag.relation,eintrag.attr) into rest;
     if rest then raise exception 'OP 01: geloeschte Mandatsbindung verblieben'; end if;
   end loop;
+  if vollzugVorhanden then
+    for mandat in select id from op01_mandate order by id loop
+      if public.helmut_mandatsloeschung_vollzug(mandat,'main')->>'status' is distinct from 'vollzogen' then
+        raise exception 'OP 01: vollstaendiger Loeschvollzug nicht bestaetigt';
+      end if;
+    end loop;
+  end if;
+
   if exists(select 1 from public.helmut_store s cross join op01_mandate m
       where s.id='main-p-'||m.id or (s.id='main'
         and ((s.data->'profiles') ? m.id or (s.data->'mandateProfiles') ? m.id))) then
@@ -314,6 +346,9 @@ select jsonb_build_object('mandate', count(*), 'profileVerbleibend', (select cou
   'rohobjekteVerbleibend', (select jsonb_array_length(coalesce(data->'rawItems','[]')) from public.helmut_store where id='main'),
   'mandatssperren', case when to_regclass('helmut_loeschschutz.sperren') is not null
     then 'nachgefuehrt' else 'sperrschema-fehlt' end,
+  'loeschvollzug', case when count(*)=0 then 'kein-nachlauf'
+    when to_regprocedure('public.helmut_mandatsloeschung_vollzug(text,text)') is not null then 'vollzogen'
+    else 'altbestand-teilnachweis' end,
   'altzugangGesperrt', true, 'wiederfreigabe', false)
 from op01_mandate;
 commit;
