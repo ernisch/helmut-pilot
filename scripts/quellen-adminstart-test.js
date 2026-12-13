@@ -242,7 +242,7 @@ async function main() {
       try {
         const r = await send(auftrag()); assert.equal(r.status, 500);
         assert.deepEqual(errors.slice(before), [{ scope: "api", errorType: "db" }]);
-        assert.ok(!JSON.stringify(r.body).includes(rawMessage));
+        assert.deepEqual(r.body, { error: "Interner Serverfehler. Bitte später erneut versuchen." });
       } finally { pipeline.arbeite = old; }
     });
     const operatorUrl = "/api/cron/quellen-operator";
