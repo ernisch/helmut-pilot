@@ -30,6 +30,7 @@ function pilotmeldung(tag) {
     url: PILOTTAG_MELDUNG.url + "-" + tag, publikation: tag + "T13:00:00Z",
     titel: PILOTTAG_MELDUNG.titel + " am " + tag.slice(-2) + ". November" };
 }
+const nachrichtentag = process.argv[2] === "pilot-nachrichtentag" && require("./pilot-nachrichtentag");
 const mandat = Object.freeze({
   id: "synthetik-quellenpruefstand", fullName: "Mara Beispiel", name: "Mara Beispiel",
   party: "Fraktionslos", parliamentType: "Bundestag", constituency: "Beispielregion",
@@ -272,7 +273,8 @@ function modellAntwort(schema, eingabe, tagesoriginal, tagesRegierungsfassung, v
     wer_ist_betroffen: "Das Bundeskabinett ist in der Überschrift genannt.",
     handlungsempfehlung: "Die parlamentarische Beratung beobachten."
   };
-  const altbeleg = volltag ? require("./pilot-volltag").bestaetigterAltbeleg(quellen) : null;
+  const altbeleg = nachrichtentag ? nachrichtentag.passenderBeleg(quellen)
+    : volltag ? require("./pilot-volltag").bestaetigterAltbeleg(quellen) : null;
   if (altbeleg) return {
     ...Object.fromEntries(Object.entries(basis).map(([k, v]) => [k, Array.isArray(v) ? [] : v])),
     headline: altbeleg.titel, display_title: altbeleg.titel, was_ist_passiert: altbeleg.titel + ".",
@@ -423,6 +425,10 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
         return { type: "application/rss+xml", body: rss([`<item><title>Pflegereform: ${wiwo.titel}</title>
           <link>${wiwo.url}</link><pubDate>${new Date(wiwo.fundZeit).toUTCString()}</pubDate>
           <source url="https://www.wiwo.de">WirtschaftsWoche</source></item>`]) };
+      const meldungen = nachrichtentag && nachrichtentag.meldungen(url, jetzt);
+      if (meldungen) return { type: "application/rss+xml", body: rss(meldungen.map(a =>
+        `<item><title>${a.title}</title><description>${a.content}</description><link>${a.url}</link>
+        <pubDate>${new Date(a.publishedAt).toUTCString()}</pubDate><source url="${url.origin}">Deutscher Bundestag</source></item>`)) };
       if (url.hostname === "www.bundesregierung.de") {
         const artikel = url.origin + artikelPfad(tag);
         return { type: "application/rss+xml", body: rss([item(artikel,
@@ -501,6 +507,9 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
         item(`${GOOGLE}/rss/articles/fixture-${hash}-${person ? i + 4 : i}`,
           `${person ? mandat.fullName + " zur" : "Beratung zur"} Arbeitsmarktpolitik ${i + 1}`, publikation))) };
     }
+    const nachricht = nachrichtentag && nachrichtentag.original(url);
+    if (nachricht) return { type: "text/html", body:
+      `<html><title>${nachricht.title}</title><article><h1>${nachricht.title}</h1><p>${nachricht.content}</p></article></html>` };
     if (url.origin === GOOGLE && url.pathname.startsWith("/rss/articles/fixture-")) {
       const id = url.pathname.split("/").at(-1), i = Number(id.split("-").at(-1));
       if (i < 4) return { body: `<div data-n-a-id="${id}" data-n-a-ts="1795047300" data-n-a-sg="fixture"></div>` };

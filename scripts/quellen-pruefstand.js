@@ -20,7 +20,8 @@ const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
 const zweiMandate = process.argv[2] === "zwei-mandate-morgen";
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
-const volltag = process.argv[2] === "pilot-volltag" && require("./fixtures/pilot-volltag");
+const nachrichtentag = process.argv[2] === "pilot-nachrichtentag" && require("./fixtures/pilot-nachrichtentag");
+const volltag = (process.argv[2] === "pilot-volltag" || nachrichtentag) && require("./fixtures/pilot-volltag");
 const paketerholung = process.argv[2] === "pilot-paketerholung" && require("./fixtures/pilot-paketerholung");
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
 const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketerholung || pflichtquellen || volltag)
@@ -85,12 +86,12 @@ const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[
 const optionalerStoertag = monat ? "2026-11-26" : null;
 const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
-  node: process.version, mandatsprofile: zweiMandate ? 2 : 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
+  node: process.version, mandatsprofile: nachrichtentag ? 3 : zweiMandate ? 2 : 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
   region: terminkonfig.regions, fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: 300, originalReservierungen: 16,
   googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: gesamtlimit,
   ...(volltag ? { modellaufrufeProUtcTag: volltag.BUDGET.aufrufe, gemesseneAntwortzeiten: dreitage.volltagZeitprofil } : {}),
   ...(azure ? { externesTestlimitUsd: tageslimit } : {}),
-  arbeitstage: szenarioTage, historischWartendZuBeginn: dreitage ? 1 : monat ? 685 : kapazitaetsprobe ? 754 : 0,
+  arbeitstage: szenarioTage, historischWartendZuBeginn: dreitage && !nachrichtentag ? 1 : monat ? 685 : kapazitaetsprobe ? 754 : 0,
   ...(!volltag ? { transportMillisekunden: { google: 2000, modell: azure ? null : 2000, sonstige: 1000 } } : {}),
   externeQuellenabrufe: 0, externeAbrufe: azure ? null : 0, bezahlteModellaufrufe: azure ? null : 0,
   modellantworten: azure ? "testressource (Zaehler im separaten Budgetbeleg)" : "simuliert"
@@ -304,14 +305,15 @@ function workerTermine(tag) {
   }).filter(Boolean).map(({ slot }) => ({ zeit: slot, path: "worker.js", worker: true }));
 }
 
-async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, laufzeitMs) {
+async function messung(db, tag, start, laeufe, uhr, transport, profile, katalog, laufzeitMs) {
+  const [mandat] = profile;
   const storage = db.storage;
   const journal = require("../lib/helmut/quellen-planungsrest").erzeugePlanungsrest({
     request: storage.supabaseRequest, storeId: process.env.HELMUT_SUPABASE_STORE_ID || "main"
   });
   const manifest = await journal.lesen(tag);
   const abgleich = await require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich")
-    .lese({ catalog: katalog, profiles: [mandat], jetztMs: uhr.now() });
+    .lese({ catalog: katalog, profiles: profile, jetztMs: uhr.now() });
   const plan = (manifest?.auftraege || []).filter(j => j.jobType === "source_fetch");
   const planbeleg = dreitage && dreitage.planbeleg(plan);
   const mitBefund = new Map(abgleich.faelligkeiten.map(j => [j.kennung, j]));
@@ -602,7 +604,7 @@ async function main(schreibeZwischenstand) {
       note("Synchronisierte Produktuhr bei gemessener Subsekundenantwort", "geprueft");
     }
     const fixture = require("./fixtures/quellen-pruefstand");
-    const abnahme = dreitage ? dreitage.vorbereiten(fixture) : null;
+    const abnahme = dreitage ? dreitage.vorbereiten(fixture, nachrichtentag ? nachrichtentag.WEITERE_MANDATE : []) : null;
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
       pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, abnahme, azure,
       dipFixtureTage: zweiMandate ? szenarioTage : null, zeitprofil: volltag ? dreitage.volltagZeitprofil : null });
@@ -630,14 +632,29 @@ async function main(schreibeZwischenstand) {
     const { catalog: katalog } = await db.seed({ profile: mandat, catalog: eingabe, legacySources: abnahme?.legacySources });
     assert.deepEqual((await db.storage.listFullProfiles()).map(p => p.id), [mandat.id]);
     const profil = await db.storage.getProfile(mandat.id);
-    const altauftraege = dreitage ? await dreitage.seedAltauftraege(db, START, profil) : [];
+    const profile = abnahme?.mandate || [profil];
+    if (nachrichtentag) {
+      const kosten = require("../lib/helmut/betriebskosten-budget");
+      const vertrag = kosten.vertrag();
+      for (const p of profile.slice(1)) await db.storage.saveProfile(p);
+      const bestand = await db.storage.listFullProfiles();
+      assert.throws(() => kosten.pruefeProfile(vertrag, bestand), /aktive-profile-abweichend/);
+      const profileIds = profile.map(p => p.id).sort();
+      process.env[kosten.ZULASSUNG_ENV] = JSON.stringify({ version: 1, budgetContractHash: vertrag.contractHash, profileIds });
+      assert.deepEqual(kosten.pruefeProfile(vertrag, bestand).profileIds, profileIds);
+      note("Drei synthetische Mandate ausdrücklich an das lokale Kostenbuch gebunden", "geprueft");
+    }
+    const altauftraege = dreitage && !nachrichtentag ? await dreitage.seedAltauftraege(db, START, profil) : [];
     const fassungskonflikte = dreitage ? await dreitage.seedFassungskonflikte(db) : null;
     if (dreitage) {
       dreitage.pruefeRadarQuellen();
       note("Radar: identischer Neudruck bleibt ohne Signal, belegte Weiterentwicklung erhält ihre Originalzeit", "geprueft");
       konfiguration.pilotplan = { manifest: abnahme.manifest, wegeHash: dreitage.wegeHash, altauftraege };
     }
-    if (volltag) konfiguration.synthetischerAnalysebestand = await volltag.seedAnalysebestand(db, START);
+    if (nachrichtentag) {
+      await nachrichtentag.startbestand(db, START, fassungskonflikte.wiwoJob);
+      konfiguration.synthetischerAnalysebestand = 820;
+    } else if (volltag) konfiguration.synthetischerAnalysebestand = await volltag.seedAnalysebestand(db, START);
     if (kapazitaetsprobe) await seedRueckstand(db.storage, profil);
     if (monat) {
       konfiguration.synthetischerStartbestand = await monatsbestand.startbestand(db, profil, fixture);
@@ -648,7 +665,7 @@ async function main(schreibeZwischenstand) {
     // queue().offen enthält auch den historischen terminalen Quellenabruf.
     assert.equal((await queue(db, szenarioTage[0])).offen, konfiguration.historischWartendZuBeginn + (monat ? 1 : 0));
     if (monat) konfiguration.geparkteRequeues = await monatsbestand.parken(db);
-    note("Relationaler Katalog und ein gespeichertes Mandat", "geprueft",
+    note("Relationaler Katalog und gespeicherter Mandatsbestand", "geprueft",
       `${konfiguration.historischWartendZuBeginn} synthetische Altaufträge`);
     const vorflug = await require("../lib/helmut/worker-betrieb").readiness();
     assert(vorflug.bereit, "Produktionsvorflug: " + JSON.stringify(vorflug.gruende));
@@ -697,7 +714,7 @@ async function main(schreibeZwischenstand) {
         zeit: berlinZeitpunkt(tag, stunde, minute).toISOString().slice(11, 16), kundenabruf: true,
         ...(betriebstag && stunde === 17 ? { genaueZeit: Date.parse(betriebstag.stichtag) } : {})
       })) : [];
-      const kundenausgaben = [];
+      const kundenausgaben = [], mandatsausgaben = [];
       const tagesCrons = ausgaben.filter(slot => !betriebstag || betriebstag.cron(slot));
       const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => a.zeit.localeCompare(b.zeit));
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
@@ -730,6 +747,18 @@ async function main(schreibeZwischenstand) {
         }
         if (soll * 1000 === frist && morgenstand === null) {
           const stand = await leseKundenausgabe(app, profil);
+          if (nachrichtentag) {
+            for (const p of profile) {
+              const mandatsstand = p.id === profil.id ? stand : await leseKundenausgabe(app, p);
+              const ausgabe = kundenstand(mandatsstand, soll * 1000, tag, p);
+              const kundenstart = kundenstand(await leseKundenstart(app, p), soll * 1000, tag, p);
+              const fremdeProfile = profile.filter(f => f.id !== p.id);
+              mandatsausgaben.push({ mandat: p.id, ...ausgabe,
+                pflichtabrufe: mandatsstand.currentHelmutState?.versorgung?.pflichtAbrufabdeckung ?? null,
+                kundenstartGebunden: kundenstart.gebunden && kundenstart.paketHash === ausgabe.paketHash,
+                getrennt: fremdeProfile.every(f => !JSON.stringify(mandatsstand).includes(f.fullName)) });
+            }
+          }
           if (azure) sichereAzureKundenausgabe(stand, profil, soll * 1000, tag);
           if (pilottag || pilotMorgen) {
             const ausgabe = kundenstand(stand, soll * 1000, tag);
@@ -817,7 +846,7 @@ async function main(schreibeZwischenstand) {
       if (betriebstag) uhr.setze(Date.parse(betriebstag.stichtag));
       else if (pilottag || monat || kapazitaetsprobe || tag !== szenarioTage.at(-1)) uhr.setze(Date.parse(`${tag}T23:59:00Z`));
       db.dienstTokenErneuern();
-      const tagesbericht = await messung(db, tag, start, laeufe, uhr, transport, profil, katalog, performance.now() - beginn);
+      const tagesbericht = await messung(db, tag, start, laeufe, uhr, transport, profile, katalog, performance.now() - beginn);
       if (analysestand) {
         tagesbericht.analyseRueckstand = { ...analysestand, ende: volltag.analyseRueckstand(db) };
         tagesbericht.transportzeitProfil = transport.zeitnutzung;
@@ -919,6 +948,12 @@ async function main(schreibeZwischenstand) {
         const belege = paketerholung.pruefeTag(tagesbericht, tag === szenarioTage[0], fixture.dipProbe(tag, true).original);
         for (const [name, ok] of Object.entries(belege)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
         if (Object.values(belege).some(ok => !ok)) process.exitCode = 1;
+        schreibeZwischenstand();
+        continue;
+      }
+      if (nachrichtentag) {
+        nachrichtentag.auswerten(db, tagesbericht, { mandatsausgaben, slots, tagesCrons, transport, frist, note,
+          wegeHash: dreitage.wegeHash, budget: volltag.BUDGET });
         schreibeZwischenstand();
         continue;
       }

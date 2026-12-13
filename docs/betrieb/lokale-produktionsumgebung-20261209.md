@@ -19,7 +19,7 @@ node scripts/helmut-lokal.js reset          # Cluster und Uhr löschen (Werkzeug
 node scripts/lokal.js -- node scripts/helmut-lokal-test.js  # Offline-Vertragstest der Umgebung
 ```
 
-Läufe: `lauf [sauberer-morgen|pilot-morgen|pilot-dreitage|pilot-volltag|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
+Läufe: `lauf [sauberer-morgen|pilot-morgen|pilot-dreitage|pilot-volltag|pilot-nachrichtentag|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
 [--ki-tageslimit USD] [--stoerung …] [--speicher MB]`. Standard ist **HEAD plus lokale Änderungen an Git-bekannten Dateien (einschließlich neuer, bereits gestagter Dateien)** (Kreislauf „Fehler beheben, neu prüfen“). `--ref origin/main` prüft den exakten GitHub-Stand.
 Berichte: `.helmut-lokal/berichte/<zeit>-<variante>/` (`ergebnis.md` verständlicher Befund, `bericht.json/md`
 Prüfstandbericht, `konsole.log`, `diagnose.json`, `stand.json` mit Commit und überlagerten Dateien).
@@ -130,6 +130,56 @@ Sekundenauflösung für Anwendungs- und Datenbankuhr, bei gemessener
 Transportdauer in Millisekunden. Der separate Prüfstandvertrag bestand 23
 gezielte Prüfungen einschließlich Tokenwechsel. Das historische
 Zwei-Tages-Szenario wurde für diesen Auftrag nicht erneut ausgeführt.
+
+### Nachrichtenreicher Tag mit drei Mandaten
+
+```sh
+node scripts/lokal.js -- node scripts/helmut-lokal.js lauf pilot-nachrichtentag --ki simuliert
+```
+
+Drei fiktive Bundestagsmandate verwenden den gemeinsamen Quellenplan, die
+eigenen Suchwege und dasselbe Kostenbuch. Die lokale Mehrmandatszulassung
+ist an den Vertragsfingerabdruck und genau diese drei Profile gebunden.
+Sechs Fachfeeds liefern bis zu 36 fiktive Meldungen mit gestaffelten
+Veröffentlichungszeiten. Die Prüfuhr übernimmt das gemessene Antwortzeitprofil
+des Volltags.
+
+Die 820 vorgemerkten Aufträge werden in einem unabhängigen synthetischen
+Tagesbestand nachgebildet. 96 ältere, vollständig belegte Dokumente werden
+in drei regulären Wellen fällig. 723 Aufträge behalten spätere Fälligkeiten,
+darunter 330 Einträge mit ausstehendem Artikeltext. Ein durch Quellenrechte
+zurückgestellter Auftrag behält seine bestehende Nachschau. Der Prüfstand
+vergleicht jeden zurückgehaltenen Auftrag mit seiner vollständigen Vorwertzeile.
+Der Tageslauf prüft getrennt die gemeinsamen Abrufquittungen, die neuen
+Rohfassungen, die einmalige mandatslose Analyse und den gebundenen
+Kundenabruf je Mandat. 07:30 Uhr ist die Berliner Briefingfrist.
+
+**Abnahme teilweise am 13.12.2026.** Lauf
+`7fe3abc3-51e8-4bd2-b3ca-c654a5ede32e` auf Produktbasis `19264cef`
+mit lokalen Prüfstandänderungen. Der virtuelle Betriebstag lief in 413,5
+Sekunden vollständig durch. 11 von 14 Prüfungen bestanden.
+
+| Messpunkt | Nachweis |
+| --- | --- |
+| Quellen | 210/210 fristgerecht belegt. Darunter 186 öffentliche Wege und 24 aus den Profilen abgeleitete Suchaufträge. Je Mandat 41/41 Pflichtabrufe. Der gemeinsame DIP-Abruf schloss einmal ohne Mandatsbindung ab. |
+| Durchsatz | 77 von 93 geplanten Fenstern belegt. Längster simulierter Worker-Lauf 214,603 von 300 Sekunden. Spitzenwerte fünf von 30 Google-Reservierungen je Minute und fünf von 16 Originalreservierungen am Tag. |
+| Neue Meldungen | 36 Rohfassungen aus sechs Feeds. 22 Meldungen mit jeweils einem abgeschlossenen Analyseauftrag, 14 ohne erfolgreichen Abschluss. |
+| 820 vorgemerkte Analysen | Alle Aufträge im Bestand nachgewiesen. Von 96 tagsüber fälligen Altaufträgen wurden 35 abgeschlossen, 61 endeten ohne bestätigten Modellausgang. Die 723 später fälligen Aufträge und der Rechtefall blieben zeilengleich zum Startbestand erhalten. |
+| Kundenausgabe | Drei getrennte, quittungsgebundene Teilfassungen wurden um 07:20 Uhr Berliner Zeit gespeichert und waren um 07:30 Uhr abrufbar. Die Quellenhinweise markierten die lückenhafte Versorgung. Die ausgewertete Pilotfassung blieb auch um 23:59 Uhr eine Teilfassung. |
+| Kosten | 74 von 300 Modellaufrufen simuliert und abgerechnet. 0,609188 USD im lokalen Kostenbuch bei 2 USD Tagesrahmen und 60 USD Gesamtgrenze. Reale Modellaufrufe und Kosten jeweils null. |
+
+75 Analyseaufträge endeten mit durch CAS gesperrtem unbekanntem
+Modellausgang. Die Sammelursache unterscheidet den ersten internen Fehler
+im Produktpfad und den Einfluss der synthetischen Testantworten noch nicht.
+Der Lauf belegt deshalb keine vollständige Kundenversorgung unter dieser
+Last. Schutz und Teilzustand blieben wirksam. Die Feedinhalte und
+Originaladressen sind synthetisch; echte Artikelkontexte und Anbieterantworten
+sind nicht Gegenstand dieses Laufs.
+
+Der Bericht
+`.helmut-lokal/berichte/2026-12-13T13-32-40-569Z-pilot-nachrichtentag/bericht.json`
+hat den SHA-256-Digest
+`a4072d4c0874e8d3c1bd15d421e759500c8af06346dab28dd20a5eb1577fdb47`.
 
 ### Gestufter Zwei-Mandats-Morgen
 

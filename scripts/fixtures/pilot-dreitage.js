@@ -8,7 +8,7 @@ const { abrufwege } = require("../../lib/helmut/source-demand");
 const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
 
 const betriebstag = process.argv[2] === "pilot-betriebstag";
-const volltag = process.argv[2] === "pilot-volltag";
+const volltag = ["pilot-volltag", "pilot-nachrichtentag"].includes(process.argv[2]);
 const paketerholung = process.argv[2] === "pilot-paketerholung";
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
 const tage = Object.freeze(betriebstag ? ["2026-12-11"] : volltag ? ["2026-12-14"] : paketerholung ? ["2026-12-11", "2026-12-12"]
@@ -42,7 +42,7 @@ const pflichtquellenStoerungen = Object.freeze(pflichtquellen ? [
   ["rp-bt-fach-landwirtschaft-ernaehrung-heimat-rss", 200, tage[3]], ["rp-dip", 503, tage[3]]
 ] : []);
 
-function vorbereiten(basis) {
+function vorbereiten(basis, weitereMandate = []) {
   const mandat = { ...basis.mandat, party: "SPD", state: "Hessen", constituency: "Frankfurt am Main I",
     relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
   const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
@@ -74,20 +74,24 @@ function vorbereiten(basis) {
   const { mandateNewsSources, personNewsSource, personNewsSourceAusKatalog } = require("../../lib/helmut/scheduler");
   const { personalPackageKeyFor } = require("../../lib/helmut/quellenarchitektur/profile-packages");
   const { GOOGLE_NEWS_PUBLISHER_ID } = require("../../lib/helmut/quellenarchitektur/model");
-  const person = personNewsSource(mandat), personPfad = "rp-" + person.id, paketKey = personalPackageKeyFor(mandat.id);
-  assert(publisherIds.has(GOOGLE_NEWS_PUBLISHER_ID));
-  packages.push({ id: "pkg-" + paketKey, key: paketKey, name: "Synthetische Personenquelle", status: "active" });
-  packagePaths.push({ package_id: "pkg-" + paketKey, retrieval_path_id: personPfad });
-  retrievalPaths.push({ id: personPfad, legacy_source_id: person.id, publisher_id: GOOGLE_NEWS_PUBLISHER_ID,
-    name: person.name, url: person.rssUrl, method: "googlenews_search", parser: "rss", represents_type: "person",
-    status: "healthy", activation_mode: "auto", priority: person.priority, max_items: person.maxItems });
   const katalog = { retrievalPaths, publishers, packages, packagePaths };
-  const gebundenePerson = personNewsSourceAusKatalog(mandat, katalog);
-  assert(gebundenePerson.active, "Die synthetische Personensuche braucht einen gültigen Katalogweg");
-  quellen.set(personPfad, gebundenePerson);
-  const mandatsquellen = [...mandateNewsSources(mandat), gebundenePerson];
-  assert.equal(mandatsquellen.length, 7);
-  return { mandat, katalog, legacySources, quellen, mandatsquellen, manifest: soll.manifest };
+  const mandate = [mandat, ...weitereMandate];
+  const mandatsquellen = mandate.flatMap(profil => {
+    const person = personNewsSource(profil), personPfad = "rp-" + person.id, paketKey = personalPackageKeyFor(profil.id);
+    assert(publisherIds.has(GOOGLE_NEWS_PUBLISHER_ID));
+    packages.push({ id: "pkg-" + paketKey, key: paketKey, name: "Synthetische Personenquelle", status: "active" });
+    packagePaths.push({ package_id: "pkg-" + paketKey, retrieval_path_id: personPfad });
+    retrievalPaths.push({ id: personPfad, legacy_source_id: person.id, publisher_id: GOOGLE_NEWS_PUBLISHER_ID,
+      name: person.name, url: person.rssUrl, method: "googlenews_search", parser: "rss", represents_type: "person",
+      status: "healthy", activation_mode: "auto", priority: person.priority, max_items: person.maxItems });
+    const gebundenePerson = personNewsSourceAusKatalog(profil, katalog);
+    assert(gebundenePerson.active, "Die synthetische Personensuche braucht einen gültigen Katalogweg");
+    quellen.set(personPfad, gebundenePerson);
+    const wege = [...mandateNewsSources(profil), gebundenePerson];
+    assert.equal(wege.length, 7);
+    return wege;
+  });
+  return { mandat, mandate, katalog, legacySources, quellen, mandatsquellen, manifest: soll.manifest };
 }
 
 function hashWege(quellen) {
