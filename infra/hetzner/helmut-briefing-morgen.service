@@ -2,19 +2,17 @@
 Description=HELMUT Morgenbriefing-Lauf im privaten Loopback-Listener
 Wants=helmut-briefing-listener.service
 After=helmut-briefing-listener.service
-Conflicts=helmut-briefing-lage.service
 
 [Service]
 Type=oneshot
-User=deploy
-Group=deploy
-WorkingDirectory=/home/deploy/helmut-app
+User=helmut-briefing
+Group=helmut-briefing
+WorkingDirectory=/opt/helmut/app
 EnvironmentFile=/etc/helmut/briefing-trigger.env
-RuntimeDirectory=helmut-briefing
-RuntimeDirectoryMode=0700
-RuntimeDirectoryPreserve=yes
+StateDirectory=helmut-briefing
+StateDirectoryMode=0700
 UMask=0077
-ExecStart=/usr/bin/flock --nonblock --conflict-exit-code 75 /run/helmut-briefing/trigger.lock /usr/bin/node /home/deploy/helmut-app/scripts/hetzner-app-direkt.js --briefing-lauf morgen
+ExecStart=/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js --briefing-lauf morgen
 TimeoutStartSec=310s
 NoNewPrivileges=yes
 PrivateTmp=yes

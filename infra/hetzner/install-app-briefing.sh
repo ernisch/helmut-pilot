@@ -5,19 +5,35 @@ if [[ $EUID != 0 ]]; then
   echo "Einrichtung bitte mit sudo ausführen." >&2
   exit 1
 fi
+release_commit=${1:-}
+[[ $# == 1 && "$release_commit" =~ ^[0-9a-f]{40}$ ]] || { echo "Geprüften Release-Commit als Argument übergeben." >&2; exit 1; }
 
-source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
-app_dir=/home/deploy/helmut-app
+source_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
+app_dir=/opt/helmut/app
 app_env=/etc/helmut/app.env
 briefing_env=/etc/helmut/briefing.env
 trigger_env=/etc/helmut/briefing-trigger.env
 
 test -x /usr/bin/node
-test -x /usr/bin/flock
 node_version=$(/usr/bin/node --version)
 [[ $node_version =~ ^v22\. ]] || { echo "Node 22 am Host erforderlich." >&2; exit 1; }
 
+rootgeschuetzt() {
+  local pfad=$1 rechte
+  [[ ! -L "$pfad" && $(stat -c %u "$pfad") == 0 ]] || return 1
+  rechte=$(stat -c %a "$pfad")
+  (( (8#$rechte & 022) == 0 ))
+}
+
+[[ "$source_dir" == /opt/helmut/staging ]] || { echo "Root-Staging unter /opt/helmut/staging erforderlich." >&2; exit 1; }
+for pfad in /opt /opt/helmut "$source_dir" "$app_dir" /etc /etc/helmut "$source_dir/install-app-briefing.sh" "$source_dir"/helmut-*.{service,timer}; do
+  rootgeschuetzt "$pfad" || { echo "Ungeschützter Installationspfad: $pfad" >&2; exit 1; }
+done
 test -d "$app_dir"
+unsicher=$(find "$app_dir" \( ! -user root -o \( ! -type l -a -perm /022 \) \) -print -quit)
+[[ -z "$unsicher" ]] || { echo "Der App-Release muss root-eigen und schreibgeschützt sein." >&2; exit 1; }
+getent passwd helmut-briefing >/dev/null
+getent group helmut-briefing >/dev/null
 test -f "$app_dir/server.js"
 test -f "$app_dir/scripts/hetzner-app-direkt.js"
 test -d "$app_dir/node_modules"
@@ -30,18 +46,31 @@ done
 
 for datei in "$app_env" "$briefing_env" "$trigger_env"; do
   test -s "$datei"
+  rootgeschuetzt "$datei" || { echo "Root-eigene Env-Datei ohne Symlink erforderlich." >&2; exit 1; }
   mode=$(stat -c %a "$datei")
   if [[ ! $mode =~ ^[46]00$ ]]; then
     echo "Geschützte Dateirechte 0400 oder 0600 erforderlich: $(basename -- "$datei")" >&2
     exit 1
   fi
+  # Beschränkt EnvironmentFile auf eine eindeutige Teilmenge seiner Syntax.
+  if ! awk '/^($|#)/ { next }
+    /^[A-Za-z_][A-Za-z0-9_]*=/ {
+      key = substr($0, 1, index($0, "=") - 1)
+      value = substr($0, length(key) + 2)
+      if (seen[key]++ || value ~ /(^[[:space:]]|[[:space:]]$|[[:cntrl:]"\047\\])/) exit 1
+      next
+    }
+    { exit 1 }' "$datei"; then
+    echo "Uneindeutige oder unzulässige Env-Syntax: $(basename -- "$datei")." >&2
+    exit 1
+  fi
 done
 
-if grep -Eq '^[[:space:]]*(CRON_SECRET|OPENAI_API_KEY|VERCEL|VERCEL_ENV|VERCEL_URL|VERCEL_GIT_COMMIT_SHA|VERCEL_GIT_COMMIT_REF|HELMUT_OP03_LOCAL)=' "$app_env"; then
+if grep -Eq '^(CRON_SECRET|OPENAI_API_KEY|VERCEL[A-Za-z0-9_]*|HELMUT_OP03_[A-Za-z0-9_]*|NODE_OPTIONS|NODE_PATH|LD_[A-Za-z0-9_]*)=' "$app_env"; then
   echo "app.env enthält eine für den öffentlichen App-Prozess gesperrte Variable." >&2
   exit 1
 fi
-if grep -Eq '^[[:space:]]*(OPENAI_API_KEY|VERCEL|VERCEL_ENV|VERCEL_URL|VERCEL_GIT_COMMIT_SHA|VERCEL_GIT_COMMIT_REF|HELMUT_OP03_LOCAL)=' "$briefing_env"; then
+if grep -Eq '^(OPENAI_API_KEY|VERCEL[A-Za-z0-9_]*|HELMUT_OP03_[A-Za-z0-9_]*|NODE_OPTIONS|NODE_PATH|LD_[A-Za-z0-9_]*)=' "$briefing_env"; then
   echo "briefing.env enthält eine gesperrte Variable." >&2
   exit 1
 fi
@@ -67,8 +96,13 @@ for datei in "$app_env" "$briefing_env"; do
   erwarte "$datei" HELMUT_EXEC_LOCATION hetzner-de
   erwarte "$datei" HELMUT_PUBLIC_URL https://app.mithelmut.de
   erwarte "$datei" HELMUT_CANONICAL_HOST app.mithelmut.de
+  erwarte "$datei" HELMUT_STORAGE_BACKEND supabase
+  erwarte "$datei" HELMUT_V3_STORE 1
+  erwarte "$datei" HELMUT_COMMIT_SHA "$release_commit"
+  erwarte "$datei" HELMUT_PRODUCTION_COMMIT "$release_commit"
   [[ -n $(wert "$datei" HELMUT_ASSET_VERSION) ]] || { echo "HELMUT_ASSET_VERSION fehlt in $(basename -- "$datei")." >&2; exit 1; }
 done
+erwarte "$briefing_env" HELMUT_ASSET_VERSION "$(wert "$app_env" HELMUT_ASSET_VERSION)"
 
 [[ -n $(wert "$briefing_env" CRON_SECRET) ]] || { echo "CRON_SECRET fehlt in briefing.env." >&2; exit 1; }
 

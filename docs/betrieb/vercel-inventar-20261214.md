@@ -126,7 +126,7 @@ Quelle: `docs/betrieb/env-inventar.md` und [App-Direktplan](hetzner-app-direkt-2
 
 | Bereich | Vercel heute | Hetzner-Ziel | Hinweis |
 | --- | --- | --- | --- |
-| App-Laufzeit | Vercel-Production-Env | `/etc/helmut/app.env` (0600, `deploy`) | kein `CRON_SECRET`, kein `OPENAI_API_KEY`, kein `VERCEL*` |
+| App-Laufzeit | Vercel-Production-Env | `/etc/helmut/app.env` (0600, root-eigen) | kein `CRON_SECRET`, kein `OPENAI_API_KEY`, kein `VERCEL*` |
 | Briefing-Listener | Vercel-Cron-Aufruf | `/etc/helmut/briefing.env` (0600) | enthält `CRON_SECRET`; getrennter Port |
 | Briefing-Trigger | Vercel-Cron | `/etc/helmut/briefing-trigger.env` (0600) | nur `PORT` + `CRON_SECRET` |
 | Herkunft | `helmut-pilot.vercel.app` | `HELMUT_PUBLIC_URL=https://app.mithelmut.de`, `HELMUT_CANONICAL_HOST=app.mithelmut.de` | fest, ohne Pfad |

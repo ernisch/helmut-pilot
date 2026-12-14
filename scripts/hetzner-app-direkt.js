@@ -89,9 +89,12 @@ function briefingLauf(art, env = process.env) {
       response.on("end", () => {
         try {
           const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          const zeitfensterSkip = body.ok === true && body.uebersprungen === true;
+          const belegt = body.lauftelemetrie?.gespeichert === true;
           resolve({ httpStatus: response.statusCode, anfrageBestaetigt: response.statusCode === 200,
-            ausgabefensterUebersprungen: body.uebersprungen === true,
-            ...(body.ok === false || body.vollstaendig === false ? { teilOderFehler: true } : {}) });
+            ausgabefensterUebersprungen: zeitfensterSkip,
+            ...(!zeitfensterSkip && (!belegt || body.ok === false || body.vollstaendig !== true)
+              ? { teilOderFehler: true } : {}) });
         } catch { unklar(); }
       });
     });
@@ -99,13 +102,30 @@ function briefingLauf(art, env = process.env) {
   });
 }
 
-module.exports = { konfiguration, starte, briefingLauf };
+async function briefingLaufGesperrt(art, stateDirectory, ausfuehren = briefingLauf) {
+  if (!stateDirectory) throw Error("Geschütztes systemd-Zustandsverzeichnis fehlt.");
+  const offen = path.join(stateDirectory, "ausgabe-offen");
+  try { fs.mkdirSync(offen, { mode: 0o700 }); }
+  catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    throw Error("Ein Ausgabelauf ist aktiv oder sein Ausgang unklar. Betriebsquittung vor Freigabe prüfen.");
+  }
+  const verzeichnis = fs.openSync(stateDirectory, "r");
+  try { fs.fsyncSync(verzeichnis); }
+  finally { fs.closeSync(verzeichnis); }
+
+  const result = await ausfuehren(art);
+  if (result.anfrageBestaetigt && !result.teilOderFehler) fs.rmdirSync(offen);
+  return result;
+}
+
+module.exports = { konfiguration, starte, briefingLauf, briefingLaufGesperrt };
 
 if (require.main === module) {
   async function main() {
     const args = process.argv.slice(2);
     if (args[0] === "--briefing-lauf" && args.length === 2) {
-      const result = await briefingLauf(args[1]);
+      const result = await briefingLaufGesperrt(args[1], process.env.STATE_DIRECTORY);
       console.log(JSON.stringify(result));
       if (!result.anfrageBestaetigt || result.teilOderFehler) process.exitCode = 1;
       return;

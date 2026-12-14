@@ -18,9 +18,10 @@ const website = path.join(root, "website");
 const host = "127.0.0.1";
 const websiteHost = "www.mithelmut.de";
 const apexHost = "mithelmut.de";
+const appHost = "app.mithelmut.de";
 
 function freiePorts() {
-  const sockets = Array.from({ length: 2 }, () => http.createServer().listen(0, host));
+  const sockets = Array.from({ length: 3 }, () => http.createServer().listen(0, host));
   return Promise.all(sockets.map(socket => once(socket, "listening"))).then(async () => {
     const ports = sockets.map(socket => socket.address().port);
     await Promise.all(sockets.map(socket => new Promise(resolve => socket.close(resolve))));
@@ -39,23 +40,25 @@ x509_extensions=ext
 [dn]
 CN=${websiteHost}
 [ext]
-subjectAltName=DNS:${websiteHost},DNS:${apexHost}
+subjectAltName=DNS:${websiteHost},DNS:${apexHost},DNS:${appHost}
 `);
   execFileSync("openssl", ["req", "-x509", "-nodes", "-newkey", "rsa:2048", "-days", "1",
     "-config", config, "-keyout", key, "-out", cert], { stdio: "pipe", timeout: 10000 });
   return { cert, key };
 }
 
-function starteApache(dir, httpPort, httpsPort, tls, siteRoot) {
+function starteApache(dir, httpPort, httpsPort, appPort, tls, siteRoot) {
   const binary = "/usr/sbin/httpd";
   const modules = "/usr/libexec/apache2";
   const conf = path.join(dir, "httpd.conf");
   const moduleNames = ["mpm_event", "unixd", "authz_core", "authz_host", "log_config", "setenvif",
-    "mime", "dir", "rewrite", "ssl", "headers"];
+    "mime", "dir", "rewrite", "ssl", "headers", "proxy", "proxy_http"];
   // Apache läuft auf macOS ohne Zugriff auf den Projektordner; getestet wird
   // eine bytegleiche Kopie der versionierten Konfiguration im Temp-Ordner.
   const siteConf = path.join(dir, "website-apache.conf");
   fs.copyFileSync(path.join(root, "docs/betrieb/hetzner-website-apache.conf"), siteConf);
+  const appConf = path.join(dir, "app-apache.conf");
+  fs.copyFileSync(path.join(root, "docs/betrieb/hetzner-app-direkt-apache.conf"), appConf);
   fs.writeFileSync(conf, [
     `ServerRoot "${dir}"`, "ServerName localhost",
     `Listen ${host}:${httpPort}`, `Listen ${host}:${httpsPort}`,
@@ -70,7 +73,9 @@ function starteApache(dir, httpPort, httpsPort, tls, siteRoot) {
     `Define HELMUT_WEBSITE_ROOT "${siteRoot}"`,
     `Define HELMUT_WEBSITE_ERROR_LOG "${dir}/site-errors.log"`,
     `Define HELMUT_WEBSITE_ACCESS_LOG "${dir}/site-access.log"`,
-    `Include "${siteConf}"`
+    `Include "${siteConf}"`, `Define HELMUT_APP_LISTEN ${host}:${httpsPort}`,
+    `Define HELMUT_APP_HOST ${appHost}`, `Define HELMUT_APP_UPSTREAM_PORT ${appPort}`,
+    `Define HELMUT_APP_CERT "${tls.cert}"`, `Define HELMUT_APP_KEY "${tls.key}"`, `Include "${appConf}"`
   ].join("\n") + "\n");
   try { execFileSync(binary, ["-t", "-f", conf], { stdio: "pipe", timeout: 10000 }); }
   catch (error) { throw Error("Lokale Apache-Konfiguration abgewiesen:\n" + String(error.stderr)); }
@@ -342,15 +347,18 @@ async function main() {
   fs.writeFileSync(path.join(siteRoot, ".versteckprobe"), "nicht ausliefern\n");
   fs.mkdirSync(path.join(siteRoot, ".git"), { recursive: true });
   fs.writeFileSync(path.join(siteRoot, ".git/config"), "[core]\n\trepositoryformatversion = 0\n");
+  fs.mkdirSync(path.join(siteRoot, ".well-known/acme-challenge"), { recursive: true });
+  fs.writeFileSync(path.join(siteRoot, ".well-known/acme-challenge/token_1"), "lokaler-nachweis");
+  fs.symlinkSync(path.join(siteRoot, "impressum.html"), path.join(siteRoot, "link.html"));
 
   const originalFetch = globalThis.fetch;
   let app, requests = 0, fetchAttempts = 0;
   try {
     globalThis.fetch = async () => { fetchAttempts++; throw Error("Netzversuch im Website-Test"); };
-    const [httpPort, httpsPort] = await freiePorts();
+    const [httpPort, httpsPort, appPort] = await freiePorts();
     const tls = tlsDateien(dir);
     tls.ca = fs.readFileSync(tls.cert);
-    app = starteApache(dir, httpPort, httpsPort, tls, siteRoot);
+    app = starteApache(dir, httpPort, httpsPort, appPort, tls, siteRoot);
     await warteAufApache(app, httpsPort, tls);
 
     const get = async (route, options = {}) => {
@@ -442,6 +450,15 @@ async function main() {
     const httpApex = await getHttp("/", { hostname: apexHost });
     assert.equal(httpApex.status, 301);
     assert.equal(httpApex.headers.location, "https://www.mithelmut.de/");
+    const acme = await getHttp("/.well-known/acme-challenge/token_1", { hostname: apexHost });
+    assert.equal(acme.status, 200);
+    assert.equal(acme.text, "lokaler-nachweis");
+    assert.equal((await getHttp("/.well-known/acme-challenge/token_1", { hostname: appHost })).text, "lokaler-nachweis");
+    assert.equal((await getHttp("/", { hostname: appHost })).headers.location, "https://app.mithelmut.de/");
+    assert.equal((await get("/", { headers: { Host: "wwwXmithelmutYde" } })).status, 301);
+    const appVhost = await get("/", { hostname: appHost });
+    assert.equal(appVhost.status, 503);
+    assert.equal(appVhost.headers["cache-control"], "no-store");
     console.log("PASS HTTP->HTTPS und Apex->www mit Pfaderhalt");
 
     // Keine Verzeichnislistings, keine versteckten Dateien, keine App-Routen, kein Proxy.
@@ -450,6 +467,7 @@ async function main() {
     assert.ok(!dirList.text.includes("Index of"), "Keine Verzeichnisliste");
     assert.equal((await get("/.versteckprobe")).status, 403);
     assert.equal((await get("/.git/config")).status, 403);
+    assert.equal((await get("/link.html")).status, 403);
     assert.equal((await get("/gibt-es-nicht.html")).status, 404);
     assert.equal((await get("/api/health")).status, 404);
     assert.equal((await get("/api/app/start")).status, 404);

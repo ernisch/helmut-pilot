@@ -5,7 +5,9 @@
 // gehärtete systemd-Vorgaben. Kein systemd-Lauf auf dem Mac, kein Netz.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { briefingLaufGesperrt } = require("./hetzner-app-direkt");
 const { ausgabeFaellig, zeiten } = require("../lib/helmut/quellen-tagesbetrieb");
 const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
 
@@ -48,7 +50,8 @@ function wert(sections, section, key, name) {
 
 function gemeinsameHaertung(name, sections) {
   const service = sections.Service || [];
-  for (const pflicht of ["User=deploy", "Group=deploy", "NoNewPrivileges=yes",
+  const identitaet = name === "helmut-app.service" ? "deploy" : "helmut-briefing";
+  for (const pflicht of [`User=${identitaet}`, `Group=${identitaet}`, "NoNewPrivileges=yes",
     "PrivateTmp=yes", "ProtectSystem=strict", "ProtectHome=read-only",
     "ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectControlGroups=yes",
     "RestrictSUIDSGID=yes", "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "LockPersonality=yes"]) {
@@ -57,7 +60,7 @@ function gemeinsameHaertung(name, sections) {
   assert.ok(!service.some(zeile => /^User=(root|0)$/.test(zeile)), `${name}: kein root`);
 }
 
-function main() {
+async function main() {
   assert.ok(typeof process.env.NODE_OPTIONS === "string" && process.env.NODE_OPTIONS.includes("lokaler-netzschutz"),
     "Ausführung nur mit scripts/lokal.js");
 
@@ -66,7 +69,7 @@ function main() {
   assert.equal(wert(app, "Service", "Type", "app"), "simple");
   assert.equal(wert(app, "Service", "EnvironmentFile", "app"), "/etc/helmut/app.env");
   const appStart = wert(app, "Service", "ExecStart", "app");
-  assert.equal(appStart, "/usr/bin/node /home/deploy/helmut-app/scripts/hetzner-app-direkt.js");
+  assert.equal(appStart, "/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js");
   assert.ok(!appStart.includes("--briefing"));
   assert.ok(!lies("helmut-app.service").includes("CRON_SECRET"), "App-Einheit enthält kein Cron-Secret");
   assert.ok(!lies("helmut-app.service").includes("OPENAI_API_KEY"), "App-Einheit enthält keinen OpenAI-Key");
@@ -77,7 +80,7 @@ function main() {
   gemeinsameHaertung("helmut-briefing-listener.service", listener);
   assert.equal(wert(listener, "Service", "EnvironmentFile", "listener"), "/etc/helmut/briefing.env");
   assert.equal(wert(listener, "Service", "ExecStart", "listener"),
-    "/usr/bin/node /home/deploy/helmut-app/scripts/hetzner-app-direkt.js --briefing-betrieb");
+    "/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js --briefing-betrieb");
   assert.equal(wert(listener, "Service", "Restart", "listener"), "on-failure");
 
   const erwartet = {
@@ -92,19 +95,15 @@ function main() {
     gemeinsameHaertung(serviceName, service);
     assert.equal(wert(service, "Service", "Type", serviceName), "oneshot");
     assert.equal(wert(service, "Service", "EnvironmentFile", serviceName), "/etc/helmut/briefing-trigger.env");
-    assert.equal(wert(service, "Service", "RuntimeDirectory", serviceName), "helmut-briefing");
-    assert.equal(wert(service, "Service", "RuntimeDirectoryMode", serviceName), "0700");
-    assert.equal(wert(service, "Service", "RuntimeDirectoryPreserve", serviceName), "yes");
+    assert.equal(wert(service, "Service", "StateDirectory", serviceName), "helmut-briefing");
+    assert.equal(wert(service, "Service", "StateDirectoryMode", serviceName), "0700");
     const timeout = wert(service, "Service", "TimeoutStartSec", serviceName);
     assert.equal(timeout, "310s");
     const start = wert(service, "Service", "ExecStart", serviceName);
-    assert.ok(start.includes("/usr/bin/flock --nonblock --conflict-exit-code 75 /run/helmut-briefing/trigger.lock "),
-      serviceName + ": gemeinsame nicht-blockierende Sperre");
-    assert.ok(start.endsWith(`/usr/bin/node /home/deploy/helmut-app/scripts/hetzner-app-direkt.js --briefing-lauf ${art}`),
+    assert.equal(start, `/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js --briefing-lauf ${art}`,
       serviceName + ": exakter Ausgabelauf");
     assert.ok(!start.includes("sh -c") && !start.includes("CRON_SECRET"), serviceName + ": kein Shell-Wrapper oder Secret im Argument");
-    const konflikt = wert(service, "Unit", "Conflicts", serviceName);
-    assert.equal(konflikt, `helmut-briefing-${art === "lage" ? "morgen" : "lage"}.service`);
+    assert.deepEqual(werte(service, "Unit", "Conflicts"), []);
     assert.ok(!/(^|\s)(Environment|EnvironmentFile)=.*CRON_SECRET/.test(lies(serviceName)),
       serviceName + ": Secret nur in geschützter Datei, nicht in der Unit");
 
@@ -153,12 +152,21 @@ function main() {
   assert.ok(install.includes("app_port") && install.includes("briefing_port") && install.includes("trigger_port"));
   assert.ok(install.includes("HELMUT_EXEC_LOCATION") && install.includes("hetzner-de"));
   assert.ok(install.includes("CRON_SECRET") && install.includes("app.env"));
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-ausgabe-"));
+  try {
+    let fertig;
+    const lauf = briefingLaufGesperrt("lage", state, () => new Promise(resolve => { fertig = resolve; }));
+    const unerlaubt = () => assert.fail("zweite Ausführung erreicht");
+    await assert.rejects(briefingLaufGesperrt("morgen", state, unerlaubt), /aktiv oder sein Ausgang unklar/);
+    fertig({ anfrageBestaetigt: true });
+    await lauf;
+    await assert.rejects(briefingLaufGesperrt("morgen", state, () => { throw Error("Verbindung unklar"); }), /Verbindung unklar/);
+    await assert.rejects(briefingLaufGesperrt("lage", state, unerlaubt), /aktiv oder sein Ausgang unklar/);
+  } finally { fs.rmSync(state, { recursive: true, force: true }); }
   console.log("PASS 6 Hetzner-Einheiten, Berliner Ausgabefenster, Sperre und Installationsprüfung");
 }
 
-try {
-  main();
-} catch (error) {
+main().catch(error => {
   console.error("FAIL", error.message);
   process.exitCode = 1;
-}
+});

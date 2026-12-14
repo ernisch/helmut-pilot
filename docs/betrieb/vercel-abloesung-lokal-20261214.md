@@ -307,3 +307,28 @@ Website-Repository parallel betrieben:
 Codex übernimmt den lokalen Stand nach Prüfung in einen eigenen Integrationslauf,
 lässt die Pflichtchecks am Commit laufen und führt danach – erst nach den
 offenen Freigaben – den Umschaltplan in der dokumentierten Reihenfolge aus.
+
+## Nachtrag zur vereinfachten Umschaltung
+
+Nach Betreiberhinweis zum unveröffentlichten Betrieb fasst der aktuelle
+[Umschaltplan](vercel-abloesung-umstellung-20261214.md) die Schritte in einem
+Wartungsfenster zusammen. Die frühere Abnahme oben bleibt als Erstbefund erhalten.
+
+- Installer: root-eigenes Staging und Release, root-eigene Env ohne Symlinks,
+  eindeutige Zuweisungen, gebundene Release-SHA, Supabase/V3 sowie Ausschluss
+  von Vercel-, OP‑03- und Loader-Overrides. Separater Briefing-Dienstnutzer.
+- Timer: persistente gemeinsame Sperre ersetzt `Conflicts=`. Der gezielte
+  Unit-Test bestätigte Parallelabweisung, Freigabe nach erfolgreicher Antwort
+  und Fortbestehen nach unklarem Ausgang. Statische Berliner Fenster bleiben.
+- Apache: exakter kanonischer Hostvergleich, statisches Root ohne Symlinks,
+  enger HTTP-01-Pfad und lokaler gemeinsamer App-/Website-TLS-VHost. Der
+  geschützte Test bestand mit 33 lokalen Anfragen, inklusive SNI-Trennung,
+  ACME, HTTP-Weiterleitung zur App, negativem Hosttest, Symlink-Sperre und
+  Range. Der gezielte Direkt-App-Test bestand mit 52 lokalen HTTPS-Anfragen,
+  einschließlich der beiden privaten Ausgabewege und des Zeitfenster-Skips.
+  Beide Tests meldeten null ausgehende Fetch-Versuche. Desktop/Mobil aus der
+  vorigen Abnahme wiederverwendet.
+- Der [Hostabgleich](hetzner-ressourcenplan-20261214.md#lesender-zielhostabgleich-am-14122026)
+  erfolgte rein lesend. Native Laufzeiten, echte Zertifikatserneuerung,
+  systemd und gemeinsame Spitzenlast müssen im freigegebenen Fenster am Ziel
+  belegt werden. GitHub-Pflicht-CI bleibt vor dem Merge erforderlich.
