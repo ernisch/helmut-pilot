@@ -62,10 +62,7 @@ Vorfall im Betriebs-Log notieren.
 Ist ein fehlerhafter Stand bereits auf `main` gemergt, gibt es zwei Wege — in
 dieser Reihenfolge:
 
-1. **Sofortmaßnahme (Minuten): Vercel Instant Rollback.** Stellt das letzte
-   grüne Production-Deployment wieder her, ohne Git anzufassen — Klickweg und
-   Verifikation in `docs/betrieb/deploy-rollback.md`. `main` bleibt dabei
-   fehlerhaft; der nächste Push würde den Fehler erneut deployen.
+1. **Sofortmaßnahme:** Je nach betroffener Hetzner-Komponente kontrolliert in Wartung gehen oder auf die letzte geprüfte Hetzner-Fassung zurücknehmen; nur im bestehenden Freigabeumfang. Siehe `docs/betrieb/deploy-rollback.md`. `main` bleibt bis zum geprüften Revert unverändert. Keine Reaktivierung des alten Hostinganbieters.
 2. **Aufräumen in Git: Revert-PR.** `git revert <merge-sha> -m 1` auf einem
    Branch, dann normaler PR. Auch der Revert-PR muss durch die Pflicht-Checks —
    das ist gewollt (ein Revert kann selbst brechen) und dank ~2-Minuten-Suite
@@ -75,7 +72,7 @@ dieser Reihenfolge:
 ## Rückweg
 
 Settings → Branches → Regel bearbeiten/löschen. Keine Auswirkung auf bestehende
-Branches oder Deployments; Vercel deployt unverändert bei Push auf `main`.
+Branches oder laufende Dienste. Die bestehenden Sicherheits- und CI-Regeln bleiben verbindlich; kein Anbieterwechsel.
 
 ## Wechselwirkung mit gestapelten PRs (aktuelle Situation)
 

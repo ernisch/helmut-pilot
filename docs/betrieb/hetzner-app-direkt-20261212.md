@@ -1,5 +1,7 @@
 # Direkte HELMUT-App auf dem vorhandenen Hetzner-Host
 
+**Einordnung seit 14.12.2026:** Diese datierte Unterlage ist ein historischer Plan beziehungsweise Nachweis. Sie ist kein aktueller Auftrag zur Umschaltung. Maßgeblich sind [CURRENT_STATE](../CURRENT_STATE.md), [ARCHITECTURE](../ARCHITECTURE.md) und der aktuelle [Hetzner-Rückweg](deploy-rollback.md). Der frühere Anbieter ist außer Betrieb; kein regulärer Rückweg dorthin.
+
 12.12.2026 · Lokal geprüft, für die Betreiberfreigabe vorbereitet.
 [OP 02](../recht/op02-datenumfang-vercel-entscheidung-20261212.md) ·
 [Quellenworker](hetzner-quellenworker.md) ·

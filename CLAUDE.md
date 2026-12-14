@@ -1,12 +1,9 @@
 # CLAUDE.md — dauerhafte technische Repository-Regeln
 
-Stand: 10.12.2026. Arbeitsweise, Leseumfang, Agentenzusammenarbeit und Freigaben
+Stand: 14.12.2026. Arbeitsweise, Leseumfang, Agentenzusammenarbeit und Freigaben
 stehen ausschliesslich in [AGENTS.md](AGENTS.md); bei Ueberschneidung gilt `AGENTS.md`.
 Produktprinzipien: [START_HERE.md](docs/START_HERE.md). Aktueller Betrieb und Belege:
-[CURRENT_STATE.md](docs/CURRENT_STATE.md). Quellen Normalbetrieb seit 23.11.2026:
-Hetzner Worker statt Vercel Functions, siehe [ARCHITECTURE.md](docs/ARCHITECTURE.md)
-und [Produktionsbeleg](docs/betrieb/hetzner-live-20261123.md).
-Vercel Quellencron bleibt nur als manuell aktivierbarer Rueckweg. Historie ist kein aktueller Auftrag.
+[CURRENT_STATE.md](docs/CURRENT_STATE.md). Normalbetrieb seit 14.12.2026: Website, App, API, Quellenworker und private Ausgabetimer auf Hetzner, Supabase für Datenbank und Auth, Azure OpenAI für KI, Dogado für DNS. [ARCHITECTURE.md](docs/ARCHITECTURE.md) und [Hostingwechsel #1685](https://github.com/ernisch/helmut-pilot/pull/1685). Der ehemalige Hostinganbieter ist kein Betriebs- oder regulärer Rückweg; [Hetzner-Rückweg](docs/betrieb/deploy-rollback.md). Historie ist kein aktueller Auftrag.
 
 ## 2 · Lokale Entwicklung und GitHub-Synchronisation
 
@@ -104,8 +101,8 @@ Nur passende Abschnitte lesen; keine pauschale Volllektüre oder Repository-Inve
   freigabepflichtig. (Historisch in Production gegengeprüft: `20260721` war entgegen
   einer früheren Angabe bereits seit 2026-07-16 angewendet, `20260727` seit 2026-07-27.)
 - Jede Änderung an Production-Daten (auch Löschen von Demo-Mandaten)
-- Setzen, Ändern oder Rotieren von Secrets und Vercel-Env-Variablen
-- Scharfschalten von Feature-Flags (`helmut-flags.json` oder Vercel-Env)
+- Setzen, Ändern oder Rotieren von Secrets und geschützten Hetzner-Betriebsvariablen
+- Scharfschalten von Feature-Flags (`helmut-flags.json` oder geschützte Runtime-Env)
 - Cron-Zeiten oder -Reihenfolge ändern
 - Ausführen kostenverursachender Läufe (Backfills, Recovery, Massen-Crawls)
 - Ausführen von `.github/workflows/understanding-recovery.yml` — dieser Pfad ist in
@@ -142,7 +139,7 @@ Gezielte lokale Befehle jeweils mit dem folgenden Schutzstarter verwenden:
 
 - **Jeder Testlauf geht über `scripts/lokal.js`, auch der einzelne.** Liegen
   Production-Kennungen in der Umgebung (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
-  `VERCEL_TOKEN` — in Cloud-Sitzungen der Normalfall), kann ein **Handlauf einer einzelnen
+  weitere Provider-Zugangsdaten einschließlich historischer Kennungen), kann ein **Handlauf einer einzelnen
   Suite** echte Zeilen in Production schreiben: Suiten, die bewusst den nicht injizierbaren
   Produktionspfad prüfen, reden dann mit der echten Datenbank. Zweimal belegt (2026-08-08 und
   2026-08-24, [`docs/betrieb/op30-aktivierung-5-mandate.md`](docs/betrieb/op30-aktivierung-5-mandate.md) §31.6).
@@ -159,11 +156,7 @@ Gezielte lokale Befehle jeweils mit dem folgenden Schutzstarter verwenden:
   Datenbank-, 500er-, CI-/Abhängigkeitsänderungen oder unklarer Zuordnung. Änderungen
   am Prüfplan selbst erzwingen die konservative Vollprüfung. Pfadgefilterte Workflows
   und Vercel-Checks nie als Required Check setzen.
-- **Vercel Build-Auswahl:** `vercel.json` nutzt `scripts/vercel-ignore-build.js`.
-  Nur eindeutig reine Dokumentation, Agentenregeln und reine Testdateien dürfen einen
-  Build überspringen. Runtime, Konfiguration, Dependencies, GitHub-Workflows und jede
-  unbekannte Datei erzwingen fail closed einen normalen Build. Fehlt
-  `VERCEL_GIT_PREVIOUS_SHA` oder kann der Diff nicht sicher gelesen werden, wird gebaut.
+- **Deployment seit 14.12.2026:** Kein Build beim ehemaligen Hostinganbieter. Die GitHub-Pflichtchecks bleiben unverändert. Geprüfte Hetzner-Releases werden nur im freigegebenen Umfang übernommen; Dokumentation allein ist kein Anlass für einen neuen Runtime-Release. Vorhandene historische Buildskripte sind kein Arbeitsauftrag.
 - **CI auf `main`:** Der Push-Lauf bleibt als zusätzliche Absicherung bestehen, solange
   die klassische Branch-Protection mit dem verfügbaren GitHub-Zugang nicht lesend belegt
   werden kann. Durch den risikobasierten Prüfplan wiederholt er aber keine pauschale

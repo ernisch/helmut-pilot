@@ -1,5 +1,7 @@
 # Vercel-Abhängigkeiten: Inventar für die Ablösung
 
+**Einordnung seit 14.12.2026:** Diese datierte Unterlage ist ein historischer Plan beziehungsweise Nachweis. Sie ist kein aktueller Auftrag zur Umschaltung. Maßgeblich sind [CURRENT_STATE](../CURRENT_STATE.md), [ARCHITECTURE](../ARCHITECTURE.md) und der aktuelle [Hetzner-Rückweg](deploy-rollback.md). Der frühere Anbieter ist außer Betrieb; kein regulärer Rückweg dorthin.
+
 14.12.2026 · Lokal erstellt, rein lesend aus dem Repository. Keine Vercel-API,
 keine Production-Abfrage, keine DNS-Abfrage. Wo ein Wert nur beim Betreiber
 oder in der Vercel-Oberfläche sichtbar ist, steht das ausdrücklich dabei.

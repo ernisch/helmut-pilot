@@ -21,7 +21,7 @@ ausführen, niemals Sandbox oder Produktionsschutz global abschalten.
 | Hetzner | `ssh helmut-codex`, Benutzer `codex`, Host `helmut-worker`; Anmeldung ohne Dialog, strikte Prüfung des bekannten Hostschlüssels, kein Agent-/X11-/Portforwarding. | `sudo -n -l` verweigert; Worker-Env nicht lesbar und Docker-Socket nicht schreibbar. Kein Entwicklungsauftrag auf dem Server. |
 | Hetzner-Betrieb | Bestehender Mac-Root-SSH-Zugang am28.11.um20:03Berlin bestaetigt; fuer die ausdruecklich freigegebene Worker-ENV-Aenderung verwendet. Rootgeschuetzte ENV-Sicherung verschluesselt und zurueckgelesen, vorhandene `deploy.lock` verwendet. | Getrennt vom Codex-Entwicklungsbenutzer; keine Rechteerweiterung, kein Server-Entwicklungs- oder Testlauf. Zugang allein erteilt keine Betriebsfreigabe. |
 | Supabase | Verbundene Supabase-Tools: Projekt `ddckuvvpcytqbyfmbvie`, `ACTIVE_HEALTHY`; `BEGIN READ ONLY; SELECT current_database(), current_setting('transaction_read_only'), 1; ROLLBACK;` lieferte `postgres`, `on`, `1`. | Keine Kundentabellen, RPCs, Migrationen oder Schreibabfragen für diesen Nachweis. `service_role` ist keine Mandantenfreigabe. |
-| Vercel | Verbundene Vercel-Tools: Team `nohut`, Projekt `helmut-pilot` / `prj_xbZ6QzTkr7YoxQI71lW59FT03IR3`; Projekt und Production-Deploymentliste gelesen, SSO-Schutz aktiv. | Keine CLI-Installation, Env-Abfrage mit Secretwerten, neue Freigabelinks oder Deploymentaktion erforderlich. |
+| Ehemaliges Hosting (historisch) | Der Wechsel auf Hetzner ist am 14.12. erfolgt. Alte Anbieterzugänge sind kein aktiver Betriebsweg. | Keine Anbieter-CLI, Env-Abfrage, Reaktivierung oder Deploymentaktion. |
 | Lesender Briefingvertrag | Vorhandener Cronschluessel am28.11.um18:57Berlin verdeckt eingegeben, ausschliesslich mit bestehendem GET `/api/cron/briefing-nachweis` validiert:200. Dauerhaft im macOS-Schluesselbund unter `helmut-pilot-cron-secret`, bytegleich zurueckgelesen. | Kein Secretwert in Chat, Git, Logs oder Argumenten; keine Rotation, Env-Aenderung oder Schreibroute.200 ist keine vollstaendige Morgenabnahme. |
 
 Die vorherigen lokalen `.env`-Eintraege enthielten nur den Beispielwert; der
@@ -192,8 +192,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 helmut-co
 Keine `StrictHostKeyChecking=no`-Option, kein `ssh-keyscan` als Vertrauensersatz,
 keine Weiterleitungen oder remote gestartete Codex-/Testprozesse. Für Supabase
 zuerst Projektidentität/Zustand lesen, nur bei Bedarf eine explizite Nur-Lesen-
-Transaktion. Für Vercel Team/Projekt und Deploymentmetadaten lesen; ein
-abgebrochener Build ist kein Beweis eines erfolgreichen Deployments.
+Transaktion. Für Hetzner die tatsächlich aktive App-/Worker-Revision und vorhandene Laufquittungen lesen; ein CI-Erfolg allein belegt keinen erfolgreichen Betriebswechsel.
 
 Nach Änderungen auftragsbezogenen Code **und** Dokumentation gemeinsam prüfen;
 nur exakt benannte Dateien stagen, kein `git add -A` im privaten Hauptrepository.
@@ -250,4 +249,4 @@ Lokale Abnahme: `git diff --check` erfolgreich, Dokumentationslinks vorhanden,
 lief über `scripts/lokal.js` und wählte `mode:docs`: keine Offline-, Datenbank-
 oder Browsergesamtabnahme erforderlich. Beide Pflichtchecks bleiben für den
 exakten PR-Kopf notwendig; ihr Ergebnis sowie Merge und Deployment/Skip sind
-anschließend aus GitHub-/Vercel-Historie zu belegen.
+anschließend aus GitHub und den einschlägigen Hetzner-Betriebsquittungen zu belegen.

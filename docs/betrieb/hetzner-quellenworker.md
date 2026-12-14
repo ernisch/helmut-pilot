@@ -1,8 +1,8 @@
 # HELMUT Quellenworker auf Hetzner
 
-**Betriebsstand 23.11.2026:** Zwei produktive Quellenfenster auf Hetzner nachgewiesen, beide `partial`. [Laufbeleg](hetzner-live-20261123.md). Die nachstehenden Schritte beschreiben Setup, Diagnose und kontrollierten manuellen Rückweg, nicht eine noch ausstehende Erstumschaltung.
+**Betriebsstand 14.12.2026:** Der Quellenworker läuft weiterhin auf Hetzner; auch Website, App/API und private Ausgabetimer sind dorthin umgezogen ([#1685](https://github.com/ernisch/helmut-pilot/pull/1685)). Der ursprüngliche Nachweis vom 23.11. bleibt [historisch](hetzner-live-20261123.md). Setup und Diagnose nur bei tatsächlichem Bedarf. Aktueller Rückweg ausschließlich [Hetzner](deploy-rollback.md). Keine Neuinstallation oder Zusatzlauf aus dieser Anleitung ableiten.
 
-Der Worker verarbeitet die vorhandene Supabase Warteschlange `helmut_jobs` direkt auf dem Server. Alle 15 Minuten prüft er, ob ein Quellenfenster ansteht. Die gemeinsame Reservierung in Supabase verhindert eine doppelte Verarbeitung desselben Zeitfensters. Abrufe, PDF Verarbeitung und die zugehörigen Modellaufrufe laufen im Worker. Die App sowie die getrennten Jobs für Lage und Morgenbriefing laufen weiterhin auf Vercel.
+Der Worker verarbeitet die vorhandene Supabase Warteschlange `helmut_jobs` direkt auf dem Server. Alle 15 Minuten prüft er, ob ein Quellenfenster ansteht. Die gemeinsame Reservierung in Supabase verhindert eine doppelte Verarbeitung desselben Zeitfensters. Abrufe, PDF Verarbeitung und die zugehörigen Modellaufrufe laufen im Worker. Die App sowie die getrennten privaten Lage- und Morgenbriefingdienste laufen seit 14.12. ebenfalls auf Hetzner.
 
 Die Basis ist [PR #1324](https://github.com/ernisch/helmut-pilot/pull/1324). Die genehmigte DLQ Migration muss in der gewählten Datenbank vorhanden sein. Das Umziehen entfernt das Laufzeitlimit der Vercel Function für die Quellenarbeit. Bestehende Arbeitsfenster, Fristen für einzelne Aufträge, Quellenkontingente und Modellkostenregeln gelten weiter.
 
@@ -68,7 +68,7 @@ sudo systemctl enable --now docker
 
 ## 3. Den Worker übertragen und im Standby starten
 
-Der folgende Befehl holt den freigegebenen aktuellen main Stand. Bei einem privaten Repository verwende einen lesenden GitHub Deploy Key oder den unten gezeigten Transfer von deinem Rechner. Für die spätere Produktion verwenden Worker und Vercel denselben abgenommenen Code.
+Der folgende Befehl holt den freigegebenen aktuellen main Stand. Bei einem privaten Repository verwende einen lesenden GitHub Deploy Key oder den unten gezeigten Transfer von deinem Rechner. Für den Betrieb verwenden Worker und App die jeweiligen freigegebenen Hetzner-Revisionen; diese getrennt belegen.
 
 ```bash
 git clone --branch main https://github.com/ernisch/helmut-pilot.git ~/helmut-quellenworker
@@ -115,11 +115,11 @@ sudo docker compose logs --tail=30 worker
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | URL und vorhandener Dienstschlüssel des Zielprojekts |
 | `HELMUT_WORKER_SUPABASE_HOST` | Derselbe Supabase Hostname ohne `https://` |
 | `HELMUT_SUPABASE_STORE_ID`, `HELMUT_SUPABASE_AUTH_STORE_ID` | Identisch zur gewählten bestehenden Umgebung. Falls dort nicht gesetzt, gelten `main` und `main-auth`. |
-| `HELMUT_V3_STORE`, `HELMUT_SCALABLE_PIPELINE`, `HELMUT_KLASSEN_GRENZEN`, `HELMUT_SOURCE_MODE` | Für die Probe `on`. Für Produktion mit den wirksamen Vercel Werten abgleichen. |
+| `HELMUT_V3_STORE`, `HELMUT_SCALABLE_PIPELINE`, `HELMUT_KLASSEN_GRENZEN`, `HELMUT_SOURCE_MODE` | Für die Probe `on`. Für Produktion mit den wirksamen freigegebenen Worker-Werten abgleichen. |
 | `HELMUT_QUELLEN_ARBEITSFENSTER`, `HELMUT_QUELLEN_FENSTER_TAG`, `HELMUT_QUELLEN_SEKUNDEN_TAG`, `HELMUT_ORIGINALABRUFE_TAG`, `HELMUT_JOB_DISPATCH_MODE` | Arbeitsfenster `on`, die 3 Zahlen aus der bestehenden Zielumgebung übernehmen. Versandmodus `off` oder `shadow`. |
 | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_KEY`, `AZURE_OPENAI_DEPLOYMENT` | Azure Basisadresse, Schlüssel und exakter Deploymentname. Endpoint und Deployment müssen zum Geldvertrag passen. |
 | `DIP_API_KEY` | Erforderlich für Bundestagsabrufe über DIP. Für einen Probelauf eines anderen Abrufwegs optional. |
-| `HELMUT_ANBIETER_STEUERUNG` | Für reguläre DIP-Abrufe auf `on` setzen. Den wirksamen Wert mit Vercel Production abgleichen. Ohne Anbietersteuerung wird der DIP-Auftrag um eine Stunde vertagt. |
+| `HELMUT_ANBIETER_STEUERUNG` | Für reguläre DIP-Abrufe auf `on` setzen. Den wirksamen Wert in der geschützten Worker-Konfiguration lesend abgleichen. Ohne Anbietersteuerung wird der DIP-Auftrag um eine Stunde vertagt. |
 | `HELMUT_BETRIEBSKOSTENVERTRAG_JSON`, optional `HELMUT_BETRIEBSZULASSUNG_JSON` | Für Produktion unverändert übernehmen. Die Testumgebung verwendet einen eigenen Vertrag für das zugelassene Testprofil und ihren eigenen Azure Zugang. Optionale Zeile weglassen, wenn sie in der Zielumgebung fehlt. |
 | `HELMUT_VERSTEHEN_CAS`, `HELMUT_SOURCE_TELEMETRY` | In der produktiven Worker-Env beide auf `on` setzen. Die Artikelanalyse benötigt die atomare Reservierung mit Besitzprüfung. Der Telemetrieschalter aktiviert den Einzelbeleg für gemessene Abrufe. Für die entsprechende Probe im Testprojekt gelten dieselben Werte. |
 | `HELMUT_PROFILE_DB_MODE`, `HELMUT_PROFILE_DB_EXCLUSIVE` | Für den produktiven Worker beide auf `1` setzen. Nur der relationale Mandatsbestand entspricht der bestehenden Zulassung. [Produktionsprüfung vom 23.11.](hetzner-live-20261123.md) |
@@ -205,7 +205,9 @@ where process = 'warteschlange-crawl' and run_id = 'LAUFKENNUNG';
 
 Für den Fachbeleg müssen ein echter Abruf und eine Ablage zusammenpassen. Im gleichen Zeitfenster sollten in `source_crawl_telemetry` Abrufe mit `execution_location = 'hetzner-de'` sichtbar sein, für eine frische Quelle mit `new_documents > 0`. Prüfe das zugehörige Dokument in `raw_documents` und die erledigten Jobs in `helmut_jobs` für `source_fetch` und `document_understanding`. Wenn auch Azure belegt werden soll, prüfe in der Kostenübersicht die abgerechnete Modellbuchung und das Verstehensergebnis des Testdokuments in `knowledge_objects`. Eine leere Quelle oder ein Treffer, der bereits gespeichert war, belegt den Abruf, aber keine neue Ablage oder Analyse.
 
-## 6. Automatischen Start prüfen und Quellenbetrieb umstellen
+## 6. Historischer Erststart und Umschaltung vom November (nicht ausführen)
+
+Die damalige Umschaltung ist abgeschlossen. Die folgenden Originalschritte einschließlich des früheren Anbieter-Rückwegs sind nur historische Dokumentation. Aktuell: bestehende Worker-Updateautomatik, vorheriges freigegebenes Hetzner-Image und [Rückweg](deploy-rollback.md). Kein Neustart, keine Provider-Umschaltung und kein manueller Cron-Aufruf aus dem historischen Abschnitt.
 
 Docker ist durch Schritt 2 beim Systemstart aktiviert. Compose setzt `restart: unless-stopped`. Nach einem Serverneustart kommt ein laufender Container wieder hoch. Ein absichtlich gestoppter Container bleibt aus. Zum kontrollierten Beenden bekommt der Prozess bei Compose bis zu 5 Minuten, um das aktive Arbeitsfenster abzuschließen.
 

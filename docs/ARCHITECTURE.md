@@ -1,12 +1,12 @@
 # ARCHITECTURE — Systemkarte Helmut
 
-> **Aktuelle Quellenarchitektur seit 23.11.2026:** Vercel Pro stellt Frontend, API, Lage und Morgenbriefing bereit; der eigenständige Hetzner Node.js Worker führt die Quellenfenster alle 15 Minuten aus und verarbeitet Quellen, PDFs und zugehörige KI Schritte. Supabase führt die gemeinsame Warteschlange `helmut_jobs`, Laufquittungen `process_runs`, den Vertragsstore `helmut_store` und die Quarantäne `helmut_quellen_dlq`. Azure OpenAI bleibt der Modellanbieter. Der Vercel Quellencron ist ein geschützter **manueller** Rückweg. Keine parallelen Quellenverbraucher und kein normaler schwerer Quellenlauf auf Vercel.
-
-Die [Worker-Updateautomatik](betrieb/hetzner-quellenworker.md#automatische-worker-updates) läuft nach einmaliger Aktivierung als systemd-Timer auf dem Hetzner-Host. Sie prüft den Merge-Commit und seine GitHub-CI, wechselt das Worker-Image und hält das vorige Image für den Rückweg bereit.
+> **Aktuelle Betriebsarchitektur seit 14.12.2026:** Hetzner betreibt öffentliche Website (`https://www.mithelmut.de`), Webapp/API (`https://app.mithelmut.de`), den Docker-Quellenworker und getrennte private Lage-/Morgenbriefingdienste. Supabase führt PostgreSQL, Auth, `helmut_jobs`, `process_runs`, `helmut_store`, Quarantäne `helmut_quellen_dlq` und Datensicherung; Azure OpenAI bleibt Modellanbieter. Dogado verwaltet Domains und DNS, GitHub Code und CI. Vercel ist außer Betrieb und kein regulärer Rückweg. Kein paralleler Quellen- oder Ausgabeexecutor.
 >
-> **Produktiv belegt:** `location=hetzner-de` bei Quellenfenstern 16:15 und 16:30 Uhr Berlin vom 23.11.; beide sind `partial`, nicht vollständig. [Aktueller Produktionsbeleg](betrieb/hetzner-live-20261123.md), [Worker und Rückweg](betrieb/hetzner-quellenworker.md), [CURRENT_STATE](CURRENT_STATE.md). Ältere Diagramme und historische Beschreibungen des Vercel Quellenpfads unten sind nicht mehr die Darstellung des Normalbetriebs. Die bestehende fachliche Laufzeit, Kosten und Sicherheitsbegrenzung gilt weiter.
+> [Hostingwechsel #1685](https://github.com/ernisch/helmut-pilot/pull/1685), Merge `35783005`, Pflicht-CI grün. DNS/TLS und technische Triggerabnahme laut Umschaltbericht bestätigt, erster regulärer Morgenlauf 15.12. noch offen. HELMUT ist unveröffentlicht, keine aktiven Nutzer. Der [Hetzner-Rückweg](betrieb/deploy-rollback.md) ist maßgeblich. Alle älteren datierten Abschnitte und Diagramme beschreiben ihren historischen Stand und sind keine aktuellen Anbieteranweisungen.
 
-**Letzte Aktualisierung:** 2026-11-13 (gezielter Verarbeitungskern fuer 100, Entwicklungsstand; siehe Abschnitt unten).
+Die [Worker-Updateautomatik](betrieb/hetzner-quellenworker.md#automatische-worker-updates) bleibt auf Hetzner. App und private Ausgabedienste haben getrennte Laufzeitidentitäten und geschützte Umgebungen. Die öffentliche Website wird statisch ausgeliefert.
+
+**Letzte Aktualisierung:** 2026-12-14 (Hostingwechsel); der Verarbeitungskern vom 13.11. bleibt historisch dokumentiert.
 
 **Unveraenderter vorheriger Architekturstand:** 2026-08-15 (Korrekturlauf zum CAS-Vertrag: EIN atomarer Schreibweg `helmut_verstehen_speichere` prueft Besitzer, Reservierung, Fencing-Wert, Zustand und Lease gemeinsam und schreibt Ergebnis + Abschluss in einer Transaktion; nach dem Modellstart fuehrt kein automatischer Weg zurueck nach `offen`); davor 2026-08-14/6 (§7f: **atomarer Verstehensvertrag (CAS)** — eine Zeile je Vorgang mit Besitzer, Lease und monotonem, per Trigger ERZWUNGENEM Fencing-Wert; loest den Karten-Store der Update-Vormerkungen ab und macht Verstehensparallelitaet ueberhaupt erst sicher moeglich; Default AUS, Migration `20260814180000` NICHT angewendet, kanonisch [`betrieb/op30-verstehen-cas-2026-08-14.md`](betrieb/op30-verstehen-cas-2026-08-14.md)); davor 2026-08-14/5 (§7f.1: Outbox-Relay als Antrieb, SSM-Startweg, zwei KMS-Schluessel, Verkabelung aus der echten Vorlage, erstbereitstellbarer azyklischer Graph und Regionsbedingung an jeder Ressource — nicht ausgerollt; §7f: OP-30-Zielarchitektur — transaktionale
 Outbox, austauschbarer Transport, verteilte Klassengrenzen, Vorgangswache; alles gebaut,
@@ -36,7 +36,7 @@ Roadmap-Punkt 23; Migrationsstand nach Production-Anwendung von
 
 Entwicklungsstand: Quellenplan → einzelne unveraenderliche Artikelversionen →
 gepruefte Sachstaende → individuelle gespeicherte Tagespakete → App.
-Bestehende Vercel-/Supabase-Infrastruktur und Fachpruefer bleiben erhalten.
+Die damals bestehende Hosting-/Supabase-Infrastruktur und Fachprüfer blieben unverändert; aktuelle Rollenverteilung siehe Kopf dieser Datei.
 `scalable-pipeline.js` orchestriert einzelne Jobs und mandatsgebundene Reihenfolge;
 `storage.js` bindet Artikelarchive und relationale Tagesclaims. Eine skalare
 Wiederbeobachtung markiert erneut relevante Artikel, ohne ihren Ursprung oder
@@ -65,7 +65,7 @@ Setupquittung erteilt keine native Testfreigabe. Stand und Belege:
 | Komponente | Datei | Größe | Rolle |
 |---|---|---|---|
 | HTTP-Server + alle Routen | `server.js` | ~6.700 Z. | Node-`http`-Server, ohne Framework; rendert auch die SPA-Shell (`indexHtml()`) und die servergerenderten Auth-Seiten |
-| Vercel-Einstieg | `api/index.js` | 1 Z. | reiner `require("../server")` |
+| Historischer Einstieg | `api/index.js` | 1 Z. | Altpfad, nicht Teil des Hetzner-Betriebs |
 | SPA-Client | `client.js` | ~13.000 Z. | Vanilla-JS Single-Page-App, `innerHTML`-Rendering, eine `render…View()`-Funktion je Bereich |
 | Styles | `styles.css` | ~12.000 Z. | CSS-Variablen-Tokens in `:root`, Light-Mode-Overrides unter `:root[data-theme="light"]` |
 | Persistenz | `lib/helmut/storage.js` | ~5.000 Z. | **einziger** DB-Zugriffspfad (Supabase/PostgREST + Blob-Store) |
@@ -875,17 +875,13 @@ Routen (alle `requireRoleOr403`). Aufbau, bewusste Entscheidungen und Risiken:
 
 ## 10 · Production-Infrastruktur
 
-- **Vercel**, Region `fra1`, Projekt `helmut-pilot`. Merge nach `main` = Deployment.
-- `vercel.json`: Security-Header, immutable Asset-Caching, **9 Cron-Einträge**.
-  `ASSET_VERSION` leitet sich aus `VERCEL_GIT_COMMIT_SHA` ab — deshalb bleiben
-  `client.js?v=…`/`styles.css?v=…` bei einem Instant Rollback konsistent.
-- **Flags:** `helmut-flags.json` (Allowlist); **Vercel-Env überstimmt die Datei immer**.
-- **GitHub Actions:** `ci.yml` ist das blockierende Gate (Offline-Suite +
-  Chromium-Smoke). Weitere Workflows sind pfadgefiltert oder `workflow_dispatch` und
-  dürfen **nicht** als Required Check gesetzt werden.
-- Env-Inventar: [`betrieb/env-inventar.md`](betrieb/env-inventar.md) ·
-  Rollback: [`betrieb/deploy-rollback.md`](betrieb/deploy-rollback.md).
-- **Abhängigkeiten (seit 2026-08-02):** das Repo war bis dahin **abhängigkeitsfrei**;
+- **Hetzner**: bestehender Host, 2 vCPU/4 GB laut Betriebsbericht; Apache mit TLS, öffentliche statische Website aus `website/`, Node-22-App und separater privater Briefing-Listener auf Loopback. Quellenworker bleibt im bestehenden Docker-Compose-Betrieb. Gemeinsame Kapazität anhand tatsächlicher Betriebsbelege prüfen, kein automatisches Upgrade.
+- Private Timer: Lage 06:45/06:55, Morgenbriefing 07:10/07:20 Uhr Berlin. Persistente gemeinsame Sperre bei unklarem Ausgang; keine öffentliche Cron-Route. Quellenworker prüft alle 15 Minuten zulässige Fenster.
+- **Flags und Env:** geschützte dienstbezogene Hostkonfiguration und `helmut-flags.json` nach aktuellem Codevertrag. `HELMUT_ASSET_VERSION` bindet die Assets an das geprüfte Release. Keine alte Anbieterkennungen als aktive Konfiguration übernehmen.
+- **GitHub Actions:** `ci.yml` ist das blockierende Gate (Offline-Suite + Chromium-Smoke). Kein Deployment zum ehemaligen Anbieter. Regulärer Workerwechsel über die vorhandene freigegebene Automatik; App-/Website-Release nur nach belegtem Betriebsauftrag.
+- [Env-Inventar](betrieb/env-inventar.md) · [Hetzner-Rückweg](betrieb/deploy-rollback.md) · [Umschaltbeleg #1685](https://github.com/ernisch/helmut-pilot/pull/1685).
+
+- **Historischer Abhängigkeitsentscheid vom 02.08.2026:** das Repo war bis dahin **abhängigkeitsfrei**;
   CI und der Vercel-Build brauchten keinen Installationsschritt. Seit dem Sprint
   „Kalender Machbarkeit 1" führt `package.json` **genau eine** Laufzeitabhängigkeit:
   **`ical.js`** (MPL-2.0, RFC-5545-Parser, selbst **ohne** Transitivabhängigkeiten,
@@ -901,7 +897,9 @@ Routen (alle `requireRoleOr403`). Aufbau, bewusste Entscheidungen und Risiken:
 
 ```
 server.js  client.js  styles.css  sw.js      # Anwendung (groß — nur abschnittsweise lesen)
-api/index.js                                  # Vercel-Einstieg
+api/index.js                                  # historischer Einstieg, kein Betriebsziel
+website/                                      # öffentliche statische Website
+scripts/hetzner-app-direkt.js                 # App und privater Briefingpfad
 lib/helmut/                                   # Fachlogik
 lib/helmut/quellenarchitektur/                # Quellenmodell + Seeds
 lib/helmut/kalender/                          # ICS-Einladungen (isoliert, KEIN aktiver Pfad)
@@ -925,7 +923,7 @@ audit/                                        # historische Auditberichte (kein 
 | **UI** | betroffene `render…View()` in `client.js`, Token-/Light-Mode-Block in `styles.css`, `scripts/*-ui-test.js`, `scripts/browser-smoke-test.js`, [`admin-neuaufbau-2026-07.md`](admin-neuaufbau-2026-07.md) für Admin-Designentscheidungen |
 | **Understanding / KI** | `understanding.js`, `ai.js`, `llm-budget.js`, `quellenarchitektur/understanding-gate.js` |
 | **Sicherheit / Mandanten** | [`quellenarchitektur/05-sicherheitsmodell-rls.md`](quellenarchitektur/05-sicherheitsmodell-rls.md), [`sprint1-sicherheit/01-zugriffsmatrix.md`](sprint1-sicherheit/01-zugriffsmatrix.md), `tenant-context.js`, `auth.js`, `scripts/cross-tenant-security-test.js` |
-| **Betrieb / Production** | [`betrieb/deploy-rollback.md`](betrieb/deploy-rollback.md), [`betrieb/env-inventar.md`](betrieb/env-inventar.md), [`betrieb/branch-protection.md`](betrieb/branch-protection.md), `vercel.json`, `helmut-flags.json` |
+| **Betrieb / Production** | [`betrieb/deploy-rollback.md`](betrieb/deploy-rollback.md), [`betrieb/env-inventar.md`](betrieb/env-inventar.md), [`betrieb/branch-protection.md`](betrieb/branch-protection.md), `helmut-flags.json`, `scripts/hetzner-app-direkt.js` |
 | **Monitoring / Alarm** | `rolling-health.js`, `watchdog-state.js`, `motor-health.js` (Motor-Quittungen bei aktivem OP-30-Pfad), `monitoring-webhook.js`, `alarm-payload.js` |
 
 

@@ -1,5 +1,7 @@
 # START HERE — Helmut in fünf Minuten
 
+**Betriebshinweis 14.12.2026:** HELMUT ist unveröffentlicht und hat keine aktiven Nutzer. Website, App, API, Worker und Briefingerstellung laufen auf Hetzner; Supabase, Azure OpenAI und Dogado bleiben getrennt. Keine Akquise oder Kundenaktivierung ohne Betreiberfreigabe. Details: [CURRENT_STATE](CURRENT_STATE.md), [ARCHITECTURE](ARCHITECTURE.md).
+
 **Zweck dieser Datei:** Produktverständnis. Kein Status, keine Architektur, keine
 Historie. Für den aktuellen Stand → [`CURRENT_STATE.md`](CURRENT_STATE.md), für die
 Systemkarte → [`ARCHITECTURE.md`](ARCHITECTURE.md).
@@ -123,7 +125,7 @@ Der [fachliche Produktvertrag v1.1](produktvertrag-20261115.md) legt die 27 vom 
 - **Kosten sind gedeckelt** (Tageslimit + Reserve, fail-closed). Jeder neue
   KI-Pfad muss durch das Budget-Gate.
 - **Feature-Flags sind Default AUS.** Aktivierung ist eine Freigabeentscheidung,
-  keine Code-Entscheidung (`helmut-flags.json`, Vercel-Env überstimmt die Datei).
+  keine Code-Entscheidung (`helmut-flags.json`, geschützte Laufzeit-Env gemäß aktuellem Betriebsvertrag).
 - **Jede Migration braucht Rollback-SQL** im selben Verzeichnis.
 - **`main` ist die einzige Architekturwahrheit.** Die dormanten
   „Quellenplattform"-Branches (Generation B) dürfen weder gemergt noch als Basis

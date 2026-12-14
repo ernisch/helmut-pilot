@@ -1,10 +1,10 @@
 # CURRENT STATE — Helmut
+**14.12. Hostingwechsel [#1685](https://github.com/ernisch/helmut-pilot/pull/1685), Merge `35783005`.** Pflicht-CI grün. Laut Umschaltbericht Website, App/API, Worker und private Ausgabetimer auf Hetzner; alte Projekte pausiert, Pro beendet. Kein aktiver Vercel-Pfad. Supabase/Azure/Mail unverändert. Unveröffentlicht, keine Nutzer/Akquise. Erste reguläre Morgenabnahme 15.12. 07:40 Berlin offen. [Rückweg](betrieb/deploy-rollback.md). Ältere Statusstände sind historisch.
 **12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Betriebsbeleg](betrieb/produktionsauftraege-0215-20261212.md)
 **12.12. Morgen.** 39/41, 31 Analysen gesperrt. [#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7652138906) · [Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)
-**11.12. Paketnachzug (#1628).** Auf `94343e5a` [Vercel READY](https://vercel.com/nohut/helmut-pilot/5CafUPaimqL4inhn7NTP284G6kne). Regulärer Nachzug 19:46 Berlin, 77 geliefert, 74 bestätigt, Pflicht 38/41. Quittierte Teilfassung ohne belegten Tagesanlass. [Fachbeleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
+[Statuszeilen Paketnachzug 11.12. und Redaktion 10.12. unverändert im vorherigen Stand](https://github.com/ernisch/helmut-pilot/blob/35783005fdb8effe4c49bf8e565a0159bc339693/docs/CURRENT_STATE.md#L4-L7).
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
-**10.12. Redaktion [#1616](https://github.com/ernisch/helmut-pilot/pull/1616).** Azure 8/8, zwei geprüfte Absätze, 3 Aufrufe/0,018481 USD. `bcc249b1` auf [Vercel READY](https://vercel.com/nohut/helmut-pilot/dpl_Ax5SqEYBZgPDQoVf7Xw1sNhwJjr9). Hetzner 22:30 `success` (`cron-crawl-20261210213001-beejh`, 3 verarbeitet, 3 vertagt, 0 Fehler). Kundenabnahme 11.12. regulär. 11.12. Büro #1619 lokal, Alttexte ohne Nachweis gesperrt.
 **09.12. Mac-Prüfstand (#1594).** Morgen/DB-Ausfall bestanden, Kapazitätsprobe offen und zwei Suiten veraltet. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md) · [12.12. Betriebsabnahme](betrieb/abschnitt-e-betriebsabnahme-20261212.md)
 **08.12. 19 blockierende Artikelaufträge.** Blob-PDF-Beleg, Listen-PDF-Auszug und Bestandskonflikt in #1581 korrigiert. Der KI-Erstfehler bleibt im Auftrag. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
 **08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
@@ -267,7 +267,7 @@ Auftrag abgeschlossen. Nächster Schritt: Betreiber sieht sich die Verwaltung mi
    Datenschutz-, Mandantentrennungs-, Funktions- und
    Kostenkontrollanforderungen fuer den ersten kleinen
    Kundenkreis erfuellen; geeigneten Produktstand auf `main`
-   zusammenfuehren und Vercel Production ausrollen.
+   zusammenfuehren und im freigegebenen Hetzner-Betrieb ausrollen.
 3. **Kein Production100 oder Production500 Lasttest.** Der
    Betreiber hat diese kostenpflichtigen Vollnachweise
    ausdruecklich verworfen. Kein Mock500 mehr und keine
