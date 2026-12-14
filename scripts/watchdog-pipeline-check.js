@@ -89,9 +89,8 @@ function describeHttpFailure(status) {
 // schwerer Lauf pro Tag, der Laufbelege aus der Retention verdraengte). Jetzt prueft er
 // VOR dem Trigger rein lesend, ob der regulaere Erfolg, den er absichern soll, bereits
 // vorhanden und gueltig ist:
-//   * Referenz ist der JUENGSTE regulaere schwere Slot (vercel.json, crawl/pipeline) vor
-//     jetzt — beim planmaessigen 05:30-UTC-Lauf also der 04:00-Crawl, bei GitHub-Verzug
-//     entsprechend spaeter.
+//   * Referenz ist der jüngste schwere Slot aus dem Betriebszeitplan, sofern einer
+//     definiert ist.
 //   * VORHANDEN + brauchbar (Lauf nach dem Slot abgeschlossen, nicht 0 erfolgreiche
 //     Quellen) -> der Watchdog endet ERFOLGREICH ohne Ersatzlauf (Exit 0).
 //   * FEHLT / VERALTET / UNBRAUCHBAR -> der Ersatzlauf startet (bisheriges Verhalten).
@@ -99,7 +98,7 @@ function describeHttpFailure(status) {
 //     KEIN blinder schwerer Ersatzlauf, Exit 1 mit ehrlicher Meldung (E-Mail an den
 //     Betreiber) — ein Ersatzlauf auf unbekannter Faktenlage koennte einen laufenden
 //     Lauf doppeln und verdraengt sicher Laufbelege.
-// Der aeussere Zeitplan (05:30 UTC, briefing-watchdog.yml) bleibt UNVERAENDERT.
+// Der GitHub-Zeitplan ist pausiert.
 // WATCHDOG_FORCE_RUN=1 (manueller workflow_dispatch) ueberspringt die Vorpruefung bewusst.
 
 function juengsterRegelSlotMs(nowMs) {
@@ -118,9 +117,9 @@ async function pruefeRegulaerenErfolg(baseUrl, headers, nowMs, { fetchJsonFn = f
   try {
     slotMs = slotFn(nowMs);
   } catch (error) {
-    return { ausgang: "lesefehler", grund: `vercel.json nicht lesbar (${error && error.message})` };
+    return { ausgang: "lesefehler", grund: `Betriebszeitplan nicht lesbar (${error && error.message})` };
   }
-  if (slotMs == null) return { ausgang: "lesefehler", grund: "Regel-Kadenz aus vercel.json nicht ermittelbar" };
+  if (slotMs == null) return { ausgang: "lesefehler", grund: "Kein schwerer Regelslot im Betriebszeitplan ermittelbar" };
   let res;
   try {
     res = await fetchJsonFn(`${baseUrl}/api/cron/pipeline-status`, { headers, timeoutMs: 30000 });
@@ -230,7 +229,7 @@ async function confirmViaStatusPath(baseUrl, headers, startedAtMs) {
   return { confirmed: false, statusPathMissing: !sawStatusPath ? null : false };
 }
 
-async function main() {
+async function main({ slotFn = juengsterRegelSlotMs } = {}) {
   const baseUrl = String(process.env.BASE_URL || "").replace(/\/+$/, "");
   const secret = String(process.env.CRON_SECRET || "");
   if (!baseUrl) { fail("BASE_URL ist nicht gesetzt."); return 1; }
@@ -244,7 +243,7 @@ async function main() {
   if (String(process.env.WATCHDOG_FORCE_RUN || "") === "1") {
     log("Vorpruefung UEBERSPRUNGEN (WATCHDOG_FORCE_RUN=1, manueller Betreiberlauf) — Ersatzlauf startet.");
   } else {
-    const vorpruefung = await pruefeRegulaerenErfolg(baseUrl, headers, startedAtMs);
+    const vorpruefung = await pruefeRegulaerenErfolg(baseUrl, headers, startedAtMs, { slotFn });
     if (vorpruefung.ausgang === "vorhanden") {
       notice(`Watchdog OK — regulaerer Erfolg vorhanden, KEIN Ersatzlauf gestartet: ${vorpruefung.grund}.`);
       return 0;
@@ -301,10 +300,10 @@ async function main() {
     return 1;
   }
   if (confirm.statusPathMissing) {
-    fail(`Watchdog UNBEKANNT — Client-Timeout nach ${Math.round(CLIENT_TIMEOUT_MS / 1000)} s UND der Statuspfad /api/cron/pipeline-status ist auf diesem Deployment noch nicht verfuegbar (404). Der Lauf kann serverseitig erfolgreich gewesen sein — bitte Vercel-Logs pruefen. Es wurde bewusst KEIN zweiter Lauf ausgeloest.`);
+    fail(`Watchdog UNBEKANNT — Client-Timeout nach ${Math.round(CLIENT_TIMEOUT_MS / 1000)} s UND der Statuspfad /api/cron/pipeline-status ist auf diesem Deployment nicht verfuegbar (404). Der Lauf kann serverseitig erfolgreich gewesen sein. Bitte Betriebsquittungen prüfen. Es wurde bewusst KEIN zweiter Lauf ausgeloest.`);
     return 1;
   }
-  fail(`Watchdog UNBEKANNT — Client-Timeout und innerhalb des Poll-Fensters kein abgeschlossener Lauf sichtbar. Der Lauf LAEUFT MOEGLICHERWEISE NOCH oder ist abgebrochen — bitte Vercel-Logs pruefen. Es wurde bewusst KEIN zweiter Lauf ausgeloest (Doppel-Lauf-Schutz).`);
+  fail(`Watchdog UNBEKANNT — Client-Timeout und innerhalb des Poll-Fensters kein abgeschlossener Lauf sichtbar. Der Lauf LAEUFT MOEGLICHERWEISE NOCH oder ist abgebrochen. Bitte Betriebsquittungen prüfen. Es wurde bewusst KEIN zweiter Lauf ausgeloest (Doppel-Lauf-Schutz).`);
   return 1;
 }
 

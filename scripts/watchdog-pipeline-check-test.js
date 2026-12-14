@@ -59,9 +59,12 @@ function json(res, status, body) {
 // NICHT spawnSync — der Mock-Server lebt im selben Prozess und muss waehrend
 // des Kindlaufs Requests bedienen koennen (spawnSync wuerde den Event-Loop
 // blockieren und JEDEN Mock-Request kuenstlich in den Timeout treiben).
-function runCheck(baseUrl, extraEnv = {}) {
+function runCheck(baseUrl, extraEnv = {}, { synthetischerSlot = true } = {}) {
+  const args = synthetischerSlot
+    ? ["-e", "require(process.argv[1]).main({ slotFn: now => now - 3600000 }).then(code => { process.exitCode = code; })", CHECK]
+    : [CHECK];
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [CHECK], {
+    const child = spawn(process.execPath, args, {
       env: {
         ...process.env,
         BASE_URL: baseUrl,
@@ -84,6 +87,17 @@ function runCheck(baseUrl, extraEnv = {}) {
 const hang = () => { /* Antwort absichtlich nie senden -> Client-Timeout */ };
 
 (async () => {
+  const ohneZiel = await runCheck("", {}, { synthetischerSlot: false });
+  check("Ohne konfigurierten Host bricht der Watchdog vor dem Aufruf ab",
+    ohneZiel.code === 1 && ohneZiel.out.includes("BASE_URL ist nicht gesetzt."));
+  {
+    const mock = await startMock({ pipeline: hang, status: hang });
+    const r = await runCheck(mock.url, {}, { synthetischerSlot: false });
+    await mock.close();
+    check("Der aktuelle Zeitplan ohne schweren Regelslot verhindert automatische Netzwerkaufrufe",
+      r.code === 1 && r.out.includes("Kein schwerer Regelslot") && !mock.counts.status && !mock.counts.pipeline, r.out);
+  }
+
   // ── 1) Normalfall: 200 + fachlich ok ─────────────────────────────────────
   {
     const mock = await startMock({

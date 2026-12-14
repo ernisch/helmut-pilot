@@ -1,7 +1,6 @@
 "use strict";
 
 const { VERSION, BEFUNDE } = require("../lib/helmut/betriebsmonitor");
-const APP_ORIGIN = "https://helmut-pilot.vercel.app";
 const bekannteBefunde = new Set(Object.values(BEFUNDE));
 
 async function leseAntwort(fetch, url, { typ, limit, timeoutMs, bearer }) {
@@ -65,7 +64,7 @@ async function pruefeBetrieb(fetch, origin, { morgen, cronSecret }) {
   }
 }
 
-async function run({ baseUrl = APP_ORIGIN, cronSecret = "", morgen = false, fetch = globalThis.fetch } = {}) {
+async function run({ baseUrl, cronSecret = "", morgen = false, fetch = globalThis.fetch } = {}) {
   let origin;
   try {
     const url = new URL(baseUrl);
@@ -90,7 +89,7 @@ if (require.main === module) {
     console.error("::error::[health-watch] Ungültiger Prüfmodus.");
     process.exitCode = 1;
   } else {
-    run({ baseUrl: process.env.BASE_URL || APP_ORIGIN, cronSecret: process.env.CRON_SECRET,
+    run({ baseUrl: process.env.BASE_URL, cronSecret: process.env.CRON_SECRET,
       morgen: modus === "morgen" })
       .then(({ ok, befunde }) => {
         if (ok) console.log("[health-watch] Gelesene Betriebsnachweise in Ordnung.");

@@ -45,7 +45,7 @@ jobs:
           node-version: "22"
       - name: Betriebsnachweise lesen
         env:
-          BASE_URL: https://helmut-pilot.vercel.app
+          BASE_URL: ${{ vars.HELMUT_PROD_URL }}
           CRON_SECRET: ${{ secrets.HELMUT_CRON_SECRET }}
           MONITOR_SCHEDULE: ${{ github.event.schedule }}
         run: |
