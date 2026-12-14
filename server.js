@@ -171,20 +171,23 @@ function isOutputStale(completeKoAt) {
 async function handleRequest(request, response) {
   const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
   if (url.pathname === "/api/cron/betriebsmonitor") {
+    const monitor = require("./lib/helmut/morgenmonitor");
+    const ende = (status, grund) => monitor.antwort(response, jsonHeaders, status, { ok: false, grund });
+    if (!monitor.anfrageBegrenzt(request)) return ende(400, "monitor-aufruf-ungueltig");
     if (!String(request.headers.authorization || "").startsWith("Bearer "))
-      return sendForbidden(response, "Ungültiger Betriebszugang.");
+      return ende(403, "monitor-zugang-ungueltig");
     if (!authorizeCron(request, url, response)) return;
-    if (request.method !== "GET" || !["", "?morgen=1"].includes(url.search)) {
-      response.writeHead(request.method === "GET" ? 400 : 405, jsonHeaders({ Allow: "GET" }));
-      return response.end(JSON.stringify({ ok: false, grund: "monitor-aufruf-ungueltig" }));
-    }
-    // Vor jedem Kontovorlauf. Auch ein Lesefehler darf keine Fehlerablage auslösen.
+    if (request.method !== "POST") return ende(405, "monitor-aufruf-ungueltig");
+    if (url.search !== "?morgen=1") return ende(400, "monitor-aufruf-ungueltig");
+    // Ohne exklusiven relationalen Profilbestand könnte der SQL-Snapshot
+    // im Blob geführte Mandate übersehen.
+    if (process.env.HELMUT_HEALTH_WATCH_ACTIVE !== "1" || !profileDbExclusiveEnabled())
+      return ende(503, "monitor-inaktiv");
     try {
-      const monitor = require("./lib/helmut/betriebsmonitor");
-      return sendJson(response, await withTimeout(monitor.lese({ morgen: url.search !== "" }), 22000, "betriebsmonitor"));
+      const { status, body } = await monitor.lese();
+      return monitor.antwort(response, jsonHeaders, status, body);
     } catch {
-      response.writeHead(503, jsonHeaders());
-      return response.end(JSON.stringify({ ok: false, grund: "monitor-nicht-lesbar" }));
+      return ende(503, "monitor-nicht-lesbar");
     }
   }
   // Public, fixed synthetic code probes before any account/session work.
