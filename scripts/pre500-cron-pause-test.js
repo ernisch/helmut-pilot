@@ -4,20 +4,16 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), crypto = require("node:crypto"), path = require("node:path");
 const root = path.join(__dirname, "..");
 const hash = x => crypto.createHash("sha256").update(x).digest("hex");
-const config = JSON.parse(fs.readFileSync(path.join(root, "vercel.json"), "utf8"));
+const config = require("../lib/helmut/zeitplan.json");
 assert.deepEqual(config.crons, [
   { path: "/api/cron/lage-briefing?betrieb=24h", schedule: "45,55 4,5 * * *" },
   { path: "/api/cron/morning-briefing?betrieb=24h", schedule: "10,20 5,6 * * *" }
-], "Vercel plant Lage und Morgenbriefing, der Quellen-Crawl ist manuell");
-const others = structuredClone(config); delete others.crons;
-assert.equal(config.git.deploymentEnabled["fix/cem-single-profile-20261106"], false);
+], "Der Ausgabeplan enthält genau Lage und Morgenbriefing");
 const historicalPath = path.join(__dirname, "fixtures/scheduled-crons-before-pre500-pause.json");
 const historicalBytes = fs.readFileSync(historicalPath);
 assert.equal(hash(historicalBytes), "f543bcca088d3881b4d7bab959b82a28ec153f267f7bc17117db20d01ff484de", "Full parent restore schedule must remain exact");
 const historical = JSON.parse(historicalBytes);
 assert.equal(historical.length, 13);
-const restored = { ...config, crons: historical };
-assert.deepEqual(Object.fromEntries(Object.entries(restored).filter(([k]) => k !== "crons")), others);
 const workflow = fs.readFileSync(path.join(root, ".github/workflows/briefing-watchdog.yml"), "utf8");
 assert.doesNotMatch(workflow, /^  schedule:/m);
 assert.match(workflow, /^  workflow_dispatch:/m);

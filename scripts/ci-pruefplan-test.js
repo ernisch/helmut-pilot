@@ -169,8 +169,8 @@ check("GitHub Workflow Aenderungen bleiben konservativ", () => {
   }
 });
 
-check("Vercel Deploymentlogik erzwingt konservative Vollpruefung", () => {
-  for (const file of ["vercel.json"]) {
+check("Ausgabezeitplan erzwingt konservative Vollpruefung", () => {
+  for (const file of ["lib/helmut/zeitplan.json"]) {
     const p = P.plan([file]);
     assert.equal(p.mode, "full", file);
     assert.equal(p.standard, true, file);
