@@ -1,0 +1,29 @@
+[Unit]
+Description=HELMUT privater Briefing-Listener (nur IPv4-Loopback)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/home/deploy/helmut-app
+EnvironmentFile=/etc/helmut/briefing.env
+ExecStart=/usr/bin/node /home/deploy/helmut-app/scripts/hetzner-app-direkt.js --briefing-betrieb
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

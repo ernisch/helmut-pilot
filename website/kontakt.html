@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<script>
+window.__resources = Object.assign(window.__resources || {}, {
+  "https://unpkg.com/react@18.3.1/umd/react.production.min.js": "./vendor/react.production.min.js",
+  "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js": "./vendor/react-dom.production.min.js",
+  "https://unpkg.com/@babel/standalone@7.29.0/babel.min.js": "./vendor/babel.min.js"
+});
+</script>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Fragen Sie eine persönliche Vorführung von Helmut an. Erfahren Sie, wie Recherche und Morgenbriefing auf Ihr Mandat abgestimmt werden.">
+<title>Persönliche Vorführung anfragen | Helmut</title>
+<meta name="theme-color" content="#070B16">
+<link rel="canonical" href="https://www.mithelmut.de/kontakt.html">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='15'%20fill='%23101725'/%3E%3Ctext%20x='32'%20y='34'%20font-family='Georgia,serif'%20font-size='40'%20fill='%23EAEEF6'%20text-anchor='middle'%20dominant-baseline='central'%3EH%3C/text%3E%3C/svg%3E">
+<style>
+@font-face{font-family:'Spectral';src:url('fonts/Spectral-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Spectral';src:url('fonts/Spectral-Medium.ttf') format('truetype');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Hanken Grotesk';src:url('fonts/HankenGrotesk-var.ttf') format('truetype-variations');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'IBM Plex Mono';src:url('fonts/IBMPlexMono-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'IBM Plex Mono';src:url('fonts/IBMPlexMono-Medium.ttf') format('truetype');font-weight:500;font-style:normal;font-display:swap}
+:root{
+  --bg:#070B16;--bg-1:#0A0F1B;--ink:#EAEEF6;--text:#AEB8C9;--text-2:#9BA6B8;--muted:#828EA0;
+  --line:rgba(255,255,255,.08);--line-2:rgba(255,255,255,.14);--accent:#7FA8E0;
+  --accent-strong:color-mix(in srgb,var(--accent) 72%,#fff);--solid:#E9EDF5;--on-solid:#0A0F1C;
+  --font-display:'Spectral',Georgia,serif;--font-body:'Hanken Grotesk',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,monospace;--px:clamp(20px,5vw,40px)
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body);line-height:1.6;-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--ink);text-decoration:none}
+a:hover{color:var(--accent-strong)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+h1,h2,p{margin:0}
+.site-header{border-bottom:1px solid var(--line);background:rgba(7,11,22,.9);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.site-nav{max-width:1000px;margin:0 auto;padding:14px var(--px);display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:inline-flex;align-items:center;gap:10px;font-family:var(--font-display);font-size:20px;color:var(--ink)}
+.brand-mark{width:28px;height:28px;border-radius:8px;background:#EDEFF4;display:inline-flex;align-items:center;justify-content:center;color:var(--on-solid);font-size:16px}
+.back-link{font-size:13.5px;color:var(--text-2)}
+.page{flex:1;max-width:1000px;margin:0 auto;width:100%;padding:clamp(56px,9vw,104px) var(--px)}
+.eyebrow{font-family:var(--font-mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.page-title{font-family:var(--font-display);font-weight:500;font-size:clamp(36px,5vw,52px);line-height:1.08;letter-spacing:-.015em;color:var(--ink);margin:14px 0 0;max-width:20ch;text-wrap:balance}
+.page-lead{font-size:17px;line-height:1.65;color:var(--text-2);margin:20px 0 0;max-width:58ch}
+.contact-grid{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:clamp(34px,7vw,80px);align-items:start;margin-top:44px}
+.contact-aside{padding-top:4px}
+.aside-block{padding:20px 0;border-top:1px solid var(--line)}
+.aside-block strong{display:block;font-size:15px;color:var(--ink)}
+.aside-block p{font-size:13.5px;line-height:1.6;color:var(--text-2);margin-top:5px}
+.direct-contact{display:inline-block;margin-top:18px;font-size:15px;color:var(--ink);border-bottom:1px solid var(--line-2);padding-bottom:3px}
+.privacy-note{font-family:var(--font-mono);font-size:10.5px;line-height:1.65;letter-spacing:.03em;color:var(--muted);margin-top:24px;padding:16px;border:1px solid var(--line);border-radius:6px}
+.form-card{background:var(--bg-1);border:1px solid var(--line-2);border-radius:12px;padding:clamp(22px,4vw,34px);box-shadow:0 30px 70px -40px rgba(0,0,0,.9)}
+.form-title{font-family:var(--font-display);font-size:24px;font-weight:500;color:var(--ink)}
+.form-intro{font-size:13.5px;color:var(--text-2);margin:7px 0 24px}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.field{display:grid;gap:7px}
+.field-full{grid-column:1/-1}
+label{font-size:13.5px;font-weight:600;color:var(--ink)}
+.optional{font-weight:400;color:var(--muted)}
+input,select,textarea{width:100%;border:1px solid var(--line-2);border-radius:5px;background:#070B16;color:var(--ink);font:inherit;font-size:15px;padding:11px 12px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+textarea{min-height:116px;resize:vertical}
+.consent{display:flex;align-items:flex-start;gap:10px;margin-top:20px;font-size:12.5px;line-height:1.55;color:var(--text-2)}
+.consent input{width:17px;height:17px;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+.submit-button{width:100%;margin-top:22px;border:0;border-radius:5px;background:var(--solid);color:var(--on-solid);font:inherit;font-size:15px;font-weight:650;padding:13px 18px;cursor:pointer}
+.submit-button:hover{background:#fff}
+.form-status{margin-top:14px;font-size:13px;line-height:1.55;color:var(--text-2)}
+.form-status:empty{display:none}
+.form-status[hidden]{display:none}
+.site-footer{border-top:1px solid var(--line)}
+.footer-inner{max-width:1000px;margin:0 auto;padding:22px var(--px);display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.footer-links{display:flex;gap:18px}
+.footer-links a{font-size:12px;color:var(--text-2)}
+@media(max-width:760px){
+  .contact-grid{grid-template-columns:1fr;margin-top:34px}
+  .form-grid{grid-template-columns:1fr}
+  .field-full{grid-column:auto}
+  .contact-aside{order:2}
+  .form-card{order:1}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</helmet>
+<header class="site-header">
+<nav class="site-nav" aria-label="Hauptnavigation">
+<a class="brand" href="index.html" aria-label="Helmut – Startseite"><span class="brand-mark" aria-hidden="true">H</span><span>Helmut</span></a>
+<a class="back-link" href="index.html">← Zur Startseite</a>
+</nav>
+</header>
+<main id="vorfuehrung" class="page">
+<h1 class="page-title">Persönliche Vorführung anfragen</h1>
+<p class="page-lead">Wir zeigen Ihnen, wie Helmut recherchiert und die Ergebnisse für Ihr Mandat aufbereitet. Im Gespräch klären wir, welche Themen und Quellen für Ihr Büro wichtig sind.</p>
+
+<div class="contact-grid">
+<aside class="contact-aside" aria-label="Hinweise zur Anfrage">
+<div class="aside-block">
+<strong>Was wir wissen müssen</strong>
+<p>Nennen Sie uns Ihre Rolle und, wenn Sie möchten, einen Schwerpunkt für die Vorführung.</p>
+</div>
+<div class="aside-block">
+<strong>Was als Nächstes passiert</strong>
+<p>Wir melden uns persönlich zur Terminabstimmung.</p>
+</div>
+<div class="aside-block">
+<strong>Lieber direkt schreiben?</strong>
+<p>Kein Formular nötig.</p>
+<a class="direct-contact" href="mailto:hallo@mithelmut.de?subject=Pers%C3%B6nliche%20Vorf%C3%BChrung%20Helmut">hallo@mithelmut.de</a>
+</div>
+<p class="privacy-note">Das Formular öffnet einen vorausgefüllten Entwurf in Ihrem E-Mail-Programm. Erst dort versenden Sie die Nachricht. Bitte tragen Sie keine vertraulichen Mandats- oder Personendaten ein.</p>
+</aside>
+
+<section class="form-card" aria-labelledby="form-title">
+<h2 class="form-title" id="form-title">Anfrage per E-Mail vorbereiten</h2>
+<p class="form-intro">Übernehmen Sie Ihre Angaben als Entwurf in Ihr E-Mail-Programm und senden Sie ihn von dort.</p>
+<noscript><p class="form-status">Für den Entwurf wird JavaScript benötigt. Schreiben Sie alternativ direkt an <a href="mailto:hallo@mithelmut.de?subject=Pers%C3%B6nliche%20Vorf%C3%BChrung%20Helmut">hallo@mithelmut.de</a>.</p></noscript>
+<form id="demo-form" method="post">
+<div class="form-grid">
+<div class="field">
+<label for="name">Name</label>
+<input id="name" name="name" type="text" autocomplete="name" required="required" data-required="true">
+</div>
+<div class="field">
+<label for="email">E-Mail</label>
+<input id="email" name="email" type="email" autocomplete="email" required="required" data-required="true">
+</div>
+<div class="field">
+<label for="organisation">Büro / Organisation <span class="optional">(optional)</span></label>
+<input id="organisation" name="organisation" type="text" autocomplete="organization">
+</div>
+<div class="field">
+<label for="role">Rolle</label>
+<select id="role" name="role" required="required" data-required="true">
+<option value="">Bitte auswählen</option>
+<option>Bundestagsabgeordnete/r</option>
+<option>Landtagsabgeordnete/r</option>
+<option>Büroleitung / Referent/in</option>
+</select>
+</div>
+<div class="field field-full">
+<label for="need">Wobei soll Helmut Sie morgens entlasten? <span class="optional">(optional)</span></label>
+<textarea id="need" name="need" rows="4" placeholder="Zum Beispiel: Fristen aus Ausschussunterlagen im Überblick behalten."></textarea>
+</div>
+</div>
+<label class="consent" for="privacy">
+<input id="privacy" name="privacy" type="checkbox" required="required" data-required="true">
+<span>Ich habe die <a href="datenschutz.html">Datenschutzhinweise</a> gelesen und bin damit einverstanden, dass meine Angaben zur Bearbeitung dieser Anfrage verwendet werden.</span>
+</label>
+<button class="submit-button" type="submit" disabled="disabled">E-Mail-Entwurf öffnen</button>
+<p class="form-status" id="form-status" role="status" aria-live="polite" hidden></p>
+</form>
+</section>
+</div>
+</main>
+<footer class="site-footer">
+<div class="footer-inner">
+<span>© 2026 Helmut · Digitaler politischer Stabschef</span>
+<div class="footer-links">
+<a href="impressum.html">Impressum</a>
+<a href="datenschutz.html">Datenschutz</a>
+</div>
+</div>
+</footer>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  componentDidMount(){
+    document.documentElement.lang = 'de';
+    const form = document.getElementById('demo-form');
+    const status = document.getElementById('form-status');
+    if (!form) return;
+    for (const field of form.querySelectorAll('[data-required]')) field.required = true;
+    this.onSubmit = (event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const data = new FormData(form);
+      const name = String(data.get('name') || '').trim();
+      const email = String(data.get('email') || '').trim();
+      const organisation = String(data.get('organisation') || '').trim();
+      const role = String(data.get('role') || '').trim();
+      const need = String(data.get('need') || '').trim();
+      const subject = 'Persönliche Vorführung Helmut – ' + name + (organisation ? ' / ' + organisation : '');
+      const lines = [
+        'Guten Tag,',
+        '',
+        'ich möchte eine persönliche Vorführung von Helmut anfragen.',
+        '',
+        'Name: ' + name,
+        'E-Mail: ' + email,
+        'Büro / Organisation: ' + (organisation || 'nicht angegeben'),
+        'Rolle: ' + role,
+        '',
+        'Wichtigster Bedarf:',
+        need || 'Bitte im Gespräch klären.',
+        '',
+        'Viele Grüße',
+        name
+      ];
+      status.hidden = false;
+      status.textContent = 'Ihr E-Mail-Programm wird geöffnet. Falls nicht, schreiben Sie bitte direkt an hallo@mithelmut.de.';
+      window.location.href = 'mailto:hallo@mithelmut.de?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(lines.join('\n'));
+    };
+    form.addEventListener('submit', this.onSubmit);
+    form.querySelector('.submit-button').disabled = false;
+  }
+  componentWillUnmount(){
+    const form = document.getElementById('demo-form');
+    if (form && this.onSubmit) form.removeEventListener('submit', this.onSubmit);
+  }
+}
+</script>
+</body>
+</html>

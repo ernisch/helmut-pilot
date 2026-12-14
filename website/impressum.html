@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<script>
+window.__resources = Object.assign(window.__resources || {}, {
+  "https://unpkg.com/react@18.3.1/umd/react.production.min.js": "./vendor/react.production.min.js",
+  "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js": "./vendor/react-dom.production.min.js",
+  "https://unpkg.com/@babel/standalone@7.29.0/babel.min.js": "./vendor/babel.min.js"
+});
+</script>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impressum — Helmut</title>
+<meta name="description" content="Impressum und Anbieterkennzeichnung der Helmut-Website.">
+<link rel="canonical" href="https://www.mithelmut.de/impressum.html">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='15'%20fill='%23101725'/%3E%3Ctext%20x='32'%20y='34'%20font-family='Georgia,serif'%20font-size='40'%20fill='%23EAEEF6'%20text-anchor='middle'%20dominant-baseline='central'%3EH%3C/text%3E%3C/svg%3E">
+<style>
+@font-face{font-family:'Spectral';src:url('fonts/Spectral-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Spectral';src:url('fonts/Spectral-Medium.ttf') format('truetype');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Hanken Grotesk';src:url('fonts/HankenGrotesk-var.ttf') format('truetype-variations');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'IBM Plex Mono';src:url('fonts/IBMPlexMono-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'IBM Plex Mono';src:url('fonts/IBMPlexMono-Medium.ttf') format('truetype');font-weight:500;font-style:normal;font-display:swap}
+:root{--bg:#070B16;--ink:#EAEEF6;--text:#AEB8C9;--text-2:#9BA6B8;--muted:#828EA0;--line:rgba(255,255,255,.08);--accent:#7FA8E0;--font-display:'Spectral',Georgia,serif;--font-body:'Hanken Grotesk',system-ui,sans-serif;--font-mono:'IBM Plex Mono',ui-monospace,monospace;--px:clamp(20px,5vw,40px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body);line-height:1.6;-webkit-font-smoothing:antialiased;min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--ink);text-decoration:none}a:hover{color:color-mix(in srgb,var(--accent) 72%,#fff)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+h1,p{margin:0}
+</style>
+</helmet>
+<header style="border-bottom:1px solid var(--line)">
+<div style="max-width:820px;margin:0 auto;padding:16px var(--px);display:flex;align-items:center;justify-content:space-between">
+<a href="index.html" style="font-family:var(--font-display);font-weight:400;font-size:20px;color:var(--ink);letter-spacing:-.005em">Helmut</a>
+<a href="index.html" style="font-size:13.5px;color:var(--text-2)" style-hover="color:var(--ink)">← Startseite</a>
+</div>
+</header>
+<main style="flex:1;max-width:640px;margin:0 auto;padding:clamp(56px,10vw,104px) var(--px)">
+<div style="font-family:var(--font-mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)">Rechtliches</div>
+<h1 style="font-family:var(--font-display);font-weight:500;font-size:clamp(30px,5vw,40px);line-height:1.1;color:var(--ink);margin:14px 0 0">Impressum</h1>
+<div style="margin-top:26px;display:grid;gap:24px;max-width:52ch">
+<div>
+<div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:7px">Angaben gemäß § 5 DDG</div>
+<div style="font-size:16px;color:var(--ink);line-height:1.75">Lüey Nohut<br>Eresburgstr. 42<br>12103 Berlin<br>Deutschland</div>
+</div>
+<div>
+<div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:7px">Kontakt</div>
+<div style="font-size:16px;color:var(--text);line-height:1.75">E-Mail: <a href="mailto:hallo@mithelmut.de" style="color:var(--ink)" style-hover="color:color-mix(in srgb,var(--accent) 72%,#fff)">hallo@mithelmut.de</a></div>
+</div>
+<div>
+<div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:7px">Inhaltlich verantwortlich gemäß § 18 Abs. 2 MStV</div>
+<div style="font-size:16px;color:var(--text);line-height:1.75">Lüey Nohut, Anschrift wie oben</div>
+</div>
+</div>
+</main>
+<footer style="border-top:1px solid var(--line)">
+<div style="max-width:820px;margin:0 auto;padding:22px var(--px);font-size:12px;color:var(--muted)">© 2026 Helmut · Politischer KI-Stabschef</div>
+</footer>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic { componentDidMount(){ try { document.documentElement.lang = 'de'; } catch (e) {} } }
+</script>
+</body>
+</html>

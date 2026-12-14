@@ -124,7 +124,7 @@ function hrefs(html) {
     (einladung.html.match(/<a href="([^"]*)"[^>]*class="h-knopf"/) || [])[1] === INVITE_URL,
     String((einladung.html.match(/<a href="([^"]*)"[^>]*class="h-knopf"/) || [])[1]));
   check("A3 Einladung: kein zweites, fremdes Linkziel",
-    hrefs(einladung.html).every((h) => h === INVITE_URL || h === "https://helmut-website.vercel.app/impressum.html"),
+    hrefs(einladung.html).every((h) => h === INVITE_URL || h === "https://www.mithelmut.de/impressum.html"),
     JSON.stringify(hrefs(einladung.html)));
   check("A4 Einladung: Schaltflaechenbeschriftung „Passwort setzen“",
     />Passwort setzen<\/a>/.test(einladung.html) && einladung.text.includes("Passwort setzen:"));
@@ -519,7 +519,7 @@ function hrefs(html) {
       && unsicher.text.includes("Passwort setzen:"), sichtbarerText(unsicher.html).slice(0, 200));
     check("I unsicheres Ziel: das Impressum bleibt der einzige verlinkte Rest",
       hrefs(unsicher.html).length === 1
-      && hrefs(unsicher.html)[0] === "https://helmut-website.vercel.app/impressum.html",
+      && hrefs(unsicher.html)[0] === "https://www.mithelmut.de/impressum.html",
       JSON.stringify(hrefs(unsicher.html)));
   }
   {

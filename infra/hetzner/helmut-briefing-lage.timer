@@ -1,0 +1,12 @@
+[Unit]
+Description=HELMUT Lage-Ausgabelauf im privaten Loopback-Listener (Zeitfenster Berlin)
+
+[Timer]
+OnCalendar=*-*-* 06:45:00 Europe/Berlin
+OnCalendar=*-*-* 06:55:00 Europe/Berlin
+AccuracySec=1s
+Persistent=false
+Unit=helmut-briefing-lage.service
+
+[Install]
+WantedBy=timers.target

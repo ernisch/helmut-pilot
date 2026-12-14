@@ -1,0 +1,164 @@
+"use strict";
+
+// Statischer lokaler Vertrag für die vorbereiteten Hetzner-Diensteinheiten:
+// getrennte App-/Briefing-Prozesse, Berliner Fenster, Exklusivität und
+// gehärtete systemd-Vorgaben. Kein systemd-Lauf auf dem Mac, kein Netz.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { ausgabeFaellig, zeiten } = require("../lib/helmut/quellen-tagesbetrieb");
+const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
+
+const root = path.join(__dirname, "..");
+const infra = path.join(root, "infra", "hetzner");
+
+function lies(name) {
+  return fs.readFileSync(path.join(infra, name), "utf8");
+}
+
+function einheit(name) {
+  const sections = {};
+  let aktuell = null;
+  for (const roh of lies(name).split(/\r?\n/)) {
+    const zeile = roh.trim();
+    if (!zeile || zeile.startsWith("#") || zeile.startsWith(";")) continue;
+    const kopf = /^\[([^\]]+)\]$/.exec(zeile);
+    if (kopf) {
+      aktuell = kopf[1];
+      sections[aktuell] = sections[aktuell] || [];
+      continue;
+    }
+    assert.ok(aktuell, name + ": Zeile außerhalb einer Sektion");
+    sections[aktuell].push(zeile);
+  }
+  return sections;
+}
+
+function werte(sections, section, key) {
+  return (sections[section] || [])
+    .filter(zeile => zeile.startsWith(key + "="))
+    .map(zeile => zeile.slice(key.length + 1));
+}
+
+function wert(sections, section, key, name) {
+  const liste = werte(sections, section, key);
+  assert.equal(liste.length, 1, `${name}: genau ein ${key} in [${section}]`);
+  return liste[0];
+}
+
+function gemeinsameHaertung(name, sections) {
+  const service = sections.Service || [];
+  for (const pflicht of ["User=deploy", "Group=deploy", "NoNewPrivileges=yes",
+    "PrivateTmp=yes", "ProtectSystem=strict", "ProtectHome=read-only",
+    "ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectControlGroups=yes",
+    "RestrictSUIDSGID=yes", "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "LockPersonality=yes"]) {
+    assert.ok(service.includes(pflicht), `${name}: ${pflicht} fehlt`);
+  }
+  assert.ok(!service.some(zeile => /^User=(root|0)$/.test(zeile)), `${name}: kein root`);
+}
+
+function main() {
+  assert.ok(typeof process.env.NODE_OPTIONS === "string" && process.env.NODE_OPTIONS.includes("lokaler-netzschutz"),
+    "Ausführung nur mit scripts/lokal.js");
+
+  const app = einheit("helmut-app.service");
+  gemeinsameHaertung("helmut-app.service", app);
+  assert.equal(wert(app, "Service", "Type", "app"), "simple");
+  assert.equal(wert(app, "Service", "EnvironmentFile", "app"), "/etc/helmut/app.env");
+  const appStart = wert(app, "Service", "ExecStart", "app");
+  assert.equal(appStart, "/usr/bin/node /home/deploy/helmut-app/scripts/hetzner-app-direkt.js");
+  assert.ok(!appStart.includes("--briefing"));
+  assert.ok(!lies("helmut-app.service").includes("CRON_SECRET"), "App-Einheit enthält kein Cron-Secret");
+  assert.ok(!lies("helmut-app.service").includes("OPENAI_API_KEY"), "App-Einheit enthält keinen OpenAI-Key");
+  assert.ok(!/(^|\s)(Environment|EnvironmentFile)=.*(CRON_SECRET|OPENAI_API_KEY|VERCEL)/.test(lies("helmut-app.service")));
+  assert.equal(wert(app, "Service", "Restart", "app"), "on-failure");
+
+  const listener = einheit("helmut-briefing-listener.service");
+  gemeinsameHaertung("helmut-briefing-listener.service", listener);
+  assert.equal(wert(listener, "Service", "EnvironmentFile", "listener"), "/etc/helmut/briefing.env");
+  assert.equal(wert(listener, "Service", "ExecStart", "listener"),
+    "/usr/bin/node /home/deploy/helmut-app/scripts/hetzner-app-direkt.js --briefing-betrieb");
+  assert.equal(wert(listener, "Service", "Restart", "listener"), "on-failure");
+
+  const erwartet = {
+    lage: [["06:45", "06:55"], "06:45"],
+    morgen: [["07:10", "07:20"], "07:10"]
+  };
+  for (const art of ["lage", "morgen"]) {
+    const serviceName = `helmut-briefing-${art}.service`;
+    const timerName = `helmut-briefing-${art}.timer`;
+    const service = einheit(serviceName);
+    const timer = einheit(timerName);
+    gemeinsameHaertung(serviceName, service);
+    assert.equal(wert(service, "Service", "Type", serviceName), "oneshot");
+    assert.equal(wert(service, "Service", "EnvironmentFile", serviceName), "/etc/helmut/briefing-trigger.env");
+    assert.equal(wert(service, "Service", "RuntimeDirectory", serviceName), "helmut-briefing");
+    assert.equal(wert(service, "Service", "RuntimeDirectoryMode", serviceName), "0700");
+    assert.equal(wert(service, "Service", "RuntimeDirectoryPreserve", serviceName), "yes");
+    const timeout = wert(service, "Service", "TimeoutStartSec", serviceName);
+    assert.equal(timeout, "310s");
+    const start = wert(service, "Service", "ExecStart", serviceName);
+    assert.ok(start.includes("/usr/bin/flock --nonblock --conflict-exit-code 75 /run/helmut-briefing/trigger.lock "),
+      serviceName + ": gemeinsame nicht-blockierende Sperre");
+    assert.ok(start.endsWith(`/usr/bin/node /home/deploy/helmut-app/scripts/hetzner-app-direkt.js --briefing-lauf ${art}`),
+      serviceName + ": exakter Ausgabelauf");
+    assert.ok(!start.includes("sh -c") && !start.includes("CRON_SECRET"), serviceName + ": kein Shell-Wrapper oder Secret im Argument");
+    const konflikt = wert(service, "Unit", "Conflicts", serviceName);
+    assert.equal(konflikt, `helmut-briefing-${art === "lage" ? "morgen" : "lage"}.service`);
+    assert.ok(!/(^|\s)(Environment|EnvironmentFile)=.*CRON_SECRET/.test(lies(serviceName)),
+      serviceName + ": Secret nur in geschützter Datei, nicht in der Unit");
+
+    assert.equal(wert(timer, "Timer", "AccuracySec", timerName), "1s");
+    assert.equal(wert(timer, "Timer", "Persistent", timerName), "false");
+    assert.equal(wert(timer, "Timer", "Unit", timerName), serviceName);
+    const kalender = werte(timer, "Timer", "OnCalendar");
+    assert.deepEqual(kalender, erwartet[art][0].map(zeit => `*-*-* ${zeit}:00 Europe/Berlin`));
+    assert.equal(wert(timer, "Install", "WantedBy", timerName), "timers.target");
+  }
+
+  // Die Timer treffen exakt die bestehenden Berliner Ausgabefenster (Winter und Sommer).
+  for (const tag of ["2026-12-14", "2026-06-15"]) {
+    const [lageUhr, lageStart] = erwartet.lage;
+    const [morgenUhr, morgenStart] = erwartet.morgen;
+    for (const zeit of lageUhr) {
+      const [h, m] = zeit.split(":").map(Number);
+      assert.equal(ausgabeFaellig("lage", berlinZeitpunkt(tag, h, m).getTime()), true, `${tag} ${zeit} Lage`);
+    }
+    for (const zeit of morgenUhr) {
+      const [h, m] = zeit.split(":").map(Number);
+      assert.equal(ausgabeFaellig("briefing", berlinZeitpunkt(tag, h, m).getTime()), true, `${tag} ${zeit} Morgen`);
+    }
+    for (const [art, zeit, soll] of [["lage", "06:50", false], ["lage", "07:00", false],
+      ["briefing", "07:15", false], ["briefing", "07:25", false]]) {
+      const [h, m] = zeit.split(":").map(Number);
+      assert.equal(ausgabeFaellig(art, berlinZeitpunkt(tag, h, m).getTime()), soll, `${tag} ${zeit} ${art}`);
+    }
+    const tageszeiten = zeiten(berlinZeitpunkt(tag, 12, 0).getTime());
+    const alsUhr = ms => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin",
+      hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ms));
+    assert.equal(alsUhr(tageszeiten.redaktionsschluss), lageStart);
+    assert.equal(alsUhr(tageszeiten.redaktionsschluss + 10 * 60000), lageUhr[1]);
+    assert.equal(alsUhr(tageszeiten.paketStart), morgenStart);
+    assert.equal(alsUhr(tageszeiten.paketStart + 10 * 60000), morgenUhr[1]);
+  }
+
+  // Installationsskript kopiert alle Einheiten, startet nichts und prüft die Trennung.
+  const install = lies("install-app-briefing.sh");
+  for (const datei of ["helmut-app.service", "helmut-briefing-listener.service",
+    "helmut-briefing-lage.service", "helmut-briefing-lage.timer",
+    "helmut-briefing-morgen.service", "helmut-briefing-morgen.timer"]) {
+    assert.ok(install.includes(`"$source_dir/${datei}"`), "Installationsskript nennt " + datei);
+  }
+  assert.ok(!/systemctl\s+(enable|start|restart)/.test(install), "Installationsskript aktiviert keine Dienste oder Timer");
+  assert.ok(install.includes("app_port") && install.includes("briefing_port") && install.includes("trigger_port"));
+  assert.ok(install.includes("HELMUT_EXEC_LOCATION") && install.includes("hetzner-de"));
+  assert.ok(install.includes("CRON_SECRET") && install.includes("app.env"));
+  console.log("PASS 6 Hetzner-Einheiten, Berliner Ausgabefenster, Sperre und Installationsprüfung");
+}
+
+try {
+  main();
+} catch (error) {
+  console.error("FAIL", error.message);
+  process.exitCode = 1;
+}
