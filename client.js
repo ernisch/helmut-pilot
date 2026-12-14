@@ -12227,6 +12227,18 @@ function renderLandesParlamentsKontext(kontext) {
       return `<li data-parlamentsbeleg data-kommunales-amtsblatt>${referenz(beleg.originalUrl,
         "Amtsblatt Brandenburg an der Havel · " + beleg.ausgabenummer + "/" + beleg.ausgabejahr)} · Veröffentlichung ${publikation}<ul>${beschluesse.join("")}</ul></li>`;
     }
+    if (beleg?.art === "sitzungsverlauf" && land === "Berlin") {
+      const tag = tagAnzeige(beleg.tag);
+      const ticker = "https://www.parlament-berlin.de/mediathek/parlament-live/liveticker-hauptausschuss";
+      const kalender = "https://www.parlament-berlin.de/appointments_com_utf8.xml";
+      const geplant = uhrAnzeige(beleg.geplant), begonnen = uhrAnzeige(beleg.begonnen), beendet = uhrAnzeige(beleg.beendet);
+      if (!tag || beleg.originalUrl !== ticker || beleg.kalenderUrl !== kalender || beleg.gremium !== "Hauptausschuss"
+          || typeof beleg.sitzungsnummer !== "string" || !/^[1-9]\d{0,3}$/.test(beleg.sitzungsnummer)
+          || !geplant || (!begonnen && !beendet) || (beendet && beendet < (begonnen || geplant))) return "";
+      const zeiten = ["Angesetzt " + geplant, begonnen && "Begonnen " + begonnen, beendet && "Beendet " + beendet].filter(Boolean);
+      const titel = `Hauptausschuss · Sitzung ${beleg.sitzungsnummer} · ${tag}`;
+      return `<li data-parlamentsbeleg data-hauptausschuss-verlauf>${escapeHtml(titel + " · " + zeiten.join(" · "))} · ${referenz(ticker, "Zeiten laut amtlichem Liveticker")} · ${referenz(kalender, "Amtlicher Ausschusskalender")}</li>`;
+    }
     const url = original(beleg?.originalUrl);
     if (!url || !Object.hasOwn(arte, beleg.art)) return "";
     const publikation = tagAnzeige(beleg.publikationstag), dokument = tagAnzeige(beleg.dokumentdatum);
@@ -12289,7 +12301,7 @@ function renderLandesParlamentsKontext(kontext) {
     return `<li data-parlamentsbeleg${wp8 ? " data-wp8-serienbeleg" : ""}>${referenz(url, label)}${angaben.length ? " · " + escapeHtml(angaben.join(" · ")) : ""}${zeilen}</li>`;
   }).join("");
   if (!belege) return "";
-  return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche Landesbelege · " + land, `<p>Ausgewählte amtliche Fakten und Originale. Sitzungstermine geben den veröffentlichten Planungsstand wieder.</p><ul>${belege}</ul>`)}</section>`;
+  return `<section class="ui-source-details" data-parlamentskontext>${renderCustomerDisclosure("Amtliche Landesbelege · " + land, `<p>Ausgewählte amtliche Fakten und Originale. Angekündigte Sitzungstermine geben den veröffentlichten Planungsstand wieder.</p><ul>${belege}</ul>`)}</section>`;
 }
 
 function renderParlamentsOriginale(belege, gemeinsamerHinweis = false) {
