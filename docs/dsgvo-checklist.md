@@ -1,6 +1,6 @@
 # DSGVO-Checkliste fuer Helmut
 
-Stand: technische Haertung im Pilotbetrieb. Letzte Aktualisierung 2026-06-29 (EU-Datenresidenz).
+Stand: technische Haertung im Pilotbetrieb. Letzte Aktualisierung 2026-06-29 (EU-Datenresidenz); Hostingangaben berichtigt 2026-12-14.
 
 ## Vor Produktivbetrieb klaeren (rechtlich/organisatorisch)
 
@@ -8,14 +8,14 @@ Stand: technische Haertung im Pilotbetrieb. Letzte Aktualisierung 2026-06-29 (EU
 - Rechtsgrundlage fuer das politische Mandatsprofil und Nutzungssignale dokumentieren.
 - Ausnahme nach Art. 9 DSGVO fuer politische Daten pruefen und dokumentieren (besondere Kategorie -- hoechste Stufe).
 - Datenschutz-Folgenabschaetzung (DSFA) durchfuehren -- bei politischer Profilbildung + Monitoring sehr wahrscheinlich Pflicht, nicht optional.
-- AV-Vertraege (AVV) mit allen Subprozessoren abschliessen/dokumentieren: Microsoft Azure (KI), Vercel (Hosting), Supabase (DB), Google FCM/Mozilla (Web-Push).
+- AV-Vertraege (AVV) mit allen Subprozessoren abschliessen/dokumentieren: Microsoft Azure (KI), Hetzner (Hosting seit 14.12.2026; frueher Vercel), Supabase (DB), Google FCM/Mozilla (Web-Push).
 - Organisatorische Loeschfristen fuer Profile, Briefings, Notizen, Push-Daten und Logs festlegen.
 - EMPFEHLUNG: Datenschutzbeauftragten oder Fachanwalt einbinden, bevor echte Mandatsdaten verarbeitet werden (insb. DSFA + Art. 9 bei Behoerdenkunden).
 
 ## EU-Datenresidenz (Stand 2026-06-29)
 
 - KI-Verarbeitung: Azure OpenAI EU, Sweden Central, Deployment gpt-5-mini. ERLEDIGT.
-- Server-/Funktionsverarbeitung: Vercel-Region auf Frankfurt (fra1) gepinnt in vercel.json. PRUEFEN ob auf aktuellem Plan wirksam (ggf. Vercel Pro noetig) -- in Function-Logs verifizieren.
+- Server-/Funktionsverarbeitung: seit 14.12.2026 Hetzner. Serverstandort, AVV mit ausgefuellter Anlage 1 und TOMs sind privat zu belegen und hier nicht belegt ([Umschaltplan](betrieb/vercel-abloesung-umstellung-20261214.md)). Historisch (bis 14.12.): Vercel-Region fra1 in vercel.json.
 - Datenbank: Supabase-Projekt liegt in AWS eu-west-1 (Irland, EU). ERLEDIGT. Hinweis: laeuft auf Free-Plan (NANO) -- fuer Produktivbetrieb spaeter Supabase Pro fuer Backups/keine Pausierung (Zuverlaessigkeit, kein DSGVO-Thema).
 - Drittlandtransfer-Grundlagen (SCCs, TIA) nur noch fuer unvermeidbare Subprozessoren wie Web-Push (Google FCM) dokumentieren.
 

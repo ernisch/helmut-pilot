@@ -1,5 +1,7 @@
 # MASTER-STATUS — Helmut Quellenarchitektur-Migration
 
+**Einordnung seit 14.12.2026:** Die Statusstände vom Juli 2026 verweisen für Env-Schalter, Deployments, Crons und Rollback auf Vercel (`vercel.json`, Vercel-Env, Instant Rollback). Flags wirken heute über die geschützte Hetzner-Dienstumgebung und `helmut-flags.json`. Vercel ist abgelöst, außer Betrieb und kein regulärer Rückweg. Anweisungen zu Vercel (Env setzen, Redeploy, Instant Rollback, Dashboard) sind überholt und nicht auszuführen; der Text bleibt als Nachweis erhalten. Maßgeblich sind [CURRENT_STATE](../CURRENT_STATE.md), [ARCHITECTURE](../ARCHITECTURE.md) und der [Hetzner-Rückweg](../betrieb/deploy-rollback.md).
+
 > # 🧭 RE-ANKER (Recovery Sprint R2, 2026-07-22)
 >
 > - **Aktueller `main`-HEAD: `d6d9063`** (Merge #113). Ältere HEAD-Angaben in diesem

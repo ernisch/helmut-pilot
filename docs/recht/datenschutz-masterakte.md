@@ -1,6 +1,8 @@
 # Datenschutz Masterakte — Helmut
 
 > Zur Abnahme der bezahlten Aufnahme gilt die [Datenschutz- und Anbieterakte vom 12.12.2026](verkaufsabnahme-datenschutz-20261212.md). Diese Masterakte bleibt historischer Herkunftsbeleg.
+>
+> **Einordnung seit 14.12.2026:** Alle Aussagen zu Vercel (Hosting, Funktionen, Logs, DPA, Region `fra1`, `vercel.json`) beschreiben den Stand bis 14.12.2026. Das Hosting liegt seit dem [Hostingwechsel #1685](https://github.com/ernisch/helmut-pilot/pull/1685) bei Hetzner. Hetzner-AVV, Standort, TOMs, Logumfang und Datenschutztexte sind in dieser Akte **nicht** nachgezogen; ihre Freigabe läuft über den [Umschaltplan](../betrieb/vercel-abloesung-umstellung-20261214.md) und OP‑02.
 
 **Stand:** 06.10.2026
 **Status:** Arbeitsgrundlage, keine anwaltliche Freigabe

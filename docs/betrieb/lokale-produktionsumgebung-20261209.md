@@ -282,6 +282,8 @@ zusätzlich die vorhandene 16-MiB-Worker-Heapprobe und die Pool-Engpassprobe (ei
 
 ## Produktionslimits (nur lesend ermittelt) und lokale Nachbildung
 
+**Einordnung seit 14.12.2026:** Die Vercel-Zeilen unten sind die am 09.12.2026 gemessene frühere Laufzeit. App, API und private Ausgabedienste laufen seit 14.12. auf Hetzner (Host: [Ressourcenplan](hetzner-ressourcenplan-20261214.md)). Diese Grenzen sind hier **nicht neu gemessen** und die lokale Nachbildung ist nicht gegen sie abgeglichen.
+
 | Dienst | Limit / Bedingung | Quelle | Lokal |
 | --- | --- | --- | --- |
 | Supabase | PostgreSQL 17.6.1.127, Region eu-west-1, `ACTIVE_HEALTHY` | Supabase-Connector `list_projects`, 09.12.2026 | PostgreSQL **17.6** (aus dem Quelltext gebaut), pgvector 0.8.1 |

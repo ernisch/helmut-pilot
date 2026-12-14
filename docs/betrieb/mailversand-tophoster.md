@@ -1,5 +1,7 @@
 # Systemmails über das vorhandene Tophoster-Postfach
 
+**Einordnung seit 14.12.2026:** Die Bereitstellungsbelege vom 12.11. beschreiben Vercel Production (Passwort in Vercel, `waitUntil` aus `@vercel/functions`, App-Adresse `helmut-pilot.vercel.app`). Die aktuelle App-Adresse ist `https://app.mithelmut.de`; Mailversand-Änderungen sind freigabepflichtig. Vercel ist abgelöst, außer Betrieb und kein regulärer Rückweg. Anweisungen zu Vercel (Env setzen, Redeploy, Instant Rollback, Dashboard) sind überholt und nicht auszuführen; der Text bleibt als Nachweis erhalten. Maßgeblich sind [CURRENT_STATE](../CURRENT_STATE.md), [ARCHITECTURE](../ARCHITECTURE.md) und der [Hetzner-Rückweg](../betrieb/deploy-rollback.md).
+
 Stand: 12.11.2026. **Veröffentlichung und eigener Zugangstest freigegeben.**
 Aktueller Bereitstellungs- und Mailteststand: [PR1155](https://github.com/ernisch/helmut-pilot/pull/1155).
 Die folgenden Einrichtungsbelege beschreiben den geprüften Code vor dem Rollout.

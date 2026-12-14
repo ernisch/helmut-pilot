@@ -25,7 +25,7 @@ In Supabase:
    - Project URL
    - service_role key
 
-In Vercel beim Helmut Projekt unter **Settings -> Environment Variables** eintragen:
+In die geschützte Hetzner-Dienstumgebung des jeweiligen Dienstes eintragen (root-eigene Env-Datei, zum Beispiel `/etc/helmut/app.env`; früher Vercel Environment Variables, seit 14.12.2026 abgelöst). Änderungen an Production sind freigabepflichtig:
 
 ```txt
 HELMUT_STORAGE_BACKEND=supabase
@@ -35,7 +35,7 @@ SUPABASE_SERVICE_ROLE_KEY=<dein service_role key>
 
 Wichtig:
 
-Der `SUPABASE_SERVICE_ROLE_KEY` gehoert nur in Vercel Environment Variables und lokal in `.env.local`.
+Der `SUPABASE_SERVICE_ROLE_KEY` gehoert nur in die geschuetzten Hetzner-Dienstumgebungen und lokal in `.env.local`.
 Er darf nicht im Browser, in GitHub oder im Chat landen.
 
 ## 3. Lokal testen

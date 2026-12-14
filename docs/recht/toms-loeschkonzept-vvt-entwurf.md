@@ -1,5 +1,7 @@
 # TOMs, Löschkonzept & VVT (ENTWURF — Anwalt/DSB-Prüfung erforderlich)
 
+**Einordnung seit 14.12.2026:** Die Aussagen zu Vercel (Env, Logs, Instant Rollback, Provider-Logs) beschreiben den Auditstand vom 15.07.2026. Das Hosting liegt seit 14.12.2026 bei Hetzner. Die Neubewertung von TOMs, Logumfang, Löschfrist und Verzeichnis für Hetzner ist **nicht** in diesem Entwurf nachgezogen (offen laut [Umschaltplan](../betrieb/vercel-abloesung-umstellung-20261214.md), Schritt 2). Vercel ist abgelöst, außer Betrieb und kein regulärer Rückweg. Anweisungen zu Vercel (Env setzen, Redeploy, Instant Rollback, Dashboard) sind überholt und nicht auszuführen; der Text bleibt als Nachweis erhalten. Maßgeblich sind [CURRENT_STATE](../CURRENT_STATE.md), [ARCHITECTURE](../ARCHITECTURE.md) und der [Hetzner-Rückweg](../betrieb/deploy-rollback.md).
+
 **Status: technischer ARBEITSENTWURF (Audit 2026-07-15), keine Rechtsberatung.
 Alle technischen Aussagen sind im Code verifiziert; alle rechtlichen
 Einordnungen sind zu prüfen.**

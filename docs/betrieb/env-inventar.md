@@ -77,7 +77,7 @@ weg, App läuft; fail-closed = Zugriff/Aktion wird verweigert) · Rotationsbedar
 
 | Variable | P/O | Zweck / Default | Merkmale |
 |---|---|---|---|
-| `HELMUT_CRAWL_EXECUTOR` | O | `hetzner` aktiviert selbst getaktete Quellenarbeit auf dem Worker und deaktiviert schwere Quellenstarts auf Vercel. Ohne den Wert bedienen die bestehenden Vercel Routen die Quellenarbeit. | [Hetzner Anleitung](hetzner-quellenworker.md) |
+| `HELMUT_CRAWL_EXECUTOR` | O | `hetzner` aktiviert selbst getaktete Quellenarbeit auf dem Worker (aktueller Betrieb). Ohne den Wert bedienten historisch die Vercel Routen die Quellenarbeit; dieser Weg ist außer Betrieb und kein Rückweg. Wert nur nach Freigabe ändern. | [Hetzner Anleitung](hetzner-quellenworker.md) |
 | `HELMUT_WORKER_SUPABASE_HOST` | P für Worker | Exakt erwarteter Supabase Hostname ohne Protokoll. Ein anderes Ziel stoppt den Worker vor dem Netzwerkzugriff. | [Hetzner Anleitung](hetzner-quellenworker.md) |
 
 
@@ -110,7 +110,7 @@ weg, App läuft; fail-closed = Zugriff/Aktion wird verweigert) · Rotationsbedar
 | `HELMUT_SMTP_PASSWORD` | O·S | Postfachpasswort für den vorbereiteten SMTP-Versand. Kein Default; leer, Steuerzeichen oder mehr als1024Zeichen sperren. Nie in Konfigurationsstatus, Logs oder Fehlerantworten. Nur in geschützten Einstellungen; der lokale Starter entfernt diesen Schlüssel aus Testkindprozessen. | mail-transport.js · SMTP · fail-closed · Rot: bei Verdacht/Postfachwechsel |
 | `HELMUT_ZUGANGSMAILS_FREIGEGEBEN` | O | Default aus; ausschließlich exakt `1` erlaubt bei gesetztem Kommunikations-Testfenster den serverseitigen Kanal `einladung` für als real eingeordnete Konten. Synthetische/unbestimmbare Ziele und alle anderen Kanäle bleiben gesperrt. Nur nach ausdrücklicher Betreiberfreigabe setzen. | kommunikationsriegel.js · Zugangsmails · fail-closed · — |
 | `HELMUT_CANONICAL_HOST` | O | Aktueller Zielwert `app.mithelmut.de` muss explizit konfiguriert sein; der historische Code-Default `helmut-pilot.vercel.app` ist kein Betriebsziel. | server.js · Prod · explizite Hetzner-Bindung prüfen · — |
-| `NODE_ENV` / `PORT` / `VERCEL` / `VERCEL_ENV` / `VERCEL_GIT_COMMIT_SHA` / `VERCEL_GIT_COMMIT_REF` | (Plattform) | Von Vercel/Node gesetzt. `VERCEL_GIT_COMMIT_SHA` speist die Asset-Versionierung (ASSET_VERSION). | Plattform · automatisch · — · — |
+| `NODE_ENV` / `PORT` / `VERCEL` / `VERCEL_ENV` / `VERCEL_GIT_COMMIT_SHA` / `VERCEL_GIT_COMMIT_REF` | (Plattform) | `NODE_ENV`/`PORT` setzen Dienst und Node. Die `VERCEL*`-Variablen setzte nur der frühere Anbieter; auf Hetzner sind sie nicht aktiv. `VERCEL_GIT_COMMIT_SHA` speiste früher die Asset-Versionierung (ASSET_VERSION, Code-Rückfall); aktuell kommen Kennung und Assetversion aus `release.env` (siehe `HELMUT_ASSET_VERSION`). | Plattform · automatisch · — · — |
 | `VERCEL_DEPLOYMENT_ID` | O (Plattform) | Optionale Deployment-ID im rein lesenden Provider-Konfigurationsnachweis: nur `dpl_` gefolgt von 1–100 alphanumerischen Zeichen wird ausgegeben, sonst `null`. Keine Authentscheidung; ohne ID ist damit keine Deployment-ID belegt. | provider-runtime-attestation.js · von Vercel, falls vorhanden · fehlend/ungültig = `null` · nicht manuell setzen |
 
 ## 3. Kosten / KI-Budget
@@ -300,6 +300,8 @@ Ergänzung sinnvoll (Roadmap), aber kein Blocker.
 
 ## 7a. Umschaltung auf den Ereignis-Antrieb: **fünf** Werte, nicht drei
 
+**Einordnung seit 14.12.2026:** Historischer Befund vom 24.08. Eine „Vercel-Production-Umgebung“, Vercel-Funktionsaufrufe und Vercel-Tarife in diesem Abschnitt beschreiben den früheren Betrieb. Die Umschaltung ist kein aktueller Auftrag.
+
 **Korrektur vom 2026-08-24.** Mehrere Dokumente nannten für die Umschaltung von `shadow` auf
 den echten Warteschlangenbetrieb **drei** Werte (`HELMUT_JOB_DISPATCH_MODE=queue`,
 `HELMUT_KLASSEN_GRENZEN=on`, `HELMUT_WORKER_WAKE_URL`). Das war seit dem Härtungssprint
@@ -352,7 +354,7 @@ Aussage.
 ## 8. Werkzeug-/Script-Variablen (nicht Laufzeit)
 
 Diese Variablen liest NICHT der Server, sondern Betriebs-Skripte bzw.
-GitHub-Actions-Workflows. Sie gehören nicht nach Vercel (Ausnahmen vermerkt),
+GitHub-Actions-Workflows. Sie gehören nicht in die geschützten Hetzner-Dienstumgebungen (Ausnahmen vermerkt),
 sondern in die Shell des Betreibers, `.env.local`, GitHub Secrets/Variables —
 **oder, für Claude-Code-Cloud-Sitzungen, die Claude-Code-Environment-Einstellungen**
 (Environment → Environment Variables).
@@ -378,10 +380,10 @@ gesetzt hat.
 |---|---|---|
 | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` (S) | `scripts/backup-export.js` | Pre-Seed-/Voll-Backup (read-only). Läuft identisch lokal (`.env.local`) und in einer Claude-Code-Cloud-Sitzung (Environment Variables der Cloud-Umgebung) — beide Kanäle landen gleichermaßen in `process.env`. |
 | `TARGET_SUPABASE_SERVICE_ROLE_KEY` (S) | `scripts/restore-drill.js` | Service-Role-Key des ZIEL-Testprojekts für die Restore-Übung (die Ziel-URL kommt als CLI-Argument `--target-url`, nicht als Env). Nur ad hoc in der Shell setzen, nie persistieren. Darf NIE der Production-Key sein. |
-| `VERCEL_TOKEN` (S) | vercel-CLI (`scripts/vercel-deploy.sh` setzt Login via `vercel whoami` voraus) | CLI-/CI-Zugang zum Vercel-Account. Wird von keinem Repo-Code direkt gelesen; Erzeugung/Widerruf unter vercel.com → Account → Tokens. Rotationspflichtig (secret-rotation.md). **Wichtig — der Token allein genügt nicht (gemessen 2026-07-26, erneut 2026-08-03):** in einer Claude-Code-Cloud-Sitzung sperrt die Egress-Richtlinie `api.vercel.com`, `vercel.com` und `mcp.vercel.com` (`CONNECT → HTTP 403`). Die Vercel CLI liest den Token zwar selbstständig aus `process.env`, scheitert damit aber schon bei einem **rein lesenden** `project ls` (`fetch failed`); der Vercel-MCP-Server ist authentifiziert (Teams, Projekte, Deployments, Runtime-Logs), hat aber **kein** Environment-Werkzeug und **keinen** Redeploy. **Eine Vercel-Env-Änderung ist deshalb nur möglich, wenn Token UND geöffneter Egress zu `api.vercel.com` zusammenkommen — sonst bleibt jede Flag-Aktivierung Betreiberaktion über die Vercel-Oberfläche.** Belege: [`berlin-aktivierung.md`](berlin-aktivierung.md) §20.3 (`HELMUT_LANDESMODULE`, sechs Kanäle), [`vorgangskontext.md`](vorgangskontext.md) §7.3 (`HELMUT_CRON_GLOBALABRUF`). Ein Umgehen der 403-Ablehnung ist untersagt und wurde nicht versucht. |
-| `HELMUT_CRON_SECRET` (S, GitHub-Secret) | `.github/workflows/briefing-watchdog.yml` | GitHub-Seite der `CRON_SECRET`-Doppelpflege — MUSS wertgleich mit `CRON_SECRET` in Vercel sein, sonst schlägt der Watchdog fehl. |
-| `HELMUT_PROD_URL` (GitHub-Variable, `vars.`) | `.github/workflows/briefing-watchdog.yml` | Basis-URL für den Watchdog-Aufruf. Default `https://helmut-pilot.vercel.app`. |
-| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `OPENAI_API_KEY` / `AZURE_OPENAI_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_DEPLOYMENT` (S, GitHub-Secrets/Vars) | `.github/workflows/staff-backfill-*.yml` | GitHub-Spiegel der Vercel-Werte für die manuellen Staff-Backfill-Workflows. Bei Rotation der Vercel-Werte MITROTIEREN. |
+| `VERCEL_TOKEN` (S) | vercel-CLI (historisch; das Skript `scripts/vercel-deploy.sh` ist entfernt, #1690) | **Historisch seit 14.12.2026, kein Deploymentweg mehr.** Früherer CLI-/CI-Zugang zum Vercel-Account; Widerruf gehört zur freigegebenen Stilllegung der Altprojekte ([Umschaltplan](vercel-abloesung-umstellung-20261214.md)). Wird von keinem Repo-Code direkt gelesen; Erzeugung/Widerruf unter vercel.com → Account → Tokens. Rotationspflichtig (secret-rotation.md). **Wichtig — der Token allein genügt nicht (gemessen 2026-07-26, erneut 2026-08-03):** in einer Claude-Code-Cloud-Sitzung sperrt die Egress-Richtlinie `api.vercel.com`, `vercel.com` und `mcp.vercel.com` (`CONNECT → HTTP 403`). Die Vercel CLI liest den Token zwar selbstständig aus `process.env`, scheitert damit aber schon bei einem **rein lesenden** `project ls` (`fetch failed`); der Vercel-MCP-Server ist authentifiziert (Teams, Projekte, Deployments, Runtime-Logs), hat aber **kein** Environment-Werkzeug und **keinen** Redeploy. **Eine Vercel-Env-Änderung ist deshalb nur möglich, wenn Token UND geöffneter Egress zu `api.vercel.com` zusammenkommen — sonst bleibt jede Flag-Aktivierung Betreiberaktion über die Vercel-Oberfläche.** Belege: [`berlin-aktivierung.md`](berlin-aktivierung.md) §20.3 (`HELMUT_LANDESMODULE`, sechs Kanäle), [`vorgangskontext.md`](vorgangskontext.md) §7.3 (`HELMUT_CRON_GLOBALABRUF`). Ein Umgehen der 403-Ablehnung ist untersagt und wurde nicht versucht. |
+| `HELMUT_CRON_SECRET` (S, GitHub-Secret) | `.github/workflows/briefing-watchdog.yml` | GitHub-Seite der `CRON_SECRET`-Doppelpflege — musste früher wertgleich mit `CRON_SECRET` in Vercel sein. Seit 14.12.2026 sind die Cron-Endpunkte öffentlich nicht erreichbar; der alte GitHub-Cron-Monitor bleibt laut [Umschaltplan](vercel-abloesung-umstellung-20261214.md) pausiert. |
+| `HELMUT_PROD_URL` (GitHub-Variable, `vars.`) | `.github/workflows/briefing-watchdog.yml` | Basis-URL für den Watchdog-Aufruf. Der Workflow-Default `https://helmut-pilot.vercel.app` ist historisch (außer Betrieb); der Monitor bleibt pausiert, Default nicht als Ziel verwenden. |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `OPENAI_API_KEY` / `AZURE_OPENAI_KEY` / `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_DEPLOYMENT` (S, GitHub-Secrets/Vars) | `.github/workflows/staff-backfill-*.yml` | GitHub-Spiegel der Werte des früheren Anbieters für die manuellen Staff-Backfill-Workflows (historisch). Bei Rotation der Betriebswerte vor einer Nutzung prüfen; ein Lauf ist freigabepflichtig. |
 | `HELMUT_BASE_URL` | `scripts/smoke-test.js` | Ziel-URL des Smoke-Tests (Default lokal). |
 | `HELMUT_SMOKE_AUTH` | `scripts/smoke-test.js` | `1` = Account-Modus-Smoke (Login/RBAC/Mandantentrennung) statt Pilot-Smoke. |
 | `HELMUT_SMOKE_ADMIN_EMAIL` / `HELMUT_SMOKE_ADMIN_PASSWORD` (S bei Passwort) | `scripts/smoke-test.js` | Admin-Zugang für den Account-Modus-Smoke (Fallback: `HELMUT_ADMIN_EMAIL`/`HELMUT_ADMIN_PASSWORD`). |
@@ -394,8 +396,8 @@ Bewusst NICHT inventarisiert (reine Test-/Probe-Knöpfe ohne Betriebsrelevanz):
 ## 9. Veraltete Variablen
 
 Diese Variablen existieren noch als Lesestellen bzw. historische Referenzen,
-haben aber keine Wirkung mehr. NICHT neu setzen; bei Gelegenheit aus Vercel
-entfernen.
+haben aber keine Wirkung mehr. NICHT neu setzen; mit der freigegebenen Stilllegung der
+Vercel-Altprojekte entfernen.
 
 | Variable | Status |
 |---|---|
