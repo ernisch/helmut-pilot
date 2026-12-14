@@ -132,53 +132,45 @@ async function pruefe() {
       select (now() at time zone 'Europe/Berlin')::date, fenster, 1, now() from helmut_morgenmonitor.perioden
       returning reservierung`);
   }
-  async function quittungUnbestimmt() {
-    await db.exec("delete from helmut_morgenmonitor.abrufe");
-    const befund = (await lese(await aktuellerBeleg())).morgen;
-    assert.equal(befund.ungebunden, 1);
-    assert.equal(befund.quellenBestaetigt, 0);
-  }
-  await quittungUnbestimmt();
-  await db.exec(`
-    update public.briefings set payload = payload ||
-      jsonb_build_object('quellenStand', jsonb_build_object('briefingHash', repeat('c', 64)))
-      where slot = 'mandatsbriefing';
-    update public.briefings set payload = jsonb_set(payload, '{ausgabeBeleg,briefingHash}', to_jsonb(repeat('d', 64)))
-      where slot = 'morgenlage';
-  `);
-  await quittungUnbestimmt();
-  await db.exec(`
-    update public.briefings set generated_at = generated_at - interval '1 second',
-      payload = jsonb_set(payload, '{ausgabeBeleg,briefingHash}', to_jsonb(repeat('c', 64)))
-      where slot = 'morgenlage';
-  `);
-  await quittungUnbestimmt();
-  console.log("PASS Fehlender und falscher Briefinghash sowie abweichende Quittungszeit sperren die Bindung");
-  await db.exec(`
-    delete from helmut_morgenmonitor.abrufe;
-    update public.briefings set generated_at = generated_at + interval '1 second' where slot = 'morgenlage';
-  `);
   const gebundenerToken = await aktuellerBeleg();
   const gebunden = (await lese(gebundenerToken)).morgen;
   assert.equal(gebunden.fehlt, 0);
-  assert.equal(gebunden.ungebunden, 0);
-  assert.equal(gebunden.quellenOffen, 1);
+  assert.equal(gebunden.nachweise.length, 1);
+  assert.equal(gebunden.nachweise[0].quittung.user_id, "synthetisch-a");
+  assert.equal(gebunden.nachweise[0].zeitGebunden, true);
   assert.equal(gebunden.vollstaendigerLauf, true);
   await db.exec(`
     delete from helmut_morgenmonitor.abrufe;
+    update public.briefings set generated_at = generated_at + interval '1 microsecond' where slot = 'morgenlage';
+  `);
+  const abweichend = (await lese(await aktuellerBeleg())).morgen;
+  assert.equal(abweichend.nachweise[0].zeitGebunden, false);
+  await db.exec(`
+    delete from helmut_morgenmonitor.abrufe;
     update public.briefings set user_id = 'synthetisch-b' where slot = 'morgenlage';
+    update public.briefings set payload = payload || '{"vorherigerStand":{"intern":"alte Kette"}}'
+      where slot = 'mandatsbriefing';
   `);
   const falscherToken = await aktuellerBeleg();
   const fremd = (await lese(falscherToken)).morgen;
-  assert.equal(fremd.ungebunden, 1);
-  assert.equal(fremd.quellenOffen, 0);
-  assert.equal(fremd.quellenBestaetigt, 0);
-  console.log("PASS Paketbindung und Quellenlücke mit Mandantentrennung");
+  assert.equal(fremd.nachweise[0].quittung, null);
+  assert.equal(Object.hasOwn(fremd.nachweise[0].paket.payload, "vorherigerStand"), false);
+  await db.exec(`
+    delete from helmut_morgenmonitor.abrufe;
+    update public.briefings set payload = jsonb_set(payload, '{briefing}', to_jsonb(repeat('x', 4194304)))
+      where slot = 'mandatsbriefing';
+  `);
+  const vollerToken = await aktuellerBeleg();
+  const voll = await lese(vollerToken);
+  assert.equal(voll.status, "ok");
+  assert.equal(voll.morgen.nachweise, null);
+  assert.ok(Buffer.byteLength(JSON.stringify(voll)) < 4096);
+  console.log("PASS private Nachweise, Mandantentrennung, keine Vorgängerkette und Byte-Grenze");
   const belege = await get("select count(*) from helmut_morgenmonitor.abrufe");
   await db.exec(rollback);
   await db.exec(migration);
   assert.equal(await get("select count(*) from helmut_morgenmonitor.abrufe"), belege);
-  assert.equal((await lese(falscherToken)).status, "keine-reservierung");
+  assert.equal((await lese(vollerToken)).status, "keine-reservierung");
   console.log("PASS kompakter Snapshot, einmaliger Token und Rollback mit erhaltenem Journal");
 }
 

@@ -80,7 +80,6 @@ set lock_timeout = '500ms'
 as $$
 declare
   abruf helmut_morgenmonitor.abrufe%rowtype;
-  frist timestamptz;
   ergebnis jsonb;
   fehler jsonb;
   queue jsonb;
@@ -98,7 +97,6 @@ begin
       and a.berlin_tag = (statement_timestamp() at time zone 'Europe/Berlin')::date
     returning a.* into abruf;
   if not found then return jsonb_build_object('status', 'keine-reservierung'); end if;
-  frist := (abruf.berlin_tag + time '07:30') at time zone 'Europe/Berlin';
 
   begin
     select s.data->'systemErrors' into fehler from public.helmut_store s
@@ -128,61 +126,53 @@ begin
         order by r.started_at desc, r.run_id desc limit 1
       ) x on true;
 
-    -- Existierende, vom Morgenlauf zurückgelesene Paketquittungen. Join immer
-    -- an den jeweiligen Mandanten und seine exakten Zeilenkennungen binden.
-    -- Keine Texte, IDs, Rohdaten oder Fehlermeldungen an den Monitor übertragen.
+    -- Nur der geschützte App-Server erhält den einzelnen Paketstand und
+    -- seine Quittung. Die kanonische Hashprüfung läuft dort mit dem Kundenleser.
     with mandate as (
-      select m.user_id from public.mandate_profiles m
+      select m.user_id, to_jsonb(m) as profil
+      from public.mandate_profiles m
       where m.geloescht_at is null and m.aktiv is distinct from false
       limit 101
     ), pakete as (
-      select p.id is null as fehlt, b.quittungszeit, p.generated_at as paketzeit,
-        coalesce(p.payload->>'mandat' = m.user_id
-          and p.payload->>'tag' = abruf.berlin_tag::text
-          and p.payload->>'inhaltHash' ~ '^[0-9a-f]{64}$'
-          and p.payload->>'profilHash' ~ '^[0-9a-f]{64}$'
-          and helmut_morgenmonitor.zeitpunkt(p.payload->>'erzeugtAm') = p.generated_at
-          and p.generated_at >= (abruf.berlin_tag::timestamp at time zone 'Europe/Berlin')
-          and p.generated_at <= b.quittungszeit and b.quittungszeit <= abruf.angenommen_am
-          and q.generated_at = b.quittungszeit
-          and q.payload->>'tenantId' = m.user_id
-          and q.payload->>'berlinTag' = abruf.berlin_tag::text
-          and q.payload->'vertragVersion' = '1'::jsonb and q.payload->>'status' = 'erfolg'
-          and b.beleg->'version' = '2'::jsonb and b.beleg->>'mandat' = m.user_id
-          and b.beleg->>'tag' = abruf.berlin_tag::text and b.beleg->>'paketId' = p.id
-          and b.beleg->>'paketHash' = p.payload->>'inhaltHash'
-          and b.beleg->>'profilHash' = p.payload->>'profilHash'
-          and b.beleg->>'briefingHash' ~ '^[0-9a-f]{64}$'
-          and b.beleg->>'briefingHash' = p.payload#>>'{quellenStand,briefingHash}'
-          and helmut_morgenmonitor.zeitpunkt(b.beleg->>'paketErzeugtAm') = p.generated_at, false) as gebunden,
-        case when b.versorgung->'version' = '1'::jsonb then
-          case
-            when b.versorgung->>'zustand' = 'offen' then 'offen'
-            when b.versorgung->>'zustand' = 'kein-bekannter-rueckstand'
-              and b.versorgung#>>'{pflichtAbrufabdeckung,geplant}' ~ '^[1-9][0-9]{0,8}$'
-              and b.versorgung#>'{pflichtAbrufabdeckung,geplant}' = b.versorgung#>'{pflichtAbrufabdeckung,bestaetigt}'
-            then 'bestaetigt'
-          end
-        end as quellen
+      select p.id is null as fehlt,
+        case when p.id is not null then jsonb_build_object(
+          'mandat', m.user_id,
+          'zeitGebunden', coalesce(p.generated_at = helmut_morgenmonitor.zeitpunkt(p.payload->>'erzeugtAm')
+            and p.generated_at = helmut_morgenmonitor.zeitpunkt(q.payload#>>'{ausgabeBeleg,paketErzeugtAm}')
+            and q.generated_at = helmut_morgenmonitor.zeitpunkt(q.payload->>'erzeugtAm')
+            and p.generated_at <= q.generated_at and q.generated_at <= abruf.angenommen_am, false),
+          'profil', (select jsonb_object_agg(key, value) from jsonb_each(m.profil)
+            where key in ('politische_ebene', 'bundesland', 'partei', 'fraktion', 'wahlkreis', 'regierungsrolle',
+              'ausschuesse', 'stellvertretende_ausschuesse', 'fachpolitische_schwerpunkte', 'themen_prioritaeten'))
+            || jsonb_build_object('profil_extras', (select jsonb_object_agg(key, value)
+              from jsonb_each(case when jsonb_typeof(m.profil->'profil_extras') = 'object'
+                then m.profil->'profil_extras' else '{}'::jsonb end)
+              where key in ('politische_ebene', 'bundesland', 'partei', 'fraktion', 'wahlkreis', 'regierungsrolle',
+                'ausschuesse', 'stellvertretende_ausschuesse', 'fachpolitische_schwerpunkte'))),
+          'paket', jsonb_build_object('id', p.id, 'user_id', p.user_id, 'slot', p.slot,
+            'generated_at', p.generated_at, 'payload', (select jsonb_object_agg(key, value)
+              from jsonb_each(case when jsonb_typeof(p.payload) = 'object' then p.payload else '{}'::jsonb end)
+              where key in ('version', 'mandat', 'tag', 'erzeugtAm', 'profilHash',
+                'profilHashVersion', 'profilwechsel', 'inhaltHash', 'briefing', 'lage', 'lageAnsicht', 'quellenStand'))),
+          'quittung', case when q.id is not null then jsonb_build_object('id', q.id, 'user_id', q.user_id,
+            'slot', q.slot, 'generated_at', q.generated_at, 'payload', (select jsonb_object_agg(key, value)
+              from jsonb_each(case when jsonb_typeof(q.payload) = 'object' then q.payload else '{}'::jsonb end)
+              where key in ('tenantId', 'berlinTag', 'vertragVersion', 'status',
+                'erzeugtAm', 'ausgabeBeleg'))) end
+        ) end as nachweis
       from mandate m
       left join public.briefings p on p.user_id = m.user_id and p.slot = 'mandatsbriefing'
         and p.id = 'bf-' || m.user_id || '-mandatsbriefing-' || abruf.berlin_tag::text
       left join public.briefings q on q.user_id = m.user_id and q.slot = 'morgenlage'
         and q.id = 'bf-' || m.user_id || '-morgenlage-' || abruf.berlin_tag::text
-      cross join lateral (select q.payload->'ausgabeBeleg' as beleg,
-        helmut_morgenmonitor.zeitpunkt(q.payload->>'erzeugtAm') as quittungszeit,
-        p.payload#>'{briefing,currentHelmutState,versorgung}' as versorgung) b
     ), zaehler as (
       select count(*) as mandate, count(*) filter (where fehlt) as fehlt,
-        count(*) filter (where not fehlt and not gebunden) as ungebunden,
-        count(*) filter (where gebunden and greatest(quittungszeit, paketzeit) > frist) as verspaetet,
-        count(*) filter (where gebunden and quellen = 'offen') as quellen_offen,
-        count(*) filter (where gebunden and quellen = 'bestaetigt') as quellen_bestaetigt
+        sum(coalesce(octet_length(nachweis::text), 0)) as bytes
       from pakete
     )
     select jsonb_build_object('mandate', z.mandate, 'fehlt', z.fehlt,
-      'ungebunden', z.ungebunden, 'verspaetet', z.verspaetet,
-      'quellenOffen', z.quellen_offen, 'quellenBestaetigt', z.quellen_bestaetigt,
+      'nachweise', case when z.mandate <= 100 and z.bytes <= 4180000
+        then (select coalesce(jsonb_agg(nachweis), '[]'::jsonb) from pakete where not fehlt) end,
       'vollstaendigerLauf', exists (
         select from public.process_runs r where r.process = 'briefing-morning'
           and r.status = 'success' and r.target_count = z.mandate
@@ -200,9 +190,10 @@ begin
           and helmut_morgenmonitor.zeitpunkt(f->>'createdAt') >= ((abruf.berlin_tag - 1 + time '07:30') at time zone 'Europe/Berlin')
       ) end);
 
-    -- Vor PostgREST serialisieren. Jede der beiden Datenbankantworten bleibt
-    -- zusätzlich weit unter dem gemeinsamen Budget von 4 MiB pro Lauf.
-    if octet_length(ergebnis::text) > 4000 then return jsonb_build_object('status', 'antwortlimit'); end if;
+    -- 4 KiB bleiben für die Reservierungsantwort und die HTTP-Serialisierung frei.
+    if octet_length(ergebnis::text) > 4190208 then
+      ergebnis := jsonb_set(ergebnis, '{morgen,nachweise}', 'null'::jsonb);
+    end if;
     return ergebnis;
   exception when others or query_canceled then
     return jsonb_build_object('status', 'nicht-lesbar');
