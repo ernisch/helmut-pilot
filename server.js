@@ -1818,13 +1818,14 @@ async function handleRequest(request, response) {
   if (url.pathname === "/api/ops/jobqueue") {
     if (!authorizeCron(request, url, response)) return;
     return handleAsync(response, async () => {
-      const seit = Math.max(1, Math.min(10080, Number(url.searchParams.get("seitMinuten")) || 1440));
+      const standardzeitraum = 1440;
+      const seit = Math.max(1, Math.min(10080, Number(url.searchParams.get("seitMinuten")) || standardzeitraum));
       const status = await scalablePipeline.betriebsstatus({ seitMinuten: seit });
       // O2: die Readiness des Workerbetriebs gehoert hierher. `zustand` beantwortet
       // "wie steht die Warteschlange?", `bereit` beantwortet "darf und kann ueberhaupt
       // jemand sie abarbeiten?" — das sind zwei verschiedene Fragen, und ohne die zweite
       // sieht ein stillstehender Betrieb wie ein leerer aus.
-      const bereitschaft = await workerBetrieb.readiness().catch((error) => ({
+      const bereitschaft = await workerBetrieb.readiness({ queueStatus: seit === standardzeitraum ? status : undefined }).catch((error) => ({
         bereit: false, gruende: [`readiness-fehler:${String((error && error.message) || "fehler").slice(0, 80)}`]
       }));
       // Trockenlauf: was WUERDE wiedervorgelegt? Aendert nichts (Befund O5).
