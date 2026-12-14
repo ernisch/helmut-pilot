@@ -97,3 +97,72 @@ spätere09:01-Ausfall erklärt diese frühere Lücke nicht. Der28Nov-Morgen blei
 FAILED. Auch nach einer Wiederaufnahme sind ein echter regulärer Folgelauf,
 die Quellenabdeckung und die vollständige fristgerechte Kundenausgabe
 nachzuweisen. Keine Pilotfreigabe aus grünen Tests ableiten.
+
+
+## Lokale Erweiterung vom 13.12.2026
+
+Ein belegter Transportfehler beim lesenden Zugriff auf das Archivmanifest erhält
+höchstens einen regulären Folgeversuch am selben Abrechnungstag. Die Quittung
+muss den Fehler ausdrücklich ausweisen, die Auftragsbilanz muss vollständig sein
+und der Lauf darf keine verlorene Lease, unbestätigte Vertagung oder einen
+Spiegelfehler oder einen unbekannten Ausgang bei Wiedervorlage oder Outbox enthalten. Ein zweiter solcher Fehler hintereinander hält an.
+Authentifizierungsfehler, ungültige Manifeste und unbestätigte Schreibausgänge
+bleiben gesperrt. Unter mehreren gleichzeitigen Lesefehlern hat ein harter
+Fehler Vorrang. Die bestehenden Regeln für bestätigte Abbrüche der
+Warteschlange wirken weiter.
+
+Für die erste belegte Softwarefehlerklasse `planung-archivursprung-abweichend`
+unterstützt der vorhandene geschützte Worker-Befehl eine Betreiberbindung
+`version: 2`. `--vorschau` akzeptiert den Tagesauftrag und das genaue Ziel
+`{ runId, fehlerCommit, fixCommit, manifestHash, cursor }`. Die aktuelle
+Workerstand muss dem geprüften Fix entsprechen. Die exakte letzte Fehlquittung
+muss ihre tatsächlich blockierte Planposition per Hash belegen. Die Prüfung
+bestätigt, dass der vorhandene Planer den historischen Archivursprung an dieser
+Position wieder akzeptiert. Ältere Quittungen ohne gebundenen Planfehlerbeleg
+bleiben für diesen Wiederanlauf gesperrt.
+
+`--freigeben` benötigt die unveränderte Vorschau im selben Abrechnungstag
+innerhalb von fünf Minuten und einen konkreten Betreiberauftrag. Der Vergleich
+läuft unter der vorhandenen globalen Worker-Lease. Er bindet das Kostenbuch,
+die beteiligten Programmdateien sowie das exakte Manifest und verwirft
+vorhandene Laufkennungen, noch laufende Aufträge und unvollständige Slotbuchungen.
+Die tatsächliche Arbeit nutzt ein freies reguläres Viertelstundenfenster und
+die vorhandenen atomaren Tageszähler. Die ursprüngliche Fälligkeit, das
+unveränderte Manifest und die vorhandene CAS- und Idempotenzlogik bleiben
+maßgeblich. Ergebnisse und Budgets werden bei einem Fehler weder umgebucht
+noch wieder freigegeben. Ohne bestätigte Startquittung startet keine Planung,
+Queue-Verarbeitung oder Kundenausgabe. Ein eindeutiger neuer Laufbeleg bleibt
+neben der ursprünglichen Fehlquittung bestehen.
+
+Diese Erweiterung ist für den lokalen Prüfstand vorgesehen. Ein späterer
+Rollout der Logik und eine konkrete Nutzung im Produktionsbetrieb bleiben
+getrennte Freigabeschritte. Der Tagesstopp des laufenden Produktionsvorfalls
+vom 13.12.2026 bleibt wirksam.
+
+## Integrationsvorbereitung vom 14.12.2026
+
+Der reguläre Hetzner-Wiederanlauf um 01:00 Uhr und der Folgetakt um 01:15 Uhr
+Berliner Zeit sind auf dem unveränderten Worker-Code der Korrektur aus #1677
+quittiert. Der ursprüngliche Plan wurde fertig eingereiht. Manifest,
+Fehlquittung und Buchungen sind erhalten. Spätere einzelne Artikel-Teilquittungen
+sind unabhängig vom behobenen Planungsstopp sichtbar.
+[Betriebsnachweis in #1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7697946121)
+
+Die Wiederanlauflogik ist auf `e4370097` abgeglichen. Ihr zur unabhängigen
+Abnahme gehörender Fachdiff bleibt bytegleich. Die gezielte lokale
+Verbundprüfung belegt 64/64 Worker-/Queue-Quittungsprüfungen und
+28/28 Automatikprüfungen einschließlich des einmaligen automatischen
+Folgetakts, der gebundenen Betreiberfreigabe und der weiter wirksamen Sperren.
+
+Vorgesehener Rollout ist ein eigener, exakt kopfgebundener PR mit beiden
+Pflichtchecks. Voraussetzung für den Merge samt regulärem Workerwechsel
+ist die konkrete Freigabe für diese Logik. Weitere GOs betreffen ausschließlich
+einen später tatsächlich nötigen Einsatz des manuellen Operators.
+Nach einem freigegebenen Merge zuerst Vercel und den regulären Hetzner-Takt
+auf derselben Revision beobachten. Für die Funktionskontrolle keinen
+Produktionsfehler injizieren und keinen zusätzlichen Worker starten.
+Ein bereits gespeicherter UNKNOWN- oder Altfehler ohne Planbindung kann
+darüber nicht geöffnet werden. Bei einem Rolloutfehler bleibt der jeweilige
+Fehlerbeleg erhalten. Der vorbereitete Code-Rückweg ist der eng begrenzte
+Revert des Wiederanlauf-PRs mit regulärem Workerwechsel. Kein Rücksetzen
+von Job-, Quittungs-, Manifest- oder Kostenständen.

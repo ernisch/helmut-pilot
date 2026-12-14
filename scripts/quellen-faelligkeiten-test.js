@@ -838,11 +838,49 @@ async function main() {
       { rssUrls: [archivFeed, person.rssUrls[0]] }
     ]) {
       const fremd = { ...heute, payload: { ...heute.payload, quelle: { ...heute.payload.quelle, ...abweichung } } };
-      plaene.set(neuerTag, { ...plaene.get(neuerTag), cursor: 0, zustand: "offen", auftraege: [fremd] });
-      A.equal((await P.setzePlanungFort(folgetag)).grund, "planung-archivursprung-abweichend");
+      const gebunden = { ...plaene.get(neuerTag), cursor: 0, zustand: "offen", auftraege: [fremd], manifestHash: "0".repeat(64) };
+      plaene.set(neuerTag, gebunden);
+      const ergebnis = await P.setzePlanungFort(folgetag);
+      A.equal(ergebnis.grund, "planung-archivursprung-abweichend");
+      A.equal(ergebnis.planreparaturHash, require("../lib/helmut/quellen-planungsrest").archivfehlerBindung(gebunden));
       A.equal(plaene.get(neuerTag).cursor, 0);
       A.equal(queue.size, 1);
     }
+    plaene.set(neuerTag, { ...plaene.get(neuerTag), cursor: 0, zustand: "offen", auftraege: [heute] });
+    for (const [fehler, grund] of [
+      [Error("Supabase storage failed (503): synthetic"), "planung-archivtransport-fortsetzbar"],
+      [Error("Supabase storage timed out after 1500ms: /rest/v1/helmut_store"), "planung-archivtransport-fortsetzbar"],
+      [Error("Supabase storage failed (403): synthetic"), "planung-archivursprung-nicht-bestaetigt"],
+      [Error("planungsrest-stand-ungueltig"), "planung-archivursprung-nicht-bestaetigt"]
+    ]) {
+      const leseAlt = { ...journal, lesen: async tag => {
+        if (tag === alterTag) throw fehler;
+        return journal.lesen(tag);
+      } };
+      const gestoppt = await P.setzePlanungFort({ ...folgetag, deps: { ...deps, planungsrest: leseAlt } });
+      A.equal(gestoppt.grund, grund);
+      A.equal(plaene.get(neuerTag).cursor, 0);
+      A.equal(queue.size, 1);
+    }
+    const normalerTag = plaene.get(neuerTag);
+    plaene.set(neuerTag, { ...normalerTag, auftraege: [heute,
+      { ...heute, idempotencyKey: "archiv-aelter", freshnessWindow: "2026-11-18T00Z" }] });
+    const gemischt = { ...journal, lesen: async tag => {
+      if (tag === "2026-11-18") throw Error("Supabase storage failed (503): synthetic");
+      if (tag === alterTag) {
+        await new Promise(resolve => setImmediate(resolve));
+        throw Error("Supabase storage failed (403): synthetic");
+      }
+      return journal.lesen(tag);
+    } };
+    A.equal((await P.setzePlanungFort({ ...folgetag, deps: { ...deps, planungsrest: gemischt } })).grund,
+      "planung-archivursprung-nicht-bestaetigt");
+    A.equal(plaene.get(neuerTag).cursor, 0);
+    plaene.set(neuerTag, normalerTag);
+    const wieder = await P.setzePlanungFort(folgetag);
+    A.equal(wieder.vorhanden, 1);
+    A.equal(plaene.get(neuerTag).cursor, 1);
+    A.deepEqual(queue.get(auftrag.idempotencyKey), erstmals);
     A.equal(erstmals.payload.quelle.name, "Mara Beispiel News-Suche");
     A.equal(heute.payload.quelle.name, "Öffentliche Personennennungen");
     const wechsel = "2026-11-26";
