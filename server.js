@@ -184,7 +184,7 @@ async function handleRequest(request, response) {
     if (process.env.HELMUT_HEALTH_WATCH_ACTIVE !== "1" || !profileDbExclusiveEnabled())
       return ende(503, "monitor-inaktiv");
     try {
-      const { status, body } = await monitor.lese();
+      const { status, body } = await monitor.lese({ profilLesestand: mergeProfileDefaults });
       return monitor.antwort(response, jsonHeaders, status, body);
     } catch {
       return ende(503, "monitor-nicht-lesbar");

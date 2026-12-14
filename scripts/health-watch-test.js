@@ -58,20 +58,26 @@ test("Ausfall, ausgeschöpftes Kontingent und Fremdtext erzeugen nur feste Meldu
     { ok: false, befunde: ["monitor-herkunft-ungueltig"] });
 });
 
+const profilLesestand = require("../server").__mergeProfileDefaults;
+const { fromMandateProfileRow } = require("../lib/helmut/storage");
 const BSpeicher = require("../lib/helmut/briefing-speicher");
 const { ausPaket } = require("../lib/helmut/briefing-ausgabebeleg");
 const { quellenStand } = require("../lib/helmut/tagespaket-auslieferung");
 
 function nachweis({ zeit = "2026-12-12T06:29:00.000Z", zustand = "kein-bekannter-rueckstand" } = {}) {
   const mandat = "synthetisch-a", tag = "2026-12-12";
+  const profil = { wahlkreis: "  synthetischer Wahlkreis  ", ausschuesse: ["   "], fachpolitische_schwerpunkte: ["  Fokus  "] };
+  const rohprofil = fromMandateProfileRow({ id: mandat }, profil);
+  const profilHash = BSpeicher.profilHash(profilLesestand(rohprofil));
+  assert.notEqual(profilHash, BSpeicher.profilHash(rohprofil));
   const paket = { id: `bf-${mandat}-mandatsbriefing-${tag}`, user_id: mandat, slot: "mandatsbriefing",
     generated_at: zeit, payload: { version: 1, mandat, tag, erzeugtAm: zeit,
-      profilHash: BSpeicher.profilHash({}), profilHashVersion: 2, lage: null,
+      profilHash, profilHashVersion: 2, lage: null,
       briefing: { currentHelmutState: { versorgung: { version: 1, zustand,
         pflichtAbrufabdeckung: { geplant: 1, bestaetigt: 1 } } } } } };
   paket.payload.quellenStand = quellenStand(paket.payload);
   paket.payload.inhaltHash = BSpeicher.inhaltHash(paket.payload);
-  return { mandat, profil: {}, zeitGebunden: true, paket, quittung: { id: `bf-${mandat}-morgenlage-${tag}`, user_id: mandat,
+  return { mandat, profil, zeitGebunden: true, paket, quittung: { id: `bf-${mandat}-morgenlage-${tag}`, user_id: mandat,
     slot: "morgenlage", generated_at: zeit, payload: { version: 1, vertragVersion: 1, tenantId: mandat,
       berlinTag: tag, status: "erfolg", erzeugtAm: zeit, ausgabeBeleg: ausPaket(paket, 2) } } };
 }
@@ -94,7 +100,7 @@ test("Datenbanktransport hat zwei feste Aufrufe, keine Umleitung und kein Wieder
     [B.laufAlt, B.pipelineHaengt, B.ausgabeFehlt, B.paketTeilweise, B.quellenUnbekannt]]
   ]) {
     const aufrufe = [];
-    const result = await monitor.lese({ env, fetch: async (url, opts) => {
+    const result = await monitor.lese({ env, profilLesestand, fetch: async (url, opts) => {
       aufrufe.push(new URL(url).pathname);
       assert.equal(opts.method, "POST");
       assert.equal(opts.redirect, "error");
@@ -108,12 +114,12 @@ test("Datenbanktransport hat zwei feste Aufrufe, keine Umleitung und kein Wieder
   }
   for (const status of ["tageslimit", "periodenlimit", "keine-periode", "belegt"]) {
     let aufrufe = 0;
-    const r = await monitor.lese({ env, fetch: async () => { aufrufe++; return json({ status }); } });
+    const r = await monitor.lese({ env, profilLesestand, fetch: async () => { aufrufe++; return json({ status }); } });
     assert.equal(aufrufe, 1);
     assert.equal(r.status, status.endsWith("limit") ? 429 : 503);
   }
   let aufrufe = 0;
-  await assert.rejects(monitor.lese({ env, fetch: async () => {
+  await assert.rejects(monitor.lese({ env, profilLesestand, fetch: async () => {
     aufrufe++;
     if (aufrufe === 1) return json(reservierung);
     const strom = new ReadableStream({ start(c) {
@@ -162,7 +168,7 @@ test("Kundenleser-Prüfung sperrt fehlende, abweichende und nur paarweise kopier
     const snapshot = { status: "ok", zeit: winter.toISOString(), morgen: {
       mandate: 1, fehlt: 0, vollstaendigerLauf: true, nachweise: [n]
     } };
-    const r = await monitor.lese({ env, fetch: async url => json(url.endsWith("_lesen") ? snapshot : reservierung) });
+    const r = await monitor.lese({ env, profilLesestand, fetch: async url => json(url.endsWith("_lesen") ? snapshot : reservierung) });
     assert.ok(r.body.befunde.includes(B.ausgabeUnbekannt), name);
     assert.ok(r.body.befunde.includes(B.quellenUnbekannt), name);
     assert.ok(!r.body.befunde.includes(B.quellenOffen), name);
@@ -170,7 +176,7 @@ test("Kundenleser-Prüfung sperrt fehlende, abweichende und nur paarweise kopier
   }
   const snapshot = { status: "ok", zeit: winter.toISOString(),
     morgen: { mandate: 1, fehlt: 0, vollstaendigerLauf: true, nachweise: null } };
-  const r = await monitor.lese({ env, fetch: async url => json(url.endsWith("_lesen") ? snapshot : reservierung) });
+  const r = await monitor.lese({ env, profilLesestand, fetch: async url => json(url.endsWith("_lesen") ? snapshot : reservierung) });
   assert.ok(r.body.befunde.includes(B.ausgabeUnbekannt));
   assert.ok(r.body.befunde.includes(B.quellenUnbekannt));
 });
@@ -189,7 +195,8 @@ test("HTTP-Pfad sperrt Altweg, Bearer- und Header-Umgehung und fordert das Aktiv
   Object.assign(process.env, variablen);
   let reads = 0, writes = 0;
   konto.recordSystemError = async () => { writes++; };
-  monitor.lese = async () => {
+  monitor.lese = async opts => {
+    assert.equal(opts.profilLesestand, profilLesestand);
     reads++;
     if (reads > 1) throw Error("vertrauliches Detail");
     return { status: 200, body: gruen };
