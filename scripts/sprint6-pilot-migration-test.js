@@ -37,7 +37,7 @@ const vStruct = mm.validateMigration({ catalog: cat });
 // identische Zuordnung aller Legacy- und relationalen Eingabe-IDs. Ein fehlender
 // und ein zusätzlicher Weg würden denselben Zähler ergeben.
 const inputSourceIds = v1Sources.map((s) => s.id);
-const relationalSourceIds = ["dip", "be-landtag-termine-plenum", "be-landtag-termine-ausschuesse",
+const relationalSourceIds = ["dip", "be-landtag-termine-plenum", "be-landtag-termine-ausschuesse", "be-hauptausschuss-verlauf",
   "bb-landtag-beschlossene-gesetze", "bb-havel-amtsblatt", "bundestag-abstimmungslisten"];
 const expectedLegacyIds = new Set([...inputSourceIds, ...relationalSourceIds]);
 const mappedLegacyIds = cat.retrievalPaths.map((p) => p.legacy_source_id);

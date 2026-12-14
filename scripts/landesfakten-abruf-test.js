@@ -52,6 +52,8 @@ const verzeichnis = html(A.BESCHLUSS_URL.split("?")[0], `<h1>Beschlossene Gesetz
     </ul></nav>`);
 
 async function pruefeSerienauftrag() {
+  const H = require("../lib/helmut/berlin-hauptausschuss-verlauf");
+  const D = require("../lib/helmut/dedup");
   const katalog = buildFullModel();
   const landesmodul = buildLandesmodulSeed();
   const pardokPfade = landesmodul.retrievalPaths.filter(p => A.pardokKennung(p.id));
@@ -86,7 +88,7 @@ async function pruefeSerienauftrag() {
   }));
   profiles.push(...bundProfile);
   const serienPfade = katalog.retrievalPaths.filter(p => A.serienKennung(p.id));
-  assert.equal(serienPfade.length, 10);
+  assert.equal(serienPfade.length, 11);
   assert(serienPfade.every(p => p.activation_mode === "manual"
     && p.status === (A.pardokKennung(p.id) || A.wp8Kennung(p.id) ? "needs_review" : "paused")));
   const plan = () => buildRelationalCrawlPlan({ ...katalog, profiles, env: serienEnv });
@@ -97,13 +99,13 @@ async function pruefeSerienauftrag() {
   const basis = katalog.packages.filter(p => ["berlin-basis", "brandenburg-basis", "regional-brandenburg"].includes(p.key));
   katalog.packages = katalog.packages.map(p => basis.includes(p) ? { ...p, status: "active" } : p);
   const landesQuellen = plan().aktiv.filter(p => A.serienKennung(p.id)).map(p => p.source);
-  assert.equal(landesQuellen.length, 7);
+  assert.equal(landesQuellen.length, 8);
   const now = () => Date.parse("2026-12-12T10:00:00.000Z");
   const bedarf = await kompiliereQuellenbedarf({ profile: profiles, jetztMs: now(), env: serienEnv,
     quellenFuerProfil: p => planQuellenFuerProfil(plan(), p).filter(q => A.serienKennung(q.id)) });
-  assert.equal(bedarf.auftraege.length, 7);
+  assert.equal(bedarf.auftraege.length, 8);
   assert(bedarf.auftraege.every(j => j.tenantId === null));
-  assert.equal(bedarf.auftraege.filter(j => j.payload.angefordertVon === 2).length, 5);
+  assert.equal(bedarf.auftraege.filter(j => j.payload.angefordertVon === 2).length, 6);
   assert.equal(bedarf.auftraege.find(j => j.payload.quelle.id === havel.SOURCE_ID).payload.angefordertVon, 1);
   assert.equal(bedarf.auftraege.find(j => j.payload.quelle.id === B.SOURCE_ID).payload.angefordertVon, 4);
   assert(!planQuellenFuerProfil(plan(), profiles[2]).some(q => q.id === havel.SOURCE_ID));
@@ -217,6 +219,29 @@ async function pruefeSerienauftrag() {
   ]);
   assert.deepEqual(await run({ ...plenumJob, attempts: 2 }), { ok: true });
   assert.deepEqual(aufgezeichnet, []);
+  const verlaufJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === H.SOURCE_ID), "8");
+  const html = `<main><h1>Liveticker Hauptausschuss</h1><h2>Liveticker zur 3. Sitzung</h2>
+    <p>Mittwoch, 09.12.2026 10:00 Uhr<br>Synthetischer Begleittext</p><p>Beginn der Sitzung: 10:05 Uhr</p>
+    <p>Sitzung beendet (seit 12:18)</p><h3>Tagesordnung</h3></main>`;
+  assert.equal((await run(verlaufJob, { listFullProfiles: async () => [profiles[2]] })).grund,
+    "landesfakten-katalog-oder-mandat-nicht-freigegeben");
+  assert.deepEqual(aufgezeichnet, []);
+  const verlaufResultat = await run(verlaufJob, {
+    bundestagTermineFetch: async url => {
+      aufgezeichnet.push(url);
+      assert([H.URL, new URL("/robots.txt", H.URL).href].includes(url));
+      return { status: 200, finalUrl: url, bytes: Buffer.from(url === H.URL ? html : robotsBerlin) };
+    },
+    persistRohdokumente: async rows => {
+      const [row] = rows.map(D.toRawDocumentRow);
+      assert.equal(H.leseStand(row).beendet, "12:18");
+      assert(!JSON.stringify(row).includes("Synthetischer Begleittext"));
+      aufgezeichnet.push("speicher");
+      return { ok: true, fundstellenBestaetigt: true, bestaetigteIds: [row.id] };
+    }
+  });
+  assert.equal(verlaufResultat.abrufErgebnis.art, "faktenstand");
+  assert.deepEqual(aufgezeichnet.splice(0), [new URL("/robots.txt", H.URL).href, "quote", H.URL, "speicher"]);
   const stop = await run(beschlussJob);
   assert.equal(stop.grund, "landesfakten-zugriff-nicht-bestaetigt");
   assert.deepEqual(aufgezeichnet.splice(0), ["https://www.landtag.brandenburg.de/robots.txt"]);
