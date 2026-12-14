@@ -1,5 +1,7 @@
 # E-Mail-Versand über Resend — Einrichtung und kontrollierte Aktivierung
 
+**Einordnung seit 14.12.2026:** Die Einrichtung und Aktivierung des Resend-Versands wurde für Vercel beschrieben (Environment Variables, Redeploy). Es ist weiterhin kein Resend-Versand aktiviert; eine künftige Aktivierung wäre freigabepflichtig und müsste die Variablen in der geschützten Hetzner-Dienstumgebung setzen. Vercel ist abgelöst, außer Betrieb und kein regulärer Rückweg. Anweisungen zu Vercel (Env setzen, Redeploy, Instant Rollback, Dashboard) sind überholt und nicht auszuführen; der Text bleibt als Nachweis erhalten. Maßgeblich sind [CURRENT_STATE](../CURRENT_STATE.md), [ARCHITECTURE](../ARCHITECTURE.md) und der [Hetzner-Rückweg](../betrieb/deploy-rollback.md).
+
 **Nachtrag12.11.2026:** Für den aktuellen Betreiber ist zusätzlich der
 [Versand über das vorhandene Tophoster-Postfach](mailversand-tophoster.md) vorbereitet.
 Die folgende Anleitung bleibt die Referenz ausschließlich für die Resend-Alternative;

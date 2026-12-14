@@ -334,10 +334,10 @@ Infrastrukturprojekte ohne konkrete Notwendigkeit.
   ersten zahlenden Kunden erforderliche Produktsicherheit
   sind getrennt nachzuweisen. Ein simulierter
   Mock100 PASS ist kein Production Funktionsnachweis.
-- Vorhandenes Vercel Production Deployment war
-  bei letzter lesender Pruefung READY, aber das
-  beweist keinen aktuellen Stand der neuen
-  Produktintegration. Es wurde nichts neu deployed.
+- Historisch (05.11., Vercel, seit 14.12. ausser
+  Betrieb): Das damalige Production Deployment war
+  READY, belegte aber keinen Stand der neuen
+  Produktintegration. Nichts neu deployed.
 
 ## Private Produktintegration (05.11.2026, lokal geprueft)
 PR #1052 auf `76b75e37` gemergt; Mock100 bleibt abgeschlossen. [Abnahme](betrieb/release-prep-20261105.md) · [vorige Integration](betrieb/backend-ui-integration-20261105.md) · [UI](ui-backend.md). Keine Productionfreigabe.

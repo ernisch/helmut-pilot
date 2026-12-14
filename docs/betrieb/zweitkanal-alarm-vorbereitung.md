@@ -2,8 +2,10 @@
 
 > **Hinweis 2026-07-17:** Freigabe-Nummern folgen jetzt dem eindeutigen Thread-2-Schema **FT2-x** (früher „Fx“); Mapping und verbindlicher Reststand: `docs/datenmotor-restliste.md`.
 
+**Einordnung seit 14.12.2026:** Vercel ist abgelöst. Ursprünglicher Ablageort, Cron-Plan und Redeploy in diesem Dokument beschreiben den früheren Betrieb. **Nicht belegt:** welcher Hetzner-Dienst und welcher Timer den täglichen Health-Report (`/api/cron/health-report`, früher Vercel-Cron `0 6 * * *` UTC) heute auslöst; öffentliche Cron-Routen sind gesperrt. Das ist vor FT2-5 lesend zu klären. Aktivierung bleibt freigabepflichtig und ist hier nicht ausgeführt. Maßgeblich: [CURRENT_STATE](../CURRENT_STATE.md), [Env-Inventar](env-inventar.md), [Hetzner-Rückweg](deploy-rollback.md).
+
 **Status: VORBEREITET, NICHT AKTIVIERT.** Aktivierung = Freigabepunkt **FT2-5** (Env-Wert
-in Vercel Production setzen). Dieses Dokument beschreibt exakt, was der Code bereits
+in der geschützten Betriebsumgebung setzen; ursprünglich Vercel Production). Dieses Dokument beschreibt exakt, was der Code bereits
 kann und welche Schritte die Aktivierung braucht — **ohne** etwas zu aktivieren.
 Grundlage: rein lesende Analyse des Production-Codes (HEAD des Feature-Branches, =
 aktuelles Production-Deployment).
@@ -55,21 +57,23 @@ Zapier/Make/E-Mail-Relais-Routing. Kein zusätzlicher Dienst / kein SMTP-Secret 
   **Kanalkonfiguration** (`kanaele.webhook.konfiguriert`) — **ohne** irgendetwas zu
   versenden und ohne Systemfehler zu schreiben. Damit lässt sich der Alarmweg gefahrlos
   (auch im Preview) prüfen.
-- **Empfänger-Endpunkt vorab testen (außerhalb von Vercel):** Der Betreiber kann seinen
+- **Empfänger-Endpunkt vorab testen (außerhalb der Produktionsumgebung):** Der Betreiber kann seinen
   Ziel-Webhook einmal mit einem **Beispiel-Payload** (siehe Schema oben) per `curl`
   anstoßen und prüfen, dass HTTP 2xx zurückkommt und die Nachricht korrekt ankommt —
-  bevor die URL überhaupt in Vercel gesetzt wird. So ist die URL geprüft, bevor sie
+  bevor die URL überhaupt in der Produktionsumgebung gesetzt wird. So ist die URL geprüft, bevor sie
   produktiv wird (das war die Bedingung des Gründers für FT2-5).
 
 ## 3 · Aktivierungsschritte (erst mit FT2-5-Freigabe des Gründers)
 
 1. **Webhook-URL bereitstellen** (Slack „Incoming Webhook", Discord-Webhook,
    Zapier/Make-Catch-Hook oder E-Mail-Relais) und wie in §2 vorab per `curl` prüfen.
-2. `HELMUT_MONITORING_WEBHOOK_URL` in **Vercel → helmut-pilot → Settings → Environment
-   Variables → Production** setzen. **(= FT2-5, freigabepflichtig, hier NICHT ausgeführt.)**
-   Die URL ist ein Secret (enthält oft ein Token) → nur in Vercel + Passwort-Manager,
+2. `HELMUT_MONITORING_WEBHOOK_URL` in der geschützten Hetzner-Dienstumgebung des Dienstes
+   setzen, der den Health-Report ausführt (Zuständigkeit klären, siehe Einordnung; früher
+   Vercel → Environment Variables → Production). **(= FT2-5, freigabepflichtig, hier NICHT ausgeführt.)**
+   Die URL ist ein Secret (enthält oft ein Token) → nur in der geschützten Umgebung + Passwort-Manager,
    nie ins Repo.
-3. **Redeploy** (Env-Werte greifen erst im neuen Deployment).
+3. **Dienst kontrolliert neu starten** (Env-Werte greifen erst nach Neustart; nicht im
+   Briefingfenster 06:30–07:35 Berlin, früher: Redeploy).
 4. Verifizieren: `GET /api/cron/health-report?dryRun=1` →
    `kanaele.webhook.konfiguriert = true`.
 5. **Echter Zustellbeleg:** den nächsten regulären 06:00-UTC-Health-Report abwarten
