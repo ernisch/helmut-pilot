@@ -57,12 +57,13 @@ class Host:
             current = self.units[args[2]]
             out = f"ActiveState={current['state']}\nMainPID={current['pid']}\nNRestarts={current['restarts']}\n"
         elif args[:2] == ("systemctl", "start"):
-            self.start(args[2], deploy.CANDIDATE.resolve())
+            if self.units[args[2]]["state"] != "active":  # wie systemd: aktive Einheit bleibt
+                self.start(args[2], deploy.CANDIDATE.resolve())
         elif args[:2] == ("systemctl", "stop"):
             self.units[args[2]] = {"state": "inactive", "pid": 0, "restarts": 0}
         elif args[:2] == ("systemctl", "restart"):
             for name in args[2:]:
-                self.start(name, deploy.APP.link.resolve())
+                self.start(name, (deploy.CANDIDATE if name == deploy.PROBE else deploy.APP.link).resolve())
         elif args[0] == "npm":
             (Path(kwargs["cwd"]) / "node_modules").mkdir()
         else:
@@ -103,7 +104,7 @@ class Host:
         return fetch
 
     def restarts(self):
-        return [call for call in self.calls if call[:2] == ("systemctl", "restart")]
+        return [call for call in self.calls if call[:2] == ("systemctl", "restart") and deploy.PROBE not in call]
 
 
 class ReleaseTest(unittest.TestCase):
@@ -271,6 +272,15 @@ class ReleaseTest(unittest.TestCase):
         self.host.calls.clear()
         self.release.run()
         self.assertEqual(self.host.calls, [], "Gleicher Inhalt wird nicht erneut versucht")
+
+    def test_leftover_probe_from_aborted_run_is_replaced(self):
+        # Ein abgebrochener Lauf ließ die Prüfeinheit mit altem Kandidaten laufen.
+        self.host.start(deploy.PROBE, deploy.APP.store / OLD)
+        self.release.run()
+        self.assertIn(("systemctl", "restart", deploy.PROBE), self.host.calls)
+        self.assertEqual(self.current(deploy.APP), TARGET)
+        self.assertIsNone(self.deployment.read("app-failed"))
+        self.assertEqual(self.host.units[deploy.PROBE]["state"], "inactive")
 
     def test_failed_start_restores_previous_release(self):
         self.host.broken.add(TARGET)

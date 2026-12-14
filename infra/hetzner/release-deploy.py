@@ -253,7 +253,9 @@ class Release:
     def probe(self, release, commit):
         point(CANDIDATE, release)
         try:
-            command("systemctl", "start", PROBE, timeout=60)
+            # restart, nicht start: Eine nach Abbruch noch laufende alte Prüfeinheit
+            # würde sonst stehen bleiben und den neuen Kandidaten verdecken.
+            command("systemctl", "restart", PROBE, timeout=60)
             fetch = local(env_port(PROBE_ENV))
             deadline = time.monotonic() + START_SECONDS
             while time.monotonic() < deadline:

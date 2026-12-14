@@ -24,7 +24,7 @@ nur „nicht freigeschaltet“ und ändert nichts.
 | Auslöser App | Änderung an Laufzeitdateien. `docs/`, `*.md`, Tests, CI, `infra/`, Migrationen, Worker-Image und `website/` lösen keinen App-Neustart aus. |
 | Auslöser Website | Änderung unter `website/`. |
 | Vorbereitung | Nicht 06:30–07:35 Berlin. Root-eigener Release `/opt/helmut/releases/<commit>` aus `git archive`, `npm ci --omit=dev --ignore-scripts`, `release.env`. Website: `/opt/helmut/website-releases/<commit>`. Vorbereitete Releases werden beim nächsten Lauf wiederverwendet. |
-| Vorabprüfung App | `helmut-app-probe.service` startet den Kandidaten mit der App-Env auf eigenem Loopback-Port. Die Shell unter `/` muss ausschließlich `?v=<commit>` nennen; `client.js` und `styles.css` müssen bytegleich zum Release sein. Danach wird die Prüfeinheit gestoppt. |
+| Vorabprüfung App | `helmut-app-probe.service` startet den Kandidaten neu (eine nach Abbruch verbliebene Prüfinstanz wird ersetzt) mit der App-Env auf eigenem Loopback-Port. Die Shell unter `/` muss ausschließlich `?v=<commit>` nennen; `client.js` und `styles.css` müssen bytegleich zum Release sein. Danach wird die Prüfeinheit gestoppt. |
 | Wechselfenster | Wie beim Worker: Minute 10–12 jeder Viertelstunde, nicht 06:30–07:35 Berlin. |
 | Schutz Ausgabe | App und Listener wechseln nur, wenn `/var/lib/helmut-briefing/ausgabe-offen` fehlt und weder Lage- noch Morgenlauf aktiv ist. Die Sperre bleibt unangetastet. |
 | Wechsel App | Journal `app-pending`, Verweis `/opt/helmut/app` atomar umstellen, `helmut-app` und `helmut-briefing-listener` neu starten. SIGTERM schließt den Port; laufende Anfragen haben bis zu 60 s. |
@@ -54,6 +54,24 @@ produktive Hetzner-Checkout `index.html` enthält, ist nicht lesend belegt.
 - Nur App/Website: `sudo rm /etc/helmut/release-deploy.enabled`. Worker-Updates laufen weiter.
 - Alles: `sudo systemctl stop helmut-worker-deploy.timer` und Ende eines laufenden Dienstes abwarten.
 - Manueller Rückweg App: Verweis auf den vorherigen Release setzen und beide Dienste neu starten.
+
+## Zurückstellung aufheben
+
+Nach einem fehlgeschlagenen Release vermerkt der Updater die Kennung in
+`/var/lib/helmut-worker-deploy/app-failed.json` beziehungsweise
+`website-failed.json` und versucht denselben Inhalt nicht erneut. Ein neuer
+Versuch erfolgt automatisch mit der nächsten Änderung der Komponente. Für
+einen Versuch mit unverändertem Inhalt, etwa nach einem geklärten
+vorübergehenden Hostfehler:
+
+1. Ursache im Journal von `helmut-worker-deploy.service` lesend klären.
+2. `sudo systemctl is-active helmut-worker-deploy.service` muss `inactive` melden.
+3. Nur die betroffene Datei entfernen, zum Beispiel
+   `sudo rm /var/lib/helmut-worker-deploy/app-failed.json`.
+
+`app-pending.json` und `website-pending.json` nie von Hand entfernen: Sie
+sind das Journal eines unterbrochenen Wechsels, und der nächste Lauf nimmt
+ihn kontrolliert zurück.
 
 ## Einrichtung (nur mit gesonderter Freigabe)
 
@@ -91,7 +109,7 @@ node scripts/lokal.js -- node scripts/hetzner-briefing-units-test.js
 node scripts/lokal.js -- node scripts/hetzner-app-direkt-test.js
 ```
 
-14.12.2026 auf dem Mac: 15/15 Release-Tests, Worker-Tests, Einheitenvertrag
+14.12.2026 auf dem Mac: 16/16 Release-Tests, Worker-Tests, Einheitenvertrag
 (8 Einheiten) und Direkt-App (52 HTTPS-Anfragen, 0 ausgehende Abrufe) bestanden.
 Die Release-Tests simulieren systemd, Ports und Release-Verzeichnisse und
 starten zusätzlich die echte Direkt-App aus einem Release-Baum. Gegenprobe mit
