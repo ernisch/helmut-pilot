@@ -30,13 +30,13 @@ async function fixture(){
       const saved=JSON.parse(opts.body);A.equal(saved.user_id,profile.id);writes.push("POST");rows.set(saved.id,saved);return [clone(saved)];}})};
   let casMode="saved";
   storage.ergaenzeUnvollstaendigesBriefing=(before,entry)=>native.ergaenzeUnvollstaendigesBriefing(before,entry,{bereit:true,request:async(path,opts)=>{
-    writes.push("PATCH");A.equal(opts.method,"PATCH");const q=new URL(path,"https://local.invalid");
-    A.equal(q.searchParams.get("id"),"eq."+entry.id);A.equal(q.searchParams.get("user_id"),"eq."+profile.id);
-    A.equal(q.searchParams.get("generated_at"),"eq."+before.generated_at);
-    A.equal(q.searchParams.get("payload->>inhaltHash"),"eq."+before.payload.inhaltHash);
-    A.deepEqual(rows.get(before.id),before);const body=JSON.parse(opts.body);A.deepEqual(body.payload.vorherigerStand,before);
+    writes.push("RPC");A.equal(opts.method,"POST");A.equal(path,"/rest/v1/rpc/helmut_briefing_nachfolger");
+    const body=JSON.parse(opts.body);
+    A.deepEqual(body,{id:entry.id,user_id:profile.id,expected_at:before.generated_at,
+      expected_hash:before.payload.inhaltHash,generated_at:entry.generated_at,payload:entry.payload});
+    A.deepEqual(rows.get(before.id),before);A.deepEqual(body.payload.vorherigerStand,before);
     if(casMode==="conflict")return [];if(casMode==="unknown")throw Error("transport-unklar");
-    const saved={...entry,...body};rows.set(saved.id,clone(saved));return [clone(saved)];
+    rows.set(entry.id,clone(entry));return [{id:entry.id,user_id:profile.id}];
   }});
   await B.materialisiere({profile,userId:profile.id,briefing,lageAnsicht:B.lageAusgabe(raw.payload),storage,now});
   const row=rows.get(`bf-${profile.id}-${B.SLOT}-${day}`);
@@ -81,7 +81,7 @@ async function main(){
   });
   await test("Korrekt gebundener Volltext ermoeglicht Radaraktualisierung ueber echten bedingten Adapter mit wortgleichem Text",async()=>{
     const f=await fixture(),before=clone(f.row),receipt=clone(f.rows.get(L.laufId(profile.id,day))),out=await f.run();
-    A.equal(out.beleg.verifiziert,true);A.equal(out.beleg.vollstaendig,false);A.deepEqual(f.writes,["PATCH"]);
+    A.equal(out.beleg.verifiziert,true);A.equal(out.beleg.vollstaendig,false);A.deepEqual(f.writes,["RPC"]);
     const after=f.rows.get(f.row.id);A.deepEqual(after.payload.lage,before.payload.lage);
     A.deepEqual(after.payload.lageAnsicht.paragraphs,before.payload.lageAnsicht.paragraphs);
     A.deepEqual(after.payload.briefing.currentRadarState.anzeige.dynamics,[]);
@@ -90,7 +90,7 @@ async function main(){
   });
   await test("Echter CAS Konflikt und unklarer Schreibausgang bleiben Fehler ohne Retry oder erfundenen Paketerfolg",async()=>{
     for(const mode of ["conflict","unknown"]){const f=await fixture(),before=clone(f.row);f.casMode(mode);
-      await A.rejects(f.run(),/konflikt-oder-unklar|transport-unklar/);A.deepEqual(f.writes,["PATCH"]);A.deepEqual(f.rows.get(f.row.id),before);}
+      await A.rejects(f.run(),/konflikt-oder-unklar|transport-unklar/);A.deepEqual(f.writes,["RPC"]);A.deepEqual(f.rows.get(f.row.id),before);}
   });
   await test("Mandat Profil Tag und Quellenschutz bleiben streng und ein gesperrter Altstand wird nicht neu ausgeliefert",async()=>{
     const foreign=await fixture();await A.rejects(foreign.run({userId:"fremd"}),/profil-abweichend/);A.deepEqual(foreign.writes,[]);

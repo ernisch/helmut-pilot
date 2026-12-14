@@ -178,8 +178,11 @@ async function fall(fehler,versuche) {
       return [structuredClone(stored)];
     }}),
     ergaenzeUnvollstaendigesBriefing:(before,entry)=>S.ergaenzeUnvollstaendigesBriefing(before,entry,{bereit:true,request:async(url,opts)=>{
-      A(url.includes("payload->>inhaltHash=eq."+before.payload.inhaltHash));A.deepEqual(pakete.get(before.id),before);
-      A.equal(opts.method,"PATCH");pakete.set(entry.id,structuredClone(entry));packetWrites++;return [structuredClone(entry)];
+      A.equal(opts.method,"POST");A.equal(url,"/rest/v1/rpc/helmut_briefing_nachfolger");
+      A.deepEqual(JSON.parse(opts.body),{id:entry.id,user_id:profile.id,expected_at:before.generated_at,
+        expected_hash:before.payload.inhaltHash,generated_at:entry.generated_at,payload:entry.payload});
+      A.deepEqual(pakete.get(before.id),before);
+      pakete.set(entry.id,structuredClone(entry));packetWrites++;return [{id:entry.id,user_id:profile.id}];
     }})};
   const briefing=C.toBriefingContractV3({profile,decisions:[],kosById:{},sourcesByVorgang:{},now:new Date(),versorgung:unbekannt});
   A.equal(briefing.currentHelmutState.emptyState.kind,"gap");
