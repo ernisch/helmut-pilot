@@ -2165,7 +2165,7 @@ function renderAdmPipeline() {
     </tr>`).join("");
 
   const zeitplan = pr && Array.isArray(pr.zeitplan) && pr.zeitplan.length
-    ? `<div class="adm-cron-list">${pr.zeitplan.map((c) => `<div class="adm-cron-row"><span class="adm-cron-path">${escapeHtml(c.path)}</span><span class="adm-cron-schedule">${escapeHtml(c.schedule)} UTC</span></div>`).join("")}</div><p class="adm-note">Zeitplan aus vercel.json (Deploy-Wahrheit). Alle Zeiten UTC — Berlin liegt im Sommer 2 Stunden davor.</p>`
+    ? `<div class="adm-cron-list">${pr.zeitplan.map((c) => `<div class="adm-cron-row"><span class="adm-cron-path">${escapeHtml(c.path)}</span><span class="adm-cron-schedule">${escapeHtml(c.schedule)} UTC</span></div>`).join("")}</div><p class="adm-note">Konfigurierter Ausgabezeitplan in UTC.</p>`
     : admEmpty("Zeitplan nicht lesbar — keine erfundenen Zeiten.");
 
   return `
