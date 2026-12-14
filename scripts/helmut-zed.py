@@ -105,15 +105,26 @@ def check_worktrees(names):
             backlink = pointer.parent / backlink
         require(backlink.name == '.git', 'ungueltiges Git-Worktree-Register')
         registered[backlink.parent.resolve()] = pointer.parent
-    for entry in git('worktree', 'list', '--porcelain', '-z').split(b'\0'):
-        if entry.startswith(b'worktree '):
-            worktree = Path(os.fsdecode(entry.removeprefix(b'worktree '))).resolve()
-            require(worktree.is_dir() and worktree in registered, 'Git-Worktree nicht sicher zuordenbar')
-            # The common Git dir is authoritative even if a worktree's local backlink
-            # still points to an old repository location. No metadata is changed.
-            changes = git(f'--git-dir={registered[worktree]}', f'--work-tree={worktree}',
-                          'status', '--porcelain=v1', '-z', '--ignored', '--', *names)
-            require(not changes, 'mindestens eine freigegebene Datei wird in einem Git-Worktree bearbeitet')
+    for record in git('worktree', 'list', '--porcelain', '-z').split(b'\0\0'):
+        if not record:
+            continue
+        entry, *metadata = record.split(b'\0')
+        require(entry.startswith(b'worktree '), 'ungueltiges Git-Worktree-Register')
+        worktree = Path(os.fsdecode(entry.removeprefix(b'worktree '))).resolve()
+        require(worktree in registered, 'Git-Worktree nicht sicher zuordenbar')
+        try:
+            info = worktree.stat()
+        except FileNotFoundError:
+            prunable = any(field.startswith(b'prunable ') for field in metadata)
+            locked = any(field == b'locked' or field.startswith(b'locked ') for field in metadata)
+            require(prunable and not locked and b'detached' in metadata, 'Git-Worktree nicht sicher zuordenbar')
+            continue
+        require(stat.S_ISDIR(info.st_mode), 'Git-Worktree ist kein Verzeichnis')
+        # The common Git dir is authoritative even if a worktree's local backlink
+        # still points to an old repository location. No metadata is changed.
+        changes = git(f'--git-dir={registered[worktree]}', f'--work-tree={worktree}',
+                      'status', '--porcelain=v1', '-z', '--ignored', '--', *names)
+        require(not changes, 'mindestens eine freigegebene Datei wird in einem Git-Worktree bearbeitet')
 
 
 def open_tasks():
