@@ -138,3 +138,31 @@ Diese Erweiterung ist für den lokalen Prüfstand vorgesehen. Ein späterer
 Rollout der Logik und eine konkrete Nutzung im Produktionsbetrieb bleiben
 getrennte Freigabeschritte. Der Tagesstopp des laufenden Produktionsvorfalls
 vom 13.12.2026 bleibt wirksam.
+
+## Integrationsvorbereitung vom 14.12.2026
+
+Der reguläre Hetzner-Wiederanlauf um 01:00 Uhr und der Folgetakt um 01:15 Uhr
+Berliner Zeit sind auf dem unveränderten Worker-Code der Korrektur aus #1677
+quittiert. Der ursprüngliche Plan wurde fertig eingereiht. Manifest,
+Fehlquittung und Buchungen sind erhalten. Spätere einzelne Artikel-Teilquittungen
+sind unabhängig vom behobenen Planungsstopp sichtbar.
+[Betriebsnachweis in #1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7697946121)
+
+Die Wiederanlauflogik ist auf `e4370097` abgeglichen. Ihr zur unabhängigen
+Abnahme gehörender Fachdiff bleibt bytegleich. Die gezielte lokale
+Verbundprüfung belegt 64/64 Worker-/Queue-Quittungsprüfungen und
+28/28 Automatikprüfungen einschließlich des einmaligen automatischen
+Folgetakts, der gebundenen Betreiberfreigabe und der weiter wirksamen Sperren.
+
+Vorgesehener Rollout ist ein eigener, exakt kopfgebundener PR mit beiden
+Pflichtchecks. Voraussetzung für den Merge samt regulärem Workerwechsel
+ist die konkrete Freigabe für diese Logik. Weitere GOs betreffen ausschließlich
+einen später tatsächlich nötigen Einsatz des manuellen Operators.
+Nach einem freigegebenen Merge zuerst Vercel und den regulären Hetzner-Takt
+auf derselben Revision beobachten. Für die Funktionskontrolle keinen
+Produktionsfehler injizieren und keinen zusätzlichen Worker starten.
+Ein bereits gespeicherter UNKNOWN- oder Altfehler ohne Planbindung kann
+darüber nicht geöffnet werden. Bei einem Rolloutfehler bleibt der jeweilige
+Fehlerbeleg erhalten. Der vorbereitete Code-Rückweg ist der eng begrenzte
+Revert des Wiederanlauf-PRs mit regulärem Workerwechsel. Kein Rücksetzen
+von Job-, Quittungs-, Manifest- oder Kostenständen.
