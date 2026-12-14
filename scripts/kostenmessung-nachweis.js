@@ -308,7 +308,7 @@ function summeZeile(s) {
 
   L.push("", "-".repeat(78), "7) NICHT ERFASSTE KOSTENARTEN (ausserhalb jeder Deckelung)", "-".repeat(78));
   L.push("  Das Nutzungslog erfasst NUR LLM-Aufrufe. Nicht gemessen und nicht gedeckelt sind:");
-  L.push("    · Hosting/Function-Laufzeit (Vercel)   · Datenbank/Speicher (Supabase)");
+  L.push("    · Hosting und Dienstlaufzeit   · Datenbank/Speicher (Supabase)");
   L.push("    · Crawl-Egress und Abrufvolumen        · Mail-/Push-Versand");
   L.push("  Fuer diese Provider liegt im Repository KEIN Preis und KEINE Nutzungsmessung vor.");
   L.push("  Ihre Kosten sind daher UNBEKANNT — nicht null.");

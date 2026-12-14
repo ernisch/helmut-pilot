@@ -1624,7 +1624,7 @@ async function handleRequest(request, response) {
 
   // Rein LESENDER Status des letzten Pipeline-Laufs — fuer den GitHub-Actions-
   // Watchdog (Fix des falschen Timeout-Alarms 2026-07-15): Nach einem Client-
-  // Timeout arbeitet die Vercel-Function weiter; dieser Pfad beantwortet die
+  // Timeout kann der serverseitige Lauf noch aktiv sein. Dieser Pfad beantwortet die
   // Frage "wurde der Lauf serverseitig abgeschlossen?" OHNE die Pipeline erneut
   // anzustossen. 0 Writes, 0 KI; nur whitelisted Zaehlerfelder (keine Rohdaten).
   // Autorisierung: dasselbe CRON_SECRET, das der Watchdog bereits besitzt.
@@ -1634,7 +1634,7 @@ async function handleRequest(request, response) {
   // Zeitspannen und der Flagzustand. Autorisierung: dasselbe CRON_SECRET wie die uebrigen
   // Betriebsendpunkte (fail closed, siehe authorizeCron).
   // ═══ OP-30-ZIELARCHITEKTUR — VERBRAUCHER DER WECKSIGNALE (ereignisgesteuerter Antrieb) ═══
-  // Der Transport (Selbstweck heute, Vercel Queues spaeter) stellt hier NUR
+  // Der Transport stellt hier ausschließlich
   // { jobId, schemaVersion } zu. Der Verbraucher vertraut dem Payload NICHT: er beansprucht
   // Arbeit ausschliesslich ATOMAR in Supabase (helmut_claim_jobs) — mehrfache Zustellung ist
   // damit wirkungslos statt gefaehrlich, Reihenfolge und Genau-einmal-Zustellung werden nie
@@ -1646,8 +1646,8 @@ async function handleRequest(request, response) {
   // Mandatsauswahl-409 bei != 1 aktivem Mandat; CSRF-Pflicht fuer POST) — im CI mit
   // frischem Store nachgewiesen. Der /api/cron/-Namensraum ist der etablierte,
   // selbst-autorisierende Pfad (authorizeCron, eigene DB-Mandatsaufloesung) und passiert
-  // alle drei Gates korrekt, OHNE eines davon aufzuweichen. KEIN Eintrag in vercel.json:
-  // die Route hat keinen Zeitplan, sie wird ausschliesslich vom Selbstweck gerufen.
+  // die drei vorgelagerten Gates auf diesem gesondert autorisierten Pfad.
+  // Die Route hat keinen eigenen Zeitplan.
   if (url.pathname === "/api/cron/worker-weck" && request.method === "POST") {
     if (!authorizeCron(request, url, response)) return;
     return handleJson(request, response, async (body) => {
@@ -3743,7 +3743,7 @@ function hasPilotAccess(request, url) {
   if (!isPilotAccessConfigured()) {
     // Kein PILOT_SECRET gesetzt: lokal/dev bewusst offen (Entwicklerkomfort, kein
     // Redeploy noetig, um die App ohne jede Env-Variable zu starten). SICHERHEIT: auf
-    // einem echten Deployment (Vercel) waere ein vergessenes PILOT_SECRET sonst ein
+    // einem echten Deployment waere ein vergessenes PILOT_SECRET sonst ein
     // Fehlkonfigurations-GAU — die komplette App inkl. aller politischen Daten laege
     // fuer jeden im Internet offen. Dort daher fail-closed statt fail-open, analog zum
     // bestehenden CRON_SECRET-Fail-closed-Fix.
@@ -4466,10 +4466,8 @@ function isPilotAccessConfigured() {
   return Boolean(String(process.env.PILOT_SECRET || "").trim());
 }
 
-// Vercel setzt VERCEL/VERCEL_ENV automatisch auf JEDEM Deployment (Prod, Preview,
-// `vercel dev`) — robuster als sich auf ein von Hand gesetztes NODE_ENV=production zu
-// verlassen. Siehe hasPilotAccess und isHttpsDeployment (lib/helmut/auth.js) fuer den
-// jeweiligen Verwendungszweck.
+// Bestätigte Produktions- oder frühere Hostingkennungen aktivieren die
+// restriktiven Zugriffsregeln in hasPilotAccess.
 function isProductionLikeDeployment() {
   return Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.NODE_ENV === "production");
 }
@@ -5247,7 +5245,7 @@ function securityHeaders(extra = {}) {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Content-Security-Policy": CONTENT_SECURITY_POLICY,
-    // App laeuft ausschliesslich ueber HTTPS (Vercel) — kein includeSubDomains/preload,
+    // HSTS für den App-Host. Subdomains und Preload werden nicht gesetzt,
     // da die Subdomain-/Praeload-Topologie einer echten Custom-Domain hier nicht bekannt
     // ist und eine falsche Praeload-Eintragung kaum rueckgaengig zu machen ist.
     "Strict-Transport-Security": "max-age=63072000",
@@ -6638,12 +6636,8 @@ function allowRate(request, key, limit, windowMs) {
   return true;
 }
 
-// SICHERHEIT: den LETZTEN Hop von X-Forwarded-For nehmen (den die vertrauenswuerdige
-// Vercel-Edge selbst anhaengt), nicht den ERSTEN. Vercel steht als einziger Reverse-Proxy
-// direkt vor der Funktion; in einer mehrhop-Kette ist der erste Eintrag vom Client frei
-// waehlbar (Spoofing-Vektor gegen das Rate-Limit), der letzte ist der tatsaechlich
-// gesehene Absender. Aendert nichts, falls Vercel den Header ohnehin ueberschreibt statt
-// anzuhaengen — schliesst aber die Luecke, falls nicht.
+// Für das Rate-Limit gilt der letzte Hop in X-Forwarded-For. Der vorgeschaltete
+// vertrauenswürdige Proxy muss diesen Hop setzen.
 function clientKey(request) {
   const xff = String(request.headers["x-forwarded-for"] || "");
   const hops = xff.split(",").map((s) => s.trim()).filter(Boolean);
@@ -7389,10 +7383,8 @@ async function buildSourceArchitectureReport(mandateProfiles = []) {
 }
 
 // --- Admin-Konfigurations-Diagnose (System & Sicherheit) ---------------------
-// FESTE Whitelist von GENAU sieben nicht geheimen Helmut-Modus-/Limit-Variablen.
-// Zweck: Vercel speichert Production-Env-Werte als "sensitive" (im Dashboard nicht
-// ablesbar); der Betreiber braucht die WIRKSAMEN Werte aber z. B., um vor einer
-// Tageslimit-Aenderung den Rollback-Wert zu dokumentieren. Sicherheitsmodell:
+// Feste Liste nicht geheimer Modus- und Limitvariablen für die Betriebsdiagnose.
+// Die Anzeige zeigt wirksame Werte, etwa zum Dokumentieren eines Rückwegs.
 //  - KEINE Parameter von aussen (kein Variablenname aus Request/Query -> keine
 //    beliebige Env-Abfrage moeglich; die Whitelist ist eingefroren),
 //  - niemals Schluessel/Tokens/URLs (die 7 Namen sind reine Modus-/Zahlwerte),
