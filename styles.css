@@ -10537,3 +10537,15 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
   .app-frame .mobile-dock { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
   .app-frame.view-helmut .hstand { padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Briefing — drei Abstaende nachgebessert (15.12.2026) */
+.app-frame.view-helmut .hstand-stand-item.is-hinweis .hstand-stand-details > summary { align-items: center; }
+.app-frame.view-helmut .hstand-stand-item.is-hinweis { padding: 2px 0; }
+.app-frame.view-helmut .hstand-stand-item.is-hinweis .hstand-stand-details > summary::after { top: 50%; margin-top: -11px; }
+.app-frame.view-helmut .hstand .ui-briefing-status { padding-bottom: 6px; }
+.app-frame.view-helmut .hstand-status-details > summary { min-height: 36px; }
+@media (max-width: 760px) {
+  .app-frame.view-helmut .ui-briefing-status .hstand-meta-line { display: block; margin-top: 4px; }
+}
+.app-frame.view-helmut .hstand-stand-item { padding: 14px 0; }
+.app-frame.view-helmut .hstand-stand-item .hstand-primary-title { line-height: 24px; }
