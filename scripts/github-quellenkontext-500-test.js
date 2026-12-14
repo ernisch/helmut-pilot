@@ -1,7 +1,7 @@
 "use strict";
 // Test-local historical scheduling; production config is checked without overrides in pre500-cron-pause-test.
-const legacyVercel = require("../vercel.json");
-require.cache[require.resolve("../vercel.json")].exports = { ...legacyVercel,
+const legacyVercel = require("../lib/helmut/zeitplan.json");
+require.cache[require.resolve("../lib/helmut/zeitplan.json")].exports = { ...legacyVercel,
   crons: require("./fixtures/scheduled-crons-before-pre500-pause.json") };
 const assert = require("node:assert/strict");
 const D = require("../lib/helmut/testkohorte-direkt500");

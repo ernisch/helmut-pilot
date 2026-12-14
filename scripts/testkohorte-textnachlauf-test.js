@@ -1,7 +1,7 @@
 "use strict";
 // Isolated historical positive/negative runtime contract; no Production configuration change.
 // Live empty-cron start rejection remains checked by pre500-cron-pause-test.js.
-const historicalVercelPath = require.resolve("../vercel.json");
+const historicalVercelPath = require.resolve("../lib/helmut/zeitplan.json");
 require(historicalVercelPath);
 require.cache[historicalVercelPath].exports = { ...require(historicalVercelPath),
   crons: structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json")) };

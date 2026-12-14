@@ -208,7 +208,7 @@ async function leseAktiveMandateRelational() {
 }
 
 function leseCrons() {
-  const datei = path.join(__dirname, "..", "vercel.json");
+  const datei = path.join(__dirname, "..", "lib", "helmut", "zeitplan.json");
   const inhalt = JSON.parse(fs.readFileSync(datei, "utf8"));
   return Array.isArray(inhalt.crons) ? inhalt.crons : [];
 }

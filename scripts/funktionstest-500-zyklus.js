@@ -28,7 +28,7 @@ const Z = require("../lib/helmut/funktionstest-zyklus");
 const F = require("../lib/helmut/funktionstest-500");
 const kapazitaet = require("../lib/helmut/kapazitaet-500");
 
-const VERCEL = require(path.join(__dirname, "..", "vercel.json"));
+const VERCEL = require(path.join(__dirname, "..", "lib", "helmut", "zeitplan.json"));
 const CRONS = VERCEL.crons || [];
 
 function argument(argv, name) {

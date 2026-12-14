@@ -7593,13 +7593,12 @@ function adminMandateValidierung(p) {
 
 // --- Builder fuer die Admin-Leserouten (Admin-Neuaufbau 2026-07) -------------
 
-// vercel.json ist die EINZIGE Wahrheit des Cron-Zeitplans (kein hartkodierter
-// Zweitwert). STATISCHES require statt fs-Read: @vercel/nft traegt eine literale
-// require-Abhaengigkeit deterministisch ins Serverless-Bundle — ein fs-Read mit
-// dynamisch gebautem Pfad wird von NFT NICHT aufgeloest und landet in Production
-// nicht im Bundle. Nicht ladbar -> null (ehrlich, kein Absturz).
+// lib/helmut/zeitplan.json ist die EINZIGE Wahrheit des Cron-Zeitplans (kein
+// hartkodierter Zweitwert; seit 14.12.2026 getrennt von der Vercel-Konfiguration).
+// Statisches require, kein fs-Read mit gebautem Pfad. Nicht ladbar -> null
+// (ehrlich, kein Absturz).
 const VERCEL_CONFIG = (() => {
-  try { return require("./vercel.json"); } catch (_) { return null; }
+  try { return require("./lib/helmut/zeitplan.json"); } catch (_) { return null; }
 })();
 
 // config-Parameter nur fuer Offline-Tests injizierbar (Default: das gebundelte

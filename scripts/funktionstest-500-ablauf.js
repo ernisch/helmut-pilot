@@ -20,7 +20,7 @@
 
 const A = require("../lib/helmut/funktionstest-ablaufplan");
 const F = require("../lib/helmut/funktionstest-500");
-const CRONS = require("../vercel.json").crons;
+const CRONS = require("../lib/helmut/zeitplan.json").crons;
 
 const WERKZEUGE = ["plan", "werte", "fenster", "regeln", "vorbedingungen"];
 
