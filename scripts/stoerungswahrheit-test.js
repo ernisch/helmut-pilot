@@ -183,7 +183,7 @@ function check(name, cond, detail = "") {
     && /Nicht begonnene Mandate werden NICHT als versucht/.test(fairnessSource));
   check("Mandatsbezogene Crons brauchen KEINE mandantenspezifische Env-Variable",
     !/HELMUT_PILOT_TENANT_ID|HELMUT_CRON_MULTI_TENANT|HELMUT_MORNING_PUSH_ALL_PROFILES/.test(serverSource));
-  const crons = JSON.parse(fs.readFileSync(path.join(root, "vercel.json"), "utf8")).crons;
+  const crons = JSON.parse(fs.readFileSync(path.join(root, "lib/helmut/zeitplan.json"), "utf8")).crons;
   check("Lage und Briefing haben Start- und Reservetermine für beide Berliner UTC-Versätze",
     crons.find(c => c.path === "/api/cron/lage-briefing?betrieb=24h")?.schedule === "45,55 4,5 * * *"
     && crons.find(c => c.path === "/api/cron/morning-briefing?betrieb=24h")?.schedule === "10,20 5,6 * * *");
