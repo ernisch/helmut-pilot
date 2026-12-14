@@ -152,6 +152,8 @@ Der Timer prüft alle 15 Minuten das öffentliche GitHub-Repository. Er wechselt
 
 Der Dienst erwartet im neuen Container die Meldung `bereit` zur exakten Build-Kennung. Bei einem Startfehler oder einem abgebrochenen Wechsel stellt er das gesicherte Image wieder her. Ein neuer Versuch setzt geänderten Worker-Inhalt voraus. Das Journal zeigt die aktive Kennung und später die gespeicherte Quittung des ersten regulären Quellenlaufs. Der Status `partial` oder `failed` bleibt im Laufbeleg sichtbar. Der Timer nutzt ein eigenes Git-Repository unter `/var/lib/helmut-worker-deploy`.
 
+Der Dienst startet seit dem vorbereiteten Stand vom 14.12.2026 `release-deploy.py`. Dieses führt die Worker-Aktualisierung unverändert aus und aktualisiert App und Website nur nach gesonderter Freischaltung ([Release-Automatik](hetzner-release-automatik-20261214.md)).
+
 Einmalig im Hetzner-Terminal aus dem geprüften Merge installieren. Die bestehende Checkout-Kennung bleibt beim Installieren erhalten.
 
 ```bash

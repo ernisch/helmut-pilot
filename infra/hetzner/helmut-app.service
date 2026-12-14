@@ -9,10 +9,13 @@ User=deploy
 Group=deploy
 WorkingDirectory=/opt/helmut/app
 EnvironmentFile=/etc/helmut/app.env
+# Release-Kennung und Assetversion gehören zum Release, nicht zur Betreiber-Env.
+EnvironmentFile=/opt/helmut/app/release.env
 ExecStart=/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js
 Restart=on-failure
 RestartSec=3
-TimeoutStopSec=15
+# SIGTERM schließt den Port; laufende Anfragen dürfen bis zu 60 s fertig werden.
+TimeoutStopSec=60
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes

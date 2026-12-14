@@ -1,0 +1,388 @@
+"""Offline tests for the app/website release automation.
+
+A simulated host provides systemd, loopback ports and the release directories.
+The final test starts the real direct app from a release tree and checks the
+asset versioning against it. Run only through scripts/lokal.js.
+"""
+import importlib.util
+import itertools
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("release_deploy", Path(__file__).with_name("release-deploy.py"))
+deploy = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(deploy)
+
+OLD = "a" * 40
+TARGET = "b" * 40
+ANCIENT = "c" * 40
+APP_PORT, LISTENER_PORT, PROBE_PORT = 4381, 4382, 4390
+APP_UNIT, LISTENER_UNIT = deploy.APP_SERVICES
+REPO = Path(__file__).resolve().parents[2]
+
+
+class Host:
+    """Just enough systemd and HTTP for the release decisions."""
+
+    def __init__(self, test):
+        self.test = test
+        self.pid = itertools.count(100)
+        self.units = {name: {"state": "inactive", "pid": 0, "restarts": 0}
+                      for name in (*deploy.APP_SERVICES, deploy.PROBE, *deploy.BRIEFING_RUNS)}
+        self.cwd = {}
+        self.calls = []
+        self.broken, self.wrong_version = set(), set()
+        self.website_down = False
+        for name in deploy.APP_SERVICES:
+            self.start(name, deploy.APP.store / OLD)
+
+    def start(self, name, release):
+        self.units[name] = {"state": "failed", "pid": 0, "restarts": 0}
+        if release.name not in self.broken:
+            self.units[name] = {"state": "active", "pid": next(self.pid), "restarts": 0}
+            self.cwd[name] = release
+
+    def command(self, *args, **kwargs):
+        self.calls.append(args)
+        out = ""
+        if args[:2] == ("systemctl", "show"):
+            current = self.units[args[2]]
+            out = f"ActiveState={current['state']}\nMainPID={current['pid']}\nNRestarts={current['restarts']}\n"
+        elif args[:2] == ("systemctl", "start"):
+            if self.units[args[2]]["state"] != "active":  # wie systemd: aktive Einheit bleibt
+                self.start(args[2], deploy.CANDIDATE.resolve())
+        elif args[:2] == ("systemctl", "stop"):
+            self.units[args[2]] = {"state": "inactive", "pid": 0, "restarts": 0}
+        elif args[:2] == ("systemctl", "restart"):
+            for name in args[2:]:
+                self.start(name, (deploy.CANDIDATE if name == deploy.PROBE else deploy.APP.link).resolve())
+        elif args[0] == "npm":
+            (Path(kwargs["cwd"]) / "node_modules").mkdir()
+        else:
+            raise AssertionError(f"unerwarteter Befehl {args}")
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    def runs_release(self, name, release):
+        return self.units[name]["state"] == "active" and self.cwd.get(name) == release
+
+    def local(self, port, host=deploy.APP_HOST):
+        service = {APP_PORT: APP_UNIT, LISTENER_PORT: LISTENER_UNIT, PROBE_PORT: deploy.PROBE}[port]
+
+        def fetch(path):
+            if self.units[service]["state"] != "active":
+                raise ConnectionRefusedError
+            release = self.cwd[service]
+            if service == LISTENER_UNIT:
+                self.test.assertEqual(host, f"127.0.0.1:{port}")
+                return 404, b"Nicht gefunden."
+            self.test.assertEqual(host, deploy.APP_HOST)
+            version = (release / "release.env").read_text().splitlines()[-1].partition("=")[2]
+            if release.name in self.wrong_version:
+                version = "20261106-start1"
+            if path == "/":
+                return 200, f'<link href="styles.css?v={version}"><script src="client.js?v={version}">'.encode()
+            return 200, (release / path[1:].partition("?")[0]).read_bytes()
+        return fetch
+
+    def public(self, host):
+        if host == deploy.APP_HOST:
+            return self.local(APP_PORT)
+
+        def fetch(path):
+            self.test.assertEqual((host, path), (deploy.WEBSITE_HOST, "/"))
+            if self.website_down:
+                return 503, b""
+            return 200, (deploy.WEBSITE.link.resolve() / "index.html").read_bytes()
+        return fetch
+
+    def restarts(self):
+        return [call for call in self.calls if call[:2] == ("systemctl", "restart") and deploy.PROBE not in call]
+
+
+class ReleaseTest(unittest.TestCase):
+    def setUp(self):
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        opt, etc, state = base / "opt", base / "etc", base / "state"
+        for directory in (opt, etc, state):
+            directory.mkdir()
+        for name, value in ((deploy.APP, "app"), (deploy.WEBSITE, "website")):
+            self.enterContext(patch.object(name, "link", opt / value))
+            self.enterContext(patch.object(name, "store", opt / f"{value}-releases"))
+        constants = {"CANDIDATE": opt / "candidate", "ENABLED": etc / "release-deploy.enabled",
+                     "APP_ENV": etc / "app.env", "BRIEFING_ENV": etc / "briefing.env",
+                     "PROBE_ENV": etc / "app-probe.env", "BRIEFING_LOCK": base / "ausgabe-offen"}
+        for name, value in constants.items():
+            self.enterContext(patch.object(deploy, name, value))
+        for path, port in ((deploy.APP_ENV, APP_PORT), (deploy.BRIEFING_ENV, LISTENER_PORT),
+                           (deploy.PROBE_ENV, PROBE_PORT)):
+            path.write_text(f"PORT={port}\n")
+        deploy.ENABLED.write_text("")
+        for commit in (ANCIENT, OLD):
+            self.app_release(commit)
+            site = deploy.WEBSITE.store / commit
+            site.mkdir(parents=True)
+            (site / "index.html").write_text(f"site {commit}")
+        os.symlink(deploy.APP.store / OLD, deploy.APP.link)
+        os.symlink(deploy.WEBSITE.store / OLD, deploy.WEBSITE.link)
+
+        self.host = Host(self)
+        for name in ("command", "runs_release", "local", "public"):
+            self.enterContext(patch.object(deploy, name, getattr(self.host, name)))
+        clock = itertools.count(0, 5)
+        self.enterContext(patch.object(deploy.time, "monotonic", side_effect=lambda: next(clock)))
+        self.enterContext(patch.object(deploy.time, "sleep"))
+        self.approval = self.enterContext(patch.object(deploy.worker, "approved", return_value=True))
+        self.window = self.enterContext(patch.object(deploy.worker, "deployment_window", return_value=True))
+        self.quiet = self.enterContext(patch.object(deploy, "quiet_hours", return_value=False))
+
+        self.deployment = deploy.worker.Deployment(state)
+        self.changes = {"app": True, "website": False}
+        self.enterContext(patch.object(self.deployment, "fetch", return_value=TARGET))
+        self.main = self.enterContext(patch.object(self.deployment, "main_commit", return_value=TARGET))
+        self.enterContext(patch.object(self.deployment, "changed", side_effect=self.changed))
+        self.enterContext(patch.object(self.deployment, "git",
+                                       return_value=subprocess.CompletedProcess([], 0)))
+        self.release = deploy.Release(self.deployment)
+        self.enterContext(patch.object(self.release, "extract", side_effect=self.extract))
+
+    def app_release(self, commit):
+        release = deploy.APP.store / commit
+        release.mkdir(parents=True)
+        for name in deploy.SHELL_ASSETS:
+            (release / name).write_text(f"{name} {commit}")
+        (release / "release.env").write_text(deploy.release_env(commit))
+        return release
+
+    def changed(self, old, new, *paths):
+        if old == new:
+            return False
+        return self.changes["app" if paths == deploy.APP_PATHS else "website"]
+
+    def extract(self, tree, target):
+        if tree == (f"{TARGET}:website",):
+            (target / "index.html").write_text(f"site {TARGET}")
+        else:
+            self.assertEqual(tree, (TARGET, "--", *deploy.APP_PATHS))
+            for name in (*deploy.SHELL_ASSETS, "server.js"):
+                (target / name).write_text(f"{name} {TARGET}")
+
+    def current(self, component):
+        return Path(os.readlink(component.link)).name
+
+    def test_disabled_automation_touches_nothing(self):
+        deploy.ENABLED.unlink()
+        self.release.run()
+        self.assertEqual(self.host.calls, [])
+        self.approval.assert_not_called()
+
+    def test_app_release_is_probed_switched_verified_and_pruned(self):
+        self.release.run()
+        release = deploy.APP.store / TARGET
+        self.assertEqual(self.current(deploy.APP), TARGET)
+        self.assertEqual((release / "release.env").read_text(), deploy.release_env(TARGET))
+        self.assertTrue((release / "node_modules").is_dir())
+        self.assertEqual(release.stat().st_mode & 0o777, 0o755)
+        self.assertEqual((release / "client.js").stat().st_mode & 0o777, 0o644)
+        self.assertEqual(self.host.restarts(), [("systemctl", "restart", *deploy.APP_SERVICES)])
+        self.assertIn(("systemctl", "stop", deploy.PROBE), self.host.calls)
+        self.assertEqual(self.host.units[deploy.PROBE]["state"], "inactive")
+        for name in deploy.APP_SERVICES:
+            self.assertEqual(self.host.cwd[name], release)
+        self.assertEqual(sorted(path.name for path in deploy.APP.store.iterdir()), [OLD, TARGET])
+        self.assertIsNone(self.deployment.read("app-pending"))
+        self.assertEqual(self.current(deploy.WEBSITE), OLD)
+        self.assertEqual(self.approval.call_count, 2)
+
+    def test_documentation_only_needs_no_release(self):
+        self.changes["app"] = False
+        self.release.run()
+        self.assertEqual(self.host.calls, [])
+        self.approval.assert_not_called()
+
+    def test_website_only_switches_symlink_without_restarts(self):
+        self.changes.update(app=False, website=True)
+        self.release.run()
+        self.assertEqual(self.current(deploy.WEBSITE), TARGET)
+        self.assertEqual(self.current(deploy.APP), OLD)
+        self.assertEqual(self.host.restarts(), [])
+        self.assertEqual(sorted(path.name for path in deploy.WEBSITE.store.iterdir()), [OLD, TARGET])
+
+    def test_failed_website_check_restores_previous_site(self):
+        self.changes.update(app=False, website=True)
+        self.host.website_down = True
+        with self.assertRaisesRegex(deploy.DeployError, "Rückweg-Release der Website|nicht bestätigt"):
+            self.release.run()
+        self.assertEqual(self.current(deploy.WEBSITE), OLD)
+        self.assertIsNotNone(self.deployment.read("website-pending"))
+        self.host.website_down = False
+        self.release.run()
+        self.assertEqual(self.deployment.read("website-failed"), {"commit": TARGET})
+        self.assertEqual(self.current(deploy.WEBSITE), OLD)
+
+    def test_open_briefing_lock_or_run_defers_only_the_app(self):
+        self.changes["website"] = True
+        deploy.BRIEFING_LOCK.mkdir()
+        self.release.run()
+        self.assertEqual(self.current(deploy.APP), OLD)
+        self.assertEqual(self.current(deploy.WEBSITE), TARGET)
+        self.assertEqual(self.host.restarts(), [])
+        self.assertTrue(deploy.BRIEFING_LOCK.is_dir(), "Sperre bleibt unangetastet")
+        deploy.BRIEFING_LOCK.rmdir()
+        self.host.units["helmut-briefing-morgen.service"]["state"] = "activating"
+        self.release.run()
+        self.assertEqual(self.host.restarts(), [])
+        self.host.units["helmut-briefing-morgen.service"]["state"] = "inactive"
+        self.release.run()
+        self.assertEqual(self.current(deploy.APP), TARGET)
+
+    def test_quiet_hours_window_and_missing_approval_do_not_switch(self):
+        self.quiet.return_value = True
+        self.release.run()
+        self.assertEqual(self.host.calls, [])
+        self.quiet.return_value = False
+        self.approval.return_value = False
+        self.release.run()
+        self.assertFalse((deploy.APP.store / TARGET).exists())
+        self.approval.return_value = True
+        self.window.return_value = False
+        self.release.run()
+        self.assertTrue((deploy.APP.store / TARGET).is_dir(), "Vorbereitet für das nächste Fenster")
+        self.assertEqual((self.current(deploy.APP), self.host.restarts()), (OLD, []))
+        self.window.return_value = True
+        self.main.return_value = "d" * 40
+        self.release.run()
+        self.assertEqual((self.current(deploy.APP), self.host.restarts()), (OLD, []))
+
+    def test_probe_rejects_foreign_asset_version_without_touching_live_app(self):
+        self.host.wrong_version.add(TARGET)
+        with self.assertRaisesRegex(deploy.DeployError, "Vorabprüfung"):
+            self.release.run()
+        self.assertEqual(self.current(deploy.APP), OLD)
+        self.assertEqual(self.host.restarts(), [])
+        self.assertEqual(self.host.units[deploy.PROBE]["state"], "inactive")
+        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET})
+        self.host.calls.clear()
+        self.release.run()
+        self.assertEqual(self.host.calls, [], "Gleicher Inhalt wird nicht erneut versucht")
+
+    def test_leftover_probe_from_aborted_run_is_replaced(self):
+        # Ein abgebrochener Lauf ließ die Prüfeinheit mit altem Kandidaten laufen.
+        self.host.start(deploy.PROBE, deploy.APP.store / OLD)
+        self.release.run()
+        self.assertIn(("systemctl", "restart", deploy.PROBE), self.host.calls)
+        self.assertEqual(self.current(deploy.APP), TARGET)
+        self.assertIsNone(self.deployment.read("app-failed"))
+        self.assertEqual(self.host.units[deploy.PROBE]["state"], "inactive")
+
+    def test_failed_start_restores_previous_release(self):
+        self.host.broken.add(TARGET)
+        self.enterContext(patch.object(self.release, "probe"))
+        with self.assertRaisesRegex(deploy.DeployError, "Start nicht bestätigt"):
+            self.release.run()
+        self.assertEqual(self.current(deploy.APP), OLD)
+        self.assertEqual(len(self.host.restarts()), 2)
+        for name in deploy.APP_SERVICES:
+            self.assertEqual(self.host.cwd[name], deploy.APP.store / OLD)
+        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET})
+        self.assertIsNone(self.deployment.read("app-pending"))
+        self.assertTrue((deploy.APP.store / ANCIENT).is_dir(), "Ohne Erfolg wird nichts entfernt")
+
+    def test_interrupted_switch_is_rolled_back_outside_briefing(self):
+        os.remove(deploy.APP.link)
+        os.symlink(deploy.APP.store / TARGET, deploy.APP.link)
+        self.app_release(TARGET)
+        self.deployment.record("app-pending", {"previous": OLD, "target": TARGET})
+        self.quiet.return_value = True
+        with self.assertRaisesRegex(deploy.DeployError, "Rückweg wartet"):
+            self.release.run()
+        self.assertEqual(self.host.restarts(), [])
+        self.quiet.return_value = False
+        self.release.run()
+        self.assertEqual(self.current(deploy.APP), OLD)
+        self.assertEqual(len(self.host.restarts()), 1)
+        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET})
+        self.assertIsNone(self.deployment.read("app-pending"))
+
+    def test_interruption_before_switch_keeps_running_incumbent(self):
+        self.deployment.record("app-pending", {"previous": OLD, "target": TARGET})
+        self.release.run()
+        self.assertEqual(self.host.restarts(), [])
+        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET})
+
+    def test_unmigrated_layout_is_refused(self):
+        os.remove(deploy.APP.link)
+        deploy.APP.link.mkdir()
+        with self.assertRaisesRegex(deploy.DeployError, "nicht als Release-Verweis"):
+            self.release.run()
+        with self.assertRaisesRegex(deploy.DeployError, "kein Release-Verweis"):
+            deploy.point(deploy.APP.link, deploy.APP.store / OLD)
+        self.assertTrue(deploy.APP.link.is_dir() and not deploy.APP.link.is_symlink())
+
+    def test_seal_rejects_links_out_of_the_release(self):
+        work = deploy.APP.store / ".probe"
+        work.mkdir()
+        (work / "assets").mkdir()
+        os.symlink("/etc/passwd", work / "assets" / "geheim")
+        with self.assertRaisesRegex(deploy.DeployError, "außerhalb"):
+            self.release.seal(work)
+
+
+class EntryPointTest(unittest.TestCase):
+    def test_worker_then_release_under_one_lock_and_both_reported(self):
+        state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(deploy, "STATE", state))
+        order = []
+        self.enterContext(patch.object(deploy.worker.Deployment, "run",
+                                       side_effect=lambda: order.append("worker")))
+        release = self.enterContext(patch.object(deploy.Release, "run"))
+        release.side_effect = lambda: order.append("release")
+        self.assertEqual(deploy.main(), 0)
+        self.assertEqual(order, ["worker", "release"])
+        release.side_effect = deploy.DeployError("Testfehler")
+        self.assertEqual(deploy.main(), 1)
+        self.assertEqual(order, ["worker", "release", "worker"])
+
+
+class RealAppShellTest(unittest.TestCase):
+    """The real direct app must name exactly the release in its shell."""
+
+    def start_app(self, tree, version):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        env = dict(os.environ, NODE_ENV="production", HELMUT_AUTH_MODE="accounts",
+                   HELMUT_CRAWL_EXECUTOR="hetzner", HELMUT_PUBLIC_URL=f"https://{deploy.APP_HOST}",
+                   HELMUT_CANONICAL_HOST=deploy.APP_HOST, HELMUT_MAIL_TRANSPORT="off", PORT=str(port),
+                   HELMUT_COMMIT_SHA=TARGET, HELMUT_PRODUCTION_COMMIT=TARGET, HELMUT_ASSET_VERSION=version)
+        process = subprocess.Popen(["node", str(tree / "scripts/hetzner-app-direkt.js")], cwd=tree, env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(lambda: (process.terminate(), process.wait(10), process.stdout.close()))
+        self.assertIn("lauscht", process.stdout.readline())
+        return deploy.local(port)
+
+    def test_shell_and_assets_follow_release_env(self):
+        self.assertIn("lokaler-netzschutz", os.environ.get("NODE_OPTIONS", ""), "Nur über scripts/lokal.js")
+        if not (REPO / "node_modules").is_dir():
+            self.skipTest("node_modules fehlt")
+        tree = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve() / TARGET
+        files = subprocess.run(["git", "ls-files", "-z", "--", *deploy.APP_PATHS], cwd=REPO,
+                               capture_output=True, check=True).stdout.decode().split("\0")
+        for name in filter(None, files):
+            (tree / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO / name, tree / name)
+        self.assertTrue((tree / "index.html").is_file(), "Statische Repo-Shell liegt bewusst im Release")
+        os.symlink(REPO / "node_modules", tree / "node_modules")
+        self.assertTrue(deploy.shell_ok(self.start_app(tree, TARGET), TARGET, tree))
+        self.assertFalse(deploy.shell_ok(self.start_app(tree, OLD), TARGET, tree))
+
+
+if __name__ == "__main__":
+    unittest.main()

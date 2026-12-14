@@ -51,7 +51,7 @@ function wert(sections, section, key, name) {
 
 function gemeinsameHaertung(name, sections) {
   const service = sections.Service || [];
-  const identitaet = name === "helmut-app.service" ? "deploy" : "helmut-briefing";
+  const identitaet = ["helmut-app.service", "helmut-app-probe.service"].includes(name) ? "deploy" : "helmut-briefing";
   for (const pflicht of [`User=${identitaet}`, `Group=${identitaet}`, "NoNewPrivileges=yes",
     "PrivateTmp=yes", "ProtectSystem=strict", "ProtectHome=read-only",
     "ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectControlGroups=yes",
@@ -68,7 +68,9 @@ async function main() {
   const app = einheit("helmut-app.service");
   gemeinsameHaertung("helmut-app.service", app);
   assert.equal(wert(app, "Service", "Type", "app"), "simple");
-  assert.equal(wert(app, "Service", "EnvironmentFile", "app"), "/etc/helmut/app.env");
+  // Release-Kennung und Assetversion kommen aus dem aktiven Release und überschreiben die Betreiber-Env.
+  assert.deepEqual(werte(app, "Service", "EnvironmentFile"), ["/etc/helmut/app.env", "/opt/helmut/app/release.env"]);
+  assert.equal(wert(app, "Service", "TimeoutStopSec", "app"), "60");
   const appStart = wert(app, "Service", "ExecStart", "app");
   assert.equal(appStart, "/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js");
   assert.ok(!appStart.includes("--briefing"));
@@ -79,7 +81,8 @@ async function main() {
 
   const listener = einheit("helmut-briefing-listener.service");
   gemeinsameHaertung("helmut-briefing-listener.service", listener);
-  assert.equal(wert(listener, "Service", "EnvironmentFile", "listener"), "/etc/helmut/briefing.env");
+  assert.deepEqual(werte(listener, "Service", "EnvironmentFile"),
+    ["/etc/helmut/briefing.env", "/opt/helmut/app/release.env"]);
   assert.equal(wert(listener, "Service", "ExecStart", "listener"),
     "/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js --briefing-betrieb");
   assert.equal(wert(listener, "Service", "Restart", "listener"), "on-failure");
@@ -89,6 +92,25 @@ async function main() {
   };
   assert.throws(() => konfiguration({ ...listenerEnv, HELMUT_NARRATIV_QUEUE: "an" }, true), /Warteschlange/);
   assert.deepEqual(konfiguration(listenerEnv, true), { host: "127.0.0.1:4382", port: 4382 });
+
+  // Vorabprüfung: gleiche Härtung und Env wie die App, eigener Port zuletzt, nicht aktivierbar.
+  const probe = einheit("helmut-app-probe.service");
+  gemeinsameHaertung("helmut-app-probe.service", probe);
+  assert.deepEqual(werte(probe, "Service", "EnvironmentFile"),
+    ["/etc/helmut/app.env", "/opt/helmut/candidate/release.env", "/etc/helmut/app-probe.env"]);
+  assert.equal(wert(probe, "Service", "ExecStart", "probe"), "/usr/bin/node /opt/helmut/candidate/scripts/hetzner-app-direkt.js");
+  assert.equal(wert(probe, "Service", "Restart", "probe"), "no");
+  assert.equal(probe.Install, undefined, "Prüfeinheit ohne [Install]");
+  const updater = einheit("helmut-worker-deploy.service");
+  assert.equal(wert(updater, "Service", "ExecStart", "updater"),
+    "/usr/bin/python3 -I -B /usr/local/lib/helmut-worker-deploy/release-deploy.py");
+  assert.ok(/install [^\n]*"\$source_dir\/release-deploy\.py"/.test(lies("install-worker-deploy.sh")),
+    "Worker-Installer liefert den vom Dienst gestarteten Updater mit");
+  for (const skript of ["install-release-deploy.sh", "migrate-release-layout.sh"]) {
+    const inhalt = lies(skript);
+    assert.ok(!/systemctl\s+(enable|start|stop|restart)/.test(inhalt), skript + " startet oder stoppt keine Dienste");
+    assert.ok(!/(touch|install|>)[^\n]*release-deploy\.enabled/.test(inhalt), skript + " schaltet nichts frei");
+  }
 
   const erwartet = {
     lage: [["06:45", "06:55"], "06:45"],
@@ -177,7 +199,7 @@ async function main() {
     await assert.rejects(briefingLaufGesperrt("morgen", state, () => { throw Error("Verbindung unklar"); }), /Verbindung unklar/);
     await assert.rejects(briefingLaufGesperrt("lage", state, unerlaubt), /aktiv oder sein Ausgang unklar/);
   } finally { fs.rmSync(state, { recursive: true, force: true }); }
-  console.log("PASS 6 Hetzner-Einheiten, Berliner Ausgabefenster, Sperre und Installationsprüfung");
+  console.log("PASS 8 Hetzner-Einheiten, Berliner Ausgabefenster, Sperre und Installationsprüfung");
 }
 
 main().catch(error => {

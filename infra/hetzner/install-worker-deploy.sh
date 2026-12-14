@@ -18,7 +18,8 @@ if [[ ${worker_labels,,} != false ]]; then
   exit 1
 fi
 install -d -m 0755 /usr/local/lib/helmut-worker-deploy
-install -m 0644 "$source_dir/worker-deploy.py" /usr/local/lib/helmut-worker-deploy/
+# Der Dienst startet release-deploy.py; ohne Freischaltung aktualisiert es nur den Worker.
+install -m 0644 "$source_dir/worker-deploy.py" "$source_dir/release-deploy.py" /usr/local/lib/helmut-worker-deploy/
 install -m 0644 "$source_dir/helmut-worker-deploy.service" "$source_dir/helmut-worker-deploy.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now helmut-worker-deploy.timer

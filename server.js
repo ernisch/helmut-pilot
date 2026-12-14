@@ -3699,7 +3699,16 @@ function sendAppAsset(response, url) {
     return sendNotFound(response);
   }
 
-  const requestedPath = isAppEntryPath(url.pathname) ? "index.html" : url.pathname.replace(/^\/+/, "");
+  // Die App-Shell kommt immer aus dem Template mit der Release-Kennung. Eine im
+  // Hetzner-Checkout liegende statische index.html traegt feste ?v=-Staende; der
+  // Service Worker hielte dann nach jedem Release alte client.js/styles.css.
+  if (isAppEntryPath(url.pathname)) {
+    response.writeHead(200, htmlHeaders());
+    response.end(indexHtml());
+    return;
+  }
+
+  const requestedPath = url.pathname.replace(/^\/+/, "");
   const filePath = path.normalize(path.join(root, requestedPath));
   if (!filePath.startsWith(root)) {
     response.writeHead(403, securityHeaders());
@@ -3709,11 +3718,6 @@ function sendAppAsset(response, url) {
 
   fs.readFile(filePath, (error, content) => {
     if (error) {
-      if (requestedPath === "index.html") {
-        response.writeHead(200, htmlHeaders());
-        response.end(indexHtml());
-        return;
-      }
       response.writeHead(404, securityHeaders());
       response.end("Not found");
       return;

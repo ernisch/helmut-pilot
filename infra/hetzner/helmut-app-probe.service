@@ -1,0 +1,30 @@
+[Unit]
+Description=HELMUT Vorabprüfung eines App-Release-Kandidaten (nur IPv4-Loopback)
+Wants=network-online.target
+After=network-online.target
+
+# Wird ausschließlich vom Release-Updater gestartet und wieder gestoppt.
+# Kein [Install]: die Einheit kann nicht dauerhaft aktiviert werden.
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/opt/helmut/candidate
+EnvironmentFile=/etc/helmut/app.env
+EnvironmentFile=/opt/helmut/candidate/release.env
+# Enthält ausschließlich PORT und überschreibt den App-Port der Betreiber-Env.
+EnvironmentFile=/etc/helmut/app-probe.env
+ExecStart=/usr/bin/node /opt/helmut/candidate/scripts/hetzner-app-direkt.js
+Restart=no
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes

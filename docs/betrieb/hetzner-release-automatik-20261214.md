@@ -1,0 +1,129 @@
+# Automatische Hetzner-Releases für App, Website und private Briefingdienste
+
+Stand 14.12.2026. **Lokal entwickelt und offline geprüft, nicht eingerichtet.**
+Die produktive Einrichtung braucht eine gesonderte Betreiberfreigabe für die
+konkreten Schritte unten. Unabhängige technische Abnahme offen.
+Grundlage ist die bestehende [Worker-Updateautomatik](hetzner-quellenworker.md#automatische-worker-updates);
+Rückweg allgemein: [Hetzner-Rückweg](deploy-rollback.md).
+
+## Ablauf
+
+Der vorhandene Timer `helmut-worker-deploy.timer` (alle 15 Minuten) startet
+künftig `release-deploy.py`. Unter derselben Hostsperre läuft zuerst die
+unveränderte Worker-Aktualisierung aus `worker-deploy.py`, danach die
+Release-Stufe für App und Website. Worker- und App-Wechsel überschneiden sich
+dadurch nie. Fehler einer Stufe blockieren die andere nicht; beide erscheinen
+im Journal von `helmut-worker-deploy.service`.
+
+Ohne die Datei `/etc/helmut/release-deploy.enabled` meldet die Release-Stufe
+nur „nicht freigeschaltet“ und ändert nichts.
+
+| Schritt | Regel |
+| --- | --- |
+| Freigabe | Exakter `main`-Commit, Push-Lauf mit beiden Pflichtchecks erfolgreich, gemergter PR (`worker.approved`). Vor dem Wechsel erneut `main`-Kopf und Freigabe prüfen. |
+| Auslöser App | Änderung an Laufzeitdateien. `docs/`, `*.md`, Tests, CI, `infra/`, Migrationen, Worker-Image und `website/` lösen keinen App-Neustart aus. |
+| Auslöser Website | Änderung unter `website/`. |
+| Vorbereitung | Nicht 06:30–07:35 Berlin. Root-eigener Release `/opt/helmut/releases/<commit>` aus `git archive`, `npm ci --omit=dev --ignore-scripts`, `release.env`. Website: `/opt/helmut/website-releases/<commit>`. Vorbereitete Releases werden beim nächsten Lauf wiederverwendet. |
+| Vorabprüfung App | `helmut-app-probe.service` startet den Kandidaten neu (eine nach Abbruch verbliebene Prüfinstanz wird ersetzt) mit der App-Env auf eigenem Loopback-Port. Die Shell unter `/` muss ausschließlich `?v=<commit>` nennen; `client.js` und `styles.css` müssen bytegleich zum Release sein. Danach wird die Prüfeinheit gestoppt. |
+| Wechselfenster | Wie beim Worker: Minute 10–12 jeder Viertelstunde, nicht 06:30–07:35 Berlin. |
+| Schutz Ausgabe | App und Listener wechseln nur, wenn `/var/lib/helmut-briefing/ausgabe-offen` fehlt und weder Lage- noch Morgenlauf aktiv ist. Die Sperre bleibt unangetastet. |
+| Wechsel App | Journal `app-pending`, Verweis `/opt/helmut/app` atomar umstellen, `helmut-app` und `helmut-briefing-listener` neu starten. SIGTERM schließt den Port; laufende Anfragen haben bis zu 60 s. |
+| Bestätigung App | Beide Dienste aktiv mit Arbeitsverzeichnis im neuen Release, Shell und Assets am App-Port, Listener antwortet nur mit 404, 10 s ohne Neustart, Shell auch über `https://app.mithelmut.de`. |
+| Wechsel Website | Verweis `/opt/helmut/website` atomar umstellen; `https://www.mithelmut.de/` muss bytegleich die neue `index.html` liefern. |
+| Rückweg | Bei Fehler sofort vorherigen Release wiederherstellen und bestätigen. Kennung als zurückgestellt vermerken; gleicher Inhalt wird nicht erneut versucht. Ein unterbrochener Wechsel wird beim nächsten Lauf zurückgenommen, bei der App nie im Ausgabefenster oder während eines Laufs. |
+| Aufbewahrung | Nach Erfolg bleiben aktueller und vorheriger Release, ältere werden entfernt. |
+
+### Assetversion
+
+Release-Kennung und Assetversion (`HELMUT_COMMIT_SHA`, `HELMUT_PRODUCTION_COMMIT`,
+`HELMUT_ASSET_VERSION`) stehen in `release.env` des jeweiligen Releases und
+nicht mehr in den Betreiber-Env-Dateien. App und Listener laden sie als zweite
+`EnvironmentFile`. Code, Assets und Kennung wechseln dadurch gemeinsam.
+
+**Befund (lokal reproduziert):** `server.js` lieferte für `/` die statische
+Repo-Datei `index.html`, sobald sie im Checkout lag. Diese nennt fest
+`?v=20261106-start1`; `HELMUT_ASSET_VERSION` wirkte dann nicht. Der Service
+Worker hält Assets per stale-while-revalidate nach URL. Die erste Ladung nach
+einem Release konnte damit alte `client.js`/`styles.css` gegen den neuen Server
+verwenden. Auf Vercel trat das nicht auf, weil die Funktion ohne `index.html`
+gebündelt war. Korrektur: `/` liefert immer das versionierte Template. Ob der
+produktive Hetzner-Checkout `index.html` enthält, ist nicht lesend belegt.
+
+## Abschalten
+
+- Nur App/Website: `sudo rm /etc/helmut/release-deploy.enabled`. Worker-Updates laufen weiter.
+- Alles: `sudo systemctl stop helmut-worker-deploy.timer` und Ende eines laufenden Dienstes abwarten.
+- Manueller Rückweg App: Verweis auf den vorherigen Release setzen und beide Dienste neu starten.
+
+## Zurückstellung aufheben
+
+Nach einem fehlgeschlagenen Release vermerkt der Updater die Kennung in
+`/var/lib/helmut-worker-deploy/app-failed.json` beziehungsweise
+`website-failed.json` und versucht denselben Inhalt nicht erneut. Ein neuer
+Versuch erfolgt automatisch mit der nächsten Änderung der Komponente. Für
+einen Versuch mit unverändertem Inhalt, etwa nach einem geklärten
+vorübergehenden Hostfehler:
+
+1. Ursache im Journal von `helmut-worker-deploy.service` lesend klären.
+2. `sudo systemctl is-active helmut-worker-deploy.service` muss `inactive` melden.
+3. Nur die betroffene Datei entfernen, zum Beispiel
+   `sudo rm /var/lib/helmut-worker-deploy/app-failed.json`.
+
+`app-pending.json` und `website-pending.json` nie von Hand entfernen: Sie
+sind das Journal eines unterbrochenen Wechsels, und der nächste Lauf nimmt
+ihn kontrolliert zurück.
+
+## Einrichtung (nur mit gesonderter Freigabe)
+
+Alle Schritte außerhalb 06:30–07:35 Berlin, ohne Ausgabesperre und ohne
+laufende Worker-Aktualisierung. Vorher geprüfte Merge-Kennung in das
+root-eigene Staging `/opt/helmut/staging` übernehmen.
+
+1. **Vorflug, lesend:** Node 22 und root-eigenes `npm`, Registry-Zugang für
+   `npm ci`, freier Plattenplatz für drei Releases, aktueller App-Commit aus
+   `app.env`, tatsächlicher Website-DocumentRoot, Apache `FollowSymLinks`
+   oberhalb von `/opt/helmut`, HTTPS-Abruf von App und Website vom Host selbst.
+2. **Layout:** `migrate-release-layout.sh <laufender-App-Commit> <Website-DocumentRoot>`.
+   Kopiert den laufenden Stand nach `releases/`, legt die Verweise an, entfernt
+   die drei Release-Kennungen aus `app.env`/`briefing.env` mit Root-Sicherung.
+   Der bisherige Ordner bleibt als `app-vor-release-layout-<Zeit>` erhalten.
+3. **Einheiten:** `install-app-briefing.sh <laufender-App-Commit>`, dann
+   `helmut-app` und `helmut-briefing-listener` im Updatefenster neu starten
+   und Erreichbarkeit lesend prüfen.
+4. **Website:** Apache `HELMUT_WEBSITE_ROOT` auf `/opt/helmut/website`,
+   `apache2ctl configtest`, `graceful`, Website lesend prüfen.
+5. **Prüfport:** `/etc/helmut/app-probe.env` root-eigen 0600 mit genau
+   `PORT=<freier Loopback-Port>`.
+6. **Updater:** `install-release-deploy.sh` installiert Updater, Prüfeinheit
+   und Timer-Dienst. Danach weiterhin nur Worker-Updates.
+7. **Freischaltung:** `sudo install -m 0600 /dev/null /etc/helmut/release-deploy.enabled`.
+   Den nächsten Lauf im Journal und die nächste reguläre Lage-/Morgenquittung
+   lesend kontrollieren.
+
+## Lokale Nachweise
+
+```sh
+node scripts/lokal.js -- python3 -I -B infra/hetzner/release-deploy-test.py
+node scripts/lokal.js -- python3 -I -B infra/hetzner/worker-deploy-test.py
+node scripts/lokal.js -- node scripts/hetzner-briefing-units-test.js
+node scripts/lokal.js -- node scripts/hetzner-app-direkt-test.js
+```
+
+14.12.2026 auf dem Mac: 16/16 Release-Tests, Worker-Tests, Einheitenvertrag
+(8 Einheiten) und Direkt-App (52 HTTPS-Anfragen, 0 ausgehende Abrufe) bestanden.
+Die Release-Tests simulieren systemd, Ports und Release-Verzeichnisse und
+starten zusätzlich die echte Direkt-App aus einem Release-Baum. Gegenprobe mit
+dem bisherigen `server.js`: der Echt-App-Test scheitert wie erwartet. Die
+Shell-Skripte sind nur syntaktisch geprüft; sie setzen GNU-Werkzeuge und den
+Hetzner-Host voraus. Kein Lauf gegen Production, kein Modell- oder Kostenaufruf.
+
+## Offene Grenzen
+
+- Ein App-Wechsel unterbricht neue Anfragen kurz (Port geschlossen bis zum
+  Start; Apache antwortet dann 503). Kein Blue-Green-Betrieb.
+- Die öffentliche Bestätigung setzt voraus, dass der Host seine eigenen
+  HTTPS-Namen erreicht; sonst wird jeder Release zurückgenommen. Im Vorflug belegen.
+- Erste Lage-/Morgenquittung nach einem App-Release prüft der Updater nicht
+  selbst; eine unklare Ausgabe zeigt sich über die bestehende Sperre.
+- Produktionslayout, Website-DocumentRoot, Plattenplatz und `npm` am Host sind
+  nicht lesend belegt.
