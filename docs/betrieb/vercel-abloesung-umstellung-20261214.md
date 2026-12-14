@@ -98,87 +98,84 @@ inklusive der Listen-Einträge außerhalb des Bausteins.
 
 ## Umschaltreihenfolge
 
-Prinzip: erst interne Vorbereitung und Probebetrieb, dann Briefing-Trigger
-umstellen, dann Website und App getrennt freischalten. Jeder Schritt wird
-zurückgelesen; bei FAIL/UNKNOWN stoppen.
+Die Reihenfolge gilt nach Behebung der Befunde in der [unabhängigen
+Abnahme](vercel-abloesung-lokal-20261214.md#unabhängige-übernahme). Jeden
+Schritt zurücklesen und bei FAIL/UNKNOWN vor der nächsten Aktion stoppen.
 
 **A. Vorflug und Schattenbetrieb (keine öffentliche Änderung)**
 
-1. Freigegebenen App-Commit auf Hetzner ausrollen, `install-app-briefing.sh`
-   ausführen (kopiert nur Units).
-2. `helmut-app.service` und `helmut-briefing-listener.service` aktivieren.
-   Sie binden nur Loopback; keine DNS-Änderung. Lokal per `curl` über Loopback
-   Start, Health, Rechte- und Datenschutzseite prüfen.
-3. Apache-Konfigurationen gegen bestehenden Webserver prüfen (`apache2ctl configtest`),
-   TLS-Kette für www/apex/App lokal vom Host testen, noch ohne DNS-Umstellung.
-4. Vorflug-Messwerte mit laufenden Loopback-Diensten erfassen und ablegen.
+1. Nach Vorflugfreigabe den Git-Stand, beide Pflichtchecks, Restore und AVV
+   binden. Apache-Dateien, Units, Env, Zertifikate, DNS, Timer und Vercel-Sperren
+   mit Vorwerten und Rückweg inventarisieren. Einen geprüften Release und die
+   vorige freigegebene Fassung getrennt ablegen. Root führt nur aus einem
+   root-eigenen, hashgeprüften Staging-Verzeichnis aus.
+2. Nach Einrichtungsfreigabe App und Briefing-Listener getrennt auf Loopback
+   starten. Timer deaktiviert lassen. Release-Version, Ports, Laufzeit-Env,
+   Rollen, Rechte und geschützte Health-Pfade lokal prüfen.
+3. Beide Apache-VHosts gleichzeitig mit `apache2ctl configtest` und
+   `apache2ctl -S` prüfen. Für Apex, www und App die echte TLS-Kette über
+   SNI und vorab aufgelöste Ziele testen. App-Routen, Cookie-Grenzen,
+   Zugangssperren, HTTPS, Video-Range und ACME-Erneuerung prüfen. Website-Root
+   auf die versionierten statischen Dateien begrenzen. Öffentliche Freigabe
+   und Änderung der autoritativen DNS-Zone folgen im Umschaltfenster.
+4. RAM-Reserve (`MemAvailable`), Swap, OOM, CPU und Plattenreserve mit dem
+   bestehenden Worker und den neuen Diensten erfassen. Vor den Timern den
+   gemeinsamen Regelbetrieb belegen. Die kombinierte Spitze beim ersten
+   regulären Ausgabefenster beobachten. Bei fehlender Reserve abbrechen.
 
-**B. Briefing-Erstellung umstellen (Vercel-Crons aus, dann Hetzner-Timer an)**
+**B. Alten App-Zugang und alte Ausgabetrigger schließen**
 
-5. Vercel-Crons `/api/cron/lage-briefing` und `/api/cron/morning-briefing`
-   außer Betrieb nehmen und zurücklesen (Vercel-Oberfläche/Vercel-API).
-6. Bestätigten Laufzustand notieren (letzte Quittungen, letzter Paketstand,
-   laufende Vercel-Ausführungen = keine).
-7. `helmut-briefing-lage.timer` und `helmut-briefing-morgen.timer` aktivieren.
-   Prüfen: nächster Termin in Berliner Zeit, kein `Persistent`, nur private
-   Loopback-Adresse.
-8. Nächsten regulären Lauf am exakten Commit kontrollieren: Quittungen
-   `briefing-lage`/`briefing-morning`, Paketstand, kein Doppellauf
-   (`flock`/`Conflicts`), Zeitfenster eingehalten.
-9. Kein Vercel-Rückweg für diese mandatsbezogene Ausgabe ohne eigene Freigabe.
+5. Außerhalb der Berliner Ausgabefenster und eines Worker-Updates schalten.
+   Vercel-Crons für Lage und Morgen deaktivieren und zurücklesen. Manuelle
+   Ersatzpfade einschließlich GitHub-Watchdog und Quellen-Rückweg sperren.
+   Letzte Laufquittungen, Paketstand und Ende aller alten Ausführungen belegen.
+6. Alte App-Runtime projektweit sperren. Produktionsalias, Deployment-URLs,
+   Vorschauen, Teamsitzungen, Bypässe und Freigabelinks prüfen. Sitzungen und
+   Einmallinks gemäß eigener Freigabe auslaufen lassen oder widerrufen.
 
-**C. Website umstellen**
+**C. App, private Ausgabe und Website in dieser Reihenfolge freigeben**
 
-10. Website-VHost aktivieren (Apache reload), Variable `HELMUT_WEBSITE_ROOT`
-    gesetzt, Zugriff über Host/`curl` mit korrektem `Host`-Header prüfen.
-11. DNS für `www.mithelmut.de` und `mithelmut.de` auf Hetzner umstellen
-    (Apex/www getrennt; Mail-Einträge unangetastet). TTL vorher ggf. senken
-    ist eine Betreiberentscheidung.
-12. Rein lesend prüfen: HTTPS, 301 Apex→www, 405 für Nicht-GET/HEAD, 403 für
-    versteckte Dateien, Cache-Header, Datenschutz-/Impressum-Inhalte,
-    TLS-Kette. Alte Vercel-Website-Domain stilllegen, Projekt erst nach Abnahme
-    und Abrechnung kündigen.
+7. App-VHost freigeben und den exakten App-Record separat umstellen. TLS,
+   `no-store`, Login und öffentlich gesperrte Cron-Routen prüfen. Mit dem
+   freigegebenen Konto Zugriffstrennung, Lage, Radar, Briefing und Büro
+   bestätigen. Vor Testmail, Reset oder Push Ziel und Umfang separat freigeben.
+8. Erst nach Rücklesen der alten Sperren die zwei privaten Hetzner-Timer
+   aktivieren. Nächste Termine in Berlin prüfen: Lage 06:45/06:55 und
+   Morgenbriefing 07:10/07:20. Die nächsten regulären Läufe am gebundenen
+   Commit über `briefing-lage`/`briefing-morning`, Paketstand und gemeinsame
+   Ressourcenmessung abnehmen. Einen übersprungenen oder unklaren Lauf nicht
+   als Ausgabe zählen. Den einzigen Quellenworker separat bestätigen.
+9. Website-VHost und DNS für www und Apex separat umstellen. Mail- und
+   Wildcard-Records erhalten. HTTPS, 301 Apex→www, Range, Impressum,
+   Datenschutz und beide Anmeldelinks auf die bereits bestätigte App prüfen.
+   Kontaktentwurf ohne realen Versand abnehmen.
+10. Betriebsbeobachtung auf nachweislich erreichbare Ziele umstellen. Eine
+    URL-Änderung allein reicht für den Watchdog und einen Cron-Healthpfad
+    nicht aus: Der öffentliche Direktbetrieb sperrt `/api/cron/*`. Alte
+    schreibende Workflows bis zur separat freigegebenen Ablösung gesperrt halten.
 
-**D. App umstellen**
+**D. Nachlauf**
 
-13. App-VHost aktivieren (Apache reload) und über Host/`curl` mit `Host`-Header
-    prüfen: TLS, Header, `/api/health`, Login weiterleitung, kein `/api/cron/*`
-    öffentlich (404).
-14. DNS für `app.mithelmut.de` auf Hetzner umstellen.
-15. Anmeldelinks/Resetlinks/Einladungslinks auf `app.mithelmut.de` prüfen
-    (Vorbereitung: `HELMUT_PUBLIC_URL`, `HELMUT_CANONICAL_HOST`,
-    `IMPRESSUM_URL` → `https://www.mithelmut.de/impressum.html`,
-    `BOT_USER_AGENT` mit www-Impressum).
-16. Alte Vercel-Aliasse, unveränderliche Deployments und Vorschauen
-    (`*-git-*vercel.app`) so stilllegen, dass sie keine Kundensitzungen,
-    Einmallinks oder Token mehr annehmen. Alt-Sessions/Alt-Einmallinks
-    kontrolliert auslaufen lassen/widerrufen. Kein automatischer Transfer von
-    Browser-Cache/Push zur neuen Herkunft.
-17. GitHub-Workflows/Variablen nachziehen: `vars.HELMUT_PROD_URL` auf die neue
-    App-Herkunft; `health-watch.yml` feste URL anpassen (eigener kleiner Commit).
-18. Betriebsnachweise am Zielhost erheben (Login/Logout, vier Kernbereiche,
-    Rechtanfrage, Büro-Schutz, Quellenblockade App, Briefinglauf, Workerlauf).
-
-**E. Nachlauf**
-
-19. Vercel-Projekte `helmut-pilot` und `helmut-website` erst nach bestätigter
-    Abnahme und geklärter Abrechnung kündigen (eigene Freigabe). `VERCEL_TOKEN`
-    und nicht mehr benötigte Vercel-Secrets danach widerrufen.
-20. `vercel.json`-Crons und `api/index.js` erst entfernen, wenn keine
-    Vercel-Abhängigkeit mehr belegt ist (nicht Teil dieses Umzugs).
-21. `CURRENT_STATE.md` und die betroffenen Dokumente nach Abschluss aktualisieren.
+11. Beide Vercel-Projekte erst nach Betriebsabnahme und geklärter Abrechnung
+    endgültig stilllegen. Vercel-Pro kündigt der Betreiber separat.
+    Unbenutzte Vercel-Zugänge und Secrets einzeln zuordnen und nach Freigabe
+    widerrufen. `vercel.json` und `api/index.js` erst in einer getrennten
+    Codeintegration bereinigen. Betriebsstand nach Abschluss aktualisieren.
 
 ## Rückweg
 
-### Vor Freischaltung (Schritte A–B getestet, öffentlich nichts geändert)
+### Vor Freischaltung
 
-- Vorbereitete App-/Briefing-Dienste stoppen (`systemctl stop`), Timer
-  deaktivieren. Vercel bleibt unverändert erreichbar. Keine Datenbewegung.
+- Sind die alten Wege noch im Vorzustand, die neuen Timer deaktivieren und
+  App/Listener stoppen. Gebundene Apache-Vorwerte wiederherstellen und prüfen.
 
-### Nach Briefing-Umschaltung, vor DNS-Umstellung
+### Sobald alte Wege gesperrt oder neue Timer aktiviert sind
 
-- Hetzner-Timer deaktivieren, Vercel-Crons wieder aktivieren und zurücklesen.
-  Keine zwei Ausgabe-Executor: erst Hetzner-Timer aus, dann Vercel-Crons an.
+- Hetzner-Timer deaktivieren. Aktive Trigger und Handler kontrolliert
+  auslaufen lassen und letzte Quittungen zurücklesen. Bei UNKNOWN beide
+  Ausgabepfade gesperrt lassen. Eine Wiederfreigabe von Vercel-App, Crons oder
+  manuellen Ersatzpfaden ist nur im Rahmen einer neuen ausdrücklichen
+  Betreiberfreigabe zulässig, auch vor der DNS-Umstellung.
 
 ### Nach Website-/App-Freischaltung
 

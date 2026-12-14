@@ -121,11 +121,16 @@ function externeReferenzen(html) {
 }
 
 async function browserProbe(origin, tls) {
+  const kontakt = fs.readFileSync(path.join(website, "kontakt.html"), "utf8");
+  const mailtoNavigation = "window.location.href = 'mailto:";
+  assert.equal(kontakt.split(mailtoNavigation).length, 2, "Der Kontaktentwurf muss vor der Browserausführung abgefangen werden");
+  // Externe Protokollhandler liegen außerhalb der üblichen HTTP-Request-Interception.
+  const kontaktOhneMailprogramm = kontakt.replace(mailtoNavigation, "window.helmutTestEntwurf = 'mailto:");
   const { chromium } = require("playwright");
   const spki = new X509Certificate(tls.ca).publicKey.export({ type: "spki", format: "der" });
   const pin = createHash("sha256").update(spki).digest("base64");
   const launchArgs = ["--disable-background-networking", "--ignore-certificate-errors-spki-list=" + pin,
-    "--host-resolver-rules=MAP www.mithelmut.de 127.0.0.1"];
+    "--host-resolver-rules=MAP www.mithelmut.de 127.0.0.1, MAP * ~NOTFOUND"];
   // System-Chrome kann H.264/MP4 dekodieren; das gebündelte Chromium nicht überall.
   let browser;
   try { browser = await chromium.launch({ channel: "chrome", headless: true, args: launchArgs }); }
@@ -143,19 +148,18 @@ async function browserProbe(origin, tls) {
       const localResponses = [];
       await context.route("**/*", route => {
         const url = route.request().url();
-        if (url.startsWith("mailto:")) return route.continue();
-        if (new URL(url).origin === origin) return route.continue();
+        const target = new URL(url);
+        if (target.origin === origin) {
+          if (target.pathname !== "/kontakt.html") return route.continue();
+          return route.fulfill({ contentType: "text/html; charset=utf-8", body: kontaktOhneMailprogramm,
+            headers: { "x-helmut-kontakt-test": "entwurf-im-speicher" } });
+        }
         foreign.push(url);
         return route.abort();
       });
       const page = await context.newPage();
       const errors = [];
-      const mailtoTargets = [];
       page.on("pageerror", error => errors.push(error.message));
-      page.on("request", request => {
-        const url = request.url();
-        if (url.startsWith("mailto:")) mailtoTargets.push(url);
-      });
       page.on("response", response => {
         localResponses.push({ url: response.url(), status: response.status() });
         if (response.status() >= 400) failedResponses.push(`${response.status()} ${response.url()}`);
@@ -263,6 +267,7 @@ async function browserProbe(origin, tls) {
       }
 
       // Kontaktseite: Navigation dorthin und Formular ohne Backend.
+      const kontaktAntwort = page.waitForResponse(response => new URL(response.url()).pathname === "/kontakt.html");
       if (device.isMobile) {
         await page.locator(".mobile-nav summary").click();
         await page.locator('.mobile-nav-panel a[href="kontakt.html#vorfuehrung"]').click();
@@ -270,6 +275,8 @@ async function browserProbe(origin, tls) {
         await page.locator(".nav-cta").click();
       }
       await page.waitForURL(url => url.pathname.endsWith("/kontakt.html") && url.hash === "#vorfuehrung", { timeout: 10000 });
+      assert.equal((await kontaktAntwort).headers()["x-helmut-kontakt-test"], "entwurf-im-speicher",
+        device.name + ": Formular nur mit aktivem Mailto-Ersatz absenden");
       await page.locator("#demo-form").waitFor({ state: "visible", timeout: 10000 });
       await page.waitForFunction(() => { const b = document.querySelector('#demo-form button[type="submit"]'); return b && !b.disabled; }, null, { timeout: 10000 });
       const form = await page.evaluate(() => {
@@ -292,6 +299,7 @@ async function browserProbe(origin, tls) {
       const submit = page.locator('#demo-form button[type="submit"]');
       await submit.click();
       assert.equal(await page.locator("#form-status").isVisible(), false, device.name + ": leeres Formular öffnet keinen Entwurf");
+      assert.equal(await page.evaluate(() => window.helmutTestEntwurf), undefined, device.name + ": kein Entwurf gespeichert");
       await page.fill("#name", "Test Büro");
       await page.fill("#email", "test@example.invalid");
       await page.fill("#organisation", "Testbüro");
@@ -299,15 +307,12 @@ async function browserProbe(origin, tls) {
       await page.fill("#need", "Fristen im Überblick");
       await page.check("#privacy");
       assert.equal(await page.evaluate(() => document.getElementById("demo-form").checkValidity()), true, device.name + ": Formular gültig");
-      mailtoTargets.length = 0;
-      const entwurfAnfrage = page.waitForEvent("request", request => request.url().startsWith("mailto:"), { timeout: 10000 });
       await submit.click();
-      const entwurfZiel = await entwurfAnfrage;
       const entwurf = await page.evaluate(() => ({
+        target: window.helmutTestEntwurf,
         statusSichtbar: !document.getElementById("form-status").hidden,
         statusText: document.getElementById("form-status").textContent }));
-      entwurf.target = entwurfZiel.url() || mailtoTargets[0] || "";
-      assert.ok(entwurf.target.startsWith("mailto:hallo@mithelmut.de?subject="), device.name + ": Mailto-Entwurf erzeugt");
+      assert.ok(entwurf.target?.startsWith("mailto:hallo@mithelmut.de?subject="), device.name + ": Mailto-Entwurf erzeugt");
       const params = new URL(entwurf.target).searchParams;
       assert.ok((params.get("subject") || "").includes("Test Büro") && (params.get("subject") || "").includes("Testbüro"),
         device.name + ": Betreff enthält Name und Organisation");

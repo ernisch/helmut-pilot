@@ -90,32 +90,35 @@ Aufgabe dieses Umzugs und wird nicht eingeführt.
 - `.github/workflows/briefing-watchdog.yml` Z. 59:
   `BASE_URL: ${{ vars.HELMUT_PROD_URL || 'https://helmut-pilot.vercel.app' }}`,
   `CRON_SECRET` aus `secrets.HELMUT_CRON_SECRET`. Termin ist bereits pausiert.
-  Nach Umschaltung: `HELMUT_PROD_URL` auf die genehmigte App-Herkunft setzen
-  (Betreiber/Vercel-unabhängige GitHub-Variable).
+  Der manuelle Dispatch bleibt ein schreibender Ersatzpfad. Vor der Umschaltung
+  sperren und zurücklesen. Eine URL-Änderung kann die Cron-Routen des privaten
+  Listeners nicht über die öffentliche App erreichbar machen.
 - `.github/workflows/health-watch.yml` Z. 48: `BASE_URL: https://helmut-pilot.vercel.app`
-  fest im Workflow. Nach Umschaltung anzupassen (eigener kleiner Änderungsschritt,
-  nicht Teil dieser lokalen Vorbereitung).
+  fest im Workflow. Der planmäßige Workflow ist pausiert. Sein Betriebsmonitor
+  verwendet `/api/cron/betriebsmonitor`, der im neuen öffentlichen VHost
+  gesperrt ist. Eine freigegebene Beobachtung am Ziel getrennt nachweisen.
 - Weitere Workflows setzen `VERCEL_ENV: production` für historische/einmalige
   Prüfläufe (u. a. `bereichspaket-*`, `lage-vorstart`, `staff-backfill-one`,
   `verstehen-*`). Sie sind keine laufende Produktabhängigkeit, werden aber
   inventarisiert und nicht in diesem Auftrag geändert.
 
-## 5. Domains und DNS (beim Betreiber zu prüfen)
+## 5. Domains und DNS
 
-Lokal nicht abfragbar. Vor der Umschaltung rein lesend beim DNS-Anbieter und
-in Vercel zu prüfen und zu dokumentieren:
+Am 14.12.2026 öffentlich beim autoritativen Cloudpit-Nameserver abgefragt.
+Der spätere Vorflug bindet zusätzlich die verwalteten Einzelrecords einschließlich
+Mail und Wildcard sowie alle gebundenen Vercel-Aliasse im Betreiberkonto.
 
-| Eintrag | Aktuell erwartet (laut Projekt) | Ziel nach Umschaltung | Erhalt |
+| Eintrag | Beobachteter Stand | Ziel nach Umschaltung | Erhalt |
 | --- | --- | --- | --- |
-| `mithelmut.de` (Apex) | Vercel, 308 → `www.mithelmut.de` | Hetzner-IP bzw. Apache-Apex→www 301 | Website-VHost |
-| `www.mithelmut.de` | Vercel `helmut-website` | Hetzner-IP, TLS-Zertifikat für www+apex | Website-VHost |
-| `app.mithelmut.de` | noch nicht vorhanden/aktiv (lokal nicht belegt) | Hetzner-IP, TLS-Zertifikat | App-VHost |
+| `mithelmut.de` (Apex) | `A 216.150.1.1`, TTL 600 s | Hetzner-IP, Apache-Apex→www 301 | Website-VHost |
+| `www.mithelmut.de` | `CNAME ac620fde258b19e3.vercel-dns-016.com.`, TTL 600 s | Hetzner-IP, TLS-Zertifikat für www+apex | Website-VHost |
+| `app.mithelmut.de` | `A 31.47.241.104`, TTL 600 s | bestätigte Hetzner-IP, TLS-Zertifikat | App-VHost |
 | Mail (MX, SPF, DKIM, DMARC) | bestehender Postfach-/Versandanbieter | unverändert | Muss erhalten bleiben |
 | Wildcard/weitere Subdomains | unbekannt, beim Betreiber prüfen | unverändert, sofern nicht Website/App | Nicht anfassen |
 | `*.vercel.app`-Aliasse/Vorschauen | automatisch durch Vercel | außer Betrieb | Rückweg/Sicherheit |
 
-Keine DNS-Änderung in diesem Auftrag. Die genauen Ist-Werte (TTL, A/AAAA/CNAME,
-Proxy-Status) werden im Umschaltprotokoll durch den Betreiber/Codex belegt.
+Für Apex und App gab es in der Abfrage keine AAAA-Antwort. Die Auflösung
+bestätigt weder die App-Erreichbarkeit noch die Zuordnung zum Zielserver.
 
 ## 6. Umgebungsvariablen und Secrets: Ersatz auf Hetzner
 

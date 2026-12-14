@@ -11,6 +11,95 @@ Production-, DNS-, Vercel-, Push- oder Merge-Aktion.
 Auftrag: [#1635](https://github.com/ernisch/helmut-pilot/issues/1635) ·
 Grundlage: [App-Direktplan](hetzner-app-direkt-20261212.md)
 
+## Unabhängige Übernahme
+
+**14.12.2026 · Sicherung vollständig, Produktionsabnahme offen.** Codex hat
+alle 47 Pfade aus Dateiliste, Manifest, Patch, Ursprungsworktree und den Blobs
+des lokalen Sicherungscommits `0960de27e993035d7f00dc72b916b28497b9900a`
+abgeglichen. Basis war `130fbab335643995a67ab2c8ab103353458bd5bd`, beim Abruf
+identisch mit `origin/main`. Patch-SHA256
+`ae5434d4b65604066cbab35f96179363946971bd4a9b441531afc2162239d005`.
+Der Sicherungscommit erhält auch die übernommenen Zeilenenden der OFL-Texte.
+Der Index des Ursprungsworktrees war leer und blieb unangetastet.
+
+- **Parallelität.** Sieben offene PRs geprüft. #1684, #1681 und #1678 ändern
+  ebenfalls `server.js`, außerhalb des hier geänderten Datenschutzblocks.
+  Die beiden parallelen Abnahme-Worktrees und die aktive Zed-Dateibindung
+  überschnitten sich bei der Prüfung mit keinem der 47 Pfade. Vor Integration
+  erneut abgleichen, besonders die Wechselwirkung zwischen #1681 und der
+  geplanten Sperre bzw. dem Widerruf von Altzugängen.
+- **Website-Herkunft.** Gegen den [Quellcommit](https://github.com/ernisch/helmut-website/tree/365f5fe0c28c83ff8d8193129c467fc93472b377)
+  sind 16 Dateien bytegleich. Die vier HTML-Dateien ändern nur lokale
+  Bibliothekspfade, beide Anmeldelinks und den Hosting-Absatz.
+  Zwei im Import fehlende OG-JPGs sind in den übernommenen Seiten und
+  `support.js` nicht referenziert. Alle drei hinzugefügten Bibliotheksdateien
+  treffen die SHA-384-Werte im ursprünglichen Loader. Bei lokalen Pfaden
+  setzt der generierte Loader selbst kein Browser-SRI. Bibliotheks- und
+  Font-Lizenzen sind im Import enthalten.
+- **Prüfbelege.** Der geschützte Website-Test am angepassten Prüfcode ergab
+  PASS für Chromium Desktop/Mobil und 27 lokale HTTPS-/HTTP-Anfragen, ohne
+  ausgehende Fetch-Versuche. Die Kontaktseite wird für den Browser mit einem
+  verifizierten Test-Ersatz ausgeliefert. Er legt das `mailto:`-Ziel im Speicher
+  ab, bevor Chromium einen Protokollhandler aufrufen kann. Der Test klickt
+  erst nach Prüfung der Ersatzantwort auf Absenden. Versandpfad und
+  Website-Datei blieben unverändert. Der erste Sandbox-Versuch scheiterte
+  vor dem Browser am Loopback-Bind (`EPERM`). Die vorhandenen App-, Mail-,
+  Datenschutz- und Unit-Belege unten wurden wiederverwendet. Sie belegen
+  weder Pflicht-CI noch auf dem Zielhost laufende Units.
+
+### Befunde, die die Freigabe sperren
+
+1. **Dienstinstallation und Env-Grenzen.** Der Installer prüft Modusbits und
+   eine Liste einzelner Env-Namen, weder Eigentümer noch Symlinks. `wert()`
+   liest bei doppelten Zuweisungen den ersten Wert, systemd verwendet den
+   späteren. Der Installer sperrt weder alle `VERCEL_*` noch
+   `HELMUT_OP03_HOSTED`, und erzwingt Backend, V3-Stand und beide
+   Commitkennungen nicht. Vor Hostinstallation diese Vorbedingungen fail
+   closed prüfen und die wirksame Umgebung ohne Secretwerte zurücklesen.
+   Root-Staging und getrennte Laufzeitidentitäten bzw. belegte gleichwertige
+   Isolation sind erforderlich. App und privater Listener laufen im Entwurf
+   beide als `deploy`. Loopback allein isoliert deren Prozessgeheimnisse
+   nicht gegeneinander. Kein Root-Start aus dem veränderbaren App-Checkout.
+2. **Apache im Verbund.** Die Einzelproben bestätigen TLS, Proxy- und
+   Cachegrenzen, statische Inhalte und Video-Range. Im gemeinsamen VHost-Satz
+   bleiben Default-VHost und SNI, exakte Hostprüfung (die interpolierten
+   Hostpunkte sind im Rewrite-RegEx nicht maskiert), Verbot von Symlinks aus
+   dem statischen Root sowie ACME-Erneuerung offen. Der HTTP-VHost leitet
+   auch die ACME-Pfade um. Den gewählten Challengepfad samt Erneuerung vor
+   DNS-Freigabe belegen. App-Cookies haben im geprüften Code kein `Domain`-
+   Attribut. Website und App dürfen im Verbund weder mitgeteilte Cookies
+   noch appbezogene Weiterleitungen oder Inhalte austauschen.
+   [Apache-Options](https://httpd.apache.org/docs/2.4/en/mod/core.html#options)
+3. **Ausgabesicherheit.** Berliner Timer und die ursprünglichen Handler-
+   Zeitfenster passen statisch zusammen. `Conflicts=` beendet beim Start
+   die andere Unit und belegt damit keinen sauber abgeschlossenen Handler.
+   Der `flock` hält nur während des Triggerprozesses. Nach Zeitüberschreitung
+   kann der Handler weiterlaufen. Die statische Prüfung belegt den Umgang
+   mit einem unklaren Ausgang vor dem zweiten Termin und beim Rückweg nicht.
+   Vor Aktivierung den tatsächlichen Handler-/Quittungszustand und das
+   Überlappungsverhalten unter systemd belegen. Bis zur Klärung eines UNKNOWN
+   keine Wiederholung und keinen alten Trigger aktivieren.
+   [systemd.unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#Conflicts=)
+4. **Restabhängigkeiten und Rückweg.** Der manuelle GitHub-Watchdog kann
+   einen Ersatzlauf starten. Der bestehende Health-Workflow fragt einen
+   privaten Cron-Pfad ab. Beide Endpunkte sind beim öffentlichen Direktbetrieb
+   gesperrt. Vor Ablösung der alten Runtime Sperren und neue Beobachtung
+   klären. Der [korrigierte Umschaltplan](vercel-abloesung-umstellung-20261214.md)
+   schließt alte Ausgabepfade, schaltet zuerst die App vor der Website frei
+   und verlangt für jeden Vercel-Rückweg eine eigene Freigabe. DNS-Istwerte
+   stehen im [Inventar](vercel-inventar-20261214.md).
+5. **4-GB-Host und Recht.** Kein gemeinsamer Kapazitäts-, TLS-, systemd- oder
+   Restore-Nachweis am Ziel. Die vorhandene Worker-Messung gilt für den Worker.
+   Vorflug und Hosteinrichtung, AVV mit Anlage 1/TOM und OP-02 einschließlich
+   Logs, Datenschutztexte und Art.-9-/DSFA-Einordnung, OP-01-Restore,
+   bestätigter OP-03/WT2-Ausgangszustand sowie Betreiberfreigaben für Merge,
+   TLS/DNS/Firewall, Sperren/Widerrufe, Timer und echte Abnahme bleiben offen.
+   Zertifikats-/Betriebsmeldungsempfänger, Produktionskonto und etwaige
+   Testmail-/Push-Empfänger separat binden. OP-03-Aktivierung und Vercel-Pro-
+   Kündigung sind separate Betreiberentscheidungen.
+
+Die folgenden Belege beschreiben den übernommenen Vorbereitungsstand.
+
 ## Ergebnis je Aufgabe
 
 | # | Aufgabe | Stand |
