@@ -30,7 +30,14 @@ function konfiguration(env, briefingBetrieb = false) {
     throw Error("Direktbetrieb verlangt production, accounts, Hetzner-Quellenbetrieb und ein Cron-Secret ausschließlich in der privaten Ausgabeeinheit.");
   }
   const port = listenPort(env);
-  if (briefingBetrieb) return { host: `${LOOPBACK}:${port}`, port };
+  if (briefingBetrieb) {
+    // Die Lage-Warteschlange liefert keinen vollständigen Abschlussbeleg für die Ausgabesperre.
+    const { narrativUeberWarteschlange } = require("../lib/helmut/scalable-pipeline");
+    if (narrativUeberWarteschlange(env)) {
+      throw Error("Der private Briefing-Dienst verlangt den Lage-Direktpfad ohne Narrativ-Warteschlange.");
+    }
+    return { host: `${LOOPBACK}:${port}`, port };
+  }
   let origin;
   try { origin = new URL(env.HELMUT_PUBLIC_URL); }
   catch { throw Error("Eine feste HTTPS-App-Herkunft ist erforderlich."); }

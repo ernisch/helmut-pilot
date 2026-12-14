@@ -8,7 +8,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { briefingLaufGesperrt } = require("./hetzner-app-direkt");
+const { briefingLaufGesperrt, konfiguration } = require("./hetzner-app-direkt");
 const { ausgabeFaellig, zeiten } = require("../lib/helmut/quellen-tagesbetrieb");
 const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
 
@@ -83,6 +83,12 @@ async function main() {
   assert.equal(wert(listener, "Service", "ExecStart", "listener"),
     "/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js --briefing-betrieb");
   assert.equal(wert(listener, "Service", "Restart", "listener"), "on-failure");
+  const listenerEnv = {
+    NODE_ENV: "production", HELMUT_AUTH_MODE: "accounts", HELMUT_CRAWL_EXECUTOR: "hetzner",
+    PORT: "4382", CRON_SECRET: "synthetisch", HELMUT_SCALABLE_PIPELINE: "on"
+  };
+  assert.throws(() => konfiguration({ ...listenerEnv, HELMUT_NARRATIV_QUEUE: "an" }, true), /Warteschlange/);
+  assert.deepEqual(konfiguration(listenerEnv, true), { host: "127.0.0.1:4382", port: 4382 });
 
   const erwartet = {
     lage: [["06:45", "06:55"], "06:45"],
