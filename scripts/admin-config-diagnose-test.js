@@ -7,7 +7,7 @@
 //   2. normaler politischer Nutzer (abgeordneter) darf NICHT lesen (403)
 //   3. unangemeldeter Zugriff wird abgewiesen (401/403)
 //   4. es erscheinen NUR die sieben Whitelist-Variablen (eingefrorene Liste)
-//   5. Secrets (Supabase/OpenAI/Vercel/Session/Cron/Pilot) erscheinen NIEMALS im Payload
+//   5. Secrets (Supabase/OpenAI/Session/Cron/Pilot) erscheinen NIEMALS im Payload
 //   6. fehlende Variable -> gesetzt=false + wirksamer Code-Default
 //   7. Werte landen NICHT in allgemeinen Runtime-Logs (Konsolen-Spion)
 //   8. keine beliebige Parametereingabe (Builder ignoriert Fremdnamen strukturell)
@@ -37,7 +37,9 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = `${SECRET_SENTINEL}-supabase-role`;
 process.env.SUPABASE_URL = `https://${SECRET_SENTINEL}-projekt.supabase.co`;
 process.env.OPENAI_API_KEY = `${SECRET_SENTINEL}-openai`;
 process.env.AZURE_OPENAI_API_KEY = `${SECRET_SENTINEL}-azure`;
-process.env.VERCEL_TOKEN = `${SECRET_SENTINEL}-vercel`;
+process.env.DIP_API_KEY = `${SECRET_SENTINEL}-dip`;
+const RELEASE_COMMIT = "4bfd64e5123456789abcdef0123456789abcdef0";
+process.env.HELMUT_COMMIT_SHA = RELEASE_COMMIT;
 process.env.CRON_SECRET = `${SECRET_SENTINEL}-cron`;
 const WHITELIST_SENTINEL = "sichtbarer-testwert-42";
 process.env.HELMUT_SCORING_MODE = WHITELIST_SENTINEL; // nicht geheimer Modus-Wert
@@ -166,8 +168,10 @@ async function login(server, email, password) {
         Array.isArray(cfg) && cfg.find((r) => r.name === "HELMUT_UNDERSTANDING_GATE").gesetzt === false && /off/.test(cfg.find((r) => r.name === "HELMUT_UNDERSTANDING_GATE").codeDefault));
       // 5) Secrets NIE — im GESAMTEN Admin-Payload (nicht nur im Config-Block).
       check("B9 KEIN Secret-Sentinel irgendwo im gesamten Admin-Payload", !asAdmin.body.includes(SECRET_SENTINEL));
-      // Umgebung wird angezeigt (deploy.environment vorhanden).
-      check("B10 Umgebung im Payload (deploy.environment)", typeof payload.system.deploy.environment === "string" && payload.system.deploy.environment.length > 0);
+      const deploy = payload?.system?.deploy;
+      check("B10 Release-Commit und Umgebung werden angezeigt",
+        deploy?.commit === RELEASE_COMMIT.slice(0, 12) && deploy?.branch === null
+        && deploy?.environment === (process.env.NODE_ENV === "production" ? "production" : "development"));
       // 7) Werte nicht in allgemeinen Logs
       check("B11 Whitelist-WERT taucht in keinem Konsolen-Log auf", !logged.some((l) => l.includes(WHITELIST_SENTINEL)));
       check("B12 Secret-Sentinel taucht in keinem Konsolen-Log auf", !logged.some((l) => l.includes(SECRET_SENTINEL)));
@@ -179,7 +183,7 @@ async function login(server, email, password) {
     process.env.HELMUT_AUTH_MODE = prevEnv.mode; if (prevEnv.mode === undefined) delete process.env.HELMUT_AUTH_MODE;
     process.env.HELMUT_ADMIN_EMAIL = prevEnv.mail; if (prevEnv.mail === undefined) delete process.env.HELMUT_ADMIN_EMAIL;
     process.env.HELMUT_ADMIN_PASSWORD = prevEnv.pass; if (prevEnv.pass === undefined) delete process.env.HELMUT_ADMIN_PASSWORD;
-    for (const k of ["SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_URL", "OPENAI_API_KEY", "AZURE_OPENAI_API_KEY", "VERCEL_TOKEN", "CRON_SECRET", "HELMUT_SCORING_MODE"]) delete process.env[k];
+    for (const k of ["SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_URL", "OPENAI_API_KEY", "AZURE_OPENAI_API_KEY", "DIP_API_KEY", "CRON_SECRET", "HELMUT_COMMIT_SHA", "HELMUT_SCORING_MODE"]) delete process.env[k];
   }
 
   // --- C) UI-Verdrahtung: Panel haengt im Admin unter „System & Sicherheit" ---------------
