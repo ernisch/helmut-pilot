@@ -4,6 +4,7 @@
 // Ausschliesslich injizierte Abruf-/Speicheradapter; kein Netz/Modell/Profilzugriff.
 const assert = require("node:assert/strict");
 const P = require("../lib/helmut/scalable-pipeline"), D = require("../lib/helmut/dedup");
+const { executionLocation } = require("../lib/helmut/source-telemetry");
 const at = Date.parse("2026-11-15T12:54:00Z");
 const source = { id: "queue-quelle", name: "Oeffentliche Testredaktion", type: "media", politicalLevel: "bund" };
 const item = n => ({ sourceId: source.id, sourceName: source.name, sourceType: "media",
@@ -16,7 +17,7 @@ function fixture({ items = [first, first, second], result = {}, persistence, ext
   const measured = { sourceId: source.id, sourceName: source.name, ok: true, status: items.length ? "ok" : "empty",
     itemCount: items.length, items, startedAt: "2026-11-15T12:54:00.000Z", finishedAt: "2026-11-15T12:54:00.321Z",
     durationMs: 321, retryCount: 2, duplicateItems: 1, ignoredItems: 0, ...result };
-  const deps = P.workerDeps({ env: { HELMUT_SOURCE_MODE: "on", VERCEL_REGION: "test-region", HELMUT_SUPABASE_TIMEOUT_MS: "1000" },
+  const deps = P.workerDeps({ env: { HELMUT_SOURCE_MODE: "on", HELMUT_EXEC_LOCATION: "test-region", HELMUT_SUPABASE_TIMEOUT_MS: "1000" },
     now: () => at, hardeningConfig: () => ({ enabled: false }),
     crawlAllSources: async () => { calls.crawl++; return { rawItems: items, results: [measured] }; },
     persistRohdokumente: async () => { calls.persist++; return persistence || {
@@ -33,6 +34,10 @@ async function test(name, fn) { await fn(); passed++; console.log("PASS " + name
   const originalFlag = process.env.HELMUT_SOURCE_TELEMETRY;
   try {
     process.env.HELMUT_SOURCE_TELEMETRY = "on";
+    await test("Der Ausführungsort hat einen lokalen Default und eine Längenbegrenzung", () => {
+      assert.equal(executionLocation({}), "local");
+      assert.equal(executionLocation({ HELMUT_EXEC_LOCATION: "a".repeat(45) }), "a".repeat(40));
+    });
     await test("Queue quittiert echte Messungen und nur bestaetigte neue Dokumentkennungen einmal je Quelle", async () => {
       const f = fixture(); const r = await f.run(); assert.equal(r.ok, true);
       assert.equal(f.writes.length, 1); assert.equal(f.writes[0].length, 1);
