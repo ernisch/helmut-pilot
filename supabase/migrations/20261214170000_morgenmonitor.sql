@@ -144,6 +144,7 @@ begin
           and helmut_morgenmonitor.zeitpunkt(p.payload->>'erzeugtAm') = p.generated_at
           and p.generated_at >= (abruf.berlin_tag::timestamp at time zone 'Europe/Berlin')
           and p.generated_at <= b.quittungszeit and b.quittungszeit <= abruf.angenommen_am
+          and q.generated_at = b.quittungszeit
           and q.payload->>'tenantId' = m.user_id
           and q.payload->>'berlinTag' = abruf.berlin_tag::text
           and q.payload->'vertragVersion' = '1'::jsonb and q.payload->>'status' = 'erfolg'
@@ -151,6 +152,8 @@ begin
           and b.beleg->>'tag' = abruf.berlin_tag::text and b.beleg->>'paketId' = p.id
           and b.beleg->>'paketHash' = p.payload->>'inhaltHash'
           and b.beleg->>'profilHash' = p.payload->>'profilHash'
+          and b.beleg->>'briefingHash' ~ '^[0-9a-f]{64}$'
+          and b.beleg->>'briefingHash' = p.payload#>>'{quellenStand,briefingHash}'
           and helmut_morgenmonitor.zeitpunkt(b.beleg->>'paketErzeugtAm') = p.generated_at, false) as gebunden,
         case when b.versorgung->'version' = '1'::jsonb then
           case

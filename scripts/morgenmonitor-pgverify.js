@@ -132,6 +132,32 @@ async function pruefe() {
       select (now() at time zone 'Europe/Berlin')::date, fenster, 1, now() from helmut_morgenmonitor.perioden
       returning reservierung`);
   }
+  async function quittungUnbestimmt() {
+    await db.exec("delete from helmut_morgenmonitor.abrufe");
+    const befund = (await lese(await aktuellerBeleg())).morgen;
+    assert.equal(befund.ungebunden, 1);
+    assert.equal(befund.quellenBestaetigt, 0);
+  }
+  await quittungUnbestimmt();
+  await db.exec(`
+    update public.briefings set payload = payload ||
+      jsonb_build_object('quellenStand', jsonb_build_object('briefingHash', repeat('c', 64)))
+      where slot = 'mandatsbriefing';
+    update public.briefings set payload = jsonb_set(payload, '{ausgabeBeleg,briefingHash}', to_jsonb(repeat('d', 64)))
+      where slot = 'morgenlage';
+  `);
+  await quittungUnbestimmt();
+  await db.exec(`
+    update public.briefings set generated_at = generated_at - interval '1 second',
+      payload = jsonb_set(payload, '{ausgabeBeleg,briefingHash}', to_jsonb(repeat('c', 64)))
+      where slot = 'morgenlage';
+  `);
+  await quittungUnbestimmt();
+  console.log("PASS Fehlender und falscher Briefinghash sowie abweichende Quittungszeit sperren die Bindung");
+  await db.exec(`
+    delete from helmut_morgenmonitor.abrufe;
+    update public.briefings set generated_at = generated_at + interval '1 second' where slot = 'morgenlage';
+  `);
   const gebundenerToken = await aktuellerBeleg();
   const gebunden = (await lese(gebundenerToken)).morgen;
   assert.equal(gebunden.fehlt, 0);
