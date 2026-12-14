@@ -9,6 +9,7 @@ User=helmut-briefing
 Group=helmut-briefing
 WorkingDirectory=/opt/helmut/app
 EnvironmentFile=/etc/helmut/briefing.env
+EnvironmentFile=/opt/helmut/app/release.env
 ExecStart=/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js --briefing-betrieb
 Restart=on-failure
 RestartSec=3

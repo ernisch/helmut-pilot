@@ -10,6 +10,7 @@ release_commit=${1:-}
 
 source_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
 app_dir=/opt/helmut/app
+release_dir=/opt/helmut/releases/$release_commit
 app_env=/etc/helmut/app.env
 briefing_env=/etc/helmut/briefing.env
 trigger_env=/etc/helmut/briefing-trigger.env
@@ -26,19 +27,26 @@ rootgeschuetzt() {
 }
 
 [[ "$source_dir" == /opt/helmut/staging ]] || { echo "Root-Staging unter /opt/helmut/staging erforderlich." >&2; exit 1; }
-for pfad in /opt /opt/helmut "$source_dir" "$app_dir" /etc /etc/helmut "$source_dir/install-app-briefing.sh" "$source_dir"/helmut-*.{service,timer}; do
+for pfad in /opt /opt/helmut /opt/helmut/releases "$release_dir" "$source_dir" /etc /etc/helmut "$source_dir/install-app-briefing.sh" "$source_dir"/helmut-*.{service,timer}; do
   rootgeschuetzt "$pfad" || { echo "Ungeschützter Installationspfad: $pfad" >&2; exit 1; }
 done
-test -d "$app_dir"
-unsicher=$(find "$app_dir" \( ! -user root -o \( ! -type l -a -perm /022 \) \) -print -quit)
+# /opt/helmut/app verweist atomar umschaltbar auf genau einen root-eigenen Release.
+[[ -L "$app_dir" && $(stat -c %u "$app_dir") == 0 && $(readlink -- "$app_dir") == "$release_dir" ]] || {
+  echo "/opt/helmut/app muss auf /opt/helmut/releases/<Release-Commit> verweisen." >&2; exit 1; }
+test -d "$release_dir"
+unsicher=$(find "$release_dir" \( ! -user root -o \( ! -type l -a -perm /022 \) \) -print -quit)
 [[ -z "$unsicher" ]] || { echo "Der App-Release muss root-eigen und schreibgeschützt sein." >&2; exit 1; }
 getent passwd helmut-briefing >/dev/null
 getent group helmut-briefing >/dev/null
-test -f "$app_dir/server.js"
-test -f "$app_dir/scripts/hetzner-app-direkt.js"
-test -d "$app_dir/node_modules"
+test -f "$release_dir/server.js"
+test -f "$release_dir/scripts/hetzner-app-direkt.js"
+test -d "$release_dir/node_modules"
+printf -v release_soll 'HELMUT_COMMIT_SHA=%s\nHELMUT_PRODUCTION_COMMIT=%s\nHELMUT_ASSET_VERSION=%s\n' \
+  "$release_commit" "$release_commit" "$release_commit"
+[[ -f "$release_dir/release.env" && ! -L "$release_dir/release.env" && "$(cat -- "$release_dir/release.env"; printf x)" == "${release_soll}x" ]] || {
+  echo "release.env des Releases fehlt oder nennt eine andere Kennung." >&2; exit 1; }
 for datei in .env.local .env env.local env.local.html; do
-  if [[ -e "$app_dir/$datei" ]]; then
+  if [[ -e "$release_dir/$datei" ]]; then
     echo "Der App-Checkout enthält eine lokale Umgebungsdatei: $datei" >&2
     exit 1
   fi
@@ -100,11 +108,12 @@ for datei in "$app_env" "$briefing_env"; do
   erwarte "$datei" HELMUT_CANONICAL_HOST app.mithelmut.de
   erwarte "$datei" HELMUT_STORAGE_BACKEND supabase
   erwarte "$datei" HELMUT_V3_STORE 1
-  erwarte "$datei" HELMUT_COMMIT_SHA "$release_commit"
-  erwarte "$datei" HELMUT_PRODUCTION_COMMIT "$release_commit"
-  [[ -n $(wert "$datei" HELMUT_ASSET_VERSION) ]] || { echo "HELMUT_ASSET_VERSION fehlt in $(basename -- "$datei")." >&2; exit 1; }
+  # Release-Kennungen kommen ausschließlich aus release.env des aktiven Releases.
+  if grep -Eq '^(HELMUT_COMMIT_SHA|HELMUT_PRODUCTION_COMMIT|HELMUT_ASSET_VERSION)=' "$datei"; then
+    echo "$(basename -- "$datei") enthält eine Release-Kennung; sie gehört nach release.env." >&2
+    exit 1
+  fi
 done
-erwarte "$briefing_env" HELMUT_ASSET_VERSION "$(wert "$app_env" HELMUT_ASSET_VERSION)"
 
 [[ -n $(wert "$briefing_env" CRON_SECRET) ]] || { echo "CRON_SECRET fehlt in briefing.env." >&2; exit 1; }
 
