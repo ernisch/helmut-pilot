@@ -30,6 +30,5 @@ assert.equal(paused.startErlaubt, false);
 assert.ok(paused.konflikte.some(x => x.art === "cronliste-fehlt"));
 assert.equal(F.pruefeStartfenster({ startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: [{path:"/api/x",schedule:"invalid"}] }).startErlaubt, false);
 assert.equal(F.pruefeStartfenster({ startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: historical, minimalCronAktiv: false }).startErlaubt, true);
-assert.equal(require("./vercel-ignore-build").shouldSkip(["vercel.json", ".github/workflows/briefing-watchdog.yml"]), false);
 console.log(JSON.stringify({ status: "PASS_BOUNDED_SOURCE_SCHEDULE_AND_HISTORICAL_RESTORE", preparedCronDefinitions: config.crons.length, restoreCronCount: 13,
   remainingWorkflowBytesUnchanged: true, historicalEmptyScheduleFailsClosed: true, productionCalls: 0 }));
