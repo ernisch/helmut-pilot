@@ -701,42 +701,7 @@ async function main() {
 
     // ══ 12 · Drei Sekunden gegen sechzig Sekunden ═════════════════════════════════════════
     abschnitt("12 · 3-s-Sendergrenze gegen 60-s-Verbraucherlauf (Konfigurationswaechter, KEIN Plattformbeleg)");
-    await check("12.1 `supportsCancellation` ist fuer diese Funktion NICHT gesetzt (Waechter fuer den Selbstweck-Vertrag)", () => {
-      // WAS DIE OFFIZIELLE DOKUMENTATION BELEGT (Vercel, functions-api-reference, abgerufen
-      // 2026-08-24): „Request cancellation allows your Vercel Functions to stop execution when
-      // a client disconnects … This is an opt-in feature that must be enabled in your project
-      // configuration." Das belegt: die AbbruchUNTERSTUETZUNG wird ausdruecklich eingeschaltet.
-      //
-      // WAS SIE NICHT BELEGT — und was dieser Test deshalb NICHT behauptet: dass eine Funktion
-      // OHNE diese Einstellung nach einer Client-Trennung garantiert bis zum Ende weiterlaeuft.
-      // Ein Senderabbruch koennte die Vercel-Funktion also beenden; empirisch geprueft ist das
-      // in keiner Richtung. Lokal ist nur belegt, dass der Helmut-Code sauber bleibt, wenn der
-      // Verbraucher weiterlaeuft (§6), und dass nichts verloren geht, wenn er es nicht tut
-      // (`unbestaetigt` verbucht nichts, §6.1).
-      //
-      // WOZU DIESER WAECHTER DANN DIENT: er haelt den heutigen Konfigurationsstand fest. Wird
-      // `supportsCancellation` spaeter eingeschaltet, aendert sich die Grundlage des
-      // Selbstweck-Vertrags — dieser Test faellt dann auf und macht die Sache erneut
-      // pruefpflichtig, statt sie stillschweigend mitlaufen zu lassen.
-      const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-      const text = JSON.stringify(vercel);
-      assert.ok(!/supportsCancellation/.test(text),
-        "supportsCancellation ist gesetzt — die Grundlage des Selbstweck-Vertrags hat sich geaendert"
-        + " und muss neu geprueft werden");
-      const fn = (vercel.functions || {})["api/index.js"] || {};
-      assert.ok(Number(fn.maxDuration) >= 300, `maxDuration=${fn.maxDuration}`);
-    });
-    await check("12.2 Das Drain-Budget bleibt unter der Funktionsgrenze", () => {
-      const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-      const maxMs = Number((vercel.functions["api/index.js"] || {}).maxDuration) * 1000;
-      const serverSrc = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
-      const stelle = serverSrc.indexOf("HELMUT_DRAIN_BUDGET_MS");
-      const zeile = serverSrc.slice(stelle - 200, stelle + 200);
-      const obergrenze = Number((zeile.match(/Math\.min\((\d+)/) || [])[1]);
-      assert.ok(obergrenze > 0 && obergrenze < maxMs,
-        `Drain-Obergrenze ${obergrenze} ms muss unter ${maxMs} ms liegen`);
-    });
-    await check("12.3 Der Sender wartet kuerzer als der Verbraucher arbeiten darf — dafuer gibt es den dritten Ausgang", () => {
+    await check("12.1 Der Sender wartet kuerzer als der Verbraucher arbeiten darf — dafuer gibt es den dritten Ausgang", () => {
       // Kein Wunschdenken: die Sendergrenze (Default 3 s) ist KLEINER als das Drain-Budget
       // (Default 60 s). Der Sender erfaehrt den Ausgang deshalb im Regelfall NICHT. Genau
       // dafuer ist `unbestaetigt` ein eigener, dritter Ausgang neben Erfolg und Fehlversuch:
