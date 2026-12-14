@@ -1,0 +1,26 @@
+[Unit]
+Description=HELMUT Morgenbriefing-Lauf im privaten Loopback-Listener
+Wants=helmut-briefing-listener.service
+After=helmut-briefing-listener.service
+
+[Service]
+Type=oneshot
+User=helmut-briefing
+Group=helmut-briefing
+WorkingDirectory=/opt/helmut/app
+EnvironmentFile=/etc/helmut/briefing-trigger.env
+StateDirectory=helmut-briefing
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js --briefing-lauf morgen
+TimeoutStartSec=310s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes

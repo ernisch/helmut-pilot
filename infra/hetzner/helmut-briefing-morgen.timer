@@ -1,0 +1,12 @@
+[Unit]
+Description=HELMUT Morgenbriefing-Lauf im privaten Loopback-Listener (Zeitfenster Berlin)
+
+[Timer]
+OnCalendar=*-*-* 07:10:00 Europe/Berlin
+OnCalendar=*-*-* 07:20:00 Europe/Berlin
+AccuracySec=1s
+Persistent=false
+Unit=helmut-briefing-morgen.service
+
+[Install]
+WantedBy=timers.target

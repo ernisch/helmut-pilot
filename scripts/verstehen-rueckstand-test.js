@@ -538,8 +538,9 @@ async function main() {
       && crons.filter((c) => c.path === "/api/cron/understanding").length === 2);
     check("§11.3 der Diagnose-Branch ist für Deployments gesperrt",
       vercel.git.deploymentEnabled["claude/understanding-kapazitaet-diagnose-7meqjr"] === false);
-    check("§11.4 main bleibt entsperrt (kein Eintrag, keine Sperre)",
-      !Object.prototype.hasOwnProperty.call(vercel.git.deploymentEnabled, "main"));
+    check("§11.4 main und der Umzugsbranch lösen keine automatischen Vercel-Deployments aus",
+      vercel.git.deploymentEnabled.main === false
+      && vercel.git.deploymentEnabled["codex/1635-vercel-abloesung-abnahme-20261214"] === false);
     check("§11.5 die bestehenden Sperren bleiben unverändert",
       vercel.git.deploymentEnabled["codex/ki-antwortumschlag-hardening"] === false
       && vercel.git.deploymentEnabled["claude/understanding-telemetrie-korrektur-ty5gb2"] === false);

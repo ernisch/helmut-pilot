@@ -84,7 +84,7 @@ const MUTATIONEN = [
     name: "M6 Schaltflaeche zeigt auf ein anderes Ziel als der Rueckfallweg",
     datei: "lib/helmut/mail-layout.js",
     von: "      ? schaltflaecheHtml(aktionLabel, zielUrl)",
-    nach: "      ? schaltflaecheHtml(aktionLabel, \"https://helmut-website.vercel.app/impressum.html\")"
+    nach: "      ? schaltflaecheHtml(aktionLabel, \"https://www.mithelmut.de/impressum.html\")"
   },
   {
     name: "M7 externes Bild (Zaehlpixel) im Layout",

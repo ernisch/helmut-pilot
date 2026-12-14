@@ -59,6 +59,8 @@ function starteApache(dir, proxyPort, appPort, { cert, key }) {
   const modules = "/usr/libexec/apache2";
   const conf = path.join(dir, "httpd.conf");
   const moduleNames = ["mpm_event", "unixd", "authz_core", "log_config", "setenvif", "ssl", "headers", "proxy", "proxy_http"];
+  const appConf = path.join(dir, "app-apache.conf");
+  fs.copyFileSync(path.join(root, "docs/betrieb/hetzner-app-direkt-apache.conf"), appConf);
   fs.writeFileSync(conf, [
     `ServerRoot "${dir}"`, "ServerName localhost", `Listen ${host}:${proxyPort}`,
     `PidFile "${dir}/httpd.pid"`, `ErrorLog "${dir}/httpd-errors.log"`, "LogLevel warn",
@@ -66,7 +68,7 @@ function starteApache(dir, proxyPort, appPort, { cert, key }) {
     `DocumentRoot "${dir}"`, `Mutex file:${dir} default`,
     `Define HELMUT_APP_LISTEN ${host}:${proxyPort}`, `Define HELMUT_APP_UPSTREAM_PORT ${appPort}`,
     "Define HELMUT_APP_HOST localhost", `Define HELMUT_APP_CERT "${cert}"`, `Define HELMUT_APP_KEY "${key}"`,
-    `Include "${path.join(root, "docs/betrieb/hetzner-app-direkt-apache.conf")}"`
+    `Include "${appConf}"`
   ].join("\n") + "\n");
   try { execFileSync(binary, ["-t", "-f", conf], { stdio: "pipe", timeout: 10000 }); }
   catch (error) { throw Error("Lokale Apache-Konfiguration abgewiesen:\n" + String(error.stderr)); }

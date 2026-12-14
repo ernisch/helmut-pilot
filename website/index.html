@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="business-profile-verification" content="iI34gvONnTDkskiULCZUSn3qVqX9YczavYqqp57K4Ps">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<meta name="description" content="Helmut recherchiert voraus und priorisiert Themen, Fristen und nächste Schritte für Ihr Mandat. Fragen Sie eine persönliche Vorführung an.">
+<title>Helmut für Abgeordnetenbüros | Politische Recherche und Briefing</title>
+<meta name="theme-color" content="#070B16">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Helmut">
+<meta property="og:locale" content="de_DE">
+<meta property="og:title" content="Helmut für Abgeordnetenbüros | Politische Recherche und Briefing">
+<meta property="og:description" content="Helmut recherchiert voraus und priorisiert Themen, Fristen und nächste Schritte für Ihr Mandat. Fragen Sie eine persönliche Vorführung an.">
+<meta property="og:url" content="https://www.mithelmut.de/">
+<meta property="og:image" content="https://www.mithelmut.de/og-image.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Helmut — Der politische KI-Stabschef">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Helmut für Abgeordnetenbüros | Politische Recherche und Briefing">
+<meta name="twitter:description" content="Helmut recherchiert voraus und priorisiert Themen, Fristen und nächste Schritte für Ihr Mandat. Fragen Sie eine persönliche Vorführung an.">
+<meta name="twitter:image" content="https://www.mithelmut.de/og-image.jpg">
+<link rel="canonical" href="https://www.mithelmut.de/">
+<script>
+window.__resources = Object.assign(window.__resources || {}, {
+  "https://unpkg.com/react@18.3.1/umd/react.production.min.js": "./vendor/react.production.min.js",
+  "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js": "./vendor/react-dom.production.min.js",
+  "https://unpkg.com/@babel/standalone@7.29.0/babel.min.js": "./vendor/babel.min.js"
+});
+</script>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+/* Selbst gehostete Schriften — keine externe Verbindung (DSGVO). Lizenz: fonts/OFL-*.txt */
+@font-face{font-family:'Spectral';src:url('fonts/Spectral-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Spectral';src:url('fonts/Spectral-Medium.ttf') format('truetype');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Hanken Grotesk';src:url('fonts/HankenGrotesk-var.ttf') format('truetype-variations');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'IBM Plex Mono';src:url('fonts/IBMPlexMono-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'IBM Plex Mono';src:url('fonts/IBMPlexMono-Medium.ttf') format('truetype');font-weight:500;font-style:normal;font-display:swap}
+/* ============================================================
+   HELMUT — ZENTRALE DESIGN-TOKENS
+   Farben, Typografie, Radien, Schatten, Abstände und Maximal-
+   breiten an EINER Stelle. Zum Anpassen an das finale App-Design
+   nur diese Werte ändern — der Rest der Seite zieht automatisch nach.
+   ============================================================ */
+:root{
+  /* Farben — Flächen */
+  --bg:#070B16; --bg-1:#0A0F1B; --bg-2:#0C1322; --bg-footer:#05080F;
+  /* Farben — Text */
+  --ink:#EAEEF6; --text:#AEB8C9; --text-2:#9BA6B8; --muted:#828EA0; --muted-2:#6E7A8C;
+  /* Farben — Linien */
+  --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.13);
+  /* Akzent (einziger Farbakzent; abgeleitete Töne folgen automatisch) */
+  --accent:#7FA8E0;
+  --accent-strong:color-mix(in srgb, var(--accent) 72%, #ffffff);
+  --accent-dim:color-mix(in srgb, var(--accent) 15%, transparent);
+  --accent-line:color-mix(in srgb, var(--accent) 34%, transparent);
+  /* Flächen-Button (hell) */
+  --solid:#E9EDF5; --solid-hover:#ffffff; --on-solid:#0A0F1C;
+  /* Typografie */
+  --font-display:'Spectral',Georgia,serif;
+  --font-body:'Hanken Grotesk',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,monospace;
+  /* Radien */
+  --r-sm:4px; --r-md:8px; --r-lg:14px; --r-pill:999px;
+  /* Schatten */
+  --shadow-panel:0 30px 70px -34px rgba(0,0,0,.8);
+  --shadow-soft:0 20px 50px -30px rgba(0,0,0,.55);
+  /* Layout */
+  --max:1080px; --max-narrow:820px; --max-text:640px;
+  --sy:88px;              /* vertikaler Abschnitts-Rhythmus (Tweak: Dichte) */
+  --px:clamp(20px,5vw,40px);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font-body);line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:var(--ink);text-decoration:none}
+a:hover{color:var(--accent-strong)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+::selection{background:var(--accent-dim);color:var(--ink)}
+h1,h2,h3,p{margin:0}
+ul{margin:0;padding:0;list-style:none}
+section[id]{scroll-margin-top:92px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.site-header{position:sticky;top:0;z-index:30;background:rgba(7,11,22,.85);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.site-nav{max-width:var(--max);margin:0 auto;padding:13px var(--px);display:flex;align-items:center;justify-content:space-between;gap:18px}
+.nav-brand{display:inline-flex;align-items:center;gap:10px;color:var(--ink);flex:none}
+.nav-brand-mark{width:28px;height:28px;border-radius:8px;background:#EDEFF4;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.nav-brand-mark span{font-family:var(--font-display);font-weight:400;font-size:16px;color:#0A0F1C;line-height:1}
+.nav-brand-name{font-family:var(--font-display);font-weight:400;font-size:21px;color:var(--ink);letter-spacing:-.005em}
+.nav-actions{display:flex;align-items:center;gap:22px}
+.nav-links{display:flex;align-items:center;gap:24px}
+.nav-links a,.login-link{font-size:13.5px;color:var(--text-2)}
+.login-link{padding:8px 0}
+.button{display:inline-flex;align-items:center;justify-content:center;min-height:45px;padding:11px 20px;border-radius:var(--r-sm);font-size:15px;font-weight:600;line-height:1.2;border:1px solid transparent;transition:background .18s ease,border-color .18s ease,color .18s ease,transform .18s ease}
+.button:hover{transform:translateY(-1px)}
+.button-primary{color:var(--on-solid);background:var(--solid)}
+.button-primary:hover{color:var(--on-solid);background:var(--solid-hover)}
+.button-secondary{color:var(--text);background:transparent;border-color:var(--line-2)}
+.button-secondary:hover{color:var(--ink);border-color:rgba(255,255,255,.38)}
+.nav-cta{min-height:38px;padding:8px 16px;font-size:13.5px}
+.mobile-nav{display:none;position:relative}
+.mobile-nav summary{list-style:none;cursor:pointer;font-size:13px;font-weight:600;color:var(--ink);border:1px solid var(--line-2);padding:8px 11px;border-radius:var(--r-sm)}
+.mobile-nav summary::-webkit-details-marker{display:none}
+.mobile-nav-panel{position:absolute;right:0;top:calc(100% + 10px);min-width:210px;padding:8px;border:1px solid var(--line-2);border-radius:var(--r-md);background:#0C1322;box-shadow:var(--shadow-panel)}
+.mobile-nav-panel a{display:block;padding:11px 12px;border-radius:4px;font-size:14px;color:var(--text)}
+.mobile-nav-panel a:hover{background:rgba(255,255,255,.05);color:var(--ink)}
+.mobile-nav-panel a + a{border-top:1px solid var(--line)}
+.section{padding:clamp(56px,8vw,var(--sy)) var(--px);border-top:1px solid var(--line)}
+.section-tinted{background:var(--bg-1)}
+.section-inner{max-width:var(--max);margin:0 auto}
+.section-heading{text-align:center;max-width:var(--max-text);margin:0 auto}
+.eyebrow{font-family:var(--font-mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.section-title{font-family:var(--font-display);font-weight:500;font-size:clamp(26px,3.4vw,34px);line-height:1.18;color:var(--ink);margin:15px auto 0;max-width:32ch;text-wrap:balance}
+.section-intro{font-size:clamp(15.5px,2vw,17px);line-height:1.65;color:var(--text-2);margin:18px auto 0;max-width:59ch;text-wrap:pretty}
+.hero{padding:clamp(28px,5vw,64px) var(--px) clamp(44px,6vw,64px);background:radial-gradient(92% 62% at 50% -8%, var(--accent-dim), transparent 62%)}
+.hero-grid{max-width:var(--max);margin:0 auto;display:grid;grid-template-areas:"heading" "details" "preview";gap:22px;align-items:center;text-align:center}
+.hero-heading{grid-area:heading}
+.hero-details{grid-area:details}
+.hero-eyebrow{display:inline-flex;align-items:center;gap:10px;margin-bottom:clamp(14px,2vw,24px)}
+.hero-title{font-family:var(--font-display);font-weight:500;font-size:clamp(40px,5.2vw,58px);line-height:1.06;letter-spacing:-.018em;color:var(--ink);margin:0 auto;max-width:21ch;text-wrap:balance}
+.hero-title span{display:block}
+.hero-lead{font-size:clamp(17px,2.4vw,19.5px);line-height:1.55;color:var(--text);margin:0 auto;max-width:50ch;text-wrap:pretty}
+.hero-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+.hero-proof{display:flex;justify-content:center;flex-wrap:wrap;gap:8px 16px;margin:22px 0 0;color:var(--muted);font-size:12.5px}
+.hero-proof li{display:flex;align-items:center;gap:6px}
+.hero-proof li::before{content:"✓";font-family:var(--font-mono);font-size:11px;color:var(--accent)}
+
+@media (min-width:768px) and (max-width:959px){
+  .hero-grid{grid-template-areas:"heading heading" "details preview";grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:22px clamp(30px,5vw,50px);text-align:left}
+  .hero-title{max-width:22ch}
+  .hero-lead{max-width:48ch}
+  .hero-actions,.hero-proof{justify-content:flex-start}
+}
+@media (min-width:960px){
+  .hero-grid{grid-template-areas:"heading preview" "details preview";grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:18px clamp(32px,5vw,64px);text-align:left}
+  .hero-heading{align-self:end}
+  .hero-details{align-self:start}
+  .hero-title{margin:0;max-width:21ch}
+  .hero-lead{margin:0;max-width:47ch}
+  .hero-actions{justify-content:flex-start}
+  .hero-proof{justify-content:flex-start}
+}
+@media (max-width:767px){
+  .nav-actions{gap:9px}
+  .nav-links,.login-link{display:none}
+  .mobile-nav{display:block}
+  .site-nav{gap:10px;padding-block:12px}
+  .nav-brand-name{font-size:19px}
+  .nav-cta{display:none}
+  .hero{padding-top:34px}
+  .hero-title{font-size:clamp(32px,8.35vw,41px)}
+}
+.benefit-section{padding:clamp(46px,6vw,72px) var(--px);border-top:1px solid var(--line);background:linear-gradient(180deg,rgba(127,168,224,.045),transparent 60%),var(--bg-1)}
+.benefit-heading{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);gap:20px 54px;align-items:end;max-width:var(--max);margin:0 auto}
+.benefit-heading .section-title{margin:14px 0 0;text-align:left;max-width:22ch}
+.benefit-heading p{font-size:16px;line-height:1.65;color:var(--text-2);max-width:52ch;justify-self:end}
+.outcome-grid{max-width:var(--max);margin:32px auto 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2)}
+.outcome-card{padding:25px 22px 26px;border-left:1px solid var(--line-2);display:flex;flex-direction:column}
+.outcome-card:first-child{border-left:0}
+.outcome-card h3{font-family:var(--font-display);font-size:20px;font-weight:500;line-height:1.2;color:var(--ink)}
+.outcome-card p{font-size:13.5px;line-height:1.6;color:var(--text-2);margin-top:9px}
+@media (max-width:700px){
+  .benefit-heading{grid-template-columns:1fr;gap:16px}
+  .benefit-heading p{justify-self:start}
+  .outcome-grid{grid-template-columns:1fr;border-bottom:0}
+  .outcome-card{min-height:0;border-left:0;border-bottom:1px solid var(--line-2);padding:22px 0}
+}
+
+.faq-list,.calculator{max-width:var(--max-narrow);margin:30px auto 0}
+.hero-video{grid-area:preview;width:100%;max-width:360px;justify-self:center;margin:0}
+.product-video{display:block;width:100%;height:auto;aspect-ratio:9/16;object-fit:contain;background:var(--bg);border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:var(--shadow-panel)}
+.hero-video figcaption{font-size:13.5px;color:var(--text-2);margin-top:8px}
+@media (min-width:768px){
+  .hero-video{max-width:none}
+  .product-video{aspect-ratio:16/9}
+}
+.briefing-example{scroll-margin-top:85px;max-width:var(--max-narrow);margin:30px auto 0}
+.briefing-example,.calculator{border:1px solid var(--line-2);background:var(--bg);border-radius:var(--r-md)}
+.briefing-example figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:8px 20px;flex-wrap:wrap;padding:16px clamp(16px,4vw,24px);border-bottom:1px solid var(--line)}
+.briefing-example figcaption strong{font-family:var(--font-display);font-weight:500;color:var(--ink)}
+.briefing-example figcaption span{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+.briefing-item{padding:clamp(16px,4vw,24px)}
+.briefing-item h2{font-size:17px;font-weight:600;color:var(--ink)}
+.briefing-item dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 22px;margin:12px 0 0;font-size:14px}
+.briefing-item dt{color:var(--accent-strong)}
+.briefing-item dd{margin:0}
+.faq-list{border-top:1px solid var(--line-2)}
+.faq-list details{border-bottom:1px solid var(--line-2)}
+.faq-list summary{padding:16px 0;font-size:16px;font-weight:600;color:var(--ink);cursor:pointer}
+.faq-list details p{max-width:66ch;padding:0 0 18px;font-size:15px;line-height:1.6}
+.calculator{padding:clamp(16px,4vw,28px)}
+.calculator-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.calculator-fields label{display:block;font-size:14px;color:var(--ink)}
+.calculator-fields input{width:100%;margin-top:5px;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--bg-2);color:var(--ink);color-scheme:dark;font:inherit;font-size:16px;padding:8px 10px}
+.calculator-result{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;border-top:1px solid var(--line);margin-top:22px;padding-top:16px}
+.calculator-result output{font-family:var(--font-display);font-size:27px;color:var(--ink);overflow-wrap:anywhere}
+.calculator-comparison{font-size:14px;color:var(--text-2);overflow-wrap:anywhere}
+@media (max-width:680px){
+  .calculator-fields{grid-template-columns:1fr}
+}
+@media (max-width:540px){
+  .briefing-item dl{grid-template-columns:1fr;gap:0}
+  .briefing-item dt:not(:first-child){margin-top:8px}
+}
+</style>
+</helmet>
+
+<header class="site-header">
+<nav class="site-nav" aria-label="Hauptnavigation">
+<a class="nav-brand" href="#top" aria-label="Helmut – zur Startseite">
+<span class="nav-brand-mark" aria-hidden="true"><span>H</span></span>
+<span class="nav-brand-name">Helmut</span>
+</a>
+<div class="nav-actions">
+<div class="nav-links">
+<a href="#vorteile">Vorteile</a>
+<a href="#produkt">Produkt</a>
+<a href="#sicherheit">FAQ</a>
+</div>
+<a class="login-link" href="https://app.mithelmut.de" target="_blank" rel="noopener">Anmelden</a>
+<a class="button button-primary nav-cta" href="kontakt.html#vorfuehrung">Persönliche Vorführung anfragen</a>
+<details class="mobile-nav">
+<summary aria-label="Navigation öffnen">Menü</summary>
+<div class="mobile-nav-panel">
+<a href="#vorteile">Vorteile</a>
+<a href="#briefing">Briefing-Beispiel</a>
+<a href="#produkt">Produkt</a>
+<a href="#sicherheit">FAQ</a>
+<a href="https://app.mithelmut.de" target="_blank" rel="noopener">Anmelden</a>
+<a href="kontakt.html#vorfuehrung">Persönliche Vorführung anfragen</a>
+</div>
+</details>
+</div>
+</nav>
+</header>
+
+<main id="top">
+
+<!-- 1 · HERO -->
+<section class="hero">
+<div class="hero-grid">
+<div class="hero-heading">
+<div class="hero-eyebrow">
+<span style="width:6px;height:6px;background:var(--accent);border-radius:50%"></span>
+<span style="font-family:var(--font-mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)">Ihr digitaler politischer Stabschef</span>
+</div>
+<h1 class="hero-title"><span>Weniger recherchieren.</span> <span>Mehr Politik machen.</span></h1>
+</div>
+<div class="hero-details">
+<p class="hero-lead"><strong>Sehen Sie morgens auf einen Blick, was Ihr Mandat betrifft, welche Fristen anstehen und wo Ihr Büro handeln kann.</strong> Helmut recherchiert vorab und belegt seine Empfehlungen mit nachvollziehbaren Quellen. Für Bundestags- und Landtagsabgeordnete sowie ihre Büros.</p>
+<div class="hero-actions">
+<a class="button button-primary" href="kontakt.html#vorfuehrung">Persönliche Vorführung anfragen</a>
+<a class="button button-secondary" href="#briefing">Beispiel ansehen</a>
+</div>
+<ul class="hero-proof" aria-label="Produktprinzipien">
+<li>Keine KI-Kenntnisse nötig</li>
+<li>Quellen nachvollziehbar</li>
+<li>Entscheidung bleibt bei Ihnen</li>
+</ul>
+</div>
+<figure class="hero-video">
+<video class="product-video" controls="controls" playsinline="playsinline" muted="muted" loop="loop" preload="none" width="1920" height="1080" poster="videos/helmut-desktop-poster.webp" aria-label="Helmut im Einsatz – Produktvideo">
+<source src="videos/helmut-mobile.mp4" type="video/mp4" media="(max-width: 767px)">
+<source src="videos/helmut-desktop.mp4" type="video/mp4">
+</video>
+<figcaption>Helmut im Einsatz</figcaption>
+</figure>
+</div>
+</section>
+
+<!-- 2 · DAS ÄNDERT SICH -->
+<section id="vorteile" class="benefit-section">
+<div class="benefit-heading">
+<div>
+<h2 class="section-title">Andere warten auf Ihre Fragen. Helmut arbeitet voraus.</h2>
+</div>
+<p>Helmut recherchiert und bereitet politische Informationen automatisch auf. So beginnen Sie den Tag mit einer Einordnung für Ihr Mandat und gewinnen Zeit für die politische Arbeit.</p>
+</div>
+<div class="outcome-grid">
+<article class="outcome-card">
+<h3>Früh sehen, was sich ändert</h3>
+<p>Helmut macht relevante Entwicklungen, Chancen, Risiken und Fristen sichtbar, damit Sie rechtzeitig reagieren können.</p>
+</article>
+<article class="outcome-card">
+<h3>Konkrete nächste Schritte</h3>
+<p>Zu einer Priorität gehört ein Handlungsvorschlag mit Begründung und Quellenbelegen.</p>
+</article>
+<article class="outcome-card">
+<h3>Textentwürfe auf Wunsch</h3>
+<p>Für einen belegten Vorgang können Sie etwa ein Statement beauftragen. Sie wählen den Vorgang und das Format.</p>
+</article>
+</div>
+</section>
+
+<!-- 5 · DIE VIER BEREICHE -->
+<section id="produkt" class="section">
+<div class="section-heading">
+<div class="eyebrow">Die vier Bereiche</div>
+<h2 class="section-title">Politische Informationsflut. Auf das Wesentliche reduziert.</h2>
+<p class="section-intro">Von der politischen Einordnung über das persönliche Briefing bis zum Textentwurf auf Ihren Auftrag.</p>
+</div>
+<ul style="max-width:var(--max-narrow);margin:30px auto 0">
+<li style="display:flex;flex-wrap:wrap;gap:10px 28px;align-items:baseline;padding:26px 0;border-top:1px solid var(--line)">
+<div style="flex:0 0 200px;min-width:160px">
+<div style="font-family:var(--font-display);font-size:23px;color:var(--ink)">Lage</div>
+<div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-top:6px">Überblick</div>
+</div>
+<div style="flex:1 1 320px;font-size:15.5px;line-height:1.6;color:var(--text-2)">Politische Sachverhalte mit ihrem belegten Stand und dem Hintergrund, den Sie zur Einordnung brauchen.</div>
+</li>
+<li style="display:flex;flex-wrap:wrap;gap:10px 28px;align-items:baseline;padding:26px 0;border-top:1px solid var(--line)">
+<div style="flex:0 0 200px;min-width:160px">
+<div style="font-family:var(--font-display);font-size:23px;color:var(--ink)">Radar</div>
+<div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-top:6px">Umfeld</div>
+</div>
+<div style="flex:1 1 320px;font-size:15.5px;line-height:1.6;color:var(--text-2)">Neue Entwicklungen in Ihrem Wahlkreis, Ihren Ausschüssen und zu Ihren politischen Schwerpunkten.</div>
+</li>
+<li style="display:flex;flex-wrap:wrap;gap:10px 28px;align-items:baseline;padding:26px 0;border-top:1px solid var(--line)">
+<div style="flex:0 0 200px;min-width:160px">
+<div style="font-family:var(--font-display);font-size:23px;color:var(--ink)">Briefing</div>
+<div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-top:6px">Empfehlung</div>
+</div>
+<div style="flex:1 1 320px;font-size:15.5px;line-height:1.6;color:var(--text-2)">Ihr Morgenbriefing ordnet den Handlungsbedarf und zeigt, was jetzt wichtig ist und warum.</div>
+</li>
+<li style="display:flex;flex-wrap:wrap;gap:10px 28px;align-items:baseline;padding:26px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+<div style="flex:0 0 200px;min-width:160px">
+<div style="font-family:var(--font-display);font-size:23px;color:var(--ink)">Büro</div>
+<div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-top:6px">Umsetzung</div>
+</div>
+<div style="flex:1 1 320px;font-size:15.5px;line-height:1.6;color:var(--text-2)">Entwürfe zu ausreichend belegten Vorgängen, sobald Sie einen Text ausdrücklich in Auftrag geben.</div>
+</li>
+</ul>
+<figure id="briefing" class="briefing-example">
+<figcaption><strong>Morgenbriefing</strong><span>Fiktives Beispiel</span></figcaption>
+<div class="briefing-item">
+<h2>Ausschussanhörung zum Netzausbau vorgezogen</h2>
+<dl>
+<dt>Mandatsbezug</dt><dd>Die Anhörung betrifft Ihren Ausschuss.</dd>
+<dt>Empfehlung</dt><dd>Prüfen Sie, ob Ihr Büro die Fragen bis Donnerstag um 12 Uhr einreichen kann.</dd>
+<dt>Beleg und offene Punkte</dt><dd>Die Ausschussmitteilung nennt den Termin. Die Sachverständigenliste steht noch aus.</dd>
+</dl>
+</div>
+</figure>
+</section>
+
+<section id="sicherheit" class="section section-tinted">
+<div class="section-heading">
+<h2 class="section-title">Häufige Fragen</h2>
+</div>
+<div class="faq-list">
+<details>
+<summary>Was unterscheidet Helmut von ChatGPT?</summary>
+<p>Helmut recherchiert im Hintergrund für Ihr Mandat und bereitet ein persönliches Morgenbriefing vor. Sie können damit arbeiten, ohne eine Frage zu formulieren oder KI-Kenntnisse mitzubringen.</p>
+</details>
+<details>
+<summary>Was unterscheidet Helmut von einem Pressespiegel?</summary>
+<p>Helmut ordnet Meldungen und amtliche Vorgänge nach ihrer Bedeutung für Ihr Mandat. Das Briefing benennt den aktuellen Anlass, zeigt mögliche Fristen und schlägt einen konkreten nächsten Schritt vor.</p>
+</details>
+<details>
+<summary>Wie berücksichtigt Helmut mein Mandat?</summary>
+<p>Ihr Profil gibt vor, welche politische Ebene, welcher Wahlkreis, welche Ausschüsse und welche politischen Schwerpunkte für Sie relevant sind. In der Vorführung klären wir, welche Quellen für Ihr Mandat abgedeckt sind.</p>
+</details>
+<details>
+<summary>Woher stammen die Informationen?</summary>
+<p>Die Recherche stützt sich je nach Mandat auf Quellen aus Parlamenten, Regierungen und Ministerien sowie auf überregionale und regionale Medien und Fachinstitutionen. Quellenbelege machen die Einordnung nachvollziehbar. Offene Fragen und Einschränkungen der Quellenabdeckung werden kenntlich gemacht.</p>
+</details>
+<details>
+<summary>Behalte ich die Kontrolle über Entscheidungen und Texte?</summary>
+<p>Sie entscheiden, ob Sie eine Empfehlung aufgreifen. Helmut erstellt politische Textentwürfe auf Ihren ausdrücklichen Auftrag. Sie prüfen den Entwurf und entscheiden selbst, ob und wie Sie ihn verwenden, versenden oder veröffentlichen.</p>
+</details>
+<details>
+<summary>Wie werden Nutzerbereiche getrennt?</summary>
+<p>Helmut ordnet Inhalte dem jeweiligen Nutzerbereich zu und prüft den Zugriff in der Anwendung. In der Vorführung erläutern wir Zugriffsrechte, Datenfluss und die Einrichtung für Ihr Büro.</p>
+</details>
+</div>
+</section>
+
+<section id="wirtschaftlichkeit" class="section">
+<div class="section-heading">
+<h2 class="section-title" id="calculator-title">Was ist die gewonnene Zeit wert?</h2>
+<p class="section-intro" id="calculator-note">Modellrechnung mit 20 Arbeitstagen im Monat. Der Gegenwert beruht auf Ihren Annahmen und entspricht keiner zugesicherten Zeitersparnis oder tatsächlichen Senkung der Personalkosten.</p>
+</div>
+<div class="calculator" aria-labelledby="calculator-title" aria-describedby="calculator-note">
+<div class="calculator-fields">
+<div><label for="saved-minutes">Zeitersparnis (Minuten pro Tag)</label><input id="saved-minutes" type="number" min="0" max="1440" step="1" sc-camel-default-value="30" inputmode="numeric" required></div>
+<div><label for="hourly-cost">Personalkosten (€ pro Stunde)</label><input id="hourly-cost" type="number" min="0" step="0.01" sc-camel-default-value="40" inputmode="decimal" required></div>
+<div><label for="monthly-price">Monatspreis (€), optional</label><input id="monthly-price" type="number" min="0.01" step="0.01" inputmode="decimal"></div>
+</div>
+<div class="calculator-result">
+<span>Rechnerischer Gegenwert pro Monat</span>
+<output id="monthly-value" for="saved-minutes hourly-cost monthly-price" aria-live="polite">400,00 €</output>
+</div>
+<p class="calculator-comparison" id="price-comparison" aria-live="polite" hidden></p>
+</div>
+</section>
+
+<!-- Abschluss -->
+<section style="padding:clamp(64px,10vw,116px) var(--px);border-top:1px solid var(--line);text-align:center;background:radial-gradient(90% 70% at 50% 120%, var(--accent-dim), transparent 60%)">
+<div style="max-width:var(--max-text);margin:0 auto">
+<h2 style="font-family:var(--font-display);font-weight:500;font-size:clamp(32px,5.2vw,50px);line-height:1.08;letter-spacing:-.01em;color:var(--ink);margin:0;text-wrap:balance">Helmut. Was jetzt zählt.</h2>
+<p class="section-intro">Erleben Sie, wie Helmut Informationen für Ihr Mandat priorisiert. Bringen Sie gern eine Frage aus Ihrem Büroalltag mit.</p>
+<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:34px">
+<a class="button button-primary" href="kontakt.html#vorfuehrung">Persönliche Vorführung anfragen</a>
+</div>
+</div>
+</section>
+
+</main>
+
+<!-- 10 · FOOTER -->
+<footer style="background:var(--bg-footer);border-top:1px solid var(--line)">
+<div style="max-width:var(--max);margin:0 auto;padding:clamp(40px,6vw,56px) var(--px);display:flex;flex-wrap:wrap;justify-content:space-between;gap:28px 40px">
+<div>
+<div style="display:flex;align-items:center;gap:11px">
+<span style="width:30px;height:30px;border-radius:9px;background:#EDEFF4;display:inline-flex;align-items:center;justify-content:center;flex:none"><span style="font-family:var(--font-display);font-weight:400;font-size:17px;color:#0A0F1C;line-height:1">H</span></span>
+<span style="font-family:var(--font-display);font-weight:400;font-size:20px;color:var(--ink);letter-spacing:-.005em">Helmut</span>
+</div>
+<div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-top:8px">Digitaler politischer Stabschef</div>
+</div>
+<nav aria-label="Rechtliches" style="display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-start">
+<a href="impressum.html" style="font-size:13.5px;color:var(--text-2)" style-hover="color:var(--ink)">Impressum</a>
+<a href="datenschutz.html" style="font-size:13.5px;color:var(--text-2)" style-hover="color:var(--ink)">Datenschutz</a>
+<a href="kontakt.html" style="font-size:13.5px;color:var(--text-2)" style-hover="color:var(--ink)">Kontakt</a>
+</nav>
+</div>
+<div style="border-top:1px solid var(--line)">
+<div style="max-width:var(--max);margin:0 auto;padding:18px var(--px);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px">
+<span style="font-size:12px;color:var(--muted)">© 2026 Helmut</span>
+</div>
+</div>
+</footer>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{
+  &quot;accent&quot;: {&quot;editor&quot;:&quot;color&quot;,&quot;default&quot;:&quot;#7FA8E0&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;#7FA8E0&quot;,&quot;#6E93CB&quot;,&quot;#5E86D6&quot;,&quot;#93A2B6&quot;],&quot;section&quot;:&quot;Erscheinungsbild&quot;},
+  &quot;density&quot;: {&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;Ruhig&quot;,&quot;options&quot;:[&quot;Ruhig&quot;,&quot;Kompakt&quot;],&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Erscheinungsbild&quot;}
+}">
+class Component extends DCLogic {
+  componentDidMount(){
+    try { document.documentElement.lang = 'de'; } catch (e) {}
+    this.applyTheme();
+    this.setupMobileNav();
+    this.setupCalculator();
+    this.setupProductVideo();
+  }
+  setupProductVideo(){
+    const video = document.querySelector('.product-video');
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      video.poster = 'videos/helmut-mobile-poster.webp';
+    }
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      video.muted = true;
+      video.autoplay = true;
+      video.play().catch(() => {});
+    }
+  }
+  setupMobileNav(){
+    const menu = document.querySelector('.mobile-nav');
+    if (!menu) return;
+    const summary = menu.querySelector('summary');
+    const syncLabel = () => summary.setAttribute('aria-label', menu.open ? 'Navigation schließen' : 'Navigation öffnen');
+    const closeOnNavigate = (event) => {
+      if (event.target.closest('a')) menu.open = false;
+    };
+    const closeOnOutside = (event) => {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && menu.open) {
+        menu.open = false;
+        summary.focus();
+      }
+    };
+    menu.addEventListener('toggle', syncLabel);
+    menu.addEventListener('click', closeOnNavigate);
+    document.addEventListener('click', closeOnOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    this.cleanupMobileNav = () => {
+      menu.removeEventListener('toggle', syncLabel);
+      menu.removeEventListener('click', closeOnNavigate);
+      document.removeEventListener('click', closeOnOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }
+  setupCalculator(){
+    const calculator = document.querySelector('.calculator');
+    const minutes = calculator.querySelector('#saved-minutes');
+    const hourlyCost = calculator.querySelector('#hourly-cost');
+    const price = calculator.querySelector('#monthly-price');
+    const value = calculator.querySelector('#monthly-value');
+    const comparison = calculator.querySelector('#price-comparison');
+    const euros = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+    const factor = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+
+    const update = () => {
+      const monthlyValue = minutes.valueAsNumber / 60 * hourlyCost.valueAsNumber * 20;
+      const valid = minutes.validity.valid && hourlyCost.validity.valid && Number.isFinite(monthlyValue);
+      value.textContent = valid ? euros.format(monthlyValue) : 'Bitte gültige Werte eingeben.';
+      const ratio = monthlyValue / price.valueAsNumber;
+      const validPrice = valid && price.validity.valid && Number.isFinite(ratio);
+      comparison.hidden = !validPrice;
+      comparison.textContent = validPrice ? 'Verhältnis zum angenommenen Monatspreis: ' + factor.format(ratio) + ' : 1' : '';
+    };
+
+    calculator.addEventListener('input', update);
+    update();
+    this.cleanupCalculator = () => calculator.removeEventListener('input', update);
+  }
+  componentWillUnmount(){
+    if (this.cleanupCalculator) this.cleanupCalculator();
+    if (this.cleanupMobileNav) this.cleanupMobileNav();
+  }
+  componentDidUpdate(){ this.applyTheme(); }
+  applyTheme(){
+    const root = document.documentElement;
+    if (this.props.accent) root.style.setProperty('--accent', this.props.accent);
+    root.style.setProperty('--sy', this.props.density === 'Kompakt' ? '62px' : '88px');
+  }
+}
+</script>
+</body>
+</html>

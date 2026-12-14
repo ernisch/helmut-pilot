@@ -4909,6 +4909,18 @@ function sendSetPasswordPage(response) {
 
 function sendPrivacyPage(response) {
   const ai = aiRecipientDescriptor();
+  // Der Hosting-Empfänger folgt dem tatsächlichen Betriebsweg. Vor der
+  // Umstellung bleibt der Vercel-Text erhalten; auf dem Hetzner-Direktbetrieb
+  // erscheint der vorbereitete Hetzner-Text. Rechtliche Freigabe und AVV
+  // bleiben vor Freischaltung nachzuweisen.
+  const hetznerHosting = !process.env.VERCEL && process.env.HELMUT_EXEC_LOCATION === "hetzner-de";
+  const hostingRecipient = hetznerHosting
+    ? `<li><strong>Hetzner Online GmbH</strong> für Hosting und Serverfunktionen. Die Helmut-App wird auf einem Server in Deutschland bei der Hetzner Online GmbH betrieben. Hetzner kann außerdem technische System- und Zugriffsdaten nach den eigenen Vertrags- und Datenschutzbedingungen verarbeiten.</li>`
+    : `<li><strong>Vercel</strong> für Hosting und Serverfunktionen. Die Helmut Production-Funktionen sind derzeit in Frankfurt (<code>fra1</code>) konfiguriert. Vercel kann außerdem technische System- und Zugriffsdaten nach den eigenen Vertrags- und Datenschutzbedingungen verarbeiten.</li>`;
+  const hostingLead = hetznerHosting ? "Hetzner" : "Vercel";
+  const dpaLinks = hetznerHosting
+    ? `<a href="https://supabase.com/legal/customer-resources/data-processing-addendum">Supabase</a> und <a href="https://learn.microsoft.com/azure/ai-foundry/responsible-ai/openai/data-privacy">Microsoft Azure</a>`
+    : `<a href="https://vercel.com/legal/dpa">Vercel</a>, <a href="https://supabase.com/legal/customer-resources/data-processing-addendum">Supabase</a> und <a href="https://learn.microsoft.com/azure/ai-foundry/responsible-ai/openai/data-privacy">Microsoft Azure</a>`;
   response.writeHead(200, htmlHeaders());
   response.end(`<!doctype html>
 <html lang="de">
@@ -4971,17 +4983,17 @@ function sendPrivacyPage(response) {
 
       <h2>6. Empfänger und technische Dienstleister</h2>
       <ul>
-        <li><strong>Vercel</strong> für Hosting und Serverfunktionen. Die Helmut Production-Funktionen sind derzeit in Frankfurt (<code>fra1</code>) konfiguriert. Vercel kann außerdem technische System- und Zugriffsdaten nach den eigenen Vertrags- und Datenschutzbedingungen verarbeiten.</li>
+        ${hostingRecipient}
         <li><strong>Supabase</strong> für Datenbank und Datenspeicherung. Das aktuelle Production-Projekt liegt in <code>eu-west-1</code> (Irland).</li>
         ${ai.enabled
           ? `<li><strong>${ai.name}</strong> für KI-Textgenerierung. Aktive Bereitstellung: ${ai.deployment ? `<code>${ai.deployment}</code>` : "konfiguriertes Modell"}; Verarbeitung: ${ai.location}. Für eine KI-Anfrage können die dafür erforderlichen öffentlichen Quelleninhalte, Teile des Mandatsprofils und die konkrete Nutzereingabe übermittelt werden.${ai.name === "Microsoft Azure OpenAI" ? " Microsoft erklärt für über Azure bereitgestellte Modelle, dass Prompts und Antworten nicht zum Training der Basismodelle verwendet werden." : ""}</li>`
           : `<li><strong>KI-Dienst</strong>: derzeit ist in dieser Laufzeit kein KI-Empfänger aktiv. Bei Aktivierung wird diese Seite anhand der Laufzeitkonfiguration aktualisiert.</li>`}
         <li><strong>Browser-Push-Infrastruktur</strong> nur bei aktivierten Push-Benachrichtigungen. Dabei werden der technische Push-Endpunkt und die für die Zustellung erforderlichen Benachrichtigungsdaten an den jeweiligen Browser-Push-Dienst übermittelt.</li>
       </ul>
-      <p>Soweit Dienstleister personenbezogene Daten in unserem Auftrag verarbeiten, werden die erforderlichen Vereinbarungen zur Auftragsverarbeitung eingesetzt. Die aktuellen Anbieterinformationen finden sich bei <a href="https://vercel.com/legal/dpa">Vercel</a>, <a href="https://supabase.com/legal/customer-resources/data-processing-addendum">Supabase</a> und <a href="https://learn.microsoft.com/azure/ai-foundry/responsible-ai/openai/data-privacy">Microsoft Azure</a>.</p>
+      <p>Soweit Dienstleister personenbezogene Daten in unserem Auftrag verarbeiten, werden die erforderlichen Vereinbarungen zur Auftragsverarbeitung eingesetzt. Die aktuellen Anbieterinformationen finden sich bei ${dpaLinks}.</p>
 
       <h2>7. Drittlandübermittlungen</h2>
-      <p>Die aktuelle Azure KI-Bereitstellung ${ai.enabled && ai.euDataZone ? "verarbeitet KI-Anfragen in der europäischen Microsoft Azure Datenzone." : "richtet sich nach der jeweils aktiven Anbieter-Konfiguration."} Das Supabase Production-Projekt speichert seine Primärdaten derzeit in Irland. Bei Vercel, Supabase, Browser-Push-Diensten und deren Unterauftragnehmern können je nach Dienst zusätzliche Verarbeitungen außerhalb des Europäischen Wirtschaftsraums stattfinden. Soweit dafür erforderlich, werden die vertraglich vorgesehenen Übermittlungsmechanismen wie Angemessenheitsbeschlüsse oder EU-Standardvertragsklauseln zugrunde gelegt.</p>
+      <p>Die aktuelle Azure KI-Bereitstellung ${ai.enabled && ai.euDataZone ? "verarbeitet KI-Anfragen in der europäischen Microsoft Azure Datenzone." : "richtet sich nach der jeweils aktiven Anbieter-Konfiguration."} Das Supabase Production-Projekt speichert seine Primärdaten derzeit in Irland. Bei ${hostingLead}, Supabase, Browser-Push-Diensten und deren Unterauftragnehmern können je nach Dienst zusätzliche Verarbeitungen außerhalb des Europäischen Wirtschaftsraums stattfinden. Soweit dafür erforderlich, werden die vertraglich vorgesehenen Übermittlungsmechanismen wie Angemessenheitsbeschlüsse oder EU-Standardvertragsklauseln zugrunde gelegt.</p>
 
       <h2>8. Speicherdauer und Löschung</h2>
       <p>Konten, Mandatsprofile und nutzerbezogene Arbeitsinhalte werden grundsätzlich so lange gespeichert, wie sie für den Pilot- oder Nutzungszweck benötigt werden oder gesetzliche Pflichten einer Löschung entgegenstehen. Sitzungen und technische Protokolle werden nur so lange vorgehalten, wie dies für Anmeldung, Sicherheit, Fehleranalyse und Nachweiszwecke erforderlich ist.</p>
