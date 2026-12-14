@@ -1255,10 +1255,8 @@ function sechsProfile() {
       [...weltA.rohitems.keys()].sort().join("|") === [...weltB.rohitems.keys()].sort().join("|"));
     check("7c.4 der Rest bleibt zurueckgestellt und wird vom dedizierten Understanding-Cron geholt",
       (() => {
-        const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    vercel.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
-        return vercel.crons.filter((c) => c.path === "/api/cron/understanding").length === 2;
+        const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
+        return alterZeitplan.filter((c) => c.path === "/api/cron/understanding").length === 2;
       })());
     check("7c.5 der neue Pfad kostet nie MEHR KI-Aufrufe je Lauf als der alte",
       weltB.kiAufrufe <= weltA.kiAufrufe, `${weltB.kiAufrufe} <= ${weltA.kiAufrufe}`);
@@ -1604,9 +1602,7 @@ function sechsProfile() {
   {
     const schedSrc = fs.readFileSync(path.join(ROOT, "lib", "helmut", "scheduler.js"), "utf8");
     const serverSrc = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
-    const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    vercel.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
+    const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
 
     check("9.1 der globale Crawl wird NICHT je Mandat ausgefuehrt (die globale Phase kennt keine Mandatsschleife um den Abruf)",
       /runGlobaleErfassung/.test(schedSrc)
@@ -1657,7 +1653,7 @@ function sechsProfile() {
       // Und: die globale Phase erhoeht kein Budget, sie TEILT (Untergrenze 50 %).
       && /MIN_GLOBAL_ANTEIL = 0\.5/.test(fs.readFileSync(path.join(ROOT, "lib", "helmut", "cron-globalphase.js"), "utf8")));
     check("9.11 kein Bestandscron wurde still veraendert (neu nur Nachlauf- und Rueckstandsslots)",
-      JSON.stringify(vercel.crons) === JSON.stringify([
+      JSON.stringify(alterZeitplan) === JSON.stringify([
         { path: "/api/cron/crawl", schedule: "0 4 * * *" },
         { path: "/api/cron/morning-briefing", schedule: "0 5 * * *" },
         { path: "/api/cron/lage-check", schedule: "0 10 * * *" },
@@ -1676,7 +1672,7 @@ function sechsProfile() {
         // (docs/betrieb/understanding-kapazitaet-2026-08-31.md).
         { path: "/api/cron/understanding-rueckstand", schedule: "30 11 * * *" },
         { path: "/api/cron/understanding-rueckstand", schedule: "30 17 * * *" }
-      ]) && vercel.functions["api/index.js"].maxDuration === 300);
+      ]));
     check("9.12 kein Production-Flag wird als aktiv behauptet: die Dokumentation nennt den Pfad ausdruecklich AUS",
       /DEFAULT AUS/.test(fs.readFileSync(path.join(ROOT, "lib", "helmut", "cron-globalphase.js"), "utf8"))
       && fs.existsSync(path.join(ROOT, "docs", "betrieb", "cron-globalphase.md")));

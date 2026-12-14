@@ -19,7 +19,7 @@ const os = require("os");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
-const ZU_KOPIEREN = ["lib", "scripts", "server.js", "vercel.json", "helmut-flags.json", "package.json", "docs"];
+const ZU_KOPIEREN = ["lib", "scripts", "server.js", "helmut-flags.json", "package.json", "docs"];
 
 function kopiere(quelle, ziel) {
   fs.mkdirSync(ziel, { recursive: true });
@@ -147,9 +147,9 @@ const PROBEN = [
   {
     name: "M11 · ein Cron wird still veraendert",
     invariante: "Cron-Zeiten und -Reihenfolge unveraendert",
-    mutiere: (b) => ersetze(b, "vercel.json",
-      "\"path\": \"/api/cron/crawl\",\n      \"schedule\": \"0 4 * * *\"",
-      "\"path\": \"/api/cron/crawl\",\n      \"schedule\": \"0 3 * * *\"")
+    mutiere: (b) => ersetze(b, "scripts/fixtures/scheduled-crons-before-pre500-pause.json",
+      "\"path\": \"/api/cron/crawl\",\n    \"schedule\": \"0 4 * * *\"",
+      "\"path\": \"/api/cron/crawl\",\n    \"schedule\": \"0 3 * * *\"")
   },
   {
     name: "M12 · die Mandatsphase schwaecht die Sperre `crawl-<mandat>`",

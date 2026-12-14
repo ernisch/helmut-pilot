@@ -79,7 +79,7 @@ function main() {
   check("3.4 arbeite steigt ohne Flag sofort aus",
     (pipelineSrc.match(/if \(!skalierbarerPfadAktiv\(env\)\) \{/g) || []).length >= 2);
 
-  abschnitt("4 · Das Flag ist NICHT in der Dateiallowlist (nur Betreiber ueber Vercel-Env)");
+  abschnitt("4 · Das Flag ist NICHT in der Dateiallowlist (nur Betreiber über die Prozessumgebung)");
   {
     const flags = JSON.parse(fs.readFileSync(path.join(ROOT, "helmut-flags.json"), "utf8"));
     check("4.1 HELMUT_SCALABLE_PIPELINE steht NICHT in helmut-flags.json",
@@ -132,13 +132,11 @@ function main() {
   // und der einzige neue Eintrag ist der flaggeschuetzte Nachlaufslot.
   check("6.5 Die neun historischen Cron-Zeiten sind unveraendert",
     (() => {
-      const v = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-      // Historical schedule contract; live pause guarded by pre500-cron-pause-test.
-      v.crons = require("./fixtures/scheduled-crons-before-pre500-pause.json");
+      const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
       // Kapazitaetssprint 2026-08-31: die Rueckstandsslots gehoeren wie die
       // Nachlaufslots zu den spaeter ergaenzten Routen und werden hier ausgefiltert —
       // geprueft wird, dass die NEUN urspruenglichen Zeiten zeichengleich bleiben.
-      const bestand = (v.crons || []).map((c) => `${c.path}@${c.schedule}`)
+      const bestand = (alterZeitplan || []).map((c) => `${c.path}@${c.schedule}`)
         .filter((s) => !s.startsWith("/api/cron/lage-briefing-nachlauf@")
           && !s.startsWith("/api/cron/understanding-rueckstand@")).sort().join("|");
       return bestand === [
@@ -150,18 +148,16 @@ function main() {
     })(), "die neun Bestandszeiten muessen zeichengleich bleiben");
   check("6.6 Historische Zusatz-Crons sind Nachlauf- und Rueckstandsslots",
     (() => {
-      const v = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-      // Historical schedule contract; live pause guarded by pre500-cron-pause-test.
-      v.crons = require("./fixtures/scheduled-crons-before-pre500-pause.json");
-      const neu = (v.crons || []).map((c) => `${c.path}@${c.schedule}`)
+      const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
+      const neu = (alterZeitplan || []).map((c) => `${c.path}@${c.schedule}`)
         .filter((s) => !/^\/api\/cron\/(crawl|health-report|lage-briefing|lage-check|morning-briefing|pipeline|understanding)@/.test(s));
-      return v.crons.length === 13 && neu.length === 4
+      return alterZeitplan.length === 13 && neu.length === 4
         && neu.sort().join("|") === "/api/cron/lage-briefing-nachlauf@10 6 * * *|/api/cron/lage-briefing-nachlauf@22 6 * * *"
           + "|/api/cron/understanding-rueckstand@30 11 * * *|/api/cron/understanding-rueckstand@30 17 * * *";
     })());
   check("6.7 Kein Cron ruft die OP-30-Maschinerie unmittelbar auf",
     (() => {
-      const { crons } = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
+      const { crons } = JSON.parse(fs.readFileSync(path.join(ROOT, "lib", "helmut", "zeitplan.json"), "utf8"));
       return Array.isArray(crons) && crons.every(c =>
         typeof c?.path === "string" && !/jobqueue|scalable|worker/i.test(c.path));
     })());

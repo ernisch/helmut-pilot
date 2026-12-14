@@ -10,7 +10,7 @@
 //   * seine STARTZEITEN kollidieren mit keinem bestehenden Cron (Mindestabstand
 //     belegt); die LAUFZEITÜBERSCHNEIDUNG 05:45-Lage-Briefing → 05:48-Slot ist
 //     als OFFENER Punkt ausgewiesen und maschinenlesbar benannt (Befund 6),
-//   * Production bleibt UNVERÄNDERT (vercel.json trägt den Rhythmus nicht,
+//   * Production bleibt UNVERÄNDERT (historischer Zeitplan trägt den Rhythmus nicht,
 //     die 13 Bestandseinträge und SLOT_PLAN sind unangetastet),
 //   * kein SQS, Parallelität 1, vorhandener Motor,
 //   * budgetlose Slots enden über die Vorab-Bodenprüfung VOR jeder Lesearbeit,
@@ -30,9 +30,7 @@ let pass = 0, fail = 0;
 function check(name, cond) { console.log(`  ${cond ? "PASS" : "FAIL"}  ${name}`); if (cond) pass += 1; else fail += 1; }
 function abschnitt(t) { console.log(`\n== ${t} ==`); }
 
-const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "vercel.json"), "utf8"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    vercel.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
+const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
 const serverSrc = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
 const minimalSrc = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "minimal-cron.js"), "utf8");
 const rueckstandSrc = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "verstehen-rueckstand.js"), "utf8");
@@ -60,14 +58,14 @@ const rueckstandSrc = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut"
 
   abschnitt("§2 Startzeitkollisionsfreiheit + offene Laufzeitüberschneidung (Befund 6)");
   {
-    const abstand = minimalCron.minutenAbstandZuBestehenden(vercel.crons);
+    const abstand = minimalCron.minutenAbstandZuBestehenden(alterZeitplan);
     check("§2.1 kleinster STARTZEITabstand zu jedem Bestandsslot ist 3 (05:45-Lage-Briefing → :48), nie 0",
       abstand === 3 && abstand > 0);
     check("§2.2 ein nicht parsebarer Bestandseintrag zählt fail-closed als Kollision (0)",
       minimalCron.minutenAbstandZuBestehenden([{ schedule: "*/5 * * * *" }]) === 0);
     check("§2.3 Rückstand-zu-Rückstand belegt überschneidungsfrei: Deadline 280 s ≪ Slottakt 30 min",
       minimalCron.SLOT_DEADLINE_MS < 30 * 60000);
-    const offen = minimalCron.laufzeitUeberschneidungen(vercel.crons, { maxLaufzeitMs: 300000 });
+    const offen = minimalCron.laufzeitUeberschneidungen(alterZeitplan, { maxLaufzeitMs: 300000 });
     // KORRIGIERT 02.09. (adversarialer Review, bestätigter Befund): die frühere
     // Zusage „genau EIN Paar" war zu grün. `laufzeitUeberschneidungen` rechnete
     // nur in EINE Richtung (Slot startet in der Cron-Laufzeit) und übersah den
@@ -94,14 +92,14 @@ const rueckstandSrc = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut"
       && !/schließen Überlappung zusätzlich aus/.test(minimalSrc));
   }
 
-  abschnitt("§3 Production unverändert: vercel.json und SLOT_PLAN tragen den Rhythmus NICHT");
+  abschnitt("§3 Production unverändert: historischer Zeitplan und SLOT_PLAN tragen den Rhythmus NICHT");
   {
-    check("§3.1 vercel.json enthält '18,48' nirgends (kein vorzeitiger Cron-Ausbau)",
-      !JSON.stringify(vercel).includes("18,48"));
+    check("§3.1 historischer Zeitplan enthält '18,48' nirgends (kein vorzeitiger Cron-Ausbau)",
+      !JSON.stringify(alterZeitplan).includes("18,48"));
     check("§3.2 weiterhin exakt 13 Cron-Einträge (die gepinnten Bestandsverträge gelten)",
-      Array.isArray(vercel.crons) && vercel.crons.length === 13);
+      Array.isArray(alterZeitplan) && alterZeitplan.length === 13);
     check("§3.3 die beiden heutigen Rückstandsslots 11:30/17:30 UTC stehen unverändert",
-      vercel.crons.filter((c) => c.path === minimalCron.MINIMAL_CRON_ROUTE).map((c) => c.schedule).sort().join("|") === "30 11 * * *|30 17 * * *");
+      alterZeitplan.filter((c) => c.path === minimalCron.MINIMAL_CRON_ROUTE).map((c) => c.schedule).sort().join("|") === "30 11 * * *|30 17 * * *");
     const slotEintrag = SLOT_PLAN.find((s) => s.process === "understanding-rueckstand");
     check("§3.4 SLOT_PLAN führt understanding-rueckstand unverändert mit [11.5, 17.5] und selbstAnker",
       slotEintrag && slotEintrag.stundenUtc.join(",") === "11.5,17.5" && slotEintrag.selbstAnker === true);

@@ -964,8 +964,8 @@ const alleDokumente = (fam) => {
       && G.globalPhaseEnabled({ HELMUT_CRON_GLOBALPHASE: "off" }) === false);
     check("9.2 dieser Sprint hat das Flag NICHT in die Datei-Allowlist aufgenommen",
       !fs.readFileSync(path.join(ROOT, "helmut-flags.json"), "utf8").includes("HELMUT_CRON_GLOBALPHASE"));
-    check("9.3 `vercel.json` (Cron-Zeiten) enthaelt keinen Bezug auf die Globalphase",
-      !fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8").includes("GLOBALPHASE"));
+    check("9.3 `zeitplan.json` (Cron-Zeiten) enthaelt keinen Bezug auf die Globalphase",
+      !fs.readFileSync(path.join(ROOT, "lib", "helmut", "zeitplan.json"), "utf8").includes("GLOBALPHASE"));
     check("9.4 die Buendelungslogik selbst ist unveraendert: `MIN_BEWEISGEWICHT` = 2, `MAX_CLUSTER_DOKUMENTE` = 60",
       V.MIN_BEWEISGEWICHT === 2 && V.MAX_CLUSTER_DOKUMENTE === 60
       && V.FERN_MIN_BEWEISGEWICHT === 3 && V.VORGANG_FORTSCHREIBUNG_TAGE === 14);

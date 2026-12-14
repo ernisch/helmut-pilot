@@ -543,9 +543,7 @@ const ALLE_FAMILIEN = [...G.FAMILIEN, ...G.ZUSATZFAMILIEN];
     const schedSrc = fs.readFileSync(path.join(ROOT, "lib", "helmut", "scheduler.js"), "utf8");
     const serverSrc = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
     const kSrc = fs.readFileSync(path.join(ROOT, "lib", "helmut", "vorgangskontext.js"), "utf8");
-    const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    vercel.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
+    const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
 
     check("8.1 der ALTPFAD ist unveraendert: ohne Flagge derselbe Ausdruck wie bisher (plus §29-Deadline)",
       // §29 (Reparatursprint 2026-08-20): einzige bewusste Ergaenzung des Alt-Zweigs ist
@@ -568,8 +566,8 @@ const ALLE_FAMILIEN = [...G.FAMILIEN, ...G.ZUSATZFAMILIEN];
     check("8.6 der Kontextvertrag ist ein RIEGEL: eine Verletzung versiegelt FEHLGESCHLAGEN",
       /schritt: "kontextvertrag"[\s\S]{0,300}fatal: true/.test(schedSrc));
     check("8.7 keine Cron-Zeit veraendert",
-      (vercel.crons || []).find((c) => c.path === "/api/cron/crawl").schedule === "0 4 * * *"
-      && (vercel.crons || []).find((c) => c.path === "/api/cron/pipeline").schedule === "0 16 * * *");
+      (alterZeitplan || []).find((c) => c.path === "/api/cron/crawl").schedule === "0 4 * * *"
+      && (alterZeitplan || []).find((c) => c.path === "/api/cron/pipeline").schedule === "0 16 * * *");
     // 8.8 sagt zu: DER K2.1-SPRINT hat keine Migration mitgebracht. Die urspruengliche
     // Fassung prueft das ueber das DATUM (`/2026073|202608/`) und wuerde damit jede spaetere
     // Migration eines FREMDEN Sprints faelschlich als K2.1-Verstoss melden — sie ist an den
