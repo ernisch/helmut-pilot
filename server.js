@@ -100,15 +100,10 @@ const root = __dirname;
 const port = Number(process.env.PORT || 3000);
 // Erlaubte Feedback-Typen (Admin-Inbox). Bewusst schlank, kein freier Text-Typ.
 const FEEDBACK_TYPES = ["relevant", "nicht_relevant", "falsch", "mehr_davon", "weniger_davon", "unklar"];
-// Cache-Busting fuer styles.css/client.js. Leitet sich automatisch vom Deploy ab.
-// Präzedenz (Audit-Folgebranch): VERCEL_GIT_COMMIT_SHA (Git-Integration-Deploy)
-// > HELMUT_ASSET_VERSION (früher von scripts/vercel-deploy.sh, entfernt 14.12.2026,
-// beim CLI-Deploy aus dem Git-SHA gesetzt) > Konstante (nur lokal). WICHTIG: Auf dem CLI-Deploy-Weg
-// setzt Vercel VERCEL_GIT_COMMIT_SHA NICHT — ohne den mittleren Fallback bliebe
-// die Asset-URL über Deploys konstant und Bestandsnutzer bekämen wegen des
-// immutable-Cachings dauerhaft alte client.js/styles.css (gefixte Bugs nie).
-const ASSET_VERSION = String(process.env.VERCEL_GIT_COMMIT_SHA || "").slice(0, 8)
-  || String(process.env.HELMUT_ASSET_VERSION || "").slice(0, 40)
+// Die Asset-Version kommt aus den Release-Metadaten. Lokale Starts können
+// ohne Release-Metadaten weiterhin die App-Shell laden.
+const ASSET_VERSION = String(process.env.HELMUT_ASSET_VERSION || "").slice(0, 40)
+  || String(process.env.HELMUT_COMMIT_SHA || "").slice(0, 8)
   || "20260701-adminfix1";
 const contentTypes = {
   ".html": "text/html; charset=utf-8",
@@ -7518,9 +7513,9 @@ async function buildAdminOverview() {
       // die Betreiberfrage „welche Version läuft gerade?" ohne neue Architektur/Endpoint.
       deploy: {
         version: ASSET_VERSION,
-        commit: process.env.VERCEL_GIT_COMMIT_SHA ? String(process.env.VERCEL_GIT_COMMIT_SHA).slice(0, 12) : null,
-        branch: process.env.VERCEL_GIT_COMMIT_REF || null,
-        environment: process.env.VERCEL_ENV || (process.env.NODE_ENV === "production" ? "production" : "development")
+        commit: String(process.env.HELMUT_COMMIT_SHA || "").slice(0, 12) || null,
+        branch: null,
+        environment: process.env.NODE_ENV === "production" ? "production" : "development"
       },
       // Konfigurations-Diagnose (feste 7er-Whitelist, siehe buildHelmutConfigDiagnose).
       helmutConfig: buildHelmutConfigDiagnose()
