@@ -23,7 +23,10 @@ assert.doesNotMatch(workflow, /^  schedule:/m);
 assert.match(workflow, /^  workflow_dispatch:/m);
 const pauseComments = "  # Zeitplan temporaer pausiert: kontrollierte Vorbereitung des synthetischen500er Nachweises.\n  # Manuelle Dispatchs bleiben unveraendert; Rueckweg nur der schedule-Block aus26d57b69.\n";
 assert.equal(workflow.split(pauseComments).length, 2);
-assert.equal(hash(workflow.replace(pauseComments, "")), "2a91476999fa614c874177cf930c7d2bb8e29011a6d6f36e59fca32db9ea13da", "All manual workflow and job bytes remain unchanged");
+assert.match(workflow, /^ +BASE_URL: \$\{\{ vars\.HELMUT_PROD_URL \}\}$/m);
+assert.match(workflow, /^ +CRON_SECRET: \$\{\{ secrets\.HELMUT_CRON_SECRET \}\}$/m);
+assert.ok(workflow.indexOf('if [ -z "${BASE_URL:-}" ]') < workflow.indexOf("node scripts/watchdog-pipeline-check.js"));
+assert.match(workflow, /if \[ -z "\$\{BASE_URL:-\}" \]; then[\s\S]*?exit 1[\s\S]*?fi/);
 const F = require("../lib/helmut/funktionstest-500");
 const paused = F.pruefeStartfenster({ startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: [], minimalCronAktiv: false });
 assert.equal(paused.startErlaubt, false);
@@ -31,4 +34,4 @@ assert.ok(paused.konflikte.some(x => x.art === "cronliste-fehlt"));
 assert.equal(F.pruefeStartfenster({ startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: [{path:"/api/x",schedule:"invalid"}] }).startErlaubt, false);
 assert.equal(F.pruefeStartfenster({ startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: historical, minimalCronAktiv: false }).startErlaubt, true);
 console.log(JSON.stringify({ status: "PASS_BOUNDED_SOURCE_SCHEDULE_AND_HISTORICAL_RESTORE", preparedCronDefinitions: config.crons.length, restoreCronCount: 13,
-  remainingWorkflowBytesUnchanged: true, historicalEmptyScheduleFailsClosed: true, productionCalls: 0 }));
+  watchdogNurManuellMitKonfiguriertemZiel: true, historicalEmptyScheduleFailsClosed: true, productionCalls: 0 }));

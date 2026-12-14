@@ -1,7 +1,6 @@
 name: Briefing Watchdog
 
-# Unabhängiger Backstop + Health-Check für Helmut.
-# - Triggert täglich den V3-Pipeline-Lauf (falls Vercels eigener Cron ausfällt).
+# Pausierter Ersatzweg zur manuellen Prüfung eines ausdrücklich konfigurierten Ziels.
 # - Prüft die ECHTE Pipeline-Antwort und schlägt fehl (-> GitHub schickt dir eine
 #   E-Mail), wenn der Lauf nicht 200 liefert ODER die Pipeline fachlich fehlschlägt
 #   (Pipeline-/Understanding-Fehler oder keine erfolgreiche Quelle).
@@ -13,8 +12,7 @@ name: Briefing Watchdog
 #
 # TIMEOUT-FIX (2026-07-15): Früher brach `curl --max-time 120` nach 120 s ab und
 # der Workflow behauptete "Pipeline wurde NICHT ausgeführt" — obwohl die Pipeline
-# serverseitig nach ~193 s erfolgreich mit HTTP 200 abschloss (Vercel erlaubt
-# maxDuration=300 s; der Endpoint begrenzt sich intern auf 280 s). Die gesamte
+# serverseitig nach ~193 s erfolgreich mit HTTP 200 abschloss. Die gesamte
 # Aufruf- und Auswertungslogik liegt jetzt in scripts/watchdog-pipeline-check.js
 # (lokal testbar: scripts/watchdog-pipeline-check-test.js):
 #   - Client-Timeout 330 s (> Server-Maximum: der Server antwortet immer vorher).
@@ -56,13 +54,17 @@ jobs:
 
       - name: Pipeline triggern und Erfolg prüfen (testbare Logik, kein Inline-Bash)
         env:
-          BASE_URL: ${{ vars.HELMUT_PROD_URL || 'https://helmut-pilot.vercel.app' }}
+          BASE_URL: ${{ vars.HELMUT_PROD_URL }}
           CRON_SECRET: ${{ secrets.HELMUT_CRON_SECRET }}
           # K7: nur ein manueller Dispatch mit force_run=1 setzt die Übersteuerung;
           # der planmäßige 05:30-Lauf bleibt bedingt (Vorprüfung aktiv).
           WATCHDOG_FORCE_RUN: ${{ github.event.inputs.force_run || '0' }}
         run: |
           set -euo pipefail
+          if [ -z "${BASE_URL:-}" ]; then
+            echo "::error::HELMUT_PROD_URL ist nicht gesetzt."
+            exit 1
+          fi
           if [ -z "${CRON_SECRET:-}" ]; then
             echo "::error::HELMUT_CRON_SECRET ist nicht gesetzt."
             exit 1
