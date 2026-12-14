@@ -1,6 +1,6 @@
 # Lokale Mac-Entwicklung und bestehende Zugänge
 
-Stand: 29.11.2026. Entwicklung lokal auf dem Mac in Codex oder geschütztem Zed.
+Stand: 14.12.2026. Entwicklung lokal auf dem Mac in Codex oder geschütztem Zed.
 Regeln und Freigaben stehen in
 [AGENTS.md](../../AGENTS.md), technische Grenzen in [CLAUDE.md](../../CLAUDE.md).
 Diese Anleitung ist die kanonische Stelle für Befehle und Zugangsnachweise.
@@ -92,28 +92,33 @@ ist gesondert zu prüfen und bleibt an die konkrete Aktionsfreigabe gebunden.
 
 ## Direktes DeepSeek in Codex
 
-Seit 30.11.2026 endet die verpflichtende GPT-Orchestrierung. Flash High
-(`deepseek-flash`) ist für Standardaufgaben vorgesehen, Pro
-(`deepseek-v4-pro`) für komplexere Aufgaben. Der bisherige Router ist für neue
-Aufträge gesperrt. Code, alte Akten und das bisherige Kostenbuch bleiben
-erhalten. [Historischer Betrieb und Rückweg](hybride-entwicklung-20261128.md)
+[Betreiberentscheidung #1687](https://github.com/ernisch/helmut-pilot/issues/1687)
+erlaubt seit 14.12.2026 ausschließlich Flash als DeepSeek-Entwicklungsmodell
+für HELMUT, auch für komplexe Aufgaben und Orchestrierung. GPT und Claude
+bleiben zulässig. Azure OpenAI bleibt produktiver Modellanbieter. DeepSeek Pro
+ist auch als Rückfall und Unteragent ausgeschlossen. Der Hybridrouter und die
+alten Direktstarter bleiben deaktiviert. Kostenbücher, Reservierungen und
+Quittungen bleiben für die Nachweisführung erhalten. Auf dem Mac sperrt
+`helmut-router` den Altstart. `helmut-deepseek status` zeigt das historische
+Kostenbuch lesend. Der geschützte Starter prüft den Hash der lokalen
+Kostenbuch-Bibliothek vor jedem Aufruf.
+[Historischer Betrieb](hybride-entwicklung-20261128.md)
 
-Die [offizielle DeepSeek-Einrichtung für Codex](https://api-docs.deepseek.com/quick_start/agent_integrations/codex/)
-wurde isoliert geprüft. Der vorbereitete Codex-Direktzugang bleibt bis zum
-Nachweis einer technisch wirksamen Kostengrenze und eines beschränkten
-Datei- und Werkzeugzugriffs gesperrt. Eine lokale Preisrechnung, ein
-Saldostand oder der Zed-Deckel begrenzen direkte Codex-Aufrufe nicht. Bei
-der Einrichtung keine Provider-Schlüssel ins Repository übernehmen.
+Aus einem Codex-Auftrag kann der geschützte lokale Starter einen genehmigten
+Flash-Auftrag übergeben. Eine direkte DeepSeek-Sitzung in Codex bleibt bis
+zum Nachweis einer wirksamen Kostenwache und eines beschränkten Datei- und
+Werkzeugzugriffs gesperrt. Der Zed-Deckel gilt nur für den geschützten Starter.
 Der ChatGPT-Fernzugriff verwendet weiterhin die bestehende Desktop-Anmeldung
-und Gerätekopplung. Die Auswahl und Nutzung des direkten DeepSeek-Modells
-von einem gekoppelten Handy ist separat nachzuweisen.
+und Gerätekopplung.
 
 ## Geschützter Zed-Arbeitsbereich
 
-Zed ist für kleine Standardaufgaben mit Flash High zugelassen. Der Betreiber
-gibt Auftrags-ID, eine bearbeitbare Produktdatei unter `lib/helmut/`, optionale
-Kontextdateien und die Kriterien frei. Komplexe Änderungen gehören in den
-freigegebenen Codex-Arbeitsbereich.
+Der Betreiber gibt Auftrags-ID, Dateien und Kriterien frei. Flash High kann
+eine kleine Änderung an einer freigegebenen Produktdatei unter `lib/helmut/`
+vorbereiten. Für komplexe Aufgaben und Orchestrierung liefert Flash im
+Planungsmodus mit reinen Leseeingaben einen Vorschlag für Arbeitsschritte,
+Abhängigkeiten und Abnahmekriterien. Der lokale Host prüft den Plan und
+vollzieht die freigegebenen Schritte. Flash startet selbst keine Agenten.
 
 1. Im aktuellen HELMUT-Checkout offene Aufträge, PRs und Worktrees abgleichen.
    `python3 scripts/helmut-zed.py active` zeigt offene Zed-Dateibindungen.
@@ -147,6 +152,12 @@ freigegebenen Codex-Arbeitsbereich.
    python3 scripts/helmut-zed.py open AUFTRAGS-ID
    ```
 
+   Für einen Plan den Auftrag stattdessen mit
+   `python3 scripts/helmut-zed.py start-plan AUFTRAGS-ID PFAD [WEITERE-PFADE ...]`
+   vorbereiten. Nach demselben freigegebenen Flash-Befehl steht die Ausgabe
+   in `PLAN.md` in der geschützten Kopie. Die Quellkopien behalten ihre Hashes.
+   `receipt` weist Modell, Auftragsbasis, Eingabe- und Plan-Hash sowie Kosten aus.
+
    Netzwerkziel ist ausschließlich `https://api.deepseek.com`. Der Starter
    sendet nur die hashgebundenen, freigegebenen Textdateien und `AUFTRAG.md`.
    Flash hat weder Tools noch Shell. Das Fenster öffnet einen Ordner ohne
@@ -154,7 +165,7 @@ freigegebenen Codex-Arbeitsbereich.
    `~/.codex-deepseek/helmut-zed/`. Die persönlichen Zed-Einstellungen werden
    nicht umgeschrieben. Zed-Fenster und Dateiablage enthalten keine privaten
    Originale, personenbezogenen Daten, Schlüssel oder Produktionszugänge.
-4. Den exakten Kopierdiff prüfen und für den Hosttest im getrennten Git-Worktree
+4. Den Plan vor Ausführung prüfen. Bei einer Änderung den exakten Kopierdiff prüfen und für den Hosttest im getrennten Git-Worktree
    übernehmen, sofern Basis und Ausgangshash noch passen. Nur freigegebene
    Tests via `scripts/lokal.js` ausführen. Der unabhängige Prüfer muss Diff,
    Kriterien und echte Testergebnisse vor dem PR dokumentiert abnehmen.

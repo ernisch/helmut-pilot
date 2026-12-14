@@ -1,38 +1,13 @@
 #!/usr/bin/env node
 "use strict";
 
-/**
- * Helmut DeepSeek Cloud Router v2
- *
- * Delegates bounded work directly to DeepSeek's Responses API.
- * No nested `codex exec`, no nested sandbox and no DeepSeek shell.
- *
- * Read mode:
- *   node scripts/deepseek-cloud-router.js flash high read \
- *     --task-file /tmp/task.txt --file path/to/source.js
- *
- * Write mode:
- *   node scripts/deepseek-cloud-router.js pro high write \
- *     --task-file /tmp/task.txt --file lib/helmut/example.js
- * Optional small edits: --edit-format replacements
- * Optional private artifact: --save-response /tmp/response.private.json
- * Offline reuse of a completed response: replace --save-response with
- * --replay-response and keep the exact same task, route and source contents.
- *
- * Only files passed with --file are editable in write mode. Core project rules
- * are added as read-only context automatically.
- */
+// Offline compatibility for historical router receipts and protocol fixtures.
 
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const cp = require("child_process");
 
-// Betreiberentscheidung 07.11.2026: keine DeepSeek Nutzung bis einschliesslich
-// 31.12.2026; danach nur nach ausdruecklicher erneuter Freigabe reaktivieren.
-// Den Routercode erhalten, nicht loeschen.
-const DEEPSEEK_ROUTER_PAUSED = true;
-
+// Historischer Router. Nur Offline-Replay und injizierte Testtransporte.
 const API_URL = "https://api.deepseek.com/responses";
 const MODELS = Object.freeze({
   flash: "deepseek-flash",
@@ -476,7 +451,8 @@ function parseCurlResponse(raw) {
 
 function callDeepSeek(body, options = {}) {
   const envSource = options.env || process.env;
-  const spawnSync = options.spawnSync || cp.spawnSync;
+  if (!options.spawnSync) throw new Error("legacy-deepseek-transport-disabled");
+  const spawnSync = options.spawnSync;
   const key = options.apiKey || envSource.DEEPSEEK_API_KEY;
   if (!key) throw new Error("DEEPSEEK_API_KEY-fehlt");
 
@@ -740,18 +716,8 @@ function privateResponsePath(file, cwd) {
 }
 
 function main() {
-  if (DEEPSEEK_ROUTER_PAUSED) {
-    process.stderr.write("[deepseek-router] paused-by-operator: no DeepSeek use through 2026-12-31; reactivation requires explicit approval.\n");
-    process.exitCode = 1;
-    return;
-  }
-  try {
-    const result = run();
-    process.stdout.write(JSON.stringify(result) + "\n");
-  } catch (error) {
-    process.stderr.write(`[deepseek-router] ${error.message}\n`);
-    process.exitCode = 1;
-  }
+  process.stderr.write("[deepseek-router] paused-by-operator: legacy router retired for HELMUT (#1687).\n");
+  process.exitCode = 1;
 }
 
 if (require.main === module) main();

@@ -63,10 +63,11 @@ lesenden Wirkungskontrolle. Echte Modellantworten und externe Quellen getrennt
 verifizieren. Lokale Fixtures belegen den jeweiligen lokalen Fall. Bestehende
 Freigaben, Datenschutz, Zeit- und Kostengrenzen gelten für jede Prüfung.
 
-### Direkte Standardentwicklung in Zed
+### Geschützte lokale Arbeit mit Flash
 
-DeepSeek Flash High darf geeignete Standardaufgaben in Zed ohne GPT-Orchestrierung
-bearbeiten. Der Betreiber legt Aufgabe, erlaubte Dateien und Kriterien fest. Ein
+DeepSeek Flash High darf auch komplexe Aufgaben bearbeiten und Orchestrierung
+planen. Der geschützte Starter kann eine kleine Änderung vorbereiten oder
+einen Plan ohne Schreibrecht an den Quellkopien liefern. Der Betreiber legt Aufgabe, erlaubte Dateien und Kriterien fest. Ein
 Auftrag hat genau eine ausfuehrende Umgebung und einen eigenen Arbeitsbereich.
 Vor Beginn und Integration laufende Sitzungen, offene PRs und Dateiumfang
 beider Umgebungen abgleichen. Keine parallele Bearbeitung desselben Auftrags
@@ -88,8 +89,8 @@ Kosten nur anhand der Zed-Quittung melden. Bei unklarem Ausgang die Reservierung
 erhalten und stoppen. Keine automatische Wiederholung oder Anbieterumleitung.
 Vor Integration exakten Diff und Hosttestbelege durch einen unabhaengigen
 Pruefer abnehmen lassen, der den Diff nicht erstellt hat. Pflichtpruefungen,
-PR-Vertrag und Produktionsschutz gelten wie in Codex. Komplexe Aufgaben werden
-in Codex innerhalb des freigegebenen Modell- und Sicherheitsrahmens bearbeitet.
+PR-Vertrag und Produktionsschutz gelten wie in Codex. Der lokale Host prüft
+und vollzieht freigegebene Schritte. Flash erhält keine ausführbaren Werkzeuge.
 
 ## Verbindliche Dauerfreigabe vom 11.11.2026: Push und Merge automatisch bei Gruen
 
@@ -235,27 +236,27 @@ oder einer echten Betreiberentscheidung erneut fragen. Diese Regel
 erteilt keine rechtliche Freigabe des Gesamtprodukts, insbesondere
 nicht zu politischen personenbezogenen Daten, DSFA oder Kundenvertraegen.
 
-## Direkte Modellauswahl ab 30.11.2026
+## Modellauswahl ab 14.12.2026
 
-Der Betreiber waehlt das Modell direkt. DeepSeek Flash High ist fuer geeignete
-Standardaufgaben vorgesehen, DeepSeek Pro ist die Alternative fuer komplexe
-Aufgaben. Der bisherige Hybridrouter ist ausser Betrieb. Code, Kostenbuch,
-Reservierungen und historische Quittungen bleiben als Rueckweg und Nachweise
-erhalten. Eine Reaktivierung braucht eine neue Betreiberentscheidung.
+[Betreiberentscheidung #1687](https://github.com/ernisch/helmut-pilot/issues/1687)
+hebt die zeitliche DeepSeek-Sperre auf. Flash ist das einzige zugelassene
+DeepSeek-Entwicklungsmodell, auch für komplexe Aufgaben und Orchestrierung.
+Die Flash-Freigabe gilt im technisch geschützten Arbeitsablauf. DeepSeek Pro
+ist auch als Fallback oder Unteragent ausgeschlossen. GPT und Claude bleiben
+zulässig. Azure OpenAI bleibt produktiver Modellanbieter. Der Hybridrouter
+bleibt deaktiviert. Historische Quittungen, Kostenbücher und Reservierungen
+bleiben erhalten.
 
-Vor direkter DeepSeek-Nutzung in Codex muessen die Kostengrenze und der Zugriff
-auf ausdruecklich freigegebene, bereinigte Entwicklungsdateien technisch
-abgesichert und belegt sein. Keine Mandanten- oder Produktionsdaten,
-personenbezogenen Daten, privaten Originale oder Logs, Secrets,
-Produktionszugriffe, ungeprueften Werkzeuge oder
-Vollkontexte an einen externen Anbieter geben. Bei ungeklaertem Ergebnis stoppen,
-Belege und Reservierungen erhalten, keine automatische Wiederholung oder
-Anbieterumleitung. Belegte Modellkosten und nutzungsabhaengige Credits getrennt
-ausweisen. Zugang und Modellauswahl begruenden keine Ausgabenfreigabe.
-
-Der geschuetzte Zed-Starter bleibt fuer Flash-Standardaufgaben verfuegbar.
-Die unabhaengige Abnahme sicherheitsrelevanter und in Zed umgesetzter Arbeit,
-die geschuetzten Hosttests und beide Pflichtchecks gelten fort.
+Direkte DeepSeek-Sitzungen in Codex erfordern den vorherigen Nachweis eines
+technisch begrenzten Datei- und Werkzeugzugriffs und einer wirksamen
+Kostengrenze. Der geschützte lokale Starter stellt Flash für freigegebene,
+hashgebundene Textdateien bereit. Mandanten- und Produktionsdaten,
+personenbezogene Daten, private Originale und Logs, Secrets, Produktionszugänge
+und ungeprüfte Vollkontexte sind ausgeschlossen. Bei unklarem Ausgang stoppen,
+Quittungen und Reservierungen erhalten. Keine automatische Wiederholung oder
+Anbieterumleitung. Modellkosten und nutzungsabhängige Credits getrennt
+ausweisen. Eine Modellauswahl erteilt keine Ausgabenfreigabe. Unabhängige
+Abnahme, Hosttests und Pflicht-CI bleiben verbindlich.
 [Aktueller Arbeitsablauf](docs/betrieb/mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex).
 
 ## Sprintstart: kurz und rein lesend

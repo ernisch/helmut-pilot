@@ -26,7 +26,7 @@ Abweichungen festhalten. In Production nach regulärer Integration die Wirkung
 lesend prüfen. Echte Modellantworten und externe Quellen gesondert im
 freigegebenen Rahmen verifizieren.
 
-In Zed bearbeitet Flash High geeignete Standardaufgaben direkt mit dem
+Flash High bearbeitet auch komplexe Aufgaben und plant Orchestrierung mit dem
 [geschuetzten Starter](docs/betrieb/mac-arbeitsablauf-20261128.md#geschützter-zed-arbeitsbereich).
 Auftragsbezogene Kopien und getrennte Git-Zweige verwenden. Der Modellzugriff
 ist auf freigegebene, bereinigte Textdateien beschraenkt. Die separate lokale
@@ -116,9 +116,12 @@ reversibel und eindeutig sinnvoll ist.
 
 ## 6 · Branches, Tests, Pull Requests, Review
 
-Das Modell wird direkt gewaehlt. Flash High ist fuer Standardaufgaben vorgesehen,
-Pro ist die Alternative fuer komplexe Aufgaben. Vor einem direkten externen
-Modellaufruf Zugriffsumfang und wirksame Kostenbegrenzung pruefen. Bei unklarem
+Flash ist das einzige für HELMUT freigegebene DeepSeek-Entwicklungsmodell,
+einschließlich komplexer Aufgaben und Orchestrierung im geschützten Ablauf.
+Pro ist für jeden neuen Auftrag ausgeschlossen, auch als Fallback oder
+Unteragent. GPT und Claude bleiben zulässig, Azure OpenAI bleibt produktiver
+Modellanbieter und der Hybridrouter bleibt deaktiviert. Vor einem direkten
+externen Modellaufruf Zugriffsumfang und wirksame Kostenbegrenzung prüfen. Bei unklarem
 Ausgang den betroffenen Lauf stoppen und Quittungen und Reservierungen erhalten.
 Kein automatischer Wiederholungsversuch oder Anbieterwechsel.
 

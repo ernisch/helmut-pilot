@@ -35,7 +35,7 @@
 
 **29.11. Produktionsaudit.** [Zwei reproduzierte Softwarefehler und Betriebsbelege](betrieb/produktionsfehler-audit-20261129.md). [28.11. Morgensimulation 6/6, Small 2GB/120](betrieb/pilot-restluecken-20261128.md) · [27.11.](betrieb/morgenreparatur-20261127.md) · [26.11.](betrieb/quellenreparatur-20261126.md).
 
-**30.11. Mac:** Hybridrouter für neue Aufträge deaktiviert. [Historische Hybridnachweise](betrieb/hybride-entwicklung-20261128.md#nachweisstand). [Direkter Modellbetrieb und Freigabegrenzen](betrieb/mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex). **25.11. Offline.** [Erhaltene Einzel-, Last- und Monatsnachweise](betrieb/pilot-restluecken-20261128.md#erhaltene-vergleichsnachweise).
+**14.12. Mac:** Flash für komplexe Aufgaben und Orchestrierung, Pro gesperrt ([#1687](https://github.com/ernisch/helmut-pilot/issues/1687)). [Schutzgrenzen](betrieb/mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex) · [Hybridrouter aus, Belege](betrieb/hybride-entwicklung-20261128.md#nachweisstand). **25.11. Offline.** [Erhaltene Einzel-, Last- und Monatsnachweise](betrieb/pilot-restluecken-20261128.md#erhaltene-vergleichsnachweise).
 
 **25.11. Live.** 50/61 bis 06:45 Berlin, 07:20 ohne Tagesanlass. HTTP 521 stoppte um 08:47. Hetzner `5c28a53c` bereit, Mandatszuordnung an. Morgen offen. [521](https://github.com/ernisch/helmut-pilot/pull/1343) · [Beleg](betrieb/quellen-status-20261124.md) · [Hetzner-Updateautomatik aktiv](betrieb/hetzner-quellenworker.md#automatische-worker-updates)
 

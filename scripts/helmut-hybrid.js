@@ -284,6 +284,7 @@ function runTask(task, opts = {}) {
   must(!process.env.HELMUT_AGENT_ROLE || process.env.HELMUT_AGENT_ROLE === 'orchestrator', 'nested-agent-denied');
   must(mode(state).mode === 'hybrid', 'hybrid-not-activated');
   const simulated = Boolean(opts.call && opts.tests);
+  must(simulated, 'legacy-hybrid-disabled');
   const orchestrator = simulated ? opts.session : session(task.session_log, root);
   must(orchestrator.model === ORCHESTRATOR && ['medium', 'high'].includes(orchestrator.effort), 'orchestrator-mismatch');
   must(git(['symbolic-ref', '--short', 'HEAD'], root).startsWith('codex/'), 'isolated-branch-required');
@@ -570,11 +571,9 @@ function main(argv) {
     finally { release(); }
     return { mode: 'openai', fallback: 'explicit-only', note: 'No new DeepSeek dispatch; no OpenAI API calls' };
   }
-  if (action === 'models') return provider('models');
   if (action === 'budget') return provider('status');
-  if (action === 'activate') return activate(json(argument));
-  if (action === 'run') return runTask(json(argument));
-  throw new Error('usage: helmut-hybrid.js status|openai|models|budget|activate <evidence.json>|run <task.json>');
+  if (['models', 'activate', 'run'].includes(action)) throw new Error('legacy-hybrid-disabled');
+  throw new Error('usage: helmut-hybrid.js status|openai|budget|usage');
 }
 function cli(argv, execute = main) {
   try {

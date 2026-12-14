@@ -58,7 +58,7 @@ class TransportTest(unittest.TestCase):
              patch.object(p, 'key', return_value='SYNTHETIC'), patch.object(p, 'request', side_effect=failure, return_value=result), \
              patch.object(p.Path, 'home', return_value=self.home), patch.dict(p.os.environ, {'CODEX_THREAD_ID': 'orchestrator'}), \
              patch.object(p.sys, 'argv', ['provider.py', 'call']), patch.object(p.sys, 'stdin', io.StringIO(self.envelope)):
-            return p.main()
+            return p.main(transport=p.request)
 
     def test_usage_is_settled_even_when_content_is_incomplete(self):
         raw = self.event('response.incomplete', 0, response={

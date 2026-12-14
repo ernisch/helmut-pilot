@@ -6,10 +6,10 @@ const h = require('./helmut-hybrid');
 function launch(argv, env = process.env, spawn = cp.spawnSync) {
   const [mode, effort = 'medium', ...rest] = argv;
   if (!['openai', 'hybrid'].includes(mode) || !['medium', 'high'].includes(effort) || rest.length) {
-    throw new Error('usage: node scripts/helmut-dev.js <openai|hybrid> [medium|high]');
+    throw new Error('usage: node scripts/helmut-dev.js openai [medium|high]');
   }
   if (env.CODEX_THREAD_ID || env.HELMUT_AGENT_ROLE) throw new Error('nested-codex-start-denied');
-  if (mode === 'hybrid' && h.mode().mode !== 'hybrid') throw new Error('hybrid-not-activated');
+  if (mode === 'hybrid') throw new Error('legacy-hybrid-disabled');
   // OpenAI-only means an explicit mode switch; no inference or fallback is performed here.
   if (mode === 'openai') {
     const result = spawn(process.execPath, [require('path').join(__dirname, 'helmut-hybrid.js'), 'openai'], { env, stdio: 'inherit' });
@@ -17,9 +17,7 @@ function launch(argv, env = process.env, spawn = cp.spawnSync) {
   }
   const instructions = 'HELMUT development orchestrator: GPT-6.2 Sol. Routine coordination Medium; ' +
     'security, architecture and final approval High. Do not silently change effort. Follow AGENTS.md and CLAUDE.md. ' +
-    (mode === 'hybrid' ? 'Delegate bounded technical work only through scripts/helmut-hybrid.js. ' +
-      'Never use legacy helmut-router or helmut-deepseek. Workers cannot initiate agents. ' +
-      'Assess compact receipts and decisive evidence; do not repeat delegated implementation. ' : 'OpenAI-only development; do not dispatch DeepSeek. ') +
+    'Use the protected Flash workflow in AGENTS.md for any approved DeepSeek task. ' +
     'No additional paid OpenAI API calls. Never claim model identity or credit balance without actual telemetry.';
   const childEnv = { ...env };
   delete childEnv.OPENAI_API_KEY;

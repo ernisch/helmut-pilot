@@ -10,7 +10,7 @@ integrierte Stand `40614364`. Fuer den aktuellen lokalen Modus gilt die Ausgabe
 von `node scripts/helmut-hybrid.js status`. [Aktivierungs- und Delegationsnachweis](#nachweisstand)
 
 Der [geschützte Zed-Arbeitsbereich](mac-arbeitsablauf-20261128.md#geschützter-zed-arbeitsbereich)
-ist der separate lokale Weg für geeignete Standardaufgaben mit Flash High.
+ist der aktuelle lokale Weg für Flash High, auch für komplexe Aufgaben und Orchestrierungsplanung.
 Zed-Aufträge und Kosten erscheinen in der Zed-Auftragsakte und im Zed-Kostenbuch.
 
 ## Rollen und Grenzen
