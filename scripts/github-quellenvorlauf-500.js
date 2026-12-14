@@ -296,7 +296,7 @@ async function ausfuehren({ bestand, bestandsauswahl, env = process.env, now = (
   D.fordere(F.pruefeStartfenster({
     startUtc: start.toISOString(),
     dauerMinuten: Math.ceil(MAX_MS / 60000),
-    crons: require("../vercel.json").crons,
+    crons: require("../lib/helmut/zeitplan.json").crons,
     maxLaufzeitMs: MAX_MS
   }).startErlaubt, "quellenvorlauf-cronkonkurrenz");
 

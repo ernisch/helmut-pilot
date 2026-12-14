@@ -11,7 +11,7 @@ const K = require("../lib/helmut/kapazitaet-500");
 const S = require("../lib/helmut/testkohorte-stufen");
 const { evaluatePipelineResponse } = require("./watchdog-eval");
 const { pruefe: leseKonfiguration } = require("./github-laufzeitpruefung");
-const CRONS = require("../vercel.json").crons;
+const CRONS = require("../lib/helmut/zeitplan.json").crons;
 
 const PROJECT_URL = "https://ddckuvvpcytqbyfmbvie.supabase.co";
 const PUBLIC_URL = "https://helmut-pilot.vercel.app";

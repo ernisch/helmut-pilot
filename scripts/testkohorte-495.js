@@ -26,7 +26,7 @@ const fs = require("fs");
 const K = require("../lib/helmut/testkohorte-betrieb");
 const { PRAEFIX } = require("../lib/helmut/test-kohorte-500");
 const F = require("../lib/helmut/funktionstest-500");
-const CRONS = require("../vercel.json").crons;
+const CRONS = require("../lib/helmut/zeitplan.json").crons;
 
 const WERKZEUGE = ["sql", "plan", "isolation", "aktivierung", "deaktivierung", "rueckbau", "freigaben", "fenster"];
 

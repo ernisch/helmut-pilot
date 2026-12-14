@@ -93,7 +93,7 @@ async function ausfuehren({ bestand, config, env, db, fetchFn, now, pruefeBetrie
     D.fordere(new Date(end+60000).toISOString().slice(0,10)===tag,"quellenkontext-tageswechsel");
     const F=require("../lib/helmut/funktionstest-500");
     D.fordere(F.pruefeStartfenster({startUtc:start.toISOString(),dauerMinuten:10,
-      crons:require("../vercel.json").crons,maxLaufzeitMs:480000}).startErlaubt,"quellenkontext-cronkonkurrenz");
+      crons:require("../lib/helmut/zeitplan.json").crons,maxLaufzeitMs:480000}).startErlaubt,"quellenkontext-cronkonkurrenz");
     const ziel = ruhend ? require("../lib/helmut/quellenkontext-ruheziel").pruefe(bestand,bestandsauswahl) : null;
     const target=bestand.mandate.filter(p=>ziel ? ziel.ids.includes(p.user_id) : D.ALLE_KENNUNGEN.includes(p.user_id)||p.aktiv);
     D.fordere(target.length===500 && target.filter(p=>p.aktiv).length===(ruhend?0:5),"quellenkontext-zielmenge-abweichend");

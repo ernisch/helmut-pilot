@@ -103,7 +103,7 @@ function describeHttpFailure(status) {
 // WATCHDOG_FORCE_RUN=1 (manueller workflow_dispatch) ueberspringt die Vorpruefung bewusst.
 
 function juengsterRegelSlotMs(nowMs) {
-  const datei = path.join(__dirname, "..", "vercel.json");
+  const datei = path.join(__dirname, "..", "lib", "helmut", "zeitplan.json");
   const crons = JSON.parse(fs.readFileSync(datei, "utf8")).crons;
   const kadenz = vertrag.schwereKadenz(Array.isArray(crons) ? crons : []);
   if (!kadenz.length || kadenz.some((k) => !k.plan)) return null;

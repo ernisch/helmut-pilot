@@ -72,7 +72,7 @@ const S = require("../lib/helmut/testkohorte-stufen");
 // lädt dadurch weiterhin kein Außenkanal-, KI- oder Crawl-Modul nach.
 const VORFLUG = require("../lib/helmut/speicherpfad-vorflug");
 
-const VERCEL = require(path.join(__dirname, "..", "vercel.json"));
+const VERCEL = require(path.join(__dirname, "..", "lib", "helmut", "zeitplan.json"));
 const CRONS = VERCEL.crons || [];
 const WERKZEUGE = ["provisionierung", "aktivierung"];
 

@@ -5,7 +5,7 @@
 // Kein Ersatzcrawl, kein Profilwrite, keine Secret Ausgabe und keine Wiederholung.
 // Die USD Rechnung ist eine konservative Vorhersage, kein atomarer Dollarzaehler.
 const { pruefe: leseKonfiguration } = require("./github-laufzeitpruefung");
-const CRONS = require("../vercel.json").crons;
+const CRONS = require("../lib/helmut/zeitplan.json").crons;
 const PROJECT_URL = "https://ddckuvvpcytqbyfmbvie.supabase.co";
 const LAGE_URL = "https://helmut-pilot.vercel.app/api/cron/lage-check";
 const BRIEFING_URL = "https://helmut-pilot.vercel.app/api/cron/lage-briefing";

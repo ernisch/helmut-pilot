@@ -1,0 +1,12 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/lage-briefing?betrieb=24h",
+      "schedule": "45,55 4,5 * * *"
+    },
+    {
+      "path": "/api/cron/morning-briefing?betrieb=24h",
+      "schedule": "10,20 5,6 * * *"
+    }
+  ]
+}
