@@ -107,6 +107,24 @@ async function main() {
     A.deepEqual(await archiv.lesen(ID, neu), d);
   }
 
+  {
+    const regal = attrappe();
+    let lesungen = 0;
+    const request = (url, opts) => {
+      if (!opts?.method) lesungen++;
+      return regal.request(url, opts);
+    };
+    const archiv = R.erzeuge({ request, storeId: STORE, pflegeauftrag: true });
+    A.equal(await archiv.sichern(d), neu);
+    A.equal(await archiv.sichern({ ...d, retrieved_at: "2026-12-03T08:00:00Z" }), neu);
+    A.equal(lesungen, 1, "dieselbe bestätigte Originalfassung liest der Auftrag einmal");
+    await A.rejects(archiv.sichern({ ...d, raw: { transport: "x".repeat(9 * 1024 * 1024) } }), /quellenstand-zu-gross/);
+    const andererAuftrag = R.erzeuge({ request, storeId: STORE, pflegeauftrag: true });
+    A.equal(await andererAuftrag.sichern(d), neu);
+    A.equal(lesungen, 2, "ein neuer Auftrag prüft die Originalfassung erneut");
+    A.equal(regal.geschrieben.length, 1);
+  }
+
   // ── 3 · Ein echter Widerspruch bleibt gesperrt ────────────────────────────────────────
   {
     const { zeilen, request } = attrappe();

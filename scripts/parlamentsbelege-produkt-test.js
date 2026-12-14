@@ -102,10 +102,18 @@ const approval={id:q.id,url:q.url,rightsReviewRequired:false,usagePolicy:{scope:
 let stored,calls,passed=0,browserHtml="",landesBrowserHtml="",fraktionsBrowserHtml="";
 const request=async(endpoint,opts={})=>{
   A(!opts.method||opts.method==="GET","Produktlesen bleibt GET");calls.push(endpoint);
-  const u=new URL(endpoint,"https://offline.invalid");A.equal(u.pathname,"/rest/v1/helmut_store");
-  if((u.searchParams.get("id")||"").includes("-dipstand-"))return [];
-  A.equal(u.searchParams.get("data->>sourceId"),"eq."+q.id);A.equal(u.searchParams.get("limit"),"2");
-  return copy(stored);
+  const u=new URL(endpoint,"https://offline.invalid");
+  if (u.pathname === "/rest/v1/retrieval_paths") {
+    A(u.searchParams.get("id").includes(q.retrievalPathId));
+    A(u.searchParams.get("select").endsWith("package_paths(package_id,source_packages(id,status))"));
+    const { retrievalPaths: [pfad], packages: [paket] } = katalog();
+    return [{ ...pfad, package_paths: [{ package_id: paket.id, source_packages: paket }] }];
+  }
+  if (u.pathname === "/rest/v1/rpc/helmut_dip_juengste_staende") return [];
+  A.equal(u.pathname,"/rest/v1/rpc/helmut_bt_juengste_terminstaende");
+  A.equal(u.searchParams.get("p_store_id"), "offline");
+  A.equal(u.searchParams.get("p_quellen"), `{${q.id}}`);
+  return stored.map((r, i) => ({ ...copy(r), source_id: q.id, rang: i + 1 }));
 };
 const deps=()=>({request,katalog,storeId:"offline",now});
 const row=s=>({id:`offline-bt-terminstand-${s.belegHash}`,data:s});
@@ -700,7 +708,7 @@ async function main(){
         require.cache[seedPath].exports = { ...seed, BUNDESTAG_TERMINE_NUTZUNGSBELEGE: [erlaubnis] };
         process.env.HELMUT_QUELLEN_ARBEITSFENSTER = "on";
         const kontext = await T.leseKontext(mandat, { ...deps(), katalog: () => katalog([kalender]),
-          request: async () => [row(kalenderstand)] });
+          request: async () => [{ ...row(kalenderstand), source_id: kalender.id, rang: 1 }] });
         A.equal(kontext.belege[0].belegHash, kalenderstand.belegHash);
         A.deepEqual(T.quellenAusgabebelege(kontext, { ...profile, parliamentType: "Landtag" }, now()), []);
         let paket;
@@ -747,9 +755,17 @@ async function main(){
             if (path.includes("helmut_jobs?job_type=eq.source_fetch")) return [job];
             if (path.includes("helmut_store?id=in.")) return [{ id: journal.id(job.id), data: bestaetigt }];
             A(path.includes("helmut_store?id=eq.offline-quellenplan-")); return [];
-          }, listRenderedBriefingsV3ForTenants: async (ids, slots, day) => {
+          }, listRenderedBriefingsV3ForTenants: async (ids, slots, day, opts) => {
             A.deepEqual(ids, [mandat.id]); A(slots.includes(L.SLOT_ERFOLG)); A.equal(day, tag);
-            return [paket, { id: L.laufId(mandat.id, tag), user_id: mandat.id, slot: L.SLOT_ERFOLG, payload: lauf }];
+            A.deepEqual(opts, { ohneKette: true });
+            const kurz = copy(paket);
+            delete kurz.payload.vorherigerStand;
+            Object.defineProperty(kurz, "ohneKette", { value: true });
+            return [kurz, { id: L.laufId(mandat.id, tag), user_id: mandat.id, slot: L.SLOT_ERFOLG, payload: lauf }];
+          }, getRenderedBriefingV3: async (id, slot, day, opts) => {
+            A.equal(id, mandat.id); A.equal(slot, B.SLOT); A.equal(day, tag);
+            A.equal(opts.strict, true);
+            return copy(paket);
           } }
         });
         A.equal(abgleich.faelligkeiten[0].produkt, "mandatspaket_belegt");
@@ -978,7 +994,12 @@ async function main(){
         const calendar=E.kalender(extra[1],{url:"https://www.bundestag.de/resource/blob/999997/fixture.ics"},ics);
         const stands=[stand(),E.baueStand(extra[0],[plenum],new Date(now()).toISOString(),"a".repeat(64)),E.baueStand(extra[1],[calendar],new Date(now()).toISOString(),"a".repeat(64))];
         const options={...deps(),katalog:()=>katalog([q,...extra]),
-          request:async(endpoint,opts={})=>{A(!opts.method||opts.method==="GET");const id=new URL(endpoint,"https://offline.invalid").searchParams.get("data->>sourceId").slice(3);return stands.filter(s=>s.sourceId===id).map(row);}};
+          request:async(endpoint,opts={})=>{
+            A(!opts.method||opts.method==="GET");
+            const ids = new URL(endpoint,"https://offline.invalid").searchParams.get("p_quellen").slice(1, -1).split(",");
+            return ids.flatMap(id => stands.filter(s => s.sourceId === id)
+              .map((s, i) => ({ ...row(s), source_id: id, rang: i + 1 })));
+          }};
         const ctx=await T.leseKontext(profile,options),p=ctx.belege.find(b=>b.art==="plenum"),cal=ctx.belege.find(b=>b.art==="kalender");
         A.equal(p.sitzungen.length,4);A(p.sitzungen.every(m=>m.tops.length===0));A.equal(p.sitzungszuordnung,"unbekannt");
         A.equal(cal.termine[0].von,"2026-11-23");A.equal(cal.termine[0].bisExklusiv,"2026-11-28");A.equal(cal.termine[0].ganztags,true);
