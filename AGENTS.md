@@ -1,12 +1,11 @@
 # HELMUT AGENT CONTRACT
 
-Stand: 10.12.2026. Diese Datei fuehrt Arbeitsweise, Freigaben und Zusammenarbeit.
+Stand: 14.12.2026. Diese Datei fuehrt Arbeitsweise, Freigaben und Zusammenarbeit.
 Technische Sicherheitsregeln: [CLAUDE.md §4–6](CLAUDE.md).
 Aktueller Betrieb und Belege: [CURRENT_STATE.md](docs/CURRENT_STATE.md).
-Aktueller Quellen Normalbetrieb: [ARCHITECTURE.md](docs/ARCHITECTURE.md) und
-[Hetzner Produktionsbeleg](docs/betrieb/hetzner-live-20261123.md).
-Vercel ist fuer Quellen nur geschuetzter manueller Rueckweg; keine schwere
-Quellenarbeit auf Vercel und keine zwei parallelen Quellenverbraucher.
+Aktueller Normalbetrieb: [ARCHITECTURE.md](docs/ARCHITECTURE.md), [Hostingwechsel #1685](https://github.com/ernisch/helmut-pilot/pull/1685) und [Hetzner-Rückweg](docs/betrieb/deploy-rollback.md).
+Seit 14.12.2026: Hetzner betreibt Website, App, API, Quellenworker sowie private Lage- und Morgenbriefingdienste. Supabase betreibt Datenbank, Auth und Sicherung; Azure OpenAI die KI; Dogado die Domains; GitHub Code und CI. Vercel ist abgelöst, keine aktive Infrastruktur und kein regulärer Rückweg. Historische Belege und alte Anbieteranweisungen sind keine aktuellen Arbeitsaufträge. Keine parallelen Quellen- oder Ausgabeprozesse.
+HELMUT ist unveröffentlicht und hat laut Betreiber keine aktiven Nutzer. Testmandate sind keine Kunden. Keine Akquise, Kundenaktivierung oder externe Nachrichten ohne ausdrückliche Betreiberfreigabe. Die regelmäßige erste Morgenabnahme auf dem neuen Host bleibt bis zum tatsächlichen Nachweis offen.
 
 ## Verbindlicher lokaler Arbeitsablauf vom 28.11.2026
 
@@ -43,7 +42,7 @@ Vor **jedem neuen Entwicklungsauftrag**, noch vor Implementierung:
    Gleichstand belegen. Bei Blockade Branch/Commit/PR und Sicherung erhalten.
 
 Codex fuehrt die notwendigen Befehle selbst aus. Bestehende SSH-/Schluesselbund-
-Zugaenge und verbundene Tools fuer Hetzner, Supabase, GitHub und Vercel verwenden;
+Zugaenge und verbundene Tools fuer Hetzner, Supabase und GitHub verwenden;
 keine regelmaessige Terminalmitwirkung des Betreibers voraussetzen. Sandbox,
 Hostschluesselpruefung, Produktionsschutz und Kostenfreigaben bleiben erhalten.
 Zugang ist keine Schreibfreigabe. Abgelaufene Anmeldung oder fehlende Rechte
@@ -98,9 +97,7 @@ Fuer jeden klar beauftragten Entwicklungsauftrag sind Commit, Push auf den
 eigenen Arbeitsbranch, Pull Request und Merge nach `main` dauerhaft ausdruecklich
 freigegeben. Codex fuehrt diese Schritte vollautomatisch ohne erneute Rueckfrage
 oder einzelnes GO aus, sobald die jeweils erforderlichen Pruefungen gruen sind.
-Das durch den Merge regulaer ausgeloeste Vercel Production Deployment und die
-anschliessende rein lesende Nachkontrolle sind eingeschlossen. Diese Freigabe
-gilt auch fuer die vorliegende Regelaenderung.
+Die im konkret beauftragten Umfang bereits freigegebene reguläre Hetzner-Workerübernahme und die anschließende rein lesende Nachkontrolle bleiben eingeschlossen. App-, Website- und Timerwechsel richten sich nach dem jeweils belegten Betriebsauftrag; keine neue pauschale Produktionsfreigabe. Reine Dokumentation löst keinen beauftragten Runtime-Wechsel aus.
 
 Vor dem Push muessen die erforderlichen lokalen Pruefungen bestanden und der
 Diff auf den Auftrag begrenzt sein. Die PR-CI folgt nach dem Push. Vor dem Merge
@@ -430,8 +427,7 @@ Fortschritt erhalten; UNKNOWN bleibt UNKNOWN, keine Blindtests oder Endlosschlei
 
 ## Production Schutz
 
-Auftragsbezogene gruene Merges und regulaer ausgeloeste Vercel Deployments sind durch
-die Dauerfreigabe vom 11.11. autorisiert. Die eng begrenzte Quellen-Ausnahme vom
+Auftragsbezogene gruene Merges und die im jeweiligen Auftrag freigegebenen regulären Hetzner-Übernahmen sind nach der Dauerfreigabe und den aktuellen Betreiberentscheidungen autorisiert. Die eng begrenzte Quellen-Ausnahme vom
 15.11. oben umfasst nur die dort belegten quellenbezogenen Production-Aktionen.
 Sonstige geschuetzte Aktionen brauchen GO
 fuer konkrete Aktion, Umgebung und Umfang: sonstige Deployments/Umschaltungen,
@@ -488,7 +484,7 @@ kostenpflichtigen Ressourcen.
 
 Der bestehende Einprofilbetrieb hat **1 USD je UTC-Tag / maximal 30 USD insgesamt**;
 **Betreiberentscheidung 29.11.2026, seit 29.11. aktiv:** **2 USD je UTC-Tag / 60 USD gesamt /
-300 Aufrufe je Tag** in **beiden** KI-Umgebungen (Hetzner und Vercel). Der Vertrag wurde
+300 Aufrufe je Tag** im gemeinsamen Kostenvertrag (seit Hostingwechsel aktiver Betrieb auf Hetzner). Der Vertrag wurde
 kontrolliert revisioniert; das alte Buch bleibt mit allen Buchungen erhalten.
 Herabsetzen ist gesperrt und nur ein eigener, freizugebender Rueckweg.
 [Ablauf und Belege](docs/betrieb/gelddeckel-20261129.md).

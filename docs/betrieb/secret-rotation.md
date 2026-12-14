@@ -1,3 +1,13 @@
+# Secret-Rotation — Betriebsrahmen seit 14.12.2026
+
+Geheimnisse ausschließlich im vorgesehenen privaten Secret-Ablageweg und in den getrennten geschützten Hetzner-Dienstumgebungen. Kein Secret in Chat, GitHub oder Logs. Jede Änderung/Rotation bleibt eine konkret freizugebende Produktionsaktion. Vor Rotation tatsächliche Konsumenten und Abhängigkeiten lesend prüfen, sicheren Rückweg vorbereiten und nur betroffene Dienste kontrolliert neu laden; keine unnötigen Starts, kein Verlust bestehender verschlüsselter Daten. Bei privater Briefingerstellung gemeinsam verwendete Werte am Listener und Trigger konsistent halten, öffentliche App ohne Cron-Secret. Supabase, Azure und Mail bleiben unverändert, solange keine eigene Freigabe vorliegt. Historische GitHub-Watchdogs bleiben inaktiv. Eine unbekannte oder nicht belegte Secret-Abhängigkeit blockiert die Änderung.
+
+[Environment-Inventar](env-inventar.md) · [Hetzner-Rückweg](deploy-rollback.md) · [Agentenregeln](../../AGENTS.md).
+
+## Historisches ursprüngliches Runbook (nicht ausführen)
+
+Der folgende Originaltext beschreibt den damaligen Hostingstand. Seine Ablageorte, Redeploy-Befehle und Doppelpflege für den ehemaligen Anbieter sind überholt. Die ursprünglichen Rotationsbelege bleiben erhalten.
+
 # Secret-Rotation — Runbook (Stand 2026-07-15)
 
 Für jedes Secret: Ablageort(e), Rotationsanlass/-intervall, exakte Schritte,

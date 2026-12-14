@@ -1,3 +1,20 @@
+# Release und Rückweg auf Hetzner — Stand 14.12.2026
+
+**Verbindlich:** Kein regulärer Rückweg zu Vercel. Der ehemalige Anbieter ist abgelöst, beide Projekte sind laut Umschaltbericht pausiert. Alte Domains, Deployments und Trigger nicht reaktivieren. Keine Produktivänderung allein aufgrund dieses Runbooks.
+
+## Aktueller Ablauf
+
+1. Bei Fehler zuerst lesend die tatsächlich aktive App-/Worker-Revision, Dienstzustände, aktuelle Supabase-Laufquittungen, Ressourcen und laufende Aufträge ermitteln. Kein neues Modell oder Sonderlauf zur Diagnose starten. Lokale Reproduktion vor Reparatur.
+2. App/Website: betroffenen Dienst beziehungsweise Route in den kontrollierten Wartungszustand setzen oder nach bestehender Freigabe auf das zuletzt bestätigte Hetzner-Release derselben Herkunft zurücknehmen. Versionsbindung der Assets, Apache-Konfiguration, TLS und sichere Env-Dateien erhalten. Keine ungeprüfte DNS-Änderung oder Rückleitung privater Anfragen.
+3. Worker: bestehenden kontrollierten Image-Rückweg und Updateprozess verwenden ([Quellenworker](hetzner-quellenworker.md)). Vor Wechsel aktive Arbeit und Lease-Ende bestätigen. Keine zwei Verbraucher; Plan, Quittungen, Reservierungen und Daten unverändert erhalten.
+4. Lage/Morgen: bei unklarem Ausgang beide privaten Timer sperren; gespeicherte Quittungen und laufende Handler klären. Persistente Sperre niemals blind entfernen. Rückweg nach [Umschaltplan](vercel-abloesung-umstellung-20261214.md). Keine öffentlichen Cron-Starts.
+5. Nach freigegebenem Wechsel technische Erreichbarkeit, Releasebindung, geschützte Kundenschnittstellen und nächste reguläre Laufquittungen prüfen. Bei unvollständiger Ausgabe keinen PASS behaupten. Datenrückweg nur nach eigenem Restore-Auftrag.
+6. Fehlerursache im eigenen lokalen Arbeitsbereich beheben; gezielte Prüfung, unabhängige Abnahme soweit erforderlich, beide Pflichtchecks und Revert-PR beziehungsweise reguläre Integration nach AGENTS.md. Keine pauschale zusätzliche Freigabe.
+
+## Historischer Nachweis vor dem Hostingwechsel (nicht ausführen)
+
+Die folgende ursprüngliche Fassung bleibt zur Nachvollziehbarkeit unverändert erhalten. Ihre Anbieter-, CLI- und Rollback-Anweisungen sind seit 14.12.2026 überholt.
+
 # Deploy-Rollback — Runbook (Stand 2026-07-15)
 
 Kurzes Runbook für den Fall „das aktuelle Production-Deployment ist kaputt und

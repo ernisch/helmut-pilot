@@ -1,5 +1,7 @@
 # Vercel auf Hetzner umstellen
 
+**Einordnung seit 14.12.2026:** Diese datierte Unterlage ist ein historischer Plan beziehungsweise Nachweis. Sie ist kein aktueller Auftrag zur Umschaltung. Maßgeblich sind [CURRENT_STATE](../CURRENT_STATE.md), [ARCHITECTURE](../ARCHITECTURE.md) und der aktuelle [Hetzner-Rückweg](deploy-rollback.md). Der frühere Anbieter ist außer Betrieb; kein regulärer Rückweg dorthin.
+
 14.12.2026 · Lokal vorbereitet. HELMUT ist unveröffentlicht und hat laut
 Betreiber keine aktiven Nutzer. Ein kurzes Wartungsfenster reicht. Der
 bestehende 4-GB-Host bleibt das einzige Ziel. Supabase, Azure, Mail und der
