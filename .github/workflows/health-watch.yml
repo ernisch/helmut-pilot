@@ -2,11 +2,9 @@ name: Health Watch (unabhängige Betriebsüberwachung)
 
 on:
   workflow_dispatch: {}
-  # Aktivierung getrennt freigeben. Vorgesehene Berliner Zeitfenster:
+  # Aktivierung getrennt freigeben. Ein Berliner Morgentermin:
   # schedule:
-  #   - cron: "11,41 * * * *"
-  #     timezone: "Europe/Berlin"
-  #   - cron: "36 7,8 * * *"
+  #   - cron: "36 7 * * *"
   #     timezone: "Europe/Berlin"
 
 permissions:
@@ -33,7 +31,7 @@ jobs:
         run: node scripts/lokal.js -- node --test scripts/health-watch-test.js
 
   betriebsbeobachtung:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.HELMUT_HEALTH_WATCH_ACTIVE == '1'
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.HELMUT_HEALTH_WATCH_ACTIVE == '1' && github.run_attempt == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -47,10 +45,4 @@ jobs:
         env:
           BASE_URL: https://helmut-pilot.vercel.app
           CRON_SECRET: ${{ secrets.HELMUT_CRON_SECRET }}
-          MONITOR_SCHEDULE: ${{ github.event.schedule }}
-        run: |
-          case "$MONITOR_SCHEDULE" in
-            "11,41 * * * *") node scripts/health-watch-check.js betrieb ;;
-            "36 7,8 * * *") node scripts/health-watch-check.js morgen ;;
-            *) echo "::error::[health-watch] Ungeprüfter Zeitplan."; exit 1 ;;
-          esac
+        run: node scripts/health-watch-check.js
