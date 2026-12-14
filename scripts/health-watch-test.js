@@ -145,6 +145,16 @@ test("Kundenleser-Prüfung sperrt fehlende, abweichende und nur paarweise kopier
     ["Briefinghash passt nur zum kopierten Wert im Quellenstand", n => {
       n.paket.payload.quellenStand.briefingHash = n.quittung.payload.ausgabeBeleg.briefingHash = falsch;
       n.paket.payload.inhaltHash = n.quittung.payload.ausgabeBeleg.paketHash = BSpeicher.inhaltHash(n.paket.payload);
+    }],
+    ["fehlender Quellenstand bei sonst gültiger Quittung", n => {
+      delete n.paket.payload.quellenStand;
+      n.paket.payload.inhaltHash = BSpeicher.inhaltHash(n.paket.payload);
+      n.quittung.payload.ausgabeBeleg = ausPaket(n.paket, 2);
+    }],
+    ["überholter Quellenschutzhash bei sonst gültiger Quittung", n => {
+      n.paket.payload.quellenStand.sicherheitsHash = falsch;
+      n.paket.payload.inhaltHash = BSpeicher.inhaltHash(n.paket.payload);
+      n.quittung.payload.ausgabeBeleg = ausPaket(n.paket, 2);
     }]
   ]) {
     const n = nachweis();
