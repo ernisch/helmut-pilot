@@ -1,14 +1,10 @@
 #!/usr/bin/env node
 const crypto = require("crypto");
-const fs = require("fs");
 const http = require("http");
 const https = require("https");
-const path = require("path");
-
-loadEnvFiles();
 
 const args = new Set(process.argv.slice(2));
-const baseUrl = stripTrailingSlash(process.env.HELMUT_BASE_URL || "https://helmut-pilot.vercel.app");
+const baseUrl = stripTrailingSlash(String(process.env.HELMUT_BASE_URL || "").trim());
 const pilotSecret = process.env.PILOT_SECRET || process.env.HELMUT_PILOT_SECRET || "";
 const adminSecret = process.env.HELMUT_ADMIN_SECRET || process.env.CRON_SECRET || "";
 const runCrawl = args.has("--run-crawl") || args.has("--full");
@@ -30,6 +26,7 @@ main().catch((error) => {
 });
 
 async function main() {
+  if (!baseUrl) throw new Error("HELMUT_BASE_URL muss ausdrücklich gesetzt sein.");
   log(`Helmut smoke test: ${baseUrl}`);
 
   // Account-Modus-Smoke: nur wenn explizit angefordert (HELMUT_SMOKE_AUTH=1),
@@ -565,23 +562,6 @@ function printSummary() {
   if (failed.length) {
     failed.forEach((result) => log(`- ${result.message}${result.detail ? `: ${result.detail}` : ""}`));
   }
-}
-
-function loadEnvFiles() {
-  [".env.local", ".env", "env.local", ".vercel/.env.production.local"].forEach((fileName) => {
-    const filePath = path.join(process.cwd(), fileName);
-    if (!fs.existsSync(filePath)) return;
-    const content = fs.readFileSync(filePath, "utf8");
-    content.split(/\r?\n/).forEach((line) => {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) return;
-      const separator = trimmed.indexOf("=");
-      if (separator < 1) return;
-      const key = trimmed.slice(0, separator).trim();
-      const value = trimmed.slice(separator + 1).trim().replace(/^["']|["']$/g, "");
-      if (!process.env[key]) process.env[key] = value;
-    });
-  });
 }
 
 function stripTrailingSlash(value) {
