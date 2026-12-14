@@ -7,11 +7,11 @@
 // =============================================================================================
 // BEHOBENER DOKUMENTATIONSFEHLER. In `betrieb/skalierung-25-50-100.md` stand als Risiko R2:
 // „19,5 noetig bei 100, ~11 schwere Slots vorhanden". Die 11 war die Zahl der EINTRAEGE in
-// `vercel.json` — nicht die Zahl der Laeufe, die die Warteschlange leeren. Wer aus 11
+// `historischer Zeitplan` — nicht die Zahl der Laeufe, die die Warteschlange leeren. Wer aus 11
 // Abflussplaetzen plant, plant mit dem Vierfachen dessen, was es gibt.
 //
 // WAS WIRKLICH GILT (aus dem Code hergeleitet, nicht behauptet):
-//   * `vercel.json` enthaelt 11 Cron-EINTRAEGE.
+//   * `historischer Zeitplan` enthaelt 11 Cron-EINTRAEGE.
 //   * Die Warteschlange wird ausschliesslich ueber `runCronUeberWarteschlange` geleert.
 //     Dorthin fuehrt genau ein Weg: `cronSchwererPfad(...)` bei aktivem
 //     `HELMUT_SCALABLE_PIPELINE`.
@@ -55,17 +55,15 @@ function check(name, ok, detail = "") {
 }
 function abschnitt(t) { console.log(`\n== ${t} ==`); }
 
-const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    vercel.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
+const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
 const serverSrc = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
 const watchdogSrc = fs.readFileSync(path.join(ROOT, "scripts/watchdog-pipeline-check.js"), "utf8");
-const crons = Array.isArray(vercel.crons) ? vercel.crons : [];
+const crons = Array.isArray(alterZeitplan) ? alterZeitplan : [];
 
 console.log("Helmut — Abflussplaetze der Warteschlange (Kapazitaetsgrundlage 25/50/100)");
 
 // ── 1 · Die Konfiguration ────────────────────────────────────────────────────────────────
-abschnitt("1 · Cron-Eintraege in vercel.json");
+abschnitt("1 · Cron-Eintraege im historischen Zeitplan");
 // KAPAZITAETSSPRINT 2026-08-31: ZWEI Eintraege kommen dazu — die Rueckstandsschleife
 // des Verstehens (`/api/cron/understanding-rueckstand`, 11:30 und 17:30 UTC). Beide
 // fahren den DIREKTEN Verstehenspfad (runPendingUnderstandingShadow), nicht den

@@ -46,7 +46,7 @@ const s = (ms) => (ms == null ? "—" : `${Math.round(ms / 100) / 10}s`);
 
 // Der Standardplan: DREI Morgenslots. 05:45 UTC ist der bestehende `lage-briefing`-Slot,
 // 06:10 und 06:22 UTC sind die zwei neuen Nachlaufslots auf derselben geschuetzten Route
-// (`vercel.json`). Alle drei enden vor 06:30 UTC = 08:30 Berlin.
+// (`historischer Zeitplan`). Alle drei enden vor 06:30 UTC = 08:30 Berlin.
 const T = (h, m) => Date.parse(`2026-08-10T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00.000Z`);
 const PLAN = { slots: 3, slotZeitenMs: [T(5, 45), T(6, 10), T(6, 22)], slotBudgetMs: 270000, parallel: 8 };
 
@@ -77,19 +77,15 @@ async function main() {
   {
     const fs = require("fs");
     const serverSrc = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
-    const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    vercel.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
-    const morgenSlots = (vercel.crons || []).filter((c) => /lage-briefing/.test(c.path));
-    check("1.1 Es gibt GENAU DREI morgendliche Narrativslots in vercel.json",
+    const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
+    const morgenSlots = (alterZeitplan || []).filter((c) => /lage-briefing/.test(c.path));
+    check("1.1 Es gibt GENAU DREI morgendliche Narrativslots in historischer Zeitplan",
       morgenSlots.length === 3, morgenSlots.map((c) => `${c.path}@${c.schedule}`).join(" · "));
     check("1.2 Alle drei liegen vor dem Ende des Morgenfensters (06:30 UTC)",
       morgenSlots.every((c) => {
         const [min, std] = c.schedule.split(" ");
         return Number(std) * 60 + Number(min) <= 6 * 60 + 22;
       }), morgenSlots.map((c) => c.schedule).join(" · "));
-    check("1.3 Das Funktionslimit ist unveraendert 300 s",
-      vercel.functions["api/index.js"].maxDuration === 300);
     check("1.4 Das Slotbudget liegt darunter (270 s, wie bei crawl/pipeline)",
       /budgetMs: 270000/.test(serverSrc));
     const g = workerBetrieb.grenzenAusEnv({}, {});

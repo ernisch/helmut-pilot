@@ -15,14 +15,13 @@
 //       Minimal-Cron. Bleibt offen und wird hier NICHT behauptet.
 //
 // Diese Suite beantwortet ausschließlich (a) — deterministisch, ohne Netz, ohne
-// Production, ohne eine einzige Route aufzurufen. Sie rechnet gegen die
-// TATSÄCHLICHE Konfiguration (`vercel.json`), nicht gegen abgeschriebene Zahlen:
-// `maxDuration` wird aus der Datei gelesen, nicht literal gesetzt. Ändert jemand
-// einen Cron oder die Laufzeitgrenze, wird diese Suite rot statt still falsch.
+// Production, ohne eine einzige Route aufzurufen. Sie rechnet gegen den
+// belegten historischen Zeitplan. Als Rechengrenze gilt das archivierte
+// Funktionslimit des Lage-Briefings.
 //
 // KORREKTUR EINER VERBREITETEN ANNAHME (hier festgehalten, damit sie nicht
 // wiederkehrt): „05:48" ist KEIN regulärer Ablauf. Um 05:45 UTC läuft
-// `/api/cron/lage-briefing`; um 05:48 UTC läuft heute NICHTS. Der 05:48-Slot
+// `/api/cron/lage-briefing` im alten Plan; dort ist 05:48 unbelegt. Der 05:48-Slot
 // entsteht ausschließlich aus dem VORBEREITETEN, NICHT aktivierten
 // Minimal-Cron-Rhythmus `18,48 * * * *` (`lib/helmut/minimal-cron.js`).
 
@@ -39,9 +38,7 @@ function check(name, ok, detail = "") {
   else { fail += 1; console.log(`  FAIL  ${name}${detail ? ` — ${detail}` : ""}`); }
 }
 
-const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    vercel.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
+const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
 
 // Startminute des UTC-Tages aus einem 5-Feld-Cron. `null`, wenn Minute oder
 // Stunde keine schlichte Zahl sind — ein Rhythmus wie `18,48 * * * *` hat keine
@@ -61,15 +58,13 @@ function hhmm(minute) {
 
 function main() {
   // ── 1 · Die Konfiguration, gegen die gerechnet wird ──────────────────────
-  console.log("\n1 · Grundlage aus vercel.json (gelesen, nicht abgeschrieben)");
-  const crons = Array.isArray(vercel.crons) ? vercel.crons : [];
-  check("1.1 vercel.json trägt 13 Cron-Einträge", crons.length === 13, `${crons.length}`);
+  console.log("\n1 · Grundlage aus dem historischen Zeitplan");
+  const crons = Array.isArray(alterZeitplan) ? alterZeitplan : [];
+  check("1.1 historischer Zeitplan trägt 13 Cron-Einträge", crons.length === 13, `${crons.length}`);
 
-  const maxDurationS = vercel.functions
-    && vercel.functions["api/index.js"]
-    && Number(vercel.functions["api/index.js"].maxDuration);
-  check("1.2 die harte Plattformgrenze steht in vercel.json und ist eine Zahl",
-    Number.isFinite(maxDurationS) && maxDurationS > 0, `maxDuration=${maxDurationS} s`);
+  const maxDurationS = require("../lib/helmut/funktionstest-500").LAGE_BRIEFING_MAX_LAUFZEIT_MS / 1000;
+  check("1.2 die historische Laufzeitgrenze beträgt 300 Sekunden",
+    maxDurationS === 300, `maxDuration=${maxDurationS} s`);
 
   const minuten = crons
     .map((c) => ({ pfad: c.path, minute: startMinute(c.schedule), schedule: c.schedule }))
@@ -125,7 +120,7 @@ function main() {
     engstesPaar ? `${hhmm(engstesPaar[0].minute)} ${engstesPaar[0].pfad} → ${hhmm(engstesPaar[1].minute)} ${engstesPaar[1].pfad}` : "");
   check("2.2 der kleinste Startabstand beträgt 10 Minuten",
     kleinsterAbstand === 10, `${kleinsterAbstand} min`);
-  check("2.3 GEMESSEN: zwei Bestandscrons können sich heute NICHT überschneiden",
+  check("2.3 Kleinster Startabstand liegt über dem historischen Laufzeitlimit",
     kleinsterAbstand * 60 > maxDurationS,
     `${kleinsterAbstand} min Abstand gegen ${maxDurationS / 60} min Plattformgrenze`);
 
@@ -138,7 +133,7 @@ function main() {
     um0545.map((c) => c.pfad).join(", ") || "nichts");
   check("3.2 um 05:48 UTC läuft KEIN Bestandscron",
     um0548.length === 0, `${um0548.length} Treffer`);
-  check("3.3 der Minimal-Cron-Rhythmus steht NICHT in vercel.json",
+  check("3.3 Der historische Zeitplan enthält keinen Minimal-Cron-Rhythmus",
     !crons.some((c) => c.schedule === minimalCron.MINIMAL_CRON_RHYTHMUS),
     minimalCron.MINIMAL_CRON_RHYTHMUS);
 
@@ -164,27 +159,17 @@ function main() {
   console.log("\n5 · Ausdrücklich NICHT gezeigt");
   const watchdogPfad = path.join(ROOT, ".github/workflows/briefing-watchdog.yml");
   const watchdogDa = fs.existsSync(watchdogPfad);
-  check("5.1 der Actions-Watchdog existiert und ist KEIN Vercel-Cron",
+  check("5.1 Der GitHub-Watchdog existiert als eigener Workflow",
     watchdogDa && !crons.some((c) => String(c.path || "").includes("watchdog")));
   check("5.2 die Überschneidungsrechnung sieht ihn deshalb NICHT",
     (() => {
-      // `laufzeitUeberschneidungen` bekommt ausschließlich vercel.json-Crons.
-      // Der Watchdog löst eine echte Production-Route aus, startet nominell
-      // 05:30 UTC und ist belegt oft 2–3 h verzögert — er ist damit der einzige
-      // Akteur, der 05:45 heute tatsächlich überschneiden könnte.
+      // `laufzeitUeberschneidungen` bekommt ausschließlich den historischen Zeitplan.
       const quelle = fs.readFileSync(path.join(ROOT, "lib/helmut/minimal-cron.js"), "utf8");
       return !/briefing-watchdog|health-watch/.test(quelle);
     })());
-  // KORRIGIERT 02.09.: hier stand `check(..., true, ...)` — eine trivial wahre
-  // Zusicherung, die nichts prueft, in einem Lauf, dessen PASS-Zahl als Beleg
-  // zitiert wird. Sie prueft jetzt, was sie behauptet: dass der Minimal-Cron
-  // `18,48` in Production TATSAECHLICH nicht eingetragen ist. Damit ist die
-  // Frage nach dem gleichzeitigen Betrieb offen, weil der Fall gar nicht
-  // eintreten kann — und die Zusicherung wird rot, sobald er eintritt.
-  check("5.3 der Minimal-Cron `18,48` steht NICHT in Production — die Frage nach "
-    + "gleichzeitigem Betrieb bleibt deshalb offen",
-    !JSON.stringify(vercel.crons || []).includes("18,48"),
-    "beantwortbar erst über einen Aktivierungsnachweis, nicht offline");
+  check("5.3 Der eingecheckte Ausgabezeitplan enthält den Minimal-Cron nicht",
+    !require("../lib/helmut/zeitplan.json").crons.some((cron) =>
+      cron.schedule === minimalCron.MINIMAL_CRON_RHYTHMUS));
 
   console.log(`\n${pass} PASS, ${fail} FAIL`);
   process.exit(fail ? 1 : 0);

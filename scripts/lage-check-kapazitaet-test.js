@@ -769,11 +769,9 @@ const VORLAUF_MS = GEMESSEN.abrufMs + GEMESSEN.vorphaseRestMs + GEMESSEN.rohdoku
   // ══ 13 · Was NICHT geändert wurde ═════════════════════════════════════════════════════════
   abschnitt("13) Grenzen des Sprints — was ausdrücklich unverändert bleibt");
   {
-    const vercel = JSON.parse(lies("vercel.json"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    vercel.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
+    const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
     check("Keine Cron-Zeit und keine Cron-Reihenfolge geändert",
-      vercel.crons.map((c) => `${c.path}@${c.schedule}`).sort().join("|") === [
+      alterZeitplan.map((c) => `${c.path}@${c.schedule}`).sort().join("|") === [
         "/api/cron/crawl@0 4 * * *", "/api/cron/crawl@0 20 * * *",
         "/api/cron/pipeline@0 16 * * *", "/api/cron/morning-briefing@0 5 * * *",
         "/api/cron/health-report@0 6 * * *", "/api/cron/lage-check@0 10 * * *",
@@ -782,7 +780,6 @@ const VORLAUF_MS = GEMESSEN.abrufMs + GEMESSEN.vorphaseRestMs + GEMESSEN.rohdoku
         "/api/cron/lage-briefing-nachlauf@10 6 * * *", "/api/cron/lage-briefing-nachlauf@22 6 * * *",
         "/api/cron/understanding-rueckstand@30 11 * * *", "/api/cron/understanding-rueckstand@30 17 * * *"
       ].sort().join("|"));
-    check("Funktionslimit unverändert (maxDuration 300)", vercel.functions["api/index.js"].maxDuration === 300);
     check("Zeitbudget des Lage-Checks unverändert (240 000 ms)",
       /deadlineMs: 240000,\s*\n\s*runId: laufId/.test(lies("server.js")));
     check("Äussere Zeitgrenze unverändert (280 000 ms)", /280000, "cron-lage-check-gesamt"/.test(lies("server.js")));
