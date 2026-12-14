@@ -6820,6 +6820,15 @@ function renderHstandHeader(state) {
     && state.versorgung?.zustand !== "offen" && state.versorgung?.zustand !== "unbekannt"
     && state.tagesAnlass?.beleg && state.tagesAnlass?.recommendation;
   const partial = state.qualityStatus === "partial" && !belegterPruefauftrag;
+  // 14.12.2026 (Design): Zahlen zu Abdeckung und Analysen liegen unter EINEM „Details“; Status, Stand und
+  // Frischehinweis („kein Briefing vom Vortag“) bleiben sichtbar. Kein Hinweis entfällt, die Zeilen sind unverändert.
+  const partialLines = [
+    luecken ? luecken : partial ? "Nur teilweise vollständig – einige Angaben fehlen noch." : "",
+    artikelHinweis,
+    lageEinordnungFehlt() ? "Die geprüfte Lageeinordnung fehlt in dieser Teilfassung." : ""
+  ].filter(Boolean);
+  const statusDetails = partialLines.length
+    ? `<details class="hstand-status-details"><summary>Details</summary>${partialLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}</details>` : "";
   return `
     ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
     <div class="hstand-head ui-briefing-status">
@@ -6827,11 +6836,8 @@ function renderHstandHeader(state) {
           <span class="hstand-status hstand-status--${st.tone}">${escapeHtml(st.label)}</span>
         </div>
       <p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${escapeHtml(timeLabel)}</span></p>
-      ${luecken ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(luecken)}</span></p>`
-        : partial ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>Nur teilweise vollständig – einige Angaben fehlen noch.</span></p>` : ""}
-      ${artikelHinweis ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(artikelHinweis)}</span></p>` : ""}
-      ${lageEinordnungFehlt() ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>Die geprüfte Lageeinordnung fehlt in dieser Teilfassung.</span></p>` : ""}
       ${renderHstandFrische(state)}
+      ${statusDetails}
     </div>`;
 }
 
@@ -7133,7 +7139,10 @@ function hstandStandQuelle(item) {
 }
 
 function renderHstandStandKarten(kandidaten) {
-  const karten = (Array.isArray(kandidaten) ? kandidaten : []).slice(0, 3).map((item) => {
+  // Ein Quellenhinweis ist eine Systemmeldung, kein politischer Vorgang: gleiche Belege, aber am Ende und leiser.
+  const istHinweis = (item) => Boolean(item && (item.quellenhinweis === true || hstandText(item.displayTitle || item.title) === "Quellenhinweis"));
+  const geordnet = (Array.isArray(kandidaten) ? kandidaten : []).slice(0, 3);
+  const karten = [...geordnet.filter(i => !istHinweis(i)), ...geordnet.filter(istHinweis)].map((item) => {
     if (!item || typeof item !== "object") return "";
     const title = hstandText(item.displayTitle) || hstandText(item.title);
     if (!title) return "";
@@ -7142,7 +7151,7 @@ function renderHstandStandKarten(kandidaten) {
     const verfahrenshinweis = hstandText(item.verfahrenshinweis);
     const quelle = hstandStandQuelle(item);
     // Ein belegter Sachstand ohne Tagesanlass trägt keine Dringlichkeitsstufe.
-    return `<article class="hstand-stand-item" data-hstand-stand-item><details class="hstand-stand-details">
+    return `<article class="hstand-stand-item${istHinweis(item) ? " is-hinweis" : ""}" data-hstand-stand-item><details class="hstand-stand-details">
       <summary><h3 class="hstand-primary-title">${escapeHtml(title)}</h3></summary>
       ${verfahrenshinweis ? `<p class="hstand-stand-meta">${escapeHtml(verfahrenshinweis)}</p>` : ""}
       ${summary ? `<p class="hstand-body">${escapeHtml(uiSieText(summary))}</p>` : ""}

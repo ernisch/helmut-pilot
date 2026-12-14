@@ -10493,3 +10493,47 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 }
 :root[data-theme="light"] .app-frame label > select.account-switch[data-profile-switch] { background-color: var(--ui-surface); }
 @media (max-width: 760px) { .app-frame .ui-account-tools > label { width: 100%; } }
+
+/* Briefing — ruhig und einfach (14.12.2026) --------------------------------------
+   Nur Abstands-, Gruppierungs- und Typografiewerte: eine Statuszeile, eine ruhige Liste
+   aus Titel und Pfeil, Systemhinweise leise am Ende. Farbwelt, Verlauf, Haarlinien und
+   die rahmenlose Darstellung bleiben unveraendert. */
+.app-frame.view-helmut .ui-page-header { padding-top: 88px; }
+.app-frame.view-helmut .ui-page-header h1 { font-size: clamp(29px, 3.4vw, 41px); font-weight: 600; }
+.app-frame.view-helmut .ui-date,
+.app-frame.view-helmut .ui-briefing-status .hstand-meta-line,
+.app-frame.view-helmut .ui-briefing-status .hstand-partial,
+.app-frame.view-helmut .ui-briefing-status .hstand-frische { color: var(--ui-muted); }
+.app-frame.view-helmut .hstand .ui-briefing-status { padding-bottom: 20px; }
+
+.hstand-status-details { margin-top: 6px; }
+.hstand-status-details > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; cursor: pointer; list-style: none; font: 400 13px/1.4 var(--ap-sans, var(--ui-sans)); color: var(--ui-muted); }
+.hstand-status-details > summary::-webkit-details-marker { display: none; }
+.hstand-status-details > summary::after { content: "›"; font-size: 18px; line-height: 1; transition: transform .2s; }
+.hstand-status-details[open] > summary::after { transform: rotate(90deg); }
+.app-frame.view-helmut .hstand-status-details .hstand-partial { display: block; margin-top: 6px; }
+
+.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] { padding-top: 16px; margin-top: 0; }
+.app-frame.view-helmut .hstand-stand { padding-top: 0; }
+.app-frame.view-helmut .hstand-stand-item { gap: 0; padding: 16px 0; }
+.app-frame.view-helmut .hstand-stand-item .hstand-primary-title { font: 500 18px/1.3 var(--ap-sans); }
+.app-frame.view-helmut .hstand-stand-list { counter-reset: stand; }
+.app-frame.view-helmut .hstand-stand-item:not(.is-hinweis) { counter-increment: stand; }
+.app-frame.view-helmut .hstand-stand-details > summary { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 0 8px; padding-right: 28px; }
+.app-frame.view-helmut .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > summary::before { content: counter(stand, decimal-leading-zero); font: 400 16px/1.6 var(--ap-sans); color: var(--ui-dim); }
+.app-frame.view-helmut .hstand-stand-details > summary .hstand-primary-title { grid-column: 2; }
+.app-frame.view-helmut .hstand-stand-details > :not(summary) { margin-left: 40px; }
+.app-frame.view-helmut .hstand-stand-details[open] > summary { margin-bottom: 8px; }
+.app-frame.view-helmut .hstand-stand-item.is-hinweis .hstand-stand-details > summary { grid-template-columns: minmax(0, 1fr); }
+.app-frame.view-helmut .hstand-stand-item.is-hinweis .hstand-stand-details > summary .hstand-primary-title { grid-column: 1; }
+.app-frame.view-helmut .hstand-stand-item.is-hinweis .hstand-stand-details > :not(summary) { margin-left: 0; }
+.app-frame.view-helmut .hstand-stand-item.is-hinweis { padding: 12px 0; border-top-color: transparent; }
+.app-frame.view-helmut .hstand-stand-item.is-hinweis .hstand-primary-title { font: 400 14px/1.4 var(--ap-sans); color: var(--ui-muted); }
+.app-frame.view-helmut .hstand-stand-item .hstand-body,
+.app-frame.view-helmut .hstand-stand-meta { color: var(--ui-muted); }
+
+@media (max-width: 760px) {
+  .app-frame.view-helmut .ui-page-header { padding-top: calc(64px + env(safe-area-inset-top, 0px)); padding-bottom: 10px; }
+  .app-frame .mobile-dock { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  .app-frame.view-helmut .hstand { padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
+}
