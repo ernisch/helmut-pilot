@@ -4,6 +4,7 @@
 // getrennte App-/Briefing-Prozesse, Berliner Fenster, Exklusivität und
 // gehärtete systemd-Vorgaben. Kein systemd-Lauf auf dem Mac, kein Netz.
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -152,6 +153,13 @@ async function main() {
   assert.ok(install.includes("app_port") && install.includes("briefing_port") && install.includes("trigger_port"));
   assert.ok(install.includes("HELMUT_EXEC_LOCATION") && install.includes("hetzner-de"));
   assert.ok(install.includes("CRON_SECRET") && install.includes("app.env"));
+  const envPruefung = install.match(/if ! awk '([\s\S]*?)' "\$datei"; then/)?.[1];
+  assert.ok(envPruefung, "Installer prüft die Syntax der Env-Dateien");
+  const statusFuer = input => spawnSync("awk", [envPruefung], { input, encoding: "utf8" }).status;
+  assert.equal(statusFuer('HELMUT_BETRIEBSKOSTENVERTRAG_JSON={"dailyLimitUsd":2}\n'), 0);
+  for (const input of ['PORT=4381\nPORT=4382\n', 'PORT="4381"\n', 'PORT=4381 \n', 'PORT=4381\\\n']) {
+    assert.equal(statusFuer(input), 1, "Uneindeutige systemd-Zuweisung ist gesperrt");
+  }
   const state = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-ausgabe-"));
   try {
     let fertig;

@@ -57,7 +57,9 @@ for datei in "$app_env" "$briefing_env" "$trigger_env"; do
     /^[A-Za-z_][A-Za-z0-9_]*=/ {
       key = substr($0, 1, index($0, "=") - 1)
       value = substr($0, length(key) + 2)
-      if (seen[key]++ || value ~ /(^[[:space:]]|[[:space:]]$|[[:cntrl:]"\047\\])/) exit 1
+      # systemd preserves quotes inside unquoted values, including JSON.
+      # Leading quotes, continuations and whitespace would change parsing.
+      if (seen[key]++ || value ~ /(^[[:space:]"\047]|[[:space:]]$|[[:cntrl:]\\])/) exit 1
       next
     }
     { exit 1 }' "$datei"; then
