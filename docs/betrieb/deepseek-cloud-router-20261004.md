@@ -1,5 +1,8 @@
 # DeepSeek Cloud Router
 
+**Historischer Ablauf.** Der Cloud-Router bleibt deaktiviert. Aktuelle
+Freigabe und Starter stehen im [Mac-Arbeitsablauf](mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex).
+
 Stand: 04.10.2026.
 
 ## Zweck

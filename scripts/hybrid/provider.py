@@ -18,8 +18,8 @@ import urllib.request
 
 ROOT = Path.home() / '.codex-deepseek'
 PINS = {
-    'budget-runtime.py': 'ab173f983f1effdcb60e03e3652988d5acb61dc0c767f03a905dc69a0a90dcc9',
-    'budget.json': '5be7cac87ebd8f2dc87209658004b6391b3f1a4e6e7f5dbbfb28a66dddcfe9f7',
+    'budget-runtime.py': 'e7e097afe4aed9de3063ec3213eda418d216c78ad1333f258fa998fc703e15f5',
+    'budget.json': '47abcffe966f9fa5483313439e28d93ce95d9eb9bf38a46919c19bc98072058e',
 }
 MODEL_LIMITS = json.loads(Path(__file__).with_name('transport-limits.json').read_text())['models']
 MODELS = {'deepseek-flash', 'deepseek-v4-pro'}
@@ -200,14 +200,16 @@ def transport_error(error):
     return type(error).__name__
 
 
-def main():
+def main(transport=None):
     action = sys.argv[1]
+    if action in ('models', 'call') and transport is None:
+        raise ValueError('legacy-hybrid-disabled')
     m = runtime()
     c = m.config()
     if action == 'status':
         return {'budget': m.Ledger(read_only=True).snapshot(c=c), 'pins': PINS}
     if action == 'models':
-        result = request('models', key())
+        result = transport('models', key())
         return {'models': [x for x in result['data'] if x['id'] in MODELS]}
     if action != 'call':
         raise ValueError('provider-action-denied')
@@ -291,7 +293,7 @@ def main():
         signal.signal(signal.SIGALRM, deadline.expire)
         deadline.arm()
         try:
-            response = request('responses', token, body, progress, observe)
+            response = transport('responses', token, body, progress, observe)
             deadline.check()
         finally:
             signal.setitimer(signal.ITIMER_REAL, 0)

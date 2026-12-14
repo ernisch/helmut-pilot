@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 "use strict";
 
-const cp = require("child_process");
 
 const URL = "https://api.deepseek.com/responses";
 const EXPECTED = "HELMUT_DEEPSEEK_CLOUD_OK";
@@ -40,7 +39,8 @@ function parseCurlResponse(raw) {
   };
 }
 
-function callDeepSeek({ apiKey, spawnSync = cp.spawnSync, env = process.env } = {}) {
+function callDeepSeek({ apiKey, spawnSync, env = process.env } = {}) {
+  if (!spawnSync) throw new Error("legacy-deepseek-transport-disabled");
   const key = apiKey || env.DEEPSEEK_API_KEY;
   if (!key) throw new Error("DEEPSEEK_API_KEY-fehlt");
 
