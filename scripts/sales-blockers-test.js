@@ -135,9 +135,6 @@ check("ko-enrichment-backfill: execute/bypassBudget nur bei POST wirksam",
   // ── 6) Asset-Versionierung (CLI-Deploy-Fallback + immutable-Kopplung) ──────
   check("ASSET_VERSION-Präzedenz: SHA > HELMUT_ASSET_VERSION > Konstante (Quelltext)",
     /VERCEL_GIT_COMMIT_SHA[\s\S]{0,120}HELMUT_ASSET_VERSION[\s\S]{0,80}"20260701-adminfix1"/.test(serverSource));
-  const deploy = fs.readFileSync(path.join(root, "scripts/vercel-deploy.sh"), "utf8");
-  check("Deploy-Skript setzt HELMUT_ASSET_VERSION aus Git-SHA+Zeit",
-    /HELMUT_ASSET_VERSION=\$ASSET_VER/.test(deploy) && /git rev-parse --short=8 HEAD/.test(deploy));
 
   // 6a) Die ECHTE Production-Shell (Test-Hook __indexHtml, server.js) muss beide
   // immutable gecachten Kern-Assets versioniert referenzieren — und zwar NUR

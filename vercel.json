@@ -194,6 +194,5 @@
       "path": "/api/cron/morning-briefing?betrieb=24h",
       "schedule": "10,20 5,6 * * *"
     }
-  ],
-  "ignoreCommand": "node scripts/vercel-ignore-build.js"
+  ]
 }

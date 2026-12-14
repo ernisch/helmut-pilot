@@ -13,7 +13,6 @@ const FULL_FILES = [
   /(^|\/)scripts\/lokal(?:er-netzschutz)?\.js$/i,
   /(^|\/)package(?:-lock)?\.json$/i,
   /(^|\/)vercel\.json$/i,
-  /(^|\/)scripts\/vercel-ignore-build(?:-test)?\.js$/i,
 ];
 
 const BROWSER_DIRECT = [
