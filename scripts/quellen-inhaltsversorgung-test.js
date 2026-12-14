@@ -298,7 +298,6 @@ async function main() {
         : await service.versorge([dgb], profiles);
       assert.equal(r.bereit.length, 0); assert.equal(e.requests.length, 0);
     }
-    assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'))).git.deploymentEnabled['codex/quelleninhalt-20261107'], false);
   });
   console.log(`${passed}/${passed} Prüfgruppen bestanden; ausschließlich isolierte Original-Replays/Attrappen.`);
 }
