@@ -51,7 +51,10 @@ async function main() {
       if (neuGeplant) { initial++; planVorhanden = true; }
       return { ok: true, neuGeplant, ausstehend: 0, profile: 3, tagesplan: { plaetze: 3 }, geplant: neuGeplant ? 40 : 0 };
     });
-    ersetze(pipeline, "wiedervorlage", async () => { retry++; return { wiedervorgelegt: 0 }; });
+    ersetze(pipeline, "wiedervorlage", async ({ trockenlauf } = {}) => {
+      if (!trockenlauf) retry++;
+      return { wiedervorgelegt: 0 };
+    });
     ersetze(pipeline, "arbeite", async o => {
       const empty = { erledigt: 0, reserviert: 0, verfuegbar: true,
         wiederholt: 0, zurueckgestellt: 0, stapelrestZurueckgegeben: 0,
@@ -60,8 +63,6 @@ async function main() {
       if (!o.types?.includes("document_understanding")) return empty;
       workers++; assert.equal(o.stapel, 1); return { ...empty, erledigt: 12, reserviert: 12 };
     });
-    ersetze(require("../lib/helmut/worker-betrieb"), "readiness", async () => ({ bereit: queueReady }));
-
     await check("Fortsetzung Default AUS beendet vor jedem Speicherzugriff", async () => {
       const r = await request("/api/cron/crawl?arbeitsfenster=1");
       assert.equal(r.status, 200); assert.equal(r.json.grund, "arbeitsfenster-aus"); assert.equal(reservations, 0); assert.equal(workers, 0);
@@ -74,6 +75,40 @@ async function main() {
       HELMUT_QUELLEN_FENSTER_TAG: "8", HELMUT_QUELLEN_SEKUNDEN_TAG: "2400", HELMUT_ORIGINALABRUFE_TAG: "16",
       HELMUT_KLASSEN_GRENZEN: "on", HELMUT_WORKER_PARALLEL: "4", HELMUT_WORKER_BATCH: "25"
     });
+    await check("Jobstatus und Readiness teilen frischen 24-Stunden-Stand nur innerhalb derselben Anfrage", async () => {
+      let wartend = 1, verfuegbar = true;
+      const abrufe = [];
+      ersetze(storage, "jobQueueTageskernBereit", async () => ({ verfuegbar: true }));
+      ersetze(storage, "jobQueueMetrics", async minuten => {
+        abrufe.push(minuten);
+        return verfuegbar ? { verfuegbar, kennzahlen: { wartend } } : { verfuegbar, grund: "lesefehler" };
+      });
+      const bisherigeMandatsaufloesung = tenantContext.resolveActiveTenant;
+      tenantContext.resolveActiveTenant = async () => ({ tenantId: "synthetisch" });
+      try {
+        const erstes = await request("/api/ops/jobqueue");
+        assert.equal(erstes.status, 200);
+        assert.equal(erstes.json.kennzahlen.wartend, 1);
+        assert.equal(erstes.json.worker.warteschlange.kennzahlen.wartend, 1);
+        assert.equal(erstes.json.worker.bereit, true);
+        wartend = 2;
+        const zweites = await request("/api/ops/jobqueue");
+        assert.equal(zweites.json.worker.warteschlange.kennzahlen.wartend, 2);
+        assert.deepEqual(abrufe, [1440, 1440]);
+
+        const andererZeitraum = await request("/api/ops/jobqueue?seitMinuten=60");
+        assert.equal(andererZeitraum.status, 200);
+        assert.deepEqual(abrufe.slice(2), [60, 1440]);
+        verfuegbar = false;
+        const fehlgeschlagen = await request("/api/ops/jobqueue");
+        assert.equal(fehlgeschlagen.json.zustand, "unbekannt");
+        assert.equal(fehlgeschlagen.json.worker.bereit, false);
+        assert.deepEqual(abrufe.slice(4), [1440]);
+      } finally {
+        tenantContext.resolveActiveTenant = bisherigeMandatsaufloesung;
+      }
+    });
+    ersetze(require("../lib/helmut/worker-betrieb"), "readiness", async () => ({ bereit: queueReady }));
     await check("Queue-Lesefehler stoppt echte Route vor Quote, Planung und Worker", async () => {
       queueReady = false;
       const r = await request("/api/cron/crawl?arbeitsfenster=1");

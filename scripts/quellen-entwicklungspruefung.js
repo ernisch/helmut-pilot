@@ -68,8 +68,11 @@ async function kalender(mandat) {
       parliamentType: mandat === "bundestag" ? "Bundestag" : "Landtag"
     }, { katalog: async () => katalog, storeId, now, request: async route => {
       assert.equal(++lesungen, 1);
-      assert.equal(new URL(route, "http://localhost").searchParams.get("data->>sourceId"), "eq." + q.id);
-      return [{ id: storeId + "-bt-terminstand-" + stand.belegHash, data: stand }];
+      const url = new URL(route, "http://localhost");
+      assert.equal(url.pathname, "/rest/v1/rpc/helmut_bt_juengste_terminstaende");
+      assert.equal(url.searchParams.get("p_store_id"), storeId);
+      assert.equal(url.searchParams.get("p_quellen"), `{${q.id}}`);
+      return [{ source_id: q.id, rang: 1, id: storeId + "-bt-terminstand-" + stand.belegHash, data: stand }];
     } });
     if (mandat === "landtag") {
       assert.equal(ausgabe, null);

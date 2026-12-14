@@ -794,6 +794,7 @@ jobs:
         run: |
           node scripts/lokal.js scripts/ko-quellenfassungen-datenbank-test.js
           node scripts/lokal.js scripts/verstehen-cas-vertrag-test.js --only=quellenfassung
+          node scripts/lokal.js scripts/speicherentlastung-datenbank-test.js
 
       - name: Lage-Quellenvertrag gegen isolierte PostgreSQL und PostgREST
         if: steps.plan.outputs.database == 'true'

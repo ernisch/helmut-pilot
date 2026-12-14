@@ -279,11 +279,12 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
       A.deepEqual(rows.get(before.id), before); A.deepEqual(entry.payload.vorherigerStand, before);
       return require("../lib/helmut/storage").ergaenzeUnvollstaendigesBriefing(before, entry, {
         bereit: true, request: async (url, opts) => {
-          A.equal(opts.method, "PATCH"); A(url.includes(`user_id=eq.${encodeURIComponent(profile.id)}`));
-          A(url.includes(`payload->>inhaltHash=eq.${before.payload.inhaltHash}`));
-          A(url.includes(`generated_at=eq.${encodeURIComponent(before.generated_at)}`));
-          const patch = JSON.parse(opts.body); A.deepEqual(patch.payload, entry.payload);
-          rows.set(entry.id, structuredClone(entry)); updates++; return [structuredClone(entry)];
+          A.equal(opts.method, "POST");
+          A.equal(url, "/rest/v1/rpc/helmut_briefing_nachfolger");
+          A.deepEqual(JSON.parse(opts.body), { id: entry.id, user_id: profile.id, expected_at: before.generated_at,
+            expected_hash: before.payload.inhaltHash, generated_at: entry.generated_at, payload: entry.payload });
+          rows.set(entry.id, structuredClone(entry)); updates++;
+          return [{ id: entry.id, user_id: profile.id }];
         }
       });
     } };

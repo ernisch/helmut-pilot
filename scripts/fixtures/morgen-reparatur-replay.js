@@ -49,18 +49,34 @@ function welt(now, { offsetZeitformat = false } = {}) {
       before.data.zustand = p_next_cursor === before.data.auftraege.length ? "fertig" : "offen";
       return [{ id: p_id, uebernommen: true }];
     }
+    if (u.pathname === "/rest/v1/retrieval_paths") {
+      A.equal(options, undefined);
+      const filter = u.searchParams.get("id");
+      A.match(filter, /^in\.\([a-z0-9,-]+\)$/);
+      const ids = filter.slice(4, -1).split(",");
+      A(ids.includes(plenum.retrievalPathId));
+      A(ids.every(id => BT.QUELLEN.some(q => q.retrievalPathId === id)));
+      A(u.searchParams.get("select").endsWith("package_paths(package_id,source_packages(id,status))"));
+      return clone(w.catalog.retrievalPaths.filter(pfad => ids.includes(pfad.id)).map(pfad => ({
+        ...pfad, package_paths: w.catalog.packagePaths.filter(link => link.retrieval_path_id === pfad.id)
+          .map(({ package_id }) => ({ package_id, source_packages: w.catalog.packages.find(p => p.id === package_id) }))
+      })));
+    }
+    if (u.pathname === "/rest/v1/rpc/helmut_bt_juengste_terminstaende") {
+      A.equal(options, undefined);
+      A.equal(u.searchParams.get("p_store_id"), "main");
+      A.equal(u.searchParams.get("p_quellen"), `{${plenum.id}}`);
+      const rows = [...w.store.values()].filter(r => r.id.startsWith("main-bt-terminstand-") && r.data.sourceId === plenum.id);
+      A.equal(rows.length, 1, "Ein gespeicherter synthetischer Plenarstand");
+      return clone(rows.map(row => ({ ...row, source_id: plenum.id, rang: 1 })));
+    }
     if (u.pathname === "/rest/v1/helmut_store") {
       if (options?.method === "POST") {
         const row = JSON.parse(options.body); A(!w.store.has(row.id), "Keinen alten Quellenbeleg ueberschreiben");
         w.store.set(row.id, clone(row)); return [clone(row)];
       }
       A.equal(options, undefined);
-      let rows = [...w.store.values()];
-      if (u.searchParams.get("id")?.startsWith("like.")) {
-        rows = rows.filter(r => r.id.startsWith("main-bt-terminstand-")
-          && r.data.sourceId === u.searchParams.get("data->>sourceId")?.slice(3));
-      } else rows = rows.filter(r => matches(r.id, u.searchParams.get("id")));
-      return clone(rows);
+      return clone([...w.store.values()].filter(r => matches(r.id, u.searchParams.get("id"))));
     }
     if (u.pathname === "/rest/v1/helmut_jobs") {
       A.equal(options, undefined);
