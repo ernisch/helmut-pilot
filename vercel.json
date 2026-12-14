@@ -5,6 +5,8 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "main": false,
+      "codex/1635-vercel-abloesung-abnahme-20261214": false,
       "codex/paket-erholung-20261211": false,
       "codex/appstart-warm-20261210": false,
       "codex/tagesnachlauf-20261211": false,
