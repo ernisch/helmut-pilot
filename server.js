@@ -1182,7 +1182,7 @@ async function handleRequest(request, response) {
           crawlTimes: ["06:00", "18:00", "22:00"],
           briefingTimes: ["07:00"],
           lageCheckTimes: ["12:00"],
-          note: "Vercel Cron ruft die Routen automatisch auf. Auf Hobby laufen tägliche Cron-Jobs; häufigere Lage-Checks brauchen Pro oder externen Cron."
+          note: "Die angezeigten Zeiten sind Richtwerte. Ausführungen sind anhand der Betriebsquittungen prüfbar."
         },
         protection: {
           manualRunMinIntervalMinutes: Math.round(manualRunMinIntervalMs / 60000),
@@ -5572,8 +5572,8 @@ function backendActionFor(checkId) {
     "persistenter-speicher": "Supabase-Environment-Variablen prüfen und Storage-Modus auf supabase setzen.",
     "quellenbasis": "Quellenliste erweitern oder deaktivierte Quellen prüfen.",
     "raw-items": "Manuellen Crawl starten und prüfen, ob Artikel gespeichert werden.",
-    "lage-frische": "Crawl-Route, Lage-Check oder Vercel Cron prüfen.",
-    "crawl-frische": "Crawl-Route oder Vercel Cron prüfen.",
+    "lage-frische": "Lage-Check und letzte Laufquittungen prüfen.",
+    "crawl-frische": "Quellenworker und letzte Laufquittungen prüfen.",
     "crawl-qualität": "Fehlgeschlagene Quellen im Pipeline-Debug ansehen.",
     "briefing-frische": "Morgenbriefing manuell starten oder Cron prüfen.",
     "demo-freiheit": "Live-Pipeline ausführen und Demo-Fallback ausblenden.",
@@ -5619,7 +5619,7 @@ function pilotReadiness(crawl, briefing, storage, evidenceQuality = null, lageCh
     if (!quality) warnings.push("Die Briefingqualität wurde noch nicht geprüft.");
     if (quality && qualityScore < 90 && !calmState) issues.push("Die Briefingqualität ist noch nicht pitchbereit.");
   }
-  if (!process.env.CRON_SECRET) warnings.push("CRON_SECRET ist nicht gesetzt: Cron-Routen sind aus Sicherheitsgründen deaktiviert (503). Bitte CRON_SECRET in Vercel setzen, damit crawl/pipeline/briefing/health laufen.");
+  if (!process.env.CRON_SECRET) warnings.push("CRON_SECRET ist nicht gesetzt: Cron-Routen sind aus Sicherheitsgründen deaktiviert (503). Bitte CRON_SECRET in der Hetzner-Betriebsumgebung setzen, damit crawl/pipeline/briefing/health laufen.");
   if (evidenceQuality?.missingLinks > 0) issues.push("Mindestens ein sichtbarer Beleg hat keinen präzisen Artikellink.");
   if (evidenceQuality?.publisherFallbacks > 0) issues.push("Mindestens ein sichtbarer Beleg hat nur eine Publisher-Startseite statt eines Artikellinks.");
 
@@ -8170,7 +8170,7 @@ async function dsKiStatus() {
       : null,
     heute: { erfolgreich: erfolgreichHeute, fehlgeschlagen: fehlgeschlagenHeute, gesamt: gesamtHeute },
     hinweis: deploymentNotFound
-      ? "Azure Deployment nicht gefunden. Bitte AZURE_OPENAI_DEPLOYMENT und AZURE_OPENAI_ENDPOINT in Vercel prüfen."
+      ? "Azure Deployment nicht gefunden. Bitte AZURE_OPENAI_DEPLOYMENT und AZURE_OPENAI_ENDPOINT in der Hetzner-Betriebsumgebung prüfen."
       : null
   };
 }
@@ -9466,7 +9466,7 @@ function authorizeCron(request, url, response) {
   if (!secret) {
     response.writeHead(503, jsonHeaders());
     response.end(JSON.stringify({
-      error: "Cron-Endpunkte sind deaktiviert: CRON_SECRET ist auf dem Server nicht gesetzt. Bitte die Umgebungsvariable CRON_SECRET in Vercel (Project → Settings → Environment Variables) setzen."
+      error: "Cron-Endpunkte sind deaktiviert: CRON_SECRET ist auf dem Server nicht gesetzt. Bitte die Umgebungsvariable CRON_SECRET in der Hetzner-Betriebsumgebung setzen."
     }, null, 2));
     return false;
   }
@@ -9585,7 +9585,7 @@ async function handleDebugRequest(request, response, url) {
         adminEmailConfigured: Boolean(process.env.HELMUT_ADMIN_EMAIL),
         adminPasswordConfigured: Boolean(process.env.HELMUT_ADMIN_PASSWORD),
         hint: String(process.env.HELMUT_AUTH_MODE || "").trim().toLowerCase() !== "accounts"
-          ? "HELMUT_AUTH_MODE ist NICHT 'accounts' — Login unmoeglich! In Vercel setzen."
+          ? "HELMUT_AUTH_MODE ist NICHT 'accounts' — Login unmoeglich! In der Hetzner-Betriebsumgebung setzen."
           : !process.env.HELMUT_ADMIN_EMAIL || !process.env.HELMUT_ADMIN_PASSWORD
             ? "HELMUT_ADMIN_EMAIL oder HELMUT_ADMIN_PASSWORD fehlt — kein Admin-User kann angelegt werden."
             : "Flags korrekt gesetzt. Seed-Status pruefen mit /api/debug/seed-status?secret=..."
@@ -9814,8 +9814,7 @@ async function handleDebugRequest(request, response, url) {
 
   // GET /api/debug/understanding-logs?secret=... — letzte Understanding-Fehler + Azure-Diagnose.
   // Liest llmUsage-Log und filtert fehlgeschlagene Understanding-Calls heraus.
-  // WICHTIG: Der rohe Azure-Fehlertext (Body) landet NUR in Vercel-Console-Logs,
-  // nicht im Store (DSGVO). Dieser Endpunkt zeigt Fehlerklassen wie "Azure HTTP 401".
+  // Dieser Diagnosepfad zeigt Fehlerklassen wie "Azure HTTP 401".
   // TEMP: nach Diagnose entfernen.
   if (url.pathname === "/api/debug/understanding-logs") {
     return handleAsync(response, async () => {
@@ -9845,7 +9844,7 @@ async function handleDebugRequest(request, response, url) {
         : !azureConfig.AZURE_OPENAI_KEY_set
           ? "AZURE_OPENAI_KEY fehlt → alle Calls schlagen mit 401 fehl."
           : understandingFailed.some((e) => String(e.error || "").includes("401"))
-            ? "HTTP 401: Key ungültig oder abgelaufen. Key in Vercel prüfen."
+            ? "HTTP 401: Key ungültig oder abgelaufen. Key in der Hetzner-Betriebsumgebung prüfen."
             : understandingFailed.some((e) => String(e.error || "").includes("404"))
               ? "HTTP 404: Endpoint oder Deployment falsch. AZURE_OPENAI_ENDPOINT + AZURE_OPENAI_DEPLOYMENT prüfen."
               : understandingFailed.some((e) => String(e.error || "").includes("400"))
@@ -9863,7 +9862,7 @@ async function handleDebugRequest(request, response, url) {
         budget,
         understandingErrors: {
           total: understandingFailed.length,
-          note: "Roher Azure-Fehlertext (Body) steht NUR in Vercel-Logs → Functions → letzte Invocation.",
+          note: "Die Diagnose zeigt gespeicherte Fehlerklassen.",
           last10: understandingFailed
         },
         hint
@@ -9878,7 +9877,7 @@ async function handleDebugRequest(request, response, url) {
     return handleAsync(response, async () => {
       const keyRaw = process.env.AZURE_OPENAI_KEY || "";
       const endpointFromEnv = String(process.env.AZURE_OPENAI_ENDPOINT || "").replace(/\/+$/, "");
-      // testEndpoint-Parameter: testet anderen Resource-Namen ohne Vercel-Redeploy.
+      // testEndpoint-Parameter: prüft einen anderen Ressourcennamen für diesen Aufruf.
       // SICHERHEIT: der echte AZURE_OPENAI_KEY wird IMMER mitgeschickt — ohne Hostname-
       // Allowlist koennte testEndpoint auf eine beliebige, angreiferkontrollierte URL
       // zeigen und so den Key dorthin exfiltrieren. Nur echte Azure-OpenAI-Hosts erlauben.
@@ -9904,8 +9903,7 @@ async function handleDebugRequest(request, response, url) {
       const deployment = process.env.AZURE_OPENAI_DEPLOYMENT || "(nicht gesetzt)";
       const keySet = keyRaw.length > 0;
       // SICHERHEIT (Haertung 2026-09-01): hier standen die letzten VIER Zeichen
-      // des Azure-Schluessels — in der HTTP-Antwort UND im Vercel-Konsolenlog,
-      // das unbefristet in einer externen Logsenke liegt. Ein Schluesselfragment
+      // des Azure-Schluessels in der HTTP-Antwort und im Konsolenlog. Ein Schluesselfragment
       // gehoert dorthin nicht. Der sichere Fingerabdruck leistet dasselbe fuer
       // die Diagnose ("ist das noch derselbe Schluessel?"), ohne ein Zeichen des
       // Werts preiszugeben.
@@ -9930,7 +9928,7 @@ async function handleDebugRequest(request, response, url) {
       // ENDPUNKTGUARD VOR DEM NETZAUFRUF (Haertung 2026-09-02): geprueft wurde
       // bisher NUR der optionale `testEndpoint`-Parameter. Ohne ihn ging der
       // Env-Wert voellig ungeprueft ins Netz — samt echtem `api-key`-Kopf. Damit
-      // haette ein vertippter oder manipulierter Vercel-Wert den Schluessel an
+      // haette ein vertippter oder manipulierter Endpoint den Schluessel an
       // einen beliebigen Host geschickt, obwohl `ai.js` laengst dicht war.
       const zielGeprueft = azureEndpunktGuard.pruefeEndpunkt(baseUrl);
       if (!zielGeprueft.gueltig) {
@@ -9968,7 +9966,7 @@ async function handleDebugRequest(request, response, url) {
       const hint = hasSuffix
         ? `Pfad-Suffix '${endpointRaw.slice(baseUrl.length)}' im Endpoint entfernen. Korrekter Wert: '${baseUrl}'.`
         : httpStatus === 401
-          ? "Key ungültig oder passt nicht zu dieser Resource → AZURE_OPENAI_KEY in Vercel prüfen."
+          ? "Key ungültig oder passt nicht zu dieser Resource → AZURE_OPENAI_KEY in der Hetzner-Betriebsumgebung prüfen."
           : httpStatus === 403
             ? "Key hat keine Berechtigung für diese Resource."
             : httpStatus === 404
@@ -9991,8 +9989,8 @@ async function handleDebugRequest(request, response, url) {
         deployment,
         ...(testEndpointRejected ? { testEndpointRejected: true } : {}),
         derivedAppUrl: `${baseUrl}/openai/v1/responses`,
-        ...(hasSuffix ? { fix: `Vercel: AZURE_OPENAI_ENDPOINT = '${baseUrl}'` } : {}),
-        ...(httpStatus === 200 && isTesting ? { fix: `Vercel: AZURE_OPENAI_ENDPOINT = '${baseUrl}'` } : {}),
+        ...(hasSuffix ? { fix: `Hetzner-Betriebsumgebung: AZURE_OPENAI_ENDPOINT = '${baseUrl}'` } : {}),
+        ...(httpStatus === 200 && isTesting ? { fix: `Hetzner-Betriebsumgebung: AZURE_OPENAI_ENDPOINT = '${baseUrl}'` } : {}),
         deployments,
         ...(hint ? { hint } : {}),
         ...(errorBody ? { errorBody } : {})
@@ -10137,16 +10135,16 @@ async function handleDebugRequest(request, response, url) {
       let fix;
       if (!v3Store) {
         verdict = "BLOCKIERT: HELMUT_V3_STORE ist AUS — der komplette Vorgangs-/KO-Pfad ist inert. Nichts wird gebildet.";
-        fix = "Vercel: HELMUT_V3_STORE=1 setzen (+ SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY) und redeployen.";
+        fix = "Wirksame Konfiguration für HELMUT_V3_STORE, SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY prüfen.";
       } else if (!supabaseReady) {
         verdict = "BLOCKIERT: HELMUT_V3_STORE ist AN, aber Supabase-Zugang fehlt — KOs koennen nicht gespeichert werden.";
-        fix = "Vercel: SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY setzen.";
+        fix = "Hetzner-Betriebsumgebung: SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY setzen.";
       } else if (!aiEnabled) {
         verdict = "BLOCKIERT: Keine KI konfiguriert (weder AZURE_OPENAI_KEY+ENDPOINT noch OPENAI_API_KEY) — Understanding wird uebersprungen.";
-        fix = "Vercel: AZURE_OPENAI_KEY + AZURE_OPENAI_ENDPOINT setzen. Danach /api/debug/azure-ping pruefen.";
+        fix = "Hetzner-Betriebsumgebung: AZURE_OPENAI_KEY + AZURE_OPENAI_ENDPOINT setzen. Danach /api/debug/azure-ping pruefen.";
       } else if (!lazyUnderstanding) {
         verdict = "TEILWEISE: HELMUT_V3_LAZY_UNDERSTANDING ist AUS — C7c legt keine pending KOs an, der Understanding-Cron findet immer 'no-pending'.";
-        fix = "Vercel: HELMUT_V3_LAZY_UNDERSTANDING=1 setzen. Sofort-Test ohne Cron: /api/debug/create-test-vorgang dann /api/debug/run-understanding.";
+        fix = "Hetzner-Betriebsumgebung: HELMUT_V3_LAZY_UNDERSTANDING=1 setzen. Sofort-Test ohne Cron: /api/debug/create-test-vorgang dann /api/debug/run-understanding.";
       } else if (budget && budget.allowed === false) {
         verdict = `BLOCKIERT: LLM-Tagesbudget erreicht (${budget.reason || "daily-llm-budget-reached"}) — jeder Cluster wird als 'skipped-budget' uebersprungen.`;
         fix = "/api/debug/reset-llm-budget aufrufen oder HELMUT_MAX_LLM_CALLS_PER_DAY erhoehen.";
@@ -10306,7 +10304,7 @@ async function handleDebugRequest(request, response, url) {
         out.fix = "Einen FRISCHEN Crawl ausloesen: /api/crawl/run?secret=... (oder /api/cron/crawl?secret=CRON_SECRET). Erst der naechste Crawl fuellt raw_documents.";
       } else if (!out.azure.ok) {
         out.verdict = `TEILWEISE: raw_documents gefuellt (${supaRawCount}), aber der echte Azure-Call scheitert (HTTP ${out.azure.httpStatus || "n/a"}) — Understanding kann keine KOs analysieren.`;
-        out.fix = out.azure.hint || "Azure-Config in Vercel pruefen, dann erneut proben.";
+        out.fix = out.azure.hint || "Azure-Config in der Hetzner-Betriebsumgebung pruefen, dann erneut proben.";
       } else {
         out.verdict = `OK: Supabase (${supaRawCount} raw_documents) + Azure (HTTP ${out.azure.httpStatus}) funktionieren. Wenn trotzdem 0 Vorgaenge: C7c-Matching greift nicht (kein Profil matcht die Cluster) oder KOs stehen auf 'failed'.`;
         out.fix = "/api/debug/cluster pruefen; ggf. /api/debug/reset-failed-kos, dann /api/debug/create-test-vorgang + /api/debug/run-understanding.";
