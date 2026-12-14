@@ -47,8 +47,15 @@ async function transport(target, options = {}) {
   const url = new URL(target); assert.equal(url.origin, "http://127.0.0.1:9"); requests.push(url);
   const p = url.searchParams;
   if (url.pathname === "/rest/v1/helmut_store") {
-    reads++; const id = p.get("id").slice(3), k = id.split("-artikelkontext-")[1];
-    return new Response(JSON.stringify(rows.has(k) ? [{ id, data: rows.get(k) }] : []));
+    reads++;
+    const filter = p.get("id");
+    const ids = filter.startsWith("eq.") ? [filter.slice(3)] : filter.slice(4, -1).split(",");
+    assert.match(filter, /^(eq\.|in\.\()/);
+    return new Response(JSON.stringify(ids.flatMap(id => {
+      const k = id.split("-artikelkontext-")[1];
+      assert.match(k, /^[a-f0-9]{64}$/);
+      return rows.has(k) ? [{ id, data: rows.get(k) }] : [];
+    })));
   }
   const projection = docs.map(d => ({ raw_document_id: d.id, knowledge_object_id: ko.id,
     raw_documents: selected(d, p.get("select")) }));
@@ -197,6 +204,19 @@ async function transport(target, options = {}) {
   Object.assign(process.env, env, { SUPABASE_URL: "http://127.0.0.1:9", SUPABASE_SERVICE_ROLE_KEY: "lokale-attrappe", HELMUT_V3_STORE: "on", HELMUT_STORAGE_BACKEND: "supabase" });
   global.fetch = transport;
   try {
+    await test("Lesestapel bestaetigt gueltige Nachbarbelege trotz defekter Nutzdaten", async () => {
+      rows.set(key(radio), []);
+      const result = await E.mitGespeichertemArtikelkontext([dgb, radio]);
+      assert.equal(result[0].artikelkontext.beleg.textHash, rows.get(key(dgb)).beleg.textHash);
+      assert.equal(result[1].artikelkontext, undefined);
+      assert(requests.some(url => url.searchParams.get("id")?.startsWith("in.(")));
+      const { erzeugeStapelLeser } = require("../lib/helmut/artikelkontext-belegspeicher");
+      const leser = erzeugeStapelLeser(storage.artikelkontextSpeicher(), { deadlineAt: Infinity });
+      const ergebnisse = await Promise.allSettled([leser.lesen(key(dgb)), leser.lesen(key(radio))]);
+      assert.equal(ergebnisse[0].status, "fulfilled");
+      assert.equal(ergebnisse[1].status, "rejected");
+      assert.equal(leser.vollstaendig, false);
+    });
     await test("Echte drei REST-Quellenleser liefern identischen Originalhash/Text ohne Rohdatenwrite", async () => {
       const one = await storage.getSourcesForVorgang(vorgang);
       assert.equal(one.length, 2); assert(one.every(d => d.artikelkontext));

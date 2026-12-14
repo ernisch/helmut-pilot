@@ -178,7 +178,11 @@ async function main() {
     const paket = kurz.find(r => r.slot === alt.slot);
     assert.deepEqual(paket.payload, alt.payload);
     assert.equal(paket.ohneKette, true);
+    assert.equal(paket.hat_vorgaenger, undefined);
     assert.equal(kurz.find(r => r.slot === morgen.slot).ohneKette, undefined);
+    const [ohneHistorie] = await S.listRenderedBriefingsV3ForTenants([fremd.user_id], [fremd.slot], tag, { ohneKette: true });
+    assert.deepEqual(ohneHistorie.payload, fremd.payload);
+    assert.equal(ohneHistorie.ohneKette, undefined);
     assert.deepEqual((await S.listRenderedBriefingsV3ForTenants([alt.user_id], [alt.slot], tag))[0].payload, mitHistorie.payload);
     const endpoint = "/rpc/helmut_briefing_nachfolger";
     const nachfolger = { ...mitHistorie, generated_at: neuerZeitpunkt,

@@ -30,7 +30,9 @@ $$;
 create view public.helmut_briefing_kurzzeilen with (security_invoker = true) as
 select id, user_id, slot, generated_at, created_at,
   case when slot = 'mandatsbriefing' and jsonb_typeof(payload) = 'object'
-       then payload - 'vorherigerStand' else payload end as payload
+       then payload - 'vorherigerStand' else payload end as payload,
+  case when slot = 'mandatsbriefing' and jsonb_typeof(payload) = 'object'
+       then payload ? 'vorherigerStand' else false end as hat_vorgaenger
 from public.briefings;
 
 -- Je Vorgang exakt den Kandidaten des bisherigen Einzellesers wählen. Auch

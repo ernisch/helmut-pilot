@@ -692,6 +692,25 @@ async function main(){
       A.equal((await T.leseStaende({...deps(),katalog:()=>({retrievalPaths:[]})}))[0].stand,null);
       A.equal((await T.leseStaende({...deps(),request:()=>{throw Error("Speicher nicht lesbar");}}))[0].stand,null);
     });
+    await test("Lokales Backend liest den Bundeskatalog auch mit vererbter Supabase-Konfiguration nicht", async () => {
+      const env = { HELMUT_STORAGE_BACKEND: "local", SUPABASE_URL: "https://offline.invalid", SUPABASE_SERVICE_ROLE_KEY: "offline" };
+      const vorherigeUmgebung = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+      const vorher = S.supabaseRequest;
+      let abrufe = 0;
+      Object.assign(process.env, env);
+      S.supabaseRequest = async () => { abrufe++; return []; };
+      try {
+        A((await T.leseStaende()).every(e => e.stand === null));
+        A((await T.leseStaende({ request: S.supabaseRequest })).every(e => e.stand === null));
+        A.equal(abrufe, 0);
+      } finally {
+        S.supabaseRequest = vorher;
+        for (const [key, wert] of Object.entries(vorherigeUmgebung)) {
+          if (wert === undefined) delete process.env[key];
+          else process.env[key] = wert;
+        }
+      }
+    });
     await test("Sitzungswochen aus der wirklichen Paket-Lage sind in der Morgenquittung gebunden", async () => {
       const kalender = E.QUELLEN[4], originalUrl = "https://www.bundestag.de/resource/blob/1103938/fixture.ics";
       const mandat = { ...profile, name: "Synthetisches Mandat", party: "Fraktionslos", focusTopics: ["Wirtschaft"] };
@@ -748,8 +767,10 @@ async function main(){
         const journal = Q.speicher({ storeId: "offline", request: async (_path, o) => [JSON.parse(o.body)] });
         const bestaetigt = await journal.sichern({ id: job.id, tenantId: null, firstDueAt: job.first_due_at, payload: job.payload },
           { art: "terminstand", belegHash: kalenderstand.belegHash, standHash: kalenderstand.standHash }, now());
-        const abgleich = await require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich").lese({
-          catalog: katalog([kalender]), profiles: [mandat], jetztMs: zeit, now: () => zeit, deadlineAt: zeit + 3000,
+        let vollLesungen = 0;
+        const abgleichen = (zeile, laufquittung, mitHistorie, statuszeit = () => zeit) =>
+          require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich").lese({
+          catalog: katalog([kalender]), profiles: [mandat], jetztMs: zeit, now: statuszeit, deadlineAt: zeit + 3000,
           env: { HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SUPABASE_STORE_ID: "offline" },
           storage: { supabaseRequest: async path => {
             if (path.includes("helmut_jobs?job_type=eq.source_fetch")) return [job];
@@ -757,19 +778,29 @@ async function main(){
             A(path.includes("helmut_store?id=eq.offline-quellenplan-")); return [];
           }, listRenderedBriefingsV3ForTenants: async (ids, slots, day, opts) => {
             A.deepEqual(ids, [mandat.id]); A(slots.includes(L.SLOT_ERFOLG)); A.equal(day, tag);
-            A.deepEqual(opts, { ohneKette: true });
-            const kurz = copy(paket);
+            A.deepEqual(opts, { ohneKette: true, timeoutMs: 3000 });
+            const kurz = copy(zeile);
             delete kurz.payload.vorherigerStand;
-            Object.defineProperty(kurz, "ohneKette", { value: true });
-            return [kurz, { id: L.laufId(mandat.id, tag), user_id: mandat.id, slot: L.SLOT_ERFOLG, payload: lauf }];
+            if (mitHistorie) Object.defineProperty(kurz, "ohneKette", { value: true });
+            return [kurz, { id: L.laufId(mandat.id, tag), user_id: mandat.id, slot: L.SLOT_ERFOLG, payload: laufquittung }];
           }, getRenderedBriefingV3: async (id, slot, day, opts) => {
             A.equal(id, mandat.id); A.equal(slot, B.SLOT); A.equal(day, tag);
-            A.equal(opts.strict, true);
-            return copy(paket);
+            A.deepEqual(opts, { strict: true, timeoutMs: 3000 });
+            vollLesungen++;
+            return copy(zeile);
           } }
         });
+        const abgleich = await abgleichen(paket, lauf, true);
         A.equal(abgleich.faelligkeiten[0].produkt, "mandatspaket_belegt");
         A.equal(abgleich.faelligkeiten[0].grund, "morgenpaket_verspaetet");
+        A.equal(vollLesungen, 1);
+        const ohneKette = await abgleichen(vorwert, { ...lauf, ausgabeBeleg: belege.ausPaket(vorwert, 1) }, false);
+        A.equal(ohneKette.faelligkeiten[0].produkt, "mandatspaket_belegt");
+        const exakt = { ...lauf, erzeugtAm: new Date(zeit).toISOString(), ausgabeBeleg: belege.ausPaket(paket, 2) };
+        await abgleichen(paket, exakt, true);
+        A.equal(vollLesungen, 1, "Altquittung ohne Historie und exakte V2 brauchen keine Vollzeile");
+        await A.rejects(() => abgleichen(paket, lauf, true, () => zeit + (vollLesungen > 1 ? 3000 : 0)),
+          /faelligkeitsabgleich-zeitbudget/);
       } finally {
         require.cache[seedPath].exports = vorher;
         if (flag === undefined) delete process.env.HELMUT_QUELLEN_ARBEITSFENSTER;
@@ -943,7 +974,10 @@ async function main(){
       A(!listenfassung.conflicts.includes("fassungsnummer-widerspruch"));
     });
     await test("Native Lage liefert den getrennten Mandatskontext auch ohne belegte Tagesprioritaet",async()=>{
-      const previous=process.env.HELMUT_SUPABASE_STORE_ID;process.env.HELMUT_SUPABASE_STORE_ID="offline";
+      const env = { HELMUT_SUPABASE_STORE_ID: "offline", HELMUT_STORAGE_BACKEND: "supabase", HELMUT_V3_STORE: "off",
+        SUPABASE_URL: "https://offline.invalid", SUPABASE_SERVICE_ROLE_KEY: "offline" };
+      const prior = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+      Object.assign(process.env, env);
       try{
         const result=await L.buildLageBriefing(profile,{now:new Date(now())});
         A(result.parlamentsKontext);A.equal(result.parlamentsKontext.belege[0].rolle,"Hauptausschuss");
@@ -951,7 +985,9 @@ async function main(){
         browserHtml=client().renderParlamentsKontext(result.parlamentsKontext);
         A(browserHtml.includes("data-parlamentskontext"));A(browserHtml.includes("abgelaufen"));
         A.equal((await L.buildLageBriefing({...profile,parliamentType:"Landtag"},{now:new Date(now())})).parlamentsKontext,undefined);
-      }finally{if(previous===undefined)delete process.env.HELMUT_SUPABASE_STORE_ID;else process.env.HELMUT_SUPABASE_STORE_ID=previous;}
+      }finally{for(const [key, value] of Object.entries(prior)) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }}
     });
     await test("Alte Quellbeobachtung und Profilcache machen eine vergangene Frist nicht aktuell",async()=>{
       const s=E.baueStand(q,[pd()],"2026-11-10T12:00:00.000Z","a".repeat(64));stored=[row(s)];
@@ -961,9 +997,9 @@ async function main(){
       A(client().renderParlamentsOriginale([b]).includes("Kein aktueller Stand bestätigt"));
     });
     await test("Native Sammel- und Einzelquellen transportieren Terminbelege nur per GET",async()=>{
-      const keys=["SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY","HELMUT_V3_STORE","HELMUT_SUPABASE_STORE_ID"];
+      const keys=["SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY","HELMUT_V3_STORE","HELMUT_SUPABASE_STORE_ID","HELMUT_STORAGE_BACKEND"];
       const previous=Object.fromEntries(keys.map(k=>[k,process.env[k]])),oldFetch=global.fetch;
-      Object.assign(process.env,{SUPABASE_URL:"https://offline.invalid",SUPABASE_SERVICE_ROLE_KEY:"offline",HELMUT_V3_STORE:"1",HELMUT_SUPABASE_STORE_ID:"offline"});
+      Object.assign(process.env,{SUPABASE_URL:"https://offline.invalid",SUPABASE_SERVICE_ROLE_KEY:"offline",HELMUT_V3_STORE:"1",HELMUT_SUPABASE_STORE_ID:"offline",HELMUT_STORAGE_BACKEND:"supabase"});
       const d=doc(),json=v=>new Response(JSON.stringify(v));
       global.fetch=async(url,options={})=>{A.equal(new URL(url).origin,"https://offline.invalid");A(!options.method||options.method==="GET");
         if(new URL(url).pathname==="/rest/v1/helmut_ko_quellen")return json([{raw_documents:d}]);
