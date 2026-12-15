@@ -341,30 +341,15 @@ check("Sicherheit: Motor-Text wird escaped (kein rohes <img> im Markup)",
 
 // === 7) Review-Fixture (geschützter Abnahme-Modus) ===
 const reviewFixture = require("../lib/helmut/reviewFixture");
-check("Review: Flag ist per Default AUS (in Produktion inert)",
-  reviewFixture.reviewFixtureEnabled() === false);
-// Sicherheit: keine Branch-Autoaktivierung; Production sperrt auch ein gesetztes Flag.
-{
-  const save = { f: process.env.HELMUT_REVIEW_FIXTURE, e: process.env.VERCEL_ENV, r: process.env.VERCEL_GIT_COMMIT_REF };
-  delete process.env.HELMUT_REVIEW_FIXTURE;
-  process.env.VERCEL_ENV = "production"; process.env.VERCEL_GIT_COMMIT_REF = "claude/helmut-v3-foundation-pv2uw4";
-  check("Review: in PRODUKTION immer inert (auch mit PR-Branch-Ref)", reviewFixture.reviewFixtureEnabled() === false);
-  process.env.VERCEL_ENV = "preview"; process.env.VERCEL_GIT_COMMIT_REF = "main";
-  check("Review: in Vorschau anderer Branches inert", reviewFixture.reviewFixtureEnabled() === false);
-  process.env.VERCEL_ENV = "preview"; process.env.VERCEL_GIT_COMMIT_REF = "claude/helmut-v3-foundation-pv2uw4";
-  check("Review: alter PR-Branch aktiviert keine Ersatzdaten", reviewFixture.reviewFixtureEnabled() === false);
-  process.env.HELMUT_REVIEW_FIXTURE = "1";
-  check("Review: explizite Vorschau-Abnahme bleibt möglich", reviewFixture.reviewFixtureEnabled() === true);
-  delete process.env.VERCEL_ENV;
-  check("Review: explizite lokale Abnahme bleibt möglich", reviewFixture.reviewFixtureEnabled() === true);
-  process.env.VERCEL_ENV = "production";
-  for (const flag of ["1", "true", "on", "yes"]) {
-    process.env.HELMUT_REVIEW_FIXTURE = flag;
-    check(`Review: Production sperrt explizites Flag ${flag}`, reviewFixture.reviewFixtureEnabled() === false);
-  }
-  if (save.f === undefined) delete process.env.HELMUT_REVIEW_FIXTURE; else process.env.HELMUT_REVIEW_FIXTURE = save.f;
-  if (save.e === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = save.e;
-  if (save.r === undefined) delete process.env.VERCEL_GIT_COMMIT_REF; else process.env.VERCEL_GIT_COMMIT_REF = save.r;
+check("Review: Default ohne explizites Flag ist aus", reviewFixture.reviewFixtureEnabled({}) === false);
+check("Review: explizite lokale Abnahme bleibt möglich",
+  reviewFixture.reviewFixtureEnabled({ HELMUT_REVIEW_FIXTURE: "1" }) === true);
+for (const flag of ["1", "true", "on", "yes"]) {
+  const freigabe = { HELMUT_REVIEW_FIXTURE: flag };
+  check(`Review: NODE_ENV=production sperrt das Flag ${flag}`,
+    reviewFixture.reviewFixtureEnabled({ ...freigabe, NODE_ENV: "production" }) === false);
+  check(`Review: der Hetzner-Ausführungsort sperrt das Flag ${flag} unabhängig von NODE_ENV`,
+    reviewFixture.reviewFixtureEnabled({ ...freigabe, HELMUT_EXEC_LOCATION: "hetzner-de" }) === false);
 }
 // Feste Mittags-Referenz (Europe/Berlin) statt Wall-Clock: buildReviewFixture setzt
 // now-relative Zeitstempel (Primär-KO updated_at = now-45min). Der Tages-Frische-Guard
