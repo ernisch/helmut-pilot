@@ -231,8 +231,11 @@ function passt(datei, muster) {
   return muster.some((r) => r.test(datei));
 }
 
+// Dieser Prüfläufer hat seinen eigenen synthetischen CI-Schritt.
+const NATIVE_AUTOMATION_TEST_RUNNER = "scripts/hetzner-native-automation-tests.py";
+
 function istRelevant(datei) {
-  if (passt(datei, NICHT_RELEVANT)) return false;
+  if (datei === NATIVE_AUTOMATION_TEST_RUNNER || passt(datei, NICHT_RELEVANT)) return false;
   return passt(datei, RELEVANT);
 }
 
@@ -312,6 +315,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  BEREICHE, KERN, SAMMEL_DATEI_BEREICHE, NICHT_RELEVANT, RELEVANT,
+  BEREICHE, KERN, SAMMEL_DATEI_BEREICHE, NICHT_RELEVANT, RELEVANT, NATIVE_AUTOMATION_TEST_RUNNER,
   istRelevant, analysiere, suitenFuerBereiche, bereichsSuiten
 };

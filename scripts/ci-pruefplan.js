@@ -68,8 +68,9 @@ function plan(files) {
   let mode = "targeted";
   let reason = "Gezielte Fachpruefung";
   if (!relevant && !browser) {
-    mode = "docs";
-    reason = "Nur Dokumentation oder Agentenregeln";
+    const nativeAutomationTests = changed.includes(A.NATIVE_AUTOMATION_TEST_RUNNER);
+    mode = nativeAutomationTests ? "native-automation-tests" : "docs";
+    reason = nativeAutomationTests ? "Synthetische native Hetzner-Pruefung" : "Nur Dokumentation oder Agentenregeln";
   } else if (full) {
     mode = "full";
     reason = fullFile ? "CI Kern oder Abhaengigkeiten geaendert"
