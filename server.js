@@ -2269,6 +2269,7 @@ async function handleRequest(request, response) {
       }
       const lageDiagnose = require("./lib/helmut/lage-laufdiagnose");
       const mandatsErgebnisse = [];
+      const fachlichLeer = new Set(["no-vorgaenge", "no-current-sources", "parlamentarischer-kontext"]);
       // Dieselbe aktive Zielmenge und persistente Fortsetzung wie beim Morgenlauf.
       // Keine Bevorzugung einzelner Profilklassen; Ablehnungen bleiben Ablehnungen.
       const summary = await runCronForTenants("lage-briefing", async (tenantId, scheibe) => {
@@ -2287,6 +2288,7 @@ async function handleRequest(request, response) {
           const ergebnis = lageDiagnose.mandatsErgebnis(tenantId, res);
           mandatsErgebnisse.push(ergebnis);
           return { userId: tenantId, available: ergebnis.lageGespeichert, fromCache: res.fromCache,
+            ausgabeAbgeschlossen: ergebnis.lageGespeichert || fachlichLeer.has(ergebnis.grund),
             reason: rueckstand ? "quellenversorgung-" + versorgung.zustand : res.reason || null,
             vorgaenge: (res.vorgaenge || []).length, ...(versorgung ? { versorgung } : {}),
             ...(diagnose ? { diagnose } : {}), ...(ergebnis.lageGespeichert && !rueckstand ? {} : { ok: false }) };
@@ -2303,15 +2305,15 @@ async function handleRequest(request, response) {
       // W-2: kein `.catch(() => {})` mehr — recordProcessRun wirft nicht, sondern
       // liefert ein Ergebnis; ein Telemetriefehler wird im Abschlussstatus ausgewiesen.
       const lageErfolg = results.filter(r => r.available === true).length;
-      const lageFehler = results.filter(r => !r.available
-        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id", "no-current-sources", "no-vorgaenge", "parlamentarischer-kontext"].includes(r.reason)).length;
+      const lageFehler = results.filter(r => !r.ausgabeAbgeschlossen
+        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id"].includes(r.reason)).length;
       // Ein gespeicherter Text kann bei offenem/unbekanntem Quellenstand
       // verfuegbar sein. Der ausdrueckliche Einzelfehler gilt auch im Abschluss.
-      // Ein bestätigter Lagetext mit Quellenhinweis ist als Ausgabelauf beendet.
-      // Nicht gespeicherte Mandate und unklare Laufzustände halten die Sperre.
+      // Ein bestätigter Lagetext oder ein fachlich leerer Stand beendet die Lagephase.
+      // Fehlende oder unklare Mandatsausgänge halten die Sperre.
       const ausgabeAbgeschlossen = summary.ok !== false && !summary.fairnessGestoert
-        && lageErfolg === summary.tenants && results.length === summary.tenants;
-      const lageVollstaendig = ausgabeAbgeschlossen && results.every(r => r.ok !== false);
+        && results.length === summary.tenants && results.every(r => r.ausgabeAbgeschlossen === true);
+      const lageVollstaendig = ausgabeAbgeschlossen && lageErfolg === summary.tenants && results.every(r => r.ok !== false);
       const lageTelemetrie = await recordProcessRun({
         process: "briefing-lage", runId: lageBriefingRunId, mode: "cron", location: helmutExecLocation(),
         startedAt: new Date(lageBriefingStartMs).toISOString(), finishedAt: new Date().toISOString(),

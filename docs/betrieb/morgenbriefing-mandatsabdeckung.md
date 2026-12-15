@@ -26,9 +26,9 @@ Versorgungshinweis im Morgenbriefing.
 
 Der vorhandene Ausgabetimer mit 07:10 und 07:20 Uhr, die bedingte Speicherung,
 Mandantentrennung und die Kostenregeln gelten weiter. Ein quittierter Teilstand
-lässt den nächsten regulären Slot zu, wenn alle vorgesehenen Ausgaben und die
-Laufquittung gespeichert sind. Bei unklarem Ausgang bleibt die Ausgabesperre
-bestehen. Die Abdeckungsprüfung
+lässt den nächsten regulären Slot zu, wenn alle Mandatsausgänge und die
+Laufquittung bestätigt sind. In der Lage zählt auch ein fachlich leerer Ausgang.
+Bei unklarem Ausgang bleibt die Ausgabesperre bestehen. Die Abdeckungsprüfung
 liest vorhandene Quittungen und benötigt keinen zusätzlichen Quellen- oder
 Modellaufruf. Ein lokaler Test kann die reguläre Auslieferung bis 07:30 Uhr
 prüfen, die tatsächliche Einhaltung belegt erst die Produktionsquittung.

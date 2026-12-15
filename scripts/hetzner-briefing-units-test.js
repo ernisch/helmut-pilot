@@ -188,6 +188,14 @@ async function main() {
   for (const input of ['PORT=4381\nPORT=4382\n', 'PORT="4381"\n', 'PORT=4381 \n', 'PORT=4381\\\n']) {
     assert.equal(statusFuer(input), 1, "Uneindeutige systemd-Zuweisung ist gesperrt");
   }
+  const { run } = require("./lage-cron-testhilfe");
+  const profil = { id: "local-morgen-sperre" };
+  for (const [reason, abgeschlossen] of [["no-vorgaenge", true], ["no-current-sources", true],
+    ["parlamentarischer-kontext", true], ["store-error", false], ["verarbeitung-ausgang-unklar", false]]) {
+    const { response } = await run([profil], { results: { [profil.id]: { available: false, reason } } });
+    assert.equal(response.vollstaendig, false, reason);
+    assert.equal(ausgabeAntwort(200, response).ausgabeAbgeschlossen, abgeschlossen, reason);
+  }
   const state = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-ausgabe-"));
   try {
     let fertig;
