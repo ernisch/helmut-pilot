@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 "use strict";
 
+const { keinFernzugriff, historischerPrueftransport } = require("./historischer-prueftransport");
+
 // Nur nach unabhaengigem READY Beleg des erwarteten Production Commits starten.
 // Die neue Route liegt VOR jedem Account-/Speicher-Vorlauf und liest nur Konfiguration.
 const K = require("../lib/helmut/testkosten-budget");
-const STATUS_URL = "https://helmut-pilot.vercel.app/api/cron/testnachweis-status";
+const STATUS_URL = "https://historischer-nachweis.invalid/api/cron/testnachweis-status";
 const BOOLEAN_FELDER = Object.freeze([
   "storageSupabase", "v3Bereit", "profileRelational", "profileExclusive",
   "retentionGueltig", "kommunikationGesperrt", "kohortenQuellenGesperrt"
@@ -12,8 +14,10 @@ const BOOLEAN_FELDER = Object.freeze([
 const QUELLEN_FLAG_FELDER = Object.freeze(["sourceModeOn", "landesmodulBerlin", "landesmodulBrandenburg"]);
 const ZAHL_FELDER = Object.freeze(["retention", "tagesdeckel", "understandingReserve", "vorrangreserveReal"]);
 
-async function pruefe({ env = process.env, fetchFn = global.fetch } = {}) {
+async function pruefe({ env = process.env, fetchFn = keinFernzugriff } = {}) {
   const bericht = { ok: false, reinLesend: true, grund: "nicht-geprueft", httpStatus: null };
+  const anfrage = historischerPrueftransport(fetchFn);
+  if (anfrage === keinFernzugriff) return { ...bericht, grund: "historischer-nachweis-nur-offline" };
   const erwartet = env.HELMUT_PRODUCTION_COMMIT || "";
   // Der Checkout muss genau der separat als READY bestaetigte Commit sein.
   if (!/^[a-f0-9]{40}$/.test(erwartet) || erwartet !== env.GITHUB_SHA) {
@@ -21,7 +25,7 @@ async function pruefe({ env = process.env, fetchFn = global.fetch } = {}) {
   }
   if (!env.HELMUT_CRON_SECRET) return { ...bericht, grund: "cron-secret-fehlt" };
   try {
-    const response = await fetchFn(STATUS_URL, {
+    const response = await anfrage(STATUS_URL, {
       method: "GET", redirect: "error", signal: AbortSignal.timeout(20000),
       headers: { Authorization: `Bearer ${env.HELMUT_CRON_SECRET}`, Accept: "application/json" }
     });

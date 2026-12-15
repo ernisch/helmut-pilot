@@ -1,5 +1,7 @@
 "use strict";
 
+const { keinFernzugriff, historischerPrueftransport } = require("./historischer-prueftransport");
+
 // Nur expliziter manueller Endwaechter. Keine Aktivierung, Artefakte oder Schedule.
 function erzeugeEndwaechter(R, optionen = {}) {
 const envPrefix = optionen.synthetik ? "HELMUT_SYNTHETIK500_" : "HELMUT_REAL500_";
@@ -7,14 +9,14 @@ const workflow = optionen.synthetik ? "synthetik-500-endwaechter.yml" : "realkoh
 const K = require("../lib/helmut/testkosten-budget");
 const EU = require("../lib/helmut/synthetik-500-eu-service-contract");
 const PROJECT_URL = "https://ddckuvvpcytqbyfmbvie.supabase.co";
-const STATUS_URL = "https://helmut-pilot.vercel.app/api/cron/testnachweis-status";
+const STATUS_URL = "https://historischer-nachweis.invalid/api/cron/testnachweis-status";
 const REPO = "ernisch/helmut-pilot";
 const MAX_MS = 20000;
 const MAX_FENSTER_MS = 4 * 3600000;
 const KOSTEN_PFAD = "/rest/v1/helmut_store?select=buecher:data->testKostenTage,auftrag:data->testKostenAuftrag&id=eq.main-auth&limit=2";
 const fordere = (ok, grund) => { if (!ok) throw new Error("real500-waechter-" + grund); };
 
-async function begrenztesJson(url, options, { fetchFn = global.fetch, timeoutMs = MAX_MS } = {}) {
+async function begrenztesJson(url, options, { fetchFn = keinFernzugriff, timeoutMs = MAX_MS } = {}) {
   fordere(Number.isSafeInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= MAX_MS, "timeout-ungueltig");
   const controller = new AbortController(), parent = options.signal;
   const abort = () => controller.abort();
@@ -22,7 +24,7 @@ async function begrenztesJson(url, options, { fetchFn = global.fetch, timeoutMs 
   else parent?.addEventListener("abort", abort, { once: true });
   let timer;
   const arbeit = (async () => {
-    const response = await fetchFn(url, { ...options, redirect: "error", signal: controller.signal });
+    const response = await historischerPrueftransport(fetchFn)(url, { ...options, redirect: "error", signal: controller.signal });
     fordere(response?.status === 200, "http-antwort");
     // Das Zeitlimit umfasst Header, vollstaendigen Body und JSON, nicht nur fetch.
     return await response.json();
@@ -34,7 +36,7 @@ async function begrenztesJson(url, options, { fetchFn = global.fetch, timeoutMs 
   finally { clearTimeout(timer); parent?.removeEventListener("abort", abort); }
 }
 
-function requestFactory({ env = process.env, fetchFn = global.fetch, timeoutMs = MAX_MS } = {}) {
+function requestFactory({ env = process.env, fetchFn = keinFernzugriff, timeoutMs = MAX_MS } = {}) {
   fordere(String(env.SUPABASE_URL || "").replace(/\/$/, "") === PROJECT_URL
     && env.SUPABASE_SERVICE_ROLE_KEY, "speicherzugang-fehlt");
   return ({ methode, pfad, body, signal }) => {
@@ -152,7 +154,7 @@ async function steuere({ auftrag, env, deps }) {
   }
 }
 
-async function ausfuehren({ scharf = false, auftrag, env = process.env, fetchFn = global.fetch,
+async function ausfuehren({ scharf = false, auftrag, env = process.env, fetchFn = keinFernzugriff,
   jetzt = Date.now, warte = ms => new Promise(resolve => setTimeout(resolve, ms)),
   melde = r => console.log(JSON.stringify(r)) } = {}) {
   try {

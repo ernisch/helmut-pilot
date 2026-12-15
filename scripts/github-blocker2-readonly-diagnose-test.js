@@ -9,7 +9,7 @@ function payload(){const input={mandat:target.mandatsId,tag};return{art:"product
  profile:{id:target.mandatsId,profileActive:false,synthetisch:true,parlament:target.parlament,herkunft:{person:"vollstaendig-fiktiv",amtlicherPersonenbeleg:false},szenario:{variante:"basis-v1"},profilHash:"c".repeat(64),paketHash:"d".repeat(64)},result:{eingabe:{...input,eingabeHash:B.hash(input)},korrekturBasis:{kos:[]},briefing:{items:[{text:"PRIVATE_BODY"}]}}};}
 function fixture(change){const files=new Map(),calls=[],checkpoints=[];const args={diagnose:true,env:{...env},now:()=>fixed,expectedRecipient:T.publicKey(publicKey).fingerprint,
  writeEnvelope:(n,e)=>{A(!files.has(n));files.set(n,e);},persistCheckpoint:r=>checkpoints.push(r),fetchFn:async(url,opt)=>{
-  calls.push(url);A.equal(opt.method,"GET");A.equal(opt.redirect,"error");const u=new URL(url);A.equal(u.origin,"https://helmut-pilot.vercel.app");
+  calls.push(url);A.equal(opt.method,"GET");A.equal(opt.redirect,"error");const u=new URL(url);A.equal(u.origin,"https://historischer-nachweis.invalid");
   if(u.pathname==="/api/release/dip-resolver")return new Response(JSON.stringify({ok:true,commit:env.HELMUT_PRODUCTION_COMMIT,reinLesend:true,productionDataWrites:0,paidModelCalls:0,syntheticFixturesOnly:true,all500InputAcceptance:false}));
   A.equal(u.pathname,"/api/cron/briefing-nachweis");A.equal(u.searchParams.get("modus"),"eingabe");A.equal(u.searchParams.get("mandat"),"test-kohorte-synthetik-bt-122");A.equal(u.searchParams.get("tag"),tag);
   return change?change(payload()):new Response(JSON.stringify(payload()));}};return{args,files,calls,checkpoints};}

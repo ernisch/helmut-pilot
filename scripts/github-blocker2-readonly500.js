@@ -1,10 +1,12 @@
 "use strict";
+
+const { keinFernzugriff, historischerPrueftransport } = require("./historischer-prueftransport");
 // Separater B2-Nurleser. Kein Teststart, Konto, Datenbankwriter oder Modell.
 const A = require("node:assert/strict"), C = require("node:crypto"), F = require("node:fs"), P = require("node:path");
 const S = require("../lib/helmut/synthetik-500-profile"), B = require("../lib/helmut/briefing-speicher");
 const T = require("./privater-nachweis-transport"), { berlinTagKey } = require("../lib/helmut/briefing-frische");
 const RECIPIENT = "8d665b71487b557f9cbdedb7e5da848022f3f80f820f9fc6233353658ffd41e7";
-const ORIGIN = "https://helmut-pilot.vercel.app";
+const ORIGIN = "https://historischer-nachweis.invalid";
 const TARGET = S.erzeuge().profile;
 const sha = raw => C.createHash("sha256").update(raw).digest("hex");
 const ctx = (env, tag, position) => ({ runId: env.GITHUB_RUN_ID, commit: env.GITHUB_SHA, tag, abPosition: position, anzahl: 1 });
@@ -106,7 +108,7 @@ async function ausfuehrenDiagnose12(options = {}) {
   A.equal(env.GITHUB_SHA, env.HELMUT_PRODUCTION_COMMIT);
   return ausfuehrenGebunden({ ...options, diagnose: true }, 12);
 }
-async function ausfuehrenGebunden({ env = process.env, fetchFn = global.fetch, now = () => new Date(), writeEnvelope,
+async function ausfuehrenGebunden({ env = process.env, fetchFn = keinFernzugriff, now = () => new Date(), writeEnvelope,
   persistCheckpoint, signal, expectedRecipient = RECIPIENT, diagnose = false } = {}, festePosition) {
   A.equal(typeof diagnose, "boolean");
   // Nur der separate feste Diagnose-Einstieg setzt dies. Kein HTTP-/ENV-/
@@ -175,7 +177,7 @@ async function ausfuehrenGebunden({ env = process.env, fetchFn = global.fetch, n
   };
   const identity = async () => {
     const readSignal = requestSignal();
-    const r = await fetchFn(ORIGIN + "/api/release/dip-resolver", { method: "GET", redirect: "error", signal: readSignal,
+    const r = await historischerPrueftransport(fetchFn)(ORIGIN + "/api/release/dip-resolver", { method: "GET", redirect: "error", signal: readSignal,
       headers: { Accept: "application/json", "x-helmut-production-commit": env.HELMUT_PRODUCTION_COMMIT, ...policyHeaders } });
     A.equal(r.status, 200); const x = JSON.parse(await readBody(r, readSignal));
     A.equal(x.ok, true); A.equal(x.commit, env.HELMUT_PRODUCTION_COMMIT); A.equal(x.reinLesend, true);
@@ -208,7 +210,7 @@ async function ausfuehrenGebunden({ env = process.env, fetchFn = global.fetch, n
       try {
         const readSignal = requestSignal();
         attempted++; requestStarted = true;
-        const r = await fetchFn(url, { method: "GET", redirect: "error", signal: readSignal,
+        const r = await historischerPrueftransport(fetchFn)(url, { method: "GET", redirect: "error", signal: readSignal,
           headers: { Authorization: "Bearer " + env.HELMUT_CRON_SECRET, Accept: "application/json", "x-helmut-production-commit": env.HELMUT_PRODUCTION_COMMIT, ...policyHeaders } });
         response = { url, httpStatus: r.status, observedUTC: now().toISOString() };
         // Jeder Nicht-200-Ausgang stoppt vor jedem weiteren Production-GET.

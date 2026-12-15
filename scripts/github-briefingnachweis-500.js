@@ -1,5 +1,7 @@
 "use strict";
 
+const { keinFernzugriff, historischerPrueftransport } = require("./historischer-prueftransport");
+
 // Reiner Betreiberleser des bereits veroeffentlichten App-Vertrags.
 // Keine Profile aktivieren, keine Kontoanmeldung, kein Modell und kein Writer.
 const { PROJECT_URL } = require("./github-fachzyklus-a");
@@ -7,9 +9,9 @@ const { pruefe } = require("./github-laufzeitpruefung");
 const Z = require("../lib/helmut/testnachweis-ziel500");
 const E = require("../lib/helmut/testnachweis-ergebnisse");
 const { hash, fordere, DirektAbbruch } = require("../lib/helmut/testkohorte-direkt500");
-const APP = "https://helmut-pilot.vercel.app";
+const APP = "https://historischer-nachweis.invalid";
 
-async function ausfuehren({ env = process.env, fetchFn = global.fetch, now = () => new Date() } = {}) {
+async function ausfuehren({ env = process.env, fetchFn = keinFernzugriff, now = () => new Date() } = {}) {
   const results = [], start = now().getTime();
   try {
     fordere(env.GITHUB_REPOSITORY === "ernisch/helmut-pilot" && env.GITHUB_REF === "refs/heads/main"
@@ -26,7 +28,7 @@ async function ausfuehren({ env = process.env, fetchFn = global.fetch, now = () 
     const leseFenster = () => Z.lese({ laufId: env.HELMUT_NACHWEIS_TESTFENSTER,
       projectUrl: PROJECT_URL, key: env.SUPABASE_SERVICE_ROLE_KEY, fetchFn });
     const fenster = await leseFenster();
-    const response = await fetchFn(PROJECT_URL + "/rest/v1/mandate_profiles?select=user_id,aktiv&order=user_id.asc&limit=505", {
+    const response = await historischerPrueftransport(fetchFn)(PROJECT_URL + "/rest/v1/mandate_profiles?select=user_id,aktiv&order=user_id.asc&limit=505", {
       method: "GET", redirect: "error", signal: AbortSignal.timeout(20000),
       headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, Prefer: "count=exact" }
     });
@@ -38,7 +40,7 @@ async function ausfuehren({ env = process.env, fetchFn = global.fetch, now = () 
       const url = new URL(APP + "/api/cron/briefing-nachweis");
       url.searchParams.set("mandat", id); url.searchParams.set("tag", tag);
       try {
-        const res = await fetchFn(url.href, { method: "GET", redirect: "error", signal: AbortSignal.timeout(12000),
+        const res = await historischerPrueftransport(fetchFn)(url.href, { method: "GET", redirect: "error", signal: AbortSignal.timeout(12000),
           headers: { Authorization: `Bearer ${env.HELMUT_CRON_SECRET}`, Accept: "application/json" } });
         if (res.status !== 200) { results.push({ mandatHash, abrufbar: false, grund: "app-http-fehler" }); continue; }
         const b = await res.json(), n = b?.gespeicherterNachweis;
