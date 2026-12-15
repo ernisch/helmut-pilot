@@ -783,6 +783,37 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert(sourceJobs.slice(0, 3).every(j => j.dueAt === "2026-11-09T03:00:00.000Z"));
     assert(sourceJobs.filter(j => [termin.id, bmas.id, google.id].includes(j.payload.quelle.id)).every(j => j.tenantId === null));
   });
+  await test("Eingebundene Leit- und Fachmedien sind mandatsübergreifend einmal vor Redaktionsschluss fällig", async () => {
+    const { v1Sources } = require("../lib/helmut/sources");
+    const medien = ["tagesschau-politik", "deutschlandfunk-politik"].map(id =>
+      ({ ...v1Sources.find(s => s.id === id), retrievalPathId: `rp-${id}` }));
+    const iRights = { id: "fach-irights-rss", retrievalPathId: "rp-fach-irights-rss", type: "media",
+      crawlMethod: "rss", rssUrl: "https://irights.info/feed", active: true };
+    const fremd = { ...iRights, id: "fach-irights-kopie", retrievalPathId: "rp-fach-irights-kopie",
+      rssUrl: "https://anderer-verlag.example/feed" };
+    const morgen = Date.parse("2026-12-18T00:00:00Z");
+    const jobs = [];
+    const result = await P.planeArbeit({ jetztMs: morgen, ganztags: true,
+      env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" }, deps: {
+        listFullProfiles: async () => [profile, { ...profile, id: "zweites-mandat" }],
+        quellenFuerProfil: async () => [...medien, iRights, fremd],
+        planungsrest: { lesen: async () => null,
+          sichereManifest: async (tag, data) => ({ tag, ...data, cursor: 0, zustand: "offen" }),
+          bewegeCursor: async (_tag, before, cursor) => ({ ...before, cursor, zustand: "offen" }) },
+        enqueue: async j => { jobs.push(j); return { verfuegbar: true, neu: true }; }
+      } });
+    assert.equal(result.ok, true);
+    const abrufe = jobs.filter(j => j.jobType === "source_fetch");
+    assert.equal(abrufe.length, 4);
+    for (const quelle of [...medien, iRights]) {
+      const zuQuelle = abrufe.filter(j => j.payload.quelle.id === quelle.id);
+      assert.equal(zuQuelle.length, 1);
+      assert.equal(zuQuelle[0].tenantId, null);
+      assert.equal(zuQuelle[0].dueAt, new Date(morgen).toISOString());
+      assert.equal(zuQuelle[0].priority, 55);
+    }
+    assert.equal(abrufe.find(j => j.payload.quelle.id === fremd.id).priority, 100);
+  });
   await test("DIP Sourcejob erhaelt Datums-/Quellfelder, Fundstellenweg und gemeinsame Persistenz/Understanding", async () => {
     const accepted = [], queued = [];
     const normalized = DIP.normalizeDrucksache(original);

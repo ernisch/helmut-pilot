@@ -272,6 +272,40 @@ test("Ein Berliner Plenarprotokoll ersetzt keinen amtlichen Plenartermin", async
   A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
 });
 
+test("Freigegebener iRights-Abruf deckt Digitales für Haupt- und Stellvertretungsmandate ab", async () => {
+  const w = welt();
+  const key = "fach-digitales-staatsmodernisierung";
+  const digital = { id: `pkg-${key}`, key, status: "active" };
+  w.katalog.packages.push(digital);
+  const fach = "Digitales und Staatsmodernisierung";
+  const profil = { ...w.profil, committees: [fach] };
+  const vertretung = { ...w.profil, id: "vertretung", deputyCommittees: [fach] };
+  const pfad = w.pfad("fach-irights-rss", ["fachmedien"], "journalistic", {
+    url: "https://irights.info/feed", publisher_id: "publisher-irights.info", status: "needs_review"
+  });
+  const link = { package_id: digital.id, retrieval_path_id: pfad.id };
+  w.katalog.packagePaths.push(link);
+  const { job } = w.abruf(pfad);
+  const fachbereich = bereiche => bereiche.find(b => b.name.startsWith("Fachberichterstattung"));
+  for (const p of [profil, vertretung]) {
+    const plan = Q.planFuerMandat(p, w.katalog);
+    A.deepEqual(fachbereich(plan).pfade, [pfad]);
+    A.deepEqual(fachbereich(Q.faelligeWege(plan, w.jobs, schnitt, schnitt - 7200000)).wege, [job.idempotencyKey]);
+  }
+  A.equal(fachbereich(Q.planFuerMandat(w.profil, w.katalog)), undefined);
+  for (const variante of [{ status: "paused" }, { activation_mode: "manual" },
+    { url: "https://irights.info/andere-quelle" }, { publisher_id: "fremder-herausgeber" },
+    { rights_review_required: true }, { metadata: { rights_review_required: true } }]) {
+    const original = { ...pfad };
+    Object.assign(pfad, variante);
+    A.deepEqual(fachbereich(Q.planFuerMandat(profil, w.katalog)).pfade, []);
+    for (const feld of Object.keys(variante)) delete pfad[feld];
+    Object.assign(pfad, original);
+  }
+  w.katalog.packagePaths.pop();
+  A.deepEqual(fachbereich(Q.planFuerMandat(profil, w.katalog)).pfade, []);
+});
+
 test("Verifizierte produktive Sonderwege bleiben trotz Altschema korrekt eingeordnet", () => {
   const { BERLIN_LPD_FEED, BRANDENBURG_LANDTAG_PRESSE: bb } = require("../lib/helmut/quellenarchitektur/source-mode");
   const w = welt({ land: true });
