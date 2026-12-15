@@ -52,7 +52,8 @@ function welt({ land = false } = {}) {
     return { job, row, beleg };
   }
   if (land) {
-    abruf(pfad("berlin-parlament", ["landesparlament", "plenum", "ausschuesse", "drucksachen", "schriftliche_anfragen", "gesetzgebung"]));
+    abruf(pfad("berlin-parlament", ["landesparlament", "plenum", "plenartermine", "ausschuesse", "ausschusstermine",
+      "drucksachen", "schriftliche_anfragen", "gesetzgebung"]));
     abruf(pfad("berlin-senat", ["landesregierung", "ministerien"]));
   } else {
     abruf(pfad("bundestag-nachrichten", ["parlament_bund"]));
@@ -70,11 +71,11 @@ function welt({ land = false } = {}) {
     for (const p of [presse, ersatz]) katalog.packagePaths.push({ retrieval_path_id: p.id, package_id: "pkg-regional-berlin" });
   }
   const planungsrest = { lesen: async tag => ({ zustand: "fertig", auftraege: jobs.filter(j => j.dueAt.startsWith(tag)) }) };
-  const deps = { planungsrest, leseQuellenkatalog: async () => katalog,
-    offeneVorbedingungen: async ({ mandat, typen }) => {
-      A.equal(mandat, profil.id); A.deepEqual(typen, ["mandate_projection"]);
-      return { verfuegbar: true, offen: 0, fehlgeschlagen: 0 };
-    }, request: async endpoint => {
+  const projektionsauftrag = jobs[0];
+  const projektionszeilen = [{ idempotency_key: projektionsauftrag.idempotencyKey, tenant_id: profil.id,
+    first_due_at: projektionsauftrag.dueAt, freshness_window: projektionsauftrag.freshnessWindow,
+    status: "erledigt", finished_at: iso(schnitt), payload: projektionsauftrag.payload }];
+  const deps = { planungsrest, leseQuellenkatalog: async () => katalog, request: async endpoint => {
       const url = new URL(endpoint, "https://local.invalid");
       const jobType = url.searchParams.get("job_type");
       const match = k => new Set(JSON.parse("[" + url.searchParams.get(k).slice(4, -1) + "]"));
@@ -83,12 +84,17 @@ function welt({ land = false } = {}) {
         A.equal(url.searchParams.get("tenant_id"), "is.null");
         return rows.filter(r => r.tenant_id === null && match("idempotency_key").has(r.idempotency_key));
       }
+      if (jobType === "eq.mandate_projection") {
+        A.equal(url.searchParams.get("tenant_id"), `eq.${profil.id}`);
+        A.deepEqual([...match("idempotency_key")], [projektionsauftrag.idempotencyKey]);
+        return projektionszeilen;
+      }
       if (url.pathname === "/rest/v1/helmut_store") return belege.filter(r => match("id").has(r.id));
       if (jobType === "eq.document_understanding") return [];
       A.fail("Nur erwartete lokale Lesezugriffe");
     } };
   const lese = (optionen = {}) => V.lese({ profil, mandat: profil.id, jetztMs: now, quellenBis: schnitt, env, deps, ...optionen });
-  return { profil, katalog, pfad, abruf, jobs, rows, belege, lese, deps, queries, presse, ersatz };
+  return { profil, katalog, pfad, abruf, jobs, rows, belege, lese, deps, queries, presse, ersatz, projektionszeilen };
 }
 
 for (const land of [false, true]) test(`${land ? "Landtag" : "Bundestag"}: bestätigter gleichwertiger Weg trägt bei 503, Timeout oder fehlender Quittung`, async () => {
@@ -136,11 +142,24 @@ test("Katalog-, Analyse- und Projektionsstörungen ergeben kein falsches Grün",
   const rohId = "rd-" + "a".repeat(64);
   w.abruf(w.presse, { ergebnis: { art: "rohfassungen", rohIds: [rohId], analyse: [{ rohId, jobId: randomUUID(), stand: "b".repeat(64) }] } });
   A.equal((await w.lese()).zustand, "unbekannt");
-  w.deps.offeneVorbedingungen = async () => ({ verfuegbar: true, offen: 1, fehlgeschlagen: 0 });
+  w.projektionszeilen[0].status = "wartend";
   A((await w.lese()).informationsluecken.includes("Mandatsbezogene Auswertung"));
   w.deps.leseQuellenkatalog = async () => { throw Error("503"); };
   A.deepEqual(await w.lese(), { version: 1, zustand: "unbekannt", informationsluecken: [] });
   A.equal((await w.lese({ mandat: "anderes-mandat" })).zustand, "unbekannt");
+});
+
+test("Ein eingereihter Projektionsauftrag ohne persistierten Abschluss bleibt offen", async () => {
+  const w = welt();
+  w.abruf(w.presse);
+  const [zeile] = w.projektionszeilen.splice(0);
+  A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: ["Mandatsbezogene Auswertung"] });
+  w.projektionszeilen.push({ ...zeile, tenant_id: "fremdes-mandat" });
+  A.equal((await w.lese()).zustand, "unbekannt");
+  w.projektionszeilen[0] = { ...zeile, finished_at: iso(now + 1000) };
+  A.equal((await w.lese()).zustand, "unbekannt");
+  w.projektionszeilen[0] = zeile;
+  A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
 });
 
 test("Vorbereitete Landesmodule melden konkrete Lücken für jedes Land", () => {
@@ -151,6 +170,47 @@ test("Vorbereitete Landesmodule melden konkrete Lücken für jedes Land", () => 
     A(bereiche.every(b => b.pfade.length === 0));
     A(!bereiche.some(b => /Bund Basis/.test(b.name)));
   }
+});
+
+test("Ein global quittierter Hauptausschussabruf zählt nur für berechtigte Mandate", async () => {
+  const w = welt({ land: true });
+  const hauptausschuss = require("../lib/helmut/berlin-hauptausschuss-verlauf");
+  const { serienWeg } = require("../lib/helmut/landesfakten-abruf");
+  const parlament = w.katalog.retrievalPaths.find(p => p.id === "rp-berlin-parlament");
+  parlament.coverage_classes = parlament.coverage_classes.filter(klasse => klasse !== "ausschuesse");
+  const pfad = w.pfad(hauptausschuss.SOURCE_ID, ["ausschuesse"], "official_primary", {
+    url: hauptausschuss.URL, publisher_id: "publisher-" + new URL(hauptausschuss.URL).hostname.replace(/^www\./, ""),
+    method: "html", parser: "landesfakten"
+  });
+  const belegHash = "a".repeat(64);
+  const { job } = w.abruf(pfad, { ergebnis: { art: "faktenstand", belegHash, rohId: `rd-${belegHash}` } });
+  A(serienWeg(job.payload.quelle));
+  w.abruf(w.presse);
+  w.profil.wahlperiode = 20;
+  w.profil.committees = ["Ausschuss für Gesundheit"];
+  A.deepEqual((await w.lese()).informationsluecken, ["Ausschussunterlagen (Berlin Basis)"]);
+  A(!w.queries.some(q => q.includes(pfad.id)));
+  w.profil.committees = ["Hauptausschuss"];
+  A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
+});
+
+test("Ein Berliner Plenarprotokoll ersetzt keinen amtlichen Plenartermin", async () => {
+  const w = welt({ land: true });
+  const parlament = w.katalog.retrievalPaths.find(p => p.id === "rp-berlin-parlament");
+  parlament.coverage_classes = parlament.coverage_classes.filter(klasse => !["plenum", "plenartermine"].includes(klasse));
+  const protokoll = require("../lib/helmut/berlin-pardok-serienstand").QUELLEN.find(q => q.endpunkt === "plenarprotokoll");
+  const kalender = require("../lib/helmut/berlin-sitzungskalender").QUELLEN.find(q => q.art === "plenum");
+  const pfad = w.pfad(protokoll.id, ["plenum"], "official_primary", { id: protokoll.pathId, url: protokoll.url,
+    publisher_id: "publisher-parlament-berlin.de", method: "api", parser: "pardok-api" });
+  const belegHash = "a".repeat(64);
+  const ergebnis = { art: "faktenstand", belegHash, rohId: `rd-${belegHash}` };
+  w.abruf(pfad, { ergebnis });
+  w.abruf(w.presse);
+  A.deepEqual((await w.lese()).informationsluecken, ["Amtliche Plenartermine (Berlin Basis)"]);
+  const terminpfad = w.pfad(kalender.sourceId, ["plenum"], "official_primary", { url: kalender.url,
+    publisher_id: "publisher-parlament-berlin.de", method: "structured_download", parser: "landesfakten" });
+  w.abruf(terminpfad, { ergebnis });
+  A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
 });
 
 test("Verifizierte produktive Sonderwege bleiben trotz Altschema korrekt eingeordnet", () => {
