@@ -133,6 +133,33 @@ async function runRoute(cronName, selected, f, fails = false) {
     assert(r.quellenAbdeckung.findingCodes.includes("quellenlauf_unvollstaendig"));
     assert.equal(f.calls.filter((c) => c === "save").length, 1);
   });
+  await test("Eine bestätigte Morgen-Teilausgabe behält die gemessene Quellenabdeckung", async () => {
+    const teilstand = { ok: false, status: "partial", ausgabeAbgeschlossen: true,
+      vollstaendig: false, lauftelemetrie: { gespeichert: true } };
+    async function pruefe(antwort, cronName = "morning-briefing") {
+      const f = fixture();
+      f.deps.buildReport = () => ({ status: "eingeschraenkt", erhobenAm: new Date(NOW).toISOString(),
+        summary: { warnings: 1 }, warnungenNachGrund: { beleg_lueckenhaft: 1 },
+        findingCodes: ["beleg_lueckenhaft"], findings: [] });
+      const result = await audit.runQuellenCronMitAbdeckung(async () => antwort,
+        { runId: "fixture-morgen-teilstand", cronName, deadlineAt: NOW + 10000 }, f.deps);
+      return { result, row: [...f.rows.values()][0] };
+    }
+    const { result, row } = await pruefe(teilstand);
+    assert.equal(result.ok, false);
+    assert.equal(result.vollstaendig, false);
+    assert.equal(result.quellenAbdeckung.status, "eingeschraenkt");
+    assert.equal(row.status, "partial");
+    assert.deepEqual(result.quellenAbdeckung.findingCodes, ["beleg_lueckenhaft"]);
+    for (const [abweichung, cronName] of [
+      [{ ausgabeAbgeschlossen: false }], [{ lauftelemetrie: { gespeichert: false } }],
+      [{ bounded: true }], [{ status: "failed" }], [{}, "crawl"]
+    ]) {
+      const blockiert = await pruefe({ ...teilstand, ...abweichung }, cronName);
+      assert.equal(blockiert.row.status, "blocked");
+      assert(blockiert.result.quellenAbdeckung.findingCodes.includes("quellenlauf_unvollstaendig"));
+    }
+  });
   const opts = { runId: "fixture-budget", cronName: "crawl", deadlineAt: NOW + 10000 };
   await test("Quellenabschluss liest vorhandenen fassungsgleichen Originaltext ohne neuen Abruf", async () => {
     const f = fixture();
