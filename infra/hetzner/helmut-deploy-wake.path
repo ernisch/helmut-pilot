@@ -1,0 +1,10 @@
+[Unit]
+Description=HELMUT-Release-Updater nach geprüftem GitHub-Signal wecken
+After=helmut-deploy-wake.service
+
+[Path]
+PathChanged=/var/lib/helmut-deploy-wake/latest-run.json
+Unit=helmut-worker-deploy.service
+
+[Install]
+WantedBy=paths.target

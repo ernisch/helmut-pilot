@@ -67,6 +67,31 @@ der Statusmeldung ändert den Release nicht. Der nächste Timerlauf setzt die
 Meldung fort. Zum Abschalten die Token-Datei aus dem aktiven Pfad nehmen und
 bei dauerhafter Stilllegung den Token bei GitHub widerrufen.
 
+## GitHub-Deploy-Signal
+
+GitHub sendet ein signiertes `workflow_run`-Signal an
+`https://app.mithelmut.de/__helmut/github-release-wake`. Nur eine erfolgreiche
+Push-CI auf `main` von `ernisch/helmut-pilot` weckt über
+`helmut-deploy-wake.path` die bestehende Einheit `helmut-worker-deploy.service`.
+Der Updater prüft selbst den aktuellen Commit, beide Pflichtchecks und das
+Updatefenster. Der 15-Minuten-Timer läuft unabhängig weiter. Ein Signal kann
+die Vorbereitung vorziehen oder einen Wechsel im bereits offenen Fenster
+anstoßen. [GitHub-Ereignis](https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run)
+
+Der isolierte Empfänger lauscht auf `127.0.0.1:18083`. Beim einmaligen Einbau
+die beiden Einheiten und den Empfänger aus dem geprüften `main` installieren.
+Den Apache-Baustein ausschließlich im App-TLS-VHost vor der allgemeinen
+Weiterleitung einbinden und `apache2ctl configtest` ausführen. GitHub und der
+Host verwenden ein eigenes zufälliges Webhook-Secret. Auf Hetzner liegt es
+root-geschützt unter `/etc/helmut/deploy-wake.secret` und wird nur als systemd
+Credential in den Empfänger geladen. Der Pfad-Trigger verwendet lediglich eine
+Datei mit GitHub-Laufnummer, Versuch und Commit.
+
+Nach der Freischaltung GitHub-Ping (HTTP 204) und einen echten grünen Push
+prüfen (Signal HTTP 202, Updater startet im Journal). Bei Störung den Webhook
+deaktivieren und Empfänger samt Pfad-Trigger stoppen. Den Apache-Baustein
+zurücknehmen, wenn der Eingang abgebaut wird. Der vorhandene Timer übernimmt.
+
 ## Abschalten
 
 - Nur App/Website: `sudo rm /etc/helmut/release-deploy.enabled`. Worker-Updates laufen weiter.

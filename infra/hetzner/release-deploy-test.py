@@ -4,9 +4,13 @@ A simulated host provides systemd, loopback ports and the release directories.
 The final test starts the real direct app from a release tree and checks the
 asset versioning against it. Run only through scripts/lokal.js.
 """
+import hashlib
+import hmac
 import http.client
+from http.server import HTTPServer
 import importlib.util
 import itertools
+import json
 import os
 from pathlib import Path
 import shutil
@@ -14,6 +18,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import Mock, patch
@@ -529,6 +534,97 @@ class RealAppShellTest(unittest.TestCase):
         os.symlink(REPO / "node_modules", tree / "node_modules")
         self.assertTrue(deploy.shell_ok(self.start_app(tree, TARGET), TARGET, tree))
         self.assertFalse(deploy.shell_ok(self.start_app(tree, OLD), TARGET, tree))
+
+
+wake_spec = importlib.util.spec_from_file_location("deploy_wake", Path(__file__).with_name("deploy-wake.py"))
+wake = importlib.util.module_from_spec(wake_spec)
+wake_spec.loader.exec_module(wake)
+SECRET = b"a" * 64
+
+
+def completed(number=45, attempt=1, **overrides):
+    run = {"workflow_id": wake.WORKFLOW_ID, "event": "push", "head_branch": "main",
+           "status": "completed", "conclusion": "success", "head_sha": "b" * 40,
+           "head_repository": {"full_name": wake.REPOSITORY}, "run_number": number, "run_attempt": attempt}
+    run.update(overrides)
+    return {"action": "completed", "repository": {"full_name": wake.REPOSITORY}, "workflow_run": run}
+
+
+class ReceiverTest(unittest.TestCase):
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.stamp = directory / "latest-run.json"
+        self.server = HTTPServer(("127.0.0.1", 0), wake.WakeHandler)
+        self.server.secret = SECRET
+        self.server.stamp = self.stamp
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02})
+        self.thread.start()
+        self.addCleanup(self.close_server)
+
+    def close_server(self):
+        self.server.shutdown()
+        self.thread.join()
+        self.server.server_close()
+
+    def post(self, payload, event="workflow_run", *, path=wake.ENDPOINT, secret=SECRET):
+        body = json.dumps(payload).encode()
+        headers = {"Content-Type": "application/json", "X-GitHub-Event": event}
+        if secret is not None:
+            headers["X-Hub-Signature-256"] = "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=1)
+        try:
+            conn.request("POST", path, body=body, headers=headers)
+            return conn.getresponse().status
+        finally:
+            conn.close()
+
+    def test_correct_success_records_bounded_signal_without_event_payload(self):
+        event = completed()
+        event["irrelevant"] = "must not be persisted"
+        self.assertEqual(self.post(event), 202)
+        self.assertEqual(json.loads(self.stamp.read_text()), {
+            "number": 45, "attempt": 1, "commit": "b" * 40,
+        })
+
+    def test_no_wake_for_unsigned_invalid_or_wrong_path(self):
+        self.assertEqual(self.post(completed(), secret=None), 403)
+        self.assertEqual(self.post(completed(), secret=b"different"), 403)
+        self.assertEqual(self.post(completed(), path=wake.ENDPOINT + "/other"), 404)
+        self.assertFalse(self.stamp.exists())
+
+    def test_no_wake_for_non_ci_non_main_fork_or_unsuccessful_events(self):
+        for run in (completed(workflow_id=4), completed(head_branch="dev"), completed(event="pull_request"),
+                    completed(head_repository={"full_name": "other/project"}), completed(conclusion="failure"),
+                    completed(status="queued"), completed(head_sha="main"), completed(number=True),
+                    completed(attempt=-1)):
+            with self.subTest(payload=run):
+                self.assertEqual(self.post(run), 204)
+        wrong_repo = completed()
+        wrong_repo["repository"]["full_name"] = "other/project"
+        self.assertEqual(self.post(wrong_repo), 204)
+        self.assertEqual(self.post(completed(), event="ping"), 204)
+        self.assertFalse(self.stamp.exists())
+
+    def test_replay_does_not_touch_marker_but_next_green_attempt_does(self):
+        self.assertEqual(self.post(completed()), 202)
+        before = self.stamp.stat()
+        self.assertEqual(self.post(completed()), 204)
+        self.assertEqual(self.post(completed(number=44, attempt=99)), 204)
+        after = self.stamp.stat()
+        self.assertEqual((before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns))
+        self.assertEqual(self.post(completed(attempt=2)), 202)
+        self.assertEqual(json.loads(self.stamp.read_text())["attempt"], 2)
+
+    def test_oversize_payload_is_rejected_without_wake(self):
+        self.assertEqual(self.post({"too_large": "x" * wake.MAX_BODY}), 413)
+        self.assertFalse(self.stamp.exists())
+
+    def test_path_unit_calls_only_the_existing_updater(self):
+        units = Path(__file__).parent
+        trigger = (units / "helmut-deploy-wake.path").read_text()
+        self.assertIn("PathChanged=/var/lib/helmut-deploy-wake/latest-run.json\n", trigger)
+        self.assertIn("Unit=helmut-worker-deploy.service\n", trigger)
+        self.assertIn("OnCalendar=*-*-* *:10,25,40,55:00\n", (units / "helmut-worker-deploy.timer").read_text())
 
 
 if __name__ == "__main__":
