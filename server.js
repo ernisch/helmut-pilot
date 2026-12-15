@@ -1337,6 +1337,8 @@ async function handleRequest(request, response) {
         return { ok: true, uebersprungen: true, grund: "kein-berliner-ausgabefenster" };
       }
       const quellenBis = ganztags ? quellenTagesbetrieb.zeiten(t0).redaktionsschluss : null;
+      let quellenkatalog;
+      const leseQuellenkatalog = () => (quellenkatalog ||= storageModul.listSourceArchitectureRows());
       // ALLE aktiven Mandate isoliert (kein Flag, kein bevorzugtes/geratenes Mandat):
       // jedes Mandat erhaelt seinen Morgen-Build + Push. 0 KI (reine Lese-Transformation);
       // Push nur bei echtem Inhalt; deaktivierte Profile werden uebersprungen.
@@ -1352,7 +1354,7 @@ async function handleRequest(request, response) {
         const { heutiger, fenster } = briefingFrische.vertragAktiv()
           ? await briefingLauf.fensterFuerMorgen(storageModul, profile, berlinTag, { jetzt: new Date(t0), redaktionsschluss: ganztags })
           : { heutiger: { lauf: null, fehler: "vertrag-aus" }, fenster: null };
-        const briefing = await withTimeout(buildV3Briefing(profile, tenantId, { frischeFenster: fenster, quellenBis }), 60000, "cron-briefing-build")
+        const briefing = await withTimeout(buildV3Briefing(profile, tenantId, { frischeFenster: fenster, quellenBis, leseQuellenkatalog }), 60000, "cron-briefing-build")
           .catch((error) => {
             // P29-2 (06.12.2026): Nur ein ECHTER Zeitlimit-Abbruch ist ein Timeout.
             // Bisher trug JEDER geworfene Baufehler das Label "build-timeout" — auch
@@ -4061,7 +4063,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   const nachlieferungen = opts.nachlieferungen === true;
   const eingangBis = nachlieferungen ? now.getTime() : opts.quellenBis;
   const versorgung = opts.versorgung || await require("./lib/helmut/quellen-versorgungsstand").lese({
-    mandat: userId, jetztMs: now.getTime(), quellenBis: opts.quellenBis ?? null, nachlieferungen });
+    mandat: userId, profil: profile, jetztMs: now.getTime(), quellenBis: opts.quellenBis ?? null, nachlieferungen,
+    deps: { leseQuellenkatalog: opts.leseQuellenkatalog } });
   const empty = (reason) => ausgabe(briefingContract.toBriefingContractV3({ profile, decisions: [], kosById: {}, sourcesByVorgang: {}, reason, briefingType, frischeFenster, versorgung, now }));
 
   // REVIEW-FIXTURE (nur PR-/Preview-/Lokal-Abnahme): streng hinter HELMUT_REVIEW_FIXTURE

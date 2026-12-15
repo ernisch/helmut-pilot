@@ -206,6 +206,12 @@ test("Quelldaten, Entscheidung und Profil bleiben unverändert",()=>{
     const sichtbareLuecke = render(teilweise,now.toISOString()).html.briefing;
     A.match(sichtbareLuecke,/Nur teilweise vollständig/);
     A.match(sichtbareLuecke,/1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen/);
+    const fachlich = { ...teilweise, currentHelmutState: { ...komplett.currentHelmutState, qualityStatus: "valid",
+      versorgung: { version: 1, zustand: "offen", informationsluecken: ["Landtagsdrucksachen (Berlin Basis)"] } } };
+    const fachlicheLuecke = render(fachlich, now.toISOString()).html.briefing;
+    A.match(fachlicheLuecke, /Geprüfter Stand fehlt für Landtagsdrucksachen/);
+    A.doesNotMatch(fachlicheLuecke, /Artikelanalyse aus den Pflichtquellen/);
+    A.doesNotMatch(fachlicheLuecke, /Nur teilweise vollständig/);
   });
   console.log(`${count}/${count} Orientierungsgruppen bestanden`);
 })().catch(e=>{console.error(e);process.exitCode=1;});
