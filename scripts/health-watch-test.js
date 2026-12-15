@@ -160,10 +160,12 @@ const app = () => new Response('<main id="app"></main><script src="client.js?v=1
   { headers: { "content-type": "text/html; charset=utf-8" } });
 const json = (data, status = 200) => Response.json(data, { status });
 const bereit = () => json({ ok: true, ready: true, storage: true });
+const baseUrl = "https://monitor.example.invalid";
 
 test("Unabhängiger Prüfer liest ausschließlich feste GET-Ziele und authentifiziert nur den Monitor", async () => {
   const calls = [];
-  const result = await run({ cronSecret: "lokaler-testschluessel", morgen: true, fetch: async (target, options) => {
+  const result = await run({ baseUrl, cronSecret: "lokaler-testschluessel", morgen: true, fetch: async (target, options) => {
+    assert.equal(new URL(target).origin, baseUrl);
     const path = new URL(target).pathname;
     calls.push(path);
     assert.equal(options.method, "GET");
@@ -182,7 +184,7 @@ test("Unabhängiger Prüfer liest ausschließlich feste GET-Ziele und authentifi
 });
 
 test("Ausfall, veralteter App-Stand und private Antwortinhalte ergeben nur feste Fehlermeldungen", async () => {
-  const result = await run({ cronSecret: "lokaler-testschluessel", fetch: async target => {
+  const result = await run({ baseUrl, cronSecret: "lokaler-testschluessel", fetch: async target => {
     if (target.endsWith("/")) throw Error("DNS und geheimes Detail");
     if (target.endsWith("/api/release/public")) return json({ ok: true, ready: false, storage: true });
     return json({ version: VERSION, modus: "betrieb", morgen: "nicht-geprueft",
@@ -191,7 +193,7 @@ test("Ausfall, veralteter App-Stand und private Antwortinhalte ergeben nur feste
   assert.deepEqual(result.befunde, ["app-nicht-bereit", "app-shell-nicht-erreichbar", "monitor-antwort-unbestimmt"]);
   assert.equal(result.ok, false);
 
-  const defekt = await run({ cronSecret: "lokaler-testschluessel", fetch: async target => {
+  const defekt = await run({ baseUrl, cronSecret: "lokaler-testschluessel", fetch: async target => {
     if (target.endsWith("/")) return new Response(null, { status: 302, headers: { location: "https://anders.invalid" } });
     if (target.endsWith("/api/release/public")) return new Response("Login", { status: 200 });
     return json({ version: VERSION, modus: "betrieb", morgen: "nicht-geprueft",
@@ -207,7 +209,7 @@ test("Grüne Fremdantwort und fehlende Monitorantwort sind keine Betriebsfreigab
     [() => json({ dryRun: true, ok: true, state: "Gesund" }), "monitor-antwort-unbestimmt"],
     [() => { throw Error("interner Verbindungsfehler"); }, "monitor-nicht-erreichbar"]
   ]) {
-    const r = await run({ cronSecret: "lokaler-testschluessel", fetch: async target => {
+    const r = await run({ baseUrl, cronSecret: "lokaler-testschluessel", fetch: async target => {
       if (target.endsWith("/api/cron/betriebsmonitor")) return monitorAntwort();
       return target.endsWith("/") ? app() : bereit();
     } });
@@ -267,4 +269,17 @@ test("Workflow hat keinen aktiven Zeitplan und der manuelle Job besitzt keinen P
   assert.match(manuell, /scripts\/lokal\.js -- node --test scripts\/health-watch-test\.js/);
   assert.doesNotMatch(manuell, /secrets\.|https?:\/\//);
   assert.match(geplant, /github\.event_name == 'schedule' && github\.ref == 'refs\/heads\/main' && vars\.HELMUT_HEALTH_WATCH_ACTIVE == '1'/);
+  assert.match(geplant, /^ +BASE_URL: \$\{\{ vars\.HELMUT_PROD_URL \}\}$/m);
+  const hostGuard = 'if [ "${BASE_URL:-}" != "https://app.mithelmut.de" ]; then';
+  assert.match(geplant, /if \[ "\$\{BASE_URL:-\}" != "https:\/\/app\.mithelmut\.de" \]; then[^\S\n]*\n[^\n]*\n\s*exit 1\s*\n\s*fi/);
+  assert.ok(geplant.indexOf(hostGuard) < geplant.indexOf("node scripts/health-watch-check.js"));
+});
+
+test("Ohne konfigurierten Health-Watch-Host findet kein HTTP-Aufruf statt", async () => {
+  for (const baseUrl of [undefined, ""]) {
+    let aufrufe = 0;
+    const result = await run({ baseUrl, cronSecret: "synthetisch", fetch: async () => { aufrufe++; } });
+    assert.deepEqual(result, { ok: false, befunde: ["monitor-herkunft-ungueltig"] });
+    assert.equal(aufrufe, 0);
+  }
 });
