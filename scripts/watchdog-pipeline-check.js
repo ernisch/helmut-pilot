@@ -6,8 +6,8 @@
 // `curl --max-time 120` auf. Die Production-Pipeline lief ~193 s und schloss
 // serverseitig mit HTTP 200 erfolgreich ab — der Client brach aber bei 120 s ab
 // (HTTP_CODE "000") und der Workflow behauptete faelschlich "Pipeline wurde
-// NICHT ausgefuehrt". Vercel erlaubt bis maxDuration=300 s (vercel.json); der
-// Endpoint begrenzt sich intern auf 280 s, damit er IMMER antwortet.
+// NICHT ausgefuehrt". Der damalige Endpoint begrenzte die Laufzeit intern auf
+// 280 s.
 //
 // DIESES SKRIPT ersetzt die Inline-Bash-Logik des Workflows, damit sie lokal
 // reproduzierbar testbar ist (scripts/watchdog-pipeline-check-test.js). Es
@@ -36,9 +36,7 @@
 // Konfiguration (Env; Defaults fuer Production-Watchdog):
 //   BASE_URL                          Ziel-Deployment (Pflicht)
 //   CRON_SECRET                       Cron-Secret (Pflicht)
-//   WATCHDOG_CLIENT_TIMEOUT_MS        Default 330000 (330 s > Vercel-Max 300 s:
-//                                     der Server antwortet IMMER vorher; ein
-//                                     Timeout hier bedeutet Netz-/Infrastrukturproblem)
+//   WATCHDOG_CLIENT_TIMEOUT_MS        Default 330000 (Wartezeit auf die HTTP-Antwort)
 //   WATCHDOG_STATUS_POLL_ATTEMPTS     Default 6
 //   WATCHDOG_STATUS_POLL_INTERVAL_MS  Default 30000
 //   WATCHDOG_CLOCK_SKEW_MS            Default 60000 (Toleranz Runner- vs. Server-Uhr)
@@ -257,7 +255,7 @@ async function main({ slotFn = juengsterRegelSlotMs } = {}) {
     log(`Vorpruefung: regulaerer Erfolg ${vorpruefung.ausgang.toUpperCase()} (${vorpruefung.grund}) — Ersatzlauf startet.`);
   }
 
-  log(`Rufe Pipeline auf: ${baseUrl}/api/cron/pipeline (Client-Timeout ${Math.round(CLIENT_TIMEOUT_MS / 1000)} s; Vercel-Serverdeckel 300 s)`);
+  log(`Rufe Pipeline auf: ${baseUrl}/api/cron/pipeline (Client-Timeout ${Math.round(CLIENT_TIMEOUT_MS / 1000)} s)`);
 
   let res = null;
   let clientTimeout = false;
@@ -285,8 +283,8 @@ async function main({ slotFn = juengsterRegelSlotMs } = {}) {
   }
 
   // Client-Timeout/Netzabbruch: NICHT behaupten, die Pipeline sei nicht gelaufen.
-  // Der Server arbeitet nach einem Client-Abbruch weiter (Vercel bricht die
-  // Function nicht ab) — jetzt den Abschluss ueber den Statuspfad verifizieren.
+  // Der Lauf kann serverseitig weiterlaufen. Den Abschluss ueber den Statuspfad
+  // pruefen.
   log(`Pruefe serverseitigen Abschluss ueber den rein lesenden Statuspfad (${POLL_ATTEMPTS} Versuche, alle ${Math.round(POLL_INTERVAL_MS / 1000)} s) — KEIN zweiter Pipeline-Trigger.`);
   const confirm = await confirmViaStatusPath(baseUrl, headers, startedAtMs);
   if (confirm.confirmed) {
