@@ -30,7 +30,8 @@ function loadTeilstandClient(jetztMs){
   let code=fs.readFileSync(path.join(__dirname,"..","client.js"),"utf8");
   code=code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m,"");
   code+=`\n;globalThis.__teilstandUi={set({briefing:b,profile:p,activePoliticianId:id}){briefing=b;profile=p;activePoliticianId=id;},
-    absaetze:state=>briefingTeilstandAbsaetze(state),render:state=>renderBriefingTeilstand(state)};`;
+    absaetze:state=>briefingTeilstandAbsaetze(state),render:state=>renderBriefingTeilstand(state),
+    renderBriefing:state=>renderHstandStateCard(state)};`;
   vm.runInNewContext(code,context,{filename:"client.js"});
   return context.__teilstandUi;
 }
@@ -178,6 +179,18 @@ async function main(){
     A.match(html,/Vorläufiger Briefingstand/);
     A.match(html,/keine Quittung vor/);
     A.ok(absaetze.every(p=>html.includes(p.text)));
+    A.match(html,/Quellenversorgung ist noch unvollständig/);
+    f.row.payload.briefing.currentHelmutState.versorgung.informationsluecken=["Parlamentsmeldungen (Bund Basis)"];
+    f.rebind();
+    f.rows.delete(L.laufId(profile.id,day));
+    const konkret=await f.read();
+    const sicht=require("../server").__decorateBriefingFreshness(konkret.briefing,konkret.frischeKontext);
+    ui.set({briefing:sicht,profile,activePoliticianId:profile.id});
+    const fachlicherTeilstand=ui.renderBriefing(sicht.currentHelmutState);
+    A.match(fachlicherTeilstand,/Geprüfter Stand fehlt für Parlamentsmeldungen/);
+    A.match(fachlicherTeilstand,/keine Quittung vor/);
+    A.ok(absaetze.every(p=>fachlicherTeilstand.includes(p.text)));
+    A.doesNotMatch(fachlicherTeilstand,/Quellenversorgung ist noch unvollständig/);
     // Fail-closed: ohne gueltige Absatz-/Quellenbindung erscheint nichts.
     for(const change of [f2=>{f2.row.payload.lage.paragraphs[0].quellen_ids=["nicht-belegt"];f2.rebind();},
       f2=>{f2.row.payload.lage.paragraphs[0].text="";f2.rebind();}]){

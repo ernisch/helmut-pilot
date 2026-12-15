@@ -6814,17 +6814,16 @@ function renderHstandHeader(state) {
     && state.versorgung?.zustand !== "offen" && state.versorgung?.zustand !== "unbekannt"
     && state.tagesAnlass?.beleg && state.tagesAnlass?.recommendation;
   const partial = state.qualityStatus === "partial" && !belegterPruefauftrag;
-  // 14.12.2026 (Design): Zahlen zu Abdeckung und Analysen liegen unter EINEM „Details“; Status, Stand und
-  // Frischehinweis („kein Briefing vom Vortag“) bleiben sichtbar. Kein Hinweis entfällt, die Zeilen sind unverändert.
-  const partialLines = [
-    luecken ? luecken : partial ? "Nur teilweise vollständig – einige Angaben fehlen noch." : "",
-    artikelHinweis,
-    lageEinordnungFehlt() ? "Die geprüfte Lageeinordnung fehlt in dieser Teilfassung." : ""
-  ].filter(Boolean);
   const quellenHinweis = Array.isArray(fachabdeckung) && state.versorgung.zustand !== "kein-bekannter-rueckstand"
     ? fachabdeckung.length ? `Geprüfter Stand fehlt für ${fachabdeckung.join(", ")}.`
       : "Die Abdeckung der mandatsrelevanten Informationsbereiche ist nicht bestätigt."
     : "";
+  const lageHinweis = lageEinordnungFehlt() ? "Die geprüfte Lageeinordnung fehlt in dieser Teilfassung." : "";
+  // Abdeckung und Analysen stehen unter „Details“. Ohne konkreten Hinweis bleibt der allgemeine Teilstatus sichtbar.
+  const partialLines = [luecken, artikelHinweis, lageHinweis].filter(Boolean);
+  if (partial && !quellenHinweis && !partialLines.length) {
+    partialLines.push("Nur teilweise vollständig – einige Angaben fehlen noch.");
+  }
   const statusDetails = partialLines.length
     ? `<details class="hstand-status-details"><summary>Details</summary>${partialLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}</details>` : "";
   return `
@@ -7106,7 +7105,10 @@ function renderBriefingTeilstand(state) {
   // (briefingTeilstandAbsaetze) bleibt unverändert streng.
   const absatz = p => `<article><p data-ui-briefing-absatz>${escapeHtml(p.text)}</p>
         <div class="vsheet-sources">${p.sources.map(vsheetSourceRow).join("")}</div></article>`;
-  const hinweise = `<p class="ui-evidence-note">Die Quellenversorgung ist noch unvollständig. Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt. Die folgenden Einordnungen sind geprüft und belegt; sie sind keine Tagespriorität.</p>
+  // Profilgebundene Lücken und eine unbestätigte Abdeckung stehen im Kopf.
+  const versorgungshinweis = Array.isArray(state.versorgung.informationsluecken)
+    ? "" : "Die Quellenversorgung ist noch unvollständig. ";
+  const hinweise = `<p class="ui-evidence-note">${versorgungshinweis}Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt. Die folgenden Einordnungen sind geprüft und belegt; sie sind keine Tagespriorität.</p>
     ${briefing.vorlaeufigerBriefingstand.quittungGebunden === true ? "" : '<p class="ui-evidence-note">Für den heutigen Morgenlauf liegt noch keine Quittung vor. Gezeigt werden ausschließlich geprüfte Einordnungen aus dem gespeicherten Tagespaket.</p>'}`;
   // Ruhige Ansicht: erster geprüfter Absatz mit Quelle; Hinweise und weitere Einordnungen
   // liegen unter EINEM „Mehr“. Nichts entfällt; der Status „Vorläufiger Stand“ steht im Kopf.
