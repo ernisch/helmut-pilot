@@ -298,6 +298,60 @@ test("Der amtliche HIB-Fachfeed belegt Ausschussarbeit und Parlamentsvorgänge f
   A.deepEqual(fremd.find(b => b.name.startsWith("Fachbezogene Parlamentsvorgänge")).pfade, []);
 });
 
+test("Wirtschaftsdienst deckt Wirtschafts- und Sozialpolitik aus einmal beschafften Originalmetadaten ab", async () => {
+  const W = require("../lib/helmut/quellen-wirtschaftsdienst");
+  const C = require("../lib/helmut/crawler"), D = require("../lib/helmut/dedup");
+  const w = welt();
+  const model = require("../lib/helmut/quellenarchitektur").buildFullModel();
+  const weg = model.retrievalPaths.find(p => p.id === W.PATH_ID);
+  A.equal(weg.activation_mode, "manual");
+  const pfad = { ...weg, status: "needs_review", activation_mode: "auto" };
+  w.katalog.retrievalPaths.push(pfad);
+  for (const key of ["fach-wirtschaft-energie", "arbeit-und-soziales", "fach-digitales-staatsmodernisierung"])
+    w.katalog.packages.push({ id: `pkg-${key}`, key, status: "active" });
+  w.katalog.packagePaths.push(...model.packagePaths.filter(p => p.retrieval_path_id === W.PATH_ID));
+  const quelle = toCrawlerSource(pfad);
+  const { job } = w.abruf(pfad);
+  const fachbereich = plan => plan.find(b => b.name.startsWith("Fachberichterstattung"));
+  for (const fach of ["Wirtschaft und Energie", "Arbeit und Soziales"]) {
+    const plan = Q.planFuerMandat({ ...w.profil, deputyCommittees: [fach] }, w.katalog);
+    A.deepEqual(fachbereich(Q.faelligeWege(plan, w.jobs, schnitt, schnitt - 7200000)).wege, [job.idempotencyKey]);
+  }
+  const digital = Q.planFuerMandat({ ...w.profil, committees: ["Digitales und Staatsmodernisierung"] }, w.katalog);
+  A.deepEqual(fachbereich(digital).pfade, []);
+
+  const doi = "10.2478/wd-2026-0999", url = `https://reference-global.com/article/${doi}`;
+  const abstract = "Der Prüfartikel erläutert die Folgen neuer Investitionen für die Energieversorgung und die Beschäftigung.";
+  const title = "Synthetische Analyse zur Investitionspolitik";
+  const xml = `<rss version="2.0"><channel><copyright>All rights reserved</copyright><item>
+    <title>Fremder Feedtext</title><link>${url}</link><description>Gesperrter Text.</description>
+    <pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>`;
+  const html = `<link rel="canonical" href="${url}"><meta property="og:url" content="${url}">
+    <meta name="citation_doi" content="${doi}"><meta name="citation_title" content="${title}">
+    <meta name="dc.title" content="${title}"><meta name="citation_publication_date" content="2026/12/13">
+    <meta name="dc.description" content="${abstract}"><meta name="citation_abstract" content="${abstract}">
+    <a href="https://creativecommons.org/licenses/by/4.0" title="Attribution 4.0">Lizenz</a>`;
+  const pruefe = (antwort, aberQuelle = quelle) => C.crawlAllSources([aberQuelle], {
+    fetchUrl: async (ziel, _, opts) => {
+      A.equal(opts.allowedHost, "reference-global.com");
+      A([W.QUELLE.url, url].includes(ziel));
+      return { status: 200, finalUrl: ziel, body: ziel === url ? antwort : xml };
+    }
+  });
+  const result = await pruefe(html);
+  A.equal(result.successfulSources, 1);
+  A.equal(result.rawItems.length, 1);
+  const row = D.toRawDocumentRow(result.rawItems[0]);
+  A.equal(row.title, title);
+  A.equal(row.published_at, "2026-12-13T00:00:00.000Z");
+  A.equal(row.summary, abstract);
+  A(W.lese(row));
+  A.equal(W.lese({ ...row, summary: "Fremder Text" }), null);
+  A.equal((await pruefe(html.replace("/licenses/by/", "/licenses/by-nc/"))).successfulSources, 0);
+  A.equal((await pruefe(html.replace("citation_doi", "ungebundene_doi"))).successfulSources, 0);
+  A.equal((await pruefe(html, { ...quelle, rssUrl: "https://example.invalid/rss" })).successfulSources, 0);
+});
+
 test("Freigegebener iRights-Abruf deckt Digitales für Haupt- und Stellvertretungsmandate ab", async () => {
   const w = welt();
   const key = "fach-digitales-staatsmodernisierung";
