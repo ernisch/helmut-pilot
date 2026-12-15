@@ -21,7 +21,6 @@ const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
 const zweiMandateTeilmorgen = process.argv[2] === "zwei-mandate-teilmorgen";
-const teilMorgenKontrolle = zweiMandateTeilmorgen && process.env.HELMUT_TEST_TEILMORGEN_KONTROLLE === "1";
 const zweiMandate = process.argv[2] === "zwei-mandate-morgen" || zweiMandateTeilmorgen;
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
 const paketerholung = process.argv[2] === "pilot-paketerholung" && require("./fixtures/pilot-paketerholung");
@@ -84,8 +83,7 @@ const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[
 const optionalerStoertag = monat ? "2026-11-26" : null;
 const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
-  node: process.version, mandatsprofile: zweiMandate && !teilMorgenKontrolle ? 2 : 1,
-  ...(zweiMandateTeilmorgen ? { kontrolllaufOhneAktivierung: teilMorgenKontrolle } : {}),
+  node: process.version, mandatsprofile: zweiMandate ? 2 : 1,
   fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: FENSTER_SEKUNDEN, originalReservierungen: 16,
   googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: azure ? lokalesBuchLimit : betriebstag ? 60 : 30,
   ...(azure ? { externesTestlimitUsd: tageslimit } : {}),
@@ -445,7 +443,7 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
   let vormorgen, fruehereLuecken;
   for (const tag of szenarioTage) {
     uhr.setze(Date.parse(`${tag}T00:00:00Z`));
-    const zweiterTag = tag === szenarioTage[1] && !teilMorgenKontrolle;
+    const zweiterTag = tag === szenarioTage[1];
     if (zweiterTag) {
       await storage.saveProfile({ ...B, profileActive: true });
       const bestand = await storage.listFullProfiles();
@@ -501,15 +499,30 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
     const fachinhaltVorhanden = A.info.gebunden && A.info.lage.absaetze > 0
       && A.info.briefing.hatTagesanlass && A.info.radar.vorhanden;
     const bestandPuenktlich = A.erzeugtAm && Date.parse(A.erzeugtAm) <= frist;
+    const fachabruf = zweiMandateTeilmorgen ? JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(e)), '[]')
+      from (select j.first_due_at as faellig, j.status, j.attempts, b.data#>>'{ergebnis,art}' as quittung
+        from public.helmut_jobs j left join public.helmut_store b on b.id='main-quellenfaelligkeit-'||j.id
+        where j.job_type='source_fetch' and j.first_due_at::date='${tag}'::date
+          and (j.payload#>>'{quelle,retrievalPathId}'='rp-fach-irights-rss'
+            or j.payload#>>'{quelle,id}'='fach-irights-rss')
+        order by j.first_due_at limit 8) e`)) : [];
     let standGeprueft = A.info.vollstaendig;
     let ausgabeart = "vollständige Bestandsausgabe";
     if (zweiMandateTeilmorgen) {
       const luecken = A.info.briefing.informationsluecken.slice().sort();
+      const digitaleLuecke = "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)";
+      const fachquittung = fachabruf.some(abruf => Date.parse(abruf.faellig) <= redaktionsschluss
+        && abruf.status === "erledigt" && abruf.quittung === "keine-funde");
+      // Im getrennten Lauf ohne Aktivierung lag dieser Abruf am zweiten Morgen
+      // ebenfalls nach der Paketfrist. Jede weitere Änderung der Lücken bleibt ein Fehler.
+      const spaeterFachabruf = zweiterTag && fachabruf.length === 1 && fachabruf.every(abruf =>
+        Date.parse(abruf.faellig) > frist && abruf.status === "wartend" && abruf.attempts === 0);
+      const erwarteteLuecken = spaeterFachabruf ? [...fruehereLuecken, digitaleLuecke].sort() : fruehereLuecken;
+      const lueckenGeprueft = erwarteteLuecken ? isDeepStrictEqual(luecken, erwarteteLuecken) : !luecken.includes(digitaleLuecke);
       standGeprueft = A.info.paket === "teilweise" && !A.info.vollstaendig
         && A.info.briefing.sichtbareQuellenluecke && A.info.briefing.lueckenSichtbar
-        && luecken.includes("Berichterstattung aus dem Wahlkreis")
-        && (teilMorgenKontrolle || !fruehereLuecken || isDeepStrictEqual(luecken, fruehereLuecken));
-      ausgabeart = teilMorgenKontrolle ? "sichtbare Teilfassung ohne Aktivierung" : "sichtbare Teilfassung mit unveränderter Quellenlücke";
+        && luecken.includes("Berichterstattung aus dem Wahlkreis") && lueckenGeprueft && (fachquittung || spaeterFachabruf);
+      ausgabeart = "sichtbare Teilfassung mit nachgewiesenen Quellenlücken";
       fruehereLuecken = luecken;
     }
     const bestandGeprueft = bestandPuenktlich && fachinhaltVorhanden && standGeprueft;
@@ -521,14 +534,8 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       from public.helmut_jobs where job_type = 'source_fetch' and first_due_at::date = '${tag}'::date
       and payload->'quelle'->>'id' = 'dip'`).split("|").map(Number);
     assert.deepEqual(dipAbrufe, [1, 1], "Geteilter amtlicher Abruf muss genau einmal und ohne Mandatsbindung abgeschlossen sein");
-    const bericht = { tag, mandatsprofile: zweiterTag ? 2 : 1, bestand: bestandsbeleg, dipAbschluesse: dipAbrufe[1] };
-    if (zweiMandateTeilmorgen) bericht.fachabruf = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(e)), '[]')
-      from (select j.first_due_at as faellig, j.status, j.attempts, b.data#>>'{ergebnis,art}' as quittung
-        from public.helmut_jobs j left join public.helmut_store b on b.id='main-quellenfaelligkeit-'||j.id
-        where j.job_type='source_fetch' and j.first_due_at::date='${tag}'::date
-          and (j.payload#>>'{quelle,retrievalPathId}'='rp-fach-irights-rss'
-            or j.payload#>>'{quelle,id}'='fach-irights-rss')
-        order by j.first_due_at limit 8) e`));
+    const bericht = { tag, mandatsprofile: zweiterTag ? 2 : 1, bestand: bestandsbeleg, dipAbschluesse: dipAbrufe[1],
+      ...(zweiMandateTeilmorgen ? { fachabruf } : {}) };
     tage.push(bericht);
     schreibeZwischenstand();
     if (!zweiterTag) {
