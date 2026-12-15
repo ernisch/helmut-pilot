@@ -1337,6 +1337,8 @@ async function handleRequest(request, response) {
         return { ok: true, uebersprungen: true, grund: "kein-berliner-ausgabefenster" };
       }
       const quellenBis = ganztags ? quellenTagesbetrieb.zeiten(t0).redaktionsschluss : null;
+      let quellenkatalog;
+      const leseQuellenkatalog = () => (quellenkatalog ||= storageModul.listSourceArchitectureRows());
       // ALLE aktiven Mandate isoliert (kein Flag, kein bevorzugtes/geratenes Mandat):
       // jedes Mandat erhaelt seinen Morgen-Build + Push. 0 KI (reine Lese-Transformation);
       // Push nur bei echtem Inhalt; deaktivierte Profile werden uebersprungen.
@@ -1352,7 +1354,7 @@ async function handleRequest(request, response) {
         const { heutiger, fenster } = briefingFrische.vertragAktiv()
           ? await briefingLauf.fensterFuerMorgen(storageModul, profile, berlinTag, { jetzt: new Date(t0), redaktionsschluss: ganztags })
           : { heutiger: { lauf: null, fehler: "vertrag-aus" }, fenster: null };
-        const briefing = await withTimeout(buildV3Briefing(profile, tenantId, { frischeFenster: fenster, quellenBis }), 60000, "cron-briefing-build")
+        const briefing = await withTimeout(buildV3Briefing(profile, tenantId, { frischeFenster: fenster, quellenBis, leseQuellenkatalog }), 60000, "cron-briefing-build")
           .catch((error) => {
             // P29-2 (06.12.2026): Nur ein ECHTER Zeitlimit-Abbruch ist ein Timeout.
             // Bisher trug JEDER geworfene Baufehler das Label "build-timeout" — auch
@@ -1579,8 +1581,11 @@ async function handleRequest(request, response) {
       // Gespeicherte technische Quittungen koennen zu einem unvollstaendigen
       // Morgenpaket gehoeren. Die kanonische Versorgungsbilanz gilt deshalb
       // auch fuer den Gesamtabschluss, nicht nur fuer die Lauftelemetrie.
+      const ausgabeAbgeschlossen = summary.ok !== false && !summary.fairnessGestoert
+        && versorgung.fehlgeschlagen === 0 && versorgung.ziel === versorgung.paketeGespeichert
+        && versorgung.ziel === versorgung.quittungen;
       const antwort = { ...summary, ok: versorgung.status === "success", status: versorgung.status,
-        vollstaendig: versorgung.vollstaendig,
+        ausgabeAbgeschlossen, vollstaendig: versorgung.vollstaendig,
         ...(!summary.reason && versorgung.status !== "success" ? { reason: "morgenversorgung-unvollstaendig" } : {}),
         versorgung, frischevertrag: frischeAbdeckung, lauftelemetrie: { gespeichert: morningTelemetrie.ok, vollstaendig: morningTelemetrie.vollstaendig, fehler: morningTelemetrie.fehler } };
       return require("./lib/helmut/quellen-arbeitsfenster-aktiv").aktiv()
@@ -2264,6 +2269,7 @@ async function handleRequest(request, response) {
       }
       const lageDiagnose = require("./lib/helmut/lage-laufdiagnose");
       const mandatsErgebnisse = [];
+      const fachlichLeer = new Set(["no-vorgaenge", "no-current-sources", "parlamentarischer-kontext"]);
       // Dieselbe aktive Zielmenge und persistente Fortsetzung wie beim Morgenlauf.
       // Keine Bevorzugung einzelner Profilklassen; Ablehnungen bleiben Ablehnungen.
       const summary = await runCronForTenants("lage-briefing", async (tenantId, scheibe) => {
@@ -2282,6 +2288,7 @@ async function handleRequest(request, response) {
           const ergebnis = lageDiagnose.mandatsErgebnis(tenantId, res);
           mandatsErgebnisse.push(ergebnis);
           return { userId: tenantId, available: ergebnis.lageGespeichert, fromCache: res.fromCache,
+            ausgabeAbgeschlossen: ergebnis.lageGespeichert || fachlichLeer.has(ergebnis.grund),
             reason: rueckstand ? "quellenversorgung-" + versorgung.zustand : res.reason || null,
             vorgaenge: (res.vorgaenge || []).length, ...(versorgung ? { versorgung } : {}),
             ...(diagnose ? { diagnose } : {}), ...(ergebnis.lageGespeichert && !rueckstand ? {} : { ok: false }) };
@@ -2298,12 +2305,15 @@ async function handleRequest(request, response) {
       // W-2: kein `.catch(() => {})` mehr — recordProcessRun wirft nicht, sondern
       // liefert ein Ergebnis; ein Telemetriefehler wird im Abschlussstatus ausgewiesen.
       const lageErfolg = results.filter(r => r.available === true).length;
-      const lageFehler = results.filter(r => !r.available
-        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id", "no-current-sources", "no-vorgaenge", "parlamentarischer-kontext"].includes(r.reason)).length;
+      const lageFehler = results.filter(r => !r.ausgabeAbgeschlossen
+        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id"].includes(r.reason)).length;
       // Ein gespeicherter Text kann bei offenem/unbekanntem Quellenstand
       // verfuegbar sein. Der ausdrueckliche Einzelfehler gilt auch im Abschluss.
-      const lageVollstaendig = summary.ok !== false && !summary.fairnessGestoert
-        && lageErfolg === summary.tenants && results.every(r => r.ok !== false);
+      // Ein bestätigter Lagetext oder ein fachlich leerer Stand beendet die Lagephase.
+      // Fehlende oder unklare Mandatsausgänge halten die Sperre.
+      const ausgabeAbgeschlossen = summary.ok !== false && !summary.fairnessGestoert
+        && results.length === summary.tenants && results.every(r => r.ausgabeAbgeschlossen === true);
+      const lageVollstaendig = ausgabeAbgeschlossen && lageErfolg === summary.tenants && results.every(r => r.ok !== false);
       const lageTelemetrie = await recordProcessRun({
         process: "briefing-lage", runId: lageBriefingRunId, mode: "cron", location: helmutExecLocation(),
         startedAt: new Date(lageBriefingStartMs).toISOString(), finishedAt: new Date().toISOString(),
@@ -2318,7 +2328,7 @@ async function handleRequest(request, response) {
       });
       return {
         prewarmed: lageErfolg, gestartet: results.length - skipped, uebersprungen: skipped,
-        vollstaendig: lageVollstaendig,
+        vollstaendig: lageVollstaendig, ausgabeAbgeschlossen,
         zielmenge: summary.tenants, fairness: summary.fairness,
         ...(summary.reason ? { reason: summary.reason } : {}),
         results,
@@ -4061,7 +4071,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   const nachlieferungen = opts.nachlieferungen === true;
   const eingangBis = nachlieferungen ? now.getTime() : opts.quellenBis;
   const versorgung = opts.versorgung || await require("./lib/helmut/quellen-versorgungsstand").lese({
-    mandat: userId, jetztMs: now.getTime(), quellenBis: opts.quellenBis ?? null, nachlieferungen });
+    mandat: userId, profil: profile, jetztMs: now.getTime(), quellenBis: opts.quellenBis ?? null, nachlieferungen,
+    deps: { leseQuellenkatalog: opts.leseQuellenkatalog } });
   const empty = (reason) => ausgabe(briefingContract.toBriefingContractV3({ profile, decisions: [], kosById: {}, sourcesByVorgang: {}, reason, briefingType, frischeFenster, versorgung, now }));
 
   // REVIEW-FIXTURE (nur PR-/Preview-/Lokal-Abnahme): streng hinter HELMUT_REVIEW_FIXTURE

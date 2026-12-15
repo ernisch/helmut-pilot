@@ -6793,8 +6793,9 @@ function renderHstandHeader(state) {
   const when = (state.primaryItem && state.primaryItem.zeitLabel)
     || hstandWhen(state.primaryItem && state.primaryItem.meldungAt);
   const created = hstandWhen(vertrag?.lauf?.erzeugtAm);
+  const fachabdeckung = state.versorgung?.informationsluecken;
   const pflichtabrufe = state.versorgung?.pflichtAbrufabdeckung;
-  const luecken = pflichtabrufe ? hstandAbdeckungText(pflichtabrufe, "Pflichtquellen")
+  const luecken = Array.isArray(fachabdeckung) ? "" : pflichtabrufe ? hstandAbdeckungText(pflichtabrufe, "Pflichtquellen")
     : hstandAbdeckungText(state.versorgung?.abrufabdeckung);
   const artikelLuecken = state.versorgung?.version === 1 && state.versorgung.zustand === "offen"
     ? state.versorgung.artikelLuecken : null;
@@ -6820,6 +6821,10 @@ function renderHstandHeader(state) {
     artikelHinweis,
     lageEinordnungFehlt() ? "Die geprüfte Lageeinordnung fehlt in dieser Teilfassung." : ""
   ].filter(Boolean);
+  const quellenHinweis = Array.isArray(fachabdeckung) && state.versorgung.zustand !== "kein-bekannter-rueckstand"
+    ? fachabdeckung.length ? `Geprüfter Stand fehlt für ${fachabdeckung.join(", ")}.`
+      : "Die Abdeckung der mandatsrelevanten Informationsbereiche ist nicht bestätigt."
+    : "";
   const statusDetails = partialLines.length
     ? `<details class="hstand-status-details"><summary>Details</summary>${partialLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}</details>` : "";
   return `
@@ -6830,6 +6835,7 @@ function renderHstandHeader(state) {
         </div>
       <p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${escapeHtml(timeLabel)}</span></p>
       ${renderHstandFrische(state)}
+      ${quellenHinweis ? `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(quellenHinweis)}</span></p>` : ""}
       ${statusDetails}
     </div>`;
 }

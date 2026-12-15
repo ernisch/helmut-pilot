@@ -49,6 +49,7 @@ async function run(profiles, options = {}) {
     },
     url: { pathname: "/api/cron/lage-briefing", searchParams: new URLSearchParams(options.query) },
     quellenTagesbetrieb: require("../lib/helmut/quellen-tagesbetrieb"), request: {}, response: {},
+    speicherSchutz: require("../lib/helmut/speicher-schutz"),
     authorizeCron: () => options.authorized !== false,
     handleAsync: (_res, fn) => fn(),
     helmutRunId: () => options.runId || "briefing-lage-local-diagnose", helmutExecLocation: () => "local",

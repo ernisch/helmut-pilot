@@ -8,7 +8,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { briefingLaufGesperrt, konfiguration } = require("./hetzner-app-direkt");
+const { briefingLaufGesperrt, konfiguration, ausgabeAntwort } = require("./hetzner-app-direkt");
 const { ausgabeFaellig, zeiten } = require("../lib/helmut/quellen-tagesbetrieb");
 const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
 
@@ -188,6 +188,14 @@ async function main() {
   for (const input of ['PORT=4381\nPORT=4382\n', 'PORT="4381"\n', 'PORT=4381 \n', 'PORT=4381\\\n']) {
     assert.equal(statusFuer(input), 1, "Uneindeutige systemd-Zuweisung ist gesperrt");
   }
+  const { run } = require("./lage-cron-testhilfe");
+  const profil = { id: "local-morgen-sperre" };
+  for (const [reason, abgeschlossen] of [["no-vorgaenge", true], ["no-current-sources", true],
+    ["parlamentarischer-kontext", true], ["store-error", false], ["verarbeitung-ausgang-unklar", false]]) {
+    const { response } = await run([profil], { results: { [profil.id]: { available: false, reason } } });
+    assert.equal(response.vollstaendig, false, reason);
+    assert.equal(ausgabeAntwort(200, response).ausgabeAbgeschlossen, abgeschlossen, reason);
+  }
   const state = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-ausgabe-"));
   try {
     let fertig;
@@ -196,6 +204,17 @@ async function main() {
     await assert.rejects(briefingLaufGesperrt("morgen", state, unerlaubt), /aktiv oder sein Ausgang unklar/);
     fertig({ anfrageBestaetigt: true });
     await lauf;
+    const teilstand = { ok: false, vollstaendig: false, ausgabeAbgeschlossen: true,
+      lauftelemetrie: { gespeichert: true } };
+    const lage = await briefingLaufGesperrt("lage", state, () => ausgabeAntwort(200, teilstand));
+    assert.equal(lage.teilOderFehler, true, "Fachlich sichtbarer Teilstand bleibt erhalten");
+    await briefingLaufGesperrt("morgen", state, () => ausgabeAntwort(200, teilstand));
+    for (const [status, antwort] of [[200, { ...teilstand, ausgabeAbgeschlossen: false }],
+      [200, { ...teilstand, lauftelemetrie: { gespeichert: false } }], [503, teilstand]]) {
+      await briefingLaufGesperrt("lage", state, () => ausgabeAntwort(status, antwort));
+      await assert.rejects(briefingLaufGesperrt("morgen", state, unerlaubt), /aktiv oder sein Ausgang unklar/);
+      fs.rmdirSync(path.join(state, "ausgabe-offen"));
+    }
     await assert.rejects(briefingLaufGesperrt("morgen", state, () => { throw Error("Verbindung unklar"); }), /Verbindung unklar/);
     await assert.rejects(briefingLaufGesperrt("lage", state, unerlaubt), /aktiv oder sein Ausgang unklar/);
   } finally { fs.rmSync(state, { recursive: true, force: true }); }
