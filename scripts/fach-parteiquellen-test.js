@@ -111,7 +111,7 @@ for (const source of S.ZUSAETZLICHE_QUELLEN) {
   assert.equal(source.active, aktiviert, source.id);
   assert.equal(source.preparedOnly, !aktiviert, source.id);
   assert.notEqual(source.health,"healthy");
-  assert.equal(source.usagePolicy.commercialUseApproved, ["fach-destatis-aktuell-rss", "fach-irights-rss"].includes(source.id));
+  assert.equal(source.usagePolicy.commercialUseApproved, ["fach-destatis-aktuell-rss", "fach-irights-rss", "fach-wirtschaftsdienst-rss"].includes(source.id));
   assert.equal(source.usagePolicy.fullTextAllowed,false);
   assert(source.packageKeys.every((key)=>P.PACKAGE_DEFINITIONS.some((p)=>p.key===key)));
 }
@@ -405,7 +405,7 @@ for (const id of ["destatis-aktuell", "irights"]) {
   assert.equal(S.textauszugPolicy({ ...v, usageDocumentation: [] }), null);
 }
 assert.deepEqual(S.ZUSAETZLICHE_QUELLEN.filter(s => !s.rightsReviewRequired).map(s => s.id).sort(),
-  ["fach-destatis-aktuell-rss", "fach-irights-rss"], "Nur zwei exakt begrenzte Textquellen");
+  ["fach-destatis-aktuell-rss", "fach-irights-rss", "fach-wirtschaftsdienst-rss"], "Nur exakt begrenzte Text- und Abstractquellen");
 
 
 // Zulassungsentscheidung ist getrennt von der relationalen Aktivierung.
