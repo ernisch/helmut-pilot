@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const { createHash, randomUUID } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const { chmodSync, existsSync, renameSync, writeFileSync } = require("node:fs");
@@ -13,7 +14,6 @@ const stoerungen = require("./lokal-umgebung/stoerungen");
 const { erstelleBericht, formatiereBericht } = require("./quellen-pruefstand-bericht");
 const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
 
-const { isDeepStrictEqual } = require("node:util");
 const TAG = 86400000;
 const terminkonfig = require("../lib/helmut/zeitplan.json");
 const { FENSTER_SEKUNDEN } = require("../lib/helmut/quellen-arbeitsfenster");
@@ -440,7 +440,16 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
     return { info, stand, erzeugtAm: pakete[0]?.generated_at ?? null };
   };
 
-  let vormorgen, fruehereLuecken;
+  const teilMorgenPflichtluecken = [
+    "Berichterstattung aus dem Wahlkreis",
+    "Bundespolitische Berichterstattung (Bund Basis)",
+    "Fachberichterstattung (Arbeit und Soziales)",
+    "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
+    "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)",
+    "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)",
+    "Parlamentsmeldungen (Bund Basis)"
+  ];
+  let vormorgen;
   for (const tag of szenarioTage) {
     uhr.setze(Date.parse(`${tag}T00:00:00Z`));
     const zweiterTag = tag === szenarioTage[1];
@@ -517,13 +526,12 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       // ebenfalls nach der Paketfrist. Jede weitere Änderung der Lücken bleibt ein Fehler.
       const spaeterFachabruf = zweiterTag && fachabruf.length === 1 && fachabruf.every(abruf =>
         Date.parse(abruf.faellig) > frist && abruf.status === "wartend" && abruf.attempts === 0);
-      const erwarteteLuecken = spaeterFachabruf ? [...fruehereLuecken, digitaleLuecke].sort() : fruehereLuecken;
-      const lueckenGeprueft = erwarteteLuecken ? isDeepStrictEqual(luecken, erwarteteLuecken) : !luecken.includes(digitaleLuecke);
+      const erwarteteLuecken = [...teilMorgenPflichtluecken];
+      if (spaeterFachabruf) erwarteteLuecken.push(digitaleLuecke);
       standGeprueft = A.info.paket === "teilweise" && !A.info.vollstaendig
         && A.info.briefing.sichtbareQuellenluecke && A.info.briefing.lueckenSichtbar
-        && luecken.includes("Berichterstattung aus dem Wahlkreis") && lueckenGeprueft && (fachquittung || spaeterFachabruf);
+        && isDeepStrictEqual(luecken, erwarteteLuecken.sort()) && (fachquittung || spaeterFachabruf);
       ausgabeart = "sichtbare Teilfassung mit nachgewiesenen Quellenlücken";
-      fruehereLuecken = luecken;
     }
     const bestandGeprueft = bestandPuenktlich && fachinhaltVorhanden && standGeprueft;
     note(`${tag} ${ausgabeart} bis 07:30 Uhr Berlin`, bestandGeprueft ? "geprueft" : "fehlgeschlagen",
