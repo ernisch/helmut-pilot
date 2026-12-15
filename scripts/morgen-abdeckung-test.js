@@ -272,6 +272,32 @@ test("Ein Berliner Plenarprotokoll ersetzt keinen amtlichen Plenartermin", async
   A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
 });
 
+test("Der amtliche HIB-Fachfeed belegt Ausschussarbeit und Parlamentsvorgänge für Arbeit und Soziales", () => {
+  const w = welt();
+  const key = "arbeit-und-soziales";
+  const arbeit = { id: `pkg-${key}`, key, status: "active" };
+  w.katalog.packages.push(arbeit);
+  const fach = "Arbeit und Soziales";
+  const pfad = w.pfad("bt-fach-arbeit-soziales-rss", [], "official_primary", {
+    url: "https://www.bundestag.de/static/appdata/includes/rss/arbeitsoziales.rss",
+    parser: "rss-regex", publisher_id: "publisher-bundestag.de"
+  });
+  w.katalog.packagePaths.push({ package_id: arbeit.id, retrieval_path_id: pfad.id });
+  const { job } = w.abruf(pfad);
+  const belegteBereiche = ["Fachbezogene Parlamentsvorgänge", "Zuständige Ausschüsse"];
+  for (const bindung of [{ committee: fach }, { deputyCommittees: [fach] }, { focusTopics: ["Arbeitsförderung", "Arbeitsmarkt"] }]) {
+    const plan = Q.planFuerMandat({ ...w.profil, ...bindung }, w.katalog);
+    const wege = Q.faelligeWege(plan, w.jobs, schnitt, schnitt - 7200000);
+    for (const bereich of belegteBereiche)
+      A.deepEqual(wege.find(b => b.name === `${bereich} (${fach})`).wege, [job.idempotencyKey]);
+    A.deepEqual(wege.find(b => b.name === `Fachberichterstattung (${fach})`).wege, []);
+    A(!wege.find(b => b.name.startsWith("Parlamentarische Vorgänge und Drucksachen")).wege.includes(job.idempotencyKey));
+  }
+  pfad.url = "https://news.google.com/rss/search?q=Arbeitsförderung";
+  const fremd = Q.planFuerMandat({ ...w.profil, committee: fach }, w.katalog);
+  A.deepEqual(fremd.find(b => b.name.startsWith("Fachbezogene Parlamentsvorgänge")).pfade, []);
+});
+
 test("Freigegebener iRights-Abruf deckt Digitales für Haupt- und Stellvertretungsmandate ab", async () => {
   const w = welt();
   const key = "fach-digitales-staatsmodernisierung";
