@@ -48,27 +48,40 @@ const tageslimit = azure ? azure.budgetMicroUsd / 1e6 : kiModi.parseTageslimit(p
 // Echte Testausgaben begrenzt ausschließlich der separate Azure-Vermittler.
 const lokalesBuchLimit = azure ? Math.max(tageslimit, 0.25) : tageslimit;
 
-async function sichereMorgenbelege(db, pfade, redaktionsschluss, tag) {
+async function sichereVorabendbelege(db, pfade, tag) {
   const { toCrawlerSource } = require("../lib/helmut/quellenarchitektur/source-mode");
   const { speicher } = require("../lib/helmut/quellen-faelligkeit");
+  const { erzeugePlanungsrest } = require("../lib/helmut/quellen-planungsrest");
+  const vorabend = new Date(Date.parse(tag + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
+  const faellig = vorabend + "T20:00:00.000Z";
+  const gelesen = Date.parse(faellig) + 60000;
   const request = db.storage.supabaseRequest;
-  const faellig = new Date(redaktionsschluss - 60000).toISOString();
-  const gelesen = redaktionsschluss - 30000;
-  const belegSpeicher = speicher({ request, storeId: "main" });
-  const auftraege = pfade.map(pfad => {
-    const id = randomUUID(), quelle = toCrawlerSource(pfad);
-    return { id, job_type: "source_fetch", status: "erledigt", freshness_window: tag + "T00Z",
-      idempotency_key: `source_fetch|fixture-15dez|${pfad.id}|${tag}`, priority: 100, tenant_id: null,
-      due_at: faellig, first_due_at: faellig, finished_at: new Date(gelesen + 1000).toISOString(),
-      payload: { art: "geteilt", quelle } };
-  });
-  await request("/rest/v1/helmut_jobs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(auftraege) });
-  for (const job of auftraege) {
+  const storeId = "main";
+  const belegSpeicher = speicher({ request, storeId });
+  const journal = erzeugePlanungsrest({ request, storeId });
+  const plan = pfade.map(pfad => ({
+    jobType: "source_fetch", priority: 100, tenantId: null, maxAttempts: 3,
+    dueAt: faellig, freshnessWindow: vorabend + "T00Z",
+    idempotencyKey: `source_fetch|fixture-15dez|${pfad.id}|${vorabend}`,
+    payload: { art: "geteilt", quelle: toCrawlerSource(pfad) }
+  }));
+  let manifest = await journal.sichereManifest(vorabend, { auftraege: plan });
+  assert.equal(manifest.auftraege.length, plan.length);
+  const jobs = plan.map(auftrag => ({
+    id: randomUUID(), job_type: auftrag.jobType, status: "erledigt", freshness_window: auftrag.freshnessWindow,
+    idempotency_key: auftrag.idempotencyKey, priority: auftrag.priority, tenant_id: null,
+    due_at: auftrag.dueAt, first_due_at: auftrag.dueAt, finished_at: new Date(gelesen + 1000).toISOString(),
+    payload: auftrag.payload
+  }));
+  await request("/rest/v1/helmut_jobs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(jobs) });
+  for (const job of jobs) {
     await belegSpeicher.sichern({ id: job.id, tenantId: null, firstDueAt: faellig, payload: job.payload },
       { art: "keine-funde", rohIds: [], analyse: [] }, gelesen);
+    manifest = await journal.bewegeCursor(vorabend, manifest, manifest.cursor + 1);
   }
-  note("Synthetische, gebundene Quellenbelege vor Redaktionsschluss", "simulation",
-    `${auftraege.length} ergänzende Quellenquittungen als Vorbedingung für die Kundenausgabe`);
+  assert.equal(manifest.zustand, "fertig");
+  note("Synthetische Vorabendbelege im bestätigten Quellenplan", "simulation",
+    `${jobs.length} ergänzende Quellenquittungen als Vorbedingung für die Kundenausgabe`);
 }
 
 function setzeTerminaleArtikelLuecke(db, tag) {
@@ -676,6 +689,7 @@ async function main(schreibeZwischenstand) {
       ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag, pilotfolge } : {})
     })).digest("hex");
     const { catalog: katalog } = await db.seed({ profile: mandat, catalog: eingabe, legacySources: abnahme?.legacySources });
+    if (pilotMorgen15) await sichereVorabendbelege(db, eingabe.morgenBelegPfade, szenarioTage[0]);
     assert.deepEqual((await db.storage.listFullProfiles()).map(p => p.id), [mandat.id]);
     const profil = await db.storage.getProfile(mandat.id);
     const altauftraege = dreitage ? await dreitage.seedAltauftraege(db, START, profil) : [];
@@ -747,7 +761,7 @@ async function main(schreibeZwischenstand) {
       const tagesCrons = ausgaben.filter(slot => !betriebstag || betriebstag.cron(slot));
       const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => a.zeit.localeCompare(b.zeit));
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
-      let artikelLueckeGesetzt = false, gesperrteAnalyse = null, morgenbelegeGesichert = false;
+      let artikelLueckeGesetzt = false, gesperrteAnalyse = null;
       const modellaufrufe = () => transport.zaehler.get(tag + "|modell") || 0;
       for (const slot of ablauf) {
         if (tag === pruefzeiten[1] && slot.zeit === "00:15" && slot.worker) continue;
@@ -762,10 +776,6 @@ async function main(schreibeZwischenstand) {
           if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag, paketerholung ? profil : null);
           kundenausgaben.push(ausgabe);
           continue;
-        }
-        if (pilotMorgen15 && !morgenbelegeGesichert && soll * 1000 >= redaktionsschluss) {
-          await sichereMorgenbelege(db, eingabe.morgenBelegPfade, redaktionsschluss, tag);
-          morgenbelegeGesichert = true;
         }
         const pruefeArtikelLuecke = artikelLuecke || (dreitage && !betriebstag && tag === dreitage.dipUnbelegt.tag);
         if (pruefeArtikelLuecke && !artikelLueckeGesetzt && soll * 1000 >= redaktionsschluss) {
@@ -1005,10 +1015,11 @@ async function main(schreibeZwischenstand) {
           assert(morgenslots.every(lauf => lauf.morgenversorgung.vollstaendig === false),
             "Kein vollständiger Abschluss bei fehlendem Pflichtbereich");
           assert(morgenstand?.abrufbar && morgenstand.paketGebunden && !morgenstand.vollstaendig
-            && morgenstand.paketZustand === "teilweise" && morgenstand.mitDipBeleg && morgenstand.tagesAnlass
+            && morgenstand.mitDipBeleg && morgenstand.prioritaeten > 0
             && morgenstand.paketFehler?.includes("quellenversorgung-unvollstaendig"),
           "Belegte Priorität in der abrufbaren Teilfassung fehlt: " + JSON.stringify(morgenstand));
-          assert(ausgabe.gebunden && !ausgabe.vollstaendig && ausgabe.briefing.sichtbarerFachinhalt
+          assert(ausgabe.gebunden && ausgabe.paket === "teilweise" && !ausgabe.vollstaendig
+            && ausgabe.briefing.sichtbarerFachinhalt && ausgabe.briefing.hatTagesanlass
             && ausgabe.briefing.sichtbareQuellenluecke && ausgabe.briefing.lueckenSichtbar
             && ausgabe.lage.sichtbareVorgaenge && ausgabe.radar.vorhanden && ausgabe.radar.sichtbareSignale,
           "Sichtbare Inhalte oder konkrete Lücken fehlen: " + JSON.stringify(ausgabe));
@@ -1018,7 +1029,7 @@ async function main(schreibeZwischenstand) {
         }
         if (pilotMorgen15) {
           const [ausgabe] = kundenausgaben;
-          assert(morgenbelegeGesichert && morgenstand?.abrufbar && morgenstand.vollstaendig
+          assert(morgenstand?.abrufbar && morgenstand.vollstaendig
             && morgenstand.mitDipBeleg && morgenstand.lageQuellenGebunden && tagesbericht.lageFrist && tagesbericht.briefingFrist,
           "Ausreichende Quellenbelege ergeben kein rechtzeitiges vollständiges Paket: " + JSON.stringify(morgenstand));
           assert(ausgabe.gebunden && ausgabe.vollstaendig && ausgabe.briefing.sichtbarerFachinhalt && ausgabe.briefing.hatTagesanlass

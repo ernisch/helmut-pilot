@@ -14,7 +14,7 @@ const now = Date.parse("2026-12-15T06:10:00Z"), schnitt = zeiten(now).redaktions
 const iso = ms => new Date(ms).toISOString();
 const { toCrawlerSource } = require("../lib/helmut/quellenarchitektur/source-mode");
 
-function welt({ land = false } = {}) {
+function welt({ land = false, bundFeed = null } = {}) {
   const profil = { id: land ? "land-mandat" : "bund-mandat", parliamentType: land ? "Landtag" : "Bundestag",
     ...(land ? { state: "Berlin", listenmandat: true } : {}) };
   const paket = land ? "berlin-basis" : "bund-basis";
@@ -36,9 +36,10 @@ function welt({ land = false } = {}) {
     katalog.publishers.push({ id: entry.publisher_id, evidence_role: rolle });
     return entry;
   };
-  function abruf(entry, { faellig = schnitt - 3600000, gelesen = faellig + 60000, status = "erledigt", ergebnis = null } = {}) {
-    const quelle = entry.id === "rp-dip" ? { id: "dip", retrievalPathId: entry.id, crawlMethod: "dip", url: entry.url }
-      : toCrawlerSource(entry);
+  function abruf(entry, { faellig = schnitt - 3600000, gelesen = faellig + 60000, status = "erledigt",
+    ergebnis = null, abrufquelle = null } = {}) {
+    const quelle = abrufquelle || (entry.id === "rp-dip" ? { id: "dip", retrievalPathId: entry.id, crawlMethod: "dip", url: entry.url }
+      : toCrawlerSource(entry));
     const job = { jobType: "source_fetch", idempotencyKey: `${entry.id}|${faellig}`, dueAt: iso(faellig),
       tenantId: null, priority: 40, payload: { quelle } };
     jobs.push(job);
@@ -56,7 +57,15 @@ function welt({ land = false } = {}) {
       "drucksachen", "schriftliche_anfragen", "gesetzgebung"]));
     abruf(pfad("berlin-senat", ["landesregierung", "ministerien"]));
   } else {
-    abruf(pfad("bundestag-nachrichten", ["parlament_bund"]));
+    if (!bundFeed) abruf(pfad("bundestag-nachrichten", ["parlament_bund"]));
+    else {
+      const weg = pfad("bundestag", ["parlament_bund"], "official_primary", {
+        url: "https://www.bundestag.de/static/appdata/includes/rss/hib.rss", parser: "rss-regex"
+      });
+      const legacy = require("../lib/helmut/sources").v1Sources.find(q => q.id === "bundestag");
+      abruf(weg, { abrufquelle: { ...legacy, retrievalPathId: weg.id, rssUrls: bundFeed(legacy.rssUrls),
+        rssUrl: null } });
+    }
     abruf(pfad("regierung", ["regierung_bund"]));
     abruf(pfad("dip", ["parlamentsdokumentation"], "official_primary", { method: "api", url: "https://search.dip.bundestag.de/api/v1" }));
     for (const q of BT.QUELLEN.filter(q => q.art !== "ausschuss")) abruf(pfad(q.id, [], "official_primary",
@@ -109,6 +118,15 @@ for (const land of [false, true]) test(`${land ? "Landtag" : "Bundestag"}: best�
     A.deepEqual(await w.lese(), { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
     A(!w.queries.some(q => q.includes(fremd.id)));
   }
+});
+
+test("15. Dezember: bestätigtes Feedbündel deckt Parlamentsmeldungen ab", async () => {
+  const passend = welt({ bundFeed: wege => wege });
+  passend.abruf(passend.presse);
+  A.deepEqual(await passend.lese(), { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
+  const fremd = welt({ bundFeed: wege => [wege[0], "https://example.invalid/fremder-feed"] });
+  fremd.abruf(fremd.presse);
+  A.deepEqual((await fremd.lese()).informationsluecken, ["Parlamentsmeldungen (Bund Basis)"]);
 });
 
 test("Vorabendbeleg ist nur im Morgenfenster und ohne fällige neuere Gegenprobe tragfähig", async () => {
