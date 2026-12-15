@@ -169,8 +169,8 @@ check("GitHub Workflow Aenderungen bleiben konservativ", () => {
   }
 });
 
-check("Ausgabezeitplan erzwingt konservative Vollpruefung", () => {
-  for (const file of ["lib/helmut/zeitplan.json"]) {
+check("Ausgabezeitplan und JSON-Konfiguration im Projektstamm erzwingen konservative Vollprüfung", () => {
+  for (const file of ["lib/helmut/zeitplan.json", "hosting-konfiguration.json"]) {
     const p = P.plan([file]);
     assert.equal(p.mode, "full", file);
     assert.equal(p.standard, true, file);

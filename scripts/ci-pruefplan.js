@@ -12,6 +12,7 @@ const FULL_FILES = [
   /(^|\/)scripts\/offline-suite-auswahl-test\.js$/i,
   /(^|\/)scripts\/lokal(?:er-netzschutz)?\.js$/i,
   /(^|\/)package(?:-lock)?\.json$/i,
+  /^[^/]+\.json$/i,
   /^lib\/helmut\/zeitplan\.json$/i,
 ];
 

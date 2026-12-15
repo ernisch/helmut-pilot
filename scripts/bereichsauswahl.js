@@ -219,7 +219,7 @@ const NICHT_RELEVANT = [
   /\.md$/i, /(^|\/)docs\//i, /(^|\/)audit\//i, /(^|\/)belege\//i, /(^|\/)archive\//i,
   /(^|\/)AGENTS\.md$/i, /(^|\/)CLAUDE\.md$/i, /(^|\/)README/i, /(^|\/)LICENSE/i,
   /(^|\/)\.git/i, /(^|\/)\.github\//i, /(^|\/)\.devcontainer\//i, /(^|\/)\.gitignore$/i,
-  /(^|\/)package(-lock)?\.json$/i, /^lib\/helmut\/zeitplan\.json$/i, /(^|\/)\.env/i, /(^|\/)\.vscode\//i
+  /(^|\/)package(-lock)?\.json$/i, /^[^/]+\.json$/i, /^lib\/helmut\/zeitplan\.json$/i, /(^|\/)\.env/i, /(^|\/)\.vscode\//i
 ];
 const RELEVANT = [
   /(^|\/)lib\//i, /(^|\/)scripts\//i, /(^|\/)api\//i, /(^|\/)lambda\//i, /(^|\/)supabase\//i,
