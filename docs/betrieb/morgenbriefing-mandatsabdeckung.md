@@ -25,7 +25,10 @@ Versorgungshinweis im Morgenbriefing.
   Freigabegrenzen. Ein unbekannter Stand begründet keine Ruhelage.
 
 Der vorhandene Ausgabetimer mit 07:10 und 07:20 Uhr, die bedingte Speicherung,
-Mandantentrennung und die Kostenregeln gelten weiter. Die Abdeckungsprüfung
+Mandantentrennung und die Kostenregeln gelten weiter. Ein quittierter Teilstand
+lässt den nächsten regulären Slot zu, wenn alle vorgesehenen Ausgaben und die
+Laufquittung gespeichert sind. Bei unklarem Ausgang bleibt die Ausgabesperre
+bestehen. Die Abdeckungsprüfung
 liest vorhandene Quittungen und benötigt keinen zusätzlichen Quellen- oder
 Modellaufruf. Ein lokaler Test kann die reguläre Auslieferung bis 07:30 Uhr
 prüfen, die tatsächliche Einhaltung belegt erst die Produktionsquittung.

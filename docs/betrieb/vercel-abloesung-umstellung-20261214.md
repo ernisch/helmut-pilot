@@ -83,8 +83,10 @@ werden, unter Vorbehalt der daneben genannten Nachweise:
 Die beiden Hetzner-Ausgabe-Units verwenden dieselbe persistente Sperre unter
 `/var/lib/helmut-briefing/ausgabe-offen`. Der Trigger setzt sie vor dem Abruf und
 entfernt sie nur nach bestätigtem Abschluss oder einem gültigen Zeitfenster-Skip.
-Bei Zeitüberschreitung, fehlendem Abschlussbeleg oder Teilfehler bleibt sie auch
-nach Neustart bestehen. Beide Timer deaktivieren, laufende Handler kontrolliert
+Eine inhaltliche Teilversorgung mit gespeicherten Mandatsausgaben und bestätigter
+Laufquittung gibt die Sperre für den nächsten regulären Slot frei. Bei
+Zeitüberschreitung, fehlendem Abschlussbeleg oder nicht bestätigter Speicherung
+bleibt sie auch nach Neustart bestehen. Beide Timer deaktivieren, laufende Handler kontrolliert
 beenden lassen und Quittungen zurücklesen. Eine bestehende Sperre erst nach
 belegter Klärung entfernen, niemals blind wiederholen.
 

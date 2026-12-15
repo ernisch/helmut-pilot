@@ -74,6 +74,14 @@ function starte(handler, env = process.env, briefingBetrieb = false) {
   }).listen(port, LOOPBACK);
 }
 
+function ausgabeAntwort(httpStatus, body) {
+  const zeitfensterSkip = body.ok === true && body.uebersprungen === true;
+  const belegt = body.lauftelemetrie?.gespeichert === true;
+  return { httpStatus, anfrageBestaetigt: httpStatus === 200, ausgabefensterUebersprungen: zeitfensterSkip,
+    ausgabeAbgeschlossen: belegt && body.ausgabeAbgeschlossen === true,
+    ...(!zeitfensterSkip && (!belegt || body.ok === false || body.vollstaendig !== true) ? { teilOderFehler: true } : {}) };
+}
+
 function briefingLauf(art, env = process.env) {
   if (!Object.hasOwn(BRIEFING, art) || !env.CRON_SECRET) throw Error("Genau ein autorisierter Lage- oder Morgenlauf ist erforderlich.");
   const port = listenPort(env);
@@ -95,13 +103,7 @@ function briefingLauf(art, env = process.env) {
       });
       response.on("end", () => {
         try {
-          const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-          const zeitfensterSkip = body.ok === true && body.uebersprungen === true;
-          const belegt = body.lauftelemetrie?.gespeichert === true;
-          resolve({ httpStatus: response.statusCode, anfrageBestaetigt: response.statusCode === 200,
-            ausgabefensterUebersprungen: zeitfensterSkip,
-            ...(!zeitfensterSkip && (!belegt || body.ok === false || body.vollstaendig !== true)
-              ? { teilOderFehler: true } : {}) });
+          resolve(ausgabeAntwort(response.statusCode, JSON.parse(Buffer.concat(chunks).toString("utf8"))));
         } catch { unklar(); }
       });
     });
@@ -122,11 +124,11 @@ async function briefingLaufGesperrt(art, stateDirectory, ausfuehren = briefingLa
   finally { fs.closeSync(verzeichnis); }
 
   const result = await ausfuehren(art);
-  if (result.anfrageBestaetigt && !result.teilOderFehler) fs.rmdirSync(offen);
+  if (result.anfrageBestaetigt && (!result.teilOderFehler || result.ausgabeAbgeschlossen === true)) fs.rmdirSync(offen);
   return result;
 }
 
-module.exports = { konfiguration, starte, briefingLauf, briefingLaufGesperrt };
+module.exports = { konfiguration, starte, briefingLauf, briefingLaufGesperrt, ausgabeAntwort };
 
 if (require.main === module) {
   async function main() {

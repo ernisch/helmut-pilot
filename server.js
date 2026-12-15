@@ -1581,8 +1581,11 @@ async function handleRequest(request, response) {
       // Gespeicherte technische Quittungen koennen zu einem unvollstaendigen
       // Morgenpaket gehoeren. Die kanonische Versorgungsbilanz gilt deshalb
       // auch fuer den Gesamtabschluss, nicht nur fuer die Lauftelemetrie.
+      const ausgabeAbgeschlossen = summary.ok !== false && !summary.fairnessGestoert
+        && versorgung.fehlgeschlagen === 0 && versorgung.ziel === versorgung.paketeGespeichert
+        && versorgung.ziel === versorgung.quittungen;
       const antwort = { ...summary, ok: versorgung.status === "success", status: versorgung.status,
-        vollstaendig: versorgung.vollstaendig,
+        ausgabeAbgeschlossen, vollstaendig: versorgung.vollstaendig,
         ...(!summary.reason && versorgung.status !== "success" ? { reason: "morgenversorgung-unvollstaendig" } : {}),
         versorgung, frischevertrag: frischeAbdeckung, lauftelemetrie: { gespeichert: morningTelemetrie.ok, vollstaendig: morningTelemetrie.vollstaendig, fehler: morningTelemetrie.fehler } };
       return require("./lib/helmut/quellen-arbeitsfenster-aktiv").aktiv()
@@ -2304,8 +2307,11 @@ async function handleRequest(request, response) {
         && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id", "no-current-sources", "no-vorgaenge", "parlamentarischer-kontext"].includes(r.reason)).length;
       // Ein gespeicherter Text kann bei offenem/unbekanntem Quellenstand
       // verfuegbar sein. Der ausdrueckliche Einzelfehler gilt auch im Abschluss.
-      const lageVollstaendig = summary.ok !== false && !summary.fairnessGestoert
-        && lageErfolg === summary.tenants && results.every(r => r.ok !== false);
+      // Ein bestätigter Lagetext mit Quellenhinweis ist als Ausgabelauf beendet.
+      // Nicht gespeicherte Mandate und unklare Laufzustände halten die Sperre.
+      const ausgabeAbgeschlossen = summary.ok !== false && !summary.fairnessGestoert
+        && lageErfolg === summary.tenants && results.length === summary.tenants;
+      const lageVollstaendig = ausgabeAbgeschlossen && results.every(r => r.ok !== false);
       const lageTelemetrie = await recordProcessRun({
         process: "briefing-lage", runId: lageBriefingRunId, mode: "cron", location: helmutExecLocation(),
         startedAt: new Date(lageBriefingStartMs).toISOString(), finishedAt: new Date().toISOString(),
@@ -2320,7 +2326,7 @@ async function handleRequest(request, response) {
       });
       return {
         prewarmed: lageErfolg, gestartet: results.length - skipped, uebersprungen: skipped,
-        vollstaendig: lageVollstaendig,
+        vollstaendig: lageVollstaendig, ausgabeAbgeschlossen,
         zielmenge: summary.tenants, fairness: summary.fairness,
         ...(summary.reason ? { reason: summary.reason } : {}),
         results,
