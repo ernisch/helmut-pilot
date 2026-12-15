@@ -144,6 +144,7 @@ function kostenBefund(data, counter, utcDay) {
 
 async function ausfuehren({ env = process.env, fetchFn = keinFernzugriff,
   now = () => new Date() } = {}) {
+  fetchFn = historischerPrueftransport(fetchFn);
   let ausgeloest = false;
   let vorKosten = null;
   try {
@@ -171,7 +172,7 @@ async function ausfuehren({ env = process.env, fetchFn = keinFernzugriff,
     "production-konfiguration-nicht-bestaetigt");
 
     async function db(pfad) {
-      const res = await historischerPrueftransport(fetchFn)(PROJECT_URL + "/rest/v1/" + pfad, {
+      const res = await fetchFn(PROJECT_URL + "/rest/v1/" + pfad, {
         method: "GET", redirect: "error", signal: AbortSignal.timeout(20000),
         headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY,
           Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, Accept: "application/json" }
@@ -256,7 +257,7 @@ async function ausfuehren({ env = process.env, fetchFn = keinFernzugriff,
       stufe: "a", startfensterBefund: startfenster, jetztUtc: now().toISOString(),
       parallel: 1, maxScheiben: 1, startbereit: true,
       deps: { rufeRouteAuf: async ({ pfad, basisUrl, secret }) => {
-        const res = await historischerPrueftransport(fetchFn)(`${basisUrl}${pfad}`, { method: "GET", redirect: "error",
+        const res = await fetchFn(`${basisUrl}${pfad}`, { method: "GET", redirect: "error",
           signal: AbortSignal.timeout(295000),
           headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" } });
         let koerper = null;

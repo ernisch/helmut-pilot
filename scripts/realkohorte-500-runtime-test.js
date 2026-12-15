@@ -573,7 +573,7 @@ async function main() {
             let value;
             if (u.hostname === "api.github.com" && u.pathname.endsWith("/branches/main")) value = { commit: { sha: COMMIT } };
             else if (u.hostname === "api.github.com" && u.pathname.endsWith("/status")) value = { sha: COMMIT, statuses: [{ context: "Vercel", state: "success" }] };
-            else if (u.hostname === "historischer-nachweis.invalid") value = { ...belegFixture(f).production.laufzeit, production: true };
+            else if (u.hostname === "helmut-pilot.vercel.app") value = { ...belegFixture(f).production.laufzeit, production: true };
             else if (u.pathname.endsWith("/rpc/" + R.READ_RPC_NAME)) value = statusFixture(f, posted ? "beendet" : "aktiv", posted ? 0 : 500);
             else if (u.pathname.endsWith("/rpc/" + R.RPC_NAME) && wire.method === "POST") {
               A.deepEqual(JSON.parse(await wire.text()), R.baueEndPayload({ ...a, grund: "frist" }));

@@ -217,7 +217,7 @@ async function checkEuReadRenewal() {
     const env = { ...runtimeEnv, ...options.env };
     const out = { writeHead(code) { this.code = code; }, end(body) { this.body = body; this.writableEnded = true; } };
     const req = { method: options.method || "GET", headers };
-    const url = new URL("https://historischer-nachweis.invalid/api/cron/testnachweis-status?modus=" + mode);
+    const url = new URL("https://helmut-pilot.vercel.app/api/cron/testnachweis-status?modus=" + mode);
     const deps = { jsonHeaders: () => ({ "Cache-Control": "no-store" }), env,
       now: () => new Date(options.now || at),
       readRuntimeConfiguration() { reads++; return { syntheticOnly: true }; } };

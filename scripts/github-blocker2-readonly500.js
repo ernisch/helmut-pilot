@@ -110,6 +110,7 @@ async function ausfuehrenDiagnose12(options = {}) {
 }
 async function ausfuehrenGebunden({ env = process.env, fetchFn = keinFernzugriff, now = () => new Date(), writeEnvelope,
   persistCheckpoint, signal, expectedRecipient = RECIPIENT, diagnose = false } = {}, festePosition) {
+  fetchFn = historischerPrueftransport(fetchFn);
   A.equal(typeof diagnose, "boolean");
   // Nur der separate feste Diagnose-Einstieg setzt dies. Kein HTTP-/ENV-/
   // Workflow-Parameter kann ein anderes Profil oder zusaetzliche GETs waehlen.
@@ -177,7 +178,7 @@ async function ausfuehrenGebunden({ env = process.env, fetchFn = keinFernzugriff
   };
   const identity = async () => {
     const readSignal = requestSignal();
-    const r = await historischerPrueftransport(fetchFn)(ORIGIN + "/api/release/dip-resolver", { method: "GET", redirect: "error", signal: readSignal,
+    const r = await fetchFn(ORIGIN + "/api/release/dip-resolver", { method: "GET", redirect: "error", signal: readSignal,
       headers: { Accept: "application/json", "x-helmut-production-commit": env.HELMUT_PRODUCTION_COMMIT, ...policyHeaders } });
     A.equal(r.status, 200); const x = JSON.parse(await readBody(r, readSignal));
     A.equal(x.ok, true); A.equal(x.commit, env.HELMUT_PRODUCTION_COMMIT); A.equal(x.reinLesend, true);
@@ -210,7 +211,7 @@ async function ausfuehrenGebunden({ env = process.env, fetchFn = keinFernzugriff
       try {
         const readSignal = requestSignal();
         attempted++; requestStarted = true;
-        const r = await historischerPrueftransport(fetchFn)(url, { method: "GET", redirect: "error", signal: readSignal,
+        const r = await fetchFn(url, { method: "GET", redirect: "error", signal: readSignal,
           headers: { Authorization: "Bearer " + env.HELMUT_CRON_SECRET, Accept: "application/json", "x-helmut-production-commit": env.HELMUT_PRODUCTION_COMMIT, ...policyHeaders } });
         response = { url, httpStatus: r.status, observedUTC: now().toISOString() };
         // Jeder Nicht-200-Ausgang stoppt vor jedem weiteren Production-GET.
