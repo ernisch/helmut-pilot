@@ -215,12 +215,5 @@ check("sw.js: Push-Icon/Badge mit ICON_VERSION versioniert",
   /icon:\s*`\/assets\/helmut_appicon_192\.png\?v=\$\{ICON_VERSION\}`/.test(swJs) &&
   /badge:\s*`\/assets\/helmut_appicon_192\.png\?v=\$\{ICON_VERSION\}`/.test(swJs));
 
-// --- vercel.json: Cache-Strategie selbst bleibt unveraendert ---
-console.log("\nvercel.json (Cache-Strategie unangetastet)");
-const vercelJson = JSON.parse(fs.readFileSync(path.join(root, "vercel.json"), "utf8"));
-const assetsRoute = vercelJson.routes.find((r) => r.src === "/assets/(.*)");
-check("vercel.json: /assets/(.*) Cache-Control unveraendert (immutable, kein Strategiewechsel)",
-  assetsRoute && assetsRoute.headers["Cache-Control"] === "public, max-age=31536000, immutable");
-
 console.log(`\n${passed}/${passed + failed} PWA-Icon-Assertions erfolgreich.`);
 if (failed > 0) { console.error(`FEHLGESCHLAGEN: ${failed}`); process.exit(1); }

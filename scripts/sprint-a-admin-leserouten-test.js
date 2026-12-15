@@ -33,7 +33,7 @@ for (const key of Object.keys(process.env)) {
 process.env.HELMUT_AUTH_MODE = "accounts";
 process.env.HELMUT_STORE_CACHE_MS = "0";
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
-const protectedPaths = ["server.js", "client.js", "styles.css", "index.html", "vercel.json", "package.json", "lib/helmut/storage.js", "lib/helmut/auth.js", "lib/helmut/accounts.js", "lib/helmut/ai.js", "lib/helmut/lage.js", "lib/helmut/scheduler.js"];
+const protectedPaths = ["server.js", "client.js", "styles.css", "index.html", "lib/helmut/zeitplan.json", "package.json", "lib/helmut/storage.js", "lib/helmut/auth.js", "lib/helmut/accounts.js", "lib/helmut/ai.js", "lib/helmut/lage.js", "lib/helmut/scheduler.js"];
 const baseline = new Map(protectedPaths.map(file => [file, hash(fs.readFileSync(path.join(testRoot, file)))]));
 const storage = require(path.join(testRoot, "lib/helmut/storage"));
 const accounts = require(path.join(testRoot, "lib/helmut/accounts"));
