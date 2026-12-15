@@ -469,20 +469,21 @@ class GitHubDeployments:
         state, description = status
         pull_requests = self.request(f"commits/{commit}/pulls", authenticated=False)
         linked = [pr for pr in pull_requests if pr["merged_at"] and pr["merge_commit_sha"] == commit
-                  and pr["base"]["ref"] == "main" and (pr["head"]["repo"] or {}).get("full_name") == worker.REPO]
-        if len(linked) > 1:
-            raise DeployError("GitHub-Deployment konnte keinem eindeutigen PR zugeordnet werden")
+                  and pr["base"]["ref"] == "main"]
+        if len(linked) != 1:
+            raise DeployError("GitHub-Status: Eindeutige Zuordnung zum gemergten PR steht aus")
+        pull_request = linked[0]
         # GitHub's PR sidebar indexes the head SHA. The installed main SHA stays
         # bound to the receipt in its payload and in the visible status text.
         payload = {"merge_commit": commit}
         ref = commit
-        if linked:
-            ref = linked[0]["head"]["sha"]
+        if (pull_request["head"]["repo"] or {}).get("full_name") == worker.REPO:
+            ref = pull_request["head"]["sha"]
             if not worker.SHA.fullmatch(ref):
                 raise DeployError("GitHub-Status: PR-Kennung unlesbar")
-            payload["pull_request"] = linked[0]["number"]
+            payload["pull_request"] = pull_request["number"]
 
-        description = f"{description.rstrip('.')} (main {commit[:8]})."
+        description = f"{description.rstrip('.')} (Merge {commit[:8]})."
         query = urllib.parse.urlencode({"sha": ref, "task": GITHUB_TASK,
                                         "environment": GITHUB_ENVIRONMENT, "per_page": 100})
         deployments = [item for item in self.request(f"deployments?{query}") if item["payload"] == payload]
@@ -592,10 +593,11 @@ class ReleaseReports:
         for commit in list(pending)[:REPORT_BATCH]:
             last = pending.pop(commit)
             status = self.status(commit, target)
-            if list(status) != last:
+            receipt = [*status, "pr-head"]
+            if receipt != last:
                 self.github.publish(commit, status)
             if status[0] in ("queued", "failure"):
-                pending[commit] = list(status)
+                pending[commit] = receipt
             self.deploy.record(REPORT_STATE, state)
 
 
