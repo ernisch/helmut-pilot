@@ -144,7 +144,11 @@ stub("google-news-hardening", {
   evaluateCooldown: () => ({ active: false, skipGoogle: false, reason: null }),
   sharedFetchLedger: () => null
 });
-stub("source-telemetry", { persistSourceCrawlTelemetry: async () => ({}), buildSourceTelemetryRows: () => [] });
+stub("source-telemetry", {
+  ...require("../lib/helmut/source-telemetry"),
+  persistSourceCrawlTelemetry: async () => ({}),
+  buildSourceTelemetryRows: () => []
+});
 stub("quellenarchitektur/source-mode", {
   sourceMode: () => "off",
   buildRelationalCrawlPlan: () => ({}),

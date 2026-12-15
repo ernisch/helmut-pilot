@@ -21,8 +21,9 @@ const pauseComments = "  # Zeitplan temporaer pausiert: kontrollierte Vorbereitu
 assert.equal(workflow.split(pauseComments).length, 2);
 assert.match(workflow, /^ +BASE_URL: \$\{\{ vars\.HELMUT_PROD_URL \}\}$/m);
 assert.match(workflow, /^ +CRON_SECRET: \$\{\{ secrets\.HELMUT_CRON_SECRET \}\}$/m);
-assert.ok(workflow.indexOf('if [ -z "${BASE_URL:-}" ]') < workflow.indexOf("node scripts/watchdog-pipeline-check.js"));
-assert.match(workflow, /if \[ -z "\$\{BASE_URL:-\}" \]; then[\s\S]*?exit 1[\s\S]*?fi/);
+const hostGuard = 'if [ "${BASE_URL:-}" != "https://app.mithelmut.de" ]; then';
+assert.match(workflow, /if \[ "\$\{BASE_URL:-\}" != "https:\/\/app\.mithelmut\.de" \]; then[^\S\n]*\n[^\n]*\n\s*exit 1\s*\n\s*fi/);
+assert.ok(workflow.indexOf(hostGuard) < workflow.indexOf("node scripts/watchdog-pipeline-check.js"));
 const F = require("../lib/helmut/funktionstest-500");
 const paused = F.pruefeStartfenster({ startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: [], minimalCronAktiv: false });
 assert.equal(paused.startErlaubt, false);

@@ -61,8 +61,8 @@ jobs:
           WATCHDOG_FORCE_RUN: ${{ github.event.inputs.force_run || '0' }}
         run: |
           set -euo pipefail
-          if [ -z "${BASE_URL:-}" ]; then
-            echo "::error::HELMUT_PROD_URL ist nicht gesetzt."
+          if [ "${BASE_URL:-}" != "https://app.mithelmut.de" ]; then
+            echo "::error::HELMUT_PROD_URL muss der freigegebenen App-Herkunft entsprechen."
             exit 1
           fi
           if [ -z "${CRON_SECRET:-}" ]; then
