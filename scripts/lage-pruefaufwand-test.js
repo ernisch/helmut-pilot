@@ -167,9 +167,11 @@ function setup(){
   await test("120s Antwort plus60s Abschluss bleiben innerhalb des240s-Auftrags",async()=>{
     const {d,cfg,trace}=setup();let n=0;d.now=()=>++n===1?start:start+60000;
     await A.rejects(M.einmallauf(cfg,d),/sollfall-restzeit/);A(!trace.includes("modell"));
-    const workflow=require("fs").readFileSync(require("path").join(__dirname,"../.github/workflows/lage-vorstart.yml"),"utf8");
-    A(workflow.includes("(inputs.auftrag == 'pruefaufwand' || inputs.auftrag == 'generatorpruefaufwand' || inputs.auftrag == 'fachkorrektur' || inputs.auftrag == 'generatorfachkorrektur') && '120000' || '20000'"));
     A.equal(M.MAX_MS,240000);A.equal(M.MAX_USD,.25);
+  });
+  await test("Der abgelaufene Lage-Vorstart ist nicht als Workflow registriert",()=>{
+    const workflow = require("path").join(__dirname, "../.github/workflows/lage-vorstart.yml");
+    A.equal(require("fs").existsSync(workflow), false);
   });
   await test("Fachkorrektur bindet echte zwei Absätze und beide negativen Kriterien",async()=>{
     A.equal(T.FACHKORREKTUR.quittung,"lage-fachkorrektur-20260926-c");
