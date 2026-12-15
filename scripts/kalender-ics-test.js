@@ -722,7 +722,7 @@ function ersterTermin(ergebnis) { return ergebnis.termine[0]; }
     const libDateien = fs.readdirSync(path.join(wurzel, "lib", "helmut"))
       .filter((f) => f.endsWith(".js"))
       .map((f) => "lib/helmut/" + f);
-    const ruft = /kalender\//;
+    const ruft = /(?:^|[\/"'`])kalender\//;
     const amtlicherLeser = "lib/helmut/quellen-bundestag-termine.js";
     const reinerZeithelfer = 'require("./kalender/zeitzonen").wanduhrZuUtc';
     const gesperrt = (datei, code) => ruft.test(datei === amtlicherLeser
@@ -734,6 +734,10 @@ function ersterTermin(ergebnis) { return ergebnis.termine[0]; }
       gesperrt(amtlicherLeser, original + '\nrequire("./kalender/ics-einladung")'));
     check("M Zeithelferausnahme gilt nicht fuer andere Production-Dateien",
       gesperrt("server.js", reinerZeithelfer));
+    check("M öffentlicher Veranstaltungskalender ist kein Import der privaten Terminverwaltung",
+      !gesperrt("lib/helmut/radar-veroeffentlichungen.js",
+        'const url = "https://salzgitter.de/veranstaltungskalender/extern/beispiel";')
+      && gesperrt("lib/helmut/radar-veroeffentlichungen.js", 'require("./kalender/ics-einladung")'));
   }
 
   console.log(`\n${failed === 0 ? "ALLE GRÜN" : failed + " FEHLGESCHLAGEN"} — ${passed}/${passed + failed} Kalender-Assertions`);
