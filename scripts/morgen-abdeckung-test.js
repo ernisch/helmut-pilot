@@ -192,6 +192,10 @@ test("Ein global quittierter Hauptausschussabruf zählt nur für berechtigte Man
   A(!w.queries.some(q => q.includes(pfad.id)));
   w.profil.committees = ["Hauptausschuss"];
   A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
+  pfad.parser = "unbestaetigt";
+  A.deepEqual((await w.lese()).informationsluecken, ["Ausschussunterlagen (Berlin Basis)"]);
+  parlament.coverage_classes.push("ausschuesse");
+  A.deepEqual(await w.lese(), { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
 });
 
 test("Ein Berliner Plenarprotokoll ersetzt keinen amtlichen Plenartermin", async () => {
