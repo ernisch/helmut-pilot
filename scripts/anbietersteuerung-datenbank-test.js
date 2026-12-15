@@ -144,13 +144,16 @@ async function main() {
     Number(psql(`select verbraucht from public.helmut_anbieter_fenster
                   where schluessel='t-beide' and fensterart='minute'`)) === 1);
   // Umgekehrt: Minutengrenze schlaegt zu, Tagesfenster muss zurueckgerollt sein.
-  res("t-umgekehrt", 1, 100);
-  const umg = res("t-umgekehrt", 1, 100);
+  // Ein psql-Aufruf hält beide Reservierungen im selben Transaktionszeitpunkt.
+  const [ersteBuchung, ablehnung, tagesverbrauch] = psql(`
+    select grund from public.helmut_anbieter_reserviere('t-umgekehrt', 1, 1, 100);
+    select grund from public.helmut_anbieter_reserviere('t-umgekehrt', 1, 1, 100);
+    select verbraucht from public.helmut_anbieter_fenster
+      where schluessel='t-umgekehrt' and fensterart='tag';
+  `).split("\n");
   check("5.3 Bei Minutenablehnung wird das Tagesfenster zurueckgerollt",
-    umg[1] === "minutengrenze"
-    && Number(psql(`select verbraucht from public.helmut_anbieter_fenster
-                     where schluessel='t-umgekehrt' and fensterart='tag'`)) === 1,
-    umg.join("/"));
+    ersteBuchung === "reserviert" && ablehnung === "minutengrenze" && tagesverbrauch === "1",
+    [ersteBuchung, ablehnung, tagesverbrauch].join("/"));
 
   abschnitt("6 · ECHTE Nebenlaeufigkeit: 12 gleichzeitig, Grenze 5");
   const laeufe = await Promise.all(Array.from({ length: 12 }, () =>
