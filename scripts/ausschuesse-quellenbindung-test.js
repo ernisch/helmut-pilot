@@ -33,7 +33,7 @@ function stand(antwort, waehrendAufruf = () => {}) {
   const deps = {
     canSpend: async () => ({ allowed: true }),
     requestUnderstanding: async prompt => { p.aufrufe++; p.prompt = prompt; waehrendAufruf(); return structuredClone(antwort); },
-    save: async ko => { p.gespeichert.push(ko); return true; }, saveSources: async () => {},
+    save: async ko => { p.gespeichert.push(ko); return true; }, saveSources: async (_id, dokumente) => ({ saved: dokumente.length }),
     markFailed: async () => { p.failed++; }, logSkip: () => {}, modelName: () => "attrappe",
     findVorgangCandidates: async () => [], listVorgangDocuments: async () => []
   };
@@ -61,6 +61,20 @@ async function auswertung(c, antwort) {
 let pass = 0;
 async function test(name, fn) { await fn(); pass++; console.log("PASS " + name); }
 async function main() {
+  await test("Der Analyseauftrag benennt die belegfreie Antwort auf Betroffenheit und lässt unbelegte Ausschüsse leer", async () => {
+    const betroffene = "Die Quellen benennen keine konkret Betroffenen.";
+    for (const modus of ["erst", "update"]) {
+      const c = fixture();
+      c.documents[0].source_name = NAME;
+      const s = stand({ ...ANALYSE, wer_ist_betroffen: betroffene });
+      const r = await run(modus, c, s);
+      assert.equal(r.status, modus === "erst" ? "saved" : "updated", JSON.stringify(r));
+      assert(s.p.prompt.includes(betroffene));
+      assert(s.p.prompt.includes("Belegt der Quellentext keinen beteiligten Ausschuss, gib ausschuesse als [] aus."));
+      assert.equal(s.p.gespeichert[0].wer_ist_betroffen, betroffene);
+      assert.deepEqual(s.p.gespeichert[0].ausschuesse, []);
+    }
+  });
   await test("Unbelegter Beteiligungsausschuss sperrt die Liste vor Speicherung in Erstverstehen und Update", async () => {
     for (const modus of ["erst", "update"]) {
       const s = stand({ ...ANALYSE, ausschuesse: [NAME] });

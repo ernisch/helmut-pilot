@@ -57,10 +57,35 @@ function pilotPflichtfeeds() {
   return { feeds, publishers: modell.publishers.filter(p => herausgeber.has(p.id)) };
 }
 
-function katalog(monat = false, pilotMorgen = false) {
+const TEILMORGEN_PFADE = new Set([
+  "rp-bundestag", "rp-bundesregierung", "rp-tagesschau-politik", "rp-bmas",
+  "rp-bt-fach-wirtschaft-energie-rss", "rp-fach-dlf-wirtschaft-rss",
+  "rp-bt-fach-arbeit-soziales-rss", "rp-bt-fach-digitales-staatsmodernisierung-rss", "rp-fach-irights-rss",
+  "rp-bt-fach-gesundheit-rss", "rp-fach-aerztezeitung-rss", "rp-fach-g-ba-rss"
+]);
+
+// Bestätigte, rein synthetische Abrufe vervollständigen die Informationsbereiche
+// des 15. Dezember. Die realen Katalogwege bleiben weiterhin im eigentlichen
+// Worker-Nachlauf. Die ergänzenden Testquittungen tragen keine Modellinhalte.
+const MORGEN_15_DEZ_PAKETWEGE = [
+  ["bund-basis", "rp-tagesschau-politik"],
+  ["fach-wirtschaft-energie", "rp-bt-fach-wirtschaft-energie-rss"],
+  ["fach-wirtschaft-energie", "rp-fach-dlf-wirtschaft-rss"],
+  ["arbeit-und-soziales", "rp-bmas"],
+  ["arbeit-und-soziales", "rp-bt-fach-arbeit-soziales-rss"],
+  ["arbeit-und-soziales", "rp-fach-g-ba-rss"],
+  ["arbeit-und-soziales", "rp-fach-aerztezeitung-rss"],
+  ["fach-digitales-staatsmodernisierung", "rp-bt-fach-digitales-staatsmodernisierung-rss"],
+  ["fach-digitales-staatsmodernisierung", "rp-fach-irights-rss"],
+  ["regional-berlin", "rp-rbb24-politik"]
+];
+
+const mandat15Dez = Object.freeze({ ...mandat, constituency: null, state: "Berlin", listenmandat: true });
+
+function katalog(monat = false, pilotMorgen = false, teilmorgen = false, morgen15Dez = false) {
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
   const { resolveProfilePackages } = require("../../lib/helmut/quellenarchitektur/profile-packages");
-  const pakete = resolveProfilePackages(mandat);
+  const pakete = resolveProfilePackages(morgen15Dez ? mandat15Dez : mandat);
   const publishers = [
     ["publisher-bundestag.de", "bundestag.de", "parliament", "official_primary"],
     ["publisher-dip.bundestag.de", "dip.bundestag.de", "parliament", "official_primary"],
@@ -115,6 +140,55 @@ function katalog(monat = false, pilotMorgen = false) {
   }, "pkg-bund-basis");
   weg({ id: "rp-fixture-pausiert", publisher_id: "publisher-fixture.invalid", method: "rss",
     status: "paused", url: `${VERLAG}/feeds/gesperrt.xml` }, "pkg-bund-basis");
+  const teilmorgenFeeds = [];
+  const morgenBelegPfade = [];
+  if (morgen15Dez) {
+    const standard = require("../../lib/helmut/quellenarchitektur/paket-vollstaendigkeit").buildCompletenessModel();
+    for (const [paket, pfadId] of MORGEN_15_DEZ_PAKETWEGE) {
+      const paketId = `pkg-${paket}`;
+      const bestehtSchon = retrievalPaths.some(p => p.id === pfadId);
+      if (bestehtSchon) {
+        links.add(paketId);
+        packagePaths.push({ package_id: paketId, retrieval_path_id: pfadId });
+        continue;
+      }
+      const { id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority, max_items }
+        = standard.paths.find(p => p.id === pfadId);
+      if (!publishers.some(p => p.id === publisher_id)) {
+        const { id: herausgeberId, name: herausgeber, canonical_domain, publisher_type, evidence_role }
+          = standard.publishers.find(p => p.id === publisher_id);
+        publishers.push({ id: herausgeberId, name: herausgeber, canonical_domain, publisher_type, evidence_role });
+      }
+      const pfad = { id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority, max_items };
+      weg(pfad, paketId);
+      morgenBelegPfade.push(pfad);
+    }
+  }
+  if (teilmorgen) {
+    const { v1Sources } = require("../../lib/helmut/sources");
+    const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
+    const { abrufwege } = require("../../lib/helmut/source-demand");
+    const legacy = new Map(v1Sources.map(q => [q.id, q]));
+    const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
+    const pfade = modell.retrievalPaths.filter(p => TEILMORGEN_PFADE.has(p.id));
+    require("node:assert/strict").equal(pfade.length, TEILMORGEN_PFADE.size);
+    for (const pfad of pfade) {
+      const { id: herausgeberId, name: herausgeberName, canonical_domain, publisher_type, evidence_role }
+        = modell.publishers.find(v => v.id === pfad.publisher_id);
+      if (!publishers.some(v => v.id === herausgeberId)) publishers.push({ id: herausgeberId, name: herausgeberName,
+        canonical_domain, publisher_type, evidence_role });
+      const { id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority, max_items } = pfad;
+      // Nur der Fixture-Transport liefert Antworten für diese Prüfkatalogwege.
+      retrievalPaths.push({ id, legacy_source_id, publisher_id, url, method, parser, name, represents_type,
+        priority, max_items, status: "healthy", activation_mode: "auto" });
+      const quelle = toCrawlerSource(pfad, legacy);
+      teilmorgenFeeds.push(quelle.url, ...abrufwege(quelle));
+      for (const link of modell.packagePaths.filter(v => v.retrieval_path_id === id)) {
+        links.add(link.package_id);
+        packagePaths.push(link);
+      }
+    }
+  }
   // Katalog-ID und Paket-Key bleiben getrennt. Amtliche Pakete behalten ihre
   // exakten IDs, auch wenn die Fiktion nur einen Teil der Paketwege abbildet.
   const keyFuerId = new Map(require("../../lib/helmut/quellenarchitektur/seeds/packages").PACKAGE_DEFINITIONS.map(p => [p.id, p.key]));
@@ -122,7 +196,8 @@ function katalog(monat = false, pilotMorgen = false) {
     id, key: keyFuerId.get(id) || id.slice(4), name: id, status: "active",
     is_base: pakete.required.includes(keyFuerId.get(id) || id.slice(4))
   }));
-  return { publishers, retrievalPaths, packages, packagePaths };
+  return { publishers, retrievalPaths, packages, packagePaths,
+    ...(teilmorgen ? { teilmorgenFeeds } : {}), ...(morgen15Dez ? { morgenBelegPfade } : {}) };
 }
 
 const leer = "<rss><channel></channel></rss>";
@@ -189,7 +264,7 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
       // Im gebundenen Pilotszenario führen fremde Tagesordnungen keine
       // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
-      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-pflichtquellen", "zwei-mandate-morgen"].includes(process.argv[2]) && !pilotAusschuss
+      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-pflichtquellen", "zwei-mandate-morgen", "zwei-mandate-teilmorgen"].includes(process.argv[2]) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
         : drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
@@ -314,13 +389,26 @@ function monatsfeed(quelle, tag) {
     titel, "Mon, 23 Nov 2026 20:00:00 GMT", quelle.url)));
 }
 
-function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage }) {
+// Der 15. Dezember hatte elf belegte Ausschussausfälle. Ein zusätzlicher
+// Plenarfehler prüft gezielt die Auswirkung eines fehlenden Pflichtbereichs.
+const PILOT_AUSFALL_15_DEZ = new Set([
+  "arbeit-soziales", "auswaertiges", "europaeische-union", "forschung-technologie-raumfahrt", "haushalt",
+  "kultur-medien", "menschenrechte-humanitaere-hilfe", "petitionen", "sport-ehrenamt", "verteidigung",
+  "wahlpruefung-immunitaet-geschaeftsordnung"
+].map(bereich => `rp-bt-fach-${bereich}-rss`));
+
+function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
+  pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure, dipFixtureTage, teilmorgenFeeds }) {
   const wiederanlauf = Boolean(stoertag);
   const dynamischeTermine = monat || pilotfolge || pilotMorgen || abnahme;
   const pilotFeeds = pilotMorgen ? pilotPflichtfeeds().feeds : [];
   const pilotAdressen = new Set(pilotFeeds.flatMap(f => f.abrufwege));
+  const ausfallAdressen = new Map(pilotMorgenAusfall ? pilotFeeds
+    .filter(({ pfad }) => PILOT_AUSFALL_15_DEZ.has(pfad.id))
+    .flatMap(({ pfad, abrufwege, startseite }) => [...abrufwege, startseite].map(adresse => [adresse, pfad.id])) : []);
   const pilotStartseiten = new Set(pilotFeeds.map(f => new URL(f.startseite).href));
   const { abrufwege, kanonischeUrl } = require("../../lib/helmut/source-demand");
+  const teilmorgenAdressen = new Set(teilmorgenFeeds.map(kanonischeUrl));
   const dreiTageFeeds = abnahme ? [
     ...abnahme.katalog.retrievalPaths.filter(p => ["rss", "googlenews_search"].includes(p.method))
       .map(p => abnahme.quellen.get(p.id)),
@@ -333,6 +421,8 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
   const bt = termine(saubererMorgen, wiederanlauf), tage = new Map(), zaehler = new Map(), unbekannt = [], proAdresse = new Map(), proOriginal = new Map();
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
   const plenum = QUELLEN.find(q => q.art === "plenum").url;
+  const hib = `${BT}/static/appdata/includes/rss/hib.rss`;
+  const pressemitteilungen = `${BT}/static/appdata/includes/rss/pressemitteilungen.rss`;
   const wirtschaft = QUELLEN.find(q => q.key === "wirtschaft-energie");
   let stoerungen = 0, optionaleStoerungen = 0;
   function antwort(url, methode, modellAnfrage) {
@@ -347,6 +437,25 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     if (art === "original") proOriginal.set(adresse, vorher + 1);
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
+    if (pilotMorgenTeilfeed && tag === "2026-12-15" && methode === "GET" && url.href === hib) {
+      // Eine Fehlerseite mit erfolgreichem Transport lässt den zweiten Feed
+      // erreichen und prüft das Bündel ohne einen vorgeschalteten Providerstopp.
+      return { status: 200, type: "text/html", body: "<html><body>Kein RSS-Dokument</body></html>" };
+    }
+    if (pilotMorgenAusfall && tag === "2026-12-15" && methode === "GET"
+      && (ausfallAdressen.has(url.href) || url.href === plenum)) {
+      injizierteAntworten.push({ tag, id: ausfallAdressen.get(url.href) ?? "bt-termine-plenum",
+        antwort: 503, gelesenAm: jetzt.toISOString() });
+      return { status: 503, body: "Quellenausfall im lokalen Morgenprüffall" };
+    }
+    // Die ältere Pressemitteilung belegt, dass der zweite Feed Inhalt liefert.
+    // Sie löst keine zusätzliche Tagesanalyse aus und ändert keinen anderen Pflichtbereich.
+    if (pilotMorgenTeilfeed && tag === "2026-12-15" && methode === "GET" && url.href === pressemitteilungen)
+      return { type: "application/rss+xml", body: rss([item(`${BT}/presse/pressemitteilungen/arbeitsmarkt-1000420`,
+        "Bundestag informiert über die Beratung zur Arbeitsmarktpolitik", "Mon, 30 Nov 2026 09:00:00 GMT", BT)]) };
+    if (teilmorgenAdressen.has(kanonischeUrl(url.href)) && methode === "GET") {
+      return { type: "application/rss+xml", body: leer };
+    }
     if (url.origin === AZURE && url.pathname === "/openai/v1/responses" && methode === "POST") {
       if (azure) return { weiterleiten: true };
       // Genau den vorgesehenen Aufruf am synthetischen HTTP-Endpunkt stören.
@@ -529,8 +638,12 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
 async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false,
-  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, abnahme = null, azure = null, dipFixtureTage = null } = {}) {
-  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage });
+  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, pilotMorgenAusfall = false,
+  pilotMorgenTeilfeed = false,
+  abnahme = null, azure = null, dipFixtureTage = null,
+  teilmorgenFeeds = [] } = {}) {
+  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
+    pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure, dipFixtureTage, teilmorgenFeeds });
   const weg = "/openai/v1/responses";
   const eingang = azure ? randomBytes(32).toString("hex") : null;
   const server = http.createServer((req, res) => {
@@ -623,4 +736,5 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
   return { ...fixtures, stoppe };
 }
 
-module.exports = { mandat, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE, pilotmeldung, pilotPflichtfeeds };
+module.exports = { mandat, mandat15Dez, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE,
+  pilotmeldung, pilotPflichtfeeds, PILOT_AUSFALL_15_DEZ };

@@ -131,8 +131,20 @@ function welt(now, { offsetZeitformat = false } = {}) {
     zurueckstellen: args => q.zurueckstellen({ ...args, id: intern(args.id) }),
     klassen: { belege: async () => ({ erlaubt: true, slot: "synthetischer-replay-slot" }), gebeFrei: async () => {} },
     hardeningConfig: () => ({ enabled: false }),
-    crawlAllSources: async ([source]) => { const items = w.items.filter(i => i.sourceId === source.id);
-      return { rawItems: clone(items), results: [{ ok: true, status: "ok", items: clone(items) }] }; },
+    crawlAllSources: async ([source]) => {
+      const items = w.items.filter(i => i.sourceId === source.id);
+      const result = { ok: true, status: "ok", items: clone(items) };
+      if (source.id === "bundestag") {
+        // Im gesunden Replay antwortet auch der zweite Feed erfolgreich, aber ohne Funde.
+        A.equal(source.crawlMethod, "rss");
+        A.deepEqual(source.rssUrls, [
+          "https://www.bundestag.de/static/appdata/includes/rss/hib.rss",
+          "https://www.bundestag.de/static/appdata/includes/rss/pressemitteilungen.rss",
+        ]);
+        result.rssBuendelBestaetigt = true;
+      }
+      return { rawItems: clone(items), results: [result] };
+    },
     persistRohdokumente: async items => { const rows = items.map(D.toRawDocumentRow);
       return { ok: true, neuIds: [], bestaetigteIds: rows.map(r => r.id), fundstellenBestaetigt: true,
         quellenstaende: Object.fromEntries(rows.map(r => [r.id, R.standHash(r)])),

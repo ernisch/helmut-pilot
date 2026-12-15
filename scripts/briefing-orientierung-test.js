@@ -204,14 +204,22 @@ test("Quelldaten, Entscheidung und Profil bleiben unverändert",()=>{
     const teilweise = { ...komplett, paketStatus: { vollstaendig: false, zustand: "teilweise" },
       currentHelmutState: { ...b.currentHelmutState, versorgung: { version: 1, zustand: "offen", artikelLuecken: 1 } } };
     const sichtbareLuecke = render(teilweise,now.toISOString()).html.briefing;
-    A.match(sichtbareLuecke,/Nur teilweise vollständig/);
     A.match(sichtbareLuecke,/1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen/);
-    const fachlich = { ...teilweise, currentHelmutState: { ...komplett.currentHelmutState, qualityStatus: "valid",
+    A.doesNotMatch(sichtbareLuecke,/Nur teilweise vollständig/);
+    const ohneEinzelbeleg = { ...teilweise, currentHelmutState: { ...teilweise.currentHelmutState,
+      versorgung: { version: 1, zustand: "offen" } } };
+    A.match(render(ohneEinzelbeleg, now.toISOString()).html.briefing, /Nur teilweise vollständig/);
+    const fachlich = { ...teilweise, currentHelmutState: { ...teilweise.currentHelmutState,
       versorgung: { version: 1, zustand: "offen", informationsluecken: ["Landtagsdrucksachen (Berlin Basis)"] } } };
     const fachlicheLuecke = render(fachlich, now.toISOString()).html.briefing;
     A.match(fachlicheLuecke, /Geprüfter Stand fehlt für Landtagsdrucksachen/);
     A.doesNotMatch(fachlicheLuecke, /Artikelanalyse aus den Pflichtquellen/);
     A.doesNotMatch(fachlicheLuecke, /Nur teilweise vollständig/);
+    const unbekannt = { ...fachlich, currentHelmutState: { ...fachlich.currentHelmutState,
+      versorgung: { version: 1, zustand: "unbekannt", informationsluecken: [] } } };
+    const ohneBestaetigteAbdeckung = render(unbekannt, now.toISOString()).html.briefing;
+    A.match(ohneBestaetigteAbdeckung, /Abdeckung der mandatsrelevanten Informationsbereiche ist nicht bestätigt/);
+    A.doesNotMatch(ohneBestaetigteAbdeckung, /Nur teilweise vollständig|Geprüfter Stand fehlt für/);
   });
   console.log(`${count}/${count} Orientierungsgruppen bestanden`);
 })().catch(e=>{console.error(e);process.exitCode=1;});
