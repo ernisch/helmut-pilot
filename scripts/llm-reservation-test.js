@@ -74,7 +74,7 @@ function makeFakeRpc(state = { rows: new Map() }, opts = {}) {
   console.log("== 3) RPC-Modus: 10 PARALLELE Reservierungen bei Limit 5 -> exakt 5 (der belegte Race) ==");
   {
     // beforeEach mit zufaelliger Verzoegerung VOR dem atomaren Abschnitt: simuliert
-    // 10 gleichzeitige Vercel-Invocations, die alle "denselben alten Zaehlerstand"
+    // 10 gleichzeitige Aufrufe, die alle "denselben alten Zaehlerstand"
     // sehen WUERDEN — die Atomik der Reservierung muss das Ueberholen verhindern.
     process.env.HELMUT_MAX_LLM_CALLS_PER_DAY = "5";
     const rpc = makeFakeRpc(undefined, { beforeEach: () => new Promise((res) => setTimeout(res, Math.floor(Math.random() * 10))) });

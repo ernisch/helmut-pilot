@@ -226,7 +226,7 @@ probe({
 
 // ── M10 · CRON-ABHAENGIGKEIT KEHRT ZURUECK ──────────────────────────────────────────────────
 // Traegt der Zeitgeber das Sicherheitsnetz nicht mehr, braucht die automatische Reparatur
-// eines verlorenen Anstosses wieder den Vercel-Cron.
+// eines verlorenen Anstosses wieder einen HTTP-Cronaufruf.
 probe({
   name: "M10 Der Zeitgeber traegt das Sicherheitsnetz nicht mehr (Cron wird wieder noetig)",
   datei: "lib/helmut/outbox-relay.js",

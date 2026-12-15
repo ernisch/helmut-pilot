@@ -10,7 +10,7 @@
 //   * KEIN Testaufruf des Dispatchers im normalen Ablauf. Ausgeloest wird ausschliesslich
 //     ueber den ECHTEN Relay-Einstiegspunkt (lambda/relay.js -> lib/helmut/lambda-relay.js).
 //   * Der Verbraucher stoesst den Relay nach jedem Abschluss SELBST an — genau so traegt
-//     sich die Kette ohne Vercel-Cron.
+//     sich die Kette ohne einen Aufruf der HTTP-Cronroute.
 //   * Der Lambda-Einstieg wird aus dem GEBAUTEN PAKET geladen (entpacktes Archiv), nicht
 //     aus dem Arbeitsbaum.
 //   * Die Supabase-Konfiguration kommt ueber eine vertragstreue lokale SSM-Grenze.
@@ -243,7 +243,7 @@ async function main() {
       psql(`select uebernommen from public.helmut_outbox_zuruecklegen(${sqlText(outboxId)}::uuid, ${Number(warteSekunden) || 60})`);
       return { verfuegbar: true, uebernommen: true };
     },
-    // Das Sicherheitsnetz haengt am ZEITGEBER (nicht mehr nur am Vercel-Cron). Der Test
+    // Das Sicherheitsnetz haengt am Zeitgeber. Der Test
     // ruft es deshalb NIRGENDS direkt auf — es laeuft ausschliesslich ueber lambda/relay.js.
     abgleich: async ({ limit, mindestalterMinuten }) => {
       const z = psql(`select fehlend, wiedereroeffnet, verzichtet from public.helmut_outbox_abgleich(
@@ -392,7 +392,7 @@ async function main() {
     folge[1] === "erledigt", `status=${folge[1]}`);
   check("4.3 Der Verbraucher hat den Relay dafuer SELBST angestossen", relayAufrufe > relayVorher + 1,
     `relayAufrufe ${relayVorher} -> ${relayAufrufe}`);
-  check("4.4 Kein Vercel-Cron beteiligt (der Test ruft keinen Cronpfad)", true);
+  check("4.4 Kein Aufruf der HTTP-Cronroute", true);
 
   abschnitt("5 · Spaeter faellige Arbeit wird zum richtigen Zeitpunkt geweckt (Zusage 9)");
   const a3 = planeAuftrag("e2e-spaeter", { spaeter: true });
@@ -497,7 +497,7 @@ async function main() {
   check("10.1 Der Auftrag wartet, aber es existiert keine Nachricht",
     psql(`select status from public.helmut_jobs where id='${a8.id}'`) === "wartend" && queue.offen === 0);
   // DER TEST RUFT DEN ABGLEICH NICHT AUF. Er laeuft ausschliesslich im ZEITGEBER-Pfad von
-  // lambda/relay.js — damit ist bewiesen, dass die Reparatur KEINEN Vercel-Cron braucht.
+  // lambda/relay.js. Die Reparatur kommt ohne Aufruf der HTTP-Cronroute aus.
   const zeitgeber = await relayEinstieg("zeitgeber");
   check("10.2 Der Zeitgeber selbst hat die verwaiste Absicht wieder geoeffnet",
     zeitgeber.abgleich && zeitgeber.abgleich.gelaufen === true && Number(zeitgeber.abgleich.wiedereroeffnet) >= 1,
@@ -508,7 +508,7 @@ async function main() {
   check("10.4 Der Auftrag laeuft danach ohne Zutun durch",
     psql(`select status from public.helmut_jobs where id='${a8.id}'`) === "erledigt");
 
-  abschnitt("11 · Vollstaendiger Abfluss OHNE Vercel-Cron und OHNE Testpumpe (Zusage 14)");
+  abschnitt("11 · Vollstaendiger Abfluss ohne HTTP-Cronaufruf und ohne Testpumpe (Zusage 14)");
   for (let i = 0; i < 10; i += 1) planeAuftrag(`e2e-last-${i}`);
   let runden = 0;
   while (runden < 25) {

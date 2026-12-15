@@ -5,8 +5,7 @@
 // =============================================================================================
 // DER BEFUND, DER DIESEN TEST NOETIG MACHTE: der Ende-zu-Ende-Test pumpte den Versand vorher
 // selbst (`await versende()` in einer Testschleife). Er bewies damit den TRANSPORT, aber nicht
-// den ANTRIEB — im Betrieb haette niemand den Dispatcher regelmaessig angestossen ausser dem
-// Vercel-Cron. Dieser Test prueft den Antrieb selbst.
+// den eigenstaendigen Antrieb. Dieser Test prueft den Weg ueber den Zeitgeber.
 //
 // WAS BEWIESEN WIRD:
 //   1. Der Relay traegt NUR Signale — kein Handler, kein Modell, kein Quellenabruf.
@@ -16,7 +15,7 @@
 //   4. Mehrere gleichzeitige Relayinstanzen bekommen DISJUNKTE Absichten (echte PostgreSQL).
 //   5. Der unmittelbare Anstoss kann einen bereits belegten Abschluss NIE beschaedigen.
 //   6. Der Zeitgeber traegt zusaetzlich das Sicherheitsnetz (Abgleich) — deshalb braucht die
-//      automatische Reparatur eines verlorenen Anstosses KEINEN Vercel-Cron.
+//      automatische Reparatur eines verlorenen Anstosses keinen HTTP-Cronaufruf.
 //
 // Abschnitte 4 und 7 brauchen eine lokale PostgreSQL. Fehlt sie, wird ehrlich uebersprungen.
 

@@ -3,7 +3,7 @@
 // Infrastruktur-Stoerungen fuer den lokalen Pruefstand: HELMUT_LOKAL_STOERUNG="art@HH:MM[+N],…"
 //   db-ausfall@03:00+4   PostgREST (Supabase-API) faellt ab dem 03:00-Slot fuer 4 Slots aus
 //   neustart@03:15       Worker-/App-Prozess verliert seinen Arbeitsspeicher (Neustart), DB bleibt
-// Zeiten sind die produktiven Slotzeiten (UTC) des Tageskalenders (vercel.json / Worker-Termine).
+// Die Angaben beziehen sich auf die UTC-Slots des simulierten Tageskalenders.
 // Ohne Variable tut dieses Modul nichts. Nicht simulierbar: siehe docs (CPU, Speicher des Cloud-Hosts).
 
 function parse(spec) {

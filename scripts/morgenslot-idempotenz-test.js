@@ -196,7 +196,7 @@ async function main() {
     psql("select id from public.helmut_claim_jobs('slot0-w0', 5, 300000, array['tenant_narrative']::text[])");
     check("A7 Nach der Reservierung ist der Auftrag NICHT mehr faellig (kein zweiter Zugriff)",
       psql("select count(*) from public.helmut_claim_jobs('slot1-w0', 5, 300000, array['tenant_narrative']::text[])").out === "0");
-    // Der Slot stirbt (Vercel-Ausfuehrung endet), die Lease laeuft aus.
+    // Die Ausfuehrung endet vorzeitig und die Lease laeuft aus.
     psql("update public.helmut_jobs set lease_expires_at = now() - interval '1 second' where status='laeuft'");
     const wieder = psql("select id, attempts from public.helmut_claim_jobs('slot1-w0', 5, 300000, array['tenant_narrative']::text[])");
     check("A8 Nach Ablauf der Reservierung nimmt der NAECHSTE Slot den Auftrag wieder auf",
