@@ -347,11 +347,23 @@ function monatsfeed(quelle, tag) {
     titel, "Mon, 23 Nov 2026 20:00:00 GMT", quelle.url)));
 }
 
-function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage, teilmorgenFeeds }) {
+// Der 15. Dezember hatte elf belegte Ausschussausfälle. Ein zusätzlicher
+// Plenarfehler prüft gezielt die Auswirkung eines fehlenden Pflichtbereichs.
+const PILOT_AUSFALL_15_DEZ = new Set([
+  "arbeit-soziales", "auswaertiges", "europaeische-union", "forschung-technologie-raumfahrt", "haushalt",
+  "kultur-medien", "menschenrechte-humanitaere-hilfe", "petitionen", "sport-ehrenamt", "verteidigung",
+  "wahlpruefung-immunitaet-geschaeftsordnung"
+].map(bereich => `rp-bt-fach-${bereich}-rss`));
+
+function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
+  pilotMorgenAusfall, abnahme, azure, dipFixtureTage, teilmorgenFeeds }) {
   const wiederanlauf = Boolean(stoertag);
   const dynamischeTermine = monat || pilotfolge || pilotMorgen || abnahme;
   const pilotFeeds = pilotMorgen ? pilotPflichtfeeds().feeds : [];
   const pilotAdressen = new Set(pilotFeeds.flatMap(f => f.abrufwege));
+  const ausfallAdressen = new Map(pilotMorgenAusfall ? pilotFeeds
+    .filter(({ pfad }) => PILOT_AUSFALL_15_DEZ.has(pfad.id))
+    .flatMap(({ pfad, abrufwege, startseite }) => [...abrufwege, startseite].map(adresse => [adresse, pfad.id])) : []);
   const pilotStartseiten = new Set(pilotFeeds.map(f => new URL(f.startseite).href));
   const { abrufwege, kanonischeUrl } = require("../../lib/helmut/source-demand");
   const teilmorgenAdressen = new Set(teilmorgenFeeds.map(kanonischeUrl));
@@ -381,6 +393,12 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     if (art === "original") proOriginal.set(adresse, vorher + 1);
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
+    if (pilotMorgenAusfall && tag === "2026-12-15" && methode === "GET"
+      && (ausfallAdressen.has(url.href) || url.href === plenum)) {
+      injizierteAntworten.push({ tag, id: ausfallAdressen.get(url.href) ?? "bt-termine-plenum",
+        antwort: 503, gelesenAm: jetzt.toISOString() });
+      return { status: 503, body: "Quellenausfall im lokalen Morgenprüffall" };
+    }
     if (teilmorgenAdressen.has(kanonischeUrl(url.href)) && methode === "GET") {
       return { type: "application/rss+xml", body: leer };
     }
@@ -566,10 +584,11 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
 async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false,
-  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, abnahme = null, azure = null, dipFixtureTage = null,
+  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, pilotMorgenAusfall = false,
+  abnahme = null, azure = null, dipFixtureTage = null,
   teilmorgenFeeds = [] } = {}) {
   const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
-    abnahme, azure, dipFixtureTage, teilmorgenFeeds });
+    pilotMorgenAusfall, abnahme, azure, dipFixtureTage, teilmorgenFeeds });
   const weg = "/openai/v1/responses";
   const eingang = azure ? randomBytes(32).toString("hex") : null;
   const server = http.createServer((req, res) => {

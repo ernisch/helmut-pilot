@@ -19,7 +19,9 @@ const terminkonfig = require("../lib/helmut/zeitplan.json");
 const { FENSTER_SEKUNDEN } = require("../lib/helmut/quellen-arbeitsfenster");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
-const pilotMorgen = process.argv[2] === "pilot-morgen";
+const pilotMorgenAusfall = process.argv[2] === "pilot-morgen-15dez-ausfall";
+const pilotMorgen15 = process.argv[2] === "pilot-morgen-15dez" || pilotMorgenAusfall;
+const pilotMorgen = process.argv[2] === "pilot-morgen" || pilotMorgen15;
 const zweiMandateTeilmorgen = process.argv[2] === "zwei-mandate-teilmorgen";
 const zweiMandate = process.argv[2] === "zwei-mandate-morgen" || zweiMandateTeilmorgen;
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
@@ -37,7 +39,7 @@ const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
 const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
 const kapazitaetsprobe = !saubererMorgen && !wiederanlauf;
 const szenarioTage = dreitage ? dreitage.tage : monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
-  : pilotMorgen ? ["2026-12-11"] : (pilotfolge || zweiMandate) ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
+  : pilotMorgen ? [pilotMorgen15 ? "2026-12-15" : "2026-12-11"] : (pilotfolge || zweiMandate) ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
 const kiModi = require("./lokal-umgebung/ki-modi");
 const azure = kiModi.azureVermittlung();
 assert(!azure || process.argv[2] === "sauberer-morgen", "Echte KI nur für den frischen synthetischen Morgen");
@@ -249,7 +251,8 @@ function kundenstand(stand, zeitMs, tag, profil) {
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
   const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), profil || null, Boolean(betriebstag || paketerholung));
   if (paketerholung && profil) paketerholung.sichereAnsichten(html, zeitMs);
-  const informationsluecken = zweiMandateTeilmorgen ? require("../lib/helmut/morgen-abdeckung").luecken(kopf?.versorgung) : [];
+  const konkreteLuecken = zweiMandateTeilmorgen || pilotMorgenAusfall;
+  const informationsluecken = konkreteLuecken ? require("../lib/helmut/morgen-abdeckung").luecken(kopf?.versorgung) : [];
   return {
     gelesenAm: new Date(zeitMs).toISOString(),
     paket: stand.paketStatus?.zustand ?? null, gebunden: stand.paketStatus?.quittungGebunden === true,
@@ -258,8 +261,8 @@ function kundenstand(stand, zeitMs, tag, profil) {
     paketHash: stand.gespeicherterNachweis?.inhaltHash ?? null,
     briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
       hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing,
-      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") || ((dreitage || zweiMandateTeilmorgen) && html.briefing.includes("Teilfassung erstellt")),
-      ...(zweiMandateTeilmorgen ? { informationsluecken, lueckenSichtbar: informationsluecken.length > 0
+      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") || ((dreitage || konkreteLuecken) && html.briefing.includes("Teilfassung erstellt")),
+      ...(konkreteLuecken ? { informationsluecken, lueckenSichtbar: informationsluecken.length > 0
         && html.briefing.includes("Geprüfter Stand fehlt für") && informationsluecken.every(name => html.briefing.includes(name)) } : {}),
       ...(dreitage ? { sichtbareArtikelLuecke: html.briefing.includes("1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen.") } : {}),
       ...(paketerholung ? { prioritaeten: kopf?.primaryItem ? 1 + (kopf.items?.length || 0) : 0,
@@ -627,7 +630,7 @@ async function main(schreibeZwischenstand) {
     const eingabe = abnahme?.katalog || fixture.katalog(monat, pilotMorgen, zweiMandateTeilmorgen);
     const mandat = abnahme?.mandat || fixture.mandat;
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
-      pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, abnahme, azure,
+      pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, pilotMorgenAusfall, abnahme, azure,
       dipFixtureTage: zweiMandate ? szenarioTage : null, teilmorgenFeeds: eingabe.teilmorgenFeeds });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
@@ -961,6 +964,26 @@ async function main(schreibeZwischenstand) {
           assert.equal(morgenstand.versorgung?.artikelLuecken, 1, "Gescheiterter Pflichtartikel ist im Kundenleser nicht sichtbar");
           assert.equal(morgenstand.sichtbareArtikelLuecke, true, "Die Artikellücke fehlt in der Briefingansicht");
           note("Quittierte Teilfassung mit belegter Tagespriorität und einer Artikellücke", "geprueft", JSON.stringify(morgenstand));
+          continue;
+        }
+        if (pilotMorgenAusfall) {
+          const [ausgabe] = kundenausgaben;
+          const ausgefalleneFeeds = new Set(transport.injizierteAntworten.filter(e => e.id.startsWith("rp-bt-fach-")).map(e => e.id));
+          assert.equal(ausgefalleneFeeds.size, 11, "Die elf betroffenen Ausschusswege müssen tatsächlich ausfallen");
+          const morgenslots = laeufe.filter(lauf => lauf.morgenversorgung);
+          assert.equal(morgenslots.length, 2, "Beide regulären Morgenslots müssen quittiert sein");
+          assert(morgenslots.every(lauf => lauf.morgenversorgung.vollstaendig === false),
+            "Kein vollständiger Abschluss bei fehlendem Pflichtbereich");
+          assert(morgenstand?.abrufbar && morgenstand.paketGebunden && !morgenstand.vollstaendig
+            && morgenstand.paketZustand === "teilweise" && morgenstand.mitDipBeleg && morgenstand.tagesAnlass
+            && morgenstand.paketFehler?.includes("quellenversorgung-unvollstaendig"),
+          "Belegte Priorität in der abrufbaren Teilfassung fehlt: " + JSON.stringify(morgenstand));
+          assert(ausgabe.gebunden && !ausgabe.vollstaendig && ausgabe.briefing.sichtbarerFachinhalt
+            && ausgabe.briefing.sichtbareQuellenluecke && ausgabe.briefing.lueckenSichtbar
+            && ausgabe.lage.sichtbareVorgaenge && ausgabe.radar.vorhanden && ausgabe.radar.sichtbareSignale,
+          "Sichtbare Inhalte oder konkrete Lücken fehlen: " + JSON.stringify(ausgabe));
+          note("15. Dezember · brauchbare Teilfassung um 07:30 Uhr", "geprueft",
+            `Elf simulierte Ausschussausfälle, kein vollständiger Abschluss, sichtbare Lücken und belegte Inhalte in Briefing, Lage und Radar.`);
           continue;
         }
         if (saubererMorgen && ki503) {
