@@ -180,14 +180,14 @@ function jsonAusAusgabe(stdout) {
 // by pre500-cron-pause-test.js. These overrides affect only the child process.
 const LEGACY_SCHEDULE_PRELOAD = path.join(SPION_DIR, "historische-cron-fixture.js");
 fs.writeFileSync(LEGACY_SCHEDULE_PRELOAD, `"use strict";
-const target = ${JSON.stringify(path.join(ROOT, "vercel.json"))};
+const target = ${JSON.stringify(path.join(ROOT, "lib", "helmut", "zeitplan.json"))};
 const original = require(target);
 require.cache[require.resolve(target)].exports = { ...original,
   crons: require(${JSON.stringify(path.join(ROOT, "scripts/fixtures/scheduled-crons-before-pre500-pause.json"))}) };
 `);
 const PAUSED_SCHEDULE_PRELOAD = path.join(SPION_DIR, "historische-cron-pause.js");
 fs.writeFileSync(PAUSED_SCHEDULE_PRELOAD, `"use strict";
-const target = ${JSON.stringify(path.join(ROOT, "vercel.json"))};
+const target = ${JSON.stringify(path.join(ROOT, "lib", "helmut", "zeitplan.json"))};
 const original = require(target);
 require.cache[require.resolve(target)].exports = { ...original, crons: [] };
 `);

@@ -25,9 +25,8 @@ const kapazitaet = require("../lib/helmut/kapazitaet-500");
 const M = require("../lib/helmut/mandatsklasse");
 
 const ROOT = path.join(__dirname, "..");
-const VERCEL = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    VERCEL.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
+// Historischer Plan. Der Pausenvertrag wird separat geprüft.
+const historischerZeitplan = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
 let pass = 0;
 let fail = 0;
 
@@ -408,7 +407,7 @@ async function main() {
 
   // ── B · Sichere Startfenster ──────────────────────────────────────────────
   console.log("\nB · Sichere Startfenster (das 05:45/05:48-Risiko)");
-  const fenster = F.sichereStartfenster({ crons: VERCEL.crons, mindestDauerMinuten: 60 });
+  const fenster = F.sichereStartfenster({ crons: historischerZeitplan, mindestDauerMinuten: 60 });
   check("B1 Es gibt überhaupt sichere Fenster",
     fenster.fenster.length > 0 && fenster.empfehlung !== null);
   check("B2 KEIN Kandidat berührt den Morgenblock 05:30–08:30 UTC",
@@ -434,22 +433,22 @@ async function main() {
       .konflikte.some((k) => k.art === "cronliste-fehlt"));
   check("B7 Die verbindliche Prüfung kennt die Watchdogspanne",
     F.pruefeStartfenster({
-      startUtc: "2026-09-10T07:00:00Z", dauerMinuten: 30, crons: VERCEL.crons, watchdogBeruecksichtigen: true
+      startUtc: "2026-09-10T07:00:00Z", dauerMinuten: 30, crons: historischerZeitplan, watchdogBeruecksichtigen: true
     }).konflikte.some((k) => k.art === "actions-watchdog-vorsichtsspanne"));
   check("B8 startbereitschaft schaltet sie standardmäßig EIN",
     F.startbereitschaft({
-      startfenster: { startUtc: "2026-09-10T07:00:00Z", dauerMinuten: 30, crons: VERCEL.crons }
+      startfenster: { startUtc: "2026-09-10T07:00:00Z", dauerMinuten: 30, crons: historischerZeitplan }
     }).startfenster.konflikte.some((k) => k.art === "actions-watchdog-vorsichtsspanne"));
   check("B9 Der 05:45/05:48-Nachweis wird STRIKT als true verlangt",
     ["ja", 1, {}, "offen"].every((wert) => F.pruefeStartfenster({
-      startUtc: "2026-09-10T05:46:00Z", dauerMinuten: 10, crons: VERCEL.crons,
+      startUtc: "2026-09-10T05:46:00Z", dauerMinuten: 10, crons: historischerZeitplan,
       ueberschneidung0545Belegt: wert
     }).konflikte.some((k) => k.art === "offene-laufzeitueberschneidung-0545-0548")),
     "jeder truthy Wert hätte die einzige unbedingte Sperre aufgehoben");
   check("B10 Die Laufzeitgrenze muss in das geprüfte Fenster passen",
     F.startbereitschaft({
       grenzen: { ...VOLLE_GRENZEN, maxLaufzeitMinuten: 240 },
-      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: VERCEL.crons }
+      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: historischerZeitplan }
     }).offen.some((n) => /Laufzeitgrenze/.test(n)));
   check("B11 Der echte Actions-Watchdog ist pausiert; manuelle Dispatchs bleiben möglich",
     (() => {

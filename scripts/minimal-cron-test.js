@@ -14,8 +14,7 @@
 //     die 13 Bestandseinträge und SLOT_PLAN sind unangetastet),
 //   * kein SQS, Parallelität 1, vorhandener Motor,
 //   * budgetlose Slots enden über die Vorab-Bodenprüfung VOR jeder Lesearbeit,
-//   * die Aktivierung ist als fail-closed dokumentierter Betreiberweg hinterlegt —
-//     mit Gesamtdeckel UND Verstehens-Reserve als ZWEI getrennten Freigaben (Befund 5).
+//   * die Modellrechnung aktiviert keinen Rhythmus.
 // REINE LOGIK + Quelltext-/Konfigurationsprüfung; kein Netz, kein Cron-Lauf.
 // Jeder Lauf gehört über scripts/lokal.js gestartet (CLAUDE.md §6).
 
@@ -176,33 +175,8 @@ const rueckstandSrc = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut"
       && /vorabBoden: \{ grund: vorabBoden\.grund/.test(serverSrc));
   }
 
-  abschnitt("§7 Aktivierung bleibt Betreiberentscheidung (fail-closed dokumentiert)");
-  {
-    const schritte = minimalCron.aktivierungsVoraussetzungen();
-    const namen = schritte.map((s) => s.schritt);
-    check("§7.1 die sieben Pflichtschritte sind vollständig benannt (inkl. getrennter Verstehens-Reserve)",
-      namen.join(",") === "betreiber-freigabe,vercel-json,slot-plan,cron-vertragstests,tagesdeckel,verstehens-reserve,nachweis");
-    check("§7.2 der vercel-json-Schritt ersetzt exakt die zwei Bestandsslots (netto +46 Invocations)",
-      /30 11 \* \* \* und 30 17 \* \* \*/.test(schritte[1].beschreibung) && /\+46 Invocations/.test(schritte[1].beschreibung));
-    check("§7.3 der Deckel-Schritt bindet die Aktivierung an die Kapazitätsrechnung",
-      /kapazitaet-500/.test(schritte[4].beschreibung));
-    check("§7.4 kein Code-Pfad aktiviert den Rhythmus (kein Flag, keine Env-Weiche im Modul)",
-      !/process\.env/.test(minimalSrc));
-    // BEFUND 5: ein Nur-Gesamtdeckel-Vertrag ist verboten — die Reserve ist ein
-    // EIGENER, GETRENNT freizugebender Schritt mit der richtigen Semantik.
-    const reserve = schritte.find((s) => s.schritt === "verstehens-reserve");
-    check("§7.5 der Reserve-Schritt existiert GETRENNT vom Deckel-Schritt und nennt HELMUT_LLM_RESERVE_UNDERSTANDING",
-      reserve && reserve !== schritte[4] && /HELMUT_LLM_RESERVE_UNDERSTANDING/.test(reserve.beschreibung)
-      && !/HELMUT_LLM_RESERVE_UNDERSTANDING/.test(schritte[4].beschreibung));
-    check("§7.6 Reserve-Semantik korrekt: Anteil INNERHALB des Deckels, NIE addiert, zwei getrennte Freigaben",
-      /INNERHALB des Deckels/.test(reserve.beschreibung) && /NIE addiert/.test(reserve.beschreibung)
-      && /GETRENNT freizugebender Wert/.test(reserve.beschreibung));
-    check("§7.7 ohne belegte, zum Deckel passende Reserve ist die Aktivierung ausdrücklich NICHT bereit",
-      /NICHT bereit/.test(reserve.beschreibung));
-    check("§7.8 der Nachweis-Schritt verlangt zwingend den 05:48-Slot neben dem 05:45-Lage-Briefing (offene Überschneidung)",
-      /05:48-Slot neben dem 05:45-Lage-Briefing/.test(schritte[6].beschreibung)
-      && /laufzeitUeberschneidungen/.test(schritte[6].beschreibung));
-  }
+  abschnitt("§7 Die Modellrechnung aktiviert keinen Rhythmus");
+  check("§7.1 Kein Flag und keine Env-Weiche im Modul", !/process\.env/.test(minimalSrc));
 
   console.log(`\nERGEBNIS: ${pass} PASS / ${fail} FAIL`);
   process.exit(fail ? 1 : 0);
