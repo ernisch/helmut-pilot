@@ -121,8 +121,14 @@ function bindeTeststand(f) {
       A.equal(defekt.briefing.available, false);
       A.equal(defekt.briefing.reason, "tagespaket-quittung-nicht-bestaetigt");
       A.equal(defekt.briefing.currentRadarState.quality.reason, "store-error");
+      zeilen.delete(f.row.id);
+      const defektOhnePaket = await lies();
+      A.equal(defektOhnePaket.briefing.reason, "tagespaket-quittung-nicht-bestaetigt");
+      A.equal(defektOhnePaket.briefing.currentRadarState.quality.reason, "store-error");
       zeilen.delete(fehlerId);
       zeilen.set(receiptId, clone(originalReceipt));
+      A.equal((await lies()).briefing.currentRadarState.quality.reason, "store-error");
+      zeilen.set(f.row.id, clone(originalRow));
       zeilen.get(receiptId).payload.berlinTag = "2026-09-12";
       A.equal((await lies()).briefing.reason, "tagespaket-quittung-nicht-bestaetigt");
       zeilen.set(receiptId, clone(originalReceipt));
@@ -260,11 +266,20 @@ function bindeTeststand(f) {
   });
   await test("Fehlendes Paket erzeugt keine Neuberechnung und keinen Briefing-Rueckfall auf gestern", async () => {
     const f = await state(); f.rows.delete(f.row.id);
+    A.equal((await f.read()).briefing.currentRadarState.quality.reason, "store-error");
+    f.rows.delete(L.laufId(profile.id, day));
+    const lesen = f.storage.getRenderedBriefingV3;
+    const fehler = await f.read({ storage: { ...f.storage, getRenderedBriefingV3: async (...args) => {
+      if (args[1] === L.SLOT_ERFOLG) throw Error("synthetischer-lesefehler");
+      return lesen(...args);
+    } } });
+    A.equal(fehler.briefing.currentRadarState.quality.reason, "store-error");
+    f.reads.length = 0;
     const r = await f.read(); A.equal(r.briefing.available, false);
     A.equal(r.briefing.reason, "tagespaket-fehlt"); A.equal(r.briefing.generatedAt, null);
     A.equal(r.briefing.lageBriefing.demo, false); A.equal(r.briefing.lageBriefing.latestUpdatedAt, null);
     A.deepEqual(r.briefing.lageBriefing.vorgaenge, []); A.equal(Object.hasOwn(r.briefing.lageBriefing, "vomVortag"), false);
-    A.equal(f.reads.length, 2 + 2 * 3); // heute (Paket, Quittung) + hoechstens zwei Vortage; kein Vortagspaket vorhanden
+    A.equal(f.reads.length, 3 * 3); // Paket, Erfolgs- und Fehlerquittung für heute und höchstens zwei Vortage
   });
   await test("Tageswechsel: gepruefte Lage des Vortags bleibt gekennzeichnet sichtbar, Briefing nicht", async () => {
     const f = await state(), spaeter = new Date(now.getTime() + 26 * 3600 * 1000);
