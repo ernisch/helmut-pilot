@@ -17,7 +17,7 @@
 //
 // GRENZEN, DIE DIESES SKRIPT EINHAELT:
 //   - Es verlaesst KEINE Nachricht den lokalen Rechner: der Transport erzwingt Loopback und
-//     ist in Production/Vercel technisch gesperrt.
+//     ist in der Produktionsumgebung technisch gesperrt.
 //   - Ausschliesslich reservierte Adressen (RFC 2606: example.org / .test).
 //   - Es wird KEIN Konto angelegt, KEIN Token erzeugt, KEIN Datenspeicher angefasst — die
 //     Links sind offensichtliche Vorschau-Platzhalter.

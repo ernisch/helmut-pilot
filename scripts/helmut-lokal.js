@@ -8,7 +8,7 @@
 // Das ist KEINE Parallelversion von HELMUT. Der Befehl startet nur die Infrastruktur, die
 // Production ersetzt (PostgreSQL 17.6 mit kontrollierter Uhr, PostgREST 12.2.3, Netzsperre),
 // und ruft dann UNVERAENDERT den vorhandenen Quellenpruefstand auf (scripts/quellen-pruefstand.js
-// -> worker.js, api/index.js, vercel.json-Crons, supabase/migrations, Queue-RPCs).
+// -> worker.js, server.js, Ausgabezeitplan, supabase/migrations, Queue-RPCs).
 // Keine Production-Zugaenge: der Lauf bekommt eine leere Umgebung, die Netzsperre ist ein
 // Betriebssystem-Mechanismus (sandbox-exec) und wird pro Lauf per echtem Verbindungsversuch belegt.
 

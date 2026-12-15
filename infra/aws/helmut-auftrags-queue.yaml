@@ -127,7 +127,7 @@ Resources:
   # ── SCHLÜSSEL FÜR DIE SUPABASE-ZUGANGSDATEN (Verkabelungslauf 2026-08-14/4) ────────────────
   # WARUM EIN ZWEITER SCHLÜSSEL UND NICHT DER OBIGE:
   # Der Queue-Schlüssel wird vom SenderBenutzer benutzt — einem IAM-Benutzer mit langlebigen
-  # Zugangsdaten, die AUSSERHALB von AWS bei Vercel liegen. Er trägt darauf (korrekterweise,
+  # Zugangsdaten für den Sender außerhalb von AWS. Er trägt darauf (korrekterweise,
   # als Produzent) `kms:GenerateDataKey` UND `kms:Decrypt`. Schützte derselbe Schlüssel auch
   # die SecureString-Parameter, hätte dieser Benutzer die kryptographische Fähigkeit, den
   # Supabase-service_role-Schlüssel zu entschlüsseln — den Generalschlüssel, der RLS umgeht
@@ -218,7 +218,7 @@ Resources:
         - Key: helmut:zweck
           Value: auftrags-wecksignale
 
-  # ── IAM: MINIMALE RECHTE FÜR DEN SENDER (Vercel) ───────────────────────────────────────────
+  # ── IAM: MINIMALE RECHTE FÜR DEN SENDER ───────────────────────────────────────────
   # Der Sender darf GENAU EINES: eine Nachricht in GENAU DIESE Queue legen. Kein Empfangen,
   # kein Löschen, kein Purge, keine Attributänderung, keine zweite Queue.
   SenderBenutzer:
@@ -499,8 +499,7 @@ Resources:
       Name: !Sub 'helmut-outbox-relay-${Umgebung}'
       Description: >-
         Minütlicher Relay-Lauf: stellt später fällige Versandabsichten zu und repariert
-        einen verlorenen unmittelbaren Anstoß. Ohne ihn wäre der Vercel-Cron wieder für
-        den normalen Fortgang erforderlich.
+        einen verlorenen unmittelbaren Anstoß.
       ScheduleExpression: 'rate(1 minute)'
       ScheduleExpressionTimezone: 'Europe/Berlin'
       FlexibleTimeWindow:
@@ -533,7 +532,7 @@ Outputs:
   # auszugeben, weil nichts entstanden ist.
   QueueUrl:
     Condition: IstFrankfurt
-    Description: Wert fuer HELMUT_SQS_QUEUE_URL (Sender-Seite, Vercel).
+    Description: Wert fuer HELMUT_SQS_QUEUE_URL auf Senderseite.
     Value: !Ref AuftragsQueue
   QuarantaeneUrl:
     Condition: IstFrankfurt

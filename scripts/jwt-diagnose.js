@@ -177,7 +177,7 @@ if (verdict === "SECRET_MISMATCH") {
   console.log("                 liess sich damit nicht verifizieren).");
   console.log("Schluesseltyp  : HS256/Legacy JWT Secret (der anon-Key ist HS256).");
   console.log("HS256 korrekt? : JA — der Ansatz stimmt, nur der Secret-WERT ist falsch.");
-  console.log("Eine Aenderung : SUPABASE_JWT_SECRET in Vercel auf den EXAKTEN aktuellen");
+  console.log("SUPABASE_JWT_SECRET in der geschützten Dienstumgebung auf den aktuellen");
   console.log("                 Legacy JWT Secret aus Supabase (Settings > API > JWT)");
   console.log("                 setzen, dann neu deployen.");
 } else if (verdict === "SECRET_OK") {
