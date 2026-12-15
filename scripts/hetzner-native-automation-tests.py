@@ -5,10 +5,12 @@ Run through scripts/lokal.js with: python3 -I -S -B
 scripts/hetzner-native-automation-tests.py. No target, keys, database, API,
 SSH or GPG process is used. The process-bound tests spawn local Python only.
 """
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import types
 import unittest
@@ -76,41 +78,90 @@ def load_source(name):
     return _modules[name]
 
 
-def main():
-    # Shared loaders and fixtures do not require adding the checkout to sys.path.
-    support = types.ModuleType('helmut_native_test_support')
-    for name in ('ROOT', 'SCRIPTS', 'SOURCE_SHA256', 'RECIPIENT_SHA256',
-                 'read_noatime', 'source', 'load_source'):
-        setattr(support, name, globals()[name])
-    sys.modules[support.__name__] = support
-    suite = unittest.TestSuite()
-    groups = [(group, 'hetzner-native-automation-' + group + '-test.py')
-              for group in ('bootstrap', 'server', 'client', 'recipient', 'installer', 'diagnostic', 'recovery', 'stage', 'stage-diagnostic', 'setup')]
+def test_groups():
+    # Give the longest parallel groups a head start to keep the workers busy.
+    groups = [(group, 'hetzner-native-' + group + '-test.py')
+              for group in ('context-continuation-coordinator', 'setup-service',
+                            'setup-successor', 'context-continuation-service')]
+    groups.extend((group, 'hetzner-native-automation-' + group + '-test.py')
+                  for group in ('bootstrap', 'server', 'client', 'recipient', 'installer',
+                                'diagnostic', 'recovery', 'stage', 'stage-diagnostic', 'setup'))
     groups.append(('stage-restore', 'hetzner-native-stage-restore-test.py'))
     groups.append(('development-environment', 'hetzner-development-environment-test.py'))
     groups.append(('context-failure', 'hetzner-native-context-failure-test.py'))
     groups.append(('context-failure-transport', 'hetzner-native-context-failure-transport-test.py'))
     groups.extend((group, 'hetzner-native-' + group + '-test.py') for group in
                   ('public-checkout', 'context', 'budget-image-import', 'local-restore-recovery',
-                   'setup-driver', 'setup-service', 'setup-coordinator',
-                   'setup-successor-preflight', 'setup-successor',
+                   'setup-driver', 'setup-coordinator', 'setup-successor-preflight',
                    'setup-successor-client', 'setup-successor-server',
                    'runtime-metadata', 'runtime-metadata-client', 'runtime-metadata-server',
                    'daemon-binding', 'daemon-binding-transport', 'context-continuation',
-                   'context-continuation-service', 'context-continuation-driver', 'context-continuation-image',
-                   'context-continuation-coordinator', 'context-continuation-transport'))
-    for group, test_file in groups:
-        filename = SCRIPTS / test_file
-        module = types.ModuleType('native_control_tests_' + group)
-        module.__file__ = str(filename)
-        exec(compile(read_noatime(filename), str(filename), 'exec'), module.__dict__)
-        tests = unittest.defaultTestLoader.loadTestsFromModule(module)
-        print(group + ': ' + str(tests.countTestCases()) + ' synthetic tests', flush=True)
-        suite.addTests(tests)
+                   'context-continuation-driver', 'context-continuation-image',
+                   'context-continuation-transport'))
+    return dict(groups)
+
+
+TEST_GROUPS = test_groups()
+# These readers check ancestor directory metadata, including shared checkout directories.
+SERIAL_GROUPS = ('setup-successor-preflight', 'runtime-metadata')
+
+
+def run_group(group):
+    # Shared loaders and fixtures do not require adding the checkout to sys.path.
+    support = types.ModuleType('helmut_native_test_support')
+    for name in ('ROOT', 'SCRIPTS', 'SOURCE_SHA256', 'RECIPIENT_SHA256',
+                 'read_noatime', 'source', 'load_source'):
+        setattr(support, name, globals()[name])
+    sys.modules[support.__name__] = support
+    filename = SCRIPTS / TEST_GROUPS[group]
+    module = types.ModuleType('native_control_tests_' + group)
+    module.__file__ = str(filename)
+    exec(compile(read_noatime(filename), str(filename), 'exec'), module.__dict__)
+    tests = unittest.defaultTestLoader.loadTestsFromModule(module)
+    count = tests.countTestCases()
+    if not count:
+        raise RuntimeError('No synthetic tests discovered for ' + group)
+    print(group + ': ' + str(count) + ' synthetic tests', flush=True)
+    result = unittest.TextTestRunner(verbosity=2).run(tests)
+    return 0 if result.testsRun == count and result.wasSuccessful() else 1
+
+
+def run_group_process(group):
+    # Tests patch process state and some exercise signals against their own subprocesses.
+    return subprocess.run(
+        [sys.executable, '-I', '-S', '-B', str(Path(__file__).resolve()), '--group', group],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+    )
+
+
+def main():
+    args = sys.argv[1:]
+    if args:
+        if len(args) == 2 and args[0] == '--group' and args[1] in TEST_GROUPS:
+            return run_group(args[1])
+        sys.exit('Usage: hetzner-native-automation-tests.py [--group GROUP]')
+
     for name, digest in SOURCE_SHA256.items():
         source(name)
         print(name + ' SHA256: ' + digest, flush=True)
-    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+    worker_count = min(4, os.cpu_count() or 1)
+    results = {group: run_group_process(group) for group in SERIAL_GROUPS}
+    parallel_groups = [group for group in TEST_GROUPS if group not in results]
+    with ThreadPoolExecutor(max_workers=worker_count) as executor:
+        results.update(zip(parallel_groups, executor.map(run_group_process, parallel_groups)))
+
+    failed = []
+    for group, process in results.items():
+        print(process.stdout, end='', flush=True)
+        if process.returncode:
+            failed.append(group)
+    if failed:
+        print('Failed synthetic test groups: ' + ', '.join(failed), file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
