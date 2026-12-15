@@ -130,7 +130,10 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
 
   const werkzeugEnv = { PATH: env.PATH, LANG: "C.UTF-8", TZ: "UTC" };
   const postgrestVersion = execFileSync(binary, ["--version"], { env: werkzeugEnv, timeout: 5000, encoding: "utf8" }).trim();
-  assert.match(postgrestVersion, /\b12\.2\.3\b/);
+  const erwarteteVersion = env.HELMUT_TEST_POSTGREST_VERSION ?? "12.2.3";
+  const zugelasseneVersionen = { "12.2.3": /^PostgREST 12\.2\.3(?:\s|$)/, "14.5": /^PostgREST 14\.5(?:\s|$)/ };
+  assert(Object.hasOwn(zugelasseneVersionen, erwarteteVersion), "Unbekannte PostgREST-Prüfversion");
+  assert.match(postgrestVersion, zugelasseneVersionen[erwarteteVersion]);
   const kennung = randomBytes(6).toString("hex");
   const db = `helmut_quellenprobe_${kennung}`;
   const restRolle = `helmut_quellenapi_${kennung}`;
