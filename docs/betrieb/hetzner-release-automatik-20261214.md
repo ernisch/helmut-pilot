@@ -19,7 +19,7 @@ nur „nicht freigeschaltet“ und ändert nichts.
 | Schritt | Regel |
 | --- | --- |
 | Freigabe | Exakter `main`-Commit, Push-Lauf mit beiden Pflichtchecks erfolgreich, gemergter PR (`worker.approved`). Vor dem Wechsel erneut `main`-Kopf und Freigabe prüfen. |
-| Auslöser App | Änderung an Laufzeitdateien. `docs/`, `*.md`, Tests, CI, `infra/`, Migrationen, Worker-Image und `website/` lösen keinen App-Neustart aus. |
+| Auslöser App | Änderung an Laufzeitdateien. `docs/`, `*.md`, CI (`.github/`, `scripts/ci-*.js`), Tests (`scripts/**/*-test.*`) und die Prüfläufer `scripts/bereichsauswahl.js`, `scripts/run-offline-tests.js` und `scripts/hetzner-native-automation-tests.py` lösen keinen Neustart von App oder Briefing-Listener aus. Das gilt auch für `infra/`, Migrationen, Worker-Image und `website/`. |
 | Auslöser Website | Änderung unter `website/`. |
 | Vorbereitung | Nicht 06:30–07:35 Berlin. Root-eigener Release `/opt/helmut/releases/<commit>` aus `git archive`, `npm ci --omit=dev --ignore-scripts`, `release.env`. Website: `/opt/helmut/website-releases/<commit>`. Vorbereitete Releases werden beim nächsten Lauf wiederverwendet. |
 | Vorabprüfung App | `helmut-app-probe.service` startet den Kandidaten neu (eine nach Abbruch verbliebene Prüfinstanz wird ersetzt) mit der App-Env auf eigenem Loopback-Port. Die Shell unter `/` muss ausschließlich `?v=<commit>` nennen; `client.js` und `styles.css` müssen bytegleich zum Release sein. Danach wird die Prüfeinheit gestoppt. |

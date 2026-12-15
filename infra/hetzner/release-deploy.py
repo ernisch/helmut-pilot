@@ -60,6 +60,9 @@ APP_PATHS = (
     ":(exclude).github", ":(exclude)infra", ":(exclude)supabase", ":(exclude)website",
     ":(exclude)lambda", ":(exclude)worker.js", ":(exclude)Dockerfile", ":(exclude).dockerignore",
     ":(exclude)compose.yaml", ":(exclude,glob)**/*.md", ":(exclude,glob)scripts/**/*-test.*",
+    ":(exclude,glob)scripts/ci-*.js", ":(exclude,literal)scripts/bereichsauswahl.js",
+    ":(exclude,literal)scripts/run-offline-tests.js",
+    ":(exclude,literal)scripts/hetzner-native-automation-tests.py",
 )
 WEBSITE_PATHS = ("website",)
 START_SECONDS = 60
