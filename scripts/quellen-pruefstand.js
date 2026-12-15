@@ -1010,6 +1010,10 @@ async function main(schreibeZwischenstand) {
           assert.equal(ausgefalleneFeeds.length, 11);
           assert(ausgefalleneFeeds.every(q => q.abruf === "voruebergehend_blockiert"),
             "Die elf betroffenen Ausschusswege müssen tatsächlich ausfallen");
+          const bundestagsFeed = tagesbericht.quellen.find(q => q.wegId === "rp-bundestag");
+          assert.equal(bundestagsFeed?.abruf, "teilweise", "Treffer aus den Pressemitteilungen bestätigen den ausgefallenen HIB-Feed nicht");
+          assert(ausgabe.briefing.informationsluecken.includes("Parlamentsmeldungen (Bund Basis)"),
+            "Die unvollständigen Parlamentsmeldungen müssen in der Kundenausgabe sichtbar sein");
           const morgenslots = laeufe.filter(lauf => lauf.morgenversorgung);
           assert.equal(morgenslots.length, 2, "Beide regulären Morgenslots müssen quittiert sein");
           assert(morgenslots.every(lauf => lauf.morgenversorgung.vollstaendig === false),
@@ -1024,7 +1028,7 @@ async function main(schreibeZwischenstand) {
             && ausgabe.lage.sichtbareVorgaenge && ausgabe.radar.vorhanden && ausgabe.radar.sichtbareSignale,
           "Sichtbare Inhalte oder konkrete Lücken fehlen: " + JSON.stringify(ausgabe));
           note("15. Dezember · brauchbare Teilfassung um 07:30 Uhr", "geprueft",
-            `Elf simulierte Ausschussausfälle, kein vollständiger Abschluss, sichtbare Lücken und belegte Inhalte in Briefing, Lage und Radar.`);
+            `Elf simulierte Ausschussausfälle und ein unvollständiges Bundestagsbündel, sichtbare Lücken und belegte Inhalte in Briefing, Lage und Radar.`);
           continue;
         }
         if (pilotMorgen15) {

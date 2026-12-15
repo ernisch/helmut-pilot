@@ -421,6 +421,8 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
   const bt = termine(saubererMorgen, wiederanlauf), tage = new Map(), zaehler = new Map(), unbekannt = [], proAdresse = new Map(), proOriginal = new Map();
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
   const plenum = QUELLEN.find(q => q.art === "plenum").url;
+  const hib = `${BT}/static/appdata/includes/rss/hib.rss`;
+  const pressemitteilungen = `${BT}/static/appdata/includes/rss/pressemitteilungen.rss`;
   const wirtschaft = QUELLEN.find(q => q.key === "wirtschaft-energie");
   let stoerungen = 0, optionaleStoerungen = 0;
   function antwort(url, methode, modellAnfrage) {
@@ -436,11 +438,14 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
     if (pilotMorgenAusfall && tag === "2026-12-15" && methode === "GET"
-      && (ausfallAdressen.has(url.href) || url.href === plenum)) {
-      injizierteAntworten.push({ tag, id: ausfallAdressen.get(url.href) ?? "bt-termine-plenum",
+      && (ausfallAdressen.has(url.href) || url.href === plenum || url.href === hib)) {
+      injizierteAntworten.push({ tag, id: ausfallAdressen.get(url.href) ?? (url.href === hib ? "rp-bundestag" : "bt-termine-plenum"),
         antwort: 503, gelesenAm: jetzt.toISOString() });
       return { status: 503, body: "Quellenausfall im lokalen Morgenprüffall" };
     }
+    if (pilotMorgenAusfall && tag === "2026-12-15" && methode === "GET" && url.href === pressemitteilungen)
+      return { type: "application/rss+xml", body: rss([item(`${BT}/presse/pressemitteilungen/arbeitsmarkt-1000420`,
+        "Bundestag informiert über die Beratung zur Arbeitsmarktpolitik", new Date(tag + "T00:00:00Z").toUTCString(), BT)]) };
     if (teilmorgenAdressen.has(kanonischeUrl(url.href)) && methode === "GET") {
       return { type: "application/rss+xml", body: leer };
     }
