@@ -1161,15 +1161,30 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     w.deps.persistRohdokumente = async () => ({ ok: true, neuIds: [], bestaetigteIds: rows.map(r => r.id),
       quellenstaende: Object.fromEntries(rows.map(r => [r.id, R.standHash(r)])),
       quellenversionen: rows.map(r => ({ id: r.id, stand: R.standHash(r) })), fundstellenBestaetigt: true });
-    const r = await w.run();
-    A.equal(r.ok, true);
-    A.equal(r.bestaetigtOhneTagesauftrag, 1);
-    A.deepEqual(w.calls.map(j => j.payload.dokumentIds[0]).sort(), rows.slice(1).map(r => r.id).sort());
-    A(w.calls.every(j => j.priority === 50 && !j.payload.artikelFehler));
+    for (const konfiguriert of ["30", "3"]) {
+      w.deps.env = { ...w.deps.env, HELMUT_BRIEFING_RELEVANZ_TAGE: konfiguriert };
+      w.calls.length = 0;
+      const r = await w.run();
+      A.equal(r.ok, true);
+      A.equal(r.bestaetigtOhneTagesauftrag, 1);
+      A.deepEqual(w.calls.map(j => j.payload.dokumentIds[0]).sort(), rows.slice(1).map(r => r.id).sort());
+      A(w.calls.every(j => j.priority === 50 && !j.payload.artikelFehler));
+    }
 
     w.archiv.delete(key(rows[0]));
     await A.rejects(w.run(), /tageskandidat-version-nicht-pruefbar/);
     w.archiv.set(key(rows[0]), { ...rows[0], retrieved_at: new Date(now + 1000).toISOString() });
+    await A.rejects(w.run(), /tageskandidat-version-fehlt/);
+
+    w.archiv.set(key(rows[0]), { ...rows[0], retrieved_at: erstgesehen[0] });
+    const neuerKandidat = { ...w.items[0],
+      content: "Der Ausschuss prüfte im neuen Stand eine weitere Vorlage zur Finanzierung und befragte Fachleute zu den Haushaltsfolgen." };
+    const weitererStand = D.toRawDocumentRow(neuerKandidat);
+    A.equal(weitererStand.id, rows[0].id);
+    A.notEqual(key(weitererStand), key(rows[0]));
+    w.items.push(neuerKandidat);
+    rows.push(weitererStand);
+    w.archiv.set(key(weitererStand), { ...weitererStand, retrieved_at: new Date(now + 1000).toISOString() });
     await A.rejects(w.run(), /tageskandidat-version-fehlt/);
   });
   await test("Undatierter Ausschuss-Feed macht nachweislich alte amtliche Originale nicht wieder aktuell", async () => {
