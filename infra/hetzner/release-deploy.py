@@ -461,7 +461,7 @@ class GitHubDeployments:
                 return json.load(response)
         except urllib.error.HTTPError as error:
             raise DeployError(f"GitHub-Deployments HTTP {error.code}") from None
-        except (OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             raise DeployError("GitHub-Deployments nicht bestätigt") from None
 
     def publish(self, commit, status):
@@ -525,28 +525,34 @@ class ReleaseReports:
             self.live[component] = current
         return self.live[component]
 
-    def status(self, commit):
+    def status(self, commit, target):
         affected = [component for component in (APP, WEBSITE) if
                     self.deploy.changed(f"{commit}^1", commit, *component.paths)]
         if not affected:
             return "inactive", "Kein Release für App, Website oder Briefing-Listener nötig."
 
         waiting = False
+        live = False
         for component in affected:
             current = self.confirmed(component)
             if current and self.included(commit, current):
+                live = True
+                continue
+            if current and not self.deploy.changed(current, target, *component.paths):
                 continue
             failed = self.deploy.read(f"{component.name}-failed")
             if failed and self.included(commit, failed["commit"]):
                 if failed.get("reason") == "rollback":
-                    return "failure", "Zurückgerollt. Hetzner hat den vorherigen Release bestätigt."
+                    return "failure", "Zurückgerollt. Hetzner hat den Rückweg der betroffenen Komponente bestätigt."
                 if failed.get("reason") == "probe":
                     return "failure", "Vorabprüfung auf Hetzner fehlgeschlagen."
                 return "failure", "Release auf Hetzner zurückgestellt."
             waiting = True
         if waiting:
             return "queued", "Wartet auf ein freies Fenster und die Hetzner-Bestätigung."
-        return "success", "Live auf Hetzner. Betroffene Dienste und Inhalte sind bestätigt."
+        if live:
+            return "success", "Live auf Hetzner. Betroffene Dienste und Inhalte sind bestätigt."
+        return "inactive", "Kein Wechsel nötig. Der gültige Laufzeitstand ist bereits aktiv."
 
     def sync(self, target):
         state = self.deploy.read(REPORT_STATE) or {"head": None, "pending": {}}
@@ -565,7 +571,7 @@ class ReleaseReports:
             self.deploy.record(REPORT_STATE, state)
         for commit in list(pending)[:REPORT_BATCH]:
             last = pending.pop(commit)
-            status = self.status(commit)
+            status = self.status(commit, target)
             if list(status) != last:
                 self.github.publish(commit, status)
             if status[0] in ("queued", "failure"):

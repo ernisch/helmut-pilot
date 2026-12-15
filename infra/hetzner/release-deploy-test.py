@@ -4,6 +4,7 @@ A simulated host provides systemd, loopback ports and the release directories.
 The final test starts the real direct app from a release tree and checks the
 asset versioning against it. Run only through scripts/lokal.js.
 """
+import http.client
 import importlib.util
 import itertools
 import os
@@ -279,23 +280,31 @@ class ReleaseTest(unittest.TestCase):
         reporter = deploy.ReleaseReports(self.release, Mock())
         reporter.confirmed = Mock(return_value=None)
         self.changes = {"app": False, "website": False}
-        self.assertEqual(reporter.status(TARGET)[0], "inactive")
+        self.assertEqual(reporter.status(TARGET, TARGET)[0], "inactive")
         reporter.confirmed.assert_not_called()
         self.changes["app"] = True
-        self.assertEqual(reporter.status(TARGET)[0], "queued")
+        self.assertEqual(reporter.status(TARGET, TARGET)[0], "queued")
         self.deployment.record("app-failed", {"commit": TARGET, "reason": "rollback"})
-        self.assertIn("Zurückgerollt", reporter.status(TARGET)[1])
+        self.assertIn("Zurückgerollt", reporter.status(TARGET, TARGET)[1])
         reporter.confirmed.return_value = TARGET
-        self.assertEqual(reporter.status(TARGET)[0], "success")
+        self.assertEqual(reporter.status(TARGET, TARGET)[0], "success")
         reporter.confirmed.assert_called_with(deploy.APP)
 
     def test_report_waits_for_both_app_and_website(self):
         reporter = deploy.ReleaseReports(self.release, Mock())
         self.changes["website"] = True
         reporter.confirmed = Mock(side_effect=lambda component: TARGET if component is deploy.APP else None)
-        self.assertEqual(reporter.status(TARGET)[0], "queued")
+        self.assertEqual(reporter.status(TARGET, TARGET)[0], "queued")
         self.deployment.record("website-failed", {"commit": TARGET, "reason": "probe"})
-        self.assertIn("Vorabprüfung", reporter.status(TARGET)[1])
+        self.assertIn("Vorabprüfung", reporter.status(TARGET, TARGET)[1])
+
+    def test_report_marks_reverted_changes_as_no_deployment(self):
+        reporter = deploy.ReleaseReports(self.release, Mock())
+        reporter.confirmed = Mock(return_value=OLD)
+        reporter.included = Mock(return_value=False)
+        self.deployment.changed.side_effect = lambda old, new, *paths: old != OLD or new != ANCIENT
+        self.assertEqual(reporter.status(TARGET, ANCIENT)[0], "inactive")
+        self.assertEqual(reporter.status(ANCIENT, ANCIENT)[0], "inactive")
 
     def test_report_reuses_confirmed_status_and_later_recovers(self):
         github = Mock()
@@ -305,7 +314,7 @@ class ReleaseTest(unittest.TestCase):
         reporter.sync(TARGET)
         github.publish.assert_called_once_with(TARGET, ("queued", "Wartet"))
         self.deployment.git.return_value = subprocess.CompletedProcess([], 0, stdout=f"{OLD}\n{ANCIENT}\n")
-        reporter.status.side_effect = lambda commit: ("inactive", "Keine Änderung") if commit == OLD else ("success", "Live")
+        reporter.status.side_effect = lambda commit, target: ("inactive", "Keine Änderung") if commit == OLD else ("success", "Live")
         reporter.sync(ANCIENT)
         self.assertEqual([call.args for call in github.publish.call_args_list], [
             (TARGET, ("queued", "Wartet")), (TARGET, ("success", "Live")),
@@ -416,7 +425,22 @@ class GitHubDeploymentTest(unittest.TestCase):
                          ["deployments", "deployments/9/statuses"])
 
 
+    def test_interrupted_github_response_becomes_a_status_error(self):
+        github = deploy.GitHubDeployments("synthetic")
+        github.opener.open = Mock(side_effect=http.client.IncompleteRead(b""))
+        with self.assertRaisesRegex(deploy.DeployError, "nicht bestätigt"):
+            github.request("deployments")
+
+
 class EntryPointTest(unittest.TestCase):
+    def test_github_failure_does_not_change_successful_release_exit_code(self):
+        state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(deploy, "STATE", state))
+        self.enterContext(patch.object(deploy.worker.Deployment, "run"))
+        self.enterContext(patch.object(deploy.Release, "run"))
+        self.enterContext(patch.object(deploy, "report", side_effect=deploy.DeployError("Antwort verloren")))
+        self.assertEqual(deploy.main(), 0)
+
     def test_worker_then_release_under_one_lock_and_both_reported(self):
         state = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(deploy, "STATE", state))
