@@ -149,3 +149,21 @@ test("Vorbereitete Landesmodule melden konkrete Lücken für jedes Land", () => 
     A(!bereiche.some(b => /Bund Basis/.test(b.name)));
   }
 });
+
+test("Verifizierte produktive Sonderwege bleiben trotz Altschema korrekt eingeordnet", () => {
+  const { BERLIN_LPD_FEED, BRANDENBURG_LANDTAG_PRESSE: bb } = require("../lib/helmut/quellenarchitektur/source-mode");
+  const w = welt({ land: true });
+  const berlin = w.pfad("be-landesregierung", [], "official_primary", {
+    url: BERLIN_LPD_FEED.url, publisher_id: BERLIN_LPD_FEED.publisherId });
+  A(Q.planFuerMandat(w.profil, w.katalog).find(b => b.name.startsWith("Mitteilungen der Landesregierung"))
+    .pfade.includes(berlin));
+  const brb = w.pfad(bb.legacySourceId, [], "official_primary", { url: bb.url, publisher_id: bb.publisherId });
+  w.katalog.packages.push({ id: "pkg-brandenburg-basis", key: "brandenburg-basis", status: "active" });
+  w.katalog.packagePaths.push({ package_id: "pkg-brandenburg-basis", retrieval_path_id: brb.id });
+  const { job } = w.abruf(brb);
+  A.equal(job.payload.quelle.retrievalPathId, undefined);
+  const abdeckung = Q.planFuerMandat({ ...w.profil, state: "Brandenburg" }, w.katalog);
+  const wege = Q.faelligeWege(abdeckung, w.jobs, schnitt, schnitt - 3600000);
+  A.deepEqual(wege.find(b => b.name.startsWith("Landtagsmeldungen")).wege, [job.idempotencyKey]);
+  A.deepEqual(wege.find(b => b.name.startsWith("Landtagsdrucksachen")).wege, []);
+});
