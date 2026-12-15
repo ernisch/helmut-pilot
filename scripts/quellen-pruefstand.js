@@ -21,6 +21,7 @@ const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
 const zweiMandateTeilmorgen = process.argv[2] === "zwei-mandate-teilmorgen";
+const teilMorgenKontrolle = zweiMandateTeilmorgen && process.env.HELMUT_TEST_TEILMORGEN_KONTROLLE === "1";
 const zweiMandate = process.argv[2] === "zwei-mandate-morgen" || zweiMandateTeilmorgen;
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
 const paketerholung = process.argv[2] === "pilot-paketerholung" && require("./fixtures/pilot-paketerholung");
@@ -83,7 +84,8 @@ const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[
 const optionalerStoertag = monat ? "2026-11-26" : null;
 const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
-  node: process.version, mandatsprofile: zweiMandate ? 2 : 1,
+  node: process.version, mandatsprofile: zweiMandate && !teilMorgenKontrolle ? 2 : 1,
+  ...(zweiMandateTeilmorgen ? { kontrolllaufOhneAktivierung: teilMorgenKontrolle } : {}),
   fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: FENSTER_SEKUNDEN, originalReservierungen: 16,
   googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: azure ? lokalesBuchLimit : betriebstag ? 60 : 30,
   ...(azure ? { externesTestlimitUsd: tageslimit } : {}),
@@ -443,7 +445,7 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
   let vormorgen, fruehereLuecken;
   for (const tag of szenarioTage) {
     uhr.setze(Date.parse(`${tag}T00:00:00Z`));
-    const zweiterTag = tag === szenarioTage[1];
+    const zweiterTag = tag === szenarioTage[1] && !teilMorgenKontrolle;
     if (zweiterTag) {
       await storage.saveProfile({ ...B, profileActive: true });
       const bestand = await storage.listFullProfiles();
@@ -506,8 +508,8 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       standGeprueft = A.info.paket === "teilweise" && !A.info.vollstaendig
         && A.info.briefing.sichtbareQuellenluecke && A.info.briefing.lueckenSichtbar
         && luecken.includes("Berichterstattung aus dem Wahlkreis")
-        && (!fruehereLuecken || isDeepStrictEqual(luecken, fruehereLuecken));
-      ausgabeart = "sichtbare Teilfassung mit unveränderter Quellenlücke";
+        && (teilMorgenKontrolle || !fruehereLuecken || isDeepStrictEqual(luecken, fruehereLuecken));
+      ausgabeart = teilMorgenKontrolle ? "sichtbare Teilfassung ohne Aktivierung" : "sichtbare Teilfassung mit unveränderter Quellenlücke";
       fruehereLuecken = luecken;
     }
     const bestandGeprueft = bestandPuenktlich && fachinhaltVorhanden && standGeprueft;
@@ -520,6 +522,13 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       and payload->'quelle'->>'id' = 'dip'`).split("|").map(Number);
     assert.deepEqual(dipAbrufe, [1, 1], "Geteilter amtlicher Abruf muss genau einmal und ohne Mandatsbindung abgeschlossen sein");
     const bericht = { tag, mandatsprofile: zweiterTag ? 2 : 1, bestand: bestandsbeleg, dipAbschluesse: dipAbrufe[1] };
+    if (zweiMandateTeilmorgen) bericht.fachabruf = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(e)), '[]')
+      from (select j.first_due_at as faellig, j.status, j.attempts, b.data#>>'{ergebnis,art}' as quittung
+        from public.helmut_jobs j left join public.helmut_store b on b.id='main-quellenfaelligkeit-'||j.id
+        where j.job_type='source_fetch' and j.first_due_at::date='${tag}'::date
+          and (j.payload#>>'{quelle,retrievalPathId}'='rp-fach-irights-rss'
+            or j.payload#>>'{quelle,id}'='fach-irights-rss')
+        order by j.first_due_at limit 8) e`));
     tage.push(bericht);
     schreibeZwischenstand();
     if (!zweiterTag) {
