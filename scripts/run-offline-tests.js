@@ -331,7 +331,7 @@ const STANDARD = new Set([
   "betriebsquellen-test.js",                // echte Clusterform und Profilrelevanz
   "bb-proof-no-paid-model-test.js",         // Einprofilbindung und weiterhin 0 KI im No-Paid-Pfad
   "pre500-cron-pause-test.js",              // aktuelle Tageskette, historische Zeitplaene unveraendert
-  "zeitplan-konfig-test.js",                // Zeitplan wortgleich in lib/helmut/zeitplan.json, vercel.json weicht nicht ab
+  "zeitplan-konfig-test.js",                // Pfade, Zeiten und Reihenfolge des Ausgabezeitplans
   "verstehen-restzeit-test.js",             // Restzeitwache vor bezahltem Modellaufruf
   // — aktueller 500er-Schutzvertrag —
   "verstehen-169-neuversuch-test.js",       // 169er Neuversuchsvertrag (PR524, Production)
