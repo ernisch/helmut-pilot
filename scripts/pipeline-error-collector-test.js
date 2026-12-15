@@ -31,14 +31,17 @@ const authFile = path.join(dataDir, "auth.json");
 const backup = fs.existsSync(authFile) ? fs.readFileSync(authFile, "utf8") : null;
 
 (async () => {
+  const vorherigerCommit = process.env.HELMUT_COMMIT_SHA;
   try {
     // sauberer Ausgangszustand
     if (fs.existsSync(authFile)) fs.unlinkSync(authFile);
 
     // ── (1) Ein Pipeline-Fehler mit rohem, sensiblem Text ───────────────────────
     const rawSensitive = new Error("Supabase storage failed (409): Failing row contains (geheim, person@example.invalid, VOLLTEXT-DOKUMENT); Bearer sk-FAKE1234567890abcdef");
+    process.env.HELMUT_COMMIT_SHA = "a".repeat(40);
     const e1 = await recordPipelineError({ process: "understanding-eager", runId: "run-a", sourceId: "src-bmas", userId: "mandate-1", error: rawSensitive, retry: 0 });
     check("Eintrag erzeugt", e1 && e1.scope === "pipeline");
+    check("Fehlerquittung übernimmt den Release-Commit", e1?.commit === "a".repeat(40));
     check("Prozessname vorhanden", e1.process === "understanding-eager");
     check("Laufkennung vorhanden", e1.runId === "run-a");
     check("Quellenkennung vorhanden", e1.sourceId === "src-bmas");
@@ -62,7 +65,9 @@ const backup = fs.existsSync(authFile) ? fs.readFileSync(authFile, "utf8") : nul
     check("Dedup: hoechste Wiederholungsnummer uebernommen", bmasEntries[0].retry === 1);
 
     // ── (3) Anderer Prozess/Quelle -> eigener Eintrag ───────────────────────────
-    await recordPipelineError({ process: "matching-shadow", runId: "run-b", sourceId: "src-x", error: new Error("timed out") });
+    const eigenerCommit = await recordPipelineError({ process: "matching-shadow", runId: "run-b", sourceId: "src-x",
+      commit: "b".repeat(40), error: new Error("timed out") });
+    check("Fehlerquittung bevorzugt den expliziten Commit", eigenerCommit?.commit === "b".repeat(40));
     store = await readAuthStore();
     check("Anderer Fingerprint -> zweiter Eintrag", (store.systemErrors || []).length === 2);
 
@@ -82,6 +87,8 @@ const backup = fs.existsSync(authFile) ? fs.readFileSync(authFile, "utf8") : nul
     check("recordSystemError: E-Mail redigiert", serverErr && !serverErr.message.includes("example.invalid"));
     delete process.env.CRON_SECRET;
   } finally {
+    if (vorherigerCommit === undefined) delete process.env.HELMUT_COMMIT_SHA;
+    else process.env.HELMUT_COMMIT_SHA = vorherigerCommit;
     if (backup != null) fs.writeFileSync(authFile, backup);
     else if (fs.existsSync(authFile)) fs.unlinkSync(authFile);
   }
