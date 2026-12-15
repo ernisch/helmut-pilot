@@ -564,7 +564,7 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
     }
     schreibeZwischenstand();
   }
-  assert.deepEqual(transport.unbekannt, [], "Unbekannte Fixture-Ziele");
+  assert.deepEqual(transport.unbekannt, [], `Unbekannte Fixture-Ziele: ${transport.unbekannt.join(", ")}`);
   if (!process.exitCode) note(abnahmeAbgeschlossen, "geprueft");
 }
 

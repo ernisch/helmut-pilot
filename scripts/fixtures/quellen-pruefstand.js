@@ -124,8 +124,14 @@ function katalog(monat = false, pilotMorgen = false, teilmorgen = false) {
     status: "paused", url: `${VERLAG}/feeds/gesperrt.xml` }, "pkg-bund-basis");
   const teilmorgenFeeds = [];
   if (teilmorgen) {
+    const { v1Sources } = require("../../lib/helmut/sources");
+    const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
+    const { abrufwege } = require("../../lib/helmut/source-demand");
+    const legacy = new Map(v1Sources.map(q => [q.id, q]));
     const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
-    for (const pfad of modell.retrievalPaths.filter(p => TEILMORGEN_PFADE.has(p.id))) {
+    const pfade = modell.retrievalPaths.filter(p => TEILMORGEN_PFADE.has(p.id));
+    require("node:assert/strict").equal(pfade.length, TEILMORGEN_PFADE.size);
+    for (const pfad of pfade) {
       const { id: herausgeberId, name: herausgeberName, canonical_domain, publisher_type, evidence_role }
         = modell.publishers.find(v => v.id === pfad.publisher_id);
       if (!publishers.some(v => v.id === herausgeberId)) publishers.push({ id: herausgeberId, name: herausgeberName,
@@ -134,13 +140,13 @@ function katalog(monat = false, pilotMorgen = false, teilmorgen = false) {
       // Nur der Fixture-Transport liefert Antworten für diese Prüfkatalogwege.
       retrievalPaths.push({ id, legacy_source_id, publisher_id, url, method, parser, name, represents_type,
         priority, max_items, status: "healthy", activation_mode: "auto" });
-      teilmorgenFeeds.push(url);
+      const quelle = toCrawlerSource(pfad, legacy);
+      teilmorgenFeeds.push(quelle.url, ...abrufwege(quelle));
       for (const link of modell.packagePaths.filter(v => v.retrieval_path_id === id)) {
         links.add(link.package_id);
         packagePaths.push(link);
       }
     }
-    require("node:assert/strict").equal(teilmorgenFeeds.length, TEILMORGEN_PFADE.size);
   }
   // Katalog-ID und Paket-Key bleiben getrennt. Amtliche Pakete behalten ihre
   // exakten IDs, auch wenn die Fiktion nur einen Teil der Paketwege abbildet.
@@ -346,9 +352,9 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
   const dynamischeTermine = monat || pilotfolge || pilotMorgen || abnahme;
   const pilotFeeds = pilotMorgen ? pilotPflichtfeeds().feeds : [];
   const pilotAdressen = new Set(pilotFeeds.flatMap(f => f.abrufwege));
-  const teilmorgenAdressen = new Set(teilmorgenFeeds.map(url => new URL(url).href));
   const pilotStartseiten = new Set(pilotFeeds.map(f => new URL(f.startseite).href));
   const { abrufwege, kanonischeUrl } = require("../../lib/helmut/source-demand");
+  const teilmorgenAdressen = new Set(teilmorgenFeeds.map(kanonischeUrl));
   const dreiTageFeeds = abnahme ? [
     ...abnahme.katalog.retrievalPaths.filter(p => ["rss", "googlenews_search"].includes(p.method))
       .map(p => abnahme.quellen.get(p.id)),
@@ -375,7 +381,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     if (art === "original") proOriginal.set(adresse, vorher + 1);
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
-    if (teilmorgenAdressen.has(url.href) && methode === "GET") {
+    if (teilmorgenAdressen.has(kanonischeUrl(url.href)) && methode === "GET") {
       return { type: "application/rss+xml", body: leer };
     }
     if (url.origin === AZURE && url.pathname === "/openai/v1/responses" && methode === "POST") {
