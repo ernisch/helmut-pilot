@@ -2,12 +2,14 @@
 
 // Statischer lokaler Vertrag für die vorbereiteten Hetzner-Diensteinheiten:
 // getrennte App-/Briefing-Prozesse, Berliner Fenster, Exklusivität und
-// gehärtete systemd-Vorgaben. Kein systemd-Lauf auf dem Mac, kein Netz.
+// gehärtete systemd-Vorgaben. Triggerprüfung über einen lokalen HTTP-Listener.
 const assert = require("node:assert/strict");
-const { spawnSync } = require("node:child_process");
+const { execFile, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
+const { promisify } = require("node:util");
 const { briefingLaufGesperrt, konfiguration, ausgabeAntwort } = require("./hetzner-app-direkt");
 const { ausgabeFaellig, zeiten } = require("../lib/helmut/quellen-tagesbetrieb");
 const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
@@ -59,6 +61,47 @@ function gemeinsameHaertung(name, sections) {
     assert.ok(service.includes(pflicht), `${name}: ${pflicht} fehlt`);
   }
   assert.ok(!service.some(zeile => /^User=(root|0)$/.test(zeile)), `${name}: kein root`);
+}
+
+async function pruefeTrigger(teilstand) {
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-ausgabe-trigger-"));
+  const sperre = path.join(state, "ausgabe-offen");
+  let antwort;
+  const listener = http.createServer((request, response) => {
+    response.writeHead(antwort.status, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(antwort.body));
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      listener.once("error", reject);
+      listener.listen(0, "127.0.0.1", resolve);
+    });
+    const ausfuehren = promisify(execFile);
+    for (const [art, status, body, exit, gesperrt] of [
+      ["lage", 200, teilstand, 0, false],
+      ["morgen", 200, teilstand, 0, false],
+      ["morgen", 200, { ...teilstand, ok: true, vollstaendig: true }, 0, false],
+      ["morgen", 200, { ok: true, uebersprungen: true }, 0, false],
+      ["morgen", 200, { ...teilstand, ausgabeAbgeschlossen: false }, 1, true],
+      ["morgen", 200, { ...teilstand, ok: true, vollstaendig: true, ausgabeAbgeschlossen: false }, 1, true],
+      ["lage", 200, { ...teilstand, lauftelemetrie: { gespeichert: false } }, 1, true],
+      ["morgen", 503, teilstand, 1, true]
+    ]) {
+      antwort = { status, body };
+      const ergebnis = await ausfuehren(process.execPath,
+        [path.join(__dirname, "hetzner-app-direkt.js"), "--briefing-lauf", art], {
+          env: { ...process.env, STATE_DIRECTORY: state, PORT: String(listener.address().port),
+            CRON_SECRET: "lokaler-trigger-test" }, timeout: 5000
+        }).then(result => ({ ...result, code: 0 }), error => error);
+      assert.equal(ergebnis.code, exit, `${art}/${status}: Exitcode zur Quittung ${ergebnis.stdout}`);
+      assert.deepEqual(JSON.parse(ergebnis.stdout), ausgabeAntwort(status, body));
+      assert.equal(fs.existsSync(sperre), gesperrt);
+      if (gesperrt) fs.rmdirSync(sperre);
+    }
+  } finally {
+    listener.close();
+    fs.rmSync(state, { recursive: true, force: true });
+  }
 }
 
 async function main() {
@@ -202,10 +245,11 @@ async function main() {
     const lauf = briefingLaufGesperrt("lage", state, () => new Promise(resolve => { fertig = resolve; }));
     const unerlaubt = () => assert.fail("zweite Ausführung erreicht");
     await assert.rejects(briefingLaufGesperrt("morgen", state, unerlaubt), /aktiv oder sein Ausgang unklar/);
-    fertig({ anfrageBestaetigt: true });
+    fertig({ anfrageBestaetigt: true, ausgabeAbgeschlossen: true });
     await lauf;
     const teilstand = { ok: false, vollstaendig: false, ausgabeAbgeschlossen: true,
       lauftelemetrie: { gespeichert: true } };
+    await pruefeTrigger(teilstand);
     const lage = await briefingLaufGesperrt("lage", state, () => ausgabeAntwort(200, teilstand));
     assert.equal(lage.teilOderFehler, true, "Fachlich sichtbarer Teilstand bleibt erhalten");
     await briefingLaufGesperrt("morgen", state, () => ausgabeAntwort(200, teilstand));

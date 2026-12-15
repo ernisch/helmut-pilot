@@ -82,6 +82,11 @@ function ausgabeAntwort(httpStatus, body) {
     ...(!zeitfensterSkip && (!belegt || body.ok === false || body.vollstaendig !== true) ? { teilOderFehler: true } : {}) };
 }
 
+function ausgangBestaetigt(result) {
+  return result.anfrageBestaetigt === true
+    && (result.ausgabefensterUebersprungen === true || result.ausgabeAbgeschlossen === true);
+}
+
 function briefingLauf(art, env = process.env) {
   if (!Object.hasOwn(BRIEFING, art) || !env.CRON_SECRET) throw Error("Genau ein autorisierter Lage- oder Morgenlauf ist erforderlich.");
   const port = listenPort(env);
@@ -124,7 +129,7 @@ async function briefingLaufGesperrt(art, stateDirectory, ausfuehren = briefingLa
   finally { fs.closeSync(verzeichnis); }
 
   const result = await ausfuehren(art);
-  if (result.anfrageBestaetigt && (!result.teilOderFehler || result.ausgabeAbgeschlossen === true)) fs.rmdirSync(offen);
+  if (ausgangBestaetigt(result)) fs.rmdirSync(offen);
   return result;
 }
 
@@ -136,7 +141,9 @@ if (require.main === module) {
     if (args[0] === "--briefing-lauf" && args.length === 2) {
       const result = await briefingLaufGesperrt(args[1], process.env.STATE_DIRECTORY);
       console.log(JSON.stringify(result));
-      if (!result.anfrageBestaetigt || result.teilOderFehler) process.exitCode = 1;
+      // Fachliche Teilversorgung bleibt in der Quittung sichtbar. Für systemd
+      // zählt, ob die Ausgabeeinheit ihren Lauf nachweislich beendet hat.
+      if (!ausgangBestaetigt(result)) process.exitCode = 1;
       return;
     }
     const briefingBetrieb = args.length === 1 && args[0] === "--briefing-betrieb";
