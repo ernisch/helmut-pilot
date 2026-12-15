@@ -448,9 +448,11 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
         antwort: 503, gelesenAm: jetzt.toISOString() });
       return { status: 503, body: "Quellenausfall im lokalen Morgenprüffall" };
     }
+    // Die ältere Pressemitteilung belegt, dass der zweite Feed Inhalt liefert.
+    // Sie löst keine zusätzliche Tagesanalyse aus und ändert keinen anderen Pflichtbereich.
     if (pilotMorgenTeilfeed && tag === "2026-12-15" && methode === "GET" && url.href === pressemitteilungen)
       return { type: "application/rss+xml", body: rss([item(`${BT}/presse/pressemitteilungen/arbeitsmarkt-1000420`,
-        "Bundestag informiert über die Beratung zur Arbeitsmarktpolitik", new Date(tag + "T00:00:00Z").toUTCString(), BT)]) };
+        "Bundestag informiert über die Beratung zur Arbeitsmarktpolitik", "Mon, 30 Nov 2026 09:00:00 GMT", BT)]) };
     if (teilmorgenAdressen.has(kanonischeUrl(url.href)) && methode === "GET") {
       return { type: "application/rss+xml", body: leer };
     }
