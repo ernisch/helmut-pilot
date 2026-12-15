@@ -462,8 +462,8 @@ async function mitProtokollmitschnitt(fn) {
     nachAbbruch.sent === false && nachAbbruch.reason === "resend-zeitabbruch", JSON.stringify(nachAbbruch));
 
   // ── I · Einladung und Passwort-Reset ueber die zentrale Versandlogik ─────────────────────
-  const inviteUrl = "https://helmut-pilot.vercel.app/passwort-setzen?token=einladungs-token-1";
-  const resetUrl = "https://helmut-pilot.vercel.app/passwort-setzen?token=reset-token-2";
+  const inviteUrl = "https://mail.example.test/passwort-setzen?token=einladungs-token-1";
+  const resetUrl = "https://mail.example.test/passwort-setzen?token=reset-token-2";
   process.env.HELMUT_MAIL_FROM = TEST_ABSENDER;
   const einladung = inviteMail.buildInviteMail({ name: "Eva Eingeladen", inviteUrl });
   const zuruecksetzen = inviteMail.buildResetMail({ name: "Eva Eingeladen", resetUrl });

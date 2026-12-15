@@ -146,9 +146,9 @@ async function main() {
         }`,
        "        /* 429-Behandlung entfernt */"]
     ]);
-    const VERTRAUEN = { VERCEL_PROJECT_PRODUCTION_URL: "helmut-pilot.vercel.app" };
+    const VERTRAUEN = { VERCEL_PROJECT_PRODUCTION_URL: "pilot.example.test" };
     const t = mutiert.selbstweckTransport(
-      { HELMUT_WORKER_WAKE_URL: "https://helmut-pilot.vercel.app/api/cron/worker-weck",
+      { HELMUT_WORKER_WAKE_URL: "https://pilot.example.test/api/cron/worker-weck",
         CRON_SECRET: "s", ...VERTRAUEN },
       { fetch: async () => ({ ok: false, status: 429 }) });
     const r = await t.sende(mutiert.transportPayload(UUID));

@@ -135,8 +135,8 @@ async function main() {
   abschnitt("5 · Selbstweck-Transport: Weckziel-Riegel (CRON_SECRET verlaesst den Prozess NIE ungeprueft)");
   // Vertrauensanker: die von der PLATTFORM gesetzten Deployment-Hosts. Im Test simuliert
   // ueber ein env-Objekt — im Betrieb sind VERCEL_* reservierte Systemvariablen.
-  const PROD_HOST = "helmut-pilot.vercel.app";
-  const DEPLOY_HOST = "helmut-pilot-abc123-nohut.vercel.app";
+  const PROD_HOST = "pilot.example.test";
+  const DEPLOY_HOST = "deployment.example.test";
   const VERTRAUEN = { VERCEL_PROJECT_PRODUCTION_URL: PROD_HOST, VERCEL_URL: DEPLOY_HOST };
   const GUTE_URL = `https://${PROD_HOST}/api/cron/worker-weck`;
 
@@ -194,7 +194,7 @@ async function main() {
   // Bearer-Secret verlaesst den Prozess NIE. ──
   const ADVERSARIALE_ZIELE = [
     ["http statt https", `http://${PROD_HOST}/api/cron/worker-weck`, /nicht-https/],
-    ["fremder Host (vercel.app gehoert JEDEM Vercel-Kunden)", "https://angreifer.vercel.app/api/cron/worker-weck", /fremder-host/],
+    ["fremder Host mit derselben Domain-Endung", "https://fremd.example.test/api/cron/worker-weck", /fremder-host/],
     ["fremder Host (beliebige Domain)", "https://evil.example.com/api/cron/worker-weck", /fremder-host/],
     ["Zugangsdaten in der URL", `https://user:pass@${PROD_HOST}/api/cron/worker-weck`, /zugangsdaten/],
     ["anderer Pfad", `https://${PROD_HOST}/api/ops/jobqueue`, /falscher-pfad/],
@@ -481,8 +481,8 @@ async function main() {
     const sqs = dispatch.erstelleTransport({ ...basis }, { sqsSende: async () => {} });
     const selbst = dispatch.erstelleTransport(
       { ...basis, HELMUT_JOB_TRANSPORT: "selbstweck",
-        HELMUT_WORKER_WAKE_URL: "https://helmut-pilot.vercel.app/api/cron/worker-weck",
-        CRON_SECRET: "s", VERCEL_PROJECT_PRODUCTION_URL: "helmut-pilot.vercel.app" }, {});
+        HELMUT_WORKER_WAKE_URL: "https://pilot.example.test/api/cron/worker-weck",
+        CRON_SECRET: "s", VERCEL_PROJECT_PRODUCTION_URL: "pilot.example.test" }, {});
     // HAERTUNG 2026-08-14/2: OHNE Angabe greift der neue Standard `sqs` — nicht mehr der
     // selbst gebaute Selbstweck.
     assert.strictEqual(sqs.name, "sqs");
@@ -562,8 +562,8 @@ async function main() {
   // ob der Transport gerade zustellen kann, ob das Ziel erreichbar ist, ob die Zugangsdaten
   // beim Empfaenger wirken oder ob je ein echter Weckruf stattfand.
   abschnitt("13 · Aktivierungsvorpruefung: neun Konfigurationszustaende, maschinenlesbar unterschieden");
-  const ANKER = { VERCEL_PROJECT_PRODUCTION_URL: "helmut-pilot.vercel.app" };
-  const WECK_OK = "https://helmut-pilot.vercel.app/api/cron/worker-weck";
+  const ANKER = { VERCEL_PROJECT_PRODUCTION_URL: "pilot.example.test" };
+  const WECK_OK = "https://pilot.example.test/api/cron/worker-weck";
   const SELBSTWECK = {
     HELMUT_SCALABLE_PIPELINE: "on", HELMUT_KLASSEN_GRENZEN: "on",
     HELMUT_JOB_DISPATCH_MODE: "queue", HELMUT_JOB_TRANSPORT: "selbstweck",
@@ -664,7 +664,7 @@ async function main() {
   await check("13.10 Der Status gibt WEDER Secret NOCH Adresse NOCH Hostnamen aus", () => {
     const text = JSON.stringify(dispatch.aktivierungsVorpruefung(SELBSTWECK, {}));
     assert.ok(!text.includes("streng-geheim"), "kein CRON_SECRET im Status");
-    assert.ok(!text.includes("helmut-pilot.vercel.app"), "kein Deployment-Host im Status");
+    assert.ok(!text.includes("pilot.example.test"), "kein Deployment-Host im Status");
     assert.ok(!text.includes("/api/cron/worker-weck"), "keine Weckziel-Adresse im Status");
   });
   await check("13.11 Ein unbekannter Modus wirkt als off und wird als Widerspruch benannt", () => {
