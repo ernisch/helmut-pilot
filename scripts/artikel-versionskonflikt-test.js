@@ -1142,6 +1142,36 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     await w.run();
     A.equal(w.q.alle().length, 1);
   });
+  await test("Wiederbeobachtete undatierte amtliche Fassungen behalten die belegte Ersterfassung", async () => {
+    const quelle = require("../lib/helmut/quellenarchitektur/seeds/fach-parteiquellen").ZUSAETZLICHE_QUELLEN
+      .find(q => q.id === "bt-fach-arbeit-soziales-rss");
+    const w = welt({ konflikte: 0, gute: 3 });
+    w.source.payload.quelle = { id: quelle.id, url: quelle.url, crawlMethod: "rss" };
+    w.items = w.items.map(i => ({ ...i, publishedAt: null, retrievedAt: new Date(now - 1000).toISOString(),
+      sourceId: quelle.id, sourceName: quelle.name, sourceType: "committee" }));
+    const rows = w.items.map(D.toRawDocumentRow);
+    const erstgesehen = ["2026-10-25T10:00:00Z", "2026-11-02T10:00:00Z", rows[2].retrieved_at];
+    w.archiv.clear();
+    for (const [i, row] of rows.entries()) {
+      const gespeichert = { ...row, retrieved_at: erstgesehen[i] };
+      w.kanonisch.set(row.id, gespeichert);
+      w.archiv.set(key(row), gespeichert);
+    }
+    // Ein bestehender unveränderlicher Stand behält seine erste Abrufzeit.
+    w.deps.persistRohdokumente = async () => ({ ok: true, neuIds: [], bestaetigteIds: rows.map(r => r.id),
+      quellenstaende: Object.fromEntries(rows.map(r => [r.id, R.standHash(r)])),
+      quellenversionen: rows.map(r => ({ id: r.id, stand: R.standHash(r) })), fundstellenBestaetigt: true });
+    const r = await w.run();
+    A.equal(r.ok, true);
+    A.equal(r.bestaetigtOhneTagesauftrag, 1);
+    A.deepEqual(w.calls.map(j => j.payload.dokumentIds[0]).sort(), rows.slice(1).map(r => r.id).sort());
+    A(w.calls.every(j => j.priority === 50 && !j.payload.artikelFehler));
+
+    w.archiv.delete(key(rows[0]));
+    await A.rejects(w.run(), /tageskandidat-version-nicht-pruefbar/);
+    w.archiv.set(key(rows[0]), { ...rows[0], retrieved_at: new Date(now + 1000).toISOString() });
+    await A.rejects(w.run(), /tageskandidat-version-fehlt/);
+  });
   await test("Undatierter Ausschuss-Feed macht nachweislich alte amtliche Originale nicht wieder aktuell", async () => {
     const w = welt({ gute: 0 });
     const feedId = "bt-fach-europaeische-union-rss";
@@ -1431,6 +1461,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       A.deepEqual(w.forbidden, []);
     }
   });
-  if (!only) A.equal(count, 35);
+  if (!only) A.equal(count, 36);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
