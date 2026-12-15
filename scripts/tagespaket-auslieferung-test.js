@@ -120,6 +120,7 @@ function bindeTeststand(f) {
       const defekt = await lies();
       A.equal(defekt.briefing.available, false);
       A.equal(defekt.briefing.reason, "tagespaket-quittung-nicht-bestaetigt");
+      A.equal(defekt.briefing.currentRadarState.quality.reason, "store-error");
       zeilen.delete(fehlerId);
       zeilen.set(receiptId, clone(originalReceipt));
       zeilen.get(receiptId).payload.berlinTag = "2026-09-12";
@@ -272,6 +273,8 @@ function bindeTeststand(f) {
     A.equal(r.briefing.lageBriefing.vomVortag.tag, day);
     A.equal(r.briefing.lageBriefing.vomVortag.erzeugtAm, f.row.generated_at);
     A.equal(r.briefing.available, false); A.equal(r.briefing.reason, "tagespaket-fehlt"); A.equal(r.briefing.generatedAt, null);
+    A.equal(r.briefing.currentRadarState.quality.reason, "tagespaket-fehlt");
+    A.equal(r.briefing.currentRadarState.quality.sourcesLoaded, false);
     A.deepEqual(r.briefing.items, []); A.equal(r.frischeKontext, null);
     const zuAlt = await f.read({ now: new Date(now.getTime() + 74 * 3600 * 1000) });
     A.deepEqual(zuAlt.briefing.lageBriefing.vorgaenge, []); A.equal(Object.hasOwn(zuAlt.briefing.lageBriefing, "vomVortag"), false);

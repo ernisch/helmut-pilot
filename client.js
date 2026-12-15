@@ -8880,6 +8880,13 @@ function radarAdditionalContext(item) {
 // echte ruhige Tag.
 function radarDisruption(state) {
   const reason = String((state && state.quality && state.quality.reason) || "");
+  if (reason === "tagespaket-fehlt" && state?.status !== "error" && state?.quality?.status !== "error") {
+    return {
+      kind: "datenluecke",
+      title: "Noch kein Radar-Tagesstand",
+      sub: "Für heute liegt noch kein Tagespaket vor. Die Quellenabdeckung für diesen Stand ist offen."
+    };
+  }
   if (reason === "store-error" || reason === "v3-store-disabled" || (reason !== "budget" && (state?.available === false || state?.status === "error" || state?.quality?.status === "error"))) {
     return {
       kind: "stoerung",
