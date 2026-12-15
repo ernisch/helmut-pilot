@@ -373,7 +373,7 @@ async function main() {
     }
     assert.equal((await anfrage(briefingPort, null, "/api/app/start", bearer)).status, 404);
     for (const art of ["lage", "morgen"]) assert.deepEqual(await briefingLauf(art, privateEnv),
-      { httpStatus: 200, anfrageBestaetigt: true, ausgabefensterUebersprungen: true });
+      { httpStatus: 200, anfrageBestaetigt: true, ausgabefensterUebersprungen: true, ausgabeAbgeschlossen: false });
     console.log("PASS zwei reguläre Ausgabe-GETs ausschließlich im privaten Listener, echter Zeitfenster-Skip");
     await new Promise(resolve => app.close(resolve));
     app = null;
