@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**15.12. 02:40 Berlin.** [Hetzner-Releases](betrieb/hetzner-release-automatik-20261214.md) aktiv. `e5e43754` live, Status in [#1721](https://github.com/ernisch/helmut-pilot/pull/1721) bestätigt. Erster App-Wechsel 01:55 Berlin. [Beleg #1726](https://github.com/ernisch/helmut-pilot/pull/1726).
+**15.12. 03:21 Berlin.** [Hetzner-Releases](betrieb/hetzner-release-automatik-20261214.md) mit GitHub-Signal, Ping 204. Timer als Rückfall. [Live-Status #1721](https://github.com/ernisch/helmut-pilot/pull/1721) · [Erster Wechsel #1726](https://github.com/ernisch/helmut-pilot/pull/1726).
 **14.12. [Hostingwechsel #1685](https://github.com/ernisch/helmut-pilot/pull/1685).** Website, App, Worker und private Timer auf Hetzner. Pilot unveröffentlicht. Morgenabnahme 15.12. 07:40 Berlin offen.
 **12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Betriebsbeleg](betrieb/produktionsauftraege-0215-20261212.md)
 **12.12. Morgen.** 39/41, 31 Analysen gesperrt. [#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7652138906) · [Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)
