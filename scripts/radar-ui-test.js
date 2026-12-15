@@ -233,6 +233,12 @@ api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("v3-store-disa
 check("Störung: v3-store-disabled wird ebenfalls als Störung gezeigt",
   api.render().includes('data-empty-kind="stoerung"'));
 
+api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("tagespaket-fehlt") });
+const htmlOhnePaket = api.render();
+check("Vor dem Tagespaket bleibt die Quellenabdeckung offen",
+  htmlOhnePaket.includes("Noch kein Radar-Tagesstand") && htmlOhnePaket.includes('data-empty-kind="datenluecke"')
+  && !htmlOhnePaket.includes("Radar derzeit nicht ladbar"));
+
 api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("keine-vorgaenge") });
 const htmlGap = api.render();
 check("Keine Daten: keine-vorgaenge -> 'Noch keine Datengrundlage' (Datenlücke, kein ruhiger Tag)",
