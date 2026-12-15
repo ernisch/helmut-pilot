@@ -546,6 +546,38 @@ test("Wirtschaftsdienst speichert erfolgreiche Artikel und holt nur offene Origi
   }
 });
 
+test("Bereits geplante amtliche Ausschussfeeds decken vorbereitete Fachpakete gezielt ab", () => {
+  const w = welt();
+  const model = require("../lib/helmut/quellenarchitektur").buildFullModel();
+  const fach = "Ausschuss für Gesundheit";
+  const paket = { id: "pkg-fach-gesundheit", key: "fach-gesundheit", status: "prepared" };
+  const id = "rp-bt-fach-gesundheit-rss";
+  const { legacy_source_id, publisher_id, url, method, parser } = model.retrievalPaths.find(p => p.id === id);
+  const weg = { id, legacy_source_id, publisher_id, url, method, parser, status: "healthy", activation_mode: "always_on" };
+  const presse = w.pfad("fachpresse", ["fachmedien"], "journalistic", { activation_mode: "always_on" });
+  w.katalog.packages.push(paket);
+  w.katalog.retrievalPaths.push(weg);
+  w.katalog.publishers.push(...model.publishers.filter(p => p.id === weg.publisher_id));
+  w.katalog.packagePaths.push(...[weg.id, presse.id].map(retrieval_path_id => ({ package_id: paket.id, retrieval_path_id })));
+  const plan = () => Q.planFuerMandat({ ...w.profil, committees: [], deputyCommittees: [fach] }, w.katalog);
+  const fachPfade = label => plan().find(b => b.name === `${label} (${fach})`).pfade;
+  A.deepEqual(fachPfade("Zuständige Ausschüsse"), [weg]);
+  A.deepEqual(fachPfade("Fachberichterstattung"), []);
+
+  const original = weg.url;
+  weg.url = "https://www.bundestag.de/static/appdata/includes/rss/familie.rss";
+  A.deepEqual(fachPfade("Zuständige Ausschüsse"), []);
+  weg.url = original;
+  weg.rights_review_required = true;
+  A.deepEqual(fachPfade("Zuständige Ausschüsse"), []);
+  delete weg.rights_review_required;
+  weg.activation_mode = "auto";
+  A.deepEqual(fachPfade("Zuständige Ausschüsse"), []);
+  weg.activation_mode = "always_on";
+  paket.status = "paused";
+  A.deepEqual(fachPfade("Zuständige Ausschüsse"), []);
+});
+
 test("Freigegebener iRights-Abruf deckt Digitales für Haupt- und Stellvertretungsmandate ab", async () => {
   const w = welt();
   const key = "fach-digitales-staatsmodernisierung";
