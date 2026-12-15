@@ -1,5 +1,7 @@
 "use strict";
 
+const { keinFernzugriff, historischerPrueftransport } = require("./historischer-prueftransport");
+
 // Reiner Betreiberleser des bereits veroeffentlichten App-Vertrags.
 // Keine Profile aktivieren, keine Kontoanmeldung, kein Modell und kein Writer.
 const { PROJECT_URL } = require("./github-fachzyklus-a");
@@ -7,9 +9,10 @@ const { pruefe } = require("./github-laufzeitpruefung");
 const Z = require("../lib/helmut/testnachweis-ziel500");
 const E = require("../lib/helmut/testnachweis-ergebnisse");
 const { hash, fordere, DirektAbbruch } = require("../lib/helmut/testkohorte-direkt500");
-const APP = "https://helmut-pilot.vercel.app";
+const APP = "https://historischer-nachweis.invalid";
 
-async function ausfuehren({ env = process.env, fetchFn = global.fetch, now = () => new Date() } = {}) {
+async function ausfuehren({ env = process.env, fetchFn = keinFernzugriff, now = () => new Date() } = {}) {
+  fetchFn = historischerPrueftransport(fetchFn);
   const results = [], start = now().getTime();
   try {
     fordere(env.GITHUB_REPOSITORY === "ernisch/helmut-pilot" && env.GITHUB_REF === "refs/heads/main"

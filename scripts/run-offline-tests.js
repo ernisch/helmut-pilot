@@ -301,6 +301,7 @@ const STANDARD = new Set([
   "saas-foundation-test.js",                // keine Personen-Fallbacks, Tenant-Kontext blockt
   "jobqueue-sicherheit-test.js",            // Sicherheit/Mandantentrennung der Warteschlange
   "admin-config-diagnose-test.js",          // Admin-Authz + keine Secrets in der Diagnose
+  "historischer-prueftransport-test.js",     // Alt-Nachweise verweigern den echten HTTP-Transport
   "provider-runtime-attestation-test.js",   // enger Cron-Bearer-Laufzeitbeleg ohne DB/Anbieter/Secrets
   "provider-runtime-auth-rebind-test.js",   // neue Nonce/Verifier-Bindung, feste Frist; keine privaten Credentials
   "provider-runtime-single-probe-test.js", // feste Einzelprobe: Auth, echter Mehrprozess-CAS und Kostenriegel; lokaler Testtransport

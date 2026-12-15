@@ -21,7 +21,7 @@ function fixture({ policy, expectedHash, identityChange = x => x, inputChange = 
     writeEnvelope: (name, value) => { A(!files.has(name)); files.set(name, value); },
     persistCheckpoint: cp => checkpoints.push(cp), fetchFn: async (url, options) => {
       calls.push(url); A.equal(options.method, "GET"); A.equal(options.redirect, "error");
-      A.equal(new URL(url).origin, "https://helmut-pilot.vercel.app");
+      A.equal(new URL(url).origin, "https://historischer-nachweis.invalid");
       A.equal(options.headers["x-helmut-production-commit"], env.HELMUT_PRODUCTION_COMMIT);
       A.equal(options.headers["x-helmut-publication-eligibility-hash"], expectedHash || undefined);
       if (new URL(url).pathname === "/api/release/dip-resolver") {

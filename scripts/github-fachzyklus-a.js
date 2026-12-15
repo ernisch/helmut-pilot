@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 "use strict";
 
+const { keinFernzugriff, historischerPrueftransport } = require("./historischer-prueftransport");
+
 // Genau eine kontrollierte Production-Pipeline-Scheibe fuer Stufe A nach SR §41.
 // Der Ausfuehrer liest alle Starttore frisch, gibt keine Kennungen oder Secrets
 // aus und wiederholt einen fehlgeschlagenen oder unbekannten Aufruf niemals.
@@ -14,7 +16,7 @@ const { pruefe: leseKonfiguration } = require("./github-laufzeitpruefung");
 const CRONS = require("../lib/helmut/zeitplan.json").crons;
 
 const PROJECT_URL = "https://ddckuvvpcytqbyfmbvie.supabase.co";
-const PUBLIC_URL = "https://helmut-pilot.vercel.app";
+const PUBLIC_URL = "https://historischer-nachweis.invalid";
 const CONFIRM = "FACHZYKLUS_A_EINE_SCHEIBE_BESTAETIGT";
 const ZUSATZ_RESERVE_USD = 2;
 const PFLICHTKLASSEN = Object.freeze([
@@ -140,8 +142,9 @@ function kostenBefund(data, counter, utcDay) {
     prognoseUsd: mitLueckenreserveUsd + ZUSATZ_RESERVE_USD, atomarerUsdRiegel: false };
 }
 
-async function ausfuehren({ env = process.env, fetchFn = global.fetch,
+async function ausfuehren({ env = process.env, fetchFn = keinFernzugriff,
   now = () => new Date() } = {}) {
+  fetchFn = historischerPrueftransport(fetchFn);
   let ausgeloest = false;
   let vorKosten = null;
   try {

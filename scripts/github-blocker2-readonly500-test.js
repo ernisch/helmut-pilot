@@ -26,7 +26,7 @@ function fixture(change = () => {}, failure = null) {
     writeEnvelope: async (name, value) => { A(!envelopes.has(name)); envelopes.set(name, value); },
     fetchFn: async (url, options) => {
       calls.push(url); A.equal(options.method, "GET"); A.equal(options.redirect, "error");
-      A.equal(new URL(url).origin, "https://helmut-pilot.vercel.app");
+      A.equal(new URL(url).origin, "https://historischer-nachweis.invalid");
       A.equal(options.headers["x-helmut-production-commit"], env.HELMUT_PRODUCTION_COMMIT);
       if (url.endsWith("/api/release/dip-resolver")) {
         identities++; A.equal(options.headers.Authorization, undefined);

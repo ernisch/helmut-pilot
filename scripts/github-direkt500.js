@@ -1,5 +1,7 @@
 "use strict";
 
+const { keinFernzugriff, historischerPrueftransport } = require("./historischer-prueftransport");
+
 // Geschuetzter Adapter fuer den bestehenden Kohorten CLI. Anlage und
 // Aktivierung benutzen provisioning.js, Facharbeit den bestehenden Cron.
 const D = require("../lib/helmut/testkohorte-direkt500");
@@ -8,8 +10,9 @@ const { kostenBefund, PROJECT_URL } = require("./github-fachzyklus-a");
 const VORFLUG = require("../lib/helmut/speicherpfad-vorflug");
 const K = require("../lib/helmut/testkosten-budget");
 async function ausfuehren({ vorgang, scharf = false, env = process.env,
-  fetchFn = global.fetch, now = () => new Date(),
+  fetchFn = keinFernzugriff, now = () => new Date(),
   schreibe = null, fortschritt = null } = {}) {
+  fetchFn = historischerPrueftransport(fetchFn);
   const vorpruefung = vorgang === "vorpruefung";
   const quellenVorlauf = vorgang === "quellenvorlauf";
   const quellenRuhe = vorgang === "quellenkontext-ruhe";
@@ -202,7 +205,7 @@ async function ausfuehren({ vorgang, scharf = false, env = process.env,
       const texteVorher = await leseTexte();
       await W.lese({ laufId: testfensterId, commit: env.GITHUB_SHA, get: db, jetzt: now, vorher: fenster });
       fachlaufAusgeloest = true;
-      const res = await fetchFn("https://helmut-pilot.vercel.app/api/cron/lage-briefing?nachlauf=fehlende-500", {
+      const res = await fetchFn("https://historischer-nachweis.invalid/api/cron/lage-briefing?nachlauf=fehlende-500", {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(295000),
         headers: { Authorization: `Bearer ${env.HELMUT_CRON_SECRET}`, Accept: "application/json",
           "x-helmut-production-commit": env.GITHUB_SHA, "x-helmut-lauf": runId,
@@ -322,7 +325,7 @@ async function ausfuehren({ vorgang, scharf = false, env = process.env,
         users: bestand.auth.users });
       const kostenVorher = kosten;
       fachlaufAusgeloest = true;
-      const res = await fetchFn("https://helmut-pilot.vercel.app/api/cron/pipeline", {
+      const res = await fetchFn("https://historischer-nachweis.invalid/api/cron/pipeline", {
         method: "GET", redirect: "error", signal: AbortSignal.timeout(295000),
         headers: { Authorization: `Bearer ${env.HELMUT_CRON_SECRET}`, Accept: "application/json" }
       });

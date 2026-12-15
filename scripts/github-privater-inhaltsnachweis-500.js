@@ -1,5 +1,7 @@
 "use strict";
 
+const { keinFernzugriff, historischerPrueftransport } = require("./historischer-prueftransport");
+
 // Optionaler, eng begrenzter Nurleser. Keine Konten, Auth-Blobs oder Secrets
 // im Nutzinhalt; kein Modell, kein Datenbankschreibzugriff, kein Login.
 const { PROJECT_URL } = require("./github-fachzyklus-a");
@@ -36,7 +38,8 @@ function pruefeBelegzeilen(rows, profile, day) {
   }
 }
 
-async function ausfuehren({ env = process.env, fetchFn = global.fetch, now = () => new Date() } = {}) {
+async function ausfuehren({ env = process.env, fetchFn = keinFernzugriff, now = () => new Date() } = {}) {
+  fetchFn = historischerPrueftransport(fetchFn);
   try {
     fordere(env.GITHUB_REPOSITORY === "ernisch/helmut-pilot" && env.GITHUB_REF === "refs/heads/main"
       && env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_RUN_ATTEMPT === "1"
@@ -98,7 +101,7 @@ async function ausfuehren({ env = process.env, fetchFn = global.fetch, now = () 
     async function leseEingabe(id) {
       pruefeFenster();
       fordere(now().getTime() - start < 240000 && ids.includes(id));
-      const r = await fetchFn("https://helmut-pilot.vercel.app/api/cron/briefing-nachweis?modus=eingabe-500&mandat="
+      const r = await fetchFn("https://historischer-nachweis.invalid/api/cron/briefing-nachweis?modus=eingabe-500&mandat="
         + encodeURIComponent(id) + "&tag=" + ctx.tag, { method: "GET", redirect: "error",
         signal: AbortSignal.timeout(60000), headers: { Authorization: `Bearer ${env.HELMUT_CRON_SECRET}`,
           Accept: "application/json", "x-helmut-production-commit": ctx.commit,
