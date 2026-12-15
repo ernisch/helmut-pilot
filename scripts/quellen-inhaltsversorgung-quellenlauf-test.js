@@ -36,7 +36,9 @@ function quellenlauf(items = [dgb, radio]) {
     if (name === "./betriebskosten-budget") return { aktiv: () => true, vertrag: () => ({ profileId: s.tenant }) };
     if (name === "./matching") return { runMatchingShadow: async () => ({}) };
     if (name === "./decisions") return { runDecisionShadow: async () => ({}) };
-    if (name === "./source-telemetry") return { buildSourceTelemetryRows: () => [], persistSourceCrawlTelemetry: async () => ({}) };
+    if (name === "./source-telemetry") return {
+      ...original(name), buildSourceTelemetryRows: () => [], persistSourceCrawlTelemetry: async () => ({})
+    };
     if (name === "./lazyUnderstanding") return { runLazyUnderstandingShadow: async value => { w.lazy.push(value); return {}; } };
     if (name === "./artikelkontext-lauf") return { runUnderstandingShadow: async (docs, overrides) => {
       s.eagerDeadlines.push(overrides.deadlineMs);
