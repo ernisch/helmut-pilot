@@ -55,6 +55,21 @@ check("durationMs nicht-numerisch -> null", s2.durationMs === null);
 check("reason auf 120 gekappt", s2.reason.length === 120);
 check("fehlender status -> 'ok' Default", s2.status === "ok");
 
+{
+  const vorher = process.env.HELMUT_COMMIT_SHA;
+  try {
+    delete process.env.HELMUT_COMMIT_SHA;
+    check("Ohne Release-Commit bleibt die Commit-Kennung leer", sanitizeProcessRun().commit === null);
+    process.env.HELMUT_COMMIT_SHA = "a".repeat(40);
+    check("Die Quittung übernimmt den Release-Commit", sanitizeProcessRun().commit === "a".repeat(40));
+    check("Eine explizite Commit-Kennung des Aufrufers hat Vorrang",
+      sanitizeProcessRun({ commit: "b".repeat(40) }).commit === "b".repeat(40));
+  } finally {
+    if (vorher === undefined) delete process.env.HELMUT_COMMIT_SHA;
+    else process.env.HELMUT_COMMIT_SHA = vorher;
+  }
+}
+
 // ── (2) Echter Persistenz-Roundtrip ueber Auth-Store ───────────────────────────
 const dataDir = path.join(__dirname, "..", ".helmut-data");
 const authFile = path.join(dataDir, "auth.json");

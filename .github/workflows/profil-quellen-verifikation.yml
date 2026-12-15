@@ -6,7 +6,7 @@ name: Profil-Quellen-Verifikation (BE/BB, PR 267)
 # amtlichen Profilseiten. Sicherheitsmuster: sprint9b-verify.yml.
 # =============================================================================
 # SICHERHEIT / GRENZEN (bewusst):
-#   - Isolierte Gegenproben ohne Secrets, externe Dienste oder Deployment,
+#   - KEINE Secrets, KEINE Supabase-/Vercel-/AWS-Verbindung, KEIN Deployment,
 #     KEIN Production-Zugriff. permissions: contents: read — schreibt NICHTS
 #     ins Repo, importiert und aktiviert NICHTS.
 #   - Abgerufen werden AUSSCHLIESSLICH die 20 parlament-profil-URLs des Pakets —
