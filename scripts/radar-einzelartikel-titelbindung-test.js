@@ -409,7 +409,32 @@ async function main(){
     ]) A.deepEqual(await lese([{ ...doc, ...fehler }]), []);
     A.deepEqual(await lese([doc], { constituency: "Anderer Ort" }), []);
   });
-  A.equal(count,14);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
+  await test("Datumsauswahl der städtischen Kalenderseite erzeugt nur eine Radarkarte", async () => {
+    const M = require("../lib/helmut/radar-veroeffentlichungen");
+    const zeit = new Date("2026-12-15T00:30:00Z");
+    const profil = { constituency: "Salzgitter-Wolfenbüttel", state: "Niedersachsen" };
+    const quelle = "region-salzgitter-arbeit-soziales";
+    const kalender = "https://www.salzgitter.de/veranstaltungskalender/extern/synthetische-ausstellung";
+    const titel = "Synthetische Ausstellung - Stadt Salzgitter";
+    const doc = (id, tag, url) => ({ id, title: titel, url, canonical_url: url, source_id: quelle,
+      published_at: `${tag}T00:00:00Z`, link_type: "direct", ko_document_links: [],
+      document_findings: [{ source_id: quelle, original_url: url, link_type: "direct" }] });
+    const varianten = ["2026-12-14", "2026-12-12", "2026-12-11"].map(tag =>
+      doc(`rd-kalender-${tag}`, tag, `${kalender}?sp%3AstartDateKey=${tag}`));
+    const andere = [doc("rd-kalender-andere", "2026-12-13", kalender.replace(/ausstellung$/, "besprechung")),
+      doc("rd-kalender-auswahl", "2026-12-12", `${kalender}?sp%3AstartDateKey=2026-12-12&id=2`)];
+    const lese = rows => M.lese(profil, { now: zeit, storage: { supabaseRequest: async () => rows } });
+    const ausgang = { currentRadarState: { status: "empty", environment: { constituency: [] } } };
+    const [neueste, ...weitere] = await lese(varianten);
+    const ausgabe = meldungen => M.ergaenze(ausgang, meldungen, zeit).currentRadarState.anzeige.environment.constituency;
+    A.deepEqual(ausgabe([neueste, ...weitere]), [neueste]);
+    A.equal(neueste.sourceUrl, varianten[0].url);
+    const [andererPfad, andereAuswahl] = await lese(andere);
+    A.deepEqual(ausgabe([neueste, ...weitere, andererPfad, andereAuswahl]), [neueste, andererPfad, andereAuswahl]);
+    const mitBasislink = { currentRadarState: { environment: { constituency: [{ ...neueste, sourceUrl: kalender }] } } };
+    A.equal(M.ergaenze(mitBasislink, weitere, zeit), mitBasislink);
+  });
+  A.equal(count,15);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
 }
 main().catch(e=>{console.error(e.stack||e);process.exitCode=1;}).finally(()=>{
   for(const [m,old] of modules)Object.assign(m,old);if(oldPolicy===undefined)delete process.env[P.ENV];else process.env[P.ENV]=oldPolicy;
