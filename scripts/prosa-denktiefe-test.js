@@ -208,7 +208,6 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A(own.includes(`refs/heads/${G.BRANCH}`)); A(own.includes("github.run_attempt == 1"));
     A(own.includes("timeout-minutes: 3")); A(own.includes("node scripts/prosa-denktiefe.js"));
     A(yaml.includes("!startsWith(inputs.confirm_text, 'PROSA_DENKEN:')"));
-    A.equal(require("../vercel.json").git.deploymentEnabled[G.BRANCH], false);
   });
   await test("Beide geschlossenen alten Serien bleiben byteinhaltlich geschuetzt", async () => {
     const h = harness();

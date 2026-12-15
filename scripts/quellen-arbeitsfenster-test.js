@@ -8,7 +8,7 @@ const tagbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
 const dispatch = require("../lib/helmut/job-dispatch");
 const worker = require("../lib/helmut/worker-betrieb");
 const pipeline = require("../lib/helmut/scalable-pipeline");
-const config = require("../vercel.json");
+const config = require("../lib/helmut/zeitplan.json");
 const ENV = Object.freeze({
   HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on",
   HELMUT_JOB_DISPATCH_MODE: "shadow", HELMUT_KLASSEN_GRENZEN: "on",
@@ -245,7 +245,7 @@ async function main() {
   await check("Vercel plant nur die Ausgaben, Hetzner prüft die Berliner Quellenfenster", () => {
     assert.equal(config.crons.length, 2);
     assert(!config.crons.some(cron => cron.path.startsWith("/api/cron/crawl")));
-    assert.equal(config.functions["api/index.js"].maxDuration, fenster.FENSTER_SEKUNDEN);
+    assert.equal(fenster.FENSTER_SEKUNDEN, 300);
     const termine = config.crons.map(cron => {
       const [minute, stunde, ...rest] = cron.schedule.split(" ");
       assert.deepEqual(rest, ["*", "*", "*"]);

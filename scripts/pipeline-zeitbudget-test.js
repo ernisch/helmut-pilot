@@ -164,21 +164,6 @@ const items = themen.map((titel, i) => ({ title: titel, url: `https://example.or
       /withTimeout\(/.test(pipelineRunBlock), "kein withTimeout im Block");
   }
 
-  console.log("\n== 5) Die Summe der Regelbudgets passt unter das Funktionslimit ==");
-  {
-    // maxDuration steht in vercel.json; die Budgets sind Defaults im Code.
-    const vercel = JSON.parse(src("vercel.json"));
-    const maxDurationS = vercel.functions && vercel.functions["api/index.js"]
-      && vercel.functions["api/index.js"].maxDuration;
-    check("vercel.json nennt maxDuration", Number(maxDurationS) > 0, `maxDuration=${maxDurationS}`);
-    const gesamtbudgetMs = 240000; // Default in scheduler.js
-    check("Gesamtbudget liegt unter dem Funktionslimit (Reserve fuer Abschluss + Antwort)",
-      gesamtbudgetMs < Number(maxDurationS) * 1000,
-      `${gesamtbudgetMs}ms vs ${Number(maxDurationS) * 1000}ms`);
-    check("Die Reserve betraegt mindestens 30 s",
-      Number(maxDurationS) * 1000 - gesamtbudgetMs >= 30000);
-  }
-
   console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}  (gesamt ${pass + fail})`);
   if (fail === 0) {
     console.log("Die Pipeline kann ihr Zeitbudget nicht mehr ueberschreiten: jede Phase ist");

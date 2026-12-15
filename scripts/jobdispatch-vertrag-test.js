@@ -9,7 +9,7 @@
 //   §3 Transport-Payload: GENAU { jobId(uuid), schemaVersion } — adversarial geprueft
 //   §4 Schatten-Transport beweist die Versandplanung, versendet nichts
 //   §5 Selbstweck-Transport: Payload, Authorisierung, Fehlerklassen, fail closed ohne Konfig
-//   §6 Vercel-Queues-Adapter: fail closed ohne SDK; korrekte SDK-Nutzung mit Attrappe
+//   §6 Unbekannte Transportnamen werden geschlossen abgewiesen
 //   §7 Dispatcher: vergeben -> senden -> bestaetigen; Transportausfall laesst alles offen
 //   §8 Schema-Version: neuer als das Deployment wird nie verarbeitet
 //   §9 Enqueue-Weiche: off = Bestand, aktiv = atomare Outbox-Variante
@@ -254,23 +254,7 @@ async function main() {
     assert.strictEqual(r.url, GUTE_URL);
   });
 
-  abschnitt("6 · Vercel-Queues-Adapter");
-  await check("6.1 Ohne installiertes SDK: fail closed mit Gruenderentscheidungs-Hinweis", () => {
-    const t = dispatch.vercelQueuesTransport({}, {});
-    assert.strictEqual(t.verfuegbar, false);
-    assert.match(t.grund, /sdk-nicht-installiert/);
-  });
-  await check("6.2 Mit SDK-Attrappe: send(topic, payload, {idempotencyKey}) nach offizieller Signatur", async () => {
-    const aufrufe = [];
-    const t = dispatch.vercelQueuesTransport(
-      { HELMUT_QUEUE_TOPIC: "helmut-test" },
-      { vercelQueueSend: async (topic, payload, opts) => { aufrufe.push({ topic, payload, opts }); } });
-    const r = await t.sende(dispatch.transportPayload(UUID));
-    assert.strictEqual(r.ok, true);
-    assert.strictEqual(aufrufe[0].topic, "helmut-test");
-    assert.deepStrictEqual(Object.keys(aufrufe[0].payload).sort(), ["jobId", "schemaVersion"]);
-    assert.strictEqual(aufrufe[0].opts.idempotencyKey, UUID);
-  });
+  abschnitt("6 · Unbekannte Transportnamen");
   await check("6.3 Ein unbekannter Transportname ist fail closed (kein stiller Rueckfall)", () => {
     const t = dispatch.erstelleTransport({ HELMUT_SCALABLE_PIPELINE: "on", HELMUT_JOB_DISPATCH_MODE: "queue", HELMUT_JOB_TRANSPORT: "taubenpost" }, {});
     assert.strictEqual(t.verfuegbar, false);
@@ -487,27 +471,23 @@ async function main() {
     const quelle = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "scalable-pipeline.js"), "utf8");
     const handlerBlock = quelle.slice(quelle.indexOf("async function handleSourceFetch"), quelle.indexOf("const HANDLER = {"));
     assert.ok(handlerBlock.length > 1000, "Handler-Block gefunden");
-    for (const verboten of ["vercel-queues", "selbstweck", "vercelQueue", "HELMUT_JOB_TRANSPORT", "HELMUT_WORKER_WAKE_URL", "transportPayload", "versendeAbsichten"]) {
+    for (const verboten of ["sqs", "selbstweck", "HELMUT_JOB_TRANSPORT", "HELMUT_WORKER_WAKE_URL", "transportPayload", "versendeAbsichten"]) {
       assert.ok(!handlerBlock.includes(verboten), `Handler-Block enthaelt '${verboten}'`);
     }
   });
   await check("11.2 Ein Transportwechsel ist reine Konfiguration (erstelleTransport ist der EINE Bauplatz)", () => {
-    // Drei Transporte, EIN Bauplatz: der Wechsel ist reine Konfiguration.
+    // Beide Transporte verwenden denselben Einstieg.
     const basis = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_JOB_DISPATCH_MODE: "queue" };
     const sqs = dispatch.erstelleTransport({ ...basis }, { sqsSende: async () => {} });
     const selbst = dispatch.erstelleTransport(
       { ...basis, HELMUT_JOB_TRANSPORT: "selbstweck",
         HELMUT_WORKER_WAKE_URL: "https://helmut-pilot.vercel.app/api/cron/worker-weck",
         CRON_SECRET: "s", VERCEL_PROJECT_PRODUCTION_URL: "helmut-pilot.vercel.app" }, {});
-    const vercel = dispatch.erstelleTransport(
-      { ...basis, HELMUT_JOB_TRANSPORT: "vercel-queues" }, { vercelQueueSend: async () => {} });
     // HAERTUNG 2026-08-14/2: OHNE Angabe greift der neue Standard `sqs` — nicht mehr der
     // selbst gebaute Selbstweck.
     assert.strictEqual(sqs.name, "sqs");
     assert.strictEqual(selbst.name, "selbstweck");
-    assert.strictEqual(vercel.name, "vercel-queues");
     assert.strictEqual(typeof sqs.sende, typeof selbst.sende);
-    assert.strictEqual(typeof selbst.sende, typeof vercel.sende);
   });
 
   abschnitt("12 · Vertikaler Pfad: Klassengrenzen in den Handlern");

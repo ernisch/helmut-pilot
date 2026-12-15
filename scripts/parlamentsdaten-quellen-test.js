@@ -409,6 +409,10 @@ async function transport(body, status, fn) {
       });
     }
     assert.equal(bundespuls.usagePolicy.recommendedCacheSeconds, 900);
+    const impressum = fs.readFileSync(path.join(__dirname, "..", "website", "impressum.html"), "utf8");
+    const canonical = /<link rel="canonical" href="([^"]+)">/.exec(impressum)?.[1];
+    assert.ok(canonical, "Die eingecheckte Website nennt die kanonische Impressumsadresse.");
+    assert.equal(bundespuls.usagePolicy.contactUrl, canonical);
     for (const source of sources) {
       assert.equal(source.rightsReviewRequired, false);
       assert.equal(source.usagePolicy.commercialUseApproved, true);

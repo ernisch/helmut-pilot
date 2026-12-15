@@ -133,7 +133,7 @@ async function quellenUndAnalysen(w) {
 function lageSpeicher(w) {
   ersetze(S, "v3StoreReady", () => true);
   ersetze(S, "supabaseRequest", w.request);
-  ersetze(S, "listSourceArchitectureRows", async () => clone(w.catalog));
+  ersetze(S, "getStorageStatus", () => ({ backend: "supabase", storeId: "main" }));
   ersetze(S, "listKnowledgeObjects", async () => [...w.kos.values()].map(clone));
   ersetze(S, "listMatchingResults", async ({ userId }) => { A.equal(userId, profile.id); return [...w.kos.values()].map(k => ({ knowledge_object_id: k.id })); });
   ersetze(S, "getSourcesForVorgang", async vg => { const ko = [...w.kos.values()].find(k => k.vorgang_id === vg); return clone(w.sources.get(ko?.id) || []); });
@@ -247,6 +247,8 @@ async function main() {
   const lage = await L.buildLageBriefing(profile, { now: new Date(), quellenBis: clock, versorgung: healthy });
   A.equal(lage.available, true, JSON.stringify(lage)); A(lage.paragraphs.length > 0); A.equal(w.lageCalls, 1);
   A(lage.parlamentsKontext.belege.some(b => b.sourceId === "bt-termine-plenum" && b.aktuell));
+  for (const path of ["/rest/v1/retrieval_paths", "/rest/v1/rpc/helmut_bt_juengste_terminstaende"])
+    A.deepEqual(w.reads.filter(r => r.path === path), [{ path, method: "GET" }]);
   pass("06:45Berlin: nativer Versorgungsleser bestätigt3/3 und echte Lage liest die gespeicherten Wissens-/Plenumbelege");
   setze(tag + "T06:10:00Z"); //07:10Berlin: neue Paketfassung.
   const cachedLage = await L.buildLageBriefing(profile, { cacheOnly: true, now: new Date(), quellenBis: Date.parse(tag + "T05:45:00Z"), versorgung: healthy });
