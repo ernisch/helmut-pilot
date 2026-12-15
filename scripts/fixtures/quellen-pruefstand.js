@@ -437,9 +437,14 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     if (art === "original") proOriginal.set(adresse, vorher + 1);
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
+    if (pilotMorgenAusfall && tag === "2026-12-15" && methode === "GET" && url.href === hib) {
+      // Eine Fehlerseite mit erfolgreichem Transport lässt den zweiten Feed
+      // erreichen und prüft das Bündel ohne einen vorgeschalteten Providerstopp.
+      return { status: 200, type: "text/html", body: "<html><body>Kein RSS-Dokument</body></html>" };
+    }
     if (pilotMorgenAusfall && tag === "2026-12-15" && methode === "GET"
-      && (ausfallAdressen.has(url.href) || url.href === plenum || url.href === hib)) {
-      injizierteAntworten.push({ tag, id: ausfallAdressen.get(url.href) ?? (url.href === hib ? "rp-bundestag" : "bt-termine-plenum"),
+      && (ausfallAdressen.has(url.href) || url.href === plenum)) {
+      injizierteAntworten.push({ tag, id: ausfallAdressen.get(url.href) ?? "bt-termine-plenum",
         antwort: 503, gelesenAm: jetzt.toISOString() });
       return { status: 503, body: "Quellenausfall im lokalen Morgenprüffall" };
     }
