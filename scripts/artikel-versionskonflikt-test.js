@@ -1301,6 +1301,88 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     }
     A.deepEqual(w.forbidden, []);
   });
+  await test("15. Dezember: amtlicher Regierungsartikel nach dynamischem Suchfund", async () => {
+    const w = welt({ konflikte: 0, gute: 0 });
+    const original = { ...item(0), title: "Jobcenter erproben digitale Vermittlung", sourceId: "bundesregierung",
+      sourceName: "Bundesregierung", sourceType: "ministry", linkType: "direct", retrievalPathId: "rp-bundesregierung",
+      url: "https://www.bundesregierung.de/breg-de/aktuelles/digitale-vermittlung-1000002",
+      content: "Die Bundesregierung hat ein Programm für die Vermittlung in Arbeit beschlossen. Jobcenter erproben die digitale Beratung in ausgewählten Regionen." };
+    const aktuell = D.toRawDocumentRow(original);
+    const suchfund = D.toRawDocumentRow({ ...original, sourceId: "synthetisch-regierungs-vorhaben", sourceType: "media",
+      sourceName: "bundesregierung.de", title: "Digitale Jobberatung - bundesregierung.de", retrievalPathId: undefined,
+      publishedAt: "2025-09-11T08:00:00Z", content: undefined, originalUrl: "https://news.google.com/rss/articles/Suche_123?oc=5" });
+    const alt = { ...suchfund, quellensuchlink: suchfund.raw.originalUrl };
+    delete alt.raw;
+    w.items = [original]; w.kanonisch.set(alt.id, alt); w.archiv.set(key(aktuell), aktuell);
+
+    const r = await w.run();
+    A.equal(r.abrufErgebnis.art, "rohfassungen");
+    const [job] = w.q.alle();
+    A.deepEqual(job.payload.quellenstaende, { [aktuell.id]: R.standHash(aktuell) });
+    A.equal(job.payload.artikelFehler, undefined);
+    const analyse = dokumente => {
+      A.equal(dokumente.length, 1);
+      A.equal(dokumente[0].summary, aktuell.summary);
+      A.equal(dokumente[0].bregOriginalNachSuchfund, true);
+      return { processed: 1, counts: { saved: 1 }, results: [{ status: "saved", promptDokumentIds: [aktuell.id] }] };
+    };
+    const ausfuehren = () => P.HANDLER.document_understanding(job, {
+      ...w.deps, env: { ...env, HELMUT_VERSTEHEN_CAS: "on" }, budget: null,
+      eagerUnderstanding: async dokumente => analyse(dokumente)
+    }, { auftragsDeadlineMs: now + 120000 });
+    await ausfuehren();
+    A.deepEqual(w.kanonisch.get(aktuell.id), alt);
+    for (const diff of [{ quellensuchlink: null }, { quellensuchlink: "https://news.google.com.example.org/rss/articles/Suche_123" },
+      { title: "Abweichender Treffer" }, { source_name: "Unbekannter Herausgeber" }, { summary: "Vorhandener Text" }]) {
+      w.kanonisch.set(aktuell.id, { ...alt, ...diff });
+      await A.rejects(ausfuehren(), /quellenstand-metadatenabweichung/);
+    }
+    A.deepEqual(w.forbidden, []);
+  });
+  await test("15. Dezember: HIB-Indexzeit ersetzt keinen bestätigten Artikel", async () => {
+    const w = welt({ konflikte: 0, gute: 0 });
+    const original = { ...item(0), title: "Bericht über Beratung zur Digitalpolitik",
+      url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1234",
+      sourceId: "bundestag", sourceName: "Bundestag", sourceType: "bundestag", linkType: "direct",
+      retrievalPathId: "rp-bundestag", publishedAt: "2026-11-13T10:00:00Z" };
+    const eingang = { ...original, title: original.title + " - Deutscher Bundestag", content: undefined,
+      sourceId: "general-hib", sourceName: "Deutscher Bundestag", retrievalPathId: "rp-general-hib",
+      publishedAt: "2026-11-13T10:17:02Z", originalUrl: "https://news.google.com/rss/articles/Hib_123?oc=5" };
+    const amtlich = D.toRawDocumentRow(original), fund = D.toRawDocumentRow(eingang);
+    const stand = R.standHash(amtlich);
+    const erledigt = P.einzelArtikelAuftrag({ id: amtlich.id, stand });
+    const jobId = "51515151-5151-4151-8151-515151515151";
+    w.items = [eingang]; w.kanonisch.set(amtlich.id, amtlich); w.archiv.set(key(amtlich), amtlich);
+    w.source.payload.quelle = { id: eingang.sourceId };
+    w.deps.request = async endpoint => {
+      const url = new URL(endpoint, "https://local.invalid");
+      A.equal(url.pathname, "/rest/v1/helmut_jobs");
+      if (url.searchParams.get("idempotency_key") !== "eq." + erledigt.idempotencyKey
+        || url.searchParams.get("status") !== "eq.erledigt") return [];
+      return [{ id: jobId, job_type: "document_understanding", tenant_id: null, status: "erledigt",
+        idempotency_key: erledigt.idempotencyKey, finished_at: new Date(now - 60000).toISOString(),
+        payload: structuredClone(erledigt.payload) }];
+    };
+    const r = await w.run();
+    A.equal(r.abrufErgebnis.art, "rohfassungen");
+    A.deepEqual(r.abrufErgebnis.analyse, [{ rohId: amtlich.id, stand, jobId }]);
+    A.deepEqual(w.kanonisch.get(amtlich.id), amtlich);
+    A.equal(w.q.alle().length, 0);
+    const diagnose = { payload: { dokumentIds: [fund.id], quellenstaende: { [fund.id]: R.standHash(fund) },
+      artikelFehler: "quellenstand-nicht-bestaetigt" } };
+    const rest = await P.HANDLER.document_understanding(diagnose, {
+      ...w.deps, env: { ...env, HELMUT_VERSTEHEN_CAS: "on" }
+    }, { auftragsDeadlineMs: now + 120000 });
+    A.equal(rest.kanonischerJobId, jobId);
+    for (const diff of [{ originalUrl: undefined }, { originalUrl: "https://news.google.com.example.org/rss/articles/Hib_123" },
+      { title: "Überarbeiteter Bericht - Deutscher Bundestag" }, { content: "Abweichender Text der Suchfundstelle." }]) {
+      w.items = [{ ...eingang, ...diff }];
+      const konflikt = await w.run();
+      A.equal(konflikt.abrufErgebnis.art, "teilweise");
+      A.deepEqual(konflikt.abrufErgebnis.analyse, []);
+    }
+    A.deepEqual(w.forbidden, []);
+  });
   await test("WirtschaftsWoche: textlose Suchdubletten mit verschiedenen Rubrikzeilen", async () => {
     const w = welt({ konflikte: 0, gute: 0 });
     const titel = 'Bundestag berät die synthetische Pflegevorlage - WirtschaftsWoche';
@@ -1476,6 +1558,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       A.deepEqual(w.forbidden, []);
     }
   });
-  if (!only) A.equal(count, 36);
+  if (!only) A.equal(count, 38);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

@@ -48,6 +48,29 @@ const tageslimit = azure ? azure.budgetMicroUsd / 1e6 : kiModi.parseTageslimit(p
 // Echte Testausgaben begrenzt ausschließlich der separate Azure-Vermittler.
 const lokalesBuchLimit = azure ? Math.max(tageslimit, 0.25) : tageslimit;
 
+async function sichereMorgenbelege(db, pfade, redaktionsschluss, tag) {
+  const { toCrawlerSource } = require("../lib/helmut/quellenarchitektur/source-mode");
+  const { speicher } = require("../lib/helmut/quellen-faelligkeit");
+  const request = db.storage.supabaseRequest;
+  const faellig = new Date(redaktionsschluss - 60000).toISOString();
+  const gelesen = redaktionsschluss - 30000;
+  const belegSpeicher = speicher({ request, storeId: "main" });
+  const auftraege = pfade.map(pfad => {
+    const id = randomUUID(), quelle = toCrawlerSource(pfad);
+    return { id, job_type: "source_fetch", status: "erledigt", freshness_window: tag + "T00Z",
+      idempotency_key: `source_fetch|fixture-15dez|${pfad.id}|${tag}`, priority: 100, tenant_id: null,
+      due_at: faellig, first_due_at: faellig, finished_at: new Date(gelesen + 1000).toISOString(),
+      payload: { art: "geteilt", quelle } };
+  });
+  await request("/rest/v1/helmut_jobs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(auftraege) });
+  for (const job of auftraege) {
+    await belegSpeicher.sichern({ id: job.id, tenantId: null, firstDueAt: faellig, payload: job.payload },
+      { art: "keine-funde", rohIds: [], analyse: [] }, gelesen);
+  }
+  note("Synthetische, gebundene Quellenbelege vor Redaktionsschluss", "simulation",
+    `${auftraege.length} ergänzende Quellenquittungen als Vorbedingung für die Kundenausgabe`);
+}
+
 function setzeTerminaleArtikelLuecke(db, tag) {
   // Nur im frisch angelegten Fixture-Speicher. Den echten DIP-Beleg und seine
   // erfolgreiche Analyse erhalten und einen zweiten terminalen Auftrag binden.
@@ -627,11 +650,12 @@ async function main(schreibeZwischenstand) {
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
     const abnahme = dreitage ? dreitage.vorbereiten(fixture) : null;
-    const eingabe = abnahme?.katalog || fixture.katalog(monat, pilotMorgen, zweiMandateTeilmorgen);
-    const mandat = abnahme?.mandat || fixture.mandat;
+    const eingabe = abnahme?.katalog || fixture.katalog(monat, pilotMorgen, zweiMandateTeilmorgen, pilotMorgen15);
+    const mandat = abnahme?.mandat || (pilotMorgen15 ? fixture.mandat15Dez : fixture.mandat);
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
       pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, pilotMorgenAusfall, abnahme, azure,
-      dipFixtureTage: zweiMandate ? szenarioTage : null, teilmorgenFeeds: eingabe.teilmorgenFeeds });
+      dipFixtureTage: zweiMandate ? szenarioTage : null,
+      teilmorgenFeeds: [...(eingabe.teilmorgenFeeds || []), ...(eingabe.morgenBelegPfade || []).map(pfad => pfad.url)] });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
@@ -723,7 +747,7 @@ async function main(schreibeZwischenstand) {
       const tagesCrons = ausgaben.filter(slot => !betriebstag || betriebstag.cron(slot));
       const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => a.zeit.localeCompare(b.zeit));
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
-      let artikelLueckeGesetzt = false, gesperrteAnalyse = null;
+      let artikelLueckeGesetzt = false, gesperrteAnalyse = null, morgenbelegeGesichert = false;
       const modellaufrufe = () => transport.zaehler.get(tag + "|modell") || 0;
       for (const slot of ablauf) {
         if (tag === pruefzeiten[1] && slot.zeit === "00:15" && slot.worker) continue;
@@ -738,6 +762,10 @@ async function main(schreibeZwischenstand) {
           if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag, paketerholung ? profil : null);
           kundenausgaben.push(ausgabe);
           continue;
+        }
+        if (pilotMorgen15 && !morgenbelegeGesichert && soll * 1000 >= redaktionsschluss) {
+          await sichereMorgenbelege(db, eingabe.morgenBelegPfade, redaktionsschluss, tag);
+          morgenbelegeGesichert = true;
         }
         const pruefeArtikelLuecke = artikelLuecke || (dreitage && !betriebstag && tag === dreitage.dipUnbelegt.tag);
         if (pruefeArtikelLuecke && !artikelLueckeGesetzt && soll * 1000 >= redaktionsschluss) {
@@ -968,8 +996,10 @@ async function main(schreibeZwischenstand) {
         }
         if (pilotMorgenAusfall) {
           const [ausgabe] = kundenausgaben;
-          const ausgefalleneFeeds = new Set(transport.injizierteAntworten.filter(e => e.id.startsWith("rp-bt-fach-")).map(e => e.id));
-          assert.equal(ausgefalleneFeeds.size, 11, "Die elf betroffenen Ausschusswege müssen tatsächlich ausfallen");
+          const ausgefalleneFeeds = tagesbericht.quellen.filter(q => fixture.PILOT_AUSFALL_15_DEZ.has("rp-" + q.quelle));
+          assert.equal(ausgefalleneFeeds.length, 11);
+          assert(ausgefalleneFeeds.every(q => q.abruf === "voruebergehend_blockiert"),
+            "Die elf betroffenen Ausschusswege müssen tatsächlich ausfallen");
           const morgenslots = laeufe.filter(lauf => lauf.morgenversorgung);
           assert.equal(morgenslots.length, 2, "Beide regulären Morgenslots müssen quittiert sein");
           assert(morgenslots.every(lauf => lauf.morgenversorgung.vollstaendig === false),
@@ -984,6 +1014,19 @@ async function main(schreibeZwischenstand) {
           "Sichtbare Inhalte oder konkrete Lücken fehlen: " + JSON.stringify(ausgabe));
           note("15. Dezember · brauchbare Teilfassung um 07:30 Uhr", "geprueft",
             `Elf simulierte Ausschussausfälle, kein vollständiger Abschluss, sichtbare Lücken und belegte Inhalte in Briefing, Lage und Radar.`);
+          continue;
+        }
+        if (pilotMorgen15) {
+          const [ausgabe] = kundenausgaben;
+          assert(morgenbelegeGesichert && morgenstand?.abrufbar && morgenstand.vollstaendig
+            && morgenstand.mitDipBeleg && morgenstand.lageQuellenGebunden && tagesbericht.lageFrist && tagesbericht.briefingFrist,
+          "Ausreichende Quellenbelege ergeben kein rechtzeitiges vollständiges Paket: " + JSON.stringify(morgenstand));
+          assert(ausgabe.gebunden && ausgabe.vollstaendig && ausgabe.briefing.sichtbarerFachinhalt && ausgabe.briefing.hatTagesanlass
+            && ausgabe.lage.sichtbareVorgaenge && ausgabe.lage.absaetze === 2
+            && ausgabe.radar.status === "fresh" && ausgabe.radar.sichtbareSignale,
+          "Vollständige Kundenausgabe fehlt: " + JSON.stringify(ausgabe));
+          note("15. Dezember · vollständiges Morgenbriefing um 07:30 Uhr", "geprueft",
+            "Quittungsgebundenes Briefing mit Tagesanlass, zwei belegten Lageabsätzen und aktuellem Radar.");
           continue;
         }
         if (saubererMorgen && ki503) {

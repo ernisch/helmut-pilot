@@ -64,10 +64,28 @@ const TEILMORGEN_PFADE = new Set([
   "rp-bt-fach-gesundheit-rss", "rp-fach-aerztezeitung-rss", "rp-fach-g-ba-rss"
 ]);
 
-function katalog(monat = false, pilotMorgen = false, teilmorgen = false) {
+// Bestätigte, rein synthetische Abrufe vervollständigen die Informationsbereiche
+// des 15. Dezember. Die realen Katalogwege bleiben weiterhin im eigentlichen
+// Worker-Nachlauf. Die ergänzenden Testquittungen tragen keine Modellinhalte.
+const MORGEN_15_DEZ_PAKETWEGE = [
+  ["bund-basis", "rp-tagesschau-politik"],
+  ["fach-wirtschaft-energie", "rp-bt-fach-wirtschaft-energie-rss"],
+  ["fach-wirtschaft-energie", "rp-fach-dlf-wirtschaft-rss"],
+  ["arbeit-und-soziales", "rp-bmas"],
+  ["arbeit-und-soziales", "rp-bt-fach-arbeit-soziales-rss"],
+  ["arbeit-und-soziales", "rp-fach-g-ba-rss"],
+  ["arbeit-und-soziales", "rp-fach-aerztezeitung-rss"],
+  ["fach-digitales-staatsmodernisierung", "rp-bt-fach-digitales-staatsmodernisierung-rss"],
+  ["fach-digitales-staatsmodernisierung", "rp-fach-irights-rss"],
+  ["regional-berlin", "rp-rbb24-politik"]
+];
+
+const mandat15Dez = Object.freeze({ ...mandat, constituency: null, state: "Berlin", listenmandat: true });
+
+function katalog(monat = false, pilotMorgen = false, teilmorgen = false, morgen15Dez = false) {
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
   const { resolveProfilePackages } = require("../../lib/helmut/quellenarchitektur/profile-packages");
-  const pakete = resolveProfilePackages(mandat);
+  const pakete = resolveProfilePackages(morgen15Dez ? mandat15Dez : mandat);
   const publishers = [
     ["publisher-bundestag.de", "bundestag.de", "parliament", "official_primary"],
     ["publisher-dip.bundestag.de", "dip.bundestag.de", "parliament", "official_primary"],
@@ -123,6 +141,29 @@ function katalog(monat = false, pilotMorgen = false, teilmorgen = false) {
   weg({ id: "rp-fixture-pausiert", publisher_id: "publisher-fixture.invalid", method: "rss",
     status: "paused", url: `${VERLAG}/feeds/gesperrt.xml` }, "pkg-bund-basis");
   const teilmorgenFeeds = [];
+  const morgenBelegPfade = [];
+  if (morgen15Dez) {
+    const standard = require("../../lib/helmut/quellenarchitektur/paket-vollstaendigkeit").buildCompletenessModel();
+    for (const [paket, pfadId] of MORGEN_15_DEZ_PAKETWEGE) {
+      const paketId = `pkg-${paket}`;
+      const bestehtSchon = retrievalPaths.some(p => p.id === pfadId);
+      if (bestehtSchon) {
+        links.add(paketId);
+        packagePaths.push({ package_id: paketId, retrieval_path_id: pfadId });
+        continue;
+      }
+      const { id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority, max_items }
+        = standard.paths.find(p => p.id === pfadId);
+      if (!publishers.some(p => p.id === publisher_id)) {
+        const { id: herausgeberId, name: herausgeber, canonical_domain, publisher_type, evidence_role }
+          = standard.publishers.find(p => p.id === publisher_id);
+        publishers.push({ id: herausgeberId, name: herausgeber, canonical_domain, publisher_type, evidence_role });
+      }
+      const pfad = { id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority, max_items };
+      weg(pfad, paketId);
+      morgenBelegPfade.push(pfad);
+    }
+  }
   if (teilmorgen) {
     const { v1Sources } = require("../../lib/helmut/sources");
     const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
@@ -155,7 +196,8 @@ function katalog(monat = false, pilotMorgen = false, teilmorgen = false) {
     id, key: keyFuerId.get(id) || id.slice(4), name: id, status: "active",
     is_base: pakete.required.includes(keyFuerId.get(id) || id.slice(4))
   }));
-  return { publishers, retrievalPaths, packages, packagePaths, ...(teilmorgen ? { teilmorgenFeeds } : {}) };
+  return { publishers, retrievalPaths, packages, packagePaths,
+    ...(teilmorgen ? { teilmorgenFeeds } : {}), ...(morgen15Dez ? { morgenBelegPfade } : {}) };
 }
 
 const leer = "<rss><channel></channel></rss>";
@@ -681,4 +723,5 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
   return { ...fixtures, stoppe };
 }
 
-module.exports = { mandat, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE, pilotmeldung, pilotPflichtfeeds };
+module.exports = { mandat, mandat15Dez, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE,
+  pilotmeldung, pilotPflichtfeeds, PILOT_AUSFALL_15_DEZ };
