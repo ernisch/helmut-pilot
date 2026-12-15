@@ -298,6 +298,26 @@ test("Der amtliche HIB-Fachfeed belegt Ausschussarbeit und Parlamentsvorgänge f
   A.deepEqual(fremd.find(b => b.name.startsWith("Fachbezogene Parlamentsvorgänge")).pfade, []);
 });
 
+function wirtschaftsdienstOriginal(nummer, title, abstract, autor = "Mara Beispiel") {
+  const doi = `10.2478/wd-2026-${nummer}`, url = `https://reference-global.com/article/${doi}`;
+  const rechte = `<div class="text-neutral-20 leading-relaxed"><p>© 2026 ${autor}, published by ZBW – Leibniz-Informationszentrum Wirtschaft<br/>This work is licensed under the <a href="https://creativecommons.org/licenses/by/4.0">Creative Commons Attribution 4.0 License</a>.</p></div>`;
+  const daten = { "@type": "ScholarlyArticle", url, identifier: { propertyID: "doi", value: doi },
+    headline: title, isPartOf: { issn: "1613-978X" }, isAccessibleForFree: true, author: [{ name: autor }] };
+  const html = `<head><link rel="canonical" href="${url}"><meta property="og:url" content="${url}">
+    <meta name="citation_doi" content="${doi}"><meta name="citation_title" content="${title}">
+    <meta name="dc.title" content="${title}"><meta name="citation_publication_date" content="2026/12/14">
+    <meta name="dc.description" content="${abstract}"><meta name="citation_abstract" content="${abstract}">
+    <script type="application/ld+json">${JSON.stringify(daten)}</script></head>
+    <div id="main-content"><h1>${title}</h1>${rechte}</div>`;
+  return { url, html, rechte };
+}
+
+function wirtschaftsdienstRSS(urls) {
+  return `<rss version="2.0"><channel><copyright>All rights reserved</copyright>${urls.map(url =>
+    `<item><title>Fremder Feedtext</title><link>${url}</link><description>Gesperrter Text.</description>
+      <pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate></item>`).join("")}</channel></rss>`;
+}
+
 test("Wirtschaftsdienst deckt Wirtschafts- und Sozialpolitik aus einmal beschafften Originalmetadaten ab", async () => {
   const W = require("../lib/helmut/quellen-wirtschaftsdienst");
   const C = require("../lib/helmut/crawler"), D = require("../lib/helmut/dedup");
@@ -320,17 +340,10 @@ test("Wirtschaftsdienst deckt Wirtschafts- und Sozialpolitik aus einmal beschaff
   const digital = Q.planFuerMandat({ ...w.profil, committees: ["Digitales und Staatsmodernisierung"] }, w.katalog);
   A.deepEqual(fachbereich(digital).pfade, []);
 
-  const doi = "10.2478/wd-2026-0999", url = `https://reference-global.com/article/${doi}`;
   const abstract = "Der Prüfartikel erläutert die Folgen neuer Investitionen für die Energieversorgung und die Beschäftigung.";
   const title = "Synthetische Analyse zur Investitionspolitik";
-  const xml = `<rss version="2.0"><channel><copyright>All rights reserved</copyright><item>
-    <title>Fremder Feedtext</title><link>${url}</link><description>Gesperrter Text.</description>
-    <pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>`;
-  const html = `<link rel="canonical" href="${url}"><meta property="og:url" content="${url}">
-    <meta name="citation_doi" content="${doi}"><meta name="citation_title" content="${title}">
-    <meta name="dc.title" content="${title}"><meta name="citation_publication_date" content="2026/12/13">
-    <meta name="dc.description" content="${abstract}"><meta name="citation_abstract" content="${abstract}">
-    <a href="https://creativecommons.org/licenses/by/4.0" title="Attribution 4.0">Lizenz</a>`;
+  const { url, html, rechte } = wirtschaftsdienstOriginal("0999", title, abstract);
+  const xml = wirtschaftsdienstRSS([url]);
   const pruefe = (antwort, aberQuelle = quelle) => C.crawlAllSources([aberQuelle], {
     fetchUrl: async (ziel, _, opts) => {
       A.equal(opts.allowedHost, "reference-global.com");
@@ -343,13 +356,194 @@ test("Wirtschaftsdienst deckt Wirtschafts- und Sozialpolitik aus einmal beschaff
   A.equal(result.rawItems.length, 1);
   const row = D.toRawDocumentRow(result.rawItems[0]);
   A.equal(row.title, title);
-  A.equal(row.published_at, "2026-12-13T00:00:00.000Z");
+  A.equal(row.published_at, "2026-12-14T00:00:00.000Z");
   A.equal(row.summary, abstract);
   A(W.lese(row));
   A.equal(W.lese({ ...row, summary: "Fremder Text" }), null);
   A.equal((await pruefe(html.replace("/licenses/by/", "/licenses/by-nc/"))).successfulSources, 0);
   A.equal((await pruefe(html.replace("citation_doi", "ungebundene_doi"))).successfulSources, 0);
+  for (const fremd of [
+    html.replace(rechte, "") + `<footer>${rechte}</footer>`,
+    html.replace(rechte, `<script>${JSON.stringify(rechte)}</script>`),
+    html.replace(rechte, rechte.replace("Mara Beispiel", "Fremder Urheber")),
+    html.replace(rechte, rechte + rechte),
+    html.replace(rechte, rechte.replace("<div ", "<div hidden ")),
+    html.replace(rechte, `<section hidden>${rechte}</section>`),
+    html.replace('rel="canonical"', 'rel="anderer-Artikel"'),
+    html.replace(`<meta name="dc.description" content="${abstract}">`, ""),
+    html.replace(`<meta name="dc.description" content="${abstract}">`,
+      `<!-- <meta name="dc.description" content="${abstract}"> -->`),
+    html.replace(`<meta name="dc.description" content="${abstract}">`,
+      `<template><meta name="dc.description" content="${abstract}"></template>`),
+    html.replace(`<meta name="dc.description" content="${abstract}">`, "")
+      + `<meta name="dc.description" content="${abstract}">`
+  ]) A.equal((await pruefe(fremd)).successfulSources, 0);
+  const kopie = structuredClone(row);
+  kopie.raw.parlamentsdatenHerkunft.lizenz.autoren = ["Fremder Urheber"];
+  A.equal(W.lese(kopie), null);
   A.equal((await pruefe(html, { ...quelle, rssUrl: "https://example.invalid/rss" })).successfulSources, 0);
+});
+
+test("Wirtschaftsdienst speichert erfolgreiche Artikel und holt nur offene Originale im selben Queue-Auftrag nach", async () => {
+  const W = require("../lib/helmut/quellen-wirtschaftsdienst");
+  const C = require("../lib/helmut/crawler"), D = require("../lib/helmut/dedup");
+  const P = require("../lib/helmut/scalable-pipeline"), R = require("../lib/helmut/roh-quellenstaende");
+  const S = require("../lib/helmut/storage");
+  const erfolgreich = wirtschaftsdienstOriginal("0901", "Kommunen investieren in neue Energienetze",
+    "Der erste Artikel untersucht die Finanzierung von Netzanschlüssen in den beteiligten Kommunen.");
+  const offen = wirtschaftsdienstOriginal("0902", "Berufliche Weiterbildung nach langer Arbeitslosigkeit",
+    "Eine Studie untersucht die Teilnahme nach längerer Arbeitslosigkeit und den Zugang zu beruflicher Qualifizierung.");
+  const dritter = wirtschaftsdienstOriginal("0903", "Altersvorsorge für Beschäftigte in kleinen Unternehmen",
+    "Der dritte Artikel vergleicht die Entwicklung der Altersvorsorge in kleinen und großen Unternehmen.");
+  const originale = [erfolgreich, offen, dritter];
+  const quelle = { ...W.QUELLE, retrievalPathId: W.PATH_ID, active: true };
+  const id = randomUUID(), owner = "fixture-worker";
+  const auftrag = { id, job_type: "source_fetch", tenant_id: null, attempts: 1, max_attempts: 5,
+    first_due_at: iso(now), freshness_window: "2026-12-15T00Z", payload: { art: "geteilt", quelle } };
+  const gelesen = [], rohdokumente = new Map(), jobs = new Map(), abschluss = [];
+  let momentan = now, quittung = null, abrufzustand = "http-503", schreibfehler = false, quittungsausfall = true;
+  let verlorenePatchAntwort = false, fortsetzungGegengelesen = false;
+  const belege = F.speicher({ storeId: "main", now: () => momentan, request: async (url, opts) => {
+    if (!opts) return quittung ? [quittung] : [];
+    A.equal(quittung, null);
+    if (quittungsausfall) throw Error("Quittung nicht angekommen");
+    quittung = JSON.parse(opts.body);
+    return [quittung];
+  } });
+  const deps = { env, now: () => momentan, handler: P.HANDLER, quellenbelegSpeicher: () => belege,
+    hardeningConfig: () => ({ enabled: false }),
+    klassen: { belege: async () => ({ erlaubt: true, slot: "offline" }), gebeFrei: async () => {} },
+    crawlAllSources: (quellen, optionen) => C.crawlAllSources(quellen, { ...optionen,
+      fetchUrl: async url => {
+        gelesen.push(url);
+        if (url === W.QUELLE.url) {
+          A.equal(gelesen.filter(ziel => ziel === W.QUELLE.url).length, 1, "Fortsetzung liest den inzwischen anderen Feed nie erneut");
+          A.equal(abrufzustand, "http-503");
+          return { status: 200, finalUrl: url, body: wirtschaftsdienstRSS(originale.map(a => a.url)) };
+        }
+        // Der Snapshot ist schon vor dem ersten HTTP-Original dauerhaft bestätigt.
+        A(auftrag.payload.wirtschaftsdienstFortsetzung.offen.includes(url));
+        if (url === offen.url && abrufzustand === "http-503")
+          throw Object.assign(Error("HTTP 503"), { statusCode: 503, retryAfterMs: 120000 });
+        if (url === offen.url && abrufzustand === "kaputtes-html") return null;
+        return { status: 200, finalUrl: url, body: originale.find(a => a.url === url).html };
+      }
+    }),
+    persistRohdokumente: async items => {
+      const zeilen = items.map(D.toRawDocumentRow);
+      const neuIds = zeilen.filter(z => !rohdokumente.has(z.id)).map(z => z.id);
+      for (const z of zeilen) rohdokumente.set(z.id, z);
+      return { ok: true, neuIds, bestaetigteIds: zeilen.map(z => z.id),
+        quellenstaende: Object.fromEntries(zeilen.map(z => [z.id, R.standHash(z)])) };
+    },
+    ladeRohdokumentStaende: async ([id]) => [rohdokumente.get(id)],
+    enqueue: async job => {
+      const neu = !jobs.has(job.idempotencyKey);
+      if (neu) jobs.set(job.idempotencyKey, randomUUID());
+      return { verfuegbar: true, neu, id: jobs.get(job.idempotencyKey) };
+    },
+    fortschritt: async (schreiben) => {
+      A.equal(schreiben.jobType, "source_fetch");
+      A.equal(schreiben.owner, owner);
+      A.deepEqual(schreiben.vorher, auftrag.payload);
+      const result = await S.jobQueueFortschritt(schreiben, { request: async (url, req) => {
+        const query = new URL(url, "https://local.invalid").searchParams;
+        A.equal(query.get("job_type"), "eq.source_fetch");
+        A.equal(query.get("tenant_id"), "is.null");
+        A.equal(query.get("lease_owner"), "eq." + owner);
+        A.equal(query.get("status"), "eq.laeuft");
+        A(query.get("lease_expires_at").startsWith("gt."));
+        const vor = auftrag.payload.wirtschaftsdienstFortsetzung;
+        if (vor) A.equal(query.get("payload->wirtschaftsdienstFortsetzung->>hash"), "eq." + vor.hash);
+        else A.equal(query.get("payload->wirtschaftsdienstFortsetzung"), "is.null");
+        if (req.method !== "PATCH") {
+          A(verlorenePatchAntwort);
+          fortsetzungGegengelesen = true;
+          return [{ id, payload: auftrag.payload }];
+        }
+        if (schreibfehler) return [];
+        auftrag.payload = JSON.parse(req.body).payload;
+        if (!verlorenePatchAntwort && auftrag.payload.wirtschaftsdienstFortsetzung.offen.length === 1) {
+          verlorenePatchAntwort = true;
+          throw Error("PATCH-Antwort verloren");
+        }
+        return [{ id }];
+      } });
+      // Erste Negativprobe: fehlende CAS-Übernahme des Plans startet kein Original.
+      if (schreibfehler) A.equal(result.uebernommen, false);
+      return result;
+    },
+    finish: async args => {
+      abschluss.push(args);
+      return { verfuegbar: true, uebernommen: true, neuerStatus: args.ok ? "erledigt" : "wartend" };
+    }
+  };
+  const storageUrl = process.env.SUPABASE_URL, storageKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = "http://127.0.0.1:55321";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "local-only-fake";
+  try {
+    const ausfuehren = () => P.fuehreAuftragAus({ auftrag, besitzer: owner, restzeitMs: 120000, leaseMs: 300000, deps });
+    schreibfehler = true;
+    const ohneBestaetigtenPlan = await ausfuehren();
+    A.equal(ohneBestaetigtenPlan.ausgang, "wiederholt");
+    A.deepEqual(gelesen, [W.QUELLE.url]);
+    A.equal(rohdokumente.size, 0);
+    A.equal(quittung, null);
+    A.equal(auftrag.payload.wirtschaftsdienstFortsetzung, undefined);
+
+    schreibfehler = false;
+    abschluss.length = 0;
+    gelesen.length = 0;
+    const erster = await ausfuehren();
+    A.equal(erster.ausgang, "wiederholt");
+    A.equal(abschluss[0].error, "wirtschaftsdienst-originalabruf-offen");
+    A(abschluss[0].retryDelayMs >= 120000);
+    A.equal(rohdokumente.size, 2);
+    A.equal(jobs.size, 2);
+    A.deepEqual(auftrag.payload.wirtschaftsdienstFortsetzung.offen, [offen.url]);
+    A.equal(auftrag.payload.wirtschaftsdienstFortsetzung.ergebnis.analyse.length, 2);
+    A(fortsetzungGegengelesen);
+    A.equal(quittung, null);
+    const vor = [...jobs.entries()];
+    momentan += abschluss[0].retryDelayMs;
+    auftrag.attempts++;
+    abrufzustand = "kaputtes-html";
+    gelesen.length = 0;
+    const zweiter = await ausfuehren();
+    A.equal(zweiter.ausgang, "wiederholt");
+    A.deepEqual(gelesen, [offen.url]);
+    A.deepEqual([...jobs.entries()], vor);
+    A.equal(quittung, null);
+
+    momentan += abschluss.at(-1).retryDelayMs;
+    auftrag.attempts++;
+    abrufzustand = "ok";
+    gelesen.length = 0;
+    const dritterVersuch = await ausfuehren();
+    A.equal(dritterVersuch.ausgang, "wiederholt");
+    A.deepEqual(gelesen, [offen.url]);
+    A.equal(rohdokumente.size, 3);
+    A.equal(jobs.size, 3);
+    A.deepEqual([...jobs.entries()].slice(0, 2), vor);
+    A.deepEqual(auftrag.payload.wirtschaftsdienstFortsetzung.offen, []);
+    A.equal(quittung, null);
+
+    momentan += abschluss.at(-1).retryDelayMs;
+    auftrag.attempts++;
+    quittungsausfall = false;
+    gelesen.length = 0;
+    const vierterVersuch = await ausfuehren();
+    A.equal(vierterVersuch.ausgang, "erledigt");
+    A.deepEqual(gelesen, []);
+    A.equal(jobs.size, 3);
+    A(quittung && F.belegGueltig(quittung.data, { id, tenantId: null, firstDueAt: iso(now), payload: auftrag.payload }));
+    A.equal(quittung.data.ergebnis.art, "rohfassungen");
+    A.equal(quittung.data.ergebnis.analyse.length, 3);
+    A.deepEqual(new Set(quittung.data.ergebnis.rohIds), new Set(rohdokumente.keys()));
+  } finally {
+    if (storageUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = storageUrl;
+    if (storageKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = storageKey;
+  }
 });
 
 test("Freigegebener iRights-Abruf deckt Digitales für Haupt- und Stellvertretungsmandate ab", async () => {
