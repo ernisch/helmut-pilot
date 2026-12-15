@@ -74,6 +74,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const ko = w.gespeichert[0], p = w.prompts[0], q = JSON.parse(p.split("\n").find(l => l.startsWith('{"quelle_id":'))),
       gelesen = L.quellenLektuereBeleg(q), nachweis = ko.classification_confidence[F.FELD];
     A.deepEqual(ko.tags, ["Tarifbindung"]); A.equal(nachweis.status, "belegt");
+    A.deepEqual(ko.policy_field, ["Arbeit und Soziales"]);
     A.equal(nachweis.belege[0].quellenHash, gelesen.quellenHash);
     A.equal(nachweis.belege[0].textstandHash, gelesen.textstandHash);
     A.equal(nachweis.belege[0].passageHash, L.hash(passage));
@@ -149,13 +150,14 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
   await test("Aktualisierung uebernimmt keine Bestandstags und erfindet weder Ausschuss noch Dringlichkeit", async () => {
     for (const extra of [beleg(), {}]) {
       const w = welt({ ...raw(), ...extra }), d = doc(), existing = { id: "ko-vg-fachvertrag-synthetisch",
-        vorgang_id: "vg-fachvertrag-synthetisch", ko_version: 2, tags: ["Mindestlohn"], headline: "Erhaltener Bestand" },
+        vorgang_id: "vg-fachvertrag-synthetisch", ko_version: 2, tags: ["Mindestlohn"], policy_field: ["Finanzen"], headline: "Erhaltener Bestand" },
         before = structuredClone(existing), r = await U.understandUpdate(cluster(d), w.deps, {
           vorgangId: existing.vorgang_id, existing, neueDocs: [d], alleDocs: [d], neueAnker: [], spur: {}, vertrag: w.vertrag });
       A.equal(r.status, "updated"); A.equal(w.prompts.length, 1); const ko = w.gespeichert[0];
       A.equal(ko.ko_version, 3); A.deepEqual(ko.tags, extra.tags || []);
       A.deepEqual(ko.ausschuesse, []); A.equal(ko.zeitdruck, "keiner"); A.equal(ko.deadline, undefined);
-      A.equal(ko.policy_field, undefined); A.deepEqual(existing, before);
+      A.deepEqual(ko.policy_field, extra.tags ? ["Arbeit und Soziales"] : undefined);
+      A.deepEqual(existing, before);
     }
   });
   await test("Bestaetigter Altstand bleibt kostenlos, UNKNOWN bleibt auf gleichem CAS-Subject gesperrt", async () => {
@@ -195,12 +197,39 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.ok(features(mdb, tarif).some(x => x.type === "thema" && /tarifbindung/i.test(x.value)));
     A.equal(features(mdl, tarif).some(x => x.type === "thema"), false);
     A.ok(features(mdl, koPflege).some(x => x.type === "thema" && /pflegeversicherung/i.test(x.value)));
-    A.equal(features(mdb, { ...tarif, tags: [] }).some(x => x.type === "thema"), false);
+    A.equal(features(mdb, { ...tarif, tags: [], policy_field: [] }).some(x => x.type === "thema"), false);
     A.ok(features(mdl, koPflege).every(x => x.type !== "ausschuss"));
     const D = require("../lib/helmut/decisions");
     A.equal(D.decisionFromScore(39), "Ignorieren"); A.equal(D.decisionFromScore(40), "Beobachten");
     A.equal(D.decisionFromScore(60), "Sofort reagieren");
   });
-  A.deepEqual(forbidden, []); A.equal(count, 9);
-  console.log(count + "/9 Fachthemen-Gruppen bestanden; keine echten Modell-/Datenzugriffe.");
+  await test("Belegtes Fachgebiet bleibt von Anzeigelabel, Akteuren und Mandat getrennt", () => {
+    const M = require("../lib/helmut/matching");
+    const c = cluster(doc("rd-pflege", "Die Pflege steht im Mittelpunkt des veröffentlichten Berichts."));
+    const ai = { ...raw(), display_category: "Gesundheit", policy_field: ["Gesundheit"],
+      mentioned_committees: ["Gesundheitsausschuss"], ...beleg("Pflege", c.documents[0].id, c.documents[0].summary) };
+    const ko = assemble(ai, c);
+    A.deepEqual(ko.tags, ["Pflege"]);
+    A.equal(ko.policy_field, undefined);
+    A.deepEqual(ko.ausschuesse, []);
+    A.deepEqual(M.deriveGroundedPolicyFields({ ausschuesse: ["Gesundheitsausschuss"] }, ["Pflege"]), ["Gesundheit"]);
+    A.deepEqual(M.deriveGroundedPolicyFields({ ausschuesse: ["Petitionsausschuss"] }, []), []);
+    A.deepEqual(M.deriveGroundedPolicyFields({ ausschuesse: ["Untersuchungsausschuss zu Menschenrechten"] }, []), []);
+    A.deepEqual(M.deriveGroundedPolicyFields({ decision_level: "land", ausschuesse: ["Ausschuss für Bildung"] }, []), ["Bildung"]);
+    A.deepEqual(M.deriveGroundedPolicyFields({}, ["Bildung"]), ["Bildung"]);
+    A.deepEqual(M.deriveGroundedPolicyFields({ ausschuesse: [
+      "Ausschuss für Inneres und Kommunales", "Ausschuss für Inneres, Sicherheit und Ordnung", "Gesundheitsausschuss (Landtag)"
+    ] }, []), ["Inneres", "Gesundheit"]);
+    A.deepEqual(M.deriveGroundedPolicyFields({}, ["Landwirtschaft", "Menschenrechte", "Familie"]),
+      ["Ernährung und Landwirtschaft", "Menschenrechte", "Familie"]);
+    A.deepEqual(M.deriveGroundedPolicyFields({ ausschuesse: [
+      "Ausschuss für Landwirtschaft, Ernährung und Heimat",
+      "Ausschuss für Menschenrechte und humanitäre Hilfe",
+      "Ausschuss für Bildung, Familie, Senioren, Frauen und Jugend"
+    ] }, []), ["Ernährung und Landwirtschaft", "Menschenrechte", "Familie"]);
+    const mitMindestlohn = M.deriveGroundedPolicyFields({}, ["Mindestlohn", "Finanzen", "Digitalisierung"]);
+    A.deepEqual(mitMindestlohn, ["Arbeit und Soziales", "Finanzen", "Digitales"]);
+  });
+  A.deepEqual(forbidden, []); A.equal(count, 10);
+  console.log(count + "/10 Fachthemen-Gruppen bestanden; keine echten Modell-/Datenzugriffe.");
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -5,7 +5,7 @@ const Q = require("../lib/helmut/quellen-faelligkeit");
 const P = require("../lib/helmut/scalable-pipeline");
 const B = require("../lib/helmut/quellen-bundestag-termine");
 const C = require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich");
-const { resolveArticleUrl, crawlAllSources } = require("../lib/helmut/crawler");
+const { resolveArticleUrl, crawlAllSources, crawlSource } = require("../lib/helmut/crawler");
 const { erzeugeSpeicherWarteschlange } = require("./fixtures/jobqueue-speicher-treiber");
 const jetzt = Date.parse("2026-11-19T03:30:00Z");
 const env = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on",
@@ -375,6 +375,25 @@ async function main() {
     const unbekannt = async () => { eingaenge++; throw Error("fixture nicht verfügbar"); };
     for (let i = 0; i < 2; i++) A.equal(await resolveArticleUrl(google, "Abweichender Beleg", { googleOriginale, fetchUrl: unbekannt }), google);
     A.equal(eingaenge, 3); A.equal(googleOriginale.size, 1);
+  });
+  await test("Temporäre Bundestags-Zugangsseite bleibt ein nicht aufgelöster Google-Fund", async () => {
+    const proxy = "https://news.google.com/rss/articles/CBMi_beschreibungsfixture";
+    const zugang = "https://www.bundestag.de/presse/hib?enodia=synthetisch";
+    const original = "https://www.bundestag.de/presse/hib/kurzmeldungen-1234567";
+    const googleOriginale = new Map();
+    const lese = async finalUrl => resolveArticleUrl(proxy, "Amtliche Meldung", {
+      googleOriginale, fetchUrl: async () => ({ finalUrl, body: `<a href="${original}">Link auf der Zugangsseite</a>` })
+    });
+    A.equal(await lese(zugang), proxy);
+    A.equal(googleOriginale.size, 0);
+    A.equal(await lese(original), original);
+    A.equal(googleOriginale.size, 1);
+    const quelle = { id: "fixture-amtlich", name: "Fixture", crawlMethod: "html", url: original };
+    const direkt = finalUrl => crawlSource(quelle, {
+      fetchUrl: async () => ({ finalUrl, body: "<title>Amtliche Meldung</title><p>Lokaler Prüftext</p>" })
+    });
+    await A.rejects(direkt(zugang), /hinter Zugangsprüfung/);
+    A.equal((await direkt(original))[0].url, original);
   });
   await test("Erneute öffentliche Google-Beobachtung verwendet nur die bestätigte Originaladresse", async () => {
     const feed = "https://news.google.com/rss/search?q=fixture", publisher = "https://fixture.example/";
