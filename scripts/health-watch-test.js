@@ -270,6 +270,9 @@ test("Workflow hat keinen aktiven Zeitplan und der manuelle Job besitzt keinen P
   assert.doesNotMatch(manuell, /secrets\.|https?:\/\//);
   assert.match(geplant, /github\.event_name == 'schedule' && github\.ref == 'refs\/heads\/main' && vars\.HELMUT_HEALTH_WATCH_ACTIVE == '1'/);
   assert.match(geplant, /^ +BASE_URL: \$\{\{ vars\.HELMUT_PROD_URL \}\}$/m);
+  const hostGuard = 'if [ "${BASE_URL:-}" != "https://app.mithelmut.de" ]; then';
+  assert.match(geplant, /if \[ "\$\{BASE_URL:-\}" != "https:\/\/app\.mithelmut\.de" \]; then[^\S\n]*\n[^\n]*\n\s*exit 1\s*\n\s*fi/);
+  assert.ok(geplant.indexOf(hostGuard) < geplant.indexOf("node scripts/health-watch-check.js"));
 });
 
 test("Ohne konfigurierten Health-Watch-Host findet kein HTTP-Aufruf statt", async () => {
