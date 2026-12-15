@@ -57,6 +57,105 @@ function bindeTeststand(f) {
     ausgabeBeleg: require("../lib/helmut/briefing-ausgabebeleg").ausPaket(row), fensterStart: day + "T00:00:00Z" });
 }
 (async () => {
+  await test("Radar behält einen quittierten Originalbeleg auch ohne gleichnamige Briefingkarte", async () => {
+    const f = await state({ partial: true });
+    const payload = f.row.payload, vorgangId = "vg-radar-eigenstaendig", dipId = "vg-radar-dip";
+    const quelle = { id: "rd-" + "a".repeat(64), title: "Amtliche Beratungsunterlage",
+      url: "https://www.deutschlandfunk.de/test-beratung-100.html",
+      canonical_url: "https://deutschlandfunk.de/test-beratung-100.html",
+      published_at: day + "T05:00:00Z", retrieved_at: day + "T05:30:00Z" };
+    const signal = { vorgangId, documentId: quelle.id, title: quelle.title,
+      sourceUrl: quelle.canonical_url, lastUpdatedAt: quelle.published_at, signalType: "officialAttention",
+      beobachtungsBeleg: { art: "parlamentarischer-schritt", documentIds: [quelle.id] } };
+    const dip = { ...quelle, id: "rd-" + "b".repeat(64), title: "Synthetische DIP-Drucksache",
+      url: "https://dserver.bundestag.de/brd/2026/0707-26(zu).pdf",
+      canonical_url: "https://dserver.bundestag.de/brd/2026/0707-26(zu).pdf" };
+    const dipSignal = { vorgangId: dipId, title: dip.title, sourceUrl: dip.url,
+      relatedDocumentIds: [dip.id], lastUpdatedAt: dip.published_at, signalType: "officialAttention",
+      beobachtungsBeleg: { art: "officialAttention", documentIds: [] } };
+    payload.briefing.redaktionsschluss = day + "T06:45:00Z";
+    const erwartet = [vorgangId, dipId].map(id => ({ id: "ko-" + id, vorgang_id: id }));
+    payload.briefing.tagespaketGrundlage.push(...erwartet);
+    payload.briefing.currentRadarState = { anzeige: { status: "fresh", dynamics: [signal, dipSignal] } };
+    bindeTeststand(f);
+    let beleg = quelle, abrufe = 0;
+    f.storage.getGebundeneRadarQuellen = async (auswahl) => {
+      abrufe++;
+      A.deepEqual(auswahl, [{ koId: "ko-" + vorgangId, dokumentId: quelle.id },
+        { koId: "ko-" + dipId, dokumentId: dip.id }]);
+      return { ["ko-" + vorgangId]: beleg, ["ko-" + dipId]: dip };
+    };
+    const vorher = clone(f.row);
+    let result = await f.read();
+    A.deepEqual(result.briefing.currentRadarState.anzeige.dynamics, [signal, dipSignal]);
+    A.deepEqual(result.briefing.items, f.briefing.items);
+    A.equal(result.briefing.paketStatus.vollstaendig, false);
+    for (beleg of [{ ...quelle, id: "fremde-fassung" },
+      { ...quelle, published_at: day + "T05:01:00Z" },
+      { ...quelle, retrieved_at: day + "T13:00:00Z" }, null]) {
+      result = await f.read();
+      A.deepEqual(result.briefing.currentRadarState.anzeige.dynamics, [dipSignal]);
+    }
+    A.equal(abrufe, 5);
+    A.deepEqual(f.row, vorher);
+    const laufId = L.laufId(profile.id, day), quittung = f.rows.get(laufId);
+    f.rows.delete(laufId);
+    result = await f.read();
+    A.deepEqual(result.briefing.currentRadarState.anzeige.dynamics, []);
+    A.equal(abrufe, 5);
+    f.rows.set(laufId, quittung);
+    f.storage.getGebundeneRadarQuellen = async () => { throw Error("synthetische Frist"); };
+    result = await f.read();
+    A.equal(result.briefing.available, true);
+    A.deepEqual(result.briefing.currentRadarState.anzeige.dynamics, []);
+    const heldUrl = f.briefing.items[0].sources[0].url;
+    const hold = JSON.stringify({ version: 1, holds: [{ publicationUrl: heldUrl,
+      reason: "unresolved-event-relation", review: { id: "synthetisch", receiptSHA256: "a".repeat(64),
+        koSHA256: "b".repeat(64), sourceSHA256: "c".repeat(64) } }] });
+    try {
+      for (const [key, wert] of [[P.ENV, hold], ["HELMUT_SOURCE_BLOCKLIST", "example.invalid"]]) {
+        f.storage.getGebundeneRadarQuellen = async () => {
+          process.env[key] = wert;
+          throw Error("synthetischer Lesefehler");
+        };
+        try {
+          result = await f.read();
+          A.equal(result.briefing.reason, "tagespaket-quellenstand-nicht-bestaetigt");
+          A.equal(result.briefing.available, false);
+        } finally { delete process.env[key]; }
+      }
+    } finally { A.deepEqual(f.row, vorher); }
+  });
+  await test("Radar-Originale verwenden einen begrenzten GET mit Serverfilter und abbrechbarer Frist", async () => {
+    const alt = globalThis.fetch, alteEnv = { ...process.env };
+    const koId = "ko-vg-test", dokumentId = "rd-" + "a".repeat(64);
+    let blockiert = false, antwortetFremd = false, gelesen = 0, abgebrochen = false;
+    Object.assign(process.env, { SUPABASE_URL: "https://example.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch", HELMUT_V3_STORE: "1" });
+    globalThis.fetch = async (input, options) => {
+      gelesen++;
+      const u = new URL(input);
+      A.equal(u.origin, "https://example.invalid");
+      A.equal(u.pathname, "/rest/v1/helmut_ko_quellen");
+      A.equal(options.method, "GET");
+      A.equal(u.searchParams.get("or"), `(and(knowledge_object_id.eq.${koId},raw_document_id.eq.${dokumentId}))`);
+      A.equal(u.searchParams.get("limit"), "2");
+      A.equal(u.searchParams.get("select"), "knowledge_object_id,raw_document_id,raw_documents!inner(id,title,url,canonical_url,published_at,retrieved_at)");
+      if (blockiert) return new Promise((_, reject) => {
+        options.signal.addEventListener("abort", () => { abgebrochen = true; reject(Error("synthetischer Abbruch")); });
+      });
+      return Response.json([{ knowledge_object_id: antwortetFremd ? "ko-fremd" : koId,
+        raw_document_id: dokumentId, raw_documents: { id: dokumentId } }]);
+    };
+    try {
+      A.deepEqual({ ...await S.getGebundeneRadarQuellen([{ koId, dokumentId }]) }, { [koId]: { id: dokumentId } });
+      antwortetFremd = true;
+      await A.rejects(S.getGebundeneRadarQuellen([{ koId, dokumentId }]), /radarquellen-bindung/);
+      blockiert = true;
+      await A.rejects(S.getGebundeneRadarQuellen([{ koId, dokumentId }]));
+      A.equal(abgebrochen, true);
+      A.equal(gelesen, 3);
+    } finally { globalThis.fetch = alt; process.env = alteEnv; }
+  });
   await test("Morgenpaket bestätigt nach JSONB-Rücklesen vorhandene Inhalte mit optionalen Anzeigefeldern", async () => {
     const w = await state({ partial: true, jsonb: true });
     A.equal(w.row.payload.briefing.currentRadarState.articles[0].title, "Gespeicherter Radarhinweis");
