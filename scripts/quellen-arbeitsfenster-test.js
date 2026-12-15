@@ -242,7 +242,7 @@ async function main() {
       assert.equal(calls, 1); assert.equal(fenster.freigabeGueltig(receipt, w.zeit()), false);
     } finally { pipeline.arbeite = alt; }
   });
-  await check("Vercel plant nur die Ausgaben, Hetzner prüft die Berliner Quellenfenster", () => {
+  await check("Der Ausgabeplan enthält keine Quellenläufe und die Berliner Fenster stimmen an den Zeitwechseln", () => {
     assert.equal(config.crons.length, 2);
     assert(!config.crons.some(cron => cron.path.startsWith("/api/cron/crawl")));
     assert.equal(fenster.FENSTER_SEKUNDEN, 300);

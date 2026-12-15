@@ -258,7 +258,7 @@ async function run({browser=false,evidenceDir=null}={}){
    d.resultDay=berlinDay(d.now);d.results[user.politicianId].positionen.briefing={stufe:0,ursache:'fehlt'};assert.equal(customerState(d,c).key,'problem');
    d.customers.push({...c,userId:'zweite-zuordnung'});assert.equal(customerState(d,c).key,'setup');
   });
-  await check('Vercel-Vorschau darf keine echten Konten anlegen',async()=>{
+  await check('Eine Vorschau darf keine echten Konten anlegen',async()=>{
    let writes=0;const p=createSimpleApi({fetcher:async(url,options={})=>{
     if(options.method&&options.method!=='GET')writes++;
     return {ok:true,status:200,json:async()=>url.includes('customers')?{kunden:[],customerScope:'regular'}:url.includes('overview')?{mandates:[],system:{deploy:{environment:'preview'}}}:{verfuegbar:false}};
