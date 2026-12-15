@@ -505,6 +505,42 @@ class EntryPointTest(unittest.TestCase):
         self.assertEqual(order, ["worker", "release", "worker"])
 
 
+class ReleasePathsTest(unittest.TestCase):
+    def test_ci_and_tests_need_no_release_but_runtime_changes_do(self):
+        state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        work = state / "work"
+        work.mkdir()
+        deployment = deploy.worker.Deployment(state)
+        deployment.git("init", "--bare", "--template=")
+
+        def commit(files, content):
+            for name in files:
+                path = work / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+            deployment.git(f"--work-tree={work}", "add", "--", *files)
+            deployment.git(f"--work-tree={work}", "-c", "user.name=Release Test",
+                           "-c", "user.email=release@example.invalid", "commit", "-m", content)
+            return deployment.git("rev-parse", "HEAD").stdout.strip()
+
+        ci_files = ("scripts/ci-pruefplan.js", "scripts/ci-pruefplan-test.js",
+                    "scripts/bereichsauswahl.js", "scripts/run-offline-tests.js",
+                    "scripts/hetzner-native-automation-tests.py")
+        runtime = ("server.js", "scripts/hetzner-app-direkt.js", "lib/helmut/briefing-lauf.js")
+        old = commit((*ci_files, *runtime), "old")
+        ci = commit(ci_files, "CI")
+        self.assertFalse(deployment.changed(old, ci, *deploy.APP.paths))
+        report = deploy.ReleaseReports(deploy.Release(deployment), Mock())
+        self.assertEqual(report.status(ci, ci)[0], "inactive")
+
+        previous = ci
+        for name in runtime:
+            with self.subTest(path=name):
+                target = commit((name,), name)
+                self.assertTrue(deployment.changed(previous, target, *deploy.APP.paths))
+                previous = target
+
+
 class RealAppShellTest(unittest.TestCase):
     """The real direct app must name exactly the release in its shell."""
 
