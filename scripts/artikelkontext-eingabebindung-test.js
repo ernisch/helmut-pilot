@@ -425,7 +425,7 @@ async function main() {
     assert.equal(R.normiereGebunden(doc, { [doc.id]: neu }).id, doc.id, "Neustand bleibt gueltig");
     assert.throws(() => R.normiereGebunden(doc, { [doc.id]: "f".repeat(64) }), /quellenstand-eingabe-abweichend/);
   });
-  await test("Singlepromptbytes aus main 6763dc8e werden nur um Parteiauswahl und Verfahrensrollen ergaenzt", async () => {
+  await test("Singlepromptbytes aus main 6763dc8e aendern sich nur um die festgelegten Analysehinweise", async () => {
     const f = fixture(), sha = s => crypto.createHash("sha256").update(s).digest("hex");
     const historischerPrompt = prompt => {
       const zeilen = prompt.split("\n");
@@ -439,6 +439,17 @@ async function main() {
       assert(rolle >= 0);
       assert.equal(rolle, zeilen.lastIndexOf(rollen));
       zeilen.splice(rolle, 1);
+      const beleggrenzen = [
+        "wer_ist_betroffen ist ein Pflichtfeld. Nenne nur Gruppen oder Akteure, deren Betroffenheit der Quellentext belegt. Fehlt dieser Beleg, schreibe: 'Die Quellen benennen keine konkret Betroffenen.'",
+        "In was_ist_passiert beschreibe den belegten Vorgang auch bei offenem Ausgang. Nenne etwa den vorliegenden Antrag, wenn der Text nur einen Antrag und noch keinen Beschluss belegt.",
+        "  Ein Ausschussname im Feed, im Namen des Herausgebers oder in Katalogdaten belegt keine Beteiligung. Belegt der Quellentext keinen beteiligten Ausschuss, gib ausschuesse als [] aus.",
+      ];
+      for (const hinweis of beleggrenzen) {
+        const index = zeilen.indexOf(hinweis);
+        assert(index >= 0);
+        assert.equal(index, zeilen.lastIndexOf(hinweis));
+        zeilen.splice(index, 1);
+      }
       return zeilen.join("\n");
     };
     assert.equal(sha(historischerPrompt(U.buildUnderstandingPrompt(f.cluster))), "5aa5cfb6be34bacb06a6727cac9ebfcc389e7ae96772a5048ebba05750f7a016");
