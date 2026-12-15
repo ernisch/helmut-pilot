@@ -493,9 +493,7 @@ function laufGegenAblage(storage, zeile, { cronName, tenantIds, runId, startedMs
     {
       const fairnessQuelle = fs.readFileSync(path.join(ROOT, "lib", "helmut", "cron-fairness.js"), "utf8");
       const serverQuelle = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
-      const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-      // Retained historical schedule for this fairness regression, no live schedule claim.
-      vercel.crons = require("./fixtures/scheduled-crons-before-pre500-pause.json");
+      const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
       check("Version 3 schuetzt 500 Laufplaetze vor alten Schreibern", F.FAIRNESS_VERSION === 3);
       check("Zeitbudgets unveraendert (270 000 / 240 000 ms)",
         /270000/.test(serverQuelle) && /240000/.test(serverQuelle));
@@ -516,7 +514,7 @@ function laufGegenAblage(storage, zeile, { cronName, tenantIds, runId, startedMs
         // aelteste zuerst, nicht priorisiert gebucht, fail-closed begrenzt
         // (docs/betrieb/understanding-kapazitaet-2026-08-31.md).
       check("Cron-Zeiten: elf Bestandseintraege unveraendert + zwei Rueckstandsslots",
-        (vercel.crons || []).map((c) => `${c.path}=${c.schedule}`).join("|")
+        (alterZeitplan || []).map((c) => `${c.path}=${c.schedule}`).join("|")
           === [
             "/api/cron/crawl=0 4 * * *",
             "/api/cron/morning-briefing=0 5 * * *",
@@ -532,7 +530,7 @@ function laufGegenAblage(storage, zeile, { cronName, tenantIds, runId, startedMs
             "/api/cron/understanding-rueckstand=30 11 * * *",
             "/api/cron/understanding-rueckstand=30 17 * * *"
           ].join("|"),
-        JSON.stringify(vercel.crons));
+        JSON.stringify(alterZeitplan));
       check("Die Reihenfolgelogik ist unangetastet (planTenantOrder unveraendert sortiert)",
         /if \(a\.nieVersucht !== b\.nieVersucht\) return a\.nieVersucht \? -1 : 1;/.test(fairnessQuelle)
         && /if \(a\.los !== b\.los\) return a\.los - b\.los;/.test(fairnessQuelle));

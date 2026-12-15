@@ -17,9 +17,9 @@ const { fuehreMutationsprobe } = require("./e2e-mutationsprobe-geruest");
 fuehreMutationsprobe({
   titel: "Fairness-Persistenz-Mutationsprobe (F-CAS)",
   suite: "cron-fairness-persistenz-test.js",
-  // server.js und vercel.json werden von der Suite nur GELESEN (Quelltext- und
+  // server.js wird von der Suite nur GELESEN (Quelltext- und
   // Grenzvertrag), supabase/migrations nur aufgelistet.
-  zusatzdateien: ["server.js", "vercel.json"],
+  zusatzdateien: ["server.js"],
   zusatzverzeichnisse: ["supabase/migrations"],
   mutationen: [
     {

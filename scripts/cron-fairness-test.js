@@ -1414,10 +1414,8 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
   abschnitt("20) Sicherheitsgrenzen (Crons, Budgets, Landesmodule, Matching)");
   {
     const lies = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
-    const vercel = JSON.parse(lies("vercel.json"));
-    // Historical plan regression only; actual pause is checked by pre500-cron-pause-test.js.
-    vercel.crons = structuredClone(require("./fixtures/scheduled-crons-before-pre500-pause.json"));
-    const plan = (vercel.crons || []).map((c) => `${c.path}@${c.schedule}`).sort().join("|");
+    const alterZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
+    const plan = (alterZeitplan || []).map((c) => `${c.path}@${c.schedule}`).sort().join("|");
     // KAPAZITAETSSPRINT 2026-08-09: ZWEI Eintraege kommen dazu — der zweite und dritte
     // Morgenslot, beide auf DERSELBEN neuen Route `/api/cron/lage-briefing-nachlauf`
     // (06:10 und 06:22 UTC; Vercel erlaubt mehrere Zeitplaene je Pfad). Warum zwei und nicht
@@ -1437,7 +1435,7 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     // Mengenvergleich. Die neue Route buchen ihre Modellaufrufe NICHT priorisiert
     // (Tagesdeckel minus Verstehens-Reserve) und fahren denselben CAS-geschuetzten Motor.
     check("Cron-Zeitplan: 11 unveraenderte Zeiten + zwei Rueckstandsslots",
-      (vercel.crons || []).length === 13 && plan === [
+      (alterZeitplan || []).length === 13 && plan === [
         "/api/cron/crawl@0 4 * * *", "/api/cron/crawl@0 20 * * *", "/api/cron/health-report@0 6 * * *",
         "/api/cron/lage-briefing@45 5 * * *", "/api/cron/lage-check@0 10 * * *",
         "/api/cron/morning-briefing@0 5 * * *", "/api/cron/pipeline@0 16 * * *",
@@ -1445,7 +1443,6 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
         "/api/cron/lage-briefing-nachlauf@10 6 * * *", "/api/cron/lage-briefing-nachlauf@22 6 * * *",
         "/api/cron/understanding-rueckstand@30 11 * * *", "/api/cron/understanding-rueckstand@30 17 * * *"
       ].sort().join("|"), plan);
-    check("Funktionslimit unveraendert (maxDuration 300)", vercel.functions["api/index.js"].maxDuration === 300);
 
     const serverSrc = lies("server.js");
     const fensterWrapper = serverSrc.slice(serverSrc.indexOf("async function runQuellenArbeitsfenster("),

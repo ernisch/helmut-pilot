@@ -26,7 +26,7 @@ const os = require("os");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
-const ZU_KOPIEREN = ["lib", "scripts", "server.js", "vercel.json", "helmut-flags.json", "package.json"];
+const ZU_KOPIEREN = ["lib", "scripts", "server.js", "helmut-flags.json", "package.json"];
 
 function kopiere(quelle, ziel) {
   fs.mkdirSync(ziel, { recursive: true });
