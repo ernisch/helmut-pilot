@@ -43,7 +43,8 @@ function loadClient() {
     setBriefing: (b) => { briefing = b; },
     sie: (s) => uiSieText(s),
     esc: (s) => escapeHtml(s),
-    abdeckung: (a) => hstandAbdeckungText(a)
+    abdeckung: (a) => hstandAbdeckungText(a),
+    themePref: () => getThemePref()
   };`;
 
   const noop = () => {};
@@ -88,7 +89,14 @@ function loadClient() {
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox, { filename: "client.js" });
   if (!sandbox.__helmutTest) throw new Error("Test-Hook nicht gesetzt — client.js Boot fehlgeschlagen");
-  return sandbox.__helmutTest;
+  return {
+    ...sandbox.__helmutTest,
+    themeWithoutHost: () => {
+      let hostnameReads = 0;
+      Object.defineProperty(sandbox.location, "hostname", { get() { hostnameReads++; return "preview.example.invalid"; } });
+      return { value: sandbox.__helmutTest.themePref(), hostnameReads };
+    }
+  };
 }
 
 // --- Echte V3-Daten (fiktiv) -> echter Adapter -> UI -------------------------
@@ -160,6 +168,9 @@ let api;
 try { api = loadClient(); }
 catch (e) { console.error("FAIL  client.js im vm laden:", e && e.message); process.exit(1); }
 check("client.js laedt im vm (Boot ohne echten Browser)", Boolean(api && api.render));
+const theme = api.themeWithoutHost();
+check("Ohne Themenwahl gilt die Systemeinstellung unabhängig vom Host",
+  theme.value === "system" && theme.hostnameReads === 0);
 
 // === 1) Nativ belegter Pruefanlass; keine vorgetaeuschte Vollabnahme ===
 api.setBriefing(briefingWith(fullState));

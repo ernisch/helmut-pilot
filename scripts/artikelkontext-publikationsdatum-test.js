@@ -93,6 +93,20 @@ BELEG.quellenHash = A.quellenstandHash(DOC);
     B.leseArtikelkontext = original;
   }
 
+  const belege = Array.from({ length: 8 }, (_, i) => ({ ...DOC,
+    id: "rd-" + i.toString(16).repeat(64), url: `https://www.bundestag.de/synthetisch-${i}`,
+    canonical_url: `https://www.bundestag.de/synthetisch-${i}` }));
+  const lesepfade = [];
+  const speicher = B.erzeugeBelegspeicher({ storeId: "main", request: async url => {
+    lesepfade.push(url);
+    return [];
+  } });
+  check("Acht Artikel mit je zwei fehlenden Belegarten bleiben unverändert",
+    JSON.stringify(await Q.mitGespeichertemArtikelkontext(belege, { speicher }))
+      === JSON.stringify(belege.map(Q.geleseneQuelle)));
+  check("Acht Artikel benötigen zwei gebündelte statt sechzehn Einzelabrufe",
+    lesepfade.length === 2 && lesepfade.every(pfad => pfad.includes("id=in.")));
+
   const jetzt = new Date("2026-12-04T10:00:00Z");
   const mitDatum = { ...DOC, summary: TEXT, artikelkontextPubliziertAm: proof };
   const ohneDatum = { ...DOC, summary: TEXT };

@@ -43,16 +43,15 @@ async function main() {
     ersetzeBriefingNachProfilwechsel: (alt, entry, wechsel) => DB.ersetzeBriefingNachProfilwechsel(alt, entry, wechsel, {
       bereit: true,
       request: async (url, opts) => {
-        const n = new URL(url, "https://example.invalid").searchParams, before = rows.get(entry.id);
-        A.equal(n.get("user_id"), "eq." + first.id);
-        A.equal(n.get("slot"), "eq.mandatsbriefing");
-        A.equal(n.get("generated_at"), "eq." + before.generated_at);
-        A.equal(n.get("payload->>inhaltHash"), "eq." + before.payload.inhaltHash);
-        A.equal(opts.method, "PATCH");
-        const next = { ...before, ...JSON.parse(opts.body) };
-        rows.set(next.id, next); writes.push(next.id);
+        const before = rows.get(entry.id);
+        A.equal(before.slot, "mandatsbriefing");
+        A.equal(opts.method, "POST");
+        A.equal(url, "/rest/v1/rpc/helmut_briefing_nachfolger");
+        A.deepEqual(JSON.parse(opts.body), { id: entry.id, user_id: first.id, expected_at: before.generated_at,
+          expected_hash: before.payload.inhaltHash, generated_at: entry.generated_at, payload: entry.payload });
+        rows.set(entry.id, structuredClone(entry)); writes.push(entry.id);
         if (casAntwortVerloren) throw Error("fixture-verlorene-antwort");
-        return [next];
+        return [{ id: entry.id, user_id: first.id }];
       }
     })
   };

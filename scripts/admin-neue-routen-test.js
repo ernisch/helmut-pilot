@@ -11,7 +11,7 @@
 //  - CSRF-Pflicht fuer schreibende Privacy-Aktion + Server-Confirm
 //  - keine Kostenwerte im Abgeordneten-Endpoint (/api/app/start)
 //
-// Betriebsmetadaten zeigen den aktuellen vercel.json-Zeitplan unverfaelscht;
+// Betriebsmetadaten zeigen den aktuellen zeitplan.json-Zeitplan unverfaelscht;
 // briefing-watchdog.yml hat keinen schedule
 // (verfuegbar + inaktiv, zeitplanUtc:null, manuell dispatchbar) und health-watch.yml
 // hat den Zeitplan auskommentiert (verfuegbar + inaktiv, zeitplanUtc:null).
@@ -136,8 +136,8 @@ async function login(port, email, password) {
 
     const pr = await getJson("/api/admin/stats/process-runs");
     check("B process-runs: processRuns Array + latestByProcess Objekt", Array.isArray(pr.processRuns) && pr.latestByProcess && typeof pr.latestByProcess === "object");
-    check("B process-runs: aktueller Zeitplan aus vercel.json vollstaendig und unverfaelscht",
-      Array.isArray(pr.zeitplan) && JSON.stringify(pr.zeitplan) === JSON.stringify(require("../vercel.json").crons),
+    check("B process-runs: aktueller Zeitplan aus zeitplan.json vollstaendig und unverfaelscht",
+      Array.isArray(pr.zeitplan) && JSON.stringify(pr.zeitplan) === JSON.stringify(require("../lib/helmut/zeitplan.json").crons),
       `zeitplan=${JSON.stringify(pr.zeitplan)}`);
 
     const audit = await getJson("/api/admin/audit?limit=20");

@@ -206,7 +206,6 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A(own.includes(`refs/heads/${G.BRANCH}`)); A(own.includes("github.run_attempt == 1"));
     A(own.includes("timeout-minutes: 3")); A(own.includes("node scripts/prosa-modellversuch.js"));
     A(yaml.includes("!startsWith(inputs.confirm_text, 'PROSA_EINMAL:')"));
-    A.equal(require("../vercel.json").git.deploymentEnabled[G.BRANCH], false);
   });
   console.log(`${pass}/${pass} Prosanachweis Schutzgruppen bestanden.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

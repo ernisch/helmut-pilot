@@ -27,7 +27,18 @@ async function api(url,opts) {
 }
 async function request(endpoint,opts={}) {
   calls.push({url:endpoint,method:opts.method||"GET"});
-  const u=new URL(endpoint,"http://localhost"); assert.equal(u.pathname,"/rest/v1/helmut_store");
+  const u=new URL(endpoint,"http://localhost");
+  if (u.pathname === "/rest/v1/rpc/helmut_dip_juengste_staende") {
+    assert(!opts.method || opts.method === "GET");
+    assert.equal(u.searchParams.get("p_store_id"), "offline");
+    const ids = u.searchParams.get("p_vorgang_ids").slice(1, -1).split(",");
+    assert(ids.every(value => /^[1-9][0-9]{0,11}$/.test(value)));
+    return ids.flatMap(vorgang_id => [...rows.values()]
+      .filter(r => r.id.startsWith(`offline-dipstand-${vorgang_id}-`))
+      .sort((a,b) => b.data.gelesenAm.localeCompare(a.data.gelesenAm) || b.id.localeCompare(a.id))
+      .slice(0, 1).map(row => ({ ...copy(row), vorgang_id })));
+  }
+  assert.equal(u.pathname,"/rest/v1/helmut_store");
   if (opts.method==="POST") {
     const body = JSON.parse(opts.body);
     const zeilen = Array.isArray(body) ? body : [body];
@@ -37,17 +48,6 @@ async function request(endpoint,opts={}) {
     return zeilen;
   }
   assert(!opts.method || opts.method==="GET");
-  const gruppen = u.searchParams.get("or");
-  if (gruppen) {
-    assert.equal(u.searchParams.get("order"), "data->>gelesenAm.desc,id.desc");
-    const praefixe = gruppen.slice(1, -1).split(",").map(f => {
-      assert.match(f, /^id\.like\.offline-dipstand-\d+-\*$/);
-      return f.slice(8, -1);
-    });
-    return [...rows.values()].filter(r => praefixe.some(p => r.id.startsWith(p)))
-      .sort((a,b) => b.data.gelesenAm.localeCompare(a.data.gelesenAm) || b.id.localeCompare(a.id))
-      .slice(0, Number(u.searchParams.get("limit"))).map(copy);
-  }
   const filter=u.searchParams.get("id");
   if (filter.startsWith("eq.")) return rows.has(filter.slice(3)) ? [copy(rows.get(filter.slice(3)))] : [];
   if (filter.startsWith("in.(")) {
@@ -140,10 +140,8 @@ async function main() {
     });
     calls = [];
     assert.deepEqual(await store().leseMehrere([id, zweiteId]), new Map([[id, null], [zweiteId, zweiter]]));
-    // Die zweite Kennung fiel aus der global begrenzten Antwort und wird gezielt nachgelesen.
-    assert.equal(calls.length, 3);
-    assert.match(calls[1].url, /id=like\.offline-dipstand-987654321-/);
-    assert.equal(new URL(calls[2].url, "http://localhost").searchParams.get("id"),
+    assert.equal(calls.length, 2, "ein aktueller Stand je Vorgang ohne Einzelabrufe");
+    assert.equal(new URL(calls[1].url, "http://localhost").searchParams.get("id"),
       `in.(offline-dipverkuendung-${zweiteId}-${zweiter.hash})`);
   });
   await test("Insert-only, bestaetigter Readback und verlorene Schreibantwort erhalten vorhandene Originale",async()=>{
@@ -160,7 +158,8 @@ async function main() {
     const [d]=await B.mitGespeichertenStaenden([doc()],{speicher:store()});
     const view=H.quellenhinweisFelder(d,d.url).dipBeratungsstaende[0];
     assert.equal(view.vorgangId,id);assert.equal(view.folgestand,"unbekannt");assert.equal(view.gelesenAm,s.gelesenAm);
-    assert(calls.every(c=>c.method==="GET" && c.url.startsWith("/rest/v1/helmut_store")));
+    assert(calls.every(c=>c.method==="GET" && (c.url.startsWith("/rest/v1/helmut_store")
+      || c.url.startsWith("/rest/v1/rpc/helmut_dip_juengste_staende?"))));
     assert.equal(B.anzeige({...d,source_id:"fremd"}),null);assert.equal(B.anzeige(d,"https://fremd.example/"),null);
     const changed=copy(d);changed.dipBeratungsstaende[0].vorgang.id="123";
     assert.equal(B.anzeige(changed)[0].stand,"unbekannt");

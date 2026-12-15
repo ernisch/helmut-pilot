@@ -19,7 +19,7 @@ const host = "127.0.0.1";
 const password = "Nur-lokaler-Pruefzugang-52";
 const auswahl = [
   "assets", "verwaltung", "lib", "server.js", "index.html", "client.js", "styles.css",
-  "sw.js", "site.webmanifest", "helmut-flags.json", "vercel.json", "scripts/fixtures",
+  "sw.js", "site.webmanifest", "helmut-flags.json", "scripts/fixtures",
   "scripts/bb-nachweis-importpaket-generator.js", "scripts/einfache-verwaltung-paket.js", "scripts/original-verwaltung-paket.js", "scripts/profil-auswahl-paket.js"
 ];
 
@@ -362,10 +362,10 @@ async function main() {
     privat = spawn(process.execPath, ["--require", uhr, laufzeitDatei, "--briefing-betrieb"],
       { env: privateEnv, stdio: "ignore" });
     assert.equal((await warteAufListener(privat, briefingPort)).status, 404);
-    const vercelRoutes = require(path.join(appTree, "vercel.json")).crons.map(cron => cron.path);
-    assert.deepEqual(vercelRoutes, ["/api/cron/lage-briefing?betrieb=24h", "/api/cron/morning-briefing?betrieb=24h"]);
+    const ausgabeRouten = require(path.join(appTree, "lib", "helmut", "zeitplan.json")).crons.map(cron => cron.path);
+    assert.deepEqual(ausgabeRouten, ["/api/cron/lage-briefing?betrieb=24h", "/api/cron/morning-briefing?betrieb=24h"]);
     const bearer = { headers: { Authorization: "Bearer " + cronKey } };
-    for (const route of vercelRoutes) {
+    for (const route of ausgabeRouten) {
       await send(route, 404, bearer);
       assert.equal((await anfrage(briefingPort, null, route)).status, 403);
       assert.equal((await anfrage(briefingPort, null, route + "&extra=1", bearer)).status, 404);

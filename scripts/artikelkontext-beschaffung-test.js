@@ -257,12 +257,11 @@ test("CAS Abschluss kann fremde Reservierung und fertigen Beleg nicht ueberschre
   assert.throws(() => erzeugeBelegspeicher({ request: async () => [], storeId: "main-p-tenant" }), /konfiguration/);
   await assert.rejects(u.speicher.lesen("x&user_id=evil"), /schluessel/);
 });
-test("Kein direkter Beschaffer im Fachkern oder Server und keine Aktivierung in Konfigurationsdateien", () => {
+test("Artikelkontext-Beschaffung bleibt vom Fachkern und Server getrennt", () => {
   const root = path.join(__dirname, "..");
   for (const file of ["server.js", "lib/helmut/understanding.js"]) {
     assert(!fs.readFileSync(path.join(root, file), "utf8").includes("beschaffeArtikelkontext"));
   }
-  assert.equal(require("../vercel.json").git.deploymentEnabled["codex/artikelkontext-belegablage-20260917"], false);
 });
 
 test("Globales Originaltageskontingent gilt vor HTTP und belastet Cachewiederverwendung nicht", async () => {
