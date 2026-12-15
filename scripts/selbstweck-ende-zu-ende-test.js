@@ -56,7 +56,7 @@ const ROOT = path.join(__dirname, "..");
 
 // ── Umgebung: alles lokal, nichts scharf ─────────────────────────────────────────────────────
 const SECRET = "selbstweck-ende-zu-ende-secret";
-const PROD_HOST = "helmut-selbstweck-test.vercel.app";
+const PROD_HOST = "selbstweck.example.test";
 const WECK_URL = `https://${PROD_HOST}/api/cron/worker-weck`;
 
 process.env.HELMUT_OFFLINE_TEST = "1";
