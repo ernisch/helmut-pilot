@@ -3547,7 +3547,7 @@ async function handleRequest(request, response) {
   }
 
   // Laufzeiten der inneren Prozesse (understanding/briefing/lage) — nur technische
-  // Skalare (sanitizeProcessRun), keine Inhalte. Plus Cron-Zeitplan aus vercel.json.
+  // Skalare (sanitizeProcessRun), keine Inhalte. Dazu kommt der konfigurierte Ausgabezeitplan.
   if (url.pathname === "/api/admin/stats/process-runs" && request.method === "GET") {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;
     const prLimit = Math.max(1, Math.min(300, Number(url.searchParams.get("limit")) || 60));
@@ -3559,7 +3559,7 @@ async function handleRequest(request, response) {
         const key = run && run.process ? String(run.process) : "unknown";
         if (!latestByProcess[key]) latestByProcess[key] = run;
       }
-      return { generatedAt: new Date().toISOString(), processRuns: runs, latestByProcess, zeitplan: readVercelCronSchedule() };
+      return { generatedAt: new Date().toISOString(), processRuns: runs, latestByProcess, zeitplan: readCronSchedule() };
     });
   }
 
@@ -5166,9 +5166,9 @@ module.exports.__SPLASH_WATCHDOG_SCRIPT = SPLASH_WATCHDOG_SCRIPT;
 module.exports.__normalizeProfile = normalizeProfile;
 module.exports.__mergeProfileDefaults = mergeProfileDefaults;
 // Test-Hooks (Offline): Betriebs-Metadaten-Leser fuer den Admin. Pruefen die
-// EHRLICHE Degradation, wenn vercel.json (config=null) oder eine Workflow-Datei
+// EHRLICHE Degradation, wenn die Zeitplankonfiguration (config=null) oder eine Workflow-Datei
 // nicht lesbar/nicht gebundelt ist — Rueckgabe null bzw. { verfuegbar:false }.
-module.exports.__readVercelCronSchedule = readVercelCronSchedule;
+module.exports.__readCronSchedule = readCronSchedule;
 module.exports.__readWorkflowWatchdog = readWorkflowWatchdog;
 module.exports.__buildAdminCostsPerUser = buildAdminCostsPerUser;
 // Test-Hooks (Offline, Audit-Folgebranch): Monitoring-Zweitkanal + Asset-Version.
@@ -7592,17 +7592,14 @@ function adminMandateValidierung(p) {
 
 // --- Builder fuer die Admin-Leserouten (Admin-Neuaufbau 2026-07) -------------
 
-// lib/helmut/zeitplan.json ist die EINZIGE Wahrheit des Cron-Zeitplans (kein
-// hartkodierter Zweitwert; seit 14.12.2026 getrennt von der Vercel-Konfiguration).
-// Statisches require, kein fs-Read mit gebautem Pfad. Nicht ladbar -> null
-// (ehrlich, kein Absturz).
-const VERCEL_CONFIG = (() => {
+// Für Admin-Leserouten den eingecheckten Ausgabezeitplan laden.
+// Wenn er nicht lesbar ist, bleibt der Plan unbekannt.
+const CRON_SCHEDULE_CONFIG = (() => {
   try { return require("./lib/helmut/zeitplan.json"); } catch (_) { return null; }
 })();
 
-// config-Parameter nur fuer Offline-Tests injizierbar (Default: das gebundelte
-// vercel.json). config === null simuliert "nicht lesbar" -> null.
-function readVercelCronSchedule(config = VERCEL_CONFIG) {
+// Tests können eine fehlende oder fehlerhafte Konfiguration simulieren.
+function readCronSchedule(config = CRON_SCHEDULE_CONFIG) {
   const crons = config && Array.isArray(config.crons) ? config.crons : null;
   if (!crons) return null;
   return crons.map((entry) => ({

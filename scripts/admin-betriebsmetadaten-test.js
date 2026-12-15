@@ -1,20 +1,16 @@
 "use strict";
 
 // Test der Betriebs-Metadaten-Leser des Admin (Cron-Zeitplan + Watchdog-Zustand).
-// Kernpunkt: EHRLICHE Degradation, wenn vercel.json bzw. eine Workflow-Datei in
+// Kernpunkt: EHRLICHE Degradation, wenn zeitplan.json bzw. eine Workflow-Datei in
 // Production nicht lesbar/nicht gebundelt ist — Rueckgabe null bzw. { verfuegbar:false },
 // niemals ein Absturz und niemals erfundene Werte. KEIN Netz, KEINE KI.
 //
-// Der Leser liefert den aktuellen Tagesplan aus vercel.json ohne erfundene
+// Der Leser liefert den aktuellen Tagesplan aus zeitplan.json ohne erfundene
 // Zeiten. Eine explizit leere Liste bleibt davon getrennt verfuegbar und leer.
 // .github/workflows/briefing-watchdog.yml hat KEINEN schedule und bleibt manuell
 // dispatchbar; health-watch.yml hat den Zeitplan auskommentiert. Beide werden
 // ehrlich als verfuegbar + inaktiv mit zeitplanUtc:null gelesen.
 //
-// Hintergrund: vercel.json wird per statischem require geladen (von @vercel/nft
-// deterministisch ins Bundle getragen); die Workflow-YMLs per fs-Read mit
-// includeFiles-Bundling. Beide haben einen ehrlichen Fallback.
-
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -33,22 +29,22 @@ function check(name, cond, detail = "") {
   else { failed += 1; console.log(`FAIL  ${name}${detail ? "  -- " + detail : ""}`); }
 }
 
-check("Test-Hooks exportiert", typeof handler.__readVercelCronSchedule === "function" && typeof handler.__readWorkflowWatchdog === "function");
+check("Test-Hooks exportiert", typeof handler.__readCronSchedule === "function" && typeof handler.__readWorkflowWatchdog === "function");
 
-// --- 1) Cron-Zeitplan: Normalfall (vercel.json via require gebundelt) ---------
+// --- 1) Cron-Zeitplan: Normalfall ---------
 // Reale Datei: aktuellen Zeitplan vollstaendig und unverfaelscht ausgeben.
-const crons = handler.__readVercelCronSchedule();
-check("Cron: reale vercel.json gelesen -> vollstaendiger aktueller Zeitplan",
-  Array.isArray(crons) && JSON.stringify(crons) === JSON.stringify(require("../vercel.json").crons), `crons=${JSON.stringify(crons)}`);
+const crons = handler.__readCronSchedule();
+check("Cron: reale zeitplan.json gelesen -> vollstaendiger aktueller Zeitplan",
+  Array.isArray(crons) && JSON.stringify(crons) === JSON.stringify(require("../lib/helmut/zeitplan.json").crons), `crons=${JSON.stringify(crons)}`);
 check("Cron: explizite Pause bleibt eine verfuegbare leere Liste, nie null",
-  JSON.stringify(handler.__readVercelCronSchedule({ crons: [] })) === "[]");
+  JSON.stringify(handler.__readCronSchedule({ crons: [] })) === "[]");
 check("Cron: Felder gekappt/sauber (path<=80, schedule<=40)",
   crons.every((c) => typeof c.path === "string" && c.path.length <= 80 && typeof c.schedule === "string" && c.schedule.length <= 40));
 
 // --- 2) Cron-Zeitplan: Degradation (Datei/Config nicht lesbar) ----------------
-check("Cron: config=null (vercel.json nicht lesbar) -> null, kein Absturz", handler.__readVercelCronSchedule(null) === null);
-check("Cron: config ohne crons-Array -> null (keine erfundenen Zeiten)", handler.__readVercelCronSchedule({}) === null);
-check("Cron: config.crons kein Array -> null", handler.__readVercelCronSchedule({ crons: "kaputt" }) === null);
+check("Cron: config=null (zeitplan.json nicht lesbar) -> null, kein Absturz", handler.__readCronSchedule(null) === null);
+check("Cron: config ohne crons-Array -> null (keine erfundenen Zeiten)", handler.__readCronSchedule({}) === null);
+check("Cron: config.crons kein Array -> null", handler.__readCronSchedule({ crons: "kaputt" }) === null);
 
 // --- 3) Watchdog: Normalfall (Workflow-Dateien vorhanden) ---------------------
 // briefing-watchdog.yml hat keinen Zeitplan: ehrlich verfuegbar + inaktiv, aber
@@ -77,16 +73,6 @@ try {
     commented.verfuegbar === true && commented.aktiv === false);
 } finally {
   try { fs.unlinkSync(tmp); } catch (_) { /* ignore */ }
-}
-
-// --- 6) includeFiles-Beleg: vercel.json bundelt die zwei referenzierten YMLs --
-try {
-  const vc = require(path.join(root, "vercel.json"));
-  const inc = vc.functions && vc.functions["api/index.js"] && vc.functions["api/index.js"].includeFiles;
-  check("Bundling: vercel.json deklariert includeFiles fuer die Watchdog-YMLs",
-    typeof inc === "string" && inc.includes(".github/workflows/") && inc.includes("briefing-watchdog") && inc.includes("health-watch"));
-} catch (e) {
-  check("Bundling: vercel.json lesbar", false, String(e && e.message));
 }
 
 console.log(`\n${failed === 0 ? "ALLE GRÜN" : failed + " FEHLGESCHLAGEN"} — ${passed}/${passed + failed} Betriebsmetadaten-Assertions`);

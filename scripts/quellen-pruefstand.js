@@ -14,7 +14,8 @@ const { erstelleBericht, formatiereBericht } = require("./quellen-pruefstand-ber
 const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
 
 const TAG = 86400000;
-const terminkonfig = require("../vercel.json");
+const terminkonfig = require("../lib/helmut/zeitplan.json");
+const { FENSTER_SEKUNDEN } = require("../lib/helmut/quellen-arbeitsfenster");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
@@ -80,8 +81,8 @@ const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[
 const optionalerStoertag = monat ? "2026-11-26" : null;
 const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
 const konfiguration = {
-  node: process.version, mandatsprofile: zweiMandate ? 2 : 1, maxDurationS: terminkonfig.functions["api/index.js"].maxDuration,
-  region: terminkonfig.regions, fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: 300, originalReservierungen: 16,
+  node: process.version, mandatsprofile: zweiMandate ? 2 : 1,
+  fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: FENSTER_SEKUNDEN, originalReservierungen: 16,
   googleReservierungenJeMinute: 30, modellTageslimitUsd: lokalesBuchLimit, modellGesamtlimitUsd: azure ? lokalesBuchLimit : betriebstag ? 60 : 30,
   ...(azure ? { externesTestlimitUsd: tageslimit } : {}),
   arbeitstage: szenarioTage, historischWartendZuBeginn: dreitage ? 1 : monat ? 685 : kapazitaetsprobe ? 754 : 0,
@@ -91,7 +92,7 @@ const konfiguration = {
 };
 const abweichungen = [
   ...(kapazitaetsprobe ? ["Bereinigter Mengen- und Protokollmix. Die 754 gemessenen wartenden Aufträge dienen als synthetischer Startbestand. In Production war dies ein nachgelagerter Snapshot."] : []),
-  "Vercel Cold Starts, Instanzgrenzen, Cron-Zustellung, DNS, TLS, Region und Netzwerkjitter sind nur in Production messbar.",
+  "Diese Simulation misst keine Produktivwerte für Dienststarts, Ressourcenlimits, Timerzustellung, DNS, TLS oder Netzlatenz.",
   "Die verwaltete Datenbank und ihr Pooler werden durch isoliertes PostgreSQL/PostgREST mit ausgewählten Vertragsmigrationen angenähert.",
   azure ? "Modellantworten kommen über die getrennte Azure-Testressource. Mandat, Quellen und Datenbankinhalt sind synthetisch."
     : "Modellantworten und Tokenverbrauch kommen aus einem lokalen Fixture. Der DIP-Abruf erhält eine an seinen Titel gebundene Modelltestantwort. Semantik, reale Tokenkosten und Modelllatenz bleiben offen.",
@@ -556,7 +557,7 @@ async function main(schreibeZwischenstand) {
     "Prüfstand braucht den aktiven lokalen Netzschutz");
   assert(![".env.local", ".env", "env.local", "env.local.html"].some(pfad => existsSync(pfad)),
     "Prüfstand braucht einen Checkout ohne lokale Zugangsdaten");
-  assert.equal(konfiguration.maxDurationS, 300, "Maximale Funktionsdauer weicht vom geprüften Quellenfenster ab");
+  assert.equal(konfiguration.fensterSekunden, 300, "Dauer des Quellenfensters");
   const ausgaben = termine(pilottag ? /^\/api\/cron\// : /^\/api\/cron\/(lage-briefing|morning-briefing)(\?|$)/);
   if (!pilottag) assert.equal(ausgaben.length, 8);
   konfiguration.quellenfenster = workerTermine(szenarioTage[0]).length;
@@ -572,7 +573,7 @@ async function main(schreibeZwischenstand) {
     if (kapazitaetsprobe) {
       await pruefeSpeichergrenze();
       note("Isolierte V8-Heapgrenze", "geprueft",
-        "Ein Test-Worker meldet bei 16 MiB ERR_WORKER_OUT_OF_MEMORY. Vercel-Speicherprofil und Plattformabbruch bleiben offen.", "simulation");
+        "Ein Test-Worker meldet bei 16 MiB ERR_WORKER_OUT_OF_MEMORY. Der Speicherverbrauch und ein möglicher Abbruch des produktiven Dienstes sind damit offen.", "simulation");
       db = await starteQuellenDatenbank({ begrenzterPool: true });
       konfiguration.poolStoerprobe = await db.pruefeEngpass();
       note("Langsame Datenbank und erschöpfte Poolverbindung", "geprueft",
