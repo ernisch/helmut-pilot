@@ -35,9 +35,8 @@ function check(name, ok, detail = "") {
   }
 }
 
-const VERCEL = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-// Historical scheduled cases; the live pause is covered separately and still closes old starts.
-VERCEL.crons = require("./fixtures/scheduled-crons-before-pre500-pause.json");
+// Historische Fälle verwenden ausschließlich den belegten Plan vor der Pause.
+const historischerZeitplan = require("./fixtures/scheduled-crons-before-pre500-pause.json");
 const COMMIT = "b998e9bc6a0ecca0cd3d43e344f03101c0ede5f0";
 
 // Eine in sich stimmige, aber ausdrücklich NICHT freigegebene Beispielkonfiguration.
@@ -332,10 +331,10 @@ function main() {
   // ── J · Cron-Überschneidung blockiert ─────────────────────────────────────
   console.log("\n== J · Cron- und Laufzeitüberschneidung blockiert ==");
   check("J1 Historische Fixture trägt genau 13 Crons ohne den Minimal-Cron",
-    VERCEL.crons.length === 13
-      && !VERCEL.crons.some((c) => c.schedule === minimalCron.MINIMAL_CRON_RHYTHMUS));
+    historischerZeitplan.length === 13
+      && !historischerZeitplan.some((c) => c.schedule === minimalCron.MINIMAL_CRON_RHYTHMUS));
   const fensterFrueh = F.pruefeStartfenster({
-    startUtc: "2026-09-10T05:40:00Z", dauerMinuten: 20, crons: VERCEL.crons, minimalCronAktiv: true
+    startUtc: "2026-09-10T05:40:00Z", dauerMinuten: 20, crons: historischerZeitplan, minimalCronAktiv: true
   });
   check("J2 Ein Fenster über 05:45 und 05:48 wird gesperrt",
     fensterFrueh.startErlaubt === false
@@ -349,12 +348,12 @@ function main() {
     })());
   check("J4 Auch ohne Minimal-Cron sperrt das 05:45-Briefing das Fenster",
     F.pruefeStartfenster({
-      startUtc: "2026-09-10T05:40:00Z", dauerMinuten: 20, crons: VERCEL.crons, minimalCronAktiv: false
+      startUtc: "2026-09-10T05:40:00Z", dauerMinuten: 20, crons: historischerZeitplan, minimalCronAktiv: false
     }).startErlaubt === false);
   check("J5 Ein belegter 05:45/05:48-Nachweis hebt NUR diesen einen Konflikt auf",
     (() => {
       const belegt = F.pruefeStartfenster({
-        startUtc: "2026-09-10T05:40:00Z", dauerMinuten: 20, crons: VERCEL.crons,
+        startUtc: "2026-09-10T05:40:00Z", dauerMinuten: 20, crons: historischerZeitplan,
         minimalCronAktiv: true, ueberschneidung0545Belegt: true
       });
       return belegt.startErlaubt === false
@@ -367,7 +366,7 @@ function main() {
     }).konflikte.some((k) => k.art === "minimal-cron-slot-im-fenster"));
   check("J7 Ein freies Fenster ohne Minimal-Cron ist erlaubt",
     F.pruefeStartfenster({
-      startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: VERCEL.crons, minimalCronAktiv: false
+      startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: historischerZeitplan, minimalCronAktiv: false
     }).startErlaubt === true);
   check("J8 Ein unvollständiges Startfenster ist nicht bewertbar und blockiert",
     F.pruefeStartfenster({}).startErlaubt === false
@@ -384,7 +383,7 @@ function main() {
   // (Slot-Deadline 280 s). Mit beiden Richtungen sind es ZWEI Paare.
   check("J10 laufzeitUeberschneidungen benennt BEIDE Richtungen — zwei Paare",
     (() => {
-      const treffer = minimalCron.laufzeitUeberschneidungen(VERCEL.crons);
+      const treffer = minimalCron.laufzeitUeberschneidungen(historischerZeitplan);
       if (!Array.isArray(treffer) || treffer.length !== 2) return false;
       const vorwaerts = treffer.find((t) => t.grund === "slot-startet-in-moeglicher-laufzeit");
       const rueckwaerts = treffer.find((t) => t.grund === "cron-startet-in-slotlaufzeit");
@@ -430,7 +429,7 @@ function main() {
     konfiguration: BEISPIEL,
     grenzen: VOLLE_GRENZEN,
     messungen: ALLE_MESSUNGEN,
-    startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: VERCEL.crons, minimalCronAktiv: false },
+    startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: historischerZeitplan, minimalCronAktiv: false },
     isolation: true,
     // Die Vorrangreserve wird jetzt aus der LAUFENDEN Umgebung gelesen, nicht
     // mehr nur aus der Konfiguration (§16.6: „der Vorrangwert im Rahmen schützt
@@ -481,14 +480,14 @@ function main() {
   check("K2a OHNE Tagesdeckel in der laufenden Umgebung ist der Test NICHT startbereit",
     F.startbereitschaft({
       konfiguration: BEISPIEL, grenzen: VOLLE_GRENZEN, messungen: ALLE_MESSUNGEN,
-      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: VERCEL.crons },
+      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: historischerZeitplan },
       isolation: true,
       env: { [R.SCHALTER]: R.SCHALTER_WERT_GESPERRT, HELMUT_TESTLAUF_VORRANG_REAL: "200" }
     }).startbereit === false);
   check("K2b Ein Vorrangwert, der den LAUFENDEN Deckel sprengt, blockiert den Start",
     F.startbereitschaft({
       konfiguration: BEISPIEL, grenzen: VOLLE_GRENZEN, messungen: ALLE_MESSUNGEN,
-      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: VERCEL.crons },
+      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: historischerZeitplan },
       isolation: true,
       env: {
         [R.SCHALTER]: R.SCHALTER_WERT_GESPERRT,
@@ -500,13 +499,13 @@ function main() {
   check("K3 Ohne scharfen Kommunikationsriegel ist der Test nicht startbereit",
     F.startbereitschaft({
       konfiguration: BEISPIEL, grenzen: VOLLE_GRENZEN, messungen: ALLE_MESSUNGEN,
-      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: VERCEL.crons },
+      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: historischerZeitplan },
       isolation: true, env: {}
     }).offen.some((n) => /Kommunikationsriegel/.test(n)));
   check("K4 Ohne Isolationsbefund ist der Test nicht startbereit",
     F.startbereitschaft({
       konfiguration: BEISPIEL, grenzen: VOLLE_GRENZEN, messungen: ALLE_MESSUNGEN,
-      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: VERCEL.crons },
+      startfenster: { startUtc: "2026-09-10T13:00:00Z", dauerMinuten: 30, crons: historischerZeitplan },
       isolation: null, env: { [R.SCHALTER]: R.SCHALTER_WERT_GESPERRT }
     }).offen.some((n) => /Isolation/.test(n)));
   // ── L · Regressionen aus dem adversarialen Review 01.09. ─────────────────
@@ -522,11 +521,11 @@ function main() {
     }).startErlaubt === false));
   check("L3 Die 05:45/05:48-Sperre greift auch, wenn das Fenster erst 05:46 beginnt",
     F.pruefeStartfenster({
-      startUtc: "2026-09-10T05:46:00Z", dauerMinuten: 10, crons: VERCEL.crons, minimalCronAktiv: true
+      startUtc: "2026-09-10T05:46:00Z", dauerMinuten: 10, crons: historischerZeitplan, minimalCronAktiv: true
     }).konflikte.some((k) => k.art === "offene-laufzeitueberschneidung-0545-0548"));
   check("L4 Nach dem Ende der Briefinglaufzeit ist das Fenster wieder frei",
     F.pruefeStartfenster({
-      startUtc: "2026-09-10T05:52:00Z", dauerMinuten: 5, crons: VERCEL.crons, minimalCronAktiv: false
+      startUtc: "2026-09-10T05:52:00Z", dauerMinuten: 5, crons: historischerZeitplan, minimalCronAktiv: false
     }).startErlaubt === true);
   check("L5 Ein stündlicher Bestandscron wird zu jeder Stunde erkannt",
     F.pruefeStartfenster({
@@ -588,14 +587,14 @@ function main() {
   check("K6 Bei Parallelität 2 trägt 17:36-19:59 beide Tore",
     (() => {
       const Z = require("../lib/helmut/funktionstest-zyklus");
-      const s = F.sichereStartfenster({ crons: VERCEL.crons, mindestDauerMinuten: 30 });
+      const s = F.sichereStartfenster({ crons: historischerZeitplan, mindestDauerMinuten: 30 });
       const b = Z.bewerteFensterFuerZyklus({ fenster: s.fenster, parallel: 2, maxAnfragenJeMinute: 82 });
       return b.gibtEinTragendesFenster === true && b.tragendeFenster.includes("17:36");
     })());
   check("K7 Bei Parallelität 1 trägt KEIN Fenster beide Tore",
     (() => {
       const Z = require("../lib/helmut/funktionstest-zyklus");
-      const s = F.sichereStartfenster({ crons: VERCEL.crons, mindestDauerMinuten: 30 });
+      const s = F.sichereStartfenster({ crons: historischerZeitplan, mindestDauerMinuten: 30 });
       return Z.bewerteFensterFuerZyklus({ fenster: s.fenster, parallel: 1, maxAnfragenJeMinute: 82 })
         .gibtEinTragendesFenster === false;
     })());
