@@ -12,14 +12,19 @@ import fcntl
 import hashlib
 import http.client
 import importlib.util
+import json
 import os
 from pathlib import Path
 import re
 import shutil
 import ssl
+import stat
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 _spec = importlib.util.spec_from_file_location("worker_deploy", Path(__file__).with_name("worker-deploy.py"))
 worker = importlib.util.module_from_spec(_spec)
@@ -29,6 +34,11 @@ command = worker.command
 
 STATE = Path("/var/lib/helmut-worker-deploy")
 ENABLED = Path("/etc/helmut/release-deploy.enabled")
+GITHUB_TOKEN_FILE = Path("/etc/helmut/github-deployments.token")
+GITHUB_ENVIRONMENT = "Hetzner"
+GITHUB_TASK = "helmut:release-status"
+REPORT_STATE = "github-release-status"
+REPORT_BATCH = 8
 ROOT = Path("/opt/helmut")
 CANDIDATE = ROOT / "candidate"
 APP_ENV = Path("/etc/helmut/app.env")
@@ -182,6 +192,7 @@ def briefing_busy():
 class Release:
     def __init__(self, deployment):
         self.deploy = deployment
+        self.target = None
 
     # --- release layout -------------------------------------------------
     def current(self, component):
@@ -299,7 +310,7 @@ class Release:
         # recovery does not restart a healthy previous release again.
         if not (self.current(APP) == previous and self.healthy(previous)):
             self.restart_app(previous)
-        self.deploy.record("app-failed", {"commit": target})
+        self.deploy.record("app-failed", {"commit": target, "reason": "rollback"})
         self.deploy.forget("app-pending")
         print(f"App-Rückweg bestätigt: {previous}. Release {target} zurückgestellt.", flush=True)
 
@@ -322,7 +333,7 @@ class Release:
             raise DeployError("Rückweg-Release der Website fehlt")
         point(WEBSITE.link, release)
         self.verify_website(previous)
-        self.deploy.record("website-failed", {"commit": target})
+        self.deploy.record("website-failed", {"commit": target, "reason": "rollback"})
         self.deploy.forget("website-pending")
         print(f"Website-Rückweg bestätigt: {previous}. Release {target} zurückgestellt.", flush=True)
 
@@ -375,6 +386,7 @@ class Release:
                 rollback(pending)
                 return
         target = self.deploy.fetch()
+        self.target = target
         todo = []
         for component in (WEBSITE, APP):
             previous = self.wanted(component, target)
@@ -396,7 +408,7 @@ class Release:
                 try:
                     self.probe(release, target)
                 except DeployError as error:
-                    self.deploy.record("app-failed", {"commit": target})
+                    self.deploy.record("app-failed", {"commit": target, "reason": "probe"})
                     errors.append(str(error))
                     continue
             ready.append((component, previous))
@@ -425,6 +437,153 @@ class Release:
             raise DeployError("; ".join(errors))
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class GitHubDeployments:
+    """Only writes deployment metadata to the fixed, public project repository."""
+
+    def __init__(self, token):
+        self.token = token
+        self.opener = urllib.request.build_opener(NoRedirect())
+
+    def request(self, path, body=None):
+        headers = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {self.token}",
+                   "Content-Type": "application/json", "User-Agent": "helmut-release",
+                   "X-GitHub-Api-Version": "2022-11-28"}
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(f"https://api.github.com/repos/{worker.REPO}/{path}",
+                                         data=data, headers=headers)
+        try:
+            with self.opener.open(request, timeout=5) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            raise DeployError(f"GitHub-Deployments HTTP {error.code}") from None
+        except (OSError, ValueError):
+            raise DeployError("GitHub-Deployments nicht bestätigt") from None
+
+    def publish(self, commit, status):
+        state, description = status
+        query = urllib.parse.urlencode({"sha": commit, "task": GITHUB_TASK,
+                                        "environment": GITHUB_ENVIRONMENT, "per_page": 1})
+        deployments = self.request(f"deployments?{query}")
+        # The host deployer already enforces CI. This API entry is a receipt and
+        # must neither change a ref nor initiate a deployment.
+        deployment = deployments[0] if deployments else self.request("deployments", {
+            "ref": commit, "task": GITHUB_TASK, "environment": GITHUB_ENVIRONMENT,
+            "auto_merge": False, "required_contexts": [], "production_environment": True,
+        })
+        if (deployment["sha"] != commit or deployment["environment"] != GITHUB_ENVIRONMENT
+                or deployment["task"] != GITHUB_TASK):
+            raise DeployError("GitHub-Deployment konnte nicht eindeutig zugeordnet werden")
+        path = f"deployments/{int(deployment['id'])}/statuses"
+        statuses = self.request(f"{path}?per_page=1")
+        if statuses and (statuses[0]["state"], statuses[0]["description"]) == status:
+            return
+        self.request(path, {"state": state, "description": description, "auto_inactive": False})
+
+
+def github_token(path):
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(descriptor, encoding="ascii") as file:
+        meta = os.fstat(file.fileno())
+        if not stat.S_ISREG(meta.st_mode) or meta.st_uid != 0 or stat.S_IMODE(meta.st_mode) not in (0o400, 0o600):
+            raise DeployError("GitHub-Statusdatei muss Root gehören und 0400 oder 0600 haben")
+        token = file.read(160).strip()
+    if not re.fullmatch(r"github_pat_[A-Za-z0-9_]{30,130}", token):
+        raise DeployError("GitHub-Status erwartet einen fein begrenzten Token")
+    return token
+
+
+class ReleaseReports:
+    def __init__(self, release, github):
+        self.release = release
+        self.deploy = release.deploy
+        self.github = github
+        self.live = {}
+
+    def included(self, commit, head):
+        return self.deploy.git("merge-base", "--is-ancestor", commit, head, allowed=(0, 1)).returncode == 0
+
+    def confirmed(self, component):
+        if component not in self.live:
+            current = None
+            if not self.deploy.read(f"{component.name}-pending"):
+                try:
+                    current = self.release.current(component)
+                    if component is WEBSITE:
+                        self.release.verify_website(current)
+                    elif not self.release.healthy(current):
+                        current = None
+                except (DeployError, OSError):
+                    current = None
+            self.live[component] = current
+        return self.live[component]
+
+    def status(self, commit):
+        affected = [component for component in (APP, WEBSITE) if
+                    self.deploy.changed(f"{commit}^1", commit, *component.paths)]
+        if not affected:
+            return "inactive", "Kein Release für App, Website oder Briefing-Listener nötig."
+
+        waiting = False
+        for component in affected:
+            current = self.confirmed(component)
+            if current and self.included(commit, current):
+                continue
+            failed = self.deploy.read(f"{component.name}-failed")
+            if failed and self.included(commit, failed["commit"]):
+                if failed.get("reason") == "rollback":
+                    return "failure", "Zurückgerollt. Hetzner hat den vorherigen Release bestätigt."
+                if failed.get("reason") == "probe":
+                    return "failure", "Vorabprüfung auf Hetzner fehlgeschlagen."
+                return "failure", "Release auf Hetzner zurückgestellt."
+            waiting = True
+        if waiting:
+            return "queued", "Wartet auf ein freies Fenster und die Hetzner-Bestätigung."
+        return "success", "Live auf Hetzner. Betroffene Dienste und Inhalte sind bestätigt."
+
+    def sync(self, target):
+        state = self.deploy.read(REPORT_STATE) or {"head": None, "pending": {}}
+        previous = state["head"]
+        pending = state["pending"]
+        if previous != target:
+            if previous and not self.included(previous, target):
+                raise DeployError("GitHub-Status: main-Historie hat sich geändert")
+            commits = (self.deploy.git("rev-list", "--reverse", "--first-parent", f"{previous}..{target}")
+                       .stdout.split() if previous else [target])
+            for commit in commits:
+                if not worker.SHA.fullmatch(commit):
+                    raise DeployError("GitHub-Status: Commit-Kennung unlesbar")
+                pending.setdefault(commit, None)
+            state["head"] = target
+            self.deploy.record(REPORT_STATE, state)
+        for commit in list(pending)[:REPORT_BATCH]:
+            last = pending.pop(commit)
+            status = self.status(commit)
+            if list(status) != last:
+                self.github.publish(commit, status)
+            if status[0] in ("queued", "failure"):
+                pending[commit] = list(status)
+            self.deploy.record(REPORT_STATE, state)
+
+
+def report(release):
+    if not ENABLED.is_file():
+        return
+    token = github_token(GITHUB_TOKEN_FILE)
+    if token is None:
+        return
+    # The release stage sets this only after fetching the bound main ref.
+    if release.target is not None:
+        ReleaseReports(release, GitHubDeployments(token)).sync(release.target)
+
+
 def stage(label, run):
     try:
         run()
@@ -441,7 +600,9 @@ def main():
         with (STATE / "deploy.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             ok = stage("Worker-Update", worker.Deployment(STATE).run)
-            ok = stage("Release-Update", Release(worker.Deployment(STATE)).run) and ok
+            release = Release(worker.Deployment(STATE))
+            ok = stage("Release-Update", release.run) and ok
+            stage("GitHub-Status", lambda: report(release))
     except BlockingIOError:
         print("HELMUT-Update läuft bereits", flush=True)
         return 0

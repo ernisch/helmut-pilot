@@ -47,6 +47,24 @@ verwenden. Auf Vercel trat das nicht auf, weil die Funktion ohne `index.html`
 gebündelt war. Korrektur: `/` liefert immer das versionierte Template. Ob der
 produktive Hetzner-Checkout `index.html` enthält, ist nicht lesend belegt.
 
+## GitHub-Status
+
+Der vorhandene Timer meldet in GitHub unter **Deployments → Hetzner** je Merge-Commit
+**Wartet**, **Live**, **Zurückgerollt**, **Vorabprüfung fehlgeschlagen** oder
+**kein Release nötig**. Der Status umfasst App und privaten Briefing-Listener
+sowie Website. Ein späterer Sammelrelease kann mehrere Merges bestätigen.
+Die erste Meldung folgt beim nächsten regulären Timerlauf. GitHub zeigt die
+Zuordnung zum Pull Request in der Deployment-Ansicht.
+[GitHub-Anzeige](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-deployment-activity-for-your-repository)
+
+Für die Meldung liest der Updater optional `/etc/helmut/github-deployments.token`
+(root, 0400 oder 0600). Dafür ist ein fein begrenzter GitHub-Token nur für
+`ernisch/helmut-pilot` mit **Deployments: Read and write** nötig. Den Token
+bei Ablauf ersetzen und weder im Repo noch in Protokollen ablegen. Ein Ausfall
+der Statusmeldung ändert den Release nicht. Der nächste Timerlauf setzt die
+Meldung fort. Zum Abschalten die Token-Datei aus dem aktiven Pfad nehmen und
+bei dauerhafter Stilllegung den Token bei GitHub widerrufen.
+
 ## Abschalten
 
 - Nur App/Website: `sudo rm /etc/helmut/release-deploy.enabled`. Worker-Updates laufen weiter.

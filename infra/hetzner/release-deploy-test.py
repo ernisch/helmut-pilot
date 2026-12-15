@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("release_deploy", Path(__file__).with_name("release-deploy.py"))
 deploy = importlib.util.module_from_spec(spec)
@@ -224,7 +224,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertIsNotNone(self.deployment.read("website-pending"))
         self.host.website_down = False
         self.release.run()
-        self.assertEqual(self.deployment.read("website-failed"), {"commit": TARGET})
+        self.assertEqual(self.deployment.read("website-failed"), {"commit": TARGET, "reason": "rollback"})
         self.assertEqual(self.current(deploy.WEBSITE), OLD)
 
     def test_open_briefing_lock_or_run_defers_only_the_app(self):
@@ -275,6 +275,56 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.current(deploy.APP), OLD)
         self.assertEqual(self.host.restarts(), [])
 
+    def test_report_covers_only_affected_components_and_requires_confirmation(self):
+        reporter = deploy.ReleaseReports(self.release, Mock())
+        reporter.confirmed = Mock(return_value=None)
+        self.changes = {"app": False, "website": False}
+        self.assertEqual(reporter.status(TARGET)[0], "inactive")
+        reporter.confirmed.assert_not_called()
+        self.changes["app"] = True
+        self.assertEqual(reporter.status(TARGET)[0], "queued")
+        self.deployment.record("app-failed", {"commit": TARGET, "reason": "rollback"})
+        self.assertIn("Zurückgerollt", reporter.status(TARGET)[1])
+        reporter.confirmed.return_value = TARGET
+        self.assertEqual(reporter.status(TARGET)[0], "success")
+        reporter.confirmed.assert_called_with(deploy.APP)
+
+    def test_report_waits_for_both_app_and_website(self):
+        reporter = deploy.ReleaseReports(self.release, Mock())
+        self.changes["website"] = True
+        reporter.confirmed = Mock(side_effect=lambda component: TARGET if component is deploy.APP else None)
+        self.assertEqual(reporter.status(TARGET)[0], "queued")
+        self.deployment.record("website-failed", {"commit": TARGET, "reason": "probe"})
+        self.assertIn("Vorabprüfung", reporter.status(TARGET)[1])
+
+    def test_report_reuses_confirmed_status_and_later_recovers(self):
+        github = Mock()
+        reporter = deploy.ReleaseReports(self.release, github)
+        reporter.status = Mock(return_value=("queued", "Wartet"))
+        reporter.sync(TARGET)
+        reporter.sync(TARGET)
+        github.publish.assert_called_once_with(TARGET, ("queued", "Wartet"))
+        self.deployment.git.return_value = subprocess.CompletedProcess([], 0, stdout=f"{OLD}\n{ANCIENT}\n")
+        reporter.status.side_effect = lambda commit: ("inactive", "Keine Änderung") if commit == OLD else ("success", "Live")
+        reporter.sync(ANCIENT)
+        self.assertEqual([call.args for call in github.publish.call_args_list], [
+            (TARGET, ("queued", "Wartet")), (TARGET, ("success", "Live")),
+            (OLD, ("inactive", "Keine Änderung")), (ANCIENT, ("success", "Live")),
+        ])
+        self.assertEqual(self.deployment.read(deploy.REPORT_STATE), {"head": ANCIENT, "pending": {}})
+
+    def test_report_keeps_queue_when_github_write_is_unknown(self):
+        github = Mock()
+        github.publish.side_effect = deploy.DeployError("Antwort verloren")
+        reporter = deploy.ReleaseReports(self.release, github)
+        reporter.status = Mock(return_value=("success", "Live"))
+        with self.assertRaises(deploy.DeployError):
+            reporter.sync(TARGET)
+        self.assertEqual(self.deployment.read(deploy.REPORT_STATE)["pending"], {TARGET: None})
+        github.publish.side_effect = None
+        reporter.sync(TARGET)
+        self.assertEqual(self.deployment.read(deploy.REPORT_STATE)["pending"], {})
+
     def test_probe_rejects_foreign_asset_version_without_touching_live_app(self):
         self.host.wrong_version.add(TARGET)
         with self.assertRaisesRegex(deploy.DeployError, "Vorabprüfung"):
@@ -282,7 +332,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.current(deploy.APP), OLD)
         self.assertEqual(self.host.restarts(), [])
         self.assertEqual(self.host.units[deploy.PROBE]["state"], "inactive")
-        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET})
+        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET, "reason": "probe"})
         self.host.calls.clear()
         self.release.run()
         self.assertEqual(self.host.calls, [], "Gleicher Inhalt wird nicht erneut versucht")
@@ -305,7 +355,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(len(self.host.restarts()), 2)
         for name in deploy.APP_SERVICES:
             self.assertEqual(self.host.cwd[name], deploy.APP.store / OLD)
-        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET})
+        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET, "reason": "rollback"})
         self.assertIsNone(self.deployment.read("app-pending"))
         self.assertTrue((deploy.APP.store / ANCIENT).is_dir(), "Ohne Erfolg wird nichts entfernt")
 
@@ -322,14 +372,14 @@ class ReleaseTest(unittest.TestCase):
         self.release.run()
         self.assertEqual(self.current(deploy.APP), OLD)
         self.assertEqual(len(self.host.restarts()), 1)
-        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET})
+        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET, "reason": "rollback"})
         self.assertIsNone(self.deployment.read("app-pending"))
 
     def test_interruption_before_switch_keeps_running_incumbent(self):
         self.deployment.record("app-pending", {"previous": OLD, "target": TARGET})
         self.release.run()
         self.assertEqual(self.host.restarts(), [])
-        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET})
+        self.assertEqual(self.deployment.read("app-failed"), {"commit": TARGET, "reason": "rollback"})
 
     def test_unmigrated_layout_is_refused(self):
         os.remove(deploy.APP.link)
@@ -347,6 +397,23 @@ class ReleaseTest(unittest.TestCase):
         os.symlink("/etc/passwd", work / "assets" / "geheim")
         with self.assertRaisesRegex(deploy.DeployError, "außerhalb"):
             self.release.seal(work)
+
+
+class GitHubDeploymentTest(unittest.TestCase):
+    def test_publish_is_idempotent_and_does_not_merge(self):
+        github = deploy.GitHubDeployments("synthetic")
+        record = {"sha": TARGET, "environment": deploy.GITHUB_ENVIRONMENT, "task": deploy.GITHUB_TASK, "id": 9}
+        status = ("success", "Live")
+        github.request = Mock(side_effect=[[], record, [], None, [record], [{"state": "success", "description": "Live"}]])
+        github.publish(TARGET, status)
+        github.publish(TARGET, status)
+        requests = [item.args for item in github.request.call_args_list]
+        body = requests[1][1]
+        self.assertEqual(body["ref"], TARGET)
+        self.assertFalse(body["auto_merge"])
+        self.assertEqual(body["task"], deploy.GITHUB_TASK)
+        self.assertEqual([item[0] for item in requests if len(item) == 2],
+                         ["deployments", "deployments/9/statuses"])
 
 
 class EntryPointTest(unittest.TestCase):
