@@ -37,6 +37,7 @@ const VARIANTEN = Object.freeze({
   "pilot-pflichtquellen": "Regierungsfeed, HIB und DIP einzeln und gemeinsam gestört, mit Produktleser und Folgetag",
   "pilottag": "Ein regulärer Tag mit einem synthetischen Pilotmandat, ohne Altaufträge",
   "zwei-mandate-morgen": "Zwei Morgen im selben Bestand mit gestufter Aufnahme und getrenntem KI-Callcap",
+  "zwei-mandate-teilmorgen": "Zwei Morgen mit sichtbarer Teilversorgung und unverändertem Bestandsmandat",
   "pilottage": "Zwei reguläre Tage mit einem synthetischen Pilotmandat und gemeinsamem Speicher",
   "morgen-artikelluecke": "Ein Morgen mit einem gebundenen, endgültig gescheiterten Pflichtartikel",
   "wiederanlauf": "Drei Tage mit Quellenstoerung am zweiten Tag und Nachholung"

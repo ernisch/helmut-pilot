@@ -13,13 +13,15 @@ const stoerungen = require("./lokal-umgebung/stoerungen");
 const { erstelleBericht, formatiereBericht } = require("./quellen-pruefstand-bericht");
 const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
 
+const { isDeepStrictEqual } = require("node:util");
 const TAG = 86400000;
 const terminkonfig = require("../lib/helmut/zeitplan.json");
 const { FENSTER_SEKUNDEN } = require("../lib/helmut/quellen-arbeitsfenster");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgen = process.argv[2] === "pilot-morgen";
-const zweiMandate = process.argv[2] === "zwei-mandate-morgen";
+const zweiMandateTeilmorgen = process.argv[2] === "zwei-mandate-teilmorgen";
+const zweiMandate = process.argv[2] === "zwei-mandate-morgen" || zweiMandateTeilmorgen;
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
 const paketerholung = process.argv[2] === "pilot-paketerholung" && require("./fixtures/pilot-paketerholung");
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
@@ -247,6 +249,7 @@ function kundenstand(stand, zeitMs, tag, profil) {
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
   const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), profil || null, Boolean(betriebstag || paketerholung));
   if (paketerholung && profil) paketerholung.sichereAnsichten(html, zeitMs);
+  const informationsluecken = zweiMandateTeilmorgen ? require("../lib/helmut/morgen-abdeckung").luecken(kopf?.versorgung) : [];
   return {
     gelesenAm: new Date(zeitMs).toISOString(),
     paket: stand.paketStatus?.zustand ?? null, gebunden: stand.paketStatus?.quittungGebunden === true,
@@ -255,7 +258,9 @@ function kundenstand(stand, zeitMs, tag, profil) {
     paketHash: stand.gespeicherterNachweis?.inhaltHash ?? null,
     briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
       hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing,
-      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") || (dreitage && html.briefing.includes("Teilfassung erstellt")),
+      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") || ((dreitage || zweiMandateTeilmorgen) && html.briefing.includes("Teilfassung erstellt")),
+      ...(zweiMandateTeilmorgen ? { informationsluecken, lueckenSichtbar: informationsluecken.length > 0
+        && html.briefing.includes("Geprüfter Stand fehlt für") && informationsluecken.every(name => html.briefing.includes(name)) } : {}),
       ...(dreitage ? { sichtbareArtikelLuecke: html.briefing.includes("1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen.") } : {}),
       ...(paketerholung ? { prioritaeten: kopf?.primaryItem ? 1 + (kopf.items?.length || 0) : 0,
         art: kopf?.tagesAnlass?.art ?? null, original: kopf?.primaryItem?.sourceUrl ?? null,
@@ -435,7 +440,7 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
     return { info, stand, erzeugtAm: pakete[0]?.generated_at ?? null };
   };
 
-  let vormorgen;
+  let vormorgen, fruehereLuecken;
   for (const tag of szenarioTage) {
     uhr.setze(Date.parse(`${tag}T00:00:00Z`));
     const zweiterTag = tag === szenarioTage[1];
@@ -491,12 +496,23 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       artikelLuecken: A.stand.currentHelmutState?.versorgung?.artikelLuecken ?? null,
       ...(teilabrufe.length ? { teilabrufe, eingangsfehler } : {})
     };
-    const bestandVollstaendig = A.info.gebunden && A.info.vollstaendig && A.info.lage.absaetze > 0
+    const fachinhaltVorhanden = A.info.gebunden && A.info.lage.absaetze > 0
       && A.info.briefing.hatTagesanlass && A.info.radar.vorhanden;
     const bestandPuenktlich = A.erzeugtAm && Date.parse(A.erzeugtAm) <= frist;
-    const bestandGeprueft = bestandPuenktlich && bestandVollstaendig;
-    note(`${tag} vollständige Bestandsausgabe bis 07:30 Uhr Berlin`,
-      bestandGeprueft ? "geprueft" : "fehlgeschlagen", bestandGeprueft ? undefined : JSON.stringify(bestandsbeleg));
+    let standGeprueft = A.info.vollstaendig;
+    let ausgabeart = "vollständige Bestandsausgabe";
+    if (zweiMandateTeilmorgen) {
+      const luecken = A.info.briefing.informationsluecken.slice().sort();
+      standGeprueft = A.info.paket === "teilweise" && !A.info.vollstaendig
+        && A.info.briefing.sichtbareQuellenluecke && A.info.briefing.lueckenSichtbar
+        && luecken.includes("Berichterstattung aus dem Wahlkreis")
+        && (!fruehereLuecken || isDeepStrictEqual(luecken, fruehereLuecken));
+      ausgabeart = "sichtbare Teilfassung mit unveränderter Quellenlücke";
+      fruehereLuecken = luecken;
+    }
+    const bestandGeprueft = bestandPuenktlich && fachinhaltVorhanden && standGeprueft;
+    note(`${tag} ${ausgabeart} bis 07:30 Uhr Berlin`, bestandGeprueft ? "geprueft" : "fehlgeschlagen",
+      bestandGeprueft && !zweiMandateTeilmorgen ? undefined : JSON.stringify(bestandsbeleg));
     if (!bestandGeprueft) process.exitCode = 1;
     assert(!JSON.stringify(A.stand).includes(B.fullName), "Bestandspaket enthält fremden Profilnamen");
     const dipAbrufe = db.psql(`select count(*), count(*) filter (where status = 'erledigt' and tenant_id is null)
@@ -584,8 +600,11 @@ async function main(schreibeZwischenstand) {
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
     const abnahme = dreitage ? dreitage.vorbereiten(fixture) : null;
+    const eingabe = abnahme?.katalog || fixture.katalog(monat, pilotMorgen, zweiMandateTeilmorgen);
+    const mandat = abnahme?.mandat || fixture.mandat;
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
-      pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, abnahme, azure, dipFixtureTage: zweiMandate ? szenarioTage : null });
+      pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, abnahme, azure,
+      dipFixtureTage: zweiMandate ? szenarioTage : null, teilmorgenFeeds: eingabe.teilmorgenFeeds });
     setzeVertrag(fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
@@ -601,8 +620,6 @@ async function main(schreibeZwischenstand) {
     vergleich = { vorher: { arbeitsschluessel, bedarf: 1, httpAnfragen: 2 },
       nachher: { arbeitsschluessel, bedarf: 1, httpAnfragen } };
     note("Identische leere RSS-Antwort", "geprueft", "7b1f55b0 → Arbeitsstand: 2 → 1 Abrufe, 1 → 0 falsche Fundstücke");
-    const eingabe = abnahme?.katalog || fixture.katalog(monat, pilotMorgen);
-    const mandat = abnahme?.mandat || fixture.mandat;
     konfiguration.fixtureHash = createHash("sha256").update(JSON.stringify({
       katalog: eingabe, mandat, ...(saubererMorgen ? { saubererMorgen } : {}),
       ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag, pilotfolge } : {})
@@ -1140,6 +1157,7 @@ if (require.main === module) {
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
     paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
+      : zweiMandateTeilmorgen ? "## HELMUT Zwei-Mandats-Morgennachweis mit Teilversorgung"
       : zweiMandate ? "## HELMUT Zwei-Mandats-Morgennachweis"
       : wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
     `Commit ${bericht.commit} · Lauf ${bericht.lauf}/${bericht.versuch} · Ergebnis **${bericht.ergebnis}**`, "",

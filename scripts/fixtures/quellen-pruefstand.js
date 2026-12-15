@@ -57,7 +57,14 @@ function pilotPflichtfeeds() {
   return { feeds, publishers: modell.publishers.filter(p => herausgeber.has(p.id)) };
 }
 
-function katalog(monat = false, pilotMorgen = false) {
+const TEILMORGEN_PFADE = new Set([
+  "rp-bundestag", "rp-bundesregierung", "rp-tagesschau-politik", "rp-bmas",
+  "rp-bt-fach-wirtschaft-energie-rss", "rp-fach-dlf-wirtschaft-rss",
+  "rp-bt-fach-arbeit-soziales-rss", "rp-bt-fach-digitales-staatsmodernisierung-rss", "rp-fach-irights-rss",
+  "rp-bt-fach-gesundheit-rss", "rp-fach-aerztezeitung-rss", "rp-fach-g-ba-rss"
+]);
+
+function katalog(monat = false, pilotMorgen = false, teilmorgen = false) {
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
   const { resolveProfilePackages } = require("../../lib/helmut/quellenarchitektur/profile-packages");
   const pakete = resolveProfilePackages(mandat);
@@ -115,6 +122,26 @@ function katalog(monat = false, pilotMorgen = false) {
   }, "pkg-bund-basis");
   weg({ id: "rp-fixture-pausiert", publisher_id: "publisher-fixture.invalid", method: "rss",
     status: "paused", url: `${VERLAG}/feeds/gesperrt.xml` }, "pkg-bund-basis");
+  const teilmorgenFeeds = [];
+  if (teilmorgen) {
+    const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
+    for (const pfad of modell.retrievalPaths.filter(p => TEILMORGEN_PFADE.has(p.id))) {
+      const { id: herausgeberId, name: herausgeberName, canonical_domain, publisher_type, evidence_role }
+        = modell.publishers.find(v => v.id === pfad.publisher_id);
+      if (!publishers.some(v => v.id === herausgeberId)) publishers.push({ id: herausgeberId, name: herausgeberName,
+        canonical_domain, publisher_type, evidence_role });
+      const { id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority, max_items } = pfad;
+      // Nur der Fixture-Transport liefert Antworten für diese Prüfkatalogwege.
+      retrievalPaths.push({ id, legacy_source_id, publisher_id, url, method, parser, name, represents_type,
+        priority, max_items, status: "healthy", activation_mode: "auto" });
+      teilmorgenFeeds.push(url);
+      for (const link of modell.packagePaths.filter(v => v.retrieval_path_id === id)) {
+        links.add(link.package_id);
+        packagePaths.push(link);
+      }
+    }
+    require("node:assert/strict").equal(teilmorgenFeeds.length, TEILMORGEN_PFADE.size);
+  }
   // Katalog-ID und Paket-Key bleiben getrennt. Amtliche Pakete behalten ihre
   // exakten IDs, auch wenn die Fiktion nur einen Teil der Paketwege abbildet.
   const keyFuerId = new Map(require("../../lib/helmut/quellenarchitektur/seeds/packages").PACKAGE_DEFINITIONS.map(p => [p.id, p.key]));
@@ -122,7 +149,7 @@ function katalog(monat = false, pilotMorgen = false) {
     id, key: keyFuerId.get(id) || id.slice(4), name: id, status: "active",
     is_base: pakete.required.includes(keyFuerId.get(id) || id.slice(4))
   }));
-  return { publishers, retrievalPaths, packages, packagePaths };
+  return { publishers, retrievalPaths, packages, packagePaths, ...(teilmorgen ? { teilmorgenFeeds } : {}) };
 }
 
 const leer = "<rss><channel></channel></rss>";
@@ -189,7 +216,7 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
       // Im gebundenen Pilotszenario führen fremde Tagesordnungen keine
       // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
-      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-pflichtquellen", "zwei-mandate-morgen"].includes(process.argv[2]) && !pilotAusschuss
+      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-pflichtquellen", "zwei-mandate-morgen", "zwei-mandate-teilmorgen"].includes(process.argv[2]) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
         : drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
@@ -314,11 +341,12 @@ function monatsfeed(quelle, tag) {
     titel, "Mon, 23 Nov 2026 20:00:00 GMT", quelle.url)));
 }
 
-function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage }) {
+function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage, teilmorgenFeeds }) {
   const wiederanlauf = Boolean(stoertag);
   const dynamischeTermine = monat || pilotfolge || pilotMorgen || abnahme;
   const pilotFeeds = pilotMorgen ? pilotPflichtfeeds().feeds : [];
   const pilotAdressen = new Set(pilotFeeds.flatMap(f => f.abrufwege));
+  const teilmorgenAdressen = new Set(teilmorgenFeeds.map(url => new URL(url).href));
   const pilotStartseiten = new Set(pilotFeeds.map(f => new URL(f.startseite).href));
   const { abrufwege, kanonischeUrl } = require("../../lib/helmut/source-demand");
   const dreiTageFeeds = abnahme ? [
@@ -347,6 +375,9 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     if (art === "original") proOriginal.set(adresse, vorher + 1);
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
+    if (teilmorgenAdressen.has(url.href) && methode === "GET") {
+      return { type: "application/rss+xml", body: leer };
+    }
     if (url.origin === AZURE && url.pathname === "/openai/v1/responses" && methode === "POST") {
       if (azure) return { weiterleiten: true };
       // Genau den vorgesehenen Aufruf am synthetischen HTTP-Endpunkt stören.
@@ -529,8 +560,10 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
 // Nur der Transport wird umgebogen. URL, Status, Header und Byte-Streams bleiben
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
 async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false,
-  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, abnahme = null, azure = null, dipFixtureTage = null } = {}) {
-  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen, abnahme, azure, dipFixtureTage });
+  optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, abnahme = null, azure = null, dipFixtureTage = null,
+  teilmorgenFeeds = [] } = {}) {
+  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
+    abnahme, azure, dipFixtureTage, teilmorgenFeeds });
   const weg = "/openai/v1/responses";
   const eingang = azure ? randomBytes(32).toString("hex") : null;
   const server = http.createServer((req, res) => {
