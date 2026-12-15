@@ -1,0 +1,23 @@
+[Unit]
+Description=HELMUT authentifiziertes GitHub-Deploy-Signal
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/helmut-deploy-wake/deploy-wake.py
+DynamicUser=yes
+StateDirectory=helmut-deploy-wake
+StateDirectoryMode=0700
+LoadCredential=github-webhook:/etc/helmut/deploy-wake.secret
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

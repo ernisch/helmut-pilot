@@ -44,6 +44,7 @@ binden. Danach fetch und lokalen `main` sicher per Fast-Forward nachziehen.
 Nach dem Merge übernimmt die eingerichtete Hetzner-Automatik Änderungen an App,
 privatem Briefing-Listener, Website und Worker im jeweils freien Updatefenster.
 Voraussetzung ist der grüne GitHub-Push-Lauf für den exakten `main`-Commit.
+GitHub stößt den Updater nach erfolgreicher CI an. Der Timer bleibt als Rückweg aktiv.
 Reine Doku-Änderungen lösen keinen Neustart aus. Bei einem fehlgeschlagenen Wechsel
 greift der geprüfte Rückweg. Nachkontrolle anhand der aktiven Release-Kennung und
 der betroffenen regulären Quittungen. [Release-Runbook](docs/betrieb/hetzner-release-automatik-20261214.md)
