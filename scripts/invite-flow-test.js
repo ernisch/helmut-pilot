@@ -46,6 +46,7 @@ function restoreStore() {
 }
 process.on("exit", restoreStore);
 
+const erwarteterKanonischerHost = process.env.HELMUT_CANONICAL_HOST || "app.mithelmut.de";
 const handler = require("../server.js");
 const accounts = require("../lib/helmut/accounts");
 const storage = require("../lib/helmut/storage");
@@ -94,6 +95,13 @@ function tokenFromUrl(inviteUrl) {
   const port = server.address().port;
 
   try {
+    const redirect = await req(port, "GET", "/passwort-setzen?probe=1", {
+      headers: { Host: "redirect-fixture.onrender.com" }
+    });
+    check("Weiterleitung verwendet die kanonische HTTPS-Adresse und erhält Pfad und Query",
+      redirect.status === 308
+        && redirect.headers.location === `https://${erwarteterKanonischerHost}/passwort-setzen?probe=1`);
+
     await accounts.createUser({ email: "admin-inv@example.org", name: "Admin Inv", role: "admin", password: "sicher-genug-1" });
     const adminCookie = await login(port, "admin-inv@example.org", "sicher-genug-1");
     const csrf = parse((await req(port, "GET", "/api/security/csrf", { headers: { Cookie: adminCookie } })).body).token;
