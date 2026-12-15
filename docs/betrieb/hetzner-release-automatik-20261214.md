@@ -77,7 +77,8 @@ Alle Schritte außerhalb 06:30–07:35 Berlin, ohne Ausgabesperre und ohne
 laufende Worker-Aktualisierung. Vorher geprüfte Merge-Kennung in das
 root-eigene Staging `/opt/helmut/staging` übernehmen.
 
-1. **Vorflug, lesend:** Node 22 und root-eigenes `npm`, Registry-Zugang für
+1. **Vorflug, lesend:** Node 22 und das root-eigene `npm` aus der signierten
+   Distribution der laufenden Node-Version bestätigen. Registry-Zugang für
    `npm ci`, freier Plattenplatz für drei Releases, aktueller App-Commit aus
    `app.env`, tatsächlicher Website-DocumentRoot, Apache `FollowSymLinks`
    oberhalb von `/opt/helmut`, HTTPS-Abruf von App und Website vom Host selbst.
@@ -128,5 +129,5 @@ Hetzner-Host voraus. Kein Lauf gegen Production, kein Modell- oder Kostenaufruf.
   HTTPS-Namen erreicht; sonst wird jeder Release zurückgenommen. Im Vorflug belegen.
 - Erste Lage-/Morgenquittung nach einem App-Release prüft der Updater nicht
   selbst; eine unklare Ausgabe zeigt sich über die bestehende Sperre.
-- Produktionslayout, Website-DocumentRoot, Plattenplatz und `npm` am Host sind
-  nicht lesend belegt.
+- Den aktiven Release und das Ergebnis jedes Wechsels anhand des Journals und
+  der öffentlichen Pfade bestätigen. Der aktuelle Stand steht in [CURRENT_STATE.md](../CURRENT_STATE.md).

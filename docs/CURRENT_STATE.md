@@ -1,5 +1,6 @@
 # CURRENT STATE — Helmut
-**14.12. Hostingwechsel [#1685](https://github.com/ernisch/helmut-pilot/pull/1685), Merge `35783005`.** Pflicht-CI grün. Laut Umschaltbericht Website, App/API, Worker und private Ausgabetimer auf Hetzner; alte Projekte pausiert, Pro beendet. Kein aktiver Vercel-Pfad. Supabase/Azure/Mail unverändert. Unveröffentlicht, keine Nutzer/Akquise. Erste reguläre Morgenabnahme 15.12. 07:40 Berlin offen. [Rückweg](betrieb/deploy-rollback.md). Ältere Statusstände sind historisch.
+**15.12. 01:55 Berlin.** [Hetzner-Releases](betrieb/hetzner-release-automatik-20261214.md) aktiv. App/Listener `b91f353e` automatisch übernommen; App-HTTPS bestätigt. Website ohne Inhaltsänderung, Worker bereit. [Push-CI](https://github.com/ernisch/helmut-pilot/actions/runs/49430645139).
+**14.12. [Hostingwechsel #1685](https://github.com/ernisch/helmut-pilot/pull/1685).** Website, App, Worker und private Timer auf Hetzner. Pilot unveröffentlicht. Morgenabnahme 15.12. 07:40 Berlin offen.
 **12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Betriebsbeleg](betrieb/produktionsauftraege-0215-20261212.md)
 **12.12. Morgen.** 39/41, 31 Analysen gesperrt. [#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7652138906) · [Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)
 [Statuszeilen Paketnachzug 11.12. und Redaktion 10.12. unverändert im vorherigen Stand](https://github.com/ernisch/helmut-pilot/blob/35783005fdb8effe4c49bf8e565a0159bc339693/docs/CURRENT_STATE.md#L4-L7).
@@ -21,7 +22,6 @@
 **03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle laufen: 20 PDF-Belege, 12 Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105; Cron-Lease 120→300 s. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
 
 **03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
-
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
 
