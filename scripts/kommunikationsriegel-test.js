@@ -274,11 +274,11 @@ async function main() {
   // kennung="" und realer Adresse: BEFUND_REAL, Mail erlaubt. Der Test prüfte
   // also die Syntax der Übergabe, nicht ihren Wert. Gepinnt ist jetzt die
   // Auflösung über die tatsächliche Mandatsbindung.
-  check("H4 Alle vier sendAccessMail-Aufrufer in server.js lösen die Kennung über die Mandatsbindung auf",
+  check("H4 Alle sechs sendAccessMail-Aufrufer in server.js lösen die Kennung über die Mandatsbindung auf",
     (() => {
       const quelle = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
       const stellen = [...quelle.matchAll(/sendAccessMail\(/g)];
-      if (stellen.length !== 4) return false;
+      if (stellen.length !== 6) return false;
       return stellen.every((treffer) =>
         /kennung:\s*await\s+kontoKennung\(/.test(quelle.slice(treffer.index, treffer.index + 260)));
     })(),
@@ -300,8 +300,8 @@ async function main() {
   check("H5 Auch dabei entstand kein Netzaufruf", netzaufrufe === vorherH, `Zähler ${netzaufrufe}`);
 
   const selbstEnv = { ...SCHARF, HELMUT_SCALABLE_PIPELINE: "on", HELMUT_JOB_DISPATCH_MODE: "queue",
-    HELMUT_JOB_TRANSPORT: "selbstweck", HELMUT_SELBSTWECK_ERLAUBT: "on", VERCEL_PROJECT_PRODUCTION_URL: "eigener-test.vercel.app",
-    HELMUT_WORKER_WAKE_URL: "https://eigener-test.vercel.app/api/cron/worker-weck" };
+    HELMUT_JOB_TRANSPORT: "selbstweck", HELMUT_SELBSTWECK_ERLAUBT: "on", VERCEL_PROJECT_PRODUCTION_URL: "eigener.example.test",
+    HELMUT_WORKER_WAKE_URL: "https://eigener.example.test/api/cron/worker-weck" };
   check("I1 Ausnahme braucht expliziten Aufruferkontext und alle Freigaben",
     R.pruefe({ kanal: "job-transport" }, selbstEnv).erlaubt === false
       && R.pruefe({ kanal: "job-transport" }, selbstEnv, { eigenerSelbstweck: true }).erlaubt === true);
