@@ -203,8 +203,8 @@ function druckeBericht(inv) {
   L.push(`  Landesmodule: freigegeben [${d.landesmodule.freigegeben.join(", ") || "—"}] · mit berechtigtem Mandat [${d.landesmodule.mitBerechtigtemMandat.join(", ") || "—"}] · wirksam [${d.landesmodule.wirksam.join(", ") || "—"}]`);
   L.push(`                ${d.landesmodule.hinweis}`);
   if (d.landesmodule.unsicher) {
-    L.push("                ⚠ Das Freigabe-Flag stammt aus DIESER Prozessumgebung. Der Production-Wert liegt in der");
-    L.push("                  Vercel-Env und ist aus einer Sitzung nicht lesbar — die Landesmodul-Zeilen sind unsicher.");
+    L.push("                ⚠ Das Freigabe-Flag stammt aus dieser Prozessumgebung.");
+    L.push("                  Der wirksame Produktionswert wurde für diesen Bericht nicht geprüft. Die Landesmodul-Zeilen sind unsicher.");
   }
   L.push("");
 
