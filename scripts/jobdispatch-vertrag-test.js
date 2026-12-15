@@ -223,6 +223,19 @@ async function main() {
       assert.strictEqual(netzAufrufe, 0, "die Netzfunktion darf fuer ein abgewiesenes Ziel NIE aufgerufen werden");
     });
   }
+  await check("Ein altes Hosting-Ziel bleibt auch bei vorhandenem Plattformanker gesperrt", async () => {
+    let netzAufrufe = 0;
+    for (const host of ["vercel.app", "abgeloest.vercel.app", "abgeloest.vercel.app."]) {
+      const t = dispatch.selbstweckTransport({
+        HELMUT_WORKER_WAKE_URL: `https://${host}/api/cron/worker-weck`,
+        CRON_SECRET: "nur-test", VERCEL_PROJECT_PRODUCTION_URL: host
+      }, { fetch: async () => { netzAufrufe += 1; return { ok: true }; } });
+      assert.strictEqual(t.verfuegbar, false);
+      assert.strictEqual(t.grund, "weckziel-altes-hosting");
+      assert.strictEqual((await t.sende(dispatch.transportPayload(UUID))).ok, false);
+    }
+    assert.strictEqual(netzAufrufe, 0);
+  });
   await check("5.7 Ohne Plattform-Vertrauensanker (lokal) ist der Selbstweck geschlossen nicht verfuegbar", async () => {
     let netzAufrufe = 0;
     const t = dispatch.selbstweckTransport(
