@@ -449,10 +449,11 @@ class GitHubDeployments:
         self.token = token
         self.opener = urllib.request.build_opener(NoRedirect())
 
-    def request(self, path, body=None):
-        headers = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {self.token}",
-                   "Content-Type": "application/json", "User-Agent": "helmut-release",
-                   "X-GitHub-Api-Version": "2022-11-28"}
+    def request(self, path, body=None, *, authenticated=True):
+        headers = {"Accept": "application/vnd.github+json", "Content-Type": "application/json",
+                   "User-Agent": "helmut-release", "X-GitHub-Api-Version": "2022-11-28"}
+        if authenticated:
+            headers["Authorization"] = f"Bearer {self.token}"
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(f"https://api.github.com/repos/{worker.REPO}/{path}",
                                          data=data, headers=headers)
@@ -466,21 +467,41 @@ class GitHubDeployments:
 
     def publish(self, commit, status):
         state, description = status
-        query = urllib.parse.urlencode({"sha": commit, "task": GITHUB_TASK,
-                                        "environment": GITHUB_ENVIRONMENT, "per_page": 1})
-        deployments = self.request(f"deployments?{query}")
+        pull_requests = self.request(f"commits/{commit}/pulls", authenticated=False)
+        linked = [pr for pr in pull_requests if pr["merged_at"] and pr["merge_commit_sha"] == commit
+                  and pr["base"]["ref"] == "main"]
+        if len(linked) != 1:
+            raise DeployError("GitHub-Status: Eindeutige Zuordnung zum gemergten PR steht aus")
+        pull_request = linked[0]
+        # GitHub's PR sidebar indexes the head SHA. The installed main SHA stays
+        # bound to the receipt in its payload and in the visible status text.
+        payload = {"merge_commit": commit}
+        ref = commit
+        if (pull_request["head"]["repo"] or {}).get("full_name") == worker.REPO:
+            ref = pull_request["head"]["sha"]
+            if not worker.SHA.fullmatch(ref):
+                raise DeployError("GitHub-Status: PR-Kennung unlesbar")
+            payload["pull_request"] = pull_request["number"]
+
+        description = f"{description.rstrip('.')} (Merge {commit[:8]})."
+        query = urllib.parse.urlencode({"sha": ref, "task": GITHUB_TASK,
+                                        "environment": GITHUB_ENVIRONMENT, "per_page": 100})
+        deployments = [item for item in self.request(f"deployments?{query}") if item["payload"] == payload]
+        if len(deployments) > 1:
+            raise DeployError("Mehrere GitHub-Deployments für denselben Merge gefunden")
         # The host deployer already enforces CI. This API entry is a receipt and
         # must neither change a ref nor initiate a deployment.
         deployment = deployments[0] if deployments else self.request("deployments", {
-            "ref": commit, "task": GITHUB_TASK, "environment": GITHUB_ENVIRONMENT,
+            "ref": ref, "task": GITHUB_TASK, "environment": GITHUB_ENVIRONMENT,
             "auto_merge": False, "required_contexts": [], "production_environment": True,
+            "payload": payload, "description": f"Hetzner über main {commit[:8]}",
         })
-        if (deployment["sha"] != commit or deployment["environment"] != GITHUB_ENVIRONMENT
-                or deployment["task"] != GITHUB_TASK):
+        if (deployment["sha"] != ref or deployment["environment"] != GITHUB_ENVIRONMENT
+                or deployment["task"] != GITHUB_TASK or deployment["payload"] != payload):
             raise DeployError("GitHub-Deployment konnte nicht eindeutig zugeordnet werden")
         path = f"deployments/{int(deployment['id'])}/statuses"
         statuses = self.request(f"{path}?per_page=1")
-        if statuses and (statuses[0]["state"], statuses[0]["description"]) == status:
+        if statuses and (statuses[0]["state"], statuses[0]["description"]) == (state, description):
             return
         self.request(path, {"state": state, "description": description, "auto_inactive": False})
 
@@ -572,10 +593,11 @@ class ReleaseReports:
         for commit in list(pending)[:REPORT_BATCH]:
             last = pending.pop(commit)
             status = self.status(commit, target)
-            if list(status) != last:
+            receipt = [*status, "pr-head"]
+            if receipt != last:
                 self.github.publish(commit, status)
             if status[0] in ("queued", "failure"):
-                pending[commit] = list(status)
+                pending[commit] = receipt
             self.deploy.record(REPORT_STATE, state)
 
 
