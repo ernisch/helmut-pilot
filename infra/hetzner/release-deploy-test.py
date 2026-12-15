@@ -13,6 +13,8 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -618,6 +620,17 @@ class ReceiverTest(unittest.TestCase):
     def test_oversize_payload_is_rejected_without_wake(self):
         self.assertEqual(self.post({"too_large": "x" * wake.MAX_BODY}), 413)
         self.assertFalse(self.stamp.exists())
+
+    def test_apache_match_forwards_exactly_one_copy_of_the_path(self):
+        config = Path(__file__).with_name("apache-deploy-wake.conf").read_text()
+        directive = next(line for line in config.splitlines() if line.startswith("ProxyPassMatch "))
+        _, pattern, target, *_ = shlex.split(directive)
+        match = re.fullmatch(pattern, wake.ENDPOINT)
+        self.assertIsNotNone(match)
+        self.assertIsNone(re.fullmatch(pattern, wake.ENDPOINT + "/extra"))
+        self.assertIn("$1", target, "Without a substitution Apache appends the incoming path")
+        backend = target.replace("$1", match.group(1))
+        self.assertEqual(backend, f"http://127.0.0.1:18083{wake.ENDPOINT}")
 
     def test_path_unit_calls_only_the_existing_updater(self):
         units = Path(__file__).parent
