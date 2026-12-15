@@ -159,6 +159,10 @@ async function runRoute(cronName, selected, f, fails = false) {
       assert.equal(blockiert.row.status, "blocked");
       assert(blockiert.result.quellenAbdeckung.findingCodes.includes("quellenlauf_unvollstaendig"));
     }
+    const vollstand = { ...teilstand, ok: true, status: "success", vollstaendig: true };
+    assert.equal((await pruefe(vollstand)).row.status, "partial");
+    assert.equal((await pruefe({ ...vollstand, lauftelemetrie: { gespeichert: false } })).row.status, "blocked");
+    assert.equal((await pruefe({ ...vollstand, ausgabeAbgeschlossen: false })).row.status, "blocked");
   });
   const opts = { runId: "fixture-budget", cronName: "crawl", deadlineAt: NOW + 10000 };
   await test("Quellenabschluss liest vorhandenen fassungsgleichen Originaltext ohne neuen Abruf", async () => {
