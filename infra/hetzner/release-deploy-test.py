@@ -322,6 +322,15 @@ class ReleaseTest(unittest.TestCase):
         ])
         self.assertEqual(self.deployment.read(deploy.REPORT_STATE), {"head": ANCIENT, "pending": {}})
 
+    def test_old_queued_status_is_republished_at_the_pull_request(self):
+        github = Mock()
+        reporter = deploy.ReleaseReports(self.release, github)
+        reporter.status = Mock(return_value=("queued", "Wartet"))
+        self.deployment.record(deploy.REPORT_STATE, {"head": TARGET, "pending": {TARGET: ["queued", "Wartet"]}})
+        reporter.sync(TARGET)
+        reporter.sync(TARGET)
+        github.publish.assert_called_once_with(TARGET, ("queued", "Wartet"))
+
     def test_report_keeps_queue_when_github_write_is_unknown(self):
         github = Mock()
         github.publish.side_effect = deploy.DeployError("Antwort verloren")
@@ -409,21 +418,54 @@ class ReleaseTest(unittest.TestCase):
 
 
 class GitHubDeploymentTest(unittest.TestCase):
-    def test_publish_is_idempotent_and_does_not_merge(self):
+    def test_publish_links_the_pr_head_but_names_the_verified_merge(self):
         github = deploy.GitHubDeployments("synthetic")
-        record = {"sha": TARGET, "environment": deploy.GITHUB_ENVIRONMENT, "task": deploy.GITHUB_TASK, "id": 9}
-        status = ("success", "Live")
-        github.request = Mock(side_effect=[[], record, [], None, [record], [{"state": "success", "description": "Live"}]])
-        github.publish(TARGET, status)
-        github.publish(TARGET, status)
-        requests = [item.args for item in github.request.call_args_list]
-        body = requests[1][1]
-        self.assertEqual(body["ref"], TARGET)
+        pull_requests = [
+            {"number": 17, "merged_at": "confirmed", "merge_commit_sha": TARGET, "base": {"ref": "main"},
+             "head": {"sha": OLD, "repo": {"full_name": deploy.worker.REPO}}},
+        ]
+        payload = {"merge_commit": TARGET, "pull_request": 17}
+        record = {"sha": OLD, "environment": deploy.GITHUB_ENVIRONMENT, "task": deploy.GITHUB_TASK,
+                  "id": 9, "payload": payload}
+        previous = {**record, "id": 8, "payload": {"merge_commit": ANCIENT, "pull_request": 16}}
+        state = "success"
+        metadata = {"state": state, "description": f"Live (Merge {TARGET[:8]})."}
+        github.request = Mock(side_effect=[
+            pull_requests, [previous], record, [], None, pull_requests, [previous, record], [metadata],
+        ])
+        github.publish(TARGET, (state, "Live"))
+        github.publish(TARGET, (state, "Live"))
+        requests = github.request.call_args_list
+        self.assertEqual(requests[0].args, (f"commits/{TARGET}/pulls",))
+        self.assertEqual(requests[0].kwargs, {"authenticated": False})
+        self.assertIn(f"sha={OLD}", requests[1].args[0])
+        body = requests[2].args[1]
+        self.assertEqual(body["ref"], OLD)
+        self.assertEqual(body["payload"], payload)
         self.assertFalse(body["auto_merge"])
         self.assertEqual(body["task"], deploy.GITHUB_TASK)
-        self.assertEqual([item[0] for item in requests if len(item) == 2],
+        self.assertEqual([item.args[0] for item in requests if len(item.args) == 2],
                          ["deployments", "deployments/9/statuses"])
+        self.assertEqual(requests[4].args[1]["description"], metadata["description"])
 
+    def test_publish_uses_merge_ref_for_a_verified_external_pull_request(self):
+        github = deploy.GitHubDeployments("synthetic")
+        payload = {"merge_commit": TARGET}
+        record = {"sha": TARGET, "environment": deploy.GITHUB_ENVIRONMENT, "task": deploy.GITHUB_TASK,
+                  "id": 9, "payload": payload}
+        external = {"number": 17, "merged_at": "confirmed", "merge_commit_sha": TARGET, "base": {"ref": "main"},
+                    "head": {"sha": OLD, "repo": {"full_name": "contributor/helmut-pilot"}}}
+        github.request = Mock(side_effect=[[external], [], record, [], None])
+        github.publish(TARGET, ("queued", "Wartet"))
+        self.assertEqual(github.request.call_args_list[2].args[1]["ref"], TARGET)
+        self.assertEqual(github.request.call_args_list[2].args[1]["payload"], payload)
+
+    def test_publish_waits_when_github_has_not_indexed_the_pull_request(self):
+        github = deploy.GitHubDeployments("synthetic")
+        github.request = Mock(return_value=[])
+        with self.assertRaisesRegex(deploy.DeployError, "Zuordnung"):
+            github.publish(TARGET, ("success", "Live"))
+        github.request.assert_called_once_with(f"commits/{TARGET}/pulls", authenticated=False)
 
     def test_interrupted_github_response_becomes_a_status_error(self):
         github = deploy.GitHubDeployments("synthetic")

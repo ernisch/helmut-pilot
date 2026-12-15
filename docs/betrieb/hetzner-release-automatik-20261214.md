@@ -53,8 +53,10 @@ Der vorhandene Timer meldet in GitHub unter **Deployments → Hetzner** je Merge
 **Wartet**, **Live**, **Zurückgerollt**, **Vorabprüfung fehlgeschlagen** oder
 **kein Release nötig**. Der Status umfasst App und privaten Briefing-Listener
 sowie Website. Ein späterer Sammelrelease kann mehrere Merges bestätigen.
-Die erste Meldung folgt beim nächsten regulären Timerlauf. GitHub zeigt die
-Zuordnung zum Pull Request in der Deployment-Ansicht.
+Die erste Meldung folgt beim nächsten regulären Timerlauf. GitHub zeigt sie im
+zugehörigen Pull Request unter **Deployments**. Der Status nennt dessen
+`main`-Merge-Commit. Ein Sammelrelease kann mehrere Merges mit einem späteren
+Stand bestätigen.
 [GitHub-Anzeige](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-deployment-activity-for-your-repository)
 
 Für die Meldung liest der Updater optional `/etc/helmut/github-deployments.token`

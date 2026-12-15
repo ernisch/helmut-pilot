@@ -121,7 +121,7 @@ const contentTypes = {
   ".json": "application/json; charset=utf-8"
 };
 
-const canonicalHost = process.env.HELMUT_CANONICAL_HOST || "helmut-pilot.vercel.app";
+const canonicalHost = process.env.HELMUT_CANONICAL_HOST || "app.mithelmut.de";
 const rateBuckets = new Map();
 const manualRunMinIntervalMs = Number(process.env.HELMUT_MANUAL_RUN_MIN_INTERVAL_MS || 10 * 60 * 1000);
 // Quellenabdeckung P2-5: Schwellen aus lib/helmut/source-coverage.js (ENV-überschreibbar).
