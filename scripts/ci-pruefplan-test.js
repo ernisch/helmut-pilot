@@ -1,6 +1,8 @@
 "use strict";
 
 const assert = require("assert");
+const fs = require("node:fs");
+const path = require("node:path");
 const P = require("./ci-pruefplan.js");
 
 let pass = 0;
@@ -18,6 +20,39 @@ check("Dokumentation startet keine grosse CI", () => {
   assert.equal(p.database, false);
   assert.equal(p.browser, false);
   assert.equal(p.area, false);
+});
+
+const nativeRunner = "scripts/hetzner-native-automation-tests.py";
+
+check("Der native Hetzner-Prueflaeufer nutzt seinen eigenen CI-Schritt", () => {
+  for (const files of [[nativeRunner], [nativeRunner, "docs/CURRENT_STATE.md"]]) {
+    const p = P.plan(files);
+    assert.equal(p.mode, "native-automation-tests");
+    for (const checkName of ["standard", "core", "database", "browser", "area", "syntax", "npm"]) {
+      assert.equal(p[checkName], false, checkName);
+    }
+    assert.deepEqual(p.bereiche, []);
+    assert.deepEqual(p.unbekannt, []);
+  }
+
+  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/ci.yml"), "utf8");
+  const step = workflow.split(/^      - name: /m).find(text =>
+    text.startsWith("Native automation boundary qualification (synthetic)\n"));
+  assert.ok(step);
+  // Im regulären Plan sind die Ausgaben der einmaligen Sonderläufe nicht gesetzt.
+  assert.match(step, /^        if: steps\.plan\.outputs\.\w+ != 'true'(?: && steps\.plan\.outputs\.\w+ != 'true')*$/m);
+  assert.match(step, /^        run: node scripts\/lokal\.js -- python3 -I -S -B scripts\/hetzner-native-automation-tests\.py$/m);
+});
+
+check("Der native Hetzner-Prueflaeufer aendert den Plan gemischter Diffs nur fuer seine eigene Datei", () => {
+  for (const file of ["lib/helmut/briefing-lauf.js", "client.js", "supabase/migrations/test.sql",
+    ".github/workflows/ci.yml", "scripts/hetzner-native-automation-bootstrap.py", nativeRunner + ".bak"]) {
+    const expected = P.plan([file]);
+    const combined = P.plan([file, nativeRunner]);
+    assert.deepStrictEqual(combined, { ...expected, changed: [file, nativeRunner].sort() }, file);
+  }
+  assert.equal(P.plan(["scripts/hetzner-native-automation-bootstrap.py"]).mode, "full");
+  assert.equal(P.plan([nativeRunner + ".bak"]).mode, "full");
 });
 
 check("Ausfuehrbare inerte Reader-SQL allein startet echte DB-Pruefung", () => {
