@@ -79,26 +79,31 @@ def load_source(name):
 
 
 def test_groups():
-    groups = [(group, 'hetzner-native-automation-' + group + '-test.py')
-              for group in ('bootstrap', 'server', 'client', 'recipient', 'installer',
-                            'diagnostic', 'recovery', 'stage', 'stage-diagnostic', 'setup')]
+    # Give the longest parallel groups a head start to keep the workers busy.
+    groups = [(group, 'hetzner-native-' + group + '-test.py')
+              for group in ('context-continuation-coordinator', 'setup-service',
+                            'setup-successor', 'context-continuation-service')]
+    groups.extend((group, 'hetzner-native-automation-' + group + '-test.py')
+                  for group in ('bootstrap', 'server', 'client', 'recipient', 'installer',
+                                'diagnostic', 'recovery', 'stage', 'stage-diagnostic', 'setup'))
     groups.append(('stage-restore', 'hetzner-native-stage-restore-test.py'))
     groups.append(('development-environment', 'hetzner-development-environment-test.py'))
     groups.append(('context-failure', 'hetzner-native-context-failure-test.py'))
     groups.append(('context-failure-transport', 'hetzner-native-context-failure-transport-test.py'))
     groups.extend((group, 'hetzner-native-' + group + '-test.py') for group in
                   ('public-checkout', 'context', 'budget-image-import', 'local-restore-recovery',
-                   'setup-driver', 'setup-service', 'setup-coordinator',
-                   'setup-successor-preflight', 'setup-successor',
+                   'setup-driver', 'setup-coordinator', 'setup-successor-preflight',
                    'setup-successor-client', 'setup-successor-server',
                    'runtime-metadata', 'runtime-metadata-client', 'runtime-metadata-server',
                    'daemon-binding', 'daemon-binding-transport', 'context-continuation',
-                   'context-continuation-service', 'context-continuation-driver', 'context-continuation-image',
-                   'context-continuation-coordinator', 'context-continuation-transport'))
+                   'context-continuation-driver', 'context-continuation-image',
+                   'context-continuation-transport'))
     return dict(groups)
 
 
 TEST_GROUPS = test_groups()
+# These readers check ancestor directory metadata, including shared checkout directories.
+SERIAL_GROUPS = ('setup-successor-preflight', 'runtime-metadata')
 
 
 def run_group(group):
@@ -144,12 +149,16 @@ def main():
         print(name + ' SHA256: ' + digest, flush=True)
 
     worker_count = min(4, os.cpu_count() or 1)
-    failed = []
+    results = {group: run_group_process(group) for group in SERIAL_GROUPS}
+    parallel_groups = [group for group in TEST_GROUPS if group not in results]
     with ThreadPoolExecutor(max_workers=worker_count) as executor:
-        for group, process in zip(TEST_GROUPS, executor.map(run_group_process, TEST_GROUPS)):
-            print(process.stdout, end='', flush=True)
-            if process.returncode:
-                failed.append(group)
+        results.update(zip(parallel_groups, executor.map(run_group_process, parallel_groups)))
+
+    failed = []
+    for group, process in results.items():
+        print(process.stdout, end='', flush=True)
+        if process.returncode:
+            failed.append(group)
     if failed:
         print('Failed synthetic test groups: ' + ', '.join(failed), file=sys.stderr)
     return 1 if failed else 0
