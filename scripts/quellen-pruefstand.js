@@ -20,7 +20,8 @@ const { FENSTER_SEKUNDEN } = require("../lib/helmut/quellen-arbeitsfenster");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgenAusfall = process.argv[2] === "pilot-morgen-15dez-ausfall";
-const pilotMorgen15 = process.argv[2] === "pilot-morgen-15dez" || pilotMorgenAusfall;
+const pilotMorgenTeilfeed = process.argv[2] === "pilot-morgen-15dez-teilfeed";
+const pilotMorgen15 = process.argv[2] === "pilot-morgen-15dez" || pilotMorgenAusfall || pilotMorgenTeilfeed;
 const pilotMorgen = process.argv[2] === "pilot-morgen" || pilotMorgen15;
 const zweiMandateTeilmorgen = process.argv[2] === "zwei-mandate-teilmorgen";
 const zweiMandate = process.argv[2] === "zwei-mandate-morgen" || zweiMandateTeilmorgen;
@@ -287,7 +288,7 @@ function kundenstand(stand, zeitMs, tag, profil) {
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
   const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), profil || null, Boolean(betriebstag || paketerholung));
   if (paketerholung && profil) paketerholung.sichereAnsichten(html, zeitMs);
-  const konkreteLuecken = zweiMandateTeilmorgen || pilotMorgenAusfall;
+  const konkreteLuecken = zweiMandateTeilmorgen || pilotMorgenAusfall || pilotMorgenTeilfeed;
   const informationsluecken = konkreteLuecken ? require("../lib/helmut/morgen-abdeckung").luecken(kopf?.versorgung) : [];
   return {
     gelesenAm: new Date(zeitMs).toISOString(),
@@ -666,7 +667,7 @@ async function main(schreibeZwischenstand) {
     const eingabe = abnahme?.katalog || fixture.katalog(monat, pilotMorgen, zweiMandateTeilmorgen, pilotMorgen15);
     const mandat = abnahme?.mandat || (pilotMorgen15 ? fixture.mandat15Dez : fixture.mandat);
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
-      pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, pilotMorgenAusfall, abnahme, azure,
+      pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure,
       dipFixtureTage: zweiMandate ? szenarioTage : null,
       teilmorgenFeeds: [...(eingabe.teilmorgenFeeds || []), ...(eingabe.morgenBelegPfade || []).map(pfad => pfad.url)] });
     setzeVertrag(fixture);
@@ -1004,16 +1005,18 @@ async function main(schreibeZwischenstand) {
           note("Quittierte Teilfassung mit belegter Tagespriorität und einer Artikellücke", "geprueft", JSON.stringify(morgenstand));
           continue;
         }
-        if (pilotMorgenAusfall) {
+        if (pilotMorgenAusfall || pilotMorgenTeilfeed) {
           const [ausgabe] = kundenausgaben;
-          const ausgefalleneFeeds = tagesbericht.quellen.filter(q => fixture.PILOT_AUSFALL_15_DEZ.has("rp-" + q.quelle));
-          assert.equal(ausgefalleneFeeds.length, 11);
-          assert(ausgefalleneFeeds.every(q => q.abruf === "voruebergehend_blockiert"),
-            "Die elf betroffenen Ausschusswege müssen tatsächlich ausfallen");
-          const bundestagsFeed = tagesbericht.quellen.find(q => q.wegId === "rp-bundestag");
-          assert.equal(bundestagsFeed?.abruf, "teilweise", "Treffer aus den Pressemitteilungen bestätigen den ausgefallenen HIB-Feed nicht");
-          assert(ausgabe.briefing.informationsluecken.includes("Parlamentsmeldungen (Bund Basis)"),
-            "Die unvollständigen Parlamentsmeldungen müssen in der Kundenausgabe sichtbar sein");
+          if (pilotMorgenTeilfeed) {
+            const bundestagsFeed = tagesbericht.quellen.find(q => q.wegId === "rp-bundestag");
+            assert.equal(bundestagsFeed?.abruf, "teilweise", "Treffer aus den Pressemitteilungen bestätigen den ausgefallenen HIB-Feed nicht");
+            assert.deepEqual(ausgabe.briefing.informationsluecken, ["Parlamentsmeldungen (Bund Basis)"]);
+          } else {
+            const ausgefalleneFeeds = tagesbericht.quellen.filter(q => fixture.PILOT_AUSFALL_15_DEZ.has("rp-" + q.quelle));
+            assert.equal(ausgefalleneFeeds.length, 11);
+            assert(ausgefalleneFeeds.every(q => q.abruf === "voruebergehend_blockiert"),
+              "Die elf betroffenen Ausschusswege müssen tatsächlich ausfallen");
+          }
           const morgenslots = laeufe.filter(lauf => lauf.morgenversorgung);
           assert.equal(morgenslots.length, 2, "Beide regulären Morgenslots müssen quittiert sein");
           assert(morgenslots.every(lauf => lauf.morgenversorgung.vollstaendig === false),
@@ -1028,7 +1031,9 @@ async function main(schreibeZwischenstand) {
             && ausgabe.lage.sichtbareVorgaenge && ausgabe.radar.vorhanden && ausgabe.radar.sichtbareSignale,
           "Sichtbare Inhalte oder konkrete Lücken fehlen: " + JSON.stringify(ausgabe));
           note("15. Dezember · brauchbare Teilfassung um 07:30 Uhr", "geprueft",
-            `Elf simulierte Ausschussausfälle und ein unvollständiges Bundestagsbündel, sichtbare Lücken und belegte Inhalte in Briefing, Lage und Radar.`);
+            pilotMorgenTeilfeed
+              ? "Pressemitteilungen bleiben erhalten, HIB fehlt, Lage und Radar bleiben sichtbar."
+              : "Elf simulierte Ausschussausfälle, sichtbare Lücken und belegte Inhalte in Briefing, Lage und Radar.");
           continue;
         }
         if (pilotMorgen15) {

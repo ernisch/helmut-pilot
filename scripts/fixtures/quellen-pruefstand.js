@@ -398,7 +398,7 @@ const PILOT_AUSFALL_15_DEZ = new Set([
 ].map(bereich => `rp-bt-fach-${bereich}-rss`));
 
 function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
-  pilotMorgenAusfall, abnahme, azure, dipFixtureTage, teilmorgenFeeds }) {
+  pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure, dipFixtureTage, teilmorgenFeeds }) {
   const wiederanlauf = Boolean(stoertag);
   const dynamischeTermine = monat || pilotfolge || pilotMorgen || abnahme;
   const pilotFeeds = pilotMorgen ? pilotPflichtfeeds().feeds : [];
@@ -437,7 +437,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     if (art === "original") proOriginal.set(adresse, vorher + 1);
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
-    if (pilotMorgenAusfall && tag === "2026-12-15" && methode === "GET" && url.href === hib) {
+    if (pilotMorgenTeilfeed && tag === "2026-12-15" && methode === "GET" && url.href === hib) {
       // Eine Fehlerseite mit erfolgreichem Transport lässt den zweiten Feed
       // erreichen und prüft das Bündel ohne einen vorgeschalteten Providerstopp.
       return { status: 200, type: "text/html", body: "<html><body>Kein RSS-Dokument</body></html>" };
@@ -448,7 +448,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
         antwort: 503, gelesenAm: jetzt.toISOString() });
       return { status: 503, body: "Quellenausfall im lokalen Morgenprüffall" };
     }
-    if (pilotMorgenAusfall && tag === "2026-12-15" && methode === "GET" && url.href === pressemitteilungen)
+    if (pilotMorgenTeilfeed && tag === "2026-12-15" && methode === "GET" && url.href === pressemitteilungen)
       return { type: "application/rss+xml", body: rss([item(`${BT}/presse/pressemitteilungen/arbeitsmarkt-1000420`,
         "Bundestag informiert über die Beratung zur Arbeitsmarktpolitik", new Date(tag + "T00:00:00Z").toUTCString(), BT)]) };
     if (teilmorgenAdressen.has(kanonischeUrl(url.href)) && methode === "GET") {
@@ -637,10 +637,11 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
 // für die Produktionsleser sichtbar. DNS und TLS liegen außerhalb dieses Nachweises.
 async function transport(uhr, { saubererMorgen = false, stoertag = null, monat = false,
   optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, pilotMorgenAusfall = false,
+  pilotMorgenTeilfeed = false,
   abnahme = null, azure = null, dipFixtureTage = null,
   teilmorgenFeeds = [] } = {}) {
   const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
-    pilotMorgenAusfall, abnahme, azure, dipFixtureTage, teilmorgenFeeds });
+    pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure, dipFixtureTage, teilmorgenFeeds });
   const weg = "/openai/v1/responses";
   const eingang = azure ? randomBytes(32).toString("hex") : null;
   const server = http.createServer((req, res) => {
