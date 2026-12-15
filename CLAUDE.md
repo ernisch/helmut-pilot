@@ -7,33 +7,10 @@ Produktprinzipien: [START_HERE.md](docs/START_HERE.md). Aktueller Betrieb und Be
 
 ## 2 · Lokale Entwicklung und GitHub-Synchronisation
 
-Verbindlich ist der [lokale Arbeitsablauf in AGENTS.md](AGENTS.md#verbindlicher-lokaler-arbeitsablauf-vom-28112026):
-Entwicklung ausschliesslich auf dem Mac in Codex oder geschuetztem Zed. Vor jedem neuen Auftrag lokale Arbeit
-pruefen/sichern, GitHub abrufen und den aktuellen `main` samt Dokumentation sicher
-uebernehmen. Nach Abschluss Code und Dokumentation ueber den geprueften PR und
-anschliessendes lokales Fast-Forward synchronisieren. Keine alten Arbeitsstaende
-reaktivieren. [Befehle und vier lesende Zugangsnachweise](docs/betrieb/mac-arbeitsablauf-20261128.md).
-Produktionsabfragen von lokalen Tests trennen: verbundene Tools bzw. bestehendes
-SSH fuer autorisierte Betriebslesevorgaenge, `scripts/lokal.js` fuer Tests.
-
-Für [Local First](AGENTS.md#local-first-bei-produktionsfehlern) den betroffenen
-Produktionspfad im lokalen Prüfstand mit isolierter Ablage und belegten
-Fehlermerkmalen ausführen. Codepfad, Konfiguration, Zeitfenster und Wachen
-möglichst gleich halten. Externe Antworten bei Bedarf in bereinigten Fixtures
-nachbilden. Erst den Fehler reproduzieren, dann die Ursache korrigieren und
-denselben Fall gezielt wiederholen. Fehlende Produktionsbelege und verbleibende
-Abweichungen festhalten. In Production nach regulärer Integration die Wirkung
-lesend prüfen. Echte Modellantworten und externe Quellen gesondert im
-freigegebenen Rahmen verifizieren.
-
-Flash High bearbeitet auch komplexe Aufgaben und plant Orchestrierung mit dem
-[geschuetzten Starter](docs/betrieb/mac-arbeitsablauf-20261128.md#geschützter-zed-arbeitsbereich).
-Auftragsbezogene Kopien und getrennte Git-Zweige verwenden. Der Modellzugriff
-ist auf freigegebene, bereinigte Textdateien beschraenkt. Die separate lokale
-Kostenbuchung und der Stopp bei unklarem Ausgang sind Pflicht. Zed-Ausgabe
-erst nach Hosttests und dokumentierter unabhaengiger technischer Abnahme am
-exakten Diff in einen PR zur Integration uebernehmen. Die Freigabe erteilt
-ein separater Pruefer, nicht der Ausfuehrer.
+[AGENTS.md](AGENTS.md) regelt Arbeitsablauf, Modelle, GitHub und Freigaben.
+[Mac-Arbeitsablauf](docs/betrieb/mac-arbeitsablauf-20261128.md) führt die Befehle
+für Git, Sicherung und geschützte Entwicklung. Produktion lesend mit den
+vorhandenen Zugängen prüfen und lokale Tests über `scripts/lokal.js` ausführen.
 
 ## 3 · Aufgabenabhängige Zusatzlektüre
 
@@ -93,7 +70,7 @@ Nur passende Abschnitte lesen; keine pauschale Volllektüre oder Repository-Inve
 ## 5 · Ohne ausdrückliche Freigabe verboten
 
 - Merge nach `main` und regulaeres Production-Deployment ausserhalb der
-  Dauerfreigabe vom 11.11.2026 in [`AGENTS.md`](AGENTS.md) sowie sonstige
+  Dauerfreigabe in [`AGENTS.md`](AGENTS.md) sowie sonstige
   Deployments ohne passende ausdrueckliche Freigabe
 - Anwenden einer Migration auf Production. **Welche Migrationen offen sind, führt
   ausschließlich [`docs/CURRENT_STATE.md`](docs/CURRENT_STATE.md)**; die Liste wird hier
@@ -158,12 +135,10 @@ Gezielte lokale Befehle jeweils mit dem folgenden Schutzstarter verwenden:
   Offline-Suite und isolierte Datenbanknachweise laufen nur bei Kern-, Sicherheits-,
   Datenbank-, 500er-, CI-/Abhängigkeitsänderungen oder unklarer Zuordnung. Änderungen
   am Prüfplan selbst erzwingen die konservative Vollprüfung. Pfadgefilterte Workflows
-  und Vercel-Checks nie als Required Check setzen.
-- **Deployment seit 14.12.2026:** Kein Build beim ehemaligen Hostinganbieter. Die GitHub-Pflichtchecks bleiben unverändert. Geprüfte Hetzner-Releases werden nur im freigegebenen Umfang übernommen; Dokumentation allein ist kein Anlass für einen neuen Runtime-Release. Vorhandene historische Buildskripte sind kein Arbeitsauftrag.
-- **CI auf `main`:** Der Push-Lauf bleibt als zusätzliche Absicherung bestehen, solange
-  die klassische Branch-Protection mit dem verfügbaren GitHub-Zugang nicht lesend belegt
-  werden kann. Durch den risikobasierten Prüfplan wiederholt er aber keine pauschale
-  Vollsuite mehr bei eindeutig kleinen Änderungen.
+  dürfen keine Required Checks sein.
+- **CI auf `main`:** Beide erfolgreichen Checks des exakten Push-Commits
+  sind Voraussetzung für den [Hetzner-Release](docs/betrieb/hetzner-release-automatik-20261214.md).
+  Der Prüfplan gilt auch dort.
 - **Vier Testebenen:**
   - **Schnellkern (automatisch bei normalem Code):** kleine universelle Menge
     `FAST_CORE` in `scripts/run-offline-tests.js`; zentrale Mandanten-, Sicherheits-

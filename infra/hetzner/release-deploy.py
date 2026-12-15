@@ -415,6 +415,9 @@ class Release:
             try:
                 if self.current(component) != previous:
                     raise DeployError(f"{component.name}: Release hat sich während der Vorbereitung geändert")
+                if not worker.deployment_window(dt.datetime.now(worker.BERLIN)):
+                    print(f"Wechsel auf {target} vertagt. Updatefenster geschlossen.", flush=True)
+                    break
                 self.switch(component, previous, target)
             except DeployError as error:
                 errors.append(str(error))

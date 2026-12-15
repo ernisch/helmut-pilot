@@ -261,6 +261,20 @@ class ReleaseTest(unittest.TestCase):
         self.release.run()
         self.assertEqual((self.current(deploy.APP), self.host.restarts()), (OLD, []))
 
+    def test_window_closing_during_final_approval_defers_the_switch(self):
+        self.window.side_effect = [True, False]
+        self.release.run()
+        self.assertEqual(self.current(deploy.APP), OLD)
+        self.assertEqual(self.host.restarts(), [])
+
+    def test_website_verification_can_defer_the_app_to_the_next_window(self):
+        self.changes["website"] = True
+        self.window.side_effect = [True, True, False]
+        self.release.run()
+        self.assertEqual(self.current(deploy.WEBSITE), TARGET)
+        self.assertEqual(self.current(deploy.APP), OLD)
+        self.assertEqual(self.host.restarts(), [])
+
     def test_probe_rejects_foreign_asset_version_without_touching_live_app(self):
         self.host.wrong_version.add(TARGET)
         with self.assertRaisesRegex(deploy.DeployError, "Vorabprüfung"):

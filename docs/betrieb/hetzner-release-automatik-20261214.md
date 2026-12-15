@@ -1,8 +1,6 @@
 # Automatische Hetzner-Releases für App, Website und private Briefingdienste
 
-Stand 14.12.2026. **Lokal entwickelt und offline geprüft, nicht eingerichtet.**
-Die produktive Einrichtung braucht eine gesonderte Betreiberfreigabe für die
-konkreten Schritte unten. Unabhängige technische Abnahme offen.
+Der laufende Stand und die Freischaltung stehen in [CURRENT_STATE.md](../CURRENT_STATE.md).
 Grundlage ist die bestehende [Worker-Updateautomatik](hetzner-quellenworker.md#automatische-worker-updates);
 Rückweg allgemein: [Hetzner-Rückweg](deploy-rollback.md).
 
@@ -25,7 +23,7 @@ nur „nicht freigeschaltet“ und ändert nichts.
 | Auslöser Website | Änderung unter `website/`. |
 | Vorbereitung | Nicht 06:30–07:35 Berlin. Root-eigener Release `/opt/helmut/releases/<commit>` aus `git archive`, `npm ci --omit=dev --ignore-scripts`, `release.env`. Website: `/opt/helmut/website-releases/<commit>`. Vorbereitete Releases werden beim nächsten Lauf wiederverwendet. |
 | Vorabprüfung App | `helmut-app-probe.service` startet den Kandidaten neu (eine nach Abbruch verbliebene Prüfinstanz wird ersetzt) mit der App-Env auf eigenem Loopback-Port. Die Shell unter `/` muss ausschließlich `?v=<commit>` nennen; `client.js` und `styles.css` müssen bytegleich zum Release sein. Danach wird die Prüfeinheit gestoppt. |
-| Wechselfenster | Wie beim Worker: Minute 10–12 jeder Viertelstunde, nicht 06:30–07:35 Berlin. |
+| Wechselfenster | Wie beim Worker: Minute 10–12 jeder Viertelstunde, nicht 06:30–07:35 Berlin. Unmittelbar vor jedem Komponentenwechsel erneut prüfen. |
 | Schutz Ausgabe | App und Listener wechseln nur, wenn `/var/lib/helmut-briefing/ausgabe-offen` fehlt und weder Lage- noch Morgenlauf aktiv ist. Die Sperre bleibt unangetastet. |
 | Wechsel App | Journal `app-pending`, Verweis `/opt/helmut/app` atomar umstellen, `helmut-app` und `helmut-briefing-listener` neu starten. SIGTERM schließt den Port; laufende Anfragen haben bis zu 60 s. |
 | Bestätigung App | Beide Dienste aktiv mit Arbeitsverzeichnis im neuen Release, Shell und Assets am App-Port, Listener antwortet nur mit 404, 10 s ohne Neustart, Shell auch über `https://app.mithelmut.de`. |
@@ -83,15 +81,20 @@ root-eigene Staging `/opt/helmut/staging` übernehmen.
    `npm ci`, freier Plattenplatz für drei Releases, aktueller App-Commit aus
    `app.env`, tatsächlicher Website-DocumentRoot, Apache `FollowSymLinks`
    oberhalb von `/opt/helmut`, HTTPS-Abruf von App und Website vom Host selbst.
-2. **Layout:** `migrate-release-layout.sh <laufender-App-Commit> <Website-DocumentRoot>`.
-   Kopiert den laufenden Stand nach `releases/`, legt die Verweise an, entfernt
-   die drei Release-Kennungen aus `app.env`/`briefing.env` mit Root-Sicherung.
-   Der bisherige Ordner bleibt als `app-vor-release-layout-<Zeit>` erhalten.
+2. **Layout:** Bei bereits eingerichtetem App-Verweis dessen tatsächlichen
+   Release und `release.env` bestätigen. Die aktive Website vollständig mit
+   dem Git-Baum ihres Ausgangsreleases vergleichen, nach
+   `/opt/helmut/website-releases/<commit>` übernehmen und den Verweis
+   `/opt/helmut/website` anlegen. Den bisherigen DocumentRoot als Rückweg
+   erhalten. Bei einem älteren Layout mit echtem App-Verzeichnis dient
+   `migrate-release-layout.sh` zur einmaligen Umstellung.
 3. **Einheiten:** `install-app-briefing.sh <laufender-App-Commit>`, dann
    `helmut-app` und `helmut-briefing-listener` im Updatefenster neu starten
    und Erreichbarkeit lesend prüfen.
-4. **Website:** Apache `HELMUT_WEBSITE_ROOT` auf `/opt/helmut/website`,
-   `apache2ctl configtest`, `graceful`, Website lesend prüfen.
+4. **Website:** Apache `HELMUT_WEBSITE_ROOT` in den betroffenen VHosts auf
+   `/opt/helmut/website` setzen und Symlinks nur für den Releasepfad erlauben.
+   Nach `apache2ctl configtest` und `graceful` öffentliche Seite und statische
+   Assets gegen den bisherigen Stand prüfen.
 5. **Prüfport:** `/etc/helmut/app-probe.env` root-eigen 0600 mit genau
    `PORT=<freier Loopback-Port>`.
 6. **Updater:** `install-release-deploy.sh` installiert Updater, Prüfeinheit
