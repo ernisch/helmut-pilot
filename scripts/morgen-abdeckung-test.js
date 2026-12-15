@@ -79,7 +79,10 @@ function welt({ land = false } = {}) {
       const jobType = url.searchParams.get("job_type");
       const match = k => new Set(JSON.parse("[" + url.searchParams.get(k).slice(4, -1) + "]"));
       queries.push(endpoint);
-      if (jobType === "eq.source_fetch") return rows.filter(r => match("idempotency_key").has(r.idempotency_key));
+      if (jobType === "eq.source_fetch") {
+        A.equal(url.searchParams.get("tenant_id"), "is.null");
+        return rows.filter(r => r.tenant_id === null && match("idempotency_key").has(r.idempotency_key));
+      }
       if (url.pathname === "/rest/v1/helmut_store") return belege.filter(r => match("id").has(r.id));
       if (jobType === "eq.document_understanding") return [];
       A.fail("Nur erwartete lokale Lesezugriffe");
