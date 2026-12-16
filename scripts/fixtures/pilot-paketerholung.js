@@ -20,8 +20,7 @@ const informationsbereiche = Object.freeze([
   "Ausschusstagesordnungen (Arbeit und Soziales)",
   "Zuständige Ausschüsse (Ausschuss für Digitales und Staatsmodernisierung)",
   "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)",
-  "Ausschusstagesordnungen (Ausschuss für Digitales und Staatsmodernisierung)",
-  "Regionale Berichterstattung (Regional Berlin)"
+  "Ausschusstagesordnungen (Ausschuss für Digitales und Staatsmodernisierung)"
 ]);
 
 function sichereAnsichten(html, zeitMs) {

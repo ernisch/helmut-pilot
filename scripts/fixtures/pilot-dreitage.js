@@ -32,7 +32,10 @@ const pflichtquellenStoerungen = Object.freeze(pflichtquellen ? [
 ] : []);
 
 function vorbereiten(basis) {
-  const grundprofil = paketerholung ? basis.mandat15Dez : { ...basis.mandat, state: "Hessen" };
+  // Dieses synthetische Fachmandat dient der vollständig versorgbaren
+  // Gegenprobe. Regionalbedarf wird im getrennten Mehrmandatstest geprüft.
+  const grundprofil = paketerholung ? { ...basis.mandat, constituency: null }
+    : { ...basis.mandat, state: "Hessen" };
   const mandat = { ...grundprofil, party: "SPD", faction: "SPD",
     relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
   const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
@@ -41,7 +44,14 @@ function vorbereiten(basis) {
   const termine = vorlagen.retrievalPaths.filter(p => p.method === "structured_download");
   // Der Nachzug prüft die fachlichen Paketzuordnungen. Die RSS-Antworten
   // laufen durch den Worker und der Prüfstand legt dafür keine Quittungen an.
-  const zusatzPfade = vorlagen.morgenBelegPfade || [];
+  const fachbericht = require("../../lib/helmut/quellen-wirtschaftsdienst").PATH_ID;
+  const zusatzPfade = (vorlagen.morgenBelegPfade || []).filter(p => !["rp-rbb24-politik", "rp-fach-dlf-wirtschaft-rss"].includes(p.id));
+  if (paketerholung) {
+    // Der lizenzierte Wirtschaftsdienst besitzt das reguläre frühe Abruffenster.
+    const pfad = modell.retrievalPaths.find(p => p.id === fachbericht);
+    assert(pfad && pfad.method === "rss", "Freigegebener Wirtschaftsfeed fehlt im Basiskatalog");
+    zusatzPfade.push(pfad);
+  }
   const pfade = new Map([...modell.retrievalPaths, ...termine, ...zusatzPfade].map(p => [p.id, p]));
   const katalogIds = new Set([...soll.katalog, ...zusatzPfade.map(p => p.id)]);
   const retrievalPaths = [...katalogIds].map(id => {
@@ -63,6 +73,9 @@ function vorbereiten(basis) {
   assert.equal(publishers.length, publisherIds.size);
   const paketLinks = vorlagen.packagePaths.filter(l => paketerholung
     ? katalogIds.has(l.retrieval_path_id) : termine.some(t => t.id === l.retrieval_path_id));
+  if (paketerholung) {
+    paketLinks.push(...modell.packagePaths.filter(l => l.retrieval_path_id === fachbericht));
+  }
   const bundLinks = new Set(paketLinks.filter(l => l.package_id === "pkg-bund-basis").map(l => l.retrieval_path_id));
   const pakete = new Set(["pkg-bund-basis", ...paketLinks.map(l => l.package_id)]);
   const packages = vorlagen.packages.filter(p => pakete.has(p.id));
@@ -70,7 +83,7 @@ function vorbereiten(basis) {
     .map(p => ({ package_id: "pkg-bund-basis", retrieval_path_id: p.id }))];
   const { mandateNewsSources, personNewsSource } = require("../../lib/helmut/scheduler");
   const mandatsquellen = [...mandateNewsSources(mandat), personNewsSource(mandat)];
-  assert.equal(mandatsquellen.length, 7);
+  assert.equal(mandatsquellen.length, paketerholung ? 6 : 7);
   if (paketerholung) {
     const bereiche = require("../../lib/helmut/morgen-abdeckung").planFuerMandat(mandat,
       { retrievalPaths, publishers, packages, packagePaths });
