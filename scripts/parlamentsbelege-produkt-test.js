@@ -772,8 +772,15 @@ async function main(){
           require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich").lese({
           catalog: katalog([kalender]), profiles: [mandat], jetztMs: zeit, now: statuszeit, deadlineAt: zeit + 3000,
           env: { HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SUPABASE_STORE_ID: "offline" },
-          storage: { supabaseRequest: async path => {
-            if (path.includes("helmut_jobs?job_type=eq.source_fetch")) return [job];
+          storage: { supabaseRequest: async (path, opts) => {
+            const url = new URL(path, "https://example.invalid");
+            if (url.pathname === "/rest/v1/rpc/helmut_quellenfaelligkeiten_leseseite") {
+              A.deepEqual(Object.fromEntries(url.searchParams), {
+                p_ab: "2026-11-10T00:00:00.000Z", order: "id.asc", limit: "500"
+              });
+              A.deepEqual(opts, { timeoutMs: 3000 });
+              return [job];
+            }
             if (path.includes("helmut_store?id=in.")) return [{ id: journal.id(job.id), data: bestaetigt }];
             A(path.includes("helmut_store?id=eq.offline-quellenplan-")); return [];
           }, listRenderedBriefingsV3ForTenants: async (ids, slots, day, opts) => {
