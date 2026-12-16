@@ -120,7 +120,38 @@ const E = require("../lib/helmut/quellen-auszug");
     const geschlossen = await zustand(legacy.id);
     A.equal(geschlossen.status, "fehlgeschlagen");
     A.equal(geschlossen.payload.artikelWartebeleg.vorher, "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben");
+    const video = artikel("gebundenes-format", jetzt, { pfad: "mp4#start" });
+    const fremd = artikel("ungesicherte-html-bindung", jetzt, { host: "partner.example.org" });
+    const keinBestandsbeleg = { ...io, leseBestand: async () => ({ ok: false, reason: "quelle-nicht-gebunden" }) };
+    const vorVideo = await normal(video.job);
+    await io.request("/rest/v1/helmut_jobs?id=eq." + vorVideo.id, { method: "PATCH",
+      body: JSON.stringify({ last_error: "zurueckgestellt: titel-only: inhalt-video" }) });
+    A.equal((await Queue.beruhigeAltbestand({ env, jetztMs: jetzt }, keinBestandsbeleg)).geschlossen, 1);
+    A.equal((await zustand(vorVideo.id)).last_error, "titel-only: inhalt-video");
+    const unklar = await Queue.einreihen(fremd.job, normal, { env, jetztMs: jetzt }, keinBestandsbeleg);
+    A.equal((await zustand(unklar.id)).status, "wartend");
+
+    const archivAlt = artikel("archivierter-verlagsstand", jetzt, { host: "partner.example.org" });
+    const jetztKanonisch = { ...archivAlt.d, title: "Eigenständige neuere Fassung", summary: text };
+    const archiv = R.erzeuge({ request: io.request, storeId: "main" });
+    await archiv.sichern(archivAlt.d);
+    await io.request("/rest/v1/raw_documents", { method: "POST", body: JSON.stringify(jetztKanonisch) });
+    const vorherigeVersion = await normal(archivAlt.job);
+    const neueVersion = await normal(einzelArtikelAuftrag({ id: jetztKanonisch.id, stand: R.standHash(jetztKanonisch),
+      fenster: tag(jetzt).slice(0, 10) + "T06Z" }));
+    A(neueVersion.verfuegbar && neueVersion.id);
+    const sperrgrund = "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben";
+    await io.request("/rest/v1/helmut_jobs?id=eq." + vorherigeVersion.id, { method: "PATCH",
+      body: JSON.stringify({ last_error: sperrgrund }) });
+    const archivPflege = await Queue.beruhigeAltbestand({ env, jetztMs: jetzt },
+      { request: io.request, leseBestand: io.leseBestand });
+    A.equal(archivPflege.geschlossen, 1);
+    A.equal((await zustand(vorherigeVersion.id)).payload.artikelWartebeleg.vorher, sperrgrund);
+    A.equal((await zustand(neueVersion.id)).status, "wartend");
+    A(await archiv.lesen(archivAlt.d.id, R.standHash(archivAlt.d)));
+
     console.log(JSON.stringify({ betriebstage: nachweis, geparkt, verarbeitet, altbestand: saldo.geschlossen,
+      videobelegErhalten: true, archivierteAltversionGeparkt: true,
       reaktivierungMitFreigabe: true, reaktivierungMitOriginal: true, ausfallGezieltWiederholt: true,
       budgetVertagungErhalten: true, spezialauftragErhalten: true, modellaufrufe: 0,
       datenbank: db.konfiguration.postgresVersion, postgrest: db.konfiguration.postgrestVersion }));
