@@ -3,6 +3,27 @@
 const { isDeepStrictEqual } = require("node:util");
 const { writeFileSync } = require("node:fs");
 
+const informationsbereiche = Object.freeze([
+  "Parlamentsmeldungen (Bund Basis)",
+  "Mitteilungen der Bundesregierung (Bund Basis)",
+  "Bundespolitische Berichterstattung (Bund Basis)",
+  "Parlamentarische Vorgänge und Drucksachen (Bund Basis)",
+  "Plenartagesordnungen (Bund Basis)",
+  "Sitzungskalender (Bund Basis)",
+  "Zuständige Ausschüsse (Ausschuss für Wirtschaft und Energie)",
+  "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
+  "Ausschusstagesordnungen (Ausschuss für Wirtschaft und Energie)",
+  "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)",
+  "Zuständige Ausschüsse (Arbeit und Soziales)",
+  "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)",
+  "Fachberichterstattung (Arbeit und Soziales)",
+  "Ausschusstagesordnungen (Arbeit und Soziales)",
+  "Zuständige Ausschüsse (Ausschuss für Digitales und Staatsmodernisierung)",
+  "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)",
+  "Ausschusstagesordnungen (Ausschuss für Digitales und Staatsmodernisierung)",
+  "Regionale Berichterstattung (Regional Berlin)"
+]);
+
 function sichereAnsichten(html, zeitMs) {
   const pfad = process.env.HELMUT_QUELLEN_PRUEFBERICHT;
   if (!pfad) return;
@@ -19,17 +40,30 @@ function pruefeTag(bericht, ersterTag, original) {
   const [vormittag, nachmittag] = alle;
   const plenum = bericht.quellen.find(q => q.quelle === "bt-termine-plenum");
   const morgenluecken = ersterTag ? ["Plenartagesordnungen (Bund Basis)"] : [];
+  const versorgung = (a, zustand) => a.briefing.versorgung?.version === 1 && a.briefing.versorgung.zustand === zustand;
   const vollstaendigGelesen = a => a?.gebunden && a.vollstaendig && !a.briefing.sichtbareQuellenluecke
-    && a.briefing.informationsluecken.length === 0;
+    && versorgung(a, "kein-bekannter-rueckstand") && a.briefing.informationsluecken.length === 0;
   const frist = Date.parse(`${bericht.tag}T06:30:00Z`);
+  const lage = bericht.laeufe.filter(lauf => lauf.lage);
+  const morgen = bericht.laeufe.filter(lauf => lauf.morgenversorgung);
+  const uhrzeiten = laeufe => laeufe.map(lauf =>
+    new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", timeStyle: "short" })
+      .format(new Date(`${bericht.tag}T${lauf.slot}:00Z`)));
   const tagesauftrag = a => a.briefing.sichtbarerFachinhalt && a.briefing.art === "bevorstehender-schritt"
     && a.briefing.original === original && a.briefing.belegSichtbar && a.briefing.mandatsbezugSichtbar
     && a.briefing.prioritaeten >= 1 && a.briefing.prioritaeten <= 3;
   return {
+    regulaereMorgenslots: isDeepStrictEqual(uhrzeiten(lage), ["06:45", "06:55"])
+      && lage.every(lauf => lauf.lage.gespeichert === 1)
+      && isDeepStrictEqual(uhrzeiten(morgen), ["07:10", "07:20"])
+      && morgen.every(({ morgenversorgung, morgenergebnisse }) => morgenversorgung.ausgabeAbgeschlossen
+        && morgenversorgung.quittungen === 1 && morgenversorgung.fehlgeschlagen === 0
+        && morgenergebnisse.length === 1 && morgenergebnisse[0].paketBeleg?.verifiziert),
     morgenBis0730: vormittag?.gebunden && vormittag.vollstaendig === !ersterTag
-      && Date.parse(vormittag.gelesenAm) === frist
-      && vormittag.briefing.sichtbareQuellenluecke === ersterTag
-      && (!ersterTag || vormittag.briefing.lueckenSichtbar)
+      && Date.parse(vormittag.gelesenAm) === frist && Date.parse(vormittag.paketErzeugtAm) <= frist
+      && (ersterTag ? versorgung(vormittag, "offen") && vormittag.briefing.sichtbareQuellenluecke
+        && vormittag.briefing.lueckenSichtbar && isDeepStrictEqual(vormittag.fehler, ["quellenversorgung-unvollstaendig"])
+        : vollstaendigGelesen(vormittag))
       && isDeepStrictEqual(vormittag.briefing.informationsluecken, morgenluecken),
     gleicheFaelligkeit: Boolean(plenum?.belegHash && plenum.urspruenglichFaelligAm === `${bericht.tag}T00:00:00.000Z`
       && plenum.abruf === "terminstand" && plenum.verspaetet === ersterTag
@@ -48,4 +82,4 @@ function pruefeTag(bericht, ersterTag, original) {
   };
 }
 
-module.exports = { sichereAnsichten, pruefeTag };
+module.exports = { informationsbereiche, sichereAnsichten, pruefeTag };

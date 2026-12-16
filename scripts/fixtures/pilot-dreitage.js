@@ -61,7 +61,8 @@ function vorbereiten(basis) {
   const publishers = [...katalogHerausgeber.values()].filter(p => publisherIds.has(p.id))
     .map(({ id, name, canonical_domain, publisher_type, evidence_role }) => ({ id, name, canonical_domain, publisher_type, evidence_role }));
   assert.equal(publishers.length, publisherIds.size);
-  const paketLinks = vorlagen.packagePaths.filter(l => katalogIds.has(l.retrieval_path_id));
+  const paketLinks = vorlagen.packagePaths.filter(l => paketerholung
+    ? katalogIds.has(l.retrieval_path_id) : termine.some(t => t.id === l.retrieval_path_id));
   const bundLinks = new Set(paketLinks.filter(l => l.package_id === "pkg-bund-basis").map(l => l.retrieval_path_id));
   const pakete = new Set(["pkg-bund-basis", ...paketLinks.map(l => l.package_id)]);
   const packages = vorlagen.packages.filter(p => pakete.has(p.id));
@@ -73,7 +74,9 @@ function vorbereiten(basis) {
   if (paketerholung) {
     const bereiche = require("../../lib/helmut/morgen-abdeckung").planFuerMandat(mandat,
       { retrievalPaths, publishers, packages, packagePaths });
-    assert.equal(bereiche?.length, 18, "Informationsbedarf des synthetischen Testmandats");
+    const { informationsbereiche } = require("./pilot-paketerholung");
+    assert.deepEqual(bereiche?.map(b => b.name).sort(), [...informationsbereiche].sort(),
+      "Informationsbedarf des synthetischen Testmandats");
     assert.deepEqual(bereiche.filter(b => !b.pfade.length).map(b => b.name), [],
       "Der Prüfkatalog muss jeden Pflichtbereich über einen echten Abrufweg abdecken");
   } else {
