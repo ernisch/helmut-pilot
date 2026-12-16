@@ -4,6 +4,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
+const { briefingLaufGesperrt, ausgabeAntwort } = require("./hetzner-app-direkt");
 const vm = require("node:vm");
 const { createRequire } = require("node:module");
 const S = require("../lib/helmut/storage");
@@ -91,10 +93,15 @@ async function run(profiles = [profile], options = {}) {
     withTimeout: (p, ms, label) => {
       // Nur fuer den Regressionstest: einen ECHTEN Zeitlimit-Abbruch nachstellen,
       // ohne die Attrappen-Promise zu beenden (wie Promise.race im Original).
-      if (options.timeoutBuild && label === "cron-briefing-build")
+      if ((options.timeoutBuild && label === "cron-briefing-build")
+        || (options.timeoutLage && label === "morgen-lage-ansicht"))
         return Promise.reject(new Error(`Timeout nach ${ms}ms: ${label}`));
       return p;
-    }, sendBriefingReadyPush: async b => { saved.pushes.push(clone(b)); if (options.pushError) throw new Error("offline-push-error"); return { skipped: true }; },
+    }, sendBriefingReadyPush: async b => {
+      saved.pushes.push(clone(b));
+      if (options.pushError) throw new Error("offline-push-error");
+      return options.pushResult || { skipped: true };
+    },
     tenantContext: { resolveCronTenants: () => T.resolveCronTenants({ listProfiles: async () => {
       if (options.listError) throw new Error("offline-list-error"); return profiles;
     } }) },
@@ -103,7 +110,7 @@ async function run(profiles = [profile], options = {}) {
     buildV3Briefing: async p => { calls.push(p.id); now += options.advanceMs || 0;
       // Der reale Store wirft bei einem Supabase-Ausfall genau diese Form.
       if (options.buildStoreError) throw new Error("Supabase storage failed (521): edge unavailable");
-      if (options.buildError) throw new Error("offline-build-error");
+      if (options.buildError === true || options.buildError === p.id) throw new Error("offline-build-error");
       const b = clone(options.briefing || briefing); b.currentHelmutState.profileId = p.id; return b; },
     buildLageBriefing: async (p, opts) => {
       assert.equal(opts.cacheOnly, true);
@@ -415,6 +422,60 @@ async function test(name, fn) {
     for (const r of [store, generic, timeout]) {
       assert.equal(r.response.frischevertrag.belegt, 0);
       assert.equal(r.response.versorgung.paketeGespeichert, 0);
+    }
+  });
+  await test("Baufehler sperrt mit eigener Fehlerquittung den zweiten echten Morgenslot nicht", async () => {
+    const zweites = { ...profile, id: "local-b" };
+    const morgen = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-morgen-folgeslot-"));
+    const opts = { nowMs: Date.parse(day + "T05:10:00Z"), query: "?betrieb=24h" };
+    try {
+      const first = await run([profile, zweites], { ...opts, buildError: profile.id });
+      assert.equal(first.response.ok, false);
+      assert.equal(first.response.status, "partial");
+      assert.equal(first.response.vollstaendig, false);
+      assert.equal(first.response.versorgung.paketeGespeichert, 1);
+      assert.equal(first.saved.telemetry[0].failed_count, 1);
+      assert(first.saved.rows.has(`bf-${profile.id}-${L.SLOT_FEHLER}-${day}`));
+      assert(!first.saved.rows.has(`bf-${profile.id}-${B.SLOT}-${day}`));
+      assert.equal(first.saved.pushes.length, 1);
+      const trigger = await briefingLaufGesperrt("morgen", morgen, () => ausgabeAntwort(200, first.response));
+      assert.equal(trigger.ausgabeAbgeschlossen, true);
+      assert.equal(trigger.teilOderFehler, true);
+      let second;
+      await briefingLaufGesperrt("morgen", morgen, async () => {
+        second = await run([profile, zweites], { ...opts, nowMs: opts.nowMs + 600000,
+          runId: "morning-local-2", saved: first.saved });
+        return ausgabeAntwort(200, second.response);
+      });
+      assert.equal(second.response.versorgung.paketeGespeichert, 2);
+      assert.equal(second.response.ausgabeAbgeschlossen, true);
+      assert.equal(second.saved.pushes.length, 2, "keine Doppelzustellung für das intakte Mandat");
+    } finally { fs.rmSync(morgen, { recursive: true, force: true }); }
+  });
+  await test("Baufehler braucht aktuelle Fehlerquittung; offene Ausgänge halten den Trigger gesperrt", async () => {
+    const alt = await run([profile], { buildError: true });
+    assert.equal(alt.response.ausgabeAbgeschlossen, true);
+    for (const options of [{ timeoutBuild: true }, { writeError: true }, { noReadback: true }, { pushError: true },
+      { buildError: true, receiptError: true, saved: alt.saved, runId: "morning-local-2", nowMs: startMs + 600000 }]) {
+      const r = await run([profile], options);
+      assert.equal(ausgabeAntwort(200, r.response).ausgabeAbgeschlossen, false, JSON.stringify(Object.keys(options)));
+    }
+  });
+  await test("Offener Lage-Leseausgang und unklare Push-Abos halten bei gespeichertem Paket den Trigger gesperrt", async () => {
+    const read = await run([profile], { timeoutLage: true });
+    assert.equal(read.response.results[0].reason, "lage-leseausgang-unklar");
+    assert.equal(read.response.versorgung.paketeGespeichert, 1);
+    assert.equal(read.saved.pushes.length, 0);
+    assert.equal(ausgabeAntwort(200, read.response).ausgabeAbgeschlossen, false);
+    for (const status of [0, 503]) {
+      const r = await run([profile], { pushResult: { ok: true, results: [{ ok: true, status: 201 }, { ok: false, status }] } });
+      assert.equal(r.response.results[0].reason, "push-ausgang-unklar");
+      assert.equal(r.response.versorgung.paketeGespeichert, 1);
+      assert.equal(ausgabeAntwort(200, r.response).ausgabeAbgeschlossen, false);
+    }
+    for (const result of [{ ok: false, status: 410 }, { ok: false, status: 0, gesperrt: true }]) {
+      const r = await run([profile], { pushResult: { ok: false, results: [result] } });
+      assert.equal(ausgabeAntwort(200, r.response).ausgabeAbgeschlossen, true, JSON.stringify(result));
     }
   });
   await test("Baufehler und ausgeschalteter Frischevertrag erzeugen keine falsche Abnahme", async () => {

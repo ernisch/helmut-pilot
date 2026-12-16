@@ -1379,12 +1379,19 @@ async function handleRequest(request, response) {
         // Jeder gescheiterte Bau sperrt Lage-Ansicht und Paket: ein Teilpaket oder
         // eine leere Lage darf niemals als Erfolg durchgehen.
         const buildFehler = buildTimeout || speicherfehler || Boolean(briefing && briefing.reason === "build-error");
+        // Dieser reine Lesebau ist endgültig gescheitert, bevor Paket oder Push
+        // begonnen haben. Bei einem Zeitlimit kann die Arbeit noch laufen.
+        const bauAbgebrochen = buildFehler && !buildTimeout;
         const morgenversorgung = require("./lib/helmut/morgenversorgung");
         // Die vollstaendige Lageansicht wird einmal im Hintergrund gebunden.
         // Sie darf hier nur vorhandene gepruefte Texte/Karten lesen, keine KI.
+        let lageAnsichtOffen = false;
         const lageAnsicht = !buildFehler
           ? await withTimeout(buildLageBriefing(profile, { politicianId: tenantId, cacheOnly: true, quellenBis }), 15000, "morgen-lage-ansicht")
-            .catch(() => null) : null;
+            .catch(error => {
+              lageAnsichtOffen = /^Timeout nach \d+ms: morgen-lage-ansicht$/.test(error?.message || "");
+              return null;
+            }) : null;
         const paket = !buildFehler
           ? await morgenversorgung.speicherePaket({ profile, userId: tenantId, briefing,
             lageAnsicht, storage: storageModul, tag: berlinTag, now: new Date() })
@@ -1463,6 +1470,7 @@ async function handleRequest(request, response) {
 
         const push = !laufErfolg
           ? { skipped: true, reason: "briefing-nicht-gespeichert" }
+          : lageAnsichtOffen ? { skipped: true, reason: "lage-leseausgang-unklar" }
           : briefingFrische.vertragAktiv() && !wiederholung && !quittung.verifiziert
           ? { skipped: true, reason: "frischebeleg-nicht-bestaetigt" }
           : pushWiederholung
@@ -1470,6 +1478,8 @@ async function handleRequest(request, response) {
           : await withTimeout(sendBriefingReadyPush(ausgabe, profile), 30000, "cron-briefing-push")
             .catch((error) => ({ ok: false, reason: "push-timeout", error: error && error.message }));
         const pushTimeout = Boolean(push && push.ok === false && push.reason === "push-timeout");
+        const pushAusgangOffen = push?.results?.some(result => result.gesperrt !== true && result.ok !== true
+          && (result.status === 0 || result.status >= 500));
         return {
           available: Boolean(ausgabe && ausgabe.available),
           // Der echte Baufehler-Text gehoert in die Mandatsantwort: sonst ist ein
@@ -1479,6 +1489,7 @@ async function handleRequest(request, response) {
           paketBeleg: paket?.beleg || { tag: berlinTag, gespeichert: false, verifiziert: false, vollstaendig: false },
           pushSkipped: Boolean(push && push.skipped),
           pushReason: (push && push.reason) || null,
+          ...(bauAbgebrochen ? { bauAbgebrochen: true } : {}),
           // Bei gezogenem Not-Aus (`HELMUT_BRIEFING_FRISCHE=off`) gibt es bewusst KEINEN
           // Beleg — dann darf auch keine Abdeckung gemeldet und kein Fehlalarm
           // "Frischevertrag unvollstaendig" ausgeloest werden (Audit 2026-08-10, F5).
@@ -1491,12 +1502,13 @@ async function handleRequest(request, response) {
             verifiziert: Boolean(wiederholung || (quittung && quittung.verifiziert)),
             fehler: (quittung && quittung.fehler) || null
           } } : {}),
-          ...(buildFehler || pushTimeout || speicherfehler || paketFehler
+          ...(buildFehler || lageAnsichtOffen || pushTimeout || pushAusgangOffen || speicherfehler || paketFehler
             || (briefingFrische.vertragAktiv() && !wiederholung && !quittung.verifiziert)
             ? { ok: false, bounded: true, reason: buildTimeout ? "build-timeout"
               : speicherfehler ? briefing.reason : briefing && briefing.reason === "build-error" ? "build-error"
                 : paketFehler ? "morgenpaket-nicht-bestaetigt"
-                  : pushTimeout ? "push-timeout" : "frischebeleg-nicht-bestaetigt" }
+                  : lageAnsichtOffen ? "lage-leseausgang-unklar" : pushTimeout ? "push-timeout"
+                    : pushAusgangOffen ? "push-ausgang-unklar" : "frischebeleg-nicht-bestaetigt" }
             : {})
         };
       }, {
@@ -1578,14 +1590,8 @@ async function handleRequest(request, response) {
         status: versorgung.status
       });
       console.log(`[cron/morning-briefing] ${Date.now() - t0}ms tenants=${summary.tenants} reason=${summary.reason || "ok"} frischebelege=${frischeAbdeckung.belegt}/${frischeAbdeckung.mandate}${morningTelemetrie.ok ? "" : " LAUFTELEMETRIE-NICHT-GESPEICHERT"}`);
-      // Gespeicherte technische Quittungen koennen zu einem unvollstaendigen
-      // Morgenpaket gehoeren. Die kanonische Versorgungsbilanz gilt deshalb
-      // auch fuer den Gesamtabschluss, nicht nur fuer die Lauftelemetrie.
-      const ausgabeAbgeschlossen = summary.ok !== false && !summary.fairnessGestoert
-        && versorgung.fehlgeschlagen === 0 && versorgung.ziel === versorgung.paketeGespeichert
-        && versorgung.ziel === versorgung.quittungen;
       const antwort = { ...summary, ok: versorgung.status === "success", status: versorgung.status,
-        ausgabeAbgeschlossen, vollstaendig: versorgung.vollstaendig,
+        ausgabeAbgeschlossen: versorgung.ausgabeAbgeschlossen, vollstaendig: versorgung.vollstaendig,
         ...(!summary.reason && versorgung.status !== "success" ? { reason: "morgenversorgung-unvollstaendig" } : {}),
         versorgung, frischevertrag: frischeAbdeckung, lauftelemetrie: { gespeichert: morningTelemetrie.ok, vollstaendig: morningTelemetrie.vollstaendig, fehler: morningTelemetrie.fehler } };
       return require("./lib/helmut/quellen-arbeitsfenster-aktiv").aktiv()
@@ -2288,10 +2294,15 @@ async function handleRequest(request, response) {
           const ergebnis = lageDiagnose.mandatsErgebnis(tenantId, res);
           mandatsErgebnisse.push(ergebnis);
           return { userId: tenantId, available: ergebnis.lageGespeichert, fromCache: res.fromCache,
-            ausgabeAbgeschlossen: ergebnis.lageGespeichert || fachlichLeer.has(ergebnis.grund),
-            reason: rueckstand ? "quellenversorgung-" + versorgung.zustand : res.reason || null,
+            ausgabeAbgeschlossen: res.ausgangOffen !== true && (ergebnis.lageGespeichert
+              || fachlichLeer.has(ergebnis.grund) || res.fachlichAbgewiesen === true),
+            ...(res.fachlichAbgewiesen === true ? { fachlichAbgewiesen: true } : {}),
+            reason: res.ausgangOffen === true ? ergebnis.grund
+              : rueckstand ? "quellenversorgung-" + versorgung.zustand : res.reason || null,
             vorgaenge: (res.vorgaenge || []).length, ...(versorgung ? { versorgung } : {}),
-            ...(diagnose ? { diagnose } : {}), ...(ergebnis.lageGespeichert && !rueckstand ? {} : { ok: false }) };
+            ...(diagnose ? { diagnose } : {}),
+            ...(ergebnis.lageGespeichert && res.teilstand?.vollstaendig !== false && !rueckstand
+              && res.ausgangOffen !== true && !res.fachlichAbgewiesen ? {} : { ok: false }) };
         } catch (error) {
           const diagnose = lageDiagnose.sichereDiagnose(error?.diagnose);
           const res = { available: false, reason: "profil-fehler", ...(diagnose ? { diagnose } : {}) };
@@ -2305,12 +2316,12 @@ async function handleRequest(request, response) {
       // W-2: kein `.catch(() => {})` mehr — recordProcessRun wirft nicht, sondern
       // liefert ein Ergebnis; ein Telemetriefehler wird im Abschlussstatus ausgewiesen.
       const lageErfolg = results.filter(r => r.available === true).length;
-      const lageFehler = results.filter(r => !r.ausgabeAbgeschlossen
-        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id"].includes(r.reason)).length;
+      const lageFehler = results.filter(r => r.fachlichAbgewiesen === true || (!r.ausgabeAbgeschlossen
+        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id"].includes(r.reason))).length;
       // Ein gespeicherter Text kann bei offenem/unbekanntem Quellenstand
       // verfuegbar sein. Der ausdrueckliche Einzelfehler gilt auch im Abschluss.
-      // Ein bestätigter Lagetext oder ein fachlich leerer Stand beendet die Lagephase.
-      // Fehlende oder unklare Mandatsausgänge halten die Sperre.
+      // Auch eine lokal festgestellte Ablehnung mit bestätigtem Modellbeleg
+      // beendet die Phase. Fachfehler bleiben sichtbar, unklare Ausgänge sperren.
       const ausgabeAbgeschlossen = summary.ok !== false && !summary.fairnessGestoert
         && results.length === summary.tenants && results.every(r => r.ausgabeAbgeschlossen === true);
       const lageVollstaendig = ausgabeAbgeschlossen && lageErfolg === summary.tenants && results.every(r => r.ok !== false);

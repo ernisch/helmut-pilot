@@ -197,15 +197,38 @@ async function main() {
   await test("Bekannt negatives Gesamturteil bleibt terminal und bewahrt den bestaetigten Teilstand", async () => {
     for (const art of ["profil", "paar"]) {
       const f = await welt(); f.transport({ negativ: art === "profil", paar: art === "paar" });
-      A.equal((await f.run()).paragraphs.length, 1); A.equal((await f.run()).paragraphs.length, 1);
+      for (let versuch = 0; versuch < 2; versuch++) {
+        const ergebnis = await f.run();
+        A.equal(ergebnis.paragraphs.length, 1);
+        A.equal(ergebnis.fachlichAbgewiesen, true);
+        A.equal(ergebnis.ausgangOffen, undefined);
+      }
       A.equal(f.requests.length, 2); A.equal(f.saves, 0); A.deepEqual(f.rows.get(f.part.id), f.part);
     }
+  });
+  await test("Belegter Ersatzentwurf mit ausgeschlossener Quelle endet dauerhaft ohne Review", async () => {
+    const f = await welt(), ausgeschlossen = f.draft.paragraphs[1];
+    f.transport({ draft: { ersatz: { ...f.raw().paragraphs[1],
+      quelle_id: ausgeschlossen.quelle_id, vorgang_ids: ausgeschlossen.vorgang_ids } } });
+    for (let versuch = 0; versuch < 2; versuch++) {
+      if (versuch === 1) S.canSpendLlmForTenant = async () => A.fail("Belegte Ablehnung braucht kein Budget");
+      const stand = await f.run();
+      A.equal(stand.paragraphs.length, 1);
+      A.equal(stand.fachlichAbgewiesen, true);
+      A.equal(stand.ablehnungsgrund, "ai-text-source-reference");
+      A.equal(stand.ausgangOffen, undefined);
+    }
+    A.deepEqual(f.requests.map(r => r.phase), ["entwurf"]);
+    A.deepEqual(f.phaseWrites, ["start", "entwurf"]); A.equal(f.saves, 0);
   });
   await test("Unbekannter Entwurfs oder Reviewausgang oeffnet keinen zweiten bezahlten Start auch mit Fehlerboolean", async () => {
     for (const unknown of ["entwurf", "pruefung"]) {
       const f = await welt(); f.transport({ unknown });
-      A.equal((await f.run()).paragraphs.length, 1); const sent = f.requests.length;
-      A.equal((await f.run()).paragraphs.length, 1); A.equal(f.requests.length, sent);
+      const ersterStand = await f.run(), sent = f.requests.length;
+      A.equal(ersterStand.paragraphs.length, 1); A.equal(ersterStand.ausgangOffen, true);
+      const zweiterStand = await f.run();
+      A.equal(zweiterStand.paragraphs.length, 1); A.equal(zweiterStand.ausgangOffen, true);
+      A.equal(f.requests.length, sent);
       A.equal(sent, unknown === "entwurf" ? 1 : 2); A.equal(f.saves, 0);
     }
   });
@@ -259,7 +282,9 @@ async function main() {
     A.equal((await race.run()).model, "bestaetigter-vollcache"); A.equal(race.saves, 0);
     const lost = await welt(); lost.transport(); const save = S.saveRenderedBriefingV3;
     S.saveRenderedBriefingV3 = async (...args) => { await save(...args); throw Error("Verlorene Schreibantwort"); };
-    A.equal((await lost.run()).paragraphs.length, 2); A.equal(lost.saves, 1);
+    const verifiziert = await lost.run();
+    A.equal(verifiziert.paragraphs.length, 2); A.equal(lost.saves, 1);
+    A.equal(verifiziert.ausgangOffen, undefined);
   });
   await test("Lock Budget und unbestaetigte Ablage lassen den unveraenderten gueltigen Teilstand verfuegbar", async () => {
     for (const art of ["lock", "budget", "store", "spaeterer-lesefehler", "bestaetigt-fehlend", "quelle-gesperrt", "erste-lesung-unbekannt"]) {
@@ -275,6 +300,7 @@ async function main() {
       if (art === "store") S.saveRenderedBriefingV3 = async () => { throw Error("Unbekannter Speicherstand"); };
       if (art === "erste-lesung-unbekannt") S.getLageTeilstand = async () => { throw Error("Erstlesung unbestaetigt"); };
       const result = await f.run(), gesperrt = ["bestaetigt-fehlend", "quelle-gesperrt", "erste-lesung-unbekannt"].includes(art);
+      if (["lock", "store", "spaeterer-lesefehler"].includes(art)) A.equal(result.ausgangOffen, true, art);
       A.equal(result.paragraphs.length, gesperrt ? 0 : 1);
       if (gesperrt) A.equal(result.available, false); else A.equal(result.teilstand.vollstaendig, false);
       A.deepEqual(f.rows.get(f.part.id), f.part);
@@ -312,7 +338,7 @@ async function main() {
       A.equal(JSON.stringify([...f.rows]), before); A.equal(f.requests.length, 0);
     } finally { k.restore(); }
   });
-  A.equal(count, kostenvertragOnly ? 2 : 10);
+  A.equal(count, kostenvertragOnly ? 2 : 11);
   console.log(`${count}/${count} ${kostenvertragOnly ? "neue native Kostenvertragsgegenfaelle" : "Lage-Ergaenzungsgruppen"} bestanden; keine echten Modelle Datenbank oder alten Testwiederholungen.`);
 }
 main().catch(error => { console.error(error.stack || error); process.exitCode = 1; }).finally(() => {
