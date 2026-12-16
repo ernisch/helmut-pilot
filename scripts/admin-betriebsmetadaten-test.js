@@ -9,7 +9,7 @@
 // Zeiten. Eine explizit leere Liste bleibt davon getrennt verfuegbar und leer.
 // .github/workflows/briefing-watchdog.yml hat KEINEN schedule und bleibt manuell
 // dispatchbar; health-watch.yml hat den Zeitplan auskommentiert. Beide werden
-// ehrlich als verfuegbar + inaktiv mit zeitplanUtc:null gelesen.
+// ohne freigegebenen Lauf ehrlich als geplant und unbestätigt gelesen.
 //
 const fs = require("fs");
 const os = require("os");
@@ -53,8 +53,8 @@ const briefing = handler.__readWorkflowWatchdog(".github/workflows/briefing-watc
 check("Watchdog: briefing-watchdog verfuegbar, ohne schedule ehrlich inaktiv (zeitplanUtc:null, manuell dispatchbar)",
   briefing.verfuegbar === true && briefing.aktiv === false && briefing.zeitplanUtc === null, `wd=${JSON.stringify(briefing)}`);
 const health = handler.__readWorkflowWatchdog(".github/workflows/health-watch.yml");
-check("Watchdog: health-watch ehrlich inaktiv (Zeitplan auskommentiert, zeitplanUtc:null)",
-  health.verfuegbar === true && health.aktiv === false && health.zeitplanUtc === null, `wd=${JSON.stringify(health)}`);
+check("Watchdog: Zeitplan von Health Watch ist sichtbar und die Aktivierung bleibt unbestätigt",
+  health.verfuegbar === true && health.aktiv === null && health.zeitplanUtc === "11,41 * * * *", `wd=${JSON.stringify(health)}`);
 
 // --- 4) Watchdog: Degradation (Datei nicht lesbar/nicht gebundelt) ------------
 const missing = handler.__readWorkflowWatchdog(".github/workflows/gibt-es-nicht.yml");

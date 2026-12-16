@@ -670,12 +670,20 @@ async function main() {
       data: await journal.sichern({ id: job.id, tenantId: null, firstDueAt: due, payload: job.payload },
         { art: i === 0 ? "teilweise" : "rohfassungen", rohIds: [rohId], analyse: [{ rohId, stand, jobId: kennung(11 + i) }] },
         jetzt) })));
-    let analyselesungen = 0;
-    const bericht = await C.lese({ catalog: { retrievalPaths: [{ id: "rp-fixture" }], packages: [], packagePaths: [] },
+    let analyselesungen = 0, legacyLesungen = 0;
+    const lese = rpcFehler => C.lese({ catalog: { retrievalPaths: [{ id: "rp-fixture" }], packages: [], packagePaths: [] },
       profiles: [], env: { ...env, HELMUT_SUPABASE_STORE_ID: "offline" }, jetztMs: jetzt, now: () => jetzt,
       deadlineAt: jetzt + 1000, storage: { supabaseRequest: async path => {
-        const params = new URL(path, "http://localhost").searchParams;
-        if (params.get("job_type") === "eq.source_fetch") return jobs;
+        const url = new URL(path, "http://localhost");
+        const params = url.searchParams;
+        if (url.pathname === "/rest/v1/rpc/helmut_quellenfaelligkeiten_leseseite") {
+          A.equal(params.get("p_ab"), "2026-11-12T00:00:00.000Z");
+          A.equal(params.get("limit"), "500");
+          A.equal(params.get("order"), "id.asc");
+          if (rpcFehler) throw rpcFehler;
+          return jobs;
+        }
+        if (params.get("job_type") === "eq.source_fetch") { legacyLesungen++; return jobs; }
         if (params.get("job_type") === "eq.document_understanding") {
           analyselesungen++;
           A.equal(params.get("id"), `in.(${kennung(12)})`);
@@ -686,8 +694,15 @@ async function main() {
         if (path.includes("helmut_store?id=in.")) return belege;
         A(path.includes("helmut_store?id=eq.offline-quellenplan-")); return [];
       } } });
+    const bericht = await lese();
     A.equal(analyselesungen, 1);
+    A.equal(legacyLesungen, 0);
     A.deepEqual(bericht.faelligkeiten.map(f => f.grund), ["abruf_inhalt_unvollstaendig", "analyse_nicht_belegt"]);
+    const fehlt = Error('Supabase storage failed (404): {"code":"PGRST202","message":"public.helmut_quellenfaelligkeiten_leseseite fehlt"}');
+    A.deepEqual(await lese(fehlt), bericht);
+    A.equal(legacyLesungen, 1);
+    await A.rejects(lese(Error("Supabase storage failed (503): ueberlastet")), /503/);
+    A.equal(legacyLesungen, 1);
   });
   await test("Eine Tagesquelle behält den Mandatsbeleg nach Tageswechsel und die verfehlte 24-Stunden-Frist", async () => {
     const dokument = "rd-" + "e".repeat(64), stand = "f".repeat(64);

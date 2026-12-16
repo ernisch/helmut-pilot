@@ -1,0 +1,10 @@
+[Unit]
+Description=HELMUT Prüfung der sichtbaren Morgenausgaben
+
+[Timer]
+OnCalendar=*-*-* 07,08:36:00 Europe/Berlin
+AccuracySec=30s
+Unit=helmut-health-watch@morgen.service
+
+[Install]
+WantedBy=timers.target

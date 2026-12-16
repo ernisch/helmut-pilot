@@ -37,6 +37,7 @@ async function main() {
   assert.equal(Number(psql("show server_version;", "postgres").split(".")[0]), 17);
   let api, tor, angelegt = false;
   const name = "20261214235500_speicherentlastung";
+  const leseseite = "20261216192600_quellenleseseite";
   try {
     psql(`create database ${db}`, "postgres");
     angelegt = true;
@@ -47,6 +48,7 @@ async function main() {
       create table public.helmut_store(id text primary key, data jsonb not null);
       create table public.helmut_jobs (
         id uuid primary key default gen_random_uuid(), job_type text not null, status text not null, tenant_id text,
+        idempotency_key text, freshness_window text, priority smallint,
         due_at timestamptz not null, first_due_at timestamptz not null, created_at timestamptz not null,
         lease_expires_at timestamptz, first_claimed_at timestamptz, finished_at timestamptz,
         attempts integer not null, max_attempts integer not null, last_error text, payload jsonb not null default '{}');
@@ -56,6 +58,9 @@ async function main() {
       alter table public.helmut_store enable row level security;
       alter table public.helmut_jobs enable row level security;
       grant select,update on public.briefings to service_role;
+      grant select on public.briefings to authenticated;
+      create policy fixture_eigenes_briefing on public.briefings to authenticated
+        using (user_id = (current_setting('request.jwt.claims', true)::jsonb->>'sub'));
       grant select on public.helmut_store, public.helmut_jobs to service_role;
       alter database ${db} set work_mem = '5MB';
     `);
@@ -74,6 +79,7 @@ async function main() {
       insert into public.package_paths(package_id,retrieval_path_id) values ('paket-test','pfad-test');`);
     psql("alter function public.helmut_job_metrics(integer) rename to helmut_job_metrics_vorher;");
     psql(migration(name));
+    psql(migration(leseseite));
     const funktionen = "proname in ('helmut_briefing_nachfolger','helmut_dip_juengste_staende','helmut_bt_juengste_terminstaende','helmut_job_metrics')";
     assert.equal(psql(`select count(*)=4 and bool_and(not prosecdef
       and not has_function_privilege('anon',oid,'execute')
@@ -141,8 +147,8 @@ async function main() {
     const apiPort = listener.address().port;
     await new Promise(resolve => listener.close(resolve));
     const secret = crypto.randomBytes(32).toString("hex");
-    const jwt = role => {
-      const encoded = [{ alg: "HS256", typ: "JWT" }, { role, exp: Math.floor(Date.now() / 1000) + 600 }]
+    const jwt = (role, extra = {}) => {
+      const encoded = [{ alg: "HS256", typ: "JWT" }, { role, ...extra, exp: Math.floor(Date.now() / 1000) + 600 }]
         .map(x => Buffer.from(JSON.stringify(x)).toString("base64url")).join(".");
       return encoded + "." + crypto.createHmac("sha256", secret).update(encoded).digest("base64url");
     };
@@ -172,6 +178,53 @@ async function main() {
     process.env.HELMUT_STORAGE_BACKEND = "supabase";
     process.env.HELMUT_V3_STORE = "1";
     const S = require("../lib/helmut/storage");
+
+    const zeilen = await S.getTagespaketZeilen(alt.user_id, tag);
+    assert.equal(zeilen.paket?.id, alt.id);
+    assert.equal(zeilen.paket?.payload.inhaltHash, hash);
+    assert.equal(zeilen.paket?.payload.vorherigerStand, undefined);
+    assert.equal(zeilen.paket?.ohneKette, true);
+    assert.equal(zeilen.erfolg?.id, morgen.id);
+    assert.equal(zeilen.fehler, null);
+    assert.equal((await S.getTagespaketZeilen(fremd.user_id, tag)).paket.id, fremd.id);
+    console.log("PASS Kundenstart liest aktuellen Kopf und Quittungen neben vollständig erhaltener Historie");
+    const op03 = require("../lib/helmut/op03-runtime");
+    const envAlt = { HELMUT_OP03_LOCAL: process.env.HELMUT_OP03_LOCAL, HELMUT_AUTH_MODE: process.env.HELMUT_AUTH_MODE,
+      SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY };
+    try {
+      Object.assign(process.env, { HELMUT_OP03_LOCAL: "1", HELMUT_AUTH_MODE: "accounts", SUPABASE_ANON_KEY: jwt("anon") });
+      await op03.withRequest(async () => {
+        op03.bindRequest({ accessToken: jwt("authenticated", { sub: alt.user_id }), mandates: [alt.user_id] });
+        assert.deepEqual(await S.getTagespaketZeilen(alt.user_id, tag), zeilen);
+        assert.deepEqual(await S.getTagespaketZeilen(fremd.user_id, tag), { paket:null, erfolg:null, fehler:null });
+      });
+    } finally {
+      for (const [k,v] of Object.entries(envAlt)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+    console.log("PASS OP-03-Kundenstart behält eingeschränkte Mandatsrechte und nutzt die direkt projizierten Zeilen");
+
+    const lesegrenze = "2026-01-03T00:00:00Z";
+    psql(`insert into public.helmut_jobs(id,job_type,status,idempotency_key,first_due_at,due_at,created_at,finished_at,attempts,max_attempts)
+      select ('00000000-0000-0000-0000-00000000000'||v.i)::uuid, v.typ,v.zustand,'probe-'||v.i, v.zuerst,v.zuerst,v.zuerst,v.ende,0,3
+      from (values (0,'source_fetch','erledigt',timestamptz '2026-01-03',null::timestamptz),
+        (1,'source_fetch','erledigt',timestamptz '2025-12-01',timestamptz '2026-01-03'),
+        (2,'source_fetch','erledigt',timestamptz '2025-12-01',timestamptz '2025-12-02'),
+        (3,'source_fetch','fehlgeschlagen',timestamptz '2025-12-01',timestamptz '2025-12-02'),
+        (4,'document_understanding','wartend',timestamptz '2026-01-03',null::timestamptz)
+      ) v(i,typ,zustand,zuerst,ende);`);
+    const grund = `/rpc/helmut_quellenfaelligkeiten_leseseite?p_ab=${encodeURIComponent(lesegrenze)}&order=id.asc&limit=500`;
+    for (const role of ["anon", "authenticated"]) assert.ok((await rest(grund, role)).status >= 400);
+    const seite = await rest(grund);
+    assert.equal(seite.status, 200);
+    assert.deepEqual(seite.data.filter(j => j.idempotency_key?.startsWith("probe-")).map(j => j.idempotency_key),
+      ["probe-0", "probe-1", "probe-3"]);
+    const folgeseite = await rest(grund + "&p_nach=00000000-0000-0000-0000-000000000001");
+    assert.equal(folgeseite.status, 200);
+    assert.deepEqual(folgeseite.data.filter(j => j.idempotency_key?.startsWith("probe-")).map(j => j.idempotency_key), ["probe-3"]);
+    console.log("PASS Quellenleseseite erhält Zeitgrenzen, Altfehler, Cursor und Dienstrollenbindung");
 
     const kurz = await S.listRenderedBriefingsV3ForTenants([alt.user_id], [alt.slot, morgen.slot], tag, { ohneKette: true });
     assert.equal(kurz.length, 2);
@@ -237,6 +290,10 @@ async function main() {
 
     await tor.stoppe(); tor = null;
     const beendet = once(api, "exit"); api.kill(); await beendet; api = null;
+    psql(migration("rollback_" + leseseite));
+    assert.equal(psql(`select to_regprocedure('public.helmut_quellenfaelligkeiten_leseseite(timestamptz,uuid)') is null
+      and to_regclass('public.helmut_jobs_quellenabschluss_lesezeit_idx') is null
+      and exists(select from public.helmut_jobs where idempotency_key='probe-3');`), "t");
     psql(migration("rollback_" + name));
     assert.equal(psql(`select to_regclass('public.helmut_briefing_kurzzeilen') is null
       and to_regprocedure('public.helmut_briefing_nachfolger(jsonb)') is null

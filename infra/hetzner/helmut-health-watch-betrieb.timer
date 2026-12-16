@@ -1,0 +1,10 @@
+[Unit]
+Description=HELMUT technische Betriebsbeobachtung
+
+[Timer]
+OnCalendar=*-*-* *:12,42:00 Europe/Berlin
+AccuracySec=30s
+Unit=helmut-health-watch@betrieb.service
+
+[Install]
+WantedBy=timers.target

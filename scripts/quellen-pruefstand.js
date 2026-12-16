@@ -301,7 +301,7 @@ function kundenstand(stand, zeitMs, tag, profil) {
       sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") || ((dreitage || konkreteLuecken) && html.briefing.includes("Teilfassung erstellt")),
       ...(konkreteLuecken ? { informationsluecken, lueckenSichtbar: informationsluecken.length > 0
         && html.briefing.includes("Geprüfter Stand fehlt für") && informationsluecken.every(name => html.briefing.includes(name)) } : {}),
-      ...(dreitage ? { sichtbareArtikelLuecke: html.briefing.includes("1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen.") } : {}),
+      ...(dreitage ? { sichtbareArtikelLuecke: html.briefing.includes("1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden.") } : {}),
       ...(paketerholung ? { prioritaeten: kopf?.primaryItem ? 1 + (kopf.items?.length || 0) : 0,
         versorgung: { version: kopf?.versorgung?.version ?? null, zustand: kopf?.versorgung?.zustand ?? null },
         art: kopf?.tagesAnlass?.art ?? null, original: kopf?.primaryItem?.sourceUrl ?? null,
@@ -815,7 +815,7 @@ async function main(schreibeZwischenstand) {
             ...(artikelLuecke ? { leerzustand: kopf?.emptyState?.kind ?? null,
               tagesAnlass: Boolean(kopf?.tagesAnlass), qualitaet: kopf?.qualityStatus,
               sichtbareArtikelLuecke: require("./lib/briefing-ansichten")(stand, new Date(soll * 1000).toISOString())
-                .html.briefing.includes("1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen.") } : {}),
+                .html.briefing.includes("1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden.") } : {}),
             ...(ki503 ? { grund: stand.reason ?? null, ausstehenderLagetext: stand.lageBriefing?.pendingNarrative === true,
               lageKarten: stand.lageBriefing?.vorgaenge?.length || 0, briefingKarten: stand.items?.length || 0 } : {}),
             prioritaeten: new Set(prioritaeten.map(p => p.id)).size,

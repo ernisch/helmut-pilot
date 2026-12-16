@@ -204,7 +204,7 @@ test("Quelldaten, Entscheidung und Profil bleiben unverändert",()=>{
     const teilweise = { ...komplett, paketStatus: { vollstaendig: false, zustand: "teilweise" },
       currentHelmutState: { ...b.currentHelmutState, versorgung: { version: 1, zustand: "offen", artikelLuecken: 1 } } };
     const sichtbareLuecke = render(teilweise,now.toISOString()).html.briefing;
-    A.match(sichtbareLuecke,/1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen/);
+    A.match(sichtbareLuecke,/1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden/);
     A.doesNotMatch(sichtbareLuecke,/Nur teilweise vollständig/);
     const ohneEinzelbeleg = { ...teilweise, currentHelmutState: { ...teilweise.currentHelmutState,
       versorgung: { version: 1, zustand: "offen" } } };
@@ -213,7 +213,7 @@ test("Quelldaten, Entscheidung und Profil bleiben unverändert",()=>{
       versorgung: { version: 1, zustand: "offen", informationsluecken: ["Landtagsdrucksachen (Berlin Basis)"] } } };
     const fachlicheLuecke = render(fachlich, now.toISOString()).html.briefing;
     A.match(fachlicheLuecke, /Geprüfter Stand fehlt für Landtagsdrucksachen/);
-    A.doesNotMatch(fachlicheLuecke, /Artikelanalyse aus den Pflichtquellen/);
+    A.doesNotMatch(fachlicheLuecke, /Artikel aus den Pflichtquellen konnte/);
     A.doesNotMatch(fachlicheLuecke, /Nur teilweise vollständig/);
     const unbekannt = { ...fachlich, currentHelmutState: { ...fachlich.currentHelmutState,
       versorgung: { version: 1, zustand: "unbekannt", informationsluecken: [] } } };

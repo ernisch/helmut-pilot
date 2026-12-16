@@ -2891,6 +2891,8 @@ function renderAdmQuellen() {
   const wd = (src && src.watchdog) || {};
   const wdRow = (w, name, desc) => {
     if (!w || !w.verfuegbar) return dsRow(name, `<span class="ds-sub">${ADM_DASH} (Workflow-Datei nicht lesbar)</span>`);
+    if (w.aktiv === null && w.zeitplanUtc) return dsRow(name,
+      `<span class="ds-warn">Aktivierung unbestätigt</span> <span class="ds-sub">· ${escapeHtml(w.zeitplanUtc)} UTC · ${escapeHtml(desc)}</span>`);
     return dsRow(name, w.aktiv
       ? `<span class="ds-ok">aktiv</span> <span class="ds-sub">· ${escapeHtml(w.zeitplanUtc || "")} UTC · ${escapeHtml(desc)}</span>`
       : `<span class="ds-warn">nur manuell</span> <span class="ds-sub">· Zeitplan bewusst deaktiviert (Freigabepunkt) · ${escapeHtml(desc)}</span>`);
@@ -6803,8 +6805,8 @@ function renderHstandHeader(state) {
   const artikelLuecken = state.versorgung?.version === 1 && state.versorgung.zustand === "offen"
     ? state.versorgung.artikelLuecken : null;
   const artikelHinweis = Number.isSafeInteger(artikelLuecken) && artikelLuecken > 0
-    ? (artikelLuecken === 1 ? "1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen."
-      : `${artikelLuecken} Artikelanalysen aus den Pflichtquellen sind fehlgeschlagen.`) : "";
+    ? (artikelLuecken === 1 ? "1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden."
+      : `${artikelLuecken} Artikel aus den Pflichtquellen konnten nicht ausgewertet werden.`) : "";
   const teilpaket = briefing?.paketStatus?.zustand === "teilweise";
   const timeLabel = [
     state.primaryItem ? (when ? `Quellenstand: ${when}` : "Quellenstand nicht belegt") : "",
