@@ -288,7 +288,7 @@ function kundenstand(stand, zeitMs, tag, profil) {
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
   const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), profil || null, Boolean(betriebstag || paketerholung));
   if (paketerholung && profil) paketerholung.sichereAnsichten(html, zeitMs);
-  const konkreteLuecken = zweiMandateTeilmorgen || pilotMorgenAusfall || pilotMorgenTeilfeed;
+  const konkreteLuecken = zweiMandateTeilmorgen || pilotMorgenAusfall || pilotMorgenTeilfeed || paketerholung;
   const informationsluecken = konkreteLuecken ? require("../lib/helmut/morgen-abdeckung").luecken(kopf?.versorgung) : [];
   return {
     gelesenAm: new Date(zeitMs).toISOString(),
@@ -303,10 +303,10 @@ function kundenstand(stand, zeitMs, tag, profil) {
         && html.briefing.includes("Geprüfter Stand fehlt für") && informationsluecken.every(name => html.briefing.includes(name)) } : {}),
       ...(dreitage ? { sichtbareArtikelLuecke: html.briefing.includes("1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen.") } : {}),
       ...(paketerholung ? { prioritaeten: kopf?.primaryItem ? 1 + (kopf.items?.length || 0) : 0,
+        versorgung: { version: kopf?.versorgung?.version ?? null, zustand: kopf?.versorgung?.zustand ?? null },
         art: kopf?.tagesAnlass?.art ?? null, original: kopf?.primaryItem?.sourceUrl ?? null,
         belegSichtbar: Boolean(kopf?.primaryItem?.sourceUrl && html.briefing.includes(kopf.primaryItem.sourceUrl)),
-        mandatsbezugSichtbar: html.briefing.includes("betrifft Ihren Hauptausschuss Arbeit und Soziales"),
-        abrufe: kopf?.versorgung?.pflichtAbrufabdeckung ?? null } : {}) },
+        mandatsbezugSichtbar: html.briefing.includes("betrifft Ihren Hauptausschuss Arbeit und Soziales") } : {}) },
     lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
       sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url) },
     radar: { vorhanden: Boolean(radar), status: radar?.status ?? null,
@@ -867,6 +867,7 @@ async function main(schreibeZwischenstand) {
         laeufe.push({ slot: slot.zeit, startVerzoegerungS: verzoegerung, pfad: slot.path, ok: r.ok ?? null,
           grund: r.grund || r.reason || r.lauftelemetrie?.fehlerklasse || null, arbeitsfenster: Boolean(r.arbeitsfenster),
           simulierteMs: uhr.now() - soll * 1000,
+          ...(paketerholung && (istLage || istMorgen) ? { laufquittung: r.ausgabeAbgeschlossen === true && r.lauftelemetrie?.gespeichert === true } : {}),
           ...(istLage ? { lage: { gespeichert: r.prewarmed ?? 0, vollstaendig: r.vollstaendig === true,
             ergebnisse: (r.results || []).map(({ available, reason, diagnose }) => ({ available, reason, diagnose })) } } : {}),
           ...(istMorgen ? { morgenversorgung: r.versorgung ?? null,

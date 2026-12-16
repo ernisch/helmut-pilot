@@ -1,6 +1,27 @@
 "use strict";
 
+const { isDeepStrictEqual } = require("node:util");
 const { writeFileSync } = require("node:fs");
+
+const informationsbereiche = Object.freeze([
+  "Parlamentsmeldungen (Bund Basis)",
+  "Mitteilungen der Bundesregierung (Bund Basis)",
+  "Bundespolitische Berichterstattung (Bund Basis)",
+  "Parlamentarische Vorgänge und Drucksachen (Bund Basis)",
+  "Plenartagesordnungen (Bund Basis)",
+  "Sitzungskalender (Bund Basis)",
+  "Zuständige Ausschüsse (Ausschuss für Wirtschaft und Energie)",
+  "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
+  "Ausschusstagesordnungen (Ausschuss für Wirtschaft und Energie)",
+  "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)",
+  "Zuständige Ausschüsse (Arbeit und Soziales)",
+  "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)",
+  "Fachberichterstattung (Arbeit und Soziales)",
+  "Ausschusstagesordnungen (Arbeit und Soziales)",
+  "Zuständige Ausschüsse (Ausschuss für Digitales und Staatsmodernisierung)",
+  "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)",
+  "Ausschusstagesordnungen (Ausschuss für Digitales und Staatsmodernisierung)"
+]);
 
 function sichereAnsichten(html, zeitMs) {
   const pfad = process.env.HELMUT_QUELLEN_PRUEFBERICHT;
@@ -16,18 +37,39 @@ ${teile.map(([name, text]) => `<section><h2>${name}</h2>${text}</section>`).join
 function pruefeTag(bericht, ersterTag, original) {
   const alle = bericht.kundenausgaben.map(a => a.kundenstart);
   const [vormittag, nachmittag] = alle;
-  const abrufe = a => a.briefing.abrufe;
+  const plenum = bericht.quellen.find(q => q.quelle === "bt-termine-plenum");
+  const morgenluecken = ersterTag ? ["Plenartagesordnungen (Bund Basis)"] : [];
+  const versorgung = (a, zustand) => a.briefing.versorgung?.version === 1 && a.briefing.versorgung.zustand === zustand;
+  const vollstaendigGelesen = a => a?.gebunden && a.vollstaendig && !a.briefing.sichtbareQuellenluecke
+    && versorgung(a, "kein-bekannter-rueckstand") && a.briefing.informationsluecken.length === 0;
+  const frist = Date.parse(`${bericht.tag}T06:30:00Z`);
+  // Der gemeinsame UTC-Plan enthält Sommer- und Winteraufrufe.
+  // Nur Aufrufe außerhalb des Berliner Fensters haben keine Ausgabepflicht.
+  const lage = bericht.laeufe.filter(lauf => lauf.lage && lauf.grund !== "kein-berliner-ausgabefenster");
+  const morgen = bericht.laeufe.filter(lauf => lauf.morgenversorgung);
+  const uhrzeiten = laeufe => laeufe.map(lauf =>
+    new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", timeStyle: "short" })
+      .format(new Date(`${bericht.tag}T${lauf.slot}:00Z`)));
   const tagesauftrag = a => a.briefing.sichtbarerFachinhalt && a.briefing.art === "bevorstehender-schritt"
     && a.briefing.original === original && a.briefing.belegSichtbar && a.briefing.mandatsbezugSichtbar
     && a.briefing.prioritaeten >= 1 && a.briefing.prioritaeten <= 3;
   return {
+    regulaereMorgenslots: isDeepStrictEqual(uhrzeiten(lage), ["06:45", "06:55"])
+      && lage.every(lauf => lauf.laufquittung && lauf.lage.gespeichert === 1)
+      && isDeepStrictEqual(uhrzeiten(morgen), ["07:10", "07:20"])
+      && morgen.every(({ laufquittung, morgenversorgung, morgenergebnisse }) => laufquittung && morgenversorgung.ausgabeAbgeschlossen
+        && morgenversorgung.quittungen === 1 && morgenversorgung.fehlgeschlagen === 0
+        && morgenergebnisse.length === 1 && morgenergebnisse[0].paketBeleg?.verifiziert),
     morgenBis0730: vormittag?.gebunden && vormittag.vollstaendig === !ersterTag
-      && vormittag.briefing.sichtbareQuellenluecke === ersterTag,
-    gleicheFälligkeit: abrufe(vormittag)?.geplant === 41 && abrufe(nachmittag)?.geplant === 41
-      && abrufe(nachmittag)?.bestaetigt === 41 && (!ersterTag || abrufe(vormittag)?.bestaetigt < 41),
-    verspaeteterOriginalabruf: !ersterTag || bericht.quellen.some(q => q.quelle === "bt-termine-plenum"
-      && q.belegHash && q.verspaetet && q.abruf === "terminstand"),
-    erholungImKundenstart: alle.slice(1).every(a => a?.gebunden && a.vollstaendig && !a.briefing.sichtbareQuellenluecke)
+      && Date.parse(vormittag.gelesenAm) === frist && Date.parse(vormittag.paketErzeugtAm) <= frist
+      && (ersterTag ? versorgung(vormittag, "offen") && vormittag.briefing.sichtbareQuellenluecke
+        && vormittag.briefing.lueckenSichtbar && isDeepStrictEqual(vormittag.fehler, ["quellenversorgung-unvollstaendig"])
+        : vollstaendigGelesen(vormittag))
+      && isDeepStrictEqual(vormittag.briefing.informationsluecken, morgenluecken),
+    gleicheFaelligkeit: Boolean(plenum?.belegHash && plenum.urspruenglichFaelligAm === `${bericht.tag}T00:00:00.000Z`
+      && plenum.abruf === "terminstand" && plenum.verspaetet === ersterTag
+      && (ersterTag ? Date.parse(plenum.direktabrufBestaetigtAm) > frist : Date.parse(plenum.direktabrufBestaetigtAm) < frist)),
+    erholungImKundenstart: alle.slice(1).every(vollstaendigGelesen)
       && (!ersterTag || Date.parse(nachmittag.paketErzeugtAm) > Date.parse(vormittag.paketErzeugtAm)),
     erholungVeröffentlicht: bericht.ausgaben.some(a => a.slot === "morgenlage" && Date.parse(a.generated_at) >= Date.parse(nachmittag.paketErzeugtAm)),
     fachlichBelegtePrioritaet: alle.every(tagesauftrag),
@@ -41,4 +83,4 @@ function pruefeTag(bericht, ersterTag, original) {
   };
 }
 
-module.exports = { sichereAnsichten, pruefeTag };
+module.exports = { informationsbereiche, sichereAnsichten, pruefeTag };

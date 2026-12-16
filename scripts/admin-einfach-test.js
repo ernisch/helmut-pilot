@@ -13,7 +13,7 @@ function isolatedBackend(){
  // CI installiert Laufzeitpakete im Ausgangscheckout. Nur diese vorhandenen
  // Pakete teilen; Daten und Zugangsdaten bleiben im wegwerfbaren Klon isoliert.
  if(fs.existsSync(path.join(root,'node_modules')))fs.symlinkSync(path.join(root,'node_modules'),path.join(clone,'node_modules'),'dir');
- for(const file of ['server.js','verwaltung/api.mjs','verwaltung/original-actions.mjs','scripts/einfache-verwaltung-paket.js','scripts/profil-auswahl-paket.js','verwaltung/original-quellenlauf.mjs'])fs.copyFileSync(path.join(root,file),path.join(clone,file));
+ for(const file of ['server.js','lib/helmut/accounts.js','verwaltung/api.mjs','verwaltung/original-actions.mjs','scripts/einfache-verwaltung-paket.js','scripts/profil-auswahl-paket.js','verwaltung/original-quellenlauf.mjs'])fs.copyFileSync(path.join(root,file),path.join(clone,file));
  fs.cpSync(path.join(root,'verwaltung/einfach'),path.join(clone,'verwaltung/einfach'),{recursive:true});
  assert.equal(fs.existsSync(path.join(clone,'.helmut-data')),false);
  return {temp,clone};
@@ -177,6 +177,106 @@ async function run({browser=false,evidenceDir=null}={}){
    assert.ok((await accounts.listPendingInvites())[user.id]);
    assert.deepEqual(await storage.getProfile(user.politicianId),before);
    assert.equal(mailCalls.length,count+1);assert.equal(mailCalls[count].message.to,user.email);
+  });
+  await check('Zwei getrennte Neukunden: alte Zugangslinks, Passwortwechsel und Mandatsgrenzen',async()=>{
+   const other=(await api.createCustomer({
+    ...mandate,name:'Fiktiver Zweitkunde',email:'zweiter@example.invalid',party:'CDU',
+    faction:'CDU/CSU',state:'Bayern',constituency:'München-Nord',focusTopics:['Fiktiver Schwerpunkt Zwei']
+   })).user;
+   assert.notEqual(other.politicianId,user.politicianId);
+   const adminCsrf=(await (await authenticated('/api/security/csrf')).json()).token;
+   for(const [customer,committee] of [[user,'Gesundheit'],[other,'Verkehr']]){
+    const saved=await authenticated('/api/admin/profile/'+customer.politicianId,{
+     method:'PATCH',headers:{'Content-Type':'application/json','X-CSRF-Token':adminCsrf},
+     body:JSON.stringify({committees:[committee]})
+    });
+    assert.equal(saved.status,200);
+   }
+   await api.activateProfile(other.politicianId);
+   await api.setAccess(other.id,true);
+   const getToken=async(id,purpose)=>{
+    const issued=await api.invite(id);
+    assert.equal(issued.purpose,purpose);assert.equal(issued.mail.sent,false);
+    return new URL(issued.inviteUrl).searchParams.get('token');
+   };
+   const submit=(token,password)=>fetch(base+'/api/auth/set-password',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,password})
+   });
+   const sessionCookie=response=>response.headers.get('set-cookie').split(';')[0];
+   const session=async(cookie)=>(await (await fetch(base+'/api/auth/session',{headers:{Cookie:cookie}})).json());
+   const password='Fiktives-Erstpasswort-123!';
+   const newPassword='Fiktives-Neues-Passwort-456!';
+   const staleInvite=await getToken(other.id,'invite');
+   await api.setAccess(other.id,false);
+   await api.setAccess(other.id,true);
+   assert.equal((await submit(staleInvite,password)).status,410);
+   const enrollB=await submit(await getToken(other.id,'invite'),password);
+   assert.equal(enrollB.status,200);
+   const cookieB=sessionCookie(enrollB);
+   const enrollA=await submit(await getToken(user.id,'invite'),password);
+   assert.equal(enrollA.status,200);
+   const cookieA=sessionCookie(enrollA);
+   for(const [current,foreign,cookie,ownCommittee] of [[user,other,cookieA,'Gesundheit'],[other,user,cookieB,'Verkehr']]){
+    const requested=await fetch(base+'/api/profile/current?politicianId='+foreign.politicianId,{headers:{Cookie:cookie}});
+    assert.equal(requested.status,200);
+    const profile=await requested.json();
+    assert.equal(profile.id,current.politicianId);assert.deepEqual(profile.committees,[ownCommittee]);
+    assert.deepEqual(profile.focusTopics,(await storage.getProfile(current.politicianId)).focusTopics);
+    assert.equal((await fetch(base+'/api/admin/profile/'+foreign.politicianId,{headers:{Cookie:cookie}})).status,403);
+   }
+   const foreignBefore=await storage.getProfile(other.politicianId);
+   const csrf=(await (await fetch(base+'/api/security/csrf',{headers:{Cookie:cookieA}})).json()).token;
+   const edit=await fetch(base+'/api/profile/current?politicianId='+other.politicianId,{
+    method:'PATCH',headers:{Cookie:cookieA,'Content-Type':'application/json','X-CSRF-Token':csrf},
+    body:JSON.stringify({id:other.politicianId,focusTopics:['Geänderter Schwerpunkt Eins']})
+   });
+   assert.equal(edit.status,200);
+   assert.equal((await edit.json()).id,user.politicianId);
+   assert.deepEqual(await storage.getProfile(other.politicianId),foreignBefore);
+
+   const loginWith=pass=>fetch(base+'/api/auth/login',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:user.email,password:pass})
+   });
+   const staleReset=await getToken(user.id,'reset');
+   const {sessions,passwordTokens}=await storage.readAuthStore();
+   await api.setAccess(user.id,false);
+   assert.equal((await session(cookieA)).authenticated,false);
+   assert.equal((await loginWith(password)).status,401);
+   assert.equal((await submit(staleReset,password)).status,410);
+   // Ein vor der Korrektur gesperrtes Konto kann noch alte Sitzung und Resetlink enthalten.
+   await storage.mutateAuthStore(store=>{
+    assert.ok(!store.sessions.some(row=>row.userId===user.id));
+    assert.ok(!store.passwordTokens.some(row=>row.userId===user.id&&!row.usedAt));
+    store.sessions.push(...sessions.filter(row=>row.userId===user.id));
+    store.passwordTokens.push(...passwordTokens.filter(row=>row.userId===user.id&&!row.usedAt));
+   });
+   await api.setAccess(user.id,true);
+   assert.equal((await submit(staleReset,password)).status,410);
+   assert.equal((await session(cookieA)).authenticated,false);
+   const freshLogin=await loginWith(password);
+   assert.equal(freshLogin.status,200);
+   const beforeReset=sessionCookie(freshLogin);
+   const reset=await getToken(user.id,'reset');
+   const originalLogin=accounts.loginUser;
+   let reached,release;
+   const loginReached=new Promise(resolve=>{reached=resolve;});
+   const loginReleased=new Promise(resolve=>{release=resolve;});
+   accounts.loginUser=async(...args)=>{reached();await loginReleased;return originalLogin(...args);};
+   const oldLogin=loginWith(password);
+   try{
+    await Promise.race([loginReached,oldLogin.then(r=>assert.fail('Erwartete lokale Login-Pause, HTTP '+r.status))]);
+    const resetResponse=await submit(reset,newPassword);
+    assert.equal(resetResponse.status,200);
+    assert.equal((await session(sessionCookie(resetResponse))).user.id,user.id);
+   }finally{
+    release();
+    accounts.loginUser=originalLogin;
+   }
+   assert.equal((await oldLogin).status,401);
+   assert.equal((await session(beforeReset)).authenticated,false);
+   assert.equal((await submit(reset,newPassword)).status,410);
+   assert.equal((await loginWith(newPassword)).status,200);
+   assert.equal((await session(cookieB)).user.id,other.id);
   });
   const managed=await accounts.createUser({name:'Fiktive Zugangsprobe',email:'zugangsprobe@example.invalid',role:'abgeordneter',password:'Only-Synthetic-123!'});
   await storage.saveProfile({id:managed.politicianId,fullName:managed.name,party:'SPD',faction:'SPD',profileActive:false});

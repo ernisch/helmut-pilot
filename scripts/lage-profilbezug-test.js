@@ -428,6 +428,35 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       const out = await L.buildLageBriefing(profile, { cacheOnly: true });
       A.deepEqual(out.vorgaenge.map(c => c.vorgangId), [good.vorgang_id]); A.equal(forbidden, 0);
     });
+    await test("Originalbelege tragen Mandatsbezug ohne generische Worttreffer", () => {
+      const profile = { committees: ["Ausschuss für Arbeit und Soziales"], focusTopics: ["Wirtschaft", "Bildung und Familie", "Gesundheit"] };
+      const positives = [
+        "Viele Großeltern beteiligen sich an der Betreuung ihrer Enkelkinder",
+        "Umsatz im Dienstleistungsbereich im September 2026 um 0,9% höher als im Vormonat",
+        "Die Verkaufspreise im Großhandel waren im November 2026 um 8,0 % höher als im November 2025.",
+        "Rechtsanspruch auf Berufsausbildung in außerbetrieblicher Einrichtung",
+        "Im Vergleich zum Vorjahr sank der unbereinigte Gender Pay Gap damit um 1 Prozentpunkt"
+      ];
+      for (const headline of positives) A.equal(P.bewerte({ headline }, profile).passt, true, headline);
+      A.deepEqual(P.bewerte({ headline: positives[0] }, profile).belege.map(({ art, wert }) => [art, wert]),
+        [["thema", "Bildung und Familie"]]);
+      A.equal(P.bewerte({ headline: positives[0] }, { focusTopics: ["Bildung"] }).passt, false);
+      A.ok(require("../lib/helmut/lage-textqualitaet").externerMandatskontext(profile).schwerpunkte.includes("Bildung und Familie"));
+      for (const headline of ["30 % der Großeltern im Alter bis 74 Jahre",
+        "Rund 12 Kilogramm weniger Haushaltsabfälle pro Kopf im Jahr 2025",
+        "25 Jahre Euro-Bargeld: Einführung führte nicht zu deutlichen Preissteigerungen"]) {
+        A.equal(P.bewerte({ headline }, profile).passt, false, headline);
+      }
+      const analyse = { vorgang_id: "vg-enkelbetreuung", headline: "Destatis: 30 % der Großeltern betreuen regelmäßig Enkel" };
+      const original = { title: "30 % der Großeltern betreuen regelmäßig ihre Enkelkinder",
+        url: "https://www.destatis.de/DE/Presse/Pressemitteilungen/Zahl-der-Woche/2026/PD26_51_p002.html" };
+      A.equal(P.mitQuellenbezug([analyse], profile, { [analyse.vorgang_id]: [original] }).length, 1);
+      A.deepEqual(P.mitQuellenbezug([analyse], { focusTopics: ["Bildung"] }, { [analyse.vorgang_id]: [original] }), []);
+      const mitWirtschaftsworten = { vorgang_id: "vg-quellbeleg", headline: positives[1] };
+      const unpassendeQuelle = { title: "Rund 12 Kilogramm weniger Haushaltsabfälle pro Kopf im Jahr 2025",
+        url: "https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/12/PD26_440_321.html" };
+      A.deepEqual(P.mitQuellenbezug([mitWirtschaftsworten], profile, { "vg-quellbeleg": [unpassendeQuelle] }), []);
+    });
     A.equal(JSON.stringify(F), original);
     console.log(passed + "/" + passed + " Gruppen bestanden. Reale Modelle/Schreibversuche: " + forbidden + ".");
   } finally { Object.assign(storage, saved); ai.generateLageBriefing = originalAi; }

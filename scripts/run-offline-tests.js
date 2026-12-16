@@ -201,7 +201,7 @@ const HISTORISCHE_MENGENSUITEN = new Set([
   "github-blocker2-publication-policy-test.js", "github-blocker2-readonly-diagnose12-test.js",
   "github-blocker2-durable-cipher-test.js", "github-blocker2-readonly-diagnose-test.js",
   "blocker2-d-historical-binding-test.js", "briefing-pruefaufnahme-test.js", "quellenkontext-ruhe-test.js",
-  "briefing-lesediagnose-test.js", "briefing-speicher-lesediagnose-test.js",
+  "briefing-lesediagnose-test.js",
   "prosa-36er-versuch-test.js", "prosa-einordnung-versuch-test.js",
   "verstehen-bund7-test.js", "verstehen-frische3-rest-test.js", "verstehen-frische5-test.js",
   "verstehen-frische16-test.js", "verstehen-frische18-test.js", "verstehen-frische30-test.js", "verstehen-vier-test.js",
@@ -453,6 +453,42 @@ const FAST_CORE = new Set([
   "profile-auth-decoupling-test.js",
 ]);
 
+// Freigabevertrag für die reguläre Morgenausgabe. Belegklassen aus #1635
+// laufen auch dann, wenn der übrige Prüfplan nur einen Fachbereich auswählt.
+const MORGENPFLICHT = new Set([
+  "admin-einfach-test.js",
+  "app-start-ausfall-test.js",
+  "anbieterausfall-test.js",
+  "artikel-versionskonflikt-test.js",
+  "ausschuesse-quellenbindung-test.js",
+  "akteursrollen-erhalten-test.js",
+  "ki-antwortvertrag-test.js",
+  "understanding-schema-diagnose-test.js",
+  "understanding-ebenen-konsistenz-test.js",
+  "understanding-fachthemen-test.js",
+  "verstehen-einmalig-test.js",
+  "lage-ergaenzung-test.js",
+  "lage-pruefquellen-test.js",
+  "lage-verarbeitungsbeleg-test.js",
+  "hetzner-briefing-units-test.js",
+  "briefing-speicher-lesediagnose-test.js",
+  "betriebskosten-budget-test.js",
+  "jobqueue-heartbeat-test.js",
+  "zeitplan-konfig-test.js",
+  "morgen-paketnachweis-test.js",
+  "morgen-abdeckung-test.js",
+  "quellen-stoerfall-morgen-test.js",
+  "quellen-faelligkeiten-test.js",
+  "tagespaket-ruhelage-test.js",
+  "tagespaket-auslieferung-test.js",
+  "morgen-paket-nachzug-test.js",
+  "quellen-mandatskonstellationen-test.js",
+  "cross-tenant-security-test.js",
+  "cron-abdeckung-test.js",
+  "radar-artikelbindung-test.js",
+  "radar-ohne-doppelung-test.js"
+]);
+
 // Alle Suiten, die der Runner sammelt (Standard + alles Weitere). Die Sammlung ist die
 // VOLLSTAENDIGE Offline-Regression und der erweiterte Lauf; der Standardlauf ist die
 // Teilmenge STANDARD (siehe oben).
@@ -492,6 +528,12 @@ function main() {
   const extended = args.includes("--extended");
   const fastCore = args.includes("--fast-core");
   const nurBereich = args.includes("--nur-bereich");
+  const morgenpflicht = args.includes("--morgenpflicht");
+  const ohneMorgenpflicht = args.includes("--ohne-morgenpflicht");
+  if (morgenpflicht && args.some(arg => !["--morgenpflicht", "--list"].includes(arg))) {
+    console.error("[run-offline-tests] Die Morgenpflicht kann nicht eingeschränkt werden.");
+    return 1;
+  }
   const onlyIdx = args.indexOf("--only");
   const only = onlyIdx >= 0 ? args[onlyIdx + 1] : null;
 
@@ -520,7 +562,14 @@ function main() {
   // Modus: Standard (Default), erweitert (alles) oder Bereich (automatische Fachregression).
   let auswahlInfo = null;
   let suites;
-  if (extended) {
+  if (morgenpflicht) {
+    const fehlendeMorgensuiten = [...MORGENPFLICHT].filter(f => !alle.includes(f));
+    if (fehlendeMorgensuiten.length || MORGENPFLICHT.size === 0) {
+      console.error("[run-offline-tests] Morgenpflicht unvollständig:", fehlendeMorgensuiten.join(", "));
+      return 1;
+    }
+    suites = [...MORGENPFLICHT].sort();
+  } else if (extended) {
     suites = alle.slice();
   } else if (fastCore) {
     const fehlendFast = [...FAST_CORE].filter((f) => !alle.includes(f));
@@ -553,6 +602,7 @@ function main() {
     // Vereinigung: Standard + Bereich, ohne Doppelaeufe.
     suites = [...new Set([...basis, ...bereichsSuiten])].sort();
   }
+  if (ohneMorgenpflicht) suites = suites.filter(f => !MORGENPFLICHT.has(f));
   if (only) suites = suites.filter((f) => f.includes(only));
   if (only && !listOnly && suites.length === 0) {
     console.error(`[run-offline-tests] Keine aktive Suite passt zu --only ${only}.`);
@@ -567,15 +617,15 @@ function main() {
     console.log(`  Bereichs-Suiten (ohne Standard-Doppellaeufe): ${auswahlInfo.suiten.length}`);
   }
 
-  const modus = extended
-    ? "erweitert = vollstaendige Regression"
+  const modus = morgenpflicht ? "Morgenpflicht"
+    : extended ? "erweitert = vollstaendige Regression"
     : (fastCore ? "Schnellkern = zentrale Schutzvertraege"
       : ((auswahlInfo || nurBereich) ? "Bereich = automatische Fachregression" : "Standard = Pflichtlauf"));
 
   if (listOnly) {
     suites.forEach((f) => console.log(f));
     console.log(`\n${suites.length} Offline-Suiten (${modus})`);
-    if (!extended && !auswahlInfo) {
+    if (!morgenpflicht && !extended && !auswahlInfo) {
       const rest = alle.filter((f) => !STANDARD.has(f));
       console.log(`Nicht im Standardlauf (nur mit --extended bzw. \`npm run test:offline:extended\`): ${rest.length} Suiten`);
     }
@@ -607,10 +657,12 @@ function main() {
     const ms = Date.now() - t0;
     // Blockierte Netz-Versuche einsammeln — auch wenn die Suite den Fehler
     // fängt und grün endet, soll der Versuch am Ende sichtbar sein.
-    for (const line of `${res.stdout || ""}\n${res.stderr || ""}`.split("\n")) {
-      if (line.includes(NET_GUARD_MARKER) && !netAttempts.includes(suite)) netAttempts.push(suite);
-    }
-    const ok = res.status === 0;
+    const ausgabe = `${res.stdout || ""}\n${res.stderr || ""}`;
+    const netzversuch = ausgabe.includes(NET_GUARD_MARKER);
+    if (netzversuch) netAttempts.push(suite);
+    const ausgelassen = /^ *\[?(?:SKIP(?:PED)?|OFFEN)\b/im.test(ausgabe);
+    const ok = res.status === 0 && (!morgenpflicht || (!ausgelassen && !netzversuch));
+    if (morgenpflicht && ausgelassen) console.error(`Pflichtsuite hat einen Nachweis ausgelassen: ${suite}`);
     if (!ok) {
       failed.push(suite);
       console.log(`FAIL  ${suite} (${ms}ms, exit=${res.status})`);
@@ -673,4 +725,4 @@ if (require.main === module) {
 
 // Fuer den Auswahl-Vertragstest (scripts/bereichsauswahl-test.js): die Kernmenge und die
 // Sammlung lesbar machen, ohne den Runner als Prozess zu starten.
-module.exports = { STANDARD, FAST_CORE, collectSuites, standardSuites, historischeMengensuite, SUITEN_ARGUMENTE };
+module.exports = { STANDARD, FAST_CORE, MORGENPFLICHT, collectSuites, standardSuites, historischeMengensuite, SUITEN_ARGUMENTE };

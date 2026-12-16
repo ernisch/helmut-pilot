@@ -34,28 +34,54 @@ on:
           - sauberer-morgen
           - wiederanlauf
 
+  workflow_call:
+    inputs:
+      quelle:
+        type: string
+        required: true
+      mandat:
+        type: string
+        required: true
+      pruefvariante:
+        type: string
+        required: true
+    outputs:
+      gepruefter_commit:
+        description: Exakter Commit des abgeschlossenen produktionsnahen Morgens
+        value: ${{ jobs.offline.outputs.gepruefter_commit }}
+
+env:
+  HELMUT_QUELLEN_PRUEFKOPF: ${{ github.event.pull_request.head.sha || github.sha }}
+
 permissions:
   contents: read
 
 concurrency:
-  group: helmut-manuelle-quellenpruefung
+  group: ${{ github.event_name == 'workflow_dispatch' && 'helmut-manuelle-quellenpruefung' || format('helmut-quellenpflicht-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   offline:
-    if: github.repository == 'ernisch/helmut-pilot' && github.ref_type == 'branch'
+    if: github.repository == 'ernisch/helmut-pilot' && (github.ref_type == 'branch' || github.event_name == 'pull_request')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.quelle == 'produktionsnah' && 32 || 5 }}
+    outputs:
+      gepruefter_commit: ${{ steps.pflichtbericht.outputs.commit }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.HELMUT_QUELLEN_PRUEFKOPF }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '24'
+          node-version: ${{ github.event_name == 'workflow_dispatch' && '24' || '22.24.0' }}
       - name: Gepinnte Abhängigkeiten bereitstellen
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: |
+          set -e
+          test "$(git rev-parse HEAD)" = "$HELMUT_QUELLEN_PRUEFKOPF"
+          printf 'HELMUT_QUELLEN_NODE=%s\n' "$(command -v node)" >> "$GITHUB_ENV"
+          printf 'HELMUT_QUELLEN_NODE_VERSION=%s\n' "$(node --version)" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --no-audit --no-fund
       - name: Genau eine Offline-Quellenprüfung ausführen
         if: inputs.quelle != 'produktionsnah'
         env:
@@ -74,7 +100,7 @@ jobs:
             exec runuser -u "$1" -- env -i PATH="$2" GITHUB_RUN_ID="$3" \
               GITHUB_RUN_ATTEMPT="$4" GITHUB_SHA="$5" \
               node scripts/lokal.js -- node scripts/quellen-entwicklungspruefung.js "$6" "$7"
-          ' offline "$(id -un)" "$PATH" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$PRUEFQUELLE" "$PRUEFMANDAT"
+          ' offline "$(id -un)" "$PATH" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$HELMUT_QUELLEN_PRUEFKOPF" "$PRUEFQUELLE" "$PRUEFMANDAT"
       - name: PostgreSQL, pgvector und PostgREST aus der bestehenden CI übernehmen
         if: inputs.quelle == 'produktionsnah' && inputs.mandat == 'ohne'
         uses: ./.github/actions/w15-existing-tools
@@ -150,13 +176,18 @@ jobs:
           test "$(pg_sql 'select extract(epoch from now())::bigint')" = 1767312000
           echo 'PostgreSQL 17.6 bestätigt beide kontrollierten UTC-Tage und 60 Verbindungen (3 reserviert).'
           test "$("${docker_local[@]}" inspect --format '{{.HostConfig.NetworkMode}}' "$container")" = none
+          # Das Werkzeug-Composite hat einen eigenen Node für seine Hilfsprogramme.
+          # Der Produktlauf verwendet den zuvor gebundenen Node des Checkouts.
+          export PATH="$(dirname "$HELMUT_QUELLEN_NODE"):$PATH"
+          test "$(command -v node)" = "$HELMUT_QUELLEN_NODE"
+          test "$(node --version)" = "$HELMUT_QUELLEN_NODE_VERSION"
           pg_pid="$("${docker_local[@]}" inspect --format '{{.State.Pid}}' "$container")"
           test "$pg_pid" -gt 1
           # GitHub-Runner können Docker als Primärgruppe haben.
           sudo -n -- nsenter --target "$pg_pid" --net -- \
             setpriv --reuid "$(id -u)" --regid "$(id -g nobody)" --clear-groups --no-new-privs \
             env -i PATH="$PATH" TZ=UTC GITHUB_RUN_ID="$GITHUB_RUN_ID" \
-            GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_SHA="$GITHUB_SHA" \
+            GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_SHA="$HELMUT_QUELLEN_PRUEFKOPF" \
             HELMUT_TEST_PG_HOST=127.0.0.1 HELMUT_TEST_PG_PORT=5432 HELMUT_TEST_PG_USER=postgres \
             HELMUT_TEST_POSTGREST_BIN="$W15_POSTGREST_SOURCE" HELMUT_QUELLEN_DB_UHR="$clock" \
             HELMUT_QUELLEN_PRUEFBERICHT="$RUNNER_TEMP/quellenpruefstand/bericht" bash -c '
@@ -168,11 +199,32 @@ jobs:
               echo "Isolation bestätigt: nur Loopback, keine externe Route, kein Dockerzugriff"
               exec node scripts/lokal.js -- node scripts/quellen-entwicklungspruefung.js "$1" "$2" "$3"
             ' offline "$PRUEFQUELLE" "$PRUEFMANDAT" "$PRUEFVARIANTE"
+      - name: Abschlussbeleg für die verpflichtende Datenbankprobe prüfen
+        id: pflichtbericht
+        if: inputs.quelle == 'produktionsnah' && (github.event_name == 'pull_request' || github.event_name == 'push')
+        run: |
+          set -euo pipefail
+          node -e '
+            const a = require("node:assert/strict");
+            const f = require("node:fs");
+            const r = JSON.parse(f.readFileSync(process.argv[1], "utf8"));
+            a.equal(r.commit, process.env.HELMUT_QUELLEN_PRUEFKOPF);
+            a.equal(r.szenario, "pilot-paketerholung");
+            a.equal(r.lauf, process.env.GITHUB_RUN_ID);
+            a.equal(r.versuch, process.env.GITHUB_RUN_ATTEMPT);
+            a.equal(r.konfiguration.node, "v22.24.0");
+            a.equal(r.konfiguration.arbeitsbaumSauber, true);
+            a.equal(r.ergebnis, "bestanden");
+            a.ok(r.tage.length >= 2 && new Set(r.tage.map(t => t.tag)).size === r.tage.length);
+            a.ok(r.pruefungen.some(p => p.name === "Tagesabnahme abgeschlossen" && p.status === "geprueft"));
+            a.ok(r.pruefungen.every(p => p.status === "geprueft"));
+          ' "$RUNNER_TEMP/quellenpruefstand/bericht.json"
+          printf 'commit=%s\n' "$HELMUT_QUELLEN_PRUEFKOPF" >> "$GITHUB_OUTPUT"
       - name: Prüfbericht sichern
         if: ${{ always() && inputs.quelle == 'produktionsnah' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: quellenpruefstand-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: quellenpruefstand-${{ env.HELMUT_QUELLEN_PRUEFKOPF }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/quellenpruefstand/bericht.json
             ${{ runner.temp }}/quellenpruefstand/bericht.md
@@ -185,7 +237,7 @@ jobs:
           PRUEFQUELLE: ${{ inputs.quelle }}
         run: |
           printf 'Entwicklungsprüfung (offline) · Run %s/%s · Commit %s · %s\n' \
-            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$PRUEFSTATUS" >> "$GITHUB_STEP_SUMMARY"
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$HELMUT_QUELLEN_PRUEFKOPF" "$PRUEFSTATUS" >> "$GITHUB_STEP_SUMMARY"
           if [[ "$PRUEFQUELLE" = produktionsnah ]]; then
             printf '\n' >> "$GITHUB_STEP_SUMMARY"
             if [[ -f "$RUNNER_TEMP/quellenpruefstand/bericht.md" ]]; then
