@@ -11,6 +11,8 @@ async function lauf({ auftrag, schreiben, env = process.env, storage = require("
   const c = B.vertrag(env);
   assert.equal(c.dailyLimitUsd, 2);
   assert.equal(c.totalLimitUsd, 60);
+  assert.equal(env.HELMUT_EXEC_LOCATION, "hetzner-de");
+  assert.match(c.route.responsesUrl, /^https:\/\/helmut-resource\.(?:openai\.azure\.com|services\.ai\.azure\.com)\/openai\/v1\/responses$/);
   const feld = { strict: true, fields: [B.KEY] };
   const vorher = (await storage.readAuthStore(feld))?.[B.KEY];
   B.pruefeBuch(vorher, c);

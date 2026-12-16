@@ -534,6 +534,14 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     await assert.rejects(B.redaktionsreserveBuchen(auftrag, f.deps), /CAS unknown/);
     assert.deepEqual(f.read(), alt);
     f.fail = false;
+    await assert.rejects(B.redaktionsreserveBuchen({ ...auftrag, id: [auftrag.id] }, f.deps), /redaktionsreserve-ungueltig/);
+    const spaeter = { ...f.deps, storage: { mutateAuthStore(change) {
+      f.advance(60 * 60 * 1000 - 20_000);
+      return f.storage.mutateAuthStore(change);
+    } } };
+    await assert.rejects(B.redaktionsreserveBuchen(auftrag, spaeter), /redaktionsreserve-ablauf-zu-nah/);
+    assert.deepEqual(f.read(), alt);
+    f.advance(-60 * 60 * 1000 + 20_000);
     await B.reserviere(args, f.deps);
     await assert.rejects(B.redaktionsreserveBuchen(auftrag, f.deps), /redaktionsreserve-betriebspuffer/);
     assert.equal(f.read()[B.KEY].redaktionsAbnahme, undefined);
