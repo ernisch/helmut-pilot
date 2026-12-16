@@ -1,0 +1,133 @@
+"use strict";
+
+const A = require("node:assert/strict");
+const fs = require("node:fs");
+const { starteQuellenDatenbank } = require("./quellen-pruefstand-datenbank");
+const Queue = require("../lib/helmut/artikel-warteschlange");
+const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
+const D = require("../lib/helmut/dedup"), R = require("../lib/helmut/roh-quellenstaende");
+const E = require("../lib/helmut/quellen-auszug");
+
+(async () => {
+  const pfadUhr = process.env.HELMUT_QUELLEN_DB_UHR;
+  A(pfadUhr);
+  const alteUhr = fs.readFileSync(pfadUhr);
+  const db = await starteQuellenDatenbank();
+  try {
+    const env = { HELMUT_SOURCE_MODE: "on", HELMUT_ARTIKELKONTEXT: "on", HELMUT_SUCHWEGAUSZUEGE_HOSTS: "amt.example.org" };
+    const dokumente = new Map(), bestand = new Set(), nachweis = [];
+    const tagMs = 86400000, anfang = Date.parse("2026-12-17T06:00:00Z");
+    const normal = db.storage.jobQueueEnqueue;
+    const io = { request: db.storage.supabaseRequest, leseDokument: ({id}) => [dokumente.get(id)],
+      leseBestand: async d => bestand.has(d.id) ? { ok: true } : { ok: false, reason: "beleg-fehlt" } };
+    const tag = ms => new Date(ms).toISOString();
+    const uhr = ms => {
+      fs.writeFileSync(pfadUhr + ".tmp", tag(ms).slice(0, 19).replace("T", " ") + "\n", { mode: 0o644 });
+      fs.renameSync(pfadUhr + ".tmp", pfadUhr);
+    };
+    function artikel(name, jetzt, { host = "amt.example.org", pfad = "html", linkType = "direct", text = "", priority = 80 } = {}) {
+      const d = D.toRawDocumentRow({ sourceId: "queue-probe", sourceName: "Isolierte Fachquelle",
+        url: `https://${host}/meldungen/${name}.${pfad}`, title: `Sachverhalt ${name}`, content: text,
+        publishedAt: tag(jetzt - 3600000), retrievedAt: tag(jetzt), linkType });
+      A(d?.id);
+      dokumente.set(d.id, d);
+      return { job: einzelArtikelAuftrag({ id: d.id, stand: R.standHash(d), fenster: tag(jetzt).slice(0, 10) + "T06Z", priority }), d };
+    }
+    function einreihen(probe, jetzt, konfig = env) {
+      return Queue.einreihen(probe.job, normal, { env: konfig, jetztMs: jetzt }, io);
+    }
+    const nurWartende = () => Number(db.psql("select count(*) from public.helmut_jobs where status in ('wartend','laeuft')"));
+    const zustand = async id => (await io.request("/rest/v1/helmut_jobs?select=status,last_error,payload,attempts,id&id=eq." + id))[0];
+    const text = "Die parlamentarische Arbeitsgruppe veröffentlichte einen ausführlichen Bericht zur Finanzierung der beruflichen Ausbildung und zu den Ergebnissen des vergangenen Jahres.";
+    let geparkt = 0, verarbeitet = 0;
+    for (let i = 0; i < 5; i++) {
+      const jetzt = anfang + i * tagMs;
+      uhr(jetzt);
+      const nichtVerarbeitbar = [artikel(`ohne-freigabe-${i}`, jetzt, { host: "redaktion.example.org" }),
+        artikel(`video-${i}`, jetzt, { pfad: "mp4" }), artikel(`pdf-${i}`, jetzt, { pfad: "pdf" }),
+        artikel(`nur-fundstelle-${i}`, jetzt, { linkType: "indirect" })];
+      for (const p of nichtVerarbeitbar) {
+        const a = await einreihen(p, jetzt); A(a.verfuegbar); A(a.neu);
+        const z = await zustand(a.id);
+        A.equal(z.status, "fehlgeschlagen"); A.equal(z.attempts, 0); A(z.payload.artikelWartebeleg);
+        A.equal((await einreihen(p, jetzt)).id, a.id);
+        geparkt++;
+      }
+      A.equal(nurWartende(), 0);
+      const freigegeben = [artikel(`tagesarbeit-${i}`, jetzt, { text }), artikel(`morgenpflicht-${i}`, jetzt, { text, priority: 40 })];
+      for (const p of freigegeben) A((await einreihen(p, jetzt)).verfuegbar);
+      A.equal(nurWartende(), 2);
+      const auftraege = await db.storage.jobQueueClaim({ owner: "artikel-ssd-abnahme", limit: 3, types: ["document_understanding"] });
+      A.equal(auftraege.auftraege.length, 2);
+      A.equal(auftraege.auftraege[0].priority, 40);
+      for (const job of auftraege.auftraege) {
+        const d = dokumente.get(job.payload.dokumentIds[0]);
+        A(E.hatOriginalinhalt(d));
+        const fertig = await db.storage.jobQueueFinish({ id: job.id, owner: "artikel-ssd-abnahme", ok: true });
+        A(fertig.uebernommen); verarbeitet++;
+      }
+      A.equal(nurWartende(), 0);
+      const aeltesterAktiverSekunden = Number(db.psql(`select coalesce(extract(epoch from now()-min(created_at)),0)
+        from public.helmut_jobs where status in ('wartend','laeuft')`));
+      nachweis.push({ tag: tag(jetzt).slice(0, 10), eingang: 6, nutzbarerEingang: 2, verarbeitet: 2,
+        pausiert: 4, aktiverRest: 0, aeltesterAktiverSekunden });
+    }
+    const jetzt = anfang + 4 * tagMs;
+    const stoerung = await einreihen(artikel("kurzer-speicherausfall", jetzt, { text }), jetzt);
+    const budget = await einreihen(artikel("budget-naechster-tag", jetzt, { text }), jetzt);
+    const zuerst = await db.storage.jobQueueClaim({ owner: "artikel-ssd-wiederholung", limit: 3, types: ["document_understanding"] });
+    A.equal(zuerst.auftraege.length, 2);
+    const puffer = zuerst.auftraege.find(j => j.id === budget.id);
+    A((await db.storage.jobQueueDefer({ id: puffer.id, owner: "artikel-ssd-wiederholung", delayMs: tagMs,
+      grund: "verstehen-uebersprungen: budget-nicht-verfuegbar" }, puffer)).uebernommen);
+    A((await db.storage.jobQueueFinish({ id: stoerung.id, owner: "artikel-ssd-wiederholung", ok: false,
+      error: "bestandslesefehler", retryDelayMs: 1800000 })).uebernommen);
+    A.equal((await Queue.beruhigeAltbestand({ env, jetztMs: jetzt }, io)).geschlossen, 0);
+    A.equal((await zustand(budget.id)).attempts, 0);
+    const vorFaelligkeit = await db.storage.jobQueueClaim({ owner: "artikel-ssd-wiederholung", limit: 3, types: ["document_understanding"] });
+    A.equal(vorFaelligkeit.auftraege.length, 0);
+    uhr(jetzt + 1800000);
+    const danach = await db.storage.jobQueueClaim({ owner: "artikel-ssd-wiederholung", limit: 3, types: ["document_understanding"] });
+    A.deepEqual(danach.auftraege.map(j => j.id), [stoerung.id]);
+    A((await db.storage.jobQueueFinish({ id: stoerung.id, owner: "artikel-ssd-wiederholung", ok: true })).uebernommen);
+    const p = artikel("neue-rechte", jetzt, { host: "redaktion.example.org" });
+    const gehemmt = await einreihen(p, jetzt);
+    A.equal((await zustand(gehemmt.id)).status, "fehlgeschlagen");
+    A.equal((await einreihen(p, jetzt, { ...env, HELMUT_SUCHWEGAUSZUEGE_HOSTS: "" })).reaktiviert, undefined);
+    A.equal((await zustand(gehemmt.id)).status, "fehlgeschlagen");
+    const freigegeben = { ...env, HELMUT_SUCHWEGAUSZUEGE_HOSTS: "amt.example.org,redaktion.example.org" };
+    const abgleich = await Queue.beruhigeAltbestand({ env: freigegeben, jetztMs: jetzt }, io);
+    A(abgleich.reaktiviert >= 1);
+    A.equal((await zustand(gehemmt.id)).status, "wartend");
+    A.equal((await einreihen(p, jetzt, freigegeben)).id, gehemmt.id);
+    const c = artikel("original-nachgeliefert", jetzt, { host: "partner.example.org" });
+    const vorher = await einreihen(c, jetzt);
+    A.equal((await zustand(vorher.id)).status, "fehlgeschlagen");
+    bestand.add(c.d.id);
+    A.equal((await einreihen(c, jetzt)).reaktiviert, true);
+    A.equal((await zustand(vorher.id)).status, "wartend");
+    const spezial = artikel("fachlicher-wiederaufnahmeauftrag", jetzt, { host: "partner.example.org" });
+    const spezialJob = await normal({ ...spezial.job, payload: { ...spezial.job.payload, wiederaufnahme: { version: 1 } } });
+    A.equal((await einreihen(spezial, jetzt)).id, spezialJob.id);
+    A.equal((await zustand(spezialJob.id)).status, "wartend");
+    A.deepEqual((await zustand(spezialJob.id)).payload.wiederaufnahme, { version: 1 });
+    const alt = artikel("alter-rueckstand", jetzt, { host: "partner.example.org" });
+    const legacy = await normal(alt.job);
+    await io.request("/rest/v1/helmut_jobs?id=eq." + legacy.id, { method: "PATCH",
+      body: JSON.stringify({ last_error: "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben" }) });
+    const saldo = await Queue.beruhigeAltbestand({ env, jetztMs: jetzt }, io);
+    A.equal(saldo.geschlossen, 1);
+    const geschlossen = await zustand(legacy.id);
+    A.equal(geschlossen.status, "fehlgeschlagen");
+    A.equal(geschlossen.payload.artikelWartebeleg.vorher, "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben");
+    console.log(JSON.stringify({ betriebstage: nachweis, geparkt, verarbeitet, altbestand: saldo.geschlossen,
+      reaktivierungMitFreigabe: true, reaktivierungMitOriginal: true, ausfallGezieltWiederholt: true,
+      budgetVertagungErhalten: true, spezialauftragErhalten: true, modellaufrufe: 0,
+      datenbank: db.konfiguration.postgresVersion, postgrest: db.konfiguration.postgrestVersion }));
+  } finally {
+    try { await db.stoppe(); } finally {
+      fs.writeFileSync(pfadUhr + ".tmp", alteUhr, { mode: 0o644 });
+      fs.renameSync(pfadUhr + ".tmp", pfadUhr);
+    }
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
