@@ -10647,7 +10647,7 @@ html, body { background: var(--hl-bg); }
 
 /* Radar: Reiter als schmales Auswahlfeld. */
 .app-frame .radar2-segments { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--hl-seg); margin: 4px 0 12px; }
-.app-frame.app-frame .radar2 .radar2-seg { flex: 1 1 0; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 9px; background: transparent; color: var(--hl-muted); font: 500 13px/1.2 var(--hl-sans); text-align: center; transition: background .2s ease, color .2s ease; }
+.app-frame.app-frame .radar2 .radar2-seg { flex: 1 1 0; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 9px; background: transparent; color: var(--hl-muted); font: 500 13px/1.2 var(--hl-sans); text-align: center; transition: background .2s ease, color .2s ease; }
 .app-frame .radar2-seg.is-active { background: var(--hl-seg-on); color: var(--hl-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
 .app-frame .radar2-seg.is-active::after { display: none; }
 .app-frame .radar2-section { margin-top: 26px; }
@@ -10689,11 +10689,10 @@ html, body { background: var(--hl-bg); }
 .app-frame.app-frame .radar2-section-head { margin: 0; }
 .app-frame.app-frame .hstand-kicker, .app-frame.app-frame .hstand-kicker span { font: 600 12px/1.5 var(--hl-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--hl-muted); }
 .app-frame.app-frame .topbar .profile-avatar { border: 0; }
-.app-frame.app-frame .hstand-quelle-link, .app-frame.app-frame .hstand a:not(.hstand-btn) { color: var(--hl-accent); text-decoration: none; }
+.app-frame.app-frame .hstand-quelle-link, .app-frame.app-frame .hstand a:not(.hstand-btn) { color: var(--hl-accent); }
 .app-frame.app-frame .radar2-empty { background: transparent; }
 @media (max-width: 760px) {
   .app-frame.app-frame .topbar { top: calc(12px + env(safe-area-inset-top, 0px)); right: 16px; left: 16px; justify-content: space-between; align-items: center; }
-  .app-frame.app-frame .topbar .topbar-brand, .app-frame.app-frame .topbar .ui-compact-title { display: none; }
   .app-frame.app-frame .topbar .topbar-brand { display: block; margin-right: auto; font: 500 25px/1 var(--hl-serif); color: var(--hl-text); letter-spacing: -.01em; }
   .app-frame.app-frame .ui-page { padding-top: 66px; }
   .app-frame.app-frame.view-helmut .ui-page-header { padding-top: 6px; }
@@ -10701,7 +10700,7 @@ html, body { background: var(--hl-bg); }
 }
 
 /* Feinschliff 2: Profilknopf ohne Doppelring, Leerzeilen mit Innenabstand, Kopfabstand mobil. */
-.app-frame.app-frame.app-frame .topbar .profile-avatar { border: 0; box-shadow: inset 0 0 0 1px var(--hl-inner); background: var(--hl-surface); width: 38px; height: 38px; min-width: 38px; min-height: 38px; margin: 3px 0; }
+.app-frame.app-frame.app-frame .topbar .profile-avatar { border: 0; box-shadow: inset 0 0 0 1px var(--hl-inner); background: var(--hl-surface); width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 .app-frame.app-frame .radar2 .radar2-empty, .app-frame.app-frame .radar2-list > .radar2-empty { padding: 16px 18px; background: transparent; border: 0; }
 @media (max-width: 760px) { .app-frame.app-frame.app-frame .ui-page { padding-top: 82px; } }
 
@@ -10760,6 +10759,12 @@ html, body { background: var(--hl-bg); }
 @media (min-width: 761px) {
   .app-frame.app-frame.app-frame .topbar { left: 40px; right: 32px; justify-content: space-between; align-items: center; }
   .app-frame.app-frame.app-frame .topbar .topbar-brand { display: block; margin-right: auto; font: 500 25px/1 var(--hl-serif); color: var(--hl-text); letter-spacing: -.01em; }
-  .app-frame.app-frame.app-frame .topbar .ui-compact-title { display: none; }
 }
 .app-frame.app-frame.app-frame .radar2 .radar2-segments .radar2-seg.is-active { background: var(--hl-seg-on); color: var(--hl-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+
+/* Beim Scrollen bleibt der Seitenname in der durchgehenden Kopfleiste sichtbar. */
+.app-frame.app-frame .ui-is-scrolled .topbar { top: 0; right: 0; left: 0; }
+.app-frame.app-frame .ui-is-scrolled .topbar .topbar-brand { display: none; }
+
+/* Die gerundete Liste schneidet außen liegende Fokusringe ab. */
+.app-frame .ui-vorgang-list .ui-vorgang-row:focus-visible { outline-offset: -3px; }
