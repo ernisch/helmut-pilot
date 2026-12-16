@@ -244,7 +244,9 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       A.deepEqual(ko.policy_field, [feld]);
       A.equal(Object.hasOwn(ko, "belegtePassagen"), false);
       A.equal(JSON.stringify(ko.classification_confidence[F.FELD]).includes(original), false);
-      const ungebunden = assemble({ ...answer, ...beleg(tag, d.id, original + " – ergänzt") }, cluster(d));
+      const ohneHaupttitel = { ...d, title: "Amtliche Veröffentlichung" };
+      const ungebunden = assemble({ ...answer, ...beleg(tag, d.id, original + " – ergänzt") }, cluster(ohneHaupttitel));
+      A.deepEqual(ungebunden.tags, []);
       A.equal(ungebunden.policy_field, undefined);
     }
     const altersgruppe = "30 % der Großeltern im Alter bis 74 Jahre";
@@ -253,6 +255,48 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.deepEqual(ohneBetreuung.tags, ["Großeltern"]);
     A.equal(ohneBetreuung.policy_field, undefined);
   });
-  A.deepEqual(forbidden, []); A.equal(count, 11);
-  console.log(count + "/11 Fachthemen-Gruppen bestanden; keine echten Modell-/Datenzugriffe.");
+  await test("Der gelesene Hauptgegenstand ergibt auch ohne gültigen Modelltag ein Fachgebiet", () => {
+    const faelle = [
+      ["30 % der Großeltern betreuen regelmäßig ihre Enkelkinder",
+        "Viele Großeltern beteiligen sich an der Betreuung ihrer Enkelkinder.",
+        "Destatis meldet, dass 30 % der Großeltern bis 74 Jahre regelmäßig ihre Enkelkinder unter 15 Jahren betreuen.", "Familie"],
+      ["Umsatz im Dienstleistungsbereich im September 2026 um 0,9 % höher als im Vormonat",
+        "Der Dienstleistungssektor in Deutschland hat im September 2026 real 0,9 % mehr Umsatz erzielt.",
+        "Der reale Umsatz im deutschen Dienstleistungssektor stieg im September 2026 um 0,9 %.", "Wirtschaft"],
+      ["Großhandelspreise im November 2026: +8,0 % gegenüber November 2025",
+        "Die Verkaufspreise im Großhandel waren im November 2026 um 8,0 % höher als im November 2025.",
+        "Destatis meldet, dass die Großhandelspreise im November 2026 gegenüber November 2025 um 8,0 % gestiegen sind.", "Wirtschaft"]
+    ];
+    for (const [title, summary, sachstand, feld] of faelle) {
+      const D = require("../lib/helmut/quellen-destatis-rss-stand");
+      const source = require("../lib/helmut/quellenarchitektur/seeds/fach-parteiquellen").ZUSAETZLICHE_QUELLEN
+        .find(eintrag => eintrag.id === D.SOURCE_ID);
+      const original = { title, content: summary + " Die vollständige Pressemitteilung ist beim Herausgeber zugänglich.",
+        url: "https://www.destatis.de/DE/Presse/Pressemitteilungen/2026/12/zuordnung-test.html",
+        publishedAt: "2026-12-15T07:00:00Z" };
+      const belegterStand = D.build(source, original);
+      const d = require("../lib/helmut/dedup").toRawDocumentRow({ ...original, sourceId: D.SOURCE_ID, sourceName: D.NAME,
+        sourceType: "official", parlamentsdatenHerkunft: belegterStand });
+      A.ok(D.read(d));
+      const answer = { ...raw(), headline: "neu", was_ist_passiert: sachstand,
+        ...beleg("Nicht nachgewiesenes Thema", d.id, summary) };
+      const ko = assemble(answer, cluster(d));
+      A.deepEqual(ko.tags, []);
+      A.equal(ko.classification_confidence[F.FELD].status, "unbelegt");
+      A.deepEqual(ko.policy_field, [feld]);
+      const nachweis = ko.classification_confidence.helmut_fachgebiet_original;
+      A.equal(nachweis.dokumentId, d.id);
+      A.equal(nachweis.passageHash, L.hash(summary));
+      A.equal(JSON.stringify(nachweis).includes(summary), false);
+      A.equal(assemble(answer, cluster(d), { prompt: null }).policy_field, undefined);
+      A.equal(assemble(answer, cluster({ ...d, title: "Amtliche Veröffentlichung" })).policy_field, undefined);
+      A.equal(assemble(answer, cluster({ ...d, raw: {} })).policy_field, undefined);
+      A.equal(assemble(answer, cluster({ ...d, summary: "Eine Meldung zu einem anderen Thema. " + summary })).policy_field, undefined);
+      A.equal(assemble({ ...answer, was_ist_passiert: passage }, cluster(d)).policy_field, undefined);
+      A.equal(assemble(answer, { documents: [d, doc()] }).policy_field, undefined);
+    }
+    A.equal(M.quellengestuetztesHauptfach(faelle[1][0], faelle[2][1], faelle[2][2]), null);
+  });
+  A.deepEqual(forbidden, []); A.equal(count, 12);
+  console.log(count + "/12 Fachthemen-Gruppen bestanden; keine echten Modell-/Datenzugriffe.");
 })().catch(e => { console.error(e); process.exitCode = 1; });
