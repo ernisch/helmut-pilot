@@ -19,10 +19,11 @@ Kein Markup, kein JS, keine Daten, keine Tests geändert. Motor, API, Datenhaltu
 | Zusammenfassung im Radar mit Punkt am Rand | ruhige Fläche mit Innenabstand |
 | Quellenzeile bricht mit alleinstehendem „·“ um | Name und Datum mit Abstand, kein alleinstehender Trenner |
 | „Format wählen“ im Büro wirkt wie Fließtext | als Aktion in Akzentfarbe |
+| Radar-Kopf: großer Leerraum zwischen Mandatszeile und Quellenstand | doppelten Abstand entfernt, Kopf bei 390 px von 222 auf 180 px Höhe (gemessen, synthetische Daten) |
 
 ## Bilder
 `<ansicht>-<dunkel|hell>-<mobil-390|desktop-1440>-vorher-links-nachher-rechts.png`: links Stand auf `main` (nach #1762), rechts mit dieser Änderung.
-Ansichten: Briefing voll, Briefing Teilstand (belegter Stand), Lage, Radar (Aufklapper geöffnet), Büro mit Themen. 20 Bilder.
+Ansichten: Briefing voll, Briefing Teilstand (belegter Stand), Lage, Radar (Aufklapper geöffnet), Büro mit Themen. 20 Bilder. Dazu `radar-kopf-<dunkel|hell>-mobil-390-…png` für die Abstandskorrektur im Radar-Kopf (Nachtrag 17.12.2026, Regel 11 am Dateiende von `styles.css`).
 Alle Daten sind synthetisch (`scripts/fixtures/ui-preview.js` plus im Browser gesetzte Testthemen). Kein Server, keine Produktion, keine Modellaufrufe.
 Die Handy-Bilder entstanden in Chrome mit 390 px Breite (zusätzlich 360 und 430 px geprüft), nicht auf einem echten Gerät.
 
