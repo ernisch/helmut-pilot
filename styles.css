@@ -10755,3 +10755,11 @@ html, body { background: var(--hl-bg); }
 .app-frame.app-frame.app-frame .ui-vorgang-row > .ui-row-number { grid-column: 1; grid-row: 1; width: auto; }
 .app-frame.app-frame.app-frame .ui-vorgang-row > .ui-row-content { grid-column: 2; grid-row: 1; min-width: 0; width: auto; }
 .app-frame.app-frame.app-frame .ui-vorgang-row > .ui-row-chevron { grid-column: 3; grid-row: 1; align-self: center; }
+
+/* Wortmarke oben auf allen Seiten, auch am Desktop (links in der oberen Leiste). */
+@media (min-width: 761px) {
+  .app-frame.app-frame.app-frame .topbar { left: 40px; right: 32px; justify-content: space-between; align-items: center; }
+  .app-frame.app-frame.app-frame .topbar .topbar-brand { display: block; margin-right: auto; font: 500 25px/1 var(--hl-serif); color: var(--hl-text); letter-spacing: -.01em; }
+  .app-frame.app-frame.app-frame .topbar .ui-compact-title { display: none; }
+}
+.app-frame.app-frame.app-frame .radar2 .radar2-segments .radar2-seg.is-active { background: var(--hl-seg-on); color: var(--hl-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
