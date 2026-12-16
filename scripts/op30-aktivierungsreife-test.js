@@ -274,7 +274,7 @@ async function main() {
       JSON.stringify(zuGross));
     const kaputt = WORKER.grenzenAusEnv({}, { parallel: "abc", leaseMs: -5 });
     check("2.2c Unbrauchbare Vorgaben fallen auf den Standard zurueck, nie auf 'unbegrenzt'",
-      kaputt.parallel === 2 && kaputt.leaseMs === 120000, JSON.stringify(kaputt));
+      kaputt.parallel === 2 && kaputt.leaseMs === 300000, JSON.stringify(kaputt));
   }
 
   unter("2.3 Der Workerbetrieb reicht den Tagesplan durch (sonst waere O1 im Betrieb wieder null)");
@@ -456,9 +456,9 @@ async function main() {
       env: AN, trockenlauf: false,
       deps: { wiedervorlage: async (o) => { rufe.push(o); return { verfuegbar: true, gefunden: 3, wiedervorgelegt: 3, trockenlauf: false }; } }
     });
-    check("5.2 Sie ruft die Ablage mit den richtigen Typen auf",
-      rufe[0] && rufe[0].typen.includes("document_understanding") && rufe[0].typen.includes("source_fetch"),
-      JSON.stringify(rufe[0] && rufe[0].typen));
+    check("5.2 Der pauschale Rücklauf gilt nur für Quellenabrufe",
+      JSON.stringify(rufe[0]?.typen) === JSON.stringify(["source_fetch"]),
+      JSON.stringify(rufe[0]?.typen));
     check("5.2b Sie ist auf eine Hoechstzahl von Wiedervorlagen begrenzt",
       rufe[0] && rufe[0].maxWiedervorlagen === 2, String(rufe[0] && rufe[0].maxWiedervorlagen));
     check("5.2c Sie greift erst nach einer Wartezeit, nicht sofort",
