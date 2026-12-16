@@ -21,7 +21,7 @@ function welt({ land = false, bundFeed = null, bundBeleg = null } = {}) {
   const pk = { id: `pkg-${paket}`, key: paket, status: "active" };
   const katalog = { packages: [pk], packagePaths: [], retrievalPaths: [], publishers: [] };
   const jobs = [{ jobType: "mandate_projection", idempotencyKey: `projektion|${profil.id}`,
-    freshnessWindow: "2026-12-15T00Z", dueAt: iso(schnitt - 30 * 60000), tenantId: profil.id, payload: { mandatsId: profil.id } }], rows = [], belege = [], queries = [];
+    freshnessWindow: "2026-12-15T00Z", dueAt: iso(schnitt - 30 * 60000), tenantId: profil.id, payload: { mandatsId: profil.id } }], rows = [], belege = [], analysen = [], queries = [];
   const auftragsBeleg = (row, ergebnis, zeit) => {
     const basis = { version: 1, bindung: F.quellbindung({ id: row.id, tenantId: row.tenant_id,
       firstDueAt: row.first_due_at, payload: row.payload }), bestaetigtAm: iso(zeit), ergebnis };
@@ -99,11 +99,11 @@ function welt({ land = false, bundFeed = null, bundBeleg = null } = {}) {
         return projektionszeilen;
       }
       if (url.pathname === "/rest/v1/helmut_store") return belege.filter(r => match("id").has(r.id));
-      if (jobType === "eq.document_understanding") return [];
+      if (jobType === "eq.document_understanding") return analysen.filter(r => match("id").has(r.id));
       A.fail("Nur erwartete lokale Lesezugriffe");
     } };
   const lese = (optionen = {}) => V.lese({ profil, mandat: profil.id, jetztMs: now, quellenBis: schnitt, env, deps, ...optionen });
-  return { profil, katalog, pfad, abruf, jobs, rows, belege, lese, deps, queries, presse, ersatz, projektionszeilen };
+  return { profil, katalog, pfad, abruf, jobs, rows, belege, analysen, lese, deps, queries, presse, ersatz, projektionszeilen };
 }
 
 for (const land of [false, true]) test(`${land ? "Landtag" : "Bundestag"}: bestätigter gleichwertiger Weg trägt bei 503, Timeout oder fehlender Quittung`, async () => {
@@ -202,6 +202,41 @@ test("Katalog-, Analyse- und Projektionsstörungen ergeben kein falsches Grün",
   w.deps.leseQuellenkatalog = async () => { throw Error("503"); };
   A.deepEqual(await w.lese(), { version: 1, zustand: "unbekannt", informationsluecken: [] });
   A.equal((await w.lese({ mandat: "anderes-mandat" })).zustand, "unbekannt");
+});
+
+test("Morgenansicht erhält bestätigte Artikellücken neben einer unabhängigen Quellenlücke", async () => {
+  const w = welt();
+  const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
+  const bindungen = ["artikel-pruefung-fehlgeschlagen: skipped-failed", "titel-only: nur-ueberschrift", null].map((grund, i) => {
+    const rohId = "rd-" + String(i).repeat(64), stand = "b".repeat(64), jobId = randomUUID();
+    const auftrag = einzelArtikelAuftrag({ id: rohId, stand });
+    w.analysen.push({ id: jobId, job_type: "document_understanding", tenant_id: null,
+      status: grund ? "fehlgeschlagen" : "erledigt", finished_at: iso(schnitt), last_error: grund,
+      idempotency_key: auftrag.idempotencyKey, payload: auftrag.payload });
+    return { rohId, stand, jobId };
+  });
+  w.abruf(w.presse, { ergebnis: { art: "rohfassungen", rohIds: bindungen.map(b => b.rohId), analyse: bindungen } });
+  w.rows.find(r => r.payload.quelle.id === "bt-termine-plenum").status = "fehlgeschlagen";
+  const stand = await w.lese();
+  A.equal(stand.zustand, "offen");
+  A.deepEqual(stand.informationsluecken.sort(), ["Plenartagesordnungen (Bund Basis)", "Bundespolitische Berichterstattung (Bund Basis)"].sort());
+  A.equal(stand.artikelLuecken, 1);
+  const { toBriefingContractV3 } = require("../lib/helmut/briefingContract");
+  const paket = toBriefingContractV3({ profile: w.profil, now: new Date(now), versorgung: stand });
+  const html = require("./lib/briefing-ansichten")(paket, iso(now), w.profil).html.briefing;
+  A.match(html, /1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden\./);
+  A.match(html, /Plenartagesordnungen/);
+  for (const ende of [null, "ungültig", iso(now + 1000)]) {
+    w.analysen[0].finished_at = ende;
+    const offen = await w.lese();
+    A.equal(offen.zustand, "unbekannt");
+    A.equal(offen.artikelLuecken, undefined);
+  }
+  w.analysen[0].finished_at = iso(schnitt);
+  w.analysen[0].payload = { ...w.analysen[0].payload, quellenstaende: {} };
+  const ungebunden = await w.lese();
+  A.equal(ungebunden.zustand, "unbekannt");
+  A.equal(ungebunden.artikelLuecken, undefined);
 });
 
 test("Ein eingereihter Projektionsauftrag ohne persistierten Abschluss bleibt offen", async () => {

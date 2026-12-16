@@ -6805,8 +6805,8 @@ function renderHstandHeader(state) {
   const artikelLuecken = state.versorgung?.version === 1 && state.versorgung.zustand === "offen"
     ? state.versorgung.artikelLuecken : null;
   const artikelHinweis = Number.isSafeInteger(artikelLuecken) && artikelLuecken > 0
-    ? (artikelLuecken === 1 ? "1 Artikelanalyse aus den Pflichtquellen ist fehlgeschlagen."
-      : `${artikelLuecken} Artikelanalysen aus den Pflichtquellen sind fehlgeschlagen.`) : "";
+    ? (artikelLuecken === 1 ? "1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden."
+      : `${artikelLuecken} Artikel aus den Pflichtquellen konnten nicht ausgewertet werden.`) : "";
   const teilpaket = briefing?.paketStatus?.zustand === "teilweise";
   const timeLabel = [
     state.primaryItem ? (when ? `Quellenstand: ${when}` : "Quellenstand nicht belegt") : "",

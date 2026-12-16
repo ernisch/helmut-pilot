@@ -332,7 +332,7 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A.equal(state.emptyState.kind, "gap");
     A.equal(state.versorgung.artikelLuecken, 2);
     const html = require("./lib/briefing-ansichten")(bericht, now.toISOString()).html.briefing;
-    A(html.includes("2 Artikelanalysen aus den Pflichtquellen sind fehlgeschlagen."));
+    A(html.includes("2 Artikel aus den Pflichtquellen konnten nicht ausgewertet werden."));
     A(!html.includes("hstand-state-card--quiet"));
     for (const zustand of ["unbekannt", "kein-bekannter-rueckstand"])
       A.equal(make({ ...signal(zustand), artikelLuecken: 2 }).currentHelmutState.versorgung.artikelLuecken, undefined);
