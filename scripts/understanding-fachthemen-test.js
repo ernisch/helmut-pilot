@@ -230,6 +230,29 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const mitMindestlohn = M.deriveGroundedPolicyFields({}, ["Mindestlohn", "Finanzen", "Digitalisierung"]);
     A.deepEqual(mitMindestlohn, ["Arbeit und Soziales", "Finanzen", "Digitales"]);
   });
-  A.deepEqual(forbidden, []); A.equal(count, 10);
-  console.log(count + "/10 Fachthemen-Gruppen bestanden; keine echten Modell-/Datenzugriffe.");
+  await test("Nur belegte Originalpassagen schließen die Lücken im Fachgebiet", () => {
+    const cases = [
+      ["Großeltern", "Viele Großeltern beteiligen sich an der Betreuung ihrer Enkelkinder", "Familie"],
+      ["Dienstleistungsbereich", "Umsatz im Dienstleistungsbereich im September 2026 um 0,9% höher als im Vormonat", "Wirtschaft"],
+      ["Verkaufspreise im Großhandel", "Die Verkaufspreise im Großhandel waren im November 2026 um 8,0 % höher als im November 2025.", "Wirtschaft"],
+      ["Gender Pay Gap", "Im Vergleich zum Vorjahr sank der unbereinigte Gender Pay Gap damit um 1 Prozentpunkt (2025: 16 %).", "Arbeit und Soziales"]
+    ];
+    for (const [tag, original, feld] of cases) {
+      const d = { ...doc("rd-original-fachbeleg", original), title: original };
+      const answer = { ...raw(), headline: original, was_ist_passiert: original, ...beleg(tag, d.id, original) };
+      const ko = assemble(answer, cluster(d));
+      A.deepEqual(ko.policy_field, [feld]);
+      A.equal(Object.hasOwn(ko, "belegtePassagen"), false);
+      A.equal(JSON.stringify(ko.classification_confidence[F.FELD]).includes(original), false);
+      const ungebunden = assemble({ ...answer, ...beleg(tag, d.id, original + " – ergänzt") }, cluster(d));
+      A.equal(ungebunden.policy_field, undefined);
+    }
+    const altersgruppe = "30 % der Großeltern im Alter bis 74 Jahre";
+    const d = doc("rd-altersgruppe", altersgruppe);
+    const ohneBetreuung = assemble({ ...raw(), ...beleg("Großeltern", d.id, altersgruppe) }, cluster(d));
+    A.deepEqual(ohneBetreuung.tags, ["Großeltern"]);
+    A.equal(ohneBetreuung.policy_field, undefined);
+  });
+  A.deepEqual(forbidden, []); A.equal(count, 11);
+  console.log(count + "/11 Fachthemen-Gruppen bestanden; keine echten Modell-/Datenzugriffe.");
 })().catch(e => { console.error(e); process.exitCode = 1; });
