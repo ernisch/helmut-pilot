@@ -10693,7 +10693,7 @@ html, body { background: var(--hl-bg); }
 .app-frame.app-frame .radar2-empty { background: transparent; }
 @media (max-width: 760px) {
   .app-frame.app-frame .topbar { top: calc(12px + env(safe-area-inset-top, 0px)); right: 16px; left: 16px; justify-content: space-between; align-items: center; }
-  .app-frame.app-frame .topbar .topbar-brand { display: block; margin-right: auto; font: 500 25px/1 var(--hl-serif); color: var(--hl-text); letter-spacing: -.01em; }
+  .app-frame.app-frame .topbar .topbar-brand { display: block; margin-right: auto; font: 500 25px/1 var(--hl-serif); color: var(--hl-text); letter-spacing: -.01em; white-space: nowrap; }
   .app-frame.app-frame .ui-page { padding-top: 66px; }
   .app-frame.app-frame.view-helmut .ui-page-header { padding-top: 6px; }
   .app-frame.app-frame .topbar .topbar-meta { gap: 8px; flex-wrap: nowrap; }
