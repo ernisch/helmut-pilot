@@ -1,0 +1,26 @@
+[Unit]
+Description=HELMUT rein lesende Betriebsüberwachung (%i)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+WorkingDirectory=/opt/helmut/app
+EnvironmentFile=/etc/helmut/app.env
+UnsetEnvironment=CRON_SECRET AZURE_OPENAI_KEY AZURE_OPENAI_API_KEY AZURE_OPENAI_ENDPOINT OPENAI_API_KEY HELMUT_EMBEDDING_API_KEY
+ExecStart=/usr/bin/node /opt/helmut/app/scripts/health-watch-check.js %i
+TimeoutStartSec=30
+StandardError=journal
+SyslogIdentifier=helmut-health-watch
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes

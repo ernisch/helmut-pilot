@@ -64,7 +64,7 @@ async function pruefeBetrieb(fetch, origin, { morgen, cronSecret }) {
   }
 }
 
-async function run({ baseUrl, cronSecret = "", morgen = false, fetch = globalThis.fetch } = {}) {
+async function run({ baseUrl, cronSecret = "", morgen = false, nurOeffentlich = false, fetch = globalThis.fetch } = {}) {
   let origin;
   try {
     const url = new URL(baseUrl);
@@ -76,29 +76,60 @@ async function run({ baseUrl, cronSecret = "", morgen = false, fetch = globalThi
   const befunde = (await Promise.all([
     pruefeAppShell(fetch, origin),
     pruefeBereitschaft(fetch, origin),
-    pruefeBetrieb(fetch, origin, { morgen, cronSecret })
+    ...(nurOeffentlich ? [] : [pruefeBetrieb(fetch, origin, { morgen, cronSecret })])
   ])).flat();
   return { ok: !befunde.length, befunde: [...new Set(befunde)].sort() };
 }
 
-module.exports = { run };
+// PostgREST uses POST for these existing read-only aggregate RPCs.
+const LESENDE_RPC = new Set(["helmut_job_metrics", "helmut_jobs_blockiert", "helmut_verstehen_kennzahlen"]);
+function supabaseNurLesen(baseUrl, transport) {
+  const basis = new URL(baseUrl);
+  if (basis.href !== basis.origin + "/" || basis.protocol !== "https:")
+    throw Error("monitor-speicherherkunft-ungueltig");
+  return async (ziel, opts = {}) => {
+    const url = new URL(ziel), method = opts.method || "GET";
+    const rpc = /^\/rest\/v1\/rpc\/(\w+)$/.exec(url.pathname);
+    if (url.origin !== basis.origin || url.username || url.password
+      || !(rpc ? method === "POST" && LESENDE_RPC.has(rpc[1])
+        : ["GET", "HEAD"].includes(method) && /^\/rest\/v1\/\w+$/.test(url.pathname)))
+      throw Error("monitor-speicherzugriff-gesperrt");
+    return transport(url, { ...opts, redirect: "error" });
+  };
+}
+
+async function privat(morgen) {
+  // Eigener Systemd-Prozess ohne HTTP-Listener. Selbst ein fehlerhafter
+  // Monitor kann über fetch weder Quellen holen noch Daten ändern.
+  globalThis.fetch = supabaseNurLesen(process.env.SUPABASE_URL, globalThis.fetch);
+  const { warn, error } = console;
+  // Untergeordnete Datenbankleser können Rohfehler protokollieren.
+  // Nur die festen Befundcodes verlassen diesen kurzen Prozess.
+  console.warn = console.error = () => {};
+  let ergebnis;
+  try { ergebnis = await require("../lib/helmut/betriebsmonitor").lese({ morgen }); }
+  finally { Object.assign(console, { warn, error }); }
+  return ergebnis.morgen === "vor-frist" ? { ok: false, befunde: ["monitor-morgen-vor-frist"] } : ergebnis;
+}
+
+module.exports = { run, supabaseNurLesen };
 
 if (require.main === module) {
   const [modus, ...rest] = process.argv.slice(2);
-  if (!["betrieb", "morgen"].includes(modus) || rest.length) {
-    console.error("::error::[health-watch] Ungültiger Prüfmodus.");
+  if (!["oeffentlich", "betrieb", "morgen"].includes(modus) || rest.length) {
+    console.error("[health-watch] Ungültiger Prüfmodus.");
     process.exitCode = 1;
   } else {
-    run({ baseUrl: process.env.BASE_URL, cronSecret: process.env.CRON_SECRET,
-      morgen: modus === "morgen" })
-      .then(({ ok, befunde }) => {
-        if (ok) console.log("[health-watch] Gelesene Betriebsnachweise in Ordnung.");
-        else console.error("::error::[health-watch] " + befunde.join(", "));
-        process.exitCode = ok ? 0 : 1;
-      })
-      .catch(() => {
-        console.error("::error::[health-watch] Monitor nicht auswertbar.");
-        process.exitCode = 1;
-      });
+    const ausfuehrung = modus === "oeffentlich"
+      ? run({ baseUrl: process.env.BASE_URL, nurOeffentlich: true })
+      : privat(modus === "morgen");
+    ausfuehrung.then(({ ok, befunde }) => {
+      if (ok) console.log("[health-watch] " + modus + " in Ordnung.");
+      else console.error("[health-watch] " + modus + " · " + befunde.join(", "));
+      process.exitCode = ok ? 0 : 1;
+    }).catch(() => {
+      console.error("[health-watch] " + modus + " nicht auswertbar.");
+      process.exitCode = 1;
+    });
   }
 }

@@ -3850,7 +3850,7 @@ async function ladeFrischeKontext(tenantId, jetzt = new Date()) {
 // V3-Daten (verstandene knowledge_objects -> deterministische decisions ->
 // Contract-Adapter). KEIN V2-Blob, KEIN Regel-Scoring, KEIN V2-Fallback. Fehlen
 // V3-Daten, liefert der Adapter einen EXPLIZITEN Leerzustand (available:false).
-async function latestBriefingPayload({ politicianId, profile, url, previewMode = false, compact = false, zeiten = null, tagesansichten = true }) {
+async function latestBriefingPayload({ politicianId, profile, url, previewMode = false, compact = false, zeiten = null, tagesansichten = true, jetzt = new Date(), prueflesung = false }) {
   // Phasenmessung (nur Namen und Millisekunden, keine Inhalte): Der App-Start meldet sie als Server-Timing "b-<phase>".
   // Bewusst lokal in der Funktion: Tests laden den Funktionstext isoliert.
   const phase = (z, name, lese) => {
@@ -3914,7 +3914,6 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   const tagespaket = require("./lib/helmut/tagespaket-auslieferung");
   const radarVeroeffentlichungen = require("./lib/helmut/radar-veroeffentlichungen");
   const parlamentsbelege = require("./lib/helmut/parlamentsbelege-produkt");
-  const jetzt = new Date();
   const storeBereit = v3StoreReady();
   // Derselbe frisch gelesene amtliche Stand fuer alle Belegpruefungen dieses Abrufs.
   let parlamentsStaende;
@@ -3955,7 +3954,16 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   const antwort = prepareBriefingResponse(radarVeroeffentlichungen.ergaenze(ausgabe, veroeffentlichungen, jetzt, previewMode ? null : profile),
     { previewMode, compact, frischeKontext: paket.frischeKontext });
   if (Array.isArray(zeiten)) zeiten.push(`b-antwort;dur=${Date.now() - antwortSeit}`);
-  return antwort;
+  return prueflesung ? { briefing: antwort, frischeKontext: paket.frischeKontext } : antwort;
+}
+
+// Derselbe gespeicherte Kundenstart inklusive Nachzug und Anzeigeprojektion.
+// Kein Web-Endpunkt, keine Session-Erzeugung und kein Tages-Neuaufbau.
+function leseKundenstartPruefung({ userId, profile, now }) {
+  storageModul.assertTenant(userId, "health-watch-kundenstart");
+  if (profile?.id !== userId) throw Error("health-watch-profil-abweichend");
+  return latestBriefingPayload({ politicianId: userId, profile: mergeProfileDefaults(profile), compact: true, tagesansichten: false,
+    jetzt: now, prueflesung: true });
 }
 
 // opts.slot (optional): expliziter Slot-Override (Tests/Admin/spaetere Cron-Nutzung).
@@ -5156,6 +5164,7 @@ function requestHandler(request, response) {
 }
 
 module.exports = requestHandler;
+module.exports.leseKundenstartPruefung = leseKundenstartPruefung;
 // Test-Hook (nur fuer Offline-Tests; veraendert den HTTP-Pfad nicht): erlaubt den
 // direkten, auth-freien Aufruf der internen Datenstatus-Funktion.
 module.exports.__buildAdminDataStatus = buildAdminDataStatus;

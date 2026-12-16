@@ -2,12 +2,9 @@ name: Health Watch (unabhängige Betriebsüberwachung)
 
 on:
   workflow_dispatch: {}
-  # Aktivierung getrennt freigeben. Vorgesehene Berliner Zeitfenster:
-  # schedule:
-  #   - cron: "11,41 * * * *"
-  #     timezone: "Europe/Berlin"
-  #   - cron: "36 7,8 * * *"
-  #     timezone: "Europe/Berlin"
+  schedule:
+    - cron: "11,41 * * * *"
+      timezone: "Europe/Berlin"
 
 permissions:
   contents: read
@@ -43,18 +40,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Betriebsnachweise lesen
+      - name: Öffentliche Erreichbarkeit lesen
         env:
           BASE_URL: ${{ vars.HELMUT_PROD_URL }}
-          CRON_SECRET: ${{ secrets.HELMUT_CRON_SECRET }}
           MONITOR_SCHEDULE: ${{ github.event.schedule }}
         run: |
           if [ "${BASE_URL:-}" != "https://app.mithelmut.de" ]; then
             echo "::error::HELMUT_PROD_URL muss der freigegebenen App-Herkunft entsprechen."
             exit 1
           fi
-          case "$MONITOR_SCHEDULE" in
-            "11,41 * * * *") node scripts/health-watch-check.js betrieb ;;
-            "36 7,8 * * *") node scripts/health-watch-check.js morgen ;;
-            *) echo "::error::[health-watch] Ungeprüfter Zeitplan."; exit 1 ;;
-          esac
+          if [ "$MONITOR_SCHEDULE" != "11,41 * * * *" ]; then
+            echo "::error::[health-watch] Ungeprüfter Zeitplan."
+            exit 1
+          fi
+          node scripts/health-watch-check.js oeffentlich

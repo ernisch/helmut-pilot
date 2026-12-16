@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const test = require("node:test");
 const { BEFUNDE: B, VERSION, lese } = require("../lib/helmut/betriebsmonitor");
-const { run } = require("./health-watch-check");
+const { run, supabaseNurLesen } = require("./health-watch-check");
 
 const winter = new Date("2026-12-12T06:36:00Z");
 const sommer = new Date("2026-07-12T05:36:00Z");
@@ -30,8 +30,16 @@ function laufstand(now, { crawl = {}, pipeline = null } = {}) {
 }
 
 function stand(tag, erzeugtAm, quittung = erzeugtAm, vollstaendig = true) {
-  return { briefing: { available: true, paketStatus: { tag, quittungGebunden: true, vollstaendig },
-    gespeicherterNachweis: { erzeugtAm }, privateNotiz: "BLEIBT-INTERN" },
+  const url = "https://quelle.example.invalid/original";
+  return { briefing: { available: true, paketStatus: { tag, quittungGebunden: true, vollstaendig, fehler: [] },
+    gespeicherterNachweis: { erzeugtAm }, privateNotiz: "BLEIBT-INTERN",
+    currentHelmutState: { status: "empty", generatedAt: erzeugtAm, emptyState: { kind: "quiet" },
+      versorgung: { version: 1, zustand: "kein-bekannter-rueckstand" } },
+    lageBriefing: { available: true, generatedAt: erzeugtAm,
+      paragraphs: [{ text: "Belegter Sachstand", sources: [{ url }] }],
+      vorgaenge: [{ displaySummary: "Belegter Sachstand", sources: [{ url }] }] },
+    currentRadarState: { status: "empty", generatedAt: erzeugtAm, emptyState: { kind: "quiet" },
+      quality: { sourcesLoaded: true } } },
   frischeKontext: { lauf: { erzeugtAm: quittung } } };
 }
 
@@ -100,7 +108,7 @@ test("Fehlendes Briefing verdeckt keine Quellenlücke eines anderen aktiven Mand
   }, { listFullProfiles: async () => [profile, { id: "synthetisch-b" }] });
   const result = await lese(d);
   assert.equal(result.ok, false);
-  assert.deepEqual(new Set(result.befunde), new Set([B.ausgabeFehlt, B.ausgabeSpaet, B.paketTeilweise, B.quellenOffen]));
+  assert.deepEqual(new Set(result.befunde), new Set([B.ausgabeFehlt, B.ausgabeSpaet, B.lageFehlt, B.radarFehlt, B.paketTeilweise, B.quellenOffen]));
   assert.doesNotMatch(JSON.stringify(result), /synthetisch|BLEIBT-INTERN/);
 });
 
@@ -113,6 +121,51 @@ test("Fehlende Quittung, unlesbare Quellen und leerer Bestandsnenner bleiben unb
   const leer = await lese(deps({ morgen: true }, { listFullProfiles: () => [] }));
   assert.deepEqual(leer.befunde, [B.mandatUnbekannt]);
   assert.equal(leer.ok, false);
+});
+
+test("Grüne Quittungen verdecken keine fachlich unbrauchbaren oder veralteten Ansichten", async () => {
+  const paket = stand("2026-12-12", "2026-12-12T06:28:00Z");
+  const b = paket.briefing;
+  b.currentHelmutState = { status: "fresh", generatedAt: "2026-12-12T06:28:00Z" };
+  b.lageBriefing.generatedAt = "2026-12-11T06:20:00Z";
+  b.lageBriefing.vorgaenge = [];
+  b.currentRadarState = { generatedAt: "2026-12-12T06:28:00Z", status: "stale",
+    anzeige: { status: "fresh", lastUpdated: "2026-12-12T06:05:00Z",
+      articles: [{ sourceUrl: "https://quelle.example.invalid/original" }] } };
+  const r = await lese(deps({ morgen: true, lesePaket: () => paket }));
+  assert.deepEqual(new Set(r.befunde), new Set([
+    "briefing-fachlich-unbrauchbar", "lage-veraltet", "lage-fachlich-unbrauchbar", "radar-veraltet"
+  ]));
+  assert.doesNotMatch(JSON.stringify(r), /Belegter Sachstand|BLEIBT-INTERN|quelle.example/);
+});
+
+test("Eine nutzbare Teilfassung bleibt sichtbar. Ein Radar-Ausfall ist keine Ruhelage", async () => {
+  const paket = stand("2026-12-12", "2026-12-12T06:28:00Z", undefined, false);
+  paket.briefing.currentHelmutState.emptyState.kind = "gap";
+  paket.briefing.currentHelmutState.versorgung.informationsluecken = ["NUR-IM-PRIVATEN-PAKET"];
+  paket.briefing.vorlaeufigerBriefingstand = { version: 1, tag: "2026-12-12", zustand: "vorlaeufig" };
+  paket.briefing.currentRadarState.emptyState.kind = "gap";
+  const r = await lese(deps({ morgen: true, lesePaket: () => paket,
+    leseQuellen: () => ({ ...versorgt, zustand: "offen", pflichtAbrufabdeckung: { geplant: 4, bestaetigt: 3 } }) }));
+  assert.deepEqual(new Set(r.befunde), new Set([
+    "briefing-paket-unvollstaendig", "pflichtquellen-unvollstaendig", "pflichtinformationen-unvollstaendig", "radar-fachlich-unbrauchbar"
+  ]));
+  assert.doesNotMatch(JSON.stringify(r), /NUR-IM-PRIVATEN-PAKET/);
+});
+
+test("Radar mit altem sichtbarem Stand oder ungeprüfter Leere fällt auf", async () => {
+  for (const [ansicht, erwartet] of [
+    [{ status: "stale", lastUpdated: "2026-12-11T06:20:00Z",
+      articles: [{ sourceUrl: "https://quelle.example.invalid/original" }] }, B.radarAlt],
+    [{ status: "fresh", lastUpdated: "2026-12-12T06:20:00Z" }, B.radarUnbrauchbar],
+    [{ status: "empty", emptyState: { kind: "quiet" } }, B.radarUnbrauchbar]
+  ]) {
+    const paket = stand("2026-12-12", "2026-12-12T06:28:00Z");
+    paket.briefing.currentRadarState = { generatedAt: "2026-12-12T06:28:00Z",
+      status: ansicht.status, anzeige: ansicht };
+    const r = await lese(deps({ morgen: true, lesePaket: () => paket }));
+    assert.deepEqual(r.befunde, [erwartet]);
+  }
 });
 
 test("Unbestimmte Queue und bestätigte kritische Fehler bleiben gleichzeitig sichtbar", async () => {
@@ -261,9 +314,9 @@ test("Echter HTTP-Handler schützt Monitor vor fehlendem Bearer, POST und Query-
   }
 });
 
-test("Workflow hat keinen aktiven Zeitplan und der manuelle Job besitzt keinen Produktionsschlüssel", () => {
+test("Geplanter externer Lauf kennt nur den öffentlichen Pfad. Der manuelle Job bleibt offline", () => {
   const workflow = fs.readFileSync(require.resolve("../.github/workflows/health-watch.yml"), "utf8");
-  assert.doesNotMatch(workflow, /^\s*schedule\s*:/m);
+  assert.match(workflow, /^\s*schedule\s*:\s*$/m);
   const [manuell, geplant] = workflow.split(/^  betriebsbeobachtung:/m);
   assert.match(manuell, /github\.event_name == 'workflow_dispatch'/);
   assert.match(manuell, /scripts\/lokal\.js -- node --test scripts\/health-watch-test\.js/);
@@ -273,6 +326,8 @@ test("Workflow hat keinen aktiven Zeitplan und der manuelle Job besitzt keinen P
   const hostGuard = 'if [ "${BASE_URL:-}" != "https://app.mithelmut.de" ]; then';
   assert.match(geplant, /if \[ "\$\{BASE_URL:-\}" != "https:\/\/app\.mithelmut\.de" \]; then[^\S\n]*\n[^\n]*\n\s*exit 1\s*\n\s*fi/);
   assert.ok(geplant.indexOf(hostGuard) < geplant.indexOf("node scripts/health-watch-check.js"));
+  assert.match(geplant, /health-watch-check\.js oeffentlich/);
+  assert.doesNotMatch(geplant, /secrets\.|CRON_SECRET/);
 });
 
 test("Ohne konfigurierten Health-Watch-Host findet kein HTTP-Aufruf statt", async () => {
@@ -282,4 +337,36 @@ test("Ohne konfigurierten Health-Watch-Host findet kein HTTP-Aufruf statt", asyn
     assert.deepEqual(result, { ok: false, befunde: ["monitor-herkunft-ungueltig"] });
     assert.equal(aufrufe, 0);
   }
+});
+
+test("Öffentliche Probe ruft keinen privaten Pfad auf", async () => {
+  const pfade = [];
+  const r = await run({ baseUrl, nurOeffentlich: true, cronSecret: "lokaler-testschluessel",
+    fetch: async (target, options) => {
+      assert.equal(options.headers.Authorization, undefined);
+      const pfad = new URL(target).pathname;
+      pfade.push(pfad);
+      return pfad === "/" ? app() : bereit();
+    } });
+  assert.equal(r.ok, true);
+  assert.deepEqual(pfade.sort(), ["/", "/api/release/public"]);
+});
+
+test("Private Probe blockiert Provider, Schreibzugriffe und Weiterleitungen", async () => {
+  const db = "https://speicher.example.invalid";
+  let abrufe = 0;
+  const lesen = supabaseNurLesen(db, async (_target, options) => {
+    assert.equal(options.redirect, "error");
+    abrufe++;
+  });
+  await lesen(db + "/rest/v1/briefings?select=id");
+  await lesen(db + "/rest/v1/rpc/helmut_job_metrics", { method: "POST" });
+  for (const [ziel, opts] of [
+    [db + "/rest/v1/briefings", { method: "PATCH" }],
+    [db + "/rest/v1/rpc/helmut_claim_jobs", { method: "POST" }],
+    [db + "/rest/v1/rpc/helmut_claim_jobs", {}],
+    [db + "/auth/v1/admin/users", {}],
+    ["https://modell.example.invalid/rest/v1/briefings", {}]
+  ]) await assert.rejects(lesen(ziel, opts), /monitor-speicherzugriff-gesperrt/);
+  assert.equal(abrufe, 2);
 });
