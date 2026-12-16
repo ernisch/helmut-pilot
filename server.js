@@ -2288,7 +2288,9 @@ async function handleRequest(request, response) {
           const ergebnis = lageDiagnose.mandatsErgebnis(tenantId, res);
           mandatsErgebnisse.push(ergebnis);
           return { userId: tenantId, available: ergebnis.lageGespeichert, fromCache: res.fromCache,
-            ausgabeAbgeschlossen: ergebnis.lageGespeichert || fachlichLeer.has(ergebnis.grund),
+            ausgabeAbgeschlossen: ergebnis.lageGespeichert || fachlichLeer.has(ergebnis.grund)
+              || res.entwurfAbgewiesen === true,
+            ...(res.entwurfAbgewiesen === true ? { entwurfAbgewiesen: true } : {}),
             reason: rueckstand ? "quellenversorgung-" + versorgung.zustand : res.reason || null,
             vorgaenge: (res.vorgaenge || []).length, ...(versorgung ? { versorgung } : {}),
             ...(diagnose ? { diagnose } : {}), ...(ergebnis.lageGespeichert && !rueckstand ? {} : { ok: false }) };
@@ -2305,12 +2307,12 @@ async function handleRequest(request, response) {
       // W-2: kein `.catch(() => {})` mehr — recordProcessRun wirft nicht, sondern
       // liefert ein Ergebnis; ein Telemetriefehler wird im Abschlussstatus ausgewiesen.
       const lageErfolg = results.filter(r => r.available === true).length;
-      const lageFehler = results.filter(r => !r.ausgabeAbgeschlossen
-        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id"].includes(r.reason)).length;
+      const lageFehler = results.filter(r => r.entwurfAbgewiesen === true || (!r.ausgabeAbgeschlossen
+        && !["zeitbudget", "laeuft-bereits", "profil-deaktiviert", "profil-ohne-id"].includes(r.reason))).length;
       // Ein gespeicherter Text kann bei offenem/unbekanntem Quellenstand
       // verfuegbar sein. Der ausdrueckliche Einzelfehler gilt auch im Abschluss.
-      // Ein bestätigter Lagetext oder ein fachlich leerer Stand beendet die Lagephase.
-      // Fehlende oder unklare Mandatsausgänge halten die Sperre.
+      // Auch ein lokal abgewiesener, bestätigter Entwurf beendet die Phase.
+      // Die Ablehnung bleibt ein fachlicher Fehler; unklare Ausgänge halten die Sperre.
       const ausgabeAbgeschlossen = summary.ok !== false && !summary.fairnessGestoert
         && results.length === summary.tenants && results.every(r => r.ausgabeAbgeschlossen === true);
       const lageVollstaendig = ausgabeAbgeschlossen && lageErfolg === summary.tenants && results.every(r => r.ok !== false);

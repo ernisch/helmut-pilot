@@ -262,6 +262,40 @@ async function main() {
     await assert.rejects(briefingLaufGesperrt("morgen", state, () => { throw Error("Verbindung unklar"); }), /Verbindung unklar/);
     await assert.rejects(briefingLaufGesperrt("lage", state, unerlaubt), /aktiv oder sein Ausgang unklar/);
   } finally { fs.rmSync(state, { recursive: true, force: true }); }
+  // 16.12.2026: Eine belegte Ablehnung um 06:45 sperrte beide Morgenfenster.
+  // Diagnose allein ist kein Abschlussbeleg, und eine gemischte Zielmenge
+  // darf bei einem unklaren Mandat nicht freigegeben werden.
+  const abgelehnt = { available: false, reason: "ai-text-source-support",
+    diagnose: { absatz: null, fehler: ["aussage-unbelegt"] } };
+  const bestaetigt = { ...abgelehnt, entwurfAbgewiesen: true };
+  const zweites = { id: "local-morgen-unklar" };
+  const opts = { nowMs: Date.parse("2026-12-16T05:45:00Z") };
+  const ablauf = await run([profil], { ...opts, results: { [profil.id]: bestaetigt } });
+  assert.equal(ablauf.rows[0].status, "failed");
+  assert.equal(ablauf.rows[0].failed_count, 1);
+  assert.equal(ablauf.response.vollstaendig, false);
+  assert.equal(ablauf.response.results[0].available, false);
+  const morgenState = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-morgen-ausgabe-"));
+  try {
+    const lauf = await briefingLaufGesperrt("lage", morgenState, () => ausgabeAntwort(200, ablauf.response));
+    assert.equal(lauf.ausgabeAbgeschlossen, true);
+    for (const zeit of ["07:10", "07:20"]) {
+      const morgen = await briefingLaufGesperrt("morgen", morgenState, () => ausgabeAntwort(200, {
+        vollstaendig: false, ausgabeAbgeschlossen: true, lauftelemetrie: { gespeichert: true }
+      }));
+      assert.equal(morgen.ausgabeAbgeschlossen, true, zeit);
+      assert.equal(morgen.teilOderFehler, true, zeit);
+    }
+    const ohneBestaetigung = await run([profil], { ...opts, results: { [profil.id]: abgelehnt } });
+    assert.equal(ausgabeAntwort(200, ohneBestaetigung.response).ausgabeAbgeschlossen, false);
+    const gemischt = await run([profil, zweites], { ...opts, results: { [profil.id]: bestaetigt,
+      [zweites.id]: { available: false, reason: "verarbeitung-ausgang-unklar" } } });
+    assert.equal(ausgabeAntwort(200, gemischt.response).ausgabeAbgeschlossen, false);
+    const ohneQuittung = await run([profil], {
+      ...opts, telemetryFailure: true, results: { [profil.id]: bestaetigt }
+    });
+    assert.equal(ausgabeAntwort(200, ohneQuittung.response).ausgabeAbgeschlossen, false);
+  } finally { fs.rmSync(morgenState, { recursive: true, force: true }); }
   console.log("PASS 8 Hetzner-Einheiten, Berliner Ausgabefenster, Sperre und Installationsprüfung");
 }
 

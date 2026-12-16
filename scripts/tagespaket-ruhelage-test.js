@@ -9,9 +9,12 @@ const D = require("../lib/helmut/tagespaket-auslieferung");
 const L = require("../lib/helmut/briefing-lauf");
 const S = require("../lib/helmut/storage");
 const fixture = require("./fixtures/profilhash-integration");
-const { profile, day, now } = fixture;
+const { profile } = fixture;
+const { berlinTagKey } = require("../lib/helmut/briefing-frische");
 
-async function ausliefern({ kind = "quiet", status = "empty", versorgung, lage = true } = {}) {
+async function ausliefern({ kind = "quiet", status = "empty", versorgung, lage = true,
+  now = fixture.now, radarStatus = "fresh" } = {}) {
+  const day = berlinTagKey(now);
   const original = fixture.fixture(), rows = new Map();
   if (lage) rows.set(original.text.id, structuredClone(original.text));
   const briefing = structuredClone(fixture.briefing);
@@ -20,7 +23,7 @@ async function ausliefern({ kind = "quiet", status = "empty", versorgung, lage =
   const { vorgang_id: vorgangId, quellenbelege: [beleg] } = original.text.payload.quellen[0];
   const artikel = { title: beleg.titel, url: beleg.url, publishedAt: beleg.veroeffentlichtAm };
   briefing.items.find(item => item.vorgangId === vorgangId).sources = [artikel];
-  briefing.currentRadarState = { status: "fresh", anzeige: { status: "fresh", dynamics: [{
+  briefing.currentRadarState = { status: radarStatus, anzeige: { status: radarStatus, lastUpdated: artikel.publishedAt, dynamics: [{
     vorgangId, title: artikel.title, sourceUrl: artikel.url, publishedAt: artikel.publishedAt }],
     mentions: [], articles: [], environment: { party: [], constituency: [], committees: [] } } };
   const lageAnsicht = lage ? { ...B.lageAusgabe(original.text.payload), vorgaenge: [{
@@ -34,6 +37,9 @@ async function ausliefern({ kind = "quiet", status = "empty", versorgung, lage =
     insertRenderedBriefingV3: async row => {
       A.equal(row.user_id, profile.id); A.equal(rows.has(row.id), false);
       rows.set(row.id, structuredClone(row)); return { saved: true };
+    },
+    saveRenderedBriefingV3: async row => {
+      A.equal(row.user_id, profile.id); rows.set(row.id, structuredClone(row)); return { saved: true };
     }
   };
   const gespeichert = await B.materialisiere({ userId: profile.id, profile, now, storage, briefing, lageAnsicht });
@@ -41,8 +47,7 @@ async function ausliefern({ kind = "quiet", status = "empty", versorgung, lage =
   const receipt = L.quittung({ tenantId: profile.id, berlinTag: day, erzeugtAm: now,
     status: L.STATUS_ERFOLG, ausgabeBeleg: require("../lib/helmut/briefing-ausgabebeleg").ausPaket(row),
     fensterStart: day + "T00:00:00Z" });
-  rows.set(L.laufId(profile.id, day), { id: L.laufId(profile.id, day), user_id: profile.id,
-    slot: L.SLOT_ERFOLG, generated_at: now.toISOString(), payload: receipt });
+  A.equal((await L.schreibeQuittung(storage, receipt)).verifiziert, true);
   const before = JSON.stringify([...rows]);
   const result = await D.lese({ userId: profile.id, profile, storage, now });
   A.equal(JSON.stringify([...rows]), before, "Auslieferung veraendert den gespeicherten Stand nicht");
@@ -104,5 +109,18 @@ async function ausliefern({ kind = "quiet", status = "empty", versorgung, lage =
   A(ohneLage.result.briefing.paketStatus.fehler.includes("lage-text-fehlt"));
   A.deepEqual(ohneLage.result.briefing.lageBriefing?.paragraphs || [], []);
   console.log("PASS Ruhelage ohne gepruefte Lage bleibt unvollstaendig"); n++;
-  console.log(`${n} neue Ruhelage-Lieferfaelle bestanden.`);
+
+  const morgens = await ausliefern({ now: new Date("2026-12-16T06:10:00Z"),
+    kind: "gap", versorgung: { version: 1, zustand: "offen" }, lage: false, radarStatus: "stale" });
+  const ausgabe = morgens.result.briefing;
+  A.equal(ausgabe.paketStatus.quittungGebunden, true);
+  A.equal(ausgabe.paketStatus.vollstaendig, false);
+  for (const fehler of ["quellenversorgung-unvollstaendig", "briefing-ohne-tagesanlass", "lage-text-fehlt"])
+    A(ausgabe.paketStatus.fehler.includes(fehler), fehler);
+  A.equal(ausgabe.currentHelmutState.tagesAnlass, undefined);
+  A.deepEqual(ausgabe.lageBriefing?.paragraphs || [], []);
+  A.equal(ausgabe.currentRadarState.anzeige.status, "stale");
+  A.notEqual(berlinTagKey(ausgabe.currentRadarState.anzeige.lastUpdated), "2026-12-16");
+  console.log("PASS 16.12. 07:10 Berlin: quittierte Teilfassung im Kundenleser mit ehrlichem Lage- und Radarstand"); n++;
+  console.log(`${n} Ruhelage-Lieferfaelle bestanden.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
