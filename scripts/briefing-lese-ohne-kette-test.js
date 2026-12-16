@@ -25,7 +25,7 @@ globalThis.fetch = async url => {
     generated_at: "2026-12-08T06:10:00+00:00", created_at: "2026-12-08T06:10:01+00:00", payload: { ...PAKET, vorherigerStand: { gross: true } } }]
     : [{ id: "bf-m-1-mandatsbriefing-2026-12-08", user_id: "m-1", slot: "mandatsbriefing",
       generated_at: "2026-12-08T06:10:00+00:00", created_at: "2026-12-08T06:10:01+00:00",
-      ...Object.fromEntries(Object.entries(PAKET).map(([k, v]) =>
+      payload: Object.fromEntries(Object.entries(PAKET).map(([k, v]) =>
         [k, (k === "lage" && ohneLage) || (k === "lageAnsicht" && process.env.OHNE_ANSICHT) ? null : v])) }];
   const text = JSON.stringify(body);
   return { ok: true, status: 200, statusText: "OK", headers: { get: () => null }, text: async () => text, json: async () => body };
@@ -34,13 +34,15 @@ globalThis.fetch = async url => {
   await test("ohneKette projiziert feste Paketfelder, nie vorherigerStand, und baut dieselbe Nutzlast", async () => {
     const row = await storage.getRenderedBriefingV3("m-1", "mandatsbriefing", "2026-12-08", { strict: true, ohneKette: true });
     const select = urls.at(-1).searchParams.get("select");
-    assert(!select.includes("vorherigerStand") && select.includes("briefing:payload->briefing"));
+    assert.equal(urls.at(-1).pathname, "/rest/v1/helmut_briefing_kurzzeilen");
+    assert.equal(select, "id,user_id,slot,generated_at,created_at,payload");
     assert.equal(urls.at(-1).searchParams.get("user_id"), "eq.m-1");
     assert.deepEqual(row.payload, PAKET);
     assert.equal(row.ohneKette, true); assert.equal(Object.keys(row).includes("ohneKette"), false);
   });
   await test("Ohne Option bleibt der volle Lesevorgang unveraendert", async () => {
     const row = await storage.getRenderedBriefingV3("m-1", "mandatsbriefing", "2026-12-08", { strict: true });
+    assert.equal(urls.at(-1).pathname, "/rest/v1/briefings");
     assert.equal(urls.at(-1).searchParams.get("select"), "*");
     assert.deepEqual(row.payload.vorherigerStand, { gross: true }); assert.equal(row.ohneKette, undefined);
   });

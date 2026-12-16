@@ -187,6 +187,11 @@ async function main() {
     assert.equal(zeilen.erfolg?.id, morgen.id);
     assert.equal(zeilen.fehler, null);
     assert.equal((await S.getTagespaketZeilen(fremd.user_id, tag)).paket.id, fremd.id);
+    const liesEinzelzeile = (userId) => S.getRenderedBriefingV3(userId, alt.slot, tag, { ohneKette: true, strict: true });
+    const einzelzeile = await liesEinzelzeile(alt.user_id);
+    assert.deepEqual(einzelzeile, zeilen.paket);
+    assert.equal(einzelzeile.ohneKette, true);
+    assert.deepEqual((await S.getRenderedBriefingV3(alt.user_id, alt.slot, tag, { strict: true })).payload, mitHistorie.payload);
     console.log("PASS Kundenstart liest aktuellen Kopf und Quittungen neben vollständig erhaltener Historie");
     const op03 = require("../lib/helmut/op03-runtime");
     const envAlt = { HELMUT_OP03_LOCAL: process.env.HELMUT_OP03_LOCAL, HELMUT_AUTH_MODE: process.env.HELMUT_AUTH_MODE,
@@ -197,6 +202,8 @@ async function main() {
         op03.bindRequest({ accessToken: jwt("authenticated", { sub: alt.user_id }), mandates: [alt.user_id] });
         assert.deepEqual(await S.getTagespaketZeilen(alt.user_id, tag), zeilen);
         assert.deepEqual(await S.getTagespaketZeilen(fremd.user_id, tag), { paket:null, erfolg:null, fehler:null });
+        assert.deepEqual(await liesEinzelzeile(alt.user_id), einzelzeile);
+        assert.equal(await liesEinzelzeile(fremd.user_id), null);
       });
     } finally {
       for (const [k,v] of Object.entries(envAlt)) {

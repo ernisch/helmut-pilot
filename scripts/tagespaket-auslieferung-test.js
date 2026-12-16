@@ -175,6 +175,55 @@ function bindeTeststand(f) {
     A.equal(f.reads.length, 2); A.equal(JSON.stringify([...f.rows]), before);
     A.equal(result.briefing.paketStatus.fachlicheVollabnahme, false);
   });
+  await test("Einzelner Paketleser bindet die Kurzzeile an Mandat und Kennung und fällt nur bei fehlender View zurück", async () => {
+    const { row } = await state();
+    const meta = { id: row.id, user_id: profile.id, slot: B.SLOT, generated_at: row.generated_at, created_at: row.created_at ?? row.generated_at };
+    const alt = globalThis.fetch, alteEnv = { ...process.env }, anfragen = [];
+    Object.assign(process.env, { SUPABASE_URL: "https://example.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch", HELMUT_V3_STORE: "1" });
+    const view = "/rest/v1/helmut_briefing_kurzzeilen", tabelle = "/rest/v1/briefings";
+    const projektion = { ...meta, inhaltHash: row.payload.inhaltHash, lage: null, profilwechsel: false };
+    let antworten;
+    globalThis.fetch = async (input, options) => {
+      const u = new URL(input);
+      A.equal(u.origin, "https://example.invalid");
+      A.equal(options.method || "GET", "GET");
+      A.equal(u.searchParams.get("id"), "eq." + row.id);
+      A.equal(u.searchParams.get("user_id"), "eq." + profile.id);
+      A.equal(u.searchParams.get("limit"), "2");
+      anfragen.push([u.pathname, u.searchParams.get("select")]);
+      const { status, body } = antworten.shift();
+      return Response.json(body, { status });
+    };
+    const lies = (opts = {}) => S.getRenderedBriefingV3(profile.id, B.SLOT, day, { strict: true, ohneKette: true, ...opts });
+    const kurzzeile = { ...meta, payload: { inhaltHash: row.payload.inhaltHash, profilwechsel: false, weiteresFeld: "intern" } };
+    try {
+      antworten = [{ status: 200, body: [kurzzeile] }];
+      const kurz = await lies();
+      A.deepEqual(kurz.payload, { inhaltHash: row.payload.inhaltHash, profilwechsel: false, lage: null });
+      A.equal(kurz.ohneKette, true);
+      A.equal(Object.keys(kurz).includes("ohneKette"), false);
+      A.deepEqual(anfragen.splice(0), [[view, "id,user_id,slot,generated_at,created_at,payload"]]);
+      antworten = [
+        { status: 404, body: { code: "PGRST205", message: "public.helmut_briefing_kurzzeilen fehlt" } },
+        { status: 200, body: [projektion] }
+      ];
+      A.deepEqual(await lies(), kurz);
+      A.deepEqual(anfragen.splice(0).map(([relation]) => relation), [view, tabelle]);
+      antworten = [{ status: 403, body: { code: "42501", message: "View verweigert" } }];
+      await A.rejects(lies(), /42501/);
+      A.deepEqual(anfragen.splice(0).map(([relation]) => relation), [view]);
+      antworten = [{ status: 200, body: [{ ...kurzzeile, user_id: "fremdes-mandat" }] }];
+      await A.rejects(lies(), { code: "CROSS_TENANT_WRITE" });
+      A.deepEqual(anfragen.splice(0).map(([relation]) => relation), [view]);
+      antworten = [{ status: 200, body: [{ ...kurzzeile, id: "abweichende-kennung" }] }];
+      await A.rejects(lies(), /briefing-lesequittung-abweichend/);
+      A.deepEqual(anfragen.splice(0).map(([relation]) => relation), [view]);
+      const voll = { ...meta, payload: { ...row.payload, vorherigerStand: { id: "vorstand" } } };
+      antworten = [{ status: 200, body: [voll] }];
+      A.deepEqual(await lies({ ohneKette: false }), voll);
+      A.deepEqual(anfragen.splice(0), [[tabelle, "*"]]);
+    } finally { globalThis.fetch = alt; process.env = alteEnv; }
+  });
   await test("Gebündelter Tagesleser prüft Mandat, Tag, Quittung und Quellen bei jedem Start", async () => {
     const f = await state(), zeilen = f.rows, receiptId = L.laufId(profile.id, day);
     const fehlerId = L.laufId(profile.id, day, L.SLOT_FEHLER);
