@@ -494,5 +494,80 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     assert.ok(ticket && ticket.id);
     assert.equal(vollerStand[B.KEY].calls[ticket.id].status, "reserviert");
   });
+  await test("Redaktionsreserve zählt atomar gegen beide Grenzen und hält Bestandsbuchungen unverändert", async () => {
+    const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60, route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
+    const f = fixture(azure);
+    const args = { ...ARGS, model: azure.route.model, runtimeRouteSnapshot: { ...azure.route, authMode: "api-key" } };
+    const erste = await B.reserviere(args, f.deps);
+    const alt = f.read();
+    const auftrag = { id: "00000000-0000-4000-8000-000000000001", commit: "a".repeat(40),
+      datenSha256: "b".repeat(64), betragMicroUsd: 500000, bis: "2026-11-05T13:00:00.000Z" };
+    const reserve = await B.redaktionsreserveBuchen(auftrag, f.deps);
+    assert.equal(reserve.id, auftrag.id);
+    assert.deepEqual(f.read()[B.KEY].calls, alt[B.KEY].calls);
+    assert.deepEqual(f.read().testKostenTage, alt.testKostenTage);
+    const c = B.vertrag(f.deps.env);
+    const stand = B.pruefeBuch(f.read()[B.KEY], c);
+    assert.equal(stand.total, 500000 + erste.reserved);
+    assert.equal(stand.days["2026-11-05"], stand.total);
+    assert.equal(B.tagesstand(f.read()[B.KEY], "2026-11-05", f.deps.env).offenUsd, stand.total / 1e6);
+    assert.deepEqual(await B.redaktionsreserveBuchen(auftrag, f.deps), reserve);
+    await assert.rejects(B.redaktionsreserveBuchen({ ...auftrag, betragMicroUsd: 1 }, f.deps), /redaktionsreserve-existiert/);
+    for (let n = 0; n < 6; n++) await B.reserviere(args, f.deps);
+    await assert.rejects(B.reserviere(args, f.deps), /grenze-erreicht/);
+    f.advance(24 * 60 * 60 * 1000);
+    await B.reserviere(args, f.deps);
+    const folgetag = B.pruefeBuch(f.read()[B.KEY], c);
+    assert.equal(folgetag.days["2026-11-05"], 500000 + 7 * erste.reserved);
+    assert.equal(folgetag.days["2026-11-06"], erste.reserved);
+    assert.equal(folgetag.total, 500000 + 8 * erste.reserved);
+  });
+  await test("Redaktionsreserve ohne bestätigten Schreibausgang und ohne Betriebspuffer stoppt", async () => {
+    const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60, route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
+    const f = fixture(azure);
+    const args = { ...ARGS, model: azure.route.model, runtimeRouteSnapshot: { ...azure.route, authMode: "api-key" } };
+    const auftrag = { id: "00000000-0000-4000-8000-000000000001", commit: "a".repeat(40),
+      datenSha256: "b".repeat(64), betragMicroUsd: 500000, bis: "2026-11-05T13:00:00.000Z" };
+    await B.reserviere(args, f.deps);
+    const alt = f.read();
+    f.fail = true;
+    await assert.rejects(B.redaktionsreserveBuchen(auftrag, f.deps), /CAS unknown/);
+    assert.deepEqual(f.read(), alt);
+    f.fail = false;
+    await assert.rejects(B.redaktionsreserveBuchen({ ...auftrag, id: [auftrag.id] }, f.deps), /redaktionsreserve-ungueltig/);
+    const spaeter = { ...f.deps, storage: { mutateAuthStore(change) {
+      f.advance(60 * 60 * 1000 - 20_000);
+      return f.storage.mutateAuthStore(change);
+    } } };
+    await assert.rejects(B.redaktionsreserveBuchen(auftrag, spaeter), /redaktionsreserve-ablauf-zu-nah/);
+    assert.deepEqual(f.read(), alt);
+    f.advance(-60 * 60 * 1000 + 20_000);
+    for (let n = 0; n < 5; n++) await B.reserviere(args, f.deps);
+    await assert.rejects(B.redaktionsreserveBuchen(auftrag, f.deps), /redaktionsreserve-betriebspuffer/);
+    assert.equal(f.read()[B.KEY].redaktionsAbnahme, undefined);
+    await assert.rejects(B.redaktionsreserveBuchen({ ...auftrag, betragMicroUsd: 500001 }, f.deps), /redaktionsreserve-ungueltig/);
+    const op = require("./ops/redaktionsreserve");
+    await assert.rejects(op.lauf({ schreiben: true, env: f.deps.env, storage: f.storage }), /supabase/);
+  });
+  await test("Deckel-Rückweg nach Ablauf erhält historische Reserve und ursprünglichen Vertragshash", async () => {
+    const D = require("../lib/helmut/betriebskosten-deckel");
+    const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60,
+      route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
+    const f = fixture(azure);
+    const args = { ...ARGS, model: azure.route.model, runtimeRouteSnapshot: { ...azure.route, authMode: "api-key" } };
+    const ticket = await B.reserviere(args, f.deps);
+    await B.abschliessen(ticket, await f.receipt(ticket), f.deps);
+    await B.redaktionsreserveBuchen({ id: "00000000-0000-4000-8000-000000000001", commit: "a".repeat(40),
+      datenSha256: "b".repeat(64), betragMicroUsd: 500000, bis: "2026-11-05T13:00:00.000Z" }, f.deps);
+    const alt = f.read()[B.KEY];
+    const kleiner = D.vertragMitDeckeln(alt.contract, { dailyLimitUsd: 1, totalLimitUsd: 30 });
+    assert.throws(() => D.revisioniere(alt, kleiner, { heruntersetzen: true, jetzt: +f.deps.now() }),
+      /redaktionsabnahme-in-flug/);
+    f.advance(60 * 60 * 1000);
+    const neu = D.revisioniere(alt, kleiner, { heruntersetzen: true, jetzt: +f.deps.now() }).book;
+    assert.deepEqual(neu.redaktionsAbnahme, alt.redaktionsAbnahme);
+    assert.deepEqual(neu.calls, alt.calls);
+    assert.equal(B.pruefeBuch(neu, kleiner).total, alt.bound);
+  });
   console.log(`${count}/${count} Betriebskosten-Gruppen bestanden. Ausschliesslich offline.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
