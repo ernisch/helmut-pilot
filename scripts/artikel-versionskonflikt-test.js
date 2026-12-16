@@ -1491,8 +1491,11 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
         last_error: "zurueckgestellt: titel-only: artikeltext-fehlt" };
       const antwort = async endpoint => {
         const query = new URL(endpoint, "https://local.invalid").searchParams;
-        return query.get("idempotency_key") === "eq." + job.idempotencyKey
-          && query.get("status") === "in.(wartend,laeuft)" ? [geparkt] : [];
+        if (query.get("idempotency_key") !== "eq." + job.idempotencyKey) return [];
+        const status = query.get("status");
+        if (status === "in.(wartend,laeuft)") return [geparkt];
+        if (status !== "in.(wartend,fehlgeschlagen)") return [];
+        return mitKatalogpfad ? [{ ...geparkt, status: "fehlgeschlagen", last_error: "titel-only: artikeltext-fehlt" }] : [geparkt];
       };
       w.deps.request = antwort;
       const Q = require("../lib/helmut/quellen-faelligkeit");
@@ -1543,6 +1546,8 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       w.kanonisch.set(bestand.id, bestand);
       for (const status of [null, { ...geparkt, status: "laeuft" },
         { ...geparkt, last_error: "zurueckgestellt: titel-only: inhalt-video" },
+        { ...geparkt, status: "fehlgeschlagen", last_error: "titel-only: inhalt-video" },
+        { ...geparkt, status: "fehlgeschlagen", last_error: "artikel-abseits: herausgeber-nicht-freigegeben" },
         { ...geparkt, payload: { ...geparkt.payload, quellenstaende: { [bestand.id]: R.standHash(fund) } } }]) {
         w.deps.request = async endpoint => (await antwort(endpoint)).length && status ? [status] : [];
         w.calls.length = 0;

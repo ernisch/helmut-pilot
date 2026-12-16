@@ -134,6 +134,7 @@ async function fuehreQuellenfensterAus(lauf, log) {
 
 // Aufraeumen abgelaufener Verstehensauftraege: nur im echten Betrieb (Supabase gesetzt).
 // Lokale Pruefungen und Tests laufen ohne diese Variablen und bleiben unberuehrt.
+let artikelRueckstandCursor = null;
 async function raeumeAuf(log) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
   try {
@@ -146,6 +147,17 @@ async function raeumeAuf(log) {
       profilIds = (Array.isArray(profile) ? profile : [])
         .map(p => p && p.id).filter(id => typeof id === "string" && id);
     } catch { /* konservative 14-Tage-Regel gilt weiter */ }
+    // Rechte- und Textlücken aus dem aktiven Bestand lösen, bevor die
+    // bestehende Relevanz- und Kapazitätsgrenze greift.
+    try {
+      const { cursor, ...artikel } = await require("./lib/helmut/artikel-warteschlange")
+        .beruhigeAltbestand({ cursor: artikelRueckstandCursor });
+      artikelRueckstandCursor = cursor || null;
+      if (artikel.geprueft || artikel.reaktiviert)
+        log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-rueckstand", ...artikel }));
+    } catch (error) {
+      log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-rueckstand-nicht-bestaetigt", fehlerklasse: error?.name || "unbekannt" }));
+    }
     const ergebnis = await relevanzAufraeumen.lauf({ request: supabaseRequest, limit: 200, profilIds });
     if (ergebnis.geschlossen > 0 || ergebnis.obergrenzeGeschlossen > 0) {
       log(JSON.stringify({ dienst: "quellenworker", ereignis: "relevanz-aufraeumen",

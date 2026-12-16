@@ -197,6 +197,7 @@ jobs:
               test -z "$(ip -6 route show default)"
               test ! -w /var/run/docker.sock
               echo "Isolation bestätigt: nur Loopback, keine externe Route, kein Dockerzugriff"
+              node scripts/lokal.js scripts/artikel-warteschlange-datenbank-test.js
               exec node scripts/lokal.js -- node scripts/quellen-entwicklungspruefung.js "$1" "$2" "$3"
             ' offline "$PRUEFQUELLE" "$PRUEFMANDAT" "$PRUEFVARIANTE"
       - name: Abschlussbeleg für die verpflichtende Datenbankprobe prüfen
