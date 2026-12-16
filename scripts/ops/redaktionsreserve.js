@@ -1,0 +1,42 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const B = require("../../lib/helmut/betriebskosten-budget");
+
+async function lauf({ auftrag, schreiben, env = process.env, storage = require("../../lib/helmut/storage") }) {
+  assert.equal(env.HELMUT_STORAGE_BACKEND, "supabase");
+  assert.equal(env.HELMUT_AUTH_PATCH_V1, "on");
+  assert.match(env.HELMUT_COMMIT_SHA || "", /^[a-f0-9]{40}$/);
+  const c = B.vertrag(env);
+  assert.equal(c.dailyLimitUsd, 2);
+  assert.equal(c.totalLimitUsd, 60);
+  const feld = { strict: true, fields: [B.KEY] };
+  const vorher = (await storage.readAuthStore(feld))?.[B.KEY];
+  B.pruefeBuch(vorher, c);
+  if (!schreiben) return { reserve: vorher.redaktionsAbnahme || null, revision: env.HELMUT_COMMIT_SHA };
+  assert(auftrag, "Einmaliger Abnahmeauftrag erforderlich");
+  const geschrieben = await B.redaktionsreserveBuchen(auftrag, { storage, env });
+  const nachher = (await storage.readAuthStore(feld))?.[B.KEY];
+  B.pruefeBuch(nachher, c);
+  assert.deepEqual(nachher.redaktionsAbnahme, geschrieben, "Reserve ist nach dem Schreiben nicht bestätigt");
+  return { reserve: nachher.redaktionsAbnahme, revision: env.HELMUT_COMMIT_SHA };
+}
+
+if (require.main === module) {
+  (async () => {
+    const [modus, ...rest] = process.argv.slice(2);
+    assert(rest.length === 0 && ["stand", "einmalig-buchen"].includes(modus), "Aufruf: redaktionsreserve.js stand | einmalig-buchen");
+    const schreiben = modus === "einmalig-buchen";
+    const auftragBytes = schreiben ? readFileSync(0) : Buffer.alloc(0);
+    assert(auftragBytes.length <= 2048, "Abnahmeauftrag zu groß");
+    const r = await lauf({ auftrag: schreiben ? JSON.parse(auftragBytes) : null, schreiben });
+    console.log(JSON.stringify(r));
+  })().catch(error => {
+    const grund = /^betriebskosten-[a-z0-9-]+$/.test(error?.reason || "") ? error.reason : "redaktionsreserve-operator-unbestaetigt";
+    console.error(grund);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { lauf };
