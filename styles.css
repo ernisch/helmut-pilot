@@ -10549,3 +10549,231 @@ body .shell > .loading-card { margin: 0 auto; width: 100%; }
 }
 .app-frame.view-helmut .hstand-stand-item { padding: 14px 0; }
 .app-frame.view-helmut .hstand-stand-item .hstand-primary-title { line-height: 24px; }
+
+/* ==========================================================================
+   HELMUT Design 2026-12 — reine Darstellungsschicht (16.12.2026)
+   Ruhig, gruppiert, Apple-nah. Nur Farben, Flaechen, Typografie und Abstaende:
+   kein Inhalt, keine Markup-Logik, keine Daten. Schriften nur lokal (assets/ui/fonts).
+   Dunkel: tiefes Nachtblau mit weichem Licht oben; Hell: dieselben Regeln, helle Werte.
+   ========================================================================== */
+:root {
+  --hl-bg: #050914; --hl-text: #f2efe8; --hl-muted: rgba(245,241,232,.72); --hl-dim: rgba(245,241,232,.58);
+  --hl-accent: #8fa6ff; --hl-surface: rgba(140,165,255,.07); --hl-inner: rgba(160,180,255,.09);
+  --hl-sep: rgba(160,180,255,.10); --hl-glow: rgba(111,143,247,.14); --hl-chrome: rgba(7,11,22,.72);
+  --hl-seg: rgba(140,165,255,.10); --hl-seg-on: rgba(255,255,255,.22); --hl-radius: 22px;
+  --hl-serif: Spectral, Georgia, "Times New Roman", serif;
+  --hl-sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root:not([data-theme="light"]) {
+  --ui-bg: var(--hl-bg); --ui-sidebar: #070c19; --ui-text: var(--hl-text); --ui-muted: var(--hl-muted);
+  --ui-dim: var(--hl-dim); --ui-accent: var(--hl-accent); --ui-surface: #0a1020;
+  --ui-selected: rgba(160,180,255,.10); --ui-border: rgba(160,180,255,.14); --hairline: var(--hl-sep);
+  --bg: var(--hl-bg); --text: var(--hl-text); --muted: var(--hl-muted); --muted-2: var(--hl-dim);
+  --accent: var(--hl-accent); --accent-ink: var(--hl-accent); --line: var(--hl-sep);
+}
+:root[data-theme="light"] {
+  --hl-bg: #f4f5f9; --hl-text: #151a2b; --hl-muted: rgba(21,26,43,.68); --hl-dim: rgba(21,26,43,.58);
+  --hl-accent: #3f5bd0; --hl-surface: rgba(60,80,170,.06); --hl-inner: rgba(40,60,140,.10);
+  --hl-sep: rgba(40,60,140,.12); --hl-glow: rgba(79,111,224,.10); --hl-chrome: rgba(255,255,255,.78);
+  --hl-seg: rgba(60,80,170,.09); --hl-seg-on: #ffffff;
+  --ui-bg: var(--hl-bg); --ui-sidebar: #ebedf4; --ui-text: var(--hl-text); --ui-muted: var(--hl-muted);
+  --ui-dim: var(--hl-dim); --ui-accent: var(--hl-accent); --ui-surface: #ffffff;
+  --ui-selected: rgba(60,80,170,.08); --ui-border: rgba(40,60,140,.16); --hairline: var(--hl-sep);
+  --bg: var(--hl-bg); --text: var(--hl-text); --muted: var(--hl-muted); --muted-2: var(--hl-dim);
+  --accent: var(--hl-accent); --accent-ink: var(--hl-accent); --line: var(--hl-sep);
+}
+html, body { background: var(--hl-bg); }
+.app-frame.app-frame { background: var(--hl-bg) radial-gradient(120% 38% at 50% 0%, var(--hl-glow), transparent 70%) no-repeat; font-family: var(--hl-sans); }
+.app-frame.app-frame .content-shell { background: transparent; }
+
+/* Kopf: Seite beginnt mit der Ueberschrift; kein Bild, kein Datum ausserhalb des Briefings. */
+.app-frame .ui-page-header::before { display: none; }
+.app-frame .ui-page-header { min-height: 0; padding: 0 0 18px; }
+.app-frame .ui-page-header h1 { font: 500 clamp(34px, 3.2vw, 44px)/1.08 var(--hl-serif); letter-spacing: -.012em; color: var(--hl-text); }
+.app-frame .ui-date { font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }
+.app-frame .ui-page-subtitle { font: 400 15px/1.45 var(--hl-sans); color: var(--hl-muted); margin-top: 8px; }
+.app-frame .ui-mandate-context > summary { font: 400 13px/1.4 var(--hl-sans); color: var(--hl-dim); min-height: 36px; }
+.app-frame .ui-page { padding-left: 20px; padding-right: 20px; }
+
+/* Obere Leiste: Zeit-Pille, Profil und Glocke ruhig und klein. */
+.app-frame .topbar .ui-status { background: var(--hl-surface); border: 0; box-shadow: inset 0 0 0 1px var(--hl-inner); font-size: 13px; min-height: 34px; padding: 5px 12px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.app-frame .topbar .ui-status .ui-status-label, .app-frame .topbar .ui-status span { color: var(--hl-muted); font-size: 13px; }
+.app-frame .topbar .profile-avatar { background: var(--hl-surface); border: 0; box-shadow: inset 0 0 0 1px var(--hl-inner); color: var(--hl-text); }
+.app-frame .topbar .update-heart { color: var(--hl-muted); }
+
+/* Gruppierte, runde Flaechen statt Kaesten im Kasten. */
+.app-frame .ui-empty,
+.app-frame .hstand-state-card,
+.app-frame .hstand-stand-list,
+.app-frame .ui-vorgang-list,
+.app-frame .radar2-list,
+.app-frame .radar2-cards,
+.app-frame .buero-draft-list .ui-empty { background: var(--hl-surface); border: 0; border-radius: var(--hl-radius); box-shadow: inset 0 0 0 1px var(--hl-inner); }
+.app-frame .ui-empty { padding: 22px 22px 24px; }
+.app-frame .ui-empty h2 { font: 500 24px/1.2 var(--hl-serif); }
+.app-frame .ui-empty p { font-size: 16px; line-height: 1.55; color: var(--hl-muted); }
+.app-frame .ui-priority-dot { width: 8px; height: 8px; flex-basis: 8px; margin: 0 0 12px; }
+.app-frame .hstand-state-card { padding: 22px; }
+.app-frame .hstand-state-title { font: 500 24px/1.2 var(--hl-serif); }
+.app-frame .hstand-state-mark { display: none; }
+
+/* Listen: gruppierte Zeilen, mindestens 44 px, Pfeil rechts, feine Trennlinien. */
+.app-frame .ui-vorgang-list { overflow: hidden; }
+.app-frame.app-frame .ui-vorgang-row { grid-template-columns: minmax(0, 1fr) 16px; gap: 10px; min-height: 56px; padding: 16px 18px; border: 0; border-bottom: 1px solid var(--hl-sep); border-radius: 0; background: transparent; transition: background .2s ease; }
+.app-frame .ui-vorgang-row:last-child { border-bottom: 0; }
+.app-frame .ui-vorgang-row:active, .app-frame .ui-vorgang-row.is-selected, .app-frame .ui-vorgang-row:hover { background: var(--hl-inner); border-color: transparent; }
+.app-frame .ui-row-title { font: 500 19px/1.3 var(--hl-sans); color: var(--hl-text); overflow-wrap: anywhere; hyphens: manual; }
+.app-frame .ui-row-summary, .app-frame .ui-row-relevance, .app-frame .ui-row-source { font: 400 14px/1.45 var(--hl-sans); color: var(--hl-muted); }
+.app-frame .ui-row-chevron { color: var(--hl-dim); }
+.app-frame .ui-section-heading { display: flex; justify-content: space-between; gap: 12px; margin: 22px 4px 8px; }
+.app-frame .ui-section-heading > span:first-child, .app-frame .ui-eyebrow, .app-frame .hstand-kicker { font: 600 12px/1.5 var(--hl-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--hl-muted); }
+.app-frame .ui-section-heading > span:last-child { font: 400 13px/1.4 var(--hl-sans); color: var(--hl-dim); }
+
+/* Briefing: belegter Stand als eine gruppierte Liste. */
+.app-frame.app-frame .hstand-stand { padding: 0; }
+.app-frame .hstand-kicker { padding: 6px 4px 8px; }
+.app-frame .hstand-kico { display: none; }
+.app-frame.app-frame .hstand-stand-list { margin-top: 0; overflow: hidden; }
+.app-frame.app-frame .hstand-stand-item { padding: 0 18px; border-top: 0; border-bottom: 1px solid var(--hl-sep); }
+.app-frame.app-frame .hstand-stand-item:last-child { border-bottom: 0; }
+.app-frame.app-frame .hstand-stand-details > summary { grid-template-columns: minmax(0, 1fr); min-height: 56px; padding: 14px 28px 14px 0; align-items: center; }
+.app-frame.app-frame .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > summary::before { content: none; }
+.app-frame.app-frame .hstand-stand-details > summary .hstand-primary-title { grid-column: 1; font: 500 19px/1.3 var(--hl-sans); overflow-wrap: anywhere; hyphens: manual; }
+.app-frame.app-frame .hstand-stand-details > :not(summary) { margin-left: 0; }
+.app-frame.app-frame .hstand-stand-details[open] { padding-bottom: 14px; }
+.app-frame .hstand-body { font-size: 16px; line-height: 1.55; color: var(--hl-muted); }
+.app-frame .hstand-quelle-link { color: var(--hl-accent); }
+.app-frame .hstand-status { font-size: 14px; color: var(--hl-text); }
+
+/* Radar: Reiter als schmales Auswahlfeld. */
+.app-frame .radar2-segments { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--hl-seg); margin: 4px 0 12px; }
+.app-frame.app-frame .radar2 .radar2-seg { flex: 1 1 0; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 9px; background: transparent; color: var(--hl-muted); font: 500 13px/1.2 var(--hl-sans); text-align: center; transition: background .2s ease, color .2s ease; }
+.app-frame .radar2-seg.is-active { background: var(--hl-seg-on); color: var(--hl-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+.app-frame .radar2-seg.is-active::after { display: none; }
+.app-frame .radar2-section { margin-top: 26px; }
+.app-frame .radar2-card, .app-frame .radar2-empty { background: transparent; border: 0; border-radius: 0; }
+.app-frame .radar2-card { padding: 16px 18px; border-bottom: 1px solid var(--hl-sep); }
+.app-frame .radar2-card:last-child { border-bottom: 0; }
+.app-frame .radar2-card-title, .app-frame .radar2-row-title { font: 500 18px/1.3 var(--hl-sans); color: var(--hl-text); overflow-wrap: anywhere; hyphens: manual; }
+.app-frame .radar2-card-sub, .app-frame .radar2-row-sub { font: 400 14px/1.45 var(--hl-sans); color: var(--hl-muted); }
+.app-frame .radar2-empty { padding: 16px 18px; font-size: 15px; line-height: 1.5; color: var(--hl-muted); }
+.app-frame .radar2-status { font-size: 13px; color: var(--hl-muted); background: transparent; border: 0; padding-left: 0; }
+.app-frame .radar2-refresh-note { font-size: 13px; color: var(--hl-dim); }
+
+/* Untere Menueleiste (mobil): halbtransparent, Unschaerfe, feine Symbole, aktiver Punkt weiss. */
+@media (max-width: 760px) {
+  .app-frame .mobile-dock { background: var(--hl-chrome); -webkit-backdrop-filter: saturate(160%) blur(22px); backdrop-filter: saturate(160%) blur(22px); border-top: 1px solid var(--hl-sep); box-shadow: none; }
+  .app-frame .mobile-dock button { color: var(--hl-dim); font: 500 11px/1.2 var(--hl-sans); }
+  .app-frame .mobile-dock button.active { color: var(--hl-text); font-weight: 600; }
+  .app-frame .mobile-dock button svg { width: 22px; height: 22px; stroke-width: 1.5; }
+  .app-frame .ui-page { padding: 58px 16px calc(96px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Bewegung: Seite gleitet sanft ein; Zeilen reagieren beim Antippen. */
+@keyframes hlRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.app-frame .ui-page > :not(.ui-master-detail):not(.buero-view) { animation: hlRise .38s cubic-bezier(.22, 1, .36, 1) both; }
+.app-frame .ui-vorgang-row:active, .app-frame .hstand-stand-details > summary:active, .app-frame .radar2-card:active { opacity: .72; }
+@media (prefers-reduced-motion: reduce) { .app-frame .ui-page > * { animation: none; } }
+
+/* Desktop: Seitenleiste bleibt, Inhaltsbreite ruhig begrenzt, Liste plus Detail zweispaltig wie bisher. */
+@media (min-width: 761px) {
+  .app-frame .ui-page { padding: 64px 40px 48px; }
+  .app-frame .ui-page > * { max-width: 880px; margin-left: auto; margin-right: auto; }
+  .app-frame .ui-page > .ui-master-detail, .app-frame .ui-page > .buero-view, .app-frame .ui-page > .radar2 { max-width: 1120px; }
+  .app-frame .sidebar { background: var(--ui-sidebar); }
+}
+
+/* Feinschliff 1: Abstaende oben, Wortmarke im Briefing, Radar-Ueberschriften, Links. */
+.app-frame.app-frame.app-frame .ui-page-header { padding-top: 14px; padding-bottom: 14px; }
+.app-frame.app-frame .radar2-h2 { margin: 0 0 8px 4px; }
+.app-frame.app-frame .radar2-section-head { margin: 0; }
+.app-frame.app-frame .hstand-kicker, .app-frame.app-frame .hstand-kicker span { font: 600 12px/1.5 var(--hl-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--hl-muted); }
+.app-frame.app-frame .topbar .profile-avatar { border: 0; }
+.app-frame.app-frame .hstand-quelle-link, .app-frame.app-frame .hstand a:not(.hstand-btn) { color: var(--hl-accent); }
+.app-frame.app-frame .radar2-empty { background: transparent; }
+@media (max-width: 760px) {
+  .app-frame.app-frame .topbar { top: calc(12px + env(safe-area-inset-top, 0px)); right: 16px; left: 16px; justify-content: space-between; align-items: center; }
+  .app-frame.app-frame .topbar .topbar-brand { display: block; margin-right: auto; font: 500 25px/1 var(--hl-serif); color: var(--hl-text); letter-spacing: -.01em; white-space: nowrap; }
+  .app-frame.app-frame .ui-page { padding-top: 66px; }
+  .app-frame.app-frame.view-helmut .ui-page-header { padding-top: 6px; }
+  .app-frame.app-frame .topbar .topbar-meta { gap: 8px; flex-wrap: nowrap; }
+}
+
+/* Feinschliff 2: Profilknopf ohne Doppelring, Leerzeilen mit Innenabstand, Kopfabstand mobil. */
+.app-frame.app-frame.app-frame .topbar .profile-avatar { border: 0; box-shadow: inset 0 0 0 1px var(--hl-inner); background: var(--hl-surface); width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+.app-frame.app-frame .radar2 .radar2-empty, .app-frame.app-frame .radar2-list > .radar2-empty { padding: 16px 18px; background: transparent; border: 0; }
+@media (max-width: 760px) { .app-frame.app-frame.app-frame .ui-page { padding-top: 82px; } }
+
+/* Feinschliff 3: Seitentitel durchgehend in Spectral. */
+.app-frame.app-frame.app-frame .ui-page h1:not(.hstand-primary-title) { font: 500 clamp(34px, 3.2vw, 44px)/1.1 var(--hl-serif); letter-spacing: -.012em; color: var(--hl-text); }
+@media (max-width: 760px) { .app-frame.app-frame.app-frame .ui-page h1:not(.hstand-primary-title) { font-size: 36px; } }
+
+/* Feinschliff 4: Desktop-Zeilen mit Innenabstand wie mobil. */
+@media (min-width: 761px) {
+  .app-frame.app-frame.app-frame .ui-vorgang-row { padding: 16px 18px; }
+  .app-frame.app-frame.app-frame .ui-vorgang-row .ui-row-content { padding: 0; }
+}
+
+/* Feinschliff 5: gleiche Zeilen in der Lage-Arbeitsflaeche (bestehende !important-Regeln gezielt uebersteuert). */
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row { padding: 16px 18px !important; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row:is(.is-selected, :hover) { background: var(--hl-inner) !important; }
+
+/* Feinschliff 6: Begruessung etwas kleiner, Pfeil in der Zeilenmitte. */
+@media (max-width: 760px) { .app-frame.app-frame.app-frame.view-helmut .ui-page h1:not(.hstand-primary-title) { font-size: 32px; } }
+.app-frame.app-frame.app-frame .hstand-stand-details > summary::after { top: 50%; margin-top: -11px; }
+
+/* Korrektur 16.12.2026 (Abnahme): Kategorie, Zaehlung und Datum bleiben sichtbar — nur ruhiger gestaltet. */
+.app-frame.app-frame.app-frame .ui-vorgang-row { grid-template-columns: 30px minmax(0, 1fr) 16px; gap: 0 8px; }
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-row-number { display: block; font: 400 14px/1.9 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-eyebrow { display: block; margin: 0 0 3px; font: 600 11px/1.4 var(--hl-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .hstand-stand-details > summary { grid-template-columns: 30px minmax(0, 1fr); gap: 0 8px; }
+.app-frame.app-frame.app-frame .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > summary::before { content: counter(stand, decimal-leading-zero); font: 400 14px/1.9 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .hstand-stand-details > summary .hstand-primary-title { grid-column: 2; }
+.app-frame.app-frame.app-frame .hstand-stand-details > :not(summary) { margin-left: 38px; }
+.app-frame.app-frame.app-frame .hstand-stand-item.is-hinweis .hstand-stand-details > summary { grid-template-columns: minmax(0, 1fr); }
+.app-frame.app-frame.app-frame .hstand-stand-item.is-hinweis .hstand-stand-details > summary .hstand-primary-title { grid-column: 1; }
+.app-frame.app-frame.app-frame .hstand-stand-item.is-hinweis .hstand-stand-details > :not(summary) { margin-left: 0; }
+.app-frame.app-frame.app-frame:not(.view-helmut) .ui-page-header .ui-date { display: block; font-size: 13px; color: var(--hl-dim); margin-bottom: 6px; }
+
+/* Admin bleibt ein dichtes Betriebsinstrument: volle Breite, kleinerer Titel (nur Grundtokens uebernommen). */
+@media (min-width: 761px) { .app-frame.app-frame.view-admin .ui-page > * { max-width: none; } }
+.app-frame.app-frame.app-frame.view-admin .ui-page h1 { font-size: 32px; }
+.app-frame.app-frame.app-frame.view-admin .ui-page { padding-top: 70px; }
+
+/* Buero: Themen als gruppierte Flaeche, vollstaendiger Titel (keine Kuerzung mit Auslassung). */
+.app-frame.app-frame.app-frame .buero-draft-list:not(:has(> .ui-empty)) { background: var(--hl-surface); border-radius: var(--hl-radius); box-shadow: inset 0 0 0 1px var(--hl-inner); overflow: hidden; }
+.app-frame.app-frame.app-frame .buero-draft-list .buero-topic-row { padding: 16px 18px; margin: 0; border: 0; border-bottom: 1px solid var(--hl-sep); border-radius: 0; background: transparent; }
+.app-frame.app-frame.app-frame .buero-draft-list .buero-topic-row:last-child { border-bottom: 0; }
+.app-frame.app-frame.app-frame .buero-card-title { display: block; -webkit-line-clamp: unset; line-clamp: unset; max-height: none; overflow: visible; text-overflow: clip; font: 500 19px/1.3 var(--hl-sans); color: var(--hl-text); overflow-wrap: anywhere; hyphens: manual; }
+.app-frame.app-frame.app-frame .buero-more-topics > summary { padding: 14px 18px; }
+.app-frame.app-frame.app-frame .buero-source-link, .app-frame.app-frame.app-frame .buero-view a { color: var(--hl-accent); text-underline-offset: 3px; }
+.buero-format-sheet .buero-source-link { color: var(--hl-accent); }
+
+/* Korrektur: feste Spaltenzuordnung der Vorgangszeile (Nummer | Inhalt | Pfeil), auch mobil. */
+.app-frame.app-frame.app-frame .ui-vorgang-row { display: grid; }
+.app-frame.app-frame.app-frame .ui-vorgang-row > .ui-row-number { grid-column: 1; grid-row: 1; width: auto; }
+.app-frame.app-frame.app-frame .ui-vorgang-row > .ui-row-content { grid-column: 2; grid-row: 1; min-width: 0; width: auto; }
+.app-frame.app-frame.app-frame .ui-vorgang-row > .ui-row-chevron { grid-column: 3; grid-row: 1; align-self: center; }
+
+/* Wortmarke oben auf allen Seiten, auch am Desktop (links in der oberen Leiste). */
+@media (min-width: 761px) {
+  .app-frame.app-frame.app-frame .topbar { left: 40px; right: 32px; justify-content: space-between; align-items: center; }
+  .app-frame.app-frame.app-frame .topbar .topbar-brand { display: block; margin-right: auto; font: 500 25px/1 var(--hl-serif); color: var(--hl-text); letter-spacing: -.01em; }
+}
+.app-frame.app-frame.app-frame .radar2 .radar2-segments .radar2-seg.is-active { background: var(--hl-seg-on); color: var(--hl-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+
+/* Beim Scrollen bleibt der Seitenname in der durchgehenden Kopfleiste sichtbar. */
+.app-frame .content-shell:not(.ui-is-scrolled) .topbar .ui-compact-title { display: none; }
+.app-frame.app-frame .ui-is-scrolled .topbar { top: 0; right: 0; left: 0; }
+.app-frame.app-frame .ui-is-scrolled .topbar .topbar-brand { display: none; }
+
+/* Im mobilen Lage-Detail bleibt der Zurück-Knopf unter der Kopfleiste. */
+@media (max-width: 760px) {
+  .app-frame.app-frame.ui-lage-detail-open .ui-page {
+    padding-top: calc(96px + env(safe-area-inset-top, 0px));
+    scroll-padding-top: calc(88px + env(safe-area-inset-top, 0px));
+  }
+}
+
+/* Die gerundete Liste schneidet außen liegende Fokusringe ab. */
+.app-frame .ui-vorgang-list .ui-vorgang-row:focus-visible { outline-offset: -3px; }
