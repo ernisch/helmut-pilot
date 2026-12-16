@@ -123,6 +123,7 @@ const WERKZEUG_VERWEIGERUNG = new Set([
 // Suiten, die NICHT offline lauffähig sind (Netz, Production-URL, Live-LLM, echte DB)
 // oder die keine Tests, sondern Werkzeuge/Backfills sind.
 const DENYLIST = new Set([
+  "artikel-warteschlange-datenbank-test.js", // Pflicht im produktionsnahen Morgen mit isolierter PostgreSQL und PostgREST
   "ko-quellenfassungen-datenbank-test.js", // eigener Pflichtschritt PG17/PostgREST; keine positive Abnahme ohne native Umgebung
   "speicherentlastung-datenbank-test.js", // echte PostgreSQL- und PostgREST-Prüfung im Datenbankschritt
   "verarbeitungskern-claim-datenbank-test.js", // nur expliziter netzloser PG17-Kernschritt mit eigenem Testcontainer
