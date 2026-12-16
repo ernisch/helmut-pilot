@@ -494,9 +494,15 @@ api.setProfile(profile, profile.id);
 
 api.setBriefing({ lageBriefing: { available: true, fromCache: true, qualitaet: { version: 1 }, vorgaenge: [pflegeVorgang], paragraphs: [
   { text: "Zugeordneter gespeicherter Lageabsatz.", vorgangIds: [pflegeVorgang.id],
+    relevanz: { satz: "Der Vorgang betrifft Ihr Fachgebiet Pflege." },
     sources: pflegeVorgang.sources.map((s,i) => ({ ...s, quelleId: "q-geprueft-" + i })) },
-  { text: "FREMDER_ABSATZ", vorgangIds: ["vg-fremd"], sources: [] }
+  { text: "FREMDER_ABSATZ", vorgangIds: ["vg-fremd"],
+    relevanz: { satz: "Fremder Bezug." },
+    sources: pflegeVorgang.sources.map((s,i) => ({ ...s, quelleId: "q-fremd-" + i })) }
 ] } });
+check("Lagekopf zählt den belegten Mandatsbezug des zugeordneten Detailabsatzes",
+  api.lageView().includes("1 mit Bezug zu Ihrem Profil.")
+  && !api.lageView().includes("kein Mandatsbezug ausgewiesen"));
 const quellenDetail = api.lageSheet({ ...pflegeVorgang, whyRelevant: "Zusaetzliche politische Bedeutung." });
 check("Originalquellen stehen vor zusaetzlicher Einordnung", quellenDetail.indexOf("Originalquellen")
   < quellenDetail.indexOf("Zusätzliche Einordnung"));

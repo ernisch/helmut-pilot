@@ -5133,7 +5133,10 @@ function lageKurzfassung(items) {
   const liste = Array.isArray(items) ? items : [];
   if (!liste.length) return { titel: "Heute kein Thema mit belastbarem Inhalt.",
     text: "Die Meldungen des Tages finden Sie im Radar." };
-  const mitMandat = liste.filter((v) => lageField(v && v.relevanz && v.relevanz.satz)).length;
+  const absatzBezuege = new Set(lageGepruefteAbsaetze(lageData())
+    .filter(p => lageField(p.relevanz?.satz)).map(p => p.vorgangIds[0]));
+  const mitMandat = liste.filter(v => lageField(v?.relevanz?.satz)
+    || (!v?.quellenhinweis && absatzBezuege.has(lageAnzeigeId(v)))).length;
   const text = mitMandat === 0 ? "Für diese Themen ist hier kein Mandatsbezug ausgewiesen."
     : mitMandat === 1 ? "1 mit Bezug zu Ihrem Profil." : `${mitMandat} mit Bezug zu Ihrem Profil.`;
   return { titel: liste.length === 1 ? "Heute 1 Thema." : `Heute ${liste.length} Themen.`, text };
