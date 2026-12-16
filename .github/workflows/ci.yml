@@ -50,8 +50,18 @@ concurrency:
   cancel-in-progress: ${{ inputs.mode != 'mock100' }}
 
 jobs:
+  morgen-datenbank:
+    name: Produktionsnaher Morgen mit isolierter Datenbank
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    uses: ./.github/workflows/manuelle-quellenpruefung.yml
+    with:
+      quelle: produktionsnah
+      mandat: ohne
+      pruefvariante: pilot-paketerholung
+
   offline-suite:
-    if: inputs.mode != 'mock100'
+    needs: morgen-datenbank
+    if: always() && !cancelled() && inputs.mode != 'mock100'
     name: Syntax + Offline-Suiten
     runs-on: ubuntu-latest
     # CI35207010979: 397/397 Suiten erfolgreich in779s, aber inklusive Setup
@@ -88,6 +98,16 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     steps:
+      - name: Ergebnis des produktionsnahen Morgens verlangen
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          MORGEN_DATENBANK_ERGEBNIS: ${{ needs.morgen-datenbank.result }}
+          MORGEN_DATENBANK_KOPF: ${{ needs.morgen-datenbank.outputs.gepruefter_commit }}
+          ERWARTETER_KOPF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -e
+          test "$MORGEN_DATENBANK_ERGEBNIS" = success
+          test "$MORGEN_DATENBANK_KOPF" = "$ERWARTETER_KOPF"
       - uses: actions/checkout@v4
         with:
           # Volle Historie: der Bereichs-Regressionsschritt vergleicht den PR-Kopf mit dem
@@ -1233,7 +1253,16 @@ jobs:
         if: steps.plan.outputs.core == 'true'
         env:
           HELMUT_SOURCE_MODE: "off"
-        run: node scripts/lokal.js -- node scripts/run-offline-tests.js --fast-core
+        run: |
+          zusatz=()
+          case "$GITHUB_EVENT_NAME" in pull_request|push) zusatz+=(--ohne-morgenpflicht);; esac
+          node scripts/lokal.js -- node scripts/run-offline-tests.js --fast-core "${zusatz[@]}"
+
+      - name: Kritische Morgenregressionen aus #1635
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          HELMUT_SOURCE_MODE: "off"
+        run: node scripts/lokal.js -- node scripts/run-offline-tests.js --morgenpflicht
 
       - name: Offline-Testsuiten (ohne Netz/DB/LLM/Secrets)
         if: steps.plan.outputs.standard == 'true'
@@ -1251,7 +1280,10 @@ jobs:
         # ausdrücklich, was hier ohnehin gilt — dieser Lauf ist offline.
         env:
           HELMUT_SOURCE_MODE: "off"
-        run: node scripts/lokal.js -- node scripts/run-offline-tests.js
+        run: |
+          zusatz=()
+          case "$GITHUB_EVENT_NAME" in pull_request|push) zusatz+=(--ohne-morgenpflicht);; esac
+          node scripts/lokal.js -- node scripts/run-offline-tests.js "${zusatz[@]}"
 
       - name: Bereichs-Regression (nur geänderte Fachbereiche)
         if: steps.plan.outputs.area == 'true'
@@ -1272,7 +1304,9 @@ jobs:
           echo "Geaenderte Dateien seit $BASE:"
           CHANGED="$(git diff --name-only "$BASE" "${{ github.event.pull_request.head.sha || github.sha }}")"
           printf '%s\n' "$CHANGED"
-          node scripts/lokal.js -- node scripts/run-offline-tests.js --aendert "$CHANGED" --nur-bereich
+          zusatz=()
+          case "$GITHUB_EVENT_NAME" in pull_request|push) zusatz+=(--ohne-morgenpflicht);; esac
+          node scripts/lokal.js -- node scripts/run-offline-tests.js --aendert "$CHANGED" --nur-bereich "${zusatz[@]}"
 
       - name: Z22-Datenbanknachweis §1–§11 gegen echte PostgreSQL + echtes PostgREST (fail-closed)
         if: steps.plan.outputs.database == 'true'
@@ -1683,11 +1717,11 @@ jobs:
         run: |
           echo 'App, UI, Auth und gespeicherter Paketleser unveraendert; kein neuer Chromiumlauf/PASS. Historische Browserbelege erhalten.' >> "$GITHUB_STEP_SUMMARY"
       - name: Abhängigkeiten installieren (aus package-lock.json)
-        if: steps.plan.outputs.browser == 'true' || steps.plan.outputs.lieferreparatur == 'true' || steps.plan.outputs.lageteilstand == 'true' || steps.plan.outputs.kundenansichten == 'true' || steps.plan.outputs.briefingfenster == 'true' || steps.plan.outputs.radarartikel == 'true'
+        if: github.event_name == 'pull_request' || github.event_name == 'push' || steps.plan.outputs.browser == 'true' || steps.plan.outputs.lieferreparatur == 'true' || steps.plan.outputs.lageteilstand == 'true' || steps.plan.outputs.kundenansichten == 'true' || steps.plan.outputs.briefingfenster == 'true' || steps.plan.outputs.radarartikel == 'true'
         run: npm ci
       - name: Playwright + Chromium installieren
         id: chromium
-        if: steps.plan.outputs.browser == 'true' || steps.plan.outputs.lieferreparatur == 'true' || steps.plan.outputs.lageteilstand == 'true' || steps.plan.outputs.kundenansichten == 'true' || steps.plan.outputs.briefingfenster == 'true' || steps.plan.outputs.radarartikel == 'true'
+        if: github.event_name == 'pull_request' || github.event_name == 'push' || steps.plan.outputs.browser == 'true' || steps.plan.outputs.lieferreparatur == 'true' || steps.plan.outputs.lageteilstand == 'true' || steps.plan.outputs.kundenansichten == 'true' || steps.plan.outputs.briefingfenster == 'true' || steps.plan.outputs.radarartikel == 'true'
         run: |
           # Version gepinnt (Review-Fix): ohne Pin zöge jeder CI-Lauf die neueste
           # Playwright/Chromium-Version — ein Release könnte das Merge-Gate ohne
@@ -1822,6 +1856,12 @@ jobs:
         run: |
           echo '13 erfolgreiche Browser-Einzelpruefungen als Teilbeleg WIEDERVERWENDET aus https://github.com/ernisch/helmut-pilot/actions/runs/43511072972/job/132181165997 ; damaliger Gesamtjob FAIL wegen zweier Ruhelage-Timingfaelle, hier keine Umwertung.' >> "$GITHUB_STEP_SUMMARY"
           node scripts/lokal.js -- node scripts/browser-smoke-test.js --tagespaket-jsonb --nur-ruhelage
+      - name: Kundenleser für gespeicherten Morgen auf Desktop und Mobil
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          HELMUT_REQUIRE_BROWSER: "1"
+          HELMUT_SOURCE_MODE: "off"
+        run: node scripts/lokal.js -- node scripts/browser-smoke-test.js --tagespaket-jsonb
       - name: Browser-Smoke (Desktop + Mobil, lokaler In-Process-Server)
         if: steps.plan.outputs.browser == 'true' && steps.plan.outputs.radarpartei != 'true' && steps.plan.outputs.lagemandat != 'true' && steps.plan.outputs.briefingfolge != 'true' && steps.plan.outputs.quellenbedarf != 'true' && steps.plan.outputs.destatisanzeige != 'true'
         # PR1251 nutzt oben den eigenen Quellenhinweis-Browser; generische Altfixture

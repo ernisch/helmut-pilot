@@ -32,7 +32,8 @@ const pflichtquellenStoerungen = Object.freeze(pflichtquellen ? [
 ] : []);
 
 function vorbereiten(basis) {
-  const mandat = { ...basis.mandat, relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
+  const mandat = { ...basis.mandat, party: "SPD", faction: "SPD", state: "Hessen",
+    relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
   const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
   const { v1Sources } = require("../../lib/helmut/sources");
   const vorlagen = basis.katalog();
