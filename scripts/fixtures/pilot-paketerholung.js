@@ -43,7 +43,9 @@ function pruefeTag(bericht, ersterTag, original) {
   const vollstaendigGelesen = a => a?.gebunden && a.vollstaendig && !a.briefing.sichtbareQuellenluecke
     && versorgung(a, "kein-bekannter-rueckstand") && a.briefing.informationsluecken.length === 0;
   const frist = Date.parse(`${bericht.tag}T06:30:00Z`);
-  const lage = bericht.laeufe.filter(lauf => lauf.lage);
+  // Der gemeinsame UTC-Plan enthält Sommer- und Winteraufrufe.
+  // Nur Aufrufe außerhalb des Berliner Fensters haben keine Ausgabepflicht.
+  const lage = bericht.laeufe.filter(lauf => lauf.lage && lauf.grund !== "kein-berliner-ausgabefenster");
   const morgen = bericht.laeufe.filter(lauf => lauf.morgenversorgung);
   const uhrzeiten = laeufe => laeufe.map(lauf =>
     new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", timeStyle: "short" })
