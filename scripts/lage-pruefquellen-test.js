@@ -120,15 +120,15 @@ console.log("PASS DIP-Metadaten bleiben typisiert; echte Auszuege und Fremdquell
     await A.rejects(ai.generateLageBriefing(sources,profile,{politicianId:profile.id,
       gespeicherterEntwurf:receipt.entwurf,gespeichertePruefung:receipt.pruefung}),
       e=>e.code==="LAGE_AI_FAILURE"&&e.diagnose.fehler.includes("aussage-unbelegt")
-        &&!ai.istLokalAbgewiesenerLageEntwurf(e));
+        &&ai.lageAblehnungsphase(e)==="pruefung");
     const unbelegt={paragraphs:paragraphs.map((p,j)=>j===0
       ? {...p,text:"Heute findet die Beratung statt."}:p)};
     await A.rejects(ai.generateLageBriefing(sources,profile,{politicianId:profile.id,
       gespeicherterEntwurf:unbelegt,gespeichertePruefung:receipt.pruefung,
       beforeReview:()=>A.fail("Abgewiesener Entwurf darf keinen Reviewstart auslösen")}),
-      e=>ai.istLokalAbgewiesenerLageEntwurf(e));
+      e=>ai.lageAblehnungsphase(e)==="entwurf");
   }
-  A.equal(ai.istLokalAbgewiesenerLageEntwurf({code:"LAGE_AI_FAILURE",grund:"ai-text-source-support"}),false);
+  A.equal(ai.lageAblehnungsphase({code:"LAGE_AI_FAILURE",grund:"ai-text-source-support"}),undefined);
   A.equal(writes,4);A.deepEqual([...rows],originalRows);
   // Konkreter attribuierter Titel braucht weiterhin ein positives unabhaengiges
   // Review; dessen negative Antwort darf nicht automatisch umgewertet werden.

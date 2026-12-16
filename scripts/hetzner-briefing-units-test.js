@@ -267,7 +267,7 @@ async function main() {
   // darf bei einem unklaren Mandat nicht freigegeben werden.
   const abgelehnt = { available: false, reason: "ai-text-source-support",
     diagnose: { absatz: null, fehler: ["aussage-unbelegt"] } };
-  const bestaetigt = { ...abgelehnt, entwurfAbgewiesen: true };
+  const bestaetigt = { ...abgelehnt, fachlichAbgewiesen: true };
   const zweites = { id: "local-morgen-unklar" };
   const opts = { nowMs: Date.parse("2026-12-16T05:45:00Z") };
   const ablauf = await run([profil], { ...opts, results: { [profil.id]: bestaetigt } });
@@ -291,6 +291,21 @@ async function main() {
     const gemischt = await run([profil, zweites], { ...opts, results: { [profil.id]: bestaetigt,
       [zweites.id]: { available: false, reason: "verarbeitung-ausgang-unklar" } } });
     assert.equal(ausgabeAntwort(200, gemischt.response).ausgabeAbgeschlossen, false);
+    const teilstand = { available: true, fromCache: true, teilstand: { vollstaendig: false } };
+    const altUndBestaetigteAblehnung = await run([profil], { ...opts, results: { [profil.id]: {
+      ...teilstand, fachlichAbgewiesen: true, ablehnungsgrund: "ai-text-source-support"
+    } } });
+    assert.equal(altUndBestaetigteAblehnung.response.results[0].available, true);
+    assert.equal(altUndBestaetigteAblehnung.response.vollstaendig, false);
+    assert.equal(altUndBestaetigteAblehnung.rows[0].status, "failed");
+    assert.equal(ausgabeAntwort(200, altUndBestaetigteAblehnung.response).ausgabeAbgeschlossen, true);
+    const alterTeilstand = await run([profil], { ...opts, results: { [profil.id]: {
+      ...teilstand, ausgangOffen: true
+    } } });
+    assert.equal(alterTeilstand.response.results[0].available, true);
+    assert.equal(alterTeilstand.response.results[0].reason, "verarbeitung-ausgang-unklar");
+    assert.equal(alterTeilstand.rows[0].status, "failed");
+    assert.equal(ausgabeAntwort(200, alterTeilstand.response).ausgabeAbgeschlossen, false);
     const ohneQuittung = await run([profil], {
       ...opts, telemetryFailure: true, results: { [profil.id]: bestaetigt }
     });
