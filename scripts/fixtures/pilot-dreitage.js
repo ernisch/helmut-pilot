@@ -32,17 +32,23 @@ const pflichtquellenStoerungen = Object.freeze(pflichtquellen ? [
 ] : []);
 
 function vorbereiten(basis) {
-  const mandat = { ...basis.mandat, party: "SPD", faction: "SPD", state: "Hessen",
+  const grundprofil = paketerholung ? basis.mandat15Dez : { ...basis.mandat, state: "Hessen" };
+  const mandat = { ...grundprofil, party: "SPD", faction: "SPD",
     relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
   const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
   const { v1Sources } = require("../../lib/helmut/sources");
-  const vorlagen = basis.katalog();
+  const vorlagen = basis.katalog(false, false, false, paketerholung);
   const termine = vorlagen.retrievalPaths.filter(p => p.method === "structured_download");
-  const pfade = new Map([...modell.retrievalPaths, ...termine].map(p => [p.id, p]));
-  const retrievalPaths = soll.katalog.map(id => {
+  // Der Nachzug prüft die fachlichen Paketzuordnungen. Die RSS-Antworten
+  // laufen durch den Worker und der Prüfstand legt dafür keine Quittungen an.
+  const zusatzPfade = vorlagen.morgenBelegPfade || [];
+  const pfade = new Map([...modell.retrievalPaths, ...termine, ...zusatzPfade].map(p => [p.id, p]));
+  const katalogIds = new Set([...soll.katalog, ...zusatzPfade.map(p => p.id)]);
+  const retrievalPaths = [...katalogIds].map(id => {
     assert(pfade.has(id), `Öffentlicher Pilotweg fehlt ${id}`);
     const { legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority,
-      max_items, status, activation_mode, expected_frequency } = { ...pfade.get(id), ...soll.abweichungen[id] };
+      max_items, status, activation_mode, expected_frequency } = { ...pfade.get(id), ...soll.abweichungen[id],
+      ...(zusatzPfade.some(p => p.id === id) ? { status: "healthy", activation_mode: "auto" } : {}) };
     return { id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority,
       max_items, status, activation_mode, expected_frequency };
   });
@@ -51,18 +57,28 @@ function vorbereiten(basis) {
   const legacy = new Map(legacySources.map(q => [q.id, q]));
   const quellen = new Map(retrievalPaths.map(p => [p.id, p.method === "api" ? { url: p.url } : toCrawlerSource(p, legacy)]));
   const publisherIds = new Set(retrievalPaths.map(p => p.publisher_id));
-  const publishers = modell.publishers.filter(p => publisherIds.has(p.id))
+  const katalogHerausgeber = new Map([...vorlagen.publishers, ...modell.publishers].map(p => [p.id, p]));
+  const publishers = [...katalogHerausgeber.values()].filter(p => publisherIds.has(p.id))
     .map(({ id, name, canonical_domain, publisher_type, evidence_role }) => ({ id, name, canonical_domain, publisher_type, evidence_role }));
   assert.equal(publishers.length, publisherIds.size);
-  const paketLinks = vorlagen.packagePaths.filter(l => termine.some(t => t.id === l.retrieval_path_id));
+  const paketLinks = vorlagen.packagePaths.filter(l => katalogIds.has(l.retrieval_path_id));
+  const bundLinks = new Set(paketLinks.filter(l => l.package_id === "pkg-bund-basis").map(l => l.retrieval_path_id));
   const pakete = new Set(["pkg-bund-basis", ...paketLinks.map(l => l.package_id)]);
   const packages = vorlagen.packages.filter(p => pakete.has(p.id));
-  const packagePaths = [...paketLinks, ...retrievalPaths.filter(p => p.method !== "structured_download")
+  const packagePaths = [...paketLinks, ...retrievalPaths.filter(p => p.method !== "structured_download" && !bundLinks.has(p.id))
     .map(p => ({ package_id: "pkg-bund-basis", retrieval_path_id: p.id }))];
   const { mandateNewsSources, personNewsSource } = require("../../lib/helmut/scheduler");
   const mandatsquellen = [...mandateNewsSources(mandat), personNewsSource(mandat)];
   assert.equal(mandatsquellen.length, 7);
-  assert.equal(hashWege(quellen), soll.wegeHash, "Katalogleser muss die öffentliche Planprobe exakt binden");
+  if (paketerholung) {
+    const bereiche = require("../../lib/helmut/morgen-abdeckung").planFuerMandat(mandat,
+      { retrievalPaths, publishers, packages, packagePaths });
+    assert.equal(bereiche?.length, 18, "Informationsbedarf des synthetischen Testmandats");
+    assert.deepEqual(bereiche.filter(b => !b.pfade.length).map(b => b.name), [],
+      "Der Prüfkatalog muss jeden Pflichtbereich über einen echten Abrufweg abdecken");
+  } else {
+    assert.equal(hashWege(quellen), soll.wegeHash, "Katalogleser muss die öffentliche Planprobe exakt binden");
+  }
   return { mandat, katalog: { retrievalPaths, publishers, packages, packagePaths }, legacySources,
     quellen, mandatsquellen, manifest: soll.manifest };
 }

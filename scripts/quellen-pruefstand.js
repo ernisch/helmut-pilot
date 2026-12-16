@@ -288,7 +288,7 @@ function kundenstand(stand, zeitMs, tag, profil) {
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
   const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), profil || null, Boolean(betriebstag || paketerholung));
   if (paketerholung && profil) paketerholung.sichereAnsichten(html, zeitMs);
-  const konkreteLuecken = zweiMandateTeilmorgen || pilotMorgenAusfall || pilotMorgenTeilfeed;
+  const konkreteLuecken = zweiMandateTeilmorgen || pilotMorgenAusfall || pilotMorgenTeilfeed || paketerholung;
   const informationsluecken = konkreteLuecken ? require("../lib/helmut/morgen-abdeckung").luecken(kopf?.versorgung) : [];
   return {
     gelesenAm: new Date(zeitMs).toISOString(),
@@ -305,8 +305,7 @@ function kundenstand(stand, zeitMs, tag, profil) {
       ...(paketerholung ? { prioritaeten: kopf?.primaryItem ? 1 + (kopf.items?.length || 0) : 0,
         art: kopf?.tagesAnlass?.art ?? null, original: kopf?.primaryItem?.sourceUrl ?? null,
         belegSichtbar: Boolean(kopf?.primaryItem?.sourceUrl && html.briefing.includes(kopf.primaryItem.sourceUrl)),
-        mandatsbezugSichtbar: html.briefing.includes("betrifft Ihren Hauptausschuss Arbeit und Soziales"),
-        abrufe: kopf?.versorgung?.pflichtAbrufabdeckung ?? null } : {}) },
+        mandatsbezugSichtbar: html.briefing.includes("betrifft Ihren Hauptausschuss Arbeit und Soziales") } : {}) },
     lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
       sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url) },
     radar: { vorhanden: Boolean(radar), status: radar?.status ?? null,
