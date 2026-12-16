@@ -867,6 +867,7 @@ async function main(schreibeZwischenstand) {
         laeufe.push({ slot: slot.zeit, startVerzoegerungS: verzoegerung, pfad: slot.path, ok: r.ok ?? null,
           grund: r.grund || r.reason || r.lauftelemetrie?.fehlerklasse || null, arbeitsfenster: Boolean(r.arbeitsfenster),
           simulierteMs: uhr.now() - soll * 1000,
+          ...(paketerholung && (istLage || istMorgen) ? { laufquittung: r.lauftelemetrie?.gespeichert === true } : {}),
           ...(istLage ? { lage: { gespeichert: r.prewarmed ?? 0, vollstaendig: r.vollstaendig === true,
             ergebnisse: (r.results || []).map(({ available, reason, diagnose }) => ({ available, reason, diagnose })) } } : {}),
           ...(istMorgen ? { morgenversorgung: r.versorgung ?? null,

@@ -54,9 +54,9 @@ function pruefeTag(bericht, ersterTag, original) {
     && a.briefing.prioritaeten >= 1 && a.briefing.prioritaeten <= 3;
   return {
     regulaereMorgenslots: isDeepStrictEqual(uhrzeiten(lage), ["06:45", "06:55"])
-      && lage.every(lauf => lauf.lage.gespeichert === 1)
+      && lage.every(lauf => lauf.laufquittung && lauf.lage.gespeichert === 1)
       && isDeepStrictEqual(uhrzeiten(morgen), ["07:10", "07:20"])
-      && morgen.every(({ morgenversorgung, morgenergebnisse }) => morgenversorgung.ausgabeAbgeschlossen
+      && morgen.every(({ laufquittung, morgenversorgung, morgenergebnisse }) => laufquittung && morgenversorgung.ausgabeAbgeschlossen
         && morgenversorgung.quittungen === 1 && morgenversorgung.fehlgeschlagen === 0
         && morgenergebnisse.length === 1 && morgenergebnisse[0].paketBeleg?.verifiziert),
     morgenBis0730: vormittag?.gebunden && vormittag.vollstaendig === !ersterTag
