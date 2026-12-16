@@ -2891,6 +2891,8 @@ function renderAdmQuellen() {
   const wd = (src && src.watchdog) || {};
   const wdRow = (w, name, desc) => {
     if (!w || !w.verfuegbar) return dsRow(name, `<span class="ds-sub">${ADM_DASH} (Workflow-Datei nicht lesbar)</span>`);
+    if (w.aktiv === null && w.zeitplanUtc) return dsRow(name,
+      `<span class="ds-warn">Aktivierung unbestätigt</span> <span class="ds-sub">· ${escapeHtml(w.zeitplanUtc)} UTC · ${escapeHtml(desc)}</span>`);
     return dsRow(name, w.aktiv
       ? `<span class="ds-ok">aktiv</span> <span class="ds-sub">· ${escapeHtml(w.zeitplanUtc || "")} UTC · ${escapeHtml(desc)}</span>`
       : `<span class="ds-warn">nur manuell</span> <span class="ds-sub">· Zeitplan bewusst deaktiviert (Freigabepunkt) · ${escapeHtml(desc)}</span>`);

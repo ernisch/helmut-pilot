@@ -14,7 +14,7 @@
 // Betriebsmetadaten zeigen den aktuellen zeitplan.json-Zeitplan unverfaelscht;
 // briefing-watchdog.yml hat keinen schedule
 // (verfuegbar + inaktiv, zeitplanUtc:null, manuell dispatchbar) und health-watch.yml
-// hat den Zeitplan auskommentiert (verfuegbar + inaktiv, zeitplanUtc:null).
+// zeigt den Zeitplan ohne eine unbestätigte Aktivierung zu behaupten.
 // Es werden keine Fixtures oder Caches im Admin angelegt.
 
 const http = require("http");
@@ -161,8 +161,8 @@ async function login(port, email, password) {
       sources.watchdog.briefingWatchdog.aktiv === false &&
       sources.watchdog.briefingWatchdog.zeitplanUtc === null,
       `wd=${JSON.stringify(sources.watchdog && sources.watchdog.briefingWatchdog)}`);
-    check("B sources-status: Health-Watch ehrlich inaktiv (Zeitplan auskommentiert)",
-      sources.watchdog.healthWatch.verfuegbar === true && sources.watchdog.healthWatch.aktiv === false && sources.watchdog.healthWatch.zeitplanUtc === null);
+    check("B sources-status: Health Watch geplant und Aktivierung unbestätigt",
+      sources.watchdog.healthWatch.verfuegbar === true && sources.watchdog.healthWatch.aktiv === null && sources.watchdog.healthWatch.zeitplanUtc === "11,41 * * * *");
 
     // Keine Geheimnisse in irgendeiner neuen Antwort.
     const allBodies = JSON.stringify([budget, cpu, pr, audit, fb, customers, sources]);

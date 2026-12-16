@@ -7618,13 +7618,15 @@ function readCronSchedule(config = CRON_SCHEDULE_CONFIG) {
 }
 
 // GitHub-Actions-Waechter aus den Workflow-Dateien lesen (nicht hartkodieren):
-// aktiv = mindestens ein NICHT auskommentierter "cron:"-Eintrag.
+// Ein UTC-Zeitplan im Repository allein kann eine externe Freigabe nicht belegen.
 function readWorkflowWatchdog(rel) {
   try {
     const raw = fs.readFileSync(path.join(root, rel), "utf8");
     const activeLines = raw.split("\n").filter((line) => !/^\s*#/.test(line));
     const match = activeLines.join("\n").match(/cron:\s*["']?([0-9*\/,\- ]+)["']?/);
-    return { verfuegbar: true, aktiv: Boolean(match), zeitplanUtc: match ? match[1].trim() : null, quelle: rel };
+    const externeFreigabe = activeLines.some(line => /^\s*if:.*\bvars\.HELMUT_HEALTH_WATCH_ACTIVE\b/.test(line));
+    return { verfuegbar: true, aktiv: match && externeFreigabe ? null : Boolean(match),
+      zeitplanUtc: match ? match[1].trim() : null, quelle: rel };
   } catch (_) {
     return { verfuegbar: false, aktiv: null, zeitplanUtc: null, quelle: rel };
   }
