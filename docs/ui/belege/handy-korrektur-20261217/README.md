@@ -20,6 +20,7 @@ Kein Markup, kein JS, keine Daten, keine Tests geändert. Motor, API, Datenhaltu
 | Quellenzeile bricht mit alleinstehendem „·“ um | Name und Datum mit Abstand, kein alleinstehender Trenner |
 | „Format wählen“ im Büro wirkt wie Fließtext | als Aktion in Akzentfarbe |
 | Radar-Kopf: großer Leerraum zwischen Mandatszeile und Quellenstand | doppelten Abstand entfernt, Kopf bei 390 px von 222 auf 180 px Höhe (gemessen, synthetische Daten) |
+| Lage-Kopf: großer Leerraum zwischen Mandatszeile und „Politische Vorgänge“; Hinweiszeilen (Mandat, Quellenstand, Prüfzeitraum, Briefing-Zeitangaben) wirken zu laut | Abstand im Lage-Kopf verkleinert; dieselben Hinweiszeilen mit identischem Text, aber kleiner (12,5 bis 13 px) und gedämpfter. Nichts entfernt oder versteckt (Regel 12). |
 
 ## Bilder
 `<ansicht>-<dunkel|hell>-<mobil-390|desktop-1440>-vorher-links-nachher-rechts.png`: links Stand auf `main` (nach #1762), rechts mit dieser Änderung.

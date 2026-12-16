@@ -10866,3 +10866,12 @@ html, body { background: var(--hl-bg); }
 /* 11 · Radar-Kopf: Mandatszeile und Quellenstand ohne doppelten Leerraum (Handy-Abnahme 17.12.2026). */
 .app-frame.app-frame.app-frame.view-radar .radar2-header .ui-page-header { padding-bottom: 2px; }
 .app-frame.app-frame.app-frame.view-radar .radar2 .radar2-status { margin-top: 0; padding: 4px 0; }
+
+/* 12 · Ruhigere Hinweiszeilen und Lage-Kopf (Handy-Abnahme 17.12.2026): gleicher Text, leiseres Gewicht, engerer Takt. */
+.app-frame.app-frame.app-frame.view-briefing .ui-lage-page-heading .ui-page-header { padding-bottom: 2px; }
+.app-frame.app-frame.app-frame.view-briefing .ui-lage-workspace .ui-master > .ui-section-heading:first-child { margin-top: 6px; }
+.app-frame.app-frame.app-frame .ui-page-header .ui-mandate-context > summary { font-size: 13px; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-radar .radar2-status { font-size: 13px; }
+.app-frame.app-frame.app-frame.view-radar .radar2-refresh-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-helmut .hstand-meta-line, .app-frame.app-frame.app-frame.view-helmut .hstand-meta-line span,
+.app-frame.app-frame.app-frame.view-helmut .ui-evidence-note { font-size: 12.5px; line-height: 1.5; color: var(--hl-dim); }
