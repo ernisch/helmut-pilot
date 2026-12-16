@@ -10767,5 +10767,13 @@ html, body { background: var(--hl-bg); }
 .app-frame.app-frame .ui-is-scrolled .topbar { top: 0; right: 0; left: 0; }
 .app-frame.app-frame .ui-is-scrolled .topbar .topbar-brand { display: none; }
 
+/* Im mobilen Lage-Detail bleibt der Zurück-Knopf unter der Kopfleiste. */
+@media (max-width: 760px) {
+  .app-frame.app-frame.ui-lage-detail-open .ui-page {
+    padding-top: calc(96px + env(safe-area-inset-top, 0px));
+    scroll-padding-top: calc(88px + env(safe-area-inset-top, 0px));
+  }
+}
+
 /* Die gerundete Liste schneidet außen liegende Fokusringe ab. */
 .app-frame .ui-vorgang-list .ui-vorgang-row:focus-visible { outline-offset: -3px; }
