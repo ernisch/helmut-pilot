@@ -189,21 +189,26 @@ function bindeTeststand(f) {
     globalThis.fetch = async (input, options) => {
       const u = new URL(input), n = u.searchParams;
       A.equal(u.origin, "https://example.invalid");
-      A.equal(u.pathname, "/rest/v1/briefings");
       A.equal(options.method || "GET", "GET");
       A.equal(n.get("user_id"), "eq." + profile.id);
       const ids = n.get("id").startsWith("in.(") ? n.get("id").slice(4, -1).split(",") : [n.get("id").slice(3)];
       const select = n.get("select");
+      const voll = select === "*";
+      A.equal(u.pathname, voll ? "/rest/v1/briefings" : "/rest/v1/helmut_briefing_kurzzeilen");
       queries.push(select);
-      if (ids.length > 1) A.deepEqual(ids, erwarteteIds);
+      if (voll) A.deepEqual(ids, [f.row.id]);
+      else {
+        A.deepEqual(ids, erwarteteIds);
+        A.equal(n.get("limit"), "4");
+        A.equal(select, "id,user_id,slot,generated_at,created_at,payload");
+      }
       const result = ids.filter(id => zeilen.has(id)).map(id => {
         const row = zeilen.get(id);
-        if (select === "*") return row;
-        A(!select.includes("vorherigerStand"));
-        return Object.fromEntries(select.split(",").map(feld => {
-          const [name, json] = feld.split(":payload->");
-          return [name, json ? row.payload[json] ?? null : row[name]];
-        }));
+        if (voll) return row;
+        const payload = clone(row.payload);
+        if (row.slot === B.SLOT && payload && typeof payload === "object" && !Array.isArray(payload))
+          delete payload.vorherigerStand;
+        return { ...row, payload };
       });
       return new Response(JSON.stringify(result));
     };
