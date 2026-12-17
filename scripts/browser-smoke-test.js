@@ -310,7 +310,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
       frischeAktuell: briefing.currentHelmutState?.frischeVertrag?.aktuell,
       cards: [...document.querySelectorAll(".hstand-state-card")].map(card => ({
         kind: card.dataset.emptyKind, title: card.querySelector(".hstand-state-title")?.innerText || null,
-        sub: card.querySelector(".hstand-state-sub")?.innerText || null,
+        // Design 17.12.2026: Die Zusatzzeilen stehen unter „Details“ (zugeklappt); textContent liest sie unabhaengig vom Aufklappen.
+        subs: [...card.querySelectorAll(".hstand-state-sub")].map(e => (e.textContent || "").trim()),
         lage: card.querySelector(".hstand-state-lage")?.innerText || null
       }))
     }));
@@ -318,7 +319,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
     console.log(`DIAG  ${label}: Ruhelage-DOM ${detail}`);
     check(`${label}: Briefing zeigt ehrliche gespeicherte Ruhelage mit weiterlaufenden Lagekarten`,
       visible && dom.cards.length === 1 && dom.cards[0].kind === "quiet"
-      && dom.cards[0].sub === "Das ist keine Entwarnung."
+      && dom.cards[0].subs.includes("Das ist keine Entwarnung.")
       && String(dom.cards[0].lage).includes("2 Themen weiter"), detail);
     check(`${label}: Technischer Ausfall eines Zusatzabrufs erscheint nicht als Kundenlücke`,
       !/von 3 fälligen Quellen/.test(await page.locator(".ui-briefing-status").innerText()));
@@ -655,10 +656,11 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const summary = page.locator(".radar2-summary"), lines = summary.locator(".radar2-summary-line");
           const originalLine1 = briefing.currentRadarState.anzeige.summary.line1;
           if (isMobile) {
-            assert.equal(await summary.isVisible(), false);
+            // Seit 17.12.2026: Die Zusammenfassung steht oben; der Hinweis zur Quellenabdeckung liegt unter „Details“ im Kopf.
+            assert.equal(await summary.isVisible(), true);
+            assert.equal(await page.locator("[data-radar-provenance]").isVisible(), false);
+            await page.locator(".radar2-header-details > summary").click();
             assert(await page.locator("[data-radar-provenance]").isVisible());
-            await page.locator(".ui-customer-disclosure").filter({ has: summary }).locator("summary").click();
-            assert(await summary.isVisible());
           }
           const plural = await lines.nth(1).textContent();
           assert.equal(await lines.first().textContent(), originalLine1);
@@ -695,13 +697,15 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${isMobile ? ".mobile-dock" : ".nav-list"} [data-view="radar"]`).click();
           const root = page.locator("#radar2-root");
           await root.waitFor({ state: "visible" });
+          // Seit 17.12.2026 liegen Hinweis zum Stand und Quellenabdeckung auf dem Handy unter dem Aufklapper der Stand-Zeile.
+          if (isMobile) await root.locator(".radar2-header-details > summary").click();
           const radarText = await root.innerText();
           const statusText = (await root.locator(".radar2-status").innerText()).trim();
           const sourceDate = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin",
             day: "numeric", month: "short", year: "numeric" }).format(new Date("2026-09-08T05:00:00Z"));
           check(`${label}: Radar unterscheidet sichtbaren Quellenstand von neuerem Rohstand und Quellenpruefung`,
             statusText === "Letzter angezeigter Quellenstand: " + sourceDate
-            && radarText.includes("In diesem gespeicherten Radar liegt kein neuerer belegter Hinweis vor.")
+            && radarText.includes(isMobile ? "Kein neuerer belegter Hinweis." : "In diesem gespeicherten Radar liegt kein neuerer belegter Hinweis vor.")
             && radarText.includes("Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.")
             && radarText.includes("Beobachtete Entwicklungen")
             && !radarText.includes("Veralteter Radarstand") && !radarText.includes("Neue Dynamiken")
@@ -831,7 +835,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             await radar.count() === 1 && (await radar.innerText()).includes("Beratung eines Haushaltsentwurfs"));
           check(`${label}: Radar weist den positiv bestätigten Quellenprüfstand in der Kundenansicht aus`,
             b.currentRadarState?.verarbeitung?.zustand === "geprueft"
-            && (await page.locator("[data-radar-provenance]").innerText())
+            && (await page.locator("[data-radar-provenance]").textContent())
               .includes("Die erforderlichen Quellen wurden für diesen Stand geprüft."));
           const teilhinweis = await page.evaluate(() => {
             const verarbeitung = briefing.currentRadarState.verarbeitung;
@@ -1147,10 +1151,14 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           briefing.currentHelmutState.primaryItem.zeitLabel = '';
           render();
         });
+        // Design 17.12.2026: Am Handy stehen die „nicht belegt“-Zeiten unter „Details“ (textContent), am Desktop in der Zeile.
+        const zeitText = isMobile
+          ? await page.locator('.hstand-status-details').textContent()
+          : await timeMeta.innerText();
         check(`${label}: Abrufzeit ersetzt keine fehlende fachliche Zeit`,
-          (await timeMeta.innerText()).includes('Quellenstand nicht belegt')
-            && (await timeMeta.innerText()).includes('Erstellungszeit des Briefings nicht belegt')
-            && !(await timeMeta.innerText()).includes('06. Nov. 2026'));
+          zeitText.includes('Quellenstand nicht belegt')
+            && zeitText.includes('Erstellungszeit des Briefings nicht belegt')
+            && !zeitText.includes('06. Nov. 2026'));
         await page.evaluate(fixtureData => { briefing = fixtureData; render(); }, data);
         const displayed = await page.evaluate(() => ({
           proposals: document.querySelectorAll(".ui-briefing-hero").length,
@@ -1220,8 +1228,10 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         await page.locator((isMobile ? ".mobile-dock" : ".nav-list") + ' [data-view="radar"]').click();
         await page.locator('[data-radar-segment="committees"]').click();
         if (isMobile) {
+          // Design 17.12.2026: Die Zusammenfassung oben sagt kurz „… nennt Ihren Namen“. Der lange Zuordnungsbeleg
+          // (der Satz zur fehlenden Ton-Bewertung) bleibt bis zum Aufklappen verborgen.
           check(`${label}: Radar zeigt den langen Zuordnungsbeleg erst auf Wunsch`,
-            !(await page.locator("#radar2-root").innerText()).includes("nennt Ihren Namen"));
+            !(await page.locator("#radar2-root").innerText()).includes("Eine Bewertung des Tons oder der Resonanz liegt nicht vor."));
           await page.locator(".ui-customer-disclosure > summary").filter({ hasText: "Beleg zur Zuordnung" }).first().click();
         }
         const radarText = await page.locator("#radar2-root").innerText();

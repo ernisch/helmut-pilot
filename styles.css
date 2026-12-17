@@ -10961,3 +10961,187 @@ html, body { background: var(--hl-bg); }
   .app-frame.app-frame.app-frame .ui-lage-page-heading .ui-page-subtitle { font-size: 15px; }
   .app-frame.app-frame.app-frame .ui-lage-workspace .ui-section-heading { margin-top: 14px; }
 }
+
+/* ==========================================================================
+   Design-Ruhe 17.12.2026 (Briefing, Teilstand) — Kernaussage zuerst, Hinweise leise am Ende.
+   Nur Reihenfolge, Abstaende und Typografie. Kein Text wird entfernt: Hinweise zur Abdeckung stehen
+   unter den vorhandenen Aufklappern „Details“ und „Hinweis zum vorhandenen Stand“.
+   ========================================================================== */
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) { display: flex; flex-direction: column; gap: 0; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) > .hstand-head.ui-briefing-status { display: contents; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) > .ui-page-header { order: 0; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-head-actions { order: 1; margin: 0; padding: 0; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-meta-line { order: 2; margin: 4px 0 0; font-size: 13px; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) > .ui-lage-einordnung { order: 3; margin: 18px 0 28px; padding: 24px 0 0; border-top: 1px solid var(--hl-sep); }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) > .hstand-stand { order: 4; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) > .hstand-state-card { order: 5; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-status-details { order: 6; margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--hl-sep); }
+
+/* Status: ein ruhiger Kopf. */
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-status { font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+
+/* Kernaussage: gross, ruhig, mit der Quelle direkt darunter. */
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .ui-briefing-teilstand-inhalt article p { font-size: 20px; line-height: 1.4; font-weight: 500; letter-spacing: -.008em; color: var(--hl-text); }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .ui-briefing-teilstand-inhalt .vsheet-sources { margin-top: 14px; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .ui-briefing-teilstand-inhalt .vsheet-src { font-size: 13.5px; padding: 0; min-height: 44px; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .ui-teilstand-mehr > summary { margin-top: 2px; font-size: 14.5px; color: var(--hl-accent); }
+
+/* Belegter Stand: kleine Ueberschrift ueber der gruppierten Flaeche. */
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-stand .hstand-kicker { padding: 0 4px; margin: 0 0 10px; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-stand .hstand-kicker > span:not(.hstand-kico) { font: 600 12.5px/1.35 var(--hl-sans); color: var(--hl-dim); }
+
+/* Abdeckung offen: Titel sichtbar, Erlaeuterung unter dem Aufklapper; Hinweise am Ende leise. */
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) > .hstand-state-card { margin: 28px 0 20px; padding: 0 4px; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-state-title { margin-top: 0; font-size: 15px; font-weight: 600; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-state-details > summary { min-height: 44px; font-size: 14px; color: var(--hl-accent); }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-state-details :is(.hstand-state-sub, .hstand-state-lage) { margin: 0 0 10px; padding: 0; border: 0; font-size: 14px; line-height: 1.5; color: var(--hl-muted); }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-status-details > summary { min-height: 44px; font-size: 13.5px; color: var(--hl-accent); }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-status-details .hstand-partial { margin: 0 0 10px; font-size: 12.5px; line-height: 1.55; color: var(--hl-dim); overflow-wrap: anywhere; text-wrap: pretty; }
+
+/* ==========================================================================
+   Design-Ruhe 17.12.2026 (Briefing, Belegter Stand) — drei nummerierte Zeilen, Quelle in einer Zeile.
+   Reihenfolge: Kopf, Status, Belegter Stand, Einordnung, Hinweise. Kein Text entfaellt; der volle Titel
+   steht aufgeklappt in der Zeile. Ueberschrift bleibt „Belegter Stand — keine heutige Tagespriorität“.
+   ========================================================================== */
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) > .hstand-stand { order: 3; margin: 26px 0 0; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) > .ui-lage-einordnung { order: 4; margin: 28px 0 0; padding: 22px 0 0; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .ui-briefing-teilstand-inhalt article p { font-size: 16px; line-height: 1.5; font-weight: 400; color: var(--hl-muted); }
+.app-frame.app-frame.app-frame .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > summary { grid-template-columns: 30px minmax(0, 1fr); align-items: center; padding-top: 18px; padding-bottom: 18px; row-gap: 5px; }
+.app-frame.app-frame.app-frame .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > summary::before { grid-row: 1 / span 2; align-self: center; font: 400 22px/1 var(--hl-serif); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > summary .hstand-primary-title { font: 500 18px/1.3 var(--hl-sans); letter-spacing: -.005em; }
+.app-frame.app-frame.app-frame .hstand-stand-details > summary .hstand-stand-sub { grid-column: 2; font: 400 13px/1.3 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .hstand-stand-details .hstand-stand-volltitel { font: 500 15px/1.45 var(--hl-sans); color: var(--hl-text); }
+
+/* Wortregel (alle Ansichten): nie mitten im Wort trennen. Lange Titel werden in client.js an einer Wortgrenze gekuerzt. */
+.app-frame.app-frame.app-frame :is(.ui-row-title, .ui-row-summary, .hstand-primary-title, .hstand-stand-volltitel, .radar2-card-title, .radar2-row-title, .buero-card-title, .lage2-card-title, .vsheet-title, .vdetail-title) { hyphens: manual; -webkit-hyphens: manual; overflow-wrap: break-word; word-break: normal; }
+.app-frame.app-frame.app-frame :is(.ui-row-title, .hstand-primary-title, .radar2-card-title, .radar2-row-title, .buero-card-title, .lage2-card-title) { text-wrap: balance; }
+.app-frame.app-frame.app-frame :is(.ui-row-summary, .hstand-stand-volltitel) { text-wrap: pretty; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-row-title, .app-frame.app-frame.app-frame .ui-lage-workspace .ui-row-summary { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+
+/* Kopfleiste Handy (17.12.2026): Zwischen 0 und 160 px Scrollen lag der Text unter der noch durchsichtigen Leiste und
+   ueberlagerte „Helmut“. Die Leiste deckt jetzt von Anfang an ab und blendet unten weich aus. */
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame .content-shell:not(.ui-is-scrolled) .topbar { background: linear-gradient(to bottom, var(--hl-bg) 0%, var(--hl-bg) 82%, transparent 100%); padding-bottom: 14px; }
+}
+
+/* Kopfleiste verstecken (17.12.2026), nur Handy: Beim Runterscrollen weg, beim Hochscrollen zurueck. Bei Tastaturfokus bleibt sie erreichbar. */
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame .topbar { transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; }
+  .app-frame.app-frame.app-frame .content-shell.ui-topbar-hidden .topbar:not(:focus-within) { transform: translateY(-110%); opacity: 0; pointer-events: none; }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) { .app-frame.app-frame.app-frame .topbar { transition: none; } }
+
+/* ==========================================================================
+   Briefing, voller Zustand (17.12.2026): eine ruhige Liste 01–03. Der Hauptvorgang ist Zeile 01, die naechsten
+   belegten Vorgaenge sind 02 und 03. Tippen auf eine Zeile oeffnet sie. Kein Text entfaellt: Beschriftungen wie
+   „Ausführlich lesen“ und die Zeilen-Ueberschrift bleiben fuer Screenreader erhalten (nur visuell ausgeblendet).
+   ========================================================================== */
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-liste { margin: 8px 0 0; border-radius: 22px; background: var(--hl-surface); box-shadow: inset 0 0 0 1px var(--hl-inner); overflow: hidden; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-liste > .ui-briefing-hero { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 8px; row-gap: 0; margin: 0; padding: 18px 18px 18px 18px; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-liste > .ui-briefing-hero::before { content: "01"; grid-column: 1; grid-row: 1 / span 3; align-self: center; font: 400 22px/1 var(--hl-serif); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-main { grid-column: 2; padding: 0 28px 0 0; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-main .ui-eyebrow { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-main h2 { margin: 0; font: 500 18px/1.3 var(--hl-sans); letter-spacing: -.005em; color: var(--hl-text); text-wrap: balance; overflow-wrap: break-word; hyphens: manual; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-next { grid-column: 2; margin: 6px 0 0; padding: 0 28px 0 0; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-arrow-action { padding: 0; background: none; border: 0; box-shadow: none; min-height: 0; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-next-label { display: block; margin: 0 0 2px; font: 400 12.5px/1.3 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-next-step { display: block; font: 400 15px/1.4 var(--hl-sans); color: var(--hl-muted); text-wrap: pretty; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-details { grid-column: 2; margin: 0; padding: 0; }
+/* zu: die ganze Zeile ist die Tippflaeche, nur ein Pfeil rechts; auf: „Weniger anzeigen“ */
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-details:not([open]) > summary { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px 0 0; margin: 0; min-height: 0; background: none; border: 0; box-shadow: none; cursor: pointer; font-size: 0; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-details:not([open]) > summary > * { display: none; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-details:not([open]) > summary::after { content: "›"; font: 400 24px/1 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-details:not([open]) > summary::-webkit-details-marker { display: none; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-details[open] > summary { margin: 14px 0 0; min-height: 44px; background: none; border: 0; box-shadow: none; padding: 0; justify-content: flex-start; font: 500 14px/1.3 var(--hl-sans); color: var(--hl-accent); }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-details[open] > summary .ui-more-closed { display: none; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-hero .ui-hero-details[open] .ui-hero-details-body { margin-top: 10px; }
+
+/* Zeilen 02 und 03: dieselbe Flaeche, Nummern zaehlen ab 02, ein Satz „Das heißt für Sie“ */
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-liste > .hstand-folge { margin: 0; padding: 0; background: none; border: 0; border-top: 1px solid var(--hl-sep); border-radius: 0; box-shadow: none; }
+.app-frame.app-frame.app-frame.view-helmut .hstand-folge .hstand-stand-list { margin: 0; counter-reset: stand 1; background: none; border-radius: 0; box-shadow: none; overflow: visible; }
+.app-frame.app-frame.app-frame.view-helmut .hstand-folge .hstand-stand-item:last-child { border-bottom: 0; }
+.app-frame.app-frame.app-frame .hstand-stand-details > summary .hstand-stand-satz { grid-column: 2; font: 400 15px/1.4 var(--hl-sans); color: var(--hl-muted); text-wrap: pretty; overflow-wrap: break-word; hyphens: manual; }
+.app-frame.app-frame.app-frame .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > summary::before { grid-row: 1 / span 3; }
+
+/* Link zur Lage */
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-lage-link { display: flex; width: 100%; justify-content: space-between; align-items: center; min-height: 56px; margin: 6px 0 0; padding: 0 4px; background: none; border: 0; box-shadow: none; font: 500 16px/1.3 var(--hl-sans); color: var(--hl-accent); text-align: left; cursor: pointer; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-lage-link svg { width: 18px; height: 18px; }
+
+/* Leerzustand: ein Satz, der Rest unter „Details“ */
+.app-frame.app-frame.app-frame.view-helmut .hstand-state-card .hstand-state-title { font: 500 20px/1.35 var(--hl-sans); letter-spacing: -.008em; color: var(--hl-text); text-wrap: balance; }
+.app-frame.app-frame.app-frame.view-helmut .ui-briefing-liste > .ui-briefing-hero:has(.ui-hero-details[open])::before { align-self: start; margin-top: 3px; }
+.app-frame.app-frame.app-frame.view-helmut .hstand--state:has(> .hstand-state-card[data-empty-kind="gap"]) .hstand-state-title { margin: 0 0 6px; font: 500 20px/1.35 var(--hl-sans); letter-spacing: -.008em; color: var(--hl-text); }
+
+/* ==========================================================================
+   Lage (17.12.2026): eine Ueberschrift, eine ruhige Stand-Zeile, kompaktere Zeilen. Der Abschnittstitel
+   „Politische Vorgänge“ bleibt fuer Screenreader erhalten (nur visuell ausgeblendet); der Hinweis zum
+   Mandatsbezug steht unter „Details“.
+   ========================================================================== */
+.app-frame.app-frame.app-frame .ui-lage-details { margin: 2px 0 0; }
+.app-frame.app-frame.app-frame .ui-lage-details > summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0; font: 400 13.5px/1.3 var(--hl-sans); color: var(--hl-accent); cursor: pointer; list-style: none; }
+.app-frame.app-frame.app-frame .ui-lage-details > summary::-webkit-details-marker { display: none; }
+.app-frame.app-frame.app-frame .ui-lage-details > summary::after { content: "›"; margin-left: 6px; font-size: 18px; line-height: 1; }
+.app-frame.app-frame.app-frame .ui-lage-details[open] > summary::after { transform: rotate(90deg); }
+.app-frame.app-frame.app-frame .ui-lage-details > p { margin: 0 0 8px; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-section-heading { margin: 4px 0 14px; padding: 0 4px; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-section-heading > span:first-child { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-section-heading > span:last-child { display: block; font: 400 13px/1.4 var(--hl-sans); color: var(--hl-dim); text-align: left; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-row-title { font: 500 17px/1.3 var(--hl-sans); letter-spacing: -.005em; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-row-summary { margin-top: 4px; font: 400 14px/1.4 var(--hl-sans); color: var(--hl-muted); }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-row-source { margin-top: 6px; font: 400 12.5px/1.4 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-row-title { text-wrap: pretty; }
+
+/* ==========================================================================
+   Radar (17.12.2026, Handy): ruhiger Kopf (Stand-Zeile, Rest unter „Details“), Zusammenfassung oben als leiser Text,
+   Karten mit genau einem Einklapper. Nichts entfernt: Hinweise und Belege stehen unter „Details“.
+   ========================================================================== */
+@media (max-width: 767px) {
+  /* Platz sparen: kleinere Titelzeile, engere Abstaende, Stand-Zeile ohne Trennlinie */
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .ui-page-header { padding-bottom: 0; margin-bottom: 0; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .ui-page-header h1 { margin: 2px 0 0; font-size: 32px; line-height: 1.1; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .ui-date { margin: 0; font-size: 12.5px; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details > summary.radar2-status { min-height: 34px; font-size: 13px; border-bottom: 0; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details { border-bottom: 0; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details { margin: 0 0 4px; border: 0; background: transparent; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details > summary.radar2-status { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-height: 34px; padding: 0; font: 400 13px/1.3 var(--hl-sans); color: var(--hl-muted) !important; cursor: pointer; list-style: none; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details > summary::-webkit-details-marker { display: none; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details > summary svg { width: 14px; height: 14px; flex: 0 0 auto; opacity: .7; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details .ui-customer-disclosure-content { padding: 2px 0 6px; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details .radar2-refresh-note { margin: 0 0 6px; font: 400 13px/1.45 var(--hl-sans); color: var(--hl-dim); }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details .ui-mandate-context { margin: 0 0 6px; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-header-details .ui-mandate-context > summary { min-height: 0; padding: 0; font: 400 13px/1.45 var(--hl-sans); color: var(--hl-dim); }
+  .app-frame.app-frame.app-frame.view-radar .radar2 > .radar2-summary { margin: 0 0 14px; padding: 0 4px; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+  .app-frame.app-frame.app-frame.view-radar .radar2 > .radar2-summary .radar2-summary-text { font: 400 17px/1.45 var(--hl-sans); color: var(--hl-text); letter-spacing: -.005em; }
+  .app-frame.app-frame.app-frame.view-radar .radar2 > .radar2-summary .radar2-summary-line + .radar2-summary-line { display: none; }
+  .app-frame.app-frame.app-frame.view-radar .radar2 :is(.radar2-card-title, .radar2-row-title) { text-wrap: pretty; hyphens: manual; overflow-wrap: break-word; }
+  /* Linke Kante: Ueberschriften und Zusammenfassung sitzen buendig mit dem Seitentitel */
+  .app-frame.app-frame.app-frame.view-radar .radar2 > .radar2-summary { padding: 0; }
+  .app-frame.app-frame.app-frame.view-radar .radar2 :is(.radar2-section-head, .radar2-h2) { padding-inline: 0; margin-inline: 0; }
+  /* Karten ohne Rand, nur eine leise Flaeche */
+  .app-frame.app-frame.app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) { box-shadow: none; }
+  /* Etikett ohne Pille: leiser Text statt Kapsel */
+  .app-frame.app-frame.app-frame.view-radar .radar2 .radar2-tag:not(.radar2-tag--critical) { padding: 0; background: transparent; border-radius: 0; font: 400 12.5px/1.4 var(--hl-sans); color: var(--hl-dim); }
+  .app-frame.app-frame.app-frame.view-radar .radar2 .radar2-tag--critical { padding: 0; background: transparent; border-radius: 0; font: 500 12.5px/1.4 var(--hl-sans); }
+  /* Beleg-Zeile unter der Karte: klein, links, ohne Trennlinie */
+  .app-frame.app-frame.app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) .ui-customer-disclosure > summary { justify-content: flex-start; gap: 6px; min-height: 36px; padding: 6px 18px 10px; font: 400 13px/1.3 var(--hl-sans); color: var(--hl-dim) !important; }
+  .app-frame.app-frame.app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) .ui-customer-disclosure > summary svg { width: 13px; height: 13px; opacity: .7; }
+  .app-frame.app-frame.app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) .ui-customer-disclosure-content .source-notice { margin: 0 0 10px; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }
+}
+
+/* ==========================================================================
+   Buero (17.12.2026, Handy): ruhige Karte. Quelle leise (grau, ohne Unterstrich), Begruendung unter „Warum dieses Thema“,
+   „Format waehlen“ als klarer Knopf. Nichts entfernt: Begruendung und Quellenhinweis liegen im Einklapper.
+   ========================================================================== */
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame.view-office .buero-topic-evidence { margin: 6px 0 0; font-size: 13px; }
+  .app-frame.app-frame.app-frame.view-office .buero-topic-evidence .buero-source-link { display: inline-block; text-decoration: none; font: 400 13px/1.4 var(--hl-sans); color: var(--hl-dim); }
+  .app-frame.app-frame.app-frame.view-office .buero-topic-evidence .ui-customer-disclosure { margin: 2px 0 0; border: 0 !important; background: transparent; box-shadow: none; }
+  .app-frame.app-frame.app-frame.view-office .buero-topic-evidence .ui-customer-disclosure > summary { display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; min-height: 36px; padding: 4px 0; border: 0 !important; font: 400 13.5px/1.3 var(--hl-sans); color: var(--hl-accent) !important; }
+  .app-frame.app-frame.app-frame.view-office .buero-topic-evidence { border: 0 !important; }
+  .app-frame.app-frame.app-frame.view-office .buero-topic-evidence + .buero-card-action, .app-frame.app-frame.app-frame.view-office .buero-card-action { border-top: 0; }
+  .app-frame.app-frame.app-frame.view-office .buero-topic-evidence .ui-customer-disclosure > summary svg { width: 13px; height: 13px; }
+  .app-frame.app-frame.app-frame.view-office .buero-topic-evidence .ui-customer-disclosure-content { padding: 2px 0 6px; }
+  .app-frame.app-frame.app-frame.view-office .buero-topic-evidence .ui-customer-disclosure-content p { margin: 0 0 8px; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }
+  .app-frame.app-frame.app-frame.view-office .buero-card-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 14px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--hl-accent); color: var(--hl-bg); font: 500 15px/1 var(--hl-sans); cursor: pointer; }
+}
