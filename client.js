@@ -8601,6 +8601,12 @@ function radarStateHasContent(state) {
 }
 
 // --- Kopf -------------------------------------------------------------------
+function radarVerarbeitungHeute(state) {
+  const nachweis = state?.verarbeitung, erzeugt = Date.parse(state?.generatedAt || "");
+  return nachweis?.version === 1 && Number.isFinite(erzeugt) && erzeugt <= Date.now()
+    && radarIsToday(new Date(erzeugt)) ? nachweis : null;
+}
+
 function renderRadarHeader(state) {
   const compact = compactCustomerLayout();
   const updated = state && state.lastUpdated;
@@ -8614,7 +8620,12 @@ function renderRadarHeader(state) {
     : (previewMode ? "Vorschau" : (radarStateHasContent(state) ? "Ohne belegtes Quellendatum" : "Kein Quellendatum für diese Ansicht"));
   const created = state && state.generatedAt && Number.isFinite(Date.parse(state.generatedAt))
     ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(state.generatedAt)) : "";
-  const abdeckung = radarNamenssucheLeertext(state) ? "Die Quellenabdeckung ist nicht ausgewiesen."
+  const nachweis = radarVerarbeitungHeute(state);
+  const teilversorgung = nachweis?.zustand === "teilweise";
+  const geprueft = nachweis?.zustand === "geprueft";
+  const abdeckung = teilversorgung ? "Die erforderlichen Quellen sind für diesen Stand nur teilweise verarbeitet."
+    : geprueft ? "Die erforderlichen Quellen wurden für diesen Stand geprüft."
+    : radarNamenssucheLeertext(state) ? "Die Quellenabdeckung ist nicht ausgewiesen."
     : "Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.";
   const provenance = `<p class="radar2-refresh-note" data-radar-provenance>${escapeHtml(`${!compact && created ? `Ansicht erstellt: ${created}. ` : ""}${abdeckung}`)}</p>`;
   const status = `<div class="radar2-status radar2-status--${fresh ? "fresh" : "stale"}">
@@ -8628,7 +8639,9 @@ function renderRadarHeader(state) {
         ${renderUiPageHeader("Radar", compact ? "" : "Belegte Hinweise aus Ihrem politischen Umfeld.")}
       </div>
       ${disruptionNote}
-      ${stale && radarStateHasContent(state) ? '<p class="radar2-refresh-note">In diesem gespeicherten Radar liegt kein neuerer belegter Hinweis vor. Vorhandene Hinweise bleiben sichtbar.</p>' : ""}
+      ${stale && radarStateHasContent(state) ? `<p class="radar2-refresh-note">${geprueft
+        ? "Im geprüften Zeitraum gibt es keine neueren belegten Hinweise. Vorhandene Hinweise bleiben sichtbar."
+        : "In diesem gespeicherten Radar liegt kein neuerer belegter Hinweis vor. Vorhandene Hinweise bleiben sichtbar."}</p>` : ""}
       ${compact ? status + provenance : provenance + status}
     </header>
   `;
@@ -8917,7 +8930,7 @@ function radarDisruption(state) {
       sub: "Neue Auswertungen pausieren bis morgen früh. Bereits ausgewertete Vorgänge bleiben gültig."
     };
   }
-  if (reason === "keine-vorgaenge") {
+  if (reason === "keine-vorgaenge" && radarVerarbeitungHeute(state)?.zustand !== "geprueft") {
     return {
       kind: "datenluecke",
       title: "Noch keine Datengrundlage",

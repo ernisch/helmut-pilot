@@ -141,9 +141,13 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
     }] } };
     briefing.publicationEligibilityPolicy = P.publicInfo();
   }
-  if (jsonb) briefing.currentHelmutState.versorgung = { version: 1, zustand: "kein-bekannter-rueckstand",
-    abrufabdeckung: { geplant: 3, bestaetigt: 2, geliefert: 2 },
-    pflichtAbrufabdeckung: { geplant: 2, bestaetigt: 2, geliefert: 2 } };
+  if (jsonb) {
+    briefing.currentHelmutState.versorgung = { version: 1, zustand: "kein-bekannter-rueckstand",
+      abrufabdeckung: { geplant: 3, bestaetigt: 2, geliefert: 2 },
+      pflichtAbrufabdeckung: { geplant: 2, bestaetigt: 2, geliefert: 2 } };
+    Object.assign(briefing.currentRadarState, { profileId: profile.id, generatedAt: now.toISOString(),
+      quality: { sourcesLoaded: true } });
+  }
   let langerTitel;
   let artikelStory;
   if (radarArtikel) {
@@ -356,7 +360,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         const page = await context.newPage();
         // Nur die neue synthetische Variante: Date folgt derselben Fixturezeit
         // wie D.lese; echte Timer/Intro laufen weiter. Keine Server-/Systemuhr.
-        if (teilbriefing || radarArtikel) await page.clock.setFixedTime(now);
+        if (jsonb || teilbriefing || radarArtikel) await page.clock.setFixedTime(now);
         page.on("pageerror", error => pageErrors.push(error.message));
         page.on("response", response => {
           if (new URL(response.url()).pathname.startsWith("/api/") && response.status() >= 400) apiErrors.push(response.status() + " " + response.url());
@@ -810,6 +814,20 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const radar = page.locator('.radar2-card--dynamic[href="https://example.invalid/dokument/1"]');
           check(`${label}: gespeicherte Radar-Dynamik mit oeffnender Originalquelle bleibt sichtbar`,
             await radar.count() === 1 && (await radar.innerText()).includes("Beratung eines Haushaltsentwurfs"));
+          check(`${label}: Radar weist den positiv bestätigten Quellenprüfstand in der Kundenansicht aus`,
+            b.currentRadarState?.verarbeitung?.zustand === "geprueft"
+            && (await page.locator("[data-radar-provenance]").innerText())
+              .includes("Die erforderlichen Quellen wurden für diesen Stand geprüft."));
+          const teilhinweis = await page.evaluate(() => {
+            const verarbeitung = briefing.currentRadarState.verarbeitung;
+            try {
+              briefing.currentRadarState.verarbeitung = { ...verarbeitung, zustand: "teilweise" };
+              rerenderRadar();
+              return document.querySelector("[data-radar-provenance]")?.textContent;
+            } finally { briefing.currentRadarState.verarbeitung = verarbeitung; rerenderRadar(); }
+          });
+          check(`${label}: Radar unterscheidet Teilversorgung von einem bestätigten Quellenprüfstand`,
+            teilhinweis?.includes("Die erforderlichen Quellen sind für diesen Stand nur teilweise verarbeitet."));
           // Die Radar-Ueberschrift ist an den exakten Quellenartikel gebunden (nicht an den gespeicherten Dynamiktitel).
           await page.locator(`${nav} [data-view="briefing"]`).click();
           const cards = page.locator("[data-ui-lage-select]");
