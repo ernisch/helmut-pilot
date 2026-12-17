@@ -110,6 +110,15 @@ async function main() {
     w.fehlgeschlagen = [{ id: "anderer-typ", job_type: "source_fetch", last_error: gesperrt }];
     assert.equal((await w.pruefe()).grund, "automatik-startfehler");
   });
+  await check("Verworfene Analyse bleibt sichtbar und lässt fällige unabhängige Quellen weiterlaufen", async () => {
+    const w = welt(); w.fertig();
+    w.fehlgeschlagen = [{ id: "ausschuss-1", job_type: "document_understanding",
+      last_error: "artikel-pruefung-fehlgeschlagen: modellantwort-verworfen [quellenbeleg-ausschuesse]" }];
+    w.offen = w.faellig = [{ id: "amtlicher-bericht", job_type: "source_fetch", status: "wartend",
+      due_at: new Date(w.now() - 60000).toISOString(), attempts: 0, max_attempts: 3 }];
+    assert.equal((await w.pruefe()).grund, "automatik-restarbeit");
+    assert.equal(require("../lib/helmut/quellen-abschluss").zaehltAlsArtikelLuecke(w.fehlgeschlagen[0].last_error), true);
+  });
   await check("Default aus liest nichts und schafft keine Freigabe", async () => {
     assert.equal((await pruefe({ env: {}, deps: { request: () => assert.fail("kein IO") } })).grund, "automatik-aus");
   });

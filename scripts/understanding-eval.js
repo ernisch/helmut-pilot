@@ -27,7 +27,7 @@ const path = require("path");
 const root = path.join(__dirname, "..");
 const u = require(path.join(root, "lib/helmut/understanding.js"));
 const ai = require(path.join(root, "lib/helmut/ai.js"));
-const { KNOWLEDGE_OBJECT_SCHEMA } = require(path.join(root, "lib/helmut/understanding-schema.js"));
+const { UNDERSTANDING_RESPONSE_SCHEMA } = require(path.join(root, "lib/helmut/understanding-schema.js"));
 const GOLDSET_PATH = path.join(root, "scripts/goldset/understanding-goldset.json");
 
 function flagOn(value) {
@@ -54,7 +54,7 @@ async function main() {
 
   // requestUnderstanding: live -> echter KI-Call; offline -> erwartete Analyse.
   const requestUnderstanding = live
-    ? (prompt) => ai.requestStructuredJson(prompt, KNOWLEDGE_OBJECT_SCHEMA, { callType: "understanding-eval", politicianId: null }, ai.understandingModelName())
+    ? (prompt) => ai.requestStructuredJson(prompt, UNDERSTANDING_RESPONSE_SCHEMA, { callType: "understanding-eval", politicianId: null }, ai.understandingModelName())
     : (_prompt, caseObj) => ({ ...caseObj.expected });
 
   const report = await u.evaluateUnderstandingGoldset(goldset, requestUnderstanding);

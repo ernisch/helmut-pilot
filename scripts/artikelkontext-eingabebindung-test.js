@@ -450,6 +450,12 @@ async function main() {
         assert.equal(index, zeilen.lastIndexOf(hinweis));
         zeilen.splice(index, 1);
       }
+      const pflichtfelder = zeilen.findIndex(zeile => zeile.startsWith("Pflichtfelder (")) + 1;
+      assert(pflichtfelder > 0);
+      assert.match(zeilen[pflichtfelder], /^confidence_score, was_ist_passiert, /);
+      // Nur die vier früher angeforderten Speicherwerte für den Altvergleich zurücksetzen.
+      zeilen[pflichtfelder] = zeilen[pflichtfelder].replace(/^confidence_score, /,
+        "id, vorgang_id, status, confidence_score, source_document_count, ");
       return zeilen.join("\n");
     };
     assert.equal(sha(historischerPrompt(U.buildUnderstandingPrompt(f.cluster))), "5aa5cfb6be34bacb06a6727cac9ebfcc389e7ae96772a5048ebba05750f7a016");

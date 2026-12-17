@@ -249,11 +249,18 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const ersteValidierung = { processed: 1, counts: { "skipped-invalid": 1 }, results: [{
       status: "skipped-invalid", ausgang: "unbekannt", errors: ["quellenbeleg-mentioned_people", "privater Modellinhalt"]
     }] };
-    const erstgrund = "modellausgang-unbekannt: quellenbeleg-mentioned_people";
+    const erstgrund = "artikel-pruefung-fehlgeschlagen: modellantwort-verworfen [quellenbeleg-mentioned_people]";
     await assert.rejects(lauf(null, ersteValidierung), { message: erstgrund });
     await assert.rejects(lauf(erstgrund, unbekannt), {
-      message: `modellausgang-unbekannt: artikel bleibt durch CAS gesperrt | zuvor: ${erstgrund}`
+      message: erstgrund
     });
+    await assert.rejects(lauf(erstgrund, geparkt), { message: erstgrund });
+    const abweisungOhneDetail = { ...ersteValidierung, results: [{ ...ersteValidierung.results[0], errors: [] }] };
+    await assert.rejects(lauf(null, abweisungOhneDetail),
+      { message: "artikel-pruefung-fehlgeschlagen: modellantwort-verworfen" });
+    const gemischt = { processed: 2, counts: { "skipped-invalid": 1, "skipped-ausgang-unbekannt": 1 },
+      results: [...ersteValidierung.results, ...unbekannt.results] };
+    await assert.rejects(lauf(null, gemischt), /^Error: modellausgang-unbekannt:/);
     // 1. Wiederholung: konkreter Grund des ersten Versuchs wird getragen.
     await assert.rejects(lauf("ki-aufruf-zeitueberschreitung nach 60000 ms", unbekannt),
       /^Error: modellausgang-unbekannt: artikel bleibt durch CAS gesperrt \| zuvor: ki-aufruf-zeitueberschreitung nach 60000 ms$/);
