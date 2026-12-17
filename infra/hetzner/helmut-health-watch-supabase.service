@@ -1,0 +1,27 @@
+[Unit]
+Description=HELMUT Supabase Speicher- und SQL-Überwachung (lesend)
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=app.env:/etc/helmut/app.env
+LimitCORE=0
+ExecStart=/usr/bin/node /usr/local/lib/helmut-health-watch/health-watch-supabase.js
+TimeoutStartSec=15
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=helmut-health-watch-supabase
+StateDirectory=helmut-health-watch-supabase
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes

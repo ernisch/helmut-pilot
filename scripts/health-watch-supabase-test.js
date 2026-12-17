@@ -1,0 +1,97 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const S = require("../infra/hetzner/health-watch-supabase");
+
+const env = { SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "offline-synthetik" };
+const gesund = {
+  ram: 2000, available: 600, commit: 2000, commitLimit: 3000,
+  swap: 1000, swapFree: 200, swapIn: 1000, swapOut: 2000, oom: 0,
+  connections: 8, connectionLimit: 90, poolWait: 0, transactionSeconds: 2,
+  tempBytes: 120, statements: 2000, statementSeconds: 20
+};
+const alsText = sample => Object.entries(S.SERIES).map(([field, metric]) => metric + '{test="weg"} ' + sample[field]).join("\n");
+const historisch = sample => ({ at: 1000, sample });
+
+test("Nutzbare Metriken bleiben numerisch. Fremde Labels und Abfragetexte gelangen nicht in die Ausgabe.", () => {
+  const values = S.parseMetrics(alsText(gesund) + '\npg_stat_statements_unknown{query="TEXT"} 42\n');
+  assert.deepEqual(values, gesund);
+  assert.deepEqual(S.parseMetrics(alsText(gesund).split("\n").map(line => " " + line + " ").join("\n")), gesund);
+  assert.throws(() => S.parseMetrics(alsText(gesund).replace("node_vmstat_pswpout", "ausgelassen")), /fehlende/);
+  assert.throws(() => S.parseMetrics(alsText(gesund) + "\nnode_memory_MemTotal_bytes 2000"), /mehrdeutige/);
+});
+
+test("Poolserien werden auf ihr Maximum reduziert. Labels werden verworfen.", () => {
+  const values = S.parseMetrics(alsText(gesund) + '\npgbouncer_pools_client_waiting_connections{user="beispiel"} 3');
+  assert.equal(values.poolWait, 3);
+  assert.deepEqual(S.bilanz(values, null, 301000).befunde, ["verbindungspool-wartet"]);
+});
+
+test("Hohe Speicherzusage und wenig freier Swap sind vom Ein- und Auslagern getrennt", () => {
+  const sample = { ...gesund, commit: 4900, swapFree: 40 };
+  assert.deepEqual(S.bilanz(sample, historisch(gesund), 301000).befunde, ["speicherzusage-nahe-grenze", "swap-reserve-niedrig"]);
+  const paging = { ...sample, swapOut: 2700, swapIn: 1005, oom: 1 };
+  const b = S.bilanz(paging, historisch(sample), 301000);
+  assert.equal(b.delta.aus, 700);
+  assert.equal(b.delta.ein, 5);
+  assert(b.befunde.includes("swap-aktivitaet-hoch"));
+  assert(b.befunde.includes("speicher-prozessabbruch"));
+});
+
+test("Kritische Verbindungen, Transaktionsdauer und SQL-Last brauchen keine Rohabfragen", () => {
+  const sample = { ...gesund, connections: 70, transactionSeconds: 35, tempBytes: 40 * 1024 * 1024,
+    statements: 2020, statementSeconds: 26 };
+  assert.deepEqual(S.bilanz(sample, historisch(gesund), 301000).befunde,
+    ["datenbankverbindungen-hoch", "lange-transaktion", "temporaere-sql-auslagerung", "sql-laufzeit-hoch"]);
+  const reset = S.bilanz({ ...gesund, swapOut: 1 }, historisch(gesund), 301000);
+  assert.equal(reset.delta.aus, null);
+  assert.deepEqual(reset.befunde, ["metrikzaehler-neu"]);
+  assert.deepEqual(S.bilanz(gesund, historisch(gesund), 1201000).befunde, ["metrikintervall-fehlt"]);
+  assert.deepEqual(S.bilanz({ ...gesund, oom: 1 }, historisch(gesund), 1201000).befunde,
+    ["speicher-prozessabbruch", "metrikintervall-fehlt"]);
+});
+
+test("Metrikzugriff bleibt ein reservierter GET und verweigert Fremdhost, Weiterleitung und Übergröße", async () => {
+  let called = 0;
+  const fixture = async (target, options) => {
+    called++;
+    assert.equal(target.href, env.SUPABASE_URL + "/customer/v1/privileged/metrics");
+    assert.equal(options.method, "GET");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.headers.Authorization, "Basic " + Buffer.from("service_role:offline-synthetik").toString("base64"));
+    return new Response(alsText(gesund));
+  };
+  assert.deepEqual(await S.leseMetriken(env, fixture), gesund);
+  await assert.rejects(() => S.leseMetriken({ ...env, SUPABASE_URL: "https://fremd.invalid" }, fixture), /ungueltiger/);
+  assert.equal(called, 1);
+  await assert.rejects(() => S.leseMetriken(env, async () => ({ ok: true, redirected: true })), /nicht-lesbar/);
+  await assert.rejects(() => S.leseMetriken(env, async () => new Response(" ".repeat(1024 * 1024 + 1))), /zu-gross/);
+});
+
+test("Der Folgelauf liest die gesicherte Stichprobe. Ein Abruffehler überschreibt sie nicht.", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "helmut-health-watch-"));
+  const local = { ...env, STATE_DIRECTORY: dir };
+  const fetch = async () => new Response(alsText(gesund));
+  try {
+    await fs.writeFile(path.join(dir, "app.env"),
+      'UNRELATED_TEST_KEY=synthetisch\nSUPABASE_URL="' + env.SUPABASE_URL + '"\nSUPABASE_SERVICE_ROLE_KEY=offline-synthetik\n');
+    assert.deepEqual(await S.ladeZugang({ CREDENTIALS_DIRECTORY: dir, STATE_DIRECTORY: dir }), local);
+    assert.equal((await S.lauf({ env: local, fetch, now: () => 1000 })).phase, "basis");
+    const file = path.join(dir, "letzte-metriken.json");
+    await assert.rejects(() => S.lauf({ env: local, fetch: async () => new Response("", { status: 503 }) }), /nicht-lesbar/);
+    assert.equal(JSON.parse(await fs.readFile(file, "utf8")).at, 1000);
+    const result = await S.lauf({ env: local, fetch, now: () => 301000 });
+    assert.equal(result.phase, "vergleich");
+    assert.deepEqual(result.befunde, []);
+    assert.equal(result.delta.aus, 0);
+    await fs.writeFile(file, "{");
+    const repariert = await S.lauf({ env: local, fetch, now: () => 601000 });
+    assert.equal(repariert.phase, "basis");
+    assert.deepEqual(repariert.befunde, ["metrikbasis-ungueltig"]);
+    assert.equal(JSON.parse(await fs.readFile(file, "utf8")).at, 601000);
+  } finally { await fs.rm(dir, { recursive: true }); }
+});
