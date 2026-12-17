@@ -655,6 +655,31 @@ function bindeTeststand(f) {
     A.match(teilweise, /nur teilweise verarbeitet/);
     A.doesNotMatch(teilweise, /Keine belegten Hinweise im geprüften Zeitraum/);
   });
+  await test("Ein in der Lage erklärter Radarhinweis macht den Zeitraum nicht ruhig", async () => {
+    const f = await state();
+    const ausgabe = (await f.read()).briefing;
+    const karte = ausgabe.lageBriefing.vorgaenge[0];
+    const schritt = "Synthetischer Verfahrensschritt";
+    ausgabe.currentRadarState = {
+      status: "fresh", generatedAt: now.toISOString(), lastUpdated: now.toISOString(),
+      quality: { sourcesLoaded: true },
+      verarbeitung: { version: 1, tag: day, zustand: "geprueft" },
+      dynamics: [{
+        vorgangId: karte.vorgangId, title: schritt, sourceUrl: karte.sources[0].url,
+        beobachtungsBeleg: { art: "parlamentarischer-schritt", schritt }
+      }]
+    };
+    const render = require("./lib/briefing-ansichten");
+    const radar = () => render(ausgabe, now.toISOString(), profile, true).html.radar;
+    A.match(radar(), /Synthetischer Verfahrensschritt/);
+
+    karte.beschriebeneVerfahrenssignale = [`${karte.vorgangId}|${schritt}`];
+    const html = radar();
+    A.doesNotMatch(html, /Synthetischer Verfahrensschritt/);
+    A.match(html, /Die erforderlichen Quellen wurden für diesen Stand geprüft/);
+    A.match(html, /Keine zugeordneten Signale in dieser Ansicht/);
+    A.doesNotMatch(html, /Keine belegten Hinweise im geprüften Zeitraum/);
+  });
   await test("Vier nachgelieferte Abrufe aktualisieren die Teilfassung ohne erfundene Prioritaet", async () => {
     const f = await state({ partial: true });
     const row = f.rows.get(f.row.id);

@@ -8962,19 +8962,20 @@ function renderRadarEmpty(state) {
   const es = state && state.emptyState && state.emptyState.kind ? state.emptyState : null;
   // Technischer Fehler hat Vorrang vor einer leeren, ggf. alten Anzeige.
   const disruption = radarDisruption(state);
-  const geprueft = radarVerarbeitungHeute(state)?.zustand === "geprueft";
+  const gepruefteRuhe = state?.status === "empty" && es?.kind === "quiet"
+    && radarVerarbeitungHeute(state)?.zustand === "geprueft";
   const sourcesConfirmed = state?.quality?.sourcesLoaded === true;
   const explicitGap = es && (es.kind === "gap" || es.kind === "stale");
   const stale = state?.status === "stale" || es?.kind === "stale";
   const title = disruption ? disruption.title
     : stale ? "Keine belegten Hinweise in diesem älteren Stand"
     : explicitGap ? (es.headline || "Radarstand nicht aktuell")
-    : geprueft ? "Keine belegten Hinweise im geprüften Zeitraum"
+    : gepruefteRuhe ? "Keine belegten Hinweise im geprüften Zeitraum"
     : sourcesConfirmed ? "Keine zugeordneten Signale in dieser Ansicht"
     : "Radarprüfung nicht belegt";
   const note = disruption?.sub || (explicitGap ? lageField(es.detail) : "")
     || (previewMode ? "In der Vorschau liegen keine personalisierten Radardaten vor." : "");
-  const emptyKind = disruption ? disruption.kind : stale ? "stale" : explicitGap ? es.kind : (geprueft || sourcesConfirmed) ? "quiet" : "unknown";
+  const emptyKind = disruption ? disruption.kind : stale ? "stale" : explicitGap ? es.kind : (gepruefteRuhe || sourcesConfirmed) ? "quiet" : "unknown";
   return `
     ${renderRadarSummary({ summary: { line1: title } })}
     ${note ? `<p class="radar2-refresh-note">${escapeHtml(uiSieText(note))}</p>` : ""}
