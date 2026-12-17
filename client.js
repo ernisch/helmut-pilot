@@ -4838,7 +4838,7 @@ function renderUiMandateContext() {
 function renderUiPageHeader(title, subtitle = "", extra = "", ohneMandat = false) {
   const dateLabel = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
   return `<header class="ui-page-header">
-    <p class="ui-date">${escapeHtml(dateLabel)}${["helmut", "briefing", "radar"].includes(currentView) ? " · Berliner Zeit" : ""}</p>
+    <p class="ui-date">${escapeHtml(dateLabel)}${["helmut", "briefing", "radar"].includes(currentView) ? `<span class="ui-date-zone"> · Berliner Zeit</span>` : ""}</p>
     <h1>${escapeHtml(title)}</h1>
     ${subtitle ? `<p class="ui-page-subtitle">${escapeHtml(subtitle)}</p>` : ""}
     ${!ohneMandat && ["helmut", "briefing", "radar"].includes(currentView) ? renderUiMandateContext() : ""}
@@ -7220,7 +7220,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     const verfahrenshinweis = hstandText(item.verfahrenshinweis);
     const quelle = hstandStandQuelle(item);
     // Ein belegter Sachstand ohne Tagesanlass trägt keine Dringlichkeitsstufe.
-    const kurzTitel = uiKurzAnWortgrenze(title, 90);
+    const kurzTitel = uiKurzAnWortgrenze(title, compactCustomerLayout() ? 58 : 90);
     // Kurzzeile: Quelle und Tag, ohne Uhrzeit (die volle Angabe steht im aufgeklappten Beleg).
     const quelleKurz = quelle ? [quelle.name, quelle.when ? String(quelle.when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "") : ""].filter(Boolean).map(escapeHtml).join(" · ") : "";
     // Folge-Zeilen: ein Satz „Das heißt für Sie“, nur aus belegten Feldern (Begründung, sonst Empfehlung); sonst keine Zeile.
@@ -7308,9 +7308,10 @@ function renderHstandStateCard(state, kind) {
       ? `<p class="hstand-state-lage">In der Lage ${lageCount === 1 ? "steht 1 Thema" : `stehen ${lageCount} Themen`}${standCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
       : "";
   const standKarten = (!isError && !disruption && !quiet && es && es.kind === "gap") ? standKandidaten.slice(0, 3) : [];
-  const lageButton = lageCount
-    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
   const sammler = (compactCustomerLayout() && standKarten.length) ? { html: "" } : null;
+  // Design 17.12.2026 (Handy, mit Stand-Liste): kurzer Link direkt unter der Liste statt des langen Satzes.
+  const lageButton = lageCount
+    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${sammler ? `${lageCount === 1 ? "Zur Lage" : `Alle ${lageCount} Vorgänge`}${uiIcon("chevron")}` : quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
   return `
     <section class="hstand hstand--state" aria-label="Briefing">
       ${renderHstandHeader(state, sammler)}
@@ -7318,9 +7319,9 @@ function renderHstandStateCard(state, kind) {
       ${renderHstandStandKarten(standKarten)}
       <div class="hstand-state-card${isError ? " hstand-state-card--error" : ""}${quiet ? " hstand-state-card--quiet" : ""}"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
         <span class="hstand-state-mark" aria-hidden="true">${isError ? "!" : "H"}</span>
-        <p class="hstand-state-title">${escapeHtml(uiSieText(satz))}</p>
-        <details class="ui-source-evidence hstand-state-details"><summary>Details</summary>${sammler ? sammler.html : ""}${(quiet ? "Keine neue Tagespriorität" : title) !== satz ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Keine neue Tagespriorität" : title))}</p>` : ""}<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Das ist keine Entwarnung." : sub))}</p>${quiet && sub ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(sub))}</p>` : ""}${standLine}</details>
-        ${lageLine}${lageButton}
+        ${sammler ? lageButton : `<p class="hstand-state-title">${escapeHtml(uiSieText(satz))}</p>`}
+        <details class="ui-source-evidence hstand-state-details"><summary>Details</summary>${sammler ? sammler.html + `<p class="hstand-state-sub">${escapeHtml(uiSieText(satz))}</p>` : ""}${(quiet ? "Keine neue Tagespriorität" : title) !== satz ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Keine neue Tagespriorität" : title))}</p>` : ""}<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Das ist keine Entwarnung." : sub))}</p>${quiet && sub ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(sub))}</p>` : ""}${standLine}</details>
+        ${lageLine}${sammler ? "" : lageButton}
       </div>
     </section>`;
 }

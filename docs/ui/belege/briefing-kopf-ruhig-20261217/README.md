@@ -12,6 +12,21 @@
 
 Desktop und der Zustand „Vorläufiger Stand“ bleiben unverändert.
 
+## Zweiter Schliff (gleicher Tag): nichts doppelt, Raum ruhiger genutzt
+
+Nach der ersten Fassung fiel auf: Status und Satz darunter sagten fast dasselbe, „Berliner Zeit“ stand doppelt (Datumszeile und Uhr oben), der lange Lage-Link wiederholte den Reiter „Lage“, und die Abstände waren groß und ungleich.
+
+| Bereich | Vorher (Handy) | Nachher (Handy) |
+| --- | --- | --- |
+| Satz „Ihr Briefing für heute ist noch unvollständig“ | steht unter der Liste | steht nur noch unter „Details“ |
+| Datumszeile | „Donnerstag, 17. Dezember 2026 · Berliner Zeit“ | „Donnerstag, 17. Dezember 2026“ (die Uhr oben zeigt „Berlin“; der Text bleibt in der Seite, nur unsichtbar) |
+| Link zur Lage | „Vorhandene Vorgänge in der Lage öffnen“ | „Alle 2 Vorgänge ›“ direkt unter der Liste |
+| Titel in der Liste | bis 3 Zeilen, 90 Zeichen | 2 Zeilen, an einer Wortgrenze gekürzt (voller Titel steht beim Öffnen) |
+| Abstände | groß und ungleich | enger und gleichmäßig |
+| Unter „Details“ | verschiedene Schriften und Symbole | eine Schrift, keine Symbole |
+
+Desktop bleibt unverändert (dort gilt weiter der Wortlaut „Vorhandene Vorgänge in der Lage öffnen“ und „· Berliner Zeit“).
+
 ## Bilder (nur Platzhalter-Daten)
 
 - `handy-nachher-kopf-dunkel.jpg` / `handy-nachher-kopf-hell.jpg`: zugeklappt
@@ -25,7 +40,9 @@ Ein Vorher-Bild liegt nicht bei, weil es nur aus echten Produktionsdaten stammen
 | --- | --- | --- |
 | `renderHstandHeader(state, sammler)` | Darstellung | Neuer optionaler Parameter. Am Handy bei „noch nicht aktuell“ (ohne „Vorläufiger Stand“) wandern Aktualitäts-Absatz und Erstellzeit nach „Details“. Mit `sammler` übergibt der Kopf diese Details an die Zustandskarte statt ein eigenes „Details“ zu zeigen |
 | `renderHstandStateCard` | Darstellung | Am Handy mit Stand-Liste: nimmt die Kopf-Details in das eine „Details“ auf |
-| `renderHstandStandKarten` | Darstellung | Am Handy kurze Überschrift „Belegter Stand“ |
+| `renderHstandStandKarten` | Darstellung | Am Handy kurze Überschrift „Belegter Stand“; Titel in der Liste am Handy an einer Wortgrenze auf 58 statt 90 Zeichen gekürzt |
+| `renderUiPageHeader` | Darstellung | „· Berliner Zeit“ steht in einem eigenen `<span class="ui-date-zone">`. Der Text bleibt in der Seite (ein Browser-Test liest ihn), `styles.css` blendet ihn am Handy aus |
+| `renderHstandStateCard` (zweiter Schliff) | Darstellung | Am Handy mit Stand-Liste: Link „Alle N Vorgänge ›“ (bzw. „Zur Lage“ bei einem Vorgang) statt des langen Satzes; der Satz steht unter „Details“. Der Link löst dieselbe Navigation aus wie zuvor (`data-view="briefing"`) |
 
 Kein Datenabruf, keine Aktualisierungslogik, keine Mandantentrennung und keine fachliche Verarbeitung geändert.
 
