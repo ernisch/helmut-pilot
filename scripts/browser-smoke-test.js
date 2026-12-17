@@ -1151,10 +1151,14 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           briefing.currentHelmutState.primaryItem.zeitLabel = '';
           render();
         });
+        // Design 17.12.2026: Am Handy stehen die „nicht belegt“-Zeiten unter „Details“ (textContent), am Desktop in der Zeile.
+        const zeitText = isMobile
+          ? await page.locator('.hstand-status-details').textContent()
+          : await timeMeta.innerText();
         check(`${label}: Abrufzeit ersetzt keine fehlende fachliche Zeit`,
-          (await timeMeta.innerText()).includes('Quellenstand nicht belegt')
-            && (await timeMeta.innerText()).includes('Erstellungszeit des Briefings nicht belegt')
-            && !(await timeMeta.innerText()).includes('06. Nov. 2026'));
+          zeitText.includes('Quellenstand nicht belegt')
+            && zeitText.includes('Erstellungszeit des Briefings nicht belegt')
+            && !zeitText.includes('06. Nov. 2026'));
         await page.evaluate(fixtureData => { briefing = fixtureData; render(); }, data);
         const displayed = await page.evaluate(() => ({
           proposals: document.querySelectorAll(".ui-briefing-hero").length,

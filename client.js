@@ -6868,8 +6868,10 @@ function renderHstandHeader(state) {
         : briefing?.reason === "tagespaket-fehlt" ? ""
           : "Erstellungszeit des Briefings nicht belegt"
   ].filter(Boolean);
-  const zeitTechnik = zeitTeile.filter(t => /nicht belegt/.test(t));
-  const timeLabel = zeitTeile.filter(t => !/nicht belegt/.test(t)).join(" · ");
+  // Nur am Handy: „nicht belegt“-Zeiten unter „Details“. Der Desktop zeigt alle Zeitangaben wie bisher in der Zeile.
+  const kompaktKopf = compactCustomerLayout();
+  const zeitTechnik = kompaktKopf ? zeitTeile.filter(t => /nicht belegt/.test(t)) : [];
+  const timeLabel = (kompaktKopf ? zeitTeile.filter(t => !/nicht belegt/.test(t)) : zeitTeile).join(" · ");
   const detailLines = [...zeitTechnik, quellenHinweis, ...partialLines].filter(Boolean);
   const statusDetails = detailLines.length
     ? `<details class="hstand-status-details"><summary>Details</summary>${detailLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}</details>` : "";
