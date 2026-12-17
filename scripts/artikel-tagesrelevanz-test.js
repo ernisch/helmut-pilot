@@ -50,6 +50,23 @@ function welt({ roh = [aktuell, alt], geladen = [aktuell, alt, ausserhalbAuswahl
       return row ? [structuredClone(row)] : [];
     },
     eagerUnderstanding: fail("Modell"), budget: { reserviere: fail("Modellreservierung") } };
+  if (art === "person-archiv") {
+    const S = require("../lib/helmut/scheduler");
+    const profil = { id: "fixture-archiv", fullName: "Mara Beispiel", parliamentType: "Bundestag",
+      party: "SPD", faction: "SPD", committees: ["Ausschuss für Arbeit und Soziales"], focusTopics: ["Rente"] };
+    const quelle = S.personNewsSource(profil), feed = quelle.rssUrls[1];
+    const pfadId = "rp-" + quelle.id;
+    w.source.tenantId = profil.id;
+    w.source.payload.quelle = { ...quelle, rssUrl: feed, rssUrls: [feed] };
+    w.deps.leseQuellenprofil = async id => id === profil.id ? profil : null;
+    w.deps.lesePersonenkatalog = async () => ({
+      packages: [{ id: "pkg-fixture", key: "profil-" + profil.id, status: "active" }],
+      packagePaths: [{ package_id: "pkg-fixture", retrieval_path_id: pfadId }],
+      retrievalPaths: [{ id: pfadId, legacy_source_id: quelle.id,
+        publisher_id: "aggregator-google-news", status: "healthy", activation_mode: "auto",
+        method: "googlenews_search", url: quelle.rssUrl }]
+    });
+  }
   w.run = () => P.HANDLER.source_fetch(w.source, w.deps, { auftragsDeadlineMs: now + 120000 });
   return w;
 }
@@ -59,7 +76,7 @@ async function test(name, fn) {
   await fn(); count++; console.log("PASS " + name);
 }
 (async () => {
-  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b; hier nur 13 offene Gruppen.");
+  if (nurOffene) console.log("WIEDERVERWENDET, NICHT ERNEUT AUSGEFUEHRT: erste drei Fachgruppen aus CI43537245306 am43282d1b.");
   await test("Archiv bleibt vollstaendig gespeichert, nur geeigneter ausgewahlter Nachbar erhaelt Tagesauftrag", async () => {
     const w = welt(), r = await w.run(), row = D.toRawDocumentRow(aktuell);
     A.equal(w.archiv.size, 3); A.equal(r.rohitems, 3); A.equal(r.bestaetigtOhneTagesauftrag, 2);
@@ -72,7 +89,10 @@ async function test(name, fn) {
     const roh = [alt], geladen = [alt], w = welt({ roh, geladen, art: "person-archiv" });
     w.source.freshnessWindow = "2026-11-13T00Z"; await w.run();
     const old = w.jobs[0], before = structuredClone(old);
-    roh.push(aktuell); geladen.push(aktuell); w.source.payload.art = "geteilt"; w.source.freshnessWindow = "2026-11-14T00Z";
+    roh.push(aktuell); geladen.push(aktuell);
+    w.source.payload = { art: "geteilt", quelle: { id: "synthetisch" } };
+    w.source.tenantId = null;
+    w.source.freshnessWindow = "2026-11-14T00Z";
     await w.run(); const archiv = JSON.stringify([...w.archiv]); await w.run();
     A.deepEqual(old, before); A.equal(w.jobs.length, 2); A.equal(w.calls.length, 3);
     A(w.calls.slice(1).every(j => !j.payload.dokumentIds.includes(old.payload.dokumentIds[0])));
@@ -417,6 +437,81 @@ async function test(name, fn) {
     A.equal(w.jobs.length, 1);
     A.deepEqual(w.forbidden, []);
   });
+  await test("Medien-Dublette behält den belegten Direkttext vor der Titelfundstelle", async () => {
+    const titel = "Synthetische Regierung legt neuen Entwurf zur Wohnungsförderung vor";
+    const text = "Die Förderung soll Menschen mit niedrigen Einkommen beim Bezug einer bezahlbaren Wohnung helfen.";
+    const datum = "2026-11-13T02:00:00Z";
+    const basis = { title: titel, sourceName: "Synthetisches Medium", sourceType: "media",
+      publishedAt: datum, retrievedAt: new Date(now).toISOString() };
+    const direkt = { ...basis, url: "https://example.invalid/belegter-bericht", linkType: "direct", summary: text };
+    const direktId = D.toRawDocumentRow(direkt).id;
+    const fund = Array.from({ length: 32 }, (_, i) => ({ ...basis, title: titel + " - Zweiter Feed",
+      url: "https://example.invalid/fundstelle-" + i, linkType: "publisher" }))
+      .find(d => D.toRawDocumentRow(d).id < direktId);
+    A(fund, "Titelfundstelle muss in der bisherigen Kennungsreihenfolge zuerst stehen");
+    const w = welt({ roh: [fund, direkt], geladen: [fund, direkt] });
+    const r = await w.run();
+    A.equal(r.zusammengefasst, 1);
+    A.equal(w.archiv.size, 2);
+    A.deepEqual(w.jobs.map(job => job.payload.dokumentIds), [[direktId]]);
+    A.deepEqual(w.forbidden, []);
+  });
+  await test("Bei historischer Linkart zählt nur heute exakt beobachteter Direkttext", async () => {
+    const titel = "Synthetische Regierung legt neuen Entwurf zur Wohnungsförderung vor";
+    const text = "Die Förderung soll Menschen mit niedrigen Einkommen beim Bezug einer bezahlbaren Wohnung helfen.";
+    const basis = { title: titel, sourceName: "Synthetisches Medium", sourceType: "media",
+      publishedAt: "2026-11-13T02:00:00Z", retrievedAt: new Date(now).toISOString() };
+    const direkt = { ...basis, url: "https://example.invalid/belegter-bericht", linkType: "direct", summary: text };
+    const direktId = D.toRawDocumentRow(direkt).id;
+    const fund = Array.from({ length: 32 }, (_, i) => ({ ...basis, title: titel + " - Zweiter Feed",
+      url: "https://example.invalid/fundstelle-" + i, linkType: "publisher" }))
+      .find(d => D.toRawDocumentRow(d).id < direktId);
+    A(fund);
+    const archiv = { ...direkt, linkType: "publisher" };
+    A.equal(R.standHash(D.toRawDocumentRow(archiv)), R.standHash(D.toRawDocumentRow(direkt)));
+    for (const [beobachtet, erwartet] of [[direkt, direktId], [{ ...direkt, summary: null }, D.toRawDocumentRow(fund).id]]) {
+      const w = welt({ roh: [fund, beobachtet], geladen: [fund, archiv] });
+      const r = await w.run();
+      A.equal(r.zusammengefasst, 1);
+      A.deepEqual(w.jobs.map(job => job.payload.dokumentIds), [[erwartet]]);
+      A.deepEqual(w.forbidden, []);
+    }
+  });
+  await test("Ein verworfener Titel verdrängt keinen anderen belegten Direkttext", async () => {
+    const basis = { title: "Synthetische Regierung legt neuen Entwurf zur Stadtplanung vor",
+      sourceName: "Synthetisches Medium", sourceType: "media", publishedAt: "2026-11-13T02:00:00Z",
+      retrievedAt: new Date(now).toISOString() };
+    const [a, b, c, d] = Array.from({ length: 4 }, (_, i) => ({ ...basis, url: "https://example.invalid/stadtplanung-" + i }))
+      .sort((links, rechts) => D.toRawDocumentRow(links).id.localeCompare(D.toRawDocumentRow(rechts).id));
+    const fund = { ...a, linkType: "publisher" };
+    const boden = { ...b, linkType: "direct",
+      summary: "Kommunen sollen erstmals ein Vorkaufsrecht für brachliegende Grundstücke in Innenstädten bekommen." };
+    const verkehr = { ...c, linkType: "direct",
+      summary: "Künftig legen regionale Verkehrsverbünde eigenständig die Taktung und Haltepunkte neuer Buslinien fest." };
+    const dublette = { ...d, linkType: "direct", summary: boden.summary };
+    const roh = [fund, boden, verkehr, dublette];
+    const w = welt({ roh, geladen: roh });
+    const r = await w.run();
+    A.equal(r.zusammengefasst, 2);
+    A.deepEqual(w.jobs.flatMap(job => job.payload.dokumentIds).sort(),
+      [D.toRawDocumentRow(boden).id, D.toRawDocumentRow(verkehr).id].sort());
+    A.deepEqual(w.forbidden, []);
+  });
+  await test("Doppelungsfilter kann eine schwache Fassung derselben Artikel-ID verwerfen", async () => {
+    const basis = { title: "Synthetische Regierung legt neuen Entwurf zur Stadtplanung vor",
+      url: "https://example.invalid/gleiche-artikel-id", sourceName: "Synthetisches Medium",
+      sourceType: "media", publishedAt: "2026-11-13T02:00:00Z", retrievedAt: new Date(now).toISOString() };
+    const fund = { ...basis, linkType: "publisher" };
+    const direkt = { ...basis, linkType: "direct",
+      summary: "Der Entwurf räumt Gemeinden mehr Zeit für die Planung neuer Wohnungen und öffentlicher Flächen ein." };
+    const bevorzugt = D.toRawDocumentRow(direkt);
+    A.equal(D.toRawDocumentRow(fund).id, bevorzugt.id);
+    const w = welt({ roh: [fund, direkt], geladen: [fund, direkt] });
+    const r = await w.run();
+    A.equal(r.zusammengefasst, 1);
+    A.deepEqual(w.jobs.map(job => job.payload.quellenstaende), [{ [bevorzugt.id]: R.standHash(bevorzugt) }]);
+    A.deepEqual(w.forbidden, []);
+  });
   await test("Amtlicher Feed ohne Datum nutzt die belegte Ersterfassung und erfindet kein Publikationsdatum", async () => {
     const zeit = { jetztMs: now, tage: 14 };
     const frisch = T.pruefe({ source_id: "bt-fach-arbeit-soziales-rss", created_at: "2026-11-12T10:00:00Z" }, zeit);
@@ -469,6 +564,6 @@ async function test(name, fn) {
       content: "Der Ausschuss hat den Entwurf beraten." });
     A.equal(row.published_at, null);
   });
-  A.equal(count, nurOffene ? 18 : 21);
+  A.equal(count, nurOffene ? 22 : 25);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
