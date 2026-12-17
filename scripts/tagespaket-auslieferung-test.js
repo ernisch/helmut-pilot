@@ -481,6 +481,152 @@ function bindeTeststand(f) {
       buildBriefing: () => A.fail("Das vollständige Paket ist bereits gespeichert") })).aufgewertet, 1);
     A.equal((await f.read({ now: new Date(zeit.getTime() + 1000) })).briefing.paketStatus.vollstaendig, true);
   });
+  await test("Radar-Nachzug veröffentlicht belegte neue Signale trotz unveränderter Teilversorgung", async () => {
+    const lauf = require("../lib/helmut/paket-nachzug");
+    for (const mitTagesanlass of [false, true]) {
+      const f = await state({ partial: true });
+      const zeit = new Date(now.getTime() + 3600000);
+      const schnitt = require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss;
+      const morgen = f.row.payload.briefing, h = morgen.currentHelmutState;
+      // Produktionsbefund vom 17.12. in relativer Zeit abgebildet. Der positive
+      // Originalbeleg im Folgefenster ist eine gezielte synthetische Gegenprobe.
+      h.versorgung = { version: 1, zustand: "offen", artikelLuecken: 16,
+        informationsluecken: ["Fachbezogene Parlamentsvorgänge"] };
+      if (!mitTagesanlass) Object.assign(h, { status: "empty", emptyState: { kind: "gap" },
+        primaryItem: null, primaryVorgangId: null, tagesAnlass: null, items: [] });
+      morgen.redaktionsschluss = new Date(schnitt).toISOString();
+      const gestern = new Date(now.getTime() - 2 * 86400000).toISOString();
+      const bekannterArtikel = { vorgangId: "vg-bereits-bekannt", title: "Belegter Hintergrund",
+        documentId: "rd-" + "6".repeat(64), sourceUrl: "https://dserver.bundestag.de/brd/2026/0706-26.pdf",
+        publishedAt: gestern };
+      morgen.currentRadarState = { profileId: profile.id, generatedAt: now.toISOString(), status: "stale",
+        lastUpdated: gestern, anzeige: { status: "stale", lastUpdated: gestern,
+          dynamics: [], articles: [bekannterArtikel] } };
+      f.row.payload.pruefung = B.pruefeInhalt(morgen, f.row.payload.lage, f.row.payload.lageAnsicht);
+      bindeTeststand(f);
+      const alt = clone(f.row);
+      const quelle = { id: "rd-" + "7".repeat(64), title: "Synthetische neue Beratungsunterlage",
+        url: "https://dserver.bundestag.de/brd/2026/0707-26.pdf",
+        canonical_url: "https://dserver.bundestag.de/brd/2026/0707-26.pdf",
+        published_at: new Date(schnitt - 13 * 60000).toISOString(),
+        retrieved_at: new Date(now.getTime() + 1000).toISOString() };
+      const vorgangId = "vg-radar-nachholung", koId = "ko-" + vorgangId;
+      const signal = { vorgangId, documentId: quelle.id, title: quelle.title,
+        sourceUrl: quelle.url, lastUpdatedAt: quelle.published_at, signalType: "officialAttention",
+        beobachtungsBeleg: { art: "parlamentarischer-schritt", documentIds: [quelle.id] } };
+      const neu = clone(morgen);
+      neu.tagespaketGrundlage.push({ id: koId, vorgang_id: vorgangId });
+      neu.currentRadarState = { profileId: profile.id, generatedAt: zeit.toISOString(), status: "fresh",
+        lastUpdated: quelle.published_at,
+        anzeige: { status: "fresh", lastUpdated: quelle.published_at, dynamics: [signal, {
+          ...bekannterArtikel, sourceUrl: bekannterArtikel.sourceUrl + "?utm_source=fixture", lastUpdatedAt: quelle.published_at
+        }], mentions: [{ title: "Unbestätigte fremde Erwähnung" }] } };
+      let originalBestaetigt = false, quittungBestaetigt = false;
+      f.storage.getGebundeneRadarQuellen = async (auswahl) => {
+        A.deepEqual(auswahl, [{ koId, dokumentId: quelle.id }]);
+        if (!originalBestaetigt) throw Error("synthetische Datenbankfrist");
+        return { [koId]: quelle };
+      };
+      f.storage.saveRenderedBriefingV3 = async entry => {
+        if (!quittungBestaetigt) return { saved: false, reason: "unklar" };
+        f.rows.set(entry.id, clone(entry)); return { saved: true };
+      };
+      const opts = { jetztMs: Date.now(), now: () => zeit, storage: f.storage, ladeProfile: async () => [profile],
+        quellenBis: schnitt, deps: { isActiveMandate: () => true },
+        buildBriefing: async () => neu, buildLage: async () => f.lageAnsicht };
+      const ohneOriginal = await lauf.nachziehen(opts);
+      A.equal(ohneOriginal.teilstandVeroeffentlicht, 0);
+      A.deepEqual(f.rows.get(alt.id), alt);
+      originalBestaetigt = true;
+      A.equal((await lauf.nachziehen(opts)).teilstandVeroeffentlicht, 0);
+      A.equal((await f.read({ now: zeit })).briefing.currentRadarState.anzeige.status, "stale");
+      quittungBestaetigt = true;
+      const danach = new Date(zeit.getTime() + 1000);
+      const ergebnis = await lauf.nachziehen({ ...opts, now: () => danach,
+        buildBriefing: () => A.fail("Die bereitliegende Fassung braucht nur noch ihre Quittung") });
+      const out = (await f.read({ now: danach })).briefing;
+      A.equal(ergebnis.teilstandVeroeffentlicht, 1, "Radar-Fortschritt muss auch bei offenen Pflichtquellen sichtbar werden");
+      A.equal(out.paketStatus.quittungGebunden, true);
+      A.equal(out.paketStatus.vollstaendig, false);
+      A.deepEqual(out.currentRadarState.anzeige.dynamics, [signal]);
+      A.deepEqual(out.currentRadarState.anzeige.articles, [bekannterArtikel]);
+      A.deepEqual(out.currentRadarState.anzeige.mentions, []);
+      A.equal(f.rows.get(L.laufId(profile.id, day)).payload.erstveroeffentlichtAm, now.toISOString());
+      A.equal(out.currentRadarState.anzeige.lastUpdated, quelle.published_at);
+      A.deepEqual(out.currentRadarState.verarbeitung, { version: 1, tag: day, zustand: "teilweise" });
+      const { html } = require("./lib/briefing-ansichten")(out, danach.toISOString(), profile, true);
+      A.match(html.radar, /Die erforderlichen Quellen sind für diesen Stand nur teilweise verarbeitet/);
+      A.match(html.radar, /Synthetische neue Beratungsunterlage/);
+      A.deepEqual(out.currentHelmutState.versorgung, h.versorgung);
+      A.deepEqual(f.rows.get(alt.id).payload.briefing.currentHelmutState, h);
+      A.deepEqual(f.rows.get(alt.id).payload.lage, alt.payload.lage);
+      A.deepEqual(f.rows.get(alt.id).payload.lageAnsicht, alt.payload.lageAnsicht);
+      const gespeichert = clone([...f.rows]);
+      const wiederholung = await lauf.nachziehen({ ...opts, now: () => new Date(zeit.getTime() + 60000) });
+      A.equal(wiederholung.teilstandVeroeffentlicht, 0);
+      A.deepEqual([...f.rows], gespeichert, "identische Quellen setzen weder Paketversion noch Quittung neu");
+    }
+  });
+  await test("Radar-Nachzug entdoppelt Verfahrensschritte und aktualisiert eine volle Anzeige", async () => {
+    const f = await state({ partial: true });
+    const zeit = new Date(now.getTime() + 3600000);
+    const schnitt = require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss;
+    const vorher = f.row.payload;
+    const vorgangId = "vg-neue-fassung", koId = "ko-" + vorgangId;
+    const alteZeit = new Date(now.getTime() - 86400000).toISOString();
+    const alteKarten = Array.from({ length: 8 }, (_, i) => ({
+      vorgangId: i ? "vg-alt-" + i : vorgangId,
+      sourceUrl: "https://dserver.bundestag.de/brd/2026/070" + i + "-26.pdf",
+      lastUpdatedAt: alteZeit,
+      beobachtungsBeleg: { art: "parlamentarischer-schritt", schritt: "Bekannter Schritt" }
+    }));
+    vorher.briefing.currentRadarState = { profileId: profile.id, status: "stale",
+      anzeige: { status: "stale", lastUpdated: alteZeit, dynamics: alteKarten } };
+    const quelle = { id: "rd-" + "8".repeat(64), title: "Belegter neuer Verfahrensschritt",
+      url: "https://dserver.bundestag.de/brd/2026/0710-26.pdf",
+      published_at: new Date(schnitt - 1000).toISOString(), retrieved_at: zeit.toISOString() };
+    f.storage.getGebundeneRadarQuellen = async () => ({ [koId]: quelle });
+    const neu = clone(vorher);
+    const signal = { vorgangId, documentId: quelle.id, title: quelle.title, sourceUrl: quelle.url,
+      lastUpdatedAt: quelle.published_at, signalType: "officialAttention",
+      beobachtungsBeleg: { art: "parlamentarischer-schritt", schritt: "Bekannter Schritt", documentIds: [quelle.id] } };
+    neu.briefing.redaktionsschluss = new Date(schnitt).toISOString();
+    neu.briefing.tagespaketGrundlage.push({ id: koId, vorgang_id: vorgangId });
+    neu.briefing.currentRadarState = { profileId: profile.id, generatedAt: zeit.toISOString(), status: "fresh",
+      anzeige: { status: "fresh", dynamics: [signal] } };
+    neu.erzeugtAm = zeit.toISOString();
+    neu.quellenStand = D.quellenStand(neu);
+    const pruefen = () => D.radarNachlieferung(vorher, neu, { profile, now: zeit, storage: f.storage });
+    A.equal(await pruefen(), null);
+    signal.beobachtungsBeleg.schritt = "Neuer Schritt";
+    vorher.lageAnsicht.vorgaenge[0].beschriebeneVerfahrenssignale = [vorgangId + "|Neuer Schritt"];
+    A.equal(await pruefen(), null);
+    delete vorher.lageAnsicht.vorgaenge[0].beschriebeneVerfahrenssignale;
+    const neuerStand = await pruefen();
+    A.equal(neuerStand.lastUpdated, quelle.published_at);
+    A.equal(neuerStand.anzeige.dynamics.length, 8);
+    A.deepEqual(neuerStand.anzeige.dynamics, [signal, ...alteKarten.slice(1)]);
+  });
+  await test("Radar-Prüfstand bleibt an gültigen Radar und Mandat gebunden", async () => {
+    const f = await state();
+    const briefing = f.row.payload.briefing;
+    briefing.currentHelmutState.versorgung = { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] };
+    const gueltig = { profileId: profile.id, generatedAt: now.toISOString(), status: "empty",
+      quality: { sourcesLoaded: true }, emptyState: { kind: "quiet" } };
+    for (const radar of [{ ...gueltig, profileId: "fremd" },
+      { ...gueltig, available: false, status: "error", quality: { status: "error", reason: "store-error" } },
+      { ...gueltig, quality: { sourcesLoaded: false } }]) {
+      briefing.currentRadarState = radar;
+      bindeTeststand(f);
+      A.equal((await f.read()).briefing.currentRadarState.verarbeitung, undefined);
+    }
+    briefing.currentRadarState = gueltig;
+    bindeTeststand(f);
+    A.deepEqual((await f.read()).briefing.currentRadarState.verarbeitung, { version: 1, tag: day, zustand: "geprueft" });
+    briefing.currentHelmutState.versorgung.pflichtAbrufabdeckung = { geplant: 4, bestaetigt: 3 };
+    bindeTeststand(f);
+    A.deepEqual((await f.read()).briefing.currentRadarState.verarbeitung, { version: 1, tag: day, zustand: "teilweise" });
+  });
   await test("Vier nachgelieferte Abrufe aktualisieren die Teilfassung ohne erfundene Prioritaet", async () => {
     const f = await state({ partial: true });
     const row = f.rows.get(f.row.id);

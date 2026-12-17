@@ -139,6 +139,123 @@ test("Grüne Quittungen verdecken keine fachlich unbrauchbaren oder veralteten A
   assert.doesNotMatch(JSON.stringify(r), /Belegter Sachstand|BLEIBT-INTERN|quelle.example/);
 });
 
+test("Ein aktueller verarbeiteter Radar unterscheidet Ruhelage, Teilversorgung und alten Stand", async () => {
+  for (const [zustand, alterBau, erwartet] of [
+    ["geprueft", false, []],
+    ["teilweise", false, [B.paketTeilweise, B.radarTeilweise, B.quellenOffen]],
+    ["geprueft", true, [B.radarAlt]]
+  ]) {
+    const heute = "2026-12-12T06:28:00Z", derselbeTag = "2026-12-12";
+    const teil = zustand === "teilweise";
+    const paket = stand(derselbeTag, heute, undefined, !teil);
+    const { briefing } = paket;
+    if (teil) {
+      briefing.currentHelmutState.versorgung.zustand = "offen";
+      briefing.vorlaeufigerBriefingstand = { version: 1, tag: derselbeTag, zustand: "vorlaeufig" };
+    }
+    const gestern = "2026-12-11T08:00:00Z";
+    briefing.currentRadarState = { generatedAt: alterBau ? gestern : heute, status: "stale",
+      verarbeitung: { version: 1, tag: derselbeTag, zustand },
+      anzeige: { status: "stale", lastUpdated: gestern,
+        articles: [{ publishedAt: gestern, sourceUrl: "https://quelle.example.invalid/original" }] } };
+    const r = await lese(deps({ morgen: true, lesePaket: () => paket,
+      leseQuellen: ({ profil }) => {
+        assert.equal(profil.id, profile.id);
+        return { version: 1, zustand: teil ? "offen" : "kein-bekannter-rueckstand",
+          informationsluecken: teil ? ["Belegter Fehlweg"] : [] };
+      } }));
+    assert.deepEqual(new Set(r.befunde), new Set(erwartet));
+  }
+});
+
+test("Ein belegter rechtzeitiger Morgen wird durch späteren Nachzug nicht verspätet", async () => {
+  const lauf = require("../lib/helmut/briefing-lauf");
+  const vorher = "2026-12-12T06:25:00Z";
+  const spaeter = "2026-12-12T06:35:00Z";
+  const paket = stand("2026-12-12", spaeter);
+  paket.frischeKontext.lauf.ausloeser = lauf.AUSLOESER_NACHLAUF;
+  const lesen = () => lese(deps({ morgen: true, lesePaket: () => paket }));
+  paket.frischeKontext.lauf.erstveroeffentlichtAm = vorher;
+  assert.deepEqual((await lesen()).befunde, []);
+  delete paket.frischeKontext.lauf.erstveroeffentlichtAm;
+  assert.deepEqual((await lesen()).befunde, [B.ausgabeUnbekannt]);
+  paket.frischeKontext.lauf.erstveroeffentlichtAm = spaeter;
+  assert.deepEqual((await lesen()).befunde, [B.ausgabeSpaet]);
+});
+
+test("Alle Landesmandate und der Bundestag werden profilbezogen im Kundenstand geprüft", async () => {
+  const laender = ["Baden-Württemberg", "Bayern", "Berlin", "Brandenburg", "Bremen", "Hamburg", "Hessen",
+    "Mecklenburg-Vorpommern", "Niedersachsen", "Nordrhein-Westfalen", "Rheinland-Pfalz", "Saarland",
+    "Sachsen", "Sachsen-Anhalt", "Schleswig-Holstein", "Thüringen"];
+  const mandate = [profile, ...laender.map((bundesland, i) => ({ id: "land-" + i, profileActive: true, bundesland }))];
+  const gelesen = new Map(), versorgungsbelege = new Map();
+  const r = await lese(deps({ morgen: true,
+    lesePaket: ({ userId, profile }) => {
+      gelesen.set(userId, profile);
+      return stand("2026-12-12", "2026-12-12T06:28:00Z");
+    },
+    leseQuellen: ({ mandat, profil }) => {
+      versorgungsbelege.set(mandat, profil);
+      return { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] };
+    }
+  }, { listFullProfiles: () => mandate }));
+  assert.deepEqual(gelesen, new Map(mandate.map(p => [p.id, p])));
+  assert.deepEqual(versorgungsbelege, gelesen);
+  assert.equal(r.ok, true);
+});
+
+test("Dauerhaft blockierte Fehler bleiben gemeldet, bewusst abgeschlossene Aufträge werden getrennt", async () => {
+  const { jobQueueBlockiert } = require("../lib/helmut/storage");
+  const env = { ...process.env }, fetchOriginal = globalThis.fetch;
+  let konservativ = false;
+  process.env.SUPABASE_URL = "https://example.invalid";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "synthetisch";
+  const zeilen = [
+    { job_type: "source_fetch", last_error: "quellenauftrag-fehlgeschlagen", finished_at: "2026-12-10T00:00:00Z" },
+    { job_type: "document_understanding", last_error: "modellausgang-unbekannt", finished_at: "2026-12-12T00:00:00Z" },
+    { job_type: "document_understanding", last_error: "artikel-abseits: quelle", finished_at: "2026-12-08T00:00:00Z" },
+    { job_type: "document_understanding", last_error: "nicht-mehr-relevant: artikel-warteschlange" },
+    { job_type: "document_understanding", last_error: "titel-only: artikeltext-fehlt" }
+  ].map((row, i) => ({ id: "00000000-0000-4000-8000-00000000000" + i, ...row }));
+  globalThis.fetch = async (target, options) => {
+    const url = new URL(target);
+    assert.equal(url.origin, "https://example.invalid");
+    if (url.pathname === "/rest/v1/helmut_jobs") {
+      assert.equal(options?.method || "GET", "GET");
+      assert.equal(url.searchParams.get("status"), "eq.fehlgeschlagen");
+      if (url.searchParams.has("and")) {
+        assert.match(url.searchParams.get("and"), /id\.in\.\(00000000-0000-4000-8000-000000000000\)/);
+        return Response.json(url.searchParams.has("id") ? [] : zeilen.slice(0, 1));
+      }
+      assert.equal(url.searchParams.get("wiedervorlagen"), "gte.2");
+      if (konservativ) return new Response("[]", { status: 400 });
+      return Response.json(url.searchParams.has("id") ? [] : zeilen.slice(1));
+    }
+    if (url.pathname === "/rest/v1/helmut_quellen_dlq")
+      return Response.json(url.searchParams.has("job_id") ? [] : [{ job_id: zeilen[0].id }, { job_id: zeilen[1].id }]);
+    assert.equal(url.pathname, "/rest/v1/rpc/helmut_jobs_blockiert");
+    assert.equal(options?.method, "POST");
+    return Response.json([{ blockiert: 5, nach_typ: { document_understanding: 4, source_fetch: 1 } }]);
+  };
+  try {
+    const geprueft = await jobQueueBlockiert();
+    assert.equal(geprueft.blockiert, 2);
+    assert.deepEqual({ ...geprueft.nachTyp }, { source_fetch: 1, document_understanding: 1 });
+    assert.equal(geprueft.aeltester, "2026-12-10T00:00:00Z");
+    assert.equal(geprueft.bewusstGeschlossen, 3);
+    konservativ = true;
+    const fallback = await jobQueueBlockiert();
+    assert.equal(fallback.blockiert, 5);
+    assert.equal(fallback.bewusstGeschlossen, null);
+  } finally {
+    globalThis.fetch = fetchOriginal;
+    for (const name of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]) {
+      if (env[name] === undefined) delete process.env[name];
+      else process.env[name] = env[name];
+    }
+  }
+});
+
 test("Eine nutzbare Teilfassung bleibt sichtbar. Ein Radar-Ausfall ist keine Ruhelage", async () => {
   const paket = stand("2026-12-12", "2026-12-12T06:28:00Z", undefined, false);
   paket.briefing.currentHelmutState.emptyState.kind = "gap";

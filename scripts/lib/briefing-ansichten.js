@@ -15,20 +15,20 @@ function loadClient(now) {
       activePoliticianId = profile?.id || "";
       radarMentionsExpanded = true; radarDynamicsExpanded = true; radarEnvExpanded = true;
       if (mitBuero) officeTopicPool = (Array.isArray(b.officeTopics) ? b.officeTopics : []).map(toDecision);
-      const r = b.currentRadarState?.anzeige || b.currentRadarState;
+      const r = b.currentRadarState;
       const html = {
         briefing: renderHelmutStandView(),
         ...(mitBuero ? { buero: renderOfficeView() } : {}),
         lage: renderLageView() + lageVisibleVorgaenge(lageData()).map(vsheetContentHtml).join(""),
         radar: renderRadarInner(r) + ["party", "constituency", "committees"].map(key => {
-          radarSegment = key; return renderRadarEnvironment(r || {});
+          radarSegment = key; return renderRadarEnvironment(r?.anzeige || r || {});
         }).join("")
       };
       return { html, fachinhalt: {
         briefing: Boolean(b.currentHelmutState?.primaryItem && !b.currentHelmutState.errorState
           && !["empty", "error"].includes(b.currentHelmutState.status)),
         lage: lageVisibleVorgaenge(lageData()).length > 0,
-        radar: Boolean(r && radarStateHasContent(r))
+        radar: Boolean(r && radarStateHasContent(r.anzeige || r))
       } };
     }
   };`;
