@@ -33,6 +33,15 @@ Im aufgeklappten Vorgang (Briefing, Stand-Liste) stehen jetzt zwei klar benannte
 
 - `handy-nachher-vorgang-dunkel.jpg` / `handy-nachher-vorgang-hell.jpg`
 
+## Zustand „Aktuell“: aufgeklappte Hauptkarte im selben Muster
+
+Die aufgeklappte Hauptkarte („Ausführlich lesen“) war vorher ein langer Stapel aus Karten in der Karte (Risiko und Chance nebeneinander in schmalen Spalten, Kommunikation, Aufgaben mit Linien, Quellenblock mit wiederholtem Titel und zweitem Quellenknopf). Jetzt gilt dasselbe ruhige Muster wie im aufgeklappten Vorgang oben: **eine Spalte, keine Karten in der Karte, kleine türkise Zwischenüberschriften, Text in einer Größe, Fußnoten leise ganz unten.** Reine CSS-Änderung am Handy, kein Inhalt entfernt:
+
+- Reihenfolge nur per CSS (`order`): Mandatsbezug und Anlass, Risiko, Chance, Kommunikation, Aufgaben, Zahlen zur Quelle, Originalquelle, „Im Büro öffnen“ samt Hinweis, KI-Hinweis, Mandat. Die Reihenfolge im Quelltext ist unverändert.
+- Ausgeblendet (doppelt): Überschrift „Aktueller Vorgang“, der wiederholte Titel und der zweite „Quelle öffnen“-Knopf im Quellenblock. Die Zahlen (Quellen, Quelle, Einordnung) bleiben sichtbar.
+- „Möglicher nächster Schritt“ oben in der Karte ist ebenfalls türkis.
+- Bilder: `handy-nachher-hauptkarte-dunkel.jpg` / `handy-nachher-hauptkarte-hell.jpg` (Platzhalter-Daten, Platzhaltertexte wie „Synthetischer UI Testvorgang“).
+
 ## Bilder (nur Platzhalter-Daten)
 
 - `handy-nachher-kopf-dunkel.jpg` / `handy-nachher-kopf-hell.jpg`: zugeklappt
