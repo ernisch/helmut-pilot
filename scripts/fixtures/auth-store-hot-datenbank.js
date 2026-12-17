@@ -244,6 +244,9 @@ async function pruefe({ psql, base }) {
       { ...probe, p_set: { _authStoreRevision: null } }, { ...probe, p_id: "fremde-zeile" }]) {
       assert.throws(() => psql(`select id from public.helmut_auth_cas_patch_v3(${json(invalid)})`));
     }
+    const doppelt = JSON.stringify(probe).replace('"p_expected_revision":null', '"p_id":"nullprobe-auth"');
+    assert.throws(() => psql(`select id from public.helmut_auth_cas_patch_v3(${quote(doppelt)}::json)`));
+    assert.throws(() => psql(`select id from public.helmut_auth_cas_patch_v3(${json({ ...probe, p_expected_revision: 0 })})`));
     assert.equal(psql(`select id from public.helmut_auth_cas_patch_v3(${json(probe)})`), probe.p_id);
     assert.equal(psql(`select count(*) from public.helmut_auth_cas_patch_v3(${json(probe)})`), "0");
     const nullable = JSON.parse(psql("select data::text from public.helmut_auth_store_v2 where id='nullprobe-auth'"));
