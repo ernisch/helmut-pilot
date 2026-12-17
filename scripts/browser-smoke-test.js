@@ -310,7 +310,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
       frischeAktuell: briefing.currentHelmutState?.frischeVertrag?.aktuell,
       cards: [...document.querySelectorAll(".hstand-state-card")].map(card => ({
         kind: card.dataset.emptyKind, title: card.querySelector(".hstand-state-title")?.innerText || null,
-        sub: card.querySelector(".hstand-state-sub")?.innerText || null,
+        // Design 17.12.2026: Die Zusatzzeilen stehen unter „Details“ (zugeklappt); textContent liest sie unabhaengig vom Aufklappen.
+        subs: [...card.querySelectorAll(".hstand-state-sub")].map(e => (e.textContent || "").trim()),
         lage: card.querySelector(".hstand-state-lage")?.innerText || null
       }))
     }));
@@ -318,7 +319,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
     console.log(`DIAG  ${label}: Ruhelage-DOM ${detail}`);
     check(`${label}: Briefing zeigt ehrliche gespeicherte Ruhelage mit weiterlaufenden Lagekarten`,
       visible && dom.cards.length === 1 && dom.cards[0].kind === "quiet"
-      && dom.cards[0].sub === "Das ist keine Entwarnung."
+      && dom.cards[0].subs.includes("Das ist keine Entwarnung.")
       && String(dom.cards[0].lage).includes("2 Themen weiter"), detail);
     check(`${label}: Technischer Ausfall eines Zusatzabrufs erscheint nicht als Kundenlücke`,
       !/von 3 fälligen Quellen/.test(await page.locator(".ui-briefing-status").innerText()));
