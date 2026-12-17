@@ -6815,7 +6815,7 @@ function hstandLeerLabel(state) {
       : { label: "Kein belegter Stand", tone: "muted" };
 }
 
-function renderHstandHeader(state) {
+function renderHstandHeader(state, sammler) {
   // Der Frischevertrag ist die oberste Wahrheit im Kopf: ohne belegtes heutiges
   // Briefing steht dort "Briefing noch nicht aktuell" — nie "Aktuell", nie der
   // Slot-Name eines Tages, den es nicht gibt.
@@ -6872,17 +6872,25 @@ function renderHstandHeader(state) {
   const kompaktKopf = compactCustomerLayout();
   const zeitTechnik = kompaktKopf ? zeitTeile.filter(t => /nicht belegt/.test(t)) : [];
   const timeLabel = (kompaktKopf ? zeitTeile.filter(t => !/nicht belegt/.test(t)) : zeitTeile).join(" · ");
-  const detailLines = [...zeitTechnik, quellenHinweis, ...partialLines].filter(Boolean);
-  const statusDetails = detailLines.length
-    ? `<details class="hstand-status-details"><summary>Details</summary>${detailLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}</details>` : "";
+  // Design 17.12.2026 (Handy, „Briefing noch nicht aktuell“): nur der Status bleibt sichtbar; der Begründungssatz zur
+  // Aktualität und die Erstellzeit stehen unter „Details“. Der Wortlaut bleibt unverändert, nur der Ort ändert sich.
+  const frischeInDetails = kompaktKopf && vertragOffen && !vorlaeufig;
+  const frischeHtml = frischeInDetails ? renderHstandFrische(state) : "";
+  const zeitInDetails = frischeInDetails ? timeLabel : "";
+  const detailLines = [...zeitTechnik, zeitInDetails, quellenHinweis, ...partialLines].filter(Boolean);
+  const detailInner = `${frischeHtml}${detailLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}`;
+  // Mit „Belegter Stand“ am Handy sammelt die Zustandskarte die Kopf-Details in ihr einziges „Details“.
+  if (sammler) sammler.html = detailInner;
+  const statusDetails = !sammler && (detailLines.length || frischeHtml)
+    ? `<details class="hstand-status-details"><summary>Details</summary>${detailInner}</details>` : "";
   return `
     ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
     <div class="hstand-head ui-briefing-status">
         <div class="hstand-head-actions">
           <span class="hstand-status hstand-status--${st.tone}">${escapeHtml(st.label)}</span>
         </div>
-      ${timeLabel ? `<p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${escapeHtml(timeLabel)}</span></p>` : ""}
-      ${renderHstandFrische(state)}
+      ${timeLabel && !zeitInDetails ? `<p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${escapeHtml(timeLabel)}</span></p>` : ""}
+      ${frischeInDetails ? "" : renderHstandFrische(state)}
       ${statusDetails}
     </div>`;
 }
@@ -7234,7 +7242,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     <div class="hstand-stand-list">${karten.join("")}</div>
   </section>`;
   return `<section class="hstand-card hstand-stand" aria-label="Belegter Stand" data-hstand-stand>
-    ${hstandKicker(HELMUT_ICON_DOC, "Belegter Stand — keine heutige Tagespriorität", "accent")}
+    ${hstandKicker(HELMUT_ICON_DOC, compactCustomerLayout() ? "Belegter Stand" : "Belegter Stand — keine heutige Tagespriorität", "accent")}
     <div class="hstand-stand-list">${karten.join("")}</div>
   </section>`;
 }
@@ -7302,15 +7310,16 @@ function renderHstandStateCard(state, kind) {
   const standKarten = (!isError && !disruption && !quiet && es && es.kind === "gap") ? standKandidaten.slice(0, 3) : [];
   const lageButton = lageCount
     ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
+  const sammler = (compactCustomerLayout() && standKarten.length) ? { html: "" } : null;
   return `
     <section class="hstand hstand--state" aria-label="Briefing">
-      ${renderHstandHeader(state)}
+      ${renderHstandHeader(state, sammler)}
       ${!isError ? renderBriefingTeilstand(state) : ""}
       ${renderHstandStandKarten(standKarten)}
       <div class="hstand-state-card${isError ? " hstand-state-card--error" : ""}${quiet ? " hstand-state-card--quiet" : ""}"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
         <span class="hstand-state-mark" aria-hidden="true">${isError ? "!" : "H"}</span>
         <p class="hstand-state-title">${escapeHtml(uiSieText(satz))}</p>
-        <details class="ui-source-evidence hstand-state-details"><summary>Details</summary>${(quiet ? "Keine neue Tagespriorität" : title) !== satz ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Keine neue Tagespriorität" : title))}</p>` : ""}<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Das ist keine Entwarnung." : sub))}</p>${quiet && sub ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(sub))}</p>` : ""}${standLine}</details>
+        <details class="ui-source-evidence hstand-state-details"><summary>Details</summary>${sammler ? sammler.html : ""}${(quiet ? "Keine neue Tagespriorität" : title) !== satz ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Keine neue Tagespriorität" : title))}</p>` : ""}<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Das ist keine Entwarnung." : sub))}</p>${quiet && sub ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(sub))}</p>` : ""}${standLine}</details>
         ${lageLine}${lageButton}
       </div>
     </section>`;
