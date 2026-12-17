@@ -536,10 +536,12 @@ for (const [label, payload] of [["Ruhelage", quietIntegrationPayload], ["Cache-M
   check(`${label}: aktueller Kopf bleibt kurz, Erklaerung steht in der Leerkarte`,
     />Aktuell<\/span>/.test(quiet.html) && !quiet.html.includes("Aktuell · keine neue Tagespriorität")
     && !quiet.html.includes(">Kein aktueller Stand<"));
+  // Design 17.12.2026: Der Leerzustand sagt dem Abgeordneten einen Satz; der bisherige Wortlaut steht einmal unter „Details“.
   check(`${label}: fehlender Tagesanlass wird einmal erklaert`,
-    (quiet.html.match(/class="hstand-state-title">Keine neue Tagespriorität/g) || []).length === 1
-    && !quiet.html.includes("Keine neue Tagespriorität belegt.")
-    && !/class="hstand-state-sub">[^<]*Tagespriorität/.test(quiet.html));
+    (quiet.html.match(/class="hstand-state-title">Für heute liegt nichts Neues für Sie vor\./g) || []).length === 1
+    && (quiet.html.match(/Keine neue Tagespriorität/g) || []).length === 1
+    && /<details[^>]*hstand-state-details[^>]*><summary>Details<\/summary>/.test(quiet.html)
+    && !quiet.html.includes("Keine neue Tagespriorität belegt."));
   check(`${label}: gespeicherte Laufzeit statt HTTP-Projektionszeit im Kopf`,
     quiet.html.includes("06:15") && !quiet.html.includes("15:37"));
   check(`${label}: keine erfundene Priorität oder Empfehlung`,
@@ -703,7 +705,7 @@ api.setBriefing({ currentHelmutState: { ...bounded, items: [] },
   ] } });
 const lageHinweisHtml = api.render();
 check("Produktvertrag: Briefing verweist auf die Lage statt sie zu wiederholen",
-  lageHinweisHtml.includes("Alle 2 Vorgänge im Detail in Ihrer Lage.")
+  /<button[^>]*data-view="lage"[^>]*data-briefing-lage-hinweis[^>]*>Alle 2 Vorgänge in der Lage/.test(lageHinweisHtml)
     && !lageHinweisHtml.includes("Lage Eins"));
 check("Sie Form auch bei invertierter persoenlicher Ansprache", api.sie("Was kannst du tun? Bist du vorbereitet?") === "Was können Sie tun? Sind Sie vorbereitet?");
 // GELIEFERT ist nicht VOLLSTAENDIG (Betreiberentscheidung 01.12.2026).

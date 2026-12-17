@@ -655,10 +655,11 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const summary = page.locator(".radar2-summary"), lines = summary.locator(".radar2-summary-line");
           const originalLine1 = briefing.currentRadarState.anzeige.summary.line1;
           if (isMobile) {
-            assert.equal(await summary.isVisible(), false);
+            // Seit 17.12.2026: Die Zusammenfassung steht oben; der Hinweis zur Quellenabdeckung liegt unter „Details“ im Kopf.
+            assert.equal(await summary.isVisible(), true);
+            assert.equal(await page.locator("[data-radar-provenance]").isVisible(), false);
+            await page.locator(".radar2-header-details > summary").click();
             assert(await page.locator("[data-radar-provenance]").isVisible());
-            await page.locator(".ui-customer-disclosure").filter({ has: summary }).locator("summary").click();
-            assert(await summary.isVisible());
           }
           const plural = await lines.nth(1).textContent();
           assert.equal(await lines.first().textContent(), originalLine1);
@@ -695,13 +696,15 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${isMobile ? ".mobile-dock" : ".nav-list"} [data-view="radar"]`).click();
           const root = page.locator("#radar2-root");
           await root.waitFor({ state: "visible" });
+          // Seit 17.12.2026 liegen Hinweis zum Stand und Quellenabdeckung auf dem Handy unter dem Aufklapper der Stand-Zeile.
+          if (isMobile) await root.locator(".radar2-header-details > summary").click();
           const radarText = await root.innerText();
           const statusText = await root.locator(".radar2-status").innerText();
           const sourceDate = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin",
             day: "numeric", month: "short", year: "numeric" }).format(new Date("2026-09-08T05:00:00Z"));
           check(`${label}: Radar unterscheidet sichtbaren Quellenstand von neuerem Rohstand und Quellenpruefung`,
             statusText === "Letzter angezeigter Quellenstand: " + sourceDate
-            && radarText.includes("In diesem gespeicherten Radar liegt kein neuerer belegter Hinweis vor.")
+            && radarText.includes(isMobile ? "Kein neuerer belegter Hinweis." : "In diesem gespeicherten Radar liegt kein neuerer belegter Hinweis vor.")
             && radarText.includes("Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.")
             && radarText.includes("Beobachtete Entwicklungen")
             && !radarText.includes("Veralteter Radarstand") && !radarText.includes("Neue Dynamiken")
@@ -816,7 +819,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             await radar.count() === 1 && (await radar.innerText()).includes("Beratung eines Haushaltsentwurfs"));
           check(`${label}: Radar weist den positiv bestätigten Quellenprüfstand in der Kundenansicht aus`,
             b.currentRadarState?.verarbeitung?.zustand === "geprueft"
-            && (await page.locator("[data-radar-provenance]").innerText())
+            && (await page.locator("[data-radar-provenance]").textContent())
               .includes("Die erforderlichen Quellen wurden für diesen Stand geprüft."));
           const teilhinweis = await page.evaluate(() => {
             const verarbeitung = briefing.currentRadarState.verarbeitung;
