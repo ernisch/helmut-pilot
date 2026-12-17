@@ -280,6 +280,31 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.diagnosen().length, 0); A.equal(w.q.alle().filter(j => !j.payload.artikelFehler).length, 5);
     A.equal(JSON.stringify([...w.kanonisch]), before); A.deepEqual(w.forbidden, []);
   });
+  await test("Regel A: bestätigter Direkttext behält Vorrang bei Zeitstempel-Drift", async () => {
+    const w = welt({ konflikte: 0, gute: 0 });
+    const basis = { ...item(0), title: "Synthetische Regierung legt neuen Entwurf zur Wohnungsförderung vor",
+      sourceType: "media", content: null };
+    const direkt = { ...basis, url: "https://example.invalid/regel-a-direkt", linkType: "direct",
+      summary: "Die Förderung soll Menschen mit niedrigen Einkommen beim Bezug einer bezahlbaren Wohnung helfen." };
+    const row = D.toRawDocumentRow(direkt);
+    const fund = Array.from({ length: 32 }, (_, i) => ({ ...basis, linkType: "publisher",
+      url: "https://example.invalid/regel-a-fundstelle-" + i }))
+      .find(d => D.toRawDocumentRow(d).id < row.id);
+    A(fund);
+    const fundRow = D.toRawDocumentRow(fund);
+    w.items = [fund, direkt];
+    w.kanonisch.set(fundRow.id, fundRow);
+    w.kanonisch.set(row.id, { ...row, published_at: "2026-11-12T23:00:00Z" });
+    w.archiv.set(key(row), row);
+    await A.rejects(w.native([row.id], { [row.id]: R.standHash(row) }), error => {
+      A.deepEqual(S.leseRohdokumentKonfliktBeleg(error)?.dokument, gebunden(row));
+      return true;
+    });
+    const r = await w.run();
+    A.equal(r.zusammengefasst, 1);
+    A.deepEqual(w.calls.map(job => job.payload.quellenstaende), [{ [row.id]: R.standHash(row) }]);
+    A.deepEqual(w.forbidden, []);
+  });
   await test("F10: gebundener Altform-Stand (vor F9) bleibt beim Zeitstempel-Drift bestaetigt", async () => {
     // Production 03.12.2026: Auftraege vom 30.11./01.12. tragen den Archivstand in
     // der ALTEN Hash-Formel. Die Archivleser akzeptieren beide Formen (F15), die
@@ -1563,6 +1588,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       A.deepEqual(w.forbidden, []);
     }
   });
-  if (!only) A.equal(count, 38);
+  if (!only) A.equal(count, 39);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
