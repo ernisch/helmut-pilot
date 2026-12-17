@@ -6667,10 +6667,13 @@ function renderHelmutStandView() {
   // Aufbau nach Claude Design: Hero (Titel, Kurzfassung, naechster Schritt, Meta,
   // „Ausfuehrlich lesen“) -> „Danach wichtig“ -> drei Spalten -> Quellen.
   // Alle Inhalte bleiben dieselben, belegten Bausteine; nur Anordnung und Gewichtung.
+  // Design 18.12.2026 (Handy): Kommunikation und Aufgaben liegen unter einem ruhigen „Weitere Angaben“.
+  const weitere = renderHstandComms(state) + renderHstandActions(state);
+  const weitereBlock = compactCustomerLayout() && weitere.trim()
+    ? `<details class="ui-source-evidence hstand-state-details ui-hero-weitere"><summary>Weitere Angaben</summary>${weitere}</details>` : weitere;
   const details = [
     `<div class="ui-briefing-context">${renderHstandRiskChance(state)}</div>`,
-    renderHstandComms(state),
-    renderHstandActions(state),
+    weitereBlock,
     `<div class="ui-source-details ui-briefing-primary"><p class="ui-eyebrow">Einordnung und Quellen zum wichtigsten Vorgang</p>${renderHstandPrimary(state)}</div>`
   ].join("");
   return `
@@ -6772,7 +6775,7 @@ function renderUiBriefingHero(state, details = "") {
   const evidence = orientierung?.terminOriginal ? renderStrukturierterBriefingbeleg(orientierung)
     : orientierung ? `<details class="ui-evidence-note"><summary>Beleg für die Vorbereitung</summary><blockquote>${escapeHtml(orientierung.text)}</blockquote><p>Gespeicherter Originalauszug; der Prüfauftrag ist eine Empfehlung.</p></details>`
     : `<p class="ui-evidence-note">${recommendation ? "KI-Empfehlung und Begründung" : "KI-Einordnung"} · vor Verwendung prüfen. Aussagebezogene Originalauszüge werden hier nicht mitgeliefert.</p>`;
-  const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass:" : "Warum heute relevant:"}</strong> ${escapeHtml(uiSieText(why))}</p>` : "";
+  const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass" : "Warum heute relevant"}<span class="ui-label-colon">:</span></strong> ${escapeHtml(uiSieText(why))}</p>` : "";
   const metaPara = when ? `<p class="ui-hero-meta"><span>${HELMUT_ICON_CLOCK}Quellenstand ${escapeHtml(when)}</span></p>` : "";
   // Ruhiger Kern: Titel, naechster Schritt und der Knopf „Ausfuehrlich lesen“. Begruendung, Originalquelle,
   // „Im Buero oeffnen“, Hinweis, Kontext und Vertiefung liegen unter diesem einen Aufklapper.

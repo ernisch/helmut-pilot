@@ -40,7 +40,8 @@ Die aufgeklappte Hauptkarte („Ausführlich lesen“) war vorher ein langer Sta
 - Reihenfolge nur per CSS (`order`): Mandatsbezug und Anlass, Risiko, Chance, Kommunikation, Aufgaben, Zahlen zur Quelle, Originalquelle, „Im Büro öffnen“ samt Hinweis, KI-Hinweis, Mandat. Die Reihenfolge im Quelltext ist unverändert.
 - Ausgeblendet (doppelt): Überschrift „Aktueller Vorgang“, der wiederholte Titel und der zweite „Quelle öffnen“-Knopf im Quellenblock. Die Zahlen (Quellen, Quelle, Einordnung) bleiben sichtbar.
 - „Möglicher nächster Schritt“ oben in der Karte ist ebenfalls türkis.
-- Bilder: `handy-nachher-hauptkarte-dunkel.jpg` / `handy-nachher-hauptkarte-hell.jpg` (Platzhalter-Daten, Platzhaltertexte wie „Synthetischer UI Testvorgang“).
+- **Weitere Angaben (zweiter Schliff, gleicher Tag):** „Empfohlene Kommunikation“ und „Was Sie jetzt tun sollten“ liegen am Handy unter einem eingeklappten „Weitere Angaben“ im Stil des „Details“-Knopfs. Nichts entfernt, nur eingeklappt. Der Doppelpunkt hinter „Mandatsbezug und Anlass“ entfällt am Handy (Desktop unverändert). „Empfohlen · Pressemitteilung“ ist eine normale Zeile.
+- Bilder: `handy-nachher-hauptkarte-dunkel.jpg` / `-hell.jpg` (zugeklappt) und `handy-nachher-hauptkarte-weitere-dunkel.jpg` / `-weitere-hell.jpg` (offen). Platzhalter-Daten.
 
 ## Bilder (nur Platzhalter-Daten)
 
@@ -57,6 +58,8 @@ Ein Vorher-Bild liegt nicht bei, weil es nur aus echten Produktionsdaten stammen
 | `renderHstandStateCard` | Darstellung | Am Handy mit Stand-Liste: nimmt die Kopf-Details in das eine „Details“ auf |
 | `renderHstandStandKarten` | Darstellung | Am Handy kurze Überschrift „Belegter Stand“; Titel in der Liste am Handy an einer Wortgrenze auf 58 statt 90 Zeichen gekürzt |
 | `renderHstandStandKarten` (aufgeklappter Vorgang) | Darstellung | Zusätzlicher Abschnitt „Möglicher nächster Schritt“ aus dem vorhandenen Feld `recommendedAction` bzw. `recommendation`, gleiche Markup-Klassen wie „Warum das wichtig ist“; ohne Feld oder bei gleichem Text wie Zusammenfassung/Begründung keine Zeile. Gilt auch am Desktop |
+| `renderUiBriefingHero` (Begründung) | Darstellung | Der Doppelpunkt hinter „Mandatsbezug und Anlass“ bzw. „Warum heute relevant“ steht in `<span class="ui-label-colon">`; `styles.css` blendet ihn nur am Handy aus. Desktop unverändert |
+| `renderHelmutStandView` | Darstellung | Am Handy stehen „Empfohlene Kommunikation“ und „Was Sie jetzt tun sollten“ in einem eingeklappten `<details class="ui-hero-weitere">` „Weitere Angaben“. Am Desktop unverändert; Daten, Quellen und Inhalt unverändert |
 | `renderUiPageHeader` | Darstellung | „· Berliner Zeit“ steht in einem eigenen `<span class="ui-date-zone">`. Der Text bleibt in der Seite (ein Browser-Test liest ihn), `styles.css` blendet ihn am Handy aus |
 | `renderHstandStateCard` (zweiter Schliff) | Darstellung | Am Handy mit Stand-Liste: Link „Alle N Vorgänge ›“ (bzw. „Zur Lage“ bei einem Vorgang) statt des langen Satzes; der Satz steht unter „Details“. Der Link löst dieselbe Navigation aus wie zuvor (`data-view="briefing"`) |
 

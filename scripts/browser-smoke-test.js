@@ -505,7 +505,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             if (!isMobile) await hero.locator(".ui-hero-more").click();
             await hero.locator('.ui-evidence-note summary').click();
             check(`${label}: fachliche Begruendung und tragender Originalsatz sind getrennt sichtbar`,
-              (await hero.innerText()).includes("Mandatsbezug und Anlass:") && await hero.locator('blockquote').isVisible()
+              (await hero.innerText()).includes("Mandatsbezug und Anlass") && await hero.locator('blockquote').isVisible()
               && await hero.locator('blockquote').textContent() === original
               && await hero.locator('a[href="https://example.invalid/dokument/1"]').count() > 0);
             const escaped = await page.evaluate(() => {

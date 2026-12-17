@@ -11239,6 +11239,16 @@ html, body { background: var(--hl-bg); }
   .app-frame.app-frame.app-frame.view-helmut .ui-hero-details-body .hstand-step-title { font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
   .app-frame.app-frame.app-frame.view-helmut .ui-hero-details-body .hstand-comms-rec-v { font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
   .app-frame.app-frame.app-frame.view-helmut .ui-hero-details-body :is(.hstand-metrics, .hstand-metric) { border: 0 !important; }
+  /* Doppelpunkt hinter der Überschrift entfällt am Handy (steht am Desktop weiter). */
+  .app-frame.app-frame.app-frame.view-helmut .ui-hero-details-body .ui-label-colon { display: none; }
+  /* „Weitere Angaben“: Kommunikation und Aufgaben eingeklappt, im Stil des „Details“-Knopfs. */
+  .app-frame.app-frame.app-frame.view-helmut .ui-hero-details-body > .ui-hero-weitere { order: 3; margin: 0; }
+  .app-frame.app-frame.app-frame.view-helmut .ui-hero-weitere > summary { min-height: 36px; padding: 4px 0; font: 500 14px/1.45 var(--hl-sans); color: var(--hl-accent); }
+  .app-frame.app-frame.app-frame.view-helmut .ui-hero-weitere[open] > summary { margin-bottom: 12px; }
+  .app-frame.app-frame.app-frame.view-helmut .ui-hero-weitere > .hstand-card + .hstand-card { margin-top: 18px; }
+  /* „Empfohlen · Pressemitteilung“ als normale Zeile. */
+  .app-frame.app-frame.app-frame.view-helmut .ui-hero-details-body .hstand-comms-rec { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+  .app-frame.app-frame.app-frame.view-helmut .ui-hero-details-body .hstand-comms-rec-k { font: 400 15px/1.5 var(--hl-sans); color: var(--hl-dim); }
   /* Fußnoten: leise, klein. */
   .app-frame.app-frame.app-frame.view-helmut .ui-hero-details-body > :is(.ui-evidence-note, #ui-office-binding-hint, .ui-hero-meta) { font: 400 12.5px/1.5 var(--hl-sans); color: var(--hl-dim); }
 }
