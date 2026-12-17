@@ -9,6 +9,7 @@ const path = require("node:path");
 const budget = require("../../lib/helmut/betriebskosten-budget");
 const dir = path.join(__dirname, "../../supabase/migrations");
 const migration = "20261208021707_auth_store_hot_columns.sql";
+const transportMigration = "20261217103000_auth_cas_raw_request.sql";
 const sql = name => fs.readFileSync(path.join(dir, name), "utf8");
 const quote = value => `'${String(value).replace(/'/g, "''")}'`;
 const json = value => `${quote(JSON.stringify(value))}::jsonb`;
@@ -76,9 +77,9 @@ async function pruefeKostenbuch(psql) {
       const result = await change(next);
       const delta = Object.fromEntries(Object.entries(next).filter(([field, value]) => field !== "_authStoreRevision"
         && JSON.stringify(value) !== JSON.stringify(before[field])));
-      const expected = before._authStoreRevision == null ? "null" : quote(before._authStoreRevision);
-      assert.equal(psql(`select count(*) from public.helmut_auth_cas_patch_v2(${quote(id)},${expected},
-        ${quote(randomUUID())},${json(delta)},'{}'::text[])`), "1");
+      const patch = { p_id: id, p_expected_revision: before._authStoreRevision ?? null,
+        p_new_revision: randomUUID(), p_set: delta, p_remove: [] };
+      assert.equal(psql(`select count(*) from public.helmut_auth_cas_patch_v3(${json(patch)})`), "1");
       if (antwortVerloren) { antwortVerloren = false; throw Error("synthetischer Antwortverlust nach Commit"); }
       return result;
     }
@@ -122,7 +123,7 @@ async function pruefeKostenbuch(psql) {
   assert.equal(stand[budget.KEY].calls[offen.id].reserved, offen.reserved);
   assert.deepEqual(stand.llmUsage, [beleg]);
   assert.deepEqual(stand.anderesFeld, { bleibt: true });
-  console.log("PASS Budget auf echtem v2-CAS: Tages- und Gesamtgrenze, einmalige Abrechnung, Abbruch und Antwortverlust ohne zweite Reservierung");
+  console.log("PASS Budget über v3-Transport und unveränderten atomaren v2-CAS: Tages- und Gesamtgrenze, einmalige Abrechnung, Abbruch und Antwortverlust ohne zweite Reservierung");
 }
 
 async function pruefeErstanlage({ base, storage }) {
@@ -163,31 +164,34 @@ async function pruefeRest({ base }) {
   delete require.cache[storagePath];
   process.env.HELMUT_AUTH_PATCH_V1 = "on";
   const storage = require(storagePath), transport = globalThis.fetch;
-  let loseReply = false, v2Writes = 0;
+  let loseReply = false, v3Writes = 0, schreibversuche = 0;
   globalThis.fetch = async (input, options) => {
     const url = new URL(input);
     assert.equal(url.origin, new URL(base).origin);
+    if (["POST", "PATCH"].includes(options?.method)) schreibversuche++;
     const result = await transport(input, options);
-    if (url.pathname === "/rest/v1/rpc/helmut_auth_cas_patch_v2") {
-      v2Writes++;
-      if (loseReply) { assert.equal(result.status, 200); await result.text(); throw Error("Antwortverlust nach v2-Commit"); }
+    if (url.pathname === "/rest/v1/rpc/helmut_auth_cas_patch_v3") {
+      v3Writes++;
+      if (loseReply) { assert.equal(result.status, 200); await result.text(); throw Error("Antwortverlust nach v3-Commit"); }
     }
     return result;
   };
   try {
     const start = await storage.readAuthStore();
     await storage.mutateAuthStoreScoped(["llmUsage", "testKostenAuftrag"], s => { s.llmUsage.unshift({ id: "v2-rest" }); });
-    assert.equal(v2Writes, 1);
+    assert.equal(v3Writes, 1);
     assert.equal((await storage.readAuthStore({ fields: ["llmUsage"] })).llmUsage[0].id, "v2-rest");
     assert.deepEqual((await storage.readAuthStore()).users, start.users);
     delete process.env.HELMUT_AUTH_PATCH_V1;
     assert.equal((await storage.readAuthStore({ fields: ["llmUsage"] })).llmUsage[0].id, "v2-rest");
     process.env.HELMUT_AUTH_PATCH_V1 = "on";
     loseReply = true;
+    const vorher = schreibversuche;
     await assert.rejects(storage.mutateAuthStoreScoped(["llmUsage", "testKostenAuftrag"], s => {
       s.llmUsage.unshift({ id: "v2-rest-antwortverlust" });
     }), /Antwortverlust/);
-    assert.equal(v2Writes, 2);
+    assert.equal(v3Writes, 2);
+    assert.equal(schreibversuche, vorher + 1, "Unklarer Ausgang darf keinen zweiten Schreibweg versuchen");
     assert.equal((await storage.readAuthStore({ fields: ["llmUsage"] })).llmUsage
       .filter(x => x.id === "v2-rest-antwortverlust").length, 1);
     loseReply = false;
@@ -198,26 +202,29 @@ async function pruefeRest({ base }) {
     assert.equal(outcomes.filter(r => r.status === "fulfilled").length, 1);
     assert.equal(outcomes.find(r => r.status === "rejected").reason.code, "AUTH_STORE_CONFLICT");
     await pruefeErstanlage({ base, storage });
-    const v2Vorher = v2Writes;
+    const v3Vorher = v3Writes;
     await pruefeSitzungstrennung();
-    assert.ok(v2Writes > v2Vorher, "Sitzungstrennung muss den echten v2-Schreibweg nutzen");
+    assert.ok(v3Writes > v3Vorher, "Sitzungstrennung muss den echten v3-Schreibweg nutzen");
   } finally {
     globalThis.fetch = transport;
     if (flag === undefined) delete process.env.HELMUT_AUTH_PATCH_V1; else process.env.HELMUT_AUTH_PATCH_V1 = flag;
     if (previous) require.cache[storagePath] = previous; else delete require.cache[storagePath];
   }
-  console.log("PASS Echtes PostgREST: v2-Projektion, disjunkte CAS-Konkurrenz und Antwortverlust ohne erneuten Write");
+  console.log("PASS Echtes PostgREST: v2-Projektion, direkter v3-JSON-Transport, disjunkte CAS-Konkurrenz und Antwortverlust ohne erneuten Write");
 }
 
 async function pruefe({ psql, base }) {
   psql(sql(migration));
   try {
+    psql(sql(transportMigration));
     assert.equal(psql(`select count(*) from (values ('anon'),('authenticated')) role(n)
       where has_table_privilege(n,'public.helmut_auth_store_v2','SELECT')
-        or has_function_privilege(n,'public.helmut_auth_cas_patch_v2(text,text,uuid,jsonb,text[])','EXECUTE')`), "0");
+        or has_function_privilege(n,'public.helmut_auth_cas_patch_v2(text,text,uuid,jsonb,text[])','EXECUTE')
+        or has_function_privilege(n,'public.helmut_auth_cas_patch_v3(jsonb)','EXECUTE')`), "0");
     assert.equal(psql(`select has_table_privilege('service_role','public.helmut_auth_store_v2','SELECT')
       and not has_table_privilege('service_role','public.helmut_auth_store_v2','UPDATE')
-      and has_function_privilege('service_role','public.helmut_auth_cas_patch_v2(text,text,uuid,jsonb,text[])','EXECUTE')`), "t");
+      and has_function_privilege('service_role','public.helmut_auth_cas_patch_v2(text,text,uuid,jsonb,text[])','EXECUTE')
+      and has_function_privilege('service_role','public.helmut_auth_cas_patch_v3(jsonb)','EXECUTE')`), "t");
     const row = walProbe(psql);
     const snapshot = () => psql(`select md5(data::text) from public.helmut_auth_store_v2 where id=${quote(row)}`);
     const before = snapshot();
@@ -229,13 +236,22 @@ async function pruefe({ psql, base }) {
     assert.equal(snapshot(), before);
     await pruefeKostenbuch(psql);
     psql(`insert into public.helmut_store(id, data) values ('nullprobe-auth', '{"llmUsage":[], "betriebskostenBudget":{}}')`);
-    psql(`select id from public.helmut_auth_cas_patch_v2('nullprobe-auth',null,${quote(randomUUID())},
-      '{"betriebskostenBudget":null}', array['llmUsage'])`);
+    const probe = { p_id: "nullprobe-auth", p_expected_revision: null, p_new_revision: randomUUID(),
+      p_set: { betriebskostenBudget: null }, p_remove: ["llmUsage"] };
+    for (const invalid of [{ ...probe, p_remove: [null] }, { ...probe, p_remove: ["betriebskostenBudget"] },
+      { ...probe, p_set: { _authStoreRevision: null } }, { ...probe, p_id: "fremde-zeile" }]) {
+      assert.throws(() => psql(`select id from public.helmut_auth_cas_patch_v3(${json(invalid)})`));
+    }
+    assert.equal(psql(`select id from public.helmut_auth_cas_patch_v3(${json(probe)})`), probe.p_id);
+    assert.equal(psql(`select count(*) from public.helmut_auth_cas_patch_v3(${json(probe)})`), "0");
     const nullable = JSON.parse(psql("select data::text from public.helmut_auth_store_v2 where id='nullprobe-auth'"));
     assert.equal(Object.hasOwn(nullable, "llmUsage"), false);
     assert.equal(nullable.betriebskostenBudget, null);
     if (base) await pruefeRest({ base });
     const kostenHash = psql("select md5(data::text) from public.helmut_auth_store_v2 where id='kostenprobe-auth'");
+    psql(sql(`rollback_${transportMigration}`));
+    assert.equal(psql("select to_regprocedure('public.helmut_auth_cas_patch_v3(jsonb)') is null"), "t");
+    assert.equal(psql("select md5(data::text) from public.helmut_auth_store_v2 where id='kostenprobe-auth'"), kostenHash);
     psql(sql(`rollback_${migration}`));
     assert.equal(psql(`select md5(data::text) from public.helmut_store where id=${quote(row)}`), before);
     assert.equal(psql("select md5(data::text) from public.helmut_store where id='kostenprobe-auth'"), kostenHash);
@@ -243,6 +259,8 @@ async function pruefe({ psql, base }) {
       (select data->>'_authStoreRevision' from public.helmut_store where id=${quote(row)}),
       ${quote(randomUUID())},'{}','{}'::text[])`), "1");
   } finally {
+    if (psql("select to_regprocedure('public.helmut_auth_cas_patch_v3(jsonb)') is not null") === "t")
+      psql(sql(`rollback_${transportMigration}`));
     if (psql("select to_regclass('public.helmut_auth_store_v2') is not null") === "t") psql(sql(`rollback_${migration}`));
   }
   console.log("PASS SQL-Rechte, veraltete Revision, Altpfad-Sperre und hashgleicher Rückweg auf v1");
