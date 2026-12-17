@@ -27,6 +27,12 @@ Nach der ersten Fassung fiel auf: Status und Satz darunter sagten fast dasselbe,
 
 Desktop bleibt unverändert (dort gilt weiter der Wortlaut „Vorhandene Vorgänge in der Lage öffnen“ und „· Berliner Zeit“).
 
+## Aufgeklappter Vorgang: Zwischenüberschriften
+
+Im aufgeklappten Vorgang (Briefing, Stand-Liste) stehen jetzt zwei klar benannte Abschnitte: **„Warum das wichtig ist“** und **„Möglicher nächster Schritt“** (der zweite war bis 30.11.2026 im Briefing und fehlte seitdem). Die Überschrift ist klein, fett und in Textfarbe, der Text darunter ruhig grau. Beide Abschnitte, die Quelle und der Volltitel beginnen an derselben linken Kante. Der Abschnitt erscheint nur, wenn das belegte Feld (`whyItMatters`, `recommendedAction`) vorhanden ist und nicht denselben Text wie die Zusammenfassung wiederholt. Es wird nichts erfunden.
+
+- `handy-nachher-vorgang-dunkel.jpg` / `handy-nachher-vorgang-hell.jpg`
+
 ## Bilder (nur Platzhalter-Daten)
 
 - `handy-nachher-kopf-dunkel.jpg` / `handy-nachher-kopf-hell.jpg`: zugeklappt
@@ -41,6 +47,7 @@ Ein Vorher-Bild liegt nicht bei, weil es nur aus echten Produktionsdaten stammen
 | `renderHstandHeader(state, sammler)` | Darstellung | Neuer optionaler Parameter. Am Handy bei „noch nicht aktuell“ (ohne „Vorläufiger Stand“) wandern Aktualitäts-Absatz und Erstellzeit nach „Details“. Mit `sammler` übergibt der Kopf diese Details an die Zustandskarte statt ein eigenes „Details“ zu zeigen |
 | `renderHstandStateCard` | Darstellung | Am Handy mit Stand-Liste: nimmt die Kopf-Details in das eine „Details“ auf |
 | `renderHstandStandKarten` | Darstellung | Am Handy kurze Überschrift „Belegter Stand“; Titel in der Liste am Handy an einer Wortgrenze auf 58 statt 90 Zeichen gekürzt |
+| `renderHstandStandKarten` (aufgeklappter Vorgang) | Darstellung | Zusätzlicher Abschnitt „Möglicher nächster Schritt“ aus dem vorhandenen Feld `recommendedAction` bzw. `recommendation`, gleiche Markup-Klassen wie „Warum das wichtig ist“; ohne Feld oder bei gleichem Text wie Zusammenfassung/Begründung keine Zeile. Gilt auch am Desktop |
 | `renderUiPageHeader` | Darstellung | „· Berliner Zeit“ steht in einem eigenen `<span class="ui-date-zone">`. Der Text bleibt in der Seite (ein Browser-Test liest ihn), `styles.css` blendet ihn am Handy aus |
 | `renderHstandStateCard` (zweiter Schliff) | Darstellung | Am Handy mit Stand-Liste: Link „Alle N Vorgänge ›“ (bzw. „Zur Lage“ bei einem Vorgang) statt des langen Satzes; der Satz steht unter „Details“. Der Link löst dieselbe Navigation aus wie zuvor (`data-view="briefing"`) |
 

@@ -7217,6 +7217,9 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     if (!title) return "";
     const summary = hstandText(item.summary);
     const why = hstandText(item.whyItMatters);
+    // Design 17.12.2026: „Möglicher nächster Schritt“ wieder zeigen (nur aus dem belegten Feld, nie doppelt).
+    const schrittRoh = hstandText(item.recommendedAction || item.recommendation);
+    const schritt = schrittRoh && schrittRoh !== why && schrittRoh !== summary ? schrittRoh : "";
     const verfahrenshinweis = hstandText(item.verfahrenshinweis);
     const quelle = hstandStandQuelle(item);
     // Ein belegter Sachstand ohne Tagesanlass trägt keine Dringlichkeitsstufe.
@@ -7232,6 +7235,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
       ${verfahrenshinweis ? `<p class="hstand-stand-meta">${escapeHtml(verfahrenshinweis)}</p>` : ""}
       ${summary ? `<p class="hstand-body">${escapeHtml(uiSieText(summary))}</p>` : ""}
       ${why ? `<p class="hstand-body hstand-stand-why"><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
+      ${schritt ? `<p class="hstand-body hstand-stand-why hstand-stand-schritt"><span class="hstand-stand-why-label">Möglicher nächster Schritt</span>${escapeHtml(uiSieText(schritt))}</p>` : ""}
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${quelle.name ? ` · ${escapeHtml(quelle.name)}` : ""}</a>` : ""}
       ${quelle && quelle.when ? `<p class="hstand-stand-meta">${escapeHtml(quelle.whenLabel || "Abgerufen")}: ${escapeHtml(quelle.when)}</p>` : ""}
       ${quelle ? renderSourceNotice(item, quelle.href) : ""}
