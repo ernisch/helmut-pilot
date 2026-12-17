@@ -52,3 +52,4 @@ Nur CSS (+14 Zeilen am Dateiende), kein Text entfernt.
 - Briefing mit belegtem Stand (3 Vorgänge): Hinweise unter der Liste als leise Fußnote, „Vorhandene Vorgänge in der Lage öffnen“ als Aktion statt unterstrichenem Link.
 Bilder: `lage-…-2.png` und `briefing-3-vorgaenge-…-2.png` (dunkel/hell, Handy 390 px, links vorher = Stand von PR-Kopf 46357756, rechts nachher). Alle Daten synthetisch (lokaler Stub-Server, keine Produktion, keine Modellaufrufe).
 Nicht lokal gelaufen: Browser-Smoke und Bereichstests (Pflicht-CI am PR entscheidet).
+- Desktop: Seitenkopf der Lage steht bündig mit der Vorgangsliste (vorher 118 px eingerückt). Bild `lage-dark-desktop-1440-vorher-links-nachher-rechts-2.png`.
