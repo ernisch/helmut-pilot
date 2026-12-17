@@ -1228,8 +1228,10 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         await page.locator((isMobile ? ".mobile-dock" : ".nav-list") + ' [data-view="radar"]').click();
         await page.locator('[data-radar-segment="committees"]').click();
         if (isMobile) {
+          // Design 17.12.2026: Die Zusammenfassung oben sagt kurz „… nennt Ihren Namen“. Der lange Zuordnungsbeleg
+          // (der Satz zur fehlenden Ton-Bewertung) bleibt bis zum Aufklappen verborgen.
           check(`${label}: Radar zeigt den langen Zuordnungsbeleg erst auf Wunsch`,
-            !(await page.locator("#radar2-root").innerText()).includes("nennt Ihren Namen"));
+            !(await page.locator("#radar2-root").innerText()).includes("Eine Bewertung des Tons oder der Resonanz liegt nicht vor."));
           await page.locator(".ui-customer-disclosure > summary").filter({ hasText: "Beleg zur Zuordnung" }).first().click();
         }
         const radarText = await page.locator("#radar2-root").innerText();

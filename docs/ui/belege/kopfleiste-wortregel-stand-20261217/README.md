@@ -8,7 +8,7 @@ Branch: `claude/design-handy-feinschliff-20261217`. Nichts committet, nichts dep
 
 | Bereich | Vorher | Nachher |
 | --- | --- | --- |
-| Kopfleiste (Handy) | Bis 160 px Scrollen durchsichtig: Text läuft unter „Helmut“ und überlagert es (`handy-vorher-kopfleiste-gescrollt-70px-dunkel.png`) | Leiste deckt von Anfang an ab und blendet unten weich aus (CSS); beim Runterscrollen gleitet sie weg, beim Hochscrollen (ab 6 px) kommt sie zurück (`client.js` Scroll-Funktion plus CSS, nur bis 767 px, Tastaturfokus hält sie sichtbar, `prefers-reduced-motion` ohne Übergang) |
+| Kopfleiste (Handy) | Bis 160 px Scrollen durchsichtig: Text läuft unter „Helmut“ und überlagert es (`handy-vorher-kopfleiste-gescrollt-70px-dunkel.jpg`) | Leiste deckt von Anfang an ab und blendet unten weich aus (CSS); beim Runterscrollen gleitet sie weg, beim Hochscrollen (ab 6 px) kommt sie zurück (`client.js` Scroll-Funktion plus CSS, nur bis 767 px, Tastaturfokus hält sie sichtbar, `prefers-reduced-motion` ohne Übergang) |
 | Wörter (alle Ansichten) | Silbentrennung und Abschneiden nach Zeilenzahl konnten Wörter mitten im Wort trennen („Drucksache…“) | `hyphens: manual`, `overflow-wrap: break-word`, `text-wrap: balance` bzw. `pretty`; Lage-Titel und -Zusammenfassung werden in `client.js` (`uiKurzAnWortgrenze`, 90 Zeichen) an einer Wortgrenze gekürzt; voller Titel als `title`-Attribut |
 | Büro (Handy) | Karte mit Titel, grauem Begründungsabsatz in fünf Zeilen, unterstrichenem blauem Quellenlink, „Format wählen“ als schlichter Text (nicht anklickbar) und Pfeil rechts | Titel, leise graue Quelle („Deutscher Bundestag · 9. Dezember“), „Warum dieses Thema ›“ (Begründung und Quellenhinweis darunter, nichts entfernt), „Format wählen“ als klarer Knopf, der denselben Dialog öffnet wie der Titel; der Pfeil entfällt dort. Desktop unverändert |
 | Radar (Handy) | Kopf mit „Mandat“-Zeile, zwei Hinweissätzen und Statuszeile; fünf offene Absätze unter der ersten Karte; je Karte Quellenhinweis offen plus „Beleg zur Zuordnung“; Zusammenfassung zugeklappt ganz unten; Titel bis zu fünf Zeilen | Kopf: eine Stand-Zeile, die sich aufklappt (darunter nur „Kein neuerer belegter Hinweis.“ und der unveränderte Satz zur Quellenabdeckung; die Mandat-Zeile entfällt am Handy im Radar, sie steht im Briefing und im Profil; eine Lesestörung bleibt sichtbar); Zusammenfassung oben als ein ruhiger Satz (zweite Zeile ausgeblendet, die Anzahl steht in „Alle Signale anzeigen (N)“); je Karte genau ein Einklapper mit Beleg, Quellenhinweis und Beratungsstand; Titel auf 90 Zeichen an einer Wortgrenze gekürzt, voller Titel im Einklapper; Kopf am Handy enger (Titel 32 px, Stand-Zeile 34 px, ca. 35 px weniger Höhe vor „Über Sie“). Karten ohne Rand (nur leise Fläche), Etiketten als leiser Text statt Pille, Beleg-Zeile klein und links ohne Trennlinie, Überschriften und Zusammenfassung bündig mit dem Seitentitel (nur CSS). Desktop unverändert |
@@ -26,12 +26,12 @@ Es wird **kein Text entfernt**: gekürzte Titel stehen vollständig im aufgeklap
 - `handy-vorher-lage-…` / `handy-nachher-lage-…` (dunkel, hell): Lage mit 12 synthetischen Vorgängen; die Kategorie „Originalquelle“ und zwei Zusammenfassungen, die nur den Titel wiederholen, sind im Vorher sichtbar und im Nachher weg
 - `handy-vorher-briefing-voll-…` / `handy-nachher-briefing-voll-…` (dunkel, hell) und `handy-nachher-briefing-voll-offen-…`: volles Briefing als Liste 01–03 (nur Platzhalter-Texte; Zeilen 02 und 03 mit zwei zusätzlichen synthetischen Vorgängen)
 - `handy-vorher-briefing-leer-…` / `handy-nachher-briefing-leer-…` (dunkel, hell): Leerzustand „Abdeckung offen“ ohne Stand-Liste
-- `handy-nachher-briefing-stand-dunkel.png`, `…-hell.png`: Stand-Liste, zugeklappt
-- `handy-nachher-briefing-stand-offen-dunkel.png`, `…-hell.png`: alle Aufklapper offen (dritter Titel mit Volltitel)
-- `handy-vorher-lage-dunkel.png` / `handy-nachher-lage-dunkel.png`, `…-hell.png`: Lage, 12 Vorgänge in Echtform
-- `handy-vorher-kopfleiste-gescrollt-70px-dunkel.png` / `handy-nachher-…`: Seite 70 px gescrollt
+- `handy-nachher-briefing-stand-dunkel.jpg`, `…-hell.jpg`: Stand-Liste, zugeklappt
+- `handy-nachher-briefing-stand-offen-dunkel.jpg`, `…-hell.jpg`: alle Aufklapper offen (dritter Titel mit Volltitel)
+- `handy-vorher-lage-dunkel.jpg` / `handy-nachher-lage-dunkel.jpg`, `…-hell.jpg`: Lage, 12 Vorgänge in Echtform
+- `handy-vorher-kopfleiste-gescrollt-70px-dunkel.jpg` / `handy-nachher-…`: Seite 70 px gescrollt
 
-Die „Vorher“-Fassung der Stand-Liste ist hier nicht nachgestellt (alter Zeilenaufbau, Quellen-Textwand im Kopf): sie steht in `docs/ui/belege/ruhe-briefing-lage-20261217/handy-briefing-teilstand-dunkel.png`.
+Die „Vorher“-Fassung der Stand-Liste ist hier nicht nachgestellt (alter Zeilenaufbau, Quellen-Textwand im Kopf): sie steht in `docs/ui/belege/ruhe-briefing-lage-20261217/handy-briefing-teilstand-dunkel.jpg`.
 
 ## Prüfungen (echte Ergebnisse)
 
@@ -91,3 +91,7 @@ Vorgabe des Betreibers: `client.js` wird ausschließlich für Darstellung und Be
 | `renderRadarMentionCard`, `renderRadarEnvRow`, `renderRadarDynamicCard`, `renderRadarArticleRow` | Darstellung | nutzen die neuen Hilfsfunktionen |
 
 Tests: `scripts/helmut-tab-ui-test.js` (Briefing, 10 Zeilen) und `scripts/browser-smoke-test.js` (Radar, 2 Stellen) wurden mit ausdrücklicher Freigabe an die neue Darstellung angepasst. Der Browser-Test läuft nur in der CI und ist lokal nicht geprüft.
+
+## Hinweis zu den Bildern
+
+Die Bilder sind kleine JPEGs (450 px breit). Das CI-Skript `scripts/w15-github/synthetic_resource_diagnostic.py` (Schritt „Mock100 native Anschlussprobe“) lehnt Repo-Stände über 128 MiB ab (`MAX_SOURCE_BYTES`). `main` lag am 17.12.2026 bei 124,9 MiB; größere Belegbilder hätten diesen Schritt rot gemacht.
