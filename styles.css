@@ -10974,3 +10974,5 @@ html, body { background: var(--hl-bg); }
 .app-frame.app-frame.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] .hstand-state-title { font: 500 15px/1.4 var(--hl-sans); color: var(--hl-muted); }
 .app-frame.app-frame.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] :is(.hstand-state-sub, .hstand-state-lage) { margin-top: 4px; font: 400 13.5px/1.5 var(--hl-sans); color: var(--hl-dim); }
 .app-frame.app-frame.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] .compact-button { margin-top: 14px; font: 500 15px/1.35 var(--hl-sans); text-decoration: none; color: var(--hl-accent); }
+/* Desktop: Seitenkopf der Lage steht buendig mit der Vorgangsliste, nicht zentriert daneben. */
+.app-frame.app-frame.app-frame.view-briefing .ui-lage-page-heading { margin-left: 0; margin-right: 0; max-width: none; }
