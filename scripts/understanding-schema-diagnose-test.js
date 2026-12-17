@@ -86,6 +86,46 @@ async function main() {
         === "Der Rat hat den Antrag nicht beschlossen.");
   }
 
+  abschnitt("Anbieterformat und Speicherformat tragen nur ihre jeweiligen Pflichtfelder");
+  {
+    const artikel = { id: "rd-ausschusssitzung", title: "Ausschuss für Gesundheit hört Verbände an",
+      summary: "Der Ausschuss für Gesundheit berät den Antrag zur psychiatrischen Versorgung. Die Entscheidung steht aus." };
+    const prompt = U.buildUnderstandingPrompt({ documents: [artikel] });
+    const angefordert = prompt.split("\n").find((zeile, i, zeilen) => zeilen[i - 1]?.startsWith("Pflichtfelder ("));
+    check("Die Modellanweisung fordert keine technischen Speicherwerte", !/\b(?:id|vorgang_id|ko_version|status|source_document_count)\b/.test(angefordert), angefordert);
+    const modell = S.UNDERSTANDING_RESPONSE_SCHEMA;
+    check("Der Anbieter verlangt nur die im Prompt genannten Pflichtfelder", !!modell && angefordert === modell.required.join(", ") + ".");
+    for (const feld of ["id", "vorgang_id", "status", "source_document_count", "ko_version"]) {
+      check(`${feld} bleibt im Speicherschema und wird vom Modell nicht verlangt`, !!modell
+        && Object.hasOwn(S.KNOWLEDGE_OBJECT_SCHEMA.properties, feld) && !Object.hasOwn(modell.properties, feld));
+    }
+    const prosa = "Der Ausschuss für Gesundheit berät den Antrag zur psychiatrischen Versorgung. Ein Beschluss liegt nicht vor.";
+    const antwort = { ...BASIS, was_ist_passiert: prosa, ausschuesse: ["Ausschuss für Gesundheit"] };
+    const pruefen = modellantwort => U.evaluateUnderstandingCase({ name: "ausschussberatung",
+      raw_documents: [{ ...artikel, url: "https://example.org/ausschuss", published_at: "2026-12-17T06:00:00Z" }] },
+    async () => modellantwort);
+    const gueltig = await pruefen(antwort);
+    check("Belegter Ausschuss und belegter offener Sachstand bleiben gültig", gueltig.valid
+      && gueltig.ko.id === `ko-${gueltig.vorgangId}` && gueltig.ko.source_document_count === 1);
+    const unbelegt = await pruefen({ ...antwort, ausschuesse: ["Ausschuss für Digitales"] });
+    check("Eine unbelegte Beteiligung sperrt auch eine sonst passende Antwort", !unbelegt.valid
+      && unbelegt.errors.includes("quellenbeleg-ausschuesse"));
+    const leer = await pruefen({ ...antwort, was_ist_passiert: " " });
+    check("Ein leerer Sachverhalt wird auch bei vollständiger Quelle verworfen", !leer.valid
+      && S.sichereSchemaFehler(leer.errors).includes("schema-leer:was_ist_passiert"));
+    const ai = require("../lib/helmut/ai");
+    const original = ai.requestStructuredJson;
+    try {
+      ai.requestStructuredJson = async (_prompt, schema) => {
+        check("Der reguläre Modellaufruf reicht dasselbe Antwortschema durch", !!modell && schema === modell);
+        return antwort;
+      };
+      await U.defaultDeps().requestUnderstanding(prompt);
+    } finally {
+      ai.requestStructuredJson = original;
+    }
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════════════════════
   abschnitt("1 · Die Sanitisierung macht jeden ANGREIFBAREN Wert schema-gueltig");
   // Werte, die das Modell plausibel falsch liefern kann: falsche Typen, falsche Enums, zu lange

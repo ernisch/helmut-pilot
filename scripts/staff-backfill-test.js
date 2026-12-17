@@ -185,6 +185,38 @@ function makeDeps(overrides = {}, kos = ALL_KOS) {
     check("Fehlerquoten-Abbruch: kein Write trotz Fehlern", calls.save === 0);
   }
 
+  // Beide Nachfüllwege prüfen dieselbe Quelle und setzen den Stapel nach einem Ablehnungsfall fort.
+  for (const [weg, lauf] of [["Stabschef", backfill.backfillStaffFields],
+    ["Ansicht", require("../lib/helmut/presentation-backfill").backfillPresentationFields]]) {
+    const kos = [koOldPartial, { ...koOldPartial, id: "ko-beratung", vorgang_id: "vg-beratung" }];
+    const { deps, calls } = makeDeps({}, kos);
+    deps.getSourcesForVorgang = async () => [{ id: "rd-ausschuss", title: "Ausschuss für Gesundheit hört Verbände an",
+      summary: "Der Ausschuss für Gesundheit berät den Antrag zur psychiatrischen Versorgung.",
+      url: "https://example.org/ausschuss", published_at: "2026-12-17T06:00:00Z" }];
+    deps.requestUnderstanding = async () => {
+      calls.ai += 1;
+      return { was_ist_passiert: "Der Ausschuss berät den Antrag zur psychiatrischen Versorgung.",
+        warum_wichtig: "Der Antrag betrifft die psychiatrische Versorgung.", wer_ist_betroffen: "Psychiatrische Einrichtungen.",
+        handlungsempfehlung: "Die weitere Beratung beobachten.", zeitdruck: "keiner", confidence_score: 80,
+        display_title: "Gesundheitsausschuss berät Versorgung", risk_of_no_action: "Die Beratung läuft weiter.",
+        ausschuesse: [calls.ai === 1 ? "Ausschuss für Digitales" : "Ausschuss für Gesundheit"] };
+    };
+    const res = await lauf({ dryRun: false, limit: 2 }, deps);
+    check(`${weg}: unbelegte Ausschussbeteiligung sperrt auch abgeleitete Felder`, res.failed === 1
+      && res.errors.some(e => e.reason === "invalid" && e.detail.includes("quellenbeleg-ausschuesse")), JSON.stringify(res));
+    check(`${weg}: der belegte Folgefall wird ohne erneute Analyse des ersten Falls gespeichert`, calls.ai === 2
+      && calls.save === 1 && calls.patches[0].id === "ko-beratung", JSON.stringify(calls));
+    const widerspruch = makeDeps({}, [{ ...koOldPartial, decision_level: "bund",
+      classification_confidence: { level: "high", level_quelle: "ki", level_ermittelt_am: "2026-12-17T06:00:00Z" } }]);
+    widerspruch.deps.getSourcesForVorgang = deps.getSourcesForVorgang;
+    widerspruch.deps.requestUnderstanding = async () => ({ ...await deps.requestUnderstanding(), decision_level: "land" });
+    const konflikt = await lauf({ dryRun: false, limit: 1 }, widerspruch.deps);
+    check(`${weg}: eine Antwort mit widersprüchlicher Entscheidungsebene überschreibt den Bundesbestand nicht`,
+      konflikt.failed === 1 && widerspruch.calls.save === 0
+      && konflikt.errors.some(e => e.reason === "invalid" && e.detail.includes("decision_level-antwortkonflikt")),
+      JSON.stringify(konflikt));
+  }
+
   // === Budget-Gate: erschoepft -> sauberer Stopp ===
   {
     const many = Array.from({ length: 4 }, (_, i) => ({ ...koOldPartial, id: `b${i}`, vorgang_id: `vb${i}` }));

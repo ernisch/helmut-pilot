@@ -110,7 +110,7 @@ async function main() {
       markFailed: () => ({ saved: true }),
       modelName: () => ai.understandingModelName(),
       requestUnderstanding: (prompt) =>
-        ai.requestStructuredJson(prompt, require(path.join(root, "lib/helmut/understanding-schema.js")).KNOWLEDGE_OBJECT_SCHEMA,
+        ai.requestStructuredJson(prompt, require(path.join(root, "lib/helmut/understanding-schema.js")).UNDERSTANDING_RESPONSE_SCHEMA,
           { callType: "understanding-smoke", politicianId: null }, ai.understandingModelName()),
       logSkip: () => {}
     }, { vorgangId: "vg-smoke", existing: pendingKo });
