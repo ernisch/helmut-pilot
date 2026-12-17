@@ -77,27 +77,6 @@ jobs:
     # Existing mandatory suites retain their limits; reserve ten minutes for the
     # pinned tool build and separately bounded native three-profile preflight.
     timeout-minutes: 45
-    # KURZLEBIGE CI-TESTDATENBANK (Korrektur 2026-08-28, Befund „falsches Grün").
-    # ---------------------------------------------------------------------------
-    # Für die Datenbanknachweise zu Z22 und Kontoschreibschutz. Der Dienst lebt so lange wie
-    # dieser Job, enthält ausschließlich synthetische Zeilen und hat mit Production
-    # nichts zu tun: kein Supabase, kein Secret, keine echte Mandatskennung.
-    # Hauptversion 17 wie Production (17.6) — die Prüfung liest u. a. Zugriffswege.
-    # Offizielles Docker-Image via ECR Public, an das bisherige :17-Manifest gebunden.
-    services:
-      postgres:
-        image: ${{ inputs.mode != 'verarbeitungskern' && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1184 && github.event.pull_request.base.sha == '597d7876d3f1ce963174fe749ffb28bd98f15065' && github.event.pull_request.head.ref == 'codex/einprofil-lieferfaehigkeit-20261113') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1185 && github.event.pull_request.base.sha == '73b34b02c7690656191a5d45d5efd32c954ff771' && github.event.pull_request.head.ref == 'codex/dip-einzelartikel-20261113') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1186 && github.event.pull_request.base.sha == 'cc283e0bae8ed7b9f25c551379a9ee1f8895a91c' && github.event.pull_request.head.ref == 'codex/mandatsarbeit-vorrang-20261113') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1187 && github.event.pull_request.base.sha == '32311c78fb17843631f6851ec7103b5f9759ff68' && github.event.pull_request.head.ref == 'codex/gepruefte-lage-teilstaende-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1188 && github.event.pull_request.base.sha == 'c97fbbd0e9a894e4072252be3863bffa29c625e8' && github.event.pull_request.head.ref == 'codex/tagesfrische-und-radarklarheit-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1189 && github.event.pull_request.base.sha == '5a734cc38549c0e6f922bf7471d44042ed3b5deb' && github.event.pull_request.head.ref == 'codex/quellenabruf-arbeitsanteil-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1190 && github.event.pull_request.base.sha == '441ed0af2bf4bd1a5dbd137d8eb7ac4c3d87b616' && github.event.pull_request.head.ref == 'codex/artikel-versionskonflikte-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1191 && github.event.pull_request.base.sha == '0339f19e6167d9f0f9eff67b7acfb0e997af1180' && github.event.pull_request.head.ref == 'codex/lage-ergaenzung-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1192 && github.event.pull_request.base.sha == '21816be73c5a7a759b35e907b9030a37d5c9b294' && github.event.pull_request.head.ref == 'codex/lage-kostenvertrag-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1193 && github.event.pull_request.base.sha == '097d14e29be63e0c19d7c8fedae9e7eb16195c57' && github.event.pull_request.head.ref == 'codex/kundenansichten-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1194 && github.event.pull_request.base.sha == '4a49cbefa84950128116599dd667b181f79909be' && github.event.pull_request.head.ref == 'codex/briefing-fenster-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1195 && github.event.pull_request.base.sha == 'e148640fb195b9a713f613e868965e5990ee9c9a' && github.event.pull_request.head.ref == 'codex/briefing-bestand-erhalten-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1196 && github.event.pull_request.base.sha == '87505694ae9318d660f2052e634613d720729c03' && github.event.pull_request.head.ref == 'codex/radar-artikelanzeige-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1197 && github.event.pull_request.base.sha == '58e21bf57efa3441c4ab0ea822896b02e7180d4b' && github.event.pull_request.head.ref == 'codex/briefing-tagesprioritaet-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1198 && github.event.pull_request.base.sha == '529d47f8a73ceb4179b8ceb6d4ff758a4856468b' && github.event.pull_request.head.ref == 'codex/autonome-artikelversorgung-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1199 && github.event.pull_request.base.sha == '4d70c990b12b1c7dc7872a9d53ee5c16aba819f0' && github.event.pull_request.head.ref == 'codex/artikel-wiedergewinnung-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1200 && github.event.pull_request.base.sha == 'a70efd1c8521770d1c119a65db620814ea08283e' && github.event.pull_request.head.ref == 'codex/briefing-echtlauf-20261114') && 'public.ecr.aws/docker/library/postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49' || '' }}
-        env:
-          POSTGRES_USER: helmut
-          POSTGRES_PASSWORD: helmut
-          POSTGRES_DB: postgres
-        ports:
-          - 5433:5432
-        options: >-
-          --health-cmd "pg_isready -U helmut"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     steps:
       - name: Ergebnis des produktionsnahen Morgens verlangen
         if: github.event_name == 'pull_request' || github.event_name == 'push'
@@ -109,6 +88,32 @@ jobs:
           set -e
           test "$MORGEN_DATENBANK_ERGEBNIS" = success
           test "$MORGEN_DATENBANK_KOPF" = "$ERWARTETER_KOPF"
+      # Flüchtige PostgreSQL-Testdatenbank mit synthetischen Daten für die Pflichtsuiten.
+      # Beide offiziellen Registries liefern dasselbe unveränderliche Image.
+      - name: Gepinntes PostgreSQL für die Pflichtsuiten starten
+        if: ${{ inputs.mode != 'verarbeitungskern' && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1184 && github.event.pull_request.base.sha == '597d7876d3f1ce963174fe749ffb28bd98f15065' && github.event.pull_request.head.ref == 'codex/einprofil-lieferfaehigkeit-20261113') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1185 && github.event.pull_request.base.sha == '73b34b02c7690656191a5d45d5efd32c954ff771' && github.event.pull_request.head.ref == 'codex/dip-einzelartikel-20261113') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1186 && github.event.pull_request.base.sha == 'cc283e0bae8ed7b9f25c551379a9ee1f8895a91c' && github.event.pull_request.head.ref == 'codex/mandatsarbeit-vorrang-20261113') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1187 && github.event.pull_request.base.sha == '32311c78fb17843631f6851ec7103b5f9759ff68' && github.event.pull_request.head.ref == 'codex/gepruefte-lage-teilstaende-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1188 && github.event.pull_request.base.sha == 'c97fbbd0e9a894e4072252be3863bffa29c625e8' && github.event.pull_request.head.ref == 'codex/tagesfrische-und-radarklarheit-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1189 && github.event.pull_request.base.sha == '5a734cc38549c0e6f922bf7471d44042ed3b5deb' && github.event.pull_request.head.ref == 'codex/quellenabruf-arbeitsanteil-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1190 && github.event.pull_request.base.sha == '441ed0af2bf4bd1a5dbd137d8eb7ac4c3d87b616' && github.event.pull_request.head.ref == 'codex/artikel-versionskonflikte-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1191 && github.event.pull_request.base.sha == '0339f19e6167d9f0f9eff67b7acfb0e997af1180' && github.event.pull_request.head.ref == 'codex/lage-ergaenzung-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1192 && github.event.pull_request.base.sha == '21816be73c5a7a759b35e907b9030a37d5c9b294' && github.event.pull_request.head.ref == 'codex/lage-kostenvertrag-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1193 && github.event.pull_request.base.sha == '097d14e29be63e0c19d7c8fedae9e7eb16195c57' && github.event.pull_request.head.ref == 'codex/kundenansichten-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1194 && github.event.pull_request.base.sha == '4a49cbefa84950128116599dd667b181f79909be' && github.event.pull_request.head.ref == 'codex/briefing-fenster-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1195 && github.event.pull_request.base.sha == 'e148640fb195b9a713f613e868965e5990ee9c9a' && github.event.pull_request.head.ref == 'codex/briefing-bestand-erhalten-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1196 && github.event.pull_request.base.sha == '87505694ae9318d660f2052e634613d720729c03' && github.event.pull_request.head.ref == 'codex/radar-artikelanzeige-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1197 && github.event.pull_request.base.sha == '58e21bf57efa3441c4ab0ea822896b02e7180d4b' && github.event.pull_request.head.ref == 'codex/briefing-tagesprioritaet-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1198 && github.event.pull_request.base.sha == '529d47f8a73ceb4179b8ceb6d4ff758a4856468b' && github.event.pull_request.head.ref == 'codex/autonome-artikelversorgung-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1199 && github.event.pull_request.base.sha == '4d70c990b12b1c7dc7872a9d53ee5c16aba819f0' && github.event.pull_request.head.ref == 'codex/artikel-wiedergewinnung-20261114') && !(github.event_name == 'pull_request' && github.repository == 'ernisch/helmut-pilot' && github.event.number == 1200 && github.event.pull_request.base.sha == 'a70efd1c8521770d1c119a65db620814ea08283e' && github.event.pull_request.head.ref == 'codex/briefing-echtlauf-20261114') }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          digest=sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
+          image="public.ecr.aws/docker/library/postgres:17@$digest"
+          if ! timeout 80s docker pull "$image"; then
+            echo '::warning::ECR-Abruf fehlgeschlagen. Prüfe denselben Digest bei Docker Hub.'
+            image="docker.io/library/postgres:17@$digest"
+            timeout 80s docker pull "$image"
+          fi
+          docker run --detach --pull=never --name helmut-ci-postgres \
+            -e POSTGRES_USER=helmut -e POSTGRES_PASSWORD=helmut -e POSTGRES_DB=postgres \
+            --publish 127.0.0.1:5433:5432 "$image"
+          for attempt in {1..20}; do
+            if docker exec helmut-ci-postgres pg_isready -h 127.0.0.1 -U helmut; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo '::error::Die gepinnte PostgreSQL-Testdatenbank wurde nicht bereit.'
+          exit 1
+
       - uses: actions/checkout@v4
         with:
           # Volle Historie: der Bereichs-Regressionsschritt vergleicht den PR-Kopf mit dem
@@ -1343,6 +1348,13 @@ jobs:
           HELMUT_TEST_PG_USER: "helmut"
           PGPASSWORD: "helmut"
         run: node scripts/lokal.js scripts/vorbedingung-mandatsfilter-datenbank-test.js
+
+      - name: Flüchtige PostgreSQL-Testdatenbank entfernen
+        if: always()
+        run: |
+          if docker container inspect helmut-ci-postgres >/dev/null 2>&1; then
+            docker rm --force --volumes helmut-ci-postgres
+          fi
 
 
   browser-smoke:

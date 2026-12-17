@@ -699,7 +699,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           // Seit 17.12.2026 liegen Hinweis zum Stand und Quellenabdeckung auf dem Handy unter dem Aufklapper der Stand-Zeile.
           if (isMobile) await root.locator(".radar2-header-details > summary").click();
           const radarText = await root.innerText();
-          const statusText = await root.locator(".radar2-status").innerText();
+          const statusText = (await root.locator(".radar2-status").innerText()).trim();
           const sourceDate = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin",
             day: "numeric", month: "short", year: "numeric" }).format(new Date("2026-09-08T05:00:00Z"));
           check(`${label}: Radar unterscheidet sichtbaren Quellenstand von neuerem Rohstand und Quellenpruefung`,
@@ -711,6 +711,21 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             && !radarText.includes("Eine aktuelle Quellenprüfung ist nicht bestätigt.")
             && await root.locator('.radar2-card--dynamic[href="https://example.invalid/dokument/1"]').count() === 1,
             radarText);
+          await page.evaluate(() => {
+            const jetzt = new Date();
+            const tag = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin",
+              year: "numeric", month: "2-digit", day: "2-digit" }).format(jetzt);
+            briefing.currentRadarState = { status: "empty", generatedAt: jetzt.toISOString(),
+              quality: { status: "empty", reason: "keine-vorgaenge", sourcesLoaded: false },
+              verarbeitung: { version: 1, tag, zustand: "geprueft" },
+              emptyState: { kind: "quiet" } };
+            rerenderRadar();
+          });
+          const ruheText = await root.innerText();
+          check(`${label}: Radar zeigt belegte Ruhe auch ohne ausgewertete Vorgänge`,
+            ruheText.includes("Die erforderlichen Quellen wurden für diesen Stand geprüft.")
+            && ruheText.includes("Keine belegten Hinweise im geprüften Zeitraum")
+            && !ruheText.includes("Radarprüfung nicht belegt"), ruheText);
           // Nur neue Darstellungsgrenzen in der echten geladenen SPA: kein
           // Ersatzpaket, keine API-/Quellen-/Modellarbeit und kein Altfalllauf.
           await page.evaluate(() => {
