@@ -336,6 +336,27 @@ async function main() {
     assert.notEqual(r.status,'skipped-artikelkontext',r.reason); assert.equal(r.status,'updated');
     assert.equal(w.prompts.length,1); await w.deps.releaseLock();
   });
+  await test("Unsichtbare Treffer verdrängen keinen mandatsgebundenen Artikel aus dem Lesepool", async () => {
+    const sichtbar = raw("sichtbar");
+    const fremd = Array.from({ length: 200 }, (_, i) => ({ ...raw("fremd-" + i), sourceId: "fremder-weg" }));
+    const sichtbareZeile = D.toRawDocumentRow(sichtbar);
+    const w = welt([sichtbar]);
+    const gelesen = [];
+    const result = await Anschluss.vorbereiteGlobaleInhalte({
+      auftrag: { vorbereitet: true, hosts: ["www.dgb.de"] },
+      beobachtet: [...fremd, sichtbar], neu: [], profile: profiles,
+      herkuenfte: { herkunftJeQuelle: { [sichtbar.sourceId]: ["test-a"], "fremder-weg": ["fremdes-mandat"] } },
+      laufId: "lesepool-sichtbarkeit", deadlineMs: w.now() + 300000, persistenzOk: true, now: w.now
+    }, { ...w.inhaltsversorgungDeps, leseDokumente: async ids => {
+      gelesen.push(...ids);
+      return ids.includes(sichtbareZeile.id) ? [sichtbareZeile] : [];
+    } });
+    assert.equal(gelesen.length, 1);
+    assert.equal(gelesen[0], sichtbareZeile.id);
+    assert.equal(result.befund.filter(b => b.reason === "quellensichtbarkeit-fehlt").length, 200);
+    assert.deepEqual(result.dokumente.map(d => d.id), [sichtbareZeile.id]);
+    assert.equal(w.prompts.length, 0);
+  });
   await test("Operator-Quellensperre hat Vorrang vor Hostfreigabe und bereits vorhandenem Originalbeleg", async () => {
     const vorher = process.env.HELMUT_SOURCE_BLOCKLIST;
     try {
