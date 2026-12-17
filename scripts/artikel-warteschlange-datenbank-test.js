@@ -31,7 +31,10 @@ const E = require("../lib/helmut/quellen-auszug");
         publishedAt: tag(jetzt - 3600000), retrievedAt: tag(jetzt), linkType });
       A(d?.id);
       dokumente.set(d.id, d);
-      return { job: einzelArtikelAuftrag({ id: d.id, stand: R.standHash(d), fenster: tag(jetzt).slice(0, 10) + "T06Z", priority }), d };
+      // Die DB-Uhr folgt dem simulierten Tag. Die reale Runner-Uhr würde
+      // ungebundene Aufträge nach 06:00 UTC erst für später einreihen.
+      const job = einzelArtikelAuftrag({ id: d.id, stand: R.standHash(d), fenster: tag(jetzt).slice(0, 10) + "T06Z", priority });
+      return { job: { ...job, dueAt: tag(jetzt) }, d };
     }
     function einreihen(probe, jetzt, konfig = env) {
       return Queue.einreihen(probe.job, normal, { env: konfig, jetztMs: jetzt }, io);
