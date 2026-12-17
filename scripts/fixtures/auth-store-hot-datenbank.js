@@ -12,7 +12,7 @@ const migration = "20261208021707_auth_store_hot_columns.sql";
 const transportMigration = "20261217103000_auth_cas_raw_request.sql";
 const sql = name => fs.readFileSync(path.join(dir, name), "utf8");
 const quote = value => `'${String(value).replace(/'/g, "''")}'`;
-const json = value => `${quote(JSON.stringify(value))}::jsonb`;
+const json = value => `${quote(JSON.stringify(value))}::json`;
 const guard = { reason: "betriebskosten-auftragsausgang-ungeklaert", kiNichtGesendet: true };
 
 function walProbe(psql) {
@@ -220,11 +220,13 @@ async function pruefe({ psql, base }) {
     assert.equal(psql(`select count(*) from (values ('anon'),('authenticated')) role(n)
       where has_table_privilege(n,'public.helmut_auth_store_v2','SELECT')
         or has_function_privilege(n,'public.helmut_auth_cas_patch_v2(text,text,uuid,jsonb,text[])','EXECUTE')
-        or has_function_privilege(n,'public.helmut_auth_cas_patch_v3(jsonb)','EXECUTE')`), "0");
+        or has_function_privilege(n,'public.helmut_auth_cas_patch_v3(json)','EXECUTE')
+        or has_type_privilege(n,'public.helmut_auth_patch_argumente','USAGE')`), "0");
     assert.equal(psql(`select has_table_privilege('service_role','public.helmut_auth_store_v2','SELECT')
       and not has_table_privilege('service_role','public.helmut_auth_store_v2','UPDATE')
       and has_function_privilege('service_role','public.helmut_auth_cas_patch_v2(text,text,uuid,jsonb,text[])','EXECUTE')
-      and has_function_privilege('service_role','public.helmut_auth_cas_patch_v3(jsonb)','EXECUTE')`), "t");
+      and has_function_privilege('service_role','public.helmut_auth_cas_patch_v3(json)','EXECUTE')
+      and has_type_privilege('service_role','public.helmut_auth_patch_argumente','USAGE')`), "t");
     const row = walProbe(psql);
     const snapshot = () => psql(`select md5(data::text) from public.helmut_auth_store_v2 where id=${quote(row)}`);
     const before = snapshot();
@@ -250,7 +252,8 @@ async function pruefe({ psql, base }) {
     if (base) await pruefeRest({ base });
     const kostenHash = psql("select md5(data::text) from public.helmut_auth_store_v2 where id='kostenprobe-auth'");
     psql(sql(`rollback_${transportMigration}`));
-    assert.equal(psql("select to_regprocedure('public.helmut_auth_cas_patch_v3(jsonb)') is null"), "t");
+    assert.equal(psql("select to_regprocedure('public.helmut_auth_cas_patch_v3(json)') is null"), "t");
+    assert.equal(psql("select to_regtype('public.helmut_auth_patch_argumente') is null"), "t");
     assert.equal(psql("select md5(data::text) from public.helmut_auth_store_v2 where id='kostenprobe-auth'"), kostenHash);
     psql(sql(`rollback_${migration}`));
     assert.equal(psql(`select md5(data::text) from public.helmut_store where id=${quote(row)}`), before);
@@ -259,7 +262,7 @@ async function pruefe({ psql, base }) {
       (select data->>'_authStoreRevision' from public.helmut_store where id=${quote(row)}),
       ${quote(randomUUID())},'{}','{}'::text[])`), "1");
   } finally {
-    if (psql("select to_regprocedure('public.helmut_auth_cas_patch_v3(jsonb)') is not null") === "t")
+    if (psql("select to_regprocedure('public.helmut_auth_cas_patch_v3(json)') is not null") === "t")
       psql(sql(`rollback_${transportMigration}`));
     if (psql("select to_regclass('public.helmut_auth_store_v2') is not null") === "t") psql(sql(`rollback_${migration}`));
   }
