@@ -1,0 +1,11 @@
+[Unit]
+Description=HELMUT Supabase-Messwerte alle fünf Minuten prüfen
+
+[Timer]
+OnCalendar=*-*-* *:03/5:00 UTC
+AccuracySec=5s
+Persistent=false
+Unit=helmut-health-watch-supabase.service
+
+[Install]
+WantedBy=timers.target
