@@ -10777,3 +10777,187 @@ html, body { background: var(--hl-bg); }
 
 /* Die gerundete Liste schneidet außen liegende Fokusringe ab. */
 .app-frame .ui-vorgang-list .ui-vorgang-row:focus-visible { outline-offset: -3px; }
+
+/* ==========================================================================
+   Korrektur 17.12.2026 (Handy-Abnahme nach Merge) — nur Darstellung.
+   Eine Kopfleiste, gleiche Innenabstaende in allen Karten, ruhige Beschriftungen.
+   Kein Inhalt wird ausgeblendet; es aendert sich nur Gestaltung und Abstand.
+   ========================================================================== */
+
+/* 1 · Kopfleiste: auf jeder Seite und beim Scrollen gleich (Wortmarke, Zeit-Pille, Profil, Glocke). */
+.app-frame.app-frame.app-frame .topbar .ui-compact-title { display: none; }
+.app-frame.app-frame.app-frame .ui-is-scrolled .topbar .topbar-brand { display: block; }
+.app-frame.app-frame.app-frame .topbar .topbar-brand { flex: 0 0 auto; margin: 0 auto 0 0; white-space: nowrap; font: 500 25px/1 var(--hl-serif); letter-spacing: -.01em; color: var(--hl-text); }
+.app-frame.app-frame.app-frame .topbar .topbar-meta { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; flex: 0 0 auto; min-width: 0; }
+.app-frame.app-frame.app-frame .topbar .ui-status { display: inline-flex; flex: 0 0 auto; max-width: none; white-space: nowrap; }
+.app-frame.app-frame.app-frame .topbar .ui-status [data-berlin-clock] { white-space: nowrap; }
+.app-frame.app-frame.app-frame.view-office .topbar .ui-status .ui-status-time::after { content: " · Berlin"; }
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame .topbar,
+  .app-frame.app-frame.app-frame .ui-is-scrolled .topbar { top: 0; left: 0; right: 0; height: auto; min-height: 0; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .app-frame.app-frame.app-frame .ui-is-scrolled .topbar { background: color-mix(in srgb, var(--hl-bg) 97%, transparent); -webkit-backdrop-filter: saturate(160%) blur(20px); backdrop-filter: saturate(160%) blur(20px); border-bottom: 1px solid var(--hl-sep); }
+  .app-frame.app-frame.app-frame.view-helmut .topbar .ui-status { display: inline-flex; }
+}
+
+/* 2 · Beschriftungen: ganze Saetze statt Grossbuchstaben, nichts bricht mehr unschoen um. */
+.app-frame.app-frame.app-frame .hstand-kicker { display: block; margin: 0 0 8px; padding: 4px 0 0; }
+.app-frame.app-frame.app-frame .hstand-kicker > span:not(.hstand-kico) { display: inline; font: 500 14px/1.45 var(--hl-sans); letter-spacing: 0; text-transform: none; color: var(--hl-muted); }
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-eyebrow,
+.app-frame.app-frame.app-frame .ui-eyebrow { font: 500 12.5px/1.4 var(--hl-sans); letter-spacing: .01em; text-transform: none; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-eyebrow { margin: 0 0 4px; }
+
+/* 3 · Abschnittskopf der Lage: Titel und Stand untereinander mit klarem Abstand. */
+.app-frame.app-frame.app-frame .ui-section-heading { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 26px 4px 12px; }
+.app-frame.app-frame.app-frame .ui-section-heading > span:first-child { font: 600 17px/1.3 var(--hl-sans); letter-spacing: 0; text-transform: none; color: var(--hl-text); }
+.app-frame.app-frame.app-frame .ui-section-heading > span:last-child { font: 400 13px/1.45 var(--hl-sans); text-align: left; color: var(--hl-dim); }
+
+/* 4 · Gruppierte Flaechen: runde Ecken schneiden sauber ab, jede Zeile hat denselben Innenabstand. */
+.app-frame.app-frame.app-frame :is(.radar2-cards, .radar2-list, .ui-vorgang-list, .hstand-stand-list, .buero-draft-list) { overflow: hidden; }
+.app-frame.app-frame.app-frame .hstand-stand-item.is-hinweis { padding: 0 18px; }
+.app-frame.app-frame.app-frame .hstand-stand-item.is-hinweis .hstand-stand-details > summary { min-height: 52px; }
+.app-frame.app-frame.app-frame .radar2-cards > .radar2-card { padding: 16px 18px; border-bottom: 1px solid var(--hl-sep); }
+.app-frame.app-frame.app-frame .radar2-cards > .radar2-card:last-child { border-bottom: 0; }
+.app-frame.app-frame.app-frame .radar2-cards > .ui-customer-disclosure,
+.app-frame.app-frame.app-frame .radar2-list > .ui-customer-disclosure { border: 0; border-bottom: 1px solid var(--hl-sep); }
+.app-frame.app-frame.app-frame .radar2-cards > .ui-customer-disclosure:last-child,
+.app-frame.app-frame.app-frame .radar2-list > .ui-customer-disclosure:last-child { border-bottom: 0; }
+.app-frame.app-frame.app-frame :is(.radar2-cards, .radar2-list, .ui-vorgang-list) .ui-customer-disclosure > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 12px 18px; font: 500 15px/1.35 var(--hl-sans); }
+.app-frame.app-frame.app-frame :is(.radar2-cards, .radar2-list, .ui-vorgang-list) .ui-customer-disclosure-content { padding: 12px 18px 16px; }
+.app-frame.app-frame.app-frame :is(.radar2-cards, .radar2-list) .ui-customer-disclosure-content :is(p, .radar2-card-sub, .radar2-dyn-evidence) { margin: 0 0 10px; font: 400 15px/1.55 var(--hl-sans); color: var(--hl-muted); }
+.app-frame.app-frame.app-frame :is(.radar2-cards, .radar2-list) .ui-customer-disclosure-content > :last-child { margin-bottom: 0; }
+.app-frame.app-frame.app-frame :is(.radar2-cards, .radar2-list) .ui-customer-disclosure-content strong { font-weight: 600; color: var(--hl-text); }
+.app-frame.app-frame.app-frame :is(.radar2-cards, .radar2-list) .radar2-more-link { display: block; width: 100%; box-sizing: border-box; min-height: 48px; padding: 12px 18px; border: 0; border-top: 1px solid var(--hl-sep); border-radius: 0; background: transparent; text-align: left; font: 500 15px/1.35 var(--hl-sans); color: var(--hl-accent); }
+
+/* 5 · Radar-Reiter: schmale ruhige Leiste, kein heller Knopf. */
+.app-frame.app-frame.app-frame .radar2 .radar2-segments { gap: 2px; padding: 3px; border-radius: 12px; background: var(--hl-seg); box-shadow: none; }
+.app-frame.app-frame.app-frame .radar2 .radar2-segments .radar2-seg { min-height: 40px; border-radius: 9px; background: transparent; box-shadow: none; color: var(--hl-muted); font: 500 13.5px/1.2 var(--hl-sans); }
+.app-frame.app-frame.app-frame .radar2 .radar2-segments .radar2-seg.is-active { background: rgba(160,180,255,.16); box-shadow: inset 0 0 0 1px rgba(160,180,255,.20); color: var(--hl-text); font-weight: 600; }
+:root[data-theme="light"] .app-frame.app-frame.app-frame .radar2 .radar2-segments .radar2-seg.is-active { background: #ffffff; box-shadow: 0 1px 3px rgba(20,30,70,.14); }
+
+/* 6 · Karten und Leerzustaende: gleicher Innenabstand, keine zweite Einrueckung. */
+.app-frame.app-frame.app-frame .ui-empty { display: block; padding: 20px 18px 22px; }
+.app-frame.app-frame.app-frame .ui-empty .ui-priority-dot { display: none; }
+.app-frame.app-frame.app-frame .ui-empty h2 { margin: 0 0 8px; }
+.app-frame.app-frame.app-frame .ui-empty p { margin: 0; }
+.app-frame.app-frame.app-frame .radar2 .radar2-section { margin-top: 30px; }
+.app-frame.app-frame.app-frame .radar2 .radar2-h2 { margin: 0 4px 12px; }
+
+/* 7 · Handy: die zuerst gewaehlte Zeile wird nicht als hell markierte Taste gezeigt; es gibt dort kein Doppelfenster. */
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row.is-selected:not(:active) { background: transparent !important; }
+}
+
+/* 8 · Buero: die Aktion „Format waehlen“ sieht wie eine Aktion aus. */
+.app-frame.app-frame.app-frame .buero-topic-row .buero-card-provenance.is-action { margin-top: 12px; font: 500 15px/1.35 var(--hl-sans); color: var(--hl-accent); }
+
+/* 9 · Radar: Zusammenfassung als ruhige Flaeche mit Innenabstand, freistehende Aufklapper buendig mit dem Seitenrand. */
+.app-frame.app-frame.app-frame .radar2 .radar2-summary { display: block; margin: 0; padding: 16px 18px; background: var(--hl-surface); border: 0; border-radius: var(--hl-radius); box-shadow: inset 0 0 0 1px var(--hl-inner); }
+.app-frame.app-frame.app-frame .radar2 .radar2-summary::before, .app-frame.app-frame.app-frame .radar2 .radar2-summary-icon { display: none; }
+.app-frame.app-frame.app-frame .radar2 .radar2-summary-text { margin: 0; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
+.app-frame.app-frame.app-frame .radar2 > .ui-customer-disclosure > summary,
+.app-frame.app-frame.app-frame .radar2 > section > .ui-customer-disclosure > summary { padding: 14px 4px; min-height: 48px; }
+.app-frame.app-frame.app-frame .radar2 > .ui-customer-disclosure > .ui-customer-disclosure-content { padding: 0 0 16px; }
+
+/* 10 · Quellenzeile: Name und Datum brechen ohne alleinstehenden Punkt um. */
+.app-frame.app-frame.app-frame .radar2 :is(.radar2-meta, .radar2-row-meta) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.app-frame.app-frame.app-frame .radar2 .radar2-dot { display: none; }
+.app-frame.app-frame.app-frame .radar2 .radar2-time { white-space: nowrap; }
+
+/* 11 · Radar-Kopf: Mandatszeile und Quellenstand ohne doppelten Leerraum (Handy-Abnahme 17.12.2026). */
+.app-frame.app-frame.app-frame.view-radar .radar2-header .ui-page-header { padding-bottom: 2px; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-status { margin-top: 0; padding: 4px 0; }
+
+/* 12 · Ruhigere Hinweiszeilen und Lage-Kopf (Handy-Abnahme 17.12.2026): gleicher Text, leiseres Gewicht, engerer Takt. */
+.app-frame.app-frame.app-frame.view-briefing .ui-lage-page-heading .ui-page-header { padding-bottom: 2px; }
+.app-frame.app-frame.app-frame.view-briefing .ui-lage-workspace .ui-master > .ui-section-heading:first-child { margin-top: 6px; }
+.app-frame.app-frame.app-frame .ui-page-header .ui-mandate-context > summary { font-size: 13px; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-radar .radar2-status { font-size: 13px; }
+.app-frame.app-frame.app-frame.view-radar .radar2-refresh-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-helmut .hstand-meta-line, .app-frame.app-frame.app-frame.view-helmut .hstand-meta-line span,
+.app-frame.app-frame.app-frame.view-helmut .ui-evidence-note { font-size: 12.5px; line-height: 1.5; color: var(--hl-dim); }
+
+/* ==========================================================================
+   Beruhigung 17.12.2026 (Briefing und Lage) — nur Darstellung, Handy zuerst.
+   Hilfszeilen kleiner und gedaempft, engere Abstaende, ruhigere Kartenueberschriften.
+   Kein Text, keine Zahl, kein Status und kein Beleg wird ausgeblendet.
+   ========================================================================== */
+
+/* 13 · Hilfszeilen: klein und gedaempft (Quellenstand, Hinweise, Zusatzzeilen). */
+.app-frame.app-frame.app-frame :is(.hstand-meta-line, .hstand-partial, .ui-evidence-note, .ui-row-meta, .ui-hero-meta, .ui-footer) { font: 400 12.5px/1.5 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .hstand-meta-line { margin-top: 2px; }
+.app-frame.app-frame.app-frame .ui-evidence-note { margin-top: 10px; }
+.app-frame.app-frame.app-frame [data-briefing-lage-hinweis] { margin: 16px 0 0; }
+.app-frame.app-frame.app-frame .ui-hero-details-body > :is(.ui-evidence-note, .ui-row-meta, .ui-hero-meta) { margin: 0; }
+
+/* 14 · Briefing: Kernaussage bleibt gross, alles darunter tritt zurueck. */
+.app-frame.app-frame.app-frame .hstand-head.ui-briefing-status { padding-bottom: 2px; }
+.app-frame.app-frame.app-frame .ui-hero-next .ui-next-label { font-size: 12.5px; color: var(--hl-dim); margin-bottom: 4px; }
+.app-frame.app-frame.app-frame .ui-hero-details-body { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; }
+.app-frame.app-frame.app-frame .ui-hero-details-body > * { margin-top: 0; margin-bottom: 0; }
+.app-frame.app-frame.app-frame .ui-hero-details-body .ui-recommendation-why { font-size: 15.5px; line-height: 1.55; }
+.app-frame.app-frame.app-frame .ui-hero-details-body .ui-source-direct { font-size: 14.5px; padding: 0; min-height: 0; }
+.app-frame.app-frame.app-frame .ui-hero-details-body .ui-mandate-context > summary { min-height: 36px; font-size: 13.5px; color: var(--hl-muted); }
+
+/* 15 · Karten: einheitlich schmaler Innenabstand, kleine Ueberschrift in einer Zeile, ruhiger Text. */
+.app-frame.app-frame.app-frame .hstand-card:not(.hstand-stand) { padding: 18px 18px 20px; }
+.app-frame.app-frame.app-frame .hstand-card:not(.hstand-stand) .hstand-kicker { margin: 0 0 10px; padding: 0; }
+.app-frame.app-frame.app-frame .hstand-card .hstand-kicker > span:not(.hstand-kico) { font: 600 12.5px/1.35 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .hstand-card .hstand-body { font-size: 16px; line-height: 1.5; }
+.app-frame.app-frame.app-frame .hstand-card .hstand-body--tight { font-size: 15.5px; }
+.app-frame.app-frame.app-frame .hstand-duo { gap: 12px; }
+.app-frame.app-frame.app-frame .hstand-metrics dt { font-size: 12px; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .hstand-comms-rec-k, .app-frame.app-frame.app-frame .hstand-comms-formats-label { font-size: 12.5px; color: var(--hl-dim); }
+
+/* 16 · Lage: kleiner Abstand unter der Mandatszeile, Abschnittskopf rueckt heran. */
+.app-frame.app-frame.app-frame .ui-lage-page-heading .ui-page-header { padding-bottom: 4px; }
+.app-frame.app-frame.app-frame .ui-lage-page-heading .ui-page-subtitle { margin-top: 6px; font-size: 14.5px; line-height: 1.45; color: var(--hl-muted); }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-section-heading { margin-top: 10px; margin-bottom: 10px; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-section-heading > span:last-child { font-size: 12.5px; }
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-eyebrow { font-size: 12px; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-row-summary { font-size: 14px; line-height: 1.45; color: var(--hl-muted); }
+.app-frame.app-frame.app-frame .ui-vorgang-row :is(.ui-row-source-name, .ui-row-meta) { font-size: 13px; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .ui-footer--inline { margin-top: 24px; padding: 14px 0 24px; }
+
+/* 17 · Radar-Kopf: Mandat, Quellenstand und Pruefzeitraum als ein ruhiger Block (gleiche Groesse, engerer Takt, kein Text entfernt). */
+.app-frame.app-frame.app-frame.view-radar .radar2-header .ui-mandate-context { margin-top: 2px; }
+.app-frame.app-frame.app-frame.view-radar .radar2-header .ui-mandate-context > summary { min-height: 36px; padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-status { padding: 0 0 2px; font-size: 13px; line-height: 1.45; }
+.app-frame.app-frame.app-frame.view-radar .radar2-refresh-note { margin: 0; padding-left: 0; font-size: 13px; line-height: 1.45; color: var(--hl-dim); }
+
+/* 17b · Handy: Quellenstand und Pruefzeitraum laufen als ein Absatz (Wortlaut, Klassen und Attribute unveraendert; Tests pruefen sie). */
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status { display: inline; padding: 0; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status > span:not(.radar2-status-dot) { display: inline; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status .radar2-status-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status + .radar2-refresh-note[data-radar-provenance] { display: inline; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status + .radar2-refresh-note[data-radar-provenance]::before { content: " · "; }
+}
+
+/* 19 · Briefing-Leerzustand (Normalfall in Production): der Hauptknopf bleibt auf dem Handy einzeilig. */
+.app-frame.app-frame.app-frame.view-helmut .hstand-state-card:not([data-empty-kind="gap"]) .compact-button { font-size: 14px !important; padding-left: 12px !important; padding-right: 12px !important; line-height: 1.25 !important; white-space: nowrap; }
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame.view-helmut .hstand-state-card:not([data-empty-kind="gap"]) { padding: 24px; }
+}
+
+/* 20 · Lage luftiger: gleichmaessiger Rhythmus in jeder Zeile (Kategorie, Titel, Zusammenfassung), nichts entfernt. */
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-eyebrow { margin: 0 0 4px; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-row-title { margin: 0; line-height: 1.25; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-row-summary { margin: 2px 0 0; font-size: 13.5px !important; line-height: 1.45 !important; color: var(--hl-dim) !important; }
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row { padding: 18px 18px !important; }
+}
+
+/* 18 · Radar, zweite Runde: leichtere Abschnittsueberschriften, Karte mit zwei statt vier Textebenen, Beleg-Zeile leise (kein Text entfernt). */
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-h2 { font: 600 20px/1.3 var(--hl-sans); letter-spacing: 0; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-section { margin-top: 32px; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-meta { margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-meta :is(.radar2-source-name, .radar2-time) { font-size: 13px; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-card-foot { margin-top: 8px; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-tag { padding: 3px 9px; font-size: 12px; font-weight: 500; color: var(--hl-dim); background: color-mix(in srgb, var(--hl-text) 6%, transparent); }
+.app-frame.app-frame.app-frame.view-radar .radar2 .ui-customer-disclosure > summary { font-size: 14px; font-weight: 500; color: var(--hl-muted) !important; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-row-sub, .app-frame.app-frame.app-frame.view-radar .radar2 .radar2-card-sub { font-size: 13.5px; color: var(--hl-dim); }
+
+@media (min-width: 768px) {
+  .app-frame.app-frame.app-frame .ui-lage-page-heading .ui-page-subtitle { font-size: 15px; }
+  .app-frame.app-frame.app-frame .ui-lage-workspace .ui-section-heading { margin-top: 14px; }
+}
