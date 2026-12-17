@@ -11183,8 +11183,11 @@ html, body { background: var(--hl-bg); }
    Aufgeklappter Vorgang im Briefing (17.12.2026, Handy): Zwischenüberschriften „Warum das wichtig ist“ und
    „Möglicher nächster Schritt“ ruhig hervorgehoben: Überschrift klein und fett, darunter der Text. Nur Darstellung.
    ========================================================================== */
+/* Türkis für Zwischenüberschriften: kühl, klar vom Link-Blau getrennt und keine Signalfarbe (Rot/Gelb/Grün bleiben Signalen vorbehalten). */
+:root { --hl-hinweis: #7fd3d6; }
+:root[data-theme="light"] { --hl-hinweis: #17707a; }
 @media (max-width: 767px) {
   .app-frame.app-frame.app-frame.view-helmut .hstand-stand-details .hstand-stand-why { margin: 18px 0 0 38px; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
-  .app-frame.app-frame.app-frame.view-helmut .hstand-stand-details .hstand-stand-why-label { display: block; margin: 0 0 3px; font: 600 13px/1.35 var(--hl-sans); letter-spacing: .01em; text-transform: none; color: var(--hl-text); }
+  .app-frame.app-frame.app-frame.view-helmut .hstand-stand-details .hstand-stand-why-label { display: block; margin: 0 0 3px; font: 600 13px/1.35 var(--hl-sans); letter-spacing: .01em; text-transform: none; color: var(--hl-hinweis, #7fd3d6); }
   .app-frame.app-frame.app-frame.view-helmut .hstand-stand-details .hstand-quelle-link { display: inline-block; margin-top: 18px; }
 }

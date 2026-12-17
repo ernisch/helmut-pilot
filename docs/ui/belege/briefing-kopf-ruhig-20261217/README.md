@@ -29,7 +29,7 @@ Desktop bleibt unverändert (dort gilt weiter der Wortlaut „Vorhandene Vorgän
 
 ## Aufgeklappter Vorgang: Zwischenüberschriften
 
-Im aufgeklappten Vorgang (Briefing, Stand-Liste) stehen jetzt zwei klar benannte Abschnitte: **„Warum das wichtig ist“** und **„Möglicher nächster Schritt“** (der zweite war bis 30.11.2026 im Briefing und fehlte seitdem). Die Überschrift ist klein, fett und in Textfarbe, der Text darunter ruhig grau. Beide Abschnitte, die Quelle und der Volltitel beginnen an derselben linken Kante. Der Abschnitt erscheint nur, wenn das belegte Feld (`whyItMatters`, `recommendedAction`) vorhanden ist und nicht denselben Text wie die Zusammenfassung wiederholt. Es wird nichts erfunden.
+Im aufgeklappten Vorgang (Briefing, Stand-Liste) stehen jetzt zwei klar benannte Abschnitte: **„Warum das wichtig ist“** und **„Möglicher nächster Schritt“** (der zweite war bis 30.11.2026 im Briefing und fehlte seitdem). Die Überschrift ist klein, fett und **türkis** (`--hl-hinweis`: dunkel `#7fd3d6`, hell `#17707a`, Kontrast hell etwa 4,8:1), der Text darunter ruhig grau. Türkis ist klar vom Link-Blau getrennt und keine Signalfarbe (Rot/Gelb/Grün bleiben laut Gestaltungsvorgabe Signalen vorbehalten). Beide Abschnitte, die Quelle und der Volltitel beginnen an derselben linken Kante. Der Abschnitt erscheint nur, wenn das belegte Feld (`whyItMatters`, `recommendedAction`) vorhanden ist und nicht denselben Text wie die Zusammenfassung wiederholt. Es wird nichts erfunden.
 
 - `handy-nachher-vorgang-dunkel.jpg` / `handy-nachher-vorgang-hell.jpg`
 
