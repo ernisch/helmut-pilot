@@ -44,3 +44,11 @@ Echtes Gerät, Lage-Detailblatt und Admin wurden in dieser Runde nicht neu bebil
 
 ## Motor-Anforderungen
 Keine. Hinweis: Die Zeit-Pille zeigt „· Berlin“ im Büro per CSS nach (der Text „· Berlin“ wird vom Client nur für Briefing, Lage und Radar erzeugt). Soll der Zusatz im Client stehen, wäre das eine eigene kleine Änderung an `client.js`.
+
+## Nachtrag 17.12.2026 — ruhigere Lage und Briefing mit 3 belegten Vorgängen (Regel 12, `styles.css`)
+Nur CSS (+14 Zeilen am Dateiende), kein Text entfernt.
+- Lage: Leerraum zwischen Mandatszeile und „Politische Vorgänge“ von ca. 50 auf ca. 20 px.
+- Vorgangszeilen: Kurztext höchstens zwei Zeilen, leiser (voller Text steht im Vorgang).
+- Briefing mit belegtem Stand (3 Vorgänge): Hinweise unter der Liste als leise Fußnote, „Vorhandene Vorgänge in der Lage öffnen“ als Aktion statt unterstrichenem Link.
+Bilder: `lage-…-2.png` und `briefing-3-vorgaenge-…-2.png` (dunkel/hell, Handy 390 px, links vorher = Stand von PR-Kopf 46357756, rechts nachher). Alle Daten synthetisch (lokaler Stub-Server, keine Produktion, keine Modellaufrufe).
+Nicht lokal gelaufen: Browser-Smoke und Bereichstests (Pflicht-CI am PR entscheidet).
