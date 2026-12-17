@@ -10976,3 +10976,6 @@ html, body { background: var(--hl-bg); }
 .app-frame.app-frame.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] .compact-button { margin-top: 14px; font: 500 15px/1.35 var(--hl-sans); text-decoration: none; color: var(--hl-accent); }
 /* Desktop: Seitenkopf der Lage steht buendig mit der Vorgangsliste, nicht zentriert daneben. */
 .app-frame.app-frame.app-frame.view-briefing .ui-lage-page-heading { margin-left: 0; margin-right: 0; max-width: none; }
+/* Desktop: Etikett „Mandatsbezug:“ in der Lage-Liste kleiner und leiser; der Satz bleibt unveraendert sichtbar. */
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-row-relevance strong { font: 500 12.5px/1.45 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-row-relevance { font: 400 14.5px/1.45 var(--hl-sans); color: var(--hl-muted); }
