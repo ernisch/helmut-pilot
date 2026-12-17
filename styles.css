@@ -10875,6 +10875,7 @@ html, body { background: var(--hl-bg); }
 .app-frame.app-frame.app-frame.view-radar .radar2-refresh-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--hl-dim); }
 .app-frame.app-frame.app-frame.view-helmut .hstand-meta-line, .app-frame.app-frame.app-frame.view-helmut .hstand-meta-line span,
 .app-frame.app-frame.app-frame.view-helmut .ui-evidence-note { font-size: 12.5px; line-height: 1.5; color: var(--hl-dim); }
+
 /* ==========================================================================
    Beruhigung 17.12.2026 (Briefing und Lage) — nur Darstellung, Handy zuerst.
    Hilfszeilen kleiner und gedaempft, engere Abstaende, ruhigere Kartenueberschriften.
@@ -10898,8 +10899,8 @@ html, body { background: var(--hl-bg); }
 .app-frame.app-frame.app-frame .ui-hero-details-body .ui-mandate-context > summary { min-height: 36px; font-size: 13.5px; color: var(--hl-muted); }
 
 /* 15 · Karten: einheitlich schmaler Innenabstand, kleine Ueberschrift in einer Zeile, ruhiger Text. */
-.app-frame.app-frame.app-frame .hstand-card { padding: 18px 18px 20px; }
-.app-frame.app-frame.app-frame .hstand-card .hstand-kicker { margin: 0 0 10px; padding: 0; }
+.app-frame.app-frame.app-frame .hstand-card:not(.hstand-stand) { padding: 18px 18px 20px; }
+.app-frame.app-frame.app-frame .hstand-card:not(.hstand-stand) .hstand-kicker { margin: 0 0 10px; padding: 0; }
 .app-frame.app-frame.app-frame .hstand-card .hstand-kicker > span:not(.hstand-kico) { font: 600 12.5px/1.35 var(--hl-sans); color: var(--hl-dim); }
 .app-frame.app-frame.app-frame .hstand-card .hstand-body { font-size: 16px; line-height: 1.5; }
 .app-frame.app-frame.app-frame .hstand-card .hstand-body--tight { font-size: 15.5px; }
@@ -10916,6 +10917,45 @@ html, body { background: var(--hl-bg); }
 .app-frame.app-frame.app-frame .ui-vorgang-row .ui-row-summary { font-size: 14px; line-height: 1.45; color: var(--hl-muted); }
 .app-frame.app-frame.app-frame .ui-vorgang-row :is(.ui-row-source-name, .ui-row-meta) { font-size: 13px; color: var(--hl-dim); }
 .app-frame.app-frame.app-frame .ui-footer--inline { margin-top: 24px; padding: 14px 0 24px; }
+
+/* 17 · Radar-Kopf: Mandat, Quellenstand und Pruefzeitraum als ein ruhiger Block (gleiche Groesse, engerer Takt, kein Text entfernt). */
+.app-frame.app-frame.app-frame.view-radar .radar2-header .ui-mandate-context { margin-top: 2px; }
+.app-frame.app-frame.app-frame.view-radar .radar2-header .ui-mandate-context > summary { min-height: 36px; padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-status { padding: 0 0 2px; font-size: 13px; line-height: 1.45; }
+.app-frame.app-frame.app-frame.view-radar .radar2-refresh-note { margin: 0; padding-left: 0; font-size: 13px; line-height: 1.45; color: var(--hl-dim); }
+
+/* 17b · Handy: Quellenstand und Pruefzeitraum laufen als ein Absatz (Wortlaut, Klassen und Attribute unveraendert; Tests pruefen sie). */
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status { display: inline; padding: 0; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status > span:not(.radar2-status-dot) { display: inline; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status .radar2-status-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status + .radar2-refresh-note[data-radar-provenance] { display: inline; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-header .radar2-status + .radar2-refresh-note[data-radar-provenance]::before { content: " · "; }
+}
+
+/* 19 · Briefing-Leerzustand (Normalfall in Production): der Hauptknopf bleibt auf dem Handy einzeilig. */
+.app-frame.app-frame.app-frame.view-helmut .hstand-state-card:not([data-empty-kind="gap"]) .compact-button { font-size: 14px !important; padding-left: 12px !important; padding-right: 12px !important; line-height: 1.25 !important; white-space: nowrap; }
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame.view-helmut .hstand-state-card:not([data-empty-kind="gap"]) { padding: 24px; }
+}
+
+/* 20 · Lage luftiger: gleichmaessiger Rhythmus in jeder Zeile (Kategorie, Titel, Zusammenfassung), nichts entfernt. */
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-eyebrow { margin: 0 0 4px; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-row-title { margin: 0; line-height: 1.25; }
+.app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row .ui-row-summary { margin: 2px 0 0; font-size: 13.5px !important; line-height: 1.45 !important; color: var(--hl-dim) !important; }
+@media (max-width: 767px) {
+  .app-frame.app-frame.app-frame .ui-lage-workspace .ui-vorgang-row { padding: 18px 18px !important; }
+}
+
+/* 18 · Radar, zweite Runde: leichtere Abschnittsueberschriften, Karte mit zwei statt vier Textebenen, Beleg-Zeile leise (kein Text entfernt). */
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-h2 { font: 600 20px/1.3 var(--hl-sans); letter-spacing: 0; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-section { margin-top: 32px; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-meta { margin-top: 4px; font-size: 13px; line-height: 1.45; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-meta :is(.radar2-source-name, .radar2-time) { font-size: 13px; color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-card-foot { margin-top: 8px; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-tag { padding: 3px 9px; font-size: 12px; font-weight: 500; color: var(--hl-dim); background: color-mix(in srgb, var(--hl-text) 6%, transparent); }
+.app-frame.app-frame.app-frame.view-radar .radar2 .ui-customer-disclosure > summary { font-size: 14px; font-weight: 500; color: var(--hl-muted) !important; }
+.app-frame.app-frame.app-frame.view-radar .radar2 .radar2-row-sub, .app-frame.app-frame.app-frame.view-radar .radar2 .radar2-card-sub { font-size: 13.5px; color: var(--hl-dim); }
 
 @media (min-width: 768px) {
   .app-frame.app-frame.app-frame .ui-lage-page-heading .ui-page-subtitle { font-size: 15px; }
