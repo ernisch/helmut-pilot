@@ -627,6 +627,59 @@ function bindeTeststand(f) {
     bindeTeststand(f);
     A.deepEqual((await f.read()).briefing.currentRadarState.verarbeitung, { version: 1, tag: day, zustand: "teilweise" });
   });
+  await test("Ein bestätigter ruhiger Radar nennt die Quellenprüfung auch ohne Vorgänge", async () => {
+    const f = await state();
+    const briefing = f.row.payload.briefing;
+    briefing.currentRadarState = require("../lib/helmut/radarState").buildCurrentRadarState({
+      profile, now, reason: "keine-vorgaenge"
+    });
+    A.equal(briefing.currentRadarState.quality.sourcesLoaded, false);
+    briefing.currentHelmutState.versorgung = {
+      version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: []
+    };
+    const renderer = require("./lib/briefing-ansichten");
+    const radarHtml = (ausgabe, zeit = now) => renderer(ausgabe, zeit.toISOString(), profile, true).html.radar;
+    bindeTeststand(f);
+    const bestaetigt = (await f.read()).briefing;
+    const html = radarHtml(bestaetigt);
+    A.match(html, /Die erforderlichen Quellen wurden für diesen Stand geprüft/);
+    A.match(html, /Keine belegten Hinweise im geprüften Zeitraum/);
+    A.doesNotMatch(html, /Radarprüfung nicht belegt/);
+    A.doesNotMatch(radarHtml(bestaetigt, new Date(now.getTime() + 86400000)), /Keine belegten Hinweise im geprüften Zeitraum/);
+
+    briefing.currentHelmutState.versorgung = {
+      version: 1, zustand: "offen", informationsluecken: ["Fachbezogene Parlamentsvorgänge"]
+    };
+    bindeTeststand(f);
+    const teilweise = radarHtml((await f.read()).briefing);
+    A.match(teilweise, /nur teilweise verarbeitet/);
+    A.doesNotMatch(teilweise, /Keine belegten Hinweise im geprüften Zeitraum/);
+  });
+  await test("Ein in der Lage erklärter Radarhinweis macht den Zeitraum nicht ruhig", async () => {
+    const f = await state();
+    const ausgabe = (await f.read()).briefing;
+    const karte = ausgabe.lageBriefing.vorgaenge[0];
+    const schritt = "Synthetischer Verfahrensschritt";
+    ausgabe.currentRadarState = {
+      status: "fresh", generatedAt: now.toISOString(), lastUpdated: now.toISOString(),
+      quality: { sourcesLoaded: true },
+      verarbeitung: { version: 1, tag: day, zustand: "geprueft" },
+      dynamics: [{
+        vorgangId: karte.vorgangId, title: schritt, sourceUrl: karte.sources[0].url,
+        beobachtungsBeleg: { art: "parlamentarischer-schritt", schritt }
+      }]
+    };
+    const render = require("./lib/briefing-ansichten");
+    const radar = () => render(ausgabe, now.toISOString(), profile, true).html.radar;
+    A.match(radar(), /Synthetischer Verfahrensschritt/);
+
+    karte.beschriebeneVerfahrenssignale = [`${karte.vorgangId}|${schritt}`];
+    const html = radar();
+    A.doesNotMatch(html, /Synthetischer Verfahrensschritt/);
+    A.match(html, /Die erforderlichen Quellen wurden für diesen Stand geprüft/);
+    A.match(html, /Keine zugeordneten Signale in dieser Ansicht/);
+    A.doesNotMatch(html, /Keine belegten Hinweise im geprüften Zeitraum/);
+  });
   await test("Vier nachgelieferte Abrufe aktualisieren die Teilfassung ohne erfundene Prioritaet", async () => {
     const f = await state({ partial: true });
     const row = f.rows.get(f.row.id);
