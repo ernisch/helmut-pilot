@@ -10961,3 +10961,21 @@ html, body { background: var(--hl-bg); }
   .app-frame.app-frame.app-frame .ui-lage-page-heading .ui-page-subtitle { font-size: 15px; }
   .app-frame.app-frame.app-frame .ui-lage-workspace .ui-section-heading { margin-top: 14px; }
 }
+
+/* 12 · Ruhigere Seiten (Design-Feinschliff 17.12.2026): nur Darstellung, kein Text entfaellt. */
+/* Lage: kein Leerraum zwischen Seitenkopf, Mandatszeile und Vorgangsliste. */
+.app-frame.app-frame.app-frame.view-briefing .ui-lage-page-heading .ui-page-header { padding-bottom: 0; }
+.app-frame.app-frame.app-frame.view-briefing .ui-section-heading { margin-top: 14px; }
+.app-frame.app-frame.app-frame.view-briefing .ui-lage-page-heading .ui-mandate-context { margin-top: 0; }
+/* Vorgangszeilen: Kurztext hoechstens zwei Zeilen und leiser; der volle Text steht im Vorgang. */
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-row-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: 400 14.5px/1.45 var(--hl-sans); color: var(--hl-dim); }
+/* Briefing mit belegtem Stand: Hinweise unter den Vorgaengen als leise Fussnote, Weg zur Lage als Aktion. */
+.app-frame.app-frame.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] { padding-top: 14px; border-top: 0; }
+.app-frame.app-frame.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] .hstand-state-title { font: 500 15px/1.4 var(--hl-sans); color: var(--hl-muted); }
+.app-frame.app-frame.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] :is(.hstand-state-sub, .hstand-state-lage) { margin-top: 4px; font: 400 13.5px/1.5 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame.view-helmut .hstand-state-card[data-empty-kind="gap"] .compact-button { margin-top: 14px; font: 500 15px/1.35 var(--hl-sans); text-decoration: none; color: var(--hl-accent); }
+/* Desktop: Seitenkopf der Lage steht buendig mit der Vorgangsliste, nicht zentriert daneben. */
+.app-frame.app-frame.app-frame.view-briefing .ui-lage-page-heading { margin-left: 0; margin-right: 0; max-width: none; }
+/* Desktop: Etikett „Mandatsbezug:“ in der Lage-Liste kleiner und leiser; der Satz bleibt unveraendert sichtbar. */
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-row-relevance strong { font: 500 12.5px/1.45 var(--hl-sans); color: var(--hl-dim); }
+.app-frame.app-frame.app-frame .ui-vorgang-row .ui-row-relevance { font: 400 14.5px/1.45 var(--hl-sans); color: var(--hl-muted); }
