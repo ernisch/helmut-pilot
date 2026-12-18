@@ -4835,6 +4835,12 @@ function renderUiMandateContext() {
   </details>`;
 }
 
+// Design 18.12.2026: dieselbe Datumszeile wie im Seitenkopf der anderen Reiter (Büro-Kopf).
+function uiKopfDatum() {
+  try { return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()); }
+  catch (_) { return ""; }
+}
+
 function renderUiPageHeader(title, subtitle = "", extra = "", ohneMandat = false) {
   const dateLabel = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
   return `<header class="ui-page-header">
@@ -5662,7 +5668,10 @@ function renderLageViewInhalt() {
   // Die Kurzfassung ersetzt die fruehere Standard-Unterzeile: gleiche Hoehe im
   // Seitenkopf, aber eine Aussage statt einer Floskel.
   // Design 17.12.2026: Mit Vorgaengen steht nur die Zahl im Kopf; der Hinweis zum Mandatsbezug liegt unter „Details“.
-  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`)}${items.length && kurz.text ? `<details class="ui-lage-details"><summary>Details</summary><p>${escapeHtml(kurz.text)}</p></details>` : ""}</div>`;
+  // Design 18.12.2026 (Handy): die Mandatszeile liegt mit dem Hinweis unter „Details“ statt als eigene Zeile im Kopf.
+  const mandatUnterDetails = compact && items.length > 0;
+  const lageDetailInhalt = `${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
+  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`, "", mandatUnterDetails)}${lageDetailInhalt ? `<details class="ui-lage-details"><summary>Details</summary>${lageDetailInhalt}</details>` : ""}</div>`;
   // 08.12.2026: Der Sammelblock „Geprüfte Lageeinordnung“ entfällt in der Ansicht. Jeder geprüfte Absatz gehört zu genau
   // einem Vorgang und steht dort unter „Zugeordnete Lageeinordnung lesen“; das Briefing zeigt den Tagesüberblick.
   // renderLageEinordnung bleibt als geprüfte Hilfsfunktion bestehen (Tests), wird aber nicht mehr eingebunden.
@@ -6715,7 +6724,7 @@ function renderBriefingLageHinweis() {
   if (!anzahl) return "";
   const text = anzahl === 1 ? "Den Vorgang in der Lage öffnen"
     : `Alle ${anzahl} Vorgänge in der Lage`;
-  return `<button type="button" class="ui-col-link ui-briefing-lage-link" data-view="lage" data-briefing-lage-hinweis>${escapeHtml(text)}${uiIcon("arrow")}</button>`;
+  return `<button type="button" class="ui-col-link ui-briefing-lage-link" data-view="lage" data-briefing-lage-hinweis>${escapeHtml(text)}${uiIcon("chevron")}</button>`;
 }
 
 // Ruhige Spalten unter „Danach wichtig“: Radar und Fuer dein Buero. Die Lage hat
@@ -7318,7 +7327,7 @@ function renderHstandStateCard(state, kind) {
   const sammler = (compactCustomerLayout() && standKarten.length) ? { html: "" } : null;
   // Design 17.12.2026 (Handy, mit Stand-Liste): kurzer Link direkt unter der Liste statt des langen Satzes.
   const lageButton = lageCount
-    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${sammler ? `${lageCount === 1 ? "Zur Lage" : `Alle ${lageCount} Vorgänge`}${uiIcon("chevron")}` : quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
+    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${sammler ? `${lageCount === 1 ? "Den Vorgang in der Lage öffnen" : `Alle ${lageCount} Vorgänge in der Lage`}${uiIcon("chevron")}` : quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
   return `
     <section class="hstand hstand--state" aria-label="Briefing">
       ${renderHstandHeader(state, sammler)}
@@ -8258,7 +8267,7 @@ function renderOfficeView() {
   const draftCount = topDecisions.reduce((count, decision) => count + officeExistingDrafts(decision).length, 0);
   return `
     <div class="buero-view">
-      ${!detailOpen ? `<header class="ui-page-header buero-overview-header"><h1>Büro</h1><p class="ui-page-subtitle" data-office-count>${topDecisions.length} ${topDecisions.length === 1 ? "Thema" : "Themen"} · ${draftCount} ${draftCount === 1 ? "Entwurf" : "Entwürfe"}</p></header>` : ""}
+      ${!detailOpen ? `<header class="ui-page-header buero-overview-header">${uiKopfDatum() ? `<p class="ui-date">${escapeHtml(uiKopfDatum())}</p>` : ""}<h1>Büro</h1><p class="ui-page-subtitle" data-office-count>${topDecisions.length} ${topDecisions.length === 1 ? "Thema" : "Themen"} · ${draftCount} ${draftCount === 1 ? "Entwurf" : "Entwürfe"}</p></header>` : ""}
       <div class="ui-master-detail ui-office-workspace ${detailOpen ? "is-detail" : ""}">
         ${!detailOpen ? `<div class="buero-draft-list ui-master" aria-label="Themen im Büro">
           ${topDecisions.slice(0, 2).map((decision) => renderOfficeDraftCard(decision)).join("")}

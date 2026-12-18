@@ -11252,3 +11252,32 @@ html, body { background: var(--hl-bg); }
   /* Fußnoten: leise, klein. */
   .app-frame.app-frame.app-frame.view-helmut .ui-hero-details-body > :is(.ui-evidence-note, #ui-office-binding-hint, .ui-hero-meta) { font: 400 12.5px/1.5 var(--hl-sans); color: var(--hl-dim); }
 }
+
+/* ==========================================================================
+   Vier Seiten einheitlich (18.12.2026, Handy): gleicher Seitenkopf, „Details“ in der Statuszeile, ein Link-Stil,
+   Radar-Karte ohne Trennlinie. Nur Darstellung; Texte und Daten unverändert.
+   ========================================================================== */
+@media (max-width: 767px) {
+  /* 1. Seitenkopf: gleiche Titelgröße und gleicher Abstand auf Briefing, Lage, Radar und Büro. */
+  .app-frame.app-frame.app-frame:is(.view-helmut, .view-briefing, .view-radar, .view-office) .ui-page-header { padding: 6px 0 14px !important; margin: 0 !important; }
+  .app-frame.app-frame.app-frame:is(.view-helmut, .view-briefing, .view-radar, .view-office) .ui-page-header h1 { font-size: 32px !important; line-height: 1.1 !important; }
+  .app-frame.app-frame.app-frame:is(.view-helmut, .view-briefing, .view-radar, .view-office) .ui-page-header .ui-date { margin: 0 0 2px !important; font-size: 13px !important; line-height: 18px !important; }
+  .app-frame.app-frame.app-frame:is(.view-helmut, .view-briefing, .view-radar, .view-office) .ui-page-header h1 { margin: 4px 0 0 !important; }
+  /* 3. Ein Link-Stil: klein, Akzentfarbe, Zeichen direkt hinter dem Text. */
+  .app-frame.app-frame.app-frame.view-helmut :is(.ui-briefing-lage-link, .hstand-stand ~ .hstand-state-card > .secondary-button) { display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 40px; margin: 0; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; font: 500 15px/1.3 var(--hl-sans) !important; color: var(--hl-accent) !important; text-decoration: none; justify-content: flex-start; }
+  .app-frame.app-frame.app-frame.view-helmut :is(.ui-briefing-lage-link, .hstand-stand ~ .hstand-state-card > .secondary-button) svg { width: 14px; height: 14px; flex: none; }
+  /* 4. Radar-Karte: keine Trennlinie über „Beleg zur Zuordnung“; Quelle, Datum und Kennzeichnung laufen als ein ruhiger Textfluss. */
+  .app-frame.app-frame.app-frame.view-radar .radar2-cards > .radar2-card { border-bottom: 0 !important; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-cards > details > summary { border-bottom: 0 !important; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-card-body { display: block !important; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-card-body > .radar2-meta, .app-frame.app-frame.app-frame.view-radar .radar2-card-body > .radar2-card-foot { display: inline !important; margin: 0; padding: 0; }
+  .app-frame.app-frame.app-frame.view-radar .radar2-card-body > .radar2-card-foot::before { content: " · "; color: var(--hl-dim); }
+  .app-frame.app-frame.app-frame.view-radar .radar2-card-foot .radar2-tag { display: inline !important; padding: 0; border: 0; background: transparent; font: 400 13px/1.45 var(--hl-sans); color: var(--hl-dim); }
+  /* 3b. Briefing „Aktuell“: Status und „Details“ in einer Zeile. */
+  .app-frame.app-frame.app-frame.view-helmut .ui-briefing-status::after { content: ""; display: table; clear: both; }
+  .app-frame.app-frame.app-frame.view-helmut .ui-briefing-status .hstand-head-actions { float: left; display: flex; align-items: center; min-height: 36px; margin: 0 14px 0 0; }
+  .app-frame.app-frame.app-frame.view-helmut .ui-briefing-status .hstand-status-details > summary { min-height: 36px; }
+  .app-frame.app-frame.app-frame.view-helmut .ui-briefing-status .hstand-status-details[open] > :not(summary) { clear: both; }
+  /* 2b. Lage: „Neueste Quelle …“ bündig mit „Details“. */
+  .app-frame.app-frame.app-frame.view-briefing .ui-master > .ui-section-heading { padding-left: 0 !important; }
+}

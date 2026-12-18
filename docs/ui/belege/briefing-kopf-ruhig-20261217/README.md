@@ -43,6 +43,21 @@ Die aufgeklappte Hauptkarte („Ausführlich lesen“) war vorher ein langer Sta
 - **Weitere Angaben (zweiter Schliff, gleicher Tag):** „Empfohlene Kommunikation“ und „Was Sie jetzt tun sollten“ liegen am Handy unter einem eingeklappten „Weitere Angaben“ im Stil des „Details“-Knopfs. Nichts entfernt, nur eingeklappt. Der Doppelpunkt hinter „Mandatsbezug und Anlass“ entfällt am Handy (Desktop unverändert). „Empfohlen · Pressemitteilung“ ist eine normale Zeile.
 - Bilder: `handy-nachher-hauptkarte-dunkel.jpg` / `-hell.jpg` (zugeklappt) und `handy-nachher-hauptkarte-weitere-dunkel.jpg` / `-weitere-hell.jpg` (offen). Platzhalter-Daten.
 
+## Vier Seiten einheitlich (18.12.2026, Handy)
+
+Briefing, Lage, Radar und Büro bekommen dieselbe Kopfzeile und dieselbe Ruhe. Nur Darstellung, nichts entfernt:
+
+| Bereich | Vorher (Handy) | Nachher (Handy) |
+| --- | --- | --- |
+| Seitenkopf | Titel 32 px (Briefing, Radar) bzw. 36 px (Lage, Büro), Titel 96 bis 124 px von oben; Büro ohne Datum | Datum 13 px, Titel 32 px, überall gleicher Abstand (Titel immer 112 px von oben, gemessen); Büro zeigt das Datum wie die anderen |
+| Lage, Kopf | „Mandat: …“, „Details ›“ und „Neueste Quelle …“ als drei kleine Zeilen | Die Mandatszeile liegt mit dem Hinweis unter „Details“; „Neueste Quelle …“ steht bündig darunter |
+| Briefing „Aktuell“ | „Aktuell“ und „Details ›“ in zwei Zeilen; Link „Alle 2 Vorgänge in der Lage →“ groß | „● Aktuell  Details ›“ in einer Zeile; Link klein, Akzentfarbe, „›“ |
+| Briefing „noch nicht aktuell“ | Link „Alle 2 Vorgänge ›“ | derselbe Link-Stil und Wortlaut wie bei „Aktuell“: „Alle 2 Vorgänge in der Lage ›“ |
+| Radar, Karte „Über Sie“ | Trennlinie über „Beleg zur Zuordnung“; Quelle, Datum und Kennzeichnung in drei Zeilen | keine Trennlinie; Quelle · Datum · Kennzeichnung laufen als ein Textfluss |
+
+- Bilder: `handy-nachher-vier-seiten-dunkel.jpg` / `handy-nachher-vier-seiten-hell.jpg` (Briefing, Lage, Radar, Büro nebeneinander, Platzhalter-Daten); die Kopf-, Vorgang- und Hauptkarten-Bilder sind mit dem Stand dieses Schliffs neu aufgenommen.
+- Desktop bleibt unverändert, außer: Das Büro zeigt dort ebenfalls die Datumszeile (neue Zeile im Seitenkopf, kein Datenabruf).
+
 ## Bilder (nur Platzhalter-Daten)
 
 - `handy-nachher-kopf-dunkel.jpg` / `handy-nachher-kopf-hell.jpg`: zugeklappt
@@ -61,12 +76,16 @@ Ein Vorher-Bild liegt nicht bei, weil es nur aus echten Produktionsdaten stammen
 | `renderUiBriefingHero` (Begründung) | Darstellung | Der Doppelpunkt hinter „Mandatsbezug und Anlass“ bzw. „Warum heute relevant“ steht in `<span class="ui-label-colon">`; `styles.css` blendet ihn nur am Handy aus. Desktop unverändert |
 | `renderHelmutStandView` | Darstellung | Am Handy stehen „Empfohlene Kommunikation“ und „Was Sie jetzt tun sollten“ in einem eingeklappten `<details class="ui-hero-weitere">` „Weitere Angaben“. Am Desktop unverändert; Daten, Quellen und Inhalt unverändert |
 | `renderUiPageHeader` | Darstellung | „· Berliner Zeit“ steht in einem eigenen `<span class="ui-date-zone">`. Der Text bleibt in der Seite (ein Browser-Test liest ihn), `styles.css` blendet ihn am Handy aus |
-| `renderHstandStateCard` (zweiter Schliff) | Darstellung | Am Handy mit Stand-Liste: Link „Alle N Vorgänge ›“ (bzw. „Zur Lage“ bei einem Vorgang) statt des langen Satzes; der Satz steht unter „Details“. Der Link löst dieselbe Navigation aus wie zuvor (`data-view="briefing"`) |
+| `renderHstandStateCard` (zweiter Schliff) | Darstellung | Am Handy mit Stand-Liste: Link „Alle N Vorgänge ›“ (bzw. „Zur Lage“ bei einem Vorgang) statt des langen Satzes; seit dem Schliff vom 18.12. mit dem Wortlaut „Alle N Vorgänge in der Lage ›“ bzw. „Den Vorgang in der Lage öffnen ›“, wie im Zustand „Aktuell“; der Satz steht unter „Details“. Der Link löst dieselbe Navigation aus wie zuvor (`data-view="briefing"`) |
+
+| `renderBriefingLageHinweis` (18.12.) | Darstellung | Gleiches Zeichen „›“ (`uiIcon("chevron")`) statt Pfeil; Wortlaut, `data-view="lage"` und Navigation unverändert |
+| `uiKopfDatum` (neu, 18.12.) und Büro-Kopf in `renderOfficeView` | Darstellung | Kleine Hilfsfunktion formatiert das heutige Datum (Europe/Berlin, wie die anderen Seitenköpfe); das Büro zeigt es als `<p class="ui-date">` über dem Titel. Reine Anzeige, kein Datenabruf |
+| `renderLageViewInhalt` (18.12.) | Darstellung | Am Handy mit Vorgängen steht die Mandatszeile (`renderUiMandateContext()`) mit dem Hinweis unter „Details“ statt als eigene Zeile im Kopf (`renderUiPageHeader(..., ohneMandat)`). Am Desktop und ohne Vorgänge unverändert |
 
 Kein Datenabruf, keine Aktualisierungslogik, keine Mandantentrennung und keine fachliche Verarbeitung geändert.
 
 ## Prüfung
 
 - `node scripts/lokal.js -- node scripts/run-offline-tests.js --bereich ui`: 135 von 136 Suiten grün. Rot war `lage-pruefaufwand-transport-test.js` wegen des lokalen, von Git ignorierten Datenordners `.helmut-data` (`llm-budget-erschoepft`); in einer sauberen Kopie ist er grün (bereits beim PR 1773 belegt).
-- Keine Testdatei geändert. Browser-Tests laufen nur in der CI.
+- Geänderte Teststrings (Freigabe: „Ja, bitte“): `scripts/helmut-tab-ui-test.js` und `scripts/browser-smoke-test.js` erwarten „Mandatsbezug und Anlass“ ohne Doppelpunkt. Der Schliff vom 18.12. (vier Seiten) hat keine weitere Testdatei angefasst. Browser-Tests laufen nur in der CI.
 - Nicht gesehen: echte Production-Daten, echtes Handy.
