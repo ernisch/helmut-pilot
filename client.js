@@ -4835,10 +4835,16 @@ function renderUiMandateContext() {
   </details>`;
 }
 
+// Design 18.12.2026: dieselbe Datumszeile wie im Seitenkopf der anderen Reiter (Büro-Kopf).
+function uiKopfDatum() {
+  try { return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date()); }
+  catch (_) { return ""; }
+}
+
 function renderUiPageHeader(title, subtitle = "", extra = "", ohneMandat = false) {
   const dateLabel = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
   return `<header class="ui-page-header">
-    <p class="ui-date">${escapeHtml(dateLabel)}${["helmut", "briefing", "radar"].includes(currentView) ? " · Berliner Zeit" : ""}</p>
+    <p class="ui-date">${escapeHtml(dateLabel)}${["helmut", "briefing", "radar"].includes(currentView) ? `<span class="ui-date-zone"> · Berliner Zeit</span>` : ""}</p>
     <h1>${escapeHtml(title)}</h1>
     ${subtitle ? `<p class="ui-page-subtitle">${escapeHtml(subtitle)}</p>` : ""}
     ${!ohneMandat && ["helmut", "briefing", "radar"].includes(currentView) ? renderUiMandateContext() : ""}
@@ -5662,7 +5668,10 @@ function renderLageViewInhalt() {
   // Die Kurzfassung ersetzt die fruehere Standard-Unterzeile: gleiche Hoehe im
   // Seitenkopf, aber eine Aussage statt einer Floskel.
   // Design 17.12.2026: Mit Vorgaengen steht nur die Zahl im Kopf; der Hinweis zum Mandatsbezug liegt unter „Details“.
-  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`)}${items.length && kurz.text ? `<details class="ui-lage-details"><summary>Details</summary><p>${escapeHtml(kurz.text)}</p></details>` : ""}</div>`;
+  // Design 18.12.2026 (Handy): die Mandatszeile liegt mit dem Hinweis unter „Details“ statt als eigene Zeile im Kopf.
+  const mandatUnterDetails = compact && items.length > 0;
+  const lageDetailInhalt = `${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
+  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`, "", mandatUnterDetails)}${lageDetailInhalt ? `<details class="ui-lage-details"><summary>Details</summary>${lageDetailInhalt}</details>` : ""}</div>`;
   // 08.12.2026: Der Sammelblock „Geprüfte Lageeinordnung“ entfällt in der Ansicht. Jeder geprüfte Absatz gehört zu genau
   // einem Vorgang und steht dort unter „Zugeordnete Lageeinordnung lesen“; das Briefing zeigt den Tagesüberblick.
   // renderLageEinordnung bleibt als geprüfte Hilfsfunktion bestehen (Tests), wird aber nicht mehr eingebunden.
@@ -6667,10 +6676,13 @@ function renderHelmutStandView() {
   // Aufbau nach Claude Design: Hero (Titel, Kurzfassung, naechster Schritt, Meta,
   // „Ausfuehrlich lesen“) -> „Danach wichtig“ -> drei Spalten -> Quellen.
   // Alle Inhalte bleiben dieselben, belegten Bausteine; nur Anordnung und Gewichtung.
+  // Design 18.12.2026 (Handy): Kommunikation und Aufgaben liegen unter einem ruhigen „Weitere Angaben“.
+  const weitere = renderHstandComms(state) + renderHstandActions(state);
+  const weitereBlock = compactCustomerLayout() && weitere.trim()
+    ? `<details class="ui-source-evidence hstand-state-details ui-hero-weitere"><summary>Weitere Angaben</summary>${weitere}</details>` : weitere;
   const details = [
     `<div class="ui-briefing-context">${renderHstandRiskChance(state)}</div>`,
-    renderHstandComms(state),
-    renderHstandActions(state),
+    weitereBlock,
     `<div class="ui-source-details ui-briefing-primary"><p class="ui-eyebrow">Einordnung und Quellen zum wichtigsten Vorgang</p>${renderHstandPrimary(state)}</div>`
   ].join("");
   return `
@@ -6712,7 +6724,7 @@ function renderBriefingLageHinweis() {
   if (!anzahl) return "";
   const text = anzahl === 1 ? "Den Vorgang in der Lage öffnen"
     : `Alle ${anzahl} Vorgänge in der Lage`;
-  return `<button type="button" class="ui-col-link ui-briefing-lage-link" data-view="lage" data-briefing-lage-hinweis>${escapeHtml(text)}${uiIcon("arrow")}</button>`;
+  return `<button type="button" class="ui-col-link ui-briefing-lage-link" data-view="lage" data-briefing-lage-hinweis>${escapeHtml(text)}${uiIcon("chevron")}</button>`;
 }
 
 // Ruhige Spalten unter „Danach wichtig“: Radar und Fuer dein Buero. Die Lage hat
@@ -6772,7 +6784,7 @@ function renderUiBriefingHero(state, details = "") {
   const evidence = orientierung?.terminOriginal ? renderStrukturierterBriefingbeleg(orientierung)
     : orientierung ? `<details class="ui-evidence-note"><summary>Beleg für die Vorbereitung</summary><blockquote>${escapeHtml(orientierung.text)}</blockquote><p>Gespeicherter Originalauszug; der Prüfauftrag ist eine Empfehlung.</p></details>`
     : `<p class="ui-evidence-note">${recommendation ? "KI-Empfehlung und Begründung" : "KI-Einordnung"} · vor Verwendung prüfen. Aussagebezogene Originalauszüge werden hier nicht mitgeliefert.</p>`;
-  const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass:" : "Warum heute relevant:"}</strong> ${escapeHtml(uiSieText(why))}</p>` : "";
+  const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass" : "Warum heute relevant"}<span class="ui-label-colon">:</span></strong> ${escapeHtml(uiSieText(why))}</p>` : "";
   const metaPara = when ? `<p class="ui-hero-meta"><span>${HELMUT_ICON_CLOCK}Quellenstand ${escapeHtml(when)}</span></p>` : "";
   // Ruhiger Kern: Titel, naechster Schritt und der Knopf „Ausfuehrlich lesen“. Begruendung, Originalquelle,
   // „Im Buero oeffnen“, Hinweis, Kontext und Vertiefung liegen unter diesem einen Aufklapper.
@@ -6815,7 +6827,7 @@ function hstandLeerLabel(state) {
       : { label: "Kein belegter Stand", tone: "muted" };
 }
 
-function renderHstandHeader(state) {
+function renderHstandHeader(state, sammler) {
   // Der Frischevertrag ist die oberste Wahrheit im Kopf: ohne belegtes heutiges
   // Briefing steht dort "Briefing noch nicht aktuell" — nie "Aktuell", nie der
   // Slot-Name eines Tages, den es nicht gibt.
@@ -6872,17 +6884,25 @@ function renderHstandHeader(state) {
   const kompaktKopf = compactCustomerLayout();
   const zeitTechnik = kompaktKopf ? zeitTeile.filter(t => /nicht belegt/.test(t)) : [];
   const timeLabel = (kompaktKopf ? zeitTeile.filter(t => !/nicht belegt/.test(t)) : zeitTeile).join(" · ");
-  const detailLines = [...zeitTechnik, quellenHinweis, ...partialLines].filter(Boolean);
-  const statusDetails = detailLines.length
-    ? `<details class="hstand-status-details"><summary>Details</summary>${detailLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}</details>` : "";
+  // Design 17.12.2026 (Handy, „Briefing noch nicht aktuell“): nur der Status bleibt sichtbar; der Begründungssatz zur
+  // Aktualität und die Erstellzeit stehen unter „Details“. Der Wortlaut bleibt unverändert, nur der Ort ändert sich.
+  const frischeInDetails = kompaktKopf && vertragOffen && !vorlaeufig;
+  const frischeHtml = frischeInDetails ? renderHstandFrische(state) : "";
+  const zeitInDetails = frischeInDetails ? timeLabel : "";
+  const detailLines = [...zeitTechnik, zeitInDetails, quellenHinweis, ...partialLines].filter(Boolean);
+  const detailInner = `${frischeHtml}${detailLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}`;
+  // Mit „Belegter Stand“ am Handy sammelt die Zustandskarte die Kopf-Details in ihr einziges „Details“.
+  if (sammler) sammler.html = detailInner;
+  const statusDetails = !sammler && (detailLines.length || frischeHtml)
+    ? `<details class="hstand-status-details"><summary>Details</summary>${detailInner}</details>` : "";
   return `
     ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
     <div class="hstand-head ui-briefing-status">
         <div class="hstand-head-actions">
           <span class="hstand-status hstand-status--${st.tone}">${escapeHtml(st.label)}</span>
         </div>
-      ${timeLabel ? `<p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${escapeHtml(timeLabel)}</span></p>` : ""}
-      ${renderHstandFrische(state)}
+      ${timeLabel && !zeitInDetails ? `<p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${escapeHtml(timeLabel)}</span></p>` : ""}
+      ${frischeInDetails ? "" : renderHstandFrische(state)}
       ${statusDetails}
     </div>`;
 }
@@ -7209,10 +7229,13 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     if (!title) return "";
     const summary = hstandText(item.summary);
     const why = hstandText(item.whyItMatters);
+    // Design 17.12.2026: „Möglicher nächster Schritt“ wieder zeigen (nur aus dem belegten Feld, nie doppelt).
+    const schrittRoh = hstandText(item.recommendedAction || item.recommendation);
+    const schritt = schrittRoh && schrittRoh !== why && schrittRoh !== summary ? schrittRoh : "";
     const verfahrenshinweis = hstandText(item.verfahrenshinweis);
     const quelle = hstandStandQuelle(item);
     // Ein belegter Sachstand ohne Tagesanlass trägt keine Dringlichkeitsstufe.
-    const kurzTitel = uiKurzAnWortgrenze(title, 90);
+    const kurzTitel = uiKurzAnWortgrenze(title, compactCustomerLayout() ? 58 : 90);
     // Kurzzeile: Quelle und Tag, ohne Uhrzeit (die volle Angabe steht im aufgeklappten Beleg).
     const quelleKurz = quelle ? [quelle.name, quelle.when ? String(quelle.when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "") : ""].filter(Boolean).map(escapeHtml).join(" · ") : "";
     // Folge-Zeilen: ein Satz „Das heißt für Sie“, nur aus belegten Feldern (Begründung, sonst Empfehlung); sonst keine Zeile.
@@ -7224,6 +7247,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
       ${verfahrenshinweis ? `<p class="hstand-stand-meta">${escapeHtml(verfahrenshinweis)}</p>` : ""}
       ${summary ? `<p class="hstand-body">${escapeHtml(uiSieText(summary))}</p>` : ""}
       ${why ? `<p class="hstand-body hstand-stand-why"><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
+      ${schritt ? `<p class="hstand-body hstand-stand-why hstand-stand-schritt"><span class="hstand-stand-why-label">Möglicher nächster Schritt</span>${escapeHtml(uiSieText(schritt))}</p>` : ""}
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${quelle.name ? ` · ${escapeHtml(quelle.name)}` : ""}</a>` : ""}
       ${quelle && quelle.when ? `<p class="hstand-stand-meta">${escapeHtml(quelle.whenLabel || "Abgerufen")}: ${escapeHtml(quelle.when)}</p>` : ""}
       ${quelle ? renderSourceNotice(item, quelle.href) : ""}
@@ -7234,7 +7258,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     <div class="hstand-stand-list">${karten.join("")}</div>
   </section>`;
   return `<section class="hstand-card hstand-stand" aria-label="Belegter Stand" data-hstand-stand>
-    ${hstandKicker(HELMUT_ICON_DOC, "Belegter Stand — keine heutige Tagespriorität", "accent")}
+    ${hstandKicker(HELMUT_ICON_DOC, compactCustomerLayout() ? "Belegter Stand" : "Belegter Stand — keine heutige Tagespriorität", "accent")}
     <div class="hstand-stand-list">${karten.join("")}</div>
   </section>`;
 }
@@ -7300,18 +7324,20 @@ function renderHstandStateCard(state, kind) {
       ? `<p class="hstand-state-lage">In der Lage ${lageCount === 1 ? "steht 1 Thema" : `stehen ${lageCount} Themen`}${standCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
       : "";
   const standKarten = (!isError && !disruption && !quiet && es && es.kind === "gap") ? standKandidaten.slice(0, 3) : [];
+  const sammler = (compactCustomerLayout() && standKarten.length) ? { html: "" } : null;
+  // Design 17.12.2026 (Handy, mit Stand-Liste): kurzer Link direkt unter der Liste statt des langen Satzes.
   const lageButton = lageCount
-    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
+    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${sammler ? `${lageCount === 1 ? "Den Vorgang in der Lage öffnen" : `Alle ${lageCount} Vorgänge in der Lage`}${uiIcon("chevron")}` : quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
   return `
     <section class="hstand hstand--state" aria-label="Briefing">
-      ${renderHstandHeader(state)}
+      ${renderHstandHeader(state, sammler)}
       ${!isError ? renderBriefingTeilstand(state) : ""}
       ${renderHstandStandKarten(standKarten)}
       <div class="hstand-state-card${isError ? " hstand-state-card--error" : ""}${quiet ? " hstand-state-card--quiet" : ""}"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
         <span class="hstand-state-mark" aria-hidden="true">${isError ? "!" : "H"}</span>
-        <p class="hstand-state-title">${escapeHtml(uiSieText(satz))}</p>
-        <details class="ui-source-evidence hstand-state-details"><summary>Details</summary>${(quiet ? "Keine neue Tagespriorität" : title) !== satz ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Keine neue Tagespriorität" : title))}</p>` : ""}<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Das ist keine Entwarnung." : sub))}</p>${quiet && sub ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(sub))}</p>` : ""}${standLine}</details>
-        ${lageLine}${lageButton}
+        ${sammler ? lageButton : `<p class="hstand-state-title">${escapeHtml(uiSieText(satz))}</p>`}
+        <details class="ui-source-evidence hstand-state-details"><summary>Details</summary>${sammler ? sammler.html + `<p class="hstand-state-sub">${escapeHtml(uiSieText(satz))}</p>` : ""}${(quiet ? "Keine neue Tagespriorität" : title) !== satz ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Keine neue Tagespriorität" : title))}</p>` : ""}<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Das ist keine Entwarnung." : sub))}</p>${quiet && sub ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(sub))}</p>` : ""}${standLine}</details>
+        ${lageLine}${sammler ? "" : lageButton}
       </div>
     </section>`;
 }
@@ -8241,7 +8267,7 @@ function renderOfficeView() {
   const draftCount = topDecisions.reduce((count, decision) => count + officeExistingDrafts(decision).length, 0);
   return `
     <div class="buero-view">
-      ${!detailOpen ? `<header class="ui-page-header buero-overview-header"><h1>Büro</h1><p class="ui-page-subtitle" data-office-count>${topDecisions.length} ${topDecisions.length === 1 ? "Thema" : "Themen"} · ${draftCount} ${draftCount === 1 ? "Entwurf" : "Entwürfe"}</p></header>` : ""}
+      ${!detailOpen ? `<header class="ui-page-header buero-overview-header">${uiKopfDatum() ? `<p class="ui-date">${escapeHtml(uiKopfDatum())}</p>` : ""}<h1>Büro</h1><p class="ui-page-subtitle" data-office-count>${topDecisions.length} ${topDecisions.length === 1 ? "Thema" : "Themen"} · ${draftCount} ${draftCount === 1 ? "Entwurf" : "Entwürfe"}</p></header>` : ""}
       <div class="ui-master-detail ui-office-workspace ${detailOpen ? "is-detail" : ""}">
         ${!detailOpen ? `<div class="buero-draft-list ui-master" aria-label="Themen im Büro">
           ${topDecisions.slice(0, 2).map((decision) => renderOfficeDraftCard(decision)).join("")}
