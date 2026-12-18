@@ -459,6 +459,7 @@ const FAST_CORE = new Set([
 // Freigabevertrag für die reguläre Morgenausgabe. Belegklassen aus #1635
 // laufen auch dann, wenn der übrige Prüfplan nur einen Fachbereich auswählt.
 const MORGENPFLICHT = new Set([
+  "morgenincident-20261218-test.js",
   "health-watch-test.js",
   "health-watch-supabase-test.js",
   "admin-einfach-test.js",

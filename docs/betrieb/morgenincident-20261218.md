@@ -54,6 +54,12 @@ Der Offline-Test [morgenincident-20261218-test.js](../../scripts/morgenincident-
 
 Die Teilquittung bindet weiterhin die gespeicherte Version. Sie nutzt ein eigenes Bindungsfeld, damit der vorige Release beim Rückrollen geprüfte Inhalte als ungebundenen Teilstand lesen kann. Die bestehende Betriebsübersicht und die Laufprotokolle weisen Teilversorgung aus. Die planmäßige, beschränkte Nachholung bleibt zuständig. Für unklare Modellaufrufe bleiben die vorhandenen Reservierungen und Sperren bindend.
 
+## Nachkontrolle um 11:15 Uhr
+
+Der erste reguläre Quellenlauf auf `a101676f` schloss seine Queue ab. Die gesonderte Abdeckung meldete weiterhin Teilversorgung mit 14 fälligen offenen Abrufbelegen. In Supabase waren das Paket um 07:48:55 und seine alte `erfolg`-Quittung um 07:48:56 noch unverändert. Ohne neuere Fassung korrigierte der Nachzug die bestehende Erfolgsquittung nicht. Der Regressionstest enthält jetzt auch die bedingte Berichtigung dieser exakt gebundenen Quittung. Sie bewahrt Paket und Vorgängerquittung. Eine nachweislich verbesserte Fassung hat Vorrang.
+
+In der angemeldeten App war das Briefing vorläufig. Die Lage zeigte elf Karten. Ein geprüfter Detailvorgang führte zu einem erreichbaren Original des Bundestags. Das Radar zeigte eine Quelle vom 18. Dezember und kennzeichnete die Abdeckung als teilweise.
+
 ## Architektur und Maßstab für die Abnahme
 
 | Fähigkeit | Vorhandener Mechanismus | Grenze am belegten Morgen |
@@ -65,4 +71,4 @@ Die Teilquittung bindet weiterhin die gespeicherte Version. Sie nutzt ein eigene
 
 Der Bewertungsmaßstab ist das sichtbare Ergebnis. Im Briefing muss die belegte Priorität erscheinen oder eine bestätigte Ruhelage beziehungsweise ein Teilstand erkennbar sein. In der Lage müssen geprüfte Sachverhalte mit öffnenden Originalquellen sichtbar und zeitlich korrekt eingeordnet sein. Das Radar muss belegte Hinweise mit ihrem tatsächlichen Quellenstand zeigen. Ein alter Stand und ungeprüfte Leere bleiben als solche erkennbar.
 
-Der bestehende Regressionstest prüft jetzt auch die frühe Abdeckungsquittung und die Ausgabe aller drei Ansichten im tatsächlichen Renderer. Die Texte und Links bleiben synthetisch. Geprüfte Lageabsätze bleiben im Teilbriefing sichtbar, und das Radar erhält keine Frische durch den bloßen Nachzug des Pakets. Die bestehenden Browserfälle prüfen die gespeicherte Ruhelage und den geprüften Teilstand am Desktop und auf Mobilgeräten. Die lesende Nachschau fand weiter die Fassung um 07:48:55 mit technischem Leerzustand, altem Radar und elf gespeicherten Lagekarten. Der geschützte Nachweisabruf an der App-Adresse lieferte HTTP 404. Für die operative Fachabnahme fehlen daher die tatsächlich ausgelieferten Ansichten und ihr redaktionelles Urteil.
+Der bestehende Regressionstest prüft jetzt auch die frühe Abdeckungsquittung und die Ausgabe aller drei Ansichten im tatsächlichen Renderer. Die Texte und Links bleiben synthetisch. Geprüfte Lageabsätze bleiben im Teilbriefing sichtbar, und das Radar erhält keine Frische durch den bloßen Nachzug des Pakets. Die bestehenden Browserfälle prüfen die gespeicherte Ruhelage und den geprüften Teilstand am Desktop und auf Mobilgeräten. Der geschützte Nachweisabruf an der öffentlichen App-Adresse lieferte HTTP 404. Die Nachkontrolle verwendete die angemeldete Kundenausgabe und die jeweils gebundene Paketfassung in Supabase.
