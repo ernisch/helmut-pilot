@@ -187,6 +187,15 @@ check("Heutiger Kalendertermin bleibt verlinkt; den Kopf belegt die Publikation 
   terminAnsicht.includes("Termin am " + aktuell) && terminAnsicht.includes('href="https://q.de/a5"')
     && terminAnsicht.includes(gestern) && !terminAnsicht.includes("Neueste angezeigte Quelle: " + aktuell)
     && !terminAnsicht.includes("radar2-status--fresh"));
+for (const kategorie of ["mentions", "dynamics", "articles"]) {
+  incident.setBriefing({ currentRadarState: { ...radarIncident, status: "stale", dynamics: [],
+    [kategorie]: [termin], environment: {} } });
+  const ansicht = incident.render();
+  check(`Gespeicherter Kalenderlink bleibt als Termin sichtbar (${kategorie})`,
+    ansicht.includes("Termin am " + aktuell) && ansicht.includes('href="https://q.de/a5"')
+      && ansicht.includes("Ohne belegtes Quellendatum") && !ansicht.includes("radar2-status--fresh")
+      && ansicht.includes("keine neuere Veröffentlichung belegt"));
+}
 incident.setSegment("party");
 incident.setBriefing({ currentRadarState: { ...radarIncident,
   dynamics: [], articles: [

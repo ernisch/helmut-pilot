@@ -439,7 +439,7 @@ async function main(){
     A.doesNotMatch(radar.anzeige.summary.line1, /Originalveröffentlichung/);
     const [andererPfad, andereAuswahl] = await lese(andere);
     A.deepEqual(ausgabe([neueste, ...weitere, andererPfad, andereAuswahl]), [neueste, andererPfad, andereAuswahl]);
-    const mitBasislink = { currentRadarState: { environment: { constituency: [{ ...neueste, sourceUrl: kalender }] } } };
+    const mitBasislink = { currentRadarState: { environment: { constituency: [{ ...neueste, sourceUrl: kalender, terminTag: null }] } } };
     A.equal(M.ergaenze(mitBasislink, weitere, zeit), mitBasislink);
     const [ohneAuswahl] = await lese([doc("rd-kalender-basis", "2026-12-12", kalender)]);
     A.equal(ohneAuswahl.terminTag, null);
@@ -448,6 +448,41 @@ async function main(){
     const presse = "https://www.salzgitter.de/presse/synthetische-meldung.php";
     const [mitPublikation] = await lese([doc("rd-presse", "2026-12-12", presse)]);
     A.equal(mitPublikation.publishedAt, "2026-12-12T00:00:00.000Z");
+
+    // Der Producer kann dieselbe Quelle schon vor der lesenden Ergänzung
+    // als Erwähnung ausgeben. Die Dublette darf die Datumskorrektur nicht verdecken.
+    const tag = "2026-12-18";
+    const jetzt = new Date(`${tag}T12:00:00Z`);
+    const tagUrl = `${kalender}?sp%3AstartDateKey=${tag}`;
+    const alt = { id: "radar-alt", documentId: "rd-kalender-heute", vorgangId: "test-kalender",
+      title: titel, sourceUrl: tagUrl, publishedAt: "2026-12-17T23:03:21Z",
+      beobachtungsBeleg: { art: "anderer-beleg", documentIds: ["rd-kalender-heute"] } };
+    const gespeichertesRadar = { available: true, status: "fresh", lastUpdated: alt.publishedAt,
+      mentions: [alt], articles: [alt], dynamics: [{ ...alt, lastUpdatedAt: alt.publishedAt }],
+      environment: { constituency: [alt] } };
+    const gespeichert = { currentRadarState: { ...gespeichertesRadar, anzeige: structuredClone(gespeichertesRadar) } };
+    const vorher = structuredClone(gespeichert);
+    const aktuellerFund = await M.lese(profil, { now: jetzt, storage: { supabaseRequest: async () => [
+      { ...doc(alt.documentId, tag, tagUrl), published_at: alt.publishedAt }
+    ] } });
+    for (const meldungen of [aktuellerFund, []]) {
+      const radar = M.ergaenze(gespeichert, meldungen, jetzt).currentRadarState;
+      A.equal(radar.status, "stale");
+      A.equal(radar.lastUpdated, null);
+      for (const state of [radar, radar.anzeige]) {
+        const karten = [...state.mentions, ...state.dynamics, ...state.articles, ...state.environment.constituency];
+        A.equal(karten.length, 4);
+        for (const karte of karten) {
+          A.equal(karte.terminTag, tag);
+          A.equal(karte.publishedAt, null);
+          A.equal(karte.lastUpdatedAt, undefined);
+          A.equal(karte.sourceUrl, tagUrl);
+          A.equal(karte.vorgangId, alt.vorgangId);
+          A.deepEqual(karte.beobachtungsBeleg, alt.beobachtungsBeleg);
+        }
+      }
+    }
+    A.deepEqual(gespeichert, vorher);
   });
   A.equal(count,15);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
 }
