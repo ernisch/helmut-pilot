@@ -68,21 +68,21 @@ Die Quellenabdeckung quittierte um 12:00:41 Uhr 15 fällige offene Abrufbelege. 
 |---|---|---|
 | `2a2fb32f` | Bundestag, Wahlprüfung und Geschäftsordnung | 15 Rohfassungen, zwei gebundene Fehleraufträge zur Quellenfassung. |
 | `9e0b3416` | DIP | Elf Rohfassungen. Im selben Auftragsabschluss entstand ein Fehlerauftrag für eine abweichende archivierte DIP-Fassung. |
-| `be52d0ec` | Bundestag, Menschenrechte und humanitäre Hilfe | 15 Rohfassungen, Eingangsfehler im Teilquittungspfad. Der damalige Einzelbeleg fehlt. |
+| `be52d0ec` | Bundestag, Menschenrechte und humanitäre Hilfe | 15 Rohfassungen. Eine davon verweist über die Dokumentkennung auf einen heute wiederbeobachteten Altfehler vom 3. Dezember. |
 | `e346b7a6` | RKI | 16 Rohfassungen, ein gebundener Fehlerauftrag zur Quellenfassung. |
-| `cb4ed7a8` | Spiegel | Zwölf Rohfassungen über Google News, Eingangsfehler im Teilquittungspfad. Der damalige Einzelbeleg fehlt. |
-| `116cd1a3` | Ausschuss, Arbeit und Soziales | 14 Rohfassungen über Google News, Eingangsfehler im Teilquittungspfad. Der damalige Einzelbeleg fehlt. |
-| `ffa6e41a` | Eckpunkte Arbeit und Soziales | Zehn Rohfassungen über Google News, Eingangsfehler im Teilquittungspfad. Der damalige Einzelbeleg fehlt. |
+| `cb4ed7a8` | Spiegel | Zwölf Rohfassungen über Google News. Zwei Dokumentkennungen sind mit heute wiederbeobachteten Altfehlern verknüpft. |
+| `116cd1a3` | Ausschuss, Arbeit und Soziales | 14 Rohfassungen über Google News. Eine Dokumentkennung ist mit einem heute wiederbeobachteten Altfehler verknüpft. |
+| `ffa6e41a` | Eckpunkte Arbeit und Soziales | Zehn Rohfassungen über Google News. Eine Dokumentkennung führt zu einem auch auf einem anderen Quellenweg erfassten Altfehler. |
 | `8e1c36e7` | Ausschuss, Gesundheit | 16 Rohfassungen über Google News, ein gebundener Fehlerauftrag. Die abweichende Feed-Fassung hatte nur einen Titel. |
-| `4101a644` | Fraktion Grüne | 16 Rohfassungen über Google News, Eingangsfehler im Teilquittungspfad. Der damalige Einzelbeleg fehlt. |
-| `971767c7` | Signal Pflegekrise | Zehn Rohfassungen über Google News, Eingangsfehler im Teilquittungspfad. Der damalige Einzelbeleg fehlt. |
+| `4101a644` | Fraktion Grüne | 16 Rohfassungen über Google News. Eine Dokumentkennung ist mit einem heute wiederbeobachteten Altfehler verknüpft. |
+| `971767c7` | Signal Pflegekrise | Zehn Rohfassungen über Google News. Eine Dokumentkennung führt zu einem auch auf einem anderen Quellenweg erfassten Altfehler. |
 | `09fa4f94` | Radar Arbeitszeit | Google-News-Minutengrenze. Fällig 11:33 Uhr, erneute Freigabe um 12:01 Uhr. |
 | `779c6d2e` | Petitionsausschuss | Google-News-Minutengrenze. Fällig 11:38 Uhr, erneute Freigabe um 12:01 Uhr. |
 | `86e88286` | BDA | Google-News-Minutengrenze. Fällig 11:40 Uhr, erneute Freigabe um 12:01 Uhr. |
 | `ced5850e` | Diakonie | Google-News-Minutengrenze. Fällig 11:42 Uhr, erneute Freigabe um 12:01 Uhr. |
 | `4d104111` | Ausschuss, Menschenrechte | Google-News-Minutengrenze. Fällig 11:50 Uhr, erneute Freigabe um 12:01 Uhr. |
 
-Bei den fünf Abweisungen mit genauer Auftragsspur lagen die gebundenen Rohfassungen jeweils vor dem Eingangsfehler im Archiv. Vorher beendete Analyseaufträge betrafen dieselben Dokumentkennungen mit anderen Fassungen. Die Abweisung belegte daher keine fehlende Archivdatei. Eine fremde Fassung ersetzt keinen Nachweis für die tatsächlich gefundene Fassung. Der Abrufbeleg speichert jetzt die geprüfte Bindung an den Fehlerauftrag und die sichere Fehlerklasse. Historische Quittungen behalten ihren Inhalt.
+Die Wiederbeobachtung verbindet sämtliche neun RSS-Teilquittungen über Dokumentkennungen mit Eingangsfehlern. Erst die neue Quittungsbindung macht die jeweilige abgewiesene Version und den auslösenden Auftrag direkt nachvollziehbar. Bei den fünf Abweisungen mit genauer Auftragsspur lagen die gebundenen Rohfassungen jeweils vor dem Eingangsfehler im Archiv. Vorher beendete Analyseaufträge betrafen dieselben Dokumentkennungen mit anderen Fassungen. Die Abweisung belegte daher keine fehlende Archivdatei. Eine fremde Fassung ersetzt keinen Nachweis für die tatsächlich gefundene Fassung. Der Abrufbeleg speichert jetzt die geprüfte Bindung an den Fehlerauftrag und die sichere Fehlerklasse. Historische Quittungen behalten ihren Inhalt.
 
 Die fünf Vertagungen ließen den Versuchsstand bei null. Der normale Worker beendete die Abrufwarteschlange um 12:00:27 Uhr vor dem nächsten zulässigen Abruf. Im Fenster um 12:15 Uhr kamen Radar Arbeitszeit und der Petitionsausschuss durch. Die übrigen drei Aufträge wurden erneut bis 12:16 Uhr vertagt. Bei bestätigter Google-News-Minutenvertagung schaut der Quellenworker jetzt innerhalb seines bereits reservierten Abrufbudgets einmal erneut nach, wenn die Queue ansonsten leer ist. Die erneute Anbieterprüfung und Quotenreservierung bleiben bindend. Die Reserve für nachfolgende Analysen gehört nicht zu diesem Abrufbudget.
 
