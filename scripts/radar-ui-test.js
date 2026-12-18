@@ -145,6 +145,58 @@ check("Ganzer Radar zeigt Datum und heutigem Quellenstand ohne02:00",
   dateHtml.includes(dateLabel) && dateHtml.includes("Neueste angezeigte Quelle: " + dateLabel)
     && !dateHtml.includes("02:00") && dateHtml.includes("https://t.de/m1"));
 
+// Produktionsmuster 18.12.: der Reader liefert ein juengeres Maximum als die
+// drei Links in der Erstansicht. Die Datumsrelation ist erhalten, die Inhalte sind synthetisch.
+const incident = loadClient("2026-12-18T12:00:00Z");
+const aelterDatum = "2026-12-16T08:00:00Z";
+const gesternDatum = "2026-12-17T08:00:00Z";
+const aktuellDatum = "2026-12-18T08:00:00Z";
+const aelter = incident.sourceDate(aelterDatum);
+const gestern = incident.sourceDate(gesternDatum);
+const aktuell = incident.sourceDate(aktuellDatum);
+const alteSignale = [1, 2, 3].map(i => ({ ...art(i), lastUpdatedAt: aelterDatum }));
+const juengeresSignal = { ...art(4), lastUpdatedAt: gesternDatum };
+const radarIncident = { ...state, lastUpdated: aktuellDatum, mentions: [], articles: [],
+  dynamics: [...alteSignale, juengeresSignal],
+  environment: { party: [], constituency: [{ ...art(5), publishedAt: aktuellDatum }], committees: [] } };
+const incidentBriefing = { currentRadarState: radarIncident };
+incident.setBriefing(incidentBriefing);
+const erstansicht = incident.render();
+check("Incident: Kopf belegt den 16.12. mit den drei angezeigten Signalquellen",
+  erstansicht.includes("Neueste angezeigte Quelle: " + aelter)
+    && !erstansicht.includes(aktuell) && !erstansicht.includes("radar2-status--fresh")
+    && [1, 2, 3].every(i => erstansicht.includes(`href="https://q.de/a${i}"`))
+    && !erstansicht.includes('href="https://q.de/a4"'));
+incident.setSignalsExpanded(true);
+const aufgeklappt = incident.render();
+check("Aufklappen aktualisiert die Standzeile mit der sichtbaren Signalquelle vom 17.12.",
+  aufgeklappt.includes("Neueste angezeigte Quelle: " + gestern)
+    && !aufgeklappt.includes(aktuell) && aufgeklappt.includes('href="https://q.de/a4"'));
+incident.setSignalsExpanded(false);
+incident.setSegment("constituency");
+const wahlkreis = incident.render();
+check("Segmentwechsel aktualisiert den Quellenstand zusammen mit dem sichtbaren Wahlkreishinweis",
+  wahlkreis.includes("Neueste angezeigte Quelle: " + aktuell)
+    && wahlkreis.includes("radar2-status--fresh") && wahlkreis.includes('href="https://q.de/a5"'));
+incident.setSegment("party");
+incident.setBriefing({ currentRadarState: { ...radarIncident,
+  dynamics: [], articles: [
+    { ...art(6), publishedAt: aelterDatum, relationTypes: ["media"] },
+    { ...art(7), publishedAt: aktuellDatum, relationTypes: ["party"] }
+  ] } });
+incident.setFilter("media");
+const gefiltert = incident.render();
+check("Der Artikelfilter entfernt die juengere Quelle auch aus dem Kopf",
+  gefiltert.includes("Neueste angezeigte Quelle: " + aelter) && !gefiltert.includes('href="https://q.de/a7"'));
+incident.setFilter("all");
+incident.setBriefing({ currentRadarState: { ...radarIncident, dynamics: [], articles: [
+  { ...art(8), publishedAt: "ungültig" }, { ...art(9), sourceUrl: "https://q.de/", publishedAt: aktuellDatum }
+] } });
+const undatiert = incident.render();
+check("Karten ohne Datum und nicht oeffnende Quellen erzeugen keinen datierten Kopf",
+  undatiert.includes("Ohne belegtes Quellendatum") && !undatiert.includes("Neueste angezeigte Quelle:")
+    && undatiert.includes('href="https://q.de/a8"') && !undatiert.includes('href="https://q.de/"'));
+
 // 2) Über dich zeigt die echte Erwähnung.
 check("Über dich zeigt die übergebene Erwähnung", html.includes("Mustermann fordert Reform"));
 check("Über dich zeigt kein fremdes/erfundenes Item", !html.includes("Bremen führt Fußfesseln"));

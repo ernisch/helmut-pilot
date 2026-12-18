@@ -8679,19 +8679,19 @@ function renderRadarInner(state) {
       dynamics: take(state.dynamics), articles: take(state.articles) };
   }
   const hasContent = fullState && radarStateHasContent(fullState);
-  const compact = hasContent && compactCustomerLayout();
+  const quellenzeiten = [];
   const summary = hasContent ? renderRadarSummary(fullState) : "";
   const body = !hasContent
-    ? renderRadarEmpty(state) + renderRadarEnvironment(state)
+    ? renderRadarEmpty(state) + renderRadarEnvironment(state, quellenzeiten)
     : `
         ${summary}
-        ${state.mentions?.length || !radarOpenableItems(fullState.mentions).length ? renderRadarAboutYou(state) : ""}
-        ${renderRadarEnvironment(state)}
-        ${state.dynamics?.length || !radarOpenableItems(fullState.dynamics).length ? renderRadarDynamics(state) : ""}
-        ${(state.articles?.length || Number(state.lageDoppelt) > 0) ? renderRadarArticles(state) : ""}
+        ${state.mentions?.length || !radarOpenableItems(fullState.mentions).length ? renderRadarAboutYou(state, "", quellenzeiten) : ""}
+        ${renderRadarEnvironment(state, quellenzeiten)}
+        ${state.dynamics?.length || !radarOpenableItems(fullState.dynamics).length ? renderRadarDynamics(state, quellenzeiten) : ""}
+        ${(state.articles?.length || Number(state.lageDoppelt) > 0) ? renderRadarArticles(state, quellenzeiten) : ""}
       `;
   const more = visibleCount > 3 ? `<button class="secondary-button" type="button" data-radar-expand="all" aria-expanded="${radarSignalsExpanded}">${radarSignalsExpanded ? "Weniger anzeigen" : `Alle Signale anzeigen (${visibleCount})`}</button>` : "";
-  return `${renderRadarHeader(fullState)}${body}${more}`;
+  return `${renderRadarHeader(fullState, quellenzeiten)}${body}${more}`;
 }
 
 function radarStateHasContent(state) {
@@ -8710,17 +8710,22 @@ function radarVerarbeitungHeute(state) {
     && radarIsToday(new Date(erzeugt)) ? nachweis : null;
 }
 
-function renderRadarHeader(state) {
+function renderRadarHeader(state, quellenzeiten) {
   const compact = compactCustomerLayout();
-  const updated = state && state.lastUpdated;
+  const jetzt = Date.now();
+  let updated = null;
+  // Die Abschnitte melden die Daten ihrer gerenderten Quellen nach Abgleich,
+  // Filterung und Kappung. Der gespeicherte Stand beschreibt den groesseren Bestand.
+  for (const datum of quellenzeiten) {
+    const zeit = Date.parse(datum);
+    if (zeit <= jetzt && (!updated || zeit > Date.parse(updated))) updated = datum;
+  }
   const sourceDate = radarTime(updated);
   const disruption = radarDisruption(state);
   const stale = state?.status === "stale" || state?.emptyState?.kind === "stale";
   const fresh = Boolean(sourceDate && radarIsToday(new Date(updated)) && !disruption && !stale);
-  // lastUpdated belegt das Publikationsdatum einer angezeigten Quelle,
-  // generatedAt nur die Erstellung dieser Ansicht, keine Quellenpruefung.
   const label = sourceDate ? `${stale ? "Letzter angezeigter Quellenstand" : "Neueste angezeigte Quelle"}: ${sourceDate}`
-    : (previewMode ? "Vorschau" : (radarStateHasContent(state) ? "Ohne belegtes Quellendatum" : "Kein Quellendatum für diese Ansicht"));
+    : (previewMode ? "Vorschau" : (quellenzeiten.length ? "Ohne belegtes Quellendatum" : "Kein Quellendatum für diese Ansicht"));
   const created = state && state.generatedAt && Number.isFinite(Date.parse(state.generatedAt))
     ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(state.generatedAt)) : "";
   const nachweis = radarVerarbeitungHeute(state);
@@ -8788,13 +8793,20 @@ function radarHighlight(text) {
   return escapeHtml(text).replace(/(\d+\s?(?:×|x)?)/g, '<b class="radar2-hl">$1</b>');
 }
 
+function renderRadarQuellenliste(items, render, quellenzeiten, datumsfeld = "publishedAt") {
+  return items.map(item => {
+    quellenzeiten?.push(item[datumsfeld]);
+    return render(item);
+  }).join("");
+}
+
 // --- Über dich (direkte Erwähnungen) ----------------------------------------
-function renderRadarAboutYou(state, emptyKind = "") {
+function renderRadarAboutYou(state, emptyKind = "", quellenzeiten) {
   const all = radarOpenableItems(state?.mentions);
   const expanded = radarSignalsExpanded || radarMentionsExpanded;
   const shown = expanded ? all : all.slice(0, 3);
   const body = all.length
-    ? shown.map(renderRadarMentionCard).join("")
+    ? renderRadarQuellenliste(shown, renderRadarMentionCard, quellenzeiten)
     : radarEmptyHint(radarNamenssucheLeertext(state) || "Die Namenssuche für die letzten 7 Tage ist noch nicht bestätigt.");
   return `
     <section class="radar2-section"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
@@ -8865,7 +8877,7 @@ function renderRadarMentionCard(m) {
 }
 
 // --- Dein Umfeld (Partei / Wahlkreis / Ausschüsse) --------------------------
-function renderRadarEnvironment(state) {
+function renderRadarEnvironment(state, quellenzeiten) {
   const env = state?.environment || {};
   const active = RADAR_SEGMENTS.some((s) => s.key === radarSegment) ? radarSegment : "party";
   const tabs = RADAR_SEGMENTS.map((s) => {
@@ -8878,7 +8890,7 @@ function renderRadarEnvironment(state) {
   // ECHTE erweiterte Liste (Daten liegen vor) hinter einem segmentspezifischen Button.
   const RADAR_ENV_PREVIEW = 3;
   const shown = (radarSignalsExpanded || radarEnvExpanded) ? items : items.slice(0, RADAR_ENV_PREVIEW);
-  const list = shown.length ? shown.map(renderRadarEnvRow).join("") : radarEmptyHint(state?.environmentPreviewHidden ? "Weitere belegte Hinweise finden Sie unter „Alle Signale anzeigen“." : radarSectionEmptyText(state, active === "party" ? "Partei- oder Fraktionssignale" : active === "constituency" ? "Wahlkreishinweise" : "Ausschusshinweise"));
+  const list = shown.length ? renderRadarQuellenliste(shown, renderRadarEnvRow, quellenzeiten) : radarEmptyHint(state?.environmentPreviewHidden ? "Weitere belegte Hinweise finden Sie unter „Alle Signale anzeigen“." : radarSectionEmptyText(state, active === "party" ? "Partei- oder Fraktionssignale" : active === "constituency" ? "Wahlkreishinweise" : "Ausschusshinweise"));
   const more = !radarSignalsExpanded && items.length > RADAR_ENV_PREVIEW
     ? `<button class="radar2-more-link radar2-more-link--block" type="button" data-radar-expand="environment">${radarEnvExpanded ? "Weniger anzeigen" : `${escapeHtml(seg.more)} (${items.length})`} <span aria-hidden="true">›</span></button>`
     : "";
@@ -8914,12 +8926,12 @@ function renderRadarEnvRow(e) {
 }
 
 // --- Neue Dynamiken ---------------------------------------------------------
-function renderRadarDynamics(state) {
+function renderRadarDynamics(state, quellenzeiten) {
   const all = radarOpenableItems(state.dynamics);
   const expanded = radarSignalsExpanded || radarDynamicsExpanded;
   const shown = expanded ? all : all.slice(0, 3);
   const body = all.length
-    ? shown.map(renderRadarDynamicCard).join("")
+    ? renderRadarQuellenliste(shown, renderRadarDynamicCard, quellenzeiten, "lastUpdatedAt")
     : radarEmptyHint(radarSectionEmptyText(state, "Dynamikhinweise"));
   return `
     <section class="radar2-section">
@@ -8951,7 +8963,7 @@ function renderRadarDynamicCard(d) {
 }
 
 // --- Alle relevanten Artikel + Filter ---------------------------------------
-function renderRadarArticles(state) {
+function renderRadarArticles(state, quellenzeiten) {
   const all = radarOpenableItems(state.articles);
   // Anzahl der Themen, die bereits in der Lage stehen (in renderRadarInner
   // ermittelt, VOR der Kappung).
@@ -8969,7 +8981,7 @@ function renderRadarArticles(state) {
   // ist eine ECHTE erweiterte Liste (die Daten liegen vor) hinter "Alle anzeigen".
   const RADAR_ARTICLE_PREVIEW = 5;
   const shown = (radarSignalsExpanded || radarArticlesExpanded) ? filtered : filtered.slice(0, RADAR_ARTICLE_PREVIEW);
-  const list = shown.length ? shown.map(renderRadarArticleRow).join("") : radarEmptyHint("Keine passenden Artikel im gewählten Filter.");
+  const list = shown.length ? renderRadarQuellenliste(shown, renderRadarArticleRow, quellenzeiten) : radarEmptyHint("Keine passenden Artikel im gewählten Filter.");
   const more = !radarSignalsExpanded && filtered.length > RADAR_ARTICLE_PREVIEW
     ? `<button class="radar2-more-link radar2-more-link--block" type="button" data-radar-expand="articles">${radarArticlesExpanded ? "Weniger anzeigen" : `Alle anzeigen (${filtered.length})`} <span aria-hidden="true">›</span></button>`
     : "";

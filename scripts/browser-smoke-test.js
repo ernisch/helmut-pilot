@@ -723,6 +723,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
               emptyState: { kind: "quiet" } };
             rerenderRadar();
           });
+          if (isMobile) await root.locator(".radar2-header-details > summary").click();
           const ruheText = await root.innerText();
           check(`${label}: Radar zeigt belegte Ruhe auch ohne ausgewertete Vorgänge`,
             ruheText.includes("Die erforderlichen Quellen wurden für diesen Stand geprüft.")
