@@ -391,6 +391,69 @@ test("Jeder neue Claim bindet Vertagungen an einen neuen Lease-Besitzer", async 
   assert.equal(r.zurueckgestellt, 2);
 });
 
+test("Der Quellenworker nutzt eine bestätigte Minutenwiedervorlage innerhalb der laufenden Abrufphase", async () => {
+  for (const fall of [{ bestaetigt: true, budgetMs: 90000, erwartet: true },
+    { bestaetigt: false, budgetMs: 90000, erwartet: false }, { bestaetigt: true, budgetMs: 59000, erwartet: false }]) {
+    let jetzt = 20000, faellig = jetzt, abgeholt = false, aufrufe = 0;
+    const pausen = [];
+    const r = await pipeline.arbeite({ env: { HELMUT_SCALABLE_PIPELINE: "on" },
+      budgetMs: fall.budgetMs, types: ["source_fetch"], warteAufGoogleNews: true,
+      deps: { budget: null, klassen: {}, now: () => jetzt,
+        schlafe: async ms => { pausen.push(ms); jetzt += ms; },
+        claim: async () => {
+          const faelligJetzt = !abgeholt && faellig <= jetzt;
+          if (faelligJetzt) abgeholt = true;
+          return { verfuegbar: true, auftraege: faelligJetzt ? [auftrag] : [] };
+        },
+        handler: { source_fetch: async () => {
+          if (++aufrufe === 2) return { ok: true };
+          throw Object.assign(Error("Minutengrenze"), { anbieterVertagung: {
+            bereich: { anbieter: "google", modell: "news", klasse: "quellenabruf" },
+            grund: "anbietergrenze-minutengrenze", vorAbruf: true, wartenMs: 55000 } });
+        } },
+        zurueckstellen: async ({ delayMs }) => {
+          assert.equal(delayMs, 55000);
+          if (fall.bestaetigt) { faellig = jetzt + delayMs; abgeholt = false; }
+          return { verfuegbar: fall.bestaetigt, uebernommen: fall.bestaetigt };
+        },
+        finish: async args => { assert.equal(args.ok, true); return { verfuegbar: true, uebernommen: true, neuerStatus: "erledigt" }; }
+      } });
+    assert.deepEqual(pausen, fall.erwartet ? [55000] : []);
+    assert.equal(aufrufe, fall.erwartet ? 2 : 1);
+    assert.equal(r.erledigt, Number(fall.erwartet));
+  }
+});
+
+test("CAS-Absage übernimmt eine frühere Validierung nur vom identischen Fencing-Stand", async t => {
+  const namen = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"];
+  const env = Object.fromEntries(namen.map(k => [k, process.env[k]]));
+  Object.assign(process.env, { SUPABASE_URL: "https://cas.test.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch" });
+  t.after(() => { for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  const vorgangId = "vg-synthetisch", fencing = 4;
+  const zeile = { vorgang_id: vorgangId, fencing, zustand: "unbekannt", letzter_grund: "validierung-fehlgeschlagen" };
+  let lesebeleg;
+  const abrufe = [];
+  t.mock.method(globalThis, "fetch", async (adresse, options) => {
+    const url = new URL(String(adresse));
+    abrufe.push(options.method || "GET");
+    if (url.pathname.endsWith("/rpc/helmut_verstehen_reserviere"))
+      return Response.json([{ erlaubt: false, fencing, zustand: "unbekannt", grund: "ausgang-unbekannt" }]);
+    assert.equal(url.pathname, "/rest/v1/helmut_verstehen_reservierungen");
+    assert.equal(url.searchParams.get("vorgang_id"), `eq.${vorgangId}`);
+    assert.equal(url.searchParams.get("fencing"), `eq.${fencing}`);
+    return Response.json(lesebeleg);
+  });
+  for (const [rows, eindeutig] of [[[zeile], true], [[], false], [[{ ...zeile, fencing: 5 }], false],
+    [[{ ...zeile, letzter_grund: "absturz-nach-modellstart" }], false]]) {
+    lesebeleg = rows;
+    const r = await storage.verstehenReserviere({ vorgangId, eingabeHash: "a".repeat(64), besitzer: "synthetisch" });
+    assert.equal(r.erlaubt, false);
+    assert.equal(r.grund, "ausgang-unbekannt");
+    assert.equal(r.vorherigeValidierungVerworfen === true, eindeutig);
+  }
+  assert.deepEqual(abrufe, ["POST", "GET", "POST", "GET", "POST", "GET", "POST", "GET"]);
+});
+
 const unbestaetigt = [
   ["Abgelehnte Vertagung", async () => ({ verfuegbar: true, uebernommen: false })],
   ["Fehlende DB-Antwort", async () => null],

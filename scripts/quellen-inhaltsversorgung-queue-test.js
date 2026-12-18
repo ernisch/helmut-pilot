@@ -246,6 +246,12 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const unbekannt = { processed: 1, counts: { "skipped-ausgang-unbekannt": 1 },
       results: [{ status: "skipped-ausgang-unbekannt", ausgang: "unbekannt" }] };
     const geparkt = { processed: 1, counts: { "skipped-failed": 1 }, results: [{ status: "skipped-failed" }] };
+    const gesperrtNachValidierung = { ...unbekannt, results: [{ ...unbekannt.results[0], vorherigeValidierungVerworfen: true }] };
+    await assert.rejects(lauf(null, gesperrtNachValidierung),
+      { message: "artikel-pruefung-fehlgeschlagen: vorgang-gesperrt [validierung-fehlgeschlagen]" });
+    await assert.rejects(lauf(null, { ...gesperrtNachValidierung,
+      counts: { "skipped-ausgang-unbekannt": 2 }, results: [...gesperrtNachValidierung.results, ...unbekannt.results] }),
+      { message: "modellausgang-unbekannt: artikel bleibt durch CAS gesperrt" });
     const ersteValidierung = { processed: 1, counts: { "skipped-invalid": 1 }, results: [{
       status: "skipped-invalid", ausgang: "unbekannt", errors: ["quellenbeleg-mentioned_people", "privater Modellinhalt"]
     }] };

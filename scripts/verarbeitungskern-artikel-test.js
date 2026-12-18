@@ -59,6 +59,9 @@ async function test(name, fn) {
       } });
     const r = await P.HANDLER.source_fetch(source, d); assert.equal(r.ok, true); assert.equal(r.teilfehler, 1);
     const rows = q.alle(), diagnostic = rows.find(j => j.payload.artikelFehler);
+    assert.deepEqual(r.abrufErgebnis.eingangsfehler, [{ rohId: docs[0].id, stand: hashes[docs[0].id],
+      jobId: diagnostic.id, grund: "quellenstand-nicht-bestaetigt" }]);
+    assert.ok(!r.abrufErgebnis.rohIds.includes(docs[0].id));
     assert.equal(rows.length, 3); assert.equal(rows.filter(j => !j.payload.artikelFehler).length, 2);
     // Ein Eingangsfehler ohne belegten, ERLEDIGTEN kanonischen Stand bleibt echt:
     // hoechstens ein billiger Stand-Leser, aber kein Modelaufruf.
