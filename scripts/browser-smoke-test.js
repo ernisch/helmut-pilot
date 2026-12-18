@@ -612,10 +612,12 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           assert.equal(await page.locator(".ui-lage-detail .vsheet-relevanz").count(), 1);
           assert.deepEqual(row, gespeicherterVorwert, "Personalisierte Lesekopie veraendert kein bestaetigtes Paket");
           const titel = page.locator("[data-ui-lage-select] .ui-row-title").first();
-          const titelStil = await titel.evaluate(el => ({ text: el.textContent, clamp: getComputedStyle(el).webkitLineClamp,
-            overflow: getComputedStyle(el).overflow, height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
-          assert.equal(titelStil.text, langerTitel);
-          if (isMobile) assert(titelStil.clamp === "3" && titelStil.overflow === "hidden" && titelStil.height <= titelStil.line * 3 + 1);
+          const titelStil = await titel.evaluate(el => ({ text: el.textContent, voll: el.getAttribute("title"),
+            ueberlauf: el.scrollWidth > el.clientWidth + 1 }));
+          assert.equal(titelStil.voll, langerTitel);
+          assert(titelStil.text.endsWith("…") && titelStil.text.length <= 81);
+          assert(langerTitel.startsWith(titelStil.text.slice(0, -1) + " "));
+          if (isMobile) assert.equal(titelStil.ueberlauf, false);
           await page.locator("[data-ui-lage-select]").first().click();
           assert.equal(await page.locator(".ui-lage-detail .vsheet-title").innerText(), langerTitel);
           const grenzen = await page.evaluate(() => {
@@ -650,7 +652,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${nav} [data-view="helmut"]`).click();
           const gap = page.locator('.hstand-state-card[data-empty-kind="gap"]'); await gap.waitFor({ state: "visible" });
           check(`${label}: gepruefte Lage behaelt eigene Quellen sowie den passenden Platz und ehrlichen Briefinggap`,
-            zugeordnet.length === 2 && (await gap.innerText()).includes("Quellenlage noch nicht ausreichend ausgewertet")
+            zugeordnet.length === 2 && (await gap.textContent()).includes("Quellenlage noch nicht ausreichend ausgewertet")
             && await page.locator("[data-ui-lage-einordnung]").count() === 0
             && await page.locator(".ui-briefing-hero").count() === 0);
           await page.locator(`${nav} [data-view="radar"]`).click();

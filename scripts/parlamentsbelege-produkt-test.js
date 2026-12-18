@@ -146,6 +146,46 @@ async function normaleAppAusgabe(briefing, { suche = "", storage = S, zeit = now
   return fn({politicianId:mandat.id,profile:mandat,url:new URL("https://offline.invalid/api/briefing"+suche)});
 }
 async function main(){
+  await test("Plenum: belegte Einzeltagesordnung begründet Tagespriorität im persönlichen Fachgebiet", async () => {
+    const plenum = E.QUELLEN.find(q => q.art === "plenum");
+    const jetzt = new Date("2026-12-18T07:30:00+01:00");
+    const url = "https://www.bundestag.de/resource/blob/682198/Tagesordnung-tagesaktuell-Fr-.pdf";
+    const [link] = E.dokumentLinks(plenum, `<a href="${url}">Tagesordnung Freitag (119. Sitzung)</a>`);
+    const text = "119. Sitzung des Deutschen Bundestages\nam Freitag, dem 18. Dezember 2026, 9 Uhr\nStand: 17. Dezember 2026\nDrucksache 21/9887";
+    const tagesordnung = E.tagesordnung(plenum, link, Buffer.from(text), [text]);
+    const vorlage = DIP.normalizeDrucksache({ id: "9909887", titel: "Antrag zur gesetzlichen Rentenversicherung",
+      datum: "2026-12-15", dokumentart: "Drucksache", drucksachetyp: "Antrag",
+      fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/098/2109887.pdf" },
+      vorgangsbezug: [{ id: "990100", titel: "Gesetzliche Rentenversicherung", vorgangstyp: "Antrag" }] });
+    const item = Scheduler.dipDocToRawItem(vorlage, { primary: true });
+    const d = { ...item, id: "rd-" + "a".repeat(64), published_at: item.publishedAt };
+    const bund = { id: "test-bund-as", parliamentType: "Bundestag", committees: ["Arbeit und Soziales"] };
+    const zusatz = async termine => (await T.mitGespeichertenStaenden([d], { now: () => +jetzt,
+      leseParlamentsStaende: async () => [{ q: plenum,
+        stand: E.baueStand(plenum, termine, "2026-12-18T05:10:00Z", "a".repeat(64)) }] }))[0];
+    const source = await zusatz([tagesordnung]);
+    const anlaesse = T.terminAnlaesse(source, bund, jetzt);
+    A.equal(anlaesse.length, 1);
+    A.equal(anlaesse[0].art, "bevorstehender-schritt");
+    A.equal(anlaesse[0].termin, "2026-12-18");
+    A.equal(anlaesse[0].beleg.terminOriginal.url, url);
+    A.equal(T.terminAnlaesse(source, { ...bund, parliamentType: "Landtag", state: "Brandenburg" }, jetzt).length, 0);
+    A.equal(T.terminAnlaesse(source, { ...bund, committees: ["Gesundheit"] }, jetzt).length, 0);
+    A.equal(T.terminAnlaesse(source, bund, new Date("2026-12-18T09:00:00+01:00")).length, 0);
+    const gestrichen = text.replace("17. Dezember", "18. Dezember").replace("Drucksache 21/9887", "Abgesetzt");
+    const neu = E.tagesordnung(plenum, { ...link, url: url.replace("682198", "682199") }, Buffer.from(gestrichen), [gestrichen]);
+    A.equal(T.terminAnlaesse(await zusatz([tagesordnung, neu]), bund, jetzt).length, 0);
+
+    const ko = { id: "ko-vg-test-plenum", vorgang_id: "vg-test-plenum", headline: d.title,
+      understanding_status: "complete", was_ist_passiert: d.title, decision_level: "bund", source_document_count: 1 };
+    const sources = { [ko.vorgang_id]: [source] };
+    const paket = C.buildCurrentHelmutState({ profile: bund, now: jetzt, kosById: { [ko.id]: ko },
+      decisions: [{ knowledge_object_id: ko.id, decision: "Ignorieren", score: 0 }], sourcesByVorgang: sources,
+      versorgung: { version: 1, zustand: "offen", artikelLuecken: 1 } });
+    A.equal(paket.primaryItem?.id, ko.vorgang_id);
+    A.equal(paket.versorgung.artikelLuecken, 1);
+    A.equal(C.pruefeGespeichertenHelmutStand(paket, bund, jetzt, sources).abgewiesen, false);
+  });
   A.equal(process.env.HELMUT_LOKALER_SCHUTZ,"aktiv");
   require.cache[seedPath].exports=ohneFreigabe;
   await test("Drei Pilotrollen bleiben Hauptausschuss/Stellvertretungen; kein BT-Kontext im Landtag",async()=>{
