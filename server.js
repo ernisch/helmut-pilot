@@ -1463,7 +1463,11 @@ async function handleRequest(request, response) {
                     : briefing.reason)
                   : "unbekannt"
           });
-          const ergebnis = await briefingLauf.schreibeQuittung(storageModul, geschrieben);
+          const optionen = vorigerBeleg?.version === 2 && paket?.zeile
+            && require("./lib/helmut/briefing-ausgabebeleg").quittiert(belegVorPush.lauf, paket.zeile)
+            ? { erwarteteMorgenquittung: belegVorPush.lauf, aktuelleVersorgung: briefing?.currentHelmutState?.versorgung }
+            : {};
+          const ergebnis = await briefingLauf.schreibeQuittung(storageModul, geschrieben, optionen);
           quittung = { uebersprungen: false, ...ergebnis };
           if (!ergebnis.verifiziert) {
             // CLAUDE.md §4.10: ein Erfolg, den die Ablage nicht traegt, wird NICHT
