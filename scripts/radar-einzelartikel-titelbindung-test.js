@@ -429,10 +429,25 @@ async function main(){
     const ausgabe = meldungen => M.ergaenze(ausgang, meldungen, zeit).currentRadarState.anzeige.environment.constituency;
     A.deepEqual(ausgabe([neueste, ...weitere]), [neueste]);
     A.equal(neueste.sourceUrl, varianten[0].url);
+    A.equal(neueste.terminTag, "2026-12-14");
+    A.equal(neueste.publishedAt, null);
+    A.equal(neueste.beobachtungsBeleg.art, "wahlkreis-termin");
+    const radar = M.ergaenze(ausgang, [neueste], zeit).currentRadarState;
+    A.equal(radar.status, "stale");
+    A.equal(radar.lastUpdated, null);
+    A.match(radar.anzeige.summary.line1, /Termin im Wahlkreis/);
+    A.doesNotMatch(radar.anzeige.summary.line1, /Originalveröffentlichung/);
     const [andererPfad, andereAuswahl] = await lese(andere);
     A.deepEqual(ausgabe([neueste, ...weitere, andererPfad, andereAuswahl]), [neueste, andererPfad, andereAuswahl]);
     const mitBasislink = { currentRadarState: { environment: { constituency: [{ ...neueste, sourceUrl: kalender }] } } };
     A.equal(M.ergaenze(mitBasislink, weitere, zeit), mitBasislink);
+    const [ohneAuswahl] = await lese([doc("rd-kalender-basis", "2026-12-12", kalender)]);
+    A.equal(ohneAuswahl.terminTag, null);
+    A.equal(ohneAuswahl.publishedAt, null);
+    A.equal(ohneAuswahl.sourceUrl, kalender);
+    const presse = "https://www.salzgitter.de/presse/synthetische-meldung.php";
+    const [mitPublikation] = await lese([doc("rd-presse", "2026-12-12", presse)]);
+    A.equal(mitPublikation.publishedAt, "2026-12-12T00:00:00.000Z");
   });
   A.equal(count,15);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
 }

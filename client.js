@@ -8772,7 +8772,7 @@ function renderRadarSummary(state) {
   const environment = ["party", "constituency", "committees"]
     .reduce((sum, key) => sum + radarOpenableItems(state.environment?.[key])
       .filter(i => !["geplanter-ausschusstermin", "eigene-veroeffentlichung", "wahlkreis-veroeffentlichung",
-        "ausschuss-veroeffentlichung"].includes(i.beobachtungsBeleg?.art)).length, 0);
+        "ausschuss-veroeffentlichung", "wahlkreis-termin"].includes(i.beobachtungsBeleg?.art)).length, 0);
   const line2 = dynamics === 1 ? "In Ihrem politischen Umfeld wird eine Entwicklung beobachtet."
     : dynamics > 1 ? `In Ihrem politischen Umfeld werden ${dynamics} Entwicklungen beobachtet.`
       : environment === 1 ? "Eine Entwicklung aus Ihrem politischen Umfeld ist relevant."
@@ -8907,7 +8907,8 @@ function renderRadarEnvironment(state, quellenzeiten) {
 function renderRadarEnvRow(e) {
   const compact = compactCustomerLayout();
   const href = radarItemHref(e);
-  const time = radarTime(e.publishedAt);
+  const termin = radarTime(e.terminTag);
+  const time = termin ? `Termin am ${termin}` : radarTime(e.publishedAt);
   const rel = e.relationLabel ? `<span class="radar2-tag radar2-tag--neutral radar2-tag--sm">${escapeHtml(uiSieText(e.relationLabel))}</span>` : "";
   const evidence = e.beobachtungsBeleg && e.evidence;
   const titelE = radarTitelAnzeige(e.title || "Vorgang", compact);
