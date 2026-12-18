@@ -424,6 +424,41 @@ test("Der Quellenworker nutzt eine bestätigte Minutenwiedervorlage innerhalb de
   }
 });
 
+test("Bereits nachgeholte Google-Abrufe bestimmen die nächste Fälligkeit nicht mehr", async () => {
+  let jetzt = 1000;
+  const pausen = [], fertig = [];
+  const jobs = [0, 1, 2].map(n => ({ ...auftrag, id: id.slice(0, -1) + n, faellig: jetzt, aufrufe: 0 }));
+  const job = id => jobs.find(j => j.id === id);
+  const r = await pipeline.arbeite({ env: { HELMUT_SCALABLE_PIPELINE: "on" },
+    budgetMs: 90000, stapel: 1, types: ["source_fetch"], warteAufGoogleNews: true,
+    deps: { budget: null, klassen: {}, now: () => jetzt,
+      schlafe: async ms => { pausen.push(ms); jetzt += ms; },
+      claim: async () => {
+        const faellig = jobs.find(j => j.faellig <= jetzt);
+        if (faellig) faellig.faellig = Infinity;
+        return { verfuegbar: true, auftraege: faellig ? [faellig] : [] };
+      },
+      handler: { source_fetch: async ({ id }) => {
+        if (id === jobs[2].id) { jetzt = 60010; return { ok: true }; }
+        if (++job(id).aufrufe === 2) return { ok: true };
+        throw Object.assign(Error("Minutengrenze"), { anbieterVertagung: {
+          bereich: { anbieter: "google", modell: "news", klasse: "quellenabruf" },
+          grund: "anbietergrenze-minutengrenze", vorAbruf: true, wartenMs: id === jobs[0].id ? 59000 : 59920 } });
+      } },
+      zurueckstellen: async ({ id, delayMs }) => {
+        job(id).faellig = jetzt + delayMs;
+        return { verfuegbar: true, uebernommen: true, neueFaelligkeit: new Date(job(id).faellig).toISOString() };
+      },
+      finish: async ({ id }) => {
+        fertig.push(id);
+        return { verfuegbar: true, uebernommen: true, neuerStatus: "erledigt" };
+      }
+    } });
+  assert.deepEqual(pausen, [910]);
+  assert.deepEqual(fertig, [jobs[2].id, jobs[0].id, jobs[1].id]);
+  assert.equal(r.erledigt, 3);
+});
+
 test("CAS-Absage übernimmt eine frühere Validierung nur vom identischen Fencing-Stand", async t => {
   const namen = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"];
   const env = Object.fromEntries(namen.map(k => [k, process.env[k]]));

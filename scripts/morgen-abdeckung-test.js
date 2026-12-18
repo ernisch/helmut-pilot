@@ -436,6 +436,7 @@ test("Wirtschaftsdienst speichert erfolgreiche Artikel und holt nur offene Origi
   const auftrag = { id, job_type: "source_fetch", tenant_id: null, attempts: 1, max_attempts: 5,
     first_due_at: iso(now), freshness_window: "2026-12-15T00Z", payload: { art: "geteilt", quelle } };
   const gelesen = [], rohdokumente = new Map(), jobs = new Map(), abschluss = [];
+  const fehler = { id: "rd-" + "b".repeat(64), stand: "c".repeat(64), grund: "quellenstand-nicht-bestaetigt" };
   let momentan = now, quittung = null, abrufzustand = "http-503", schreibfehler = false, quittungsausfall = true;
   let verlorenePatchAntwort = false, fortsetzungGegengelesen = false;
   const belege = F.speicher({ storeId: "main", now: () => momentan, request: async (url, opts) => {
@@ -469,7 +470,8 @@ test("Wirtschaftsdienst speichert erfolgreiche Artikel und holt nur offene Origi
       const neuIds = zeilen.filter(z => !rohdokumente.has(z.id)).map(z => z.id);
       for (const z of zeilen) rohdokumente.set(z.id, z);
       return { ok: true, neuIds, bestaetigteIds: zeilen.map(z => z.id),
-        quellenstaende: Object.fromEntries(zeilen.map(z => [z.id, R.standHash(z)])) };
+        quellenstaende: Object.fromEntries(zeilen.map(z => [z.id, R.standHash(z)])),
+        ...(abrufzustand === "http-503" ? { artikelFehler: [fehler] } : {}) };
     },
     ladeRohdokumentStaende: async ([id]) => [rohdokumente.get(id)],
     enqueue: async job => {
@@ -534,9 +536,14 @@ test("Wirtschaftsdienst speichert erfolgreiche Artikel und holt nur offene Origi
     A.equal(abschluss[0].error, "wirtschaftsdienst-originalabruf-offen");
     A(abschluss[0].retryDelayMs >= 120000);
     A.equal(rohdokumente.size, 2);
-    A.equal(jobs.size, 2);
+    A.equal(jobs.size, 3);
     A.deepEqual(auftrag.payload.wirtschaftsdienstFortsetzung.offen, [offen.url]);
     A.equal(auftrag.payload.wirtschaftsdienstFortsetzung.ergebnis.analyse.length, 2);
+    A(W.fortsetzungGueltig(auftrag.payload.wirtschaftsdienstFortsetzung));
+    A.equal(auftrag.payload.wirtschaftsdienstFortsetzung.ergebnis.eingangsfehler, undefined);
+    const beleg = auftrag.payload.wirtschaftsdienstEingangsfehler;
+    A.equal(beleg.fortsetzungsHash, auftrag.payload.wirtschaftsdienstFortsetzung.hash);
+    A.deepEqual(beleg.belege, [{ rohId: fehler.id, stand: fehler.stand, grund: fehler.grund, jobId: [...jobs.values()].at(-1) }]);
     A(fortsetzungGegengelesen);
     A.equal(quittung, null);
     const vor = [...jobs.entries()];
@@ -558,8 +565,8 @@ test("Wirtschaftsdienst speichert erfolgreiche Artikel und holt nur offene Origi
     A.equal(dritterVersuch.ausgang, "wiederholt");
     A.deepEqual(gelesen, [offen.url]);
     A.equal(rohdokumente.size, 3);
-    A.equal(jobs.size, 3);
-    A.deepEqual([...jobs.entries()].slice(0, 2), vor);
+    A.equal(jobs.size, 4);
+    A.deepEqual([...jobs.entries()].slice(0, 3), vor);
     A.deepEqual(auftrag.payload.wirtschaftsdienstFortsetzung.offen, []);
     A.equal(quittung, null);
 
@@ -570,9 +577,10 @@ test("Wirtschaftsdienst speichert erfolgreiche Artikel und holt nur offene Origi
     const vierterVersuch = await ausfuehren();
     A.equal(vierterVersuch.ausgang, "erledigt");
     A.deepEqual(gelesen, []);
-    A.equal(jobs.size, 3);
+    A.equal(jobs.size, 4);
     A(quittung && F.belegGueltig(quittung.data, { id, tenantId: null, firstDueAt: iso(now), payload: auftrag.payload }));
-    A.equal(quittung.data.ergebnis.art, "rohfassungen");
+    A.equal(quittung.data.ergebnis.art, "teilweise");
+    A.deepEqual(quittung.data.ergebnis.eingangsfehler, beleg.belege);
     A.equal(quittung.data.ergebnis.analyse.length, 3);
     A.deepEqual(new Set(quittung.data.ergebnis.rohIds), new Set(rohdokumente.keys()));
   } finally {
