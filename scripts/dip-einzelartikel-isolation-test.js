@@ -264,7 +264,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const geteilt = { ...source, tenantId: null, payload: { quelle: source.payload.quelle, art: "dip-geteilt" } };
     const zeit = now + 3 * 3600000;
     let gespeichert = false, basisAbrufe = 0, terminAbrufe = 0;
-    storage.supabaseRequest = async () => gespeichert ? [{ url: termin.fundstelle.pdf_url }] : [];
+    storage.supabaseRequest = async () => gespeichert ? [...w.persisted.values()].filter(d => d.url === termin.fundstelle.pdf_url)
+      : [{ url: termin.fundstelle.pdf_url, source_id: "dip" }];
     termine.leseStaende = async () => [{ stand: { meetings: [{ tops: [{ references: ["21/3025"] }] }] } }];
     try {
       w.deps.dipQueueDocuments = (ziel, opts) => DIP.getQueueDocuments(ziel, {
