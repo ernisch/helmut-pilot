@@ -190,7 +190,8 @@ for (const compact of [false, true]) {
   });
   check(`2h Teilpaket mit Quellenlücke zeigt offenen Kopf (compact=${compact})`,
     a.status === "Quellenlage offen" && a.freshness.status === a.status
-      && a.freshness.vertrag.aktuell === true && a.freshness.vertrag.ruhelage === false,
+      && a.freshness.vertrag.aktuell === false && a.freshness.vertrag.ruhelage === false
+      && a.freshness.vertrag.grund === "lauf-unvollstaendig",
     a.status);
 }
 

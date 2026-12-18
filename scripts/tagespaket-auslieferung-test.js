@@ -20,7 +20,16 @@ async function state({ partial = false, jsonb = false } = {}) {
   const briefing = clone(fixture.briefing);
   briefing.items = briefing.items.map((v,i) => ({ ...v, title: "Synthetische Beratung " + i,
     sources: [{ url: "https://example.invalid/dokument/" + (i + 1), publishedAt: day + "T05:00:00Z" }] }));
-  briefing.currentHelmutState.status = "fresh";
+  const ko = { id: "ko-synth-2", vorgang_id: "vg-synth-2", headline: "Pflegereform: Nachbesserungen angekündigt",
+    was_ist_passiert: "Bei der Beratung der Pflegereform wurden Nachbesserungen angekündigt.",
+    status: "neu", understanding_status: "complete", zeitdruck: "keiner" };
+  const doc = { id: "rd-synth-2", title: ko.headline, url: "https://example.invalid/dokument/2",
+    published_at: day + "T05:00:00Z",
+    summary: "Bei der Beratung der Pflegereform wurden Schwachstellen eingeräumt und Nachbesserungen für die weitere parlamentarische Arbeit angekündigt." };
+  briefing.currentHelmutState = require("../lib/helmut/briefingContract").buildCurrentHelmutState({
+    profile, now, kosById: { [ko.id]: ko }, decisions: [{ knowledge_object_id: ko.id, decision: "Beobachten", score: 50 }],
+    sourcesByVorgang: { [ko.vorgang_id]: [doc] }
+  });
   if (partial) briefing.currentHelmutState.versorgung = { version: 1, zustand: "offen" };
   briefing.currentRadarState = { status: "fresh", articles: [{ vorgangId: "vg-synth-1", title: "Gespeicherter Radarhinweis" }] };
   if (jsonb) briefing.currentRadarState.articles[0].reportingTopic = undefined;
@@ -707,6 +716,7 @@ function bindeTeststand(f) {
     A.equal(ergebnis.aufgewertet, 0);
     A.equal(nachher.currentHelmutState.versorgung.abrufabdeckung.geliefert, 77);
     A.equal(nachher.currentHelmutState.tagesAnlass, null);
+    A.equal(f.rows.get(L.laufId(profile.id, day)).payload.status, L.STATUS_INCOMPLETE);
     A.equal(nachher.paketStatus.vollstaendig, false);
     A.equal(nachher.paketStatus.quittungGebunden, true);
     A.deepEqual(f.rows.get(alt.id).payload.vorherigerStand, alt);
@@ -781,6 +791,75 @@ function bindeTeststand(f) {
       A.equal(kunde.available, true);
       A.equal(kunde.gespeicherterNachweis.inhaltHash, alt.payload.inhaltHash);
     } finally { delete process.env[P.ENV]; }
+  });
+  await test("Ein beständiger Paketanker bleibt sichtbar und erhält nach einer Quellenlücke erneut Erfolg", async () => {
+    const f = await state();
+    const ABeleg = require("../lib/helmut/briefing-ausgabebeleg");
+    const id = L.laufId(profile.id, day), paket = clone(f.row);
+    const ausgabeBeleg = ABeleg.ausPaket(paket, 2);
+    const offen = { version: 1, zustand: "offen", informationsluecken: ["Testbereich"] };
+    const gedeckt = { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] };
+    let schreibt = 0;
+    f.rows.delete(id);
+    f.storage.saveRenderedBriefingV3 = (entry, opts) => S.saveRenderedBriefingV3(entry, {
+      ...opts, bereit: true, lese: f.storage.getRenderedBriefingV3,
+      request: async (url, options) => {
+        const vorher = f.rows.get(id);
+        const filter = new URL(url, "https://local.invalid").searchParams;
+        A.equal(filter.get("generated_at"), vorher ? `eq.${vorher.generated_at}` : null);
+        A.equal(options.method, vorher ? "PATCH" : "POST");
+        const zeile = { ...vorher, ...JSON.parse(options.body) };
+        f.rows.set(id, zeile);
+        schreibt += 1;
+        return [clone(zeile)];
+      }
+    });
+    let zeit = new Date(now.getTime() + 60000);
+    const quittiere = (status, versorgung) => L.schreibeQuittung(f.storage, L.quittung({
+      tenantId: profile.id, berlinTag: day, status, erzeugtAm: zeit, ausgabeBeleg,
+      signatur: L.inhaltsSignatur(paket.payload.briefing), fensterStart: day + "T00:00:00Z"
+    }), { erwarteteMorgenquittung: L.ausZeile(f.rows.get(id), { tenantId: profile.id, tagKey: day }),
+      aktuelleVersorgung: versorgung });
+    const ohneQuittung = (await f.read({ now: zeit })).briefing;
+    A.equal(ohneQuittung.paketStatus.vollstaendig, false);
+    A.ok(ohneQuittung.lageBriefing.vorgaenge.length);
+    let versorgung = offen;
+    const quellenBis = require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss;
+    const opts = { now: () => zeit, storage: f.storage, ladeProfile: async () => [profile], quellenBis,
+      deps: { isActiveMandate: () => true, leseVersorgung: async optionen => {
+        A.deepEqual(optionen, { mandat: profile.id, profil: profile, jetztMs: zeit.getTime(), quellenBis, nachlieferungen: true });
+        return versorgung;
+      } }, buildBriefing: () => A.fail("Das geprüfte Paket ist vorhanden"), buildLage: () => A.fail("Die geprüfte Lage ist vorhanden") };
+    const nachzug = require("../lib/helmut/paket-nachzug");
+    A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 1);
+    const vorher = (await f.read({ now: zeit })).briefing;
+    A.equal(vorher.paketStatus.vollstaendig, false);
+    A.ok(vorher.currentHelmutState.tagesAnlass);
+    A.ok(vorher.lageBriefing.vorgaenge.length);
+
+    zeit = new Date(now.getTime() + 120000);
+    A.equal((await quittiere(L.STATUS_ERFOLG)).verifiziert, false);
+    A.equal((await nachzug.nachziehen(opts)).gruende["quellenversorgung-nicht-bestaetigt"], 1);
+    A.equal(schreibt, 1);
+
+    versorgung = gedeckt;
+    A.equal((await nachzug.nachziehen(opts)).aufgewertet, 1);
+    const nachher = (await f.read({ now: zeit })).briefing;
+    A.equal(nachher.paketStatus.vollstaendig, true);
+    A.deepEqual(nachher.currentHelmutState.tagesAnlass, vorher.currentHelmutState.tagesAnlass);
+    A.deepEqual(nachher.lageBriefing.vorgaenge, vorher.lageBriefing.vorgaenge);
+    A.deepEqual(nachher.currentRadarState, vorher.currentRadarState);
+    A.deepEqual(f.rows.get(id).payload.ausgabeBeleg, ausgabeBeleg);
+    A.equal((await nachzug.nachziehen(opts)).uebersprungen, 1);
+    A.equal(schreibt, 2);
+
+    zeit = new Date(now.getTime() + 180000);
+    A.equal((await quittiere(L.STATUS_INCOMPLETE, gedeckt)).verifiziert, false);
+    A.equal((await quittiere(L.STATUS_INCOMPLETE, offen)).verifiziert, true);
+    const erneutTeilweise = (await f.read({ now: zeit })).briefing;
+    A.equal(erneutTeilweise.paketStatus.vollstaendig, false);
+    A.deepEqual(erneutTeilweise.lageBriefing.vorgaenge, vorher.lageBriefing.vorgaenge);
+    A.deepEqual(f.rows.get(f.row.id), paket);
   });
   await test("Quittungs-CAS schuetzt den seit der Nachzugspruefung publizierten Zwischenstand", async () => {
     const f = await state({ partial: true });

@@ -12,13 +12,14 @@ const fixture = require("./fixtures/profilhash-integration");
 const { profile } = fixture;
 const { berlinTagKey } = require("../lib/helmut/briefing-frische");
 
-async function ausliefern({ kind = "quiet", status = "empty", versorgung, lage = true,
+async function ausliefern({ kind = "quiet", status = "empty",
+  versorgung = { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] }, lage = true,
   now = fixture.now, radarStatus = "fresh" } = {}) {
   const day = berlinTagKey(now);
   const original = fixture.fixture(), rows = new Map();
   if (lage) rows.set(original.text.id, structuredClone(original.text));
   const briefing = structuredClone(fixture.briefing);
-  briefing.currentHelmutState = { status, emptyState: { kind,
+  briefing.currentHelmutState = { status, items: [], emptyState: { kind,
     headline: "Kein belegter Tagesanlass fuer ein Briefing" }, ...(versorgung ? { versorgung } : {}) };
   const { vorgang_id: vorgangId, quellenbelege: [beleg] } = original.text.payload.quellen[0];
   const artikel = { title: beleg.titel, url: beleg.url, publishedAt: beleg.veroeffentlichtAm };

@@ -228,6 +228,7 @@ const SUITEN_ARGUMENTE = { "morgen-paketnachweis-test.js": ["--filter=."] };
 // Jede Zeile nennt den geschuetzten Vertrag. Aenderungen an dieser Liste sind die einzige
 // Stelle, an der ueber den Pflichtumfang entschieden wird.
 const STANDARD = new Set([
+  "morgenincident-20261218-test.js",
   "helmut-lokal-test.js",
   "helmut-hybrid-test.js",
   "auth-store-partial-test.js",            // Revision, Feldpatch und Konflikt
@@ -438,6 +439,7 @@ const STANDARD = new Set([
 // bewusst kurz und decken zentrale Sicherheits- und Schnittstellenvertraege ab.
 // Die grosse STANDARD-Menge bleibt fuer kritische, zentrale oder unklare Aenderungen.
 const FAST_CORE = new Set([
+  "morgenincident-20261218-test.js",
   "profil-zulassung-test.js",
   "mandantentrennung-test.js",
   "cross-tenant-security-test.js",

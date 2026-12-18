@@ -132,7 +132,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
       review: { id: "synthetic-browser-jsonb", receiptSHA256: "a".repeat(64),
         koSHA256: "b".repeat(64), sourceSHA256: "c".repeat(64) }
     }] });
-    briefing.currentHelmutState = { status: "empty", emptyState: { kind: "quiet",
+    briefing.currentHelmutState = { status: "empty", items: [],
+      versorgung: { version: 1, zustand: "kein-bekannter-rueckstand" }, emptyState: { kind: "quiet",
       headline: "Kein belegter Tagesanlass fuer ein Briefing",
       detail: "Die belegten Themen bleiben in der Lage. Daraus folgt keine Entwarnung." } };
     briefing.currentRadarState = { status: "fresh", anzeige: { status: "fresh", dynamics: [{

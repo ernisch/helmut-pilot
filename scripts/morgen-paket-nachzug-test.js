@@ -54,6 +54,23 @@ test("Nur aktive Mandate mit vorhandenem Paket werden geprueft", async () => {
   assert.equal(bilan.ok, true);
 });
 
+test("Ein Lesefehler bleibt für das nächste Fenster offen, ein fehlendes Paket wird übersprungen", async () => {
+  const bilan = await nachzug.nachziehen({
+    now, ladeProfile: async () => [aktivesProfil("nicht-lesbar"), aktivesProfil("fehlt")],
+    deps: { isActiveMandate: () => true },
+    lesePaket: async ({ userId }) => {
+      if (userId === "nicht-lesbar") throw Error("isolierter Speicherfehler");
+      return null;
+    },
+    buildBriefing: () => assert.fail("Kein Bau bei fehlendem oder unbestätigtem Paket"),
+    speicherePaket: () => assert.fail("Kein Schreiben bei fehlendem oder unbestätigtem Paket")
+  });
+  assert.equal(bilan.geprueft, 2);
+  assert.equal(bilan.offen, 1);
+  assert.equal(bilan.uebersprungen, 1);
+  assert.deepEqual(bilan.gruende, { "paket-nicht-lesbar": 1 });
+});
+
 test("Ein strukturell vollstaendiges Paket wird NIE ueberschrieben", async () => {
   await mitPruefung(true, async () => {
     let gespeichert = 0;

@@ -26,7 +26,8 @@ function fixture(userId = "synthetic-ergebnis") {
   assert.equal(checked.ok, true);
   const lage = { ...checked, quellen, quellenVersion: E.VERSION, quellenHash: E.hashEingabe(quellen), koSetHash: "a".repeat(32), generatedAt: zeit };
   const briefing = { available: true, items: [{ title: "Synthetischer Briefingpunkt" }],
-    currentHelmutState: { tagesAnlass: { art: "neue-quelle", documentIds: ["rd-fixture"], text: "Synthetischer Tagesanlass." } },
+    currentHelmutState: { status: "fresh", primaryVorgangId: "vg-test", primaryItem: { id: "vg-test" },
+      tagesAnlass: { art: "neue-quelle", documentIds: ["rd-fixture"], text: "Synthetischer Tagesanlass." } },
     currentRadarState: { anzeige: { mentions: [], environment: { party: [{ title: "Umfeldtreffer", sourceUrl: "https://example.org/u" }], constituency: [], committees: [] },
       dynamics: [{ title: "Dynamik ohne Quelle" }], articles: [{ title: "Artikel", sourceUrl: "https://example.org/a" }] } } };
   const rows = { profile, briefing, lage };
@@ -85,7 +86,9 @@ test("Veraltetes gespeichertes Strukturgrün wird frisch geprüft", () => {
 });
 test("Ruhiger Tag: ausdrücklich ohne Tagesanlass ist vollständig, andere Lücken bleiben sichtbar", () => {
   let f = fixture(); f.briefing = structuredClone(f.briefing);
-  f.briefing.currentHelmutState = { status: "empty", emptyState: { kind: "quiet", headline: "Kein belegter Tagesanlass für ein Briefing" } };
+  f.briefing.currentHelmutState = { status: "empty", items: [],
+    versorgung: { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] },
+    emptyState: { kind: "quiet", headline: "Kein belegter Tagesanlass für ein Briefing" } };
   let r = run(f.neu());
   assert.deepEqual(r.positionen.briefing, { stufe: 3, ursache: null, code: null, hinweis: "ruhiger-tag" });
   assert.equal(r.positionen.zustellung.stufe, 3);

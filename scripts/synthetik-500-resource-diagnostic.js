@@ -375,7 +375,10 @@ function production(c){
     match:profile=>require("../lib/helmut/matching").runMatchingShadow({profile}),
     decide:profile=>require("../lib/helmut/decisions").runDecisionShadow({profile}),
     generateLage:(profile,check)=>require("../lib/helmut/lage").buildLageBriefing(profile,{missingOnly:true,beforeGenerate:check,beforeSave:check}),
-    build:profile=>require("../server").__buildV3Briefing(profile,profile.id),
+    // runWorkload has already verified the save and analysis of every source in
+    // this closed synthetic dataset. No production source schedule applies.
+    build:profile=>require("../server").__buildV3Briefing(profile,profile.id,{versorgung:{
+      version:1,zustand:"kein-bekannter-rueckstand",informationsluecken:[]}}),
     storeResult:async(profile,briefing)=>{
       const V=require("../lib/helmut/morgenversorgung"),L=require("../lib/helmut/briefing-lauf"),now=new Date();
       assert.equal(require("../lib/helmut/briefing-frische").berlinTagKey(now),day,"diagnostic-native-output-binding");

@@ -1404,7 +1404,9 @@ async function handleRequest(request, response) {
             })
           : null;
         const paketFehler = Boolean(paket && !paket.beleg.verifiziert);
-        const laufErfolg = !buildFehler && !paketFehler;
+        const laufErfolg = !buildFehler && !paketFehler && paket?.beleg.vollstaendig === true;
+        const laufStatus = laufErfolg ? briefingLauf.STATUS_ERFOLG
+          : !buildFehler && paket?.beleg.verifiziert === true ? briefingLauf.STATUS_INCOMPLETE : briefingLauf.STATUS_FEHLER;
         // Bei einem bereits vollstaendigen Paket bleibt dessen gespeicherter
         // Inhalt massgeblich, auch wenn der frische Bau inzwischen anders ist.
         const ausgabe = paket?.briefing || briefing;
@@ -1425,8 +1427,9 @@ async function handleRequest(request, response) {
         const gleicherAltbeleg = vorigerBeleg?.version === 1 && neuerBeleg
           && Date.parse(neuerBeleg.paketErzeugtAm) <= Date.parse(belegVorPush.lauf.erzeugtAm)
           && ["mandat", "tag", "paketId", "profilHash", "briefingHash"].every(k => vorigerBeleg[k] === neuerBeleg[k]);
-        const wiederholung = laufErfolg && (briefingLauf.istWiederholung(belegVorPush.lauf, signatur, neuerBeleg || null)
-          || (gleicherAltbeleg && briefingLauf.istWiederholung(belegVorPush.lauf, signatur)));
+        const wiederholung = briefingLauf.paketstatus(laufStatus)
+          && (briefingLauf.istWiederholung(belegVorPush.lauf, signatur, neuerBeleg || null, laufStatus)
+          || (laufErfolg && gleicherAltbeleg && briefingLauf.istWiederholung(belegVorPush.lauf, signatur)));
         // Eine neue Paketquittung fuer dieselbe Meldung erfordert keinen zweiten Push.
         const pushWiederholung = wiederholung || (laufErfolg && briefingLauf.istWiederholung(belegVorPush.lauf, signatur)
           && (!vorigerBeleg || vorigerBeleg.briefingHash === neuerBeleg?.briefingHash));
@@ -1438,7 +1441,7 @@ async function handleRequest(request, response) {
           const geschrieben = briefingLauf.quittung({
             tenantId,
             berlinTag,
-            status: laufErfolg ? briefingLauf.STATUS_ERFOLG : briefingLauf.STATUS_FEHLER,
+            status: laufStatus,
             ausloeser: briefingLauf.AUSLOESER_MORGENLAUF,
             erzeugtAm: new Date(),
             fensterStart: fenster && fenster.start,
@@ -1452,6 +1455,7 @@ async function handleRequest(request, response) {
             // unavailable) war der Ablage nicht zu entnehmen. Der echte Text gehoert mit in
             // `grund` (begrenzt), damit die Fehlerquittung den Fehlschlag selbst erklaert.
             grund: laufErfolg ? null
+              : laufStatus === briefingLauf.STATUS_INCOMPLETE ? "morgenpaket-unvollstaendig"
               : paketFehler ? "morgenpaket-nicht-bestaetigt"
                 : (briefing && briefing.reason)
                   ? (briefing.error
@@ -1459,7 +1463,11 @@ async function handleRequest(request, response) {
                     : briefing.reason)
                   : "unbekannt"
           });
-          const ergebnis = await briefingLauf.schreibeQuittung(storageModul, geschrieben);
+          const optionen = vorigerBeleg?.version === 2 && paket?.zeile
+            && require("./lib/helmut/briefing-ausgabebeleg").quittiert(belegVorPush.lauf, paket.zeile)
+            ? { erwarteteMorgenquittung: belegVorPush.lauf, aktuelleVersorgung: briefing?.currentHelmutState?.versorgung }
+            : {};
+          const ergebnis = await briefingLauf.schreibeQuittung(storageModul, geschrieben, optionen);
           quittung = { uebersprungen: false, ...ergebnis };
           if (!ergebnis.verifiziert) {
             // CLAUDE.md §4.10: ein Erfolg, den die Ablage nicht traegt, wird NICHT
@@ -1469,7 +1477,8 @@ async function handleRequest(request, response) {
         }
 
         const push = !laufErfolg
-          ? { skipped: true, reason: "briefing-nicht-gespeichert" }
+          ? { skipped: true, reason: laufStatus === briefingLauf.STATUS_INCOMPLETE
+            ? "morgenpaket-unvollstaendig" : "briefing-nicht-gespeichert" }
           : lageAnsichtOffen ? { skipped: true, reason: "lage-leseausgang-unklar" }
           : briefingFrische.vertragAktiv() && !wiederholung && !quittung.verifiziert
           ? { skipped: true, reason: "frischebeleg-nicht-bestaetigt" }
@@ -1495,7 +1504,7 @@ async function handleRequest(request, response) {
           // "Frischevertrag unvollstaendig" ausgeloest werden (Audit 2026-08-10, F5).
           ...(briefingFrische.vertragAktiv() ? { frischeBeleg: {
             tag: berlinTag,
-            status: laufErfolg ? briefingLauf.STATUS_ERFOLG : briefingLauf.STATUS_FEHLER,
+            status: laufStatus,
             wiederholung,
             fensterStart: (fenster && fenster.start) || null,
             gespeichert: Boolean(quittung && quittung.gespeichert),
@@ -1556,8 +1565,9 @@ async function handleRequest(request, response) {
         berlinTag,
         vertrag: briefingFrische.vertragAktiv() ? "aktiv" : "not-aus",
         mandate: Number(summary.tenants) || 0,
-        belegt: belegErgebnisse.filter((r) => r.frischeBeleg.wiederholung
-          || (r.frischeBeleg.status === briefingLauf.STATUS_ERFOLG && r.frischeBeleg.verifiziert)).length,
+        belegt: belegErgebnisse.filter((r) => r.frischeBeleg.status === briefingLauf.STATUS_ERFOLG
+          && (r.frischeBeleg.wiederholung || r.frischeBeleg.verifiziert)).length,
+        unvollstaendig: belegErgebnisse.filter((r) => r.frischeBeleg.status === briefingLauf.STATUS_INCOMPLETE).length,
         wiederholungen: belegErgebnisse.filter((r) => r.frischeBeleg.wiederholung).length,
         nichtPersistiert: belegErgebnisse.filter((r) => !r.frischeBeleg.wiederholung && !r.frischeBeleg.verifiziert).length,
         fehlgeschlagen: belegErgebnisse.filter((r) => r.frischeBeleg.status === briefingLauf.STATUS_FEHLER).length
@@ -1569,7 +1579,7 @@ async function handleRequest(request, response) {
       // unversorgt sein (Fehllauf, Zeitbudget, deaktiviertes Profil). Diese Luecke ist der
       // eigentliche Gegenstand von OP-31 und darf nicht in der Persistenzmeldung untergehen.
       if (briefingFrische.vertragAktiv() && frischeAbdeckung.belegt < frischeAbdeckung.mandate) {
-        console.error(`[cron/morning-briefing] FRISCHEVERTRAG nicht erfuellt: nur ${frischeAbdeckung.belegt} von ${frischeAbdeckung.mandate} Mandaten haben heute ein belegtes Morgenbriefing (tag=${berlinTag}, fehlgeschlagen=${frischeAbdeckung.fehlgeschlagen}, nichtPersistiert=${frischeAbdeckung.nichtPersistiert})`);
+        console.error(`[cron/morning-briefing] FRISCHEVERTRAG nicht erfuellt: nur ${frischeAbdeckung.belegt} von ${frischeAbdeckung.mandate} Mandaten haben heute ein belegtes Morgenbriefing (tag=${berlinTag}, unvollstaendig=${frischeAbdeckung.unvollstaendig}, fehlgeschlagen=${frischeAbdeckung.fehlgeschlagen}, nichtPersistiert=${frischeAbdeckung.nichtPersistiert})`);
       }
       // P0-1: Lauf-Kennzahlen persistieren (Zaehler/Status, KEIN Briefingtext).
       // W-2: kanonische Zustaende (failed/success statt error/ok/empty; der
@@ -5352,7 +5362,9 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
       // Bewertungszeitpunkt aus dem Lesekontext (derselbe wie beim Aufbau) —
       // sonst koennten Aufbau und Urteil an einem Tageswechsel auseinanderlaufen.
       jetzt: frischeKontext.jetzt || new Date(),
-      lauf: frischeKontext.lauf,
+      lauf: briefing.paketStatus?.zustand === "teilweise" && briefing.paketStatus.vollstaendig === false
+        && frischeKontext.lauf?.status === briefingLauf.STATUS_ERFOLG
+        ? { ...frischeKontext.lauf, status: briefingLauf.STATUS_INCOMPLETE } : frischeKontext.lauf,
       datenstandIso: frischeKontext.datenstand,
       quellen: frischeKontext.lauf ? frischeKontext.lauf.quellen : null,
       // Weitere Prioritäten liegen getrennt vom Hauptvorgang. Beide gehören
@@ -5368,6 +5380,9 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
     if (frischeKontext.speicherFehler) vertrag.speicherFehler = frischeKontext.speicherFehler;
   }
   const vertragBlockiert = Boolean(vertrag && vertrag.aktuell === false);
+  const unvollstaendigesPaket = briefing.paketStatus?.zustand === "teilweise"
+    && briefing.paketStatus.vollstaendig === false;
+  const gebundenerTeilstand = unvollstaendigesPaket && briefing.paketStatus.quittungGebunden === true;
   // Ein heutiger Morgenlauf kann eine bestaetigte Vorgaengerversion betreffen.
   // Der Tagespaketleser hat die CAS-Kette und die aktuellen Absatzbelege
   // geprueft. Das neue Paket bleibt ohne eigenen Gesamtabschluss unaktuell.
@@ -5391,7 +5406,8 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
     grundText: teilstandText, hinweis: teilstandText };
 
   let status = "Keine neue Entscheidung";
-  if (vertragBlockiert) status = briefingFrische.LABEL_NICHT_AKTUELL;
+  if (unvollstaendigesPaket && lueckenHinweis) status = "Quellenlage offen";
+  else if (vertragBlockiert || unvollstaendigesPaket) status = briefingFrische.LABEL_NICHT_AKTUELL;
   else if (stale) status = "Veraltet";
   else if (fresh) status = "Aktuell";
   else if (lueckenHinweis) status = "Quellenlage offen";
@@ -5401,7 +5417,7 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
   const stateOut = hasState
     ? {
       ...state,
-      ...(vertragBlockiert && state.status !== "error" && !gepruefterTeilstand ? { status: "stale", staleState: true } : {}),
+      ...(vertragBlockiert && state.status !== "error" && !gepruefterTeilstand && !gebundenerTeilstand ? { status: "stale", staleState: true } : {}),
       ...(vertrag ? { frischeVertrag: vertrag } : {})
     }
     : state;

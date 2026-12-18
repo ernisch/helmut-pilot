@@ -170,7 +170,10 @@ async function test(name, fn) {
   await test("Morgenlauf speichert ein Paket und zaehlt fehlende Lage nicht als Vollversorgung", async () => {
     const r = await run();
     assert(r.saved.rows.has(`bf-${profile.id}-${B.SLOT}-${day}`));
-    assert.equal(r.response.frischevertrag.belegt, 1);
+    assert.equal(r.response.frischevertrag.belegt, 0);
+    assert.equal(r.response.frischevertrag.unvollstaendig, 1);
+    assert.equal(r.saved.rows.get(L.laufId(profile.id, day)).payload.status, L.STATUS_INCOMPLETE);
+    assert.equal(r.saved.pushes.length, 0);
     assert.equal(r.response.versorgung.paketeGespeichert, 1);
     assert.equal(r.response.versorgung.vollstaendigePakete, 0);
     assert.equal(r.response.versorgung.fehlt, 1);
@@ -232,11 +235,11 @@ async function test(name, fn) {
     const upgraded = second.saved.rows.get(id);
     assert.notDeepEqual(upgraded, before, "die ungebundene Altquittung bleibt nicht als Fensterbeweis stehen");
     const A = require("../lib/helmut/briefing-ausgabebeleg");
-    assert.equal(upgraded.payload.status, L.STATUS_ERFOLG);
+    assert.equal(upgraded.payload.status, L.STATUS_INCOMPLETE);
     assert.equal(upgraded.payload.ausgabeBeleg?.version, 2);
     assert.equal(A.quittiert(upgraded.payload, second.saved.rows.get(packetId)), true, "der neue Beleg bindet das echte Paket");
-    assert.equal(second.response.frischevertrag.belegt, 1);
-    assert.equal(second.saved.pushes.length, 1, "kein zweiter Push fuer denselben Tagesinhalt");
+    assert.equal(second.response.frischevertrag.belegt, 0);
+    assert.equal(second.saved.pushes.length, 0);
   });
   for (const mode of ["writeError", "readError", "noReadback", "foreignReadback"]) {
     await test("Paketfehler ist weder Erfolgsquittung noch Zustellung: " + mode, async () => {
@@ -261,7 +264,7 @@ async function test(name, fn) {
     assert.equal(second.response.frischevertrag.belegt, 0);
     assert.equal(second.saved.telemetry.at(-1).status, "failed");
     assert.deepEqual(second.saved.rows.get(id), before);
-    assert.equal(second.saved.pushes.length, 1);
+    assert.equal(second.saved.pushes.length, 0);
   });
   await test("Parallele Quittungen publizieren atomar genau eine Paketversion und behalten den Vorbeleg", async () => {
     const { saved } = await run(), id = L.laufId(profile.id, day), before = clone(saved.rows.get(id));
@@ -294,11 +297,11 @@ async function test(name, fn) {
       })
     };
     const publish = seconds => L.schreibeQuittung(storage, L.quittung({ tenantId: profile.id, berlinTag: day,
-      status: L.STATUS_ERFOLG, erzeugtAm: new Date(late.getTime() + seconds * 1000),
+      status: L.STATUS_INCOMPLETE, erzeugtAm: new Date(late.getTime() + seconds * 1000),
       signatur: L.inhaltsSignatur(newer.payload.briefing), ausgabeBeleg: A.ausPaket(newer, 2) }));
     const results = await Promise.all([publish(1), publish(2)]);
     assert.equal(results.filter(r => r.verifiziert).length, 1);
-    const current = saved.rows.get(id).payload;
+    const current = L.ausZeile(saved.rows.get(id));
     assert.deepEqual(current.vorherigeQuittung, before.payload);
     assert.equal(A.quittiert(current, newer), true);
     assert(Date.parse(current.erzeugtAm) > startMs + 30 * 60000, "eine spaete Quittung behaelt ihre tatsaechliche Zeit");
@@ -437,7 +440,7 @@ async function test(name, fn) {
       assert.equal(first.saved.telemetry[0].failed_count, 1);
       assert(first.saved.rows.has(`bf-${profile.id}-${L.SLOT_FEHLER}-${day}`));
       assert(!first.saved.rows.has(`bf-${profile.id}-${B.SLOT}-${day}`));
-      assert.equal(first.saved.pushes.length, 1);
+      assert.equal(first.saved.pushes.length, 0);
       const trigger = await briefingLaufGesperrt("morgen", morgen, () => ausgabeAntwort(200, first.response));
       assert.equal(trigger.ausgabeAbgeschlossen, true);
       assert.equal(trigger.teilOderFehler, true);
@@ -449,13 +452,18 @@ async function test(name, fn) {
       });
       assert.equal(second.response.versorgung.paketeGespeichert, 2);
       assert.equal(second.response.ausgabeAbgeschlossen, true);
-      assert.equal(second.saved.pushes.length, 2, "keine Doppelzustellung für das intakte Mandat");
+      assert.equal(second.saved.pushes.length, 0, "beide ungeprüften Morgenpakete bleiben ohne Fertigmeldung");
     } finally { fs.rmSync(morgen, { recursive: true, force: true }); }
   });
+  function mitLage(options) {
+    const saved = state(), l = lage(profile.id);
+    saved.rows.set(l.id, l);
+    return { ...options, saved };
+  }
   await test("Baufehler braucht aktuelle Fehlerquittung; offene Ausgänge halten den Trigger gesperrt", async () => {
     const alt = await run([profile], { buildError: true });
     assert.equal(alt.response.ausgabeAbgeschlossen, true);
-    for (const options of [{ timeoutBuild: true }, { writeError: true }, { noReadback: true }, { pushError: true },
+    for (const options of [{ timeoutBuild: true }, { writeError: true }, { noReadback: true }, mitLage({ pushError: true }),
       { buildError: true, receiptError: true, saved: alt.saved, runId: "morning-local-2", nowMs: startMs + 600000 }]) {
       const r = await run([profile], options);
       assert.equal(ausgabeAntwort(200, r.response).ausgabeAbgeschlossen, false, JSON.stringify(Object.keys(options)));
@@ -468,13 +476,13 @@ async function test(name, fn) {
     assert.equal(read.saved.pushes.length, 0);
     assert.equal(ausgabeAntwort(200, read.response).ausgabeAbgeschlossen, false);
     for (const status of [0, 503]) {
-      const r = await run([profile], { pushResult: { ok: true, results: [{ ok: true, status: 201 }, { ok: false, status }] } });
+      const r = await run([profile], mitLage({ pushResult: { ok: true, results: [{ ok: true, status: 201 }, { ok: false, status }] } }));
       assert.equal(r.response.results[0].reason, "push-ausgang-unklar");
       assert.equal(r.response.versorgung.paketeGespeichert, 1);
       assert.equal(ausgabeAntwort(200, r.response).ausgabeAbgeschlossen, false);
     }
     for (const result of [{ ok: false, status: 410 }, { ok: false, status: 0, gesperrt: true }]) {
-      const r = await run([profile], { pushResult: { ok: false, results: [result] } });
+      const r = await run([profile], mitLage({ pushResult: { ok: false, results: [result] } }));
       assert.equal(ausgabeAntwort(200, r.response).ausgabeAbgeschlossen, true, JSON.stringify(result));
     }
   });
@@ -482,7 +490,7 @@ async function test(name, fn) {
     const failed = await run([profile], { buildError: true });
     assert.equal(failed.response.frischevertrag.belegt, 0);
     assert.equal(failed.saved.telemetry[0].status, "failed");
-    const push = await run([profile], { pushError: true });
+    const push = await run([profile], mitLage({ pushError: true }));
     assert.equal(push.response.results[0].reason, "push-timeout");
     assert.equal(push.response.results[0].ok, false);
     assert.equal(push.response.results[0].bounded, true);
@@ -492,8 +500,8 @@ async function test(name, fn) {
     assert.equal(off.response.frischevertrag.vertrag, "not-aus");
     assert.equal(off.response.frischevertrag.nichtPersistiert, 0);
     assert.equal(off.response.versorgung.vollstaendig, false);
-    assert.equal(off.response.ok, true, "der ausdrueckliche Not-Aus behaelt den technischen Leerlauferfolg");
-    assert.equal(off.response.status, "success");
+    assert.equal(off.response.ok, false, "ein gespeichertes Teilpaket bleibt auch bei abgeschaltetem Frischevertrag unvollständig");
+    assert.equal(off.response.status, "partial");
     assert.equal(off.response.vollstaendig, false);
     assert.equal(off.saved.writes.filter(s => s === L.SLOT_ERFOLG || s === L.SLOT_FEHLER).length, 0);
   });
