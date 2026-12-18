@@ -1,5 +1,5 @@
 # CURRENT STATE — Helmut
-**18.12. Morgen.** Teilpakete um 07:10 und 07:48 fälschlich als Erfolg quittiert. Korrektur lokal, Artikeloriginale und Modellantworten fehlen. [Laufbeleg und Auftragsspur](betrieb/morgenincident-20261218.md)
+**18.12. Morgen.** Teilpakete um 07:10 und 07:48 fälschlich als Erfolg quittiert. Um 06:30 bereits 15 fällige Abrufbelege offen. Korrektur und Ansichtstest lokal. Artikeloriginale und Modellantworten fehlen. [Laufbeleg und Auftragsspur](betrieb/morgenincident-20261218.md)
 **14.–15.12.** Website, App, Worker und Timer auf Hetzner. App und Worker `fd5612c4` bestätigt. Pilot unveröffentlicht. [#1685](https://github.com/ernisch/helmut-pilot/pull/1685) · [#1731](https://github.com/ernisch/helmut-pilot/pull/1731)
 **12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Betriebsbeleg](betrieb/produktionsauftraege-0215-20261212.md)
 **12.12. Morgen.** 39/41, 31 Analysen gesperrt. [#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7652138906) · [Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)

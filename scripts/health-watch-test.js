@@ -33,7 +33,7 @@ function stand(tag, erzeugtAm, quittung = erzeugtAm, vollstaendig = true) {
   const url = "https://quelle.example.invalid/original";
   return { briefing: { available: true, paketStatus: { tag, quittungGebunden: true, vollstaendig, fehler: [] },
     gespeicherterNachweis: { erzeugtAm }, privateNotiz: "BLEIBT-INTERN",
-    currentHelmutState: { status: "empty", generatedAt: erzeugtAm, emptyState: { kind: "quiet" },
+    currentHelmutState: { status: "empty", items: [], generatedAt: erzeugtAm, emptyState: { kind: "quiet" },
       versorgung: { version: 1, zustand: "kein-bekannter-rueckstand" } },
     lageBriefing: { available: true, generatedAt: erzeugtAm,
       paragraphs: [{ text: "Belegter Sachstand", sources: [{ url }] }],
@@ -96,6 +96,16 @@ test("Berliner Frist und Redaktionsschluss stimmen im Winter und Sommer", async 
     assert.deepEqual(await lese(d), { version: VERSION, modus: "morgen", morgen: "geprueft", ok: true, befunde: [] });
     assert.deepEqual(gelesen, [profile.id]);
   }
+});
+
+test("Bestätigte Ruhelage ohne neue Karten gilt auch im Kundenmonitor als brauchbar", async () => {
+  const paket = stand("2026-12-12", "2026-12-12T06:28:00Z");
+  paket.briefing.available = false;
+  const d = deps({ morgen: true, lesePaket: () => paket });
+  assert.deepEqual((await lese(d)).befunde, []);
+
+  paket.briefing.currentHelmutState.versorgung.informationsluecken = ["Offener Pflichtbereich"];
+  assert.deepEqual(new Set((await lese(d)).befunde), new Set([B.informationenOffen, B.briefingUnbrauchbar]));
 });
 
 test("Fehlendes Briefing verdeckt keine Quellenlücke eines anderen aktiven Mandats", async () => {

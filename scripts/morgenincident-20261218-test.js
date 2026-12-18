@@ -18,6 +18,19 @@ const tag = "2026-12-18";
 const zeit = uhr => new Date(`${tag}T${uhr}+01:00`);
 const luecken = Array.from({ length: 13 }, (_, index) => `Testbereich ${index + 1}`);
 
+test("18.12.2026: Die eingeschränkte Quellenabdeckung ist vor Redaktionsschluss erkennbar", () => {
+  const { abdeckungAusProzesslauf } = require("../lib/helmut/quellenarchitektur/cron-abdeckung");
+  const { zeiten } = require("../lib/helmut/quellen-tagesbetrieb");
+  const ende = zeit("06:30:37");
+  const stand = abdeckungAusProzesslauf({ process: "quellen-abdeckung", status: "partial",
+    reason: "eingeschraenkt", finishedAt: ende.toISOString(),
+    ergebnisse: { offeneFaelligeAbrufbelege: 15, fehlendeAbrufwege: 0 } });
+  assert.equal(stand.status, "eingeschraenkt");
+  assert.equal(stand.summary.offeneFaelligeAbrufbelege, 15);
+  assert.equal(stand.summary.fehlendeAbrufwege, 0);
+  assert.ok(Date.parse(stand.erhobenAm) < zeiten(ende.getTime()).redaktionsschluss);
+});
+
 test("18.12.2026: Nachholung bringt bestätigte Inhalte ohne falsche Erfolgsquittung", async () => {
   const { profile } = beispiel;
   const { text } = beispiel.fixture();
@@ -25,8 +38,11 @@ test("18.12.2026: Nachholung bringt bestätigte Inhalte ohne falsche Erfolgsquit
   briefing.currentHelmutState = { profileId: profile.id, status: "empty", emptyState: { kind: "gap" },
     primaryItem: null, primaryVorgangId: null, tagesAnlass: null, items: [],
     versorgung: { version: 1, zustand: "offen", informationsluecken: luecken, artikelLuecken: 20 } };
-  briefing.currentRadarState = { status: "stale" };
   const lageAnsicht = B.lageAusgabe(text.payload);
+  const quelle = lageAnsicht.paragraphs[0].sources[0];
+  const radarTitel = "Älterer belegter Radarhinweis";
+  briefing.currentRadarState = { status: "stale", lastUpdated: quelle.publishedAt,
+    mentions: [{ title: radarTitel, sourceUrl: quelle.url, publishedAt: quelle.publishedAt }] };
   const rows = new Map([[`bf-${profile.id}-lage-${tag}`, text]]);
   const receiptId = L.laufId(profile.id, tag);
   let quittungsschreibvorgaenge = 0;
@@ -96,6 +112,17 @@ test("18.12.2026: Nachholung bringt bestätigte Inhalte ohne falsche Erfolgsquit
   assert.equal(ausgabe.briefing.lageBriefing.paragraphs.length, lageAnsicht.paragraphs.length);
   assert.ok(ausgabe.briefing.lageBriefing.paragraphs.length > 0);
   assert.equal(F.beurteileFrische(ausgabe.frischeKontext).grund, F.GRUND.LAUF_UNVOLLSTAENDIG);
+  const kunden = require("../server").__prepareBriefingResponse(ausgabe.briefing,
+    { frischeKontext: ausgabe.frischeKontext, compact: true });
+  const { html } = require("./lib/briefing-ansichten")(kunden, zeit("07:49:00").toISOString(), profile);
+  assert.match(html.briefing, /Vorläufiger Stand/);
+  assert.doesNotMatch(html.briefing, /\bui-briefing-hero\b/);
+  assert.ok(html.briefing.includes(lageAnsicht.paragraphs[0].text));
+  assert.ok(html.lage.includes(lageAnsicht.paragraphs[0].text));
+  assert.ok(html.lage.includes(quelle.url));
+  assert.ok(html.radar.includes(radarTitel));
+  assert.match(html.radar, /Letzter angezeigter Quellenstand/);
+  assert.doesNotMatch(html.radar, /radar2-status--fresh/);
 
   // Der Vorgänger kennt ausschließlich das Feld ausgabeBeleg. Sein ungebundener
   // Lesepfad muss den Teilstand auch nach einer Rücknahme ausliefern können.
