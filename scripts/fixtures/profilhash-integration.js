@@ -17,7 +17,8 @@ const docs = ["Beratung eines Haushaltsentwurfs", "Beratung eines Pflegeentwurfs
   url: `https://example.invalid/dokument/${i + 1}`, published_at: day + "T05:00:00Z" }));
 const sourcesByVorgang = Object.fromEntries(kos.map((k, i) => [k.vorgang_id, [docs[i]]]));
 const briefing = { available: true, items: kos.map((k, i) => ({ vorgangId: k.vorgang_id, summary: docs[i].summary })),
-  currentHelmutState: { tagesAnlass: require("../../lib/helmut/briefing-bereichsvertrag").tagesAnlass(docs, now) }, currentRadarState: {} };
+  currentHelmutState: { status: "fresh", primaryVorgangId: "vg-synth-1", primaryItem: { id: "vg-synth-1" },
+    tagesAnlass: require("../../lib/helmut/briefing-bereichsvertrag").tagesAnlass(docs, now) }, currentRadarState: {} };
 function fixture(profileOverride = profile) {
   const profile = profileOverride;
   const result = { briefing: clone(briefing), eingabe: A.baueEingabe({ briefing, profile,

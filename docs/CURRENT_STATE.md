@@ -1,9 +1,9 @@
 # CURRENT STATE — Helmut
-**15.12. 03:45 Berlin.** [#1731](https://github.com/ernisch/helmut-pilot/pull/1731) auf App, Listener und Worker `fd5612c4` live. Assets bytegleich, Worker-Quittung 03:45 erfolgreich. [Release](betrieb/hetzner-release-automatik-20261214.md) per GitHub-Signal und Timer. Morgenquittung offen.
-**14.12. [Hostingwechsel #1685](https://github.com/ernisch/helmut-pilot/pull/1685).** Website, App, Worker und private Timer auf Hetzner. Pilot unveröffentlicht. Morgenabnahme 15.12. 07:40 Berlin offen.
+**18.12. Morgen.** Teilpakete um 07:10 und 07:48 fälschlich als Erfolg quittiert. Korrektur lokal, Artikeloriginale und Modellantworten fehlen. [Laufbeleg und Auftragsspur](betrieb/morgenincident-20261218.md)
+**14.–15.12.** Website, App, Worker und Timer auf Hetzner. App und Worker `fd5612c4` bestätigt. Pilot unveröffentlicht. [#1685](https://github.com/ernisch/helmut-pilot/pull/1685) · [#1731](https://github.com/ernisch/helmut-pilot/pull/1731)
 **12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Betriebsbeleg](betrieb/produktionsauftraege-0215-20261212.md)
 **12.12. Morgen.** 39/41, 31 Analysen gesperrt. [#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7652138906) · [Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)
-[Statuszeilen Paketnachzug 11.12. und Redaktion 10.12. unverändert im vorherigen Stand](https://github.com/ernisch/helmut-pilot/blob/35783005fdb8effe4c49bf8e565a0159bc339693/docs/CURRENT_STATE.md#L4-L7).
+[Paketnachzug 11.12. und Redaktion 10.12. im früheren Stand](https://github.com/ernisch/helmut-pilot/blob/35783005fdb8effe4c49bf8e565a0159bc339693/docs/CURRENT_STATE.md#L4-L7).
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
 **09.12. Mac-Prüfstand (#1594).** Morgen/DB-Ausfall bestanden, Kapazitätsprobe offen und zwei Suiten veraltet. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md) · [12.12. Betriebsabnahme](betrieb/abschnitt-e-betriebsabnahme-20261212.md)

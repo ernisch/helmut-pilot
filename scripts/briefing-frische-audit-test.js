@@ -395,7 +395,7 @@ function zeilenSpeicher() {
         && p.frischevertrag.nichtPersistiert === 0,
         JSON.stringify(p.frischevertrag));
       check("INT2b/F6 Die Protokollzeile behauptet keine Abdeckung, die es nicht gibt",
-        /belegt:\s*belegErgebnisse\.filter\(\(r\) => r\.frischeBeleg\.wiederholung/
+        /belegt:\s*belegErgebnisse\.filter\(\(r\) => r\.frischeBeleg\.status === briefingLauf\.STATUS_ERFOLG/
           .test(fs.readFileSync(path.join(root, "server.js"), "utf8")));
       const heuteEcht = f.berlinTagKey(new Date());
       const fehlerZeile = stCron.zeilen.get(lauf.laufId(MANDAT, heuteEcht, lauf.SLOT_FEHLER));

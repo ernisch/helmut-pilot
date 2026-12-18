@@ -122,7 +122,8 @@ async function main(){
     A.equal(out.frischeKontext.speicherFehler,null);
     const decorated=require("../server").__decorateBriefingFreshness(b,out.frischeKontext);
     A.equal(decorated.currentHelmutState.status,"empty");A.notEqual(decorated.currentHelmutState.staleState,true);
-    A.equal(decorated.currentHelmutState.frischeVertrag.aktuell,true);
+    A.equal(decorated.currentHelmutState.frischeVertrag.aktuell,false);
+    A.equal(decorated.currentHelmutState.frischeVertrag.grund,"lauf-unvollstaendig");
     A.equal(f.reads.length,2);A.deepEqual([...f.rows],before);
   });
   await test("Mehrere Teilaktualisierungen bleiben begrenzt und verlangen jeden echten Zwischenvorwert",async()=>{

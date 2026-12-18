@@ -20,7 +20,16 @@ async function state({ partial = false, jsonb = false } = {}) {
   const briefing = clone(fixture.briefing);
   briefing.items = briefing.items.map((v,i) => ({ ...v, title: "Synthetische Beratung " + i,
     sources: [{ url: "https://example.invalid/dokument/" + (i + 1), publishedAt: day + "T05:00:00Z" }] }));
-  briefing.currentHelmutState.status = "fresh";
+  const ko = { id: "ko-synth-2", vorgang_id: "vg-synth-2", headline: "Pflegereform: Nachbesserungen angekündigt",
+    was_ist_passiert: "Bei der Beratung der Pflegereform wurden Nachbesserungen angekündigt.",
+    status: "neu", understanding_status: "complete", zeitdruck: "keiner" };
+  const doc = { id: "rd-synth-2", title: ko.headline, url: "https://example.invalid/dokument/2",
+    published_at: day + "T05:00:00Z",
+    summary: "Bei der Beratung der Pflegereform wurden Schwachstellen eingeräumt und Nachbesserungen für die weitere parlamentarische Arbeit angekündigt." };
+  briefing.currentHelmutState = require("../lib/helmut/briefingContract").buildCurrentHelmutState({
+    profile, now, kosById: { [ko.id]: ko }, decisions: [{ knowledge_object_id: ko.id, decision: "Beobachten", score: 50 }],
+    sourcesByVorgang: { [ko.vorgang_id]: [doc] }
+  });
   if (partial) briefing.currentHelmutState.versorgung = { version: 1, zustand: "offen" };
   briefing.currentRadarState = { status: "fresh", articles: [{ vorgangId: "vg-synth-1", title: "Gespeicherter Radarhinweis" }] };
   if (jsonb) briefing.currentRadarState.articles[0].reportingTopic = undefined;
@@ -707,6 +716,7 @@ function bindeTeststand(f) {
     A.equal(ergebnis.aufgewertet, 0);
     A.equal(nachher.currentHelmutState.versorgung.abrufabdeckung.geliefert, 77);
     A.equal(nachher.currentHelmutState.tagesAnlass, null);
+    A.equal(f.rows.get(L.laufId(profile.id, day)).payload.status, L.STATUS_INCOMPLETE);
     A.equal(nachher.paketStatus.vollstaendig, false);
     A.equal(nachher.paketStatus.quittungGebunden, true);
     A.deepEqual(f.rows.get(alt.id).payload.vorherigerStand, alt);
