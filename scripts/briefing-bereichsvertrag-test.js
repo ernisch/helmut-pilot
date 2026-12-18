@@ -142,9 +142,11 @@ test("Titel einer eigenen Rede belegt Name und Datum, weder Ton noch Resonanz", 
   assert.equal(m.title, ds[0].title);
   assert.equal(m.mentionTone, "unknown");
   assert.equal(m.confidence, "unknown");
-  assert.match(m.evidence, /2026-09-23/);
+  assert.equal(m.publishedAt, ds[0].published_at);
+  assert.equal(r.anzeige.lastUpdated, ds[0].published_at);
+  assert.doesNotMatch(m.evidence, /2026-09-23/);
   assert.match(m.evidence, /Bewertung.*liegt nicht vor/);
-  assert.match(r.anzeige.summary.line1, /Quellenstand: 2026-09-23/);
+  assert.doesNotMatch(r.anzeige.summary.line1, /Quellenstand|2026-09-23/);
   assert.doesNotMatch(r.anzeige.summary.line1, /Aktuell|Heute|Resonanz/);
   assert.equal(r.anzeige.status, "stale");
   assert.equal(B.tagesAnlass(ds, now), null);

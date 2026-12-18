@@ -8772,7 +8772,7 @@ function renderRadarHeader(state, quellenzeiten) {
 // --- Persönliche Zusammenfassung --------------------------------------------
 function renderRadarSummary(state) {
   const s = state.summary || {};
-  const dynamics = radarOpenableItems(state.dynamics).length;
+  const dynamics = radarOpenableItems(state.dynamics).filter(item => !Object.hasOwn(item, "terminTag")).length;
   const environment = ["party", "constituency", "committees"]
     .reduce((sum, key) => sum + radarOpenableItems(state.environment?.[key])
       .filter(i => !Object.hasOwn(i, "terminTag")
