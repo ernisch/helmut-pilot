@@ -104,3 +104,9 @@ Vier der zehn fehlgeschlagenen Artikelprüfungen trafen bereits geparkte Vorgän
 Der Bewertungsmaßstab ist das sichtbare Ergebnis. Im Briefing muss die belegte Priorität erscheinen oder eine bestätigte Ruhelage beziehungsweise ein Teilstand erkennbar sein. In der Lage müssen geprüfte Sachverhalte mit öffnenden Originalquellen sichtbar und zeitlich korrekt eingeordnet sein. Das Radar muss belegte Hinweise mit ihrem tatsächlichen Quellenstand zeigen. Ein alter Stand und ungeprüfte Leere bleiben als solche erkennbar.
 
 Der bestehende Regressionstest prüft jetzt auch die frühe Abdeckungsquittung und die Ausgabe aller drei Ansichten im tatsächlichen Renderer. Die Texte und Links bleiben synthetisch. Geprüfte Lageabsätze bleiben im Teilbriefing sichtbar, und das Radar erhält keine Frische durch den bloßen Nachzug des Pakets. Die bestehenden Browserfälle prüfen die gespeicherte Ruhelage und den geprüften Teilstand am Desktop und auf Mobilgeräten. Der geschützte Nachweisabruf an der öffentlichen App-Adresse lieferte HTTP 404. Die Nachkontrolle verwendete die angemeldete Kundenausgabe und die jeweils gebundene Paketfassung in Supabase.
+
+## Redaktionelle Radar-Abnahme nach dem Quellenfenster um 13 Uhr
+
+Die Standzeile nannte den 18. Dezember im Segment Partei/Fraktion, dessen drei sichtbare Quellen vom 16. Dezember stammten. In dessen erweiterter Anzeige war der 17. Dezember der jüngste Stand. Erst im Segment Wahlkreis war ein Originalhinweis mit Datum 18. Dezember sichtbar.
+
+Der Radar-Kopf verwendete das Maximum des gesamten geladenen Bestands. Die Auswahl der sichtbaren Karten lief getrennt davon. Die Standzeile leitet ihr Datum jetzt aus den Quellen ab, die nach Segmentwahl, Lage-Abgleich, Vorschaugrenze und Artikelfilter tatsächlich gerendert wurden. Der Offline-Regressionstest prüft diese beobachtete Datumsfolge mit synthetischen Inhalten, den Artikelfilter sowie fehlende und nicht öffnende Quellen.
