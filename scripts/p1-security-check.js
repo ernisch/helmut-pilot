@@ -64,6 +64,56 @@ function request(server, { method = "GET", pathname, headers = {} }) {
   });
 }
 
+async function serverErrorPrivacyChecks() {
+  const runtime = require(path.join(root, "lib/helmut/op03-runtime.js"));
+  const accounts = require(path.join(root, "lib/helmut/accounts.js"));
+  const original = {
+    withRequest: runtime.withRequest,
+    getSetupStatus: accounts.getSetupStatus,
+    recordSystemError: accounts.recordSystemError,
+    consoleError: console.error,
+    authMode: process.env.HELMUT_AUTH_MODE
+  };
+  const error = new Error("Supabase duplicate key: private-fixture@example.invalid");
+  error.details = "fixture-private-details";
+  const logs = [];
+  const events = [];
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    console.error = (...parts) => logs.push(parts);
+    accounts.recordSystemError = async (event) => events.push(event);
+    runtime.withRequest = async () => { throw error; };
+    const unhandled = await request(server, { pathname: "/fixture-private-path?token=fixture-private-token" });
+
+    runtime.withRequest = original.withRequest;
+    process.env.HELMUT_AUTH_MODE = "accounts";
+    accounts.getSetupStatus = async () => { throw error; };
+    const handled = await request(server, { pathname: "/api/auth/setup-status" });
+
+    accounts.getSetupStatus = async () => {
+      throw Object.assign(new Error("private diagnostic"), { statusCode: 409, publicMessage: "Öffentlicher Hinweis." });
+    };
+    const clientError = await request(server, { pathname: "/api/auth/setup-status" });
+    check("Serverfehler: technisches Log enthaelt nur feste Meldung und Fehlerklasse",
+      JSON.stringify(logs) === JSON.stringify([["Unhandled request error", "db"], ["Server error", "db"]]));
+    check("Serverfehler: Systemjournal erhaelt keine Rohmeldung oder Request-URL",
+      JSON.stringify(events) === JSON.stringify([{ scope: "server", errorType: "db" }, { scope: "api", errorType: "db" }]));
+    check("Serverfehler: neutrale 500er und beabsichtigte 409-Antwort bleiben erhalten",
+      unhandled.status === 500 && JSON.parse(unhandled.body).error === "Interner Serverfehler."
+      && handled.status === 500 && JSON.parse(handled.body).error === "Interner Serverfehler. Bitte später erneut versuchen."
+      && clientError.status === 409 && JSON.parse(clientError.body).error === "Öffentlicher Hinweis.");
+  } finally {
+    console.error = original.consoleError;
+    accounts.recordSystemError = original.recordSystemError;
+    accounts.getSetupStatus = original.getSetupStatus;
+    runtime.withRequest = original.withRequest;
+    if (original.authMode === undefined) delete process.env.HELMUT_AUTH_MODE;
+    else process.env.HELMUT_AUTH_MODE = original.authMode;
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
 async function cronChecks() {
   const server = http.createServer(handler);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -2294,6 +2344,7 @@ async function main() {
   await personalizationChecks();
   entityChecks();
   debugReportChecks();
+  await serverErrorPrivacyChecks();
   await cronChecks();
   await presentationBackfillEndpointChecks();
   await debugBriefingEndpointChecks();

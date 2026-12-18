@@ -21,6 +21,7 @@ function deferred() {
 function fixture() {
   const calls = [], written = [], extension = deferred(), allowed = deferred(), listing = deferred();
   const handler = vm.runInNewContext(source.slice(start, end) + "; handleAuthSession", {
+    classifyPipelineError: require("../lib/helmut/redact").classifyPipelineError,
     accounts: { extendSession: token => { assert.equal(token, "test-token"); calls.push("extend"); return extension.promise; } },
     auth: {
       getAllowedPoliticianIds: value => { assert.equal(value, user); calls.push("allowed"); return allowed.promise; },

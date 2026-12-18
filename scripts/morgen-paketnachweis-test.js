@@ -84,8 +84,11 @@ async function run(profiles = [profile], options = {}) {
     }
   };
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
+  const errors = [];
   const context = vm.createContext({
-    require: createRequire(serverPath), Date: Clock, console: { log() {}, warn() {}, error() {} },
+    require: createRequire(serverPath), Date: Clock,
+    console: { log() {}, warn() {}, error: (...args) => errors.push(args.join(" ")) },
+    classifyPipelineError: require("../lib/helmut/redact").classifyPipelineError,
     request: {}, response: {}, url: new URL("http://localhost/api/cron/morning-briefing" + (options.query || "")),
     authorizeCron: () => true, handleAsync: (_r, fn) => fn(), storageModul: st,
     briefingFrische: { ...require("../lib/helmut/briefing-frische"), vertragAktiv: () => options.contract !== false }, briefingLauf: L,
@@ -141,7 +144,7 @@ async function run(profiles = [profile], options = {}) {
         insertRelational: async row => { saved.starts.push(clone(row)); } });
     }
   });
-  return { response: clean(await script.runInContext(context)), saved, calls, now };
+  return { response: clean(await script.runInContext(context)), saved, calls, now, errors };
 }
 let passed = 0;
 const filter = process.argv.find(v => v.startsWith("--filter="))?.slice("--filter=".length);
@@ -404,6 +407,10 @@ async function test(name, fn) {
     assert.equal(store.response.results[0].bounded, true);
     // Der echte Text muss in der Mandatsantwort stehen, nicht nur ein Sammellabel.
     assert.ok(String(store.response.results[0].fehler).startsWith("Supabase storage failed (521)"));
+    const buildLog = store.errors.find(line => line.includes("BAUFEHLER"));
+    assert.match(buildLog, /BAUFEHLER reason=store-error db$/);
+    assert.ok(!store.errors.join(" ").includes(profile.id));
+    assert.ok(!store.errors.join(" ").includes("edge unavailable"));
     const generic = await run([profile], { buildError: true });
     assert.equal(generic.response.results[0].reason, "build-error");
     assert.equal(generic.response.results[0].ok, false);

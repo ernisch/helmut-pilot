@@ -233,14 +233,16 @@ async function main() {
       finishPost(); await post; failStatus(Error("spaeter Lesefehler")); await read;
       assert.equal(client.state().zustand, "abgeschlossen"); assert.equal(client.state().offen, false); client.dispose();
     });
-    await check("unerwarteter Workerfehler erhaelt Erstfehler im bestehenden sicheren Fehlerkanal", async () => {
+    await check("unerwarteter Workerfehler wird als Fehlerklasse erfasst und neutral beantwortet", async () => {
       now = Date.parse("2026-11-11T16:20:00Z"); leaseBis = 0; counts.clear();
       const old = pipeline.arbeite;
-      pipeline.arbeite = async () => { throw Error("synthetischer-erster-workerfehler"); };
+      const before = errors.length;
+      const rawMessage = "Supabase: synthetischer-erster-workerfehler";
+      pipeline.arbeite = async () => { throw Error(rawMessage); };
       try {
         const r = await send(auftrag()); assert.equal(r.status, 500);
-        assert.ok(errors.some(e => e.message === "synthetischer-erster-workerfehler"));
-        assert.ok(!JSON.stringify(r.body).includes("synthetischer-erster-workerfehler"));
+        assert.deepEqual(errors.slice(before), [{ scope: "api", errorType: "db" }]);
+        assert.deepEqual(r.body, { error: "Interner Serverfehler. Bitte später erneut versuchen." });
       } finally { pipeline.arbeite = old; }
     });
     const operatorUrl = "/api/cron/quellen-operator";

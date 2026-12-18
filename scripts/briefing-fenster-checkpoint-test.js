@@ -280,6 +280,7 @@ async function main() {
     const end=source.indexOf("      const belegErgebnisse = (summary.results || [])",start);A(start>0&&end>start);
     const script=new vm.Script("(async()=>{"+source.slice(start,end)+"return summary;})()"),quittungen=[];
     const summary=await script.runInNewContext({briefingFrische:{vertragAktiv:()=>true},
+      classifyPipelineError:require("../lib/helmut/redact").classifyPipelineError,
       briefingLauf:{...L,schreibeQuittung:async(storage,q)=>{quittungen.push(q);return {verifiziert:true};}},
       storageModul:{},berlinTag:day,Date,console:{error(){}},summary:{results:[
         {politicianId:"mandat-a",failed:true,error:"briefing-fenstergrundlage-unbekannt"},
