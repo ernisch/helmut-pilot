@@ -460,6 +460,9 @@ const FAST_CORE = new Set([
 // laufen auch dann, wenn der übrige Prüfplan nur einen Fachbereich auswählt.
 const MORGENPFLICHT = new Set([
   "morgenincident-20261218-test.js",
+  "worker-queue-quittung-test.js",
+  "quellen-inhaltsversorgung-queue-test.js",
+  "verarbeitungskern-artikel-test.js",
   "health-watch-test.js",
   "health-watch-supabase-test.js",
   "admin-einfach-test.js",

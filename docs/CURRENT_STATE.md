@@ -1,5 +1,6 @@
 # CURRENT STATE — Helmut
-**18.12. Morgen.** Teilpakete um 07:10 und 07:48 fälschlich als Erfolg quittiert. Um 06:30 bereits 15 fällige Abrufbelege offen. Korrektur und Ansichtstest lokal. Artikeloriginale und Modellantworten fehlen. [Laufbeleg und Auftragsspur](betrieb/morgenincident-20261218.md)
+**18.12. Morgen.** Teilpakete um 07:10 und 07:48 fälschlich als Erfolg quittiert. Regulärer Nachzug um 12:01 als `incomplete` bestätigt. [Laufbeleg und Auftragsspur](betrieb/morgenincident-20261218.md)
+**Artikelabnahme 17.12.2026.** 505 Dokumente aus 125 Quellenwegen, darunter 167 gesperrte Originalabrufe, 98 ohne Analyseauftrag und sieben gebundene HTML-Volltextlektüren. Von den 98 lagen 92 außerhalb des Relevanzfensters, fünf ohne belastbares Datum und eine aktuelle Fundstelle ohne Text und bestätigte Originaladresse. Lesepool und Dublettenlogik zentral korrigiert, unabhängig abgenommen und als `c181000d` gemergt. Hetzner übernahm Worker, App und Briefing-Listener am 18.12. gegen 01:10 Uhr. Der Quellenlauf 01:15–01:18 Uhr erledigte 38 Aufträge, vertagte zwei und meldete null Auftragsfehler. Die Quellenabdeckung war eingeschränkt. [PR #1776 und Betriebsübergabe](https://github.com/ernisch/helmut-pilot/pull/1776)
 **14.–15.12.** Website, App, Worker und Timer auf Hetzner. App und Worker `fd5612c4` bestätigt. Pilot unveröffentlicht. [#1685](https://github.com/ernisch/helmut-pilot/pull/1685) · [#1731](https://github.com/ernisch/helmut-pilot/pull/1731)
 **12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Betriebsbeleg](betrieb/produktionsauftraege-0215-20261212.md)
 **12.12. Morgen.** 39/41, 31 Analysen gesperrt. [#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7652138906) · [Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)
@@ -20,7 +21,6 @@
 **04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
 **04.12. Pilotabnahme, 21 Quellenluecken.** 101 Aufrufe, 0,857195 USD, `vollstaendig:false`; Kundenausgabe 58 Karten, 0 ohne Quelle (45/57/58 drei Lesepfade). Verkaufsfreigabe mit Teilversorgung, Vollversorgung nicht belegt. [Beleg](betrieb/pilotabnahme-20261204.md) · [Fix](betrieb/quellenkorrektur-ausschuss-dubletten-20261204.md)
 **03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle laufen: 20 PDF-Belege, 12 Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105; Cron-Lease 120→300 s. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
-
 **03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
@@ -63,11 +63,11 @@ daraus entstehen keine neuen Laufrechte. Aktuelle Primaerbelege haben Vorrang.
 
 ## Quellen: aktueller Stand und fruehere Belege
 
-**11.11., Einreihung live:** PR1124 mit Planmanifest, Hash und Artikeldatum (`4dee3255`); Vorflug prueft Workerbereitschaft und dieselbe Slotgrenze vor der ersten Quotenreservierung; Teilreservierung konservativ verbraucht, kein historischer Reset; keine neuen Termine, Limits, Migration oder Productionaenderung. [Archiv](archive/project_state/2026_11_15_CURRENT_STATE_vor_nachtkorrektur.md).
+**11.11.** Planmanifest, Hash, Artikeldatum und Vorflugprüfung live in PR1124 (`4dee3255`). [Beleg](archive/project_state/2026_11_15_CURRENT_STATE_vor_nachtkorrektur.md)
 
-**Historie 07.11.:** [PR1098](https://github.com/ernisch/helmut-pilot/pull/1098) nach GO inaktiv auf `778c289b`. Quellenkorrektur: vier Originalauszuege, eine Bundestagsquelle, fuenf Kurzfassungen; zwei Altfaelle geparkt, RP Online offen, kein 6/6-Nachweis. [Beleg](betrieb/quellenkorrektur-20261107.md) · [Detailstand](https://github.com/ernisch/helmut-pilot/blob/feadca2829b6b54c010c2fcfef16d208ab6e0c05/docs/CURRENT_STATE.md#quellenkorrektur-07112026-gemergt-und-inaktiv).
+**07.11. Quellenkorrektur.** Freigegeben und inaktiv auf `778c289b`. [Einzelbelege](betrieb/quellenkorrektur-20261107.md)
 
-**Historie 06.11.:** PR1084 (`14c558b2`) ausgerollt; EUR-Lex/Bundespuls aktiviert, Arbeit-/Soziales-Ausschuss, DGB, Die Linke repariert. 55 Pakete/254 Wege/98 Anbieter, 89 Zugaenge pausiert. [Aktivierung](quellenarchitektur/48-dip-eurlex-bundespuls.md) · [Stoerungsquellen](quellenarchitektur/49-stoerungsquellen-20261106.md) · [Luecken](quellenarchitektur/47-neutrale-quellenversorgung.md).
+**06.11.** PR1084 (`14c558b2`) ausgerollt. [Aktivierte Quellen](quellenarchitektur/48-dip-eurlex-bundespuls.md) · [Korrekturen](quellenarchitektur/49-stoerungsquellen-20261106.md)
 
 ## Verwaltungszahlen: Korrektur ausgerollt (06.11.2026)
 
