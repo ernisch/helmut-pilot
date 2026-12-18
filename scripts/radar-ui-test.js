@@ -178,6 +178,24 @@ const wahlkreis = incident.render();
 check("Segmentwechsel aktualisiert den Quellenstand zusammen mit dem sichtbaren Wahlkreishinweis",
   wahlkreis.includes("Neueste angezeigte Quelle: " + aktuell)
     && wahlkreis.includes("radar2-status--fresh") && wahlkreis.includes('href="https://q.de/a5"'));
+const termin = { ...art(5), publishedAt: null, terminTag: "2026-12-18",
+  beobachtungsBeleg: { art: "wahlkreis-termin" } };
+incident.setBriefing({ currentRadarState: { ...radarIncident, dynamics: [juengeresSignal],
+  environment: { ...radarIncident.environment, constituency: [termin] } } });
+const terminAnsicht = incident.render();
+check("Heutiger Kalendertermin bleibt verlinkt; den Kopf belegt die Publikation vom 17.12.",
+  terminAnsicht.includes("Termin am " + aktuell) && terminAnsicht.includes('href="https://q.de/a5"')
+    && terminAnsicht.includes(gestern) && !terminAnsicht.includes("Neueste angezeigte Quelle: " + aktuell)
+    && !terminAnsicht.includes("radar2-status--fresh"));
+for (const kategorie of ["mentions", "dynamics", "articles"]) {
+  incident.setBriefing({ currentRadarState: { ...radarIncident, status: "stale", dynamics: [],
+    [kategorie]: [termin], environment: {} } });
+  const ansicht = incident.render();
+  check(`Gespeicherter Kalenderlink bleibt als Termin sichtbar (${kategorie})`,
+    ansicht.includes("Termin am " + aktuell) && ansicht.includes('href="https://q.de/a5"')
+      && ansicht.includes("Ohne belegtes Quellendatum") && !ansicht.includes("radar2-status--fresh")
+      && ansicht.includes("keine neuere Veröffentlichung belegt"));
+}
 incident.setSegment("party");
 incident.setBriefing({ currentRadarState: { ...radarIncident,
   dynamics: [], articles: [

@@ -33,8 +33,8 @@ const mentionArgs = { ...args, knowledgeObjects: [mentioned], kosById: { k0: men
     summary: "Alex Muster spricht zu dem internationalen Bericht." }] } };
 const own = R.buildCurrentRadarState(mentionArgs);
 assert.equal(own.anzeige.mentions.length, 1);
-assert.equal(own.anzeige.summary.line1, "Eine angezeigte Quelle nennt deinen Namen. Neuester Quellenstand: 2026-09-11.");
-assert.doesNotMatch(own.anzeige.summary.line1, /Aktuell|Heute/);
+assert.equal(own.anzeige.summary.line1, "Eine angezeigte Quelle nennt deinen Namen.");
+assert.doesNotMatch(own.anzeige.summary.line1, /Aktuell|Heute|Quellenstand|2026-09-11/);
 assert.doesNotMatch(own.anzeige.summary.text, /keine zugeordneten Signale/);
 const other = R.buildCurrentRadarState({ ...mentionArgs, profile: { ...profile, id: "radar-test-zwei", fullName: "Robin Beispiel" } });
 assert.equal(other.mentions.length, 0, "Fremde Erwähnung wird nicht dem anderen Profil zugeschrieben");

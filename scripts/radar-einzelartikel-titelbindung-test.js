@@ -429,10 +429,95 @@ async function main(){
     const ausgabe = meldungen => M.ergaenze(ausgang, meldungen, zeit).currentRadarState.anzeige.environment.constituency;
     A.deepEqual(ausgabe([neueste, ...weitere]), [neueste]);
     A.equal(neueste.sourceUrl, varianten[0].url);
+    A.equal(neueste.terminTag, "2026-12-14");
+    A.equal(neueste.publishedAt, null);
+    A.equal(neueste.beobachtungsBeleg.art, "wahlkreis-termin");
+    const radar = M.ergaenze(ausgang, [neueste], zeit).currentRadarState;
+    A.equal(radar.status, "stale");
+    A.equal(radar.lastUpdated, null);
+    A.match(radar.anzeige.summary.line1, /Termin im Wahlkreis/);
+    A.doesNotMatch(radar.anzeige.summary.line1, /Originalveröffentlichung/);
     const [andererPfad, andereAuswahl] = await lese(andere);
     A.deepEqual(ausgabe([neueste, ...weitere, andererPfad, andereAuswahl]), [neueste, andererPfad, andereAuswahl]);
-    const mitBasislink = { currentRadarState: { environment: { constituency: [{ ...neueste, sourceUrl: kalender }] } } };
+    const mitBasislink = { currentRadarState: { environment: { constituency: [{ ...neueste, sourceUrl: kalender, terminTag: null }] } } };
     A.equal(M.ergaenze(mitBasislink, weitere, zeit), mitBasislink);
+    const [ohneAuswahl] = await lese([doc("rd-kalender-basis", "2026-12-12", kalender)]);
+    A.equal(ohneAuswahl.terminTag, null);
+    A.equal(ohneAuswahl.publishedAt, null);
+    A.equal(ohneAuswahl.sourceUrl, kalender);
+    const presse = "https://www.salzgitter.de/presse/synthetische-meldung.php";
+    const [mitPublikation] = await lese([doc("rd-presse", "2026-12-12", presse)]);
+    A.equal(mitPublikation.publishedAt, "2026-12-12T00:00:00.000Z");
+
+    // Der Producer kann dieselbe Quelle schon vor der lesenden Ergänzung
+    // als Erwähnung ausgeben. Die Dublette darf die Datumskorrektur nicht verdecken.
+    const tag = "2026-12-18";
+    const jetzt = new Date(`${tag}T12:00:00Z`);
+    const tagUrl = `${kalender}?sp%3AstartDateKey=${tag}`;
+    const alt = { id: "radar-alt", documentId: "rd-kalender-heute", vorgangId: "test-kalender",
+      title: titel, sourceUrl: tagUrl, publishedAt: "2026-12-17T23:03:21Z",
+      beobachtungsBeleg: { art: "anderer-beleg", documentIds: ["rd-kalender-heute"] } };
+    const gespeichertesRadar = { available: true, status: "fresh", lastUpdated: alt.publishedAt,
+      mentions: [alt], articles: [alt], dynamics: [{ ...alt, lastUpdatedAt: alt.publishedAt }],
+      environment: { constituency: [alt] } };
+    const gespeichert = { currentRadarState: { ...gespeichertesRadar, anzeige: structuredClone(gespeichertesRadar) } };
+    const vorher = structuredClone(gespeichert);
+    const aktuellerFund = await M.lese(profil, { now: jetzt, storage: { supabaseRequest: async () => [
+      { ...doc(alt.documentId, tag, tagUrl), published_at: alt.publishedAt }
+    ] } });
+    for (const meldungen of [aktuellerFund, []]) {
+      const radar = M.ergaenze(gespeichert, meldungen, jetzt).currentRadarState;
+      A.equal(radar.status, "stale");
+      A.equal(radar.lastUpdated, null);
+      for (const state of [radar, radar.anzeige]) {
+        const karten = [...state.mentions, ...state.dynamics, ...state.articles, ...state.environment.constituency];
+        A.equal(karten.length, 4);
+        for (const karte of karten) {
+          A.equal(karte.terminTag, tag);
+          A.equal(karte.publishedAt, null);
+          A.equal(karte.lastUpdatedAt, undefined);
+          A.equal(karte.sourceUrl, tagUrl);
+          A.equal(karte.vorgangId, alt.vorgangId);
+          A.deepEqual(karte.beobachtungsBeleg, alt.beobachtungsBeleg);
+        }
+      }
+    }
+    A.deepEqual(gespeichert, vorher);
+
+    const radarState = require("../lib/helmut/radarState");
+    const name = "Alex Muster";
+    const ko = { id: "ko-kalender", vorgang_id: alt.vorgangId, status: "neu", understanding_status: "complete",
+      display_title: titel, mentioned_mps: [name], source_document_count: 1 };
+    const [zugelassen] = await P.filterCandidates({
+      getPublicationSourceIdentities: async () => ({ [ko.id]: [{ url: tagUrl }] })
+    }, [ko]);
+    const stand = radarState.buildCurrentRadarState({ profile: { ...profil, fullName: name },
+      knowledgeObjects: [zugelassen], kosById: { [ko.id]: zugelassen }, now: jetzt, sourcesByVorgang: {
+        [ko.vorgang_id]: [{ id: alt.documentId, url: tagUrl, title: titel, published_at: alt.publishedAt,
+          summary: `${name} eröffnet die Ausstellung.`, source_type: "media" }]
+      } });
+    A.equal(stand.anzeige.mentions.length, 1);
+    // Nachgelieferte Originale können mit älteren Zusammenfassungen und
+    // Zuordnungsbelegen aus dem gespeicherten Bestand zusammentreffen.
+    stand.anzeige.summary.line1 = `Eine angezeigte Quelle nennt deinen Namen. Neuester Quellenstand: ${tag}.`;
+    stand.anzeige.mentions[0].evidence = `Die Quelle vom ${tag} nennt deinen Namen. Eine Bewertung des Tons oder der Resonanz liegt nicht vor.`;
+    const korrigiert = M.ergaenze({ currentRadarState: stand }, aktuellerFund, jetzt).currentRadarState.anzeige;
+    A.equal(korrigiert.mentions[0].sourceUrl, tagUrl);
+    A.equal(korrigiert.mentions[0].terminTag, tag);
+    A.doesNotMatch(korrigiert.summary.text, /2026-12-18|Neuester Quellenstand/);
+    A.match(korrigiert.summary.line1, /Eine angezeigte Quelle nennt deinen Namen/);
+    A.doesNotMatch(korrigiert.mentions[0].evidence, /2026-12-18|Quelle vom/);
+    A.match(korrigiert.mentions[0].evidence, /nennt deinen Namen.*Eine Bewertung des Tons/);
+    const altDynamik = { ...alt, signalLabel: "Belegte Aktualisierung",
+      evidence: `Die Originalquelle vom ${tag} belegt einen neuen Sachstand.`,
+      beobachtungsBeleg: { art: "weitere-berichte", publishedAt: alt.publishedAt, documentIds: [alt.documentId] } };
+    const kalenderDynamik = M.ergaenze({ currentRadarState: { dynamics: [altDynamik] } }, [], jetzt)
+      .currentRadarState.anzeige.dynamics[0];
+    A.equal(kalenderDynamik.sourceUrl, tagUrl);
+    A.equal(kalenderDynamik.terminTag, tag);
+    A.equal(kalenderDynamik.signalLabel, "Kalenderhinweis");
+    A.doesNotMatch(kalenderDynamik.evidence, /2026-12-18|neuen Sachstand/);
+    A.equal(kalenderDynamik.beobachtungsBeleg.publishedAt, undefined);
   });
   A.equal(count,15);A.deepEqual(forbidden,[]);console.log(`${count}/${count} Radar-Artikelgruppen bestanden; keine Modelle oder Productionwrites.`);
 }

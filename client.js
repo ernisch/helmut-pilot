@@ -8713,10 +8713,11 @@ function radarVerarbeitungHeute(state) {
 function renderRadarHeader(state, quellenzeiten) {
   const compact = compactCustomerLayout();
   const jetzt = Date.now();
-  let updated = null;
+  let updated = null, kalenderSichtbar = false;
   // Die Abschnitte melden die Daten ihrer gerenderten Quellen nach Abgleich,
   // Filterung und Kappung. Der gespeicherte Stand beschreibt den groesseren Bestand.
-  for (const datum of quellenzeiten) {
+  for (const { datum, kalender } of quellenzeiten) {
+    kalenderSichtbar ||= kalender;
     const zeit = Date.parse(datum);
     if (zeit <= jetzt && (!updated || zeit > Date.parse(updated))) updated = datum;
   }
@@ -8741,15 +8742,18 @@ function renderRadarHeader(state, quellenzeiten) {
   </div>`;
   const disruptionNote = disruption && radarStateHasContent(state)
     ? `<p class="radar2-refresh-note" data-radar-read-error>${escapeHtml(disruption.title)}. ${escapeHtml(disruption.sub)} Vorhandene Inhalte bleiben sichtbar.</p>` : "";
-  const staleNote = stale && radarStateHasContent(state) ? `<p class="radar2-refresh-note">${geprueft
-    ? "Im geprüften Zeitraum gibt es keine neueren belegten Hinweise. Vorhandene Hinweise bleiben sichtbar."
+  const zeigeStandHinweis = stale && radarStateHasContent(state);
+  const staleNote = zeigeStandHinweis ? `<p class="radar2-refresh-note">${kalenderSichtbar
+    ? "Für diese Ansicht ist keine neuere Veröffentlichung belegt. Termine bleiben sichtbar."
+    : geprueft ? "Im geprüften Zeitraum gibt es keine neueren belegten Hinweise. Vorhandene Hinweise bleiben sichtbar."
     : "In diesem gespeicherten Radar liegt kein neuerer belegter Hinweis vor. Vorhandene Hinweise bleiben sichtbar."}</p>` : "";
   // Design 17.12.2026 (Handy): Eine Stand-Zeile; Hinweis zum Stand und Quellenabdeckung stehen unter „Details“.
   // Eine Lesestörung bleibt sichtbar (kein falsches Grün).
   // Die Stand-Zeile selbst klappt auf: darunter ein kurzer Hinweis zum Stand und die Quellenabdeckung (Handy).
   // Die Mandat-Zeile entfaellt hier; sie steht im Briefing und im Profil.
-  const staleKurz = stale && radarStateHasContent(state)
-    ? `<p class="radar2-refresh-note">${geprueft ? "Keine neueren belegten Hinweise im geprüften Zeitraum." : "Kein neuerer belegter Hinweis."}</p>` : "";
+  const staleKurz = zeigeStandHinweis
+    ? `<p class="radar2-refresh-note">${kalenderSichtbar ? "Keine neuere Veröffentlichung belegt."
+      : geprueft ? "Keine neueren belegten Hinweise im geprüften Zeitraum." : "Kein neuerer belegter Hinweis."}</p>` : "";
   const kopfDetails = `<details class="ui-customer-disclosure radar2-header-details">
     <summary class="radar2-status radar2-status--${fresh ? "fresh" : "stale"}"><span class="radar2-status-dot" aria-hidden="true"></span><span>${escapeHtml(label)}</span>${uiIcon("chevron")}</summary>
     <div class="ui-customer-disclosure-content">${staleKurz}${provenance}</div>
@@ -8768,11 +8772,12 @@ function renderRadarHeader(state, quellenzeiten) {
 // --- Persönliche Zusammenfassung --------------------------------------------
 function renderRadarSummary(state) {
   const s = state.summary || {};
-  const dynamics = radarOpenableItems(state.dynamics).length;
+  const dynamics = radarOpenableItems(state.dynamics).filter(item => !Object.hasOwn(item, "terminTag")).length;
   const environment = ["party", "constituency", "committees"]
     .reduce((sum, key) => sum + radarOpenableItems(state.environment?.[key])
-      .filter(i => !["geplanter-ausschusstermin", "eigene-veroeffentlichung", "wahlkreis-veroeffentlichung",
-        "ausschuss-veroeffentlichung"].includes(i.beobachtungsBeleg?.art)).length, 0);
+      .filter(i => !Object.hasOwn(i, "terminTag")
+        && !["geplanter-ausschusstermin", "eigene-veroeffentlichung", "wahlkreis-veroeffentlichung",
+          "ausschuss-veroeffentlichung"].includes(i.beobachtungsBeleg?.art)).length, 0);
   const line2 = dynamics === 1 ? "In Ihrem politischen Umfeld wird eine Entwicklung beobachtet."
     : dynamics > 1 ? `In Ihrem politischen Umfeld werden ${dynamics} Entwicklungen beobachtet.`
       : environment === 1 ? "Eine Entwicklung aus Ihrem politischen Umfeld ist relevant."
@@ -8795,7 +8800,7 @@ function radarHighlight(text) {
 
 function renderRadarQuellenliste(items, render, quellenzeiten, datumsfeld = "publishedAt") {
   return items.map(item => {
-    quellenzeiten?.push(item[datumsfeld]);
+    quellenzeiten?.push({ datum: item[datumsfeld], kalender: Object.hasOwn(item, "terminTag") });
     return render(item);
   }).join("");
 }
@@ -8849,10 +8854,17 @@ function radarKarteMitBeleg(markup, item, href, compact, label, context, titelVo
   return markup + renderCustomerDisclosure(label, voll + context + renderSourceNotice(item, href) + renderDipBeratungsstand(item, href));
 }
 
+function radarKartenzeit(item, datum, label = "") {
+  const termin = radarTime(item.terminTag);
+  if (termin) return `Termin am ${termin}`;
+  const zeit = radarTime(datum);
+  return zeit ? label + zeit : "";
+}
+
 function renderRadarMentionCard(m) {
   const compact = compactCustomerLayout();
   const href = radarItemHref(m);
-  const time = radarTime(m.publishedAt);
+  const time = radarKartenzeit(m, m.publishedAt);
   const tag = m.mentionLabel
     ? `<span class="radar2-tag radar2-tag--${m.mentionTone === "critical" ? "critical" : "neutral"}">${escapeHtml(m.mentionLabel)}</span>`
     : "";
@@ -8907,7 +8919,7 @@ function renderRadarEnvironment(state, quellenzeiten) {
 function renderRadarEnvRow(e) {
   const compact = compactCustomerLayout();
   const href = radarItemHref(e);
-  const time = radarTime(e.publishedAt);
+  const time = radarKartenzeit(e, e.publishedAt);
   const rel = e.relationLabel ? `<span class="radar2-tag radar2-tag--neutral radar2-tag--sm">${escapeHtml(uiSieText(e.relationLabel))}</span>` : "";
   const evidence = e.beobachtungsBeleg && e.evidence;
   const titelE = radarTitelAnzeige(e.title || "Vorgang", compact);
@@ -8944,7 +8956,7 @@ function renderRadarDynamics(state, quellenzeiten) {
 function renderRadarDynamicCard(d) {
   const compact = compactCustomerLayout();
   const href = radarItemHref(d);
-  const time = radarTime(d.lastUpdatedAt);
+  const time = radarKartenzeit(d, d.lastUpdatedAt, compact ? "Signalstand " : "");
   const titelD = radarTitelAnzeige(d.title || "Entwicklung", compact);
   const tag = d.signalLabel ? `<span class="radar2-tag radar2-tag--signal">${escapeHtml(d.signalLabel)}</span>` : "";
   const context = (d.evidence ? `<p class="radar2-dyn-evidence"><strong>Beleg zum Signal:</strong> ${escapeHtml(uiSieText(d.evidence))}</p>` : "") + radarAdditionalContext(d);
@@ -8953,7 +8965,7 @@ function renderRadarDynamicCard(d) {
     <div class="radar2-card-body">
       <h3 class="radar2-card-title">${escapeHtml(titelD.text)}</h3>
       ${compact ? "" : context}
-      <div class="radar2-card-foot">${tag}${compact ? `<span class="radar2-card-sub">${escapeHtml(d.sourceName || "Quelle")}${time ? ` · Signalstand ${escapeHtml(time)}` : ""}</span>`
+      <div class="radar2-card-foot">${tag}${compact ? `<span class="radar2-card-sub">${escapeHtml(d.sourceName || "Quelle")}${time ? ` · ${escapeHtml(time)}` : ""}</span>`
         : time ? `<span class="radar2-card-sub">${escapeHtml(time)}</span>` : ""}</div>
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
@@ -9003,7 +9015,7 @@ function radarArticleMatchesFilter(a, key) {
 
 function renderRadarArticleRow(a) {
   const href = radarItemHref(a);
-  const time = radarTime(a.publishedAt);
+  const time = radarKartenzeit(a, a.publishedAt);
   const compact = compactCustomerLayout();
   const titelA = radarTitelAnzeige(a.title || "Artikel", compact);
   const relLabel = radarPrimaryRelationLabel(a.relationTypes);

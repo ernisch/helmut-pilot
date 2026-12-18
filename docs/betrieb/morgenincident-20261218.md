@@ -107,6 +107,16 @@ Der bestehende Regressionstest prüft jetzt auch die frühe Abdeckungsquittung u
 
 ## Redaktionelle Radar-Abnahme nach dem Quellenfenster um 13 Uhr
 
-Die Standzeile nannte den 18. Dezember im Segment Partei/Fraktion, dessen drei sichtbare Quellen vom 16. Dezember stammten. In dessen erweiterter Anzeige war der 17. Dezember der jüngste Stand. Erst im Segment Wahlkreis war ein Originalhinweis mit Datum 18. Dezember sichtbar.
+Die Standzeile nannte den 18. Dezember im Segment Partei/Fraktion, dessen drei sichtbare Quellen vom 16. Dezember stammten. In dessen erweiterter Anzeige war der 17. Dezember der jüngste Stand. Erst im Segment Wahlkreis war ein Originalhinweis mit Datum 18. Dezember sichtbar. Die kommunale Originalseite bezeichnet dieses Datum als Veranstaltungstermin.
 
 Der Radar-Kopf verwendete das Maximum des gesamten geladenen Bestands. Die Auswahl der sichtbaren Karten lief getrennt davon. Die Standzeile leitet ihr Datum jetzt aus den Quellen ab, die nach Segmentwahl, Lage-Abgleich, Vorschaugrenze und Artikelfilter tatsächlich gerendert wurden. Der Offline-Regressionstest prüft diese beobachtete Datumsfolge mit synthetischen Inhalten, den Artikelfilter sowie fehlende und nicht öffnende Quellen.
+
+### Termin und Veröffentlichung im Wahlkreis
+
+Bei fünf Datumsvarianten der betroffenen kommunalen Kalenderquelle stimmten der Tag der vom Nachrichtenanbieter gemeldeten Publikationszeit und der in der Originaladresse gewählte Veranstaltungstag überein. Alle fünf Zeitangaben lagen zwischen 00:01 und 00:05 Uhr Berliner Zeit. Die geöffnete Originalseite belegte Datum und Uhrzeit der Veranstaltung am 18. Dezember. Ein Veröffentlichungsdatum war dort nicht ausgewiesen.
+
+Der Radar-Leser übernimmt den Kalenderlink und den belegten Termin weiterhin. Der Termin erhält eine eigene Datumsangabe und fließt nicht als Publikationsdatum in die Radar-Frische ein. Der bestehende Test zur Zusammenführung der Kalender-URLs und der Radar-Renderertest decken beide Ausgaben ab. Die Prüfung umfasst auch eine reguläre Meldung derselben Domain mit geliefertem Publikationsdatum.
+
+Die unabhängige Prüfung reproduzierte den Fehler auch bei bereits sichtbaren Kalenderkarten. Die Dublettenprüfung übersprang den korrigierten Nachtrag, wenn der Artikel schon im Bestand stand. Die Leseprojektion bindet das Terminmerkmal daher direkt aus der Originaladresse jeder betroffenen Bestandskarte vor dem Dublettenabgleich. Ein zusätzlicher Gegenfall deckt Erwähnungen, Umfeld, Entwicklungen und Artikelliste mit und ohne Nachtrag ab.
+
+Die Quellenzeit steht gebündelt in der Standzeile und am jeweiligen Original. Die Zusammenfassung zählt belegte Namensnennungen. Der Zuordnungsbeleg erklärt die Nennung und enthält keine zweite Datumsangabe. Beim Lesen eines älteren Kalenderbestands werden die daraus abgeleiteten Texte ebenfalls berichtigt.
