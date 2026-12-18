@@ -303,7 +303,13 @@ class DevelopmentBoundaries(unittest.TestCase):
         # supervisor bytes run inside a KillMode=control-group unit on target.
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory); wrapper=root/'host.py';wrapper.write_text(M.HOST_COMMAND)
-            child=root/'child.py';child.write_text('import os,time,pathlib\npathlib.Path('+repr(str(root/'pid'))+').write_text(str(os.getpid()))\ntime.sleep(30)\n')
+            child=root/'child.py'
+            child.write_text('import os,time,pathlib\n'
+                             'pid=pathlib.Path(__file__).with_name("pid")\n'
+                             'pending=pid.with_suffix(".pending")\n'
+                             'pending.write_text(str(os.getpid()))\n'
+                             'pending.replace(pid)\n'
+                             'time.sleep(30)\n')
             parent_code=('import subprocess,sys,time\np=subprocess.Popen([sys.executable,"-I","-S","-B",'
                 +repr(str(wrapper))+',str(__import__("os").getpid()),str(time.monotonic()+15),"host","60011","60012",sys.executable,"-I","-S",'
                 +repr(str(child))+'])\ntime.sleep(.5)\n')

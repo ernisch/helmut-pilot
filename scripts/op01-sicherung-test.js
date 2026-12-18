@@ -2,28 +2,37 @@
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { loeschdatum } = require("./op01-sicherung");
+const { loeschdatum, ssdArbeitsordner } = require("./op01-sicherung");
 const { nachlaufSql } = require("./op01-wiederanlaufschutz");
 
 const bin = process.env.HELMUT_OP01_PG_BIN;
 assert(path.isAbsolute(bin || ""), "HELMUT_OP01_PG_BIN ist der absolute Pfad zur vorhandenen PostgreSQL-Version");
 assert.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv");
-const root = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "op01-test-"));
+const testOrdner = process.env.HELMUT_OP01_TEST_ORDNER;
+assert(testOrdner, "HELMUT_OP01_TEST_ORDNER muss auf einem verschluesselten SSD-Testimage liegen");
+const root = fs.mkdtempSync(path.join(ssdArbeitsordner(testOrdner).ordner, "test-"));
 const cluster = path.join(root, "pg");
+const restoreOrdner = path.join(root, "restore");
+const pruefBin = path.join(root, "bin");
+const beleg = path.join(root, "temp-pfade");
 const psqlArgs = ["-h", root, "-U", "postgres", "-d", "postgres", "-XqAt", "-v", "ON_ERROR_STOP=1"];
 let laeuft = false;
 let passed = 0;
-const umgebung = { PATH: "/usr/bin:/bin", LANG: "C", TZ: "UTC", PGCONNECT_TIMEOUT: "5" };
+const umgebung = { PATH: "/usr/bin:/bin", LANG: "C", TZ: "UTC", PGCONNECT_TIMEOUT: "5",
+  TMPDIR: root, TMP: root, TEMP: root, HOME: root };
 function native(name, args, input) {
-  const result = spawnSync(path.join(bin, name), args, { env: umgebung, encoding: "utf8", input, timeout: 35000 });
+  const result = spawnSync(path.join(bin, name), args, { cwd: root, env: umgebung, encoding: "utf8", input, timeout: 35000 });
   assert.equal(result.status, 0, name + " " + (result.error || result.stderr));
   return result.stdout.trim();
 }
 function sql(anweisungen) { return native("psql", psqlArgs, anweisungen); }
 function cli(befehl, options, { fehler, env = process.env } = {}) {
-  const args = Object.entries(options).flatMap(([name, wert]) => ["--" + name, wert]);
+  const restore = befehl === "wiederherstellen" || befehl === "nachlauf-pruefen";
+  const werte = restore ? { arbeitsordner: restoreOrdner, ...options, "pg-bin": pruefBin } : options;
+  const args = Object.entries(werte).flatMap(([name, wert]) => wert === undefined ? [] : ["--" + name, wert]);
   const result = spawnSync(process.execPath, [path.join(__dirname, "op01-sicherung.js"), befehl, ...args], {
     env, encoding: "utf8", timeout: 45000
   });
@@ -39,7 +48,23 @@ function cli(befehl, options, { fehler, env = process.env } = {}) {
 }
 function ok(name) { console.log("PASS " + name); passed++; }
 
+function shellText(wert) { return "'" + wert.replaceAll("'", "'\\''") + "'"; }
+
 try {
+  fs.mkdirSync(restoreOrdner, { mode: 0o700 });
+  fs.mkdirSync(pruefBin, { mode: 0o700 });
+  for (const name of ["initdb", "pg_ctl", "psql", "pg_restore"]) {
+    fs.writeFileSync(path.join(pruefBin, name), `#!/bin/sh
+case "$PWD" in ${shellText(restoreOrdner)}/op01-*) ;; *) exit 61 ;; esac
+[ "$PWD" = "$TMPDIR" ] && [ "$PWD" = "$TMP" ] && [ "$PWD" = "$TEMP" ] && [ "$PWD" = "$HOME" ] || exit 62
+if [ ${name} = pg_restore ]; then
+  [ -f "$PWD/pg/PG_VERSION" ] && [ -f "$PWD/pg.log" ] && [ -s "$PWD/sicherung" ] &&
+    [ -S "$PWD/.s.PGSQL.5432" ] || exit 63
+fi
+printf '%s\\n' ${name} >> ${shellText(beleg)}
+exec ${shellText(path.join(bin, name))} "$@"
+`, { mode: 0o700 });
+  }
   assert.equal(loeschdatum(new Date("2026-01-31T12:00:00Z")), "2026-04-30");
   assert.equal(loeschdatum(new Date("2026-03-30T22:30:00Z")), "2026-06-30");
   ok("Drei Kalendermonate in Berliner Zeit mit Monatsende");
@@ -99,6 +124,11 @@ try {
   assert.equal(fs.statSync(schluessel).size, 32);
   ok("Schluessel ist privat und wird nie ueberschrieben");
 
+  const tablespace = path.join(root, "tabellenablage");
+  fs.mkdirSync(tablespace, { mode: 0o700 });
+  sql("create tablespace op01_test_ablage location '" + tablespace + "'");
+  sql("create table public.op01_test_ablage (id integer primary key) tablespace op01_test_ablage;" +
+    "insert into public.op01_test_ablage values (1)");
   const quellQuittung = cli("sichern", optionen, { env: { ...process.env, PGOPTIONS: "-c statement_timeout=1" } });
   assert.equal(quellQuittung.schluessel, id);
   assert(quellQuittung.dumpBytes > 0 && quellQuittung.policies > 0);
@@ -127,11 +157,24 @@ try {
   assert.equal(cli("pruefen", { archiv: kopie, schluessel }).sha256, quellQuittung.sha256);
   ok("Rueckgelesene Kopie und atomarer Schutz vor Ueberschreiben");
 
-  const restore = cli("wiederherstellen", { archiv: kopie, "pg-bin": bin, schluessel });
+  const restoreEingabe = { archiv: kopie, schluessel };
+  cli("wiederherstellen", { ...restoreEingabe, arbeitsordner: undefined }, { fehler: /--arbeitsordner fehlt/ });
+  cli("wiederherstellen", { ...restoreEingabe, arbeitsordner: "." }, { fehler: /Absoluter Arbeitsordner/ });
+  const ausbruch = path.join(root, "ausbruch");
+  fs.symlinkSync(os.tmpdir(), ausbruch);
+  cli("wiederherstellen", { ...restoreEingabe, arbeitsordner: ausbruch }, { fehler: /nicht nachweisbar/ });
+  assert(!fs.existsSync(beleg));
+  ok("Fehlende, relative und auf das Systemvolume umgeleitete Ziele starten keinen Restore");
+
+  const restore = cli("wiederherstellen", restoreEingabe);
   assert.equal(restore.wiederhergestellt, true);
   assert.equal(restore.wiederfreigabe, false);
   assert.equal(restore.sha256, quellQuittung.sha256);
   assert(restore.tabellenGeprueft >= quellQuittung.tabellenPublic + 4);
+  const aufrufe = new Set(fs.readFileSync(beleg, "utf8").trim().split("\n"));
+  assert.deepEqual(aufrufe, new Set(["initdb", "pg_ctl", "psql", "pg_restore"]));
+  assert.deepEqual(fs.readdirSync(restoreOrdner), []);
+  ok("PostgreSQL-Prozesse, Socket, Log, PGDATA und Arbeitskopie lagen im verschluesselten Testimage");
   ok("Restore in zweitem Cluster mit RLS, App-Auth, GoTrue-Testbestand und synthetischem OP-03-Register");
 
   const nachlaufDir = path.join(root, "nachlauf");
@@ -288,6 +331,7 @@ try {
   bytes[bytes.length - 4] ^= 1;
   fs.writeFileSync(manipuliert, bytes, { mode: 0o600 });
   cli("wiederherstellen", { archiv: manipuliert, "pg-bin": bin, schluessel }, { fehler: /authenticat/i });
+  assert.deepEqual(fs.readdirSync(restoreOrdner), []);
   cli("schluessel", { schluessel: falscherSchluessel });
   cli("pruefen", { archiv, schluessel: falscherSchluessel }, { fehler: /manifest|authenticat/i });
   ok("Manipulierte Archive und ein fremder Schluessel sperren den Restore");

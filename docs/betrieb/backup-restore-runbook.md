@@ -45,12 +45,22 @@ node scripts/op01-sicherung.js kopieren --archiv <archivordner>/stand.hlb \
 node scripts/op01-sicherung.js pruefen --archiv <kopieordner>/stand.hlb \
   --schluessel <schluesselordner>/op01.key
 node scripts/op01-sicherung.js wiederherstellen --archiv <kopieordner>/stand.hlb \
-  --pg-bin <pg-bin> --schluessel <schluesselordner>/op01.key
+  --pg-bin <pg-bin> --schluessel <schluesselordner>/op01.key \
+  --arbeitsordner <ssd-arbeitsordner>
 ```
 
 Wiederherstellung prüft zuerst die ganze verschlüsselte Kopie und verwendet
-einen frischen, temporären PostgreSQL-Cluster ohne TCP-Listener. Die Quittung
-nennt die Quellversion. Der Drill vergleicht nach dem Restore Objekte, Rollen,
+einen frischen, temporären PostgreSQL-Cluster ohne TCP-Listener. Für
+`<ssd-arbeitsordner>` auf dem Mac das verschlüsselte Image von der externen
+`Nohut SSD` einhängen und darin einen eigenen Ordner mit Modus 0700 verwenden.
+Der absolute Pfad muss kurz und frei von Leerzeichen sein, etwa
+`/Volumes/OP01/arbeit`. Das Werkzeug prüft die Verschlüsselung des eingehängten
+Images und dessen Ablage auf der USB-SSD. Ohne diesen Nachweis bricht es vor
+dem Anlegen der Arbeitskopie ab. Arbeitskopie, Cluster mit Standard-Tablespace,
+Socket, PostgreSQL-Log und temporäre Dateien der PostgreSQL-Prozesse bleiben im
+privaten SSD-Arbeitsverzeichnis. Tablespace-Zuordnungen werden für den Drill
+auf den lokalen Standard-Tablespace abgebildet. Die Quittung nennt die
+Quellversion. Der Drill vergleicht nach dem Restore Objekte, Rollen,
 Relationsrechte, Policies und Tabellenbestände. Er entfernt die Testdatenbank
 nach bestätigtem Stopp. Den lokalen Drill nur mit synthetischen Daten betreiben.
 Rollenpasswörter, externe Secrets, Rechte und Einstellungen auf Datenbankebene,
@@ -75,7 +85,8 @@ Storage-Dateien und die gebundene Löschung einer fälligen Testkopie.
 Gezielte Wiederholung bei Änderung des Sicherungswegs:
 
 ```sh
-HELMUT_OP01_PG_BIN=<pg-bin> node scripts/lokal.js -- node scripts/op01-sicherung-test.js
+HELMUT_OP01_PG_BIN=<pg-bin> HELMUT_OP01_TEST_ORDNER=<ssd-arbeitsordner> \
+  node scripts/lokal.js -- node scripts/op01-sicherung-test.js
 ```
 
 ### Betriebsfreigabe und Rückweg
@@ -121,7 +132,8 @@ privaten Datei auf dem verschlüsselten Betreiber-Dateisystem.
 node scripts/op01-sicherung.js nachlauf-siegeln --archiv <archiv> \
   --schluessel <schluessel> --protokoll <private-eingabe> --journal <getrenntes-journal>
 node scripts/op01-sicherung.js nachlauf-pruefen --archiv <archiv> \
-  --pg-bin <pg-bin> --schluessel <schluessel> --journal <getrenntes-journal> \
+  --pg-bin <pg-bin> --schluessel <schluessel> --arbeitsordner <ssd-arbeitsordner> \
+  --journal <getrenntes-journal> \
   --journal-sha256 <aus-unabhaengiger-bestaetigung> --stichtag <bestaetigtes-ende>
 ```
 
@@ -308,7 +320,7 @@ tar -C backups -cz <stamp> | gpg --symmetric --cipher-algo AES256 -o <stamp>.tar
 
 # Entschlüsselungs-Probe (mindestens 1x je Schlüssel durchführen — eine
 # nie entschlüsselte Offsite-Kopie ist keine Sicherung):
-age -d -i backup-key.txt <stamp>.tar.gz.age | tar -xz -C /tmp/restore-probe
+age -d -i backup-key.txt <stamp>.tar.gz.age | tar -xz -C <ssd-arbeitsordner>
 ```
 
 - Klartext-Archive (ohne `.age`/`.gpg`) NIE hochladen oder kopieren; nach dem
@@ -398,7 +410,7 @@ angefasst** (Schritt 1, Export).
 
 1. Export: `node scripts/backup-export.js` (read-only, gegen Production erlaubt).
 2. Wiederherstellung, wahlweise:
-   - Strukturübung ohne Netz: `node scripts/restore-drill.js --backup backups/<stamp> --local /tmp/helmut-drill`
+   - Strukturübung ohne Netz: `node scripts/restore-drill.js --backup backups/<stamp> --local <ssd-arbeitsordner>/helmut-drill`
    - Echte DB-Übung (separates Free-Tier-Testprojekt, Bootstrap siehe oben):
      `TARGET_SUPABASE_SERVICE_ROLE_KEY=<ziel-key> node scripts/restore-drill.js --backup backups/<stamp> --target-url https://<testprojekt>.supabase.co`
 3. Validierung: Skript prüft jede Tabelle gegen das Manifest (Zeilenzahlen)
@@ -428,7 +440,7 @@ angefasst** (Schritt 1, Export).
    - Testdaten gelöscht am <Datum/Uhrzeit>, verifiziert (Projekt gelöscht + lokale Dateien entfernt)
    ```
 7. **Sichere Löschung der Testdaten (Pflicht-Abschluss):** lokales
-   Zielverzeichnis entfernen (`rm -rf /tmp/helmut-drill`), das Testprojekt
+   Zielverzeichnis auf der SSD entfernen, das Testprojekt
    vollständig löschen (Supabase: Project Settings → General → Delete project)
    oder zurücksetzen, den Ziel-Service-Key verwerfen; Löschung im Betriebs-Log
    bestätigen. Die Rohdateien enthalten personenbezogene Daten — nie liegen
