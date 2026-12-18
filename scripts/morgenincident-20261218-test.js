@@ -131,6 +131,30 @@ test("18.12.2026: Nachholung bringt bestätigte Inhalte ohne falsche Erfolgsquit
   assert.equal(rueckweg.paketStatus.quittungGebunden, false);
   assert.equal(rueckweg.paketStatus.vollstaendig, false);
   assert.deepEqual(rueckweg.lageBriefing.paragraphs, ausgabe.briefing.lageBriefing.paragraphs);
+
+  // Im ersten Quellenfenster auf dem neuen Release gab es keine neue
+  // Paketfassung. Die alte Erfolgsquittung blieb exakt an den Teilstand gebunden.
+  const historisch = quittung(L.STATUS_ERFOLG, teilfassung.zeile, "07:48:56");
+  rows.set(receiptId, { ...rows.get(receiptId), generated_at: historisch.erzeugtAm, payload: historisch });
+  const vorher = structuredClone(rows.get(teilfassung.zeile.id));
+  const folgefenster = { storage: store, ladeProfile: async () => [profile],
+    quellenBis: zeit("06:45:00").getTime(), deps: { isActiveMandate: () => true },
+    buildBriefing: async () => neu, buildLage: async () => lageAnsicht };
+  const berichtigt = await nachzug.nachziehen({ ...folgefenster, now: () => zeit("11:15:40") });
+  assert.equal(berichtigt.teilstandVeroeffentlicht, 1);
+  assert.equal(berichtigt.aufgewertet, 0);
+  assert.deepEqual(rows.get(teilfassung.zeile.id), vorher);
+  const beleg = rows.get(receiptId).payload;
+  assert.equal(beleg.status, L.STATUS_INCOMPLETE);
+  assert.deepEqual(beleg.teilAusgabeBeleg, A.ausPaket(vorher, 2));
+  assert.deepEqual(beleg.vorherigeQuittung, historisch);
+  const teilansicht = (await lese(zeit("11:15:41"))).briefing;
+  assert.equal(teilansicht.paketStatus.vollstaendig, false);
+  assert.equal(teilansicht.paketStatus.quittungGebunden, true);
+  assert.deepEqual(teilansicht.lageBriefing.paragraphs, ausgabe.briefing.lageBriefing.paragraphs);
+  assert.deepEqual(teilansicht.currentRadarState, ausgabe.briefing.currentRadarState);
+  assert.equal((await nachzug.nachziehen({ ...folgefenster, now: () => zeit("11:30:40") })).teilstandVeroeffentlicht, 0);
+  assert.equal(quittungsschreibvorgaenge, 2);
 });
 
 test("Belegte Ruhelage ohne neue Vorgänge besteht, eine leere Tagespriorität bleibt unvollständig", () => {
