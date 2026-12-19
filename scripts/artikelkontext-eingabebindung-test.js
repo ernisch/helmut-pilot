@@ -100,6 +100,48 @@ async function main() {
     assert.equal(bestandslesungen, 1);
     assert.equal(s.p.prompts.length, 1);
   });
+  await test("Gebundener Einzelartikel im gemischten Bestand quittiert nur exakt bestätigte Lektüre", async () => {
+    const f = fixture(), [doc] = f.cluster.documents;
+    const anderer = D.toRawDocumentRow({ title: "Lachswanderung im Fluss", summary: "Fischbestände und Laichplätze.",
+      url: "https://example.org/anderes-ereignis" });
+    const fremderBestand = [doc, anderer];
+    const s = pruefstand({ runId: "auftrag-lektuere-konflikt", listVorgangDocuments: async () => fremderBestand });
+    const rest = { quellenRestDokumentIds: [doc.id], deadlineMs: Date.now() + 120000 };
+    const alt = await run(f, s, rest);
+    assert.equal(alt.status, "saved");
+    const ko = { ...s.p.kos[0], understanding_status: "complete", source_document_count: 2 };
+    s.deps.findVorgangCandidates = async () => [ko];
+    s.deps.getExistingStreng = async id => id === ko.vorgang_id ? ko : null;
+    const start = s.p.schritte.length;
+    const lauf = (extra = {}) => run(f, s, { ...rest, vorgangId: undefined, ...extra });
+
+    const quittung = await lauf();
+    assert.equal(quittung.status, "duplicate");
+    assert.equal(quittung.promptBereitsGespeichert, true);
+    assert.deepEqual(quittung.promptDokumentIds, [doc.id]);
+    assert.deepEqual(s.p.schritte.slice(start), []);
+
+    const neu = await lauf({ artikelkontextVersuch: { ...f.beleg, text: f.beleg.text + " Neue belegte Fassung." } });
+    assert.equal(neu.status, "skipped-bestandslesefehler");
+    assert.equal(neu.begruendung, "artikel-bestandszuordnung-konflikt");
+    assert.equal(neu.promptDokumentIds, undefined);
+
+    let bestandslesungen = 0;
+    s.deps.listVorgangDocuments = async () => ++bestandslesungen === 1 ? fremderBestand : [doc];
+    assert.equal((await lauf()).status, "skipped-bestandslesefehler");
+
+    const maxDokumente = require("../lib/helmut/vorgang-identity").VORGANG_MAX_DOKUMENTE;
+    const voll = [doc, ...Array.from({ length: maxDokumente - 1 }, (_, i) => ({ ...anderer, id: "berg-" + i }))];
+    s.deps.listVorgangDocuments = async () => voll;
+    s.deps.findVorgangCandidates = async () => [{ ...ko, source_document_count: voll.length }];
+    assert.equal((await lauf()).zuordnungsgrund, "vorgang-voll");
+    s.deps.findVorgangCandidates = async () => [ko];
+
+    s.deps.listVorgangDocuments = async () => fremderBestand;
+    s.deps.getExistingStreng = async id => id === ko.vorgang_id ? { ...ko, ko_version: ko.ko_version + 1 } : null;
+    assert.equal((await lauf()).status, "skipped-bestandslesefehler");
+    assert.deepEqual(s.p.schritte.slice(start), [], "Kein Modell, keine Reservierung, kein Schreiben");
+  });
   await test("Volltextbudget zaehlt serialisierte Eingabe und setzt ganze nichtgesendete Quellen fort", async () => {
     const f = fixture(), hash = value => crypto.createHash("sha256").update(value).digest("hex");
     // Deklarierte synthetische Grosskontexte mit JSON-Escaping, kein Lasttest.

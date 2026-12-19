@@ -231,8 +231,12 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       { begruendung: "artikel-bestandszuordnung-nicht-pruefbar", lesefehler: "x", bestandStatus: "complete" }]) {
       const offen = await lauf(rest);
       assert.equal(offen.r.ok, false, JSON.stringify(rest)); assert.equal(offen.r.zurueckgestellt, true);
-      assert.match(offen.r.grund, /artikel-verarbeitung-offen: bestandslesefehler/);
+      assert.equal(offen.r.grund, `verstehen-uebersprungen: artikel-verarbeitung-offen: ${rest.begruendung}`);
     }
+    const zulässig = await lauf({ ...konflikt, zuordnungsgrund: "bestand-mehrere-ereignisse" });
+    assert.match(zulässig.r.grund, /artikel-bestandszuordnung-konflikt \(bestand-mehrere-ereignisse\)$/);
+    const unbekannt = await lauf({ ...konflikt, zuordnungsgrund: "privater-beispielwert" });
+    assert.match(unbekannt.r.grund, /artikel-bestandszuordnung-konflikt$/);
   });
   await test("KI-Fehlergrund des ersten Versuchs ueberlebt CAS-Sperre und Parken (08.12.2026)", async () => {
     const doc = docs[0];

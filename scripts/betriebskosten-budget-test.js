@@ -426,7 +426,8 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     const control = require("../lib/helmut/anbieter-steuerung"), ai = require("../lib/helmut/ai");
     const oldEnv = { ...process.env }, old = { request: https.request, mutate: storage.mutateAuthStore,
       profiles: storage.listFullProfiles, reserve: storage.reserveLlmCall, record: storage.recordLlmUsage,
-      control: control.steuerungAktiv, canSpend: storage.canSpendLlmForTenant, geldreserve: B.reserviere };
+      control: control.steuerungAktiv, rate: control.reserviere, sendCheck: B.pruefeSendung,
+      canSpend: storage.canSpendLlmForTenant, geldreserve: B.reserviere };
     const f = fixture({ ...CONTRACT, dailyLimitUsd: 2, startsAt: new Date(Date.now() - 60000).toISOString() });
     let requests = 0, native = USAGE, transportError = false, modelResponse = '{"ok":true}';
     let antwort503 = false, nachAntwort = () => {};
@@ -521,6 +522,25 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       assert.equal(requests, 7, "Auch eine als ungeklärt markierte Buchung sperrt den Anbieter");
       assert.equal(f.read()[B.KEY].calls[alt.id].reserved, buchVorher.calls[alt.id].reserved);
 
+      const reserveVorher = f.read()[B.KEY].bound;
+      const vorherigeEintraege = Object.keys(f.read()[B.KEY].calls);
+      control.steuerungAktiv = () => true;
+      control.reserviere = async () => { throw Error("offline-ratenpruefung"); };
+      await assert.rejects(ai.requestStructuredJson("Rate nicht prüfbar", {}, rest),
+        { message: "offline-ratenpruefung", kiNichtGesendet: true });
+      control.steuerungAktiv = () => false;
+      B.pruefeSendung = () => { throw Error("offline-senderpruefung"); };
+      await assert.rejects(ai.requestStructuredJson("Route nicht prüfbar", {}, rest),
+        { message: "offline-senderpruefung", kiNichtGesendet: true });
+      B.pruefeSendung = old.sendCheck;
+      const buchDanach = f.read()[B.KEY];
+      const neueEintraege = Object.values(buchDanach.calls).filter(t => !vorherigeEintraege.includes(t.id));
+      assert.equal(neueEintraege.length, 2);
+      assert(neueEintraege.every(t => t.status === "nicht-gesendet" && t.cost === 0));
+      assert.equal(buchDanach.bound, reserveVorher);
+      assert.equal(buchDanach.calls[alt.id].status, "ungeklaert");
+      assert.equal(requests, 7);
+
       const quellen = [{ vorgang_id: "vg-test", quellenbelege: [{ quelle_id: "q-test" }] }];
       const profil = { id: CONTRACT.profileId, committees: ["Arbeit und Soziales"] };
       const now = Date.now;
@@ -541,6 +561,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     } finally {
       https.request = old.request; storage.mutateAuthStore = old.mutate; storage.listFullProfiles = old.profiles;
       storage.reserveLlmCall = old.reserve; storage.recordLlmUsage = old.record; control.steuerungAktiv = old.control;
+      control.reserviere = old.rate; B.pruefeSendung = old.sendCheck;
       storage.canSpendLlmForTenant = old.canSpend; B.reserviere = old.geldreserve;
       for (const k of Object.keys(process.env)) if (!(k in oldEnv)) delete process.env[k]; Object.assign(process.env, oldEnv);
     }
