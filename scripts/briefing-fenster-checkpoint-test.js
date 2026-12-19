@@ -229,7 +229,8 @@ async function main() {
   await test("Der echte Morgenpfad waehlt die neue gebundene Fenstergrundlage und endet bei UNKNOWN vor jedem Build", async () => {
     const source=fs.readFileSync(require.resolve("../server"),"utf8");
     const start=source.indexOf("        const { heutiger, fenster } = briefingFrische.vertragAktiv()");
-    const end=source.indexOf("        const briefing = await withTimeout",start);A(start>0&&end>start);
+    const end=source.indexOf("        const eingang = paketKandidateneingang(tenantId);",start);
+    A(start>0&&end>start);
     const script=new vm.Script("(async()=>{"+source.slice(start,end)+"return {heutiger,fenster};})()");
     const w=welt([stand(day),stand("2026-11-13"),stand("2026-11-12","inhalt")]);
     const run=(ganztags=false)=>script.runInNewContext({briefingFrische:{...F,vertragAktiv:()=>true},briefingLauf:L,
