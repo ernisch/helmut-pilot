@@ -999,6 +999,10 @@ async function handleRequest(request, response) {
   }
 
   if (url.pathname === "/api/radar/archive") {
+    if (request.method === "GET" && url.searchParams.get("aktuell") === "1") {
+      if (previewMode) return sendPreviewReadOnly(response);
+      return handleAsync(response, async () => liesTagesradar(await activeProfile(politicianId)));
+    }
     return handleAsync(response, async () => getRadarArchive(await activeProfile(politicianId), Number(url.searchParams.get("days") || 92)));
   }
 
@@ -3956,7 +3960,7 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
     let radarQuellen;
     const eingang = paketKandidateneingang(politicianId);
     const [aktuell, lage] = await Promise.all([
-      phase(zeiten, "tagesradar", () => withTimeout(buildV3Briefing(profile, politicianId, { now: jetzt, ...eingang,
+      phase(zeiten, "tagesradar", () => withTimeout(buildTagesradar(profile, politicianId, { now: jetzt, ...eingang,
         erfasseRadarQuellen: quellen => { radarQuellen = quellen; } }), 5000, "tagesradar").catch(() => null)),
       phase(zeiten, "tageslage", () => withTimeout(buildLageBriefing(profile, { politicianId, cacheOnly: true, ...eingang }), 5000, "tageslage").catch(() => null))
     ]);
@@ -4029,7 +4033,7 @@ function paketKandidateneingang(userId) {
 
   // Teile bestätigte Rohbelege, ohne die Lage an laufende Paketreads zu
   // koppeln. Die Lage behält ihren Einzelleser und ihre eigene Aufbereitung.
-  async function leseQuellen(mandat, kos, policy, vorgangsweise = false) {
+  async function leseQuellen(mandat, kos, policy, vorgangsweise = false, teilstand = false) {
     await leseKandidaten(mandat, policy);
     if (vorgangsweise) {
       const belege = await Promise.all(kos.map(async ko => {
@@ -4044,7 +4048,7 @@ function paketKandidateneingang(userId) {
     const ungelesen = kos.filter(ko => !rohbelege.has(version(ko)));
     if (ungelesen.length) {
       const schluessel = new Map(ungelesen.map(ko => [ko.vorgang_id, version(ko)]));
-      const geladen = await storageModul.getPruefSourcesByVorgaenge(ungelesen, undefined, { ohneAufbereitung: true });
+      const geladen = await storageModul.getPruefSourcesByVorgaenge(ungelesen, undefined, { ohneAufbereitung: true, teilstand });
       for (const [id, docs] of Object.entries(geladen)) rohbelege.set(schluessel.get(id), docs);
     }
     const auswahl = Object.fromEntries([...rohbelege].filter(([key]) => ids.has(key))
@@ -4057,6 +4061,80 @@ function paketKandidateneingang(userId) {
 }
 
 const AUSSAGEN_DATEN = Symbol("gepruefte-korrekturauswahl");
+async function buildTagesradar(profile, userId, optionen = {}) {
+  const regel = require("./lib/helmut/publication-eligibility"), policy = regel.current();
+  const eingang = { ...paketKandidateneingang(userId), ...optionen };
+  const ausgeschlossen = new Set();
+  for (let versuch = 0; versuch < 2; versuch++) {
+    let quellenOffen = false, geleseneKandidaten = [];
+    const radar = await buildV3Briefing(profile, userId, { ...eingang, nurRadar: true,
+      leseKandidaten: async (mandat, filterstand) => {
+        const { alle, verstanden } = await eingang.leseKandidaten(mandat, filterstand);
+        if (!Array.isArray(alle)) return { alle, verstanden };
+        geleseneKandidaten = alle;
+        return ausgeschlossen.size ? { alle: alle.filter(ko => !ausgeschlossen.has(ko.id)),
+          verstanden: verstanden?.filter(ko => !ausgeschlossen.has(ko.id)) } : { alle, verstanden };
+      },
+      leseQuellen: async (mandat, kos, filterstand) => {
+        const quellen = await eingang.leseQuellen(mandat, kos, filterstand, false, true);
+        quellenOffen ||= kos.some(ko => !Object.hasOwn(quellen, ko.vorgang_id));
+        return quellen;
+      } });
+    if (policy.hash && radar.tagespaketGrundlage?.length) {
+      // Der begrenzte Anzeigestapel kann einen inzwischen gesperrten Link
+      // außerhalb seines Fensters nicht sehen. Nur die Ausgabekandidaten erneut binden.
+      const ids = new Set(radar.tagespaketGrundlage.map(ko => ko.id));
+      const vorgaenge = geleseneKandidaten.filter(ko => ids.has(ko.id));
+      if (vorgaenge.length !== ids.size) throw new regel.PublicationEligibilityError("radar-bindung-unvollstaendig");
+      const erlaubt = new Set((await regel.filterCandidates(storageModul, vorgaenge, policy)).map(ko => ko.id));
+      if (erlaubt.size !== vorgaenge.length) {
+        for (const id of ids) if (!erlaubt.has(id)) ausgeschlossen.add(id);
+        continue;
+      }
+    }
+    regel.assertSame(policy);
+    if (quellenOffen && radar.currentRadarState?.quality) {
+      radar.currentRadarState.quality.quellenOffen = true;
+      radar.currentRadarState.quality.namenssucheOhneTreffer = false;
+    }
+    return radar;
+  }
+  throw new regel.PublicationEligibilityError("radar-bindung-geaendert");
+}
+
+async function liesTagesradar(profile, now = new Date()) {
+  if (!v3StoreReady()) return { currentRadarState: null };
+  const regel = require("./lib/helmut/publication-eligibility");
+  const paket = require("./lib/helmut/tagespaket-auslieferung");
+  const veroeffentlichungen = require("./lib/helmut/radar-veroeffentlichungen");
+  const belege = require("./lib/helmut/parlamentsbelege-produkt");
+  const policy = regel.current(), sicherheit = paket.sicherheitsHash();
+  let radarQuellen, zusatzOffen = false;
+  const meldeLeseluecke = () => { zusatzOffen = true; };
+  const teilfehler = ersatz => () => { meldeLeseluecke(); return ersatz; };
+  const [aktuell, meldungen, parlamentsKontext] = await Promise.all([
+    withTimeout(buildTagesradar(profile, profile.id, { now, ...paketKandidateneingang(profile.id),
+      erfasseRadarQuellen: quellen => { radarQuellen = quellen; } }), 5000, "tagesradar").catch(() => null),
+    withTimeout(veroeffentlichungen.lese(profile, { now, storage: storageModul, meldeLeseluecke }),
+      2000, "radar-veroeffentlichungen").catch(teilfehler([])),
+    withTimeout(belege.leseKontext(profile, { now: () => now.getTime() }),
+      2000, "radar-parlamentskontext").catch(teilfehler(null))
+  ]);
+  if (!aktuell || !v3StoreReady() || sicherheit !== paket.sicherheitsHash()) return { currentRadarState: null };
+  regel.assertSame(policy);
+  const ausgegeben = paket.aktualisiereTagesansichten({ lageBriefing: { parlamentsKontext } },
+    aktuell, null, { now, profile, radarQuellen });
+  const mitOriginalen = veroeffentlichungen.ergaenze(ausgegeben, meldungen, now, profile);
+  const anzeige = require("./lib/helmut/briefing-sachbelege").briefingsAusgabe(
+    { ...mitOriginalen, engine: "v3", sachbelegVersion: 1 }, now);
+  const state = anzeige.currentRadarState || null;
+  if (state?.quality && (zusatzOffen || parlamentsKontext?.belege?.some(b => b.aktuell === false))) {
+    state.quality.quellenOffen = true;
+    state.quality.namenssucheOhneTreffer = false;
+  }
+  return { currentRadarState: state };
+}
+
 async function buildV3Briefing(profile, politicianId, opts = {}) {
   const publicationEligibility = require("./lib/helmut/publication-eligibility");
   const publicationPolicy = publicationEligibility.current();
@@ -4066,6 +4144,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
     tag: require("./lib/helmut/briefing-frische").berlinTagKey(opts.now ? new Date(opts.now) : new Date())
   });
   const briefingContract = require("./lib/helmut/briefingContract");
+  const projiziere = eingabe => briefingContract.toBriefingContractV3({ ...eingabe, nurRadar: opts.nurRadar === true });
   const decisionsEngine = require("./lib/helmut/decisions");
   const briefingLanguage = require("./lib/helmut/briefingLanguage");
   const userId = (profile && profile.id) || politicianId;
@@ -4136,10 +4215,10 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   const frischeFenster = (opts && opts.frischeFenster) || null;
   const nachlieferungen = opts.nachlieferungen === true;
   const eingangBis = nachlieferungen ? now.getTime() : opts.quellenBis;
-  const versorgung = opts.versorgung || await require("./lib/helmut/quellen-versorgungsstand").lese({
+  const versorgung = opts.nurRadar ? null : opts.versorgung || await require("./lib/helmut/quellen-versorgungsstand").lese({
     mandat: userId, profil: profile, jetztMs: now.getTime(), quellenBis: opts.quellenBis ?? null, nachlieferungen,
     deps: { leseQuellenkatalog: opts.leseQuellenkatalog } });
-  const empty = (reason) => ausgabe(briefingContract.toBriefingContractV3({ profile, decisions: [], kosById: {}, sourcesByVorgang: {}, reason, briefingType, frischeFenster, versorgung, now }));
+  const empty = (reason) => ausgabe(projiziere({ profile, decisions: [], kosById: {}, sourcesByVorgang: {}, reason, briefingType, frischeFenster, versorgung, now }));
 
   // REVIEW-FIXTURE (nur PR-/Preview-/Lokal-Abnahme): streng hinter HELMUT_REVIEW_FIXTURE
   // (Default AUS). In main/Produktion nicht gesetzt -> dieser Zweig ist inert und der
@@ -4149,7 +4228,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   if (reviewFixture.reviewFixtureEnabled()) {
     console.warn("[helmut] REVIEW-FIXTURE aktiv (HELMUT_REVIEW_FIXTURE=1) — nur fuer Abnahme, NICHT fuer Produktion.");
     const fx = reviewFixture.buildReviewFixture(new Date());
-    return briefingContract.toBriefingContractV3({ profile: fx.profile, decisions: fx.decisions, kosById: fx.kosById, sourcesByVorgang: fx.sourcesByVorgang, now: new Date(), reason: "review-fixture", briefingType, versorgung });
+    return projiziere({ profile: fx.profile, decisions: fx.decisions, kosById: fx.kosById, sourcesByVorgang: fx.sourcesByVorgang, now: new Date(), reason: "review-fixture", briefingType, versorgung });
   }
 
   // Fail-safe, KEIN V2-Fallback: kein Store -> expliziter Leerzustand.
@@ -4193,7 +4272,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
       : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(kandidaten, opts) : {});
     if (!korrekturDaten && !geladeneQuellen) await loadMentionSourcesInto(profile, kandidaten, mentionSources, leseQuellen);
     mentionSources = quellenTagesbetrieb.quellenstandBis(mentionSources, opts.quellenBis, eingangBis);
-    return ausgabe(briefingContract.toBriefingContractV3({
+    return ausgabe(projiziere({
       profile, decisions: [], kosById: {}, sourcesByVorgang: mentionSources, reason, briefingType,
       knowledgeObjects: kandidaten.filter(ko => require("./lib/helmut/briefing-quellenqualitaet").quellengebunden(ko, mentionSources[ko.vorgang_id] || []))
         .map(ko => require("./lib/helmut/briefing-quellenqualitaet").mitBelegtenHandlungsfristen(ko, mentionSources[ko.vorgang_id] || [], now)), now, frischeFenster, versorgung,
@@ -4305,7 +4384,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   for (const ko of themenreineKos) kosById[ko.id] = ko;
   if (!safeDecisions.length) return emptyKeepMentions("keine-treffer", themenreineKos,
     kontextKos.length ? sourcesByVorgang : null);
-  const briefing = briefingContract.toBriefingContractV3({ profile, decisions: safeDecisions, kosById, sourcesByVorgang, now, briefingType, knowledgeObjects: themenreineKos, frischeFenster, versorgung,
+  const briefing = projiziere({ profile, decisions: safeDecisions, kosById, sourcesByVorgang, now, briefingType, knowledgeObjects: themenreineKos, frischeFenster, versorgung,
     originalbelege: !opts.aussagenEingabe });
   // Read-only Auswahl-Diagnose (nur bei ?debugPrimary=1 -> opts.debug). Aus dem ECHTEN
   // Read-Pfad, additiv, ohne die normale Antwort zu veraendern. Fehlerrobust (nie Crash).
@@ -5228,6 +5307,8 @@ module.exports.__buildHelmutConfigDiagnose = buildHelmutConfigDiagnose;
 module.exports.__buildPipelineRecoveryStatus = buildPipelineRecoveryStatus;
 // Test-Hook (nur fuer Offline-Tests, wie __build* oben): der slot-aware Read-Pfad.
 module.exports.__buildV3Briefing = buildV3Briefing;
+module.exports.__paketKandidateneingang = paketKandidateneingang;
+module.exports.__buildTagesradar = buildTagesradar;
 // Test-/Nachzug-Hook: die cacheOnly-Lageansicht fuer den automatischen Paketnachzug im
 // Hetzner-Quellenfenster (05.12.2026). Liest nur vorhandene gepruefte Texte/Karten, keine KI.
 module.exports.__buildLageBriefing = buildLageBriefing;

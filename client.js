@@ -63,9 +63,7 @@ let helmutHowtoForceOpen = false;
 let tasks = [];
 let notes = [];
 let recommendations = [];
-let radarArchive = [];
-let radarBuckets = null;
-let radarArchiveLoaded = false;
+let radarTagesabruf = null;
 // Radar-UI-Zustand (rein clientseitig, keine Daten): aktives Umfeld-Segment,
 // aktiver Artikelfilter und Aufklapp-Zustände.
 let radarSegment = "party";
@@ -162,8 +160,8 @@ function clearPrivateMandateState() {
   selectedOfficeDraft = null; officeBriefingTarget = null; officeFormatTarget = null;
   officeTopicPool = []; officeTopicsExpanded = false;
   parliamentItems = []; parliamentAssessments = {}; parliamentLoaded = false;
-  dailyInputs = []; dailyInputsLoaded = false; radarArchive = []; radarBuckets = null;
-  radarArchiveLoaded = false; opsStatus = null; opsStatusLoaded = false; pushConfig = null;
+  dailyInputs = []; dailyInputsLoaded = false; radarTagesabruf = null;
+  opsStatus = null; opsStatusLoaded = false; pushConfig = null;
   onboardingActive = false; onboardingDraft = {}; onboardingSaving = false;
   admResetState(); admLastInvite = null; adminRecovery = null; adminRecoveryResult = null;
   if (adminRecoveryPollTimer) window.clearInterval(adminRecoveryPollTimer);
@@ -615,7 +613,7 @@ async function loadBriefing({ readOnly = false } = {}) {
     saveCachedStartPayload(startPayload);
     restorePersistedView();
     render();
-    ensureViewData(currentView);
+    ensureViewData(currentView, { radarAktualisieren: false });
     if (userRole() === "admin") ensureViewData("admin");
     if (!readOnly) loadParliament();
     return Boolean(profile.id);
@@ -916,12 +914,40 @@ function appStartCacheKey() {
   return `${appStartCachePrefix}:${activePoliticianId}:${previewMode ? "preview" : "live"}`;
 }
 
-async function ensureViewData(view) {
+async function ensureViewData(view, { radarAktualisieren = true } = {}) {
   const context = privateAccessContext();
   if (!privateAccessIsCurrent(context)) return;
   // Navigation is read-only. Office drafts start exclusively through an
   // explicit format/create action, never through opening or refreshing a view.
-  // Radar verwendet weiterhin den vorhandenen gemeinsamen Startvertrag.
+  if (view === "radar" && radarAktualisieren && !previewMode && (radarTagesabruf?.generation !== context.generation
+    || Date.now() - radarTagesabruf.angefragtAm >= 60000)) {
+    const abruf = { generation: context.generation, angefragtAm: Date.now() };
+    radarTagesabruf = abruf;
+    const startstand = briefing;
+    try {
+      const response = await fetchWithTimeout(`/api/radar/archive?aktuell=1&${apiScopeQuery()}`, {}, 8000);
+      const state = response.ok ? (await response.json()).currentRadarState : null;
+      if (!privateAccessIsCurrent(context) || briefing !== startstand) {
+        if (radarTagesabruf === abruf) radarTagesabruf = null;
+        return;
+      }
+      if (response.status === 401 || response.status === 403) {
+        await loadBriefing({ readOnly: true });
+        return;
+      }
+      if (state?.profileId === context.mandateId) {
+        const bisher = briefing.currentRadarState;
+        const bestaetigteRuhe = radarVerarbeitungHeute(bisher)?.zustand === "geprueft"
+          && !radarStateHasContent(bisher?.anzeige || bisher);
+        // Ein bestätigter Leerstand kann zuvor sichtbare Quellen ausschließen.
+        // Einen bereits quittierten heutigen Ruhetag belegt allein das Tagespaket.
+        if (!bestaetigteRuhe || state.quality?.quellenOffen || radarStateHasContent(state.anzeige || state)) {
+          briefing.currentRadarState = state;
+          if (currentView === "radar") rerenderRadar();
+        }
+      }
+    } catch { /* Der gespeicherte Stand bleibt sichtbar. */ }
+  }
   if (view === "admin") {
     await ensureAdminSection(admSection);
     if (!privateAccessIsCurrent(context)) return;
@@ -9084,6 +9110,9 @@ function radarDisruption(state) {
       sub: "Neue Auswertungen pausieren bis morgen früh. Bereits ausgewertete Vorgänge bleiben gültig."
     };
   }
+  if (state?.quality?.quellenOffen === true && !radarStateHasContent(state)) {
+    return { kind: "datenluecke", title: "Radar nur teilweise geprüft", sub: "Ein Teil der Quellen war nicht lesbar." };
+  }
   if (reason === "keine-vorgaenge" && radarVerarbeitungHeute(state)?.zustand !== "geprueft") {
     return {
       kind: "datenluecke",
@@ -9096,7 +9125,7 @@ function radarDisruption(state) {
 
 // Ein leerer Abschnitt ist kein Nachweis einer vollständigen Quellenprüfung.
 function radarSectionEmptyText(state, subject) {
-  const limitation = radarDisruption(state) ? "Die Datenbasis ist derzeit eingeschränkt."
+  const limitation = radarDisruption(state) || state?.quality?.quellenOffen === true ? "Die Datenbasis ist derzeit eingeschränkt."
     : state?.status === "stale" || state?.emptyState?.kind === "stale" ? "Die Aussage gilt nur für diesen gespeicherten Radarstand."
     : state?.quality?.sourcesLoaded === true ? "Die Aussage gilt nur für die vorhandenen Daten."
     : "Eine geladene Quellengrundlage ist nicht bestätigt.";
@@ -13095,6 +13124,10 @@ if (typeof document !== "undefined") {
     if (document.visibilityState !== "visible") return;
     if (previewMode || briefingRefreshing) return;
     if (Date.now() - lastBriefingLoadAt < foregroundRefreshMinMs) return;
+    if (currentView === "radar" && privateAccess) {
+      void ensureViewData("radar");
+      return;
+    }
     // void: hält die Zeile davon ab, mit "loadBriefing()" zu beginnen (die Test-Boot-
     // Erkennung strippt sonst hier statt am echten Boot-Aufruf) — und macht das
     // Fire-and-forget explizit; Fehler bleiben still (siehe .catch).

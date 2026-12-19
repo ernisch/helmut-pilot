@@ -107,7 +107,8 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
           jetztMs: Date.now(), deadlineMs: Math.min(45000, restMs - 5000),
           quellenBis: zeiten ? zeiten.redaktionsschluss : null,
           buildBriefing: (...args) => require("./server").__buildV3Briefing(...args),
-          buildLage: (...args) => require("./server").__buildLageBriefing(...args)
+          buildLage: (...args) => require("./server").__buildLageBriefing(...args),
+          kandidateneingang: mandat => require("./server").__paketKandidateneingang(mandat)
         });
       } else {
         ergebnis.paketNachzug = { uebersprungen: true,

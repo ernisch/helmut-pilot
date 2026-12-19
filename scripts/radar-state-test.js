@@ -749,6 +749,13 @@ check("Keine technischen Quellen-Enums im sourceCategory-Label (nur Klartext/'')
 
     // Kontrolle: ohne nachladbare Quellen (und ohne best_source_url) verschwindet die
     // Erwaehnung — der Test ist also wirklich sensitiv fuer das Nachladen.
+    const separat = await server.__buildV3Briefing(pServer, "u-lp", { slot: "daily", nurRadar: true,
+      get versorgung() { throw Error("Radar soll keine Briefing-Versorgung laden"); } });
+    check("Eigenständiger Radar enthält die vorhandene Lektürequelle ohne Briefing oder Lage",
+      !Object.hasOwn(separat, "items") && !Object.hasOwn(separat, "lageBriefing")
+      && separat.currentRadarState.mentions[0]?.sourceUrl === bB.currentRadarState.mentions[0]?.sourceUrl
+      && Boolean(separat.currentRadarState.mentions[0]?.sourceUrl));
+
     kosInStore = [koMentionNoBest];
     docsByVorgang = {};
     decisionsEngine.decideForUser = () => [];

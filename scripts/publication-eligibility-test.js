@@ -332,6 +332,35 @@ const callWitness = async env => {
       candidates = alteKandidaten; delete process.env.CRON_SECRET;
     }
   });
+  await test("Radar hält einen neu gesperrten Nebenlink zurück und erhält belegte andere Vorgänge", async () => {
+    activate();
+    const alteKandidaten = candidates, alteIdentitaeten = S.getPublicationSourceIdentities;
+    const alterStapel = S.getPruefSourcesByVorgaenge;
+    let neuVerknuepft = false, nachgeprueft = false;
+    candidates = ["zwischenzeitlich", "weiterBelegt"].map(suffix => ({ ...ko(suffix, "https://other.example/" + suffix),
+      headline: "Alex Beispiel berät den Bundeshaushalt mit dem Ausschuss",
+      display_title: "Alex Beispiel berät den Bundeshaushalt mit dem Ausschuss",
+      mentioned_mps: [profile.fullName] }));
+    S.getPublicationSourceIdentities = async rows => {
+      const byId = await metadata(rows);
+      if (neuVerknuepft && byId["ko-zwischenzeitlich"]) {
+        nachgeprueft = true;
+        byId["ko-zwischenzeitlich"].push({ url: own });
+      }
+      return byId;
+    };
+    S.getPruefSourcesByVorgaenge = async rows => {
+      neuVerknuepft = true;
+      return Object.fromEntries(rows.map(k => [k.vorgang_id, [doc(k)]]));
+    };
+    try {
+      const radar = await server.__buildTagesradar(profile, profile.id, { now });
+      A(nachgeprueft, "Die zusätzliche Quellenkante muss vor Auslieferung geprüft sein");
+      A(!JSON.stringify(radar).includes("vg-zwischenzeitlich"));
+      A.deepEqual(radar.currentRadarState.mentions.map(m => m.vorgangId), ["vg-weiterBelegt"]);
+      A.equal(forbidden, 0);
+    } finally { candidates = alteKandidaten; S.getPublicationSourceIdentities = alteIdentitaeten; S.getPruefSourcesByVorgaenge = alterStapel; }
+  });
   await test("Actual active Lage rejects stale stored narrative and policy drift", async () => {
     const L = require("../lib/helmut/lage"), oldRead = S.getRenderedBriefingV3;
     S.getRenderedBriefingV3 = async () => ({ payload: { koSetHash: "old-cache", paragraphs: [{ text: "OLD HELD STORED ARTICLE", vorgang_ids: ["vg-held"] }] } });
