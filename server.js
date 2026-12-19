@@ -4027,25 +4027,38 @@ function paketKandidateneingang(userId) {
   const quellenlesungen = new Map();
   const version = ko => JSON.stringify([ko.id, ko.vorgang_id, ko.ko_version, ko.updated_at]);
 
-  // Nur Standardbelege eines Paketbaus. Die Lage bindet ausgewählte
-  // Originale zusätzlich über ihren vorgesehenen strengen Leser.
-  async function leseQuellen(mandat, kos, policy) {
+  // Teile nur die gebundenen Rohbelege. Der bisherige Lage-Einzelleser
+  // reichert je Vorgang an und sortiert nach belegter Publikationszeit.
+  async function leseQuellen(mandat, kos, policy, vorgangsweise = false) {
     await leseKandidaten(mandat, policy);
-    const ungelesen = new Map();
+    if (vorgangsweise) {
+      // Nur bereits geladene Rohbelege übernehmen. Eigene Kandidaten der
+      // Lage und fehlgeschlagene Paketreads gehen über ihren Einzelleser.
+      const belege = await Promise.all(kos.map(async ko => {
+        const quelle = await quellenlesungen.get(version(ko))?.catch(() => null);
+        const docs = quelle?.[ko.vorgang_id];
+        if (!Array.isArray(docs)) return null;
+        return [ko.vorgang_id, await storageModul.bereiteVorgangsquellenAuf(docs)];
+      }));
+      regel.assertSame(policy);
+      return Object.fromEntries(belege.filter(Boolean));
+    }
+    const ungelesen = kos.filter(ko => !quellenlesungen.has(version(ko)));
+    if (ungelesen.length) {
+      const lauf = storageModul.getPruefSourcesByVorgaenge(ungelesen, undefined, { ohneAufbereitung: true });
+      for (const ko of ungelesen) quellenlesungen.set(version(ko), lauf);
+    }
+    const gruppen = new Map();
     for (const ko of kos) {
-      const key = version(ko);
-      if (!quellenlesungen.has(key)) ungelesen.set(key, ko);
+      const lauf = quellenlesungen.get(version(ko));
+      if (!gruppen.has(lauf)) gruppen.set(lauf, new Set());
+      gruppen.get(lauf).add(ko.vorgang_id);
     }
-    if (ungelesen.size) {
-      const lauf = loadSourcesByVorgang([...ungelesen.values()]);
-      for (const key of ungelesen.keys()) quellenlesungen.set(key, lauf);
-    }
-    const belege = await Promise.all(kos.map(async ko => {
-      const quelle = await quellenlesungen.get(version(ko));
-      return [ko.vorgang_id, (quelle[ko.vorgang_id] || []).slice()];
-    }));
+    const antworten = await Promise.all([...gruppen].map(async ([lauf, ids]) =>
+      Object.entries(await lauf).filter(([id]) => ids.has(id))));
+    const ausgabe = await storageModul.bereitePruefquellenAuf(Object.fromEntries(antworten.flat()));
     regel.assertSame(policy);
-    return Object.fromEntries(belege);
+    return ausgabe;
   }
   return { leseKandidaten, leseQuellen };
 }

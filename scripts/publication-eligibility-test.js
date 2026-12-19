@@ -300,6 +300,38 @@ const callWitness = async env => {
       A.equal(forbidden, 0);
     } finally { B.lese = oldLese; delete process.env.CRON_SECRET; }
   });
+  await test("Lage prüft neu angehängte gesperrte Quelle auch nach geteilter Briefing-Aufnahme", async () => {
+    activate();
+    const B = require("../lib/helmut/briefing-speicher"), oldLese = B.lese;
+    const vorher = S.getPublicationSourceIdentities, altesMatching = S.listMatchingResults;
+    const alteKandidaten = candidates;
+    let linkErgaenzt = false;
+    candidates = [...candidates, ko("reserve", "https://other.example/reserve")];
+    S.listMatchingResults = async () => { linkErgaenzt = true; return []; };
+    S.getPublicationSourceIdentities = async rows => {
+      const byId = await metadata(rows);
+      // Der Standardbelegsatz enthält den Link jenseits der ersten 40 Kanten nicht.
+      if (linkErgaenzt && byId["ko-safe"]) byId["ko-safe"].push({ url: own });
+      return byId;
+    };
+    process.env.CRON_SECRET = "synthetic-publication-test-secret";
+    B.lese = async () => ({ id: "stored-fixture", payload: { briefing: {} }, generated_at: now.toISOString() });
+    try {
+      const out = await new Promise(resolve => server({ method: "GET",
+        url: "/api/cron/briefing-nachweis?mandat=publication-test&tag=" + now.toISOString().slice(0,10),
+        headers: { host: "localhost", authorization: "Bearer synthetic-publication-test-secret",
+          "x-helmut-publication-eligibility-hash": P.current().hash } },
+        { headersSent: false, writeHead(status) { this.status = status; this.headersSent = true; },
+          end(body) { resolve({ status: this.status, body: JSON.parse(body) }); } }));
+      A.equal(out.status, 200);
+      A.equal(linkErgaenzt, true);
+      A.deepEqual(out.body.lageBriefing.vorgaenge.map(v => v.vorgangId), ["vg-reserve"]);
+      A.equal(forbidden, 0);
+    } finally {
+      B.lese = oldLese; S.getPublicationSourceIdentities = vorher; S.listMatchingResults = altesMatching;
+      candidates = alteKandidaten; delete process.env.CRON_SECRET;
+    }
+  });
   await test("Actual active Lage rejects stale stored narrative and policy drift", async () => {
     const L = require("../lib/helmut/lage"), oldRead = S.getRenderedBriefingV3;
     S.getRenderedBriefingV3 = async () => ({ payload: { koSetHash: "old-cache", paragraphs: [{ text: "OLD HELD STORED ARTICLE", vorgang_ids: ["vg-held"] }] } });

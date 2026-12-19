@@ -98,6 +98,11 @@ async function main() {
       await assert.rejects(lageLoad({getSourcesForVorgang:async()=>{throw failure;}},[ko]),e=>e===failure);
       const legacy = await lageLoad({getSourcesForVorgang:async()=>[]},[ko]);
       assert.equal(legacy.alt1[0].url,ko.best_source_url);
+      const nurVorhandenePaketbelege = { leseQuellen: async () => ({}) };
+      const teilbarerLeser = await lageLoad({getSourcesForVorgang:async()=>[]}, [ko], nurVorhandenePaketbelege);
+      assert.equal(teilbarerLeser.alt1[0].url, ko.best_source_url);
+      await assert.rejects(lageLoad({getSourcesForVorgang:async()=>{throw failure;}}, [ko],
+        nurVorhandenePaketbelege), e => e === failure);
     });
     const listener = net.createServer(); listener.listen(0, "127.0.0.1"); await once(listener, "listening");
     const apiPort = listener.address().port; await new Promise(r => listener.close(r));
