@@ -58,6 +58,11 @@ function loadClient() {
     stubLageDeps: () => { lageVisibleVorgaenge = (d) => (d && d.vorgaenge) || []; renderVorgangCard = () => "<div class='vc'></div>"; },
     stubLoad: () => { loadBriefing = async () => { globalThis.__loadCalls = (globalThis.__loadCalls || 0) + 1; }; },
     loadCalls: () => globalThis.__loadCalls || 0,
+    stubRadarRefresh: () => {
+      privateAccess = true;
+      ensureViewData = async (view) => { globalThis.__foregroundRadarView = view; };
+    },
+    foregroundRadarView: () => globalThis.__foregroundRadarView,
     setRefreshing: (b) => { briefingRefreshing = b; },
     getRefreshing: () => briefingRefreshing,
     setLastLoad: (t) => { lastBriefingLoadAt = t; },
@@ -213,6 +218,11 @@ function fireAndCount(setup) {
   check("Live-Flow: KEIN Refresh, wenn die App in den Hintergrund geht (hidden)",
     (() => { const b = t.loadCalls(); t.setLastLoad(0); t.fireVisibility("hidden"); return t.loadCalls() - b; })() === 0);
 }
+
+t.stubRadarRefresh();
+check("Live-Flow: Rückkehr im Radar aktualisiert die Fachansicht ohne Wechsel auf das gespeicherte Paket",
+  fireAndCount(() => { t.setView("radar"); t.setLastLoad(0); }) === 0 && t.foregroundRadarView() === "radar");
+t.setView("briefing");
 
 // ═══ TEIL 4 — Live-Flow: Tageswechsel-Rerender (relative Frische bleibt ehrlich) ═
 {

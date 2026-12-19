@@ -921,11 +921,20 @@ async function ensureViewData(view, { radarAktualisieren = true } = {}) {
   // explicit format/create action, never through opening or refreshing a view.
   if (view === "radar" && radarAktualisieren && !previewMode && (radarTagesabruf?.generation !== context.generation
     || Date.now() - radarTagesabruf.angefragtAm >= 60000)) {
-    radarTagesabruf = { generation: context.generation, angefragtAm: Date.now() };
+    const abruf = { generation: context.generation, angefragtAm: Date.now() };
+    radarTagesabruf = abruf;
+    const startstand = briefing;
     try {
       const response = await fetchWithTimeout(`/api/radar/archive?aktuell=1&${apiScopeQuery()}`, {}, 8000);
       const state = response.ok ? (await response.json()).currentRadarState : null;
-      if (!privateAccessIsCurrent(context)) return;
+      if (!privateAccessIsCurrent(context) || briefing !== startstand) {
+        if (radarTagesabruf === abruf) radarTagesabruf = null;
+        return;
+      }
+      if (response.status === 401 || response.status === 403) {
+        await loadBriefing({ readOnly: true });
+        return;
+      }
       if (state?.profileId === context.mandateId) {
         const bisher = briefing.currentRadarState;
         const bestaetigteRuhe = radarVerarbeitungHeute(bisher)?.zustand === "geprueft"
@@ -13115,6 +13124,10 @@ if (typeof document !== "undefined") {
     if (document.visibilityState !== "visible") return;
     if (previewMode || briefingRefreshing) return;
     if (Date.now() - lastBriefingLoadAt < foregroundRefreshMinMs) return;
+    if (currentView === "radar" && privateAccess) {
+      void ensureViewData("radar");
+      return;
+    }
     // void: hält die Zeile davon ab, mit "loadBriefing()" zu beginnen (die Test-Boot-
     // Erkennung strippt sonst hier statt am echten Boot-Aufruf) — und macht das
     // Fire-and-forget explizit; Fehler bleiben still (siehe .catch).
