@@ -149,6 +149,28 @@ async function test(name, fn) { await fn(); count += 1; console.log(`PASS ${name
     assert.equal(f.read()[B.KEY].calls[ticket.id].status, "ungeklaert");
   });
 
+  await test("Eine doppelte ID verschwindet nicht aus der fachlichen Konkurrenzprüfung", async () => {
+    const f = fixture();
+    const ticket = await B.reserviere(ARGS, f.deps);
+    const beleg = { id: "usage-eindeutig", createdAt: "2026-11-05T12:00:01.000Z", model: ticket.model,
+      runId: ticket.runId, callType: ticket.callType, politicianId: ticket.politicianId,
+      promptTokens: 100, completionTokens: 20, totalTokens: 120 };
+    await f.storage.mutateAuthStore(a => { a.llmUsage.push(beleg); });
+    const jetztMs = Date.parse("2026-11-05T12:00:00.000Z") + A.DEFAULT_STALENESS_MS + 1;
+    const vorher = A.bewerteOffene(f.read()[B.KEY], f.read().llmUsage, { jetztMs });
+    assert.equal(vorher.aktionen[0].art, "abrechnen");
+    await f.storage.mutateAuthStore(a => { a.llmUsage.push(
+      { ...beleg, id: "usage-doppelt" }, { ...beleg, id: "usage-doppelt", runId: "anderer-lauf" }
+    ); });
+    assert.equal((await A.wendeAn(f.storage, vorher.aktionen)).abgerechnet, 0,
+      "Die atomare Schreibprüfung sieht auch den seit der Planung eingegangenen Konflikt");
+    const nachher = A.bewerteOffene(f.read()[B.KEY], f.read().llmUsage, { jetztMs });
+    assert.equal(nachher.aktionen[0].art, "ungeklaert");
+    await A.wendeAn(f.storage, nachher.aktionen);
+    assert.equal(f.read()[B.KEY].bound, ticket.reserved);
+    assert.equal(f.read()[B.KEY].calls[ticket.id].status, "ungeklaert");
+  });
+
   await test("Bestätigte Überschreitung friert das Buch auch bei nachträglichem Abgleich ein", async () => {
     const f = fixture();
     f.deps.simuliereAnfragereserve = true;
