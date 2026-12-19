@@ -121,11 +121,17 @@ test("Tagesansichten-Neuaufbau laeuft nur auf Wunsch, nicht im App-Start", async
   const start = source.indexOf("async function latestBriefingPayload("), end = source.indexOf("\n// opts.slot", start);
   const baue = async tagesansichten => {
     let gebaut = 0, lageGebaut = 0;
+    const geteilterLeser = async () => ({ alle: [], verstanden: [] });
     const radar = { lese: async () => [], ergaenze: b => b };
     const sandbox = { url: new URL("https://local.invalid/api/briefing"), previewMode: false, compact: true, storageModul: {},
       v3StoreReady: () => true, quellenTagesbetrieb: { zeiten: () => ({ frist: 0, redaktionsschluss: 1 }) },
       withTimeout: p => p, prepareBriefingResponse: w => w, radarVeroeffentlichungen: radar,
-      buildV3Briefing: async () => { gebaut++; return null; }, buildLageBriefing: async () => { lageGebaut++; return null; },
+      paketKandidateneingang: mandat => {
+        A.equal(mandat, "synthetisch-start");
+        return { leseKandidaten: geteilterLeser };
+      },
+      buildV3Briefing: async (_profile, _mandat, opts) => { A.equal(opts.leseKandidaten, geteilterLeser); gebaut++; return null; },
+      buildLageBriefing: async (_profile, opts) => { A.equal(opts.leseKandidaten, geteilterLeser); lageGebaut++; return null; },
       require: name => {
         if (name === "./lib/helmut/tagespaket-auslieferung") return { lese: async () => ({ briefing: { ...paket(), redaktionsschluss: new Date(1).toISOString() }, frischeKontext: null }),
           aktualisiereTagesansichten: s => s };

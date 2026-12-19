@@ -1354,7 +1354,9 @@ async function handleRequest(request, response) {
         const { heutiger, fenster } = briefingFrische.vertragAktiv()
           ? await briefingLauf.fensterFuerMorgen(storageModul, profile, berlinTag, { jetzt: new Date(t0), redaktionsschluss: ganztags })
           : { heutiger: { lauf: null, fehler: "vertrag-aus" }, fenster: null };
-        const briefing = await withTimeout(buildV3Briefing(profile, tenantId, { frischeFenster: fenster, quellenBis, leseQuellenkatalog }), 60000, "cron-briefing-build")
+        const eingang = paketKandidateneingang(tenantId);
+        const briefing = await withTimeout(buildV3Briefing(profile, tenantId,
+          { frischeFenster: fenster, quellenBis, leseQuellenkatalog, ...eingang }), 60000, "cron-briefing-build")
           .catch((error) => {
             // P29-2 (06.12.2026): Nur ein ECHTER Zeitlimit-Abbruch ist ein Timeout.
             // Bisher trug JEDER geworfene Baufehler das Label "build-timeout" — auch
@@ -1387,7 +1389,7 @@ async function handleRequest(request, response) {
         // Sie darf hier nur vorhandene gepruefte Texte/Karten lesen, keine KI.
         let lageAnsichtOffen = false;
         const lageAnsicht = !buildFehler
-          ? await withTimeout(buildLageBriefing(profile, { politicianId: tenantId, cacheOnly: true, quellenBis }), 15000, "morgen-lage-ansicht")
+          ? await withTimeout(buildLageBriefing(profile, { politicianId: tenantId, cacheOnly: true, quellenBis, ...eingang }), 15000, "morgen-lage-ansicht")
             .catch(error => {
               lageAnsichtOffen = /^Timeout nach \d+ms: morgen-lage-ansicht$/.test(error?.message || "");
               return null;
@@ -3890,8 +3892,9 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
         // An unchanged policy hash does not bind newly attached source links.
         // Current active views reread the corpus; immutable history stays intact.
         // The Lage cache-only path cannot start a model or replace stored narrative.
-        const briefing = await buildV3Briefing(profile, politicianId);
-        const lageBriefing = await buildLageBriefing(profile, { politicianId, cacheOnly: true });
+        const eingang = paketKandidateneingang(politicianId);
+        const briefing = await buildV3Briefing(profile, politicianId, eingang);
+        const lageBriefing = await buildLageBriefing(profile, { politicianId, cacheOnly: true, ...eingang });
         publicationEligibility.assertSame(policy);
         return prepareBriefingResponse({ ...briefing, lageBriefing,
           aktuellerLesestand: { gespeicherterStandVeraltet: stale, reinLesend: true } },
@@ -3951,10 +3954,11 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
     // Der gespeicherte Morgenstand bleibt Grundlage für das Briefing. Die
     // Tagesansichten dürfen nur lesend dieselben Fach- und Quellengrenzen nutzen.
     let radarQuellen;
+    const eingang = paketKandidateneingang(politicianId);
     const [aktuell, lage] = await Promise.all([
-      phase(zeiten, "tagesradar", () => withTimeout(buildV3Briefing(profile, politicianId, { now: jetzt,
+      phase(zeiten, "tagesradar", () => withTimeout(buildV3Briefing(profile, politicianId, { now: jetzt, ...eingang,
         erfasseRadarQuellen: quellen => { radarQuellen = quellen; } }), 5000, "tagesradar").catch(() => null)),
-      phase(zeiten, "tageslage", () => withTimeout(buildLageBriefing(profile, { politicianId, cacheOnly: true }), 5000, "tageslage").catch(() => null))
+      phase(zeiten, "tageslage", () => withTimeout(buildLageBriefing(profile, { politicianId, cacheOnly: true, ...eingang }), 5000, "tageslage").catch(() => null))
     ]);
     stand = tagespaket.aktualisiereTagesansichten(stand, aktuell, lage, { now: jetzt, profile, radarQuellen });
   }
@@ -3986,7 +3990,7 @@ function leseKundenstartPruefung({ userId, profile, now }) {
 // (Review-Fix: die Leerpfade uebergaben hart {} — belegte Eigenerwaehnungen ohne
 // best_source_url verschwanden dort weiterhin still). Technische Quellenlesefehler
 // bleiben Fehler; sie duerfen auch hier keine bestaetigte Quellenleere werden.
-async function loadMentionSourcesInto(profile, understood, sourcesByVorgang) {
+async function loadMentionSourcesInto(profile, understood, sourcesByVorgang, leseQuellen = loadSourcesByVorgang) {
   try {
     const radarStateMod = require("./lib/helmut/radarState");
     const terms = radarStateMod.profileTerms(profile);
@@ -4005,7 +4009,7 @@ async function loadMentionSourcesInto(profile, understood, sourcesByVorgang) {
       if (mentionNeedsSources.length >= MENTION_SOURCE_LOAD_CAP) break;
     }
     if (mentionNeedsSources.length) {
-      const extra = await loadSourcesByVorgang(mentionNeedsSources);
+      const extra = await leseQuellen(mentionNeedsSources);
       for (const [vid, docs] of Object.entries(extra)) {
         if (!sourcesByVorgang[vid]) sourcesByVorgang[vid] = docs;
       }
@@ -4014,6 +4018,36 @@ async function loadMentionSourcesInto(profile, understood, sourcesByVorgang) {
     if (error instanceof storageModul.StorageReadError) throw error;
     console.error("[v3-briefing] Mention-Quellen-Nachladen fehlgeschlagen (nicht kritisch):", error && error.message);
   }
+}
+
+function paketKandidateneingang(userId) {
+  const regel = require("./lib/helmut/publication-eligibility");
+  const leseKandidaten = regel.gemeinsamerKandidateneingang(
+    { ...storageModul, listKnowledgeObjects }, { limit: koScanLimit, _signalError: true }, userId);
+  const quellenlesungen = new Map();
+  const version = ko => JSON.stringify([ko.id, ko.vorgang_id, ko.ko_version, ko.updated_at]);
+
+  // Nur Standardbelege eines Paketbaus. Die Lage bindet ausgewählte
+  // Originale zusätzlich über ihren vorgesehenen strengen Leser.
+  async function leseQuellen(mandat, kos, policy) {
+    await leseKandidaten(mandat, policy);
+    const ungelesen = new Map();
+    for (const ko of kos) {
+      const key = version(ko);
+      if (!quellenlesungen.has(key)) ungelesen.set(key, ko);
+    }
+    if (ungelesen.size) {
+      const lauf = loadSourcesByVorgang([...ungelesen.values()]);
+      for (const key of ungelesen.keys()) quellenlesungen.set(key, lauf);
+    }
+    const belege = await Promise.all(kos.map(async ko => {
+      const quelle = await quellenlesungen.get(version(ko));
+      return [ko.vorgang_id, (quelle[ko.vorgang_id] || []).slice()];
+    }));
+    regel.assertSame(policy);
+    return Object.fromEntries(belege);
+  }
+  return { leseKandidaten, leseQuellen };
 }
 
 const AUSSAGEN_DATEN = Symbol("gepruefte-korrekturauswahl");
@@ -4042,6 +4076,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
       { ...opts, aussagenKorrektur: null, [AUSSAGEN_DATEN]: daten, now });
   }
   const korrekturDaten = opts[AUSSAGEN_DATEN];
+  const leseQuellen = opts.leseQuellen
+    ? auswahl => opts.leseQuellen(userId, auswahl, publicationPolicy) : loadSourcesByVorgang;
   let kos = [];
   // Nur interne, rein lesende Fachpruefung; kein Queryparameter aktiviert sie.
   const ausgabe = (briefing, sourcesByVorgang = {}) => {
@@ -4117,13 +4153,18 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // "es gibt keine Vorgaenge" aussehen. listKnowledgeObjects faengt intern und
   // liefert [] — deshalb hier zusaetzlich ueber ein Sentinel-Objekt unterscheiden,
   // ob der Read wirklich lief (auch 0 Treffer moeglich) oder scharf fehlschlug.
-  let storeFailed = false;
+  let storeFailed = false, verstandeneKandidaten = [];
   try {
-    const res = korrekturDaten
-      ? await publicationEligibility.filterCandidates(storageModul, korrekturDaten.kos, publicationPolicy)
-      : await publicationEligibility.listCandidates({ ...storageModul, listKnowledgeObjects },
-        { limit: koScanLimit, _signalError: true }, publicationPolicy);
-    if (res && res.__storeError) storeFailed = true; else kos = res || [];
+    const { alle, verstanden } = korrekturDaten
+      ? { alle: await publicationEligibility.filterCandidates(storageModul, korrekturDaten.kos, publicationPolicy) }
+      : opts.leseKandidaten ? await opts.leseKandidaten(userId, publicationPolicy)
+        : await publicationEligibility.kandidateneingang({ ...storageModul, listKnowledgeObjects },
+          { limit: koScanLimit, _signalError: true }, publicationPolicy);
+    if (alle?.__storeError) storeFailed = true;
+    else {
+      kos = alle || [];
+      verstandeneKandidaten = verstanden || kos.filter(require("./lib/helmut/ko-sichtbarkeit").hatVerstandenenText);
+    }
   } catch (error) {
     if (error.code === "PUBLICATION_ELIGIBILITY_UNAVAILABLE") throw error;
     console.error("[v3-briefing] listKnowledgeObjects fehlgeschlagen:", error && error.message);
@@ -4131,9 +4172,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   }
   if (storeFailed) return empty("store-error");
   const ausgeschlossen = new Set(opts.aussagenEingabe ? opts.aussagenAuslassungen || [] : []);
-  const understood = (kos || []).filter((k) =>
-    k && !ausgeschlossen.has(k.vorgang_id) && k.status !== "pending" && k.understanding_status === "complete" && (k.was_ist_passiert || k.warum_wichtig)
-  );
+  const understood = ausgeschlossen.size
+    ? verstandeneKandidaten.filter(k => !ausgeschlossen.has(k.vorgang_id)) : verstandeneKandidaten;
   if (!understood.length) return empty("keine-vorgaenge");
   // Leerzustand, der ERWAEHNUNGEN erhaelt: buildMentions ("Ueber dich") arbeitet
   // unabhaengig von den Decisions. Fruehere Early-Returns ("keine-treffer") warfen
@@ -4145,7 +4185,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   const emptyKeepMentions = async (reason, kandidaten = understood, geladeneQuellen = null) => {
     let mentionSources = geladeneQuellen || (korrekturDaten ? korrekturDaten.sourcesByVorgang
       : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(kandidaten, opts) : {});
-    if (!korrekturDaten && !geladeneQuellen) await loadMentionSourcesInto(profile, kandidaten, mentionSources);
+    if (!korrekturDaten && !geladeneQuellen) await loadMentionSourcesInto(profile, kandidaten, mentionSources, leseQuellen);
     mentionSources = quellenTagesbetrieb.quellenstandBis(mentionSources, opts.quellenBis, eingangBis);
     return ausgabe(briefingContract.toBriefingContractV3({
       profile, decisions: [], kosById: {}, sourcesByVorgang: mentionSources, reason, briefingType,
@@ -4200,7 +4240,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // nur die vorhandene Vorauswahl und bis zu sechs Radar-Kontextkandidaten gelesen.
   let sourcesByVorgang = korrekturDaten ? korrekturDaten.sourcesByVorgang
     : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(understood, opts)
-      : await loadSourcesByVorgang(selected.concat(kontextKos.filter(ko => !selectedIds.has(ko.vorgang_id))));
+      : await leseQuellen(selected.concat(kontextKos.filter(ko => !selectedIds.has(ko.vorgang_id))));
   // Radar-Erwähnungen belegen (Audit-Folgebranch): "Über dich" zeigt eine
   // Eigenerwähnung nur mit echter Quellen-URL. Quellen wurden aber bisher NUR für
   // die Top-50-Decisions geladen; eine Erwähnung außerhalb davon fiel auf
@@ -4208,7 +4248,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // belegte Erwähnung STILL, obwohl echte URLs in raw_documents liegen. Fix:
   // für die wenigen Erwähnungs-KOs ohne geladene Quelle diese gezielt nachladen
   // (deterministisch, 0 KI, hart gedeckelt). Nur ADDITIV — keine Decision entsteht.
-  if (!korrekturDaten) await loadMentionSourcesInto(profile, understood, sourcesByVorgang);
+  if (!korrekturDaten) await loadMentionSourcesInto(profile, understood, sourcesByVorgang, leseQuellen);
   sourcesByVorgang = quellenTagesbetrieb.quellenstandBis(sourcesByVorgang, opts.quellenBis, eingangBis);
   // Ein heutiges KO.updated_at kann eine reine Metadatenkorrektur sein.
   // Erst mit den bereits geladenen Quellen die zusaetzlichen Kandidaten

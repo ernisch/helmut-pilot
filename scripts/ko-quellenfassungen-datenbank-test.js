@@ -182,6 +182,8 @@ async function main() {
       const docs = await storage.getSourcesForVorgang("alt1"); assert.equal(docs[0].title,old.title);
       assert.equal((await storage.getSourcesForVorgang("alt1",{lageKoId:"ko-alt1",lageQuellen:docs}))[0].title,old.title);
       const review = await storage.getPruefSourcesByVorgaenge([{vorgang_id:"alt1"},{vorgang_id:"neu"}]);
+      assert.deepEqual(review.alt1, docs, "Paketleser liefert dieselben gebundenen Standardbelege wie der Einzelleser");
+      assert.deepEqual(review.neu, await storage.getSourcesForVorgang("neu"));
       assert.equal(review.alt1[0].title,old.title); assert.equal(review.neu[0].title,current.title);
       const identities = await storage.getPublicationSourceIdentities([{id:"ko-alt1"}]);
       assert.equal(identities["ko-alt1"][0].url,old.url);
