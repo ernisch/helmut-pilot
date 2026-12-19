@@ -208,16 +208,20 @@ test("Die unabhängige Radaraktualisierung prüft den Mandatswechsel vor der Üb
   let aktuell = true, renders = 0, abrufe = 0;
   const alterStand = { profileId: "radar-mandat", generatedAt: "alt" };
   const aktuellerStand = { profileId: "radar-mandat", generatedAt: "neu", anzeige: { articles: [quelle] } };
+  const leererStand = { profileId: "radar-mandat", status: "empty" };
+  let radarAntwort = aktuellerStand;
   const sandbox = { privateAccessContext: () => kontext, privateAccessIsCurrent: () => aktuell,
     previewMode: false, radarTagesabruf: null, briefing: { currentRadarState: alterStand }, currentView: "radar",
-    apiScopeQuery: () => "politicianId=radar-mandat", radarStateHasContent: s => s.articles?.length > 0,
-    rerenderRadar: () => { renders++; }, isProfileEditorView: () => false,
+    apiScopeQuery: () => "politicianId=radar-mandat", radarStateHasContent: s => s?.articles?.length > 0,
+    radarVerarbeitungHeute: () => null, rerenderRadar: () => { renders++; }, isProfileEditorView: () => false,
     fetchWithTimeout: async url => {
       abrufe++;
       A.match(url, /aktuell=1&politicianId=radar-mandat$/);
-      return { ok: true, json: async () => ({ currentRadarState: aktuellerStand }) };
+      return { ok: true, json: async () => ({ currentRadarState: radarAntwort }) };
     } };
   const lade = vm.runInNewContext(source.slice(start, end) + "\nensureViewData", sandbox);
+  await lade("radar", { radarAktualisieren: false });
+  A.equal(abrufe, 0, "Wiederhergestellte Ansicht öffnet keinen neuen Korpusabruf");
   const wartend = lade("radar");
   aktuell = false;
   await wartend;
@@ -229,6 +233,14 @@ test("Die unabhängige Radaraktualisierung prüft den Mandatswechsel vor der Üb
   A.equal(sandbox.briefing.currentRadarState, aktuellerStand);
   A.equal(abrufe, 2);
   A.equal(renders, 1);
+  kontext.generation++;
+  radarAntwort = leererStand;
+  await lade("radar");
+  A.equal(sandbox.briefing.currentRadarState, leererStand, "Bestätigt leer kann eine bisherige Karte entfernen");
+  kontext.generation++;
+  radarAntwort = null;
+  await lade("radar");
+  A.equal(sandbox.briefing.currentRadarState, leererStand, "Technischer Ausfall ersetzt den Stand nicht");
 });
 
 (async () => {

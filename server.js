@@ -4062,19 +4062,44 @@ function paketKandidateneingang(userId) {
 
 const AUSSAGEN_DATEN = Symbol("gepruefte-korrekturauswahl");
 async function buildTagesradar(profile, userId, optionen = {}) {
-  const eingang = optionen.leseQuellen ? optionen : { ...paketKandidateneingang(userId), ...optionen };
-  let quellenOffen = false;
-  const radar = await buildV3Briefing(profile, userId, { ...eingang, nurRadar: true,
-    leseQuellen: async (mandat, kos, policy) => {
-      const quellen = await eingang.leseQuellen(mandat, kos, policy, false, true);
-      quellenOffen ||= kos.some(ko => !Object.hasOwn(quellen, ko.vorgang_id));
-      return quellen;
-    } });
-  if (quellenOffen && radar.currentRadarState?.quality) {
-    radar.currentRadarState.quality.quellenOffen = true;
-    radar.currentRadarState.quality.namenssucheOhneTreffer = false;
+  const regel = require("./lib/helmut/publication-eligibility"), policy = regel.current();
+  const eingang = { ...paketKandidateneingang(userId), ...optionen };
+  const ausgeschlossen = new Set();
+  for (let versuch = 0; versuch < 2; versuch++) {
+    let quellenOffen = false, geleseneKandidaten = [];
+    const radar = await buildV3Briefing(profile, userId, { ...eingang, nurRadar: true,
+      leseKandidaten: async (mandat, filterstand) => {
+        const { alle, verstanden } = await eingang.leseKandidaten(mandat, filterstand);
+        if (!Array.isArray(alle)) return { alle, verstanden };
+        geleseneKandidaten = alle;
+        return ausgeschlossen.size ? { alle: alle.filter(ko => !ausgeschlossen.has(ko.id)),
+          verstanden: verstanden?.filter(ko => !ausgeschlossen.has(ko.id)) } : { alle, verstanden };
+      },
+      leseQuellen: async (mandat, kos, filterstand) => {
+        const quellen = await eingang.leseQuellen(mandat, kos, filterstand, false, true);
+        quellenOffen ||= kos.some(ko => !Object.hasOwn(quellen, ko.vorgang_id));
+        return quellen;
+      } });
+    if (policy.hash && radar.tagespaketGrundlage?.length) {
+      // Der begrenzte Anzeigestapel kann einen inzwischen gesperrten Link
+      // außerhalb seines Fensters nicht sehen. Nur die Ausgabekandidaten erneut binden.
+      const ids = new Set(radar.tagespaketGrundlage.map(ko => ko.id));
+      const vorgaenge = geleseneKandidaten.filter(ko => ids.has(ko.id));
+      if (vorgaenge.length !== ids.size) throw new regel.PublicationEligibilityError("radar-bindung-unvollstaendig");
+      const erlaubt = new Set((await regel.filterCandidates(storageModul, vorgaenge, policy)).map(ko => ko.id));
+      if (erlaubt.size !== vorgaenge.length) {
+        for (const id of ids) if (!erlaubt.has(id)) ausgeschlossen.add(id);
+        continue;
+      }
+    }
+    regel.assertSame(policy);
+    if (quellenOffen && radar.currentRadarState?.quality) {
+      radar.currentRadarState.quality.quellenOffen = true;
+      radar.currentRadarState.quality.namenssucheOhneTreffer = false;
+    }
+    return radar;
   }
-  return radar;
+  throw new regel.PublicationEligibilityError("radar-bindung-geaendert");
 }
 
 async function liesTagesradar(profile, now = new Date()) {
@@ -4084,12 +4109,16 @@ async function liesTagesradar(profile, now = new Date()) {
   const veroeffentlichungen = require("./lib/helmut/radar-veroeffentlichungen");
   const belege = require("./lib/helmut/parlamentsbelege-produkt");
   const policy = regel.current(), sicherheit = paket.sicherheitsHash();
-  let radarQuellen;
+  let radarQuellen, zusatzOffen = false;
+  const meldeLeseluecke = () => { zusatzOffen = true; };
+  const teilfehler = ersatz => () => { meldeLeseluecke(); return ersatz; };
   const [aktuell, meldungen, parlamentsKontext] = await Promise.all([
     withTimeout(buildTagesradar(profile, profile.id, { now, ...paketKandidateneingang(profile.id),
       erfasseRadarQuellen: quellen => { radarQuellen = quellen; } }), 5000, "tagesradar").catch(() => null),
-    withTimeout(veroeffentlichungen.lese(profile, { now, storage: storageModul }), 2000, "radar-veroeffentlichungen").catch(() => []),
-    withTimeout(belege.leseKontext(profile, { now: () => now.getTime() }), 2000, "radar-parlamentskontext").catch(() => null)
+    withTimeout(veroeffentlichungen.lese(profile, { now, storage: storageModul, meldeLeseluecke }),
+      2000, "radar-veroeffentlichungen").catch(teilfehler([])),
+    withTimeout(belege.leseKontext(profile, { now: () => now.getTime() }),
+      2000, "radar-parlamentskontext").catch(teilfehler(null))
   ]);
   if (!aktuell || !v3StoreReady() || sicherheit !== paket.sicherheitsHash()) return { currentRadarState: null };
   regel.assertSame(policy);
@@ -4098,7 +4127,12 @@ async function liesTagesradar(profile, now = new Date()) {
   const mitOriginalen = veroeffentlichungen.ergaenze(ausgegeben, meldungen, now, profile);
   const anzeige = require("./lib/helmut/briefing-sachbelege").briefingsAusgabe(
     { ...mitOriginalen, engine: "v3", sachbelegVersion: 1 }, now);
-  return { currentRadarState: anzeige.currentRadarState || null };
+  const state = anzeige.currentRadarState || null;
+  if (state?.quality && (zusatzOffen || parlamentsKontext?.belege?.some(b => b.aktuell === false))) {
+    state.quality.quellenOffen = true;
+    state.quality.namenssucheOhneTreffer = false;
+  }
+  return { currentRadarState: state };
 }
 
 async function buildV3Briefing(profile, politicianId, opts = {}) {
@@ -5274,6 +5308,7 @@ module.exports.__buildPipelineRecoveryStatus = buildPipelineRecoveryStatus;
 // Test-Hook (nur fuer Offline-Tests, wie __build* oben): der slot-aware Read-Pfad.
 module.exports.__buildV3Briefing = buildV3Briefing;
 module.exports.__paketKandidateneingang = paketKandidateneingang;
+module.exports.__buildTagesradar = buildTagesradar;
 // Test-/Nachzug-Hook: die cacheOnly-Lageansicht fuer den automatischen Paketnachzug im
 // Hetzner-Quellenfenster (05.12.2026). Liest nur vorhandene gepruefte Texte/Karten, keine KI.
 module.exports.__buildLageBriefing = buildLageBriefing;

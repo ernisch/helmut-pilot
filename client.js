@@ -613,7 +613,7 @@ async function loadBriefing({ readOnly = false } = {}) {
     saveCachedStartPayload(startPayload);
     restorePersistedView();
     render();
-    ensureViewData(currentView);
+    ensureViewData(currentView, { radarAktualisieren: false });
     if (userRole() === "admin") ensureViewData("admin");
     if (!readOnly) loadParliament();
     return Boolean(profile.id);
@@ -914,22 +914,28 @@ function appStartCacheKey() {
   return `${appStartCachePrefix}:${activePoliticianId}:${previewMode ? "preview" : "live"}`;
 }
 
-async function ensureViewData(view) {
+async function ensureViewData(view, { radarAktualisieren = true } = {}) {
   const context = privateAccessContext();
   if (!privateAccessIsCurrent(context)) return;
   // Navigation is read-only. Office drafts start exclusively through an
   // explicit format/create action, never through opening or refreshing a view.
-  if (view === "radar" && !previewMode && (radarTagesabruf?.generation !== context.generation
+  if (view === "radar" && radarAktualisieren && !previewMode && (radarTagesabruf?.generation !== context.generation
     || Date.now() - radarTagesabruf.angefragtAm >= 60000)) {
     radarTagesabruf = { generation: context.generation, angefragtAm: Date.now() };
     try {
       const response = await fetchWithTimeout(`/api/radar/archive?aktuell=1&${apiScopeQuery()}`, {}, 8000);
       const state = response.ok ? (await response.json()).currentRadarState : null;
       if (!privateAccessIsCurrent(context)) return;
-      // Eine leere Projektion ersetzt keinen gespeicherten Abrufnachweis.
-      if (state?.profileId === context.mandateId && radarStateHasContent(state.anzeige || state)) {
-        briefing.currentRadarState = state;
-        if (currentView === "radar") rerenderRadar();
+      if (state?.profileId === context.mandateId) {
+        const bisher = briefing.currentRadarState;
+        const bestaetigteRuhe = radarVerarbeitungHeute(bisher)?.zustand === "geprueft"
+          && !radarStateHasContent(bisher?.anzeige || bisher);
+        // Ein bestätigter Leerstand kann zuvor sichtbare Quellen ausschließen.
+        // Einen bereits quittierten heutigen Ruhetag belegt allein das Tagespaket.
+        if (!bestaetigteRuhe || state.quality?.quellenOffen || radarStateHasContent(state.anzeige || state)) {
+          briefing.currentRadarState = state;
+          if (currentView === "radar") rerenderRadar();
+        }
       }
     } catch { /* Der gespeicherte Stand bleibt sichtbar. */ }
   }
@@ -9094,6 +9100,9 @@ function radarDisruption(state) {
       title: "KI-Tageskontingent erreicht",
       sub: "Neue Auswertungen pausieren bis morgen früh. Bereits ausgewertete Vorgänge bleiben gültig."
     };
+  }
+  if (state?.quality?.quellenOffen === true && !radarStateHasContent(state)) {
+    return { kind: "datenluecke", title: "Radar nur teilweise geprüft", sub: "Ein Teil der Quellen war nicht lesbar." };
   }
   if (reason === "keine-vorgaenge" && radarVerarbeitungHeute(state)?.zustand !== "geprueft") {
     return {

@@ -8,7 +8,7 @@ const { once } = require("node:events"), S = require("../lib/helmut/storage");
   const kos = Array.from({length:225}, (_,i) => ({id:`ko-vg-${i}`,vorgang_id:`vg-${i}`}));
   kos[1] = {id:"ko-vg-für-äöß",vorgang_id:"vg-für-äöß"};
   const daten = Object.fromEntries(kos.map((k,i) => [k.id,Array.from({length:i===0?41:i===224?0:2},(_,j)=>({
-    raw_document_id:`rd-${String(j).padStart(2,"0")}`,
+    knowledge_object_id:k.id,raw_document_id:`rd-${String(j).padStart(2,"0")}`,
     raw_documents:{id:`rd-${String(j).padStart(2,"0")}`,title:"Unveraenderter Originaltitel",
       summary:"Ein vollstaendig erhaltener und belegter Quellentext.",
       published_at:j%2?"2026-09-27T06:00:00Z":"2026-09-27T07:00:00Z"}
@@ -29,6 +29,10 @@ const { once } = require("node:events"), S = require("../lib/helmut/storage");
       A.equal(u.searchParams.get("ko_document_links.limit"),"40");
       const ids=JSON.parse("["+u.searchParams.get("id").slice(4,-1)+"]");
       A(ids.length<=25);
+      if(mode==="archivdefekt" && ids.includes("ko-vg-2")) {
+        active--;res.writeHead(400,{"Content-Type":"application/json"});
+        return res.end(JSON.stringify({code:"P0001",message:"ko-quellenfassung-manifest-unvollstaendig"}));
+      }
       rows=ids.map(id=>({id,vorgang_id:id.slice(3),ko_document_links:daten[id].slice(0,40)})).reverse();
       rows=JSON.parse(JSON.stringify(rows));
       if(mode==="missing")rows.pop();
@@ -53,6 +57,15 @@ const { once } = require("node:events"), S = require("../lib/helmut/storage");
     A.notDeepEqual(frisch["vg-0"],einzeln["vg-0"]);
     A.deepEqual(frisch["vg-0"],await S.getSourcesForVorgang("vg-0"));
     for(mode of ["missing","foreign","duplicate","transport"])await A.rejects(S.getPruefSourcesByVorgaenge(kos.slice(1,2)));
+    mode="archivdefekt";
+    const vorArchivfehler=reads;
+    const radarTeil=await S.getPruefSourcesByVorgaenge(kos.slice(0,25),undefined,{teilstand:true});
+    A.equal(Object.keys(radarTeil).length,24);A(!Object.hasOwn(radarTeil,"vg-2"));
+    A(reads-vorArchivfehler<=11);
+    mode="transport";
+    const vorTransportfehler=reads;
+    A.deepEqual(await S.getPruefSourcesByVorgaenge(kos.slice(0,25),undefined,{teilstand:true}),{});
+    A.equal(reads-vorTransportfehler,1,"Netz-/Serverausfall löst keine Kaskade aus");
     mode="ok";
     const vorher=reads;
     for(const bad of [[kos[0],kos[0]],[{vorgang_id:'fremd")'}],Array(501).fill(kos[0])])await A.rejects(S.getPruefSourcesByVorgaenge(bad));
