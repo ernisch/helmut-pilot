@@ -148,4 +148,35 @@ test("Tagesansichten-Neuaufbau laeuft nur auf Wunsch, nicht im App-Start", async
   A.deepEqual(await baue(false), { gebaut: 0, lageGebaut: 0 });
 });
 
+test("Lage wartet nicht auf laufende Rohbeleglesung anderer Ansichten", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
+  const start = source.indexOf("function paketKandidateneingang("), end = source.indexOf("\nconst AUSSAGEN_DATEN", start);
+  let angefangen, belegt;
+  const liest = new Promise(resolve => { angefangen = resolve; });
+  const wartet = new Promise(resolve => { belegt = resolve; });
+  const leser = vm.runInNewContext(source.slice(start, end) + "\npaketKandidateneingang", {
+    require: () => require("../lib/helmut/publication-eligibility"),
+    koScanLimit: 500, listKnowledgeObjects: async () => [],
+    storageModul: {
+      getPruefSourcesByVorgaenge: () => { angefangen(); return wartet; },
+      bereiteVorgangsquellenAuf: async docs => docs,
+      bereitePruefquellenAuf: async docs => docs
+    }
+  })("synthetisch-start");
+  const policy = require("../lib/helmut/publication-eligibility").current();
+  const kandidaten = [{ id: "ko-a", vorgang_id: "a" }, { id: "ko-b", vorgang_id: "b" }];
+  const briefing = leser.leseQuellen("synthetisch-start", kandidaten, policy);
+  await liest;
+  const status = await Promise.race([
+    leser.leseQuellen("synthetisch-start", kandidaten.slice(0, 1), policy, true)
+      .then(result => Object.keys(result).length ? "belegt" : "einzelleser"),
+    new Promise(resolve => { setImmediate(() => resolve("wartet")); })
+  ]);
+  belegt({ a: [quelle], b: [] });
+  await briefing;
+  A.equal(status, "einzelleser");
+  const eingang = await leser.leseQuellen("synthetisch-start", kandidaten.slice(0, 1), policy, true);
+  A.equal(eingang.a[0].url, quelle.url);
+});
+
 console.log(`${passed}/${passed} Altstand-Nachzug-Faelle erfolgreich`);
