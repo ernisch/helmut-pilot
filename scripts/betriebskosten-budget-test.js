@@ -367,7 +367,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     const alt = await B.reserviere(ARGS, f.deps);
     await assert.rejects(B.abschliessen(alt, null, f.deps), { code: "BETRIEBSKOSTEN_UNKNOWN" });
     const altzeile = f.read()[B.KEY].calls[alt.id];
-    f.deps.env[B.ANFRAGERESERVE_ENV] = "on";
+    f.deps.simuliereAnfragereserve = true;
     const args = anfrage(), fresh = await B.reserviere(args, f.deps);
     const bytes = Buffer.byteLength(args.requestBody);
     assert.deepEqual(fresh.anfragereserve, { version: 1, bytes });
@@ -383,7 +383,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       { reason: "betriebskosten-sender-abweichend" });
     assert.throws(() => B.pruefeSendung(fresh, args, { ...f.deps,
       now: () => new Date("2026-11-06T00:00:00.000Z") }), { reason: "betriebskosten-sender-abweichend" });
-    delete f.deps.env[B.ANFRAGERESERVE_ENV];
+    delete f.deps.simuliereAnfragereserve;
     const beleg = await f.receipt(fresh, { id: B.nutzungsId(fresh) });
     await B.abschliessen(fresh, beleg, f.deps);
     await B.abschliessen(fresh, beleg, f.deps);
@@ -394,7 +394,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
 
   await test("Unbekannte oder sehr große Eingabe behält Vollreserve, ungültige Bindung bucht nichts", async () => {
     const f = fixture();
-    f.deps.env[B.ANFRAGERESERVE_ENV] = "on";
+    f.deps.simuliereAnfragereserve = true;
     const unsupported = await B.reserviere(anfrage({ previous_response_id: "resp-offline" }), f.deps);
     const large = await B.reserviere(anfrage({ input: "Ä".repeat(100000) }), f.deps);
     for (const ticket of [unsupported, large]) {
@@ -409,7 +409,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
 
   await test("Native Eingabe oberhalb der neuen Reserve friert das Buch auch ohne Nutzungszeile ein", async () => {
     const f = fixture();
-    f.deps.env[B.ANFRAGERESERVE_ENV] = "on";
+    f.deps.simuliereAnfragereserve = true;
     const ticket = await B.reserviere(anfrage(), f.deps);
     const input_tokens = 4096 + 2 * ticket.anfragereserve.bytes + 1;
     await assert.rejects(B.abschliessen(ticket, null, { ...f.deps, providerUsage: { input_tokens, output_tokens: 0 } }),
@@ -426,7 +426,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     const control = require("../lib/helmut/anbieter-steuerung"), ai = require("../lib/helmut/ai");
     const oldEnv = { ...process.env }, old = { request: https.request, mutate: storage.mutateAuthStore,
       profiles: storage.listFullProfiles, reserve: storage.reserveLlmCall, record: storage.recordLlmUsage,
-      control: control.steuerungAktiv, canSpend: storage.canSpendLlmForTenant };
+      control: control.steuerungAktiv, canSpend: storage.canSpendLlmForTenant, geldreserve: B.reserviere };
     const f = fixture({ ...CONTRACT, dailyLimitUsd: 2, startsAt: new Date(Date.now() - 60000).toISOString() });
     let requests = 0, native = USAGE, transportError = false, modelResponse = '{"ok":true}';
     let antwort503 = false, nachAntwort = () => {};
@@ -459,12 +459,12 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
             output: [{ content: [{ type: "output_text", text: modelResponse }] }] })); res.emit("end");
         }); return req;
       };
-      process.env[B.ANFRAGERESERVE_ENV] = "on";
+      B.reserviere = args => old.geldreserve(args, { storage, env: process.env, simuliereAnfragereserve: true });
       assert.deepEqual(await ai.requestStructuredJson("offline", {}, META), { ok: true });
       const first = f.read()[B.KEY].calls[sentTickets[0]];
       assert.ok(first.reserved < 106000);
       assert.equal(first.usageReceiptId, B.nutzungsId(first));
-      delete process.env[B.ANFRAGERESERVE_ENV];
+      B.reserviere = old.geldreserve;
       native = { input_tokens: null, output_tokens: 20 };
       await assert.rejects(ai.requestStructuredJson("offline", {}, META), { code: "BETRIEBSKOSTEN_UNKNOWN" });
       for (const meta of [{ ...META, politicianId: "fremd" }, { ...META, costAdmission: {} },
@@ -479,6 +479,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       const calls = sentTickets.map(id => f.read()[B.KEY].calls[id]);
       assert.equal(calls[0].cost, 130); assert.equal(calls[1].status, "ungeklaert");
       assert.equal(calls[2].status, "ungeklaert"); assert.equal(calls[3].cost, 130);
+      assert.equal(calls[3].reserved, 212000, "Der reguläre Sender verwendet weiterhin die Vollreserve");
       modelResponse = '{"text":"Synthetischer quellengebundener Bueroauftrag.","rationale":"Offlinepruefung"}';
       const original = { url: "https://example.test/original",
         summary: "Synthetischer Originalauszug als Grundlage fuer diesen Bueroauftrag." };
@@ -540,7 +541,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     } finally {
       https.request = old.request; storage.mutateAuthStore = old.mutate; storage.listFullProfiles = old.profiles;
       storage.reserveLlmCall = old.reserve; storage.recordLlmUsage = old.record; control.steuerungAktiv = old.control;
-      storage.canSpendLlmForTenant = old.canSpend;
+      storage.canSpendLlmForTenant = old.canSpend; B.reserviere = old.geldreserve;
       for (const k of Object.keys(process.env)) if (!(k in oldEnv)) delete process.env[k]; Object.assign(process.env, oldEnv);
     }
   });

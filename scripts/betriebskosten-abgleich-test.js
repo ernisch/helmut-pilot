@@ -116,7 +116,7 @@ async function test(name, fn) { await fn(); count += 1; console.log(`PASS ${name
   await test("Neue Reserve gleicht nur den eigenen archivierten Nutzungsbeleg ab", async () => {
     const f = fixture();
     const alt = await B.reserviere(ARGS, f.deps);
-    f.deps.env[B.ANFRAGERESERVE_ENV] = "on";
+    f.deps.simuliereAnfragereserve = true;
     const requestBody = JSON.stringify({ model: ARGS.model, input: "offline", max_output_tokens: 3000 });
     const ticket = await B.reserviere({ ...ARGS, requestBody,
       actualRequestHash: require("../lib/helmut/synthetik-500-kosten-admission").requestHash(requestBody) }, f.deps);
@@ -131,6 +131,41 @@ async function test(name, fn) { await fn(); count += 1; console.log(`PASS ${name
     assert.equal(book.calls[alt.id].status, "ungeklaert");
     assert.equal(book.calls[ticket.id].status, "abgerechnet");
     assert.equal(book.bound, alt.reserved + 130);
+  });
+
+  await test("Doppelte Nutzungs-ID bleibt auch bei abweichender zweiter Laufkennung gebunden", async () => {
+    const f = fixture();
+    const ticket = await B.reserviere(ARGS, f.deps);
+    const beleg = { id: "usage-1", createdAt: "2026-11-05T12:00:01.000Z", model: ticket.model,
+      runId: ticket.runId, callType: ticket.callType, politicianId: ticket.politicianId,
+      promptTokens: 100, completionTokens: 20, totalTokens: 120 };
+    await f.storage.mutateAuthStore(a => { a.llmUsage.push(beleg, { ...beleg, runId: "anderer-lauf" }); });
+    const jetztMs = Date.parse("2026-11-05T12:00:00.000Z") + A.DEFAULT_STALENESS_MS + 1;
+    const { aktionen } = A.bewerteOffene(f.read()[B.KEY], f.read().llmUsage, { jetztMs });
+    assert.equal(aktionen[0].art, "ungeklaert");
+    assert.equal((await A.wendeAn(f.storage, [{ art: "abrechnen", callId: ticket.id, beleg }])).abgerechnet, 0);
+    await A.wendeAn(f.storage, aktionen);
+    assert.equal(f.read()[B.KEY].bound, ticket.reserved);
+    assert.equal(f.read()[B.KEY].calls[ticket.id].status, "ungeklaert");
+  });
+
+  await test("Bestätigte Überschreitung friert das Buch auch bei nachträglichem Abgleich ein", async () => {
+    const f = fixture();
+    f.deps.simuliereAnfragereserve = true;
+    const requestBody = JSON.stringify({ model: ARGS.model, input: "offline", max_output_tokens: 3000 });
+    const ticket = await B.reserviere({ ...ARGS, requestBody,
+      actualRequestHash: require("../lib/helmut/synthetik-500-kosten-admission").requestHash(requestBody) }, f.deps);
+    const beleg = { id: B.nutzungsId(ticket), createdAt: "2026-11-05T12:00:01.000Z", model: ticket.model,
+      runId: ticket.runId, callType: ticket.callType, politicianId: ticket.politicianId,
+      promptTokens: 10000, completionTokens: 0, totalTokens: 10000 };
+    await f.storage.mutateAuthStore(a => { a.llmUsage.push(beleg); });
+    const jetztMs = Date.parse("2026-11-05T12:00:00.000Z") + A.DEFAULT_STALENESS_MS + 1;
+    const { aktionen } = A.bewerteOffene(f.read()[B.KEY], f.read().llmUsage, { jetztMs });
+    assert.deepEqual(await A.wendeAn(f.storage, aktionen), { abgerechnet: 0, ungeklaert: 1 });
+    const book = f.read()[B.KEY];
+    assert.equal(book.frozen, "beleg-obergrenze-verletzt");
+    assert.equal(book.bound, ticket.reserved);
+    assert.equal(book.calls[ticket.id].status, "ungeklaert");
   });
 
   await test("frische Reservierung wird nicht angefasst", async () => {
