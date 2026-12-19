@@ -470,7 +470,17 @@ async function main() {
       const altSperre = (vorgangId, grund, ja = true) => psql(`insert into public.helmut_verstehen_reservierungen
         (vorgang_id, eingabe_hash, zustand, letzter_grund, fencing, ki_aufrufe, updated_at)
         values (${literal(vorgangId)}, ${literal(eingabe(1))}, 'unbekannt', ${literal(grund)}, 1, ${ja ? 1 : 0}, now()-interval '1 hour');`);
+      const fremdRoh = { ...old, id: "rd-" + "f".repeat(64) };
+      archiveInsert(fremdRoh);
+      psql(`insert into public.raw_documents select (jsonb_populate_record(null::public.raw_documents,${json(fremdRoh)})).*;
+        insert into public.knowledge_objects(id,vorgang_id) values
+          ('ko-verworfen-altlink','vg-verworfen'),('ko-ohne-vorgaenger','vg-ohne-vorgaenger');
+        insert into public.ko_document_links(knowledge_object_id,raw_document_id,created_at) values
+          ('ko-verworfen-altlink',${literal(old.id)},now()-interval '2 hours'),
+          ('ko-ohne-vorgaenger',${literal(fremdRoh.id)},now()-interval '2 hours');`);
       altSperre("vg-verworfen", "validierung-fehlgeschlagen");
+      altSperre("vg-ohne-vorgaenger", "validierung-fehlgeschlagen");
+      altSperre("vg-ohne-altlink", "validierung-fehlgeschlagen");
       altSperre("vg-unklar", "zeitueberschreitung");
       altSperre("vg-ohne-start", "validierung-fehlgeschlagen", false);
 
@@ -485,6 +495,17 @@ async function main() {
       erwartet(await inhalt("vg-verworfen", 1, "jetzt"), false, "antwort-verworfen");
       erwartet(await inhalt("vg-verworfen", 2, "jetzt", alt), false, "antwort-verworfen");
       erwartet(await inhalt("vg-verworfen", 2, "jetzt", archiv(gleicherAuszug)), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-verworfen", 2, "jetzt", archiv(fremdRoh)), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-ohne-vorgaenger", 2, "jetzt", archiv(fremdRoh)), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-ohne-altlink", 2, "jetzt"), false, "antwort-verworfen");
+
+      const ersteFassung = await v("vg-gebundene-ablehnung", 1, "erstverstehen", alt);
+      erwartet(ersteFassung, true, "uebernommen");
+      const ersteLease = { vorgangId: "vg-gebundene-ablehnung", besitzer: "erstverstehen", fencing: ersteFassung.fencing };
+      assert.equal((await storage.verstehenModellstart(ersteLease)).ok, true);
+      assert.equal((await storage.verstehenAusgangUnbekannt({ ...ersteLease, grund: "validierung-fehlgeschlagen" })).blockiert, true);
+      erwartet(await inhalt("vg-gebundene-ablehnung", 2, "jetzt", archiv(fremdRoh)), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-gebundene-ablehnung", 2, "jetzt"), true, "uebernommen");
       assert.equal((await inhalt("vg-verworfen", 2, "jetzt", { ...neu, archiv_sha256: "b".repeat(64) })).erlaubt, false);
 
       const naechste = await Promise.all([inhalt("vg-verworfen", 2, "w1"), inhalt("vg-verworfen", 2, "w2")]);

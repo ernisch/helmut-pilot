@@ -48,6 +48,8 @@ declare
   v_dokument jsonb;
   v_inhalt   text;
   v_verworfen boolean := false;
+  v_vorgaenger boolean := false;
+  v_bekannter_text boolean := false;
   v_parked boolean := coalesce(p_artikelfassung->'neufassung_erforderlich' = 'true'::jsonb, false);
 begin
   if p_vorgang_id is null or length(trim(p_vorgang_id)) = 0 then
@@ -112,18 +114,30 @@ begin
   end if;
 
   if v_verworfen then
-    -- Alte Sperrzeilen haben keinen gespeicherten Artikelinhalt. Nur eine
-    -- danach erstmals belegte Textfassung darf sie ablösen. Ein anderer
-    -- Abrufweg (oder Archivschlüssel) für denselben Text reicht nicht.
-    if r.eingabe_hash = p_eingabe_hash or v_inhalt is null
-       or (r.artikel_inhalt is not null and (v_inhalt = r.artikel_inhalt
-           or v_archiv.updated_at < r.artikel_archiviert_am))
-       or (r.artikel_inhalt is null and (v_archiv.updated_at <= r.updated_at
-           or exists (select 1 from public.helmut_store a
-             where a.id like left(v_archiv.id, -64) || '%'
-               and starts_with(a.id, left(v_archiv.id, -64))
-               and a.updated_at <= r.updated_at
-               and public.helmut_verstehen_artikelinhalt(a.data->'dokument') = v_inhalt))) then
+    -- Die frühere Fassung muss zur selben archivierten Rohkennung gehören.
+    -- Bei Altzeilen belegt zusätzlich die bereits vorhandene Vorgangsquelle
+    -- die Zuordnung vor der Sperre. Nur ein späterer Zeitstempel reicht nicht.
+    if v_inhalt is not null
+       and v_archiv.updated_at > coalesce(r.artikel_archiviert_am, r.updated_at)
+       and (r.artikel_inhalt is not null or exists (
+         select 1 from public.knowledge_objects k
+         join public.ko_document_links l on l.knowledge_object_id = k.id
+         where k.vorgang_id = p_vorgang_id
+           and l.raw_document_id = p_artikelfassung->>'roh_id'
+           and l.created_at <= r.updated_at)) then
+      select coalesce(bool_or(inhalt is not null and (r.artikel_inhalt is null or inhalt = r.artikel_inhalt)), false),
+             coalesce(bool_or(inhalt = v_inhalt), false)
+        into v_vorgaenger, v_bekannter_text
+        from (
+          select public.helmut_verstehen_artikelinhalt(a.data->'dokument') as inhalt
+            from public.helmut_store a
+           where a.id like left(v_archiv.id, -64) || '%'
+             and starts_with(a.id, left(v_archiv.id, -64))
+             and a.data#>>'{dokument,id}' = p_artikelfassung->>'roh_id'
+             and a.updated_at <= coalesce(r.artikel_archiviert_am, r.updated_at)
+        ) alt;
+    end if;
+    if r.eingabe_hash = p_eingabe_hash or not v_vorgaenger or v_bekannter_text then
       return query select false, r.fencing, r.zustand,
         case when p_artikelfassung is null then 'ausgang-unbekannt' else 'antwort-verworfen' end,
         r.ergebnis_hash, r.versuche;
