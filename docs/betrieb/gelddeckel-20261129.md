@@ -5,6 +5,58 @@ Seit 20:58 Berlin gelten in beiden KI-Umgebungen 2,00 USD/Tag, 60,00 USD gesamt 
 300 Aufrufe/Tag. Der Altbestand aus der Zeit vor dem Tagesbetrieb wurde geschlossen
 (kein Loeschen). Der Nachweis steht in Abschnitt 5 und 8.
 
+## Anfragebezogene Reservierung · Einführung und Rückweg
+
+Die neue Reserve gilt ausschließlich für neue, zustandslose Textanfragen der
+bereits zugelassenen Azure-GPT-5-mini-Route. Sie bindet die UTF-8-Länge des
+finalen JSON einschließlich Schema an das vorhandene Request-Ticket. Der
+konservative Eingabewert beträgt zwei Token je JSON-Byte plus 4.096 Token
+für den Provider-Rahmen. Unbekannte Formate und Anfragen ab der bisherigen
+Obergrenze nutzen die bestehende Vollreserve. Das maximale Ausgabelimit umfasst
+auch Reasoning-Token. Die bestehenden konservativen Oberpreise von 0,50 und
+4,00 USD je Million Eingabe- und Ausgabetoken bleiben der Buchungstarif.
+Öffentliche Listenpreise sind kein autoritativer Rechnungsbeleg für diesen
+Vertrag. Der lokale Ansatz ist eine konservative Obergrenze für den freigegebenen
+Request-Typ. Azure Responses liefert dafür keinen autoritativen Tokenwert vor
+dem Versand. Abweichende native Nutzungswerte stoppen weitere Buchungen.
+
+- Zuerst App, privaten Briefingdienst und Worker mit lesekompatibler Revision
+  bereitstellen. `HELMUT_BETRIEBSKOSTEN_ANFRAGERESERVE=on` aktiviert nur das
+  Schreiben neuer Buchungsdaten und bleibt bis zur gesonderten Bestätigung des
+  Rückwegs ausgeschaltet. Bestehende Tarife, Grenzbeträge und Reservierungen
+  werden weder migriert noch umgerechnet.
+- Vor Aktivierung die aktive Revision beider Modellpfade und einen
+  rücksetzbaren, lesekompatiblen Release nachweisen. Die Buchversion bleibt
+  lesbar, wenn das Flag wieder ausgeschaltet wird. Ein Release von vor dieser
+  Änderung kann kleinere Reservierungen nicht lesen. Diesen Stand nach der
+  ersten neuen Buchung nicht als Rückweg verwenden.
+- Nach Aktivierung im regulären Betrieb den gebundenen Betrag nach Anfrageart,
+  Kostenbeleg und Grund von Vertagungen vergleichen. Der Nutzungsbeleg einer
+  neuen Buchung ist eindeutig an ihr Ticket gebunden. Ungeklärte Beträge bleiben
+  gebunden. Bei einem Beleg über der Eingangsschranke stoppt das Buch weitere
+  Versuche. Mehrdeutige Altbelege geben keinen Betrag frei.
+- Die beiden Modellklassen bleiben im gemeinsamen UTC-Tages- und Gesamtdeckel.
+  Im ersten Schritt gilt weiter 2/60 USD. Nur bei belegtem Bedarf den
+  vorhandenen Vertragswechsel gesondert beurteilen.
+
+Referenzen zum Anbieter sind die [Azure Responses-Anleitung](https://learn.microsoft.com/azure/ai-services/openai/how-to/responses),
+die [Microsoft-Auskunft zur Tokenzählung](https://learn.microsoft.com/en-us/answers/a/12772446)
+und die [öffentliche GPT-5-Preistabelle zur Einführung](https://devblogs.microsoft.com/foundry/whats-new-in-azure-ai-foundry-august-2025/).
+
+### Lokaler archivierter Vergleich
+
+```bash
+node scripts/lokal.js scripts/understanding-eval.js --archiv /pfad/zur/fallakte.json <SHA256>
+```
+
+Die private Datei wird lokal gehalten. Ihr Array `cases` enthält je Fall
+`raw_documents`, die tatsächlich archivierte strukturierte `antwort` und bei
+bekanntem Promptstand optional `promptSha256`. Zum Prüfen ist kein historischer
+Commit und kein einmaliger Budgetauftrag nötig. Die Ausgabe enthält nur
+Fallnummern, Validierungsstatus und die Aussage zum Promptstand. Ein geänderter
+oder fehlender Promptbeleg ist sichtbar. Dieser technische Vergleich ersetzt
+keine redaktionelle Prüfung oder fehlende historische Modellantwort.
+
 ## 1 · Entscheidung
 
 | Grenze | vorher | neu |

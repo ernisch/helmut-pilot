@@ -354,6 +354,73 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       assert.deepEqual(f.read(), before);
     }
   });
+  function anfrage(fields = {}) {
+    const requestBody = JSON.stringify({ model: ARGS.model, input: "Übung ⚖️", max_output_tokens: 3000,
+      text: { format: { type: "json_schema", name: "test", schema: { type: "object" }, strict: true } },
+      ...fields });
+    return { ...ARGS, requestBody,
+      actualRequestHash: require("../lib/helmut/synthetik-500-kosten-admission").requestHash(requestBody) };
+  }
+
+  await test("Gemischtes Buch erhält offene Altreserve und bindet neue Reserve an Text und Schema", async () => {
+    const f = fixture();
+    const alt = await B.reserviere(ARGS, f.deps);
+    await assert.rejects(B.abschliessen(alt, null, f.deps), { code: "BETRIEBSKOSTEN_UNKNOWN" });
+    const altzeile = f.read()[B.KEY].calls[alt.id];
+    f.deps.env[B.ANFRAGERESERVE_ENV] = "on";
+    const args = anfrage(), fresh = await B.reserviere(args, f.deps);
+    const bytes = Buffer.byteLength(args.requestBody);
+    assert.deepEqual(fresh.anfragereserve, { version: 1, bytes });
+    assert.equal(B.nutzungsIdFuerProtokoll(fresh, USAGE), B.nutzungsId(fresh));
+    for (const invalid of [null, { input_tokens: "10", output_tokens: 0 }, { ...USAGE, total_tokens: 3 }])
+      assert.equal(B.nutzungsIdFuerProtokoll(fresh, invalid), B.nutzungsId(fresh) + "-ohne-usage");
+    assert.equal(fresh.reserved, B.kosten(2 * bytes + 4096, args.maxOutputTokens));
+    assert.ok(fresh.reserved < alt.reserved / 2);
+    assert.doesNotThrow(() => B.pruefeSendung(fresh, args, f.deps));
+    assert.throws(() => B.pruefeSendung(fresh, { ...args, requestBody: anfrage({ input: "anderer Text" }).requestBody }, f.deps),
+      { reason: "betriebskosten-anfrage-payload-abweichend" });
+    assert.throws(() => B.pruefeSendung(fresh, { ...args, requestBody: " " + args.requestBody }, f.deps),
+      { reason: "betriebskosten-sender-abweichend" });
+    assert.throws(() => B.pruefeSendung(fresh, args, { ...f.deps,
+      now: () => new Date("2026-11-06T00:00:00.000Z") }), { reason: "betriebskosten-sender-abweichend" });
+    delete f.deps.env[B.ANFRAGERESERVE_ENV];
+    const beleg = await f.receipt(fresh, { id: B.nutzungsId(fresh) });
+    await B.abschliessen(fresh, beleg, f.deps);
+    await B.abschliessen(fresh, beleg, f.deps);
+    assert.equal(f.read()[B.KEY].bound, alt.reserved + 130);
+    assert.deepEqual(f.read()[B.KEY].calls[alt.id], altzeile);
+    assert.doesNotThrow(() => B.pruefeBuch(f.read()[B.KEY], B.vertrag(f.deps.env)));
+  });
+
+  await test("Unbekannte oder sehr große Eingabe behält Vollreserve, ungültige Bindung bucht nichts", async () => {
+    const f = fixture();
+    f.deps.env[B.ANFRAGERESERVE_ENV] = "on";
+    const unsupported = await B.reserviere(anfrage({ previous_response_id: "resp-offline" }), f.deps);
+    const large = await B.reserviere(anfrage({ input: "Ä".repeat(100000) }), f.deps);
+    for (const ticket of [unsupported, large]) {
+      assert.equal(ticket.reserved, 212000);
+      assert.equal(ticket.anfragereserve, undefined);
+    }
+    const before = f.read();
+    await assert.rejects(B.reserviere({ ...anfrage(), actualRequestHash: ARGS.actualRequestHash }, f.deps),
+      { reason: "betriebskosten-anfrage-payload-abweichend" });
+    assert.deepEqual(f.read(), before);
+  });
+
+  await test("Native Eingabe oberhalb der neuen Reserve friert das Buch auch ohne Nutzungszeile ein", async () => {
+    const f = fixture();
+    f.deps.env[B.ANFRAGERESERVE_ENV] = "on";
+    const ticket = await B.reserviere(anfrage(), f.deps);
+    const input_tokens = 4096 + 2 * ticket.anfragereserve.bytes + 1;
+    await assert.rejects(B.abschliessen(ticket, null, { ...f.deps, providerUsage: { input_tokens, output_tokens: 0 } }),
+      { code: "BETRIEBSKOSTEN_UNKNOWN" });
+    const book = f.read()[B.KEY];
+    assert.equal(book.frozen, "beleg-obergrenze-verletzt");
+    assert.equal(book.bound, ticket.reserved);
+    assert.equal(book.calls[ticket.id].status, "ungeklaert");
+    await assert.rejects(B.reserviere(anfrage(), f.deps), { reason: "betriebskosten-buch-oder-vertrag-ungueltig" });
+  });
+
   await test("Echter AI-Einstieg reserviert vor HTTPS und verarbeitet native Usage fail closed", async () => {
     const https = require("node:https"), storage = require("../lib/helmut/storage");
     const control = require("../lib/helmut/anbieter-steuerung"), ai = require("../lib/helmut/ai");
@@ -370,8 +437,8 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       storage.mutateAuthStore = f.storage.mutateAuthStore; storage.listFullProfiles = f.storage.listFullProfiles;
       storage.reserveLlmCall = async () => ({ allowed: true }); control.steuerungAktiv = () => false;
       storage.canSpendLlmForTenant = async () => ({ allowed: true });
-      storage.recordLlmUsage = async info => {
-        const r = storage.buildLlmUsageRecord(info);
+      storage.recordLlmUsage = async (info, { serviceTicket } = {}) => {
+        const r = storage.buildLlmUsageRecord(info, { id: B.nutzungsIdFuerProtokoll(serviceTicket, info.usage) });
         await f.storage.mutateAuthStore(a => { a.llmUsage.push(r); });
         return { ...r, _ablage: { blob: true } };
       };
@@ -380,7 +447,9 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
         const pending = Object.values(f.read()[B.KEY].calls)
           .filter(t => t.status === "reserviert" && !vorgefundeneReservierungen.has(t.id));
         assert.equal(pending.length, 1); sentTickets.push(pending[0].id);
-        const req = new EventEmitter(); req.write = () => {}; req.destroy = () => {};
+        const req = new EventEmitter(); req.write = body => {
+          if (pending[0].anfragereserve) assert.equal(pending[0].anfragereserve.bytes, Buffer.byteLength(body));
+        }; req.destroy = () => {};
         req.end = () => setImmediate(() => {
           if (transportError) { req.emit("error", Object.assign(new Error("offline"), { code: "ETIMEDOUT" })); return; }
           const res = new EventEmitter(); res.statusCode = antwort503 ? 503 : 200;
@@ -390,7 +459,12 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
             output: [{ content: [{ type: "output_text", text: modelResponse }] }] })); res.emit("end");
         }); return req;
       };
+      process.env[B.ANFRAGERESERVE_ENV] = "on";
       assert.deepEqual(await ai.requestStructuredJson("offline", {}, META), { ok: true });
+      const first = f.read()[B.KEY].calls[sentTickets[0]];
+      assert.ok(first.reserved < 106000);
+      assert.equal(first.usageReceiptId, B.nutzungsId(first));
+      delete process.env[B.ANFRAGERESERVE_ENV];
       native = { input_tokens: null, output_tokens: 20 };
       await assert.rejects(ai.requestStructuredJson("offline", {}, META), { code: "BETRIEBSKOSTEN_UNKNOWN" });
       for (const meta of [{ ...META, politicianId: "fremd" }, { ...META, costAdmission: {} },
