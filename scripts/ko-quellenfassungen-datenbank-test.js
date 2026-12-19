@@ -524,13 +524,38 @@ async function main() {
       assert.equal(psql("select ki_aufrufe from public.helmut_verstehen_reservierungen where vorgang_id='vg-unklar';"), "1");
       assert.equal(psql("select ki_aufrufe from public.helmut_verstehen_reservierungen where vorgang_id='vg-verworfen';"), "2");
 
+      const fassungC = { ...current, title: "Synthetische Folgefassung", summary: "Geänderter belegter Artikelinhalt." };
+      const abrufvarianteC = { ...fassungC, published_at: "2026-11-26T08:30:00.000Z" };
+      const archivC = archiv(fassungC);
+      archiveInsert(fassungC);
+      psql(`update public.helmut_store set updated_at=now()-interval '30 minutes' where id=${literal(archivC.archiv_id)};
+        insert into public.knowledge_objects(id,vorgang_id) values ('ko-rollback-artikel','vg-rollback-artikel');
+        insert into public.ko_document_links(knowledge_object_id,raw_document_id,created_at)
+          values ('ko-rollback-artikel',${literal(old.id)},now()-interval '2 hours');`);
+      const vorRollback = await v("vg-rollback-artikel", 1, "gebunden", alt);
+      erwartet(vorRollback, true, "uebernommen");
+      const gebundeneLease = { vorgangId: "vg-rollback-artikel", besitzer: "gebunden", fencing: vorRollback.fencing };
+      assert.equal((await storage.verstehenModellstart(gebundeneLease)).ok, true);
+      assert.equal((await storage.verstehenAbschluss({ ...gebundeneLease, ergebnisHash: "geprueft" })).ok, true);
+
       psql(ladeMigration(`rollback_${migration}`));
       await pause(250);
       erwartet(await v("vg-verworfen", 1, "jetzt"), false, "ausgang-unbekannt");
       erwartet(await v("vg-unklar", 2, "jetzt"), false, "ausgang-unbekannt");
+      const imRollback = await v("vg-rollback-artikel", 2, "altlauf");
+      erwartet(imRollback, true, "uebernommen");
+      const alteLease = { vorgangId: "vg-rollback-artikel", besitzer: "altlauf", fencing: imRollback.fencing };
+      assert.equal((await storage.verstehenModellstart(alteLease)).ok, true);
+      assert.equal((await storage.verstehenAusgangUnbekannt({ ...alteLease, grund: "validierung-fehlgeschlagen" })).blockiert, true);
+
       psql(ladeMigration(migration));
       await pause(250);
       erwartet(await v("vg-verworfen", 1, "jetzt"), false, "antwort-verworfen");
+      const archivVariante = archiv(abrufvarianteC);
+      archiveInsert(abrufvarianteC);
+      psql(`update public.helmut_store set updated_at=now()+interval '1 second' where id=${literal(archivVariante.archiv_id)};`);
+      erwartet(await inhalt("vg-rollback-artikel", 3, "jetzt", archivVariante), false, "antwort-verworfen");
+      assert.equal(psql("select ki_aufrufe from public.helmut_verstehen_reservierungen where vorgang_id='vg-rollback-artikel';"), "2");
     });
     await test("Schema-Rollback ohne gesetzte Pointer entfernt nur neue Schnittstellen und bewahrt Altbestand", async () => {
       psql("delete from public.helmut_ko_quellenfassungen;");

@@ -134,6 +134,9 @@ begin
          lease_bis    = now() + v_ttl,
          zustand      = 'reserviert',
          eingabe_hash = p_eingabe_hash,
+         -- Der alte Aufruf kann seine Eingabe an kein Originalarchiv binden.
+         artikel_inhalt = null,
+         artikel_archiviert_am = null,
          versuche     = res.versuche + 1,
          letzter_grund = null,
          updated_at   = now()
