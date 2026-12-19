@@ -110,6 +110,51 @@ const callWitness = async env => {
     A.equal((await P.filterCandidates({ getPublicationSourceIdentities: async () => ({ [transported.id]: [] }) }, [transported])).length, 0);
     A.equal((await P.filterCandidates({ getPublicationSourceIdentities: async () => ({ [safe.id]: [{ url: transported.best_source_url, canonical_url: safe.best_source_url }] }) }, [safe])).length, 0);
   });
+  await test("Paket teilt belegte Kandidaten einmal je Mandat und Regelstand", async () => {
+    activate();
+    const policy = P.current();
+    const safe = ko("shared", "https://other.example/shared");
+    const excluded = { ...ko("excluded", "https://other.example/excluded"), status: "ausgeschlossen" };
+    const pending = { ...ko("pending", "https://other.example/pending"), status: "pending" };
+    const missing = { ...ko("no-text", "https://other.example/no-text"), was_ist_passiert: null };
+    const rows = [safe, excluded, pending, missing, ko("held")];
+    let posteingang = 0, quellenlesungen = 0;
+    const store = {
+      listKnowledgeObjects: async ({ offset }) => { posteingang++; return offset ? [] : rows; },
+      getPublicationSourceIdentities: async values => { quellenlesungen++; return metadata(values); }
+    };
+    const options = { limit: rows.length, _signalError: true };
+    const aktuell = P.gemeinsamerKandidateneingang(store, options, profile.id);
+    await A.rejects(aktuell("anderes-mandat", policy), /candidate-tenant-mismatch/);
+    A.equal(posteingang, 0);
+    const [briefing, lage] = await Promise.all([aktuell(profile.id, policy), aktuell(profile.id, policy)]);
+    A.equal(briefing, lage);
+    A.deepEqual(briefing.alle.map(k => k.id), [safe.id, excluded.id, pending.id, missing.id]);
+    A.deepEqual(briefing.verstanden.map(k => k.id), [safe.id]);
+    A(P.known(briefing.verstanden[0], policy));
+    A.equal(posteingang, 2);
+    A.equal(quellenlesungen, 2);
+    // Ohne gemeinsamen Eingang brauchen beide Ansichten je dieselben zwei Seiten.
+    await Promise.all([P.kandidateneingang(store, options, policy), P.kandidateneingang(store, options, policy)]);
+    A.equal(posteingang, 6);
+    A.equal(quellenlesungen, 6);
+    deactivate();
+    await A.rejects(aktuell(profile.id, policy), /policy-drift/);
+    await A.rejects(aktuell(profile.id, P.current()), /policy-drift/);
+    activate();
+  });
+  await test("Gemeinsamer Kandidatenlesefehler bleibt ein Speicherfehler", async () => {
+    deactivate();
+    let lesungen = 0;
+    const aktuell = P.gemeinsamerKandidateneingang({ listKnowledgeObjects: async () => {
+      lesungen++; return { __storeError: true };
+    } }, { limit: 1 }, profile.id);
+    const [a, b] = await Promise.all([aktuell(profile.id, P.current()), aktuell(profile.id, P.current())]);
+    A.equal(lesungen, 1);
+    A.equal(a.alle.__storeError, true);
+    A.equal(b.alle.__storeError, true);
+    activate();
+  });
   await test("Window refills before ranking and complete metadata pagination is bounded", async () => {
     const rows = [ko("held"), ko("safe1", "https://other.example/1"), ko("safe2", "https://other.example/2")];
     const calls = [];
@@ -148,20 +193,25 @@ const callWitness = async env => {
   });
   // The actual builders with synthetic in-memory DB reads only.
   let candidates = [ko("held"), ko("safe", "https://other.example/safe")];
-  const before = JSON.stringify(candidates); let forbidden = 0, batchReads = 0;
+  const before = JSON.stringify(candidates); let forbidden = 0, batchReads = 0, candidateReads = 0, sourceReads = 0;
   global.fetch = () => { forbidden++; throw Error("network forbidden"); };
   for (const name of ["saveKnowledgeObject", "saveRawDocument", "saveRenderedBriefingV3", "insertRenderedBriefingV3",
     "saveDecisions", "acquirePipelineLock"]) S[name] = () => { forbidden++; throw Error("write forbidden"); };
   for (const key of Object.keys(require("../lib/helmut/ai")))
     if (typeof require("../lib/helmut/ai")[key] === "function") require("../lib/helmut/ai")[key] = () => { forbidden++; throw Error("model forbidden"); };
   S.v3StoreReady = () => true; S.getPublicationSourceIdentities = metadata;
-  S.listKnowledgeObjects = async ({ limit = 500, offset = 0 } = {}) => candidates.slice(offset, offset + limit);
+  S.listKnowledgeObjects = async ({ limit = 500, offset = 0 } = {}) => {
+    candidateReads++; return candidates.slice(offset, offset + limit);
+  };
   const fixtureSources = id => {
     const known = candidates.find(k => k.vorgang_id === id);
     A(known, "Nur Quellen der vorbereiteten Vorgangsbindung");
     return [doc(known)];
   };
-  S.getSourcesForVorgang = async id => fixtureSources(id);
+  S.getSourcesForVorgang = async (id, opts) => {
+    if (!opts?.lageQuellen) sourceReads++;
+    return fixtureSources(id);
+  };
   S.getPruefSourcesByVorgaenge = async rows => {
     A(Array.isArray(rows)); A.equal(new Set(rows.map(k => k.id)).size, rows.length);
     batchReads++;
@@ -226,6 +276,7 @@ const callWitness = async env => {
         const stored = JSON.parse(serialized);
         if (!samePolicy) delete stored.publicationEligibilityPolicy;
         B.lese = async () => ({ id: "stored-fixture", payload: { briefing: stored }, generated_at: now.toISOString() });
+        const vorLesung = { candidateReads, batchReads, sourceReads };
         const result = await new Promise(resolve => server({ method: "GET",
           url: "/api/cron/briefing-nachweis?mandat=publication-test&tag=" + now.toISOString().slice(0,10),
           headers: { host: "localhost", authorization: "Bearer synthetic-publication-test-secret",
@@ -233,6 +284,9 @@ const callWitness = async env => {
           { headersSent: false, writeHead(status) { this.status = status; this.headersSent = true; },
             end(body) { resolve({ status: this.status, body: JSON.parse(body) }); } }));
         A.equal(result.status, 200); A(!JSON.stringify(result.body).includes("vg-held"));
+        A.equal(candidateReads - vorLesung.candidateReads, 2, "Ein Kandidatenscan samt abschliessender leerer Seite");
+        A.equal(batchReads - vorLesung.batchReads, 1, "Ein gemeinsamer Standardbelegsatz fuer Briefing, Lage und Radar");
+        A.equal(sourceReads - vorLesung.sourceReads, 0, "Kein zusaetzlicher Standardleser fuer denselben Vorgang");
         A.deepEqual(result.body.publicationEligibilityPolicy, P.publicInfo());
         A.equal(result.body.aktuellerLesestand.reinLesend, true);
         A.equal(result.body.lageBriefing.available, true);
@@ -245,6 +299,38 @@ const callWitness = async env => {
       }
       A.equal(forbidden, 0);
     } finally { B.lese = oldLese; delete process.env.CRON_SECRET; }
+  });
+  await test("Lage prüft neu angehängte gesperrte Quelle auch nach geteilter Briefing-Aufnahme", async () => {
+    activate();
+    const B = require("../lib/helmut/briefing-speicher"), oldLese = B.lese;
+    const vorher = S.getPublicationSourceIdentities, altesMatching = S.listMatchingResults;
+    const alteKandidaten = candidates;
+    let linkErgaenzt = false;
+    candidates = [...candidates, ko("reserve", "https://other.example/reserve")];
+    S.listMatchingResults = async () => { linkErgaenzt = true; return []; };
+    S.getPublicationSourceIdentities = async rows => {
+      const byId = await metadata(rows);
+      // Der Standardbelegsatz enthält den Link jenseits der ersten 40 Kanten nicht.
+      if (linkErgaenzt && byId["ko-safe"]) byId["ko-safe"].push({ url: own });
+      return byId;
+    };
+    process.env.CRON_SECRET = "synthetic-publication-test-secret";
+    B.lese = async () => ({ id: "stored-fixture", payload: { briefing: {} }, generated_at: now.toISOString() });
+    try {
+      const out = await new Promise(resolve => server({ method: "GET",
+        url: "/api/cron/briefing-nachweis?mandat=publication-test&tag=" + now.toISOString().slice(0,10),
+        headers: { host: "localhost", authorization: "Bearer synthetic-publication-test-secret",
+          "x-helmut-publication-eligibility-hash": P.current().hash } },
+        { headersSent: false, writeHead(status) { this.status = status; this.headersSent = true; },
+          end(body) { resolve({ status: this.status, body: JSON.parse(body) }); } }));
+      A.equal(out.status, 200);
+      A.equal(linkErgaenzt, true);
+      A.deepEqual(out.body.lageBriefing.vorgaenge.map(v => v.vorgangId), ["vg-reserve"]);
+      A.equal(forbidden, 0);
+    } finally {
+      B.lese = oldLese; S.getPublicationSourceIdentities = vorher; S.listMatchingResults = altesMatching;
+      candidates = alteKandidaten; delete process.env.CRON_SECRET;
+    }
   });
   await test("Actual active Lage rejects stale stored narrative and policy drift", async () => {
     const L = require("../lib/helmut/lage"), oldRead = S.getRenderedBriefingV3;

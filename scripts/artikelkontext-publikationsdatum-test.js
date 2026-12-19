@@ -81,6 +81,17 @@ BELEG.quellenHash = A.quellenstandHash(DOC);
       !herkunftFehler && herkunft?.quellenHash === BELEG.quellenHash && herkunft?.textHash === BELEG.textHash,
       herkunftFehler || JSON.stringify(herkunft));
 
+    const S = require("../lib/helmut/storage");
+    const bericht = { id: "rd-webbericht", url: "https://example.invalid/bericht",
+      summary: "Ein älterer Werkstattbericht mit Zeitstempel.", published_at: "2026-11-20T08:00:00.000Z" };
+    B.leseArtikelkontext = async d => d.id === DOC.id ? { ok: true, beleg: BELEG } : { ok: false };
+    const roh = [{ ...DOC }, bericht];
+    const lageQuellen = await S.bereiteVorgangsquellenAuf(roh);
+    const briefingQuellen = await S.bereitePruefquellenAuf({ vorgang: roh }, async () => []);
+    check("Lage sortiert nach belegtem Kopfdatum, ohne den gemeinsamen Rohbeleg zu verändern",
+      lageQuellen[0]?.id === DOC.id && roh[0].published_at == null && roh[0].summary == null);
+    check("Briefing behält seine Standardreihenfolge vor der Kopfanreicherung", briefingQuellen.vorgang[0]?.id === bericht.id);
+
     const [vorhanden] = await Q.mitGespeichertemArtikelkontext([{ ...DOC, published_at: "2026-12-01T10:00:00.000Z" }]);
     check("Vorhandenes Quellendatum wird nicht ueberschrieben", vorhanden?.published_at === "2026-12-01T10:00:00.000Z", vorhanden?.published_at);
 

@@ -121,11 +121,17 @@ test("Tagesansichten-Neuaufbau laeuft nur auf Wunsch, nicht im App-Start", async
   const start = source.indexOf("async function latestBriefingPayload("), end = source.indexOf("\n// opts.slot", start);
   const baue = async tagesansichten => {
     let gebaut = 0, lageGebaut = 0;
+    const geteilterLeser = async () => ({ alle: [], verstanden: [] });
     const radar = { lese: async () => [], ergaenze: b => b };
     const sandbox = { url: new URL("https://local.invalid/api/briefing"), previewMode: false, compact: true, storageModul: {},
       v3StoreReady: () => true, quellenTagesbetrieb: { zeiten: () => ({ frist: 0, redaktionsschluss: 1 }) },
       withTimeout: p => p, prepareBriefingResponse: w => w, radarVeroeffentlichungen: radar,
-      buildV3Briefing: async () => { gebaut++; return null; }, buildLageBriefing: async () => { lageGebaut++; return null; },
+      paketKandidateneingang: mandat => {
+        A.equal(mandat, "synthetisch-start");
+        return { leseKandidaten: geteilterLeser };
+      },
+      buildV3Briefing: async (_profile, _mandat, opts) => { A.equal(opts.leseKandidaten, geteilterLeser); gebaut++; return null; },
+      buildLageBriefing: async (_profile, opts) => { A.equal(opts.leseKandidaten, geteilterLeser); lageGebaut++; return null; },
       require: name => {
         if (name === "./lib/helmut/tagespaket-auslieferung") return { lese: async () => ({ briefing: { ...paket(), redaktionsschluss: new Date(1).toISOString() }, frischeKontext: null }),
           aktualisiereTagesansichten: s => s };
@@ -140,6 +146,37 @@ test("Tagesansichten-Neuaufbau laeuft nur auf Wunsch, nicht im App-Start", async
   };
   A.deepEqual(await baue(undefined), { gebaut: 1, lageGebaut: 1 });
   A.deepEqual(await baue(false), { gebaut: 0, lageGebaut: 0 });
+});
+
+test("Lage wartet nicht auf laufende Rohbeleglesung anderer Ansichten", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
+  const start = source.indexOf("function paketKandidateneingang("), end = source.indexOf("\nconst AUSSAGEN_DATEN", start);
+  let angefangen, belegt;
+  const liest = new Promise(resolve => { angefangen = resolve; });
+  const wartet = new Promise(resolve => { belegt = resolve; });
+  const leser = vm.runInNewContext(source.slice(start, end) + "\npaketKandidateneingang", {
+    require: () => require("../lib/helmut/publication-eligibility"),
+    koScanLimit: 500, listKnowledgeObjects: async () => [],
+    storageModul: {
+      getPruefSourcesByVorgaenge: () => { angefangen(); return wartet; },
+      bereiteVorgangsquellenAuf: async docs => docs,
+      bereitePruefquellenAuf: async docs => docs
+    }
+  })("synthetisch-start");
+  const policy = require("../lib/helmut/publication-eligibility").current();
+  const kandidaten = [{ id: "ko-a", vorgang_id: "a" }, { id: "ko-b", vorgang_id: "b" }];
+  const briefing = leser.leseQuellen("synthetisch-start", kandidaten, policy);
+  await liest;
+  const status = await Promise.race([
+    leser.leseQuellen("synthetisch-start", kandidaten.slice(0, 1), policy, true)
+      .then(result => Object.keys(result).length ? "belegt" : "einzelleser"),
+    new Promise(resolve => { setImmediate(() => resolve("wartet")); })
+  ]);
+  belegt({ a: [quelle], b: [] });
+  await briefing;
+  A.equal(status, "einzelleser");
+  const eingang = await leser.leseQuellen("synthetisch-start", kandidaten.slice(0, 1), policy, true);
+  A.equal(eingang.a[0].url, quelle.url);
 });
 
 console.log(`${passed}/${passed} Altstand-Nachzug-Faelle erfolgreich`);

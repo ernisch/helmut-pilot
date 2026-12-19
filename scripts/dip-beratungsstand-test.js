@@ -169,6 +169,37 @@ async function main() {
     const [out]=await B.mitGespeichertenStaenden([d],{speicher:{lesen:async()=>{throw Error("offline");}}});
     assert.equal(out.summary,d.summary);assert.equal(B.anzeige(out)[0].stand,"unbekannt");
   });
+  await test("Gemeinsame Rohbelege halten den bisherigen DIP-Deckel je Ansicht ein", async () => {
+    const ids = Array.from({ length: 14 }, (_, i) => String(490100 + i));
+    const staende = new Map(await Promise.all(ids.map(async id => [id, await F.lese({ vorgangId: id, tag: "2026-09-20" }, {
+      env, now, deadlineMs: now() + 30000, fetch: async url => new URL(url).pathname.endsWith("/vorgangsposition")
+        ? json({ numFound: 1, cursor: "", documents: [{ ...originalPosition, vorgang_id: id }] })
+        : json({ ...root, id })
+    })])));
+    const docs = Array.from({ length: 7 }, (_, i) => D.toRawDocumentRow(
+      Scheduler.dipDocToRawItem(DIP.normalizeDrucksache({ ...original, id: String(990099 + i),
+        fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/078/" + (2107860 + i) + ".pdf" },
+        vorgangsbezug: ids.slice(2 * i, 2 * i + 2).map(id => ({ ...original.vorgangsbezug[0], id })) }))));
+    const lese = B.mitGespeichertenStaenden, abrufe = [];
+    B.mitGespeichertenStaenden = (belege) => lese(belege, { speicher: {
+      leseMehrere: async kennungen => {
+        abrufe.push(kennungen);
+        return new Map(kennungen.map(id => [id, staende.get(id)]));
+      }
+    } });
+    try {
+      const rohbelege = Object.fromEntries(docs.map((d, i) => ["vg-" + i, [d]]));
+      const briefing = await S.bereitePruefquellenAuf(rohbelege, async () => []);
+      assert.deepEqual(abrufe, [ids.slice(0, 12)]);
+      assert.deepEqual(briefing["vg-6"][0].dipBeratungsstaende, [null, null]);
+      abrufe.length = 0;
+      const lage = await Promise.all(Object.values(rohbelege).map(belege => S.bereiteVorgangsquellenAuf(belege)));
+      assert.equal(abrufe.flat().length, 14);
+      assert.deepEqual(H.quellenhinweisFelder(lage[6][0], lage[6][0].url).dipBeratungsstaende.map(v => v.stand),
+        ["Überwiesen", "Überwiesen"]);
+      assert(docs.every(d => !d.dipBeratungsstaende), "Kein Einzelleser schreibt in die geteilten Rohbelege");
+    } finally { B.mitGespeichertenStaenden = lese; }
+  });
   await test("Regulaere Folgeaufnahme ueberspringt frische Belege und erreicht weitere Vorgangsidentitaeten mit demselben Deckel",async()=>{
     const ids=["490001","490002","490003","490004"], seen=[];
     const docs=ids.map(id=>DIP.normalizeDrucksache({...original,vorgangsbezug:[{...original.vorgangsbezug[0],id}]}));

@@ -20,8 +20,11 @@ const serverPath = path.join(__dirname, "../server.js"), source = fs.readFileSyn
 const start = source.indexOf('  if (url.pathname === "/api/cron/morning-briefing") {');
 const end = source.indexOf('  if (url.pathname === "/api/cron/pipeline") {', start);
 const ws = source.indexOf("async function runCronForTenants("), we = source.indexOf("\n}\n", ws) + 3;
-assert(start > 0 && end > start && ws > 0);
-const script = new vm.Script(source.slice(ws, we) + "\n(async () => {\n" + source.slice(start, end) + "\n})()");
+const ks = source.indexOf("function paketKandidateneingang(");
+const ke = source.indexOf("\nconst AUSSAGEN_DATEN", ks);
+assert(start > 0 && end > start && ws > 0 && ks > 0 && ke > ks);
+const script = new vm.Script(source.slice(ws, we) + source.slice(ks, ke)
+  + "\n(async () => {\n" + source.slice(start, end) + "\n})()");
 const clone = value => structuredClone(value);
 const clean = value => JSON.parse(JSON.stringify(value));
 const profile = { id: "local-a", committees: ["Bildung"] };
@@ -51,6 +54,7 @@ function lage(id) {
 function state() { return { rows: new Map(), fairness: {}, writes: [], pushes: [], telemetry: [], starts: [] }; }
 async function run(profiles = [profile], options = {}) {
   const saved = options.saved || state(); let now = options.nowMs || startMs; const calls = [];
+  const kandidateneingaenge = new Map();
   const st = {
     assertTenant: S.assertTenant,
     getBriefingFenstergrundlage: async (id, tag) => {
@@ -88,6 +92,7 @@ async function run(profiles = [profile], options = {}) {
     require: createRequire(serverPath), Date: Clock, console: { log() {}, warn() {}, error() {} },
     request: {}, response: {}, url: new URL("http://localhost/api/cron/morning-briefing" + (options.query || "")),
     authorizeCron: () => true, handleAsync: (_r, fn) => fn(), storageModul: st,
+    koScanLimit: 500, listKnowledgeObjects: async () => assert.fail("Kandidatenbau ist hier ersetzt"),
     briefingFrische: { ...require("../lib/helmut/briefing-frische"), vertragAktiv: () => options.contract !== false }, briefingLauf: L,
     quellenTagesbetrieb: require("../lib/helmut/quellen-tagesbetrieb"),
     withTimeout: (p, ms, label) => {
@@ -107,13 +112,18 @@ async function run(profiles = [profile], options = {}) {
     } }) },
     activeProfile: async id => options.currentProfiles?.[id] || profiles.find(p => p.id === id),
     validateProfile: p => ({ disabled: !T.isActiveMandate(p) }),
-    buildV3Briefing: async p => { calls.push(p.id); now += options.advanceMs || 0;
+    buildV3Briefing: async (p, _id, opts) => {
+      assert.equal(typeof opts.leseKandidaten, "function");
+      kandidateneingaenge.set(p.id, opts);
+      calls.push(p.id); now += options.advanceMs || 0;
       // Der reale Store wirft bei einem Supabase-Ausfall genau diese Form.
       if (options.buildStoreError) throw new Error("Supabase storage failed (521): edge unavailable");
       if (options.buildError === true || options.buildError === p.id) throw new Error("offline-build-error");
       const b = clone(options.briefing || briefing); b.currentHelmutState.profileId = p.id; return b; },
     buildLageBriefing: async (p, opts) => {
       assert.equal(opts.cacheOnly, true);
+      assert.equal(opts.leseKandidaten, kandidateneingaenge.get(p.id).leseKandidaten);
+      assert.equal(opts.leseQuellen, kandidateneingaenge.get(p.id).leseQuellen);
       return B.lageAusgabe(saved.rows.get(`bf-${p.id}-lage-${day}`)?.payload)
         || { available: false, paragraphs: [], vorgaenge: [] };
     },
