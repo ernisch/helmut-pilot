@@ -92,15 +92,26 @@ test("Ein strukturell vollstaendiges Paket wird NIE ueberschrieben", async () =>
 
 test("Unvollstaendiges Paket wird per CAS aufgewertet — Lageansicht nie null", async () => {
   await mitPruefung(false, async () => {
-    const aufrufe = [];
+    const aufrufe = [], kandidatLesungen = [];
+    const leseKandidaten = async () => ({ alle: [], verstanden: [] });
     const bilan = await nachzug.nachziehen({
       jetztMs: LAUF_MS, now, quellenBis: "2026-12-05T06:00:00Z",
       deps: { isActiveMandate: () => true },
       ladeProfile: async () => [aktivesProfil("u1")],
       lesePaket: async () => paket("u1"),
-      buildBriefing: async (profil, id, opts) => ({ available: true, items: [{}], opts }),
+      kandidateneingang: mandat => {
+        kandidatLesungen.push(mandat);
+        return { leseKandidaten };
+      },
+      buildBriefing: async (profil, id, opts) => {
+        assert.equal(opts.leseKandidaten, leseKandidaten);
+        return { available: true, items: [{}], opts };
+      },
       // Fehlende Lageansicht -> null; der Nachzug muss daraus `undefined` machen.
-      buildLage: async () => null,
+      buildLage: async (_profil, opts) => {
+        assert.equal(opts.leseKandidaten, leseKandidaten);
+        return null;
+      },
       storage: { getRenderedBriefingV3: async () => null },
       schreibeQuittung: async () => ({ verifiziert: true }),
       speicherePaket: async (args) => {
@@ -110,6 +121,7 @@ test("Unvollstaendiges Paket wird per CAS aufgewertet — Lageansicht nie null",
     });
     assert.equal(aufrufe.length, 1);
     const a = aufrufe[0];
+    assert.deepEqual(kandidatLesungen, ["u1"], "ein gemeinsamer Lesekontext für das Mandat");
     assert.equal(a.tag, "2026-12-05", "nur der aktuelle Berliner Tag");
     assert.equal(a.lageAnsicht, undefined, "null wuerde den vorhandenen Lagetext ueberschreiben");
     assert.ok(!Object.hasOwn(a, "push") && !Object.hasOwn(a, "ausliefern"), "kein Push im Nachzug");

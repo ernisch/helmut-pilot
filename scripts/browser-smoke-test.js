@@ -346,6 +346,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         await context.addCookies([{ name: "helmut_session", value: "synthetic", url: baseUrl, httpOnly: true, sameSite: "Lax" }]);
         await context.addInitScript(() => sessionStorage.setItem("helmut:install-dismissed", "1"));
         const unexpected = [], pageErrors = [], apiErrors = [], methods = [];
+        let radarReads = 0;
         await context.route("**/*", async route => {
           const request = route.request(), url = new URL(request.url());
           if (url.origin !== baseUrl) { unexpected.push(request.url()); return route.abort(); }
@@ -353,6 +354,10 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           if (request.method() !== "GET") { unexpected.push(request.method() + " " + url.pathname); return route.abort(); }
           // Unbeteiligter Parlamentsfeed gehoert nicht zum Tagespaket-Liefervertrag.
           if (url.pathname === "/api/parliament") return route.fulfill({ contentType: "application/json", body: '{"items":[]}' });
+          if (url.pathname === "/api/radar/archive" && url.searchParams.get("aktuell") === "1") {
+            radarReads++;
+            return route.continue();
+          }
           if (url.pathname.startsWith("/api/")
             && !["/api/auth/session", "/api/security/csrf", "/api/app/start"].includes(url.pathname)) {
             unexpected.push(url.pathname); return route.abort();
@@ -372,6 +377,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         const responsePromise = page.waitForResponse(response => new URL(response.url()).pathname === "/api/app/start");
         await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded", timeout: 30000 });
         const response = await responsePromise, start = await response.json();
+        assert.equal(radarReads, 0, "Kein Radar-Neuaufbau im Appstart");
         if (radarArtikel) {
           assert.equal(response.status(), 200); assert.equal(start.profile?.id, profile.id);
           const b = start.briefing;
@@ -688,6 +694,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             (await buero.innerText()).includes("Noch kein belastbarer Anlass")
             && (await buero.locator("[data-office-count]").innerText()) === "0 Themen · 0 Entwürfe");
           assert.equal(packageReads - readsBefore, 2); assert.equal(identityReads - identityReadsBefore, 2);
+          assert.equal(radarReads, 1, "Ein unabhängiger Abruf beim Öffnen des Radar");
           assert.deepEqual(pageErrors, []); assert.deepEqual(apiErrors, []); assert.deepEqual(unexpected, []);
           assert(methods.every(method => method === "GET"));
           continue; // Nur die zwei neuen Kundenansichtenfaelle, keine Altgruppen.

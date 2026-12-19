@@ -31,8 +31,8 @@ function paket(extra = {}) {
     ...extra };
 }
 
-let passed = 0;
-function test(name, fn) { fn(); passed++; console.log("PASS " + name); }
+const tests = [];
+function test(name, fn) { tests.push({ name, fn }); }
 
 test("fehlender Anzeigetitel wird aus der gespeicherten Primaerquelle belegt", () => {
   const out = N.nachzug(paket(), now);
@@ -130,7 +130,8 @@ test("Tagesansichten-Neuaufbau laeuft nur auf Wunsch, nicht im App-Start", async
         A.equal(mandat, "synthetisch-start");
         return { leseKandidaten: geteilterLeser };
       },
-      buildV3Briefing: async (_profile, _mandat, opts) => { A.equal(opts.leseKandidaten, geteilterLeser); gebaut++; return null; },
+      buildV3Briefing: () => A.fail("Tagesradar darf kein Briefing aufbauen"),
+      buildTagesradar: async (_profile, _mandat, opts) => { A.equal(opts.leseKandidaten, geteilterLeser); gebaut++; return null; },
       buildLageBriefing: async (_profile, opts) => { A.equal(opts.leseKandidaten, geteilterLeser); lageGebaut++; return null; },
       require: name => {
         if (name === "./lib/helmut/tagespaket-auslieferung") return { lese: async () => ({ briefing: { ...paket(), redaktionsschluss: new Date(1).toISOString() }, frischeKontext: null }),
@@ -179,4 +180,61 @@ test("Lage wartet nicht auf laufende Rohbeleglesung anderer Ansichten", async ()
   A.equal(eingang.a[0].url, quelle.url);
 });
 
-console.log(`${passed}/${passed} Altstand-Nachzug-Faelle erfolgreich`);
+test("Radar behält einen gebundenen Vorgang bei einer fehlerhaften Begleitquelle oder einem fehlenden Lesestapel", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "storage.js"), "utf8");
+  const start = source.indexOf("async function getPruefSourcesByVorgaengeIntern(");
+  const end = source.indexOf("\nasync function bereitePruefquellenAuf", start);
+  const kandidaten = Array.from({ length: 26 }, (_, i) => ({ vorgang_id: "vg-" + i }));
+  const gebunden = { id: "rd-a", title: "Belegter Artikel", url: "https://example.invalid/artikel" };
+  let stapel = 0;
+  const lese = vm.runInNewContext(source.slice(start, end) + "\ngetPruefSourcesByVorgaengeIntern", {
+    require: name => require("../lib/helmut/" + name.slice(2)), v3StoreReady: () => true,
+    koQuellenRequest: async () => ++stapel % 2 === 0 ? Promise.reject(Error("Stapel nicht lesbar"))
+      : [{ id: "ko-vg-0", vorgang_id: "vg-0", ko_document_links: [
+        { knowledge_object_id: "ko-vg-0", raw_document_id: gebunden.id, raw_documents: gebunden }
+      ] }, { id: "ko-vg-1", vorgang_id: "vg-1", ko_document_links: [{ raw_document_id: "fehler" }] }]
+  });
+  const teilstand = await lese(kandidaten, undefined, { ohneAufbereitung: true, teilstand: true });
+  A.deepEqual(Object.keys(teilstand), ["vg-0"]);
+  A.equal(teilstand["vg-0"][0], gebunden);
+  await A.rejects(lese(kandidaten, undefined, { ohneAufbereitung: true }));
+});
+
+test("Die unabhängige Radaraktualisierung prüft den Mandatswechsel vor der Übernahme", async () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "client.js"), "utf8");
+  const start = source.indexOf("async function ensureViewData(");
+  const end = source.indexOf("\nasync function fetchWithTimeout", start);
+  const kontext = { generation: 1, mandateId: "radar-mandat" };
+  let aktuell = true, renders = 0, abrufe = 0;
+  const alterStand = { profileId: "radar-mandat", generatedAt: "alt" };
+  const aktuellerStand = { profileId: "radar-mandat", generatedAt: "neu", anzeige: { articles: [quelle] } };
+  const sandbox = { privateAccessContext: () => kontext, privateAccessIsCurrent: () => aktuell,
+    previewMode: false, radarTagesabruf: null, briefing: { currentRadarState: alterStand }, currentView: "radar",
+    apiScopeQuery: () => "politicianId=radar-mandat", radarStateHasContent: s => s.articles?.length > 0,
+    rerenderRadar: () => { renders++; }, isProfileEditorView: () => false,
+    fetchWithTimeout: async url => {
+      abrufe++;
+      A.match(url, /aktuell=1&politicianId=radar-mandat$/);
+      return { ok: true, json: async () => ({ currentRadarState: aktuellerStand }) };
+    } };
+  const lade = vm.runInNewContext(source.slice(start, end) + "\nensureViewData", sandbox);
+  const wartend = lade("radar");
+  aktuell = false;
+  await wartend;
+  A.equal(sandbox.briefing.currentRadarState, alterStand);
+  aktuell = true;
+  kontext.generation++;
+  await lade("radar");
+  await lade("radar");
+  A.equal(sandbox.briefing.currentRadarState, aktuellerStand);
+  A.equal(abrufe, 2);
+  A.equal(renders, 1);
+});
+
+(async () => {
+  for (const { name, fn } of tests) {
+    await fn();
+    console.log("PASS " + name);
+  }
+  console.log(`${tests.length}/${tests.length} Altstand-Nachzug-Faelle erfolgreich`);
+})().catch(error => { console.error(error); process.exitCode = 1; });
