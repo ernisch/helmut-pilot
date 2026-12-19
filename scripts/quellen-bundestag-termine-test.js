@@ -184,6 +184,14 @@ test("Einzeltagesordnung 119 erhält den amtlichen Sitzungstag und die DIP-Nachl
   const stand = B.baueStand(q, [d], "2026-12-18T05:10:00Z", "a".repeat(64));
   A.deepEqual(N.offeneNummern([{ q, stand }], new Set(["21/9887"]), 8, standzeit),
     ["21/8388", "21/8389", "21/8390", "21/9006"]);
+  const ausschussNummern = Array.from({ length: 8 }, (_, i) => "21/" + (5000 + i));
+  const ausschussStand = { stand: { art: "ausschuss", meetings: [{ tops: [{ references: ausschussNummern }] }] } };
+  const fuersPlenumSchonGelesen = new Set(["21/8388", "21/8389", "21/8390", "21/9006"]);
+  A.deepEqual(N.offeneNummern([ausschussStand, { q, stand }], fuersPlenumSchonGelesen, 8, standzeit),
+    [...ausschussNummern.slice(0, 7), "21/9887"], "Das bestehende Limit lässt Platz für die aktuelle Plenarreferenz.");
+  fuersPlenumSchonGelesen.add("21/9887");
+  A.deepEqual(N.offeneNummern([ausschussStand, { q, stand }], fuersPlenumSchonGelesen, 8, standzeit),
+    ausschussNummern, "Bei vollständig belegtem Plenum bleibt das volle Limit für offene Ausschussreferenzen.");
   A.deepEqual(N.offeneNummern([{ q, stand }], new Set(), 8, new Date(+standzeit + 86400000)), []);
   const entfiel = `${seitentext}\nDie Beratung wurde abgesetzt.`;
   A.deepEqual(B.tagesordnung(q, l, Buffer.from(entfiel), [entfiel]).references, []);
