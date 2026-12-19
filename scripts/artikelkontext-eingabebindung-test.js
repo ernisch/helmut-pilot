@@ -127,8 +127,15 @@ async function main() {
     assert.equal(neu.promptDokumentIds, undefined);
 
     let bestandslesungen = 0;
-    s.deps.listVorgangDocuments = async () => ++bestandslesungen === 1 ? fremderBestand : [anderer];
+    s.deps.listVorgangDocuments = async () => ++bestandslesungen === 1 ? fremderBestand : [doc];
     assert.equal((await lauf()).status, "skipped-bestandslesefehler");
+
+    const maxDokumente = require("../lib/helmut/vorgang-identity").VORGANG_MAX_DOKUMENTE;
+    const voll = [doc, ...Array.from({ length: maxDokumente - 1 }, (_, i) => ({ ...anderer, id: "berg-" + i }))];
+    s.deps.listVorgangDocuments = async () => voll;
+    s.deps.findVorgangCandidates = async () => [{ ...ko, source_document_count: voll.length }];
+    assert.equal((await lauf()).zuordnungsgrund, "vorgang-voll");
+    s.deps.findVorgangCandidates = async () => [ko];
 
     s.deps.listVorgangDocuments = async () => fremderBestand;
     s.deps.getExistingStreng = async id => id === ko.vorgang_id ? { ...ko, ko_version: ko.ko_version + 1 } : null;
