@@ -5,6 +5,50 @@ Seit 20:58 Berlin gelten in beiden KI-Umgebungen 2,00 USD/Tag, 60,00 USD gesamt 
 300 Aufrufe/Tag. Der Altbestand aus der Zeit vor dem Tagesbetrieb wurde geschlossen
 (kein Loeschen). Der Nachweis steht in Abschnitt 5 und 8.
 
+## Anfragebezogene Reservierung · Einführung und Rückweg
+
+Der isolierte Prüflauf berechnet eine Reserve für zustandslose Textanfragen
+der zugelassenen Azure-GPT-5-mini-Route. Sie bindet die UTF-8-Länge des finalen
+JSON einschließlich Schema an das Request-Ticket. Die Simulation rechnet
+zwei Token je JSON-Byte und zusätzlich 4.096 Token für den Provider-Rahmen.
+Unbekannte Formate und große Anfragen behalten die bestehende Vollreserve.
+Das maximale Ausgabelimit umfasst auch Reasoning-Token. Die bestehenden
+konservativen Oberpreise von 0,50 und 4,00 USD je Million Eingabe- und
+Ausgabetoken bleiben der Buchungstarif.
+
+Azure Responses liefert vor dem Versand keinen autoritativen Eingabewert.
+Die aktive Modellroute hat hier keinen aktuellen, an den konkreten Request
+gebundenen Nachweis für eine kleinere Obergrenze. Die kleinere Reserve ist
+deshalb auf Prüfungen mit injiziertem Speicher beschränkt. Reguläre App,
+Briefing-Listener und Worker behalten die Vollreserve und den 2/60-USD-Vertrag.
+
+Der kompatible Leser bewahrt alle Buchungen ohne Migration. Zwei
+Nutzungszeilen mit derselben ID oder ein Beleg mit mehreren passenden
+Buchungen lassen den Betrag gebunden. Ein eindeutig zugeordneter Beleg
+oberhalb der simulierten Reserve stoppt weitere Versuche auch dann, wenn
+der reguläre Abschluss ausfiel. Vor einer produktiven Änderung braucht es
+eine belegte Obergrenze des aktiven Modells und einen lesekompatiblen Rückweg.
+Ein Release von vor dieser Änderung kann die kleineren Buchungsbeträge
+nicht lesen.
+
+Referenzen zum Anbieter sind die [Azure Responses-Anleitung](https://learn.microsoft.com/azure/ai-services/openai/how-to/responses),
+die [Microsoft-Auskunft zur Tokenzählung](https://learn.microsoft.com/en-us/answers/a/12772446)
+und die [öffentliche GPT-5-Preistabelle zur Einführung](https://devblogs.microsoft.com/foundry/whats-new-in-azure-ai-foundry-august-2025/).
+
+### Lokaler archivierter Vergleich
+
+```bash
+node scripts/lokal.js scripts/understanding-eval.js --archiv /pfad/zur/fallakte.json <SHA256>
+```
+
+Die private Datei wird lokal gehalten. Ihr Array `cases` enthält je Fall
+`raw_documents`, die tatsächlich archivierte strukturierte `antwort` und bei
+bekanntem Promptstand optional `promptSha256`. Zum Prüfen ist kein historischer
+Commit und kein einmaliger Budgetauftrag nötig. Die Ausgabe enthält nur
+Fallnummern, Validierungsstatus und die Aussage zum Promptstand. Ein geänderter
+oder fehlender Promptbeleg ist sichtbar. Dieser technische Vergleich ersetzt
+keine redaktionelle Prüfung oder fehlende historische Modellantwort.
+
 ## 1 · Entscheidung
 
 | Grenze | vorher | neu |
