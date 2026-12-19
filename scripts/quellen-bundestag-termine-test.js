@@ -167,6 +167,35 @@ test("Plenum erkennt die amtliche Komplettdatei der kommenden Woche ohne fremde 
     A.throws(() => B.dokumentLinks(plenum, `<a href="${falsch}">Tagesordnung komplett</a>`), /liste-leer/);
   A.throws(() => B.dokumentLinks(plenum, "<p>Keine erkannten Dateien</p>"), /liste-leer/);
 });
+test("Einzeltagesordnung 119 erhält den amtlichen Sitzungstag und die DIP-Nachladebezüge", () => {
+  // Öffentlich belegte Kenndaten, kein kopierter Originaltext.
+  const q = B.QUELLEN.find(quelle => quelle.art === "plenum");
+  const N = require("../lib/helmut/dip-terminnachladung");
+  const url = "https://www.bundestag.de/resource/blob/682198/Tagesordnung-tagesaktuell-Fr-.pdf";
+  const [l] = B.dokumentLinks(q, `<a href="${url}">Tagesordnung Freitag (119. Sitzung)</a>`);
+  A.equal(l.listedMeeting, "119");
+  const standzeit = new Date("2026-12-18T07:30:00+01:00");
+  const kopf = "119. Sitzung des Deutschen Bundestages\nam Freitag, dem 18. Dezember 2026, 9 Uhr\nStand: 17. Dezember 2026";
+  const seitentext = `${kopf}\nDrucksachen 21/8388, 21/8389, 21/8390, 21/9006\nDrucksache 21/9887`;
+  const d = B.tagesordnung(q, l, Buffer.from(seitentext), [seitentext]);
+  A.deepEqual(d.conflicts, []);
+  A.deepEqual(d.meetings[0], { number: "119", day: "2026-12-18",
+    startsAt: "2026-12-18T08:00:00.000Z", timezone: "Europe/Berlin" });
+  const stand = B.baueStand(q, [d], "2026-12-18T05:10:00Z", "a".repeat(64));
+  A.deepEqual(N.offeneNummern([{ q, stand }], new Set(["21/9887"]), 8, standzeit),
+    ["21/8388", "21/8389", "21/8390", "21/9006"]);
+  const ausschussNummern = Array.from({ length: 8 }, (_, i) => "21/" + (5000 + i));
+  const ausschussStand = { stand: { art: "ausschuss", meetings: [{ tops: [{ references: ausschussNummern }] }] } };
+  const fuersPlenumSchonGelesen = new Set(["21/8388", "21/8389", "21/8390", "21/9006"]);
+  A.deepEqual(N.offeneNummern([ausschussStand, { q, stand }], fuersPlenumSchonGelesen, 8, standzeit),
+    [...ausschussNummern.slice(0, 7), "21/9887"], "Das bestehende Limit lässt Platz für die aktuelle Plenarreferenz.");
+  fuersPlenumSchonGelesen.add("21/9887");
+  A.deepEqual(N.offeneNummern([ausschussStand, { q, stand }], fuersPlenumSchonGelesen, 8, standzeit),
+    ausschussNummern, "Bei vollständig belegtem Plenum bleibt das volle Limit für offene Ausschussreferenzen.");
+  A.deepEqual(N.offeneNummern([{ q, stand }], new Set(), 8, new Date(+standzeit + 86400000)), []);
+  const entfiel = `${seitentext}\nDie Beratung wurde abgesetzt.`;
+  A.deepEqual(B.tagesordnung(q, l, Buffer.from(entfiel), [entfiel]).references, []);
+});
 test("Tatsaechliche Wirtschaft-Zeitaenderung, Zusatz-TOP und Frist; historische Frist bleibt datiert", () => {
   const base = doc(), extra = doc(1, "09:00");
   A.equal(base.meetings[0].startsAt, "2026-11-11T09:30:00.000Z");

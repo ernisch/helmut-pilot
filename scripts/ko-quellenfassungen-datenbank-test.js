@@ -54,6 +54,10 @@ async function main() {
       alter table public.raw_documents enable row level security;
       alter table public.helmut_store enable row level security;
       alter table public.ko_document_links enable row level security;
+      create policy fixture_dienst on public.knowledge_objects to service_role using (true) with check (true);
+      create policy fixture_dienst on public.raw_documents to service_role using (true) with check (true);
+      create policy fixture_dienst on public.helmut_store to service_role using (true) with check (true);
+      create policy fixture_dienst on public.ko_document_links to service_role using (true) with check (true);
       grant usage on schema public to service_role;
       grant select,insert,update on public.knowledge_objects,public.raw_documents,public.helmut_store,public.ko_document_links to service_role;`);
     const rights = () => psql(`select c.relname,c.relrowsecurity,coalesce(c.relacl::text,'')
@@ -115,6 +119,11 @@ async function main() {
         signal: AbortSignal.timeout(5000), redirect: "error" });
       const text = await response.text();
       return { status: response.status, ok: response.ok, value: text ? JSON.parse(text) : null };
+    };
+    const casFixture = () => {
+      psql(fs.readFileSync("supabase/migrations/20260814180000_verstehen_cas.sql", "utf8"));
+      psql(`create policy fixture_dienst on public.helmut_verstehen_reservierungen
+        to service_role using (true) with check (true);`);
     };
     let ready = false;
     for (let i=0;i<100;i++) {
@@ -310,7 +319,7 @@ async function main() {
       }
     });
     await test("BReg-Erstbindung: CAS, Originalarchiv und Kundenleser bleiben atomar; Rückweg erhält die Belege", async () => {
-      psql(fs.readFileSync("supabase/migrations/20260814180000_verstehen_cas.sql", "utf8"));
+      casFixture();
       const vorschrift = "public.helmut_ko_quellen_verknuepfe(jsonb,jsonb,jsonb)";
       const funktionsstand = () => psql(`select oid,proacl,prosecdef from pg_proc where oid='${vorschrift}'::regprocedure;`);
       const vorherigeFunktion = funktionsstand();
@@ -440,6 +449,113 @@ async function main() {
       assert.equal((await lesen(korrekt)).title, korrekt.nachher.title);
       assert.equal((await speichern(korrekt)).ok, false);
       assert.equal(rights(), oldRights);
+    });
+    await test("Verstehens-CAS: nur belegte Neufassung nach Ablehnung; unklarer Aufruf bleibt gesperrt", async () => {
+      const migration = "20261218145100_verstehen_neue_artikelfassung.sql";
+      const ladeMigration = name => fs.readFileSync(`supabase/migrations/${name}`, "utf8");
+      const archiv = d => {
+        const l = B.link(null, B.bindeArchiv(d));
+        return { roh_id: l.raw_document_id, archiv_id: l.raw_source_version_id,
+          archiv_sha256: l.raw_source_version_sha256 };
+      };
+      const alt = archiv(old), neu = archiv(current);
+      const gleicherAuszug = { ...old, published_at: current.published_at };
+      archiveInsert(gleicherAuszug);
+      psql(`update public.helmut_store set updated_at=now()-interval '2 hours' where id=${literal(alt.archiv_id)};`);
+      const eingabe = n => crypto.createHash("sha256").update(`eingabe-${n}`).digest("hex");
+      const v = (vorgangId, n, besitzer, artikelfassung) => storage.verstehenReserviere({
+        vorgangId, eingabeHash: eingabe(n), besitzer, artikelfassung });
+      const inhalt = (vorgangId, n, besitzer, a = neu) => v(vorgangId, n, besitzer, { ...a, neufassung_erforderlich: true });
+      const erwartet = (r, erlaubt, grund) => assert.deepEqual([r.verfuegbar, r.erlaubt, r.grund], [true, erlaubt, grund]);
+      const altSperre = (vorgangId, grund, ja = true) => psql(`insert into public.helmut_verstehen_reservierungen
+        (vorgang_id, eingabe_hash, zustand, letzter_grund, fencing, ki_aufrufe, updated_at)
+        values (${literal(vorgangId)}, ${literal(eingabe(1))}, 'unbekannt', ${literal(grund)}, 1, ${ja ? 1 : 0}, now()-interval '1 hour');`);
+      const fremdRoh = { ...old, id: "rd-" + "f".repeat(64) };
+      archiveInsert(fremdRoh);
+      psql(`insert into public.raw_documents select (jsonb_populate_record(null::public.raw_documents,${json(fremdRoh)})).*;
+        insert into public.knowledge_objects(id,vorgang_id) values
+          ('ko-verworfen-altlink','vg-verworfen'),('ko-ohne-vorgaenger','vg-ohne-vorgaenger');
+        insert into public.ko_document_links(knowledge_object_id,raw_document_id,created_at) values
+          ('ko-verworfen-altlink',${literal(old.id)},now()-interval '2 hours'),
+          ('ko-ohne-vorgaenger',${literal(fremdRoh.id)},now()-interval '2 hours');`);
+      altSperre("vg-verworfen", "validierung-fehlgeschlagen");
+      altSperre("vg-ohne-vorgaenger", "validierung-fehlgeschlagen");
+      altSperre("vg-ohne-altlink", "validierung-fehlgeschlagen");
+      altSperre("vg-unklar", "zeitueberschreitung");
+      altSperre("vg-ohne-start", "validierung-fehlgeschlagen", false);
+
+      erwartet(await v("vg-verworfen", 2, "jetzt"), false, "ausgang-unbekannt");
+      psql(ladeMigration(migration));
+      await pause(250);
+      const signatur = "public.helmut_verstehen_reserviere(text,text,text,bigint,jsonb)";
+      assert.equal(psql(`select has_function_privilege('authenticated','${signatur}','execute');`), "f");
+      erwartet(await inhalt("vg-unklar", 2, "jetzt"), false, "ausgang-unbekannt");
+      erwartet(await inhalt("vg-ohne-start", 2, "jetzt"), false, "ausgang-unbekannt");
+      erwartet(await inhalt("vg-ohne-sperrbeleg", 2, "jetzt"), false, "neufassung-nicht-freigegeben");
+      erwartet(await inhalt("vg-verworfen", 1, "jetzt"), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-verworfen", 2, "jetzt", alt), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-verworfen", 2, "jetzt", archiv(gleicherAuszug)), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-verworfen", 2, "jetzt", archiv(fremdRoh)), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-ohne-vorgaenger", 2, "jetzt", archiv(fremdRoh)), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-ohne-altlink", 2, "jetzt"), false, "antwort-verworfen");
+
+      const ersteFassung = await v("vg-gebundene-ablehnung", 1, "erstverstehen", alt);
+      erwartet(ersteFassung, true, "uebernommen");
+      const ersteLease = { vorgangId: "vg-gebundene-ablehnung", besitzer: "erstverstehen", fencing: ersteFassung.fencing };
+      assert.equal((await storage.verstehenModellstart(ersteLease)).ok, true);
+      assert.equal((await storage.verstehenAusgangUnbekannt({ ...ersteLease, grund: "validierung-fehlgeschlagen" })).blockiert, true);
+      erwartet(await inhalt("vg-gebundene-ablehnung", 2, "jetzt", archiv(fremdRoh)), false, "antwort-verworfen");
+      erwartet(await inhalt("vg-gebundene-ablehnung", 2, "jetzt"), true, "uebernommen");
+      assert.equal((await inhalt("vg-verworfen", 2, "jetzt", { ...neu, archiv_sha256: "b".repeat(64) })).erlaubt, false);
+
+      const naechste = await Promise.all([inhalt("vg-verworfen", 2, "w1"), inhalt("vg-verworfen", 2, "w2")]);
+      assert.equal(naechste.filter(r => r.erlaubt).length, 1);
+      const index = naechste.findIndex(r => r.erlaubt);
+      erwartet(naechste[index], true, "uebernommen");
+      assert.equal(naechste[index].fencing, 2);
+      assert.equal((await storage.verstehenModellstart({ vorgangId: "vg-verworfen", besitzer: "alt", fencing: 1 })).ok, false);
+      const lease = { vorgangId: "vg-verworfen", besitzer: index === 0 ? "w1" : "w2", fencing: 2 };
+      assert.equal((await storage.verstehenModellstart(lease)).ok, true);
+      assert.equal((await storage.verstehenModellstart(lease)).ok, false);
+      assert.equal((await storage.verstehenSchreibrecht({ ...lease, fencing: 1 })).ok, false);
+      assert.equal((await storage.verstehenAbschluss({ ...lease, ergebnisHash: "geprueft" })).ok, true);
+      erwartet(await inhalt("vg-verworfen", 2, "jetzt"), false, "bereits-fertig");
+      erwartet(await v("vg-verworfen", 1, "jetzt"), false, "antwort-verworfen");
+      assert.equal(psql("select ki_aufrufe from public.helmut_verstehen_reservierungen where vorgang_id='vg-unklar';"), "1");
+      assert.equal(psql("select ki_aufrufe from public.helmut_verstehen_reservierungen where vorgang_id='vg-verworfen';"), "2");
+
+      const fassungC = { ...current, title: "Synthetische Folgefassung", summary: "Geänderter belegter Artikelinhalt." };
+      const abrufvarianteC = { ...fassungC, published_at: "2026-11-26T08:30:00.000Z" };
+      const archivC = archiv(fassungC);
+      archiveInsert(fassungC);
+      psql(`update public.helmut_store set updated_at=now()-interval '30 minutes' where id=${literal(archivC.archiv_id)};
+        insert into public.knowledge_objects(id,vorgang_id) values ('ko-rollback-artikel','vg-rollback-artikel');
+        insert into public.ko_document_links(knowledge_object_id,raw_document_id,created_at)
+          values ('ko-rollback-artikel',${literal(old.id)},now()-interval '2 hours');`);
+      const vorRollback = await v("vg-rollback-artikel", 1, "gebunden", alt);
+      erwartet(vorRollback, true, "uebernommen");
+      const gebundeneLease = { vorgangId: "vg-rollback-artikel", besitzer: "gebunden", fencing: vorRollback.fencing };
+      assert.equal((await storage.verstehenModellstart(gebundeneLease)).ok, true);
+      assert.equal((await storage.verstehenAbschluss({ ...gebundeneLease, ergebnisHash: "geprueft" })).ok, true);
+
+      psql(ladeMigration(`rollback_${migration}`));
+      await pause(250);
+      erwartet(await v("vg-verworfen", 1, "jetzt"), false, "ausgang-unbekannt");
+      erwartet(await v("vg-unklar", 2, "jetzt"), false, "ausgang-unbekannt");
+      const imRollback = await v("vg-rollback-artikel", 2, "altlauf");
+      erwartet(imRollback, true, "uebernommen");
+      const alteLease = { vorgangId: "vg-rollback-artikel", besitzer: "altlauf", fencing: imRollback.fencing };
+      assert.equal((await storage.verstehenModellstart(alteLease)).ok, true);
+      assert.equal((await storage.verstehenAusgangUnbekannt({ ...alteLease, grund: "validierung-fehlgeschlagen" })).blockiert, true);
+
+      psql(ladeMigration(migration));
+      await pause(250);
+      erwartet(await v("vg-verworfen", 1, "jetzt"), false, "antwort-verworfen");
+      const archivVariante = archiv(abrufvarianteC);
+      archiveInsert(abrufvarianteC);
+      psql(`update public.helmut_store set updated_at=now()+interval '1 second' where id=${literal(archivVariante.archiv_id)};`);
+      erwartet(await inhalt("vg-rollback-artikel", 3, "jetzt", archivVariante), false, "antwort-verworfen");
+      assert.equal(psql("select ki_aufrufe from public.helmut_verstehen_reservierungen where vorgang_id='vg-rollback-artikel';"), "2");
     });
     await test("Schema-Rollback ohne gesetzte Pointer entfernt nur neue Schnittstellen und bewahrt Altbestand", async () => {
       psql("delete from public.helmut_ko_quellenfassungen;");

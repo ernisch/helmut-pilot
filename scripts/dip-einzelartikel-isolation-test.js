@@ -264,7 +264,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const geteilt = { ...source, tenantId: null, payload: { quelle: source.payload.quelle, art: "dip-geteilt" } };
     const zeit = now + 3 * 3600000;
     let gespeichert = false, basisAbrufe = 0, terminAbrufe = 0;
-    storage.supabaseRequest = async () => gespeichert ? [{ url: termin.fundstelle.pdf_url }] : [];
+    storage.supabaseRequest = async () => gespeichert ? [...w.persisted.values()].filter(d => d.url === termin.fundstelle.pdf_url)
+      : [{ url: termin.fundstelle.pdf_url, source_id: "dip" }];
     termine.leseStaende = async () => [{ stand: { meetings: [{ tops: [{ references: ["21/3025"] }] }] } }];
     try {
       w.deps.dipQueueDocuments = (ziel, opts) => DIP.getQueueDocuments(ziel, {
@@ -298,6 +299,38 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       A.deepEqual(w.forbidden, []);
       w.deps.dipQueueDocuments = async () => Array.from({ length: 21 }, (_, i) => dokument(991000 + i));
       await A.rejects(w.run(geteilt), /dip-eingang-ungueltig/);
+    } finally { storage.supabaseRequest = originalRequest; termine.leseStaende = originalStaende; }
+  });
+  await test("Regulärer DIP-Queue-Einstieg erreicht aktuelles Plenum auch bei acht offenen Ausschussreferenzen", async () => {
+    const storage = require("../lib/helmut/storage"), termine = require("../lib/helmut/parlamentsbelege-produkt");
+    const N = require("../lib/helmut/dip-terminnachladung");
+    const originalRequest = storage.supabaseRequest, originalStaende = termine.leseStaende;
+    const zeit = Date.parse("2026-12-18T07:30:00+01:00");
+    const ausschuss = Array.from({ length: 8 }, (_, i) => "21/" + (5000 + i));
+    const nachgeladen = [];
+    storage.supabaseRequest = async () => [];
+    termine.leseStaende = async () => [
+      { stand: { meetings: [{ tops: [{ references: ausschuss }] }] } },
+      { stand: { art: "plenum", retrievedAt: new Date(zeit).toISOString(),
+        documents: [{ meetings: [{ day: "2026-12-18" }], references: ["21/9887"] }] } }
+    ];
+    try {
+      const docs = await DIP.getQueueDocuments([profile], {
+        env: { ...env, HELMUT_ANBIETER_STEUERUNG: "on" }, now: () => zeit, deadlineMs: zeit + 60000,
+        anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
+          melde: async () => ({ verfuegbar: true }) },
+        fetch: async url => {
+          const nummer = new URL(url).searchParams.get("f.dokumentnummer");
+          if (nummer) nachgeladen.push(nummer);
+          const documents = nummer ? [{ id: 992000 + nachgeladen.length, titel: "Synthetische Drucksache",
+            datum: "2026-12-15", fundstelle: { pdf_url: N.drucksachenUrl(nummer) },
+            vorgangsbezug: [{ id: "123", titel: "Synthetischer Vorgang", vorgangstyp: "Antrag" }] }] : [];
+          return new Response(JSON.stringify({ documents }), { headers: { "content-type": "application/json" } });
+        }
+      });
+      A.deepEqual(nachgeladen, [...ausschuss.slice(0, 7), "21/9887"]);
+      A.equal(docs.length, N.MAX);
+      A(docs.some(d => d.url === N.drucksachenUrl("21/9887")));
     } finally { storage.supabaseRequest = originalRequest; termine.leseStaende = originalStaende; }
   });
   await test("DIP geht nach verworfener Seite weiter und liest die teilweise Antwort bei Wiederaufnahme frisch", async () => {
