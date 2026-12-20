@@ -937,12 +937,19 @@ async function ensureViewData(view, { radarAktualisieren = true } = {}) {
       }
       if (state?.profileId === context.mandateId) {
         const bisher = briefing.currentRadarState;
-        const bestaetigteRuhe = radarVerarbeitungHeute(bisher)?.zustand === "geprueft"
+        const verarbeitung = radarVerarbeitungHeute(bisher);
+        const bestaetigteRuhe = verarbeitung?.zustand === "geprueft"
           && !radarStateHasContent(bisher?.anzeige || bisher);
         // Ein bestätigter Leerstand kann zuvor sichtbare Quellen ausschließen.
         // Einen bereits quittierten heutigen Ruhetag belegt allein das Tagespaket.
         if (!bestaetigteRuhe || state.quality?.quellenOffen || radarStateHasContent(state.anzeige || state)) {
-          briefing.currentRadarState = state;
+          // Der Live-Leser belegt sichtbare Signale, aber keine neue Quellenabdeckung.
+          const bekannteTeilversorgung = bisher?.profileId === context.mandateId
+            && !state.verarbeitung
+            && radarVerarbeitungHeute({ ...state, verarbeitung })?.zustand === "teilweise";
+          briefing.currentRadarState = bekannteTeilversorgung
+            ? { ...state, verarbeitung: { ...verarbeitung, bezug: "tagespaket" } }
+            : state;
           if (currentView === "radar") rerenderRadar();
         }
       }
@@ -8732,7 +8739,12 @@ function radarStateHasContent(state) {
 // --- Kopf -------------------------------------------------------------------
 function radarVerarbeitungHeute(state) {
   const nachweis = state?.verarbeitung, erzeugt = Date.parse(state?.generatedAt || "");
-  return nachweis?.version === 1 && Number.isFinite(erzeugt) && erzeugt <= Date.now()
+  if (nachweis?.version !== 1 || typeof nachweis.tag !== "string") return null;
+  const quittungstag = new Date(`${nachweis.tag}T12:00:00Z`);
+  // Das Erstellungsdatum einer Live-Ansicht verlängert keine Tagesquittung.
+  if (!Number.isFinite(quittungstag.getTime()) || quittungstag.toISOString().slice(0, 10) !== nachweis.tag
+    || !radarIsToday(quittungstag)) return null;
+  return Number.isFinite(erzeugt) && erzeugt <= Date.now()
     && radarIsToday(new Date(erzeugt)) ? nachweis : null;
 }
 
@@ -8758,7 +8770,9 @@ function renderRadarHeader(state, quellenzeiten) {
   const nachweis = radarVerarbeitungHeute(state);
   const teilversorgung = nachweis?.zustand === "teilweise";
   const geprueft = nachweis?.zustand === "geprueft";
-  const abdeckung = teilversorgung ? "Die erforderlichen Quellen sind für diesen Stand nur teilweise verarbeitet."
+  const abdeckung = teilversorgung
+    ? nachweis.bezug === "tagespaket" ? "Das heutige Tagespaket weist Teilversorgung aus."
+      : "Die erforderlichen Quellen sind für diesen Stand nur teilweise verarbeitet."
     : geprueft ? "Die erforderlichen Quellen wurden für diesen Stand geprüft."
     : radarNamenssucheLeertext(state) ? "Die Quellenabdeckung ist nicht ausgewiesen."
     : "Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.";

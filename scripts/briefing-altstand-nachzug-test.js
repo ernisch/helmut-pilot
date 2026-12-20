@@ -213,7 +213,8 @@ test("Die unabhängige Radaraktualisierung prüft den Mandatswechsel vor der Üb
   const sandbox = { privateAccessContext: () => kontext, privateAccessIsCurrent: () => aktuell,
     previewMode: false, radarTagesabruf: null, briefing: { currentRadarState: alterStand }, currentView: "radar",
     apiScopeQuery: () => "politicianId=radar-mandat", radarStateHasContent: s => s?.articles?.length > 0,
-    radarVerarbeitungHeute: () => null, rerenderRadar: () => { renders++; }, isProfileEditorView: () => false,
+    radarVerarbeitungHeute: state => state?.generatedAt === "heute" ? state.verarbeitung : null,
+    rerenderRadar: () => { renders++; }, isProfileEditorView: () => false,
     fetchWithTimeout: async url => {
       abrufe++;
       A.match(url, /aktuell=1&politicianId=radar-mandat$/);
@@ -241,6 +242,32 @@ test("Die unabhängige Radaraktualisierung prüft den Mandatswechsel vor der Üb
   radarAntwort = null;
   await lade("radar");
   A.equal(sandbox.briefing.currentRadarState, leererStand, "Technischer Ausfall ersetzt den Stand nicht");
+
+  const teilversorgung = { version: 1, tag: "2026-12-20", zustand: "teilweise" };
+  const tagespaket = { ...alterStand, generatedAt: "heute", verarbeitung: teilversorgung };
+  radarAntwort = { ...aktuellerStand, generatedAt: "heute", status: "stale" };
+  sandbox.briefing.currentRadarState = tagespaket;
+  kontext.generation++;
+  await lade("radar");
+  A.equal(sandbox.briefing.currentRadarState.anzeige, radarAntwort.anzeige);
+  A.deepEqual({ ...sandbox.briefing.currentRadarState.verarbeitung }, { ...teilversorgung, bezug: "tagespaket" });
+  A.equal(sandbox.briefing.currentRadarState.status, "stale");
+
+  for (const bisher of [
+    { ...tagespaket, verarbeitung: { ...teilversorgung, zustand: "geprueft" } },
+    { ...tagespaket, generatedAt: "gestern" },
+    { ...tagespaket, profileId: "anderes-mandat" }
+  ]) {
+    sandbox.briefing.currentRadarState = bisher;
+    kontext.generation++;
+    await lade("radar");
+    A.equal(sandbox.briefing.currentRadarState, radarAntwort, "Nur die Teilversorgung des heutigen eigenen Pakets darf übernommen werden");
+  }
+  radarAntwort = { ...radarAntwort, verarbeitung: { ...teilversorgung, zustand: "geprueft" } };
+  sandbox.briefing.currentRadarState = tagespaket;
+  kontext.generation++;
+  await lade("radar");
+  A.equal(sandbox.briefing.currentRadarState, radarAntwort, "Ein eigener Beleg des neuen Stands hat Vorrang");
 });
 
 (async () => {
