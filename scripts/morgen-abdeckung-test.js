@@ -257,6 +257,30 @@ test("Ein vollständig bestätigter Ersatz deckt die Klasse trotz gescheiterter 
     { version: 1, zustand: "offen", informationsluecken: ["Bundespolitische Berichterstattung (Bund Basis)"], artikelLuecken: 1 });
 });
 
+test("Ein Teilabruf erhält seinen gebundenen Eingangsfehler auch mit gleichwertigem Ersatz", async () => {
+  const w = welt();
+  const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
+  const rohId = "rd-" + "a".repeat(64), stand = "b".repeat(64), jobId = randomUUID();
+  const grund = "quellenstand-nicht-bestaetigt";
+  const auftrag = einzelArtikelAuftrag({ id: rohId, stand, payload: { artikelFehler: grund } });
+  const diagnose = { id: jobId, job_type: "document_understanding", tenant_id: null,
+    status: "fehlgeschlagen", finished_at: iso(schnitt), last_error: "artikel-eingangsfehler: " + grund,
+    idempotency_key: auftrag.idempotencyKey + "|eingangsfehler", payload: auftrag.payload };
+  w.analysen.push(diagnose);
+  w.abruf(w.presse, { ergebnis: { art: "teilweise", rohIds: [], analyse: [],
+    eingangsfehler: [{ rohId, jobId, stand, grund }] } });
+  w.abruf(w.ersatz);
+  A.deepEqual(await w.lese({ nachlieferungen: true }),
+    { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1 });
+  diagnose.status = "erledigt";
+  A.deepEqual(await w.lese({ nachlieferungen: true }), { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
+  diagnose.idempotency_key = auftrag.idempotencyKey;
+  A.equal((await w.lese({ nachlieferungen: true })).zustand, "unbekannt");
+  diagnose.idempotency_key += "|eingangsfehler";
+  diagnose.payload = { ...auftrag.payload, artikelFehler: "dip-quellfelder-nicht-bestaetigt" };
+  A.equal((await w.lese({ nachlieferungen: true })).zustand, "unbekannt");
+});
+
 test("Ein eingereihter Projektionsauftrag ohne persistierten Abschluss bleibt offen", async () => {
   const w = welt();
   w.abruf(w.presse);
