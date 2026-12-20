@@ -35,9 +35,11 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
 (async () => {
   await test("Künftige amtliche Neufassung wartet vor Originalversorgung und Modellbudget", async () => {
     const d = { ...docs[0], amtlicheDirektNachfolge: true, published_at: new Date(start + 600000).toISOString() };
-    const lauf = { ...job, payload: { dokumentIds: [d.id] }, priority: 40 };
+    const lauf = { ...job, priority: 40, payload: { dokumentIds: [d.id],
+      quellenstaende: { [d.id]: require("../lib/helmut/roh-quellenstaende").standHash(d) } } };
     const result = await understanding(lauf, deps({
-      ladeRohdokumente: async () => [d],
+      env: { ...env, HELMUT_SCALABLE_PIPELINE: "on", HELMUT_VERSTEHEN_CAS: "on" },
+      ladeRohdokumentStaende: async () => [d],
       vorbereiteGespeicherteInhalte: async () => assert.fail("Kein Originalabruf vor Veröffentlichung"),
       eagerUnderstanding: async () => assert.fail("Kein Modell vor Veröffentlichung"),
       budget: { reserviere: async () => assert.fail("Kein Budget vor Veröffentlichung") }

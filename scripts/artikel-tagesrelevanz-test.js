@@ -120,6 +120,8 @@ async function test(name, fn) {
     A.equal(T.pruefe(stand("2026-11-13"), { jetztMs: now, env }).geeignet, true);
     A.equal(T.pruefe(stand("2026-10-01"), { jetztMs: now, env }).geeignet, false);
     A.equal(T.pruefe(stand("2026-11-14"), { jetztMs: now, env }).geeignet, false);
+    A.equal(P.relevanzAbschluss([stand("2026-11-14")], { jetztMs: now, env }), false);
+    A.equal(P.relevanzAbschluss([stand("2026-10-01")], { jetztMs: now, env }), false);
     const bad = stand("2026-10-01"); bad.publishedAt = aktuell.publishedAt;
     A.equal(T.pruefe(bad, { jetztMs: now, env }).geeignet, false);
     A.equal(T.pruefe({ publishedAt: "2026-11-13" }, { jetztMs: now, env }).geeignet, true);
@@ -230,6 +232,25 @@ async function test(name, fn) {
     A.equal(P.relevanzAbschluss([{ ...alt, source_id: "bmas" }], { jetztMs, prioritaet: 80 }), true);
     // Unbekannte Quelle bleibt Tagesnachricht.
     A.equal(P.relevanzAbschluss([{ ...alt, source_id: "unbekannt" }], { jetztMs, prioritaet: 80 }), true);
+  });
+  await test("Relevanzabschluss wartet auf laufende und kuenftige Tage und prueft jedes Dokument einzeln", async () => {
+    const jetztMs = Date.parse("2026-11-25T10:00:00Z");
+    const alt = { publishedAt: "2026-11-01T10:00:00Z" };
+    const pruefen = (...dokumente) => P.relevanzAbschluss(dokumente, { jetztMs, prioritaet: 80 });
+    A.equal(pruefen({ publishedAt: "2026-11-25T10:00:01Z" }), false);
+    A.equal(pruefen({ publishedAt: "2026-11-25" }), false);
+    A.equal(pruefen({ publishedAt: "2026-11-26" }), false);
+    A.equal(pruefen({ publishedAt: "2026-11-22" }), false); // Randtag ueberschneidet noch das Fenster
+    A.equal(pruefen({ publishedAt: " 2026-11-22 " }), false);
+    const vorabend = "2026-11-21T19:00:00-05:00";
+    A.equal(pruefen({ publishedAt: vorabend, published_at: "2026-11-22" }), false);
+    A.equal(pruefen({ publishedAt: "2026-11-22", published_at: vorabend }), false);
+    A.equal(pruefen({ publishedAt: "2026-11-21" }), true);
+    A.equal(pruefen({ source_id: "bmas", created_at: alt.publishedAt }), false);
+    const amtlich = { source_id: "bmas", publishedAt: "2026-11-20T10:00:00Z" };
+    A.equal(pruefen(alt, amtlich), false);
+    A.equal(pruefen(amtlich, alt), false);
+    A.equal(pruefen(alt, { ...amtlich, publishedAt: alt.publishedAt }), true);
   });
   await test("Warteobergrenze folgt dem Relevanzfenster: 50 h Medien wird zurueckgestellt, 73 h Medien ist nicht-mehr-relevant", async () => {
     const P = require("../lib/helmut/scalable-pipeline");
@@ -564,6 +585,6 @@ async function test(name, fn) {
       content: "Der Ausschuss hat den Entwurf beraten." });
     A.equal(row.published_at, null);
   });
-  A.equal(count, nurOffene ? 22 : 25);
+  A.equal(count, nurOffene ? 23 : 26);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
