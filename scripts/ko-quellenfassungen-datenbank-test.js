@@ -34,13 +34,13 @@ async function main() {
   const migrationStandhash = fs.readFileSync("supabase/migrations/20261202120000_ko_quellenfassung_standhash_inhalt.sql", "utf8");
   let api, gateway, created = false, passed = 0;
   const only=process.argv.find(a=>a.startsWith("--only="))?.slice(7);
-  if(only && !["Nachholung","Schreibvertrag","BReg-Erstbindung"].includes(only))throw Error("Unbekannte native Testauswahl");
+  if(only && !["Nachholung","Schreibvertrag","BReg-Erstbindung","Amtliche-Direktfassung"].includes(only))throw Error("Unbekannte native Testauswahl");
   const test = async (name, fn) => { if(only && !name.includes(only))return; await fn(); console.log(`PASS ${++passed} ${name}`); };
   try {
     psql(`create database ${db}`, "postgres"); created = true;
     // Rollen werden im lokalen CI-Cluster bereits bereitgestellt; keine globalen Rollen anlegen.
     psql(`create table public.knowledge_objects(id text primary key, vorgang_id text,ko_version integer not null default 1,
-      status text, understanding_status text, source_document_count integer, headline text);
+      status text, understanding_status text, source_document_count integer, headline text, classification_confidence jsonb);
       create table public.raw_documents(id text primary key, canonical_url text,content_hash text,cluster_id text,
         title text,summary text,url text,source_name text,source_id text,source_type text,confidence text,
         link_type text,published_at timestamptz,retrieved_at timestamptz,document_type text,wahlperiode text,
@@ -125,10 +125,13 @@ async function main() {
       const text = await response.text();
       return { status: response.status, ok: response.ok, value: text ? JSON.parse(text) : null };
     };
+    let casVorbereitet = false;
     const casFixture = () => {
+      if (casVorbereitet) return;
       psql(fs.readFileSync("supabase/migrations/20260814180000_verstehen_cas.sql", "utf8"));
       psql(`create policy fixture_dienst on public.helmut_verstehen_reservierungen
         to service_role using (true) with check (true);`);
+      casVorbereitet = true;
     };
     let ready = false;
     for (let i=0;i<100;i++) {
@@ -456,6 +459,159 @@ async function main() {
       assert.equal((await lesen(korrekt)).title, korrekt.nachher.title);
       assert.equal((await speichern(korrekt)).ok, false);
       assert.equal(rights(), oldRights);
+    });
+    await test("Amtliche-Direktfassung: eindeutiger Altvorgang, archivierter Originalbeleg, CAS und Leser", async () => {
+      casFixture();
+      const names = "20261220110500_ko_amtliche_direktfassung.sql";
+      const apply = name => psql(fs.readFileSync("supabase/migrations/" + name, "utf8"));
+      apply("20261211110000_ko_breg_originalfassung.sql");
+      const hilfe = "public.helmut_ko_quellen_verknuepfe(jsonb,jsonb,jsonb)";
+      const funktionsstand = () => psql(`select oid,proacl,prosecdef,md5(pg_get_functiondef(oid))
+        from pg_proc where oid='${hilfe}'::regprocedure;`);
+      const vorher = funktionsstand();
+      apply(names);
+      const zeit = tage => psql(`select to_char((now() at time zone 'UTC') - interval '${tage} days','YYYY-MM-DD"T"HH24:MI:SS"Z"');`);
+      const url = "https://www.bundesregierung.de/breg-de/aktuelles/synthetische-direktfassung-2450999";
+      const rohId = "rd-" + crypto.createHash("sha256").update(url.replace("www.", "")).digest("hex");
+      const doc = { ...old, id: rohId, url, canonical_url: url.replace("www.", ""), link_type: "direct",
+        title: "Synthetische Reform der Berufsausbildung",
+        summary: "Die Bundesregierung hat ein Programm für die bessere Berufsausbildung im Kabinett verabschiedet.",
+        source_id: "bundesregierung", source_name: "Bundesregierung", published_at: zeit(43),
+        retrieved_at: zeit(42), raw: { retrievalPathId: "rp-bundesregierung" } };
+      const neu = { ...doc, published_at: zeit(1), retrieved_at: zeit(1) };
+      archiveInsert(doc); archiveInsert(neu);
+      psql(`insert into public.raw_documents select (jsonb_populate_record(null::public.raw_documents,${json(doc)})).*;
+        insert into public.knowledge_objects(id,vorgang_id,source_document_count,headline,understanding_status,status)
+          values ('ko-vg-direkt','vg-direkt',1,'Voriger Stand','complete','neu'),
+            ('ko-vg-suchfund','vg-suchfund',15,'Suchfund','complete','neu');
+        insert into public.ko_document_links(raw_document_id,knowledge_object_id) values
+          (${literal(rohId)},'ko-vg-suchfund'),(${literal(rohId)},'ko-vg-direkt');
+        insert into public.helmut_verstehen_reservierungen(vorgang_id,besitzer,fencing,lease_bis,zustand)
+          values ('vg-direkt','lokal',3,now()+interval '1 hour','modell-laeuft');`);
+      const rpc = (name, body, auth = token) => rest("/rpc/" + name,
+        { method: "POST", body: JSON.stringify(body) }, auth);
+      const suche = "helmut_amtliche_direktfassung_bestand";
+      const writer = "helmut_verstehen_speichere_mit_direktfassung";
+      for (let i = 0; i < 20; i++) {
+        if ((await rpc(suche, { p_roh_id: rohId })).ok) break;
+        await pause(100);
+      }
+      assert.deepEqual(await storage.findeAmtlicheDirektfassung(rohId), { ko_id: "ko-vg-direkt", vorgang_id: "vg-direkt", ko_version: 1 });
+      assert.equal((await rpc(suche, { p_roh_id: rohId }, jwt("anon"))).ok, false);
+      assert.equal((await rpc(suche, { p_roh_id: rohId }, jwt("authenticated"))).ok, false);
+      const text = "Der Bundesrat hat der synthetischen Verordnung zur Berufsausbildung zugestimmt.";
+      const hash = value => crypto.createHash("sha256").update(value).digest("hex");
+      const quellenHash = require("../lib/helmut/artikelkontext").quellenstandHash(neu);
+      const textHash = hash(text);
+      const cacheKey = hash(JSON.stringify(["artikelkontext-einstieg-v2", rohId, quellenHash]));
+      const save = {
+        p_vorgang_id: "vg-direkt", p_besitzer: "lokal", p_fencing: 3, p_ergebnis_hash: "e".repeat(64),
+        p_ko: { id: "ko-vg-direkt", vorgang_id: "vg-direkt", ko_version: 2, source_document_count: 1,
+          headline: "Bestaetigte Neufassung", understanding_status: "complete", classification_confidence: {
+            helmut_direktfassung_text_sha256: textHash, helmut_quellen_lektuere: { quellen: [{ dokumentId: rohId }] }
+          } },
+        p_links: [B.link("ko-vg-direkt", B.bindeArchiv(neu))],
+        p_direkt: { alt: B.link("ko-vg-direkt", B.bindeArchiv(doc)), quellen_hash: quellenHash, text_hash: textHash }
+      };
+      const stand = () => psql(`select k.ko_version,r.zustand,(select count(*) from public.helmut_ko_quellenfassungen
+        where knowledge_object_id=k.id) from public.knowledge_objects k join public.helmut_verstehen_reservierungen r
+        using(vorgang_id) where k.id='ko-vg-direkt';`);
+      assert.equal((await rpc(writer, save, jwt("authenticated"))).ok, false);
+      assert.match((await rpc(writer, save)).value.message, /originalbeleg-fehlt/);
+      assert.equal(stand(), "1|modell-laeuft|0");
+      const cache = { zustand: "belegt", beleg: { version: 2, herkunft: "strukturierter-originalartikel",
+        dokumentId: rohId, artikelUrl: url, artikelTitel: neu.title, quellenHash, text,
+        gewinnung: { verfahren: "artikeltext-v3", datumsFeld: "datetime",
+          originalDatum: doc.published_at, artikelTextHash: textHash } } };
+      const cacheId = "main-artikelkontext-" + cacheKey;
+      psql(`insert into public.helmut_store(id,data) values (${literal(cacheId)},${json(cache)});`);
+      assert.match((await rpc(writer, save)).value.message, /originalbeleg-fehlt/);
+      cache.beleg.gewinnung.originalDatum = neu.published_at;
+      psql(`update public.helmut_store set data=${json(cache)} where id=${literal(cacheId)};
+        update public.knowledge_objects set source_document_count=1 where id='ko-vg-suchfund';`);
+      await assert.rejects(storage.findeAmtlicheDirektfassung(rohId), /mehrdeutig/);
+      assert.match((await rpc(writer, save)).value.message, /bestand-veraltet/);
+      psql("update public.knowledge_objects set source_document_count=15 where id='ko-vg-suchfund';");
+      const stale = { ...save, p_fencing: 2 };
+      assert.equal((await rpc(writer, stale)).value, "fencing-veraltet");
+      const wrong = { ...save, p_links: [{ ...save.p_links[0], raw_source_version_sha256: "f".repeat(64) }] };
+      assert.match((await rpc(writer, wrong)).value.message, /archiv-abweichend/);
+      assert.equal(stand(), "1|modell-laeuft|0");
+      const gleichzeitig = await Promise.all([rpc(writer, save), rpc(writer, save)]);
+      assert.deepEqual(gleichzeitig.map(r => r.value).sort(), ["gespeichert", "zustand-fertig"]);
+      assert.equal(stand(), "2|fertig|2");
+      psql(`update public.helmut_verstehen_reservierungen set besitzer='lokal', fencing=4,
+        lease_bis=now()+interval '1 hour', zustand='modell-laeuft' where vorgang_id='vg-direkt';`);
+      const folge = structuredClone(save);
+      folge.p_fencing = 4;
+      folge.p_ko.ko_version = 3;
+      folge.p_direkt.alt = folge.p_links[0];
+      assert.match((await rpc(writer, folge)).value.message, /lesefortschritt/);
+      assert.equal(stand(), "2|modell-laeuft|2");
+      const abschnitt = { index: 0, count: 2, bundleHash: "a".repeat(64) };
+      const erster = { dokumentId: rohId, abschnitt, geleseneAbschnitte: ["b".repeat(64)] };
+      psql(`update public.knowledge_objects
+        set classification_confidence=jsonb_set(classification_confidence,'{helmut_quellen_lektuere,quellen}',${json([erster])})
+        where id='ko-vg-direkt';`);
+      folge.p_ko.classification_confidence.helmut_quellen_lektuere.quellen = [
+        { ...erster, abschnitt: { ...abschnitt, index: 1 }, geleseneAbschnitte: [...erster.geleseneAbschnitte, "c".repeat(64)] }
+      ];
+      assert.equal((await rpc(writer, folge)).value, "gespeichert");
+      assert.equal(stand(), "3|fertig|3");
+      const feed = { ...neu, published_at: zeit(0.5), retrieved_at: zeit(0.5),
+        summary: "Die Abgeordneten genehmigten zusätzliche Ausbildungsmittel. Der Bundesrat hat dem neuen Finanzierungskonzept zugestimmt." };
+      assert.equal(require("../lib/helmut/quellenstand-bindung").amtlicherNeuerFeedtext(feed, neu), true);
+      archiveInsert(feed);
+      const feedQuellenHash = require("../lib/helmut/artikelkontext").quellenstandHash(feed);
+      const feedTextHash = hash(feed.summary);
+      const feedCacheId = "main-artikelkontext-" + hash(JSON.stringify(["artikelkontext-einstieg-v2", rohId, feedQuellenHash]));
+      psql(`update public.helmut_verstehen_reservierungen set besitzer='lokal', fencing=5,
+        lease_bis=now()+interval '1 hour', zustand='modell-laeuft' where vorgang_id='vg-direkt';`);
+      const feedSave = structuredClone(save);
+      feedSave.p_fencing = 5;
+      feedSave.p_ko.ko_version = 4;
+      feedSave.p_ko.classification_confidence.helmut_direktfassung_text_sha256 = feedTextHash;
+      feedSave.p_links = [B.link("ko-vg-direkt", B.bindeArchiv(feed))];
+      feedSave.p_direkt = { alt: save.p_links[0], quellen_hash: feedQuellenHash, text_hash: feedTextHash, feed: true };
+      psql(`insert into public.helmut_store(id,data) values (${literal(feedCacheId)},'{"zustand":"luecke","reason":"artikeldatum-abweichend"}');`);
+      assert.match((await rpc(writer, feedSave)).value.message, /feedbeleg-fehlt/);
+      assert.equal(stand(), "3|modell-laeuft|3");
+      psql(`update public.helmut_store set data='{"zustand":"luecke","reason":"amtliche-originalseite-ohne-datum"}'
+        where id=${literal(feedCacheId)};`);
+      assert.equal((await rpc(writer, feedSave)).value, "gespeichert");
+      assert.equal(stand(), "4|fertig|4");
+      const leseDatum = async () => {
+        const kunden = await storage.getPruefSourcesByVorgaenge([{ vorgang_id: "vg-direkt" }]);
+        assert.equal(kunden["vg-direkt"].length, 1);
+        assert.deepEqual(kunden["vg-direkt"], await storage.getSourcesForVorgang("vg-direkt"));
+        assert.equal(Date.parse(kunden["vg-direkt"][0].published_at), Date.parse(feed.published_at));
+        const ko = feedSave.p_ko;
+        const quellen = kunden["vg-direkt"];
+        const briefing = require("../lib/helmut/briefingContract").buildSources(ko, quellen);
+        const lage = await storage.listAktuelleLageQuellen([ko.id], new Date());
+        const decision = { knowledge_object_id: ko.id, score: 80 };
+        const radar = require("../lib/helmut/radarState").buildCurrentRadarState({
+          profile: { id: "lokales-fiktives-mandat" }, decisions: [decision, decision], kosById: { [ko.id]: ko },
+          sourcesByVorgang: kunden, now: new Date(feed.published_at)
+        });
+        assert.equal(briefing.length, 1);
+        assert.equal(Date.parse(briefing[0].publishedAt), Date.parse(feed.published_at));
+        assert.equal(lage.length, 1);
+        assert.equal(lage[0].raw_documents.id, rohId);
+        assert.equal(Date.parse(lage[0].raw_documents.published_at), Date.parse(feed.published_at));
+        assert.equal(radar.articles.length, 1);
+        assert.equal(Date.parse(radar.articles[0].publishedAt), Date.parse(feed.published_at));
+        assert.equal(Date.parse((await storage.listKoDocuments("ko-vg-direkt"))[0].published_at), Date.parse(feed.published_at));
+        assert.equal(Date.parse((await storage.listKoDocuments("ko-vg-suchfund"))[0].published_at), Date.parse(doc.published_at));
+        assert.equal(Date.parse((await storage.getRawDocumentsByIds([rohId]))[0].published_at), Date.parse(doc.published_at));
+      };
+      await leseDatum();
+      apply("rollback_" + names);
+      assert.equal(funktionsstand(), vorher);
+      assert.equal(stand(), "4|fertig|4");
+      assert.equal(rights(), oldRights);
+      await leseDatum();
+      apply("rollback_20261211110000_ko_breg_originalfassung.sql");
     });
     await test("Verstehens-CAS: nur belegte Neufassung nach Ablehnung; unklarer Aufruf bleibt gesperrt", async () => {
       const migration = "20261218145100_verstehen_neue_artikelfassung.sql";
