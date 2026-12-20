@@ -241,6 +241,10 @@ async function test(name, fn) {
     A.equal(pruefen({ publishedAt: "2026-11-25" }), false);
     A.equal(pruefen({ publishedAt: "2026-11-26" }), false);
     A.equal(pruefen({ publishedAt: "2026-11-22" }), false); // Randtag ueberschneidet noch das Fenster
+    A.equal(pruefen({ publishedAt: " 2026-11-22 " }), false);
+    const vorabend = "2026-11-21T19:00:00-05:00";
+    A.equal(pruefen({ publishedAt: vorabend, published_at: "2026-11-22" }), false);
+    A.equal(pruefen({ publishedAt: "2026-11-22", published_at: vorabend }), false);
     A.equal(pruefen({ publishedAt: "2026-11-21" }), true);
     A.equal(pruefen({ source_id: "bmas", created_at: alt.publishedAt }), false);
     const amtlich = { source_id: "bmas", publishedAt: "2026-11-20T10:00:00Z" };
