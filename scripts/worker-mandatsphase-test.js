@@ -245,6 +245,18 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(w.q.hole(alt.id).attempts, 0);
     A.equal(r.bilanzen[0].zurueckstellGruende["analyse-wartet-auf-tagesbetrieb"], 1);
   });
+  await test("Gebundener Morgenbericht folgt amtlicher Analyse vor dem Tagesstapel", async () => {
+    const w = welt();
+    const bericht = await enqueue(w, "document_understanding", 55);
+    const amtlich = await enqueue(w, "document_understanding", 50);
+    const tag = await enqueue(w, "document_understanding", 60);
+    w.deps.handler = { document_understanding: async job => { w.trace.push(job.id); return { ok: true }; } };
+    const r = await w.run({ ganztags: true, typen: ["document_understanding"] });
+    A.deepEqual(w.trace, [amtlich.id, bericht.id]);
+    A.equal(w.q.hole(bericht.id).status, "erledigt");
+    A.equal(w.q.hole(tag.id).attempts, 0);
+    A.equal(r.bilanzen[0].zurueckstellGruende["analyse-wartet-auf-tagesbetrieb"], 1);
+  });
   await test("Alter Pflichtwert trotz heutiger Wiederbeobachtung verdrängt keinen amtlichen Tagesbeleg", async () => {
     const w = welt();
     const alt = await enqueue(w, "document_understanding", 35, { freshnessWindow: "2026-11-12T00Z" });

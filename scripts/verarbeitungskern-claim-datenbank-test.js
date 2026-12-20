@@ -314,6 +314,35 @@ async function main() {
     assert.equal(leaseStand(), vorher);
     assert.equal(sql("select priority from public.helmut_jobs where idempotency_key='laufender-altauftrag';"), "80");
   });
+  check("Morgenberichte erben bei exakter Wiederbeobachtung Prioritaet und Tagesbezug", () => {
+    const morgenberichte = "20261220175133_morgenberichte_artikelprioritaet.sql";
+    enqueueAnalyse("medien-alt", oldDay, 55);
+    enqueueAnalyse("medien-normal", heute, 60);
+    enqueueAnalyse("medien-fremder-stand", heute, 60);
+    enqueueAnalyse("medien-terminal", heute, 60);
+    sql("update public.helmut_jobs set status='fehlgeschlagen', attempts=3 where idempotency_key='medien-terminal';");
+    const vorher = queueStand("medien-normal");
+    const terminal = queueStand("medien-terminal");
+    sql(file(morgenberichte));
+    enqueueAnalyse("medien-alt", heute, 55);
+    enqueueAnalyse("medien-normal", heute, 55);
+    enqueueAnalyse("medien-fremder-stand", heute, 55, payload.replace("b".repeat(64), "c".repeat(64)));
+    enqueueAnalyse("medien-terminal", heute, 55);
+    assert.equal(queueStand("medien-normal"), vorher.replace(",wartend,60,", ",wartend,55,"));
+    assert.equal(sql("select count(*) from public.helmut_jobs where idempotency_key in ('medien-alt','medien-normal') and priority=55 and quellen_prioritaet_tag=(now() at time zone 'UTC')::date;"), "2");
+    assert.equal(sql("select priority from public.helmut_jobs where idempotency_key='medien-fremder-stand';"), "60");
+    assert.equal(queueStand("medien-terminal"), terminal);
+    enqueueAnalyse("medien-normal", heute, 50);
+    enqueueAnalyse("medien-normal", heute, 55);
+    assert.equal(sql("select priority from public.helmut_jobs where idempotency_key='medien-normal';"), "50");
+    assert.equal(enqueueRechte(), rechteVorher);
+    const nachher = queueStand("medien-normal");
+    sql(file("rollback_" + morgenberichte));
+    assert.equal(enqueueRechte(), rechteVorher);
+    assert.equal(queueStand("medien-normal"), nachher);
+    enqueueAnalyse("medien-neu-nach-rueckweg", heute, 55);
+    assert.equal(sql("select quellen_prioritaet_tag is null from public.helmut_jobs where idempotency_key='medien-neu-nach-rueckweg';"), "t");
+  });
   check("Prioritätsmigration und Rückweg erhalten RPC-Rechte und Auftragsstand", () => {
     assert.equal(enqueueRechte(), rechteVorher);
     const nachher = queueStand("pflicht");

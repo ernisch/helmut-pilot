@@ -85,6 +85,25 @@ async function test(name, fn) {
     A.equal(w.jobs[0].freshnessWindow, "2026-11-14T00Z"); A.equal(w.jobs[0].tenantId, null);
     A.deepEqual(w.forbidden, []);
   });
+  await test("Nur der frueh eingeplante, exakt gebundene Morgenbericht uebernimmt die Analyseprioritaet", async () => {
+    const { v1Sources } = require("../lib/helmut/sources");
+    for (const id of ["deutschlandfunk-politik", "tagesschau-politik"]) {
+      const feed = { ...v1Sources.find(s => s.id === id), retrievalPathId: "rp-" + id };
+      for (const [quelle, priority, erwartet] of [
+        [feed, 55, 55],
+        [feed, 100, 60],
+        [{ ...feed, retrievalPathId: "rp-fremd" }, 55, 60]
+      ]) {
+        const w = welt({ roh: [aktuell], geladen: [aktuell] });
+        w.source.priority = priority;
+        w.source.payload.quelle = quelle;
+        await w.run();
+        A.equal(w.jobs.length, 1);
+        A.equal(w.jobs[0].priority, erwartet);
+        A.deepEqual(w.forbidden, []);
+      }
+    }
+  });
   await test("Wiederabruf promotet historischen Bestand nicht und dupliziert keine aktuelle kostenpflichtige Arbeit", async () => {
     const roh = [alt], geladen = [alt], w = welt({ roh, geladen, art: "person-archiv" });
     w.source.freshnessWindow = "2026-11-13T00Z"; await w.run();
@@ -585,6 +604,6 @@ async function test(name, fn) {
       content: "Der Ausschuss hat den Entwurf beraten." });
     A.equal(row.published_at, null);
   });
-  A.equal(count, nurOffene ? 23 : 26);
+  A.equal(count, nurOffene ? 24 : 27);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
