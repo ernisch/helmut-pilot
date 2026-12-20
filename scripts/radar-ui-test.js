@@ -382,6 +382,15 @@ check("Bestaetigte leere Datengrundlage hat eigenen Zustand ohne globale Entwarn
   && !api.render().includes("Heute gibt es keine neuen relevanten Signale"));
 
 const namenApi = loadClient("2026-07-11T12:00:00Z");
+const aktualisierterTeilstand = { ...state, status: "stale", generatedAt: "2026-07-11T11:00:00Z",
+  verarbeitung: { version: 1, tag: "2026-07-11", zustand: "teilweise", bezug: "tagespaket" } };
+namenApi.setBriefing({ currentRadarState: aktualisierterTeilstand });
+const teilversorgung = namenApi.render();
+check("Radar nennt die bestätigte Teilversorgung des Tagespakets getrennt vom Live-Quellenstand",
+  teilversorgung.includes("Das heutige Tagespaket weist Teilversorgung aus.")
+  && teilversorgung.includes("Letzter angezeigter Quellenstand")
+  && !teilversorgung.includes("Die erforderlichen Quellen wurden für diesen Stand geprüft."));
+
 const keineArtikel = "In den ausgewerteten Quellen wurden in den letzten 7 Tagen keine Artikel über Sie gefunden.";
 const artikel = { id: "rd-namenssuche", title: "Neue Regeln für kommunale Anträge",
   summary: "Gemeinden beantragen Zuschüsse künftig digital und legen der zuständigen Behörde die Betriebskosten sowie einen Zeitplan vor.",
