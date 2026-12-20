@@ -173,6 +173,20 @@ async function main() {
     const r = await w.run(); assert.equal(r.inhaltsversorgung.zustaende.vorhanden, 1);
     assert.equal(w.fetches.length, 0); assert.equal(w.prompts.length, 1);
     assert(w.prompts[0].includes(JSON.stringify(body))); assert(!w.logs.includes('fundstellen'));
+    const langerSatz = "Die Mitglieder beraten gemeinsam über Mindestlohn und Beschäftigung in der Branche, ".repeat(18)
+      + "bevor sie weitere Maßnahmen beraten.";
+    const altstand = { ...[...w.canonical.values()][0], summary: langerSatz };
+    assert.equal(D.toRawDocumentRow(altstand).summary, null);
+    await w.deps.acquireLock(S.GLOBALPHASE_LOCK);
+    const queue = await Anschluss.vorbereiteGespeicherteInhalte({
+      auftrag: { vorbereitet: true, hosts: ["www.dgb.de"] }, dokumente: [altstand],
+      profile: profiles, laufId: "queue-kanonischer-alttext", deadlineMs: w.now() + 120000, now: w.now
+    }, { ...w.inhaltsversorgungDeps, quellenFuerProfil: w.deps.quellenFuerProfil,
+      request: async endpoint => (await w.inhaltsversorgungDeps.request(endpoint)).map(f => ({ ...f, retrieval_path_id: null })) });
+    assert.equal(queue.befund[0].reason, "gespeicherter-quelleninhalt");
+    assert.equal(queue.dokumente[0].summary, langerSatz);
+    assert.equal(w.fetches.length, 0);
+    await w.deps.releaseLock();
   });
   await test("Validierte DIP-Dokumentangaben bleiben ohne Artikelprosa im bestehenden Verstehensweg", async () => {
     const original = { id: 990001, titel: 'Pruefung kommunaler Beratungsangebote',
