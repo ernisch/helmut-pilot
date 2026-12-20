@@ -1,9 +1,7 @@
 "use strict";
 
-// Punkt 3 (01.12.2026): Der amtliche Bundestags-Ausschuss-Feed `bt-fach-*-rss`
-// belegt seinen Ausschuss und die Entscheidungsebene 'bund' deterministisch —
-// auch wenn Titel/Auszug den Ausschuss nicht woertlich nennen. Nie geraten:
-// nur die belegte Zuordnung Quelle -> Ausschuss aus dem Seed.
+// Ein Bundestagsfeed belegt die parlamentarische Herkunft. Die Beteiligung
+// eines Ausschusses braucht den Beleg zum konkreten Dokument.
 const A = require("node:assert/strict");
 const F = require("../lib/helmut/quellenarchitektur/seeds/fach-parteiquellen");
 const U = require("../lib/helmut/understanding");
@@ -14,14 +12,7 @@ test("ebeneAusQuelle: bt-fach-Feed belegt 'bund'", () => {
   A.equal(F.ebeneAusQuelle("bt-fach-arbeit-soziales-rss"), "bund");
   A.equal(F.ebeneAusQuelle("fach-dlf-rss"), null);
   A.equal(F.ebeneAusQuelle(null), null);
-  A.equal(F.ebeneAusQuelle("bt-fach-unbekannt-rss"), "bund"); // Muster zaehlt, Key wird separat aufgeloest
-});
-
-test("ausschussNameAusQuelle: loest nur bekannte Ausschuss-Keys auf", () => {
-  const name = F.ausschussNameAusQuelle("bt-fach-arbeit-soziales-rss");
-  A.ok(typeof name === "string" && name.length > 0, name);
-  A.equal(F.ausschussNameAusQuelle("fach-dlf-rss"), null);
-  A.equal(F.ausschussNameAusQuelle("bt-fach-gibt-es-nicht-rss"), null);
+  A.equal(F.ebeneAusQuelle("bt-fach-unbekannt-rss"), "bund"); // Der bestehende Herkunftspräfix zählt.
 });
 
 const aiResult = {
@@ -29,14 +20,34 @@ const aiResult = {
   confidence_score: 60
 };
 
-test("Ausschuss-Feed belegt Ausschuss + Ebene 'bund' deterministisch", () => {
-  const name = F.ausschussNameAusQuelle("bt-fach-arbeit-soziales-rss");
-  const ko = U.assembleKnowledgeObject(aiResult,
-    { documents: [{ id: "rd-bt", source_id: "bt-fach-arbeit-soziales-rss", title: "TOP 1", summary: "Tagesordnung." }] },
-    "vg-test");
-  A.ok((ko.ausschuesse || []).includes(name), JSON.stringify(ko.ausschuesse));
+test("Fachfeed darf einem fremden Plenarvorgang weder seinen Ausschuss noch sein Fach zuweisen", () => {
+  const cluster = { documents: [{ id: "rd-bt", source_id: "bt-fach-gesundheit-rss",
+    title: "Plenardebatte zum Mietrecht",
+    summary: "Der Bundestag beriet im Plenum mehrere Vorhaben zur Regulierung von Mieten." }] };
+  const antwort = { ...aiResult, headline: cluster.documents[0].title,
+    was_ist_passiert: cluster.documents[0].summary, ausschuesse: [] };
+  const prompt = U.buildUnderstandingPrompt(cluster);
+  const ko = U.assembleKnowledgeObject(antwort, cluster, "vg-mietrecht", { prompt });
+  A.deepEqual(ko.ausschuesse, []);
+  A.ok(!(ko.policy_field || []).includes("Gesundheit"));
+  A.equal(ko.was_ist_passiert, antwort.was_ist_passiert);
   A.equal(ko.decision_level, "bund");
   A.equal(ko.political_level, "bund");
+});
+
+test("Im Original belegte Ausschussbeteiligung bleibt auch im fachfremden Feed erhalten", () => {
+  const name = "Ausschuss für Arbeit und Soziales";
+  const cluster = { documents: [{ id: "rd-einzel", source_id: "bt-fach-gesundheit-rss",
+    title: "Überweisung eines Rentenberichts",
+    summary: `Der Bundestag überwies den Bericht federführend an den ${name}.` }] };
+  const antwort = { ...aiResult, headline: cluster.documents[0].title,
+    was_ist_passiert: cluster.documents[0].summary, ausschuesse: [name] };
+  const prompt = U.buildUnderstandingPrompt(cluster);
+  const ko = U.assembleKnowledgeObject(antwort, cluster, "vg-rentenbericht", { prompt });
+  A.deepEqual(ko.ausschuesse, [name]);
+  A.ok((ko.policy_field || []).includes("Arbeit und Soziales"));
+  const unbelegt = { ...antwort, ausschuesse: ["Ausschuss für Gesundheit"] };
+  A.ok(U.validateUnderstandingResult(ko, unbelegt, prompt).sichereFehler.includes("quellenbeleg-ausschuesse"));
 });
 
 test("Fremde Quelle belegt keinen Ausschuss und bleibt ehrlich 'unknown'", () => {
