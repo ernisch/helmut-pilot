@@ -239,6 +239,24 @@ test("Morgenansicht erhält bestätigte Artikellücken neben einer unabhängigen
   A.equal(ungebunden.artikelLuecken, undefined);
 });
 
+test("Ein vollständig bestätigter Ersatz deckt die Klasse trotz gescheiterter Parallellektüre", async () => {
+  const w = welt();
+  const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
+  for (const [weg, zeichen, status] of [[w.presse, "a", "fehlgeschlagen"], [w.ersatz, "b", "erledigt"]]) {
+    const rohId = "rd-" + zeichen.repeat(64), stand = "c".repeat(64), jobId = randomUUID();
+    const auftrag = einzelArtikelAuftrag({ id: rohId, stand });
+    w.analysen.push({ id: jobId, job_type: "document_understanding", tenant_id: null, status,
+      finished_at: iso(schnitt), last_error: status === "fehlgeschlagen" ? "artikel-pruefung-fehlgeschlagen: skipped-failed" : null,
+      idempotency_key: auftrag.idempotencyKey, payload: auftrag.payload });
+    w.abruf(weg, { ergebnis: { art: "rohfassungen", rohIds: [rohId], analyse: [{ rohId, jobId, stand }] } });
+  }
+  A.deepEqual(await w.lese({ nachlieferungen: true }),
+    { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1 });
+  w.analysen[1].status = "laeuft";
+  A.deepEqual(await w.lese({ nachlieferungen: true }),
+    { version: 1, zustand: "offen", informationsluecken: ["Bundespolitische Berichterstattung (Bund Basis)"], artikelLuecken: 1 });
+});
+
 test("Ein eingereihter Projektionsauftrag ohne persistierten Abschluss bleibt offen", async () => {
   const w = welt();
   w.abruf(w.presse);
