@@ -150,11 +150,16 @@ async function main() {
     assert.equal(w.fetches.length, 0); assert.equal(w.prompts.length, 0);
     assert.notEqual(r.datenstand.status, 'abgeschlossen');
     await w.deps.acquireLock(S.GLOBALPHASE_LOCK);
-    const queue = await Anschluss.vorbereiteGespeicherteInhalte({
-      auftrag: { vorbereitet: true, hosts: ["www.dgb.de"] }, dokumente: [...w.canonical.values()],
-      profile: profiles, laufId: "queue-fundstelle-ohne-ziel", deadlineMs: w.now() + 120000, now: w.now
-    }, { ...w.inhaltsversorgungDeps, quellenFuerProfil: w.deps.quellenFuerProfil,
-      request: async endpoint => (await w.inhaltsversorgungDeps.request(endpoint)).map(f => ({ ...f, retrieval_path_id: null })) });
+    const dokumente = [...w.canonical.values()];
+    const [stand] = dokumente;
+    const input = { auftrag: { vorbereitet: true, hosts: ["www.dgb.de"] }, dokumente,
+      profile: profiles, laufId: "queue-fundstelle-ohne-ziel", deadlineMs: w.now() + 120000, now: w.now };
+    const deps = { ...w.inhaltsversorgungDeps, quellenFuerProfil: w.deps.quellenFuerProfil,
+      request: async endpoint => (await w.inhaltsversorgungDeps.request(endpoint)).map(f => ({ ...f, retrieval_path_id: null })) };
+    const legacy = await Anschluss.vorbereiteGespeicherteInhalte(input, deps);
+    assert.equal(legacy.bilanz.pool, 1);
+    const quellenstaende = { [stand.id]: require("../lib/helmut/roh-quellenstaende").standHash(stand) };
+    const queue = await Anschluss.vorbereiteGespeicherteInhalte({ ...input, quellenstaende }, deps);
     assert.equal(queue.bilanz.pool, 0);
     assert.equal(queue.dokumente.length, 1);
     assert.equal(queue.befund[0].reason, "artikelziel-nicht-bestaetigt");
