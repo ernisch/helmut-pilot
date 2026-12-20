@@ -35,6 +35,33 @@ Referenzen zum Anbieter sind die [Azure Responses-Anleitung](https://learn.micro
 die [Microsoft-Auskunft zur Tokenzählung](https://learn.microsoft.com/en-us/answers/a/12772446)
 und die [öffentliche GPT-5-Preistabelle zur Einführung](https://devblogs.microsoft.com/foundry/whats-new-in-azure-ai-foundry-august-2025/).
 
+### Befristeter Azure-Modellvergleich
+
+Der Vergleich hat einen einmaligen Eintrag im bestehenden Geldbuch. Der Eintrag
+bindet einen höchstens zwei Stunden gültigen Plan-Hash und maximal 1 USD an
+einen UTC-Tag. Die atomare Buchung berücksichtigt Tages- und Gesamtdeckel
+sowie die Vollreserve für einen weiteren regulären Aufruf. Sie erteilt
+keine Berechtigung für Azure-Endpunkte, Eingaben oder Modellvarianten.
+Diese Bindungen prüft der abgeschottete Versuch vor dem einzelnen Versand.
+
+Vor der Buchung müssen App, Briefing-Listener und Worker nachweislich einen
+Stand mit diesem Geldbuch-Leser ausführen. Erst danach liest der Operator
+`node scripts/ops/redaktionsreserve.js vergleich-stand` auf dem vorgesehenen
+Hetzner-Weg. `vergleich-buchen` nimmt über stdin genau `id`, `planSha256`,
+`betragMicroUsd` und `bis` entgegen. Der Lauf darf nur bei bestätigtem
+Rücklesen der identischen Reserve und vor Ablauf beginnen. Bei unklarem
+Schreibausgang erst lesen. Reguläre Modellroute und Deckel ändern sich nicht.
+
+Nach Ablauf nimmt `vergleich-abrechnen` über stdin die gleiche `id`,
+`planSha256`, den `belegSha256` und `abgerechnetMicroUsd` entgegen.
+Vor dem Abschluss müssen alle Versandversuche einschließlich verworfener
+Antworten anhand des lokal geschützten Journals mit den Azure-Belegen
+abgeglichen sein. Bei unklarem Verbrauch bleibt der Betrag gebunden.
+Ein identisch wiederholter Abschluss bucht die Differenz nur einmal.
+Der Abschluss bleibt im ursprünglichen UTC-Tag und im Gesamtbuch erhalten.
+Ein Rückweg nach Buchung muss den neuen Eintrag lesen können. Vor Buchung
+ist der bisherige Rückweg weiterhin möglich.
+
 ### Lokaler archivierter Vergleich
 
 ```bash

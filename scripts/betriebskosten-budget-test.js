@@ -665,5 +665,64 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     assert.deepEqual(neu.calls, alt.calls);
     assert.equal(B.pruefeBuch(neu, kleiner).total, alt.bound);
   });
+  await test("Modellvergleich bindet höchstens 1 USD atomar und erhält reguläre Buchungen", async () => {
+    const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60,
+      route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
+    const f = fixture(azure);
+    const args = { ...ARGS, model: azure.route.model, runtimeRouteSnapshot: { ...azure.route, authMode: "api-key" } };
+    const erste = await B.reserviere(args, f.deps);
+    const auftrag = { id: "00000000-0000-4000-8000-000000000001", planSha256: "a".repeat(64),
+      betragMicroUsd: 1_000_000, bis: "2026-11-05T13:00:00.000Z" };
+    const alt = f.read();
+    await assert.rejects(B.modellvergleichBuchen({ ...auftrag, betragMicroUsd: 1_000_001 }, f.deps),
+      /modellvergleich-reserve-ungueltig/);
+    await assert.rejects(B.modellvergleichBuchen({ ...auftrag, bis: "2026-11-06T00:01:00.000Z" }, f.deps),
+      /modellvergleich-reserve-ungueltig/);
+    f.fail = true;
+    await assert.rejects(B.modellvergleichBuchen(auftrag, f.deps), /CAS unknown/);
+    assert.deepEqual(f.read(), alt);
+    f.fail = false;
+    const [eins, zwei] = await Promise.all([B.modellvergleichBuchen(auftrag, f.deps), B.modellvergleichBuchen(auftrag, f.deps)]);
+    assert.deepEqual(eins, zwei);
+    const b = f.read()[B.KEY];
+    assert.deepEqual(b.calls, alt[B.KEY].calls);
+    assert.equal(b.bound, erste.reserved + auftrag.betragMicroUsd);
+    assert.equal(B.tagesstand(b, "2026-11-05", f.deps.env).offeneBuchungen, 2);
+    await assert.rejects(B.modellvergleichBuchen({ ...auftrag, planSha256: "b".repeat(64) }, f.deps),
+      /modellvergleich-existiert/);
+    for (let n = 0; n < 3; n++) await B.reserviere(args, f.deps);
+    await assert.rejects(B.reserviere(args, f.deps), /grenze-erreicht/);
+    await assert.rejects(B.modellvergleichAbschliessen({ id: auftrag.id, planSha256: auftrag.planSha256,
+      belegSha256: "b".repeat(64), abgerechnetMicroUsd: 100 }, f.deps), /modellvergleich-abschluss-ungueltig/);
+  });
+  await test("Modellvergleich rechnet erst nach Ende am ursprünglichen UTC-Tag ab", async () => {
+    const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60,
+      route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
+    const f = fixture(azure);
+    const args = { ...ARGS, model: azure.route.model, runtimeRouteSnapshot: { ...azure.route, authMode: "api-key" } };
+    const ticket = await B.reserviere(args, f.deps);
+    await B.abschliessen(ticket, await f.receipt(ticket), f.deps);
+    const auftrag = { id: "00000000-0000-4000-8000-000000000001", planSha256: "a".repeat(64),
+      betragMicroUsd: 600_000, bis: "2026-11-05T13:00:00.000Z" };
+    await B.modellvergleichBuchen(auftrag, f.deps);
+    const vorher = f.read()[B.KEY];
+    assert.equal(B.tagesstand(vorher, "2026-11-06", f.deps.env).offenUsd, 0);
+    const abschluss = { id: auftrag.id, planSha256: auftrag.planSha256, belegSha256: "f".repeat(64),
+      abgerechnetMicroUsd: 519_025 };
+    f.advance(13 * 60 * 60 * 1000);
+    await assert.rejects(B.modellvergleichAbschliessen({ ...abschluss, abgerechnetMicroUsd: 600_001 }, f.deps),
+      /modellvergleich-abschluss-ungueltig/);
+    await assert.rejects(B.modellvergleichAbschliessen({ ...abschluss, planSha256: "d".repeat(64) }, f.deps),
+      /modellvergleich-reserve-abweichend/);
+    const buchung = await B.modellvergleichAbschliessen(abschluss, f.deps);
+    assert.deepEqual(await B.modellvergleichAbschliessen(abschluss, f.deps), buchung);
+    await assert.rejects(B.modellvergleichAbschliessen({ ...abschluss, abgerechnetMicroUsd: 0 }, f.deps),
+      /modellvergleich-abschluss-existiert/);
+    const nachher = f.read()[B.KEY];
+    assert.deepEqual(vorher.calls, nachher.calls);
+    assert.equal(nachher.bound, vorher.bound - 600_000 + 519_025);
+    assert.equal(B.tagesstand(nachher, "2026-11-05", f.deps.env).abgerechnetUsd, nachher.bound / 1e6);
+    assert.equal(B.tagesstand(nachher, "2026-11-06", f.deps.env).abgerechnetUsd, 0);
+  });
   console.log(`${count}/${count} Betriebskosten-Gruppen bestanden. Ausschliesslich offline.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
