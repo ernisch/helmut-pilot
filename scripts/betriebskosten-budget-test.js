@@ -724,5 +724,17 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     assert.equal(B.tagesstand(nachher, "2026-11-05", f.deps.env).abgerechnetUsd, nachher.bound / 1e6);
     assert.equal(B.tagesstand(nachher, "2026-11-06", f.deps.env).abgerechnetUsd, 0);
   });
+  await test("Erster Leser-Release sperrt produktive Vergleichsschreibbefehle", async () => {
+    const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60,
+      route: { ...CONTRACT.route, model: "gpt-5-mini-eu",
+        responsesUrl: "https://helmut-resource.openai.azure.com/openai/v1/responses" } };
+    const env = { [B.ENV]: JSON.stringify(azure), HELMUT_STORAGE_BACKEND: "supabase",
+      HELMUT_AUTH_PATCH_V1: "on", HELMUT_COMMIT_SHA: "a".repeat(40), HELMUT_EXEC_LOCATION: "hetzner-de" };
+    const op = require("./ops/redaktionsreserve");
+    for (const abrechnen of [false, true]) {
+      await assert.rejects(op.lauf({ schreiben: true, abrechnen, modellvergleich: true, env, storage: {} }),
+        { reason: "betriebskosten-modellvergleich-leserphase" });
+    }
+  });
   console.log(`${count}/${count} Betriebskosten-Gruppen bestanden. Ausschliesslich offline.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

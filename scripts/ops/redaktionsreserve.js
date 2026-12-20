@@ -14,6 +14,11 @@ async function lauf({ auftrag, schreiben, abrechnen = false, modellvergleich = f
   assert.equal(c.totalLimitUsd, 60);
   assert.equal(env.HELMUT_EXEC_LOCATION, "hetzner-de");
   assert.match(c.route.responsesUrl, /^https:\/\/helmut-resource\.(?:openai\.azure\.com|services\.ai\.azure\.com)\/openai\/v1\/responses$/);
+  if (modellvergleich && schreiben) {
+    // Der erste Release schafft nur einen lesekompatiblen Rückfallstand.
+    throw Object.assign(new Error("Kompatibler Rückfallstand muss vor der Schreibfreigabe nachgewiesen sein"),
+      { reason: "betriebskosten-modellvergleich-leserphase" });
+  }
   const feld = { strict: true, fields: [B.KEY] };
   const vorher = (await storage.readAuthStore(feld))?.[B.KEY];
   B.pruefeBuch(vorher, c);

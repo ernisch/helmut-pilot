@@ -45,7 +45,10 @@ keine Berechtigung für Azure-Endpunkte, Eingaben oder Modellvarianten.
 Diese Bindungen prüft der abgeschottete Versuch vor dem einzelnen Versand.
 
 Vor der Buchung müssen App, Briefing-Listener und Worker nachweislich einen
-Stand mit diesem Geldbuch-Leser ausführen. Erst danach liest der Operator
+Stand mit diesem Geldbuch-Leser ausführen. Auch jeder vorgesehene Rückfallstand
+muss den Eintrag lesen können, einschließlich nach einem Abschluss mit
+positiven Kosten. Der erste Release führt den Leser ein. Die Buchung bleibt
+bis zu einem belegten kompatiblen Rückweg gesperrt. Erst danach liest der Operator
 `node scripts/ops/redaktionsreserve.js vergleich-stand` auf dem vorgesehenen
 Hetzner-Weg. `vergleich-buchen` nimmt über stdin genau `id`, `planSha256`,
 `betragMicroUsd` und `bis` entgegen. Der Lauf darf nur bei bestätigtem
