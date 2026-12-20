@@ -390,6 +390,15 @@ check("Radar nennt die bestätigte Teilversorgung des Tagespakets getrennt vom L
   teilversorgung.includes("Das heutige Tagespaket weist Teilversorgung aus.")
   && teilversorgung.includes("Letzter angezeigter Quellenstand")
   && !teilversorgung.includes("Die erforderlichen Quellen wurden für diesen Stand geprüft."));
+namenApi.setBriefing({ currentRadarState: { ...aktualisierterTeilstand,
+  verarbeitung: { ...aktualisierterTeilstand.verarbeitung, tag: "2026-07-10" } } });
+check("Ein neuer Radarzeitstempel macht die Teilversorgung vom Vortag nicht zu einem heutigen Beleg",
+  !namenApi.render().includes("Das heutige Tagespaket weist Teilversorgung aus."));
+namenApi.setBriefing({ currentRadarState: { ...confirmedEmpty, generatedAt: aktualisierterTeilstand.generatedAt,
+  emptyState: { kind: "quiet" }, verarbeitung: { version: 1, tag: "2026-07-10", zustand: "geprueft" } } });
+check("Ein fremder Berliner Quittungstag belegt keine heutige Ruhe",
+  !namenApi.render().includes("Die erforderlichen Quellen wurden für diesen Stand geprüft.")
+  && !namenApi.render().includes("Keine belegten Hinweise im geprüften Zeitraum"));
 
 const keineArtikel = "In den ausgewerteten Quellen wurden in den letzten 7 Tagen keine Artikel über Sie gefunden.";
 const artikel = { id: "rd-namenssuche", title: "Neue Regeln für kommunale Anträge",

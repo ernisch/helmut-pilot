@@ -945,7 +945,8 @@ async function ensureViewData(view, { radarAktualisieren = true } = {}) {
         if (!bestaetigteRuhe || state.quality?.quellenOffen || radarStateHasContent(state.anzeige || state)) {
           // Der Live-Leser belegt sichtbare Signale, aber keine neue Quellenabdeckung.
           const bekannteTeilversorgung = bisher?.profileId === context.mandateId
-            && verarbeitung?.zustand === "teilweise" && !state.verarbeitung;
+            && !state.verarbeitung
+            && radarVerarbeitungHeute({ ...state, verarbeitung })?.zustand === "teilweise";
           briefing.currentRadarState = bekannteTeilversorgung
             ? { ...state, verarbeitung: { ...verarbeitung, bezug: "tagespaket" } }
             : state;
@@ -8738,7 +8739,12 @@ function radarStateHasContent(state) {
 // --- Kopf -------------------------------------------------------------------
 function radarVerarbeitungHeute(state) {
   const nachweis = state?.verarbeitung, erzeugt = Date.parse(state?.generatedAt || "");
-  return nachweis?.version === 1 && Number.isFinite(erzeugt) && erzeugt <= Date.now()
+  if (nachweis?.version !== 1 || typeof nachweis.tag !== "string") return null;
+  const quittungstag = new Date(`${nachweis.tag}T12:00:00Z`);
+  // Das Erstellungsdatum einer Live-Ansicht verlängert keine Tagesquittung.
+  if (!Number.isFinite(quittungstag.getTime()) || quittungstag.toISOString().slice(0, 10) !== nachweis.tag
+    || !radarIsToday(quittungstag)) return null;
+  return Number.isFinite(erzeugt) && erzeugt <= Date.now()
     && radarIsToday(new Date(erzeugt)) ? nachweis : null;
 }
 
