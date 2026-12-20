@@ -590,6 +590,171 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     assert.ok(ticket && ticket.id);
     assert.equal(vollerStand[B.KEY].calls[ticket.id].status, "reserviert");
   });
+  await test("Luna-Kopf erhält Mini-Historie, ungeklärte Bindungen und den gemeinsamen Tagesverbrauch", async () => {
+    const alt = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60,
+      route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
+    const args = { ...ARGS, model: alt.route.model, runtimeRouteSnapshot: { ...alt.route, authMode: "api-key" } };
+    const f = fixture(alt);
+    const bezahlt = await B.reserviere(args, f.deps);
+    await B.abschliessen(bezahlt, await f.receipt(bezahlt), f.deps);
+    const offen = await B.reserviere({ ...args, actualRequestHash: "b".repeat(64) }, f.deps);
+    f.advance(1000);
+    const seit = f.deps.now().toISOString();
+    assert.throws(() => B.lunaBuchVorbereiten(f.read()[B.KEY], seit),
+      { reason: "betriebskosten-luna-altbuchung-offen-oder-zeit" });
+    await assert.rejects(B.abschliessen(offen, null, f.deps), { code: "BETRIEBSKOSTEN_UNKNOWN" });
+    const vorher = f.read();
+    const neu = B.lunaBuchVorbereiten(vorher[B.KEY], seit);
+    assert.deepEqual(neu.calls, vorher[B.KEY].calls);
+    assert.equal(neu.calls[offen.id].status, "ungeklaert");
+    assert.equal(neu.bound, vorher[B.KEY].bound);
+    assert.equal(neu.contract.dailyLimitUsd, 2);
+    assert.equal(neu.contract.totalLimitUsd, 60);
+    const { contractHash, ...lunaContract } = neu.contract;
+    const report = await require("../scripts/ops/luna-vorpruefung").pruefe({
+      storage: { readAuthStore: async () => vorher }, now: f.deps.now
+    });
+    assert.equal(report.lunaVertrag, contractHash);
+    assert.equal(report.geschrieben, false);
+    assert.equal(report.ungeklaert, 1);
+    assert.equal(report.reserveBei8000AusgabetokenMicroUsd, 228480);
+    assert.deepEqual(B.tagesstand(jsonbRoundtrip(neu), "2026-11-05", { [B.ENV]: JSON.stringify(lunaContract) }),
+      { verfuegbar: true, abgerechnetUsd: 0.00013, offenUsd: 0.212, offeneBuchungen: 1 });
+    assert.throws(() => B.pruefeBuch(neu, vorher[B.KEY].contract));
+    const falscherOrt = { ...lunaContract, route: { ...lunaContract.route, responsesUrl: alt.route.responsesUrl } };
+    assert.throws(() => B.vertrag({ [B.ENV]: JSON.stringify(falscherOrt) }));
+    const luna = require("../lib/helmut/azure-luna");
+    const requestBody = JSON.stringify({ model: luna.DEPLOYMENT, input: "synthetisch", max_output_tokens: 3000,
+      store: false, prompt_cache_options: { mode: "explicit" }, reasoning: { effort: "low" } });
+    const lunaArgs = { ...ARGS, model: luna.DEPLOYMENT, runtimeRouteSnapshot: { ...lunaContract.route, authMode: "api-key" },
+      requestBody, actualRequestHash: require("../lib/helmut/synthetik-500-kosten-admission").requestHash(requestBody) };
+    const n = fixture(lunaContract, { [B.KEY]: neu });
+    await assert.rejects(B.reserviere(lunaArgs, n.deps), { reason: "betriebskosten-luna-umschaltung-noch-nicht-wirksam" });
+    assert.deepEqual(n.read()[B.KEY], jsonbRoundtrip(neu));
+  });
+  await test("Echter Luna-Aufruf bindet Payload, eindeutige Nutzungsquittung und Rückfall ans Geldbuch", async () => {
+    const luna = require("../lib/helmut/azure-luna");
+    const ai = require("../lib/helmut/ai");
+    const storage = require("../lib/helmut/storage"), https = require("node:https");
+    const control = require("../lib/helmut/anbieter-steuerung");
+    const oldEnv = { ...process.env };
+    const alteFunktionen = [storage.mutateAuthStore, storage.listFullProfiles, storage.reserveLlmCall,
+      storage.recordLlmUsage, control.steuerungAktiv, https.request];
+    const alt = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60,
+      route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
+    const c = B.vertrag({ [B.ENV]: JSON.stringify(alt) });
+    const seit = new Date(Date.now() - 1000).toISOString();
+    const vorLuna = { version: 1, contract: c, contractHash: c.contractHash, bound: 0, calls: {}, frozen: null };
+    const book = B.lunaBuchVorbereiten(vorLuna, seit);
+    const { contractHash, ...contract } = book.contract;
+    const f = fixture(contract, { [B.KEY]: book, llmUsage: [] });
+    const native = { ...USAGE, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 } };
+    let responses = 0, statusCode = 200, model = luna.VERSION, usage = native, status = "completed";
+    const gesendet = [];
+    try {
+      Object.assign(process.env, f.deps.env, { AZURE_OPENAI_KEY: "offline",
+        AZURE_OPENAI_ENDPOINT: new URL(luna.RESPONSES_URL).origin, AZURE_OPENAI_DEPLOYMENT: luna.DEPLOYMENT });
+      delete process.env[B.ZULASSUNG_ENV];
+      storage.mutateAuthStore = f.storage.mutateAuthStore;
+      storage.listFullProfiles = f.storage.listFullProfiles;
+      storage.reserveLlmCall = async () => ({ allowed: true });
+      storage.recordLlmUsage = async (info, { serviceTicket } = {}) => {
+        const row = storage.buildLlmUsageRecord(info, { serviceTicket,
+          id: B.nutzungsIdFuerProtokoll(serviceTicket, info.usage, info.providerResponseId) });
+        await f.storage.mutateAuthStore(auth => { auth.llmUsage.push(row); });
+        return { ...row, _ablage: { blob: true } };
+      };
+      control.steuerungAktiv = () => false;
+      https.request = (url, options, callback) => {
+        responses++;
+        assert.equal(url, luna.RESPONSES_URL);
+        assert.equal(options.headers["api-key"], "offline");
+        const pending = Object.values(f.read()[B.KEY].calls).filter(x => x.status === "reserviert");
+        assert.equal(pending.length, 1);
+        const ticket = pending[0], req = new EventEmitter();
+        gesendet.push(ticket.id);
+        req.write = body => {
+          const payload = JSON.parse(body);
+          assert.equal(payload.model, luna.DEPLOYMENT);
+          assert.equal(payload.store, false);
+          assert.deepEqual(payload.prompt_cache_options, { mode: "explicit" });
+          assert.ok(["low", "medium"].includes(payload.reasoning.effort));
+          assert.equal(payload.temperature, undefined);
+          assert.equal(ticket.reserved, luna.kostenMicroUsd(luna.MAX_INPUT_TOKENS, payload.max_output_tokens));
+          assert.equal(ticket.requestHash, require("../lib/helmut/synthetik-500-kosten-admission").requestHash(body));
+        };
+        req.destroy = () => {};
+        req.end = () => setImmediate(() => {
+          const res = new EventEmitter();
+          res.statusCode = statusCode; res.complete = true; res.setEncoding = () => {};
+          callback(res);
+          res.emit("data", JSON.stringify({ id: `resp_luna_test_${responses}`, status, model, usage,
+            output: [{ content: [{ type: "output_text", text: '{"ok":true}' }] }] }));
+          res.emit("end");
+        });
+        return req;
+      };
+      const request = () => ai.requestStructuredJson("synthetische Eingabe", {}, META);
+      assert.deepEqual(await request(), { ok: true });
+      const erste = f.read()[B.KEY].calls[gesendet[0]];
+      assert.equal(erste.cost, 24);
+      assert.equal(erste.usageReceiptId, B.nutzungsId(erste));
+      assert.equal(erste.providerResponseId, "resp_luna_test_1");
+      status = "incomplete";
+      await assert.rejects(request(), { code: "AI_RESPONSE_NOT_COMPLETED" });
+      assert.equal(f.read()[B.KEY].calls[gesendet[1]].cost, 24);
+      status = "completed"; model = "gpt-6-luna";
+      await assert.rejects(request(), { code: "BETRIEBSKOSTEN_UNKNOWN" });
+      assert.equal(f.read()[B.KEY].calls[gesendet[2]].status, "ungeklaert");
+      model = luna.VERSION; usage = USAGE;
+      await assert.rejects(request(), { code: "BETRIEBSKOSTEN_UNKNOWN" });
+      const abgleich = require("../lib/helmut/betriebskosten-abgleich");
+      const archiv = f.read();
+      const plan = abgleich.bewerteOffene(archiv[B.KEY], archiv.llmUsage, { jetztMs: Date.now() + 8 * 3600000 });
+      assert(plan.aktionen.every(a => a.art === "ungeklaert"), "Beleglose Antworten dürfen auch durch den Abgleich nicht abgerechnet werden");
+      assert.equal(plan.aktionen.length, 2);
+      // Prozessabbruch nach Nutzungsjournal, bevor das Geldbuch bestätigt wurde.
+      const wiederanlauf = structuredClone(archiv);
+      const vorAbschluss = wiederanlauf[B.KEY].calls[erste.id];
+      vorAbschluss.status = "reserviert";
+      delete vorAbschluss.usageReceiptId;
+      delete vorAbschluss.providerResponseId;
+      delete vorAbschluss.cost;
+      wiederanlauf[B.KEY].bound += erste.reserved - erste.cost;
+      const recovery = fixture(contract, wiederanlauf);
+      const nachzug = abgleich.bewerteOffene(wiederanlauf[B.KEY], wiederanlauf.llmUsage,
+        { jetztMs: Date.now() + 8 * 3600000 });
+      assert.equal(nachzug.aktionen.filter(a => a.art === "abrechnen").length, 1);
+      await abgleich.wendeAn(recovery.storage, nachzug.aktionen);
+      assert.deepEqual(recovery.read()[B.KEY].calls[erste.id], erste);
+      await assert.rejects(ai.requestStructuredJson("fremdes Modell", {}, META, "gpt-5-mini-eu"),
+        { reason: "luna-kostenvertrag-oder-modell-abweichend" });
+      delete process.env[B.ENV];
+      await assert.rejects(request(), { reason: "luna-kostenvertrag-oder-modell-abweichend" });
+      Object.assign(process.env, f.deps.env);
+      assert.equal(responses, 4);
+      usage = native; statusCode = 503;
+      await assert.rejects(ai.generateLageBriefing(
+        [{ vorgang_id: "vg-test", quellenbelege: [{ quelle_id: "q-test" }] }],
+        { id: CONTRACT.profileId, committees: ["Arbeit und Soziales"] },
+        { politicianId: CONTRACT.profileId, narrativFristMs: Date.now() + 60000 }),
+      { code: "LAGE_AI_FAILURE", grund: "ai-provider-unavailable" });
+      assert.equal(responses, 5, "Luna bleibt bei unklarem Providerstatus bei genau einem Versuch");
+      statusCode = 200; model = "gpt-6-luna-2027-01-01";
+      await assert.rejects(request(), { code: "BETRIEBSKOSTEN_UNKNOWN" });
+      assert.equal(f.read()[B.KEY].frozen, "beleg-obergrenze-verletzt");
+      await assert.rejects(request(), { reason: "betriebskosten-buch-oder-vertrag-ungueltig" });
+      assert.equal(responses, 6);
+      assert.equal(luna.providerVerstoss({ model: luna.VERSION,
+        usage: { ...native, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 1 } } }), true);
+      assert.equal(luna.kostenMicroUsd(272001, 8000), 72481);
+    } finally {
+      [storage.mutateAuthStore, storage.listFullProfiles, storage.reserveLlmCall, storage.recordLlmUsage,
+        control.steuerungAktiv, https.request] = alteFunktionen;
+      for (const k of Object.keys(process.env)) if (!(k in oldEnv)) delete process.env[k];
+      Object.assign(process.env, oldEnv);
+    }
+  });
   await test("Redaktionsreserve zählt atomar gegen beide Grenzen und hält Bestandsbuchungen unverändert", async () => {
     const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60, route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
     const f = fixture(azure);
