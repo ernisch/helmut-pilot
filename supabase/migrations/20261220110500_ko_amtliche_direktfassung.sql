@@ -11,7 +11,8 @@ language sql stable security invoker set search_path = pg_catalog, public as $$
   from public.ko_document_links l
   join public.knowledge_objects k on k.id=l.knowledge_object_id
   where l.raw_document_id=p_roh_id and k.understanding_status='complete'
-    and k.id='ko-' || k.vorgang_id and k.source_document_count=1 and k.status is distinct from 'pending'
+    and k.id='ko-' || k.vorgang_id and k.source_document_count=1
+    and k.status is distinct from 'pending' and k.status is distinct from 'ausgeschlossen'
     and not exists(select 1 from public.ko_document_links x
       where x.knowledge_object_id=k.id and x.raw_document_id<>p_roh_id)
   order by k.id limit 2
@@ -38,11 +39,19 @@ declare
   belegstand jsonb;
   feed boolean := p_direkt->'feed' is not distinct from 'true'::jsonb;
   archiv_scope text;
+  publikation text;
+  abruf text;
+  quellen_projection text;
   ergebnis text;
   historischer_satz jsonb;
   gleiche_fassung boolean := alter_link=neuer_link;
   lese_alt jsonb;
   lese_neu jsonb;
+  lektuere jsonb := p_ko#>'{classification_confidence,helmut_quellen_lektuere}';
+  lesetext jsonb;
+  bundle jsonb;
+  abschnitt jsonb;
+  abschnitt_index integer;
 begin
   if jsonb_typeof(p_links) is distinct from 'array' or jsonb_array_length(p_links) is distinct from 1
     or version is null or version<2 or p_ko->'source_document_count' is distinct from '1'::jsonb
@@ -91,6 +100,25 @@ begin
       or roh.summary is distinct from alt->>'summary' or roh.raw is distinct from alt->'raw')
     then raise exception 'amtliche-direktfassung-altarchiv'; end if;
 
+  if r.artikel_archiviert_am is null or r.artikel_archiviert_am is distinct from
+      (select s.updated_at from public.helmut_store s where s.id=neuer_link->>'raw_source_version_id')
+    or r.artikel_inhalt is distinct from public.helmut_verstehen_artikelinhalt(neu)
+    then raise exception 'amtliche-direktfassung-reservierungsarchiv'; end if;
+
+  -- Exact JavaScript JSON.stringify projection in quellen-zeitvertrag.js.
+  -- These direct articles have neither DIP fields nor an official PDF stand.
+  publikation := btrim(neu->>'published_at');
+  abruf := btrim(coalesce(neu->>'retrieved_at',neu->>'fetched_at'));
+  if abruf is not null and (abruf !~ '^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$'
+    or not pg_input_is_valid(abruf,'timestamptz')) then abruf := null; end if;
+  quellen_projection := format(
+    '{"quelle_id":%s,"titel":%s,"auszug":%s,"herausgeber":%s,"url":%s,"veroeffentlichtAm":%s,"abgerufenAm":%s,"zeitbezug":{"veroeffentlichtAmOriginal":%s,"publikationsjahr":%s,"ereignisdatum":null}}',
+    to_json(roh_id),to_json(neu->>'title'),to_json(coalesce(neu->>'summary','')),to_json(neu->>'source_name'),
+    to_json(neu->>'url'),to_json(publikation),coalesce(to_json(abruf)::text,'null'),to_json(publikation),
+    substring(publikation from 1 for 4)::integer);
+  if encode(sha256(convert_to(quellen_projection,'UTF8')),'hex') is distinct from quellen_hash
+    then raise exception 'amtliche-direktfassung-quellprojektion'; end if;
+
   -- Locate the immutable proof produced by the existing authorized original reader.
   archiv_scope := (regexp_match(neuer_link->>'raw_source_version_id','^([A-Za-z0-9_-]+)-rohstand-[a-f0-9]{64}-'))[1];
   select s.data into belegstand
@@ -103,20 +131,29 @@ begin
     ) keys
     join public.helmut_store s on s.id=archiv_scope || '-artikelkontext-' ||
       encode(sha256(convert_to(public.helmut_quellenfassung_json(keys.schluessel),'UTF8')),'hex')
-    where case when feed then s.data->>'zustand'='luecke' and s.data->>'reason'='amtliche-originalseite-ohne-datum'
-      else s.data->>'zustand'='belegt' and s.data#>>'{beleg,quellenHash}'=quellen_hash
-        and s.data#>>'{beleg,gewinnung,artikelTextHash}'=text_hash end
+    where s.data->>'schluessel'=right(s.id,64)
+      and coalesce(s.data->>'versuchId','') ~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+      and s.data->>'reserviertAm' ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+      and s.data->>'abgeschlossenAm' ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+      and s.data->>'reserviertAm'<=s.data->>'abgeschlossenAm'
+      and pg_input_is_valid(s.data->>'reserviertAm','timestamptz')
+      and pg_input_is_valid(s.data->>'abgeschlossenAm','timestamptz')
+      and case when feed then s.data->>'zustand'='luecke' and s.data->>'reason'='amtliche-originalseite-ohne-datum'
+        and s.data->'version'='1'::jsonb
+        and (s.data - array['version','schluessel','versuchId','reserviertAm','zustand','abgeschlossenAm','reason'])='{}'::jsonb
+      else s.data->'version' in ('1'::jsonb,'2'::jsonb) and s.data->>'zustand'='belegt'
+        and s.data#>>'{beleg,quellenHash}'=quellen_hash and s.data#>>'{beleg,gewinnung,artikelTextHash}'=text_hash end
     limit 1;
   if feed then
     -- A dated, substantially changed, archived first-party feed is itself
     -- evidence. An undated web page contributes no text to this edition.
     if gleiche_fassung or belegstand is null or neu->>'source_id' is distinct from 'bundesregierung'
-      or coalesce(length(btrim(alt->>'summary')),0)=0
-      or not coalesce(length(btrim(neu->>'summary')) between 60 and 500,false)
+      or coalesce(alt->>'summary','') !~ '[A-Za-z0-9ÄÖÜäöüß]'
+      or not coalesce(octet_length(neu->>'summary') between 60 and 1280,false)
       or encode(sha256(convert_to(neu->>'summary','UTF8')),'hex') is distinct from text_hash
       or (select count(*) from (
-        select wort from regexp_split_to_table(lower(neu->>'summary'),'[^[:alnum:]]+') wort where length(wort)>=5
-        except select wort from regexp_split_to_table(lower(alt->>'summary'),'[^[:alnum:]]+') wort where length(wort)>=5
+        select wort from regexp_split_to_table(translate(neu->>'summary','ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ','abcdefghijklmnopqrstuvwxyzäöü'),'[^a-z0-9äöüß]+') wort where length(wort)>=5
+        except select wort from regexp_split_to_table(translate(alt->>'summary','ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ','abcdefghijklmnopqrstuvwxyzäöü'),'[^a-z0-9äöüß]+') wort where length(wort)>=5
       ) wortvergleich)<4
       then raise exception 'amtliche-direktfassung-feedbeleg-fehlt'; end if;
   else
@@ -125,18 +162,54 @@ begin
       or beleg->>'dokumentId' is distinct from roh_id or beleg->>'herkunft' is distinct from 'strukturierter-originalartikel'
       or beleg->>'artikelUrl' is distinct from neu->>'url' or beleg->>'artikelTitel' is distinct from neu->>'title'
       or coalesce(beleg#>>'{gewinnung,verfahren}','') not in ('artikeltext-v3','artikelabschnitte-v4')
-      or coalesce(beleg#>>'{gewinnung,datumsFeld}','') not in ('datetime','datePublished')
-      or (beleg#>>'{gewinnung,originalDatum}')::timestamptz is distinct from (neu->>'published_at')::timestamptz
+      or not coalesce(case beleg#>>'{gewinnung,datumsFeld}'
+        when 'date' then neu->>'source_type'='bundestag' and beleg#>>'{gewinnung,struktur}'='bundestag'
+          and neu->>'url' ~ '^https://(www[.])?bundestag[.]de/(dokumente/textarchiv/[0-9]{4}/[a-z0-9-]+-[0-9]+|presse/hib/kurzmeldungen-[0-9]+|presse/pressemitteilungen/[0-9]{4}/pm-[a-z0-9-]+-[0-9]+)$'
+          and beleg#>>'{gewinnung,originalDatum}'=to_char((neu->>'published_at')::timestamptz at time zone 'Europe/Berlin','DD.MM.YYYY')
+          and (gleiche_fassung or ((neu->>'published_at')::timestamptz at time zone 'Europe/Berlin')::date
+            > ((alt->>'published_at')::timestamptz at time zone 'Europe/Berlin')::date)
+        when 'datetime' then (beleg#>>'{gewinnung,originalDatum}')::timestamptz=(neu->>'published_at')::timestamptz
+        when 'datePublished' then (beleg#>>'{gewinnung,originalDatum}')::timestamptz=(neu->>'published_at')::timestamptz
+        else false end,false)
       or coalesce(beleg->>'text','')='' or encode(sha256(convert_to(beleg->>'text','UTF8')),'hex') is distinct from text_hash
       then raise exception 'amtliche-direktfassung-originalbeleg-fehlt'; end if;
   end if;
-  if not exists(select 1 from jsonb_array_elements(p_ko#>'{classification_confidence,helmut_quellen_lektuere,quellen}') q
-    where q->>'dokumentId'=roh_id) then raise exception 'amtliche-direktfassung-lektuere-fehlt'; end if;
+  lese_neu := lektuere->'quellen'->0;
+  if lektuere->'version' is distinct from '2'::jsonb or lektuere->>'vorgangId' is distinct from p_vorgang_id
+    or lektuere->'koVersion' is distinct from to_jsonb(version)
+    or jsonb_typeof(lektuere->'quellen') is distinct from 'array' or jsonb_array_length(lektuere->'quellen')<>1
+    or lese_neu->>'dokumentId' is distinct from roh_id or lese_neu->'hashVersion' is distinct from '2'::jsonb
+    or coalesce(lese_neu->>'quellenHash','') !~ '^[a-f0-9]{64}$'
+    or lektuere->>'belegHash' is distinct from encode(sha256(convert_to(public.helmut_quellenfassung_json(
+      jsonb_build_array(2,p_vorgang_id,version,lektuere->'quellen')),'UTF8')),'hex')
+    then raise exception 'amtliche-direktfassung-lektuere-fehlt'; end if;
+  if beleg#>>'{gewinnung,verfahren}'='artikelabschnitte-v4' then
+    bundle := beleg#>'{gewinnung,abschnitte}';
+    if coalesce(lese_neu#>>'{abschnitt,index}','') !~ '^[0-9]{1,3}$'
+      then raise exception 'amtliche-direktfassung-lesefortschritt'; end if;
+    abschnitt_index := (lese_neu#>>'{abschnitt,index}')::integer;
+    abschnitt := (bundle - 'abschnitte') || (bundle->'abschnitte'->abschnitt_index);
+    if abschnitt is null or abschnitt->'index' is distinct from to_jsonb(abschnitt_index)
+      or bundle->'originalHash' is distinct from to_jsonb(text_hash)
+      or lese_neu#>>'{abschnitt,bundleHash}' is distinct from bundle->>'bundleHash'
+      or lese_neu#>'{abschnitt,count}' is distinct from bundle->'count'
+      or (not gleiche_fassung and abschnitt_index<>0)
+      or jsonb_typeof(lese_neu->'geleseneAbschnitte') is distinct from 'array'
+      or jsonb_array_length(lese_neu->'geleseneAbschnitte')<>abschnitt_index+1
+      or lese_neu->'geleseneAbschnitte'->>abschnitt_index is distinct from lese_neu->>'textstandHash'
+      then raise exception 'amtliche-direktfassung-lesefortschritt'; end if;
+    lesetext := jsonb_build_array(beleg || jsonb_build_object('text',abschnitt->'text','textHash',abschnitt->'textHash',
+      'gewinnung',((beleg->'gewinnung') - array['absaetze','zwischenTexte','abschnitte']) || jsonb_build_object('abschnitt',abschnitt)),abschnitt);
+  else
+    if gleiche_fassung or lese_neu ? 'abschnitt' then raise exception 'amtliche-direktfassung-lesefortschritt'; end if;
+    lesetext := coalesce(beleg,'null'::jsonb);
+  end if;
+  if lese_neu->>'textstandHash' is distinct from
+    encode(sha256(convert_to(public.helmut_quellenfassung_json(lesetext),'UTF8')),'hex')
+    then raise exception 'amtliche-direktfassung-lesetext'; end if;
 
   if gleiche_fassung then
     select q into lese_alt from jsonb_array_elements(k.classification_confidence#>'{helmut_quellen_lektuere,quellen}') q
-      where q->>'dokumentId'=roh_id;
-    select q into lese_neu from jsonb_array_elements(p_ko#>'{classification_confidence,helmut_quellen_lektuere,quellen}') q
       where q->>'dokumentId'=roh_id;
     if not exists(select 1 from public.helmut_ko_quellenfassungen f
         where f.knowledge_object_id=ko_id and f.ko_version=version-1

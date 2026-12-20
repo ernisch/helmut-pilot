@@ -465,6 +465,7 @@ async function main() {
       const names = "20261220110500_ko_amtliche_direktfassung.sql";
       const apply = name => psql(fs.readFileSync("supabase/migrations/" + name, "utf8"));
       apply("20261211110000_ko_breg_originalfassung.sql");
+      apply("20261218145100_verstehen_neue_artikelfassung.sql");
       const hilfe = "public.helmut_ko_quellen_verknuepfe(jsonb,jsonb,jsonb)";
       const funktionsstand = () => psql(`select oid,proacl,prosecdef,md5(pg_get_functiondef(oid))
         from pg_proc where oid='${hilfe}'::regprocedure;`);
@@ -499,7 +500,25 @@ async function main() {
       assert.deepEqual(await storage.findeAmtlicheDirektfassung(rohId), { ko_id: "ko-vg-direkt", vorgang_id: "vg-direkt", ko_version: 1 });
       assert.equal((await rpc(suche, { p_roh_id: rohId }, jwt("anon"))).ok, false);
       assert.equal((await rpc(suche, { p_roh_id: rohId }, jwt("authenticated"))).ok, false);
-      const text = "Der Bundesrat hat der synthetischen Verordnung zur Berufsausbildung zugestimmt.";
+      const text = "Der Bundesrat hat der synthetischen Verordnung zur Berufsausbildung zugestimmt."
+        + "\n\nDie ergänzende Finanzierung wird noch im Ausschuss beraten.";
+      const abschnitte = require("../lib/helmut/artikel-abschnitte");
+      const bundle = abschnitte.segmentiere(text, { maxZeichen: 100 });
+      assert.equal(bundle.count, 2);
+      const H = require("../lib/helmut/quellen-lektuerebeleg");
+      const lektuere = (version, q) => ({ version: 2, vorgangId: "vg-direkt", koVersion: version, quellen: [q],
+        belegHash: H.hash([2, "vg-direkt", version, [q]]) });
+      const abschnittsLektuere = (artikel, i) => {
+        const { absaetze, zwischenTexte, abschnitte: _teile, ...gewinnung } = artikel.gewinnung;
+        const hashFuerAbschnitt = n => {
+          const piece = abschnitte.waehle(bundle, n);
+          const prompt = { ...artikel, text: piece.text, textHash: piece.textHash, gewinnung: { ...gewinnung, abschnitt: piece } };
+          return H.hash([prompt, piece]);
+        };
+        return { dokumentId: rohId, hashVersion: 2, quellenHash: H.hash(rohId),
+          textstandHash: hashFuerAbschnitt(i), abschnitt: { index: i, count: bundle.count, bundleHash: bundle.bundleHash },
+          geleseneAbschnitte: Array.from({ length: i + 1 }, (_, n) => hashFuerAbschnitt(n)) };
+      };
       const hash = value => crypto.createHash("sha256").update(value).digest("hex");
       const quellenHash = require("../lib/helmut/artikelkontext").quellenstandHash(neu);
       const textHash = hash(text);
@@ -513,30 +532,50 @@ async function main() {
         p_links: [B.link("ko-vg-direkt", B.bindeArchiv(neu))],
         p_direkt: { alt: B.link("ko-vg-direkt", B.bindeArchiv(doc)), quellen_hash: quellenHash, text_hash: textHash }
       };
+      const reserviertesArchiv = link => {
+        psql(`update public.helmut_verstehen_reservierungen r
+          set artikel_inhalt=public.helmut_verstehen_artikelinhalt(s.data->'dokument'),artikel_archiviert_am=s.updated_at
+          from public.helmut_store s where r.vorgang_id='vg-direkt' and s.id=${literal(link.raw_source_version_id)};`);
+      };
+      reserviertesArchiv(save.p_links[0]);
       const stand = () => psql(`select k.ko_version,r.zustand,(select count(*) from public.helmut_ko_quellenfassungen
         where knowledge_object_id=k.id) from public.knowledge_objects k join public.helmut_verstehen_reservierungen r
         using(vorgang_id) where k.id='ko-vg-direkt';`);
       assert.equal((await rpc(writer, save, jwt("authenticated"))).ok, false);
       assert.match((await rpc(writer, save)).value.message, /originalbeleg-fehlt/);
       assert.equal(stand(), "1|modell-laeuft|0");
-      const cache = { zustand: "belegt", beleg: { version: 2, herkunft: "strukturierter-originalartikel",
-        dokumentId: rohId, artikelUrl: url, artikelTitel: neu.title, quellenHash, text,
-        gewinnung: { verfahren: "artikeltext-v3", datumsFeld: "datetime",
-          originalDatum: doc.published_at, artikelTextHash: textHash } } };
+      const huelle = schluessel => ({ version: 1, schluessel, versuchId: "20d8d45c-de3e-45c6-8039-ca31520de24e",
+        reserviertAm: "2026-01-03T08:00:00.000Z", abgeschlossenAm: "2026-01-03T08:00:01.000Z" });
+      const cache = { ...huelle(cacheKey), zustand: "belegt", beleg: { version: 2, herkunft: "strukturierter-originalartikel",
+        dokumentId: rohId, artikelUrl: url, artikelTitel: neu.title, quellenHash, text, textHash,
+        gewinnung: { verfahren: "artikelabschnitte-v4", datumsFeld: "datetime",
+          originalDatum: doc.published_at, artikelTextHash: textHash, abschnitte: bundle } } };
       const cacheId = "main-artikelkontext-" + cacheKey;
       psql(`insert into public.helmut_store(id,data) values (${literal(cacheId)},${json(cache)});`);
       assert.match((await rpc(writer, save)).value.message, /originalbeleg-fehlt/);
       cache.beleg.gewinnung.originalDatum = neu.published_at;
+      save.p_ko.classification_confidence.helmut_quellen_lektuere = lektuere(2, abschnittsLektuere(cache.beleg, 0));
       psql(`update public.helmut_store set data=${json(cache)} where id=${literal(cacheId)};
         update public.knowledge_objects set source_document_count=1 where id='ko-vg-suchfund';`);
       await assert.rejects(storage.findeAmtlicheDirektfassung(rohId), /mehrdeutig/);
       assert.match((await rpc(writer, save)).value.message, /bestand-veraltet/);
       psql("update public.knowledge_objects set source_document_count=15 where id='ko-vg-suchfund';");
+      psql("update public.knowledge_objects set status='ausgeschlossen' where id='ko-vg-direkt';");
+      assert.equal(await storage.findeAmtlicheDirektfassung(rohId), null);
+      assert.match((await rpc(writer, save)).value.message, /bestand-veraltet/);
+      assert.equal(stand(), "1|modell-laeuft|0");
+      psql("update public.knowledge_objects set status='neu' where id='ko-vg-direkt';");
       const stale = { ...save, p_fencing: 2 };
       assert.equal((await rpc(writer, stale)).value, "fencing-veraltet");
       const wrong = { ...save, p_links: [{ ...save.p_links[0], raw_source_version_sha256: "f".repeat(64) }] };
       assert.match((await rpc(writer, wrong)).value.message, /archiv-abweichend/);
       assert.equal(stand(), "1|modell-laeuft|0");
+      reserviertesArchiv(save.p_direkt.alt);
+      assert.match((await rpc(writer, save)).value.message, /reservierungsarchiv/);
+      reserviertesArchiv(save.p_links[0]);
+      const unbewiesen = structuredClone(save);
+      unbewiesen.p_ko.classification_confidence.helmut_quellen_lektuere = { quellen: [{ dokumentId: rohId }] };
+      assert.match((await rpc(writer, unbewiesen)).value.message, /lektuere-fehlt/);
       const gleichzeitig = await Promise.all([rpc(writer, save), rpc(writer, save)]);
       assert.deepEqual(gleichzeitig.map(r => r.value).sort(), ["gespeichert", "zustand-fertig"]);
       assert.equal(stand(), "2|fertig|2");
@@ -546,16 +585,13 @@ async function main() {
       folge.p_fencing = 4;
       folge.p_ko.ko_version = 3;
       folge.p_direkt.alt = folge.p_links[0];
-      assert.match((await rpc(writer, folge)).value.message, /lesefortschritt/);
+      const zweiter = abschnittsLektuere(cache.beleg, 1);
+      const falsch = { ...zweiter, textstandHash: "e".repeat(64),
+        geleseneAbschnitte: [zweiter.geleseneAbschnitte[0], "e".repeat(64)] };
+      folge.p_ko.classification_confidence.helmut_quellen_lektuere = lektuere(3, falsch);
+      assert.match((await rpc(writer, folge)).value.message, /lesetext/);
       assert.equal(stand(), "2|modell-laeuft|2");
-      const abschnitt = { index: 0, count: 2, bundleHash: "a".repeat(64) };
-      const erster = { dokumentId: rohId, abschnitt, geleseneAbschnitte: ["b".repeat(64)] };
-      psql(`update public.knowledge_objects
-        set classification_confidence=jsonb_set(classification_confidence,'{helmut_quellen_lektuere,quellen}',${json([erster])})
-        where id='ko-vg-direkt';`);
-      folge.p_ko.classification_confidence.helmut_quellen_lektuere.quellen = [
-        { ...erster, abschnitt: { ...abschnitt, index: 1 }, geleseneAbschnitte: [...erster.geleseneAbschnitte, "c".repeat(64)] }
-      ];
+      folge.p_ko.classification_confidence.helmut_quellen_lektuere = lektuere(3, zweiter);
       assert.equal((await rpc(writer, folge)).value, "gespeichert");
       assert.equal(stand(), "3|fertig|3");
       const feed = { ...neu, published_at: zeit(0.5), retrieved_at: zeit(0.5),
@@ -564,7 +600,8 @@ async function main() {
       archiveInsert(feed);
       const feedQuellenHash = require("../lib/helmut/artikelkontext").quellenstandHash(feed);
       const feedTextHash = hash(feed.summary);
-      const feedCacheId = "main-artikelkontext-" + hash(JSON.stringify(["artikelkontext-einstieg-v2", rohId, feedQuellenHash]));
+      const feedKey = hash(JSON.stringify(["artikelkontext-einstieg-v2", rohId, feedQuellenHash]));
+      const feedCacheId = "main-artikelkontext-" + feedKey;
       psql(`update public.helmut_verstehen_reservierungen set besitzer='lokal', fencing=5,
         lease_bis=now()+interval '1 hour', zustand='modell-laeuft' where vorgang_id='vg-direkt';`);
       const feedSave = structuredClone(save);
@@ -573,11 +610,20 @@ async function main() {
       feedSave.p_ko.classification_confidence.helmut_direktfassung_text_sha256 = feedTextHash;
       feedSave.p_links = [B.link("ko-vg-direkt", B.bindeArchiv(feed))];
       feedSave.p_direkt = { alt: save.p_links[0], quellen_hash: feedQuellenHash, text_hash: feedTextHash, feed: true };
+      feedSave.p_ko.classification_confidence.helmut_quellen_lektuere = lektuere(4, {
+        dokumentId: rohId, hashVersion: 2, quellenHash: H.hash(rohId), textstandHash: H.hash(null)
+      });
+      reserviertesArchiv(feedSave.p_links[0]);
       psql(`insert into public.helmut_store(id,data) values (${literal(feedCacheId)},'{"zustand":"luecke","reason":"artikeldatum-abweichend"}');`);
       assert.match((await rpc(writer, feedSave)).value.message, /feedbeleg-fehlt/);
       assert.equal(stand(), "3|modell-laeuft|3");
       psql(`update public.helmut_store set data='{"zustand":"luecke","reason":"amtliche-originalseite-ohne-datum"}'
         where id=${literal(feedCacheId)};`);
+      assert.match((await rpc(writer, feedSave)).value.message, /feedbeleg-fehlt/);
+      const negative = { ...huelle(feedKey), zustand: "luecke", reason: "amtliche-originalseite-ohne-datum" };
+      psql(`update public.helmut_store set data=${json(negative)} where id=${literal(feedCacheId)};`);
+      const falscheProjektion = { ...feedSave, p_direkt: { ...feedSave.p_direkt, quellen_hash: quellenHash } };
+      assert.match((await rpc(writer, falscheProjektion)).value.message, /quellprojektion/);
       assert.equal((await rpc(writer, feedSave)).value, "gespeichert");
       assert.equal(stand(), "4|fertig|4");
       const leseDatum = async () => {
@@ -611,6 +657,7 @@ async function main() {
       assert.equal(stand(), "4|fertig|4");
       assert.equal(rights(), oldRights);
       await leseDatum();
+      apply("rollback_20261218145100_verstehen_neue_artikelfassung.sql");
       apply("rollback_20261211110000_ko_breg_originalfassung.sql");
     });
     await test("Verstehens-CAS: nur belegte Neufassung nach Ablehnung; unklarer Aufruf bleibt gesperrt", async () => {

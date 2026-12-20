@@ -539,6 +539,11 @@ let count = 0; async function test(name, fn) {
     T.doesNotMatch(result.beleg.text, /SEO|TEILEN|VORLESEN/);
     const undatiert = body.replace(/<time\b[^>]*>[^<]+<\/time>/u, "");
     T.equal(G.gewinneArtikeltext(d, { ...vorlage, body: undatiert }).reason, "amtliche-originalseite-ohne-datum");
+    const konflikt = undatiert.replace("</head>",
+      '<meta property="article:published_time" content="2026-11-12T08:00:00Z"></head>');
+    T.equal(G.gewinneArtikeltext(d, { ...vorlage, body: konflikt }).reason, "artikeldatum-abweichend");
+    T.notEqual(G.gewinneArtikeltext(d, { ...vorlage, body: undatiert.replace("rs_reading_area_content", "nicht-original") }).reason,
+      "amtliche-originalseite-ohne-datum");
     T.equal(G.gewinneArtikeltext(d, { ...vorlage, body: body.replace("2026-11-13T08", "2026-11-13T09") }).reason,
       "artikeldatum-abweichend");
     T.equal(G.gewinneArtikeltext(d, { ...vorlage, body: body.replace('data-toggledown="antwort"', 'data-toggledown="fremd"') }).ok, false);
@@ -602,6 +607,10 @@ let count = 0; async function test(name, fn) {
           ? { angefordert: true, ok: true, beleg } : { angefordert: false }, { nurBestand: true }) });
       return out.results[0];
     };
+    ko.status = "ausgeschlossen";
+    T.equal((await testLauf(neu, original.beleg)).status, "skipped-bestandslesefehler");
+    T.equal(modell, 0);
+    ko.status = "neu";
     const ohneOriginal = await testLauf(neu, null);
     T.equal(ohneOriginal.reason, "amtliche-direktfassung-originaltext-fehlt");
     T.equal(modell, 0);
