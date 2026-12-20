@@ -110,6 +110,18 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.deepEqual(await w.repair(), result); A.deepEqual(await S.leseArtikelkontextStand(w.doc, OPTS,
       w.deps(w.neueRevision)), result); A.equal(w.extraktionen, 1); A.equal(w.rows.size, 3);
   });
+  await test("Undatiert nach Wiedergewinnung bleibt vom direkten amtlichen Feedvertrag getrennt", async () => {
+    const w = welt(31);
+    await w.capture();
+    const ohneDatum = "amtliche-originalseite-ohne-datum";
+    const neu = W.erzeuge({ extraktorRevision: 2, extrahiere: () => ({ ok: false, reason: ohneDatum }) });
+    const reparatur = await w.repariere(neu);
+    A.equal(reparatur.stand.version, 2);
+    A.equal(reparatur.stand.reason, ohneDatum);
+    A.equal(reparatur.ergebnis.reason, "amtliche-wiedergewinnung-ohne-datum");
+    A.equal(S.pruefeBelegstand(w.doc, w.key, negativ(w.key, ohneDatum)).reason, ohneDatum);
+    A.equal(w.fetches, 1);
+  });
   await test("Alte positive UNKNOWN kaputte und bodylose Staende erlauben weder neuen Abruf noch Reparaturkey", async () => {
     for (const change of [w => { w.rows.set(w.id(w.key), { id: w.id(w.key), data: negativ(w.key) }); },
       w => { const s = negativ(w.key); delete s.reason; s.zustand = "reserviert"; delete s.abgeschlossenAm;
@@ -263,6 +275,6 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(w.fetches, 1); for (const [id, row] of before) A.deepEqual(w.rows.get(id), row);
     const saved = clone([...w.rows]); A.deepEqual(await run(), result); A.deepEqual([...w.rows], saved); A.equal(w.fetches, 1);
   });
-  A.equal(count, 10); A.deepEqual(verboten, []);
-  console.log("10/10 Wiedergewinnungsgruppen bestanden; keine Produktion, Originalabrufe oder Modelle.");
+  A.equal(count, 11); A.deepEqual(verboten, []);
+  console.log("11/11 Wiedergewinnungsgruppen bestanden; keine Produktion, Originalabrufe oder Modelle.");
 })().catch(e => { console.error(e); process.exitCode = 1; });

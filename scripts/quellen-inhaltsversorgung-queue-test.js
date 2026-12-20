@@ -33,6 +33,18 @@ const result = (documents, offen = false) => ({ dokumente: documents, fortsetzun
 let count = 0;
 async function test(name, fn) { await fn(); count++; console.log("PASS " + name); }
 (async () => {
+  await test("Künftige amtliche Neufassung wartet vor Originalversorgung und Modellbudget", async () => {
+    const d = { ...docs[0], amtlicheDirektNachfolge: true, published_at: new Date(start + 600000).toISOString() };
+    const lauf = { ...job, payload: { dokumentIds: [d.id] }, priority: 40 };
+    const result = await understanding(lauf, deps({
+      ladeRohdokumente: async () => [d],
+      vorbereiteGespeicherteInhalte: async () => assert.fail("Kein Originalabruf vor Veröffentlichung"),
+      eagerUnderstanding: async () => assert.fail("Kein Modell vor Veröffentlichung"),
+      budget: { reserviere: async () => assert.fail("Kein Budget vor Veröffentlichung") }
+    }), { auftragsDeadlineMs: start + 120000 });
+    assert.equal(result.zurueckgestellt, true);
+    assert.equal(result.grund, "amtliche-direktfassung-noch-nicht-publiziert");
+  });
   await test("Bereits geladene Eingabe ausserhalb Kandidatenauswahl bleibt dauerhaft eingereiht", async () => {
     const jobs = [], erhalten = [];
     const r = await P.HANDLER.source_fetch({ id: "cap-offline", payload: { quelle: { id: "quelle" } } }, {

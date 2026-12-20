@@ -513,6 +513,127 @@ let count = 0; async function test(name, fn) {
     T.equal(out.beleg.quellenHash, A.quellenstandHash(d)); T.deepEqual(A.pruefeArtikelkontext([d], out.beleg), out.beleg);
     T.deepEqual({ d, r }, before); T.equal(/NICHT LESEN/.test(out.beleg.text), false);
   });
+  await test("BReg-Redaktionslayout bindet Feedtitel, SEO-Metadaten, Datum und vollständige Fragen und Listen", () => {
+    const d = { ...document("breg"), source_id: "bundesregierung", source_type: "ministry" };
+    const vorlage = response("breg", d);
+    const getrennterKopf = vorlage.body.replace('property="og:title" content="' + d.title + '"',
+      'property="og:title" content="Anderer Titel für Suchmaschinen | Bundesregierung"')
+      .replace('<span>' + d.title + '</span></h2>',
+        '<span class="bpa-topline">Amtliche Rubrik</span><br><span class="bpa-title">' + d.title + '</span></h2>');
+    const start = getrennterKopf.indexOf('<div class="bpa-header-share">');
+    const end = getrennterKopf.indexOf('</header></div>', start);
+    const kopf = '<div class="bpa-article-meta-infos"><p class="bpa-article-header-date">'
+      + '<time datetime="2026-11-13T08:00:00Z">Freitag, 13. November 2026</time></p>'
+      + '<div class="bpa-readspeaker-wrapper"><p>VORLESEN NICHT LESEN</p></div></div></div>'
+      + '<div class="bpa-header-share"><p>TEILEN NICHT LESEN</p></div>';
+    const html = getrennterKopf.slice(0, start).replace(attribution + "</p></div>", attribution + "</p>")
+      + kopf + getrennterKopf.slice(end);
+    const faq = '<div class="bpa-toggledown" id="faq"><h3><button class="bpa-toggledown-title" data-toggledown="antwort">'
+      + 'Wann prüft der Ausschuss die Vorlage?<span class="bpa-toggledown-indicator"><svg></svg></span></button></h3>'
+      + '<div class="bpa-toggledown-item" id="antwort" aria-expanded="false"><div class="bpa-toggledown-content">'
+      + '<ul class="rte--list"><li>Die Vorlage bleibt öffentlich einsehbar.</li><li>Der Ausschuss berät im Januar.</li></ul></div></div></div>';
+    const body = html.replace(detail + '</p>', detail + '</p>' + faq);
+    const result = G.gewinneArtikeltext(d, { ...vorlage, body });
+    T.equal(result.ok, true, JSON.stringify(result));
+    T.match(result.beleg.text, /Wann prüft der Ausschuss die Vorlage\? Die Vorlage bleibt öffentlich einsehbar\. Der Ausschuss berät im Januar\./u);
+    T.doesNotMatch(result.beleg.text, /SEO|TEILEN|VORLESEN/);
+    const undatiert = body.replace(/<time\b[^>]*>[^<]+<\/time>/u, "");
+    T.equal(G.gewinneArtikeltext(d, { ...vorlage, body: undatiert }).reason, "amtliche-originalseite-ohne-datum");
+    const konflikt = undatiert.replace("</head>",
+      '<meta property="article:published_time" content="2026-11-12T08:00:00Z"></head>');
+    T.equal(G.gewinneArtikeltext(d, { ...vorlage, body: konflikt }).reason, "artikeldatum-abweichend");
+    T.notEqual(G.gewinneArtikeltext(d, { ...vorlage, body: undatiert.replace("rs_reading_area_content", "nicht-original") }).reason,
+      "amtliche-originalseite-ohne-datum");
+    T.equal(G.gewinneArtikeltext(d, { ...vorlage, body: body.replace("2026-11-13T08", "2026-11-13T09") }).reason,
+      "artikeldatum-abweichend");
+    T.equal(G.gewinneArtikeltext(d, { ...vorlage, body: body.replace('data-toggledown="antwort"', 'data-toggledown="fremd"') }).ok, false);
+    T.equal(G.gewinneArtikeltext(d, { ...vorlage, body: body.replace("<li>Der Ausschuss", "<li hidden>Der Ausschuss") }).ok, false);
+  });
+  await test("Amtliche Neufassung nutzt denselben Vorgang und quittiert einen Replay ohne Modell oder Linkschreiben", async () => {
+    const U = require("../lib/helmut/understanding"), B = require("../lib/helmut/ko-quellenfassung");
+    const R = require("../lib/helmut/roh-quellenstaende"), V = require("../lib/helmut/verstehen-vertrag");
+    const D = require("../lib/helmut/dedup");
+    const roh = { ...document("breg"), id: null, source_id: "bundesregierung", source_type: "ministry",
+      summary: intro, raw: { retrievalPathId: "rp-bundesregierung" } };
+    const aktuell = { ...roh, id: D.toRawDocumentRow(roh).id };
+    const alt = { ...aktuell, published_at: "2026-09-22T08:00:00Z", retrieved_at: "2026-09-22T08:10:00Z" };
+    const bind = d => ({ ...B.bindeArchiv(d), amtlicheDirektNachfolge: true });
+    const neu = bind(aktuell);
+    const original = G.gewinneArtikeltext(aktuell, response("breg", aktuell));
+    T.equal(original.ok, true);
+    let quelle = alt, modell = 0, schreibungen = 0;
+    let ko = { id: "ko-vg-direkt", vorgang_id: "vg-direkt", ko_version: 1, source_document_count: 1,
+      status: "neu", understanding_status: "complete", updated_at: alt.retrieved_at };
+    const storage = {
+      verstehenVormerkungLese: async () => ({ verfuegbar: true, eintraege: {} }),
+      verstehenVormerkungLoese: async () => ({ verfuegbar: true, ok: true }),
+      verstehenReserviere: async () => ({ verfuegbar: true, erlaubt: true, zustand: "reserviert", fencing: 2 }),
+      verstehenModellstart: async () => ({ verfuegbar: true, ok: true }),
+      verstehenSchreibrecht: async () => ({ verfuegbar: true, ok: true }),
+      verstehenSpeichere: async ({ ko: output, dokumente }) => {
+        schreibungen++;
+        T.equal(dokumente.length, 1);
+        T.deepEqual(dokumente[0].amtlicheDirektfassung.alt.helmutQuellenfassung, B.bindeArchiv(alt).helmutQuellenfassung);
+        T.equal(dokumente[0].amtlicheDirektfassung.textHash, original.beleg.gewinnung.artikelTextHash);
+        ko = structuredClone(output);
+        quelle = B.bindeArchiv(aktuell);
+        return { verfuegbar: true, gespeichert: true, ergebnis: "gespeichert" };
+      },
+      verstehenAusgangUnbekannt: async () => ({ verfuegbar: true, blockiert: true })
+    };
+    const vertrag = V.baueVertrag({ besitzer: "neufassung-test", deps: { erzwingeAktiv: true, speicher: storage } });
+    const deps = {
+      enabled: () => true, aiEnabled: () => true, acquireLock: async () => ({ granted: true }), releaseLock: async () => {},
+      getExistingStreng: async () => ko, listVorgangDocuments: async () => [quelle], listPending: async () => [],
+      findeAmtlicheDirektfassung: async () => ({ ko_id: ko.id, vorgang_id: ko.vorgang_id, ko_version: ko.ko_version }),
+      bindeBregAltquellen: async (_id, _version, [doc]) => [B.bindeArchiv(doc)],
+      verstehenVertrag: () => vertrag, clusterWache: null, canSpend: async () => ({ allowed: true }),
+      modelName: () => "gpt-5-mini", logSkip: () => {}, gateMode: () => "off",
+      saveSources: async () => T.fail("Kein zweiter Schreibweg für dieselbe Fassung"),
+      requestUnderstanding: async (prompt) => {
+        modell++;
+        T.ok(prompt.includes(detail));
+        return { headline: aktuell.title, was_ist_passiert: "Beratung über Tarifbindung", warum_wichtig: "Tarifbindung",
+          wer_ist_betroffen: "Beschäftigte", parteien: [], ausschuesse: [], ministerien: [], risiken: [], chancen: [],
+          zeitdruck: "mittel", handlungsempfehlung: "Beratung beobachten", confidence_score: 70, display_title: aktuell.title,
+          display_summary: "Eine synthetische Beratung über Tarifbindung", why_relevant: "Tarifbindung",
+          recommendation: "Beratung beobachten", display_category: "Arbeit" };
+      }
+    };
+    const testLauf = async (doc, beleg) => {
+      const out = await U.runUnderstandingShadow([doc], { ...deps, runId: "neufassung-test", deadlineMs: Date.now() + 120000,
+        quellenstaende: { [doc.id]: R.standHash(doc) }, quellenRestDokumentIds: [doc.id],
+        artikelkontextVersorgung: Object.assign(async () => beleg
+          ? { angefordert: true, ok: true, beleg } : { angefordert: false }, { nurBestand: true }) });
+      return out.results[0];
+    };
+    ko.status = "ausgeschlossen";
+    T.equal((await testLauf(neu, original.beleg)).status, "skipped-bestandslesefehler");
+    T.equal(modell, 0);
+    ko.status = "neu";
+    const ohneOriginal = await testLauf(neu, null);
+    T.equal(ohneOriginal.reason, "amtliche-direktfassung-originaltext-fehlt");
+    T.equal(modell, 0);
+    const first = await testLauf(neu, original.beleg);
+    T.equal(first.status, "updated", JSON.stringify(first));
+    T.deepEqual(first.promptDokumentIds, [neu.id]);
+    const replay = await testLauf(neu, original.beleg);
+    T.equal(replay.begruendung, "eingabe-bereits-verstanden");
+    T.equal(replay.promptBereitsGespeichert, true);
+    T.deepEqual(replay.promptDokumentIds, [neu.id]);
+    const umdatiert = { ...aktuell, published_at: "2026-11-14T08:00:00Z" };
+    const original2 = response("breg", umdatiert);
+    original2.body = original2.body.replace("2026-11-13T08:00:00Z", umdatiert.published_at)
+      .replace("Freitag, 13. November 2026", "Samstag, 14. November 2026");
+    const gleich = G.gewinneArtikeltext(umdatiert, original2);
+    T.equal(gleich.ok, true);
+    const ohneAenderung = await testLauf(bind(umdatiert), gleich.beleg);
+    T.equal(ohneAenderung.begruendung, "amtliche-direktfassung-text-unveraendert");
+    T.equal(ohneAenderung.unveraenderterOriginaltextId, neu.id);
+    T.equal(ko.ko_version, 2);
+    T.equal(modell, 1);
+    T.equal(schreibungen, 1);
+  });
   await test("DLF bindet Kicker und Feedtitel Originalsekunde Vorspann Gegenbeleg und Zwischenueberschrift statt Teaser", () => {
     const d = document("dlf"), out = G.gewinneArtikeltext(d, response("dlf"), { abschnittsweise: true });
     T.equal(out.ok, true); T.equal(out.beleg.gewinnung.struktur, "dlf"); T.equal(out.beleg.artikelTitel, d.title);
@@ -668,7 +789,7 @@ let count = 0; async function test(name, fn) {
     const host = environment(); host.rows.clear(); T.equal((await host.run({ erlaubeNeuenAbruf: () => "herausgeber-nicht-freigegeben" })).reason, "herausgeber-nicht-freigegeben");
     T.equal(host.net.length, 0); T.ok(host.calls.every(c => c.method === "GET"));
   });
-  T.equal(count, adhocOnly ? 5 : bmgOnly ? 5 : bmasOnly || zdfOnly || presseOnly ? 4 : cacheOnly ? 6 : 32); T.deepEqual(forbidden, []);
+  T.equal(count, adhocOnly ? 5 : bmgOnly ? 5 : bmasOnly || zdfOnly || presseOnly ? 4 : cacheOnly ? 6 : 34); T.deepEqual(forbidden, []);
   console.log(`${count}/${count} ausgefuehrte Quellenlayoutgruppen bestanden; keine Modelle oder Produktionszugriffe.`);
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => {
   for (const [name, value] of Object.entries(originals)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
