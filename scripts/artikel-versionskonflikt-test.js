@@ -33,11 +33,12 @@ function welt({ konflikte = 1, gute = 1, zeitlich = 0 } = {}) {
     request: async (endpoint, options) => {
       A.equal(options, undefined, "Nativer Archivleser darf nur lesen");
       const url = new URL(endpoint, "https://local.invalid");
-      A.equal(url.pathname, "/rest/v1/helmut_store"); A.equal(url.searchParams.get("select"), "id,data");
+      A.equal(url.pathname, "/rest/v1/helmut_store"); A.equal(url.searchParams.get("select"), "id,data,updated_at");
       const id = url.searchParams.get("id").slice(3), match = /-rohstand-([a-f0-9]{64})-([a-f0-9]{64})$/.exec(id);
       A(match, "Nur exakte Artikelversionen lesen");
       const row = w.archiv.get("rd-" + match[1] + ":" + match[2]);
-      return row ? [{ id, data: { version: 1, quellenHash: match[2], dokument: structuredClone(row) } }] : [];
+      return row ? [{ id, updated_at: w.archivZeiten?.get(key(row)),
+        data: { version: 1, quellenHash: match[2], dokument: structuredClone(row) } }] : [];
     } };
   w.native = (ids, hashes) => S.ladeRohdokumentStaende(ids, hashes, w.readerDeps);
   w.source = { id: "synthetischer-quellenauftrag", freshnessWindow: heute,
@@ -958,7 +959,7 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       request: async endpoint => {
         const url = new URL(endpoint, "https://local.invalid");
         if (url.pathname === "/rest/v1/helmut_store") {
-          A.equal(url.searchParams.get("select"), "id,data");
+          A.equal(url.searchParams.get("select"), "id,data,updated_at");
           const idParam = url.searchParams.get("id").slice(3),
             match = /-rohstand-([a-f0-9]{64})-([a-f0-9]{64})$/.exec(idParam);
           A(match, "Nur exakte Artikelversionen lesen");
@@ -1251,6 +1252,24 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.deepEqual(hibKonflikt.abrufErgebnis.analyse, []);
     A.equal(w.calls.length, 1);
     A.equal(w.calls[0].payload.artikelFehler, "quellenstand-nicht-bestaetigt");
+
+    // Derselbe Artikeltext ist schon jenseits der Tagesgrenze im Archiv
+    // bestätigt. Eine jüngere Ablage desselben Auszugs genügt dafür nicht.
+    const feedSchluessel = key(D.toRawDocumentRow(feed));
+    for (const [zeit, art, anzahl] of [
+      ["2026-10-30T04:59:59Z", "rohfassungen", 0],
+      ["2026-10-31T05:00:00Z", "teilweise", 1],
+      ["2026-11-13T04:59:59Z", "teilweise", 1]
+    ]) {
+      w.archivZeiten = new Map([[feedSchluessel, zeit]]);
+      w.calls.length = 0;
+      const r = await w.run();
+      A.equal(r.abrufErgebnis.art, art);
+      A.equal(w.calls.length, anzahl);
+      A.deepEqual(r.abrufErgebnis.analyse, []);
+      if (!anzahl) A.equal(r.bestaetigtOhneTagesauftrag, 1);
+    }
+    w.archivZeiten.clear();
 
     // Ein früherer Hauptfeedabruf hat den datierten Originaltext bereits
     // archiviert. Kanonisch steht weiterhin die textlose Suchprojektion.
