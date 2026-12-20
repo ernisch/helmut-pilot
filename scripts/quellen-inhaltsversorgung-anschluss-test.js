@@ -149,6 +149,22 @@ async function main() {
     assert(r.inhaltsversorgung.befund.some(b => b.reason === 'artikelziel-nicht-bestaetigt'));
     assert.equal(w.fetches.length, 0); assert.equal(w.prompts.length, 0);
     assert.notEqual(r.datenstand.status, 'abgeschlossen');
+    await w.deps.acquireLock(S.GLOBALPHASE_LOCK);
+    const dokumente = [...w.canonical.values()];
+    const [stand] = dokumente;
+    const input = { auftrag: { vorbereitet: true, hosts: ["www.dgb.de"] }, dokumente,
+      profile: profiles, laufId: "queue-fundstelle-ohne-ziel", deadlineMs: w.now() + 120000, now: w.now };
+    const deps = { ...w.inhaltsversorgungDeps, quellenFuerProfil: w.deps.quellenFuerProfil,
+      request: async endpoint => (await w.inhaltsversorgungDeps.request(endpoint)).map(f => ({ ...f, retrieval_path_id: null })) };
+    const legacy = await Anschluss.vorbereiteGespeicherteInhalte(input, deps);
+    assert.equal(legacy.bilanz.pool, 1);
+    const quellenstaende = { [stand.id]: require("../lib/helmut/roh-quellenstaende").standHash(stand) };
+    const queue = await Anschluss.vorbereiteGespeicherteInhalte({ ...input, quellenstaende }, deps);
+    assert.equal(queue.bilanz.pool, 0);
+    assert.equal(queue.dokumente.length, 1);
+    assert.equal(queue.befund[0].reason, "artikelziel-nicht-bestaetigt");
+    assert.equal(w.fetches.length, 0);
+    await w.deps.releaseLock();
   });
   await test("Nicht aufgelöster Artikelverweis behält vorhandenen kanonischen Originaltext", async () => {
     const item = C.normalizeRawItem(feed, { id: 'dgb', name: 'DGB', type: 'association',
@@ -157,6 +173,20 @@ async function main() {
     const r = await w.run(); assert.equal(r.inhaltsversorgung.zustaende.vorhanden, 1);
     assert.equal(w.fetches.length, 0); assert.equal(w.prompts.length, 1);
     assert(w.prompts[0].includes(JSON.stringify(body))); assert(!w.logs.includes('fundstellen'));
+    const langerSatz = "Die Mitglieder beraten gemeinsam über Mindestlohn und Beschäftigung in der Branche, ".repeat(18)
+      + "bevor sie weitere Maßnahmen beraten.";
+    const altstand = { ...[...w.canonical.values()][0], summary: langerSatz };
+    assert.equal(D.toRawDocumentRow(altstand).summary, null);
+    await w.deps.acquireLock(S.GLOBALPHASE_LOCK);
+    const queue = await Anschluss.vorbereiteGespeicherteInhalte({
+      auftrag: { vorbereitet: true, hosts: ["www.dgb.de"] }, dokumente: [altstand],
+      profile: profiles, laufId: "queue-kanonischer-alttext", deadlineMs: w.now() + 120000, now: w.now
+    }, { ...w.inhaltsversorgungDeps, quellenFuerProfil: w.deps.quellenFuerProfil,
+      request: async endpoint => (await w.inhaltsversorgungDeps.request(endpoint)).map(f => ({ ...f, retrieval_path_id: null })) });
+    assert.equal(queue.befund[0].reason, "gespeicherter-quelleninhalt");
+    assert.equal(queue.dokumente[0].summary, langerSatz);
+    assert.equal(w.fetches.length, 0);
+    await w.deps.releaseLock();
   });
   await test("Validierte DIP-Dokumentangaben bleiben ohne Artikelprosa im bestehenden Verstehensweg", async () => {
     const original = { id: 990001, titel: 'Pruefung kommunaler Beratungsangebote',
@@ -406,6 +436,12 @@ async function main() {
     assert.deepEqual(first.herkunftJeDokument[D.toRawDocumentRow(radio).id], ["test-a"]);
     const again = await Anschluss.vorbereiteGespeicherteInhalte({ ...input, laufId: "queue-fortsetzung" }, deps);
     assert.equal(again.bilanz.belegt, 2); assert.equal(w.fetches.length, 2);
+    const kurzeFrist = await Anschluss.vorbereiteGespeicherteInhalte({ ...input, deadlineMs: w.now() + 73000 }, {
+      ...deps, beschaffung: { ...deps.beschaffung, env: { ...deps.beschaffung.env, HELMUT_SUPABASE_TIMEOUT_MS: "15000" } }
+    });
+    assert.equal(kurzeFrist.bilanz.belegt, 2);
+    assert.equal(w.fetches.length, 2);
+    assert.deepEqual(kurzeFrist.herkunftJeDokument, first.herkunftJeDokument);
     const closed = await Anschluss.vorbereiteGespeicherteInhalte(input, { ...deps, quellenFuerProfil: async () => [] });
     assert.equal(closed.dokumente.length, 0); assert.equal(w.fetches.length, 2);
     await w.deps.releaseLock();
