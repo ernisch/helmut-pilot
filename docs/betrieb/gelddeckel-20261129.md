@@ -37,33 +37,38 @@ und die [öffentliche GPT-5-Preistabelle zur Einführung](https://devblogs.micro
 
 ### Befristeter Azure-Modellvergleich
 
-Der Vergleich hat einen einmaligen Eintrag im bestehenden Geldbuch. Der Eintrag
-bindet einen höchstens zwei Stunden gültigen Plan-Hash und maximal 1 USD an
-einen UTC-Tag. Die atomare Buchung berücksichtigt Tages- und Gesamtdeckel
-sowie die Vollreserve für einen weiteren regulären Aufruf. Sie erteilt
-keine Berechtigung für Azure-Endpunkte, Eingaben oder Modellvarianten.
-Diese Bindungen prüft der abgeschottete Versuch vor dem einzelnen Versand.
+Die Freigabe vom 20. Dezember 2026 begrenzt den gemeinsamen Verbrauch aus
+Regelbetrieb und Modellvergleich auf 5 USD für diesen UTC-Tag. Versand nur
+am 20. Dezember Berliner Zeit bis vor Mitternacht. Der reguläre
+2-USD-Vertrag, seine Azure-Route und der Gesamtdeckel von 60 USD bleiben
+erhalten. Nur Vergleichsanfragen können die einmalige Zusatzfreigabe nutzen.
+Ist nach dem Vergleich insgesamt mehr als 2 USD gebunden, erhält der
+Regelbetrieb für diesen UTC-Tag keine weiteren Reservierungen.
 
-Vor der Buchung müssen App, Briefing-Listener und Worker nachweislich einen
-Stand mit diesem Geldbuch-Leser ausführen. Auch jeder vorgesehene Rückfallstand
-muss den Eintrag lesen können, einschließlich nach einem Abschluss mit
-positiven Kosten. Der erste Release führt den Leser ein. Die Buchung bleibt
-bis zu einem belegten kompatiblen Rückweg gesperrt. Erst danach liest der Operator
-`node scripts/ops/redaktionsreserve.js vergleich-stand` auf dem vorgesehenen
-Hetzner-Weg. `vergleich-buchen` nimmt über stdin genau `id`, `planSha256`,
-`betragMicroUsd` und `bis` entgegen. Der Lauf darf nur bei bestätigtem
-Rücklesen der identischen Reserve und vor Ablauf beginnen. Bei unklarem
-Schreibausgang erst lesen. Reguläre Modellroute und Deckel ändern sich nicht.
+Vor der ersten Buchung müssen App, Briefing-Listener und Worker sowie deren
+vorgesehene Rückfallstände den neuen Eintrag lesen können. Der erste Release
+führt den Leser mit gesperrten Schreibbefehlen ein. Der zweite darf die
+Buchung erst nach dem lesenden Nachweis eines kompatiblen Rückwegs freigeben.
 
-Nach Ablauf nimmt `vergleich-abrechnen` über stdin die gleiche `id`,
-`planSha256`, den `belegSha256` und `abgerechnetMicroUsd` entgegen.
-Vor dem Abschluss müssen alle Versandversuche einschließlich verworfener
-Antworten anhand des lokal geschützten Journals mit den Azure-Belegen
-abgeglichen sein. Bei unklarem Verbrauch bleibt der Betrag gebunden.
-Ein identisch wiederholter Abschluss bucht die Differenz nur einmal.
-Der Abschluss bleibt im ursprünglichen UTC-Tag und im Gesamtbuch erhalten.
-Ein Rückweg nach Buchung muss den neuen Eintrag lesen können. Vor Buchung
-ist der bisherige Rückweg weiterhin möglich.
+Der Operator liest den Stand mit
+`node scripts/ops/redaktionsreserve.js vergleich-stand`. `vergleich-reservieren`
+nimmt `planSha256`, `requestHash` und `name` über stdin entgegen. Der
+atomare Eintrag reserviert die volle dokumentierte Modellobergrenze und
+bindet genau eine Anfrage. Die isolierte Versandstelle prüft Endpunkt,
+Deployment, Eingabefreigabe, unveränderte Request-Bytes und bestätigtes
+Rücklesen. GPT-6 nutzt explizites Caching ohne Breakpoints. Ein offener oder
+unklarer Versuch sperrt die nächste Reservierung.
+
+`vergleich-abrechnen` nimmt `planSha256`, `requestHash` und einen nativen
+Azure-Beleg mit eindeutiger Kennung und Tokenzahlen entgegen. Die Differenz
+zwischen Vollreserve und verbrauchsbasiertem Betrag wird sofort freigegeben.
+Bei fehlenden Nutzungsdaten bleibt die volle Reserve erhalten. Die
+Tokenpreise sind die öffentlichen Sweden-Central-Verbrauchstarife vom
+20. Dezember 2026. Tarif und Ausgabe- wie Eingabelimits sind an die fünf
+Testdeployments gebunden. Die Azure-Abrechnung wird nach dem Lauf separat
+abgeglichen. `vergleich-beenden` sperrt weitere Versuche und erhält
+bestätigte Kosten und offene Belege. Ein vor Ablauf beendeter Vergleich
+kann mit derselben Freigabe nicht erneut gestartet werden.
 
 ### Lokaler archivierter Vergleich
 

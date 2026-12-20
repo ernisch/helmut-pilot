@@ -665,64 +665,60 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     assert.deepEqual(neu.calls, alt.calls);
     assert.equal(B.pruefeBuch(neu, kleiner).total, alt.bound);
   });
-  await test("Modellvergleich bindet höchstens 1 USD atomar und erhält reguläre Buchungen", async () => {
+  const vergleichsgeld = require("../lib/helmut/modellvergleich-geld");
+  const planSha256 = "a".repeat(64);
+  function vergleichsFixture() {
     const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60,
       route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
     const f = fixture(azure);
+    f.advance(Date.parse("2026-12-20T22:00:00.000Z") - +f.deps.now());
     const args = { ...ARGS, model: azure.route.model, runtimeRouteSnapshot: { ...azure.route, authMode: "api-key" } };
-    const erste = await B.reserviere(args, f.deps);
-    const auftrag = { id: "00000000-0000-4000-8000-000000000001", planSha256: "a".repeat(64),
-      betragMicroUsd: 1_000_000, bis: "2026-11-05T13:00:00.000Z" };
-    const alt = f.read();
-    await assert.rejects(B.modellvergleichBuchen({ ...auftrag, betragMicroUsd: 1_000_001 }, f.deps),
-      /modellvergleich-reserve-ungueltig/);
-    await assert.rejects(B.modellvergleichBuchen({ ...auftrag, bis: "2026-11-06T00:01:00.000Z" }, f.deps),
-      /modellvergleich-reserve-ungueltig/);
+    return { f, args };
+  }
+  await test("Einmaliger Vergleich reserviert vor jedem Aufruf und rechnet native Kosten genau einmal ab", async () => {
+    const { f, args } = vergleichsFixture();
+    const produktiv = await B.reserviere(args, f.deps);
+    const original = f.read();
+    const sol = { planSha256, requestHash: "b".repeat(64), name: "sol" };
+    const terra = { planSha256, requestHash: "c".repeat(64), name: "terra" };
+    assert.equal(vergleichsgeld.obergrenze("sol"), 4_479_600);
+    assert.equal(vergleichsgeld.obergrenze("terra"), 2_239_800);
     f.fail = true;
-    await assert.rejects(B.modellvergleichBuchen(auftrag, f.deps), /CAS unknown/);
-    assert.deepEqual(f.read(), alt);
+    await assert.rejects(B.modellvergleichBuchen("reservieren", sol, f.deps), /CAS unknown/);
+    assert.deepEqual(f.read(), original);
     f.fail = false;
-    const [eins, zwei] = await Promise.all([B.modellvergleichBuchen(auftrag, f.deps), B.modellvergleichBuchen(auftrag, f.deps)]);
-    assert.deepEqual(eins, zwei);
-    const b = f.read()[B.KEY];
-    assert.deepEqual(b.calls, alt[B.KEY].calls);
-    assert.equal(b.bound, erste.reserved + auftrag.betragMicroUsd);
-    assert.equal(B.tagesstand(b, "2026-11-05", f.deps.env).offeneBuchungen, 2);
-    await assert.rejects(B.modellvergleichBuchen({ ...auftrag, planSha256: "b".repeat(64) }, f.deps),
-      /modellvergleich-existiert/);
-    for (let n = 0; n < 3; n++) await B.reserviere(args, f.deps);
+    const parallel = await Promise.allSettled([B.modellvergleichBuchen("reservieren", sol, f.deps),
+      B.modellvergleichBuchen("reservieren", terra, f.deps)]);
+    assert.equal(parallel[0].status, "fulfilled");
+    assert.equal(parallel[1].reason.reason, "betriebskosten-modellvergleich-voriger-ausgang");
+    assert.equal(f.read()[B.KEY].bound, produktiv.reserved + 4_479_600);
     await assert.rejects(B.reserviere(args, f.deps), /grenze-erreicht/);
-    await assert.rejects(B.modellvergleichAbschliessen({ id: auftrag.id, planSha256: auftrag.planSha256,
-      belegSha256: "b".repeat(64), abgerechnetMicroUsd: 100 }, f.deps), /modellvergleich-abschluss-ungueltig/);
+    const beleg = { azureId: "b3b0d7b6-882a-4422-bccd-63a023dfc117", eingabe: 7_000, cache: 0, ausgabe: 3_000 };
+    const abschluss = { planSha256, requestHash: sol.requestHash, beleg };
+    const gebucht = await B.modellvergleichBuchen("abrechnen", abschluss, f.deps);
+    assert.deepEqual(await B.modellvergleichBuchen("abrechnen", abschluss, f.deps), gebucht);
+    assert.equal(f.read()[B.KEY].bound, produktiv.reserved + 52_800);
+    assert.equal(B.tagesstand(f.read()[B.KEY], vergleichsgeld.TAG, f.deps.env).abgerechnetUsd, 0.0528);
+    await assert.rejects(B.modellvergleichBuchen("reservieren", sol, f.deps), /doppelung-oder-reihenfolge/);
+    await B.modellvergleichBuchen("reservieren", terra, f.deps);
+    await assert.rejects(B.modellvergleichBuchen("abrechnen", { ...abschluss, requestHash: terra.requestHash }, f.deps),
+      /beleg-doppelt/);
+    await B.modellvergleichBuchen("beenden", { planSha256 }, f.deps);
+    assert.equal(f.read()[B.KEY].bound, produktiv.reserved + 52_800 + 2_239_800);
+    await assert.rejects(B.modellvergleichBuchen("reservieren", { ...terra, requestHash: "d".repeat(64) }, f.deps),
+      /voriger-ausgang/);
   });
-  await test("Modellvergleich rechnet erst nach Ende am ursprünglichen UTC-Tag ab", async () => {
-    const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60,
-      route: { ...CONTRACT.route, model: "gpt-5-mini-eu" } };
-    const f = fixture(azure);
-    const args = { ...ARGS, model: azure.route.model, runtimeRouteSnapshot: { ...azure.route, authMode: "api-key" } };
-    const ticket = await B.reserviere(args, f.deps);
-    await B.abschliessen(ticket, await f.receipt(ticket), f.deps);
-    const auftrag = { id: "00000000-0000-4000-8000-000000000001", planSha256: "a".repeat(64),
-      betragMicroUsd: 600_000, bis: "2026-11-05T13:00:00.000Z" };
-    await B.modellvergleichBuchen(auftrag, f.deps);
-    const vorher = f.read()[B.KEY];
-    assert.equal(B.tagesstand(vorher, "2026-11-06", f.deps.env).offenUsd, 0);
-    const abschluss = { id: auftrag.id, planSha256: auftrag.planSha256, belegSha256: "f".repeat(64),
-      abgerechnetMicroUsd: 519_025 };
-    f.advance(13 * 60 * 60 * 1000);
-    await assert.rejects(B.modellvergleichAbschliessen({ ...abschluss, abgerechnetMicroUsd: 600_001 }, f.deps),
-      /modellvergleich-abschluss-ungueltig/);
-    await assert.rejects(B.modellvergleichAbschliessen({ ...abschluss, planSha256: "d".repeat(64) }, f.deps),
-      /modellvergleich-reserve-abweichend/);
-    const buchung = await B.modellvergleichAbschliessen(abschluss, f.deps);
-    assert.deepEqual(await B.modellvergleichAbschliessen(abschluss, f.deps), buchung);
-    await assert.rejects(B.modellvergleichAbschliessen({ ...abschluss, abgerechnetMicroUsd: 0 }, f.deps),
-      /modellvergleich-abschluss-existiert/);
-    const nachher = f.read()[B.KEY];
-    assert.deepEqual(vorher.calls, nachher.calls);
-    assert.equal(nachher.bound, vorher.bound - 600_000 + 519_025);
-    assert.equal(B.tagesstand(nachher, "2026-11-05", f.deps.env).abgerechnetUsd, nachher.bound / 1e6);
-    assert.equal(B.tagesstand(nachher, "2026-11-06", f.deps.env).abgerechnetUsd, 0);
+  await test("Vergleich hält den 5-USD-Gesamtverbrauch und das Tagesfenster ein", async () => {
+    const { f, args } = vergleichsFixture();
+    for (let n = 0; n < 3; n++) await B.reserviere(args, f.deps);
+    const alt = f.read();
+    await assert.rejects(B.modellvergleichBuchen("reservieren",
+      { planSha256, requestHash: "b".repeat(64), name: "sol" }, f.deps), /modellvergleich-tagesgrenze/);
+    assert.deepEqual(f.read(), alt);
+    f.advance(60 * 60 * 1000);
+    await assert.rejects(B.modellvergleichBuchen("reservieren",
+      { planSha256, requestHash: "b".repeat(64), name: "luna" }, f.deps), /fenster-oder-auftrag/);
+    assert.deepEqual(f.read(), alt);
   });
   await test("Erster Leser-Release sperrt produktive Vergleichsschreibbefehle", async () => {
     const azure = { ...CONTRACT, dailyLimitUsd: 2, totalLimitUsd: 60,
@@ -731,8 +727,8 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     const env = { [B.ENV]: JSON.stringify(azure), HELMUT_STORAGE_BACKEND: "supabase",
       HELMUT_AUTH_PATCH_V1: "on", HELMUT_COMMIT_SHA: "a".repeat(40), HELMUT_EXEC_LOCATION: "hetzner-de" };
     const op = require("./ops/redaktionsreserve");
-    for (const abrechnen of [false, true]) {
-      await assert.rejects(op.lauf({ schreiben: true, abrechnen, modellvergleich: true, env, storage: {} }),
+    for (const vergleichsmodus of ["reservieren", "abrechnen", "beenden"]) {
+      await assert.rejects(op.lauf({ schreiben: true, vergleichsmodus, env, storage: {} }),
         { reason: "betriebskosten-modellvergleich-leserphase" });
     }
   });
