@@ -28,6 +28,14 @@ test("Echter320Zeichen-Auszug bleibt mit07:00UTC unverkuerzt und eigener Kennung
   assert.equal(old.published_at, "2026-11-16T07:02:04Z"); assert.equal(old.summary, null);
   assert.equal(row.imageUrl, undefined); assert.equal(normalized.imageUrl, null);
 });
+test("Lagebeleg verlangt für denselben kanonischen Link den exakten lizenzierten Text", () => {
+  const beleg = { url: D.canonicalizeUrl(row.url), titel: row.title, veroeffentlichtAm: row.published_at, auszug: row.summary };
+  const hinweis = R.hinweisFuerLagebeleg(beleg, [old, row]);
+  assert.equal(hinweis.articleUrl, beleg.url);
+  assert(R.lagehinweisGueltig(beleg, hinweis));
+  assert.equal(R.hinweisFuerLagebeleg({ ...beleg, auszug: "Abweichender Text." }, [row]), null);
+  assert.equal(R.lagehinweisGueltig(beleg, { ...hinweis, licenseUrl: "https://example.invalid/" }), false);
+});
 test("JSONB-Reihenfolge und SQL-Zeitdarstellung aendern die gepruefte Identitaet nicht", () => {
   const sql = clone(row); sql.published_at = "2026-11-16T07:00:00+00:00";
   sql.raw.parlamentsdatenHerkunft = Object.fromEntries(Object.entries(sql.raw.parlamentsdatenHerkunft).reverse());

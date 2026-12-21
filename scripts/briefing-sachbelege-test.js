@@ -36,6 +36,16 @@ test("Die Azure-Fehlzuschreibung ist reproduzierbar und verschwindet aus der Aus
   assert.doesNotMatch(JSON.stringify(ausgabe.items), /Bundestag fordert|Erfundene Person/);
 });
 
+test("Mandatsbezogene Satzwahl übernimmt nur sichtbare Verfahrensstufen", () => {
+  const relevant = "Der Bundestag hat den Antrag zur Pflegefinanzierung beraten.";
+  const quelle = { ...doc, title: "Bericht aus dem Parlament",
+    summary: "Der Bundestag hat den Antrag zur Verkehrsfinanzierung abgelehnt. "
+      + relevant + " Der Bundestag hat den Entwurf zur Pflegeversorgung beraten." };
+  const b = S.original([quelle], ko, now, { passtSachtext: (_titel, text) => text.startsWith(relevant) });
+  assert.match(b.text, /^Der Bundestag hat den Antrag zur Pflegefinanzierung beraten\./);
+  assert.deepEqual(b.stufen, ["beratung"]);
+  assert.equal(b.verfahrenshinweis, "Beratung");
+});
 test("Stufen binden denselben Akteur und unterscheiden Ankündigung, Beratung, Abstimmung und Ergebnis", () => {
   const stage = sentence => S.verfahren(sentence)?.art;
   assert.equal(stage(motion), "antrag");

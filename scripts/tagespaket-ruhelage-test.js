@@ -14,7 +14,7 @@ const { berlinTagKey } = require("../lib/helmut/briefing-frische");
 
 async function ausliefern({ kind = "quiet", status = "empty",
   versorgung = { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] }, lage = true,
-  now = fixture.now, radarStatus = "fresh" } = {}) {
+  now = fixture.now, radarStatus = "fresh", alterInformationsbeleg = false } = {}) {
   const day = berlinTagKey(now);
   const original = fixture.fixture(), rows = new Map();
   if (lage) rows.set(original.text.id, structuredClone(original.text));
@@ -24,6 +24,13 @@ async function ausliefern({ kind = "quiet", status = "empty",
   const { vorgang_id: vorgangId, quellenbelege: [beleg] } = original.text.payload.quellen[0];
   const artikel = { title: beleg.titel, url: beleg.url, publishedAt: beleg.veroeffentlichtAm };
   briefing.items.find(item => item.vorgangId === vorgangId).sources = [artikel];
+  if (kind === "information") {
+    Object.assign(briefing.currentHelmutState, { profileId: profile.id, generatedAt: now.toISOString(),
+      informationsfensterStart: alterInformationsbeleg
+        ? new Date(Date.parse(artikel.publishedAt) + 1).toISOString() : day + "T00:00:00Z" });
+    Object.assign(briefing.items[0], { primarySource: artikel, decision: "Beobachten",
+      aktuellerInformationsbeleg: true, whyItMatters: "Der Haushaltsentwurf berührt Ihre Ausschussarbeit." });
+  }
   briefing.currentRadarState = { status: radarStatus, anzeige: { status: radarStatus, lastUpdated: artikel.publishedAt, dynamics: [{
     vorgangId, title: artikel.title, sourceUrl: artikel.url, publishedAt: artikel.publishedAt }],
     mentions: [], articles: [], environment: { party: [], constituency: [], committees: [] } } };
@@ -89,6 +96,46 @@ async function ausliefern({ kind = "quiet", status = "empty",
   A.deepEqual(ruhig.result.briefing.lageBriefing.vorgaenge, ruhig.lageAnsicht.vorgaenge);
   A(ruhig.result.briefing.lageBriefing.paragraphs.length > 0);
   console.log("PASS Explizite Ruhelage liefert ein vollstaendiges gebundenes Tagespaket mit Lage und Radar"); n++;
+
+  for (const zustand of ["kein-bekannter-rueckstand", "offen"]) {
+    const f = await ausliefern({ kind: "information", versorgung: { version: 1, zustand, informationsluecken: [] } });
+    const b = f.result.briefing;
+    A.equal(b.paketStatus.vollstaendig, zustand === "kein-bekannter-rueckstand");
+    A(!b.paketStatus.fehler.includes("briefing-ohne-tagesanlass"));
+    A.equal(b.currentHelmutState.tagesAnlass, undefined);
+    A.equal(b.vorlaeufigerBriefingstand?.zustand, zustand === "offen" ? "vorlaeufig" : "informativ");
+    A.equal(b.vorlaeufigerBriefingstand.absaetze.length, 2);
+    console.log(`PASS Informationsbriefing ohne Arbeitsauftrag, Quellenversorgung ${zustand}`); n++;
+  }
+
+  const alt = await ausliefern({ kind: "information", alterInformationsbeleg: true,
+    versorgung: { version: 1, zustand: "offen" } });
+  A.equal(alt.result.briefing.vorlaeufigerBriefingstand, null);
+  A.equal(alt.result.briefing.lageBriefing.paragraphs.length, 2);
+  console.log("PASS Abgewiesener Informationsbeleg umgeht die redaktionelle Prüfung nicht"); n++;
+
+  const Vertrag = require("../lib/helmut/briefingContract");
+  const { quellenstandBis } = require("../lib/helmut/quellen-tagesbetrieb");
+  const jetzt = new Date("2026-09-13T12:00:00Z"), schnitt = Date.parse("2026-09-13T05:00:00Z");
+  const ko = { id: "ko-pflege", vorgang_id: "vg-pflege", understanding_status: "complete", status: "active",
+    headline: "Pflegebedürftige in Niedersachsen", was_ist_passiert: "Neue Angaben zur Pflege in Niedersachsen liegen vor." };
+  const titelquelle = { id: "rd-a", title: ko.headline, url: "https://example.invalid/pflege/titel", published_at: "2026-09-13T03:00:00Z", retrieved_at: "2026-09-13T04:30:00Z" };
+  const original = { id: "rd-b", title: ko.headline, summary: "Die amtliche Statistik zählt 20.000 Pflegebedürftige in Niedersachsen.",
+    url: "https://example.invalid/pflege/statistik", published_at: "2026-09-13T04:00:00Z", retrieved_at: "2026-09-13T06:00:00Z" };
+  for (const ebene of ["Bundestag", "Landtag"]) {
+    const args = { profile: { ...profile, parliamentType: ebene, bundesland: "Niedersachsen", focusTopics: ["Pflege"] },
+      decisions: [{ knowledge_object_id: ko.id, decision: "Beobachten", score: 60 }], kosById: { [ko.id]: ko }, now: jetzt,
+      frischeFenster: { start: "2026-09-13T00:00:00Z" }, originalbelege: true };
+    const vor = Vertrag.toBriefingContractV3({ ...args, sourcesByVorgang: quellenstandBis({ [ko.vorgang_id]: [titelquelle, original] }, schnitt) });
+    A.notEqual(vor.currentHelmutState.emptyState?.kind, "information");
+    const nach = Vertrag.toBriefingContractV3({ ...args, sourcesByVorgang: quellenstandBis({ [ko.vorgang_id]: [titelquelle, original] }, schnitt, jetzt.getTime()) });
+    A.equal(nach.currentHelmutState.emptyState.kind, "information");
+    A.equal(nach.items[0].primarySource.url, original.url);
+    A.equal(nach.items[0].summary, original.summary);
+    A(nach.items[0].whyItMatters);
+    A.equal(nach.items[0].recommendedAction, "");
+    console.log(`PASS ${ebene}: verspätet gelieferter Originaltext ersetzt Titelhinweis, keine erfundene Handlung`); n++;
+  }
 
   for (const zustand of ["offen", "unbekannt"]) {
     const f = await ausliefern({ versorgung: { version: 1, zustand } });
