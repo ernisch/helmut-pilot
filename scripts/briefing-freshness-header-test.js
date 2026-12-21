@@ -83,7 +83,7 @@ check("Vorbedingung: alter Stand ohne Tagesanlass -> empty",
   staleState.status === "empty" && staleState.primaryItem === null, staleState.status);
 {
   const dec = decorate(briefingWith(staleState));
-  check("KEIN TAGESANLASS: Kopf zeigt keine neue Entscheidung", dec.status === "Keine neue Entscheidung", dec.status);
+  check("Unbestätigte Quellenversorgung bleibt im Kopf offen", dec.status === "Quellenlage offen", dec.status);
   check("VERALTET: Nicht-Widerspruch — Kopf UND Karte sind beide nicht 'Aktuell'",
     dec.status !== "Aktuell" && CARD_LABEL[staleState.status] !== "Aktuell");
   check("LEER: kein als veraltet getarntes Tagesbriefing", dec.freshness && dec.freshness.isStale === false);

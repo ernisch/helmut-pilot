@@ -140,7 +140,8 @@ async function rankWith(mode, { relevanzordnung = "on" } = {}) {
   // Leerzustand Helmut
   const helmGap = withFlag("on", () => briefingContract.buildCurrentHelmutState({ profile: helmProfile, decisions: [], kosById: {}, sourcesByVorgang: {}, now: NOW }));
   check("Helmut Flag AN, keine Daten: emptyState.kind=gap", helmGap.emptyState && helmGap.emptyState.kind === "gap");
-  const helmQuiet = withFlag("on", () => briefingContract.buildCurrentHelmutState({ profile: helmProfile, decisions: [], kosById: { zzz: { ...koHighAct, updated_at: iso(1 * H), sources: [{ published_at: iso(1 * H) }] } }, sourcesByVorgang: {}, now: NOW }));
+  const vollVersorgt = { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] };
+  const helmQuiet = withFlag("on", () => briefingContract.buildCurrentHelmutState({ profile: helmProfile, decisions: [], kosById: { zzz: { ...koHighAct, updated_at: iso(1 * H), sources: [{ published_at: iso(1 * H) }] } }, sourcesByVorgang: {}, now: NOW, versorgung: vollVersorgt }));
   check("Helmut Flag AN, frisch aber keine Entscheidung: kind=quiet reason kein-handlungsbedarf", helmQuiet.emptyState && helmQuiet.emptyState.kind === "quiet" && helmQuiet.emptyState.reason === "kein-handlungsbedarf");
   const helmOffEmpty = withFlag(undefined, () => briefingContract.buildCurrentHelmutState({ profile: helmProfile, decisions: [], kosById: {}, sourcesByVorgang: {}, now: NOW }));
   check("Helmut Flag AUS, leer: KEIN emptyState-Feld (rueckwaertskompatibel)", helmOffEmpty.status === "empty" && helmOffEmpty.emptyState === undefined);
@@ -148,14 +149,14 @@ async function rankWith(mode, { relevanzordnung = "on" } = {}) {
   // Fix (Verify #1, HOCH): 'keine-treffer'-Pfad setzt kosById={}, die frische breite Menge
   // kommt als knowledgeObjects. Helmut MUSS daraus quiet ableiten, NICHT faelschlich gap.
   const freshKO = { ...koHighAct, updated_at: iso(1 * H), sources: [{ published_at: iso(1 * H) }] };
-  const helmBroad = withFlag("on", () => briefingContract.buildCurrentHelmutState({ profile: helmProfile, decisions: [], kosById: {}, sourcesByVorgang: {}, knowledgeObjects: [freshKO], now: NOW }));
+  const helmBroad = withFlag("on", () => briefingContract.buildCurrentHelmutState({ profile: helmProfile, decisions: [], kosById: {}, sourcesByVorgang: {}, knowledgeObjects: [freshKO], now: NOW, versorgung: vollVersorgt }));
   check("Fix: leeres kosById aber frische knowledgeObjects => Helmut kind=quiet (NICHT gap)", helmBroad.emptyState && helmBroad.emptyState.kind === "quiet" && helmBroad.emptyState.reason === "kein-handlungsbedarf");
   // E2E ueber den echten Vertrag: toBriefingContractV3 muss knowledgeObjects an Helmut UND Radar reichen.
-  const contractFresh = withFlag("on", () => briefingContract.toBriefingContractV3({ profile: helmProfile, decisions: [], kosById: {}, sourcesByVorgang: {}, knowledgeObjects: [freshKO], now: NOW, reason: "keine-treffer" }));
+  const contractFresh = withFlag("on", () => briefingContract.toBriefingContractV3({ profile: helmProfile, decisions: [], kosById: {}, sourcesByVorgang: {}, knowledgeObjects: [freshKO], now: NOW, versorgung: vollVersorgt, reason: "keine-treffer" }));
   check("Fix E2E: 'keine-treffer' + frische KOs => Helmut quiet (kein widerspruechliches gap)", contractFresh.currentHelmutState.emptyState && contractFresh.currentHelmutState.emptyState.kind === "quiet");
   check("Fix E2E: Radar sieht dieselbe Lage konsistent (nicht gap)", !contractFresh.currentRadarState.emptyState || contractFresh.currentRadarState.emptyState.kind !== "gap");
   // Map als kosById (beide Read-Adapter unterstuetzen den Map-Zweig ausdruecklich).
-  const helmMap = withFlag("on", () => briefingContract.buildCurrentHelmutState({ profile: helmProfile, decisions: [], kosById: new Map([["zzz", freshKO]]), sourcesByVorgang: {}, now: NOW }));
+  const helmMap = withFlag("on", () => briefingContract.buildCurrentHelmutState({ profile: helmProfile, decisions: [], kosById: new Map([["zzz", freshKO]]), sourcesByVorgang: {}, now: NOW, versorgung: vollVersorgt }));
   check("Map als kosById: Helmut-Frische korrekt aus Map abgeleitet (quiet)", helmMap.emptyState && helmMap.emptyState.kind === "quiet");
 
   // ============================ LAGE end-to-end (buildLageBriefing) ============================

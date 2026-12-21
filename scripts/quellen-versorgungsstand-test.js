@@ -297,6 +297,13 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
   const make = versorgung => C.toBriefingContractV3({ profile, decisions: [{ knowledge_object_id: ko.id,
     vorgang_id: ko.vorgang_id, decision: "Ignorieren", priority_type: "normal", score: 10, matched_features: [] }],
     kosById: { [ko.id]: ko }, sourcesByVorgang: { [ko.vorgang_id]: [doc] }, now, versorgung });
+  const historischesQuiet = () => {
+    const briefing = make(signal("kein-bekannter-rueckstand"));
+    // Altformat vor der verpflichtenden Abdeckungsanzeige. Nur die beiden
+    // CAS-Kompatibilitätsfälle laden diesen bereits bestehenden Zustand.
+    delete briefing.currentHelmutState.versorgung;
+    return briefing;
+  };
   // server.js bindet diese Funktionen beim ersten require; vor der neuen
   // Decoratorregression injizieren, damit auch der bestehende Leerpfad echt liest.
   const S = require("../lib/helmut/storage"); let koLesungen = 0, koAntwort = [];
@@ -344,7 +351,7 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A.equal(result.currentHelmutState.emptyState.kind, "quiet");
   });
   await test("Echtes Quiet wird per bestehendem Partial-CAS durch gespeichertes Gap ersetzt", async () => {
-    const quiet = make(null); A.equal(quiet.currentHelmutState.emptyState.kind, "quiet");
+    const quiet = historischesQuiet(); A.equal(quiet.currentHelmutState.emptyState.kind, "quiet");
     await B.materialisiere({ profile, userId: profile.id, briefing: quiet, storage, now });
     const gap = make(signal("offen"));
     const argumente = { profile, userId: profile.id, briefing: gap, storage, now, tag };
@@ -359,7 +366,7 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
   });
   await test("Historisch vollstaendiges Quiet bekommt kein breiteres Schreibrecht", async () => {
     const id = `bf-${profile.id}-mandatsbriefing-${tag}`, row = structuredClone(rows.get(id));
-    row.payload.briefing = make(null);
+    row.payload.briefing = historischesQuiet();
     row.payload.quellenStand = require("../lib/helmut/tagespaket-auslieferung").quellenStand(row.payload, row.payload.quellenStand.sicherheitsHash);
     row.payload.inhaltHash = B.inhaltHash(row.payload);
     row.payload.pruefung.strukturellVollstaendig = true; rows.set(id, row);
