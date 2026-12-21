@@ -68,6 +68,12 @@ for (const [quelle, seite, tag] of beispiele) {
     if (tag) {
       assert(roh.summary.length > 1400);
       assert.equal(lageQuellen(roh)[0].quellenbelege[0].auszug, roh.summary);
+      const { raw, summary, ...metadaten } = roh;
+      const vorauswahl = doc => L.baueEingabe([{ vorgang_id: "vg-fach" }], { "vg-fach": [doc] }, new Date(fenster.jetztMs),
+        {}, null, { metadatenVorauswahl: true });
+      assert.equal(vorauswahl(metadaten)[0].quellenbelege[0].auszug, "");
+      assert.deepEqual(lageQuellen(metadaten), []);
+      assert.deepEqual(vorauswahl({ ...metadaten, url: `${roh.url}/anders` }), []);
     } else {
       assert.deepEqual(lageQuellen(roh), []);
     }
