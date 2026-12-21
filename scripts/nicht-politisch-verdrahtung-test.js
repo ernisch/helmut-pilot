@@ -55,6 +55,9 @@ async function ausfuehren(titel, summary = null, url = "https://example.invalid/
   const finanzierung = await ausfuehren("DFB beschließt Regionalliga-Reform",
     "Für den Umbau stellen die Länder Steuergeld bereit.");
   A.equal(finanzierung?.message, "verstehen-erreicht");
+  const kommunaleFinanzierung = await ausfuehren("DFB beschließt Regionalliga-Reform",
+    "Die Stadt Bautzen bezahlt den Umbau des Stadions.");
+  A.equal(kommunaleFinanzierung?.message, "verstehen-erreicht");
 
   A.equal(deriveDecisionLevel({ headline: "Beim DFB-Bundestag geht es um die Regionalliga" }).level, "unknown");
   A.deepEqual(deriveRelatedLevels({ headline: "Stadtrat berät nach dem DFB-Bundestag" }, "kommune"), []);
@@ -69,5 +72,5 @@ async function ausfuehren(titel, summary = null, url = "https://example.invalid/
   A.equal(normalizeRawItem({ title: "Beschluss zur Tarifbindung", url: `${ordner}?id=700&p=10` }, quelle)?.linkType, "direct");
   A.equal(normalizeRawItem({ title: "Politik in Bayern", url: "https://example.invalid/bayern/artikel-zur-landespolitik-123.html" }, quelle)?.linkType, "direct");
 
-  console.log("PASS 9 Verdrahtungsfälle und 4 Prüfungen der Entscheidungsebene");
+  console.log("PASS 10 Verdrahtungsfälle und 4 Prüfungen der Entscheidungsebene");
 })().catch(e => { console.error(e.stack); process.exitCode = 1; });
