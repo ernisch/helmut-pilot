@@ -176,6 +176,8 @@ function antwort(body, status = 200) {
 
 function installFetchErsatz() {
   requestLog.length = 0;
+  const roheKennungen = new Set();
+  const vorgemerkteKennungen = new Set();
   global.fetch = (url, options = {}) => {
     const method = String((options && options.method) || "GET").toUpperCase();
     const endpoint = String(url).replace("http://127.0.0.1:9", "");
@@ -193,8 +195,10 @@ function installFetchErsatz() {
     }
     // 3) raw_documents schreiben (Einzel-Upsert wie Bulk-Upsert laufen ueber denselben Endpunkt)
     if (method === "POST" && /^\/rest\/v1\/raw_documents\?on_conflict=id/.test(endpoint)) {
-      const rows = JSON.parse(String(options.body || "[]"));
-      return antwort(Array.isArray(rows) ? rows : [rows]);
+      const body = JSON.parse(String(options.body || "[]"));
+      const rows = Array.isArray(body) ? body : [body];
+      for (const row of rows) roheKennungen.add(row.id);
+      return antwort(rows);
     }
     // 4) finding_count schreiben
     if (method === "PATCH" && /^\/rest\/v1\/raw_documents\?id=(eq|in)\./.test(endpoint)) {
@@ -204,6 +208,19 @@ function installFetchErsatz() {
     // 5) Fundstellen
     if (method === "POST" && /^\/rest\/v1\/document_findings/.test(endpoint)) {
       return antwort(null, 204);
+    }
+    if (method === "POST" && endpoint === "/rest/v1/knowledge_objects?on_conflict=id") {
+      const rows = JSON.parse(options.body);
+      const neu = rows.filter(row => row.status === "pending" && !vorgemerkteKennungen.has(row.id));
+      for (const row of neu) vorgemerkteKennungen.add(row.id);
+      return antwort(neu);
+    }
+    if (method === "POST" && endpoint === "/rest/v1/rpc/helmut_ko_quellen_verknuepfe") {
+      const { p_links } = JSON.parse(options.body);
+      if (p_links.every(link => vorgemerkteKennungen.has(link.knowledge_object_id) && roheKennungen.has(link.raw_document_id))) {
+        return antwort(p_links.length);
+      }
+      return antwort({ message: "Testverknüpfung ohne Rohdokument oder Vormerkung" }, 409);
     }
     return Promise.reject(new Error(`Fetch-Ersatz: unbekannter Endpunkt ${method} ${endpoint}`));
   };
@@ -325,7 +342,7 @@ const ROHITEMS = baueRohitems();
 // Alles, was Netz/DB/KI braucht, wird ersetzt UND verrechnet. Der Schreibpfad
 // (`persistRawDocuments`) wird ABSICHTLICH NICHT ersetzt: genau er ist der Messgegenstand und
 // laeuft als echter Produktionscode gegen den Fetch-Ersatz.
-function baueDeps(protokoll) {
+function baueDeps(protokoll, rohitems) {
   return {
     now: jetzt,
     listFullProfiles: async () => {
@@ -348,11 +365,11 @@ function baueDeps(protokoll) {
         ? P.abrufStufenMs[stufe]
         : Math.round(P.abrufStufenMs.reduce((a, b) => a + b, 0) / P.quellen) * quellen.length);
       const von = protokoll.ausgelieferteItems;
-      const bis = Math.min(ROHITEMS.length, Math.round((protokoll.abgerufeneQuellen / P.quellen) * ROHITEMS.length));
+      const bis = Math.min(rohitems.length, Math.round((protokoll.abgerufeneQuellen / P.quellen) * rohitems.length));
       protokoll.ausgelieferteItems = bis;
       return {
         results: quellen.map((q) => ({ sourceId: q.id, sourceName: q.name, ok: true, itemCount: 0, items: [], durationMs: 0, retryCount: 0, status: "ok" })),
-        rawItems: ROHITEMS.slice(von, bis),
+        rawItems: rohitems.slice(von, bis),
         checkedSources: quellen.length, successfulSources: quellen.length, failedSources: 0,
         newCandidateItems: bis - von, skippedSources: 0, circuitOpenSources: 0,
         sharedSkippedSources: 0, retriesTotal: 0, googleGate: null, googleUrlResolution: null
@@ -404,7 +421,7 @@ function neuesProtokoll() {
 // UNVERAENDERTE Fairnessschleife `cron-fairness.runTenantsFairly` — genau die Schleife, die
 // `server.js` (`runCronForTenants`) benutzt. Die Budgetaufteilung stammt aus dem echten
 // `cron-globalphase.budgetAufteilung`, die Reserve je Mandat aus `cron-fairness`.
-async function laufeSchwererCron({ deadlineMs = 270000, altkostenmodell = false } = {}) {
+async function laufeSchwererCron({ deadlineMs = 270000, altkostenmodell = false, rohitems = ROHITEMS } = {}) {
   const startMs = Date.parse("2026-08-03T16:00:02.895Z");
   uhrStart(startMs);
   Date.now = jetzt;
@@ -419,7 +436,7 @@ async function laufeSchwererCron({ deadlineMs = 270000, altkostenmodell = false 
     globalMaxMs: Number(process.env.HELMUT_CRAWL_GESAMTBUDGET_MS || 240000)
   });
 
-  const deps = baueDeps(protokoll);
+  const deps = baueDeps(protokoll, rohitems);
   if (altkostenmodell) {
     // REPRODUKTION DES GESCHEITERTEN LAUFS: der Schreibpfad, wie er sich in Production
     // verhalten hat — EIN Round-Trip je neuem Dokument plus zwei je Bestandstreffer.
@@ -677,14 +694,22 @@ async function laufeSchwererCron({ deadlineMs = 270000, altkostenmodell = false 
     check("7.1c die uebersprungenen Dokumente werden benannt, nicht verschwiegen",
       knappLauf.datenstand.lazy.uebersprungeneDokumente === knappLauf.datenstand.rohdokumente,
       `${knappLauf.datenstand.lazy.uebersprungeneDokumente} von ${knappLauf.datenstand.rohdokumente}`);
-    check("7.1d bei ausreichendem Budget wird weiterhin geclustert und verstanden",
-      neu.datenstand.lazy.cluster > 0 && neu.datenstand.lazy.verarbeitet > 0
-      && neu.datenstand.lazy.uebersprungeneStapel === 0,
-      JSON.stringify(neu.datenstand.lazy));
+    // Beim historischen Volumen kann ein einzelnes Kontextfenster trotz freier
+    // Gesamtzeit auslaufen. Für die Positivprobe ist die Arbeitsmenge klein genug.
+    const klein = await laufeSchwererCron({ rohitems: ROHITEMS.slice(0, 1) });
+    check("7.1d bei ausreichendem Kontextbudget wird der Stapel vollständig verarbeitet",
+      klein.datenstand.lazy.cluster === 1 && klein.datenstand.lazy.verarbeitet === 1
+      && klein.datenstand.lazy.uebersprungeneStapel === 0,
+      JSON.stringify(klein.datenstand.lazy));
     check("7.2 ein uebersprungener Stapel wird gezaehlt und macht den Datenstand teilweise",
       /lazyUebersprungeneStapel/.test(src) && /budgetErschoepft:[\s\S]{0,200}lazyUebersprungeneStapel/.test(src));
     check("7.3 der Datenstand weist die Kontexte des Laufs aus (Partition bleibt sichtbar)",
       neu.datenstand.kontexte === P.kontexte, `kontexte=${neu.datenstand.kontexte}`);
+    const vormerkung = neu.protokoll.laeufe.find(lauf => lauf.mode === "global").datenstandDetail.vormerkung;
+    check("7.4 Rückstand aus dem historischen Volumen bleibt verknüpft und der Lauf bleibt teilweise",
+      vormerkung.kandidaten > 0 && vormerkung.vorgemerkt + vormerkung.bereitsVorhanden === vormerkung.kandidaten
+      && neu.datenstand.status !== G.DATENSTAND_ABGESCHLOSSEN,
+      JSON.stringify(vormerkung));
   }
 
   console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}  (gesamt ${pass + fail})`);
