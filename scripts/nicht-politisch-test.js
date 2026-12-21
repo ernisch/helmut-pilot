@@ -41,4 +41,12 @@ test("Ein Anzeigen-Signal nur im Text genuegt nicht", () => {
     summary: "Die Anhörung behandelt Stellenangebote kommunaler Träger." }), false);
 });
 
+test("Verbandsbeschlüsse bleiben bei einem amtlichen oder kommunalen Bezug prüfbar", () => {
+  const title = "DFB beschließt die Regionalliga-Reform";
+  assert.equal(N.nichtPolitischerGrund({ title }), "verbandsintern");
+  assert.equal(N.nichtPolitischerGrund({ title, source_authoritative: true }), null);
+  assert.equal(N.nichtPolitischerGrund({ title, summary: "Der Gemeinderat berät über Fördermittel." }), null);
+  assert.equal(N.nichtPolitischerGrund({ title: "Regionalliga: Umbau des Stadions" }), null);
+});
+
 console.log(`${count}/${count} Gruppen zum Nicht-Politisch-Filter bestanden. Ausschliesslich offline.`);

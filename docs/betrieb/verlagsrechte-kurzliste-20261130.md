@@ -32,9 +32,10 @@ nennt die robots.txt keinen Kontakt; der Weg führt über Impressum/Nutzungsbedi
   rechtlich dürfen wir es bei diesen Verlagen ohne Erlaubnis nicht.
 - **Warten hilft nicht.** Der Blocker ist eine Zustimmung oder ein Lizenzvertrag,
   keine Codeänderung.
-- **Bereits rechtmäßig vorhandener Text:** Feeds, die Text mitliefern
-  (z. B. Tagesschau, Deutschlandfunk), die 29 amtlichen Feeds und amtliche
-  Termindaten. Diese Wege laufen bereits.
+- **Technisch verfügbarer Text:** Einzelne Medienfeeds liefern Auszüge. Die
+  Rechteprüfung vom 21.12. ergab für Tagesschau und Deutschlandfunk öffentliche
+  Einschränkungen der kommerziellen Nutzung. Für amtliche Feeds und Termindaten
+  gilt der bestätigte Nutzungsumfang je Quelle. [Rechteprüfung vom 21.12.2026](quellenoptimierung-20261221.md#rechteentscheidung-für-den-laufenden-medienbestand)
 - **Kosten:** keine. Diese Prüfung hat keine Modell- oder Abrufkosten erzeugt.
 
 ## 3 · Vorschlag für eine kleine erste Anfrage

@@ -1,4 +1,5 @@
 # CURRENT STATE — Helmut
+**21.12. [Quellenabgleich SSD](betrieb/quellenoptimierung-20261221.md).**
 **18.12. Morgen.** Teilstand 07:48 blieb auch nach der Teilquittung um 12:01 sichtbar. SSD belegt neue Verarbeitung nach nachweislicher Ablehnung und Plenumspriorität für 21/9887. Migration und Modellabnahme offen. [Laufbeleg und Auftragsspur](betrieb/morgenincident-20261218.md)
 **Artikelabnahme 17.12.2026.** 505 Dokumente aus 125 Quellenwegen, darunter 167 gesperrte Originalabrufe, 98 ohne Analyseauftrag und sieben gebundene HTML-Volltextlektüren. Von den 98 lagen 92 außerhalb des Relevanzfensters, fünf ohne belastbares Datum und eine aktuelle Fundstelle ohne Text und bestätigte Originaladresse. Lesepool und Dublettenlogik zentral korrigiert, unabhängig abgenommen und als `c181000d` gemergt. Hetzner übernahm Worker, App und Briefing-Listener am 18.12. gegen 01:10 Uhr. Der Quellenlauf 01:15–01:18 Uhr erledigte 38 Aufträge, vertagte zwei und meldete null Auftragsfehler. Die Quellenabdeckung war eingeschränkt. [PR #1776 und Betriebsübergabe](https://github.com/ernisch/helmut-pilot/pull/1776)
 **14.–15.12.** Website, App, Worker und Timer auf Hetzner. App und Worker `fd5612c4` bestätigt. Pilot unveröffentlicht. [#1685](https://github.com/ernisch/helmut-pilot/pull/1685) · [#1731](https://github.com/ernisch/helmut-pilot/pull/1731)
@@ -38,7 +39,6 @@
 **14.12. Mac:** Flash für komplexe Aufgaben und Orchestrierung, Pro gesperrt ([#1687](https://github.com/ernisch/helmut-pilot/issues/1687)). [Schutzgrenzen](betrieb/mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex) · [Hybridrouter aus, Belege](betrieb/hybride-entwicklung-20261128.md#nachweisstand). **25.11. Offline.** [Erhaltene Einzel-, Last- und Monatsnachweise](betrieb/pilot-restluecken-20261128.md#erhaltene-vergleichsnachweise).
 
 **25.11. Live.** 50/61 bis 06:45 Berlin, 07:20 ohne Tagesanlass. HTTP 521 stoppte um 08:47. Hetzner `5c28a53c` bereit, Mandatszuordnung an. Morgen offen. [521](https://github.com/ernisch/helmut-pilot/pull/1343) · [Beleg](betrieb/quellen-status-20261124.md) · [Hetzner-Updateautomatik aktiv](betrieb/hetzner-quellenworker.md#automatische-worker-updates)
-
 
 **Sol Pilot 21.11.** [Vorschau bereit, Liveabnahme offen](betrieb/briefing-sol-20261121.md).
 
