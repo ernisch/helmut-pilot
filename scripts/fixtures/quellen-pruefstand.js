@@ -671,8 +671,12 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
           const ablauf = http.request(`http://127.0.0.1:${azure.port}${weg}`, { method: "POST",
             headers: { "content-type": "application/json", "content-length": daten.length,
               "x-helmut-lokal-freigabe": azure.token } }, antwort => {
-            uhr.setze(uhr.now() + Math.ceil(performance.now() - anfang));
-            res.writeHead(antwort.statusCode, { "content-type": "application/json" });
+            // Die PostgreSQL-Testuhr hat Sekundenauflösung. Aufrunden hält
+            // Quittierungs- und Datenbankzeit auch nach echten Antworten gleich.
+            uhr.setze(uhr.now() + Math.ceil((performance.now() - anfang) / 1000) * 1000);
+            const bedienteVersion = antwort.headers["x-ms-served-model"];
+            res.writeHead(antwort.statusCode, { "content-type": "application/json",
+              ...(bedienteVersion === undefined ? {} : { "x-ms-served-model": bedienteVersion }) });
             antwort.on("error", () => res.destroy());
             antwort.pipe(res);
           });
