@@ -7,6 +7,8 @@ const { buildCatalog } = require("../lib/helmut/quellenarchitektur/catalog");
 const { toRawDocumentRow } = require("../lib/helmut/dedup");
 const F = require("../lib/helmut/quellen-fachpublikationen");
 const Q = require("../lib/helmut/quellen-hinweis");
+const R = require("../lib/helmut/artikel-tagesrelevanz");
+const D = require("../lib/helmut/source-demand");
 
 const [rki, bibb] = F.QUELLEN;
 const text = "Die Auswertung beschreibt Ergebnisse einer Untersuchung und grenzt die zugrunde liegende Methode ein.";
@@ -32,11 +34,15 @@ for (const [quelle, seite, tag] of beispiele) {
     const weg = buildCatalog().retrievalPaths.find(p => p.legacy_source_id === quelle.id);
     assert.deepEqual([weg.status, weg.activation_mode, quelle.active], ["paused", "manual", false]);
     const source = { ...quelle, active: true, retrievalPathId: weg.id };
-    const lauf = async (q, body, finalUrl = quelle.url) => (await crawlAllSources([q], {
+    const mitteilung = quelle.bekanntgabe && `<link rel="canonical" href="${quelle.bekanntgabe}">
+      <h2 class="c-content-intro__subline">40/2026 | Bonn, 15.12.2026</h2>
+      <p>Der BIBB-Report 5/2026 „Beispielprojektion. Untertitel“ steht kostenlos zur Verfügung: <a href="${quelle.original}">${quelle.original}</a></p>`;
+    const lauf = async (q, body, finalUrl = quelle.url, bekanntgabe = mitteilung) => (await crawlAllSources([q], {
       fetchUrl: async (url, depth, options) => {
-        assert.equal(url, quelle.url);
         assert.equal(depth, 0);
         assert.equal(options.fachpublikation, true);
+        if (quelle.bekanntgabe && url === quelle.bekanntgabe) return { status: 200, body: bekanntgabe, finalUrl: url };
+        assert.equal(url, quelle.url);
         return { status: 200, body, finalUrl };
       }
     })).results[0];
@@ -48,6 +54,19 @@ for (const [quelle, seite, tag] of beispiele) {
     assert.equal(roh.published_at?.slice(0, 10) ?? null, tag);
     assert.equal(Q.quellenhinweis(roh).licenseUrl, quelle.lizenz);
     assert.ok(Q.quellenhinweisFelder(roh, roh.canonical_url).sourceNotice);
+    assert.ok(Q.quellenhinweisFelder({ ...roh, url: roh.canonical_url }, roh.canonical_url).sourceNotice);
+    assert.equal(Q.quellenhinweis({ ...roh, url: `${roh.canonical_url}/anders` }), null);
+    assert.equal(D.amtlicheMorgenPrioritaet(source), 50);
+    assert.equal(D.amtlicheMorgenPrioritaet({ ...source, url: "https://example.invalid/anders" }), null);
+    const fenster = { tage: 14, jetztMs: Date.parse("2026-12-21T17:00:00Z") };
+    assert.equal(R.pruefe(gueltig.items[0], fenster).geeignet, true);
+    assert.equal(R.pruefe(roh, fenster).geeignet, true);
+    assert.equal(R.pruefe(roh, { ...fenster, jetztMs: Date.parse("2027-01-05T17:00:00Z") }).geeignet, false);
+    if (mitteilung) {
+      assert.equal(R.pruefe(roh, fenster).grund, "fachpublikation-bekanntgabe-fenster");
+      assert.equal((await lauf(source, seite, quelle.url, mitteilung.replace("15.12.2026", "16.12.2026"))).ok, false);
+      assert.equal((await lauf(source, seite, quelle.url, mitteilung.replace(quelle.original, "https://example.invalid/bericht"))).ok, false);
+    }
     const unveraendert = await lauf(source, seite + "<!-- Abruf von einem späteren Zeitpunkt -->");
     assert.deepEqual(toRawDocumentRow(unveraendert.items[0]).raw.parlamentsdatenHerkunft, roh.raw.parlamentsdatenHerkunft);
     const QText = require("../lib/helmut/quellen-auszug");
