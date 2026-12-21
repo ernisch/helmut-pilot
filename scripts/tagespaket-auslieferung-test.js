@@ -1137,6 +1137,27 @@ function bindeTeststand(f) {
       A.equal(app.body.briefing.gespeicherterNachweis.inhaltHash, brief.body.gespeicherterNachweis.inhaltHash);
       A.equal(lage.status, 200, JSON.stringify(lage.body));
       A.deepEqual(lage.body.vorgaenge, f.lageAnsicht.vorgaenge);
+
+      const { payload } = f.rows.get(f.row.id);
+      Object.assign(payload.lage.qualitaet, { datumZurueckgehalten: 1, absaetze: 2, paarvergleichVersion: 1, geprueftePaare: 1 });
+      payload.lageAnsicht = B.lageAusgabe(payload.lage);
+      payload.pruefung = B.pruefeInhalt(payload.briefing, payload.lage, payload.lageAnsicht);
+      bindeTeststand(f);
+      const datumsteilstand = (await get("/api/briefing/latest")).body;
+      A.equal(datumsteilstand.paketStatus.quittungGebunden, true);
+      A.equal(datumsteilstand.paketStatus.vollstaendig, false);
+      A(datumsteilstand.paketStatus.fehler.includes("lage-teilstand"));
+      const sichtbareBelege = absaetze => absaetze.map(p => ({ text: p.text, vorgangIds: p.vorgangIds,
+        quellen: p.sources.map(q => [q.quelleId, q.url]) }));
+      A.deepEqual(sichtbareBelege(datumsteilstand.lageBriefing.paragraphs), sichtbareBelege(f.lageAnsicht.paragraphs));
+      A.equal(datumsteilstand.lageBriefing.qualitaet.datumZurueckgehalten, 1);
+
+      payload.lage.qualitaet.datumZurueckgehalten = 2;
+      bindeTeststand(f);
+      const ungueltig = (await get("/api/briefing/latest")).body.lageBriefing;
+      A.equal(ungueltig.pendingNarrative, true);
+      A.deepEqual(ungueltig.paragraphs, []);
+      A.deepEqual(ungueltig.vorgaenge, []);
       A.equal((await get("/api/app/start", "")).status, 401); A.equal(forbidden, 0);
     } finally { D.lese = original; }
   });

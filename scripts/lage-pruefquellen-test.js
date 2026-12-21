@@ -171,7 +171,7 @@ console.log("PASS DIP-Metadaten bleiben typisiert; echte Auszuege und Fremdquell
   const nachweis = { regulaererEntwurf: true, gespeicherterEntwurf: entwurf, gespeichertePruefung: urteil };
   const freigegeben = await ai.generateLageBriefing(belege, profile, nachweis);
   A.deepEqual(freigegeben.paragraphs.map(p => p.text), texte.slice(0, 2));
-  A.equal(freigegeben.qualitaet.teilstand, true);
+  A.equal(freigegeben.qualitaet.teilstand, undefined);
   A.equal(freigegeben.qualitaet.datumZurueckgehalten, 1);
   const negativ = structuredClone(urteil);
   negativ.pruefungen[1].vollstaendig_belegt = false;
