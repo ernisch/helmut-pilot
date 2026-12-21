@@ -32,11 +32,14 @@ const doc = { id: "d-quellenpflicht", title: ko.display_title,
     const text = "Der Bundeskanzler […] hiermit übersende ich die von der Bundesregierung beschlossene Verordnung zur Energieberatung mit Begründung und Vorblatt.";
     const belegt = (display_summary, auszug = text) => Q.quellengebunden({ display_summary }, quelle(auszug), { mitLageQuellenreview: true });
     assert.equal(Q.quellengebunden({ display_summary: aussage }, quelle(text)), false);
-    assert.equal(belegt(aussage + " und dem Bundesrat zur Zustimmung übersandt."), true);
+    assert.equal(belegt(aussage + " und dem Bundesrat zur Zustimmung übersandt. Im Vorblatt wird der Klärungsbedarf beschrieben."), true);
     assert.equal(belegt(aussage.replace("Energieberatung", "Wohnförderung")), false);
     assert.equal(belegt(aussage.replace("Bundesregierung", "Bundesrat")), false);
-    for (const zusatz of ["Die Verordnung ist in Kraft getreten.", "Der Bundesrat hat die Verordnung beschlossen.", "Die Maßnahme wurde bewilligt."])
+    for (const zusatz of ["Die Verordnung ist in Kraft getreten.", "Der Bundesrat hat die Verordnung beschlossen.", "Die Maßnahme wurde bewilligt.",
+      "Die Zustimmung des Bundesrates wurde erteilt.", "Die in Kraft getretene Verordnung enthält neue Vorgaben.", "Das Kabinett billigte ein zweites Abkommen.",
+      "Der Bundesrat nahm die Verordnung an.", "Die Verordnung wurde wirksam."])
       assert.equal(belegt(`${aussage}. ${zusatz}`), false);
+    assert.equal(belegt(`${aussage} und der Bundesrat stimmte zu.`), false);
     for (const auszug of [text.replace("von der", "noch nicht von der"), text.replace("beschlossene", "noch nicht endgültig beschlossene"),
       text.replace("beschlossene", "nie beschlossene"), text.replace("beschlossene", "vorgeschlagene"),
       text.replace("Der Bundeskanzler", "Ein Verbandsvertreter")])
