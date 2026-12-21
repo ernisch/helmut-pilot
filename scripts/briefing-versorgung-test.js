@@ -19,8 +19,11 @@ const base = { profile, decisions: [decision], kosById: { [ko.id]: ko }, sources
 let checks = 0;
 function check(name, fn) { fn(); checks++; console.log("PASS " + name); }
 (async () => {
-  check("Ohne technische Messung bleibt der vorhandene fachliche Leerzustand erhalten", () => {
-    A.equal(C.toBriefingContractV3(base).currentHelmutState.emptyState.kind, "quiet");
+  check("Ohne bestätigte Quellenversorgung bleibt ein Ruhetag offen", () => {
+    const stand = C.toBriefingContractV3(base).currentHelmutState;
+    A.equal(stand.emptyState.kind, "gap");
+    A.equal(stand.emptyState.headline, "Quellenversorgung nicht bestätigt");
+    A.equal(B.istBelegteRuhelage(stand), false);
   });
   check("offen: belegter Vorgang nennt den Grund statt 'nicht ausgewertet'", () => {
     const b = C.toBriefingContractV3({ ...base, versorgung: { version: 1, zustand: "offen" } });
