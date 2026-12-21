@@ -14,7 +14,7 @@ const { berlinTagKey } = require("../lib/helmut/briefing-frische");
 
 async function ausliefern({ kind = "quiet", status = "empty",
   versorgung = { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] }, lage = true,
-  now = fixture.now, radarStatus = "fresh" } = {}) {
+  now = fixture.now, radarStatus = "fresh", alterInformationsbeleg = false } = {}) {
   const day = berlinTagKey(now);
   const original = fixture.fixture(), rows = new Map();
   if (lage) rows.set(original.text.id, structuredClone(original.text));
@@ -26,7 +26,8 @@ async function ausliefern({ kind = "quiet", status = "empty",
   briefing.items.find(item => item.vorgangId === vorgangId).sources = [artikel];
   if (kind === "information") {
     Object.assign(briefing.currentHelmutState, { profileId: profile.id, generatedAt: now.toISOString(),
-      informationsfensterStart: day + "T00:00:00Z" });
+      informationsfensterStart: alterInformationsbeleg
+        ? new Date(Date.parse(artikel.publishedAt) + 1).toISOString() : day + "T00:00:00Z" });
     Object.assign(briefing.items[0], { primarySource: artikel, decision: "Beobachten",
       aktuellerInformationsbeleg: true, whyItMatters: "Der Haushaltsentwurf berührt Ihre Ausschussarbeit." });
   }
@@ -106,6 +107,12 @@ async function ausliefern({ kind = "quiet", status = "empty",
     A.equal(b.vorlaeufigerBriefingstand.absaetze.length, 2);
     console.log(`PASS Informationsbriefing ohne Arbeitsauftrag, Quellenversorgung ${zustand}`); n++;
   }
+
+  const alt = await ausliefern({ kind: "information", alterInformationsbeleg: true,
+    versorgung: { version: 1, zustand: "offen" } });
+  A.equal(alt.result.briefing.vorlaeufigerBriefingstand, null);
+  A.equal(alt.result.briefing.lageBriefing.paragraphs.length, 2);
+  console.log("PASS Abgewiesener Informationsbeleg umgeht die redaktionelle Prüfung nicht"); n++;
 
   const Vertrag = require("../lib/helmut/briefingContract");
   const { quellenstandBis } = require("../lib/helmut/quellen-tagesbetrieb");
