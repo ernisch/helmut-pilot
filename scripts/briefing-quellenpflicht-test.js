@@ -25,12 +25,22 @@ const doc = { id: "d-quellenpflicht", title: ko.display_title,
   await test("Ein alter best_source_url ersetzt kein Quelldokument", () => assert.equal(Q.quellengebunden({ ...ko, best_source_url: doc.url }, []), false));
   await test("Ein konkretes Quelldokument bleibt zulaessig", () => assert.equal(Q.quellengebunden(ko, [doc]), true));
   await test("Eine alleinige kanonische Artikeladresse bleibt zulaessig", () => assert.equal(Q.quellengebunden(ko, [{ ...doc, url: null, canonical_url: doc.url }]), true));
-  await test("Beschlussbeleg erkennt die flektierte Form und deren Verneinung", () => {
-    const aussage = { display_summary: "Die Bundesregierung hat die Verordnung beschlossen." };
-    const quelle = summary => [{ ...doc, title: "Anschreiben zur Verordnung", summary }];
-    assert.equal(Q.quellengebunden(aussage, quelle("Der Kanzler übersendet die von der Bundesregierung beschlossene Verordnung.")), true);
-    for (const form of ["noch nicht beschlossene", "nie beschlossene", "unbeschlossene", "vorgeschlagene"])
-      assert.equal(Q.quellengebunden(aussage, quelle(`Das Dokument behandelt die ${form} Verordnung.`)), false);
+  await test("Anschreiben belegt nur den Beschluss der Bundesregierung über die benannte Verordnung", () => {
+    const aussage = "Die Bundesregierung hat eine Verordnung zur Energieberatung beschlossen";
+    const quelle = summary => [{ ...doc, title: "Anschreiben zur Verordnung", summary,
+      url: "https://dserver.bundestag.de/brd/2026/0999-26.pdf" }];
+    const text = "Der Bundeskanzler […] hiermit übersende ich die von der Bundesregierung beschlossene Verordnung zur Energieberatung mit Begründung und Vorblatt.";
+    const belegt = (display_summary, auszug = text) => Q.quellengebunden({ display_summary }, quelle(auszug), { mitLageQuellenreview: true });
+    assert.equal(Q.quellengebunden({ display_summary: aussage }, quelle(text)), false);
+    assert.equal(belegt(aussage + " und dem Bundesrat zur Zustimmung übersandt."), true);
+    assert.equal(belegt(aussage.replace("Energieberatung", "Wohnförderung")), false);
+    assert.equal(belegt(aussage.replace("Bundesregierung", "Bundesrat")), false);
+    for (const zusatz of ["Die Verordnung ist in Kraft getreten.", "Der Bundesrat hat die Verordnung beschlossen.", "Die Maßnahme wurde bewilligt."])
+      assert.equal(belegt(`${aussage}. ${zusatz}`), false);
+    for (const auszug of [text.replace("von der", "noch nicht von der"), text.replace("beschlossene", "noch nicht endgültig beschlossene"),
+      text.replace("beschlossene", "nie beschlossene"), text.replace("beschlossene", "vorgeschlagene"),
+      text.replace("Der Bundeskanzler", "Ein Verbandsvertreter")])
+      assert.equal(belegt(aussage, auszug), false);
   });
   for (const amt of ["Bundestagspräsidentin", "Landtagspräsident", "Parlamentspräsidentin"]) {
     const behauptet = { ...ko, display_summary: `${amt} Alex Beispiel ordnet die Beratung ein.` };
