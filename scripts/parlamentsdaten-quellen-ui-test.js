@@ -149,6 +149,32 @@ const renderers = {
   Ereignisrollen: s => api.renderEreignisRollen({ ereignisKontexte: [{ title: "Synthetischer Ereigniskontext", summary: "", sources: [s] }] })
 };
 
+test("Fachpublikationen zeigen Autoren, Lizenz und gebundene Originale in Briefing, Lage und Radar", () => {
+  const { QUELLEN } = require("../lib/helmut/quellen-fachpublikationen");
+  for (const q of QUELLEN) {
+    const url = require("../lib/helmut/dedup").canonicalizeUrl(q.original);
+    const publishedAt = q.id === "fach-rki-johm-14611" ? "2026-12-16" : null;
+    const sourceNotice = { sourceId: q.id, articleUrl: url, originalUrl: q.original, articleTitle: "Beispielstudie",
+      publishedAt, licenseUrl: q.lizenz, scope: "licensed_abstract_excerpt", originalLabel: "Originalpublikation",
+      text: `Anna Beispiel · ${q.name} · DOI ${q.doi} · ${q.lizenzname}`, changes: "Redaktionelle Zusammenfassung." };
+    const source = { sourceId: q.id, publishedAt: publishedAt ?? "", url, itemUrl: url, sourceUrl: url,
+      title: sourceNotice.articleTitle, name: q.name, sourceNotice };
+    for (const ansicht of ["Briefinglink", "Lage", "RadarArtikel"]) {
+      const html = renderers[ansicht](source);
+      assert(html.includes(`href="${q.original}"`) && html.includes(`href="${q.lizenz}"`), `${q.id} in ${ansicht}: ${html}`);
+      assert(html.includes("Anna Beispiel") && html.includes(q.lizenzname) && html.includes(sourceNotice.changes));
+    }
+    // Nur die exakten Artikel- und Lizenzadressen sind freigegeben.
+    for (const patch of [{ articleUrl: `${url}?fremd=1` }, { originalUrl: `${q.original}/fremd` },
+      { licenseUrl: "https://creativecommons.org/licenses/by-nc/4.0/" }, { scope: "full_text" },
+      { publishedAt: publishedAt ? null : "2026-12-16" }]) {
+      assert.equal(api.renderSourceNotice({ ...source, sourceNotice: { ...sourceNotice, ...patch } }), "");
+    }
+    assert.equal(api.renderSourceNotice({ ...source, sourceId: "andere-quelle" }), "");
+    assert.equal(api.renderSourceNotice(source, "https://example.invalid/artikel"), "");
+  }
+});
+
 test("Destatis zeigt amtlichen RSS-Hinweis, Originaldatum, Original- und Nutzungslink in allen Quellenansichten", () => {
   for (const canonical of [false, true]) for (const [name, render] of Object.entries(renderers)) {
     const html = render(destatisDto(canonical));

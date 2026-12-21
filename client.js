@@ -12314,9 +12314,27 @@ function regierungGovdataNoticeUrl(value) {
   return /^https:\/\/(?:www\.)?bundesregierung\.de\/breg-de\/aktuelles\/[a-z0-9-]+-[1-9]\d{5,9}$/u.test(value) ? value : "";
 }
 
+const FACHPUBLIKATIONEN_HINWEISE = Object.freeze({
+  "fach-rki-johm-14611": { original: "https://doi.org/10.25646/14611", lizenz: "https://creativecommons.org/licenses/by/4.0/" },
+  "fach-bibb-qube-21168": { original: "https://www.bibb.de/dienst/publikationen/de/21168", lizenz: "https://creativecommons.org/licenses/by-sa/4.0/" }
+});
+
 function boundSourceNotice(source, articleHref) {
   const notice = source && source.sourceNotice;
   if (!notice || typeof notice !== "object" || typeof notice.text !== "string" || !notice.text.trim()) return null;
+  if (Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId)) {
+    const beleg = FACHPUBLIKATIONEN_HINWEISE[notice.sourceId];
+    const canonical = beleg.original.replace("https://www.", "https://");
+    if (notice.scope !== "licensed_abstract_excerpt" || notice.articleUrl !== articleHref
+      || (articleHref !== beleg.original && articleHref !== canonical) || notice.originalUrl !== beleg.original
+      || notice.licenseUrl !== beleg.lizenz || typeof notice.articleTitle !== "string" || !notice.articleTitle.trim()
+      || notice.articleTitle.length > 300 || typeof notice.changes !== "string" || !notice.changes.trim()
+      || [source.sourceId, source.source_id].filter(v => v != null).some(v => v !== notice.sourceId)
+      || (notice.sourceId === "fach-rki-johm-14611" ? !Number.isFinite(Date.parse(notice.publishedAt)) : notice.publishedAt !== null)
+      || [source.publishedAt, source.published_at].filter(v => v != null && v !== "")
+        .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
+    return notice;
+  }
   if (notice.sourceId === "bundesregierung-presse-govdata-rss") {
     const article = regierungGovdataNoticeUrl(notice.articleUrl), original = regierungGovdataNoticeUrl(notice.originalUrl);
     const ohneWww = url => url.replace("https://www.", "https://");
@@ -12381,7 +12399,8 @@ function bundespulsPublicationUnknown(source, articleHref) {
 function renderSourceNotice(source, articleHref = source && (source.itemUrl || source.url || source.sourceUrl || source.href)) {
   const notice = boundSourceNotice(source, articleHref);
   if (!notice) return "";
-  const original = notice.sourceId === "fach-irights-rss"
+  const original = Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId) ? notice.originalUrl
+    : notice.sourceId === "fach-irights-rss"
     ? irightsSourceNoticeUrl(notice.originalUrl, notice.scope === "licensed_rss_excerpt")
     : notice.sourceId === "bundesregierung-presse-govdata-rss" ? regierungGovdataNoticeUrl(notice.originalUrl)
     : notice.sourceId === "fach-destatis-aktuell-rss" ? destatisSourceNoticeUrl(notice.originalUrl) : sourceNoticeHref(notice.originalUrl);
@@ -12717,6 +12736,7 @@ function isDirectArticleHref(url, source = {}) {
   if (!/^https:\/\//i.test(String(url || ""))) return false;
   if (String(url).includes("example.local") || isGoogleArticleProxy(url)) return false;
   if (source?.linkType && source.linkType !== "direct") return false;
+  if (Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, source.sourceNotice?.sourceId) && boundSourceNotice(source, url)) return true;
   return !isLikelyPublisherHomepage(url, source);
 }
 
