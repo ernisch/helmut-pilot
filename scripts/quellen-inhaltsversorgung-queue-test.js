@@ -1109,15 +1109,19 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
   });
   await test("Ein vor der Rechtepause geplanter Direktfeed endet auch mit alten Aktivwerten vor dem Abruf", async () => {
     for (const id of ["deutschlandfunk-politik", "tagesschau-politik"]) {
-      const { rechtePause, ...quelle } = require("../lib/helmut/sources").v1Sources.find(q => q.id === id);
+      const { rechtePause, rechtePauseSeit, ...quelle } = require("../lib/helmut/sources").v1Sources.find(q => q.id === id);
       assert.equal(rechtePause, true);
       const alt = { id: "geplanter-direktfeed", tenantId: null, firstDueAt: new Date(start).toISOString(), attempts: 1,
         payload: { art: "geteilt", quelle: { ...quelle, active: true, retrievalPathId: `rp-${id}` } } };
-      const ausgang = await P.HANDLER.source_fetch(alt, {
-        crawlAllSources: async () => { assert.fail("Pausierte Quelle abgerufen"); }
-      });
-      assert.deepEqual(ausgang, { ok: true, uebersprungen: true, grund: "quellenrechte-pausiert" });
-      assert.equal(ausgang.abrufErgebnis, undefined);
+      const jetzt = Date.now;
+      try {
+        Date.now = () => Date.parse(rechtePauseSeit);
+        const ausgang = await P.HANDLER.source_fetch(alt, {
+          crawlAllSources: async () => { assert.fail("Pausierte Quelle abgerufen"); }
+        });
+        assert.deepEqual(ausgang, { ok: true, uebersprungen: true, grund: "quellenrechte-pausiert" });
+        assert.equal(ausgang.abrufErgebnis, undefined);
+      } finally { Date.now = jetzt; }
     }
   });
   await test("Fehlende Herausgeberfreigabe bleibt als belegte Rechte- und Textluecke sichtbar", async () => {
