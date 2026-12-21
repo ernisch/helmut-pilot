@@ -15,6 +15,11 @@ Versorgungshinweis im Morgenbriefing.
   Ein jüngerer unbestätigter Abruf desselben Weges wird durch einen älteren
   Abruf dieses Weges nicht ersetzt. Für geprüfte amtliche Listen und bereits
   gespeicherte Originale gilt weiterhin der jeweilige Originalvertrag.
+- Ein bestätigter Ersatz mit eigenen ausgewerteten Artikeln oder einem
+  bestätigten amtlichen Termin- oder Faktenstand deckt die Informationsklasse
+  trotz eines Fehlers am Parallelweg ab. Eine leere Abrufquittung reicht dafür
+  nicht aus. Fehler bleiben in den Betriebsquittungen prüfbar und zählen in der
+  Kundenausgabe, soweit sie einen offenen Informationsbereich betreffen.
 - Vorabendquittungen im bestehenden Morgenfenster sind verwendbar. Die Prüfung
   bindet die Quittung an Quelle, Auftrag und ursprüngliche Fälligkeit. Der
   reguläre Nachzug darf verspätet gelesene Originale einbeziehen, deren

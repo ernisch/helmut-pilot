@@ -89,8 +89,13 @@ check("Leere vorbereitete Pakete werden ausdrücklich blockiert ausgewiesen",
   A.pakete.filter((p) => p.wege === 0).every((p) => p.status === "prepared" && p.ergebnis === "blockiert"));
 for (const key of ["regional-berlin", "regional-brandenburg"]) {
   const paket = byKey.get(key);
+  const hatVorbereitetesAmtsblatt = key === "regional-brandenburg"
+    && CM.packagePaths.some(p => p.package_id === "pkg-regional-brandenburg" && p.retrieval_path_id === "rp-bb-havel-amtsblatt")
+    && CM.paths.some(p => p.id === "rp-bb-havel-amtsblatt" && p.status === "paused" && p.activation_mode === "manual");
   check(`${key}: belegte Regionalbindung lässt alle sechs Versorgungsklassen bis zur Freigabe offen`,
-    paket.status === "prepared" && paket.ergebnis === "blockiert" && paket.wege === 0
+    paket.status === "prepared" && (key === "regional-berlin"
+      ? paket.ergebnis === "blockiert" && paket.wege === 0
+      : hatVorbereitetesAmtsblatt && paket.ergebnis === "teilweise" && paket.wege === 1)
     && JSON.stringify(paket.pflichtklassen) === JSON.stringify(byKey.get("regional-niedersachsen").pflichtklassen)
     && paket.fehlend.length === 6 && paket.pflichtrollen.includes("official_primary") && paket.pflichtrollen.includes("journalistic")
     && paket.einschraenkungen.length === 2);
@@ -440,15 +445,17 @@ check("Gemeinsamer Seed enthält neue Landesquellen, historische Spezialwege ble
 
 // ============ 13 · Production-Betrieb bleibt unveraendert ============
 console.log("== 13 · Production-Sicherheit ==");
-check("die 5 always_on-Kernwege plus die drei freigegebenen Partei-Direktfeeds sind unveraendert", (() => {
+check("Die drei amtlichen Kernwege und die freigegebenen Partei-Direktfeeds bleiben always_on", (() => {
   const on = buildFullModel().retrievalPaths.filter((p) => p.activation_mode === "always_on").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip", "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss", "tagesschau-politik"]);
+  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "dip", "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"]);
 })());
 // 145 seit der Ausschuss-Korrektur: genau EIN neuer Abrufweg (der bis dahin fehlende
 // 24. staendige Ausschuss). Belegt in scripts/bundestag-ausschuesse-test.js.
-check("Alle Katalogquellen sowie DIP und die drei vorbereiteten Landesfaktenwege sind abgebildet", (() => {
+check("Alle Katalogquellen sowie DIP und die vorbereiteten amtlichen Serien sind abgebildet", (() => {
   const ids = buildFullModel().retrievalPaths.map(p => p.id);
-  return ids.length === v1Sources.length + 4
+  const serien = require("../lib/helmut/landesfakten-abruf").katalogQuellen();
+  return ids.length === v1Sources.length + serien.length + 1
+    && serien.every(quelle => ids.includes(`rp-${quelle.id}`))
     && ["rp-dip", "rp-be-landtag-termine-plenum", "rp-be-landtag-termine-ausschuesse",
       "rp-bb-landtag-beschlossene-gesetze"].every(id => ids.includes(id));
 })());
@@ -457,17 +464,17 @@ check("Vorbereitete Erweiterungen erzeugen keine zusätzlichen automatischen Que
   const z = m.retrievalPaths.reduce((acc, p) => { acc[p.activation_mode] = (acc[p.activation_mode] || 0) + 1; return acc; }, {});
   // Die 7 "manual"-Wege sind die vorbereitete Niedersachsen-Basis (zusaetzlich status paused).
   // 3 weitere always_on sind die am 01.12.2026 freigegebenen Partei-Direktfeeds.
-  return z.auto === 140 && z.always_on === 8 && z.manual === m.retrievalPaths.length - 148 && !z.dev_only;
+  return z.auto === 140 && z.always_on === 6 && z.manual === m.retrievalPaths.length - 146 && !z.dev_only;
 })());
 check("Erweiterungen ergänzen Paketbindungen ohne Verlust des Bestands", buildFullModel().packagePaths.length >= 264);
 check("der zusaetzliche Weg im Basispaket war schon vorher katalogaktiv (kein neuer Abruf)", (() => {
   const p = buildFullModel().retrievalPaths.find((x) => x.id === "rp-ausschuss-arbeit-soziales");
   return !!p && p.activation_mode === "auto";
 })());
-check("keine Statusaenderung an Abrufwegen (nur die verifizierten healthy plus die 3 freigegebenen Partei-Direktfeeds)", (() => {
+check("Bestätigte amtliche und freigegebene Partei-Direktfeeds behalten healthy", (() => {
   const healthy = buildFullModel().retrievalPaths.filter((p) => p.status === "healthy").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(healthy) === JSON.stringify(["bmas", "deutschlandfunk-politik", "dip",
-    "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss", "tagesschau-politik"]);
+  return JSON.stringify(healthy) === JSON.stringify(["bmas", "dip",
+    "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"]);
 })());
 check("keine Datei dieser Suite schreibt (nur lesende fs-Aufrufe)", (() => {
   const self = fs.readFileSync(__filename, "utf8");

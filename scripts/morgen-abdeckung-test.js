@@ -250,14 +250,16 @@ test("Ein vollständig bestätigter Ersatz deckt die Klasse trotz gescheiterter 
       idempotency_key: auftrag.idempotencyKey, payload: auftrag.payload });
     w.abruf(weg, { ergebnis: { art: "rohfassungen", rohIds: [rohId], analyse: [{ rohId, jobId, stand }] } });
   }
+  const luecke = { version: 1, zustand: "offen", informationsluecken: ["Bundespolitische Berichterstattung (Bund Basis)"], artikelLuecken: 1 };
+  A.deepEqual(await w.lese({ nachlieferungen: true }), luecke);
+  w.analysen[1].payload.quellenRestDokumentIds = [];
   A.deepEqual(await w.lese({ nachlieferungen: true }),
-    { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1 });
+    { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
   w.analysen[1].status = "laeuft";
-  A.deepEqual(await w.lese({ nachlieferungen: true }),
-    { version: 1, zustand: "offen", informationsluecken: ["Bundespolitische Berichterstattung (Bund Basis)"], artikelLuecken: 1 });
+  A.deepEqual(await w.lese({ nachlieferungen: true }), luecke);
 });
 
-test("Ein Teilabruf erhält seinen gebundenen Eingangsfehler auch mit gleichwertigem Ersatz", async () => {
+test("Ein Leerabruf ersetzt einen gebundenen Artikelfehler nicht", async () => {
   const w = welt();
   const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
   const rohId = "rd-" + "a".repeat(64), stand = "b".repeat(64), jobId = randomUUID();
@@ -271,7 +273,7 @@ test("Ein Teilabruf erhält seinen gebundenen Eingangsfehler auch mit gleichwert
     eingangsfehler: [{ rohId, jobId, stand, grund }] } });
   w.abruf(w.ersatz);
   A.deepEqual(await w.lese({ nachlieferungen: true }),
-    { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1 });
+    { version: 1, zustand: "offen", informationsluecken: ["Bundespolitische Berichterstattung (Bund Basis)"], artikelLuecken: 1 });
   diagnose.status = "erledigt";
   A.deepEqual(await w.lese({ nachlieferungen: true }), { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
   diagnose.idempotency_key = auftrag.idempotencyKey;

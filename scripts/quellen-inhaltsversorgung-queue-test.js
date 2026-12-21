@@ -817,7 +817,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
   await test("Eingebundene Leit- und Fachmedien sind mandatsübergreifend einmal vor Redaktionsschluss fällig", async () => {
     const { v1Sources } = require("../lib/helmut/sources");
     const medien = ["tagesschau-politik", "deutschlandfunk-politik"].map(id =>
-      ({ ...v1Sources.find(s => s.id === id), retrievalPathId: `rp-${id}` }));
+      ({ ...v1Sources.find(s => s.id === id), active: true, retrievalPathId: `rp-${id}` }));
     const iRights = { id: "fach-irights-rss", retrievalPathId: "rp-fach-irights-rss", type: "media",
       crawlMethod: "rss", rssUrl: "https://irights.info/feed", active: true };
     const fremd = { ...iRights, id: "fach-irights-kopie", retrievalPathId: "rp-fach-irights-kopie",
@@ -1105,6 +1105,23 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
           befund: [{ id: doc.id, status: "luecke", reason }] }),
         eagerUnderstanding: async () => { assert.fail("Modell ohne Inhalt"); }
       }), { auftragsDeadlineMs: start + 120000 }), { message: abschluss });
+    }
+  });
+  await test("Ein vor der Rechtepause geplanter Direktfeed endet auch mit alten Aktivwerten vor dem Abruf", async () => {
+    for (const id of ["deutschlandfunk-politik", "tagesschau-politik"]) {
+      const { rechtePause, rechtePauseSeit, ...quelle } = require("../lib/helmut/sources").v1Sources.find(q => q.id === id);
+      assert.equal(rechtePause, true);
+      const alt = { id: "geplanter-direktfeed", tenantId: null, firstDueAt: new Date(start).toISOString(), attempts: 1,
+        payload: { art: "geteilt", quelle: { ...quelle, active: true, retrievalPathId: `rp-${id}` } } };
+      const jetzt = Date.now;
+      try {
+        Date.now = () => Date.parse(rechtePauseSeit);
+        const ausgang = await P.HANDLER.source_fetch(alt, {
+          crawlAllSources: async () => { assert.fail("Pausierte Quelle abgerufen"); }
+        });
+        assert.deepEqual(ausgang, { ok: true, uebersprungen: true, grund: "quellenrechte-pausiert" });
+        assert.equal(ausgang.abrufErgebnis, undefined);
+      } finally { Date.now = jetzt; }
     }
   });
   await test("Fehlende Herausgeberfreigabe bleibt als belegte Rechte- und Textluecke sichtbar", async () => {

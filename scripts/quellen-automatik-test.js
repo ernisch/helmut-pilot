@@ -66,11 +66,15 @@ function welt() {
         ...Array.from({ length: Math.max(0, w.verbraucht) }, (_, i) => ({ schluessel: `quellenarbeit|slot|${i}`, verbraucht: 1 }))] : []);
       if (url.includes("lease_owner=like.")) return w.abgebrochene;
       if (url.includes("select=id&status=eq.laeuft")) return w.laufendeJobs || [];
-      assert.ok(url.startsWith("/rest/v1/helmut_jobs?")); assert.match(url, url.includes("job_type=in.") ? /limit=101/ : /limit=1/);
+      assert.ok(url.startsWith("/rest/v1/helmut_jobs?"));
       // Der Server filtert bewusst geschlossene Auftraege (Relevanzfenster/Obergrenze/
       // entfallener Bedarf) aus der Fehlerlesung. Die Ersatzantwort bildet genau die
       // gesendete Abfrage nach — keine zweite Absichtspruefung.
-      if (url.includes("status=eq.fehlgeschlagen")) return w.fehlgeschlagen.filter(j => orFilterLiest(j, url)).slice(0, 1);
+      if (url.includes("status=eq.fehlgeschlagen")) {
+        assert.match(url, /limit=20&/);
+        return w.fehlgeschlagen.filter(j => orFilterLiest(j, url)).slice(0, 20);
+      }
+      assert.match(url, url.includes("job_type=in.") ? /limit=101/ : /limit=1/);
       return url.includes("job_type=in.") ? w.faellig : w.offen.filter(j => orFilterLiest(j, url)).slice(0, 1);
     }
   };

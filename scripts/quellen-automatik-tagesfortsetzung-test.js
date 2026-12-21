@@ -5,7 +5,7 @@ const A = require("node:assert/strict"), Q = require("../lib/helmut/quellen-auto
 const ENV = { HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SOURCE_MODE: "on" };
 const day = "2026-11-13", now = Date.parse(day + "T04:00:00Z");
 function welt() {
-  const w = { plan: { zustand: "fertig", cursor: 1, auftraege: [{}] }, reads: [], alt: [],
+  const w = { plan: { zustand: "fertig", cursor: 1, auftraege: [{}] }, reads: [], alt: [], abrufbelege: [],
     offen: [{ id: "heute-gut" }], faellig: [{ id: "heute-gut", attempts: 0, max_attempts: 3 }], fehler: [],
     run: { runId: "synthetischer-slot", process: "warteschlange-crawl", status: "partial",
       startedAt: day + "T03:15:00Z", finishedAt: day + "T03:19:00Z",
@@ -20,6 +20,11 @@ function welt() {
       if (url.startsWith("/rest/v1/helmut_anbieter_fenster")) return [
         { schluessel: "quellenarbeit|fenster", verbraucht: 1 },
         { schluessel: "quellenarbeit|slot|03:15", verbraucht: 1 } ];
+      if (url.startsWith("/rest/v1/source_crawl_telemetry?")) {
+        A.match(url, /run_id=eq.einzelabruf&planned_process=eq.source_fetch/);
+        A.match(url, /order=started_at.asc&limit=4$/);
+        return w.abrufbelege;
+      }
       const decoded = decodeURIComponent(url);
       A.match(decoded, /last_seen_window.gte.2026-11-13/);
       A.match(decoded, /last_seen_window.lt.2026-11-14/);
@@ -39,6 +44,27 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
   await test("bestaetigter isolierter Terminalfehler laesst brauchbare Tagesarbeit fortschreiten", async () => {
     const w = welt(); w.fehler = [{ id: "heute-einzelproblem" }];
     A.equal((await w.pruefe()).grund, "automatik-restarbeit");
+  });
+  await test("drei belegte Verbindungsabbrüche sperren den modellfreien Profilnachlauf nicht", async () => {
+    const w = welt();
+    w.faellig = [{ ...w.faellig[0], job_type: "briefing_materialization", tenant_id: "m1",
+      idempotency_key: "briefing_materialization|m1|profil|" + "a".repeat(64) }];
+    w.fehler = [{ id: "einzelabruf", job_type: "source_fetch", tenant_id: null, last_error: "read ECONNRESET",
+      attempts: 3, max_attempts: 3, first_claimed_at: day + "T03:15:00Z", finished_at: day + "T03:18:00Z" }];
+    const abrufe = [15, 16, 17].map(minute => ({ source_id: "fach-rki-rss", status: "error", error_code: "connection",
+      started_at: `${day}T03:${minute}:01Z`, finished_at: `${day}T03:${minute}:02Z`, found_documents: 0, new_documents: 0 }));
+    const pruefen = () => Q.pruefe({ env: ENV, now: () => Date.parse(day + "T08:00:00Z"), deps: w.deps, ganztags: true });
+    w.abrufbelege = abrufe;
+    A.equal((await pruefen()).grund, "automatik-profilnachlauf");
+    for (const abweichung of [[], abrufe.slice(1), [abrufe[0], abrufe[0], abrufe[2]],
+      [...abrufe.slice(0, 2), { ...abrufe[2], new_documents: 1 }],
+      [...abrufe.slice(0, 2), { ...abrufe[2], error_code: "unknown" }]]) {
+      w.abrufbelege = abweichung;
+      A.equal((await pruefen()).grund, "automatik-startfehler");
+    }
+    w.abrufbelege = abrufe;
+    w.fehler.push({ id: "zweiter-unbekannter-fehler" });
+    A.equal((await pruefen()).grund, "automatik-startfehler");
   });
   await test("Null gute Abschluesse mit vollstaendig bestaetigter Einzeljobbilanz ist kein globaler Crash", async () => {
     const w = welt(); Object.assign(w.run, { fehlerklasse: "lease-ohne-fortschritt", zielmenge: 21,

@@ -25,7 +25,9 @@ test("Politische Meldungen bleiben politisch – auch mit Anzeigenwort", () => {
     "Fachkräftemangel: Regierung plant neue Ausbildungsoffensive",
     "Arbeitsmarkt: Arbeitslosigkeit sinkt im November",
     "Ausschuss für Arbeit und Soziales berät über Tarifbindung",
-    "Die Linke fordert höhere Löhne in der Pflege"
+    "Die Linke fordert höhere Löhne in der Pflege",
+    "BMAS fördert KI-Projekte von Unternehmen – jetzt bewerben!",
+    "Jetzt bewerben für den Bundesteilhabepreis 2027"
   ]) assert.equal(N.istNichtPolitisch({ title }), false, title);
 });
 
