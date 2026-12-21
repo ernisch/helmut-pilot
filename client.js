@@ -12331,7 +12331,7 @@ function boundSourceNotice(source, articleHref) {
       || notice.articleTitle.length > 300 || typeof notice.changes !== "string" || !notice.changes.trim()
       || [source.sourceId, source.source_id].filter(v => v != null).some(v => v !== notice.sourceId)
       || (notice.sourceId === "fach-rki-johm-14611" ? !Number.isFinite(Date.parse(notice.publishedAt)) : notice.publishedAt !== null)
-      || [source.publishedAt, source.published_at].filter(v => v != null)
+      || [source.publishedAt, source.published_at].filter(v => v != null && v !== "")
         .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
     return notice;
   }

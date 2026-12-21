@@ -157,7 +157,7 @@ test("Fachpublikationen zeigen Autoren, Lizenz und gebundene Originale in Briefi
     const sourceNotice = { sourceId: q.id, articleUrl: url, originalUrl: q.original, articleTitle: "Beispielstudie",
       publishedAt, licenseUrl: q.lizenz, scope: "licensed_abstract_excerpt", originalLabel: "Originalpublikation",
       text: `Anna Beispiel · ${q.name} · DOI ${q.doi} · ${q.lizenzname}`, changes: "Redaktionelle Zusammenfassung." };
-    const source = { sourceId: q.id, publishedAt, url, itemUrl: url, sourceUrl: url,
+    const source = { sourceId: q.id, publishedAt: publishedAt ?? "", url, itemUrl: url, sourceUrl: url,
       title: sourceNotice.articleTitle, name: q.name, sourceNotice };
     for (const ansicht of ["Briefinglink", "Lage", "RadarArtikel"]) {
       const html = renderers[ansicht](source);

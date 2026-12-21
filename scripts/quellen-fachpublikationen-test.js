@@ -11,7 +11,7 @@ const R = require("../lib/helmut/artikel-tagesrelevanz");
 const D = require("../lib/helmut/source-demand");
 
 const [rki, bibb] = F.QUELLEN;
-const text = "Die Auswertung beschreibt Ergebnisse einer Untersuchung und grenzt die zugrunde liegende Methode ein.";
+const text = "Die Auswertung beschreibt Ergebnisse einer Untersuchung und grenzt die zugrunde liegende Methode ein. ".repeat(16).trim();
 const beispiele = [
   [rki, `<GetRecord><record><header><identifier>oai:edoc.rki.de:176904/14172</identifier>
     <setSpec>col_176904_46</setSpec></header><metadata>
@@ -62,6 +62,15 @@ for (const [quelle, seite, tag] of beispiele) {
     assert.equal(R.pruefe(gueltig.items[0], fenster).geeignet, true);
     assert.equal(R.pruefe(roh, fenster).geeignet, true);
     assert.equal(R.pruefe(roh, { ...fenster, jetztMs: Date.parse("2027-01-05T17:00:00Z") }).geeignet, false);
+    const L = require("../lib/helmut/lage-quellenbeleg");
+    const lageQuellen = doc => L.baueEingabe([{ vorgang_id: "vg-fach" }], { "vg-fach": [doc] }, new Date(fenster.jetztMs));
+    assert.deepEqual(lageQuellen({ ...roh, summary: roh.summary + " Zusatz." }), []);
+    if (tag) {
+      assert(roh.summary.length > 1400);
+      assert.equal(lageQuellen(roh)[0].quellenbelege[0].auszug, roh.summary);
+    } else {
+      assert.deepEqual(lageQuellen(roh), []);
+    }
     if (mitteilung) {
       assert.equal(R.pruefe(roh, fenster).grund, "fachpublikation-bekanntgabe-fenster");
       assert.equal((await lauf(source, seite, quelle.url, mitteilung.replace("15.12.2026", "16.12.2026"))).ok, false);
