@@ -34,6 +34,7 @@ const fields=Object.fromEntries(prompt.split("\n").filter(x=>/^(MANDAT|QUELLEN|A
 A.deepEqual(fields.QUELLEN,result);A.deepEqual(fields.ABSAETZE,paragraphs);
 A.deepEqual(fields.MANDAT,Q.externerMandatskontext(profile));
 A.deepEqual(fields.MANDAT.fachaufgaben,["Pflegeversicherung"]);
+A(fields.MANDAT.schwerpunkte.includes("Pflegeversicherung"));
 A(!/Privatmarker|example\.invalid/.test(prompt));
 A(prompt.includes("genau ein Urteil fuer jedes Paar"));A(prompt.includes(Q.ZEITREGEL));
 A.deepEqual(Q.pruefQuellen([],[]),[]);
