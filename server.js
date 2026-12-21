@@ -5496,12 +5496,16 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
       quellen: frischeKontext.lauf ? frischeKontext.lauf.quellen : null,
       // Weitere Prioritäten liegen getrennt vom Hauptvorgang. Beide gehören
       // zur sichtbaren Meldungsmenge; sonst wird eine Einzelmeldung zur Ruhe.
-      items: hasState ? [state.primaryItem, ...(Array.isArray(state.items) ? state.items : [])].filter(Boolean) : [],
+      items: state?.emptyState?.kind === "information"
+        ? (briefing.items || []).filter(item => item.aktuellerInformationsbeleg).map(item => ({
+          ...item, meldungAt: item.primarySource?.publishedAt || item.informationsQuelltag
+        }))
+        : hasState ? [state.primaryItem, ...(Array.isArray(state.items) ? state.items : [])].filter(Boolean) : [],
       fenster: frischeKontext.fenster
     });
     // Frische globale Daten belegen keine abgeschlossene Mandatsversorgung.
     // Die Frische bleibt erhalten; Versorgungsreste und Datenfehler sind keine Ruhe.
-    if (vertrag.ruhelage && lueckenHinweis) {
+    if (vertrag.ruhelage && (lueckenHinweis || state?.emptyState?.kind === "information")) {
       vertrag = { ...vertrag, ruhelage: false, hinweis: lueckenHinweis };
     }
     if (frischeKontext.speicherFehler) vertrag.speicherFehler = frischeKontext.speicherFehler;
@@ -5518,12 +5522,12 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
   const teil = briefing.vorlaeufigerBriefingstand, paket = briefing.paketStatus;
   const gepruefterTeilstand = Boolean(teil?.version === 1 && teil.zustand === "vorlaeufig"
     && (teil.quittungGebunden === true || teil.quittungGebunden === false)
-    && teil.quellenversorgung === "offen" && teil.tagesprioritaet === "offen"
+    && teil.quellenversorgung === "offen" && ["offen", "kein-handlungsbedarf"].includes(teil.tagesprioritaet)
     && Array.isArray(teil.absaetze) && teil.absaetze.length
     && paket?.zustand === "teilweise" && paket.vollstaendig === false
     && paket.quittungGebunden === teil.quittungGebunden
     && paket.tag === teil.tag && briefing.gespeicherterNachweis?.erzeugtAm === teil.paketErzeugtAm
-    && state?.status === "empty" && state.emptyState?.kind === "gap" && !state.errorState && !state.staleState
+    && state?.status === "empty" && ["gap", "information"].includes(state.emptyState?.kind) && !state.errorState && !state.staleState
     && !state.primaryItem && !state.primaryVorgangId && !state.items?.length
     && frischeKontext?.speicherFehler === "tagespaket-quittung-fehlt");
   const teilstandText = teil?.quittungGebunden === true

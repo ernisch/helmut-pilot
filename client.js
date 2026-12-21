@@ -6867,9 +6867,11 @@ function renderHstandHeader(state, sammler) {
   // Slot-Name eines Tages, den es nicht gibt.
   const vertrag = state && state.frischeVertrag;
   const vertragOffen = Boolean(vertrag && vertrag.aktuell === false);
-  const vorlaeufig = briefingTeilstandAbsaetze(state).length > 0;
+  const gepruefterBriefingstand = briefingTeilstandAbsaetze(state).length > 0;
+  const vorlaeufig = gepruefterBriefingstand && briefing.vorlaeufigerBriefingstand.zustand === "vorlaeufig";
   const st = vorlaeufig ? { label: "Vorläufiger Stand", tone: "warn" } : vertragOffen
     ? HSTAND_STATUS_LABEL.nicht_aktuell
+    : gepruefterBriefingstand ? { label: "Informationsbedarf", tone: "ok" }
     : lageEinordnungFehlt() ? { label: "Teilfassung", tone: "warn" }
     : hstandCurrentQuiet(state)
       ? { label: "Aktuell", tone: "ok" }
@@ -6909,7 +6911,7 @@ function renderHstandHeader(state, sammler) {
   // (derselbe Wortlaut, ein Tippen entfernt) statt als lange Textwand direkt unter dem Status.
   const zeitTeile = [
     state.primaryItem ? (when ? `Quellenstand: ${when}` : "Quellenstand nicht belegt") : "",
-    vorlaeufig ? `Teilfassung erstellt: ${hstandWhen(briefing.vorlaeufigerBriefingstand.paketErzeugtAm)}`
+    gepruefterBriefingstand ? `${teilpaket ? "Teilfassung" : "Briefing"} erstellt: ${hstandWhen(briefing.vorlaeufigerBriefingstand.paketErzeugtAm)}`
       : created ? `${teilpaket ? "Teilfassung erstellt" : "Briefing erstellt"}: ${created}`
         : briefing?.reason === "tagespaket-fehlt" ? ""
           : "Erstellungszeit des Briefings nicht belegt"
@@ -7170,30 +7172,39 @@ function hstandCurrentQuiet(state) {
 function briefingTeilstandAbsaetze(state) {
   const marker = briefing?.vorlaeufigerBriefingstand, paket = briefing?.paketStatus,
     proof = briefing?.gespeicherterNachweis, data = briefing?.lageBriefing;
-  if (!marker || marker.version !== 1 || marker.zustand !== "vorlaeufig"
-    || marker.quellenversorgung !== "offen" || marker.tagesprioritaet !== "offen"
-    || briefing.available !== true || state?.status !== "empty" || state.emptyState?.kind !== "gap"
+  const vorlaeufig = marker?.zustand === "vorlaeufig" && marker.quellenversorgung === "offen"
+    && paket?.zustand === "teilweise" && paket.vollstaendig === false;
+  const informativ = marker?.zustand === "informativ" && marker.quellenversorgung === "kein-bekannter-rueckstand"
+    && paket?.zustand === "gespeichert" && paket.vollstaendig === true && marker.quittungGebunden === true;
+  if ((!vorlaeufig && !informativ) || marker.version !== 1
+    || !["offen", "kein-handlungsbedarf"].includes(marker.tagesprioritaet)
+    || briefing.available !== true || state?.status !== "empty" || !["gap", "information"].includes(state.emptyState?.kind)
+    || (informativ && (state.emptyState.kind !== "information" || marker.tagesprioritaet !== "kein-handlungsbedarf"))
     || state.primaryItem || state.primaryVorgangId || state.errorState || state.staleState
     || !profile?.id || profile.id !== activePoliticianId || state.profileId !== profile.id
     || (state.tenantId != null && state.tenantId !== profile.id)
-    || state.versorgung?.zustand !== "offen" || paket?.zustand !== "teilweise" || paket.vollstaendig !== false
+    || state.versorgung?.zustand !== marker.quellenversorgung
     || (marker.quittungGebunden !== true && marker.quittungGebunden !== false)
     || paket.quittungGebunden !== marker.quittungGebunden
     || paket.tag !== marker.tag || proof?.auswahl !== "aktuell"
     || proof.erzeugtAm !== marker.paketErzeugtAm || !Number.isFinite(Date.parse(marker.paketErzeugtAm))
     || data?.teilstand || data?.qualitaet?.teilstand || !Array.isArray(marker.absaetze)
-    || !marker.absaetze.length || marker.absaetze.length !== data?.paragraphs?.length) return [];
+    || !marker.absaetze.length || !Array.isArray(data?.paragraphs) || marker.absaetze.length > data.paragraphs.length) return [];
   const berlinDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" });
-  if (marker.tag !== berlinDay.format(new Date()) || marker.tag !== berlinDay.format(new Date(marker.paketErzeugtAm))
+  if ((marker.tagesprioritaet === "offen" && marker.absaetze.length !== data.paragraphs.length)
+    || marker.tag !== berlinDay.format(new Date()) || marker.tag !== berlinDay.format(new Date(marker.paketErzeugtAm))
     || Date.parse(marker.paketErzeugtAm) > Date.now()) return [];
   const checked = lageGepruefteAbsaetze(data), result = [];
-  for (const [i, ref] of marker.absaetze.entries()) {
+  let vorher = -1;
+  for (const ref of marker.absaetze) {
     if (!ref || typeof ref !== "object" || Array.isArray(ref)
+      || !Number.isSafeInteger(ref.index) || ref.index <= vorher
       || !Array.isArray(ref.vorgangIds) || !Array.isArray(ref.quellenIds)) return [];
-    const p = data.paragraphs[i];
-    if (ref.index !== i || !checked.includes(p) || JSON.stringify(ref.vorgangIds) !== JSON.stringify(p.vorgangIds)
+    const p = data.paragraphs[ref.index];
+    if (!checked.includes(p) || JSON.stringify(ref.vorgangIds) !== JSON.stringify(p.vorgangIds)
       || JSON.stringify(ref.quellenIds) !== JSON.stringify(p.sources.map(q => q.quelleId))
       || p.sources.some(q => !Number.isFinite(Date.parse(q.publishedAt)))) return [];
+    vorher = ref.index;
     result.push(p);
   }
   return result;
@@ -7208,14 +7219,16 @@ function renderBriefingTeilstand(state) {
   const absatz = p => `<article><p data-ui-briefing-absatz>${escapeHtml(p.text)}</p>
         <div class="vsheet-sources">${p.sources.map(vsheetSourceRow).join("")}</div></article>`;
   // Profilgebundene Lücken und eine unbestätigte Abdeckung stehen im Kopf.
-  const versorgungshinweis = Array.isArray(state.versorgung.informationsluecken)
-    ? "" : "Die Quellenversorgung ist noch unvollständig. ";
-  const hinweise = `<p class="ui-evidence-note">${versorgungshinweis}Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt. Die folgenden Einordnungen sind geprüft und belegt; sie sind keine Tagespriorität.</p>
+  const vorlaeufig = briefing.vorlaeufigerBriefingstand.zustand === "vorlaeufig";
+  const titel = vorlaeufig ? "Vorläufiger Briefingstand" : "Morgenbriefing";
+  const versorgungshinweis = vorlaeufig && !Array.isArray(state.versorgung.informationsluecken)
+    ? "Die Quellenversorgung ist noch unvollständig. " : "";
+  const hinweise = `<p class="ui-evidence-note">${versorgungshinweis}Ein konkreter Handlungsbedarf ist derzeit nicht belegt.</p>
     ${briefing.vorlaeufigerBriefingstand.quittungGebunden === true ? "" : '<p class="ui-evidence-note">Für den heutigen Morgenlauf liegt noch keine Quittung vor. Gezeigt werden ausschließlich geprüfte Einordnungen aus dem gespeicherten Tagespaket.</p>'}`;
   // Ruhige Ansicht: erster geprüfter Absatz mit Quelle; Hinweise und weitere Einordnungen
   // liegen unter EINEM „Mehr“. Nichts entfällt; der Status „Vorläufiger Stand“ steht im Kopf.
-  return `<section class="ui-lage-einordnung" data-ui-briefing-teilstand aria-label="Vorläufiger Briefingstand">
-    <h2>Vorläufiger Briefingstand</h2>
+  return `<section class="ui-lage-einordnung" data-ui-briefing-teilstand aria-label="${titel}">
+    <h2>${titel}</h2>
     <div class="ui-briefing-teilstand-inhalt">${absatz(paragraphs[0])}</div>
     <details class="ui-teilstand-mehr"><summary>Mehr</summary>${hinweise}${paragraphs.slice(1).map(absatz).join("")}</details>
   </section>`;
@@ -7235,8 +7248,10 @@ function hstandStandQuelle(item) {
     if (!href) continue;
     // Nur ein echtes Publikationsdatum heißt „Veröffentlicht“; fehlt es, wird das
     // Abrufdatum als solches benannt (keine erfundene Veröffentlichung).
-    const published = hstandWhen(q.publishedAt);
-    return { href, name: hstandText(q.name) || hstandText(q.sourceName) || hstandText(item.sourceName), when: published || hstandWhen(q.retrievedAt), whenLabel: published ? "Veröffentlicht" : "Abgerufen" };
+    const tag = q === item.primarySource && /^\d{4}-\d{2}-\d{2}$/.test(item.informationsQuelltag || "")
+      ? item.informationsQuelltag.split("-").reverse().join(".") : "";
+    const published = hstandWhen(q.publishedAt) || tag;
+    return { href, quelle: q, name: hstandText(q.name) || hstandText(q.sourceName) || hstandText(item.sourceName), when: published || hstandWhen(q.retrievedAt), whenLabel: published ? "Veröffentlicht" : "Abgerufen" };
   }
   return null;
 }
@@ -7264,7 +7279,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     const summary = hstandText(item.summary);
     const why = hstandText(item.whyItMatters);
     // Design 17.12.2026: „Möglicher nächster Schritt“ wieder zeigen (nur aus dem belegten Feld, nie doppelt).
-    const schrittRoh = hstandText(item.recommendedAction || item.recommendation);
+    const schrittRoh = folge ? hstandText(item.recommendedAction || item.recommendation) : "";
     const schritt = schrittRoh && schrittRoh !== why && schrittRoh !== summary ? schrittRoh : "";
     const verfahrenshinweis = hstandText(item.verfahrenshinweis);
     const quelle = hstandStandQuelle(item);
@@ -7284,7 +7299,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
       ${schritt ? `<p class="hstand-body hstand-stand-why hstand-stand-schritt"><span class="hstand-stand-why-label">Möglicher nächster Schritt</span>${escapeHtml(uiSieText(schritt))}</p>` : ""}
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${quelle.name ? ` · ${escapeHtml(quelle.name)}` : ""}</a>` : ""}
       ${quelle && quelle.when ? `<p class="hstand-stand-meta">${escapeHtml(quelle.whenLabel || "Abgerufen")}: ${escapeHtml(quelle.when)}</p>` : ""}
-      ${quelle ? renderSourceNotice(item, quelle.href) : ""}
+      ${quelle ? renderSourceNotice(quelle.quelle, quelle.href) : ""}
     </details></article>`;
   }).filter(Boolean);
   if (!karten.length) return "";
@@ -7323,10 +7338,12 @@ function renderHstandStateCard(state, kind) {
   const quiet = !isError && !disruption && hstandCurrentQuiet(state);
   const lageListe = (isError || disruption) ? [] : lageVisibleVorgaenge(lageData());
   const lageCount = lageListe.length;
+  const information = !isError && !disruption && es?.kind === "information";
   const satz = disruption ? title
     : isError ? "Ihr Briefing ist gerade nicht verfügbar. Bitte später erneut öffnen."
     : quiet ? "Für heute liegt nichts Neues für Sie vor."
     : paketFehlt ? "Ihr Briefing für heute wird noch erstellt."
+    : information ? "Belegte Informationen für Ihr Mandat"
     : (es && es.kind === "stale") ? "Ihr Briefing ist nicht mehr aktuell."
     : "Ihr Briefing für heute ist noch unvollständig.";
   const lageLine = quiet && lageCount
@@ -7337,12 +7354,14 @@ function renderHstandStateCard(state, kind) {
   // 04.12.2026: Zuerst die bereits bewerteten, relevanten Briefing-Vorgaenge
   // nennen (Decision != Ignorieren, mit oeffnender Quelle). Die Lage-Liste ist
   // nur Rueckfall — sie enthaelt auch fachfremde Karten und ist keine Auswahl.
-  const standKandidaten = (!isError && !disruption && !quiet && es && es.kind === "gap")
+  const hatSachstand = !isError && !disruption && !quiet && ["gap", "information", "stale"].includes(es?.kind);
+  const standKandidaten = hatSachstand
     ? ((briefing && Array.isArray(briefing.items)) ? briefing.items : [])
       .filter(item => item.decision !== "Ignorieren" && hasPreciseSource(item))
-      .sort((a, b) => (Number(b.finalScore) || 0) - (Number(a.finalScore) || 0))
+      .sort((a, b) => Number(b.aktuellerInformationsbeleg === true) - Number(a.aktuellerInformationsbeleg === true)
+        || (Number(b.finalScore) || 0) - (Number(a.finalScore) || 0))
     : [];
-  const standThemen = (!isError && !disruption && !quiet && es && es.kind === "gap")
+  const standThemen = hatSachstand
     ? (standKandidaten.length ? standKandidaten : lageListe).slice(0, 3)
       .map(v => lageField(v.displayTitle) || lageField(v.display_title) || lageDisplayHeadline(v.title)).filter(Boolean)
     : [];
@@ -7357,7 +7376,7 @@ function renderHstandStateCard(state, kind) {
     : standThemen.length
       ? `<p class="hstand-state-lage">In der Lage ${lageCount === 1 ? "steht 1 Thema" : `stehen ${lageCount} Themen`}${standCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
       : "";
-  const standKarten = (!isError && !disruption && !quiet && es && es.kind === "gap") ? standKandidaten.slice(0, 3) : [];
+  const standKarten = standKandidaten.slice(0, 3);
   const sammler = (compactCustomerLayout() && standKarten.length) ? { html: "" } : null;
   // Design 17.12.2026 (Handy, mit Stand-Liste): kurzer Link direkt unter der Liste statt des langen Satzes.
   const lageButton = lageCount
