@@ -12,6 +12,7 @@
 const fs = require("fs");
 const path = require("path");
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
+const { v1Sources } = require("../lib/helmut/sources");
 
 function q(v) {
   if (v === null || v === undefined) return "null";
@@ -79,6 +80,11 @@ function build() {
     ["id", "publisher_id", "legacy_source_id", "name", "method", "url", "query", "parser", "priority", "status", "activation_mode", "is_critical", "max_items", "represents_type"],
     m.retrievalPaths.map((p) => [q(p.id), q(p.publisher_id), q(p.legacy_source_id), q(p.name), q(p.method), q(p.url), q(p.query), q(p.parser), qint(p.priority), q(p.status), q(p.activation_mode), qbool(p.is_critical), qint(p.max_items), q(p.represents_type)]),
     "id", ["publisher_id", "method", "status", "priority"]));
+  const rechtePausen = v1Sources.filter(source => source.rechtePause === true).map(source => q(`rp-${source.id}`));
+  if (rechtePausen.length) {
+    out.push("update public.retrieval_paths set activation_mode = 'manual'");
+    out.push(`where id in (${rechtePausen.join(", ")}) and activation_mode <> 'manual';`);
+  }
   out.push("");
 
   // 6) package_paths

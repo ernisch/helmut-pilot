@@ -817,7 +817,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
   await test("Eingebundene Leit- und Fachmedien sind mandatsübergreifend einmal vor Redaktionsschluss fällig", async () => {
     const { v1Sources } = require("../lib/helmut/sources");
     const medien = ["tagesschau-politik", "deutschlandfunk-politik"].map(id =>
-      ({ ...v1Sources.find(s => s.id === id), retrievalPathId: `rp-${id}` }));
+      ({ ...v1Sources.find(s => s.id === id), active: true, retrievalPathId: `rp-${id}` }));
     const iRights = { id: "fach-irights-rss", retrievalPathId: "rp-fach-irights-rss", type: "media",
       crawlMethod: "rss", rssUrl: "https://irights.info/feed", active: true };
     const fremd = { ...iRights, id: "fach-irights-kopie", retrievalPathId: "rp-fach-irights-kopie",

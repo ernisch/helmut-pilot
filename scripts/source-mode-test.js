@@ -216,13 +216,11 @@ check("8d Bundesweg nicht betroffen", isLandesmodulPath({ id: "rp-bundestag", le
       plan: buildRelationalCrawlPlan({ ...katalog, retrievalPaths, profiles: [testPoliticianOne], legacySources: v1Sources })
     } });
     const dbQuellen = await ladeProfilquellen(katalog.retrievalPaths);
-    check("9c regulärer Katalog und Fallback behalten die beiden bisherigen Direktfeeds und lassen GovData ruhen",
-      [offSources, onSources, dbQuellen].every(quellen => medien.every(id => quellen.some(q => q.id === id && q.active))
+    check("9c Regulärer Katalog und Fallback beachten die Rechtepause, GovData bleibt inaktiv",
+      [offSources, onSources, dbQuellen].every(quellen => medien.every(id => quellen.every(q => q.id !== id || !q.active))
         && quellen.every(q => q.id !== govdata || !q.active)));
-    const pausierteQuellen = await ladeProfilquellen(katalog.retrievalPaths.map(weg => medien.includes(weg.legacy_source_id)
-      ? { ...weg, status: "paused", activation_mode: "manual" } : weg));
-    check("9d eine separate relationale Pause entnimmt beide Direktfeeds aus dem produktiven Plan",
-      pausierteQuellen.length > 0 && pausierteQuellen.every(q => !medien.includes(q.id)));
+    check("9d Der relationale Plan hält die registrierten pausierten Direktfeeds zurück",
+      dbQuellen.length > 0 && dbQuellen.every(q => !medien.includes(q.id)));
     process.env.HELMUT_SOURCE_MODE = "shadow";
     const shadowSources = await getSourcesForProfile(testPoliticianOne);
     check("9e shadow: Quellenliste byte-identisch zum alten Katalog (der Messblock verändert Quellen/Ergebnisse nie)",
