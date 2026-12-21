@@ -56,8 +56,9 @@ for (const [quelle, seite, tag] of beispiele) {
     assert.ok(Q.quellenhinweisFelder(roh, roh.canonical_url).sourceNotice);
     assert.ok(Q.quellenhinweisFelder({ ...roh, url: roh.canonical_url }, roh.canonical_url).sourceNotice);
     assert.equal(Q.quellenhinweis({ ...roh, url: `${roh.canonical_url}/anders` }), null);
-    assert.equal(D.amtlicheMorgenPrioritaet(source), 50);
-    assert.equal(D.amtlicheMorgenPrioritaet({ ...source, url: "https://example.invalid/anders" }), null);
+    assert.equal(D.amtlicheMorgenPrioritaet(source), null);
+    assert.equal(D.amtlicheArtikelPrioritaet(source), 50);
+    assert.equal(D.amtlicheArtikelPrioritaet({ ...source, url: "https://example.invalid/anders" }), null);
     const fenster = { tage: 14, jetztMs: Date.parse("2026-12-21T17:00:00Z") };
     assert.equal(R.pruefe(gueltig.items[0], fenster).geeignet, true);
     assert.equal(R.pruefe(roh, fenster).geeignet, true);
