@@ -208,9 +208,24 @@ check("8d Bundesweg nicht betroffen", isLandesmodulPath({ id: "rp-bundestag", le
     check("9a off: alter Katalog liefert Quellen", Array.isArray(offSources) && offSources.length > 0);
     check("9b on OHNE erreichbare relationale DB: Fallback = byte-identisch zum alten Katalog",
       JSON.stringify(onSources.map((s) => s.id)) === JSON.stringify(offSources.map((s) => s.id)));
+    const medien = ["tagesschau-politik", "deutschlandfunk-politik"];
+    const govdata = require("../lib/helmut/quellen-bundesregierung-govdata").ID;
+    const { v1Sources } = require("../lib/helmut/sources");
+    const katalog = require("../lib/helmut/quellenarchitektur/catalog").buildCatalog();
+    const ladeProfilquellen = retrievalPaths => getSourcesForProfile(testPoliticianOne, { planCache: {
+      plan: buildRelationalCrawlPlan({ ...katalog, retrievalPaths, profiles: [testPoliticianOne], legacySources: v1Sources })
+    } });
+    const dbQuellen = await ladeProfilquellen(katalog.retrievalPaths);
+    check("9c regulärer Katalog und Fallback behalten die beiden bisherigen Direktfeeds und lassen GovData ruhen",
+      [offSources, onSources, dbQuellen].every(quellen => medien.every(id => quellen.some(q => q.id === id && q.active))
+        && quellen.every(q => q.id !== govdata || !q.active)));
+    const pausierteQuellen = await ladeProfilquellen(katalog.retrievalPaths.map(weg => medien.includes(weg.legacy_source_id)
+      ? { ...weg, status: "paused", activation_mode: "manual" } : weg));
+    check("9d eine separate relationale Pause entnimmt beide Direktfeeds aus dem produktiven Plan",
+      pausierteQuellen.length > 0 && pausierteQuellen.every(q => !medien.includes(q.id)));
     process.env.HELMUT_SOURCE_MODE = "shadow";
     const shadowSources = await getSourcesForProfile(testPoliticianOne);
-    check("9c shadow: Quellenliste byte-identisch zum alten Katalog (der Messblock verändert Quellen/Ergebnisse nie)",
+    check("9e shadow: Quellenliste byte-identisch zum alten Katalog (der Messblock verändert Quellen/Ergebnisse nie)",
       JSON.stringify(shadowSources.map((s) => s.id)) === JSON.stringify(offSources.map((s) => s.id)));
   } finally {
     if (prevMode === undefined) delete process.env.HELMUT_SOURCE_MODE; else process.env.HELMUT_SOURCE_MODE = prevMode;

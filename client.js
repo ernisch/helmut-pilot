@@ -12308,9 +12308,27 @@ function destatisSourceNoticeUrl(value) {
   } catch (_) { return ""; }
 }
 
+function regierungGovdataNoticeUrl(value) {
+  if (typeof value !== "string" || value.length > 550) return "";
+  return /^https:\/\/(?:www\.)?bundesregierung\.de\/breg-de\/aktuelles\/[a-z0-9-]+-[1-9]\d{5,9}$/u.test(value) ? value : "";
+}
+
 function boundSourceNotice(source, articleHref) {
   const notice = source && source.sourceNotice;
   if (!notice || typeof notice !== "object" || typeof notice.text !== "string" || !notice.text.trim()) return null;
+  if (notice.sourceId === "bundesregierung-presse-govdata-rss") {
+    const article = regierungGovdataNoticeUrl(notice.articleUrl), original = regierungGovdataNoticeUrl(notice.originalUrl);
+    const ohneWww = url => url.replace("https://www.", "https://");
+    if (!article || article !== articleHref || !original || ohneWww(article) !== ohneWww(original)
+      || [source.sourceId, source.source_id].filter(v => v != null).some(v => v !== notice.sourceId)
+      || !["licensed_rss_excerpt", "title_link_metadata"].includes(notice.scope)
+      || notice.licenseUrl !== "https://www.govdata.de/ckan/api/3/action/package_show?id=bundesregierung--pressemitteilungen"
+      || typeof notice.articleTitle !== "string" || !notice.articleTitle.trim() || notice.articleTitle.length > 300
+      || !Number.isFinite(Date.parse(notice.publishedAt))
+      || [source.publishedAt, source.published_at].filter(v => v != null)
+        .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
+    return notice;
+  }
   if (notice.sourceId === "fach-irights-rss") {
     const article = irightsSourceNoticeUrl(notice.articleUrl);
     const licensed = notice.scope === "licensed_rss_excerpt";
@@ -12364,8 +12382,10 @@ function renderSourceNotice(source, articleHref = source && (source.itemUrl || s
   if (!notice) return "";
   const original = notice.sourceId === "fach-irights-rss"
     ? irightsSourceNoticeUrl(notice.originalUrl, notice.scope === "licensed_rss_excerpt")
+    : notice.sourceId === "bundesregierung-presse-govdata-rss" ? regierungGovdataNoticeUrl(notice.originalUrl)
     : notice.sourceId === "fach-destatis-aktuell-rss" ? destatisSourceNoticeUrl(notice.originalUrl) : sourceNoticeHref(notice.originalUrl);
-  const license = notice.sourceId === "fach-destatis-aktuell-rss" ? notice.licenseUrl : sourceNoticeHref(notice.licenseUrl);
+  const license = ["fach-destatis-aktuell-rss", "bundesregierung-presse-govdata-rss"].includes(notice.sourceId)
+    ? notice.licenseUrl : sourceNoticeHref(notice.licenseUrl);
   const changes = typeof notice.changes === "string" ? notice.changes.trim() : "";
   const originalLabel = typeof notice.originalLabel === "string" && notice.originalLabel.trim() ? notice.originalLabel : "Originalquelle";
   const date = bundespulsPublicationUnknown(source, articleHref) ? " Veröffentlichungsdatum unbekannt." : "";
