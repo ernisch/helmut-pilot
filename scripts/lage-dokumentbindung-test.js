@@ -241,16 +241,18 @@ assert.equal(Q.pruefe(altParagraph, altQuellen, altReview).ok, true,
 // keinen Bezug zum Auswaertigen Ausschuss; kein Laender-Muster, kein
 // pauschales Titelverbot. Der gegebene Eritrea-Negativfall wird ausdruecklich
 // erfasst und von einem separaten fehlenden Profilbezug unterschieden.
-assert.match(generator, /Ueberschrift selbst eine konkrete Handlung, einen Vorschlag, eine Entwicklung oder eine zugeschriebene Sachbehauptung/);
+assert.match(generator, /nutze den Titel nur bei einer konkreten Handlung, einem Vorschlag, einer Entwicklung oder einer zugeschriebenen Sachbehauptung/);
 assert.match(generator, /Ueberschrift mit konkreter Aussage bleibt nutzbar/);
+assert.match(generator, /Nenne eine berichtende oder zitierte Stelle nur, wenn Titel oder Auszug ihr diese Rolle ausdrücklich zuweisen/);
 assert(!/Fehlt ein Auszug, liegt NUR eine Ueberschrift vor: als Bericht der genannten Quelle kennzeichnen/.test(generator),
   "der widerspruechliche Titelhinweis im Generatorprompt ist beseitigt");
 assert.match(generator, /auslaendischer Ort oder Auslandsbezug allein begruendet keinen fachlichen Bezug zum Auswaertigen Ausschuss/);
 assert.match(generator, /Entwicklungs- oder Fischereiprojekt ist nicht allein deshalb aussenpolitisch/);
 assert(!/Eritrea/i.test(generator), "kein Laender-Muster im Generatorprompt");
-assert.match(redaktion, /Ueberschrift selbst eine konkrete Handlung, einen Vorschlag, eine Entwicklung oder eine zugeschriebene Sachbehauptung/);
+assert.match(redaktion, /der Titel eine konkrete Handlung, einen Vorschlag, eine Entwicklung oder eine zugeschriebene Sachbehauptung nennt/);
 assert.match(redaktion, /auch bei einer einzelnen Ueberschrift/);
 assert.match(redaktion, /Ueberschrift mit konkreter Aussage bleibt/);
+assert.match(redaktion, /Eine Rolle als berichtende, fordernde oder handelnde Stelle muss Titel oder Auszug tragen/);
 assert(!/Bei einer blossen Ueberschrift darf der Absatz ausschliesslich deren Aussage als Bericht der Quelle wiedergeben/.test(redaktion),
   "der widerspruechliche Titelhinweis im Reviewerprompt ist beseitigt");
 assert.match(redaktion, /auslaendischer Ort oder Auslandsbezug allein begruendet keinen Bezug zum Auswaertigen Ausschuss/);
