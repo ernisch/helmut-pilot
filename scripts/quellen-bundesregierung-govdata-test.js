@@ -1,7 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
+const https = require("node:https");
 const vm = require("node:vm");
 const G = require("../lib/helmut/quellen-bundesregierung-govdata");
 const C = require("../lib/helmut/crawler");
@@ -70,6 +72,32 @@ const antwort = (body, finalUrl = G.URL_XML) => async (url) => {
   assert.equal(gesperrt.summary, null);
   assert.equal(H.quellenhinweis(gesperrt).scope, "title_link_metadata");
   assert.equal(H.istNurFeedDokument(gesperrt), true);
+  const privat = listenEintrag(adresse, `Die Verwendung des Textes ist nur für private, nichtkommerzielle Zwecke gestattet. ${text}`);
+  const mitLizenzfeld = original.replace("</item>", "<license>Nur für private und nichtkommerzielle Verwendung</license></item>");
+  const mitLizenzlink = original.replace("</item>", '<license href="https://example.invalid/nutzungsbedingungen" /></item>');
+  for (const eintrag of [privat, mitLizenzfeld, mitLizenzlink]) {
+    const [nurTitel] = await C.crawlSource(G.QUELLE, { fetchUrl: antwort(`<items>${eintrag}</items>`) });
+    const dokument = D.toRawDocumentRow(nurTitel);
+    assert.equal(dokument.summary, null);
+    assert.equal(H.quellenhinweis(dokument).scope, "title_link_metadata");
+  }
+
+  const originalesGet = https.get;
+  const abrufe = [];
+  let antwortkopf = { statusCode: 302, headers: { location: "https://example.invalid/anderes.xml" } };
+  try {
+    https.get = (url, _optionen, empfangen) => {
+      abrufe.push(url);
+      const request = new EventEmitter();
+      const response = Object.assign(new EventEmitter(), antwortkopf, { destroy() {} });
+      queueMicrotask(() => empfangen(response));
+      return request;
+    };
+    await assert.rejects(C.crawlSource(G.QUELLE), /govdata-antwort-nicht-gebunden/u);
+    antwortkopf = { statusCode: 200, headers: { "tdm-reservation": "1" } };
+    await assert.rejects(C.crawlSource(G.QUELLE), /govdata-nutzungsvorbehalt/u);
+    assert.deepEqual(abrufe, [G.URL_XML, G.URL_XML]);
+  } finally { https.get = originalesGet; }
 
   await assert.rejects(C.crawlSource(G.QUELLE, { fetchUrl: antwort(feed, "https://example.invalid/export.xml") }), /govdata-antwort-nicht-gebunden/u);
   await assert.rejects(C.crawlSource(G.QUELLE, { fetchUrl: antwort(`<items>${original}`) }), /govdata-xml-ungueltig/u);
