@@ -2318,7 +2318,7 @@ async function handleRequest(request, response) {
             vorgaenge: (res.vorgaenge || []).length, ...(versorgung ? { versorgung } : {}),
             ...(diagnose ? { diagnose } : {}),
             ...(ergebnis.lageGespeichert && res.teilstand?.vollstaendig !== false && !rueckstand
-              && res.ausgangOffen !== true && !res.fachlichAbgewiesen ? {} : { ok: false }) };
+              && res.qualitaet?.teilstand !== true && res.ausgangOffen !== true && !res.fachlichAbgewiesen ? {} : { ok: false }) };
         } catch (error) {
           const diagnose = lageDiagnose.sichereDiagnose(error?.diagnose);
           const res = { available: false, reason: "profil-fehler", ...(diagnose ? { diagnose } : {}) };
