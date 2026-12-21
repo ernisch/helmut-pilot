@@ -689,6 +689,81 @@ function bindeTeststand(f) {
     A.match(html, /Keine zugeordneten Signale in dieser Ansicht/);
     A.doesNotMatch(html, /Keine belegten Hinweise im geprüften Zeitraum/);
   });
+  await test("Geprüfter Lage-Cache ergänzt nur die quittierte Teilfassung", async () => {
+    const f = await state({ partial: true });
+    const row = f.rows.get(f.row.id);
+    row.payload.lage = null;
+    row.payload.lageAnsicht = { available: true, paragraphs: [], vorgaenge: [1, 2].map(n => ({
+      ...f.lageAnsicht.vorgaenge[n - 1], id: "vg-rest", vorgangId: "vg-rest", anzeigeId: `vg-rest-${n}`
+    })) };
+    row.payload.briefing.currentHelmutState.versorgung.informationsluecken = ["Parlamentsmeldungen"];
+    row.payload.pruefung = B.pruefeInhalt(row.payload.briefing, null, null);
+    bindeTeststand(f);
+    const alt = clone(row), zeit = new Date(now.getTime() + 3600000);
+    const laufId = L.laufId(profile.id, day), alterLauf = f.rows.get(laufId);
+    alterLauf.payload = L.quittung({ ...alterLauf.payload, status: L.STATUS_INCOMPLETE,
+      ausgabeBeleg: alterLauf.payload.ausgabeBeleg });
+    const text = f.rows.get(fixture.fixture().text.id);
+    text.generated_at = text.payload.generatedAt = new Date(zeit.getTime() - 300000).toISOString();
+    const cacheAnsicht = B.lageAusgabe(text.payload);
+    const hinweis = { sourceType: "fachpublikation", text: "Synthetischer Quellenhinweis" };
+    cacheAnsicht.paragraphs[0].sources[0].sourceNotice = hinweis;
+    let ansicht = { ...cacheAnsicht, paragraphs: [] }, versuche = 0;
+    f.storage.saveRenderedBriefingV3 = async entry => {
+      if (++versuche === 1) throw Error("Erste Quittung nicht angekommen");
+      f.rows.set(entry.id, clone(entry));
+      return { saved: true };
+    };
+    const nachzug = require("../lib/helmut/paket-nachzug");
+    const opts = { now: () => zeit, storage: f.storage, ladeProfile: async () => [profile],
+      quellenBis: require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss,
+      deps: { isActiveMandate: () => true }, buildBriefing: async () => ({ reason: "store-error" }),
+      buildLage: async (_p, einstellungen) => { A.equal(einstellungen.cacheOnly, true); return ansicht; } };
+    A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 0);
+    A.deepEqual(f.rows.get(row.id), alt);
+    ansicht = cacheAnsicht;
+    const lesen = f.storage.getRenderedBriefingV3;
+    const fremderStand = clone(alt);
+    fremderStand.payload.erzeugtAm = fremderStand.generated_at = new Date(zeit.getTime() - 30000).toISOString();
+    fremderStand.payload.briefing.currentRadarState.articles.push({ title: "Zwischenzeitlicher Radarstand" });
+    fremderStand.payload.quellenStand = D.quellenStand(fremderStand.payload);
+    fremderStand.payload.inhaltHash = B.inhaltHash(fremderStand.payload);
+    f.storage.getRenderedBriefingV3 = async (...args) => {
+      const ergebnis = await lesen(...args);
+      if (args[1] === "lage") f.rows.set(row.id, fremderStand);
+      return ergebnis;
+    };
+    A.equal((await nachzug.nachziehen(opts)).gruende["briefing-paket-zwischenzeitlich-geaendert"], 1);
+    A.deepEqual(f.rows.get(row.id), fremderStand);
+    f.storage.getRenderedBriefingV3 = lesen;
+    f.rows.set(row.id, clone(alt));
+    let lageLesungen = 0;
+    f.storage.getRenderedBriefingV3 = async (...args) => {
+      const ergebnis = await lesen(...args);
+      if (args[1] === "lage" && ++lageLesungen === 2) return { ...ergebnis, payload: null };
+      return ergebnis;
+    };
+    A.equal((await nachzug.nachziehen(opts)).gruende["briefing-lage-zwischenzeitlich-geaendert"], 1);
+    A.deepEqual(f.rows.get(row.id), alt);
+    f.storage.getRenderedBriefingV3 = lesen;
+    A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 0);
+    A.equal((await f.read({ now: zeit })).briefing.lageBriefing?.paragraphs?.length ?? 0, 0);
+    const ergebnis = await nachzug.nachziehen(opts);
+    const nachher = (await f.read({ now: zeit })).briefing;
+    A.equal(ergebnis.teilstandVeroeffentlicht, 1);
+    A.equal(ergebnis.aufgewertet, 0);
+    A.equal(nachher.paketStatus.vollstaendig, false);
+    A.equal(nachher.paketStatus.quittungGebunden, true);
+    A.deepEqual(nachher.lageBriefing.paragraphs.map(p => p.text), cacheAnsicht.paragraphs.map(p => p.text));
+    A.ok(nachher.lageBriefing.vorgaenge.some(k => k.sources.some(q => q.sourceNotice?.text === hinweis.text)));
+    A.deepEqual(nachher.lageBriefing.vorgaenge.filter(k => k.vorgangId === "vg-rest").map(k => k.anzeigeId), ["vg-rest-1", "vg-rest-2"]);
+    A.deepEqual(f.rows.get(row.id).payload.briefing, alt.payload.briefing);
+    A.deepEqual(f.rows.get(row.id).payload.vorherigerStand, alt);
+    A.deepEqual(nachher.currentHelmutState.versorgung, alt.payload.briefing.currentHelmutState.versorgung);
+    A.equal(f.rows.get(laufId).payload.status, L.STATUS_INCOMPLETE);
+    A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 0);
+    A.equal(versuche, 2);
+  });
   await test("Vier nachgelieferte Abrufe aktualisieren die Teilfassung ohne erfundene Prioritaet", async () => {
     const f = await state({ partial: true });
     const row = f.rows.get(f.row.id);
