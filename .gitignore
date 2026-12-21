@@ -23,3 +23,6 @@ build/
 
 # Lokale produktionsnahe Testumgebung (scripts/helmut-lokal.js): gebaute Werkzeuge, Datenbankcluster, Berichte — nie ins Git.
 .helmut-lokal/
+
+# Persoenliche Claude-Code-Freigaben und Zugaenge: lokal, koennen Geheimnisse enthalten — nie ins Git.
+.claude/settings.local.json
