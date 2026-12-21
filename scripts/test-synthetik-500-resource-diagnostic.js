@@ -3,7 +3,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),os=require("node:os");
 const D=require("./synthetik-500-resource-diagnostic"),F=require("./fixtures/resource500-diagnostic");
 const epoch=new Date().toISOString(),nonce="a".repeat(32);
-const temp=()=>{const p=fs.mkdtempSync(path.join(os.tmpdir(),"resource500-fictional-"));fs.chmodSync(p,0o700);return p;};
+const temp=()=>{const p=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),"resource500-fictional-"));fs.chmodSync(p,0o700);return p;};
 function config(root){const claims={role:"service_role",resourceDiagnosticNonce:nonce,exp:Math.floor(Date.now()/1000)+600};
   return{schema:D.SCHEMA,mode:"preflight",count:2,nonce,database:{host:"127.0.0.1",port:5432,name:"helmut_mock100_preflight_"+nonce,user:"postgres",password:"FICTIONAL_ONLY"},
     postgrestURL:"http://127.0.0.1:3000",serviceToken:"e30."+Buffer.from(JSON.stringify(claims)).toString("base64url")+".FICTIONAL",
@@ -269,7 +269,10 @@ async function mock100ContractCases(){
     for(const spec of selected){
       const key=spec.parliamentType==="Bundestag"?"bundestag":spec.state==="Berlin"?"landtag-berlin":spec.state==="Brandenburg"?"landtag-brandenburg":null;
       assert(key,"unexpected mandate level or state");distribution[key]++;
-      assert.deepEqual(all.find(p=>p.id===spec.id),spec,"selection must preserve canonical synthetic identities");
+      const { constituency, ...identity } = spec;
+      const { constituency: fictionalConstituency, ...expectedIdentity } = all.find(p=>p.id===spec.id);
+      assert.deepEqual(identity, expectedIdentity, "selection must preserve canonical synthetic identities");
+      assert.notEqual(constituency, fictionalConstituency, "model context must use an allowed public electoral district");
       assert(spec.synthetischErlaubt&&spec.name.startsWith("Fiktive Testperson")&&spec.email.endsWith("@example.invalid"));
       assert.deepEqual(P.validateSpec({...spec,password:"FICTIONAL_TEST_PASSWORD_ONLY"}),[]);
       assert(R.pruefeNeuaktivierung(P.buildProfile(spec,{aktiv:false})).zulaessig);
@@ -364,7 +367,10 @@ function nativeRowsFixture(id="mock100-unit-fictional",generatedAt=new Date().to
     for(const p of lage.paragraphs)if(p.quellen_ids[0]===previous){p.quellen_ids=[q.quelle_id];p.belegstellen[0].quelle_id=q.quelle_id;}}
   lage.quellenHash=Q.hashEingabe(lage.quellen);
   const briefing={available:true,items:[{title:"Fiktive Beratung vorbereiten"}],
-    currentHelmutState:{tagesAnlass:{art:"neue-quelle",text:"Fiktive Tagesberatung"}},currentRadarState:{}};
+    currentHelmutState:{status:"fresh",primaryVorgangId:"vg-fiktive-beratung",
+      primaryItem:{id:"vg-fiktive-beratung"},
+      tagesAnlass:{art:"neue-quelle",documentIds:["rd-fiktive-beratung"],text:"Fiktive Tagesberatung"}},
+    currentRadarState:{}};
   const packet={id:`bf-${profile.id}-mandatsbriefing-${day}`,user_id:profile.id,slot:"mandatsbriefing",generated_at:generatedAt,
     payload:{version:B.VERSION,mandat:profile.id,tag:day,profilHash:B.profilHash(profile),profilHashVersion:2,
       briefing,lage,inhaltHash:B.hash({briefing,lage}),pruefung:B.pruefeInhalt(briefing,lage),erzeugtAm:generatedAt}};
