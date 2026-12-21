@@ -1107,6 +1107,19 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       }), { auftragsDeadlineMs: start + 120000 }), { message: abschluss });
     }
   });
+  await test("Ein vor der Rechtepause geplanter Direktfeed endet auch mit alten Aktivwerten vor dem Abruf", async () => {
+    for (const id of ["deutschlandfunk-politik", "tagesschau-politik"]) {
+      const { rechtePause, ...quelle } = require("../lib/helmut/sources").v1Sources.find(q => q.id === id);
+      assert.equal(rechtePause, true);
+      const alt = { id: "geplanter-direktfeed", tenantId: null, firstDueAt: new Date(start).toISOString(), attempts: 1,
+        payload: { art: "geteilt", quelle: { ...quelle, active: true, retrievalPathId: `rp-${id}` } } };
+      const ausgang = await P.HANDLER.source_fetch(alt, {
+        crawlAllSources: async () => { assert.fail("Pausierte Quelle abgerufen"); }
+      });
+      assert.deepEqual(ausgang, { ok: true, uebersprungen: true, grund: "quellenrechte-pausiert" });
+      assert.equal(ausgang.abrufErgebnis, undefined);
+    }
+  });
   await test("Fehlende Herausgeberfreigabe bleibt als belegte Rechte- und Textluecke sichtbar", async () => {
     const doc = { ...docs[0], published_at: null, link_type: "direct", url: "https://example.org/politik/artikel" };
     const input = befund => deps({ ladeRohdokumente: async () => [doc],
