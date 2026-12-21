@@ -221,6 +221,8 @@ insert into public.publishers (id, name, canonical_domain, publisher_type, evide
   ('publisher-medienservice.sachsen.de', 'Medienservice Sachsen — Medieninformationen der Pressestellen', 'medienservice.sachsen.de', 'government', 'official_primary', 'unbekannt', 'active', null),
   ('publisher-eur-lex.europa.eu', 'Amt für Veröffentlichungen der Europäischen Union — EUR-Lex', 'eur-lex.europa.eu', 'authority', 'official_primary', 'hoch', 'active', null),
   ('publisher-bundespuls.de', 'Bundespuls (DIP-Aggregator)', 'bundespuls.de', 'aggregator', 'aggregator', 'unbekannt', 'active', null),
+  ('publisher-edoc.rki.de', 'Robert Koch-Institut', 'edoc.rki.de', 'authority', 'official_primary', 'unbekannt', 'active', null),
+  ('publisher-bibb.de', 'Bundesinstitut für Berufsbildung', 'bibb.de', 'authority', 'official_primary', 'unbekannt', 'active', null),
   ('publisher-stadt-brandenburg.de', 'Stadt Brandenburg an der Havel – Amtsblatt', 'stadt-brandenburg.de', 'parliament', 'official_primary', 'unbekannt', 'active', null),
   ('publisher-dip.bundestag.de', 'Deutscher Bundestag', 'dip.bundestag.de', 'parliament', 'official_primary', 'hoch', 'active', 'parliament-bundestag')
 on conflict (id) do update set name = excluded.name, evidence_role = excluded.evidence_role, trust = excluded.trust, entity_id = excluded.entity_id;
@@ -534,6 +536,8 @@ insert into public.retrieval_paths (id, publisher_id, legacy_source_id, name, me
   ('rp-eurlex-amtsblatt-l-rss', 'publisher-eur-lex.europa.eu', 'eurlex-amtsblatt-l-rss', 'EUR-Lex — Amtsblatt L (Rechtsakte)', 'rss', 'https://eur-lex.europa.eu/DE/display-feed.rss?rssId=222', null, 'rss-regex', 80, 'paused', 'manual', false, null, null),
   ('rp-bundespuls-vorgaenge-rss', 'publisher-bundespuls.de', 'bundespuls-vorgaenge-rss', 'Bundespuls — parlamentarische Vorgänge (DIP-Aufbereitung)', 'rss', 'https://bundespuls.de/feed/vorgang', null, 'rss-regex', 60, 'paused', 'manual', false, null, null),
   ('rp-bmg-meldungen-rss', 'publisher-bundesgesundheitsministerium.de', 'bmg-meldungen-rss', 'Bundesministerium für Gesundheit — aktuelle Meldungen', 'rss', 'https://www.bundesgesundheitsministerium.de/meldungen.xml', null, 'rss-regex', 80, 'paused', 'manual', false, 12, null),
+  ('rp-fach-rki-johm-14611', 'publisher-edoc.rki.de', 'fach-rki-johm-14611', 'Robert Koch-Institut', 'html', 'https://edoc.rki.de/server/oai/request?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai%3Aedoc.rki.de%3A176904%2F14172', null, 'html-scrape', 65, 'paused', 'manual', false, 1, null),
+  ('rp-fach-bibb-qube-21168', 'publisher-bibb.de', 'fach-bibb-qube-21168', 'Bundesinstitut für Berufsbildung', 'html', 'https://www.bibb.de/dienst/publikationen/de/21168', null, 'html-scrape', 65, 'paused', 'manual', false, 1, null),
   ('rp-be-landtag-termine-plenum', 'publisher-parlament-berlin.de', 'be-landtag-termine-plenum', 'Abgeordnetenhaus Berlin – Plenartermine', 'structured_download', 'https://www.parlament-berlin.de/appointments_plen_utf8.xml', null, 'landesfakten', 65, 'paused', 'manual', false, 1, null),
   ('rp-be-landtag-termine-ausschuesse', 'publisher-parlament-berlin.de', 'be-landtag-termine-ausschuesse', 'Abgeordnetenhaus Berlin – Ausschusstermine', 'structured_download', 'https://www.parlament-berlin.de/appointments_com_utf8.xml', null, 'landesfakten', 65, 'paused', 'manual', false, 1, null),
   ('rp-be-hauptausschuss-verlauf', 'publisher-parlament-berlin.de', 'be-hauptausschuss-verlauf', 'Berliner Hauptausschuss – Sitzungsverlauf', 'html', 'https://www.parlament-berlin.de/mediathek/parlament-live/liveticker-hauptausschuss', null, 'landesfakten', 65, 'paused', 'manual', false, 1, null),
@@ -828,6 +832,9 @@ insert into public.package_paths (package_id, retrieval_path_id) values
   ('pkg-bund-basis', 'rp-bundespuls-vorgaenge-rss'),
   ('pkg-arbeit-und-soziales', 'rp-bmg-meldungen-rss'),
   ('pkg-fach-gesundheit', 'rp-bmg-meldungen-rss'),
+  ('pkg-fach-gesundheit', 'rp-fach-rki-johm-14611'),
+  ('pkg-arbeit-und-soziales', 'rp-fach-rki-johm-14611'),
+  ('pkg-arbeit-und-soziales', 'rp-fach-bibb-qube-21168'),
   ('pkg-berlin-basis', 'rp-be-landtag-termine-plenum'),
   ('pkg-berlin-basis', 'rp-be-landtag-termine-ausschuesse'),
   ('pkg-berlin-basis', 'rp-be-hauptausschuss-verlauf'),
