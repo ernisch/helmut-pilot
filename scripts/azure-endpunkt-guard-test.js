@@ -296,6 +296,11 @@ async function laufe(env) {
     probeGuard > 0 && probeFetch > probeGuard, `guard@${probeGuard} fetch@${probeFetch}`);
   check("H2 /api/debug/pipeline-probe baut die URL aus der geprueften Basis",
     probeBlock.includes("`${azZiel.basis}/openai/v1/responses`"));
+  const lunaGuard = probeBlock.indexOf("if (lunaOhneReserve)");
+  check("H2a Luna sperrt den ungebuchten Diagnoseaufruf vor fetch",
+    lunaGuard > 0 && probeFetch > lunaGuard
+      && probeBlock.slice(0, lunaGuard).includes("azDeployment === lunaDeployment || vertragModell === lunaDeployment")
+      && probeBlock.slice(lunaGuard, probeFetch).includes("luna-diagnose-ohne-kostenreserve-gesperrt"));
 
   const pingBlock = serverQuelle.slice(serverQuelle.indexOf('url.pathname === "/api/debug/azure-ping"'));
   const pingGuard = pingBlock.indexOf("azureEndpunktGuard.pruefeEndpunkt(baseUrl)");

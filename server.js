@@ -10370,6 +10370,11 @@ async function handleDebugRequest(request, response, url) {
       const azEndpoint = String(process.env.AZURE_OPENAI_ENDPOINT || "").replace(/\/+$/, "");
       const azKey = process.env.AZURE_OPENAI_KEY || "";
       const azDeployment = process.env.AZURE_OPENAI_DEPLOYMENT || "gpt-5-mini";
+      const { DEPLOYMENT: lunaDeployment } = require("./lib/helmut/azure-luna");
+      let vertragModell;
+      try { vertragModell = require("./lib/helmut/betriebskosten-budget").vertrag().route.model; }
+      catch { /* Die reguläre Azure-Diagnose bleibt im bisherigen Betrieb verfügbar. */ }
+      const lunaOhneReserve = azDeployment === lunaDeployment || vertragModell === lunaDeployment;
       // ENDPUNKTGUARD VOR DEM NETZAUFRUF (Haertung 2026-09-02): hier wurde die
       // Adresse roh aus dem Umgebungswert zusammengesetzt und mit dem echten
       // `api-key`-Kopf plus Prompt abgesendet. `ai.js` war dicht, dieser Weg
@@ -10378,7 +10383,11 @@ async function handleDebugRequest(request, response, url) {
       // Die Diagnose laeuft trotzdem weiter (Supabase-Befund und Verdict bleiben
       // erhalten) — sie meldet nur den abgewiesenen Endpunkt statt zu senden.
       const azZiel = azureEndpunktGuard.pruefeEndpunkt(azEndpoint);
-      if (!azEndpoint || !azKey) {
+      if (lunaOhneReserve) {
+        // Dieser alte Diagnoseweg hat keine Geldreserve. Luna kann nur über
+        // den regulären, quittierten Anfragepfad aufgerufen werden.
+        out.azure = { ok: false, deployment: azDeployment, reason: "luna-diagnose-ohne-kostenreserve-gesperrt" };
+      } else if (!azEndpoint || !azKey) {
         out.azure = { ok: false, reason: !azKey ? "AZURE_OPENAI_KEY fehlt" : "AZURE_OPENAI_ENDPOINT fehlt" };
       } else if (!azZiel.gueltig) {
         out.azure = {
@@ -10447,6 +10456,8 @@ async function handleDebugRequest(request, response, url) {
       } else if (supaRawCount === 0) {
         out.verdict = "BLOCKIERT: raw_documents existiert, ist aber LEER. Die 886 Artikel liegen im Blob-Store (V2); in V3 wurde nichts geschrieben — sehr wahrscheinlich lief der letzte Crawl VOR dem Setzen von HELMUT_V3_STORE=1. Flags wirken NICHT rueckwirkend.";
         out.fix = "Einen FRISCHEN Crawl ausloesen: /api/crawl/run?secret=... (oder /api/cron/crawl?secret=CRON_SECRET). Erst der naechste Crawl fuellt raw_documents.";
+      } else if (lunaOhneReserve) {
+        out.verdict = "Luna-Azure-Aufruf übersprungen. Dieser Diagnosepfad hat keine Kostenreserve.";
       } else if (!out.azure.ok) {
         out.verdict = `TEILWEISE: raw_documents gefuellt (${supaRawCount}), aber der echte Azure-Call scheitert (HTTP ${out.azure.httpStatus || "n/a"}) — Understanding kann keine KOs analysieren.`;
         out.fix = out.azure.hint || "Azure-Config in der Hetzner-Betriebsumgebung pruefen, dann erneut proben.";

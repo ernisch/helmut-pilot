@@ -263,6 +263,12 @@ async function leseKundenstart(app, profil) {
   return r.data.briefing;
 }
 
+async function leseRegulaeresMorgenpaket(app, profil) {
+  const r = await app.cron(`/api/briefing/latest?politicianId=${encodeURIComponent(profil.id)}`, false);
+  assert.equal(r.status, 200, "Regulärer Kundenleser nicht erreichbar");
+  return r.data;
+}
+
 function sichereAzureKundenausgabe(stand, profil, zeitMs, tag) {
   const pfad = process.env.HELMUT_QUELLEN_PRUEFBERICHT;
   if (!pfad) return;
@@ -788,9 +794,15 @@ async function main(schreibeZwischenstand) {
         }
         if (soll * 1000 === frist && morgenstand === null) {
           const stand = await leseKundenausgabe(app, profil);
-          if (azure) sichereAzureKundenausgabe(stand, profil, soll * 1000, tag);
+          const kundensicht = azure ? await leseRegulaeresMorgenpaket(app, profil) : stand;
+          if (azure) {
+            assert(kundensicht.gespeicherterNachweis?.inhaltHash, "Quittung fehlt im regulären Kundenleser");
+            assert.equal(kundensicht.gespeicherterNachweis.inhaltHash, stand.gespeicherterNachweis?.inhaltHash,
+              "Kundenleser und Laufquittung binden verschiedene Morgenpakete");
+            sichereAzureKundenausgabe(kundensicht, profil, soll * 1000, tag);
+          }
           if (pilottag || pilotMorgen) {
-            const ausgabe = kundenstand(stand, soll * 1000, tag);
+            const ausgabe = kundenstand(kundensicht, soll * 1000, tag);
             if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag, paketerholung ? profil : null);
             kundenausgaben.push(ausgabe);
           }
@@ -799,7 +811,10 @@ async function main(schreibeZwischenstand) {
           const absaetze = stand.lageBriefing?.paragraphs || [];
           if (azure && process.env.HELMUT_QUELLEN_PRUEFBERICHT) {
             const { lageAbsatzHash } = require("./lokal-umgebung/azure-vermittlung");
-            const hash = lageAbsatzHash(absaetze.map(p => ({ text: p.text, quelle_id: p.sources?.[0]?.quelleId })));
+            const hashAbsatz = p => ({ text: p.text, quelle_id: p.sources?.[0]?.quelleId });
+            const hash = lageAbsatzHash((kundensicht.lageBriefing?.paragraphs || []).map(hashAbsatz));
+            assert.equal(hash, lageAbsatzHash(absaetze.map(hashAbsatz)),
+              "Kundenleser und Laufquittung liefern unterschiedliche Lageabsätze");
             writeFileSync(`${process.env.HELMUT_QUELLEN_PRUEFBERICHT}.lage-ausgabehash`, hash || "", { mode: 0o600 });
           }
           if (monat && tag === szenarioTage[0]) geaenderteFassungBelegt = monatsbestand.geaenderteFassungGelesen(db);

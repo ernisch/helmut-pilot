@@ -436,7 +436,9 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     proAdresse.set(adresse, vorher + 1);
     if (art === "original") proOriginal.set(adresse, vorher + 1);
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
-    uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 0 : 2000) : 1000));
+    // Azure-Abnahmen verwenden im Fachlauf einen festen Takt. Die echte
+    // Anbieterlatenz wird am Vermittler gemessen und verändert keinen Prompt.
+    uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 10000 : 2000) : 1000));
     if (pilotMorgenTeilfeed && tag === "2026-12-15" && methode === "GET" && url.href === hib) {
       // Eine Fehlerseite mit erfolgreichem Transport lässt den zweiten Feed
       // erreichen und prüft das Bündel ohne einen vorgeschalteten Providerstopp.
@@ -667,12 +669,12 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
           !azure && daten.length ? JSON.parse(daten) : null);
         if (r.weiterleiten) {
           // Nur dieser POST geht weiter, bytegleich und ohne Eingangsheader.
-          const anfang = performance.now();
           const ablauf = http.request(`http://127.0.0.1:${azure.port}${weg}`, { method: "POST",
             headers: { "content-type": "application/json", "content-length": daten.length,
               "x-helmut-lokal-freigabe": azure.token } }, antwort => {
-            uhr.setze(uhr.now() + Math.ceil(performance.now() - anfang));
-            res.writeHead(antwort.statusCode, { "content-type": "application/json" });
+            const bedienteVersion = antwort.headers["x-ms-served-model"];
+            res.writeHead(antwort.statusCode, { "content-type": "application/json",
+              ...(bedienteVersion === undefined ? {} : { "x-ms-served-model": bedienteVersion }) });
             antwort.on("error", () => res.destroy());
             antwort.pipe(res);
           });

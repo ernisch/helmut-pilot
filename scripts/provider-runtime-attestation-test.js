@@ -29,7 +29,8 @@ function forbiddenEffect() { blockedEffectAttempts += 1; throw new Error("offlin
 // Nur die Verifier-Bindung im Testkontext wird durch synthetische Werte ersetzt.
 // Der Production-Handler erhaelt KEINEN Auth-Override und kennt den Testbearer nicht.
 const dependencies = {
-  "ai.js": ["https", "./verstehen-restzeit", "./azure-endpunkt", "./provider-runtime-attestation", "./anbieter-steuerung"],
+  "ai.js": ["https", "./verstehen-restzeit", "./azure-endpunkt", "./provider-runtime-attestation", "./anbieter-steuerung", "./azure-luna"],
+  "azure-luna.js": [],
   "provider-runtime-attestation.js": ["./azure-endpunkt", "./testkosten-budget", "node:crypto", "./flags", "./synthetik-500-eu-service-contract"],
   "flags.js": ["fs", "path", "../../helmut-flags.json"],
   "azure-endpunkt.js": ["crypto"], "testkosten-budget.js": ["node:crypto", "./synthetik-500-eu-service-contract"],
@@ -80,6 +81,7 @@ function loadPureModule(name) {
 }
 const R = loadPureModule("provider-runtime-attestation.js");
 const A = loadPureModule("ai.js");
+const luna = loadPureModule("azure-luna.js");
 function config(env, enabled = true, usable = true) {
   return plain(R.readConfiguration(env, { enabled, azureConfigurationUsable: usable }));
 }
@@ -167,6 +169,17 @@ check("normalized Azure destination excludes secret values and paid-call claims"
   const partial = config({ AZURE_OPENAI_KEY: "fixture-key", OPENAI_API_KEY: "other-fixture-key" }, false, false);
   assert.equal(partial.resolved.intendedProvider, "azure"); assert.equal(partial.resolved.providerForSend, null);
   assert.equal(partial.resolved.responsesURL, null); assert.equal(partial.resolved.sendEnabled, false);
+});
+
+check("Luna-Deployment und Responses-Ziel sind ohne Modell- oder Speicheraufruf belegbar", () => {
+  const c = config({ AZURE_OPENAI_KEY: "fixture-key", AZURE_OPENAI_DEPLOYMENT: luna.DEPLOYMENT,
+    AZURE_OPENAI_ENDPOINT: new URL(luna.RESPONSES_URL).origin });
+  assert.equal(c.resolved.activeModel.value, luna.DEPLOYMENT);
+  assert.equal(c.resolved.understandingModel.value, luna.DEPLOYMENT);
+  assert.equal(c.resolved.responsesURL, luna.RESPONSES_URL);
+  assert.equal(c.paidModelCalls, 0);
+  assert.equal(c.nativeCalls, 0);
+  assert.equal(c.actualAzureDeploymentSkuProven, false);
 });
 
 check("invalid provider, model, URL, price and date values are discarded", () => {
