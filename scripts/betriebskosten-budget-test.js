@@ -649,7 +649,8 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     const { contractHash, ...contract } = book.contract;
     const f = fixture(contract, { [B.KEY]: book, llmUsage: [] });
     const native = { ...USAGE, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 } };
-    let responses = 0, statusCode = 200, model = luna.VERSION, usage = native, status = "completed";
+    let responses = 0, statusCode = 200, model = luna.DEPLOYMENT, bedienteVersion = luna.VERSION;
+    let usage = native, status = "completed";
     const gesendet = [];
     try {
       Object.assign(process.env, f.deps.env, { AZURE_OPENAI_KEY: "offline",
@@ -687,6 +688,7 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
         req.end = () => setImmediate(() => {
           const res = new EventEmitter();
           res.statusCode = statusCode; res.complete = true; res.setEncoding = () => {};
+          res.headers = bedienteVersion === undefined ? {} : { "x-ms-served-model": bedienteVersion };
           callback(res);
           res.emit("data", JSON.stringify({ id: `resp_luna_test_${responses}`, status, model, usage,
             output: [{ content: [{ type: "output_text", text: '{"ok":true}' }] }] }));
@@ -700,10 +702,10 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
       assert.equal(erste.cost, 24);
       assert.equal(erste.usageReceiptId, B.nutzungsId(erste));
       assert.equal(erste.providerResponseId, "resp_luna_test_1");
-      status = "incomplete";
+      status = "incomplete"; model = luna.VERSION; bedienteVersion = undefined;
       await assert.rejects(request(), { code: "AI_RESPONSE_NOT_COMPLETED" });
       assert.equal(f.read()[B.KEY].calls[gesendet[1]].cost, 24);
-      status = "completed"; model = "gpt-6-luna";
+      status = "completed"; model = luna.DEPLOYMENT;
       await assert.rejects(request(), { code: "BETRIEBSKOSTEN_UNKNOWN" });
       assert.equal(f.read()[B.KEY].calls[gesendet[2]].status, "ungeklaert");
       model = luna.VERSION; usage = USAGE;
@@ -740,11 +742,13 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
         { politicianId: CONTRACT.profileId, narrativFristMs: Date.now() + 60000 }),
       { code: "LAGE_AI_FAILURE", grund: "ai-provider-unavailable" });
       assert.equal(responses, 5, "Luna bleibt bei unklarem Providerstatus bei genau einem Versuch");
-      statusCode = 200; model = "gpt-6-luna-2027-01-01";
+      statusCode = 200; model = luna.VERSION; bedienteVersion = "gpt-6-luna-2027-01-01";
       await assert.rejects(request(), { code: "BETRIEBSKOSTEN_UNKNOWN" });
       assert.equal(f.read()[B.KEY].frozen, "beleg-obergrenze-verletzt");
       await assert.rejects(request(), { reason: "betriebskosten-buch-oder-vertrag-ungueltig" });
       assert.equal(responses, 6);
+      assert.equal(luna.gueltigeAntwort({ id: "resp_luna_test_7", model: "gpt-6-luna", usage: native }, luna.VERSION), false);
+      assert.equal(luna.providerVerstoss({ model: "gpt-6-luna-2027-01-01", usage: native }, luna.VERSION), true);
       assert.equal(luna.providerVerstoss({ model: luna.VERSION,
         usage: { ...native, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 1 } } }), true);
       assert.equal(luna.kostenMicroUsd(272001, 8000), 72481);
