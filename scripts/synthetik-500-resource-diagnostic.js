@@ -28,11 +28,6 @@ function diagnosticMigrations(files){
   return DIAGNOSTIC_MIGRATIONS.map(name=>{assert(available.has(name),"diagnostic-required-schema-migration-missing");return available.get(name);});
 }
 for(const label of["diagnostic-mock-profile-binding","diagnostic-positive-native-lage-required","diagnostic-five-output-categories-required","diagnostic-three-native-slots-required","diagnostic-native-output-binding","diagnostic-native-source-binding","diagnostic-native-receipt-binding","diagnostic-complete-app-package-required","diagnostic-exact-model-phases-required"])ASSERTIONS.add(label);
-const PAKETFEHLER = ["briefing-vertrag-fehlt", "briefing-ohne-fachinhalt", "app-ansichten-unvollstaendig",
-  "quellenversorgung-unvollstaendig", "briefing-ohne-tagesanlass", "briefing-ohne-sichtbaren-vorgang",
-  "lage-text-fehlt", "lage-teilstand", "lage-quellenpruefung-fehlt", "lage-ansicht-fehlt",
-  "sichtbare-technische-kennung", "wiederholung-zwischen-ansichten"];
-for (const code of PAKETFEHLER) ASSERTIONS.add("diagnostic-paket-" + code);
 const CODES=new Set(["ERR_ASSERTION","MODULE_NOT_FOUND","ERR_MODULE_NOT_FOUND","EACCES","EPERM","ENOENT","EEXIST","ECONNREFUSED","ETIMEDOUT","EPIPE","ENOTFOUND","ECONNRESET","ENOBUFS","ERR_CHILD_PROCESS_STDIO_MAXBUFFER"]);
 const AI_MESSAGES=new Map([["KI Kostenbeleg nicht bestaetigt","LLM_USAGE_NOT_CONFIRMED"],
   ["AI request timeout","AI_REQUEST_TIMEOUT"],["AI request send error","AI_REQUEST_SEND_ERROR"],
@@ -388,10 +383,7 @@ function production(c){
       const V=require("../lib/helmut/morgenversorgung"),L=require("../lib/helmut/briefing-lauf"),now=new Date();
       assert.equal(require("../lib/helmut/briefing-frische").berlinTagKey(now),day,"diagnostic-native-output-binding");
       const packet=await V.speicherePaket({profile,userId:profile.id,briefing,storage:S,tag:day,now});
-      const codes = packet.zeile.payload.pruefung.fehler;
-      const fehler = PAKETFEHLER.find(code => codes.includes(code));
-      assert(packet.beleg.gespeichert&&packet.beleg.verifiziert&&packet.beleg.vollstaendig,
-        fehler ? "diagnostic-paket-" + fehler : "diagnostic-complete-app-package-required");
+      assert(packet.beleg.gespeichert&&packet.beleg.verifiziert&&packet.beleg.vollstaendig,"diagnostic-complete-app-package-required");
       const q=L.quittung({tenantId:profile.id,berlinTag:day,status:L.STATUS_ERFOLG,ausloeser:L.AUSLOESER_NACHLAUF,
         erzeugtAm:now,fensterStart:startedAt,signatur:L.inhaltsSignatur(packet.briefing),ausgabeBeleg:packet.ausgabeBeleg});
       const saved=await L.schreibeQuittung(S,q);assert(saved.gespeichert&&saved.verifiziert,"diagnostic-native-receipt-binding");
