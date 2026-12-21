@@ -2304,7 +2304,7 @@ async function handleRequest(request, response) {
           });
           const rueckstand = versorgung && versorgung.zustand !== "kein-bekannter-rueckstand";
           const res = await buildLageBriefing(profile, { politicianId: tenantId, quellenBis,
-            narrativFristMs: scheibe?.fristMs, ...(versorgung ? { versorgung } : {}) })
+            narrativFristMs: scheibe?.fristMs, regulaererMorgenlauf: ganztags, ...(versorgung ? { versorgung } : {}) })
             .catch(e => ({ available: false, reason: "error", diagnose: lageDiagnose.sichereDiagnose(e?.diagnose) }));
           const diagnose = lageDiagnose.sichereDiagnose(res.diagnose);
           const ergebnis = lageDiagnose.mandatsErgebnis(tenantId, res);
@@ -2318,7 +2318,7 @@ async function handleRequest(request, response) {
             vorgaenge: (res.vorgaenge || []).length, ...(versorgung ? { versorgung } : {}),
             ...(diagnose ? { diagnose } : {}),
             ...(ergebnis.lageGespeichert && res.teilstand?.vollstaendig !== false && !rueckstand
-              && res.ausgangOffen !== true && !res.fachlichAbgewiesen ? {} : { ok: false }) };
+              && res.qualitaet?.datumZurueckgehalten !== 1 && res.ausgangOffen !== true && !res.fachlichAbgewiesen ? {} : { ok: false }) };
         } catch (error) {
           const diagnose = lageDiagnose.sichereDiagnose(error?.diagnose);
           const res = { available: false, reason: "profil-fehler", ...(diagnose ? { diagnose } : {}) };

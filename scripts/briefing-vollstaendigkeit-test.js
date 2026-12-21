@@ -250,6 +250,10 @@ const review = { pruefungen: paragraphs.map((p, absatz) => ({ absatz, quelle_id:
       currentRadarState: { articles: [{ vorgangId: "vg-fixture", documentId: "rd-fixture", title }] } };
     const lage = { paragraphs, qualitaet: { version: require("../lib/helmut/lage-textqualitaet").VERSION } };
     assert.equal(B.pruefeInhalt(b, lage).strukturellVollstaendig, true);
+    const teilstand = { ...lage, qualitaet: { ...lage.qualitaet, datumZurueckgehalten: 1 } };
+    const teilpruefung = B.pruefeInhalt(b, teilstand);
+    assert.equal(teilpruefung.strukturellVollstaendig, false);
+    assert(teilpruefung.fehler.includes("lage-teilstand"));
     for (const patch of [{ vorgangId: "vg-fremd" }, { documentId: "rd-fremd" }, { documentId: null }]) {
       const changed = clone(b); Object.assign(changed.currentRadarState.articles[0], patch);
       assert(B.pruefeInhalt(changed, lage).fehler.includes("wiederholung-zwischen-ansichten"));

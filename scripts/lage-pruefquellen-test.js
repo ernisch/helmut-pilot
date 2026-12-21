@@ -139,4 +139,44 @@ console.log("PASS DIP-Metadaten bleiben typisiert; echte Auszuege und Fremdquell
   A.equal(Q.pruefe([titleParagraph],titleSources,{...positive,
     pruefungen:[{...positive.pruefungen[0],vollstaendig_belegt:false}]},profile).ok,false);
   console.log("PASS gleiche belegte Generator-/Pruefquellen; negative Phasen bleiben unveraendert gesperrt; konkreter Titel bleibt mit positivem Review nutzbar");
+
+  const texte = [
+    "Der Verband fordert den Ausbau kommunaler Beratungsstellen.",
+    "Der Ausschuss berät über die Finanzierung bestehender Angebote.",
+    "Die Fachkonferenz findet am 19. Dezember 2026 statt."
+  ];
+  const belege = texte.map((auszug, index) => ({ vorgang_id: `vg-datum-${index}`, quellenbelege: [{
+    quelle_id: `q-datum-${index}`, titel: "Kommunale Beratung", auszug,
+    url: `https://example.org/beratung-${index}`, veroeffentlichtAm: "2026-12-18T10:00:00Z"
+  }] }));
+  const entwurf = { paragraphs: belege.map((v, index) => ({ vorgang_ids: [v.vorgang_id],
+    quelle_id: v.quellenbelege[0].quelle_id, mandatsbezug: { feld: "schwerpunkt", wert: "Beratung" },
+    auswahlbegruendung: "Beratung: kommunale Angebote und ihre Finanzierung.",
+    text: index === 2 ? texte[index].replace("19.", "22.") : texte[index]
+  })) };
+  const original = structuredClone(entwurf);
+  const ablehnung = e => ai.lageAblehnungsphase(e) === "entwurf";
+  A.throws(() => ai.prepareLageReviewInput(entwurf, belege, profile), ablehnung);
+  const vorbereitet = ai.prepareLageReviewInput(entwurf, belege, profile, { regulaererEntwurf: true });
+  A.equal(vorbereitet.datumZurueckgehalten, true);
+  A.deepEqual(vorbereitet.paragraphs.map(p => p.text), texte.slice(0, 2));
+  A(!vorbereitet.prompt.includes("q-datum-2"));
+  A.deepEqual(entwurf, original);
+  A.throws(() => ai.prepareLageReviewInput({ paragraphs: entwurf.paragraphs.slice(1) }, belege, profile,
+    { regulaererEntwurf: true }), ablehnung);
+  const urteil = { pruefungen: vorbereitet.paragraphs.map((p, absatz) => ({ ...review.pruefungen[absatz],
+    quelle_id: p.quelle_id, belegfeld: "auszug", vollstaendig_belegt: true,
+    pruefbegruendung: "Die konkrete Handlung steht im Originalauszug."
+  })), vergleiche: review.vergleiche };
+  const nachweis = { regulaererEntwurf: true, gespeicherterEntwurf: entwurf, gespeichertePruefung: urteil };
+  const freigegeben = await ai.generateLageBriefing(belege, profile, nachweis);
+  A.deepEqual(freigegeben.paragraphs.map(p => p.text), texte.slice(0, 2));
+  A.equal(freigegeben.qualitaet.teilstand, undefined);
+  A.equal(freigegeben.qualitaet.datumZurueckgehalten, 1);
+  const negativ = structuredClone(urteil);
+  negativ.pruefungen[1].vollstaendig_belegt = false;
+  await A.rejects(ai.generateLageBriefing(belege, profile, { ...nachweis, gespeichertePruefung: negativ }),
+    error => ai.lageAblehnungsphase(error) === "pruefung");
+  A.deepEqual(entwurf, original);
+  console.log("PASS unbelegtes Datum bleibt im Original; zwei unveränderte Absätze brauchen ein positives gemeinsames Review");
 })().catch(e=>{console.error(e);process.exitCode=1;});
