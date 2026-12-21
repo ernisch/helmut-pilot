@@ -25,6 +25,13 @@ const doc = { id: "d-quellenpflicht", title: ko.display_title,
   await test("Ein alter best_source_url ersetzt kein Quelldokument", () => assert.equal(Q.quellengebunden({ ...ko, best_source_url: doc.url }, []), false));
   await test("Ein konkretes Quelldokument bleibt zulaessig", () => assert.equal(Q.quellengebunden(ko, [doc]), true));
   await test("Eine alleinige kanonische Artikeladresse bleibt zulaessig", () => assert.equal(Q.quellengebunden(ko, [{ ...doc, url: null, canonical_url: doc.url }]), true));
+  await test("Beschlussbeleg erkennt die flektierte Form und deren Verneinung", () => {
+    const aussage = { display_summary: "Die Bundesregierung hat die Verordnung beschlossen." };
+    const quelle = summary => [{ ...doc, title: "Anschreiben zur Verordnung", summary }];
+    assert.equal(Q.quellengebunden(aussage, quelle("Der Kanzler übersendet die von der Bundesregierung beschlossene Verordnung.")), true);
+    for (const form of ["noch nicht beschlossene", "nie beschlossene", "unbeschlossene", "vorgeschlagene"])
+      assert.equal(Q.quellengebunden(aussage, quelle(`Das Dokument behandelt die ${form} Verordnung.`)), false);
+  });
   for (const amt of ["Bundestagspräsidentin", "Landtagspräsident", "Parlamentspräsidentin"]) {
     const behauptet = { ...ko, display_summary: `${amt} Alex Beispiel ordnet die Beratung ein.` };
     await test(`Unbelegtes Parlamentsamt wird nicht aus dem Namen abgeleitet: ${amt}`, () =>
