@@ -1,5 +1,7 @@
 # Quellenabgleich auf der Nohut SSD · 21.12.2026
 
+Der [Nachlauf vom 21.12.](quellenoptimierung-nachlauf-20261221.md) enthält den lesenden Primärabgleich der Fälle 109–138, die Ursachenzuordnung der 13 Informationslücken und die lokal vorbereiteten Änderungen.
+
 ## Datenstand
 
 Das verschlüsselte Anwendungsarchiv `HELMUT-Anwendung-20261220-193846.tar.gcm` war die einzige vorhandene OP-01-Anwendungskopie. Der Restore lief in einem getrennten verschlüsselten SSD-Image ausschließlich über einen privaten Unix-Socket. Archivprüfung, Datenbankabgleich und acht Negativproben zur Mandantentrennung bestanden. Alle Uhrzeiten sind Berliner Zeit.
@@ -56,5 +58,5 @@ Der reguläre Artikelworker stuft eindeutige Meldungen über interne Entscheidun
 ## Konkret zu entscheidende Produktionswirkung
 
 - **Amtliche Bundestagsabstimmungen.** Vorbereiteter Weg `rp-bundestag-abstimmungslisten`, Ausgabe als endgültige Summen mit exaktem Drucksachenbezug. Die SSD-Kopie enthält weder die Katalogzeile noch den Ausgabe-RPC. Der bestehende Worker prüft Originalquote und Abrufregeln. Pro Listenfenster sind Index, Liste und höchstens sechs PDFs vorgesehen. Der Ausgabepfad benötigt keine KI. Vor einer Aktivierung Katalogzeile und aktive SQL-Funktionen lesend prüfen. Für einen fehlenden Lesepfad ist die gesondert zu genehmigende Migration `20261212171000_bundestag_abstimmungslesepfad.sql` vorbereitet. Nachkontrolle beim regulären Abruf anhand der Quittung und der für das Mandat sichtbaren Drucksache. Rückweg über den tatsächlich vorgefundenen Katalogstand und bei Bedarf das vorhandene Rückbau-SQL. [Serienvertrag](amtliche-serien-20261212.md) · [Migration](../../supabase/migrations/20261212171000_bundestag_abstimmungslesepfad.sql) · [Rückbau](../../supabase/migrations/rollback_20261212171000_bundestag_abstimmungslesepfad.sql)
-- **Späterer Datenstand.** Die zugängliche Kopie lässt die 30 späteren Fälle und die Abnahme der Ausgabe um 20:01 Uhr offen. Dafür ist eine bereits geprüfte neuere SSD-Kopie oder eine gesondert freigegebene, verschlüsselte Aktualisierung mit Archivprüfung und Wiederherstellung erforderlich.
+- **Späterer Datenstand.** Begrenzte lesende Abfragen haben alle 30 späteren Fälle und die Lückenzahlen der Ausgabe um 20:01 Uhr bestätigt. Ein vollständiger lokaler Durchlauf auf dem späteren Stand braucht eine geprüfte neuere SSD-Kopie. [Belege zum Nachlauf](quellenoptimierung-nachlauf-20261221.md)
 - **Luna.** Die Quellenänderung ist lokal vorbereitet. Der endgültig geprüfte Luna-Hauptstand, die unabhängige Abnahme des kombinierten Diffs und beide GitHub-Pflichtchecks sind Einträge der noch offenen Integration. [Luna-Entwurf](https://github.com/ernisch/helmut-pilot/pull/1796)

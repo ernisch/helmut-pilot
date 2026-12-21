@@ -106,12 +106,14 @@ assert.equal(Object.values(BUNDESTAG_21.aktuellerStand.fraktionen).reduce((a,b)=
 // genau drei Partei-Direktfeeds mit echtem Text sind aktiviert. Alle anderen Quellen
 // bleiben vorbereitet (nicht abrufen, bis eine eigene Freigabe vorliegt).
 const AKTIVIERTE_PARTEIFEEDS = ["partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"];
+const QUELLEN_MIT_AUSZUGSRECHT = ["bundesregierung-presse-govdata-rss", "fach-destatis-aktuell-rss",
+  "fach-irights-rss", "fach-wirtschaftsdienst-rss"];
 for (const source of S.ZUSAETZLICHE_QUELLEN) {
   const aktiviert = AKTIVIERTE_PARTEIFEEDS.includes(source.id);
   assert.equal(source.active, aktiviert, source.id);
   assert.equal(source.preparedOnly, !aktiviert, source.id);
   assert.notEqual(source.health,"healthy");
-  assert.equal(source.usagePolicy.commercialUseApproved, ["fach-destatis-aktuell-rss", "fach-irights-rss", "fach-wirtschaftsdienst-rss"].includes(source.id));
+  assert.equal(source.usagePolicy.commercialUseApproved, QUELLEN_MIT_AUSZUGSRECHT.includes(source.id), source.id);
   assert.equal(source.usagePolicy.fullTextAllowed,false);
   assert(source.packageKeys.every((key)=>P.PACKAGE_DEFINITIONS.some((p)=>p.key===key)));
 }
@@ -405,7 +407,7 @@ for (const id of ["destatis-aktuell", "irights"]) {
   assert.equal(S.textauszugPolicy({ ...v, usageDocumentation: [] }), null);
 }
 assert.deepEqual(S.ZUSAETZLICHE_QUELLEN.filter(s => !s.rightsReviewRequired).map(s => s.id).sort(),
-  ["fach-destatis-aktuell-rss", "fach-irights-rss", "fach-wirtschaftsdienst-rss"], "Nur exakt begrenzte Text- und Abstractquellen");
+  QUELLEN_MIT_AUSZUGSRECHT, "Nur exakt begrenzte Text- und Abstractquellen");
 
 
 // Zulassungsentscheidung ist getrennt von der relationalen Aktivierung.
