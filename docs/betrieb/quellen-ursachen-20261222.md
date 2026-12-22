@@ -1,0 +1,61 @@
+# Quellenlücken: Ursachen statt Einzelfälle (22.12.2026)
+
+Stand: 22.12.2026. Lokal umgesetzt und geprüft. **Nicht live.** Die Migration
+`20261222170500` ist in Production nicht angewendet und braucht eine ausdrückliche Freigabe.
+
+## Ursachen
+
+1. **Prüfnummer doppelt berechnet.** App und Datenbank bildeten den Stand-Hash verschachtelter
+   Herkunftsfelder in verschiedener Schlüsselreihenfolge. Seit #1782 (19.12.) prüft die Datenbank
+   ihn beim Analysestart. Betroffen waren alle DIP-Vorgänge und das EU-Amtsblatt.
+2. **Eine unbrauchbare KI-Antwort sperrte den Artikel dauerhaft.** In der Kopie vom 20.12. lagen
+   289 so gesperrte Vorgänge.
+3. **Ein gesperrter Artikel machte einen ganzen Pflichtbereich zur Lücke.**
+4. **Hängende Analysen fielen erst nach 24 Stunden auf**, der Datenbankgrund fehlte im Auftrag.
+
+## Änderung
+
+| Bereich | Verhalten jetzt |
+| --- | --- |
+| Migration `20261222170500` | Datenbank akzeptiert zusätzlich die Reihenfolge der App. Volldigest, Kennung und alle alten Formen bleiben Pflicht |
+| `understanding.js` | Genau ein zweiter Versuch bei belegt verworfener Antwort im Regelbetrieb. Unklarer Ausgang wird nie wiederholt |
+| `quellen-versorgungsstand.js` | Einzeln gesperrte Artikel zählen als Artikellücke. Hängt etwas oder überwiegen Ausfälle, bleibt der Bereich offen. Nennt der Auftrag nur einen unklaren Ausgang, muss der Sperreintrag die verworfene Antwort belegen; sonst bleibt der Bereich offen. Gesamtzustand bleibt „offen“ |
+| `radar-veroeffentlichungen.js` | Amtliche Bundestagsoriginale der eigenen Fachbereiche, deren Auswertung gescheitert ist, erscheinen mit Titel, Link und Hinweis |
+| `betriebsmonitor.js` | Drei Analysen mit demselben Hindernis nach drei Stunden sind ein Befund |
+
+## Prüfung mit echten Artikeln
+
+Grundlage ist die SSD-Kopie vom 20.12., 53 echte Aufträge aus 21 Quellen. Die KI-Antworten sind
+nachgestellt, es gab keinen bezahlten Aufruf und keinen Netzabruf.
+
+| Lauf | Ergebnis |
+| --- | --- |
+| Alte Datenbankfassung | 20 abgewiesen, darunter 18 von 18 DIP-Vorgängen |
+| Neue Datenbankfassung | 52 von 53 ausgewertet, 18 von 18 DIP. Einer wartet auf seinen Originalabruf |
+| 34 unbrauchbare Antworten, eine Zeitüberschreitung | 16 Artikel durch den zweiten Versuch gerettet, 9 gesperrt, 1 unklar und nicht wiederholt |
+| Folgetag derselben Aufträge | 0 weitere KI-Aufrufe |
+| Früherkennung | Alte Fassung: nach 1 h still, nach 4 h Befund. Neue Fassung: kein Befund |
+| Lückenregel, ein Mandat am 20.12. | 13 Bereichslücken vorher, 6 nachher, unverändert 17 Artikellücken |
+
+Alle 25.426 Archivfassungen mit der neuen Funktion geprüft: 25.422 gültig. Die übrigen vier lehnt auch die App ab.
+
+## Grenzen
+
+- Ausfälle fremder Webseiten und die Antworten der echten KI auf neue Artikel sind lokal nicht belegbar.
+- Medien, Wahlkreis Niedersachsen sowie Fachberichte Bildung und Gesundheit bleiben offen. Dort
+  fehlen erlaubte Quellen.
+- Der Befund wird erst mit [#1805](https://github.com/ernisch/helmut-pilot/pull/1805) zugestellt.
+- Der zweite Versuch ist ein zweiter bezahlter Aufruf. Er läuft durch dieselbe Kostensperre und
+  steht im Kostenbuch. `ki_aufrufe` am Sperreintrag zählt weiterhin nur 1.
+- Scheitert nur die Aktualisierung eines schon ausgewerteten Vorgangs, erscheint das neue Original nicht im Radar.
+- Wird ein gesperrter Artikel neu eingereiht, sinkt die Zahl der Artikellücken schon vor der Auswertung.
+  Das Tagespaket kann dadurch einmal zusätzlich aktualisiert werden.
+- Altbestand gesperrter Artikel wird nicht neu ausgewertet. Das wäre ein bezahlter Sonderlauf.
+
+## Reihenfolge und Rückweg
+
+1. Migration nach Freigabe anwenden. Sie ist mit dem alten Code verträglich.
+2. Code über den regulären Hetzner-Release.
+3. Danach lesend prüfen: keine neuen `ko-quellenfassung-standhash-abweichend`, DIP-Aufträge erledigt.
+
+Rückweg: Revert des Codes, `rollback_20261222170500_ko_quellenfassung_eine_formel.sql`. Kein Datenumbau.

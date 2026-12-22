@@ -54,6 +54,7 @@ function deps(extras = {}, storage = {}) {
       listFullProfiles: async () => [profile],
       verstehenKennzahlen: async () => ({ verfuegbar: true, zustaende: [] }),
       readAuthStore: async () => ({ systemErrors: [] }),
+      supabaseRequest: async () => [],
       ...storage
     },
     ...extras
@@ -212,6 +213,41 @@ test("Alle Landesmandate und der Bundestag werden profilbezogen im Kundenstand g
   assert.deepEqual(gelesen, new Map(mandate.map(p => [p.id, p])));
   assert.deepEqual(versorgungsbelege, gelesen);
   assert.equal(r.ok, true);
+});
+
+test("Drei Artikel mit demselben Hindernis fallen nach drei Stunden auf, reguläres Warten nicht", async () => {
+  const P = "zurueckgestellt: verstehen-uebersprungen: ", offen = P + "artikel-verarbeitung-offen";
+  const pruefe = async fehler => {
+    let pfad;
+    const r = await lese(deps({}, { supabaseRequest: async p => { pfad = new URL(p, "https://local.invalid");
+      if (fehler instanceof Error) throw fehler;
+      return Array.isArray(fehler) ? fehler.map(last_error => ({ last_error })) : fehler; } }));
+    return { befunde: r.befunde, q: pfad.searchParams };
+  };
+  const dip = await pruefe(Array(3).fill(offen + ": ko-quellenfassung-standhash-abweichend"));
+  assert.deepEqual(dip.befunde, [B.analyseHaengt]);
+  assert.equal(dip.q.get("status"), "eq.wartend");
+  assert.equal(dip.q.get("first_due_at"), "lte." + new Date(winter.getTime() - 3 * 3600000).toISOString());
+  assert.deepEqual((await pruefe(Array(3).fill(offen))).befunde, [B.analyseHaengt], "auch ohne genauen Grund");
+  assert.deepEqual((await pruefe(Array(3).fill(P + "voellig-neuer-grund"))).befunde, [B.analyseHaengt]);
+  for (const [name, fehler] of Object.entries({ "zwei Fälle": Array(2).fill(offen),
+    "verschiedene Gründe": [offen + ": a", offen + ": b", offen + ": c"],
+    Budget: Array(9).fill(P + "budget-nicht-verfuegbar"), Fortsetzung: Array(9).fill(P + "verstehen-fortsetzung"),
+    Zuordnung: Array(9).fill(offen + ": artikel-bestandszuordnung-konflikt (jahreskonflikt)") }))
+    assert.deepEqual((await pruefe(fehler)).befunde, [], name);
+  assert.deepEqual((await pruefe(Error("synthetischer Leseausfall"))).befunde, [B.casUnbekannt]);
+  assert.deepEqual((await pruefe({})).befunde, [B.casUnbekannt]);
+  assert.deepEqual((await pruefe(Array(1000).fill(P + "budget-nicht-verfuegbar"))).befunde, [B.casUnbekannt], "gekappt");
+});
+
+test("Einzelne nicht ausgewertete Artikel bleiben im Morgenbefund benannt", async () => {
+  const mit = versorgung => { const s = stand("2026-12-12", "2026-12-12T06:28:00Z");
+    Object.assign(s.briefing.currentHelmutState.versorgung, versorgung); return s; };
+  const befunde = async v => (await lese({ ...deps({ lesePaket: async () => mit(v) }), morgen: true })).befunde;
+  assert.ok((await befunde({ informationsluecken: [], artikelLuecken: 2 })).includes(B.artikelOffen));
+  const bereich = await befunde({ informationsluecken: ["Parlamentsmeldungen"], artikelLuecken: 2 });
+  assert.ok(bereich.includes(B.informationenOffen) && !bereich.includes(B.artikelOffen));
+  assert.ok(!(await befunde({ informationsluecken: [], artikelLuecken: 0 })).includes(B.artikelOffen));
 });
 
 test("Dauerhaft blockierte Fehler bleiben gemeldet, bewusst abgeschlossene Aufträge werden getrennt", async () => {
