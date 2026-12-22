@@ -5730,7 +5730,7 @@ function renderLageViewInhalt() {
     : "Stand: Vortag."} Die Lage für heute folgt, sobald das neue Briefing erstellt ist.</p>` : "";
   return `${header}${vortagHinweis}
     ${data.demo ? '<p class="ui-preview-label">Beispiel-Lage · Demodaten</p>' : ""}
-    ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein geprüfter Absatz ist verfügbar; ein weiterer wurde wegen fehlenden Profilbezugs zurückgehalten.") + '</div>' : ""}
+    ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", String(data.teilstand.hinweis || "Ein geprüfter Absatz ist verfügbar; ein weiterer wurde zurückgehalten.").replace(/^Teilstand: /, "")) + '</div>' : ""}
     ${data.qualitaet?.datumZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein Absatz mit unbelegtem Datum wurde zurückgehalten.") + '</div>' : ""}
     ${data.qualitaet?.absatzZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein nicht vollständig belegter Absatz wurde zurückgehalten.") + '</div>' : ""}
     ${disruption ? `<div data-ui-lage-partial>${renderUiEmpty("Lage nur teilweise verfügbar", `${disruption.sub} Vorhandene Vorgangskarten bleiben sichtbar.`)}</div>` : ""}

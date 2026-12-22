@@ -745,7 +745,7 @@ function bindeTeststand(f) {
     const opts = { now: () => zeit, storage: f.storage, ladeProfile: async () => [profile],
       quellenBis: require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss,
       deps: { isActiveMandate: () => true }, buildBriefing: async () => ({ reason: "store-error" }),
-      buildLage: async (_p, einstellungen) => { A.equal(einstellungen.cacheOnly, true); return ansicht; } };
+      buildLage: async (_p, einstellungen) => { A.ok(einstellungen.cacheOnly || einstellungen.nurBestaetigtePhasen); return ansicht; } };
     A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 0);
     A.deepEqual(f.rows.get(row.id), alt);
     ansicht = cacheAnsicht;
@@ -790,6 +790,69 @@ function bindeTeststand(f) {
     A.equal(f.rows.get(laufId).payload.status, L.STATUS_INCOMPLETE);
     A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 0);
     A.equal(versuche, 2);
+  });
+  await test("Ein leerer Morgen ohne Lagetext erhält neue Meldungen und die geprüfte Lage noch am selben Tag", async () => {
+    const f = await state({ partial: true });
+    const row = f.rows.get(f.row.id), zeit = new Date(now.getTime() + 4 * 3600000);
+    const schnitt = require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss;
+    const fensterStart = require("../lib/helmut/briefing-frische").frischeFenster({ jetzt: zeit }).start;
+    const offeneAnsicht = { ...f.lageAnsicht, paragraphs: [], fromCache: false, pendingNarrative: true };
+    row.payload.lage = null; row.payload.lageAnsicht = offeneAnsicht;
+    Object.assign(row.payload.briefing.currentHelmutState, { status: "empty", profileId: profile.id,
+      tenantId: profile.id, primaryItem: null, primaryVorgangId: null, tagesAnlass: null, items: [],
+      emptyState: { kind: "gap", headline: "Informationslücken" },
+      versorgung: { version: 1, zustand: "offen", informationsluecken: ["Parlamentsmeldungen"] } });
+    row.payload.briefing.redaktionsschluss = new Date(schnitt).toISOString();
+    row.payload.pruefung = B.pruefeInhalt(row.payload.briefing, null, offeneAnsicht);
+    bindeTeststand(f);
+    const alt = clone(row), neu = clone(row.payload.briefing);
+    const karte = { ...neu.items[0], vorgangId: "vg-neu", title: "Neue Fachmeldung", summary: "Belegter Originalsatz.",
+      recommendedAction: "", recommendation: "", whyItMatters: "Der Vorgang gehört zu Ihrem Schwerpunkt.",
+      aktuellerInformationsbeleg: true, primarySource: { title: "Neue Fachmeldung",
+        url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1", publishedAt: new Date(schnitt - 3600000).toISOString() } };
+    neu.items.push(karte);
+    neu.tagespaketGrundlage.push({ id: "ko-neu", vorgang_id: "vg-neu" });
+    Object.assign(neu.currentHelmutState, { generatedAt: zeit.toISOString(), informationsfensterStart: fensterStart,
+      emptyState: { kind: "information", headline: "Neue Informationen" },
+      versorgung: { version: 1, zustand: "offen", informationsluecken: ["Regierungsmeldungen"] } });
+    A.equal(B.istInformationsbriefing(neu), true, "Voraussetzung: belegte Informationskarte");
+    f.storage.saveRenderedBriefingV3 = async entry => { f.rows.set(entry.id, clone(entry)); return { saved: true }; };
+    const textId = fixture.fixture().text.id, text = clone(f.rows.get(textId));
+    f.rows.delete(textId);
+    let phasen = false, neuauswertungen = 0, uhr = zeit;
+    const nachzug = require("../lib/helmut/paket-nachzug");
+    const opts = { now: () => uhr, storage: f.storage, ladeProfile: async () => [profile], quellenBis: schnitt,
+      deps: { isActiveMandate: () => true }, buildBriefing: async () => neu,
+      buildLage: async (_p, o) => {
+        if (o.cacheOnly) return f.rows.has(textId) ? B.lageAusgabe(f.rows.get(textId).payload) : offeneAnsicht;
+        A.equal(o.nurBestaetigtePhasen, true); A.equal(o.regulaererMorgenlauf, true); A.equal(o.quellenBis, schnitt);
+        neuauswertungen++;
+        if (!phasen) return { available: false, paragraphs: [], reason: "phasen-nicht-bestaetigt" };
+        text.generated_at = text.payload.generatedAt = new Date(uhr.getTime() - 1000).toISOString();
+        f.rows.set(textId, clone(text));
+        return B.lageAusgabe(text.payload);
+      } };
+    const lauf = await nachzug.nachziehen(opts);
+    A.deepEqual(lauf.gruende, { "nicht-vollstaendig": 1 });
+    A.equal(lauf.teilstandVeroeffentlicht, 1);
+    const mittags = (await f.read({ now: uhr })).briefing;
+    A.ok(mittags.items.some(i => i.vorgangId === "vg-neu"), "Kunde sieht die neue Meldung am selben Tag");
+    A.equal(mittags.currentHelmutState.emptyState.kind, "information");
+    A.equal(mittags.paketStatus.vollstaendig, false, "kein falsches Grün");
+    A.deepEqual(mittags.currentHelmutState.versorgung.informationsluecken, ["Regierungsmeldungen"], "aktueller Lückenstand");
+    A.equal(f.rows.get(row.id).payload.lage, null, "kein erfundener Lagetext");
+    A.deepEqual(f.rows.get(row.id).payload.lageAnsicht, clone(offeneAnsicht));
+    A.deepEqual(f.rows.get(row.id).payload.vorherigerStand, alt);
+    A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 0, "unveränderter Inhalt wird nicht erneut veröffentlicht");
+    phasen = true; uhr = new Date(zeit.getTime() + 900000);
+    A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 1);
+    const danach = (await f.read({ now: uhr })).briefing;
+    A.deepEqual(danach.lageBriefing.paragraphs.map(p => p.text), text.payload.paragraphs.map(p => p.text));
+    A.ok(danach.items.some(i => i.vorgangId === "vg-neu"));
+    A.equal(danach.paketStatus.vollstaendig, false);
+    const bisher = neuauswertungen;
+    await nachzug.nachziehen(opts);
+    A.equal(neuauswertungen, bisher, "vorhandene Lage wird nicht erneut ausgewertet");
   });
   await test("Vier nachgelieferte Abrufe aktualisieren die Teilfassung ohne erfundene Prioritaet", async () => {
     const f = await state({ partial: true });

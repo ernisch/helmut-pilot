@@ -652,10 +652,16 @@ test("Ortsbezug oder Fachwort in einer unpolitischen Meldung macht aus der niedr
     ["Weihnachtsmarkt in Wolfenbüttel endet", "Der Weihnachtsmarkt in Wolfenbüttel ist am Sonntag zu Ende gegangen."],
     ["Bundesminister besucht Salzgitter", "Der Bundesminister hat am Montag den Weihnachtsmarkt in Salzgitter besucht."],
     ["Tipps für den Winter", "Die Schauspielerin spricht über die Pflege der Haut im Winter. Sie empfiehlt eine Creme mit viel Fett."],
+    ["Das Gesetz der Serie", "Der Fußballer geht nach der Saison in Rente."],
     ["Fußballer geht in Rente", "Der Fußballer geht nach der Saison in Rente. Der Verein dankt ihm für viele Jahre."]
   ]) assert.equal(baue(title, summary), false, title);
   for (const [title, summary] of [
     ["Neue Regeln für die Pflege", "Das Bundesministerium für Gesundheit hat neue Regeln für die Pflege vorgelegt."],
+    ["Umbau geplant", "Die Bundesgesundheitsministerin will die Pflege umbauen. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Urteil gefallen", "Das Bundessozialgericht hat sich zur Pflege geäußert. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Neue Aufgaben", "Das Pflegekompetenzgesetz gibt Fachkräften in der Pflege neue Aufgaben."],
+    ["Antrag im Parlament", "Die SPD-Fraktion spricht über neue Aufgaben in der Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Streit im Bündnis", "Die Koalition spricht weiter über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
     ["Rente steigt", "Die Bundesregierung hat Zahlen zur Rente vorgelegt. Die Anpassung gilt ab Juli."]
   ]) assert.equal(baue(title, summary), true, title);
 });

@@ -22,11 +22,28 @@ Das Morgenpaket (07:10, letzte Fassung 07:20 Uhr) enthielt 62 Einträge, das Bri
 Mit den Quellentexten vom 22.12. nachgestellt: „Vermittlung in Arbeit wird gestärkt“ (Bundesregierung, 21.12.) wird mit den
 Korrekturen zur Information mit belegtem Mandatsbezug; vorher nicht. Rüstungsanfrage und RKI-Aktionstag bleiben draußen.
 
+## Ergänzung: Korrekturen wirken am selben Tag
+
+Der Paketnachzug läuft nach jedem Quellenfenster (alle 15 Minuten, ohne Modellaufruf). Er brach ohne Lagetext immer mit
+`nachzug-fachinhalt-nicht-bestaetigt` ab und verlangte für neue Meldungen einen unveränderten Lückenstand. Ein leerer Morgen
+blieb deshalb bis zum Folgetag leer, auch nach behobener Ursache.
+
+- Neue belegte Meldungen erreichen ein lückenhaftes Tagespaket auch ohne Lagetext. Die Fassung nennt den aktuellen
+  Lückenstand, bleibt `unvollständig` und erfindet keinen Lagetext.
+- Fehlt der Lagetext, wertet der Nachzug die heute bereits bestätigten Phasen (Entwurf und Prüfung) mit den aktuellen Regeln
+  neu aus (`nurBestaetigtePhasen`). Ohne beide Belege für genau diese Eingabe endet der Weg vor Budget und Modell.
+- Zwei Absätze, einer davon laut Prüfung unbelegt (16.12.): Der belegte erscheint als gekennzeichneter Teilstand. Der
+  bestehende einmalige Ergänzungsversuch im nächsten Morgenslot gilt damit auch hier, innerhalb der vorhandenen Budgetgrenzen.
+- Der Politikfilter erkennt weitere amtliche Bezeichnungen (Ministerien, Kabinett, Fraktion, Koalition, Bundesgerichte,
+  Mindestlohnkommission, Fachgesetze).
+
+Prüfweg ohne Warten auf den nächsten Morgen: vor dem Merge der produktionsnahe Morgen in der CI, nach dem Release das
+nächste Quellenfenster am selben Tag. Handlungsprioritäten ändert der Nachzug weiterhin nicht.
+
 ## Offen
 
-- Die Ausgabe vom 22.12. wird nicht nachträglich ersetzt: Die Lage entsteht nur im Morgenlauf, und der Nachzug verlangt einen
-  vorhandenen Lagetext. Wirkungsnachweis mit der Ausgabe vom 23.12. (06:45 bis 07:20 Uhr).
-- Entwürfe mit nur zwei Absätzen, von denen einer unbelegt ist (16.12.), bleiben gesperrt.
+- Wirkungsnachweis in Produktion: nach dem Release am 22.12. im nächsten Quellenfenster, danach mit der Ausgabe vom 23.12.
+- Entwürfe mit nur zwei Absätzen bleiben gesperrt, wenn der Mangel schon im Entwurf feststeht oder mehr als ein Mangel vorliegt.
 - Die BMAS-Übersicht „Das ändert sich im neuen Jahr“ bleibt ohne Bezug: Der Auszug nennt nur das Ministerium, keine Inhalte.
 - Die 15 Informationslücken bleiben ausgewiesen; Rechte- und Abrufgrenzen siehe [Quellenabgleich](quellenoptimierung-20261221.md).
   Das Paket bleibt deshalb ehrlich `unvollständig`. `stale` im Radar folgt aus dem Alter der sichtbaren Quellen.
