@@ -5701,10 +5701,16 @@ function renderLageViewInhalt() {
   // Die Kurzfassung ersetzt die fruehere Standard-Unterzeile: gleiche Hoehe im
   // Seitenkopf, aber eine Aussage statt einer Floskel.
   // Design 17.12.2026: Mit Vorgaengen steht nur die Zahl im Kopf; der Hinweis zum Mandatsbezug liegt unter „Details“.
-  // Design 18.12.2026 (Handy): die Mandatszeile liegt mit dem Hinweis unter „Details“ statt als eigene Zeile im Kopf.
-  const mandatUnterDetails = compact && items.length > 0;
+  // Auf allen Breiten: die Mandatszeile liegt mit dem Hinweis unter „Details“ statt als eigene Zeile im Kopf.
+  const mandatUnterDetails = items.length > 0;
   const lageDetailInhalt = `${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
-  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`, "", mandatUnterDetails)}${lageDetailInhalt ? `<details class="ui-lage-details"><summary>Details</summary>${lageDetailInhalt}</details>` : ""}</div>`;
+  // Stand-Zeile unter dem Titel wie in Briefing und Radar: links die Frische, rechts „Details“.
+  const checked = lageCheckedLabel(data && data.latestUpdatedAt);
+  const freshness = lageFreshnessLabel(items);
+  const stand = checked || freshness;
+  const standzeile = items.length && stand ? `<p class="ui-lage-stand"><span data-lage-stand>${escapeHtml(stand)}</span>${checked && freshness ? `<span data-lage-source-recency>${escapeHtml(freshness)}</span>` : ""}</p>` : "";
+  const folio = standzeile || lageDetailInhalt ? `<div class="ui-lage-folio">${standzeile}${lageDetailInhalt ? `<details class="ui-lage-details"><summary>Details</summary>${lageDetailInhalt}</details>` : ""}</div>` : "";
+  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`, "", mandatUnterDetails)}${folio}</div>`;
   // 08.12.2026: Der Sammelblock „Geprüfte Lageeinordnung“ entfällt in der Ansicht. Jeder geprüfte Absatz gehört zu genau
   // einem Vorgang und steht dort unter „Zugeordnete Lageeinordnung lesen“; das Briefing zeigt den Tagesüberblick.
   // renderLageEinordnung bleibt als geprüfte Hilfsfunktion bestehen (Tests), wird aber nicht mehr eingebunden.
@@ -5718,9 +5724,6 @@ function renderLageViewInhalt() {
   const shownItems = uiLageExpanded ? items : items.slice(0, 5);
   const historyEntry = lageHistoryEntry();
   const backLabel = historyEntry?.kind === "detail" && historyEntry.origin !== "briefing" ? "Zurück" : "Zurück zur Lage";
-  const checked = lageCheckedLabel(data && data.latestUpdatedAt);
-  const freshness = lageFreshnessLabel(items);
-  const stand = checked || freshness;
   const disruption = lageDisruption(data);
   // Tageswechsel (Auslieferung 08.12.2026): bis das neue Tagespaket steht, bleibt die geprüfte Lage des
   // Vortags sichtbar, aber ausdrücklich als solche gekennzeichnet; ohne belegten Tag kein Hinweis-Datum.
@@ -5736,7 +5739,7 @@ function renderLageViewInhalt() {
     ${compact ? "" : einordnung}
     <div class="ui-master-detail ui-lage-workspace ${uiLageDetailOpen ? "is-detail" : ""}">
       <section class="ui-master" aria-label="Politische Vorgänge">
-        <div class="ui-section-heading"><span>Politische Vorgänge</span><span>${stand ? `<span data-lage-stand>${escapeHtml(stand)}</span>` : `${items.length} Vorgänge`}${checked && freshness ? `<br><span data-lage-source-recency>${escapeHtml(freshness)}</span>` : ""}</span></div>
+        <div class="ui-section-heading"><span>Politische Vorgänge</span>${stand ? "" : `<span>${items.length} Vorgänge</span>`}</div>
         <div class="ui-vorgang-list">
           ${shownItems.map((v, index) => {
             const id = lageAnzeigeId(v);
@@ -6008,7 +6011,7 @@ function vsheetStatusHtml(v) {
   const label = LAGE_STATUS_LABEL[v && v.status];
   if (!label) return "";
   const dot = VSHEET_STATUS_DOT[v.status] || "is-neutral";
-  return `<div class="vsheet-status"><span class="vsheet-status-dot ${dot}" aria-hidden="true"></span><span>Vorgangsstatus: ${escapeHtml(label)}</span></div>${v.status === "neu" ? '<p class="ui-evidence-note">„Neu“ ist der gespeicherte Vorgangsstatus. Seit wann er gilt, ist nicht belegt; er sagt nichts über Quellenfrische oder Ihren letzten Besuch aus.</p>' : ""}`;
+  return `<div class="vsheet-status"><span class="vsheet-status-dot ${dot}" aria-hidden="true"></span><span>Vorgangsstatus: ${escapeHtml(label)}</span></div>${v.status === "neu" ? '<details class="ui-hinweis"><summary>Was heißt „Neu“?</summary><p class="ui-evidence-note">„Neu“ ist der gespeicherte Vorgangsstatus. Seit wann er gilt, ist nicht belegt; er sagt nichts über Quellenfrische oder Ihren letzten Besuch aus.</p></details>' : ""}`;
 }
 
 // „Warum für dich relevant?" (Sprint 23C) — die persönliche Relevanz.
@@ -6119,7 +6122,7 @@ function vsheetContentHtml(v) {
     <section class="vsheet-sec ui-source-access">
       <h3 class="vsheet-h">Originalquellen</h3>
       <div class="vsheet-sources">${sourcesSorted.map(vsheetSourceRow).join("")}</div>
-      <p class="ui-evidence-note">Für diese Vorgangskarte werden keine aussagebezogenen Originalauszüge mitgeliefert. Die Quellenliste ersetzt keine Zuordnung jeder einzelnen Aussage.</p>
+      <details class="ui-hinweis"><summary>Was die Quellen belegen</summary><p class="ui-evidence-note">Für diese Vorgangskarte werden keine aussagebezogenen Originalauszüge mitgeliefert. Die Quellenliste ersetzt keine Zuordnung jeder einzelnen Aussage.</p></details>
     </section>` : ""}
 
     ${warumPoints.length ? `
@@ -6710,9 +6713,9 @@ function renderHelmutStandView() {
   // Aufbau nach Claude Design: Hero (Titel, Kurzfassung, naechster Schritt, Meta,
   // „Ausfuehrlich lesen“) -> „Danach wichtig“ -> drei Spalten -> Quellen.
   // Alle Inhalte bleiben dieselben, belegten Bausteine; nur Anordnung und Gewichtung.
-  // Design 18.12.2026 (Handy): Kommunikation und Aufgaben liegen unter einem ruhigen „Weitere Angaben“.
+  // Kommunikation und Aufgaben liegen auf allen Breiten unter einem ruhigen „Weitere Angaben“.
   const weitere = renderHstandComms(state) + renderHstandActions(state);
-  const weitereBlock = compactCustomerLayout() && weitere.trim()
+  const weitereBlock = weitere.trim()
     ? `<details class="ui-source-evidence hstand-state-details ui-hero-weitere"><summary>Weitere Angaben</summary>${weitere}</details>` : weitere;
   const details = [
     `<div class="ui-briefing-context">${renderHstandRiskChance(state)}</div>`,
@@ -6722,14 +6725,19 @@ function renderHelmutStandView() {
   return `
     <section class="hstand" aria-label="Briefing – aktueller Stabschefstand">
       ${renderHstandHeader(state)}
-      <div class="ui-briefing-liste">
-        ${renderUiBriefingHero(state, details)}
-        ${renderHstandStandKarten(briefingFolgeKandidaten(state), { folge: true })}
-      </div>
-      ${renderBriefingLageHinweis()}
-      ${renderUiBriefingColumns(state)}
+      ${renderUiAusgabe(renderUiBriefingHero(state, details),
+        renderHstandStandKarten(briefingFolgeKandidaten(state), { folge: true }) + renderBriefingLageHinweis() + renderUiBriefingColumns(state))}
       ${renderHstandSources(state)}
     </section>`;
+}
+
+// Tagesausgabe (Design 22.12.2026): links der Aufmacher, rechts die weiteren Themen; am Handy untereinander.
+// Reine Anordnung bereits gerenderter Bausteine. Ohne zweite Spalte bleibt es bei einer Lesespalte.
+function renderUiAusgabe(haupt, neben) {
+  return `<div class="ui-ausgabe${neben ? "" : " ui-ausgabe--einspaltig"}">
+    <div class="ui-ausgabe-haupt">${haupt}</div>
+    ${neben ? `<div class="ui-ausgabe-neben">${neben}</div>` : ""}
+  </div>`;
 }
 
 // Zeilen 02 und 03 des Briefings (Design 17.12.2026, Betreiberwunsch): die naechsten bereits bewerteten, belegten
@@ -6791,7 +6799,6 @@ function renderStrukturierterBriefingbeleg(beleg) {
 }
 
 function renderUiBriefingHero(state, details = "") {
-  const compact = compactCustomerLayout();
   const item = state.primaryItem;
   const title = hstandText(item.displayTitle) || hstandText(item.title);
   const recommendation = hstandText(state.recommendation);
@@ -6805,8 +6812,10 @@ function renderUiBriefingHero(state, details = "") {
   const sub = !orientierung && v ? lageField(v.displaySummary) : "";
   const when = hstandText(item.zeitLabel) || hstandWhen(item.meldungAt);
   const chips = `${urgency}${hstandContextChips(item.contextChips, 2)}`;
-  const context = `${sub ? `<p class="ui-hero-sub">${escapeHtml(uiSieText(sub))}</p>` : ""}
-    ${chips.trim() ? `<div class="hstand-chiprow">${chips}</div>` : ""}`;
+  const vorspann = sub ? `<p class="ui-hero-sub">${escapeHtml(uiSieText(sub))}</p>` : "";
+  const context = chips.trim() ? `<div class="hstand-chiprow">${chips}</div>` : "";
+  // Quelle und Tag wie bei den weiteren Themen; die volle Zeitangabe steht unter „Ausführlich lesen“.
+  const quelleKurz = [hstandText(item.sourceName), when ? String(when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "") : ""].filter(Boolean).join(" · ");
   const href = hstandQuelleHref(item);
   const original = href ? `<a class="ui-source-direct" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">Originalquelle öffnen${item.sourceName ? ` · ${escapeHtml(item.sourceName)}` : ""} ↗</a>${renderSourceNotice(item, href)}${renderDipBeratungsstand(item, href)}` : "";
   const lageLink = briefingLageVerweis(item);
@@ -6820,18 +6829,16 @@ function renderUiBriefingHero(state, details = "") {
     : `<p class="ui-evidence-note">${recommendation ? "KI-Empfehlung und Begründung" : "KI-Einordnung"} · vor Verwendung prüfen. Aussagebezogene Originalauszüge werden hier nicht mitgeliefert.</p>`;
   const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass" : "Warum heute relevant"}<span class="ui-label-colon">:</span></strong> ${escapeHtml(uiSieText(why))}</p>` : "";
   const metaPara = when ? `<p class="ui-hero-meta"><span>${HELMUT_ICON_CLOCK}Quellenstand ${escapeHtml(when)}</span></p>` : "";
-  // Ruhiger Kern: Titel, naechster Schritt und der Knopf „Ausfuehrlich lesen“. Begruendung, Originalquelle,
-  // „Im Buero oeffnen“, Hinweis, Kontext und Vertiefung liegen unter diesem einen Aufklapper.
-  const extended = `${whyPara}${original}${officeButton}${officeHint}${evidence}${metaPara}${recommendation ? context : ""}<div class="ui-hero-mandate">${renderUiMandateContext()}</div>${compact ? (details || lageLink) : details}`;
+  // Aufmacher: Titel, Vorspann, Quelle, naechster Schritt und „Ausfuehrlich lesen“. Begruendung, Originalquelle,
+  // „Im Buero oeffnen“, Hinweis, Kontext, Lageverweis und Vertiefung liegen unter diesem einen Aufklapper.
+  const extended = `${whyPara}${original}${officeButton}${officeHint}${evidence}${details ? "" : metaPara + context}<div class="ui-hero-mandate">${renderUiMandateContext()}</div>${details || lageLink}`;
   return `<section class="ui-briefing-hero ${stale ? "is-stale" : ""}" aria-label="Wichtigster Vorgang" data-topic-title="${escapeAttribute(title)}">
     <div class="ui-hero-main"><span class="ui-eyebrow"><span class="ui-priority-dot" aria-hidden="true"></span>${eyebrow}</span>
       <h2>${escapeHtml(title)}</h2>
-      ${recommendation ? "" : context}
-      ${compact ? "" : lageLink}
+      ${vorspann}
+      ${quelleKurz ? `<p class="ui-hero-quelle">${escapeHtml(quelleKurz)}</p>` : ""}
     </div>
-    <div class="ui-hero-next">
-      ${action ? `<div class="ui-arrow-action">${action}</div>` : ""}
-    </div>
+    ${action ? `<div class="ui-hero-next"><div class="ui-arrow-action">${action}</div></div>` : ""}
     <details class="ui-hero-details"><summary class="ui-hero-more"><span class="ui-more-closed">Ausführlich lesen</span><span class="ui-more-open">Weniger anzeigen</span>${uiIcon("arrow")}</summary><div class="ui-hero-details-body">${extended}</div></details>
   </section>`;
 }
@@ -6925,6 +6932,10 @@ function renderHstandHeader(state, sammler) {
   const frischeInDetails = kompaktKopf && vertragOffen && !vorlaeufig;
   const frischeHtml = frischeInDetails ? renderHstandFrische(state) : "";
   const zeitInDetails = frischeInDetails ? timeLabel : "";
+  // Die Einschränkung selbst bleibt in einem kurzen Satz sichtbar; Bereichsnamen und Technik stehen unter „Details“.
+  const kurzHinweis = !quellenHinweis ? (lageHinweis || "")
+    : fachabdeckung.length ? `In ${fachabdeckung.length === 1 ? "einem Bereich" : `${fachabdeckung.length} Bereichen`} fehlt noch ein geprüfter Stand.`
+      : "Ob alle Ihre Themen abgedeckt sind, ist noch nicht bestätigt.";
   const detailLines = [...zeitTechnik, zeitInDetails, quellenHinweis, ...partialLines].filter(Boolean);
   const detailInner = `${frischeHtml}${detailLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}`;
   // Mit „Belegter Stand“ am Handy sammelt die Zustandskarte die Kopf-Details in ihr einziges „Details“.
@@ -6937,7 +6948,8 @@ function renderHstandHeader(state, sammler) {
         <div class="hstand-head-actions">
           <span class="hstand-status hstand-status--${st.tone}">${escapeHtml(st.label)}</span>
         </div>
-      ${timeLabel && !zeitInDetails ? `<p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${escapeHtml(timeLabel)}</span></p>` : ""}
+      ${kurzHinweis ? `<p class="hstand-kurzhinweis">${escapeHtml(kurzHinweis)}</p>` : ""}
+      ${timeLabel && !zeitInDetails ? `<p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${timeLabel.split(" · ").map(t => `<span class="hstand-zeit">${escapeHtml(t)}</span>`).join('<span class="hstand-zeit-trenner"> · </span>')}</span></p>` : ""}
       ${frischeInDetails ? "" : renderHstandFrische(state)}
       ${statusDetails}
     </div>`;
@@ -7230,7 +7242,7 @@ function renderBriefingTeilstand(state) {
   return `<section class="ui-lage-einordnung" data-ui-briefing-teilstand aria-label="${titel}">
     <h2>${titel}</h2>
     <div class="ui-briefing-teilstand-inhalt">${absatz(paragraphs[0])}</div>
-    <details class="ui-teilstand-mehr"><summary>Mehr</summary>${hinweise}${paragraphs.slice(1).map(absatz).join("")}</details>
+    <details class="ui-teilstand-mehr"><summary>${paragraphs.length > 1 ? "Weiterlesen" : "Hinweise dazu"}</summary>${hinweise}${paragraphs.slice(1).map(absatz).join("")}</details>
   </section>`;
 }
 
@@ -7377,20 +7389,33 @@ function renderHstandStateCard(state, kind) {
       ? `<p class="hstand-state-lage">In der Lage ${lageCount === 1 ? "steht 1 Thema" : `stehen ${lageCount} Themen`}${standCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
       : "";
   const standKarten = standKandidaten.slice(0, 3);
-  const sammler = (compactCustomerLayout() && standKarten.length) ? { html: "" } : null;
+  // Alle Angaben zum Stand liegen in genau einem Aufklapper der Zustandskarte (alle Breiten).
+  const kopfAngaben = { html: "" };
+  const mitListe = standKarten.length > 0;
   // Design 17.12.2026 (Handy, mit Stand-Liste): kurzer Link direkt unter der Liste statt des langen Satzes.
   const lageButton = lageCount
-    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${sammler ? `${lageCount === 1 ? "Den Vorgang in der Lage öffnen" : `Alle ${lageCount} Vorgänge in der Lage`}${uiIcon("chevron")}` : quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
+    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${mitListe ? `${lageCount === 1 ? "Den Vorgang in der Lage öffnen" : `Alle ${lageCount} Vorgänge in der Lage`}${uiIcon("chevron")}` : quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
+  const kopf = renderHstandHeader(state, kopfAngaben);
+  const teilstand = !isError ? renderBriefingTeilstand(state) : "";
+  const standListe = renderHstandStandKarten(standKarten);
+  const absatz = text => text ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(text))}</p>` : "";
+  // Der Grund steht direkt unter dem Satz; Zusatzangaben liegen unter „Details“.
+  const grund = quiet ? "Das ist keine Entwarnung." : sub;
+  // Der allgemeine Fehlersatz nennt Zustand und nächsten Schritt bereits; der Rest steht unter „Details“.
+  const allgemeinerFehler = isError && !disruption;
+  const zusatz = quiet ? "Keine neue Tagespriorität" : paketFehlt ? "" : title;
+  const zusatzAbsatz = zusatz !== satz ? absatz(zusatz) : "";
+  const detailInhalt = mitListe ? kopfAngaben.html + absatz(satz) + zusatzAbsatz + absatz(grund) + standLine
+    : kopfAngaben.html + zusatzAbsatz + (quiet || allgemeinerFehler ? absatz(sub) : "") + standLine;
   return `
     <section class="hstand hstand--state" aria-label="Briefing">
-      ${renderHstandHeader(state, sammler)}
-      ${!isError ? renderBriefingTeilstand(state) : ""}
-      ${renderHstandStandKarten(standKarten)}
-      <div class="hstand-state-card${isError ? " hstand-state-card--error" : ""}${quiet ? " hstand-state-card--quiet" : ""}"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
+      ${kopf}
+      ${teilstand && standListe ? renderUiAusgabe(teilstand, standListe) : teilstand + standListe}
+      <div class="hstand-state-card${mitListe ? " hstand-state-card--fuss" : ""}${isError ? " hstand-state-card--error" : ""}${quiet ? " hstand-state-card--quiet" : ""}"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
         <span class="hstand-state-mark" aria-hidden="true">${isError ? "!" : "H"}</span>
-        ${sammler ? lageButton : `<p class="hstand-state-title">${escapeHtml(uiSieText(satz))}</p>`}
-        <details class="ui-source-evidence hstand-state-details"><summary>Details</summary>${sammler ? sammler.html + `<p class="hstand-state-sub">${escapeHtml(uiSieText(satz))}</p>` : ""}${(quiet ? "Keine neue Tagespriorität" : title) !== satz ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Keine neue Tagespriorität" : title))}</p>` : ""}<p class="hstand-state-sub">${escapeHtml(uiSieText(quiet ? "Das ist keine Entwarnung." : sub))}</p>${quiet && sub ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(sub))}</p>` : ""}${standLine}</details>
-        ${lageLine}${sammler ? "" : lageButton}
+        ${mitListe ? lageButton : `<p class="hstand-state-title">${escapeHtml(uiSieText(satz))}</p>${allgemeinerFehler ? "" : absatz(grund)}`}
+        ${lageLine}${mitListe ? "" : lageButton}
+        ${detailInhalt ? `<details class="ui-source-evidence hstand-state-details"><summary>${mitListe ? "Zum Stand dieser Ausgabe" : "Details"}</summary>${detailInhalt}</details>` : ""}
       </div>
     </section>`;
 }
@@ -8821,10 +8846,11 @@ function renderRadarHeader(state, quellenzeiten) {
   return `
     <header class="radar2-header">
       <div class="radar2-header-row">
-        ${renderUiPageHeader("Radar", compact ? "" : "Belegte Hinweise aus Ihrem politischen Umfeld.", "", compact)}
+        ${renderUiPageHeader("Radar", "", "", true)}
       </div>
       ${disruptionNote}
-      ${compact ? kopfDetails : staleNote + provenance + status}
+      ${compact ? kopfDetails + (teilversorgung ? '<p class="radar2-refresh-note">Noch nicht alle Quellen sind ausgewertet.</p>' : "")
+        : `<div class="radar2-folio">${status}${provenance}</div>${staleNote}`}
     </header>
   `;
 }
@@ -8907,9 +8933,8 @@ function radarTitelAnzeige(titel, compact) {
 }
 
 // Handy: Quellenhinweis, Beratungsstand und Beleg stehen gemeinsam unter genau einem Einklapper je Karte.
-// Desktop bleibt unveraendert (Hinweise offen unter der Karte).
-function radarKarteMitBeleg(markup, item, href, compact, label, context, titelVoll = "") {
-  if (!compact) return withSourceNotice(markup, item, href);
+// Seit 22.12.2026 gilt diese eine Kartenform fuer alle Breiten.
+function radarKarteMitBeleg(markup, item, href, label, context, titelVoll = "") {
   const voll = titelVoll ? `<p class="radar2-card-sub radar2-card-sub--block">${escapeHtml(titelVoll)}</p>` : "";
   return markup + renderCustomerDisclosure(label, voll + context + renderSourceNotice(item, href) + renderDipBeratungsstand(item, href));
 }
@@ -8929,7 +8954,6 @@ function renderRadarMentionCard(m) {
     ? `<span class="radar2-tag radar2-tag--${m.mentionTone === "critical" ? "critical" : "neutral"}">${escapeHtml(m.mentionLabel)}</span>`
     : "";
   const meta = `<div class="radar2-meta">
-    ${compact ? "" : radarSourceBadge(m)}
     <span class="radar2-source-name">${escapeHtml(m.sourceName || "Quelle")}</span>
     ${time ? `<span class="radar2-dot" aria-hidden="true">·</span><span class="radar2-time">${escapeHtml(time)}</span>` : ""}
   </div>`;
@@ -8938,13 +8962,13 @@ function renderRadarMentionCard(m) {
   const context = (m.evidence ? `<p class="radar2-card-sub radar2-card-sub--block"><strong>Beleg zur Zuordnung:</strong> ${escapeHtml(uiSieText(m.evidence))}</p>` : "") + radarAdditionalContext(m);
   const inner = `
     <div class="radar2-card-body">
-      ${compact ? title + meta : meta + title}
+      ${title + meta}${compact ? "" : context}
       ${tag ? `<div class="radar2-card-foot">${tag}</div>` : ""}
-      ${compact ? "" : context}
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
-  return radarKarteMitBeleg(radarCardWrap(href, inner, "mention"), m, href, compact, m.evidence ? "Beleg zur Zuordnung" : "Zum Hinweis", context, titelA.voll)
+  // Am Desktop steht der Zuordnungsbeleg samt Einschränkung offen in der Karte, am Handy im Aufklapper.
+  return radarKarteMitBeleg(radarCardWrap(href, inner, "mention"), m, href, compact && m.evidence ? "Beleg zur Zuordnung" : "Zum Hinweis", compact ? context : "", titelA.voll)
     + radarLageVerweis(m);
 }
 
@@ -8985,15 +9009,13 @@ function renderRadarEnvRow(e) {
   const titelE = radarTitelAnzeige(e.title || "Vorgang", compact);
   const context = (evidence ? `<p class="radar2-card-sub radar2-card-sub--block"><strong>Beleg zur Zuordnung:</strong> ${escapeHtml(uiSieText(evidence))}</p>` : "") + radarAdditionalContext(e);
   const inner = `
-    ${compact ? "" : radarSourceBadge(e, { small: true })}
     <div class="radar2-row-body">
       <h3 class="radar2-row-title">${escapeHtml(titelE.text)}</h3>
       <div class="radar2-row-meta">${rel}<span class="radar2-row-sub">${escapeHtml(e.sourceName || "Quelle")}${time ? " · " + escapeHtml(time) : ""}</span></div>
-      ${compact ? "" : context}
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
-  return radarKarteMitBeleg(radarRowWrap(href, inner), e, href, compact, evidence ? "Beleg zur Zuordnung" : "Zum Hinweis", context, titelE.voll)
+  return radarKarteMitBeleg(radarRowWrap(href, inner), e, href, evidence ? "Beleg zur Zuordnung" : "Zum Hinweis", context, titelE.voll)
     + radarLageVerweis(e);
 }
 
@@ -9016,21 +9038,18 @@ function renderRadarDynamics(state, quellenzeiten) {
 function renderRadarDynamicCard(d) {
   const compact = compactCustomerLayout();
   const href = radarItemHref(d);
-  const time = radarKartenzeit(d, d.lastUpdatedAt, compact ? "Signalstand " : "");
+  const time = radarKartenzeit(d, d.lastUpdatedAt, "Signalstand ");
   const titelD = radarTitelAnzeige(d.title || "Entwicklung", compact);
   const tag = d.signalLabel ? `<span class="radar2-tag radar2-tag--signal">${escapeHtml(d.signalLabel)}</span>` : "";
   const context = (d.evidence ? `<p class="radar2-dyn-evidence"><strong>Beleg zum Signal:</strong> ${escapeHtml(uiSieText(d.evidence))}</p>` : "") + radarAdditionalContext(d);
   const inner = `
-    ${compact ? "" : `<div class="radar2-dyn-icon" aria-hidden="true">${radarIcon("trend")}</div>`}
     <div class="radar2-card-body">
       <h3 class="radar2-card-title">${escapeHtml(titelD.text)}</h3>
-      ${compact ? "" : context}
-      <div class="radar2-card-foot">${tag}${compact ? `<span class="radar2-card-sub">${escapeHtml(d.sourceName || "Quelle")}${time ? ` · ${escapeHtml(time)}` : ""}</span>`
-        : time ? `<span class="radar2-card-sub">${escapeHtml(time)}</span>` : ""}</div>
+      <div class="radar2-card-foot">${tag}<span class="radar2-card-sub">${escapeHtml(d.sourceName || "Quelle")}${time ? ` · ${escapeHtml(time)}` : ""}</span></div>
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
-  return radarKarteMitBeleg(radarCardWrap(href, inner, "dynamic"), d, href, compact, d.evidence ? "Beleg zum Signal" : "Zum Hinweis", context, titelD.voll)
+  return radarKarteMitBeleg(radarCardWrap(href, inner, "dynamic"), d, href, d.evidence ? "Beleg zum Signal" : "Zum Hinweis", context, titelD.voll)
     + radarLageVerweis(d);
 }
 
@@ -9092,7 +9111,7 @@ function renderRadarArticleRow(a) {
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
-  return radarKarteMitBeleg(radarRowWrap(href, inner), a, href, compact, "Zum Hinweis", "", titelA.voll);
+  return radarKarteMitBeleg(radarRowWrap(href, inner), a, href, "Zum Hinweis", "", titelA.voll);
 }
 
 function radarPrimaryRelationLabel(types) {

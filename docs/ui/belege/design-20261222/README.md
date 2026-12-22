@@ -1,0 +1,30 @@
+# Tagesausgabe: Briefing, Lage und Radar (Designvorschlag)
+
+Stand: 22.12.2026. Status: **teilweise abgeschlossen**, wartet auf Abnahme. Nicht gemergt, nicht ausgeliefert.
+Geändert sind nur `client.js` (Darstellung) und `styles.css` (eine neue Schicht am Dateiende).
+Motor, Datenbank, Luna, Tests und Konfiguration sind unverändert.
+
+## Bilder
+Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390 px. **Alle Inhalte sind erfunden.**
+- `briefing-…`: vollständig, vorläufig, leer, ruhiger Tag, vollständig hell
+- `lage-…`: vollständig, leer, vollständig hell
+- `radar-…`: vollständig, leer
+
+## Was sich ändert
+- Briefing: ein Aufmacher mit Kernaussage, Quelle und nächstem Schritt; weitere Vorgänge und Radar in der Nebenspalte.
+- Lage und Radar: gleiche Kopfzeile und Satzkante wie das Briefing, Linien statt Kästen.
+- Technische Angaben liegen in Aufklappern. Offen sichtbar bleiben „Vorläufiger Stand“, die Zahl der Bereiche ohne
+  geprüften Stand, „Das ist keine Entwarnung.“, Störungen und am Desktop der Zuordnungsbeleg im Radar.
+- Vorläufige Ausgabe: der geprüfte Absatz steht jetzt vor der nummerierten Liste (seit 17.12. war es umgekehrt).
+
+## Geprüft
+- 6 Zustände, 3 Ansichten, 2 Gerätegrößen, dunkel und hell: keine Seitenfehler, kein seitliches Überlaufen.
+  Zusätzlich Stichproben bei 320, 820, 1000 und 1130 px.
+- Browserprüfung, Standardfall: 220 bestanden, 0 fehlgeschlagen. Vier weitere Fälle ebenfalls grün.
+- Rot, aber auf unverändertem `main` ebenso: `--briefing-teilstand` und `--briefing-qualitaet` (je 2 Fehler, erwarten einen
+  älteren Hinweissatz) sowie `--tagespaket-teilstand` (bricht vor dem Start der Oberfläche ab, prüft hier also nichts).
+- Offline-Suiten: gegenüber `main` nichts neu rot.
+
+## Offen
+- Abnahme mit der echten Datenbankkopie: Das Image ist passwortgeschützt und wurde nicht geöffnet.
+- Zwischen 768 und 920 px fehlt die Navigation; das ist auf `main` genauso und hier nicht geändert.

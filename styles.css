@@ -11281,3 +11281,310 @@ html, body { background: var(--hl-bg); }
   /* 2b. Lage: „Neueste Quelle …“ bündig mit „Details“. */
   .app-frame.app-frame.app-frame.view-briefing .ui-master > .ui-section-heading { padding-left: 0 !important; }
 }
+
+/* ==========================================================================
+   Tagesausgabe (22.12.2026): Briefing, Lage und Radar in einer gemeinsamen, ruhigen Ordnung.
+   Reine Darstellung: gleiche linke Kante, eine Stand-Zeile unter dem Titel, feine Linien statt Kaesten,
+   Aufmacher in Spectral. Farben, Schriften und Tokens (--hl-*) unveraendert.
+   Diese letzte Schicht loest die aelteren Regeln fuer die drei Ansichten ueber #app ab.
+   ========================================================================== */
+
+/* 1 · Gemeinsamer Satzspiegel und Seitenkopf */
+#app .app-frame:is(.view-helmut, .view-briefing, .view-radar) .ui-date-zone { display: none; }
+#app .app-frame:is(.view-helmut, .view-briefing, .view-radar) :is(.ui-hinweis, .ui-hero-details, .ui-teilstand-mehr, .hstand-state-details, .hstand-status-details, .ui-lage-details) > summary::-webkit-details-marker { display: none; }
+@media (min-width: 768px) {
+  #app .app-frame:is(.view-helmut, .view-briefing, .view-radar) .ui-page > * { max-width: 1120px; margin-left: auto; margin-right: auto; }
+  #app .app-frame:is(.view-helmut, .view-briefing, .view-radar) .ui-page-header { padding: 14px 0 20px; margin: 0; }
+  #app .app-frame:is(.view-helmut, .view-briefing, .view-radar) .ui-page-header .ui-date { display: block; margin: 0 0 6px; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }
+}
+/* Der Schriftzug steht ab hier in der Seitenleiste; darunter bleibt er in der Kopfleiste. */
+@media (min-width: 921px) {
+  #app .app-frame:is(.view-helmut, .view-briefing, .view-radar) .topbar .topbar-brand { visibility: hidden; }
+}
+
+/* 2 · Aufklapper: ein Stil, Zeichen hinter dem Text */
+#app .app-frame:is(.view-helmut, .view-briefing, .view-radar) :is(.ui-hinweis, .ui-teilstand-mehr, .hstand-state-details, .hstand-status-details, .ui-lage-details, .ui-hero-weitere, .ui-mandate-context, .ui-source-evidence, .vsheet-belege) > summary { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; width: auto; min-height: 44px; margin: 0; padding: 0; border: 0; background: transparent; font: 500 14px/1.4 var(--hl-sans); letter-spacing: 0; color: var(--hl-accent); cursor: pointer; list-style: none; text-decoration: none; }
+#app .app-frame:is(.view-helmut, .view-briefing, .view-radar) :is(.ui-hinweis, .ui-teilstand-mehr, .hstand-state-details, .hstand-status-details, .ui-lage-details, .ui-hero-weitere, .ui-mandate-context, .ui-source-evidence, .vsheet-belege) > summary::before { content: none; }
+#app .app-frame:is(.view-helmut, .view-briefing, .view-radar) :is(.ui-hinweis, .ui-teilstand-mehr, .hstand-state-details, .hstand-status-details, .ui-lage-details, .ui-hero-weitere, .ui-mandate-context, .ui-source-evidence, .vsheet-belege) > summary::after { content: ""; flex: none; width: 6px; height: 6px; margin: -3px 0 0 1px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; background: none; transform: rotate(45deg); }
+#app .app-frame:is(.view-helmut, .view-briefing, .view-radar) :is(.ui-hinweis, .ui-teilstand-mehr, .hstand-state-details, .hstand-status-details, .ui-lage-details, .ui-hero-weitere, .ui-mandate-context, .ui-source-evidence, .vsheet-belege)[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+#app .app-frame:is(.view-helmut, .view-briefing, .view-radar) :is(.ui-hinweis, .ui-mandate-context, .vsheet-belege, .hstand-status-details, .ui-lage-details) > summary { font-weight: 400; font-size: 13.5px; color: var(--hl-muted); }
+#app .app-frame:is(.view-helmut, .view-briefing, .view-radar) :is(.ui-hinweis, .ui-mandate-context, .ui-lage-details, .ui-teilstand-mehr, .hstand-state-details, .hstand-status-details, .ui-source-evidence) { margin: 0; padding: 0; border: 0; }
+#app .app-frame:is(.view-helmut, .view-briefing, .view-radar) summary:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 3px; border-radius: 6px; }
+
+/* 3 · Briefing: Stand-Zeile wie das Impressum einer Ausgabe */
+#app .app-frame.view-helmut :is(.hstand, .hstand--state) { display: block; max-width: 1120px; }
+#app .app-frame.view-helmut .hstand-head.ui-briefing-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; max-width: none; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--hl-sep); }
+#app .app-frame.view-helmut .ui-briefing-status::after { content: none; }
+#app .app-frame.view-helmut .hstand-head.ui-briefing-status > * { order: 0; }
+#app .app-frame.view-helmut .ui-briefing-status .hstand-head-actions { float: none; display: block; min-height: 0; margin: 0; padding: 0; }
+#app .app-frame.view-helmut .ui-briefing-status .hstand-status { padding: 0; font: 500 14px/1.5 var(--hl-sans); color: var(--hl-text); }
+#app .app-frame.view-helmut .ui-briefing-status .hstand-status--warn::before { background: var(--ui-yellow); }
+#app .app-frame.view-helmut .hstand-kurzhinweis { margin: 0; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-text); }
+#app .app-frame.view-helmut .ui-briefing-status .hstand-meta-line { display: block; margin: 0 0 0 auto; padding: 0; }
+#app .app-frame.view-helmut .ui-briefing-status .hstand-meta-line, #app .app-frame.view-helmut .ui-briefing-status .hstand-meta-line span { font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-helmut .ui-briefing-status :is(.hstand-meta-line, .hstand-partial, .hstand-frische) svg { display: none; }
+#app .app-frame.view-helmut .ui-briefing-status .hstand-frische { flex: 1 0 100%; max-width: 72ch; margin: 4px 0 0; padding: 0; border: 0; background: transparent; font: 400 14px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .ui-briefing-status .hstand-status-details { flex: 1 0 100%; }
+#app .app-frame.view-helmut :is(.hstand-status-details, .hstand-state-details) :is(.hstand-partial, .hstand-state-sub, .hstand-state-lage, .hstand-frische) { display: block; max-width: 72ch; margin: 0 0 8px; padding: 0; border: 0; background: transparent; font: 400 14px/1.55 var(--hl-sans); color: var(--hl-muted); overflow-wrap: anywhere; }
+#app .app-frame.view-helmut :is(.hstand-status-details, .hstand-state-details) svg { display: none; }
+
+/* 4 · Ausgabe: Aufmacher links, weitere Themen rechts */
+#app .app-frame.view-helmut .ui-ausgabe { display: grid; gap: 40px; margin: 28px 0 0; }
+#app .app-frame.view-helmut :is(.ui-ausgabe-haupt, .ui-ausgabe-neben) { min-width: 0; }
+#app .app-frame.view-helmut .ui-briefing-hero { display: block; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+#app .app-frame.view-helmut .ui-briefing-hero::before { content: none; }
+#app .app-frame.view-helmut .ui-briefing-hero .ui-hero-main { display: block; padding: 0; }
+#app .app-frame.view-helmut .ui-hero-main .ui-eyebrow { position: static; display: flex; align-items: baseline; gap: 10px; width: auto; height: auto; margin: 0 0 10px; clip: auto; overflow: visible; font: 500 14px/1.4 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .ui-hero-main .ui-eyebrow .ui-priority-dot { display: none; }
+#app .app-frame.view-helmut .ui-ausgabe:has(.hstand-folge) .ui-hero-main .ui-eyebrow::before { content: "01"; font: 400 20px/1 var(--hl-serif); color: var(--hl-dim); }
+#app .app-frame.view-helmut .ui-briefing-hero .ui-hero-main h2 { max-width: 26ch; margin: 0; font: 500 clamp(28px, 2.7vw, 38px)/1.16 var(--hl-serif); letter-spacing: -.012em; color: var(--hl-text); text-wrap: balance; }
+#app .app-frame.view-helmut .ui-hero-main .ui-hero-sub { max-width: 60ch; margin: 16px 0 0; font: 400 18px/1.55 var(--hl-sans); color: var(--hl-muted); text-wrap: pretty; }
+#app .app-frame.view-helmut .ui-hero-quelle { margin: 12px 0 0; font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-helmut .ui-briefing-hero .ui-hero-next { max-width: 62ch; margin: 26px 0 0; padding: 0; }
+#app .app-frame.view-helmut .ui-hero-next .ui-next-text { display: block; }
+#app .app-frame.view-helmut .ui-hero-next .ui-next-label { display: block; margin: 0 0 4px; font: 600 13px/1.4 var(--hl-sans); letter-spacing: .01em; color: var(--hl-hinweis); }
+#app .app-frame.view-helmut .ui-hero-next .ui-next-step { display: block; font: 400 17px/1.5 var(--hl-sans); color: var(--hl-text); text-wrap: pretty; }
+#app .app-frame.view-helmut .ui-briefing-hero .ui-hero-details { margin: 14px 0 0; padding: 0; border: 0; }
+#app .app-frame.view-helmut .ui-briefing-hero .ui-hero-details > summary.ui-hero-more { position: static; display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; width: auto; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); cursor: pointer; }
+#app .app-frame.view-helmut .ui-hero-details > summary.ui-hero-more::after { content: none; }
+#app .app-frame.view-helmut .ui-hero-details > summary.ui-hero-more > .ui-icon { display: block; width: 16px; height: 16px; flex: none; color: inherit; transform: none; }
+#app .app-frame.view-helmut .ui-hero-details[open] > summary.ui-hero-more > .ui-icon { transform: rotate(-90deg); }
+#app .app-frame.view-helmut .ui-hero-details:not([open]) .ui-more-closed, #app .app-frame.view-helmut .ui-hero-details[open] .ui-more-open { display: inline; }
+#app .app-frame.view-helmut .ui-hero-details[open] .ui-more-closed, #app .app-frame.view-helmut .ui-hero-details:not([open]) .ui-more-open { display: none; }
+
+/* 4a · Aufgeklappter Aufmacher: eine Spalte, kleine tuerkise Zwischentitel, Fussnoten am Ende */
+#app .app-frame.view-helmut .ui-hero-details .ui-hero-details-body { display: flex; flex-direction: column; gap: 20px; max-width: 64ch; margin: 8px 0 0; padding: 20px 0 0; border: 0; border-top: 1px solid var(--hl-sep); }
+#app .app-frame.view-helmut .ui-hero-details-body :is(.hstand-card, .ui-source-details, .ui-briefing-context, .ui-hero-mandate) { display: block; margin: 0; padding: 0 !important; border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none !important; }
+#app .app-frame.view-helmut .ui-hero-details-body > .ui-briefing-context:empty { display: none; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-duo { display: flex; flex-direction: column; gap: 20px; margin: 0; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-kico { display: none; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-kicker { display: block; margin: 0 0 4px; padding: 0; }
+#app .app-frame.view-helmut .ui-hero-details-body :is(.hstand-kicker > span:not(.hstand-kico), .ui-recommendation-why > strong, .ui-source-details > .ui-eyebrow) { display: block; margin: 0 0 4px; font: 600 13px/1.4 var(--hl-sans); letter-spacing: .01em; text-transform: none; color: var(--hl-hinweis); }
+#app .app-frame.view-helmut .ui-hero-details-body .ui-label-colon { display: none; }
+#app .app-frame.view-helmut .ui-hero-details-body :is(.hstand-body, .ui-recommendation-why, .hstand-step-title) { margin: 0; font: 400 16px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .ui-hero-details-body > * { order: 6; }
+#app .app-frame.view-helmut .ui-hero-details-body > .ui-recommendation-why { order: 1; }
+#app .app-frame.view-helmut .ui-hero-details-body > .ui-briefing-context { order: 2; }
+#app .app-frame.view-helmut .ui-hero-details-body > .ui-hero-weitere { order: 3; }
+#app .app-frame.view-helmut .ui-hero-details-body > .ui-source-details { order: 4; }
+#app .app-frame.view-helmut .ui-hero-details-body > .ui-source-direct { order: 5; }
+#app .app-frame.view-helmut .ui-hero-details-body > :is(.source-notice, .dip-beratungsstand) { order: 5; }
+#app .app-frame.view-helmut .ui-hero-details-body > [data-briefing-office] { order: 7; align-self: flex-start; }
+#app .app-frame.view-helmut .ui-hero-details-body > #ui-office-binding-hint { order: 8; }
+#app .app-frame.view-helmut .ui-hero-details-body > .ui-evidence-note { order: 9; }
+#app .app-frame.view-helmut .ui-hero-details-body > .ui-hero-meta { order: 10; }
+#app .app-frame.view-helmut .ui-hero-details-body > .hstand-chiprow { order: 11; }
+#app .app-frame.view-helmut .ui-hero-details-body > .ui-hero-mandate { order: 12; }
+#app .app-frame.view-helmut .ui-hero-details-body .ui-hero-weitere[open] > .hstand-card + .hstand-card { margin-top: 20px; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-primary > :is(.hstand-kicker, .hstand-primary-title, .hstand-quelle-link) { display: none; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-metrics { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 4px 0 8px; padding: 0; border: 0; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-metric { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-metric :is(dt, dd) { margin: 0; font: 400 14px/1.5 var(--hl-sans); }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-metric dt { color: var(--hl-dim); }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-metric dd { color: var(--hl-text); }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-step-more > summary { display: inline-flex; align-items: center; min-height: 44px; font: 400 13.5px/1.4 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-step-more > .hstand-step-desc { margin: 0; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .ui-hero-details-body :is(.hstand-comms-rec, .hstand-comms-rec > span, .hstand-comms-formats-label) { font: 400 14px/1.5 var(--hl-sans); letter-spacing: 0; text-transform: none; color: var(--hl-muted); }
+#app .app-frame.view-helmut .ui-hero-details-body :is(.hstand-chiprow, .hstand-comms-rec, .hstand-comms-formats, .hstand-level, .hstand-body + .hstand-chip) { margin-top: 8px; }
+#app .app-frame.view-helmut .ui-hero-details-body [data-lage-verweis] { justify-content: flex-start; min-height: 44px; margin: 0; padding: 0 !important; border: 0; background: none; box-shadow: none; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); text-align: left; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-steps { display: grid; gap: 10px; margin: 0; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-step { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0; padding: 0; border: 0; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-step-num { width: auto; height: auto; border: 0; background: none; font: 400 14px/1.75 var(--hl-sans); color: var(--hl-dim); }
+
+/* 4b · Weitere Themen: ruhige Zeilen mit feiner Linie, Nummern bleiben */
+#app .app-frame.view-helmut .hstand-stand { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-list { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-item { padding: 0; border: 0; border-bottom: 1px solid var(--hl-sep); }
+#app .app-frame.view-helmut .hstand-folge .hstand-stand-item:last-child { border-bottom: 1px solid var(--hl-sep); }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-details > summary { grid-template-columns: 34px minmax(0, 1fr); gap: 4px 0; align-items: start; min-height: 56px; padding: 18px 28px 18px 0; }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > summary::before { align-self: start; grid-row: 1; margin: 1px 0 0; font: 400 20px/1.15 var(--hl-serif); color: var(--hl-dim); }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-details > summary::after { top: 29px; right: 2px; margin: 0; }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-item.is-hinweis .hstand-stand-details > summary { grid-template-columns: minmax(0, 1fr); }
+#app .app-frame.view-helmut .hstand-stand .hstand-primary-title { font: 500 18px/1.32 var(--hl-sans); letter-spacing: -.005em; color: var(--hl-text); text-wrap: pretty; }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-item.is-hinweis .hstand-primary-title { font-size: 15px; color: var(--hl-muted); }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-satz { font: 400 15px/1.45 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-sub { font: 400 13px/1.4 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > :not(summary) { margin-left: 34px; }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-details[open] { padding-bottom: 20px; }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-details[open] .hstand-stand-satz { display: none; }
+#app .app-frame.view-helmut .hstand-stand-details .hstand-body { margin-top: 0; margin-bottom: 0; font: 400 16px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .hstand-stand-details .hstand-stand-volltitel { margin-bottom: 8px; color: var(--hl-text); }
+#app .app-frame.view-helmut .hstand-stand-details .hstand-stand-why { margin-top: 16px; }
+#app .app-frame.view-helmut .hstand-stand-details .hstand-stand-why-label { display: block; margin: 0 0 3px; font: 600 13px/1.4 var(--hl-sans); letter-spacing: .01em; text-transform: none; color: var(--hl-hinweis); }
+#app .app-frame.view-helmut .hstand-stand-details .hstand-quelle-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; padding: 0; border: 0; background: none; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+#app .app-frame.view-helmut .hstand-stand-details .hstand-stand-meta { margin-top: 0; margin-bottom: 4px; font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-helmut .hstand-stand > .hstand-kicker { margin: 0; padding: 0 0 12px; border-bottom: 1px solid var(--hl-sep); }
+#app .app-frame.view-helmut .hstand-stand > .hstand-kicker > span:not(.hstand-kico) { font: 500 14px/1.45 var(--hl-sans); color: var(--hl-muted); }
+
+/* 4c · Verweise auf Lage, Radar und Buero: schlanke Zeilen statt Karten */
+#app .app-frame.view-helmut :is(.ui-briefing-lage-link, .hstand-state-card .secondary-button) { display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; width: auto; min-height: 48px; margin: 6px 0 0; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; font: 500 15px/1.4 var(--hl-sans) !important; color: var(--hl-accent); text-align: left; text-decoration: none; white-space: normal; }
+#app .app-frame.view-helmut :is(.ui-briefing-lage-link, .hstand-state-card .secondary-button) svg { width: 14px; height: 14px; flex: none; }
+#app .app-frame.view-helmut .ui-briefing-cols { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 14px 0 0; }
+#app .app-frame.view-helmut .ui-col { display: block; padding: 16px 0 6px; border: 0; border-top: 1px solid var(--hl-sep); border-radius: 0; background: none; box-shadow: none; }
+#app .app-frame.view-helmut .ui-col .ui-col-kicker { margin: 0 0 4px; font: 500 14px/1.4 var(--hl-sans); letter-spacing: 0; text-transform: none; color: var(--hl-muted); }
+#app .app-frame.view-helmut .ui-col .ui-col-kicker .ui-icon { display: none; }
+#app .app-frame.view-helmut .ui-col > p:not(.ui-col-kicker), #app .app-frame.view-helmut .ui-col h3 { margin: 0; font: 400 15px/1.5 var(--hl-sans); letter-spacing: 0; color: var(--hl-text); }
+#app .app-frame.view-helmut .ui-col .ui-col-link { min-height: 44px; margin: 0; padding: 0; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+
+/* 4d · Vorlaeufige Ausgabe: der erste gepruefte Absatz ist der Aufmacher */
+#app .app-frame.view-helmut .hstand--state .ui-lage-einordnung { max-width: none; margin: 0; padding: 0; border: 0; }
+#app .app-frame.view-helmut .hstand--state .ui-briefing-teilstand-inhalt article > p { max-width: 46ch; margin: 0; font: 400 clamp(20px, 1.65vw, 23px)/1.48 var(--hl-serif); letter-spacing: -.005em; color: var(--hl-text); text-wrap: pretty; }
+#app .app-frame.view-helmut .hstand--state .ui-teilstand-mehr article { margin: 18px 0 0; }
+#app .app-frame.view-helmut .hstand--state .ui-teilstand-mehr article > p { max-width: 62ch; margin: 0; font: 400 16px/1.6 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .hstand--state .ui-teilstand-mehr > .ui-evidence-note { max-width: 62ch; margin: 0 0 8px; font: 400 14px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .hstand--state .ui-lage-einordnung .vsheet-sources { margin: 14px 0 0; border: 0; }
+#app .app-frame.view-helmut .hstand--state .ui-lage-einordnung .vsheet-src { min-height: 44px; padding: 4px 0; border: 0; }
+#app .app-frame.view-helmut .hstand--state .ui-lage-einordnung .vsheet-src-name { font: 400 14px/1.45 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .hstand--state .ui-lage-einordnung .vsheet-src-ext { display: none; }
+#app .app-frame.view-helmut .hstand--state .ui-teilstand-mehr { margin: 6px 0 0; }
+#app .app-frame.view-helmut .hstand--state > :is(.hstand-stand, .ui-lage-einordnung) { max-width: 720px; margin: 28px 0 0; }
+
+/* 4e · Leere, ruhige und gestoerte Ausgabe: ein klarer Satz, der Grund, ein Weg weiter */
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card { display: block; max-width: 720px; margin: 36px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card .hstand-state-title { max-width: 24ch; margin: 0; font: 500 clamp(26px, 2.6vw, 34px)/1.2 var(--hl-serif); letter-spacing: -.01em; color: var(--hl-text); text-wrap: balance; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card > :is(.hstand-state-sub, .hstand-state-lage) { max-width: 58ch; margin: 12px 0 0; padding: 0; border: 0; font: 400 17px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card > .hstand-state-details { margin: 10px 0 0; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss { display: flex; flex-flow: row wrap; align-items: center; justify-content: flex-start; gap: 0 36px; max-width: none; margin: 28px 0 0; padding: 8px 0 0; border-top: 1px solid var(--hl-sep); }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss > .hstand-state-mark { display: none; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss > .secondary-button { margin: 0; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss > .hstand-state-details[open] { flex: 1 0 100%; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss > .hstand-state-details { margin: 0; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss > .hstand-state-details > summary { font-weight: 400; color: var(--hl-muted); }
+#app .app-frame.view-helmut .hstand-foot { margin: 40px 0 0; padding: 14px 0 0; border-top: 1px solid var(--hl-sep); }
+
+@media (min-width: 1100px) {
+  #app .app-frame.view-helmut .ui-ausgabe:not(.ui-ausgabe--einspaltig) { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 72px; margin-top: 40px; }
+  #app .app-frame.view-helmut .ui-ausgabe-neben > :is(.hstand-stand) .hstand-stand-item:first-child .hstand-stand-details > summary { padding-top: 0; }
+  #app .app-frame.view-helmut .ui-ausgabe-neben > :is(.hstand-stand) .hstand-stand-item:first-child .hstand-stand-details > summary::after { top: 11px; }
+  #app .app-frame.view-helmut .ui-ausgabe-neben > .hstand-stand > .hstand-kicker + .hstand-stand-list .hstand-stand-item:first-child .hstand-stand-details > summary { padding-top: 18px; }
+  #app .app-frame.view-helmut .ui-ausgabe-neben > .hstand-stand > .hstand-kicker + .hstand-stand-list .hstand-stand-item:first-child .hstand-stand-details > summary::after { top: 29px; }
+}
+
+/* 5 · Lage: Kopf und Liste auf einer Kante, ruhige Zeilen, Titel im Detail in Spectral */
+#app .app-frame.view-briefing .ui-lage-folio { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 24px; margin: 0 0 18px; padding: 12px 0 0; border-top: 1px solid var(--hl-sep); }
+#app .app-frame.view-briefing .ui-lage-stand { margin: 0; font: 400 13px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-briefing .ui-lage-stand > span { display: block; }
+#app .app-frame.view-briefing .ui-lage-details[open] { flex: 1 0 100%; }
+#app .app-frame.view-briefing .ui-lage-page-heading .ui-page-header { padding-bottom: 14px; }
+#app .app-frame.view-briefing .ui-lage-details > summary { min-height: 40px; }
+#app .app-frame.view-briefing .ui-lage-details > p { max-width: 72ch; margin: 0 0 4px; font: 400 14px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-section-heading { margin: 0; padding: 0; }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-section-heading > span:last-child { font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-list { border-radius: 0; background: none; box-shadow: none; overflow: visible; border-top: 1px solid var(--hl-sep); }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row { grid-template-columns: 34px minmax(0, 1fr) 16px; gap: 0; padding: 18px 12px 18px 0 !important; border: 0; border-bottom: 1px solid var(--hl-sep); border-radius: 0; background: transparent !important; }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row .ui-row-content { gap: 0; }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row .ui-row-number { align-self: start; margin: 0; font: 400 20px/1.15 var(--hl-serif); color: var(--hl-dim); }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row .ui-eyebrow { margin: 0 0 3px; font: 400 13px/1.4 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row .ui-row-title { font: 500 18px/1.32 var(--hl-sans); color: var(--hl-text); }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row :is(.ui-row-summary, .ui-row-relevance) { margin: 5px 0 0; font: 400 14.5px/1.45 var(--hl-sans) !important; color: var(--hl-muted) !important; }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row .ui-row-relevance { display: block !important; }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row .ui-row-relevance strong { font-weight: 400; color: var(--hl-hinweis); }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row:has(.ui-row-relevance) .ui-row-summary { display: none; }
+#app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row .ui-row-source { margin: 6px 0 0; font: 400 13px/1.4 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-briefing .ui-lage-workspace [data-ui-lage-expand] { justify-content: flex-start; gap: 8px; min-height: 48px; margin: 6px 0 0; padding: 0; border: 0; background: none; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+#app .app-frame.view-briefing .ui-lage-detail .lage2-vtag { display: block; padding: 0; border: 0; background: none; font: 500 14px/1.4 var(--hl-sans); letter-spacing: 0; text-transform: none; color: var(--hl-muted); }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-title { margin: 8px 0 12px; font: 500 clamp(27px, 2.5vw, 34px)/1.16 var(--hl-serif); letter-spacing: -.012em; color: var(--hl-text); text-wrap: balance; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-metaline { gap: 2px 14px; font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-metaline span { font: inherit; color: inherit; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-metasep { display: none; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-sec { margin: 26px 0 0; padding: 0; border: 0; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-head + .vsheet-sec { margin-top: 18px; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-h { margin: 0 0 6px; font: 600 13px/1.4 var(--hl-sans); letter-spacing: .01em; text-transform: none; color: var(--hl-hinweis); }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-lede { margin: 0; font: 400 18px/1.55 var(--hl-sans); color: var(--hl-text); }
+#app .app-frame.view-briefing .ui-lage-detail :is(.vsheet-why, .vsheet-relevanz) { font: 400 16px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-status { display: inline-flex; margin: 12px 0 0; padding: 0; border: 0; background: none; font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-briefing .ui-lage-detail .ui-hinweis > .ui-evidence-note { margin: 0 0 8px; }
+#app .app-frame.view-briefing .ui-lage-detail .ui-evidence-note { font: 400 13px/1.55 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-briefing .ui-lage-detail :is(.vsheet-sources, .vsheet-src) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-src { min-height: 44px; padding: 8px 0 !important; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-src-name { font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-src-ext { display: none; }
+#app .app-frame.view-briefing .ui-lage-detail .secondary-button:not([disabled]) { width: auto; min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+@media (min-width: 768px) {
+  #app .app-frame.view-briefing .ui-lage-workspace { margin-top: 0; }
+  #app .app-frame.view-briefing .ui-lage-workspace > .ui-lage-detail { max-height: calc(100dvh - 272px); }
+  #app .app-frame.view-briefing .ui-is-scrolled .ui-lage-workspace > .ui-lage-detail { max-height: calc(100dvh - 208px); }
+}
+/* Leere Lage: dieselbe ruhige Form wie der leere Stand im Briefing */
+#app .app-frame.view-briefing .lage2-empty { padding: 28px 0 0; border: 0; border-top: 1px solid var(--hl-sep); border-radius: 0; background: none; box-shadow: none; text-align: left; }
+#app .app-frame.view-briefing .lage2-empty-title { max-width: 24ch; margin: 0; font: 500 clamp(26px, 2.6vw, 34px)/1.2 var(--hl-serif); letter-spacing: -.01em; color: var(--hl-text); text-wrap: balance; }
+#app .app-frame.view-briefing .lage2-empty-sub { max-width: 58ch; margin: 12px 0 0; font: 400 17px/1.55 var(--hl-sans); color: var(--hl-muted); }
+@media (min-width: 768px) {
+  #app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row { position: relative; }
+  #app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row.is-selected::before { content: ""; position: absolute; top: 18px; bottom: 18px; left: -16px; width: 2px; background: var(--hl-accent); }
+  #app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row.is-selected .ui-row-number { color: var(--hl-accent); }
+  #app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row:hover .ui-row-title { color: var(--hl-accent); }
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  #app .app-frame.view-briefing .ui-lage-detail .vsheet-title { font-size: 22px; hyphens: auto; }
+}
+
+/* 6 · Radar: Zusammenfassung als Einstiegssatz, Zeilen ohne Kasten, Beleg je Hinweis unter einem Aufklapper */
+#app .app-frame.view-radar .radar2-header { margin: 0; padding: 0; border: 0; }
+#app .app-frame.view-radar .radar2-folio { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 24px; padding: 14px 0 0; border-top: 1px solid var(--hl-sep); }
+#app .app-frame.view-radar .radar2-folio .radar2-status { margin: 0; padding: 0; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-text); }
+#app .app-frame.view-radar .radar2-folio .radar2-refresh-note { margin: 0; font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-radar .radar2 > .radar2-summary { margin: 26px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+#app .app-frame.view-radar .radar2 > .radar2-summary .radar2-summary-text { max-width: 60ch; margin: 0; }
+#app .app-frame.view-radar .radar2 > .radar2-summary :is(.radar2-summary-text, .radar2-summary-line) { font: 400 clamp(20px, 1.65vw, 23px)/1.45 var(--hl-serif); letter-spacing: -.005em; color: var(--hl-text); }
+#app .app-frame.view-radar .radar2 > .radar2-summary .radar2-hl { font-weight: 500; color: inherit; }
+#app .app-frame.view-radar .radar2 .radar2-section { max-width: 760px; margin: 36px 0 0; }
+#app .app-frame.view-radar .radar2 :is(.radar2-section-head, .radar2-h2) { margin-inline: 0; padding-inline: 0; }
+#app .app-frame.view-radar .radar2 .radar2-h2 { margin: 0 0 10px; font: 600 17px/1.35 var(--hl-sans); color: var(--hl-text); }
+#app .app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) { border: 0; border-top: 1px solid var(--hl-sep); border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+#app .app-frame.view-radar .radar2 :is(.radar2-card, .radar2-row) { display: flex; align-items: flex-start; gap: 16px; min-height: 0; padding: 18px 2px 0 0 !important; border: 0 !important; border-radius: 0; background: none; }
+#app .app-frame.view-radar .radar2 :is(.radar2-card-body, .radar2-row-body) { display: block !important; flex: 1 1 auto; min-width: 0; }
+#app .app-frame.view-radar .radar2 :is(.radar2-card-title, .radar2-row-title) { margin: 0 0 5px; font: 500 18px/1.32 var(--hl-sans); color: var(--hl-text); text-wrap: pretty; }
+#app .app-frame.view-radar .radar2 :is(.radar2-meta, .radar2-row-meta, .radar2-card-foot) { display: inline !important; margin: 0; padding: 0; font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-radar .radar2 :is(.radar2-meta, .radar2-row-meta, .radar2-card-foot) > * { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; }
+#app .app-frame.view-radar .radar2 .radar2-dot { display: inline; margin: 0 4px 0 0; }
+#app .app-frame.view-radar .radar2 .radar2-row-sub { color: var(--hl-dim) !important; }
+#app .app-frame.view-radar .radar2 .radar2-card-body > .radar2-meta + .radar2-card-foot::before { content: " · "; color: var(--hl-dim); }
+#app .app-frame.view-radar .radar2 .radar2-card-body > .radar2-card-title + .radar2-card-foot::before { content: none; }
+#app .app-frame.view-radar .radar2 :is(.radar2-row-meta, .radar2-card-foot) > .radar2-tag + *::before { content: " · "; }
+#app .app-frame.view-radar .radar2 .radar2-row-meta--top { display: block !important; margin: 0 0 3px; }
+#app .app-frame.view-radar .radar2 .radar2-tag--critical { font-weight: 500; color: var(--hl-text); }
+#app .app-frame.view-radar .radar2 .radar2-badge { display: none; }
+#app .app-frame.view-radar .radar2 .radar2-chevron { margin: 2px 0 0; }
+#app .app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) > .ui-customer-disclosure { border: 0 !important; }
+#app .app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) > .ui-customer-disclosure > summary { display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; width: auto; min-height: 44px; margin: 0; padding: 0 0 6px; border: 0 !important; font: 400 13.5px/1.4 var(--hl-sans); color: var(--hl-muted) !important; cursor: pointer; list-style: none; }
+#app .app-frame.view-radar .radar2 .radar2-card-body > .radar2-card-sub { max-width: 66ch; margin: 8px 0 0; font: 400 14px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-radar .radar2 .radar2-card-body > .radar2-card-sub strong { font-weight: 400; color: var(--hl-dim); }
+#app .app-frame.view-radar .radar2 .ui-customer-disclosure > summary::-webkit-details-marker { display: none; }
+#app .app-frame.view-radar .radar2 .ui-customer-disclosure > summary .ui-icon { width: 13px; height: 13px; flex: none; opacity: .7; transform: rotate(90deg); }
+#app .app-frame.view-radar .radar2 .ui-customer-disclosure[open] > summary .ui-icon { transform: rotate(-90deg); }
+#app .app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) > .ui-customer-disclosure > .ui-customer-disclosure-content { max-width: 66ch; padding: 0 0 14px; }
+#app .app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) > :is(.radar2-card, .radar2-row) ~ :is(.radar2-card, .radar2-row) { border-top: 1px solid var(--hl-sep) !important; }
+#app .app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) > .radar2-more-link { display: inline-flex; align-items: center; width: auto; min-height: 44px; margin: 0 18px 0 0; padding: 0 0 6px; border: 0; font: 400 13.5px/1.4 var(--hl-sans); color: var(--hl-accent); }
+#app .app-frame.view-radar .radar2 .radar2-empty { padding: 16px 0; font: 400 15px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-radar .radar2 .radar2-segments { max-width: 460px; margin: 0 0 14px; }
+#app .app-frame.view-radar .radar2 > [data-radar-expand="all"] { width: auto; min-height: 48px; margin: 14px 0 0; padding: 0; border: 0; background: none; box-shadow: none; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+
+/* 6a · Ein Linkton in allen drei Ansichten (aeltere !important-Regeln mischen zwei Blautoene) */
+#app .app-frame.view-helmut :is(.ui-briefing-lage-link, .hstand-state-card .secondary-button, .ui-teilstand-mehr > summary, .ui-hero-weitere > summary, .ui-hero-details-body [data-lage-verweis], .ui-source-direct, .hstand-quelle-link, .ui-col-link),
+#app .app-frame.view-briefing :is([data-ui-lage-expand], .ui-lage-detail .secondary-button:not([disabled]), .ui-lage-detail .vsheet-src-name, .ui-lage-detail .ui-source-evidence > summary),
+#app .app-frame.view-radar .radar2 :is([data-radar-expand], .radar2-more-link) { color: var(--hl-accent) !important; }
+
+/* 7 · Handy: dieselbe Ordnung, engerer Takt */
+@media (max-width: 767px) {
+  #app .app-frame.view-helmut .ui-briefing-status .hstand-meta-line { flex: 1 0 100%; margin: 0; }
+  #app .app-frame.view-helmut .ui-briefing-status .hstand-zeit { display: block; }
+  #app .app-frame.view-helmut .ui-briefing-status .hstand-zeit-trenner { display: none; }
+  #app .app-frame.view-helmut .ui-ausgabe { gap: 28px; margin-top: 24px; }
+  #app .app-frame.view-helmut .ui-ausgabe-neben > .hstand-folge { border-top: 1px solid var(--hl-sep); border-radius: 0; }
+  #app .app-frame.view-radar .radar2-header .radar2-header-details { margin: 0; padding: 6px 0 0; border: 0; border-top: 1px solid var(--hl-sep); }
+  #app .app-frame.view-radar .radar2-header .radar2-header-details > summary.radar2-status { min-height: 40px; font: 400 13.5px/1.4 var(--hl-sans); }
+  #app .app-frame.view-helmut .ui-hero-main .ui-hero-sub { margin-top: 12px; font-size: 16.5px; }
+  #app .app-frame.view-helmut .ui-briefing-hero .ui-hero-next { margin-top: 20px; }
+  #app .app-frame.view-helmut .ui-hero-next .ui-next-step { font-size: 16px; }
+  #app .app-frame.view-helmut .ui-briefing-hero .ui-hero-details { margin-top: 8px; }
+  #app .app-frame.view-helmut .hstand-stand .hstand-primary-title { font-size: 17px; }
+  #app .app-frame.view-helmut .hstand--state > .hstand-state-card { margin-top: 28px; }
+  #app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss { margin-top: 0; padding-top: 6px; border-top: 0; }
+  #app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss > .hstand-state-details { flex: 1 0 100%; }
+  #app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row .ui-row-title { font-size: 17px; }
+  #app .app-frame.view-briefing .ui-lage-workspace .ui-vorgang-row { padding: 16px 0 !important; }
+  #app .app-frame.view-radar .radar2 .radar2-section { margin-top: 30px; }
+  #app .app-frame.view-radar .radar2 > .radar2-summary { margin-top: 14px; }
+  #app .app-frame.view-radar .radar2 :is(.radar2-card-title, .radar2-row-title) { font-size: 17px; }
+}
