@@ -313,8 +313,12 @@ const deps = { ready: () => true, request: fakeRequest };
   check("D2 Hauptsatz ist sichtbar (Ebene 1)",
     html.includes("Betrifft Ihren Ausschuss Arbeit und Soziales"));
   check("D3 Belege liegen in einer aufklappbaren zweiten Ebene",
-    /<details class="vsheet-belege">/.test(html) && html.includes("<summary>Belege ansehen</summary>")
-    && !/<details[^>]*\sopen/.test(html));
+    (() => {
+      const s = ui.sheet({ vorgangId: "v-1", title: "T", relevanz: { satz: "Betrifft deinen Ausschuss Verkehr.", belege: [{ text: "Dein Ausschuss: Verkehr" }] } });
+      const auf = s.indexOf('<details class="vsheet-weitere"><summary>Weitere Angaben</summary>');
+      return auf > s.indexOf('class="vsheet-relevanz"') && s.indexOf("Ihr Ausschuss: Verkehr") > auf
+        && (s.match(/<details/g) || []).length === 1 && !/<details[^>]*\sopen/.test(s);
+    })());
   check("D4 beide Belege werden als Listeneintraege gerendert",
     (html.match(/<li>/g) || []).length === 2 && html.includes("Ihr Schwerpunkt: Rente"));
 
@@ -373,11 +377,11 @@ const deps = { ready: () => true, request: fakeRequest };
   check("D13 mobil: Belege sind zugeklappt, Hauptsatz ohne Interaktion sichtbar",
     !/<details[^>]*\sopen/.test(html) && html.indexOf("vsheet-relevanz") < html.indexOf("vsheet-belege"));
   check("D14 mobil: Aufklapper hat eine daumengerechte Trefferflaeche",
-    /\.vsheet-belege > summary \{[^}]*min-height:\s*32px/.test(css));
+    /\.vsheet-weitere > summary \{[^}]*min-height:\s*44px/.test(css));
   check("D15 Stile nutzen bestehende Design-Tokens (keine neue Farbwelt)",
     /\.vsheet-relevanz \{[^}]*var\(--text\)/.test(css) && /\.vsheet-belege li \{[^}]*var\(--muted\)/.test(css));
   check("D16 Tastaturbedienung sichtbar fokussierbar",
-    /\.vsheet-belege > summary:focus-visible/.test(css));
+    /\.vsheet-weitere > summary:focus-visible/.test(css));
 
   // ── E · Nichtregression ───────────────────────────────────────────────────
   console.log("\n== E · Nichtregression ==");
@@ -411,7 +415,7 @@ function loadClient() {
   let code = fs.readFileSync(path.join(root, "client.js"), "utf8");
   code = code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");
   code += `\n;globalThis.__erklaerungUi = {
-    relevanz: (v) => vsheetRelevanzHtml(v),
+    relevanz: (v) => vsheetRelevanzHtml(v) + vsheetBelegeHtml(v),
     sheet: (v) => vsheetContentHtml(v)
   };`;
   const noop = () => {};

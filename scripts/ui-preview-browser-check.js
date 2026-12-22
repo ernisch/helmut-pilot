@@ -245,7 +245,7 @@ async function main() {
             await cdp.evaluate(s,`__uiPreview.${kind==='filled' ? 'reset()' : `state('${kind}')`};__uiPreview.view('radar')`);
             check(label+': '+theme+' '+kind+' Radar without manual update UI',await cdp.evaluate(s,"!document.querySelector('[data-radar-refresh],.radar2-refresh,[data-radar-refresh-purpose],#radar-refresh-purpose') && !document.querySelector('#radar2-root').textContent.includes('Stand neu laden') && !document.querySelector('#radar2-root').textContent.includes('Lädt den gespeicherten Stand neu')"));
             check(label+': '+theme+' '+kind+' coverage caveat remains',await cdp.evaluate(s,"document.querySelector('[data-radar-provenance]').textContent.includes('Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen')"));
-            if(kind==='filled') check(label+': '+theme+' source date remains',await cdp.evaluate(s,"document.querySelector('.radar2-status').textContent.includes('Neueste angezeigte Quelle:')"));
+            if(kind==='filled') check(label+': '+theme+' source date remains',await cdp.evaluate(s,"document.querySelector('.radar2-status').textContent.includes('Neueste Quelle v')"));
             if(kind==='stale-empty') check(label+': '+theme+' stale caveat remains',await cdp.evaluate(s,"!!document.querySelector('[data-empty-kind=stale]') && document.querySelector('#radar2-root').textContent.includes('Synthetische Einschränkung: Der vorhandene Quellenstand ist älter.')"));
             if(kind==='error') check(label+': '+theme+' technical error remains',await cdp.evaluate(s,"document.querySelector('#radar2-root').textContent.includes('Radar derzeit nicht ladbar') && !document.querySelector('.topbar .ui-status--fresh')"));
             await layout(theme+' '+kind+' Radar');await screenshot(theme+'-'+kind+'-radar');
@@ -366,7 +366,7 @@ async function main() {
           await cdp.evaluate(s,`__uiPreview.view('${view}')`); await layout(kind+" "+view);
           const text=await cdp.evaluate(s,"document.querySelector('#uiPage').innerText");
           check(label+": "+kind+" "+view+" visible content",text.trim().length>20);
-          if(kind==='empty') check(label+': empty '+view+' has no invented items',await cdp.evaluate(s,"!document.querySelector('.ui-briefing-hero,.ui-vorgang-row,.radar2-card,.buero-draft-card')"));
+          if(kind==='empty') check(label+': empty '+view+' has no invented items',await cdp.evaluate(s,"!document.querySelector('.ui-briefing-hero,.ui-vorgang-row,.radar2-card,.radar2-item,.buero-draft-card,.buero-topic-evidence')"));
           if(kind==='error') check(label+': error '+view+' is explicit', /nicht verfügbar|nicht geladen|fehlgeschlagen|Störung|Datenbasis|Daten derzeit/i.test(text),text);
           if(kind==='stale' && view==='office') check(label+': stale cache supplies no finished draft',!text.includes('Synthetischer UI Testentwurf') && !text.includes('Heute erstellt'),text);
           if(kind==="long" || (kind==="error" && view==="helmut")) { await screenshot(kind+"-"+view); if(kind==='long') await screenshotBottom(kind+'-'+view); }

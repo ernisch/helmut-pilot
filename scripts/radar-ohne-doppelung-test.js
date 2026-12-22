@@ -183,7 +183,7 @@ api.setBriefing({
 });
 const fHtml = api.render();
 check("f1 Alle-Signale-Zaehler nennt nur die verbleibenden 4",
-  fHtml.includes("Alle Signale anzeigen (4)") && !fHtml.includes("Alle Signale anzeigen (6)"));
+  fHtml.includes("Alle Hinweise anzeigen (4)") && !fHtml.includes("Alle Hinweise anzeigen (6)"));
 
 console.log(`\n${passed}/${passed + failed} Radar-ohne-Doppelung-Assertions erfolgreich.`);
 if (failed > 0) { console.error(`FEHLGESCHLAGEN: ${failed}`); process.exitCode = 1; }

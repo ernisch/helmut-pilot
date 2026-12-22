@@ -95,7 +95,7 @@ check("Radar mit explizit fehlender Quellengrundlage behauptet keine Ruhe",
   /data-empty-kind="unknown"/.test(rUnconfirmed) && !rUnconfirmed.includes("ruhig um dich herum"));
 const rConfirmed = ui.radarEmpty(quietRadar, { quality: { sourcesLoaded: true } });
 check("Radar mit Quellenbeleg: keine sichtbaren Signale beweisen keine fehlenden Erwaehnungen",
-  rConfirmed.includes("Keine zugeordneten Signale in dieser Ansicht")
+  rConfirmed.includes("Keine zugeordneten Hinweise in dieser Ansicht")
     && /data-empty-kind="quiet"/.test(rConfirmed)
     && rConfirmed.includes("Die Namenssuche für die letzten 7 Tage ist noch nicht bestätigt.")
     && !rConfirmed.includes("ruhig um dich herum"));

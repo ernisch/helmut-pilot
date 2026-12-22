@@ -121,7 +121,7 @@ test("18.12.2026: Nachholung bringt bestätigte Inhalte ohne falsche Erfolgsquit
   assert.ok(html.lage.includes(lageAnsicht.paragraphs[0].text));
   assert.ok(html.lage.includes(quelle.url));
   assert.ok(html.radar.includes(radarTitel));
-  assert.match(html.radar, /Letzter angezeigter Quellenstand/);
+  assert.match(html.radar, /Neueste Quelle vom /);
   assert.doesNotMatch(html.radar, /radar2-status--fresh/);
 
   // Der Vorgänger kennt ausschließlich das Feld ausgabeBeleg. Sein ungebundener
