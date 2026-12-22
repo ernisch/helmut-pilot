@@ -880,6 +880,33 @@ function bindeTeststand(f) {
     A.equal(neuauswertungen, bisher, "vorhandene Lage wird nicht erneut ausgewertet");
     }
   });
+  await test("Weniger Artikellücken gelten am selben Tag als Verbesserung, mehr davon nicht", async () => {
+    for (const [vorherOffen, danachOffen, veroeffentlicht] of [[4, 1, true], [1, 4, false], [2, 2, false]]) {
+      const f = await state({ partial: true });
+      const row = f.rows.get(f.row.id);
+      const zustand = artikelLuecken => ({ version: 1, zustand: "offen", informationsluecken: [], artikelLuecken,
+        abrufabdeckung: { geplant: 77, geliefert: 77, bestaetigt: 77 },
+        pflichtAbrufabdeckung: { geplant: 41, geliefert: 41, bestaetigt: 41 } });
+      Object.assign(row.payload.briefing.currentHelmutState, { status: "empty", profileId: profile.id,
+        tenantId: profile.id, primaryItem: null, primaryVorgangId: null, tagesAnlass: null, items: [],
+        emptyState: { kind: "gap", headline: "Kein belegter Tagesanlass" }, versorgung: zustand(vorherOffen) });
+      row.payload.pruefung = B.pruefeInhalt(row.payload.briefing, row.payload.lage, row.payload.lageAnsicht);
+      bindeTeststand(f);
+      const zeit = new Date(now.getTime() + 4 * 3600000), neu = clone(row.payload.briefing);
+      neu.currentHelmutState.versorgung = zustand(danachOffen);
+      f.storage.saveRenderedBriefingV3 = async entry => { f.rows.set(entry.id, clone(entry)); return { saved: true }; };
+      const ergebnis = await require("../lib/helmut/paket-nachzug").nachziehen({ jetztMs: Date.now(), now: () => zeit,
+        storage: f.storage, ladeProfile: async () => [profile],
+        quellenBis: require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss,
+        deps: { isActiveMandate: () => true }, buildBriefing: async () => neu, buildLage: async () => f.lageAnsicht });
+      const fall = `${vorherOffen} auf ${danachOffen}`;
+      if (veroeffentlicht) A.equal(ergebnis.teilstandVeroeffentlicht, 1, fall);
+      else A.equal(ergebnis.gruende.unveraendert, 1, fall);
+      const nachher = (await f.read({ now: zeit })).briefing;
+      A.equal(nachher.currentHelmutState.versorgung.artikelLuecken, veroeffentlicht ? danachOffen : vorherOffen, fall);
+      A.equal(nachher.paketStatus.vollstaendig, false, "kein falsches Grün");
+    }
+  });
   await test("Vier nachgelieferte Abrufe aktualisieren die Teilfassung ohne erfundene Prioritaet", async () => {
     const f = await state({ partial: true });
     const row = f.rows.get(f.row.id);
