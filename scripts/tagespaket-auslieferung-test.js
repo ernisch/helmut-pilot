@@ -135,6 +135,33 @@ function bindeTeststand(f) {
       }
     } finally { A.deepEqual(f.row, vorher); }
   });
+  await test("Radar behält die eigene Parteimeldung ohne Briefingkarte, höchstens acht Originale und Entwicklungen zuerst", async () => {
+    profile.party = "Die Linke";
+    try {
+    const f = await state({ partial: true }), payload = f.row.payload;
+    const quelle = i => ({ id: "rd-" + String(i).repeat(64), title: "Meldung " + i,
+      url: "https://dielinkebt.de/presse/pressemitteilungen/detail/meldung-" + i,
+      published_at: day + "T05:00:00Z", retrieved_at: day + "T05:30:00Z" });
+    const punkt = (i, art) => ({ vorgangId: "vg-radar-" + i, documentId: quelle(i).id, title: quelle(i).title,
+      sourceUrl: quelle(i).url, sourceName: "Die Linke im Bundestag", publishedAt: quelle(i).published_at,
+      beobachtungsBeleg: { art, documentIds: [quelle(i).id], publishedAt: quelle(i).published_at } });
+    const dynamics = [1,2,3,4,5,6,7].map(i => punkt(i, "parlamentarischer-schritt"));
+    const party = [8,9].map(i => punkt(i, "eigene-partei"));
+    payload.briefing.redaktionsschluss = day + "T06:45:00Z";
+    payload.briefing.tagespaketGrundlage.push(...[...dynamics, ...party].map(p => ({ id: "ko-" + p.vorgangId, vorgang_id: p.vorgangId })));
+    payload.briefing.currentRadarState = { anzeige: { status: "fresh", dynamics, environment: { party, constituency: [], committees: [] } } };
+    bindeTeststand(f);
+    let angefragt;
+    const store = { ...f.storage, getGebundeneRadarQuellen: async auswahl => {
+      angefragt = auswahl.map(a => a.koId);
+      return Object.fromEntries(auswahl.map(a => [a.koId, quelle(a.koId.at(-1))]));
+    } };
+    const result = await f.read({ storage: store });
+    A.deepEqual(angefragt, [1,2,3,4,5,6,7,8].map(i => "ko-vg-radar-" + i));
+    A.equal(result.briefing.currentRadarState.anzeige.dynamics.length, 7);
+    A.deepEqual(result.briefing.currentRadarState.anzeige.environment.party.map(p => p.vorgangId), ["vg-radar-8"]);
+    } finally { delete profile.party; }
+  });
   await test("Radar-Originale verwenden einen begrenzten GET mit Serverfilter und abbrechbarer Frist", async () => {
     const alt = globalThis.fetch, alteEnv = { ...process.env };
     const koId = "ko-vg-test", dokumentId = "rd-" + "a".repeat(64);

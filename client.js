@@ -5732,6 +5732,7 @@ function renderLageViewInhalt() {
     ${data.demo ? '<p class="ui-preview-label">Beispiel-Lage · Demodaten</p>' : ""}
     ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein geprüfter Absatz ist verfügbar; ein weiterer wurde wegen fehlenden Profilbezugs zurückgehalten.") + '</div>' : ""}
     ${data.qualitaet?.datumZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein Absatz mit unbelegtem Datum wurde zurückgehalten.") + '</div>' : ""}
+    ${data.qualitaet?.absatzZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein nicht vollständig belegter Absatz wurde zurückgehalten.") + '</div>' : ""}
     ${disruption ? `<div data-ui-lage-partial>${renderUiEmpty("Lage nur teilweise verfügbar", `${disruption.sub} Vorhandene Vorgangskarten bleiben sichtbar.`)}</div>` : ""}
     ${compact ? "" : einordnung}
     <div class="ui-master-detail ui-lage-workspace ${uiLageDetailOpen ? "is-detail" : ""}">
@@ -7357,7 +7358,7 @@ function renderHstandStateCard(state, kind) {
   const hatSachstand = !isError && !disruption && !quiet && ["gap", "information", "stale"].includes(es?.kind);
   const standKandidaten = hatSachstand
     ? ((briefing && Array.isArray(briefing.items)) ? briefing.items : [])
-      .filter(item => item.decision !== "Ignorieren" && hasPreciseSource(item))
+      .filter(item => (item.decision !== "Ignorieren" || item.aktuellerInformationsbeleg === true) && hasPreciseSource(item))
       .sort((a, b) => Number(b.aktuellerInformationsbeleg === true) - Number(a.aktuellerInformationsbeleg === true)
         || (Number(b.finalScore) || 0) - (Number(a.finalScore) || 0))
     : [];
@@ -8836,7 +8837,7 @@ function renderRadarSummary(state) {
   const environment = ["party", "constituency", "committees"]
     .reduce((sum, key) => sum + radarOpenableItems(state.environment?.[key])
       .filter(i => !Object.hasOwn(i, "terminTag")
-        && !["geplanter-ausschusstermin", "eigene-veroeffentlichung", "wahlkreis-veroeffentlichung",
+        && !["geplanter-ausschusstermin", "eigene-veroeffentlichung", "eigene-partei", "wahlkreis-veroeffentlichung",
           "ausschuss-veroeffentlichung"].includes(i.beobachtungsBeleg?.art)).length, 0);
   const line2 = dynamics === 1 ? "In Ihrem politischen Umfeld wird eine Entwicklung beobachtet."
     : dynamics > 1 ? `In Ihrem politischen Umfeld werden ${dynamics} Entwicklungen beobachtet.`
