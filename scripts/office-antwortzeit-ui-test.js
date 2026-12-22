@@ -155,7 +155,7 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     await f.advance(60001); await pending;
     assert.equal(f.postCount(), 1); assert.equal(f.s.officeDraftsGenerating, false);
     assert.equal(f.s.officeCardStatus(f.decision, f.format), "Erstellung fehlgeschlagen");
-    assert(f.views.at(-1).includes("Der Entwurf konnte nicht belastbar erstellt werden"));
+    assert(f.views.at(-1).includes("Der Entwurf konnte nicht erstellt werden"));
     assert(f.views.at(-1).includes("data-office-generate"));
     await f.s.shareOfficeDraft(); noPublishedDraft(f);
     await f.advance(120000);

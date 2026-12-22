@@ -253,7 +253,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     await evaluate("previewMode=false;selectedOfficeDraft=null");
   }
   if (!mobile) {
-    for (const [reason,fragment] of [["quellenbasis-fehlt","Originaltextbasis"],["zustaendigkeit-offen","parlamentarische Zuständigkeit"],["budget-erschoepft","KI-Kontingent"],["entwurf-nicht-freigegeben","nicht freigegeben"],["kostenpruefung-fehlgeschlagen","nicht bestätigt"]]) {
+    for (const [reason,fragment] of [["quellenbasis-fehlt","zu wenig Quellentext"],["zustaendigkeit-offen","bestätigte Zuständigkeit im Parlament"],["budget-erschoepft","Kontingent für KI-Entwürfe"],["entwurf-nicht-freigegeben","nicht freigeschaltet"],["kostenpruefung-fehlgeschlagen","gerade nicht erstellt"]]) {
       failureReason=reason;
       const before=writes.length;
       await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());selectedOfficeDraft=uiOfficeSelection(officeDecisions()[0],recommendedOfficeFormat(officeDecisions()[0]).format);currentView='office-detail';render()");

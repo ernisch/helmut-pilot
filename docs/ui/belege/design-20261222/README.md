@@ -9,7 +9,7 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
 - `briefing-…`: vollständig, vorläufig, leer, ruhiger Tag, vollständig hell
 - `lage-…`: vollständig, leer, vollständig hell
 - `lage-detail-…`: aufgeklappter Vorgang
-- `buero-leer-smartphone`: Büro ohne Thema; `buero-themen-…`, `buero-entwurf-…`: Themenliste und Entwurf
+- `buero-leer-smartphone`: Büro ohne Thema; `buero-themen-…`, `buero-auswahl-…`, `buero-entwurf-…`: Themenliste, Formatwahl, Entwurf
 - `radar-…`: vollständig, leer
 
 ## Was sich ändert
@@ -29,7 +29,8 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
   keine Nullzählung, „Noch nicht aktuell“ als Text statt nur als Punkt.
   Büro mit Themen (22.12.2026): ganze Zeile statt großer Knöpfe, Begründung und Quelle direkt sichtbar, Entwurf als Karte
   mit KI-Hinweis und „Teilen“ bzw. „Text kopieren“ direkt darunter. Quellen- und Lizenzhinweise stehen in Formatwahl und
-  Entwurf. Geprüft mit erfundenen Themen in fünf Breiten, auch Fehler und Teilen-Ausfall; echte Themen lagen nicht vor.
+  Entwurf. Formatwahl heißt „Was möchten Sie erstellen?“, Fehlermeldungen in Alltagssprache mit gleicher Bedeutung.
+  Geprüft mit erfundenen Themen in fünf Breiten, auch Fehler und Teilen-Ausfall; echte Themen lagen nicht vor.
   Radar: Antippen klappt den Hinweis auf („Warum Sie das sehen“, Quellenhinweis, Verweis auf die Lage, „Originalquelle
   öffnen“). Zeilen ohne weitere Angaben führen direkt zur Quelle (Zeichen ↗).
 - Technische Angaben liegen in Aufklappern. Offen sichtbar bleiben „Vorläufiger Stand“, die Zahl der Bereiche ohne

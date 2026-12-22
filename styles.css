@@ -11797,3 +11797,10 @@ html, body { background: var(--hl-bg); }
 #app .app-frame.view-office .buero-draft-list .buero-card-body { padding: 0; }
 @media (min-width: 1100px) { #app .app-frame.view-office-detail .ui-office-workspace.is-detail { max-width: 760px; } }
 #app .app-frame.view-office-detail .buero-share-note { margin: 12px 0 8px; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-office .buero-overview-header .nur-vorlesen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#app .app-frame.view-office .buero-overview-header .buero-hinweis { margin-top: 12px; }
+/* Zwei Zeilen genuegen in der Liste; der volle Grund steht in der Formatwahl. */
+#app .app-frame.view-office .buero-draft-list .buero-topic-evidence > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.buero-format-action > span:first-child { flex: 1; min-width: 0; text-align: left; }
+.buero-format-stand { flex: none; margin-right: 10px; font: 400 14px/1.4 var(--hl-sans); color: var(--hl-accent); }
+#app .app-frame .buero-format-sheet .buero-topic-evidence .buero-source-link { color: var(--hl-accent); font: 400 14px/1.4 var(--hl-sans); }

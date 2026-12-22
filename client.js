@@ -8341,16 +8341,16 @@ function renderOfficeFormatSheet() {
   const row = (format) => {
     const cached = officeDraftEntry(decision, format);
     const label = format.id === "x" ? "X-Post" : format.label;
-    return `<button type="button" class="buero-format-action" data-office-create="${escapeAttribute(format.id)}" ${officeDraftsGenerating || (!cached && (previewMode || !ready)) ? "disabled" : ""}>
-      <span>${escapeHtml(label)} ${cached ? "öffnen" : "erstellen"}</span>${uiIcon("chevron")}</button>`;
+    return `<button type="button" class="buero-format-action" data-office-create="${escapeAttribute(format.id)}" aria-label="${escapeAttribute(cached ? `${label}: Entwurf öffnen` : `${label} erstellen`)}" ${officeDraftsGenerating || (!cached && (previewMode || !ready)) ? "disabled" : ""}>
+      <span>${escapeHtml(label)}</span>${cached ? '<span class="buero-format-stand">Entwurf öffnen</span>' : ""}${uiIcon("chevron")}</button>`;
   };
   return `<dialog class="buero-format-sheet" data-office-format-sheet aria-labelledby="office-format-title" aria-describedby="office-format-topic">
     <div class="buero-sheet-grabber" aria-hidden="true"></div>
-    <header class="buero-sheet-header"><h2 id="office-format-title">Format wählen</h2>
+    <header class="buero-sheet-header"><h2 id="office-format-title">Was möchten Sie erstellen?</h2>
       <button type="button" class="buero-sheet-close" data-office-format-close aria-label="Formatwahl schließen" autofocus>×</button>
       <p id="office-format-topic">${escapeHtml(decision.title)}</p></header>
     ${renderOfficeTopicEvidence(decision, true)}
-    ${!ready ? '<p class="buero-sheet-note" role="status">Für dieses Thema fehlt noch ausreichender Originalquellentext. Neue Entwürfe können erst danach erstellt werden.</p>' : ""}
+    ${!ready ? '<p class="buero-sheet-note" role="status">Zu diesem Thema gibt es noch zu wenig Quellentext für einen neuen Entwurf.</p>' : ""}
     <div class="buero-format-actions">${primary.map(row).join("")}
       ${more.length ? `<details class="buero-more-formats"><summary>Weitere Formate ${uiIcon("chevron")}</summary>${more.map(row).join("")}</details>` : ""}
     </div>
@@ -8410,12 +8410,14 @@ function renderOfficeView() {
   // Nullen zählen nichts auf: ohne Thema sagt es die Karte, ohne Entwurf genügt die Zahl der Themen.
   const zahl = [topDecisions.length ? `${topDecisions.length} ${topDecisions.length === 1 ? "Thema" : "Themen"}` : "",
     draftCount ? `${draftCount} ${draftCount === 1 ? "Entwurf" : "Entwürfe"}` : ""].filter(Boolean).join(" · ");
+  // Vor dem ersten Entwurf genügt ein Satz; die Zahl bleibt dann nur für Vorleseprogramme.
+  const hinweis = topDecisions.length > 0 && !draftCount && !previewMode;
   // Die Uhr im Kopf entfällt; ein nicht aktueller Stand bleibt als Text sichtbar.
   const standLabel = displayStatusLabel();
   const stand = !previewMode && uiStatusTon(standLabel) === "stale" ? `<p class="buero-stand">${escapeHtml(standLabel.replace(/^Briefing noch /, "Noch "))}</p>` : "";
   return `
     <div class="buero-view">
-      ${!detailOpen ? `<header class="ui-page-header buero-overview-header">${uiKopfDatum() ? `<p class="ui-date">${escapeHtml(uiKopfDatum())}</p>` : ""}<h1>Büro</h1>${stand}${zahl ? `<p class="ui-page-subtitle" data-office-count>${zahl}</p>` : ""}${topDecisions.length && !draftCount && !previewMode ? '<p class="buero-hinweis">Wählen Sie ein Thema, um einen Entwurf zu erstellen.</p>' : ""}</header>` : stand}
+      ${!detailOpen ? `<header class="ui-page-header buero-overview-header">${uiKopfDatum() ? `<p class="ui-date">${escapeHtml(uiKopfDatum())}</p>` : ""}<h1>Büro</h1>${stand}${zahl ? `<p class="ui-page-subtitle${hinweis ? " nur-vorlesen" : ""}" data-office-count>${zahl}</p>` : ""}${hinweis ? '<p class="buero-hinweis">Wählen Sie ein Thema, um einen Entwurf zu erstellen.</p>' : ""}</header>` : stand}
       <div class="ui-master-detail ui-office-workspace ${detailOpen ? "is-detail" : ""}">
         ${!detailOpen ? `<div class="buero-draft-list ui-master" aria-label="Themen im Büro">
           ${topDecisions.slice(0, 2).map((decision) => renderOfficeDraftCard(decision)).join("")}
@@ -8505,16 +8507,16 @@ function renderOfficeDraftSources(sourceList) {
 // Only fixed product messages reach the UI; provider/server error prose stays private.
 function officeDraftFailure(reason) {
   const messages = {
-    "quellenbasis-fehlt": "Für diesen Anlass liegt noch keine ausreichende Originaltextbasis vor. Helmut zeigt deshalb keinen Entwurf.",
-    "anlass-nicht-verfuegbar": "Dieser Anlass ist derzeit nicht mehr belastbar verfügbar. Helmut zeigt deshalb keinen Entwurf.",
-    "zustaendigkeit-offen": "Für Ausschussfragen fehlt eine gesicherte parlamentarische Zuständigkeit im Mandatsprofil.",
-    "budget-erschoepft": "Das verfügbare KI-Kontingent reicht derzeit nicht für einen weiteren Entwurf aus.",
-    "entwurf-nicht-freigegeben": "Die Entwurfserstellung ist für dieses Profil oder diese Aufgabe derzeit nicht freigegeben.",
-    "entwurf-nicht-beauftragt": "Wählen Sie ein Format und beauftragen Sie die Erstellung ausdrücklich.",
-    "kostenpruefung-fehlgeschlagen": "Die KI-Kostenfreigabe konnte derzeit nicht bestätigt werden. Bitte versuchen Sie es erneut.",
-    "format-unbekannt": "Dieses Textformat ist derzeit nicht verfügbar."
+    "quellenbasis-fehlt": "Zu diesem Thema gibt es noch zu wenig Quellentext für einen Entwurf.",
+    "anlass-nicht-verfuegbar": "Dieses Thema ist nicht mehr verfügbar. Deshalb gibt es dazu keinen Entwurf.",
+    "zustaendigkeit-offen": "Für Ausschussfragen fehlt in Ihrem Profil eine bestätigte Zuständigkeit im Parlament.",
+    "budget-erschoepft": "Das Kontingent für KI-Entwürfe reicht derzeit nicht für einen weiteren Entwurf.",
+    "entwurf-nicht-freigegeben": "Entwürfe sind für Ihr Profil oder dieses Format derzeit nicht freigeschaltet.",
+    "entwurf-nicht-beauftragt": "Wählen Sie zuerst aus, was Sie erstellen möchten.",
+    "kostenpruefung-fehlgeschlagen": "Der Entwurf konnte gerade nicht erstellt werden. Bitte versuchen Sie es erneut.",
+    "format-unbekannt": "Dieses Format ist derzeit nicht verfügbar."
   };
-  return { message: messages[reason] || "Der Entwurf konnte nicht belastbar erstellt werden. Sie können es erneut versuchen.",
+  return { message: messages[reason] || "Der Entwurf konnte nicht erstellt werden. Sie können es erneut versuchen.",
     retry: reason === "kostenpruefung-fehlgeschlagen" || !Object.prototype.hasOwnProperty.call(messages, reason) };
 }
 

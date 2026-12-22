@@ -230,10 +230,10 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
       await evaluate("officeDrafts={};officeDraftErrors={};selectedOfficeDraft=null;officeBriefingTarget=null;localStorage.removeItem(officeDraftCacheKey());currentView='office';render();document.querySelector('[data-office-open]').click()");
       verify("office format choice alone creates no request",await evaluate("selectedOfficeDraft===null && document.querySelector('[data-office-format-sheet]').matches(':modal')") && count('/api/communication/generate')===0);
       await evaluate("document.querySelector('[data-office-create=presse]').click()");
-      verify("office HTTP 429 fails selected draft without alternative calls",await waitFor("!officeDraftsGenerating && Object.keys(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-page').innerText.includes('nicht belastbar erstellt')") && count('/api/communication/generate')===1);
+      verify("office HTTP 429 fails selected draft without alternative calls",await waitFor("!officeDraftsGenerating && Object.keys(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-page').innerText.includes('konnte nicht erstellt')") && count('/api/communication/generate')===1);
       await configure("office-budget-fallback");
       await evaluate("document.querySelector('[data-office-generate]').click()");
-      verify("budget fallback is no apparently finished draft",await waitFor("!officeDraftsGenerating && Object.values(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-page').innerText.includes('KI-Kontingent') && !document.querySelector('[data-office-share]') && !document.querySelector('[data-office-generate]')") && count('/api/communication/generate')===1);
+      verify("budget fallback is no apparently finished draft",await waitFor("!officeDraftsGenerating && Object.values(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-page').innerText.includes('Kontingent für KI-Entwürfe') && !document.querySelector('[data-office-share]') && !document.querySelector('[data-office-generate]')") && count('/api/communication/generate')===1);
 
     }
   }
