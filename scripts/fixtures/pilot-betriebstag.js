@@ -19,7 +19,7 @@ function buero(stand, html) {
   return { themen: themen.length,
     quellengebunden: themen.every(t => Boolean(t.bueroQuellenbindung && t.bueroBegruendung)),
     sichtbareThemen: [...(html || "").matchAll(/class="buero-topic-evidence"/g)].length,
-    sichtbarerLeerzustand: (html || "").includes("Noch kein belastbarer Anlass") };
+    sichtbarerLeerzustand: (html || "").includes("Noch kein Thema für einen Entwurf") };
 }
 
 const pruefslot = "16:00";

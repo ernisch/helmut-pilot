@@ -2,7 +2,7 @@
 
 Stand: 22.12.2026. Status: **teilweise abgeschlossen**, Design vom Betreiber am 22.12.2026 lokal abgenommen, CI und Integration offen. Nicht gemergt, nicht ausgeliefert.
 Geändert sind nur `client.js` (Darstellung) und `styles.css` (eine neue Schicht am Dateiende).
-Motor, Datenbank, Luna und Konfiguration sind unverändert. Fünfzehn Testdateien erwarten die neuen Texte (siehe unten).
+Motor, Datenbank, Luna und Konfiguration sind unverändert. Sechzehn Testdateien erwarten die neuen Texte (siehe unten).
 
 ## Bilder
 Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390 px. **Alle Inhalte sind erfunden.**

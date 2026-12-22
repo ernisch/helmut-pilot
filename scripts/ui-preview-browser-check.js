@@ -366,7 +366,7 @@ async function main() {
           await cdp.evaluate(s,`__uiPreview.view('${view}')`); await layout(kind+" "+view);
           const text=await cdp.evaluate(s,"document.querySelector('#uiPage').innerText");
           check(label+": "+kind+" "+view+" visible content",text.trim().length>20);
-          if(kind==='empty') check(label+': empty '+view+' has no invented items',await cdp.evaluate(s,"!document.querySelector('.ui-briefing-hero,.ui-vorgang-row,.radar2-card,.buero-draft-card')"));
+          if(kind==='empty') check(label+': empty '+view+' has no invented items',await cdp.evaluate(s,"!document.querySelector('.ui-briefing-hero,.ui-vorgang-row,.radar2-card,.radar2-item,.buero-draft-card,.buero-topic-evidence')"));
           if(kind==='error') check(label+': error '+view+' is explicit', /nicht verfügbar|nicht geladen|fehlgeschlagen|Störung|Datenbasis|Daten derzeit/i.test(text),text);
           if(kind==='stale' && view==='office') check(label+': stale cache supplies no finished draft',!text.includes('Synthetischer UI Testentwurf') && !text.includes('Heute erstellt'),text);
           if(kind==="long" || (kind==="error" && view==="helmut")) { await screenshot(kind+"-"+view); if(kind==='long') await screenshotBottom(kind+'-'+view); }

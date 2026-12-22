@@ -153,7 +153,7 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
     else verify("single app-start fetch before access/availability state",calls.filter(c=>c.path==="/api/app/start").length===1);
     verify("no generation, CSRF or push calls after blocked start",calls.every(c=>["/api/auth/session","/api/app/start"].includes(c.path)),calls);
     verify("no automatic push scheduled or subscribed",await evaluate("__uiPush.scheduled===0 && __uiPush.subscribed===0"));
-    verify("no specialist content fabricated",await evaluate("!document.querySelector('.ui-briefing-hero,.ui-vorgang-row,.radar2-card,.buero-draft-card')"));
+    verify("no specialist content fabricated",await evaluate("!document.querySelector('.ui-briefing-hero,.ui-vorgang-row,.radar2-card,.radar2-item,.buero-draft-card,.buero-topic-evidence')"));
     if(["no-mandate","session-503"].includes(label)) await screenshot("startup-state");
   } else if(label.startsWith("quiet-")) {
     // Ruhiger Tag: ehrlicher Leerzustand im Briefing; Lage-Themen nur gezählt und über die Lage erreichbar.
