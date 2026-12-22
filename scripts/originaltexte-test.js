@@ -49,10 +49,11 @@ const ANFRAGE = nr => `${kopf(nr)}Kleine Anfrage der Abgeordneten Max Muster, Dr
   + "2. Welche Folgerungen zieht die Bundesregierung daraus?";
 
 const url = nr => `https://dserver.bundestag.de/btd/21/${String(nr).padStart(5, "0").slice(0, 3)}/21${String(nr).padStart(5, "0")}.pdf`;
-function dokument(nr, { typ = "Kleine Anfrage", titel = TITEL, urheber = "Fraktion Beispielpartei", summary = urheber } = {}) {
+function dokument(nr, { typ = "Kleine Anfrage", titel = TITEL, urheber = "Fraktion Beispielpartei", summary = String(urheber) } = {}) {
   const ziel = url(nr), tag = "2026-12-18";
   const felder = Dip.neu({ id: String(nr), titel, drucksachetyp: typ, dokumentart: "Drucksache", datum: tag, ressort: null,
-    urheber: [{ titel: urheber, bezeichnung: null, einbringer: true, rolle: "U" }] }, { id: String(nr), title: titel, url: ziel, date: tag, type: typ });
+    // Echte Form: DIP liefert `einbringer: false` auch für die Fraktion, von der das Dokument stammt.
+    urheber: [].concat(urheber).map(titel => ({ titel, bezeichnung: null, einbringer: false, rolle: null })) }, { id: String(nr), title: titel, url: ziel, date: tag, type: typ });
   A.ok(felder);
   return { id: "rd-" + Dedup.contentHash({ url: ziel }), title: titel, summary, url: ziel, canonical_url: Dedup.canonicalizeUrl(ziel),
     published_at: tag, document_type: typ, source_id: "dip", source_name: "DIP Bundestag", link_type: null, dip_quellfelder: felder };
@@ -138,7 +139,8 @@ test("Mitzeichnung nur bei vollem Namen im Dokumentkopf; „weiterer Abgeordnete
   A.equal(K.mitgezeichnet(text, { name: "E. Beispiel", nameVariants: ["Max Muster"] }, TITEL), true);
   for (const p of [{ fullName: "Beispiel" }, { fullName: "Erika Beispielhaft" }, { fullName: "Rika Beispiel" }, {}, null]) A.equal(K.mitgezeichnet(text, p, TITEL), false);
   // Zitierte fremde Anfrage und zugrunde liegende Anfrage einer Antwort sind keine eigene Unterschrift.
-  for (const fremd of [`Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Auf die Schriftliche Frage der Abgeordneten Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
+  for (const fremd of [`Antrag der Abgeordneten Max Muster, Ute Probe, weiterer Abgeordneter Abweichender Titel Es sprachen Hans Dampf, Erika Beispiel und andere zu ${TITEL}`,
+    `Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Auf die Schriftliche Frage der Abgeordneten Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
     `Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Der Entschließungsantrag der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
     `Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
     `Antrag der Abgeordneten Max Muster, Ute Probe ${TITEL} Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere`,
@@ -277,6 +279,7 @@ test("Erste Forderung nur aus dem förmlichen Beschlussteil und nur vollständig
   for (const zitat of [`II. Die Bundesregierung wird aufgefordert, die Obergrenze einzuhalten. Begründung Im Antrag der Fraktion Andere heißt es: ${fremd}`,
     `II. Der Deutsche Bundestag fordert deshalb die Bundesregierung auf, die Obergrenze einzuhalten. Begründung Dort steht: ${fremd}`,
     `Berlin, den 18. Dezember 2026 Max Muster und Fraktion ${fremd}`,
+    `Im Antrag der Fraktion Andere heißt es: „II. ${fremd}“ Das lehnen wir ab.`,
     `Im Antrag der Fraktion Andere heißt es: „${fremd}“ Das lehnen wir ab.`]) A.equal(lies(zitat), null);
   for (const ohne of ["1. die Regelung in § 7 Absatz 1 Buchstabe a, 2. Alternative des Gesetzes nicht zu streichen; 2. mehr.",
     "1. die Ergebnisse und Empfehlungen der 1. und 2. Stufe der Arbeitszeitstudie nicht umzusetzen; 2. mehr.",
@@ -286,6 +289,14 @@ test("Erste Forderung nur aus dem förmlichen Beschlussteil und nur vollständig
     "– Verstöße strenger zu ahnden, – Bußgelder bei Verstößen gegen das Arbeitszeitgesetz deutlich anzuheben.",
     "1. einen Gesetzentwurf vorzulegen, der a) Schichten auf zehn Stunden begrenzt; b) Pausen regelt; 2. mehr.",
     "1. einen Gesetzentwurf vorzulegen, der das Aufenthaltsrecht für Beschäftigte in der Binnenschifffahrt"]) A.equal(lies(auf + ohne), null);
+});
+
+test("Urheber: Fraktionen, Regierung und Ausschuss stehen in der Kopfzeile, Unbekanntes bleibt weg", () => {
+  const kopfzeile = (nr, typ, urheber) => K.lies({ dokument: dokument(nr, { typ, urheber }), text: `${kopf(nr)}${typ} ${TITEL} ${typ === "Antrag" ? `Der Bundestag wolle beschließen: I. Der Deutsche Bundestag stellt fest: ${LANG}` : `A. Problem ${LANG}B. Lösung Annahme.`}` })?.absaetze[0] || "";
+  A.match(kopfzeile(9061, "Antrag", "Fraktion der AfD"), /^Antrag der Fraktion der AfD vom 18\. Dezember 2026 /);
+  A.match(kopfzeile(9062, "Antrag", ["Fraktion der CDU/CSU", "Fraktion der SPD"]), /^Antrag der Fraktion der CDU\/CSU und der Fraktion der SPD vom /);
+  A.match(kopfzeile(9063, "Beschlussempfehlung und Bericht", "Auswärtiger Ausschuss"), /^Beschlussempfehlung und Bericht vom .+\(Drucksache 21\/9063\), Auswärtiger Ausschuss\.$/);
+  A.match(kopfzeile(9064, "Antrag", "Unbekannte Stelle"), /^Antrag vom 18\. Dezember 2026 \(Drucksache 21\/9064\)\.$/);
 });
 
 test("Erste Frage ohne Fragezeichen erscheint nicht vermischt mit der zweiten", () => {
