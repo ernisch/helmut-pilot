@@ -21,6 +21,8 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
   Lage-Detail (Rückmeldung vom 22.12.2026): Fakten, direkt darunter die Quelle, dann Bezug und KI-Einordnung. Genau ein
   Aufklapper „Weitere Angaben“ statt drei. Entfallen: „Politischer Vorgang“, der Status „Neu“ (Zeitpunkt nie belegt), der
   doppelte Quellentitel und ein Verlauf mit nur einem Eintrag. Gleiches gilt für das Blatt aus dem Briefing.
+  Bei Bundestagsquellen steht nur „Beratungsstand … Spätere Änderungen sind nicht bestätigt.“ offen, die vollständigen
+  DIP-Angaben liegen unter „Weitere Angaben“.
   Radar: Antippen klappt den Hinweis auf („Warum Sie das sehen“, Quellenhinweis, Verweis auf die Lage, „Originalquelle
   öffnen“). Zeilen ohne weitere Angaben führen direkt zur Quelle (Zeichen ↗).
 - Technische Angaben liegen in Aufklappern. Offen sichtbar bleiben „Vorläufiger Stand“, die Zahl der Bereiche ohne

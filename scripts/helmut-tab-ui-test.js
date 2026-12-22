@@ -457,6 +457,20 @@ check("Lage Detail behauptet kein „Neu“ ohne belegten Zeitpunkt; ein belegte
   !/Vorgangsstatus|\bNeu\b/.test(pflegeDetail)
   && /class="vsheet-metaline">[^<]*Abgeschlossen</.test(api.lageSheet({ ...pflegeVorgang, status: "abgeschlossen" })));
 
+{
+  const url = "https://dserver.bundestag.de/btd/21/088/2108859.pdf";
+  const stand = s => ({ version: 1, vorgangId: "342265", artikelUrl: url, originalUrl: "https://dip.bundestag.de/vorgang/-/342265",
+    folgestand: "unbekannt", titel: "Testvorgang", stand: s, schritte: [], gelesenAm: null, positionenVollstaendig: false });
+  const blatt = staende => api.lageSheet({ ...pflegeVorgang, sources: [{ name: "DIP Bundestag", title: "T", url, dipBeratungsstaende: staende }] }).split('<details class="vsheet-weitere">');
+  const [offen, zu] = blatt([stand("unbekannt")]);
+  check("Lage Detail: DIP-Einschränkung bleibt offen, die vollständigen Angaben liegen unter „Weitere Angaben“",
+    offen.includes("Beratungsstand unbekannt. Spätere Änderungen sind nicht bestätigt.") && !offen.includes("data-dip-beratungsstand")
+    && ["data-dip-beratungsstand", "Kein gespeicherter Abrufbeleg vorhanden", "Verfahrensverlauf ist nicht vollständig belegt", "DIP-Vorgang 342265"].every(t => zu.includes(t)));
+  check("Lage Detail: bekannter und fehlender Beratungsstand werden offen benannt",
+    blatt([stand("Überwiesen")])[0].includes("Beratungsstand: Überwiesen. Spätere Änderungen sind nicht bestätigt.")
+    && blatt([])[0].includes("Spätere Änderungen") === false);
+}
+
 const profilbezug = require("../lib/helmut/lage-profilbezug");
 for (const [ebene, mandat, sachverhalt, grund] of [
   ["Bund", { parliamentType: "Bundestag", committees: ["Ausschuss für Arbeit und Soziales"] },

@@ -6021,7 +6021,7 @@ function vsheetSourceRow(source) {
 
 // Quelle im Vorgangsdetail: steht direkt unter den Fakten. Bei genau einer Quelle nennt die Zeile unter dem Titel
 // bereits Name und Datum; der Quellentitel erscheint nur, wenn er vom Vorgangstitel abweicht.
-function vsheetDetailQuelle(source, vorgangstitel, einzeln) {
+function vsheetDetailQuelle(source, vorgangstitel, einzeln, kurzerHinweis = false) {
   const name = lageField(source.name) || lageField(source.sourceName) || "Quelle";
   const host = lageField(source.host);
   const href = source.url && isHttpUrl(source.url) ? source.url : (host ? `https://${host}` : "");
@@ -6033,9 +6033,28 @@ function vsheetDetailQuelle(source, vorgangstitel, einzeln) {
       ${titel && titel !== vorgangstitel ? `<span class="vsheet-src-meta">${escapeHtml(titel)}</span>` : ""}
       ${meta ? `<span class="vsheet-src-meta">${escapeHtml(meta)}</span>` : ""}
     </span>`;
-  return withSourceNotice(href
+  const zeile = href
     ? `<a class="vsheet-src" href="${escapeAttribute(href)}" target="_blank" rel="noopener">${inner}</a>`
-    : `<div class="vsheet-src">${inner}</div>`, source, href);
+    : `<div class="vsheet-src">${inner}</div>`;
+  if (!kurzerHinweis || !vsheetVerfahrenHtml(source)) return withSourceNotice(zeile, source, href);
+  // Lizenzhinweis, Abstimmungen und Originale bleiben offen; nur die langen DIP-Angaben wandern in „Weitere Angaben“.
+  const satz = vsheetVerfahrenSatz(source, href);
+  return `<div class="source-with-notice">${zeile}${satz ? `<p class="vsheet-src-grenze">${escapeHtml(satz)}</p>` : ""}${renderSourceNotice(source, href)}${renderDipAbstimmungen(source.dipAbstimmungen, href)}${source.parlamentsDokumentUrl === href ? renderParlamentsOriginale(source.parlamentsBelege) : ""}</div>`;
+}
+
+// Vollständige DIP-Angaben einer Quelle (Beratungsstand, Abruf, Fraktionen) für „Weitere Angaben“.
+function vsheetVerfahrenHtml(source) {
+  const href = source && source.url && isHttpUrl(source.url) ? source.url : "";
+  return href ? renderDipBeratungsstandKern(source, href) + renderDipFraktionsaktivitaet(source.dipFraktionsaktivitaet, href) : "";
+}
+
+// Die wichtigste Einschränkung daraus bleibt offen neben der Quelle stehen.
+function vsheetVerfahrenSatz(source, href) {
+  if (!renderDipBeratungsstandKern(source, href)) return "";
+  const staende = source.dipBeratungsstaende;
+  if (!staende.length) return "Beratungsstand unbekannt.";
+  const stand = staende.length === 1 ? lageField(staende[0].stand) : "";
+  return `${stand ? (stand === "unbekannt" ? "Beratungsstand unbekannt. " : `Beratungsstand: ${stand}. `) : ""}Spätere Änderungen sind nicht bestätigt.`;
 }
 
 // „Warum für dich relevant?" (Sprint 23C) — die persönliche Relevanz.
@@ -6069,8 +6088,8 @@ function vsheetRelevanzHtml(v) {
 function vsheetBelegeHtml(v) {
   const r = v && v.relevanz;
   if (!r || typeof r !== "object" || !lageField(r.satz)) return "";
-  const belege = (Array.isArray(r.belege) ? r.belege : [])
-    .map((b) => lageField(b && b.text)).filter(Boolean).slice(0, 4);
+  const belege = [...new Set((Array.isArray(r.belege) ? r.belege : [])
+    .map((b) => lageField(b && b.text)).filter(Boolean))].slice(0, 4);
   return belege.length ? `<ul class="vsheet-belege">${belege.map((t) => `<li>${escapeHtml(uiSieText(t))}</li>`).join("")}</ul>` : "";
 }
 
@@ -6136,6 +6155,7 @@ function vsheetContentHtml(v, aktion = "") {
     angabe("Bezug zu Ihrem Profil", vsheetBelegeHtml(v)),
     betroffene,
     angabe("Verlauf", verlauf),
+    angabe("Beratungsstand im Bundestag", sourcesSorted.map(vsheetVerfahrenHtml).join("")),
     angabe("Thema", /^(originalquelle|quellenhinweis)/i.test(category) ? "" : text(category)),
     angabe(Number.isFinite(Date.parse(v.createdAt || "")) ? "Bei Helmut angelegt" : "Vorgangsstand", text(dateLabel)),
     sourcesSorted.length ? angabe("Zu den Quellen", text("Zu einzelnen Aussagen werden hier keine Originalauszüge gezeigt. Bitte prüfen Sie wichtige Punkte in der Originalquelle.")) : ""
@@ -6155,7 +6175,7 @@ function vsheetContentHtml(v, aktion = "") {
     ${sourcesSorted.length ? `
     <section class="vsheet-sec ui-source-access${sourcesSorted.length === 1 ? " ist-einzeln" : ""}">
       <h3 class="vsheet-h">Originalquellen</h3>
-      <div class="vsheet-sources">${sourcesSorted.map(q => vsheetDetailQuelle(q, title, sourcesSorted.length === 1)).join("")}</div>
+      <div class="vsheet-sources">${sourcesSorted.map(q => vsheetDetailQuelle(q, title, sourcesSorted.length === 1, true)).join("")}</div>
     </section>` : ""}
 
     ${relevanz}
