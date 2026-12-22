@@ -49,10 +49,11 @@ const ANFRAGE = nr => `${kopf(nr)}Kleine Anfrage der Abgeordneten Max Muster, Dr
   + "2. Welche Folgerungen zieht die Bundesregierung daraus?";
 
 const url = nr => `https://dserver.bundestag.de/btd/21/${String(nr).padStart(5, "0").slice(0, 3)}/21${String(nr).padStart(5, "0")}.pdf`;
-function dokument(nr, { typ = "Kleine Anfrage", titel = TITEL, urheber = "Fraktion Beispielpartei", summary = urheber } = {}) {
+function dokument(nr, { typ = "Kleine Anfrage", titel = TITEL, urheber = "Fraktion Beispielpartei", summary = String(urheber) } = {}) {
   const ziel = url(nr), tag = "2026-12-18";
   const felder = Dip.neu({ id: String(nr), titel, drucksachetyp: typ, dokumentart: "Drucksache", datum: tag, ressort: null,
-    urheber: [{ titel: urheber, bezeichnung: null, einbringer: true, rolle: "U" }] }, { id: String(nr), title: titel, url: ziel, date: tag, type: typ });
+    // Echte Form: DIP liefert `einbringer: false` auch für die Fraktion, von der das Dokument stammt.
+    urheber: [].concat(urheber).map(titel => ({ titel, bezeichnung: null, einbringer: false, rolle: null })) }, { id: String(nr), title: titel, url: ziel, date: tag, type: typ });
   A.ok(felder);
   return { id: "rd-" + Dedup.contentHash({ url: ziel }), title: titel, summary, url: ziel, canonical_url: Dedup.canonicalizeUrl(ziel),
     published_at: tag, document_type: typ, source_id: "dip", source_name: "DIP Bundestag", link_type: null, dip_quellfelder: felder };
@@ -130,14 +131,22 @@ test("Volltext wird einmal geholt, belegt und als gegliederter Kartentext mit Mi
 });
 
 test("Mitzeichnung nur bei vollem Namen im Dokumentkopf; „weiterer Abgeordneter“ belegt niemanden", () => {
-  const text = `${kopf(1)}Antrag der Abgeordneten Max Muster, Dr. Erika Beispiel, weiterer Abgeordneter und der Fraktion Beispielpartei`;
-  A.equal(K.mitgezeichnet(text, { fullName: "Erika Beispiel" }), true);
-  A.equal(K.mitgezeichnet(text, { name: "E. Beispiel", nameVariants: ["Max Muster"] }), true);
-  for (const p of [{ fullName: "Beispiel" }, { fullName: "Erika Beispielhaft" }, { fullName: "Rika Beispiel" }, {}, null]) A.equal(K.mitgezeichnet(text, p), false);
+  const text = `${kopf(1)}Antrag der Abgeordneten Max Muster, Dr. Erika Beispiel, weiterer Abgeordneter und der Fraktion Beispielpartei `
+    + `sowie der Abgeordneten Hans Dampf, Pia Klar und der Fraktion Andere ${TITEL} Text`;
+  A.equal(K.mitgezeichnet(text, { fullName: "Erika Beispiel" }, TITEL), true);
+  A.equal(K.mitgezeichnet(text, { fullName: "Pia Klar" }, TITEL), true);
+  A.equal(K.mitgezeichnet(text, { fullName: "Erika Beispiel" }, "Ein anderer Titel"), false);
+  A.equal(K.mitgezeichnet(text, { name: "E. Beispiel", nameVariants: ["Max Muster"] }, TITEL), true);
+  for (const p of [{ fullName: "Beispiel" }, { fullName: "Erika Beispielhaft" }, { fullName: "Rika Beispiel" }, {}, null]) A.equal(K.mitgezeichnet(text, p, TITEL), false);
   // Zitierte fremde Anfrage und zugrunde liegende Anfrage einer Antwort sind keine eigene Unterschrift.
-  for (const fremd of ["Antrag der Fraktion Beispielpartei Titel Die Antwort auf die Kleine Anfrage der Abgeordneten Max Muster, Erika Beispiel und der Fraktion Andere",
-    "Antwort der Bundesregierung auf die Kleine Anfrage der Abgeordneten Erika Beispiel, Max Muster und der Fraktion Andere"])
-    A.equal(K.mitgezeichnet(kopf(1) + fremd, { fullName: "Erika Beispiel" }), false);
+  for (const fremd of [`Antrag der Abgeordneten Max Muster, Ute Probe, weiterer Abgeordneter Abweichender Titel Es sprachen Hans Dampf, Erika Beispiel und andere zu ${TITEL}`,
+    `Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Auf die Schriftliche Frage der Abgeordneten Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
+    `Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Der Entschließungsantrag der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
+    `Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
+    `Antrag der Abgeordneten Max Muster, Ute Probe ${TITEL} Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere`,
+    `Antrag der Fraktion Beispielpartei ${TITEL} Die Antwort auf die Kleine Anfrage der Abgeordneten Max Muster, Erika Beispiel und der Fraktion Andere`,
+    `Antwort der Bundesregierung auf die Kleine Anfrage der Abgeordneten Erika Beispiel, Max Muster und der Fraktion Andere ${TITEL}`])
+    A.equal(K.mitgezeichnet(kopf(1) + fremd, { fullName: "Erika Beispiel" }, TITEL), false);
 });
 
 test("Noch nicht veröffentlicht: nach sechs Stunden erneut, vorher nicht; danach zählt der gelesene Text", async () => {
@@ -243,6 +252,11 @@ test("Regierungsantwort: Fragesteller, Fragen und Regierung werden nie vertausch
     ["Die Bundesregierung schreibt: Die Bundesregierung verweist auf den Bericht des Fachverbands zur Lage der Beschäftigten vom 1. Juli 2026 und dessen Zahlen."]);
   A.deepEqual(lies(`${GESPERRT_F}${LANG}1. Wie viele Stellen sind unbesetzt? Nach Kenntnis der Bundesregierung sind rund 300 Stellen unbesetzt. Einen Handlungsbedarf sieht die Bundesregierung nicht.`),
     [`Vorbemerkung der Fragesteller: ${LANG.trim()}`, verweis]);
+  for (const wechsel of ["1.Bitte alle Stellen auflisten. Nach Kenntnis der Bundesregierung sind rund 300 Stellen unbesetzt.",
+    "Vorbemerkung der Bundesregierung: Die Bundesregierung sieht keinen Handlungsbedarf in der Binnenschifffahrt.",
+    "Vorbemerkung der Bundesregierung Die Bundesregierung sieht keinen Handlungsbedarf in der Binnenschifffahrt."])
+    A.deepEqual(lies(`${GESPERRT_F}${LANG}${wechsel}`), [`Vorbemerkung der Fragesteller: ${LANG.trim()}`, verweis]);
+  A.deepEqual(lies(`${GESPERRT_F}${LANG}Es fehlen 1.000 Fachkräfte in den Betrieben. 1. Wie`), [`Vorbemerkung der Fragesteller: ${LANG}Es fehlen 1.000 Fachkräfte in den Betrieben.`, verweis]);
   A.deepEqual(lies(`${GESPERRT_F}${LANG}Das ist nicht hinnehm- Die Antwort wurde namens der Bundesregierung mit Schreiben des Ministeriums vom 9. Dezember 2026 übermittelt. Die Drucksache enthält zusätzlich – in kleinerer Schrifttype – den Fragetext. bar. 1. Wie`),
     [`Vorbemerkung der Fragesteller: ${LANG}Das ist nicht hinnehmbar.`, verweis]);
 });
@@ -254,12 +268,41 @@ test("Erste Forderung nur aus dem förmlichen Beschlussteil und nur vollständig
   const auf = "II. Der Deutsche Bundestag fordert die Bundesregierung auf, ";
   A.equal(lies(`Der Reederverband fordert die Bundesregierung auf, die Ruhezeiten in der Binnenschifffahrt vollständig abzuschaffen. Das lehnen wir ab. ${auf}1. die gesetzlichen Ruhezeiten wirksam zu schützen; 2. mehr.`),
     "Erste Forderung an die Bundesregierung: die gesetzlichen Ruhezeiten wirksam zu schützen.");
+  A.equal(lies(`Die Begründung der Verbände trägt nicht. ${auf}1. die gesetzlichen Ruhezeiten wirksam zu schützen; 2. mehr.`),
+    "Erste Forderung an die Bundesregierung: die gesetzlichen Ruhezeiten wirksam zu schützen.");
   A.equal(lies(`${auf}1. einen Gesetzentwurf vorzulegen, der bis zum 1. Januar 2028 die Schichten auf zehn Stunden begrenzt, und 2. zu berichten.`),
     "Erste Forderung an die Bundesregierung: einen Gesetzentwurf vorzulegen, der bis zum 1. Januar 2028 die Schichten auf zehn Stunden begrenzt.");
-  for (const ohne of ["den Vorschlag der Kommission abzulehnen und sich nicht länger dafür einzusetzen, dass Schichten verlängert werden.",
+  for (const punkt of ["die Ergebnisse und Empfehlungen der 2. Stufe der Arbeitszeitstudie umzusetzen", "keinen Gesetzentwurf vorzulegen, der hinter das 2. Betriebsrentenstärkungsgesetz zurückfällt"])
+    A.equal(lies(`${auf}1. ${punkt}; 2. mehr.`), `Erste Forderung an die Bundesregierung: ${punkt}.`);
+  // Zitierte Forderungen Dritter nach dem Beschlussteil oder in Anführungszeichen sind nie die des Antrags.
+  const fremd = "Der Deutsche Bundestag fordert die Bundesregierung auf, 1. die Obergrenze für Schichten vollständig abzuschaffen; 2. mehr.";
+  for (const zitat of [`II. Die Bundesregierung wird aufgefordert, die Obergrenze einzuhalten. Begründung Im Antrag der Fraktion Andere heißt es: ${fremd}`,
+    `II. Der Deutsche Bundestag fordert deshalb die Bundesregierung auf, die Obergrenze einzuhalten. Begründung Dort steht: ${fremd}`,
+    `Berlin, den 18. Dezember 2026 Max Muster und Fraktion ${fremd}`,
+    `Im Antrag der Fraktion Andere heißt es: „II. ${fremd}“ Das lehnen wir ab.`,
+    `Im Antrag der Fraktion Andere heißt es: „${fremd}“ Das lehnen wir ab.`]) A.equal(lies(zitat), null);
+  for (const ohne of ["1. die Regelung in § 7 Absatz 1 Buchstabe a, 2. Alternative des Gesetzes nicht zu streichen; 2. mehr.",
+    "1. die Ergebnisse und Empfehlungen der 1. und 2. Stufe der Arbeitszeitstudie nicht umzusetzen; 2. mehr.",
+    "1. die Regelung in § 7 Absatz 1 Satz 1, 2. Halbsatz des Gesetzes nicht zu streichen; 2. mehr.",
+    "1. die gesetzlichen Ruhezeiten in der Schifffahrt wirksam zu schützen. Berlin, den 18. Dezember 2026 Max Muster und Fraktion Begründung Das ist nötig; es eilt.",
+    "den Vorschlag der Kommission abzulehnen und sich nicht länger dafür einzusetzen, dass Schichten verlängert werden.",
     "– Verstöße strenger zu ahnden, – Bußgelder bei Verstößen gegen das Arbeitszeitgesetz deutlich anzuheben.",
     "1. einen Gesetzentwurf vorzulegen, der a) Schichten auf zehn Stunden begrenzt; b) Pausen regelt; 2. mehr.",
     "1. einen Gesetzentwurf vorzulegen, der das Aufenthaltsrecht für Beschäftigte in der Binnenschifffahrt"]) A.equal(lies(auf + ohne), null);
+});
+
+test("Urheber: Fraktionen, Regierung und Ausschuss stehen in der Kopfzeile, Unbekanntes bleibt weg", () => {
+  const kopfzeile = (nr, typ, urheber) => K.lies({ dokument: dokument(nr, { typ, urheber }), text: `${kopf(nr)}${typ} ${TITEL} ${typ === "Antrag" ? `Der Bundestag wolle beschließen: I. Der Deutsche Bundestag stellt fest: ${LANG}` : `A. Problem ${LANG}B. Lösung Annahme.`}` })?.absaetze[0] || "";
+  A.match(kopfzeile(9061, "Antrag", "Fraktion der AfD"), /^Antrag der Fraktion der AfD vom 18\. Dezember 2026 /);
+  A.match(kopfzeile(9062, "Antrag", ["Fraktion der CDU/CSU", "Fraktion der SPD"]), /^Antrag der Fraktion der CDU\/CSU und der Fraktion der SPD vom /);
+  A.match(kopfzeile(9063, "Beschlussempfehlung und Bericht", "Auswärtiger Ausschuss"), /^Beschlussempfehlung und Bericht vom .+\(Drucksache 21\/9063\), Auswärtiger Ausschuss\.$/);
+  A.match(kopfzeile(9064, "Antrag", "Unbekannte Stelle"), /^Antrag vom 18\. Dezember 2026 \(Drucksache 21\/9064\)\.$/);
+});
+
+test("Erste Frage ohne Fragezeichen erscheint nicht vermischt mit der zweiten", () => {
+  const k = K.lies({ dokument: dokument(9054), profile: {}, text: `${kopf(9054)}Kleine Anfrage der Fraktion Beispielpartei ${TITEL} ${LANG}`
+    + "Wir fragen die Bundesregierung: 1. Bitte alle Schichten nach Monaten auflisten. 2. Welche Folgerungen zieht die Bundesregierung?" });
+  A.deepEqual(k.absaetze.slice(1), [`Die Fragesteller schreiben: ${LANG.trim()}`]);
 });
 
 test("Mehrere Vorlagen in einem Bericht: Der Auszug benennt, dass er nur die erste betrifft", () => {
