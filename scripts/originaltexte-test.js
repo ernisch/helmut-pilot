@@ -138,7 +138,9 @@ test("Mitzeichnung nur bei vollem Namen im Dokumentkopf; „weiterer Abgeordnete
   A.equal(K.mitgezeichnet(text, { name: "E. Beispiel", nameVariants: ["Max Muster"] }, TITEL), true);
   for (const p of [{ fullName: "Beispiel" }, { fullName: "Erika Beispielhaft" }, { fullName: "Rika Beispiel" }, {}, null]) A.equal(K.mitgezeichnet(text, p, TITEL), false);
   // Zitierte fremde Anfrage und zugrunde liegende Anfrage einer Antwort sind keine eigene Unterschrift.
-  for (const fremd of [`Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
+  for (const fremd of [`Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Auf die Schriftliche Frage der Abgeordneten Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
+    `Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Der Entschließungsantrag der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
+    `Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
     `Antrag der Abgeordneten Max Muster, Ute Probe ${TITEL} Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere`,
     `Antrag der Fraktion Beispielpartei ${TITEL} Die Antwort auf die Kleine Anfrage der Abgeordneten Max Muster, Erika Beispiel und der Fraktion Andere`,
     `Antwort der Bundesregierung auf die Kleine Anfrage der Abgeordneten Erika Beispiel, Max Muster und der Fraktion Andere ${TITEL}`])
@@ -270,7 +272,14 @@ test("Erste Forderung nur aus dem förmlichen Beschlussteil und nur vollständig
     "Erste Forderung an die Bundesregierung: einen Gesetzentwurf vorzulegen, der bis zum 1. Januar 2028 die Schichten auf zehn Stunden begrenzt.");
   for (const punkt of ["die Ergebnisse und Empfehlungen der 2. Stufe der Arbeitszeitstudie umzusetzen", "keinen Gesetzentwurf vorzulegen, der hinter das 2. Betriebsrentenstärkungsgesetz zurückfällt"])
     A.equal(lies(`${auf}1. ${punkt}; 2. mehr.`), `Erste Forderung an die Bundesregierung: ${punkt}.`);
-  for (const ohne of ["1. die Ergebnisse und Empfehlungen der 1. und 2. Stufe der Arbeitszeitstudie nicht umzusetzen; 2. mehr.",
+  // Zitierte Forderungen Dritter nach dem Beschlussteil oder in Anführungszeichen sind nie die des Antrags.
+  const fremd = "Der Deutsche Bundestag fordert die Bundesregierung auf, 1. die Obergrenze für Schichten vollständig abzuschaffen; 2. mehr.";
+  for (const zitat of [`II. Die Bundesregierung wird aufgefordert, die Obergrenze einzuhalten. Begründung Im Antrag der Fraktion Andere heißt es: ${fremd}`,
+    `II. Der Deutsche Bundestag fordert deshalb die Bundesregierung auf, die Obergrenze einzuhalten. Begründung Dort steht: ${fremd}`,
+    `Berlin, den 18. Dezember 2026 Max Muster und Fraktion ${fremd}`,
+    `Im Antrag der Fraktion Andere heißt es: „${fremd}“ Das lehnen wir ab.`]) A.equal(lies(zitat), null);
+  for (const ohne of ["1. die Regelung in § 7 Absatz 1 Buchstabe a, 2. Alternative des Gesetzes nicht zu streichen; 2. mehr.",
+    "1. die Ergebnisse und Empfehlungen der 1. und 2. Stufe der Arbeitszeitstudie nicht umzusetzen; 2. mehr.",
     "1. die Regelung in § 7 Absatz 1 Satz 1, 2. Halbsatz des Gesetzes nicht zu streichen; 2. mehr.",
     "1. die gesetzlichen Ruhezeiten in der Schifffahrt wirksam zu schützen. Berlin, den 18. Dezember 2026 Max Muster und Fraktion Begründung Das ist nötig; es eilt.",
     "den Vorschlag der Kommission abzulehnen und sich nicht länger dafür einzusetzen, dass Schichten verlängert werden.",
