@@ -258,3 +258,35 @@ test("Die API liefert die belegte Radaranzeige auch über die alten Feldnamen", 
   assert.deepEqual(api.currentRadarState.articles, []);
   assert.equal(radar.dynamics[0].title, unsupported);
 });
+
+test("Eine Karte ohne Text zeigt den Originaltext der amtlichen Quelle ohne Datum", () => {
+  const dip = { name: "DIP Bundestag", title: "Psychische Belastungen in der Arbeitswelt", summary: "Fraktion DIE LINKE",
+    url: "https://dserver.bundestag.de/btd/21/097/2109767.pdf", linkType: null, publishedAt: "2026-11-11" };
+  const hib = { name: "Ausschuss für Arbeit und Soziales — amtlicher RSS", title: "Die Linke fragt nach psychischen Belastungen",
+    summary: "Arbeit und Soziales/KleineAnfrage Nach psychischen Belastungen in der Arbeitswelt fragt die Fraktion Die Linke in einer Kleinen Anfrage.",
+    url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1245234", linkType: "direct", publishedAt: null,
+    retrievedAt: "2026-11-16T00:03:00Z" };
+  const karte = sources => ({ id: "item-a", vorgangId: "vg-a", decision: "Sofort reagieren", title: dip.title, displayTitle: dip.title,
+    summary: "", whyItMatters: "", sources, primarySource: sources[0], url: sources[0].url });
+  const ausgabe = (item, felder = {}) => S.briefingsAusgabe({ engine: "v3", sachbelegVersion: 1, items: [item], ...felder }, now).items[0];
+  const item = karte([dip, hib]), vorher = structuredClone(item), neu = ausgabe(item);
+  assert.equal(neu.summary, "Nach psychischen Belastungen in der Arbeitswelt fragt die Fraktion Die Linke in einer Kleinen Anfrage.");
+  // Titel, Text und Link kommen aus derselben Quelle; ein Datum wird nicht ergänzt.
+  assert.equal(neu.displayTitle, hib.title);
+  assert.equal(neu.primarySource.url, hib.url);
+  assert.equal(neu.primarySource.publishedAt, null);
+  assert.equal(neu.url, hib.url);
+  assert.deepEqual(neu.sources.map(q => q.url), [hib.url, dip.url]);
+  assert.equal(neu.decision, item.decision);
+  assert.deepEqual(item, vorher, "gespeicherter Stand bleibt unverändert");
+  assert.deepEqual(ausgabe(item, { lageBriefing: { vorgaenge: [], paragraphs: [] } }).summary, neu.summary);
+  // Kein Text aus Medien, bei widersprüchlicher oder ungültiger Zeit, aus einem Zugriffshinweis oder Vorlesetext.
+  for (const q of [{ ...hib, url: "https://www.tagesschau.de/inland/testfall" }, { ...hib, publishedAtConflict: true },
+    { ...hib, publishedAt: "2027-01-01T00:00:00Z" }, { ...hib, linkType: "search" }, { ...hib, summary: "Zugriff verweigert" }])
+    assert.equal(ausgabe(karte([dip, q])).summary, "");
+  assert.equal(ausgabe(karte([dip])).summary, "");
+  assert.equal(ausgabe({ ...karte([dip, hib]), summary: "Belegter Text." }).displayTitle, dip.title);
+  assert.doesNotMatch(ausgabe(karte([{ ...hib, summary: hib.summary + " Die Drucksache (21/8388(Dokument, öffnet ein neues Fenster)) liegt vor." }])).summary, /neues Fenster/);
+  // Frische und Verfahrensstand verlangen weiterhin ein Datum.
+  assert.equal(S.original([hib], {}, now).titel, "Quellenhinweis");
+});

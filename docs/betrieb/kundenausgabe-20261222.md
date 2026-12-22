@@ -61,3 +61,18 @@ und `tagespaket-auslieferung-test.js` scheitern am alten Stand und bestehen am n
 ab: offener Fachstand galt als vollständig, Ortsbezug als Fachbezug. Beides ist korrigiert und testgesichert. Automatische Bereichsregression lokal 125/125 grün; der Browser-Smoke läuft
 nur in der Pflicht-CI. Rückweg: Commit zurücknehmen. Ältere Fassungen lesen einen Teilstand mit `absatzZurueckgehalten` ohne
 Teilstandhinweis; danach die Lage des betroffenen Tages prüfen. Keine Migration.
+
+## Ergänzung: Karten im Briefing haben Inhalt
+
+Befund vom 22.12., 14:20 Uhr: „Bisher bekannt“ zeigte Einträge, die aufgeklappt nur aus Titel und Link bestanden.
+Im Tagespaket hatten 20 von 62 Einträgen keinen Text, obwohl die Quelle Text trug. 17 davon stammen nur aus Quellen
+ohne Datum: Die Ausschuss-Feeds des Bundestags liefern keines ([Vortest](amtliche-feeds-wirkung-20261130.md)), und die
+Regel gegen widersprüchliche Zeiten verwarf damit auch den Originaltext.
+
+- Eine Karte ohne Text zeigt bei der Auslieferung den Originaltext einer amtlichen Quelle ohne Datum. Titel, Text und
+  Link stammen aus derselben Quelle; die Anzeige nennt „abgerufen“ statt eines Veröffentlichungsdatums. Das gilt auch
+  für bereits gespeicherte Pakete. Frische, Priorität und Verfahrensstand verlangen weiterhin ein Datum.
+- Einträge ohne Text, Mandatsbezug und Verfahrensstand erscheinen im Briefing nicht mehr.
+- Eine im selben Nachzuglauf ausgewertete Lage galt wegen der zu Beginn gemerkten Uhrzeit als zukünftig und wurde erst im
+  nächsten Lauf übernommen. Die Uhrzeit wird jetzt nach der Auswertung neu bestimmt.
+- Offen: Lange Originale (über 1.400 Zeichen) und PDF-Protokolle ohne Datum bleiben ohne Lesebeleg weiter ohne Text.

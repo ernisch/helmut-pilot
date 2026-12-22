@@ -6816,7 +6816,7 @@ function briefingFolgeKandidaten(state) {
   const hauptTitel = hstandText(haupt && (haupt.displayTitle || haupt.title));
   const gesehen = new Set([hauptTitel]);
   return ((briefing && Array.isArray(briefing.items)) ? briefing.items : [])
-    .filter(item => item && item.decision !== "Ignorieren" && hasPreciseSource(item))
+    .filter(item => item && item.decision !== "Ignorieren" && hasPreciseSource(item) && hstandHatInhalt(item))
     .sort((a, b) => (Number(b.finalScore) || 0) - (Number(a.finalScore) || 0))
     .filter(item => {
       const t = hstandText(item.displayTitle || item.title);
@@ -7370,6 +7370,11 @@ function uiKurzAnWortgrenze(text, max) {
   return `${basis}…`;
 }
 
+// Ein Eintrag nur aus Titel und Link hat aufgeklappt nichts zu sagen.
+function hstandHatInhalt(item) {
+  return Boolean(item && [item.summary, item.whyItMatters, item.verfahrenshinweis].some(hstandText));
+}
+
 function renderHstandStandKarten(kandidaten, opts = {}) {
   const folge = opts.folge === true;
   // Ein Quellenhinweis ist eine Systemmeldung, kein politischer Vorgang: gleiche Belege, aber am Ende und leiser.
@@ -7388,7 +7393,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     const quelle = hstandStandQuelle(item);
     // Ein belegter Sachstand ohne Tagesanlass trägt keine Dringlichkeitsstufe.
     // Kurzzeile: Quelle und Tag, ohne Uhrzeit (die volle Angabe steht im aufgeklappten Beleg).
-    const quelleKurz = quelle ? [quelle.name, quelle.when ? String(quelle.when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "") : ""].filter(Boolean).map(t => `<span class="ui-kurzteil">${escapeHtml(t)}</span>`).join(" · ") : "";
+    const quelleKurz = quelle ? [quelle.name, quelle.when ? `${quelle.whenLabel === "Abgerufen" ? "abgerufen " : ""}${String(quelle.when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "")}` : ""].filter(Boolean).map(t => `<span class="ui-kurzteil">${escapeHtml(t)}</span>`).join(" · ") : "";
     // Folge-Zeilen: ein Satz „Das heißt für Sie“, nur aus belegten Feldern (Begründung, sonst Empfehlung); sonst keine Zeile.
     const satzQuelle = folge ? (why || hstandText(item.recommendation)) : "";
     const satzKurz = satzQuelle ? uiKurzAnWortgrenze(uiSieText(satzQuelle), 110) : "";
@@ -7458,7 +7463,7 @@ function renderHstandStateCard(state, kind) {
   const hatSachstand = !isError && !disruption && !quiet && ["gap", "information", "stale"].includes(es?.kind);
   const standKandidaten = hatSachstand
     ? ((briefing && Array.isArray(briefing.items)) ? briefing.items : [])
-      .filter(item => (item.decision !== "Ignorieren" || item.aktuellerInformationsbeleg === true) && hasPreciseSource(item))
+      .filter(item => (item.decision !== "Ignorieren" || item.aktuellerInformationsbeleg === true) && hasPreciseSource(item) && hstandHatInhalt(item))
       .sort((a, b) => Number(b.aktuellerInformationsbeleg === true) - Number(a.aktuellerInformationsbeleg === true)
         || (Number(b.finalScore) || 0) - (Number(a.finalScore) || 0))
     : [];

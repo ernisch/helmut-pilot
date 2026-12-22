@@ -832,6 +832,8 @@ function bindeTeststand(f) {
         A.equal(o.nurBestaetigtePhasen, true); A.equal(o.regulaererMorgenlauf, true); A.equal(o.quellenBis, schnitt);
         neuauswertungen++;
         if (!phasen) return { available: false, paragraphs: [], reason: "phasen-nicht-bestaetigt" };
+        // Der Text entsteht wie im Betrieb erst nach dem Beginn dieses Nachzuglaufs.
+        uhr = new Date(uhr.getTime() + 2000);
         text.generated_at = text.payload.generatedAt = new Date(uhr.getTime() - 1000).toISOString();
         f.rows.set(textId, clone(text));
         return B.lageAusgabe(text.payload);
