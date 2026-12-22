@@ -2318,7 +2318,7 @@ async function handleRequest(request, response) {
             vorgaenge: (res.vorgaenge || []).length, ...(versorgung ? { versorgung } : {}),
             ...(diagnose ? { diagnose } : {}),
             ...(ergebnis.lageGespeichert && res.teilstand?.vollstaendig !== false && !rueckstand
-              && res.qualitaet?.datumZurueckgehalten !== 1 && res.ausgangOffen !== true && !res.fachlichAbgewiesen ? {} : { ok: false }) };
+              && !require("./lib/helmut/lage-quellenbeleg").zurueckhaltung(res.qualitaet).length && res.ausgangOffen !== true && !res.fachlichAbgewiesen ? {} : { ok: false }) };
         } catch (error) {
           const diagnose = lageDiagnose.sichereDiagnose(error?.diagnose);
           const res = { available: false, reason: "profil-fehler", ...(diagnose ? { diagnose } : {}) };

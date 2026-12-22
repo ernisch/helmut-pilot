@@ -76,7 +76,7 @@ function welt(entries = [], opts = {}) {
       }
       return [clone(out)];
     } });
-  return { map, reads, requests, storage, run: () => L.fensterFuerMorgen(storage, profile, day, { jetzt: now }) };
+  return { map, reads, requests, storage, run: (mehr = {}) => L.fensterFuerMorgen(storage, profile, day, { jetzt: now, ...mehr }) };
 }
 // Ein unbeweisbares Fenster ist UNKNOWN, sperrt aber die Tagesausgabe nicht mehr.
 async function rueckfall(promise) {
@@ -293,7 +293,36 @@ async function main() {
     A.deepEqual(summary.results[1].frischeBeleg,{tag:day},"bestehender Beleg bleibt unangetastet");
     A.equal(summary.results[2].frischeBeleg,undefined);
   });
-  A.equal(count,14);A.deepEqual(forbidden,[]);
+  await test("Ohne Abschluss der Vortage beginnt die Tagesausgabe am Redaktionsschluss des Vortags statt um 16 Uhr", async () => {
+    const schnitt = F.berlinZeitpunkt("2026-11-13", 6, 45).toISOString();
+    const vormittag = [{ id: "rd-vormittag", url: "https://example.invalid/original/vormittag", title: "Synthetischer Beschluss",
+      summary: "Ein benannter Entwurf wurde vorgelegt.", published_at: "2026-11-13T10:30:00Z" }];
+    const offen = [stand("2026-11-12"), stand("2026-11-13"), stand(day)];
+    const alt = await welt(offen).run(), neu = await welt(offen).run({ redaktionsschluss: true });
+    A.equal(V.tagesAnlass(vormittag, now, alt.fenster), null, "Vorabendfenster laesst den Vormittag aus");
+    A.equal(neu.fenster.start, schnitt); A.equal(neu.fenster.quelle, "redaktionsschluss-vortag");
+    A.equal(neu.fenster.letzterErfolgAt, null, "ein Redaktionsschluss ist kein letzter Erfolg");
+    A.equal(V.tagesAnlass(vormittag, now, neu.fenster).art, "neue-quelle");
+    A.equal(V.tagesAnlass([{ ...vormittag[0], published_at: "2026-11-13T05:00:00Z" }], now, neu.fenster), null, "keine Archivfreigabe");
+    const unklar = stand("2026-11-13"); unklar.basis = null;
+    const rueck = await welt([unklar]).run({ redaktionsschluss: true });
+    A.equal(rueck.fenster.fensterUnbekannt, true); A.equal(rueck.fenster.start, schnitt);
+    // Verwirft ein kürzerer Rückblick den Schnitt, behauptet die Quelle ihn auch nicht.
+    const altRueckblick = process.env.HELMUT_BRIEFING_MAX_RUECKBLICK_TAGE;
+    process.env.HELMUT_BRIEFING_MAX_RUECKBLICK_TAGE = "0.5";
+    try {
+      const kurz = await welt(offen).run({ redaktionsschluss: true });
+      A.equal(kurz.fenster.start, alt.fenster.start); A.equal(kurz.fenster.quelle, "vorabend-standard");
+    } finally {
+      if (altRueckblick === undefined) delete process.env.HELMUT_BRIEFING_MAX_RUECKBLICK_TAGE;
+      else process.env.HELMUT_BRIEFING_MAX_RUECKBLICK_TAGE = altRueckblick;
+    }
+    // Ein echter Abschluss behaelt Vorrang.
+    const abschluss = await welt([stand("2026-11-12", "inhalt"), stand("2026-11-13")]).run({ redaktionsschluss: true });
+    A.equal(abschluss.fenster.start, F.berlinZeitpunkt("2026-11-12", 6, 45).toISOString());
+    A.equal(abschluss.fenster.quelle, "letzter-lauf");
+  });
+  A.equal(count,15);A.deepEqual(forbidden,[]);
   console.log(`${count}/${count} neue Checkpointgruppen bestanden; keine alten Tests Modelle Datenbank oder historischen Writes.`);
 }
 main().catch(error=>{console.error(error.stack||error);process.exitCode=1;}).finally(()=>{
