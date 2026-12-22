@@ -168,6 +168,24 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(r.zurueckgestellt, true);
     assert.equal(r.grund, "verstehen-uebersprungen: artikel-verarbeitung-offen: quellenverknuepfung-nicht-bestaetigt");
   });
+  await test("Weist die Datenbank den Analysestart ab, bleibt ihr fester Code sichtbar, ihr Rohtext nicht", async () => {
+    const roh = message => "vertrag-nicht-pruefbar:Supabase storage failed (400): "
+      + JSON.stringify({ code: "P0001", details: "GEHEIM", hint: null, message });
+    for (const [reason, code] of [
+      [roh("ko-quellenfassung-standhash-abweichend"), "ko-quellenfassung-standhash-abweichend"],
+      ["modellstart-abgelehnt:" + roh("anderer Fehler"), "vertrag-nicht-pruefbar"]]) {
+      const r = await understanding(job, deps({
+        vorbereiteGespeicherteInhalte: async () => ({ dokumente: docs,
+          befund: docs.map(d => ({ id: d.id, status: "belegt" })),
+          artikelkontextVersorgung: Object.assign(async () => ({ angefordert: false }), { nurBestand: true }) }),
+        eagerUnderstanding: async () => ({ skipped: true, reason: "artikel-verarbeitung-offen",
+          processed: docs.length, counts: { "skipped-cluster-belegt": docs.length },
+          results: docs.map(() => ({ status: "skipped-cluster-belegt", reason })) }) }),
+      { auftragsDeadlineMs: start + 120000 });
+      assert.equal(r.zurueckgestellt, true);
+      assert.equal(r.grund, "verstehen-uebersprungen: artikel-verarbeitung-offen: " + code);
+    }
+  });
   await test("Negativer Beleg bleibt offen; wiederholter Bestand startet kein Modell", async () => {
     let bestaende = 0, callbacks = 0;
     const d = deps({ vorbereiteGespeicherteInhalte: async () => { bestaende++; return {
