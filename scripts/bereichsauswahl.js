@@ -76,6 +76,7 @@ const SAMMEL_DATEI_BEREICHE = [
 const BEREICHE = {
   briefing: {
     quelle: [/(^|\/)lib\/helmut\/briefing/i, /(^|\/)lib\/helmut\/anzeigetitel\.js$/i,
+      /(^|\/)lib\/helmut\/(?:originaltexte|drucksachen-karte)\.js$/i,
       /(^|\/)lib\/helmut\/morgenversorgung\.js$/i,
       /(^|\/)lib\/helmut\/empfehlungs-text\.js$/i],
     suiten: [/^briefing/i, /^morgen/i, /^ereignisbindung-heute/i, /^contract-adapter/i,
@@ -96,6 +97,7 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/google-news-hardening/i, /(^|\/)lib\/helmut\/sources\.js$/i,
       /(^|\/)lib\/helmut\/source-/i, /(^|\/)lib\/helmut\/sourceSafety/i,
       /(^|\/)lib\/helmut\/artikelkontext/i, /(^|\/)lib\/helmut\/herausgeber/i,
+      /(^|\/)lib\/helmut\/(?:originaltexte|drucksachen-karte)\.js$/i,
       /(^|\/)lib\/helmut\/bundestag-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/berlin-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/artikelstand\.js$/i,
@@ -104,7 +106,7 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/retention/i],
     suiten: [/^quellen/i, /^source/i, /^dedup/i, /^crawler/i, /^google-news/i, /^herausgeber/i,
       /^artikel-abseits/i,
-      /^artikelkontext/i, /^bundestag-artikelstand/i, /^berlin-artikelstand/i, /^dip-/i,
+      /^artikelkontext/i, /^originaltexte-test\.js$/i, /^bundestag-artikelstand/i, /^berlin-artikelstand/i, /^dip-/i,
       /^quellentitel/i, /^incident-crawl/i, /^globalabruf/i,
       /^globalphase/i, /^shadow-/i, /^vorgang/i, /^seed-drift/i, /^seed-restore/i,
       /^anbieterausfall/i,
