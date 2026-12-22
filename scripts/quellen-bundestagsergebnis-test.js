@@ -79,7 +79,10 @@ test("Der Plenarfeed des Bundestags wird abgerufen und liefert Datum und vollen 
 test("Das Ergebnis löst die Ankündigung ab, beide Fassungen bleiben im Archiv", async () => {
   leere();
   const vorher = await speichere(ankuendigung()), altStand = vorher.quellenstaende[ID];
+  let archiviert = false;
+  db.vorPatch = () => { archiviert = [...db.archiv.values()].some(z => JSON.stringify(z).includes("Rentenpolitik abgelehnt")); };
   const nachher = await speichere(ergebnis()), neuStand = nachher.quellenstaende[ID], row = db.roh.get(ID);
+  A.equal(archiviert, true, "neue Fassung liegt vor dem Schreiben im Archiv");
   A.equal(nachher.ok, true, JSON.stringify(nachher)); A.notEqual(neuStand, altStand); A.equal(db.roh.size, 1); A.equal(db.patches, 1);
   A.deepEqual([row.title, row.summary, row.published_at, row.source_id, row.raw.retrievalPathId],
     ["Oppositionsanträge zur Rentenpolitik abgelehnt", NACHHER, "2026-12-18T09:10:00Z", "bundestag", "rp-bundestag"]);
@@ -88,6 +91,21 @@ test("Das Ergebnis löst die Ankündigung ab, beide Fassungen bleiben im Archiv"
     return db.archiv.has(id) ? [{ id, data: db.archiv.get(id) }] : []; }, storeId: "main" }).lesen(ID, altStand)).title, ankuendigung().title);
   // Derselbe Feed am nächsten Tag schreibt nichts mehr um.
   A.equal((await speichere(ergebnis({ retrievedAt: "2026-12-20T00:01:00Z" }))).quellenstaende[ID], neuStand); A.equal(db.patches, 1);
+});
+
+// Archivierte Fassungen des Feeds aus 2026: Ankündigung und Beschluss trugen denselben Zeitstempel,
+// andere Ankündigungen einen nach dem Abruf.
+test("Ein Ergebnis ohne neues Datum kommt an, unveränderte Seiten werden nicht neu geschrieben", async () => {
+  const frueh = "2026-12-18T00:01:00Z", tag = "2026-12-18T09:10:00Z";
+  for (const datum of [tag, "2026-12-18T23:55:00Z"]) {
+    leere(); await speichere(ergebnis({ title: ankuendigung().title, summary: VORHER, content: VORHER, publishedAt: datum, retrievedAt: frueh }));
+    const out = await speichere(ergebnis());
+    A.equal(out.ok, true, datum); A.equal(db.patches, 1); A.equal(db.roh.get(ID).title, ergebnis().title); A.equal(db.roh.get(ID).published_at, tag);
+    await speichere(ergebnis({ retrievedAt: "2026-12-20T00:01:00Z" })); A.equal(db.patches, 1);
+    // Eine spätere Textkorrektur unter gleicher Überschrift und gleichem Datum zählt ebenfalls.
+    const korrektur = NACHHER.replace("befasst.", "ausführlich befasst.");
+    await speichere(ergebnis({ summary: korrektur, content: korrektur, retrievedAt: "2026-12-21T00:01:00Z" })); A.equal(db.roh.get(ID).summary, korrektur);
+  }
 });
 
 test("Hat ein anderer Lauf die Zeile inzwischen geändert, wird nichts überschrieben und der Fehler gemeldet", async () => {
@@ -103,8 +121,10 @@ test("Nur der spätere, datierte Feed des Bundestags löst eine Fassung ab", () 
   A.equal(neuereBundestagsseite(neu, alt), true);
   A.equal(neuereBundestagsseite(neu, z(alt, { published_at: "2026-12-16T09:00:00Z" })), true);
   A.equal(neuereBundestagsseite(neu, z(alt, { published_at: "2026-12-18T12:00:00Z", summary: null })), true);
-  for (const [name, n, a] of [["gleiches Datum", neu, z(alt, { published_at: neu.published_at })],
-    ["neuere gespeicherte Fassung", neu, z(alt, { published_at: "2026-12-18T12:00:00Z" })],
+  A.equal(neuereBundestagsseite(neu, z(alt, { published_at: neu.published_at })), true);
+  A.equal(neuereBundestagsseite(neu, z(alt, { published_at: "2026-12-18T12:00:00Z" })), true, "Datum nach dem Abruf");
+  for (const [name, n, a] of [["unveränderter Inhalt", neu, z(neu, { retrieved_at: "2026-12-18T12:00:00Z" })],
+    ["neuere gespeicherte Fassung", neu, z(alt, { published_at: "2026-12-18T12:00:00Z", retrieved_at: "2026-12-18T23:00:00Z" })],
     ["ohne Datum", z(neu, { published_at: null }), alt], ["Datum in der Zukunft", z(neu, { published_at: "2026-12-20T09:00:00Z" }), alt],
     ["früher gelesen", z(neu, { retrieved_at: "2026-12-15T00:00:00Z", published_at: "2026-12-14T00:00:00Z" }), alt],
     ["ohne Text", z(neu, { summary: null }), alt], ["andere Quelle", z(neu, { source_id: "bt-fach-wahlpruefung-rss" }), alt],
@@ -146,10 +166,34 @@ test("Der bisherige Eintrag wird fortgeschrieben, auch wenn die neue Überschrif
   A.equal((await U.resolveVorgang(U.clusterRawDocuments([fremd])[0], deps({ findeAmtlicheDirektfassung: async () => A.fail("nicht fragen") }))).resolution, "neu");
 });
 
+test("Dieselbe Seite bleibt derselbe Vorgang, auch bei anderer Wortwahl und Wochen später", async () => {
+  const neu = D.toRawDocumentRow(ergebnis()), [cluster] = U.clusterRawDocuments([neu]);
+  const ko = (n, mehr = {}) => ({ id: `ko-vg-${n}`, vorgang_id: `vg-${n}`, ko_version: 1, source_document_count: 1, headline: "Beispiel", status: "neu",
+    understanding_status: "complete", updated_at: `2026-12-1${n % 9}T00:00:00Z`, ...mehr });
+  const seite = ko("seite", { updated_at: "2026-01-01T00:00:00Z" }), gelesen = [];
+  const loese = bestand => { gelesen.length = 0; return U.resolveVorgang(cluster, { getExisting: async () => null,
+    findVorgangCandidates: async () => Array.from({ length: 9 }, (_, n) => ko(n)), getExistingStreng: async id => id === "vg-seite" ? seite : null,
+    listVorgangDocuments: async id => { gelesen.push(id); return id === seite.id ? bestand : []; }, hatVorgangDokumentLink: async () => false,
+    findeAmtlicheDirektfassung: async () => ({ ko_id: seite.id, vorgang_id: "vg-seite", ko_version: 1 }) }); };
+  const kurz = D.toRawDocumentRow(ankuendigung({ title: "Debatte am Freitag", summary: "Im Plenum steht am Vormittag eine Aussprache an.", content: "" }));
+  const lange = D.toRawDocumentRow(ankuendigung({ publishedAt: "2026-11-20T09:00:00Z", retrievedAt: "2026-11-21T00:01:00Z" }));
+  for (const alt of [kurz, lange]) {
+    A.equal(alt.id, ID);
+    const out = await loese([alt]);
+    A.deepEqual([out.resolution, out.vorgangId, out.begruendung], ["bestand", "vg-seite", "dokumente:gleiche-bundestagsseite"], alt.title);
+    A.equal(gelesen[0], seite.id, "der gebundene Eintrag wird vor allen anderen geprüft");
+  }
+  // Trägt der Eintrag inzwischen eine andere Seite, zählt wieder nur der Inhalt.
+  const fremd = await loese([{ ...kurz, id: "rd-" + "a".repeat(64), url: SEITE + "2", canonical_url: SEITE + "2" }]);
+  A.notEqual(fremd.vorgangId === "vg-seite" && fremd.resolution === "bestand", true);
+});
+
 test("Die Karte beginnt am Seitenanfang und nennt das Ergebnis auch bei langen Sätzen", () => {
   const row = D.toRawDocumentRow(ergebnis()), beleg = B.original([row], {}, new Date("2026-12-19T06:00:00Z"));
   A.ok(beleg.text.startsWith("Der Bundestag hat sich am Freitag, 18. Dezember 2026,")); A.ok(beleg.text.includes("(21/1), „Beispielrente"));
   A.ok(beleg.text.includes("im Anschluss an die Debatte abgelehnt.")); A.ok(beleg.text.length <= 600, String(beleg.text.length));
+  const kurzeSaetze = "Der Bundestag hat den Antrag am Freitag abgelehnt. Die Beispielfraktion stimmte dafür. Die übrigen Fraktionen stimmten dagegen. Der Ausschuss hatte die Ablehnung empfohlen.";
+  A.equal(B.original([D.toRawDocumentRow(ergebnis({ summary: kurzeSaetze, content: kurzeSaetze }))], {}, new Date("2026-12-19T06:00:00Z")).text, kurzeSaetze);
   const q = { name: "Bundestag", title: row.title, url: row.url, linkType: "direct", publishedAt: row.published_at, summary: row.summary };
   const karte = { id: "i", vorgangId: "v", decision: "Beobachten", finalScore: 60, title: row.title, displayTitle: row.title, summary: beleg.text,
     whyItMatters: "", url: row.url, primarySource: q, sources: [q] };
