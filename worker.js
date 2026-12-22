@@ -117,6 +117,14 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
     } catch (error) {
       ergebnis.paketNachzug = { ok: false, grund: String((error && error.message) || "fehler").slice(0, 120) };
     }
+    // Restzeit des Fensters: fehlende Originaltexte für Karten nachlesen. Ein Fehler hier
+    // ändert weder Quellenlauf noch Tagespaket.
+    try {
+      ergebnis.originaltexte = freigabe.profilnachlauf ? { uebersprungen: true, grund: "profilnachlauf" }
+        : await require("./lib/helmut/originaltexte").nachlesen({ deadlineMs: startMs + 290000 });
+    } catch (error) {
+      ergebnis.originaltexte = { ok: false, grund: String((error && error.message) || "fehler").slice(0, 120) };
+    }
     return ergebnis;
   } });
 }
@@ -129,7 +137,7 @@ async function fuehreQuellenfensterAus(lauf, log) {
     quittungGespeichert: ergebnis.lauftelemetrie?.ende,
     grund: ergebnis.grund || ergebnis.reason || ergebnis.lauftelemetrie?.fehlerklasse,
     erledigt: ergebnis.verarbeitung?.erledigt,
-    paketNachzug: ergebnis.paketNachzug }));
+    paketNachzug: ergebnis.paketNachzug, originaltexte: ergebnis.originaltexte }));
   return ergebnis;
 }
 
