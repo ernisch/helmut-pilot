@@ -8448,7 +8448,7 @@ function renderOfficeDraftCard(decision) {
   const format = existing[0]?.format;
   const key = `${decisionEntityId(decision, "vorgangId", "vorgang_id")}:${decisionEntityId(decision, "knowledgeObjectId", "knowledge_object_id")}`;
   const generating = activeOfficeFormats(decision).some((f) => officeDraftGeneratingKey === officeDraftKey(decision, f));
-  const status = existing.length ? `Entwurf bereit · ${format.label}${existing.length > 1 ? ` +${existing.length - 1}` : ""}`
+  const status = existing.length ? `Entwurf bereit · ${format.id === "x" ? "X-Post" : format.label}${existing.length > 1 ? ` +${existing.length - 1}` : ""}`
     : generating ? "Entwurf wird erstellt …" : officeCreationReady(decision) ? "Format wählen" : "Quellentext fehlt";
   // Die ganze Zeile oeffnet die Formatwahl; sichtbar steht nur ein Status, der etwas aussagt.
   const zeigtStatus = existing.length || generating || !officeCreationReady(decision);
@@ -8521,6 +8521,8 @@ function officeDraftFailure(reason) {
 function renderOfficeDraftDetail() {
   if (!selectedOfficeDraft) return "";
   const { decision, format, text } = selectedOfficeDraft;
+  // Nur der Anzeigename; format.label bleibt unveraendert, weil es in den Auftrag an den Server geht.
+  const formatName = format.id === "x" ? "X-Post" : format.label;
   const sources = officeDraftSources(decision);
   const key = officeDraftKey(decision, format);
   const loading = officeDraftsGenerating && officeDraftGeneratingKey === key;
@@ -8531,7 +8533,7 @@ function renderOfficeDraftDetail() {
       <nav class="buero-detail-nav"><button class="buero-back-btn" type="button" data-office-back>${uiIcon("back")} Büro</button></nav>
       <header class="buero-detail-header">
         <h2 class="buero-detail-title">${escapeHtml(decision.title)}</h2>
-        <div class="buero-detail-format"><p class="buero-detail-anlass">${escapeHtml(format.label)}</p>
+        <div class="buero-detail-format"><p class="buero-detail-anlass">${escapeHtml(formatName)}</p>
           <button type="button" class="buero-choose-format" data-office-choose>Anderes Format wählen</button></div>
         ${format.id === "anfrage" ? '<p class="buero-detail-linecheck">Arbeitsentwurf für den Ausschuss · keine formgerechte parlamentarische Anfrage.</p>' : ""}
       </header>
@@ -8540,7 +8542,7 @@ function renderOfficeDraftDetail() {
         <footer class="buero-detail-footer"><button class="buero-copy-btn buero-copy-btn--full" type="button" data-office-share>${typeof navigator.share === "function" ? `${uiIcon("share")} Teilen` : "Text kopieren"}</button>
         ${typeof navigator.share === "function" && officeShareFallbackKey === key ? '<p class="buero-share-note">Teilen ist hier gerade nicht möglich.</p><button class="secondary-button" type="button" data-office-copy-fallback>Text kopieren</button>' : ""}</footer>`
         : `<div class="buero-draft-state" role="status"><p>${loading ? "Ihr Entwurf wird vorbereitet …" : failed ? escapeHtml(failure.message) : "Für dieses Format liegt noch kein Entwurf vor."}</p>
-        ${!loading && (!failed || failure.retry) ? `<button class="secondary-button" type="button" data-office-generate>${failed ? "Erneut versuchen" : `${escapeHtml(format.label)} erstellen`}</button>` : ""}</div>`}
+        ${!loading && (!failed || failure.retry) ? `<button class="secondary-button" type="button" data-office-generate>${failed ? "Erneut versuchen" : `${escapeHtml(formatName)} erstellen`}</button>` : ""}</div>`}
       ${renderOfficeDraftSources(sources)}
     </div>`;
 }
