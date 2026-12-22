@@ -138,7 +138,8 @@ test("Mitzeichnung nur bei vollem Namen im Dokumentkopf; „weiterer Abgeordnete
   A.equal(K.mitgezeichnet(text, { name: "E. Beispiel", nameVariants: ["Max Muster"] }, TITEL), true);
   for (const p of [{ fullName: "Beispiel" }, { fullName: "Erika Beispielhaft" }, { fullName: "Rika Beispiel" }, {}, null]) A.equal(K.mitgezeichnet(text, p, TITEL), false);
   // Zitierte fremde Anfrage und zugrunde liegende Anfrage einer Antwort sind keine eigene Unterschrift.
-  for (const fremd of [`Antrag der Abgeordneten Max Muster, Ute Probe ${TITEL} Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere`,
+  for (const fremd of [`Antrag der Abgeordneten Max Muster, Ute Probe Abweichender Titel Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere zu ${TITEL}`,
+    `Antrag der Abgeordneten Max Muster, Ute Probe ${TITEL} Die Kleine Anfrage der Abgeordneten Hans Dampf, Erika Beispiel und der Fraktion Andere`,
     `Antrag der Fraktion Beispielpartei ${TITEL} Die Antwort auf die Kleine Anfrage der Abgeordneten Max Muster, Erika Beispiel und der Fraktion Andere`,
     `Antwort der Bundesregierung auf die Kleine Anfrage der Abgeordneten Erika Beispiel, Max Muster und der Fraktion Andere ${TITEL}`])
     A.equal(K.mitgezeichnet(kopf(1) + fremd, { fullName: "Erika Beispiel" }, TITEL), false);
@@ -248,6 +249,7 @@ test("Regierungsantwort: Fragesteller, Fragen und Regierung werden nie vertausch
   A.deepEqual(lies(`${GESPERRT_F}${LANG}1. Wie viele Stellen sind unbesetzt? Nach Kenntnis der Bundesregierung sind rund 300 Stellen unbesetzt. Einen Handlungsbedarf sieht die Bundesregierung nicht.`),
     [`Vorbemerkung der Fragesteller: ${LANG.trim()}`, verweis]);
   for (const wechsel of ["1.Bitte alle Stellen auflisten. Nach Kenntnis der Bundesregierung sind rund 300 Stellen unbesetzt.",
+    "Vorbemerkung der Bundesregierung: Die Bundesregierung sieht keinen Handlungsbedarf in der Binnenschifffahrt.",
     "Vorbemerkung der Bundesregierung Die Bundesregierung sieht keinen Handlungsbedarf in der Binnenschifffahrt."])
     A.deepEqual(lies(`${GESPERRT_F}${LANG}${wechsel}`), [`Vorbemerkung der Fragesteller: ${LANG.trim()}`, verweis]);
   A.deepEqual(lies(`${GESPERRT_F}${LANG}Es fehlen 1.000 Fachkräfte in den Betrieben. 1. Wie`), [`Vorbemerkung der Fragesteller: ${LANG}Es fehlen 1.000 Fachkräfte in den Betrieben.`, verweis]);
@@ -262,11 +264,15 @@ test("Erste Forderung nur aus dem förmlichen Beschlussteil und nur vollständig
   const auf = "II. Der Deutsche Bundestag fordert die Bundesregierung auf, ";
   A.equal(lies(`Der Reederverband fordert die Bundesregierung auf, die Ruhezeiten in der Binnenschifffahrt vollständig abzuschaffen. Das lehnen wir ab. ${auf}1. die gesetzlichen Ruhezeiten wirksam zu schützen; 2. mehr.`),
     "Erste Forderung an die Bundesregierung: die gesetzlichen Ruhezeiten wirksam zu schützen.");
+  A.equal(lies(`Die Begründung der Verbände trägt nicht. ${auf}1. die gesetzlichen Ruhezeiten wirksam zu schützen; 2. mehr.`),
+    "Erste Forderung an die Bundesregierung: die gesetzlichen Ruhezeiten wirksam zu schützen.");
   A.equal(lies(`${auf}1. einen Gesetzentwurf vorzulegen, der bis zum 1. Januar 2028 die Schichten auf zehn Stunden begrenzt, und 2. zu berichten.`),
     "Erste Forderung an die Bundesregierung: einen Gesetzentwurf vorzulegen, der bis zum 1. Januar 2028 die Schichten auf zehn Stunden begrenzt.");
   for (const punkt of ["die Ergebnisse und Empfehlungen der 2. Stufe der Arbeitszeitstudie umzusetzen", "keinen Gesetzentwurf vorzulegen, der hinter das 2. Betriebsrentenstärkungsgesetz zurückfällt"])
     A.equal(lies(`${auf}1. ${punkt}; 2. mehr.`), `Erste Forderung an die Bundesregierung: ${punkt}.`);
-  for (const ohne of ["1. die gesetzlichen Ruhezeiten in der Schifffahrt wirksam zu schützen. Berlin, den 18. Dezember 2026 Max Muster und Fraktion Begründung Das ist nötig; es eilt.",
+  for (const ohne of ["1. die Ergebnisse und Empfehlungen der 1. und 2. Stufe der Arbeitszeitstudie nicht umzusetzen; 2. mehr.",
+    "1. die Regelung in § 7 Absatz 1 Satz 1, 2. Halbsatz des Gesetzes nicht zu streichen; 2. mehr.",
+    "1. die gesetzlichen Ruhezeiten in der Schifffahrt wirksam zu schützen. Berlin, den 18. Dezember 2026 Max Muster und Fraktion Begründung Das ist nötig; es eilt.",
     "den Vorschlag der Kommission abzulehnen und sich nicht länger dafür einzusetzen, dass Schichten verlängert werden.",
     "– Verstöße strenger zu ahnden, – Bußgelder bei Verstößen gegen das Arbeitszeitgesetz deutlich anzuheben.",
     "1. einen Gesetzentwurf vorzulegen, der a) Schichten auf zehn Stunden begrenzt; b) Pausen regelt; 2. mehr.",
