@@ -11804,3 +11804,28 @@ html, body { background: var(--hl-bg); }
 .buero-format-action > span:first-child { flex: 1; min-width: 0; text-align: left; }
 .buero-format-stand { flex: none; margin-right: 10px; font: 400 14px/1.4 var(--hl-sans); color: var(--hl-accent); }
 #app .app-frame .buero-format-sheet .buero-topic-evidence .buero-source-link { color: var(--hl-accent); font: 400 14px/1.4 var(--hl-sans); }
+
+/* 12 · Leere und gestoerte Zustaende: auf allen vier Seiten dieselbe Karte, Schrift und derselbe Hintergrund. */
+#app .app-frame.view-helmut { background: var(--hl-bg); }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss),
+#app .app-frame.view-briefing .lage2-empty,
+#app .app-frame.view-radar .radar2-leerstand,
+#app .app-frame:is(.view-office, .view-office-detail) .ui-empty { box-sizing: border-box; max-width: none; margin: 24px 0 0; padding: 18px; background: var(--hl-surface); border: 0; border-radius: var(--hl-radius); box-shadow: inset 0 0 0 1px var(--hl-inner); text-align: left; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss) .hstand-state-title,
+#app .app-frame.view-briefing .lage2-empty-title,
+#app .app-frame.view-radar .radar2-leerstand :is(.radar2-summary-text, .radar2-summary-line, .radar2-hl),
+#app .app-frame:is(.view-office, .view-office-detail) .ui-empty h2 { max-width: none; margin: 0; padding: 0; font: 500 18px/1.35 var(--hl-sans); letter-spacing: -.012em; color: var(--hl-text); text-wrap: pretty; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss) > :is(.hstand-state-sub, .hstand-state-lage),
+#app .app-frame.view-briefing .lage2-empty-sub,
+#app .app-frame.view-radar .radar2-leerstand > .radar2-refresh-note,
+#app .app-frame:is(.view-office, .view-office-detail) .ui-empty p { max-width: 62ch; margin: 5px 0 0; padding: 0; border: 0; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-radar .radar2-leerstand .radar2-summary { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+#app .app-frame:is(.view-office, .view-office-detail) .buero-draft-list .ui-empty { margin-top: 0; }
+@media (min-width: 1100px) {
+  #app .app-frame.view-briefing .ui-page:has(> .lage2-empty-wrap) > * { max-width: 820px; margin-inline: auto; }
+  #app .app-frame:is(.view-office, .view-office-detail) .ui-office-workspace, #app .app-frame.view-office-detail .ui-office-workspace.is-detail { max-width: 820px; }
+  #app .app-frame.view-office .buero-overview-header { margin-top: 5px; }
+}
+#app .app-frame.view-radar .radar2-leerstand { margin-top: 15px; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss) > .hstand-state-details:not([open]) { margin: 2px 0 -12px; }
+#app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss) > .secondary-button { margin-top: 2px; min-height: 44px; }

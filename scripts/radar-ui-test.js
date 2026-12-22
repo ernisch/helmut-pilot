@@ -306,7 +306,7 @@ check("Störung: v3-store-disabled wird ebenfalls als Störung gezeigt",
 api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("tagespaket-fehlt") });
 const htmlOhnePaket = api.render();
 check("Vor dem Tagespaket bleibt die Quellenabdeckung offen",
-  htmlOhnePaket.includes("Noch kein Radar-Tagesstand") && htmlOhnePaket.includes('data-empty-kind="datenluecke"')
+  htmlOhnePaket.includes("Ihr Radar für heute wird noch erstellt.") && htmlOhnePaket.includes("Welche Quellen geprüft sind, ist noch offen.") && htmlOhnePaket.includes('data-empty-kind="datenluecke"')
   && !htmlOhnePaket.includes("Radar derzeit nicht ladbar"));
 
 api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("keine-vorgaenge") });
@@ -357,7 +357,7 @@ check("Leeransicht behauptet keine vollstaendige Pruefung oder Abwesenheit von E
   && displayEmpty.includes("Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen."));
 check("Ansicht nennt Erstellungszeit getrennt vom Datum angezeigter Quellen",
   displayEmpty.includes("Ansicht erstellt:") && displayEmpty.includes("11. Juli 2026")
-  && displayEmpty.includes("Kein Quellendatum für diese Ansicht")
+  && displayEmpty.includes("Keine Hinweise in dieser Ansicht")
   && !displayEmpty.includes("Neueste Quelle v"));
 api.setBriefing({ currentRadarState: { ...state, available: false,
   anzeige: { ...blankDisplay, status: "fresh", lastUpdated: state.lastUpdated, mentions: state.mentions } } });

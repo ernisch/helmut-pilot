@@ -4995,7 +4995,7 @@ function renderTopbar() {
       </button>
       <span class="topbar-brand">Helmut</span>
       <div class="topbar-meta">
-        <span class="ui-status ui-status--${tone}${["helmut", "briefing", "radar", "office", "office-detail"].includes(currentView) && tone !== "error" && !previewMode ? " ui-status--unter-titel" : ""}"><i aria-hidden="true"></i><span data-berlin-clock>${renderBerlinClockLabel(statusLabel)}</span></span>
+        <span class="ui-status ui-status--${tone}${["helmut", "briefing", "radar", "office", "office-detail"].includes(currentView) && (tone !== "error" || currentView === "radar") && !previewMode ? " ui-status--unter-titel" : ""}"><i aria-hidden="true"></i><span data-berlin-clock>${renderBerlinClockLabel(statusLabel)}</span></span>
         <button class="update-heart ${hasUpdates ? "has-updates" : ""}" type="button" data-updates aria-expanded="${updatesOpen ? "true" : "false"}" title="${hasUpdates ? "Mitteilungen anzeigen" : "Keine neuen Mitteilungen"}" aria-label="${hasUpdates ? "Mitteilungen anzeigen" : "Keine neuen Mitteilungen"}">
           ${uiIcon("bell")}
           <i></i>
@@ -5560,7 +5560,7 @@ function lageDisruption(data) {
     return {
       kind: "stoerung",
       title: "Daten derzeit nicht verfügbar",
-      sub: "Technische Störung beim Laden der Datenbasis — das ist kein ruhiger Tag. Bitte in einigen Minuten erneut öffnen."
+      sub: "Gerade gibt es eine technische Störung, das ist kein ruhiger Tag. Bitte in einigen Minuten erneut öffnen."
     };
   }
   if (reason === "budget") {
@@ -5601,7 +5601,9 @@ function renderLageEmpty(greeting, dateLabel, emptyState, data) {
   // Tag. Ohne emptyState (Scoring-Flag aus) greift die Stoerungswahrheit über
   // data.reason; erst danach der neutrale Alt-Leertext.
   const es = emptyState && emptyState.kind ? emptyState : null;
-  const disruption = es ? null : lageDisruption(data);
+  const disruption = es ? null : data?.reason === "tagespaket-fehlt"
+    ? { kind: "datenluecke", title: "Ihre Lage für heute wird noch erstellt.", sub: "Sobald sie vorliegt, erscheint sie hier." }
+    : lageDisruption(data);
   const title = es && es.headline ? es.headline
     : disruption ? disruption.title
     : "Heute liegen noch keine quellengestützten Vorgänge vor.";
@@ -5719,9 +5721,13 @@ function renderLageViewInhalt() {
   const eingeschraenkt = !items.length || Boolean(data && (lageDisruption(data) || data.vomVortag || data.teilstand || data.qualitaet?.datumZurueckgehalten));
   const status = previewMode || statusTon === "error" || (statusTon === "fresh" && eingeschraenkt) ? ""
     : `<span class="ui-lage-status ui-lage-status--${statusTon}">${escapeHtml(statusLabel.replace(/^Briefing noch /, "Noch "))}</span>`;
-  const folio = status || standzeile ? `<div class="ui-lage-folio">${status}${standzeile}</div>` : "";
+  // Leere Lage: dieselbe Statuszeile wie im Briefing, damit der Grund sofort erkennbar ist.
+  const leerStatus = items.length || status || previewMode ? "" : data?.reason === "tagespaket-fehlt" ? "Noch nicht erstellt"
+    : lageDisruption(data)?.kind === "stoerung" ? "Stand nicht verfügbar" : "";
+  const leerZeile = leerStatus ? `<span class="ui-lage-status ui-lage-status--stale">${leerStatus}</span>` : "";
+  const folio = leerZeile || status || standzeile ? `<div class="ui-lage-folio">${leerZeile || status}${standzeile}</div>` : "";
   const lageDetails = lageDetailInhalt ? `<details class="ui-lage-details"><summary>Details</summary>${lageDetailInhalt}</details>` : "";
-  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`, "", mandatUnterDetails)}${folio}</div>`;
+  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`, "", true)}${folio}</div>`;
   // 08.12.2026: Der Sammelblock „Geprüfte Lageeinordnung“ entfällt in der Ansicht. Jeder geprüfte Absatz gehört zu genau
   // einem Vorgang und steht dort unter „Zugeordnete Lageeinordnung lesen“; das Briefing zeigt den Tagesüberblick.
   // renderLageEinordnung bleibt als geprüfte Hilfsfunktion bestehen (Tests), wird aber nicht mehr eingebunden.
@@ -7216,7 +7222,7 @@ function briefingDisruption() {
     return {
       kind: "stoerung", error: true,
       title: "Daten derzeit nicht verfügbar",
-      sub: "Technische Störung beim Laden der Datenbasis — das ist kein ruhiger Tag. Bitte in einigen Minuten erneut öffnen."
+      sub: "Gerade gibt es eine technische Störung, das ist kein ruhiger Tag. Bitte in einigen Minuten erneut öffnen."
     };
   }
   if (reason === "budget") {
@@ -8412,6 +8418,8 @@ function renderOfficeView() {
     draftCount ? `${draftCount} ${draftCount === 1 ? "Entwurf" : "Entwürfe"}` : ""].filter(Boolean).join(" · ");
   // Vor dem ersten Entwurf genügt ein Satz; die Zahl bleibt dann nur für Vorleseprogramme.
   const hinweis = topDecisions.length > 0 && !draftCount && !previewMode;
+  // Bei einer Störung ist das leere Büro kein ruhiges Büro; der Grund steht wie im Briefing in der Karte.
+  const ausfall = briefingDisruption();
   // Die Uhr im Kopf entfällt; ein nicht aktueller Stand bleibt als Text sichtbar.
   const standLabel = displayStatusLabel();
   const stand = !previewMode && uiStatusTon(standLabel) === "stale" ? `<p class="buero-stand">${escapeHtml(standLabel.replace(/^Briefing noch /, "Noch "))}</p>` : "";
@@ -8422,7 +8430,7 @@ function renderOfficeView() {
         ${!detailOpen ? `<div class="buero-draft-list ui-master" aria-label="Themen im Büro">
           ${topDecisions.slice(0, 2).map((decision) => renderOfficeDraftCard(decision)).join("")}
           ${topDecisions.length > 2 ? `<details class="buero-more-topics" data-office-more ${officeTopicsExpanded ? "open" : ""}><summary>Weitere Themen <span>(${topDecisions.length - 2})</span>${uiIcon("chevron")}</summary>${topDecisions.slice(2).map(decision => renderOfficeDraftCard(decision)).join("")}</details>` : ""}
-          ${!topDecisions.length ? renderUiEmpty("Noch kein Thema für einen Entwurf", "Sobald ein belegtes Thema vorliegt, können Sie hier einen Entwurf erstellen.") : ""}
+          ${!topDecisions.length ? ausfall ? renderUiEmpty(ausfall.title, ausfall.sub) : renderUiEmpty("Noch kein Thema für einen Entwurf", "Sobald ein belegtes Thema vorliegt, können Sie hier einen Entwurf erstellen.") : ""}
         </div>` : `<aside class="ui-detail ui-office-detail" aria-label="Entwurf im Detail">${selectedOfficeDraft ? renderOfficeDraftDetail() : `<button type="button" class="buero-back-btn" data-office-back>${uiIcon("back")} Büro</button>${renderUiEmpty("Entwurf nicht eindeutig zugeordnet", "Öffnen Sie einen vorhandenen Anlass, um den Text und seine Quellen zu prüfen.")}`}</aside>`}
       </div>
     </div>`;
@@ -8886,7 +8894,9 @@ function renderRadarHeader(state, quellenzeiten) {
   const stale = state?.status === "stale" || state?.emptyState?.kind === "stale";
   const fresh = Boolean(sourceDate && radarIsToday(new Date(updated)) && !disruption && !stale);
   const label = sourceDate ? radarKopfDatum(updated)
-    : (previewMode ? "Vorschau" : (quellenzeiten.length ? "Ohne belegtes Quellendatum" : "Kein Quellendatum für diese Ansicht"));
+    : (previewMode ? "Vorschau" : (quellenzeiten.length ? "Ohne belegtes Quellendatum"
+      : disruption?.kind === "stoerung" ? "Stand nicht verfügbar" : state?.quality?.reason === "tagespaket-fehlt" ? "Noch nicht erstellt"
+      : "Keine Hinweise in dieser Ansicht"));
   const created = state && state.generatedAt && Number.isFinite(Date.parse(state.generatedAt))
     ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(state.generatedAt)) : "";
   const nachweis = radarVerarbeitungHeute(state);
@@ -9203,15 +9213,15 @@ function radarDisruption(state) {
   if (reason === "tagespaket-fehlt" && state?.status !== "error" && state?.quality?.status !== "error") {
     return {
       kind: "datenluecke",
-      title: "Noch kein Radar-Tagesstand",
-      sub: "Für heute liegt noch kein Tagespaket vor. Die Quellenabdeckung für diesen Stand ist offen."
+      title: "Ihr Radar für heute wird noch erstellt.",
+      sub: "Sobald er vorliegt, erscheint er hier. Welche Quellen geprüft sind, ist noch offen."
     };
   }
   if (reason === "store-error" || reason === "v3-store-disabled" || (reason !== "budget" && (state?.available === false || state?.status === "error" || state?.quality?.status === "error"))) {
     return {
       kind: "stoerung",
       title: "Radar derzeit nicht ladbar",
-      sub: "Technische Störung beim Laden der Datenbasis — das ist kein ruhiger Tag. Bitte in einigen Minuten erneut öffnen."
+      sub: "Gerade gibt es eine technische Störung, das ist kein ruhiger Tag. Bitte in einigen Minuten erneut öffnen."
     };
   }
   // Konsistenz mit briefingDisruption()/lageDisruption(): erreicht das KI-Tageslimit
@@ -9274,8 +9284,8 @@ function renderRadarEmpty(state) {
     || (previewMode ? "In der Vorschau liegen keine personalisierten Radardaten vor." : "");
   const emptyKind = disruption ? disruption.kind : stale ? "stale" : explicitGap ? es.kind : (gepruefteRuhe || sourcesConfirmed) ? "quiet" : "unknown";
   return `
-    ${renderRadarSummary({ summary: { line1: title } })}
-    ${note ? `<p class="radar2-refresh-note">${escapeHtml(uiSieText(note))}</p>` : ""}
+    <div class="radar2-leerstand">${renderRadarSummary({ summary: { line1: title } })}
+    ${note ? `<p class="radar2-refresh-note">${escapeHtml(uiSieText(note))}</p>` : ""}</div>
     ${renderRadarAboutYou(state, emptyKind)}
   `;
 }
