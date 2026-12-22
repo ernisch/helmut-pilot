@@ -285,6 +285,19 @@ test("Eine Karte ohne Text zeigt den Originaltext der amtlichen Quelle ohne Datu
     { ...hib, publishedAt: "2027-01-01T00:00:00Z" }, { ...hib, linkType: "search" }, { ...hib, summary: "Zugriff verweigert" }])
     assert.equal(ausgabe(karte([dip, q])).summary, "");
   assert.equal(ausgabe(karte([dip])).summary, "");
+  // Ein belegter Verfahrensstand der datierten Quelle erhält keinen Text einer anderen Quelle.
+  const stand = { ...karte([dip, hib]), verfahrenshinweis: "Ablehnung" };
+  assert.deepEqual([ausgabe(stand).displayTitle, ausgabe(stand).summary], [dip.title, ""]);
+  // Relative Tagesangaben sind ohne Veröffentlichungstag nicht zuzuordnen, ein ausgeschriebener Tag schon.
+  const satz = zeit => ({ ...hib, summary: `Der Ausschuss berät ${zeit} über psychische Belastungen in der Arbeitswelt und deren Folgen für Beschäftigte.` });
+  for (const zeit of ["heute", "gestern", "am Mittwoch", "am Mittwochnachmittag", "am Freitag", "in dieser Woche"])
+    assert.equal(ausgabe(karte([dip, satz(zeit)])).summary, "", zeit);
+  assert.match(ausgabe(karte([dip, satz("am Freitag, 18. Dezember 2026,")])).summary, /18\. Dezember 2026/);
+  assert.equal(ausgabe(karte([dip, { ...hib, summary: hib.summary + " <b></b>".repeat(200) }])).summary, "", "langer Auszug ohne Lesebeleg");
+  for (const [kopf, rest] of [["Wohnen, Stadtentwicklung, Bauwesen und Kommunen/Unterrichtung ", ""], ["Menschenrechte und humanitäre Hilfe/Unterrichtung ", ""],
+    ["Recht/Öffentliche Anhörung ", ""], ["", "Die Abgeordneten stimmten über Gesetzentwurf/Antrag Drucksache ab. "]])
+    assert(ausgabe(karte([{ ...hib, summary: kopf + rest + "Nach psychischen Belastungen in der Arbeitswelt fragt die Fraktion Die Linke in einer Kleinen Anfrage." }]))
+      .summary.startsWith(rest || "Nach psychischen"), kopf || rest);
   assert.equal(ausgabe({ ...karte([dip, hib]), summary: "Belegter Text." }).displayTitle, dip.title);
   assert.doesNotMatch(ausgabe(karte([{ ...hib, summary: hib.summary + " Die Drucksache (21/8388(Dokument, öffnet ein neues Fenster)) liegt vor." }])).summary, /neues Fenster/);
   // Frische und Verfahrensstand verlangen weiterhin ein Datum.

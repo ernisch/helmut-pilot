@@ -268,10 +268,10 @@ async function main(){
     const state={status:"empty",emptyState:{kind:"gap",headline:"Informationsluecken"},items:[]};
     const zeige=items=>{ui.set({profile,activePoliticianId:profile.id,briefing:{engine:"v3",currentHelmutState:state,items}});return ui.renderBriefing(state);};
     const html=zeige([item(1),item(2,{summary:"Belegter Originaltext."},{publishedAt:null,retrievedAt:"2026-09-12T08:00:00Z"}),
-      item(3,{title:"Quellenhinweis"}),item(4,{whyItMatters:"Der Vorgang gehoert zu Ihrem Schwerpunkt."})]);
+      item(3,{title:"Quellenhinweis"}),item(5,{verfahrenshinweis:"Antrag"}),item(4,{whyItMatters:"Der Vorgang gehoert zu Ihrem Schwerpunkt."})]);
     A.equal((html.match(/data-hstand-stand-item/g)||[]).length,2);
     A.match(html,/Meldung 2/);A.match(html,/Belegter Originaltext\./);A.match(html,/Meldung 4/);A.match(html,/abgerufen 12\. Sept?\.? 2026/);
-    A.doesNotMatch(html,/Meldung 1<|Quellenhinweis/);
+    A.doesNotMatch(html,/Meldung [15]<|Quellenhinweis/);
     A.doesNotMatch(zeige([item(1)]),/data-hstand-stand-item/);
   });
   A.equal(count,12);A.deepEqual(forbidden,[]);console.log(`${count}/${count} neue Teilbriefinggruppen bestanden; keine Alttests Modelle oder DBwrites.`);

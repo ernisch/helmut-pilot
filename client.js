@@ -7370,9 +7370,9 @@ function uiKurzAnWortgrenze(text, max) {
   return `${basis}…`;
 }
 
-// Ein Eintrag nur aus Titel und Link hat aufgeklappt nichts zu sagen.
+// Ein Eintrag nur aus Titel, Verfahrensart und Link hat aufgeklappt nichts zu sagen.
 function hstandHatInhalt(item) {
-  return Boolean(item && [item.summary, item.whyItMatters, item.verfahrenshinweis].some(hstandText));
+  return Boolean(item && [item.summary, item.whyItMatters].some(hstandText));
 }
 
 function renderHstandStandKarten(kandidaten, opts = {}) {

@@ -71,8 +71,9 @@ Regel gegen widersprüchliche Zeiten verwarf damit auch den Originaltext.
 
 - Eine Karte ohne Text zeigt bei der Auslieferung den Originaltext einer amtlichen Quelle ohne Datum. Titel, Text und
   Link stammen aus derselben Quelle; die Anzeige nennt „abgerufen“ statt eines Veröffentlichungsdatums. Das gilt auch
-  für bereits gespeicherte Pakete. Frische, Priorität und Verfahrensstand verlangen weiterhin ein Datum.
-- Einträge ohne Text, Mandatsbezug und Verfahrensstand erscheinen im Briefing nicht mehr.
+  für bereits gespeicherte Pakete. Frische, Priorität und Verfahrensstand verlangen weiterhin ein Datum. Karten mit
+  belegtem Verfahrensstand und Texte mit relativer Tagesangabe („heute“, „am Mittwoch“) sind ausgenommen.
+- Einträge ohne Text und Mandatsbezug erscheinen im Briefing nicht mehr.
 - Eine im selben Nachzuglauf ausgewertete Lage galt wegen der zu Beginn gemerkten Uhrzeit als zukünftig und wurde erst im
   nächsten Lauf übernommen. Die Uhrzeit wird jetzt nach der Auswertung neu bestimmt.
 - Offen: Lange Originale (über 1.400 Zeichen) und PDF-Protokolle ohne Datum bleiben ohne Lesebeleg weiter ohne Text.
