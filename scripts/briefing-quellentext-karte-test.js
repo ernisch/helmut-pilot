@@ -29,9 +29,11 @@ test("Halbes Zitat wird zur Stellungnahme mit Absender, Tag, Anlass und erstem S
   }
 });
 
-test("Steht der Sprecher im Text, bleibt der Kopf wörtlich; unsichtbare Zeichen stören nicht", () => {
+test("Steht der Sprecher im Text, bleibt der Kopf wörtlich hinter dem Absender; unsichtbare Zeichen stören nicht", () => {
   const kopf = "zum Beispielgesetz erklärt Erika Beispiel, wohnungspolitische Sprecherin";
-  A.equal(K.lies(quelle(`\u200b${kopf}: „${LANG}“`)).absaetze[0], `Z${kopf.slice(1)}:`);
+  A.equal(K.lies(quelle(`\u200b${kopf}: „${LANG}“`)).absaetze[0], `Beispielfraktion im Bundestag am 17. Dezember 2026: Z${kopf.slice(1)}:`);
+  A.equal(K.lies(quelle(`${kopf}: „${LANG}“`, { name: "" })).absaetze[0], `Z${kopf.slice(1)}:`);
+  A.match(K.lies(quelle(`zur Meldung, Minister Muster fordert Verschärfungen: „${LANG}“`)).absaetze[0], /^Beispielfraktion im Bundestag am 17\. Dezember 2026: Zur Meldung/u);
   A.equal(K.lies(quelle(`zum Beispielgesetz: „${LANG}“`, { publishedAt: null })).absaetze[0], "Beispielfraktion im Bundestag zum Beispielgesetz:");
   A.equal(K.lies(quelle(`zum Beispielgesetz: „${LANG}“`, { name: "" })), null);
 });
@@ -109,7 +111,7 @@ test("Ein fremdes Zitat wird nie dem Absender zugeschrieben", () => {
   for (const url of ["https://www.lr-online.de/x", "https://www.presseportal.de/pm/1", "https://news.google.com/rss/articles/x"]) {
     A.equal(ausgabe(karte(ZWEI, quelle(`${ANLASS}: „${LANG} ${ZWEI}“`, { url, linkType: null }))).summary, ZWEI, url);
   }
-  A.equal(K.lies(quelle(`nach dem Beschluss warnt Verbandschef Max Muster: „${LANG}“`)).absaetze[0], "Nach dem Beschluss warnt Verbandschef Max Muster:");
+  A.equal(K.lies(quelle(`nach dem Beschluss warnt Verbandschef Max Muster: „${LANG}“`)).absaetze[0], "Beispielfraktion im Bundestag am 17. Dezember 2026: Nach dem Beschluss warnt Verbandschef Max Muster:");
 });
 
 test("Der ausgewählte Satz geht weder bei amtlichen Meldungen noch bei Zitaten verloren", () => {
@@ -119,6 +121,16 @@ test("Der ausgewählte Satz geht weder bei amtlichen Meldungen noch bei Zitaten 
   A.ok(zitat.includes("„Auch die neuen Zahlen") && zitat.endsWith(`[…] ${ziel}“`), zitat.slice(-120));
   const mitte = ausgabe(karte(ziel, quelle(`zum Haushalt: „${vorher} ${ziel} ${ZWEI}“`))).summary;
   A.ok(mitte.endsWith(`[…] ${ziel} …“`), mitte.slice(-120));
+  // Beginnt der nächste Satz mit einer Zahl, steht der ausgewählte Satz trotzdem nur einmal da.
+  const kurz = "Das reicht hinten und vorne nicht.", zahl = "15 Milliarden Euro fehlen im Haushalt.", fuell = `${LANG} ${ZWEI} ${LANG} ${ZWEI}`;
+  const einmal = ausgabe(karte(`${kurz} ${zahl}`, quelle(`zum Haushalt: „${fuell} ${kurz} ${zahl} ${LANG}“`))).summary;
+  A.equal(einmal.split(kurz).length, 2, einmal); A.ok(einmal.includes(zahl));
+});
+
+test("Die eigene Adresse einer Fraktion kommt aus dem Herausgeberregister, ohne deren Vertrauen zu ändern", () => {
+  const seite = quelle(`zum Beispielgesetz: „${LANG} ${ZWEI}“`, { url: "https://www.dielinkebt.de/presse/pressemitteilungen/detail/x/" });
+  A.match(ausgabe(karte(ZWEI, seite)).summary, /^Beispielfraktion im Bundestag am 17/u);
+  A.notEqual(require("../lib/helmut/sourceSafety").assessLink(seite.url).category, "partei_fraktion");
 });
 
 test("hib-Texte werden wegen ungeklärter Rechte nicht verlängert", () => {

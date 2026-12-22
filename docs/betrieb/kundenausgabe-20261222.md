@@ -128,7 +128,8 @@ oder der ganze Anfang weg. Der Feed kürzt den Kopf zusätzlich und lässt den N
 
 - `quellentext-karte.js` erkennt die Form „zu …: „Zitat““ und zeigt Anlass und Zitat vom ersten Satz an, höchstens rund 600 Zeichen.
   Nennt der Text keinen Sprecher, stehen Quellenname und Tag davor. Alles andere bleibt wörtlich.
-- Zugeschrieben wird nur, was Parteien, Fraktionen und Behörden auf der eigenen Adresse veröffentlichen. Endet das Zitat mitten im
+- Zugeschrieben wird nur, was Parteien, Fraktionen und Behörden auf der eigenen Adresse veröffentlichen. Die eigene Adresse
+  belegt das Herausgeberregister. Absender und Tag stehen immer vor dem Zitat, auch wenn der Text selbst einen Sprecher nennt. Endet das Zitat mitten im
   Text oder sind Anführungszeichen mehrdeutig, bleibt die bisherige Karte: Ein fremdes Zitat darf nie beim Absender landen.
 - Kurze amtliche Meldungen beginnen ebenfalls am Textanfang. Ausgenommen sind Dokumentköpfe, Karten mit belegtem Verfahrensstand oder
   gelesener Drucksache und hib-Texte, deren Rechte ungeklärt sind.
