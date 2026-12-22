@@ -81,11 +81,18 @@ Regel gegen widersprüchliche Zeiten verwarf damit auch den Originaltext.
 ## Ergänzung: Karten lesen die Drucksache selbst
 
 Befund vom 22.12.: Die Karte zur Kleinen Anfrage 21/9767 zeigte einen Satz, obwohl die Drucksache Zahlen, Fragen und die
-Namen der Fragesteller enthält. Bei 83 von 97 DIP-Dokumenten der letzten zehn Tage lagen nur Aktendaten vor. Ursachen:
+Namen der Fragesteller enthält. Lesend geprüft am 22.12., 116 Drucksachen (`/btd/`) der letzten elf Tage:
 
-- DIP erfasst Drucksachen oft vor der Veröffentlichung des PDF. Der einmalige nächtliche Abruf traf auf HTTP 404 und wurde
-  nie wiederholt (21/9767 war erst am 15.12. abrufbar).
-- Der Originalleser hielt Aktendaten für ausreichenden Inhalt und überging diese Dokumente.
+| Stand | Anzahl | davon mit DIP-Aktendaten |
+| --- | --- | --- |
+| Text schon beim nächtlichen Einlesen vollständig | 17 | 17 |
+| Vom Originalleser geholt | 47 | 0 |
+| Nie gelesen | 52 | 51 |
+
+- `brauchtInhalt` in `quellen-auszug.js` hält jede Drucksache mit DIP-Aktendaten für versorgt, auch ohne Text. Der Originalleser
+  überging deshalb 51 Dokumente, darunter 21/9767. Das 52. hat weder Aktendaten noch Text, der Grund ist offen.
+- Der nächtliche Abruf versucht es nur einmal. DIP erfasst Drucksachen oft vor der Veröffentlichung des PDF (Messung vom 01.12.:
+  5 von 8 mit HTTP 404; 21/9767 war erst am 15.12. abrufbar). Er speichert Fehlversuche nicht, der Anteil heute ist also unbekannt.
 
 Korrektur:
 
@@ -97,9 +104,10 @@ Korrektur:
   Frage, Forderung oder Ausschussempfehlung. Nummer, Titel und Aktendaten-Hash müssen passen, sonst bleibt die Karte unverändert.
 - Steht das Mandat namentlich im Dokumentkopf, nennt die Karte die Mitzeichnung. Zitierte Anfragen zählen nicht.
 - Fragesteller und Regierung trennt nur die gesperrt gesetzte Überschrift; ab der ersten Frage endet der Auszug. Eine Forderung
-  erscheint nur aus dem förmlichen Beschlussteil und nur vollständig. Anlass: Ablehnung von `55d8ee35` in der unabhängigen Abnahme.
+  erscheint nur aus dem förmlichen Beschlussteil und nur vollständig, nie aus Begründung oder Zitat. Anlass: Ablehnung von `55d8ee35` in der unabhängigen Abnahme.
 
 Grenzen: Der Text ergänzt nur die Karte. Bewertung, Vorgang und Lage nutzen weiter den Kurztext, weil dessen Hash die
 Quellenbindung trägt. Gespeichert werden höchstens 3.000 Zeichen; bei Regierungsantworten reicht das oft nur bis zur Vorbemerkung,
-die Karte verweist dann auf das Dokument. Kurzmeldungen („hib“) sind ausgenommen, ihre kommerziellen Textrechte sind
+die Karte verweist dann auf das Dokument. Der Kartentext braucht DIP-Aktendaten: 48 der 116 Drucksachen kamen nur über
+Ausschuss-RSS ohne solche Daten und erhalten ihn noch nicht. Kurzmeldungen („hib“) sind ausgenommen, ihre kommerziellen Textrechte sind
 [ungeklärt](quellen-abnahme-20261116.md). Rückweg: Commit zurücknehmen; gespeicherte Belege bleiben lesbar. Keine Migration.
