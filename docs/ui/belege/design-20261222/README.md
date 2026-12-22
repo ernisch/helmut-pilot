@@ -1,6 +1,7 @@
 # Tagesausgabe: Briefing, Lage und Radar (Designvorschlag)
 
-Stand: 22.12.2026. Status: **teilweise abgeschlossen**, Design vom Betreiber am 22.12.2026 lokal abgenommen, CI und Integration offen. Nicht gemergt, nicht ausgeliefert.
+Stand: 22.12.2026. Status: **teilweise abgeschlossen**. Vom Betreiber abgenommen, mit [#1808](https://github.com/ernisch/helmut-pilot/pull/1808) als `8b73b935` gemergt
+und seit 22.12.2026, 14:10 Uhr Berlin, live auf Hetzner (Release `595f7f81`, zusammen mit #1807). Offen: Sichtprüfung nach der Anmeldung.
 Geändert sind nur `client.js` (Darstellung) und `styles.css` (eine neue Schicht am Dateiende).
 Motor, Datenbank, Luna und Konfiguration sind unverändert. Sechzehn Testdateien erwarten die neuen Texte (siehe unten).
 
@@ -69,7 +70,14 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
   `briefing-parlamentarischer-kontext-test`, `browser-smoke-test`, `ui-integration-contract-browser-cases`, `ui-preview-browser-check`,
   `ui-office-binding-browser-cases`. Quellenstand und Erstellzeit werden weiter getrennt geprüft.
 
+## Livegang
+- Ausgelieferte `client.js` und `styles.css` sind bytegleich mit Release `595f7f81`. `styles.css` entspricht dem Stand aus #1808;
+  in `client.js` weicht nur die Begründungszeile zur unvollständigen Lage aus #1807 ab. Hetzner hat die Auslieferung bestätigt.
+- Die Anmeldeseite lädt bei 390 und 1440 px ohne Fehler.
+
 ## Offen
-- Die beiden letztgenannten Dateien laufen nur in der isolierten Linux-Umgebung der CI und sind hier nicht ausgeführt.
+- Briefing, Lage, Radar und Büro sind live nach der Anmeldung nicht gesichtet. Das native Teilen-Menü auf einem echten Handy
+  und das Büro mit echten Themen sind ungeprüft.
+- Die drei letztgenannten Dateien liefen weder lokal noch in der CI von #1808; sie brauchen einen isolierten Linux-Netzraum.
 - Eine vollständige und eine leere echte Ausgabe liegen in der Kopie nicht aufbereitet vor; dafür gelten die Beispieldaten.
 - Zwischen 768 und 920 px fehlt die Navigation; das ist auf `main` genauso und hier nicht geändert.
