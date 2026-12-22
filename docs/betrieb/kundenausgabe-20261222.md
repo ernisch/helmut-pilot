@@ -108,5 +108,6 @@ Korrektur:
 
 Grenzen: Der Text ergänzt nur die Karte. Bewertung, Vorgang und Lage nutzen weiter den Kurztext, weil dessen Hash die
 Quellenbindung trägt. Gespeichert werden höchstens 3.000 Zeichen; bei Regierungsantworten reicht das oft nur bis zur Vorbemerkung,
-die Karte verweist dann auf das Dokument. Kurzmeldungen („hib“) sind ausgenommen, ihre kommerziellen Textrechte sind
+die Karte verweist dann auf das Dokument. Der Kartentext braucht DIP-Aktendaten: 48 der 116 Drucksachen kamen nur über
+Ausschuss-RSS ohne solche Daten und erhalten ihn noch nicht. Kurzmeldungen („hib“) sind ausgenommen, ihre kommerziellen Textrechte sind
 [ungeklärt](quellen-abnahme-20261116.md). Rückweg: Commit zurücknehmen; gespeicherte Belege bleiben lesbar. Keine Migration.
