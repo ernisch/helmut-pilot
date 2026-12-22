@@ -128,9 +128,13 @@ oder der ganze Anfang weg. Der Feed kürzt den Kopf zusätzlich und lässt den N
 
 - `quellentext-karte.js` erkennt die Form „zu …: „Zitat““ und zeigt Anlass und Zitat vom ersten Satz an, höchstens rund 600 Zeichen.
   Nennt der Text keinen Sprecher, stehen Quellenname und Tag davor. Alles andere bleibt wörtlich.
-- Kurze amtliche Meldungen beginnen ebenfalls am Textanfang, ohne Rubrikkopf. Dokumentköpfe, Suchtreffer und Medien sind ausgenommen,
-  ebenso Karten mit belegtem Verfahrensstand oder gelesener Drucksache.
-- Ein auf einer Abkürzung abgebrochener letzter Satz entfällt. Bleibt nichts Lesbares übrig, erscheint die Karte nicht.
+- Zugeschrieben wird nur, was Parteien, Fraktionen und Behörden auf der eigenen Adresse veröffentlichen. Endet das Zitat mitten im
+  Text oder sind Anführungszeichen mehrdeutig, bleibt die bisherige Karte: Ein fremdes Zitat darf nie beim Absender landen.
+- Kurze amtliche Meldungen beginnen ebenfalls am Textanfang. Ausgenommen sind Dokumentköpfe, Karten mit belegtem Verfahrensstand oder
+  gelesener Drucksache und hib-Texte, deren Rechte ungeklärt sind.
+- Die ausgewählten Sätze bleiben immer enthalten, weil sich „Warum das wichtig ist“ auf sie bezieht.
+- Ein auf einer Abkürzung abgebrochener letzter Satz entfällt. Bleibt nichts Lesbares übrig, entfällt auch die Begründung, und die App
+  zeigt die Karte nicht.
 - `maengel` benennt unlesbare Karten; `briefing-quellentext-karte-test.js` sichert die Fälle dauerhaft.
 
 Die Korrektur wirkt bei der Auslieferung und damit auch auf gespeicherte Pakete. Bewertung und Lage bleiben unverändert.

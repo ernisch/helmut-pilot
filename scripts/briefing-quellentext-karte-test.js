@@ -7,7 +7,7 @@ const K = require("../lib/helmut/quellentext-karte");
 const B = require("../lib/helmut/briefing-sachbelege");
 
 const JETZT = new Date("2026-12-22T17:00:00Z");
-const PRESSE = "https://www.beispielpartei.de/presse/detail/x", AMT = "https://www.bundestag.de/presse/hib/kurzmeldungen-1";
+const PRESSE = "https://www.linksfraktion.de/presse/detail/x", AMT = "https://www.bundesregierung.de/meldung-1";
 const ANLASS = "zu den aktuellen Zahlen des Statistischen Amtes, wonach viele Menschen zu Hause versorgt werden";
 const LANG = "Auch die neuen Zahlen zeigen: Die Versorgung zuhause ist nicht nur das Fundament des Systems, ohne das alles zusammenbrechen würde, sie wird auch immer wichtiger.";
 const ZWEI = "Diese Menschen brauchen Verbesserungen, bekommen aber ein Kürzungsgesetz.";
@@ -96,6 +96,48 @@ test("Mängel benennen unlesbare Karten, saubere Karten haben keine", () => {
   A.deepEqual(K.maengel({ summary: "Das Leben wird schwerer.\"" }), ["halbes-zitat"]);
   A.deepEqual(K.maengel({ summary: "Der Bericht nennt mehrere" }), ["endet-mitten-im-satz"]);
   A.deepEqual(K.maengel({ summary: LANG }), []);
+});
+
+test("Ein fremdes Zitat wird nie dem Absender zugeschrieben", () => {
+  const gegner = `zur Aussage von Kanzler Muster: „${LANG}“ erklärt Erika Beispiel, Sprecherin: „${ZWEI} Das ist eine glatte Unwahrheit.“`;
+  for (const text of [gegner, gegner.replace(/[„“]/gu, '"'), `zum Paket: »${LANG}« Kanzler Muster widersprach der Darstellung am Abend.`,
+    `zum Paket: „Das „${ZWEI}“ gilt.“ Kanzler Muster: „${ZWEI}“`]) {
+    A.equal(K.lies(quelle(text)), null, text.slice(0, 60));
+    A.equal(ausgabe(karte(ZWEI, quelle(text))).summary, ZWEI);
+  }
+  A.ok(K.lies(quelle(`zum Paket: „Das sogenannte „Reformpaket“ hilft niemandem. ${ZWEI}“`)));
+  for (const url of ["https://www.lr-online.de/x", "https://www.presseportal.de/pm/1", "https://news.google.com/rss/articles/x"]) {
+    A.equal(ausgabe(karte(ZWEI, quelle(`${ANLASS}: „${LANG} ${ZWEI}“`, { url, linkType: null }))).summary, ZWEI, url);
+  }
+  A.equal(K.lies(quelle(`nach dem Beschluss warnt Verbandschef Max Muster: „${LANG}“`)).absaetze[0], "Nach dem Beschluss warnt Verbandschef Max Muster:");
+});
+
+test("Der ausgewählte Satz geht weder bei amtlichen Meldungen noch bei Zitaten verloren", () => {
+  const ziel = "Der Zuschuss für die Binnenschifffahrt steigt auf 40 Millionen Euro.", vorher = Array(8).fill(LANG).join(" ");
+  A.equal(ausgabe(karte(ziel, quelle(`${vorher.slice(0, 1200)} ${ziel}`.replace(vorher, vorher.slice(0, 900)), { url: AMT }))).summary, ziel);
+  const zitat = ausgabe(karte(`${ziel}“`, quelle(`zum Haushalt: „${vorher} ${ziel}“`))).summary;
+  A.ok(zitat.includes("„Auch die neuen Zahlen") && zitat.endsWith(`[…] ${ziel}“`), zitat.slice(-120));
+  const mitte = ausgabe(karte(ziel, quelle(`zum Haushalt: „${vorher} ${ziel} ${ZWEI}“`))).summary;
+  A.ok(mitte.endsWith(`[…] ${ziel} …“`), mitte.slice(-120));
+});
+
+test("hib-Texte werden wegen ungeklärter Rechte nicht verlängert", () => {
+  const hib = quelle(`Gesundheit/Antwort ${LANG} ${ZWEI}`, { url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1" });
+  A.equal(ausgabe(karte(ZWEI, hib)).summary, ZWEI);
+});
+
+test("Eine Jahreszahl am Satzende ist kein Bruchstück; ohne lesbaren Text entfällt auch die Begründung", () => {
+  const satz = "Der Zuschuss für die Pflegeheime steigt auf 25 Milliarden Euro im Jahr 2026.";
+  A.equal(ausgabe(karte(`${satz} Das begründete die Abg. Dr.`, quelle(satz, { url: AMT }))).summary, satz);
+  const leer = ausgabe(karte("Max Muster [ABC] Abg. N.", quelle("Anderer Text", { url: AMT }), { whyItMatters: "Betrifft Ihren Ausschuss." }));
+  A.equal(leer.summary, ""); A.equal(leer.whyItMatters, "");
+});
+
+test("Ohne eindeutiges Datum nennt die Karte keinen Tag und übernimmt kein „heute“", () => {
+  const heute = `zum heutigen Beschluss: „Heute ist ein schlechter Tag für viele Menschen im Land. ${ZWEI}“`;
+  A.equal(ausgabe(karte(ZWEI, quelle(heute, { publishedAt: null }))).summary, ZWEI);
+  A.equal(ausgabe(karte(ZWEI, quelle(heute, { publishedAtConflict: true }))).summary, ZWEI);
+  A.equal(K.lies(quelle(`zum Gesetz: „${LANG}“`, { publishedAtConflict: true })).absaetze[0], "Beispielfraktion im Bundestag zum Gesetz:");
 });
 
 (async () => {
