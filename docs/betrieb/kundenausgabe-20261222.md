@@ -45,7 +45,7 @@ nächste Quellenfenster am selben Tag. Handlungsprioritäten ändert der Nachzug
 
 ## Offen
 
-- Wirkungsnachweis in Produktion: nach dem Release am 22.12. im nächsten Quellenfenster, danach mit der Ausgabe vom 23.12.
+- Wirkungsnachweis: Die Lage steht seit 22.12., 14:45 Uhr, mit zwei belegten Absätzen im Tagespaket; Karten mit Text sind seit 15:10 Uhr live. Offen ist die Ausgabe vom 23.12.
 - Entwürfe mit nur zwei Absätzen bleiben gesperrt, wenn der Mangel schon im Entwurf feststeht oder mehr als ein Mangel vorliegt.
 - Die BMAS-Übersicht „Das ändert sich im neuen Jahr“ bleibt ohne Bezug: Der Auszug nennt nur das Ministerium, keine Inhalte.
 - Die 15 Informationslücken bleiben ausgewiesen; Rechte- und Abrufgrenzen siehe [Quellenabgleich](quellenoptimierung-20261221.md).
@@ -77,3 +77,27 @@ Regel gegen widersprüchliche Zeiten verwarf damit auch den Originaltext.
 - Eine im selben Nachzuglauf ausgewertete Lage galt wegen der zu Beginn gemerkten Uhrzeit als zukünftig und wurde erst im
   nächsten Lauf übernommen. Die Uhrzeit wird jetzt nach der Auswertung neu bestimmt.
 - Offen: Lange Originale (über 1.400 Zeichen) und PDF-Protokolle ohne Datum bleiben ohne Lesebeleg weiter ohne Text.
+
+## Ergänzung: Karten lesen die Drucksache selbst
+
+Befund vom 22.12.: Die Karte zur Kleinen Anfrage 21/9767 zeigte einen Satz, obwohl die Drucksache Zahlen, Fragen und die
+Namen der Fragesteller enthält. Bei 83 von 97 DIP-Dokumenten der letzten zehn Tage lagen nur Aktendaten vor. Ursachen:
+
+- DIP erfasst Drucksachen oft vor der Veröffentlichung des PDF. Der einmalige nächtliche Abruf traf auf HTTP 404 und wurde
+  nie wiederholt (21/9767 war erst am 15.12. abrufbar).
+- Der Originalleser hielt Aktendaten für ausreichenden Inhalt und überging diese Dokumente.
+
+Korrektur:
+
+- `originaltexte.nachlesen` holt nach dem Paketnachzug höchstens drei Drucksachen je Quellenfenster, zuerst die der heutigen
+  Karten. Es gelten die bestehende Hostfreigabe, Anbietersteuerung und Tagesgrenze; vor Redaktionsschluss läuft es nicht.
+- HTTP 404 bei amtlichen PDFs ist ein eigener Ausgang und darf nach sechs Stunden erneut versucht werden. Andere Fehlversuche bleiben
+  gesperrt. Eine vor dem Abruf vertagte Anfrage zählt nicht mehr als Fehlversuch.
+- `originaltexte.ergaenze` legt beim Öffnen der App den gespeicherten Text an die Karte: Kopfdaten, zugeschriebener Auszug, erste
+  Frage, Forderung oder Ausschussempfehlung. Nummer, Titel und Aktendaten-Hash müssen passen, sonst bleibt die Karte unverändert.
+- Steht das Mandat namentlich im Dokumentkopf, nennt die Karte die Mitzeichnung.
+
+Grenzen: Der Text ergänzt nur die Karte. Bewertung, Vorgang und Lage nutzen weiter den Kurztext, weil dessen Hash die
+Quellenbindung trägt. Gespeichert werden höchstens 3.000 Zeichen; bei Regierungsantworten reicht das oft nur bis zur Vorbemerkung,
+die Karte verweist dann auf das Dokument. Kurzmeldungen („hib“) sind ausgenommen, ihre kommerziellen Textrechte sind
+[ungeklärt](quellen-abnahme-20261116.md). Rückweg: Commit zurücknehmen; gespeicherte Belege bleiben lesbar. Keine Migration.
