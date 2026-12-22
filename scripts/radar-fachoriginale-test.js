@@ -37,7 +37,8 @@ test("Gescheiterter amtlicher Artikel erscheint mit Original, Link und ehrlichem
   A.equal(karte.summary, undefined);
   A.match(q.get("document_findings.source_id"), /bt-fach-gesundheit-rss/);
   A.doesNotMatch(q.get("document_findings.source_id"), /verteidigung|committee-/, "nur Fachbereiche des eigenen Mandats");
-  A.equal(q.get("gescheitert.knowledge_objects.understanding_status"), "eq.failed");
+  A.equal(q.get("gescheitert.knowledge_objects.understanding_status"), "in.(failed,failed-final)");
+  A.equal((await lese([doc({ ko_document_links: [link("failed-final")] })])).karten.length, 1, "auch endgültig gescheitert");
   A.equal(q.get("limit"), "24");
 });
 
@@ -63,6 +64,15 @@ test("Ausgewertete, fremde, alte und nicht lesbare Einträge erscheinen nicht", 
     "alte Meldung neu gefunden": doc({ published_at: "2026-11-01T09:00:00Z" }),
     "fremder Fachbereich": doc({ document_findings: [{ source_id: "bt-fach-verteidigung-rss" }] })
   })) A.deepEqual((await lese([d])).karten, [], name);
+});
+
+test("Eine langsame Fachabfrage endet vor der gemeinsamen Zeitgrenze und wird als Lücke gemeldet", async () => {
+  let luecken = 0;
+  const start = Date.now();
+  const karten = await M.lese(bund, { now, meldeLeseluecke: () => { luecken += 1; }, storage: {
+    supabaseRequest: endpoint => endpoint.includes("gescheitert") ? new Promise(() => {}) : Promise.resolve([]) } });
+  A.deepEqual([karten, luecken], [[], 1]);
+  A.ok(Date.now() - start < 2000);
 });
 
 test("Landtagsmandate lösen keine Bundestagsabfrage aus, ein Leseausfall wird gemeldet", async () => {

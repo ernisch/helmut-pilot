@@ -88,6 +88,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       },
       eagerUnderstanding: async (documents, opts) => {
         budgets.push(opts.budgetMs); assert.equal(opts.betriebskostenProfileId, profile.id);
+        assert.equal(opts.zweiterVersuch, true, "Der Regelbetrieb fragt nach verworfener Antwort einmal nach");
         let processed = 0, deferred = 0; const results = [];
         for (const doc of documents) {
           if (understood.has(doc.id)) continue;

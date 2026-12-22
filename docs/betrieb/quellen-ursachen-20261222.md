@@ -19,8 +19,8 @@ Stand: 22.12.2026. Lokal umgesetzt und geprüft. **Nicht live.** Die Migration
 | --- | --- |
 | Migration `20261222170500` | Datenbank akzeptiert zusätzlich die Reihenfolge der App. Volldigest, Kennung und alle alten Formen bleiben Pflicht |
 | `understanding.js` | Genau ein zweiter Versuch bei belegt verworfener Antwort im Regelbetrieb. Unklarer Ausgang wird nie wiederholt |
-| `quellen-versorgungsstand.js` | Einzeln gesperrte Artikel zählen als Artikellücke. Hängt etwas oder überwiegen Ausfälle, bleibt der Bereich offen. Gesamtzustand bleibt „offen“ |
-| `radar-veroeffentlichungen.js` | Amtliche Originale ohne Auswertung erscheinen mit Titel, Link und Hinweis |
+| `quellen-versorgungsstand.js` | Einzeln gesperrte Artikel zählen als Artikellücke. Hängt etwas oder überwiegen Ausfälle, bleibt der Bereich offen. Nennt der Auftrag nur einen unklaren Ausgang, muss der Sperreintrag die verworfene Antwort belegen; sonst bleibt der Bereich offen. Gesamtzustand bleibt „offen“ |
+| `radar-veroeffentlichungen.js` | Amtliche Bundestagsoriginale der eigenen Fachbereiche, deren Auswertung gescheitert ist, erscheinen mit Titel, Link und Hinweis |
 | `betriebsmonitor.js` | Drei Analysen mit demselben Hindernis nach drei Stunden sind ein Befund |
 
 ## Prüfung mit echten Artikeln
@@ -45,6 +45,11 @@ Alle 25.426 Archivfassungen mit der neuen Funktion geprüft: 25.422 gültig. Die
 - Medien, Wahlkreis Niedersachsen sowie Fachberichte Bildung und Gesundheit bleiben offen. Dort
   fehlen erlaubte Quellen.
 - Der Befund wird erst mit [#1805](https://github.com/ernisch/helmut-pilot/pull/1805) zugestellt.
+- Der zweite Versuch ist ein zweiter bezahlter Aufruf. Er läuft durch dieselbe Kostensperre und
+  steht im Kostenbuch. `ki_aufrufe` am Sperreintrag zählt weiterhin nur 1.
+- Scheitert nur die Aktualisierung eines schon ausgewerteten Vorgangs, erscheint das neue Original nicht im Radar.
+- Wird ein gesperrter Artikel neu eingereiht, sinkt die Zahl der Artikellücken schon vor der Auswertung.
+  Das Tagespaket kann dadurch einmal zusätzlich aktualisiert werden.
 - Altbestand gesperrter Artikel wird nicht neu ausgewertet. Das wäre ein bezahlter Sonderlauf.
 
 ## Reihenfolge und Rückweg

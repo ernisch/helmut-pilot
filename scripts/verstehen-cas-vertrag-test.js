@@ -480,6 +480,33 @@ async function pruefeZweitenVersuch() {
   speicher.verstehenSchreibrecht = async () => ({ verfuegbar: true, ok: false });
   const verloren = await lauf([leer, ANALYSE], {}, {}, speicher);
   check("21.12 Ohne Schreibrecht kein zweiter Aufruf", verloren.prompts.length === 1 && verloren.ergebnis.status !== "saved");
+  check("21.13 Ein nicht gesendeter zweiter Aufruf wird nicht als zweiter Versuch ausgewiesen", nichtGesendet.ergebnis.zweiterVersuch === undefined);
+
+  // Derselbe Vertrag im Aktualisierungspfad eines bestehenden Vorgangs.
+  const aktualisiere = async (antworten, zweiterVersuch = true) => {
+    const prompts = [], ablage = baueSpeicherAttrappe(), cluster = baueCluster(TITEL[0], "rd-zweit-update");
+    const deps = baueDeps(neuesProtokoll(), ablage, { listVorgangDocuments: async () => cluster.documents,
+      requestUnderstanding: async prompt => {
+        prompts.push(String(prompt));
+        const a = antworten[prompts.length - 1];
+        if (a instanceof Error) throw a;
+        return structuredClone(a);
+      } });
+    const ergebnis = await U.understandUpdate(cluster, deps, { vorgangId: "vg-zweit-update",
+      existing: { id: "ko-vg-zweit-update", vorgang_id: "vg-zweit-update", ko_version: 1 },
+      neueDocs: cluster.documents, alleDocs: cluster.documents, neueAnker: [], spur: {}, zweiterVersuch });
+    return { ergebnis, prompts, zeile: ablage.zeilen.get("vg-zweit-update") };
+  };
+  const updateGut = await aktualisiere([leer, ANALYSE]);
+  check("21.14 Aktualisierung: zweite gueltige Antwort schliesst den Vorgang ab", updateGut.prompts.length === 2
+    && /KORREKTURHINWEIS/.test(updateGut.prompts[1]) && updateGut.zeile.zustand === "fertig", JSON.stringify(updateGut.ergebnis));
+  const updateSchlecht = await aktualisiere([leer, leer, ANALYSE]);
+  check("21.15 Aktualisierung: kein dritter Aufruf", updateSchlecht.ergebnis.status === "skipped-invalid"
+    && updateSchlecht.prompts.length === 2 && updateSchlecht.zeile.zustand === "unbekannt", JSON.stringify(updateSchlecht.ergebnis));
+  const updateUnklar = await aktualisiere([Error("OpenAI request timeout"), ANALYSE]);
+  const updateAus = await aktualisiere([leer, ANALYSE], false);
+  check("21.16 Aktualisierung: unklarer Ausgang und fehlende Option bleiben bei einem Aufruf",
+    updateUnklar.prompts.length === 1 && updateAus.prompts.length === 1);
 }
 
 async function main() {

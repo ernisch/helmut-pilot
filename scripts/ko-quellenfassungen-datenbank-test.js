@@ -32,7 +32,7 @@ async function main() {
   const rollback = fs.readFileSync("supabase/migrations/rollback_20261127131039_ko_quellenfassungen.sql", "utf8");
   // F9 (02.12.2026): Stand-Hash bindet nur noch Inhalt; rueckwaertskompatibel zur Altform.
   const migrationStandhash = fs.readFileSync("supabase/migrations/20261202120000_ko_quellenfassung_standhash_inhalt.sql", "utf8");
-  // 22.12.2026: Die Datenbank rechnet den Stand-Hash der App nicht mehr nach.
+  // 22.12.2026: Die Datenbank nimmt zusaetzlich den Stand-Hash in der gespeicherten Schluesselreihenfolge an.
   const EINE_FORMEL = "20261222170500_ko_quellenfassung_eine_formel.sql";
   const migrationEineFormel = fs.readFileSync("supabase/migrations/" + EINE_FORMEL, "utf8");
   const rollbackEineFormel = fs.readFileSync("supabase/migrations/rollback_" + EINE_FORMEL, "utf8");
@@ -83,7 +83,7 @@ async function main() {
         published_at: "2026-12-20T07:00:00.000Z", raw: ausJsonb({ sourcePriority: 95, [feld]: verschachtelt }) });
       const { [B.FELD]: beleg, ...inhalt } = dokument;
       const archiv = { version: 1, quellenHash: beleg.id.slice(-64), dokument: inhalt };
-      return { feld, archiv, sql: (a = archiv) => `select public.helmut_quellenfassung_dokument(${literal(inhalt.id)},${literal(beleg.id)},${literal(beleg.sha256)},${json(a)})->>'title';` };
+      return { feld, archiv, sql: (a = archiv, sha256 = beleg.sha256) => `select public.helmut_quellenfassung_dokument(${literal(inhalt.id)},${literal(beleg.id)},${literal(sha256)},${json(a)})->>'title';` };
     };
     const herkunft = R.INHALTLICHE_RAW_FELDER.map(herkunftsfall);
     const abgewiesen = (sql, muster) => assert.throws(() => psql(sql), e => muster.test(String(e.stderr)));
@@ -101,6 +101,12 @@ async function main() {
           a => { a.quellenHash = "c".repeat(64); }, a => { a.dokument.id = "rd-" + "c".repeat(64); }]) {
           const fremd = structuredClone(f.archiv); aendere(fremd);
           abgewiesen(f.sql(fremd), /archiv-abweichend/);
+        }
+        // Auch mit neu berechnetem Volldigest bleibt ein veraenderter Inhalt am Stand-Hash haengen.
+        for (const aendere of [d => { d.title = "Anders"; }, d => { d.raw[f.feld].retrieval.celex = "4"; },
+          d => { d.raw[f.feld].urheber.reverse(); }]) {
+          const fremd = structuredClone(f.archiv); aendere(fremd.dokument);
+          abgewiesen(f.sql(fremd, B.digest(fremd)), /standhash-abweichend/);
         }
       }
     });

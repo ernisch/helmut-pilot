@@ -79,6 +79,7 @@ function welt({ land = false, bundFeed = null, bundBeleg = null } = {}) {
     katalog.packages.push({ id: "pkg-regional-berlin", key: "regional-berlin", status: "active" });
     for (const p of [presse, ersatz]) katalog.packagePaths.push({ retrieval_path_id: p.id, package_id: "pkg-regional-berlin" });
   }
+  const sperren = [];
   const planungsrest = { lesen: async tag => ({ zustand: "fertig", auftraege: jobs.filter(j => j.dueAt.startsWith(tag)) }) };
   const projektionsauftrag = jobs[0];
   const projektionszeilen = [{ idempotency_key: projektionsauftrag.idempotencyKey, tenant_id: profil.id,
@@ -98,12 +99,20 @@ function welt({ land = false, bundFeed = null, bundBeleg = null } = {}) {
         A.deepEqual([...match("idempotency_key")], [projektionsauftrag.idempotencyKey]);
         return projektionszeilen;
       }
+      if (url.pathname === "/rest/v1/ko_document_links") return sperren.filter(s => match("raw_document_id").has(s.rohId))
+        .map(s => ({ raw_document_id: s.rohId, knowledge_objects: { vorgang_id: s.vorgang } }));
+      if (url.pathname === "/rest/v1/helmut_verstehen_reservierungen") {
+        A.equal(url.searchParams.get("zustand"), "eq.unbekannt");
+        if (sperren.lesefehler) throw Error("synthetischer Lesefehler");
+        return sperren.filter(s => match("vorgang_id").has(s.vorgang) && s.zustand !== "fertig")
+          .map(s => ({ vorgang_id: s.vorgang, letzter_grund: s.grund }));
+      }
       if (url.pathname === "/rest/v1/helmut_store") return belege.filter(r => match("id").has(r.id));
       if (jobType === "eq.document_understanding") return analysen.filter(r => match("id").has(r.id));
       A.fail("Nur erwartete lokale Lesezugriffe");
     } };
   const lese = (optionen = {}) => V.lese({ profil, mandat: profil.id, jetztMs: now, quellenBis: schnitt, env, deps, ...optionen });
-  return { profil, katalog, pfad, abruf, jobs, rows, belege, analysen, lese, deps, queries, presse, ersatz, projektionszeilen };
+  return { profil, katalog, pfad, abruf, jobs, rows, belege, analysen, lese, deps, queries, presse, ersatz, projektionszeilen, sperren };
 }
 
 for (const land of [false, true]) test(`${land ? "Landtag" : "Bundestag"}: bestätigter gleichwertiger Weg trägt bei 503, Timeout oder fehlender Quittung`, async () => {
@@ -261,11 +270,10 @@ test("Ein vollständig bestätigter Ersatz deckt die Klasse trotz gescheiterter 
 
 // 22.12.2026: Ein einzeln gesperrter Artikel macht nicht den ganzen Bereich zur Luecke. Haengt aber
 // irgendetwas oder ueberwiegen die Ausfaelle, bleibt der Bereich offen.
-function presseMitArtikeln(gruende) {
-  const w = welt();
+function presseMitArtikeln(gruende, w = welt(), weg = w.presse, start = 0) {
   const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
   const bindungen = gruende.map((grund, i) => {
-    const rohId = "rd-" + i.toString(16).padStart(64, "0"), stand = "b".repeat(64), jobId = randomUUID();
+    const rohId = "rd-" + (start + i).toString(16).padStart(64, "0"), stand = "b".repeat(64), jobId = randomUUID();
     const auftrag = einzelArtikelAuftrag({ id: rohId, stand });
     const wartet = /^zurueckgestellt:/.test(grund || "");
     w.analysen.push({ id: jobId, job_type: "document_understanding", tenant_id: null,
@@ -274,7 +282,7 @@ function presseMitArtikeln(gruende) {
       payload: { ...auftrag.payload, ...(grund ? {} : { quellenRestDokumentIds: [] }) } });
     return { rohId, stand, jobId };
   });
-  w.abruf(w.presse, { ergebnis: { art: "rohfassungen", rohIds: bindungen.map(b => b.rohId), analyse: bindungen } });
+  w.abruf(weg, { ergebnis: { art: "rohfassungen", rohIds: bindungen.map(b => b.rohId), analyse: bindungen } });
   return w;
 }
 const PRESSE = "Bundespolitische Berichterstattung (Bund Basis)";
@@ -284,8 +292,7 @@ const HAENGT = "zurueckgestellt: verstehen-uebersprungen: artikel-verarbeitung-o
 
 test("Einzeln gesperrte Artikel bleiben Artikellücken, der ausgewertete Bereich gilt als versorgt", async () => {
   for (const grund of [VERWORFEN, "artikel-pruefung-fehlgeschlagen: skipped-failed | zuvor: analyse-wartet-auf-tagesbetrieb",
-    "artikel-pruefung-fehlgeschlagen: vorgang-gesperrt [validierung-fehlgeschlagen]",
-    "modellausgang-unbekannt: artikel bleibt durch CAS gesperrt"]) {
+    "artikel-pruefung-fehlgeschlagen: vorgang-gesperrt [validierung-fehlgeschlagen]"]) {
     const w = presseMitArtikeln([...fertig(18), grund]);
     const stand = await w.lese();
     A.deepEqual(stand, { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1 }, grund);
@@ -302,6 +309,38 @@ test("Einzeln gesperrte Artikel bleiben Artikellücken, der ausgewertete Bereich
   A.doesNotMatch(html, /nicht bestätigt|Geprüfter Stand fehlt/);
 });
 
+test("Nennt der Auftrag nur einen unklaren Ausgang, entscheidet der Sperreintrag des Vorgangs", async () => {
+  const UNKLAR = "modellausgang-unbekannt: artikel bleibt durch CAS gesperrt";
+  const rohId = n => "rd-" + n.toString(16).padStart(64, "0");
+  const verworfen = { vorgang: "vg-a", grund: "validierung-fehlgeschlagen" };
+  for (const [name, sperren, bereiche] of [
+    ["verworfene Antwort belegt", [verworfen], []],
+    ["frühere Fassung fertig, aktuelle verworfen", [{ vorgang: "vg-alt", zustand: "fertig" }, verworfen], []],
+    ["Speicherfehler", [{ vorgang: "vg-a", grund: "speichern-abgewehrt:ko-quellenfassung-standhash-abweichend" }], [PRESSE]],
+    ["verworfen und Zeitüberschreitung", [verworfen, { vorgang: "vg-b", grund: "modellfehler:timeout" }], [PRESSE]],
+    ["Sperreintrag fertig", [{ vorgang: "vg-a", zustand: "fertig" }], [PRESSE]],
+    ["kein Beleg", [], [PRESSE]]
+  ]) {
+    const w = presseMitArtikeln([...fertig(18), UNKLAR]);
+    w.sperren.push(...sperren.map(s => ({ ...s, rohId: rohId(18) })));
+    A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: bereiche, artikelLuecken: 1 }, name);
+  }
+  const gestoert = presseMitArtikeln([...fertig(18), UNKLAR]);
+  gestoert.sperren.push({ ...verworfen, rohId: rohId(18) });
+  gestoert.sperren.lesefehler = true;
+  A.deepEqual((await gestoert.lese()).informationsluecken, [PRESSE], "Lesefehler");
+  // Zwoelf alte Artikel fertig, alle neuen am Speichern gescheitert: Stoerung, kein Einzelfall.
+  const stoerung = presseMitArtikeln([...fertig(12), ...Array(6).fill(UNKLAR)]);
+  for (let i = 12; i < 18; i++) stoerung.sperren.push({ rohId: rohId(i), vorgang: "vg-" + i, grund: "speicherfehler:unbekannt" });
+  A.deepEqual((await stoerung.lese()).informationsluecken, [PRESSE], "Störung");
+});
+
+test("Gescheiterte Artikel aller Wege eines versorgten Bereichs werden gezählt", async () => {
+  const w = presseMitArtikeln([...fertig(18), VERWORFEN]);
+  presseMitArtikeln(Array(5).fill(VERWORFEN), w, w.ersatz, 100);
+  A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 6 });
+});
+
 test("Hängende neue Artikel, überwiegende Ausfälle und andere Fehler halten den Bereich offen", async () => {
   for (const [name, gruende] of Object.entries({
     "DIP 21.12.2026: 11 von 18 fertig, 7 hängen": [...fertig(11), ...Array(7).fill(HAENGT)],
@@ -309,6 +348,8 @@ test("Hängende neue Artikel, überwiegende Ausfälle und andere Fehler halten d
     "zu wenige fertige Artikel": [...fertig(3), VERWORFEN, VERWORFEN],
     "nur gesperrte Artikel": [VERWORFEN],
     "endgültig übersprungen": [...fertig(18), "verstehen-uebersprungen-dauerhaft: artikel-verarbeitung-offen seit 30 h"],
+    "unklarer Ausgang, auch nach Speicher- oder Fassungsfehler": [...fertig(18), "modellausgang-unbekannt: artikel bleibt durch CAS gesperrt"],
+    "unklarer Ausgang als frühere Ursache": [...fertig(18), "artikel-pruefung-fehlgeschlagen: skipped-failed | zuvor: modellausgang-unbekannt: artikel bleibt durch CAS gesperrt"],
     "Speicherfehler": [...fertig(18), "artikel-pruefung-fehlgeschlagen: skipped-store"],
     "Rechtebefund": [...fertig(18), "artikelkontext-offen: rechte-ungeklaert"]
   })) {
