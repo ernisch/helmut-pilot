@@ -101,15 +101,23 @@ function supabaseNurLesen(baseUrl, transport) {
 async function privat(morgen) {
   // Eigener Systemd-Prozess ohne HTTP-Listener. Selbst ein fehlerhafter
   // Monitor kann über fetch weder Quellen holen noch Daten ändern.
-  globalThis.fetch = supabaseNurLesen(process.env.SUPABASE_URL, globalThis.fetch);
+  // Nur die Alarmzustellung erhält den ursprünglichen Transport.
+  const transport = globalThis.fetch;
+  globalThis.fetch = supabaseNurLesen(process.env.SUPABASE_URL, transport);
   const { warn, error } = console;
   // Untergeordnete Datenbankleser können Rohfehler protokollieren.
   // Nur die festen Befundcodes verlassen diesen kurzen Prozess.
   console.warn = console.error = () => {};
-  let ergebnis;
-  try { ergebnis = await require("../lib/helmut/betriebsmonitor").lese({ morgen }); }
-  finally { Object.assign(console, { warn, error }); }
-  return ergebnis.morgen === "vor-frist" ? { ok: false, befunde: ["monitor-morgen-vor-frist"] } : ergebnis;
+  const alarm = require("../lib/helmut/betriebsalarm");
+  let ergebnis, zustellung;
+  try {
+    ergebnis = await require("../lib/helmut/betriebsmonitor").lese({ morgen })
+      .catch(() => ({ ok: false, befunde: [alarm.NICHT_AUSWERTBAR] }));
+    if (ergebnis.morgen === "vor-frist") return { ok: false, befunde: ["monitor-morgen-vor-frist"] };
+    zustellung = await alarm.lauf({ modus: morgen ? "morgen" : "betrieb", befunde: ergebnis.befunde, fetch: transport })
+      .catch(() => ({ zugestellt: false, grund: "alarmstand-nicht-gespeichert" }));
+  } finally { Object.assign(console, { warn, error }); }
+  return { ...ergebnis, zustellung };
 }
 
 module.exports = { run, supabaseNurLesen };
@@ -123,10 +131,15 @@ if (require.main === module) {
     const ausfuehrung = modus === "oeffentlich"
       ? run({ baseUrl: process.env.BASE_URL, nurOeffentlich: true })
       : privat(modus === "morgen");
-    ausfuehrung.then(({ ok, befunde }) => {
+    ausfuehrung.then(({ ok, befunde, zustellung }) => {
       if (ok) console.log("[health-watch] " + modus + " in Ordnung.");
       else console.error("[health-watch] " + modus + " · " + befunde.join(", "));
-      process.exitCode = ok ? 0 : 1;
+      if (zustellung?.zugestellt)
+        console.log("[health-watch] " + modus + " · " + zustellung.art + " zugestellt.");
+      if (zustellung?.neu?.length) console.error("[health-watch] " + modus + " · neu: " + zustellung.neu.join(", "));
+      if (zustellung?.standUngueltig) console.error("[health-watch] " + modus + " · alarmstand-ungueltig");
+      if (zustellung?.grund) console.error("[health-watch] " + modus + " · " + zustellung.grund);
+      process.exitCode = ok && !zustellung?.grund ? 0 : 1;
     }).catch(() => {
       console.error("[health-watch] " + modus + " nicht auswertbar.");
       process.exitCode = 1;
