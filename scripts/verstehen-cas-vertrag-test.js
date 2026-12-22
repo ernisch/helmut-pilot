@@ -416,12 +416,81 @@ async function pruefeQuellenfassungsNachholung() {
   check("Quellenfassung: bereits-fertig-Callback reicht bestehende KO-v2 und technische Vollbindung weiter",true);
 }
 
+// 22.12.2026: Der Regelbetrieb fragt nach einer BELEGT verworfenen Antwort genau einmal nach.
+// Ein unklarer Ausgang sperrt unveraendert, Werkzeuge ohne die Option bleiben bei einem Aufruf.
+async function pruefeZweitenVersuch() {
+  abschnitt("21 · Genau ein zweiter Versuch nach belegt verworfener Antwort");
+  const U = require("../lib/helmut/understanding"), Z = require("../lib/helmut/verstehen-restzeit");
+  const leer = { ...ANALYSE, was_ist_passiert: "" };
+  const lauf = async (antworten, opts = {}, extra = {}, speicher = baueSpeicherAttrappe()) => {
+    const p = neuesProtokoll(), prompts = [];
+    const deps = baueDeps(p, speicher, { requestUnderstanding: async prompt => {
+      prompts.push(String(prompt));
+      const a = antworten[prompts.length - 1];
+      if (a instanceof Error) throw a;
+      return structuredClone(a);
+    }, ...extra });
+    const ergebnis = await U.understandOneCluster(baueCluster(TITEL[0], "rd-zweit"), deps, { zweiterVersuch: true, ...opts });
+    return { ergebnis, prompts, speicher, zeile: [...speicher.zeilen.values()][0] };
+  };
+  const budgetFehler = () => Object.assign(Error("budget"), { code: "LLM_BUDGET_EXHAUSTED", reason: "daily-llm-budget-reached" });
+
+  const heil = await lauf([leer, ANALYSE]);
+  check("21.1 Zweite gueltige Antwort wird gespeichert und schliesst den Vorgang ab",
+    heil.ergebnis.status === "saved" && heil.prompts.length === 2 && heil.zeile.zustand === "fertig", JSON.stringify(heil.ergebnis));
+  check("21.2 Nur der zweite Versand traegt den Hinweis mit wertfreiem Pruefcode",
+    !heil.prompts[0].includes("KORREKTURHINWEIS") && Boolean(heil.prompts[1]) && heil.prompts[1].startsWith(heil.prompts[0])
+      && /KORREKTURHINWEIS.*schema-leer:was_ist_passiert/.test(heil.prompts[1]));
+  const nullDannGut = await lauf([null, ANALYSE]);
+  check("21.3 Auch eine nicht verwertbare Antwort wird einmal nachgefragt", nullDannGut.ergebnis.status === "saved" && nullDannGut.prompts.length === 2);
+
+  const zweimal = await lauf([leer, leer, ANALYSE]);
+  check("21.4 Zwei Ablehnungen: kein dritter Aufruf, Vorgang bleibt mit Pruefgrund gesperrt",
+    zweimal.ergebnis.status === "skipped-invalid" && zweimal.prompts.length === 2 && zweimal.ergebnis.zweiterVersuch === true
+      && zweimal.zeile.zustand === "unbekannt" && zweimal.zeile.grund === "validierung-fehlgeschlagen", JSON.stringify(zweimal.zeile));
+  const danach = await lauf([ANALYSE], {}, {}, zweimal.speicher);
+  check("21.5 Ein Folgelauf bezahlt fuer denselben Artikel nichts mehr", danach.prompts.length === 0);
+
+  const aus = await lauf([leer, ANALYSE], { zweiterVersuch: undefined });
+  check("21.6 Ohne die Option bleibt es bei genau einem Aufruf", aus.ergebnis.status === "skipped-invalid" && aus.prompts.length === 1);
+  const zeitfehler = await lauf([Error("OpenAI request timeout"), ANALYSE]);
+  check("21.7 Unklarer Ausgang des ersten Aufrufs wird nie wiederholt",
+    zeitfehler.ergebnis.status === "skipped-error" && zeitfehler.prompts.length === 1 && /^modellfehler:/.test(zeitfehler.zeile.grund));
+  const zweitUnklar = await lauf([leer, Error("OpenAI request timeout"), ANALYSE]);
+  check("21.8 Unklarer Ausgang des zweiten Aufrufs wird als solcher gesperrt",
+    zweitUnklar.ergebnis.status === "skipped-error" && zweitUnklar.prompts.length === 2
+      && zweitUnklar.zeile.zustand === "unbekannt" && /^modellfehler:/.test(zweitUnklar.zeile.grund));
+  const nichtGesendet = await lauf([leer, budgetFehler()]);
+  check("21.9 Nicht gesendeter zweiter Aufruf: erster Befund bleibt, Vorgang wird nicht faelschlich frei",
+    nichtGesendet.ergebnis.status === "skipped-invalid" && nichtGesendet.ergebnis.errors.includes("schema-leer:was_ist_passiert")
+      && nichtGesendet.zeile.zustand === "unbekannt" && nichtGesendet.zeile.kiAufrufe === 1, JSON.stringify(nichtGesendet.zeile));
+
+  let abfragen = 0;
+  const ohneGeld = await lauf([leer, ANALYSE], {}, { canSpend: async () => ({ allowed: ++abfragen === 1 }) });
+  check("21.10 Ohne Tagesbudget kein zweiter Aufruf", ohneGeld.ergebnis.status === "skipped-invalid" && ohneGeld.prompts.length === 1);
+  const jetzt = Date.now;
+  let versatz = 0, aufrufe = 0;
+  try {
+    Date.now = () => jetzt() + versatz;
+    const knapp = await lauf([], { deadlineMs: jetzt() + Z.reserveVorModellstartMs() + 5000 },
+      { requestUnderstanding: async () => { aufrufe += 1; versatz = 20000; return structuredClone(leer); } });
+    check("21.11 Ohne Restzeit kein zweiter Aufruf", knapp.ergebnis.status === "skipped-invalid" && aufrufe === 1, `${knapp.ergebnis.status} ${aufrufe}`);
+  } finally { Date.now = jetzt; }
+  const speicher = baueSpeicherAttrappe();
+  speicher.verstehenSchreibrecht = async () => ({ verfuegbar: true, ok: false });
+  const verloren = await lauf([leer, ANALYSE], {}, {}, speicher);
+  check("21.12 Ohne Schreibrecht kein zweiter Aufruf", verloren.prompts.length === 1 && verloren.ergebnis.status !== "saved");
+}
+
 async function main() {
   console.log("Helmut — Vertragstest des atomaren Verstehensvertrags (OP-30 CAS)");
   const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
-  if (only && !["kostenwahrheit", "bestand", "quellenfassung"].includes(only)) throw Error("Unbekannte Testauswahl");
+  if (only && !["kostenwahrheit", "bestand", "quellenfassung", "zweitversuch"].includes(only)) throw Error("Unbekannte Testauswahl");
   if (only === "quellenfassung") {
     await pruefeQuellenfassungsNachholung();console.log(`PASS ${pass} FAIL ${fail}`);return;
+  }
+  if (only === "zweitversuch") {
+    await pruefeZweitenVersuch(); console.log(`PASS ${pass} FAIL ${fail}`); process.exit(fail > 0 ? 1 : 0);
   }
   if (only !== "bestand") await pruefeKostenwahrheit();
   if (only === "kostenwahrheit") {
@@ -429,6 +498,7 @@ async function main() {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════════════════
+  await pruefeZweitenVersuch();
   abschnitt("1 · Flag, Parallelitaetsriegel, Klassengrenze");
   check("1.1 Ohne Flag gibt es keinen Vertrag (Default inert)",
     vertragModul.baueVertrag({ env: {} }) === null);

@@ -259,6 +259,64 @@ test("Ein vollständig bestätigter Ersatz deckt die Klasse trotz gescheiterter 
   A.deepEqual(await w.lese({ nachlieferungen: true }), luecke);
 });
 
+// 22.12.2026: Ein einzeln gesperrter Artikel macht nicht den ganzen Bereich zur Luecke. Haengt aber
+// irgendetwas oder ueberwiegen die Ausfaelle, bleibt der Bereich offen.
+function presseMitArtikeln(gruende) {
+  const w = welt();
+  const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
+  const bindungen = gruende.map((grund, i) => {
+    const rohId = "rd-" + i.toString(16).padStart(64, "0"), stand = "b".repeat(64), jobId = randomUUID();
+    const auftrag = einzelArtikelAuftrag({ id: rohId, stand });
+    const wartet = /^zurueckgestellt:/.test(grund || "");
+    w.analysen.push({ id: jobId, job_type: "document_understanding", tenant_id: null,
+      status: !grund ? "erledigt" : wartet ? "wartend" : "fehlgeschlagen", finished_at: wartet ? null : iso(schnitt),
+      last_error: grund, idempotency_key: auftrag.idempotencyKey,
+      payload: { ...auftrag.payload, ...(grund ? {} : { quellenRestDokumentIds: [] }) } });
+    return { rohId, stand, jobId };
+  });
+  w.abruf(w.presse, { ergebnis: { art: "rohfassungen", rohIds: bindungen.map(b => b.rohId), analyse: bindungen } });
+  return w;
+}
+const PRESSE = "Bundespolitische Berichterstattung (Bund Basis)";
+const fertig = n => Array(n).fill(null);
+const VERWORFEN = "artikel-pruefung-fehlgeschlagen: modellantwort-verworfen [quellenbeleg-parteien]";
+const HAENGT = "zurueckgestellt: verstehen-uebersprungen: artikel-verarbeitung-offen";
+
+test("Einzeln gesperrte Artikel bleiben Artikellücken, der ausgewertete Bereich gilt als versorgt", async () => {
+  for (const grund of [VERWORFEN, "artikel-pruefung-fehlgeschlagen: skipped-failed | zuvor: analyse-wartet-auf-tagesbetrieb",
+    "artikel-pruefung-fehlgeschlagen: vorgang-gesperrt [validierung-fehlgeschlagen]",
+    "modellausgang-unbekannt: artikel bleibt durch CAS gesperrt"]) {
+    const w = presseMitArtikeln([...fertig(18), grund]);
+    const stand = await w.lese();
+    A.deepEqual(stand, { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1 }, grund);
+    A.equal(Q.hatRueckstand(stand), true);
+    A.equal(Q.vollversorgungBestaetigt(stand), false);
+  }
+  const w = presseMitArtikeln([...fertig(4), VERWORFEN, VERWORFEN]);
+  const stand = await w.lese();
+  A.deepEqual([stand.informationsluecken, stand.artikelLuecken], [[], 2]);
+  const { toBriefingContractV3 } = require("../lib/helmut/briefingContract");
+  const paket = toBriefingContractV3({ profile: w.profil, now: new Date(now), versorgung: stand });
+  const html = require("./lib/briefing-ansichten")(paket, iso(now), w.profil).html.briefing;
+  A.match(html, /2 Artikel aus den Pflichtquellen konnten nicht ausgewertet werden\./);
+  A.doesNotMatch(html, /nicht bestätigt|Geprüfter Stand fehlt/);
+});
+
+test("Hängende neue Artikel, überwiegende Ausfälle und andere Fehler halten den Bereich offen", async () => {
+  for (const [name, gruende] of Object.entries({
+    "DIP 21.12.2026: 11 von 18 fertig, 7 hängen": [...fertig(11), ...Array(7).fill(HAENGT)],
+    "ein hängender Artikel neben einem gesperrten": [...fertig(18), VERWORFEN, HAENGT],
+    "zu wenige fertige Artikel": [...fertig(3), VERWORFEN, VERWORFEN],
+    "nur gesperrte Artikel": [VERWORFEN],
+    "endgültig übersprungen": [...fertig(18), "verstehen-uebersprungen-dauerhaft: artikel-verarbeitung-offen seit 30 h"],
+    "Speicherfehler": [...fertig(18), "artikel-pruefung-fehlgeschlagen: skipped-store"],
+    "Rechtebefund": [...fertig(18), "artikelkontext-offen: rechte-ungeklaert"]
+  })) {
+    const stand = await presseMitArtikeln(gruende).lese();
+    A.deepEqual([stand.zustand, stand.informationsluecken], ["offen", [PRESSE]], name);
+  }
+});
+
 test("Ein Leerabruf ersetzt einen gebundenen Artikelfehler nicht", async () => {
   const w = welt();
   const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");

@@ -6974,7 +6974,8 @@ function renderHstandHeader(state, sammler) {
   const partial = state.qualityStatus === "partial" && !belegterPruefauftrag;
   const quellenHinweis = Array.isArray(fachabdeckung) && state.versorgung.zustand !== "kein-bekannter-rueckstand"
     ? fachabdeckung.length ? `Geprüfter Stand fehlt für ${fachabdeckung.join(", ")}.`
-      : "Die Abdeckung der mandatsrelevanten Informationsbereiche ist nicht bestätigt."
+      // Nur einzelne Artikel ohne Ergebnis: der Artikelhinweis nennt sie bereits genau.
+      : artikelHinweis ? "" : "Die Abdeckung der mandatsrelevanten Informationsbereiche ist nicht bestätigt."
     : "";
   const lageHinweis = lageEinordnungFehlt() ? "Die geprüfte Lageeinordnung fehlt in dieser Teilfassung." : "";
   // Abdeckung und Analysen stehen unter „Details“. Ohne konkreten Hinweis bleibt der allgemeine Teilstatus sichtbar.

@@ -32,6 +32,10 @@ async function main() {
   const rollback = fs.readFileSync("supabase/migrations/rollback_20261127131039_ko_quellenfassungen.sql", "utf8");
   // F9 (02.12.2026): Stand-Hash bindet nur noch Inhalt; rueckwaertskompatibel zur Altform.
   const migrationStandhash = fs.readFileSync("supabase/migrations/20261202120000_ko_quellenfassung_standhash_inhalt.sql", "utf8");
+  // 22.12.2026: Die Datenbank rechnet den Stand-Hash der App nicht mehr nach.
+  const EINE_FORMEL = "20261222170500_ko_quellenfassung_eine_formel.sql";
+  const migrationEineFormel = fs.readFileSync("supabase/migrations/" + EINE_FORMEL, "utf8");
+  const rollbackEineFormel = fs.readFileSync("supabase/migrations/rollback_" + EINE_FORMEL, "utf8");
   let api, gateway, created = false, passed = 0;
   const only=process.argv.find(a=>a.startsWith("--only="))?.slice(7);
   if(only && !["Nachholung","Schreibvertrag","BReg-Erstbindung","Amtliche-Direktfassung"].includes(only))throw Error("Unbekannte native Testauswahl");
@@ -66,6 +70,40 @@ async function main() {
     const oldRights = rights();
     psql(migration);
     psql(migrationStandhash);
+    // Reale Form: Die Herkunftsfelder sind verschachtelt, ihre Schluessel NICHT alphabetisch.
+    // Wie im Betrieb liest die App die Zeile zuerst aus jsonb und bildet dann den Stand-Hash
+    // (`bindeArchiv`). jsonb ordnet nach Schluessellaenge, die alte Nachrechnung alphabetisch.
+    // Ein neues Feld in INHALTLICHE_RAW_FELDER ist damit automatisch mitgeprueft.
+    const verschachtelt = { version: 2, scope: "title_link_metadata", bindung: { url: "https://example.invalid/a", id: "9", art: "Drucksache" },
+      retrieval: { method: "cellar", celex: "3", am: "2026-12-20" }, urheber: ["Zweiter", "Erster"] };
+    const ausJsonb = wert => JSON.parse(psql(`select ${json(wert)};`));
+    const herkunftsfall = (feld, i) => {
+      const dokument = B.bindeArchiv({ id: "rd-" + crypto.createHash("sha256").update(feld).digest("hex"), url: "https://example.invalid/" + i,
+        canonical_url: "https://example.invalid/" + i, title: "Synthetischer Vorgang", summary: "Text", source_name: "Beispielamt",
+        published_at: "2026-12-20T07:00:00.000Z", raw: ausJsonb({ sourcePriority: 95, [feld]: verschachtelt }) });
+      const { [B.FELD]: beleg, ...inhalt } = dokument;
+      const archiv = { version: 1, quellenHash: beleg.id.slice(-64), dokument: inhalt };
+      return { feld, archiv, sql: (a = archiv) => `select public.helmut_quellenfassung_dokument(${literal(inhalt.id)},${literal(beleg.id)},${literal(beleg.sha256)},${json(a)})->>'title';` };
+    };
+    const herkunft = R.INHALTLICHE_RAW_FELDER.map(herkunftsfall);
+    const abgewiesen = (sql, muster) => assert.throws(() => psql(sql), e => muster.test(String(e.stderr)));
+    await test("Verschachtelte Herkunftsfelder: alte Nachrechnung weist sie ab, die neue Fassung nimmt sie an, veraenderter Inhalt bleibt gesperrt", async () => {
+      assert.ok(herkunft.length >= 4);
+      const alleAngenommen = () => { for (const f of herkunft) assert.equal(psql(f.sql()), "Synthetischer Vorgang", f.feld); };
+      const alleAbgewiesen = () => { for (const f of herkunft) abgewiesen(f.sql(), /standhash-abweichend/); };
+      alleAbgewiesen();
+      psql(migrationEineFormel); alleAngenommen();
+      psql(rollbackEineFormel); alleAbgewiesen();
+      psql(migrationEineFormel); alleAngenommen();
+      for (const f of herkunft) {
+        for (const aendere of [a => { a.dokument.title = "Anders"; }, a => { a.dokument.summary = "Anders"; },
+          a => { a.dokument.published_at = "2026-12-21T07:00:00.000Z"; }, a => { a.dokument.raw[f.feld].retrieval.celex = "4"; },
+          a => { a.quellenHash = "c".repeat(64); }, a => { a.dokument.id = "rd-" + "c".repeat(64); }]) {
+          const fremd = structuredClone(f.archiv); aendere(fremd);
+          abgewiesen(f.sql(fremd), /archiv-abweichend/);
+        }
+      }
+    });
     await test("Migration ist datenneutral; RLS/Altberechtigungen bleiben gleich und neue Schnittstellen sind service-only/invoker", async () => {
       assert.equal(rights(), oldRights);
       assert.equal(psql("select has_table_privilege('service_role','public.helmut_ko_quellenfassungen','UPDATE,DELETE');"),"f");
