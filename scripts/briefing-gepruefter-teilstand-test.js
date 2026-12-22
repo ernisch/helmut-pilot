@@ -31,7 +31,7 @@ function loadTeilstandClient(jetztMs){
   code=code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m,"");
   code+=`\n;globalThis.__teilstandUi={set({briefing:b,profile:p,activePoliticianId:id}){briefing=b;profile=p;activePoliticianId=id;},
     absaetze:state=>briefingTeilstandAbsaetze(state),render:state=>renderBriefingTeilstand(state),
-    renderBriefing:state=>renderHstandStateCard(state)};`;
+    renderBriefing:state=>renderHstandStateCard(state),kopf:state=>renderHstandHeader(state),kurzname:n=>uiQuellenKurzname(n)};`;
   vm.runInNewContext(code,context,{filename:"client.js"});
   return context.__teilstandUi;
 }
@@ -192,6 +192,20 @@ async function main(){
     A.match(fachlicherTeilstand,/keine Quittung vor/);
     A.ok(absaetze.every(p=>fachlicherTeilstand.includes(p.text)));
     A.doesNotMatch(fachlicherTeilstand,/Quellenversorgung ist noch unvollständig/);
+    // Livebefund 22.12.2026: Vorläufig UND „nicht aktuell“ zeigte den Begründungstext offen im Kopf.
+    // Offen bleiben Status, Kurzhinweis und Zeit; Begründung und Quellenausfall stehen unter „Details“.
+    for(const aktuell of [false,true]){
+      const kopf=ui.kopf({...sicht.currentHelmutState,frischeVertrag:{aktuell,grundText:"Das heutige Briefing ist vorläufig. Geprüfte Inhalte sind verfügbar.",
+        quellen:{hinweis:"Zwei Quellen waren nicht erreichbar."}}});
+      const [offen,details]=kopf.split('<details class="hstand-status-details">');
+      A.ok(details,"Details fehlen im Kopf");
+      A.match(offen,/Vorläufiger Stand/);A.match(offen,/fehlen noch geprüfte Informationen/);A.match(offen,/Teilfassung erstellt/);
+      A.doesNotMatch(offen,/Vortag|Geprüfte Inhalte sind verfügbar|nicht erreichbar/);
+      A.match(details,/Zwei Quellen waren nicht erreichbar/);
+      if(!aktuell) A.match(details,/kein Briefing vom Vortag/);
+    }
+    A.equal(ui.kurzname("Ausschuss für Arbeit und Soziales — amtlicher RSS"),"Ausschuss für Arbeit und Soziales");
+    A.equal(ui.kurzname("Regionalblatt — Ausgabe Nord"),"Regionalblatt — Ausgabe Nord");
     // Fail-closed: ohne gueltige Absatz-/Quellenbindung erscheint nichts.
     for(const change of [f2=>{f2.row.payload.lage.paragraphs[0].quellen_ids=["nicht-belegt"];f2.rebind();},
       f2=>{f2.row.payload.lage.paragraphs[0].text="";f2.rebind();}]){
