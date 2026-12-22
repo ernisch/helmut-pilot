@@ -5,6 +5,9 @@ Geändert sind nur `client.js` (Darstellung) und `styles.css` (eine neue Schicht
 Motor, Datenbank, Luna und Konfiguration sind unverändert. Sechzehn Testdateien erwarten die neuen Texte (siehe unten).
 
 ## Bilder
+Die Bilder liegen nicht im Repository, weil dessen Gesamtgröße sonst die Grenze der CI (128 MiB) übersteigt. Sie sind im
+Commit [76991d3117fcae0b661fe8cb4eda1319550fdd11](https://github.com/ernisch/helmut-pilot/tree/76991d3117fcae0b661fe8cb4eda1319550fdd11/docs/ui/belege/design-20261222) des Pull Requests einsehbar.
+
 Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390 px. **Alle Inhalte sind erfunden.**
 - `briefing-…`: vollständig, vorläufig, leer, ruhiger Tag, vollständig hell
 - `lage-…`: vollständig, leer, vollständig hell
