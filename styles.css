@@ -11748,3 +11748,52 @@ html, body { background: var(--hl-bg); }
 #app .app-frame.view-office .buero-overview-header :is(.buero-stand, .ui-page-subtitle) { margin-top: 12px; }
 #app .app-frame.view-office .buero-overview-header .buero-stand + .ui-page-subtitle { margin-top: 2px; }
 @media (min-width: 1100px) { #app .app-frame.view-office .buero-view:has(.buero-draft-list) { max-width: 820px; margin-inline: auto; } }
+
+/* 11 · Buero: ruhige Themenzeilen, Formatwahl, Entwurf als Karte. */
+#app .app-frame.view-office .buero-hinweis { margin: 2px 0 0; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-office .buero-draft-list .buero-topic-row { position: relative; display: flex; align-items: center; gap: 14px; }
+#app .app-frame.view-office .buero-draft-list .buero-card-title::after { content: ""; position: absolute; inset: 0; }
+#app .app-frame.view-office .buero-draft-list .buero-card-title:focus-visible { outline: none; }
+#app .app-frame.view-office .buero-draft-list .buero-card-title:focus-visible::after { outline: 2px solid var(--hl-accent); outline-offset: -3px; border-radius: 12px; }
+#app .app-frame.view-office .buero-draft-list .buero-topic-evidence { margin: 5px 0 0; }
+#app .app-frame.view-office .buero-draft-list .buero-topic-evidence > p { margin: 0; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-office .buero-draft-list .buero-source-link { position: relative; z-index: 1; display: inline-block; padding: 6px 0; font: 400 13px/1.4 var(--hl-sans); color: var(--hl-dim); text-decoration: none; }
+#app .app-frame.view-office .buero-draft-list .buero-source-link:hover { text-decoration: underline; }
+#app .app-frame.view-office .buero-draft-list .buero-card-provenance { margin: 4px 0 0; }
+.buero-format-sheet .buero-topic-evidence { margin: 0 0 12px; }
+.buero-format-sheet .buero-sheet-header p { margin-bottom: 10px; font: 500 16px/1.4 var(--hl-sans); color: var(--hl-text); }
+.buero-format-sheet .buero-topic-evidence > p { margin: 0; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
+.buero-format-sheet .buero-topic-evidence .buero-source-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font: 400 14px/1.4 var(--hl-sans); text-decoration: none; }
+.buero-format-sheet .buero-topic-evidence .source-notice { font-size: 13px; color: var(--hl-dim); }
+#app .app-frame.view-office-detail .ui-office-workspace.is-detail { padding-top: 0; }
+#app .app-frame.view-office-detail .buero-detail-nav { margin: 0 0 8px; }
+#app .app-frame.view-office-detail .buero-detail-header { margin: 0; padding: 0; border: 0; }
+#app .app-frame.view-office-detail .buero-detail-title { margin: 0; font: 600 26px/1.25 var(--hl-sans); letter-spacing: -.02em; text-wrap: balance; }
+#app .app-frame.view-office-detail .buero-detail-format { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin-top: 6px; }
+#app .app-frame.view-office-detail .buero-detail-format .buero-detail-anlass { margin: 0; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-office-detail .buero-choose-format { min-height: 44px; margin: 0; padding: 0; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); text-decoration: none; }
+#app .app-frame.view-office-detail :is(.buero-detail-body, .buero-draft-state) { margin: 12px 0 0; padding: 20px; background: var(--hl-surface); border: 0; border-radius: var(--hl-radius); box-shadow: inset 0 0 0 1px var(--hl-inner); }
+#app .app-frame.view-office-detail .buero-detail-body p { margin: 0; max-width: none; font: 400 17px/1.6 var(--hl-sans); color: var(--hl-text); }
+#app .app-frame.view-office-detail .buero-detail-body p + p { margin-top: 14px; }
+#app .app-frame.view-office-detail .buero-draft-state p { margin: 0; font: 400 16px/1.5 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-office-detail .buero-draft-state .secondary-button { margin-top: 14px; }
+#app .app-frame.view-office-detail .buero-detail-linecheck { margin: 10px 0 0; padding: 0; border: 0; font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-office-detail .buero-detail-footer { margin: 18px 0 0; padding: 0; border: 0; }
+#app .app-frame.view-office-detail .buero-detail-sources { margin: 32px 0 0; padding: 0; border: 0; }
+#app .app-frame.view-office-detail .buero-sources-title { margin: 0 0 4px; font: 600 13px/1.4 var(--hl-sans); letter-spacing: .01em; text-transform: none; color: var(--hl-hinweis); }
+#app .app-frame.view-office-detail .buero-sources-list { margin: 0; padding: 0; list-style: none; }
+#app .app-frame.view-office-detail .buero-source-row { padding: 0; border: 0; }
+#app .app-frame.view-office-detail .buero-source-row + .buero-source-row { border-top: 1px solid var(--hl-sep); }
+#app .app-frame.view-office-detail .buero-source-row .buero-source-link { display: block; padding: 11px 0; text-decoration: none; }
+#app .app-frame.view-office-detail .buero-source-name { display: block; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+#app .app-frame.view-office-detail .buero-source-title { display: block; margin-top: 2px; font: 400 14px/1.45 var(--hl-sans); color: var(--hl-muted); }
+@media (min-width: 768px) { #app .app-frame.view-office-detail .buero-detail-body { padding: 26px 28px; } #app .app-frame.view-office-detail .buero-detail-title { font-size: 30px; } #app .app-frame.view-office-detail .buero-copy-btn { width: auto; min-width: 200px; } }
+@media (min-width: 1100px) { #app .app-frame.view-office-detail .buero-view { max-width: 820px; margin-inline: auto; } #app .app-frame.view-office-detail .ui-office-workspace { max-width: none; } }
+#app .app-frame.view-office .buero-draft-list .buero-card-title { min-height: 0; margin: 0; padding: 0; text-wrap: pretty; }
+/* Die Quelle ist 44 px hoch (Tippflaeche) und bringt unten schon Luft mit. */
+#app .app-frame.view-office .buero-draft-list .buero-topic-row { padding: 16px 18px 6px !important; }
+#app .app-frame.view-office .buero-draft-list .buero-topic-row:has(.buero-card-provenance) { padding-bottom: 16px !important; }
+#app .app-frame.view-office-detail .ui-footer:not(:has(.ui-preview-label)) { display: none; }
+#app .app-frame.view-office .buero-draft-list .buero-card-body { padding: 0; }
+@media (min-width: 1100px) { #app .app-frame.view-office-detail .ui-office-workspace.is-detail { max-width: 760px; } }
+#app .app-frame.view-office-detail .buero-share-note { margin: 12px 0 8px; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }

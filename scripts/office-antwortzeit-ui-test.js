@@ -104,7 +104,7 @@ function fixture(latencyMs, baseline = false) {
 function noPublishedDraft(f) {
   assert.equal(Object.keys(f.s.officeDrafts).length, 0);
   assert.equal(f.saved.length, 0);
-  assert(!f.views.some(html => html.includes("data-office-share") || html.includes("KI-Entwurf · Prüfen")));
+  assert(!f.views.some(html => html.includes("data-office-share") || html.includes("Von KI erstellt")));
   assert.equal(f.shared.length, 0); assert.equal(f.copied.length, 0);
 }
 let passed = 0;

@@ -8349,7 +8349,7 @@ function renderOfficeFormatSheet() {
     <header class="buero-sheet-header"><h2 id="office-format-title">Format wählen</h2>
       <button type="button" class="buero-sheet-close" data-office-format-close aria-label="Formatwahl schließen" autofocus>×</button>
       <p id="office-format-topic">${escapeHtml(decision.title)}</p></header>
-    ${renderOfficeTopicEvidence(decision)}
+    ${renderOfficeTopicEvidence(decision, true)}
     ${!ready ? '<p class="buero-sheet-note" role="status">Für dieses Thema fehlt noch ausreichender Originalquellentext. Neue Entwürfe können erst danach erstellt werden.</p>' : ""}
     <div class="buero-format-actions">${primary.map(row).join("")}
       ${more.length ? `<details class="buero-more-formats"><summary>Weitere Formate ${uiIcon("chevron")}</summary>${more.map(row).join("")}</details>` : ""}
@@ -8415,7 +8415,7 @@ function renderOfficeView() {
   const stand = !previewMode && uiStatusTon(standLabel) === "stale" ? `<p class="buero-stand">${escapeHtml(standLabel.replace(/^Briefing noch /, "Noch "))}</p>` : "";
   return `
     <div class="buero-view">
-      ${!detailOpen ? `<header class="ui-page-header buero-overview-header">${uiKopfDatum() ? `<p class="ui-date">${escapeHtml(uiKopfDatum())}</p>` : ""}<h1>Büro</h1>${stand}${zahl ? `<p class="ui-page-subtitle" data-office-count>${zahl}</p>` : ""}</header>` : stand}
+      ${!detailOpen ? `<header class="ui-page-header buero-overview-header">${uiKopfDatum() ? `<p class="ui-date">${escapeHtml(uiKopfDatum())}</p>` : ""}<h1>Büro</h1>${stand}${zahl ? `<p class="ui-page-subtitle" data-office-count>${zahl}</p>` : ""}${topDecisions.length && !draftCount && !previewMode ? '<p class="buero-hinweis">Wählen Sie ein Thema, um einen Entwurf zu erstellen.</p>' : ""}</header>` : stand}
       <div class="ui-master-detail ui-office-workspace ${detailOpen ? "is-detail" : ""}">
         ${!detailOpen ? `<div class="buero-draft-list ui-master" aria-label="Themen im Büro">
           ${topDecisions.slice(0, 2).map((decision) => renderOfficeDraftCard(decision)).join("")}
@@ -8431,19 +8431,15 @@ function uiOfficeSelection(decision, format) {
   return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)) };
 }
 
-function renderOfficeTopicEvidence(decision) {
+function renderOfficeTopicEvidence(decision, mitHinweis = false) {
   const [quelle] = officeDraftSources(decision);
   if (!quelle || !decision.bueroBegruendung) return "";
   const datum = officeSourceDateLabel(quelle.publishedAt);
   const link = `<a class="buero-source-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(quelle.sourceName || quelle.name || "Originalquelle")}${datum ? ` · ${escapeHtml(datum)}` : ""}</a>`;
-  // Design 17.12.2026 (Handy): erst die leise Quelle, dann die Begruendung unter „Warum dieses Thema“.
-  if (compactCustomerLayout()) {
-    return `<div class="buero-topic-evidence">${link}${renderCustomerDisclosure("Warum dieses Thema", `<p>${escapeHtml(decision.bueroBegruendung)}</p>${renderSourceNotice(quelle, quelle.href)}`)}</div>`;
-  }
+  // Liste: ein Satz und die Quelle. Lizenz- und Quellenhinweise stehen offen in Formatwahl und Entwurf.
   return `<div class="buero-topic-evidence">
     <p>${escapeHtml(decision.bueroBegruendung)}</p>
-    ${link}
-    ${renderSourceNotice(quelle, quelle.href)}
+    ${link}${mitHinweis ? renderSourceNotice(quelle, quelle.href) : ""}
   </div>`;
 }
 
@@ -8454,7 +8450,8 @@ function renderOfficeDraftCard(decision) {
   const generating = activeOfficeFormats(decision).some((f) => officeDraftGeneratingKey === officeDraftKey(decision, f));
   const status = existing.length ? `Entwurf bereit · ${format.label}${existing.length > 1 ? ` +${existing.length - 1}` : ""}`
     : generating ? "Entwurf wird erstellt …" : officeCreationReady(decision) ? "Format wählen" : "Quellentext fehlt";
-  const aktion = compactCustomerLayout() && !existing.length && !generating && officeCreationReady(decision);
+  // Die ganze Zeile oeffnet die Formatwahl; sichtbar steht nur ein Status, der etwas aussagt.
+  const zeigtStatus = existing.length || generating || !officeCreationReady(decision);
   return `
     <article class="buero-draft-card buero-topic-row">
       <div class="buero-card-body">
@@ -8463,10 +8460,9 @@ function renderOfficeDraftCard(decision) {
           data-office-decision="${escapeAttribute(JSON.stringify({ id: decision.id, knowledgeObjectId: decisionEntityId(decision, "knowledgeObjectId", "knowledge_object_id"), vorgangId: decisionEntityId(decision, "vorgangId", "vorgang_id") }))}"
           aria-haspopup="${existing.length ? "false" : "dialog"}" aria-label="${escapeAttribute(decision.title + ": " + status)}">${escapeHtml(decision.title)}</button></h2>
         ${renderOfficeTopicEvidence(decision)}
-        ${aktion ? `<button type="button" class="buero-card-action" data-office-open-action>${escapeHtml(status)}</button>`
-          : `<p class="buero-card-provenance${existing.length ? " is-ready" : " is-action"}">${escapeHtml(status)}</p>`}
+        ${zeigtStatus ? `<p class="buero-card-provenance${existing.length ? " is-ready" : " is-action"}">${escapeHtml(status)}</p>` : ""}
       </div>
-      ${aktion ? "" : `<span class="buero-topic-chevron" aria-hidden="true">${uiIcon("chevron")}</span>`}
+      <span class="buero-topic-chevron" aria-hidden="true">${uiIcon("chevron")}</span>
     </article>`;
 }
 
@@ -8491,9 +8487,8 @@ function renderOfficeDraftSources(sourceList) {
     return `
       <li class="buero-source-row">
         <a class="buero-source-link" href="${escapeAttribute(s.href)}" target="_blank" rel="noopener noreferrer">
-          <span class="buero-source-name">${escapeHtml(s.sourceName || s.name || "Quelle")}</span>
+          <span class="buero-source-name">${escapeHtml(s.sourceName || s.name || "Quelle")}${dateLabel ? ` · ${escapeHtml(dateLabel)}` : ""}</span>
           ${s.title ? `<span class="buero-source-title">${escapeHtml(compactText(s.title, 90))}</span>` : ""}
-          <span class="buero-source-meta">${dateLabel ? `${escapeHtml(dateLabel)} · ` : ""}Artikel öffnen</span>
         </a>
         ${renderSourceNotice(s, s.href)}
       </li>`;
@@ -8535,19 +8530,18 @@ function renderOfficeDraftDetail() {
     <div class="buero-detail-view">
       <nav class="buero-detail-nav"><button class="buero-back-btn" type="button" data-office-back>${uiIcon("back")} Büro</button></nav>
       <header class="buero-detail-header">
-        <span class="buero-group-eyebrow">Anlass</span>
         <h2 class="buero-detail-title">${escapeHtml(decision.title)}</h2>
-        <p class="buero-detail-anlass">${escapeHtml(format.label)}</p>
+        <div class="buero-detail-format"><p class="buero-detail-anlass">${escapeHtml(format.label)}</p>
+          <button type="button" class="buero-choose-format" data-office-choose>Anderes Format wählen</button></div>
         ${format.id === "anfrage" ? '<p class="buero-detail-linecheck">Arbeitsentwurf für den Ausschuss · keine formgerechte parlamentarische Anfrage.</p>' : ""}
-        <button type="button" class="buero-choose-format" data-office-choose>Anderes Format wählen</button>
       </header>
       ${text ? `<div class="buero-detail-body">${String(text).split(/\n+/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p)}</p>`).join("")}</div>
-        <p class="buero-detail-linecheck">KI-Entwurf · Prüfen Sie Aussagen und politische Positionen vor der Verwendung.</p>`
+        <p class="buero-detail-linecheck buero-ki-hinweis">Von KI erstellt. Bitte Aussagen und politische Positionen vor der Verwendung prüfen.</p>
+        <footer class="buero-detail-footer"><button class="buero-copy-btn buero-copy-btn--full" type="button" data-office-share>${typeof navigator.share === "function" ? `${uiIcon("share")} Teilen` : "Text kopieren"}</button>
+        ${typeof navigator.share === "function" && officeShareFallbackKey === key ? '<p class="buero-share-note">Teilen ist hier gerade nicht möglich.</p><button class="secondary-button" type="button" data-office-copy-fallback>Text kopieren</button>' : ""}</footer>`
         : `<div class="buero-draft-state" role="status"><p>${loading ? "Ihr Entwurf wird vorbereitet …" : failed ? escapeHtml(failure.message) : "Für dieses Format liegt noch kein Entwurf vor."}</p>
         ${!loading && (!failed || failure.retry) ? `<button class="secondary-button" type="button" data-office-generate>${failed ? "Erneut versuchen" : `${escapeHtml(format.label)} erstellen`}</button>` : ""}</div>`}
       ${renderOfficeDraftSources(sources)}
-      ${text ? `<footer class="buero-detail-footer"><button class="buero-copy-btn buero-copy-btn--full" type="button" data-office-share>${uiIcon("share")} Teilen</button>
-        ${typeof navigator.share !== "function" ? '<p class="buero-share-note">Der Text wird in die Zwischenablage übernommen.</p>' : officeShareFallbackKey === key ? '<p class="buero-share-note">Die native Teilenfunktion ist hier nicht verfügbar.</p><button class="secondary-button" type="button" data-office-copy-fallback>Text übernehmen</button>' : ""}</footer>` : ""}
     </div>`;
 }
 
@@ -10987,10 +10981,6 @@ function bindActions() {
       app.querySelector(".ui-page")?.scrollTo({ top: 0 });
       generateSelectedOfficeDraft({ userInitiated: true });
     });
-  });
-
-  app.querySelectorAll("[data-office-open-action]").forEach((knopf) => {
-    knopf.addEventListener("click", () => knopf.closest(".buero-draft-card")?.querySelector("[data-office-open]")?.click());
   });
 
   app.querySelectorAll("[data-office-open]").forEach((card) => {
