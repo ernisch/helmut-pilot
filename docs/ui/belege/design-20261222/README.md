@@ -2,7 +2,7 @@
 
 Stand: 22.12.2026. Status: **teilweise abgeschlossen**, wartet auf Abnahme. Nicht gemergt, nicht ausgeliefert.
 Geändert sind nur `client.js` (Darstellung) und `styles.css` (eine neue Schicht am Dateiende).
-Motor, Datenbank, Luna, Tests und Konfiguration sind unverändert.
+Motor, Datenbank, Luna und Konfiguration sind unverändert. Vier Testdateien erwarten die neuen Texte (siehe unten).
 
 ## Bilder
 Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390 px. **Alle Inhalte sind erfunden.**
@@ -17,8 +17,12 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
 - Lage und Radar: gleiche Kopfzeile und Satzkante wie das Briefing, Linien statt Kästen.
 - Technische Angaben liegen in Aufklappern. Offen sichtbar bleiben „Vorläufiger Stand“, die Zahl der Bereiche ohne
   geprüften Stand, „Das ist keine Entwarnung.“, Störungen und am Desktop der Zuordnungsbeleg im Radar.
+- Briefing, zweite Runde (Betreiberauftrag „Alle umsetzen“ vom 22.12.2026): nur noch eine Statusanzeige (die obere
+  bleibt bei Störungen), Alltagssprache („Bisher bekannt“, „Was noch fehlt“, „Warum das wichtig ist“, „Wenn Sie nichts
+  tun“), volle Titel, ein KI-Satz, eine Zeitangabe. „Im Büro öffnen“ erscheint nur mit zugeordnetem Entwurf.
+  Quellenstand, Einstufungen und der ausführliche KI-Hinweis stehen unter „Weitere Angaben“.
 - Vorläufige Ausgabe: Karte zuerst, darunter der geprüfte Absatz als Anriss (drei Zeilen) mit „Weiterlesen“.
-- Der Begründungssatz zu einem nicht aktuellen Briefing steht jetzt auch am Desktop unter „Zum Stand dieser Ausgabe“ bzw. „Details“.
+- Der Begründungssatz zu einem nicht aktuellen Briefing steht jetzt auch am Desktop unter „Was noch fehlt“ bzw. „Details“.
 
 ## Geprüft
 - 6 Zustände, 3 Ansichten, 2 Gerätegrößen, dunkel und hell: keine Seitenfehler, kein seitliches Überlaufen.
@@ -31,6 +35,10 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
   veralteter Stand ohne Tagesanlass. Die Aufnahmen enthalten echte Mandatsdaten und liegen bewusst nicht im Repository.
 - Offline-Suiten: gegenüber `main` nichts neu rot.
 
+- Angepasste Erwartungen: `helmut-tab-ui-test`, `browser-smoke-test`, `ui-integration-contract-browser-cases`,
+  `ui-office-binding-browser-cases`. Quellenstand und Erstellzeit werden weiter getrennt geprüft.
+
 ## Offen
+- Die beiden letztgenannten Dateien laufen nur in der isolierten Linux-Umgebung der CI und sind hier nicht ausgeführt.
 - Eine vollständige und eine leere echte Ausgabe liegen in der Kopie nicht aufbereitet vor; dafür gelten die Beispieldaten.
 - Zwischen 768 und 920 px fehlt die Navigation; das ist auf `main` genauso und hier nicht geändert.

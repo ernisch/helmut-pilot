@@ -11415,7 +11415,6 @@ html, body { background: var(--hl-bg); }
 #app .app-frame.view-helmut .hstand-stand .hstand-stand-details[open] { padding-bottom: 20px; }
 #app .app-frame.view-helmut .hstand-stand .hstand-stand-item:not(.is-hinweis) .hstand-stand-details[open] > summary { margin: 0; padding-bottom: 10px; }
 #app .app-frame.view-helmut .hstand-stand .hstand-stand-item:not(.is-hinweis) .hstand-stand-details[open] > summary::after { top: 20px; margin: 0; }
-#app .app-frame.view-helmut .hstand-stand .hstand-stand-details:not([open]) .hstand-titel-voll, #app .app-frame.view-helmut .hstand-stand .hstand-stand-details[open] .hstand-titel-kurz { display: none; }
 #app .app-frame.view-helmut .hstand-stand .hstand-stand-details[open] .hstand-stand-satz { display: none; }
 #app .app-frame.view-helmut .hstand-stand-details .hstand-body { margin-top: 0; margin-bottom: 0; font: 400 16px/1.55 var(--hl-sans); color: var(--hl-muted); }
 #app .app-frame.view-helmut .hstand-stand-details .hstand-stand-why { margin-top: 16px; }
@@ -11463,7 +11462,14 @@ html, body { background: var(--hl-bg); }
 #app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss > .hstand-state-details[open] { flex: 1 0 100%; }
 #app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss > .hstand-state-details { margin: 0; }
 #app .app-frame.view-helmut .hstand--state > .hstand-state-card--fuss > .hstand-state-details > summary { font-weight: 400; color: var(--hl-muted); }
-#app .app-frame.view-helmut .hstand-foot { margin: 40px 0 0; padding: 14px 0 0; border-top: 1px solid var(--hl-sep); }
+/* Quellenzahl und Vollstaendigkeit stehen wie am Handy unter „Weitere Angaben“. */
+#app .app-frame.view-helmut .hstand-foot { display: none; }
+#app .app-frame.view-helmut .topbar .ui-status--im-briefing { display: none; }
+#app .app-frame.view-helmut .ui-hero-details-body .hstand-metric:has(.hstand-mk-full) { display: none; }
+#app .app-frame.view-helmut .ui-briefing-einstufung { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 10px; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-helmut .ui-einstufung { display: inline-flex; align-items: center; gap: 8px; }
+#app .app-frame.view-helmut .ui-hero-details-body .ui-einstufung .hstand-level { margin: 0; }
+#app .app-frame.view-helmut .ui-briefing-herkunft { margin: 8px 0 0; font: 400 13px/1.5 var(--hl-sans); color: var(--hl-dim); }
 
 /* Eine ruhige Lesespalte in der Mitte; Kopf und Karte teilen dieselbe Kante. */
 @media (min-width: 768px) {

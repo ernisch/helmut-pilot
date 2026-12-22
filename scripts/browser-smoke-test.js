@@ -512,7 +512,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             if (!isMobile) await hero.locator(".ui-hero-more").click();
             await hero.locator('.ui-evidence-note summary').click();
             check(`${label}: fachliche Begruendung und tragender Originalsatz sind getrennt sichtbar`,
-              (await hero.innerText()).includes("Mandatsbezug und Anlass") && await hero.locator('blockquote').isVisible()
+              (await hero.innerText()).includes("Warum das wichtig ist") && await hero.locator('blockquote').isVisible()
               && await hero.locator('blockquote').textContent() === original
               && await hero.locator('a[href="https://example.invalid/dokument/1"]').count() > 0);
             const escaped = await page.evaluate(() => {
@@ -1151,11 +1151,14 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           render();
         });
         const timeMeta = page.locator('.hstand-meta-line');
+        // Design 22.12.2026: offen steht nur die Erstellzeit; der Quellenstand steht getrennt unter „Weitere Angaben“.
+        const herkunft = await page.locator('.ui-hero-weitere .ui-briefing-herkunft').first().textContent();
         check(`${label}: fachliche Zeitangaben sind sichtbar und klar getrennt`,
-          await timeMeta.isVisible() && (await timeMeta.innerText()).includes('Quellenstand:')
-            && (await timeMeta.innerText()).includes('25. Sept. 2026')
-            && (await timeMeta.innerText()).includes('Briefing erstellt: 05. Nov. 2026')
-            && !(await timeMeta.innerText()).includes('Abendlage'));
+          await timeMeta.isVisible() && (await timeMeta.innerText()).includes('Erstellt: 05. Nov. 2026')
+            && !(await timeMeta.innerText()).includes('25. Sept. 2026')
+            && !(await timeMeta.innerText()).includes('Abendlage')
+            && herkunft.includes('Quellenstand: 25. Sept. 2026')
+            && herkunft.includes('Briefing erstellt: 05. Nov. 2026'));
         await page.evaluate(() => {
           delete briefing.currentHelmutState.frischeVertrag;
           briefing.currentHelmutState.primaryItem.meldungAt = null;

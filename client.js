@@ -4992,7 +4992,7 @@ function renderTopbar() {
       </button>
       <span class="topbar-brand">Helmut</span>
       <div class="topbar-meta">
-        <span class="ui-status ui-status--${tone}"><i aria-hidden="true"></i><span data-berlin-clock>${renderBerlinClockLabel(statusLabel)}</span></span>
+        <span class="ui-status ui-status--${tone}${currentView === "helmut" && tone !== "error" && !previewMode ? " ui-status--im-briefing" : ""}"><i aria-hidden="true"></i><span data-berlin-clock>${renderBerlinClockLabel(statusLabel)}</span></span>
         <button class="update-heart ${hasUpdates ? "has-updates" : ""}" type="button" data-updates aria-expanded="${updatesOpen ? "true" : "false"}" title="${hasUpdates ? "Mitteilungen anzeigen" : "Keine neuen Mitteilungen"}" aria-label="${hasUpdates ? "Mitteilungen anzeigen" : "Keine neuen Mitteilungen"}">
           ${uiIcon("bell")}
           <i></i>
@@ -6655,6 +6655,16 @@ function hstandWhen(iso) {
   } catch { return ""; }
 }
 
+// „heute, 01:35 Uhr“ statt vollem Datum; ältere Tage behalten ihr Datum.
+function uiErstelltZeit(iso) {
+  const zeit = hstandWhen(iso);
+  if (!zeit) return "";
+  const tag = d => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  const abstand = Math.round((Date.parse(tag(new Date())) - Date.parse(tag(new Date(iso)))) / 86400000);
+  const uhr = (zeit.match(/\d{1,2}:\d{2}$/) || [""])[0];
+  return uhr && abstand === 0 ? `heute, ${uhr} Uhr` : uhr && abstand === 1 ? `gestern, ${uhr} Uhr` : `${zeit}${uhr ? " Uhr" : ""}`;
+}
+
 function hstandContextChips(list, limit = 4) {
   const chips = (Array.isArray(list) ? list : []).map(hstandText).filter(Boolean);
   if (!chips.length) return "";
@@ -6714,7 +6724,7 @@ function renderHelmutStandView() {
   // „Ausfuehrlich lesen“) -> „Danach wichtig“ -> drei Spalten -> Quellen.
   // Alle Inhalte bleiben dieselben, belegten Bausteine; nur Anordnung und Gewichtung.
   // Kommunikation, Aufgaben, Kennzahlen und Mandatsprofil liegen auf allen Breiten unter einem ruhigen „Weitere Angaben“.
-  const weitere = `${renderHstandComms(state)}${renderHstandActions(state)}<div class="ui-source-details ui-briefing-primary"><p class="ui-eyebrow">Einordnung und Quellen zum wichtigsten Vorgang</p>${renderHstandPrimary(state)}</div><div class="ui-hero-mandate">${renderUiMandateContext()}</div>`;
+  const weitere = `${renderHstandComms(state)}${renderHstandActions(state)}<div class="ui-source-details ui-briefing-primary"><p class="ui-eyebrow">Einordnung und Quellen zum wichtigsten Vorgang</p>${renderBriefingEinstufung(state)}${renderHstandPrimary(state)}${renderBriefingHerkunft(state)}</div><div class="ui-hero-mandate">${renderUiMandateContext()}</div>`;
   const weitereBlock = `<details class="ui-source-evidence hstand-state-details ui-hero-weitere"><summary>Weitere Angaben</summary>${weitere}</details>`;
   const details = [
     `<div class="ui-briefing-context">${renderHstandRiskChance(state)}</div>`,
@@ -6800,7 +6810,6 @@ function renderUiBriefingHero(state, details = "") {
   const stale = state.status === "stale" || state.staleState === true || state.datenstandVonHeute === false || state.frischeVertrag?.aktuell === false;
   const eyebrow = stale ? "Letzter Stand" : orientierung ? "Für Ihre Vorbereitung" : "Für Ihren Arbeitstag";
   const urgency = hstandUrgencyChip(state.urgency || item.urgency);
-  const officeAvailable = Boolean(briefingOfficeDecision() && activeOfficeFormats().length);
   const v = lageVorgangZumBriefing(item);
   const sub = !orientierung && v ? lageField(v.displaySummary) : "";
   const when = hstandText(item.zeitLabel) || hstandWhen(item.meldungAt);
@@ -6815,18 +6824,17 @@ function renderUiBriefingHero(state, details = "") {
   const original = href ? `<a class="ui-source-direct" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">Originalquelle öffnen${item.sourceName ? ` · ${escapeHtml(item.sourceName)}` : ""} ↗</a>${renderSourceNotice(item, href)}${renderDipBeratungsstand(item, href)}` : "";
   const lageLink = briefingLageVerweis(item);
   const action = recommendation ? `<span class="ui-next-text"><span class="ui-next-label">Möglicher nächster Schritt</span><span class="ui-next-step">${escapeHtml(uiSieText(recommendation))}</span></span>` : "";
-  const officeHint = recommendation && !orientierung && !officeAvailable
-    ? '<p id="ui-office-binding-hint" class="ui-row-meta">Kein eindeutig zugeordneter Büroentwurf verfügbar. Prüfen Sie den Vorgang und seine Quellen.</p>' : "";
-  const officeButton = !orientierung && recommendation
-    ? `<button type="button" class="compact-button" data-briefing-office ${officeAvailable ? "" : 'disabled aria-describedby="ui-office-binding-hint"'}>Im Büro öffnen ${uiIcon("arrow")}</button>` : "";
+  // Der Knopf erscheint nur, wenn ein zugeordneter Entwurf bereitsteht; sonst steht der Grund unter „Weitere Angaben“.
+  const officeButton = !orientierung && recommendation && briefingOfficeAvailable()
+    ? `<button type="button" class="compact-button" data-briefing-office>Im Büro öffnen ${uiIcon("arrow")}</button>` : "";
   const evidence = orientierung?.terminOriginal ? renderStrukturierterBriefingbeleg(orientierung)
     : orientierung ? `<details class="ui-evidence-note"><summary>Beleg für die Vorbereitung</summary><blockquote>${escapeHtml(orientierung.text)}</blockquote><p>Gespeicherter Originalauszug; der Prüfauftrag ist eine Empfehlung.</p></details>`
-    : `<p class="ui-evidence-note">${recommendation ? "KI-Empfehlung und Begründung" : "KI-Einordnung"} · vor Verwendung prüfen. Aussagebezogene Originalauszüge werden hier nicht mitgeliefert.</p>`;
-  const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Mandatsbezug und Anlass" : "Warum heute relevant"}<span class="ui-label-colon">:</span></strong> ${escapeHtml(uiSieText(why))}</p>` : "";
+    : '<p class="ui-evidence-note">Von KI erstellt. Bitte vor Verwendung prüfen.</p>';
+  const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Warum das wichtig ist" : "Warum heute relevant"}<span class="ui-label-colon">:</span></strong> ${escapeHtml(uiSieText(why))}</p>` : "";
   const metaPara = when ? `<p class="ui-hero-meta"><span>${HELMUT_ICON_CLOCK}Quellenstand ${escapeHtml(when)}</span></p>` : "";
   // Zeile 01: Titel, naechster Schritt und „Ausfuehrlich lesen“. Kurzfassung, Begruendung, Originalquelle,
   // „Im Buero oeffnen“, Hinweis, Kontext, Lageverweis und Vertiefung liegen unter diesem einen Aufklapper.
-  const extended = `${vorspann}${action ? quelleZeile : ""}${item.verfahrenshinweis ? `<p class="ui-evidence-note ui-hero-verfahren">${escapeHtml(item.verfahrenshinweis)}</p>` : ""}${whyPara}${original}${officeButton}${officeHint}${evidence}${details ? "" : `${metaPara}${context}<div class="ui-hero-mandate">${renderUiMandateContext()}</div>`}${lageLink}${details}`;
+  const extended = `${vorspann}${action ? quelleZeile : ""}${item.verfahrenshinweis ? `<p class="ui-evidence-note ui-hero-verfahren">${escapeHtml(item.verfahrenshinweis)}</p>` : ""}${whyPara}${original}${officeButton}${evidence}${details ? "" : `${metaPara}${context}<div class="ui-hero-mandate">${renderUiMandateContext()}</div>`}${lageLink}${details}`;
   return `<section class="ui-briefing-hero ${stale ? "is-stale" : ""}" aria-label="Wichtigster Vorgang" data-topic-title="${escapeAttribute(title)}">
     <div class="ui-hero-main"><span class="ui-eyebrow"><span class="ui-priority-dot" aria-hidden="true"></span>${eyebrow}</span>
       <h2>${escapeHtml(title)}</h2>
@@ -6883,7 +6891,7 @@ function renderHstandHeader(state, sammler) {
   // Sie ersetzen daher weder eine belegte Publikation noch den gespeicherten Lauf.
   const when = (state.primaryItem && state.primaryItem.zeitLabel)
     || hstandWhen(state.primaryItem && state.primaryItem.meldungAt);
-  const created = hstandWhen(vertrag?.lauf?.erzeugtAm);
+  const created = uiErstelltZeit(vertrag?.lauf?.erzeugtAm);
   const fachabdeckung = state.versorgung?.informationsluecken;
   const pflichtabrufe = state.versorgung?.pflichtAbrufabdeckung;
   const luecken = Array.isArray(fachabdeckung) ? "" : pflichtabrufe ? hstandAbdeckungText(pflichtabrufe, "Pflichtquellen")
@@ -6911,9 +6919,11 @@ function renderHstandHeader(state, sammler) {
   // Design-Ruhe 17.12.2026: Auch die Liste der Bereiche ohne geprüften Stand steht unter „Details“
   // (derselbe Wortlaut, ein Tippen entfernt) statt als lange Textwand direkt unter dem Status.
   const zeitTeile = [
-    state.primaryItem ? (when ? `Quellenstand: ${when}` : "Quellenstand nicht belegt") : "",
-    gepruefterBriefingstand ? `${teilpaket ? "Teilfassung" : "Briefing"} erstellt: ${hstandWhen(briefing.vorlaeufigerBriefingstand.paketErzeugtAm)}`
-      : created ? `${teilpaket ? "Teilfassung erstellt" : "Briefing erstellt"}: ${created}`
+    // Eine Zeit genügt: wann die Ausgabe entstand. Der belegte Quellenstand steht unter „Weitere Angaben“;
+    // fehlt er, bleibt das hier benannt.
+    state.primaryItem && !when ? "Quellenstand nicht belegt" : "",
+    gepruefterBriefingstand ? `${teilpaket ? "Teilfassung erstellt" : "Erstellt"}: ${uiErstelltZeit(briefing.vorlaeufigerBriefingstand.paketErzeugtAm)}`
+      : created ? `${teilpaket ? "Teilfassung erstellt" : "Erstellt"}: ${created}`
         : briefing?.reason === "tagespaket-fehlt" ? ""
           : "Erstellungszeit des Briefings nicht belegt"
   ].filter(Boolean);
@@ -6928,11 +6938,12 @@ function renderHstandHeader(state, sammler) {
   const zeitInDetails = frischeInDetails ? timeLabel : "";
   // Die Einschränkung selbst bleibt in einem kurzen Satz sichtbar; Bereichsnamen und Technik stehen unter „Details“.
   const kurzHinweis = !quellenHinweis ? (lageHinweis || "")
-    : fachabdeckung.length ? `In ${fachabdeckung.length === 1 ? "einem Bereich" : `${fachabdeckung.length} Bereichen`} fehlt noch ein geprüfter Stand.`
+    : fachabdeckung.length ? `Zu ${fachabdeckung.length === 1 ? "einem" : fachabdeckung.length} Ihrer Bereiche fehlen noch geprüfte Informationen.`
       : "Ob alle Ihre Themen abgedeckt sind, ist noch nicht bestätigt.";
+  const kurzTeilweise = !kurzHinweis && partial ? "Einige Angaben fehlen noch." : "";
   const detailLines = [...zeitTechnik, zeitInDetails, quellenHinweis, ...partialLines].filter(Boolean);
   const detailInner = `${frischeHtml}${detailLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}`;
-  // Mit „Belegter Stand“ am Handy sammelt die Zustandskarte die Kopf-Details in ihr einziges „Details“.
+  // Mit der Liste „Bisher bekannt“ sammelt die Zustandskarte die Kopf-Details in ihr einziges „Details“.
   if (sammler) sammler.html = detailInner;
   const statusDetails = !sammler && (detailLines.length || frischeHtml)
     ? `<details class="hstand-status-details"><summary>Details</summary>${detailInner}</details>` : "";
@@ -6942,7 +6953,7 @@ function renderHstandHeader(state, sammler) {
         <div class="hstand-head-actions">
           <span class="hstand-status hstand-status--${st.tone}">${escapeHtml(st.label)}</span>
         </div>
-      ${kurzHinweis ? `<p class="hstand-kurzhinweis">${escapeHtml(kurzHinweis)}</p>` : ""}
+      ${kurzHinweis || kurzTeilweise ? `<p class="hstand-kurzhinweis">${escapeHtml(kurzHinweis || kurzTeilweise)}</p>` : ""}
       ${timeLabel && !zeitInDetails ? `<p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${timeLabel.split(" · ").map(t => `<span class="hstand-zeit">${escapeHtml(t)}</span>`).join('<span class="hstand-zeit-trenner"> · </span>')}</span></p>` : ""}
       ${frischeInDetails ? "" : renderHstandFrische(state)}
       ${statusDetails}
@@ -6963,22 +6974,42 @@ function renderHstandWhy(state) {
     </section>`;
 }
 
+// Einstufungen und Herkunft in Worten, unter „Weitere Angaben“: Risiko, Chance, Zeiten, KI-Hinweis, Büroentwurf.
+function renderBriefingEinstufung(state) {
+  const teile = [["Risiko", hstandLevelChip(state.riskLevel, "risk")], ["Chance", hstandLevelChip(state.opportunityLevel, "chance")]]
+    .filter(([, chip]) => chip).map(([name, chip]) => `<span class="ui-einstufung">${name} ${chip}</span>`);
+  return teile.length ? `<p class="ui-briefing-einstufung">${teile.join("")}</p>` : "";
+}
+
+function renderBriefingHerkunft(state) {
+  const item = state.primaryItem || {};
+  const orientierung = state.tagesAnlass?.recommendation && state.tagesAnlass?.beleg;
+  const quelle = hstandText(item.zeitLabel) || hstandWhen(item.meldungAt);
+  const erstellt = hstandWhen(state.frischeVertrag?.lauf?.erzeugtAm);
+  const zeilen = [
+    [quelle ? `Quellenstand: ${quelle}` : "", erstellt ? `${briefing?.paketStatus?.zustand === "teilweise" ? "Teilfassung" : "Briefing"} erstellt: ${erstellt}` : ""].filter(Boolean).join(" · "),
+    orientierung ? "" : `${hstandText(state.recommendation) ? "KI-Empfehlung und Begründung" : "KI-Einordnung"}: Originalauszüge zu einzelnen Aussagen werden hier nicht mitgeliefert.`
+  ].filter(Boolean).map(t => `<p class="ui-briefing-herkunft">${escapeHtml(t)}</p>`);
+  const ohneEntwurf = hstandText(state.recommendation) && !orientierung && !briefingOfficeAvailable();
+  return `${zeilen.join("")}${ohneEntwurf ? '<p id="ui-office-binding-hint" class="ui-briefing-herkunft">Kein eindeutig zugeordneter Büroentwurf verfügbar.</p>' : ""}`;
+}
+
+function briefingOfficeAvailable() {
+  return Boolean(briefingOfficeDecision() && activeOfficeFormats().length);
+}
+
 function renderHstandRiskChance(state) {
   const risk = hstandText(state.riskOfNoAction);
-  const riskLevel = hstandLevelChip(state.riskLevel, "risk");
   const chance = hstandText(state.opportunitySummary);
-  const chanceLevel = hstandLevelChip(state.opportunityLevel, "chance");
-  const riskCard = (risk || riskLevel) ? `
-    <section class="hstand-card hstand-split hstand-risk" aria-label="Risiko bei Nichtreaktion">
-      ${hstandKicker(HELMUT_ICON_WARN, "Risiko bei Nichtreaktion", "risk")}
-      ${risk ? `<p class="hstand-body hstand-body--tight">${escapeHtml(uiSieText(risk))}</p>` : ""}
-      ${riskLevel}
+  const riskCard = risk ? `
+    <section class="hstand-card hstand-split hstand-risk" aria-label="Wenn Sie nichts tun">
+      ${hstandKicker(HELMUT_ICON_WARN, "Wenn Sie nichts tun", "risk")}
+      <p class="hstand-body hstand-body--tight">${escapeHtml(uiSieText(risk))}</p>
     </section>` : "";
-  const chanceCard = (chance || chanceLevel) ? `
+  const chanceCard = chance ? `
     <section class="hstand-card hstand-split hstand-chance" aria-label="Chance">
       ${hstandKicker(HELMUT_ICON_TREND, "Chance", "chance")}
-      ${chance ? `<p class="hstand-body hstand-body--tight">${escapeHtml(uiSieText(chance))}</p>` : ""}
-      ${chanceLevel}
+      <p class="hstand-body hstand-body--tight">${escapeHtml(uiSieText(chance))}</p>
     </section>` : "";
   if (!riskCard && !chanceCard) return "";
   return `<div class="hstand-duo">${riskCard}${chanceCard}</div>`;
@@ -7290,14 +7321,13 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     const verfahrenshinweis = hstandText(item.verfahrenshinweis);
     const quelle = hstandStandQuelle(item);
     // Ein belegter Sachstand ohne Tagesanlass trägt keine Dringlichkeitsstufe.
-    const kurzTitel = uiKurzAnWortgrenze(title, compactCustomerLayout() ? 58 : 90);
     // Kurzzeile: Quelle und Tag, ohne Uhrzeit (die volle Angabe steht im aufgeklappten Beleg).
     const quelleKurz = quelle ? [quelle.name, quelle.when ? String(quelle.when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "") : ""].filter(Boolean).map(t => `<span class="ui-kurzteil">${escapeHtml(t)}</span>`).join(" · ") : "";
     // Folge-Zeilen: ein Satz „Das heißt für Sie“, nur aus belegten Feldern (Begründung, sonst Empfehlung); sonst keine Zeile.
     const satzQuelle = folge ? (why || hstandText(item.recommendation)) : "";
     const satzKurz = satzQuelle ? uiKurzAnWortgrenze(uiSieText(satzQuelle), 110) : "";
     return `<article class="hstand-stand-item${istHinweis(item) ? " is-hinweis" : ""}" data-hstand-stand-item><details class="hstand-stand-details">
-      <summary><h3 class="hstand-primary-title"${kurzTitel !== title ? ` title="${escapeAttribute(title)}"` : ""}>${kurzTitel !== title ? `<span class="hstand-titel-kurz">${escapeHtml(kurzTitel)}</span><span class="hstand-titel-voll">${escapeHtml(title)}</span>` : escapeHtml(title)}</h3>${satzKurz ? `<span class="hstand-stand-satz">${escapeHtml(satzKurz)}</span>` : ""}${quelleKurz && !istHinweis(item) ? `<span class="hstand-stand-sub">${quelleKurz}</span>` : ""}</summary>
+      <summary><h3 class="hstand-primary-title">${escapeHtml(title)}</h3>${satzKurz ? `<span class="hstand-stand-satz">${escapeHtml(satzKurz)}</span>` : ""}${quelleKurz && !istHinweis(item) ? `<span class="hstand-stand-sub">${quelleKurz}</span>` : ""}</summary>
       ${verfahrenshinweis ? `<p class="hstand-stand-meta">${escapeHtml(verfahrenshinweis)}</p>` : ""}
       ${summary ? `<p class="hstand-body">${escapeHtml(uiSieText(summary))}</p>` : ""}
       ${why ? `<p class="hstand-body hstand-stand-why"><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
@@ -7311,8 +7341,8 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
   if (folge) return `<section class="hstand-card hstand-stand hstand-folge" aria-label="Weitere Vorgänge" data-hstand-folge>
     <div class="hstand-stand-list">${karten.join("")}</div>
   </section>`;
-  return `<section class="hstand-card hstand-stand" aria-label="Belegter Stand" data-hstand-stand>
-    ${hstandKicker(HELMUT_ICON_DOC, compactCustomerLayout() ? "Belegter Stand" : "Belegter Stand — keine heutige Tagespriorität", "accent")}
+  return `<section class="hstand-card hstand-stand" aria-label="Bisher bekannt" data-hstand-stand>
+    ${hstandKicker(HELMUT_ICON_DOC, "Bisher bekannt", "accent")}
     <div class="hstand-stand-list">${karten.join("")}</div>
   </section>`;
 }
@@ -7409,7 +7439,7 @@ function renderHstandStateCard(state, kind) {
         <span class="hstand-state-mark" aria-hidden="true">${isError ? "!" : "H"}</span>
         ${mitListe ? lageButton : `<p class="hstand-state-title">${escapeHtml(uiSieText(satz))}</p>${allgemeinerFehler ? "" : absatz(grund)}`}
         ${lageLine}${mitListe ? "" : lageButton}
-        ${detailInhalt ? `<details class="ui-source-evidence hstand-state-details"><summary>${mitListe ? "Zum Stand dieser Ausgabe" : "Details"}</summary>${detailInhalt}</details>` : ""}
+        ${detailInhalt ? `<details class="ui-source-evidence hstand-state-details"><summary>${mitListe && !quiet ? "Was noch fehlt" : "Details"}</summary>${detailInhalt}</details>` : ""}
       </div>
     </section>`;
 }

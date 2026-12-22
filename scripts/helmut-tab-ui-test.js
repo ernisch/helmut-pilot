@@ -181,7 +181,7 @@ check("Voll: rendert den Stand (.hstand), nicht den Leerzustand",
 check("Neuer Kopf: persönliches Briefing",
   html.includes("Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.") && !html.includes("Dein aktueller Stabschefstand"));
 check("Briefing: Mandatsbezug und Quellenanlass stehen beim belegten Pruefschritt",
-  html.includes("Mandatsbezug und Anlass"));
+  html.includes("Warum das wichtig ist"));
 check("Unbelegte Risiko-/Chancenbadges werden nicht aus globalen KO-Feldern erzeugt",
   !/hstand-level--risk|hstand-level--chance/.test(html));
 check("Sektionsmarke bleibt am tatsaechlich belegten Stand sichtbar",
@@ -206,7 +206,7 @@ check("Pruefanlass zeigt die aus dem Original abgeleitete begrenzte Empfehlung",
   html.includes("Möglicher nächster Schritt") && html.includes("ob die angekündigten Nachbesserungen inzwischen vorliegen"));
 check("Voll: Tagesanlass sichtbar, Lage-Einordnung nicht kopiert",
   html.includes("Ankündigung vom 2026-07-07") && html.includes("nicht bestätigt") && !html.includes("Die Debatte gewinnt an Dynamik"));
-check("Pruefanlass erfindet kein Risiko bei Nichtreaktion", !html.includes("Risiko bei Nichtreaktion"));
+check("Pruefanlass erfindet kein Risiko bei Nichtreaktion", !html.includes("Wenn Sie nichts tun") && !html.includes("Risiko bei Nichtreaktion"));
 check("Pruefanlass erfindet keine hohe Chance", !/hstand-chance/.test(html));
 check("Pruefanlass erzeugt keine unbelegte Presse-/Formatanweisung",
   !html.includes("Empfohlene Kommunikation") && !html.includes("Pressemitteilung"));
@@ -236,14 +236,14 @@ for (const [name, state] of [
   const ohneEmpfehlungHtml = api.render();
   const hero = api.hero(state);
   check(`${name}: gespeicherter Anlass wird als Warum heute relevant angezeigt`,
-    ohneEmpfehlungHtml.includes("Mandatsbezug und Anlass")
+    ohneEmpfehlungHtml.includes("Warum das wichtig ist")
     && hero.includes(api.esc(api.sie(state.whyItMatters))));
   check(`${name}: aus Original gewonnene Pruefempfehlung ist keine automatische Bueroaufforderung`,
     !/data-briefing-office|Ihr nächster Schritt|Entwurf im Büro öffnen|Begründung:|KI-Empfehlung/.test(hero)
     && !hero.includes("Prüfen Sie die Einordnung und Quellen zu diesem Vorgang."));
   const ohneWarum = api.hero({ ...state, whyItMatters: "" });
   check(`${name}: leeres Warum erzeugt keinen Relevanzplatzhalter`,
-    !/Warum heute relevant|Mandatsbezug und Anlass|Begründung:|ui-recommendation-why/.test(ohneWarum));
+    !/Warum heute relevant|Warum das wichtig ist|Begründung:|ui-recommendation-why/.test(ohneWarum));
 }
 api.setBriefing(briefingWith(fullState));
 
@@ -253,8 +253,8 @@ api.setBriefing(briefingWith(fullState));
 const idx = (s) => html.indexOf(s);
 check("Mobil-Reihenfolge: Hauptvorgang mit nächstem Schritt, Kontext und Quellen",
   idx("ui-briefing-hero") >= 0 && idx("ui-briefing-hero") < idx("Möglicher nächster Schritt") &&
-  idx("Möglicher nächster Schritt") < idx("Mandatsbezug und Anlass") &&
-  idx("Mandatsbezug und Anlass") < idx("Beleg für die Vorbereitung") &&
+  idx("Möglicher nächster Schritt") < idx("Warum das wichtig ist") &&
+  idx("Warum das wichtig ist") < idx("Beleg für die Vorbereitung") &&
   idx("Beleg für die Vorbereitung") < html.lastIndexOf("1 Quelle"));
 
 // KEINE Kostenwerte im Markup.

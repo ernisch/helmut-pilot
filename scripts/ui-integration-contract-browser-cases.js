@@ -118,8 +118,9 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
     await nav("helmut");
     verify("Briefing still displays saved content",await waitFor("!!document.querySelector('.ui-briefing-hero')"));
     verify("no manual refresh or replacement button next to status",await evaluate("!document.querySelector('[data-refresh-helmut],.ui-briefing-status button')"));
-    const savedMeta=await evaluate("document.querySelector('.hstand-meta-line').textContent");
-    verify("source and stored creation times remain visible",savedMeta.includes("Quellenstand:") && savedMeta.includes("10:20")
+    const savedMeta=await evaluate("document.querySelector('.ui-briefing-herkunft').textContent");
+    verify("one stored creation time stays visible in the header",await evaluate("document.querySelector('.hstand-meta-line').textContent.includes('06:15')"));
+    verify("source and stored creation times remain available and separate",savedMeta.includes("Quellenstand:") && savedMeta.includes("10:20")
       && savedMeta.includes("Briefing erstellt:") && savedMeta.includes("06:15"),savedMeta);
     await screenshot("briefing-without-refresh");
     const savedTitle="Neu gespeicherter synthetischer Vorgang";

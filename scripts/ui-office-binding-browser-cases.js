@@ -216,7 +216,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     const before=writes.length;
     await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());persistView('helmut');currentView='helmut';loadBriefing().then(()=>true)");
     verify(kind+" cannot cause generation",await waitFor("!officeDraftsGenerating") && writes.length===before);
-    verify(kind+" disables handoff honestly",await evaluate("!!document.querySelector('[data-briefing-office]:disabled') && document.querySelector('#ui-office-binding-hint')?.textContent.includes('Kein eindeutig zugeordneter Büroentwurf')"));
+    verify(kind+" offers no handoff and names the reason",await evaluate("!document.querySelector('[data-briefing-office]') && document.querySelector('#ui-office-binding-hint')?.textContent.includes('Kein eindeutig zugeordneter Büroentwurf')"));
     verify(kind+" rejects handoff without fallback",await evaluate("openOfficeForBriefing()===false && selectedOfficeDraft===null && currentView==='helmut'") && writes.length===before);
   }
   for (const kind of ["land-mandate","unknown-mandate","fachfremder-ausschuss"]) {
