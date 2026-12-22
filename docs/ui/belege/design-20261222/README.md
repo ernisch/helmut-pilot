@@ -31,6 +31,9 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
   mit KI-Hinweis und „Teilen“ bzw. „Text kopieren“ direkt darunter. Quellen- und Lizenzhinweise stehen in Formatwahl und
   Entwurf. Formatwahl heißt „Was möchten Sie erstellen?“, Fehlermeldungen in Alltagssprache mit gleicher Bedeutung.
   Geprüft mit erfundenen Themen in fünf Breiten, auch Fehler und Teilen-Ausfall; echte Themen lagen nicht vor.
+  Orientierung (22.12.2026, nach der Abnahme ergänzt, Abnahme dafür offen): Die aktive Seite ist in der Navigation blau und
+  hat ein gefülltes Zeichen. Verschwindet der Seitentitel beim Scrollen, nennt die Kopfleiste die Seite und bleibt am Handy
+  stehen. Bild: `orientierung-smartphone.png`.
   Leere und gestörte Zustände (22.12.2026): auf allen vier Seiten dieselbe Karte, Schrift, Breite und derselbe Hintergrund.
   Lage und Radar nennen „Noch nicht erstellt“ bzw. „Stand nicht verfügbar“. Das Büro nennt eine Störung, statt nur leer zu
   wirken. Der Störungstext ist in Alltagssprache und sagt weiter, dass es kein ruhiger Tag ist.

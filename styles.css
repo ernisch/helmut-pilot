@@ -11829,3 +11829,15 @@ html, body { background: var(--hl-bg); }
 #app .app-frame.view-radar .radar2-leerstand { margin-top: 15px; }
 #app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss) > .hstand-state-details:not([open]) { margin: 2px 0 -12px; }
 #app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss) > .secondary-button { margin-top: 2px; min-height: 44px; }
+
+/* 13 · Orientierung: aktive Seite in Blau mit gefuelltem Zeichen, Seitenname in der Leiste, sobald der Titel weg ist. */
+#app .app-frame .mobile-dock button.active, #app .app-frame .mobile-dock button.active :is(.ui-icon, svg) { color: var(--hl-accent) !important; }
+#app .app-frame .sidebar .nav-list button.active { color: var(--hl-accent); background: color-mix(in srgb, var(--hl-accent) 12%, transparent); font-weight: 600; }
+#app .app-frame .sidebar .nav-list button.active :is(.ui-icon, svg, span) { color: var(--hl-accent); }
+#app .app-frame .ui-seitenname .topbar .ui-compact-title { display: block; visibility: visible; opacity: 1; flex: 1 1 auto; padding: 0; font: 600 17px/1.2 var(--hl-sans); letter-spacing: -.01em; color: var(--hl-text); }
+#app .app-frame .ui-seitenname .topbar .topbar-brand { display: none; }
+@media (max-width: 767px) {
+  #app .app-frame .content-shell.ui-seitenname .topbar { min-height: 0; padding: calc(4px + env(safe-area-inset-top, 0px)) 16px 4px; background: color-mix(in srgb, var(--hl-bg) 94%, transparent); -webkit-backdrop-filter: saturate(160%) blur(20px); backdrop-filter: saturate(160%) blur(20px); border-bottom: 1px solid var(--hl-sep); }
+  /* Der Name nuetzt nur, wenn die Leiste stehen bleibt; dafuer ist sie jetzt flacher. */
+  #app .app-frame .content-shell.ui-seitenname.ui-topbar-hidden .topbar { transform: none; opacity: 1; pointer-events: auto; }
+}

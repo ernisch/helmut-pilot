@@ -4675,6 +4675,7 @@ function render() {
     // Design-Ruhe 17.12.2026: Die Kopfleiste gleitet beim Runterscrollen weg und kommt beim Hochscrollen zurück
     // (nur Darstellung; Inhalt und Bedienung der Leiste bleiben unverändert).
     let letzteScrollPosition = page.scrollTop;
+    const hauptansicht = ["helmut", "briefing", "radar", "office", "office-detail"].includes(currentView);
     const syncCompactHeader = () => {
       const jetzt = page.scrollTop;
       const diff = jetzt - letzteScrollPosition;
@@ -4682,6 +4683,11 @@ function render() {
       if (jetzt <= 160 || diff < -6) page.parentElement.classList.remove("ui-topbar-hidden");
       else if (diff > 6) page.parentElement.classList.add("ui-topbar-hidden");
       if (Math.abs(diff) > 6) letzteScrollPosition = jetzt;
+      // Sobald der grosse Seitentitel unter der Kopfleiste verschwindet, nennt die Leiste die Seite (Briefing, Lage, Radar, Büro).
+      const titel = hauptansicht ? Array.from(page.querySelectorAll("h1")).find(h => h.offsetHeight) : null;
+      const leiste = page.parentElement.querySelector(".topbar");
+      page.parentElement.classList.toggle("ui-seitenname", hauptansicht && jetzt > 0
+        && (titel ? titel.getBoundingClientRect().bottom <= page.getBoundingClientRect().top + Math.min(leiste?.offsetHeight || 64, 72) : jetzt > 84));
     };
     syncCompactHeader();
     page.addEventListener("scroll", syncCompactHeader, { passive: true });
@@ -4780,6 +4786,19 @@ window.addEventListener("popstate", event => {
   if (mandateSwitchPending) { uiLageHistoryPending = true; return; }
   restoreLageHistory(event.state);
 });
+
+// Aktive Seite: dasselbe Zeichen ausgefuellt, damit sie nicht nur an der Farbe erkennbar ist.
+function uiNavIcon(id) {
+  const voll = {
+    helmut: '<path d="M12 3 3.5 9.6V21h6.2v-6.6h4.6V21h6.2V9.6z" fill="currentColor"/>',
+    briefing: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M6.4 2.2h7.9l4.9 4.9v13.3a1.4 1.4 0 0 1-1.4 1.4H6.4A1.4 1.4 0 0 1 5 20.4V3.6A1.4 1.4 0 0 1 6.4 2.2zM8.7 11.2v1.7h6.8v-1.7zM8.7 15.2v1.7h6.8v-1.7z"/>',
+    radar: '<circle cx="12" cy="12" r="8.9" stroke-width="2"/><circle cx="12" cy="12" r="4.8" fill="currentColor" stroke="none"/>',
+    office: '<path d="M8.5 6.5V4h7v2.5" stroke-width="1.9"/><path fill="currentColor" stroke="none" d="M4.6 6.2h14.8a2.4 2.4 0 0 1 2.4 2.4v3.1H2.2V8.6a2.4 2.4 0 0 1 2.4-2.4zM2.2 13.3h19.6v6.1a2.4 2.4 0 0 1-2.4 2.4H4.6a2.4 2.4 0 0 1-2.4-2.4z"/>'
+  }[id];
+  return isMobileNavActive(id) && voll
+    ? `<svg class="ui-icon ui-icon--voll" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${voll}</svg>`
+    : uiIcon(id);
+}
 
 function uiIcon(name) {
   const paths = {
@@ -4927,7 +4946,7 @@ function renderSidebar() {
       <div>
         <div class="brand"><span>Helmut</span><small>Was jetzt zählt.</small></div>
         <nav class="nav-list" aria-label="Hauptnavigation">
-          ${navItems.map(([id, label]) => `<button class="${isMobileNavActive(id) ? "active" : ""}" ${isMobileNavActive(id) ? 'aria-current="page"' : ""} type="button" data-view="${id}">${uiIcon(id)}<span>${label}</span>${id === "helmut" && hasNewHelmutAssessment() ? `<i class="helmut-new-dot"></i>` : ""}</button>`).join("")}
+          ${navItems.map(([id, label]) => `<button class="${isMobileNavActive(id) ? "active" : ""}" ${isMobileNavActive(id) ? 'aria-current="page"' : ""} type="button" data-view="${id}">${uiNavIcon(id)}<span>${label}</span>${id === "helmut" && hasNewHelmutAssessment() ? `<i class="helmut-new-dot"></i>` : ""}</button>`).join("")}
           ${roleNavItems().map(([id, label]) => `<button class="${currentView === id ? "active" : ""}" type="button" data-view="${id}">${label}</button>`).join("")}
         </nav>
       </div>
@@ -4951,7 +4970,7 @@ function renderMobileDock() {
     <nav class="mobile-dock" aria-label="Mobile Navigation" ${onboardingActive ? "inert" : ""}>
       ${mobileNavItems.map(([id, label]) => `
         <button class="nav-${escapeAttribute(id)} ${isMobileNavActive(id) ? "active" : ""}" ${isMobileNavActive(id) ? 'aria-current="page"' : ""} type="button" data-view="${id}">
-          ${uiIcon(id)}
+          ${uiNavIcon(id)}
           ${id === "office" && actionableOfficeTaskCount() ? `<i>${escapeHtml(String(actionableOfficeTaskCount()))}</i>` : ""}
           ${id === "helmut" && hasNewHelmutAssessment() ? `<i class="helmut-new-dot"></i>` : ""}
           ${escapeHtml(label)}
@@ -4985,7 +5004,7 @@ function uiStatusTon(label) {
 function renderTopbar() {
   const hasUpdates = hasUnreadUpdates();
   const statusLabel = displayStatusLabel();
-  const title = ({ helmut: "Briefing", briefing: "Politische Lage", radar: "Radar", office: "Büro", "office-detail": "Büro", settings: "Profil & Einstellungen", "profile-settings": "Mandat", "profile-topics": "Schwerpunkte", "profile-style": "Schreibstil", admin: "Admin", "daily-input": "Tagesinput" })[currentView] || "Helmut";
+  const title = ({ helmut: "Briefing", briefing: "Lage", radar: "Radar", office: "Büro", "office-detail": "Büro", settings: "Profil & Einstellungen", "profile-settings": "Mandat", "profile-topics": "Schwerpunkte", "profile-style": "Schreibstil", admin: "Admin", "daily-input": "Tagesinput" })[currentView] || "Helmut";
   const tone = uiStatusTon(statusLabel);
   return `
     <header class="topbar">
