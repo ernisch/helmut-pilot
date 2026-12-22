@@ -652,10 +652,42 @@ test("Ortsbezug oder Fachwort in einer unpolitischen Meldung macht aus der niedr
     ["Weihnachtsmarkt in Wolfenbüttel endet", "Der Weihnachtsmarkt in Wolfenbüttel ist am Sonntag zu Ende gegangen."],
     ["Bundesminister besucht Salzgitter", "Der Bundesminister hat am Montag den Weihnachtsmarkt in Salzgitter besucht."],
     ["Tipps für den Winter", "Die Schauspielerin spricht über die Pflege der Haut im Winter. Sie empfiehlt eine Creme mit viel Fett."],
-    ["Fußballer geht in Rente", "Der Fußballer geht nach der Saison in Rente. Der Verein dankt ihm für viele Jahre."]
+    ["Das Gesetz der Serie", "Der Fußballer geht nach der Saison in Rente."],
+    ["Fußballer geht in Rente", "Der Fußballer geht nach der Saison in Rente. Der Verein dankt ihm für viele Jahre."],
+    ["Proteste in Paris", "Der französische Premierminister äußert sich zur Rente. Die Proteste in Paris dauern an."],
+    ["Besuch in Tokio", "Der japanische Gesundheitsminister besucht eine Schule für Pflege in Tokio."],
+    ["Ausland 1", "Die italienische Ministerpräsidentin spricht über die Rente. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ausland 2", "Das japanische Gesundheitsministerium wirbt für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ausland 3", "Die Koalition in Israel spricht über die Rente. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ohne Bezug 1", "Frankreichs Arbeitsministerin will die Rente umbauen. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ohne Bezug 2", "Die kanadische Gesundheitsministerin wirbt für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ohne Bezug 3", "Eine große Koalition der Fans kümmert sich um die Pflege des Rasens. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ohne Bezug 4", "Eine Koalition einiger Vereine kümmert sich um die Pflege des Rasens. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Riesling Kabinett", "Der Winzer stellt einen Riesling Kabinett vor. Die Pflege der Reben ist aufwendig."],
+    ["Rasenpflege", "Eine Koalition der Fans kümmert sich um die Pflege des Rasens."],
+    ["Blutprodukte", "Die leichte Fraktion des Blutes wird für die Pflege von Wunden genutzt."],
+    ["Im Rudel", "Im Rudel gilt das Gesetz des Stärkeren. Zur Pflege des Fells gibt es Tipps."]
   ]) assert.equal(baue(title, summary), false, title);
   for (const [title, summary] of [
     ["Neue Regeln für die Pflege", "Das Bundesministerium für Gesundheit hat neue Regeln für die Pflege vorgelegt."],
+    ["Umbau geplant", "Die Bundesgesundheitsministerin will die Pflege umbauen. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Urteil gefallen", "Das Bundessozialgericht hat sich zur Pflege geäußert. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Neue Aufgaben", "Das Pflegekompetenzgesetz gibt Fachkräften in der Pflege neue Aufgaben."],
+    ["Antrag im Parlament", "Die SPD-Fraktion spricht über neue Aufgaben in der Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 1", "Arbeitsministerin Bas will die Rente umbauen. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 2", "Gesundheitsministerin Warken stellt Pläne für die Pflege vor. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 3", "Die Linksfraktion fordert mehr Geld für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 4", "Die schwarz-rote Koalition spricht über die Rente. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 5", "Die Koalition von Union und SPD spricht über die Rente. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 6", "Das Kabinett verabschiedet neue Regeln für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 7", "Die niedersächsische Landesministerin wirbt für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 8", "Die Regierungsfraktionen sprechen über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 9", "Die Fraktion Bündnis 90/Die Grünen spricht über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Weitere Meldung 1", "Neue Regeln für die Pflege sind laut Unterlagen aus Ministerien der Länder geplant. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Weitere Meldung 2", "Die Koalition in Hannover streitet über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Weitere Meldung 3", "Die Koalition einigt sich auf neue Regeln für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Neue Regeln beschlossen", "Das Kabinett hat neue Regeln für die Pflege beschlossen. Sie gelten ab Januar."],
+    ["Streit im Bündnis", "Die Koalition spricht weiter über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
     ["Rente steigt", "Die Bundesregierung hat Zahlen zur Rente vorgelegt. Die Anpassung gilt ab Juli."]
   ]) assert.equal(baue(title, summary), true, title);
 });

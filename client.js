@@ -5769,7 +5769,7 @@ function renderLageViewInhalt() {
     : "Stand: Vortag."} Die Lage für heute folgt, sobald das neue Briefing erstellt ist.</p>` : "";
   return `${header}${vortagHinweis}
     ${data.demo ? '<p class="ui-preview-label">Beispiel-Lage · Demodaten</p>' : ""}
-    ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", "Ein Absatz fehlt, weil sein Bezug zu Ihrem Profil nicht belegt ist.") + '</div>' : ""}
+    ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", /vollständig belegt/.test(data.teilstand.hinweis || "") ? "Ein Absatz fehlt, weil er nicht vollständig belegt ist." : "Ein Absatz fehlt, weil sein Bezug zu Ihrem Profil nicht belegt ist.") + '</div>' : ""}
     ${data.qualitaet?.datumZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", "Ein Absatz fehlt, weil ein Datum darin nicht belegt ist.") + '</div>' : ""}
     ${data.qualitaet?.absatzZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", "Ein Absatz fehlt, weil er nicht vollständig belegt ist.") + '</div>' : ""}
     ${disruption ? `<div data-ui-lage-partial>${renderUiEmpty("Lage nur teilweise verfügbar", `${disruption.sub} Vorhandene Vorgangskarten bleiben sichtbar.`)}</div>` : ""}
