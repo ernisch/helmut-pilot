@@ -4995,7 +4995,7 @@ function renderTopbar() {
       </button>
       <span class="topbar-brand">Helmut</span>
       <div class="topbar-meta">
-        <span class="ui-status ui-status--${tone}${["helmut", "briefing", "radar"].includes(currentView) && tone !== "error" && !previewMode ? " ui-status--unter-titel" : ""}"><i aria-hidden="true"></i><span data-berlin-clock>${renderBerlinClockLabel(statusLabel)}</span></span>
+        <span class="ui-status ui-status--${tone}${["helmut", "briefing", "radar", "office", "office-detail"].includes(currentView) && tone !== "error" && !previewMode ? " ui-status--unter-titel" : ""}"><i aria-hidden="true"></i><span data-berlin-clock>${renderBerlinClockLabel(statusLabel)}</span></span>
         <button class="update-heart ${hasUpdates ? "has-updates" : ""}" type="button" data-updates aria-expanded="${updatesOpen ? "true" : "false"}" title="${hasUpdates ? "Mitteilungen anzeigen" : "Keine neuen Mitteilungen"}" aria-label="${hasUpdates ? "Mitteilungen anzeigen" : "Keine neuen Mitteilungen"}">
           ${uiIcon("bell")}
           <i></i>
@@ -5709,12 +5709,11 @@ function renderLageViewInhalt() {
   // Stand-Zeile unter dem Titel wie in Briefing und Radar: links die Frische, rechts „Details“.
   const checked = lageCheckedLabel(data && data.latestUpdatedAt);
   const freshness = lageFreshnessLabel(items);
-  const stand = checked || freshness;
-  // Sind Auswertung und neueste Quelle von heute, genügt eine Zeile; die Auswertungszeit steht dann unter „Details“.
-  // Ist die Quelle älter als die Auswertung, bleiben beide getrennt sichtbar.
-  const beideHeute = checked.includes(": heute,") && /^Neueste Quelle (von )?heute/.test(freshness);
-  const standzeile = items.length && stand ? `<p class="ui-lage-stand"><span data-lage-stand>${escapeHtml(beideHeute ? freshness : stand)}</span>${checked && freshness && !beideHeute ? `<span data-lage-source-recency>${escapeHtml(freshness)}</span>` : ""}</p>` : "";
-  const lageDetailInhalt = `${items.length && beideHeute ? `<p>${escapeHtml(checked)}</p>` : ""}${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
+  const stand = freshness || checked;
+  // Eine Zeitangabe wie im Briefing: offen steht das Alter der neuesten Quelle, weil es die Lage begrenzt.
+  // Die Auswertungszeit steht getrennt unter „Details“; nur ohne Quellendatum tritt sie an diese Stelle.
+  const standzeile = items.length && stand ? `<p class="ui-lage-stand"><span data-lage-stand>${escapeHtml(stand)}</span></p>` : "";
+  const lageDetailInhalt = `${items.length && checked && freshness ? `<p data-lage-auswertung>${escapeHtml(checked)}</p>` : ""}${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
   // „Aktuell“ steht nur da, wenn die Lage weder leer noch gestört noch ein Teil- oder Vortagsstand ist.
   const statusLabel = displayStatusLabel(), statusTon = uiStatusTon(statusLabel);
   const eingeschraenkt = !items.length || Boolean(data && (lageDisruption(data) || data.vomVortag || data.teilstand || data.qualitaet?.datumZurueckgehalten));
@@ -6819,7 +6818,7 @@ function renderUiBriefingColumns(state) {
   const rs = briefing && briefing.currentRadarState;
   // Dieselbe geprüfte Anzeige wie im Radartab, keine historischen Rohzuordnungen.
   const radarSummary = (rs?.anzeige || rs)?.summary;
-  const radarLine = rs && rs.available !== false && radarSummary ? [radarSummary.line1, radarSummary.line2].filter(Boolean).join(" ") : "";
+  const radarLine = rs && rs.available !== false && radarSummary ? radarSatzSchlicht([radarSummary.line1, radarSummary.line2].filter(Boolean).join(" ")) : "";
   const radar = radarLine ? `<section class="ui-col" aria-label="Radar">
       <p class="ui-col-kicker">${uiIcon("radar")}<span>Radar</span></p>
       <p>${escapeHtml(uiSieText(radarLine))}</p>
@@ -8408,14 +8407,20 @@ function renderOfficeView() {
   if (selectedCard) selectedOfficeDraft = uiOfficeSelection(selectedCard.decision, selectedCard.format);
   else selectedOfficeDraft = null;
   const draftCount = topDecisions.reduce((count, decision) => count + officeExistingDrafts(decision).length, 0);
+  // Nullen zählen nichts auf: ohne Thema sagt es die Karte, ohne Entwurf genügt die Zahl der Themen.
+  const zahl = [topDecisions.length ? `${topDecisions.length} ${topDecisions.length === 1 ? "Thema" : "Themen"}` : "",
+    draftCount ? `${draftCount} ${draftCount === 1 ? "Entwurf" : "Entwürfe"}` : ""].filter(Boolean).join(" · ");
+  // Die Uhr im Kopf entfällt; ein nicht aktueller Stand bleibt als Text sichtbar.
+  const standLabel = displayStatusLabel();
+  const stand = !previewMode && uiStatusTon(standLabel) === "stale" ? `<p class="buero-stand">${escapeHtml(standLabel.replace(/^Briefing noch /, "Noch "))}</p>` : "";
   return `
     <div class="buero-view">
-      ${!detailOpen ? `<header class="ui-page-header buero-overview-header">${uiKopfDatum() ? `<p class="ui-date">${escapeHtml(uiKopfDatum())}</p>` : ""}<h1>Büro</h1><p class="ui-page-subtitle" data-office-count>${topDecisions.length} ${topDecisions.length === 1 ? "Thema" : "Themen"} · ${draftCount} ${draftCount === 1 ? "Entwurf" : "Entwürfe"}</p></header>` : ""}
+      ${!detailOpen ? `<header class="ui-page-header buero-overview-header">${uiKopfDatum() ? `<p class="ui-date">${escapeHtml(uiKopfDatum())}</p>` : ""}<h1>Büro</h1>${stand}${zahl ? `<p class="ui-page-subtitle" data-office-count>${zahl}</p>` : ""}</header>` : stand}
       <div class="ui-master-detail ui-office-workspace ${detailOpen ? "is-detail" : ""}">
         ${!detailOpen ? `<div class="buero-draft-list ui-master" aria-label="Themen im Büro">
           ${topDecisions.slice(0, 2).map((decision) => renderOfficeDraftCard(decision)).join("")}
           ${topDecisions.length > 2 ? `<details class="buero-more-topics" data-office-more ${officeTopicsExpanded ? "open" : ""}><summary>Weitere Themen <span>(${topDecisions.length - 2})</span>${uiIcon("chevron")}</summary>${topDecisions.slice(2).map(decision => renderOfficeDraftCard(decision)).join("")}</details>` : ""}
-          ${!topDecisions.length ? renderUiEmpty("Noch kein belastbarer Anlass", "Sobald ein belegtes Thema vorliegt, können Sie hier ein Format wählen und einen Entwurf erstellen.") : ""}
+          ${!topDecisions.length ? renderUiEmpty("Noch kein Thema für einen Entwurf", "Sobald ein belegtes Thema vorliegt, können Sie hier einen Entwurf erstellen.") : ""}
         </div>` : `<aside class="ui-detail ui-office-detail" aria-label="Entwurf im Detail">${selectedOfficeDraft ? renderOfficeDraftDetail() : `<button type="button" class="buero-back-btn" data-office-back>${uiIcon("back")} Büro</button>${renderUiEmpty("Entwurf nicht eindeutig zugeordnet", "Öffnen Sie einen vorhandenen Anlass, um den Text und seine Quellen zu prüfen.")}`}</aside>`}
       </div>
     </div>`;
@@ -8833,7 +8838,7 @@ function renderRadarInner(state) {
         ${state.dynamics?.length || !radarOpenableItems(fullState.dynamics).length ? renderRadarDynamics(state, quellenzeiten) : ""}
         ${(state.articles?.length || Number(state.lageDoppelt) > 0) ? renderRadarArticles(state, quellenzeiten) : ""}
       `;
-  const more = visibleCount > 3 ? `<button class="secondary-button" type="button" data-radar-expand="all" aria-expanded="${radarSignalsExpanded}">${radarSignalsExpanded ? "Weniger anzeigen" : `Alle Signale anzeigen (${visibleCount})`}</button>` : "";
+  const more = visibleCount > 3 ? `<button class="secondary-button" type="button" data-radar-expand="all" aria-expanded="${radarSignalsExpanded}">${radarSignalsExpanded ? "Weniger anzeigen" : `Alle Hinweise anzeigen (${visibleCount})`}</button>` : "";
   return `${renderRadarHeader(fullState, quellenzeiten)}${body}${more}`;
 }
 
@@ -8858,6 +8863,16 @@ function radarVerarbeitungHeute(state) {
     && radarIsToday(new Date(erzeugt)) ? nachweis : null;
 }
 
+// Gleiche Form wie in der Lage: „Neueste Quelle vom 18. Dezember“, ältere Jahre mit Jahreszahl, nie eine Uhrzeit.
+function radarKopfDatum(iso) {
+  if (!radarTime(iso)) return "";
+  const d = new Date(iso);
+  if (radarIsToday(d)) return "Neueste Quelle von heute";
+  const jahr = t => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", year: "numeric" }).format(t);
+  return `Neueste Quelle vom ${new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long",
+    ...(jahr(d) === jahr(new Date()) ? {} : { year: "numeric" }) }).format(d)}`;
+}
+
 function renderRadarHeader(state, quellenzeiten) {
   const jetzt = Date.now();
   let updated = null, kalenderSichtbar = false;
@@ -8872,7 +8887,7 @@ function renderRadarHeader(state, quellenzeiten) {
   const disruption = radarDisruption(state);
   const stale = state?.status === "stale" || state?.emptyState?.kind === "stale";
   const fresh = Boolean(sourceDate && radarIsToday(new Date(updated)) && !disruption && !stale);
-  const label = sourceDate ? `${stale ? "Letzter angezeigter Quellenstand" : "Neueste angezeigte Quelle"}: ${sourceDate}`
+  const label = sourceDate ? radarKopfDatum(updated)
     : (previewMode ? "Vorschau" : (quellenzeiten.length ? "Ohne belegtes Quellendatum" : "Kein Quellendatum für diese Ansicht"));
   const created = state && state.generatedAt && Number.isFinite(Date.parse(state.generatedAt))
     ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(state.generatedAt)) : "";
@@ -8885,7 +8900,7 @@ function renderRadarHeader(state, quellenzeiten) {
     : geprueft ? "Die erforderlichen Quellen wurden für diesen Stand geprüft."
     : radarNamenssucheLeertext(state) ? "Die Quellenabdeckung ist nicht ausgewiesen."
     : "Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.";
-  const provenance = `<p class="radar2-refresh-note" data-radar-provenance>${escapeHtml(`${created ? `Ansicht erstellt: ${created}. ` : ""}${abdeckung}`)}</p>`;
+  const provenance = `<p class="radar2-refresh-note" data-radar-provenance>${escapeHtml(`${created ? `Ansicht erstellt: ${created}. ` : ""}${sourceDate ? "Das Quellendatum bezieht sich auf die hier gezeigten Hinweise. " : ""}${abdeckung}`)}</p>`;
   const disruptionNote = disruption && radarStateHasContent(state)
     ? `<p class="radar2-refresh-note" data-radar-read-error>${escapeHtml(disruption.title)}. ${escapeHtml(disruption.sub)} Vorhandene Inhalte bleiben sichtbar.</p>` : "";
   const zeigeStandHinweis = stale && radarStateHasContent(state);
@@ -8914,6 +8929,14 @@ function renderRadarHeader(state, quellenzeiten) {
 }
 
 // --- Persönliche Zusammenfassung --------------------------------------------
+// Gespeicherte Sätze schlicht anzeigen; Zahl und Aussage bleiben unverändert.
+function radarSatzSchlicht(satz) {
+  return uiSieText(String(satz || ""))
+    .replace(/\bEine angezeigte Quelle nennt Ihren Namen\b/, "Eine Quelle nennt Sie")
+    .replace(/\b(\d+) angezeigte Quellen nennen Ihren Namen\b/, "$1 Quellen nennen Sie")
+    .replace(/\bSignale\b/g, "Hinweise");
+}
+
 function renderRadarSummary(state) {
   const s = state.summary || {};
   const dynamics = radarOpenableItems(state.dynamics).filter(item => !Object.hasOwn(item, "terminTag")).length;
@@ -8928,7 +8951,7 @@ function renderRadarSummary(state) {
         : environment > 1 ? `${environment} Entwicklungen aus Ihrem politischen Umfeld sind relevant.` : "";
   const lines = [s.line1, line2].filter(Boolean);
   if (!lines.length) return "";
-  const html = lines.map((ln) => `<span class="radar2-summary-line">${radarHighlight(uiSieText(ln))}</span>`).join("");
+  const html = lines.map((ln) => `<span class="radar2-summary-line">${radarHighlight(radarSatzSchlicht(ln))}</span>`).join("");
   return `
     <section class="radar2-summary" aria-label="Zusammenfassung">
       <div class="radar2-summary-icon" aria-hidden="true">${radarIcon("radar")}</div>
@@ -9034,7 +9057,7 @@ function renderRadarEnvironment(state, quellenzeiten) {
   // ECHTE erweiterte Liste (Daten liegen vor) hinter einem segmentspezifischen Button.
   const RADAR_ENV_PREVIEW = 3;
   const shown = (radarSignalsExpanded || radarEnvExpanded) ? items : items.slice(0, RADAR_ENV_PREVIEW);
-  const list = shown.length ? renderRadarQuellenliste(shown, renderRadarEnvRow, quellenzeiten) : radarEmptyHint(state?.environmentPreviewHidden ? "Weitere belegte Hinweise finden Sie unter „Alle Signale anzeigen“." : radarSectionEmptyText(state, active === "party" ? "Partei- oder Fraktionssignale" : active === "constituency" ? "Wahlkreishinweise" : "Ausschusshinweise"));
+  const list = shown.length ? renderRadarQuellenliste(shown, renderRadarEnvRow, quellenzeiten) : radarEmptyHint(state?.environmentPreviewHidden ? "Weitere belegte Hinweise finden Sie unter „Alle Hinweise anzeigen“." : radarSectionEmptyText(state, active === "party" ? "Partei- oder Fraktionshinweise" : active === "constituency" ? "Wahlkreishinweise" : "Ausschusshinweise"));
   const more = !radarSignalsExpanded && items.length > RADAR_ENV_PREVIEW
     ? `<button class="radar2-more-link radar2-more-link--block" type="button" data-radar-expand="environment">${radarEnvExpanded ? "Weniger anzeigen" : `${escapeHtml(seg.more)} (${items.length})`} <span aria-hidden="true">›</span></button>`
     : "";
@@ -9247,7 +9270,7 @@ function renderRadarEmpty(state) {
     : stale ? "Keine belegten Hinweise in diesem älteren Stand"
     : explicitGap ? (es.headline || "Radarstand nicht aktuell")
     : gepruefteRuhe ? "Keine belegten Hinweise im geprüften Zeitraum"
-    : sourcesConfirmed ? "Keine zugeordneten Signale in dieser Ansicht"
+    : sourcesConfirmed ? "Keine zugeordneten Hinweise in dieser Ansicht"
     : "Radarprüfung nicht belegt";
   const note = disruption?.sub || (explicitGap ? lageField(es.detail) : "")
     || (previewMode ? "In der Vorschau liegen keine personalisierten Radardaten vor." : "");
@@ -9323,7 +9346,7 @@ function radarOpenableItems(list) {
 
 // Doppelung Lage/Radar: Themen, deren Vorgang als sichtbare Lage-Karte erscheint,
 // bietet das Radar nicht erneut an. Laeuft VOR jeder Kappung, damit die Zaehler
-// ("Alle Signale anzeigen") und das Kartenbudget ausgeblendete Artikel nicht
+// ("Alle Hinweise anzeigen") und das Kartenbudget ausgeblendete Artikel nicht
 // mitzaehlen.
 function radarLageAbgleich(articles, dynamics) {
   const alle = radarOpenableItems(articles);
@@ -9424,9 +9447,9 @@ function radarIcon(name) {
 }
 
 const RADAR_SEGMENTS = [
-  { key: "party", label: "Partei / Fraktion", empty: "In dieser Ansicht werden keine belegten Partei- oder Fraktionssignale angezeigt.", more: "Alle Partei- und Fraktionssignale anzeigen" },
-  { key: "constituency", label: "Wahlkreis", empty: "In dieser Ansicht werden keine belegten Wahlkreishinweise angezeigt.", more: "Alle Wahlkreis-Signale anzeigen" },
-  { key: "committees", label: "Ausschüsse", empty: "In dieser Ansicht werden keine belegten Ausschusshinweise angezeigt.", more: "Alle Ausschuss-Signale anzeigen" }
+  { key: "party", label: "Partei / Fraktion", empty: "In dieser Ansicht werden keine belegten Partei- oder Fraktionshinweise angezeigt.", more: "Alle Partei- und Fraktionssignale anzeigen" },
+  { key: "constituency", label: "Wahlkreis", empty: "In dieser Ansicht werden keine belegten Wahlkreishinweise angezeigt.", more: "Alle Wahlkreis-Hinweise anzeigen" },
+  { key: "committees", label: "Ausschüsse", empty: "In dieser Ansicht werden keine belegten Ausschusshinweise angezeigt.", more: "Alle Ausschuss-Hinweise anzeigen" }
 ];
 
 const RADAR_FILTERS = [

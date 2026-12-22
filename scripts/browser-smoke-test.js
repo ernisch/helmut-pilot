@@ -690,8 +690,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${nav} [data-view="office"]`).click();
           const buero = page.locator(".buero-view");
           check(`${label}: Büro zeigt ohne gebundenen Anlass den Leerzustand`,
-            (await buero.innerText()).includes("Noch kein belastbarer Anlass")
-            && (await buero.locator("[data-office-count]").innerText()) === "0 Themen · 0 Entwürfe");
+            (await buero.innerText()).includes("Noch kein Thema für einen Entwurf")
+            && await buero.locator("[data-office-count]").count() === 0);
           assert.equal(packageReads - readsBefore, 2); assert.equal(identityReads - identityReadsBefore, 2);
           assert.equal(radarReads, 1, "Ein unabhängiger Abruf beim Öffnen des Radar");
           assert.deepEqual(pageErrors, []); assert.deepEqual(apiErrors, []); assert.deepEqual(unexpected, []);
@@ -712,9 +712,9 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const radarText = await root.innerText();
           const statusText = (await root.locator(".radar2-status").innerText()).trim();
           const sourceDate = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin",
-            day: "numeric", month: "short", year: "numeric" }).format(new Date("2026-09-08T05:00:00Z"));
+            day: "numeric", month: "long" }).format(new Date("2026-09-08T05:00:00Z"));
           check(`${label}: Radar unterscheidet sichtbaren Quellenstand von neuerem Rohstand und Quellenpruefung`,
-            statusText === "Letzter angezeigter Quellenstand: " + sourceDate
+            statusText === "Neueste Quelle vom " + sourceDate
             && radarText.includes("Kein neuerer belegter Hinweis.")
             && radarText.includes("Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.")
             && radarText.includes("Beobachtete Entwicklungen")
@@ -1226,14 +1226,9 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           lageText.includes("Die belegten Fakten") && !lageText.includes("Heute nicht öffentlich zuspitzen"));
         check(`${label}: Lage trennt aktuelle Analyse und aeltere Quellenfrische sichtbar`,
           await page.locator("[data-lage-stand]").isVisible()
-            && (await page.locator("[data-lage-stand]").innerText()).includes("Neueste Auswertung: heute")
-            && await page.locator("[data-lage-source-recency]").isVisible()
-            && await page.locator("[data-lage-source-recency]").innerText() === "Neueste Quelle vom 22. Juni."
-            && await page.evaluate(() => {
-              const checked = document.querySelector("[data-lage-stand]").getBoundingClientRect();
-              const source = document.querySelector("[data-lage-source-recency]").getBoundingClientRect();
-              return source.top >= checked.bottom && document.documentElement.scrollWidth <= innerWidth;
-            }));
+            && (await page.locator("[data-lage-stand]").innerText()) === "Neueste Quelle vom 22. Juni."
+            && await page.evaluate(() => /^Neueste Auswertung: heute/.test(document.querySelector(".ui-lage-details:not([open]) [data-lage-auswertung]")?.textContent || "")
+              && document.documentElement.scrollWidth <= innerWidth));
         await page.evaluate(() => { delete briefing.lageBriefing.latestUpdatedAt; render(); });
         check(`${label}: Ohne Analysezeit bleibt nur die belegte Quellenfrische sichtbar`,
           await page.locator("[data-lage-stand]").isVisible()

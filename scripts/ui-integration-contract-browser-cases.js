@@ -202,7 +202,7 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
     await screenshot("partial-lage");
     await nav("radar");
     verify("curated Radar projection wins over raw candidates",await evaluate("document.querySelector('#radar2-root').innerText.includes('Kuratierter Radarhinweis') && !document.querySelector('#radar2-root').innerText.includes('ROH') && !!document.querySelector('.radar2-card--mention[href=\"https://example.test/ui/curated\"]')"));
-    verify("curated freshness used and raw article feed withheld",await evaluate("document.querySelector('.radar2-status').innerText.includes('Veralteter Radarstand · Neueste angezeigte Quelle:') && !document.querySelector('.radar2-section--articles')"));
+    verify("curated freshness used and raw article feed withheld",await evaluate("document.querySelector('.radar2-status').innerText.includes('Neueste Quelle v') && !document.querySelector('.radar2-section--articles')"));
     verify("view switches cause no extra start/Radar fetch",calls.filter(c=>c.path==="/api/app/start").length===1 && !calls.some(c=>c.path.startsWith('/api/radar')));
     await screenshot("curated-radar");
 

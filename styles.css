@@ -11737,3 +11737,14 @@ html, body { background: var(--hl-bg); }
 .vsheet-weitere .vsheet-angabe .source-notice, .vsheet-weitere .vsheet-angabe .source-notice p { margin: 0; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }
 .vsheet-weitere .vsheet-angabe :is(.source-notice p, .source-notice + .source-notice) { margin-top: 6px; }
 :is(.ui-lage-detail, .vsheet-root) .vsheet-sources > * + * { margin-top: 8px; }
+
+/* 10 · Radar und Buero angeglichen: ein Hintergrund, keine Uhr im Kopf. */
+#app .app-frame.view-radar { background: var(--hl-bg); }
+#app .app-frame:is(.view-office, .view-office-detail) .topbar .ui-status--unter-titel { display: none; }
+#app .app-frame:is(.view-office, .view-office-detail) .buero-stand { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font: 500 14px/1.5 var(--hl-sans); color: var(--hl-text); }
+#app .app-frame:is(.view-office, .view-office-detail) .buero-stand::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--hl-dim); }
+@media (min-width: 921px) { #app .app-frame:is(.view-office, .view-office-detail) .topbar .topbar-brand { visibility: hidden; } }
+#app .app-frame.view-office .buero-overview-header { margin-bottom: 24px; }
+#app .app-frame.view-office .buero-overview-header :is(.buero-stand, .ui-page-subtitle) { margin-top: 12px; }
+#app .app-frame.view-office .buero-overview-header .buero-stand + .ui-page-subtitle { margin-top: 2px; }
+@media (min-width: 1100px) { #app .app-frame.view-office .buero-view:has(.buero-draft-list) { max-width: 820px; margin-inline: auto; } }

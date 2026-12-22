@@ -676,7 +676,7 @@ const radarColumnBriefing = {
 api.setBriefing(radarColumnBriefing);
 const projectedColumn = api.render();
 check("Briefing-Radarspalte zeigt den geprüften Leerstand statt historischer Rohsignale",
-  projectedColumn.includes(projectedRadarSummary.line1)
+  projectedColumn.includes(projectedRadarSummary.line1.replace("Signale", "Hinweise"))
   && !projectedColumn.includes("ROH_ERWAEHNUNG") && !projectedColumn.includes("ROH_SIGNAL"));
 check("Veralteter Stand behält belegten Auftrag und die Frischesperre",
   projectedColumn.includes(fullState.primaryItem.displayTitle)

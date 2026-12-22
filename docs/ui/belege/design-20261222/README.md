@@ -2,13 +2,14 @@
 
 Stand: 22.12.2026. Status: **teilweise abgeschlossen**, wartet auf Abnahme. Nicht gemergt, nicht ausgeliefert.
 Geändert sind nur `client.js` (Darstellung) und `styles.css` (eine neue Schicht am Dateiende).
-Motor, Datenbank, Luna und Konfiguration sind unverändert. Sechs Testdateien erwarten die neuen Texte (siehe unten).
+Motor, Datenbank, Luna und Konfiguration sind unverändert. Dreizehn Testdateien erwarten die neuen Texte (siehe unten).
 
 ## Bilder
 Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390 px. **Alle Inhalte sind erfunden.**
 - `briefing-…`: vollständig, vorläufig, leer, ruhiger Tag, vollständig hell
 - `lage-…`: vollständig, leer, vollständig hell
 - `lage-detail-…`: aufgeklappter Vorgang
+- `buero-leer-smartphone`: Büro ohne Thema
 - `radar-…`: vollständig, leer
 
 ## Was sich ändert
@@ -23,6 +24,9 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
   doppelte Quellentitel und ein Verlauf mit nur einem Eintrag. Gleiches gilt für das Blatt aus dem Briefing.
   Bei Bundestagsquellen steht nur „Beratungsstand … Spätere Änderungen sind nicht bestätigt.“ offen, die vollständigen
   DIP-Angaben liegen unter „Weitere Angaben“.
+  Angleichung aller vier Seiten (22.12.2026): Lage nennt offen nur das Alter der neuesten Quelle, die Auswertungszeit steht
+  unter „Details“. Radar: gleicher Hintergrund, „Neueste Quelle vom …“, „Hinweise“ statt „Signale“. Büro: keine Uhr im Kopf,
+  keine Nullzählung, „Noch nicht aktuell“ als Text statt nur als Punkt.
   Radar: Antippen klappt den Hinweis auf („Warum Sie das sehen“, Quellenhinweis, Verweis auf die Lage, „Originalquelle
   öffnen“). Zeilen ohne weitere Angaben führen direkt zur Quelle (Zeichen ↗).
 - Technische Angaben liegen in Aufklappern. Offen sichtbar bleiben „Vorläufiger Stand“, die Zahl der Bereiche ohne
@@ -47,7 +51,9 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
 - Offline-Suiten: gegenüber `main` nichts neu rot.
 
 - Echte Klicks auf jede Zeile in Lage und Radar bei 320, 390, 767, 800, 1000 und 1440 px: ohne Fehler.
-- Angepasste Erwartungen: `matching-erklaerung-test`, `briefing-vollstaendigkeit-test`, `helmut-tab-ui-test`, `browser-smoke-test`, `ui-integration-contract-browser-cases`,
+- Angepasste Erwartungen: `matching-erklaerung-test`, `briefing-vollstaendigkeit-test`, `helmut-tab-ui-test`, `radar-ui-test`,
+  `radar-ohne-doppelung-test`, `scoring-ui-test`, `lage-frische-live-flow-test`, `morgenincident-20261218-test`,
+  `briefing-parlamentarischer-kontext-test`, `browser-smoke-test`, `ui-integration-contract-browser-cases`, `ui-preview-browser-check`,
   `ui-office-binding-browser-cases`. Quellenstand und Erstellzeit werden weiter getrennt geprüft.
 
 ## Offen

@@ -217,7 +217,7 @@ async function main() {
     assert.equal(render({ ...briefing, lageBriefing: lage }, now.toISOString()).html.lage.match(/data-ui-lage-select=/g)?.length, 5);
     const nurRadar = render(briefing, now.toISOString()).html.radar;
     assert.equal(nurRadar.match(/class="radar2-card radar2-card--dynamic"/g)?.length, 3);
-    assert(nurRadar.includes("Alle Signale anzeigen (4)"));
+    assert(nurRadar.includes("Alle Hinweise anzeigen (4)"));
     assert.equal(briefing.currentHelmutState.items.length, 0);
   });
 }
