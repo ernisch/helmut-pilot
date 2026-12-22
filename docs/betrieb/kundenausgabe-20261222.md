@@ -117,3 +117,22 @@ Quellenbindung trägt. Gespeichert werden höchstens 3.000 Zeichen; bei Regierun
 die Karte verweist dann auf das Dokument. Der Kartentext braucht DIP-Aktendaten: 48 der 116 Drucksachen kamen nur über
 Ausschuss-RSS ohne solche Daten und erhalten ihn noch nicht. Kurzmeldungen („hib“) sind ausgenommen, ihre kommerziellen Textrechte sind
 [ungeklärt](quellen-abnahme-20261116.md). Rückweg: Commit zurücknehmen; gespeicherte Belege bleiben lesbar. Keine Migration.
+
+## Ergänzung: Karten beginnen am Anfang des Quellentextes
+
+Befund vom 22.12. an der echten App: Zwei der drei sichtbaren Karten zeigten Pressezitate ohne Absender, eine davon begann mitten im
+Zitat. In 14 Tagen begannen 3 von 29 Karten mit Text klein, 2 trugen ein halbes Zitat und 4 endeten auf einer Abkürzung.
+
+Ursache: `original` wählt einzelne Sätze und verwirft Sätze über 240 Zeichen. Bei Pressemitteilungen fällt dadurch der Kopf „zu …:“
+oder der ganze Anfang weg. Der Feed kürzt den Kopf zusätzlich und lässt den Namen aus.
+
+- `quellentext-karte.js` erkennt die Form „zu …: „Zitat““ und zeigt Anlass und Zitat vom ersten Satz an, höchstens rund 600 Zeichen.
+  Nennt der Text keinen Sprecher, stehen Quellenname und Tag davor. Alles andere bleibt wörtlich.
+- Kurze amtliche Meldungen beginnen ebenfalls am Textanfang, ohne Rubrikkopf. Dokumentköpfe, Suchtreffer und Medien sind ausgenommen,
+  ebenso Karten mit belegtem Verfahrensstand oder gelesener Drucksache.
+- Ein auf einer Abkürzung abgebrochener letzter Satz entfällt. Bleibt nichts Lesbares übrig, erscheint die Karte nicht.
+- `maengel` benennt unlesbare Karten; `quellentext-karte-test.js` sichert die Fälle dauerhaft.
+
+Die Korrektur wirkt bei der Auslieferung und damit auch auf gespeicherte Pakete. Bewertung und Lage bleiben unverändert.
+Offen: Der Feed liefert Sprecher und Funktion nur im längeren Feld, das noch nicht gelesen wird; Seiten des Bundestags werden nach der
+Sitzung nicht erneut gelesen. Rückweg: Commit zurücknehmen. Keine Migration.
