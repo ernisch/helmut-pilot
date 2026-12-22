@@ -11809,14 +11809,17 @@ html, body { background: var(--hl-bg); }
 #app .app-frame.view-helmut { background: var(--hl-bg); }
 #app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss),
 #app .app-frame.view-briefing .lage2-empty,
+#app .app-frame.view-briefing .ui-page :is([data-ui-lage-teilstand], [data-ui-lage-partial]) > .ui-empty,
 #app .app-frame.view-radar .radar2-leerstand,
 #app .app-frame:is(.view-office, .view-office-detail) .ui-empty { box-sizing: border-box; max-width: none; margin: 24px 0 0; padding: 18px; background: var(--hl-surface); border: 0; border-radius: var(--hl-radius); box-shadow: inset 0 0 0 1px var(--hl-inner); text-align: left; }
 #app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss) .hstand-state-title,
 #app .app-frame.view-briefing .lage2-empty-title,
+#app .app-frame.view-briefing .ui-page :is([data-ui-lage-teilstand], [data-ui-lage-partial]) > .ui-empty h2,
 #app .app-frame.view-radar .radar2-leerstand :is(.radar2-summary-text, .radar2-summary-line, .radar2-hl),
 #app .app-frame:is(.view-office, .view-office-detail) .ui-empty h2 { max-width: none; margin: 0; padding: 0; font: 500 18px/1.35 var(--hl-sans); letter-spacing: -.012em; color: var(--hl-text); text-wrap: pretty; }
 #app .app-frame.view-helmut .hstand--state > .hstand-state-card:not(.hstand-state-card--fuss) > :is(.hstand-state-sub, .hstand-state-lage),
 #app .app-frame.view-briefing .lage2-empty-sub,
+#app .app-frame.view-briefing .ui-page :is([data-ui-lage-teilstand], [data-ui-lage-partial]) > .ui-empty p,
 #app .app-frame.view-radar .radar2-leerstand > .radar2-refresh-note,
 #app .app-frame:is(.view-office, .view-office-detail) .ui-empty p { max-width: 62ch; margin: 5px 0 0; padding: 0; border: 0; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
 #app .app-frame.view-radar .radar2-leerstand .radar2-summary { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
@@ -11841,3 +11844,6 @@ html, body { background: var(--hl-bg); }
   /* Der Name nuetzt nur, wenn die Leiste stehen bleibt; dafuer ist sie jetzt flacher. */
   #app .app-frame .content-shell.ui-seitenname.ui-topbar-hidden .topbar { transform: none; opacity: 1; pointer-events: auto; }
 }
+/* Hinweis ueber einer unvollstaendigen Lage: dieselbe Karte, Abstand wie zwischen den uebrigen Bloecken. */
+#app .app-frame.view-briefing .ui-page :is([data-ui-lage-teilstand], [data-ui-lage-partial]) { margin: 0 0 16px; padding: 0; }
+#app .app-frame.view-briefing .ui-page :is([data-ui-lage-teilstand], [data-ui-lage-partial]) > .ui-empty { display: block; margin-top: 16px; }

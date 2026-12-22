@@ -799,8 +799,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const cards = page.locator("[data-ui-lage-select]");
           await page.locator('[data-ui-lage-select="vg-synth-2"]').click();
           check(`${label}: positiver Absatz und ehrlicher Teilhinweis sind sichtbar, negatives Urteil bleibt verborgen`,
-            (await hint.innerText()).includes("Lage als geprüfter Teilstand")
-            && (await hint.innerText()).includes("wegen fehlenden Profilbezugs zurückgehalten")
+            (await hint.innerText()).includes("Die Lage ist nicht vollständig.")
+            && (await hint.innerText()).includes("weil sein Bezug zu Ihrem Profil nicht belegt ist")
             && await cards.count() === 2
             && (await page.locator(".ui-lage-detail .vsheet-lede").innerText()).includes(positive)
             && await page.locator('.ui-lage-detail .ui-source-access a[href="https://example.invalid/dokument/2"]').count() === 1

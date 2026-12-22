@@ -429,7 +429,9 @@ check("Lagekopf zeigt Aktuell nur mit Vorgaengen und ohne Vortags- oder Teilstan
   lageAktuell({ available: true, vorgaenge: [lageVorgang] })
   && !lageAktuell({ available: true, vorgaenge: [] })
   && !lageAktuell({ available: true, vorgaenge: [lageVorgang], vomVortag: { tag: "2026-12-21" } })
-  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], teilstand: { version: 1 } }));
+  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], teilstand: { version: 1 } })
+  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], qualitaet: { datumZurueckgehalten: 1 } })
+  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], qualitaet: { absatzZurueckgehalten: 1 } }));
 
 const pflegeQuelle = "Niedrigschwellige Hilfe für Personen mit Pflegebedarf";
 const pflegeVorgang = { id: "vg-titel-mobil", vorgangId: "vg-titel-mobil", title: pflegeTitel,

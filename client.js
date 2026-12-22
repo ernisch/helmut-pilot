@@ -5737,7 +5737,7 @@ function renderLageViewInhalt() {
   const lageDetailInhalt = `${items.length && checked && freshness ? `<p data-lage-auswertung>${escapeHtml(checked)}</p>` : ""}${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
   // „Aktuell“ steht nur da, wenn die Lage weder leer noch gestört noch ein Teil- oder Vortagsstand ist.
   const statusLabel = displayStatusLabel(), statusTon = uiStatusTon(statusLabel);
-  const eingeschraenkt = !items.length || Boolean(data && (lageDisruption(data) || data.vomVortag || data.teilstand || data.qualitaet?.datumZurueckgehalten));
+  const eingeschraenkt = !items.length || Boolean(data && (lageDisruption(data) || data.vomVortag || data.teilstand || data.qualitaet?.datumZurueckgehalten || data.qualitaet?.absatzZurueckgehalten));
   const status = previewMode || statusTon === "error" || (statusTon === "fresh" && eingeschraenkt) ? ""
     : `<span class="ui-lage-status ui-lage-status--${statusTon}">${escapeHtml(statusLabel.replace(/^Briefing noch /, "Noch "))}</span>`;
   // Leere Lage: dieselbe Statuszeile wie im Briefing, damit der Grund sofort erkennbar ist.
@@ -5769,9 +5769,9 @@ function renderLageViewInhalt() {
     : "Stand: Vortag."} Die Lage für heute folgt, sobald das neue Briefing erstellt ist.</p>` : "";
   return `${header}${vortagHinweis}
     ${data.demo ? '<p class="ui-preview-label">Beispiel-Lage · Demodaten</p>' : ""}
-    ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein geprüfter Absatz ist verfügbar; ein weiterer wurde wegen fehlenden Profilbezugs zurückgehalten.") + '</div>' : ""}
-    ${data.qualitaet?.datumZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein Absatz mit unbelegtem Datum wurde zurückgehalten.") + '</div>' : ""}
-    ${data.qualitaet?.absatzZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Lage als geprüfter Teilstand", "Ein nicht vollständig belegter Absatz wurde zurückgehalten.") + '</div>' : ""}
+    ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", "Ein Absatz fehlt, weil sein Bezug zu Ihrem Profil nicht belegt ist.") + '</div>' : ""}
+    ${data.qualitaet?.datumZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", "Ein Absatz fehlt, weil ein Datum darin nicht belegt ist.") + '</div>' : ""}
+    ${data.qualitaet?.absatzZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", "Ein Absatz fehlt, weil er nicht vollständig belegt ist.") + '</div>' : ""}
     ${disruption ? `<div data-ui-lage-partial>${renderUiEmpty("Lage nur teilweise verfügbar", `${disruption.sub} Vorhandene Vorgangskarten bleiben sichtbar.`)}</div>` : ""}
     ${compact ? "" : einordnung}
     <div class="ui-master-detail ui-lage-workspace ${uiLageDetailOpen ? "is-detail" : ""}">
