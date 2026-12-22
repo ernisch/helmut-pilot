@@ -951,6 +951,89 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal((await run(doc, [finding], { ...profile, parliamentType: "Landtag" })).dokumente.length, 0);
     assert.equal((await run(doc, [finding], profile, { ...katalog, retrievalPaths: [{ ...katalog.retrievalPaths[0], status: "paused" }] })).dokumente.length, 0);
   });
+  await test("DIP ohne erkanntes Mandatsthema wartet begruendet; Themenbezug im Originaltext bleibt erhalten", async () => {
+    const Anschluss = require("../lib/helmut/quellen-inhaltsversorgung-anschluss");
+    const fremd = { ...original, id: 990011, titel: "Zeit zu bleiben - Chancen schaffen", ressort: null,
+      urheber: [{ titel: "Fraktion BÜNDNIS 90/DIE GRÜNEN" }], fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/099/2109902.pdf" } };
+    const doc = D.toRawDocumentRow({ ...S.dipDocToRawItem(DIP.normalizeDrucksache(fremd), { primary: true }), retrievalPathId: "rp-dip" });
+    const finding = { raw_document_id: doc.id, source_id: "dip", retrieval_path_id: "rp-dip", original_url: doc.url };
+    const fuell = " Der Bundestag wolle beschliessen, das Aufenthaltsrecht zu reformieren.".repeat(6);
+    const luecke = { ok: false, reason: "beleg-fehlt" };
+    let gelesen = 0;
+    const run = ({ ergebnis = luecke, funde = [finding], profile: ps = [profile], k = katalog, d = doc, lese } = {}) =>
+      Anschluss.vorbereiteGespeicherteInhalte({ auftrag: { vorbereitet: true, hosts: [] }, dokumente: [d], profile: ps,
+        laufId: "dip-offline", now: () => start, deadlineMs: start + 120000 }, {
+        leseKatalog: async () => k, quellenFuerProfil: async () => [], request: async () => funde,
+        leseOriginaltext: lese || (async () => { gelesen++; return { ergebnis }; }) });
+    const text = t => ({ ok: true, beleg: { text: t } });
+    const befund = r => r.befund.filter(b => b.id === doc.id).map(b => b.reason);
+    const ohneThema = await run({ ergebnis: text("Mitarbeiter erarbeiten Vorschlaege." + fuell) });
+    assert.equal(ohneThema.dokumente.length, 0);
+    assert.deepEqual(befund(ohneThema), ["mandatsthema-nicht-erkannt"], "Wortinneres ist kein Themenbezug");
+    for (const form of ["Arbeitsverbote", "Arbeiten", "Ar- beit", "ARBEIT"])
+      assert.equal((await run({ ergebnis: text(form + " bestehen." + fuell) })).dokumente.length, 1, form);
+    const mitThema = await run({ ergebnis: text("Zugang zu Arbeit und Sprache." + fuell) });
+    assert.deepEqual(mitThema.dokumente.map(d => d.id), [doc.id]);
+    assert.deepEqual(mitThema.herkunftJeDokument[doc.id], [profile.id]);
+    const andere = { ...profile, id: "queue-anderes-thema", focusTopics: ["Steuerrecht"] };
+    const getrennt = await run({ ergebnis: text("Zugang zu Arbeit und Sprache." + fuell), profile: [profile, andere] });
+    assert.deepEqual(getrennt.herkunftJeDokument[doc.id], [profile.id], "Nur das passende Mandat sieht den Vorgang");
+    assert.deepEqual(befund(await run()), ["themenpruefung-wartet-auf-text"]);
+    assert.deepEqual(befund(await run({ lese: async () => { throw Error("speicher"); } })), ["themenpruefung-nicht-lesbar"]);
+    // So meldet der echte Belegspeicher einen Datenbankfehler: als Befund, nicht als Wurf.
+    assert.deepEqual(befund(await run({ ergebnis: { ok: false, reason: "belegstand-nicht-lesbar" } })), ["themenpruefung-nicht-lesbar"]);
+    // Unbekannte Lesegruende sind ein Leseproblem, nie "kein Thema".
+    for (const ergebnis of [
+      { ok: false, reason: "dip-volltext-pdf-nicht-lesbar" },
+      { ok: false, reason: "dip-volltext-zu-kurz" },
+      { ok: false, reason: "belegstand-ungueltig" },
+      { ok: false, reason: "abruf-ausgang-offen" },
+      { ok: false },
+      { ok: true, beleg: {} },
+      { ok: true, beleg: { text: "   " } }
+    ]) assert.deepEqual(befund(await run({ ergebnis })), ["themenpruefung-nicht-lesbar"], JSON.stringify(ergebnis));
+    // Ohne belegte Bindung oder pruefbares Profil wird kein Text gelesen und nichts zum Thema behauptet.
+    gelesen = 0;
+    const sicher = { ergebnis: text(fuell) };
+    for (const fall of [{ funde: [] }, { funde: [{ ...finding, original_url: "https://dserver.bundestag.de/fremd.pdf" }] },
+      { k: { ...katalog, retrievalPaths: [{ ...katalog.retrievalPaths[0], status: "paused" }] } },
+      { profile: [] }, { profile: [{ ...profile, parliamentType: "Landtag" }] }, { d: { ...doc, title: "Manipuliert" } }])
+      assert.deepEqual(befund(await run({ ...sicher, ...fall })), ["quellensichtbarkeit-fehlt"], JSON.stringify(Object.keys(fall)));
+    assert.equal(gelesen, 0);
+    // Der ganze Weg durch den Auftrag: Nachschau in sieben Tagen, keine Luecke, kein Modell.
+    const A = require("../lib/helmut/quellen-abschluss");
+    const lauf = { ...job, id: "dip-thema", payload: { dokumentIds: [doc.id] } };
+    const auftrag = vorbereitet => understanding(lauf, deps({ ladeRohdokumente: async () => [doc],
+      vorbereiteGespeicherteInhalte: async () => vorbereitet,
+      eagerUnderstanding: async () => assert.fail("Kein Modell ohne Mandatsthema") }), { auftragsDeadlineMs: start + 120000 });
+    const mitBefund = reason => auftrag({ ...result([]), befund: [{ id: doc.id, status: "ausserhalb", reason }] });
+    const nachschau = await auftrag(ohneThema);
+    assert.equal(nachschau.grund, "titel-only: mandatsthema-nicht-erkannt");
+    assert.equal(nachschau.zurueckgestellt, true); assert.equal(nachschau.wiederFaelligMs, start + 7 * 86400000);
+    assert.equal(A.abschlussKlasse(nachschau.grund), "titel"); assert.equal(A.zaehltAlsArtikelLuecke(nachschau.grund), false);
+    // Der Aufrufer muss die sieben Tage auch wirklich setzen (sonst stuendliche Wiedervorlage).
+    const row = { id: "dip-thema", job_type: "document_understanding", payload: { dokumentIds: [doc.id] },
+      created_at: new Date(start).toISOString(), attempts: 1 };
+    let faellig = start, wartezeit = null;
+    const betrieb = await P.arbeite({ env: { ...env, HELMUT_SCALABLE_PIPELINE: "on" }, budgetMs: 240000, leaseMs: 300000, stapel: 1,
+      deps: deps({ budget: null, claim: async () => ({ verfuegbar: true, auftraege: start >= faellig ? [row] : [] }),
+        ladeRohdokumente: async () => [doc], vorbereiteGespeicherteInhalte: async () => ohneThema,
+        zurueckstellen: async ({ delayMs }) => { wartezeit = delayMs; faellig = start + delayMs; return { verfuegbar: true, uebernommen: true }; },
+        eagerUnderstanding: async () => assert.fail("Kein Modell"), finish: async () => assert.fail("Kein endgueltiger Abschluss") }) });
+    assert.equal(betrieb.zurueckgestellt, 1); assert.equal(wartezeit, 7 * 86400000);
+    assert.equal(A.nachschauAbschluss(A.THEMA_OFFEN), A.THEMA_OFFEN, "Nach der Warteobergrenze bleibt der Grund erhalten");
+    // Ein Auftrag jenseits der Aufgabenfrist endet in der Titel-Klasse: kein Fehler,
+    // keine Luecke, kein Modell.
+    const alt = { ...lauf, id: "dip-thema-alt", createdAt: new Date(start - 90 * 86400000).toISOString() };
+    await assert.rejects(understanding(alt, deps({ ladeRohdokumente: async () => [doc],
+      vorbereiteGespeicherteInhalte: async () => ohneThema,
+      eagerUnderstanding: async () => assert.fail("Kein Modell") }), { auftragsDeadlineMs: start + 120000 }),
+    error => error.message === A.THEMA_OFFEN && A.abschlussKlasse(error.message) === "titel"
+      && A.zaehltAlsArtikelLuecke(error.message) === false);
+    const wartet = await mitBefund("themenpruefung-wartet-auf-text");
+    assert.equal(wartet.zurueckgestellt, true);
+    assert.equal(wartet.grund, "artikelkontext-offen: themenpruefung-wartet-auf-text");
+  });
   await test("DIP Queueclient nutzt Headerauth, Providerreserve und Zwoelferfilter; Fehler und echter Abort bleiben ehrlich", async () => {
     let calls = 0, reservations = 0, clock = start + 8 * 86400000;
     const bounds = { env: dipEnv, now: () => clock, deadlineMs: clock + 60000,
