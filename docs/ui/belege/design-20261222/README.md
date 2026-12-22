@@ -1,6 +1,6 @@
 # Tagesausgabe: Briefing, Lage und Radar (Designvorschlag)
 
-Stand: 22.12.2026. Status: **teilweise abgeschlossen**, wartet auf Abnahme. Nicht gemergt, nicht ausgeliefert.
+Stand: 22.12.2026. Status: **teilweise abgeschlossen**, Design vom Betreiber am 22.12.2026 lokal abgenommen, CI und Integration offen. Nicht gemergt, nicht ausgeliefert.
 Geändert sind nur `client.js` (Darstellung) und `styles.css` (eine neue Schicht am Dateiende).
 Motor, Datenbank, Luna und Konfiguration sind unverändert. Vierzehn Testdateien erwarten die neuen Texte (siehe unten).
 
