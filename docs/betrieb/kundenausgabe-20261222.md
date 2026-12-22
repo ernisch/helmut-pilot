@@ -95,7 +95,9 @@ Korrektur:
   gesperrt. Eine vor dem Abruf vertagte Anfrage zählt nicht mehr als Fehlversuch.
 - `originaltexte.ergaenze` legt beim Öffnen der App den gespeicherten Text an die Karte: Kopfdaten, zugeschriebener Auszug, erste
   Frage, Forderung oder Ausschussempfehlung. Nummer, Titel und Aktendaten-Hash müssen passen, sonst bleibt die Karte unverändert.
-- Steht das Mandat namentlich im Dokumentkopf, nennt die Karte die Mitzeichnung.
+- Steht das Mandat namentlich im Dokumentkopf, nennt die Karte die Mitzeichnung. Zitierte Anfragen zählen nicht.
+- Fragesteller und Regierung trennt nur die gesperrt gesetzte Überschrift; ab der ersten Frage endet der Auszug. Eine Forderung
+  erscheint nur aus dem förmlichen Beschlussteil und nur vollständig. Anlass: Ablehnung von `55d8ee35` in der unabhängigen Abnahme.
 
 Grenzen: Der Text ergänzt nur die Karte. Bewertung, Vorgang und Lage nutzen weiter den Kurztext, weil dessen Hash die
 Quellenbindung trägt. Gespeichert werden höchstens 3.000 Zeichen; bei Regierungsantworten reicht das oft nur bis zur Vorbemerkung,

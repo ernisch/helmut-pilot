@@ -130,10 +130,14 @@ test("Volltext wird einmal geholt, belegt und als gegliederter Kartentext mit Mi
 });
 
 test("Mitzeichnung nur bei vollem Namen im Dokumentkopf; „weiterer Abgeordneter“ belegt niemanden", () => {
-  const text = "der Abgeordneten Max Muster, Dr. Erika Beispiel, weiterer Abgeordneter und der Fraktion Beispielpartei";
+  const text = `${kopf(1)}Antrag der Abgeordneten Max Muster, Dr. Erika Beispiel, weiterer Abgeordneter und der Fraktion Beispielpartei`;
   A.equal(K.mitgezeichnet(text, { fullName: "Erika Beispiel" }), true);
   A.equal(K.mitgezeichnet(text, { name: "E. Beispiel", nameVariants: ["Max Muster"] }), true);
   for (const p of [{ fullName: "Beispiel" }, { fullName: "Erika Beispielhaft" }, { fullName: "Rika Beispiel" }, {}, null]) A.equal(K.mitgezeichnet(text, p), false);
+  // Zitierte fremde Anfrage und zugrunde liegende Anfrage einer Antwort sind keine eigene Unterschrift.
+  for (const fremd of ["Antrag der Fraktion Beispielpartei Titel Die Antwort auf die Kleine Anfrage der Abgeordneten Max Muster, Erika Beispiel und der Fraktion Andere",
+    "Antwort der Bundesregierung auf die Kleine Anfrage der Abgeordneten Erika Beispiel, Max Muster und der Fraktion Andere"])
+    A.equal(K.mitgezeichnet(kopf(1) + fremd, { fullName: "Erika Beispiel" }), false);
 });
 
 test("Noch nicht veröffentlicht: nach sechs Stunden erneut, vorher nicht; danach zählt der gelesene Text", async () => {
@@ -226,10 +230,50 @@ test("Dokumentarten: Regierungsantwort benennt die Lücke, Antrag und Ausschussv
   A.equal(lies(9044, "Unterrichtung", "Bundesregierung", `${TITEL} Text ohne bekannten Aufbau, der lang genug für einen Auszug wäre und trotzdem nicht erscheint.`), null);
 });
 
+const GESPERRT_F = "V o r b e m e r k u n g d e r F r a g e s t e l l e r ", GESPERRT_R = "V o r b e m e r k u n g d e r B u n d e s r e g i e r u n g ";
+const LANG = "Die Schichten in der Binnenschifffahrt sind nach Angaben der Verbände seit Jahren zu lang. ";
+
+test("Regierungsantwort: Fragesteller, Fragen und Regierung werden nie vertauscht", () => {
+  const lies = rest => K.lies({ dokument: dokument(9051, { typ: "Antwort", urheber: "Bundesregierung" }), profile: PROFIL,
+    text: `${kopf(9051)}Antwort der Bundesregierung auf die Kleine Anfrage der Abgeordneten Max Muster und der Fraktion Beispielpartei ${TITEL} ${rest}` }).absaetze.slice(1);
+  const verweis = "Die Antworten im Einzelnen stehen im verlinkten Dokument.";
+  A.deepEqual(lies(`${GESPERRT_F}${LANG}Entgegen der Vorbemerkung der Bundesregierung auf Bundestagsdrucksache 21/7000 hat die Bundesregierung das Parlament getäuscht. 1. Wie viele Schichten gab es?`),
+    [`Vorbemerkung der Fragesteller: ${LANG}Entgegen der Vorbemerkung der Bundesregierung auf Bundestagsdrucksache 21/7000 hat die Bundesregierung das Parlament getäuscht.`, verweis]);
+  A.deepEqual(lies(`${GESPERRT_F}Kurz. ${GESPERRT_R}Die Bundesregierung verweist auf den Bericht des Fachverbands zur Lage der Beschäftigten vom 1. Juli 2026 und dessen Zahlen. 1. Wie viele haben wegen der verfehlten Politik ihre Arbeit verloren? Keine.`),
+    ["Die Bundesregierung schreibt: Die Bundesregierung verweist auf den Bericht des Fachverbands zur Lage der Beschäftigten vom 1. Juli 2026 und dessen Zahlen."]);
+  A.deepEqual(lies(`${GESPERRT_F}${LANG}1. Wie viele Stellen sind unbesetzt? Nach Kenntnis der Bundesregierung sind rund 300 Stellen unbesetzt. Einen Handlungsbedarf sieht die Bundesregierung nicht.`),
+    [`Vorbemerkung der Fragesteller: ${LANG.trim()}`, verweis]);
+  A.deepEqual(lies(`${GESPERRT_F}${LANG}Das ist nicht hinnehm- Die Antwort wurde namens der Bundesregierung mit Schreiben des Ministeriums vom 9. Dezember 2026 übermittelt. Die Drucksache enthält zusätzlich – in kleinerer Schrifttype – den Fragetext. bar. 1. Wie`),
+    [`Vorbemerkung der Fragesteller: ${LANG}Das ist nicht hinnehmbar.`, verweis]);
+});
+
+test("Erste Forderung nur aus dem förmlichen Beschlussteil und nur vollständig", () => {
+  const lies = rest => K.lies({ dokument: dokument(9052, { typ: "Antrag" }), profile: {},
+    text: `${kopf(9052)}Antrag der Fraktion Beispielpartei ${TITEL} Der Bundestag wolle beschließen: I. Der Deutsche Bundestag stellt fest: ${LANG}${rest}` })
+    .absaetze.find(a => a.startsWith("Erste Forderung")) || null;
+  const auf = "II. Der Deutsche Bundestag fordert die Bundesregierung auf, ";
+  A.equal(lies(`Der Reederverband fordert die Bundesregierung auf, die Ruhezeiten in der Binnenschifffahrt vollständig abzuschaffen. Das lehnen wir ab. ${auf}1. die gesetzlichen Ruhezeiten wirksam zu schützen; 2. mehr.`),
+    "Erste Forderung an die Bundesregierung: die gesetzlichen Ruhezeiten wirksam zu schützen.");
+  A.equal(lies(`${auf}1. einen Gesetzentwurf vorzulegen, der bis zum 1. Januar 2028 die Schichten auf zehn Stunden begrenzt, und 2. zu berichten.`),
+    "Erste Forderung an die Bundesregierung: einen Gesetzentwurf vorzulegen, der bis zum 1. Januar 2028 die Schichten auf zehn Stunden begrenzt.");
+  for (const ohne of ["den Vorschlag der Kommission abzulehnen und sich nicht länger dafür einzusetzen, dass Schichten verlängert werden.",
+    "– Verstöße strenger zu ahnden, – Bußgelder bei Verstößen gegen das Arbeitszeitgesetz deutlich anzuheben.",
+    "1. einen Gesetzentwurf vorzulegen, der a) Schichten auf zehn Stunden begrenzt; b) Pausen regelt; 2. mehr.",
+    "1. einen Gesetzentwurf vorzulegen, der das Aufenthaltsrecht für Beschäftigte in der Binnenschifffahrt"]) A.equal(lies(auf + ohne), null);
+});
+
+test("Mehrere Vorlagen in einem Bericht: Der Auszug benennt, dass er nur die erste betrifft", () => {
+  const k = K.lies({ dokument: dokument(9053, { typ: "Beschlussempfehlung und Bericht", urheber: "Ausschuss für Verkehr" }), text: `${kopf(9053)}Beschlussempfehlung und Bericht `
+    + `A. Problem Zu Buchstabe a ${LANG}Zu Buchstabe b Etwas anderes. B. Lösung Zu Buchstabe a Annahme des Antrags mit den Stimmen der Fraktion A. C. Alternativen Keine.` });
+  A.deepEqual(k.absaetze.slice(1), [`Worum es in der ersten von mehreren Vorlagen geht: ${LANG.trim()}`]);
+});
+
 test("Umbruchreste verschwinden, unlesbare Stellen beenden den Auszug", () => {
   A.equal(K.lesbar("Die Arbeitsunfähig- keit in Bund- und Ländern, GKV- Mitglieder und Verant - 1 wortung."), "Die Arbeitsunfähigkeit in Bund- und Ländern, GKV-Mitglieder und Verantwortung.");
   A.equal(K.lesbar("Der Wechsel von Voll- auf Teilzeit und Teil- statt Vollzeit ist da - mit ver- ant- wortbar, Da- mit und dar- auf auch."),
     "Der Wechsel von Voll- auf Teilzeit und Teil- statt Vollzeit ist damit verantwortbar, Damit und darauf auch.");
+  for (const gleich of ["Pflegestufe - 5 und 6", "Zeit - 14 bis 16 Uhr", "Arbeit - auch nachts"]) A.equal(K.lesbar(gleich), gleich);
+  A.equal(K.lesbar("Dem- nach Durch- aus Über- aus Gegen- über"), "Demnach Durchaus Überaus Gegenüber");
   A.equal(K.lesbar("Anfang. Vorabfassung – wird durch die lektorierte Fassung ersetzt. Ende."), "Anfang. Ende.");
 });
 

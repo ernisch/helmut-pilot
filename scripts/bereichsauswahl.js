@@ -76,6 +76,7 @@ const SAMMEL_DATEI_BEREICHE = [
 const BEREICHE = {
   briefing: {
     quelle: [/(^|\/)lib\/helmut\/briefing/i, /(^|\/)lib\/helmut\/anzeigetitel\.js$/i,
+      /(^|\/)lib\/helmut\/(?:originaltexte|drucksachen-karte)\.js$/i,
       /(^|\/)lib\/helmut\/morgenversorgung\.js$/i,
       /(^|\/)lib\/helmut\/empfehlungs-text\.js$/i],
     suiten: [/^briefing/i, /^morgen/i, /^ereignisbindung-heute/i, /^contract-adapter/i,
