@@ -81,11 +81,17 @@ Regel gegen widersprüchliche Zeiten verwarf damit auch den Originaltext.
 ## Ergänzung: Karten lesen die Drucksache selbst
 
 Befund vom 22.12.: Die Karte zur Kleinen Anfrage 21/9767 zeigte einen Satz, obwohl die Drucksache Zahlen, Fragen und die
-Namen der Fragesteller enthält. Bei 83 von 97 DIP-Dokumenten der letzten zehn Tage lagen nur Aktendaten vor. Ursachen:
+Namen der Fragesteller enthält. Lesend geprüft am 22.12. um 16:46 Uhr, 116 Drucksachen (`/btd/`) der letzten elf Tage:
 
-- DIP erfasst Drucksachen oft vor der Veröffentlichung des PDF. Der einmalige nächtliche Abruf traf auf HTTP 404 und wurde
-  nie wiederholt (21/9767 war erst am 15.12. abrufbar).
-- Der Originalleser hielt Aktendaten für ausreichenden Inhalt und überging diese Dokumente.
+| Stand | Anzahl |
+| --- | --- |
+| Text schon beim nächtlichen Einlesen vollständig | 17 |
+| Kurztext leer, deshalb vom Originalleser geholt | 47 |
+| Nur kurzer Aktenvermerk (höchstens 96 Zeichen), nie gelesen | 52 |
+
+- Der Originalleser hielt den Aktenvermerk für ausreichenden Inhalt und überging diese 52, darunter 21/9767.
+- Der nächtliche Abruf versucht es nur einmal. DIP erfasst Drucksachen oft vor der Veröffentlichung des PDF (Messung vom 01.12.:
+  5 von 8 mit HTTP 404; 21/9767 war erst am 15.12. abrufbar). Er speichert Fehlversuche nicht, der Anteil heute ist also unbekannt.
 
 Korrektur:
 
