@@ -28,13 +28,16 @@ Der Paketnachzug läuft nach jedem Quellenfenster (alle 15 Minuten, ohne Modella
 `nachzug-fachinhalt-nicht-bestaetigt` ab und verlangte für neue Meldungen einen unveränderten Lückenstand. Ein leerer Morgen
 blieb deshalb bis zum Folgetag leer, auch nach behobener Ursache.
 
-- Neue belegte Meldungen erreichen ein lückenhaftes Tagespaket auch ohne Lagetext. Die Fassung nennt den aktuellen
-  Lückenstand, bleibt `unvollständig` und erfindet keinen Lagetext.
+- Neu verarbeitete, belegte Meldungen erreichen ein lückenhaftes Tagespaket auch ohne Lagetext. Die Fassung nennt den
+  Lückenstand zum Zeitpunkt ihrer Veröffentlichung, bleibt `unvollständig` und erfindet keinen Lagetext.
+- Der Redaktionsschluss 06:45 Uhr gilt weiter: Später veröffentlichte Artikel gehören zur nächsten Morgenausgabe.
 - Fehlt der Lagetext, wertet der Nachzug die heute bereits bestätigten Phasen (Entwurf und Prüfung) mit den aktuellen Regeln
-  neu aus (`nurBestaetigtePhasen`). Ohne beide Belege für genau diese Eingabe endet der Weg vor Budget und Modell.
-- Zwei Absätze, einer davon laut Prüfung unbelegt (16.12.): Der belegte erscheint als gekennzeichneter Teilstand. Der
+  neu aus (`nurBestaetigtePhasen`). Ohne beide Belege für genau diese Eingabe endet der Weg vor Budget und Modell. Ein
+  zurückgehaltener Absatz bleibt gekennzeichnet. Hat sich die Quellenauswahl seit dem Morgen geändert, bleibt die Lage leer.
+- Zwei Absätze, einer davon laut Prüfung unbelegt (16.12.): Der belegte erscheint im Morgenlauf
+  als gekennzeichneter Teilstand; tagsüber zieht der Nachzug diesen Einzelabsatz nicht nach. Der
   bestehende einmalige Ergänzungsversuch im nächsten Morgenslot gilt damit auch hier, innerhalb der vorhandenen Budgetgrenzen.
-- Der Politikfilter erkennt weitere amtliche Bezeichnungen (Ministerien, Kabinett, Fraktion, Koalition, Bundesgerichte,
+- Der Politikfilter erkennt weitere amtliche Bezeichnungen (Bundesministerien, Kabinettsbeschlüsse, Parteifraktionen, Bundesgerichte,
   Mindestlohnkommission, Fachgesetze).
 
 Prüfweg ohne Warten auf den nächsten Morgen: vor dem Merge der produktionsnahe Morgen in der CI, nach dem Release das

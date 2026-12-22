@@ -653,7 +653,13 @@ test("Ortsbezug oder Fachwort in einer unpolitischen Meldung macht aus der niedr
     ["Bundesminister besucht Salzgitter", "Der Bundesminister hat am Montag den Weihnachtsmarkt in Salzgitter besucht."],
     ["Tipps für den Winter", "Die Schauspielerin spricht über die Pflege der Haut im Winter. Sie empfiehlt eine Creme mit viel Fett."],
     ["Das Gesetz der Serie", "Der Fußballer geht nach der Saison in Rente."],
-    ["Fußballer geht in Rente", "Der Fußballer geht nach der Saison in Rente. Der Verein dankt ihm für viele Jahre."]
+    ["Fußballer geht in Rente", "Der Fußballer geht nach der Saison in Rente. Der Verein dankt ihm für viele Jahre."],
+    ["Proteste in Paris", "Der französische Premierminister äußert sich zur Rente. Die Proteste in Paris dauern an."],
+    ["Besuch in Tokio", "Der japanische Gesundheitsminister besucht eine Schule für Pflege in Tokio."],
+    ["Riesling Kabinett", "Der Winzer stellt einen Riesling Kabinett vor. Die Pflege der Reben ist aufwendig."],
+    ["Rasenpflege", "Eine Koalition der Fans kümmert sich um die Pflege des Rasens."],
+    ["Blutprodukte", "Die leichte Fraktion des Blutes wird für die Pflege von Wunden genutzt."],
+    ["Im Rudel", "Im Rudel gilt das Gesetz des Stärkeren. Zur Pflege des Fells gibt es Tipps."]
   ]) assert.equal(baue(title, summary), false, title);
   for (const [title, summary] of [
     ["Neue Regeln für die Pflege", "Das Bundesministerium für Gesundheit hat neue Regeln für die Pflege vorgelegt."],
@@ -661,6 +667,7 @@ test("Ortsbezug oder Fachwort in einer unpolitischen Meldung macht aus der niedr
     ["Urteil gefallen", "Das Bundessozialgericht hat sich zur Pflege geäußert. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
     ["Neue Aufgaben", "Das Pflegekompetenzgesetz gibt Fachkräften in der Pflege neue Aufgaben."],
     ["Antrag im Parlament", "Die SPD-Fraktion spricht über neue Aufgaben in der Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Neue Regeln beschlossen", "Das Kabinett hat neue Regeln für die Pflege beschlossen. Sie gelten ab Januar."],
     ["Streit im Bündnis", "Die Koalition spricht weiter über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
     ["Rente steigt", "Die Bundesregierung hat Zahlen zur Rente vorgelegt. Die Anpassung gilt ab Juli."]
   ]) assert.equal(baue(title, summary), true, title);

@@ -792,6 +792,7 @@ function bindeTeststand(f) {
     A.equal(versuche, 2);
   });
   await test("Ein leerer Morgen ohne Lagetext erhält neue Meldungen und die geprüfte Lage noch am selben Tag", async () => {
+    for (const [zurueckgehalten, lageZuerst] of [[false, false], [true, false], [true, true]]) {
     const f = await state({ partial: true });
     const row = f.rows.get(f.row.id), zeit = new Date(now.getTime() + 4 * 3600000);
     const schnitt = require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss;
@@ -819,7 +820,10 @@ function bindeTeststand(f) {
     f.storage.saveRenderedBriefingV3 = async entry => { f.rows.set(entry.id, clone(entry)); return { saved: true }; };
     const textId = fixture.fixture().text.id, text = clone(f.rows.get(textId));
     f.rows.delete(textId);
-    let phasen = false, neuauswertungen = 0, uhr = zeit;
+    const anzahl = text.payload.paragraphs.length;
+    if (zurueckgehalten) Object.assign(text.payload.qualitaet, { absatzZurueckgehalten: 1, absaetze: anzahl,
+      paarvergleichVersion: 1, geprueftePaare: anzahl * (anzahl - 1) / 2 });
+    let phasen = lageZuerst, neuauswertungen = 0, uhr = zeit;
     const nachzug = require("../lib/helmut/paket-nachzug");
     const opts = { now: () => uhr, storage: f.storage, ladeProfile: async () => [profile], quellenBis: schnitt,
       deps: { isActiveMandate: () => true }, buildBriefing: async () => neu,
@@ -832,6 +836,25 @@ function bindeTeststand(f) {
         f.rows.set(textId, clone(text));
         return B.lageAusgabe(text.payload);
       } };
+    if (lageZuerst) {
+      // Auch nach einer nachgelieferten Lage mit zurückgehaltenem Absatz kommen Meldungen an.
+      A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 1);
+      const mitLage = (await f.read({ now: uhr })).briefing;
+      A.equal(mitLage.lageBriefing.paragraphs.length, text.payload.paragraphs.length);
+      A.equal(mitLage.items.some(i => i.vorgangId === "vg-neu"), false);
+      uhr = new Date(zeit.getTime() + 900000); neu.currentHelmutState.generatedAt = uhr.toISOString();
+      A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 1);
+      const beides = (await f.read({ now: uhr })).briefing;
+      A.ok(beides.items.some(i => i.vorgangId === "vg-neu"));
+      A.deepEqual(beides.lageBriefing.paragraphs, mitLage.lageBriefing.paragraphs);
+      A.equal(beides.paketStatus.vollstaendig, false);
+      continue;
+    }
+    // Ein zwischenzeitlich von einem anderen Lauf gespeichertes Paket wird nicht ersetzt.
+    const fremd = clone(alt); fremd.payload.erzeugtAm = "2099-01-01T00:00:00.000Z";
+    let gelesen = 0;
+    A.equal((await nachzug.nachziehen({ ...opts, speicherePaket: () => A.fail("fremder Stand darf nicht ersetzt werden"),
+      lesePaket: async () => clone(++gelesen === 1 ? alt : fremd) })).gruende["nachzug-paket-zwischenzeitlich-geaendert"], 1);
     const lauf = await nachzug.nachziehen(opts);
     A.deepEqual(lauf.gruende, { "nicht-vollstaendig": 1 });
     A.equal(lauf.teilstandVeroeffentlicht, 1);
@@ -853,6 +876,7 @@ function bindeTeststand(f) {
     const bisher = neuauswertungen;
     await nachzug.nachziehen(opts);
     A.equal(neuauswertungen, bisher, "vorhandene Lage wird nicht erneut ausgewertet");
+    }
   });
   await test("Vier nachgelieferte Abrufe aktualisieren die Teilfassung ohne erfundene Prioritaet", async () => {
     const f = await state({ partial: true });
