@@ -131,7 +131,7 @@ oder der ganze Anfang weg. Der Feed kürzt den Kopf zusätzlich und lässt den N
 - Kurze amtliche Meldungen beginnen ebenfalls am Textanfang, ohne Rubrikkopf. Dokumentköpfe, Suchtreffer und Medien sind ausgenommen,
   ebenso Karten mit belegtem Verfahrensstand oder gelesener Drucksache.
 - Ein auf einer Abkürzung abgebrochener letzter Satz entfällt. Bleibt nichts Lesbares übrig, erscheint die Karte nicht.
-- `maengel` benennt unlesbare Karten; `quellentext-karte-test.js` sichert die Fälle dauerhaft.
+- `maengel` benennt unlesbare Karten; `briefing-quellentext-karte-test.js` sichert die Fälle dauerhaft.
 
 Die Korrektur wirkt bei der Auslieferung und damit auch auf gespeicherte Pakete. Bewertung und Lage bleiben unverändert.
 Offen: Der Feed liefert Sprecher und Funktion nur im längeren Feld, das noch nicht gelesen wird; Seiten des Bundestags werden nach der

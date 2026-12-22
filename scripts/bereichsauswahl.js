@@ -80,7 +80,7 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/morgenversorgung\.js$/i,
       /(^|\/)lib\/helmut\/empfehlungs-text\.js$/i],
     suiten: [/^briefing/i, /^morgen/i, /^ereignisbindung-heute/i, /^contract-adapter/i,
-      /^ergebnisstand-vertrag/i, /^decisions/i, /^quellentext-karte/i]
+      /^ergebnisstand-vertrag/i, /^decisions/i]
   },
   lage: {
     quelle: [/(^|\/)lib\/helmut\/lage/i],
