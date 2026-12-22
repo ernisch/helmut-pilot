@@ -102,9 +102,15 @@ Korrektur:
   gesperrt. Eine vor dem Abruf vertagte Anfrage zählt nicht mehr als Fehlversuch.
 - `originaltexte.ergaenze` legt beim Öffnen der App den gespeicherten Text an die Karte: Kopfdaten, zugeschriebener Auszug, erste
   Frage, Forderung oder Ausschussempfehlung. Nummer, Titel und Aktendaten-Hash müssen passen, sonst bleibt die Karte unverändert.
+- DIP setzt `einbringer` bei allen 207 gespeicherten Urheberangaben auf `false`. Die Karte nennt den Urheber deshalb unabhängig davon.
 - Steht das Mandat namentlich im Dokumentkopf, nennt die Karte die Mitzeichnung. Zitierte Anfragen zählen nicht.
 - Fragesteller und Regierung trennt nur die gesperrt gesetzte Überschrift; ab der ersten Frage endet der Auszug. Eine Forderung
-  erscheint nur aus dem förmlichen Beschlussteil und nur vollständig, nie aus Begründung oder Zitat. Anlass: Ablehnung von `55d8ee35` in der unabhängigen Abnahme.
+  erscheint nur aus dem förmlichen Beschlussteil und nur vollständig, nicht aus der Begründung oder
+  einem mit „ geöffneten Zitat. Anlass: Ablehnung von `55d8ee35` in der unabhängigen Abnahme.
+
+Belegt am 22.12.: Release `a17de43c` um 17:10 Uhr live; das Quellenfenster um 17:15 Uhr las 21/9767, 21/9727 und 21/9843. Die Prüfsummen
+der gespeicherten Texte stimmen mit einem lokalen Lauf überein, der daraus alle drei Kartentexte und die Mitzeichnung zu 21/9767
+bildet. Die angemeldete App wurde nicht selbst eingesehen.
 
 Grenzen: Der Text ergänzt nur die Karte. Bewertung, Vorgang und Lage nutzen weiter den Kurztext, weil dessen Hash die
 Quellenbindung trägt. Gespeichert werden höchstens 3.000 Zeichen; bei Regierungsantworten reicht das oft nur bis zur Vorbemerkung,
