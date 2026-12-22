@@ -151,13 +151,19 @@ deshalb galt die neue Fassung als unbestätigt. Der Plenarfeed `aktuellethemen.r
 
 - `sources.js`: Der Plenarfeed ist der dritte Feed der Quelle `bundestag`. Zeitplan und Abrufzahl der übrigen Quellen bleiben gleich.
 - `quellenstand-bindung.neuereBundestagsseite`: Nur dieser datierte, später gelesene Feed ersetzt die gespeicherte Fassung derselben
-  Plenarseite. Eine datierte Fassung mit Text weicht nur einer neueren.
+  Plenarseite. Bei gleichem Datum zählt geänderter Inhalt. Ein gespeichertes Datum nach dem Abruf ist nur der angekündigte Termin.
 - `storage.js`: Beide Fassungen liegen vor dem Schreiben im Archiv. Der Schreibvorgang ist an den gelesenen Stand gebunden; hat ein
   anderer Lauf die Zeile geändert, bleibt sie stehen und der Artikel wird als Fehler gemeldet.
 - `understanding.js`: Der schon verknüpfte Eintrag kommt zuerst in die Prüfung, sonst entstünde wegen der neuen Überschrift ein zweiter.
+  Dieselbe Seite bleibt derselbe Vorgang, auch bei anderer Wortwahl oder nach mehr als 14 Tagen. Ein amtlicher Widerspruch trennt weiter.
 - `briefing-sachbelege.js`: Karten zu Plenarseiten beginnen am Seitenanfang. Dort stehen Gegenstand, Ergebnis und Stimmen.
 
 Lokal mit dem echten Feed vom 22.12. geprüft: 15 von 15 Meldungen werden mit Datum gelesen und nennen Gegenstand und Stand.
+Gegenprobe mit 18 öffentlich archivierten Fassungen des Feeds (Februar bis August 2026): In der ersten Umsetzung (#1817) blieb
+auf vier Seiten die alte Fassung stehen, vor allem bei neuer Überschrift mit unverändertem Datum. Auf sechs Seiten scheiterte die
+Zuordnung, falls der Eintrag an seine archivierte Fassung gebunden ist; eine Seite traf beides. Jetzt werden 25 von 26 Änderungen
+gespeichert und alle zugeordnet. Die letzte trug beim Abruf ein Datum in der Zukunft und wird erst danach übernommen. Ausgewertet
+wird wie bisher nur, was höchstens 14 Tage alt ist.
 `quellen-bundestagsergebnis-test.js` spielt den Fall nach. Folge: Jede neue oder geänderte Plenarseite braucht eine reguläre
 Auswertung innerhalb der bestehenden Kostensperre. Grenze: Ist eine Seite mit weiteren Dokumenten in einem Eintrag gebündelt, findet
 ihn weiterhin nur die bisherige Themensuche. Der Bundestag wird nachts gegen 01:00 Uhr gelesen. Rückweg: Commit zurücknehmen. Keine Migration.
