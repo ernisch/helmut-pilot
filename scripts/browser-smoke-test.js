@@ -512,7 +512,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             if (!isMobile) await hero.locator(".ui-hero-more").click();
             await hero.locator('.ui-evidence-note summary').click();
             check(`${label}: fachliche Begruendung und tragender Originalsatz sind getrennt sichtbar`,
-              (await hero.innerText()).includes("Mandatsbezug und Anlass") && await hero.locator('blockquote').isVisible()
+              (await hero.innerText()).includes("Warum das wichtig ist") && await hero.locator('blockquote').isVisible()
               && await hero.locator('blockquote').textContent() === original
               && await hero.locator('a[href="https://example.invalid/dokument/1"]').count() > 0);
             const escaped = await page.evaluate(() => {
@@ -621,7 +621,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const titelStil = await titel.evaluate(el => ({ text: el.textContent, voll: el.getAttribute("title"),
             ueberlauf: el.scrollWidth > el.clientWidth + 1 }));
           assert.equal(titelStil.voll, langerTitel);
-          assert(titelStil.text.endsWith("…") && titelStil.text.length <= 81);
+          assert(titelStil.text.endsWith("…") && titelStil.text.length <= 141);
           assert(langerTitel.startsWith(titelStil.text.slice(0, -1) + " "));
           if (isMobile) assert.equal(titelStil.ueberlauf, false);
           await page.locator("[data-ui-lage-select]").first().click();
@@ -664,13 +664,12 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${nav} [data-view="radar"]`).click();
           const summary = page.locator(".radar2-summary"), lines = summary.locator(".radar2-summary-line");
           const originalLine1 = briefing.currentRadarState.anzeige.summary.line1;
-          if (isMobile) {
-            // Seit 17.12.2026: Die Zusammenfassung steht oben; der Hinweis zur Quellenabdeckung liegt unter „Details“ im Kopf.
-            assert.equal(await summary.isVisible(), true);
-            assert.equal(await page.locator("[data-radar-provenance]").isVisible(), false);
-            await page.locator(".radar2-header-details > summary").click();
-            assert(await page.locator("[data-radar-provenance]").isVisible());
-          }
+          // Seit 17.12.2026 am Handy, seit 22.12.2026 auf allen Breiten: Die Zusammenfassung steht oben; der Hinweis zur
+          // Quellenabdeckung liegt im Aufklapper der Stand-Zeile.
+          assert.equal(await summary.isVisible(), true);
+          assert.equal(await page.locator("[data-radar-provenance]").isVisible(), false);
+          await page.locator(".radar2-header-details > summary").click();
+          assert(await page.locator("[data-radar-provenance]").isVisible());
           const plural = await lines.nth(1).textContent();
           assert.equal(await lines.first().textContent(), originalLine1);
           assert.equal(await page.locator(".radar2-card--dynamic").count(), 2);
@@ -691,8 +690,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${nav} [data-view="office"]`).click();
           const buero = page.locator(".buero-view");
           check(`${label}: Büro zeigt ohne gebundenen Anlass den Leerzustand`,
-            (await buero.innerText()).includes("Noch kein belastbarer Anlass")
-            && (await buero.locator("[data-office-count]").innerText()) === "0 Themen · 0 Entwürfe");
+            (await buero.innerText()).includes("Noch kein Thema für einen Entwurf")
+            && await buero.locator("[data-office-count]").count() === 0);
           assert.equal(packageReads - readsBefore, 2); assert.equal(identityReads - identityReadsBefore, 2);
           assert.equal(radarReads, 1, "Ein unabhängiger Abruf beim Öffnen des Radar");
           assert.deepEqual(pageErrors, []); assert.deepEqual(apiErrors, []); assert.deepEqual(unexpected, []);
@@ -707,15 +706,16 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${isMobile ? ".mobile-dock" : ".nav-list"} [data-view="radar"]`).click();
           const root = page.locator("#radar2-root");
           await root.waitFor({ state: "visible" });
-          // Seit 17.12.2026 liegen Hinweis zum Stand und Quellenabdeckung auf dem Handy unter dem Aufklapper der Stand-Zeile.
-          if (isMobile) await root.locator(".radar2-header-details > summary").click();
+          // Der kurze Hinweis zum Stand steht auf allen Breiten offen; die Quellenabdeckung liegt im Aufklapper der Stand-Zeile.
+          assert(await root.locator("[data-radar-kurzhinweis]").isVisible());
+          await root.locator(".radar2-header-details > summary").click();
           const radarText = await root.innerText();
           const statusText = (await root.locator(".radar2-status").innerText()).trim();
           const sourceDate = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin",
-            day: "numeric", month: "short", year: "numeric" }).format(new Date("2026-09-08T05:00:00Z"));
+            day: "numeric", month: "long" }).format(new Date("2026-09-08T05:00:00Z"));
           check(`${label}: Radar unterscheidet sichtbaren Quellenstand von neuerem Rohstand und Quellenpruefung`,
-            statusText === "Letzter angezeigter Quellenstand: " + sourceDate
-            && radarText.includes(isMobile ? "Kein neuerer belegter Hinweis." : "In diesem gespeicherten Radar liegt kein neuerer belegter Hinweis vor.")
+            statusText === "Neueste Quelle vom " + sourceDate
+            && radarText.includes("Kein neuerer belegter Hinweis.")
             && radarText.includes("Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.")
             && radarText.includes("Beobachtete Entwicklungen")
             && !radarText.includes("Veralteter Radarstand") && !radarText.includes("Neue Dynamiken")
@@ -732,7 +732,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
               emptyState: { kind: "quiet" } };
             rerenderRadar();
           });
-          if (isMobile) await root.locator(".radar2-header-details > summary").click();
+          await root.locator(".radar2-header-details > summary").click();
           const ruheText = await root.innerText();
           check(`${label}: Radar zeigt belegte Ruhe auch ohne ausgewertete Vorgänge`,
             ruheText.includes("Die erforderlichen Quellen wurden für diesen Stand geprüft.")
@@ -799,8 +799,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const cards = page.locator("[data-ui-lage-select]");
           await page.locator('[data-ui-lage-select="vg-synth-2"]').click();
           check(`${label}: positiver Absatz und ehrlicher Teilhinweis sind sichtbar, negatives Urteil bleibt verborgen`,
-            (await hint.innerText()).includes("Lage als geprüfter Teilstand")
-            && (await hint.innerText()).includes("wegen fehlenden Profilbezugs zurückgehalten")
+            (await hint.innerText()).includes("Die Lage ist nicht vollständig.")
+            && (await hint.innerText()).includes("weil sein Bezug zu Ihrem Profil nicht belegt ist")
             && await cards.count() === 2
             && (await page.locator(".ui-lage-detail .vsheet-lede").innerText()).includes(positive)
             && await page.locator('.ui-lage-detail .ui-source-access a[href="https://example.invalid/dokument/2"]').count() === 1
@@ -1151,11 +1151,14 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           render();
         });
         const timeMeta = page.locator('.hstand-meta-line');
+        // Design 22.12.2026: offen steht nur die Erstellzeit; der Quellenstand steht getrennt unter „Weitere Angaben“.
+        const herkunft = await page.locator('.ui-hero-weitere .ui-briefing-herkunft').first().textContent();
         check(`${label}: fachliche Zeitangaben sind sichtbar und klar getrennt`,
-          await timeMeta.isVisible() && (await timeMeta.innerText()).includes('Quellenstand:')
-            && (await timeMeta.innerText()).includes('25. Sept. 2026')
-            && (await timeMeta.innerText()).includes('Briefing erstellt: 05. Nov. 2026')
-            && !(await timeMeta.innerText()).includes('Abendlage'));
+          await timeMeta.isVisible() && (await timeMeta.innerText()).includes('Erstellt: 05. Nov. 2026')
+            && !(await timeMeta.innerText()).includes('25. Sept. 2026')
+            && !(await timeMeta.innerText()).includes('Abendlage')
+            && herkunft.includes('Quellenstand: 25. Sept. 2026')
+            && herkunft.includes('Briefing erstellt: 05. Nov. 2026'));
         await page.evaluate(() => {
           delete briefing.currentHelmutState.frischeVertrag;
           briefing.currentHelmutState.primaryItem.meldungAt = null;
@@ -1223,14 +1226,9 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           lageText.includes("Die belegten Fakten") && !lageText.includes("Heute nicht öffentlich zuspitzen"));
         check(`${label}: Lage trennt aktuelle Analyse und aeltere Quellenfrische sichtbar`,
           await page.locator("[data-lage-stand]").isVisible()
-            && (await page.locator("[data-lage-stand]").innerText()).includes("Neueste Auswertung: heute")
-            && await page.locator("[data-lage-source-recency]").isVisible()
-            && await page.locator("[data-lage-source-recency]").innerText() === "Neueste Quelle vom 22. Juni."
-            && await page.evaluate(() => {
-              const checked = document.querySelector("[data-lage-stand]").getBoundingClientRect();
-              const source = document.querySelector("[data-lage-source-recency]").getBoundingClientRect();
-              return source.top >= checked.bottom && document.documentElement.scrollWidth <= innerWidth;
-            }));
+            && (await page.locator("[data-lage-stand]").innerText()) === "Neueste Quelle vom 22. Juni."
+            && await page.evaluate(() => /^Neueste Auswertung: heute/.test(document.querySelector(".ui-lage-details:not([open]) [data-lage-auswertung]")?.textContent || "")
+              && document.documentElement.scrollWidth <= innerWidth));
         await page.evaluate(() => { delete briefing.lageBriefing.latestUpdatedAt; render(); });
         check(`${label}: Ohne Analysezeit bleibt nur die belegte Quellenfrische sichtbar`,
           await page.locator("[data-lage-stand]").isVisible()
@@ -1238,12 +1236,12 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             && await page.locator("[data-lage-source-recency]").count() === 0);
         await page.locator((isMobile ? ".mobile-dock" : ".nav-list") + ' [data-view="radar"]').click();
         await page.locator('[data-radar-segment="committees"]').click();
-        if (isMobile) {
-          // Design 17.12.2026: Die Zusammenfassung oben sagt kurz „… nennt Ihren Namen“. Der lange Zuordnungsbeleg
+        {
+          // Design 17.12.2026, seit 22.12.2026 auf allen Breiten: Die Zusammenfassung oben sagt kurz „… nennt Ihren Namen“. Der lange Zuordnungsbeleg
           // (der Satz zur fehlenden Ton-Bewertung) bleibt bis zum Aufklappen verborgen.
           check(`${label}: Radar zeigt den langen Zuordnungsbeleg erst auf Wunsch`,
             !(await page.locator("#radar2-root").innerText()).includes("Eine Bewertung des Tons oder der Resonanz liegt nicht vor."));
-          await page.locator(".ui-customer-disclosure > summary").filter({ hasText: "Beleg zur Zuordnung" }).first().click();
+          await page.locator(".ui-customer-disclosure > summary").filter({ hasText: "Warum Sie das sehen" }).first().click();
         }
         const radarText = await page.locator("#radar2-root").innerText();
         const radarLinks = await page.locator('#radar2-root a[href]').evaluateAll(nodes => nodes.map(n => n.href));

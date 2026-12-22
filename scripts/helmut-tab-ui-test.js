@@ -181,7 +181,7 @@ check("Voll: rendert den Stand (.hstand), nicht den Leerzustand",
 check("Neuer Kopf: persönliches Briefing",
   html.includes("Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.") && !html.includes("Dein aktueller Stabschefstand"));
 check("Briefing: Mandatsbezug und Quellenanlass stehen beim belegten Pruefschritt",
-  html.includes("Mandatsbezug und Anlass"));
+  html.includes("Warum das wichtig ist"));
 check("Unbelegte Risiko-/Chancenbadges werden nicht aus globalen KO-Feldern erzeugt",
   !/hstand-level--risk|hstand-level--chance/.test(html));
 check("Sektionsmarke bleibt am tatsaechlich belegten Stand sichtbar",
@@ -206,7 +206,7 @@ check("Pruefanlass zeigt die aus dem Original abgeleitete begrenzte Empfehlung",
   html.includes("Möglicher nächster Schritt") && html.includes("ob die angekündigten Nachbesserungen inzwischen vorliegen"));
 check("Voll: Tagesanlass sichtbar, Lage-Einordnung nicht kopiert",
   html.includes("Ankündigung vom 2026-07-07") && html.includes("nicht bestätigt") && !html.includes("Die Debatte gewinnt an Dynamik"));
-check("Pruefanlass erfindet kein Risiko bei Nichtreaktion", !html.includes("Risiko bei Nichtreaktion"));
+check("Pruefanlass erfindet kein Risiko bei Nichtreaktion", !html.includes("Wenn Sie nichts tun") && !html.includes("Risiko bei Nichtreaktion"));
 check("Pruefanlass erfindet keine hohe Chance", !/hstand-chance/.test(html));
 check("Pruefanlass erzeugt keine unbelegte Presse-/Formatanweisung",
   !html.includes("Empfohlene Kommunikation") && !html.includes("Pressemitteilung"));
@@ -236,14 +236,14 @@ for (const [name, state] of [
   const ohneEmpfehlungHtml = api.render();
   const hero = api.hero(state);
   check(`${name}: gespeicherter Anlass wird als Warum heute relevant angezeigt`,
-    ohneEmpfehlungHtml.includes("Mandatsbezug und Anlass")
+    ohneEmpfehlungHtml.includes("Warum das wichtig ist")
     && hero.includes(api.esc(api.sie(state.whyItMatters))));
   check(`${name}: aus Original gewonnene Pruefempfehlung ist keine automatische Bueroaufforderung`,
     !/data-briefing-office|Ihr nächster Schritt|Entwurf im Büro öffnen|Begründung:|KI-Empfehlung/.test(hero)
     && !hero.includes("Prüfen Sie die Einordnung und Quellen zu diesem Vorgang."));
   const ohneWarum = api.hero({ ...state, whyItMatters: "" });
   check(`${name}: leeres Warum erzeugt keinen Relevanzplatzhalter`,
-    !/Warum heute relevant|Mandatsbezug und Anlass|Begründung:|ui-recommendation-why/.test(ohneWarum));
+    !/Warum heute relevant|Warum das wichtig ist|Begründung:|ui-recommendation-why/.test(ohneWarum));
 }
 api.setBriefing(briefingWith(fullState));
 
@@ -253,8 +253,8 @@ api.setBriefing(briefingWith(fullState));
 const idx = (s) => html.indexOf(s);
 check("Mobil-Reihenfolge: Hauptvorgang mit nächstem Schritt, Kontext und Quellen",
   idx("ui-briefing-hero") >= 0 && idx("ui-briefing-hero") < idx("Möglicher nächster Schritt") &&
-  idx("Möglicher nächster Schritt") < idx("Mandatsbezug und Anlass") &&
-  idx("Mandatsbezug und Anlass") < idx("Beleg für die Vorbereitung") &&
+  idx("Möglicher nächster Schritt") < idx("Warum das wichtig ist") &&
+  idx("Warum das wichtig ist") < idx("Beleg für die Vorbereitung") &&
   idx("Beleg für die Vorbereitung") < html.lastIndexOf("1 Quelle"));
 
 // KEINE Kostenwerte im Markup.
@@ -421,6 +421,18 @@ check("Fremder Vorgang bekommt keinen irrefuehrenden Briefing Verweis", !api.lag
 const pflegeTitel = "Bundesregierung betont Rolle niedrigschwelliger Hilfe bei Pflegeversorgung";
 check("Alter 72-Zeichen-Fallback reproduziert den exakten Abbruch", api.legacyHeadline(pflegeTitel)
   === "Bundesregierung betont Rolle niedrigschwelliger Hilfe bei");
+// Kein falsches Gruen: „Aktuell“ steht im Lagekopf nur ueber einer vollstaendigen Lage von heute.
+const lageAktuell = lage => { api.setBriefing({ status: "Aktuell", lageBriefing: lage }); return api.lageView().includes("ui-lage-status--fresh"); };
+const lageVorgang = { id: "vg-status", vorgangId: "vg-status", title: "Synthetischer Vorgang", displaySummary: "Synthetische Angabe.",
+  sources: [{ name: "Testquelle", title: "Synthetische Quelle", url: "https://example.org/status" }] };
+check("Lagekopf zeigt Aktuell nur mit Vorgaengen und ohne Vortags- oder Teilstand",
+  lageAktuell({ available: true, vorgaenge: [lageVorgang] })
+  && !lageAktuell({ available: true, vorgaenge: [] })
+  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], vomVortag: { tag: "2026-12-21" } })
+  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], teilstand: { version: 1 } })
+  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], qualitaet: { datumZurueckgehalten: 1 } })
+  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], qualitaet: { absatzZurueckgehalten: 1 } }));
+
 const pflegeQuelle = "Niedrigschwellige Hilfe für Personen mit Pflegebedarf";
 const pflegeVorgang = { id: "vg-titel-mobil", vorgangId: "vg-titel-mobil", title: pflegeTitel,
   displayTitle: "", status: "neu", displaySummary: "Vorhandene Pflege-Zusammenfassung.",
@@ -443,8 +455,23 @@ check("Auch ISO-normalisierter Publikationstag erfindet keine Berliner 02 Uhr", 
 
 check("Lage Detail erhaelt beide vorhandenen Titel ohne erfundene Vervollstaendigung",
   pflegeDetail.includes(pflegeTitel) && pflegeDetail.includes(pflegeQuelle));
-check("Lage Detail erklaert die zeitliche Grenze des Status",
-  /(?:Zeitpunkt|seit wann)[\s\S]{0,100}(?:nicht belegt|nicht ausgewiesen)|(?:nicht belegt|nicht ausgewiesen)[\s\S]{0,100}(?:Zeitpunkt|seit wann)/i.test(pflegeDetail));
+check("Lage Detail behauptet kein „Neu“ ohne belegten Zeitpunkt; ein belegter Abschluss bleibt sichtbar",
+  !/Vorgangsstatus|\bNeu\b/.test(pflegeDetail)
+  && /class="vsheet-metaline">[^<]*Abgeschlossen</.test(api.lageSheet({ ...pflegeVorgang, status: "abgeschlossen" })));
+
+{
+  const url = "https://dserver.bundestag.de/btd/21/088/2108859.pdf";
+  const stand = s => ({ version: 1, vorgangId: "342265", artikelUrl: url, originalUrl: "https://dip.bundestag.de/vorgang/-/342265",
+    folgestand: "unbekannt", titel: "Testvorgang", stand: s, schritte: [], gelesenAm: null, positionenVollstaendig: false });
+  const blatt = staende => api.lageSheet({ ...pflegeVorgang, sources: [{ name: "DIP Bundestag", title: "T", url, dipBeratungsstaende: staende }] }).split('<details class="vsheet-weitere">');
+  const [offen, zu] = blatt([stand("unbekannt")]);
+  check("Lage Detail: DIP-Einschränkung bleibt offen, die vollständigen Angaben liegen unter „Weitere Angaben“",
+    offen.includes("Beratungsstand unbekannt. Spätere Änderungen sind nicht bestätigt.") && !offen.includes("data-dip-beratungsstand")
+    && ["data-dip-beratungsstand", "Kein gespeicherter Abrufbeleg vorhanden", "Verfahrensverlauf ist nicht vollständig belegt", "DIP-Vorgang 342265"].every(t => zu.includes(t)));
+  check("Lage Detail: bekannter und fehlender Beratungsstand werden offen benannt",
+    blatt([stand("Überwiesen")])[0].includes("Beratungsstand: Überwiesen. Spätere Änderungen sind nicht bestätigt.")
+    && blatt([])[0].includes("Spätere Änderungen") === false);
+}
 
 const profilbezug = require("../lib/helmut/lage-profilbezug");
 for (const [ebene, mandat, sachverhalt, grund] of [
@@ -510,7 +537,7 @@ check("Lageabsatz bleibt als Einordnung erkennbar und ist vorgangsgebunden",
   quellenDetail.includes("Zugeordneter gespeicherter Lageabsatz.") && quellenDetail.includes("kein Originalauszug")
   && !quellenDetail.includes("FREMDER_ABSATZ"));
 check("Kartenquellen werden nicht als Aussageauszuege ausgegeben",
-  quellenDetail.includes("keine aussagebezogenen Originalauszüge") && quellenDetail.includes(pflegeQuelle));
+  quellenDetail.includes("Zu einzelnen Aussagen werden hier keine Originalauszüge gezeigt.") && quellenDetail.includes(pflegeQuelle));
 
 // Ruhiger Tag (06.11.2026): ohne belegten Tagesanlass bleibt das Briefing ehrlich
 // leer. Laufende Lage-Themen werden NICHT als Briefing-Liste gezeigt, sondern nur
@@ -651,7 +678,7 @@ const radarColumnBriefing = {
 api.setBriefing(radarColumnBriefing);
 const projectedColumn = api.render();
 check("Briefing-Radarspalte zeigt den geprüften Leerstand statt historischer Rohsignale",
-  projectedColumn.includes(projectedRadarSummary.line1)
+  projectedColumn.includes(projectedRadarSummary.line1.replace("Signale", "Hinweise"))
   && !projectedColumn.includes("ROH_ERWAEHNUNG") && !projectedColumn.includes("ROH_SIGNAL"));
 check("Veralteter Stand behält belegten Auftrag und die Frischesperre",
   projectedColumn.includes(fullState.primaryItem.displayTitle)

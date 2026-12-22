@@ -713,7 +713,7 @@ function bindeTeststand(f) {
     const html = radar();
     A.doesNotMatch(html, /Synthetischer Verfahrensschritt/);
     A.match(html, /Die erforderlichen Quellen wurden für diesen Stand geprüft/);
-    A.match(html, /Keine zugeordneten Signale in dieser Ansicht/);
+    A.match(html, /Keine zugeordneten Hinweise in dieser Ansicht/);
     A.doesNotMatch(html, /Keine belegten Hinweise im geprüften Zeitraum/);
   });
   await test("Geprüfter Lage-Cache ergänzt nur die quittierte Teilfassung", async () => {

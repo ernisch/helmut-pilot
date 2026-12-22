@@ -104,7 +104,7 @@ function fixture(latencyMs, baseline = false) {
 function noPublishedDraft(f) {
   assert.equal(Object.keys(f.s.officeDrafts).length, 0);
   assert.equal(f.saved.length, 0);
-  assert(!f.views.some(html => html.includes("data-office-share") || html.includes("KI-Entwurf · Prüfen")));
+  assert(!f.views.some(html => html.includes("data-office-share") || html.includes("Von KI erstellt")));
   assert.equal(f.shared.length, 0); assert.equal(f.copied.length, 0);
 }
 let passed = 0;
@@ -155,7 +155,7 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     await f.advance(60001); await pending;
     assert.equal(f.postCount(), 1); assert.equal(f.s.officeDraftsGenerating, false);
     assert.equal(f.s.officeCardStatus(f.decision, f.format), "Erstellung fehlgeschlagen");
-    assert(f.views.at(-1).includes("Der Entwurf konnte nicht belastbar erstellt werden"));
+    assert(f.views.at(-1).includes("Der Entwurf konnte nicht erstellt werden"));
     assert(f.views.at(-1).includes("data-office-generate"));
     await f.s.shareOfficeDraft(); noPublishedDraft(f);
     await f.advance(120000);
