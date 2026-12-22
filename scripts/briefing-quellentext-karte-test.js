@@ -122,7 +122,7 @@ test("Der ausgewählte Satz geht weder bei amtlichen Meldungen noch bei Zitaten 
   const mitte = ausgabe(karte(ziel, quelle(`zum Haushalt: „${vorher} ${ziel} ${ZWEI}“`))).summary;
   A.ok(mitte.endsWith(`[…] ${ziel} …“`), mitte.slice(-120));
   // Beginnt der nächste Satz mit einer Zahl, steht der ausgewählte Satz trotzdem nur einmal da.
-  const kurz = "Das reicht hinten und vorne nicht.", zahl = "15 Milliarden Euro fehlen im Haushalt.", fuell = `${LANG} ${ZWEI} ${LANG} ${ZWEI}`;
+  const kurz = "Das reicht hinten und vorne nicht.", zahl = "15 Milliarden Euro fehlen im Haushalt.", fuell = `${LANG} ${LANG} ${ZWEI} ${ZWEI} ${ZWEI}`;
   const einmal = ausgabe(karte(`${kurz} ${zahl}`, quelle(`zum Haushalt: „${fuell} ${kurz} ${zahl} ${LANG}“`))).summary;
   A.equal(einmal.split(kurz).length, 2, einmal); A.ok(einmal.includes(zahl));
 });

@@ -127,7 +127,7 @@ Ursache: `original` wählt einzelne Sätze und verwirft Sätze über 240 Zeichen
 oder der ganze Anfang weg. Der Feed kürzt den Kopf zusätzlich und lässt den Namen aus.
 
 - `quellentext-karte.js` erkennt die Form „zu …: „Zitat““ und zeigt Anlass und Zitat vom ersten Satz an, höchstens rund 600 Zeichen.
-  Nennt der Text keinen Sprecher, stehen Quellenname und Tag davor. Alles andere bleibt wörtlich.
+  Der Text bleibt wörtlich.
 - Zugeschrieben wird nur, was Parteien, Fraktionen und Behörden auf der eigenen Adresse veröffentlichen. Die eigene Adresse
   belegt das Herausgeberregister. Absender und Tag stehen immer vor dem Zitat, auch wenn der Text selbst einen Sprecher nennt. Endet das Zitat mitten im
   Text oder sind Anführungszeichen mehrdeutig, bleibt die bisherige Karte: Ein fremdes Zitat darf nie beim Absender landen.
@@ -139,5 +139,25 @@ oder der ganze Anfang weg. Der Feed kürzt den Kopf zusätzlich und lässt den N
 - `maengel` benennt unlesbare Karten; `briefing-quellentext-karte-test.js` sichert die Fälle dauerhaft.
 
 Die Korrektur wirkt bei der Auslieferung und damit auch auf gespeicherte Pakete. Bewertung und Lage bleiben unverändert.
-Offen: Der Feed liefert Sprecher und Funktion nur im längeren Feld, das noch nicht gelesen wird; Seiten des Bundestags werden nach der
-Sitzung nicht erneut gelesen. Rückweg: Commit zurücknehmen. Keine Migration.
+Offen: Der Feed liefert Sprecher und Funktion nur im längeren Feld, das noch nicht gelesen wird. Rückweg: Commit zurücknehmen. Keine Migration.
+
+## Ergänzung: Das Ergebnis einer Bundestagssitzung löst die Ankündigung ab
+
+Befund vom 22.12.: Die Ausgabe kannte zur Rentenabstimmung vom 18.12. nur die Ankündigung. Das Ergebnis lag seit dem 19.12. im Archiv,
+wurde aber nicht ausgewertet. Von den 15 neuesten Plenarmeldungen des Bundestags fehlten 14.
+
+Ursachen: Der Bundestag tauscht Überschrift und Text unter derselben Adresse aus. Über die Ausschussfeeds kommt die Seite ohne Datum,
+deshalb galt die neue Fassung als unbestätigt. Der Plenarfeed `aktuellethemen.rss` mit Datum und vollem Text war nicht angebunden.
+
+- `sources.js`: Der Plenarfeed ist der dritte Feed der Quelle `bundestag`. Zeitplan und Abrufzahl der übrigen Quellen bleiben gleich.
+- `quellenstand-bindung.neuereBundestagsseite`: Nur dieser datierte, später gelesene Feed ersetzt die gespeicherte Fassung derselben
+  Plenarseite. Eine datierte Fassung mit Text weicht nur einer neueren.
+- `storage.js`: Beide Fassungen liegen vor dem Schreiben im Archiv. Der Schreibvorgang ist an den gelesenen Stand gebunden; hat ein
+  anderer Lauf die Zeile geändert, bleibt sie stehen und der Artikel wird als Fehler gemeldet.
+- `understanding.js`: Der schon verknüpfte Eintrag kommt zuerst in die Prüfung, sonst entstünde wegen der neuen Überschrift ein zweiter.
+- `briefing-sachbelege.js`: Karten zu Plenarseiten beginnen am Seitenanfang. Dort stehen Gegenstand, Ergebnis und Stimmen.
+
+Lokal mit dem echten Feed vom 22.12. geprüft: 15 von 15 Meldungen werden mit Datum gelesen und nennen Gegenstand und Stand.
+`quellen-bundestagsergebnis-test.js` spielt den Fall nach. Folge: Jede neue oder geänderte Plenarseite braucht eine reguläre
+Auswertung innerhalb der bestehenden Kostensperre. Grenze: Ist eine Seite mit weiteren Dokumenten in einem Eintrag gebündelt, findet
+ihn weiterhin nur die bisherige Themensuche. Der Bundestag wird nachts gegen 01:00 Uhr gelesen. Rückweg: Commit zurücknehmen. Keine Migration.

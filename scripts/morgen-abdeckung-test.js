@@ -143,6 +143,7 @@ test("Ein nicht bestätigter Teil eines Feedbündels bleibt als Quellenlücke si
   const bundestag = require("../lib/helmut/sources").v1Sources.find(q => q.id === "bundestag");
   const hib = bundestag.rssUrls.find(url => url.endsWith("/hib.rss"));
   const presse = bundestag.rssUrls.find(url => url.endsWith("/pressemitteilungen.rss"));
+  const plenum = bundestag.rssUrls.find(url => url.endsWith("/aktuellethemen.rss"));
   const rss = '<rss version="2.0"><channel><item><title>Parlament berät einen Entwurf</title>'
     + '<link>https://www.bundestag.de/presse/pressemitteilungen/prueffall-1000100</link>'
     + '<description>Der Bundestag kündigt eine öffentliche Beratung zu einem Gesetzentwurf an.</description>'
@@ -153,22 +154,22 @@ test("Ein nicht bestätigter Teil eines Feedbündels bleibt als Quellenlücke si
     fetchUrl: async url => {
       abrufe.push(url);
       if (url === hib) throw Error("Synthetischer HIB-Abruf 503");
-      A.equal(url, presse, "Keine ungebundene Webseite abrufen");
+      A([presse, plenum].includes(url), "Keine ungebundene Webseite abrufen");
       return { status: 200, body: rss };
     }
   });
-  A.deepEqual(new Set(abrufe), new Set([hib, presse]));
+  A.deepEqual(new Set(abrufe), new Set([hib, presse, plenum]));
   A.equal(teil.ok, true, "Der belegte Inhalt der Pressemitteilungen bleibt erhalten");
   A.equal(teil.items.length, 1);
   A.notEqual(teil.rssBuendelBestaetigt, true);
   const { results: [voll] } = await C.crawlAllSources([{ ...bundestag, active: true }], {
     fetchUrl: async url => {
-      A([hib, presse].includes(url));
+      A([hib, presse, plenum].includes(url));
       return { status: 200, body: rss };
     }
   });
   A.equal(voll.rssBuendelBestaetigt, true);
-  A.equal(voll.items.length, 1, "Derselbe Artikel aus beiden Feeds bleibt einmalig");
+  A.equal(voll.items.length, 1, "Derselbe Artikel aus allen Feeds bleibt einmalig");
   const w = welt({ bundFeed: wege => wege, bundBeleg: { art: "rohfassungen",
     rohIds: ["rd-" + "e".repeat(64)], analyse: [] } });
   w.abruf(w.presse);
