@@ -1,11 +1,11 @@
 # CURRENT STATE — Helmut
-**21.12. [Quellenabgleich](betrieb/quellenoptimierung-20261221.md).** **22.12. [Leere Kundenausgabe](betrieb/kundenausgabe-20261222.md), Wirkung offen.**
+**21.12. [Quellenabgleich](betrieb/quellenoptimierung-20261221.md).** **22.12. [Leere Kundenausgabe](betrieb/kundenausgabe-20261222.md), Wirkung offen. [Design](ui/belege/design-20261222/README.md) live, Sichtprüfung offen.**
 **18.12. Morgen.** Teilstand 07:48 blieb auch nach der Teilquittung um 12:01 sichtbar. SSD belegt neue Verarbeitung nach nachweislicher Ablehnung und Plenumspriorität für 21/9887. Migration und Modellabnahme offen. [Beleg](betrieb/morgenincident-20261218.md)
 **Artikelabnahme 17.12.2026.** 505 Dokumente aus 125 Quellenwegen, darunter 167 gesperrte Originalabrufe, 98 ohne Analyseauftrag und sieben gebundene HTML-Volltextlektüren. Von den 98 lagen 92 außerhalb des Relevanzfensters, fünf ohne belastbares Datum und eine aktuelle Fundstelle ohne Text und bestätigte Originaladresse. Lesepool und Dublettenlogik zentral korrigiert, unabhängig abgenommen und als `c181000d` gemergt. Hetzner übernahm Worker, App und Briefing-Listener am 18.12. gegen 01:10 Uhr. Der Quellenlauf 01:15–01:18 Uhr erledigte 38 Aufträge, vertagte zwei und meldete null Auftragsfehler. Die Quellenabdeckung war eingeschränkt. [PR #1776 und Betriebsübergabe](https://github.com/ernisch/helmut-pilot/pull/1776)
 **14.–15.12.** Website, App, Worker und Timer auf Hetzner. App und Worker `fd5612c4` bestätigt. Pilot unveröffentlicht. [#1685](https://github.com/ernisch/helmut-pilot/pull/1685) · [#1731](https://github.com/ernisch/helmut-pilot/pull/1731)
 **12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Beleg](betrieb/produktionsauftraege-0215-20261212.md)
 **12.12. Morgen.** 39/41, 31 Analysen gesperrt. [#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7652138906) · [Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)
-[Paketnachzug 11.12. und Redaktion 10.12. im früheren Stand](https://github.com/ernisch/helmut-pilot/blob/35783005fdb8effe4c49bf8e565a0159bc339693/docs/CURRENT_STATE.md#L4-L7).
+[Paketnachzug 11.12. und Redaktion 10.12. im früheren Stand](https://github.com/ernisch/helmut-pilot/blob/35783005/docs/CURRENT_STATE.md#L4-L7).
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
 **09.12. Mac-Prüfstand (#1594).** Morgen/DB-Ausfall bestanden, Kapazitätsprobe offen und zwei Suiten veraltet. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md) · [12.12. Abnahme](betrieb/abschnitt-e-betriebsabnahme-20261212.md)
@@ -201,7 +201,7 @@ paralleler Verwaltungsarbeit inPR1067/1068 hier nicht abgebaut.
 ## Navigation und Verwaltung live (06.11.2026)
 
 [PR #1057](https://github.com/ernisch/helmut-pilot/pull/1057) nach ausdrücklichem
-„merge wenn grün“ auf `7d115a41fb84598fcc3849ed556ad0ede31d65b5` gemergt.
+„merge wenn grün“ auf `7d115a41fb84` gemergt.
 Tagesinput ist in der UI pausiert, einschließlich gespeicherter Ansicht und Formular.
 Der doppelte Admin-Eintrag entfällt; Profil & Einstellungen führt für Admins zur
 Verwaltung, dort erhält **Erweiterte Werkzeuge** alle bisherigen Admin-Bereiche
@@ -323,7 +323,7 @@ Infrastrukturprojekte ohne konkrete Notwendigkeit.
   ist nur Dokumentation; keine Runtimekorrektur oder
   Mock100 Freigabe.
 - Mock100 PASS wurde auf dem unveraenderten, vollstaendig geprueften
-  Runtimecommit `be0c6d1630f5987e755eb4030cc23a4f7d7247d7` belegt.
+  Runtimecommit `be0c6d1630f5` belegt.
   Der originale freie Diagnosepfad aus PR1050 wurde auf main 8901385d
   angepasst. Die native Drei-Profil-Probe, Pflicht-CI und unabhaengige
   Abschlusspruefung waren erfolgreich. Historische W15-Originale,
