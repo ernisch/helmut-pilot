@@ -638,6 +638,48 @@ test("Neue Originalquelle mit eigenem Fachbezug wird trotz niedriger Vorauswahl 
     ["ohne Fachwort im Original", baue(quelle({ title: "Vorhaben gebilligt", summary: "Der Bundesrat hat das Vorhaben der Bundesregierung gebilligt." }))]
   ]) assert.equal(x.items.some(i => i.aktuellerInformationsbeleg), false, name);
 });
+test("Ortsbezug oder Fachwort in einer unpolitischen Meldung macht aus der niedrigen Vorauswahl keine Information", () => {
+  const mandat = { id: profile.id, committees: ["Ausschuss für Arbeit und Soziales"], focusTopics: ["Pflege", "Rente"],
+    constituency: "Salzgitter – Wolfenbüttel", state: "Niedersachsen" };
+  const baue = (title, summary) => {
+    const k = { ...ko("alltag"), display_title: title, headline: title, was_ist_passiert: summary, display_summary: "", mentioned_people: [] };
+    const a = input([k], { [k.vorgang_id]: [doc("alltag", "2026-09-24", { title, summary })] });
+    a.decisions = [{ ...a.decisions[0], score: 5, decision: "Ignorieren" }];
+    return C.toBriefingContractV3({ ...a, profile: mandat, originalbelege: true }).items.some(i => i.aktuellerInformationsbeleg);
+  };
+  for (const [title, summary] of [
+    ["Unfall in Salzgitter", "In Salzgitter sind am Montag zwei Autos zusammengestoßen. Eine Person wurde leicht verletzt."],
+    ["Weihnachtsmarkt in Wolfenbüttel endet", "Der Weihnachtsmarkt in Wolfenbüttel ist am Sonntag zu Ende gegangen."],
+    ["Bundesminister besucht Salzgitter", "Der Bundesminister hat am Montag den Weihnachtsmarkt in Salzgitter besucht."],
+    ["Tipps für den Winter", "Die Schauspielerin spricht über die Pflege der Haut im Winter. Sie empfiehlt eine Creme mit viel Fett."],
+    ["Fußballer geht in Rente", "Der Fußballer geht nach der Saison in Rente. Der Verein dankt ihm für viele Jahre."]
+  ]) assert.equal(baue(title, summary), false, title);
+  for (const [title, summary] of [
+    ["Neue Regeln für die Pflege", "Das Bundesministerium für Gesundheit hat neue Regeln für die Pflege vorgelegt."],
+    ["Rente steigt", "Die Bundesregierung hat Zahlen zur Rente vorgelegt. Die Anpassung gilt ab Juli."]
+  ]) assert.equal(baue(title, summary), true, title);
+});
+test("Eine Karte unterhalb der Vorauswahl schließt die offene Einordnung anderer Quellen nicht ab", () => {
+  const speicher = require("../lib/helmut/briefing-speicher");
+  const mandat = { id: profile.id, committees: [], focusTopics: ["Pflege"] };
+  const vorgang = (id, title, text) => ({ ...ko(id), display_title: title, headline: title, was_ist_passiert: text,
+    display_summary: "", mentioned_people: [], policy_field: [], tags: [] });
+  const offen = vorgang("hafen", "Gericht verhandelt über Hafenvertrag", "Das Gericht verhandelt über den Hafenvertrag.");
+  const pflege = vorgang("pflege", "Neue Regeln", "Das Bundesministerium für Gesundheit hat neue Regeln für die Pflege vorgelegt.");
+  const quelle = k => [doc(k.vorgang_id, "2026-09-24", { title: k.headline, summary: k.was_ist_passiert })];
+  const baue = ks => {
+    const a = input(ks, Object.fromEntries(ks.map(k => [k.vorgang_id, quelle(k)])));
+    a.decisions = a.decisions.map(d => ({ ...d, score: 6, decision: "Ignorieren" }));
+    return C.toBriefingContractV3({ ...a, profile: mandat, originalbelege: true, knowledgeObjects: ks,
+      versorgung: { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] } });
+  };
+  const b = baue([offen, pflege]);
+  assert.equal(b.items.find(i => i.vorgangId === pflege.vorgang_id).aktuellerInformationsbeleg, true, "Karte bleibt sichtbar");
+  assert.equal(b.currentHelmutState.emptyState.kind, "gap");
+  assert.equal(b.currentHelmutState.emptyState.headline, "Fachliche Einordnung noch offen");
+  assert.ok(speicher.pruefeInhalt(b, null).fehler.includes("briefing-ohne-tagesanlass"), "bleibt ein Teilstand");
+  assert.equal(baue([pflege]).currentHelmutState.emptyState.kind, "information", "die eigene Einordnung ist durch das Original belegt");
+});
 test("Radar zeigt frische Veröffentlichungen der eigenen Fraktion im Umfeld, aber keine fremden oder alten", () => {
   const p = { ...profile, party: "Die Linke" };
   const punkt = (id, mehr = {}) => ({ vorgangId: `vg-${id}`, documentId: id, title: `Pressemitteilung ${id}`,

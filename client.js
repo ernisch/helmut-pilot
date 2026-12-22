@@ -8837,7 +8837,7 @@ function renderRadarSummary(state) {
   const environment = ["party", "constituency", "committees"]
     .reduce((sum, key) => sum + radarOpenableItems(state.environment?.[key])
       .filter(i => !Object.hasOwn(i, "terminTag")
-        && !["geplanter-ausschusstermin", "eigene-veroeffentlichung", "wahlkreis-veroeffentlichung",
+        && !["geplanter-ausschusstermin", "eigene-veroeffentlichung", "eigene-partei", "wahlkreis-veroeffentlichung",
           "ausschuss-veroeffentlichung"].includes(i.beobachtungsBeleg?.art)).length, 0);
   const line2 = dynamics === 1 ? "In Ihrem politischen Umfeld wird eine Entwicklung beobachtet."
     : dynamics > 1 ? `In Ihrem politischen Umfeld werden ${dynamics} Entwicklungen beobachtet.`

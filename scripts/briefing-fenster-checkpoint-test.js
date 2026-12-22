@@ -307,6 +307,16 @@ async function main() {
     const unklar = stand("2026-11-13"); unklar.basis = null;
     const rueck = await welt([unklar]).run({ redaktionsschluss: true });
     A.equal(rueck.fenster.fensterUnbekannt, true); A.equal(rueck.fenster.start, schnitt);
+    // Verwirft ein kürzerer Rückblick den Schnitt, behauptet die Quelle ihn auch nicht.
+    const altRueckblick = process.env.HELMUT_BRIEFING_MAX_RUECKBLICK_TAGE;
+    process.env.HELMUT_BRIEFING_MAX_RUECKBLICK_TAGE = "0.5";
+    try {
+      const kurz = await welt(offen).run({ redaktionsschluss: true });
+      A.equal(kurz.fenster.start, alt.fenster.start); A.equal(kurz.fenster.quelle, "vorabend-standard");
+    } finally {
+      if (altRueckblick === undefined) delete process.env.HELMUT_BRIEFING_MAX_RUECKBLICK_TAGE;
+      else process.env.HELMUT_BRIEFING_MAX_RUECKBLICK_TAGE = altRueckblick;
+    }
     // Ein echter Abschluss behaelt Vorrang.
     const abschluss = await welt([stand("2026-11-12", "inhalt"), stand("2026-11-13")]).run({ redaktionsschluss: true });
     A.equal(abschluss.fenster.start, F.berlinZeitpunkt("2026-11-12", 6, 45).toISOString());
