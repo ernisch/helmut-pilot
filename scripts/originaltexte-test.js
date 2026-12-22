@@ -228,6 +228,8 @@ test("Dokumentarten: Regierungsantwort benennt die Lücke, Antrag und Ausschussv
 
 test("Umbruchreste verschwinden, unlesbare Stellen beenden den Auszug", () => {
   A.equal(K.lesbar("Die Arbeitsunfähig- keit in Bund- und Ländern, GKV- Mitglieder und Verant - 1 wortung."), "Die Arbeitsunfähigkeit in Bund- und Ländern, GKV-Mitglieder und Verantwortung.");
+  A.equal(K.lesbar("Der Wechsel von Voll- auf Teilzeit und Teil- statt Vollzeit ist da - mit ver- ant- wortbar, Da- mit und dar- auf auch."),
+    "Der Wechsel von Voll- auf Teilzeit und Teil- statt Vollzeit ist damit verantwortbar, Damit und darauf auch.");
   A.equal(K.lesbar("Anfang. Vorabfassung – wird durch die lektorierte Fassung ersetzt. Ende."), "Anfang. Ende.");
 });
 
@@ -240,7 +242,7 @@ test("Kundenansicht zeigt den Originaltext in Absätzen und unverändert, ohne O
     uiKurzAnWortgrenze: v => v, hstandStandQuelle: () => null, renderSourceNotice: () => "", hstandKicker: () => "", HELMUT_ICON_DOC: "" };
   const render = vm.runInNewContext(`${source.slice(start, ende)}\nrenderHstandStandKarten`, sandbox);
   const html = render([{ title: "T", summary: "Eins. Zwei Fragesteller <b>.", originaltext: ["Eins.", "Zwei Fragesteller <b>."] }]);
-  A.ok(html.includes('<p class="hstand-body">Eins.</p><p class="hstand-body">Zwei Fragesteller &lt;b>.</p>'));
+  A.ok(html.includes('<p class="hstand-body">Eins.</p><p class="hstand-body hstand-stand-why">Zwei Fragesteller &lt;b>.</p>'));
   A.ok(render([{ title: "T", summary: "Fragesteller" }]).includes('<p class="hstand-body">GEÄNDERT</p>'));
 });
 

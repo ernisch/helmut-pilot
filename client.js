@@ -7409,7 +7409,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     return `<article class="hstand-stand-item${istHinweis(item) ? " is-hinweis" : ""}" data-hstand-stand-item><details class="hstand-stand-details">
       <summary><h3 class="hstand-primary-title">${escapeHtml(title)}</h3>${satzKurz ? `<span class="hstand-stand-satz">${escapeHtml(satzKurz)}</span>` : ""}${quelleKurz && !istHinweis(item) ? `<span class="hstand-stand-sub">${quelleKurz}</span>` : ""}</summary>
       ${verfahrenshinweis ? `<p class="hstand-stand-meta">${escapeHtml(verfahrenshinweis)}</p>` : ""}
-      ${absaetze.map(text => `<p class="hstand-body">${escapeHtml(text)}</p>`).join("")}
+      ${absaetze.map((text, i) => `<p class="hstand-body${i ? " hstand-stand-why" : ""}">${escapeHtml(text)}</p>`).join("")}
       ${why ? `<p class="hstand-body hstand-stand-why"><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
       ${schritt ? `<p class="hstand-body hstand-stand-why hstand-stand-schritt"><span class="hstand-stand-why-label">Möglicher nächster Schritt</span>${escapeHtml(uiSieText(schritt))}</p>` : ""}
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${quelle.name ? ` · ${escapeHtml(quelle.name)}` : ""}</a>` : ""}
