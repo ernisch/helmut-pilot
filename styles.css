@@ -11686,3 +11686,50 @@ html, body { background: var(--hl-bg); }
   #app .app-frame.view-radar .radar2 > .radar2-summary { margin-top: 20px; }
   #app .app-frame.view-radar .radar2 :is(.radar2-card-title, .radar2-row-title) { font-size: 18px; }
 }
+
+/* 9 · Lage-Detail: Fakten, Quelle, Bezug, Einordnung; alles Uebrige unter „Weitere Angaben“. */
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-title { margin: 4px 0 8px; }
+#app .app-frame.view-briefing .ui-lage-detail .lage2-vtag + .vsheet-title { margin-top: 4px; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-metaline { display: block; margin: 0; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-head + .vsheet-sec { margin-top: 20px; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-sec { margin-top: 24px; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-sec.ui-source-access.ist-einzeln { margin-top: 4px; }
+#app .app-frame.view-briefing .ui-lage-detail .ui-source-access.ist-einzeln > .vsheet-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-sources { margin: 0; padding: 0; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-src { display: flex; align-items: center; min-height: 44px; padding: 6px 0 !important; border: 0; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-src-meta { display: block; margin: 2px 0 0; font: 400 13px/1.45 var(--hl-sans); color: var(--hl-dim); }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-why { gap: 6px; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-why li { padding: 0; font: inherit; color: inherit; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-why li::before { content: none; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-why + .ui-evidence-note { margin: 8px 0 0; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-aktionen { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 14px; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-weitere { margin: 14px 0 0; padding: 0; border: 0; }
+.vsheet-weitere > summary { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font: 400 14px/1.4 var(--hl-sans); color: var(--hl-muted); cursor: pointer; list-style: none; }
+.vsheet-weitere > summary::-webkit-details-marker { display: none; }
+.vsheet-weitere > summary::after { content: ""; width: 6px; height: 6px; margin: -3px 0 0 1px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.vsheet-weitere[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.vsheet-weitere > summary:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 3px; border-radius: 6px; }
+.vsheet-weitere > :is(.vsheet-angabe, .vsheet-sec) { margin: 0 !important; padding: 12px 0 !important; border: 0; border-top: 1px solid var(--hl-sep) !important; }
+.vsheet-weitere .vsheet-h { margin: 0 0 3px; font: 500 13px/1.4 var(--hl-sans) !important; letter-spacing: 0; text-transform: none; color: var(--hl-dim) !important; }
+.vsheet-weitere :is(.vsheet-angabe > p, .vsheet-belege li, .vsheet-chrono p) { margin: 0; font: 400 15px/1.5 var(--hl-sans); color: var(--hl-muted); }
+.vsheet-weitere .vsheet-angabe > p + p { margin-top: 6px; }
+.vsheet-weitere .vsheet-angabe > p.ui-evidence-note { font-size: 13px; color: var(--hl-dim); }
+.vsheet-weitere .vsheet-belege { margin: 0; padding: 0; list-style: none; }
+.vsheet-weitere .vsheet-belege li { padding: 0; }
+.vsheet-weitere .vsheet-belege li::before { content: none; }
+#app .app-frame.view-briefing .ui-lage-detail .vsheet-title.ist-lang { font-size: clamp(20px, 1.8vw, 24px); line-height: 1.28; text-wrap: pretty; }
+/* Blatt aus dem Briefing: gleiche Regeln */
+.vsheet-root .ui-source-access.ist-einzeln { margin-top: 4px; }
+.vsheet-root .ui-source-access.ist-einzeln > .vsheet-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.vsheet-root .vsheet-sec:not(.ist-einzeln) { margin-top: 26px; }
+.vsheet-root .vsheet-sec > .vsheet-h { margin-bottom: 6px; font: 600 13px/1.4 var(--hl-sans); letter-spacing: .01em; text-transform: none; color: var(--hl-hinweis); }
+.vsheet-root .ui-source-access .vsheet-sources { padding: 0; border: 0; background: none; }
+.vsheet-root .ui-source-access .vsheet-src { min-height: 44px; padding: 6px 0; }
+.vsheet-root .ui-source-access .vsheet-src-name { font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+.vsheet-root .vsheet-why { gap: 6px; }
+.vsheet-root .vsheet-why li { padding: 0; }
+.vsheet-root .vsheet-why li::before { content: none; }
+.vsheet-root .ui-evidence-note { margin: 8px 0 0; font: 400 13px/1.55 var(--hl-sans); color: var(--hl-dim); }
+.vsheet-root .vsheet-aktionen .secondary-button { min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+@media (max-width: 767px) { #app .app-frame.view-briefing.ui-lage-detail-open .ui-lage-workspace { margin-top: -18px; } }
+.vsheet-root .vsheet-aktionen .secondary-button { width: auto; justify-content: flex-start; }

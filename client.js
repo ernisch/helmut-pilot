@@ -5777,8 +5777,7 @@ function renderLageViewInhalt() {
       </section>
       <article class="ui-detail ui-lage-detail" tabindex="0" aria-labelledby="ui-lage-detail-title">
         <button class="ui-mobile-back" type="button" data-ui-lage-back>${uiIcon("back")} ${backLabel}</button>
-        ${vsheetContentHtml(selected).replace('id="vsheet-title"', 'id="ui-lage-detail-title"')}
-        ${lageOfficeDecision(selected) ? `<button class="secondary-button" type="button" data-lage-office="${escapeAttribute(selectedId)}">Im Büro öffnen ${uiIcon("arrow")}</button>` : ""}
+        ${vsheetContentHtml(selected, lageOfficeDecision(selected) ? `<button class="secondary-button" type="button" data-lage-office="${escapeAttribute(selectedId)}">Im Büro öffnen ${uiIcon("arrow")}</button>` : "").replace('id="vsheet-title"', 'id="ui-lage-detail-title"')}
       </article>
     </div>
     ${compact ? einordnung : ""}`;
@@ -5990,16 +5989,21 @@ function vsheetBetroffeneHtml(v) {
 // Quellen-Zeile speziell fürs Sheet: klare Hierarchie — Name (primär), darunter
 // Zeit · Quelle (sekundär), rechts ein dezentes Externer-Link-Symbol. Nutzt
 // ausschließlich vorhandene Quellenfelder (kein neuer Datenzugriff).
-function vsheetSourceRow(source) {
-  const name = lageField(source.name) || lageField(source.sourceName) || "Quelle";
-  const host = lageField(source.host);
-  const href = source.url && isHttpUrl(source.url) ? source.url : (host ? `https://${host}` : "");
+function vsheetSourceZeit(source, href) {
   const published = source.publishedAt || source.published_at;
   const parsed = published && Date.parse(published);
   let time = bundespulsPublicationUnknown(source, href) ? "" : lageField(source.dateLabel)
     || (Number.isFinite(parsed) ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric" }).format(new Date(parsed)) : "");
   // Ohne echtes Veroeffentlichungsdatum ehrlich das Fund-Datum nennen, nie als Publikation.
   if (!time && source.retrievedAt) time = erfasstAmLabel(source.retrievedAt);
+  return time;
+}
+
+function vsheetSourceRow(source) {
+  const name = lageField(source.name) || lageField(source.sourceName) || "Quelle";
+  const host = lageField(source.host);
+  const href = source.url && isHttpUrl(source.url) ? source.url : (host ? `https://${host}` : "");
+  const time = vsheetSourceZeit(source, href);
   const meta = [time, host].filter(Boolean).join(" · ");
   const ext = `<svg class="vsheet-src-ext" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const inner = `
@@ -6015,19 +6019,23 @@ function vsheetSourceRow(source) {
   return withSourceNotice(row, source, href);
 }
 
-// Status DIESES Vorgangs — rein aus dem bereits vorhandenen Feld v.status
-// (dieselbe Zuordnung wie der Karten-Status-Chip, LAGE_STATUS_LABEL). KEIN neues
-// Feld, KEINE KI, KEINE Berechnung, KEINE Tagesentscheidung. Farbe ist reine
-// Anzeigekonvention des vorhandenen Status. Unbekannter/fehlender Status ->
-// Abschnitt wird weggelassen (keine Dummy-Werte).
-const VSHEET_STATUS_DOT = Object.assign(Object.create(null), {
-  beobachtung: "is-green", neu: "is-amber", update: "is-amber", abgeschlossen: "is-neutral"
-});
-function vsheetStatusHtml(v) {
-  const label = LAGE_STATUS_LABEL[v && v.status];
-  if (!label) return "";
-  const dot = VSHEET_STATUS_DOT[v.status] || "is-neutral";
-  return `<div class="vsheet-status"><span class="vsheet-status-dot ${dot}" aria-hidden="true"></span><span>Vorgangsstatus: ${escapeHtml(label)}</span></div>${v.status === "neu" ? '<details class="ui-hinweis"><summary>Was heißt „Neu“?</summary><p class="ui-evidence-note">„Neu“ ist der gespeicherte Vorgangsstatus. Seit wann er gilt, ist nicht belegt; er sagt nichts über Quellenfrische oder Ihren letzten Besuch aus.</p></details>' : ""}`;
+// Quelle im Vorgangsdetail: steht direkt unter den Fakten. Bei genau einer Quelle nennt die Zeile unter dem Titel
+// bereits Name und Datum; der Quellentitel erscheint nur, wenn er vom Vorgangstitel abweicht.
+function vsheetDetailQuelle(source, vorgangstitel, einzeln) {
+  const name = lageField(source.name) || lageField(source.sourceName) || "Quelle";
+  const host = lageField(source.host);
+  const href = source.url && isHttpUrl(source.url) ? source.url : (host ? `https://${host}` : "");
+  const titel = lageField(source.title);
+  const meta = einzeln ? "" : [vsheetSourceZeit(source, href), host].filter(Boolean).join(" · ");
+  const text = einzeln ? "Originalquelle öffnen" : name;
+  const inner = `<span class="vsheet-src-main">
+      <span class="vsheet-src-name">${escapeHtml(href ? text : name)}${href ? ' <span aria-hidden="true">↗</span>' : ""}</span>
+      ${titel && titel !== vorgangstitel ? `<span class="vsheet-src-meta">${escapeHtml(titel)}</span>` : ""}
+      ${meta ? `<span class="vsheet-src-meta">${escapeHtml(meta)}</span>` : ""}
+    </span>`;
+  return withSourceNotice(href
+    ? `<a class="vsheet-src" href="${escapeAttribute(href)}" target="_blank" rel="noopener">${inner}</a>`
+    : `<div class="vsheet-src">${inner}</div>`, source, href);
 }
 
 // „Warum für dich relevant?" (Sprint 23C) — die persönliche Relevanz.
@@ -6038,8 +6046,7 @@ function vsheetStatusHtml(v) {
 // ergänzt und kein KI-Aufruf ausgelöst.
 //
 // ZWEI EBENEN, nicht mehr: ein Hauptsatz (immer sichtbar) und die Belege
-// (aufklappbar, per <details> — nativ, ohne zusätzliches JS, auf dem Telefon
-// mit einem Daumen bedienbar und für Screenreader korrekt).
+// (vsheetBelegeHtml, im einen Aufklapper „Weitere Angaben“ — nativ per <details>).
 //
 // EHRLICHKEIT: Fehlt die Erklärung oder ist sie unbelegt, liefert der Server
 // `null` und dieser Abschnitt entfällt ERSATZLOS. Es gibt bewusst keinen
@@ -6050,25 +6057,21 @@ function vsheetRelevanzHtml(v) {
   if (!r || typeof r !== "object") return "";
   const satz = lageField(r.satz);
   if (!satz) return "";
-  // Defensiv gegen fehlerhafte Serverantworten: nur Objekte mit Text, hart auf
-  // vier begrenzt (der Server begrenzt bereits, der Client verlässt sich nicht
-  // darauf) — eine lange Liste würde aus der Antwort einen Bericht machen.
-  const belege = (Array.isArray(r.belege) ? r.belege : [])
-    .map((b) => lageField(b && b.text))
-    .filter(Boolean)
-    .slice(0, 4);
   return `
     <section class="vsheet-sec">
       <h3 class="vsheet-h">Warum für Sie relevant?</h3>
       <p class="vsheet-relevanz">${escapeHtml(uiRelevanzText(satz))}</p>
-      ${belege.length ? `
-      <details class="vsheet-belege">
-        <summary>Belege ansehen</summary>
-        <ul>
-          ${belege.map((t) => `<li>${escapeHtml(uiSieText(t))}</li>`).join("")}
-        </ul>
-      </details>` : ""}
     </section>`;
+}
+
+// Belege zum Mandatsbezug, zweite Ebene unter „Weitere Angaben“. Defensiv gegen
+// fehlerhafte Serverantworten: nur Objekte mit Text, hart auf vier begrenzt.
+function vsheetBelegeHtml(v) {
+  const r = v && v.relevanz;
+  if (!r || typeof r !== "object" || !lageField(r.satz)) return "";
+  const belege = (Array.isArray(r.belege) ? r.belege : [])
+    .map((b) => lageField(b && b.text)).filter(Boolean).slice(0, 4);
+  return belege.length ? `<ul class="vsheet-belege">${belege.map((t) => `<li>${escapeHtml(uiSieText(t))}</li>`).join("")}</ul>` : "";
 }
 
 // Rendert den kompletten Sheet-Inhalt (8 Abschnitte, leere ausgeblendet) aus den
@@ -6080,19 +6083,24 @@ function lageParagraphContextHtml(v) {
   const paragraphs = lageGepruefteAbsaetze(lageData())
     .filter(p => Array.isArray(p.vorgangIds) && p.vorgangIds.includes(id) && lageField(p.text));
   if (!paragraphs.length) return "";
-  return `<details class="vsheet-sec ui-source-evidence"><summary>Zugeordnete Lageeinordnung lesen</summary>
-    <p class="ui-evidence-note">Zusätzliche KI-Einordnung · kein Originalauszug. Kann mehrere Vorgänge betreffen und Fehler enthalten.</p>
-    ${paragraphs.map(p => `<p>${escapeHtml(p.text)}</p>${lageAbsatzMandatsbezugHtml(p)}<div class="vsheet-sources">${(Array.isArray(p.sources) ? p.sources : []).map(vsheetSourceRow).join("")}</div>`).join("")}
-  </details>`;
+  return `<section class="vsheet-angabe"><h3 class="vsheet-h">Aus der Tageslage</h3>
+    <p class="ui-evidence-note">Von KI erstellt, kein Originalauszug. Kann mehrere Vorgänge betreffen und Fehler enthalten.</p>
+    ${paragraphs.map(p => `<p>${escapeHtml(p.text)}</p>${lageAbsatzMandatsbezugHtml(p)}<div class="vsheet-sources">${(Array.isArray(p.sources) ? p.sources : []).map(q => vsheetDetailQuelle(q, lageField(v.displayTitle) || lageField(v.title), false)).join("")}</div>`).join("")}
+  </section>`;
 }
 
-function vsheetContentHtml(v) {
+function vsheetContentHtml(v, aktion = "") {
   const displayTitle = lageField(v.displayTitle);
   const title = displayTitle || lageField(v.title) || "Vorgang";
   const category = lageField(v.displayCategory) || lageCardCategory(v);
   const dateLabel = vsheetDateLabel(v);
   const sourcesSorted = vsheetSourcesSorted(v.sources);
-  const firstSourceName = sourcesSorted.length ? lageField(sourcesSorted[0].name) : "";
+  const erste = sourcesSorted[0];
+  const ersteHref = erste ? (erste.url && isHttpUrl(erste.url) ? erste.url : lageField(erste.host) ? `https://${lageField(erste.host)}` : "") : "";
+  // Eine Zeile unter dem Titel: Quelle und ihr Datum. Ein belegter Status steht dabei;
+  // „Neu“ entfällt, weil nicht belegt ist, seit wann es gilt.
+  const kopfzeile = [erste ? lageField(erste.name) || lageField(erste.sourceName) : "",
+    erste ? vsheetSourceZeit(erste, ersteHref) || "Datum unbekannt" : "", v.status === "neu" ? "" : lageStatusChip(v)].filter(Boolean);
 
   // (2) Kurzfassung — bestehendes display_summary (Fallback: was_ist_passiert).
   const kurz = lageField(v.displaySummary) || lageField(v.summary && v.summary.wasIstPassiert);
@@ -6113,64 +6121,61 @@ function vsheetContentHtml(v) {
   // (7) Chronologie — bereits in der Karte vorhanden (buildChronology), keine Neuberechnung.
   const chrono = Array.isArray(v.chronologie) ? v.chronologie : [];
 
+  const parlament = v.displayCategory === "Parlamentarischer Kontext";
+  // Der zugeordnete Absatz entfällt nur, wenn er wortgleich schon oben steht und der Mandatsbezug ebenfalls.
+  const absaetze = lageGepruefteAbsaetze(lageData()).filter(p => Array.isArray(p.vorgangIds) && p.vorgangIds.includes(lageAnzeigeId(v)));
+  const absatzDoppelt = absaetze.length && relevanz && absaetze.every(p => kurz.includes(lageField(p.text)));
+  const angabe = (name, inhalt) => inhalt ? `<section class="vsheet-angabe"><h3 class="vsheet-h">${name}</h3>${inhalt}</section>` : "";
+  const text = t => t ? `<p>${escapeHtml(t)}</p>` : "";
+  // Ein einzelner Eintrag wiederholt nur Titel und Datum der Quelle; ein Verlauf beginnt ab zwei.
+  const verlauf = chrono.length > 1 ? `<ul class="vsheet-chrono">
+        ${chrono.map((c) => `<li><time>${escapeHtml([c.dateLabel, c.timeLabel].filter(Boolean).join(", "))}</time><p>${escapeHtml(c.text)}</p></li>`).join("")}
+      </ul>` : "";
+  const weitere = [
+    absatzDoppelt ? "" : lageParagraphContextHtml(v),
+    angabe("Bezug zu Ihrem Profil", vsheetBelegeHtml(v)),
+    betroffene,
+    angabe("Verlauf", verlauf),
+    angabe("Thema", /^(originalquelle|quellenhinweis)/i.test(category) ? "" : text(category)),
+    angabe(Number.isFinite(Date.parse(v.createdAt || "")) ? "Bei Helmut angelegt" : "Vorgangsstand", text(dateLabel)),
+    sourcesSorted.length ? angabe("Zu den Quellen", text("Zu einzelnen Aussagen werden hier keine Originalauszüge gezeigt. Bitte prüfen Sie wichtige Punkte in der Originalquelle.")) : ""
+  ].join("");
   const hasBody = kurz || relevanz || warumPoints.length || briefingLink || betroffene || sourcesSorted.length || chrono.length;
 
+  // Reihenfolge: Fakten, ihre Quelle, persönlicher Bezug, KI-Einordnung, Aktion. Alles Übrige in genau einem Aufklapper.
   return `
     <header class="vsheet-head">
-      <span class="lage2-vtag">${escapeHtml(category)}</span>
-      <h2 id="vsheet-title" class="vsheet-title${displayTitle ? "" : " vsheet-title-fallback"}">${escapeHtml(title)}</h2>
-      <div class="vsheet-metaline">
-        <span class="vsheet-meta-type">${v.quellenhinweis ? "Quellenhinweis" : "Politischer Vorgang"}</span>
-        ${dateLabel ? `<span class="vsheet-metasep" aria-hidden="true">·</span><span>${Number.isFinite(Date.parse(v.createdAt || "")) ? "Angelegt" : "Vorgangsstand"}: ${escapeHtml(dateLabel)}</span>` : ""}
-        ${firstSourceName ? `<span class="vsheet-metasep" aria-hidden="true">·</span><span>${escapeHtml(firstSourceName)}</span>` : ""}
-      </div>
+      ${v.quellenhinweis || /^quellenhinweis/i.test(category) ? '<span class="lage2-vtag">Quellenhinweis</span>' : ""}
+      <h2 id="vsheet-title" class="vsheet-title${displayTitle ? "" : " vsheet-title-fallback"}${title.length > 110 ? " ist-lang" : ""}">${escapeHtml(title)}</h2>
+      ${kopfzeile.length ? `<p class="vsheet-metaline">${kopfzeile.map(escapeHtml).join(" · ")}</p>` : ""}
     </header>
 
-    ${kurz ? `
-    <section class="vsheet-sec">
-      <p class="vsheet-lede">${escapeHtml(uiSieText(kurz))}</p>
-      ${vsheetStatusHtml(v)}
-    </section>` : vsheetStatusHtml(v) ? `<section class="vsheet-sec">${vsheetStatusHtml(v)}</section>` : ""}
-
-    ${relevanz}
+    ${kurz ? `<section class="vsheet-sec"><p class="vsheet-lede">${escapeHtml(uiSieText(kurz))}</p></section>` : ""}
 
     ${sourcesSorted.length ? `
-    <section class="vsheet-sec ui-source-access">
+    <section class="vsheet-sec ui-source-access${sourcesSorted.length === 1 ? " ist-einzeln" : ""}">
       <h3 class="vsheet-h">Originalquellen</h3>
-      <div class="vsheet-sources">${sourcesSorted.map(vsheetSourceRow).join("")}</div>
-      <details class="ui-hinweis"><summary>Was die Quellen belegen</summary><p class="ui-evidence-note">Für diese Vorgangskarte werden keine aussagebezogenen Originalauszüge mitgeliefert. Die Quellenliste ersetzt keine Zuordnung jeder einzelnen Aussage.</p></details>
+      <div class="vsheet-sources">${sourcesSorted.map(q => vsheetDetailQuelle(q, title, sourcesSorted.length === 1)).join("")}</div>
     </section>` : ""}
+
+    ${relevanz}
 
     ${warumPoints.length ? `
     <section class="vsheet-sec">
       <h3 class="vsheet-h">Zusätzliche Einordnung</h3>
-      <p class="ui-evidence-note">${v.displayCategory === "Parlamentarischer Kontext" ? "Parlamentarischer Verfahrensstand · aus der verlinkten Originalquelle" : "KI-Einordnung · kann Fehler enthalten. Vor Verwendung prüfen."}</p>
       <ul class="vsheet-why">
         ${warumPoints.map((p) => `<li>${escapeHtml(uiSieText(p))}</li>`).join("")}
       </ul>
+      <p class="ui-evidence-note">${parlament ? "Parlamentarischer Verfahrensstand · aus der verlinkten Originalquelle" : "Von KI erstellt. Bitte vor Verwendung prüfen."}</p>
     </section>` : ""}
-
-    ${briefingLink ? `
-    <section class="vsheet-sec">
-      ${briefingLink}
-    </section>` : ""}
-
-    ${lageParagraphContextHtml(v)}
 
     ${renderEreignisRollen(v)}
 
-    ${betroffene}
+    ${briefingLink || aktion ? `<div class="vsheet-sec vsheet-aktionen">${briefingLink}${aktion}</div>` : ""}
 
+    ${hasBody ? "" : `<section class="vsheet-sec"><p class="vsheet-empty">Information nicht verfügbar.</p></section>`}
 
-    ${chrono.length ? `
-    <section class="vsheet-sec">
-      <h3 class="vsheet-h">Chronologie</h3>
-      <ul class="vsheet-chrono">
-        ${chrono.map((c) => `<li><time>${escapeHtml([c.dateLabel, c.timeLabel].filter(Boolean).join(", "))}</time><p>${escapeHtml(c.text)}</p></li>`).join("")}
-      </ul>
-    </section>` : ""}
-
-    ${hasBody ? "" : `<section class="vsheet-sec"><p class="vsheet-empty">Information nicht verfügbar.</p></section>`}`;
+    ${weitere ? `<details class="vsheet-weitere"><summary>Weitere Angaben</summary>${weitere}</details>` : ""}`;
 }
 
 // Öffnet das Bottom Sheet für einen Vorgang. Idempotent: ein bereits offenes

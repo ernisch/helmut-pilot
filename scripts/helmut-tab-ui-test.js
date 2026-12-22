@@ -453,8 +453,9 @@ check("Auch ISO-normalisierter Publikationstag erfindet keine Berliner 02 Uhr", 
 
 check("Lage Detail erhaelt beide vorhandenen Titel ohne erfundene Vervollstaendigung",
   pflegeDetail.includes(pflegeTitel) && pflegeDetail.includes(pflegeQuelle));
-check("Lage Detail erklaert die zeitliche Grenze des Status",
-  /(?:Zeitpunkt|seit wann)[\s\S]{0,100}(?:nicht belegt|nicht ausgewiesen)|(?:nicht belegt|nicht ausgewiesen)[\s\S]{0,100}(?:Zeitpunkt|seit wann)/i.test(pflegeDetail));
+check("Lage Detail behauptet kein „Neu“ ohne belegten Zeitpunkt; ein belegter Abschluss bleibt sichtbar",
+  !/Vorgangsstatus|\bNeu\b/.test(pflegeDetail)
+  && /class="vsheet-metaline">[^<]*Abgeschlossen</.test(api.lageSheet({ ...pflegeVorgang, status: "abgeschlossen" })));
 
 const profilbezug = require("../lib/helmut/lage-profilbezug");
 for (const [ebene, mandat, sachverhalt, grund] of [
@@ -520,7 +521,7 @@ check("Lageabsatz bleibt als Einordnung erkennbar und ist vorgangsgebunden",
   quellenDetail.includes("Zugeordneter gespeicherter Lageabsatz.") && quellenDetail.includes("kein Originalauszug")
   && !quellenDetail.includes("FREMDER_ABSATZ"));
 check("Kartenquellen werden nicht als Aussageauszuege ausgegeben",
-  quellenDetail.includes("keine aussagebezogenen Originalauszüge") && quellenDetail.includes(pflegeQuelle));
+  quellenDetail.includes("Zu einzelnen Aussagen werden hier keine Originalauszüge gezeigt.") && quellenDetail.includes(pflegeQuelle));
 
 // Ruhiger Tag (06.11.2026): ohne belegten Tagesanlass bleibt das Briefing ehrlich
 // leer. Laufende Lage-Themen werden NICHT als Briefing-Liste gezeigt, sondern nur

@@ -299,7 +299,7 @@ const review = { pruefungen: paragraphs.map((p, absatz) => ({ absatz, quelle_id:
     const mandat = { id: "synthetik-lageexport", parliamentType: "Bundestag" };
     const rendered = require("./lib/briefing-ansichten")({ lageBriefing: ausgabe }, payload.generatedAt, mandat);
     assert.equal(rendered.fachinhalt.lage, true);
-    assert(rendered.html.lage.includes("Zugeordnete Lageeinordnung lesen"));
+    assert(rendered.html.lage.includes("Aus der Tageslage"));
     for (const p of payload.paragraphs) assert(rendered.html.lage.includes(p.text));
     for (const q of docs[0].quellenbelege) assert(rendered.html.lage.includes(q.url));
     assert(!rendered.html.lage.includes("https://example.org/unbenutzt"));
