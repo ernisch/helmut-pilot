@@ -76,7 +76,7 @@ const SAMMEL_DATEI_BEREICHE = [
 const BEREICHE = {
   briefing: {
     quelle: [/(^|\/)lib\/helmut\/briefing/i, /(^|\/)lib\/helmut\/anzeigetitel\.js$/i,
-      /(^|\/)lib\/helmut\/(?:originaltexte|drucksachen-karte)\.js$/i,
+      /(^|\/)lib\/helmut\/(?:originaltexte|drucksachen-karte|quellentext-karte)\.js$/i,
       /(^|\/)lib\/helmut\/morgenversorgung\.js$/i,
       /(^|\/)lib\/helmut\/empfehlungs-text\.js$/i],
     suiten: [/^briefing/i, /^morgen/i, /^ereignisbindung-heute/i, /^contract-adapter/i,
@@ -97,7 +97,7 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/google-news-hardening/i, /(^|\/)lib\/helmut\/sources\.js$/i,
       /(^|\/)lib\/helmut\/source-/i, /(^|\/)lib\/helmut\/sourceSafety/i,
       /(^|\/)lib\/helmut\/artikelkontext/i, /(^|\/)lib\/helmut\/herausgeber/i,
-      /(^|\/)lib\/helmut\/(?:originaltexte|drucksachen-karte)\.js$/i,
+      /(^|\/)lib\/helmut\/(?:originaltexte|drucksachen-karte|quellentext-karte)\.js$/i,
       /(^|\/)lib\/helmut\/bundestag-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/berlin-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/artikelstand\.js$/i,
