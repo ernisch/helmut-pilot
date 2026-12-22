@@ -22,9 +22,10 @@ function welt({ modus = "betrieb", antwort = () => ({ ok: true, status: 200 }), 
       jetzt: new Date(zeit), env: umgebung, sleep: async () => {},
       zaehle: async (code, fenster) => {
         w.abfragen.push({ code, ...fenster });
-        const wert = w.neueFaelle[code] ?? 0;
+        // Zeitpunkte neuer Zeilen, gezählt wie in der Datenbank im Fenster (seit, bis].
+        const wert = w.neueFaelle[code] ?? [];
         if (wert instanceof Error) throw wert;
-        return { anzahl: wert, gekappt: false };
+        return { gekappt: false, anzahl: wert.filter(z => Date.parse(z) > fenster.seitMs && Date.parse(z) <= fenster.bisMs).length };
       },
       bestandslesung: async () => ({ [B.terminal]: 2541, [B.casOffen]: 330 }),
       fetch: async (ziel, opts) => {
@@ -58,71 +59,92 @@ test("Altbestand löst keinen Alarm aus, steht aber täglich vollständig im Tag
   assert.match(nachricht.text, /330 insgesamt offen/);
 });
 
-test("Ein neuer Fall derselben Art fällt trotz Altbestand auf und wird nicht wiederholt", async () => {
+test("Jeder neue kritische Fall meldet sich sofort, auch nach einem Alarm am selben Tag, und nur einmal", async () => {
   const w = welt();
+  const faelle = w.neueFaelle[B.terminal] = [];
   await w.lauf("2026-12-22T08:12:00Z", ALT);
-  w.neueFaelle[B.terminal] = 3;
+  faelle.push("2026-12-22T09:00:00Z", "2026-12-22T09:01:00Z", "2026-12-22T09:02:00Z");
   assert.deepEqual((await w.lauf("2026-12-22T09:12:00Z", ALT)).neu, [B.terminal]);
   const alarm = w.gesendet.at(-1);
   assert.equal(alarm.event_type, "alarm");
-  assert.equal(alarm.state, "neue-stoerung");
+  assert.equal(alarm.state, "neue-stoerung"); assert.equal(alarm.severity, "kritisch");
   assert.deepEqual(alarm.healthBlockers, [B.terminal]);
   assert.deepEqual(alarm.healthWarnings, [B.casOffen, B.queueKritisch].sort(), "Bekanntes bleibt genannt");
   assert.match(alarm.text, /auftraege-terminal-offen \(3 seit letzter Meldung, 2541 insgesamt offen\)/);
 
-  // Weitere Fälle derselben Art am selben Tag: keine zweite Warnung, die Zählgrenze bleibt stehen.
-  const grenze = w.stand.seit;
-  for (const zeit of ["2026-12-22T09:42:00Z", "2026-12-22T15:12:00Z"]) assert.equal((await w.lauf(zeit, ALT)).art, null);
-  assert.equal(w.stand.seit, grenze);
+  // Dieselben Fälle: keine Wiederholung.
+  for (const zeit of ["2026-12-22T09:42:00Z", "2026-12-22T10:12:00Z"]) assert.equal((await w.lauf(zeit, ALT)).art, null);
   assert.equal(w.gesendet.length, 2);
 
-  // Eine andere Störung meldet sich sofort und einzeln.
-  assert.deepEqual((await w.lauf("2026-12-22T16:12:00Z", [...ALT, B.laufAlt])).neu, [B.laufAlt]);
-  // Zurückgehaltene Fälle gehen nicht verloren: Der nächste Tag zählt ab der letzten Zustellung.
-  w.neueFaelle[B.terminal] = 0;
-  await w.lauf("2026-12-22T17:12:00Z", ALT);
-  w.neueFaelle[B.terminal] = 5;
-  assert.deepEqual((await w.lauf("2026-12-22T23:12:00Z", ALT)).neu, [B.terminal], "neuer Berliner Tag");
-  assert.equal(w.abfragen.at(-1).seitMs, Date.parse("2026-12-22T16:10:00Z"));
+  // Ein weiterer Fall am selben Tag: sofort, mit eigener Ereigniskennung für den Empfänger.
+  faelle.push("2026-12-22T10:30:00Z");
+  assert.deepEqual((await w.lauf("2026-12-22T10:42:00Z", ALT)).neu, [B.terminal]);
+  assert.match(w.gesendet.at(-1).text, /\(1 seit letzter Meldung/);
+  assert.notEqual(w.gesendet.at(-1).event_id, alarm.event_id);
+
+  // Eine andere Störung meldet sich ebenfalls sofort und einzeln.
+  assert.deepEqual((await w.lauf("2026-12-22T11:12:00Z", [...ALT, B.laufAlt])).neu, [B.laufAlt]);
+  // Ein Fall kurz vor dem Lauf fällt nicht zwischen zwei Fenster.
+  faelle.push("2026-12-22T11:41:00Z");
+  assert.equal((await w.lauf("2026-12-22T11:42:00Z", [...ALT, B.laufAlt])).art, null);
+  assert.deepEqual((await w.lauf("2026-12-22T12:12:00Z", [...ALT, B.laufAlt])).neu, [B.terminal]);
+  const gemeldet = w.gesendet.flatMap(n => /terminal-offen \((\d+) seit/.exec(n.text)?.[1] ?? []).map(Number);
+  assert.equal(gemeldet.reduce((a, b) => a + b, 0), faelle.length, "jeder Fall genau einmal gemeldet");
 });
 
-test("Eine anhaltende Störung meldet sich einmal, nach Behebung an einem späteren Tag erneut", async () => {
+test("Eine anhaltende Störung meldet sich einmal, eine wieder aufgetretene kritische sofort erneut", async () => {
   const w = welt();
   assert.equal((await w.lauf("2026-12-22T10:12:00Z", [B.laufAlt])).art, "alarm");
   assert.equal((await w.lauf("2026-12-22T10:42:00Z", [B.laufAlt])).art, "tagesstand");
   assert.equal((await w.lauf("2026-12-22T11:12:00Z", [])).art, null);
-  assert.equal((await w.lauf("2026-12-22T11:42:00Z", [B.laufAlt])).art, null, "Flattern am selben Tag wiederholt nichts");
+  assert.equal((await w.lauf("2026-12-22T11:42:00Z", [B.laufAlt])).art, "alarm", "behoben und wieder aufgetreten");
+  assert.equal((await w.lauf("2026-12-22T12:12:00Z", [B.laufAlt])).art, null);
   assert.equal((await w.lauf("2026-12-23T01:12:00Z", [B.laufAlt])).art, null, "durchgehend offen bleibt bekannt");
-  await w.lauf("2026-12-23T01:42:00Z", []);
-  assert.equal((await w.lauf("2026-12-23T02:12:00Z", [B.laufAlt])).art, "alarm");
+  // Ein unlesbarer Zwischenstand ist keine Behebung.
+  assert.deepEqual((await w.lauf("2026-12-23T01:42:00Z", [B.laufUnbekannt])).neu, [B.laufUnbekannt]);
+  assert.equal((await w.lauf("2026-12-23T02:12:00Z", [B.laufAlt])).art, null);
+  assert.deepEqual((await w.lauf("2026-12-23T02:42:00Z", [A.NICHT_AUSWERTBAR])).neu, [A.NICHT_AUSWERTBAR]);
+  assert.equal((await w.lauf("2026-12-23T03:12:00Z", [B.laufAlt])).art, null);
 });
 
-test("Ohne bestätigte Zustellung bleibt die Störung neu und wird erneut versucht", async () => {
+test("Eine flatternde Warnung ohne kritischen Rang meldet sich höchstens einmal je Tag", async () => {
+  const w = welt();
+  assert.equal((await w.lauf("2026-12-22T01:12:00Z", [B.lease])).art, "alarm");
+  assert.equal(w.gesendet[0].severity, "warnung");
+  await w.lauf("2026-12-22T01:42:00Z", []);
+  assert.equal((await w.lauf("2026-12-22T02:12:00Z", [B.lease])).art, null);
+  await w.lauf("2026-12-22T02:42:00Z", []);
+  assert.equal((await w.lauf("2026-12-23T01:12:00Z", [B.lease])).art, "alarm");
+});
+
+test("Ohne bestätigte Zustellung bleibt die Störung neu, auch über mehr als einen Tag", async () => {
   let ok = false;
   const w = welt({ antwort: () => ({ ok, status: ok ? 200 : 503 }) });
-  w.neueFaelle[B.casOffen] = 1;
-  for (const zeit of ["2026-12-22T09:12:00Z", "2026-12-22T09:42:00Z"]) {
+  w.neueFaelle[B.casOffen] = ["2026-12-22T09:00:00Z"];
+  for (const zeit of ["2026-12-22T09:12:00Z", "2026-12-22T09:42:00Z", "2026-12-24T09:42:00Z"]) {
     const r = await w.lauf(zeit, ALT);
     assert.equal(r.zugestellt, false); assert.equal(r.grund, "alarm-nicht-zugestellt");
-    assert.equal(w.stand.seit, null); assert.deepEqual(w.stand.gemeldet.codes, []);
+    assert.equal(w.stand.seit[B.casOffen], "2026-12-21T09:12:00.000Z"); assert.deepEqual(w.stand.gemeldet.codes, []);
   }
   ok = true;
-  assert.equal((await w.lauf("2026-12-22T10:12:00Z", ALT)).zugestellt, true);
+  assert.equal((await w.lauf("2026-12-24T10:12:00Z", ALT)).zugestellt, true);
   assert.deepEqual(w.gesendet[0].healthBlockers, [B.casOffen]);
 
   const ohneZiel = welt({ umgebung: {} });
   assert.equal((await ohneZiel.lauf("2026-12-22T09:12:00Z", ALT)).grund, "alarmziel-nicht-eingerichtet");
-  assert.equal(ohneZiel.stand.seit, null);
+  assert.equal(ohneZiel.stand.statusTag, null);
 });
 
-test("Nicht lesbare Neuzählung und Monitorausfall werden gemeldet statt als Altbestand behandelt", async () => {
+test("Nicht lesbare Neuzählung ist ein eigener Befund, übergangene Fälle werden nachgeholt", async () => {
   const w = welt();
   await w.lauf("2026-12-22T08:12:00Z", ALT);
   w.neueFaelle[B.casOffen] = Error("NUR-INTERN");
-  assert.deepEqual((await w.lauf("2026-12-22T09:12:00Z", ALT)).neu, [B.casOffen]);
-  assert.match(w.gesendet[1].text, /Anzahl neuer Fälle nicht lesbar/, "auch ein bekannter Befund");
+  assert.deepEqual((await w.lauf("2026-12-22T09:12:00Z", ALT)).neu, [A.ZAEHLUNG_OFFEN]);
+  assert.match(w.gesendet[1].text, /analyse-ausgang-ungeklaert \(Anzahl neuer Fälle nicht lesbar/);
   assert.doesNotMatch(JSON.stringify(w.gesendet), /NUR-INTERN/);
-  assert.deepEqual((await w.lauf("2026-12-22T09:42:00Z", [A.NICHT_AUSWERTBAR])).neu, [A.NICHT_AUSWERTBAR]);
+  assert.equal((await w.lauf("2026-12-22T09:42:00Z", ALT)).art, null, "keine identische Wiederholung");
+  w.neueFaelle[B.casOffen] = ["2026-12-22T09:00:00Z"];
+  assert.deepEqual((await w.lauf("2026-12-22T10:12:00Z", ALT)).neu, [B.casOffen], "Fall aus der Lücke");
 });
 
 test("Morgenlauf meldet Ausfälle je Tag, stehende Lücken einmal und Technik nicht doppelt", async () => {
@@ -138,6 +160,7 @@ test("Morgenlauf meldet Ausfälle je Tag, stehende Lücken einmal und Technik ni
   assert.equal(A.TECHNISCH.has(undefined) || A.TAGESAUSFALL.has(undefined) || A.MIT_ALTBESTAND.has(undefined), false);
   assert([...A.TAGESAUSFALL].every(c => morgenteil.includes(c)));
   assert([...A.MIT_ALTBESTAND].every(c => A.TECHNISCH.has(c)));
+  assert([...A.KRITISCH].every(c => c === A.NICHT_AUSWERTBAR || Object.values(B).includes(c)));
 });
 
 test("Grüner Betrieb sendet genau ein Lebenszeichen je Tag", async () => {
@@ -198,6 +221,27 @@ test("Echter Dienstprozess meldet einmal, bleibt lesend und übersteht einen bes
     assert.equal(nachrichten().filter(e => e.body.event_type === "alarm").length, 2, "ohne Merkstand lieber erneut als still");
     const alles = [erster, dritter].map(r => r.stdout + r.stderr).join("") + JSON.stringify(nachrichten());
     assert.doesNotMatch(alles, /GEHEIMER-ROHFEHLER|synthetisch/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("Empfängerprüfung nennt Zustand und Art, aber weder Adresse noch andere Werte", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-alarmziel-"));
+  try {
+    const datei = path.join(dir, "app.env"), skript = path.join(__dirname, "ops", "alarmziel-pruefen.js");
+    const starte = inhalt => {
+      if (inhalt !== null) fs.writeFileSync(datei, inhalt);
+      // Wie auf dem Server: Skript über die Standardeingabe.
+      const r = spawnSync(process.execPath, ["-", datei], { input: fs.readFileSync(skript), encoding: "utf8", timeout: 20000 });
+      assert.equal(r.status, 0, r.stderr);
+      assert.doesNotMatch(r.stdout + r.stderr, /GEHEIM|slack\.com|example/);
+      return JSON.parse(r.stdout).empfaenger;
+    };
+    assert.equal(starte(null).gelesen, false);
+    assert.deepEqual(starte("SUPABASE_SERVICE_ROLE_KEY=GEHEIM-1\n"), { gesetzt: false, eintraege: 0 });
+    assert.deepEqual(starte('HELMUT_MONITORING_WEBHOOK_URL="https://hooks.slack.com/services/GEHEIM-2"\n'),
+      { gesetzt: true, eintraege: 1, gueltig: true, empfaengerart: "Slack" });
+    assert.deepEqual(starte("HELMUT_MONITORING_WEBHOOK_URL=http://example.com/GEHEIM-3\n"),
+      { gesetzt: true, eintraege: 1, gueltig: false, empfaengerart: "sonstiger" });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
