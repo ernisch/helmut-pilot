@@ -4978,12 +4978,15 @@ function roleNavItems() {
   return items;
 }
 
+function uiStatusTon(label) {
+  return /fehler|störung|fehlgeschlagen/i.test(label) ? "error" : /^aktuell$/i.test(label) ? "fresh" : "stale";
+}
+
 function renderTopbar() {
   const hasUpdates = hasUnreadUpdates();
   const statusLabel = displayStatusLabel();
   const title = ({ helmut: "Briefing", briefing: "Politische Lage", radar: "Radar", office: "Büro", "office-detail": "Büro", settings: "Profil & Einstellungen", "profile-settings": "Mandat", "profile-topics": "Schwerpunkte", "profile-style": "Schreibstil", admin: "Admin", "daily-input": "Tagesinput" })[currentView] || "Helmut";
-  const tone = /fehler|störung|fehlgeschlagen/i.test(statusLabel) ? "error"
-    : /^aktuell$/i.test(statusLabel) ? "fresh" : "stale";
+  const tone = uiStatusTon(statusLabel);
   return `
     <header class="topbar">
       <span class="ui-compact-title" aria-hidden="true">${escapeHtml(title)}</span>
@@ -4992,7 +4995,7 @@ function renderTopbar() {
       </button>
       <span class="topbar-brand">Helmut</span>
       <div class="topbar-meta">
-        <span class="ui-status ui-status--${tone}${currentView === "helmut" && tone !== "error" && !previewMode ? " ui-status--im-briefing" : ""}"><i aria-hidden="true"></i><span data-berlin-clock>${renderBerlinClockLabel(statusLabel)}</span></span>
+        <span class="ui-status ui-status--${tone}${["helmut", "briefing", "radar"].includes(currentView) && tone !== "error" && !previewMode ? " ui-status--unter-titel" : ""}"><i aria-hidden="true"></i><span data-berlin-clock>${renderBerlinClockLabel(statusLabel)}</span></span>
         <button class="update-heart ${hasUpdates ? "has-updates" : ""}" type="button" data-updates aria-expanded="${updatesOpen ? "true" : "false"}" title="${hasUpdates ? "Mitteilungen anzeigen" : "Keine neuen Mitteilungen"}" aria-label="${hasUpdates ? "Mitteilungen anzeigen" : "Keine neuen Mitteilungen"}">
           ${uiIcon("bell")}
           <i></i>
@@ -5703,13 +5706,22 @@ function renderLageViewInhalt() {
   // Design 17.12.2026: Mit Vorgaengen steht nur die Zahl im Kopf; der Hinweis zum Mandatsbezug liegt unter „Details“.
   // Auf allen Breiten: die Mandatszeile liegt mit dem Hinweis unter „Details“ statt als eigene Zeile im Kopf.
   const mandatUnterDetails = items.length > 0;
-  const lageDetailInhalt = `${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
   // Stand-Zeile unter dem Titel wie in Briefing und Radar: links die Frische, rechts „Details“.
   const checked = lageCheckedLabel(data && data.latestUpdatedAt);
   const freshness = lageFreshnessLabel(items);
   const stand = checked || freshness;
-  const standzeile = items.length && stand ? `<p class="ui-lage-stand"><span data-lage-stand>${escapeHtml(stand)}</span>${checked && freshness ? `<span data-lage-source-recency>${escapeHtml(freshness)}</span>` : ""}</p>` : "";
-  const folio = standzeile || lageDetailInhalt ? `<div class="ui-lage-folio">${standzeile}${lageDetailInhalt ? `<details class="ui-lage-details"><summary>Details</summary>${lageDetailInhalt}</details>` : ""}</div>` : "";
+  // Sind Auswertung und neueste Quelle von heute, genügt eine Zeile; die Auswertungszeit steht dann unter „Details“.
+  // Ist die Quelle älter als die Auswertung, bleiben beide getrennt sichtbar.
+  const beideHeute = checked.includes(": heute,") && /^Neueste Quelle (von )?heute/.test(freshness);
+  const standzeile = items.length && stand ? `<p class="ui-lage-stand"><span data-lage-stand>${escapeHtml(beideHeute ? freshness : stand)}</span>${checked && freshness && !beideHeute ? `<span data-lage-source-recency>${escapeHtml(freshness)}</span>` : ""}</p>` : "";
+  const lageDetailInhalt = `${items.length && beideHeute ? `<p>${escapeHtml(checked)}</p>` : ""}${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
+  // „Aktuell“ steht nur da, wenn die Lage weder leer noch gestört noch ein Teil- oder Vortagsstand ist.
+  const statusLabel = displayStatusLabel(), statusTon = uiStatusTon(statusLabel);
+  const eingeschraenkt = !items.length || Boolean(data && (lageDisruption(data) || data.vomVortag || data.teilstand || data.qualitaet?.datumZurueckgehalten));
+  const status = previewMode || statusTon === "error" || (statusTon === "fresh" && eingeschraenkt) ? ""
+    : `<span class="ui-lage-status ui-lage-status--${statusTon}">${escapeHtml(statusLabel.replace(/^Briefing noch /, "Noch "))}</span>`;
+  const folio = status || standzeile ? `<div class="ui-lage-folio">${status}${standzeile}</div>` : "";
+  const lageDetails = lageDetailInhalt ? `<details class="ui-lage-details"><summary>Details</summary>${lageDetailInhalt}</details>` : "";
   const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`, "", mandatUnterDetails)}${folio}</div>`;
   // 08.12.2026: Der Sammelblock „Geprüfte Lageeinordnung“ entfällt in der Ansicht. Jeder geprüfte Absatz gehört zu genau
   // einem Vorgang und steht dort unter „Zugeordnete Lageeinordnung lesen“; das Briefing zeigt den Tagesüberblick.
@@ -5745,19 +5757,23 @@ function renderLageViewInhalt() {
             const id = lageAnzeigeId(v);
             const title = lageField(v.displayTitle) || lageField(v.title) || "Vorgang";
             const summaryRoh = lageField(v.displaySummary) || lageField(v.summary?.wasIstPassiert);
+            // Titel stehen aus; nur überlange amtliche Titel enden an einer Wortgrenze (voll im Detail).
+            const titelListe = uiKurzAnWortgrenze(title, 140);
             // Zusammenfassung nur, wenn sie mehr sagt als der Titel (nicht dessen Wiederholung oder Anfang).
             const normal = t => String(t || "").toLowerCase().replace(/[^a-z0-9äöüß]+/g, " ").trim();
             const summary = summaryRoh && !normal(title).includes(normal(summaryRoh)) && !normal(summaryRoh).startsWith(normal(title).slice(0, 40)) ? summaryRoh : "";
             const kategorie = lageField(v.displayCategory) || lageCardCategory(v);
-            const kategorieAnzeige = /^originalquelle$/i.test(kategorie) ? "" : kategorie;
+            // Die Liste bleibt ruhig: nur der einschränkende „Quellenhinweis“ steht über dem Titel, das Fachgebiet im Detail.
+            const kategorieAnzeige = /^quellenhinweis/i.test(kategorie) ? kategorie : "";
             return `<button class="ui-vorgang-row ${id === selectedId ? "is-selected" : ""}" type="button" data-ui-lage-select="${escapeAttribute(id)}" aria-pressed="${id === selectedId}">
               <span class="ui-row-number" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span>
-              <span class="ui-row-content">${kategorieAnzeige ? `<span class="ui-eyebrow">${escapeHtml(kategorieAnzeige)}</span>` : ""}<span class="ui-row-title"${uiKurzAnWortgrenze(title, 80) !== title ? ` title="${escapeAttribute(title)}"` : ""}>${escapeHtml(uiKurzAnWortgrenze(title, 80))}</span>${summary ? `<span class="ui-row-summary">${escapeHtml(uiKurzAnWortgrenze(uiSieText(summary), 80))}</span>` : ""}${lageField(v.relevanz?.satz) ? `<span class="ui-row-relevance"><strong>Mandatsbezug:</strong> ${escapeHtml(uiRelevanzText(lageField(v.relevanz.satz)))}</span>` : ""}${lageListSourceHtml(v)}</span>
+              <span class="ui-row-content">${kategorieAnzeige ? `<span class="ui-eyebrow">${escapeHtml(kategorieAnzeige)}</span>` : ""}<span class="ui-row-title"${titelListe !== title ? ` title="${escapeAttribute(title)}"` : ""}>${escapeHtml(titelListe)}</span>${summary ? `<span class="ui-row-summary">${escapeHtml(uiKurzAnWortgrenze(uiSieText(summary), 110))}</span>` : ""}${lageField(v.relevanz?.satz) ? `<span class="ui-row-relevance">${escapeHtml(uiRelevanzText(lageField(v.relevanz.satz)))}</span>` : ""}${lageListSourceHtml(v)}</span>
               <span class="ui-row-chevron" aria-hidden="true">›</span>
             </button>`;
           }).join("")}
         </div>
         ${items.length > 5 ? `<button class="secondary-button" type="button" data-ui-lage-expand aria-expanded="${uiLageExpanded}">${uiLageExpanded ? "Weniger anzeigen" : `Alle Vorgänge anzeigen (${items.length})`}${uiIcon("chevron")}</button>` : ""}
+        ${lageDetails}
       </section>
       <article class="ui-detail ui-lage-detail" tabindex="0" aria-labelledby="ui-lage-detail-title">
         <button class="ui-mobile-back" type="button" data-ui-lage-back>${uiIcon("back")} ${backLabel}</button>
@@ -8818,7 +8834,6 @@ function radarVerarbeitungHeute(state) {
 }
 
 function renderRadarHeader(state, quellenzeiten) {
-  const compact = compactCustomerLayout();
   const jetzt = Date.now();
   let updated = null, kalenderSichtbar = false;
   // Die Abschnitte melden die Daten ihrer gerenderten Quellen nach Abgleich,
@@ -8845,27 +8860,22 @@ function renderRadarHeader(state, quellenzeiten) {
     : geprueft ? "Die erforderlichen Quellen wurden für diesen Stand geprüft."
     : radarNamenssucheLeertext(state) ? "Die Quellenabdeckung ist nicht ausgewiesen."
     : "Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.";
-  const provenance = `<p class="radar2-refresh-note" data-radar-provenance>${escapeHtml(`${!compact && created ? `Ansicht erstellt: ${created}. ` : ""}${abdeckung}`)}</p>`;
-  const status = `<div class="radar2-status radar2-status--${fresh ? "fresh" : "stale"}">
-    <span class="radar2-status-dot" aria-hidden="true"></span><span>${escapeHtml(label)}</span>
-  </div>`;
+  const provenance = `<p class="radar2-refresh-note" data-radar-provenance>${escapeHtml(`${created ? `Ansicht erstellt: ${created}. ` : ""}${abdeckung}`)}</p>`;
   const disruptionNote = disruption && radarStateHasContent(state)
     ? `<p class="radar2-refresh-note" data-radar-read-error>${escapeHtml(disruption.title)}. ${escapeHtml(disruption.sub)} Vorhandene Inhalte bleiben sichtbar.</p>` : "";
   const zeigeStandHinweis = stale && radarStateHasContent(state);
-  const staleNote = zeigeStandHinweis ? `<p class="radar2-refresh-note">${kalenderSichtbar
-    ? "Für diese Ansicht ist keine neuere Veröffentlichung belegt. Termine bleiben sichtbar."
-    : geprueft ? "Im geprüften Zeitraum gibt es keine neueren belegten Hinweise. Vorhandene Hinweise bleiben sichtbar."
-    : "In diesem gespeicherten Radar liegt kein neuerer belegter Hinweis vor. Vorhandene Hinweise bleiben sichtbar."}</p>` : "";
-  // Design 17.12.2026 (Handy): Eine Stand-Zeile; Hinweis zum Stand und Quellenabdeckung stehen unter „Details“.
+  // Design 17.12.2026, seit 22.12.2026 auf allen Breiten: Eine Stand-Zeile; Hinweis zum Stand und Quellenabdeckung stehen unter „Details“.
   // Eine Lesestörung bleibt sichtbar (kein falsches Grün).
   // Die Stand-Zeile selbst klappt auf: darunter ein kurzer Hinweis zum Stand und die Quellenabdeckung (Handy).
   // Die Mandat-Zeile entfaellt hier; sie steht im Briefing und im Profil.
-  const staleKurz = zeigeStandHinweis
-    ? `<p class="radar2-refresh-note">${kalenderSichtbar ? "Keine neuere Veröffentlichung belegt."
-      : geprueft ? "Keine neueren belegten Hinweise im geprüften Zeitraum." : "Kein neuerer belegter Hinweis."}</p>` : "";
+  // Genau ein kurzer Satz bleibt offen stehen, der die wichtigste Einschränkung nennt.
+  const kurz = teilversorgung ? "Noch nicht alle Quellen sind ausgewertet."
+    : zeigeStandHinweis ? (kalenderSichtbar ? "Für diese Ansicht ist keine neuere Veröffentlichung belegt."
+      : geprueft ? "Keine neueren belegten Hinweise im geprüften Zeitraum." : "Kein neuerer belegter Hinweis.")
+      : !geprueft && !disruption && radarStateHasContent(state) ? "Ob alle Quellen geprüft sind, ist noch offen." : "";
   const kopfDetails = `<details class="ui-customer-disclosure radar2-header-details">
     <summary class="radar2-status radar2-status--${fresh ? "fresh" : "stale"}"><span class="radar2-status-dot" aria-hidden="true"></span><span>${escapeHtml(label)}</span>${uiIcon("chevron")}</summary>
-    <div class="ui-customer-disclosure-content">${staleKurz}${provenance}</div>
+    <div class="ui-customer-disclosure-content">${provenance}</div>
   </details>`;
   return `
     <header class="radar2-header">
@@ -8873,8 +8883,7 @@ function renderRadarHeader(state, quellenzeiten) {
         ${renderUiPageHeader("Radar", "", "", true)}
       </div>
       ${disruptionNote}
-      ${compact ? kopfDetails + (teilversorgung ? '<p class="radar2-refresh-note">Noch nicht alle Quellen sind ausgewertet.</p>' : "")
-        : `<div class="radar2-folio">${status}${provenance}</div>${staleNote}`}
+      <div class="radar2-folio">${kopfDetails}${kurz ? `<p class="radar2-refresh-note" data-radar-kurzhinweis>${escapeHtml(kurz)}</p>` : ""}</div>
     </header>
   `;
 }
@@ -8949,18 +8958,11 @@ function radarLageVerweis(item) {
   return card ? `<button type="button" class="radar2-more-link" data-lage-verweis data-radar-lage="${escapeAttribute(lageAnzeigeId(card))}">Sachstand in der Lage öffnen</button>` : "";
 }
 
-// Handy: lange Titel an einer Wortgrenze kuerzen; der volle Titel steht unter „Details“.
-function radarTitelAnzeige(titel, compact) {
-  const roh = String(titel || "");
-  const kurz = compact ? uiKurzAnWortgrenze(roh, 90) : roh;
-  return { text: kurz, voll: kurz !== roh ? roh : "" };
-}
-
-// Handy: Quellenhinweis, Beratungsstand und Beleg stehen gemeinsam unter genau einem Einklapper je Karte.
-// Seit 22.12.2026 gilt diese eine Kartenform fuer alle Breiten.
-function radarKarteMitBeleg(markup, item, href, label, context, titelVoll = "") {
-  const voll = titelVoll ? `<p class="radar2-card-sub radar2-card-sub--block">${escapeHtml(titelVoll)}</p>` : "";
-  return markup + renderCustomerDisclosure(label, voll + context + renderSourceNotice(item, href) + renderDipBeratungsstand(item, href));
+// Eine Zeile je Hinweis: Antippen klappt Beleg, Quellenhinweis, Beratungsstand und Lageverweis auf (alle Breiten).
+// Die Originalquelle steht am Ende des aufgeklappten Hinweises. Ohne weitere Angaben führt die Zeile direkt zur Quelle.
+function radarKarteMitBeleg(markup, item, href, label, context, verweis = "") {
+  const inhalt = context + renderSourceNotice(item, href) + renderDipBeratungsstand(item, href) + verweis;
+  return `<div class="radar2-item${inhalt ? "" : " radar2-item--direkt"}">${markup}${renderCustomerDisclosure(label, inhalt)}</div>`;
 }
 
 function radarKartenzeit(item, datum, label = "") {
@@ -8971,7 +8973,6 @@ function radarKartenzeit(item, datum, label = "") {
 }
 
 function renderRadarMentionCard(m) {
-  const compact = compactCustomerLayout();
   const href = radarItemHref(m);
   const time = radarKartenzeit(m, m.publishedAt);
   const tag = m.mentionLabel
@@ -8981,21 +8982,17 @@ function renderRadarMentionCard(m) {
     <span class="radar2-source-name">${escapeHtml(m.sourceName || "Quelle")}</span>
     ${time ? `<span class="radar2-dot" aria-hidden="true">·</span><span class="radar2-time">${escapeHtml(time)}</span>` : ""}
   </div>`;
-  const titelA = radarTitelAnzeige(m.title || "Erwähnung", compact);
-  const title = `<h3 class="radar2-card-title">${escapeHtml(titelA.text)}</h3>`;
-  const beleg = m.evidence ? `<p class="radar2-card-sub radar2-card-sub--block"><strong>Beleg zur Zuordnung:</strong> ${escapeHtml(uiSieText(m.evidence))}</p>` : "";
+  const title = `<h3 class="radar2-card-title">${escapeHtml(m.title || "Erwähnung")}</h3>`;
+  const beleg = m.evidence ? `<p class="radar2-card-sub radar2-card-sub--block"><strong>Warum Sie das sehen</strong> ${escapeHtml(uiSieText(m.evidence))}</p>` : "";
   const zusatz = radarAdditionalContext(m);
   const inner = `
     <div class="radar2-card-body">
       ${title + meta}
       ${tag ? `<div class="radar2-card-foot">${tag}</div>` : ""}
-      ${compact ? "" : beleg}
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
-  // Am Desktop steht der Zuordnungsbeleg samt Einschränkung offen in der Karte, am Handy im Aufklapper.
-  return radarKarteMitBeleg(radarCardWrap(href, inner, "mention"), m, href, m.evidence ? (compact ? "Beleg zur Zuordnung" : "Quelle und Einordnung") : "Zum Hinweis", (compact ? beleg : "") + zusatz, titelA.voll)
-    + radarLageVerweis(m);
+  return radarKarteMitBeleg(radarCardWrap(href, inner, "mention"), m, href, m.evidence ? "Warum Sie das sehen" : "Zum Hinweis", beleg + zusatz, radarLageVerweis(m));
 }
 
 // --- Dein Umfeld (Partei / Wahlkreis / Ausschüsse) --------------------------
@@ -9027,22 +9024,19 @@ function renderRadarEnvironment(state, quellenzeiten) {
 }
 
 function renderRadarEnvRow(e) {
-  const compact = compactCustomerLayout();
   const href = radarItemHref(e);
   const time = radarKartenzeit(e, e.publishedAt);
   const rel = e.relationLabel ? `<span class="radar2-tag radar2-tag--neutral radar2-tag--sm">${escapeHtml(uiSieText(e.relationLabel))}</span>` : "";
   const evidence = e.beobachtungsBeleg && e.evidence;
-  const titelE = radarTitelAnzeige(e.title || "Vorgang", compact);
-  const context = (evidence ? `<p class="radar2-card-sub radar2-card-sub--block"><strong>Beleg zur Zuordnung:</strong> ${escapeHtml(uiSieText(evidence))}</p>` : "") + radarAdditionalContext(e);
+  const context = (evidence ? `<p class="radar2-card-sub radar2-card-sub--block"><strong>Warum Sie das sehen</strong> ${escapeHtml(uiSieText(evidence))}</p>` : "") + radarAdditionalContext(e);
   const inner = `
     <div class="radar2-row-body">
-      <h3 class="radar2-row-title">${escapeHtml(titelE.text)}</h3>
+      <h3 class="radar2-row-title">${escapeHtml(e.title || "Vorgang")}</h3>
       <div class="radar2-row-meta">${rel}<span class="radar2-row-sub">${escapeHtml(e.sourceName || "Quelle")}${time ? " · " + escapeHtml(time) : ""}</span></div>
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
-  return radarKarteMitBeleg(radarRowWrap(href, inner), e, href, evidence ? "Beleg zur Zuordnung" : "Zum Hinweis", context, titelE.voll)
-    + radarLageVerweis(e);
+  return radarKarteMitBeleg(radarRowWrap(href, inner), e, href, evidence ? "Warum Sie das sehen" : "Zum Hinweis", context, radarLageVerweis(e));
 }
 
 // --- Neue Dynamiken ---------------------------------------------------------
@@ -9062,21 +9056,18 @@ function renderRadarDynamics(state, quellenzeiten) {
 }
 
 function renderRadarDynamicCard(d) {
-  const compact = compactCustomerLayout();
   const href = radarItemHref(d);
   const time = radarKartenzeit(d, d.lastUpdatedAt, "Signalstand ");
-  const titelD = radarTitelAnzeige(d.title || "Entwicklung", compact);
   const tag = d.signalLabel ? `<span class="radar2-tag radar2-tag--signal">${escapeHtml(d.signalLabel)}</span>` : "";
-  const context = (d.evidence ? `<p class="radar2-dyn-evidence"><strong>Beleg zum Signal:</strong> ${escapeHtml(uiSieText(d.evidence))}</p>` : "") + radarAdditionalContext(d);
+  const context = (d.evidence ? `<p class="radar2-dyn-evidence"><strong>Warum Sie das sehen</strong> ${escapeHtml(uiSieText(d.evidence))}</p>` : "") + radarAdditionalContext(d);
   const inner = `
     <div class="radar2-card-body">
-      <h3 class="radar2-card-title">${escapeHtml(titelD.text)}</h3>
+      <h3 class="radar2-card-title">${escapeHtml(d.title || "Entwicklung")}</h3>
       <div class="radar2-card-foot">${tag}<span class="radar2-card-sub">${escapeHtml(d.sourceName || "Quelle")}${time ? ` · ${escapeHtml(time)}` : ""}</span></div>
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
-  return radarKarteMitBeleg(radarCardWrap(href, inner, "dynamic"), d, href, d.evidence ? "Beleg zum Signal" : "Zum Hinweis", context, titelD.voll)
-    + radarLageVerweis(d);
+  return radarKarteMitBeleg(radarCardWrap(href, inner, "dynamic"), d, href, d.evidence ? "Warum Sie das sehen" : "Zum Hinweis", context, radarLageVerweis(d));
 }
 
 // --- Alle relevanten Artikel + Filter ---------------------------------------
@@ -9121,8 +9112,6 @@ function radarArticleMatchesFilter(a, key) {
 function renderRadarArticleRow(a) {
   const href = radarItemHref(a);
   const time = radarKartenzeit(a, a.publishedAt);
-  const compact = compactCustomerLayout();
-  const titelA = radarTitelAnzeige(a.title || "Artikel", compact);
   const relLabel = radarPrimaryRelationLabel(a.relationTypes);
   const rel = relLabel ? `<span class="radar2-tag radar2-tag--neutral radar2-tag--sm">${escapeHtml(relLabel)}</span>` : "";
   const inner = `
@@ -9132,12 +9121,12 @@ function renderRadarArticleRow(a) {
         <span class="radar2-source-name">${escapeHtml(a.sourceName || "Quelle")}</span>
         ${time ? `<span class="radar2-dot" aria-hidden="true">·</span><span class="radar2-time">${escapeHtml(time)}</span>` : ""}
       </div>
-      <h3 class="radar2-row-title">${escapeHtml(titelA.text)}</h3>
+      <h3 class="radar2-row-title">${escapeHtml(a.title || "Artikel")}</h3>
       ${rel ? `<div class="radar2-row-meta">${rel}</div>` : ""}
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
-  return radarKarteMitBeleg(radarRowWrap(href, inner), a, href, "Zum Hinweis", "", titelA.voll);
+  return radarKarteMitBeleg(radarRowWrap(href, inner), a, href, "Zum Hinweis", "");
 }
 
 function radarPrimaryRelationLabel(types) {
@@ -9261,16 +9250,18 @@ function radarSectionHead(icon, title, expandKey, expanded, showExpand) {
   `;
 }
 
+const RADAR_OEFFNEN = '<span class="radar2-oeffnen">Originalquelle öffnen <span aria-hidden="true">↗</span></span>';
+
 function radarCardWrap(href, inner, kind) {
   if (href) {
-    return `<a class="radar2-card radar2-card--${escapeAttribute(kind)}" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+    return `<a class="radar2-card radar2-card--${escapeAttribute(kind)}" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">${inner}${RADAR_OEFFNEN}</a>`;
   }
   return `<article class="radar2-card radar2-card--${escapeAttribute(kind)} radar2-card--nolink">${inner}</article>`;
 }
 
 function radarRowWrap(href, inner) {
   if (href) {
-    return `<a class="radar2-row" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+    return `<a class="radar2-row" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">${inner}${RADAR_OEFFNEN}</a>`;
   }
   return `<div class="radar2-row radar2-row--nolink">${inner}</div>`;
 }

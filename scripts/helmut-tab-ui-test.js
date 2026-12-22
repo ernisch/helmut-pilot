@@ -421,6 +421,16 @@ check("Fremder Vorgang bekommt keinen irrefuehrenden Briefing Verweis", !api.lag
 const pflegeTitel = "Bundesregierung betont Rolle niedrigschwelliger Hilfe bei Pflegeversorgung";
 check("Alter 72-Zeichen-Fallback reproduziert den exakten Abbruch", api.legacyHeadline(pflegeTitel)
   === "Bundesregierung betont Rolle niedrigschwelliger Hilfe bei");
+// Kein falsches Gruen: „Aktuell“ steht im Lagekopf nur ueber einer vollstaendigen Lage von heute.
+const lageAktuell = lage => { api.setBriefing({ status: "Aktuell", lageBriefing: lage }); return api.lageView().includes("ui-lage-status--fresh"); };
+const lageVorgang = { id: "vg-status", vorgangId: "vg-status", title: "Synthetischer Vorgang", displaySummary: "Synthetische Angabe.",
+  sources: [{ name: "Testquelle", title: "Synthetische Quelle", url: "https://example.org/status" }] };
+check("Lagekopf zeigt Aktuell nur mit Vorgaengen und ohne Vortags- oder Teilstand",
+  lageAktuell({ available: true, vorgaenge: [lageVorgang] })
+  && !lageAktuell({ available: true, vorgaenge: [] })
+  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], vomVortag: { tag: "2026-12-21" } })
+  && !lageAktuell({ available: true, vorgaenge: [lageVorgang], teilstand: { version: 1 } }));
+
 const pflegeQuelle = "Niedrigschwellige Hilfe für Personen mit Pflegebedarf";
 const pflegeVorgang = { id: "vg-titel-mobil", vorgangId: "vg-titel-mobil", title: pflegeTitel,
   displayTitle: "", status: "neu", displaySummary: "Vorhandene Pflege-Zusammenfassung.",

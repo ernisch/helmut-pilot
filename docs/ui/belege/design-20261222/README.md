@@ -14,9 +14,14 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
 - Briefing (nach Rückmeldung des Betreibers vom 22.12.2026 überarbeitet): eine Karte mit gleichwertigen Zeilen statt
   eines großen Aufmachers. Kurzfassung, Begründung und Quelle erscheinen erst nach dem Antippen; Kennzahlen,
   Kommunikation und Mandatsprofil liegen dort unter „Weitere Angaben“. Gleicher Aufbau auf Desktop und Smartphone.
-- Lage und Radar: gleiche Kopfzeile und Satzkante wie das Briefing, Linien statt Kästen.
+- Lage und Radar, zweite Runde (Betreiberauftrag vom 22.12.2026): dieselbe Karte, Zeilen und Statuszeile wie im Briefing.
+  Lage: volle Titel (erst ab 140 Zeichen gekürzt, voll im Detail), Mandatsbezug als einfacher Satz, Fachgebiet nur im
+  Detail, „Details“ unter der Liste. „Aktuell“ steht nie über einer leeren, gestörten, Teil- oder Vortagslage.
+  Radar: Antippen klappt den Hinweis auf („Warum Sie das sehen“, Quellenhinweis, Verweis auf die Lage, „Originalquelle
+  öffnen“). Zeilen ohne weitere Angaben führen direkt zur Quelle (Zeichen ↗).
 - Technische Angaben liegen in Aufklappern. Offen sichtbar bleiben „Vorläufiger Stand“, die Zahl der Bereiche ohne
-  geprüften Stand, „Das ist keine Entwarnung.“, Störungen und am Desktop der Zuordnungsbeleg im Radar.
+  geprüften Stand, „Das ist keine Entwarnung.“, Störungen und im Radar ein
+  kurzer Satz zum Quellenstand. Zuordnungsbeleg und Prüfzeitraum liegen im Radar jetzt auch am Desktop im Aufklapper.
 - Briefing, zweite Runde (Betreiberauftrag „Alle umsetzen“ vom 22.12.2026): nur noch eine Statusanzeige (die obere
   bleibt bei Störungen), Alltagssprache („Bisher bekannt“, „Was noch fehlt“, „Warum das wichtig ist“, „Wenn Sie nichts
   tun“), volle Titel, ein KI-Satz, eine Zeitangabe. „Im Büro öffnen“ erscheint nur mit zugeordnetem Entwurf.
@@ -27,7 +32,7 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
 ## Geprüft
 - 6 Zustände, 3 Ansichten, 2 Gerätegrößen, dunkel und hell: keine Seitenfehler, kein seitliches Überlaufen.
   Zusätzlich Stichproben bei 320, 820, 1000 und 1130 px.
-- Browserprüfung, Standardfall: 192 bestanden, 0 fehlgeschlagen (die früher hier genannte Zahl 220 war falsch). Vier weitere Fälle ebenfalls grün.
+- Browserprüfung, Standardfall: 193 bestanden, 0 fehlgeschlagen (die früher hier genannte Zahl 220 war falsch). Vier weitere Fälle ebenfalls grün.
 - Rot, aber auf unverändertem `main` ebenso: `--briefing-teilstand` und `--briefing-qualitaet` (je 2 Fehler, erwarten einen
   älteren Hinweissatz) sowie `--tagespaket-teilstand` (bricht vor dem Start der Oberfläche ab, prüft hier also nichts).
 - Echte Datenbankkopie (Image schreibgeschützt geöffnet, Kundenausgabe vom 20.12.2026, nur Lesen): Briefing, Lage und
@@ -35,6 +40,7 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
   veralteter Stand ohne Tagesanlass. Die Aufnahmen enthalten echte Mandatsdaten und liegen bewusst nicht im Repository.
 - Offline-Suiten: gegenüber `main` nichts neu rot.
 
+- Echte Klicks auf jede Zeile in Lage und Radar bei 320, 390, 767, 800, 1000 und 1440 px: ohne Fehler.
 - Angepasste Erwartungen: `helmut-tab-ui-test`, `browser-smoke-test`, `ui-integration-contract-browser-cases`,
   `ui-office-binding-browser-cases`. Quellenstand und Erstellzeit werden weiter getrennt geprüft.
 
