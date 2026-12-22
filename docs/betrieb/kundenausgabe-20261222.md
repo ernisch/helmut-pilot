@@ -159,9 +159,11 @@ deshalb galt die neue Fassung als unbestätigt. Der Plenarfeed `aktuellethemen.r
 - `briefing-sachbelege.js`: Karten zu Plenarseiten beginnen am Seitenanfang. Dort stehen Gegenstand, Ergebnis und Stimmen.
 
 Lokal mit dem echten Feed vom 22.12. geprüft: 15 von 15 Meldungen werden mit Datum gelesen und nennen Gegenstand und Stand.
-Gegenprobe mit 18 öffentlich archivierten Fassungen des Feeds (Februar bis August 2026): In der ersten Umsetzung (#1817) kamen
-19 Änderungen nicht an, weil der Bundestag das Datum oft beibehält; bei sechs Seiten scheiterte zusätzlich die Zuordnung zum
-geschützten Eintrag. Jetzt kommen 25 von 26 an. Die letzte trug beim Abruf ein Datum in der Zukunft und wird erst danach übernommen.
+Gegenprobe mit 18 öffentlich archivierten Fassungen des Feeds (Februar bis August 2026): In der ersten Umsetzung (#1817) blieb
+auf vier Seiten die alte Fassung stehen, vor allem bei neuer Überschrift mit unverändertem Datum. Auf sechs Seiten scheiterte die
+Zuordnung, falls der Eintrag an seine archivierte Fassung gebunden ist; eine Seite traf beides. Jetzt werden 25 von 26 Änderungen
+gespeichert und alle zugeordnet. Die letzte trug beim Abruf ein Datum in der Zukunft und wird erst danach übernommen. Ausgewertet
+wird wie bisher nur, was höchstens 14 Tage alt ist.
 `quellen-bundestagsergebnis-test.js` spielt den Fall nach. Folge: Jede neue oder geänderte Plenarseite braucht eine reguläre
 Auswertung innerhalb der bestehenden Kostensperre. Grenze: Ist eine Seite mit weiteren Dokumenten in einem Eintrag gebündelt, findet
 ihn weiterhin nur die bisherige Themensuche. Der Bundestag wird nachts gegen 01:00 Uhr gelesen. Rückweg: Commit zurücknehmen. Keine Migration.
