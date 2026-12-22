@@ -5680,7 +5680,7 @@ function lageListSourceHtml(v) {
       date = lageField(source.dateLabel);
     }
   }
-  return `<span class="ui-row-source"><span class="ui-row-source-name" title="${escapeAttribute(name)}">${escapeHtml(name)}</span><span>${escapeHtml(date || "Datum unbekannt")}</span>${lageStatusChip(v) ? `<span>Vorgangsstatus: ${escapeHtml(lageStatusChip(v))}</span>` : ""}</span>`;
+  return `<span class="ui-row-source"><span class="ui-row-source-name" title="${escapeAttribute(name)}">${escapeHtml(uiQuellenKurzname(name))}</span><span>${escapeHtml(date || "Datum unbekannt")}</span>${lageStatusChip(v) ? `<span>Vorgangsstatus: ${escapeHtml(lageStatusChip(v))}</span>` : ""}</span>`;
 }
 
 function lageGepruefteAbsaetze(data) {
@@ -6143,7 +6143,7 @@ function vsheetContentHtml(v, aktion = "") {
   const ersteHref = erste ? (erste.url && isHttpUrl(erste.url) ? erste.url : lageField(erste.host) ? `https://${lageField(erste.host)}` : "") : "";
   // Eine Zeile unter dem Titel: Quelle und ihr Datum. Ein belegter Status steht dabei;
   // „Neu“ entfällt, weil nicht belegt ist, seit wann es gilt.
-  const kopfzeile = [erste ? lageField(erste.name) || lageField(erste.sourceName) : "",
+  const kopfzeile = [erste ? uiQuellenKurzname(lageField(erste.name) || lageField(erste.sourceName)) : "",
     erste ? vsheetSourceZeit(erste, ersteHref) || "Datum unbekannt" : "", v.status === "neu" ? "" : lageStatusChip(v)].filter(Boolean);
 
   // (2) Kurzfassung — bestehendes display_summary (Fallback: was_ist_passiert).
@@ -6884,7 +6884,7 @@ function renderUiBriefingHero(state, details = "") {
   const context = chips.trim() ? `<div class="hstand-chiprow">${chips}</div>` : "";
   // Übersicht zuerst: Die Zeile zeigt Titel und nächsten Schritt (sonst Quelle und Tag). Kurzfassung, Quelle
   // und volle Zeitangabe erscheinen erst nach dem Antippen.
-  const quelleKurz = [hstandText(item.sourceName), when ? String(when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "") : ""].filter(Boolean).join(" · ");
+  const quelleKurz = [uiQuellenKurzname(hstandText(item.sourceName)), when ? String(when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "") : ""].filter(Boolean).join(" · ");
   const quelleZeile = quelleKurz ? `<p class="ui-hero-quelle">${escapeHtml(quelleKurz)}</p>` : "";
   const href = hstandQuelleHref(item);
   const original = href ? `<a class="ui-source-direct" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">Originalquelle öffnen${item.sourceName ? ` · ${escapeHtml(item.sourceName)}` : ""} ↗</a>${renderSourceNotice(item, href)}${renderDipBeratungsstand(item, href)}` : "";
@@ -6999,9 +6999,10 @@ function renderHstandHeader(state, sammler) {
   const timeLabel = (kompaktKopf ? zeitTeile.filter(t => !/nicht belegt/.test(t)) : zeitTeile).join(" · ");
   // Design 17.12.2026 („Briefing noch nicht aktuell“): nur der Status bleibt sichtbar; der Begründungssatz zur
   // Aktualität und die Erstellzeit stehen unter „Details“. Der Wortlaut bleibt unverändert, nur der Ort ändert sich.
-  const frischeInDetails = vertragOffen && !vorlaeufig;
+  // Auch die vorläufige Ausgabe erklärt sich dort: Status, Kurzhinweis und Zeit nennen die Einschränkung schon offen.
+  const frischeInDetails = vertragOffen || Boolean(vorlaeufig && quellenHinweis);
   const frischeHtml = frischeInDetails ? renderHstandFrische(state) : "";
-  const zeitInDetails = frischeInDetails ? timeLabel : "";
+  const zeitInDetails = vertragOffen && !vorlaeufig ? timeLabel : "";
   // Die Einschränkung selbst bleibt in einem kurzen Satz sichtbar; Bereichsnamen und Technik stehen unter „Details“.
   const kurzHinweis = !quellenHinweis ? (lageHinweis || "")
     : fachabdeckung.length ? `Zu ${fachabdeckung.length === 1 ? "einem" : fachabdeckung.length} Ihrer Bereiche fehlen noch geprüfte Informationen.`
@@ -7370,6 +7371,11 @@ function uiKurzAnWortgrenze(text, max) {
   return `${basis}…`;
 }
 
+// Übersichtszeilen nennen den Herausgeber ohne den technischen Abrufweg; der volle Name steht am Quellenlink.
+function uiQuellenKurzname(name) {
+  return String(name == null ? "" : name).replace(/\s+[—–-]\s+amtlicher RSS$/, "");
+}
+
 // Ein Eintrag nur aus Titel, Verfahrensart und Link hat aufgeklappt nichts zu sagen.
 function hstandHatInhalt(item) {
   return Boolean(item && [item.summary, item.whyItMatters].some(hstandText));
@@ -7393,7 +7399,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     const quelle = hstandStandQuelle(item);
     // Ein belegter Sachstand ohne Tagesanlass trägt keine Dringlichkeitsstufe.
     // Kurzzeile: Quelle und Tag, ohne Uhrzeit (die volle Angabe steht im aufgeklappten Beleg).
-    const quelleKurz = quelle ? [quelle.name, quelle.when ? `${quelle.whenLabel === "Abgerufen" ? "abgerufen " : ""}${String(quelle.when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "")}` : ""].filter(Boolean).map(t => `<span class="ui-kurzteil">${escapeHtml(t)}</span>`).join(" · ") : "";
+    const quelleKurz = quelle ? [uiQuellenKurzname(quelle.name), quelle.when ? `${quelle.whenLabel === "Abgerufen" ? "abgerufen " : ""}${String(quelle.when).replace(/,?\s*\d{1,2}:\d{2}.*$/, "")}` : ""].filter(Boolean).map(t => `<span class="ui-kurzteil">${escapeHtml(t)}</span>`).join(" · ") : "";
     // Folge-Zeilen: ein Satz „Das heißt für Sie“, nur aus belegten Feldern (Begründung, sonst Empfehlung); sonst keine Zeile.
     const satzQuelle = folge ? (why || hstandText(item.recommendation)) : "";
     const satzKurz = satzQuelle ? uiKurzAnWortgrenze(uiSieText(satzQuelle), 110) : "";
@@ -9060,7 +9066,7 @@ function renderRadarMentionCard(m) {
     ? `<span class="radar2-tag radar2-tag--${m.mentionTone === "critical" ? "critical" : "neutral"}">${escapeHtml(m.mentionLabel)}</span>`
     : "";
   const meta = `<div class="radar2-meta">
-    <span class="radar2-source-name">${escapeHtml(m.sourceName || "Quelle")}</span>
+    <span class="radar2-source-name">${escapeHtml(uiQuellenKurzname(m.sourceName) || "Quelle")}</span>
     ${time ? `<span class="radar2-dot" aria-hidden="true">·</span><span class="radar2-time">${escapeHtml(time)}</span>` : ""}
   </div>`;
   const title = `<h3 class="radar2-card-title">${escapeHtml(m.title || "Erwähnung")}</h3>`;
@@ -9113,7 +9119,7 @@ function renderRadarEnvRow(e) {
   const inner = `
     <div class="radar2-row-body">
       <h3 class="radar2-row-title">${escapeHtml(e.title || "Vorgang")}</h3>
-      <div class="radar2-row-meta">${rel}<span class="radar2-row-sub">${escapeHtml(e.sourceName || "Quelle")}${time ? " · " + escapeHtml(time) : ""}</span></div>
+      <div class="radar2-row-meta">${rel}<span class="radar2-row-sub">${escapeHtml(uiQuellenKurzname(e.sourceName) || "Quelle")}${time ? " · " + escapeHtml(time) : ""}</span></div>
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
@@ -9144,7 +9150,7 @@ function renderRadarDynamicCard(d) {
   const inner = `
     <div class="radar2-card-body">
       <h3 class="radar2-card-title">${escapeHtml(d.title || "Entwicklung")}</h3>
-      <div class="radar2-card-foot">${tag}<span class="radar2-card-sub">${escapeHtml(d.sourceName || "Quelle")}${time ? ` · ${escapeHtml(time)}` : ""}</span></div>
+      <div class="radar2-card-foot">${tag}<span class="radar2-card-sub">${escapeHtml(uiQuellenKurzname(d.sourceName) || "Quelle")}${time ? ` · ${escapeHtml(time)}` : ""}</span></div>
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
@@ -9199,7 +9205,7 @@ function renderRadarArticleRow(a) {
     ${radarSourceBadge(a, { small: true })}
     <div class="radar2-row-body">
       <div class="radar2-row-meta radar2-row-meta--top">
-        <span class="radar2-source-name">${escapeHtml(a.sourceName || "Quelle")}</span>
+        <span class="radar2-source-name">${escapeHtml(uiQuellenKurzname(a.sourceName) || "Quelle")}</span>
         ${time ? `<span class="radar2-dot" aria-hidden="true">·</span><span class="radar2-time">${escapeHtml(time)}</span>` : ""}
       </div>
       <h3 class="radar2-row-title">${escapeHtml(a.title || "Artikel")}</h3>
