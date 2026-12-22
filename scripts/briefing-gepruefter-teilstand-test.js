@@ -260,7 +260,21 @@ async function main(){
       A.equal(calls.length,suffix?0:1);A.equal(result,suffix?"explizite-auswahl":value);
     }
   });
-  A.equal(count,11);A.deepEqual(forbidden,[]);console.log(`${count}/${count} neue Teilbriefinggruppen bestanden; keine Alttests Modelle oder DBwrites.`);
+  await test("Bisher bekannt zeigt nur Eintraege mit Inhalt und benennt ein Abrufdatum",async()=>{
+    const ui=loadTeilstandClient(now.getTime()),quelle=(n,felder)=>({name:"Quelle "+n,url:"https://www.bundestag.de/presse/hib/kurzmeldungen-"+n,
+      linkType:"direct",...felder});
+    const item=(n,felder,q={publishedAt:"2026-09-11"})=>({id:"i"+n,vorgangId:"vg-"+n,title:"Meldung "+n,decision:"Beobachten",finalScore:100-n,
+      summary:"",whyItMatters:"",primarySource:quelle(n,q),sources:[quelle(n,q)],...felder});
+    const state={status:"empty",emptyState:{kind:"gap",headline:"Informationsluecken"},items:[]};
+    const zeige=items=>{ui.set({profile,activePoliticianId:profile.id,briefing:{engine:"v3",currentHelmutState:state,items}});return ui.renderBriefing(state);};
+    const html=zeige([item(1),item(2,{summary:"Belegter Originaltext."},{publishedAt:null,retrievedAt:"2026-09-12T08:00:00Z"}),
+      item(3,{title:"Quellenhinweis"}),item(5,{verfahrenshinweis:"Antrag"}),item(4,{whyItMatters:"Der Vorgang gehoert zu Ihrem Schwerpunkt."})]);
+    A.equal((html.match(/data-hstand-stand-item/g)||[]).length,2);
+    A.match(html,/Meldung 2/);A.match(html,/Belegter Originaltext\./);A.match(html,/Meldung 4/);A.match(html,/abgerufen 12\. Sept?\.? 2026/);
+    A.doesNotMatch(html,/Meldung [15]<|Quellenhinweis/);
+    A.doesNotMatch(zeige([item(1)]),/data-hstand-stand-item/);
+  });
+  A.equal(count,12);A.deepEqual(forbidden,[]);console.log(`${count}/${count} neue Teilbriefinggruppen bestanden; keine Alttests Modelle oder DBwrites.`);
 }
 main().catch(e=>{console.error(e.stack||e);process.exitCode=1;}).finally(()=>{
   for(const [m,old] of originals)Object.assign(m,old);
