@@ -179,5 +179,45 @@ console.log("PASS DIP-Metadaten bleiben typisiert; echte Auszuege und Fremdquell
   await A.rejects(ai.generateLageBriefing(belege, profile, { ...nachweis, gespeichertePruefung: negativ }),
     error => ai.lageAblehnungsphase(error) === "pruefung");
   A.deepEqual(entwurf, original);
+  // Fall vom 22.12.2026: drei datumsfreie Absätze, genau einer im Quellenabgleich unbelegt.
+  const dreiBelege = structuredClone(belege), dreiEntwurf = structuredClone(entwurf);
+  dreiEntwurf.paragraphs[2].text = texte[2];
+  const drei = ai.prepareLageReviewInput(dreiEntwurf, dreiBelege, profile, { regulaererEntwurf: true });
+  A.equal(drei.paragraphs.length, 3); A.equal(drei.datumZurueckgehalten, false); A.equal(drei.absatzZurueckgehalten, false);
+  const paar = (a, b, ok = true) => ({ ...review.vergleiche[0], erster_absatz: a, zweiter_absatz: b, eigenstaendige_sachverhalte: ok });
+  const dreiUrteil = { pruefungen: drei.paragraphs.map((p, absatz) => ({ ...urteil.pruefungen[0], absatz, quelle_id: p.quelle_id,
+    vollstaendig_belegt: absatz !== 1 })), vergleiche: [paar(0, 1), paar(0, 2), paar(1, 2)] };
+  const lauf = (gespeichertePruefung, mehr = {}) => ai.generateLageBriefing(dreiBelege, profile,
+    { regulaererEntwurf: true, gespeicherterEntwurf: dreiEntwurf, gespeichertePruefung, ...mehr });
+  const vorher = JSON.stringify([dreiEntwurf, dreiUrteil]);
+  const teil = await lauf(dreiUrteil);
+  A.deepEqual(teil.paragraphs.map(p => p.text), [texte[0], texte[2]]);
+  A.equal(teil.qualitaet.absatzZurueckgehalten, 1); A(!Object.hasOwn(teil.qualitaet, "datumZurueckgehalten"));
+  A.equal(teil.qualitaet.absaetze, 2); A.equal(teil.qualitaet.geprueftePaare, 1);
+  A.equal(JSON.stringify([dreiEntwurf, dreiUrteil]), vorher, "Entwurf und negatives Urteil bleiben unverändert");
+  const gesperrt = e => ai.lageAblehnungsphase(e) === "pruefung";
+  await A.rejects(lauf(dreiUrteil, { regulaererEntwurf: false }), gesperrt);
+  for (const aendere of [
+    u => { u.pruefungen[0].vollstaendig_belegt = false; }, // zweiter unbelegter Absatz
+    u => { u.pruefungen[1].profilbezug = false; }, // weiterer Mangel am selben Absatz
+    u => { u.pruefungen[2].themenrein = false; },
+    u => { u.vergleiche[1].eigenstaendige_sachverhalte = false; }, // Wiederholung unter den übrigen
+    u => { u.vergleiche.pop(); }, u => { u.vergleiche[1] = paar(0, 1); }
+  ]) { const u = structuredClone(dreiUrteil); aendere(u); await A.rejects(lauf(u), gesperrt); }
+  // Ein erfundenes Sachdetail ohne Datum: derselbe Schutz schon vor dem bezahlten Abgleich.
+  const detail = structuredClone(dreiEntwurf);
+  detail.paragraphs[1].text = "Der Bundesrat hat das Gesetz zur Finanzierung bestehender Angebote beschlossen.";
+  const ohneDetail = ai.prepareLageReviewInput(detail, dreiBelege, profile, { regulaererEntwurf: true });
+  A.equal(ohneDetail.absatzZurueckgehalten, true); A.equal(ohneDetail.datumZurueckgehalten, false);
+  A(!ohneDetail.prompt.includes("q-datum-1"));
+  const { zurueckhaltung, gespeicherterTextGueltig, hashEingabe, VERSION: QV } = require("../lib/helmut/lage-quellenbeleg");
+  const ablage = q => ({ paragraphs: teil.paragraphs, quellen: dreiBelege, quellenHash: hashEingabe(dreiBelege),
+    quellenVersion: QV, koSetHash: "a".repeat(32), qualitaet: q, generatedAt: "2026-12-18T12:00:00Z" });
+  A.deepEqual(zurueckhaltung(teil.qualitaet), ["absatzZurueckgehalten"]);
+  A.equal(gespeicherterTextGueltig(ablage(teil.qualitaet), { datumsteilstand: true }), true);
+  A.equal(gespeicherterTextGueltig(ablage(teil.qualitaet)), false, "Teilstand zählt nie als Volltext");
+  for (const q of [{ absatzZurueckgehalten: 2 }, { datumZurueckgehalten: 1 }, { geprueftePaare: 3 }])
+    A.equal(gespeicherterTextGueltig(ablage({ ...teil.qualitaet, ...q }), { datumsteilstand: true }), false);
+  console.log("PASS genau ein unbelegter Absatz bleibt zurück; jeder weitere Mangel sperrt weiterhin die ganze Lage");
   console.log("PASS unbelegtes Datum bleibt im Original; zwei unveränderte Absätze brauchen ein positives gemeinsames Review");
 })().catch(e=>{console.error(e);process.exitCode=1;});

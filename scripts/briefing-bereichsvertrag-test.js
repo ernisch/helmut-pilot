@@ -611,4 +611,52 @@ test("Kommende Frist geht vor einer erst später angesetzten Beratung", () => {
   assert.equal(stand.primaryItem?.id, frist.vorgang_id);
   assert.equal(stand.items[0]?.id, beratung.vorgang_id);
 });
+test("Neue Originalquelle mit eigenem Fachbezug wird trotz niedriger Vorauswahl zur Information, nie zur Priorität", () => {
+  const speicher = require("../lib/helmut/briefing-speicher");
+  const mandat = { id: profile.id, committees: [], focusTopics: ["Arbeitsmarkt", "Soziales"], state: "Niedersachsen" };
+  const k = { ...ko("vermittlung"), display_title: "Bundesrat billigt Vorhaben", headline: "Bundesrat billigt Vorhaben zur Arbeitsvermittlung",
+    display_summary: "", mentioned_people: [], recommendation: "", handlungsempfehlung: "",
+    was_ist_passiert: "Der Bundesrat hat das Vorhaben zur Arbeitsvermittlung gebilligt." };
+  const summary = "Die Arbeitsvermittlung soll moderner werden. Die Behörde erhält neue Instrumente. Der Bundesrat hat das Vorhaben der Bundesregierung gebilligt.";
+  const quelle = mehr => doc("vermittlung", "2026-09-24", { title: "Vermittlung in Arbeit wird gestärkt", summary, source_type: "ministry", ...mehr });
+  const baue = (d, dMehr = {}, p = mandat) => {
+    const a = input([k], { [k.vorgang_id]: [d] });
+    a.decisions = [{ ...a.decisions[0], score: 29, decision: "Ignorieren", ...dMehr }];
+    return C.toBriefingContractV3({ ...a, profile: p, originalbelege: true });
+  };
+  const b = baue(quelle()), karte = b.items[0];
+  assert.equal(karte.summary, summary, "lückenloser Originalabschnitt mit Gegenstand und Beschluss");
+  assert.equal(karte.aktuellerInformationsbeleg, true); assert.match(karte.whyItMatters, /Schwerpunkt/u);
+  assert.equal(karte.decision, "Ignorieren"); assert.equal(karte.finalScore, 29, "Bewertung unverändert");
+  assert.equal(b.currentHelmutState.primaryItem, null); assert.equal(b.currentHelmutState.emptyState.kind, "information");
+  assert.equal(speicher.istAktuelleInformationskarte(b, karte), true);
+  for (const [name, x] of [
+    ["ältere Quelle", baue(quelle({ published_at: "2026-09-20T08:00:00Z" }))],
+    ["redaktionell ausgelassen", baue(quelle(), { redaktionellerRang: 3 })],
+    ["fremdes Fach", baue(quelle(), {}, { ...mandat, focusTopics: ["Tourismus"] })],
+    ["nur Bundesland", baue(quelle({ summary: summary + " Das Pilotprojekt startet in Niedersachsen." }), {}, { ...mandat, focusTopics: [] })],
+    ["ohne Fachwort im Original", baue(quelle({ title: "Vorhaben gebilligt", summary: "Der Bundesrat hat das Vorhaben der Bundesregierung gebilligt." }))]
+  ]) assert.equal(x.items.some(i => i.aktuellerInformationsbeleg), false, name);
+});
+test("Radar zeigt frische Veröffentlichungen der eigenen Fraktion im Umfeld, aber keine fremden oder alten", () => {
+  const p = { ...profile, party: "Die Linke" };
+  const punkt = (id, mehr = {}) => ({ vorgangId: `vg-${id}`, documentId: id, title: `Pressemitteilung ${id}`,
+    sourceUrl: `https://dielinkebt.de/presse/pressemitteilungen/detail/${id}`, sourceName: "Die Linke im Bundestag",
+    publishedAt: "2026-09-22T08:00:00Z", relationType: "faction", ...mehr });
+  const zeige = (party, dynamics = []) => B.radarAnzeige({ mentions: [], dynamics,
+    environment: { party, constituency: [], committees: [] } },
+  Object.fromEntries(party.map(i => [i.vorgangId, [{ id: i.documentId, title: i.title, url: i.sourceUrl,
+    source_name: i.sourceName, published_at: i.publishedAt, summary: "Eine Forderung zur Pflege." }]])), now, [], p);
+  const r = zeige([punkt("frisch")]);
+  assert.equal(r.environment.party.length, 1);
+  assert.equal(r.environment.party[0].beobachtungsBeleg.art, "eigene-partei");
+  assert.match(r.environment.party[0].evidence, /am 22\.09\.2026 veröffentlicht\. Eine Resonanz ist nicht belegt\./u);
+  assert.equal(r.environment.party[0].signalType, undefined, "keine Entwicklung behauptet");
+  for (const [name, i] of [["älter als sieben Tage", punkt("alt", { publishedAt: "2026-09-16T08:00:00Z" })],
+    ["Zukunft", punkt("zukunft", { publishedAt: "2026-09-25T08:00:00Z" })],
+    ["ohne Datum", punkt("ohne", { publishedAt: null })],
+    ["fremder Herausgeber", punkt("fremd", { sourceUrl: "https://example.org/bericht/fremd" })],
+    ["andere Partei", punkt("andere", { sourceUrl: "https://www.cducsu.de/presse/andere", sourceName: "CDU/CSU" })]])
+    assert.equal(zeige([i]).environment.party.length, 0, name);
+});
 console.log(`${count}/${count} Bereichsvertragsfälle bestanden; offline, ohne Modellaufruf.`);
