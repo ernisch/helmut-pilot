@@ -23,8 +23,11 @@ Links vorher (`main`, 80d34736), rechts nachher; Desktop 1440 px, Smartphone 390
 - Browserprüfung, Standardfall: 220 bestanden, 0 fehlgeschlagen. Vier weitere Fälle ebenfalls grün.
 - Rot, aber auf unverändertem `main` ebenso: `--briefing-teilstand` und `--briefing-qualitaet` (je 2 Fehler, erwarten einen
   älteren Hinweissatz) sowie `--tagespaket-teilstand` (bricht vor dem Start der Oberfläche ab, prüft hier also nichts).
+- Echte Datenbankkopie (Image schreibgeschützt geöffnet, Kundenausgabe vom 20.12.2026, nur Lesen): Briefing, Lage und
+  Radar auf Desktop und Smartphone, dunkel und hell, auch aufgeklappt; ohne Seitenfehler und ohne Überlaufen. Es ist ein
+  veralteter Stand ohne Tagesanlass. Die Aufnahmen enthalten echte Mandatsdaten und liegen bewusst nicht im Repository.
 - Offline-Suiten: gegenüber `main` nichts neu rot.
 
 ## Offen
-- Abnahme mit der echten Datenbankkopie: Das Image ist passwortgeschützt und wurde nicht geöffnet.
+- Eine vollständige und eine leere echte Ausgabe liegen in der Kopie nicht aufbereitet vor; dafür gelten die Beispieldaten.
 - Zwischen 768 und 920 px fehlt die Navigation; das ist auf `main` genauso und hier nicht geändert.

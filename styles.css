@@ -11399,7 +11399,8 @@ html, body { background: var(--hl-bg); }
 #app .app-frame.view-helmut .hstand-stand .hstand-stand-details > summary { grid-template-columns: 34px minmax(0, 1fr); gap: 4px 0; align-items: start; min-height: 56px; padding: 18px 28px 18px 0; }
 #app .app-frame.view-helmut .hstand-stand .hstand-stand-item:not(.is-hinweis) .hstand-stand-details > summary::before { align-self: start; grid-row: 1; margin: 1px 0 0; font: 400 20px/1.15 var(--hl-serif); color: var(--hl-dim); }
 #app .app-frame.view-helmut .hstand-stand .hstand-stand-details > summary::after { top: 29px; right: 2px; margin: 0; }
-#app .app-frame.view-helmut .hstand-stand .hstand-stand-item.is-hinweis .hstand-stand-details > summary { grid-template-columns: minmax(0, 1fr); }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-item.is-hinweis .hstand-stand-details > summary { grid-template-columns: minmax(0, 1fr); align-items: center; padding-top: 12px; padding-bottom: 12px; }
+#app .app-frame.view-helmut .hstand-stand .hstand-stand-item.is-hinweis .hstand-stand-details > summary::after { top: 50%; margin-top: -11px; }
 #app .app-frame.view-helmut .hstand-stand .hstand-primary-title { font: 500 18px/1.32 var(--hl-sans); letter-spacing: -.005em; color: var(--hl-text); text-wrap: pretty; }
 #app .app-frame.view-helmut .hstand-stand .hstand-stand-item.is-hinweis .hstand-primary-title { font-size: 15px; color: var(--hl-muted); }
 #app .app-frame.view-helmut .hstand-stand .hstand-stand-satz { font: 400 15px/1.45 var(--hl-sans); color: var(--hl-muted); }
@@ -11461,7 +11462,7 @@ html, body { background: var(--hl-bg); }
 }
 
 /* 5 · Lage: Kopf und Liste auf einer Kante, ruhige Zeilen, Titel im Detail in Spectral */
-#app .app-frame.view-briefing .ui-lage-folio { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 24px; margin: 0 0 18px; padding: 12px 0 0; border-top: 1px solid var(--hl-sep); }
+#app .app-frame.view-briefing .ui-lage-folio { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; margin: 0 0 18px; padding: 12px 0 0; border-top: 1px solid var(--hl-sep); }
 #app .app-frame.view-briefing .ui-lage-stand { margin: 0; font: 400 13px/1.55 var(--hl-sans); color: var(--hl-muted); }
 #app .app-frame.view-briefing .ui-lage-stand > span { display: block; }
 #app .app-frame.view-briefing .ui-lage-details[open] { flex: 1 0 100%; }
@@ -11505,6 +11506,20 @@ html, body { background: var(--hl-bg); }
   #app .app-frame.view-briefing .ui-lage-workspace > .ui-lage-detail { max-height: calc(100dvh - 272px); }
   #app .app-frame.view-briefing .ui-is-scrolled .ui-lage-workspace > .ui-lage-detail { max-height: calc(100dvh - 208px); }
 }
+/* Amtliche parlamentarische Grundlagen: gleicher Aufklapper wie überall, Gruppen darin mit ruhigen Abständen */
+#app .app-frame.view-briefing [data-parlamentskontext] { margin: 18px 0 0; }
+#app .app-frame.view-briefing [data-parlamentskontext] > .ui-customer-disclosure { margin: 0; border: 0 !important; }
+#app .app-frame.view-briefing [data-parlamentskontext] details > summary { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; width: auto; min-height: 44px; margin: 0; padding: 0; border: 0 !important; font: 400 13.5px/1.4 var(--hl-sans); color: var(--hl-muted) !important; cursor: pointer; list-style: none; }
+#app .app-frame.view-briefing [data-parlamentskontext] details > summary::-webkit-details-marker { display: none; }
+#app .app-frame.view-briefing [data-parlamentskontext] details > summary .ui-icon { width: 13px; height: 13px; flex: none; opacity: .7; transform: rotate(90deg); }
+#app .app-frame.view-briefing [data-parlamentskontext] details[open] > summary .ui-icon { transform: rotate(-90deg); }
+#app .app-frame.view-briefing [data-parlamentskontext] .ui-customer-disclosure-content { max-width: 72ch; padding: 0 0 12px; font: 400 14px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-briefing [data-parlamentskontext] .ui-customer-disclosure-content details { margin: 0; border-top: 1px solid var(--hl-sep); }
+#app .app-frame.view-briefing [data-parlamentskontext] .ui-customer-disclosure-content details > summary { font-weight: 500; color: var(--hl-text) !important; }
+#app .app-frame.view-briefing [data-parlamentskontext] .ui-customer-disclosure-content details > summary::after { content: ""; flex: none; width: 6px; height: 6px; margin: -4px 0 0 2px; border: solid var(--hl-dim); border-width: 0 1.25px 1.25px 0; transform: rotate(45deg); }
+#app .app-frame.view-briefing [data-parlamentskontext] .ui-customer-disclosure-content details[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
+#app .app-frame.view-briefing [data-parlamentskontext] .ui-customer-disclosure-content details :is(p, li) { margin: 0 0 6px; font: 400 13px/1.55 var(--hl-sans); }
+#app .app-frame.view-briefing [data-parlamentskontext] .ui-customer-disclosure-content details ul { margin: 0 0 6px; padding-left: 18px; }
 /* Leere Lage: dieselbe ruhige Form wie der leere Stand im Briefing */
 #app .app-frame.view-briefing .lage2-empty { padding: 28px 0 0; border: 0; border-top: 1px solid var(--hl-sep); border-radius: 0; background: none; box-shadow: none; text-align: left; }
 #app .app-frame.view-briefing .lage2-empty-title { max-width: 24ch; margin: 0; font: 500 clamp(26px, 2.6vw, 34px)/1.2 var(--hl-serif); letter-spacing: -.01em; color: var(--hl-text); text-wrap: balance; }
@@ -11549,6 +11564,7 @@ html, body { background: var(--hl-bg); }
 #app .app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) > .ui-customer-disclosure { border: 0 !important; }
 #app .app-frame.view-radar .radar2 :is(.radar2-cards, .radar2-list) > .ui-customer-disclosure > summary { display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; width: auto; min-height: 44px; margin: 0; padding: 0 0 6px; border: 0 !important; font: 400 13.5px/1.4 var(--hl-sans); color: var(--hl-muted) !important; cursor: pointer; list-style: none; }
 #app .app-frame.view-radar .radar2 .radar2-card-body > .radar2-card-sub { max-width: 66ch; margin: 8px 0 0; font: 400 14px/1.55 var(--hl-sans); color: var(--hl-muted); }
+#app .app-frame.view-radar .radar2 .ui-customer-disclosure-content p { margin: 0 0 8px; font: 400 14px/1.55 var(--hl-sans); color: var(--hl-muted); }
 #app .app-frame.view-radar .radar2 .radar2-card-body > .radar2-card-sub strong { font-weight: 400; color: var(--hl-dim); }
 #app .app-frame.view-radar .radar2 .ui-customer-disclosure > summary::-webkit-details-marker { display: none; }
 #app .app-frame.view-radar .radar2 .ui-customer-disclosure > summary .ui-icon { width: 13px; height: 13px; flex: none; opacity: .7; transform: rotate(90deg); }

@@ -8959,16 +8959,18 @@ function renderRadarMentionCard(m) {
   </div>`;
   const titelA = radarTitelAnzeige(m.title || "Erwähnung", compact);
   const title = `<h3 class="radar2-card-title">${escapeHtml(titelA.text)}</h3>`;
-  const context = (m.evidence ? `<p class="radar2-card-sub radar2-card-sub--block"><strong>Beleg zur Zuordnung:</strong> ${escapeHtml(uiSieText(m.evidence))}</p>` : "") + radarAdditionalContext(m);
+  const beleg = m.evidence ? `<p class="radar2-card-sub radar2-card-sub--block"><strong>Beleg zur Zuordnung:</strong> ${escapeHtml(uiSieText(m.evidence))}</p>` : "";
+  const zusatz = radarAdditionalContext(m);
   const inner = `
     <div class="radar2-card-body">
-      ${title + meta}${compact ? "" : context}
+      ${title + meta}
       ${tag ? `<div class="radar2-card-foot">${tag}</div>` : ""}
+      ${compact ? "" : beleg}
     </div>
     ${href ? `<span class="radar2-chevron" aria-hidden="true">${radarIcon("chevron")}</span>` : ""}
   `;
   // Am Desktop steht der Zuordnungsbeleg samt Einschränkung offen in der Karte, am Handy im Aufklapper.
-  return radarKarteMitBeleg(radarCardWrap(href, inner, "mention"), m, href, compact && m.evidence ? "Beleg zur Zuordnung" : "Zum Hinweis", compact ? context : "", titelA.voll)
+  return radarKarteMitBeleg(radarCardWrap(href, inner, "mention"), m, href, m.evidence ? (compact ? "Beleg zur Zuordnung" : "Quelle und Einordnung") : "Zum Hinweis", (compact ? beleg : "") + zusatz, titelA.voll)
     + radarLageVerweis(m);
 }
 
