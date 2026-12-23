@@ -201,6 +201,13 @@ test("Ein anhaltender Morgenausfall meldet sich jeden Tag, bekannte Lücken steh
   assert.match(technik.gesendet[0].text, /Technik: Tagesstand ohne Befund\. Die Morgenausgabe meldet sich getrennt/);
 });
 
+test("Eine sehr lange Nachricht nennt die Kürzung, die Codelisten bleiben vollständig", async () => {
+  const technik = welt();
+  await technik.lauf("2026-12-22T06:42:00Z", Object.values(B));
+  assert.match(technik.gesendet[0].text, /\n\(Text gekürzt, weitere Befunde offen\)$/);
+  assert.equal(technik.gesendet[0].healthBlockers.length + technik.gesendet[0].healthWarnings.length, Object.values(B).length);
+});
+
 test("Eine unbrauchbare Zieladresse steht nicht im Merkstand", async () => {
   const w = welt({ umgebung: { HELMUT_MONITORING_WEBHOOK_URL: "https://alarm.example.com/hook" },
     antwort: () => { throw Error("Failed to parse URL from https://geheim.example.com/token"); } });

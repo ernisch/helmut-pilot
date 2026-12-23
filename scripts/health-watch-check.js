@@ -141,10 +141,11 @@ if (require.main === module) {
       if (zustellung?.neu?.length) console.error("[health-watch] " + modus + " · neu: " + zustellung.neu.join(", "));
       if (zustellung?.standUngueltig) console.error("[health-watch] " + modus + " · alarmstand-ungueltig");
       if (zustellung?.grund) console.error("[health-watch] " + modus + " · " + zustellung.grund);
-      process.exitCode = ok && !zustellung?.grund ? 0 : 1;
+      // Nach der Zeitgrenze laufen alte Lesungen weiter. Ihre Rohfehler dürfen nicht mehr ins Journal.
+      process.exit(ok && !zustellung?.grund ? 0 : 1);
     }).catch(() => {
       console.error("[health-watch] " + modus + " nicht auswertbar.");
-      process.exitCode = 1;
+      process.exit(1);
     });
   }
 }

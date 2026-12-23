@@ -359,6 +359,7 @@ test("Leeres Briefing mit gültiger Lage ist eine Störung, eine belegte Meldung
   const mit = karten => {
     const paket = informationsstand(), b = paket.briefing;
     b.currentHelmutState.emptyState.kind = "gap";
+    delete b.currentHelmutState.informationsfensterStart; // so baut es der Code
     b.vorlaeufigerBriefingstand = { version: 1, tag: "2026-12-12", zustand: "vorlaeufig" };
     b.items = karten(b.items);
     return paket;
@@ -368,6 +369,8 @@ test("Leeres Briefing mit gültiger Lage ist eine Störung, eine belegte Meldung
   assert.deepEqual(await pruefe(mit(() => [])), [B.briefingOhneMeldung]);
   assert.deepEqual(await pruefe(mit(k => Array(62).fill({ ...k[0], aktuellerInformationsbeleg: undefined }))), [B.briefingOhneMeldung]);
   assert.deepEqual(await pruefe(mit(k => k)), []);
+  for (const luecke of [{ summary: " " }, { primarySource: null }])
+    assert.deepEqual(await pruefe(mit(k => [{ ...k[0], ...luecke }])), [B.briefingOhneMeldung]);
 });
 
 test("Radar mit altem sichtbarem Stand oder ungeprüfter Leere fällt auf", async () => {
