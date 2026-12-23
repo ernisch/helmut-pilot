@@ -34,25 +34,13 @@ Kommunikation und Aufgaben.*
 
 ## 2 · Aktuelles Projektziel
 
-**Oberstes Projektziel seit 05.11.2026:** Mock100 mit exakt
-100 gleichzeitig aktiven synthetischen Mandatsprofilen aus Bundestag,
-Berlin und Brandenburg nachvollziehbar nachweisen. Der bisherige
-verpflichtende Mock500- und Production500-Pfad ist beendet.
-Ein gesonderter Production100- oder Production500-Belastungstest
-wird nicht durchgefuehrt.
+**Seit 23.12.2026:** HELMUT fertigstellen, mit verlässlicher täglicher Ausgabe, und danach
+verkaufen. Reihenfolge und nächster Schritt: [`WEITERMACHEN.md`](WEITERMACHEN.md).
+Neue Funktionen sind nachrangig.
 
-**Danach soll Helmut live gehen und verkauft werden.**
-Die Integration von Oberflaeche und Backend, funktionierende
-Anmeldung und Mandantentrennung, Datenschutz, technische
-Betriebssicherheit und Kostenkontrolle bleiben dafuer notwendig.
-Der Mock100 Test mit simulierten Modellantworten ersetzt nicht die
-notwendige sichere Produktfreigabe, ist aber der einzige geplante
-grosse synthetische Kapazitaetstest.
-
-Die alten 500er Belege und Fehler werden unveraendert archiviert;
-sie sind keine neue Zielvorgabe. Laufstatus und naechsten Schritt
-enthaelt ausschliesslich [`CURRENT_STATE.md`](CURRENT_STATE.md).
-Neue Funktionen sind nachrangig gegenueber diesem Ziel.
+Mock100 ist bestanden. Weitere große synthetische Lasttests sowie Production100 und
+Production500 sind nicht geplant. Anmeldung, Mandantentrennung, Datenschutz,
+Betriebssicherheit und Kostenkontrolle bleiben Voraussetzung für den Verkauf.
 
 ## 3 · Zielgruppe und Pilotlogik
 

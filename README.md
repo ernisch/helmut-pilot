@@ -2,6 +2,8 @@
 
 HELMUT ist ein politischer KI Stabschef für Abgeordnete. Er bereitet belegte politische Quellen für **Lage**, **Radar**, **Briefing** und **Büro** auf. Ziel ist ein brauchbares Morgenbriefing, zunächst für 1 Pilotmandat und später für bis zu 100 Mandate.
 
+**Weiterarbeiten? Start: [Hier weitermachen](docs/WEITERMACHEN.md).**
+
 ## Betrieb und Entwicklung
 
 - **Hetzner:** Website (`www.mithelmut.de`), App/API (`app.mithelmut.de`),

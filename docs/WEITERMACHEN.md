@@ -1,0 +1,66 @@
+# Hier weitermachen
+
+**Stand:** 23.12.2026. Erste Seite für jede Person und jede KI, die an HELMUT arbeitet.
+
+## Ziel
+
+HELMUT fertig bekommen: eine verlässliche tägliche Ausgabe (Lage, Radar, Briefing) und danach der
+erste zahlende Kunde. Ein Zieldatum hat der Betreiber noch nicht genannt.
+Mock100 ist bestanden. Vercel ist außer Betrieb, alles läuft auf Hetzner.
+
+## Nächste Schritte, in dieser Reihenfolge
+
+### 1. Quellenprobleme lösen (jetzt)
+
+Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon noch gilt.
+
+| Nr. | Offen | Beleg |
+|---|---|---|
+| 1a | Kam die Ausgabe vom 23.12. mit Inhalt an? Vom 15. bis 22.12. war das Briefing immer leer. | [Kundenausgabe](betrieb/kundenausgabe-20261222.md) |
+| 1b | Alte Aufträge überschrieben Ergebnisse von Bundestagssitzungen. Korrektur gemergt, Wirkung auf Hetzner prüfen. | [#1819](https://github.com/ernisch/helmut-pilot/pull/1819) |
+| 1c | Zwei gescheiterte Artikel und sieben wartende DIP-Vorgänge. Die neue Themenregel ([#1820](https://github.com/ernisch/helmut-pilot/pull/1820)) ist gemergt, Wirkung prüfen. | [Ursachen](betrieb/quellen-ursachen-20261222.md) |
+| 1d | Größte Ursache für fehlende Artikel im Stand 20.12.: keine Freigabe des Herausgebers (90 von 108 geprüften Fällen). Das braucht Rechte oder Ersatzquellen, keinen Code. | [Quellenabgleich](betrieb/quellenoptimierung-20261221.md) |
+| 1e | Keine erlaubten Quellen für Medien, Wahlkreis Niedersachsen, Fachberichte Bildung und Gesundheit. Betreiberentscheidung nötig. | [Ursachen, Grenzen](betrieb/quellen-ursachen-20261222.md#grenzen) |
+| 1f | Berliner PARDOK-Testschlüssel läuft laut Antragsentwurf Ende Dezember 2026 aus. Prüfen, ob er noch gebraucht wird. Antrag nicht versendet. | [Entwurf](betrieb/berlin-pardok-apikey-anfrage-20261130.md) |
+
+### 2. Störungsmeldung einschalten
+
+Die Überwachung von außen ist aus (GitHub-Variable `HELMUT_HEALTH_WATCH_ACTIVE` fehlt). Die
+Zustellung vom Server ist ein Entwurf: [#1805](https://github.com/ernisch/helmut-pilot/pull/1805),
+dazu [#1804](https://github.com/ernisch/helmut-pilot/pull/1804). Einschalten braucht Betreiberfreigabe.
+
+### 3. Sieben Tage lang gute Ausgaben
+
+Bis dahin keine neuen Funktionen.
+
+### 4. Vertrag und Datenschutz
+
+Entwürfe liegen in [`recht/`](recht/), Prüfung und Unterschrift fehlen.
+
+### 5. Erster Pilotkunde
+
+Nur nach Betreiberfreigabe.
+
+## Aufräumen, nebenbei
+
+- Vercel-Reste aus Code, Tests, Workflows und aktuellen Unterlagen entfernen. Nicht blind löschen:
+  Code fragt `VERCEL_ENV` noch ab (u. a. `lib/helmut/auth.js`, `lib/helmut/betriebskosten-budget.js`,
+  `lib/helmut/dip-resolver-runtime-witness.js`), auf Hetzner ist die Variable gesperrt. Je Stelle prüfen,
+  was dort heute gelten soll. Alte Belege bleiben unverändert.
+- Alte Einmal-Workflows unter `.github/workflows/` mit Zugriff auf Produktion abschalten.
+- Alte Entwürfe [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) und
+  [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) fertigstellen oder schließen.
+- [Liste der technischen Punkte](roadmap/aktuell.md) (Stand 30.11.) nachprüfen.
+
+## Vor dem ersten Schritt lesen
+
+1. [AGENTS.md](../AGENTS.md): Arbeitsweise und Freigaben.
+2. [CLAUDE.md](../CLAUDE.md): technische Sicherheitsregeln. Gilt für **jede** KI, trotz des Namens.
+3. Nur passend zur Aufgabe: [Stand](CURRENT_STATE.md), [Architektur](ARCHITECTURE.md), [Produkt](START_HERE.md).
+
+`docs/betrieb/` und `docs/archive/` sind Belege. Nicht komplett lesen, nur gezielt suchen.
+
+## Am Ende jeder Aufgabe
+
+Diese Seite im selben PR wie die Arbeit anpassen: Erledigtes streichen, nächsten Schritt nennen, Datum ändern.
+Höchstens eine Bildschirmseite mehr als heute. Keine Berichte hier hineinschreiben.

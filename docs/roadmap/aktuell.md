@@ -1,5 +1,8 @@
 # Offene Punkte — eine Seite
 
+**Zuerst [Hier weitermachen](../WEITERMACHEN.md) lesen.** Vercel ist seit 14.12. außer Betrieb; Nennungen
+unten sind alter Stand. Die OP-03-Angabe zur Migration `20260721` widerspricht `CLAUDE.md` §5 und ist ungeprüft.
+
 **Stand:** 30.11.2026. **Zweck:** einziger Einstieg in alle offenen Punkte.
 **Regel:** Dieses Dokument ist ein Wegweiser, keine zweite Wahrheit. Jeder Punkt hat
 genau eine kanonische Quelle; hier steht nur eine Statuszeile mit Datum. Ein Eintrag
