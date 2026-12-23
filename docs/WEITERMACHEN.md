@@ -6,6 +6,10 @@
 
 HELMUT fertig bekommen: eine verlässliche tägliche Ausgabe (Lage, Radar, Briefing) und danach der
 erste zahlende Kunde. Ein Zieldatum hat der Betreiber noch nicht genannt.
+**Höchste Priorität (Betreiber, 23.12.2026), so schnell wie möglich:** Quellen fehlerfrei auslesen und
+jeden Tag ein Briefing mit Inhalt ausgeben. Messbar heißt das: jede erlaubte Quelle wird gelesen oder
+ihr Ausfall benannt, und jede Ausgabe hat belegten Inhalt, wenn es Passendes gibt. Erfunden wird nichts.
+
 Mock100 ist bestanden. Vercel ist außer Betrieb, alles läuft auf Hetzner.
 
 ## Nächste Schritte, in dieser Reihenfolge
@@ -50,7 +54,7 @@ Nur nach Betreiberfreigabe.
 - Alte Einmal-Workflows unter `.github/workflows/` mit Zugriff auf Produktion abschalten.
 - Alte Entwürfe [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) und
   [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) fertigstellen oder schließen.
-- [Liste der technischen Punkte](roadmap/aktuell.md) (Stand 30.11.) nachprüfen.
+- [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 ## Vor dem ersten Schritt lesen
 

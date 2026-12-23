@@ -1,6 +1,6 @@
 # DSGVO-Checkliste fuer Helmut
 
-Stand: technische Haertung im Pilotbetrieb. Letzte Aktualisierung 2026-06-29 (EU-Datenresidenz); Hostingangaben berichtigt 2026-12-14.
+Stand: technische Haertung im Pilotbetrieb. Letzte Aktualisierung 2026-06-29 (EU-Datenresidenz); Hostingangaben berichtigt 2026-12-14; Tarif und technischer Stand geprueft 2026-12-23.
 
 ## Vor Produktivbetrieb klaeren (rechtlich/organisatorisch)
 
@@ -8,15 +8,15 @@ Stand: technische Haertung im Pilotbetrieb. Letzte Aktualisierung 2026-06-29 (EU
 - Rechtsgrundlage fuer das politische Mandatsprofil und Nutzungssignale dokumentieren.
 - Ausnahme nach Art. 9 DSGVO fuer politische Daten pruefen und dokumentieren (besondere Kategorie -- hoechste Stufe).
 - Datenschutz-Folgenabschaetzung (DSFA) durchfuehren -- bei politischer Profilbildung + Monitoring sehr wahrscheinlich Pflicht, nicht optional.
-- AV-Vertraege (AVV) mit allen Subprozessoren abschliessen/dokumentieren: Microsoft Azure (KI), Hetzner (Hosting seit 14.12.2026; frueher Vercel), Supabase (DB), Google FCM/Mozilla (Web-Push).
+- AV-Vertraege (AVV) mit allen Subprozessoren abschliessen/dokumentieren: Microsoft Azure (KI), Hetzner (Hosting), Supabase (DB), Google FCM/Mozilla (Web-Push).
 - Organisatorische Loeschfristen fuer Profile, Briefings, Notizen, Push-Daten und Logs festlegen.
 - EMPFEHLUNG: Datenschutzbeauftragten oder Fachanwalt einbinden, bevor echte Mandatsdaten verarbeitet werden (insb. DSFA + Art. 9 bei Behoerdenkunden).
 
 ## EU-Datenresidenz (Stand 2026-06-29)
 
 - KI-Verarbeitung: Azure OpenAI EU, Sweden Central, Deployment gpt-5-mini. ERLEDIGT.
-- Server-/Funktionsverarbeitung: seit 14.12.2026 Hetzner. Serverstandort, AVV mit ausgefuellter Anlage 1 und TOMs sind privat zu belegen und hier nicht belegt ([Umschaltplan](betrieb/vercel-abloesung-umstellung-20261214.md)). Historisch (bis 14.12.): Vercel-Region fra1 in vercel.json.
-- Datenbank: Supabase-Projekt liegt in AWS eu-west-1 (Irland, EU). ERLEDIGT. Hinweis: laeuft auf Free-Plan (NANO) -- fuer Produktivbetrieb spaeter Supabase Pro fuer Backups/keine Pausierung (Zuverlaessigkeit, kein DSGVO-Thema).
+- Server-/Funktionsverarbeitung: seit 14.12.2026 Hetzner. Serverstandort, AVV mit ausgefuellter Anlage 1 und TOMs sind privat zu belegen und hier nicht belegt ([Umschaltplan](betrieb/vercel-abloesung-umstellung-20261214.md)). Die oeffentliche Datenschutzseite der App nennt Hetzner (geprueft 2026-12-23).
+- Datenbank: Supabase-Projekt liegt in AWS eu-west-1 (Irland, EU). ERLEDIGT. Pro-Tarif aktiv (lesend bestaetigt 2026-12-23).
 - Drittlandtransfer-Grundlagen (SCCs, TIA) nur noch fuer unvermeidbare Subprozessoren wie Web-Push (Google FCM) dokumentieren.
 
 ## Technisch umgesetzt
@@ -29,14 +29,16 @@ Stand: technische Haertung im Pilotbetrieb. Letzte Aktualisierung 2026-06-29 (EU
 - Kein Browser-Cache des kompletten Startpayloads mit Profil und Briefing.
 - Security-Basisheader fuer HTML, JSON und statische Assets.
 - Push-Subscriptions koennen geloescht werden und werden im Export mit redigierten Keys ausgegeben.
+- Rollen fuer Admin, Abgeordnete und Referenten; Export und Loeschung sind auf Inhaber und Admin begrenzt.
+- Audit-Eintrag fuer Export und Loeschung mit minimalen Metadaten.
+- Loeschung deckt die V3-Nutzertabellen ab (`V3_PRIVACY_CHILD_TABLES` in `lib/helmut/storage.js`).
 
-## Noch empfohlen
+## Noch offen
 
-- Echte Auth statt gemeinsamem Pilot-Code einfuehren.
-- Rollenmodell fuer Nutzer, Buero und Admins ergaenzen.
-- Supabase relational nutzen und RLS-Policies pro `user_id` statt zentralem JSONB-Store erzwingen.
-- Audit-Log fuer Export und Loeschung mit minimalen Metadaten ergaenzen.
-- Datenschutzhinweise mit finalem Verantwortlichen, Rechtsgrundlagen, Speicherdauer und Kontakt ausfuellen.
+- Pruefen, ob der alte gemeinsame Pilot-Code noch irgendwo als Zugang gilt.
+- Datenschutz je Mandat in der Datenbank: Regeln sind angelegt, der Server umgeht sie mit `service_role`.
+  Die Trennung leistet die App (siehe `CLAUDE.md` §4, offen in OP-03).
+- Datenschutzhinweise mit Rechtsgrundlagen und Speicherdauer rechtlich pruefen lassen.
 
 ## Helmut Core V3 — Datenschutz by design (Stand C6)
 
@@ -61,13 +63,9 @@ strikt von **Nutzerdaten** getrennt.
   Prompt- oder Antwortinhalte**.
 
 ### Vor V3-Produktivbetrieb noch ergaenzen
-- **Loeschung erweitern:** `deleteProfileData`/`/api/privacy/delete` muss auch die neuen
-  V3-Nutzer-Tabellen abdecken (FK-`cascade` greift beim Loeschen der `profiles`-Zeile;
-  Export `/api/privacy/export` analog erweitern).
+- **Export:** pruefen, ob `/api/privacy/export` alle V3-Nutzertabellen enthaelt.
 - **Aufbewahrungsfristen** fuer `raw_documents` (z. B. Rohdoku-TTL) und Nutzer-Artefakte
   organisatorisch + technisch festlegen.
-- **RLS-Policies** pro `user_id` auf den V3-Nutzer-Tabellen definieren (aktuell RLS aktiv
-  = deny-by-default; Server nutzt Service-Role). Vor Nicht-Server-Zugriff Policies noetig.
 - **Art. 9 / DSFA** fuer die globale, geteilte KI-Analyse (`knowledge_objects`) im DSFA-Scope
   mitfuehren (politische Daten = besondere Kategorie).
 - **Mentions-Freigabe:** Understanding-Prompt (C7) so einschraenken, dass `mentioned_people`
