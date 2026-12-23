@@ -166,6 +166,30 @@ test("Der bisherige Eintrag wird fortgeschrieben, auch wenn die neue Überschrif
   A.equal((await U.resolveVorgang(U.clusterRawDocuments([fremd])[0], deps({ findeAmtlicheDirektfassung: async () => A.fail("nicht fragen") }))).resolution, "neu");
 });
 
+// Ein liegen gebliebener Auftrag trägt den Stand der Ankündigung. Läuft er erst nach dem Ergebnis, darf er es nicht überschreiben.
+test("Ein alter Auftrag zur Ankündigung überschreibt das gespeicherte Ergebnis nicht", async () => {
+  const lauf = async stand => { let gelesen = null, grund = null;
+    try { await P.HANDLER.document_understanding({ id: "auftrag", priority: 40, createdAt: "2026-12-19T00:02:00Z", freshnessWindow: "2026-12-19T00Z",
+      payload: { dokumentIds: [ID], quellenstaende: { [ID]: stand } } }, { now: () => Date.parse("2026-12-19T00:10:00Z"),
+      env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_VERSTEHEN_CAS: "on" },
+      ladeRohdokumente: S.getRawDocumentsByIds, ladeRohdokumentStaende: S.ladeRohdokumentStaende,
+      eagerUnderstanding: async docs => { gelesen = docs[0].summary; throw Error("modellgrenze"); } }, {});
+    } catch (error) { grund = error.message; }
+    return { gelesen, grund }; };
+  const e = ergebnis();
+  for (const [fall, alt] of [["nur der Text ist neu", {}], ["neue Überschrift", { title: ankuendigung().title }], ["neues Datum", { publishedAt: "2026-12-17T09:10:00Z" }]]) {
+    leere(); await speichere(ergebnis({ summary: VORHER, content: VORHER, retrievedAt: "2026-12-18T10:00:00Z", ...alt }));
+    const alterStand = R.standHash(db.roh.get(ID));
+    A.equal((await lauf(alterStand)).gelesen, VORHER, fall + ": ohne Ergebnis wird die Ankündigung ausgewertet");
+    await speichere(e); A.equal(db.roh.get(ID).summary, e.summary, fall);
+    A.deepEqual(await lauf(alterStand), { gelesen: null, grund: "nicht-mehr-relevant: neuere-bundestagsseite" }, fall);
+    A.equal((await lauf(R.standHash(db.roh.get(ID)))).gelesen, e.summary, fall + ": der neue Auftrag liest das Ergebnis");
+  }
+  // Der Abschluss ist gewollt: kein Betriebsfehler, keine Wiederholung.
+  A.equal(P.istEndgueltig("nicht-mehr-relevant: neuere-bundestagsseite"), true);
+  A.equal(require("../lib/helmut/quellen-abschluss").abschlussKlasse("nicht-mehr-relevant: neuere-bundestagsseite"), "gewollt");
+});
+
 test("Dieselbe Seite bleibt derselbe Vorgang, auch bei anderer Wortwahl und Wochen später", async () => {
   const neu = D.toRawDocumentRow(ergebnis()), [cluster] = U.clusterRawDocuments([neu]);
   const ko = (n, mehr = {}) => ({ id: `ko-vg-${n}`, vorgang_id: `vg-${n}`, ko_version: 1, source_document_count: 1, headline: "Beispiel", status: "neu",

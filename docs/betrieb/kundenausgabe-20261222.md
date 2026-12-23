@@ -156,6 +156,9 @@ deshalb galt die neue Fassung als unbestätigt. Der Plenarfeed `aktuellethemen.r
   anderer Lauf die Zeile geändert, bleibt sie stehen und der Artikel wird als Fehler gemeldet.
 - `understanding.js`: Der schon verknüpfte Eintrag kommt zuerst in die Prüfung, sonst entstünde wegen der neuen Überschrift ein zweiter.
   Dieselbe Seite bleibt derselbe Vorgang, auch bei anderer Wortwahl oder nach mehr als 14 Tagen. Ein amtlicher Widerspruch trennt weiter.
+- `storage.ladeRohdokumentStaende`: Ein liegen gebliebener Auftrag zur Ankündigung endet als `nicht-mehr-relevant: neuere-bundestagsseite`,
+  sobald das Ergebnis gespeichert ist. Vorher konnte er es bei gleicher Überschrift wieder mit der Ankündigung überschreiben. Das
+  Ergebnis hat beim Abruf einen eigenen Auftrag erhalten.
 - `briefing-sachbelege.js`: Karten zu Plenarseiten beginnen am Seitenanfang. Dort stehen Gegenstand, Ergebnis und Stimmen.
 
 Lokal mit dem echten Feed vom 22.12. geprüft: 15 von 15 Meldungen werden mit Datum gelesen und nennen Gegenstand und Stand.
