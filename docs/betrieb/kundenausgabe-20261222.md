@@ -180,9 +180,11 @@ Ursache 1, Rentenabstimmung: Texte ab 8.000 Zeichen werden in Abschnitten gelese
 letzte gewann. Teil 2 behandelte nur noch einen Nebenantrag. Überschrift, Kurzfassung, Beteiligte und Fachgebiet aus Teil 1 gingen verloren.
 
 - `understanding-folgeabschnitt.js`: Kommt außer einem späteren Abschnitt nichts Neues hinzu, bleiben Kernaussagen, belegte Themen und
-  Fachgebiet aus dem gelesenen Anfang stehen. Der Folgeabschnitt ergänzt Parteien, Ausschüsse, Ministerien, Personen und Orte.
+  Fachgebiet aus dem gelesenen Anfang stehen, auch wenn dieser kein Thema belegt. Der Folgeabschnitt ergänzt Parteien, Ausschüsse,
+  Ministerien, Personen und Orte. Der Kern kommt immer aus dem vollständig geladenen, unveränderten Eintrag; sonst wird vertagt.
 - Geänderter Text oder eine weitere ungelesene Quelle führen wie bisher zu einer vollen Neufassung.
-- Ein Abschnitt gilt weiter erst nach eigener geprüfter Antwort als gelesen. Unbelegte Beteiligte sperren ihn wie bisher.
+- Ein Abschnitt gilt weiter erst nach eigener geprüfter Antwort als gelesen. Fehlen Pflichtfelder oder sind Beteiligte unbelegt, ist
+  er nicht gelesen. Nur ein leerer Text ist erlaubt, weil nicht jeder Abschnitt ein eigenes Ereignis enthält.
 
 Ursache 2, vier weitere Seiten (Reserve, IP-Adressen, Menschenhandel, Opferbeauftragte): Die neue Auswertung wurde mit
 `quellenbeleg-ausschuesse` verworfen, die alte Fassung blieb stehen. Alle vier Seiten nennen einen Ausschuss nur im Genitiv („des

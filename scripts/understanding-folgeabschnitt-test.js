@@ -98,11 +98,53 @@ async function main() {
     assert.equal(r.status, "updated", JSON.stringify(r)); assert.equal(s.p.kos[1].headline, NEBEN.headline);
   });
   await test("Ohne unversehrten Themennachweis wird kein altes Thema uebernommen", async () => {
-    const doc = quelle(), s = await ersterTeil(doc, [mitBeleg(NEBEN, doc.id, NEBENSATZ)]), alt = gespeichert(s);
-    alt.tags = ["Erfundenes Thema"];
-    assert.equal(F.fuerNeueVersion(alt, 2), null);
-    const r = await lauf(s, [doc], alt, { [doc.id]: 1 });
-    assert.equal(r.status, "updated", JSON.stringify(r)); assert.deepEqual(s.p.kos[1].tags, ["Fischerboote"]);
+    const doc = quelle(), s = await ersterTeil(doc, [mitBeleg(NEBEN, doc.id, NEBENSATZ)]);
+    s.p.kos[0].tags = ["Erfundenes Thema"];
+    assert.equal(F.fuerNeueVersion(gespeichert(s), 2), null);
+    const r = await lauf(s, [doc], gespeichert(s), { [doc.id]: 1 });
+    assert.equal(r.status, "updated", JSON.stringify(r)); assert.deepEqual(s.p.kos[1].tags, []);
+  });
+  await test("Hatte Teil 1 kein belegtes Thema, macht Teil 2 den Nebenpunkt nicht zum Hauptthema", async () => {
+    const doc = quelle(), s = stand([doc], [{ ...KERN, tags: [], fachthemen_belege: [] }, mitBeleg(NEBEN, doc.id, NEBENSATZ)]);
+    await lauf(s, [doc], null, { [doc.id]: 0 });
+    const vorher = gespeichert(s), r = await lauf(s, [doc], vorher, { [doc.id]: 1 });
+    assert.equal(r.status, "updated", JSON.stringify(r)); assert.deepEqual(s.p.kos[1].tags, []);
+    assert.deepEqual(s.p.kos[1].policy_field, vorher.policy_field);
+  });
+  await test("Eine leere oder abgebrochene Antwort zaehlt nicht als gelesener Abschnitt", async () => {
+    for (const antwort of [{}, { error: "content_filter" }, { parteien: ["FDP"] }, { ...NEBEN, parteien: "FDP" }]) {
+      const doc = quelle(), s = await ersterTeil(doc, [antwort]);
+      const r = await lauf(s, [doc], gespeichert(s), { [doc.id]: 1 });
+      assert.equal(r.status, "skipped-invalid", JSON.stringify(r)); assert(r.errors.every(e => /^schema-(pflichtfeld|typ):/.test(e)));
+      assert.equal(s.p.kos.length, 1);
+    }
+  });
+  await test("Ueber die Themensuche gefunden: der Kern kommt aus dem vollstaendigen Eintrag, nie aus der schmalen Zeile", async () => {
+    // Genau die Spalten, die der echte Kandidatenleser anfordert.
+    const spalten = /const cols = "([^"]+)"/.exec(require("node:fs").readFileSync(require.resolve("../lib/helmut/storage"), "utf8"))[1].split(",");
+    assert(spalten.includes("headline") && !spalten.includes("was_ist_passiert"));
+    const themen = { tags: [], fachthemen_belege: [] };
+    const kurz = quelle("Der Rat hat die neue Hafenordnung mit den Liegezeiten im Seehafen beschlossen.", "kurz", "Hafenordnung im Seehafen: Rat beschließt neue Liegezeiten");
+    const lang = quelle(TEXT, "lang", "Rat beschließt Hafenordnung im Seehafen mit neuen Liegezeiten");
+    const s = stand([kurz], [{ ...KERN, parteien: [], ...themen }, { ...KERN, ...themen }, { ...NEBEN, ...themen }]);
+    s.deps.findVorgangCandidates = async () => { if (!s.p.kos.length) return []; const ko = gespeichert(s); return [Object.fromEntries(spalten.map(f => [f, ko[f]]))]; };
+    s.deps.getExistingStreng = async id => s.p.kos.at(-1)?.vorgang_id === id ? gespeichert(s) : null;
+    s.deps.hatVorgangDokumentLink = async () => true;
+    const suche = (doc, index) => U.understandOneCluster({ documents: [doc] }, s.deps,
+      { vertrag: s.vertrag, quellenRestDokumentIds: [doc.id], quellenAbschnitte: { [doc.id]: index } });
+    assert.equal((await suche(kurz, 0)).status, "saved");
+    assert.notEqual(U.deriveVorgangId({ documents: [lang] }), s.p.kos[0].vorgang_id, "Sonst liefe der direkte Weg");
+    const erst = await suche(lang, 0); assert.equal(erst.status, "updated", JSON.stringify(erst));
+    const docs = [kurz, lang]; s.deps.listVorgangDocuments = async () => docs;
+    const lesen = s.deps.getExistingStreng;
+    s.deps.getExistingStreng = async id => ({ ...await lesen(id), ko_version: 99 });
+    const abweichend = await suche(lang, 1);
+    assert.equal(abweichend.status, "skipped-bestandslesefehler", JSON.stringify(abweichend)); assert.equal(s.p.prompts.length, 2);
+    s.deps.getExistingStreng = lesen;
+    const r = await suche(lang, 1);
+    assert.equal(r.status, "updated", JSON.stringify(r)); assert.equal(s.p.kos.length, 3);
+    assert.equal(s.p.kos[2].headline, KERN.headline); assert.equal(s.p.kos[2].was_ist_passiert, KERN.was_ist_passiert);
+    assert.deepEqual(s.p.kos[2].parteien, ["SPD", "FDP"]);
   });
   console.log(`${pass}/${pass} Folgeabschnitte; keine Modell-, Netz- oder Datenbankaufrufe`);
 }
