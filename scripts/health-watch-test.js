@@ -311,7 +311,8 @@ test("Eine nutzbare Teilfassung bleibt sichtbar. Ein Radar-Ausfall ist keine Ruh
   const r = await lese(deps({ morgen: true, lesePaket: () => paket,
     leseQuellen: () => ({ ...versorgt, zustand: "offen", pflichtAbrufabdeckung: { geplant: 4, bestaetigt: 3 } }) }));
   assert.deepEqual(new Set(r.befunde), new Set([
-    "briefing-paket-unvollstaendig", "pflichtquellen-unvollstaendig", "pflichtinformationen-unvollstaendig", "radar-fachlich-unbrauchbar"
+    "briefing-paket-unvollstaendig", "pflichtquellen-unvollstaendig", "pflichtinformationen-unvollstaendig", "radar-fachlich-unbrauchbar",
+    "briefing-ohne-tagesmeldung"
   ]));
   assert.doesNotMatch(JSON.stringify(r), /NUR-IM-PRIVATEN-PAKET/);
 });
@@ -352,6 +353,21 @@ test("Vollständige Informationsausgabe ohne Arbeitsauftrag ist kein Briefingaus
     stoere(paket.briefing);
     assert.deepEqual(await pruefe(paket), [B.briefingUnbrauchbar], name);
   }
+});
+
+test("Leeres Briefing mit gültiger Lage ist eine Störung, eine belegte Meldung daneben nicht", async () => {
+  const mit = karten => {
+    const paket = informationsstand(), b = paket.briefing;
+    b.currentHelmutState.emptyState.kind = "gap";
+    b.vorlaeufigerBriefingstand = { version: 1, tag: "2026-12-12", zustand: "vorlaeufig" };
+    b.items = karten(b.items);
+    return paket;
+  };
+  const pruefe = async paket => (await lese(deps({ morgen: true, lesePaket: () => paket }))).befunde;
+  // Gespeicherte Einträge ohne Beleg für heute zählen nicht als Meldung.
+  assert.deepEqual(await pruefe(mit(() => [])), [B.briefingOhneMeldung]);
+  assert.deepEqual(await pruefe(mit(k => Array(62).fill({ ...k[0], aktuellerInformationsbeleg: undefined }))), [B.briefingOhneMeldung]);
+  assert.deepEqual(await pruefe(mit(k => k)), []);
 });
 
 test("Radar mit altem sichtbarem Stand oder ungeprüfter Leere fällt auf", async () => {

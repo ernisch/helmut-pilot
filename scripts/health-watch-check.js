@@ -111,7 +111,9 @@ async function privat(morgen) {
   const alarm = require("../lib/helmut/betriebsalarm");
   let ergebnis, zustellung;
   try {
-    ergebnis = await require("../lib/helmut/betriebsmonitor").lese({ morgen })
+    // Vor dem Abbruch durch systemd bleibt Zeit, die ausgefallene Prüfung selbst zu melden.
+    const zeitgrenze = new Promise((_, abbruch) => setTimeout(() => abbruch(Error("zeitgrenze")), 45000).unref());
+    ergebnis = await Promise.race([require("../lib/helmut/betriebsmonitor").lese({ morgen }), zeitgrenze])
       .catch(() => ({ ok: false, befunde: [alarm.NICHT_AUSWERTBAR] }));
     if (ergebnis.morgen === "vor-frist") return { ok: false, befunde: ["monitor-morgen-vor-frist"] };
     zustellung = await alarm.lauf({ modus: morgen ? "morgen" : "betrieb", befunde: ergebnis.befunde, fetch: transport })

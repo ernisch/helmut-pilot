@@ -17,7 +17,7 @@ Beide Hetzner-Prüfungen nutzen den vorhandenen Webhook `HELMUT_MONITORING_WEBHO
 | Nachricht | Wann |
 | --- | --- |
 | `alarm` | Ein Befund ist neu, oder ein Befund mit Altbestand hat neue Fälle seit der letzten zugestellten Nachricht. |
-| `status` | Einmal täglich ab 09:00 Uhr Berlin aus der Technikprüfung, wenn nur bekannte Befunde offen sind. |
+| `status` | Einmal täglich, wenn nur bekannte Befunde offen sind: aus der Technikprüfung ab 09:00 Uhr Berlin, aus der Morgenprüfung direkt nach der Frist. |
 | `heartbeat` | Einmal täglich ab 09:00 Uhr Berlin, wenn die Technikprüfung ohne Befund ist. |
 
 - **Altbestand:** `auftraege-terminal-offen`, `analyse-ausgang-ungeklaert` und `warteschlange-kritisch` gelten nur mit neuen Zeilen als neu. Maßgeblich sind die Zeitstempel der Zeilen, nicht die Summe. Die Gesamtzahl steht in jeder Nachricht. Kein Eintrag wird geändert, und das Journal nennt weiter alle Befunde.

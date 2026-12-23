@@ -180,6 +180,34 @@ test("Jeder Befund hat eine verständliche Meldung, hängende Artikel melden sof
   assert.equal((await morgen.lauf("2026-12-22T06:36:00Z", [B.analyseHaengt])).art, null);
 });
 
+test("Ein anhaltender Morgenausfall meldet sich jeden Tag, bekannte Lücken stehen im eigenen Tagesstand", async () => {
+  for (const code of [B.briefingOhneMeldung, A.NICHT_AUSWERTBAR]) {
+    const w = welt({ modus: "morgen" });
+    for (const tag of ["22", "23", "24", "25"]) {
+      assert.deepEqual((await w.lauf(`2026-12-${tag}T06:36:00Z`, [code, B.paketTeilweise])).neu.includes(code), true, tag + code);
+      assert.equal((await w.lauf(`2026-12-${tag}T07:36:00Z`, [code, B.paketTeilweise])).art, null);
+    }
+    assert.equal(w.gesendet.length, 4);
+    assert(w.gesendet.every(n => n.event_type === "alarm" && n.severity === "kritisch"));
+  }
+  const w = welt({ modus: "morgen" });
+  await w.lauf("2026-12-22T06:36:00Z", [B.quellenOffen]);
+  for (const zeit of ["2026-12-23T06:36:00Z", "2026-12-23T07:36:00Z"]) await w.lauf(zeit, [B.quellenOffen]);
+  assert.deepEqual(w.gesendet.map(n => [n.event_type, n.ok]), [["alarm", false], ["status", false]]);
+  // Ohne Befund bleibt der Morgenlauf still, das Lebenszeichen kommt aus der Technik und verweist auf ihn.
+  assert.equal((await w.lauf("2026-12-24T06:36:00Z", [])).art, null);
+  const technik = welt();
+  await technik.lauf("2026-12-24T08:12:00Z", []);
+  assert.match(technik.gesendet[0].text, /Technik: Tagesstand ohne Befund\. Die Morgenausgabe meldet sich getrennt/);
+});
+
+test("Eine unbrauchbare Zieladresse steht nicht im Merkstand", async () => {
+  const w = welt({ umgebung: { HELMUT_MONITORING_WEBHOOK_URL: "https://alarm.example.com/hook" },
+    antwort: () => { throw Error("Failed to parse URL from https://geheim.example.com/token"); } });
+  await w.lauf("2026-12-22T08:12:00Z", [B.laufFehler]);
+  assert.doesNotMatch(JSON.stringify(w.stand), /geheim|token|https/);
+});
+
 test("Grüner Betrieb sendet genau ein Lebenszeichen je Tag", async () => {
   const w = welt();
   for (const zeit of ["2026-12-22T07:42:00Z", "2026-12-22T08:12:00Z", "2026-12-22T08:42:00Z"]) await w.lauf(zeit, []);
