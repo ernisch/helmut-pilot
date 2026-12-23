@@ -1,14 +1,14 @@
 # CURRENT STATE — Helmut
-**21.12. [Quellenabgleich SSD](betrieb/quellenoptimierung-20261221.md).**
-**18.12. Morgen.** Teilstand 07:48 blieb auch nach der Teilquittung um 12:01 sichtbar. SSD belegt neue Verarbeitung nach nachweislicher Ablehnung und Plenumspriorität für 21/9887. Migration und Modellabnahme offen. [Laufbeleg und Auftragsspur](betrieb/morgenincident-20261218.md)
-**Artikelabnahme 17.12.2026.** 505 Dokumente aus 125 Quellenwegen, darunter 167 gesperrte Originalabrufe, 98 ohne Analyseauftrag und sieben gebundene HTML-Volltextlektüren. Von den 98 lagen 92 außerhalb des Relevanzfensters, fünf ohne belastbares Datum und eine aktuelle Fundstelle ohne Text und bestätigte Originaladresse. Lesepool und Dublettenlogik zentral korrigiert, unabhängig abgenommen und als `c181000d` gemergt. Hetzner übernahm Worker, App und Briefing-Listener am 18.12. gegen 01:10 Uhr. Der Quellenlauf 01:15–01:18 Uhr erledigte 38 Aufträge, vertagte zwei und meldete null Auftragsfehler. Die Quellenabdeckung war eingeschränkt. [PR #1776 und Betriebsübergabe](https://github.com/ernisch/helmut-pilot/pull/1776)
+**21.12. [Quellenabgleich](betrieb/quellenoptimierung-20261221.md).** **22.12. [Ursachen der Quellenlücken](betrieb/quellen-ursachen-20261222.md) live (#1815, Migration `20261222170500`, Datenbank `20261222165630`), 30 von 32 Artikeln erledigt. Neue Themenregel für 7 DIP-Vorgänge noch nicht live.** **22.12. [Leere Kundenausgabe](betrieb/kundenausgabe-20261222.md), Wirkung teils belegt. [Design](ui/belege/design-20261222/README.md) live, Sichtprüfung offen.**
+**18.12. Morgen.** Teilstand 07:48 blieb auch nach der Teilquittung um 12:01 sichtbar. SSD belegt neue Verarbeitung nach nachweislicher Ablehnung und Plenumspriorität für 21/9887. Migration und Modellabnahme offen. [Beleg](betrieb/morgenincident-20261218.md)
+**Artikelabnahme 17.12.2026.** 505 Dokumente aus 125 Quellenwegen, darunter 167 gesperrte Originalabrufe, 98 ohne Analyseauftrag und sieben gebundene HTML-Volltextlektüren. Lesepool und Dublettenlogik zentral korrigiert, unabhängig abgenommen und als `c181000d` gemergt. Hetzner übernahm Worker, App und Briefing-Listener am 18.12. gegen 01:10 Uhr. Der Quellenlauf 01:15–01:18 Uhr erledigte 38 Aufträge, vertagte zwei und meldete null Auftragsfehler. Die Quellenabdeckung war eingeschränkt. [PR #1776 und Betriebsübergabe](https://github.com/ernisch/helmut-pilot/pull/1776)
 **14.–15.12.** Website, App, Worker und Timer auf Hetzner. App und Worker `fd5612c4` bestätigt. Pilot unveröffentlicht. [#1685](https://github.com/ernisch/helmut-pilot/pull/1685) · [#1731](https://github.com/ernisch/helmut-pilot/pull/1731)
-**12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Betriebsbeleg](betrieb/produktionsauftraege-0215-20261212.md)
+**12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Beleg](betrieb/produktionsauftraege-0215-20261212.md)
 **12.12. Morgen.** 39/41, 31 Analysen gesperrt. [#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7652138906) · [Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)
-[Paketnachzug 11.12. und Redaktion 10.12. im früheren Stand](https://github.com/ernisch/helmut-pilot/blob/35783005fdb8effe4c49bf8e565a0159bc339693/docs/CURRENT_STATE.md#L4-L7).
+[Paketnachzug 11.12. und Redaktion 10.12. im früheren Stand](https://github.com/ernisch/helmut-pilot/blob/35783005/docs/CURRENT_STATE.md#L4-L7).
 **10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
 **10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
-**09.12. Mac-Prüfstand (#1594).** Morgen/DB-Ausfall bestanden, Kapazitätsprobe offen und zwei Suiten veraltet. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md) · [12.12. Betriebsabnahme](betrieb/abschnitt-e-betriebsabnahme-20261212.md)
+**09.12. Mac-Prüfstand (#1594).** Morgen/DB-Ausfall bestanden, Kapazitätsprobe offen und zwei Suiten veraltet. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md) · [12.12. Abnahme](betrieb/abschnitt-e-betriebsabnahme-20261212.md)
 **08.12. 19 blockierende Artikelaufträge.** Blob-PDF-Beleg, Listen-PDF-Auszug und Bestandskonflikt in #1581 korrigiert. Der KI-Erstfehler bleibt im Auftrag. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
 **08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
 **08.12. `/api/app/start` (#1565).** Live 3,5–5,7 s statt 14–29 s durch 34 statt rund 165 DB-Aufrufe bei zwei Plätzen. Paketlesen rund 2–3 s.
@@ -16,9 +16,9 @@
 **10.–12.12. Queue.** Zählkorrektur `20261210140000` freigegeben, Worker setzt bestätigte Restarbeit fort. Löschmigration `20261212144000` offen. [Löschvollzug](betrieb/mandatsjobs-loeschvollzug-20261212.md)
 **08.12. Speicherschutz im Morgenlauf.** Heap ≥ 85 % vertagt Mandate ohne Versuch. `HELMUT_SPEICHER_SCHUTZ=off` schaltet den Schutz aus. Eine Voll-Lesung weniger je Mandat. Frist 8 s. [Beleg](betrieb/speicher-schutz-20261208.md)
 **08.12. Lage-Vortagsrueckfall (#1554 live).** Fehlt das Tagespaket, zeigt die Lage bis 2 Tage das letzte geprueft vorhandene Paket als `vomVortag`; Briefing ohne Rueckfall (#1556).
-**08.12. Darstellung (#1566–#1575, nur UI, auf Production).** Listen und Lage-Zeilen einheitlich, Sammelblock entfernt, Tippflächen 44 px, Mandatwähler mit Pfeil; keine Daten- oder Kostenänderung.
-**07.12. Manueller Morgenlauf.** 12:26 `partial`, 0 bezahlte Aufrufe. [Produktabnahme](betrieb/morgenbriefing-manual-20261207.md) · [Nachprüfung](betrieb/radar-partei-und-warteschlange-20261207.md) · [Absturzfix](betrieb/morgenbriefing-speicherkette-20261207.md) · [Teilstand und Diagnose](betrieb/briefing-teilstand-quellen-parked-20261207.md)
-**05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage am laufenden Berliner Tag, modellfrei. CAS-Nachzug `cacheOnly`. [Schutzgrenzen und Rückweg](betrieb/wiedervorlage-paketnachzug-20261205.md)
+**08.12. Darstellung (#1566–#1575) live.** Nur UI.
+**07.12. Manueller Morgenlauf.** 12:26 `partial`, 0 bezahlte Aufrufe. [Abnahme](betrieb/morgenbriefing-manual-20261207.md) · [Prüfung](betrieb/radar-partei-und-warteschlange-20261207.md) · [Absturzfix](betrieb/morgenbriefing-speicherkette-20261207.md) · [Diagnose](betrieb/briefing-teilstand-quellen-parked-20261207.md)
+**05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage am laufenden Berliner Tag, modellfrei. CAS-Nachzug `cacheOnly`. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
 **04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
 **04.12. Pilotabnahme, 21 Quellenluecken.** 101 Aufrufe, 0,857195 USD, `vollstaendig:false`; Kundenausgabe 58 Karten, 0 ohne Quelle (45/57/58 drei Lesepfade). Verkaufsfreigabe mit Teilversorgung, Vollversorgung nicht belegt. [Beleg](betrieb/pilotabnahme-20261204.md) · [Fix](betrieb/quellenkorrektur-ausschuss-dubletten-20261204.md)
 **03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle laufen: 20 PDF-Belege, 12 Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105; Cron-Lease 120→300 s. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
@@ -201,7 +201,7 @@ paralleler Verwaltungsarbeit inPR1067/1068 hier nicht abgebaut.
 ## Navigation und Verwaltung live (06.11.2026)
 
 [PR #1057](https://github.com/ernisch/helmut-pilot/pull/1057) nach ausdrücklichem
-„merge wenn grün“ auf `7d115a41fb84598fcc3849ed556ad0ede31d65b5` gemergt.
+„merge wenn grün“ auf `7d115a41fb84` gemergt.
 Tagesinput ist in der UI pausiert, einschließlich gespeicherter Ansicht und Formular.
 Der doppelte Admin-Eintrag entfällt; Profil & Einstellungen führt für Admins zur
 Verwaltung, dort erhält **Erweiterte Werkzeuge** alle bisherigen Admin-Bereiche
@@ -257,21 +257,10 @@ alle vier Radar-Abschnitte leer, `pruefung.fehler = [briefing-ohne-tagesanlass]`
 1 Erfolgsquittung mit `ausgabeBeleg`; 1 Lage mit Text. Seit PR „ruhiger Tag“ gilt: Ist ein ruhiger Tag ausdrücklich markiert (`currentHelmutState.emptyState.kind = "quiet"`) und der fehlende Tagesanlass der einzige Befund, zeigt die Verwaltung „Vollständig · Ruhiger Tag“. Tests: 8/8 Modul, 6/6 Route, 5/5 Verwaltungsansichten.
 Auftrag abgeschlossen. Nächster Schritt: Betreiber sieht sich die Verwaltung mit eigenem Login an.
 
-## Oberstes Ziel: Mock100 PASS, dann Helmut sicher live
+## Ziel und naechste Schritte
 
-1. **Mock100 PASS**: exakt **100 gleichzeitig aktive synthetische
-   Mandatsprofile** wurden vollstaendig und nachvollziehbar verarbeitet,
-   ohne kostenpflichtige Helmut KI Modellaufrufe. Beleg: Run 42053461090.
-2. **Danach Helmut sicher live bringen**: die vorbereitete UI und
-   Backend Integration fertigstellen, notwendige Sicherheits-,
-   Datenschutz-, Mandantentrennungs-, Funktions- und
-   Kostenkontrollanforderungen fuer den ersten kleinen
-   Kundenkreis erfuellen; geeigneten Produktstand auf `main`
-   zusammenfuehren und im freigegebenen Hetzner-Betrieb ausrollen.
-3. **Kein Production100 oder Production500 Lasttest.** Der
-   Betreiber hat diese kostenpflichtigen Vollnachweise
-   ausdruecklich verworfen. Kein Mock500 mehr und keine
-   neuen mehrstuendigen Blindtests.
+Mock100 ist bestanden. Ziel und Reihenfolge stehen in [WEITERMACHEN.md](WEITERMACHEN.md).
+Kein Production100 oder Production500 Lasttest, kein Mock500.
 
 Push/Merge/regulaeres Deployment: [Dauerfreigabe11.11.](../AGENTS.md).
 Datenmutation/bezahlter Aufruf: separates GO.
@@ -323,7 +312,7 @@ Infrastrukturprojekte ohne konkrete Notwendigkeit.
   ist nur Dokumentation; keine Runtimekorrektur oder
   Mock100 Freigabe.
 - Mock100 PASS wurde auf dem unveraenderten, vollstaendig geprueften
-  Runtimecommit `be0c6d1630f5987e755eb4030cc23a4f7d7247d7` belegt.
+  Runtimecommit `be0c6d1630f5` belegt.
   Der originale freie Diagnosepfad aus PR1050 wurde auf main 8901385d
   angepasst. Die native Drei-Profil-Probe, Pflicht-CI und unabhaengige
   Abschlusspruefung waren erfolgreich. Historische W15-Originale,
@@ -344,7 +333,7 @@ PR #1052 auf `76b75e37` gemergt; Mock100 bleibt abgeschlossen. [Abnahme](betrieb
 
 ## Genau ein naechster Schritt
 
-Historische alte Anweisungen, darunter [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md), sind keine aktuellen Testauftraege. Alle alten Laufbelege,
-STOPs, UNKNOWNs, Grants und Journale bleiben erhalten.
-Vor konkreten Production Aktionen Wirkung, Risiko,
-Kosten, Nachkontrolle und Rueckweg benennen.
+Quellenprobleme loesen, beginnend mit der Wirkung der Ausgabe vom 23.12.:
+[WEITERMACHEN.md](WEITERMACHEN.md). [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md) und alte Anweisungen
+sind keine Auftraege. Alte Belege, STOPs, UNKNOWNs, Grants und Journale bleiben erhalten.
+Vor konkreten Production Aktionen Wirkung, Risiko, Kosten, Nachkontrolle und Rueckweg benennen.

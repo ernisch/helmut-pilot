@@ -135,9 +135,11 @@ function welt(now, { offsetZeitformat = false } = {}) {
       const items = w.items.filter(i => i.sourceId === source.id);
       const result = { ok: true, status: "ok", items: clone(items) };
       if (source.id === "bundestag") {
-        // Im gesunden Replay antwortet auch der zweite Feed erfolgreich, aber ohne Funde.
+        // Im gesunden Replay antworten auch die weiteren Feeds erfolgreich, aber ohne Funde.
+        // Die Auftragsplanung sortiert die Adressen.
         A.equal(source.crawlMethod, "rss");
         A.deepEqual(source.rssUrls, [
+          "https://www.bundestag.de/static/appdata/includes/rss/aktuellethemen.rss",
           "https://www.bundestag.de/static/appdata/includes/rss/hib.rss",
           "https://www.bundestag.de/static/appdata/includes/rss/pressemitteilungen.rss",
         ]);

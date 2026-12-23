@@ -611,4 +611,126 @@ test("Kommende Frist geht vor einer erst später angesetzten Beratung", () => {
   assert.equal(stand.primaryItem?.id, frist.vorgang_id);
   assert.equal(stand.items[0]?.id, beratung.vorgang_id);
 });
+test("Neue Originalquelle mit eigenem Fachbezug wird trotz niedriger Vorauswahl zur Information, nie zur Priorität", () => {
+  const speicher = require("../lib/helmut/briefing-speicher");
+  const mandat = { id: profile.id, committees: [], focusTopics: ["Arbeitsmarkt", "Soziales"], state: "Niedersachsen" };
+  const k = { ...ko("vermittlung"), display_title: "Bundesrat billigt Vorhaben", headline: "Bundesrat billigt Vorhaben zur Arbeitsvermittlung",
+    display_summary: "", mentioned_people: [], recommendation: "", handlungsempfehlung: "",
+    was_ist_passiert: "Der Bundesrat hat das Vorhaben zur Arbeitsvermittlung gebilligt." };
+  const summary = "Die Arbeitsvermittlung soll moderner werden. Die Behörde erhält neue Instrumente. Der Bundesrat hat das Vorhaben der Bundesregierung gebilligt.";
+  const quelle = mehr => doc("vermittlung", "2026-09-24", { title: "Vermittlung in Arbeit wird gestärkt", summary, source_type: "ministry", ...mehr });
+  const baue = (d, dMehr = {}, p = mandat) => {
+    const a = input([k], { [k.vorgang_id]: [d] });
+    a.decisions = [{ ...a.decisions[0], score: 29, decision: "Ignorieren", ...dMehr }];
+    return C.toBriefingContractV3({ ...a, profile: p, originalbelege: true });
+  };
+  const b = baue(quelle()), karte = b.items[0];
+  assert.equal(karte.summary, summary, "lückenloser Originalabschnitt mit Gegenstand und Beschluss");
+  assert.equal(karte.aktuellerInformationsbeleg, true); assert.match(karte.whyItMatters, /Schwerpunkt/u);
+  assert.equal(karte.decision, "Ignorieren"); assert.equal(karte.finalScore, 29, "Bewertung unverändert");
+  assert.equal(b.currentHelmutState.primaryItem, null); assert.equal(b.currentHelmutState.emptyState.kind, "information");
+  assert.equal(speicher.istAktuelleInformationskarte(b, karte), true);
+  for (const [name, x] of [
+    ["ältere Quelle", baue(quelle({ published_at: "2026-09-20T08:00:00Z" }))],
+    ["redaktionell ausgelassen", baue(quelle(), { redaktionellerRang: 3 })],
+    ["fremdes Fach", baue(quelle(), {}, { ...mandat, focusTopics: ["Tourismus"] })],
+    ["nur Bundesland", baue(quelle({ summary: summary + " Das Pilotprojekt startet in Niedersachsen." }), {}, { ...mandat, focusTopics: [] })],
+    ["ohne Fachwort im Original", baue(quelle({ title: "Vorhaben gebilligt", summary: "Der Bundesrat hat das Vorhaben der Bundesregierung gebilligt." }))]
+  ]) assert.equal(x.items.some(i => i.aktuellerInformationsbeleg), false, name);
+});
+test("Ortsbezug oder Fachwort in einer unpolitischen Meldung macht aus der niedrigen Vorauswahl keine Information", () => {
+  const mandat = { id: profile.id, committees: ["Ausschuss für Arbeit und Soziales"], focusTopics: ["Pflege", "Rente"],
+    constituency: "Salzgitter – Wolfenbüttel", state: "Niedersachsen" };
+  const baue = (title, summary) => {
+    const k = { ...ko("alltag"), display_title: title, headline: title, was_ist_passiert: summary, display_summary: "", mentioned_people: [] };
+    const a = input([k], { [k.vorgang_id]: [doc("alltag", "2026-09-24", { title, summary })] });
+    a.decisions = [{ ...a.decisions[0], score: 5, decision: "Ignorieren" }];
+    return C.toBriefingContractV3({ ...a, profile: mandat, originalbelege: true }).items.some(i => i.aktuellerInformationsbeleg);
+  };
+  for (const [title, summary] of [
+    ["Unfall in Salzgitter", "In Salzgitter sind am Montag zwei Autos zusammengestoßen. Eine Person wurde leicht verletzt."],
+    ["Weihnachtsmarkt in Wolfenbüttel endet", "Der Weihnachtsmarkt in Wolfenbüttel ist am Sonntag zu Ende gegangen."],
+    ["Bundesminister besucht Salzgitter", "Der Bundesminister hat am Montag den Weihnachtsmarkt in Salzgitter besucht."],
+    ["Tipps für den Winter", "Die Schauspielerin spricht über die Pflege der Haut im Winter. Sie empfiehlt eine Creme mit viel Fett."],
+    ["Das Gesetz der Serie", "Der Fußballer geht nach der Saison in Rente."],
+    ["Fußballer geht in Rente", "Der Fußballer geht nach der Saison in Rente. Der Verein dankt ihm für viele Jahre."],
+    ["Proteste in Paris", "Der französische Premierminister äußert sich zur Rente. Die Proteste in Paris dauern an."],
+    ["Besuch in Tokio", "Der japanische Gesundheitsminister besucht eine Schule für Pflege in Tokio."],
+    ["Ausland 1", "Die italienische Ministerpräsidentin spricht über die Rente. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ausland 2", "Das japanische Gesundheitsministerium wirbt für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ausland 3", "Die Koalition in Israel spricht über die Rente. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ohne Bezug 1", "Frankreichs Arbeitsministerin will die Rente umbauen. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ohne Bezug 2", "Die kanadische Gesundheitsministerin wirbt für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ohne Bezug 3", "Eine große Koalition der Fans kümmert sich um die Pflege des Rasens. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Ohne Bezug 4", "Eine Koalition einiger Vereine kümmert sich um die Pflege des Rasens. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Riesling Kabinett", "Der Winzer stellt einen Riesling Kabinett vor. Die Pflege der Reben ist aufwendig."],
+    ["Rasenpflege", "Eine Koalition der Fans kümmert sich um die Pflege des Rasens."],
+    ["Blutprodukte", "Die leichte Fraktion des Blutes wird für die Pflege von Wunden genutzt."],
+    ["Im Rudel", "Im Rudel gilt das Gesetz des Stärkeren. Zur Pflege des Fells gibt es Tipps."]
+  ]) assert.equal(baue(title, summary), false, title);
+  for (const [title, summary] of [
+    ["Neue Regeln für die Pflege", "Das Bundesministerium für Gesundheit hat neue Regeln für die Pflege vorgelegt."],
+    ["Umbau geplant", "Die Bundesgesundheitsministerin will die Pflege umbauen. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Urteil gefallen", "Das Bundessozialgericht hat sich zur Pflege geäußert. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Neue Aufgaben", "Das Pflegekompetenzgesetz gibt Fachkräften in der Pflege neue Aufgaben."],
+    ["Antrag im Parlament", "Die SPD-Fraktion spricht über neue Aufgaben in der Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 1", "Arbeitsministerin Bas will die Rente umbauen. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 2", "Gesundheitsministerin Warken stellt Pläne für die Pflege vor. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 3", "Die Linksfraktion fordert mehr Geld für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 4", "Die schwarz-rote Koalition spricht über die Rente. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 5", "Die Koalition von Union und SPD spricht über die Rente. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 6", "Das Kabinett verabschiedet neue Regeln für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 7", "Die niedersächsische Landesministerin wirbt für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 8", "Die Regierungsfraktionen sprechen über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Meldung 9", "Die Fraktion Bündnis 90/Die Grünen spricht über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Weitere Meldung 1", "Neue Regeln für die Pflege sind laut Unterlagen aus Ministerien der Länder geplant. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Weitere Meldung 2", "Die Koalition in Hannover streitet über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Weitere Meldung 3", "Die Koalition einigt sich auf neue Regeln für die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Neue Regeln beschlossen", "Das Kabinett hat neue Regeln für die Pflege beschlossen. Sie gelten ab Januar."],
+    ["Streit im Bündnis", "Die Koalition spricht weiter über die Pflege. Das geht aus einer am Montag verbreiteten Mitteilung hervor."],
+    ["Rente steigt", "Die Bundesregierung hat Zahlen zur Rente vorgelegt. Die Anpassung gilt ab Juli."]
+  ]) assert.equal(baue(title, summary), true, title);
+});
+test("Eine Karte unterhalb der Vorauswahl schließt die offene Einordnung anderer Quellen nicht ab", () => {
+  const speicher = require("../lib/helmut/briefing-speicher");
+  const mandat = { id: profile.id, committees: [], focusTopics: ["Pflege"] };
+  const vorgang = (id, title, text) => ({ ...ko(id), display_title: title, headline: title, was_ist_passiert: text,
+    display_summary: "", mentioned_people: [], policy_field: [], tags: [] });
+  const offen = vorgang("hafen", "Gericht verhandelt über Hafenvertrag", "Das Gericht verhandelt über den Hafenvertrag.");
+  const pflege = vorgang("pflege", "Neue Regeln", "Das Bundesministerium für Gesundheit hat neue Regeln für die Pflege vorgelegt.");
+  const quelle = k => [doc(k.vorgang_id, "2026-09-24", { title: k.headline, summary: k.was_ist_passiert })];
+  const baue = ks => {
+    const a = input(ks, Object.fromEntries(ks.map(k => [k.vorgang_id, quelle(k)])));
+    a.decisions = a.decisions.map(d => ({ ...d, score: 6, decision: "Ignorieren" }));
+    return C.toBriefingContractV3({ ...a, profile: mandat, originalbelege: true, knowledgeObjects: ks,
+      versorgung: { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] } });
+  };
+  const b = baue([offen, pflege]);
+  assert.equal(b.items.find(i => i.vorgangId === pflege.vorgang_id).aktuellerInformationsbeleg, true, "Karte bleibt sichtbar");
+  assert.equal(b.currentHelmutState.emptyState.kind, "gap");
+  assert.equal(b.currentHelmutState.emptyState.headline, "Fachliche Einordnung noch offen");
+  assert.ok(speicher.pruefeInhalt(b, null).fehler.includes("briefing-ohne-tagesanlass"), "bleibt ein Teilstand");
+  assert.equal(baue([pflege]).currentHelmutState.emptyState.kind, "information", "die eigene Einordnung ist durch das Original belegt");
+});
+test("Radar zeigt frische Veröffentlichungen der eigenen Fraktion im Umfeld, aber keine fremden oder alten", () => {
+  const p = { ...profile, party: "Die Linke" };
+  const punkt = (id, mehr = {}) => ({ vorgangId: `vg-${id}`, documentId: id, title: `Pressemitteilung ${id}`,
+    sourceUrl: `https://dielinkebt.de/presse/pressemitteilungen/detail/${id}`, sourceName: "Die Linke im Bundestag",
+    publishedAt: "2026-09-22T08:00:00Z", relationType: "faction", ...mehr });
+  const zeige = (party, dynamics = []) => B.radarAnzeige({ mentions: [], dynamics,
+    environment: { party, constituency: [], committees: [] } },
+  Object.fromEntries(party.map(i => [i.vorgangId, [{ id: i.documentId, title: i.title, url: i.sourceUrl,
+    source_name: i.sourceName, published_at: i.publishedAt, summary: "Eine Forderung zur Pflege." }]])), now, [], p);
+  const r = zeige([punkt("frisch")]);
+  assert.equal(r.environment.party.length, 1);
+  assert.equal(r.environment.party[0].beobachtungsBeleg.art, "eigene-partei");
+  assert.match(r.environment.party[0].evidence, /am 22\.09\.2026 veröffentlicht\. Eine Resonanz ist nicht belegt\./u);
+  assert.equal(r.environment.party[0].signalType, undefined, "keine Entwicklung behauptet");
+  for (const [name, i] of [["älter als sieben Tage", punkt("alt", { publishedAt: "2026-09-16T08:00:00Z" })],
+    ["Zukunft", punkt("zukunft", { publishedAt: "2026-09-25T08:00:00Z" })],
+    ["ohne Datum", punkt("ohne", { publishedAt: null })],
+    ["fremder Herausgeber", punkt("fremd", { sourceUrl: "https://example.org/bericht/fremd" })],
+    ["andere Partei", punkt("andere", { sourceUrl: "https://www.cducsu.de/presse/andere", sourceName: "CDU/CSU" })]])
+    assert.equal(zeige([i]).environment.party.length, 0, name);
+});
 console.log(`${count}/${count} Bereichsvertragsfälle bestanden; offline, ohne Modellaufruf.`);

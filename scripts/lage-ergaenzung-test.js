@@ -275,6 +275,39 @@ async function main() {
     S.canSpendLlmForTenant = async () => A.fail("Bestaetigte Phasen benoetigen keine neue Kostenfreigabe");
     A.equal((await replay.run()).paragraphs.length, 2); A.equal(replay.requests.length, 0); A.deepEqual(replay.phaseWrites, []);
   });
+  await test("Tagesnachzug wertet nur bestaetigte Phasen neu aus und ruft nie ein Modell oder Budget auf", async () => {
+    const f = await welt(); f.rows.clear(); f.reservations = 0; f.transport();
+    const opts = { nurBestaetigtePhasen: true, regulaererMorgenlauf: true };
+    const gesperrt = () => { S.canSpendLlmForTenant = async () => A.fail("Nachzug braucht keine Kostenfreigabe"); };
+    const leer = () => { A.equal(f.requests.length, 0); A.equal(f.reservations, 0); };
+    gesperrt();
+    A.equal((await f.run(opts)).reason, "phasen-nicht-bestaetigt"); leer(); A.equal(f.rows.size, 0); A.deepEqual(f.phaseWrites, []);
+    // Morgen: Entwurf und Prüfung sind gespeichert, die damalige Regel verwarf alles.
+    const namen = ["Pflegeversicherung", "Pflegeausbildung", "Zuschuesse"];
+    const entwurf = { paragraphs: f.quellen.map((v, i) => ({ vorgang_ids: [v.vorgang_id], quelle_id: v.quellenbelege[0].quelle_id,
+      text: v.quellenbelege[0].auszug, mandatsbezug: { feld: "schwerpunkt", wert: "Pflege" },
+      auswahlbegruendung: `Pflege: ${namen[i]}.` })) };
+    const pruefung = urteil(entwurf);
+    pruefung.vergleiche = [[0, 1], [0, 2], [1, 2]].map(([erster_absatz, zweiter_absatz]) => ({ erster_absatz, zweiter_absatz,
+      eigenstaendige_sachverhalte: true, pruefbegruendung: "Verschiedene konkret benannte synthetische Vorhaben." }));
+    pruefung.pruefungen[2].vollstaendig_belegt = false;
+    S.canSpendLlmForTenant = async () => ({ allowed: true });
+    AI.generateLageBriefing = async (_q, _p, meta) => {
+      await meta.onDraft(entwurf); await meta.beforeReview(); await meta.onReview(pruefung);
+      return null;
+    };
+    A.equal((await f.run({ regulaererMorgenlauf: true })).available, false); A.equal(f.saves, 0);
+    AI.generateLageBriefing = generate; f.reservations = 0; gesperrt(); delete process.env.OPENAI_API_KEY;
+    const belege = clone([...f.rows]);
+    const neu = await f.run(opts); leer(); A.equal(f.saves, 1);
+    A.deepEqual([...f.rows].filter(([id]) => id !== f.cacheId), belege, "gespeicherte Phasen bleiben unverändert");
+    A.deepEqual(neu.paragraphs.map(p => p.text), entwurf.paragraphs.slice(0, 2).map(p => p.text));
+    A.equal(neu.qualitaet.absatzZurueckgehalten, 1);
+    A.equal((await f.run({ cacheOnly: true })).paragraphs.length, 2);
+    A.equal((await f.run(opts)).fromCache, true); A.equal(f.saves, 1); leer();
+    const teil = await welt(); teil.transport(); gesperrt();
+    A.equal((await teil.run(opts)).paragraphs.length, 1); A.equal(teil.requests.length, 0); A.deepEqual(teil.phaseWrites, []);
+  });
   await test("Vollcache gewinnt vor und waehrend der Ergaenzung und verlorener Schreibausgang wird lesend geklaert", async () => {
     const f = await welt(); f.rows.set(f.cacheId, f.full()); f.transport();
     A.equal((await f.run()).model, "bestaetigter-vollcache"); A.equal(f.requests.length, 0);
@@ -338,7 +371,7 @@ async function main() {
       A.equal(JSON.stringify([...f.rows]), before); A.equal(f.requests.length, 0);
     } finally { k.restore(); }
   });
-  A.equal(count, kostenvertragOnly ? 2 : 11);
+  A.equal(count, kostenvertragOnly ? 2 : 12);
   console.log(`${count}/${count} ${kostenvertragOnly ? "neue native Kostenvertragsgegenfaelle" : "Lage-Ergaenzungsgruppen"} bestanden; keine echten Modelle Datenbank oder alten Testwiederholungen.`);
 }
 main().catch(error => { console.error(error.stack || error); process.exitCode = 1; }).finally(() => {

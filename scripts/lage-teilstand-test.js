@@ -105,7 +105,9 @@ async function main() {
   });
   await test("Andere Ablehnungen unvollstaendige Schemas Paare oder Quellen bleiben vollstaendig gesperrt", async () => {
     for (const change of [
-      ({ review }) => { review.pruefungen[0].vollstaendig_belegt = false; },
+      ({ review }) => { review.pruefungen[0].vollstaendig_belegt = false; }, // zwei Mängel am selben Absatz
+      ({ review }) => { review.pruefungen[1].vollstaendig_belegt = false; }, // beide Absätze mangelhaft
+      ({ review }) => { review.pruefungen[0].profilbezug = true; review.pruefungen[0].vollstaendig_belegt = "nein"; },
       ({ review }) => { review.pruefungen[0].themenrein = false; },
       ({ review }) => { review.pruefungen[0].textart = "unklar"; },
       ({ review }) => { review.pruefungen[1].profilbezug = false; },
@@ -117,6 +119,21 @@ async function main() {
       ({ draft }) => { draft.paragraphs[1].mandatsbezug.wert = "Fremd"; },
       ({ draft }) => { draft.paragraphs[1].text += " Dazu wurden 98765 neue Stellen beschlossen."; }
     ]) await A.rejects(fixture({ change }), /lage-|ai-/);
+  });
+  await test("Ein unbelegter Absatz von zweien bleibt zurück, der belegte erscheint mit zutreffendem Hinweis", async () => {
+    const f = await fixture({ change: ({ review }) => {
+      review.pruefungen[0].profilbezug = true; review.pruefungen[0].vollstaendig_belegt = false;
+      review.pruefungen[0].mandatsbegruendung = "Petitionsausschuss: Der Haushaltsentwurf wird dort beraten.";
+    } }), p = f.part.payload;
+    A.equal(p.paragraphs.length, 1); A.equal(p.paragraphs[0].text, f.draft.paragraphs[1].text);
+    A.equal(p.qualitaet.zurueckhaltungsgrund, "aussage-unbelegt"); A.equal(E.gespeicherterTextGueltig(p), false);
+    const { briefing: b } = await f.read();
+    A.equal(b.paketStatus.vollstaendig, false); A(b.paketStatus.fehler.includes("lage-teilstand"));
+    A.equal(b.lageBriefing.paragraphs.length, 1);
+    A.match(b.lageBriefing.teilstand.hinweis, /nicht vollständig belegt/u);
+    A.doesNotMatch(b.lageBriefing.teilstand.hinweis, /Profilbezug/u);
+    A(!JSON.stringify(b.lageBriefing.paragraphs).includes(f.draft.paragraphs[0].text));
+    const falsch = structuredClone(p); delete falsch.qualitaet.zurueckhaltungsgrund; A.equal(T.gueltig(falsch, f.args), false);
   });
   await test("Originalphasenhash Tenant Profil Tag Index Ausgabetext und Groesse bleiben verpflichtend", async () => {
     await A.rejects(fixture({ changeRows: rows => { rows.values().next().value.payload.antwort.paragraphs[0].text += " fremd"; } }), /originalhash/);

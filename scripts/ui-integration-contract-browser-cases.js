@@ -118,8 +118,9 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
     await nav("helmut");
     verify("Briefing still displays saved content",await waitFor("!!document.querySelector('.ui-briefing-hero')"));
     verify("no manual refresh or replacement button next to status",await evaluate("!document.querySelector('[data-refresh-helmut],.ui-briefing-status button')"));
-    const savedMeta=await evaluate("document.querySelector('.hstand-meta-line').textContent");
-    verify("source and stored creation times remain visible",savedMeta.includes("Quellenstand:") && savedMeta.includes("10:20")
+    const savedMeta=await evaluate("document.querySelector('.ui-briefing-herkunft').textContent");
+    verify("one stored creation time stays visible in the header",await evaluate("document.querySelector('.hstand-meta-line').textContent.includes('06:15')"));
+    verify("source and stored creation times remain available and separate",savedMeta.includes("Quellenstand:") && savedMeta.includes("10:20")
       && savedMeta.includes("Briefing erstellt:") && savedMeta.includes("06:15"),savedMeta);
     await screenshot("briefing-without-refresh");
     const savedTitle="Neu gespeicherter synthetischer Vorgang";
@@ -152,7 +153,7 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
     else verify("single app-start fetch before access/availability state",calls.filter(c=>c.path==="/api/app/start").length===1);
     verify("no generation, CSRF or push calls after blocked start",calls.every(c=>["/api/auth/session","/api/app/start"].includes(c.path)),calls);
     verify("no automatic push scheduled or subscribed",await evaluate("__uiPush.scheduled===0 && __uiPush.subscribed===0"));
-    verify("no specialist content fabricated",await evaluate("!document.querySelector('.ui-briefing-hero,.ui-vorgang-row,.radar2-card,.buero-draft-card')"));
+    verify("no specialist content fabricated",await evaluate("!document.querySelector('.ui-briefing-hero,.ui-vorgang-row,.radar2-card,.radar2-item,.buero-draft-card,.buero-topic-evidence')"));
     if(["no-mandate","session-503"].includes(label)) await screenshot("startup-state");
   } else if(label.startsWith("quiet-")) {
     // Ruhiger Tag: ehrlicher Leerzustand im Briefing; Lage-Themen nur gezählt und über die Lage erreichbar.
@@ -201,7 +202,7 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
     await screenshot("partial-lage");
     await nav("radar");
     verify("curated Radar projection wins over raw candidates",await evaluate("document.querySelector('#radar2-root').innerText.includes('Kuratierter Radarhinweis') && !document.querySelector('#radar2-root').innerText.includes('ROH') && !!document.querySelector('.radar2-card--mention[href=\"https://example.test/ui/curated\"]')"));
-    verify("curated freshness used and raw article feed withheld",await evaluate("document.querySelector('.radar2-status').innerText.includes('Veralteter Radarstand · Neueste angezeigte Quelle:') && !document.querySelector('.radar2-section--articles')"));
+    verify("curated freshness used and raw article feed withheld",await evaluate("document.querySelector('.radar2-status').innerText.includes('Neueste Quelle v') && !document.querySelector('.radar2-section--articles')"));
     verify("view switches cause no extra start/Radar fetch",calls.filter(c=>c.path==="/api/app/start").length===1 && !calls.some(c=>c.path.startsWith('/api/radar')));
     await screenshot("curated-radar");
 
@@ -229,10 +230,10 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
       await evaluate("officeDrafts={};officeDraftErrors={};selectedOfficeDraft=null;officeBriefingTarget=null;localStorage.removeItem(officeDraftCacheKey());currentView='office';render();document.querySelector('[data-office-open]').click()");
       verify("office format choice alone creates no request",await evaluate("selectedOfficeDraft===null && document.querySelector('[data-office-format-sheet]').matches(':modal')") && count('/api/communication/generate')===0);
       await evaluate("document.querySelector('[data-office-create=presse]').click()");
-      verify("office HTTP 429 fails selected draft without alternative calls",await waitFor("!officeDraftsGenerating && Object.keys(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-page').innerText.includes('nicht belastbar erstellt')") && count('/api/communication/generate')===1);
+      verify("office HTTP 429 fails selected draft without alternative calls",await waitFor("!officeDraftsGenerating && Object.keys(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-page').innerText.includes('konnte nicht erstellt')") && count('/api/communication/generate')===1);
       await configure("office-budget-fallback");
       await evaluate("document.querySelector('[data-office-generate]').click()");
-      verify("budget fallback is no apparently finished draft",await waitFor("!officeDraftsGenerating && Object.values(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-page').innerText.includes('KI-Kontingent') && !document.querySelector('[data-office-share]') && !document.querySelector('[data-office-generate]')") && count('/api/communication/generate')===1);
+      verify("budget fallback is no apparently finished draft",await waitFor("!officeDraftsGenerating && Object.values(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-page').innerText.includes('Kontingent für KI-Entwürfe') && !document.querySelector('[data-office-share]') && !document.querySelector('[data-office-generate]')") && count('/api/communication/generate')===1);
 
     }
   }

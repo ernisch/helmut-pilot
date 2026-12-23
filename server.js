@@ -2318,7 +2318,7 @@ async function handleRequest(request, response) {
             vorgaenge: (res.vorgaenge || []).length, ...(versorgung ? { versorgung } : {}),
             ...(diagnose ? { diagnose } : {}),
             ...(ergebnis.lageGespeichert && res.teilstand?.vollstaendig !== false && !rueckstand
-              && res.qualitaet?.datumZurueckgehalten !== 1 && res.ausgangOffen !== true && !res.fachlichAbgewiesen ? {} : { ok: false }) };
+              && !require("./lib/helmut/lage-quellenbeleg").zurueckhaltung(res.qualitaet).length && res.ausgangOffen !== true && !res.fachlichAbgewiesen ? {} : { ok: false }) };
         } catch (error) {
           const diagnose = lageDiagnose.sichereDiagnose(error?.diagnose);
           const res = { available: false, reason: "profil-fehler", ...(diagnose ? { diagnose } : {}) };
@@ -3966,8 +3966,11 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
     ]);
     stand = tagespaket.aktualisiereTagesansichten(stand, aktuell, lage, { now: jetzt, profile, radarQuellen });
   }
-  const ausgabe = previewMode ? stand
+  let ausgabe = previewMode ? stand
     : await phase(zeiten, "parlament", () => parlamentsbelege.ergaenzeAusgabe(stand, profile, { storage: storageModul, leseParlamentsStaende }));
+  // Gespeicherte Originaltexte zu den Karten. Bei Lücke oder Zeitgrenze bleibt der Kurztext.
+  if (!previewMode && storeBereit) ausgabe = await phase(zeiten, "originale", () => withTimeout(
+    (async () => require("./lib/helmut/originaltexte").ergaenze(ausgabe, profile, { storage: storageModul }))(), 2000, "originaltexte").catch(() => ausgabe));
   const antwortSeit = Date.now();
   const antwort = prepareBriefingResponse(radarVeroeffentlichungen.ergaenze(ausgabe, veroeffentlichungen, jetzt, previewMode ? null : profile),
     { previewMode, compact, frischeKontext: paket.frischeKontext });

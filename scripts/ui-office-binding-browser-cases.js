@@ -89,7 +89,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
 
   await click(nav("office"));
   verify("one compact row per eligible occasion",await evaluate("document.querySelectorAll('[data-office-open]').length===2"));
-  verify("new overview honestly counts zero drafts",await evaluate("document.querySelector('[data-office-count]').textContent==='2 Themen · 0 Entwürfe' && selectedOfficeDraft===null") && writes.length===0);
+  verify("new overview honestly counts zero drafts",await evaluate("document.querySelector('[data-office-count]').textContent==='2 Themen' && selectedOfficeDraft===null") && writes.length===0);
   await evaluate("Promise.all([ensureViewData('office'),ensureViewData('office-detail'),ensureViewData('tasks')]).then(()=>true)");
   verify("opening and reloading views creates nothing",writes.length===0);
   const previousStarts = reads.filter(path=>path==='/api/app/start').length;
@@ -98,7 +98,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
   for (let i=0;i<150 && !restored;i++) {
     try {
       restored=reads.filter(path=>path==='/api/app/start').length>previousStarts
-        && await evaluate("typeof briefingRefreshing!=='undefined' && !briefingRefreshing && currentView==='office' && document.querySelector('[data-office-count]')?.textContent==='2 Themen · 0 Entwürfe'");
+        && await evaluate("typeof briefingRefreshing!=='undefined' && !briefingRefreshing && currentView==='office' && document.querySelector('[data-office-count]')?.textContent==='2 Themen'");
     } catch (_) { /* A real reload destroys the old execution context. */ }
     if (!restored) await new Promise(resolve=>setTimeout(resolve,40));
   }
@@ -216,7 +216,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     const before=writes.length;
     await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());persistView('helmut');currentView='helmut';loadBriefing().then(()=>true)");
     verify(kind+" cannot cause generation",await waitFor("!officeDraftsGenerating") && writes.length===before);
-    verify(kind+" disables handoff honestly",await evaluate("!!document.querySelector('[data-briefing-office]:disabled') && document.querySelector('#ui-office-binding-hint')?.textContent.includes('Kein eindeutig zugeordneter Büroentwurf')"));
+    verify(kind+" offers no handoff and names the reason",await evaluate("!document.querySelector('[data-briefing-office]') && document.querySelector('#ui-office-binding-hint')?.textContent.includes('Kein eindeutig zugeordneter Büroentwurf')"));
     verify(kind+" rejects handoff without fallback",await evaluate("openOfficeForBriefing()===false && selectedOfficeDraft===null && currentView==='helmut'") && writes.length===before);
   }
   for (const kind of ["land-mandate","unknown-mandate","fachfremder-ausschuss"]) {
@@ -253,7 +253,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     await evaluate("previewMode=false;selectedOfficeDraft=null");
   }
   if (!mobile) {
-    for (const [reason,fragment] of [["quellenbasis-fehlt","Originaltextbasis"],["zustaendigkeit-offen","parlamentarische Zuständigkeit"],["budget-erschoepft","KI-Kontingent"],["entwurf-nicht-freigegeben","nicht freigegeben"],["kostenpruefung-fehlgeschlagen","nicht bestätigt"]]) {
+    for (const [reason,fragment] of [["quellenbasis-fehlt","zu wenig Quellentext"],["zustaendigkeit-offen","bestätigte Zuständigkeit im Parlament"],["budget-erschoepft","Kontingent für KI-Entwürfe"],["entwurf-nicht-freigegeben","nicht freigeschaltet"],["kostenpruefung-fehlgeschlagen","gerade nicht erstellt"]]) {
       failureReason=reason;
       const before=writes.length;
       await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());selectedOfficeDraft=uiOfficeSelection(officeDecisions()[0],recommendedOfficeFormat(officeDecisions()[0]).format);currentView='office-detail';render()");
@@ -268,7 +268,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
   const beforeMore = writes.length;
   scenario="many";
   await evaluate("previewMode=false;officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;officeTopicsExpanded=false;persistView('office');currentView='office';loadBriefing().then(()=>true)");
-  verify("Büro includes all six available topics while Briefing stays at three",await evaluate("officeDecisions().length===6 && decisions.length===3 && document.querySelector('[data-office-count]').textContent==='6 Themen · 0 Entwürfe'"));
+  verify("Büro includes all six available topics while Briefing stays at three",await evaluate("officeDecisions().length===6 && decisions.length===3 && document.querySelector('[data-office-count]').textContent==='6 Themen'"));
   verify("only two topics are initially visible",await evaluate("Array.from(document.querySelectorAll('[data-office-open]')).filter(e=>e.checkVisibility()).length===2 && !document.querySelector('[data-office-more]').open"));
   verify("overview shows a source and the selected preparation reason",await evaluate("document.querySelector('.buero-topic-evidence a').href==='https://example.test/ui/beleg' && document.querySelector('.buero-topic-evidence').textContent.includes('offene Fragen vorzubereiten') && !document.querySelector('.buero-view').textContent.includes('Synthetischer Profilbezug')"));
   await evaluate("document.querySelector('#toast').classList.remove('visible');document.getSelection()?.removeAllRanges()");
@@ -300,7 +300,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
 
   scenario="after-thin";
   await evaluate("officeBriefingTarget=null;selectedOfficeDraft=null;officeTopicsExpanded=false;persistView('office');currentView='office';loadBriefing().then(()=>true)");
-  verify("eligibility runs before the display limit and recovers topic four",await evaluate("officeDecisions().length===1 && officeDecisions()[0].vorgangId==='vorgang-d' && document.querySelector('[data-office-count]').textContent==='1 Thema · 0 Entwürfe'"));
+  verify("eligibility runs before the display limit and recovers topic four",await evaluate("officeDecisions().length===1 && officeDecisions()[0].vorgangId==='vorgang-d' && document.querySelector('[data-office-count]').textContent==='1 Thema'"));
   scenario="url-only";
   const beforeMissingSource=writes.length;
   await evaluate("loadBriefing().then(()=>true)");

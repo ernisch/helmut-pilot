@@ -1,5 +1,7 @@
 # CLAUDE.md — dauerhafte technische Repository-Regeln
 
+Gilt für jede KI und jede Person. Aktuelle Aufgaben: [docs/WEITERMACHEN.md](docs/WEITERMACHEN.md).
+
 Stand: 14.12.2026. Arbeitsweise, Leseumfang, Agentenzusammenarbeit und Freigaben
 stehen ausschliesslich in [AGENTS.md](AGENTS.md); bei Ueberschneidung gilt `AGENTS.md`.
 Produktprinzipien: [START_HERE.md](docs/START_HERE.md). Aktueller Betrieb und Belege:
