@@ -17,7 +17,7 @@ Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon
 | Nr. | Offen | Beleg |
 |---|---|---|
 | 1a | Kam die Ausgabe vom 23.12. mit Inhalt an? Vom 15. bis 22.12. war das Briefing immer leer. | [Kundenausgabe](betrieb/kundenausgabe-20261222.md) |
-| 1b | Ergebnisse von Bundestagssitzungen können von alten Aufträgen überschrieben werden. Entwurf liegt vor. | [#1819](https://github.com/ernisch/helmut-pilot/pull/1819) |
+| 1b | Alte Aufträge überschrieben Ergebnisse von Bundestagssitzungen. Korrektur gemergt, Wirkung auf Hetzner prüfen. | [#1819](https://github.com/ernisch/helmut-pilot/pull/1819) |
 | 1c | Zwei gescheiterte Artikel und sieben wartende DIP-Vorgänge. Die neue Themenregel ([#1820](https://github.com/ernisch/helmut-pilot/pull/1820)) ist gemergt, Wirkung prüfen. | [Ursachen](betrieb/quellen-ursachen-20261222.md) |
 | 1d | Größte Ursache für fehlende Artikel im Stand 20.12.: keine Freigabe des Herausgebers (90 von 108 geprüften Fällen). Das braucht Rechte oder Ersatzquellen, keinen Code. | [Quellenabgleich](betrieb/quellenoptimierung-20261221.md) |
 | 1e | Keine erlaubten Quellen für Medien, Wahlkreis Niedersachsen, Fachberichte Bildung und Gesundheit. Betreiberentscheidung nötig. | [Ursachen, Grenzen](betrieb/quellen-ursachen-20261222.md#grenzen) |
