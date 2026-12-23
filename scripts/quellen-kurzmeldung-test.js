@@ -19,6 +19,7 @@ const VOLL = { text: "Voller Artikeltext", textHash: "x" };
 const lauf = async (ko, { doc = DOC, rest = [doc.id], deps = {}, opts = {} } = {}) => U.understandOneCluster(U.clusterRawDocuments([doc])[0], {
   runId: "lauf", findeAmtlicheDirektfassung: async () => ko && { ko_id: ko.id, vorgang_id: ko.vorgang_id, ko_version: ko.ko_version },
   getExistingStreng: async id => id === ko?.vorgang_id ? ko : null, findVorgangCandidates: async () => { throw Error("weiter"); },
+  listVorgangDocuments: async () => [{ ...doc, title: doc.title + " - Deutscher Bundestag" }],
   verstehenVertrag: () => A.fail("keine Reservierung"), canSpend: () => A.fail("kein Budget"), requestUnderstanding: () => A.fail("kein Modell"),
   saveSources: () => A.fail("kein Schreiben"), ...deps }, { quellenRestDokumentIds: rest, ...opts });
 const weiter = out => out.begruendung === "kandidaten-lesefehler";
@@ -42,6 +43,9 @@ test("Andere Seiten, freie Läufe und Betreiberfreigaben bleiben unverändert", 
   A.ok(weiter(await lauf(vorgang(VOLL), { rest: [], deps: nie })));
   A.ok(weiter(await lauf(vorgang(VOLL), { deps: nie, opts: { wiederaufnahmeFreigabe: true } })));
 });
+test("Eine geänderte Überschrift kann eine Berichtigung sein und läuft normal", async () => {
+  A.ok(weiter(await lauf(vorgang(VOLL), { deps: { listVorgangDocuments: async () => [{ ...DOC, title: "Alte Überschrift - Deutscher Bundestag" }] } })));
+});
 test("Lesestörung und Versionswechsel schließen nichts ab, zwei Altvorgänge blockieren nicht", async () => {
   const stoerung = fehler => ({ deps: { findeAmtlicheDirektfassung: async () => { throw Error(fehler); } } });
   const ko = vorgang(VOLL);
@@ -52,8 +56,8 @@ test("Lesestörung und Versionswechsel schließen nichts ab, zwei Altvorgänge b
 });
 test("Der Auftrag gilt nur mit passender Dokumentkennung als erledigt", async () => {
   const JETZT = Date.parse("2026-12-23T00:10:00Z");
-  const auftrag = async id => P.HANDLER.document_understanding({ id: "auftrag", priority: 40, createdAt: "2026-12-23T00:02:00Z", freshnessWindow: "2026-12-23T00Z",
-    payload: { ...P.einzelArtikelAuftrag({ id: DOC.id, stand: R.standHash(DOC) }).payload, quellenAbschnitte: {}, quellenRestDokumentIds: [DOC.id] } }, {
+  const auftrag = async (id, quellenAbschnitte = {}) => P.HANDLER.document_understanding({ id: "auftrag", priority: 40, createdAt: "2026-12-23T00:02:00Z", freshnessWindow: "2026-12-23T00Z",
+    payload: { ...P.einzelArtikelAuftrag({ id: DOC.id, stand: R.standHash(DOC) }).payload, quellenAbschnitte, quellenRestDokumentIds: [DOC.id] } }, {
     now: () => JETZT, env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_VERSTEHEN_CAS: "on" },
     ladeRohdokumente: async () => [DOC], ladeRohdokumentStaende: async () => [DOC], listFullProfiles: async () => [], verstehenKonkurrenz: () => false,
     klassen: { belege: async () => ({ erlaubt: true, slot: "t" }), gebeFrei: async () => {} },
@@ -62,6 +66,8 @@ test("Der Auftrag gilt nur mit passender Dokumentkennung als erledigt", async ()
       begruendung: "kurzmeldung-bereits-voll-gelesen", bereitsGeleseneId: id }] }) }, { auftragsDeadlineMs: JETZT + 120000 });
   const fertig = await auftrag(DOC.id); A.equal(fertig.ok, true, JSON.stringify(fertig));
   A.deepEqual(fertig.fortschrittPayload?.quellenRestDokumentIds ?? [], []);
+  const mitten = await auftrag(DOC.id, { [DOC.id]: 1 }); A.equal(mitten.ok, true, JSON.stringify(mitten));
+  A.deepEqual(mitten.fortschrittPayload?.quellenAbschnitte, {}, JSON.stringify(mitten));
   const offen = await auftrag("rd-" + "f".repeat(64)); A.notEqual(offen.ok, true, JSON.stringify(offen));
 });
 (async () => {
