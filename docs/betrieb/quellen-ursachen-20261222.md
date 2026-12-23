@@ -1,7 +1,20 @@
 # Quellenlücken: Ursachen statt Einzelfälle (22.12.2026)
 
-Stand: 22.12.2026. Lokal umgesetzt und geprüft. **Nicht live.** Die Migration
-`20261222170500` ist in Production nicht angewendet und braucht eine ausdrückliche Freigabe.
+Stand: 22.12.2026, abends. **Live** nach Freigabe des Betreibers. Wirkung bis 20:15 Uhr Berlin: 30 von 32 vorher blockierten Artikeln erledigt.
+
+## Livegang
+
+| Schritt | Beleg |
+| --- | --- |
+| Migration | 16:56 UTC, Datei `20261222170500`, in Production als Version `20261222165630` verbucht. Funktion `helmut_quellenfassung_dokument` enthält `stand_app` |
+| Code | [#1815](https://github.com/ernisch/helmut-pilot/pull/1815) als `3e709c9f` gemergt, App-Release `bc53faae` enthält ihn |
+| Hängende Aufträge vorher | 32, davon 12 DIP und 16 EU-Amtsblatt. Stand 20:15 Uhr Berlin: 30 erledigt (12 DIP, 15 EU-Amtsblatt, 2 Destatis, 1 RKI), 2 fehlgeschlagen |
+
+Offen:
+
+- Ein EU-Amtsblatt (Beschluss (EU) 2026/2645) hängt an dem seit 17.12. gesperrten Altvorgang `vg-europäischen-20261126-fdc228` (letzter Grund `validierung-fehlgeschlagen`) und wird mit `vorgang-gesperrt [validierung-fehlgeschlagen]` abgewiesen.
+- Ein iRights-Artikel ("Leise rieseln die GEMA-Lizenzen") wurde mit `modellantwort-verworfen [schema-leer:warum_wichtig]` abgelehnt; der Vorgang `vg-lizenzen-20261221-160ba3` blieb unbekannt.
+- Die 7 DIP-Vorgänge mit `artikelkontext-offen: befund-ohne-grund` (Sammelübersichten 407–412 zu Petitionen und "Zeit zu bleiben") warten weiter wie bisher. Die neue Themenregel dafür ist noch nicht live.
 
 ## Ursachen
 
