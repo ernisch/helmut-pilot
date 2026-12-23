@@ -129,6 +129,20 @@ async function main() {
       assert.equal(pruefe({ [feld]: [NAME] }, U.buildUnderstandingPrompt(fixture("AUSSCHUSS FU\u0308R\n MOBILITA\u0308T berichtet."))).valid, true);
     }
   });
+  await test("Gebeugter Ausschussname belegt seine Grundform, aber keinen anderen Ausschuss", async () => {
+    for (const [satz, name] of [["Dazu liegt ein Bericht des Verkehrsausschusses vor.", "Verkehrsausschuss"],
+      ["Der Bericht des Ausschusses für Mobilität liegt vor.", NAME]]) for (const modus of ["erst", "update"]) {
+      const s = stand({ ...ANALYSE, ausschuesse: [name], mentioned_committees: [name] });
+      assert.equal((await run(modus, fixture(satz), s)).status, modus === "erst" ? "saved" : "updated");
+      for (const feld of FELDER) assert.deepEqual(s.p.gespeichert[0][feld], [name]);
+    }
+    const prompt = U.buildUnderstandingPrompt(fixture("Dazu liegt ein Bericht des Verkehrsausschusses vor."));
+    for (const feld of FELDER) for (const name of ["Ausschuss", "Haushaltsausschuss", "Ausschuss für Verkehr", "kehrsausschuss"])
+      assert.equal(pruefe({ [feld]: [name] }, prompt).valid, false, name);
+    assert.equal(pruefe({ parteien: ["Verkehrsausschuss"] }, prompt).valid, false, "Beugung gilt nur in Ausschusslisten");
+    assert.equal(pruefe({ ausschuesse: ["Verkehrsausschuss"] },
+      U.buildUnderstandingPrompt(fixture("Die Verkehrsausschusssitzung entfällt."))).valid, false);
+  });
   await test("Nicht ausgewaehlte Quellen begruenden keinen Ausschuss", () => {
     const c = fixture(); c.documents = Array.from({ length: 14 }, (_, i) => ({ ...c.documents[0],
       id: `rd-${i}`, summary: `Ausschuss Test${i} diskutiert das Busangebot.` }));

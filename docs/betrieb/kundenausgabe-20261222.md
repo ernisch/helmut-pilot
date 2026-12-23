@@ -170,3 +170,31 @@ wird wie bisher nur, was höchstens 14 Tage alt ist.
 `quellen-bundestagsergebnis-test.js` spielt den Fall nach. Folge: Jede neue oder geänderte Plenarseite braucht eine reguläre
 Auswertung innerhalb der bestehenden Kostensperre. Grenze: Ist eine Seite mit weiteren Dokumenten in einem Eintrag gebündelt, findet
 ihn weiterhin nur die bisherige Themensuche. Der Bundestag wird nachts gegen 01:00 Uhr gelesen. Rückweg: Commit zurücknehmen. Keine Migration.
+
+## Ergänzung: Lange Texte behalten ihren Kern
+
+Befund vom 23.12. nach dem Nachtabruf: Bei 15 Plenarseiten waren die gespeicherten Quellentexte richtig, einzelne Auswertungen aber nicht.
+Karten nehmen Überschrift und Text aus der Quelle. Lage, Radar und Relevanz nutzen die Auswertung und waren betroffen.
+
+Ursache 1, Rentenabstimmung: Texte ab 8.000 Zeichen werden in Abschnitten gelesen. Jeder Abschnitt schrieb den ganzen Eintrag neu, der
+letzte gewann. Teil 2 behandelte nur noch einen Nebenantrag. Überschrift, Kurzfassung, Beteiligte und Fachgebiet aus Teil 1 gingen verloren.
+
+- `understanding-folgeabschnitt.js`: Kommt außer einem späteren Abschnitt nichts Neues hinzu, bleiben Kernaussagen, belegte Themen und
+  Fachgebiet aus dem gelesenen Anfang stehen, auch wenn dieser kein Thema belegt. Der Folgeabschnitt ergänzt Parteien, Ausschüsse,
+  Ministerien, Personen und Orte. Der Kern kommt immer aus dem vollständig geladenen, unveränderten Eintrag; sonst wird vertagt.
+- Geänderter Text oder eine weitere ungelesene Quelle führen wie bisher zu einer vollen Neufassung.
+- Ein Abschnitt gilt weiter erst nach eigener geprüfter Antwort als gelesen. Fehlen Pflichtfelder oder sind Beteiligte unbelegt, ist
+  er nicht gelesen. Nur ein leerer Text ist erlaubt, weil nicht jeder Abschnitt ein eigenes Ereignis enthält.
+
+Ursache 2, vier weitere Seiten (Reserve, IP-Adressen, Menschenhandel, Opferbeauftragte): Die neue Auswertung wurde mit
+`quellenbeleg-ausschuesse` verworfen, die alte Fassung blieb stehen. Alle vier Seiten nennen einen Ausschuss nur im Genitiv („des
+Rechtsausschusses“), die Prüfung verlangte die Grundform wörtlich. Die verworfenen Antworten sind nicht gespeichert, der Zusammenhang
+ist deshalb aus den Quelltexten erschlossen.
+
+- `akteurslisten-quellenbindung.js`: In den beiden Ausschusslisten belegt „-ausschusses“ auch „-ausschuss“. Kurz- und Langformen,
+  Zuständigkeiten und andere Listen bleiben unverändert streng.
+
+Grenzen: In sieben Tagen wurden 24 Aufträge wegen eines Ausschusses verworfen. Bei 16 nennt der gespeicherte Kurztext keinen Ausschuss,
+sie bleiben gesperrt. Schon verworfene Auswertungen und der Renteneintrag ändern sich nicht von selbst, solange der Quelltext gleich bleibt.
+Prüfung: `understanding-folgeabschnitt-test.js`, `ausschuesse-quellenbindung-test.js`. Keine zusätzlichen Modellaufrufe, keine Migration.
+Rückweg: Commit zurücknehmen.
