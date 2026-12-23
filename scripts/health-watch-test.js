@@ -316,6 +316,44 @@ test("Eine nutzbare Teilfassung bleibt sichtbar. Ein Radar-Ausfall ist keine Ruh
   assert.doesNotMatch(JSON.stringify(r), /NUR-IM-PRIVATEN-PAKET/);
 });
 
+// #1803: Eine vollständige Tagesausgabe darf ohne persönlichen Arbeitsauftrag erscheinen.
+function informationsstand() {
+  const tag = "2026-12-12", zeit = "2026-12-12T06:28:00Z";
+  const paket = stand(tag, zeit), { briefing } = paket;
+  Object.assign(briefing.currentHelmutState, { emptyState: { kind: "information" },
+    informationsfensterStart: require("../lib/helmut/briefing-frische").frischeFenster({ jetzt: zeit }).start });
+  briefing.items = [{ aktuellerInformationsbeleg: true, decision: "Beobachten", recommendedAction: "",
+    summary: "Belegter Sachstand", whyItMatters: "Der Entwurf berührt Ihre Ausschussarbeit.",
+    primarySource: { url: "https://quelle.example.invalid/original", publishedAt: "2026-12-12T05:00:00Z" } }];
+  return paket;
+}
+
+test("Vollständige Informationsausgabe ohne Arbeitsauftrag ist kein Briefingausfall", async () => {
+  const pruefe = async paket => (await lese(deps({ morgen: true, lesePaket: () => paket }))).befunde;
+  assert.deepEqual(await pruefe(informationsstand()), []);
+
+  // Kompakte Antwort: Informationskarten jenseits der Kappung, Auslieferung hat sie bereits bestätigt.
+  const gekappt = informationsstand();
+  delete gekappt.briefing.items[0].aktuellerInformationsbeleg;
+  gekappt.briefing.vorlaeufigerBriefingstand = { version: 1, tag: "2026-12-12", zustand: "informativ" };
+  assert.deepEqual(await pruefe(gekappt), []);
+
+  for (const [name, stoere] of [
+    ["ohne Belegkarte", b => { b.items = []; }],
+    ["ohne Originalquelle", b => { b.items[0].primarySource = null; }],
+    ["alte Meldung", b => { b.items[0].primarySource.publishedAt = "2026-12-01T05:00:00Z"; }],
+    ["ohne Mandatsbezug", b => { b.items[0].whyItMatters = ""; }],
+    ["Fehlerstand", b => { b.currentHelmutState.errorState = { kind: "error" }; }],
+    ["nicht verfügbar", b => { b.available = false; }],
+    ["Bestätigung vom Vortag", b => { b.items = [];
+      b.vorlaeufigerBriefingstand = { version: 1, tag: "2026-12-11", zustand: "informativ" }; }]
+  ]) {
+    const paket = informationsstand();
+    stoere(paket.briefing);
+    assert.deepEqual(await pruefe(paket), [B.briefingUnbrauchbar], name);
+  }
+});
+
 test("Radar mit altem sichtbarem Stand oder ungeprüfter Leere fällt auf", async () => {
   for (const [ansicht, erwartet] of [
     [{ status: "stale", lastUpdated: "2026-12-11T06:20:00Z",

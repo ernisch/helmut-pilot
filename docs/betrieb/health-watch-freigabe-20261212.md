@@ -22,6 +22,7 @@ Beide Hetzner-Prüfungen nutzen den vorhandenen Webhook `HELMUT_MONITORING_WEBHO
 
 - **Altbestand:** `auftraege-terminal-offen`, `analyse-ausgang-ungeklaert` und `warteschlange-kritisch` gelten nur mit neuen Zeilen als neu. Maßgeblich sind die Zeitstempel der Zeilen, nicht die Summe. Die Gesamtzahl steht in jeder Nachricht. Kein Eintrag wird geändert, und das Journal nennt weiter alle Befunde.
 - **Neue kritische Störung:** Der nächste Prüflauf meldet sie, auch wenn am selben Tag schon ein Alarm kam. Das gilt für neue Fälle eines bekannten Befunds und für eine behobene Störung, die wieder auftritt. Die Technikprüfung läuft halbstündlich, mehrere Fälle dazwischen stehen in einer Nachricht.
+- **Klartext:** Jede Zeile nennt den Befund auf Deutsch und dahinter den Code in eckigen Klammern.
 - **Keine Wiederholungen:** Jeder Fall wird nur einmal gemeldet, eine anhaltende Störung ebenso. Unkritische Warnungen wie `lease-abgelaufen` melden sich höchstens einmal je Berliner Tag. Ein Ausfall der Morgenausgabe gilt an jedem Tag als neu, eine stehende Quellenlücke nur beim ersten Auftreten.
 - **Unlesbarer Zustand:** Er gilt nicht als Behebung. Lassen sich neue Fälle nicht zählen, meldet die Prüfung `neuzaehlung-nicht-lesbar` und holt den Zeitraum später nach.
 - **Erster Lauf:** Ohne Merkstand gelten die letzten 24 Stunden als neu, alles Ältere als Altbestand. Diese Grenze bleibt bis zur ersten bestätigten Zustellung stehen.

@@ -70,7 +70,7 @@ test("Jeder neue kritische Fall meldet sich sofort, auch nach einem Alarm am sel
   assert.equal(alarm.state, "neue-stoerung"); assert.equal(alarm.severity, "kritisch");
   assert.deepEqual(alarm.healthBlockers, [B.terminal]);
   assert.deepEqual(alarm.healthWarnings, [B.casOffen, B.queueKritisch].sort(), "Bekanntes bleibt genannt");
-  assert.match(alarm.text, /auftraege-terminal-offen \(3 seit letzter Meldung, 2541 insgesamt offen\)/);
+  assert.match(alarm.text, /auftraege-terminal-offen\] \(3 seit letzter Meldung, 2541 insgesamt offen\)/);
 
   // Dieselben Fälle: keine Wiederholung.
   for (const zeit of ["2026-12-22T09:42:00Z", "2026-12-22T10:12:00Z"]) assert.equal((await w.lauf(zeit, ALT)).art, null);
@@ -88,7 +88,7 @@ test("Jeder neue kritische Fall meldet sich sofort, auch nach einem Alarm am sel
   faelle.push("2026-12-22T11:41:00Z");
   assert.equal((await w.lauf("2026-12-22T11:42:00Z", [...ALT, B.laufAlt])).art, null);
   assert.deepEqual((await w.lauf("2026-12-22T12:12:00Z", [...ALT, B.laufAlt])).neu, [B.terminal]);
-  const gemeldet = w.gesendet.flatMap(n => /terminal-offen \((\d+) seit/.exec(n.text)?.[1] ?? []).map(Number);
+  const gemeldet = w.gesendet.flatMap(n => /terminal-offen\] \((\d+) seit/.exec(n.text)?.[1] ?? []).map(Number);
   assert.equal(gemeldet.reduce((a, b) => a + b, 0), faelle.length, "jeder Fall genau einmal gemeldet");
 });
 
@@ -140,7 +140,7 @@ test("Nicht lesbare Neuzählung ist ein eigener Befund, übergangene Fälle werd
   await w.lauf("2026-12-22T08:12:00Z", ALT);
   w.neueFaelle[B.casOffen] = Error("NUR-INTERN");
   assert.deepEqual((await w.lauf("2026-12-22T09:12:00Z", ALT)).neu, [A.ZAEHLUNG_OFFEN]);
-  assert.match(w.gesendet[1].text, /analyse-ausgang-ungeklaert \(Anzahl neuer Fälle nicht lesbar/);
+  assert.match(w.gesendet[1].text, /analyse-ausgang-ungeklaert\] \(Anzahl neuer Fälle nicht lesbar/);
   assert.doesNotMatch(JSON.stringify(w.gesendet), /NUR-INTERN/);
   assert.equal((await w.lauf("2026-12-22T09:42:00Z", ALT)).art, null, "keine identische Wiederholung");
   w.neueFaelle[B.casOffen] = ["2026-12-22T09:00:00Z"];
@@ -161,6 +161,23 @@ test("Morgenlauf meldet Ausfälle je Tag, stehende Lücken einmal und Technik ni
   assert([...A.TAGESAUSFALL].every(c => morgenteil.includes(c)));
   assert([...A.MIT_ALTBESTAND].every(c => A.TECHNISCH.has(c)));
   assert([...A.KRITISCH].every(c => c === A.NICHT_AUSWERTBAR || Object.values(B).includes(c)));
+});
+
+test("Jeder Befund hat eine verständliche Meldung, hängende Artikel melden sofort und nur einmal", async () => {
+  for (const code of [...Object.values(B), A.NICHT_AUSWERTBAR, A.ZAEHLUNG_OFFEN])
+    assert(A.KLARTEXT[code]?.length > 10, code);
+  const w = welt();
+  assert.deepEqual((await w.lauf("2026-12-22T09:12:00Z", [B.analyseHaengt])).neu, [B.analyseHaengt]);
+  assert.match(w.gesendet[0].text, /- Mehrere Artikel hängen aus demselben Grund \[analyse-haengt-aus-demselben-grund\]/);
+  assert.equal((await w.lauf("2026-12-22T09:42:00Z", [B.analyseHaengt])).neu.length, 0);
+  // Ein unlesbarer Stand ist keine Behebung, eine echte Behebung mit Rückfall schon.
+  await w.lauf("2026-12-22T10:12:00Z", [B.casUnbekannt]);
+  assert.equal((await w.lauf("2026-12-22T10:42:00Z", [B.analyseHaengt])).neu.length, 0);
+  await w.lauf("2026-12-22T11:12:00Z", []);
+  assert.deepEqual((await w.lauf("2026-12-22T11:42:00Z", [B.analyseHaengt])).neu, [B.analyseHaengt]);
+  // Der Morgenlauf meldet Technik nicht ein zweites Mal.
+  const morgen = welt({ modus: "morgen" });
+  assert.equal((await morgen.lauf("2026-12-22T06:36:00Z", [B.analyseHaengt])).art, null);
 });
 
 test("Grüner Betrieb sendet genau ein Lebenszeichen je Tag", async () => {
