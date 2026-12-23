@@ -6,6 +6,10 @@
 
 HELMUT fertig bekommen: eine verlässliche tägliche Ausgabe (Lage, Radar, Briefing) und danach der
 erste zahlende Kunde. Ein Zieldatum hat der Betreiber noch nicht genannt.
+**Höchste Priorität (Betreiber, 23.12.2026), so schnell wie möglich:** Quellen fehlerfrei auslesen und
+jeden Tag ein Briefing mit Inhalt ausgeben. Messbar heißt das: jede erlaubte Quelle wird gelesen oder
+ihr Ausfall benannt, und jede Ausgabe hat belegten Inhalt, wenn es Passendes gibt. Erfunden wird nichts.
+
 Mock100 ist bestanden. Vercel ist außer Betrieb, alles läuft auf Hetzner.
 
 ## Nächste Schritte, in dieser Reihenfolge
