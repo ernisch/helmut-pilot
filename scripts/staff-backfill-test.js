@@ -247,83 +247,6 @@ function makeDeps(overrides = {}, kos = ALL_KOS) {
       !/\bcem\b|\bince\b|özdemir|\bSPD\b|\bCDU\b|\bCSU\b|\bFDP\b|\bAfD\b|Gr[üu]ne|\bLinke\b/i.test(modSrc));
   }
 
-  // === GitHub-Action Dry-Run: nie automatisch, nie echter Lauf, kein KI-Key ===
-  {
-    const wfPath = path.join(__dirname, "..", ".github", "workflows", "staff-backfill-dry-run.yml");
-    check("Workflow-Datei existiert", fs.existsSync(wfPath));
-    const wf = fs.existsSync(wfPath) ? fs.readFileSync(wfPath, "utf8") : "";
-    check("Workflow: nur manuell (workflow_dispatch vorhanden)", /workflow_dispatch/.test(wf));
-    check("Workflow: laeuft NIE automatisch (kein schedule/push/pull_request-Trigger)",
-      !/^\s*schedule\s*:/m.test(wf) && !/\bpull_request\b/.test(wf) && !/^\s*push\s*:/m.test(wf));
-    check("Workflow: KEIN echter Lauf moeglich (kein --execute / --confirm)",
-      !/--execute/.test(wf) && !/--confirm/.test(wf));
-    check("Workflow: HELMUT_V3_STORE fest auf '1'", /HELMUT_V3_STORE:\s*["']?1["']?/.test(wf));
-    check("Workflow: KEIN KI-Key gesetzt (kein OPENAI/AZURE-Key)",
-      !/OPENAI_API_KEY/.test(wf) && !/AZURE_OPENAI_KEY/.test(wf));
-    check("Workflow: Store-Secrets referenziert (SUPABASE_URL + SERVICE_ROLE_KEY)",
-      /secrets\.SUPABASE_URL/.test(wf) && /secrets\.SUPABASE_SERVICE_ROLE_KEY/.test(wf));
-    check("Workflow: limit wird validiert (nur Ganzzahl) — keine Command-Injection",
-      /\[0-9\]\+/.test(wf) && /LIMIT_INPUT/.test(wf));
-    check("Workflow: minimale Rechte (contents: read)", /permissions:[\s\S]*contents:\s*read/.test(wf));
-    check("Workflow: startet den Dry-Run-Befehl (scripts/staff-backfill.js --limit=)",
-      /node scripts\/staff-backfill\.js --limit=/.test(wf));
-  }
-
-  // === Mini-Batch-Action: extrem sichere Guards ===
-  {
-    const mbPath = path.join(__dirname, "..", ".github", "workflows", "staff-backfill-mini-batch.yml");
-    check("Mini-Batch: Workflow-Datei existiert", fs.existsSync(mbPath));
-    const mb = fs.existsSync(mbPath) ? fs.readFileSync(mbPath, "utf8") : "";
-    check("Mini-Batch: nur manuell (workflow_dispatch)", /workflow_dispatch/.test(mb));
-    check("Mini-Batch: NIE automatisch (kein schedule/push/pull_request)",
-      !/^\s*schedule\s*:/m.test(mb) && !/\bpull_request\b/.test(mb) && !/^\s*push\s*:/m.test(mb));
-    check("Mini-Batch: confirm_text ist Pflicht-Input", /confirm_text\s*:[\s\S]*?required:\s*true/.test(mb));
-    check("Mini-Batch: verlangt exakt BACKFILL_10", /confirm_text\s*==\s*'BACKFILL_10'/.test(mb) && /!=\s*"BACKFILL_10"/.test(mb));
-    check("Mini-Batch: echter Lauf mit --execute --confirm --limit=10 (hart)",
-      /node scripts\/staff-backfill\.js --execute --confirm --limit=10/.test(mb));
-    check("Mini-Batch: KEIN Limit ueber 10 moeglich (kein dynamisches --limit, kein limit-Input)",
-      !/--limit=\$\{\{/.test(mb) && !/--limit=1[1-9]/.test(mb) && !/--limit=[2-9][0-9]/.test(mb) && !/inputs:[\s\S]*limit\s*:/.test(mb));
-    check("Mini-Batch: braucht KI-Key-Secret (OpenAI ODER Azure)",
-      /secrets\.OPENAI_API_KEY/.test(mb) && /secrets\.AZURE_OPENAI_KEY/.test(mb) && /secrets\.AZURE_OPENAI_ENDPOINT/.test(mb));
-    check("Mini-Batch: Store-Secrets + HELMUT_V3_STORE=1",
-      /secrets\.SUPABASE_URL/.test(mb) && /secrets\.SUPABASE_SERVICE_ROLE_KEY/.test(mb) && /HELMUT_V3_STORE:\s*["']?1["']?/.test(mb));
-    // BUGFIX: Dry-Run (Schritt A) MUSS ohne KI-Key laufen -> KI-Key-Check NUR vor Execute (Schritt B).
-    const mbSteps = mb.split(/\n\s{6}- name:/);
-    const mbPreflight = mbSteps.find((b) => /Store-Secrets \(kein KI-Key/.test(b)) || "";
-    const mbDryStep = mbSteps.find((b) => /Dry-Run Plan anzeigen/.test(b)) || "";
-    const mbExecStep = mbSteps.find((b) => /Echter Mini-Batch/.test(b)) || "";
-    check("Mini-Batch: Preflight prueft NUR Store-Secrets (KEIN KI-Key-Check)",
-      /SUPABASE_URL/.test(mbPreflight) && !/OPENAI_API_KEY/.test(mbPreflight) && !/AZURE_OPENAI_KEY/.test(mbPreflight));
-    check("Mini-Batch: Dry-Run (Schritt A) laeuft OHNE KI-Key (nur Store-Env)",
-      !/OPENAI_API_KEY/.test(mbDryStep) && !/AZURE_OPENAI_KEY/.test(mbDryStep) && /--limit=10/.test(mbDryStep));
-    check("Mini-Batch: KI-Key-Check NUR in Schritt B (Execute), vor dem echten Lauf",
-      /OPENAI_API_KEY/.test(mbExecStep) && /AZURE_OPENAI_KEY/.test(mbExecStep) && /Kein KI-Key gesetzt/.test(mbExecStep));
-    // Azure-Deployment: bevorzugt vars, Fallback secrets; in Schritt B durchgereicht.
-    check("Mini-Batch: AZURE_OPENAI_DEPLOYMENT wird in Schritt B durchgereicht (vars || secrets)",
-      /AZURE_OPENAI_DEPLOYMENT:\s*\$\{\{\s*vars\.AZURE_OPENAI_DEPLOYMENT\s*\|\|\s*secrets\.AZURE_OPENAI_DEPLOYMENT\s*\}\}/.test(mbExecStep));
-    // Azure aktiv ohne Deployment -> Stopp vor Execute (kein stiller gpt-5-mini-Default).
-    check("Mini-Batch: Azure ohne Deployment stoppt vor Execute (Guard mit exit 1)",
-      /AZURE_OPENAI_KEY[^\n]*\][^\n]*AZURE_OPENAI_ENDPOINT[^\n]*\][^\n]*-z "\$\{AZURE_OPENAI_DEPLOYMENT/.test(mbExecStep)
-      && /AZURE_OPENAI_DEPLOYMENT fehlt/.test(mbExecStep));
-    // Der Deployment-Wert darf nicht ausgegeben/geloggt werden (kein echo des Wertes).
-    check("Mini-Batch: Deployment-Wert wird nicht geloggt (kein echo von $AZURE_OPENAI_DEPLOYMENT)",
-      !/echo[^\n]*\$\{?AZURE_OPENAI_DEPLOYMENT/.test(mb));
-    check("Mini-Batch: erst Dry-Run-Plan, dann Execute (zwei Schritte)",
-      /Dry-Run Plan anzeigen/.test(mb) && /Echter Mini-Batch/.test(mb) && mb.indexOf("Dry-Run Plan") < mb.indexOf("Echter Mini-Batch"));
-    check("Mini-Batch: Execute nur bei Kandidaten > 0 (0 -> kein Lauf)",
-      /steps\.dry\.outputs\.candidates\s*!=\s*'0'/.test(mb));
-    check("Mini-Batch: minimale Rechte (contents: read)", /permissions:[\s\S]*contents:\s*read/.test(mb));
-    check("Mini-Batch: HELMUT_MAX_LLM_CALLS_PER_DAY als Cap gesetzt (im Code genutzt)",
-      /HELMUT_MAX_LLM_CALLS_PER_DAY/.test(mb));
-
-    // Dry-Run-Action bleibt UNVERAENDERT sicher: kein --execute/--confirm, kein KI-Key.
-    const dry = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "staff-backfill-dry-run.yml"), "utf8");
-    check("Trennung: --execute/--confirm NUR in der Mini-Batch-Action, NICHT im Dry-Run",
-      /--execute/.test(mb) && /--confirm/.test(mb) && !/--execute/.test(dry) && !/--confirm/.test(dry));
-    check("Trennung: KI-Key NUR in der Mini-Batch-Action, NICHT im Dry-Run",
-      /OPENAI_API_KEY/.test(mb) && !/OPENAI_API_KEY/.test(dry) && !/AZURE_OPENAI_KEY/.test(dry));
-  }
-
   // === GEZIELTER Modus (genau 1 Objekt ueber id/vorgang) ===
   {
     // Dry-Run, Ziel = ko-old (Kandidat). Nur Einzel-Getter, NICHT listKnowledgeObjects.
@@ -372,31 +295,6 @@ function makeDeps(overrides = {}, kos = ALL_KOS) {
       !patchFields.includes("recommended_communication") && !patchFields.includes("action_items"));
     check("Ziel-Execute: nur zuvor fehlende Felder geschrieben",
       patchFields.every((f) => backfill.missingStaffFields(koLegacyPartial).includes(f)) && patchFields.length >= 1);
-  }
-
-  // === Single-Object-Action (staff-backfill-one.yml): Guards ===
-  {
-    const oneP = path.join(__dirname, "..", ".github", "workflows", "staff-backfill-one.yml");
-    check("Single: Workflow-Datei existiert", fs.existsSync(oneP));
-    const one = fs.existsSync(oneP) ? fs.readFileSync(oneP, "utf8") : "";
-    check("Single: nur manuell (workflow_dispatch), NIE automatisch",
-      /workflow_dispatch/.test(one) && !/^\s*schedule\s*:/m.test(one) && !/\bpull_request\b/.test(one) && !/^\s*push\s*:/m.test(one));
-    check("Single: confirm_text Pflicht + exakt BACKFILL_ONE",
-      /confirm_text\s*:[\s\S]*?required:\s*true/.test(one) && /confirm_text\s*==\s*'BACKFILL_ONE'/.test(one) && /!=\s*"BACKFILL_ONE"/.test(one));
-    check("Single: hart genau 1 Ziel-Objekt (--target-ko=ko-vg-destabilisiert --limit=1), kein anderes",
-      /--execute --confirm --target-ko=ko-vg-destabilisiert --limit=1/.test(one)
-      && /--target-ko=ko-vg-destabilisiert --limit=1/.test(one)
-      && !/--limit=[2-9]/.test(one) && !/--limit=1[0-9]/.test(one));
-    check("Single: Dry-Run (Schritt A) ohne KI-Key, nur Store-Env",
-      /node scripts\/staff-backfill\.js --target-ko=ko-vg-destabilisiert --limit=1 \| tee/.test(one));
-    check("Single: KI-Key- und Azure-Deployment-Guard vor Execute",
-      /Kein KI-Key gesetzt/.test(one) && /AZURE_OPENAI_DEPLOYMENT fehlt/.test(one));
-    check("Single: Azure-Deployment durchgereicht (vars || secrets), nie geloggt",
-      /AZURE_OPENAI_DEPLOYMENT:\s*\$\{\{\s*vars\.AZURE_OPENAI_DEPLOYMENT\s*\|\|\s*secrets\.AZURE_OPENAI_DEPLOYMENT\s*\}\}/.test(one)
-      && !/echo[^\n]*\$\{?AZURE_OPENAI_DEPLOYMENT/.test(one));
-    check("Single: minimale Rechte (contents: read)", /permissions:[\s\S]*contents:\s*read/.test(one));
-    check("Single: Execute nur bei confirm_text UND Kandidat > 0",
-      /inputs\.confirm_text == 'BACKFILL_ONE' && steps\.dry\.outputs\.candidates != '0'/.test(one));
   }
 
   console.log(`\n${passed}/${passed + failed} Stabschef-Backfill-Assertions erfolgreich.`);

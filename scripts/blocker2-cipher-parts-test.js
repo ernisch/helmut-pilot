@@ -68,16 +68,5 @@ try {
   A.throws(() => X.teile(source, P.join(temp, "symlink"), context)); A(!F.existsSync(P.join(temp, "symlink")));
   A.throws(() => X.teile(source, P.join(temp, "symlink-partial"), context, { partial: true })); A(!F.existsSync(P.join(temp, "symlink-partial")));
 } finally { F.rmSync(temp, { recursive: true, force: true }); }
-// Recovery darf keine Productionidentitaet, Cronsecret oder Provider verwenden.
-const recovery = F.readFileSync(P.join(__dirname, "../.github/workflows/blocker2-cipher-recovery.yml"), "utf8");
-A.match(recovery, /workflow_dispatch: \{\}/); A.match(recovery, /actions: read/); A.match(recovery, /contents: read/);
-A(!/(secrets\.|HELMUT_CRON_SECRET|SUPABASE|DEEPSEEK|workflow_run:|schedule:|pull_request:|push:|write)/.test(recovery));
-for (const file of ["blocker2-cipher-recovery.yml", "blocker2-readonly500.yml"]) {
-  const workflow = F.readFileSync(P.join(__dirname, "../.github/workflows", file), "utf8");
-  A.equal((workflow.match(/uses: actions\/upload-artifact@v4/g) || []).length, 32);
-  for (let i = 1; i <= 32; i++) A(workflow.includes("tmp/blocker2-cipher-parts/" + String(i).padStart(2, "0") + "/*.json"));
-  A.equal((workflow.match(/compression-level: 0/g) || []).length, 32);
-  A.equal((workflow.match(/retention-days: 1/g) || []).length, 32);
-}
 require("node:child_process").execFileSync("python3", [P.join(__dirname, "blocker2-cipher-recovery-test.py")], { stdio: "inherit" });
-console.log("B2 Ciphertransport: 501 Originaldateien, Positions-/Empfaengerbindung, 20MiB-Pakete, bytegleiche Kopie, Ausschluss unvollstaendiger/uebergrosser/fremder Archive und transport-only Workflow offline geprueft.");
+console.log("B2 Ciphertransport: 501 Originaldateien, Positions-/Empfaengerbindung, 20MiB-Pakete, bytegleiche Kopie, Ausschluss unvollstaendiger/uebergrosser/fremder Archive");

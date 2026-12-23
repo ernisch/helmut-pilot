@@ -339,7 +339,6 @@ const STANDARD = new Set([
   // — aktueller 500er-Schutzvertrag —
   "verstehen-169-neuversuch-test.js",       // 169er Neuversuchsvertrag (PR524, Production)
   "verstehen-169-kosten-deckel-test.js",    // harter 0,80-USD-Laufdeckel
-  "verstehen-169-workflow-test.js",         // manueller 169er Ausfuehrungsweg
   "verstehen-cas-vertrag-test.js",          // CAS-/Quittungsvertrag des Verstehens
   "vorgangs-belegfenster-test.js",          // auch Kandidat6–8 anhand seiner tatsächlichen Quellen prüfen
   "vorgangs-amtliche-sachbindung-test.js",  // Dokumentformeln/Ressortlabels ersetzen keinen Sachgegenstand

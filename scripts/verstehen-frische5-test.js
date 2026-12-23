@@ -92,18 +92,6 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(K.pruefeStart(historic, day, { ok: true, used: 0 }).startklar, true);
     assert.deepEqual(historic, snapshot);
   });
-  await test("Workflow haelt Plan ohne Modellzugang und eindeutigen Erstlauf fest", () => {
-    const text = fs.readFileSync(path.join(__dirname, "../.github/workflows/verstehen-frische5.yml"), "utf8");
-    for (const rule of ["github.run_attempt == 1", "inputs.runtime_commit == github.sha", "contents: read",
-      "cancel-in-progress: false", "timeout-minutes: 10", "persist-credentials: false",
-      "HELMUT_TESTLAUF_KOMMUNIKATION: gesperrt", "node scripts/verstehen-frische5.js --plan",
-      "DIE_5_GEBUNDENEN_QUELLEN_EINMAL_VERSTEHEN"])
-      assert.ok(text.includes(rule), rule);
-    const plan = text.slice(text.indexOf("      - name: Nur lesen"), text.indexOf("      - name: Eigener"));
-    assert.ok(!plan.includes("AZURE_OPENAI"));
-    assert.equal((text.match(/AZURE_OPENAI_KEY:/g) || []).length, 1);
-    assert.ok(text.indexOf("AZURE_OPENAI_KEY:") > text.indexOf("      - name: Eigener"));
-  });
   const base = { mandate_profiles: Array.from({ length: 500 }, (_, i) => ({ user_id: "test-" + i, aktiv: false, geloescht_at: null })),
     profiles: Array.from({ length: 501 }, (_, i) => ({ id: "test-" + i })), helmut_jobs: [], pipeline_locks: [],
     process_runs: [], helmut_verstehen_reservierungen: [], helmut_store: [] };

@@ -56,7 +56,8 @@ Nur nach Betreiberfreigabe.
   Code fragt `VERCEL_ENV` noch ab (u. a. `lib/helmut/auth.js`, `lib/helmut/betriebskosten-budget.js`,
   `lib/helmut/dip-resolver-runtime-witness.js`), auf Hetzner ist die Variable gesperrt. Je Stelle prüfen,
   was dort heute gelten soll. Alte Belege bleiben unverändert.
-- Alte Einmal-Workflows unter `.github/workflows/` mit Zugriff auf Produktion abschalten.
+- `hetzner-ci.yml` und `hetzner-native-automation.yml` (zuletzt 27.10. gelaufen) prüfen. Skripte und
+  Composite Actions der entfernten Einmal-Workflows können als zweiter Schritt folgen.
 - Alte Entwürfe [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) und
   [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) fertigstellen oder schließen.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.

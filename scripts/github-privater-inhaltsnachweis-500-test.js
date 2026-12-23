@@ -178,9 +178,5 @@ function mock(mode) {
       now: () => new Date(liveRow.data.manifest.endeAm) })).ok, false);
     A(!ended.calls.some(u => u.includes("/api/cron/briefing-nachweis")));
   }
-  const workflow = F.readFileSync(require("node:path").join(__dirname, "../.github/workflows/500-zugangspruefung.yml"), "utf8");
-  A.match(workflow, /privater_inhaltsnachweis:[\s\S]*?type: boolean\s+default: false/);
-  A.match(workflow, /github.event_name == 'workflow_dispatch' && inputs.privater_inhaltsnachweis/);
-  A(!/upload-artifact|private[_-]key/i.test(workflow));
   console.log("7/7 Lesergruppen: feste verschluesselte Teilmenge auch bei0aktiven, nur GET, Tenant/Tag/Hash/Gleichstand/Quittung, kein Klartext/Secret im Fehlerpfad.");
 })().catch(e => { console.error(e); process.exitCode = 1; });

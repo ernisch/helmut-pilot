@@ -152,10 +152,6 @@ check("Modellname bleibt als Praefix erhalten", terminal.terminalModelValue("gpt
   const scriptSrc = fs.readFileSync(path.join(__dirname, "pending-terminal-aussortieren.js"), "utf8");
   check("Skript: doppelt gesperrt (Flag UND Token)", /terminalExecuteEnabled\(\)/.test(scriptSrc) && /terminalConfirmed\(/.test(scriptSrc)
     && /!enabled \|\| !confirmed/.test(scriptSrc));
-  const wfPath = path.join(__dirname, "..", ".github", "workflows", "pending-terminal-aussortieren.yml");
-  const wfSrc = fs.readFileSync(wfPath, "utf8");
-  check("Workflow: nur workflow_dispatch", /workflow_dispatch:/.test(wfSrc) && !/\n\s*schedule:/.test(wfSrc) && !/\n\s*push:/.test(wfSrc));
-  check("Workflow: Schritt B nur mit exaktem Token", /confirm_text == 'AUSSORTIEREN_34_BESTAETIGT'/.test(wfSrc));
 
   // ── 9 · Skript-Default-Sperre (echter Prozess, ohne Store-Env inert) ───────
   const run = spawnSync(process.execPath, [path.join(__dirname, "pending-terminal-aussortieren.js")], {
