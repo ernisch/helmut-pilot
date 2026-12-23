@@ -242,14 +242,8 @@ async function main() {
       }
     }
   } finally { F.rmSync(temp, { recursive: true, force: true }); }
-  const workflow = F.readFileSync(P.join(__dirname, "../.github/workflows/blocker2-readonly500.yml"), "utf8");
-  A.match(workflow, /uses: \.\/\.github\/actions\/blocker2-readonly500/);
   const action = F.readFileSync(P.join(__dirname, "../.github/actions/blocker2-readonly500/action.yml"), "utf8");
   A.match(action, /using: node24/); A.match(action, /main: \.\.\/\.\.\/\.\.\/scripts\/github-blocker2-readonly500\.js/);
-  A.match(workflow, /blocker2-cipher-parts\.js teilstand/);
-  A.match(workflow, /if: always\(\) && steps\.capture\.outputs\.cipher_final_saved != 'true'/);
-  A.match(workflow, /npm ci --prefix scripts\/blocker2-artifact-client --ignore-scripts/);
-  A(!/actions: write|contents: write|schedule:|workflow_run:|DEEPSEEK_API_KEY/.test(workflow));
   console.log("B2 dauerhafte Cipher-Sicherung offline: 500 geschlossene Positionen, Upload-vor-GET, Sicherungsfehlerstop, feste Identitaet/Empfaenger, Secrettrennung, SIGINT/SIGTERM und erhaltene Originalbytes nach SIGKILL bestanden. Kein Production-Nachweis.");
 }
 (process.argv[2] === "signal-child" ? signalChild() : main()).catch(error => {

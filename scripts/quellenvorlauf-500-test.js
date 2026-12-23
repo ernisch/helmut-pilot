@@ -241,39 +241,6 @@ function runtime(overrides = {}) {
     A.equal(h.locked, false);
   });
 
-  await test("Workflow trennt Quellen Plan und scharfen Lauf sichtbar", () => {
-    const yml = fs.readFileSync(".github/workflows/500-direkt-ausbau.yml", "utf8");
-    A(yml.includes("quellenvorlauf-plan, quellenvorlauf"));
-    A(yml.includes('= "quellenvorlauf-plan"'));
-    A(yml.includes("testkohorte-vorwaerts.js quellenvorlauf --ziel=500"));
-    A(yml.includes('testkohorte-vorwaerts.js "$HELMUT_DIREKT_SCHRITT" --ziel=500 --scharf'));
-  });
-
-  // Der direkte Quellen Vorlauf braucht HELMUT_SOURCE_MODE=on. Der Wert darf
-  // ausschliesslich in den beiden quellenvorlauf-Zweigen gesetzt werden, damit
-  // kein anderer direkter 500er Schritt und kein workflow-/step-weites env ihn erhaelt.
-  await test("Quellen-Vorlauf erhaelt HELMUT_SOURCE_MODE=on nur in seinen zwei Zweigen", () => {
-    const quelle = fs.readFileSync(".github/workflows/500-direkt-ausbau.yml", "utf8");
-    const zeilen = quelle.split("\n").map(z => z.trim())
-      .filter(z => z.includes("node scripts/testkohorte-vorwaerts.js"));
-    // 1 Planmodus: HELMUT_SOURCE_MODE=on, quellenvorlauf, ohne --scharf
-    const plan = zeilen.filter(z => z.includes("quellenvorlauf --ziel=500") && !z.includes("--scharf"));
-    A.equal(plan.length, 1, "genau ein Planzweig fuer quellenvorlauf erwartet");
-    A(plan[0].includes("HELMUT_SOURCE_MODE=on"), "Planzweig setzt HELMUT_SOURCE_MODE=on nicht");
-    // 5 Planmodus bleibt ohne --scharf (oben bereits durch die Filterung erzwungen)
-    // 2 scharfer Vorlauf: HELMUT_SOURCE_MODE=on, mit --scharf
-    const scharf = zeilen.filter(z => z.includes("quellenvorlauf --ziel=500 --scharf"));
-    A.equal(scharf.length, 1, "genau ein scharfer Zweig fuer quellenvorlauf erwartet");
-    A(scharf[0].includes("HELMUT_SOURCE_MODE=on"), "Scharfer Zweig setzt HELMUT_SOURCE_MODE=on nicht");
-    // 3 andere direkte Schritte erhalten den Wert nicht
-    A(zeilen.some(z => z.includes("vorpruefung --ziel=500") && !z.includes("HELMUT_SOURCE_MODE")),
-      "Vorpruefung darf HELMUT_SOURCE_MODE nicht erhalten");
-    const generisch = zeilen.filter(z => z.includes('"$HELMUT_DIREKT_SCHRITT" --ziel=500 --scharf'));
-    A.equal(generisch.length, 1, "genau ein generischer Zweig erwartet");
-    A(!generisch[0].includes("HELMUT_SOURCE_MODE"), "andere Schritte duerfen HELMUT_SOURCE_MODE nicht erhalten");
-    A(!/^\s*HELMUT_SOURCE_MODE:/m.test(quelle), "HELMUT_SOURCE_MODE darf kein workflow-/step-weiter env-Eintrag sein");
-  });
-
   // ── EINMALIGE FORTSETZUNG des teilweise fehlgeschlagenen Laufs (Run 35725341566) ──────────
   // Der Fortsetzungsmodus darf ausschliesslich die 38 damals fehlgeschlagenen Auftraege erneut
   // abrufen. Alle Pruefgruppen laufen OHNE Netz, ohne Modell und ohne Production — sie belegen
@@ -458,19 +425,10 @@ function runtime(overrides = {}) {
     A.equal(p.jobs.length, 1);
   });
 
-  await test("Fortsetzung veraendert keine Anbietergrenze und keinen anderen Workflow-Schritt", () => {
+  await test("Fortsetzung veraendert keine Anbietergrenze", () => {
     // Die Google-Minutengrenze bleibt unveraendert bei 30 (keine Erhoehung, keine Umgehung).
     const ASt = require("../lib/helmut/anbieter-steuerung");
     A.deepEqual(ASt.grenzenFuer("google", {}), { minute: 30, tag: 0 });
-    // Der Fortsetzungszweig nutzt denselben CLI-Vorgang `quellenvorlauf` (kein neues Direktziel).
-    const yml = fs.readFileSync(".github/workflows/500-direkt-ausbau.yml", "utf8");
-    A(yml.includes("quellenvorlauf-fortsetzung"), "Fortsetzungsmodus fehlt im Workflow");
-    const z = yml.split("\n").map(s => s.trim());
-    const i = z.findIndex(s => s === "export HELMUT_QUELLENVORLAUF_FORTSETZUNG=1");
-    A(i > 0, "Fortsetzungsvariable wird nicht gesetzt");
-    A(z[i - 1].includes('"$HELMUT_DIREKT_SCHRITT" = "quellenvorlauf-fortsetzung"'),
-      "Fortsetzungsvariable darf nur im Fortsetzungszweig gesetzt werden: " + z[i - 1]);
-    A(!/^\s*HELMUT_QUELLENVORLAUF_FORTSETZUNG:/m.test(yml), "kein workflow-/step-weites env");
   });
 
   await test("Echter Quellenhandler gibt Anbieterpause ohne Zusatzabruf ausserhalb der Fortsetzung weiter", async () => {

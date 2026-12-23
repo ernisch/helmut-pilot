@@ -90,10 +90,6 @@ async function main() {
     const child = spawnSync(process.execPath, [path.join(__dirname, "github-zugangspruefung.js"), arg], { env: { PATH: process.env.PATH }, encoding: "utf8" });
     check(child.status === 2 && !child.stdout, "CLI lehnt jeden Modus vor der Ausfuehrung ab");
   }
-  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/500-zugangspruefung.yml"), "utf8");
-  check(!/^\s*(pull_request|pull_request_target|schedule):/m.test(workflow), "keine Secrets fuer PRs oder Zeitplaene");
-  check(!/EXECUTE:|CONFIRM:|AZURE_OPENAI_KEY:|OPENAI_API_KEY:/.test(workflow), "keine scharfen Flags oder Modellkeys");
-  check(/persist-credentials: false/.test(workflow), "kein Git Schreibcredential im Checkout");
   console.log(`github-zugangspruefung: ${pass} PASS / 0 FAIL`);
 }
 

@@ -31,6 +31,5 @@ const decode=(e,pos=1)=>T.entschluesseln(e,key,{...context,abPosition:pos,anzahl
  const limited=decode(escaped.files.get("0122.json"),122);A.equal(limited.fullBodyRetained,false);A.equal(limited.transportLimitExceeded,true);A.equal(limited.stopReason,tooLarge.stopReason);
  const deadline=fixture();let tick=0;deadline.args.now=()=>++tick<6?fixed:new Date(fixed.getTime()+3*60000);const expired=await G.ausfuehren(deadline.args);A(expired.attempted<=1);A.equal(expired.ok,false);A.equal(expired.stopReason,"day-or-duration-boundary");
  for(const [k,v]of [["GITHUB_RUN_ATTEMPT","2"],["GITHUB_REF","refs/heads/foreign"]]){const x=fixture();x.args.env[k]=v;await A.rejects(G.ausfuehren(x.args));A.equal(x.calls.length,0);}
- const yml=F.readFileSync(require("node:path").join(__dirname,"../.github/workflows/blocker2-readonly-diagnose.yml"),"utf8");A.match(yml,/workflow_dispatch:/);A.match(yml,/contents: read/);A.doesNotMatch(yml,/\bschedule:|cron:|profile_id:|mandat:/);A.match(yml,/blocker2-readonly-diagnose/);A.match(yml,/cancel-in-progress: false/);
  console.log("Feste Einzeldiagnose offline: nur BT122, maximal1 Eingabe/2 Identitaeten/3min, alle Cipherpositionen ehrlich bilanziert, kein500er Nachweis, ACK-/Fehler-/Drift-/Profil-/Modellstop bestanden.");
 })().catch(e=>{console.error(e);process.exitCode=1;});

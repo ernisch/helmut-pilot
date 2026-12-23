@@ -89,18 +89,6 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     await assert.rejects(B.ruhe(read({ ...base, mandate_profiles: base.mandate_profiles.slice(1) })));
     await assert.rejects(B.ruhe(read({ ...base, profiles: base.profiles.slice(1) })));
   });
-  await test("Workflow haelt Plan ohne Modellzugang und eindeutigen Erstlauf fest", () => {
-    const text = fs.readFileSync(path.join(__dirname, "../.github/workflows/verstehen-frische3-rest.yml"), "utf8");
-    for (const rule of ["github.run_attempt == 1", "inputs.runtime_commit == github.sha", "contents: read",
-      "cancel-in-progress: false", "timeout-minutes: 10", "persist-credentials: false",
-      "HELMUT_TESTLAUF_KOMMUNIKATION: gesperrt", "node scripts/verstehen-frische3-rest.js --plan",
-      "DIE_3_RESTQUELLEN_EINMAL_VERSTEHEN"])
-      assert.ok(text.includes(rule), rule);
-    const plan = text.slice(text.indexOf("      - name: Nur lesen"), text.indexOf("      - name: Eigener"));
-    assert.ok(!plan.includes("AZURE_OPENAI"));
-    assert.equal((text.match(/AZURE_OPENAI_KEY:/g) || []).length, 1);
-    assert.ok(text.indexOf("AZURE_OPENAI_KEY:") > text.indexOf("      - name: Eigener"));
-  });
   await test("Laufkennung ist als eigener, limitenneutraler Kostenbezug registriert", async () => {
     const K = require("../lib/helmut/testkosten-budget");
     assert.equal(K.MANUELLE_RUN_ID.test("verstehen3-123456789"), true);

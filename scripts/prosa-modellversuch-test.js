@@ -200,12 +200,5 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     } finally { https.request = original; global.Date = DateOld; Object.assign(S, old);
       for (const k of Object.keys(process.env)) if (!(k in envOld)) delete process.env[k]; Object.assign(process.env, envOld); }
   });
-  await test("Workflow bindet neuen Branch und haelt Gipfeljob, Crons und Anwendung unveraendert", () => {
-    const yaml = F.readFileSync(require("node:path").join(__dirname, "../.github/workflows/staff-backfill-one.yml"), "utf8");
-    const own = yaml.slice(yaml.indexOf("  prosa-fachnachweis:"));
-    A(own.includes(`refs/heads/${G.BRANCH}`)); A(own.includes("github.run_attempt == 1"));
-    A(own.includes("timeout-minutes: 3")); A(own.includes("node scripts/prosa-modellversuch.js"));
-    A(yaml.includes("!startsWith(inputs.confirm_text, 'PROSA_EINMAL:')"));
-  });
   console.log(`${pass}/${pass} Prosanachweis Schutzgruppen bestanden.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

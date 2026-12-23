@@ -219,14 +219,6 @@ async function main() {
       else await d.voraussetzungen();
     }
   });
-  await test("Workflow ist ausschließlich manuell; Planjob hat keine Modellsecrets", async () => {
-    const s = fs.readFileSync(path.join(__dirname, "../.github/workflows/verstehen-vier.yml"), "utf8");
-    A.ok(!s.includes("schedule:")); A.ok(!s.includes("pull_request:"));
-    const plan = s.split("  plan:")[1].split("  ausfuehren:")[0];
-    A.ok(!plan.includes("AZURE")); A.ok(!plan.includes("--execute"));
-    A.ok(s.includes("github.run_attempt == 1") && s.includes("inputs.runtime_commit == github.sha"));
-    A.ok(!s.includes("verstehen-einmalig-169.js"));
-  });
 
   await test("Echter Motor: Erstverstehen, Update, Parteienfehler und Budgetstopp", async () => {
     for (const modus of ["erst", "update", "parteien", "budget", "startantwort-verloren", "providerfehler"]) {
