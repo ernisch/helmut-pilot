@@ -6936,6 +6936,19 @@ function hstandLeerLabel(state) {
       : { label: "Kein belegter Stand", tone: "muted" };
 }
 
+// Getrennte Kategorien (Betreiberentscheidung 23.12.2026): Briefing, Lage und Quellen einzeln benannt.
+function briefingKategorienText() {
+  const k = briefing?.paketStatus?.zustand === "teilweise" ? briefing.paketStatus.kategorien : null;
+  if (!k) return "";
+  return [["Briefing", k.briefing, "noch nicht vollständig"], ["Lage", k.lage, "noch nicht vollständig"], ["Quellen", k.quellen, "mit Lücken"]]
+    .map(([name, wert, offen]) => `${name}: ${wert === "vollstaendig" ? "vollständig" : offen}`).join(" · ");
+}
+
+function briefingIstTeilfassung() {
+  const paket = briefing?.paketStatus;
+  return paket?.zustand === "teilweise" && paket.kategorien?.briefing !== "vollstaendig";
+}
+
 function renderHstandHeader(state, sammler) {
   // Der Frischevertrag ist die oberste Wahrheit im Kopf: ohne belegtes heutiges
   // Briefing steht dort "Briefing noch nicht aktuell" — nie "Aktuell", nie der
@@ -6967,7 +6980,7 @@ function renderHstandHeader(state, sammler) {
   const artikelHinweis = Number.isSafeInteger(artikelLuecken) && artikelLuecken > 0
     ? (artikelLuecken === 1 ? "1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden."
       : `${artikelLuecken} Artikel aus den Pflichtquellen konnten nicht ausgewertet werden.`) : "";
-  const teilpaket = briefing?.paketStatus?.zustand === "teilweise";
+  const teilpaket = briefingIstTeilfassung();
   const belegterPruefauftrag = briefing?.paketStatus?.vollstaendig === true
     && state.versorgung?.zustand !== "offen" && state.versorgung?.zustand !== "unbekannt"
     && state.tagesAnlass?.beleg && state.tagesAnlass?.recommendation;
@@ -7021,6 +7034,7 @@ function renderHstandHeader(state, sammler) {
         <div class="hstand-head-actions">
           <span class="hstand-status hstand-status--${st.tone}">${escapeHtml(st.label)}</span>
         </div>
+      ${briefingKategorienText() ? `<p class="hstand-kurzhinweis" data-ui-briefing-kategorien>${escapeHtml(briefingKategorienText())}</p>` : ""}
       ${kurzHinweis || kurzTeilweise ? `<p class="hstand-kurzhinweis">${escapeHtml(kurzHinweis || kurzTeilweise)}</p>` : ""}
       ${timeLabel && !zeitInDetails ? `<p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${timeLabel.split(" · ").map(t => `<span class="hstand-zeit">${escapeHtml(t)}</span>`).join('<span class="hstand-zeit-trenner"> · </span>')}</span></p>` : ""}
       ${frischeInDetails ? "" : renderHstandFrische(state)}
@@ -7055,7 +7069,7 @@ function renderBriefingHerkunft(state) {
   const quelle = hstandText(item.zeitLabel) || hstandWhen(item.meldungAt);
   const erstellt = hstandWhen(state.frischeVertrag?.lauf?.erzeugtAm);
   const zeilen = [
-    [quelle ? `Quellenstand: ${quelle}` : "", erstellt ? `${briefing?.paketStatus?.zustand === "teilweise" ? "Teilfassung" : "Briefing"} erstellt: ${erstellt}` : ""].filter(Boolean).join(" · "),
+    [quelle ? `Quellenstand: ${quelle}` : "", erstellt ? `${briefingIstTeilfassung() ? "Teilfassung" : "Briefing"} erstellt: ${erstellt}` : ""].filter(Boolean).join(" · "),
     orientierung ? "" : `${hstandText(state.recommendation) ? "KI-Empfehlung und Begründung" : "KI-Einordnung"}: Originalauszüge zu einzelnen Aussagen werden hier nicht mitgeliefert.`
   ].filter(Boolean).map(t => `<p class="ui-briefing-herkunft">${escapeHtml(t)}</p>`);
   const ohneEntwurf = hstandText(state.recommendation) && !orientierung && !briefingOfficeAvailable();
