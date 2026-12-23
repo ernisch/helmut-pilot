@@ -20,7 +20,7 @@ Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon
 
 | Nr. | Offen | Beleg |
 |---|---|---|
-| 1a | Die Ausgabe vom 23.12. kam mit Inhalt an, aber mit falscher Kartenauswahl: Doppelte und nachrangige Meldungen verdrängten die Rentenabstimmung. Korrektur in `client.js` (`hstandStandAuswahl`), Wirkung auf Hetzner prüfen. | [Kundenausgabe](betrieb/kundenausgabe-20261222.md) |
+| 1a | Briefing am 23.12. erstmals seit Tagen mit neuen Informationen (3 neue, 13 weitere relevante, ohne Handlungsbedarf; lesend geprüft, Anzeige in der App nicht gesehen). Offen: 8 benannte Informationslücken und 16 Artikellücken im Paket. Sieben gute Tage ab hier zählen. | [Kundenausgabe](betrieb/kundenausgabe-20261222.md) |
 | 1b | Alte Aufträge überschrieben Ergebnisse von Bundestagssitzungen. Korrektur gemergt, Wirkung auf Hetzner prüfen. | [#1819](https://github.com/ernisch/helmut-pilot/pull/1819) |
 | 1c | Zwei gescheiterte Artikel und sieben wartende DIP-Vorgänge. Die neue Themenregel ([#1820](https://github.com/ernisch/helmut-pilot/pull/1820)) ist gemergt, Wirkung prüfen. | [Ursachen](betrieb/quellen-ursachen-20261222.md) |
 | 1d | Größte Ursache für fehlende Artikel im Stand 20.12.: keine Freigabe des Herausgebers (90 von 108 geprüften Fällen). Das braucht Rechte oder Ersatzquellen, keinen Code. | [Quellenabgleich](betrieb/quellenoptimierung-20261221.md) |
