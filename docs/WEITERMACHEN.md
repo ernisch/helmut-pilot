@@ -43,6 +43,10 @@ Nur nach Betreiberfreigabe.
 
 ## Aufräumen, nebenbei
 
+- Vercel-Reste aus Code, Tests, Workflows und aktuellen Unterlagen entfernen. Nicht blind löschen:
+  Code fragt `VERCEL_ENV` noch ab (u. a. `lib/helmut/auth.js`, `lib/helmut/betriebskosten-budget.js`,
+  `lib/helmut/dip-resolver-runtime-witness.js`), auf Hetzner ist die Variable gesperrt. Je Stelle prüfen,
+  was dort heute gelten soll. Alte Belege bleiben unverändert.
 - Alte Einmal-Workflows unter `.github/workflows/` mit Zugriff auf Produktion abschalten.
 - Alte Entwürfe [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) und
   [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) fertigstellen oder schließen.
