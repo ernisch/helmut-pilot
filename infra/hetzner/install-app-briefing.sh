@@ -17,7 +17,7 @@ trigger_env=/etc/helmut/briefing-trigger.env
 
 test -x /usr/bin/node
 node_version=$(/usr/bin/node --version)
-[[ $node_version =~ ^v22\. ]] || { echo "Node 22 am Host erforderlich." >&2; exit 1; }
+[[ $node_version =~ ^v(22|26)\. ]] || { echo "Node 22 oder 26 am Host erforderlich." >&2; exit 1; }
 
 rootgeschuetzt() {
   local pfad=$1 rechte

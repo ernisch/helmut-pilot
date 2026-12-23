@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - name: Vorhandene Abhaengigkeiten aus Lockdatei bereitstellen
         timeout-minutes: 3

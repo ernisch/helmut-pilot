@@ -50,6 +50,10 @@ Entwürfe liegen in [`recht/`](recht/), Prüfung und Unterschrift fehlen.
 
 Nur nach Betreiberfreigabe.
 
+## Vorbereitet, wartet auf Freigabe
+
+Node 26 statt 22: [Anleitung](betrieb/node-26-umstellung.md), Zweig `claude/design-briefing-kopf-ruhig-20261217-4y105d`.
+
 ## Aufräumen, nebenbei
 
 - Vercel-Reste aus Code, Tests, Workflows und aktuellen Unterlagen entfernen. Nicht blind löschen:
