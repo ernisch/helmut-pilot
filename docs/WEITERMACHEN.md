@@ -28,6 +28,9 @@ Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon
 | 1f | Berliner PARDOK-Testschlüssel läuft laut Antragsentwurf Ende Dezember 2026 aus. Prüfen, ob er noch gebraucht wird. Antrag nicht versendet. | [Entwurf](betrieb/berlin-pardok-apikey-anfrage-20261130.md) |
 | 1g | Kurzmeldungen des Bundestags (hib) bekamen nachts einen zweiten, schwächeren Eintrag aus dem Feedauszug (8 von 578 Quellen in sieben Tagen doppelt, sechs davon hib). Korrektur in `understanding.js` (`vollGeleseneKurzmeldung`), Wirkung in der Nacht nach der Übernahme prüfen. Vorhandene Doppelte bleiben. | [#1825](https://github.com/ernisch/helmut-pilot/pull/1825) |
 
+Seit 23.12. zeigt die App Briefing, Lage und Quellen getrennt an (Betreiberentscheidung): eine Quellenlücke macht
+das Briefing nicht unvollständig, bleibt aber unter „Quellen“ sichtbar. Wirkung am nächsten Morgen prüfen.
+
 ### 2. Störungsmeldung einschalten
 
 Die Überwachung von außen ist seit 23.12. eingeschaltet, GitHub startete sie zuletzt aber nur alle 4 bis 8 Stunden. Die

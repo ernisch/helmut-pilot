@@ -1495,5 +1495,17 @@ function bindeTeststand(f) {
     A.equal(C.buildCurrentHelmutState({ profile, now, versorgung: { version: 1, zustand: "offen" } })
       .versorgung?.pflichtAbrufabdeckung, undefined);
   });
+  await test("Kategorien trennen Briefing, Lage und Quellen ohne eine Lücke zu verstecken", async () => {
+    const k = require("../lib/helmut/tagespaket-auslieferung").paketKategorien;
+    const basis = { briefingBestaetigt: true, lageBestaetigt: true, versorgung: { zustand: "offen" } };
+    A.deepEqual(k({ ...basis, fehler: ["quellenversorgung-unvollstaendig"] }),
+      { briefing: "vollstaendig", lage: "vollstaendig", quellen: "teilweise" });
+    A.deepEqual(k({ ...basis, fehler: ["quellenversorgung-unvollstaendig", "lage-teilstand"] }),
+      { briefing: "vollstaendig", lage: "teilweise", quellen: "teilweise" });
+    A.equal(k({ ...basis, fehler: ["briefing-ohne-tagesanlass"] }).briefing, "teilweise");
+    A.equal(k({ ...basis, fehler: [], briefingBestaetigt: false }).briefing, "teilweise");
+    A.equal(k({ ...basis, fehler: [] }).quellen, "teilweise");
+    A.equal(k({ ...basis, fehler: [], versorgung: { zustand: "kein-bekannter-rueckstand" } }).quellen, "vollstaendig");
+  });
   console.log(`\n${n} PASS, 0 FAIL`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
