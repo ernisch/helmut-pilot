@@ -7382,6 +7382,29 @@ function hstandHatInhalt(item) {
   return Boolean(item && [item.summary, item.whyItMatters].some(hstandText));
 }
 
+// Reihenfolge der Stand-Karten: relevante neue Meldungen, dann der relevante Stand nach Bewertung.
+// Eine neue Meldung unterhalb der Vorauswahl verdrängt nichts Relevantes: höchstens eine, auf dem letzten
+// der drei sichtbaren Plätze. Dieselbe Quelle mit demselben Text erscheint nur einmal.
+function hstandStandAuswahl(items) {
+  const neu = item => item.aktuellerInformationsbeleg === true;
+  const gesehen = new Set();
+  const belegt = (Array.isArray(items) ? items : [])
+    .filter(item => item && (item.decision !== "Ignorieren" || neu(item)) && hasPreciseSource(item) && hstandHatInhalt(item))
+    .sort((a, b) => Number(b.decision !== "Ignorieren") - Number(a.decision !== "Ignorieren")
+      || Number(neu(b)) - Number(neu(a)) || (Number(b.finalScore) || 0) - (Number(a.finalScore) || 0))
+    .filter(item => {
+      const text = hstandText(item.summary), href = hstandStandQuelle(item)?.href;
+      if (!text || !href) return true;
+      const schluessel = JSON.stringify([href, text]);
+      return !gesehen.has(schluessel) && Boolean(gesehen.add(schluessel));
+    });
+  const relevant = belegt.filter(item => item.decision !== "Ignorieren");
+  const weitere = belegt.filter(item => item.decision === "Ignorieren");
+  // Steht schon eine relevante neue Meldung vorn, braucht es keinen Platz für eine nachrangige.
+  const platz = relevant.some(neu) ? 3 : 2;
+  return [...relevant.slice(0, platz), ...weitere.slice(0, 1), ...relevant.slice(platz)];
+}
+
 function renderHstandStandKarten(kandidaten, opts = {}) {
   const folge = opts.folge === true;
   // Ein Quellenhinweis ist eine Systemmeldung, kein politischer Vorgang: gleiche Belege, aber am Ende und leiser.
@@ -7471,12 +7494,7 @@ function renderHstandStateCard(state, kind) {
   // nennen (Decision != Ignorieren, mit oeffnender Quelle). Die Lage-Liste ist
   // nur Rueckfall — sie enthaelt auch fachfremde Karten und ist keine Auswahl.
   const hatSachstand = !isError && !disruption && !quiet && ["gap", "information", "stale"].includes(es?.kind);
-  const standKandidaten = hatSachstand
-    ? ((briefing && Array.isArray(briefing.items)) ? briefing.items : [])
-      .filter(item => (item.decision !== "Ignorieren" || item.aktuellerInformationsbeleg === true) && hasPreciseSource(item) && hstandHatInhalt(item))
-      .sort((a, b) => Number(b.aktuellerInformationsbeleg === true) - Number(a.aktuellerInformationsbeleg === true)
-        || (Number(b.finalScore) || 0) - (Number(a.finalScore) || 0))
-    : [];
+  const standKandidaten = hatSachstand ? hstandStandAuswahl(briefing && briefing.items) : [];
   const standThemen = hatSachstand
     ? (standKandidaten.length ? standKandidaten : lageListe).slice(0, 3)
       .map(v => lageField(v.displayTitle) || lageField(v.display_title) || lageDisplayHeadline(v.title)).filter(Boolean)
