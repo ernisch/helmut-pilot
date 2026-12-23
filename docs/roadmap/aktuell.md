@@ -1,9 +1,9 @@
 # Offene Punkte — eine Seite
 
-**Zuerst [Hier weitermachen](../WEITERMACHEN.md) lesen.** Vercel ist seit 14.12. außer Betrieb; Nennungen
-unten sind alter Stand. Die OP-03-Angabe zur Migration `20260721` widerspricht `CLAUDE.md` §5 und ist ungeprüft.
+**Zuerst [Hier weitermachen](../WEITERMACHEN.md) lesen.** Dort stehen Ziel und Reihenfolge.
 
-**Stand:** 30.11.2026. **Zweck:** einziger Einstieg in alle offenen Punkte.
+**Stand:** 23.12.2026. **Zweck:** einziger Einstieg in alle offenen Punkte. Ohne Datum 12.12.
+oder 23.12. ist eine Zeile alter Stand und nicht neu geprüft.
 **Regel:** Dieses Dokument ist ein Wegweiser, keine zweite Wahrheit. Jeder Punkt hat
 genau eine kanonische Quelle; hier steht nur eine Statuszeile mit Datum. Ein Eintrag
 ist keine Freigabe für Umsetzung, Production, Kosten oder Deployment. Historische
@@ -11,17 +11,18 @@ Nachweise bleiben unverändert und werden nur verlinkt.
 
 ## 1 · Woran aktuell gearbeitet wird
 
-| Thema | Belegter Stand | Quelle |
-|---|---|---|
-| Lage leer / Inhaltsqualität | Befund 29.11.; Titelabgleich umgesetzt 30.11.; offen: Volltext, Kalender, Gratis-Vorfilter, Feed-Aussortierung, Produktregel | [Inhaltsqualität](../betrieb/inhaltsqualitaet-20261130.md) |
-| Automatik-Blocker | behoben 30.11.: bewusste Schließung und Vertagen nach Relevanzfenster | [Schließung](../betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](../betrieb/vertagen-relevanzfenster-20261130.md) |
-| Anzeigenfilter | aktiv 30.11. | [Beleg](../betrieb/anzeigenfilter-20261130.md) |
-| Berliner LPD-Feed | 30.11. Leser im Code gemergt, Katalog und Datenbank unverändert, **inaktiv** | [Vorlage](../betrieb/berlin-lpd-feed-umstellung-20261130.md) |
-| Artikeltext / Originalabrufe | Betreiberentscheidung 30.11.: 16 → 50, **nicht umgesetzt**; 0 von 16 genutzt, Kette im Hetzner-Worker, Worker-Werte ungeprüft | [Befund](../betrieb/artikeltext-ursache-20261130.md) |
+Quellenprobleme. Reihenfolge und Belege nur in [Hier weitermachen](../WEITERMACHEN.md).
 
-Geltende Grenzen, kein offener Punkt: Gelddeckel 2,00 USD je UTC-Tag, 60 USD gesamt,
-300 Aufrufe/Tag in Hetzner und Vercel (seit 29.11.); Warteschlange hart 1.200,
-Relevanzfenster 72 h (Medien) / 14 Tage (amtlich).
+Aus dem Stand 30.11. noch nicht nachgeprüft:
+
+| Thema | Stand 30.11. | Quelle |
+|---|---|---|
+| Inhaltsqualität | offen: Volltext, Kalender, Gratis-Vorfilter, Feed-Aussortierung, Produktregel | [Inhaltsqualität](../betrieb/inhaltsqualitaet-20261130.md) |
+| Berliner LPD-Feed | Leser gemergt, Katalog und Datenbank unverändert, inaktiv | [Vorlage](../betrieb/berlin-lpd-feed-umstellung-20261130.md) |
+| Artikeltext / Originalabrufe | Entscheidung 16 → 50 nicht umgesetzt | [Befund](../betrieb/artikeltext-ursache-20261130.md) |
+
+Grenzen laut Stand 30.11., kein offener Punkt: Gelddeckel 2,00 USD je UTC-Tag, 60 USD gesamt,
+300 Aufrufe/Tag; Warteschlange hart 1.200, Relevanzfenster 72 h (Medien) / 14 Tage (amtlich).
 [Gelddeckel](../betrieb/gelddeckel-20261129.md) · [Warteschutz](../betrieb/warteschlange-schutz-20261129.md)
 
 ## 2 · Wartet auf eine Betreiberentscheidung
@@ -31,7 +32,7 @@ Relevanzfenster 72 h (Medien) / 14 Tage (amtlich).
 | Produktregel „Heute relevant“ (auch ohne Frist) | Bestimmt, ob Karten ohne formalen Termin sichtbar werden | [§5](../betrieb/inhaltsqualitaet-20261130.md) |
 | Berlin/Brandenburg: drei Quellenwechsel | Drei Wege liefern heute 0 bzw. nur Suchtreffer; Vorlage liegt unterschriftsreif | [Vorlage](../betrieb/berlin-quellen-freigabevorlage-20261130.md) |
 | PARDOK-API-Schlüssel | Testschlüssel läuft Ende Dezember 2026 aus; Antrag ist nur Entwurf | [Entwurf](../betrieb/berlin-pardok-apikey-anfrage-20261130.md) |
-| PITR für Supabase (OP-01) | Rückweg geübt, aber bis zu 24 h Datenverlust möglich | [Restliste OP-01](../datenmotor-restliste.md) |
+| Wiederherstellungsziel und PITR (OP-01) | Pro aktiv, PITR aus (12.12.); Betreiber entscheidet Zeitpunkt, Dauer und Ablagen | [Restliste OP-01](../datenmotor-restliste.md) |
 | Rechtliche Festlegungen (OP-02) | Pilotvereinbarung, AVV, DSFA, Fristen fehlen; blockiert Löschbetrieb | [Restliste OP-02](../datenmotor-restliste.md) |
 | Demo-Mandate (OP-04) | Behalten/Löschen der drei deaktivierten Demo-Profile offen; Klarname einer realen Abgeordneten bleibt gespeichert | [Restliste OP-04](../datenmotor-restliste.md) |
 
@@ -44,22 +45,22 @@ vor Bearbeitung rein lesend nachprüfen.
 
 | OP | Thema | Belegter Stand |
 |---|---|---|
-| OP-01 | Supabase Pro + PITR | teilweise (06.09.): Pro und native Sicherung aktiv, PITR aus |
-| OP-02 | Rechtliche Festlegungen | offen; Entwürfe unter `docs/recht/`, Prüfung/Unterschrift fehlt |
-| OP-03 | Zweitmandanten-Paket | offen; Migration `20260721` nicht angewandt, Mandanten-Kostendeckel AUS |
+| OP-01 | Sicherung und Wiederherstellung | teilweise: Pro-Tarif lesend bestätigt (23.12.), PITR aus (12.12.); Entwurf [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) offen |
+| OP-02 | Rechtliche Festlegungen | offen (23.12.); Entwürfe unter `docs/recht/`, Prüfung/Unterschrift fehlt; Entwurf [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) offen |
+| OP-03 | Zweitmandanten-Paket | offen (12.12.); Migration `20260721` ist angewendet (23.12. lesend bestätigt); Kostendeckel je Mandat noch zu prüfen |
 | OP-04 | Demo-Mandate | teilweise (04.08.): drei Demo-Profile deaktiviert, Behalten/Löschen je Profil offen |
 | OP-05 | Recovery der Alt-Fälle | 4 Restfälle offen; muss vor OP-12 erfolgen |
 | OP-06 | Aussortieren der Rückstands-Reste | Werkzeug fertig, Lauf nicht ausgeführt |
-| OP-07 | Monitoring-Zweitkanal | nicht aktiviert, kein echter Zustellbeleg |
+| OP-07 | Monitoring-Zweitkanal | nicht aktiviert (23.12.); Entwurf [#1805](https://github.com/ernisch/helmut-pilot/pull/1805) offen |
 | OP-09 | Lock-Deny-Pfad live | offen, nur beobachtbar (kein Doppelstart erlaubt) |
 | OP-10 | Fehlerpfad → `systemErrors` + Alarm | offen, nur beobachtbar |
-| OP-11 | Branch Protection `main` | unbestätigt |
+| OP-11 | Branch Protection `main` | aktiv (23.12. gelesen): PR und beide Pflichtchecks nötig, kein Force-Push, kein Löschen |
 | OP-12 | Retention/Löschung scharf | vorbereitet, AUS; abhängig von OP-02, OP-05/06 |
 | OP-13 | `failed`-KO-Recovery | Code live, Flag AUS; nach OP-06 |
 | OP-14 | Understanding-Priorisierung | Code live, Flag AUS |
 | OP-15 | Google-News-Klumpenrisiko | Härtung ohne Production-Beweis; Direkt-RSS-Umstellung nicht begonnen |
 | OP-16 | Cron-Reihenfolge Morgenablauf | offen; Push läuft vor dem Understanding |
-| OP-17 | Crawl-Läufe relational | vorbereitet; Migration `20260720` nicht angewandt |
+| OP-17 | Crawl-Läufe relational | vorbereitet; Migration `20260720` nicht im Datenbankprotokoll (23.12.) |
 | OP-18 | Understanding-Gate + Cheap-Triage | Shadow-Modus, Aktivierung offen |
 | OP-19 | Quellen-Dubletten-Freiheit | Umsetzung erfolgt, Live-Nachweis fehlt |
 | OP-20 | Git-Historie bereinigen | optional; zwingend vor Weitergabe an Dritte |
@@ -99,6 +100,7 @@ Kein Mock500 und kein Production100-/Production500-Lasttest.
 - [`phase_1_checkliste.md`](phase_1_checkliste.md) — Abnahmequelle Datenmotor, Stand
   08.08.2026; die dortigen Nachweise gelten für die 5-Mandate-Architektur.
 - Die Restliste bleibt Detailquelle, aber ihr Kopf-Prüfdatum ist der 29.07.2026.
+- Angaben zu Vercel in älteren Belegen: Vercel ist seit 14.12.2026 außer Betrieb.
 
 ## 8 · Pflege dieser Seite
 

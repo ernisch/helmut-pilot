@@ -50,7 +50,7 @@ Nur nach Betreiberfreigabe.
 - Alte Einmal-Workflows unter `.github/workflows/` mit Zugriff auf Produktion abschalten.
 - Alte Entwürfe [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) und
   [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) fertigstellen oder schließen.
-- [Liste der technischen Punkte](roadmap/aktuell.md) (Stand 30.11.) nachprüfen.
+- [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 ## Vor dem ersten Schritt lesen
 
