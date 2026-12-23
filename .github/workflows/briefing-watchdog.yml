@@ -50,7 +50,7 @@ jobs:
       - name: Node einrichten
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
 
       - name: Pipeline triggern und Erfolg prüfen (testbare Logik, kein Inline-Bash)
         env:

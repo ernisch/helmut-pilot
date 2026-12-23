@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
       - name: Isolationsvertrag offline pruefen
         run: node scripts/lokal.js -- node scripts/quellenfrische-probe-test.js
       - name: Zwei bestaetigte Katalogfeeds einmal lesen

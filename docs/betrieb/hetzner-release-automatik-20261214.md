@@ -122,7 +122,7 @@ Alle Schritte außerhalb 06:30–07:35 Berlin, ohne Ausgabesperre und ohne
 laufende Worker-Aktualisierung. Vorher geprüfte Merge-Kennung in das
 root-eigene Staging `/opt/helmut/staging` übernehmen.
 
-1. **Vorflug, lesend:** Node 22 und das root-eigene `npm` aus der signierten
+1. **Vorflug, lesend:** Node 22 oder 26 und das root-eigene `npm` aus der signierten
    Distribution der laufenden Node-Version bestätigen. Registry-Zugang für
    `npm ci`, freier Plattenplatz für drei Releases, aktueller App-Commit aus
    `app.env`, tatsächlicher Website-DocumentRoot, Apache `FollowSymLinks`

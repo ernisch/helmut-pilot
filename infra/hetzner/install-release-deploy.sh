@@ -30,7 +30,7 @@ command -v git >/dev/null
 command -v tar >/dev/null
 docker compose version >/dev/null
 /usr/bin/python3 -I -B -c 'from zoneinfo import ZoneInfo; ZoneInfo("Europe/Berlin")'
-[[ $(/usr/bin/node --version) =~ ^v22\. ]] || { echo "Node 22 am Host erforderlich." >&2; exit 1; }
+[[ $(/usr/bin/node --version) =~ ^v(22|26)\. ]] || { echo "Node 22 oder 26 am Host erforderlich." >&2; exit 1; }
 npm_pfad=$(command -v npm) || { echo "npm am Host erforderlich." >&2; exit 1; }
 rootgeschuetzt "$(readlink -f -- "$npm_pfad")" || { echo "npm muss root-eigen und schreibgeschützt sein." >&2; exit 1; }
 test -s /etc/helmut/worker.env

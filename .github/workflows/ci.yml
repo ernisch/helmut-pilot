@@ -124,7 +124,7 @@ jobs:
           persist-credentials: ${{ inputs.mode != 'verarbeitungskern' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - name: Prüfplan aus geänderten Dateien
         id: plan
@@ -678,7 +678,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.plan.outputs.database == 'true'
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - name: psql bereitstellen (Voraussetzung des Datenbanknachweises)
         if: steps.plan.outputs.database == 'true'
@@ -1371,7 +1371,7 @@ jobs:
           persist-credentials: ${{ inputs.mode != 'verarbeitungskern' }}
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - name: Prüfplan aus geänderten Dateien
         id: plan
