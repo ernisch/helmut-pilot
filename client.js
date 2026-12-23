@@ -7383,8 +7383,9 @@ function hstandHatInhalt(item) {
 }
 
 // Reihenfolge der Stand-Karten: relevante neue Meldungen, dann der relevante Stand nach Bewertung.
-// Eine neue Meldung unterhalb der Vorauswahl verdrängt nichts Relevantes: höchstens eine, auf dem letzten
-// der drei sichtbaren Plätze. Dieselbe Quelle mit demselben Text erscheint nur einmal.
+// Der höchstbewertete relevante Vorgang gehört immer zu den drei sichtbaren Karten. Ohne relevante neue Meldung
+// bekommt die beste neue Meldung unterhalb der Vorauswahl Platz drei; weitere füllen nur freie Plätze.
+// Dieselbe Quelle mit demselben Text erscheint nur einmal.
 function hstandStandAuswahl(items) {
   const neu = item => item.aktuellerInformationsbeleg === true;
   const gesehen = new Set();
@@ -7400,9 +7401,10 @@ function hstandStandAuswahl(items) {
     });
   const relevant = belegt.filter(item => item.decision !== "Ignorieren");
   const weitere = belegt.filter(item => item.decision === "Ignorieren");
-  // Steht schon eine relevante neue Meldung vorn, braucht es keinen Platz für eine nachrangige.
-  const platz = relevant.some(neu) ? 3 : 2;
-  return [...relevant.slice(0, platz), ...weitere.slice(0, 1), ...relevant.slice(platz)];
+  const hoechster = relevant.reduce((h, item, i) => (Number(item.finalScore) || 0) > (Number(relevant[h].finalScore) || 0) ? i : h, 0);
+  if (hoechster > 2) relevant.splice(2, 0, relevant.splice(hoechster, 1)[0]);
+  if (relevant.some(neu)) return [...relevant, ...weitere];
+  return [...relevant.slice(0, 2), ...weitere.slice(0, 1), ...relevant.slice(2), ...weitere.slice(1)];
 }
 
 function renderHstandStandKarten(kandidaten, opts = {}) {

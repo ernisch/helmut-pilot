@@ -28,7 +28,16 @@ test("Eine relevante neue Meldung bleibt ganz vorn und braucht keinen Zusatzplat
     nachrangig("klein", 30)]).slice(0, 3), ["neu", "alt1", "alt2"]);
 });
 test("Ohne relevanten Stand bleibt die nachrangige neue Meldung sichtbar", () => {
-  A.deepEqual(ids([nachrangig("klein", 6), nachrangig("besser", 30)]), ["besser"]);
+  A.deepEqual(ids([nachrangig("klein", 6), nachrangig("besser", 30)]), ["besser", "klein"]);
+});
+test("Nachrangige neue Meldungen füllen freie Plätze", () => {
+  A.deepEqual(ids([nachrangig("a", 30), karte("stand", 60), nachrangig("b", 20), nachrangig("c", 10)]).slice(0, 3),
+    ["stand", "a", "b"]);
+});
+test("Der höchstbewertete Vorgang bleibt auch neben drei relevanten neuen Meldungen sichtbar", () => {
+  const neu = { aktuellerInformationsbeleg: true };
+  A.deepEqual(ids([karte("alt", 88), karte("n1", 42, neu), karte("n2", 41, neu), karte("n3", 40, neu)]),
+    ["n1", "n2", "alt", "n3"]);
 });
 test("Dieselbe Quelle mit anderem Text ist keine Doppelung", () => {
   const url = "https://beispiel.test/protokoll";
@@ -43,4 +52,4 @@ test("Fehlende Liste ergibt keine Karten, die Eingabe bleibt unverändert", () =
   A.deepEqual(ids(undefined), []);
   const liste = Object.freeze([karte("a", 1), karte("b", 2)]); A.deepEqual(ids(liste), ["b", "a"]);
 });
-console.log(`${n}/6 Tests bestanden`);
+console.log(`${n}/8 Tests bestanden`);
