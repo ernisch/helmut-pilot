@@ -1,6 +1,9 @@
 # HELMUT Agentenregeln
 
-Stand 15.12.2026. Diese Datei regelt Arbeitsweise und Freigaben.
+**Neu hier? Zuerst [Hier weitermachen](docs/WEITERMACHEN.md) lesen.** Ist eine Aufgabe fertig oder bleibt sie liegen, dort Erledigtes streichen und den nächsten Schritt eintragen,
+im selben PR wie die Arbeit. Kurz; was gemacht wurde, steht schon in GitHub.
+
+Stand 23.12.2026. Diese Datei regelt Arbeitsweise und Freigaben.
 [CLAUDE.md](CLAUDE.md) enthält technische Regeln, [CURRENT_STATE.md](docs/CURRENT_STATE.md)
 den belegten Betriebsstand und [ARCHITECTURE.md](docs/ARCHITECTURE.md) die Dienste.
 Hetzner betreibt Website, App/API, Quellenworker und private Briefingdienste.
@@ -14,9 +17,9 @@ GitHub `ernisch/helmut-pilot`, Branch `main`, ist die gemeinsame Codebasis.
    Checkout oder Update nachvollziehbar sichern und die Sicherung rücklesen.
    Git-Patches und SHA256-Dateimanifest verwenden. Private Dateien verschlüsselt
    außerhalb von Git sichern.
-2. `origin` prüfen und `git fetch origin` ausführen. Entwicklung auf dem Mac
-   in Codex oder geschütztem Zed. Vom aktuellen `origin/main` auf einem eigenen
-   `codex/`-Branch beginnen. Bei offenen Änderungen oder paralleler Arbeit
+2. `origin` prüfen und `git fetch origin` ausführen. Entwicklung auf dem Mac,
+   unabhängig vom Werkzeug (z. B. Codex, Claude Code, geschütztes Zed). Vom aktuellen
+   `origin/main` auf einem eigenen Branch beginnen. Bei offenen Änderungen oder paralleler Arbeit
    einen getrennten Worktree verwenden. Lokalen `main` nur sauber und
    kollisionsfrei per Fast-Forward aktualisieren. Kein Reset, Clean, Force-Push
    oder automatisches Stash/Pop.

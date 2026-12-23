@@ -257,21 +257,10 @@ alle vier Radar-Abschnitte leer, `pruefung.fehler = [briefing-ohne-tagesanlass]`
 1 Erfolgsquittung mit `ausgabeBeleg`; 1 Lage mit Text. Seit PR „ruhiger Tag“ gilt: Ist ein ruhiger Tag ausdrücklich markiert (`currentHelmutState.emptyState.kind = "quiet"`) und der fehlende Tagesanlass der einzige Befund, zeigt die Verwaltung „Vollständig · Ruhiger Tag“. Tests: 8/8 Modul, 6/6 Route, 5/5 Verwaltungsansichten.
 Auftrag abgeschlossen. Nächster Schritt: Betreiber sieht sich die Verwaltung mit eigenem Login an.
 
-## Oberstes Ziel: Mock100 PASS, dann Helmut sicher live
+## Ziel und naechste Schritte
 
-1. **Mock100 PASS**: exakt **100 gleichzeitig aktive synthetische
-   Mandatsprofile** wurden vollstaendig und nachvollziehbar verarbeitet,
-   ohne kostenpflichtige Helmut KI Modellaufrufe. Beleg: Run 42053461090.
-2. **Danach Helmut sicher live bringen**: die vorbereitete UI und
-   Backend Integration fertigstellen, notwendige Sicherheits-,
-   Datenschutz-, Mandantentrennungs-, Funktions- und
-   Kostenkontrollanforderungen fuer den ersten kleinen
-   Kundenkreis erfuellen; geeigneten Produktstand auf `main`
-   zusammenfuehren und im freigegebenen Hetzner-Betrieb ausrollen.
-3. **Kein Production100 oder Production500 Lasttest.** Der
-   Betreiber hat diese kostenpflichtigen Vollnachweise
-   ausdruecklich verworfen. Kein Mock500 mehr und keine
-   neuen mehrstuendigen Blindtests.
+Mock100 ist bestanden. Ziel und Reihenfolge stehen in [WEITERMACHEN.md](WEITERMACHEN.md).
+Kein Production100 oder Production500 Lasttest, kein Mock500.
 
 Push/Merge/regulaeres Deployment: [Dauerfreigabe11.11.](../AGENTS.md).
 Datenmutation/bezahlter Aufruf: separates GO.
@@ -344,7 +333,7 @@ PR #1052 auf `76b75e37` gemergt; Mock100 bleibt abgeschlossen. [Abnahme](betrieb
 
 ## Genau ein naechster Schritt
 
-Historische alte Anweisungen, darunter [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md), sind keine aktuellen Testauftraege. Alle alten Laufbelege,
-STOPs, UNKNOWNs, Grants und Journale bleiben erhalten.
-Vor konkreten Production Aktionen Wirkung, Risiko,
-Kosten, Nachkontrolle und Rueckweg benennen.
+Quellenprobleme loesen, beginnend mit der Wirkung der Ausgabe vom 23.12.:
+[WEITERMACHEN.md](WEITERMACHEN.md). [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md) und alte Anweisungen
+sind keine Auftraege. Alte Belege, STOPs, UNKNOWNs, Grants und Journale bleiben erhalten.
+Vor konkreten Production Aktionen Wirkung, Risiko, Kosten, Nachkontrolle und Rueckweg benennen.
