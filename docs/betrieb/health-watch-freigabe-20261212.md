@@ -32,11 +32,13 @@ Beide Hetzner-Prüfungen nutzen den vorhandenen Webhook `HELMUT_MONITORING_WEBHO
 
 Inbetriebnahme, jeweils nach Freigabe:
 
-1. Bisherigen Empfänger weiter nutzen (Betreiberentscheidung 22.12.2026). `ssh <server> 'sudo node -' < scripts/ops/alarmziel-pruefen.js` zeigt nur, ob er hinterlegt ist, und die Art des Empfängers. Fehlt er, `HELMUT_MONITORING_WEBHOOK_URL` in `/etc/helmut/app.env` setzen.
+1. Empfänger ist Telegram (Betreiberentscheidung 24.12.2026, ersetzt „bisherigen Empfänger weiter nutzen“). Der Betreiber schreibt seinem Bot `/start`, höchstens 24 Stunden vorher, und gibt den Schlüssel selbst im Terminal ein: `ssh -t <server> 'sudo node /opt/helmut/app/scripts/ops/telegram-einrichten.js'`. Das Programm zeigt den Schlüssel nie, fragt vor dem Eintragen nach und sendet nichts. Die vorherige Datei liegt danach als `/etc/helmut/app.env.vor-telegram` (0600), nach bestätigter Zustellung löschen. `ssh <server> 'sudo node -' < scripts/ops/alarmziel-pruefen.js` zeigt danach nur die Art des Empfängers.
 2. `helmut-health-watch@.service` aus dem geprüften Release installieren, `systemd-analyze verify` und `daemon-reload` ausführen.
 3. Nach eigener Freigabe `helmut-health-watch@betrieb.service` einmal starten. Das sendet die erste echte Nachricht. Erst die beim Empfänger angekommene Nachricht belegt die Zustellung.
 
 Rückweg: vorherige Dienstdatei wieder einsetzen. Ohne Statusverzeichnis sendet die Prüfung nichts und meldet `alarmstand-pfad-fehlt`.
+
+An Telegram gehen ausschließlich Empfängerkennung und Text der Meldung: feste Befundsätze, Codes und Zahlen, keine Kundennamen oder Inhalte. Andere Empfänger erhalten weiter den vollen technischen Umschlag. Schlüssel bei Verdacht mit `/revoke` bei @BotFather tauschen und Schritt 1 wiederholen.
 
 ## Aktivierung und Rückweg
 

@@ -37,9 +37,9 @@ das heutige noch erstellt wird. Gestörte Quellen und fehlende Themen je Kunde s
 ### 2. Störungsmeldung einschalten
 
 Die Überwachung von außen ist seit 23.12. eingeschaltet, GitHub startete sie zuletzt aber nur alle 4 bis 8 Stunden. Die
-Zustellung vom Server ist ein Entwurf: [#1805](https://github.com/ernisch/helmut-pilot/pull/1805),
-dazu [#1804](https://github.com/ernisch/helmut-pilot/pull/1804). Einschalten hat
-der Betreiber am 24.12. freigegeben. Offen: Empfänger klären (gewünscht ist WhatsApp) und Einbau auf dem Server.
+Zustellung vom Server ([#1805](https://github.com/ernisch/helmut-pilot/pull/1805), dazu
+[#1804](https://github.com/ernisch/helmut-pilot/pull/1804)) hat der Betreiber am 24.12. freigegeben, Empfänger ist Telegram.
+Nach der Übernahme offen: [Einbau auf dem Server](betrieb/health-watch-freigabe-20261212.md#alarmzustellung) in einer Mac-Sitzung.
 
 ### 3. Sieben Tage lang gute Ausgaben
 

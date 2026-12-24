@@ -297,6 +297,69 @@ test("Empfängerprüfung nennt Zustand und Art, aber weder Adresse noch andere W
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+// Erfundener Schlüssel, zur Laufzeit gebaut.
+const TG = `${"1".repeat(9)}:${"GEHEIM_x-".repeat(4)}`, TG_URL = `https://api.telegram.org/bot${TG}/sendMessage?chat_id=4242`;
+
+test("Telegram erhält nur Empfänger und Text, andere Empfänger den vollen Umschlag", async () => {
+  const { deliverMonitoringWebhook } = require("../lib/helmut/monitoring-webhook");
+  const sende = async (ziel, antwort) => {
+    const rufe = []; let stand = null;
+    const r = await deliverMonitoringWebhook({ ok: false, state: "neue-stoerung", severity: "kritisch", healthBlockers: ["x"],
+      text: "HELMUT Technik: neue Störung" }, { env: { HELMUT_MONITORING_WEBHOOK_URL: ziel }, sleep: async () => {}, saveState: async s => { stand = s; },
+      fetch: async (url, opts) => { rufe.push({ url: String(url), body: JSON.parse(opts.body) }); return antwort(url); } });
+    return { r, rufe, stand };
+  };
+  const tg = await sende(TG_URL, () => ({ ok: true, status: 200 }));
+  assert.equal(tg.r.sent, true); assert.equal(tg.rufe.length, 1);
+  assert.equal(tg.rufe[0].url, TG_URL.split("?")[0]);
+  assert.deepEqual(tg.rufe[0].body, { chat_id: "4242", text: "HELMUT Technik: neue Störung", link_preview_options: { is_disabled: true } });
+  const sonst = await sende("https://alarm.example.com/hook", () => ({ ok: true, status: 200 }));
+  assert.equal(sonst.rufe[0].url, "https://alarm.example.com/hook"); assert.equal(sonst.rufe[0].body.event_type, "alarm");
+  // Weder die ganze Adresse noch der Schlüssel allein erreicht den gespeicherten Zustellstatus.
+  const kaputt = await sende(TG_URL, url => { throw Error(`fetch failed ${url} ${TG}`); });
+  assert.equal(kaputt.r.sent, false); assert.equal(kaputt.rufe.length, 3);
+  assert.doesNotMatch(JSON.stringify([kaputt.r, kaputt.stand]), /GEHEIM/);
+});
+
+test("Telegram wird ohne Anzeige des Schlüssels eingetragen; ohne Zustimmung ändert sich nichts", async () => {
+  const { richteEin } = require("./ops/telegram-einrichten");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-telegram-")), datei = path.join(dir, "app.env");
+  const start = (id, first_name, type = "private", text = "/start") => ({ message: { chat: { id, first_name, type }, text } });
+  const lauf = async (inhalt, { updates = [start(4242, "Beispiel")], antworten = ["j", "j"], key = TG, waehrend } = {}) => {
+    fs.writeFileSync(datei, inhalt, { mode: 0o640 }); fs.chmodSync(datei, 0o640);
+    const gezeigt = [], methoden = [], offen = [...antworten];
+    let fehler = null;
+    try {
+      await richteEin({ datei, sage: t => gezeigt.push(t),
+        frage: async (t, verdeckt) => { gezeigt.push(t); if (verdeckt) return key + "\n"; waehrend?.(); return offen.shift() ?? "n"; },
+        fetch: async url => { methoden.push(url.split("/").at(-1));
+          return { json: async () => url.endsWith("getMe") ? { ok: true, result: { username: "beispiel_bot" } } : { ok: true, result: updates } }; } });
+    } catch (error) { fehler = error.message; }
+    assert.doesNotMatch(gezeigt.join() + fehler, /GEHEIM/); assert.ok(!methoden.includes("sendMessage"));
+    return { fehler, inhalt: fs.readFileSync(datei, "utf8"), gezeigt: gezeigt.join("\n") };
+  };
+  try {
+    const neu = await lauf("A=1\nB=2");
+    assert.equal(neu.fehler, null); assert.equal(neu.inhalt, `A=1\nB=2\nHELMUT_MONITORING_WEBHOOK_URL=${TG_URL}\n`);
+    assert.equal(fs.statSync(datei).mode & 0o777, 0o640); assert.equal(fs.readFileSync(datei + ".vor-telegram", "utf8"), "A=1\nB=2");
+    assert.equal(fs.statSync(datei + ".vor-telegram").mode & 0o777, 0o600);
+    assert.deepEqual(require("./ops/alarmziel-pruefen").pruefe(neu.inhalt), { gesetzt: true, eintraege: 1, gueltig: true, empfaengerart: "Telegram" });
+    assert.equal(require("./ops/alarmziel-pruefen").pruefe(`HELMUT_MONITORING_WEBHOOK_URL=${TG_URL.split("?")[0]}`).gueltig, false);
+    const alt = "A=1\nHELMUT_MONITORING_WEBHOOK_URL=https://alt.example.com/x\nB=2\n";
+    assert.equal((await lauf(alt)).inhalt, `A=1\nHELMUT_MONITORING_WEBHOOK_URL=${TG_URL}\nB=2\n`);
+    for (const fall of [{ antworten: ["j", "n"] }, { antworten: ["n"] }, { updates: [] }, { key: "falsch" },
+      { updates: [start(-5, "Gruppe", "group"), start(7, "Fremd", "private", "hallo")] }]) {
+      const r = await lauf(alt, fall); assert.ok(r.fehler); assert.equal(r.inhalt, alt);
+    }
+    // Zwei Personen haben den Bot gestartet: Gewählt wird nur, wer bestätigt ist.
+    const zwei = await lauf("A=1\n", { updates: [start(7, "Fremd"), start(4242, "Beispiel")], antworten: ["n", "j"] });
+    assert.match(zwei.inhalt, /chat_id=4242\n$/); assert.match(zwei.gezeigt, /„Fremd“/);
+    const parallel = await lauf("A=1\n", { waehrend: () => fs.writeFileSync(datei, "A=9\n") });
+    assert.match(parallel.fehler, /geändert/); assert.equal(parallel.inhalt, "A=9\n");
+    assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".neu-")), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("Hetzner-Dienst trägt Merkstand und ausreichende Laufzeit, ohne zusätzliche Einheit", () => {
   const dir = path.join(__dirname, "..", "infra", "hetzner");
   const dienst = fs.readFileSync(path.join(dir, "helmut-health-watch@.service"), "utf8");

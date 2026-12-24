@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
 const { parseEnv } = require("node:util");
 const NAME = "HELMUT_MONITORING_WEBHOOK_URL";
-const DIENSTE = [["Slack", /^hooks\.slack\.com$/], ["Discord", /^(www\.)?discord(app)?\.com$/],
+const DIENSTE = [["Slack", /^hooks\.slack\.com$/], ["Discord", /^(www\.)?discord(app)?\.com$/], ["Telegram", /^api\.telegram\.org$/],
   ["Zapier", /^hooks\.zapier\.com$/], ["Make", /\.make\.com$/],
   ["Microsoft", /(\.webhook\.office\.com|\.logic\.azure\.com|\.powerplatform\.com)$/]];
 
@@ -17,7 +17,8 @@ function pruefe(inhalt) {
   if (!wert) return { gesetzt: false, eintraege };
   let url = null;
   try { url = new URL(wert); } catch { /* bleibt ungültig */ }
-  return { gesetzt: true, eintraege, gueltig: url?.protocol === "https:",
+  return { gesetzt: true, eintraege, gueltig: url?.protocol === "https:"
+    && (url.hostname !== "api.telegram.org" || (/^\/bot\d+:[\w-]+\/sendMessage$/.test(url.pathname) && /^\d+$/.test(url.searchParams.get("chat_id") || ""))),
     empfaengerart: (url && DIENSTE.find(([, muster]) => muster.test(url.hostname))?.[0]) || "sonstiger" };
 }
 
