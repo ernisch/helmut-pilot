@@ -6831,7 +6831,9 @@ function uiStandText() {
 
 // Inhalte erscheinen nie ohne Zeitangabe: Fehlt der Zeitpunkt, steht das da, statt sie als heutige wirken zu lassen.
 function renderHstandHeader(mitInhalt = false) {
-  const stand = uiStandText() || (mitInhalt && !previewMode ? "Stand: nicht bekannt" : "");
+  // Ohne Vorgänge von gestern steht auch kein Stand von gestern über der leeren Seite.
+  const nurVortag = briefing?.reason === "tagespaket-fehlt" && !briefing.gespeicherterNachweis?.erzeugtAm;
+  const stand = (!nurVortag || mitInhalt ? uiStandText() : "") || (mitInhalt && !previewMode ? "Stand: nicht bekannt" : "");
   return `
     ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
     ${stand ? `<div class="hstand-head ui-briefing-status">

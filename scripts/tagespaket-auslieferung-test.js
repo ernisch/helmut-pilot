@@ -1531,6 +1531,9 @@ function bindeTeststand(f) {
     A.match(kunde.briefing, /data-ui-stand[\s\S]*?Stand: gestern, \d{2}:\d{2} Uhr/); A.match(kunde.briefing, /Synthetischer Vorgang von gestern/);
     A.doesNotMatch(kunde.briefing, /Stand: heute|nicht verfügbar|teilweise|unvollständig/);
     A.match(kunde.lage, /data-lage-stand>Stand: gestern/);
+    const ohne = require("./lib/briefing-ansichten")({ ...antwort, vortagBriefing: undefined }, spaeter.toISOString(), profile).html;
+    A.doesNotMatch(ohne.briefing, /data-ui-stand/); A.match(ohne.briefing, /Ihr Briefing für heute wird noch erstellt\./);
+    A.match(ohne.lage, /data-lage-stand>Stand: gestern/);
   });
   console.log(`\n${n} PASS, 0 FAIL`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
