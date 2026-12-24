@@ -479,6 +479,76 @@ async function main() {
       JSON.stringify(mitLeerenZeilen.zurueckgestellt));
   }
 
+  // ═══════════════════════════════════════════════════════════════════════════════════════
+  abschnitt("12 · Historische, externe und gesperrte Faelle bleiben sichtbar, sind aber keine aktiven Fehler");
+  {
+    const keineAktivenBlockierten = async () => ({ verfuegbar: true, blockiert: 665,
+      aktuell: 0, altbestand: 665, extern: 0, gesperrt: 0,
+      nachTyp: { document_understanding: 175, source_fetch: 490 } });
+    const alt = await status(kennzahlen({ wartend: 0, endgueltig_fehler: 2575,
+      endgueltig_fehler_aktuell: 0, endgueltig_fehler_altbestand: 2575 }),
+    { blockierte: keineAktivenBlockierten });
+    check("12.1 Historischer Endbestand ist sichtbar, aber nicht mehr aktiv kritisch",
+      alt.zustand === "gruen"
+      && (alt.befunde || []).includes("endgueltige-fehler-altbestand:2575")
+      && (alt.befunde || []).includes("dauerhaft-blockiert-altbestand:665")
+      && !(alt.befunde || []).includes("endgueltige-fehler:2575")
+      && !(alt.befunde || []).includes("dauerhaft-blockiert:665"),
+      `${alt.zustand} ${JSON.stringify(alt.befunde)}`);
+    check("12.2 Kennzahlen zeigen gesamt und aktuell getrennt",
+      alt.kennzahlen.endgueltigFehler === 2575
+      && alt.kennzahlen.endgueltigFehlerAktuell === 0
+      && alt.kennzahlen.endgueltigFehlerAltbestand === 2575
+      && alt.blockiert.anzahl === 665 && alt.blockiert.aktuell === 0,
+      JSON.stringify({ k: alt.kennzahlen, b: alt.blockiert }));
+
+    const neu = await status(kennzahlen({ wartend: 0, endgueltig_fehler: 2576,
+      endgueltig_fehler_aktuell: 1, endgueltig_fehler_altbestand: 2575 }),
+    { blockierte: keineAktivenBlockierten });
+    check("12.3 Ein neuer endgueltiger Fehler bleibt kritisch und sichtbar",
+      neu.zustand === "kritisch" && (neu.befunde || []).includes("endgueltige-fehler:1"),
+      `${neu.zustand} ${JSON.stringify(neu.befunde)}`);
+    const blockNeu = await status(kennzahlen({ wartend: 0, endgueltig_fehler: 2575,
+      endgueltig_fehler_aktuell: 0, endgueltig_fehler_altbestand: 2575 }),
+    { blockierte: async () => ({ verfuegbar: true, blockiert: 666, aktuell: 1,
+      altbestand: 665, extern: 0, gesperrt: 0, nachTyp: { document_understanding: 176, source_fetch: 490 } }) });
+    check("12.4 Ein neuer dauerhaft blockierter echter Fehler bleibt kritisch",
+      blockNeu.zustand === "kritisch" && (blockNeu.befunde || []).includes("dauerhaft-blockiert:1"),
+      `${blockNeu.zustand} ${JSON.stringify(blockNeu.befunde)}`);
+
+    const texte = [
+      ...Array(12).fill("zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben"),
+      ...Array(2).fill("zurueckgestellt: titel-only: mandatsthema-nicht-erkannt")
+    ];
+    const eintraege = texte.map((text) => ({ text, erstellt: "2026-12-19T00:03:49Z",
+      faellig: "2026-12-19T00:03:49Z" }));
+    const nurExtern = await status(kennzahlen({
+      wartend: 12, aeltester_faelliger_s: 0, aeltester_offener_s: 6 * 24 * H,
+      max_mandatswartezeit_s: 0, ueberfaellige_mandate_wartezeit: 0, nur_titel: 2
+    }), { gruende: async () => ({ verfuegbar: true, anzahl: 14, gelesen: 14, limit: 1000,
+      vollstaendig: true, texte, eintraege }) });
+    check("12.5 Rechte-/Themenfaelle sind sichtbar, aber kein aktiver Rueckstand",
+      nurExtern.zustand === "gruen"
+      && nurExtern.kennzahlen.wartendAktuell === 0
+      && nurExtern.kennzahlen.wartendExternBlockiert === 12
+      && nurExtern.kennzahlen.wartendNurTitel === 2
+      && (nurExtern.befunde || []).includes("extern-blockiert:12"),
+      `${nurExtern.zustand} ${JSON.stringify(nurExtern.befunde)} ${JSON.stringify(nurExtern.kennzahlen)}`);
+
+    const echtAlt = await status(kennzahlen({ wartend: 1, aeltester_offener_s: 25 * H,
+      max_mandatswartezeit_s: 0, ueberfaellige_mandate_wartezeit: 0 }), {
+      gruende: async () => ({ verfuegbar: true, anzahl: 1, gelesen: 1, limit: 1000,
+        vollstaendig: true, texte: ["zurueckgestellt: unbekannter-grund"],
+        eintraege: [{ text: "zurueckgestellt: unbekannter-grund",
+          erstellt: "2026-08-16T11:00:00Z", faellig: "2026-08-16T11:00:00Z" }] }) });
+    check("12.6 Ein echter alter wartender Auftrag bleibt kritisch",
+      echtAlt.zustand === "kritisch" && echtAlt.kennzahlen.wartendAktuell === 1,
+      `${echtAlt.zustand} ${JSON.stringify(echtAlt.befunde)}`);
+    check("12.7 Rechte- und Themenfaelle werden getrennt klassifiziert",
+      SP.klassifiziereZurueckstellgrund("zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben") === "extern"
+      && SP.klassifiziereZurueckstellgrund("zurueckgestellt: titel-only: mandatsthema-nicht-erkannt") === "titel");
+  }
+
   console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}`);
   process.exit(fail === 0 ? 0 : 1);
 }
