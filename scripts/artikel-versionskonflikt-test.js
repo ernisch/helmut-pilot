@@ -90,11 +90,15 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       A.equal(r.teilfehler, undefined); A.equal(r.abrufErgebnis.analyse.length, 1);
       A.equal(w.q.alle().length, 1); A.equal(w.q.alle()[0].payload.artikelFehler, undefined);
       A.deepEqual(w.kanonisch.get(amtlich.id), fund);
+      // Der Suchindex mischt und vertauscht Anfuehrungszeichen (belegt 24.12.2026).
+      for (const title of ['Synthetischer Bericht zur „Vorsorge" - Deutscher Bundestag', "Synthetischer Bericht zur “Vorsorge„ - Deutscher Bundestag"]) {
+        w.kanonisch.set(amtlich.id, { ...fund, title });
+        A.deepEqual(await w.native([amtlich.id], { [amtlich.id]: stand }), [gebunden(amtlich)]);
+      }
       for (const diff of [{ source_id: "fremde-quelle" }, { quellenabrufpfad: "rp-fremd" },
         { source_id: quelle === "general-hib" ? "process-hib-arbeit-soziales" : "general-hib" },
         { title: "Synthetischer Bericht zur anderen Vorsorge - Deutscher Bundestag" },
         { title: 'Synthetischer Bericht zur "vorsorge" - Deutscher Bundestag' },
-        { title: 'Synthetischer Bericht zur „Vorsorge" - Deutscher Bundestag' },
         { source_name: "Anderer Herausgeber" }, { link_type: "indirect" },
         { url: "https://example.invalid/1234" }, { published_at: "2026-11-13T10:22:00Z" }]) {
         w.kanonisch.set(amtlich.id, { ...fund, ...diff });
@@ -1418,13 +1422,27 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       ...w.deps, env: { ...env, HELMUT_VERSTEHEN_CAS: "on" }
     }, { auftragsDeadlineMs: now + 120000 });
     A.equal(rest.kanonischerJobId, jobId);
-    for (const diff of [{ originalUrl: undefined }, { originalUrl: "https://news.google.com.example.org/rss/articles/Hib_123" },
-      { title: "Überarbeiteter Bericht - Deutscher Bundestag" }, { content: "Abweichender Text der Suchfundstelle." }]) {
-      w.items = [{ ...eingang, ...diff }];
-      const konflikt = await w.run();
-      A.equal(konflikt.abrufErgebnis.art, "teilweise");
-      A.deepEqual(konflikt.abrufErgebnis.analyse, []);
+    // Abweichender Text bleibt ein offener Fehler.
+    w.archiv.delete(key(fund));
+    w.items = [{ ...eingang, content: "Abweichender Text der Suchfundstelle." }];
+    const konflikt = await w.run();
+    A.equal(konflikt.abrufErgebnis.art, "teilweise");
+    A.deepEqual(konflikt.abrufErgebnis.analyse, []);
+    w.archiv.delete(key(D.toRawDocumentRow(w.items[0]))); w.q = erzeugeSpeicherWarteschlange({ now: () => now });
+    // Gleiche Adresse und Überschrift ohne eigenen Text: derselbe Artikel, egal über welchen Suchlink.
+    for (const originalUrl of [undefined, "https://news.google.com.example.org/rss/articles/Hib_123"]) {
+      w.items = [{ ...eingang, originalUrl }];
+      A.deepEqual((await w.run()).abrufErgebnis.analyse, [{ rohId: amtlich.id, stand, jobId }]);
     }
+    A.equal(w.q.alle().length, 0);
+    // Eine andere Überschrift gilt nie als gelesen und bekommt einen eigenen Auftrag.
+    const neu = { ...eingang, title: "Überarbeiteter Bericht - Deutscher Bundestag" }, neuStand = R.standHash(D.toRawDocumentRow(neu));
+    for (const k of [...w.archiv.keys()]) if (k !== key(amtlich)) w.archiv.delete(k);
+    w.items = [neu]; w.calls.length = 0;
+    const eigen = await w.run();
+    A.equal(eigen.abrufErgebnis.art, "rohfassungen");
+    A.deepEqual(eigen.abrufErgebnis.analyse.map(a => a.stand), [neuStand]);
+    A.deepEqual(w.calls.map(c => [c.payload.quellenstaende[amtlich.id], c.payload.artikelFehler]), [[neuStand, undefined]]);
     A.deepEqual(w.forbidden, []);
   });
   await test("WirtschaftsWoche: textlose Suchdubletten mit verschiedenen Rubrikzeilen", async () => {
@@ -1457,8 +1475,11 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(w.q.alle().length, 0, "Kein zweiter Auftrag für die Fundstelle");
     A.deepEqual(w.kanonisch.get(bestand.id), bestand);
     const falsch = { ...zwei, title: "Pflegereform: Andere Drucksache - WirtschaftsWoche" };
-    w.items = [falsch];
-    A.equal((await w.run()).abrufErgebnis.art, "teilweise");
+    w.archiv.delete(key(fund)); w.items = [falsch]; w.calls.length = 0;
+    const eigen = await w.run();
+    A.equal(eigen.abrufErgebnis.art, "rohfassungen"); A.equal(eigen.kanonischHaengend, undefined);
+    A.deepEqual(w.calls.map(c => [c.payload.quellenstaende[bestand.id], c.payload.artikelFehler]),
+      [[R.standHash(D.toRawDocumentRow(falsch)), undefined]], "Andere Überschrift: eigener Auftrag, kein Eingangsfehler");
     A.deepEqual(w.forbidden, []);
   });
   await test("taz: belegter Verlagsalias erhält den geparkten Nur-Titel-Auftrag", async () => {
@@ -1491,13 +1512,13 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     A.equal(r.kanonischHaengend, 1);
     A.deepEqual(w.q.alle(), [], "Keine zusätzliche Analyse und kein neuer Fehlerauftrag");
     A.deepEqual(w.kanonisch.get(bestand.id), bestand);
-    for (const diff of [{ title: "Andere Überschrift - taz.de" }, { source_type: "committee" },
-      { published_at: "2026-11-13T10:01:00Z" }, { summary: "Eigenständiger Auszug" },
-      { url: "https://taz.de/andere-quelle" }]) {
+    for (const [diff, dublette] of [[{ title: "Andere Überschrift - taz.de" }, false], [{ source_type: "person" }, false],
+      [{ published_at: "2026-11-13T10:01:00Z" }, false], [{ url: "https://taz.de/andere-quelle" }, false],
+      [{ source_type: "committee" }, true], [{ summary: "Eigenständiger Auszug" }, true]]) {
       w.kanonisch.set(bestand.id, { ...bestand, ...diff });
       await A.rejects(w.native([fund.id], { [fund.id]: R.standHash(fund) }), error =>
         error.message === "quellenstand-metadatenabweichung"
-          && S.leseRohdokumentKonfliktBeleg(error)?.aussDublette === false);
+          && S.leseRohdokumentKonfliktBeleg(error)?.aussDublette === dublette);
     }
     A.deepEqual(w.forbidden, []);
   });
@@ -1595,15 +1616,17 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
         { ...geparkt, payload: { ...geparkt.payload, quellenstaende: { [bestand.id]: R.standHash(fund) } } }]) {
         w.deps.request = async endpoint => (await antwort(endpoint)).length && status ? [status] : [];
         w.calls.length = 0;
-        const konflikt = await w.run();
-        A.equal(konflikt.abrufErgebnis.art, "teilweise");
-        A.deepEqual(konflikt.abrufErgebnis.analyse, []);
-        A.equal(w.calls.length, 1);
-        A.equal(w.calls[0].payload.artikelFehler, "quellenstand-nicht-bestaetigt");
+        // Ohne passenden Nur-Titel-Auftrag bekommt die andere Überschrift einen eigenen Auftrag.
+        const eigen = await w.run();
+        A.equal(eigen.abrufErgebnis.art, "rohfassungen");
+        A.deepEqual(eigen.abrufErgebnis.analyse.map(a => a.stand), [R.standHash(fund)]);
+        A.deepEqual(w.calls.map(c => [c.payload.quellenstaende[fund.id], c.payload.artikelFehler]), [[R.standHash(fund), undefined]]);
       }
       w.deps.request = antwort;
       w.source.payload.quelle = { ...quelle, url: "https://www.beispielverlag.de/rss" };
-      A.equal((await w.run()).abrufErgebnis.art, "teilweise", "Ein fremder Abrufweg darf keinen Titelauftrag übernehmen");
+      const fremderWeg = await w.run();
+      A.equal(fremderWeg.kanonischHaengend, undefined, "Ein fremder Abrufweg darf keinen Titelauftrag übernehmen");
+      A.deepEqual(fremderWeg.abrufErgebnis.analyse.map(a => a.stand), [R.standHash(fund)]);
       A.deepEqual(w.forbidden, []);
     }
   });

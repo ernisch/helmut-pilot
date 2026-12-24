@@ -161,6 +161,13 @@ test("Der bisherige Eintrag wird fortgeschrieben, auch wenn die neue Überschrif
   A.equal((await U.resolveVorgang(cluster, deps({ findeAmtlicheDirektfassung: async () => null }))).resolution, "neu");
   const stoerung = await U.resolveVorgang(cluster, deps({ findeAmtlicheDirektfassung: async () => { throw Error("Leseweg gestört"); } }));
   A.equal(stoerung.resolution, "bestand-lesefehler"); A.equal(stoerung.begruendung, "bundestagsseite-lesefehler");
+  A.equal((await U.resolveVorgang(cluster, deps({ findeAmtlicheDirektfassung: async () => { throw Error("amtliche-direktfassung-bestand-mehrdeutig"); } }))).resolution, "neu");
+  // Auch die eigene Seite einer Behörde bleibt mit neuem Titel derselbe Eintrag.
+  const behoerde = { sourceId: "fach-beispiel-rss", sourceName: "Beispielamt", sourceType: "official", retrievalPathId: "rp-fach-beispiel-rss", url: "https://www.beispielamt.example/bericht" };
+  const bericht = D.toRawDocumentRow(ergebnis({ ...behoerde, title: "Beispielbericht 51/2026" }));
+  const amt = await U.resolveVorgang(U.clusterRawDocuments([bericht])[0], deps({ listVorgangDocuments: async () => [D.toRawDocumentRow(ankuendigung(behoerde))],
+    findeAmtlicheDirektfassung: async id => id === bericht.id ? { ko_id: ko.id, vorgang_id: ko.vorgang_id, ko_version: 3 } : null }));
+  A.equal(amt.resolution, "bestand", JSON.stringify(amt.spuren)); A.equal(amt.existing.id, ko.id);
   // Andere Quellen fragen den zusätzlichen Leseweg nicht.
   const fremd = D.toRawDocumentRow(ergebnis({ url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1000002" }));
   A.equal((await U.resolveVorgang(U.clusterRawDocuments([fremd])[0], deps({ findeAmtlicheDirektfassung: async () => A.fail("nicht fragen") }))).resolution, "neu");

@@ -402,6 +402,7 @@ async function pruefeSuchwegKarte() {
     const overrides = { enabled: () => true, aiEnabled: () => true,
       acquireLock: async () => ({ granted: true }), releaseLock: async () => {},
       getExisting: async () => null, findVorgangCandidates: async () => [],
+      findeAmtlicheDirektfassung: async () => null, getExistingStreng: async () => null,
       verstehenVertrag: () => null, clusterWache: null, gateMode: () => "off", priorityEnabled: () => false,
       canSpend: async () => ({ allowed: true }), modelName: () => "lokale-attrappe", logSkip: () => {},
       requestUnderstanding: async prompt => {
