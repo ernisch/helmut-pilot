@@ -22,7 +22,7 @@ Beide Hetzner-Prüfungen nutzen den vorhandenen Webhook `HELMUT_MONITORING_WEBHO
 
 - **Altbestand:** `auftraege-terminal-offen`, `analyse-ausgang-ungeklaert` und `warteschlange-kritisch` gelten nur mit neuen Zeilen als neu. Maßgeblich sind die Zeitstempel der Zeilen, nicht die Summe. Die Gesamtzahl steht in jeder Nachricht. Kein Eintrag wird geändert, und das Journal nennt weiter alle Befunde.
 - **Neue kritische Störung:** Der nächste Prüflauf meldet sie, auch wenn am selben Tag schon ein Alarm kam. Das gilt für neue Fälle eines bekannten Befunds und für eine behobene Störung, die wieder auftritt. Die Technikprüfung läuft halbstündlich, mehrere Fälle dazwischen stehen in einer Nachricht.
-- **Klartext:** Jede Zeile nennt den Befund auf Deutsch und dahinter den Code in eckigen Klammern.
+- **Einfache Sprache (Betreiberentscheidung 24.12.2026):** Rot heißt neues ernstes Problem, Gelb Hinweis oder nur Bekanntes, Grün kein Befund. Jede Nachricht sagt, was los ist, was das heißt und was zu tun ist. Die Befundcodes stehen am Ende. Wird die Nachricht zu lang, entfallen zuerst die Erklärungen, dann ganze Punkte mit Hinweis auf deren Zahl.
 - **Keine Wiederholungen:** Jeder Fall wird nur einmal gemeldet, eine anhaltende Störung ebenso. Unkritische Warnungen wie `lease-abgelaufen` melden sich höchstens einmal je Berliner Tag. Ein Ausfall der Morgenausgabe gilt an jedem Tag als neu, eine stehende Quellenlücke nur beim ersten Auftreten.
 - **Unlesbarer Zustand:** Er gilt nicht als Behebung. Lassen sich neue Fälle nicht zählen, meldet die Prüfung `neuzaehlung-nicht-lesbar` und holt den Zeitraum später nach.
 - **Erster Lauf:** Ohne Merkstand gelten die letzten 24 Stunden als neu, alles Ältere als Altbestand. Diese Grenze bleibt bis zur ersten bestätigten Zustellung stehen.
@@ -30,7 +30,21 @@ Beide Hetzner-Prüfungen nutzen den vorhandenen Webhook `HELMUT_MONITORING_WEBHO
 - **Exitcode:** Offene Befunde beenden den Dienst weiterhin mit Fehlerstatus, auch wenn sie bekannt sind.
 - **Grenze:** Fällt der ganze Server aus, kommt keine Nachricht. Dann fehlt beim Empfänger die tägliche Nachricht. Der Morgenlauf ohne Befund sendet nichts; ob er lief, zeigt nur das Journal. Die Supabase-Metrikprüfung schreibt weiter nur ins Journal.
 
-Inbetriebnahme, jeweils nach Freigabe:
+### Wenn der Betreiber einen Screenshot der Meldung schickt
+
+Gilt für jede KI. Der Betreiber ist Unternehmer und will das Problem damit abgeben.
+
+1. Codes unter „Für deine KI“ in `lib/helmut/betriebsmonitor.js` (`BEFUNDE`) nachschlagen, dort steht, wann sie entstehen.
+2. Ursache auf Hetzner und in der Datenbank **nur lesend** suchen: `journalctl -u 'helmut-health-watch@*'` zur Uhrzeit der Meldung, danach den betroffenen Dienst. Prüfen, ob das Problem noch besteht.
+3. Fehler im Code eigenständig beheben: Branch, Test, PR, Merge und Nachkontrolle nach [AGENTS.md](../../AGENTS.md).
+4. Was dort eine Freigabe braucht (z. B. Kundendaten, Kosten, Schlüssel, Zeitpläne), als eine einfache Ja/Nein-Frage stellen. Der Screenshot ist keine Freigabe.
+5. In einfachen Worten antworten: Was war los, was ist gelöst, was muss der Betreiber noch tun.
+
+### Einrichtung
+
+**Eingerichtet am 24.12.2026.** Erste Nachricht 18:18 Uhr, Empfang vom Betreiber bestätigt, beide Timer laufen. Vorherige Dienstdatei: `/root/helmut-health-watch@.service.vor-telegram`. Die Dienstdatei stammt aus Git, `infra/` liegt nicht im Release. Noch offen: `/etc/helmut/app.env.vor-telegram` nach Zustimmung löschen.
+
+Schritte, jeweils nach Freigabe:
 
 1. Empfänger ist Telegram (Betreiberentscheidung 24.12.2026, ersetzt „bisherigen Empfänger weiter nutzen“). Der Betreiber schreibt seinem Bot `/start`, höchstens 24 Stunden vorher, und gibt den Schlüssel selbst im Terminal ein: `ssh -t <server> 'sudo node /opt/helmut/app/scripts/ops/telegram-einrichten.js'`. Das Programm zeigt den Schlüssel nie, fragt vor dem Eintragen nach und sendet nichts. Die Datei vor der ersten Einrichtung liegt danach als `/etc/helmut/app.env.vor-telegram` (0600), nach bestätigter Zustellung löschen. Sie ist nur für den Rückweg direkt nach dem Einbau gedacht, später nur die Zeile `HELMUT_MONITORING_WEBHOOK_URL` ändern. `ssh <server> 'sudo node -' < scripts/ops/alarmziel-pruefen.js` zeigt danach nur die Art des Empfängers.
 2. Prüfen, dass `HELMUT_TESTLAUF_KOMMUNIKATION` nicht auf `gesperrt` steht. `helmut-health-watch-betrieb.timer` und `helmut-health-watch-morgen.timer` anhalten, sonst sendet der nächste Lauf ohne Schritt 3 von selbst. Dann `helmut-health-watch@.service` aus dem geprüften Release installieren, `systemd-analyze verify` und `daemon-reload` ausführen.
