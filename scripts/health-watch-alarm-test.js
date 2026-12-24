@@ -166,11 +166,12 @@ test("Verpasste Fälle gehen auch bei Altbestand, am Folgetag und bei gekürztem
   ok = false; alt.neueFaelle[B.terminal] = ["2026-12-22T08:30:00Z"]; await alt.lauf("2026-12-22T08:42:00Z", ALT);
   ok = true; alt.neueFaelle[B.terminal] = [];
   assert.equal((await alt.lauf("2026-12-22T09:12:00Z", ALT)).art, "nachmeldung");
-  assert.match(alt.gesendet[1].text, /noch nicht gemeldet werden:\n- .*terminal-offen\] \(zuerst 22\.12\.26, 09:42 Uhr/);
+  assert.match(alt.gesendet[1].text, /noch nicht gemeldet werden:\n- .*terminal-offen\] \(zuerst 22\.12\.26, 09:42 Uhr\)\n/);
+  assert.equal(alt.gesendet[1].text.split("zuerst").length, 2, "Altbestand ist älter und trägt keinen Zeitpunkt");
   assert.match(alt.gesendet[1].text, /weiter offen:\n(- .*\n)*- .*terminal-offen\]/, "der offene Altbestand bleibt genannt");
   // Besteht oder wiederholt sich die Störung, nennt die neue Meldung den ersten Zeitpunkt.
   const morgen = welt({ modus: "morgen", antwort });
-  ok = false; await morgen.lauf("2026-12-22T06:36:00Z", [B.ausgabeFehlt]);
+  ok = false; await morgen.lauf("2026-12-22T06:36:00Z", [B.ausgabeFehlt]); await morgen.lauf("2026-12-22T07:36:00Z", [B.ausgabeFehlt]);
   ok = true; assert.equal((await morgen.lauf("2026-12-23T06:36:00Z", [B.ausgabeFehlt])).art, "alarm");
   assert.match(morgen.gesendet[0].text, /Neu:\n- .*\(zuerst 22\.12\.26, 07:36 Uhr\)$/);
   assert.equal((await morgen.lauf("2026-12-23T07:36:00Z", [])).art, null, "zugestellt ist nicht verpasst");
