@@ -69,6 +69,25 @@ einen eigenen Vorgang und je eine reguläre Auswertung im bestehenden Tagesbudge
 sind die übrigen fünf Artikel. Zwei Vorgänge melden `breg-quellenfassung-original-nicht-bestaetigt` beim Speichern,
 einer `betriebskosten-abschluss-unbestaetigt`. `quellenstand-nicht-bestaetigt` (zwei bis fünf je Tag) ist eine eigene Ursache.
 
+## Nachtrag 24.12.2026 (2): übrige Artikelfehler
+
+Belegt aus Production (lesend) und lokal nachgestellt: `scripts/artikelfehler-dreitage-test.js` spielt drei Tage mit
+15 Fällen dieser Art (8 Abrufe je Tag, echte Speicherung und Auftragslogik, erfundene Texte). Stand `53b439a4`: 1 von 15 ohne Fehler, danach 15 von 15.
+
+| Fehler | Ursache | Änderung |
+|---|---|---|
+| `quellenstand-nicht-bestaetigt` | Suchtreffer ohne Text nennen Verlag, Überschrift, Uhrzeit oder Anführungszeichen anders. | Gleiche Überschrift: gebunden an den gespeicherten Artikel. Andere Überschrift: eigener Auftrag, nie als gelesen gewertet (`textloserFund`). |
+| Text nie gelesen (ohne Fehlermeldung) | Kam der Suchtreffer zuerst, blieb er maßgeblich, auch wenn das Original mit Text folgte. | Original mit Text ersetzt den Treffer ohne Text, beide bleiben im Archiv (`originalNachTextlosemFund`). |
+| `breg-quellenfassung-original-nicht-bestaetigt` | Die Datenbankfunktion kennt nur einen Suchweg. | Durch die Ersetzung vor dem Speichern nicht mehr nötig. Keine Migration. |
+| `modellausgang-unbekannt` | Feste 20 Sekunden für die KI-Antwort. Alle 15 Fälle seit November brachen genau dort ab, obwohl eine erlaubte Antwort (3000 Token) rund 31 Sekunden braucht. | Bis 35 Sekunden, wenn der Auftrag die Zeit hat. Reserven unverändert (`kiAntwortfristMs`). |
+| `quellenkontext-hostwechsel` (BIBB) | Vergleich mit statt ohne `www.`. | Gleiche Regel wie der Abruf. |
+| `themenpruefung-wartet-auf-text` | Petitionsübersichten warteten auf einen Text, den niemand abholte. | `originaltexte.nachlesen` holt ihn, Karten zuerst. |
+| Alte Meldung am Folgetag wieder neu | Eine vollständige Informationsausgabe schloss das Tagesfenster nicht. | Aus [#1804](https://github.com/ernisch/helmut-pilot/pull/1804) übernommen. |
+
+**Bleibt offen:** Vor der Korrektur gesperrte Vorgänge (4 Regierung, 11 Kosten) bleiben gesperrt; Entsperren wäre eine
+Datenänderung und braucht die Freigabe des Betreibers. Artikel ohne Rechte des Herausgebers bleiben ungelesen.
+Einzelne verworfene KI-Antworten (zwei in drei Tagen) sind gewollt: Die Prüfung lehnt Unbelegtes ab.
+
 ## Grenzen
 
 - Ausfälle fremder Webseiten und die Antworten der echten KI auf neue Artikel sind lokal nicht belegbar.

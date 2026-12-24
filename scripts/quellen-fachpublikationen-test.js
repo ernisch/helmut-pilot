@@ -41,6 +41,8 @@ for (const [quelle, seite, tag] of beispiele) {
       fetchUrl: async (url, depth, options) => {
         assert.equal(depth, 0);
         assert.equal(options.fachpublikation, true);
+        // Dieselbe Regel wie die echte Hostpruefung im Abruf: Vergleich ohne fuehrendes www.
+        assert.equal(options.allowedHost, new URL(url).hostname.replace(/^www\./u, ""));
         if (quelle.bekanntgabe && url === quelle.bekanntgabe) return { status: 200, body: bekanntgabe, finalUrl: url };
         assert.equal(url, quelle.url);
         return { status: 200, body, finalUrl };

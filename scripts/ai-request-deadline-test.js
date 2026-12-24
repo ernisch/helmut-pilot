@@ -135,6 +135,13 @@ function finished(expectSuccess) {
         finished(true);
       });
     }
+    await check("Freie Auftragszeit verlaengert Socket und Gesamtfrist bis 35000ms", async () => {
+      reset(); mode = "ok"; delete process.env.HELMUT_KI_TIMEOUT_MS;
+      await ai.requestStructuredJson("synthetischer Testprompt ohne Personen", { type: "object" }, { callType: "synthetischer-deadline-test" },
+        undefined, { deadlineMs: Date.now() + 120000 }).catch(() => null);
+      assert.equal(timers[0].ms, 35000); assert.equal(requests[0].options.timeout, 35000);
+      finished(true);
+    });
     for (const phase of ["headers-stall", "body-trickle", "error-body-trickle"]) {
       await check(`${phase}: ganze Antwort endet, Verbindung geschlossen, Ausgang unbekannt`, async () => {
         reset(); mode = phase; process.env.HELMUT_KI_TIMEOUT_MS = "1000";

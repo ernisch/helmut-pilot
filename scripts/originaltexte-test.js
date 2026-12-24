@@ -194,6 +194,12 @@ test("Grenzen: drei Abrufe je Fenster, Karten zuerst, nichts vor Redaktionsschlu
   A.equal((await u.fenster()).abgerufen, 2);
 });
 
+test("Petitionsübersichten bekommen ihren Text, weil die Themenprüfung darauf wartet, aber erst nach den Karten", async () => {
+  const uebersicht = dokument(9912, { typ: "Beschlussempfehlung" }), anfrage = dokument(9913), u = umgebung([uebersicht, anfrage], { items: [] });
+  A.equal(O.fehltOriginal(uebersicht), false, "kein Kartentext für diese Dokumentart");
+  A.equal((await u.fenster()).belegt, 2); A.deepEqual(u.netz, [anfrage.url, uebersicht.url]);
+});
+
 test("Fremdes Dokument, geänderte Aktendaten oder fehlender Beleg lassen die Karte unverändert", async () => {
   const d = dokument(9021), u = umgebung([d], { holen: ziel => ({ status: 200, finalUrl: ziel, bytes: textPdf(ANFRAGE(9999)) }) });
   const eingang = briefing(karte(d));

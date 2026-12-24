@@ -467,7 +467,14 @@ async function main() {
         && provider <= 20000 && provider <= reserve
         && restzeit.reserveMs(env) === reserve + 25000);
     }
+    // §9.6b Eine lange, erlaubte Antwort bekommt freie Auftragszeit; Schreibrecht, Speicherung und Abschluss bleiben frei.
+    const frist = (restMs, env = {}) => restzeit.kiAntwortfristMs({ deadlineMs: restMs === null ? 0 : 1e12 + restMs, jetztMs: 1e12, env });
+    check("§9.6b Antwortfrist: 35 s bei freier Zeit, nie unter 20 s, ohne Deadline 20 s, kurze Einstellung bleibt kurz",
+      frist(150000) === 35000 && frist(60000) === 35000 && frist(55000) === 30000 && frist(45000) === 20000 && frist(10000) === 20000
+      && frist(null) === 20000 && frist(150000, { HELMUT_KI_TIMEOUT_MS: "1500" }) === 1500);
     const understandingSrc = src("lib/helmut/understanding.js");
+    check("§9.6c Beide Verstehenspfade geben ihre Deadline an den KI-Aufruf weiter",
+      (understandingSrc.match(/\{ vorgangId, contractInputHash, deadlineMs: verstehensDeadlineMs \}/g) || []).length === 2);
     check("§9.7 BEIDE Pfade tragen das dritte Gate (nach Modellstart, vor dem externen Aufruf) und den modellstart-Rueckweg",
       (understandingSrc.match(/DRITTE PRUEFUNG/g) || []).length === 2
       && (understandingSrc.match(/grund: "modellstart-nicht-pruefbar"/g) || []).length === 2);

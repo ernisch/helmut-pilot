@@ -133,6 +133,35 @@ async function main() {
     quiet.receipt.payload.ausgabeBeleg.briefingHash=B.hash(quiet.basis.briefing);
     A.equal(L.qualifiziereFensterCheckpoint(quiet.receipt.payload,quiet.basis,{profile,tag:day,jetzt:now}).zustand,"offen");
   });
+  await test("Vollstaendige Informationsausgabe ohne Arbeitsauftrag schliesst das Fenster, eine offene nicht", async () => {
+    // #1803: Ohne Abschluss gaelten dieselben Meldungen am Folgetag erneut als neu.
+    const information = (tag, stoere = () => {}) => {
+      const e = stand(tag, "quiet"), { briefing } = e.basis, at = e.basis.generated_at;
+      Object.assign(briefing.currentHelmutState, { emptyState: { kind: "information" }, generatedAt: at,
+        informationsfensterStart: F.frischeFenster({ jetzt: at }).start });
+      briefing.items = [{ vorgangId: "vg-synthetisch", aktuellerInformationsbeleg: true, decision: "Beobachten",
+        summary: "Belegter Sachstand", whyItMatters: "Der Entwurf beruehrt Ihre Ausschussarbeit.",
+        primarySource: { url: "https://example.invalid/original/information", publishedAt: tag + "T00:30:00Z" } }];
+      stoere(briefing);
+      e.receipt.payload.ausgabeBeleg.briefingHash = B.hash(briefing);
+      return e;
+    };
+    const pruefe = e => L.qualifiziereFensterCheckpoint(e.receipt.payload, e.basis, { profile, tag: "2026-11-13", jetzt: now });
+    const gestern = information("2026-11-13"), ergebnis = pruefe(gestern);
+    A.equal(ergebnis.zustand, "abschluss"); A.equal(ergebnis.art, "informationsstand");
+    const w = welt([gestern]), folgetag = await w.run();
+    A.equal(folgetag.fenster.start, gestern.receipt.payload.erzeugtAm);
+    for (const stoere of [
+      b => { b.currentHelmutState.versorgung.zustand = "offen"; },
+      b => { b.currentHelmutState.versorgung.informationsluecken = ["Offener Pflichtbereich"]; },
+      b => { b.available = false; },
+      b => { b.items = []; },
+      b => { b.items[0].primarySource.publishedAt = "2026-11-01T06:00:00Z"; }
+    ]) A.equal(pruefe(information("2026-11-13", stoere)).zustand, "offen");
+    const unvollstaendig = information("2026-11-13");
+    unvollstaendig.receipt.payload.status = L.STATUS_INCOMPLETE;
+    A.equal(pruefe(unvollstaendig).zustand, "offen");
+  });
   await test("Fehlende oder fremde Hash Profil Mandat Quellen und Speicherbindungen bleiben UNKNOWN statt einen Gap zu erraten", async () => {
     for (const change of [e=>{e.basis=null;},e=>{delete e.receipt.payload.ausgabeBeleg;},
       e=>{e.receipt.payload.ausgabeBeleg.briefingHash="f".repeat(64);},e=>{e.receipt.payload.ausgabeBeleg.profilHash="f".repeat(64);},
@@ -322,7 +351,7 @@ async function main() {
     A.equal(abschluss.fenster.start, F.berlinZeitpunkt("2026-11-12", 6, 45).toISOString());
     A.equal(abschluss.fenster.quelle, "letzter-lauf");
   });
-  A.equal(count,15);A.deepEqual(forbidden,[]);
+  A.equal(count,16);A.deepEqual(forbidden,[]);
   console.log(`${count}/${count} neue Checkpointgruppen bestanden; keine alten Tests Modelle Datenbank oder historischen Writes.`);
 }
 main().catch(error=>{console.error(error.stack||error);process.exitCode=1;}).finally(()=>{
