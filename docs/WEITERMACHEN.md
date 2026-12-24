@@ -30,14 +30,16 @@ Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon
 | 1g | Kurzmeldungen des Bundestags (hib) bekamen nachts einen zweiten, schwächeren Eintrag aus dem Feedauszug (8 von 578 Quellen in sieben Tagen doppelt, sechs davon hib). Korrektur in `understanding.js` (`vollGeleseneKurzmeldung`), Wirkung in der Nacht nach der Übernahme prüfen. Vorhandene Doppelte bleiben. | [#1825](https://github.com/ernisch/helmut-pilot/pull/1825) |
 
 **Betreiberentscheidung 24.12.** (ersetzt die Aufteilung vom 23.12.): Kunden sehen nur noch den Stand, also wann das
-Briefing erstellt wurde. Fehlt das heutige, bleibt das von gestern mit „Stand: gestern“ sichtbar. Gestörte Quellen und
-fehlende Themen je Kunde stehen in der Verwaltung unter „Quellen & Versorgung“. Nach der Übernahme am Morgen prüfen.
+Briefing erstellt wurde. Fehlt das heutige, bleibt das von gestern mit „Stand: gestern“ sichtbar, dazu der Satz, dass
+das heutige noch erstellt wird. Gestörte Quellen und fehlende Themen je Kunde stehen in der Verwaltung unter
+„Quellen & Versorgung“, beides kurz auch auf der Startseite. Seit 24.12., 17:10 Uhr live (#1831), am nächsten Morgen prüfen.
 
 ### 2. Störungsmeldung einschalten
 
 Die Überwachung von außen ist seit 23.12. eingeschaltet, GitHub startete sie zuletzt aber nur alle 4 bis 8 Stunden. Die
 Zustellung vom Server ist ein Entwurf: [#1805](https://github.com/ernisch/helmut-pilot/pull/1805),
-dazu [#1804](https://github.com/ernisch/helmut-pilot/pull/1804). Einschalten braucht Betreiberfreigabe.
+dazu [#1804](https://github.com/ernisch/helmut-pilot/pull/1804). Einschalten hat
+der Betreiber am 24.12. freigegeben. Offen: Empfänger klären (gewünscht ist WhatsApp) und Einbau auf dem Server.
 
 ### 3. Sieben Tage lang gute Ausgaben
 

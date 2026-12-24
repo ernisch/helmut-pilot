@@ -11847,3 +11847,7 @@ html, body { background: var(--hl-bg); }
 /* Hinweis ueber einer unvollstaendigen Lage: dieselbe Karte, Abstand wie zwischen den uebrigen Bloecken. */
 #app .app-frame.view-briefing .ui-page :is([data-ui-lage-teilstand], [data-ui-lage-partial]) { margin: 0 0 16px; padding: 0; }
 #app .app-frame.view-briefing .ui-page :is([data-ui-lage-teilstand], [data-ui-lage-partial]) > .ui-empty { display: block; margin-top: 16px; }
+/* Briefing von gestern: Stand und Hinweis gut lesbar, damit niemand es fuer das heutige haelt. */
+#app .app-frame.view-helmut .ui-briefing-status--vortag .hstand-meta-line { flex: 1 0 100%; margin: 0; }
+#app .app-frame.view-helmut .ui-briefing-status--vortag .hstand-meta-line span { font: 600 16px/1.5 var(--hl-sans); color: var(--hl-text); }
+#app .app-frame.view-helmut .ui-briefing-status--vortag .hstand-frische { font-size: 15px; color: var(--hl-text); }

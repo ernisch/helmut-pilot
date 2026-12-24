@@ -6836,8 +6836,9 @@ function renderHstandHeader(mitInhalt = false) {
   const stand = (!nurVortag || mitInhalt ? uiStandText() : "") || (mitInhalt && !previewMode ? "Stand: nicht bekannt" : "");
   return `
     ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
-    ${stand ? `<div class="hstand-head ui-briefing-status">
+    ${stand ? `<div class="hstand-head ui-briefing-status${nurVortag ? " ui-briefing-status--vortag" : ""}">
       <p class="hstand-meta-line" data-ui-stand>${HELMUT_ICON_CLOCK}<span class="hstand-zeit">${escapeHtml(stand)}</span></p>
+      ${nurVortag ? '<p class="hstand-frische" data-ui-vortag>Ihr Briefing für heute wird noch erstellt.</p>' : ""}
     </div>` : ""}`;
 }
 
@@ -7204,8 +7205,8 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
   if (folge) return `<section class="hstand-card hstand-stand hstand-folge" aria-label="Weitere Vorgänge" data-hstand-folge>
     <div class="hstand-stand-list">${karten.join("")}</div>
   </section>`;
-  return `<section class="hstand-card hstand-stand" aria-label="Bisher bekannt" data-hstand-stand>
-    ${hstandKicker(HELMUT_ICON_DOC, "Bisher bekannt", "accent")}
+  return `<section class="hstand-card hstand-stand" aria-label="Ihre Vorgänge" data-hstand-stand>
+    ${hstandKicker(HELMUT_ICON_DOC, "Ihre Vorgänge", "accent")}
     <div class="hstand-stand-list">${karten.join("")}</div>
   </section>`;
 }

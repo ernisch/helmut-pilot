@@ -96,3 +96,10 @@ export function customerGaps(data) {
   return topics.length||articles||open?[{id:c.userId,name:c.name,topics,articles}]:[];
  });
 }
+// Dieselben Luecken als eine Zeile fuer die Startseite. Ohne benannte Luecke heisst es „offen“, nie „fehlt“.
+export function gapSummary(gaps) {
+ if(!gaps.length)return null;
+ const missing=gaps.filter(g=>g.topics.length||g.articles),list=missing.length?missing:gaps,n=list.length;
+ const names=list.slice(0,3).map(g=>g.name).join(', ')+(n>3?` und ${n-3} weitere`:'');
+ return {title:missing.length?`${n===1?'Einem Kunden':n+' Kunden'} fehlt heute etwas im Briefing.`:`Bei ${n===1?'einem Kunden':n+' Kunden'} ist der Quellenstand noch offen.`,text:names};
+}
