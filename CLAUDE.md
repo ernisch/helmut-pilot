@@ -1,6 +1,9 @@
 # CLAUDE.md — dauerhafte technische Repository-Regeln
 
-Gilt für jede KI und jede Person. Aktuelle Aufgaben: [docs/WEITERMACHEN.md](docs/WEITERMACHEN.md).
+Gilt für jede KI und jede Person. Aktueller Arbeitsstand und zentrale Übergabequelle:
+[docs/WEITERMACHEN.md](docs/WEITERMACHEN.md). Die Übergabepflicht nach [AGENTS.md](AGENTS.md)
+(Arbeitsbeginn: Datei lesen und tatsächlichen Git-Status prüfen; Abschluss/Unterbrechung:
+Stand dort aktualisieren) gilt für jede KI und jede Person unabhängig vom verwendeten Werkzeug.
 
 Stand: 24.12.2026. Arbeitsweise, KI-Auswahl, Agentenzusammenarbeit und Freigaben
 stehen in [AGENTS.md](AGENTS.md); CLAUDE.md ergänzt dauerhafte technische Regeln.
@@ -169,7 +172,8 @@ insgesamt **10.000 Zeichen** pro Werkzeugausgabe. Große Datenmengen ausschließ
 lokal und außerhalb des Modellkontexts verarbeiten und nur das kompakte Ergebnis
 übernehmen. Production-Nachweise rein lesend (`BEGIN READ ONLY … ROLLBACK`);
 Schreib-, DDL- und RPC-Aufrufe nur mit dokumentierter Freigabe. Regelmäßig und vor
-einem Threadwechsel einen kompakten Arbeitsstand sichern.
+einem Threadwechsel den kompakten Arbeitsstand in
+[docs/WEITERMACHEN.md](docs/WEITERMACHEN.md) sichern.
 
 Gezielte Suche vor Dateilektuere, grosse Dateien nur abschnittsweise. Bestehende
 Zusammenfassungen/Belege nutzen und nur bei Luecken oder Widerspruch tiefer lesen.
@@ -194,7 +198,8 @@ und naechster erforderlicher Entscheidung.
 ## 9 · Definition of Done
 
 Status, echte Pruefergebnisse, offene Blocker, naechsten Schritt und Branch-/Commit-/
-PR-Stand dokumentieren. `docs/CURRENT_STATE.md` nur um den geaenderten relevanten Stand
+PR-Stand im Übergabestand von [docs/WEITERMACHEN.md](docs/WEITERMACHEN.md) dokumentieren.
+`docs/CURRENT_STATE.md` nur um den geaenderten relevanten Stand
 nachziehen, auch bei Analyse/Blockade; keine Aktivitaetsberichte oder Vollhistorie.
 Maximal **30.000 Zeichen / 350 Zeilen**, Datum je Aktualisierung; grosse Protokolle
 in vorhandene Beleg-/Archivbereiche. Historische Primaerbelege nicht ersetzen.

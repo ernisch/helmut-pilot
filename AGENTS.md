@@ -1,7 +1,9 @@
 # HELMUT Agentenregeln
 
-**Neu hier? Zuerst [Hier weitermachen](docs/WEITERMACHEN.md) lesen.** Ist eine Aufgabe fertig oder bleibt sie liegen, dort Erledigtes streichen und den nächsten Schritt eintragen,
-im selben PR wie die Arbeit. Kurz; was gemacht wurde, steht schon in GitHub.
+**Neu hier? Zuerst [Hier weitermachen](docs/WEITERMACHEN.md) lesen und den tatsächlichen Git-Status prüfen.**
+Arbeitsbeginn, Abschluss und Unterbrechung jeder Aufgabe folgen dem
+[verbindlichen Arbeitsablauf](#verbindlicher-lokaler-arbeitsablauf-vom-28112026).
+Kurz; was gemacht wurde, steht schon in GitHub.
 
 Stand 24.12.2026. Diese Datei regelt Arbeitsweise, KI-Auswahl, Zusammenarbeit und Freigaben.
 [CLAUDE.md](CLAUDE.md) enthält dauerhafte technische Regeln (Dateiname historisch, gilt für jede KI und jede Person),
@@ -16,8 +18,10 @@ GitHub `ernisch/helmut-pilot`, Branch `main`, ist die zentrale Codebasis und Wis
    liegen auf der externen SSD: Repository (`/Volumes/External/Helmut`), Worktrees,
    Artefakte und lokale Prüfstände. Keine zusätzlichen Arbeitsumgebungen oder
    Cloud-Entwicklung ohne konkrete Freigabe.
-2. Vor Änderungen Arbeitsbaum, Index, Zusatzdateien (auch ignorierte), Worktrees,
-   relevante offene PRs und laufende Arbeit prüfen. Betroffene fremde Arbeit vor
+2. **Arbeitsbeginn:** Unabhängig von der verwendeten Entwicklungsanwendung zuerst
+   [docs/WEITERMACHEN.md](docs/WEITERMACHEN.md) lesen und den tatsächlichen Git-Status
+   prüfen: Branch/HEAD, Index, Arbeitsbaum, unversionierte und ignorierte Dateien,
+   Worktrees, relevante offene PRs und laufende Arbeit. Betroffene fremde Arbeit vor
    Checkout oder Update nachvollziehbar sichern und die Sicherung rücklesen.
    Git-Patches und SHA256-Dateimanifest verwenden. Private Dateien verschlüsselt
    außerhalb von Git sichern.
@@ -29,6 +33,13 @@ GitHub `ernisch/helmut-pilot`, Branch `main`, ist die zentrale Codebasis und Wis
 4. Nur den Auftragsdiff prüfen, stagen und committen. Geschützte vorhandene
    Zugänge nutzen. Hetzner dient dem Betrieb. Befehle und Sicherungsschritte
    stehen im [Mac-Arbeitsablauf](docs/betrieb/mac-arbeitsablauf-20261128.md).
+5. **Aufgabenende oder Unterbrechung:** Die Arbeit sofort übergabefähig machen und
+   [docs/WEITERMACHEN.md](docs/WEITERMACHEN.md) aktualisieren (im selben PR wie die
+   Arbeit; bei Unterbrechung sofort): Arbeitsstand, betroffener Branch/Commit, offene
+   Änderungen/Diff, Prüfergebnisse, Blocker und nächster konkreter Schritt. So
+   formulieren, dass eine andere KI die Arbeit ohne Kenntnis vorheriger Chatverläufe
+   übernehmen kann. Kurz halten, Erledigtes streichen, Details in verlinkte Belege
+   auslagern statt doppelt zu dokumentieren; dieselben Dateien nicht parallel bearbeiten.
 
 ### Local First bei Produktionsfehlern
 
@@ -94,8 +105,8 @@ Wiederholungsversuch oder Anbieterwechsel.
 [Datenschutz- und Kostengrenzen](docs/betrieb/mac-arbeitsablauf-20261128.md#datenschutz-und-kostengrenzen)
 
 Ein Auftrag hat eine ausführende Umgebung. Bei Wechsel zwischen KI-Systemen oder
-Arbeitsumgebungen Aufgabe und Belege geordnet übergeben: Ziel, exakter Kopf/Commit,
-Diff, Prüfbelege, offene Punkte und nächster Schritt. Fremde Arbeit vorher sichern.
+Arbeitsumgebungen gilt die Übergabepflicht nach Arbeitsablauf Ziffer 5; fremde Arbeit
+vorher sichern.
 Ergebnisse eines anderen KI-Systems vor Integration unabhängig am exakten Diff und
 anhand echter Hosttests prüfen. Nur bei konkretem Zeitgewinn parallelisieren. Bis zu
 drei unabhängige Agenten insgesamt mit klar abgegrenztem Auftrag, eigenem Branch und
@@ -135,7 +146,7 @@ Für laufende KI-Verarbeitung gilt der [aktuelle KI-Kostenvertrag](docs/betrieb/
 Aus Entwicklung oder Merge folgt keine Freigabe für bezahlte Sonderläufe.
 [Supabase-Kosten und Ausnahmen](docs/betrieb/pilot-restluecken-20261128.md)
 
-## Prüfbelege und Abschluss
+## Prüfbelege, Abschluss und Übergabe
 
 Produktionsprimärbelege haben Vorrang. Abfragen für Nachweise rein lesend,
 mit gezielten Feldern, Aggregation und Limit. Keine vollständigen Speicherblobs.
@@ -145,6 +156,7 @@ Absenderdaten bei Bedarf aus `~/Documents/helmut-privat/absender.md` einsetzen.
 
 Status und offene Punkte kurz auf Deutsch berichten, Uhrzeiten in Berliner Zeit.
 `CURRENT_STATE.md` nur für neue relevante Belege aktualisieren, höchstens
-30.000 Zeichen und 350 Zeilen. Bei Übergabe Ziel, Kopf, Belege, offene Punkte und
-nächsten Schritt sichern. Für belegte Supportfälle einen bereinigten englischen
-Entwurf erstellen. [Supportformat und historische Betriebsfreigaben](https://github.com/ernisch/helmut-pilot/blob/19a196cbcbe96b47acd43be5523a30fdd77d4adc/AGENTS.md#supabase-support-faktenbasierte-ticketentwuerfe).
+30.000 Zeichen und 350 Zeilen. Am Aufgabenende oder bei Unterbrechung die Übergabe
+nach Arbeitsablauf Ziffer 5 in [docs/WEITERMACHEN.md](docs/WEITERMACHEN.md)
+sicherstellen. Für belegte Supportfälle einen bereinigten englischen Entwurf erstellen.
+[Supportformat und historische Betriebsfreigaben](https://github.com/ernisch/helmut-pilot/blob/19a196cbcbe96b47acd43be5523a30fdd77d4adc/AGENTS.md#supabase-support-faktenbasierte-ticketentwuerfe).

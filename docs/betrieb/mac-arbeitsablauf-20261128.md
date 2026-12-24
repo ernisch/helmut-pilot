@@ -57,9 +57,11 @@ Non-Fast-Forward-Schutz. Schutzkonfiguration unverändert.
 
 ## Vor jedem neuen Entwicklungsauftrag
 
-1. Im Hauptrepository auf der externen SSD, `/Volumes/External/Helmut`, zunächst
-   lokale Regeln, Branch/HEAD, Index, Arbeitsbaum, unversionierte und ignorierte
-   Dateien, Worktrees, laufende Arbeit und relevante offene PRs prüfen. Keine
+1. Unabhängig vom verwendeten KI-Werkzeug gelten dieselben Schritte. Zuerst den
+   Übergabestand in [docs/WEITERMACHEN.md](../WEITERMACHEN.md) lesen, dann im
+   Hauptrepository auf der externen SSD, `/Volumes/External/Helmut`, den tatsächlichen
+   Git-Status prüfen: lokale Regeln, Branch/HEAD, Index, Arbeitsbaum, unversionierte
+   und ignorierte Dateien, Worktrees, laufende Arbeit und relevante offene PRs. Keine
    `.env*`, Schlüssel oder vertraulichen Originale ausgeben. Metadaten und Hashes
    genügen.
 2. Betroffene offene Änderungen vor dem Update sichern: Index-/Arbeitsbaum-Patch,
@@ -74,6 +76,8 @@ Non-Fast-Forward-Schutz. Schutzkonfiguration unverändert.
    ```bash
    git remote get-url origin
    git status --short --branch
+   git status --ignored --short
+   git rev-parse HEAD
    git diff --stat
    git diff --cached --stat
    git worktree list
@@ -93,11 +97,34 @@ Non-Fast-Forward-Schutz. Schutzkonfiguration unverändert.
    `reset --hard`, `clean`, erzwungenen Checkout oder automatisches Stash/Pop zur
    Aktualisierung verwenden. Ein verwaister Worktree ist offene Arbeit, keine
    Erlaubnis zum Löschen.
-5. Erst jetzt aktuellen Statuskopf und auftragsrelevante Dokumentationen lesen;
-   neue Entwicklung von diesem aktuellen Stand beginnen. Bereits beauftragte
-   Arbeit gezielt fortsetzen und aktuellen `main` kontrolliert integrieren.
+5. Nach der Synchronisierung den gelesenen Übergabestand mit dem tatsächlichen Stand
+   abgleichen und auftragsrelevante Dokumentationen lesen; neue Entwicklung von
+   diesem aktuellen Stand beginnen. Bereits beauftragte Arbeit gezielt fortsetzen und
+   aktuellen `main` kontrolliert integrieren.
    Alte Branches, lokale Architekturentwürfe oder Archive sind keine neue Basis.
    Scheitert der Abruf, keinen alten Stand als aktuellen GitHub-Stand ausgeben.
+
+## Übergabe am Aufgabenende oder bei Unterbrechung
+
+Gilt werkzeugneutral für jede KI und jede Person; die Pflicht steht in
+[AGENTS.md](../../AGENTS.md). Praktische Schritte:
+
+1. Stand sofort festhalten, bei Unterbrechung vor dem Verlassen der Sitzung:
+   Arbeitsstand, Branch/HEAD-Commit, offene Änderungen (inkl. unversionierter Reste
+   und Worktrees, soweit relevant), Prüfergebnisse, Blocker und nächster konkreter
+   Schritt.
+2. Vor Abschluss den Übergabestand in [docs/WEITERMACHEN.md](../WEITERMACHEN.md) im
+   selben PR wie die Arbeit aktualisieren (bei Unterbrechung sofort auf dem
+   Arbeitsbranch). Erledigtes streichen, kurz halten, Details in verlinkte Belege
+   auslagern statt doppelt zu dokumentieren; keine langen Berichte oder doppelten
+   Statuslisten.
+3. So formulieren, dass eine andere KI die Arbeit ohne Kenntnis früherer Chatverläufe
+   übernehmen kann: Ziel, exakter Kopf/Branch, Diff/offene Änderungen, Prüfbelege,
+   Blocker und nächster Schritt.
+4. Dieselben Dateien nicht parallel bearbeiten: je Auftrag eigenen Branch und
+   getrennten Worktree/Schreibbereich verwenden; fremde Worktrees und offene PRs
+   vorher prüfen und unberührt lassen. Keine Secrets oder privaten Originale in
+   Übergabe oder Git.
 
 ## Datenschutz- und Kostengrenzen
 
@@ -165,6 +192,8 @@ per Fast-Forward nachziehen. `git rev-parse main origin/main` und bei Bedarf
 paralleler Arbeit auf dem Hauptcheckout den aktuellen isolierten Worktree
 erhalten und die lokale Synchronisationsblockade konkret nennen.
 Keine neuen Cronjobs, Hintergrund-Synchronisation oder automatischen Stashes.
+Abschluss und Unterbrechung folgen dem Abschnitt
+[Übergabe am Aufgabenende oder bei Unterbrechung](#übergabe-am-aufgabenende-oder-bei-unterbrechung).
 
 ## Historischer Nachweis: Lokale Sicherung und Übernahme am 28.11.2026
 
