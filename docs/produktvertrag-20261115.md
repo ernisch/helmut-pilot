@@ -33,6 +33,8 @@ Helmut ist ein politischer KI Stabschef für die parlamentarische Arbeit. Lage e
 
 **11. Teilweise Quellenabdeckung.** Bereits individuell geprüfte und belegte Inhalte bleiben sichtbar, selbst wenn andere Quellen fehlen. Umfang und Grenzen der Versorgung sind erkennbar. Unbelegte Aussagen erscheinen nicht. Bei relevanten Ausfällen darf weder Vollständigkeit noch eine abschließende Tagespriorisierung behauptet werden.
 
+> **Betreiberentscheidung 24.12.2026 zu 6, 11 und Abnahmepunkt 6:** Umfang und Grenzen der Versorgung sind in der Verwaltung erkennbar. Kunden sehen nur den Stand. Vollständigkeit und abschließende Ruhe werden weiterhin nie behauptet.
+
 **12. Sichtbare Informationsmenge.** Lage zeigt zunächst die 5 wichtigsten Vorgänge, Radar zunächst die 3 wichtigsten Signale und Briefing maximal 3 tatsächlich belegte Tagesprioritäten. Weitere zulässige Lagevorgänge und Radarsignale bleiben zugänglich. Es gibt keine Auffüllung auf Sollzahlen.
 
 **13. Struktur jeder Briefingpriorität.** Jede veröffentlichte Priorität enthält ein verständliches Thema, den konkreten Mandatsbezug, einen belegten Tagesanlass, eine mögliche Handlung und nachprüfbare Quellen. Fehlende Angaben dürfen nicht erfunden werden; bei fehlendem erforderlichem Beleg ist die Priorität zurückzuhalten. Kundentexte sind kurz und in der Sie Form formuliert.

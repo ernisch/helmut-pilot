@@ -294,6 +294,7 @@ function kundenstand(stand, zeitMs, tag, profil) {
   const { pilotmeldung } = require("./fixtures/quellen-pruefstand");
   const { fachinhalt, html } = require("./lib/briefing-ansichten")(stand, new Date(zeitMs).toISOString(), profil || null, Boolean(betriebstag || paketerholung));
   if (paketerholung && profil) paketerholung.sichereAnsichten(html, zeitMs);
+  const Q = require("./lib/quellenluecke");
   const konkreteLuecken = zweiMandateTeilmorgen || pilotMorgenAusfall || pilotMorgenTeilfeed || paketerholung;
   const informationsluecken = konkreteLuecken ? require("../lib/helmut/morgen-abdeckung").luecken(kopf?.versorgung) : [];
   return {
@@ -304,10 +305,10 @@ function kundenstand(stand, zeitMs, tag, profil) {
     paketHash: stand.gespeicherterNachweis?.inhaltHash ?? null,
     briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
       hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing,
-      sichtbareQuellenluecke: html.briefing.includes("mit Lücken.") || ((dreitage || konkreteLuecken) && html.briefing.includes("Teilfassung erstellt")),
-      ...(konkreteLuecken ? { informationsluecken, lueckenSichtbar: informationsluecken.length > 0
-        && html.briefing.includes("Geprüfter Stand fehlt für") && informationsluecken.every(name => html.briefing.includes(name)) } : {}),
-      ...(dreitage ? { sichtbareArtikelLuecke: html.briefing.includes("1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden.") } : {}),
+      quellenluecke: Q.quellenluecke(kopf, stand.paketStatus?.fehler), nurStandSichtbar: Q.nurStandSichtbar(html.briefing, kopf),
+      standBefund: Q.lueckentext(html.briefing, kopf),
+      ...(konkreteLuecken ? { informationsluecken } : {}),
+      ...(dreitage ? { artikelLuecken: kopf?.versorgung?.artikelLuecken || 0 } : {}),
       ...(paketerholung ? { prioritaeten: kopf?.primaryItem ? 1 + (kopf.items?.length || 0) : 0,
         versorgung: { version: kopf?.versorgung?.version ?? null, zustand: kopf?.versorgung?.zustand ?? null },
         art: kopf?.tagesAnlass?.art ?? null, original: kopf?.primaryItem?.sourceUrl ?? null,
@@ -575,9 +576,9 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       const erwarteteLuecken = [...teilMorgenPflichtluecken];
       if (spaeterFachabruf) erwarteteLuecken.push(digitaleLuecke);
       standGeprueft = A.info.paket === "teilweise" && !A.info.vollstaendig
-        && A.info.briefing.sichtbareQuellenluecke && A.info.briefing.lueckenSichtbar
+        && A.info.briefing.quellenluecke && A.info.briefing.nurStandSichtbar
         && isDeepStrictEqual(luecken, erwarteteLuecken.sort()) && (fachquittung || spaeterFachabruf);
-      ausgabeart = "sichtbare Teilfassung mit nachgewiesenen Quellenlücken";
+      ausgabeart = "sichtbarer Stand mit intern nachgewiesenen Quellenlücken";
     }
     const bestandGeprueft = bestandPuenktlich && fachinhaltVorhanden && standGeprueft;
     note(`${tag} ${ausgabeart} bis 07:30 Uhr Berlin`, bestandGeprueft ? "geprueft" : "fehlgeschlagen",
@@ -829,8 +830,8 @@ async function main(schreibeZwischenstand) {
               paketGebunden: stand.paketStatus?.quittungGebunden === true } : {}),
             ...(artikelLuecke ? { leerzustand: kopf?.emptyState?.kind ?? null,
               tagesAnlass: Boolean(kopf?.tagesAnlass), qualitaet: kopf?.qualityStatus,
-              sichtbareArtikelLuecke: require("./lib/briefing-ansichten")(stand, new Date(soll * 1000).toISOString())
-                .html.briefing.includes("1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden.") } : {}),
+              nurStandSichtbar: require("./lib/quellenluecke").nurStandSichtbar(
+                require("./lib/briefing-ansichten")(stand, new Date(soll * 1000).toISOString()).html.briefing, kopf) } : {}),
             ...(ki503 ? { grund: stand.reason ?? null, ausstehenderLagetext: stand.lageBriefing?.pendingNarrative === true,
               lageKarten: stand.lageBriefing?.vorgaenge?.length || 0, briefingKarten: stand.items?.length || 0 } : {}),
             prioritaeten: new Set(prioritaeten.map(p => p.id)).size,
@@ -1016,8 +1017,8 @@ async function main(schreibeZwischenstand) {
           "Belegte Priorität in einer quittierten Teilfassung fehlt: " + JSON.stringify(morgenstand));
           assert.equal(morgenstand.versorgung?.zustand, "offen");
           assert.equal(morgenstand.versorgung?.verarbeitungBeendet, true);
-          assert.equal(morgenstand.versorgung?.artikelLuecken, 1, "Gescheiterter Pflichtartikel ist im Kundenleser nicht sichtbar");
-          assert.equal(morgenstand.sichtbareArtikelLuecke, true, "Die Artikellücke fehlt in der Briefingansicht");
+          assert.equal(morgenstand.versorgung?.artikelLuecken, 1, "Gescheiterter Pflichtartikel fehlt im Versorgungsstand");
+          assert.equal(morgenstand.nurStandSichtbar, true, "Das Briefing zeigt mehr oder weniger als den Stand");
           note("Quittierte Teilfassung mit belegter Tagespriorität und einer Artikellücke", "geprueft", JSON.stringify(morgenstand));
           continue;
         }
@@ -1043,13 +1044,13 @@ async function main(schreibeZwischenstand) {
           "Belegte Priorität in der abrufbaren Teilfassung fehlt: " + JSON.stringify(morgenstand));
           assert(ausgabe.gebunden && ausgabe.paket === "teilweise" && !ausgabe.vollstaendig
             && ausgabe.briefing.sichtbarerFachinhalt && ausgabe.briefing.hatTagesanlass
-            && ausgabe.briefing.sichtbareQuellenluecke && ausgabe.briefing.lueckenSichtbar
+            && ausgabe.briefing.quellenluecke && ausgabe.briefing.informationsluecken.length > 0 && ausgabe.briefing.nurStandSichtbar
             && ausgabe.lage.sichtbareVorgaenge && ausgabe.radar.vorhanden && ausgabe.radar.sichtbareSignale,
-          "Sichtbare Inhalte oder konkrete Lücken fehlen: " + JSON.stringify(ausgabe));
+          "Sichtbare Inhalte, belegte Lücken oder der reine Stand fehlen: " + JSON.stringify(ausgabe));
           note("15. Dezember · brauchbare Teilfassung um 07:30 Uhr", "geprueft",
             pilotMorgenTeilfeed
               ? "Pressemitteilungen bleiben erhalten, HIB fehlt, Lage und Radar bleiben sichtbar."
-              : "Elf simulierte Ausschussausfälle, sichtbare Lücken und belegte Inhalte in Briefing, Lage und Radar.");
+              : "Elf simulierte Ausschussausfälle, intern belegte Lücken und belegte Inhalte in Briefing, Lage und Radar.");
           continue;
         }
         if (pilotMorgen15) {

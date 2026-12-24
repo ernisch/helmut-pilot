@@ -295,10 +295,11 @@ check("2k Kompakte Antwort traegt denselben Vertrag",
 
   api.setBriefing(server.__prepareBriefingResponse(baueBriefing(), { frischeKontext: kontext({ lauf: null }) }));
   const htmlOffen = api.render();
-  check("4g Ohne heutigen Lauf steht die ehrliche Ansage im Kopf", htmlOffen.includes("Briefing noch nicht aktuell"));
-  check("4h Der Grund wird genannt", htmlOffen.includes("Für heute liegt noch kein erzeugtes Morgenbriefing vor"));
-  check("4i Es wird ausdruecklich kein Vortagsbriefing behauptet",
-    htmlOffen.includes("kein Briefing vom Vortag"));
+  // Betreiberentscheidung 24.12.2026: Kunden sehen nur den Stand; der Grund steht im Vertrag und in der Verwaltung.
+  check("4g Ohne belegten Lauf behauptet der Kopf keinen Zeitpunkt", htmlOffen.includes("Stand: nicht bekannt") && !/Stand: (?:heute|gestern)/.test(htmlOffen));
+  check("4h Der Grund erreicht den Kunden nicht", !htmlOffen.includes("noch kein erzeugtes Morgenbriefing"));
+  check("4i Es wird kein Vortagsbriefing behauptet",
+    !/Vortag|gestern/.test(htmlOffen));
   check("4j Kopf zeigt nicht 'Morgenbriefing' als heutigen Stand", htmlOffen.includes("Letzter Stand"));
   check("4k Kein 'Aktuell'-Chip bei fehlendem Lauf",
     !/hstand-status hstand-status--ok">Aktuell/.test(htmlOffen));
@@ -312,7 +313,7 @@ check("2k Kompakte Antwort traegt denselben Vertrag",
   const htmlRuhe = api.render();
   check("4l Spaeteres Fenster verbirgt den belegten Vorbereitungsanlass nicht",
     htmlRuhe.includes("Ankündigung vom 2026-07-15") && htmlRuhe.includes("nicht bestätigt")
-    && htmlRuhe.includes("Heute liegt keine neue Meldung vor."));
+    && !/keine neue Meldung|nichts Neues/i.test(htmlRuhe));
   check("4m Ruhelage zeigt keine 'neu'-Gruppe", !htmlRuhe.includes('data-frische-klasse="neu"'));
 
   // ===========================================================================
@@ -338,7 +339,7 @@ check("2k Kompakte Antwort traegt denselben Vertrag",
   check("5g Der Client rechnet Zeiten in Europe/Berlin",
     /function hstandWhen[\s\S]{0,400}timeZone: "Europe\/Berlin"/.test(clientQuelle));
   check("5h Der Client hat keinen eigenen Frischebegriff neben dem Vertrag",
-    /state && state\.frischeVertrag/.test(clientQuelle));
+    /frischeVertrag\?\.lauf\?\.erzeugtAm/.test(clientQuelle) && !/istAktuell|berechneFrische/.test(clientQuelle));
 
   console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
   if (failed > 0) process.exit(1);

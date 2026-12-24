@@ -74,47 +74,49 @@ const quietHelmut = { tab: "helmut", empty: true, kind: "quiet", reason: "kein-h
 
 console.log("== LAGE-Leerzustand ==");
 const lg = ui.lageEmpty(gap);
-check("Lage gap: zeigt Ueberschrift 'Datenlücke'", lg.includes("Datenlücke"));
+// Betreiberentscheidung 24.12.2026: Der Kunde sieht keine Lücken- und Fehlertexte; der Zustand bleibt im DOM lesbar.
+const NEUTRAL = html => !/Datenlücke|Datenausfall|Backlog|ausgefallen|Quellen sind aktuell|nicht belegt|nicht ladbar|nichts zu tun|wirklich ruh/i.test(html);
+check("Lage gap: nennt dem Kunden keine Datenlücke", NEUTRAL(lg) && lg.includes("In dieser Lage gibt es keine neuen Themen."));
 check("Lage gap: zeigt data-empty-kind=gap", /data-empty-kind="gap"/.test(lg));
-check("Lage gap: warnt vor Ausfall (nicht 'ruhig')", /Datenausfall|prüfen/.test(lg));
+check("Lage gap: behauptet keine Ruhe", !/ruhig/i.test(lg));
 const lq = ui.lageEmpty(quietLage);
-check("Lage quiet: zeigt 'Ruhige Lage'", lq.includes("Ruhige Lage") && /data-empty-kind="quiet"/.test(lq));
+check("Lage quiet: spricht nur über diese Lage", NEUTRAL(lq) && lq.includes("In dieser Lage gibt es keine neuen Themen.") && /data-empty-kind="quiet"/.test(lq));
 const lNone = ui.lageEmpty(null);
-check("Lage ohne emptyState: Alt-Text unveraendert", lNone.includes("keine quellengestützten Vorgänge") && !/data-empty-kind/.test(lNone));
+check("Lage ohne emptyState: derselbe neutrale Satz", lNone.includes("In dieser Lage gibt es keine neuen Themen.") && !/data-empty-kind/.test(lNone));
 
 console.log("== RADAR-Leerzustand ==");
 const rq = ui.radarEmpty(quietRadar);
 check("Radar quiet ohne Quellenbeleg: unknown statt behaupteter Ruhe",
-  rq.includes("Radarprüfung nicht belegt") && /data-empty-kind="unknown"/.test(rq)
+  rq.includes("In diesem Radar gibt es keine neuen Hinweise.") && NEUTRAL(rq) && /data-empty-kind="unknown"/.test(rq)
     && !rq.includes("ruhig um dich herum"));
 const rNone = ui.radarEmpty(null);
 check("Radar ohne emptyState: fehlender Quellenbeleg bleibt unknown",
-  rNone.includes("Radarprüfung nicht belegt") && /data-empty-kind="unknown"/.test(rNone));
+  rNone.includes("In diesem Radar gibt es keine neuen Hinweise.") && NEUTRAL(rNone) && /data-empty-kind="unknown"/.test(rNone));
 const rUnconfirmed = ui.radarEmpty(quietRadar, { quality: { sourcesLoaded: false } });
 check("Radar mit explizit fehlender Quellengrundlage behauptet keine Ruhe",
   /data-empty-kind="unknown"/.test(rUnconfirmed) && !rUnconfirmed.includes("ruhig um dich herum"));
 const rConfirmed = ui.radarEmpty(quietRadar, { quality: { sourcesLoaded: true } });
 check("Radar mit Quellenbeleg: keine sichtbaren Signale beweisen keine fehlenden Erwaehnungen",
-  rConfirmed.includes("Keine zugeordneten Hinweise in dieser Ansicht")
+  rConfirmed.includes("In diesem Radar gibt es keine neuen Hinweise.")
     && /data-empty-kind="quiet"/.test(rConfirmed)
-    && rConfirmed.includes("Die Namenssuche für die letzten 7 Tage ist noch nicht bestätigt.")
+    && !/letzten 7 Tagen/.test(rConfirmed)
     && !rConfirmed.includes("ruhig um dich herum"));
 for (const kind of ["gap", "stale"]) {
   const rGap = ui.radarEmpty({ ...gap, tab: "radar", kind });
-  check(`Radar ${kind}: ausdrueckliche Datenluecke bleibt sichtbar`,
-    rGap.includes(kind === "stale" ? "Keine belegten Hinweise in diesem älteren Stand" : gap.headline) && rGap.includes(gap.detail)
+  check(`Radar ${kind}: Datenluecke bleibt maschinenlesbar, der Kunde sieht sie nicht`,
+    NEUTRAL(rGap) && !/ruhig/i.test(rGap)
       && rGap.includes(`data-empty-kind="${kind}"`));
 }
 const rError = ui.radarEmpty(quietRadar, { status: "error", quality: { sourcesLoaded: true } });
 check("Radar Fehler: Stoerung hat Vorrang vor quiet und geladenen Quellen",
-  rError.includes("Radar derzeit nicht ladbar") && /data-empty-kind="stoerung"/.test(rError)
+  rError.includes("Ihr Radar ist gerade nicht verfügbar.") && /data-empty-kind="stoerung"/.test(rError)
     && !rError.includes("ruhig um dich herum"));
 
 console.log("== HELMUT-Leerzustand ==");
 const hq = ui.helmutEmpty(quietHelmut);
-check("Helmut quiet: zeigt Handlungsbedarf-Text + kind", hq.includes("nichts zu tun") && /data-empty-kind="quiet"/.test(hq));
+check("Helmut quiet: spricht nur über dieses Briefing + kind", NEUTRAL(hq) && hq.includes("In diesem Briefing gibt es keine neuen Vorgänge.") && /data-empty-kind="quiet"/.test(hq));
 const hNone = ui.helmutEmpty(null);
-check("Helmut ohne emptyState: keine erfundene Entwarnung", hNone.includes("Keine Tagespriorität belegt") && !/data-empty-kind/.test(hNone));
+check("Helmut ohne emptyState: keine erfundene Entwarnung", hNone.includes("In diesem Briefing gibt es keine neuen Vorgänge.") && NEUTRAL(hNone) && !/data-empty-kind/.test(hNone));
 
 console.log("== Drei Tabs UI-seitig unterscheidbar ==");
 check("drei quiet-Ueberschriften unterschiedlich gerendert",

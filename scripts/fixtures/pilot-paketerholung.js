@@ -40,7 +40,7 @@ function pruefeTag(bericht, ersterTag, original) {
   const plenum = bericht.quellen.find(q => q.quelle === "bt-termine-plenum");
   const morgenluecken = ersterTag ? ["Plenartagesordnungen (Bund Basis)"] : [];
   const versorgung = (a, zustand) => a.briefing.versorgung?.version === 1 && a.briefing.versorgung.zustand === zustand;
-  const vollstaendigGelesen = a => a?.gebunden && a.vollstaendig && !a.briefing.sichtbareQuellenluecke
+  const vollstaendigGelesen = a => a?.gebunden && a.vollstaendig && !a.briefing.quellenluecke && a.briefing.nurStandSichtbar
     && versorgung(a, "kein-bekannter-rueckstand") && a.briefing.informationsluecken.length === 0;
   const frist = Date.parse(`${bericht.tag}T06:30:00Z`);
   // Der gemeinsame UTC-Plan enthält Sommer- und Winteraufrufe.
@@ -62,8 +62,8 @@ function pruefeTag(bericht, ersterTag, original) {
         && morgenergebnisse.length === 1 && morgenergebnisse[0].paketBeleg?.verifiziert),
     morgenBis0730: vormittag?.gebunden && vormittag.vollstaendig === !ersterTag
       && Date.parse(vormittag.gelesenAm) === frist && Date.parse(vormittag.paketErzeugtAm) <= frist
-      && (ersterTag ? versorgung(vormittag, "offen") && vormittag.briefing.sichtbareQuellenluecke
-        && vormittag.briefing.lueckenSichtbar && isDeepStrictEqual(vormittag.fehler, ["quellenversorgung-unvollstaendig"])
+      && (ersterTag ? versorgung(vormittag, "offen") && vormittag.briefing.quellenluecke
+        && vormittag.briefing.nurStandSichtbar && isDeepStrictEqual(vormittag.fehler, ["quellenversorgung-unvollstaendig"])
         : vollstaendigGelesen(vormittag))
       && isDeepStrictEqual(vormittag.briefing.informationsluecken, morgenluecken),
     gleicheFaelligkeit: Boolean(plenum?.belegHash && plenum.urspruenglichFaelligAm === `${bericht.tag}T00:00:00.000Z`

@@ -329,9 +329,9 @@ function zeilenSpeicher() {
   zeitState.items = [];
   api.setBriefing(technischeZeiten);
   const htmlUnbelegt = api.render();
-  check("F3f Fehlende Quellen- und Laufzeit bleiben explizit unbelegt trotz technischer Zeitstempel",
-    htmlUnbelegt.includes("Quellenstand nicht belegt")
-      && htmlUnbelegt.includes("Erstellungszeit des Briefings nicht belegt")
+  check("F3f Ohne Laufzeit wird kein technischer Zeitstempel zum Stand",
+    htmlUnbelegt.includes("Stand: nicht bekannt") && !/Stand: (?:heute|gestern|\d)/.test(htmlUnbelegt)
+      && !htmlUnbelegt.includes("Briefing erstellt:")
       && !/2032|2033|2034|2035/.test(htmlUnbelegt));
 
   // =============================================================================

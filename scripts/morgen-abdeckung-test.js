@@ -234,8 +234,10 @@ test("Morgenansicht erhält bestätigte Artikellücken neben einer unabhängigen
   const { toBriefingContractV3 } = require("../lib/helmut/briefingContract");
   const paket = toBriefingContractV3({ profile: w.profil, now: new Date(now), versorgung: stand });
   const html = require("./lib/briefing-ansichten")(paket, iso(now), w.profil).html.briefing;
-  A.match(html, /1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden\./);
-  A.match(html, /Plenartagesordnungen/);
+  // Der Kunde sieht nur den Stand (24.12.2026); Anzahl und Namen bleiben im Paket fuer die Verwaltung.
+  A.doesNotMatch(html, /Pflichtquellen|ausgewertet werden|Plenartagesordnungen/);
+  A.equal(paket.currentHelmutState.versorgung.artikelLuecken, 1);
+  A.ok(paket.currentHelmutState.versorgung.informationsluecken.some(n => n.includes("Plenartagesordnungen")));
   for (const ende of [null, "ungültig", iso(now + 1000)]) {
     w.analysen[0].finished_at = ende;
     const offen = await w.lese();
@@ -306,8 +308,8 @@ test("Einzeln gesperrte Artikel bleiben Artikellücken, der ausgewertete Bereich
   const { toBriefingContractV3 } = require("../lib/helmut/briefingContract");
   const paket = toBriefingContractV3({ profile: w.profil, now: new Date(now), versorgung: stand });
   const html = require("./lib/briefing-ansichten")(paket, iso(now), w.profil).html.briefing;
-  A.match(html, /2 Artikel aus den Pflichtquellen konnten nicht ausgewertet werden\./);
-  A.doesNotMatch(html, /nicht bestätigt|Geprüfter Stand fehlt/);
+  A.equal(paket.currentHelmutState.versorgung.artikelLuecken, 2);
+  A.doesNotMatch(html, /Pflichtquellen|ausgewertet werden|nicht bestätigt|Geprüfter Stand fehlt/);
 });
 
 test("Nennt der Auftrag nur einen unklaren Ausgang, entscheidet der Sperreintrag des Vorgangs", async () => {

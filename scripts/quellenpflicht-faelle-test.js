@@ -187,11 +187,11 @@ console.log("— Fall 1+2+5: Radar-Leerzustaende —");
   api.setBriefing({ engine: "v3", currentRadarState: teils });
   const html2 = api.renderRadar();
   check("Radar: Bereich mit oeffnbarem Artikel rendert die Karte", html2.includes("Sichtbarer-Artikel"));
-  check("Radar: Bereich 'Über Sie' ohne oeffnbare Items zeigt den unbestaetigten Suchstand",
-    html2.includes("Über Sie") && html2.includes("Die Namenssuche für die letzten 7 Tage ist noch nicht bestätigt.")
+  check("Radar: Bereich 'Über Sie' ohne oeffnbare Items spricht nur über diesen Radar",
+    html2.includes("Über Sie") && html2.includes("In diesem Radar gibt es keine Artikel über Sie.")
       && !html2.includes("keine Artikel über Sie gefunden"));
   check("Radar: Bereich 'Neue Dynamiken' ohne oeffnbare Items zeigt seinen ehrlichen Leerhinweis",
-    html2.includes("In dieser Ansicht werden keine belegten Dynamikhinweise angezeigt."));
+    html2.includes("In diesem Radar gibt es keine Dynamikhinweise."));
 }
 
 console.log("— Fall 4: fehlende Veroeffentlichungsdaten bleiben leer —");
@@ -214,8 +214,8 @@ console.log("— Fall 4: fehlende Veroeffentlichungsdaten bleiben leer —");
   const html = api.renderRadar();
   check("Radar: Karte ohne Veroeffentlichungsdatum erscheint MIT Quelle, aber OHNE Zeitangabe",
     html.includes("Erwaehnung-ohne-Datum") && !html.includes("radar2-time") && !html.includes("1970") && !html.includes("1. Jan"));
-  check("Radar-Kopf: Inhalt ohne belegtes Datum -> 'Ohne belegtes Quellendatum' (nicht 'Noch keine Radar-Daten')",
-    html.includes("Ohne belegtes Quellendatum") && !html.includes("Noch keine Radar-Daten"));
+  check("Radar-Kopf: Inhalt ohne belegtes Datum erfindet keinen Stand",
+    !/Stand: (?:heute|gestern|\d)|Neueste Quelle v/.test(html) && !html.includes("Noch keine Radar-Daten"));
 }
 
 console.log("— Fall 3: doppelte Buero-Quellen —");

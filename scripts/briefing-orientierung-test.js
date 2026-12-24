@@ -197,29 +197,29 @@ test("Quelldaten, Entscheidung und Profil bleiben unverändert",()=>{
     const ausgabe=render(b,now.toISOString());
     A.equal(ausgabe.fachinhalt.briefing,true);
     A.equal(b.currentHelmutState.qualityStatus,"partial");
-    A.match(ausgabe.html.briefing,/Belegter Prüfauftrag/);
-    A.doesNotMatch(ausgabe.html.briefing,/>Teilweise</);
+    // Betreiberentscheidung 24.12.2026: Kunden sehen nur den Stand. Lücken stehen mit Namen in der Verwaltung.
+    const KEIN_LUECKENHINWEIS = /teilweise|unvollständig|Teilfassung|vorläufig|Pflichtquellen|Quellenversorgung|keine Quittung|nicht ausgewertet|Informationsbereiche|Geprüfter Stand fehlt|nicht erreichbar/i;
+    A.match(ausgabe.html.briefing,/data-ui-stand/);
+    A.doesNotMatch(ausgabe.html.briefing,KEIN_LUECKENHINWEIS);
     const komplett = { ...b, paketStatus: { vollstaendig: true } };
     A.doesNotMatch(render(komplett,now.toISOString()).html.briefing,/Nur teilweise vollständig/);
     const teilweise = { ...komplett, paketStatus: { vollstaendig: false, zustand: "teilweise" },
       currentHelmutState: { ...b.currentHelmutState, versorgung: { version: 1, zustand: "offen", artikelLuecken: 1 } } };
     const sichtbareLuecke = render(teilweise,now.toISOString()).html.briefing;
-    A.match(sichtbareLuecke,/1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden/);
-    A.doesNotMatch(sichtbareLuecke,/Nur teilweise vollständig/);
+    A.doesNotMatch(sichtbareLuecke,KEIN_LUECKENHINWEIS);
     const ohneEinzelbeleg = { ...teilweise, currentHelmutState: { ...teilweise.currentHelmutState,
       versorgung: { version: 1, zustand: "offen" } } };
-    A.match(render(ohneEinzelbeleg, now.toISOString()).html.briefing, /Nur teilweise vollständig/);
+    A.doesNotMatch(render(ohneEinzelbeleg, now.toISOString()).html.briefing, KEIN_LUECKENHINWEIS);
     const fachlich = { ...teilweise, currentHelmutState: { ...teilweise.currentHelmutState,
       versorgung: { version: 1, zustand: "offen", informationsluecken: ["Landtagsdrucksachen (Berlin Basis)"] } } };
     const fachlicheLuecke = render(fachlich, now.toISOString()).html.briefing;
-    A.match(fachlicheLuecke, /Geprüfter Stand fehlt für Landtagsdrucksachen/);
-    A.doesNotMatch(fachlicheLuecke, /Artikel aus den Pflichtquellen konnte/);
-    A.doesNotMatch(fachlicheLuecke, /Nur teilweise vollständig/);
+    A.doesNotMatch(fachlicheLuecke, KEIN_LUECKENHINWEIS);
+    A.doesNotMatch(fachlicheLuecke, /Landtagsdrucksachen/);
     const unbekannt = { ...fachlich, currentHelmutState: { ...fachlich.currentHelmutState,
       versorgung: { version: 1, zustand: "unbekannt", informationsluecken: [] } } };
     const ohneBestaetigteAbdeckung = render(unbekannt, now.toISOString()).html.briefing;
-    A.match(ohneBestaetigteAbdeckung, /Abdeckung der mandatsrelevanten Informationsbereiche ist nicht bestätigt/);
-    A.doesNotMatch(ohneBestaetigteAbdeckung, /Nur teilweise vollständig|Geprüfter Stand fehlt für/);
+    A.doesNotMatch(ohneBestaetigteAbdeckung, KEIN_LUECKENHINWEIS);
+    A.doesNotMatch(ohneBestaetigteAbdeckung, /alle Quellen|vollständig geprüft/i);
   });
   console.log(`${count}/${count} Orientierungsgruppen bestanden`);
 })().catch(e=>{console.error(e);process.exitCode=1;});

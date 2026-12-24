@@ -480,8 +480,17 @@ function bindeTeststand(f) {
     A.equal(r.briefing.currentRadarState.quality.reason, "tagespaket-fehlt");
     A.equal(r.briefing.currentRadarState.quality.sourcesLoaded, false);
     A.deepEqual(r.briefing.items, []); A.equal(r.frischeKontext, null);
+    // Betreiberentscheidung 24.12.2026: Das letzte Briefing bleibt lesbar, getrennt vom leeren heutigen und mit eigenem Datum.
+    A.equal(Object.hasOwn(r.briefing, "vortagBriefing"), false, "Ohne geprüfte Sachbelege erscheint gestern nicht");
+    f.row.payload.briefing.sachbelegVersion = 1;
+    f.row.payload.briefing.items = [{ id: "vg-gestern", title: "Synthetischer Vorgang von gestern", decision: "Beobachten" }];
+    bindeTeststand(f);
+    const mitGestern = (await f.read({ now: spaeter })).briefing;
+    A.equal(mitGestern.vortagBriefing.tag, day); A.equal(mitGestern.vortagBriefing.erzeugtAm, f.row.generated_at);
+    A.deepEqual(mitGestern.vortagBriefing.items.map(i => i.id), ["vg-gestern"]);
+    A.equal(mitGestern.available, false); A.deepEqual(mitGestern.items, []); A.equal(mitGestern.reason, "tagespaket-fehlt");
     const zuAlt = await f.read({ now: new Date(now.getTime() + 74 * 3600 * 1000) });
-    A.deepEqual(zuAlt.briefing.lageBriefing.vorgaenge, []); A.equal(Object.hasOwn(zuAlt.briefing.lageBriefing, "vomVortag"), false);
+    A.equal(zuAlt.briefing.vortagBriefing ?? null, null); A.deepEqual(zuAlt.briefing.lageBriefing.vorgaenge, []); A.equal(Object.hasOwn(zuAlt.briefing.lageBriefing, "vomVortag"), false);
   });
   await test("Paketnachzug publiziert die nachgewiesene Erholung im Kundenpfad", async () => {
     const f = await state({ partial: true });
@@ -591,7 +600,7 @@ function bindeTeststand(f) {
       A.equal(out.currentRadarState.anzeige.lastUpdated, quelle.published_at);
       A.deepEqual(out.currentRadarState.verarbeitung, { version: 1, tag: day, zustand: "teilweise" });
       const { html } = require("./lib/briefing-ansichten")(out, danach.toISOString(), profile, true);
-      A.match(html.radar, /Die erforderlichen Quellen sind für diesen Stand nur teilweise verarbeitet/);
+      A.doesNotMatch(html.radar, /teilweise|erforderlichen Quellen/); // Lücken stehen seit 24.12.2026 nur in der Verwaltung
       A.match(html.radar, /Synthetische neue Beratungsunterlage/);
       A.deepEqual(out.currentHelmutState.versorgung, h.versorgung);
       A.deepEqual(f.rows.get(alt.id).payload.briefing.currentHelmutState, h);
@@ -678,17 +687,17 @@ function bindeTeststand(f) {
     bindeTeststand(f);
     const bestaetigt = (await f.read()).briefing;
     const html = radarHtml(bestaetigt);
-    A.match(html, /Die erforderlichen Quellen wurden für diesen Stand geprüft/);
-    A.match(html, /Keine belegten Hinweise im geprüften Zeitraum/);
-    A.doesNotMatch(html, /Radarprüfung nicht belegt/);
-    A.doesNotMatch(radarHtml(bestaetigt, new Date(now.getTime() + 86400000)), /Keine belegten Hinweise im geprüften Zeitraum/);
+    // Seit 24.12.2026 derselbe Satz für jeden Leerstand: Er gilt nur für diesen Radar und verspricht keine Prüfung.
+    A.match(html, /In diesem Radar gibt es keine neuen Hinweise\./); A.match(html, /data-radar-stand>Stand: heute/);
+    A.doesNotMatch(html, /erforderlichen Quellen|geprüften Zeitraum|nicht belegt/);
+    A.doesNotMatch(radarHtml(bestaetigt, new Date(now.getTime() + 86400000)), /Stand: heute/);
 
     briefing.currentHelmutState.versorgung = {
       version: 1, zustand: "offen", informationsluecken: ["Fachbezogene Parlamentsvorgänge"]
     };
     bindeTeststand(f);
     const teilweise = radarHtml((await f.read()).briefing);
-    A.match(teilweise, /nur teilweise verarbeitet/);
+    A.doesNotMatch(teilweise, /teilweise|erforderlichen Quellen/);
     A.doesNotMatch(teilweise, /Keine belegten Hinweise im geprüften Zeitraum/);
   });
   await test("Ein in der Lage erklärter Radarhinweis macht den Zeitraum nicht ruhig", async () => {
@@ -712,8 +721,8 @@ function bindeTeststand(f) {
     karte.beschriebeneVerfahrenssignale = [`${karte.vorgangId}|${schritt}`];
     const html = radar();
     A.doesNotMatch(html, /Synthetischer Verfahrensschritt/);
-    A.match(html, /Die erforderlichen Quellen wurden für diesen Stand geprüft/);
-    A.match(html, /Keine zugeordneten Hinweise in dieser Ansicht/);
+    A.doesNotMatch(html, /erforderlichen Quellen/);
+    A.match(html, /In diesem Radar gibt es keine neuen Hinweise\./);
     A.doesNotMatch(html, /Keine belegten Hinweise im geprüften Zeitraum/);
   });
   await test("Geprüfter Lage-Cache ergänzt nur die quittierte Teilfassung", async () => {
@@ -939,7 +948,7 @@ function bindeTeststand(f) {
     A.equal(nachher.paketStatus.quittungGebunden, true);
     A.deepEqual(f.rows.get(alt.id).payload.vorherigerStand, alt);
     const { html } = require("./lib/briefing-ansichten")(nachher, zeit.toISOString(), profile, true);
-    A.match(html.briefing, /41 von 41 fälligen Pflichtquellen haben geliefert; 3 mit Lücken/);
+    A.doesNotMatch(html.briefing, /Pflichtquellen|mit Lücken/);
     A.doesNotMatch(html.briefing, /77 von 77 fälligen Quellen/);
     A.equal((await nachzug.nachziehen(opts)).teilstandVeroeffentlicht, 0);
     A.equal(f.rows.get(alt.id).generated_at, zeit.toISOString());
@@ -1506,6 +1515,33 @@ function bindeTeststand(f) {
     A.equal(k({ ...basis, fehler: [], briefingBestaetigt: false }).briefing, "teilweise");
     A.equal(k({ ...basis, fehler: [] }).quellen, "teilweise");
     A.equal(k({ ...basis, fehler: [], versorgung: { zustand: "kein-bekannter-rueckstand" } }).quellen, "vollstaendig");
+  });
+  await test("Briefing von gestern erreicht den Kunden mit Inhalt und eigenem Stand, nie als heutiges", async () => {
+    const f = await state(), spaeter = new Date(now.getTime() + 26 * 3600 * 1000);
+    f.row.payload.briefing.sachbelegVersion = 1;
+    // Der ganze Weg bis zur Kundenansicht: Serverantwort, dann echter Renderer.
+    f.row.payload.briefing.items = [{ id: "vg-gestern", vorgangId: "vg-gestern", title: "Synthetischer Vorgang von gestern", decision: "Beobachten",
+      finalScore: 80, summary: "Belegter Sachstand.", whyItMatters: "Der Vorgang gehört zu Ihrem Schwerpunkt.",
+      primarySource: { name: "Quelle", url: "https://example.invalid/dokument/1", linkType: "direct", publishedAt: day },
+      sources: [{ name: "Quelle", url: "https://example.invalid/dokument/1", linkType: "direct", publishedAt: day }] }];
+    bindeTeststand(f);
+    const gelesen = await f.read({ now: spaeter });
+    const antwort = require("../server").__prepareBriefingResponse(gelesen.briefing, { frischeKontext: gelesen.frischeKontext, compact: true });
+    const kunde = require("./lib/briefing-ansichten")(antwort, spaeter.toISOString(), profile).html;
+    A.match(kunde.briefing, /data-ui-stand[\s\S]*?Stand: gestern, \d{2}:\d{2} Uhr/); A.match(kunde.briefing, /Synthetischer Vorgang von gestern/);
+    A.doesNotMatch(kunde.briefing, /Stand: heute|nicht verfügbar|teilweise|unvollständig/);
+    A.match(kunde.lage, /data-lage-stand>Stand: gestern/);
+    // Messer des produktionsnahen Prüfstands: erkennt den reinen Stand und jede zurückgekehrte Lückenanzeige.
+    const Q = require("./lib/quellenluecke"), kopf = { versorgung: { version: 1, zustand: "offen", informationsluecken: ["Landtag (Beispiel)"] } };
+    A.equal(Q.quellenluecke(kopf), true); A.equal(Q.quellenluecke(null), false); A.equal(Q.quellenluecke(null, ["quellenversorgung-unvollstaendig"]), true);
+    A.equal(Q.nurStandSichtbar(kunde.briefing, kopf), true);
+    for (const zusatz of ["Landtag (Beispiel)", "<p>Teilfassung erstellt: heute</p>", "<p>1 Artikel konnte nicht ausgewertet werden.</p>"])
+      A.equal(Q.nurStandSichtbar(kunde.briefing + zusatz, kopf), false, zusatz);
+    A.equal(Q.nurStandSichtbar(kunde.briefing + "<p>Der Verfahrensverlauf ist nicht vollständig belegt.</p>", kopf), true, "amtlicher Hinweis zum Vorgang");
+    A.equal(Q.nurStandSichtbar(kunde.briefing.replace("Stand: gestern", "gestern"), kopf), false);
+    const ohne = require("./lib/briefing-ansichten")({ ...antwort, vortagBriefing: undefined }, spaeter.toISOString(), profile).html;
+    A.doesNotMatch(ohne.briefing, /data-ui-stand/); A.match(ohne.briefing, /Ihr Briefing für heute wird noch erstellt\./);
+    A.match(ohne.lage, /data-lage-stand>Stand: gestern/);
   });
   console.log(`\n${n} PASS, 0 FAIL`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

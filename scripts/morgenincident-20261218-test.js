@@ -115,14 +115,16 @@ test("18.12.2026: Nachholung bringt bestätigte Inhalte ohne falsche Erfolgsquit
   const kunden = require("../server").__prepareBriefingResponse(ausgabe.briefing,
     { frischeKontext: ausgabe.frischeKontext, compact: true });
   const { html } = require("./lib/briefing-ansichten")(kunden, zeit("07:49:00").toISOString(), profile);
-  assert.match(html.briefing, /Vorläufiger Stand/);
+  assert.match(html.briefing, /data-ui-stand/);
+  assert.doesNotMatch(html.briefing, /vorläufig|teilweise|unvollständig/i);
   assert.doesNotMatch(html.briefing, /\bui-briefing-hero\b/);
   assert.ok(html.briefing.includes(lageAnsicht.paragraphs[0].text));
   assert.ok(html.lage.includes(lageAnsicht.paragraphs[0].text));
   assert.ok(html.lage.includes(quelle.url));
   assert.ok(html.radar.includes(radarTitel));
   assert.match(html.radar, /Neueste Quelle vom /);
-  assert.doesNotMatch(html.radar, /radar2-status--fresh/);
+  assert.match(html.radar, /data-radar-stand>Stand: heute, 07:4\d Uhr/);
+  assert.doesNotMatch(html.radar, /teilweise|erforderlichen Quellen/i);
 
   // Der Vorgänger kennt ausschließlich das Feld ausgabeBeleg. Sein ungebundener
   // Lesepfad muss den Teilstand auch nach einer Rücknahme ausliefern können.

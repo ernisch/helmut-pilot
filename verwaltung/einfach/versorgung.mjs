@@ -59,3 +59,40 @@ export function sourceRunView(state={}) {
  const [title,text]=states[state.zustand]||states.unbekannt;
  return {title,text:reasons[state.grund]||text,disabled:Boolean(state.busy||state.offen||['fensterkontingent-erschoepft','sekundenkontingent-erschoepft'].includes(state.grund))};
 }
+
+// Fehlerliste der Quellen: nur Befunde aus der Laufhistorie (source-failure.js), nie eigene Urteile.
+// Fehlt der Befund, heisst es „nicht bestaetigt“ und nie „alles in Ordnung“.
+const WARUM={
+ 'http-429':'Der Anbieter begrenzt unsere Abrufe.','http-4xx':'Der Anbieter weist unseren Abruf ab.','http-5xx':'Beim Anbieter gibt es einen Serverfehler.',
+ timeout:'Die Quelle antwortet zu langsam.',laufzeit:'Die Quelle antwortet zu langsam.',parse:'Der Aufbau der Seite hat sich vermutlich geändert.','empty-feed':'Die Quelle antwortet, enthält aber nichts.',
+ dns:'Die Adresse der Quelle ist nicht erreichbar.',connection:'Die Verbindung bricht ab.',tls:'Die sichere Verbindung klappt nicht.','response-too-large':'Die Antwort ist zu groß.',
+ 'circuit-open':'Helmut hat die Abrufe zum Schutz angehalten.','provider-limit':'Helmut hat die Abrufe wegen einer Obergrenze verschoben.'};
+const TUN={
+ blockiert:'Abrufe verringern oder den Anbieter um Zugang bitten.',langsam:'Nächsten Lauf abwarten. Bleibt es dabei, die Wartezeit prüfen.',parserfehler:'Das Auslesen dieser Seite anpassen.',
+ abruffehler:'Adresse der Quelle öffnen und prüfen.',nie_erfolgreich:'Einrichtung prüfen. Diese Quelle hat noch nie geliefert.',gedrosselt:'Obergrenze für die Abrufe prüfen.',
+ instabil:'Beobachten. Bei weiteren Ausfällen Ersatz suchen.',leer:'Prüfen, ob die Quelle noch gepflegt wird.',veraltet:'Prüfen, ob die Quelle umgezogen ist.'};
+const FOLGE={paket_ohne_funktionierenden_weg:'Dieser Bereich hat gerade keine andere Quelle.',paket_teilweise_geschwaecht:'Es gibt keinen Ersatz für diese Quelle.',
+ einzelne_quelle_gestoert_alternativen_vorhanden:'Andere Quellen decken den Bereich weiter ab.',keine:'Keine Auswirkung auf Kunden.',kein_paket:'Keine Auswirkung auf Kunden.'};
+export function sourceProblems(sources) {
+ const s=sources?.stoerungen;
+ if(sources?.verfuegbar!==true||s?.verfuegbar!==true||!Array.isArray(s.handlungsbedarf))
+  return {known:false,title:'Der Stand der Quellen ist nicht bestätigt.',items:[],unknown:0,watch:0};
+ const items=s.handlungsbedarf.map(b=>({name:b.name||b.quelle||'Quelle ohne Namen',urgent:b.stufe==='akut',since:b.problemSeit||null,
+  repeats:Number.isSafeInteger(b.wiederholungen)?b.wiederholungen:0,lastDelivery:b.letzteLieferung||null,
+  why:WARUM[b.ursache]||(b.klasse==='leer'?'Die Quelle antwortet, liefert aber nichts Neues.':b.klasse==='veraltet'?'Seit Langem kam nichts Neues.':'Der Grund ist noch nicht klar.'),
+  effect:FOLGE[b.wirkung?.art]||'Die Auswirkung ist noch nicht klar.',todo:TUN[b.klasse]||'Quelle prüfen.'}))
+  .sort((a,b)=>Number(b.urgent)-Number(a.urgent));
+ const count=n=>Number.isSafeInteger(n)&&n>0?n:0;
+ return {known:true,items,unknown:count(s.zaehler?.unbekannt),watch:count(s.stufen?.beobachten),
+  title:items.length===1?'1 Quelle braucht Sie.':items.length?`${items.length} Quellen brauchen Sie.`:'Keine Quelle braucht Sie gerade.'};
+}
+// Was heute in den Briefings fehlt. Der Kunde sieht davon nichts; hier steht es mit Kundennamen.
+export function customerGaps(data) {
+ return data.customers.flatMap(c=>{
+  const profile=profileFor(data,c),v=profile&&profile.profileActive===true?data.results?.[profile.id]?.versorgung:null;
+  if(!v)return [];
+  const topics=Array.isArray(v.themen)?v.themen:[],articles=Number.isSafeInteger(v.artikel)&&v.artikel>0?v.artikel:0;
+  const open=['offen','unbekannt'].includes(v.zustand);
+  return topics.length||articles||open?[{id:c.userId,name:c.name,topics,articles}]:[];
+ });
+}

@@ -39,7 +39,8 @@ Nur passende Abschnitte lesen; keine pauschale Volllektüre oder Repository-Inve
    Alt-Bestand und dürfen nicht ausgeweitet werden.
 3. **Belegpflicht.** Keine erfundenen Inhalte, keine erfundenen Quellen-URLs.
    Lieber ein ehrlicher Leerzustand als eine erfundene Lage.
-4. **Kein falsches Grün.** Störungen, Rückstände und leere Zustände werden benannt.
+4. **Kein falsches Grün.** Störungen und Rückstände werden in der Verwaltung benannt. Kunden sehen
+   nur den Stand; die App behauptet nie Vollständigkeit ([AGENTS.md](AGENTS.md), 24.12.2026).
 5. **Einfachheit vor Funktionsumfang.** Konkreter politischer Nutzen und
    Verkaufsbereitschaft haben Vorrang vor zusätzlichen Funktionen.
 6. **`main` ist die einzige Architekturwahrheit.** Die „Quellenplattform"-Branches

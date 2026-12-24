@@ -388,6 +388,26 @@ async function run({browser=false,evidenceDir=null}={}){
    assert.equal(sourceRunView({zustand:'gesperrt',grund:'fensterkontingent-erschoepft'}).disabled,true);
    assert.equal(briefingSummary(await api.load()).ready,0);
   });
+  await check('Fehlerliste der Quellen nennt Grund und Aufgabe und meldet ohne Befund nie Ruhe',async()=>{
+   const {sourceProblems,customerGaps}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/versorgung.mjs')));
+   for(const s of [null,{},{verfuegbar:true},{verfuegbar:true,stoerungen:{verfuegbar:false,handlungsbedarf:[]}},{verfuegbar:false,stoerungen:{verfuegbar:true,handlungsbedarf:[]}}]){
+    const r=sourceProblems(s);assert.equal(r.known,false);assert.equal(r.title,'Der Stand der Quellen ist nicht bestätigt.');
+   }
+   const stand=(handlungsbedarf,rest={})=>({verfuegbar:true,stoerungen:{verfuegbar:true,handlungsbedarf,...rest}});
+   assert.equal(sourceProblems(stand([])).title,'Keine Quelle braucht Sie gerade.');
+   const r=sourceProblems(stand([{name:'Beispiel A',stufe:'handeln',klasse:'leer',wirkung:{art:'keine'}},
+    {name:'Beispiel B',stufe:'akut',klasse:'blockiert',ursache:'http-429',problemSeit:'2026-11-10T04:00:00Z',wiederholungen:4,wirkung:{art:'paket_ohne_funktionierenden_weg'}},
+    {quelle:'x',klasse:'neu',ursache:'neu'}],{zaehler:{unbekannt:2},stufen:{beobachten:1}}));
+   assert.equal(r.title,'3 Quellen brauchen Sie.');assert.deepEqual(r.items.map(i=>i.name),['Beispiel B','Beispiel A','x']);
+   assert.equal(r.items[0].why,'Der Anbieter begrenzt unsere Abrufe.');assert.equal(r.items[0].repeats,4);assert.equal(r.items[0].since,'2026-11-10T04:00:00Z');
+   assert.equal(r.items[2].why,'Der Grund ist noch nicht klar.');assert.equal(r.items[2].todo,'Quelle prüfen.');
+   assert.equal(r.unknown,2);assert.equal(r.watch,1);assert.ok(r.items.every(i=>i.todo&&i.effect));
+   const lage=(versorgung,profileActive=true)=>({customers:[{userId:'u1',name:'Erfundene Person',politicianId:'mandat-test'}],overview:{mandates:[{id:'mandat-test',profileActive}]},results:{'mandat-test':{versorgung}}});
+   assert.deepEqual(customerGaps(lage({zustand:'offen',themen:['Landtag'],artikel:2})),[{id:'u1',name:'Erfundene Person',topics:['Landtag'],articles:2}]);
+   assert.equal(customerGaps(lage({zustand:'unbekannt',themen:[],artikel:0})).length,1,'Unbekannt bleibt sichtbar');
+   assert.deepEqual(customerGaps(lage({zustand:'kein-bekannter-rueckstand',themen:[],artikel:0})),[]);
+   assert.deepEqual(customerGaps(lage(null)),[]);assert.deepEqual(customerGaps(lage({zustand:'offen',themen:['Landtag'],artikel:2},false)),[]);
+  });
   await check('Abgewiesener Quellenstart raeumt die Auftragskennung auf und entzieht Schreibzugriff',async()=>{
    const saved=new Map(),events=[];
    const p=createSimpleApi({host:{crypto:require('node:crypto').webcrypto,sessionStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)}},fetcher:async(url,options={})=>{

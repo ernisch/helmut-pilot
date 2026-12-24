@@ -127,4 +127,14 @@ test("Mandantentrennung: fremde Zeilen zählen nie, ungültiger Tag wird abgeleh
   assert.throws(() => S.bewerte({ userId: "synthetic-ergebnis", tag: "heute", rows: [] }), /ergebnis-tag-ungueltig/);
   assert.throws(() => S.bewerte({ userId: "", tag, rows: [] }));
 });
-console.log(`${passed}/9 Ergebnisstand-Prüfungen bestanden.`);
+test("Versorgung: Lücken kommen nur aus dem gültigen Paket und fehlen ohne Beleg", () => {
+  const f = fixture(); f.briefing = structuredClone(f.briefing);
+  assert.equal(run(f.neu()).versorgung, null);
+  f.briefing.currentHelmutState.versorgung = { version: 1, zustand: "offen", informationsluecken: ["Landtag", "Landtag", "Wahlkreis"], artikelLuecken: 3 };
+  assert.deepEqual(run(f.neu()).versorgung, { zustand: "offen", themen: ["Landtag", "Wahlkreis"], artikel: 3 });
+  const rows = f.neu(); rows[0].payload.inhaltHash = "f".repeat(64);
+  assert.equal(run(rows).versorgung, null, "Ein nicht bestätigtes Paket belegt keine Lücken");
+  f.briefing.currentHelmutState.versorgung = { version: 1, informationsluecken: "kaputt", artikelLuecken: -1 };
+  assert.deepEqual(run(f.neu()).versorgung, { zustand: "unbekannt", themen: [], artikel: 0 });
+});
+console.log(`${passed}/10 Ergebnisstand-Prüfungen bestanden.`);
