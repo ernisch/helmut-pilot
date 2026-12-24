@@ -286,9 +286,9 @@ test("HTML-Inhalte werden als Text escaped, unsichere Original- und Lizenzlinks 
   for (const url of ["http://dip.bundestag.de", "https://name@dip.bundestag.de", "https://dip.bundestag.de:444/", "data:text/html,test"])
     assert(!api.renderSourceNotice({ ...bundespuls, sourceNotice: { ...bundespuls.sourceNotice, originalUrl: url, licenseUrl: null } }).includes("href="));
 });
-test("Die Einordnung bleibt vom Herkunftshinweis getrennt", () => {
+test("Weder Karte noch Herkunftshinweis zeigen einen Vollständigkeitsgrad", () => {
   const html = api.renderHstandPrimary({ primaryItem: bundespuls });
-  assert(html.includes("<dt>Einordnung</dt>"));
+  assert(html.includes("<dt>Quellen</dt>")); assert(!html.includes("<dt>Einordnung</dt>"));
   const herkunft = api.renderSourceNotice(bundespuls);
   assert(!herkunft.includes("<dt>Einordnung</dt>"));
   assert(!herkunft.includes("Sicherheit"));

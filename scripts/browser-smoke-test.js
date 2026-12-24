@@ -320,8 +320,12 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
     console.log(`DIAG  ${label}: Ruhelage-DOM ${detail}`);
     check(`${label}: Briefing zeigt ehrliche gespeicherte Ruhelage mit weiterlaufenden Lagekarten`,
       visible && dom.cards.length === 1 && dom.cards[0].kind === "quiet"
-      && dom.cards[0].subs.includes("Das ist keine Entwarnung.")
-      && String(dom.cards[0].lage).includes("2 Themen weiter"), detail);
+      // Seit 24.12.2026 gilt der Satz nur für dieses Briefing; er behauptet keine ruhige Nachrichtenlage.
+      // Stehen bekannte Vorgänge da, entfällt der Satz; die Karte führt nur noch in die Lage.
+      && dom.cards[0].title === null && dom.cards[0].subs.length === 0
+      && await page.locator("[data-hstand-stand-item]").count() === 2
+      && (await page.locator('.hstand-state-card [data-view="briefing"]').innerText()).includes("Alle 2 Vorgänge in der Lage")
+      && !/Entwarnung|nichts Neues|ruhig/i.test(await page.locator(".hstand").innerText()), detail);
     check(`${label}: Technischer Ausfall eines Zusatzabrufs erscheint nicht als Kundenlücke`,
       !/von 3 fälligen Quellen/.test(await page.locator(".ui-briefing-status").innerText()));
   }
@@ -429,12 +433,13 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             const date = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric" }).format(new Date(q.publishedAt));
             assert((await article.innerText()).includes(date));
           }
-          // Seit 07.12.2026 (Design): Hinweise liegen hinter „Mehr“; der Status „Vorläufiger Stand“ steht im Kopf.
-          check(`${label}: Teilstatus steht fest, Hinweise und weitere Lageabsätze mit Quelldaten öffnen auf Wunsch`,
-            (await card.innerText()).includes("Eine Tagespriorität und Handlungsempfehlung sind noch nicht belegt.")
+          // Betreiberentscheidung 24.12.2026: Der Kunde sieht nur den Stand, keinen Teilstatus und keine Lücken.
+          const nurStand = async () => /^Stand: \S/.test((await page.locator("[data-ui-stand]").innerText()).trim())
+            && await page.locator("[data-ui-stand]").count() === 1
+            && !/vorläufig|teilfassung|teilweise|unvollständig|quittung|Pflichtquellen/i.test(await page.locator(".hstand").innerText());
+          check(`${label}: Teilstand zeigt nur den Stand; weitere Lageabsätze mit Quelldaten öffnen auf Wunsch`,
+            await nurStand()
             && await card.getByText("Der Abschluss des neueren Tagespakets ist noch offen.").count() === 0
-            && await page.locator(".ui-briefing-status .hstand-status").innerText() === "Vorläufiger Stand"
-            && (await page.locator(".ui-briefing-status .hstand-meta-line").innerText()).includes("Teilfassung erstellt:")
             && await page.locator('.hstand-state-card[data-empty-kind="gap"]').count() === 1
             && await page.locator(".ui-briefing-hero").count() === 0);
           const limits = await page.evaluate(() => {
@@ -577,10 +582,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             await karte.evaluate(el => el.querySelectorAll(".ui-teilstand-mehr").forEach(d => { d.open = true; }));
             assert.equal(await karte.locator("[data-ui-briefing-absatz]:visible").count(), text.payload.paragraphs.length, "weitere Absaetze nach Aufklappen sichtbar");
             assert.deepEqual(await karte.locator("[data-ui-briefing-absatz]").allTextContents(), text.payload.paragraphs.map(p => p.text));
-            check(`${label}: Geprüfter Teilstand bleibt ohne Tagesquittung sichtbar und ausdrücklich ungebunden`,
-              (await karte.innerText()).includes("keine Quittung vor")
-              && await page.locator(".ui-briefing-status .hstand-status").innerText() === "Vorläufiger Stand"
-              && (await page.locator(".ui-briefing-status .hstand-meta-line").innerText()).includes("Teilfassung erstellt:")
+            check(`${label}: Geprüfter Teilstand bleibt ohne Tagesquittung sichtbar und zeigt nur den Stand`,
+              await nurStand()
               && await page.locator('.hstand-state-card[data-empty-kind="gap"]').count() === 1
               && await page.locator(".ui-briefing-hero").count() === 0);
             assert.deepEqual(pageErrors, []); assert.deepEqual(apiErrors, []); assert.deepEqual(unexpected, []);
@@ -657,8 +660,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           assert(Object.values(grenzen).every(Boolean));
           await page.locator(`${nav} [data-view="helmut"]`).click();
           const gap = page.locator('.hstand-state-card[data-empty-kind="gap"]'); await gap.waitFor({ state: "visible" });
-          check(`${label}: gepruefte Lage behaelt eigene Quellen sowie den passenden Platz und ehrlichen Briefinggap`,
-            zugeordnet.length === 2 && (await gap.textContent()).includes("Quellenlage noch nicht ausreichend ausgewertet")
+          check(`${label}: gepruefte Lage behaelt eigene Quellen sowie den passenden Platz und das Briefing nennt keine Lücke`,
+            zugeordnet.length === 2 && !/Quellenlage|ausgewertet/.test(await gap.textContent())
             && await page.locator("[data-ui-lage-einordnung]").count() === 0
             && await page.locator(".ui-briefing-hero").count() === 0);
           await page.locator(`${nav} [data-view="radar"]`).click();
@@ -706,17 +709,16 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${isMobile ? ".mobile-dock" : ".nav-list"} [data-view="radar"]`).click();
           const root = page.locator("#radar2-root");
           await root.waitFor({ state: "visible" });
-          // Der kurze Hinweis zum Stand steht auf allen Breiten offen; die Quellenabdeckung liegt im Aufklapper der Stand-Zeile.
-          assert(await root.locator("[data-radar-kurzhinweis]").isVisible());
+          // Offen steht nur der Stand; das Alter der neuesten Quelle liegt im Aufklapper der Stand-Zeile.
+          assert.match(await root.locator("[data-radar-stand]").innerText(), /^Stand: \S/);
           await root.locator(".radar2-header-details > summary").click();
           const radarText = await root.innerText();
           const statusText = (await root.locator(".radar2-status").innerText()).trim();
           const sourceDate = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin",
             day: "numeric", month: "long" }).format(new Date("2026-09-08T05:00:00Z"));
           check(`${label}: Radar unterscheidet sichtbaren Quellenstand von neuerem Rohstand und Quellenpruefung`,
-            statusText === "Neueste Quelle vom " + sourceDate
-            && radarText.includes("Kein neuerer belegter Hinweis.")
-            && radarText.includes("Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.")
+            statusText.startsWith("Stand: ") && radarText.includes("Neueste Quelle vom " + sourceDate + ".")
+            && !/Quellenabdeckung|Prüfzeitraum|nicht belegt|teilweise/.test(radarText)
             && radarText.includes("Beobachtete Entwicklungen")
             && !radarText.includes("Veralteter Radarstand") && !radarText.includes("Neue Dynamiken")
             && !radarText.includes("Eine aktuelle Quellenprüfung ist nicht bestätigt.")
@@ -732,12 +734,10 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
               emptyState: { kind: "quiet" } };
             rerenderRadar();
           });
-          await root.locator(".radar2-header-details > summary").click();
           const ruheText = await root.innerText();
           check(`${label}: Radar zeigt belegte Ruhe auch ohne ausgewertete Vorgänge`,
-            ruheText.includes("Die erforderlichen Quellen wurden für diesen Stand geprüft.")
-            && ruheText.includes("Keine belegten Hinweise im geprüften Zeitraum")
-            && !ruheText.includes("Radarprüfung nicht belegt"), ruheText);
+            ruheText.includes("In diesem Radar gibt es keine neuen Hinweise.")
+            && !/erforderlichen Quellen|geprüften Zeitraum|nicht belegt/.test(ruheText), ruheText);
           // Nur neue Darstellungsgrenzen in der echten geladenen SPA: kein
           // Ersatzpaket, keine API-/Quellen-/Modellarbeit und kein Altfalllauf.
           await page.evaluate(() => {
@@ -747,12 +747,9 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           });
           const emptyText = await root.innerText();
           check(`${label}: leerer aelterer Radarstand behauptet weder Trefferlosigkeit noch fehlgeschlagene Quellenpruefung`,
-            emptyText.includes("Keine belegten Hinweise in diesem älteren Stand")
+            emptyText.includes("In diesem Radar gibt es keine neuen Hinweise.")
             && !emptyText.includes("keine Artikel über Sie gefunden")
-            && await root.locator('[data-empty-kind="stale"]').getByRole("heading", { name: "Über Sie" }).isVisible()
-            && await root.locator('[data-empty-kind="stale"] .radar2-empty').innerText()
-              === "Die Namenssuche für die letzten 7 Tage ist noch nicht bestätigt."
-            && !emptyText.includes("Eine aktuelle Quellenprüfung ist nicht bestätigt.")
+            && !/Namenssuche|Quellenprüfung|nicht bestätigt|älteren Stand/.test(emptyText)
             && await root.locator('[data-empty-kind="stale"]').count() === 1,
             emptyText);
           await page.evaluate(() => {
@@ -761,10 +758,9 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             rerenderRadar();
           });
           const gapText = await root.innerText();
-          check(`${label}: echte Datengrundlagenluecke bleibt vor blossem Quellenalter sichtbar`,
-            gapText.includes("Noch keine Datengrundlage")
-            && gapText.includes("Die Datenbasis liefert keine ausgewerteten Vorgänge.")
-            && !gapText.includes("Keine belegten Hinweise in diesem älteren Stand")
+          check(`${label}: echte Datengrundlagenluecke gilt nicht als leerer Radar und nennt keinen technischen Grund`,
+            gapText.includes("Ihr Radar ist gerade nicht verfügbar.")
+            && !gapText.includes("keine neuen Hinweise") && !/Datengrundlage|Datenbasis/.test(gapText)
             && await root.locator('[data-empty-kind="datenluecke"]').count() === 1,
             gapText);
           assert.equal(packageReads - readsBefore, 2);
@@ -794,13 +790,12 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.waitForFunction(() => window.__helmutClientLoaded === true && !document.body.classList.contains("is-loading"));
           const nav = isMobile ? ".mobile-dock" : ".nav-list";
           await page.locator(`${nav} [data-view="briefing"]`).click();
-          const hint = page.locator("[data-ui-lage-teilstand]");
-          await hint.waitFor({ state: "visible" });
           const cards = page.locator("[data-ui-lage-select]");
+          await cards.first().waitFor({ state: "visible" });
           await page.locator('[data-ui-lage-select="vg-synth-2"]').click();
-          check(`${label}: positiver Absatz und ehrlicher Teilhinweis sind sichtbar, negatives Urteil bleibt verborgen`,
-            (await hint.innerText()).includes("Die Lage ist nicht vollständig.")
-            && (await hint.innerText()).includes("weil sein Bezug zu Ihrem Profil nicht belegt ist")
+          check(`${label}: positiver Absatz ist sichtbar, oben steht nur der Stand, negatives Urteil bleibt verborgen`,
+            /^Stand: \S/.test(await page.locator("[data-lage-stand]").innerText())
+            && !/nicht vollständig|nicht belegt ist|teilweise/.test(await page.locator(".app-frame").innerText())
             && await cards.count() === 2
             && (await page.locator(".ui-lage-detail .vsheet-lede").innerText()).includes(positive)
             && await page.locator('.ui-lage-detail .ui-source-access a[href="https://example.invalid/dokument/2"]').count() === 1
@@ -844,20 +839,20 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           const radar = page.locator('.radar2-card--dynamic[href="https://example.invalid/dokument/1"]');
           check(`${label}: gespeicherte Radar-Dynamik mit oeffnender Originalquelle bleibt sichtbar`,
             await radar.count() === 1 && (await radar.innerText()).includes("Beratung eines Haushaltsentwurfs"));
-          check(`${label}: Radar weist den positiv bestätigten Quellenprüfstand in der Kundenansicht aus`,
-            b.currentRadarState?.verarbeitung?.zustand === "geprueft"
-            && (await page.locator("[data-radar-provenance]").textContent())
-              .includes("Die erforderlichen Quellen wurden für diesen Stand geprüft."));
+          const radarStand = await page.locator("[data-radar-stand]").innerText();
+          check(`${label}: Radar zeigt den Stand, ohne eine Quellenprüfung zu versprechen`,
+            b.currentRadarState?.verarbeitung?.zustand === "geprueft" && /^Stand: \S/.test(radarStand)
+            && !(await page.locator("#radar2-root").textContent()).includes("erforderlichen Quellen"));
           const teilhinweis = await page.evaluate(() => {
             const verarbeitung = briefing.currentRadarState.verarbeitung;
             try {
               briefing.currentRadarState.verarbeitung = { ...verarbeitung, zustand: "teilweise" };
               rerenderRadar();
-              return document.querySelector("[data-radar-provenance]")?.textContent;
+              return { stand: document.querySelector("[data-radar-stand]")?.textContent, text: document.querySelector("#radar2-root").textContent };
             } finally { briefing.currentRadarState.verarbeitung = verarbeitung; rerenderRadar(); }
           });
-          check(`${label}: Radar unterscheidet Teilversorgung von einem bestätigten Quellenprüfstand`,
-            teilhinweis?.includes("Die erforderlichen Quellen sind für diesen Stand nur teilweise verarbeitet."));
+          check(`${label}: Teilversorgung ändert die Kundenansicht im Radar nicht`,
+            teilhinweis.stand === radarStand && !/teilweise|erforderlichen Quellen/.test(teilhinweis.text));
           // Die Radar-Ueberschrift ist an den exakten Quellenartikel gebunden (nicht an den gespeicherten Dynamiktitel).
           await page.locator(`${nav} [data-view="briefing"]`).click();
           const cards = page.locator("[data-ui-lage-select]");
@@ -1154,7 +1149,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
         // Design 22.12.2026: offen steht nur die Erstellzeit; der Quellenstand steht getrennt unter „Weitere Angaben“.
         const herkunft = await page.locator('.ui-hero-weitere .ui-briefing-herkunft').first().textContent();
         check(`${label}: fachliche Zeitangaben sind sichtbar und klar getrennt`,
-          await timeMeta.isVisible() && (await timeMeta.innerText()).includes('Erstellt: 05. Nov. 2026')
+          await timeMeta.isVisible() && (await timeMeta.innerText()).includes('Stand: 05. Nov. 2026')
             && !(await timeMeta.innerText()).includes('25. Sept. 2026')
             && !(await timeMeta.innerText()).includes('Abendlage')
             && herkunft.includes('Quellenstand: 25. Sept. 2026')
@@ -1165,14 +1160,9 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           briefing.currentHelmutState.primaryItem.zeitLabel = '';
           render();
         });
-        // Design 17.12.2026: Am Handy stehen die „nicht belegt“-Zeiten unter „Details“ (textContent), am Desktop in der Zeile.
-        const zeitText = isMobile
-          ? await page.locator('.hstand-status-details').textContent()
-          : await timeMeta.innerText();
+        const zeitText = (await timeMeta.innerText()).trim();
         check(`${label}: Abrufzeit ersetzt keine fehlende fachliche Zeit`,
-          zeitText.includes('Quellenstand nicht belegt')
-            && zeitText.includes('Erstellungszeit des Briefings nicht belegt')
-            && !zeitText.includes('06. Nov. 2026'));
+          zeitText === 'Stand: nicht bekannt' && !(await page.locator('.hstand').innerText()).includes('06. Nov. 2026'));
         await page.evaluate(fixtureData => { briefing = fixtureData; render(); }, data);
         const displayed = await page.evaluate(() => ({
           proposals: document.querySelectorAll(".ui-briefing-hero").length,
@@ -1226,14 +1216,15 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           lageText.includes("Die belegten Fakten") && !lageText.includes("Heute nicht öffentlich zuspitzen"));
         check(`${label}: Lage trennt aktuelle Analyse und aeltere Quellenfrische sichtbar`,
           await page.locator("[data-lage-stand]").isVisible()
-            && (await page.locator("[data-lage-stand]").innerText()) === "Neueste Quelle vom 22. Juni."
-            && await page.evaluate(() => /^Neueste Auswertung: heute/.test(document.querySelector(".ui-lage-details:not([open]) [data-lage-auswertung]")?.textContent || "")
+            && (await page.locator("[data-lage-stand]").innerText()) === "Stand: nicht bekannt"
+            && await page.evaluate(() => /Neueste Quelle vom 22\. Juni\./.test(document.querySelector(".ui-lage-details:not([open])")?.textContent || "")
+              && /^Neueste Auswertung: heute/.test(document.querySelector(".ui-lage-details:not([open]) [data-lage-auswertung]")?.textContent || "")
               && document.documentElement.scrollWidth <= innerWidth));
         await page.evaluate(() => { delete briefing.lageBriefing.latestUpdatedAt; render(); });
-        check(`${label}: Ohne Analysezeit bleibt nur die belegte Quellenfrische sichtbar`,
+        check(`${label}: Ohne Analysezeit steht unter „Details“ nur die belegte Quellenfrische`,
           await page.locator("[data-lage-stand]").isVisible()
-            && await page.locator("[data-lage-stand]").innerText() === "Neueste Quelle vom 22. Juni."
-            && await page.locator("[data-lage-source-recency]").count() === 0);
+            && /Neueste Quelle vom 22\. Juni\./.test(await page.locator(".ui-lage-details").textContent())
+            && await page.locator("[data-lage-auswertung]").count() === 0);
         await page.locator((isMobile ? ".mobile-dock" : ".nav-list") + ' [data-view="radar"]').click();
         await page.locator('[data-radar-segment="committees"]').click();
         {

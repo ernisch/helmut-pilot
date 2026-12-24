@@ -43,7 +43,6 @@ function loadClient() {
     setBriefing: (b) => { briefing = b; },
     sie: (s) => uiSieText(s),
     esc: (s) => escapeHtml(s),
-    abdeckung: (a) => hstandAbdeckungText(a),
     themePref: () => getThemePref()
   };`;
 
@@ -219,7 +218,9 @@ check("Belegter Vorgang zaehlt die eine Originalquelle statt behaupteter18",
 const relCount = (html.match(/class="hstand-rel"/g) || []).length;
 check("Voll: keine Vorgangskarten im Briefing (die Lage fuehrt die Liste)", relCount === 0, `n=${relCount}`);
 check("Quellen-Fusszeile bestaetigt keine behaupteten18 Quellen", !html.includes("18 Quellen") && html.includes("1 Quelle"));
-check("Voll: Kopf-Status 'Aktuell' (fresh)", html.includes(">Aktuell<"));
+// Betreiberentscheidung 24.12.2026: Der Kopf zeigt nur den Stand, nie einen Grad der Vollständigkeit.
+const STATUSWORT = />(?:Aktuell|Nicht aktuell|Teilweise|Unvollständig|Vorläufiger Stand|Kein aktueller Stand)</;
+check("Voll: Kopf zeigt genau eine Stand-Zeile und kein Statuswort", (html.match(/data-ui-stand/g) || []).length === 1 && !STATUSWORT.test(html));
 
 // Ein belegter Tagesanlass braucht keine gespeicherte Handlungsempfehlung.
 // Beide echten Adapterpfade muessen den Anlass bis zur sichtbaren UI erhalten.
@@ -265,8 +266,8 @@ check("Voll: KEINE Kostenwerte/Token im Markup",
 // === 2) Stale-Zustand ===
 api.setBriefing(briefingWith(staleState));
 const htmlStale = api.render();
-check("Stale: Kopf-Status 'Nicht aktuell' (professionell, klar)",
-  htmlStale.includes("Nicht aktuell") && !htmlStale.includes("Nicht mehr ganz frisch"));
+check("Stale: Kopf zeigt nur den Stand und nie „heute“",
+  htmlStale.includes("data-ui-stand") && !STATUSWORT.test(htmlStale) && !htmlStale.includes("Stand: heute"));
 check("Stale: Inhalt bleibt sichtbar (Vorschlag rendert weiter)",
   htmlStale.includes("Möglicher nächster Schritt"));
 
@@ -317,8 +318,8 @@ api.setBriefing(briefingWith(oldState));
 const htmlOld = api.render();
 check("Legacy-KO erhaelt ehrlichen Leerzustand", /hstand--state/.test(htmlOld));
 check("Legacy-KO erfindet keinen Vorschlag", !htmlOld.includes("ui-hero-next") && !htmlOld.includes("Intern kurz abstimmen"));
-check("Legacy-KO benennt die offene fachliche Zuordnung", htmlOld.includes("Fachliche Einordnung noch offen")
-  && htmlOld.includes("keine geprüfte Ruhelage"));
+check("Legacy-KO behauptet weder Ruhe noch Lücke", htmlOld.includes("In diesem Briefing gibt es keine neuen Vorgänge.")
+  && !/Ruhelage|noch offen|nichts Neues/i.test(htmlOld));
 check("Prod-Repro: leere Stabschef-Sektionen entfallen sauber (kein Risiko/Chance/Kommunikation erfunden)",
   !/hstand-risk|hstand-chance|hstand-comms|hstand-actions/.test(htmlOld));
 
@@ -326,7 +327,7 @@ check("Prod-Repro: leere Stabschef-Sektionen entfallen sauber (kein Risiko/Chanc
 api.setBriefing(briefingWith(emptyState));
 const htmlEmpty = api.render();
 check("Leer: neutraler Leerzustand (.hstand--state), kein Crash",
-  /hstand--state/.test(htmlEmpty) && htmlEmpty.includes("Keine Tagespriorität belegt"));
+  /hstand--state/.test(htmlEmpty) && htmlEmpty.includes("In diesem Briefing gibt es keine neuen Vorgänge."));
 check("Leer: kein Vorschlags-Fließtext (keine erfundenen Motor-Inhalte)",
   !htmlEmpty.includes("ui-hero-next"));
 check("Leer: KEINE hartkodierte Partei / keine Personen-Logik",
@@ -336,13 +337,13 @@ check("Leer: KEINE hartkodierte Partei / keine Personen-Logik",
 api.setBriefing({ engine: "v3" });
 const htmlNone = api.render();
 check("Fehlt: neutraler technischer Leerzustand ohne Crash",
-  /hstand--state/.test(htmlNone) && htmlNone.includes("Kein aktueller Stand verfügbar"));
+  /hstand--state/.test(htmlNone) && !STATUSWORT.test(htmlNone) && !htmlNone.includes("Stand: heute"));
 
 // === 5) Error-Zustand ===
 api.setBriefing(briefingWith({ ...fullState, status: "error", errorState: true }));
 const htmlErr = api.render();
 check("Error: ehrlicher Fehlerzustand",
-  /hstand-state-card--error/.test(htmlErr) && htmlErr.includes("konnte nicht geladen werden"));
+  /hstand-state-card--error/.test(htmlErr) && htmlErr.includes("Ihr Briefing ist gerade nicht verfügbar.") && !htmlErr.includes("keine neuen Vorgänge"));
 
 // === 6) XSS/Escaping — kein roher HTML-Durchgriff aus Motor-Text ===
 api.setBriefing(briefingWith({ ...fullState, recommendation: "<img src=x onerror=alert(1)>", primaryItem: fullState.primaryItem }));
@@ -422,11 +423,11 @@ const pflegeTitel = "Bundesregierung betont Rolle niedrigschwelliger Hilfe bei P
 check("Alter 72-Zeichen-Fallback reproduziert den exakten Abbruch", api.legacyHeadline(pflegeTitel)
   === "Bundesregierung betont Rolle niedrigschwelliger Hilfe bei");
 // Kein falsches Gruen: „Aktuell“ steht im Lagekopf nur ueber einer vollstaendigen Lage von heute.
-const lageAktuell = lage => { api.setBriefing({ status: "Aktuell", lageBriefing: lage }); return api.lageView().includes("ui-lage-status--fresh"); };
+const lageAktuell = lage => { api.setBriefing({ status: "Aktuell", lageBriefing: lage }); return /data-lage-stand>Stand: heute|ui-lage-status--fresh|>Aktuell</.test(api.lageView()); };
 const lageVorgang = { id: "vg-status", vorgangId: "vg-status", title: "Synthetischer Vorgang", displaySummary: "Synthetische Angabe.",
   sources: [{ name: "Testquelle", title: "Synthetische Quelle", url: "https://example.org/status" }] };
-check("Lagekopf zeigt Aktuell nur mit Vorgaengen und ohne Vortags- oder Teilstand",
-  lageAktuell({ available: true, vorgaenge: [lageVorgang] })
+check("Lagekopf behauptet ohne belegte Erstellungszeit nie einen heutigen Stand",
+  !lageAktuell({ available: true, vorgaenge: [lageVorgang] })
   && !lageAktuell({ available: true, vorgaenge: [] })
   && !lageAktuell({ available: true, vorgaenge: [lageVorgang], vomVortag: { tag: "2026-12-21" } })
   && !lageAktuell({ available: true, vorgaenge: [lageVorgang], teilstand: { version: 1 } })
@@ -552,7 +553,7 @@ function quietRender(change = () => {}, payload = quietIntegrationPayload) {
 for (const [label, payload] of [["Ruhelage", quietIntegrationPayload], ["Cache-Miss", pendingQuietIntegrationPayload]]) {
   const quiet = quietRender(() => {}, payload);
   check(`${label}: ehrlicher Leerzustand statt Lage-Liste`,
-    quiet.html.includes("hstand-state-card--quiet") && quiet.html.includes("Keine neue Tagespriorität")
+    quiet.html.includes("In diesem Briefing gibt es keine neuen Vorgänge.")
     && !quiet.html.includes("data-briefing-overview") && !quiet.html.includes("data-briefing-paragraph")
     && !quiet.html.includes("data-briefing-existing-item"));
   check(`${label}: keine Lage-Texte im Briefing`,
@@ -561,14 +562,11 @@ for (const [label, payload] of [["Ruhelage", quietIntegrationPayload], ["Cache-M
   check(`${label}: Anzahl laufender Lage-Themen und Weg zur Lage`,
     /In der Lage laufen \d+ Themen weiter\./.test(quiet.html) && /data-view="briefing"[^>]*>Zur Lage</.test(quiet.html));
   check(`${label}: aktueller Kopf bleibt kurz, Erklaerung steht in der Leerkarte`,
-    />Aktuell<\/span>/.test(quiet.html) && !quiet.html.includes("Aktuell · keine neue Tagespriorität")
-    && !quiet.html.includes(">Kein aktueller Stand<"));
-  // Design 17.12.2026: Der Leerzustand sagt dem Abgeordneten einen Satz; der bisherige Wortlaut steht einmal unter „Details“.
-  check(`${label}: fehlender Tagesanlass wird einmal erklaert`,
-    (quiet.html.match(/class="hstand-state-title">Für heute liegt nichts Neues für Sie vor\./g) || []).length === 1
-    && (quiet.html.match(/Keine neue Tagespriorität/g) || []).length === 1
-    && /<details[^>]*hstand-state-details[^>]*><summary>Details<\/summary>/.test(quiet.html)
-    && !quiet.html.includes("Keine neue Tagespriorität belegt."));
+    (quiet.html.match(/data-ui-stand/g) || []).length === 1 && !STATUSWORT.test(quiet.html));
+  // Der Satz gilt nur für dieses Briefing, nie für die Nachrichtenlage insgesamt.
+  check(`${label}: ein Satz, ohne „nichts Neues“ zu behaupten`,
+    (quiet.html.match(/class="hstand-state-title">In diesem Briefing gibt es keine neuen Vorgänge\./g) || []).length === 1
+    && !/nichts Neues|Tagespriorität|hstand-state-details/.test(quiet.html));
   check(`${label}: gespeicherte Laufzeit statt HTTP-Projektionszeit im Kopf`,
     quiet.html.includes("06:15") && !quiet.html.includes("15:37"));
   check(`${label}: keine erfundene Priorität oder Empfehlung`,
@@ -586,19 +584,19 @@ for (const [name, change] of [
   const result=quietRender(change);
   check(`Ruhelage Schutz: ${name} wird nicht als ruhiger aktueller Tag gezeigt`,
     !result.html.includes("hstand-state-card--quiet") && !result.html.includes("Keine neue Tagespriorität"));
-  if (name === "Frischevertrag nicht aktuell") check("Ruhelage Schutz: fehlender Lauf bleibt als Warnung sichtbar",
-    result.html.includes("Synthetischer heutiger Lauf fehlt.") && result.html.includes("Briefing noch nicht aktuell"));
+  if (name === "Frischevertrag nicht aktuell") check("Ruhelage Schutz: fehlender Lauf wird dem Kunden nicht erklärt und nicht als aktuell gezeigt",
+    !result.html.includes("Synthetischer heutiger Lauf fehlt.") && !STATUSWORT.test(result.html));
   if (name === "Fehler") check("Ruhelage Schutz: Fehler bleibt sichtbar",result.html.includes("hstand-state-card--error"));
 }
 const quietNoLage=quietRender(b=>{delete b.lageBriefing;}).html;
 check("Ruhelage ohne Lage: ehrlicher Leerzustand ohne erfundene Themenzahl",
-  />Aktuell<\/span>/.test(quietNoLage) && !/In der Lage laufen|Zur Lage<|ui-briefing-hero/.test(quietNoLage));
+  !STATUSWORT.test(quietNoLage) && !/In der Lage laufen|Zur Lage<|ui-briefing-hero/.test(quietNoLage));
 
 api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
   emptyState: { kind: "gap", headline: "Dein Briefing", detail: "Für dein Mandat fehlen Quellen." } },
   lageBriefing: { vorgaenge: [], emptyState: { kind: "gap", detail: "Für dein Mandat fehlen Quellen." } } });
-check("Auch gelieferte Leerzustandstexte verwenden Sie-Ansprache", api.render().includes("Für Ihr Mandat fehlen Quellen.")
-  && api.lageView().includes("Für Ihr Mandat fehlen Quellen."));
+check("Ein gelieferter Hinweis auf fehlende Quellen erreicht den Kunden nicht",
+  !/fehlen Quellen/.test(api.render()) && !/fehlen Quellen/.test(api.lageView()));
 
 // STAND STATT LEER (Betreiberentscheidung 01.12.2026): Im Lueckenzustand nennt
 // das Briefing den vorhandenen Stand und verweist auf die Lage.
@@ -616,8 +614,8 @@ api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
   versorgung: { version: 1, zustand: "offen" } }, lageBriefing: standLage });
 const standHtml = api.render();
 check("Lueckenzustand nennt den vorhandenen Stand und verweist auf die Lage",
-  standHtml.includes("In der Lage stehen 2 Themen: „Lage Eins“, „Lage Zwei“.")
-  && standHtml.includes("Vorhandene Vorgänge in der Lage öffnen")
+  standHtml.includes("In der Lage laufen 2 Themen weiter.")
+  && /data-view="briefing"[^>]*>Zur Lage</.test(standHtml)
   && !standHtml.includes("hstand-state-card--quiet") && !standHtml.includes("Keine neue Tagespriorität"));
 // Nur belegte Vorgaenge zaehlen: ohne oeffnende Quelle und reine Titelkarten nicht.
 api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
@@ -634,7 +632,7 @@ api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
   ] } });
 const belegtHtml = api.render();
 check("Stand-Zeile zaehlt nur Vorgaenge mit Quelle und echtem Inhalt",
-  belegtHtml.includes("In der Lage steht 1 Thema: „Lage Eins“.")
+  belegtHtml.includes("In der Lage läuft 1 Thema weiter.")
   && !belegtHtml.includes("Ohne Quelle") && !belegtHtml.includes("Nur Titel,"));
 check("Stand-Zeile escapt Titel", (() => {
   api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
@@ -644,7 +642,7 @@ check("Stand-Zeile escapt Titel", (() => {
       displayTitle: "<img src=x onerror=alert(1)>", displaySummary: "Sachstand.",
       summary: { wasIstPassiert: "Sachstand." },
       sources: [{ name: "Bundestag", type: "Bundestag", url: "https://www.bundestag.de/dokumente/lp-9" }] }] } });
-  const h = api.render();
+  const h = api.render() + api.lageView();
   return h.includes("&lt;img") && !h.includes("<img src=x onerror");
 })());
 // Genaue Leerbeschriftung (Betreiberentscheidung 01.12.2026).
@@ -652,12 +650,12 @@ api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
   emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage", detail: "Belegte Vorgänge liegen vor." },
   versorgung: { version: 1, zustand: "offen" } }, lageBriefing: standLage });
 const gapLabelHtml = api.render();
-check("Leerbeschriftung: Luecke heisst 'Stand unvollständig'",
-  gapLabelHtml.includes("Stand unvollständig") && !gapLabelHtml.includes(">Kein aktueller Stand<"));
+check("Leerbeschriftung: eine Luecke bleibt maschinenlesbar, der Kunde liest nichts davon",
+  gapLabelHtml.includes('data-empty-kind="gap"') && !/unvollständig|Tagesanlass|Belegte Vorgänge liegen vor/.test(gapLabelHtml) && !STATUSWORT.test(gapLabelHtml));
 api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null },
   lageBriefing: { available: true, vorgaenge: [] } });
-check("Leerbeschriftung: ohne belegten Stand heisst 'Kein belegter Stand'",
-  api.render().includes("Kein belegter Stand"));
+check("Leerbeschriftung: ohne belegten Stand steht keiner da",
+  !api.render().includes("data-ui-stand"));
 api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
   emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage",
     detail: "Belegte Vorgänge liegen vor; ein neuer Tagesanlass ist daraus nicht belegt." },
@@ -680,10 +678,10 @@ const projectedColumn = api.render();
 check("Briefing-Radarspalte zeigt den geprüften Leerstand statt historischer Rohsignale",
   projectedColumn.includes(projectedRadarSummary.line1.replace("Signale", "Hinweise"))
   && !projectedColumn.includes("ROH_ERWAEHNUNG") && !projectedColumn.includes("ROH_SIGNAL"));
-check("Veralteter Stand behält belegten Auftrag und die Frischesperre",
+check("Veralteter Stand behält belegten Auftrag und wird nicht als heutiger gezeigt",
   projectedColumn.includes(fullState.primaryItem.displayTitle)
   && projectedColumn.includes(fullState.recommendation)
-  && projectedColumn.includes("Briefing noch nicht aktuell") && !/>Aktuell<\/span>/.test(projectedColumn));
+  && !projectedColumn.includes("Stand: heute") && !projectedColumn.includes("nicht ausreichend aktuell") && !STATUSWORT.test(projectedColumn));
 api.setBriefing({ ...radarColumnBriefing, currentRadarState: {
   ...radarColumnBriefing.currentRadarState,
   anzeige: { status: "stale", summary: { line1: "ANZEIGE_QUELLENSTAND", line2: "ANZEIGE_BEOBACHTUNG" } }
@@ -735,12 +733,11 @@ check("Produktvertrag: Briefing verweist auf die Lage statt sie zu wiederholen",
   /<button[^>]*data-view="lage"[^>]*data-briefing-lage-hinweis[^>]*>Alle 2 Vorgänge in der Lage/.test(lageHinweisHtml)
     && !lageHinweisHtml.includes("Lage Eins"));
 check("Sie Form auch bei invertierter persoenlicher Ansprache", api.sie("Was kannst du tun? Bist du vorbereitet?") === "Was können Sie tun? Sind Sie vorbereitet?");
-// GELIEFERT ist nicht VOLLSTAENDIG (Betreiberentscheidung 01.12.2026).
-check("Abdeckung nennt gelieferte und vollstaendige Quellen getrennt",
-  api.abdeckung({ geplant: 70, bestaetigt: 45, geliefert: 70 }) === "70 von 70 fälligen Quellen haben geliefert; 25 mit Lücken."
-  && api.abdeckung({ geplant: 70, bestaetigt: 45, geliefert: 60 }) === "60 von 70 fälligen Quellen haben geliefert (45 vollständig)."
-  && api.abdeckung({ geplant: 70, bestaetigt: 70, geliefert: 70 }) === ""
-  && api.abdeckung({ geplant: 70, bestaetigt: 45 }) === "45 von 70 fälligen Quellen sind zum Redaktionsschluss bestätigt.");
+// Quellenzahlen („60 von 70 geliefert“) stehen seit 24.12.2026 nur noch in der Verwaltung.
+api.setBriefing({ currentHelmutState: { ...fullState, versorgung: { version: 1, zustand: "offen",
+  abrufabdeckung: { geplant: 70, bestaetigt: 45, geliefert: 60 }, informationsluecken: ["Synthetischer Bereich"] } } });
+check("Briefing nennt weder Quellenzahlen noch Namen fehlender Bereiche",
+  !/fälligen|von 70|Synthetischer Bereich/.test(api.render()));
 console.log(`\n${passed}/${passed + failed} Helmut-Tab-UI-Assertions erfolgreich.`);
 if (failed > 0) { console.error(`FEHLGESCHLAGEN: ${failed}`); process.exit(1); }
 

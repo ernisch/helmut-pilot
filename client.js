@@ -4998,7 +4998,7 @@ function roleNavItems() {
 }
 
 function uiStatusTon(label) {
-  return /fehler|störung|fehlgeschlagen/i.test(label) ? "error" : /^aktuell$/i.test(label) ? "fresh" : "stale";
+  return /fehler|störung|fehlgeschlagen/i.test(label) ? "error" : /^stand: heute/i.test(label) ? "fresh" : "stale";
 }
 
 function renderTopbar() {
@@ -5204,15 +5204,17 @@ function lageAusblenden(v) {
 // (keine KI, kein neues Feld, keine erfundene Dringlichkeit).
 function lageKurzfassung(items) {
   const liste = Array.isArray(items) ? items : [];
-  if (!liste.length) return { titel: "Heute kein Thema mit belastbarem Inhalt.",
-    text: "Die Meldungen des Tages finden Sie im Radar." };
+  // Eine leere Lage erklaert sich in ihrer Karte; der Kopf wiederholt das nicht.
+  if (!liste.length) return { titel: "", text: "" };
   const absatzBezuege = new Set(lageGepruefteAbsaetze(lageData())
     .filter(p => lageField(p.relevanz?.satz)).map(p => p.vorgangIds[0]));
   const mitMandat = liste.filter(v => lageField(v?.relevanz?.satz)
     || (!v?.quellenhinweis && absatzBezuege.has(lageAnzeigeId(v)))).length;
   const text = mitMandat === 0 ? "Für diese Themen ist hier kein Mandatsbezug ausgewiesen."
     : mitMandat === 1 ? "1 mit Bezug zu Ihrem Profil." : `${mitMandat} mit Bezug zu Ihrem Profil.`;
-  return { titel: liste.length === 1 ? "Heute 1 Thema." : `Heute ${liste.length} Themen.`, text };
+  const zahl = liste.length === 1 ? "1 Thema." : `${liste.length} Themen.`;
+  // Die Lage von gestern zaehlt nicht als heutige.
+  return { titel: lageData()?.vomVortag ? zahl : `Heute ${zahl}`, text };
 }
 
 // Fallback-Kategorie für Vorgänge ohne v.displayCategory (ältere Vorgänge):
@@ -5560,76 +5562,28 @@ function lageCheckedLabel(iso) {
   return `Neueste Auswertung: ${datum}, ${uhr} Uhr.`;
 }
 
-// STOERUNGSWAHRHEIT (Audit-Fix 2026-07): Lage-Ausfallgründe (Server: available:false
-// + reason) auf ehrliche Zustände mappen — Datenausfall/Budget nie als ruhiger Tag.
-function lageEinordnungFehlt() {
-  const paket = briefing?.paketStatus;
-  return paket?.zustand === "teilweise" && paket.fehler?.includes("lage-text-fehlt");
-}
 
+// Ohne lesbare Lage sagt die App nur das; der technische Grund steht in der Verwaltung (`kind` bleibt maschinenlesbar).
 function lageDisruption(data) {
-  if (data?.pendingNarrative && lageEinordnungFehlt()) return {
-    kind: "datenluecke",
-    title: "Lageeinordnung fehlt",
-    sub: "Die geprüfte Lageeinordnung ist noch nicht verfügbar."
-  };
   if (!data || data.available !== false) return null;
   const reason = String(data.reason || "");
-  if (reason === "store-error" || reason === "v3-disabled" || reason === "error") {
-    return {
-      kind: "stoerung",
-      title: "Daten derzeit nicht verfügbar",
-      sub: "Gerade gibt es eine technische Störung, das ist kein ruhiger Tag. Bitte in einigen Minuten erneut öffnen."
-    };
-  }
-  if (reason === "budget") {
-    return {
-      kind: "budget",
-      title: "KI-Tageskontingent erreicht",
-      sub: "Neue Auswertungen pausieren bis morgen früh. Bereits ausgewertete Vorgänge bleiben gültig."
-    };
-  }
-  if (reason === "no-current-sources") {
-    return {
-      kind: "datenluecke",
-      title: "Keine ausreichend aktuellen Quellen für das Briefing",
-      sub: "Ältere Vorgänge bleiben als Hintergrund verfügbar. Für einen neuen Briefingtext fehlen aktuelle, datierte Quellen."
-    };
-  }
-  if (reason === "parlamentarischer-kontext") {
-    return {
-      kind: "datenluecke",
-      title: "Parlamentarische Entwicklungen sind belegt",
-      sub: "Die Quellen tragen die gezeigten Karten. Für den heutigen persönlichen Lagetext fehlen hinreichende aktuelle Belege."
-    };
-  }
-  if (reason === "no-vorgaenge") {
-    return {
-      kind: "datenluecke",
-      title: "Keine ausgewerteten Vorgänge verfügbar",
-      sub: "Die Datenbasis liefert gerade keine analysierten Vorgänge — vermutlich eine Datenlücke, kein ruhiger Nachrichtentag."
-    };
-  }
-  return null;
+  if (["", "tagespaket-fehlt", "no-current-sources", "parlamentarischer-kontext"].includes(reason)) return null;
+  const kind = reason === "budget" ? "budget" : reason === "no-vorgaenge" ? "datenluecke" : "stoerung";
+  return { kind, title: "Ihre Lage ist gerade nicht verfügbar.", sub: "Bitte später erneut öffnen." };
 }
 
 // Leerer Zustand: keine Fake-/Seed-/Platzhalter-Karten, nur ein ruhiger Hinweis.
 function renderLageEmpty(greeting, dateLabel, emptyState, data) {
-  // Sprint 5 (additiv): liegt ein unterscheidbarer Leerzustand vor (gap/stale/quiet),
-  // wird dessen ehrliche Ueberschrift/Erklaerung gezeigt — Datenluecke nie als ruhiger
-  // Tag. Ohne emptyState (Scoring-Flag aus) greift die Stoerungswahrheit über
-  // data.reason; erst danach der neutrale Alt-Leertext.
+  // Die Aussage gilt nur fuer diese Lage, nie fuer die Nachrichtenlage insgesamt. Nur ein amtlicher Termin bringt eigenen Text mit.
   const es = emptyState && emptyState.kind ? emptyState : null;
-  const disruption = es ? null : data?.reason === "tagespaket-fehlt"
-    ? { kind: "datenluecke", title: "Ihre Lage für heute wird noch erstellt.", sub: "Sobald sie vorliegt, erscheint sie hier." }
-    : lageDisruption(data);
-  const title = es && es.headline ? es.headline
-    : disruption ? disruption.title
-    : "Heute liegen noch keine quellengestützten Vorgänge vor.";
-  const sub = es && es.detail ? es.detail
-    : disruption ? disruption.sub
-    : "Sobald neue geprüfte Quellen verfügbar sind, erscheint hier Ihre Lage.";
-  const emptyKind = es ? es.kind : (disruption ? disruption.kind : "");
+  const termin = es?.kind === "termin" ? es : null;
+  const disruption = lageDisruption(data);
+  const nochNicht = data?.reason === "tagespaket-fehlt";
+  const title = termin ? termin.headline : disruption ? disruption.title
+    : nochNicht ? "Ihre Lage für heute wird noch erstellt." : "In dieser Lage gibt es keine neuen Themen.";
+  const sub = termin ? termin.detail : disruption ? disruption.sub
+    : nochNicht ? "Sobald sie vorliegt, erscheint sie hier." : "Die Meldungen des Tages finden Sie im Radar.";
+  const emptyKind = es ? es.kind : disruption ? disruption.kind : "";
   return `
     <section class="lage2 lage2-empty-wrap"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
       <header class="lage2-head">
@@ -5727,26 +5681,14 @@ function renderLageViewInhalt() {
   // Design 17.12.2026: Mit Vorgaengen steht nur die Zahl im Kopf; der Hinweis zum Mandatsbezug liegt unter „Details“.
   // Auf allen Breiten: die Mandatszeile liegt mit dem Hinweis unter „Details“ statt als eigene Zeile im Kopf.
   const mandatUnterDetails = items.length > 0;
-  // Stand-Zeile unter dem Titel wie in Briefing und Radar: links die Frische, rechts „Details“.
+  // Eine Stand-Zeile wie in Briefing und Radar; Alter der neuesten Quelle und Auswertungszeit stehen unter „Details“.
   const checked = lageCheckedLabel(data && data.latestUpdatedAt);
   const freshness = lageFreshnessLabel(items);
-  const stand = freshness || checked;
-  // Eine Zeitangabe wie im Briefing: offen steht das Alter der neuesten Quelle, weil es die Lage begrenzt.
-  // Die Auswertungszeit steht getrennt unter „Details“; nur ohne Quellendatum tritt sie an diese Stelle.
-  const standzeile = items.length && stand ? `<p class="ui-lage-stand"><span data-lage-stand>${escapeHtml(stand)}</span></p>` : "";
-  const lageDetailInhalt = `${items.length && checked && freshness ? `<p data-lage-auswertung>${escapeHtml(checked)}</p>` : ""}${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
-  // „Aktuell“ steht nur da, wenn die Lage weder leer noch gestört noch ein Teil- oder Vortagsstand ist.
-  const statusLabel = displayStatusLabel(), statusTon = uiStatusTon(statusLabel);
-  const eingeschraenkt = !items.length || Boolean(data && (lageDisruption(data) || data.vomVortag || data.teilstand || data.qualitaet?.datumZurueckgehalten || data.qualitaet?.absatzZurueckgehalten));
-  const status = previewMode || statusTon === "error" || (statusTon === "fresh" && eingeschraenkt) ? ""
-    : `<span class="ui-lage-status ui-lage-status--${statusTon}">${escapeHtml(statusLabel.replace(/^Briefing noch /, "Noch "))}</span>`;
-  // Leere Lage: dieselbe Statuszeile wie im Briefing, damit der Grund sofort erkennbar ist.
-  const leerStatus = items.length || status || previewMode ? "" : data?.reason === "tagespaket-fehlt" ? "Noch nicht erstellt"
-    : lageDisruption(data)?.kind === "stoerung" ? "Stand nicht verfügbar" : "";
-  const leerZeile = leerStatus ? `<span class="ui-lage-status ui-lage-status--stale">${leerStatus}</span>` : "";
-  const folio = leerZeile || status || standzeile ? `<div class="ui-lage-folio">${leerZeile || status}${standzeile}</div>` : "";
+  const lageDetailInhalt = `${items.length && freshness ? `<p>${escapeHtml(freshness)}</p>` : ""}${items.length && checked ? `<p data-lage-auswertung>${escapeHtml(checked)}</p>` : ""}${items.length && kurz.text ? `<p>${escapeHtml(kurz.text)}</p>` : ""}${mandatUnterDetails ? renderUiMandateContext() : ""}`;
+  const stand = previewMode || (!items.length && lageDisruption(data)) ? "" : uiStandText() || (items.length ? "Stand: nicht bekannt" : "");
+  const folio = stand ? `<div class="ui-lage-folio"><p class="ui-lage-stand"><span data-lage-stand>${escapeHtml(stand)}</span></p></div>` : "";
   const lageDetails = lageDetailInhalt ? `<details class="ui-lage-details"><summary>Details</summary>${lageDetailInhalt}</details>` : "";
-  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", items.length ? kurz.titel : `${kurz.titel} ${kurz.text}`, "", true)}${folio}</div>`;
+  const header = `<div class="ui-lage-page-heading">${renderUiPageHeader("Politische Lage", kurz.titel, "", true)}${folio}</div>`;
   // 08.12.2026: Der Sammelblock „Geprüfte Lageeinordnung“ entfällt in der Ansicht. Jeder geprüfte Absatz gehört zu genau
   // einem Vorgang und steht dort unter „Zugeordnete Lageeinordnung lesen“; das Briefing zeigt den Tagesüberblick.
   // renderLageEinordnung bleibt als geprüfte Hilfsfunktion bestehen (Tests), wird aber nicht mehr eingebunden.
@@ -5760,19 +5702,8 @@ function renderLageViewInhalt() {
   const shownItems = uiLageExpanded ? items : items.slice(0, 5);
   const historyEntry = lageHistoryEntry();
   const backLabel = historyEntry?.kind === "detail" && historyEntry.origin !== "briefing" ? "Zurück" : "Zurück zur Lage";
-  const disruption = lageDisruption(data);
-  // Tageswechsel (Auslieferung 08.12.2026): bis das neue Tagespaket steht, bleibt die geprüfte Lage des
-  // Vortags sichtbar, aber ausdrücklich als solche gekennzeichnet; ohne belegten Tag kein Hinweis-Datum.
-  const vortagTag = typeof data.vomVortag?.tag === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.vomVortag.tag) ? data.vomVortag.tag : "";
-  const vortagHinweis = data.vomVortag ? `<p class="ui-lage-vortag" data-ui-lage-vortag>${vortagTag
-    ? `Stand: ${escapeHtml(new Intl.DateTimeFormat("de-DE", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${vortagTag}T12:00:00Z`)))}.`
-    : "Stand: Vortag."} Die Lage für heute folgt, sobald das neue Briefing erstellt ist.</p>` : "";
-  return `${header}${vortagHinweis}
+  return `${header}
     ${data.demo ? '<p class="ui-preview-label">Beispiel-Lage · Demodaten</p>' : ""}
-    ${data.teilstand?.version === 1 ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", /vollständig belegt/.test(data.teilstand.hinweis || "") ? "Ein Absatz fehlt, weil er nicht vollständig belegt ist." : "Ein Absatz fehlt, weil sein Bezug zu Ihrem Profil nicht belegt ist.") + '</div>' : ""}
-    ${data.qualitaet?.datumZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", "Ein Absatz fehlt, weil ein Datum darin nicht belegt ist.") + '</div>' : ""}
-    ${data.qualitaet?.absatzZurueckgehalten === 1 && data.paragraphs?.length >= 2 && !data.pendingNarrative ? '<div data-ui-lage-teilstand>' + renderUiEmpty("Die Lage ist nicht vollständig.", "Ein Absatz fehlt, weil er nicht vollständig belegt ist.") + '</div>' : ""}
-    ${disruption ? `<div data-ui-lage-partial>${renderUiEmpty("Lage nur teilweise verfügbar", `${disruption.sub} Vorhandene Vorgangskarten bleiben sichtbar.`)}</div>` : ""}
     ${compact ? "" : einordnung}
     <div class="ui-master-detail ui-lage-workspace ${uiLageDetailOpen ? "is-detail" : ""}">
       <section class="ui-master" aria-label="Politische Vorgänge">
@@ -6676,28 +6607,7 @@ function hstandCommLabel(token) {
   return hstandHumanizeToken(key);
 }
 const HSTAND_PRIORITY_LABEL = { low: "Niedrig", medium: "Mittel", high: "Hoch" };
-const HSTAND_STATUS_LABEL = {
-  fresh: { label: "Aktuell", tone: "ok" },
-  // Frischevertrag: kein belegtes heutiges Briefing -> ehrliche Ansage, kein
-  // Rueckfall auf den Vortag (server: briefing.freshness.vertrag).
-  nicht_aktuell: { label: "Briefing noch nicht aktuell", tone: "warn" },
-  stale: { label: "Nicht aktuell", tone: "warn" },
-  updating: { label: "Wird aktualisiert", tone: "muted" },
-  empty: { label: "Kein belegter Stand", tone: "muted" },
-  error: { label: "Stand nicht verfügbar", tone: "danger" }
-};
 const HSTAND_TYPE_LABEL = { daily: "Tagesbriefing", morning: "Morgenbriefing", midday: "Mittagsbriefing", evening: "Abendlage" };
-// qualityStatus ist ehrlich eine VOLLSTÄNDIGKEITS-/FRISCHE-Angabe (alle vier
-// Stabschef-Dimensionen befüllt und aktuell), KEINE Quellen-Belastbarkeit. Darum
-// „Vollständig" statt „Belastbar" — das wäre inhaltlich zu stark (es sagt nichts
-// über die Belastbarkeit der Quellen aus, nur über die Feld-Vollständigkeit).
-const HSTAND_QUALITY = {
-  valid: { tone: "ok", label: "Vollständig" },
-  partial: { tone: "warn", label: "Teilweise" },
-  stale: { tone: "warn", label: "Veraltet" },
-  empty: { tone: "muted", label: "Offen" },
-  error: { tone: "danger", label: "Fehler" }
-};
 
 function hstandText(v) {
   return String(v == null ? "" : v).replace(/\s+/g, " ").trim();
@@ -6766,13 +6676,6 @@ function hstandPriorityChip(p) {
   return `<span class="hstand-prio hstand-prio--${tone}">${escapeHtml(label)}</span>`;
 }
 
-function hstandQuality(q, anlass) {
-  if (q === "partial" && anlass?.beleg && anlass?.recommendation)
-    return `<span class="hstand-q" title="Der Prüfauftrag ist belegt. Weitergehende fachliche Einordnung bleibt offen.">Belegter Prüfauftrag</span>`;
-  const m = HSTAND_QUALITY[String(q || "").toLowerCase()] || HSTAND_QUALITY.empty;
-  return `<span class="hstand-q"><span class="hstand-qdot hstand-qdot--${m.tone}"></span>${escapeHtml(m.label)}</span>`;
-}
-
 // Sektions-Überschrift: farbiges Icon-Badge + farbiges Label (Zielbild-Look).
 // tone ∈ accent | risk | chance | comms | actions | muted -> färbt Badge + Label.
 function hstandKicker(icon, label, tone) {
@@ -6798,7 +6701,7 @@ function renderHelmutStandView() {
   ].join("");
   return `
     <section class="hstand" aria-label="Briefing – aktueller Stabschefstand">
-      ${renderHstandHeader(state)}
+      ${renderHstandHeader(true)}
       <div class="ui-briefing-liste">
         ${renderUiBriefingHero(state, details)}
         ${renderHstandStandKarten(briefingFolgeKandidaten(state), { folge: true })}
@@ -6873,7 +6776,7 @@ function renderUiBriefingHero(state, details = "") {
   const recommendation = hstandText(state.recommendation);
   const why = hstandText(state.whyItMatters);
   const orientierung = state.tagesAnlass?.recommendation && state.tagesAnlass?.beleg;
-  const stale = state.status === "stale" || state.staleState === true || state.datenstandVonHeute === false || state.frischeVertrag?.aktuell === false;
+  const stale = state.status === "stale" || state.staleState === true || state.datenstandVonHeute === false;
   const eyebrow = stale ? "Letzter Stand" : orientierung ? "Für Ihre Vorbereitung" : "Für Ihren Arbeitstag";
   const urgency = hstandUrgencyChip(state.urgency || item.urgency);
   const v = lageVorgangZumBriefing(item);
@@ -6911,135 +6814,29 @@ function renderUiBriefingHero(state, details = "") {
   </section>`;
 }
 
-// Ehrliche Abdeckungszeile: GELIEFERT und VOLLSTAENDIG sind zwei Zahlen
-// (Betreiberentscheidung 01.12.2026). Eine Quelle mit einzelnen Artikel-Fehlern
-// hat geliefert; sie wird nicht mehr als "nicht bestaetigt" verschwiegen.
-function hstandAbdeckungText(abrufabdeckung, quellenart = "Quellen") {
-  const { geplant, bestaetigt, geliefert } = abrufabdeckung || {};
-  if (!Number.isSafeInteger(geplant) || geplant <= 0) return "";
-  if (Number.isSafeInteger(geliefert) && Number.isSafeInteger(bestaetigt)) {
-    if (geliefert < geplant) return `${geliefert} von ${geplant} fälligen ${quellenart} haben geliefert (${bestaetigt} vollständig).`;
-    if (bestaetigt < geplant) return `${geplant} von ${geplant} fälligen ${quellenart} haben geliefert; ${geplant - bestaetigt} mit Lücken.`;
-    return "";
-  }
-  return Number.isSafeInteger(bestaetigt) && bestaetigt >= 0 && geplant > bestaetigt
-    ? `${bestaetigt} von ${geplant} fälligen ${quellenart} sind zum Redaktionsschluss bestätigt.` : "";
+// Betreiberentscheidung 24.12.2026: Der Abgeordnete sieht nur, von wann seine Ausgabe ist. Fehlende Quellen,
+// Teilfassungen und Laufstoerungen stehen ausschliesslich in der Verwaltung. Die Zeit ist die Speicherzeit des
+// ausgelieferten Tagespakets (sonst die belegte Laufzeit), nie der Zeitpunkt des Lesens.
+function uiStandZeit() {
+  const vortag = briefing?.reason === "tagespaket-fehlt" ? briefing.vortagBriefing?.erzeugtAm || briefing.lageBriefing?.vomVortag?.erzeugtAm : null;
+  const iso = briefing?.gespeicherterNachweis?.erzeugtAm || vortag
+    || briefing?.currentHelmutState?.frischeVertrag?.lauf?.erzeugtAm;
+  return Number.isFinite(Date.parse(iso || "")) && Date.parse(iso) <= Date.now() ? iso : "";
 }
 
-// Genaue Leerbeschriftung (Betreiberentscheidung 01.12.2026): "Kein aktueller
-// Stand" las sich wie "keine Daten". Zwei verschiedene Lagen, zwei Worte:
-// Luecke (Daten da, Quellen unvollstaendig) vs. gar kein belegter Stand.
-function hstandLeerLabel(state) {
-  return state && state.emptyState && state.emptyState.kind === "gap"
-    ? { label: "Stand unvollständig", tone: "muted" }
-    : briefing?.reason === "tagespaket-fehlt" && !state?.emptyState?.kind ? { label: "Noch nicht erstellt", tone: "muted" }
-      : { label: "Kein belegter Stand", tone: "muted" };
+function uiStandText() {
+  const zeit = uiErstelltZeit(uiStandZeit());
+  return zeit ? `Stand: ${zeit}` : "";
 }
 
-// Getrennte Kategorien (Betreiberentscheidung 23.12.2026): Briefing, Lage und Quellen einzeln benannt.
-function briefingKategorienText() {
-  const k = briefing?.paketStatus?.zustand === "teilweise" ? briefing.paketStatus.kategorien : null;
-  if (!k) return "";
-  return [["Briefing", k.briefing, "noch nicht vollständig"], ["Lage", k.lage, "noch nicht vollständig"], ["Quellen", k.quellen, "mit Lücken"]]
-    .map(([name, wert, offen]) => `${name}: ${wert === "vollstaendig" ? "vollständig" : offen}`).join(" · ");
-}
-
-function briefingIstTeilfassung() {
-  const paket = briefing?.paketStatus;
-  return paket?.zustand === "teilweise" && paket.kategorien?.briefing !== "vollstaendig";
-}
-
-function renderHstandHeader(state, sammler) {
-  // Der Frischevertrag ist die oberste Wahrheit im Kopf: ohne belegtes heutiges
-  // Briefing steht dort "Briefing noch nicht aktuell" — nie "Aktuell", nie der
-  // Slot-Name eines Tages, den es nicht gibt.
-  const vertrag = state && state.frischeVertrag;
-  const vertragOffen = Boolean(vertrag && vertrag.aktuell === false);
-  const gepruefterBriefingstand = briefingTeilstandAbsaetze(state).length > 0;
-  const vorlaeufig = gepruefterBriefingstand && briefing.vorlaeufigerBriefingstand.zustand === "vorlaeufig";
-  const st = vorlaeufig ? { label: "Vorläufiger Stand", tone: "warn" } : vertragOffen
-    ? HSTAND_STATUS_LABEL.nicht_aktuell
-    : gepruefterBriefingstand ? { label: "Informationsbedarf", tone: "ok" }
-    : lageEinordnungFehlt() ? { label: "Teilfassung", tone: "warn" }
-    : hstandCurrentQuiet(state)
-      ? { label: "Aktuell", tone: "ok" }
-      : state && state.status === "empty" ? hstandLeerLabel(state)
-        : (HSTAND_STATUS_LABEL[state.status] || HSTAND_STATUS_LABEL.empty);
-  // Publikation, gespeicherter Morgenlauf und Abrufzeit sind verschiedene Dinge.
-  // generatedAt/sourcesSummary.lastUpdated koennen beim Lesen/KO-Schreiben entstehen.
-  // Sie ersetzen daher weder eine belegte Publikation noch den gespeicherten Lauf.
-  const when = (state.primaryItem && state.primaryItem.zeitLabel)
-    || hstandWhen(state.primaryItem && state.primaryItem.meldungAt);
-  const created = uiErstelltZeit(vertrag?.lauf?.erzeugtAm);
-  const fachabdeckung = state.versorgung?.informationsluecken;
-  const pflichtabrufe = state.versorgung?.pflichtAbrufabdeckung;
-  const luecken = Array.isArray(fachabdeckung) ? "" : pflichtabrufe ? hstandAbdeckungText(pflichtabrufe, "Pflichtquellen")
-    : hstandAbdeckungText(state.versorgung?.abrufabdeckung);
-  const artikelLuecken = state.versorgung?.version === 1 && state.versorgung.zustand === "offen"
-    ? state.versorgung.artikelLuecken : null;
-  const artikelHinweis = Number.isSafeInteger(artikelLuecken) && artikelLuecken > 0
-    ? (artikelLuecken === 1 ? "1 Artikel aus den Pflichtquellen konnte nicht ausgewertet werden."
-      : `${artikelLuecken} Artikel aus den Pflichtquellen konnten nicht ausgewertet werden.`) : "";
-  const teilpaket = briefingIstTeilfassung();
-  const belegterPruefauftrag = briefing?.paketStatus?.vollstaendig === true
-    && state.versorgung?.zustand !== "offen" && state.versorgung?.zustand !== "unbekannt"
-    && state.tagesAnlass?.beleg && state.tagesAnlass?.recommendation;
-  const partial = state.qualityStatus === "partial" && !belegterPruefauftrag;
-  const quellenHinweis = Array.isArray(fachabdeckung) && state.versorgung.zustand !== "kein-bekannter-rueckstand"
-    ? fachabdeckung.length ? `Geprüfter Stand fehlt für ${fachabdeckung.join(", ")}.`
-      // Nur einzelne Artikel ohne Ergebnis: der Artikelhinweis nennt sie bereits genau.
-      : artikelHinweis ? "" : "Die Abdeckung der mandatsrelevanten Informationsbereiche ist nicht bestätigt."
-    : "";
-  const lageHinweis = lageEinordnungFehlt() ? "Die geprüfte Lageeinordnung fehlt in dieser Teilfassung." : "";
-  // Abdeckung und Analysen stehen unter „Details“. Ohne konkreten Hinweis bleibt der allgemeine Teilstatus sichtbar.
-  const partialLines = [luecken, artikelHinweis, lageHinweis].filter(Boolean);
-  if (partial && !quellenHinweis && !partialLines.length) {
-    partialLines.push("Nur teilweise vollständig – einige Angaben fehlen noch.");
-  }
-  // Design-Ruhe 17.12.2026: Auch die Liste der Bereiche ohne geprüften Stand steht unter „Details“
-  // (derselbe Wortlaut, ein Tippen entfernt) statt als lange Textwand direkt unter dem Status.
-  const zeitTeile = [
-    // Eine Zeit genügt: wann die Ausgabe entstand. Der belegte Quellenstand steht unter „Weitere Angaben“;
-    // fehlt er, bleibt das hier benannt.
-    state.primaryItem && !when ? "Quellenstand nicht belegt" : "",
-    gepruefterBriefingstand ? `${teilpaket ? "Teilfassung erstellt" : "Erstellt"}: ${uiErstelltZeit(briefing.vorlaeufigerBriefingstand.paketErzeugtAm)}`
-      : created ? `${teilpaket ? "Teilfassung erstellt" : "Erstellt"}: ${created}`
-        : briefing?.reason === "tagespaket-fehlt" ? ""
-          : "Erstellungszeit des Briefings nicht belegt"
-  ].filter(Boolean);
-  // Nur am Handy: „nicht belegt“-Zeiten unter „Details“. Der Desktop zeigt alle Zeitangaben wie bisher in der Zeile.
-  const kompaktKopf = compactCustomerLayout();
-  const zeitTechnik = kompaktKopf ? zeitTeile.filter(t => /nicht belegt/.test(t)) : [];
-  const timeLabel = (kompaktKopf ? zeitTeile.filter(t => !/nicht belegt/.test(t)) : zeitTeile).join(" · ");
-  // Design 17.12.2026 („Briefing noch nicht aktuell“): nur der Status bleibt sichtbar; der Begründungssatz zur
-  // Aktualität und die Erstellzeit stehen unter „Details“. Der Wortlaut bleibt unverändert, nur der Ort ändert sich.
-  // Auch die vorläufige Ausgabe erklärt sich dort: Status, Kurzhinweis und Zeit nennen die Einschränkung schon offen.
-  const frischeInDetails = vertragOffen || Boolean(vorlaeufig && quellenHinweis);
-  const frischeHtml = frischeInDetails ? renderHstandFrische(state) : "";
-  const zeitInDetails = vertragOffen && !vorlaeufig ? timeLabel : "";
-  // Die Einschränkung selbst bleibt in einem kurzen Satz sichtbar; Bereichsnamen und Technik stehen unter „Details“.
-  const kurzHinweis = !quellenHinweis ? (lageHinweis || "")
-    : fachabdeckung.length ? `Zu ${fachabdeckung.length === 1 ? "einem" : fachabdeckung.length} Ihrer Bereiche fehlen noch geprüfte Informationen.`
-      : "Ob alle Ihre Themen abgedeckt sind, ist noch nicht bestätigt.";
-  const kurzTeilweise = !kurzHinweis && partial ? "Einige Angaben fehlen noch." : "";
-  const detailLines = [...zeitTechnik, zeitInDetails, quellenHinweis, ...partialLines].filter(Boolean);
-  const detailInner = `${frischeHtml}${detailLines.map(t => `<p class="hstand-partial">${HELMUT_ICON_EYE}<span>${escapeHtml(t)}</span></p>`).join("")}`;
-  // Mit der Liste „Bisher bekannt“ sammelt die Zustandskarte die Kopf-Details in ihr einziges „Details“.
-  if (sammler) sammler.html = detailInner;
-  const statusDetails = !sammler && (detailLines.length || frischeHtml)
-    ? `<details class="hstand-status-details"><summary>Details</summary>${detailInner}</details>` : "";
+// Inhalte erscheinen nie ohne Zeitangabe: Fehlt der Zeitpunkt, steht das da, statt sie als heutige wirken zu lassen.
+function renderHstandHeader(mitInhalt = false) {
+  const stand = uiStandText() || (mitInhalt && !previewMode ? "Stand: nicht bekannt" : "");
   return `
     ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
-    <div class="hstand-head ui-briefing-status">
-        <div class="hstand-head-actions">
-          <span class="hstand-status hstand-status--${st.tone}">${escapeHtml(st.label)}</span>
-        </div>
-      ${briefingKategorienText() ? `<p class="hstand-kurzhinweis" data-ui-briefing-kategorien>${escapeHtml(briefingKategorienText())}</p>` : ""}
-      ${kurzHinweis || kurzTeilweise ? `<p class="hstand-kurzhinweis">${escapeHtml(kurzHinweis || kurzTeilweise)}</p>` : ""}
-      ${timeLabel && !zeitInDetails ? `<p class="hstand-meta-line">${HELMUT_ICON_CLOCK}<span>${timeLabel.split(" · ").map(t => `<span class="hstand-zeit">${escapeHtml(t)}</span>`).join('<span class="hstand-zeit-trenner"> · </span>')}</span></p>` : ""}
-      ${frischeInDetails ? "" : renderHstandFrische(state)}
-      ${statusDetails}
-    </div>`;
+    ${stand ? `<div class="hstand-head ui-briefing-status">
+      <p class="hstand-meta-line" data-ui-stand>${HELMUT_ICON_CLOCK}<span class="hstand-zeit">${escapeHtml(stand)}</span></p>
+    </div>` : ""}`;
 }
 
 // Wichtigster Bereich: Mein Vorschlag (recommendation + urgency + contextChips).
@@ -7069,7 +6866,7 @@ function renderBriefingHerkunft(state) {
   const quelle = hstandText(item.zeitLabel) || hstandWhen(item.meldungAt);
   const erstellt = hstandWhen(state.frischeVertrag?.lauf?.erzeugtAm);
   const zeilen = [
-    [quelle ? `Quellenstand: ${quelle}` : "", erstellt ? `${briefingIstTeilfassung() ? "Teilfassung" : "Briefing"} erstellt: ${erstellt}` : ""].filter(Boolean).join(" · "),
+    [quelle ? `Quellenstand: ${quelle}` : "", erstellt ? `Briefing erstellt: ${erstellt}` : ""].filter(Boolean).join(" · "),
     orientierung ? "" : `${hstandText(state.recommendation) ? "KI-Empfehlung und Begründung" : "KI-Einordnung"}: Originalauszüge zu einzelnen Aussagen werden hier nicht mitgeliefert.`
   ].filter(Boolean).map(t => `<p class="ui-briefing-herkunft">${escapeHtml(t)}</p>`);
   const ohneEntwurf = hstandText(state.recommendation) && !orientierung && !briefingOfficeAvailable();
@@ -7187,35 +6984,13 @@ function renderHstandPrimary(state) {
       ${(urgency || chips) ? `<div class="hstand-chiprow">${urgency}${chips}</div>` : ""}
       <dl class="hstand-metrics">
         <div class="hstand-metric"><dt>Quellen</dt><dd>${Number.isFinite(count) && count > 0 ? count : "—"}</dd></div>
-        <div class="hstand-metric"><dt><span class="hstand-mk-full">Quellenstand</span><span class="hstand-mk-short">Quelle</span></dt><dd>${when ? escapeHtml(when) : "Nicht belegt"}</dd></div>
-        <div class="hstand-metric"><dt>Einordnung</dt><dd>${hstandQuality(p.qualityStatus, p.tagesAnlass || state.tagesAnlass)}</dd></div>
+        ${when ? `<div class="hstand-metric"><dt><span class="hstand-mk-full">Quellenstand</span><span class="hstand-mk-short">Quelle</span></dt><dd>${escapeHtml(when)}</dd></div>` : ""}
       </dl>
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${p.sourceName ? ` · ${escapeHtml(p.sourceName)}` : ""}</a>` : ""}
       ${quelle ? renderSourceNotice(p, quelle) : ""}
       ${quelle ? renderDipBeratungsstand(p, quelle) : ""}
       ${briefingLageVerweis(p)}
     </section>`;
-}
-
-// FRISCHEVERTRAG — ehrliche Ansage im Kopf.
-// Fehlt der heutige Lauf, ist er fehlgeschlagen oder sind die Daten zu alt, steht
-// hier der Grund. Zusaetzlich: Teilausfaelle von Quellen und der ruhige Tag ohne
-// neue Meldung (das ist AKTUELL, kein Fehler — und kein Anlass, alte Vorgaenge
-// als neu auszugeben).
-function renderHstandFrische(state) {
-  const v = state && state.frischeVertrag;
-  if (!v) return "";
-  const zeilen = [];
-  if (v.aktuell === false) {
-    zeilen.push({ ton: "warn", text: `${v.grundText || "Für heute liegt noch kein aktuelles Briefing vor."} Es wird bewusst kein Briefing vom Vortag als heutiges angezeigt.` });
-  } else if (v.ruhelage && !hstandCurrentQuiet(state)) {
-    zeilen.push({ ton: "muted", text: hstandCurrentQuiet(state)
-      ? "Keine neue Tagespriorität belegt. Das bedeutet keine Entwarnung; der vorhandene Sachstand bleibt relevant."
-      : v.hinweis || "Heute liegt keine neue Meldung vor." });
-  }
-  if (v.quellen && v.quellen.hinweis) zeilen.push({ ton: "warn", text: v.quellen.hinweis });
-  if (!zeilen.length) return "";
-  return zeilen.map((z) => `<p class="hstand-frische hstand-frische--${z.ton}">${HELMUT_ICON_CLOCK}<span>${escapeHtml(uiSieText(z.text))}</span></p>`).join("");
 }
 
 function renderHstandSources(state) {
@@ -7227,10 +7002,9 @@ function renderHstandSources(state) {
   const when = hstandWhen(sourceTimes.sort((a, b) => Date.parse(b) - Date.parse(a))[0]);
   const countLabel = Number.isFinite(count) && count > 0 ? `${count} ${count === 1 ? "Quelle" : "Quellen"}` : "Keine Quellen";
   return `
-    <footer class="hstand-foot" aria-label="Quellen und Qualität">
+    <footer class="hstand-foot" aria-label="Quellen">
       <span class="hstand-foot-cell">${escapeHtml(countLabel)}</span>
       ${when ? `<span class="hstand-foot-cell">Neueste Quelle: ${escapeHtml(when)}</span>` : ""}
-      <span class="hstand-foot-cell">${hstandQuality(s.qualityStatus, state.tagesAnlass)}</span>
     </footer>`;
 }
 
@@ -7241,52 +7015,24 @@ function renderHstandUnavailable() {
       ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
       <div class="hstand-state-card">
         <span class="hstand-state-mark" aria-hidden="true">H</span>
-        <p class="hstand-state-title">Kein aktueller Stand verfügbar</p>
-        <p class="hstand-state-sub">Sobald belastbare Vorgänge für Ihr Mandat vorliegen, erscheint hier Ihr Stabschefstand.</p>
+        <p class="hstand-state-title">Ihr Briefing ist gerade nicht verfügbar.</p>
+        <p class="hstand-state-sub">Bitte später erneut öffnen.</p>
       </div>
     </section>`;
 }
 
-// STOERUNGSWAHRHEIT (Audit-Fix 2026-07): technische Ausfälle, Budget-Stopp und
-// Datenlücken dürfen NIE wie ein ruhiger Tag aussehen. Mappt den expliziten
-// Leer-Grund des Briefing-Vertrags (briefing.reason) auf einen ehrlichen Zustand.
-// "keine-treffer" bleibt bewusst unbehandelt — das IST der echte ruhige Tag.
+// Ohne lesbares Briefing sagt die App nur das. Der technische Grund steht in der Verwaltung; `kind` haelt ihn
+// maschinenlesbar. "keine-treffer" bleibt unbehandelt: das ist ein Briefing ohne neue Vorgaenge.
 function briefingDisruption() {
   if (!briefing || briefing.available !== false) return null;
   const reason = String(briefing.reason || "");
-  if (reason === "store-error" || reason === "v3-store-disabled" || reason === "build-timeout" || reason === "build-error") {
-    return {
-      kind: "stoerung", error: true,
-      title: "Daten derzeit nicht verfügbar",
-      sub: "Gerade gibt es eine technische Störung, das ist kein ruhiger Tag. Bitte in einigen Minuten erneut öffnen."
-    };
-  }
-  if (reason === "budget") {
-    return {
-      kind: "budget", error: false,
-      title: "KI-Tageskontingent erreicht",
-      sub: "Neue Auswertungen pausieren bis morgen früh. Bereits ausgewertete Vorgänge bleiben gültig."
-    };
-  }
-  if (reason === "keine-vorgaenge") {
-    return {
-      kind: "datenluecke", error: true,
-      title: "Keine ausgewerteten Vorgänge verfügbar",
-      sub: "Die Datenbasis liefert gerade keine analysierten Vorgänge — vermutlich eine Datenlücke, kein ruhiger Nachrichtentag."
-    };
-  }
-  return null;
+  const kind = { "store-error": "stoerung", "v3-store-disabled": "stoerung", "build-timeout": "stoerung", "build-error": "stoerung",
+    budget: "budget", "keine-vorgaenge": "datenluecke" }[reason]
+    // Ein nicht lesbares Tagespaket ist kein Briefing ohne neue Vorgaenge.
+    || (reason.startsWith("tagespaket-") && reason !== "tagespaket-fehlt" ? "stoerung" : "");
+  return kind ? { kind, title: "Ihr Briefing ist gerade nicht verfügbar.", sub: "Bitte später erneut öffnen." } : null;
 }
 
-// Datenfrische und Tagespriorität sind verschiedene Aussagen. Ein belegter
-// heutiger Lauf darf ohne Tagesanlass einen vorhandenen Überblick zeigen.
-// Störung, Rückstand oder ein fehlender Lauf werden dadurch nie hochgestuft.
-function hstandCurrentQuiet(state) {
-  return Boolean(state && state.status === "empty" && !state.primaryItem
-    && !state.errorState && !state.staleState && state.datenstandVonHeute !== false
-    && state.emptyState?.kind === "quiet" && state.frischeVertrag?.aktuell === true
-    && briefing?.available !== false && !briefingDisruption());
-}
 
 function briefingTeilstandAbsaetze(state) {
   const marker = briefing?.vorlaeufigerBriefingstand, paket = briefing?.paketStatus,
@@ -7337,15 +7083,10 @@ function renderBriefingTeilstand(state) {
   // (briefingTeilstandAbsaetze) bleibt unverändert streng.
   const absatz = p => `<article><p data-ui-briefing-absatz>${escapeHtml(p.text)}</p>
         <div class="vsheet-sources">${p.sources.map(vsheetSourceRow).join("")}</div></article>`;
-  // Profilgebundene Lücken und eine unbestätigte Abdeckung stehen im Kopf.
-  const vorlaeufig = briefing.vorlaeufigerBriefingstand.zustand === "vorlaeufig";
-  const titel = vorlaeufig ? "Vorläufiger Briefingstand" : "Morgenbriefing";
-  const versorgungshinweis = vorlaeufig && !Array.isArray(state.versorgung.informationsluecken)
-    ? "Die Quellenversorgung ist noch unvollständig. " : "";
-  const hinweise = `<p class="ui-evidence-note">${versorgungshinweis}Ein konkreter Handlungsbedarf ist derzeit nicht belegt.</p>
-    ${briefing.vorlaeufigerBriefingstand.quittungGebunden === true ? "" : '<p class="ui-evidence-note">Für den heutigen Morgenlauf liegt noch keine Quittung vor. Gezeigt werden ausschließlich geprüfte Einordnungen aus dem gespeicherten Tagespaket.</p>'}`;
+  const titel = "Morgenbriefing";
+  const hinweise = '<p class="ui-evidence-note">Ein konkreter Handlungsbedarf ist derzeit nicht belegt.</p>';
   // Ruhige Ansicht: erster geprüfter Absatz mit Quelle; Hinweise und weitere Einordnungen
-  // liegen unter EINEM „Mehr“. Nichts entfällt; der Status „Vorläufiger Stand“ steht im Kopf.
+  // liegen unter EINEM „Mehr“.
   return `<section class="ui-lage-einordnung" data-ui-briefing-teilstand aria-label="${titel}">
     <h2>${titel}</h2>
     <div class="ui-briefing-teilstand-inhalt">${absatz(paragraphs[0])}</div>
@@ -7467,95 +7208,40 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
   </section>`;
 }
 
+// Briefing ohne Hauptvorgang. Die Aussage gilt immer nur fuer dieses Briefing („In diesem Briefing …“), nie fuer die
+// Nachrichtenlage insgesamt: sie bleibt damit auch richtig, wenn eine Quelle fehlt. Gruende stehen in der Verwaltung.
 function renderHstandStateCard(state, kind) {
-  let isError = kind === "error";
-  // Sprint 5 (additiv): unterscheidbarer Helmut-Leerzustand (gap/stale/quiet). Nur im
-  // Nicht-Fehler-Fall; ohne emptyState (Flag aus) unveraendertes Alt-Verhalten.
-  const es = !isError && state && state.emptyState && state.emptyState.kind ? state.emptyState : null;
-  // Stoerungswahrheit: expliziter Ausfall-Grund schlaegt den generischen Leertext.
-  const disruption = !isError && !es ? briefingDisruption() : null;
-  if (disruption && disruption.error) isError = true;
-  // Tagespaket fehlt (z. B. nach Mitternacht bis zum Morgenlauf): ehrlich "noch nicht erstellt",
-  // nicht "keine Vorgänge". Kein Rückfall auf das gestrige Briefing (Frischevertrag); die Lage zeigt den Vortag.
-  const paketFehlt = !isError && !es && !disruption && briefing?.reason === "tagespaket-fehlt";
-  const title = disruption ? disruption.title
-    : isError ? "Stand konnte nicht geladen werden"
-    : paketFehlt ? "Das Briefing für heute ist noch nicht erstellt"
-    : (es && es.headline ? es.headline : "Keine Tagespriorität belegt");
-  const sub = disruption ? disruption.sub
-    : isError
-      ? "Die Auswertung ist derzeit nicht belastbar. Bitte später erneut prüfen."
-      : paketFehlt ? (lageData()?.vomVortag ? "Die Lage von gestern bleibt bis dahin in der Lage einsehbar." : "Sobald es vorliegt, erscheint es hier.")
-      : (es && es.detail ? es.detail : "Für Ihr Mandat liegen derzeit keine belastbaren Vorgänge vor.");
+  const es = kind !== "error" && state?.emptyState?.kind ? state.emptyState : null;
+  const disruption = kind !== "error" && !es ? briefingDisruption() : null;
+  const isError = kind === "error" || Boolean(disruption);
+  // Bis zum Morgenlauf bleibt das letzte Briefing sichtbar; „Stand: gestern“ im Kopf nennt sein Alter.
+  const paketFehlt = !isError && briefing?.reason === "tagespaket-fehlt";
   const emptyKind = disruption ? disruption.kind : (es ? es.kind : "");
-  // Ruhiger Tag: das Briefing bleibt ehrlich leer. Laufende Themen gehoeren in die
-  // Lage; hier steht nur, wie viele es dort gibt, und ein Weg dorthin.
-  const quiet = !isError && !disruption && hstandCurrentQuiet(state);
-  const lageListe = (isError || disruption) ? [] : lageVisibleVorgaenge(lageData());
-  const lageCount = lageListe.length;
-  const information = !isError && !disruption && es?.kind === "information";
-  const satz = disruption ? title
-    : isError ? "Ihr Briefing ist gerade nicht verfügbar. Bitte später erneut öffnen."
-    : quiet ? "Für heute liegt nichts Neues für Sie vor."
-    : paketFehlt ? "Ihr Briefing für heute wird noch erstellt."
-    : information ? "Belegte Informationen für Ihr Mandat"
-    : (es && es.kind === "stale") ? "Ihr Briefing ist nicht mehr aktuell."
-    : "Ihr Briefing für heute ist noch unvollständig.";
-  const lageLine = quiet && lageCount
-    ? `<p class="hstand-state-lage">${lageCount === 1 ? "In der Lage läuft 1 Thema weiter." : `In der Lage laufen ${lageCount} Themen weiter.`}</p>` : "";
-  // STAND STATT LEER (Betreiberentscheidung 01.12.2026): Auch im Lueckenzustand
-  // nennt das Briefing den vorhandenen Stand und verweist auf die Lage. Nur
-  // belegte Vorgaenge mit Quelle; klar als Stand, nicht als "neu heute".
-  // 04.12.2026: Zuerst die bereits bewerteten, relevanten Briefing-Vorgaenge
-  // nennen (Decision != Ignorieren, mit oeffnender Quelle). Die Lage-Liste ist
-  // nur Rueckfall — sie enthaelt auch fachfremde Karten und ist keine Auswahl.
-  const hatSachstand = !isError && !disruption && !quiet && ["gap", "information", "stale"].includes(es?.kind);
-  const standKandidaten = hatSachstand ? hstandStandAuswahl(briefing && briefing.items) : [];
-  const standThemen = hatSachstand
-    ? (standKandidaten.length ? standKandidaten : lageListe).slice(0, 3)
-      .map(v => lageField(v.displayTitle) || lageField(v.display_title) || lageDisplayHeadline(v.title)).filter(Boolean)
-    : [];
-  const standCount = standKandidaten.length || lageCount;
-  const themenText = standThemen.map(t => `„${escapeHtml(t)}“`).join(", ");
-  // Mit eigenen Stand-Karten nennt die Zeile nur die Zahl; die Titel stehen
-  // direkt darunter. Der Lage-Rueckfall behaelt die alte Titelzeile.
-  const standLine = standKandidaten.length
-    ? `<p class="hstand-state-lage">${standCount === 1
-      ? "1 belegter relevanter Vorgang mit Quellennachweis; eine heutige Tagespriorität ist daraus nicht ableitbar."
-      : `${standCount} belegte relevante Vorgänge mit Quellennachweis; eine heutige Tagespriorität ist daraus nicht ableitbar.`}</p>`
-    : standThemen.length
-      ? `<p class="hstand-state-lage">In der Lage ${lageCount === 1 ? "steht 1 Thema" : `stehen ${lageCount} Themen`}${standCount > standThemen.length ? `, u. a. ${themenText}` : `: ${themenText}`}.</p>`
-      : "";
-  const standKarten = standKandidaten.slice(0, 3);
-  // Alle Angaben zum Stand liegen in genau einem Aufklapper der Zustandskarte (alle Breiten).
-  const kopfAngaben = { html: "" };
-  const mitListe = standKarten.length > 0;
-  // Design 17.12.2026 (Handy, mit Stand-Liste): kurzer Link direkt unter der Liste statt des langen Satzes.
-  const lageButton = lageCount
-    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${mitListe ? `${lageCount === 1 ? "Den Vorgang in der Lage öffnen" : `Alle ${lageCount} Vorgänge in der Lage`}${uiIcon("chevron")}` : quiet ? "Zur Lage" : paketFehlt && lageData()?.vomVortag ? "Lage von gestern öffnen" : "Vorhandene Vorgänge in der Lage öffnen"}</button>` : "";
-  const kopf = renderHstandHeader(state, kopfAngaben);
+  // Zuerst die bereits bewerteten Briefing-Vorgaenge (Decision != Ignorieren, mit oeffnender Quelle).
+  const kandidaten = isError ? [] : hstandStandAuswahl(paketFehlt ? briefing.vortagBriefing?.items : briefing && briefing.items);
+  const standListe = renderHstandStandKarten(kandidaten.slice(0, 3));
+  const mitListe = Boolean(standListe);
   const teilstand = !isError ? renderBriefingTeilstand(state) : "";
-  const standListe = renderHstandStandKarten(standKarten);
-  const absatz = text => text ? `<p class="hstand-state-sub">${escapeHtml(uiSieText(text))}</p>` : "";
-  // Der Grund steht direkt unter dem Satz; Zusatzangaben liegen unter „Details“.
-  const grund = quiet ? "Das ist keine Entwarnung." : sub;
-  // Der allgemeine Fehlersatz nennt Zustand und nächsten Schritt bereits; der Rest steht unter „Details“.
-  const allgemeinerFehler = isError && !disruption;
-  const zusatz = quiet ? "Keine neue Tagespriorität" : paketFehlt ? "" : title;
-  const zusatzAbsatz = zusatz !== satz ? absatz(zusatz) : "";
-  const detailInhalt = mitListe ? kopfAngaben.html + absatz(satz) + zusatzAbsatz + absatz(grund) + standLine
-    : kopfAngaben.html + zusatzAbsatz + (quiet || allgemeinerFehler ? absatz(sub) : "") + standLine;
+  const lageCount = isError ? 0 : lageVisibleVorgaenge(lageData()).length;
+  const lageButton = lageCount
+    ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${mitListe ? `${lageCount === 1 ? "Den Vorgang in der Lage öffnen" : `Alle ${lageCount} Vorgänge in der Lage`}${uiIcon("chevron")}` : "Zur Lage"}</button>` : "";
+  const satz = isError ? "Ihr Briefing ist gerade nicht verfügbar."
+    : paketFehlt ? "Ihr Briefing für heute wird noch erstellt."
+      : "In diesem Briefing gibt es keine neuen Vorgänge.";
+  const sub = isError ? "Bitte später erneut öffnen." : paketFehlt ? "Sobald es vorliegt, erscheint es hier."
+    : lageCount ? (lageCount === 1 ? "In der Lage läuft 1 Thema weiter." : `In der Lage laufen ${lageCount} Themen weiter.`) : "";
+  // Stehen schon Inhalte da, braucht es keinen Satz ueber fehlende.
+  const text = mitListe || teilstand ? "" : `<span class="hstand-state-mark" aria-hidden="true">${isError ? "!" : "H"}</span>
+        <p class="hstand-state-title">${satz}</p>${sub ? `<p class="hstand-state-sub">${sub}</p>` : ""}`;
   return `
     <section class="hstand hstand--state" aria-label="Briefing">
-      ${kopf}
+      ${renderHstandHeader(mitListe || Boolean(teilstand))}
       ${standListe}
       ${teilstand}
-      <div class="hstand-state-card${mitListe ? " hstand-state-card--fuss" : ""}${isError ? " hstand-state-card--error" : ""}${quiet ? " hstand-state-card--quiet" : ""}"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
-        <span class="hstand-state-mark" aria-hidden="true">${isError ? "!" : "H"}</span>
-        ${mitListe ? lageButton : `<p class="hstand-state-title">${escapeHtml(uiSieText(satz))}</p>${allgemeinerFehler ? "" : absatz(grund)}`}
-        ${lageLine}${mitListe ? "" : lageButton}
-        ${detailInhalt ? `<details class="ui-source-evidence hstand-state-details"><summary>${mitListe && !quiet ? "Was noch fehlt" : "Details"}</summary>${detailInhalt}</details>` : ""}
-      </div>
+      ${text || lageButton ? `<div class="hstand-state-card${text ? "" : " hstand-state-card--fuss"}${isError ? " hstand-state-card--error" : ""}"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
+        ${text}
+        ${lageButton}
+      </div>` : ""}
     </section>`;
 }
 
@@ -8491,7 +8177,7 @@ function renderOfficeView() {
   const ausfall = briefingDisruption();
   // Die Uhr im Kopf entfällt; ein nicht aktueller Stand bleibt als Text sichtbar.
   const standLabel = displayStatusLabel();
-  const stand = !previewMode && uiStatusTon(standLabel) === "stale" ? `<p class="buero-stand">${escapeHtml(standLabel.replace(/^Briefing noch /, "Noch "))}</p>` : "";
+  const stand = !previewMode && uiStatusTon(standLabel) === "stale" ? `<p class="buero-stand">${escapeHtml(standLabel)}</p>` : "";
   return `
     <div class="buero-view">
       ${!detailOpen ? `<header class="ui-page-header buero-overview-header">${uiKopfDatum() ? `<p class="ui-date">${escapeHtml(uiKopfDatum())}</p>` : ""}<h1>Büro</h1>${stand}${zahl ? `<p class="ui-page-subtitle${hinweis ? " nur-vorlesen" : ""}" data-office-count>${zahl}</p>` : ""}${hinweis ? '<p class="buero-hinweis">Wählen Sie ein Thema, um einen Entwurf zu erstellen.</p>' : ""}</header>` : stand}
@@ -8905,7 +8591,8 @@ function renderRadarInner(state) {
   const quellenzeiten = [];
   const summary = hasContent ? renderRadarSummary(fullState) : "";
   const body = !hasContent
-    ? renderRadarEmpty(state) + renderRadarEnvironment(state, quellenzeiten)
+    // Ohne lesbaren Radar wird auch ueber einzelne Bereiche nichts behauptet.
+    ? renderRadarEmpty(state) + (radarDisruption(state) ? "" : renderRadarEnvironment(state, quellenzeiten))
     : `
         ${summary}
         ${state.mentions?.length || !radarOpenableItems(fullState.mentions).length ? renderRadarAboutYou(state, "", quellenzeiten) : ""}
@@ -8950,57 +8637,37 @@ function radarKopfDatum(iso) {
 
 function renderRadarHeader(state, quellenzeiten) {
   const jetzt = Date.now();
-  let updated = null, kalenderSichtbar = false;
+  let updated = null;
   // Die Abschnitte melden die Daten ihrer gerenderten Quellen nach Abgleich,
   // Filterung und Kappung. Der gespeicherte Stand beschreibt den groesseren Bestand.
-  for (const { datum, kalender } of quellenzeiten) {
-    kalenderSichtbar ||= kalender;
+  for (const { datum } of quellenzeiten) {
     const zeit = Date.parse(datum);
     if (zeit <= jetzt && (!updated || zeit > Date.parse(updated))) updated = datum;
   }
   const sourceDate = radarTime(updated);
-  const disruption = radarDisruption(state);
-  const stale = state?.status === "stale" || state?.emptyState?.kind === "stale";
-  const fresh = Boolean(sourceDate && radarIsToday(new Date(updated)) && !disruption && !stale);
-  const label = sourceDate ? radarKopfDatum(updated)
-    : (previewMode ? "Vorschau" : (quellenzeiten.length ? "Ohne belegtes Quellendatum"
-      : disruption?.kind === "stoerung" ? "Stand nicht verfügbar" : state?.quality?.reason === "tagespaket-fehlt" ? "Noch nicht erstellt"
-      : "Keine Hinweise in dieser Ansicht"));
-  const created = state && state.generatedAt && Number.isFinite(Date.parse(state.generatedAt))
-    ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(state.generatedAt)) : "";
-  const nachweis = radarVerarbeitungHeute(state);
-  const teilversorgung = nachweis?.zustand === "teilweise";
-  const geprueft = nachweis?.zustand === "geprueft";
-  const abdeckung = teilversorgung
-    ? nachweis.bezug === "tagespaket" ? "Das heutige Tagespaket weist Teilversorgung aus."
-      : "Die erforderlichen Quellen sind für diesen Stand nur teilweise verarbeitet."
-    : geprueft ? "Die erforderlichen Quellen wurden für diesen Stand geprüft."
-    : radarNamenssucheLeertext(state) ? "Die Quellenabdeckung ist nicht ausgewiesen."
-    : "Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen.";
-  const provenance = `<p class="radar2-refresh-note" data-radar-provenance>${escapeHtml(`${created ? `Ansicht erstellt: ${created}. ` : ""}${sourceDate ? "Das Quellendatum bezieht sich auf die hier gezeigten Hinweise. " : ""}${abdeckung}`)}</p>`;
-  const disruptionNote = disruption && radarStateHasContent(state)
-    ? `<p class="radar2-refresh-note" data-radar-read-error>${escapeHtml(disruption.title)}. ${escapeHtml(disruption.sub)} Vorhandene Inhalte bleiben sichtbar.</p>` : "";
-  const zeigeStandHinweis = stale && radarStateHasContent(state);
-  // Design 17.12.2026, seit 22.12.2026 auf allen Breiten: Eine Stand-Zeile; Hinweis zum Stand und Quellenabdeckung stehen unter „Details“.
-  // Eine Lesestörung bleibt sichtbar (kein falsches Grün).
-  // Die Stand-Zeile selbst klappt auf: darunter ein kurzer Hinweis zum Stand und die Quellenabdeckung (Handy).
-  // Die Mandat-Zeile entfaellt hier; sie steht im Briefing und im Profil.
-  // Genau ein kurzer Satz bleibt offen stehen, der die wichtigste Einschränkung nennt.
-  const kurz = teilversorgung ? "Noch nicht alle Quellen sind ausgewertet."
-    : zeigeStandHinweis ? (kalenderSichtbar ? "Für diese Ansicht ist keine neuere Veröffentlichung belegt."
-      : geprueft ? "Keine neueren belegten Hinweise im geprüften Zeitraum." : "Kein neuerer belegter Hinweis.")
-      : !geprueft && !disruption && radarStateHasContent(state) ? "Ob alle Quellen geprüft sind, ist noch offen." : "";
-  const kopfDetails = `<details class="ui-customer-disclosure radar2-header-details">
-    <summary class="radar2-status radar2-status--${fresh ? "fresh" : "stale"}"><span class="radar2-status-dot" aria-hidden="true"></span><span>${escapeHtml(label)}</span>${uiIcon("chevron")}</summary>
+  // Zeigt der Radar eine Quelle, die nach dem Tagespaket erschien, ist er mindestens so neu wie sie. Reine Tagesdaten
+  // tragen keine Uhrzeit und zaehlen dafuer nicht.
+  const paketStand = uiStandZeit();
+  const neuer = updated && /T\d{2}:\d{2}/.test(updated) && !/T00:00(:00(\.0+)?)?(Z|$)/.test(updated)
+    && formatBerlinTimeOnly(new Date(updated)) !== "00:00"
+    && (!paketStand || Date.parse(updated) > Date.parse(paketStand));
+  const zeit = uiErstelltZeit(neuer ? updated : paketStand);
+  const hatStand = !previewMode && (radarStateHasContent(state) || !radarDisruption(state));
+  const label = previewMode ? "Vorschau" : hatStand && zeit ? `Stand: ${zeit}` : sourceDate ? radarKopfDatum(updated) : "";
+  const fresh = /^(Stand: heute|Neueste Quelle von heute)/.test(label);
+  const provenance = sourceDate && !previewMode ? `<p class="radar2-refresh-note" data-radar-provenance>${escapeHtml(`${radarKopfDatum(updated)}.`)}</p>` : "";
+  const status = `<span class="radar2-status-dot" aria-hidden="true"></span><span data-radar-stand>${escapeHtml(label)}</span>`;
+  const ton = `radar2-status radar2-status--${fresh ? "fresh" : "stale"}`;
+  const kopf = !label ? "" : provenance && zeit ? `<details class="ui-customer-disclosure radar2-header-details">
+    <summary class="${ton}">${status}${uiIcon("chevron")}</summary>
     <div class="ui-customer-disclosure-content">${provenance}</div>
-  </details>`;
+  </details>` : `<p class="${ton}">${status}</p>`;
   return `
     <header class="radar2-header">
       <div class="radar2-header-row">
         ${renderUiPageHeader("Radar", "", "", true)}
       </div>
-      ${disruptionNote}
-      <div class="radar2-folio">${kopfDetails}${kurz ? `<p class="radar2-refresh-note" data-radar-kurzhinweis>${escapeHtml(kurz)}</p>` : ""}</div>
+      ${kopf ? `<div class="radar2-folio">${kopf}</div>` : ""}
     </header>
   `;
 }
@@ -9056,7 +8723,7 @@ function renderRadarAboutYou(state, emptyKind = "", quellenzeiten) {
   const shown = expanded ? all : all.slice(0, 3);
   const body = all.length
     ? renderRadarQuellenliste(shown, renderRadarMentionCard, quellenzeiten)
-    : radarEmptyHint(radarNamenssucheLeertext(state) || "Die Namenssuche für die letzten 7 Tage ist noch nicht bestätigt.");
+    : radarEmptyHint(radarNamenssucheLeertext(state) || "In diesem Radar gibt es keine Artikel über Sie.");
   return `
     <section class="radar2-section"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
       ${radarSectionHead("person", "Über Sie", "mentions", expanded, !radarSignalsExpanded && all.length > 3)}
@@ -9134,7 +8801,7 @@ function renderRadarEnvironment(state, quellenzeiten) {
   // ECHTE erweiterte Liste (Daten liegen vor) hinter einem segmentspezifischen Button.
   const RADAR_ENV_PREVIEW = 3;
   const shown = (radarSignalsExpanded || radarEnvExpanded) ? items : items.slice(0, RADAR_ENV_PREVIEW);
-  const list = shown.length ? renderRadarQuellenliste(shown, renderRadarEnvRow, quellenzeiten) : radarEmptyHint(state?.environmentPreviewHidden ? "Weitere belegte Hinweise finden Sie unter „Alle Hinweise anzeigen“." : radarSectionEmptyText(state, active === "party" ? "Partei- oder Fraktionshinweise" : active === "constituency" ? "Wahlkreishinweise" : "Ausschusshinweise"));
+  const list = shown.length ? renderRadarQuellenliste(shown, renderRadarEnvRow, quellenzeiten) : radarEmptyHint(state?.environmentPreviewHidden ? "Weitere belegte Hinweise finden Sie unter „Alle Hinweise anzeigen“." : radarSectionEmptyText(active === "party" ? "Partei- oder Fraktionshinweise" : active === "constituency" ? "Wahlkreishinweise" : "Ausschusshinweise"));
   const more = !radarSignalsExpanded && items.length > RADAR_ENV_PREVIEW
     ? `<button class="radar2-more-link radar2-more-link--block" type="button" data-radar-expand="environment">${radarEnvExpanded ? "Weniger anzeigen" : `${escapeHtml(seg.more)} (${items.length})`} <span aria-hidden="true">›</span></button>`
     : "";
@@ -9171,7 +8838,7 @@ function renderRadarDynamics(state, quellenzeiten) {
   const shown = expanded ? all : all.slice(0, 3);
   const body = all.length
     ? renderRadarQuellenliste(shown, renderRadarDynamicCard, quellenzeiten, "lastUpdatedAt")
-    : radarEmptyHint(radarSectionEmptyText(state, "Dynamikhinweise"));
+    : radarEmptyHint(radarSectionEmptyText("Dynamikhinweise"));
   return `
     <section class="radar2-section">
       ${radarSectionHead("activity", "Beobachtete Entwicklungen", "dynamics", expanded, !radarSignalsExpanded && all.length > 3)}
@@ -9271,58 +8938,22 @@ function radarAdditionalContext(item) {
 
 // --- Leerzustände + gemeinsame Bausteine ------------------------------------
 
-// STOERUNGSWAHRHEIT (Audit-Folgebranch): der Radar-Leerzustand zeigte bei einem
-// store-error dieselbe beruhigende Botschaft wie an einem echten ruhigen Tag.
-// Mappt den expliziten Leer-Grund des Server-Adapters (quality.reason, Sentinel
-// in buildV3Briefing) auf einen ehrlichen Zustand — analog briefingDisruption()
-// und lageDisruption(). "keine-treffer" bleibt bewusst unbehandelt — das IST der
-// echte ruhige Tag.
+// Nur ein nicht lesbarer oder noch nicht erstellter Radar bekommt einen eigenen Satz. Quellenluecken und technische
+// Gruende stehen in der Verwaltung; `kind` bleibt maschinenlesbar.
 function radarDisruption(state) {
   const reason = String((state && state.quality && state.quality.reason) || "");
-  if (reason === "tagespaket-fehlt" && state?.status !== "error" && state?.quality?.status !== "error") {
-    return {
-      kind: "datenluecke",
-      title: "Ihr Radar für heute wird noch erstellt.",
-      sub: "Sobald er vorliegt, erscheint er hier. Welche Quellen geprüft sind, ist noch offen."
-    };
-  }
-  if (reason === "store-error" || reason === "v3-store-disabled" || (reason !== "budget" && (state?.available === false || state?.status === "error" || state?.quality?.status === "error"))) {
-    return {
-      kind: "stoerung",
-      title: "Radar derzeit nicht ladbar",
-      sub: "Gerade gibt es eine technische Störung, das ist kein ruhiger Tag. Bitte in einigen Minuten erneut öffnen."
-    };
-  }
-  // Konsistenz mit briefingDisruption()/lageDisruption(): erreicht das KI-Tageslimit
-  // (zentraler reason-Code "budget") jemals den Radar-Lesepfad, wird es ehrlich als
-  // Budget-Zustand gezeigt — nie als Datenlücke. Gleiche Kennung, gleicher Wortlaut.
-  if (reason === "budget") {
-    return {
-      kind: "budget",
-      title: "KI-Tageskontingent erreicht",
-      sub: "Neue Auswertungen pausieren bis morgen früh. Bereits ausgewertete Vorgänge bleiben gültig."
-    };
-  }
-  if (state?.quality?.quellenOffen === true && !radarStateHasContent(state)) {
-    return { kind: "datenluecke", title: "Radar nur teilweise geprüft", sub: "Ein Teil der Quellen war nicht lesbar." };
-  }
-  if (reason === "keine-vorgaenge" && radarVerarbeitungHeute(state)?.zustand !== "geprueft") {
-    return {
-      kind: "datenluecke",
-      title: "Noch keine Datengrundlage",
-      sub: "Die Datenbasis liefert keine ausgewerteten Vorgänge. Daraus folgt nicht, dass es keine Erwähnungen gibt."
-    };
-  }
-  return null;
+  const fehler = state?.status === "error" || state?.quality?.status === "error";
+  if (reason === "tagespaket-fehlt" && !fehler)
+    return { kind: "datenluecke", title: "Ihr Radar für heute wird noch erstellt.", sub: "Sobald er vorliegt, erscheint er hier." };
+  const kind = reason === "budget" ? "budget"
+    : reason === "store-error" || reason === "v3-store-disabled" || state?.available === false || fehler ? "stoerung"
+      : reason === "keine-vorgaenge" && radarVerarbeitungHeute(state)?.zustand !== "geprueft" ? "datenluecke" : "";
+  return kind ? { kind, title: "Ihr Radar ist gerade nicht verfügbar.", sub: "Bitte später erneut öffnen." } : null;
 }
 
-// Ein leerer Abschnitt ist kein Nachweis einer vollständigen Quellenprüfung.
-function radarSectionEmptyText(state, subject) {
-  const limitation = radarDisruption(state) || state?.quality?.quellenOffen === true ? "Die Datenbasis ist derzeit eingeschränkt."
-    : state?.status === "stale" || state?.emptyState?.kind === "stale" ? "Die Aussage gilt nur für diesen gespeicherten Radarstand."
-    : state?.quality?.sourcesLoaded === true ? "Die Aussage gilt nur für die vorhandenen Daten."
-    : "Eine geladene Quellengrundlage ist nicht bestätigt.";
-  return `In dieser Ansicht werden keine belegten ${subject} angezeigt. ${limitation}`;
+// Die Aussage gilt nur fuer diese Ansicht, nie fuer die Nachrichtenlage insgesamt.
+function radarSectionEmptyText(subject) {
+  return `In diesem Radar gibt es keine ${subject}.`;
 }
 
 function radarNamenssucheLeertext(state) {
@@ -9335,27 +8966,16 @@ function radarNamenssucheLeertext(state) {
 
 function renderRadarEmpty(state) {
   if (radarNamenssucheLeertext(state)) return renderRadarAboutYou(state, "quiet");
-  const es = state && state.emptyState && state.emptyState.kind ? state.emptyState : null;
-  // Technischer Fehler hat Vorrang vor einer leeren, ggf. alten Anzeige.
   const disruption = radarDisruption(state);
-  const gepruefteRuhe = state?.status === "empty" && es?.kind === "quiet"
-    && radarVerarbeitungHeute(state)?.zustand === "geprueft";
-  const sourcesConfirmed = state?.quality?.sourcesLoaded === true;
-  const explicitGap = es && (es.kind === "gap" || es.kind === "stale");
-  const stale = state?.status === "stale" || es?.kind === "stale";
-  const title = disruption ? disruption.title
-    : stale ? "Keine belegten Hinweise in diesem älteren Stand"
-    : explicitGap ? (es.headline || "Radarstand nicht aktuell")
-    : gepruefteRuhe ? "Keine belegten Hinweise im geprüften Zeitraum"
-    : sourcesConfirmed ? "Keine zugeordneten Hinweise in dieser Ansicht"
-    : "Radarprüfung nicht belegt";
-  const note = disruption?.sub || (explicitGap ? lageField(es.detail) : "")
-    || (previewMode ? "In der Vorschau liegen keine personalisierten Radardaten vor." : "");
-  const emptyKind = disruption ? disruption.kind : stale ? "stale" : explicitGap ? es.kind : (gepruefteRuhe || sourcesConfirmed) ? "quiet" : "unknown";
+  const kind = state?.emptyState?.kind;
+  const title = disruption ? disruption.title : "In diesem Radar gibt es keine neuen Hinweise.";
+  const note = disruption?.sub || (previewMode ? "In der Vorschau liegen keine personalisierten Radardaten vor." : "");
+  const geladen = state?.quality?.sourcesLoaded === true;
+  const emptyKind = disruption ? disruption.kind : kind && (kind !== "quiet" || geladen) ? kind
+    : state?.status === "stale" ? "stale" : geladen ? "quiet" : "unknown";
   return `
-    <div class="radar2-leerstand">${renderRadarSummary({ summary: { line1: title } })}
-    ${note ? `<p class="radar2-refresh-note">${escapeHtml(uiSieText(note))}</p>` : ""}</div>
-    ${renderRadarAboutYou(state, emptyKind)}
+    <div class="radar2-leerstand" data-empty-kind="${escapeAttribute(emptyKind)}">${renderRadarSummary({ summary: { line1: title } })}
+    ${note ? `<p class="radar2-refresh-note">${escapeHtml(note)}</p>` : ""}</div>
   `;
 }
 
@@ -13163,18 +12783,12 @@ function apiScopeQuery(extra = {}) {
   return params.toString();
 }
 
+// Kundenstatus ist immer nur der Stand (Betreiberentscheidung 24.12.2026), nie ein Urteil ueber Vollstaendigkeit.
+// Ohne belegte Zeit wird nichts behauptet, auch nicht „Aktuell“.
 function displayStatusLabel() {
-  if (currentView === "radar" && !previewMode) {
-    const state = briefing?.currentRadarState;
-    const disruption = radarDisruption(state);
-    if (disruption) return disruption.kind === "stoerung" ? "Radar-Ladefehler" : disruption.title;
-    if (state?.status === "stale" || state?.anzeige?.status === "stale" || state?.emptyState?.kind === "stale") return "Radarstand veraltet";
-    return state?.quality?.sourcesLoaded === true ? "Gespeicherter Radarstand" : "Quellenprüfung offen";
-  }
-  // Ohne geladenes Briefing NIE "Aktuell" behaupten (das war ein latenter unehrlicher
-  // Default). Der Kopf-Status kommt sonst aus briefing.status, das serverseitig aus der
-  // echten Frische (currentHelmutState) abgeleitet wird — siehe decorateBriefingFreshness.
-  return previewMode ? "Vorschau" : (briefing?.status || "Wird geladen");
+  if (previewMode) return "Vorschau";
+  if (!briefing) return "Wird geladen";
+  return uiStandText() || (briefing.reason === "tagespaket-fehlt" ? "Noch nicht erstellt" : briefingDisruption() ? "Nicht verfügbar" : "Bereit");
 }
 
 function escapeHtml(value) {

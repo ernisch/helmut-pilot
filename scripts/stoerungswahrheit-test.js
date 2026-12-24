@@ -108,11 +108,12 @@ function check(name, cond, detail = "") {
   st.setBriefing({ available: false, reason: "store-error" });
   const d1 = st.briefingDisruption();
   check("Briefing store-error -> Störung (nicht 'kein Handlungsbedarf')",
-    d1 && d1.kind === "stoerung" && d1.error === true && d1.title.includes("nicht verfügbar"));
+    d1 && d1.kind === "stoerung" && d1.title === "Ihr Briefing ist gerade nicht verfügbar.");
 
   st.setBriefing({ available: false, reason: "budget" });
   const d2 = st.briefingDisruption();
-  check("Briefing budget -> eigener Kontingent-Zustand", d2 && d2.kind === "budget" && d2.title.includes("Tageskontingent"));
+  // Kunden sehen seit 24.12.2026 keinen technischen Grund; die Art bleibt maschinenlesbar.
+  check("Briefing budget -> eigene Art, ohne technischen Grund im Text", d2 && d2.kind === "budget" && !/Kontingent|KI/.test(d2.title + d2.sub));
 
   st.setBriefing({ available: false, reason: "keine-treffer" });
   check("Briefing keine-treffer -> KEIN Störungszustand (echter ruhiger Tag)", st.briefingDisruption() === null);
@@ -131,17 +132,17 @@ function check(name, cond, detail = "") {
   const r1 = st.radarDisruption({ quality: { reason: "budget" } });
   const r2 = st.radarDisruption({ quality: { reason: "keine-vorgaenge" } });
   const r3 = st.radarDisruption({ quality: { reason: "store-error" } });
-  check("Radar budget -> eigener Kontingent-Zustand 'KI-Tageskontingent erreicht' (nicht Datenlücke)",
-    r1 && r1.kind === "budget" && r1.title.includes("Tageskontingent"));
+  check("Radar budget -> eigene Art, ohne technischen Grund im Text",
+    r1 && r1.kind === "budget" && !/Kontingent|KI/.test(r1.title + r1.sub));
   check("Radar keine-vorgaenge -> Datenlücke (getrennt vom Budget)", r2 && r2.kind === "datenluecke");
   check("Radar store-error -> Störung", r3 && r3.kind === "stoerung");
 
   const htmlStoerung = st.renderLageEmpty({ available: false, reason: "store-error" });
-  check("Lage-Leerzustand bei Störung zeigt Störungstext + data-empty-kind",
-    htmlStoerung.includes("Daten derzeit nicht verfügbar") && htmlStoerung.includes('data-empty-kind="stoerung"'));
+  check("Lage-Leerzustand bei Störung behauptet keine leere Lage + data-empty-kind",
+    htmlStoerung.includes("Ihre Lage ist gerade nicht verfügbar.") && !htmlStoerung.includes("keine neuen Themen") && htmlStoerung.includes('data-empty-kind="stoerung"'));
   const htmlNeutral = st.renderLageEmpty({ available: true });
-  check("Neutraler Leerzustand bleibt der ruhige Alt-Text",
-    htmlNeutral.includes("keine quellengestützten Vorgänge"));
+  check("Neutraler Leerzustand spricht nur über diese Lage",
+    htmlNeutral.includes("In dieser Lage gibt es keine neuen Themen."));
 
   // Quelle auf JETZT (aktuellen Zeitpunkt) setzen, NICHT auf lokale Datumsteile + 08:30:
   // lageFreshnessLabel vergleicht den Europe/Berlin-Kalendertag der Quelle gegen new Date().

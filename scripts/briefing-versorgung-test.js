@@ -33,7 +33,8 @@ function check(name, fn) { fn(); checks++; console.log("PASS " + name); }
     A(html.includes('data-empty-kind="gap"')); A(!html.includes("hstand-state-card--quiet"));
     // BELEGT IST NICHT AUSGEWERTET (01.12.2026): Der Artikel liegt vor, nur ein
     // neuer Tagesanlass fehlt. Die alte Meldung waere hier falsch.
-    A(html.includes("Kein neuer Tagesanlass"));
+    // Seit 24.12.2026 sieht der Kunde weder den Grund noch eine Entwarnung; der Zustand bleibt im DOM.
+    A(!/Kein neuer Tagesanlass|nichts Neues|ruhiger Tag/i.test(html));
     A(!html.includes("Quellenlage noch nicht ausreichend ausgewertet"));
   });
   check("Frische unklassifizierte Quelle verdeckt den belegten Engpass nicht", () => {
@@ -53,7 +54,7 @@ function check(name, fn) { fn(); checks++; console.log("PASS " + name); }
     A.equal(b.currentHelmutState.emptyState.kind, "gap");
     const html = render(b, now.toISOString()).html.briefing;
     A(!html.includes("Kein neuer Tagesanlass"));
-    A(html.includes("Quellenlage noch nicht ausreichend ausgewertet"));
+    A(!/Quellenlage|ausgewertet/.test(html)); A(html.includes("In diesem Briefing gibt es keine neuen Vorgänge."));
   });
   check("Ohne belegten Vorgang bleibt die Quellenlage-Meldung", () => {
     const b = C.toBriefingContractV3({ ...base, decisions: [], sourcesByVorgang: {},

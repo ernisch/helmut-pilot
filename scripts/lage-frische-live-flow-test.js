@@ -151,10 +151,12 @@ function lageBriefing(latestUpdatedAt, pub) {
 {
   t.setBriefing({ lageBriefing: lageBriefing(nowIso, OLD_ISO), currentHelmutState: { status: "fresh" } });
   const html = t.renderLage();
-  check("Lage-Frische: offen steht das Alter der neuesten Quelle ('Neueste Quelle vom 22. Juni')",
-    /data-lage-stand>Neueste Quelle vom 22\. Juni\.</.test(html), (html.match(/data-lage-stand>[^<]*/) || [""])[0]);
+  check("Lage-Frische: ohne belegte Erstellungszeit wird weder Quelle noch Auswertung zum Stand",
+    /data-lage-stand>Stand: nicht bekannt</.test(html), (html.match(/data-lage-stand>[^<]*/) || [""])[0]);
+  check("Lage-Frische: das Alter der neuesten Quelle steht unter „Details“",
+    /<details class="ui-lage-details"><summary>Details<\/summary><p>Neueste Quelle vom 22\. Juni\.<\/p>/.test(html));
   check("Lage-Frische: die Analysezeit steht GETRENNT und beschriftet unter „Details“",
-    /<details class="ui-lage-details"><summary>Details<\/summary><p data-lage-auswertung>Neueste Auswertung: heute, \d{2}:\d{2} Uhr\.<\/p>/.test(html));
+    /<details class="ui-lage-details">[\s\S]*?<p data-lage-auswertung>Neueste Auswertung: heute, \d{2}:\d{2} Uhr\.<\/p>/.test(html));
   check("Lage-Frische: KEIN Widerspruch — die frische Lage behauptet NICHT 'Neueste Quelle heute' für eine wochenalte Quelle",
     !html.includes("Neueste Quelle heute"));
   check("Lage-Frische: die Analysezeit bleibt von der alten Quellenzeit getrennt",
@@ -165,18 +167,18 @@ function lageBriefing(latestUpdatedAt, pub) {
 {
   t.setBriefing({ lageBriefing: lageBriefing(null, nowIso), currentHelmutState: { status: "fresh" } });
   const html = t.renderLage();
-  check("Lage-Frische: ohne Analysezeit fällt die Stand-Zeile ehrlich auf die Quellen-Aktualität zurück",
-    /data-lage-stand>Neueste Quelle heute, \d{2}:\d{2} Uhr\.</.test(html));
+  check("Lage-Frische: auch eine heutige Quelle ersetzt den Stand nicht, sie steht unter „Details“",
+    /data-lage-stand>Stand: nicht bekannt</.test(html) && /<p>Neueste Quelle heute, \d{2}:\d{2} Uhr\.<\/p>/.test(html));
   check("Lage-Frische: im Fallback KEINE doppelte Quellenzeile (nur eine Frische-Zeile)",
     (html.match(/Neueste (?:Quelle|Auswertung)/g) || []).length === 1);
 }
 
-// Beide fehlen -> gar keine Frische-Zeile (kein Crash), aber die Lage rendert
+// Beide fehlen -> die Lage rendert und sagt offen, dass der Stand nicht bekannt ist
 {
   t.setBriefing({ lageBriefing: lageBriefing(null, null), currentHelmutState: { status: "fresh" } });
   const html = t.renderLage();
   check("Lage-Frische: ganz ohne Zeitstempel rendert die Lage ohne Crash und ohne erfundene Frische",
-    html.includes("ui-lage-workspace") && !html.includes("data-lage-stand") && !html.includes("Neueste Auswertung"));
+    html.includes("ui-lage-workspace") && html.includes("Stand: nicht bekannt") && !html.includes("Neueste Auswertung"));
 }
 
 // ═══ TEIL 2 — Briefing ohne manuellen Refresh ═════════════════════════════

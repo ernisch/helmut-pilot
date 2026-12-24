@@ -144,8 +144,8 @@ check("3a zwei Themen ohne Mandatsbezug", api.kurz().titel === "Heute 2 Themen."
 api.setBriefing(briefingMit([karte(6, HINWEIS_TITEL), karte(7, HINWEIS_TITEL)]));
 const leer = api.render();
 check("4a keine Karte sichtbar", api.sichtbar().length === 0);
-check("4b Kopfzeile sagt ehrlich, dass nichts Belastbares da ist",
-  leer.includes("Heute kein Thema mit belastbarem Inhalt."));
+check("4b Leerzustand spricht nur über diese Lage",
+  leer.includes("In dieser Lage gibt es keine neuen Themen."));
 check("4c Kopfzeile verweist auf das Radar",
   leer.includes("Die Meldungen des Tages finden Sie im Radar."));
 check("4d keine falsche Trefferzahl im HTML", !leer.includes("Heute 1 Thema.") && !leer.includes("Heute 2 Themen."));
@@ -187,8 +187,8 @@ teil.lageBriefing.pendingNarrative = true;
 teil.paketStatus = { zustand: "teilweise", vollstaendig: false, fehler: ["lage-text-fehlt"] };
 api.setBriefing(teil);
 const teilHtml = api.render();
-check("Quittierte Teilfassung nennt die fehlende Lageeinordnung und behält belegte Karten",
-  teilHtml.includes("Die geprüfte Lageeinordnung ist noch nicht verfügbar.") && teilHtml.includes("Titel 21"));
+check("Teilfassung behält belegte Karten und nennt dem Kunden keine Lücke",
+  !/noch nicht verfügbar|teilweise|unvollständig|Lageeinordnung/i.test(teilHtml) && teilHtml.includes("Titel 21"));
 api.setBriefing({ ...teil, paketStatus: undefined });
 check("Normales Laden ohne Teilpaket meldet keine bestätigte Lagelücke",
   !api.render().includes("Die geprüfte Lageeinordnung ist noch nicht verfügbar."));

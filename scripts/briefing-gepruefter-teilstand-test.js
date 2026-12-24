@@ -177,10 +177,11 @@ async function main(){
     const absaetze=ui.absaetze(decorated.currentHelmutState);
     A.equal(absaetze.length,2,"Kundenansicht muss die geprueften Absaetze zeigen");
     const html=ui.render(decorated.currentHelmutState);
-    A.match(html,/Vorläufiger Briefingstand/);
-    A.match(html,/keine Quittung vor/);
+    // Betreiberentscheidung 24.12.2026: Inhalte zeigen, Lücken und fehlende Quittung nur in der Verwaltung.
+    const KEIN_LUECKENHINWEIS=/teilweise|unvollständig|Teilfassung|vorläufig|Pflichtquellen|Quellenversorgung|keine Quittung|nicht ausgewertet|Informationsbereiche|Geprüfter Stand fehlt|nicht erreichbar/i;
+    A.match(html,/Morgenbriefing/);
+    A.doesNotMatch(html,KEIN_LUECKENHINWEIS);
     A.ok(absaetze.every(p=>html.includes(p.text)));
-    A.match(html,/Quellenversorgung ist noch unvollständig/);
     f.row.payload.briefing.currentHelmutState.versorgung.informationsluecken=["Parlamentsmeldungen (Bund Basis)"];
     f.rebind();
     f.rows.delete(L.laufId(profile.id,day));
@@ -188,21 +189,16 @@ async function main(){
     const sicht=require("../server").__decorateBriefingFreshness(konkret.briefing,konkret.frischeKontext);
     ui.set({briefing:sicht,profile,activePoliticianId:profile.id});
     const fachlicherTeilstand=ui.renderBriefing(sicht.currentHelmutState);
-    A.match(fachlicherTeilstand,/Geprüfter Stand fehlt für Parlamentsmeldungen/);
-    A.match(fachlicherTeilstand,/keine Quittung vor/);
+    A.doesNotMatch(fachlicherTeilstand,KEIN_LUECKENHINWEIS);
+    A.doesNotMatch(fachlicherTeilstand,/Parlamentsmeldungen/);
+    A.match(fachlicherTeilstand,/data-ui-stand/);
     A.ok(absaetze.every(p=>fachlicherTeilstand.includes(p.text)));
-    A.doesNotMatch(fachlicherTeilstand,/Quellenversorgung ist noch unvollständig/);
-    // Livebefund 22.12.2026: Vorläufig UND „nicht aktuell“ zeigte den Begründungstext offen im Kopf.
-    // Offen bleiben Status, Kurzhinweis und Zeit; Begründung und Quellenausfall stehen unter „Details“.
+    // Auch mit mitgelieferter Begründung zeigt der Kopf genau eine Zeile: den Stand.
     for(const aktuell of [false,true]){
       const kopf=ui.kopf({...sicht.currentHelmutState,frischeVertrag:{aktuell,grundText:"Das heutige Briefing ist vorläufig. Geprüfte Inhalte sind verfügbar.",
         quellen:{hinweis:"Zwei Quellen waren nicht erreichbar."}}});
-      const [offen,details]=kopf.split('<details class="hstand-status-details">');
-      A.ok(details,"Details fehlen im Kopf");
-      A.match(offen,/Vorläufiger Stand/);A.match(offen,/fehlen noch geprüfte Informationen/);A.match(offen,/Teilfassung erstellt/);
-      A.doesNotMatch(offen,/Vortag|Geprüfte Inhalte sind verfügbar|nicht erreichbar/);
-      A.match(details,/Zwei Quellen waren nicht erreichbar/);
-      if(!aktuell) A.match(details,/kein Briefing vom Vortag/);
+      A.equal((kopf.match(/data-ui-stand/g)||[]).length,1);
+      A.doesNotMatch(kopf,/hstand-status-details|vorläufig|nicht erreichbar|Vortag/i);
     }
     A.equal(ui.kurzname("Ausschuss für Arbeit und Soziales — amtlicher RSS"),"Ausschuss für Arbeit und Soziales");
     A.equal(ui.kurzname("Regionalblatt — Ausgabe Nord"),"Regionalblatt — Ausgabe Nord");

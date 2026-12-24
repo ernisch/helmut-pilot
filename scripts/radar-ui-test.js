@@ -110,14 +110,16 @@ api.setBriefing({ engine: "v3", currentRadarState: state });
 const html = api.render();
 check("Radar rendert den Stand (.radar2, nicht leer)", html.includes("radar2") && html.includes("Radar"));
 check("Bestehende Radar-Zusammenfassung verwendet Sie-Form", html.includes("wurden Sie") && !html.includes("wurdest du"));
-for (const [label, patch, expected] of [
-  ["Fehler", { status: "error", available: false }, "Radar-Ladefehler"],
-  ["Veraltet", { status: "stale" }, "Radarstand veraltet"],
-  ["Unbestaetigt", { quality: { sourcesLoaded: false } }, "Quellenprüfung offen"]
+// Betreiberentscheidung 24.12.2026: Kunden sehen nur den Stand; Lücken und Fehler stehen in der Verwaltung.
+const OHNE_LUECKENHINWEIS = /teilweise|unvollständig|Teilversorgung|Quellenprüfung|Quellenabdeckung|nicht belegt|nicht bestätigt|nicht ladbar|Datenlücke|Datengrundlage|Scoring|Störung|veraltet/i;
+for (const [label, patch] of [
+  ["Fehler", { status: "error", available: false }],
+  ["Veraltet", { status: "stale" }],
+  ["Unbestaetigt", { quality: { sourcesLoaded: false } }]
 ]) {
   api.setBriefing({ status: "Aktuell", currentRadarState: { ...state, ...patch } });
   const header = api.topbar();
-  check(`Radar-Topbar ${label} erbt kein falsches Briefing-Aktuell`, header.includes(expected) && !header.includes("ui-status--fresh"));
+  check(`Radar-Topbar ${label} erbt kein falsches Briefing-Aktuell`, !header.includes("ui-status--fresh") && !header.includes("Aktuell") && !OHNE_LUECKENHINWEIS.test(header.replace(/<[^>]+>/g, " ")));
 }
 api.setBriefing({ currentRadarState: { ...state, mentions: [{ ...state.mentions[0], beobachtungsBeleg: { art: "eigenerwaehnung" }, evidence: "Die Quelle nennt deinen Namen." }] } });
 check("Generierter Radar-Zuordnungshinweis wird zur Sie-Form", api.render().includes("Die Quelle nennt Ihren Namen."));
@@ -163,14 +165,14 @@ const incidentBriefing = { currentRadarState: radarIncident };
 incident.setBriefing(incidentBriefing);
 const erstansicht = incident.render();
 check("Incident: Kopf belegt den 16.12. mit den drei angezeigten Signalquellen",
-  erstansicht.includes("Neueste Quelle vom 16. Dezember<")
+  erstansicht.includes("Neueste Quelle vom 16. Dezember.<")
     && !erstansicht.includes("Neueste Quelle von heute") && !erstansicht.includes(aktuell) && !erstansicht.includes("radar2-status--fresh")
     && [1, 2, 3].every(i => erstansicht.includes(`href="https://q.de/a${i}"`))
     && !erstansicht.includes('href="https://q.de/a4"'));
 incident.setSignalsExpanded(true);
 const aufgeklappt = incident.render();
 check("Aufklappen aktualisiert die Standzeile mit der sichtbaren Signalquelle vom 17.12.",
-  aufgeklappt.includes("Neueste Quelle vom 17. Dezember<")
+  aufgeklappt.includes("Neueste Quelle vom 17. Dezember.<")
     && !aufgeklappt.includes("Neueste Quelle von heute") && !aufgeklappt.includes(aktuell) && aufgeklappt.includes('href="https://q.de/a4"'));
 incident.setSignalsExpanded(false);
 incident.setSegment("constituency");
@@ -185,7 +187,7 @@ incident.setBriefing({ currentRadarState: { ...radarIncident, dynamics: [juenger
 const terminAnsicht = incident.render();
 check("Heutiger Kalendertermin bleibt verlinkt; den Kopf belegt die Publikation vom 17.12.",
   terminAnsicht.includes("Termin am " + aktuell) && terminAnsicht.includes('href="https://q.de/a5"')
-    && terminAnsicht.includes("Neueste Quelle vom 17. Dezember<") && !terminAnsicht.includes("Neueste Quelle von heute")
+    && terminAnsicht.includes("Neueste Quelle vom 17. Dezember.<") && !terminAnsicht.includes("Neueste Quelle von heute")
     && !terminAnsicht.includes("radar2-status--fresh"));
 for (const kategorie of ["mentions", "dynamics", "articles"]) {
   incident.setBriefing({ currentRadarState: { ...radarIncident, status: "stale", dynamics: [],
@@ -193,8 +195,7 @@ for (const kategorie of ["mentions", "dynamics", "articles"]) {
   const ansicht = incident.render();
   check(`Gespeicherter Kalenderlink bleibt als Termin sichtbar (${kategorie})`,
     ansicht.includes("Termin am " + aktuell) && ansicht.includes('href="https://q.de/a5"')
-      && ansicht.includes("Ohne belegtes Quellendatum") && !ansicht.includes("radar2-status--fresh")
-      && ansicht.includes("keine neuere Veröffentlichung belegt"));
+      && !ansicht.includes("data-radar-stand") && !ansicht.includes("radar2-status--fresh"));
 }
 incident.setSegment("party");
 incident.setBriefing({ currentRadarState: { ...radarIncident,
@@ -205,14 +206,14 @@ incident.setBriefing({ currentRadarState: { ...radarIncident,
 incident.setFilter("media");
 const gefiltert = incident.render();
 check("Der Artikelfilter entfernt die juengere Quelle auch aus dem Kopf",
-  gefiltert.includes("Neueste Quelle vom 16. Dezember<") && !gefiltert.includes('href="https://q.de/a7"'));
+  gefiltert.includes("Neueste Quelle vom 16. Dezember.<") && !gefiltert.includes('href="https://q.de/a7"'));
 incident.setFilter("all");
 incident.setBriefing({ currentRadarState: { ...radarIncident, dynamics: [], articles: [
   { ...art(8), publishedAt: "ungültig" }, { ...art(9), sourceUrl: "https://q.de/", publishedAt: aktuellDatum }
 ] } });
 const undatiert = incident.render();
 check("Karten ohne Datum und nicht oeffnende Quellen erzeugen keinen datierten Kopf",
-  undatiert.includes("Ohne belegtes Quellendatum") && !undatiert.includes("Neueste Quelle v")
+  !undatiert.includes("data-radar-stand") && !undatiert.includes("Neueste Quelle v")
     && undatiert.includes('href="https://q.de/a8"') && !undatiert.includes('href="https://q.de/"'));
 
 // 2) Über dich zeigt die echte Erwähnung.
@@ -234,7 +235,7 @@ api.setSignalsExpanded(false);
 
 // 5) Dynamik-Leerzustand ist ehrlich (kein 'neu' erfunden).
 check("Dynamik leer -> ehrlicher Leerzustand statt erfundener Aktualität",
-  api.render().includes("In dieser Ansicht werden keine belegten Dynamikhinweise angezeigt"));
+  api.render().includes("In diesem Radar gibt es keine Dynamikhinweise."));
 
 // 6) Umfeld-Label dimensionsgenau.
 check("Umfeld zeigt dimensionsgenaues Label 'Betrifft deine Partei'", api.render().includes("Betrifft Ihre Partei"));
@@ -279,7 +280,7 @@ api.setBriefing({ engine: "v3", currentRadarState: emptyPartyState });
 api.setSegment("party");
 const emptyPartyHtml = api.render();
 check("Leeres Partei-Segment -> ehrlicher Leerzustand statt kaputt/leer",
-  /In dieser Ansicht werden keine belegten Partei- oder Fraktionshinweise angezeigt/.test(emptyPartyHtml) && emptyPartyHtml.includes("Ihr Umfeld"));
+  /In diesem Radar gibt es keine Partei- oder Fraktionshinweise\./.test(emptyPartyHtml) && emptyPartyHtml.includes("Ihr Umfeld"));
 
 // 11) Stoerungswahrheit im Radar-Leerzustand (Audit-Folgebranch): store-error/
 //     keine-vorgaenge duerfen NICHT wie ein ruhiger Tag aussehen; "keine-treffer"
@@ -295,8 +296,8 @@ function emptyStateWith(reason) {
 }
 api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("store-error") });
 const htmlStoerung = api.render();
-check("Störung: store-error -> ehrliche Störungsmeldung statt Ruhige-Lage-Text",
-  htmlStoerung.includes("Radar derzeit nicht ladbar") && htmlStoerung.includes("kein ruhiger Tag")
+check("Störung: store-error -> ruhiger Hinweis ohne Fehlertext und ohne behauptete Ruhe",
+  htmlStoerung.includes("Ihr Radar ist gerade nicht verfügbar.") && !OHNE_LUECKENHINWEIS.test(htmlStoerung.replace(/<[^>]+>/g, " "))
   && htmlStoerung.includes('data-empty-kind="stoerung"')
   && !htmlStoerung.includes("keine neuen relevanten Signale"));
 api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("v3-store-disabled") });
@@ -305,20 +306,20 @@ check("Störung: v3-store-disabled wird ebenfalls als Störung gezeigt",
 
 api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("tagespaket-fehlt") });
 const htmlOhnePaket = api.render();
-check("Vor dem Tagespaket bleibt die Quellenabdeckung offen",
-  htmlOhnePaket.includes("Ihr Radar für heute wird noch erstellt.") && htmlOhnePaket.includes("Welche Quellen geprüft sind, ist noch offen.") && htmlOhnePaket.includes('data-empty-kind="datenluecke"')
-  && !htmlOhnePaket.includes("Radar derzeit nicht ladbar"));
+check("Vor dem Tagespaket steht nur, dass der Radar noch erstellt wird",
+  htmlOhnePaket.includes("Ihr Radar für heute wird noch erstellt.") && !/Quellen geprüft|noch offen/.test(htmlOhnePaket) && htmlOhnePaket.includes('data-empty-kind="datenluecke"')
+  && !htmlOhnePaket.includes("nicht verfügbar"));
 
 api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("keine-vorgaenge") });
 const htmlGap = api.render();
-check("Keine Daten: keine-vorgaenge -> 'Noch keine Datengrundlage' (Datenlücke, kein ruhiger Tag)",
-  htmlGap.includes("Noch keine Datengrundlage") && htmlGap.includes('data-empty-kind="datenluecke"')
+check("Keine Daten: keine-vorgaenge behauptet keinen ruhigen Tag",
+  htmlGap.includes("Ihr Radar ist gerade nicht verfügbar.") && htmlGap.includes('data-empty-kind="datenluecke"')
   && !htmlGap.includes("keine neuen relevanten Signale"));
 
 api.setBriefing({ engine: "v3", currentRadarState: emptyStateWith("keine-treffer") });
 const htmlQuiet = api.render();
-check("Leere Trefferliste ohne geladene Quellen bleibt unbekannt statt ruhiger Tag",
-  htmlQuiet.includes("Radarprüfung nicht belegt") && htmlQuiet.includes('data-empty-kind="unknown"')
+check("Leere Trefferliste spricht nur über diesen Radar, nie über die Nachrichtenlage",
+  htmlQuiet.includes("In diesem Radar gibt es keine neuen Hinweise.") && htmlQuiet.includes('data-empty-kind="unknown"')
   && !htmlQuiet.includes("keine neuen relevanten Signale"));
 
 // Auch ein Scoring Leerzustand darf einen bestaetigten technischen Fehler nicht verdecken.
@@ -327,7 +328,7 @@ esState.emptyState = { kind: "gap", headline: "Scoring-Headline", detail: "Scori
 api.setBriefing({ engine: "v3", currentRadarState: esState });
 const htmlEs = api.render();
 check("Technischer Fehler hat Vorrang vor Scoring Leertext",
-  htmlEs.includes("Radar derzeit nicht ladbar") && htmlEs.includes('data-empty-kind="stoerung"')
+  htmlEs.includes("Ihr Radar ist gerade nicht verfügbar.") && htmlEs.includes('data-empty-kind="stoerung"')
   && !htmlEs.includes("Scoring-Headline"));
 
 // Der Radar liest den vorhandenen Startvertrag; er bietet keinen manuellen
@@ -337,9 +338,9 @@ const ohneRefresh = api.render();
 check("Radar hat keinen manuellen Refreshknopf oder dessen Hinweis",
   !/data-radar-refresh|radar2-refresh(?:[\s"])|radar-refresh-purpose|Stand neu laden|Radarstand neu laden/.test(ohneRefresh)
   && !ohneRefresh.includes("Startet keine Quellenrecherche oder neue Auswertung."));
-check("Quellenstand und Grenzen der Abdeckung bleiben ohne Refreshknopf sichtbar",
-  ohneRefresh.includes("Neueste Quelle v")
-  && ohneRefresh.includes("Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen."));
+check("Der Stand bleibt ohne Refreshknopf sichtbar, ohne Hinweis auf Versorgungsgrenzen",
+  /data-radar-stand>Stand: /.test(ohneRefresh) && ohneRefresh.includes("Neueste Quelle v")
+  && !OHNE_LUECKENHINWEIS.test(ohneRefresh.replace(/<[^>]+>/g, " ")));
 
 // Technische Metadaten duerfen durch die serverseitige Anzeigeauswahl nicht
 // verloren gehen; Readerzeit ist kein Quellenpruefbeleg.
@@ -348,29 +349,25 @@ const blankDisplay = { status: "empty", lastUpdated: null, mentions: [], dynamic
   summary: { line1: "In dieser Radaransicht werden derzeit keine zugeordneten Signale angezeigt." } };
 api.setBriefing({ currentRadarState: { ...state, anzeige: blankDisplay } });
 const displayEmpty = api.render();
-const namenssucheOffen = "Die Namenssuche für die letzten 7 Tage ist noch nicht bestätigt.";
+const leerSatz = "In diesem Radar gibt es keine neuen Hinweise.", keineErwaehnung = "In diesem Radar gibt es keine Artikel über Sie.";
 check("Anzeige ohne Signale behaelt vorhandene Quellengrundlage",
-  displayEmpty.includes('data-empty-kind="quiet"') && displayEmpty.includes("Keine zugeordneten Hinweise in dieser Ansicht")
-  && !displayEmpty.includes("Radarprüfung nicht belegt"));
+  displayEmpty.includes('data-empty-kind="quiet"') && displayEmpty.includes(leerSatz));
 check("Leeransicht behauptet keine vollstaendige Pruefung oder Abwesenheit von Erwaehnungen",
-  displayEmpty.includes(namenssucheOffen)
-  && displayEmpty.includes("Prüfzeitraum und Quellenabdeckung sind nicht ausgewiesen."));
-check("Ansicht nennt Erstellungszeit getrennt vom Datum angezeigter Quellen",
-  displayEmpty.includes("Ansicht erstellt:") && displayEmpty.includes("11. Juli 2026")
-  && displayEmpty.includes("Keine Hinweise in dieser Ansicht")
-  && !displayEmpty.includes("Neueste Quelle v"));
+  !/letzten 7 Tagen|vollständig geprüft|alle Quellen/i.test(displayEmpty)
+  && !OHNE_LUECKENHINWEIS.test(displayEmpty.replace(/<[^>]+>/g, " ")));
+check("Eine blosse Lesezeit wird nie als Stand ausgegeben",
+  !displayEmpty.includes("data-radar-stand") && !displayEmpty.includes("Neueste Quelle v"));
 api.setBriefing({ currentRadarState: { ...state, available: false,
   anzeige: { ...blankDisplay, status: "fresh", lastUpdated: state.lastUpdated, mentions: state.mentions } } });
 const failedDisplay = api.render();
-check("Technischer Ausfall bleibt auch bei gefuellter Anzeige sichtbar",
-  failedDisplay.includes("data-radar-read-error") && failedDisplay.includes("Radar derzeit nicht ladbar")
-  && failedDisplay.includes("Mustermann fordert Reform") && !failedDisplay.includes("radar2-status--fresh"));
+check("Technischer Ausfall laesst belegte Hinweise stehen, ohne Fehlertext und ohne Frischezeichen",
+  !OHNE_LUECKENHINWEIS.test(failedDisplay.replace(/<[^>]+>/g, " ")) && failedDisplay.includes("Mustermann fordert Reform") && !failedDisplay.includes("radar2-status--fresh"));
 api.setBriefing({ currentRadarState: { ...emptyStateWith(null), anzeige: blankDisplay } });
 check("Unbestaetigte Quellen bleiben trotz generierter Anzeige unbekannt",
-  api.render().includes('data-empty-kind="unknown"') && api.render().includes(namenssucheOffen));
+  api.render().includes('data-empty-kind="unknown"') && api.render().includes(leerSatz));
 api.setBriefing({ currentRadarState: null });
 check("Fehlender Radarvertrag ist keine Entwarnung",
-  api.render().includes("Radarprüfung nicht belegt") && !api.render().includes("Heute gibt es keine neuen relevanten Signale"));
+  api.render().includes(leerSatz) && !api.render().includes("Heute gibt es keine neuen relevanten Signale"));
 api.setBriefing({ currentRadarState: { ...emptyStateWith(null), generatedAt: "kein-datum" } });
 check("Ungueltige Erstellungszeit wird nicht angezeigt",
   !api.render().includes("Ansicht erstellt:") && !api.render().includes("Invalid Date"));
@@ -378,7 +375,7 @@ const confirmedEmpty = emptyStateWith("keine-treffer");
 confirmedEmpty.quality.sourcesLoaded = true;
 api.setBriefing({ currentRadarState: confirmedEmpty });
 check("Bestaetigte leere Datengrundlage hat eigenen Zustand ohne globale Entwarnung",
-  api.render().includes('data-empty-kind="quiet"') && api.render().includes("Keine zugeordneten Hinweise in dieser Ansicht")
+  api.render().includes('data-empty-kind="quiet"') && api.render().includes(leerSatz)
   && !api.render().includes("Heute gibt es keine neuen relevanten Signale"));
 
 const namenApi = loadClient("2026-07-11T12:00:00Z");
@@ -386,10 +383,10 @@ const aktualisierterTeilstand = { ...state, status: "stale", generatedAt: "2026-
   verarbeitung: { version: 1, tag: "2026-07-11", zustand: "teilweise", bezug: "tagespaket" } };
 namenApi.setBriefing({ currentRadarState: aktualisierterTeilstand });
 const teilversorgung = namenApi.render();
-check("Radar nennt die bestätigte Teilversorgung des Tagespakets getrennt vom Live-Quellenstand",
-  teilversorgung.includes("Das heutige Tagespaket weist Teilversorgung aus.")
-  && teilversorgung.includes("Neueste Quelle v")
-  && teilversorgung.includes("Noch nicht alle Quellen sind ausgewertet.")
+check("Teilversorgung bleibt beim Kunden unsichtbar und wird nicht als geprüft ausgegeben",
+  teilversorgung.includes("Neueste Quelle v")
+  && !OHNE_LUECKENHINWEIS.test(teilversorgung.replace(/<[^>]+>/g, " "))
+  && !teilversorgung.includes("Noch nicht alle Quellen sind ausgewertet.")
   && !teilversorgung.includes("Die erforderlichen Quellen wurden für diesen Stand geprüft."));
 namenApi.setBriefing({ currentRadarState: { ...aktualisierterTeilstand,
   verarbeitung: { ...aktualisierterTeilstand.verarbeitung, tag: "2026-07-10" } } });
@@ -418,7 +415,7 @@ for (const radar of [suchstand, { ...state, generatedAt: suchstand.generatedAt, 
   namenApi.setBriefing({ currentRadarState: radar });
   check("Aktuelle leere Namenssuche erscheint als einzelner Satz",
     namenApi.render().split(keineArtikel).length === 2 && namenApi.render().includes("Über Sie")
-    && !namenApi.render().includes("Radarprüfung nicht belegt"));
+    && !namenApi.render().includes(leerSatz));
 }
 for (const radar of [emptyStateWith("store-error"), confirmedEmpty,
   radarMitArtikel([]), radarMitArtikel([artikel], "Deniz"),
@@ -429,29 +426,29 @@ for (const radar of [emptyStateWith("store-error"), confirmedEmpty,
   { ...suchstand, emptyState: { kind: "gap" } }]) {
   namenApi.setBriefing({ currentRadarState: radar });
   const html = namenApi.render();
-  check("Unbestätigte Namenssuche ist sichtbar, ohne Trefferlosigkeit zu behaupten",
-    html.includes("Über Sie") && html.split(namenssucheOffen).length === 2 && !html.includes(keineArtikel));
+  check("Unbestätigte Namenssuche behauptet keine Trefferlosigkeit und nennt keine Lücke",
+    !html.includes(keineArtikel) && !OHNE_LUECKENHINWEIS.test(html.replace(/<[^>]+>/g, " ")));
 }
 const radarMitTreffer = radarMitArtikel([{ ...artikel, title: "Deniz Inal schlägt Änderungen vor" }]);
 namenApi.setBriefing({ currentRadarState: radarMitTreffer });
 const trefferHtml = namenApi.render();
 check("Belegter Treffer erscheint ohne Leerhinweis",
   trefferHtml.includes("Deniz Inal schlägt Änderungen vor")
-  && !trefferHtml.includes(namenssucheOffen) && !trefferHtml.includes(keineArtikel));
+  && !trefferHtml.includes(keineErwaehnung) && !trefferHtml.includes(keineArtikel));
 
 const staleEmpty = { ...confirmedEmpty, emptyState: { kind: "stale" } };
 api.setBriefing({ currentRadarState: staleEmpty });
 const staleEmptyHtml = api.render();
-check("Veralteter Leerstand bleibt trotz geladener Quellen von bestaetigter Leere unterscheidbar",
-  staleEmptyHtml.includes('data-empty-kind="stale"') && staleEmptyHtml.includes("Keine belegten Hinweise in diesem älteren Stand")
-  && !staleEmptyHtml.includes("Keine zugeordneten Hinweise in dieser Ansicht"));
+check("Veralteter Leerstand bleibt maschinenlesbar unterscheidbar, ohne Hinweis für den Kunden",
+  staleEmptyHtml.includes('data-empty-kind="stale"') && staleEmptyHtml.includes(leerSatz)
+  && !OHNE_LUECKENHINWEIS.test(staleEmptyHtml.replace(/<[^>]+>/g, " ")));
 check("Ihr Umfeld bleibt mit allen drei Kategorien auch im leeren Radar sichtbar",
   staleEmptyHtml.includes("Ihr Umfeld") && ["party", "constituency", "committees"].every(
     segment => staleEmptyHtml.includes(`data-radar-segment="${segment}"`))
-  && staleEmptyHtml.includes("In dieser Ansicht werden keine belegten Partei- oder Fraktionshinweise angezeigt."));
+  && staleEmptyHtml.includes("In diesem Radar gibt es keine Partei- oder Fraktionshinweise."));
 api.setSegment("committees");
 check("Leerer Radar zeigt beim Kategorienwechsel den passenden Hinweis ohne Artikelkarte",
-  api.render().includes("In dieser Ansicht werden keine belegten Ausschusshinweise angezeigt.")
+  api.render().includes("In diesem Radar gibt es keine Ausschusshinweise.")
   && !api.render().includes("radar2-row-title"));
 api.setSegment("party");
 api.setBriefing({ currentRadarState: { ...staleEmpty, available: false, status: "error" } });
@@ -465,7 +462,7 @@ check("Ein heutiges Quelldatum wird nicht als heute durchgefuehrte Pruefung ausg
 api.setBriefing({ currentRadarState: { ...state, mentions: [], articles: [], dynamics: [],
   environment: { party: [], constituency: [], committees: [] },
   emptyState: { kind: "gap", detail: "Für dein Mandat fehlen Quellen." } } });
-check("Auch gelieferter Radar-Leerhinweis verwendet Sie-Ansprache", api.render().includes("Für Ihr Mandat fehlen Quellen."));
+check("Ein gelieferter Lückenhinweis erreicht den Kunden nicht", !/fehlen Quellen/.test(api.render()) && api.render().includes(leerSatz));
 api.setBriefing({ currentRadarState: state });
 
 const sourceHint = { vorgangId: "vg-sammel", anzeigeId: "vg-sammel:quelle:a", quellenhinweis: true,

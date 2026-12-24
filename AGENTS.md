@@ -94,11 +94,14 @@ Modell und Denkstufe nennen.
 ## Produkt und Daten
 
 Helmut versorgt Bundestag und Landtage mit belegter Lage, Radar und Briefings.
-Quelle und Einordnung trennen, Teilversorgung kenntlich machen und Aussagen
+Quelle und Einordnung trennen und Aussagen
 nicht als Neuigkeit doppeln. Die Zielgruppe schließt AfD-Mitglieder und
 AfD-Fraktionsangehörige aus. Bei realen Profilen Partei **und** Fraktion amtlich
 belegen. Ungeklärte Zuordnung sperren. Nachrichten über die AfD und isolierte
 synthetische Negativfälle sind zulässig.
+Betreiberentscheidung 24.12.2026: Kunden sehen in Briefing, Lage und Radar nur den
+Stand (Zeitpunkt der Erstellung). Teilversorgung, Lücken und Fehler stehen mit Namen
+in der Verwaltung. Die App behauptet weder Vollständigkeit noch „nichts Neues“.
 [Produktprinzipien](docs/START_HERE.md) · [Briefingvertrag, Abschnitt H](docs/produktvertrag-20261115.md)
 
 ## Verbindliche Dauerfreigabe vom 15.11.2026: Quellenbetrieb in der Aufbauphase

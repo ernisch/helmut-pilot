@@ -4483,6 +4483,7 @@ function compactBriefingPayload(briefing) {
     topics: (briefing.topics || []).slice(0, 8),
     homeSections: compactHomeSections(briefing.homeSections)
   };
+  if (briefing.vortagBriefing) clone.vortagBriefing = { ...briefing.vortagBriefing, items: compactItems(briefing.vortagBriefing.items, 15) };
   if (briefing.themeOfDay) clone.themeOfDay = compactItem(briefing.themeOfDay);
   if (briefing.chanceOfDay) clone.chanceOfDay = compactItem(briefing.chanceOfDay);
   if (briefing.riskOfDay) clone.riskOfDay = compactItem(briefing.riskOfDay);

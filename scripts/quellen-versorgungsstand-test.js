@@ -333,13 +333,13 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A.equal(state.emptyState.headline, "Kein neuer Tagesanlass — Stand in der Lage");
     A(!/noch nicht ausreichend ausgewertet/.test(state.emptyState.detail));
   });
-  await test("Bestätigte Artikellücken erscheinen auch ohne Tagespriorität als Lücke", async () => {
+  await test("Bestätigte Artikellücken bleiben im Paket für die Verwaltung, der Kunde sieht sie nicht", async () => {
     const bericht = make({ ...signal("offen"), artikelLuecken: 2, verarbeitungBeendet: true });
     const state = bericht.currentHelmutState;
     A.equal(state.emptyState.kind, "gap");
     A.equal(state.versorgung.artikelLuecken, 2);
     const html = require("./lib/briefing-ansichten")(bericht, now.toISOString()).html.briefing;
-    A(html.includes("2 Artikel aus den Pflichtquellen konnten nicht ausgewertet werden."));
+    A(!/Pflichtquellen|ausgewertet werden/.test(html)); A(html.includes('data-empty-kind="gap"'));
     A(!html.includes("hstand-state-card--quiet"));
     for (const zustand of ["unbekannt", "kein-bekannter-rueckstand"])
       A.equal(make({ ...signal(zustand), artikelLuecken: 2 }).currentHelmutState.versorgung.artikelLuecken, undefined);
@@ -405,7 +405,7 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A(response.items.some(item => item.sources.some(source => source.url === quelle.url)));
     A(!JSON.stringify(response).includes(quelle.summary));
     const html = require("./lib/briefing-ansichten")(response, now.toISOString()).html.briefing;
-    A(html.includes("Quellentext im Altstand nicht belegt"));
+    A(!/Altstand|nicht belegt/.test(html)); A(html.includes('data-empty-kind="gap"'));
     A(!html.includes("hstand-state-card--quiet"));
     A.equal(JSON.stringify(input), inputBefore);
   });

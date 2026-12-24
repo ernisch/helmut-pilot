@@ -99,6 +99,22 @@ details p,details li{font-size:13px;line-height:1.8;color:var(--muted)}
 .last-run{margin:20px 0 5px}
 .source-main>.check{margin-top:16px}
 .refresh-link{display:block;margin-top:8px}
+.source-problems>.sub{margin-bottom:6px}
+.problem{margin:0;border-top:0;border-bottom:1px solid var(--line);padding:0}
+.source-problems>.problem:last-child{border-bottom:0}
+.problem>summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:66px;padding:16px 0;color:var(--ink);list-style:none}
+.problem>summary::-webkit-details-marker{display:none}
+.problem>summary>span:first-child{min-width:0;overflow-wrap:anywhere}
+.problem strong{display:block;font-size:15px;font-weight:550}
+.problem small{display:block;margin-top:5px;font-size:13px;line-height:1.6;color:var(--muted)}
+.problem .tag{flex:none;margin-left:auto}
+.problem>summary:after{content:"›";flex:none;color:var(--muted);transition:transform .15s}
+.problem[open]>summary:after{transform:rotate(90deg)}
+.problem dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;margin:0 0 20px;font-size:13px;line-height:1.6}
+.problem dt{color:var(--muted)}.problem dd{margin:0}
+.problem ul{margin:0 0 18px;padding-left:18px}
+.problem-more{margin-top:0;border-top:0;padding-top:0}
+.source-problems>.quiet{margin-top:16px}
 .summary-line{display:flex;gap:24px;flex-wrap:wrap;margin:24px 0;font-size:13px;color:var(--muted)}
 .summary-line strong{font-size:20px;color:var(--ink);margin-right:7px}
 .access-note{margin:4px 0 16px}
