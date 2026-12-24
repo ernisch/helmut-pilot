@@ -135,31 +135,53 @@ test("Ohne bestätigte Zustellung bleibt die Störung neu, auch über mehr als e
   assert.equal(ohneZiel.stand.statusTag, null);
 });
 
-test("Eine kritische Störung während eines Zustellausfalls wird nachgemeldet, auch wenn sie nicht mehr offen ist", async () => {
-  let ok = false;
-  const w = welt({ antwort: () => ({ ok, status: ok ? 200 : 503 }) });
-  await w.lauf("2026-12-22T01:42:00Z", [B.serverFehler, B.lease]);
-  assert.equal((await w.lauf("2026-12-22T02:12:00Z", [])).grund, "alarm-nicht-zugestellt");
-  ok = true;
-  // Ein unlesbarer Zustand beweist nicht, dass die Störung vorbei ist.
-  await w.lauf("2026-12-22T02:42:00Z", [B.serverUnbekannt]);
-  assert.doesNotMatch(w.gesendet[0].text, /Nicht mehr offen/);
-  assert.equal((await w.lauf("2026-12-22T03:12:00Z", [])).art, "nachmeldung");
-  const n = w.gesendet[1];
-  assert.equal(n.ok, false); assert.equal(n.event_type, "alarm"); assert.equal(n.state, "nachmeldung");
-  assert.match(n.text, /Nicht mehr offen, konnte vorher nicht gemeldet werden:\n- Serverfehler in der letzten Stunde \[[\w-]+\] \(zuerst 22\.12\.26, 02:42 Uhr\)$/);
-  assert.equal((await w.lauf("2026-12-22T03:42:00Z", [])).art, null, "nur einmal");
-  // Besteht die Störung noch, ist sie eine normale neue Störung ohne Nachmeldung.
-  ok = false; await w.lauf("2026-12-22T04:12:00Z", [B.laufAlt]);
-  ok = true; assert.deepEqual((await w.lauf("2026-12-22T04:42:00Z", [B.laufAlt])).neu, [B.laufAlt]);
-  assert.doesNotMatch(w.gesendet.at(-1).text, /Nicht mehr offen/);
-  assert.equal((await w.lauf("2026-12-22T05:12:00Z", [])).art, null);
-  // Nicht zählbare Altbestände bleiben vorgemerkt.
-  ok = false; w.neueFaelle[B.terminal] = ["2026-12-22T05:20:00Z"];
-  await w.lauf("2026-12-22T05:42:00Z", [B.terminal]);
-  ok = true; w.neueFaelle[B.terminal] = Error("nicht lesbar");
-  await w.lauf("2026-12-22T06:12:00Z", [B.terminal]);
-  assert.equal((await w.lauf("2026-12-22T06:42:00Z", [])).art, "nachmeldung");
+test("Eine kritische Störung während eines Zustellausfalls wird genau einmal nachgemeldet, ohne Aussage zum heutigen Stand", async () => {
+  // Jeder kritische Befund, gefolgt von: behoben, jeder unlesbaren Stelle, ausgefallener Prüfung.
+  const unlesbar = [B.queueUnbekannt, B.casUnbekannt, B.laufUnbekannt, B.pipelineUnbekannt, B.serverUnbekannt, B.mandatUnbekannt, B.ausgabeUnbekannt];
+  for (const code of A.KRITISCH) for (const danach of [[], ...unlesbar.map(c => [c]), [A.NICHT_AUSWERTBAR]]) {
+    if (danach.includes(code)) continue;
+    let ok = false;
+    const w = welt({ modus: A.TAGESAUSFALL.has(code) ? "morgen" : "betrieb", antwort: () => ({ ok, status: ok ? 200 : 503 }) });
+    if (A.MIT_ALTBESTAND.has(code)) w.neueFaelle[code] = ["2026-12-22T01:20:00Z"];
+    assert.equal((await w.lauf("2026-12-22T01:42:00Z", [code, B.lease])).grund, "alarm-nicht-zugestellt");
+    await w.lauf("2026-12-22T02:12:00Z", danach);
+    ok = true;
+    await w.lauf("2026-12-22T02:42:00Z", danach);
+    const n = w.gesendet[0], name = code + " → " + danach;
+    assert.equal(n.ok, false, name); assert.equal(n.event_type, "alarm", name);
+    assert(n.text.includes(`Früher aufgetreten, konnte noch nicht gemeldet werden:\n- ${A.KLARTEXT[code]} [${code}] (zuerst 22.12.26, 02:42 Uhr`), name + n.text);
+    assert.doesNotMatch(n.text, /[Nn]icht mehr offen|behoben|ohne Befund/);
+    if (!danach.length) assert.equal(n.state, "nachmeldung");
+    await w.lauf("2026-12-22T03:12:00Z", danach); await w.lauf("2026-12-22T03:42:00Z", []);
+    assert.equal(w.gesendet.length, 1, name + " nur einmal");
+  }
+});
+
+test("Verpasste Fälle gehen auch bei Altbestand, am Folgetag und bei gekürztem Text nicht verloren", async () => {
+  let ok = true;
+  const antwort = () => ({ ok, status: ok ? 200 : 503 });
+  // Der neue Fall ist beim nächsten Lauf erledigt, der Altbestand hält den Befund offen.
+  const alt = welt({ antwort });
+  await alt.lauf("2026-12-22T08:12:00Z", ALT);
+  ok = false; alt.neueFaelle[B.terminal] = ["2026-12-22T08:30:00Z"]; await alt.lauf("2026-12-22T08:42:00Z", ALT);
+  ok = true; alt.neueFaelle[B.terminal] = [];
+  assert.equal((await alt.lauf("2026-12-22T09:12:00Z", ALT)).art, "nachmeldung");
+  assert.match(alt.gesendet[1].text, /noch nicht gemeldet werden:\n- .*terminal-offen\] \(zuerst 22\.12\.26, 09:42 Uhr/);
+  assert.match(alt.gesendet[1].text, /weiter offen:\n(- .*\n)*- .*terminal-offen\]/, "der offene Altbestand bleibt genannt");
+  // Besteht oder wiederholt sich die Störung, nennt die neue Meldung den ersten Zeitpunkt.
+  const morgen = welt({ modus: "morgen", antwort });
+  ok = false; await morgen.lauf("2026-12-22T06:36:00Z", [B.ausgabeFehlt]);
+  ok = true; assert.equal((await morgen.lauf("2026-12-23T06:36:00Z", [B.ausgabeFehlt])).art, "alarm");
+  assert.match(morgen.gesendet[0].text, /Neu:\n- .*\(zuerst 22\.12\.26, 07:36 Uhr\)$/);
+  assert.equal((await morgen.lauf("2026-12-23T07:36:00Z", [])).art, null, "zugestellt ist nicht verpasst");
+  // Telegram erhält nur den Text. Was dort fehlt, folgt mit dem nächsten Lauf.
+  const lang = welt();
+  for (const code of A.MIT_ALTBESTAND) lang.neueFaelle[code] = ["2026-12-22T06:30:00Z"];
+  let genannt = "";
+  for (const zeit of ["2026-12-22T06:42:00Z", "2026-12-22T07:12:00Z", "2026-12-22T07:42:00Z"]) await lang.lauf(zeit, Object.values(B));
+  for (const n of lang.gesendet) genannt += n.text;
+  for (const code of A.KRITISCH) if (Object.values(B).includes(code)) assert(genannt.includes(`[${code}]`), code);
+  assert.deepEqual(lang.stand.verpasst, {});
 });
 
 test("Nicht lesbare Neuzählung ist ein eigener Befund, übergangene Fälle werden nachgeholt", async () => {
@@ -346,6 +368,9 @@ test("Telegram erhält nur Empfänger und Text, andere Empfänger den vollen Ums
   const kaputt = await sende(TG_URL, url => { throw Error(`fetch failed ${url} ${TG}`); });
   assert.equal(kaputt.r.sent, false); assert.equal(kaputt.rufe.length, 3);
   assert.doesNotMatch(JSON.stringify([kaputt.r, kaputt.stand]), /GEHEIM/);
+  // Leerzeichen am Rand der hinterlegten Adresse heben den Schutz nicht auf.
+  const { redactSensitive } = require("../lib/helmut/redact");
+  assert.equal(redactSensitive("fehler https://alarm.example.com/pfad", { HELMUT_MONITORING_WEBHOOK_URL: " https://alarm.example.com/pfad " }), "fehler [secret-redacted]");
 });
 
 test("Telegram wird ohne Anzeige des Schlüssels eingetragen; ohne Zustimmung ändert sich nichts", async () => {
