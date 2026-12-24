@@ -1,28 +1,44 @@
 # Lokale Mac-Entwicklung und bestehende Zugänge
 
-Stand: 14.12.2026. Entwicklung lokal auf dem Mac in Codex oder geschütztem Zed.
-Regeln und Freigaben stehen in
+Stand: 24.12.2026. Zentrale Entwicklungsumgebung ist der Mac mini. Alle
+HELMUT-Arbeitsbereiche liegen auf der externen SSD: Repository
+`/Volumes/External/Helmut`, Worktrees, Artefakte und lokale Prüfstände
+(einschließlich `.helmut-lokal` im jeweiligen Checkout). Die KI und ihre Denkstufe
+wählt der Betreiber; jede eingesetzte KI hält die einheitlichen Qualitäts-,
+Datenschutz- und Kostengrenzen ein. Regeln und Freigaben stehen in
 [AGENTS.md](../../AGENTS.md), technische Grenzen in [CLAUDE.md](../../CLAUDE.md).
 Diese Anleitung ist die kanonische Stelle für Befehle und Zugangsnachweise.
 
 ## Zuständigkeit und Zugänge
 
-Codex führt die Schritte selbst aus; regelmäßige Terminalbefehle des Betreibers
-sind nicht vorgesehen. Vorhandene verbundene Tools bevorzugen. Für lokalen Git-
-Transport und SSH die vorhandenen Mac-Werkzeuge verwenden. Keine Installation,
-neue Zugangsdaten, Secretkopie oder pauschale Rechteerweiterung erforderlich.
-Netz-/Schlüsselbund-/Prozesszugriffe können außerhalb der Codex-Sandbox nötig
-sein: nur den konkreten erlaubten Befehl mit dem vorhandenen Freigabeverfahren
-ausführen, niemals Sandbox oder Produktionsschutz global abschalten.
+Jede eingesetzte KI führt die Schritte selbst aus; regelmäßige Terminalbefehle des
+Betreibers sind nicht vorgesehen. Vorhandene verbundene Tools bevorzugen. Für
+lokalen Git-Transport und SSH die vorhandenen Mac-Werkzeuge verwenden. Keine
+Installation, neue Zugangsdaten, Secretkopie oder pauschale Rechteerweiterung
+erforderlich. Netz-, Schlüsselbund- oder Prozesszugriffe außerhalb der regulären
+Arbeitsumgebung können für einen konkreten Befehl nötig sein: nur diesen
+freigegebenen Befehl mit dem vorhandenen Freigabeverfahren ausführen, niemals
+Schutzgrenzen oder Produktionsschutz global abschalten.
 
 | Dienst | Vorhandener Weg und rein lesender Nachweis am 28.11. | Grenze |
 | --- | --- | --- |
 | GitHub | `gh` und Git-HTTPS, Anmeldung `ernisch` über `osxkeychain`; Repository `ernisch/helmut-pilot`, Standardbranch `main`, bestehendes Recht `ADMIN`; Remote-SHA, PRs und Fetch erfolgreich gelesen. | Keine Tokens ausgeben/übertragen. ADMIN erlaubt keine Schutzumgehung. |
 | Hetzner | `ssh helmut-codex`, Benutzer `codex`, Host `helmut-worker`; Anmeldung ohne Dialog, strikte Prüfung des bekannten Hostschlüssels, kein Agent-/X11-/Portforwarding. | `sudo -n -l` verweigert; Worker-Env nicht lesbar und Docker-Socket nicht schreibbar. Kein Entwicklungsauftrag auf dem Server. |
-| Hetzner-Betrieb | Bestehender Mac-Root-SSH-Zugang am28.11.um20:03Berlin bestaetigt; fuer die ausdruecklich freigegebene Worker-ENV-Aenderung verwendet. Rootgeschuetzte ENV-Sicherung verschluesselt und zurueckgelesen, vorhandene `deploy.lock` verwendet. | Getrennt vom Codex-Entwicklungsbenutzer; keine Rechteerweiterung, kein Server-Entwicklungs- oder Testlauf. Zugang allein erteilt keine Betriebsfreigabe. |
+| Hetzner-Betrieb | Bestehender Mac-Root-SSH-Zugang am28.11.um20:03Berlin bestaetigt; fuer die ausdruecklich freigegebene Worker-ENV-Aenderung verwendet. Rootgeschuetzte ENV-Sicherung verschluesselt und zurueckgelesen, vorhandene `deploy.lock` verwendet. | Getrennt vom Entwicklungszugang; keine Rechteerweiterung, kein Server-Entwicklungs- oder Testlauf. Zugang allein erteilt keine Betriebsfreigabe. |
 | Supabase | Verbundene Supabase-Tools: Projekt `ddckuvvpcytqbyfmbvie`, `ACTIVE_HEALTHY`; `BEGIN READ ONLY; SELECT current_database(), current_setting('transaction_read_only'), 1; ROLLBACK;` lieferte `postgres`, `on`, `1`. | Keine Kundentabellen, RPCs, Migrationen oder Schreibabfragen für diesen Nachweis. `service_role` ist keine Mandantenfreigabe. |
 | Ehemaliges Hosting (historisch) | Der Wechsel auf Hetzner ist am 14.12. erfolgt. Alte Anbieterzugänge sind kein aktiver Betriebsweg. | Keine Anbieter-CLI, Env-Abfrage, Reaktivierung oder Deploymentaktion. |
 | Lesender Briefingvertrag | Vorhandener Cronschluessel am28.11.um18:57Berlin verdeckt eingegeben, ausschliesslich mit bestehendem GET `/api/cron/briefing-nachweis` validiert:200. Dauerhaft im macOS-Schluesselbund unter `helmut-pilot-cron-secret`, bytegleich zurueckgelesen. | Kein Secretwert in Chat, Git, Logs oder Argumenten; keine Rotation, Env-Aenderung oder Schreibroute.200 ist keine vollstaendige Morgenabnahme. |
+
+Die Zugänge wurden am 28.11.2026 geprüft, ihre künftige Gültigkeit ist keine Garantie.
+Bei Ablauf gezielt den betroffenen Zugang erneuern lassen; keine Routinebefehle
+an den Betreiber delegieren und keinen Server-/Rootzugang als Ersatz erzwingen.
+Administrativer Betriebszugriff ist gesondert zu prüfen und bleibt an die konkrete
+Aktionsfreigabe gebunden. Der [frühere Hetzner-Codex-Aufbau](codex-hetzner-zugang-20261128.md)
+bleibt als historischer Beleg erhalten; seine Anleitung zur Serverentwicklung ist
+durch die lokale Betreiberentscheidung überholt. Bestehende Serverdateien und
+Sitzungen wurden weder gelöscht noch beendet.
+
+### Historische Zugangsprüfung (28.11.2026)
 
 Die vorherigen lokalen `.env`-Eintraege enthielten nur den Beispielwert; der
 vorhandene andere Operator-Schluesselbundeintrag wurde mit403 abgewiesen und
@@ -39,21 +55,13 @@ Die klassische Protection-API meldete HTTP 404; die zusätzliche Ruleset-Abfrage
 bestätigte das aktive `helmut-main-protection` mit PR-, Pflichtcheck-, Lösch- und
 Non-Fast-Forward-Schutz. Schutzkonfiguration unverändert.
 
-Die Zugänge wurden jetzt geprüft, ihre künftige Gültigkeit ist keine Garantie.
-Bei Ablauf gezielt den betroffenen Zugang erneuern lassen; keine Routinebefehle
-an den Betreiber delegieren und keinen Server-/Rootzugang als Ersatz erzwingen.
-Der [frühere Hetzner-Codex-Aufbau](codex-hetzner-zugang-20261128.md) bleibt als
-historischer Beleg erhalten; seine Anleitung zur Serverentwicklung ist durch
-die lokale Betreiberentscheidung überholt. Bestehende Serverdateien und
-Sitzungen wurden weder gelöscht noch beendet. Administrativer Betriebszugriff
-ist gesondert zu prüfen und bleibt an die konkrete Aktionsfreigabe gebunden.
-
 ## Vor jedem neuen Entwicklungsauftrag
 
-1. Im Hauptrepository `/Users/lueynohut/Documents/Helmut` zunächst lokale Regeln,
-   Branch/HEAD, Index, Arbeitsbaum, unversionierte **und ignorierte** Dateien,
-   Worktrees, laufende Arbeit und relevante offene PRs prüfen. Keine `.env*`,
-   Schlüssel oder vertraulichen Originale ausgeben. Metadaten und Hashes genügen.
+1. Im Hauptrepository auf der externen SSD, `/Volumes/External/Helmut`, zunächst
+   lokale Regeln, Branch/HEAD, Index, Arbeitsbaum, unversionierte und ignorierte
+   Dateien, Worktrees, laufende Arbeit und relevante offene PRs prüfen. Keine
+   `.env*`, Schlüssel oder vertraulichen Originale ausgeben. Metadaten und Hashes
+   genügen.
 2. Betroffene offene Änderungen vor dem Update sichern: Index-/Arbeitsbaum-Patch,
    ursprünglichen Commit, Dateimanifest und Dateiinhalte einschließlich relevanter
    ignorierter Dateien erhalten. Private Inhalte verschlüsselt außerhalb von Git
@@ -61,7 +69,7 @@ ist gesondert zu prüfen und bleibt an die konkrete Aktionsfreigabe gebunden.
    0600. Archiv entschlüsselt streamend gegen SHA256-Manifest prüfen, danach
    Originale erneut auf Drift prüfen. Eindeutig unveränderte vorhandene Sicherungen
    wiederverwenden; keine pauschale tägliche Kopie aller privaten Originale.
-3. Remoteidentität prüfen, dann GitHub abrufen. Beispiel für Codex:
+3. Remoteidentität prüfen, dann GitHub abrufen:
 
    ```bash
    git remote get-url origin
@@ -80,116 +88,53 @@ ist gesondert zu prüfen und bleibt an die konkrete Aktionsfreigabe gebunden.
 4. Nach Prüfung der eingehenden Dateipfade auf Kollisionen mit lokalen Dateien:
    nur `main` mit sauberem Index/Arbeitsbaum per `git merge --ff-only origin/main`
    aktualisieren. Zusatzdateien dürfen bestehen bleiben, wenn sie nicht kollidieren.
-   Bei Divergenz/offener Arbeit den Bestand erhalten und einen isolierten lokalen
-   `codex/`-Worktree von `origin/main` verwenden. Niemals `reset --hard`, `clean`,
-   erzwungenen Checkout oder automatisches Stash/Pop zur Aktualisierung verwenden.
-   Ein verwaister Worktree ist offene Arbeit, keine Erlaubnis zum Löschen.
+   Bei Divergenz/offener Arbeit den Bestand erhalten und einen isolierten Worktree
+   auf der externen SSD mit eigenem Branch von `origin/main` verwenden. Niemals
+   `reset --hard`, `clean`, erzwungenen Checkout oder automatisches Stash/Pop zur
+   Aktualisierung verwenden. Ein verwaister Worktree ist offene Arbeit, keine
+   Erlaubnis zum Löschen.
 5. Erst jetzt aktuellen Statuskopf und auftragsrelevante Dokumentationen lesen;
    neue Entwicklung von diesem aktuellen Stand beginnen. Bereits beauftragte
    Arbeit gezielt fortsetzen und aktuellen `main` kontrolliert integrieren.
    Alte Branches, lokale Architekturentwürfe oder Archive sind keine neue Basis.
    Scheitert der Abruf, keinen alten Stand als aktuellen GitHub-Stand ausgeben.
 
-## Direktes DeepSeek in Codex
+## Datenschutz- und Kostengrenzen
 
-[Betreiberentscheidung #1687](https://github.com/ernisch/helmut-pilot/issues/1687)
-erlaubt seit 14.12.2026 ausschließlich Flash als DeepSeek-Entwicklungsmodell
-für HELMUT, auch für komplexe Aufgaben und Orchestrierung. GPT und Claude
-bleiben zulässig. Azure OpenAI bleibt produktiver Modellanbieter. DeepSeek Pro
-ist auch als Rückfall und Unteragent ausgeschlossen. Der Hybridrouter und die
-alten Direktstarter bleiben deaktiviert. Kostenbücher, Reservierungen und
-Quittungen bleiben für die Nachweisführung erhalten. Auf dem Mac sperrt
-`helmut-router` den Altstart. `helmut-deepseek status` zeigt das historische
-Kostenbuch lesend. Der geschützte Starter prüft den Hash der lokalen
-Kostenbuch-Bibliothek vor jedem Aufruf.
-[Historischer Betrieb](hybride-entwicklung-20261128.md)
+Der Betreiber wählt KI und Denkstufe; jede eingesetzte KI hält die einheitlichen
+Qualitäts-, Datenschutz- und Kostengrenzen ein. Produktionsdaten, personenbezogene
+Daten, private Originale, Logs, Secrets und Zugänge bleiben außerhalb externer
+Modelle. Externe Modelle dürfen nur mit freigegebenen, bereinigten Inhalten und
+technisch begrenztem Datei-, Werkzeug- und Kostenzugriff arbeiten. Vor einem direkten
+externen Modellaufruf Zugriffsumfang und wirksame Kostenbegrenzung prüfen. Bei
+unklarem Ausgang den betroffenen Lauf stoppen und Quittungen und Reservierungen
+erhalten. Kein automatischer Wiederholungsversuch oder Anbieterwechsel.
 
-Aus einem Codex-Auftrag kann der geschützte lokale Starter einen genehmigten
-Flash-Auftrag übergeben. Eine direkte DeepSeek-Sitzung in Codex bleibt bis
-zum Nachweis einer wirksamen Kostenwache und eines beschränkten Datei- und
-Werkzeugzugriffs gesperrt. Der Zed-Deckel gilt nur für den geschützten Starter.
-Der ChatGPT-Fernzugriff verwendet weiterhin die bestehende Desktop-Anmeldung
-und Gerätekopplung.
+Für die produktive KI-Verarbeitung gilt der [KI-Kostenvertrag](gelddeckel-20261129.md);
+die Supabase-Kostengrenze (Spend Cap, rund 50 EUR je Monatsrechnung) und die
+Freigabepflicht für Produktionsaktionen stehen in [AGENTS.md](../../AGENTS.md).
+Azure OpenAI ist produktiver Modellanbieter, keine Vorgabe für Entwicklungs-KI.
 
-## Geschützter Zed-Arbeitsbereich
+## Historische Modell- und Werkzeugregeln (bis 24.12.2026)
 
-Der Betreiber gibt Auftrags-ID, Dateien und Kriterien frei. Flash High kann
-eine kleine Änderung an einer freigegebenen Produktdatei unter `lib/helmut/`
-vorbereiten. Für komplexe Aufgaben und Orchestrierung liefert Flash im
-Planungsmodus mit reinen Leseeingaben einen Vorschlag für Arbeitsschritte,
-Abhängigkeiten und Abnahmekriterien. Der lokale Host prüft den Plan und
-vollzieht die freigegebenen Schritte. Flash startet selbst keine Agenten.
+<a id="direktes-deepseek-in-codex"></a>
+<a id="geschützter-zed-arbeitsbereich"></a>
 
-1. Im aktuellen HELMUT-Checkout offene Aufträge, PRs und Worktrees abgleichen.
-   `python3 scripts/helmut-zed.py active` zeigt offene Zed-Dateibindungen.
-   Beim Wechsel die bisherige Auftrags-ID dokumentieren und die Arbeit in der
-   ersten Umgebung beenden, bevor die andere sie übernimmt. Für die Integration
-   einen eigenen `codex/zed-…`-Branch vom aktuellen `origin/main` verwenden.
-2. Im macOS-Terminal aus dem Checkout einen eigenen Zed-Auftrag vorbereiten und
-   das getrennte Fenster öffnen. Der Starter ruft GitHub ab, bindet den exakten
-   Stand und druckt den Kopierordner.
-
-   ```bash
-   python3 scripts/helmut-zed.py start AUFTRAGS-ID lib/helmut/DATEI.js
-   python3 scripts/helmut-zed.py open AUFTRAGS-ID
-   ```
-
-   Für mehrere Dateien nach der Schreibdatei weitere freigegebene Pfade als
-   Lesekontext angeben. Auftrags-IDs bestehen aus Kleinbuchstaben, Ziffern und
-   Bindestrichen. In Zed `AUFTRAG.md` knapp mit Ziel und konkreten Kriterien
-   füllen. Alle exportierten Dateien und den Auftrag auf Freigabe und bereinigte
-   Inhalte prüfen. Der Inhaltsfilter ersetzt diese Prüfung nicht.
-3. Auftrag speichern und die gestartete Zed-Instanz beenden (`⌘Q`). Sobald der
-   Öffnungsbefehl zurückkehrt, im gleichen macOS-Terminal Flash einmal starten.
-   Während Flash schreibt, bleibt das Fenster gesperrt. Danach erneut öffnen,
-   um die Kopie zu sehen. Zeds Agentenpanel und Netzwerk bleiben gesperrt. Der
-   Flash-Befehl nutzt den vorhandenen Schlüsselbunddienst und gibt den Schlüssel
-   nicht an Zed weiter.
-
-   ```bash
-   python3 scripts/helmut-zed.py flash AUFTRAGS-ID --approved
-   python3 scripts/helmut-zed.py receipt AUFTRAGS-ID
-   python3 scripts/helmut-zed.py open AUFTRAGS-ID
-   ```
-
-   Für einen Plan den Auftrag stattdessen mit
-   `python3 scripts/helmut-zed.py start-plan AUFTRAGS-ID PFAD [WEITERE-PFADE ...]`
-   vorbereiten. Nach demselben freigegebenen Flash-Befehl steht die Ausgabe
-   in `PLAN.md` in der geschützten Kopie. Die Quellkopien behalten ihre Hashes.
-   `receipt` weist Modell, Auftragsbasis, Eingabe- und Plan-Hash sowie Kosten aus.
-
-   Netzwerkziel ist ausschließlich `https://api.deepseek.com`. Der Starter
-   sendet nur die hashgebundenen, freigegebenen Textdateien und `AUFTRAG.md`.
-   Flash hat weder Tools noch Shell. Das Fenster öffnet einen Ordner ohne
-   Git-Metadaten mit isoliertem Home und Zed-Profil unter
-   `~/.codex-deepseek/helmut-zed/`. Die persönlichen Zed-Einstellungen werden
-   nicht umgeschrieben. Zed-Fenster und Dateiablage enthalten keine privaten
-   Originale, personenbezogenen Daten, Schlüssel oder Produktionszugänge.
-4. Den Plan vor Ausführung prüfen. Bei einer Änderung den exakten Kopierdiff prüfen und für den Hosttest im getrennten Git-Worktree
-   übernehmen, sofern Basis und Ausgangshash noch passen. Nur freigegebene
-   Tests via `scripts/lokal.js` ausführen. Der unabhängige Prüfer muss Diff,
-   Kriterien und echte Testergebnisse vor dem PR dokumentiert abnehmen.
-   Freigabe, Modell, Dauer und Kosten gehören zum PR-Nachweis. Beide
-   GitHub-Pflichtchecks und der bestehende Mergevertrag gelten weiter.
-5. Nach Integration oder bewusstem Abbruch den Auftrag mit
-   `python3 scripts/helmut-zed.py close AUFTRAGS-ID` freigeben. Die lokale
-   Auftragsakte und Quittung bleiben erhalten. Ungeklärte Aufträge bleiben
-   gesperrt. Für Codex einfach den eigenen Codex-Worktree öffnen und dort
-   regulär starten.
-
-Die lokale Zed-Kostenwache reserviert vor dem einzigen Flash-Aufruf maximal
-0,05 USD je Auftrag und begrenzt den gebundenen Betrag auf 0,25 USD je UTC-Tag.
-Sie bucht nach Anbieter-Tokenquittung im getrennten
-`~/.codex-deepseek/helmut-zed/budget.sqlite3`. Unklare Ausgänge behalten ihre
-Reservierung und werden nicht automatisch wiederholt. Vor Start und Dispatch
-sperrt der Starter überschneidende lokale
-Änderungen. Offene PRs, bereits vergebene Aufgaben und manuelle Arbeit ohne
-sichtbare Dateidifferenz müssen die Beteiligten zusätzlich abgleichen.
+Die früheren Festlegungen zu DeepSeek Flash, Modellzulassungen, Hybridrouter sowie
+den Codex-/Zed-Startern sind seit 24.12.2026 durch die werkzeugneutrale Regelung in
+[AGENTS.md](../../AGENTS.md) ersetzt. Sie sind kein gültiger Arbeitsablauf mehr.
+Historische Details und Belege bleiben in
+[hybride Entwicklung](hybride-entwicklung-20261128.md),
+[DeepSeek Cloud Router](deepseek-cloud-router-20261004.md),
+[Codex-Hetzner-Zugang](codex-hetzner-zugang-20261128.md) und der Git-Historie
+erhalten. Die damaligen lokalen Altstarter werden hier nicht mehr beschrieben.
 
 ## Tests, Betriebslesen und Abschluss
 
-Lokale Tests immer über `node scripts/lokal.js -- …`; Produktionskennungen
-bleiben aus Testkindprozessen entfernt. Verbindungsnachweise sind getrennte,
+Lokale Tests immer über `node scripts/lokal.js -- …`, passend zum Diff; reine
+Dokumentation nutzt die vorhandene Doku-Prüfung ohne unnötigen Volllauf.
+Produktionskennungen bleiben aus Testkindprozessen entfernt. Lokale Prüfstände
+laufen im Checkout auf der externen SSD. Verbindungsnachweise sind getrennte,
 explizit lesende Betriebsschritte über die verbundenen Tools bzw. SSH. Kein
 Testschutz wird dafür umgangen. Bestehende Secretdateien nicht pauschal laden
 oder in neue Worktrees kopieren. Anwendungscode liest Secrets aus `process.env`.
@@ -201,13 +146,13 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 helmut-co
 ```
 
 Keine `StrictHostKeyChecking=no`-Option, kein `ssh-keyscan` als Vertrauensersatz,
-keine Weiterleitungen oder remote gestartete Codex-/Testprozesse. Für Supabase
+keine Weiterleitungen oder remote gestartete Entwicklungs- oder Testprozesse. Für Supabase
 zuerst Projektidentität/Zustand lesen, nur bei Bedarf eine explizite Nur-Lesen-
 Transaktion. Für Hetzner die tatsächlich aktive App-/Worker-Revision und vorhandene Laufquittungen lesen; ein CI-Erfolg allein belegt keinen erfolgreichen Betriebswechsel.
 
 Nach Änderungen auftragsbezogenen Code **und** Dokumentation gemeinsam prüfen;
 nur exakt benannte Dateien stagen, kein `git add -A` im privaten Hauptrepository.
-Lokale Pflichtprüfungen vor Push, anschließend eigener Branch/PR und beide
+Erforderliche lokale Prüfungen vor Push, anschließend eigener Branch/PR und beide
 erfolgreichen Pflichtchecks am exakten Kopf. Vollständigen aktuellen Diff,
 Abnahmekriterien, aktuellen `main`, offene PRs und Konfliktfreiheit vor Merge
 erneut prüfen. Dauerfreigabe gemäß AGENTS.md anwenden, Merge an die geprüfte SHA
@@ -221,7 +166,7 @@ paralleler Arbeit auf dem Hauptcheckout den aktuellen isolierten Worktree
 erhalten und die lokale Synchronisationsblockade konkret nennen.
 Keine neuen Cronjobs, Hintergrund-Synchronisation oder automatischen Stashes.
 
-## Lokale Sicherung und Übernahme am 28.11.2026
+## Historischer Nachweis: Lokale Sicherung und Übernahme am 28.11.2026
 
 Ausgangsstand Hauptrepository: `main` auf `990724e4`, keine Änderungen an
 versionierten Dateien, aber 206 lokale Zusatz-/ignorierte Dateien mit
