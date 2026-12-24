@@ -32,24 +32,22 @@ Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon
 **Betreiberentscheidung 24.12.** (ersetzt die Aufteilung vom 23.12.): Kunden sehen nur noch den Stand, also wann das
 Briefing erstellt wurde. Fehlt das heutige, bleibt das von gestern mit „Stand: gestern“ sichtbar, dazu der Satz, dass
 das heutige noch erstellt wird. Gestörte Quellen und fehlende Themen je Kunde stehen in der Verwaltung unter
-„Quellen & Versorgung“, beides kurz auch auf der Startseite. Seit 24.12., 17:10 Uhr live (#1831), am nächsten Morgen prüfen.
+„Quellen & Versorgung“, beides kurz auch auf der Startseite. Seit 24.12. live (#1831 um 17:10 Uhr, #1832 um 17:55 Uhr), am Morgen des 25.12. prüfen.
 
-### 2. Störungsmeldung einschalten
+**Schickt der Betreiber einen Screenshot einer Telegram-Störungsmeldung:** nach
+[dieser Anleitung](betrieb/health-watch-freigabe-20261212.md#wenn-der-betreiber-einen-screenshot-der-meldung-schickt) lösen. Seit 24.12. meldet der Server Störungen per Telegram.
+Die erste Meldung nannte vier Befunde (`analyse-ausgang-ungeklaert`, `auftraege-terminal-offen`, `quellenlauf-abschluss-offen`,
+`warteschlange-kritisch`), Ursachen noch prüfen.
 
-Die Überwachung von außen ist seit 23.12. eingeschaltet, GitHub startete sie zuletzt aber nur alle 4 bis 8 Stunden. Die
-Zustellung vom Server ([#1805](https://github.com/ernisch/helmut-pilot/pull/1805), dazu
-[#1804](https://github.com/ernisch/helmut-pilot/pull/1804)) hat der Betreiber am 24.12. freigegeben, Empfänger ist Telegram.
-Nach der Übernahme offen: [Einbau auf dem Server](betrieb/health-watch-freigabe-20261212.md#alarmzustellung) in einer Mac-Sitzung.
-
-### 3. Sieben Tage lang gute Ausgaben
+### 2. Sieben Tage lang gute Ausgaben
 
 Bis dahin keine neuen Funktionen.
 
-### 4. Vertrag und Datenschutz
+### 3. Vertrag und Datenschutz
 
 Entwürfe liegen in [`recht/`](recht/), Prüfung und Unterschrift fehlen.
 
-### 5. Erster Pilotkunde
+### 4. Erster Pilotkunde
 
 Nur nach Betreiberfreigabe.
 
