@@ -395,10 +395,12 @@ async function main() {
     for (const last_error of [
       "artikel-eingangsfehler: quellenstand-nicht-bestaetigt",
       "quellenstand-metadatenabweichung",
-      "artikel-pruefung-fehlgeschlagen: skipped-failed"
+      "artikel-pruefung-fehlgeschlagen: skipped-failed",
+      "quellenkontext-hostwechsel"
     ]) {
       const w = welt(); w.fertig();
-      w.fehlgeschlagen = [{ id: "artikel-fall", last_error }];
+      w.fehlgeschlagen = [{ id: "artikel-fall", job_type: last_error === "quellenkontext-hostwechsel"
+        ? "source_fetch" : "document_understanding", last_error }];
       assert.equal((await w.pruefe()).grund, "automatik-erledigt", last_error);
     }
   });
