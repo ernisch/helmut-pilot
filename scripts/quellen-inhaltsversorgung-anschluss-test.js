@@ -203,6 +203,45 @@ async function main() {
       assert(w.prompts[0].includes(JSON.stringify(expected)));
     }
   });
+  await test("Gespeicherter DIP-PDF-Text ergaenzt reinen Metadatenauszug ohne Pflichtabruf", async () => {
+    const crypto = require("node:crypto"), Atext = require("../lib/helmut/artikelkontext");
+    const original = { id: 990412, titel: '- Sammelübersicht 412 zu Petitionen -',
+      drucksachetyp: 'Beschlussempfehlung', dokumentart: 'Drucksache', datum: '2026-12-16', wahlperiode: 21,
+      urheber: [{ titel: 'Petitionsausschuss' }], ressort: null,
+      fundstelle: { pdf_url: 'https://dserver.bundestag.de/btd/21/099/2109912.pdf' } };
+    const item = S.dipDocToRawItem(require('../lib/helmut/dip').normalizeDrucksache(original), { primary: false });
+    const doc = D.toRawDocumentRow(item);
+    assert.equal(doc.summary, "Petitionsausschuss");
+    assert.equal(Anschluss.brauchtInhalt(doc), false, "DIP-Metadaten bleiben im bisherigen Inhaltsweg");
+    const text = "Deutscher Bundestag Drucksache 21/ 9912 21. Wahlperiode 16.12.2026 Beschlussempfehlung des Petitionsausschusses (2. Ausschuss) – Sammelübersicht 412 zu Petitionen – Der Bundestag wolle beschließen, die in der nachfolgenden Sammelübersicht enthaltenen Beschlussempfehlungen des Petitionsausschusses zu Petitionen zur Kenntnis zu nehmen und den Petitionsausschuss zu entlasten.";
+    const hash = crypto.createHash("sha256").update(text).digest("hex");
+    const beleg = Atext.pruefeArtikelkontext([doc], { version: 2, herkunft: "strukturierter-originalartikel",
+      dokumentId: doc.id, quellenHash: Atext.quellenstandHash(doc), artikelUrl: doc.url, artikelTitel: doc.title,
+      absatzPosition: 1, text, gelesenAm: "2026-12-24T19:15:49.000Z",
+      gewinnung: { verfahren: "bundestag-drucksache-pdf-v1", positionsbasis: "pdf-text", antwortHash: hash,
+        artikelTextHash: hash, artikelTextPosition: 0, titelTreffer: Atext.pdfTitelTreffer(doc.title, text),
+        kandidatZahl: 1, artikelAbsatzZahl: 1 } });
+    let gelesen = 0;
+    const vorbereitet = await Anschluss.vorbereiteGlobaleInhalte({
+      auftrag: { vorbereitet: true, hosts: ["dserver.bundestag.de"] }, beobachtet: [doc], neu: [doc],
+      profile: [profiles[0]], herkuenfte: { herkunftJeDokument: { [doc.id]: [profiles[0].id] } },
+      laufId: "dip-metadaten-mit-beleg", deadlineMs: Date.now() + 120000, persistenzOk: true
+    }, { leseOriginaltext: async () => { gelesen += 1; return { ergebnis: { ok: true, beleg } }; } });
+    assert.equal(gelesen, 1);
+    assert.deepEqual(vorbereitet.dokumente.map(d => d.id), [doc.id]);
+    const versorgung = await vorbereitet.artikelkontextVersorgung(vorbereitet.dokumente,
+      { cas: true, deadlineMs: Date.now() + 120000 });
+    assert.equal(versorgung.angefordert, true); assert.equal(versorgung.ok, true);
+    assert.equal(versorgung.beleg.text, text);
+    const ohneBeleg = await Anschluss.vorbereiteGlobaleInhalte({
+      auftrag: { vorbereitet: true, hosts: ["dserver.bundestag.de"] }, beobachtet: [doc], neu: [doc],
+      profile: [profiles[0]], herkuenfte: { herkunftJeDokument: { [doc.id]: [profiles[0].id] } },
+      laufId: "dip-metadaten-ohne-beleg", deadlineMs: Date.now() + 120000, persistenzOk: true
+    }, { leseOriginaltext: async () => ({ ergebnis: { ok: false, reason: "beleg-fehlt" } }) });
+    assert.deepEqual(ohneBeleg.dokumente.map(d => d.id), [doc.id]);
+    assert.deepEqual(await ohneBeleg.artikelkontextVersorgung(ohneBeleg.dokumente,
+      { cas: true, deadlineMs: Date.now() + 120000 }), { angefordert: false });
+  });
   await test("Bereits beobachteter Rohspiegel-Treffer bleibt ergänzbar, obwohl saveRawItems nichts Neues liefert", async () => {
     const w = welt([dgb]); w.deps.saveRawItems = async () => { w.logs.push('roh'); return []; };
     w.deps.persistRawDocuments = async () => { w.logs.push('persistenz'); return { skipped: true, persisted: 0 }; };
