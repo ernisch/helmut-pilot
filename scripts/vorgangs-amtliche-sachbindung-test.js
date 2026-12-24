@@ -192,6 +192,36 @@ test("Revision derselben Statistik und nicht eindeutig belegte Pressepfade behal
     assert.notEqual(V.docsShareEvent(handel, variante).grund, "destatis-serienkonflikt");
   }
 });
+const rechtsakt = (celex, title, day) => ({ id: celex, title,
+  url: `https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:${celex}`, published_at: `${day}T00:00:00Z` });
+const lebensmittel = rechtsakt("32026R2715", "Durchführungsverordnung (EU) 2026/2715 der Kommission vom 14. Dezember 2026 zur Genehmigung des Inverkehrbringens einer Nonapeptid-Pentapeptid-Mischung als neuartiges Lebensmittel und zur Änderung der Durchführungsverordnung (EU) 2017/2470", "2026-12-15");
+const impfstoff = rechtsakt("32026R2721", "Durchführungsverordnung (EU) 2026/2721 der Kommission vom 14. Dezember 2026 zur Änderung der Durchführungsverordnung (EU) 2021/17 hinsichtlich der Aufnahme einer Änderung an der Stammdokumentation zur Impfstoff-Plattformtechnologie in die Liste der Änderungen, die keine Bewertung erfordern", "2026-12-15");
+const abkommen = rechtsakt("22026A02586", "ÜBERSETZUNG Abkommen über eine umfassende Wirtschaftspartnerschaft zwischen der Europäischen Union und der Republik Indonesien", "2026-12-23");
+const investition = rechtsakt("32026D2587", "Beschluss (EU) 2026/2587 des Rates vom 18. November 2026 über die Unterzeichnung und vorläufige Anwendung des Investitionsschutzabkommens zwischen der Europäischen Union und der Republik Indonesien", "2026-12-23");
+const antwort = (anfrage, datei, gegenstand) => ({ id: datei, title: `auf die Kleine Anfrage - Drucksache ${anfrage} - ${gegenstand} (PDF)`,
+  url: `https://dserver.bundestag.de/btd/21/${datei.slice(2, 5)}/${datei}.pdf` });
+const uboote = antwort("21/9401", "2109951", "Genehmigung und Einzelfallprüfung der Ausfuhr von U-Booten nach Israel");
+const fregatte = antwort("21/9220", "2109818", "Aufklärung Beschaffungsprozess Fregatte F126");
+const juristen = antwort("21/9557", "2109970", "Juristen in den Bundesministerien und Beauftragung Externer (Nachfrage zu der Antwort der Bundesregierung auf die Kleine Anfrage auf Bundestagsdrucksache 20/11197)");
+test("Verschiedene EU-Rechtsakte und Antworten auf verschiedene Kleine Anfragen bleiben getrennt", () => {
+  for (const [liste, grund] of [[[lebensmittel, impfstoff, abkommen, investition], "eurlex-rechtsaktkonflikt"], [[uboote, fregatte, juristen], "kleine-anfrage-konflikt"]]) {
+    assert.equal(V.clusterRawDocuments(liste).length, liste.length);
+    for (const neu of liste) for (const alt of liste) if (neu !== alt) {
+      assert.equal(V.docsShareEvent(neu, alt).grund, grund);
+      assert.equal(V.sameVorgang({ documents: [neu] }, { documents: [alt] }).grund, grund);
+    }
+  }
+});
+test("Berichtigung, zweite Fassung und unklare Adressen lösen keinen amtlichen Konflikt aus", () => {
+  const konflikt = (a, b) => /rechtsaktkonflikt|anfrage-konflikt/.test(V.docsShareEvent(a, b).grund);
+  assert.equal(konflikt({ ...lebensmittel, id: "berichtigung", url: lebensmittel.url + "R(01)" }, lebensmittel), false);
+  assert.equal(konflikt({ ...uboote, id: "neufassung", url: "https://dserver.bundestag.de/btd/21/099/2109952.pdf" }, uboote), false);
+  for (const url of ["https://eur-lex.europa.eu/DE/display-feed.rss?rssId=222", "https://example.org/?uri=CELEX:32026R2721", undefined])
+    assert.equal(konflikt({ ...impfstoff, url }, lebensmittel), false);
+  // Ein Bericht über den Rechtsakt trägt keine amtliche Nummer und wird weiter nach dem Inhalt beurteilt.
+  assert.equal(konflikt({ ...fregatte, title: "Fregatte F126: Regierung antwortet" }, uboote), false);
+});
+
 async function main() {
   const existing = { id: "ko-haushalt", vorgang_id: "vg-haushalt", headline: haushalt.title, updated_at: "2026-10-01" };
   const resolution = await resolveVorgang({ documents: [energie] }, {
@@ -204,7 +234,8 @@ async function main() {
   passed++; console.log("PASS Resolver dokumentiert die sachliche Ablehnung des Bestands");
   const gesperrt = () => assert.fail("Historische Fehlzuordnung darf keinen Modell- oder Schreibpfad öffnen");
   for (const [neu, alt, grund] of [[protokoll114, protokoll108, "bundestags-sitzungskonflikt"],
-    [exporte, handel, "destatis-serienkonflikt"]]) {
+    [exporte, handel, "destatis-serienkonflikt"], [impfstoff, lebensmittel, "eurlex-rechtsaktkonflikt"],
+    [uboote, fregatte, "kleine-anfrage-konflikt"]]) {
     const altVorgang = { id: "ko-alt", vorgang_id: "vg-alt", headline: alt.title, understanding_status: "complete" };
     const deps = { findVorgangCandidates: async () => [altVorgang], getExistingStreng: async () => null,
       listVorgangDocuments: async () => [alt] };

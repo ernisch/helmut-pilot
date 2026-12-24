@@ -28,6 +28,7 @@ Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon
 | 1e | Keine erlaubten Quellen für Medien, Wahlkreis Niedersachsen, Fachberichte Bildung und Gesundheit. Betreiberentscheidung nötig. | [Ursachen, Grenzen](betrieb/quellen-ursachen-20261222.md#grenzen) |
 | 1f | Berliner PARDOK-Testschlüssel läuft laut Antragsentwurf Ende Dezember 2026 aus. Prüfen, ob er noch gebraucht wird. Antrag nicht versendet. | [Entwurf](betrieb/berlin-pardok-apikey-anfrage-20261130.md) |
 | 1g | Kurzmeldungen des Bundestags (hib) bekamen nachts einen zweiten, schwächeren Eintrag aus dem Feedauszug (8 von 578 Quellen in sieben Tagen doppelt, sechs davon hib). Korrektur in `understanding.js` (`vollGeleseneKurzmeldung`), Wirkung in der Nacht nach der Übernahme prüfen. Vorhandene Doppelte bleiben. | [#1825](https://github.com/ernisch/helmut-pilot/pull/1825) |
+| 1h | EU-Rechtsakte und Antworten auf Kleine Anfragen landeten in fremden, gesperrten Sammelvorgängen und scheiterten. Korrektur in `vorgang-identity.js`, Wirkung in der Nacht nach der Übernahme prüfen. Restliche Ursachen gescheiterter Artikel offen. | [Nachtrag 24.12.](betrieb/quellen-ursachen-20261222.md#nachtrag-24122026-sammelvorgänge-durch-amtsformeln) |
 
 **Betreiberentscheidung 24.12.** (ersetzt die Aufteilung vom 23.12.): Kunden sehen nur noch den Stand, also wann das
 Briefing erstellt wurde. Fehlt das heutige, bleibt das von gestern mit „Stand: gestern“ sichtbar, dazu der Satz, dass

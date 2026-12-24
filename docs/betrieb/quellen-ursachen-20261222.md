@@ -52,6 +52,23 @@ nachgestellt, es gab keinen bezahlten Aufruf und keinen Netzabruf.
 
 Alle 25.426 Archivfassungen mit der neuen Funktion geprüft: 25.422 gültig. Die übrigen vier lehnt auch die App ab.
 
+## Nachtrag 24.12.2026: Sammelvorgänge durch Amtsformeln
+
+**Befund (Production, lesend):** Vom 20. bis 24.12. scheiterten 14 Artikel mit `vorgang-gesperrt` oder
+`modellausgang-unbekannt`. Neun davon waren EU-Rechtsakte (7) und Antworten auf Kleine Anfragen (2), die an fremden,
+gesperrten Vorgängen hingen. `vg-europäischen-20261126-fdc228` enthielt 58 Quellen mit 48 verschiedenen Rechtsakten
+und war seit 17.12. gesperrt, `vg-drucksache-20261212-047c1e` sieben verschiedene Anfragen.
+
+**Ursache:** „Europäischen Union“, „Drucksache“ und „PDF“ zählten als gemeinsamer Sachbeleg.
+
+**Änderung:** Verschiedene CELEX-Nummern und Antworten auf verschiedene Anfragen sind ein amtlicher Widerspruch,
+wie bisher schon Sitzungen und Statistikreihen (`amtlicheNummer` in `vorgang-identity.js`). Neue Artikel bekommen
+einen eigenen Vorgang und je eine reguläre Auswertung im bestehenden Tagesbudget.
+
+**Bleibt offen:** Bereits falsch zugeordnete Artikel behalten ihre Bindung und werden nicht nachgeholt. Nicht erklärt
+sind die übrigen fünf Artikel. Zwei Vorgänge melden `breg-quellenfassung-original-nicht-bestaetigt` beim Speichern,
+einer `betriebskosten-abschluss-unbestaetigt`. `quellenstand-nicht-bestaetigt` (zwei bis fünf je Tag) ist eine eigene Ursache.
+
 ## Grenzen
 
 - Ausfälle fremder Webseiten und die Antworten der echten KI auf neue Artikel sind lokal nicht belegbar.
