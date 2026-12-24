@@ -492,6 +492,11 @@ async function main() {
         assert.equal(index, zeilen.lastIndexOf(hinweis));
         zeilen.splice(index, 1);
       }
+      const pflichtprosa = zeilen.findIndex(zeile =>
+        zeile.startsWith("Pflichtprosa (was_ist_passiert, warum_wichtig, wer_ist_betroffen, handlungsempfehlung)"));
+      assert(pflichtprosa >= 0);
+      assert.equal(pflichtprosa, zeilen.lastIndexOf(zeilen[pflichtprosa]));
+      zeilen.splice(pflichtprosa, 1);
       const pflichtfelder = zeilen.findIndex(zeile => zeile.startsWith("Pflichtfelder (")) + 1;
       assert(pflichtfelder > 0);
       assert.match(zeilen[pflichtfelder], /^confidence_score, was_ist_passiert, /);
