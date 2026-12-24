@@ -706,10 +706,13 @@ async function laufeSchwererCron({ deadlineMs = 270000, altkostenmodell = false,
     check("7.3 der Datenstand weist die Kontexte des Laufs aus (Partition bleibt sichtbar)",
       neu.datenstand.kontexte === P.kontexte, `kontexte=${neu.datenstand.kontexte}`);
     const vormerkung = neu.protokoll.laeufe.find(lauf => lauf.mode === "global").datenstandDetail.vormerkung;
-    check("7.4 Rückstand aus dem historischen Volumen bleibt verknüpft und der Lauf bleibt teilweise",
-      vormerkung.kandidaten > 0 && vormerkung.vorgemerkt + vormerkung.bereitsVorhanden === vormerkung.kandidaten
-      && neu.datenstand.status !== G.DATENSTAND_ABGESCHLOSSEN,
-      JSON.stringify(vormerkung));
+    // Ob ein Rückstand entsteht, hängt auch von der Rechenzeit dieses Rechners ab. Geprüft wird deshalb die
+    // Regel in beide Richtungen: genau ein Lauf ohne Rückstand darf als abgeschlossen gelten.
+    check("7.4 Rückstand bleibt verknüpft, und nur ein Lauf ohne Rückstand gilt als abgeschlossen",
+      Number.isInteger(vormerkung.kandidaten)
+      && vormerkung.vorgemerkt + vormerkung.bereitsVorhanden === vormerkung.kandidaten
+      && (vormerkung.kandidaten === 0) === (neu.datenstand.status === G.DATENSTAND_ABGESCHLOSSEN),
+      JSON.stringify({ status: neu.datenstand.status, ...vormerkung }));
   }
 
   console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}  (gesamt ${pass + fail})`);

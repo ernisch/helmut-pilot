@@ -20,7 +20,7 @@ const testedCommit = execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { en
 
 async function child() {
   const clone = fs.realpathSync(process.argv[3]);
-  assert.ok(clone.startsWith(os.tmpdir() + path.sep + "helmut-profile-candidate-"));
+  assert.ok(clone.startsWith(fs.realpathSync(os.tmpdir()) + path.sep + "helmut-profile-candidate-"));
   assert.ok(fs.statSync(path.join(clone, ".git")).isDirectory());
   assert.equal(fs.existsSync(path.join(clone, ".helmut-data")), false);
   for (const file of [".env", ".env.local", "env.local"]) assert.equal(fs.existsSync(path.join(clone, file)), false);
