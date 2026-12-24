@@ -11,7 +11,7 @@ EnvironmentFile=/etc/helmut/app.env
 UnsetEnvironment=CRON_SECRET AZURE_OPENAI_KEY AZURE_OPENAI_API_KEY AZURE_OPENAI_ENDPOINT OPENAI_API_KEY HELMUT_EMBEDDING_API_KEY
 ExecStart=/usr/bin/node /opt/helmut/app/scripts/health-watch-check.js %i
 # Prüfung wie bisher bis 30 s, dazu Zählung und Zustellung mit zwei Wiederholungen
-TimeoutStartSec=90
+TimeoutStartSec=120
 StateDirectory=helmut-health-watch
 StateDirectoryMode=0700
 StandardError=journal

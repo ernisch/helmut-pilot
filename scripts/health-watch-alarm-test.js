@@ -135,6 +135,33 @@ test("Ohne bestätigte Zustellung bleibt die Störung neu, auch über mehr als e
   assert.equal(ohneZiel.stand.statusTag, null);
 });
 
+test("Eine kritische Störung während eines Zustellausfalls wird nachgemeldet, auch wenn sie nicht mehr offen ist", async () => {
+  let ok = false;
+  const w = welt({ antwort: () => ({ ok, status: ok ? 200 : 503 }) });
+  await w.lauf("2026-12-22T01:42:00Z", [B.serverFehler, B.lease]);
+  assert.equal((await w.lauf("2026-12-22T02:12:00Z", [])).grund, "alarm-nicht-zugestellt");
+  ok = true;
+  // Ein unlesbarer Zustand beweist nicht, dass die Störung vorbei ist.
+  await w.lauf("2026-12-22T02:42:00Z", [B.serverUnbekannt]);
+  assert.doesNotMatch(w.gesendet[0].text, /Nicht mehr offen/);
+  assert.equal((await w.lauf("2026-12-22T03:12:00Z", [])).art, "nachmeldung");
+  const n = w.gesendet[1];
+  assert.equal(n.ok, false); assert.equal(n.event_type, "alarm"); assert.equal(n.state, "nachmeldung");
+  assert.match(n.text, /Nicht mehr offen, konnte vorher nicht gemeldet werden:\n- Serverfehler in der letzten Stunde \[[\w-]+\] \(zuerst 22\.12\.26, 02:42 Uhr\)$/);
+  assert.equal((await w.lauf("2026-12-22T03:42:00Z", [])).art, null, "nur einmal");
+  // Besteht die Störung noch, ist sie eine normale neue Störung ohne Nachmeldung.
+  ok = false; await w.lauf("2026-12-22T04:12:00Z", [B.laufAlt]);
+  ok = true; assert.deepEqual((await w.lauf("2026-12-22T04:42:00Z", [B.laufAlt])).neu, [B.laufAlt]);
+  assert.doesNotMatch(w.gesendet.at(-1).text, /Nicht mehr offen/);
+  assert.equal((await w.lauf("2026-12-22T05:12:00Z", [])).art, null);
+  // Nicht zählbare Altbestände bleiben vorgemerkt.
+  ok = false; w.neueFaelle[B.terminal] = ["2026-12-22T05:20:00Z"];
+  await w.lauf("2026-12-22T05:42:00Z", [B.terminal]);
+  ok = true; w.neueFaelle[B.terminal] = Error("nicht lesbar");
+  await w.lauf("2026-12-22T06:12:00Z", [B.terminal]);
+  assert.equal((await w.lauf("2026-12-22T06:42:00Z", [])).art, "nachmeldung");
+});
+
 test("Nicht lesbare Neuzählung ist ein eigener Befund, übergangene Fälle werden nachgeholt", async () => {
   const w = welt();
   await w.lauf("2026-12-22T08:12:00Z", ALT);
@@ -306,15 +333,15 @@ test("Telegram erhält nur Empfänger und Text, andere Empfänger den vollen Ums
     const rufe = []; let stand = null;
     const r = await deliverMonitoringWebhook({ ok: false, state: "neue-stoerung", severity: "kritisch", healthBlockers: ["x"],
       text: "HELMUT Technik: neue Störung" }, { env: { HELMUT_MONITORING_WEBHOOK_URL: ziel }, sleep: async () => {}, saveState: async s => { stand = s; },
-      fetch: async (url, opts) => { rufe.push({ url: String(url), body: JSON.parse(opts.body) }); return antwort(url); } });
+      fetch: async (url, opts) => { rufe.push({ url: String(url), redirect: opts.redirect, body: JSON.parse(opts.body) }); return antwort(url); } });
     return { r, rufe, stand };
   };
   const tg = await sende(TG_URL, () => ({ ok: true, status: 200 }));
   assert.equal(tg.r.sent, true); assert.equal(tg.rufe.length, 1);
-  assert.equal(tg.rufe[0].url, TG_URL.split("?")[0]);
+  assert.equal(tg.rufe[0].url, TG_URL.split("?")[0]); assert.equal(tg.rufe[0].redirect, "error");
   assert.deepEqual(tg.rufe[0].body, { chat_id: "4242", text: "HELMUT Technik: neue Störung", link_preview_options: { is_disabled: true } });
   const sonst = await sende("https://alarm.example.com/hook", () => ({ ok: true, status: 200 }));
-  assert.equal(sonst.rufe[0].url, "https://alarm.example.com/hook"); assert.equal(sonst.rufe[0].body.event_type, "alarm");
+  assert.equal(sonst.rufe[0].url, "https://alarm.example.com/hook"); assert.equal(sonst.rufe[0].body.event_type, "alarm"); assert.equal(sonst.rufe[0].redirect, undefined);
   // Weder die ganze Adresse noch der Schlüssel allein erreicht den gespeicherten Zustellstatus.
   const kaputt = await sende(TG_URL, url => { throw Error(`fetch failed ${url} ${TG}`); });
   assert.equal(kaputt.r.sent, false); assert.equal(kaputt.rufe.length, 3);
@@ -345,6 +372,11 @@ test("Telegram wird ohne Anzeige des Schlüssels eingetragen; ohne Zustimmung ä
     assert.equal(fs.statSync(datei + ".vor-telegram").mode & 0o777, 0o600);
     assert.deepEqual(require("./ops/alarmziel-pruefen").pruefe(neu.inhalt), { gesetzt: true, eintraege: 1, gueltig: true, empfaengerart: "Telegram" });
     assert.equal(require("./ops/alarmziel-pruefen").pruefe(`HELMUT_MONITORING_WEBHOOK_URL=${TG_URL.split("?")[0]}`).gueltig, false);
+    // Ein zweiter Lauf, etwa nach dem Tausch des Schlüssels, behält die erste Sicherung.
+    await lauf(neu.inhalt); assert.equal(fs.readFileSync(datei + ".vor-telegram", "utf8"), "A=1\nB=2");
+    const chown = fs.chownSync, besitzer = []; fs.chownSync = (...a) => { besitzer.push(a.slice(1)); };
+    try { await lauf("A=1\n"); } finally { fs.chownSync = chown; }
+    const st = fs.statSync(datei); assert.deepEqual(besitzer, [[st.uid, st.gid]]);
     const alt = "A=1\nHELMUT_MONITORING_WEBHOOK_URL=https://alt.example.com/x\nB=2\n";
     assert.equal((await lauf(alt)).inhalt, `A=1\nHELMUT_MONITORING_WEBHOOK_URL=${TG_URL}\nB=2\n`);
     for (const fall of [{ antworten: ["j", "n"] }, { antworten: ["n"] }, { updates: [] }, { key: "falsch" },
@@ -353,11 +385,32 @@ test("Telegram wird ohne Anzeige des Schlüssels eingetragen; ohne Zustimmung ä
     }
     // Zwei Personen haben den Bot gestartet: Gewählt wird nur, wer bestätigt ist.
     const zwei = await lauf("A=1\n", { updates: [start(7, "Fremd"), start(4242, "Beispiel")], antworten: ["n", "j"] });
-    assert.match(zwei.inhalt, /chat_id=4242\n$/); assert.match(zwei.gezeigt, /„Fremd“/);
+    assert.match(zwei.inhalt, /chat_id=4242\n$/); assert.match(zwei.gezeigt, /„Fremd \(Kennung 7\)“/);
     const parallel = await lauf("A=1\n", { waehrend: () => fs.writeFileSync(datei, "A=9\n") });
     assert.match(parallel.fehler, /geändert/); assert.equal(parallel.inhalt, "A=9\n");
+    const ziel = path.join(dir, "ziel.env"); fs.writeFileSync(ziel, "A=1\n"); fs.rmSync(datei); fs.symlinkSync(ziel, datei);
+    assert.match((await lauf("A=1\n")).fehler, /Verweis/); assert.equal(fs.readFileSync(ziel, "utf8"), "A=1\n");
     assert.deepEqual(fs.readdirSync(dir).filter(n => n.includes(".neu-")), []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("Das Terminal zeigt den Schlüssel nie, auch nicht bei zweitem Einfügen zwischen oder während der Fragen", async () => {
+  const { terminal } = require("./ops/telegram-einrichten"), { PassThrough } = require("node:stream");
+  const input = new PassThrough(), output = new PassThrough(), roh = [];
+  input.isTTY = true; input.setRawMode = an => { roh.push(an); };
+  let sichtbar = "", abgebrochen = 0; output.on("data", t => { sichtbar += t; });
+  const t = terminal({ input, output, abbruch: () => { abgebrochen += 1; } });
+  const pause = () => new Promise(r => setTimeout(r, 20));
+  const erste = t.frage("Schlüssel: ", true); input.write(TG + "\r"); assert.equal(await erste, TG);
+  input.write(TG + "\r"); input.write(TG); await pause();
+  const zweite = t.frage("Senden? ", false); input.write("j\r"); assert.equal(await zweite, "j");
+  const dritte = t.frage("Ersetzen? ", false); input.write(TG + "\r"); assert.equal(await dritte, TG);
+  await pause();
+  assert.equal(sichtbar, "Schlüssel: \nSenden? ja\nErsetzen? nein\n"); assert.deepEqual(roh, [true], "keine Lücke, in der das Terminal selbst anzeigt");
+  t.schliesse(); assert.equal(abgebrochen, 0);
+  const eingabe = new PassThrough();
+  terminal({ input: eingabe, output, abbruch: () => { abgebrochen += 1; } }); eingabe.write("\x03"); await pause();
+  assert.equal(abgebrochen, 1, "Strg+C bricht ab");
 });
 
 test("Hetzner-Dienst trägt Merkstand und ausreichende Laufzeit, ohne zusätzliche Einheit", () => {
@@ -365,6 +418,6 @@ test("Hetzner-Dienst trägt Merkstand und ausreichende Laufzeit, ohne zusätzlic
   const dienst = fs.readFileSync(path.join(dir, "helmut-health-watch@.service"), "utf8");
   assert.match(dienst, /^StateDirectory=helmut-health-watch$/m);
   assert.match(dienst, /^StateDirectoryMode=0700$/m);
-  assert.match(dienst, /^TimeoutStartSec=90$/m);
+  assert.match(dienst, /^TimeoutStartSec=120$/m);
   assert.doesNotMatch(dienst.match(/^UnsetEnvironment=.*$/m)[0], /HELMUT_MONITORING_WEBHOOK_URL/);
 });
