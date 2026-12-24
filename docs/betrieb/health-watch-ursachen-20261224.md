@@ -110,3 +110,11 @@ Code-Änderungen sind reine Lese-/Klassifikations- und Prompt-Fixes ohne Migrati
 ist der Revert der jeweiligen Commits und regulärer Hetzner-Release. Datenlöschung oder
 Compute-Wechsel sind nicht Teil dieses Belegs und erst nach gesonderter Freigabe mit
 Sicherung/Rückweg zulässig.
+
+## Nachtrag 25.12.2026 · Quellenautomatik nach der Übernahme
+
+Health Watch 00:42 Uhr Berlin meldet die drei alten Befunde nicht mehr; neu war
+`quellenlauf-veraltet`, weil die Automatik seit 23:15 Uhr mit `automatik-startfehler`
+anhielt. Blockierend war der alte `source_fetch`-Fehler `quellenkontext-hostwechsel`
+(24.12. 18:16 Uhr, durch #1836 behoben). Fix in PR #1845 (Ausnahmeliste +
+Regressionstest); danach nächster regulärer Quellenlauf und Health-Watch-Nachweis.
