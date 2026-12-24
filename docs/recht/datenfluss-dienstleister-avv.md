@@ -60,6 +60,7 @@ Mandatsinhalte (prüfen!).
 | 3 | Microsoft (Azure OpenAI) | KI-Analyse/Textentwürfe | Profilauszug + Vorgangskontext | lt. Doku Sweden Central — **im Azure-Portal verifizieren** | **OFFEN — MS DPA/Produktbedingungen dokumentieren** |
 | 4 | Google (FCM) / Mozilla | Web-Push-Zustellung | Push-Endpunkt, Gerätetoken, Nachrichtentitel | Drittland möglich | **OFFEN — SCC/TIA-Frage an DSB** |
 | 5 | CallMeBot | Betreiber-WhatsApp-Alarm | Systemstatustexte, Betreiber-Handynummer | unklar | **OFFEN — prüfen ob AV-Verhältnis; ggf. ersetzen (E-Mail)** |
+| 5a | Telegram (ab Einbau, Betreiberentscheidung 24.12.2026) | Betreiber-Alarm | Systemstatustexte, Telegram-Kennung des Betreibers | außerhalb EU möglich | **OFFEN — prüfen, ob AV-Verhältnis** |
 | 6 | GitHub Inc. | Code, CI (führt Cron-Watchdog mit CRON_SECRET aus), Repo | Code, Workflow-Logs | global | **OFFEN — in Subprozessor-Betrachtung aufnehmen (bisher nirgends gelistet)** |
 | 7 | OpenAI (nur Fallback, wenn AZURE_* fehlt) | KI | wie 3 | USA | **klären: in Production dauerhaft deaktiviert? Sonst DPA/SCC** |
 
