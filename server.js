@@ -6226,9 +6226,14 @@ async function buildMotorHealthReport(politicianId, {
   // Warteschlange — sie kommen aus dem Motor selbst und wirken über die
   // Klassifikation (kritisch → Gestört), nie über eine pauschale Prozentgrenze.
   const k = (queueStatus && queueStatus.kennzahlen) || {};
-  const dauerhaftBlockiert = queueStatus && queueStatus.blockiert && queueStatus.blockiert.anzahl != null
-    ? queueStatus.blockiert.anzahl : null;
-  const terminalOffen = (Number(k.endgueltigFehler) || 0) + (Number(dauerhaftBlockiert) || 0);
+  const blockiertRoh = queueStatus && queueStatus.blockiert ? queueStatus.blockiert.anzahl : null;
+  const dauerhaftBlockiert = queueStatus && queueStatus.blockiert && queueStatus.blockiert.aktuell != null
+    ? queueStatus.blockiert.aktuell : blockiertRoh;
+  const endgueltigAktiv = k.endgueltigFehlerAktuell != null
+    ? (Number(k.endgueltigFehlerAktuell) || 0) : (Number(k.endgueltigFehler) || 0);
+  const terminalOffen = endgueltigAktiv + (Number(dauerhaftBlockiert) || 0);
+  const terminalAltbestand = (Number(k.endgueltigFehlerAltbestand) || 0)
+    + (Number(queueStatus && queueStatus.blockiert && queueStatus.blockiert.altbestand) || 0);
 
   const fmt = motorHealth.fmtAlter;
   const spiegelUeberlauf = /^blob-spiegel-ueberlauf:(\d+)$/.exec(String((ingest && ingest.reason) || ""));
@@ -6252,6 +6257,7 @@ async function buildMotorHealthReport(politicianId, {
   const queueZeile = queueStatus && queueStatus.verfuegbar !== false
     ? `Queue: ${k.wartend ?? "?"} wartend · ${k.laufend ?? "?"} laufend · hängende Leases ${k.abgelaufeneLeases ?? "?"}`
       + ` · terminal offen ${terminalOffen}${dauerhaftBlockiert == null ? " (Blockierten-Sicht fehlt)" : ""}`
+      + `${terminalAltbestand > 0 ? ` · Altbestand ${terminalAltbestand}` : ""}`
       + ` · CAS unbekannt ${klass.casUnbekannt ?? "?"}`
       + ` · Gate geparkt ${gateGeparkt}`
     : `Queue: nicht lesbar (${(queueStatus && queueStatus.grund) || "unbekannt"})`;

@@ -286,6 +286,10 @@ test("Dauerhaft blockierte Fehler bleiben gemeldet, bewusst abgeschlossene Auftr
   try {
     const geprueft = await jobQueueBlockiert();
     assert.equal(geprueft.blockiert, 2);
+    assert.equal(geprueft.altbestand, 2);
+    assert.equal(geprueft.aktuell, 0);
+    assert.equal(geprueft.extern, 0);
+    assert.equal(geprueft.gesperrt, 0);
     assert.deepEqual({ ...geprueft.nachTyp }, { source_fetch: 1, document_understanding: 1 });
     assert.equal(geprueft.aeltester, "2026-12-10T00:00:00Z");
     assert.equal(geprueft.bewusstGeschlossen, 3);
@@ -300,6 +304,90 @@ test("Dauerhaft blockierte Fehler bleiben gemeldet, bewusst abgeschlossene Auftr
       else process.env[name] = env[name];
     }
   }
+});
+
+test("Blockierte Auftraege trennen Altbestand, externe Rechtefaelle und gesperrte Analysen", async () => {
+  const { jobQueueBlockiert } = require("../lib/helmut/storage");
+  const env = { ...process.env }, fetchOriginal = globalThis.fetch;
+  process.env.SUPABASE_URL = "https://example.invalid";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "synthetisch";
+  const zeilen = [
+    { id: "00000000-0000-4000-8000-000000000000", job_type: "source_fetch",
+      last_error: "quellenauftrag-fehlgeschlagen", finished_at: "2026-12-10T00:00:00Z" },
+    { id: "00000000-0000-4000-8000-000000000001", job_type: "document_understanding",
+      last_error: "quellenauftrag-fehlgeschlagen", finished_at: "2026-12-25T01:00:00Z" },
+    { id: "00000000-0000-4000-8000-000000000002", job_type: "document_understanding",
+      last_error: "artikelkontext-offen: herausgeber-nicht-freigegeben", finished_at: "2026-12-25T01:00:00Z" },
+    { id: "00000000-0000-4000-8000-000000000003", job_type: "document_understanding",
+      last_error: "modellausgang-unbekannt: artikel bleibt durch CAS gesperrt", finished_at: "2026-12-25T01:00:00Z" }
+  ];
+  globalThis.fetch = async (target) => {
+    const url = new URL(target);
+    assert.equal(url.origin, "https://example.invalid");
+    if (url.pathname === "/rest/v1/helmut_jobs")
+      return Response.json(url.searchParams.has("id") ? [] : zeilen);
+    if (url.pathname === "/rest/v1/helmut_quellen_dlq") return Response.json([]);
+    throw Error("unerwarteter Pfad: " + url.pathname);
+  };
+  try {
+    const r = await jobQueueBlockiert();
+    assert.equal(r.blockiert, 4);
+    assert.equal(r.altbestand, 1);
+    assert.equal(r.aktuell, 1);
+    assert.equal(r.extern, 1);
+    assert.equal(r.gesperrt, 1);
+  } finally {
+    globalThis.fetch = fetchOriginal;
+    for (const name of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]) {
+      if (env[name] === undefined) delete process.env[name];
+      else process.env[name] = env[name];
+    }
+  }
+});
+
+test("Historische und verworfene Faelle bleiben sichtbar, aber ohne aktiven Befund; neue Fehler melden weiter", async () => {
+  const { klassifiziereUnbekanntenGrund, vorHistorischemStand } = require("../lib/helmut/befundklassen");
+  assert.equal(klassifiziereUnbekanntenGrund("validierung-fehlgeschlagen"), "verworfen");
+  assert.equal(klassifiziereUnbekanntenGrund("modellfehler:OpenAI request timeout"), "modellfehler");
+  assert.equal(klassifiziereUnbekanntenGrund("speicherfehler:x"), "speicherfehler");
+  assert.equal(klassifiziereUnbekanntenGrund("absturz-nach-modellstart"), "absturz");
+  assert.equal(vorHistorischemStand("2026-12-24T20:30:00Z"), true);
+  assert.equal(vorHistorischemStand("2026-12-24T21:40:00Z"), false);
+  assert.equal(vorHistorischemStand("2026-12-25T00:00:00Z"), false);
+
+  const altQueue = { ...queue,
+    kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 2575,
+      endgueltigFehlerAktuell: 0, endgueltigFehlerAltbestand: 2575 },
+    blockiert: { anzahl: 665, aktuell: 0 } };
+  const altCas = { verfuegbar: true,
+    zustaende: [{ zustand: "unbekannt", anzahl: 339 }],
+    ausgaenge: { gesamt: 339, aktuell: 0, altbestand: 43, verworfen: 296,
+      modellfehler: 28, speicherfehler: 6, absturz: 9, sonstig: 0 } };
+  const alt = await lese(deps({ leseQueue: async () => altQueue }, {
+    verstehenKennzahlen: async () => altCas }));
+  assert.deepEqual(alt.befunde, []);
+
+  const neu = await lese(deps({
+    leseQueue: async () => ({ ...altQueue,
+      kennzahlen: { ...altQueue.kennzahlen, endgueltigFehler: 2576, endgueltigFehlerAktuell: 1 },
+      blockiert: { anzahl: 665, aktuell: 0 } })
+  }, {
+    verstehenKennzahlen: async () => ({ ...altCas,
+      zustaende: [{ zustand: "unbekannt", anzahl: 340 }],
+      ausgaenge: { ...altCas.ausgaenge, gesamt: 340, aktuell: 1, modellfehler: 29 } })
+  }));
+  assert.deepEqual(new Set(neu.befunde), new Set([B.terminal, B.casOffen]));
+
+  const blockNeu = await lese(deps({
+    leseQueue: async () => ({ ...altQueue, blockiert: { anzahl: 666, aktuell: 1 } })
+  }, { verstehenKennzahlen: async () => altCas }));
+  assert.ok(blockNeu.befunde.includes(B.terminal));
+
+  const kaputt = await lese(deps({}, {
+    verstehenKennzahlen: async () => ({ verfuegbar: true, zustaende: [],
+      ausgaenge: { gesamt: 1, aktuell: "nicht-eine-zahl" } })
+  }));
+  assert.ok(kaputt.befunde.includes(B.casUnbekannt));
 });
 
 test("Eine nutzbare Teilfassung bleibt sichtbar. Ein Radar-Ausfall ist keine Ruhelage", async () => {
