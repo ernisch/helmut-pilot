@@ -356,30 +356,20 @@ Aussage.
 
 Diese Variablen liest NICHT der Server, sondern Betriebs-Skripte bzw.
 GitHub-Actions-Workflows. Sie gehören nicht in die geschützten Hetzner-Dienstumgebungen (Ausnahmen vermerkt),
-sondern in die Shell des Betreibers, `.env.local`, GitHub Secrets/Variables —
-**oder, für Claude-Code-Cloud-Sitzungen, die Claude-Code-Environment-Einstellungen**
-(Environment → Environment Variables).
+sondern in die Shell des Betreibers, `.env.local` oder GitHub Secrets/Variables.
 
-**Vierter Kanal — Claude Code Cloud (seit 2026-07-25, `CLAUDE.md` §4.9):**
-Produktionsrelevante Skripte, die Secrets benötigen, müssen sowohl lokal als auch in
-einer Cloud-Sitzung lauffähig sein. Eine Cloud-Sitzung läuft in einem isolierten,
-frisch geklonten Container ohne Zugriff auf die lokale Maschine des Betreibers und
-ohne persistenten Zustand über einen Neustart hinaus — eine `.env.local` kann dort
-nicht wie gewohnt abgelegt werden. Secrets erreichen den Prozess einer Cloud-Sitzung
-stattdessen als echte `process.env`-Variablen, sobald sie einmal in den
-Environment-Einstellungen der jeweiligen Claude-Code-Umgebung hinterlegt sind —
-analog zu `GITHUB_TOKEN`, das dort bereits ohne jede manuelle Eingabe verfügbar ist.
+Produktionsrelevante Skripte lesen Secrets ausschließlich über `process.env` und
+parsen keine eigene `.env.local`. Damit funktionieren sie unabhängig davon, ob die
+Variable aus Shell-Export, `.env.local`, GitHub Secret oder einer anderen
+freigegebenen Umgebung stammt. Eigene `.env.local`-Dateien werden weder in neue
+Worktrees kopiert noch ausgegeben, committet oder auf Server übertragen.
 **Niemals** Secrets in den Chat einer Sitzung eingeben oder in einen Commit
-aufnehmen. Technische Voraussetzung (bereits erfüllt, geprüft 2026-07-25): kein
-Skript in diesem Repo lädt `.env.local` selbst per `dotenv` — jedes liest Secrets
-ausschließlich über `process.env`, ist also gegenüber dem Herkunftskanal
-(Shell-Export, `.env.local`, GitHub Secret, Cloud-Environment-Variable) blind und
-funktioniert identisch, unabhängig davon, welcher der vier Kanäle die Variable
-gesetzt hat.
+aufnehmen. Zusätzliche Cloud-Entwicklungsumgebungen sind nicht vorgesehen;
+Entwicklung läuft auf dem Mac mini, alle Arbeitsbereiche liegen auf der externen SSD.
 
 | Variable | Ort (Lesestelle) | Zweck / Hinweise |
 |---|---|---|
-| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` (S) | `scripts/backup-export.js` | Pre-Seed-/Voll-Backup (read-only). Läuft identisch lokal (`.env.local`) und in einer Claude-Code-Cloud-Sitzung (Environment Variables der Cloud-Umgebung) — beide Kanäle landen gleichermaßen in `process.env`. |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` (S) | `scripts/backup-export.js` | Pre-Seed-/Voll-Backup (read-only). Läuft lokal (`.env.local`) und in CI gleichermaßen über `process.env`. |
 | `TARGET_SUPABASE_SERVICE_ROLE_KEY` (S) | `scripts/restore-drill.js` | Service-Role-Key des ZIEL-Testprojekts für die Restore-Übung (die Ziel-URL kommt als CLI-Argument `--target-url`, nicht als Env). Nur ad hoc in der Shell setzen, nie persistieren. Darf NIE der Production-Key sein. |
 | `VERCEL_TOKEN` (S) | vercel-CLI (historisch; das Skript `scripts/vercel-deploy.sh` ist entfernt, #1690) | **Historisch seit 14.12.2026, kein Deploymentweg mehr.** Früherer CLI-/CI-Zugang zum Vercel-Account; Widerruf gehört zur freigegebenen Stilllegung der Altprojekte ([Umschaltplan](vercel-abloesung-umstellung-20261214.md)). Wird von keinem Repo-Code direkt gelesen; Erzeugung/Widerruf unter vercel.com → Account → Tokens. Rotationspflichtig (secret-rotation.md). **Wichtig — der Token allein genügt nicht (gemessen 2026-07-26, erneut 2026-08-03):** in einer Claude-Code-Cloud-Sitzung sperrt die Egress-Richtlinie `api.vercel.com`, `vercel.com` und `mcp.vercel.com` (`CONNECT → HTTP 403`). Die Vercel CLI liest den Token zwar selbstständig aus `process.env`, scheitert damit aber schon bei einem **rein lesenden** `project ls` (`fetch failed`); der Vercel-MCP-Server ist authentifiziert (Teams, Projekte, Deployments, Runtime-Logs), hat aber **kein** Environment-Werkzeug und **keinen** Redeploy. **Eine Vercel-Env-Änderung ist deshalb nur möglich, wenn Token UND geöffneter Egress zu `api.vercel.com` zusammenkommen — sonst bleibt jede Flag-Aktivierung Betreiberaktion über die Vercel-Oberfläche.** Belege: [`berlin-aktivierung.md`](berlin-aktivierung.md) §20.3 (`HELMUT_LANDESMODULE`, sechs Kanäle), [`vorgangskontext.md`](vorgangskontext.md) §7.3 (`HELMUT_CRON_GLOBALABRUF`). Ein Umgehen der 403-Ablehnung ist untersagt und wurde nicht versucht. |
 | `HELMUT_CRON_SECRET` (S, GitHub-Secret) | `.github/workflows/briefing-watchdog.yml` | GitHub-Seite der `CRON_SECRET`-Doppelpflege — musste früher wertgleich mit `CRON_SECRET` in Vercel sein. Seit 14.12.2026 sind die Cron-Endpunkte öffentlich nicht erreichbar; der alte GitHub-Cron-Monitor bleibt laut [Umschaltplan](vercel-abloesung-umstellung-20261214.md) pausiert. |

@@ -3,27 +3,30 @@
 **Neu hier? Zuerst [Hier weitermachen](docs/WEITERMACHEN.md) lesen.** Ist eine Aufgabe fertig oder bleibt sie liegen, dort Erledigtes streichen und den nächsten Schritt eintragen,
 im selben PR wie die Arbeit. Kurz; was gemacht wurde, steht schon in GitHub.
 
-Stand 23.12.2026. Diese Datei regelt Arbeitsweise und Freigaben.
-[CLAUDE.md](CLAUDE.md) enthält technische Regeln, [CURRENT_STATE.md](docs/CURRENT_STATE.md)
+Stand 24.12.2026. Diese Datei regelt Arbeitsweise, KI-Auswahl, Zusammenarbeit und Freigaben.
+[CLAUDE.md](CLAUDE.md) enthält dauerhafte technische Regeln (Dateiname historisch, gilt für jede KI und jede Person),
+[CURRENT_STATE.md](docs/CURRENT_STATE.md)
 den belegten Betriebsstand und [ARCHITECTURE.md](docs/ARCHITECTURE.md) die Dienste.
 Hetzner betreibt Website, App/API, Quellenworker und private Briefingdienste.
-GitHub `ernisch/helmut-pilot`, Branch `main`, ist die gemeinsame Codebasis.
+GitHub `ernisch/helmut-pilot`, Branch `main`, ist die zentrale Codebasis und Wissensquelle.
 
 ## Verbindlicher lokaler Arbeitsablauf vom 28.11.2026
 
-1. Vor Änderungen Arbeitsbaum, Index, Zusatzdateien (auch ignorierte), Worktrees,
-   relevante offene PRs und laufende Arbeit prüfen. Zed-Dateibindungen mit
-   `python3 scripts/helmut-zed.py active` lesen. Betroffene fremde Arbeit vor
+1. Zentrale Entwicklungsumgebung ist der Mac mini. Sämtliche HELMUT-Arbeitsbereiche
+   liegen auf der externen SSD: Repository (`/Volumes/External/Helmut`), Worktrees,
+   Artefakte und lokale Prüfstände. Keine zusätzlichen Arbeitsumgebungen oder
+   Cloud-Entwicklung ohne konkrete Freigabe.
+2. Vor Änderungen Arbeitsbaum, Index, Zusatzdateien (auch ignorierte), Worktrees,
+   relevante offene PRs und laufende Arbeit prüfen. Betroffene fremde Arbeit vor
    Checkout oder Update nachvollziehbar sichern und die Sicherung rücklesen.
    Git-Patches und SHA256-Dateimanifest verwenden. Private Dateien verschlüsselt
    außerhalb von Git sichern.
-2. `origin` prüfen und `git fetch origin` ausführen. Entwicklung auf dem Mac,
-   unabhängig vom Werkzeug (z. B. Codex, Claude Code, geschütztes Zed). Vom aktuellen
-   `origin/main` auf einem eigenen Branch beginnen. Bei offenen Änderungen oder paralleler Arbeit
-   einen getrennten Worktree verwenden. Lokalen `main` nur sauber und
-   kollisionsfrei per Fast-Forward aktualisieren. Kein Reset, Clean, Force-Push
-   oder automatisches Stash/Pop.
-3. Nur den Auftragsdiff prüfen, stagen und committen. Geschützte vorhandene
+3. `origin` prüfen und `git fetch origin` ausführen. Vom aktuellen `origin/main`
+   auf einem eigenen Branch beginnen. Bei offenen Änderungen oder paralleler Arbeit
+   einen getrennten Worktree auf der externen SSD verwenden. Lokalen `main` nur
+   sauber und kollisionsfrei per Fast-Forward aktualisieren. Kein Reset, Clean,
+   Force-Push oder automatisches Stash/Pop.
+4. Nur den Auftragsdiff prüfen, stagen und committen. Geschützte vorhandene
    Zugänge nutzen. Hetzner dient dem Betrieb. Befehle und Sicherungsschritte
    stehen im [Mac-Arbeitsablauf](docs/betrieb/mac-arbeitsablauf-20261128.md).
 
@@ -68,28 +71,36 @@ lesend klären, bevor weitere Schritte folgen.
 Lokal immer über `node scripts/lokal.js`, passend zum Diff. GitHub muss am exakten
 PR-Kopf beide Checks grün melden, **Syntax + Offline-Suiten** und
 **Browser-/Mobile-Smoke (Chromium)**. Der vorhandene Prüfplan wählt die nötigen
-Teilschritte. Bewusste Skips und wiederverwendete Belege so benennen. Historische
-500er-Läufe sowie neue Production100-/Production500-Lasttests bleiben gesperrt.
+Teilschritte; reine Dokumentation nutzt die vorhandene Doku-Prüfung ohne unnötigen
+Volllauf. Keine unnötigen Tests, Läufe oder Deployments. Bewusste Skips und
+wiederverwendete Belege so benennen. Historische 500er-Läufe sowie neue
+Production100-/Production500-Lasttests bleiben gesperrt.
 [Technische Prüfvorgaben](CLAUDE.md#6--branches-tests-pull-requests-review)
 
-## Geschützte Modellauswahl und Zusammenarbeit
+## KI-Auswahl, Schutzgrenzen und Zusammenarbeit
 
-Der Betreiber wählt Modell und Denkstufe. GPT und Claude sind zulässig.
-[DeepSeek Flash](https://github.com/ernisch/helmut-pilot/issues/1687) ist das einzige
-zugelassene DeepSeek-Modell, auch für komplexe Aufgaben. Flash nur im geschützten
-Ablauf mit freigegebenen, bereinigten, hashgebundenen Textdateien sowie technisch
-begrenztem Datei-, Werkzeug- und Kostenzugriff einsetzen. Produktionsdaten,
-personenbezogene Daten, private Originale, Logs, Secrets und Zugänge bleiben
-außerhalb externer Modelle. Bei unklarem Ausgang stoppen und Reservierungen
-erhalten. Keine automatische Wiederholung oder Anbieterumleitung.
-[Geschützter Arbeitsablauf](docs/betrieb/mac-arbeitsablauf-20261128.md)
+Der Betreiber wählt KI und Denkstufe. Jede eingesetzte KI hält die einheitlichen
+Qualitäts-, Datenschutz- und Kostengrenzen ein. Produktive Architekturfakten
+(z. B. Azure OpenAI als produktiver Modellanbieter) sind keine Vorgabe für die
+Entwicklungs-KI.
 
-Ein Auftrag hat eine ausführende Umgebung. Bei Wechsel Aufgabe und Belege
-geordnet übergeben. Zed-Ergebnisse vor Integration unabhängig am exakten Diff
-und anhand der Hosttests prüfen. Nur bei konkretem Zeitgewinn parallelisieren.
-Bis zu drei unabhängige Agenten insgesamt mit klar abgegrenztem Auftrag, eigenem
-Branch und getrenntem Schreibbereich. Vor dem Start Aufgabe, Schreibbereich,
-Modell und Denkstufe nennen.
+Produktionsdaten, personenbezogene Daten, private Originale, Logs, Secrets und
+Zugänge bleiben außerhalb externer Modelle. Externe Modelle dürfen nur mit
+freigegebenen, bereinigten Inhalten und technisch begrenztem Datei-, Werkzeug- und
+Kostenzugriff arbeiten. Vor einem direkten externen Modellaufruf Zugriffsumfang
+und wirksame Kostenbegrenzung prüfen. Bei unklarem Ausgang den betroffenen Lauf
+stoppen und Quittungen und Reservierungen erhalten. Kein automatischer
+Wiederholungsversuch oder Anbieterwechsel.
+[Datenschutz- und Kostengrenzen](docs/betrieb/mac-arbeitsablauf-20261128.md#datenschutz-und-kostengrenzen)
+
+Ein Auftrag hat eine ausführende Umgebung. Bei Wechsel zwischen KI-Systemen oder
+Arbeitsumgebungen Aufgabe und Belege geordnet übergeben: Ziel, exakter Kopf/Commit,
+Diff, Prüfbelege, offene Punkte und nächster Schritt. Fremde Arbeit vorher sichern.
+Ergebnisse eines anderen KI-Systems vor Integration unabhängig am exakten Diff und
+anhand echter Hosttests prüfen. Nur bei konkretem Zeitgewinn parallelisieren. Bis zu
+drei unabhängige Agenten insgesamt mit klar abgegrenztem Auftrag, eigenem Branch und
+getrenntem Schreibbereich. Vor dem Start Aufgabe, Schreibbereich, KI und Denkstufe
+nennen.
 
 ## Produkt und Daten
 

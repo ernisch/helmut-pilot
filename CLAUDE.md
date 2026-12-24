@@ -2,16 +2,19 @@
 
 Gilt für jede KI und jede Person. Aktuelle Aufgaben: [docs/WEITERMACHEN.md](docs/WEITERMACHEN.md).
 
-Stand: 14.12.2026. Arbeitsweise, Leseumfang, Agentenzusammenarbeit und Freigaben
-stehen ausschliesslich in [AGENTS.md](AGENTS.md); bei Ueberschneidung gilt `AGENTS.md`.
+Stand: 24.12.2026. Arbeitsweise, KI-Auswahl, Agentenzusammenarbeit und Freigaben
+stehen in [AGENTS.md](AGENTS.md); CLAUDE.md ergänzt dauerhafte technische Regeln.
+Bei Überschneidung gilt `AGENTS.md`.
 Produktprinzipien: [START_HERE.md](docs/START_HERE.md). Aktueller Betrieb und Belege:
-[CURRENT_STATE.md](docs/CURRENT_STATE.md). Normalbetrieb seit 14.12.2026: Website, App, API, Quellenworker und private Ausgabetimer auf Hetzner, Supabase für Datenbank und Auth, Azure OpenAI für KI, Dogado für DNS. [ARCHITECTURE.md](docs/ARCHITECTURE.md) und [Hostingwechsel #1685](https://github.com/ernisch/helmut-pilot/pull/1685). Der ehemalige Hostinganbieter ist kein Betriebs- oder regulärer Rückweg; [Hetzner-Rückweg](docs/betrieb/deploy-rollback.md). Historie ist kein aktueller Auftrag.
+[CURRENT_STATE.md](docs/CURRENT_STATE.md). Normalbetrieb seit 14.12.2026: Website, App, API, Quellenworker und private Ausgabetimer auf Hetzner, Supabase für Datenbank und Auth, Azure OpenAI für die produktive KI-Verarbeitung, Dogado für DNS. [ARCHITECTURE.md](docs/ARCHITECTURE.md) und [Hostingwechsel #1685](https://github.com/ernisch/helmut-pilot/pull/1685). Der ehemalige Hostinganbieter ist kein Betriebs- oder regulärer Rückweg; [Hetzner-Rückweg](docs/betrieb/deploy-rollback.md). Historie ist kein aktueller Auftrag.
 
 ## 2 · Lokale Entwicklung und GitHub-Synchronisation
 
-[AGENTS.md](AGENTS.md) regelt Arbeitsablauf, Modelle, GitHub und Freigaben.
+[AGENTS.md](AGENTS.md) regelt Arbeitsablauf, KI-Auswahl, GitHub und Freigaben.
+Zentrale Entwicklungsumgebung ist der Mac mini; alle HELMUT-Arbeitsbereiche
+(Repository, Worktrees, Artefakte, lokale Prüfstände) liegen auf der externen SSD.
 [Mac-Arbeitsablauf](docs/betrieb/mac-arbeitsablauf-20261128.md) führt die Befehle
-für Git, Sicherung und geschützte Entwicklung. Produktion lesend mit den
+für Git, Sicherung und lokale Entwicklung. Produktion lesend mit den
 vorhandenen Zugängen prüfen und lokale Tests über `scripts/lokal.js` ausführen.
 
 ## 3 · Aufgabenabhängige Zusatzlektüre
@@ -89,6 +92,7 @@ Nur passende Abschnitte lesen; keine pauschale Volllektüre oder Repository-Inve
   Production bereits **gescheitert** (siehe `CURRENT_STATE.md` §10, F-3)
 - Retention/Löschung scharfschalten (`HELMUT_RETENTION_EXECUTE`)
 - Umschreiben der Git-Historie / Force-Push auf `main`
+- Einrichten zusätzlicher Arbeits- oder Cloud-Umgebungen
 - Löschen von Dokumenten oder Ändern grundlegender Architekturentscheidungen
 
 Bei allem darüber hinaus gilt: **autonom arbeiten**, solange die Änderung sicher,
@@ -96,25 +100,21 @@ reversibel und eindeutig sinnvoll ist.
 
 ## 6 · Branches, Tests, Pull Requests, Review
 
-Flash ist das einzige für HELMUT freigegebene DeepSeek-Entwicklungsmodell,
-einschließlich komplexer Aufgaben und Orchestrierung im geschützten Ablauf.
-Pro ist für jeden neuen Auftrag ausgeschlossen, auch als Fallback oder
-Unteragent. GPT und Claude bleiben zulässig, Azure OpenAI bleibt produktiver
-Modellanbieter und der Hybridrouter bleibt deaktiviert. Vor einem direkten
-externen Modellaufruf Zugriffsumfang und wirksame Kostenbegrenzung prüfen. Bei unklarem
-Ausgang den betroffenen Lauf stoppen und Quittungen und Reservierungen erhalten.
-Kein automatischer Wiederholungsversuch oder Anbieterwechsel.
+KI- und Werkzeugwahl, Schutzgrenzen, Zusammenarbeit und Freigaben stehen in
+[AGENTS.md](AGENTS.md). Azure OpenAI ist produktiver Modellanbieter, keine Vorgabe
+für Entwicklungs-KI.
 
-Unabhaengige technische Abnahme prueft bei sicherheitsrelevanter und in Zed
-umgesetzter Arbeit den exakten Diff und die echten Hosttestbelege. Der Pruefer
-nimmt keine eigenen Aenderungen ab. Tatsaechliche Modellaufrufe und Kosten
-anhand der Quittungen ausweisen. Fehlende Angaben bleiben als solche sichtbar.
-[Direkte Nutzung und Schutzgrenzen](docs/betrieb/mac-arbeitsablauf-20261128.md#direktes-deepseek-in-codex).
+Unabhaengige technische Abnahme prueft bei sicherheitsrelevanter Arbeit und bei
+Ergebnissen eines anderen KI-Systems den exakten Diff und die echten Hosttestbelege.
+Wer selbst aendert oder erstellt, nimmt nicht ab. Tatsaechliche Modellaufrufe und
+Kosten anhand der Quittungen ausweisen; fehlende Angaben bleiben als solche sichtbar.
+[Datenschutz- und Kostengrenzen](docs/betrieb/mac-arbeitsablauf-20261128.md#datenschutz-und-kostengrenzen).
 
 Eigener Branch und PR, nie direkt auf `main`. Vollautomatischer Push/Merge und
 Nachkontrolle richten sich ausschliesslich nach der Dauerfreigabe in `AGENTS.md`.
 PR-Text nennt Problem/Aenderung, echte Pruefergebnisse, Risiko, Rueckweg und Umfang.
-Nur auftragsrelevante Tests; keine pauschalen lokalen Doppelpruefungen der Pflicht-CI.
+Gezielte auftragsrelevante Tests; keine pauschalen lokalen Doppelpruefungen der
+Pflicht-CI und bei reiner Dokumentation kein Volllauf.
 Gezielte lokale Befehle jeweils mit dem folgenden Schutzstarter verwenden:
 `node scripts/lokal.js -- node scripts/run-offline-tests.js` (Standard),
 `--bereich <name>`/`--aendert` (Bereich) oder

@@ -323,15 +323,19 @@ zusätzlich die vorhandene 16-MiB-Worker-Heapprobe und die Pool-Engpassprobe (ei
 9. **Nicht Teil der Umgebung:** Vercel-Frontend-Auslieferung, Browser-/Mobile-Smoke (laufen weiter in der Pflicht-CI),
    Hetzner-Deploy-Mechanik (`infra/hetzner`), Mail, GitHub-Workflows.
 
-## Sicherheitsgrenzen der Agenten
+## Sicherheitsgrenzen der Arbeitsumgebung
 
-* **Codex:** Die Standard-Sandbox verweigerte Loopback und das Starten des zusätzlichen macOS-Profils. Der konkret
-  freigegebene Hostbefehl lief mit der separaten Prüfstands-Netzsperre. Reine Offline-Tests ohne Ports laufen regulär
-  im Codex-Sandboxmodus. Das Frontend bleibt über den separaten Browser-/Mobile-Smoke prüfbar. Die direkten
-  Prüfstandsbefehle brauchen keinen npm-Alias. Damit bleibt `package.json` außerhalb des Diffs für den automatischen Hetzner-Worker-Wechsel.
-* **Zed** (geschützter Arbeitsbereich ohne Git, ohne Netz, nur freigegebene Textdateien) startet die Umgebung **nicht**.
-  Übergabe an Zed nur als bereinigter Auftragstext; `ergebnis.md` enthält weder Datensätze noch Geheimnisse (nur Zähler,
-  Prüfungsnamen, Fehlertexte des Prüfstands). Freigabe der konkreten Inhalte bleibt beim Betreiber.
+* Alle HELMUT-Arbeitsbereiche einschließlich des lokalen Prüfstands liegen auf der externen SSD im jeweiligen
+  Checkout. Es gibt keine Parallelversion und keine zusätzlichen Arbeits- oder Cloud-Umgebungen.
+* Die Umgebung nutzt die vorhandene macOS-Netzsperre. Befehle, die Loopback oder das zusätzliche macOS-Profil
+  benötigen, laufen nur über die vorgesehenen Prüfstandsbefehle und die dokumentierte Freigabe; Schutzgrenzen
+  werden niemals global abgeschaltet. Reine Offline-Tests ohne Ports laufen über `scripts/lokal.js`; das Frontend
+  bleibt über den separaten Browser-/Mobile-Smoke prüfbar. Die direkten Prüfstandsbefehle brauchen keinen
+  npm-Alias. Damit bleibt `package.json` außerhalb des Diffs für den automatischen Hetzner-Worker-Wechsel.
+* Externe Modelle oder andere KI-Systeme erhalten keine Git-Metadaten, keine personenbezogenen Daten, privaten
+  Originale, Logs, Secrets oder Produktionszugänge. Eine Übergabe erfolgt nur als bereinigter Auftragstext;
+  `ergebnis.md` enthält weder Datensätze noch Geheimnisse (nur Zähler, Prüfungsnamen, Fehlertexte des Prüfstands).
+  Die Freigabe der konkreten Inhalte bleibt beim Betreiber.
 * Nichts hiervon ist eine Freigabe für Production, Migrationen, Flags, Kosten oder Deployments.
 
 ## Synchronisation mit GitHub

@@ -66,8 +66,8 @@ Nur nach Betreiberfreigabe.
 
 ## Vor dem ersten Schritt lesen
 
-1. [AGENTS.md](../AGENTS.md): Arbeitsweise und Freigaben.
-2. [CLAUDE.md](../CLAUDE.md): technische Sicherheitsregeln. Gilt für **jede** KI, trotz des Namens.
+1. [AGENTS.md](../AGENTS.md): Arbeitsweise, KI-Auswahl, Zusammenarbeit und Freigaben. Der Betreiber wählt KI und Denkstufe; Entwicklung läuft auf dem Mac mini, alle HELMUT-Arbeitsbereiche liegen auf der externen SSD.
+2. [CLAUDE.md](../CLAUDE.md): technische Sicherheitsregeln. Gilt für **jede** KI und jede Person, trotz des historischen Dateinamens.
 3. Nur passend zur Aufgabe: [Stand](CURRENT_STATE.md), [Architektur](ARCHITECTURE.md), [Produkt](START_HERE.md).
 
 `docs/betrieb/` und `docs/archive/` sind Belege. Nicht komplett lesen, nur gezielt suchen.
