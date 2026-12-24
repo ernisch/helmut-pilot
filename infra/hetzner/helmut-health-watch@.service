@@ -1,5 +1,5 @@
 [Unit]
-Description=HELMUT rein lesende Betriebsüberwachung (%i)
+Description=HELMUT lesende Betriebsüberwachung mit Alarmzustellung (%i)
 After=network-online.target
 
 [Service]
@@ -10,7 +10,10 @@ WorkingDirectory=/opt/helmut/app
 EnvironmentFile=/etc/helmut/app.env
 UnsetEnvironment=CRON_SECRET AZURE_OPENAI_KEY AZURE_OPENAI_API_KEY AZURE_OPENAI_ENDPOINT OPENAI_API_KEY HELMUT_EMBEDDING_API_KEY
 ExecStart=/usr/bin/node /opt/helmut/app/scripts/health-watch-check.js %i
-TimeoutStartSec=30
+# Prüfung wie bisher bis 30 s, dazu Zählung und Zustellung mit zwei Wiederholungen
+TimeoutStartSec=90
+StateDirectory=helmut-health-watch
+StateDirectoryMode=0700
 StandardError=journal
 SyslogIdentifier=helmut-health-watch
 UMask=0077

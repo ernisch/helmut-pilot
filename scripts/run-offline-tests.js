@@ -463,6 +463,7 @@ const MORGENPFLICHT = new Set([
   "quellen-inhaltsversorgung-queue-test.js",
   "verarbeitungskern-artikel-test.js",
   "health-watch-test.js",
+  "health-watch-alarm-test.js",
   "health-watch-supabase-test.js",
   "admin-einfach-test.js",
   "app-start-ausfall-test.js",
