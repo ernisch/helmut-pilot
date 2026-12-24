@@ -253,13 +253,13 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
         return a.gebunden && a.vollstaendig === !teilweise && a.lage.sichtbareVorgaenge
           && a.briefing.sichtbarerFachinhalt && a.radar.vorhanden && a.radar.sichtbareSignale
           && (teilweise ? a.paket === "teilweise" && a.fehler.includes("quellenversorgung-unvollstaendig")
-            && a.briefing.sichtbareQuellenluecke : !a.briefing.sichtbareQuellenluecke)
+            && a.briefing.quellenluecke : !a.briefing.quellenluecke) && a.briefing.nurStandSichtbar
           && (i === 0 || !plenumVerspaetet ? Date.parse(a.paketErzeugtAm) <= frist
             && a.paketErzeugtAm === kundenausgaben[0].paketErzeugtAm : Date.parse(a.paketErzeugtAm) > frist);
       })
       && (!vorher || Date.parse(kundenausgaben[0].paketErzeugtAm) > Date.parse(vorher.kundenausgaben[0].paketErzeugtAm)),
-    artikelLueckeSichtbar: kundenausgaben.every(a => a.briefing.sichtbareArtikelLuecke === erwartetTeil
-      && a.kundenstart?.briefing.sichtbareArtikelLuecke === erwartetTeil),
+    artikelLueckeBelegt: kundenausgaben.every(a => a.briefing.artikelLuecken === Number(erwartetTeil)
+      && a.kundenstart?.briefing.artikelLuecken === Number(erwartetTeil) && a.kundenstart.briefing.nurStandSichtbar),
     plenumNachzug: !plenumVerspaetet || quellen.some(q => q.quelle === "bt-termine-plenum"
       && q.belegHash && q.verspaetet && q.abruf === "terminstand") && kundenausgaben.slice(1).every(a => a.vollstaendig),
     amtlicherErsatz: plenumVerspaetet
@@ -274,7 +274,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     kundenstartQuittungsgebunden: kundenausgaben.every(a => a.kundenstart?.gebunden
       && /^[a-f0-9]{64}$/.test(a.paketHash || "") && a.kundenstart.paketHash === a.paketHash
       && a.kundenstart.paketErzeugtAm === a.paketErzeugtAm && a.kundenstart.vollstaendig === a.vollstaendig
-      && a.kundenstart.briefing.sichtbareQuellenluecke === a.briefing.sichtbareQuellenluecke
+      && a.kundenstart.briefing.quellenluecke === a.briefing.quellenluecke
       && a.kundenstart.lage.sichtbareVorgaenge && a.kundenstart.briefing.sichtbarerFachinhalt),
     keineTechnischenLaufabbrueche: bericht.laeufe.every(l => l.ok === true || l.lage?.vollstaendig || belegtTeilweise(l)
       || (morgenTeil && dipEhrlich && l.grund === "morgenversorgung-unvollstaendig"

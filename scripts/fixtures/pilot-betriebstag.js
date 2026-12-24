@@ -75,8 +75,8 @@ function abschluss({ tagesbericht, morgenstand, kundenausgaben, transport, note,
   assert.equal(kundenausgaben.at(-1).gelesenAm.slice(0, 19), stichtag.slice(0, 19));
   assert.deepEqual(transport.unbekannt, []);
   assert(kundenausgaben.every(a => a.gebunden && !a.vollstaendig && a.lage.sichtbareVorgaenge
-    && a.briefing.sichtbarerFachinhalt && a.briefing.sichtbareQuellenluecke && a.radar.sichtbaresAusschussoriginal
-    && a.kundenstart?.paketHash === a.paketHash && a.kundenstart?.briefing.sichtbareQuellenluecke
+    && a.briefing.sichtbarerFachinhalt && a.briefing.quellenluecke && a.briefing.nurStandSichtbar && a.radar.sichtbaresAusschussoriginal
+    && a.kundenstart?.paketHash === a.paketHash && a.kundenstart?.briefing.quellenluecke && a.kundenstart.briefing.nurStandSichtbar
     && a.kundenstart?.buero?.quellengebunden && a.kundenstart.buero.sichtbareThemen === a.kundenstart.buero.themen
     && a.kundenstart.buero.sichtbarerLeerzustand === (a.kundenstart.buero.themen === 0)));
   assert(morgenstand?.lageQuellenGebunden && morgenstand?.mitDipBeleg);

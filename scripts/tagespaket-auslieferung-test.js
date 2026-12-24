@@ -1531,6 +1531,13 @@ function bindeTeststand(f) {
     A.match(kunde.briefing, /data-ui-stand[\s\S]*?Stand: gestern, \d{2}:\d{2} Uhr/); A.match(kunde.briefing, /Synthetischer Vorgang von gestern/);
     A.doesNotMatch(kunde.briefing, /Stand: heute|nicht verfügbar|teilweise|unvollständig/);
     A.match(kunde.lage, /data-lage-stand>Stand: gestern/);
+    // Messer des produktionsnahen Prüfstands: erkennt den reinen Stand und jede zurückgekehrte Lückenanzeige.
+    const Q = require("./lib/quellenluecke"), kopf = { versorgung: { version: 1, zustand: "offen", informationsluecken: ["Landtag (Beispiel)"] } };
+    A.equal(Q.quellenluecke(kopf), true); A.equal(Q.quellenluecke(null), false); A.equal(Q.quellenluecke(null, ["quellenversorgung-unvollstaendig"]), true);
+    A.equal(Q.nurStandSichtbar(kunde.briefing, kopf), true);
+    for (const zusatz of ["Landtag (Beispiel)", "<p>Teilfassung erstellt: heute</p>", "<p>1 Artikel konnte nicht ausgewertet werden.</p>"])
+      A.equal(Q.nurStandSichtbar(kunde.briefing + zusatz, kopf), false, zusatz);
+    A.equal(Q.nurStandSichtbar(kunde.briefing.replace("Stand: gestern", "gestern"), kopf), false);
     const ohne = require("./lib/briefing-ansichten")({ ...antwort, vortagBriefing: undefined }, spaeter.toISOString(), profile).html;
     A.doesNotMatch(ohne.briefing, /data-ui-stand/); A.match(ohne.briefing, /Ihr Briefing für heute wird noch erstellt\./);
     A.match(ohne.lage, /data-lage-stand>Stand: gestern/);
