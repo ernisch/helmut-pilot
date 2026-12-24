@@ -389,7 +389,7 @@ async function run({browser=false,evidenceDir=null}={}){
    assert.equal(briefingSummary(await api.load()).ready,0);
   });
   await check('Fehlerliste der Quellen nennt Grund und Aufgabe und meldet ohne Befund nie Ruhe',async()=>{
-   const {sourceProblems,customerGaps}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/versorgung.mjs')));
+   const {sourceProblems,customerGaps,gapSummary}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/versorgung.mjs')));
    for(const s of [null,{},{verfuegbar:true},{verfuegbar:true,stoerungen:{verfuegbar:false,handlungsbedarf:[]}},{verfuegbar:false,stoerungen:{verfuegbar:true,handlungsbedarf:[]}}]){
     const r=sourceProblems(s);assert.equal(r.known,false);assert.equal(r.title,'Der Stand der Quellen ist nicht bestätigt.');
    }
@@ -406,6 +406,11 @@ async function run({browser=false,evidenceDir=null}={}){
    assert.deepEqual(customerGaps(lage({zustand:'offen',themen:['Landtag'],artikel:2})),[{id:'u1',name:'Erfundene Person',topics:['Landtag'],articles:2}]);
    assert.equal(customerGaps(lage({zustand:'unbekannt',themen:[],artikel:0})).length,1,'Unbekannt bleibt sichtbar');
    assert.deepEqual(customerGaps(lage({zustand:'kein-bekannter-rueckstand',themen:[],artikel:0})),[]);
+   const g=(name,topics=[],articles=0)=>({id:name,name,topics,articles});
+   assert.equal(gapSummary([]),null);
+   assert.deepEqual(gapSummary([g('A',['Landtag']),g('B')]),{title:'Einem Kunden fehlt heute etwas im Briefing.',text:'A'});
+   assert.deepEqual(gapSummary([g('B')]),{title:'Bei einem Kunden ist der Quellenstand noch offen.',text:'B'},'Unbekannt gilt nicht als fehlend');
+   assert.deepEqual(gapSummary(['A','B','C','D','E'].map(n=>g(n,[],1))),{title:'5 Kunden fehlt heute etwas im Briefing.',text:'A, B, C und 2 weitere'});
    assert.deepEqual(customerGaps(lage(null)),[]);assert.deepEqual(customerGaps(lage({zustand:'offen',themen:['Landtag'],artikel:2},false)),[]);
   });
   await check('Abgewiesener Quellenstart raeumt die Auftragskennung auf und entzieht Schreibzugriff',async()=>{
@@ -612,7 +617,7 @@ async function run({browser=false,evidenceDir=null}={}){
    });
    await context.unroute(budgetPattern);
    await page.setViewportSize({width:1440,height:1000});
-   await page.locator('[data-action="settings"]').click();await page.locator('[data-setting="sources"]').click();
+   await page.locator('[data-action="settings"]').click();await page.locator('[data-setting="sources"]:not([data-gaps])').click();
    await page.locator('.source-details > summary').click();
    await page.getByText('Der Quellenstand konnte noch nicht bestätigt werden.',{exact:true}).waitFor();
    await check('Fehlende Quelldaten sind ein erklaerter Zustand mit echtem Detailzugang',async()=>{assert.equal(await page.locator('a[href="/verwaltung/#/betrieb/quellen"]').count(),1);assert.equal(await page.getByText('Quellenzugänge',{exact:true}).count(),0);});
@@ -645,7 +650,7 @@ async function run({browser=false,evidenceDir=null}={}){
    const beforeLoss=sourcePosts;
    loseSource=true;await page.locator('[data-action="source-start"]').click();await page.getByRole('status').filter({hasText:'Der Abschluss ist noch offen.'}).waitFor();
    await check('Verlorene Startantwort bleibt offen und verhindert einen blinden Neustart',async()=>{assert.equal(sourcePosts,beforeLoss+1);assert.equal(await page.locator('[data-action="source-start"]').isDisabled(),true);assert.ok(await page.evaluate(()=>sessionStorage.getItem('helmut-admin-quellenauftrag-v1')));});
-   await page.reload();await page.getByRole('heading',{name:'Auf einen Blick.',exact:true}).waitFor();await page.locator('[data-setting="sources"]').click();await page.getByRole('heading',{name:'Quellenlauf abgeschlossen.',exact:true}).waitFor();
+   await page.reload();await page.getByRole('heading',{name:'Auf einen Blick.',exact:true}).waitFor();await page.locator('[data-setting="sources"]:not([data-gaps])').click();await page.getByRole('heading',{name:'Quellenlauf abgeschlossen.',exact:true}).waitFor();
    await check('Reload liest denselben Auftrag und startet keinen zweiten Lauf',async()=>{assert.equal(sourcePosts,beforeLoss+1);assert.equal(await page.evaluate(()=>sessionStorage.getItem('helmut-admin-quellenauftrag-v1')),null);});
    await context.unroute(sourcePattern);
    assert.ok(consoleErrors.every(message=>message.includes('502 (Bad Gateway)')||message.includes('503 (Service Unavailable)')),'Nur die synthetischen HTTP502-/503-Faelle duerfen Konsolenhinweise erzeugen');consoleErrors.length=0;
@@ -653,7 +658,7 @@ async function run({browser=false,evidenceDir=null}={}){
    await sourceAuth.addCookies([{name:'helmut_session',value:cookie.slice(cookie.indexOf('=')+1),url:base}]);
    await sourceAuth.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
    await sourceAuth.route('**/api/admin/quellenlauf*',route=>route.fulfill({status:401,contentType:'application/json',body:'{}'}));
-   const sourceAuthPage=await sourceAuth.newPage();await sourceAuthPage.goto(base+'/verwaltung/einfach/');await sourceAuthPage.locator('[data-setting="sources"]').click();await sourceAuthPage.locator('[data-action="source-start"]').click();await sourceAuthPage.getByRole('heading',{name:'Bitte melden Sie sich erneut an.',exact:true}).waitFor();
+   const sourceAuthPage=await sourceAuth.newPage();await sourceAuthPage.goto(base+'/verwaltung/einfach/');await sourceAuthPage.locator('[data-setting="sources"]:not([data-gaps])').click();await sourceAuthPage.locator('[data-action="source-start"]').click();await sourceAuthPage.getByRole('heading',{name:'Bitte melden Sie sich erneut an.',exact:true}).waitFor();
    await check('Sitzungsverlust beim Quellenstart entfernt Kundendaten und den sicher abgewiesenen Auftrag',async()=>{assert.doesNotMatch(await sourceAuthPage.locator('main').innerText(),/Fiktiver|example.invalid/);assert.equal(await sourceAuthPage.evaluate(()=>sessionStorage.getItem('helmut-admin-quellenauftrag-v1')),null);});
    await sourceAuth.close();
    assert.deepEqual(consoleErrors,[]);

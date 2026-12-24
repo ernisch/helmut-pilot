@@ -65,7 +65,7 @@ const dir=process.argv[2]?path.resolve(process.argv[2]):path.resolve(__dirname,'
   await page.locator('[data-action="source-start"]').click();await page.getByRole('heading',{name:'Quellenlauf abgeschlossen.',exact:true}).waitFor();
   check('Simulierter Quellenabschluss laesst fehlende Kundenbriefings offen',await page.locator('.check').filter({hasText:'Heute bereit'}).innerText().then(t=>t.includes('1 von')));
   for(const width of [1440,390,360,320]){await page.setViewportSize({width,height:1000});check('Quellenversorgung ohne Ueberlauf bei '+width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));if(width===390||width===1440){await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(dir,'vorschau-quellen-'+(width===390?'mobil':'desktop')+'.png'),fullPage:true});}}
-  await page.locator('[data-nav="overview"]').click();check('Versorgungsstand ist von der Uebersicht direkt erreichbar',await page.locator('.supply-overview [data-setting="sources"]').count()===1);
+  await page.locator('[data-nav="overview"]').click();check('Versorgungsstand ist von der Uebersicht direkt erreichbar',await page.locator('.supply-overview [data-setting="sources"]:not([data-gaps])').count()===1);
   check('Keine JavaScriptfehler',errors.length===0);check('Keine App-/Netzwerkverbindung',external.length===0);
   fs.writeFileSync(path.join(dir,'vorschau-v2-pruefung.json'),JSON.stringify({status:'PASS',observedAt:new Date().toISOString(),checks,pageErrors:errors,externalRequests:external.length,scope:'Export derselben Appkomponente mit fiktivem Beispieladapter; keine echten Appdaten'},null,2)+'\n');
  }finally{await browser.close();}
