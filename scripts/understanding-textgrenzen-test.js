@@ -71,9 +71,18 @@ async function test(name, fn) {
       for (const update of [false, true]) {
         const a = basis(); a[field] = lang(800); const r = await lauf(a, update);
         A.equal(r.result.status, "skipped-invalid"); A.equal(r.writes.length, 0);
+        A.ok(r.result.errors.includes("schema-zu-lang:" + field), JSON.stringify(r.result.errors));
         A.equal(r.unknown, 1); A.equal(r.failed, update ? 0 : 1);
       }
     }
+  });
+  await test("Der Modellvertrag nennt die 800-Zeichen-Grenze fuer Pflichtprosa", () => {
+    for (const field of ["was_ist_passiert", "warum_wichtig", "wer_ist_betroffen", "handlungsempfehlung"]) {
+      A.equal(S.UNDERSTANDING_RESPONSE_SCHEMA.properties[field].maxLength, 800, field);
+      A.equal(S.KNOWLEDGE_OBJECT_SCHEMA.properties[field].maxLength, 800, field);
+    }
+    const prompt = U.buildUnderstandingPrompt({ documents: [quelle] });
+    A.match(prompt, /Pflichtprosa .* je hoechstens 800 Zeichen/);
   });
   await test("Ein ungueltiges Anzeigefeld verwirft keine sonst gueltige Analyse", async () => {
     for (const update of [false, true]) {
