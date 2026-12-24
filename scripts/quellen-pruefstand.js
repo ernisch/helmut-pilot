@@ -306,6 +306,7 @@ function kundenstand(stand, zeitMs, tag, profil) {
     briefing: { status: kopf?.status ?? null, leerzustand: kopf?.emptyState?.kind ?? null,
       hatTagesanlass: Boolean(kopf?.tagesAnlass), sichtbarerFachinhalt: fachinhalt.briefing,
       quellenluecke: Q.quellenluecke(kopf, stand.paketStatus?.fehler), nurStandSichtbar: Q.nurStandSichtbar(html.briefing, kopf),
+      standBefund: Q.lueckentext(html.briefing, kopf),
       ...(konkreteLuecken ? { informationsluecken } : {}),
       ...(dreitage ? { artikelLuecken: kopf?.versorgung?.artikelLuecken || 0 } : {}),
       ...(paketerholung ? { prioritaeten: kopf?.primaryItem ? 1 + (kopf.items?.length || 0) : 0,

@@ -1537,6 +1537,7 @@ function bindeTeststand(f) {
     A.equal(Q.nurStandSichtbar(kunde.briefing, kopf), true);
     for (const zusatz of ["Landtag (Beispiel)", "<p>Teilfassung erstellt: heute</p>", "<p>1 Artikel konnte nicht ausgewertet werden.</p>"])
       A.equal(Q.nurStandSichtbar(kunde.briefing + zusatz, kopf), false, zusatz);
+    A.equal(Q.nurStandSichtbar(kunde.briefing + "<p>Der Verfahrensverlauf ist nicht vollständig belegt.</p>", kopf), true, "amtlicher Hinweis zum Vorgang");
     A.equal(Q.nurStandSichtbar(kunde.briefing.replace("Stand: gestern", "gestern"), kopf), false);
     const ohne = require("./lib/briefing-ansichten")({ ...antwort, vortagBriefing: undefined }, spaeter.toISOString(), profile).html;
     A.doesNotMatch(ohne.briefing, /data-ui-stand/); A.match(ohne.briefing, /Ihr Briefing für heute wird noch erstellt\./);
