@@ -1,6 +1,17 @@
 # Hier weitermachen
 
-**Stand:** 24.12.2026. Erste Seite für jede Person und jede KI, die an HELMUT arbeitet.
+**Stand:** 24.12.2026, 22:00 Uhr Berlin. Erste Seite und zentrale Übergabequelle für jede Person und jede KI, unabhängig vom verwendeten KI-Werkzeug.
+
+**Arbeitsbeginn:** Zuerst diese Datei lesen und den tatsächlichen Git-Status prüfen (Branch/HEAD, Index, Arbeitsbaum, unversionierte und ignorierte Dateien, Worktrees, relevante offene PRs, laufende Arbeit). Danach [AGENTS.md](../AGENTS.md) und [CLAUDE.md](../CLAUDE.md) sowie passend zur Aufgabe [Stand](CURRENT_STATE.md), [Architektur](ARCHITECTURE.md) oder [Produkt](START_HERE.md) lesen. `docs/betrieb/` und `docs/archive/` sind Belege: nur gezielt suchen, nicht komplett lesen. Befehle und Übergabeschritte: [Mac-Arbeitsablauf](betrieb/mac-arbeitsablauf-20261128.md).
+
+## Aktueller Arbeitsstand / Übergabe
+
+- **Letzter bekannter Stand:** 24.12.2026, 21:56 Uhr Berlin. `main` auf `150301f4`; zuletzt gemergt: [#1837](https://github.com/ernisch/helmut-pilot/pull/1837) (Tests, 21:31), [#1838](https://github.com/ernisch/helmut-pilot/pull/1838) (Regeln werkzeugneutral, 21:37), [#1839](https://github.com/ernisch/helmut-pilot/pull/1839) (Health-Watch-Befunde, 21:51). Live: [#1831](https://github.com/ernisch/helmut-pilot/pull/1831)–[#1836](https://github.com/ernisch/helmut-pilot/pull/1836) (Kundenansicht nur Stand, Telegram-Störungsmeldungen, Artikelfehler).
+- **Branches / offene PRs:** offene Draft-PRs [#1829](https://github.com/ernisch/helmut-pilot/pull/1829) (Node 26, conflicting), [#1804](https://github.com/ernisch/helmut-pilot/pull/1804) (Informationsbriefing, conflicting), [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) (OP 01 SSD-Restore), [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) (OP 02 Serverprotokolle). Übergabe-Doku auf Branch `docs/uebergabe-regel-20261224` (dieser PR). Fremde Branches/PRs nur auf Auftrag ändern.
+- **Lokale Reste:** Hauptcheckout `/Volumes/External/Helmut` ohne versionierte Änderungen; untracked `.claude/` und `telegram-texte/`. `telegram-texte/` ist ein Worktree des gemergten PR #1837 (Branch `claude/testreparaturen-mac-20261224`, Remote-Branch entfernt); nicht ändern oder löschen. Weitere vorhandene Worktrees siehe `git worktree list`.
+- **Letzte Prüfbelege:** Quellenkorrekturen [#1835](https://github.com/ernisch/helmut-pilot/pull/1835)/[#1836](https://github.com/ernisch/helmut-pilot/pull/1836) lokal an 15 von 15 Fällen nachgestellt, live seit 24.12. 19:25/19:42/19:55 Uhr; drei abgelehnte Antworten und zwei Text-Wartefälle offen ([Nachtrag 24.12. (2)](betrieb/quellen-ursachen-20261222.md#nachtrag-24122026-2-übrige-artikelfehler)). Kundenansicht #1831/#1832 live, am Morgen des 25.12. prüfen. Doku-Prüfung dieses PRs: `git diff --check` sauber, Linkprüfung bestanden, `node scripts/lokal.js -- node scripts/ci-pruefplan-test.js` grün; beide Pflichtchecks am PR-Kopf siehe GitHub.
+- **Blocker / Betreiberentscheidungen:** Quellenprobleme und fehlende Rechte siehe Tabelle 1a–1h (u. a. Medienrechte 1d2, fehlende Quellen 1e, Berliner PARDOK-Schlüssel 1f, 15 gesperrte Vorgänge 1h). Offen außerdem: Vertrag/Datenschutz (Entwürfe in [recht/](recht/), Prüfung und Unterschrift fehlen), erster Pilotkunde nur nach Betreiberfreigabe, Entscheidung zu den offenen Draft-PRs.
+- **Nächster konkreter Schritt:** Am Morgen des 25.12. die Kundenansicht „Stand“ und die Telegram-Störungsmeldungen lesend prüfen; danach Quellenlücken 1a–1h nach Tabelle bearbeiten. Vor jeder Übernahme zuerst diese Datei lesen und den Git-Status prüfen.
 
 ## Ziel
 
@@ -60,19 +71,9 @@ Nur nach Betreiberfreigabe.
   was dort heute gelten soll. Alte Belege bleiben unverändert.
 - `hetzner-ci.yml` und `hetzner-native-automation.yml` (zuletzt 27.10. gelaufen) prüfen. Skripte und
   Composite Actions der entfernten Einmal-Workflows können als zweiter Schritt folgen.
-- Alte Entwürfe [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) und
-  [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) fertigstellen oder schließen.
+- Alte Entwürfe [#1774](https://github.com/ernisch/helmut-pilot/pull/1774), [#1678](https://github.com/ernisch/helmut-pilot/pull/1678), [#1829](https://github.com/ernisch/helmut-pilot/pull/1829) und [#1804](https://github.com/ernisch/helmut-pilot/pull/1804) fertigstellen oder schließen.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
-
-## Vor dem ersten Schritt lesen
-
-1. [AGENTS.md](../AGENTS.md): Arbeitsweise, KI-Auswahl, Zusammenarbeit und Freigaben. Der Betreiber wählt KI und Denkstufe; Entwicklung läuft auf dem Mac mini, alle HELMUT-Arbeitsbereiche liegen auf der externen SSD.
-2. [CLAUDE.md](../CLAUDE.md): technische Sicherheitsregeln. Gilt für **jede** KI und jede Person, trotz des historischen Dateinamens.
-3. Nur passend zur Aufgabe: [Stand](CURRENT_STATE.md), [Architektur](ARCHITECTURE.md), [Produkt](START_HERE.md).
-
-`docs/betrieb/` und `docs/archive/` sind Belege. Nicht komplett lesen, nur gezielt suchen.
 
 ## Am Ende jeder Aufgabe
 
-Diese Seite im selben PR wie die Arbeit anpassen: Erledigtes streichen, nächsten Schritt nennen, Datum ändern.
-Höchstens eine Bildschirmseite mehr als heute. Keine Berichte hier hineinschreiben.
+Diese Seite im selben PR wie die Arbeit (bei Unterbrechung sofort) aktualisieren: Erledigtes streichen, Arbeitsstand, betroffenen Branch/Commit, offene Änderungen, Prüfergebnisse, Blocker und nächsten konkreten Schritt eintragen. So formulieren, dass eine andere KI die Arbeit ohne Kenntnis vorheriger Chatverläufe übernehmen kann. Keine langen Berichte oder doppelten Statuslisten; Details in verlinkte Belege auslagern, Seite kompakt halten. Dieselben Dateien nicht parallel bearbeiten.
