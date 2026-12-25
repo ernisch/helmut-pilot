@@ -34,6 +34,14 @@ begin
   if to_regclass('public.helmut_ko_quellenfassungen') is null then
     raise exception 'helmut_ko_automatischer_abschluss: voraussetzung helmut_ko_quellenfassungen fehlt (20261127131039)';
   end if;
+  if to_regprocedure('public.helmut_ko_quellen_verknuepfe(jsonb,jsonb,jsonb)') is null
+     and to_regprocedure('public.helmut_ko_quellen_verknuepfe_ohne_sperre(jsonb,jsonb,jsonb)') is null then
+    raise exception 'helmut_ko_automatischer_abschluss: voraussetzung helmut_ko_quellen_verknuepfe fehlt (20261127131039)';
+  end if;
+  if to_regprocedure('public.helmut_verstehen_speichere_mit_direktfassung(text,text,bigint,jsonb,text,jsonb,jsonb)') is null
+     and to_regprocedure('public.helmut_verstehen_speichere_mit_direktfassung_ohne_sperre(text,text,bigint,jsonb,text,jsonb,jsonb)') is null then
+    raise exception 'helmut_ko_automatischer_abschluss: voraussetzung helmut_verstehen_speichere_mit_direktfassung fehlt (20261220110500)';
+  end if;
   if not exists (
     select 1
       from information_schema.columns c
@@ -79,6 +87,57 @@ begin
       before insert on public.helmut_ko_quellenfassungen
       for each row execute function public.helmut_ko_quellenfassung_sperre();
   end if;
+end $$;
+
+-- Einheitliche Sperrreihenfolge gegen Deadlocks: Jeder Quellenfassungs-Schreiber
+-- nimmt die Shared-Advisory-Sperre VOR seiner ersten geschuetzten Tabellen-/Zeilen-
+-- sperre bzw. DML; der Automatiklauf nimmt die exklusive Sperre ebenfalls zuerst.
+-- Die bisherigen Rumpfe bleiben unveraendert als interne Funktion erhalten.
+do $$
+begin
+  if to_regprocedure('public.helmut_ko_quellen_verknuepfe_ohne_sperre(jsonb,jsonb,jsonb)') is null then
+    alter function public.helmut_ko_quellen_verknuepfe(jsonb, jsonb, jsonb)
+      rename to helmut_ko_quellen_verknuepfe_ohne_sperre;
+  end if;
+  if to_regprocedure('public.helmut_verstehen_speichere_mit_direktfassung_ohne_sperre(text,text,bigint,jsonb,text,jsonb,jsonb)') is null then
+    alter function public.helmut_verstehen_speichere_mit_direktfassung(text, text, bigint, jsonb, text, jsonb, jsonb)
+      rename to helmut_verstehen_speichere_mit_direktfassung_ohne_sperre;
+  end if;
+end $$;
+
+create or replace function public.helmut_ko_quellen_verknuepfe(
+  p_links jsonb,
+  p_versionen jsonb default '{}'::jsonb,
+  p_fassungen jsonb default null
+)
+returns integer
+language plpgsql
+security invoker
+set search_path = pg_catalog, public
+as $$
+begin
+  perform pg_advisory_xact_lock_shared(7420261227::bigint);
+  return public.helmut_ko_quellen_verknuepfe_ohne_sperre(p_links, p_versionen, p_fassungen);
+end $$;
+
+create or replace function public.helmut_verstehen_speichere_mit_direktfassung(
+  p_vorgang_id text,
+  p_besitzer text,
+  p_fencing bigint,
+  p_ko jsonb,
+  p_ergebnis_hash text,
+  p_links jsonb,
+  p_direkt jsonb
+)
+returns text
+language plpgsql
+security invoker
+set search_path = pg_catalog, public
+as $$
+begin
+  perform pg_advisory_xact_lock_shared(7420261227::bigint);
+  return public.helmut_verstehen_speichere_mit_direktfassung_ohne_sperre(
+    p_vorgang_id, p_besitzer, p_fencing, p_ko, p_ergebnis_hash, p_links, p_direkt);
 end $$;
 
 -- Exakter V2-Hash der DIP-Quellfelder in der festen JS-Feldreihenfolge
@@ -717,6 +776,10 @@ revoke all on function public.helmut_ko_quellenfassung_sperre() from public, ano
 revoke all on function public.helmut_ko_dip_quellfelder_hash_v2(jsonb) from public, anon, authenticated;
 revoke all on function public.helmut_ko_dip_abschlussbeleg(text, text) from public, anon, authenticated;
 revoke all on function public.helmut_ko_automatisch_abschliessen(boolean, integer, text) from public, anon, authenticated;
+revoke all on function public.helmut_ko_quellen_verknuepfe(jsonb, jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public.helmut_ko_quellen_verknuepfe_ohne_sperre(jsonb, jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public.helmut_verstehen_speichere_mit_direktfassung(text, text, bigint, jsonb, text, jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public.helmut_verstehen_speichere_mit_direktfassung_ohne_sperre(text, text, bigint, jsonb, text, jsonb, jsonb) from public, anon, authenticated;
 
 do $$
 begin
@@ -725,6 +788,10 @@ begin
     execute 'grant execute on function public.helmut_ko_dip_quellfelder_hash_v2(jsonb) to service_role';
     execute 'grant execute on function public.helmut_ko_dip_abschlussbeleg(text, text) to service_role';
     execute 'grant execute on function public.helmut_ko_automatisch_abschliessen(boolean, integer, text) to service_role';
+    execute 'grant execute on function public.helmut_ko_quellen_verknuepfe(jsonb, jsonb, jsonb) to service_role';
+    execute 'grant execute on function public.helmut_ko_quellen_verknuepfe_ohne_sperre(jsonb, jsonb, jsonb) to service_role';
+    execute 'grant execute on function public.helmut_verstehen_speichere_mit_direktfassung(text, text, bigint, jsonb, text, jsonb, jsonb) to service_role';
+    execute 'grant execute on function public.helmut_verstehen_speichere_mit_direktfassung_ohne_sperre(text, text, bigint, jsonb, text, jsonb, jsonb) to service_role';
   end if;
 end $$;
 

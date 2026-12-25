@@ -257,6 +257,12 @@ async function main() {
         psql(`select public.helmut_ko_dip_quellfelder_hash_v2(${jsonb(qProbe)});`) === qProbe.hash
         && psql(`select public.helmut_ko_dip_quellfelder_hash_v2(${jsonb(qFremd)});`) !== qProbe.hash);
     }
+    check("1.5 Beide Fassungs-RPCs nehmen die Shared-Advisory-Sperre vor ihrem alten Rumpf",
+      psql(`select count(*) from pg_proc p where p.pronamespace='public'::regnamespace
+        and p.proname in ('helmut_ko_quellen_verknuepfe','helmut_verstehen_speichere_mit_direktfassung')
+        and not p.prosecdef and position('pg_advisory_xact_lock_shared(7420261227' in p.prosrc) > 0`) === "2"
+      && psql(`select count(*) from pg_proc p where p.pronamespace='public'::regnamespace
+        and p.proname in ('helmut_ko_quellen_verknuepfe_ohne_sperre','helmut_verstehen_speichere_mit_direktfassung_ohne_sperre')`) === "2");
 
     abschnitt("2 · Schutzfälle und kein Abschluss allein wegen Alters");
     const neg = [];
@@ -715,6 +721,79 @@ async function main() {
       check("5.5 Danach wird der Vorgang wegen vorhandener Quellenfassung nicht abgeschlossen",
         r.code === 0 && r.out === "0" && aktiv(f.vorgang) === 1 && geschlossen(f.vorgang) === 0);
     }
+    {
+      const vgW = "vg-writer-lock";
+      const koW = `ko-${vgW}`;
+      const rohW = rid("writer-lock-raw");
+      const urlW = "https://example.invalid/writer-lock";
+      const pubW = DIP_PUBLISHED_AT;
+      insertKo(koW, vgW, { status: "neu", us: "complete", tage: 10 });
+      psql(`update public.knowledge_objects set ko_version=2, source_document_count=1 where id=${lit(koW)};`);
+      psql(`insert into public.raw_documents(id, source_id, source_type, title, url, canonical_url,
+          document_type, published_at, raw)
+        values (${lit(rohW)}, 'synthetic', 'ministry', 'Writer Titel', ${lit(urlW)}, ${lit(urlW)},
+          'Dokument', ${lit(pubW)}::timestamptz, '{}'::jsonb);`);
+      link(koW, rohW);
+      const standHashW = psql(`select encode(sha256(convert_to(public.helmut_quellenfassung_json(jsonb_build_array(
+          ${lit(rohW)}, ${lit(urlW)}, ${lit(urlW)}, 'Writer Titel', 'Writer Text',
+          to_char(${lit(pubW)}::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+          'Quelle', '{}'::jsonb)), 'UTF8')), 'hex');`);
+      const archivIdW = `main-rohstand-${rohW.slice(3)}-${standHashW}`;
+      const archivDataW = JSON.parse(psql(`select jsonb_build_object(
+          'version', 1, 'quellenHash', ${lit(standHashW)},
+          'dokument', jsonb_build_object(
+            'id', ${lit(rohW)}, 'url', ${lit(urlW)}, 'canonical_url', ${lit(urlW)},
+            'title', 'Writer Titel', 'summary', 'Writer Text',
+            'published_at', ${lit(pubW)}::timestamptz, 'source_name', 'Quelle', 'raw', '{}'::jsonb))::text;`));
+      const vollHashW = psql(`select encode(sha256(convert_to(public.helmut_quellenfassung_json(${jsonb(archivDataW)}), 'UTF8')), 'hex');`);
+      psql(`insert into public.helmut_store(id, data) values (${lit(archivIdW)}, ${jsonb(archivDataW)});`);
+      const manifestW = [{ raw_document_id: rohW, raw_source_version_id: archivIdW,
+        raw_source_version_sha256: vollHashW }];
+      const manifestHashW = psql(`select encode(sha256(convert_to(public.helmut_quellenfassung_json(${jsonb(manifestW)}), 'UTF8')), 'hex');`);
+      psql(`insert into public.helmut_ko_quellenfassungen
+        (knowledge_object_id, ko_version, raw_document_id, raw_source_version_id,
+         raw_source_version_sha256, quellen_count, manifest_sha256)
+        values (${lit(koW)}, 1, ${lit(rohW)}, ${lit(archivIdW)}, ${lit(vollHashW)}, 1, ${lit(manifestHashW)});`);
+      const fAuto = familie("pos-writer-auto", {
+        raw: dipRaw("pos-writer-auto", [{ id: "347001", titel: "Writer Auto", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("347001")
+      });
+      psql(`create or replace function public.test_quellenfassung_delay() returns trigger language plpgsql as $$
+        begin
+          if new.knowledge_object_id = ${lit(koW)} and new.ko_version = 2 then perform pg_sleep(1.5); end if;
+          return new;
+        end $$;
+        create trigger aaa_test_quellenfassung_delay before insert on public.helmut_ko_quellenfassungen
+          for each row execute function public.test_quellenfassung_delay();`);
+      const env = { PATH: process.env.PATH, LANG: "C", TZ: "UTC",
+        ...(cfg.passwort ? { PGPASSWORD: cfg.passwort } : {}) };
+      const linksW = [{ knowledge_object_id: koW, raw_document_id: rohW,
+        raw_source_version_id: archivIdW, raw_source_version_sha256: vollHashW }];
+      const schreiber = startePsql(env,
+        `set role service_role; select public.helmut_ko_quellen_verknuepfe(${jsonb(linksW)}, ${jsonb({ [koW]: 2 })}, ${jsonb(linksW)});`);
+      let schlaeft = false;
+      const ende = Date.now() + 8000;
+      while (Date.now() < ende) {
+        if (Number(psql(`select count(*) from pg_stat_activity
+          where query ilike '%helmut_ko_quellen_verknuepfe%' and wait_event='PgSleep'
+            and pid <> pg_backend_pid()`)) > 0) {
+          schlaeft = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      const autoLauf = startePsql(env,
+        `set role service_role; select count(*)::text from public.helmut_ko_automatisch_abschliessen(false, 100, 'main');`);
+      const [wr, ar] = await Promise.all([schreiber.promise, autoLauf.promise]);
+      psql(`drop trigger if exists aaa_test_quellenfassung_delay on public.helmut_ko_quellenfassungen;
+        drop function if exists public.test_quellenfassung_delay();`);
+      check("5.6 Kein Deadlock mit realem Fassungs-Schreiber (erst Tabellen-DML, dann Fassungs-Insert)",
+        schlaeft && wr.code === 0 && ar.code === 0 && !/deadlock/i.test(`${wr.err} ${ar.err}`)
+        && zahl(`select count(*) from public.helmut_ko_quellenfassungen
+          where knowledge_object_id=${lit(koW)} and ko_version=2`) === 1
+        && geschlossen(fAuto.vorgang) === 1,
+        `schreibt=${wr.code}/${wr.out}/${wr.err} automatik=${ar.code}/${ar.out}/${ar.err} sleep=${schlaeft}`);
+    }
 
     abschnitt("6 · Rollback und Wiederanwendung");
     {
@@ -723,6 +802,11 @@ async function main() {
       const einmal = zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
         and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg',
           'helmut_ko_dip_quellfelder_hash_v2','helmut_ko_quellenfassung_sperre')`) === 0
+        && zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
+          and proname in ('helmut_ko_quellen_verknuepfe_ohne_sperre','helmut_verstehen_speichere_mit_direktfassung_ohne_sperre')`) === 0
+        && psql(`select count(*) from pg_proc p where p.pronamespace='public'::regnamespace
+          and p.proname in ('helmut_ko_quellen_verknuepfe','helmut_verstehen_speichere_mit_direktfassung')
+          and position('7420261227' in p.prosrc) = 0`) === "2"
         && zahl(`select count(*) from pg_trigger where tgrelid='public.helmut_ko_quellenfassungen'::regclass
           and tgname='helmut_ko_quellenfassung_sperre' and not tgisinternal`) === 0
         && zahl(`select count(*) from information_schema.columns where table_schema='public'
@@ -741,6 +825,8 @@ async function main() {
         reapply && zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
           and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg',
             'helmut_ko_dip_quellfelder_hash_v2','helmut_ko_quellenfassung_sperre')`) === 4
+        && zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
+          and proname in ('helmut_ko_quellen_verknuepfe_ohne_sperre','helmut_verstehen_speichere_mit_direktfassung_ohne_sperre')`) === 2
         && zahl(`select count(*) from pg_trigger where tgrelid='public.helmut_ko_quellenfassungen'::regclass
           and tgname='helmut_ko_quellenfassung_sperre' and not tgisinternal`) === 1
         && zahl(`select count(*) from information_schema.columns where table_schema='public'
