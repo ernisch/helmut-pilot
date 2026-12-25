@@ -82,6 +82,9 @@ function terminal({ input = process.stdin, output = process.stdout, abbruch } = 
   return {
     frage: (text, verdeckt) => new Promise(antwort => {
       rl.write(null, { ctrl: true, name: "e" }); rl.write(null, { ctrl: true, name: "u" });
+      // Bei TERM=dumb wertet readline Strg+E/Strg+U nicht aus. Den Puffer dort direkt leeren,
+      // damit zwischen zwei Fragen eingefügter Text nie in die nächste Antwort gerät.
+      if (rl.line) { rl.line = ""; rl.cursor = 0; }
       output.write(text);
       warten = zeile => { output.write(verdeckt ? "\n" : /^j(a)?$/i.test(zeile.trim()) ? "ja\n" : "nein\n"); antwort(zeile); };
     }),
