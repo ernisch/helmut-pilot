@@ -31,6 +31,9 @@ begin
   if to_regprocedure('public.helmut_quellenfassung_json(jsonb)') is null then
     raise exception 'helmut_ko_automatischer_abschluss: voraussetzung helmut_quellenfassung_json fehlt (20261127131039)';
   end if;
+  if to_regclass('public.helmut_ko_quellenfassungen') is null then
+    raise exception 'helmut_ko_automatischer_abschluss: voraussetzung helmut_ko_quellenfassungen fehlt (20261127131039)';
+  end if;
   if not exists (
     select 1
       from information_schema.columns c
@@ -49,6 +52,76 @@ alter table public.knowledge_objects
 
 comment on column public.knowledge_objects.abschluss_automatik is
   'Automatik-Kennzeichnung des Abschlusses (z. B. dip-amtlich-endbeleg-v1); NULL bei manuellem Abschluss. Aendert die bestehende Admin-/Korrektur-Semantik nicht.';
+
+-- Quellenfassungen sind append-only (service_role hat nur SELECT/INSERT). Ein
+-- exklusiver Advisory-Lock im Automatiklauf und ein Shared-Lock je INSERT
+-- serialisieren sie ohne Lockerung der Tabellenrechte wie eine SHARE-Tabellensperre.
+create or replace function public.helmut_ko_quellenfassung_sperre()
+returns trigger
+language plpgsql
+security invoker
+set search_path = pg_catalog
+as $$
+begin
+  perform pg_advisory_xact_lock_shared(7420261227::bigint);
+  return new;
+end $$;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_trigger
+     where tgrelid = 'public.helmut_ko_quellenfassungen'::regclass
+       and tgname = 'helmut_ko_quellenfassung_sperre'
+       and not tgisinternal
+  ) then
+    create trigger helmut_ko_quellenfassung_sperre
+      before insert on public.helmut_ko_quellenfassungen
+      for each row execute function public.helmut_ko_quellenfassung_sperre();
+  end if;
+end $$;
+
+-- Exakter V2-Hash der DIP-Quellfelder in der festen JS-Feldreihenfolge
+-- (dip-quellfelder.js: JSON.stringify(data), nicht alphabetisch sortiert).
+create or replace function public.helmut_ko_dip_quellfelder_hash_v2(p_fields jsonb)
+returns text
+language sql
+immutable
+strict
+security invoker
+set search_path = pg_catalog
+as $$
+  with keys as (
+    select * from unnest(array['version', 'herkunft', 'dokumentId', 'originaltitel', 'dokumenttyp',
+      'dokumentart', 'urheber', 'ressort', 'datum', 'vorgangsbezug', 'bindung'])
+      with ordinality as x(key, n)
+  ), serialized as (
+    select k.key, k.n, case
+      when k.key = 'bindung' then wrap.ordered
+      when jsonb_typeof(p_fields->k.key) = 'array' then leaf.items
+      else (p_fields->k.key)::text end as value
+    from keys k
+    cross join lateral (
+      select '{' || string_agg(to_jsonb(f)::text || ':' || (p_fields->'bindung'->f)::text, ',' order by i) || '}' as ordered
+      from unnest(array['titel', 'url', 'publikation', 'typ']) with ordinality as b(f, i)
+      where k.key = 'bindung'
+    ) wrap
+    cross join lateral (
+      select '[' || coalesce(string_agg(obj.value, ',' order by r.i), '') || ']' as items
+      from jsonb_array_elements(case when jsonb_typeof(p_fields->k.key) = 'array'
+        then p_fields->k.key else '[]'::jsonb end) with ordinality as r(item, i)
+      cross join lateral (
+        select '{' || string_agg(to_jsonb(f)::text || ':' || (r.item->f)::text, ',' order by j) || '}' as value
+        from unnest(case k.key when 'urheber' then array['titel', 'bezeichnung', 'einbringer', 'rolle']
+          when 'ressort' then array['titel', 'federfuehrend']
+          when 'vorgangsbezug' then array['id', 'titel', 'vorgangstyp']
+          else array[]::text[] end) with ordinality as members(f, j)
+      ) obj
+    ) leaf
+  )
+  select encode(sha256(convert_to('{' || string_agg(to_jsonb(key)::text || ':' || value, ',' order by n) || '}', 'UTF8')), 'hex')
+  from serialized where (select count(value) from serialized) = 11;
+$$;
 
 -- Amtlicher DIP-Endbeleg eines Vorgangs, NULL = kein gueltiger, terminaler Beleg.
 -- Nutzt ausschliesslich gespeicherte, hashgebundene Originalstaende; keine
@@ -298,6 +371,7 @@ begin
   if not v_trocken then
     perform set_config('lock_timeout', '2s', true);
     perform pg_advisory_xact_lock(7420261226::bigint);
+    perform pg_advisory_xact_lock(7420261227::bigint);
     lock table public.helmut_verstehen_reservierungen in share mode;
     lock table public.ko_document_links in share mode;
     lock table public.ko_relations in share mode;
@@ -324,6 +398,7 @@ begin
            from public.ko_document_links l
            join public.raw_documents r on r.id = l.raw_document_id
           where l.knowledge_object_id = k.id
+            and r.source_id = 'dip'
             and r.raw ? 'helmutDipQuellfelder'
             and jsonb_typeof(r.raw->'helmutDipQuellfelder') = 'object'
             and r.raw->'helmutDipQuellfelder'->>'version' = '2'
@@ -445,7 +520,7 @@ begin
     if exists (
       select 1
         from public.helmut_jobs j
-       where j.status in ('wartend', 'laeuft')
+       where j.status <> 'erledigt'
          and (position(v_vid in j.payload::text) > 0
            or exists (
              select 1 from unnest(v_ko_ids) x(id)
@@ -464,25 +539,100 @@ begin
     v_dip_ids := '{}'::text[];
     v_familie_ok := true;
     for v_raw in
-      select r.id, r.source_id, r.raw->'helmutDipQuellfelder' as q
+      select r.id, r.source_id, r.raw->'helmutDipQuellfelder' as q,
+             r.title, r.url, r.canonical_url, r.document_type, r.published_at
         from public.ko_document_links l
         join public.raw_documents r on r.id = l.raw_document_id
        where l.knowledge_object_id = any(v_ko_ids)
        order by r.id
     loop
       if v_raw.source_id = 'dip' or v_raw.q is not null then
-        if v_raw.q is null
+        if v_raw.source_id is distinct from 'dip'
+           or v_raw.q is null
            or jsonb_typeof(v_raw.q) is distinct from 'object'
+           or not (v_raw.q ?& array['version', 'herkunft', 'dokumentId', 'originaltitel',
+             'dokumenttyp', 'dokumentart', 'urheber', 'ressort', 'datum', 'vorgangsbezug', 'bindung', 'hash'])
+           or (v_raw.q - array['version', 'herkunft', 'dokumentId', 'originaltitel',
+             'dokumenttyp', 'dokumentart', 'urheber', 'ressort', 'datum', 'vorgangsbezug', 'bindung', 'hash'])
+             <> '{}'::jsonb
            or v_raw.q->'version' is distinct from '2'::jsonb
            or v_raw.q->>'herkunft' is distinct from 'dip-api-drucksache'
+           or jsonb_typeof(v_raw.q->'dokumentId') is distinct from 'string'
+           or (v_raw.q->>'dokumentId') !~ '^[0-9]+$'
+           or jsonb_typeof(v_raw.q->'originaltitel') is distinct from 'string'
+           or length(v_raw.q->>'originaltitel') = 0
+           or jsonb_typeof(v_raw.q->'dokumenttyp') not in ('string', 'null')
+           or (jsonb_typeof(v_raw.q->'dokumenttyp') = 'string' and length(v_raw.q->>'dokumenttyp') > 80)
+           or jsonb_typeof(v_raw.q->'dokumentart') not in ('string', 'null')
+           or (jsonb_typeof(v_raw.q->'dokumentart') = 'string' and length(v_raw.q->>'dokumentart') > 80)
+           or jsonb_typeof(v_raw.q->'datum') not in ('string', 'null')
+           or jsonb_typeof(v_raw.q->'hash') is distinct from 'string'
+           or (v_raw.q->>'hash') !~ '^[a-f0-9]{64}$'
+           or (v_raw.q->>'hash') is distinct from public.helmut_ko_dip_quellfelder_hash_v2(v_raw.q)
            or jsonb_typeof(v_raw.q->'vorgangsbezug') is distinct from 'array'
-           or jsonb_array_length(v_raw.q->'vorgangsbezug') not between 1 and 20 then
+           or jsonb_array_length(v_raw.q->'vorgangsbezug') not between 1 and 20
+           or jsonb_typeof(v_raw.q->'bindung') is distinct from 'object'
+           or not ((v_raw.q->'bindung') ?& array['titel', 'url', 'publikation', 'typ'])
+           or ((v_raw.q->'bindung') - array['titel', 'url', 'publikation', 'typ']) <> '{}'::jsonb
+           or v_raw.q->'bindung' is distinct from jsonb_build_object(
+             'titel', coalesce(v_raw.title, ''),
+             'url', coalesce(v_raw.url, v_raw.canonical_url),
+             'publikation', case when v_raw.published_at is null then null
+               else to_char(v_raw.published_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
+             'typ', v_raw.document_type)
+           or (v_raw.canonical_url is not null and v_raw.canonical_url is distinct from v_raw.url)
+           or coalesce(v_raw.q->'bindung'->>'url', '') !~ '^https://(dip|dserver)[.]bundestag[.]de/[^[:space:]]+$'
+           or (v_raw.published_at is null and v_raw.q->'datum' is distinct from 'null'::jsonb)
+           or (v_raw.published_at is not null
+             and v_raw.q->>'datum' is distinct from to_char(v_raw.published_at at time zone 'UTC', 'YYYY-MM-DD'))
+           or not (
+             v_raw.q->'urheber' = 'null'::jsonb
+             or (jsonb_typeof(v_raw.q->'urheber') = 'array'
+               and jsonb_array_length(v_raw.q->'urheber') <= 20
+               and not exists (
+                 select 1 from jsonb_array_elements(v_raw.q->'urheber') u
+                  where jsonb_typeof(u) is distinct from 'object'
+                    or not (u ?& array['titel', 'bezeichnung', 'einbringer', 'rolle'])
+                    or (u - array['titel', 'bezeichnung', 'einbringer', 'rolle']) <> '{}'::jsonb
+                    or jsonb_typeof(u->'titel') not in ('string', 'null')
+                    or (jsonb_typeof(u->'titel') = 'string'
+                      and (length(u->>'titel') = 0 or length(u->>'titel') > 160))
+                    or jsonb_typeof(u->'bezeichnung') not in ('string', 'null')
+                    or (jsonb_typeof(u->'bezeichnung') = 'string'
+                      and (length(u->>'bezeichnung') = 0 or length(u->>'bezeichnung') > 160))
+                    or coalesce(nullif(u->>'titel', ''), nullif(u->>'bezeichnung', '')) is null
+                    or jsonb_typeof(u->'einbringer') not in ('boolean', 'null')
+                    or jsonb_typeof(u->'rolle') not in ('string', 'null')
+                    or (u->>'rolle' is not null and u->>'rolle' not in ('B', 'U'))
+               ))
+           )
+           or not (
+             v_raw.q->'ressort' = 'null'::jsonb
+             or (jsonb_typeof(v_raw.q->'ressort') = 'array'
+               and jsonb_array_length(v_raw.q->'ressort') <= 20
+               and not exists (
+                 select 1 from jsonb_array_elements(v_raw.q->'ressort') rr
+                  where jsonb_typeof(rr) is distinct from 'object'
+                    or not (rr ?& array['titel', 'federfuehrend'])
+                    or (rr - array['titel', 'federfuehrend']) <> '{}'::jsonb
+                    or jsonb_typeof(rr->'titel') is distinct from 'string'
+                    or length(rr->>'titel') not between 1 and 160
+                    or jsonb_typeof(rr->'federfuehrend') not in ('boolean', 'null')
+               ))
+           )
+           or jsonb_array_length(v_raw.q->'vorgangsbezug') <> (
+             select count(distinct x->>'id') from jsonb_array_elements(v_raw.q->'vorgangsbezug') x
+           ) then
           v_familie_ok := false;
         else
           for v_ref in select value from jsonb_array_elements(v_raw.q->'vorgangsbezug') loop
             if jsonb_typeof(v_ref) is distinct from 'object'
+               or not (v_ref ?& array['id', 'titel', 'vorgangstyp'])
+               or (v_ref - array['id', 'titel', 'vorgangstyp']) <> '{}'::jsonb
                or jsonb_typeof(v_ref->'id') is distinct from 'string'
                or (v_ref->>'id') !~ '^[1-9][0-9]{0,11}$'
+               or jsonb_typeof(v_ref->'titel') is distinct from 'string'
+               or length(v_ref->>'titel') = 0
                or jsonb_typeof(v_ref->'vorgangstyp') is distinct from 'string'
                or length(v_ref->>'vorgangstyp') not between 1 and 120 then
               v_familie_ok := false;
@@ -546,7 +696,11 @@ begin
        and k.abschluss_beleg is null
        and k.abschluss_automatik is null
        and k.abschluss_korrigiert_am is null
-       and k.abschluss_korrektur_grund is null;
+       and k.abschluss_korrektur_grund is null
+       and not exists (
+         select 1 from public.helmut_ko_quellenfassungen q
+          where q.knowledge_object_id = k.id
+       );
     get diagnostics v_rows = row_count;
     if v_rows <> cardinality(v_ko_ids) then
       raise exception 'helmut_ko_automatisch_abschliessen: familien-wettlauf';
@@ -559,12 +713,16 @@ end $$;
 comment on function public.helmut_ko_automatisch_abschliessen(boolean, integer, text) is
   'Automatischer belegter KO-Abschluss (Standard Trockenlauf): batchweise, atomar, idempotent, fail closed; setzt status=abgeschlossen nur mit gueltigem amtlichem DIP-Endbeleg und ohne offene/geschuetzte Bindungen. Keine Rueckdatierung.';
 
+revoke all on function public.helmut_ko_quellenfassung_sperre() from public, anon, authenticated;
+revoke all on function public.helmut_ko_dip_quellfelder_hash_v2(jsonb) from public, anon, authenticated;
 revoke all on function public.helmut_ko_dip_abschlussbeleg(text, text) from public, anon, authenticated;
 revoke all on function public.helmut_ko_automatisch_abschliessen(boolean, integer, text) from public, anon, authenticated;
 
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.helmut_ko_quellenfassung_sperre() to service_role';
+    execute 'grant execute on function public.helmut_ko_dip_quellfelder_hash_v2(jsonb) to service_role';
     execute 'grant execute on function public.helmut_ko_dip_abschlussbeleg(text, text) to service_role';
     execute 'grant execute on function public.helmut_ko_automatisch_abschliessen(boolean, integer, text) to service_role';
   end if;

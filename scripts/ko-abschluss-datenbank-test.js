@@ -27,6 +27,10 @@ const jsonb = (v) => lit(JSON.stringify(v)) + "::jsonb";
 const rid = (name) => "rd-" + crypto.createHash("sha256").update(String(name)).digest("hex");
 const h64 = (name) => crypto.createHash("sha256").update(String(name)).digest("hex");
 const GJ = "341001";
+const DIP_TITLE = "Synthetischer DIP-Titel";
+const DIP_URL = "https://dserver.bundestag.de/btd/21/099/2109901.pdf";
+const DIP_DOC_TYPE = "Drucksache";
+const DIP_PUBLISHED_AT = new Date(Date.now() - 7200000).toISOString().slice(0, 10) + "T00:00:00.000Z";
 
 function standData({ id = GJ, type = "Kleine Anfrage", wp = 21, beratungsstand = "Beantwortet",
   gelesenAm, hashOverride = null } = {}) {
@@ -47,14 +51,43 @@ function addonData(stand, id, verkuendungen) {
   const h = hash(body);
   return { id: `main-dipverkuendung-${id}-${stand.hash}`, data: { ...body, hash: h } };
 }
-function dipQuellfelder(vorgangsbezug, version = 2) {
-  if (version === 1) return { version: 1, herkunft: "dip-api-drucksache", dokumentId: "990001" };
-  return { version: 2, herkunft: "dip-api-drucksache", dokumentId: "990001", vorgangsbezug };
+function dipQuellfelder(vorgangsbezug, { version = 2, title = DIP_TITLE, url = DIP_URL,
+  documentType = DIP_DOC_TYPE, publishedAt = DIP_PUBLISHED_AT, mutate = null, hashOverride = null } = {}) {
+  const data = {
+    version,
+    herkunft: "dip-api-drucksache",
+    dokumentId: "990001",
+    originaltitel: title,
+    dokumenttyp: "Antwort",
+    dokumentart: "Drucksache",
+    urheber: [],
+    ressort: [],
+    datum: publishedAt.slice(0, 10),
+    ...(version === 2 ? {
+      vorgangsbezug: vorgangsbezug.map((ref) => ({
+        id: String(ref.id), titel: ref.titel, vorgangstyp: ref.vorgangstyp
+      }))
+    } : {}),
+    bindung: { titel: title, url, publikation: publishedAt, typ: documentType }
+  };
+  if (mutate) mutate(data);
+  const h = hashOverride || crypto.createHash("sha256").update(JSON.stringify(data)).digest("hex");
+  return { ...data, hash: h };
 }
-function dipRaw(name, refs, { version = 2, sourceId = "dip" } = {}) {
+function dipRaw(name, refs, opt = {}) {
+  const version = opt.version == null ? 2 : opt.version;
+  const sourceId = opt.sourceId || "dip";
+  const title = opt.title || DIP_TITLE;
+  const url = opt.url || DIP_URL;
+  const documentType = opt.documentType || DIP_DOC_TYPE;
+  const publishedAt = opt.publishedAt || DIP_PUBLISHED_AT;
   return {
-    id: rid(name), source_id: sourceId, source_type: "bundestag",
-    raw: { helmutDipQuellfelder: dipQuellfelder(refs, version) }
+    id: rid(name), source_id: sourceId, source_type: "bundestag", title, url,
+    canonical_url: opt.canonicalUrl === undefined ? url : opt.canonicalUrl,
+    document_type: documentType, published_at: publishedAt,
+    raw: { helmutDipQuellfelder: dipQuellfelder(refs, {
+      version, title, url, documentType, publishedAt, mutate: opt.mutate, hashOverride: opt.hashOverride
+    }) }
   };
 }
 
@@ -88,11 +121,54 @@ async function main() {
         ${trocken ? "true" : "false"}, ${Number(maxVorgaenge)}, ${lit(store)}) t;`;
     return JSON.parse(dienst(text));
   };
+  const psqlBasis = ["-X", "-q", "-w", "-h", cfg.host, "-p", String(cfg.port), "-U", cfg.user,
+    "-d", db, "-tA", "-v", "ON_ERROR_STOP=1"];
+  const startePsql = (env, sqlText) => {
+    const child = spawn("psql", psqlBasis.concat(["-c", sqlText]), { stdio: ["ignore", "pipe", "pipe"], env });
+    let out = "", err = "", done = false;
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { err += d; });
+    const promise = new Promise((resolve) => child.on("close", (code) => {
+      done = true;
+      resolve({ code, out: out.trim(), err: err.trim() });
+    }));
+    return { promise, get done() { return done; }, get out() { return out.trim(); }, get err() { return err.trim(); } };
+  };
+  const oeffneSitzung = (env) => {
+    const child = spawn("psql", psqlBasis, { stdio: ["pipe", "pipe", "pipe"], env });
+    let out = "", err = "", seq = 0;
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { err += d; });
+    const closed = new Promise((resolve) => child.on("close", () => resolve({ out: out.trim(), err: err.trim() })));
+    return {
+      async sende(text, timeoutMs = 8000) {
+        const marker = `__S${++seq}__`;
+        out = "";
+        err = "";
+        child.stdin.write(`${text};\nselect '${marker}';\n`);
+        const ende = Date.now() + timeoutMs;
+        while (!out.includes(marker)) {
+          if (Date.now() > ende) throw Error(`sitzung-timeout:${err || out}`);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return out.slice(0, out.indexOf(marker)).trim();
+      },
+      async schliessen() {
+        try { child.stdin.write("\\q\n"); } catch { /* ignore */ }
+        const r = await Promise.race([closed, new Promise((resolve) => setTimeout(() => resolve(null), 2000))]);
+        if (!r) { try { child.kill("SIGTERM"); } catch { /* ignore */ } }
+        return closed;
+      }
+    };
+  };
   const insertStore = (zeile) => psql(
     `insert into public.helmut_store(id, data) values (${lit(zeile.id)}, ${jsonb(zeile.data)})`);
   const insertRaw = (r) => psql(
-    `insert into public.raw_documents(id, source_id, source_type, raw) values
-      (${lit(r.id)}, ${lit(r.source_id)}, ${lit(r.source_type)}, ${jsonb(r.raw)})`);
+    `insert into public.raw_documents(id, source_id, source_type, title, url, canonical_url,
+       document_type, published_at, raw) values
+      (${lit(r.id)}, ${lit(r.source_id)}, ${lit(r.source_type)}, ${lit(r.title)}, ${lit(r.url)},
+       ${r.canonical_url == null ? "null" : lit(r.canonical_url)}, ${lit(r.document_type)},
+       ${lit(r.published_at)}::timestamptz, ${jsonb(r.raw)})`);
   const insertKo = (id, vorgang, opt = {}) => {
     const status = opt.status || "neu";
     const us = opt.us || "complete";
@@ -148,15 +224,19 @@ async function main() {
     abschnitt("1 · Migration, Rechte, Idempotenz");
     check("1.1 Funktionen, Spalte und service_role-Rechte angelegt",
       zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
-        and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg')`) === 2
+        and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg',
+          'helmut_ko_dip_quellfelder_hash_v2','helmut_ko_quellenfassung_sperre')`) === 4
       && zahl(`select count(*) from information_schema.columns where table_schema='public'
         and table_name='knowledge_objects' and column_name='abschluss_automatik'`) === 1
+      && zahl(`select count(*) from pg_trigger where tgrelid='public.helmut_ko_quellenfassungen'::regclass
+        and tgname='helmut_ko_quellenfassung_sperre' and not tgisinternal`) === 1
       && psql(`select bool_and(not p.prosecdef
           and has_function_privilege('service_role', p.oid, 'execute')
           and not has_function_privilege('anon', p.oid, 'execute')
           and not has_function_privilege('authenticated', p.oid, 'execute'))
         from pg_proc p where p.pronamespace='public'::regnamespace
-          and p.proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg')`) === "t");
+          and p.proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg',
+            'helmut_ko_dip_quellfelder_hash_v2','helmut_ko_quellenfassung_sperre')`) === "t");
     let wiederholt = false;
     try { psql(null, { datei: migration }); wiederholt = true; } catch { wiederholt = false; }
     check("1.2 Erneute Anwendung der Migration ist harmlos", wiederholt);
@@ -170,6 +250,13 @@ async function main() {
       eingabeFehler.push(muster.test(r.fehler || ""));
     }
     check("1.3 Ungueltige Batch-/Store-Parameter werden fail closed abgelehnt", eingabeFehler.every(Boolean));
+    {
+      const qProbe = dipQuellfelder([{ id: "341001", titel: "Probe", vorgangstyp: "Kleine Anfrage" }]);
+      const qFremd = { ...qProbe, originaltitel: "Manipuliert" };
+      check("1.4 SQL-Hash entspricht der festen JS-Feldreihenfolge und erkennt Manipulation",
+        psql(`select public.helmut_ko_dip_quellfelder_hash_v2(${jsonb(qProbe)});`) === qProbe.hash
+        && psql(`select public.helmut_ko_dip_quellfelder_hash_v2(${jsonb(qFremd)});`) !== qProbe.hash);
+    }
 
     abschnitt("2 · Schutzfälle und kein Abschluss allein wegen Alters");
     const neg = [];
@@ -232,6 +319,17 @@ async function main() {
           attempts, lease_owner, lease_expires_at, first_claimed_at)
         values ('source_fetch', 'neg-offen-2', 'neg', ${jsonb({ rawDocumentId: f.rawId })}, 'laeuft',
           1, 'test', now() + interval '5 minutes', now());`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-fehlgeschlagener-job", {
+        raw: dipRaw("neg-fehlgeschlagener-job", [{ id: "342028", titel: "Job fehlgeschlagen", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342028")
+      });
+      psql(`insert into public.helmut_jobs(job_type, idempotency_key, freshness_window, payload, status,
+          attempts, finished_at)
+        values ('document_understanding', 'neg-fehler-1', 'neg', ${jsonb({ vorgangId: f.vorgang })},
+          'fehlgeschlagen', 5, now());`);
       neg.push(f.vorgang);
     }
     {
@@ -319,6 +417,38 @@ async function main() {
       const f = familie("neg-zukunft", {
         raw: dipRaw("neg-zukunft", [{ id: "342020", titel: "Zukunft", vorgangstyp: "Kleine Anfrage" }]),
         stand: standFuer("342020", { gelesenAm: new Date(Date.now() + 3600000).toISOString() })
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-dip-falsche-quelle", {
+        raw: dipRaw("neg-dip-falsche-quelle", [{ id: "342030", titel: "Fremdquelle", vorgangstyp: "Kleine Anfrage" }],
+          { sourceId: "rss" }),
+        stand: standFuer("342030")
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-dip-manipulierter-hash", {
+        raw: dipRaw("neg-dip-manipulierter-hash", [{ id: "342031", titel: "Hash", vorgangstyp: "Kleine Anfrage" }],
+          { hashOverride: "0".repeat(64) }),
+        stand: standFuer("342031")
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-dip-manipulierte-bindung", {
+        raw: dipRaw("neg-dip-manipulierte-bindung", [{ id: "342032", titel: "Bindung", vorgangstyp: "Kleine Anfrage" }],
+          { mutate: (data) => { data.bindung.titel = "Fremder Titel"; } }),
+        stand: standFuer("342032")
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-dip-fremdes-feld", {
+        raw: dipRaw("neg-dip-fremdes-feld", [{ id: "342033", titel: "Feld", vorgangstyp: "Kleine Anfrage" }],
+          { mutate: (data) => { data.zusatz = "fremd"; } }),
+        stand: standFuer("342033")
       });
       neg.push(f.vorgang);
     }
@@ -549,21 +679,41 @@ async function main() {
       }).vorgang;
       const env = { PATH: process.env.PATH, LANG: "C", TZ: "UTC",
         ...(cfg.passwort ? { PGPASSWORD: cfg.passwort } : {}) };
-      const starte = (sqlText) => new Promise((resolve) => {
-        const child = spawn("psql", ["-X", "-q", "-w", "-h", cfg.host, "-p", String(cfg.port),
-          "-U", cfg.user, "-d", db, "-tA", "-v", "ON_ERROR_STOP=1", "-c", sqlText],
-        { stdio: ["ignore", "pipe", "pipe"], env });
-        let out = "", err = "";
-        child.stdout.on("data", (d) => { out += d; });
-        child.stderr.on("data", (d) => { err += d; });
-        child.on("close", (code) => resolve({ code, out: out.trim(), err: err.trim() }));
-      });
       const sqlText = `set role service_role; select count(*)::text from public.helmut_ko_automatisch_abschliessen(false, 100, 'main');`;
-      const [a, b] = await Promise.all([starte(sqlText), starte(sqlText)]);
+      const [a, b] = await Promise.all([
+        startePsql(env, sqlText).promise,
+        startePsql(env, sqlText).promise
+      ]);
       const summe = (a.code === 0 ? Number(a.out) : NaN) + (b.code === 0 ? Number(b.out) : NaN);
       check("5.3 Zwei gleichzeitige Laeufe schliessen genau einmal (advisory Sperre, keine Doppel)",
         a.code === 0 && b.code === 0 && summe === 1 && geschlossen(f) === 1,
         `codes=${a.code}/${b.code} out=${a.out}/${b.out} err=${a.err}/${b.err}`);
+    }
+    {
+      const f = familie("pos-quellenfassung-race", {
+        raw: dipRaw("pos-quellenfassung-race", [{ id: "346002", titel: "Quellenfassung Race", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("346002")
+      });
+      const archivId = `main-rohstand-${f.rawId.slice(3)}-${h64("archiv-race")}`;
+      psql(`insert into public.helmut_store(id, data) values (${lit(archivId)}, ${jsonb({ version: 1 })});`);
+      const env = { PATH: process.env.PATH, LANG: "C", TZ: "UTC",
+        ...(cfg.passwort ? { PGPASSWORD: cfg.passwort } : {}) };
+      const sitzung = oeffneSitzung(env);
+      await sitzung.sende(`begin; set local role service_role;
+        insert into public.helmut_ko_quellenfassungen
+          (knowledge_object_id, ko_version, raw_document_id, raw_source_version_id,
+           raw_source_version_sha256, quellen_count, manifest_sha256)
+        values (${lit(f.koId)}, 1, ${lit(f.rawId)}, ${lit(archivId)}, ${lit(h64("man"))}, 1, ${lit(h64("man"))})`);
+      const lauf = startePsql(env,
+        `set role service_role; select count(*)::text from public.helmut_ko_automatisch_abschliessen(false, 100, 'main');`);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      check("5.4 Lauf wartet auf offene Quellenfassungs-Transaktion (Advisory-Lock)",
+        lauf.done === false);
+      await sitzung.sende("commit");
+      const r = await lauf.promise;
+      await sitzung.schliessen();
+      check("5.5 Danach wird der Vorgang wegen vorhandener Quellenfassung nicht abgeschlossen",
+        r.code === 0 && r.out === "0" && aktiv(f.vorgang) === 1 && geschlossen(f.vorgang) === 0);
     }
 
     abschnitt("6 · Rollback und Wiederanwendung");
@@ -571,7 +721,10 @@ async function main() {
       const vorRollback = zahl(`select count(*) from public.knowledge_objects where status='abgeschlossen' and abschluss_automatik=${lit(REGEL)}`);
       psql(null, { datei: rollback });
       const einmal = zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
-        and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg')`) === 0
+        and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg',
+          'helmut_ko_dip_quellfelder_hash_v2','helmut_ko_quellenfassung_sperre')`) === 0
+        && zahl(`select count(*) from pg_trigger where tgrelid='public.helmut_ko_quellenfassungen'::regclass
+          and tgname='helmut_ko_quellenfassung_sperre' and not tgisinternal`) === 0
         && zahl(`select count(*) from information_schema.columns where table_schema='public'
           and table_name='knowledge_objects' and column_name='abschluss_automatik'`) === 0;
       let nochmal = false;
@@ -586,7 +739,10 @@ async function main() {
       try { psql(null, { datei: migration }); reapply = true; } catch { reapply = false; }
       check("6.2 Erneute Anwendung nach Rollback erfolgreich",
         reapply && zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
-          and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg')`) === 2
+          and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg',
+            'helmut_ko_dip_quellfelder_hash_v2','helmut_ko_quellenfassung_sperre')`) === 4
+        && zahl(`select count(*) from pg_trigger where tgrelid='public.helmut_ko_quellenfassungen'::regclass
+          and tgname='helmut_ko_quellenfassung_sperre' and not tgisinternal`) === 1
         && zahl(`select count(*) from information_schema.columns where table_schema='public'
           and table_name='knowledge_objects' and column_name='abschluss_automatik'`) === 1);
     }
