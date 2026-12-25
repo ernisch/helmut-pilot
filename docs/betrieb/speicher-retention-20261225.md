@@ -245,7 +245,7 @@ keine Production-Zugänge, keine bezahlten Modellaufrufe. Keine Vollläufe.
 | `scripts/health-watch-test.js` | 28/28 |
 | `scripts/mandantentrennung-test.js` / `cross-tenant-security-test.js` | 20/20 · 41/41 |
 | `scripts/llm-usage-relational-test.js` / `speicher-schutz-test.js` / `werkzeug-lesefehler-test.js` | 44/44 · 31/31 · 43/43 |
-| Lokaler Prüfstand `pilot-paketerholung --ki simuliert` (Lage, Radar, Morgenbriefing, Büro, verspätete Pflichtquelle/Artikelauftrag, Teilversorgung) | **BESTANDEN 26/26** am Sicherheits-Korrekturstand `8a055dc0`, 39,4 s, 0 USD, 8 simulierte Modellaufrufe; Beleg `.helmut-lokal/berichte/2026-12-25T15-03-00-624Z-pilot-paketerholung` (lokal, ignoriert) |
+| Lokaler Prüfstand `pilot-paketerholung --ki simuliert` (Lage, Radar, Morgenbriefing, Büro, verspätete Pflichtquelle/Artikelauftrag, Teilversorgung) | **BESTANDEN 26/26** am Stand `a2124a88`, 36,5 s, 0 USD, 8 simulierte Modellaufrufe; Beleg `.helmut-lokal/berichte/2026-12-25T15-16-11-441Z-pilot-paketerholung` (lokal, ignoriert) |
 
 **CI-Einbindung:** Beide PostgreSQL-Suiten stehen in der Denylist des Offline-
 Runners und laufen als eigener, fail-closed Schritt (`HELMUT_REQUIRE_PG=1`,
