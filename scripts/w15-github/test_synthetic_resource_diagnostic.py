@@ -470,9 +470,7 @@ p.before('work','briefing-build');process.kill(process.pid,'SIGKILL');
         self.assertEqual((D.MAX_FILES,D.MAX_SOURCE_BYTES,D.MAX_BLOB),
             (4096,128*1024*1024,16*1024*1024))
         manifest=D._source_manifest()
-        raw=subprocess.check_output(['/usr/bin/git',*D.GIT_OPTIONS,'-C',str(D.REPO),
-            'ls-tree','-rlz','--full-tree','HEAD','--',*manifest['pathspecs']],
-            env=D.ENV,stderr=subprocess.DEVNULL)
+        raw=D._git(D.REPO,['ls-tree','-rlz','--full-tree','HEAD','--',*manifest['pathspecs']])
         rows=D._tree_rows(raw);names={row[0] for row in rows}
         self.assertLessEqual(manifest['required'],names)
         self.assertIn(D.WORKLOAD,names)
