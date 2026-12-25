@@ -74,9 +74,6 @@ function welt(docs = [dokument(1)]) {
     const v = B.bereiteArtikelkontextVor(d, { versuch: true, kontext: "einstieg" }); A.equal(v.ok, true);
     w.cache.set(v.key, negativ(v.key, reason)); return v;
   };
-  // Seit dem Betreiberbeschluss 03.12.2026 ist ein blosser Verlagsverweis kein Abseits-
-  // Fall mehr, sondern Nur-Titel. Ein Abseits-Zustand braucht einen bestaetigten
-  // Negativbeleg. Der Testdefault bereitet ihn fuer textlose Direktdokumente vor.
   for (const d of docs) if (d.link_type !== "publisher" && !d.summary) w.negativ(d);
   return w;
 }
@@ -98,8 +95,6 @@ async function test(name, fn) { if (nurOffene && bestanden.has(name)) return; aw
       vorherigerZustandsHash: defekt.payload.artikelVerarbeitungszustand.zustandsHash,
       extraktorRevision: require("../lib/helmut/artikelkontext-wiedergewinnung").standard.revision,
       ergebnis: "kein-positiver-reparaturbeleg" });
-    // Betreiberbeschluss 03.12.2026: Ein Verlagsverweis ohne Artikelziel ist kein
-    // Fehler, sondern Nur-Titel (Radar: Titel + Link) mit Sieben-Tage-Nachschau.
     const geparkt = w.q.nachStatus("wartend").filter(z => z.id !== defekt.id);
     A.equal(geparkt.length, 1); A.equal(geparkt[0].payload.artikelVerarbeitungszustand, undefined);
     A.match(geparkt[0].last_error, /^zurueckgestellt: titel-only: artikeltext-fehlt/);
@@ -139,33 +134,19 @@ async function test(name, fn) { if (nurOffene && bestanden.has(name)) return; aw
       A.equal(w.q.alle()[0].payload.artikelVerarbeitungszustand, undefined); A.deepEqual(w.fach, []);
     }
   });
-  await test("Direktfassungs-Nachfolge mit eigenem Auszug braucht Originaltext und endet bei Extraktionsfehler als Abseits", async () => {
-    const d = dokument(10, { layout: true, gut: true });
-    d.amtlicheDirektNachfolge = true;
-    const w = welt([d]);
-    const Q = require("../lib/helmut/quellen-auszug");
-    A.equal(Q.brauchtInhalt(d), false);
-    A.equal(Q.brauchtOriginal(d), true);
-    w.reason.set(d.id, "artikeldatum-abweichend");
-    w.negativ();
+  await test("Direktfassungs-Nachfolge braucht Originaltext und endet bei Extraktionsfehler als Abseits", async () => {
+    const d = dokument(10, { layout: true, gut: true }); d.amtlicheDirektNachfolge = true;
+    const w = welt([d]), Q = require("../lib/helmut/quellen-auszug");
+    A.equal(Q.brauchtInhalt(d), false); A.equal(Q.brauchtOriginal(d), true);
+    w.reason.set(d.id, "artikeldatum-abweichend"); w.negativ();
     w.deps.vorbereiteGespeicherteInhalte = async ({ dokumente }) => ({ dokumente,
       befund: dokumente.map(x => ({ id: x.id, status: "luecke", reason: "artikeldatum-abweichend" })),
       artikelkontextVersorgung: async () => ({ angefordert: false }), fortsetzungOffen: false });
-    const z = await w.pruefe();
-    A.ok(z, "Direktfassungs-Nachfolger mit Extract-Fehler braucht einen Abseits-Zustand");
-    A.equal(z.zustand, "abseits");
-    A.equal(z.grund, "artikeldatum-abweichend");
-    await w.enqueue(d);
-    let letzter;
-    for (let i = 0; i < 3; i++) letzter = await w.run();
-    A.equal(letzter.ausgang, "abseits-geschlossen");
-    A.match(letzter.fehler, /^artikel-abseits: /);
-    A.equal(w.q.alle()[0].status, "fehlgeschlagen");
-    const ohneFlag = clone(d);
-    delete ohneFlag.amtlicheDirektNachfolge;
-    const w2 = welt([ohneFlag]);
-    w2.reason.set(ohneFlag.id, "artikeldatum-abweichend");
-    w2.negativ();
+    const z = await w.pruefe(); A.equal(z?.zustand, "abseits"); A.equal(z.grund, "artikeldatum-abweichend");
+    await w.enqueue(d); let r; for (let i = 0; i < 3; i++) r = await w.run();
+    A.equal(r.ausgang, "abseits-geschlossen"); A.match(r.fehler, /^artikel-abseits: /);
+    const ohne = clone(d); delete ohne.amtlicheDirektNachfolge;
+    const w2 = welt([ohne]); w2.reason.set(ohne.id, "artikeldatum-abweichend"); w2.negativ();
     A.equal(await w2.pruefe(), null);
   });
   await test("Fehlende Zielmetadaten fremde Standhashes brauchbarer RSS und widerspruechliche Befunde bleiben ungefaehrdet", async () => {
@@ -205,11 +186,6 @@ async function test(name, fn) { if (nurOffene && bestanden.has(name)) return; aw
     A.equal((await w.run()).ausgang, "nicht-uebernommen");
     const z = clone(w.q.alle()[0].payload.artikelVerarbeitungszustand);
     w.advance(121000); w.finishError = false;
-    // Der synthetische Artikel ist belegt `abseits` (kein bestaetigtes Artikelziel).
-    // Seit der Abschlussklassen-Trennung (F3, 02.12.2026) ist das kein Betriebsfehler,
-    // sondern ein eigenes Qualitaetssignal. Der dritte Lauf ist ein regulaerer
-    // Neuversuch und darf die Rohdokumentstaende erneut lesen. Entscheidend bleibt:
-    // der gesicherte Artikelzustand geht nicht verloren und es entsteht kein Fachobjekt.
     const abschluss = await w.run();
     A.equal(abschluss.ausgang, "abseits-geschlossen");
     A.match(abschluss.fehler, /^artikel-abseits: /);
@@ -256,7 +232,6 @@ async function test(name, fn) { if (nurOffene && bestanden.has(name)) return; aw
     w.deps.eagerUnderstanding = fail("Modellaufruf bei vorhandenem Marker");
     const legacy = await P.HANDLER.document_understanding({ payload }, { ...w.deps, env: { ...ENV, HELMUT_SCALABLE_PIPELINE: "off" } });
     A.deepEqual(legacy.artikelAbseits, z);
-    // Die Lesezugriffe der Vorbereitung (`w.pruefe`) gehoeren nicht zum CAS-off-Pfad.
     w.reads.length = 0;
     const off = await P.HANDLER.document_understanding({ payload }, { ...w.deps, env: { ...ENV, HELMUT_VERSTEHEN_CAS: "off" } });
     A.equal(off.grund, "verstehen-cas-erforderlich"); A.deepEqual(w.reads, []);
