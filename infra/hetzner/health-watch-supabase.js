@@ -22,19 +22,47 @@ const SERIES = Object.freeze({
   statements: "pg_stat_statements_total_queries",
   statementSeconds: "pg_stat_statements_total_time_seconds"
 });
+// Optionale Zusatzmetriken: Festplatte, WAL und Datenbankgröße werden getrennt
+// vom RAM/Betriebsspeicher ausgewertet. Sie sind optional, weil der bestehende
+// Supabase-Metrikdienst je Projekt unterschiedliche Exporter-Namen liefern
+// kann; vorhandene Pflichtmetriken bleiben unverändert Pflicht.
+const OPTIONAL_SERIES = Object.freeze({
+  diskSize: ["node_filesystem_size_bytes", "filesystem_size_bytes", "pg_disk_size_bytes", "supabase_disk_size_bytes"],
+  diskFree: ["node_filesystem_avail_bytes", "node_filesystem_free_bytes", "filesystem_avail_bytes", "pg_disk_free_bytes", "supabase_disk_free_bytes"],
+  walBytes: ["pg_wal_size_bytes", "pg_wal_bytes", "wal_size_bytes", "supabase_db_wal_size_bytes", "supabase_wal_size_bytes"],
+  dbBytes: ["pg_database_size_bytes", "database_size_bytes", "supabase_db_size_bytes"]
+});
+const OPTIONAL_BY_METRIC = new Map();
+for (const [field, metriken] of Object.entries(OPTIONAL_SERIES)) {
+  for (const metrik of metriken) {
+    if (!OPTIONAL_BY_METRIC.has(metrik)) OPTIONAL_BY_METRIC.set(metrik, []);
+    OPTIONAL_BY_METRIC.get(metrik).push(field);
+  }
+}
+const WAL_WARN_BYTES = 512 * 1024 * 1024;
+const DISK_WARN_RATIO = 0.70;
 const MIB = 1024 * 1024;
 const MAX_RESPONSE_BYTES = MIB;
 const BY_METRIC = new Map(Object.entries(SERIES).map(([field, metric]) => [metric, field]));
 
 function parseMetrics(text) {
   const values = {};
+  const optional = { diskSize: [], diskFree: [], walBytes: [], dbBytes: [] };
   for (const line of text.split("\n")) {
-    const match = /^([a-zA-Z0-9_:]+)(?:\{.*\})?[ \t]+([+\-\d.eE]+)(?:[ \t]+\d+)?\r?$/.exec(line.trim());
+    const match = /^([a-zA-Z0-9_:]+)(?:\{(.*)\})?[ \t]+([+\-\d.eE]+)(?:[ \t]+\d+)?\r?$/.exec(line.trim());
     if (!match) continue;
     const field = BY_METRIC.get(match[1]);
-    if (!field) continue;
-    const value = Number(match[2]);
+    const optionalFields = OPTIONAL_BY_METRIC.get(match[1]);
+    if (!field && !optionalFields) continue;
+    const value = Number(match[3]);
     if (!Number.isFinite(value) || value < 0) continue;
+    if (optionalFields) {
+      const labels = String(match[2] || "");
+      for (const optionalField of optionalFields) {
+        optional[optionalField].push({ labels, value });
+      }
+    }
+    if (!field) continue;
     if (Object.hasOwn(values, field) && field !== "poolWait") throw Error("mehrdeutige-metrik");
     values[field] = field === "poolWait" ? Math.max(values[field] ?? 0, value) : value;
   }
@@ -43,6 +71,28 @@ function parseMetrics(text) {
     || values.swapFree > values.swap || values.connectionLimit <= 0) {
     throw Error("fehlende-oder-ungueltige-metrik");
   }
+  // Festplatte paarweise je Mountpoint/Label-Satz; der höchste Auslastungsgrad
+  // gewinnt, damit ein fast volles Daten-Volume nicht von einem leeren
+  // Root-Dateisystem verdeckt wird.
+  if (optional.diskSize.length && optional.diskFree.length) {
+    const freeByLabel = new Map(optional.diskFree.map((e) => [e.labels, e.value]));
+    let best = null;
+    for (const size of optional.diskSize) {
+      if (!(size.value > 0) || !freeByLabel.has(size.labels)) continue;
+      const free = freeByLabel.get(size.labels);
+      if (free > size.value) continue;
+      const ratio = (size.value - free) / size.value;
+      if (!best || ratio > best.ratio || (ratio === best.ratio && size.value > best.size)) {
+        best = { ratio, size: size.value, free };
+      }
+    }
+    if (best) {
+      values.diskSize = best.size;
+      values.diskFree = best.free;
+    }
+  }
+  if (optional.walBytes.length) values.walBytes = Math.max(...optional.walBytes.map((e) => e.value));
+  if (optional.dbBytes.length) values.dbBytes = Math.max(...optional.dbBytes.map((e) => e.value));
   return values;
 }
 
@@ -82,6 +132,16 @@ function bilanz(aktuell, vorher, now) {
   if (aktuell.available / aktuell.ram < 0.15) befunde.push("wenig-verfuegbarer-speicher");
   if (aktuell.commit / aktuell.commitLimit >= 0.9) befunde.push("speicherzusage-nahe-grenze");
   if (aktuell.swap > 0 && aktuell.swapFree / aktuell.swap < 0.1) befunde.push("swap-reserve-niedrig");
+  // Festplatte, WAL und RAM werden getrennt bewertet.
+  if (Number.isFinite(aktuell.diskSize) && aktuell.diskSize > 0
+      && Number.isFinite(aktuell.diskFree) && aktuell.diskFree >= 0) {
+    if ((aktuell.diskSize - aktuell.diskFree) / aktuell.diskSize >= DISK_WARN_RATIO) {
+      befunde.push("festplattenauslastung-hoch");
+    }
+  }
+  if (Number.isFinite(aktuell.walBytes) && aktuell.walBytes >= WAL_WARN_BYTES) {
+    befunde.push("wal-hoch");
+  }
   if (aktuell.connections / aktuell.connectionLimit >= 0.7) befunde.push("datenbankverbindungen-hoch");
   if (aktuell.poolWait > 0) befunde.push("verbindungspool-wartet");
   if (aktuell.transactionSeconds >= 30) befunde.push("lange-transaktion");
@@ -141,7 +201,8 @@ async function lauf({ env = process.env, fetch, now = Date.now } = {}) {
   return { ...result, sample };
 }
 
-module.exports = { SERIES, parseMetrics, leseMetriken, bilanz, lauf, ladeZugang };
+module.exports = { SERIES, OPTIONAL_SERIES, DISK_WARN_RATIO, WAL_WARN_BYTES,
+  parseMetrics, leseMetriken, bilanz, lauf, ladeZugang };
 
 if (require.main === module) {
   ladeZugang(process.env).then(env => lauf({ env })).then(result => {

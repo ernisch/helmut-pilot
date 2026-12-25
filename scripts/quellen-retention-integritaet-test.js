@@ -4,11 +4,15 @@
 // Bestehende Referenzerhaltung, keine Freigabe von Fristen oder Loeschvollzug.
 const assert = require("node:assert/strict");
 const { planRetention, retentionExecuteEnabled } = require("../lib/helmut/retention");
-const nowMs = Date.UTC(2026, 10, 17);
+const nowMs = Date.UTC(2026, 11, 25, 12, 0);
 const daysAgo = days => new Date(nowMs - days * 86400000).toISOString();
 const raw = { id: "rd-linked", created_at: daysAgo(400) };
-const oldKo = { id: "ko-old", created_at: daysAgo(400) };
-const freshKo = { id: "ko-fresh", created_at: daysAgo(10) };
+// Ein loeschbarer Vorgang muss ausdruecklich abgeschlossen sein.
+const oldKo = { id: "ko-old", vorgang_id: "vg-old", status: "abgeschlossen",
+  understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400),
+  abgeschlossen_am: daysAgo(400), abschluss_beleg: "Beleg" };
+const freshKo = { id: "ko-fresh", vorgang_id: "vg-fresh", status: "neu",
+  understanding_status: "complete", created_at: daysAgo(10), updated_at: daysAgo(10) };
 let passed = 0;
 
 function check(name, knowledgeObjects, ids, blocked) {
@@ -35,6 +39,10 @@ check("fehlender KO-Metadatensatz sperrt Original", [], ["ko-not-loaded"], true)
 check("mitgeloeschtes KO hebt unbekannte weitere Referenz nicht auf", [oldKo], [oldKo.id, "ko-not-loaded"], true);
 check("behaltenes KO sperrt Original weiterhin", [oldKo, freshKo], [oldKo.id, freshKo.id], true);
 check("nur nachweislich mitgeloeschte KOs geben Original frei", [oldKo], [oldKo.id], false);
+check("aktiver alter Vorgang ist kein Loeschkandidat",
+  [{ ...oldKo, status: "neu" }], [oldKo.id], true);
+check("abgeschlossen ohne Abschlusszeitpunkt ist kein Loeschkandidat",
+  [{ ...oldKo, abgeschlossen_am: null }], [oldKo.id], true);
 check("altes ungebundenes Original bleibt planbar", [], [], false);
 for (const id of [undefined, null, ""]) {
   check("unvollstaendige Linkkennung " + String(id), [], [id], true);

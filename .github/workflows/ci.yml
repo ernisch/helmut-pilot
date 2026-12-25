@@ -822,6 +822,27 @@ jobs:
           node scripts/lokal.js scripts/verstehen-cas-vertrag-test.js --only=quellenfassung
           node scripts/lokal.js scripts/speicherentlastung-datenbank-test.js
 
+      - name: Speicher-Retention Schutz, Rollback und Mehrsitzungen gegen isolierte PostgreSQL
+        if: steps.plan.outputs.database == 'true'
+        timeout-minutes: 6
+        env:
+          HELMUT_REQUIRE_PG: "1"
+          HELMUT_TEST_PG_HOST: "127.0.0.1"
+          HELMUT_TEST_PG_PORT: "5433"
+          HELMUT_TEST_PG_USER: "helmut"
+          PGPASSWORD: "helmut"
+        run: |
+          set -euo pipefail
+          # Beide Suiten stehen in der DENYLIST des Offline-Runners (echte DB) und
+          # sind hier im bestehenden Required-Check fail-closed eingebunden:
+          # HELMUT_REQUIRE_PG=1 macht eine fehlende/unkaputte PostgreSQL zum Fehlschlag,
+          # kein stiller Skip. Der vollständige Schema-/Konkurrenznachweis ersetzt ohne
+          # pgvector im CI-Image nur den Vektor-Teil durch einen jsonb-Stub.
+          node scripts/lokal.js -- node scripts/retention-datenbank-test.js | tee "$RUNNER_TEMP/retention-db.txt"
+          grep -Eq '^PASS [1-9][0-9]*  FAIL 0$' "$RUNNER_TEMP/retention-db.txt"
+          node scripts/lokal.js -- node scripts/retention-konkurrenz-datenbank-test.js | tee "$RUNNER_TEMP/retention-konkurrenz.txt"
+          grep -Eq '^PASS [1-9][0-9]*  FAIL 0$' "$RUNNER_TEMP/retention-konkurrenz.txt"
+
       - name: Lage-Quellenvertrag gegen isolierte PostgreSQL und PostgREST
         if: steps.plan.outputs.database == 'true'
         timeout-minutes: 2

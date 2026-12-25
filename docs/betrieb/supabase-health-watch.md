@@ -7,6 +7,9 @@ Der Dienst speichert genau die letzte Stichprobe unter /var/lib/helmut-health-wa
 | Signal | Anfangsschwelle |
 | --- | --- |
 | Verfügbarer physischer Speicher | Unter 15 Prozent des sichtbaren RAM |
+| Festplattenauslastung (getrennt vom RAM, vollstes eingebundenes Volume) | Ab 70 Prozent belegt |
+| WAL-Größe (getrennt vom RAM und von der DB-Dateigröße) | Ab 512 MiB |
+| Datenbankgröße (separater Messwert, keine Löschautomatik) | Nur Anzeige/Diagnose |
 | Virtuelle Speicherzusage | Ab 90 Prozent des vom Anbieter berichteten Zusagelimits |
 | Swap-Reserve | Unter 10 Prozent freier Swap |
 | Tatsächliche Swap-Aktivität | Im Vergleichsintervall zusammen mindestens 2 ein- oder ausgelagerte Seiten je Sekunde |
@@ -18,6 +21,16 @@ Der Dienst speichert genau die letzte Stichprobe unter /var/lib/helmut-health-wa
 | Mittlere SQL-Laufzeit | Mindestens 250 ms im Intervall bei mindestens 20 erfassten Abfragen |
 
 Swap-Bestand, Paging und Speicherzusage erscheinen getrennt. Belegte Swap-Seiten zeigen, welcher Teil des Swap-Bereichs belegt ist. Ihre Ein- und Auslagerung wird über die Änderung zweier Zähler erfasst. Temporäre SQL-Dateien sind ein eigener Datenbankzähler.
+
+Festplatte, WAL und Datenbankgröße sind optionale Zusatzmetriken (`OPTIONAL_SERIES`):
+der bestehende Pflichtmetriksatz bleibt unverändert. Die Festplattenauswertung paart
+Größe und freien Speicher je Label-Satz und meldet den höchsten Auslastungsgrad, damit
+das Daten-Volume nicht von einem leeren Root-Dateisystem verdeckt wird. Die tatsächlichen
+Exporter-Namen des Projekts sind vor einer Aktivierung lesend zu prüfen; ohne
+vorliegende Disk-/WAL-Metrik wird keine bestätigte Disk-/WAL-Überwachung behauptet.
+Aus Speicherknappheit folgt **keine** automatische Löschung geschützter Daten. Die
+Retention-Bereinigung ist getrennt default AUS und wird über den Worker gesteuert (siehe
+[speicher-retention-20261225.md](speicher-retention-20261225.md)).
 
 Der Supabase-Exporter liefert die SQL-Laufzeit und die Abfragezahl für das gesamte gemessene System. Zur Zuordnung einzelner schwerer Abfragen dienen lesende, eng begrenzte Abfragen gegen pg_stat_statements anhand von Abfrage-ID, Laufzeit-, Puffer- und Temp-Zählern. pg_stat_activity liefert den aktuellen Verbindungs- und Transaktionskontext. Die Einrichtung setzt weder DB-Kennwörter noch zusätzliche Tokens voraus. Eine laufende Abfragealarmierung je SQL-ID setzt eine gesondert berechtigte Quelle für diese Werte voraus. [PostgreSQL-Statistiken](https://www.postgresql.org/docs/17/monitoring-stats.html) · [pg_stat_statements](https://supabase.com/docs/guides/database/extensions/pg_stat_statements)
 

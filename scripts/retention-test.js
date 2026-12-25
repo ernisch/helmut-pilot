@@ -1,19 +1,13 @@
 "use strict";
 
-// Datenschutz — Aufbewahrung/Löschung (Retention): Trockenlauf, Idempotenz,
-// referenzielle Integrität. Test-Kategorien #11/#12/#13.
-//
-// Belegt für den reinen Retention-Planer (lib/helmut/retention.js):
-//  * TROCKENLAUF: die Planung ändert nichts, meldet aber die betroffenen Datensätze.
-//  * REFERENZIELLE INTEGRITÄT: ein raw_document, das noch an ein BEHALTENES KO
-//    gebunden ist, wird NIE zur Löschung geplant (kein Provenienz-Verwaisen trotz
-//    ON DELETE CASCADE).
-//  * IDEMPOTENZ: nach simulierter Löschung liefert eine zweite Planung 0.
-//  * Datenklassen-Matrix: politische Analyse als Art. 9 markiert.
-//
+// Datenschutz — Aufbewahrung/Löschung (Retention): Zielregeln, Trockenlauf,
+// Idempotenz, referenzielle Integrität, aktive Vorgänge und sichere Schalter.
 // KEIN Netz/DB. Nur synthetische Daten.
 
-const { planRetention, DATA_CLASSES, ageDays, retentionExecuteEnabled } = require("../lib/helmut/retention");
+const {
+  planRetention, DATA_CLASSES, RETENTION_FRISTEN, RETENTION_KLASSEN,
+  ageDays, retentionExecuteEnabled, retentionAutoEnabled, retentionFenster
+} = require("../lib/helmut/retention");
 
 let passed = 0, failed = 0;
 function check(name, cond, detail = "") {
@@ -21,69 +15,160 @@ function check(name, cond, detail = "") {
   else { failed += 1; console.log(`FAIL  ${name}${detail ? "  — " + detail : ""}`); }
 }
 
-const NOW = Date.UTC(2026, 6, 16);
+const NOW = Date.UTC(2026, 11, 25, 12, 0, 0);
 const daysAgo = (d) => new Date(NOW - d * 86400000).toISOString();
 
-// Bestand:
-//  rd-old-free   : 400 Tage alt, an KEIN KO gebunden        -> löschbar
-//  rd-old-keptko : 400 Tage alt, an BEHALTENES KO gebunden  -> BLOCKIERT (Integrität)
-//  rd-old-delko  : 400 Tage alt, nur an zu löschendes KO    -> löschbar
-//  rd-fresh      : 10 Tage alt                              -> behalten
-//  ko-old        : 400 Tage alt                             -> löschbar
-//  ko-fresh      : 10 Tage alt (an rd-old-keptko gebunden)  -> behalten
 const rawDocuments = [
   { id: "rd-old-free", created_at: daysAgo(400) },
   { id: "rd-old-keptko", created_at: daysAgo(400) },
+  { id: "rd-old-activeko", created_at: daysAgo(400) },
+  { id: "rd-old-openjob", created_at: daysAgo(400) },
   { id: "rd-old-delko", created_at: daysAgo(400) },
-  { id: "rd-fresh", created_at: daysAgo(10) }
+  { id: "rd-fresh", created_at: daysAgo(10) },
+  { id: "rd-boundary", created_at: daysAgo(29.9) }
 ];
 const knowledgeObjects = [
-  { id: "ko-old", created_at: daysAgo(400) },
-  { id: "ko-fresh", created_at: daysAgo(10) }
+  { id: "ko-old", vorgang_id: "vg-old", status: "abgeschlossen", understanding_status: "complete",
+    created_at: daysAgo(400), updated_at: daysAgo(10),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "Amtlicher Abschlussbeleg" },
+  { id: "ko-active-old", vorgang_id: "vg-active", status: "neu", understanding_status: "complete",
+    created_at: daysAgo(900), updated_at: daysAgo(900) },
+  { id: "ko-fresh", vorgang_id: "vg-fresh", status: "neu", understanding_status: "complete",
+    created_at: daysAgo(10), updated_at: daysAgo(10) },
+  { id: "ko-completed-fresh", vorgang_id: "vg-closed-new", status: "abgeschlossen",
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(10),
+    abgeschlossen_am: daysAgo(10), abschluss_beleg: "Beleg" },
+  { id: "ko-pending-old", vorgang_id: "vg-pending", status: "pending",
+    understanding_status: "pending", created_at: daysAgo(400), updated_at: daysAgo(400) },
+  { id: "ko-failed-old", vorgang_id: "vg-failed", status: "abgeschlossen",
+    understanding_status: "failed", created_at: daysAgo(400), updated_at: daysAgo(400),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "Beleg" },
+  { id: "ko-family-a", vorgang_id: "vg-family", status: "abgeschlossen",
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "Beleg" },
+  { id: "ko-family-b", vorgang_id: "vg-family", status: "neu",
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400) },
+  { id: "ko-protected", vorgang_id: "vg-protected", status: "abgeschlossen",
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "Beleg" },
+  { id: "ko-ohne-zeit", vorgang_id: "vg-ohne-zeit", status: "abgeschlossen",
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400) },
+  { id: "ko-ohne-beleg", vorgang_id: "vg-ohne-beleg", status: "abgeschlossen",
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "   " }
 ];
 const koDocumentLinks = [
-  { knowledge_object_id: "ko-fresh", raw_document_id: "rd-old-keptko" }, // behaltenes KO bindet altes Dok
-  { knowledge_object_id: "ko-old", raw_document_id: "rd-old-delko" }     // zu löschendes KO
+  { knowledge_object_id: "ko-fresh", raw_document_id: "rd-old-keptko" },
+  { knowledge_object_id: "ko-active-old", raw_document_id: "rd-old-activeko" },
+  { knowledge_object_id: "ko-old", raw_document_id: "rd-old-delko" },
+  { knowledge_object_id: "ko-missing-metadata", raw_document_id: "rd-old-keptko" }
 ];
 
-const plan = planRetention({ nowMs: NOW, rawRetentionDays: 180, koRetentionDays: 365, rawDocuments, knowledgeObjects, koDocumentLinks });
+const plan = planRetention({
+  nowMs: NOW, rawRetentionDays: 30, koRetentionDays: 30,
+  rawDocuments, knowledgeObjects, koDocumentLinks,
+  protectedKoIds: ["ko-protected"], protectedRawIds: ["rd-old-openjob"]
+});
 
 // ── Trockenlauf: Bericht über betroffene Datensätze ─────────────────────────
-check("Bericht: Gesamtzahlen korrekt", plan.report.rawDocumentsTotal === 4 && plan.report.knowledgeObjectsTotal === 2);
-check("KO-Löschung: nur überaltertes KO", plan.koToDelete.length === 1 && plan.koToDelete[0] === "ko-old");
+check("Bericht: Gesamtzahlen korrekt",
+  plan.report.rawDocumentsTotal === rawDocuments.length
+  && plan.report.knowledgeObjectsTotal === knowledgeObjects.length);
+check("KO-Löschung: nur alter belegt abgeschlossener Vorgang (Zeitpunkt, nicht updated_at)",
+  plan.koToDelete.length === 1 && plan.koToDelete[0] === "ko-old",
+  JSON.stringify(plan.koToDelete));
+check("Aktiver alter Vorgang bleibt erhalten", !plan.koToDelete.includes("ko-active-old"));
+check("Geschützter/abgeschlossener frischer Vorgang bleibt erhalten",
+  !plan.koToDelete.includes("ko-protected") && !plan.koToDelete.includes("ko-completed-fresh"));
+check("Pending/failed Vorgang bleibt erhalten",
+  !plan.koToDelete.includes("ko-pending-old") && !plan.koToDelete.includes("ko-failed-old"));
+check("Status allein ohne Abschlusszeitpunkt/Beleg bleibt erhalten",
+  !plan.koToDelete.includes("ko-ohne-zeit") && !plan.koToDelete.includes("ko-ohne-beleg"));
+check("Vorgangsfamilie mit aktivem Geschwister bleibt erhalten",
+  !plan.koToDelete.includes("ko-family-a") && !plan.koToDelete.includes("ko-family-b"));
 
 // ── Referenzielle Integrität ────────────────────────────────────────────────
-check("Integrität: rd-old-keptko NICHT gelöscht (an behaltenes KO gebunden)", !plan.rawToDelete.includes("rd-old-keptko"));
-check("Integrität: als blockiert gemeldet", plan.rawBlockedByKeepReference.includes("rd-old-keptko"));
+check("Integrität: rd-old-keptko NICHT gelöscht (an behaltenes KO gebunden)",
+  !plan.rawToDelete.includes("rd-old-keptko") && plan.rawBlockedByKeepReference.includes("rd-old-keptko"));
+check("Integrität: rd-old-activeko NICHT gelöscht",
+  !plan.rawToDelete.includes("rd-old-activeko"));
+check("Offener Auftrag schützt Rohdokument", !plan.rawToDelete.includes("rd-old-openjob"));
 check("Löschbar: rd-old-free (ungebunden)", plan.rawToDelete.includes("rd-old-free"));
 check("Löschbar: rd-old-delko (nur an zu löschendes KO)", plan.rawToDelete.includes("rd-old-delko"));
-check("Behalten: rd-fresh (nicht überaltert)", !plan.rawToDelete.includes("rd-fresh"));
+check("Behalten: frische Rohdokumente", !plan.rawToDelete.includes("rd-fresh")
+  && !plan.rawToDelete.includes("rd-boundary"));
 check("Integritätszusicherung integrityOk=true", plan.integrityOk === true);
 check("Zusicherung: KEIN Löschkandidat an behaltenes KO gebunden",
   plan.rawToDelete.every((rid) => {
-    const linkedKept = koDocumentLinks.filter((l) => l.raw_document_id === rid).some((l) => !plan.koToDelete.includes(l.knowledge_object_id));
+    const linkedKept = koDocumentLinks.filter((l) => l.raw_document_id === rid)
+      .some((l) => !plan.koToDelete.includes(l.knowledge_object_id));
     return !linkedKept;
   }));
 
 // ── Idempotenz: nach simulierter Löschung -> zweiter Lauf 0 ──────────────────
 const rawAfter = rawDocuments.filter((d) => !plan.rawToDelete.includes(d.id));
 const koAfter = knowledgeObjects.filter((k) => !plan.koToDelete.includes(k.id));
-const linksAfter = koDocumentLinks.filter((l) => !plan.koToDelete.includes(l.knowledge_object_id) && !plan.rawToDelete.includes(l.raw_document_id));
-const plan2 = planRetention({ nowMs: NOW, rawRetentionDays: 180, koRetentionDays: 365, rawDocuments: rawAfter, knowledgeObjects: koAfter, koDocumentLinks: linksAfter });
+const linksAfter = koDocumentLinks.filter((l) => !plan.koToDelete.includes(l.knowledge_object_id)
+  && !plan.rawToDelete.includes(l.raw_document_id));
+const plan2 = planRetention({
+  nowMs: NOW, rawRetentionDays: 30, koRetentionDays: 30,
+  rawDocuments: rawAfter, knowledgeObjects: koAfter, koDocumentLinks: linksAfter,
+  protectedKoIds: ["ko-protected"], protectedRawIds: ["rd-old-openjob"]
+});
 check("Idempotenz: zweiter Lauf 0 KO-Löschungen", plan2.koToDelete.length === 0);
-// rd-old-keptko bleibt (an behaltenes ko-fresh gebunden) -> weiterhin blockiert, NICHT gelöscht.
-check("Idempotenz: zweiter Lauf löscht kein behaltenes-referenziertes Dokument", !plan2.rawToDelete.includes("rd-old-keptko"));
-check("Idempotenz: keine bereits gelöschten Kandidaten erneut", !plan2.rawToDelete.includes("rd-old-free") && !plan2.rawToDelete.includes("rd-old-delko"));
+check("Idempotenz: zweiter Lauf löscht kein behaltenes-referenziertes Dokument",
+  !plan2.rawToDelete.includes("rd-old-keptko"));
 
-// ── Datenklassen-Matrix ─────────────────────────────────────────────────────
-check("Matrix: knowledge_objects als Art. 9 (politische Analyse)", DATA_CLASSES.knowledge_objects.art9 === true);
-check("Matrix: raw_documents Retention 180 Tage", DATA_CLASSES.raw_documents.retentionDays === 180);
-check("Matrix: technische Telemetrie 90 Tage", DATA_CLASSES.source_crawl_telemetry.retentionDays === 90);
-check("Matrix: Provenienz kaskadiert (keine eigene Retention)", DATA_CLASSES.ko_document_links.retentionDays === null);
+// ── Datenklassen-Matrix / Zielregeln ────────────────────────────────────────
+check("Matrix: raw_documents 30 Tage", DATA_CLASSES.raw_documents.retentionDays === 30);
+check("Matrix: knowledge_objects nur abgeschlossen 30 Tage",
+  DATA_CLASSES.knowledge_objects.retentionDays === 30 && DATA_CLASSES.knowledge_objects.nurAbgeschlossen === true);
+check("Matrix: knowledge_objects als Art. 9 markiert", DATA_CLASSES.knowledge_objects.art9 === true);
+check("Matrix: matching_results in der KO-Schutzliste",
+  /matching_results/.test(DATA_CLASSES.knowledge_objects.schutz));
+check("Matrix: technische Telemetrie 14 Tage",
+  DATA_CLASSES.source_crawl_telemetry.retentionDays === 14
+  && DATA_CLASSES.gate_shadow_events.retentionDays === 14
+  && DATA_CLASSES.process_runs.retentionDays === 14
+  && DATA_CLASSES.crawl_runs.retentionDays === 14);
+check("Matrix: abgeschlossene Aufträge 14 Tage", DATA_CLASSES.helmut_jobs.retentionDays === 14);
+check("Matrix: temporäre Zwischenspeicher 7 Tage",
+  DATA_CLASSES.helmut_store_quellenplan.retentionDays === 7
+  && DATA_CLASSES.helmut_store_bt_originalteil.retentionDays === 7);
+check("Matrix: Briefings 30 Tage", DATA_CLASSES.briefings.retentionDays === 30);
+check("Matrix: Systemfehler 7 Tage", DATA_CLASSES.systemErrors.retentionDays === 7);
+check("Matrix: Kostenbelege 365 Tage", DATA_CLASSES.llm_usage.retentionDays === 365);
+check("Matrix: Provenienz kaskadiert (keine eigene Retention)",
+  DATA_CLASSES.ko_document_links.retentionDays === null
+  && DATA_CLASSES.document_findings.retentionDays === null);
+check("Fristen: Zielwerte konsistent",
+  RETENTION_FRISTEN.TECHNIK_TAGE === 14 && RETENTION_FRISTEN.AUFTRAEGE_TAGE === 14
+  && RETENTION_FRISTEN.ZWISCHENSPEICHER_TAGE === 7
+  && RETENTION_FRISTEN.ROHDOKUMENTE_TAGE === 30
+  && RETENTION_FRISTEN.BRIEFINGS_TAGE === 30
+  && RETENTION_FRISTEN.VORGANG_ABGESCHLOSSEN_TAGE === 30
+  && RETENTION_FRISTEN.FEHLER_TAGE === 7 && RETENTION_FRISTEN.KOSTEN_TAGE === 365);
+check("Reihenfolge: KO vor Rohdokument vor Rohstand",
+  RETENTION_KLASSEN.indexOf("knowledge_objects") < RETENTION_KLASSEN.indexOf("raw_documents")
+  && RETENTION_KLASSEN.indexOf("raw_documents") < RETENTION_KLASSEN.indexOf("helmut_store_rohstand"));
 
-// ── Ausführung default AUS ──────────────────────────────────────────────────
+// ── Schalter und Fenster: Default sicher AUS ─────────────────────────────────
 delete process.env.HELMUT_RETENTION_EXECUTE;
+delete process.env.HELMUT_RETENTION_AUTO;
 check("Löschung default AUS (freigabepflichtig)", retentionExecuteEnabled() === false);
+check("Automation default AUS", retentionAutoEnabled() === false
+  && retentionFenster(Date.UTC(2026, 11, 25, 1, 0), {}).aktiv === false);
+check("Execute allein aktiviert keine Automation", retentionAutoEnabled({ HELMUT_RETENTION_EXECUTE: "on" }) === false);
+check("Auto ohne Execute bleibt aus", retentionAutoEnabled({ HELMUT_RETENTION_AUTO: "on" }) === false);
+const autoEnv = { HELMUT_RETENTION_AUTO: "on", HELMUT_RETENTION_EXECUTE: "on" };
+check("Nachtfenster 02:00 Berlin aktiv", retentionFenster(Date.UTC(2026, 11, 25, 1, 0), autoEnv).aktiv === true);
+check("Nachtfenster endet 04:00 Berlin (03:00 UTC im Winter)",
+  retentionFenster(Date.UTC(2026, 11, 25, 1, 0), autoEnv).endeMs === Date.UTC(2026, 11, 25, 3, 0));
+check("Morgenfenster 07:00 Berlin aus", retentionFenster(Date.UTC(2026, 11, 25, 6, 0), autoEnv).aktiv === false);
+check("Sommerzeit 02:00 Berlin aktiv", retentionFenster(Date.UTC(2026, 6, 15, 0, 0), autoEnv).aktiv === true);
+check("Sommerzeit Nachtfenster endet 04:00 Berlin (02:00 UTC)",
+  retentionFenster(Date.UTC(2026, 6, 15, 0, 0), autoEnv).endeMs === Date.UTC(2026, 6, 15, 2, 0));
+check("Tageskennung Berlin", retentionFenster(Date.UTC(2026, 11, 25, 1, 0), autoEnv).tag === "2026-12-25");
 check("ageDays korrekt", Math.round(ageDays(daysAgo(30), NOW)) === 30);
 
 console.log(`\n${passed}/${passed + failed} Retention-Assertions erfolgreich.`);
