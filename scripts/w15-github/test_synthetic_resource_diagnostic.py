@@ -3,6 +3,7 @@ import sys
 sys.dont_write_bytecode = True
 import base64
 import copy
+import hashlib
 import importlib.util
 import json
 import os
@@ -67,6 +68,38 @@ def progress(count=100):
         'activeCohortReadbacks':4,'sourceDocumentsSaved':12 if count==3 else 384,
         'understoodCases':3 if count==3 else 96,'matchingProfiles':1,'decisionProfiles':1,
         'positiveProfileResults':1,'deactivatedProfiles':0,'finalActiveProfiles':'UNKNOWN'}
+
+
+def tree_row(name,size=1,mode='100644',digest='a'*40):
+    return f'{mode} blob {digest} {size}\t{name}\0'.encode()
+
+
+def write_source_tree(repo,*,extra=(),omit=(),overrides=None):
+    overrides=overrides or {}
+    names=set(D.SOURCE_MANIFEST['required'])|set(extra)
+    for name in sorted(names-set(omit)):
+        path=repo/name;path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_bytes(overrides.get(name,b'committed synthetic source\n'))
+
+
+def commit_source_tree(repo):
+    def git(*args):
+        return subprocess.check_output(['/usr/bin/git','-C',str(repo),*args],
+            env=D.ENV,stderr=subprocess.DEVNULL).decode().strip()
+    git('init','--quiet');git('add','.')
+    git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m','fixture')
+    return git('rev-parse','HEAD')
+
+
+def tree_files(root):
+    found=set()
+    for directory,dirs,files in os.walk(root,followlinks=False):
+        for name in files:
+            found.add((Path(directory)/name).relative_to(root).as_posix())
+        for name in dirs:
+            if (Path(directory)/name).is_symlink():
+                found.add((Path(directory)/name).relative_to(root).as_posix())
+    return found
 
 
 class DiagnosticChecks(unittest.TestCase):
@@ -426,18 +459,158 @@ p.before('work','briefing-build');process.kill(process.pid,'SIGKILL');
     def test_new_copy_helpers_use_exact_committed_blobs_and_reject_links(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);repo=root/'source';repo.mkdir();target=root/'copy'
-            def git(*args):
-                return subprocess.check_output(['/usr/bin/git','-C',str(repo),*args],env=D.ENV,stderr=subprocess.DEVNULL).decode().strip()
-            git('init','--quiet');file=repo/D.WORKLOAD;file.parent.mkdir(parents=True);file.write_text('committed synthetic source\n')
-            git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--quiet','-m','fixture')
-            head=git('rev-parse','HEAD');file.write_text('UNCOMMITTED PRIVATE SENTINEL\n')
+            write_source_tree(repo,extra=('lib/helmut/runtime-extra.js','docs/historical.md',
+                    'infra/hetzner/health-watch-supabase.js'),
+                overrides={'lib/helmut/runtime-extra.js':b'runtime extra committed\n',
+                    'docs/historical.md':b'historical archive sentinel\n',
+                    'infra/hetzner/health-watch-supabase.js':b'hetzner sentinel\n'})
+            head=commit_source_tree(repo)
+            (repo/D.WORKLOAD).write_text('UNCOMMITTED PRIVATE SENTINEL\n')
             with patch.object(D,'REPO',repo):pins=D.copy_committed_repo({'exactCommit':head},target,lambda:None)
             self.assertEqual((target/D.WORKLOAD).read_text(),'committed synthetic source\n')
+            self.assertEqual((target/'lib/helmut/runtime-extra.js').read_text(),'runtime extra committed\n')
+            for name in ('api/index.js','lambda/index.js','lambda/relay.js',
+                         'schemas/mandatsprofil-import.schema.json',
+                         'infra/aws/helmut-auftrags-queue.yaml',
+                         'docs/beispiele/mandatsprofile-beispiel.json',
+                         'docs/betrieb/berlin-brandenburg-profilprobe-20260927.json'):
+                self.assertEqual((target/name).read_text(),'committed synthetic source\n')
+            self.assertFalse((target/'docs/historical.md').exists())
+            self.assertFalse((target/'infra/hetzner/health-watch-supabase.js').exists())
+            self.assertEqual(set(pins),set(D.SOURCE_MANIFEST['required'])|{'lib/helmut/runtime-extra.js'})
             self.assertEqual(pins[D.WORKLOAD]['bytes'],len('committed synthetic source\n'))
-            self.assertFalse((target/'.git/objects/info/alternates').exists())
+            self.assertEqual(pins[D.WORKLOAD]['sha256'],hashlib.sha256(b'committed synthetic source\n').hexdigest())
+            self.assertFalse((target/'.git').exists())
+            self.assertEqual(tree_files(target),set(pins))
         for name,mode in [('scripts/../escape','100644'),('scripts/link','120000'),('.git/config','100644')]:
             raw=(mode+' blob '+'a'*40+' 1\t'+name+'\0').encode()
             with self.assertRaises(Exception):D._tree_rows(raw)
+        with self.assertRaises(Exception):D._tree_rows(tree_row('docs/historical.md'))
+
+    def test_removed_git_metadata_leaves_no_unselected_git_objects_in_package(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);repo=root/'source';repo.mkdir();target=root/'copy'
+            write_source_tree(repo,extra=('docs/archiv/gross.bin','website/videos/gross.mp4'),
+                overrides={'docs/archiv/gross.bin':b'D'*8192,'website/videos/gross.mp4':b'W'*8192})
+            head=commit_source_tree(repo)
+            with patch.object(D,'REPO',repo):
+                pins=D.copy_committed_repo({'exactCommit':head},target,lambda:None)
+            files=tree_files(target)
+            self.assertFalse((target/'.git').exists())
+            self.assertEqual(files,set(pins))
+            self.assertFalse(any(part.casefold()=='.git' for name in files for part in name.split('/')))
+            self.assertEqual(sum((target/name).stat().st_size for name in files),
+                sum(pin['bytes'] for pin in pins.values()))
+            self.assertNotIn('docs/archiv/gross.bin',files)
+            self.assertNotIn('website/videos/gross.mp4',files)
+
+    def test_actual_selected_source_tree_is_complete_and_within_unchanged_limits(self):
+        self.assertEqual((D.MAX_FILES,D.MAX_SOURCE_BYTES,D.MAX_BLOB),
+            (4096,128*1024*1024,16*1024*1024))
+        manifest=D._source_manifest()
+        raw=D._git(D.REPO,['ls-tree','-rlz','--full-tree','HEAD','--',*manifest['pathspecs']])
+        rows=D._tree_rows(raw);names={row[0] for row in rows}
+        self.assertLessEqual(manifest['required'],names)
+        self.assertIn(D.WORKLOAD,names)
+        self.assertNotIn('docs/WEITERMACHEN.md',names)
+        self.assertNotIn('website/videos/helmut-desktop.mp4',names)
+        self.assertLessEqual(sum(row[3] for row in rows),D.MAX_SOURCE_BYTES)
+        self.assertLessEqual(len(rows),D.MAX_FILES)
+        self.assertTrue(all(row[3]<=D.MAX_BLOB for row in rows))
+
+    def test_source_manifest_rejects_tampering_and_excludes_non_runtime_paths(self):
+        base=copy.deepcopy(D.SOURCE_MANIFEST);manifest=D._source_manifest()
+        for name in (D.WORKLOAD,'server.js','lib/helmut/storage.js','supabase/schema.sql',
+                     'assets/profil-wahlkreise.json','scripts/fixtures/z3-plattform.js',
+                     'api/index.js','lambda/index.js','lambda/relay.js',
+                     'schemas/mandatsprofil-import.schema.json',
+                     'infra/aws/helmut-auftrags-queue.yaml',
+                     'docs/beispiele/mandatsprofile-beispiel.json',
+                     'docs/betrieb/berlin-brandenburg-profilprobe-20260927.json',
+                     'scripts/profil-import-test.js'):
+            self.assertTrue(manifest['selected'](name))
+        for name in ('docs/WEITERMACHEN.md','docs/archive/alt.md','website/videos/helmut-desktop.mp4',
+                     'audit/alt.json','belege/alt.json','.github/workflows/ci.yml',
+                     'infra/hetzner/health-watch-supabase.js','infra/hetzner/deploy-wake.py'):
+            self.assertFalse(manifest['selected'](name))
+        bads=[
+            {**base,'schema':'wrong'},
+            {**base,'roots':(*base['roots'],'../escape')},
+            {**base,'roots':(*base['roots'],'.git')},
+            {**base,'roots':(*base['roots'],'lib')},
+            {**base,'files':(*base['files'],'lib/../escape')},
+            {**base,'files':(*base['files'],'lib/dup.js')},
+            {**base,'required':(*base['required'],'docs/WEITERMACHEN.md')},
+            {**base,'required':tuple(x for x in base['required'] if x!=D.WORKLOAD)},
+        ]
+        for bad in bads:
+            with self.subTest(bad=bad):
+                with patch.object(D,'SOURCE_MANIFEST',bad),self.assertRaises(Exception):
+                    D._source_manifest()
+
+    def test_unchanged_fixed_limits_bound_selected_tree_fail_closed(self):
+        base=copy.deepcopy(D.SOURCE_MANIFEST)
+        minimal={**base,'roots':('scripts',),'files':(),'required':(D.WORKLOAD,)}
+        with patch.object(D,'SOURCE_MANIFEST',minimal):
+            with self.assertRaises(Exception):
+                D._tree_rows(tree_row(D.WORKLOAD,size=D.MAX_BLOB+1))
+            over_total=b''.join(tree_row('scripts/part-%d'%i,size=D.MAX_BLOB) for i in range(9))
+            with self.assertRaises(Exception):
+                D._tree_rows(over_total)
+            over_files=b''.join(tree_row('scripts/f-%d'%i) for i in range(D.MAX_FILES+1))
+            with self.assertRaises(Exception):
+                D._tree_rows(over_files)
+
+    def test_non_runtime_growth_stays_outside_selected_limits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);repo=root/'source';repo.mkdir();target=root/'copy'
+            write_source_tree(repo,extra=('docs/archiv.bin','website/videos/gross.mp4'),
+                overrides={'docs/archiv.bin':b'D'*4096,'website/videos/gross.mp4':b'W'*4096})
+            head=commit_source_tree(repo)
+            with patch.object(D,'REPO',repo),patch.object(D,'MAX_BLOB',1024),\
+                 patch.object(D,'MAX_SOURCE_BYTES',2048),\
+                 patch.object(D,'MAX_FILES',len(D.SOURCE_MANIFEST['required'])+8):
+                pins=D.copy_committed_repo({'exactCommit':head},target,lambda:None)
+            self.assertEqual(set(pins),set(D.SOURCE_MANIFEST['required']))
+            self.assertFalse((target/'docs/archiv.bin').exists())
+            self.assertFalse((target/'website/videos/gross.mp4').exists())
+            self.assertFalse((target/'.git').exists())
+            self.assertEqual(tree_files(target),set(pins))
+
+    def test_selected_oversized_or_too_many_sources_fail_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);repo=root/'source';repo.mkdir()
+            write_source_tree(repo,extra=('scripts/oversized.js',),
+                overrides={'scripts/oversized.js':b'X'*2048})
+            head=commit_source_tree(repo)
+            for index,(name,bounds) in enumerate([
+                ('blob',{'MAX_BLOB':1024}),
+                ('bytes',{'MAX_SOURCE_BYTES':100}),
+                ('files',{'MAX_FILES':len(D.SOURCE_MANIFEST['required'])-1}),
+            ]):
+                with self.subTest(name=name),patch.object(D,'REPO',repo):
+                    with patch.multiple(D,**bounds):
+                        with self.assertRaises(Exception):
+                            D.copy_committed_repo({'exactCommit':head},root/('copy-'+name),lambda:None)
+
+    def test_missing_required_file_and_hash_tampering_fail_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);missing=root/'missing';missing.mkdir()
+            write_source_tree(missing,omit=('lib/helmut/storage.js',))
+            missing_head=commit_source_tree(missing)
+            with patch.object(D,'REPO',missing):
+                with self.assertRaises(Exception):
+                    D.copy_committed_repo({'exactCommit':missing_head},root/'copy-missing',lambda:None)
+            source=root/'source';source.mkdir()
+            write_source_tree(source);head=commit_source_tree(source)
+            real=D._tree_rows
+            def tampered(raw):
+                rows=real(raw)
+                return [(name,mode,b'0'*40 if name==D.WORKLOAD and digest!=b'0'*40 else
+                         b'1'*40 if name==D.WORKLOAD else digest,size) for name,mode,digest,size in rows]
+            with patch.object(D,'REPO',source),patch.object(D,'_tree_rows',side_effect=tampered):
+                with self.assertRaises(Exception):
+                    D.copy_committed_repo({'exactCommit':head},root/'copy-hash',lambda:None)
 
     def test_optional_invalid_codepoint_keeps_known_first_failure(self):
         known={'assertion':'diagnostic-fresh-database-required','code':'ERR_ASSERTION','sqlstate':'42P01','nativeStatus':'failed'}
