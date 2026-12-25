@@ -25,10 +25,11 @@ const E = require("../lib/helmut/quellen-auszug");
       fs.writeFileSync(pfadUhr + ".tmp", tag(ms).slice(0, 19).replace("T", " ") + "\n", { mode: 0o644 });
       fs.renameSync(pfadUhr + ".tmp", pfadUhr);
     };
-    function artikel(name, jetzt, { host = "amt.example.org", pfad = "html", linkType = "direct", text = "", priority = 80 } = {}) {
+    function artikel(name, jetzt, { host = "amt.example.org", pfad = "html", linkType = "direct", text = "",
+      priority = 80, publishedAt = tag(jetzt - 3600000) } = {}) {
       const d = D.toRawDocumentRow({ sourceId: "queue-probe", sourceName: "Isolierte Fachquelle",
         url: `https://${host}/meldungen/${name}.${pfad}`, title: `Sachverhalt ${name}`, content: text,
-        publishedAt: tag(jetzt - 3600000), retrievedAt: tag(jetzt), linkType });
+        publishedAt, retrievedAt: tag(jetzt), linkType });
       A(d?.id);
       dokumente.set(d.id, d);
       // Die DB-Uhr folgt dem simulierten Tag. Die reale Runner-Uhr würde
@@ -40,7 +41,7 @@ const E = require("../lib/helmut/quellen-auszug");
       return Queue.einreihen(probe.job, normal, { env: konfig, jetztMs: jetzt }, io);
     }
     const nurWartende = () => Number(db.psql("select count(*) from public.helmut_jobs where status in ('wartend','laeuft')"));
-    const zustand = async id => (await io.request("/rest/v1/helmut_jobs?select=status,last_error,payload,attempts,id&id=eq." + id))[0];
+    const zustand = async id => (await io.request("/rest/v1/helmut_jobs?select=status,last_error,payload,attempts,id,due_at,finished_at,priority,quellen_prioritaet_tag&id=eq." + id))[0];
     const text = "Die parlamentarische Arbeitsgruppe veröffentlichte einen ausführlichen Bericht zur Finanzierung der beruflichen Ausbildung und zu den Ergebnissen des vergangenen Jahres.";
     let geparkt = 0, verarbeitet = 0;
     for (let i = 0; i < 5; i++) {
@@ -120,9 +121,27 @@ const E = require("../lib/helmut/quellen-auszug");
       body: JSON.stringify({ last_error: "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben" }) });
     const saldo = await Queue.beruhigeAltbestand({ env, jetztMs: jetzt }, io);
     A.equal(saldo.geschlossen, 1);
+    A.equal(saldo.entparkt, 0);
     const geschlossen = await zustand(legacy.id);
     A.equal(geschlossen.status, "fehlgeschlagen");
     A.equal(geschlossen.payload.artikelWartebeleg.vorher, "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben");
+    // Ein wartender Altbestand, dessen Block inzwischen entfallen ist (Originaltext
+    // nutzbar oder Host freigegeben), wird sofort wieder faellig statt bis zur
+    // entfernten Nachschau zu schlafen und jeden Morgen als Luecke zu erscheinen.
+    const entblockt = artikel("entblockter-altbestand", jetzt, { host: "partner.example.org", text });
+    const entblocktJob = await normal(entblockt.job);
+    const entblocktSperre = "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben";
+    await io.request("/rest/v1/helmut_jobs?id=eq." + entblocktJob.id, { method: "PATCH",
+      body: JSON.stringify({ last_error: entblocktSperre, due_at: tag(jetzt + 7 * tagMs) }) });
+    const entparkt = await Queue.beruhigeAltbestand({ env, jetztMs: jetzt }, io);
+    A.equal(entparkt.entparkt, 1);
+    const entparktZeile = await zustand(entblocktJob.id);
+    A.equal(entparktZeile.status, "wartend");
+    A.equal(entparktZeile.last_error, null);
+    A.equal(Date.parse(entparktZeile.due_at), jetzt);
+    A.equal(entparktZeile.finished_at, null);
+    A.equal(entparktZeile.priority, 80);
+    A.equal(entparktZeile.quellen_prioritaet_tag, tag(jetzt).slice(0, 10));
     const video = artikel("gebundenes-format", jetzt, { pfad: "mp4#start" });
     const fremd = artikel("ungesicherte-html-bindung", jetzt, { host: "partner.example.org" });
     const keinBestandsbeleg = { ...io, leseBestand: async () => ({ ok: false, reason: "quelle-nicht-gebunden" }) };
@@ -152,6 +171,43 @@ const E = require("../lib/helmut/quellen-auszug");
     A.equal((await zustand(vorherigeVersion.id)).payload.artikelWartebeleg.vorher, sperrgrund);
     A.equal((await zustand(neueVersion.id)).status, "wartend");
     A(await archiv.lesen(archivAlt.d.id, R.standHash(archivAlt.d)));
+
+    const entblocktDue = jetzt + 7 * tagMs;
+    const fehlend = artikel("fehlendes-rohdokument", jetzt, { host: "partner.example.org", text });
+    const fehlendJob = await normal(fehlend.job);
+    dokumente.delete(fehlend.d.id);
+    await io.request("/rest/v1/helmut_jobs?id=eq." + fehlendJob.id, { method: "PATCH",
+      body: JSON.stringify({ last_error: entblocktSperre, due_at: tag(entblocktDue) }) });
+    const fehlendLauf = await Queue.beruhigeAltbestand({ env, jetztMs: jetzt }, io);
+    A.equal(fehlendLauf.entparkt, 0);
+    const fehlendZeile = await zustand(fehlendJob.id);
+    A.equal(fehlendZeile.status, "wartend");
+    A.equal(fehlendZeile.last_error, entblocktSperre);
+    A.equal(Date.parse(fehlendZeile.due_at), entblocktDue);
+
+    const altRelevanz = artikel("abgelaufene-relevanz", jetzt, { host: "partner.example.org", text,
+      publishedAt: "2026-11-05" });
+    const altRelevanzJob = await normal(altRelevanz.job);
+    await io.request("/rest/v1/helmut_jobs?id=eq." + altRelevanzJob.id, { method: "PATCH",
+      body: JSON.stringify({ last_error: entblocktSperre, due_at: tag(entblocktDue) }) });
+    const altRelevanzLauf = await Queue.beruhigeAltbestand({ env, jetztMs: jetzt }, io);
+    A.equal(altRelevanzLauf.entparkt, 0);
+    const altRelevanzZeile = await zustand(altRelevanzJob.id);
+    A.equal(altRelevanzZeile.status, "wartend");
+    A.equal(altRelevanzZeile.last_error, entblocktSperre);
+    A.equal(Date.parse(altRelevanzZeile.due_at), entblocktDue);
+
+    const weiterBlockiert = artikel("weiter-blockiert", jetzt, { host: "partner.example.org" });
+    const weiterBlockiertJob = await normal(weiterBlockiert.job);
+    await io.request("/rest/v1/helmut_jobs?id=eq." + weiterBlockiertJob.id, { method: "PATCH",
+      body: JSON.stringify({ last_error: entblocktSperre, due_at: tag(entblocktDue) }) });
+    const weiterBlockiertLauf = await Queue.beruhigeAltbestand({ env, jetztMs: jetzt },
+      { ...io, leseBestand: async () => ({ ok: false, reason: "quelle-nicht-gebunden" }) });
+    A.equal(weiterBlockiertLauf.entparkt, 0);
+    const weiterBlockiertZeile = await zustand(weiterBlockiertJob.id);
+    A.equal(weiterBlockiertZeile.status, "wartend");
+    A.equal(weiterBlockiertZeile.last_error, entblocktSperre);
+    A.equal(Date.parse(weiterBlockiertZeile.due_at), entblocktDue);
 
     console.log(JSON.stringify({ betriebstage: nachweis, geparkt, verarbeitet, altbestand: saldo.geschlossen,
       videobelegErhalten: true, archivierteAltversionGeparkt: true,
