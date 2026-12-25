@@ -91,6 +91,17 @@ def commit_source_tree(repo):
     return git('rev-parse','HEAD')
 
 
+def tree_files(root):
+    found=set()
+    for directory,dirs,files in os.walk(root,followlinks=False):
+        for name in files:
+            found.add((Path(directory)/name).relative_to(root).as_posix())
+        for name in dirs:
+            if (Path(directory)/name).is_symlink():
+                found.add((Path(directory)/name).relative_to(root).as_posix())
+    return found
+
+
 class DiagnosticChecks(unittest.TestCase):
     def test_actual_node_progress_survives_sigkill_and_crosses_supervisor_without_app_result(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -456,15 +467,37 @@ p.before('work','briefing-build');process.kill(process.pid,'SIGKILL');
             with patch.object(D,'REPO',repo):pins=D.copy_committed_repo({'exactCommit':head},target,lambda:None)
             self.assertEqual((target/D.WORKLOAD).read_text(),'committed synthetic source\n')
             self.assertEqual((target/'lib/helmut/runtime-extra.js').read_text(),'runtime extra committed\n')
+            for name in ('api/index.js','lambda/index.js','lambda/relay.js',
+                         'schemas/mandatsprofil-import.schema.json',
+                         'infra/aws/helmut-auftrags-queue.yaml'):
+                self.assertEqual((target/name).read_text(),'committed synthetic source\n')
             self.assertFalse((target/'docs/historical.md').exists())
             self.assertEqual(set(pins),set(D.SOURCE_MANIFEST['required'])|{'lib/helmut/runtime-extra.js'})
             self.assertEqual(pins[D.WORKLOAD]['bytes'],len('committed synthetic source\n'))
             self.assertEqual(pins[D.WORKLOAD]['sha256'],hashlib.sha256(b'committed synthetic source\n').hexdigest())
-            self.assertFalse((target/'.git/objects/info/alternates').exists())
+            self.assertFalse((target/'.git').exists())
+            self.assertEqual(tree_files(target),set(pins))
         for name,mode in [('scripts/../escape','100644'),('scripts/link','120000'),('.git/config','100644')]:
             raw=(mode+' blob '+'a'*40+' 1\t'+name+'\0').encode()
             with self.assertRaises(Exception):D._tree_rows(raw)
         with self.assertRaises(Exception):D._tree_rows(tree_row('docs/historical.md'))
+
+    def test_removed_git_metadata_leaves_no_unselected_git_objects_in_package(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);repo=root/'source';repo.mkdir();target=root/'copy'
+            write_source_tree(repo,extra=('docs/archiv/gross.bin','website/videos/gross.mp4'),
+                overrides={'docs/archiv/gross.bin':b'D'*8192,'website/videos/gross.mp4':b'W'*8192})
+            head=commit_source_tree(repo)
+            with patch.object(D,'REPO',repo):
+                pins=D.copy_committed_repo({'exactCommit':head},target,lambda:None)
+            files=tree_files(target)
+            self.assertFalse((target/'.git').exists())
+            self.assertEqual(files,set(pins))
+            self.assertFalse(any(part.casefold()=='.git' for name in files for part in name.split('/')))
+            self.assertEqual(sum((target/name).stat().st_size for name in files),
+                sum(pin['bytes'] for pin in pins.values()))
+            self.assertNotIn('docs/archiv/gross.bin',files)
+            self.assertNotIn('website/videos/gross.mp4',files)
 
     def test_actual_selected_source_tree_is_complete_and_within_unchanged_limits(self):
         self.assertEqual((D.MAX_FILES,D.MAX_SOURCE_BYTES,D.MAX_BLOB),
@@ -483,10 +516,13 @@ p.before('work','briefing-build');process.kill(process.pid,'SIGKILL');
     def test_source_manifest_rejects_tampering_and_excludes_non_runtime_paths(self):
         base=copy.deepcopy(D.SOURCE_MANIFEST);manifest=D._source_manifest()
         for name in (D.WORKLOAD,'server.js','lib/helmut/storage.js','supabase/schema.sql',
-                     'assets/profil-wahlkreise.json','scripts/fixtures/z3-plattform.js'):
+                     'assets/profil-wahlkreise.json','scripts/fixtures/z3-plattform.js',
+                     'api/index.js','lambda/index.js','lambda/relay.js',
+                     'schemas/mandatsprofil-import.schema.json',
+                     'infra/aws/helmut-auftrags-queue.yaml','infra/hetzner/health-watch-supabase.js'):
             self.assertTrue(manifest['selected'](name))
         for name in ('docs/WEITERMACHEN.md','docs/archive/alt.md','website/videos/helmut-desktop.mp4',
-                     'audit/alt.json','belege/alt.json','.github/workflows/ci.yml','infra/hetzner/x'):
+                     'audit/alt.json','belege/alt.json','.github/workflows/ci.yml'):
             self.assertFalse(manifest['selected'](name))
         bads=[
             {**base,'schema':'wrong'},
@@ -529,6 +565,8 @@ p.before('work','briefing-build');process.kill(process.pid,'SIGKILL');
             self.assertEqual(set(pins),set(D.SOURCE_MANIFEST['required']))
             self.assertFalse((target/'docs/archiv.bin').exists())
             self.assertFalse((target/'website/videos/gross.mp4').exists())
+            self.assertFalse((target/'.git').exists())
+            self.assertEqual(tree_files(target),set(pins))
 
     def test_selected_oversized_or_too_many_sources_fail_closed(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -367,8 +367,9 @@ SOURCE_MANIFEST = {
     # Inclusive selection of runtime/app/test roots from the bound commit:
     # every tracked file inside a root is copied, hashed and bounded, even if
     # added later. Only the separate public website, historical docs/evidence/
-    # archives, CI and deployment metadata stay outside the synthetic package.
-    'roots': ('assets', 'daten', 'lib', 'scripts', 'supabase', 'test', 'verwaltung'),
+    # archives and CI metadata stay outside the synthetic package.
+    'roots': ('api', 'assets', 'daten', 'infra', 'lambda', 'lib', 'schemas',
+              'scripts', 'supabase', 'test', 'verwaltung'),
     'files': (
         '.dockerignore', '.env.example', '.gitignore', 'Dockerfile', 'client.js',
         'compose.yaml', 'helmut-flags.json', 'index.html', 'package-lock.json',
@@ -376,9 +377,12 @@ SOURCE_MANIFEST = {
         'worker.js',
     ),
     'required': (
-        'assets/profil-wahlkreise.json', 'client.js', 'helmut-flags.json',
+        'api/index.js', 'assets/profil-wahlkreise.json', 'client.js', 'helmut-flags.json',
+        'infra/aws/helmut-auftrags-queue.yaml', 'lambda/index.js', 'lambda/relay.js',
         'lib/helmut/ai.js', 'lib/helmut/briefing-speicher.js', 'lib/helmut/lage.js',
-        'lib/helmut/storage.js', 'lib/helmut/understanding.js', 'package.json',
+        'lib/helmut/storage.js', 'lib/helmut/synthetik-500-provider-routen.js',
+        'lib/helmut/understanding.js', 'package.json',
+        'schemas/mandatsprofil-import.schema.json',
         'scripts/einfache-verwaltung-paket.js', 'scripts/fixtures/resource500-diagnostic.js',
         'scripts/fixtures/z3-plattform.js', 'scripts/lokaler-netzschutz.js',
         'scripts/original-verwaltung-paket.js', 'scripts/profil-auswahl-paket.js',
@@ -536,7 +540,7 @@ def _copy_blob(process, root, row, guard):
 
 
 def copy_committed_repo(request, destination, guard):
-    """Own shallow object DB, manifest-selected raw blobs and index; no filters, alternates or links."""
+    """Own temporary shallow verification repo, selected raw blobs only, no filters/alternates/links."""
     destination = Path(destination)
     need(not destination.exists())
     manifest = _source_manifest()
@@ -571,6 +575,41 @@ def copy_committed_repo(request, destination, guard):
     need(set(pins) == {row[0] for row in rows}
          and all(name in pins for name in manifest['required']))
     need(_git(destination, ['rev-parse', 'HEAD']) == (request['exactCommit'] + '\n').encode())
+    # The verification repo holds the complete commit object graph, including
+    # excluded historical blobs. Remove it before the package is bound as /app,
+    # so MAX_FILES/MAX_SOURCE_BYTES/MAX_BLOB bound every remaining file and no
+    # non-runtime Git object can travel in the app package.
+    metadata = destination / '.git'
+    info = metadata.lstat()
+    need(stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode))
+    for directory, dirs, files in os.walk(metadata, topdown=False, followlinks=False):
+        path = Path(directory)
+        need(path.is_dir() and not path.is_symlink())
+        for name in files:
+            entry = path / name
+            value = entry.lstat()
+            need(stat.S_ISREG(value.st_mode) and value.st_nlink == 1)
+            entry.unlink()
+        for name in dirs:
+            entry = path / name
+            value = entry.lstat()
+            need(stat.S_ISDIR(value.st_mode) and not stat.S_ISLNK(value.st_mode))
+            entry.rmdir()
+    metadata.rmdir()
+    need(not metadata.exists() and not metadata.is_symlink())
+    copied = set()
+    for directory, dirs, files in os.walk(destination, followlinks=False):
+        path = Path(directory)
+        need(path.is_dir() and not path.is_symlink())
+        for name in dirs:
+            need(not (path / name).is_symlink())
+        for name in files:
+            entry = path / name
+            value = entry.lstat()
+            need(stat.S_ISREG(value.st_mode) and value.st_nlink == 1)
+            copied.add(entry.relative_to(destination).as_posix())
+    need(copied == set(pins)
+         and not any(part.casefold() == '.git' for name in copied for part in name.split('/')))
     guard()
     return pins
 
