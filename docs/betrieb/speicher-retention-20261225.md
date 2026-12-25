@@ -251,7 +251,10 @@ keine Production-Zugänge, keine bezahlten Modellaufrufe. Keine Vollläufe.
 Runners und laufen als eigener, fail-closed Schritt (`HELMUT_REQUIRE_PG=1`,
 isolierter PostgreSQL-Dienst) im bestehenden Required-Check
 `Syntax + Offline-Suiten`; ohne erreichbare Datenbank schlagen sie dort fehl
-(lokal ohne Datenbank bleiben sie ein ausdrücklich benannter Skip).
+(lokal ohne Datenbank bleiben sie ein ausdrücklich benannter Skip). Der
+Vollschemata-Prüfstand wendet Schema/Migrationen unter der Rolle `postgres` an
+(legt sie bei Bedarf an), weil mehrere Bestandsmigrationen den Rolleneigentümer
+`postgres` prüfen, während der CI-Dienst als Superuser `helmut` verbindet.
 
 Nicht gewertet: `understanding-recovery-test.js` bricht in diesem lokalen
 Starter am vorbestehenden Netzschutz-Preload ab, weil der Test absichtlich

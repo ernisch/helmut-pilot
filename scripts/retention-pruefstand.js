@@ -24,9 +24,10 @@ function konfiguration() {
   };
 }
 
-function psql(cfg, db, sql, { datei = null, timeout = 300000 } = {}) {
+function psql(cfg, db, sql, { datei = null, timeout = 300000, role = null } = {}) {
   const args = ["-X", "-q", "-h", cfg.host, "-p", cfg.port, "-U", cfg.user,
     "-d", db, "-tA", "-v", "ON_ERROR_STOP=1"];
+  if (role) args.push("-c", `set role ${role}`);
   if (datei) args.push("-f", datei); else args.push("-c", sql);
   return execFileSync("psql", args, {
     encoding: "utf8",
@@ -55,6 +56,15 @@ function migrationsListe() {
 async function datenbankAnlegen(cfg, db) {
   psql(cfg, "postgres", `drop database if exists ${db} with (force);`);
   psql(cfg, "postgres", `create database ${db};`);
+  // Die Vollschema-Migrationen prüfen an mehreren Stellen den Rolleneigentümer
+  // `postgres` (CI verbindet als Superuser `helmut`). Rolle bei Bedarf anlegen
+  // und Schema/Migrationen unter dieser Rolle anwenden; lokal mit
+  // HELMUT_TEST_PG_USER=postgres ist das erwartungsgemäß ein No-Op.
+  psql(cfg, "postgres", `do $$ begin
+    if not exists (select 1 from pg_roles where rolname = 'postgres') then
+      create role postgres superuser nologin;
+    end if;
+  end $$;`);
   psql(cfg, db, `
     do $$ begin
       if not exists (select from pg_roles where rolname = 'anon') then create role anon nologin; end if;
@@ -76,7 +86,7 @@ async function datenbankAnlegen(cfg, db) {
     create function auth.uid() returns uuid language sql stable as $uid$
       select nullif(auth.jwt() ->> 'sub', '')::uuid
     $uid$;
-  `);
+  `, { role: "postgres" });
   // CI-PostgreSQL bringt kein pgvector mit. Für die Retention sind nur die
   // relationalen Tabellen/Constraints relevant; der Vektor-Teil aus schema.sql
   // wird dann durch einen jsonb-Stub ersetzt, damit derselbe vollständige
@@ -87,7 +97,7 @@ async function datenbankAnlegen(cfg, db) {
     : psql(cfg, db, "select exists(select 1 from pg_available_extensions where name='vector')");
   const schemaPfad = path.join(ROOT, "supabase", "schema.sql");
   if (hatVektor === "t") {
-    psql(cfg, db, null, { datei: schemaPfad });
+    psql(cfg, db, null, { datei: schemaPfad, role: "postgres" });
   } else {
     let basis = fs.readFileSync(schemaPfad, "utf8");
     basis = basis.replace(/create extension if not exists vector;/g,
@@ -100,14 +110,14 @@ async function datenbankAnlegen(cfg, db) {
     const tmp = path.join(os.tmpdir(), `${db}-schema-ohne-pgvector.sql`);
     fs.writeFileSync(tmp, basis);
     try {
-      psql(cfg, db, null, { datei: tmp });
+      psql(cfg, db, null, { datei: tmp, role: "postgres" });
     } finally {
       try { fs.unlinkSync(tmp); } catch { /* best effort */ }
     }
   }
   for (const datei of migrationsListe()) {
     try {
-      psql(cfg, db, null, { datei: path.join(MIGRATION_DIR, datei) });
+      psql(cfg, db, null, { datei: path.join(MIGRATION_DIR, datei), role: "postgres" });
     } catch (error) {
       const stderr = String(error.stderr || "");
       const zeile = stderr.split("\n").find((z) => z.startsWith("ERROR:")) || stderr.slice(0, 200);
