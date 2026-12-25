@@ -834,5 +834,63 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
     assert.deepEqual(neu.calls, alt.calls);
     assert.equal(B.pruefeBuch(neu, kleiner).total, alt.bound);
   });
+  await test("Anbieter-HTTP-Fehler: Ursache nur bei bestaetigtem Kostenstand erhalten, sonst unklar", async () => {
+    const ai = require("../lib/helmut/ai"), storage = require("../lib/helmut/storage");
+    const https = require("node:https"), control = require("../lib/helmut/anbieter-steuerung");
+    const oldEnv = { ...process.env };
+    const old = [storage.mutateAuthStore, storage.listFullProfiles, storage.reserveLlmCall,
+      storage.canSpendLlmForTenant, storage.recordLlmUsage, control.steuerungAktiv, https.request];
+    const lauf = async (fehlerBeimAbschluss) => {
+      const f = fixture(), original = f.storage.mutateAuthStore;
+      let n = 0;
+      f.storage.mutateAuthStore = (c, o) => ++n === 3 && fehlerBeimAbschluss
+        ? Promise.reject(new Error("CAS unknown")) : original(c, o);
+      Object.assign(storage, { mutateAuthStore: f.storage.mutateAuthStore,
+        listFullProfiles: f.storage.listFullProfiles, reserveLlmCall: async () => ({ allowed: true }),
+        canSpendLlmForTenant: async () => ({ allowed: true }), recordLlmUsage: async (info, { serviceTicket } = {}) => {
+          const row = storage.buildLlmUsageRecord(info, { serviceTicket,
+            id: B.nutzungsIdFuerProtokoll(serviceTicket, info.usage, info.providerResponseId) });
+          await f.storage.mutateAuthStore(auth => { auth.llmUsage.push(row); });
+          return { ...row, _ablage: { blob: true } };
+        } });
+      let gefangen = null;
+      try { await ai.requestStructuredJson("synthetische Eingabe", {}, META); }
+      catch (error) { gefangen = error; }
+      return { f, gefangen };
+    };
+    try {
+      Object.assign(process.env, fixture().deps.env, { AZURE_OPENAI_KEY: "offline",
+        AZURE_OPENAI_ENDPOINT: "https://offline.openai.azure.com", AZURE_OPENAI_DEPLOYMENT: CONTRACT.route.model });
+      control.steuerungAktiv = () => false;
+      https.request = (_url, _o, cb) => {
+        const req = new EventEmitter(); req.write = () => {}; req.destroy = () => {};
+        req.end = () => setImmediate(() => {
+          const res = new EventEmitter(); res.statusCode = 500; res.complete = true; res.setEncoding = () => {};
+          cb(res); res.emit("data", "synthetische Anbieterstoerung"); res.emit("end");
+        });
+        return req;
+      };
+      const ok = await lauf(false);
+      assert.equal(ok.gefangen?.code, "BETRIEBSKOSTEN_UNKNOWN");
+      assert.equal(ok.gefangen?.anbieterHttp, "Azure HTTP 500");
+      const buch = ok.f.read(), call = Object.values(buch[B.KEY].calls)[0];
+      assert.equal(call.status, "ungeklaert");
+      assert.equal(buch[B.KEY].bound, call.reserved, "Volle Reserve bleibt gebunden");
+      const beleg = buch.llmUsage.find(e => e.callType === "lageBriefing");
+      assert.equal(beleg.error, "Azure HTTP 500"); assert.equal(beleg.promptTokens, "unknown");
+      const unklar = await lauf(true);
+      assert.equal(unklar.gefangen?.code, "BETRIEBSKOSTEN_UNKNOWN");
+      assert.equal(unklar.gefangen?.reserveGebunden, false);
+      assert.equal(unklar.gefangen?.anbieterHttp, undefined);
+      const buch2 = unklar.f.read(), call2 = Object.values(buch2[B.KEY].calls)[0];
+      assert.equal(call2.status, "reserviert");
+      assert.equal(buch2[B.KEY].bound, call2.reserved);
+    } finally {
+      [storage.mutateAuthStore, storage.listFullProfiles, storage.reserveLlmCall,
+        storage.canSpendLlmForTenant, storage.recordLlmUsage, control.steuerungAktiv, https.request] = old;
+      for (const key of Object.keys(process.env)) if (!(key in oldEnv)) delete process.env[key];
+      Object.assign(process.env, oldEnv);
+    }
+  });
   console.log(`${count}/${count} Betriebskosten-Gruppen bestanden. Ausschliesslich offline.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
