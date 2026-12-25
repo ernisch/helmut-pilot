@@ -358,9 +358,37 @@ def final_receipt(temporary, value):
 
 # Source-copy implementation retained from PR1050 runner_start.py; only its
 # irrelevant restore dependency is replaced by this diagnostic's workload marker.
+# The unchanged resource limits apply to the explicitly selected app package
+# below, never to historical docs, evidence archives or website media.
 MAX_FILES, MAX_SOURCE_BYTES, MAX_BLOB = 4096, 128 * 1024 * 1024, 16 * 1024 * 1024
+SOURCE_MANIFEST_SCHEMA = 'helmut-mock100-source-manifest/1'
+SOURCE_MANIFEST = {
+    'schema': SOURCE_MANIFEST_SCHEMA,
+    # Inclusive selection of runtime/app/test roots from the bound commit:
+    # every tracked file inside a root is copied, hashed and bounded, even if
+    # added later. Only the separate public website, historical docs/evidence/
+    # archives, CI and deployment metadata stay outside the synthetic package.
+    'roots': ('assets', 'daten', 'lib', 'scripts', 'supabase', 'test', 'verwaltung'),
+    'files': (
+        '.dockerignore', '.env.example', '.gitignore', 'Dockerfile', 'client.js',
+        'compose.yaml', 'helmut-flags.json', 'index.html', 'package-lock.json',
+        'package.json', 'server.js', 'site.webmanifest', 'styles.css', 'sw.js',
+        'worker.js',
+    ),
+    'required': (
+        'assets/profil-wahlkreise.json', 'client.js', 'helmut-flags.json',
+        'lib/helmut/ai.js', 'lib/helmut/briefing-speicher.js', 'lib/helmut/lage.js',
+        'lib/helmut/storage.js', 'lib/helmut/understanding.js', 'package.json',
+        'scripts/einfache-verwaltung-paket.js', 'scripts/fixtures/resource500-diagnostic.js',
+        'scripts/fixtures/z3-plattform.js', 'scripts/lokaler-netzschutz.js',
+        'scripts/original-verwaltung-paket.js', 'scripts/profil-auswahl-paket.js',
+        'scripts/skalierung-z3-realistiklauf.js', WORKLOAD, 'server.js', 'styles.css',
+        'supabase/migrations/20261127131039_ko_quellenfassungen.sql', 'supabase/schema.sql',
+        'verwaltung/claude-original-manifest.json',
+    ),
+}
 CHUNK = 1024 * 1024
-GIT_OPTIONS = ['--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
+GIT_OPTIONS = ['--literal-pathspecs', '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false',
                '-c', 'core.autocrlf=false', '-c', 'core.attributesFile=/dev/null', '-c', 'gc.auto=0',
                '-c', 'maintenance.auto=false']
 
@@ -369,6 +397,36 @@ def _parts(value):
          and all(p not in ('', '.', '..') for p in value.split('/'))
          and '\x00' not in value and '\\' not in value)
     return value.split('/')
+
+
+def _source_manifest():
+    value = SOURCE_MANIFEST
+    need(type(value) is dict and set(value) == {'schema', 'roots', 'files', 'required'}
+         and value['schema'] == SOURCE_MANIFEST_SCHEMA)
+    groups = {}
+    for key in ('roots', 'files', 'required'):
+        raw = value[key]
+        need(type(raw) in (tuple, list) and len(raw) > 0)
+        parsed = []
+        for item in raw:
+            need(type(item) is str and len(item) <= 4096
+                 and all(ord(c) >= 32 and ord(c) != 127 for c in item))
+            parts = _parts(item)
+            need(not any(part.casefold() == '.git' for part in parts))
+            if key == 'roots':
+                need(len(parts) == 1)
+            parsed.append(item)
+        need(len(set(parsed)) == len(parsed))
+        groups[key] = frozenset(parsed)
+    need(not any(name == root or name.startswith(root + '/')
+                 for root in groups['roots'] for name in groups['files']))
+    def selected(name):
+        return name in groups['files'] or any(name.startswith(root + '/') for root in groups['roots'])
+    need(all(selected(name) for name in groups['required']) and WORKLOAD in groups['required'])
+    pathspecs = tuple(sorted(root + '/' for root in groups['roots']) + sorted(groups['files']))
+    return {'roots': tuple(sorted(groups['roots'])), 'files': groups['files'],
+            'required': groups['required'], 'selected': selected, 'pathspecs': pathspecs}
+
 
 def _path(value):
     need(type(value) is str and value.startswith('/') and value != '/'
@@ -407,6 +465,7 @@ def _git(repo, args, **kwargs):
 
 def _tree_rows(raw):
     need(isinstance(raw, bytes) and len(raw) <= 2 * 1024 * 1024)
+    manifest = _source_manifest()
     rows, total, seen = [], 0, set()
     for entry in raw.split(b'\0'):
         if not entry:
@@ -420,10 +479,11 @@ def _tree_rows(raw):
              and mode in (b'100644', b'100755') and kind == b'blob' and re.fullmatch(b'[a-f0-9]{40}', digest))
         count = int(size)
         need(0 <= count <= MAX_BLOB)
+        need(manifest['selected'](name), 'staging', 'CHECK_REJECTED')
         total += count; seen.add(name)
         need(len(seen) <= MAX_FILES and total <= MAX_SOURCE_BYTES)
         rows.append((name, mode, digest, count))
-    need(rows and WORKLOAD in seen)
+    need(rows and all(name in seen for name in manifest['required']))
     return rows
 
 
@@ -476,9 +536,10 @@ def _copy_blob(process, root, row, guard):
 
 
 def copy_committed_repo(request, destination, guard):
-    """Own shallow object DB, raw blobs and index; no filters, alternates or links."""
+    """Own shallow object DB, manifest-selected raw blobs and index; no filters, alternates or links."""
     destination = Path(destination)
     need(not destination.exists())
+    manifest = _source_manifest()
     destination.mkdir(mode=0o700)
     guard()
     _git(destination, ['init', '--quiet', '--template='])
@@ -489,7 +550,8 @@ def copy_committed_repo(request, destination, guard):
     _git(destination, ['read-tree', request['exactCommit']])
     _git(destination, ['fsck', '--strict', '--no-reflogs', '--connectivity-only', request['exactCommit']], timeout=90)
     need(not (destination / '.git/objects/info/alternates').exists())
-    rows = _tree_rows(_git(destination, ['ls-tree', '-rlz', '--full-tree', request['exactCommit']]))
+    rows = _tree_rows(_git(destination, ['ls-tree', '-rlz', '--full-tree', request['exactCommit'],
+                                         '--', *manifest['pathspecs']]))
     guard()
     process = subprocess.Popen(['/usr/bin/git', *GIT_OPTIONS, '-C', str(destination), 'cat-file', '--batch'],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -506,6 +568,8 @@ def copy_committed_repo(request, destination, guard):
         process.stdout.close()
         if not process.stdin.closed:
             process.stdin.close()
+    need(set(pins) == {row[0] for row in rows}
+         and all(name in pins for name in manifest['required']))
     need(_git(destination, ['rev-parse', 'HEAD']) == (request['exactCommit'] + '\n').encode())
     guard()
     return pins
