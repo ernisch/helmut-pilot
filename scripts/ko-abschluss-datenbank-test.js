@@ -1,0 +1,603 @@
+"use strict";
+
+// Automatischer belegter KO-Abschluss auf vollständigem Schema (isolierte lokale
+// PostgreSQL 17, synthetische Daten, keine Production, kein Netz, kein Modell).
+// Prüft Kriterien, Schutzfälle, fail-closed, Idempotenz, Batchgrenzen, Atomarität
+// und Migration/Rollback/Rechte.
+
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { spawn } = require("node:child_process");
+const P = require("./retention-pruefstand");
+const { hash } = require("../lib/helmut/briefing-speicher");
+
+const cfg = P.konfiguration();
+const PFLICHT = process.env.HELMUT_REQUIRE_PG === "1"
+  || (process.env.CI === "true" && process.env.HELMUT_OFFLINE_TEST !== "1");
+const REGEL = "dip-amtlich-endbeleg-v1";
+let pass = 0, fail = 0;
+
+function check(name, ok, detail = "") {
+  if (ok) { pass += 1; console.log(`  PASS  ${name}`); }
+  else { fail += 1; console.log(`  FAIL  ${name}${detail ? ` — ${detail}` : ""}`); }
+}
+function abschnitt(t) { console.log(`\n== ${t} ==`); }
+const lit = (v) => "'" + String(v).replaceAll("'", "''") + "'";
+const jsonb = (v) => lit(JSON.stringify(v)) + "::jsonb";
+const rid = (name) => "rd-" + crypto.createHash("sha256").update(String(name)).digest("hex");
+const h64 = (name) => crypto.createHash("sha256").update(String(name)).digest("hex");
+const GJ = "341001";
+
+function standData({ id = GJ, type = "Kleine Anfrage", wp = 21, beratungsstand = "Beantwortet",
+  gelesenAm, hashOverride = null } = {}) {
+  const body = {
+    version: 1,
+    vorgang: {
+      id, typ: "Vorgang", titel: "Synthetischer Vorgang", vorgangstyp: type,
+      wahlperiode: wp, beratungsstand,
+      dokumentdatum: gelesenAm.slice(0, 10), aktualisiert: gelesenAm
+    },
+    positionen: [], anzahlPositionen: 0, positionenVollstaendig: true, gelesenAm
+  };
+  const h = hashOverride || hash(body);
+  return { id: `main-dipstand-${id}-${h}`, data: { ...body, hash: h }, hash: h };
+}
+function addonData(stand, id, verkuendungen) {
+  const body = { version: 1, basisHash: stand.hash, verkuendungen };
+  const h = hash(body);
+  return { id: `main-dipverkuendung-${id}-${stand.hash}`, data: { ...body, hash: h } };
+}
+function dipQuellfelder(vorgangsbezug, version = 2) {
+  if (version === 1) return { version: 1, herkunft: "dip-api-drucksache", dokumentId: "990001" };
+  return { version: 2, herkunft: "dip-api-drucksache", dokumentId: "990001", vorgangsbezug };
+}
+function dipRaw(name, refs, { version = 2, sourceId = "dip" } = {}) {
+  return {
+    id: rid(name), source_id: sourceId, source_type: "bundestag",
+    raw: { helmutDipQuellfelder: dipQuellfelder(refs, version) }
+  };
+}
+
+async function main() {
+  console.log("Helmut — automatischer belegter KO-Abschluss an isolierter PostgreSQL");
+  if (!cfg) {
+    if (PFLICHT) {
+      console.error("\nFEHLSCHLAG KO-Abschluss-Datenbanktest: HELMUT_TEST_PG_HOST ist nicht gesetzt.");
+      console.error("Pflichtlauf (HELMUT_REQUIRE_PG=1/CI) ohne erreichbare PostgreSQL ist fail-closed.");
+      process.exit(1);
+    }
+    console.log("  OFFEN KO-Abschluss-Datenbanktest — HELMUT_TEST_PG_HOST ist nicht gesetzt.");
+    console.log(`\nPASS ${pass}  FAIL ${fail}  OFFEN 1`);
+    return;
+  }
+  const db = P.neueKennung("helmut_ko_abschluss");
+  let angelegt = false;
+  const psql = (text, opt = {}) => P.psql(cfg, db, text, opt);
+  const dienst = (text, opt = {}) => psql(text, { ...opt, role: "service_role" });
+  const psqlFehler = (text, opt = {}) => {
+    try { return { ok: true, out: psql(text, opt) }; }
+    catch (error) { return { ok: false, fehler: String(error.stderr || error.message || error) }; }
+  };
+  const zahl = (text) => Number(psql(text));
+  const gelesenAlt = new Date(Date.now() - 3600000).toISOString();
+  const tag = gelesenAlt.slice(0, 10);
+
+  const rpc = async (trocken, maxVorgaenge = 25, store = "main") => {
+    const text = `select coalesce(json_agg(row_to_json(t)), '[]')::text
+      from public.helmut_ko_automatisch_abschliessen(
+        ${trocken ? "true" : "false"}, ${Number(maxVorgaenge)}, ${lit(store)}) t;`;
+    return JSON.parse(dienst(text));
+  };
+  const insertStore = (zeile) => psql(
+    `insert into public.helmut_store(id, data) values (${lit(zeile.id)}, ${jsonb(zeile.data)})`);
+  const insertRaw = (r) => psql(
+    `insert into public.raw_documents(id, source_id, source_type, raw) values
+      (${lit(r.id)}, ${lit(r.source_id)}, ${lit(r.source_type)}, ${jsonb(r.raw)})`);
+  const insertKo = (id, vorgang, opt = {}) => {
+    const status = opt.status || "neu";
+    const us = opt.us || "complete";
+    const tage = opt.tage == null ? 400 : opt.tage;
+    const spalten = ["id", "vorgang_id", "status", "understanding_status", "created_at", "updated_at"];
+    const werte = [lit(id), lit(vorgang), lit(status), lit(us),
+      `now() - interval '${tage} days'`, `now() - interval '${tage} days'`];
+    if (Object.hasOwn(opt, "deadline")) {
+      spalten.push("deadline");
+      werte.push(opt.deadline == null ? "null" : `${lit(opt.deadline)}::timestamptz`);
+    }
+    if (Object.hasOwn(opt, "abgeschlossenAm")) {
+      spalten.push("abgeschlossen_am", "abschluss_beleg", "abschluss_automatik");
+      werte.push(opt.abgeschlossenAm == null ? "null" : `${lit(opt.abgeschlossenAm)}::timestamptz`,
+        opt.abschlussBeleg == null ? "null" : lit(opt.abschlussBeleg),
+        opt.abschlussAutomatik == null ? "null" : lit(opt.abschlussAutomatik));
+    }
+    psql(`insert into public.knowledge_objects(${spalten.join(",")}) values (${werte.join(",")});`);
+  };
+  const link = (koId, rawId) => psql(
+    `insert into public.ko_document_links(knowledge_object_id, raw_document_id) values (${lit(koId)}, ${lit(rawId)});`);
+
+  function familie(vorgang, { raw, koOpt = {}, ko2 = null, stand, extraStore = [] } = {}) {
+    const ko1 = `ko-${vorgang}`;
+    insertKo(ko1, vorgang, koOpt);
+    if (stand) insertStore(stand);
+    for (const extra of extraStore) insertStore(extra);
+    if (raw) {
+      insertRaw(raw);
+      link(ko1, raw.id);
+    }
+    if (ko2) {
+      insertKo(`ko-${vorgang}-b`, vorgang, ko2);
+      if (raw) link(`ko-${vorgang}-b`, raw.id);
+    }
+    return { vorgang, koId: ko1, rawId: raw && raw.id };
+  }
+  const geschlossen = (vorgang) => zahl(`select count(*) from public.knowledge_objects
+    where vorgang_id=${lit(vorgang)} and status='abgeschlossen'
+      and abgeschlossen_am is not null and btrim(coalesce(abschluss_beleg,''))<>''
+      and abschluss_automatik=${lit(REGEL)}`);
+  const aktiv = (vorgang) => zahl(`select count(*) from public.knowledge_objects
+    where vorgang_id=${lit(vorgang)} and status in ('neu','update','beobachtung')
+      and abgeschlossen_am is null and abschluss_beleg is null and abschluss_automatik is null`);
+  const standFuer = (id = GJ, opt = {}) => standData({ id, gelesenAm: gelesenAlt, ...opt });
+
+  try {
+    await P.datenbankAnlegen(cfg, db);
+    angelegt = true;
+    const migration = path.join(P.ROOT, "supabase", "migrations", "20261225235500_ko_automatischer_abschluss.sql");
+    const rollback = path.join(P.ROOT, "supabase", "migrations", "rollback_20261225235500_ko_automatischer_abschluss.sql");
+
+    abschnitt("1 · Migration, Rechte, Idempotenz");
+    check("1.1 Funktionen, Spalte und service_role-Rechte angelegt",
+      zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
+        and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg')`) === 2
+      && zahl(`select count(*) from information_schema.columns where table_schema='public'
+        and table_name='knowledge_objects' and column_name='abschluss_automatik'`) === 1
+      && psql(`select bool_and(not p.prosecdef
+          and has_function_privilege('service_role', p.oid, 'execute')
+          and not has_function_privilege('anon', p.oid, 'execute')
+          and not has_function_privilege('authenticated', p.oid, 'execute'))
+        from pg_proc p where p.pronamespace='public'::regnamespace
+          and p.proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg')`) === "t");
+    let wiederholt = false;
+    try { psql(null, { datei: migration }); wiederholt = true; } catch { wiederholt = false; }
+    check("1.2 Erneute Anwendung der Migration ist harmlos", wiederholt);
+    const eingabeFehler = [];
+    for (const [sqlText, muster] of [
+      ["select * from public.helmut_ko_automatisch_abschliessen(true, 0, 'main')", /max-vorgaenge/],
+      ["select * from public.helmut_ko_automatisch_abschliessen(true, 101, 'main')", /max-vorgaenge/],
+      ["select * from public.helmut_ko_automatisch_abschliessen(true, 25, 'boese id')", /store-id-ungueltig/]
+    ]) {
+      const r = psqlFehler(sqlText, { role: "service_role" });
+      eingabeFehler.push(muster.test(r.fehler || ""));
+    }
+    check("1.3 Ungueltige Batch-/Store-Parameter werden fail closed abgelehnt", eingabeFehler.every(Boolean));
+
+    abschnitt("2 · Schutzfälle und kein Abschluss allein wegen Alters");
+    const neg = [];
+    neg.push(familie("neg-laufend", {
+      raw: dipRaw("neg-laufend", [{ id: "342001", titel: "Laufend", vorgangstyp: "Kleine Anfrage" }]),
+      stand: standFuer("342001", { beratungsstand: "Noch nicht beantwortet" })
+    }).vorgang);
+    neg.push(familie("neg-kein-dip", {}).vorgang);
+    neg.push(familie("neg-pending", {
+      koOpt: { status: "pending", us: "pending" },
+      raw: dipRaw("neg-pending", [{ id: "342002", titel: "Pending", vorgangstyp: "Kleine Anfrage" }]),
+      stand: standFuer("342002")
+    }).vorgang);
+    neg.push(familie("neg-failed", {
+      koOpt: { us: "failed" },
+      raw: dipRaw("neg-failed", [{ id: "342003", titel: "Failed", vorgangstyp: "Kleine Anfrage" }]),
+      stand: standFuer("342003")
+    }).vorgang);
+    neg.push(familie("neg-familie", {
+      koOpt: { status: "pending", us: "pending" },
+      ko2: { status: "neu", us: "complete" },
+      raw: dipRaw("neg-familie", [{ id: "342004", titel: "Familie", vorgangstyp: "Kleine Anfrage" }]),
+      stand: standFuer("342004")
+    }).vorgang);
+    neg.push(familie("neg-ausgeschlossen", {
+      koOpt: { status: "ausgeschlossen", us: "complete" },
+      raw: dipRaw("neg-ausgeschlossen", [{ id: "342005", titel: "Ausgeschlossen", vorgangstyp: "Kleine Anfrage" }]),
+      stand: standFuer("342005")
+    }).vorgang);
+    neg.push(familie("neg-frist", {
+      koOpt: { deadline: new Date(Date.now() + 86400000).toISOString() },
+      raw: dipRaw("neg-frist", [{ id: "342006", titel: "Frist", vorgangstyp: "Kleine Anfrage" }]),
+      stand: standFuer("342006")
+    }).vorgang);
+    for (const [vorgang, zustand, dipId] of [
+      ["neg-reserviert", "reserviert", "342007"], ["neg-unbekannt", "unbekannt", "342008"]
+    ]) {
+      const f = familie(vorgang, {
+        raw: dipRaw(vorgang, [{ id: dipId, titel: vorgang, vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer(dipId)
+      });
+      psql(`insert into public.helmut_verstehen_reservierungen(vorgang_id, zustand) values (${lit(vorgang)}, ${lit(zustand)});`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-offener-job", {
+        raw: dipRaw("neg-offener-job", [{ id: "342009", titel: "Job", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342009")
+      });
+      psql(`insert into public.helmut_jobs(job_type, idempotency_key, freshness_window, payload, status)
+        values ('document_understanding', 'neg-offen-1', 'neg', ${jsonb({ vorgangId: f.vorgang })}, 'wartend');`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-laufender-job", {
+        raw: dipRaw("neg-laufender-job", [{ id: "342010", titel: "Job laeuft", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342010")
+      });
+      psql(`insert into public.helmut_jobs(job_type, idempotency_key, freshness_window, payload, status,
+          attempts, lease_owner, lease_expires_at, first_claimed_at)
+        values ('source_fetch', 'neg-offen-2', 'neg', ${jsonb({ rawDocumentId: f.rawId })}, 'laeuft',
+          1, 'test', now() + interval '5 minutes', now());`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-bindung-decisions", {
+        raw: dipRaw("neg-bindung-decisions", [{ id: "342011", titel: "Decision", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342011")
+      });
+      psql(`insert into public.decisions(id, knowledge_object_id) values ('dec-neg-1', ${lit(f.koId)});`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-bindung-decision-vorgang", {
+        raw: dipRaw("neg-bindung-decision-vorgang", [{ id: "342012", titel: "Decision Vorgang", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342012", { beratungsstand: "Beantwortet" })
+      });
+      psql(`insert into public.decisions(id, vorgang_id) values ('dec-neg-2', ${lit(f.vorgang)});`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-bindung-topic", {
+        raw: dipRaw("neg-bindung-topic", [{ id: "342013", titel: "Topic", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342013")
+      });
+      psql(`insert into public.topic_memory(id, vorgang_id) values ('top-neg-1', ${lit(f.vorgang)});`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-bindung-interaction", {
+        raw: dipRaw("neg-bindung-interaction", [{ id: "342014", titel: "Interaktion", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342014")
+      });
+      psql(`insert into public.interactions(id, knowledge_object_id) values ('int-neg-1', ${lit(f.koId)});`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-bindung-office", {
+        raw: dipRaw("neg-bindung-office", [{ id: "342015", titel: "Office", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342015")
+      });
+      psql(`insert into public.office_outputs(id, knowledge_object_id, channel, content)
+        values ('off-neg-1', ${lit(f.koId)}, 'mail', 'synthetisch');`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-bindung-matching", {
+        raw: dipRaw("neg-bindung-matching", [{ id: "342016", titel: "Matching", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342016")
+      });
+      psql(`insert into public.matching_results(id, knowledge_object_id, vorgang_id)
+        values ('mat-neg-1', ${lit(f.koId)}, ${lit(f.vorgang)});`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-quellenfassung", {
+        raw: dipRaw("neg-quellenfassung", [{ id: "342017", titel: "Quellenfassung", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342017")
+      });
+      const rohId = f.rawId;
+      const archivId = `main-rohstand-${rohId.slice(3)}-${h64("archiv-neg")}`;
+      psql(`insert into public.helmut_store(id, data) values (${lit(archivId)}, ${jsonb({ version: 1 })});`);
+      psql(`insert into public.helmut_ko_quellenfassungen
+        (knowledge_object_id, ko_version, raw_document_id, raw_source_version_id,
+         raw_source_version_sha256, quellen_count, manifest_sha256)
+        values (${lit(f.koId)}, 1, ${lit(rohId)}, ${lit(archivId)}, ${lit(h64("man"))}, 1, ${lit(h64("man"))});`);
+      neg.push(f.vorgang);
+    }
+    {
+      insertKo("ko-aktiver-nachbar", "vg-aktiver-nachbar", { status: "pending", us: "pending" });
+      const f = familie("neg-relation", {
+        raw: dipRaw("neg-relation", [{ id: "342018", titel: "Relation", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342018")
+      });
+      psql(`insert into public.ko_relations(from_ko_id, to_ko_id, relation_type)
+        values (${lit(f.koId)}, 'ko-aktiver-nachbar', 'related');`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-kaputter-beleg", {
+        raw: dipRaw("neg-kaputter-beleg", [{ id: "342019", titel: "Kaputt", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342019", { hashOverride: "f".repeat(64) })
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-zukunft", {
+        raw: dipRaw("neg-zukunft", [{ id: "342020", titel: "Zukunft", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342020", { gelesenAm: new Date(Date.now() + 3600000).toISOString() })
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const st = standFuer("342021", { type: "Gesetzgebung", beratungsstand: "Verkündet" });
+      const addon = addonData(st, "342021", [{
+        verkuendungsdatum: tag, jahrgang: tag.slice(0, 4), heftnummer: "1",
+        originalUrl: `https://www.recht.bund.de/bgbl/1/${tag.slice(0, 4)}/1/VO.html`
+      }]);
+      addon.data.verkuendungen[0].heftnummer = "2";
+      const f = familie("neg-verkuendung-kaputt", {
+        raw: dipRaw("neg-verkuendung-kaputt", [{ id: "342021", titel: "Verkündung kaputt", vorgangstyp: "Gesetzgebung" }]),
+        stand: st, extraStore: [addon]
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-dip-ohne-bezug", {
+        raw: dipRaw("neg-dip-ohne-bezug", [], { version: 1 }),
+        stand: standFuer("342022")
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-mehrere-dip", {
+        raw: dipRaw("neg-mehrere-dip", [
+          { id: "342023", titel: "Terminal", vorgangstyp: "Kleine Anfrage" },
+          { id: "342024", titel: "Laufend", vorgangstyp: "Kleine Anfrage" }
+        ]),
+        stand: standFuer("342023"),
+        extraStore: [standFuer("342024", { beratungsstand: "Noch nicht beantwortet" })]
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-dip-falscher-store", {
+        raw: dipRaw("neg-dip-falscher-store", [{ id: "342025", titel: "Store", vorgangstyp: "Kleine Anfrage" }])
+      });
+      const st = standFuer("342025", { beratungsstand: "Beantwortet" });
+      psql(`insert into public.helmut_store(id, data) values
+        (${lit(`anderer-dipstand-342025-${st.hash}`)}, ${jsonb(st.data)});`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-manuell-abgeschlossen", {
+        raw: dipRaw("neg-manuell-abgeschlossen", [{ id: "342026", titel: "Manuell", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342026")
+      });
+      psql(`select * from public.helmut_vorgang_abschliessen(${lit(f.vorgang)}, 'Manueller Beleg');`);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-wiedereroeffnet", {
+        koOpt: { status: "neu" },
+        raw: dipRaw("neg-wiedereroeffnet", [{ id: "342027", titel: "Reopen", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342027")
+      });
+      psql(`update public.knowledge_objects set abgeschlossen_am = now() - interval '5 days',
+        abschluss_beleg = 'Alter Beleg' where id = ${lit(f.koId)};`);
+      neg.push(f.vorgang);
+    }
+
+    const vorher = zahl(`select count(*) from public.knowledge_objects where status='abgeschlossen'`);
+    const dry = await rpc(true, 100);
+    check("2.1 Trockenlauf meldet keinen geschützten/aktiven/unklaren Vorgang und schreibt nichts",
+      dry.length === 0
+      && zahl(`select count(*) from public.knowledge_objects where status='abgeschlossen'`) === vorher
+      && neg.every((v) => geschlossen(v) === 0));
+    const exec = await rpc(false, 100);
+    check("2.2 Ausfuehren schliesst keinen der Schutzfälle (auch nicht 400 Tage alten Bestand)",
+      exec.length === 0 && neg.every((v) => geschlossen(v) === 0)
+      && zahl(`select count(*) from public.knowledge_objects where status='abgeschlossen'`) === vorher);
+
+    abschnitt("3 · Gueltige amtliche Endbelege und Admin-Semantik");
+    {
+      const f = familie("pos-beantwortet", {
+        raw: dipRaw("pos-beantwortet", [{ id: "343001", titel: "Antwort", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("343001", { beratungsstand: "Beantwortet" })
+      });
+      const trocken = await rpc(true, 100);
+      check("3.1 Trockenlauf meldet den belegten Vorgang mit Beweis, ohne zu schreiben",
+        trocken.length === 1 && trocken[0].trockenlauf === true
+        && trocken[0].vorgang_id === f.vorgang && trocken[0].geaenderte_zeilen === 0
+        && trocken[0].regel === REGEL
+        && /^automatik:dip-amtlich-v1\|vorgang=343001;beleg=[a-f0-9]{64};gelesen=.*;grund=beratungsstand:Beantwortet$/
+          .test(trocken[0].abschluss_beleg)
+        && aktiv(f.vorgang) === 1);
+      const lauf = await rpc(false, 100);
+      check("3.2 Ausfuehren setzt Status, aktuellen Zeitpunkt, Beleg und Automatik-Kennzeichnung",
+        lauf.length === 1 && lauf[0].vorgang_id === f.vorgang && lauf[0].geaenderte_zeilen === 1
+        && zahl(`select count(*) from public.knowledge_objects where id=${lit(f.koId)}
+          and status='abgeschlossen' and abschluss_automatik=${lit(REGEL)}
+          and abschluss_beleg=${lit(lauf[0].abschluss_beleg)}
+          and abschluss_korrigiert_am is null and abschluss_korrektur_grund is null
+          and abgeschlossen_am > now() - interval '2 minutes'`) === 1);
+      const nochmal = await rpc(false, 100);
+      check("3.3 Wiederholung ist idempotent (keine Doppelabschluesse, Beleg/Zeit unveraendert)",
+        nochmal.length === 0 && zahl(`select count(*) from public.knowledge_objects
+          where id=${lit(f.koId)} and abschluss_beleg=${lit(lauf[0].abschluss_beleg)}
+            and abschluss_automatik=${lit(REGEL)}`) === 1);
+      psql(`select * from public.helmut_vorgang_abschliessen(${lit(f.vorgang)}, 'Zweiter manueller Beleg');`);
+      check("3.4 Manueller Abschluss-RPC ueberschreibt den automatischen Beleg nicht",
+        zahl(`select count(*) from public.knowledge_objects where id=${lit(f.koId)}
+          and abschluss_beleg=${lit(lauf[0].abschluss_beleg)}
+          and abschluss_automatik=${lit(REGEL)}`) === 1);
+      psql(`select * from public.helmut_vorgang_abschluss_korrigieren(
+        ${lit(f.vorgang)}, 'Korrigierter Beleg', now() - interval '10 days', 'Amtlicher Nachweis');`);
+      check("3.5 Ausdrueckliche Rueckdatierungs-Korrektur setzt Korrekturfelder und erhaelt das Automatikfeld",
+        zahl(`select count(*) from public.knowledge_objects where id=${lit(f.koId)}
+          and abschluss_beleg='Korrigierter Beleg'
+          and abgeschlossen_am < now() - interval '9 days'
+          and abschluss_korrigiert_am is not null
+          and abschluss_korrektur_grund='Amtlicher Nachweis'
+          and abschluss_automatik=${lit(REGEL)}`) === 1);
+    }
+    {
+      const st = standFuer("343002", { type: "Gesetzgebung", beratungsstand: "Überwiesen" });
+      const addon = addonData(st, "343002", [{
+        verkuendungsdatum: tag, jahrgang: tag.slice(0, 4), heftnummer: "7",
+        originalUrl: `https://www.recht.bund.de/eli/bund/BGBl_1/${tag.slice(0, 4)}/7`
+      }]);
+      const f = familie("pos-verkuendung", {
+        koOpt: { status: "update", tage: 200 },
+        raw: dipRaw("pos-verkuendung", [{ id: "343002", titel: "Gesetz", vorgangstyp: "Gesetzgebung" }]),
+        stand: st, extraStore: [addon]
+      });
+      const lauf = await rpc(false, 100);
+      check("3.6 Gueltiger BGBl-Verkündungsbeleg schliesst WP21-Gesetzgebung",
+        lauf.length === 1 && lauf[0].vorgang_id === f.vorgang
+        && lauf[0].abschluss_beleg.includes(`grund=verkuendung:${tag}:${tag.slice(0, 4)}/7`)
+        && geschlossen(f.vorgang) === 1);
+    }
+    {
+      const f = familie("pos-verkuendet-ohne-addon", {
+        raw: dipRaw("pos-verkuendet-ohne-addon", [{ id: "343003", titel: "Verkündet", vorgangstyp: "Gesetzgebung" }]),
+        stand: standFuer("343003", { type: "Gesetzgebung", beratungsstand: "Verkündet" })
+      });
+      const lauf = await rpc(false, 100);
+      check("3.7 Expliziter DIP-Beratungsstand Verkündet ist belegt",
+        lauf.length === 1 && lauf[0].vorgang_id === f.vorgang
+        && lauf[0].abschluss_beleg.includes("grund=beratungsstand:Verkündet")
+        && geschlossen(f.vorgang) === 1);
+    }
+    {
+      const f = familie("pos-familie", {
+        ko2: { status: "neu", us: "complete", tage: 400 },
+        raw: dipRaw("pos-familie", [{ id: "343004", titel: "Familie", vorgangstyp: "Antrag" }]),
+        stand: standFuer("343004", { type: "Antrag", beratungsstand: "Abgeschlossen" })
+      });
+      const lauf = await rpc(false, 100);
+      check("3.8 Vorgangsfamilie wird gemeinsam atomar abgeschlossen",
+        lauf.length === 1 && lauf[0].vorgang_id === f.vorgang && lauf[0].geaenderte_zeilen === 2
+        && zahl(`select count(*) from public.knowledge_objects where vorgang_id=${lit(f.vorgang)}
+          and status='abgeschlossen' and abschluss_automatik=${lit(REGEL)}`) === 2);
+    }
+    {
+      const f = familie("pos-manuell", {
+        raw: dipRaw("pos-manuell", [{ id: "343005", titel: "Manuell", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("343005")
+      });
+      psql(`select * from public.helmut_vorgang_abschliessen(${lit(f.vorgang)}, 'Manuell');`);
+      const trocken = await rpc(true, 100);
+      const lauf = await rpc(false, 100);
+      check("3.9 Manueller Abschluss setzt keine Automatik-Kennzeichnung und bleibt unangetastet",
+        trocken.length === 0 && lauf.length === 0
+        && zahl(`select count(*) from public.knowledge_objects where id=${lit(f.koId)}
+          and status='abgeschlossen' and abschluss_beleg='Manuell'
+          and abschluss_automatik is null`) === 1);
+    }
+
+    abschnitt("4 · Batchgrenzen und Determinismus");
+    {
+      const fam = [];
+      for (const n of [1, 2, 3]) {
+        const name = `pos-batch-${n}`;
+        const dipId = `34400${n}`;
+        fam.push(familie(name, {
+          raw: dipRaw(name, [{ id: dipId, titel: name, vorgangstyp: "Kleine Anfrage" }]),
+          stand: standFuer(dipId)
+        }).vorgang);
+      }
+      const d = await rpc(true, 2);
+      const e1 = await rpc(false, 2);
+      const erwartet = [...fam.slice(0, 2)].sort();
+      check("4.1 p_max_vorgaenge begrenzt trocken und ausfuehrend deterministisch",
+        d.length === 2 && e1.length === 2
+        && e1.map((r) => r.vorgang_id).sort().join(",") === erwartet.join(",")
+        && fam.slice(0, 2).every((v) => geschlossen(v) === 1) && aktiv(fam[2]) === 1);
+      const e2 = await rpc(false, 2);
+      const e3 = await rpc(false, 2);
+      check("4.2 Folgebatch schliesst den Rest, danach 0",
+        e2.length === 1 && e2[0].vorgang_id === fam[2] && e3.length === 0
+        && fam.every((v) => geschlossen(v) === 1));
+    }
+
+    abschnitt("5 · Atomaritaet und Nebenlaeufigkeit");
+    {
+      const fA = familie("pos-rollback-a", {
+        raw: dipRaw("pos-rollback-a", [{ id: "345001", titel: "RB A", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("345001")
+      }).vorgang;
+      const fB = familie("pos-rollback-b", {
+        raw: dipRaw("pos-rollback-b", [{ id: "345002", titel: "RB B", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("345002")
+      }).vorgang;
+      psql(`create or replace function public.test_ko_rb_block() returns trigger language plpgsql as $$
+        begin
+          if new.vorgang_id = ${lit(fB)} then raise exception 'synthetischer-rollback'; end if;
+          return new;
+        end $$;
+        create trigger test_ko_rb_block before update on public.knowledge_objects
+          for each row execute function public.test_ko_rb_block();`);
+      const r = psqlFehler(`select * from public.helmut_ko_automatisch_abschliessen(false, 100, 'main');`,
+        { role: "service_role" });
+      psql(`drop trigger if exists test_ko_rb_block on public.knowledge_objects;
+        drop function if exists public.test_ko_rb_block();`);
+      check("5.1 Fehler mitten im Batch rollt den gesamten Batch zurueck",
+        /synthetischer-rollback/.test(r.fehler || "") && aktiv(fA) === 1 && aktiv(fB) === 1
+        && geschlossen(fA) === 0 && geschlossen(fB) === 0);
+      const lauf = await rpc(false, 100);
+      check("5.2 Nach Ende der Stoerung werden beide Familien abgeschlossen",
+        lauf.length === 2 && geschlossen(fA) === 1 && geschlossen(fB) === 1);
+    }
+    {
+      const f = familie("pos-konkurrenz", {
+        raw: dipRaw("pos-konkurrenz", [{ id: "346001", titel: "Konkurrenz", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("346001")
+      }).vorgang;
+      const env = { PATH: process.env.PATH, LANG: "C", TZ: "UTC",
+        ...(cfg.passwort ? { PGPASSWORD: cfg.passwort } : {}) };
+      const starte = (sqlText) => new Promise((resolve) => {
+        const child = spawn("psql", ["-X", "-q", "-w", "-h", cfg.host, "-p", String(cfg.port),
+          "-U", cfg.user, "-d", db, "-tA", "-v", "ON_ERROR_STOP=1", "-c", sqlText],
+        { stdio: ["ignore", "pipe", "pipe"], env });
+        let out = "", err = "";
+        child.stdout.on("data", (d) => { out += d; });
+        child.stderr.on("data", (d) => { err += d; });
+        child.on("close", (code) => resolve({ code, out: out.trim(), err: err.trim() }));
+      });
+      const sqlText = `set role service_role; select count(*)::text from public.helmut_ko_automatisch_abschliessen(false, 100, 'main');`;
+      const [a, b] = await Promise.all([starte(sqlText), starte(sqlText)]);
+      const summe = (a.code === 0 ? Number(a.out) : NaN) + (b.code === 0 ? Number(b.out) : NaN);
+      check("5.3 Zwei gleichzeitige Laeufe schliessen genau einmal (advisory Sperre, keine Doppel)",
+        a.code === 0 && b.code === 0 && summe === 1 && geschlossen(f) === 1,
+        `codes=${a.code}/${b.code} out=${a.out}/${b.out} err=${a.err}/${b.err}`);
+    }
+
+    abschnitt("6 · Rollback und Wiederanwendung");
+    {
+      const vorRollback = zahl(`select count(*) from public.knowledge_objects where status='abgeschlossen' and abschluss_automatik=${lit(REGEL)}`);
+      psql(null, { datei: rollback });
+      const einmal = zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
+        and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg')`) === 0
+        && zahl(`select count(*) from information_schema.columns where table_schema='public'
+          and table_name='knowledge_objects' and column_name='abschluss_automatik'`) === 0;
+      let nochmal = false;
+      try { psql(null, { datei: rollback }); nochmal = true; } catch { nochmal = false; }
+      check("6.1 Rollback entfernt Automatikfunktionen/-spalte, laesst Abschlussdaten und Retention-RPCs bestehen",
+        einmal && nochmal
+        && zahl(`select count(*) from public.knowledge_objects where status='abgeschlossen'
+          and btrim(coalesce(abschluss_beleg,''))<>''`) >= vorRollback
+        && zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
+          and proname in ('helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren')`) === 2);
+      let reapply = false;
+      try { psql(null, { datei: migration }); reapply = true; } catch { reapply = false; }
+      check("6.2 Erneute Anwendung nach Rollback erfolgreich",
+        reapply && zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
+          and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg')`) === 2
+        && zahl(`select count(*) from information_schema.columns where table_schema='public'
+          and table_name='knowledge_objects' and column_name='abschluss_automatik'`) === 1);
+    }
+  } finally {
+    if (angelegt) P.datenbankEntfernen(cfg, db);
+  }
+  console.log(`\nPASS ${pass}  FAIL ${fail}`);
+  if (fail > 0) process.exitCode = 1;
+}
+
+main().catch((error) => {
+  console.error(error && error.stack ? error.stack : error);
+  process.exitCode = 1;
+});
