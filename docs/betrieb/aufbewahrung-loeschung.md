@@ -75,6 +75,11 @@ Ein politischer Vorgang gilt erst nach belegtem Abschluss über
 nur das ausdrückliche Korrekturverfahren
 `POST /api/admin/vorgang-abschluss-korrigieren` bzw.
 `helmut_vorgang_abschluss_korrigieren` mit Pflicht-Begründung und Auditfeldern.
+Zusätzlich existiert ein lokaler, standardmäßig inaktiver Automatikpfad
+(`20261225235500_ko_automatischer_abschluss.sql`, `HELMUT_KO_ABSCHLUSS_AUTO`),
+der nur vollständig verstandene, ungebundene Vorgangsfamilien mit gültigem
+amtlichem DIP-Endbeleg abschließt; Kriterien/Beleg siehe
+[speicher-retention-20261225.md §10](speicher-retention-20261225.md).
 
 **Referenzielle Integrität (kritisch):** `ko_document_links` und
 `document_findings` referenzieren `raw_documents` mit `ON DELETE CASCADE`. Die

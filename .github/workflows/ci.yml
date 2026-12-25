@@ -842,6 +842,20 @@ jobs:
           node scripts/lokal.js -- node scripts/retention-konkurrenz-datenbank-test.js | tee "$RUNNER_TEMP/retention-konkurrenz.txt"
           grep -Eq '^PASS [1-9][0-9]*  FAIL 0$' "$RUNNER_TEMP/retention-konkurrenz.txt"
 
+      - name: Automatischer KO-Abschluss gegen isolierte PostgreSQL
+        if: steps.plan.outputs.database == 'true'
+        timeout-minutes: 3
+        env:
+          HELMUT_REQUIRE_PG: "1"
+          HELMUT_TEST_PG_HOST: "127.0.0.1"
+          HELMUT_TEST_PG_PORT: "5433"
+          HELMUT_TEST_PG_USER: "helmut"
+          PGPASSWORD: "helmut"
+        run: |
+          set -euo pipefail
+          node scripts/lokal.js -- node scripts/ko-abschluss-datenbank-test.js | tee "$RUNNER_TEMP/ko-abschluss-db.txt"
+          grep -Eq '^PASS [1-9][0-9]*  FAIL 0$' "$RUNNER_TEMP/ko-abschluss-db.txt"
+
       - name: Lage-Quellenvertrag gegen isolierte PostgreSQL und PostgREST
         if: steps.plan.outputs.database == 'true'
         timeout-minutes: 2
