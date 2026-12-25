@@ -1,14 +1,12 @@
--- Retention 25.12.2026, FREIGABEPFLICHTIG (CLAUDE.md §5): additiv (Funktionen,
--- 4 Abschluss-/Korrektur-Spalten, RPCs, gehärtetes helmut_jobs_bereinigen).
+-- Retention 25.12.2026, FREIGABEPFLICHTIG (CLAUDE.md §5): additiv.
 -- ZIELE: Telemetrie 30 T · Aufträge 14 T · Zwischenspeicher 7 T · Rohdokumente
 -- 30 T · Briefings/belegt abgeschlossene Vorgänge 90 T · aktive unbegrenzt ·
 -- Quellenbelege solange nötig · Kosten 365 T.
--- SICHERHEIT: Standard Trockenlauf; max 500/1..5000; Advisory-/Tabellen-/
--- Zeilensperren (FOR UPDATE SKIP LOCKED) + Recheck in DELETE/UPDATE; KOs vor
--- Rohdokumenten vor Quellenbelegen; aktive/gesperrte KOs, offene Aufträge/
--- Reservierungen/Laufzeilen/Pläne und unbekannte Tabellen bleiben. `crawl_runs`
--- optional (20260720): fehlt sie, nur diese Klasse mit 0 + NOTICE; echte Fehler
--- bleiben laut. SECURITY INVOKER, nur service_role; Rollback im Nachbarfile.
+-- SICHERHEIT: Standard Trockenlauf; max 500/1..5000; Sperren/Recheck in
+-- DELETE/UPDATE; KOs vor Rohdokumenten vor Quellenbelegen; aktive/gesperrte KOs,
+-- offene Aufträge/Reservierungen/Laufzeilen/Pläne bleiben. `crawl_runs` optional
+-- (20260720): fehlt sie, 0 + NOTICE; echte Fehler laut. SECURITY INVOKER,
+-- nur service_role; Rollback im Nachbarfile.
 begin;
 
 set local lock_timeout = '2s';
@@ -29,7 +27,6 @@ comment on column public.knowledge_objects.abschluss_korrigiert_am is
 comment on column public.knowledge_objects.abschluss_korrektur_grund is
   'Pflicht-Begründung der ausdrücklichen Abschluss-Korrektur; regelmäßiger Abschluss setzt beides nicht.';
 
--- Lesende Kandidaten je Klasse; KO-Komponenten bleiben vollständig.
 create or replace function public.helmut_retention_kandidaten(
   p_klasse text,
   p_jetzt timestamptz default now(),
@@ -93,7 +90,6 @@ begin
        limit v_limit;
 
   elsif p_klasse = 'crawl_runs' then
-    -- Optionale Tabelle (20260720); nur echte Abwesenheit wird übersprungen.
     if to_regclass('public.crawl_runs') is null then
       raise notice 'helmut_retention: klasse crawl_runs uebersprungen (public.crawl_runs fehlt)';
       return;
@@ -132,8 +128,7 @@ begin
        limit v_limit;
 
   elsif p_klasse = 'knowledge_objects' then
-    -- Nur belegt abgeschlossene, ungebundene KOs; Familien-/Relationskomponenten
-    -- vollständig bilden und nur zurückgeben, wenn alle Mitglieder berechtigt sind.
+    -- Belegt abgeschlossene, ungebundene KOs; Komponenten nur vollständig.
     select coalesce(array_agg(k.id order by k.id), '{}'::text[])
       into v_seeds
       from public.knowledge_objects k
@@ -311,7 +306,6 @@ begin
       select a.id
         from alt a
         join neueste n on n.praefix = a.praefix and n.source_id = a.source_id
-       -- Nur strikt ältere Stände sind überholt; jüngstes retrievedAt bleibt.
        where a.retrieved < n.retrieved
        order by a.id
        limit v_limit;
@@ -384,7 +378,6 @@ end $$;
 comment on function public.helmut_retention_kandidaten(text, timestamptz, integer) is
   'Retention: rein lesende Kandidatenkennungen je Datenklasse mit aktuellen Schutzinvarianten. Keine Inhalte.';
 
--- Lesende Übersicht (Trockenlauf/Betrieb).
 create or replace function public.helmut_retention_uebersicht(
   p_jetzt timestamptz default now()
 )
@@ -469,8 +462,7 @@ begin
     raise exception 'helmut_retention: unbekannte-klasse';
   end if;
 
-  -- Optionale Tabelle (20260720): fehlt sie, ist nur diese Klasse leer;
-  -- vorhandene/falsche Schemata oder Rechtefehler laufen bewusst in den Fehler.
+  -- Optionale Tabelle (20260720): fehlt sie, nur diese Klasse leer; echte Fehler laut.
   if p_klasse = 'crawl_runs' and to_regclass('public.crawl_runs') is null then
     raise notice 'helmut_retention: klasse crawl_runs uebersprungen (public.crawl_runs fehlt)';
     return query select v_trocken, p_klasse, 0::bigint, 0::bigint, v_jetzt;
@@ -484,9 +476,7 @@ begin
     return;
   end if;
 
-  -- Nur ein Retention-Ausführungslauf gleichzeitig. Unsere eigenen Sperren
-  -- sind kurze, transaktionsgebundene Tabellen-/Zeilensperren; die
-  -- Schutzbedingungen bleiben zusätzlich direkt im DELETE/UPDATE.
+  -- Ein Ausführungslauf gleichzeitig; Schutzbedingungen zusätzlich im DELETE/UPDATE.
   perform set_config('lock_timeout', '2s', true);
   perform pg_advisory_xact_lock(7420261225::bigint);
 
@@ -613,8 +603,7 @@ begin
       into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'verstehen_artikelinhalte' then
-    -- Keine Tabellensperre auf Reservierungen (CAS bleibt schreibfähig); Zeile
-    -- FOR UPDATE SKIP LOCKED, Recheck im UPDATE, Fingerabdrücke bleiben.
+    -- Reservierungen nicht tabellensperren; FOR UPDATE SKIP LOCKED + Recheck.
     with kandidaten as materialized (
       select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
     ), auswahl as materialized (
@@ -637,8 +626,7 @@ begin
       into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'knowledge_objects' then
-    -- Schutz-Referenztabellen gegen Phantom-Inserts sperren; Quellenfassungen
-    -- schützen über die FK-belegten ko_document_links-Zeilen und Recheck.
+    -- Schutz-Referenztabellen sperren; Quellenfassungen über ko_document_links + Recheck.
     lock table public.decisions in share mode;
     lock table public.helmut_verstehen_reservierungen in share mode;
     lock table public.interactions in share mode;
@@ -662,7 +650,6 @@ begin
     end loop;
     v_betroffen := cardinality(v_batch);
 
-    -- Links der Kandidaten sperren, damit die erneute Fassungs-Prüfung belastbar ist.
     if cardinality(v_batch) > 0 then
       perform 1
         from public.ko_document_links l
@@ -748,7 +735,6 @@ begin
     end if;
 
   elsif p_klasse = 'raw_documents' then
-    -- Referenzsperren gegen parallele Inserts; dann Kandidaten und DELETE-Recheck.
     lock table public.helmut_jobs in share mode;
     lock table public.ko_document_links in share mode;
     lock table public.raw_documents in share mode;
@@ -789,7 +775,6 @@ begin
     'helmut_store_dipverkuendung','helmut_store_bt_terminstand','helmut_store_bt_originalteil',
     'helmut_store_bt_listennachweis','helmut_store_quellenfaelligkeit','helmut_store_artikelkontext'
   ) then
-    -- Schutz-Referenztabellen zuerst, dann helmut_store, dann Kandidaten.
     if p_klasse in ('helmut_store_rohstand','helmut_store_quellenfaelligkeit','helmut_store_artikelkontext') then
       lock table public.helmut_jobs in share mode;
     elsif p_klasse = 'helmut_store_bt_originalteil' then
@@ -951,8 +936,7 @@ begin
     end if;
   end if;
 
-  -- v_betroffen = betrachtete/gesperrte Kandidaten, v_geloescht = gelöschte;
-  -- v_betroffen > v_geloescht meldet ehrlich "nicht fertig".
+  -- v_betroffen = betrachtet/gesperrt, v_geloescht = gelöscht; > meldet "nicht fertig".
   return query select false, p_klasse, v_betroffen, v_geloescht, v_jetzt;
 end $$;
 
@@ -999,7 +983,6 @@ begin
   end if;
 
   perform set_config('lock_timeout', '2s', true);
-  -- Reservierungstabelle sperren: Prüfung und KO-Update bleiben atomar.
   lock table public.helmut_verstehen_reservierungen in share mode;
   if exists (
     select 1 from public.helmut_verstehen_reservierungen rv
@@ -1225,5 +1208,3 @@ end $$;
 
 notify pgrst, 'reload schema';
 commit;
-
--- Nachpruefung (lesend): helmut_retention_uebersicht() und Trockenlauf.

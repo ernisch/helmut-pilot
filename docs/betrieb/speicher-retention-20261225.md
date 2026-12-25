@@ -35,7 +35,7 @@ Verbindliche Zielregeln des Betreibers (25.12.2026), umgesetzt in
 | Quellenbelege (`helmut_store`: Rohstände, DIP/BT-Stände, Quellenpläne, Quellenquittungen, Artikelkontexte) | solange für erhaltene Inhalte erforderlich | Rohstand nie bei `helmut_ko_quellenfassungen`-Referenz oder vorhandenem Rohdokument; DIP/BT nur überholte Stände; BT-Stände mit demselben jüngsten `retrievedAt` (auch widersprüchliche `standHash`-Werte) bleiben gemeinsam; Quellenquittung nur ohne Auftrag und ohne erhaltenes Rohdokument; Artikelkontext nur belegt ohne Rohdokument; negative/Lücken-/Reservierungsbelege bleiben |
 | Systemfehler `systemErrors` (Auth-Blob) | 7 Tage | CAS-Mutation, Einträge ohne belastbaren Zeitstempel bleiben |
 | Prozessläufe `processRuns` (Auth-Blob) | 30 Tage | CAS-Mutation |
-| Kosten-/Nutzungsbelege (`llm_usage`/`llmUsage`) | 365 Tage | `llm_usage` Purge nach Alter; Auth-`llmUsage` nur Ring max. 5000, **nicht altersbereinigt** (Befund); **Rechnungen nicht in der DB**, Buchhaltung gesetzlich; rechtliche Einordnung offen |
+| Kosten-/Nutzungsbelege (`llm_usage`/`llmUsage`) | 365 Tage | Purge nach Alter (`llm_usage`; Auth-`llmUsage` per CAS, Ring max. 5000 bleibt, `testKostenAuftrag` unverändert); **Rechnungen nicht in der DB**, Buchhaltung gesetzlich; rechtliche Einordnung offen |
 | Unveränderliche Provenienz (`ko_document_links`, `document_findings`) | folgt Parent | Kaskade; geschützte `helmut_ko_quellenfassungen` sperren die KO-Löschung |
 
 Nicht gelöscht werden aktive Vorgänge, offene/laufende/fehlgeschlagene Aufträge,
@@ -239,10 +239,10 @@ keine Production-Zugänge, keine bezahlten Modellaufrufe. Keine Vollläufe.
 | Prüfung | Ergebnis |
 |---|---|
 | `scripts/retention-test.js` | 41/41 |
-| `scripts/retention-lauf-test.js` (inkl. Worker-Fenster/Slotgrenze, Budget-Timeout, echte Fehler nach Budgetende, Komponenten-Batchgrenze/nicht-fortschritt, CAS-Auth-Logs, Alarm) | 42/42 |
+| `scripts/retention-lauf-test.js` (inkl. Worker-Fenster/Slotgrenze, Budget-Timeout, echte Fehler nach Budgetende, Komponenten-Batchgrenze/nicht-fortschritt, CAS-Auth-Logs inkl. `llmUsage`-Grenzen 364/365/366, Alarm) | 43/43 |
 | `scripts/retention-metadaten-test.js` (Pagination, fail closed, Altpfad aus, Abschluss-/Korrektur-RPC, Matching-Schutz) | 6/6 |
-| `scripts/retention-datenbank-test.js` (echte lokale PostgreSQL, Abschluss-/Korrektur-RPC inkl. Rückdatierungssperre, Schutzinvarianzen inkl. `matching_results`, Trockenlauf, Batches, `max_zeilen=1` für Relationspaar und Vorgangsfamilie, Rollback, Idempotenz, Rechte, Mandantentrennung, BT-Konflikt, Artikel-Fingerabdrücke, Schema ohne/mit `crawl_runs` samt Hinweis und Fehlergrenze) | 65 PASS / 0 FAIL |
-| `scripts/retention-konkurrenz-datenbank-test.js` (vollständiges Schema `schema.sql` + alle Migrationen, echte psql-Mehrsitzungen als `service_role`: Zielzeilen-Updates, parallele Link-/Job-/Reservierungs-/Matching-/Quellenfassungs-Inserts, Status-/Friständerung an `helmut_jobs` während `helmut_jobs_bereinigen`, Abschluss-/Korrektur-RPC gegen parallele Reservierung, Rückdatierungssperre; CI-Fallback ohne pgvector über jsonb-Stub) | 31 PASS / 0 FAIL |
+| `scripts/retention-datenbank-test.js` (echte lokale PostgreSQL, Abschluss-/Korrektur-RPC inkl. Rückdatierungssperre, Schutzinvarianzen inkl. `matching_results`, Grenzen 89/90/91, 29/30/31, 364/365/366, Trockenlauf, Batches, `max_zeilen=1` für Relationspaar und Vorgangsfamilie, Rollback, Idempotenz, Rechte, Mandantentrennung, Schema ohne/mit `crawl_runs`) | 68 PASS / 0 FAIL |
+| `scripts/retention-konkurrenz-datenbank-test.js` (vollständiges Schema `schema.sql` + alle Migrationen, echte psql-Mehrsitzungen als `service_role`: Zielzeilen-Updates, parallele Link-/Job-/Reservierungs-/Matching-/Quellenfassungs-Inserts, Status-/Friständerung an `helmut_jobs` während `helmut_jobs_bereinigen`, Abschluss-/Korrektur-RPC, Grenzen 89/90/91, 29/30/31, 364/365/366; CI-Fallback ohne pgvector über jsonb-Stub) | 32 PASS / 0 FAIL |
 | `scripts/quellen-retention-integritaet-test.js` | 13/13 |
 | `scripts/migrations-organisation-test.js` (neues Paar inkl. Rollback) | 161 PASS / 0 FAIL |
 | `scripts/bereichsauswahl-test.js` | 40 PASS / 0 FAIL |
@@ -318,7 +318,7 @@ einem isolierten lokalen Synthese-Cluster mit privatem Unix-Socket:
    wächst daher langsam mit terminalen Vorgängen, nicht durch Inhalte.
 6. **Blobs:** `main`/`main-p-*` bleiben ring-/größenbegrenzt (Briefings,
    `crawlRuns`); `main-auth` `systemErrors`/`processRuns` werden per CAS nach
-   7/30 Tagen bereinigt. `llmUsage` bleibt 365 Tage (Ring, nicht altersbereinigt); Rechnungen/Finanzunterlagen
+   7/30 Tagen bereinigt. `llmUsage` wird 365 Tage per CAS altersbereinigt (Ring bleibt); Rechnungen/Finanzunterlagen
    sind nicht in der DB und müssen außerhalb gesetzlich aufbewahrt werden.
 7. **Alt-Testsicherungen** (`backup_*` u. a.): nicht im Repo-Schema; keine
    automatische Löschung. Erst lesende Bestandsaufnahme in Production, dann
@@ -450,7 +450,7 @@ Retention-Design.
   keine Produktionsdaten wurden gelöscht oder geändert. Kein Partial Change.
 - **Exakte SQL-Übergabe an den Betreiber** (Basis `main` `5bc076c7`):
   - `supabase/migrations/20261225120000_speicher_retention.sql`
-    SHA-256 `550fcc98c7623ee6beaaf97dcd3a42ff5e075865c1cb938d2b739a04401b3e08`
+    SHA-256 `57c03b8bcb8b9cbba7ae41974a19f8e4612661e9f5ec3e702101c5aa157f9a24`
   - `supabase/migrations/rollback_20261225120000_speicher_retention.sql`
     SHA-256 `297983254fbb58dadedf18620cdd66909831d98cded662f2ceceef02c9fc2c14`
   - Reihenfolge: zuerst native Supabase-Sicherung + verschlüsselte logische
@@ -475,6 +475,6 @@ Retention-Design.
 
 ## 9 · Fristenkorrektur 25.12.2026 und Wissensobjekt-Wachstum (lesend)
 
-Fristen: Telemetrie 30 T (`source_crawl_telemetry`, `gate_shadow_events`, `crawl_runs`, `process_runs`, Auth `processRuns`), Briefings 90 T, `knowledge_objects` 90 T nach belegtem Abschluss, Rohdokumente/Artikelinhalte 30 T, Aufträge 14 T, Zwischenspeicher/Fehler 7 T, Kosten 365 T. Migration `20261225120000_speicher_retention.sql` (nicht angewendet) SHA-256 `550fcc98…3e08`, Rollback unverändert `29798325…2c14`. Lokal grün: retention 41/41, Lauf 43/43, Metadaten 6/6, DB 68/0, Konkurrenz 32/0 (Grenzen 89/90/91, 29/30/31, 364/365/366, Schema ohne `crawl_runs`), Integrität 13/13, Migrationen 161/0, Bereichsauswahl 40/0.
+Fristen: Telemetrie 30 T (`source_crawl_telemetry`, `gate_shadow_events`, `crawl_runs`, `process_runs`, Auth `processRuns`), Briefings 90 T, `knowledge_objects` 90 T nach belegtem Abschluss, Rohdokumente/Artikelinhalte 30 T, Aufträge 14 T, Zwischenspeicher/Fehler 7 T, Kosten 365 T. Migration `20261225120000_speicher_retention.sql` (nicht angewendet) SHA-256 `57c03b8b…9a24`, Rollback unverändert `29798325…2c14`. Lokal grün: retention 41/41, Lauf 43/43, Metadaten 6/6, DB 68/0, Konkurrenz 32/0 (Grenzen 89/90/91, 29/30/31, 364/365/366, Schema ohne `crawl_runs`), Integrität 13/13, Migrationen 161/0, Bereichsauswahl 40/0.
 
-Production rein lesend 25.12.2026 23:10 Berlin: 20.831 KOs, **0 `abgeschlossen`**, 12.952 `pending` (nicht abschließbar), 7.877 `complete`; Migration/Spalten/RPC fehlen, kein UI-Aufrufer. DB 948 MB; KOs 80 MB (2.175 in 30 T, 17.387 >90 T, 1.089 Bindungen), `helmut_store` 111 MB, Briefings 69 MB/340, `raw_documents` 63 MB. **Antwort: ja, ohne Betreiberentscheidung wächst der KO-Bestand unbegrenzt** — 90 T greifen erst nach belegtem Abschluss; mit Abschlüssen schrumpfen nur verstandene, ungebundene KOs (Altbestand nur per Korrektur). Auth-`llmUsage` (Ring 5.000, Production 0) nicht altersbereinigt (Lücke). **Offen:** KO-Abschlussprozess/UI + nie verstandene/Alte; Freigabe Migration/Aktivierung; Auth-`llmUsage`; ggf. physische Kompaktierung.
+Production rein lesend 25.12.2026 23:10 Berlin: 20.831 KOs, **0 `abgeschlossen`**, 12.952 `pending` (nicht abschließbar), 7.877 `complete`; Migration/Spalten/RPC fehlen, kein UI-Aufrufer. DB 948 MB; KOs 80 MB (2.175 in 30 T, 17.387 >90 T, 1.089 Bindungen), `helmut_store` 111 MB, Briefings 69 MB/340, `raw_documents` 63 MB. **Antwort: ja, ohne Betreiberentscheidung wächst der KO-Bestand unbegrenzt** — 90 T greifen erst nach belegtem Abschluss; mit Abschlüssen schrumpfen nur verstandene, ungebundene KOs (Altbestand nur per Korrektur). Auth-`llmUsage` wird 365 T per CAS altersbereinigt (Ring 5.000, Production 0; 364/365/366 getestet). **Offen:** KO-Abschlussprozess/UI + nie verstandene/Alte; Freigabe Migration/Aktivierung; ggf. physische Kompaktierung.
