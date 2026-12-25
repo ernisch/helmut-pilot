@@ -373,6 +373,31 @@ async function main() {
     check("§8.4 der Ausgang ist im Ergebnis sichtbar (kein stilles Verschwinden)",
       (r.results || []).some((x) => x && x.ausgang === "unbekannt"));
   }
+  abschnitt("§8b Belegter Anbieter-HTTP-Fehler bleibt als Ursache erkennbar");
+  {
+    const p = neuesProtokoll();
+    const speicher = baueSpeicherAttrappe({
+      start: { [VORGANG]: { zustand: "offen", letzterGrund: "erneut-freigegeben", versuche: 2, kiAufrufe: 2, fencing: 2 } }
+    });
+    speicher.vormerkungen.set(VORGANG, 1);
+    const bestandsKo = { id: "ko-1", vorgang_id: VORGANG, status: "neu", understanding_status: "complete", ko_version: 1 };
+    const r = await runPendingUnderstandingShadow([], baueDeps(p, speicher, {
+      listWiederaufnahmen: async () => ({ verfuegbar: true, vorgaenge: [VORGANG] }),
+      getExisting: async () => bestandsKo,
+      listVorgangDocuments: async () => [DOK_BESTAND],
+      requestUnderstanding: async () => {
+        p.kiAufrufe += 1;
+        throw Object.assign(new Error("betriebskosten-abschluss-unbestaetigt"),
+          { code: "BETRIEBSKOSTEN_UNKNOWN", anbieterHttp: "Azure HTTP 500" });
+      }
+    }));
+    const z = speicher.zeilen.get(VORGANG);
+    check("§8b.1 Ausgang bleibt ehrlich `unbekannt`, Ursache ist der Anbieter-HTTP-Fehler",
+      p.kiAufrufe === 1 && z.zustand === "unbekannt"
+      && z.letzterGrund === "modellfehler:Azure HTTP 500", z.letzterGrund || "-");
+    check("§8b.2 der urspruengliche Anbieterfehler steht auch im Ergebnis",
+      (r.results || []).some((x) => x && x.errorCode === "Azure HTTP 500" && x.ausgang === "unbekannt"));
+  }
 
   abschnitt("§9 Fail closed bei nicht lesbarer Wiederaufnahmeliste");
   {

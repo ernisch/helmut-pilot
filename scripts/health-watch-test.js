@@ -346,14 +346,26 @@ test("Blockierte Auftraege trennen Altbestand, externe Rechtefaelle und gesperrt
 });
 
 test("Historische und verworfene Faelle bleiben sichtbar, aber ohne aktiven Befund; neue Fehler melden weiter", async () => {
-  const { klassifiziereUnbekanntenGrund, vorHistorischemStand } = require("../lib/helmut/befundklassen");
+  const { klassifiziereUnbekanntenGrund, vorHistorischemStand, fasseUnbekannteAusgaengeZusammen
+  } = require("../lib/helmut/befundklassen");
   assert.equal(klassifiziereUnbekanntenGrund("validierung-fehlgeschlagen"), "verworfen");
   assert.equal(klassifiziereUnbekanntenGrund("modellfehler:OpenAI request timeout"), "modellfehler");
+  assert.equal(klassifiziereUnbekanntenGrund("modellfehler:Azure HTTP 500"), "anbieterfehler");
   assert.equal(klassifiziereUnbekanntenGrund("speicherfehler:x"), "speicherfehler");
   assert.equal(klassifiziereUnbekanntenGrund("absturz-nach-modellstart"), "absturz");
   assert.equal(vorHistorischemStand("2026-12-24T20:30:00Z"), true);
   assert.equal(vorHistorischemStand("2026-12-24T21:40:00Z"), false);
   assert.equal(vorHistorischemStand("2026-12-25T00:00:00Z"), false);
+  const zusammengefasst = fasseUnbekannteAusgaengeZusammen([
+    { letzter_grund: "modellfehler:Azure HTTP 500", updated_at: "2026-12-25T16:30:45Z" },
+    { letzter_grund: "modellfehler:betriebskosten-abschluss-unbestaetigt", updated_at: "2026-12-25T16:30:45Z" },
+    { letzter_grund: "modellfehler:OpenAI request timeout", updated_at: "2026-12-25T17:05:00Z" },
+    { letzter_grund: "modellfehler:betriebskosten-abschluss-unbestaetigt", updated_at: "2026-12-25T17:05:00Z" }
+  ]);
+  assert.equal(zusammengefasst.aktuell, 2);
+  assert.equal(zusammengefasst.altbestand, 1);
+  assert.equal(zusammengefasst.anbieterfehler, 1);
+  assert.equal(zusammengefasst.modellfehler, 3);
 
   const altQueue = { ...queue,
     kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 2575,

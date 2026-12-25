@@ -319,6 +319,11 @@ test("Zählung nutzt die bestehenden Abschlussregeln und liest nur begrenzt", as
     ["gt.2026-12-21T08:00:00.000Z", "lte.2026-12-22T08:00:00.000Z"]);
   assert.equal(await zaehle(B.queueKritisch, [job(null), job("titel-only: x")]), 1);
   assert.equal(await zaehle(B.casOffen, [{}, {}]), 2);
+  assert.equal(await zaehle(B.casOffen, [
+    { updated_at: "2026-12-25T07:00:00Z", letzter_grund: "modellfehler:Azure HTTP 500" },
+    { updated_at: "2026-12-25T07:00:00Z", letzter_grund: "validierung-fehlgeschlagen" },
+    { updated_at: "2026-12-25T07:00:00Z", letzter_grund: "modellfehler:OpenAI request timeout" }
+  ]), 1);
   await assert.rejects(zaehle(B.casOffen, null));
 });
 
