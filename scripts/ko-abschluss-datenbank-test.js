@@ -257,12 +257,18 @@ async function main() {
         psql(`select public.helmut_ko_dip_quellfelder_hash_v2(${jsonb(qProbe)});`) === qProbe.hash
         && psql(`select public.helmut_ko_dip_quellfelder_hash_v2(${jsonb(qFremd)});`) !== qProbe.hash);
     }
-    check("1.5 Beide Fassungs-RPCs nehmen die Shared-Advisory-Sperre vor ihrem alten Rumpf",
+    check("1.5 Alle drei Fassungs-RPCs nehmen die Shared-Advisory-Sperre direkt zuerst; keine ungesperrten Zwischenfunktionen",
       psql(`select count(*) from pg_proc p where p.pronamespace='public'::regnamespace
-        and p.proname in ('helmut_ko_quellen_verknuepfe','helmut_verstehen_speichere_mit_direktfassung')
-        and not p.prosecdef and position('pg_advisory_xact_lock_shared(7420261227' in p.prosrc) > 0`) === "2"
+        and p.proname in ('helmut_ko_quellen_verknuepfe','helmut_verstehen_speichere_mit_direktfassung',
+          'helmut_verstehen_speichere_mit_breg_fassung')
+        and not p.prosecdef and position('pg_advisory_xact_lock_shared(7420261227' in p.prosrc) > 0`) === "3"
       && psql(`select count(*) from pg_proc p where p.pronamespace='public'::regnamespace
-        and p.proname in ('helmut_ko_quellen_verknuepfe_ohne_sperre','helmut_verstehen_speichere_mit_direktfassung_ohne_sperre')`) === "2");
+        and p.proname like '%_ohne_sperre'`) === "0"
+      && psql(`select count(*) from pg_proc p where p.pronamespace='public'::regnamespace
+        and p.prosrc ilike '%insert into public.helmut_ko_quellenfassungen%'
+        and position('pg_advisory_xact_lock_shared(7420261227' in p.prosrc) = 0`) === "0"
+      && psql(`select count(*) from pg_proc p where p.pronamespace='public'::regnamespace
+        and p.proname in ('helmut_verstehen_speichere_mit_breg_fassung')`) === "1");
 
     abschnitt("2 · Schutzfälle und kein Abschluss allein wegen Alters");
     const neg = [];
@@ -794,6 +800,85 @@ async function main() {
         && geschlossen(fAuto.vorgang) === 1,
         `schreibt=${wr.code}/${wr.out}/${wr.err} automatik=${ar.code}/${ar.out}/${ar.err} sleep=${schlaeft}`);
     }
+    {
+      const vgK = "vg-breg-writer";
+      const koK = `ko-${vgK}`;
+      const rawK = rid("breg-writer-raw");
+      const urlK = "https://www.bundesregierung.de/breg-de/aktuelles/synthetischer-test-123456";
+      const canonicalK = "https://bundesregierung.de/breg-de/aktuelles/synthetischer-test-123456";
+      const bregPub = new Date(Date.now() - 7200000).toISOString();
+      const bregArchivPub = new Date(Date.now() - 3600000).toISOString();
+      const bregTitle = "Synthetischer BReg-Originaltext";
+      const bregSummary = "Synthetischer BReg-Originalauszug fuer den Nebenlaeufigkeitstest, ausreichend lang.";
+      psql(`insert into public.raw_documents(id, source_id, source_name, source_type, link_type,
+          title, summary, url, canonical_url, published_at, raw)
+        values (${lit(rawK)}, 'process-gesetzentwurf-arbeit-soziales', 'bundesregierung.de',
+          'ministry', 'direct', ${lit(bregTitle)}, '', ${lit(urlK)}, ${lit(canonicalK)},
+          ${lit(bregPub)}::timestamptz, '{}'::jsonb);`);
+      const dK = {
+        id: rawK, url: urlK, canonical_url: canonicalK, title: bregTitle, summary: bregSummary,
+        published_at: bregArchivPub, source_name: "Bundesregierung", source_id: "bundesregierung",
+        source_type: "ministry", link_type: "direct", raw: { retrievalPathId: "rp-bundesregierung" }
+      };
+      const standHashK = psql(`select encode(sha256(convert_to(public.helmut_quellenfassung_json(jsonb_build_array(
+          ${lit(dK.id)}, ${lit(dK.url)}, ${lit(dK.canonical_url)}, ${lit(dK.title)}, ${lit(dK.summary)},
+          to_char(${lit(dK.published_at)}::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+          ${lit(dK.source_name)}, ${jsonb(dK.raw)})), 'UTF8')), 'hex');`);
+      const archivK = { version: 1, quellenHash: standHashK, dokument: dK };
+      const archivIdK = `main-rohstand-${rawK.slice(3)}-${standHashK}`;
+      const vollHashK = psql(`select encode(sha256(convert_to(public.helmut_quellenfassung_json(${jsonb(archivK)}), 'UTF8')), 'hex');`);
+      psql(`insert into public.helmut_store(id, data) values (${lit(archivIdK)}, ${jsonb(archivK)});`);
+      const bregSha = crypto.createHash("sha256").update(bregSummary, "utf8").digest("hex");
+      const pKo = {
+        id: koK, vorgang_id: vgK, ko_version: 1, status: "neu",
+        understanding_status: "complete", source_document_count: 1, headline: "BReg Test"
+      };
+      const pLinks = [{ knowledge_object_id: koK, raw_document_id: rawK,
+        raw_source_version_id: archivIdK, raw_source_version_sha256: vollHashK,
+        breg_originalauszug_sha256: bregSha }];
+      psql(`insert into public.helmut_verstehen_reservierungen
+        (vorgang_id, besitzer, fencing, lease_bis, zustand, ergebnis_hash)
+        values (${lit(vgK)}, 'tester', 1, now() + interval '5 minutes', 'modell-laeuft', null);`);
+      const fAutoK = familie("pos-breg-auto", {
+        raw: dipRaw("pos-breg-auto", [{ id: "348001", titel: "BReg Auto", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("348001")
+      });
+      psql(`create or replace function public.test_breg_delay() returns trigger language plpgsql as $$
+        begin
+          if new.vorgang_id = ${lit(vgK)} and new.zustand = 'fertig' then perform pg_sleep(1.5); end if;
+          return new;
+        end $$;
+        create trigger aaa_test_breg_delay after update on public.helmut_verstehen_reservierungen
+          for each row execute function public.test_breg_delay();`);
+      const env = { PATH: process.env.PATH, LANG: "C", TZ: "UTC",
+        ...(cfg.passwort ? { PGPASSWORD: cfg.passwort } : {}) };
+      const schreiberK = startePsql(env,
+        `set role service_role; select public.helmut_verstehen_speichere_mit_breg_fassung(
+          ${lit(vgK)}, 'tester', 1, ${jsonb(pKo)}, ${lit(h64("breg-result"))}, ${jsonb(pLinks)});`);
+      let schlaeftK = false;
+      const endeK = Date.now() + 8000;
+      while (Date.now() < endeK) {
+        if (Number(psql(`select count(*) from pg_stat_activity
+          where query ilike '%helmut_verstehen_speichere_mit_breg_fassung%' and wait_event='PgSleep'
+            and pid <> pg_backend_pid()`)) > 0) {
+          schlaeftK = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      const autoLaufK = startePsql(env,
+        `set role service_role; select count(*)::text from public.helmut_ko_automatisch_abschliessen(false, 100, 'main');`);
+      const [wrK, arK] = await Promise.all([schreiberK.promise, autoLaufK.promise]);
+      psql(`drop trigger if exists aaa_test_breg_delay on public.helmut_verstehen_reservierungen;
+        drop function if exists public.test_breg_delay();`);
+      check("5.7 Kein Deadlock mit realem BReg-Fassungs-Schreiber (CAS-DML vor Shared-Lock)",
+        schlaeftK && wrK.code === 0 && arK.code === 0 && !/deadlock/i.test(`${wrK.err} ${arK.err}`)
+        && wrK.out === "gespeichert" && arK.out === "1"
+        && zahl(`select count(*) from public.helmut_ko_quellenfassungen
+          where knowledge_object_id=${lit(koK)} and ko_version=1`) === 1
+        && geschlossen(fAutoK.vorgang) === 1,
+        `breg=${wrK.code}/${wrK.out}/${wrK.err} automatik=${arK.code}/${arK.out}/${arK.err} sleep=${schlaeftK}`);
+    }
 
     abschnitt("6 · Rollback und Wiederanwendung");
     {
@@ -803,10 +888,11 @@ async function main() {
         and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg',
           'helmut_ko_dip_quellfelder_hash_v2','helmut_ko_quellenfassung_sperre')`) === 0
         && zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
-          and proname in ('helmut_ko_quellen_verknuepfe_ohne_sperre','helmut_verstehen_speichere_mit_direktfassung_ohne_sperre')`) === 0
+          and proname like '%_ohne_sperre'`) === 0
         && psql(`select count(*) from pg_proc p where p.pronamespace='public'::regnamespace
-          and p.proname in ('helmut_ko_quellen_verknuepfe','helmut_verstehen_speichere_mit_direktfassung')
-          and position('7420261227' in p.prosrc) = 0`) === "2"
+          and p.proname in ('helmut_ko_quellen_verknuepfe','helmut_verstehen_speichere_mit_direktfassung',
+            'helmut_verstehen_speichere_mit_breg_fassung')
+          and position('7420261227' in p.prosrc) = 0`) === "3"
         && zahl(`select count(*) from pg_trigger where tgrelid='public.helmut_ko_quellenfassungen'::regclass
           and tgname='helmut_ko_quellenfassung_sperre' and not tgisinternal`) === 0
         && zahl(`select count(*) from information_schema.columns where table_schema='public'
@@ -826,7 +912,11 @@ async function main() {
           and proname in ('helmut_ko_automatisch_abschliessen','helmut_ko_dip_abschlussbeleg',
             'helmut_ko_dip_quellfelder_hash_v2','helmut_ko_quellenfassung_sperre')`) === 4
         && zahl(`select count(*) from pg_proc where pronamespace='public'::regnamespace
-          and proname in ('helmut_ko_quellen_verknuepfe_ohne_sperre','helmut_verstehen_speichere_mit_direktfassung_ohne_sperre')`) === 2
+          and proname like '%_ohne_sperre'`) === 0
+        && psql(`select count(*) from pg_proc p where p.pronamespace='public'::regnamespace
+          and p.proname in ('helmut_ko_quellen_verknuepfe','helmut_verstehen_speichere_mit_direktfassung',
+            'helmut_verstehen_speichere_mit_breg_fassung')
+          and not p.prosecdef and position('pg_advisory_xact_lock_shared(7420261227' in p.prosrc) > 0`) === "3"
         && zahl(`select count(*) from pg_trigger where tgrelid='public.helmut_ko_quellenfassungen'::regclass
           and tgname='helmut_ko_quellenfassung_sperre' and not tgisinternal`) === 1
         && zahl(`select count(*) from information_schema.columns where table_schema='public'
