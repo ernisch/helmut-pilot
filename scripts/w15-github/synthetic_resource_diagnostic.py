@@ -367,17 +367,23 @@ SOURCE_MANIFEST = {
     # Inclusive selection of runtime/app/test roots from the bound commit:
     # every tracked file inside a root is copied, hashed and bounded, even if
     # added later. Only the separate public website, historical docs/evidence/
-    # archives and CI metadata stay outside the synthetic package.
-    'roots': ('api', 'assets', 'daten', 'infra', 'lambda', 'lib', 'schemas',
+    # archives, CI metadata and the remaining infra files stay outside the
+    # synthetic package; only the explicitly listed files below are selected.
+    'roots': ('api', 'assets', 'daten', 'lambda', 'lib', 'schemas',
               'scripts', 'supabase', 'test', 'verwaltung'),
     'files': (
         '.dockerignore', '.env.example', '.gitignore', 'Dockerfile', 'client.js',
-        'compose.yaml', 'helmut-flags.json', 'index.html', 'package-lock.json',
-        'package.json', 'server.js', 'site.webmanifest', 'styles.css', 'sw.js',
-        'worker.js',
+        'compose.yaml', 'docs/beispiele/mandatsprofile-beispiel.json',
+        'docs/betrieb/berlin-brandenburg-profilprobe-20260927.json',
+        'helmut-flags.json', 'index.html', 'infra/aws/helmut-auftrags-queue.yaml',
+        'package-lock.json', 'package.json', 'server.js', 'site.webmanifest',
+        'styles.css', 'sw.js', 'worker.js',
     ),
     'required': (
-        'api/index.js', 'assets/profil-wahlkreise.json', 'client.js', 'helmut-flags.json',
+        'api/index.js', 'assets/profil-wahlkreise.json', 'client.js',
+        'docs/beispiele/mandatsprofile-beispiel.json',
+        'docs/betrieb/berlin-brandenburg-profilprobe-20260927.json',
+        'helmut-flags.json',
         'infra/aws/helmut-auftrags-queue.yaml', 'lambda/index.js', 'lambda/relay.js',
         'lib/helmut/ai.js', 'lib/helmut/briefing-speicher.js', 'lib/helmut/lage.js',
         'lib/helmut/storage.js', 'lib/helmut/synthetik-500-provider-routen.js',

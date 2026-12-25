@@ -459,9 +459,11 @@ p.before('work','briefing-build');process.kill(process.pid,'SIGKILL');
     def test_new_copy_helpers_use_exact_committed_blobs_and_reject_links(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);repo=root/'source';repo.mkdir();target=root/'copy'
-            write_source_tree(repo,extra=('lib/helmut/runtime-extra.js','docs/historical.md'),
+            write_source_tree(repo,extra=('lib/helmut/runtime-extra.js','docs/historical.md',
+                    'infra/hetzner/health-watch-supabase.js'),
                 overrides={'lib/helmut/runtime-extra.js':b'runtime extra committed\n',
-                    'docs/historical.md':b'historical archive sentinel\n'})
+                    'docs/historical.md':b'historical archive sentinel\n',
+                    'infra/hetzner/health-watch-supabase.js':b'hetzner sentinel\n'})
             head=commit_source_tree(repo)
             (repo/D.WORKLOAD).write_text('UNCOMMITTED PRIVATE SENTINEL\n')
             with patch.object(D,'REPO',repo):pins=D.copy_committed_repo({'exactCommit':head},target,lambda:None)
@@ -469,9 +471,12 @@ p.before('work','briefing-build');process.kill(process.pid,'SIGKILL');
             self.assertEqual((target/'lib/helmut/runtime-extra.js').read_text(),'runtime extra committed\n')
             for name in ('api/index.js','lambda/index.js','lambda/relay.js',
                          'schemas/mandatsprofil-import.schema.json',
-                         'infra/aws/helmut-auftrags-queue.yaml'):
+                         'infra/aws/helmut-auftrags-queue.yaml',
+                         'docs/beispiele/mandatsprofile-beispiel.json',
+                         'docs/betrieb/berlin-brandenburg-profilprobe-20260927.json'):
                 self.assertEqual((target/name).read_text(),'committed synthetic source\n')
             self.assertFalse((target/'docs/historical.md').exists())
+            self.assertFalse((target/'infra/hetzner/health-watch-supabase.js').exists())
             self.assertEqual(set(pins),set(D.SOURCE_MANIFEST['required'])|{'lib/helmut/runtime-extra.js'})
             self.assertEqual(pins[D.WORKLOAD]['bytes'],len('committed synthetic source\n'))
             self.assertEqual(pins[D.WORKLOAD]['sha256'],hashlib.sha256(b'committed synthetic source\n').hexdigest())
@@ -519,10 +524,14 @@ p.before('work','briefing-build');process.kill(process.pid,'SIGKILL');
                      'assets/profil-wahlkreise.json','scripts/fixtures/z3-plattform.js',
                      'api/index.js','lambda/index.js','lambda/relay.js',
                      'schemas/mandatsprofil-import.schema.json',
-                     'infra/aws/helmut-auftrags-queue.yaml','infra/hetzner/health-watch-supabase.js'):
+                     'infra/aws/helmut-auftrags-queue.yaml',
+                     'docs/beispiele/mandatsprofile-beispiel.json',
+                     'docs/betrieb/berlin-brandenburg-profilprobe-20260927.json',
+                     'scripts/profil-import-test.js'):
             self.assertTrue(manifest['selected'](name))
         for name in ('docs/WEITERMACHEN.md','docs/archive/alt.md','website/videos/helmut-desktop.mp4',
-                     'audit/alt.json','belege/alt.json','.github/workflows/ci.yml'):
+                     'audit/alt.json','belege/alt.json','.github/workflows/ci.yml',
+                     'infra/hetzner/health-watch-supabase.js','infra/hetzner/deploy-wake.py'):
             self.assertFalse(manifest['selected'](name))
         bads=[
             {**base,'schema':'wrong'},
