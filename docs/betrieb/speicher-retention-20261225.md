@@ -400,8 +400,68 @@ Retention-Design.
 7. **Rückweg:** sofort `HELMUT_RETENTION_AUTO=off` und
    `HELMUT_RETENTION_EXECUTE=off` (stoppt jede weitere automatische Löschung),
    bei Bedarf Code-Rückweg auf den vorherigen Release und SQL-Rollback
-   (`rollback_20261225120000_speicher_retention.sql`, entfernt nur die drei
-   Funktionen). Bereits bereinigte Daten sind nur aus der zuvor authentifizierten
+   (`rollback_20261225120000_speicher_retention.sql`; entfernt die vier
+   Abschluss-/Korrektur-Spalten, Retention-Funktionen sowie Abschluss- und
+   Korrektur-RPC und stellt die frühere `helmut_jobs_bereinigen` wieder her).
+   Bereits bereinigte Daten sind nur aus der zuvor authentifizierten
    verschlüsselten Sicherung wiederherstellbar; deshalb Sicherung + verifizierter
    Restore vor Schritt 4 Pflicht. Keine Änderung an `main`, kein Merge, kein
    Deployment, keine Aktivierung in diesem Auftrag.
+
+
+## 8 · Aktivierungsstand 25.12.2026 (vor DB-Änderung gestoppt)
+
+**Codestand und Übernahme (erledigt):**
+
+- PR [#1848](https://github.com/ernisch/helmut-pilot/pull/1848) exakt an Kopf
+  `8ce41b9f2fa44df240db7c4839d62e01af64a768` gemergt (Merge `2aa9297a`, 25.12.
+  17:11:33 Uhr Berlin); beide Pflichtchecks am PR-Kopf grün, MERGEABLE/CLEAN,
+  ausdrückliche Betreiberfreigabe per Auftrag.
+- Der unmittelbar folgende main-Push-Lauf zu `2aa9297a` scheiterte extern am
+  ECR-/Docker-Registry-Rate-Limit im Morgen-Job (Browser grün, Syntax dadurch
+  blockiert). Doku-Übergabe [#1849](https://github.com/ernisch/helmut-pilot/pull/1849)
+  an `0990968b` gemergt (`5bc076c7`); der main-Push-Lauf `51813530661` zu
+  `5bc076c7` war vollständig grün (Browser, Morgen, Syntax).
+- Reguläre Hetzner-Übernahme 17:25 Uhr Berlin: App und Worker aktiv auf
+  `5bc076c75ad528d9d62851f6fe771753654d244d` (Worker 17:25:37 Uhr bestätigt,
+  öffentliche Shell `?v=5bc076c75ad528d9d62851f6fe771753654d244d`); Website
+  unverändert `6ec76fef6fcb6e993e47f02467d90ca671e937b9` (keine Website-Änderung),
+  App-Rückweg `0abf5c00`. Keine Cron-/Budget-/Secret-Änderung.
+
+**Stopp vor Backup/Migration (offen):**
+
+- In der ausführenden Sitzung ist kein vorhandener Supabase-DDL-,
+  Management-API- oder DB-Zugang verfügbar: kein Supabase-Connector, kein
+  Access-Token, keine DB-URL; `/etc/helmut/worker.env` und `app.env` enthalten
+  nur `SUPABASE_URL` und `SUPABASE_SERVICE_ROLE_KEY` (keine DDL-Fähigkeit);
+  `scripts/op01-sicherung.js` benötigt einen lokalen PostgreSQL-Unix-Socket-
+  Cluster und ist kein Remote-Dump-Werkzeug.
+- Deshalb wurden **keine** native Supabase-Sicherung, **keine** verschlüsselte
+  logische Kopie, **kein** Restore-Nachweis, **keine** Migration, **kein**
+  Trockenlauf und **keine** Flags ausgeführt. `/etc/helmut/worker.env` enthält
+  weiterhin weder `HELMUT_RETENTION_AUTO` noch `HELMUT_RETENTION_EXECUTE`;
+  keine Produktionsdaten wurden gelöscht oder geändert. Kein Partial Change.
+- **Exakte SQL-Übergabe an den Betreiber** (Basis `main` `5bc076c7`):
+  - `supabase/migrations/20261225120000_speicher_retention.sql`
+    SHA-256 `d8b9581aad2dc9eb0a9a9897108016b7658cdec10a94cb6467b411b8abd28cc1`
+  - `supabase/migrations/rollback_20261225120000_speicher_retention.sql`
+    SHA-256 `297983254fbb58dadedf18620cdd66909831d98cded662f2ceceef02c9fc2c14`
+  - Reihenfolge: zuerst native Supabase-Sicherung + verschlüsselte logische
+    Kopie mit getrennt verwahrtem Schlüssel, SHA-256/Rücklesen und autorisierter
+    Restore-Nachweis; danach ausschließlich die Vorwärtsmigration über den
+    vorhandenen Supabase-SQL-/Migrationsweg anwenden; anschließend lesend
+    prüfen (vier Spalten an `knowledge_objects`, fünf Funktionen ohne
+    `SECURITY DEFINER` und nur für `service_role` ausführbar, Schemacache
+    `NOTIFY pgrst, 'reload schema'`), Production-Trockenlauf
+    (`scripts/retention-dryrun.js` bzw. `helmut_retention_uebersicht()`) messen
+    und dokumentieren; erst dann im Nachtfenster 01:30–04:00 Berlin beide Flags
+    in `/etc/helmut/worker.env` setzen und den Worker regulär neu erzeugen.
+  - Kontrollabfragen nach Anwendung (rein lesend):
+    `select column_name from information_schema.columns where table_schema='public' and table_name='knowledge_objects' and column_name in ('abgeschlossen_am','abschluss_beleg','abschluss_korrigiert_am','abschluss_korrektur_grund') order by 1;`
+    `select proname, prosecdef from pg_proc where pronamespace='public'::regnamespace and proname in ('helmut_retention_kandidaten','helmut_retention_uebersicht','helmut_retention_bereinigen','helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren') order by 1;`
+    `select * from public.helmut_retention_uebersicht();`
+- **Nächster konkreter Schritt:** Betreiber stellt den vorhandenen
+  Supabase-SQL-/Backup-Zugang bereit oder führt Sicherung und Migration über
+  SQL-Editor/Backup-Dashboard aus; danach Rollen/Schemacache/Funktionen prüfen,
+  Trockenlauf messen, Flags im Worker setzen und Wirkung im nächsten Nachtlauf
+  belegen.
