@@ -21,7 +21,7 @@
 | Datenklasse | Tabelle/Feld | Art. 9 DSGVO? | Ziel-Aufbewahrung | Löschmechanik / Schutz |
 |---|---|---|---|---|
 | Quellen-Inhalt (minimiert) | `raw_documents` | nein (kann Personen in Schlagzeilen nennen) | **30 Tage** | Purge nur ohne KO-Link, ohne Quellenfassung und ohne Bezug in offenem Auftrag; Cascade auf `document_findings`/Links |
-| Politische Analyse | `knowledge_objects` | **JA — besonders schutzbedürftig** | **30 Tage nach Abschluss**; aktive Vorgänge unbegrenzt | Nur `status='abgeschlossen'` + `understanding_status='complete'`; Vorgangsfamilie gemeinsam; geschützte Quellenfassungen, Relationen zu aktiven KOs und Nutzerbindungen sperren |
+| Politische Analyse | `knowledge_objects` | **JA — besonders schutzbedürftig** | **30 Tage nach belegtem Abschluss**; aktive Vorgänge unbegrenzt | Nur `status='abgeschlossen'` + `understanding_status='complete'` + `abgeschlossen_am` + nichtleerer `abschluss_beleg` (nur über regulären Abschluss-RPC/Admin); Vorgangsfamilie gemeinsam; geschützte Quellenfassungen, Relationen zu aktiven KOs und Nutzerbindungen sperren |
 | Provenienz | `ko_document_links`, `document_findings` | nein (Ableitung) | folgt Parent | Kaskade mit Parent; `helmut_ko_quellenfassungen` sperrt |
 | Geschützte Quellenhistorie | `helmut_ko_quellenfassungen` / `helmut_store`-Rohstände | nein | solange KO/Inhalt erhalten | FK- und Archivschutz; Rohstand erst ohne Referenz und ohne Rohdokument |
 | Quellen-Telemetrie | `source_crawl_telemetry` | nein (technisch) | **14 Tage** | Batch-Purge nach Alter |
@@ -33,8 +33,8 @@
 | Kosten/Audit | `llm_usage` / Auth-Blob `llmUsage` | nein | **365 Tage** | Purge nur `llm_usage` nach Alter; Rechnungen/Finanzunterlagen liegen außerhalb der DB und bleiben gesetzlich aufbewahrt |
 | Nutzer-Ausgabe | `briefings` (payload) | **JA (politisches Profil)** | **30 Tage** | Purge nach Alter; Mandantentrennung bleibt erhalten; `deleteProfileDataV3` bleibt |
 | Temporäre Plan-/Teilbelege | `helmut_store` Quellenplan (fertig), BT-Originalteile | nein | **7 Tage** | nur fertige Pläne bzw. ohne offenen Auftrag der Quelle |
-| Zwischengespeicherte Artikelinhalte | `helmut_verstehen_reservierungen.artikel_inhalt`, `verworfene_artikelinhalte` | **JA (Artikeltext)** | **30 Tage nach terminalem Abschluss** | Inhalte leeren; Zeile/CAS-Zustand bleibt; offen/reserviert/unbekannt unangetastet |
-| Weitere Quellenbelege | `helmut_store` DIP/BT-Stände, Quellenquittungen, Artikelkontext, `quellenplan` | nein | solange erforderlich | nur überholte/verwaiste Stände; vorhandene Rohdokumente/Aufträge/negative Belege schützen |
+| Zwischengespeicherte Artikelinhalte | `helmut_verstehen_reservierungen.artikel_inhalt`, `artikel_archiviert_am` | **JA (Artikeltext)** | **30 Tage nach terminalem Abschluss** | Nur Text/Archivzeitpunkt leeren (Zustand/Alter im UPDATE erneut geprüft); `verworfene_artikelinhalte`-Fingerabdrücke bleiben dauerhaft; Zeile/CAS-Zustand bleibt; offen/reserviert/unbekannt unangetastet |
+| Weitere Quellenbelege | `helmut_store` DIP/BT-Stände, Quellenquittungen, Artikelkontext, `quellenplan` | nein | solange erforderlich | nur überholte/verwaiste Stände; BT-Stände mit gleichem jüngstem `retrievedAt` bleiben gemeinsam; vorhandene Rohdokumente/Aufträge/negative Belege schützen |
 | Alt-Testsicherungen | z. B. `backup_*` (nicht im Repo-Schema) | unbekannt | nach bestätigter Entbehrlichkeit | **keine Automatik**; lesende Inventur, Sicherung, gesonderte Betreiberfreigabe |
 
 Die Matrix ist maschinenlesbar in `lib/helmut/retention.js` (`DATA_CLASSES`,
@@ -68,6 +68,10 @@ Der echte Lauf (`--execute`) verlangt zusätzlich `HELMUT_RETENTION_EXECUTE=on`
 und den V3-Store; die automatische tägliche Bereinigung braucht zusätzlich
 `HELMUT_RETENTION_AUTO=on` und läuft nur im Nachtfenster 01:30–04:00 Berlin über
 den Worker in kleinen, fortsetzbaren Batches (Standard 500, hart max. 5000).
+Ein politischer Vorgang gilt erst nach belegtem Abschluss über
+`POST /api/admin/vorgang-abschliessen` bzw. `helmut_vorgang_abschliessen`
+(Pflicht-Beleg und -Zeitpunkt) als abgeschlossen; bloßes
+`status='abgeschlossen'` genügt nicht.
 
 **Referenzielle Integrität (kritisch):** `ko_document_links` und
 `document_findings` referenzieren `raw_documents` mit `ON DELETE CASCADE`. Die

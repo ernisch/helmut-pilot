@@ -220,13 +220,23 @@ async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = co
     if (!signal.aborted && retentionFenster.aktiv && retentionFenster.tag !== letzterRetentionTag
         && !tagesbetrieb.quellenslot(jetztRetention)) {
       try {
-        const r = await retention({
-          jetztMs: jetztRetention,
-          deadlineMs: jetztRetention + 60000,
-          log
-        });
-        if (r?.versucht === true && r.tag) {
-          if (r.ok === false || r.ergebnis?.fertig === true) letzterRetentionTag = r.tag;
+        // Zeitbudget endet am frühsten von: 60 s, Nachtfensterende (04:00 Berlin)
+        // und nächstem Quellen-Slot (15-Minuten-Raster) mit 1 s Sicherheitsabstand.
+        const slotMs = 15 * 60 * 1000;
+        const naechsterSlot = (Math.floor(jetztRetention / slotMs) + 1) * slotMs;
+        const slotEnde = naechsterSlot - 1000;
+        const fensterEnde = Number.isFinite(retentionFenster.endeMs)
+          ? retentionFenster.endeMs : Infinity;
+        const deadlineMs = Math.min(jetztRetention + 60000, fensterEnde, slotEnde);
+        if (deadlineMs > jetztRetention) {
+          const r = await retention({
+            jetztMs: jetztRetention,
+            deadlineMs,
+            log
+          });
+          if (r?.versucht === true && r.tag) {
+            if (r.ok === false || r.ergebnis?.fertig === true) letzterRetentionTag = r.tag;
+          }
         }
       } catch (error) {
         log(JSON.stringify({ dienst: "quellenworker", ereignis: "speicher-retention-fehler",

@@ -13,6 +13,7 @@ const ALT_ENV = Object.fromEntries(["HELMUT_V3_STORE", "SUPABASE_URL", "SUPABASE
   "SUPABASE_SERVICE_KEY", "SUPABASE_SECRET_KEY", "HELMUT_STORAGE_BACKEND"].map((k) => [k, process.env[k]]));
 let server, storage, modus = "ok";
 let anfragen = [];
+let abschlussAnfragen = [];
 
 function antwort(rows) {
   return JSON.stringify(rows);
@@ -26,6 +27,19 @@ before(async () => {
     const tabelle = teile[teile.length - 1];
     const offset = Number(url.searchParams.get("offset") || "0");
     res.setHeader("Content-Type", "application/json");
+    if (tabelle === "helmut_vorgang_abschliessen" && req.method === "POST") {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", () => {
+        const daten = JSON.parse(body || "{}");
+        abschlussAnfragen.push({ pfad: req.url, body: daten });
+        res.end(antwort([{ vorgang_id: daten.p_vorgang_id, geaenderte_zeilen: 1,
+          status: "abgeschlossen",
+          abgeschlossen_am: daten.p_abgeschlossen_am || "2026-12-25T00:00:00.000Z",
+          abschluss_beleg: daten.p_beleg }]));
+      });
+      return;
+    }
     if (modus === "fehler" && tabelle === "ko_document_links") {
       res.statusCode = 500;
       res.end(JSON.stringify({ message: "synthetischer-lesefehler" }));
@@ -86,6 +100,7 @@ after(async () => {
 test("Retention-Metadaten werden vollständig paginiert und schützen offene Aufträge/Quellenfassungen", async () => {
   modus = "ok";
   anfragen = [];
+  abschlussAnfragen = [];
   const meta = await storage.loadRetentionMetadata();
   assert.equal(meta.available, true);
   assert.equal(meta.rawDocuments.length, 1001, "zweite Seite darf nicht still abgeschnitten werden");
@@ -126,4 +141,25 @@ test("Der alte ID-Listen-Löschpfad bleibt ohne sicheren Token deaktiviert", asy
     if (vorher === undefined) delete process.env.HELMUT_RETENTION_EXECUTE;
     else process.env.HELMUT_RETENTION_EXECUTE = vorher;
   }
+});
+
+test("Belegter Vorgangsabschluss läuft über den regulären RPC mit Pflicht-Beleg", async () => {
+  modus = "ok";
+  anfragen = [];
+  const r = await storage.schliesseVorgangAb({
+    vorgangId: "vg-abschluss", beleg: "Amtliche Drucksache 21/123",
+    abgeschlossenAm: "2026-12-01T10:00:00.000Z"
+  });
+  assert.equal(r.vorgangId, "vg-abschluss");
+  assert.equal(r.status, "abgeschlossen");
+  assert.equal(r.abschlussBeleg, "Amtliche Drucksache 21/123");
+  const aufruf = abschlussAnfragen.find((a) => a.pfad.includes("helmut_vorgang_abschliessen"));
+  assert.ok(aufruf);
+  assert.equal(aufruf.body.p_vorgang_id, "vg-abschluss");
+  assert.equal(aufruf.body.p_beleg, "Amtliche Drucksache 21/123");
+  assert.equal(aufruf.body.p_abgeschlossen_am, "2026-12-01T10:00:00.000Z");
+  await assert.rejects(() => storage.schliesseVorgangAb({ vorgangId: "vg-abschluss", beleg: "  " }),
+    /beleg-erforderlich/);
+  await assert.rejects(() => storage.schliesseVorgangAb({ vorgangId: "", beleg: "Beleg" }),
+    /vorgang-ungueltig/);
 });

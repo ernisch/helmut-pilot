@@ -3529,6 +3529,31 @@ async function handleRequest(request, response) {
     });
   }
 
+  // Regulärer, belegter Abschluss eines politischen Vorgangs (Retention-Frist
+  // beginnt mit dem gespeicherten Abschlusszeitpunkt). NUR Admin, POST/CSRF,
+  // Pflicht-Beleg; idempotent; verweigert bei aktiver Verstehens-Reservierung.
+  if (url.pathname === "/api/admin/vorgang-abschliessen" && request.method === "POST") {
+    if (!requireRoleOr403(response, authUser, "admin")) return undefined;
+    if (previewMode) return sendPreviewReadOnly(response);
+    if (!hasValidCsrf(request)) return sendCsrfForbidden(response);
+    return handleJson(request, response, async (body) => {
+      const vorgangId = typeof body?.vorgangId === "string" ? body.vorgangId.trim() : "";
+      const beleg = typeof body?.beleg === "string" ? body.beleg.trim() : "";
+      if (!vorgangId || !beleg) {
+        return { ok: false, grund: "vorgangId-und-beleg-erforderlich", vorgangId };
+      }
+      const ergebnis = await storageModul.schliesseVorgangAb({
+        vorgangId, beleg,
+        ...(body?.abgeschlossenAm != null ? { abgeschlossenAm: body.abgeschlossenAm } : {})
+      });
+      await accounts.recordAudit({
+        action: "admin.vorgang.abschliessen",
+        userId: authUser.id, actorEmail: authUser.email, detail: vorgangId
+      });
+      return { ok: true, ...ergebnis };
+    });
+  }
+
   // Admin: Feedback als erledigt/offen markieren.
   if (url.pathname.startsWith("/api/admin/feedback/") && (request.method === "PATCH" || request.method === "POST")) {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;

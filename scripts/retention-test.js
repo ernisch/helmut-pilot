@@ -29,23 +29,33 @@ const rawDocuments = [
 ];
 const knowledgeObjects = [
   { id: "ko-old", vorgang_id: "vg-old", status: "abgeschlossen", understanding_status: "complete",
-    created_at: daysAgo(400), updated_at: daysAgo(400) },
+    created_at: daysAgo(400), updated_at: daysAgo(10),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "Amtlicher Abschlussbeleg" },
   { id: "ko-active-old", vorgang_id: "vg-active", status: "neu", understanding_status: "complete",
     created_at: daysAgo(900), updated_at: daysAgo(900) },
   { id: "ko-fresh", vorgang_id: "vg-fresh", status: "neu", understanding_status: "complete",
     created_at: daysAgo(10), updated_at: daysAgo(10) },
   { id: "ko-completed-fresh", vorgang_id: "vg-closed-new", status: "abgeschlossen",
-    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(10) },
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(10),
+    abgeschlossen_am: daysAgo(10), abschluss_beleg: "Beleg" },
   { id: "ko-pending-old", vorgang_id: "vg-pending", status: "pending",
     understanding_status: "pending", created_at: daysAgo(400), updated_at: daysAgo(400) },
   { id: "ko-failed-old", vorgang_id: "vg-failed", status: "abgeschlossen",
-    understanding_status: "failed", created_at: daysAgo(400), updated_at: daysAgo(400) },
+    understanding_status: "failed", created_at: daysAgo(400), updated_at: daysAgo(400),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "Beleg" },
   { id: "ko-family-a", vorgang_id: "vg-family", status: "abgeschlossen",
-    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400) },
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "Beleg" },
   { id: "ko-family-b", vorgang_id: "vg-family", status: "neu",
     understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400) },
   { id: "ko-protected", vorgang_id: "vg-protected", status: "abgeschlossen",
-    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400) }
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "Beleg" },
+  { id: "ko-ohne-zeit", vorgang_id: "vg-ohne-zeit", status: "abgeschlossen",
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400) },
+  { id: "ko-ohne-beleg", vorgang_id: "vg-ohne-beleg", status: "abgeschlossen",
+    understanding_status: "complete", created_at: daysAgo(400), updated_at: daysAgo(400),
+    abgeschlossen_am: daysAgo(400), abschluss_beleg: "   " }
 ];
 const koDocumentLinks = [
   { knowledge_object_id: "ko-fresh", raw_document_id: "rd-old-keptko" },
@@ -64,7 +74,7 @@ const plan = planRetention({
 check("Bericht: Gesamtzahlen korrekt",
   plan.report.rawDocumentsTotal === rawDocuments.length
   && plan.report.knowledgeObjectsTotal === knowledgeObjects.length);
-check("KO-Löschung: nur alter ausdrücklich abgeschlossener Vorgang",
+check("KO-Löschung: nur alter belegt abgeschlossener Vorgang (Zeitpunkt, nicht updated_at)",
   plan.koToDelete.length === 1 && plan.koToDelete[0] === "ko-old",
   JSON.stringify(plan.koToDelete));
 check("Aktiver alter Vorgang bleibt erhalten", !plan.koToDelete.includes("ko-active-old"));
@@ -72,6 +82,8 @@ check("Geschützter/abgeschlossener frischer Vorgang bleibt erhalten",
   !plan.koToDelete.includes("ko-protected") && !plan.koToDelete.includes("ko-completed-fresh"));
 check("Pending/failed Vorgang bleibt erhalten",
   !plan.koToDelete.includes("ko-pending-old") && !plan.koToDelete.includes("ko-failed-old"));
+check("Status allein ohne Abschlusszeitpunkt/Beleg bleibt erhalten",
+  !plan.koToDelete.includes("ko-ohne-zeit") && !plan.koToDelete.includes("ko-ohne-beleg"));
 check("Vorgangsfamilie mit aktivem Geschwister bleibt erhalten",
   !plan.koToDelete.includes("ko-family-a") && !plan.koToDelete.includes("ko-family-b"));
 
@@ -148,8 +160,12 @@ check("Execute allein aktiviert keine Automation", retentionAutoEnabled({ HELMUT
 check("Auto ohne Execute bleibt aus", retentionAutoEnabled({ HELMUT_RETENTION_AUTO: "on" }) === false);
 const autoEnv = { HELMUT_RETENTION_AUTO: "on", HELMUT_RETENTION_EXECUTE: "on" };
 check("Nachtfenster 02:00 Berlin aktiv", retentionFenster(Date.UTC(2026, 11, 25, 1, 0), autoEnv).aktiv === true);
+check("Nachtfenster endet 04:00 Berlin (03:00 UTC im Winter)",
+  retentionFenster(Date.UTC(2026, 11, 25, 1, 0), autoEnv).endeMs === Date.UTC(2026, 11, 25, 3, 0));
 check("Morgenfenster 07:00 Berlin aus", retentionFenster(Date.UTC(2026, 11, 25, 6, 0), autoEnv).aktiv === false);
 check("Sommerzeit 02:00 Berlin aktiv", retentionFenster(Date.UTC(2026, 6, 15, 0, 0), autoEnv).aktiv === true);
+check("Sommerzeit Nachtfenster endet 04:00 Berlin (02:00 UTC)",
+  retentionFenster(Date.UTC(2026, 6, 15, 0, 0), autoEnv).endeMs === Date.UTC(2026, 6, 15, 2, 0));
 check("Tageskennung Berlin", retentionFenster(Date.UTC(2026, 11, 25, 1, 0), autoEnv).tag === "2026-12-25");
 check("ageDays korrekt", Math.round(ageDays(daysAgo(30), NOW)) === 30);
 

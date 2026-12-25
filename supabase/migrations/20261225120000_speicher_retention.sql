@@ -2,8 +2,9 @@
 -- ============================================================================
 -- FREIGABEPFLICHTIG: Diese Migration wird in Production NICHT automatisch
 -- angewendet (CLAUDE.md §5). Sie ergänzt ausschließlich lesende Kandidaten-
--- auswahl und eine gated, batchweise Bereinigung. Es wird KEINE Zeile
--- gelöscht und KEINE Tabelle/Spalte verändert.
+-- auswahl, eine gated, batchweise Bereinigung und den regulären, belegten
+-- Abschluss-Pfad für politische Vorgänge (zwei additive Spalten + RPC). Es wird
+-- KEINE Zeile gelöscht und KEINE bestehende Spalte/Tabelle verändert.
 --
 -- ZIELE (Betreiberauftrag 25.12.2026):
 --   Technische Protokolle 14 Tage · erledigte technische Aufträge 14 Tage ·
@@ -36,6 +37,18 @@
 begin;
 
 set local lock_timeout = '2s';
+
+-- Belegter Abschluss politischer Vorgänge über den regulären Pfad. Die Frist
+-- (30 Tage) hängt am Abschlusszeitpunkt, nicht an einem beliebigen updated_at;
+-- ohne Zeitpunkt und Beleg wird kein KO automatisch als abgeschlossen gewertet.
+alter table public.knowledge_objects
+  add column if not exists abgeschlossen_am timestamptz,
+  add column if not exists abschluss_beleg text;
+
+comment on column public.knowledge_objects.abgeschlossen_am is
+  'Belegter Abschlusszeitpunkt eines politischen Vorgangs; nur über helmut_vorgang_abschliessen (regulärer Pfad) oder idempotent fortgeschrieben. Retention löscht abgeschlossene Vorgänge erst 30 Tage nach diesem Zeitpunkt.';
+comment on column public.knowledge_objects.abschluss_beleg is
+  'Beleg für den Abschluss (z. B. amtliches Dokument, DIP-Stand, Betreiberentscheidung). Pflicht zusammen mit abgeschlossen_am.';
 
 -- Liefert ausschließlich Kennungen (Text) der aktuellen Bereinigungskandidaten
 -- einer Klasse. Rein lesend (STABLE). Ohne p_limit alle Kandidaten (für die
@@ -122,7 +135,7 @@ begin
         from public.helmut_verstehen_reservierungen r
        where r.zustand in ('fertig', 'aufgegeben')
          and r.updated_at < v_grenze30
-         and (r.artikel_inhalt is not null or cardinality(r.verworfene_artikelinhalte) > 0)
+         and r.artikel_inhalt is not null
        order by r.updated_at asc, r.vorgang_id asc
        limit v_limit;
 
@@ -136,7 +149,10 @@ begin
           from public.knowledge_objects k
          where k.status = 'abgeschlossen'
            and k.understanding_status = 'complete'
-           and k.updated_at < v_grenze30
+           and k.abgeschlossen_am is not null
+           and k.abgeschlossen_am < v_grenze30
+           and k.abschluss_beleg is not null
+           and btrim(k.abschluss_beleg) <> ''
            and not exists (select 1 from public.helmut_ko_quellenfassungen q
                             where q.knowledge_object_id = k.id)
            and not exists (select 1 from public.helmut_verstehen_reservierungen rv
@@ -260,17 +276,23 @@ begin
            and s.updated_at < v_grenze30
            and s.data->>'sourceId' is not null
            and s.data->>'retrievedAt' is not null
+      ), neueste as (
+        select regexp_replace(s.id, '-bt-terminstand-[a-f0-9]{64}$', '') as praefix,
+               s.data->>'sourceId' as source_id,
+               max(s.data->>'retrievedAt') as retrieved
+          from public.helmut_store s
+         where s.id ~ '-bt-terminstand-[a-f0-9]{64}$'
+           and s.data->>'sourceId' is not null
+           and s.data->>'retrievedAt' is not null
+         group by 1, 2
       )
       select a.id
         from alt a
-       where exists (
-               select 1 from public.helmut_store n
-                where n.id ~ '-bt-terminstand-[a-f0-9]{64}$'
-                  and starts_with(n.id, a.praefix || '-bt-terminstand-')
-                  and n.id <> a.id
-                  and n.data->>'sourceId' = a.source_id
-                  and n.data->>'retrievedAt' >= a.retrieved
-                  and (n.data->>'retrievedAt' > a.retrieved or n.id > a.id))
+        join neueste n on n.praefix = a.praefix and n.source_id = a.source_id
+       -- Nur strikt ältere Stände sind überholt. Alle Stände mit dem jüngsten
+       -- retrievedAt (auch widersprüchliche standHash-Werte) bleiben gemeinsam
+       -- erhalten, damit der Konfliktleser die Quelle weiter verwerfen kann.
+       where a.retrieved < n.retrieved
        order by a.id
        limit v_limit;
 
@@ -463,11 +485,17 @@ begin
     get diagnostics v_geloescht = row_count;
 
   elsif p_klasse = 'verstehen_artikelinhalte' then
+    -- Zustand/Alter/Inhalt direkt an der Zielzeile erneut prüfen: eine parallele
+    -- Reservierung, die die Zeile gerade von fertig auf aktiv umstellt, darf
+    -- nicht geleert werden. verworfene_artikelinhalte bleibt als dauerhafte
+    -- Fingerabdruck-Sperre gegen erneute bezahlte Aufrufe erhalten.
     update public.helmut_verstehen_reservierungen r
        set artikel_inhalt = null,
-           artikel_archiviert_am = null,
-           verworfene_artikelinhalte = '{}'::text[]
-     where r.vorgang_id in (select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k);
+           artikel_archiviert_am = null
+     where r.vorgang_id in (select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k)
+       and r.zustand in ('fertig', 'aufgegeben')
+       and r.updated_at < v_jetzt - interval '30 days'
+       and r.artikel_inhalt is not null;
     get diagnostics v_geloescht = row_count;
 
   elsif p_klasse = 'knowledge_objects' then
@@ -506,9 +534,76 @@ end $$;
 comment on function public.helmut_retention_bereinigen(text, boolean, integer, timestamptz) is
   'Retention: batchweise, atomare Bereinigung je Datenklasse. STANDARD IST TROCKENLAUF. Löscht nur überalterte und nach aktuellen Invarianten freie Zeilen, höchstens p_max_zeilen (max 5000) je Aufruf.';
 
+-- Regulärer, belegter Abschluss eines politischen Vorgangs mit Abschlusszeitpunkt.
+-- Wird von der Admin-Verwaltung (/api/admin/vorgang-abschliessen) über
+-- storage.schliesseVorgangAb aufgerufen; nie automatisch durch ein Modell.
+create or replace function public.helmut_vorgang_abschliessen(
+  p_vorgang_id text,
+  p_beleg text,
+  p_abgeschlossen_am timestamptz default now()
+)
+returns table(
+  vorgang_id text,
+  geaenderte_zeilen integer,
+  status text,
+  abgeschlossen_am timestamptz,
+  abschluss_beleg text
+)
+language plpgsql
+security invoker
+set search_path = pg_catalog, public
+as $$
+declare
+  v_vorgang text := btrim(coalesce(p_vorgang_id, ''));
+  v_beleg text := btrim(coalesce(p_beleg, ''));
+  v_am timestamptz := coalesce(p_abgeschlossen_am, now());
+  v_rows integer := 0;
+begin
+  if v_vorgang = '' or length(v_vorgang) > 200 or v_vorgang ~ '[[:cntrl:]]' then
+    raise exception 'helmut_vorgang_abschliessen: vorgang-ungueltig';
+  end if;
+  if v_beleg = '' or length(v_beleg) > 500 or v_beleg ~ '[[:cntrl:]]' then
+    raise exception 'helmut_vorgang_abschliessen: beleg-erforderlich';
+  end if;
+  if v_am > now() + interval '5 minutes' then
+    raise exception 'helmut_vorgang_abschliessen: zeitpunkt-in-zukunft';
+  end if;
+  if exists (
+    select 1 from public.helmut_verstehen_reservierungen rv
+     where rv.vorgang_id = v_vorgang
+       and rv.zustand in ('offen', 'reserviert', 'modell-laeuft')
+  ) then
+    raise exception 'helmut_vorgang_abschliessen: aktive-reservierung';
+  end if;
+  update public.knowledge_objects k
+     set status = 'abgeschlossen',
+         abgeschlossen_am = case
+           when k.status = 'abgeschlossen' and k.abgeschlossen_am is not null
+             then k.abgeschlossen_am else v_am end,
+         abschluss_beleg = case
+           when k.status = 'abgeschlossen' and k.abgeschlossen_am is not null
+             then coalesce(nullif(btrim(k.abschluss_beleg), ''), v_beleg)
+           else v_beleg end,
+         updated_at = now()
+   where k.vorgang_id = v_vorgang
+     and k.understanding_status = 'complete';
+  get diagnostics v_rows = row_count;
+  if v_rows = 0 then
+    raise exception 'helmut_vorgang_abschliessen: kein-verstandener-vorgang';
+  end if;
+  return query
+    select v_vorgang, v_rows, 'abgeschlossen'::text,
+           (select max(k.abgeschlossen_am) from public.knowledge_objects k where k.vorgang_id = v_vorgang),
+           (select max(k.abschluss_beleg) from public.knowledge_objects k where k.vorgang_id = v_vorgang);
+end $$;
+
+comment on function public.helmut_vorgang_abschliessen(text, text, timestamptz) is
+  'Belegter Abschluss eines politischen Vorgangs: setzt status=abgeschlossen mit Abschlusszeitpunkt und Pflicht-Beleg; idempotent (erster Abschlusszeitpunkt wird erhalten), verweigert bei aktiver Reservierung/penden/failed.';
+
 revoke all on function public.helmut_retention_kandidaten(text, timestamptz, integer) from public, anon, authenticated;
 revoke all on function public.helmut_retention_uebersicht(timestamptz) from public, anon, authenticated;
 revoke all on function public.helmut_retention_bereinigen(text, boolean, integer, timestamptz) from public, anon, authenticated;
+revoke all on function public.helmut_vorgang_abschliessen(text, text, timestamptz) from public, anon, authenticated;
 
 do $$
 begin
@@ -516,6 +611,7 @@ begin
     execute 'grant execute on function public.helmut_retention_kandidaten(text, timestamptz, integer) to service_role';
     execute 'grant execute on function public.helmut_retention_uebersicht(timestamptz) to service_role';
     execute 'grant execute on function public.helmut_retention_bereinigen(text, boolean, integer, timestamptz) to service_role';
+    execute 'grant execute on function public.helmut_vorgang_abschliessen(text, text, timestamptz) to service_role';
   end if;
 end $$;
 
@@ -526,3 +622,4 @@ commit;
 --   select * from public.helmut_retention_uebersicht();
 --   select * from public.helmut_retention_bereinigen('source_crawl_telemetry');            -- Trockenlauf
 --   select * from public.helmut_retention_bereinigen('source_crawl_telemetry', false, 500); -- löscht wirklich
+--   select * from public.helmut_vorgang_abschliessen('vg-…', 'Beleg (z. B. amtliche Drucksache/Quelle)');

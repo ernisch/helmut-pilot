@@ -181,26 +181,32 @@ async function main() {
     psql(null, DB, { datei: migration });
 
     abschnitt("1 · Migration, Rechte, Rollback");
-    check("1.1 Drei Retention-Funktionen angelegt",
-      zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 3);
+    check("1.1 Drei Retention-Funktionen + Abschluss-RPC + Abschluss-Spalten angelegt",
+      zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 3
+      && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='helmut_vorgang_abschliessen'") === 1
+      && zahl("select count(*) from information_schema.columns where table_schema='public' and table_name='knowledge_objects' and column_name in ('abgeschlossen_am','abschluss_beleg')") === 2);
     check("1.2 SECURITY INVOKER und nur service_role berechtigt",
       psql(`select bool_and(not prosecdef
         and has_function_privilege('service_role', oid, 'execute')
         and not has_function_privilege('anon', oid, 'execute')
         and not has_function_privilege('authenticated', oid, 'execute'))
-        from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%';`) === "t");
+        from pg_proc where pronamespace='public'::regnamespace
+          and (proname like 'helmut_retention_%' or proname='helmut_vorgang_abschliessen');`) === "t");
     check("1.3 Wiederholte Anwendung ist harmlos", (() => {
       try { psql(null, DB, { datei: migration }); return true; } catch { return false; }
     })());
     psql(null, DB, { datei: rollback });
-    check("1.4 Rollback entfernt die Funktionen, nicht die Tabellen",
+    check("1.4 Rollback entfernt Funktionen/RPC/Abschluss-Spalten, nicht die Tabellen",
       zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 0
+      && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='helmut_vorgang_abschliessen'") === 0
+      && zahl("select count(*) from information_schema.columns where table_schema='public' and table_name='knowledge_objects' and column_name in ('abgeschlossen_am','abschluss_beleg')") === 0
       && zahl("select count(*) from information_schema.tables where table_name='raw_documents'") === 1);
     psql(null, DB, { datei: rollback });
     check("1.5 Rollback ist wiederholbar", true);
     psql(null, DB, { datei: migration });
     check("1.6 Erneute Anwendung nach Rollback erfolgreich",
-      zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 3);
+      zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 3
+      && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='helmut_vorgang_abschliessen'") === 1);
 
     // ── Synthetische Daten ─────────────────────────────────────────────────────
     const rid = (n) => "rd-" + String(n).padStart(64, "0");
@@ -211,6 +217,9 @@ async function main() {
       (id, vorgang_id, status, understanding_status, created_at, updated_at)
       values (${lit(id)}, ${lit(vorgang)}, ${lit(status)}, ${lit(us)},
         now() - interval '${alterTage} days', now() - interval '${alterTage} days');`);
+    const schliesseViaRpc = (vorgang, alterTage, beleg = "Beleg " + vorgang) =>
+      psql(`select geaenderte_zeilen||'|'||status||'|'||abschluss_beleg from public.helmut_vorgang_abschliessen(
+        ${lit(vorgang)}, ${lit(beleg)}, now() - interval '${alterTage} days');`);
 
     abschnitt("2 · Datenbestand aufbauen");
     // Telemetrie / technische Protokolle
@@ -255,7 +264,9 @@ async function main() {
       psql(`insert into public.raw_documents(id, created_at) values (${lit(rid(n))}, now() - interval '${alter} days');`);
     }
     psql(`insert into public.document_findings(raw_document_id) values (${lit(rid(1))}), (${lit(rid(5))});`);
-    insKo("ko-old", "vg-old", "abgeschlossen", "complete", 40);
+    insKo("ko-old", "vg-old", "neu", "complete", 40);
+    check("2.2 Regulärer Abschluss-RPC setzt Status/Zeitpunkt/Beleg",
+      /^1\|abgeschlossen\|Beleg vg-old$/.test(schliesseViaRpc("vg-old", 40)));
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       values ('ko-old', ${lit(rid(1))});`);
     // aktiver alter Vorgang + verknüpftes Rohdokument -> bleibt
@@ -264,21 +275,30 @@ async function main() {
       values ('ko-aktiv-alt', ${lit(rid(2))});`);
     // pending / failed -> bleiben
     insKo("ko-pending-alt", "vg-pending", "pending", "pending", 400);
-    insKo("ko-failed-alt", "vg-failed", "abgeschlossen", "failed", 400);
+    psql(`insert into public.knowledge_objects
+      (id, vorgang_id, status, understanding_status, created_at, updated_at, abgeschlossen_am, abschluss_beleg)
+      values ('ko-failed-alt','vg-failed','abgeschlossen','failed',
+        now()-interval '400 days', now()-interval '400 days', now()-interval '400 days', 'Altbeleg');`);
     // frischer abgeschlossener Vorgang -> bleibt (unter 30 Tagen)
-    insKo("ko-frisch-zu", "vg-frisch-zu", "abgeschlossen", "complete", 10);
+    insKo("ko-frisch-zu", "vg-frisch-zu", "neu", "complete", 10);
+    check("2.3 Frischer Abschluss über RPC dokumentiert",
+      /^1\|abgeschlossen\|Beleg vg-frisch-zu$/.test(schliesseViaRpc("vg-frisch-zu", 10)));
     // Familie mit aktivem Geschwister -> beide bleiben
-    insKo("ko-familie-a", "vg-familie", "abgeschlossen", "complete", 400);
+    insKo("ko-familie-a", "vg-familie", "neu", "complete", 400);
+    schliesseViaRpc("vg-familie", 400);
     insKo("ko-familie-b", "vg-familie", "neu", "complete", 400);
     // Nutzerbindung -> bleibt
-    insKo("ko-nutzerbindung", "vg-nutzer", "abgeschlossen", "complete", 400);
+    insKo("ko-nutzerbindung", "vg-nutzer", "neu", "complete", 400);
+    schliesseViaRpc("vg-nutzer", 400);
     psql(`insert into public.decisions(id, knowledge_object_id) values ('dec-1','ko-nutzerbindung');`);
     // Relation zu aktivem KO -> bleibt
-    insKo("ko-relation", "vg-rel", "abgeschlossen", "complete", 400);
+    insKo("ko-relation", "vg-rel", "neu", "complete", 400);
+    schliesseViaRpc("vg-rel", 400);
     psql(`insert into public.ko_relations(from_ko_id, to_ko_id, relation_type)
       values ('ko-aktiv-alt','ko-relation','related');`);
     // geschützter Vorgang mit Quellenfassung in helmut_store -> KO, Link, Archiv bleiben
-    insKo("ko-geschuetzt", "vg-geschuetzt", "abgeschlossen", "complete", 400);
+    insKo("ko-geschuetzt", "vg-geschuetzt", "neu", "complete", 400);
+    schliesseViaRpc("vg-geschuetzt", 400);
     psql(`insert into public.helmut_store(id, data, updated_at) values
       (${lit(roh(6, hA))}, '{"version":1}'::jsonb, now() - interval '400 days');`);
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
@@ -288,9 +308,29 @@ async function main() {
        raw_source_version_sha256, quellen_count, manifest_sha256)
       values ('ko-geschuetzt', 1, ${lit(rid(6))}, ${lit(roh(6, hA))}, ${lit(hB)}, 1, ${lit(hB)});`);
     // ein weiterer alter abgeschlossener Vorgang mit eigener Quelle -> beide löschbar
-    insKo("ko-old2", "vg-old2", "abgeschlossen", "complete", 45);
+    insKo("ko-old2", "vg-old2", "neu", "complete", 45);
+    schliesseViaRpc("vg-old2", 45);
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       values ('ko-old2', ${lit(rid(7))});`);
+    // Regulärer Abschlusspfad: idempotent, Beleg Pflicht, aktive Reservierung sperrt.
+    insKo("ko-rpc-test", "vg-rpc-test", "neu", "complete", 40);
+    check("2.4 RPC idempotent: erster Abschlusszeitpunkt und Beleg bleiben erhalten",
+      /^1\|abgeschlossen\|Erster Beleg$/.test(schliesseViaRpc("vg-rpc-test", 40, "Erster Beleg"))
+      && /^1\|abgeschlossen\|Erster Beleg$/.test(
+        psql(`select geaenderte_zeilen||'|'||status||'|'||abschluss_beleg
+          from public.helmut_vorgang_abschliessen('vg-rpc-test', 'Zweiter Beleg', now());`)
+      ));
+    const leerBeleg = psql("select * from public.helmut_vorgang_abschliessen('vg-rpc-test', '   ');", DB, { erwarteFehler: true });
+    check("2.5 RPC verweigert fehlenden Beleg", /beleg-erforderlich/.test(leerBeleg.fehler || ""));
+    insKo("ko-rpc-aktiv", "vg-rpc-aktiv", "neu", "complete", 40);
+    psql(`insert into public.helmut_verstehen_reservierungen(vorgang_id, zustand, updated_at)
+      values ('vg-rpc-aktiv', 'reserviert', now());`);
+    const aktiv = psql("select * from public.helmut_vorgang_abschliessen('vg-rpc-aktiv', 'Beleg');", DB, { erwarteFehler: true });
+    check("2.6 RPC verweigert Abschluss bei aktiver Reservierung",
+      /aktive-reservierung/.test(aktiv.fehler || "")
+      && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-aktiv' and status='neu' and abgeschlossen_am is null") === 1);
+    // Ein bloßer Status ohne Zeitpunkt/Beleg genügt der Retention nicht.
+    insKo("ko-ohne-zeit", "vg-ohne-zeit", "abgeschlossen", "complete", 400);
     // unverknüpfte Rohdokumente: alt frei löschbar, alt mit offenem Auftrag geschützt, frisch bleibt
     psql(`insert into public.helmut_jobs(id, job_type, idempotency_key, payload, status, due_at, first_due_at)
       values ('00000000-0000-4000-8000-000000000001', 'document_understanding', 'offener-job',
@@ -323,6 +363,9 @@ async function main() {
       ('main-bt-terminstand-' || ${lit(hA)}, '{"sourceId":"bt-1","retrievedAt":"2026-01-01T00:00:00Z"}'::jsonb, now() - interval '40 days'),
       ('main-bt-terminstand-' || ${lit(hB)}, '{"sourceId":"bt-1","retrievedAt":"2026-02-01T00:00:00Z"}'::jsonb, now() - interval '5 days'),
       ('main-bt-terminstand-' || ${lit(hA.replaceAll('a','c'))}, '{"sourceId":"bt-2","retrievedAt":"2025-01-01T00:00:00Z"}'::jsonb, now() - interval '400 days'),
+      ('main-bt-terminstand-' || ${lit(hA.replaceAll('a','f'))}, '{"sourceId":"bt-4","retrievedAt":"2026-03-01T00:00:00Z"}'::jsonb, now() - interval '40 days'),
+      ('main-bt-terminstand-' || ${lit(hA.replaceAll('a','0'))}, '{"sourceId":"bt-4","retrievedAt":"2026-03-01T00:00:00Z"}'::jsonb, now() - interval '40 days'),
+      ('main-bt-terminstand-' || ${lit(hA.replaceAll('a','9'))}, '{"sourceId":"bt-4","retrievedAt":"2025-01-01T00:00:00Z"}'::jsonb, now() - interval '40 days'),
       ('main-bt-originalteil-' || ${lit(hA)} || '-' || ${lit(hB)}, '{"sourceId":"bt-2"}'::jsonb, now() - interval '8 days'),
       ('main-bt-originalteil-' || ${lit(hB)} || '-' || ${lit(hA)}, '{"sourceId":"bt-3"}'::jsonb, now() - interval '8 days'),
       ('main-bt-listennachweis-' || ${lit(hA)}, '{}'::jsonb, now() - interval '40 days'),
@@ -363,7 +406,7 @@ async function main() {
       Number(karten.source_crawl_telemetry) === 30 && Number(karten.gate_shadow_events) === 20
       && Number(karten.process_runs) === 8 && Number(karten.crawl_runs) === 6
       && Number(karten.briefings) === 2 && Number(karten.llm_usage) === 2
-      && Number(karten.knowledge_objects) === 2
+      && Number(karten.knowledge_objects) === 3
       && Number(karten.helmut_store_quellenplan) === 1
       && Number(karten.helmut_store_rohstand) === 0,
       JSON.stringify(karten));
@@ -441,13 +484,15 @@ async function main() {
       zahl("select count(*) from public.llm_usage") === 2
       && zahl("select count(*) from public.llm_usage where id in ('alt-1','alt-2')") === 0);
     check("6.5 Artikelinhalte terminaler Reservierungen geleert",
-      psql("select count(*) from public.helmut_verstehen_reservierungen where vorgang_id in ('rv-fertig-alt','rv-aufgegeben-alt') and artikel_inhalt is null and cardinality(verworfene_artikelinhalte)=0") === "2");
+      psql("select count(*) from public.helmut_verstehen_reservierungen where vorgang_id in ('rv-fertig-alt','rv-aufgegeben-alt') and artikel_inhalt is null") === "2"
+      && psql("select count(*) from public.helmut_verstehen_reservierungen where vorgang_id='rv-fertig-alt' and verworfene_artikelinhalte = '{\"verworfen\"}'::text[]") === "1");
     check("6.6 Unbekannte/offene/reservierte/frische Reservierungen unverändert",
       psql("select count(*) from public.helmut_verstehen_reservierungen where vorgang_id in ('rv-unbekannt-alt','rv-offen-alt','rv-reserviert-alt','rv-fertig-frisch') and artikel_inhalt is not null") === "4");
 
     check("6.7 Alter abgeschlossener Vorgang samt Quelle/Findings gelöscht",
       zahl("select count(*) from public.knowledge_objects where id='ko-old'") === 0
       && zahl("select count(*) from public.knowledge_objects where id='ko-old2'") === 0
+      && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-test'") === 0
       && zahl(`select count(*) from public.raw_documents where id in (${lit(rid(1))},${lit(rid(7))})`) === 0
       && zahl(`select count(*) from public.document_findings where raw_document_id=${lit(rid(1))}`) === 0);
     check("6.8 Aktiver alter Vorgang und verknüpftes Rohdokument bleiben",
@@ -455,6 +500,9 @@ async function main() {
       && zahl(`select count(*) from public.raw_documents where id=${lit(rid(2))}`) === 1);
     check("6.9 Pending/failed/frisch/Nutzerbindung/Relation/Familie bleiben",
       zahl("select count(*) from public.knowledge_objects where id in ('ko-pending-alt','ko-failed-alt','ko-frisch-zu','ko-nutzerbindung','ko-relation','ko-familie-a','ko-familie-b')") === 7);
+    check("6.9b Status ohne Abschlusszeitpunkt/Beleg bleibt geschützt",
+      zahl("select count(*) from public.knowledge_objects where id='ko-ohne-zeit'") === 1
+      && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-aktiv' and status='neu'") === 1);
     check("6.10 Geschützter Vorgang mit Quellenfassung bleibt vollständig",
       zahl("select count(*) from public.knowledge_objects where id='ko-geschuetzt'") === 1
       && zahl(`select count(*) from public.raw_documents where id=${lit(rid(6))}`) === 1
@@ -485,7 +533,10 @@ async function main() {
       && store(`main-dipverkuendung-999-${hA}`) === 0);
     check("6.17 Bundestagstermine: überholter Stand weg, jüngster/letzter bleiben",
       store(`main-bt-terminstand-${hA}`) === 0 && store(`main-bt-terminstand-${hB}`) === 1
-      && store(`main-bt-terminstand-${hA.replaceAll("a", "c")}`) === 1);
+      && store(`main-bt-terminstand-${hA.replaceAll("a", "c")}`) === 1
+      && store(`main-bt-terminstand-${hA.replaceAll("a", "f")}`) === 1
+      && store(`main-bt-terminstand-${hA.replaceAll("a", "0")}`) === 1
+      && store(`main-bt-terminstand-${hA.replaceAll("a", "9")}`) === 0);
     check("6.18 Originalteil: alter Teil ohne offenen Auftrag weg, mit offenem Auftrag bleibt",
       store(`main-bt-originalteil-${hA}-${hB}`) === 0
       && store(`main-bt-originalteil-${hB}-${hA}`) === 1);

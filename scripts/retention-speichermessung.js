@@ -103,10 +103,11 @@ function seed(cfg, db) {
       from generate_series(1, ${n(16000)}) i;
     insert into public.knowledge_objects
       (id, vorgang_id, ko_version, headline, was_ist_passiert, warum_wichtig, status,
-       understanding_status, created_at, updated_at)
+       understanding_status, created_at, updated_at, abgeschlossen_am, abschluss_beleg)
       select 'ko-alt-' || i, 'vg-alt-' || i, 1, 'Synthetisch abgeschlossen ' || i,
         repeat('E', 600) || ' ' || i, repeat('F', 200), 'abgeschlossen', 'complete',
-        ${t} - make_interval(days => 31 + (i % 160)), ${t} - make_interval(days => 31 + (i % 160))
+        ${t} - make_interval(days => 31 + (i % 160)), ${t} - make_interval(days => 31 + (i % 160)),
+        ${t} - make_interval(days => 31 + (i % 160)), 'Synthetischer Abschlussbeleg'
       from generate_series(1, ${n(4000)}) i;
     insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       select 'ko-aktiv-' || i, 'rd-' || ${hex("i")} from generate_series(1, ${aktiveLinks}) i;
@@ -317,9 +318,10 @@ function simuliereTage(cfg, db, startTag, tage) {
             '{"zustand":"fertig"}'::jsonb, v_now
           from generate_series(1, 1) i;
         insert into public.knowledge_objects
-          (id, vorgang_id, status, understanding_status, created_at, updated_at, headline, was_ist_passiert)
+          (id, vorgang_id, status, understanding_status, created_at, updated_at, headline, was_ist_passiert,
+           abgeschlossen_am, abschluss_beleg)
           select 'sim-ko-' || d || '-' || i, 'sim-vg-' || d || '-' || i, 'abgeschlossen', 'complete',
-            v_now, v_now, 'Sim ' || d || '-' || i, repeat('N', 700)
+            v_now, v_now, 'Sim ' || d || '-' || i, repeat('N', 700), v_now, 'Simulationsbeleg'
           from generate_series(1, ${n(60)}) i;
         insert into public.helmut_jobs
           (id, job_type, idempotency_key, freshness_window, payload, status, attempts, max_attempts,

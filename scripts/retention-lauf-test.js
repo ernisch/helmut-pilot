@@ -112,6 +112,38 @@ function fakeStorage(overrides = {}) {
       sqlCalls[0].opts.klasse === "knowledge_objects" && sqlCalls.some((c) => c.opts.klasse === "raw_documents"));
   }
   {
+    let gesendeteTimeout = null;
+    const storage = fakeStorage({
+      helmutRetentionBereinigen: async (opts) => {
+        gesendeteTimeout = opts.timeoutMs;
+        return { trockenlauf: false, klasse: opts.klasse, kandidaten: 0, geloescht: 0, grenze: null };
+      }
+    });
+    const r = await L.fuehreAus({
+      trockenlauf: false, maxZeilen: 500, deadlineMs: 1500, klassen: ["raw_documents"],
+      jetztMs: 1000, deps: { storage, now: () => 1000 }, env: { HELMUT_RETENTION_EXECUTE: "on" }
+    });
+    check("RPC-Timeout wird auf das verbleibende Zeitbudget begrenzt",
+      Number.isFinite(gesendeteTimeout) && gesendeteTimeout > 0 && gesendeteTimeout <= 500,
+      String(gesendeteTimeout));
+    check("Lauf innerhalb des Budgets bleibt fertig", r.fertig === true);
+  }
+  {
+    const storage = fakeStorage({
+      helmutRetentionBereinigen: async () => {
+        const e = new Error("Supabase storage timed out after 100ms: /rest/v1/rpc/helmut_retention_bereinigen");
+        e.name = "AbortError";
+        throw e;
+      }
+    });
+    const r = await L.fuehreAus({
+      trockenlauf: false, maxZeilen: 500, deadlineMs: 100, klassen: ["raw_documents"],
+      jetztMs: 0, deps: { storage, now: () => 100 }, env: { HELMUT_RETENTION_EXECUTE: "on" }
+    });
+    check("Budget-Timeout am Fensterende ist Teil-Stopp, kein Fehler",
+      r.fertig === false && r.grund === "zeit-oder-batchgrenze");
+  }
+  {
     let n = 0, uhrAufrufe = 0;
     const storage = fakeStorage({
       helmutRetentionBereinigen: async (opts) => {
@@ -230,11 +262,35 @@ function fakeStorage(overrides = {}) {
       process.env.HELMUT_RETENTION_AUTO = "on";
       process.env.HELMUT_RETENTION_EXECUTE = "on";
       const naechte = [];
+      const deadlines = [];
       await laufWorker([Date.UTC(2026, 11, 25, 1, 10), Date.UTC(2026, 11, 25, 1, 11),
         Date.UTC(2026, 11, 25, 6, 10)],
-      async ({ jetztMs }) => { naechte.push(jetztMs); return { versucht: true, ok: true, tag: "2026-12-25", ergebnis: { fertig: true } }; });
+      async ({ jetztMs, deadlineMs }) => {
+        naechte.push(jetztMs); deadlines.push(deadlineMs);
+        return { versucht: true, ok: true, tag: "2026-12-25", ergebnis: { fertig: true } };
+      });
       check("Worker: genau ein Lauf im Nachtfenster, kein Lauf am Morgen", naechte.length === 1,
         `Aufrufe=${naechte.length}`);
+      // Nahe der Slotgrenze 02:15 Berlin (01:15 UTC) endet das Budget vor dem Slot.
+      const knapp = [];
+      await laufWorker([Date.UTC(2026, 11, 25, 1, 14, 30), Date.UTC(2026, 11, 25, 1, 14, 40)],
+      async ({ jetztMs, deadlineMs }) => {
+        knapp.push({ jetztMs, deadlineMs });
+        return { versucht: true, ok: true, tag: "2026-12-25", ergebnis: { fertig: true } };
+      });
+      check("Worker: Budget endet vor dem nächsten Quellen-Slot",
+        knapp.length === 1 && knapp[0].deadlineMs <= Date.UTC(2026, 11, 25, 1, 15, 0) - 1000,
+        JSON.stringify(knapp));
+      // Am Nachtfensterende 04:00 Berlin (03:00 UTC) wird nicht über 04:00 hinaus gearbeitet.
+      const ende = [];
+      await laufWorker([Date.UTC(2026, 11, 25, 2, 59, 30), Date.UTC(2026, 11, 25, 2, 59, 40)],
+      async ({ jetztMs, deadlineMs }) => {
+        ende.push({ jetztMs, deadlineMs });
+        return { versucht: true, ok: true, tag: "2026-12-25", ergebnis: { fertig: true } };
+      });
+      check("Worker: Budget endet am Nachtfenster (04:00 Berlin)",
+        ende.length === 1 && ende[0].deadlineMs <= Date.UTC(2026, 11, 25, 3, 0, 0),
+        JSON.stringify(ende));
       const teil = [];
       let runde = 0;
       await laufWorker([Date.UTC(2026, 11, 25, 1, 10), Date.UTC(2026, 11, 25, 1, 11),
