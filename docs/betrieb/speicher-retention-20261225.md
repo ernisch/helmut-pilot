@@ -310,7 +310,9 @@ Retention-Design.
    Production-Konfiguration (rein lesend) bzw. `helmut_retention_uebersicht()`;
    Kandidatenzahlen je Klasse, Schutzfälle und aktuelle DB-/WAL-/Disk-Größe
    dokumentieren. Keine Ausführung, wenn RPCs/Schema oder Verbindung unklar sind
-   (der Lauf bricht dann fail-closed ab).
+   (der Lauf bricht dann fail-closed ab). Alte `status='abgeschlossen'`-Zeilen
+   ohne `abgeschlossen_am`/Beleg getrennt ausweisen und nur mit Nachweis über
+   `/api/admin/vorgang-abschliessen` nachtragen oder bewusst behalten.
 4. **Aktivierung im Nachtfenster 01:30–04:00 Berlin**, außerhalb Morgen-/Ausgabe-
    fenster: zuerst nur Code/Migration mit Flags AUS; dann
    `HELMUT_RETENTION_EXECUTE=on` und (für den Worker) `HELMUT_RETENTION_AUTO=on`
