@@ -137,6 +137,8 @@ const DENYLIST = new Set([
   "realkohorte-500-runtime-datenbank-test.js", // eigener Pflichtschritt: isolierte PostgreSQL17, kein stiller Offline-Skip
   "realkohorte-500-endweg-datenbank-test.js", // eigener Pflichtschritt: echte isolierte PostgreSQL, kein Offline-Scheinbeleg
   "lage-quellen-rest-datenbank-test.js", // separater isolierter REST Nachweis; fehlende Umgebung ist kein PASS
+  "retention-datenbank-test.js", // eigener lokaler PostgreSQL-Nachweis (Schutz, Batches, Rollback, Abschluss-RPC)
+  "retention-konkurrenz-datenbank-test.js", // eigener lokaler PostgreSQL-Mehrsitzungsnachweis auf vollständigem Schema (service_role)
   "auth-store-cas-datenbank-test.js", // historischer Mengenlauf mit PostgreSQL + PostgREST
   // Separater lokaler OP-03-Nachweis mit isoliertem PostgreSQL, PostgREST und echtem GoTrue.
   // Aufruf im vorbereiteten Prüfstand: node scripts/lokal.js scripts/op03-gotrue-datenbank-test.js

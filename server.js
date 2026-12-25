@@ -3554,6 +3554,31 @@ async function handleRequest(request, response) {
     });
   }
 
+  // Ausdrückliche Rückdatierungs-Korrektur eines bereits belegten Abschlusses.
+  // NUR Admin, POST/CSRF, Pflicht-Beleg und -Begründung; Audit; atomar gegen
+  // Reservierungen gesperrt; keine automatische Rückdatierung.
+  if (url.pathname === "/api/admin/vorgang-abschluss-korrigieren" && request.method === "POST") {
+    if (!requireRoleOr403(response, authUser, "admin")) return undefined;
+    if (previewMode) return sendPreviewReadOnly(response);
+    if (!hasValidCsrf(request)) return sendCsrfForbidden(response);
+    return handleJson(request, response, async (body) => {
+      const vorgangId = typeof body?.vorgangId === "string" ? body.vorgangId.trim() : "";
+      const beleg = typeof body?.beleg === "string" ? body.beleg.trim() : "";
+      const begruendung = typeof body?.begruendung === "string" ? body.begruendung.trim() : "";
+      if (!vorgangId || !beleg || !begruendung || body?.abgeschlossenAm == null) {
+        return { ok: false, grund: "vorgangId-beleg-begruendung-und-abgeschlossenAm-erforderlich", vorgangId };
+      }
+      const ergebnis = await storageModul.korrigiereVorgangsabschluss({
+        vorgangId, beleg, begruendung, abgeschlossenAm: body.abgeschlossenAm
+      });
+      await accounts.recordAudit({
+        action: "admin.vorgang.abschluss_korrigieren",
+        userId: authUser.id, actorEmail: authUser.email, detail: vorgangId
+      });
+      return { ok: true, ...ergebnis };
+    });
+  }
+
   // Admin: Feedback als erledigt/offen markieren.
   if (url.pathname.startsWith("/api/admin/feedback/") && (request.method === "PATCH" || request.method === "POST")) {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;

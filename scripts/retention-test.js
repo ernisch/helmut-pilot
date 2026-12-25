@@ -124,6 +124,8 @@ check("Matrix: raw_documents 30 Tage", DATA_CLASSES.raw_documents.retentionDays 
 check("Matrix: knowledge_objects nur abgeschlossen 30 Tage",
   DATA_CLASSES.knowledge_objects.retentionDays === 30 && DATA_CLASSES.knowledge_objects.nurAbgeschlossen === true);
 check("Matrix: knowledge_objects als Art. 9 markiert", DATA_CLASSES.knowledge_objects.art9 === true);
+check("Matrix: matching_results in der KO-Schutzliste",
+  /matching_results/.test(DATA_CLASSES.knowledge_objects.schutz));
 check("Matrix: technische Telemetrie 14 Tage",
   DATA_CLASSES.source_crawl_telemetry.retentionDays === 14
   && DATA_CLASSES.gate_shadow_events.retentionDays === 14

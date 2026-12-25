@@ -14,6 +14,7 @@ const ALT_ENV = Object.fromEntries(["HELMUT_V3_STORE", "SUPABASE_URL", "SUPABASE
 let server, storage, modus = "ok";
 let anfragen = [];
 let abschlussAnfragen = [];
+let korrekturAnfragen = [];
 
 function antwort(rows) {
   return JSON.stringify(rows);
@@ -37,6 +38,19 @@ before(async () => {
           status: "abgeschlossen",
           abgeschlossen_am: daten.p_abgeschlossen_am || "2026-12-25T00:00:00.000Z",
           abschluss_beleg: daten.p_beleg }]));
+      });
+      return;
+    }
+    if (tabelle === "helmut_vorgang_abschluss_korrigieren" && req.method === "POST") {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", () => {
+        const daten = JSON.parse(body || "{}");
+        korrekturAnfragen.push({ pfad: req.url, body: daten });
+        res.end(antwort([{ vorgang_id: daten.p_vorgang_id, geaenderte_zeilen: 1,
+          status: "abgeschlossen", abgeschlossen_am: daten.p_abgeschlossen_am,
+          abschluss_beleg: daten.p_beleg, abschluss_korrigiert_am: "2026-12-25T12:00:00.000Z",
+          abschluss_korrektur_grund: daten.p_begruendung }]));
       });
       return;
     }
@@ -77,6 +91,26 @@ before(async () => {
         payload: { dokumentIds: [`rd-${String(2).padStart(64, "0")}`] } }] : []));
       return;
     }
+    if (tabelle === "decisions") {
+      res.end(antwort(offset === 0 ? [{ knowledge_object_id: "ko-entscheidung" }] : []));
+      return;
+    }
+    if (tabelle === "topic_memory") {
+      res.end(antwort(offset === 0 ? [{ knowledge_object_id: "ko-thema" }] : []));
+      return;
+    }
+    if (tabelle === "interactions") {
+      res.end(antwort(offset === 0 ? [{ knowledge_object_id: "ko-interaktion" }] : []));
+      return;
+    }
+    if (tabelle === "office_outputs") {
+      res.end(antwort(offset === 0 ? [{ knowledge_object_id: "ko-buero" }] : []));
+      return;
+    }
+    if (tabelle === "matching_results") {
+      res.end(antwort(offset === 0 ? [{ knowledge_object_id: "ko-matching" }] : []));
+      return;
+    }
     res.end(antwort([]));
   });
   server.listen(0, "127.0.0.1");
@@ -101,12 +135,14 @@ test("Retention-Metadaten werden vollständig paginiert und schützen offene Auf
   modus = "ok";
   anfragen = [];
   abschlussAnfragen = [];
+  korrekturAnfragen = [];
   const meta = await storage.loadRetentionMetadata();
   assert.equal(meta.available, true);
   assert.equal(meta.rawDocuments.length, 1001, "zweite Seite darf nicht still abgeschnitten werden");
   assert.equal(meta.knowledgeObjects.length, 1);
   assert.equal(meta.koDocumentLinks.length, 1);
-  assert.deepEqual(meta.protectedKoIds, ["ko-geschuetzt"]);
+  assert.deepEqual(meta.protectedKoIds.slice().sort(),
+    ["ko-buero", "ko-entscheidung", "ko-geschuetzt", "ko-interaktion", "ko-matching", "ko-thema"]);
   assert.deepEqual(meta.protectedRawIds, [`rd-${String(2).padStart(64, "0")}`]);
   const rawSeiten = anfragen.filter((u) => u.includes("/rest/v1/raw_documents?"));
   assert.ok(rawSeiten.length >= 2 && rawSeiten.some((u) => /offset=1000/.test(u)),
@@ -146,9 +182,10 @@ test("Der alte ID-Listen-Löschpfad bleibt ohne sicheren Token deaktiviert", asy
 test("Belegter Vorgangsabschluss läuft über den regulären RPC mit Pflicht-Beleg", async () => {
   modus = "ok";
   anfragen = [];
+  abschlussAnfragen = [];
+  korrekturAnfragen = [];
   const r = await storage.schliesseVorgangAb({
-    vorgangId: "vg-abschluss", beleg: "Amtliche Drucksache 21/123",
-    abgeschlossenAm: "2026-12-01T10:00:00.000Z"
+    vorgangId: "vg-abschluss", beleg: "Amtliche Drucksache 21/123"
   });
   assert.equal(r.vorgangId, "vg-abschluss");
   assert.equal(r.status, "abgeschlossen");
@@ -157,9 +194,38 @@ test("Belegter Vorgangsabschluss läuft über den regulären RPC mit Pflicht-Bel
   assert.ok(aufruf);
   assert.equal(aufruf.body.p_vorgang_id, "vg-abschluss");
   assert.equal(aufruf.body.p_beleg, "Amtliche Drucksache 21/123");
-  assert.equal(aufruf.body.p_abgeschlossen_am, "2026-12-01T10:00:00.000Z");
+  assert.equal(Object.hasOwn(aufruf.body, "p_abgeschlossen_am"), false);
   await assert.rejects(() => storage.schliesseVorgangAb({ vorgangId: "vg-abschluss", beleg: "  " }),
     /beleg-erforderlich/);
   await assert.rejects(() => storage.schliesseVorgangAb({ vorgangId: "", beleg: "Beleg" }),
     /vorgang-ungueltig/);
+  await assert.rejects(() => storage.schliesseVorgangAb({
+    vorgangId: "vg-abschluss", beleg: "Beleg",
+    abgeschlossenAm: "2000-01-01T00:00:00.000Z"
+  }), /rueckdatierung-nur-korrektur/);
+});
+
+test("Rückdatierung läuft nur über das ausdrückliche Korrekturverfahren mit Begründung", async () => {
+  modus = "ok";
+  anfragen = [];
+  abschlussAnfragen = [];
+  korrekturAnfragen = [];
+  const r = await storage.korrigiereVorgangsabschluss({
+    vorgangId: "vg-abschluss", beleg: "Korrigierter Beleg",
+    abgeschlossenAm: "2000-01-01T00:00:00.000Z",
+    begruendung: "Historischer Abschlussnachweis nachgetragen"
+  });
+  assert.equal(r.status, "abgeschlossen");
+  assert.equal(r.abgeschlossenAm, "2000-01-01T00:00:00.000Z");
+  assert.equal(r.korrekturGrund, "Historischer Abschlussnachweis nachgetragen");
+  assert.equal(abschlussAnfragen.length, 0);
+  const aufruf = korrekturAnfragen.find((a) => a.pfad.includes("helmut_vorgang_abschluss_korrigieren"));
+  assert.ok(aufruf);
+  assert.equal(aufruf.body.p_vorgang_id, "vg-abschluss");
+  assert.equal(aufruf.body.p_abgeschlossen_am, "2000-01-01T00:00:00.000Z");
+  assert.equal(aufruf.body.p_begruendung, "Historischer Abschlussnachweis nachgetragen");
+  await assert.rejects(() => storage.korrigiereVorgangsabschluss({
+    vorgangId: "vg-abschluss", beleg: "Beleg",
+    abgeschlossenAm: "2000-01-01T00:00:00.000Z", begruendung: "  "
+  }), /begruendung-erforderlich/);
 });

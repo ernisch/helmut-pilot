@@ -29,7 +29,7 @@ Verbindliche Zielregeln des Betreibers (25.12.2026), umgesetzt in
 | Abgeschlossene technische Aufträge (`helmut_jobs` `erledigt`, Outbox per Cascade) | 14 Tage | bestehende `helmut_jobs_bereinigen`, unverändert; `wartend`/`laeuft`/`fehlgeschlagen` bleiben |
 | Temporäre Zwischenspeicher (`helmut_store` fertige Tagespläne, Bundestag-Teilbelege) | 7 Tage | nur `fertig` bzw. ohne offenen Auftrag der Quelle |
 | Rohdokumente/PDF-Inhalte (`raw_documents`) | 30 Tage | nur ohne KO-Link, ohne Bezug in offenem Auftrag, ohne Quellenfassung; Cascade auf Findings |
-| Politische Analyse (`knowledge_objects`) | 30 Tage nach **belegtem Abschlusszeitpunkt** | `status='abgeschlossen'` genügt nicht: `abgeschlossen_am` + nichtleerer `abschluss_beleg` (nur über regulären Abschluss-RPC/Admin) sind Pflicht; aktive/pending/failed Vorgänge und Vorgangsfamilien unbegrenzt; geschützte Quellenfassungen, Relationen zu aktiven KOs und Nutzerbindungen sperren |
+| Politische Analyse (`knowledge_objects`) | 30 Tage nach **belegtem Abschlusszeitpunkt** | `status='abgeschlossen'` genügt nicht: `abgeschlossen_am` + nichtleerer `abschluss_beleg` (regulärer Abschluss nur mit aktueller Zeit; Rückdatierung nur über ausdrücklichen Korrektur-RPC mit Begründung) sind Pflicht; aktive/pending/failed Vorgänge und Vorgangsfamilien unbegrenzt; geschützte Quellenfassungen, Relationen zu aktiven KOs und Nutzerbindungen (`decisions`, `topic_memory`, `interactions`, `office_outputs`, `matching_results`) sperren; Sperren/Rechecks unmittelbar an Zielzeile und Referenzen |
 | Briefings (`briefings`) | 30 Tage | nach `generated_at`/`created_at`; Mandantentrennung bleibt Sache der Aufrufer/RLS |
 | Artikelinhalte in Reservierungen (`artikel_inhalt`, `artikel_archiviert_am`) | 30 Tage nach terminalem Abschluss (`fertig`/`aufgegeben`) | Nur Text/Archivzeitpunkt leeren (Zustand/Alter/Inhalt direkt an der Zielzeile im UPDATE geprüft); `verworfene_artikelinhalte`-Fingerabdrücke bleiben dauerhaft als Sperre gegen erneute bezahlte Aufrufe; Zeile/CAS-Zustand bleibt; offen/reserviert/unbekannt unangetastet |
 | Quellenbelege (`helmut_store`: Rohstände, DIP/BT-Stände, Quellenpläne, Quellenquittungen, Artikelkontexte) | solange für erhaltene Inhalte erforderlich | Rohstand nie bei `helmut_ko_quellenfassungen`-Referenz oder vorhandenem Rohdokument; DIP/BT nur überholte Stände; BT-Stände mit demselben jüngsten `retrievedAt` (auch widersprüchliche `standHash`-Werte) bleiben gemeinsam; Quellenquittung nur ohne Auftrag und ohne erhaltenes Rohdokument; Artikelkontext nur belegt ohne Rohdokument; negative/Lücken-/Reservierungsbelege bleiben |
@@ -50,35 +50,54 @@ inklusive Sicherung.
 
 - **Neue Migration** `supabase/migrations/20261225120000_speicher_retention.sql`
   (Rollback `rollback_20261225120000_speicher_retention.sql`):
-  - Zwei **additive Abschluss-Spalten** `knowledge_objects.abgeschlossen_am` und
-    `abschluss_beleg` sowie der reguläre, belegte Abschluss-RPC
-    `helmut_vorgang_abschliessen(p_vorgang_id, p_beleg, p_abgeschlossen_am)`
-    (idempotent: erster Zeitpunkt/Beleg bleiben erhalten; verweigert leeren
-    Beleg, Zukunft, aktive Reservierung und nicht verstandene Vorgänge).
-    Erreichbar über `storage.schliesseVorgangAb` und die bestehende
-    Admin-Verwaltung `POST /api/admin/vorgang-abschliessen` (Admin+CSRF+Audit).
-    Bloßes `status='abgeschlossen'` ohne Zeitpunkt/Beleg wird **nicht** bereinigt.
+  - Vier additive Abschluss-Spalten: `abgeschlossen_am`, `abschluss_beleg`,
+    `abschluss_korrigiert_am`, `abschluss_korrektur_grund`. Der reguläre,
+    belegte Abschluss-RPC `helmut_vorgang_abschliessen(p_vorgang_id, p_beleg,
+    p_abgeschlossen_am)` akzeptiert nur die aktuelle Zeit (±5 min Uhrendrift),
+    sperrt die Reservierungstabelle atomar gegen parallele Reservierungen,
+    sperrt die KO-Zeilen `FOR UPDATE`, ist idempotent (erster Zeitpunkt/Beleg
+    bleiben erhalten) und verweigert leeren Beleg, Zukunft, aktive Reservierung
+    und nicht verstandene Vorgänge. Rückdatierung ist **ausschließlich** über
+    `helmut_vorgang_abschluss_korrigieren(p_vorgang_id, p_beleg,
+    p_abgeschlossen_am, p_begruendung)` mit Pflicht-Begründung und
+    Korrektur-Auditfeldern zulässig; erreichbar über
+    `storage.korrigiereVorgangsabschluss` und
+    `POST /api/admin/vorgang-abschluss-korrigieren` (Admin+CSRF+Audit).
+    Regulärer Abschluss über `storage.schliesseVorgangAb` /
+    `POST /api/admin/vorgang-abschliessen`. Bloßes `status='abgeschlossen'`
+    ohne Zeitpunkt/Beleg wird **nicht** bereinigt.
   - `helmut_retention_kandidaten(klasse, jetzt, limit)` (STABLE, rein lesend),
     `helmut_retention_uebersicht(jetzt)`, `helmut_retention_bereinigen(klasse,
     trockenlauf, max_zeilen, jetzt)`.
   - **Standard ist Trockenlauf** (`p_trockenlauf := true`). Ausführung löscht je
     Aufruf höchstens `p_max_zeilen` (Standard 500, hart 1–5000) in EINER
-    Transaktion; eine Kandidatenabfrage je Batch, bedingte Deletes/Update mit
-    denselben Invarianten unmittelbar im Statement; KOs vor Rohdokumenten vor
-    Rohständen. Keine neue Tabelle, kein neuer Index, keine Änderung bestehender
-    Spalten (nur die zwei additiven Abschluss-Spalten).
+    Transaktion; KOs vor Rohdokumenten vor Rohständen. Keine neue Tabelle, kein
+    neuer Index, keine Änderung bestehender Spalten (nur additive
+    Abschluss-/Korrektur-Spalten).
+  - **Konkurrenzsicherung (Ausführung):** globale Advisory-Sperre gegen
+    parallele Retention-Läufe; kurze transaktionsgebundene Tabellen-SHARE-Sperren
+    auf Ziel-/Schutz-Referenztabellen gegen Phantom-Inserts (z. B. Jobs, Links,
+    Reservierungen, Nutzerbindungen); Kandidaten werden in derselben Transaktion
+    mit `FOR UPDATE SKIP LOCKED` gesperrt; danach werden Zielzeilenbedingungen
+    und Referenzen erneut geprüft und direkt im `DELETE`/`UPDATE` formuliert.
+    Quellenfassungen sind für `service_role` bewusst nur SELECT/INSERT-fähig;
+    ihr Schutz läuft daher über die FK-belegten `ko_document_links`-Zeilen
+    (`FOR UPDATE`, Konflikt mit `FOR KEY SHARE`) plus Recheck statt über eine
+    nicht berechtigte Tabellensperre. `lock_timeout=2s` bricht bei langen
+    Fremdtransaktionen fail-closed ab (kein Teilzustand).
     `SECURITY INVOKER`, nur `service_role`; `anon`/`authenticated` gesperrt.
   - KOs werden nur gelöscht, wenn der Vorgang ausdrücklich belegt `abgeschlossen`
     (`abgeschlossen_am` + `abschluss_beleg`) und
     vollständig verstanden ist, alle Geschwister desselben Vorgangs ebenfalls
     löschbar sind, keine Relation zu einem behaltenen KO besteht, keine
-    Nutzerbindung (`decisions`, `topic_memory`, `interactions`, `office_outputs`)
-    und keine geschützte KO-Quellenfassung existiert.
+    Nutzerbindung (`decisions`, `topic_memory`, `interactions`, `office_outputs`,
+    `matching_results`) und keine geschützte KO-Quellenfassung existiert.
   - Rohdokumente werden nur gelöscht, wenn sie >30 Tage alt, an KEIN KO
     gebunden und in keinem offenen/laufenden Auftrag referenziert sind.
-  - Artikelinhalte: UPDATE prüft `zustand`, Alter und `artikel_inhalt` direkt an
-    der Zielzeile erneut, damit eine parallel übernommene aktive Reservierung
-    nicht geleert wird; `verworfene_artikelinhalte` bleibt unangetastet.
+  - Artikelinhalte: Kandidatenzeile wird `FOR UPDATE SKIP LOCKED` gesperrt;
+    das UPDATE prüft `zustand`, Alter und `artikel_inhalt` direkt an der
+    Zielzeile erneut, damit eine parallel übernommene aktive Reservierung nicht
+    geleert wird; `verworfene_artikelinhalte` bleibt unangetastet.
   - BT-Terminstände: nur Stände mit strikt älterem `retrievedAt` als das Maximum
     ihrer Quelle sind überholt; alle Stände mit dem jüngsten Abrufzeitpunkt
     bleiben gemeinsam erhalten.
@@ -96,7 +115,9 @@ inklusive Sicherung.
   (15-Minuten-Raster, 1 s Sicherheitsabstand). Laufende RPCs werden mit dem
   verbleibenden Budget begrenzt; ein Timeout am Budgetende ist ein ehrlicher
   Teil-Stopp und kein Alarm. Fortsetzung ist idempotent; keine neue
-  Cron-Zeit und kein neuer Dienst. Fehler brechen den Lauf sofort ab (keine
+    Cron-Zeit und kein neuer Dienst. Nur ein nachweislicher Timeout-/Abbruchfehler
+    am erschöpften Budget ist ein geplanter Teil-Stopp; SQL-/Constraint- und
+    sonstige Fehler brechen den Lauf sofort ab (keine
   weitere Klasse) und melden über den bestehenden Serverfehler-/Monitoring-
   Webhook-Weg (Telegram), ohne Inhalte oder Rohdaten.
 - **`storage.js`:** `loadRetentionMetadata` liest vollständig paginiert
@@ -117,21 +138,21 @@ inklusive Sicherung.
 ## 3 · Lokale Speichermessung (synthetisch, PostgreSQL 17.6)
 
 Werkzeug `scripts/retention-speichermessung.js`; Prüfstand `scripts/retention-pruefstand.js`.
-Lauf 25.12.2026 14:59–15:02 Uhr Berlin, `HELMUT_MESSUNG_FAKTOR=0.5` (die
+Lauf 25.12.2026 15:58–16:01 Uhr Berlin, `HELMUT_MESSUNG_FAKTOR=0.5` (die
 Zeilenmengen entsprechen etwa der Hälfte der oben dokumentierten Produktions-
 mengen; synthetische Texte sind kleiner als echte Rohdaten, daher ist die
 absolute Bytegröße **nicht** auf Production übertragbar; gemessen werden
 Verhältnis, Invarianten und Verlauf). `p_trockenlauf=true` über alle Klassen
-änderte nichts (DB vorher = nach Trockenlauf 139.619.475 Byte).
+änderte nichts (DB vorher = nach Trockenlauf 139.701.395 Byte).
 
 | Messwert (Faktor 0,5) | Vor Bereinigung | Nach Bereinigung + VACUUM | Veränderung |
 |---|---:|---:|---:|
-| Datenbank (Dateigröße) | 133,15 MiB | 130,80 MiB | −2,35 MiB |
-| Tabellen (Heap) | 94,47 MiB | 91,66 MiB | −2,81 MiB |
+| Datenbank (Dateigröße) | 133,23 MiB | 81,36 MiB | −51,87 MiB |
+| Tabellen (Heap) | 94,47 MiB | 42,21 MiB | −52,26 MiB |
 | Indizes | 27,80 MiB | 27,81 MiB | +0,01 MiB |
 | TOAST | 0,92 MiB | 1,30 MiB | +0,38 MiB |
-| Relationen gesamt (Heap+Index+TOAST) | 123,20 MiB | 120,78 MiB | −2,42 MiB |
-| WAL (`pg_wal`, Dateigröße) | 224,00 MiB | 224,00 MiB | 0 (separate WAL-/Checkpoint-Wirkung) |
+| Relationen gesamt (Heap+Index+TOAST) | 123,20 MiB | 71,32 MiB | −51,88 MiB |
+| WAL (`pg_wal`, Dateigröße) | 208,00 MiB | 208,00 MiB | 0 (separate WAL-/Checkpoint-Wirkung) |
 | Live-Zeilen (`n_live_tup`) | 233.564 | 31.389 | −202.175 (−86,6 %) |
 | Tote Zeilen (nach VACUUM) | 0 | 0 | 0 |
 
@@ -148,7 +169,7 @@ blieb 0 gelöscht, weil alle synthetischen Stände je Quelle denselben jüngsten
 `retrievedAt` tragen und damit als mögliche Konfliktstände gemeinsam geschützt
 sind. Wegen des Schutzes blieben z. B. 100 geschützte RO-Hüllen-
 Quellenfassungen, offene Aufträge, aktive Vorgänge und unbekannte Reservierungen.
-Die Bereinigung über alle Klassen in 1.000er-Batches dauerte 11,5 s; 20.000
+Die Bereinigung über alle Klassen in 1.000er-Batches dauerte 15,1 s; 20.000
 erledigte Aufträge wurden über die bestehende Funktion gelöscht.
 
 **Wiederverwendbarkeit:** Nach der Bereinigung + `VACUUM (ANALYZE)` wurden
@@ -156,8 +177,10 @@ erledigte Aufträge wurden über die bestehende Funktion gelöscht.
 (5.169.152 B vor/nach); die Relation wuchs um 524.288 B (Indexseite), während
 eine identisch befüllte neue Vergleichstabelle 688.128 B Heap / 1.220.608 B
 gesamt belegte. Die freigewordenen Seiten sind also tatsächlich wiederverwendbar;
-die Dateigröße sinkt durch normales VACUUM/Autovacuum nicht — die Datenbank
-stabilisiert sich auf dem Arbeitsbestand.
+die Dateigröße sank in diesem Lauf durch `VACUUM (ANALYZE)` (133,23 → 81,36 MiB),
+weil leere Seiten am Dateiende abgeschnitten werden konnten; dieser Effekt ist
+layoutabhängig. Die stabile Obergrenze auf dem Arbeitsbestand belegt die
+90-Tage-Simulation, nicht der einmalige VACUUM-Effekt.
 
 **90-Tage-Simulation** (gleiche Nutzerzahl; tägliche Synthetik für Technik,
 Rohdokumente, KOs, Briefings, Kosten, Queue/Outbox, Quellenpläne, Reservierungs-
@@ -166,12 +189,12 @@ und Checkpoint):
 
 | Tag | DB | Relationen gesamt | Live-Zeilen | Tote Zeilen | WAL |
 |---:|---:|---:|---:|---:|---:|
-| 0 | 131,84 MiB | 121,81 MiB | 41.389 | 0 | 224,00 MiB |
-| 30 | 127,39 MiB | 117,36 MiB | 35.726 | 22 | 224,00 MiB |
-| 60 | 128,25 MiB | 118,20 MiB | 36.266 | 0 | 224,00 MiB |
-| 90 | 128,03 MiB | 117,98 MiB | 36.754 | 0 | 224,00 MiB |
+| 0 | 82,39 MiB | 72,35 MiB | 41.389 | 0 | 208,00 MiB |
+| 30 | 80,29 MiB | 70,24 MiB | 35.726 | 22 | 208,00 MiB |
+| 60 | 83,72 MiB | 73,67 MiB | 36.266 | 0 | 208,00 MiB |
+| 90 | 81,16 MiB | 71,11 MiB | 36.754 | 0 | 208,00 MiB |
 
-Nach Tag 30 bleibt die Größe innerhalb ±0,7 % stabil; der leichte Anstieg der
+Nach Tag 30 bleibt die Größe innerhalb ±4,3 % stabil; der leichte Anstieg der
 Indizes ist die normale Wiederverwendung/Neuanlage bei fortlaufender Nutzung.
 Das belegt die stabile Obergrenze der technischen Bestände bei gleichbleibender
 Nutzung. Aktive politische Vorgänge wachsen absichtlich weiter, bis sie
@@ -179,8 +202,8 @@ abgeschlossen sind.
 
 **Optionale physische Rückgewinnung:** Ein einmaliges `VACUUM (FULL, ANALYZE)`
 (nur lokal gemessen, **nicht** Teil der täglichen Automatik) reduzierte die
-DB-Dateigröße von 128,03 MiB auf 35,58 MiB (−72,2 %; Relationen 117,98 MiB →
-26,84 MiB) bei identisch 36.754 Live-Zeilen. Das belegt das Potenzial für ein
+DB-Dateigröße von 81,16 MiB auf 35,57 MiB (−56,2 %; Relationen 71,11 MiB →
+26,80 MiB) bei identisch 36.754 Live-Zeilen. Das belegt das Potenzial für ein
 einmaliges Wartungsfenster gegen den Altbestand; es sperrt Tabellen und
 erzeugt zusätzliches WAL und braucht deshalb Sicherung und Freigabe.
 
@@ -191,13 +214,15 @@ keine Production-Zugänge, keine bezahlten Modellaufrufe. Keine Vollläufe.
 
 | Prüfung | Ergebnis |
 |---|---|
-| `scripts/retention-test.js` | 40/40 |
-| `scripts/retention-lauf-test.js` (inkl. Worker-Fenster/Slotgrenze, Budget-Timeout, CAS-Auth-Logs, Alarm) | 36/36 |
-| `scripts/retention-metadaten-test.js` (Pagination, fail closed, Altpfad aus, Abschluss-RPC) | 5/5 |
-| `scripts/retention-datenbank-test.js` (echte lokale PostgreSQL, Abschluss-RPC, Schutzinvarianzen, Trockenlauf, Batches, Rollback, Idempotenz, Rechte, Mandantentrennung, BT-Konflikt, Artikel-Fingerabdrücke) | 47 PASS / 0 FAIL |
+| `scripts/retention-test.js` | 41/41 |
+| `scripts/retention-lauf-test.js` (inkl. Worker-Fenster/Slotgrenze, Budget-Timeout, echte Fehler nach Budgetende, CAS-Auth-Logs, Alarm) | 40/40 |
+| `scripts/retention-metadaten-test.js` (Pagination, fail closed, Altpfad aus, Abschluss-/Korrektur-RPC, Matching-Schutz) | 6/6 |
+| `scripts/retention-datenbank-test.js` (echte lokale PostgreSQL, Abschluss-/Korrektur-RPC inkl. Rückdatierungssperre, Schutzinvarianzen inkl. `matching_results`, Trockenlauf, Batches, Rollback, Idempotenz, Rechte, Mandantentrennung, BT-Konflikt, Artikel-Fingerabdrücke) | 54 PASS / 0 FAIL |
+| `scripts/retention-konkurrenz-datenbank-test.js` (vollständiges Schema `schema.sql` + alle Migrationen, echte psql-Mehrsitzungen als `service_role`: Zielzeilen-Updates, parallele Link-/Job-/Reservierungs-/Matching-/Quellenfassungs-Inserts, Abschluss-/Korrektur-RPC gegen parallele Reservierung, Rückdatierungssperre) | 28 PASS / 0 FAIL |
 | `scripts/quellen-retention-integritaet-test.js` | 13/13 |
 | `scripts/migrations-organisation-test.js` (neues Paar inkl. Rollback) | 161 PASS / 0 FAIL |
 | `scripts/bereichsauswahl-test.js` | 40 PASS / 0 FAIL |
+| `scripts/env-inventar-test.js` (`HELMUT_RETENTION_AUTO`/`EXECUTE` dokumentiert) | 38 PASS / 0 FAIL |
 | `scripts/health-watch-supabase-test.js` (inkl. 70-%-Disk/WAL) | 8/8 |
 | `scripts/hetzner-quellenworker-test.js` | 52 + Worker-Vertrag grün |
 | `scripts/health-watch-test.js` | 28/28 |
@@ -275,10 +300,19 @@ einem isolierten lokalen Synthese-Cluster mit privatem Unix-Socket:
    Migration lesend mit `scripts/retention-dryrun.js` zu messen.
 10. **Abschluss pflichter Operatoraktion:** Regulär eingelesene Vorgänge bleiben
     aktiv, bis ein belegter Abschluss über `/api/admin/vorgang-abschliessen`
-    bzw. `helmut_vorgang_abschliessen` mit Zeitpunkt und Beleg gesetzt wird.
+    bzw. `helmut_vorgang_abschliessen` mit aktuellem Zeitpunkt und Beleg gesetzt
+    wird. Historische Abschlusszeitpunkte lassen sich nur über das ausdrückliche
+    Korrekturverfahren (`/api/admin/vorgang-abschluss-korrigieren` bzw.
+    `helmut_vorgang_abschluss_korrigieren`) mit Beleg und Begründung setzen.
     Alte Zeilen mit `status='abgeschlossen'` ohne `abgeschlossen_am`/Beleg
     bleiben bewusst geschützt; der Production-Trockenlauf sollte diese Fälle
     getrennt ausweisen (Belege nachtragen oder bewusst behalten).
+11. **Sperrverhalten:** Die Ausführung nimmt kurze Tabellen-SHARE- und
+    Zeilensperren mit `lock_timeout=2s`; hält eine lange Fremdtransaktion
+    dagegen, bricht der Batch fail-closed ab (keine Teillöschung, nächster Lauf
+    setzt idempotent fort) und wird als echter Fehler gemeldet. Nachtfenster
+    und Worker-Zeitbudget sind darauf ausgelegt; keine Production-Ausführung
+    in diesem Auftrag.
 
 ## 7 · Freigabevorschlag für Production (nicht ausgeführt)
 
@@ -297,9 +331,9 @@ Retention-Design.
 
 1. **Unabhängige Abnahme** des PR-Diffs und der lokalen Belege; danach
    getrennte Betreiberfreigabe für Migration `20261225120000_speicher_retention.sql`
-   (nur additive Funktionen; Rollback-Datei liegt daneben). Keine Anwendung in
-   diesem Auftrag. Nach Anwendung Rollen/Schemacache und Funktionen lesend
-   prüfen.
+   (nur additive Abschluss-/Korrektur-Spalten, Funktionen und RPCs;
+   Rollback-Datei liegt daneben). Keine Anwendung in diesem Auftrag. Nach
+   Anwendung Rollen/Schemacache und Funktionen lesend prüfen.
 2. **Verschlüsselte Sicherung außerhalb der DB** vor jeder Bereinigung:
    vorhandene native Supabase-Sicherung plus verschlüsselte logische Kopie über
    `scripts/op01-sicherung.js` mit getrennt verwahrtem Schlüssel; SHA-256
@@ -312,7 +346,9 @@ Retention-Design.
    dokumentieren. Keine Ausführung, wenn RPCs/Schema oder Verbindung unklar sind
    (der Lauf bricht dann fail-closed ab). Alte `status='abgeschlossen'`-Zeilen
    ohne `abgeschlossen_am`/Beleg getrennt ausweisen und nur mit Nachweis über
-   `/api/admin/vorgang-abschliessen` nachtragen oder bewusst behalten.
+   `/api/admin/vorgang-abschliessen` (aktueller Abschluss) bzw. bei
+   historischem Nachweis `/api/admin/vorgang-abschluss-korrigieren`
+   (ausdrückliche Korrektur mit Begründung) nachtragen oder bewusst behalten.
 4. **Aktivierung im Nachtfenster 01:30–04:00 Berlin**, außerhalb Morgen-/Ausgabe-
    fenster: zuerst nur Code/Migration mit Flags AUS; dann
    `HELMUT_RETENTION_EXECUTE=on` und (für den Worker) `HELMUT_RETENTION_AUTO=on`

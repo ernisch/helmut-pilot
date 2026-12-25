@@ -141,6 +141,9 @@ async function main() {
       create table public.office_outputs (
         id text primary key, knowledge_object_id text references public.knowledge_objects(id) on delete set null
       );
+      create table public.matching_results (
+        id text primary key, knowledge_object_id text references public.knowledge_objects(id) on delete cascade
+      );
       create table public.helmut_jobs (
         id uuid primary key default gen_random_uuid(),
         job_type text not null, idempotency_key text not null unique, freshness_window text not null default 'x',
@@ -181,32 +184,33 @@ async function main() {
     psql(null, DB, { datei: migration });
 
     abschnitt("1 · Migration, Rechte, Rollback");
-    check("1.1 Drei Retention-Funktionen + Abschluss-RPC + Abschluss-Spalten angelegt",
+    check("1.1 Drei Retention-Funktionen + Abschluss-/Korrektur-RPC + vier Abschluss-Spalten angelegt",
       zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 3
       && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='helmut_vorgang_abschliessen'") === 1
-      && zahl("select count(*) from information_schema.columns where table_schema='public' and table_name='knowledge_objects' and column_name in ('abgeschlossen_am','abschluss_beleg')") === 2);
+      && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='helmut_vorgang_abschluss_korrigieren'") === 1
+      && zahl("select count(*) from information_schema.columns where table_schema='public' and table_name='knowledge_objects' and column_name in ('abgeschlossen_am','abschluss_beleg','abschluss_korrigiert_am','abschluss_korrektur_grund')") === 4);
     check("1.2 SECURITY INVOKER und nur service_role berechtigt",
       psql(`select bool_and(not prosecdef
         and has_function_privilege('service_role', oid, 'execute')
         and not has_function_privilege('anon', oid, 'execute')
         and not has_function_privilege('authenticated', oid, 'execute'))
         from pg_proc where pronamespace='public'::regnamespace
-          and (proname like 'helmut_retention_%' or proname='helmut_vorgang_abschliessen');`) === "t");
+          and (proname like 'helmut_retention_%' or proname in ('helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren'));`) === "t");
     check("1.3 Wiederholte Anwendung ist harmlos", (() => {
       try { psql(null, DB, { datei: migration }); return true; } catch { return false; }
     })());
     psql(null, DB, { datei: rollback });
     check("1.4 Rollback entfernt Funktionen/RPC/Abschluss-Spalten, nicht die Tabellen",
       zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 0
-      && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='helmut_vorgang_abschliessen'") === 0
-      && zahl("select count(*) from information_schema.columns where table_schema='public' and table_name='knowledge_objects' and column_name in ('abgeschlossen_am','abschluss_beleg')") === 0
+      && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname in ('helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren')") === 0
+      && zahl("select count(*) from information_schema.columns where table_schema='public' and table_name='knowledge_objects' and column_name in ('abgeschlossen_am','abschluss_beleg','abschluss_korrigiert_am','abschluss_korrektur_grund')") === 0
       && zahl("select count(*) from information_schema.tables where table_name='raw_documents'") === 1);
     psql(null, DB, { datei: rollback });
     check("1.5 Rollback ist wiederholbar", true);
     psql(null, DB, { datei: migration });
     check("1.6 Erneute Anwendung nach Rollback erfolgreich",
       zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 3
-      && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='helmut_vorgang_abschliessen'") === 1);
+      && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname in ('helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren')") === 2);
 
     // ── Synthetische Daten ─────────────────────────────────────────────────────
     const rid = (n) => "rd-" + String(n).padStart(64, "0");
@@ -217,9 +221,18 @@ async function main() {
       (id, vorgang_id, status, understanding_status, created_at, updated_at)
       values (${lit(id)}, ${lit(vorgang)}, ${lit(status)}, ${lit(us)},
         now() - interval '${alterTage} days', now() - interval '${alterTage} days');`);
-    const schliesseViaRpc = (vorgang, alterTage, beleg = "Beleg " + vorgang) =>
+    const schliesseAktuell = (vorgang, beleg = "Beleg " + vorgang) =>
       psql(`select geaenderte_zeilen||'|'||status||'|'||abschluss_beleg from public.helmut_vorgang_abschliessen(
-        ${lit(vorgang)}, ${lit(beleg)}, now() - interval '${alterTage} days');`);
+        ${lit(vorgang)}, ${lit(beleg)});`);
+    const korrigiereViaRpc = (vorgang, alterTage, beleg = "Beleg " + vorgang,
+      grund = "Historischer Abschlussnachweis") =>
+      psql(`select geaenderte_zeilen||'|'||status||'|'||abschluss_beleg from public.helmut_vorgang_abschluss_korrigieren(
+        ${lit(vorgang)}, ${lit(beleg)}, now() - interval '${alterTage} days', ${lit(grund)});`);
+    const schliesseViaRpc = (vorgang, alterTage, beleg = "Beleg " + vorgang) => {
+      const regulaer = schliesseAktuell(vorgang, beleg);
+      if (!/^[1-9]\d*\|abgeschlossen\|/.test(regulaer)) return regulaer;
+      return korrigiereViaRpc(vorgang, alterTage, beleg);
+    };
 
     abschnitt("2 · Datenbestand aufbauen");
     // Telemetrie / technische Protokolle
@@ -265,8 +278,15 @@ async function main() {
     }
     psql(`insert into public.document_findings(raw_document_id) values (${lit(rid(1))}), (${lit(rid(5))});`);
     insKo("ko-old", "vg-old", "neu", "complete", 40);
-    check("2.2 Regulärer Abschluss-RPC setzt Status/Zeitpunkt/Beleg",
-      /^1\|abgeschlossen\|Beleg vg-old$/.test(schliesseViaRpc("vg-old", 40)));
+    const regulaerOld = schliesseAktuell("vg-old", "Beleg vg-old");
+    const korrekturOld = korrigiereViaRpc("vg-old", 40, "Beleg vg-old");
+    check("2.2 Regulärer Abschluss + ausdrückliche Rückdatierung setzen Status/Zeitpunkt/Beleg",
+      /^1\|abgeschlossen\|Beleg vg-old$/.test(regulaerOld)
+      && /^1\|abgeschlossen\|Beleg vg-old$/.test(korrekturOld)
+      && zahl(`select count(*) from public.knowledge_objects where id='ko-old'
+        and status='abgeschlossen' and abgeschlossen_am < now()-interval '39 days'
+        and abschluss_beleg='Beleg vg-old' and abschluss_korrigiert_am is not null
+        and abschluss_korrektur_grund='Historischer Abschlussnachweis'`) === 1);
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       values ('ko-old', ${lit(rid(1))});`);
     // aktiver alter Vorgang + verknüpftes Rohdokument -> bleibt
@@ -307,6 +327,11 @@ async function main() {
       (knowledge_object_id, ko_version, raw_document_id, raw_source_version_id,
        raw_source_version_sha256, quellen_count, manifest_sha256)
       values ('ko-geschuetzt', 1, ${lit(rid(6))}, ${lit(roh(6, hA))}, ${lit(hB)}, 1, ${lit(hB)});`);
+    // Nutzer-Matchingbindung -> bleibt (matching_results in der Schutzliste)
+    insKo("ko-matching-geschuetzt", "vg-matching", "neu", "complete", 400);
+    schliesseViaRpc("vg-matching", 400);
+    psql(`insert into public.matching_results(id, knowledge_object_id)
+      values ('mr-geschuetzt','ko-matching-geschuetzt');`);
     // ein weiterer alter abgeschlossener Vorgang mit eigener Quelle -> beide löschbar
     insKo("ko-old2", "vg-old2", "neu", "complete", 45);
     schliesseViaRpc("vg-old2", 45);
@@ -319,15 +344,54 @@ async function main() {
       && /^1\|abgeschlossen\|Erster Beleg$/.test(
         psql(`select geaenderte_zeilen||'|'||status||'|'||abschluss_beleg
           from public.helmut_vorgang_abschliessen('vg-rpc-test', 'Zweiter Beleg', now());`)
-      ));
+      )
+      && zahl(`select count(*) from public.knowledge_objects where id='ko-rpc-test'
+        and abgeschlossen_am < now()-interval '39 days' and abschluss_korrigiert_am is not null`) === 1);
     const leerBeleg = psql("select * from public.helmut_vorgang_abschliessen('vg-rpc-test', '   ');", DB, { erwarteFehler: true });
     check("2.5 RPC verweigert fehlenden Beleg", /beleg-erforderlich/.test(leerBeleg.fehler || ""));
+    // Regulärer Pfad verweigert jede Rückdatierung; nur der ausdrückliche
+    // Korrektur-RPC mit Begründung darf einen historischen Zeitpunkt setzen.
+    insKo("ko-rpc-backdate", "vg-rpc-backdate", "neu", "complete", 5);
+    const rueck = psql(`select * from public.helmut_vorgang_abschliessen(
+      'vg-rpc-backdate', 'Beleg', now() - interval '40 days');`, DB, { erwarteFehler: true });
+    check("2.5a Regulärer Abschluss verweigert Rückdatierung",
+      /rueckdatierung-nur-korrektur/.test(rueck.fehler || "")
+      && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-backdate' and status='neu'") === 1);
+    const zukunft = psql(`select * from public.helmut_vorgang_abschliessen(
+      'vg-rpc-backdate', 'Beleg', now() + interval '1 hour');`, DB, { erwarteFehler: true });
+    check("2.5b Regulärer Abschluss verweigert Zukunft",
+      /zeitpunkt-in-zukunft/.test(zukunft.fehler || ""));
+    const vorAbschluss = psql(`select * from public.helmut_vorgang_abschluss_korrigieren(
+      'vg-rpc-backdate', 'Beleg', now() - interval '40 days', 'Korrektur');`, DB, { erwarteFehler: true });
+    check("2.5c Korrektur verlangt bereits belegten Abschluss",
+      /nicht-abgeschlossen/.test(vorAbschluss.fehler || ""));
+    check("2.5d Regulärer Abschluss setzt aktuellen Zeitpunkt ohne Korrekturfelder",
+      /^1\|abgeschlossen\|Beleg$/.test(schliesseAktuell("vg-rpc-backdate", "Beleg"))
+      && zahl(`select count(*) from public.knowledge_objects where id='ko-rpc-backdate'
+        and abgeschlossen_am > now()-interval '2 minutes'
+        and abschluss_korrigiert_am is null and abschluss_korrektur_grund is null`) === 1);
+    const leerGrund = psql(`select * from public.helmut_vorgang_abschluss_korrigieren(
+      'vg-rpc-backdate', 'Korrigierter Beleg', now() - interval '40 days', '   ');`, DB, { erwarteFehler: true });
+    check("2.5e Korrektur verlangt Begründung",
+      /begruendung-erforderlich/.test(leerGrund.fehler || ""));
+    check("2.5f Ausdrückliche Korrektur datiert mit Begründung/Beleg zurück",
+      /^1\|abgeschlossen\|Korrigierter Beleg$/.test(
+        korrigiereViaRpc("vg-rpc-backdate", 40, "Korrigierter Beleg", "Amtlicher Nachweis nachgetragen")
+      )
+      && zahl(`select count(*) from public.knowledge_objects where id='ko-rpc-backdate'
+        and abgeschlossen_am < now()-interval '39 days'
+        and abschluss_beleg='Korrigierter Beleg'
+        and abschluss_korrektur_grund='Amtlicher Nachweis nachgetragen'
+        and abschluss_korrigiert_am is not null`) === 1);
     insKo("ko-rpc-aktiv", "vg-rpc-aktiv", "neu", "complete", 40);
     psql(`insert into public.helmut_verstehen_reservierungen(vorgang_id, zustand, updated_at)
       values ('vg-rpc-aktiv', 'reserviert', now());`);
     const aktiv = psql("select * from public.helmut_vorgang_abschliessen('vg-rpc-aktiv', 'Beleg');", DB, { erwarteFehler: true });
-    check("2.6 RPC verweigert Abschluss bei aktiver Reservierung",
+    const aktivKorrektur = psql(`select * from public.helmut_vorgang_abschluss_korrigieren(
+      'vg-rpc-aktiv', 'Beleg', now() - interval '1 day', 'Korrektur');`, DB, { erwarteFehler: true });
+    check("2.6 RPC verweigert Abschluss/Korrektur bei aktiver Reservierung",
       /aktive-reservierung/.test(aktiv.fehler || "")
+      && /aktive-reservierung/.test(aktivKorrektur.fehler || "")
       && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-aktiv' and status='neu' and abgeschlossen_am is null") === 1);
     // Ein bloßer Status ohne Zeitpunkt/Beleg genügt der Retention nicht.
     insKo("ko-ohne-zeit", "vg-ohne-zeit", "abgeschlossen", "complete", 400);
@@ -406,7 +470,7 @@ async function main() {
       Number(karten.source_crawl_telemetry) === 30 && Number(karten.gate_shadow_events) === 20
       && Number(karten.process_runs) === 8 && Number(karten.crawl_runs) === 6
       && Number(karten.briefings) === 2 && Number(karten.llm_usage) === 2
-      && Number(karten.knowledge_objects) === 3
+      && Number(karten.knowledge_objects) === 4
       && Number(karten.helmut_store_quellenplan) === 1
       && Number(karten.helmut_store_rohstand) === 0,
       JSON.stringify(karten));
@@ -493,6 +557,7 @@ async function main() {
       zahl("select count(*) from public.knowledge_objects where id='ko-old'") === 0
       && zahl("select count(*) from public.knowledge_objects where id='ko-old2'") === 0
       && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-test'") === 0
+      && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-backdate'") === 0
       && zahl(`select count(*) from public.raw_documents where id in (${lit(rid(1))},${lit(rid(7))})`) === 0
       && zahl(`select count(*) from public.document_findings where raw_document_id=${lit(rid(1))}`) === 0);
     check("6.8 Aktiver alter Vorgang und verknüpftes Rohdokument bleiben",
@@ -503,6 +568,9 @@ async function main() {
     check("6.9b Status ohne Abschlusszeitpunkt/Beleg bleibt geschützt",
       zahl("select count(*) from public.knowledge_objects where id='ko-ohne-zeit'") === 1
       && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-aktiv' and status='neu'") === 1);
+    check("6.9c matching_results schützt KO und bleibt erhalten",
+      zahl("select count(*) from public.knowledge_objects where id='ko-matching-geschuetzt'") === 1
+      && zahl("select count(*) from public.matching_results where id='mr-geschuetzt'") === 1);
     check("6.10 Geschützter Vorgang mit Quellenfassung bleibt vollständig",
       zahl("select count(*) from public.knowledge_objects where id='ko-geschuetzt'") === 1
       && zahl(`select count(*) from public.raw_documents where id=${lit(rid(6))}`) === 1
@@ -571,9 +639,10 @@ async function main() {
       psql(`select bool_and(has_function_privilege('service_role', oid, 'execute')
         and not has_function_privilege('anon', oid, 'execute')
         and not has_function_privilege('authenticated', oid, 'execute'))
-        from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%';`) === "t");
+        from pg_proc where pronamespace='public'::regnamespace
+          and (proname like 'helmut_retention_%' or proname in ('helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren'));`) === "t");
     check("8.3 Keine Retention-Funktion ist SECURITY DEFINER",
-      psql("select bool_and(not prosecdef) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%';") === "t");
+      psql("select bool_and(not prosecdef) from pg_proc where pronamespace='public'::regnamespace and (proname like 'helmut_retention_%' or proname in ('helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren'));") === "t");
 
     console.log(`\nPASS ${pass}  FAIL ${fail}`);
     if (fail > 0) process.exitCode = 1;

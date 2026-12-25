@@ -129,6 +129,7 @@ function fakeStorage(overrides = {}) {
     check("Lauf innerhalb des Budgets bleibt fertig", r.fertig === true);
   }
   {
+    let uhr = 0;
     const storage = fakeStorage({
       helmutRetentionBereinigen: async () => {
         const e = new Error("Supabase storage timed out after 100ms: /rest/v1/rpc/helmut_retention_bereinigen");
@@ -138,9 +139,76 @@ function fakeStorage(overrides = {}) {
     });
     const r = await L.fuehreAus({
       trockenlauf: false, maxZeilen: 500, deadlineMs: 100, klassen: ["raw_documents"],
-      jetztMs: 0, deps: { storage, now: () => 100 }, env: { HELMUT_RETENTION_EXECUTE: "on" }
+      jetztMs: 0, deps: { storage, now: () => (uhr++ < 2 ? 0 : 100) }, env: { HELMUT_RETENTION_EXECUTE: "on" }
     });
     check("Budget-Timeout am Fensterende ist Teil-Stopp, kein Fehler",
+      r.fertig === false && r.grund === "zeit-oder-batchgrenze");
+  }
+  {
+    let uhr = 0;
+    const storage = fakeStorage({
+      helmutRetentionBereinigen: async () => {
+        throw new Error('duplicate key value violates unique constraint "retention_probe"');
+      }
+    });
+    let fehler = null;
+    try {
+      await L.fuehreAus({
+        trockenlauf: false, maxZeilen: 500, deadlineMs: 100, klassen: ["raw_documents"],
+        jetztMs: 0, deps: { storage, now: () => (uhr++ < 2 ? 0 : 100) }, env: { HELMUT_RETENTION_EXECUTE: "on" }
+      });
+    } catch (e) { fehler = e; }
+    check("SQL-/Constraintfehler nach Budgetende wird nicht als Zeitstopp verschluckt",
+      Boolean(fehler) && /violates unique constraint/.test(fehler.message)
+      && /raw_documents/.test(String(fehler.klasse || "")));
+  }
+  {
+    let uhr = 0;
+    const storage = fakeStorage({
+      helmutRetentionBereinigen: async () => {
+        throw new Error("transaction aborted due to serialization failure");
+      }
+    });
+    let fehler = null;
+    try {
+      await L.fuehreAus({
+        trockenlauf: false, maxZeilen: 500, deadlineMs: 100, klassen: ["raw_documents"],
+        jetztMs: 0, deps: { storage, now: () => (uhr++ < 2 ? 0 : 100) }, env: { HELMUT_RETENTION_EXECUTE: "on" }
+      });
+    } catch (e) { fehler = e; }
+    check("Allgemeiner Abbruch/Fehler mit Wort 'aborted' wird geworfen",
+      Boolean(fehler) && /serialization failure/.test(fehler.message));
+  }
+  {
+    let uhr = 0;
+    const storage = fakeStorage({
+      helmutRetentionBereinigen: async () => {
+        const e = new Error("Supabase storage timed out after 50ms: /rest/v1/rpc/helmut_retention_bereinigen");
+        throw e;
+      }
+    });
+    let fehler = null;
+    try {
+      await L.fuehreAus({
+        trockenlauf: false, maxZeilen: 500, deadlineMs: 10000, klassen: ["raw_documents"],
+        jetztMs: 0, deps: { storage, now: () => (uhr++ < 2 ? 0 : 50) }, env: { HELMUT_RETENTION_EXECUTE: "on" }
+      });
+    } catch (e) { fehler = e; }
+    check("Timeout vor dem Budgetende ist ein echter Fehler (kein Teil-Stopp)",
+      Boolean(fehler) && /timed out after 50ms/.test(fehler.message));
+  }
+  {
+    let uhr = 0;
+    const storage = fakeStorage({
+      helmutRetentionBereinigen: async () => {
+        throw new Error("Supabase storage timed out after 100ms: /rest/v1/rpc/helmut_retention_bereinigen");
+      }
+    });
+    const r = await L.fuehreAus({
+      trockenlauf: false, maxZeilen: 500, deadlineMs: 100, klassen: ["raw_documents"],
+      jetztMs: 0, deps: { storage, now: () => (uhr++ < 2 ? 0 : 100) }, env: { HELMUT_RETENTION_EXECUTE: "on" }
+    });
+    check("Nachweislicher Storage-Timeout am Budgetende ist Teil-Stopp",
       r.fertig === false && r.grund === "zeit-oder-batchgrenze");
   }
   {
