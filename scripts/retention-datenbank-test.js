@@ -1,18 +1,8 @@
 "use strict";
 
 // Retention an echter lokaler PostgreSQL (synthetische Daten, keine Production).
-// Prüft die neue atomare Bereinigung (Migration 20261225120000_speicher_retention)
-// zusammen mit der bestehenden helmut_jobs_bereinigen-Funktion:
-//   * Trockenlauf ist Standard und ändert nichts
-//   * Schutz aktiver/pending/geschützter KOs, Quellenbelege, offener Aufträge
-//   * Kaskaden (Links/Findings/Outbox) und Batchgrenzen
-//   * Idempotenz, Transaktionsabbruch (Rollback) und Rechte/Mandantentrennung
-//   * Schutz von Quellenbelegen (helmut_store-Snapshots), Briefings, Textinhalten
-//
-// Ohne lokalen PostgreSQL (HELMUT_TEST_PG_HOST) meldet der Test OFFEN und
-// beendet sich mit Exit 0 (wie die bestehenden Datenbanktests).
 
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -24,6 +14,7 @@ const PG = {
   passwort: process.env.PGPASSWORD || "helmut"
 };
 const DB = `helmut_retention_db_${process.pid}_${Date.now().toString(36)}`;
+const DB_OHNE = `${DB}_ohne`;
 const PFLICHT = process.env.HELMUT_REQUIRE_PG === "1"
   || (process.env.CI === "true" && process.env.HELMUT_OFFLINE_TEST !== "1");
 let pass = 0, fail = 0, offen = 0;
@@ -49,7 +40,20 @@ function psql(sql, db = DB, { datei = null, timeout = 60000, erwarteFehler = fal
     throw error;
   }
 }
-const zahl = (sql) => Number(psql(sql));
+const zahl = (sql, db = DB) => Number(psql(sql, db));
+
+function psqlStderr(sql, db = DB) {
+  const args = ["-X", "-q", "-w", "-h", PG.host, "-p", String(PG.port), "-U", PG.user,
+    "-d", db, "-tA", "-v", "ON_ERROR_STOP=1", "-c", sql];
+  const r = spawnSync("psql", args, {
+    encoding: "utf8", timeout: 60000, maxBuffer: 16 * 1024 * 1024,
+    env: { PATH: process.env.PATH, LANG: process.env.LANG || "C", TZ: "UTC",
+      PGCONNECT_TIMEOUT: "3", ...(PG.passwort ? { PGPASSWORD: PG.passwort } : {}) },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  if (r.status !== 0) throw Error(String(r.stderr || "psql-stderr-fehlgeschlagen"));
+  return { out: String(r.stdout || "").trim(), err: String(r.stderr || "").trim() };
+}
 
 function voraussetzungFehlt(text) {
   if (PFLICHT) {
@@ -77,7 +81,7 @@ async function main() {
   `, "postgres");
   psql(`drop database if exists ${DB} with (force);`, "postgres");
   psql(`create database ${DB};`, "postgres");
-  let angelegt = true;
+  let angelegt = true, angelegtOhne = false;
   try {
     psql(`
       create table public.helmut_store (
@@ -186,7 +190,6 @@ async function main() {
       alter table public.helmut_store enable row level security;
     `);
 
-    // Bestehende Queue-Bereinigung und die neue Retention-Migration laden.
     psql(null, DB, { datei: path.join(ROOT, "supabase", "migrations", "20260808_jobqueue_bereinigung.sql") });
     const migration = path.join(ROOT, "supabase", "migrations", "20261225120000_speicher_retention.sql");
     const rollback = path.join(ROOT, "supabase", "migrations", "rollback_20261225120000_speicher_retention.sql");
@@ -221,7 +224,6 @@ async function main() {
       zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 3
       && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname in ('helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren')") === 2);
 
-    // ── Synthetische Daten ─────────────────────────────────────────────────────
     const rid = (n) => "rd-" + String(n).padStart(64, "0");
     const hid = (n) => String(n).padStart(64, "0");
     const roh = (n, hash) => `main-rohstand-${hid(n)}-${hash}`;
@@ -244,7 +246,6 @@ async function main() {
     };
 
     abschnitt("2 · Datenbestand aufbauen");
-    // Telemetrie / technische Protokolle
     psql(`insert into public.source_crawl_telemetry(created_at)
       select case when i <= 30 then now() - interval '15 days' else now() - interval '2 days' end
       from generate_series(1, 35) i;`);
@@ -264,14 +265,12 @@ async function main() {
       ('alt-1', now() - interval '400 days'), ('alt-2', now() - interval '366 days'),
       ('frisch-1', now() - interval '30 days'), ('frisch-2', now() - interval '364 days');`);
 
-    // Briefings zweier Mandanten: alte werden bereinigt, frische bleiben.
     psql(`insert into public.briefings(id, user_id, slot, generated_at, created_at) values
       ('bf-alt-a', 'mandat-a', 'mandatsbriefing', now() - interval '31 days', now() - interval '31 days'),
       ('bf-alt-b', 'mandat-b', 'mandatsbriefing', now() - interval '40 days', now() - interval '40 days'),
       ('bf-frisch-a', 'mandat-a', 'mandatsbriefing', now() - interval '2 days', now() - interval '2 days'),
       ('bf-frisch-b', 'mandat-b', 'mandatsbriefing', now() - interval '5 days', now() - interval '5 days');`);
 
-    // Reservierungen: terminale Artikelinhalte werden geleert, geschützte nicht.
     psql(`insert into public.helmut_verstehen_reservierungen
       (vorgang_id, zustand, artikel_inhalt, artikel_archiviert_am, verworfene_artikelinhalte, updated_at) values
       ('rv-fertig-alt','fertig','alter artikeltext', now() - interval '40 days', '{"verworfen"}', now() - interval '40 days'),
@@ -281,7 +280,6 @@ async function main() {
       ('rv-reserviert-alt','reserviert','reservierter text', now() - interval '200 days', '{}', now() - interval '200 days'),
       ('rv-fertig-frisch','fertig','frischer text', now() - interval '1 day', '{}', now() - interval '1 day');`);
 
-    // Raw documents + KOs mit den Schutzfällen.
     for (const [n, alter] of [[1, 40], [2, 40], [3, 40], [4, 10], [5, 40], [6, 40], [7, 40], [8, 40], [9, 40], [10, 40]]) {
       psql(`insert into public.raw_documents(id, created_at) values (${lit(rid(n))}, now() - interval '${alter} days');`);
     }
@@ -298,34 +296,27 @@ async function main() {
         and abschluss_korrektur_grund='Historischer Abschlussnachweis'`) === 1);
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       values ('ko-old', ${lit(rid(1))});`);
-    // aktiver alter Vorgang + verknüpftes Rohdokument -> bleibt
     insKo("ko-aktiv-alt", "vg-aktiv", "neu", "complete", 400);
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       values ('ko-aktiv-alt', ${lit(rid(2))});`);
-    // pending / failed -> bleiben
     insKo("ko-pending-alt", "vg-pending", "pending", "pending", 400);
     psql(`insert into public.knowledge_objects
       (id, vorgang_id, status, understanding_status, created_at, updated_at, abgeschlossen_am, abschluss_beleg)
       values ('ko-failed-alt','vg-failed','abgeschlossen','failed',
         now()-interval '400 days', now()-interval '400 days', now()-interval '400 days', 'Altbeleg');`);
-    // frischer abgeschlossener Vorgang -> bleibt (unter 30 Tagen)
     insKo("ko-frisch-zu", "vg-frisch-zu", "neu", "complete", 10);
     check("2.3 Frischer Abschluss über RPC dokumentiert",
       /^1\|abgeschlossen\|Beleg vg-frisch-zu$/.test(schliesseViaRpc("vg-frisch-zu", 10)));
-    // Familie mit aktivem Geschwister -> beide bleiben
     insKo("ko-familie-a", "vg-familie", "neu", "complete", 400);
     schliesseViaRpc("vg-familie", 400);
     insKo("ko-familie-b", "vg-familie", "neu", "complete", 400);
-    // Nutzerbindung -> bleibt
     insKo("ko-nutzerbindung", "vg-nutzer", "neu", "complete", 400);
     schliesseViaRpc("vg-nutzer", 400);
     psql(`insert into public.decisions(id, knowledge_object_id) values ('dec-1','ko-nutzerbindung');`);
-    // Relation zu aktivem KO -> bleibt
     insKo("ko-relation", "vg-rel", "neu", "complete", 400);
     schliesseViaRpc("vg-rel", 400);
     psql(`insert into public.ko_relations(from_ko_id, to_ko_id, relation_type)
       values ('ko-aktiv-alt','ko-relation','related');`);
-    // geschützter Vorgang mit Quellenfassung in helmut_store -> KO, Link, Archiv bleiben
     insKo("ko-geschuetzt", "vg-geschuetzt", "neu", "complete", 400);
     schliesseViaRpc("vg-geschuetzt", 400);
     psql(`insert into public.helmut_store(id, data, updated_at) values
@@ -336,17 +327,14 @@ async function main() {
       (knowledge_object_id, ko_version, raw_document_id, raw_source_version_id,
        raw_source_version_sha256, quellen_count, manifest_sha256)
       values ('ko-geschuetzt', 1, ${lit(rid(6))}, ${lit(roh(6, hA))}, ${lit(hB)}, 1, ${lit(hB)});`);
-    // Nutzer-Matchingbindung -> bleibt (matching_results in der Schutzliste)
     insKo("ko-matching-geschuetzt", "vg-matching", "neu", "complete", 400);
     schliesseViaRpc("vg-matching", 400);
     psql(`insert into public.matching_results(id, knowledge_object_id)
       values ('mr-geschuetzt','ko-matching-geschuetzt');`);
-    // ein weiterer alter abgeschlossener Vorgang mit eigener Quelle -> beide löschbar
     insKo("ko-old2", "vg-old2", "neu", "complete", 45);
     schliesseViaRpc("vg-old2", 45);
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       values ('ko-old2', ${lit(rid(7))});`);
-    // Regulärer Abschlusspfad: idempotent, Beleg Pflicht, aktive Reservierung sperrt.
     insKo("ko-rpc-test", "vg-rpc-test", "neu", "complete", 40);
     check("2.4 RPC idempotent: erster Abschlusszeitpunkt und Beleg bleiben erhalten",
       /^1\|abgeschlossen\|Erster Beleg$/.test(schliesseViaRpc("vg-rpc-test", 40, "Erster Beleg"))
@@ -358,8 +346,6 @@ async function main() {
         and abgeschlossen_am < now()-interval '39 days' and abschluss_korrigiert_am is not null`) === 1);
     const leerBeleg = psql("select * from public.helmut_vorgang_abschliessen('vg-rpc-test', '   ');", DB, { erwarteFehler: true });
     check("2.5 RPC verweigert fehlenden Beleg", /beleg-erforderlich/.test(leerBeleg.fehler || ""));
-    // Regulärer Pfad verweigert jede Rückdatierung; nur der ausdrückliche
-    // Korrektur-RPC mit Begründung darf einen historischen Zeitpunkt setzen.
     insKo("ko-rpc-backdate", "vg-rpc-backdate", "neu", "complete", 5);
     const rueck = psql(`select * from public.helmut_vorgang_abschliessen(
       'vg-rpc-backdate', 'Beleg', now() - interval '40 days');`, DB, { erwarteFehler: true });
@@ -402,13 +388,10 @@ async function main() {
       /aktive-reservierung/.test(aktiv.fehler || "")
       && /aktive-reservierung/.test(aktivKorrektur.fehler || "")
       && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-aktiv' and status='neu' and abgeschlossen_am is null") === 1);
-    // Ein bloßer Status ohne Zeitpunkt/Beleg genügt der Retention nicht.
     insKo("ko-ohne-zeit", "vg-ohne-zeit", "abgeschlossen", "complete", 400);
-    // unverknüpfte Rohdokumente: alt frei löschbar, alt mit offenem Auftrag geschützt, frisch bleibt
     psql(`insert into public.helmut_jobs(id, job_type, idempotency_key, payload, status, due_at, first_due_at)
       values ('00000000-0000-4000-8000-000000000001', 'document_understanding', 'offener-job',
         ${lit(JSON.stringify({ dokumentIds: [rid(9)] }))}::jsonb, 'wartend', now(), now());`);
-    // Queue: alte erledigte + Outbox werden gelöscht; fehlgeschlagen/wartend/laufend/frisch bleiben
     psql(`insert into public.helmut_jobs(id, job_type, idempotency_key, status, finished_at, created_at, due_at, first_due_at, attempts, max_attempts, last_error)
       values
       ('00000000-0000-4000-8000-000000000010','source_fetch','alt-erledigt','erledigt', now() - interval '20 days', now() - interval '20 days', now() - interval '20 days', now() - interval '20 days', 1, 3, null),
@@ -420,7 +403,6 @@ async function main() {
     psql(`insert into public.helmut_job_outbox(job_id) values
       ('00000000-0000-4000-8000-000000000010'), ('00000000-0000-4000-8000-000000000012');`);
 
-    // helmut_store-Snapshots und -Caches
     psql(`insert into public.helmut_store(id, data, updated_at) values
       (${lit(roh(10, hA))}, '{"version":1}'::jsonb, now() - interval '40 days'),
       (${lit(roh(4, hA))}, '{"version":1}'::jsonb, now() - interval '40 days'),
@@ -450,7 +432,6 @@ async function main() {
       (${lit("main-artikelkontext-" + hB)}, ${lit(JSON.stringify({ zustand: "belegt", beleg: { dokumentId: rid(4) } }))}::jsonb, now() - interval '40 days'),
       ('main-artikelkontext-' || ${lit(hA.replaceAll('a','d'))}, '{"zustand":"luecke","reason":"test"}'::jsonb, now() - interval '40 days'),
       ('main-artikelkontext-' || ${lit(hB.replaceAll('b','e'))}, '{"zustand":"reserviert"}'::jsonb, now() - interval '40 days');`);
-    // offener Auftrag für Bundestag-Quelle bt-3 schützt den Teilbeleg
     psql(`insert into public.helmut_jobs(id, job_type, idempotency_key, payload, status, due_at, first_due_at)
       values ('00000000-0000-4000-8000-000000000020', 'source_fetch', 'bt-offen',
         '{"quelle":{"id":"bt-3"}}'::jsonb, 'laeuft', now(), now());`);
@@ -516,10 +497,8 @@ async function main() {
     check("4.2 Unbekannte Klasse bricht ab", /unbekannte-klasse/.test(unbekannt.fehler || ""));
 
     abschnitt("5 · Atomare Bereinigung mit Batchgrenze");
-    // Erst 5 Telemetriezeilen mit Grenze 2 löschen -> höchstens 2 je Aufruf.
     const b1 = psql("select geloescht from public.helmut_retention_bereinigen('source_crawl_telemetry', false, 2);");
     check("5.1 Batchgrenze 2 wird eingehalten", Number(b1) === 2 && Number(b1) <= 2);
-    // Restliche Klassen in kleinen Batches leeren.
     const klassen = ["source_crawl_telemetry", "gate_shadow_events", "process_runs", "crawl_runs",
       "briefings", "llm_usage", "verstehen_artikelinhalte", "knowledge_objects", "raw_documents",
       "helmut_store_quellenplan", "helmut_store_rohstand", "helmut_store_dipstand",
@@ -676,9 +655,50 @@ async function main() {
     check("8.3 Keine Retention-Funktion ist SECURITY DEFINER",
       psql("select bool_and(not prosecdef) from pg_proc where pronamespace='public'::regnamespace and (proname like 'helmut_retention_%' or proname in ('helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren'));") === "t");
 
+    abschnitt("9 · Optionale Tabelle public.crawl_runs fehlt");
+    psql(`create database ${DB_OHNE} template ${DB};`, "postgres");
+    angelegtOhne = true;
+    psql("drop table public.crawl_runs;", DB_OHNE);
+    check("9.1 Schema ohne crawl_runs angelegt (Tabelle fehlt)",
+      psql("select to_regclass('public.crawl_runs') is null;", DB_OHNE) === "t");
+    psql(`insert into public.source_crawl_telemetry(created_at) values
+      (now() - interval '15 days'), (now() - interval '15 days'), (now() - interval '1 day');`, DB_OHNE);
+    const uebersichtOhne = psql("select klasse||'|'||kandidaten from public.helmut_retention_uebersicht() order by klasse;", DB_OHNE);
+    const kartenOhne = Object.fromEntries(uebersichtOhne.split("\n").filter(Boolean).map((z) => z.split("|")));
+    check("9.2 Übersicht zählt crawl_runs mit 0 und andere Klassen normal",
+      Object.keys(kartenOhne).length === 18 && Number(kartenOhne.crawl_runs) === 0
+      && Number(kartenOhne.source_crawl_telemetry) === 2, JSON.stringify(kartenOhne));
+    const hKand = psqlStderr("select * from public.helmut_retention_kandidaten('crawl_runs');", DB_OHNE);
+    const hBatch = psqlStderr("select trockenlauf||'|'||kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('crawl_runs', false, 50);", DB_OHNE);
+    check("9.3 Hinweis bei fehlender Tabelle, Batch liefert 0/0 ohne Fehler",
+      /klasse crawl_runs uebersprungen \(public\.crawl_runs fehlt\)/.test(hKand.err)
+      && /klasse crawl_runs uebersprungen \(public\.crawl_runs fehlt\)/.test(hBatch.err)
+      && /^(f|false)\|0\|0$/.test(hBatch.out) && hKand.out === "");
+    let trockenFehler = 0, trockenGeloescht = 0;
+    for (const klasse of klassen) {
+      const r = psql(`select trockenlauf||'|'||geloescht from public.helmut_retention_bereinigen(${lit(klasse)});`, DB_OHNE).split("|");
+      if (r[0] !== "t" && r[0] !== "true") trockenFehler += 1;
+      trockenGeloescht += Number(r[1]);
+    }
+    check("9.4 Trockenlauf aller 18 Klassen scheitert ohne crawl_runs nicht und löscht nichts",
+      trockenFehler === 0 && trockenGeloescht === 0);
+    const ohneLauf = Object.fromEntries(klassen.map((k) => [k,
+      Number(psql(`select geloescht from public.helmut_retention_bereinigen(${lit(k)}, false, 50);`, DB_OHNE))]));
+    check("9.5 Batch aller 18 Klassen läuft weiter; andere Klasse löscht, crawl_runs bleibt 0",
+      ohneLauf.source_crawl_telemetry === 2 && ohneLauf.crawl_runs === 0
+      && zahl("select count(*) from public.source_crawl_telemetry where created_at < now()-interval '14 days'", DB_OHNE) === 0);
+    psql("create table public.crawl_runs (id bigint primary key);", DB_OHNE);
+    const kaputtK = psql("select * from public.helmut_retention_kandidaten('crawl_runs');", DB_OHNE, { erwarteFehler: true });
+    const kaputtB = psql("select * from public.helmut_retention_bereinigen('crawl_runs', false, 50);", DB_OHNE, { erwarteFehler: true });
+    check("9.6 Vorhandene kaputte Tabelle wird nicht still übersprungen",
+      /created_at/.test(kaputtK.fehler || "") && /created_at/.test(kaputtB.fehler || ""));
+
     console.log(`\nPASS ${pass}  FAIL ${fail}`);
     if (fail > 0) process.exitCode = 1;
   } finally {
+    if (angelegtOhne) {
+      try { psql(`drop database if exists ${DB_OHNE} with (force);`, "postgres"); } catch { /* best effort */ }
+    }
     if (angelegt) {
       try { psql(`drop database if exists ${DB} with (force);`, "postgres"); } catch { /* best effort */ }
     }

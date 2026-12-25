@@ -26,7 +26,7 @@
 | Geschützte Quellenhistorie | `helmut_ko_quellenfassungen` / `helmut_store`-Rohstände | nein | solange KO/Inhalt erhalten | FK- und Archivschutz; Rohstand erst ohne Referenz und ohne Rohdokument |
 | Quellen-Telemetrie | `source_crawl_telemetry` | nein (technisch) | **14 Tage** | Batch-Purge nach Alter |
 | Gate-Telemetrie | `gate_shadow_events` | nein (technisch) | **14 Tage** | Batch-Purge nach Alter; alte Drain-Bewertung ehrlich unbewertet |
-| Crawl-Läufe | `crawl_runs` / Blob `crawlRuns` | nein (technisch) | **14 Tage** (Tabelle); Blobring größenbegrenzt | Purge nach Alter |
+| Crawl-Läufe | `crawl_runs` / Blob `crawlRuns` | nein (technisch) | **14 Tage** (Tabelle); Blobring größenbegrenzt | Purge nach Alter; fehlt `crawl_runs` (Migration 20260720), 0 Kandidaten + Hinweis |
 | Abgeschlossene technische Aufträge | `helmut_jobs` (`erledigt`), `helmut_job_outbox` | nein (technisch) | **14 Tage** | `helmut_jobs_bereinigen` mit `FOR UPDATE SKIP LOCKED` und direkter Status-/Fristprüfung im DELETE; offen/laufend/fehlgeschlagen bleiben; Outbox per Cascade |
 | Prozess-Laufzeit | `process_runs` / Auth-Blob `processRuns` | nein (technisch) | **14 Tage** | Purge außer `running`; Blob per CAS, laufende Läufe/Zeitstempel erhalten |
 | Fehler-Metadaten | Auth-Blob `systemErrors` | nein (personenbezogen möglich: `userId`) | **7 Tage** | CAS-Bereinigung; Einträge ohne Zeitstempel bleiben |

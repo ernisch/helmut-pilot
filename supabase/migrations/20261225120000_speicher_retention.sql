@@ -1,43 +1,26 @@
 -- Helmut — dauerhafte Speicher-/Retention-Bereinigung (Zielregeln 25.12.2026)
 -- ============================================================================
--- FREIGABEPFLICHTIG: Diese Migration wird in Production NICHT automatisch
--- angewendet (CLAUDE.md §5). Sie ergänzt ausschließlich lesende Kandidaten-
--- auswahl, eine gated, batchweise Bereinigung, vier additive Abschluss-/
--- Korrektur-Spalten, den regulären Abschluss-RPC und den ausdrücklichen
--- Korrektur-RPC sowie eine gehärtete Fassung von helmut_jobs_bereinigen
--- (direkte Zielzeilenbedingung im DELETE). Es wird KEINE Zeile gelöscht und
--- KEINE bestehende Spalte/Tabelle verändert.
---
--- ZIELE (Betreiberauftrag 25.12.2026):
---   Technische Protokolle 14 Tage · erledigte technische Aufträge 14 Tage ·
---   temporäre Zwischenspeicher 7 Tage · Rohdokumente/PDF-Inhalte 30 Tage ·
---   Briefings 30 Tage · abgeschlossene politische Vorgänge 30 Tage nach
---   Abschluss · aktive politische Vorgänge unbegrenzt · Quellenbelege solange
---   für erhaltene Inhalte erforderlich · Kostenbelege 365 Tage.
---
--- SICHERHEIT:
---   * STANDARD IST TROCKENLAUF (p_trockenlauf := true).
---   * Jede Klasse läuft in EINER Transaktion und löscht höchstens
---     p_max_zeilen (Standard 500, hart 1..5000) je Aufruf.
---   * Ausführungsmodus: globale Advisory-Sperre gegen parallele Retention-
---     Läufe, Tabellen-/Referenzsperren gegen Phantom-Inserts, Kandidaten-
---     Zeilen mit FOR UPDATE SKIP LOCKED, danach erneute Prüfung der
---     Invarianten unmittelbar in der Zielzeile (DELETE/UPDATE). KOs werden
---     vor Rohdokumenten bereinigt; Rohdokumente nur ohne jeden KO-Link und
---     ohne offenen Auftrag; Archiv-/Quellenbelege nur ohne erhaltenes
---     Rohdokument und ohne geschützte KO-Quellenfassung.
---   * Nicht gelöscht werden: aktive/wartende/laufende oder fehlgeschlagene
---     Aufträge, aktive/pending/gesperrte Vorgänge, KOs mit geschützter
---     Quellenfassung oder Nutzerbindung, offene Reservierungen, laufende
---     Laufzeilen, offene Quellenpläne und alle unbekannten Tabellen.
---   * SECURITY INVOKER, service_role-only; anon/authenticated gesperrt.
---
+-- FREIGABEPFLICHTIG: nicht automatisch in Production anwenden (CLAUDE.md §5).
+-- Additiv: lesende Kandidaten/Auswahl, gated batchweise Bereinigung, vier
+-- Abschluss-/Korrektur-Spalten, Abschluss-/Korrektur-RPC, gehärtetes
+-- helmut_jobs_bereinigen; keine Zeile wird gelöscht, keine Spalte/Tabelle
+-- verändert.
+-- ZIELE: Technik 14 T · Aufträge 14 T · Zwischenspeicher 7 T · Rohdokumente/
+-- Briefings/abgeschlossene Vorgänge 30 T · aktive Vorgänge unbegrenzt ·
+-- Quellenbelege solange nötig · Kosten 365 T.
+-- SICHERHEIT: Standard Trockenlauf (p_trockenlauf=true), max. p_max_zeilen
+-- (Default 500, 1..5000) je Transaktion; Ausführung mit Advisory-Sperre,
+-- Tabellen-/Referenzsperren, FOR UPDATE SKIP LOCKED und Recheck direkt in
+-- DELETE/UPDATE; KOs vor Rohdokumenten, Rohdokumente nur ohne KO-Link/offenen
+-- Auftrag, Quellenbelege nur ohne erhaltenes Rohdokument/Quellenfassung;
+-- aktive/wartende/laufende/fehlgeschlagene Aufträge, aktive/gesperrte KOs,
+-- offene Reservierungen, laufende Laufzeilen, offene Quellenpläne, unbekannte
+-- Tabellen bleiben. public.crawl_runs ist optional (Migration 20260720 in
+-- Production bewusst nicht angewendet): fehlt die Tabelle, wird nur diese
+-- Klasse mit 0 Kandidaten und Hinweis übersprungen; alle anderen Fehler
+-- bleiben laut. SECURITY INVOKER, service_role-only; anon/authenticated aus.
 -- Rollback: rollback_20261225120000_speicher_retention.sql
--- Voraussetzung: bestehendes Schema einschließlich helmut_store,
--- helmut_jobs, helmut_ko_quellenfassungen, helmut_verstehen_reservierungen,
--- ko_document_links, ko_relations, decisions, topic_memory, interactions,
--- office_outputs, briefings, source_crawl_telemetry, gate_shadow_events,
--- process_runs, crawl_runs, llm_usage.
+-- Voraussetzung: bestehendes Retention-Schema; crawl_runs nur optional.
 begin;
 
 set local lock_timeout = '2s';
@@ -60,11 +43,8 @@ comment on column public.knowledge_objects.abschluss_korrigiert_am is
 comment on column public.knowledge_objects.abschluss_korrektur_grund is
   'Pflicht-Begründung der ausdrücklichen Abschluss-Korrektur; regelmäßiger Abschluss setzt beides nicht.';
 
--- Liefert ausschließlich Kennungen (Text) der aktuellen Bereinigungskandidaten
--- einer Klasse. Rein lesend (STABLE). Ohne p_limit alle Kandidaten (für die
--- Vorschau); mit p_limit bis zur Grenze in fester Reihenfolge. KO-Familien und
--- -Relationskomponenten werden dabei vollständig gebildet und nie zerschnitten;
--- die letzte Komponente kann die Grenze überschreiten (atomare Einheit).
+-- Rein lesende Kandidatenkennungen je Klasse; p_limit begrenzt in fester
+-- Reihenfolge, KO-Familien/Relationskomponenten bleiben vollständig.
 create or replace function public.helmut_retention_kandidaten(
   p_klasse text,
   p_jetzt timestamptz default now(),
@@ -128,6 +108,11 @@ begin
        limit v_limit;
 
   elsif p_klasse = 'crawl_runs' then
+    -- Optionale Tabelle (20260720); nur echte Abwesenheit wird übersprungen.
+    if to_regclass('public.crawl_runs') is null then
+      raise notice 'helmut_retention: klasse crawl_runs uebersprungen (public.crawl_runs fehlt)';
+      return;
+    end if;
     return query
       select c.id::text
         from public.crawl_runs c
@@ -162,13 +147,8 @@ begin
        limit v_limit;
 
   elsif p_klasse = 'knowledge_objects' then
-    -- Basis-Menge: nur belegt abgeschlossene, ungebundene KOs. Familien- und
-    -- Relationskomponenten werden darunter VOLLSTÄNDIG gebildet (auch über
-    -- nicht berechtigte Nachbarn), bevor das Batch-Limit greift. Eine
-    -- Komponente wird nur zurückgegeben, wenn ALLE ihre Mitglieder in der
-    -- Basis-Menge liegen; eine Komponente wird nie zerschnitten. Die letzte
-    -- zurückgegebene Komponente darf die Batchgrenze überschreiten, damit
-    -- auch max_zeilen=1 oder eine große Familie/Relation fortschreitet.
+    -- Nur belegt abgeschlossene, ungebundene KOs; Familien-/Relationskomponenten
+    -- vollständig bilden und nur zurückgeben, wenn alle Mitglieder berechtigt sind.
     select coalesce(array_agg(k.id order by k.id), '{}'::text[])
       into v_seeds
       from public.knowledge_objects k
@@ -237,9 +217,7 @@ begin
     return query select t.id from unnest(v_ergebnis) as t(id) order by t.id;
 
   elsif p_klasse = 'raw_documents' then
-    -- Nur über 30 Tage alte Dokumente ohne JEDEN KO-Link und ohne Bezug in
-    -- offenen/laufenden Aufträgen. document_findings/ko_document_links würden
-    -- per CASCADE mitgelöscht; deshalb ist "kein Link" Pflicht.
+    -- Über 30 Tage alt, kein KO-Link (CASCADE!) und kein offener/laufender Auftrag.
     return query
       with offene as materialized (
         select j.payload::text as text
@@ -348,9 +326,7 @@ begin
       select a.id
         from alt a
         join neueste n on n.praefix = a.praefix and n.source_id = a.source_id
-       -- Nur strikt ältere Stände sind überholt. Alle Stände mit dem jüngsten
-       -- retrievedAt (auch widersprüchliche standHash-Werte) bleiben gemeinsam
-       -- erhalten, damit der Konfliktleser die Quelle weiter verwerfen kann.
+       -- Nur strikt ältere Stände sind überholt; jüngstes retrievedAt bleibt.
        where a.retrieved < n.retrieved
        order by a.id
        limit v_limit;
@@ -462,11 +438,9 @@ $$;
 comment on function public.helmut_retention_uebersicht(timestamptz) is
   'Retention: rein lesende Vorschau der Kandidatenzahlen je Datenklasse. Ändert nichts.';
 
--- Gated, batchweise Bereinigung. STANDARD IST TROCKENLAUF.
--- Ausführung sperrt zuerst die Schutz-Referenztabellen (gegen Phantom-Inserts),
--- dann die Kandidatenzeilen mit FOR UPDATE SKIP LOCKED. Erst danach werden die
--- Invarianten erneut geprüft und jede Zielzeile im DELETE/UPDATE selbst
--- bedingt (keine ungeprüfte ID-Liste aus einem Snapshot).
+-- Gated, batchweise Bereinigung; Standard Trockenlauf. Ausführung sperrt
+-- Schutz-Referenztabellen, dann Kandidaten (FOR UPDATE SKIP LOCKED), prüft
+-- Invarianten erneut und bedingt jede Zielzeile direkt im DELETE/UPDATE.
 create or replace function public.helmut_retention_bereinigen(
   p_klasse text,
   p_trockenlauf boolean default true,
@@ -510,6 +484,14 @@ begin
     'helmut_store_bt_listennachweis','helmut_store_quellenfaelligkeit','helmut_store_artikelkontext'
   ) then
     raise exception 'helmut_retention: unbekannte-klasse';
+  end if;
+
+  -- Optionale Tabelle (20260720): fehlt sie, ist nur diese Klasse leer;
+  -- vorhandene/falsche Schemata oder Rechtefehler laufen bewusst in den Fehler.
+  if p_klasse = 'crawl_runs' and to_regclass('public.crawl_runs') is null then
+    raise notice 'helmut_retention: klasse crawl_runs uebersprungen (public.crawl_runs fehlt)';
+    return query select v_trocken, p_klasse, 0::bigint, 0::bigint, v_jetzt;
+    return;
   end if;
 
   if v_trocken then
@@ -648,11 +630,8 @@ begin
       into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'verstehen_artikelinhalte' then
-    -- Keine Tabellensperre auf den Reservierungen: der aktive Verstehens-CAS
-    -- bleibt für andere Vorgänge schreibfähig. Die Kandidatenzeile selbst
-    -- wird mit FOR UPDATE SKIP LOCKED gesperrt; Zustand/Alter/Inhalt stehen
-    -- danach nochmals direkt im UPDATE. verworfene_artikelinhalte bleibt als
-    -- dauerhafte Fingerabdruck-Sperre gegen erneute bezahlte Aufrufe erhalten.
+    -- Keine Tabellensperre auf Reservierungen (CAS bleibt schreibfähig); Zeile
+    -- FOR UPDATE SKIP LOCKED, Recheck im UPDATE, Fingerabdrücke bleiben.
     with kandidaten as materialized (
       select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
     ), auswahl as materialized (
@@ -675,10 +654,8 @@ begin
       into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'knowledge_objects' then
-    -- Schutz-Referenztabellen gegen parallele Inserts sperren. Auf
-    -- helmut_ko_quellenfassungen ist für service_role bewusst nur SELECT/INSERT
-    -- erlaubt; der Schutz läuft stattdessen über die FK-belegten
-    -- ko_document_links-Zeilen (FOR UPDATE unten) und die erneute Prüfung.
+    -- Schutz-Referenztabellen gegen Phantom-Inserts sperren; Quellenfassungen
+    -- schützen über die FK-belegten ko_document_links-Zeilen und Recheck.
     lock table public.decisions in share mode;
     lock table public.helmut_verstehen_reservierungen in share mode;
     lock table public.interactions in share mode;
@@ -702,9 +679,7 @@ begin
     end loop;
     v_betroffen := cardinality(v_batch);
 
-    -- In-flight-Quellenfassungen halten FOR KEY SHARE auf ihren Link-Zeilen.
-    -- Erst nach dem Sperren aller Links der Kandidaten ist die erneute
-    -- Fassungs-/Link-Prüfung belastbar; neue Links blockiert die Tabellensperre.
+    -- Links der Kandidaten sperren, damit die erneute Fassungs-Prüfung belastbar ist.
     if cardinality(v_batch) > 0 then
       perform 1
         from public.ko_document_links l
@@ -740,9 +715,7 @@ begin
                         where (rel.from_ko_id = k.id or rel.to_ko_id = k.id)
                           and not ((case when rel.from_ko_id = k.id then rel.to_ko_id else rel.from_ko_id end) = any(v_batch)));
 
-    -- Vorgangsfamilien und Relationskomponenten nur gemeinsam löschen: fällt
-    -- ein Geschwister/eine Relation aus der gültigen Menge, wird konservativ
-    -- weiter ausgeschlossen, bis die Menge stabil ist.
+    -- Familien/Relationskomponenten nur gemeinsam löschen; Menge bis stabil.
     loop
       select coalesce(array_agg(g.id order by g.id), '{}'::text[])
         into v_naechste
@@ -792,9 +765,7 @@ begin
     end if;
 
   elsif p_klasse = 'raw_documents' then
-    -- Tabellen-/Referenzsperren gegen parallele Link-, Fassungs- und
-    -- Job-Inserts; anschließend Kandidatenzeilen sperren und alle Bedingungen
-    -- direkt im DELETE erneut prüfen.
+    -- Referenzsperren gegen parallele Inserts; dann Kandidaten und DELETE-Recheck.
     lock table public.helmut_jobs in share mode;
     lock table public.ko_document_links in share mode;
     lock table public.raw_documents in share mode;
@@ -917,8 +888,7 @@ begin
         get diagnostics v_geloescht = row_count;
 
       elsif p_klasse = 'helmut_store_bt_terminstand' then
-        -- Nur strikt ältere Stände sind überholt; alle Stände mit dem jüngsten
-        -- retrievedAt (auch widersprüchliche standHash-Werte) bleiben erhalten.
+        -- Nur strikt ältere Stände sind überholt; jüngstes retrievedAt bleibt.
         delete from public.helmut_store s
          where s.id = any(v_batch)
            and s.id ~ '-bt-terminstand-[a-f0-9]{64}$'
@@ -998,22 +968,16 @@ begin
     end if;
   end if;
 
-  -- v_betroffen ist die Zahl der in DIESEM Batch tatsächlich gesperrten/
-  -- betrachteten Kandidaten; v_geloescht die Zahl der gelöschten/geleerten.
-  -- Sind Kandidaten gesperrt/wegen Komponenten nicht löschbar, ist
-  -- v_betroffen > v_geloescht und der Lauf meldet ehrlich "nicht fertig".
+  -- v_betroffen = betrachtete/gesperrte Kandidaten, v_geloescht = gelöschte;
+  -- v_betroffen > v_geloescht meldet ehrlich "nicht fertig".
   return query select false, p_klasse, v_betroffen, v_geloescht, v_jetzt;
 end $$;
 
 comment on function public.helmut_retention_bereinigen(text, boolean, integer, timestamptz) is
   'Retention: batchweise, atomare Bereinigung je Datenklasse. STANDARD IST TROCKENLAUF. Löscht nur überalterte und nach aktuellen Invarianten freie Zeilen, höchstens p_max_zeilen (max 5000) je Aufruf.';
 
--- Regulärer, belegter Abschluss eines politischen Vorgangs mit Abschlusszeitpunkt.
--- Wird von der Admin-Verwaltung (/api/admin/vorgang-abschliessen) über
--- storage.schliesseVorgangAb aufgerufen; nie automatisch durch ein Modell.
--- Der regelmäßige Pfad akzeptiert nur die aktuelle Zeit (max. ±5 Minuten
--- Uhrendrift); jede weitergehende Rückdatierung ist ausschließlich über den
--- ausdrücklichen Korrektur-RPC mit Begründung zulässig.
+-- Regulärer, belegter Abschluss (/api/admin/vorgang-abschliessen); nur aktuelle
+-- Zeit (±5 min), Rückdatierung ausschließlich über den Korrektur-RPC.
 create or replace function public.helmut_vorgang_abschliessen(
   p_vorgang_id text,
   p_beleg text,
@@ -1053,8 +1017,7 @@ begin
   end if;
 
   perform set_config('lock_timeout', '2s', true);
-  -- Reservationen tabellenweit gegen nebenläufige Reservierung/Übernahme sperren;
-  -- die Prüfung und der KO-Update sind damit eine atomare Einheit.
+  -- Reservierungstabelle sperren: Prüfung und KO-Update bleiben atomar.
   lock table public.helmut_verstehen_reservierungen in share mode;
   if exists (
     select 1 from public.helmut_verstehen_reservierungen rv
@@ -1110,12 +1073,8 @@ end $$;
 comment on function public.helmut_vorgang_abschliessen(text, text, timestamptz) is
   'Belegter Abschluss eines politischen Vorgangs: setzt status=abgeschlossen mit aktuellem Abschlusszeitpunkt und Pflicht-Beleg; atomar gegen Reservierungen gesperrt, idempotent (erster Abschlusszeitpunkt wird erhalten); Rückdatierung nur über helmut_vorgang_abschluss_korrigieren.';
 
--- Ausdrückliches Korrekturverfahren für historische Abschlusszeitpunkte. Nur
--- für bereits belegt abgeschlossene Vorgänge, mit Pflicht-Begründung und
--- atomarer Reservierungssperre; hinterlässt Zeitpunkt und Begründung der
--- Korrektur. Wird von der Admin-Verwaltung über
--- storage.korrigiereVorgangsabschluss / /api/admin/vorgang-abschluss-korrigieren
--- aufgerufen.
+-- Ausdrückliche Rückdatierungs-Korrektur (/api/admin/vorgang-abschluss-korrigieren)
+-- nur für belegt abgeschlossene Vorgänge, mit Pflicht-Begründung und Auditfeldern.
 create or replace function public.helmut_vorgang_abschluss_korrigieren(
   p_vorgang_id text,
   p_beleg text,
@@ -1207,9 +1166,8 @@ end $$;
 comment on function public.helmut_vorgang_abschluss_korrigieren(text, text, timestamptz, text) is
   'Ausdrückliche Rückdatierungs-Korrektur eines bereits belegt abgeschlossenen Vorgangs mit Pflicht-Begründung; atomar gegen Reservierungen gesperrt, hinterlässt Korrekturzeitpunkt/-grund.';
 
--- Bestehende Auftragsbereinigung mit direkt im DELETE erneut geprüfter
--- Zielzeilenbedingung (Status erledigt + Frist) statt reiner ID-Liste. Die
--- Kandidaten werden weiterhin mit FOR UPDATE SKIP LOCKED gesperrt.
+-- Bestehende Auftragsbereinigung: Zielzeilenbedingung direkt im DELETE,
+-- Kandidaten weiterhin FOR UPDATE SKIP LOCKED.
 create or replace function public.helmut_jobs_bereinigen(
   p_aelter_als_tage integer default 14,
   p_trockenlauf     boolean default true,
@@ -1287,9 +1245,5 @@ end $$;
 notify pgrst, 'reload schema';
 commit;
 
--- Nachpruefung (lesend):
---   select * from public.helmut_retention_uebersicht();
---   select * from public.helmut_retention_bereinigen('source_crawl_telemetry');            -- Trockenlauf
---   select * from public.helmut_retention_bereinigen('source_crawl_telemetry', false, 500); -- löscht wirklich
---   select * from public.helmut_vorgang_abschliessen('vg-…', 'Beleg (z. B. amtliche Drucksache/Quelle)');
---   select * from public.helmut_vorgang_abschluss_korrigieren('vg-…', 'Beleg', '2026-01-31T00:00:00Z', 'Begründung der historischen Korrektur');
+-- Nachpruefung (lesend): helmut_retention_uebersicht() und
+-- helmut_retention_bereinigen('source_crawl_telemetry') (Trockenlauf).
