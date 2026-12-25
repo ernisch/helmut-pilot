@@ -118,3 +118,17 @@ Health Watch 00:42 Uhr Berlin meldet die drei alten Befunde nicht mehr; neu war
 anhielt. Blockierend war der alte `source_fetch`-Fehler `quellenkontext-hostwechsel`
 (24.12. 18:16 Uhr, durch #1836 behoben). Fix in PR #1845 (Ausnahmeliste +
 Regressionstest); danach nächster regulärer Quellenlauf und Health-Watch-Nachweis.
+
+## Wirkungsnachweis nach Übernahme (25.12.2026)
+
+- 00:26:12 Uhr Berlin App auf `6c05ad4f`; 00:40:24 Uhr Worker auf `6c05ad4f` bestätigt.
+- 00:42 Uhr Health Watch: die drei alten Befunde und der folgende `quellenlauf-veraltet`-Befund
+  waren bereits weg; letzterer kam vom alten `quellenkontext-hostwechsel`-Fehler, der die
+  Automatik anhielt (Fix PR #1845).
+- 01:10:24 Uhr Worker und 01:10:39 Uhr App auf `f7eaffae` (Rückweg `6c05ad4f` bestätigt);
+  01:12 Uhr Health Watch: `betrieb in Ordnung.`; Quellenlauf
+  `cron-crawl-20261225000001-il66m` `success` (29 verarbeitet, 0 Fehler, 2 vertagt).
+- Live-Queue `zustand=gruen`: 0 aktuelle Endfehler, 0 aktuelle Blockierte; sichtbar bleiben
+  2.575 historische Endfehler, 665 historische Blockierte, 12 externe Rechtefälle, 2 Nur-Titel.
+- Offen bleibt ausschließlich der Betreiberblocker `speicherzusage-nahe-grenze` samt der oben
+  genannten Daten-/Rechte-/Entsperr-Entscheidungen.
