@@ -228,7 +228,7 @@ keine Production-Zugänge, keine bezahlten Modellaufrufe. Keine Vollläufe.
 | `scripts/health-watch-test.js` | 28/28 |
 | `scripts/mandantentrennung-test.js` / `cross-tenant-security-test.js` | 20/20 · 41/41 |
 | `scripts/llm-usage-relational-test.js` / `speicher-schutz-test.js` / `werkzeug-lesefehler-test.js` | 44/44 · 31/31 · 43/43 |
-| Lokaler Prüfstand `pilot-paketerholung --ki simuliert` (Lage, Radar, Morgenbriefing, Büro, verspätete Pflichtquelle/Artikelauftrag, Teilversorgung) | **BESTANDEN 26/26**, 35,8 s, 0 USD, 8 simulierte Modellaufrufe; Beleg `.helmut-lokal/berichte/2026-12-25T13-29-39-726Z-pilot-paketerholung` (lokal, ignoriert) |
+| Lokaler Prüfstand `pilot-paketerholung --ki simuliert` (Lage, Radar, Morgenbriefing, Büro, verspätete Pflichtquelle/Artikelauftrag, Teilversorgung) | **BESTANDEN 26/26** am Sicherheits-Korrekturstand `8a055dc0`, 39,4 s, 0 USD, 8 simulierte Modellaufrufe; Beleg `.helmut-lokal/berichte/2026-12-25T15-03-00-624Z-pilot-paketerholung` (lokal, ignoriert) |
 
 Nicht gewertet: `understanding-recovery-test.js` bricht in diesem lokalen
 Starter am vorbestehenden Netzschutz-Preload ab, weil der Test absichtlich
