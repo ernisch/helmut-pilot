@@ -139,6 +139,35 @@ async function test(name, fn) { if (nurOffene && bestanden.has(name)) return; aw
       A.equal(w.q.alle()[0].payload.artikelVerarbeitungszustand, undefined); A.deepEqual(w.fach, []);
     }
   });
+  await test("Direktfassungs-Nachfolge mit eigenem Auszug braucht Originaltext und endet bei Extraktionsfehler als Abseits", async () => {
+    const d = dokument(10, { layout: true, gut: true });
+    d.amtlicheDirektNachfolge = true;
+    const w = welt([d]);
+    const Q = require("../lib/helmut/quellen-auszug");
+    A.equal(Q.brauchtInhalt(d), false);
+    A.equal(Q.brauchtOriginal(d), true);
+    w.reason.set(d.id, "artikeldatum-abweichend");
+    w.negativ();
+    w.deps.vorbereiteGespeicherteInhalte = async ({ dokumente }) => ({ dokumente,
+      befund: dokumente.map(x => ({ id: x.id, status: "luecke", reason: "artikeldatum-abweichend" })),
+      artikelkontextVersorgung: async () => ({ angefordert: false }), fortsetzungOffen: false });
+    const z = await w.pruefe();
+    A.ok(z, "Direktfassungs-Nachfolger mit Extract-Fehler braucht einen Abseits-Zustand");
+    A.equal(z.zustand, "abseits");
+    A.equal(z.grund, "artikeldatum-abweichend");
+    await w.enqueue(d);
+    let letzter;
+    for (let i = 0; i < 3; i++) letzter = await w.run();
+    A.equal(letzter.ausgang, "abseits-geschlossen");
+    A.match(letzter.fehler, /^artikel-abseits: /);
+    A.equal(w.q.alle()[0].status, "fehlgeschlagen");
+    const ohneFlag = clone(d);
+    delete ohneFlag.amtlicheDirektNachfolge;
+    const w2 = welt([ohneFlag]);
+    w2.reason.set(ohneFlag.id, "artikeldatum-abweichend");
+    w2.negativ();
+    A.equal(await w2.pruefe(), null);
+  });
   await test("Fehlende Zielmetadaten fremde Standhashes brauchbarer RSS und widerspruechliche Befunde bleiben ungefaehrdet", async () => {
     const d = dokument(7, { publisher: true }), w = welt([d]);
     for (const change of [x => { delete x.link_type; }, x => { delete x.url; }, x => { x.title = null; }]) {
@@ -234,7 +263,7 @@ async function test(name, fn) { if (nurOffene && bestanden.has(name)) return; aw
     const ungueltig = { ...w.payload(d), dokumente: [d], artikelVerarbeitungszustand: z };
     await A.rejects(() => P.HANDLER.document_understanding({ payload: ungueltig }, w.deps), /artikelinhalt-statt-speicherbindung/);
   });
-  A.equal(count, nurOffene ? 5 : 8); A.deepEqual(verboten, []);
-  console.log(nurOffene ? "5/5 offene Artikel-Abseits-Gruppen bestanden; 3 Erstlauf-PASS wiederverwendet, damaliger Gesamtlauf bleibt FAIL."
-    : "8/8 neue Artikel-Abseits-Gruppen bestanden; keine Produktion, Modelle oder Alttestwiederholung.");
+  A.equal(count, nurOffene ? 6 : 9); A.deepEqual(verboten, []);
+  console.log(nurOffene ? "6/6 offene Artikel-Abseits-Gruppen bestanden; 3 Erstlauf-PASS wiederverwendet, damaliger Gesamtlauf bleibt FAIL."
+    : "9/9 neue Artikel-Abseits-Gruppen bestanden; keine Produktion, Modelle oder Alttestwiederholung.");
 })().catch(e => { console.error(e); process.exitCode = 1; });

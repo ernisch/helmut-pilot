@@ -139,6 +139,16 @@ function resolverDeps({ kandidaten = [], exakt = null, links = {}, fehler = fals
     A.equal(r.length, 1);
     A.equal(r[0].id, "rd-eins");
   });
+  const stubQuelle = await startStub({ links: [{ raw_documents: { id: "rd-zwei", source_type: "ministry" } }] });
+  await pruefe("§1c listKoDocuments fuehrt source_type in der Quellenprojektion", async () => {
+    process.env.SUPABASE_URL = "http://127.0.0.1:" + stubQuelle.port;
+    const r = await storage.listKoDocuments("ko-x", 40);
+    A.equal(r.length, 1);
+    A.equal(r[0].source_type, "ministry");
+    const url = new URL(stubQuelle.anfragen[0].slice(4), process.env.SUPABASE_URL);
+    A.match(url.searchParams.get("select") || "", /raw_documents\([^)]*\bsource_type\b/);
+  });
+  stubQuelle.server.close();
   await pruefe("Bestandslink wird gezielt und ohne Artikelinhalt gelesen", async () => {
     const id = "rd-" + "a".repeat(64);
     const koId = "ko-vg-altbestand";
@@ -240,6 +250,31 @@ function resolverDeps({ kandidaten = [], exakt = null, links = {}, fehler = fals
     const a = await resolveVorgang(c, deps, {});
     A.equal(a.resolution, "neu");          // keine Treffer -> neu, wie zuvor
     A.equal(a.bestandsDokumente.length, 0); // leer wurde ehrlich als leer gelesen
+  });
+
+  await pruefe("§10 amtliche Direktfassung bindet den Bestand an source_type der KO-Quelle", async () => {
+    const alt = { id: "rd-" + "a".repeat(64),
+      url: "https://www.bundesregierung.de/breg-de/aktuelles/synthetischer-test-1234567",
+      canonical_url: "https://www.bundesregierung.de/breg-de/aktuelles/synthetischer-test-1234567",
+      title: "Synthetischer amtlicher Bericht", source_id: "bundesregierung", source_type: "ministry",
+      source_name: "Bundesregierung", link_type: "direct", published_at: "2020-01-01T10:00:00.000Z" };
+    const neu = { ...alt, published_at: "2020-01-02T10:00:00.000Z",
+      amtlicheDirektNachfolge: true, raw: { retrievalPathId: "rp-bundesregierung" } };
+    const cluster = { documents: [neu], anchors: [],
+      quellenRest: { auftragId: "synthetischer-auftrag", dokumentIds: [alt.id] } };
+    const ziel = { ko_id: "ko-vg-direkt", vorgang_id: "vg-direkt", ko_version: 1 };
+    const existing = { id: "ko-vg-direkt", vorgang_id: "vg-direkt", ko_version: 1,
+      source_document_count: 1, status: "neu", understanding_status: "complete" };
+    const deps = { findeAmtlicheDirektfassung: async () => ziel,
+      getExistingStreng: async () => existing, listVorgangDocuments: async () => [alt] };
+    const ok = await resolveVorgang(cluster, deps, {});
+    A.equal(ok.resolution, "bestand");
+    A.equal(ok.begruendung, "amtliche-direktfassung");
+    const { source_type: _ohneTyp, ...ohneTyp } = alt;
+    const fehlt = await resolveVorgang(cluster,
+      { ...deps, listVorgangDocuments: async () => [ohneTyp] }, {});
+    A.equal(fehlt.resolution, "bestand-lesefehler");
+    A.equal(fehlt.begruendung, "amtliche-direktfassung-bestand-nicht-bestaetigt");
   });
 
   // ── (C) Planung fail closed ─────────────────────────────────────────────────────────────

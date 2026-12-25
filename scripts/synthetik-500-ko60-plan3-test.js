@@ -468,7 +468,7 @@ async function main() {
       const linked = W.baueLeseAdapter(w).deps.listVorgangDocuments(full.id)[0];
       const projected = Object.fromEntries(W.LINKED_SOURCE_FIELDS.map(k => [k, doc.version[k]]));
       assert.deepEqual(linked, require("../lib/helmut/quellen-auszug").geleseneQuelle(projected));
-      assert.equal(Object.hasOwn(linked, "source_type"), false); assert.equal(Object.hasOwn(linked, "raw"), false);
+      assert.equal(linked.source_type, doc.version.source_type); assert.equal(Object.hasOwn(linked, "raw"), false);
       assert.equal(Object.hasOwn(linked, "retrieved_at"), false); assert.equal(Object.hasOwn(linked, "quellenauszug_beleg"), false);
       assert.equal(linked.summary, doc.version.summary); assert.deepEqual(linked.dip_quellfelder, doc.version.dip_quellfelder);
       for (const mutate of [x => { delete x.documents[0].version.dip_quellfelder; },
