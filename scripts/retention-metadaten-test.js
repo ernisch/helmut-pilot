@@ -1,8 +1,6 @@
 "use strict";
 
-// Retention-Metadatenleser: vollständige Pagination und FAIL CLOSED bei
-// Lesefehlern oder abgeschnittenen Seiten. Nur lokaler synthetischer HTTP-Server
-// (Loopback), keine echten Daten, kein Production-Zugriff.
+// Retention-Metadaten: Pagination/Fail-Closed (lokaler synthetischer HTTP-Server).
 
 const assert = require("node:assert/strict");
 const http = require("node:http");
@@ -147,6 +145,9 @@ test("Retention-Metadaten werden vollständig paginiert und schützen offene Auf
   const rawSeiten = anfragen.filter((u) => u.includes("/rest/v1/raw_documents?"));
   assert.ok(rawSeiten.length >= 2 && rawSeiten.some((u) => /offset=1000/.test(u)),
     "Seitenabruf mit Offset muss belegt sein");
+  const koAnfrage = anfragen.find((u) => u.includes("/rest/v1/knowledge_objects?"));
+  assert.ok(koAnfrage && koAnfrage.includes("abgeschlossen_am") && koAnfrage.includes("abschluss_beleg"),
+    "Abschlussfelder für 90-Tage-Regel");
   assert.ok(anfragen.filter((u) => u.includes("/rest/v1/helmut_jobs?")).every((u) =>
     /status=in\.\(wartend,laeuft\)/.test(u)), "Auftragsleser darf nur offene/laufende Aufträge laden");
 });

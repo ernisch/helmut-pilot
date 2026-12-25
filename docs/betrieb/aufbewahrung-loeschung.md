@@ -21,17 +21,17 @@
 | Datenklasse | Tabelle/Feld | Art. 9 DSGVO? | Ziel-Aufbewahrung | Löschmechanik / Schutz |
 |---|---|---|---|---|
 | Quellen-Inhalt (minimiert) | `raw_documents` | nein (kann Personen in Schlagzeilen nennen) | **30 Tage** | Purge nur ohne KO-Link, ohne Quellenfassung und ohne Bezug in offenem Auftrag; Cascade auf `document_findings`/Links |
-| Politische Analyse | `knowledge_objects` | **JA — besonders schutzbedürftig** | **30 Tage nach belegtem Abschluss**; aktive Vorgänge unbegrenzt | Nur `status='abgeschlossen'` + `understanding_status='complete'` + `abgeschlossen_am` + nichtleerer `abschluss_beleg` (regulärer Abschluss nur aktuelle Zeit; Rückdatierung nur ausdrücklicher Korrektur-RPC mit Begründung); Vorgangsfamilie gemeinsam; geschützte Quellenfassungen, Relationen zu aktiven KOs und Nutzerbindungen (`decisions`, `topic_memory`, `interactions`, `office_outputs`, `matching_results`) sperren |
+| Politische Analyse | `knowledge_objects` | **JA — besonders schutzbedürftig** | **90 Tage nach belegtem Abschluss**; aktive Vorgänge unbegrenzt | Nur `status='abgeschlossen'` + `understanding_status='complete'` + `abgeschlossen_am` + nichtleerer `abschluss_beleg` (regulärer Abschluss nur aktuelle Zeit; Rückdatierung nur ausdrücklicher Korrektur-RPC mit Begründung); Vorgangsfamilie gemeinsam; geschützte Quellenfassungen, Relationen zu aktiven KOs und Nutzerbindungen (`decisions`, `topic_memory`, `interactions`, `office_outputs`, `matching_results`) sperren |
 | Provenienz | `ko_document_links`, `document_findings` | nein (Ableitung) | folgt Parent | Kaskade mit Parent; `helmut_ko_quellenfassungen` sperrt |
 | Geschützte Quellenhistorie | `helmut_ko_quellenfassungen` / `helmut_store`-Rohstände | nein | solange KO/Inhalt erhalten | FK- und Archivschutz; Rohstand erst ohne Referenz und ohne Rohdokument |
-| Quellen-Telemetrie | `source_crawl_telemetry` | nein (technisch) | **14 Tage** | Batch-Purge nach Alter |
-| Gate-Telemetrie | `gate_shadow_events` | nein (technisch) | **14 Tage** | Batch-Purge nach Alter; alte Drain-Bewertung ehrlich unbewertet |
-| Crawl-Läufe | `crawl_runs` / Blob `crawlRuns` | nein (technisch) | **14 Tage** (Tabelle); Blobring größenbegrenzt | Purge nach Alter; fehlt `crawl_runs` (Migration 20260720), 0 Kandidaten + Hinweis |
+| Quellen-Telemetrie | `source_crawl_telemetry` | nein (technisch) | **30 Tage** | Batch-Purge nach Alter |
+| Gate-Telemetrie | `gate_shadow_events` | nein (technisch) | **30 Tage** | Batch-Purge nach Alter; alte Drain-Bewertung ehrlich unbewertet |
+| Crawl-Läufe | `crawl_runs` / Blob `crawlRuns` | nein (technisch) | **30 Tage** (Tabelle); Blobring größenbegrenzt | Purge nach Alter; fehlt `crawl_runs` (Migration 20260720), 0 Kandidaten + Hinweis |
 | Abgeschlossene technische Aufträge | `helmut_jobs` (`erledigt`), `helmut_job_outbox` | nein (technisch) | **14 Tage** | `helmut_jobs_bereinigen` mit `FOR UPDATE SKIP LOCKED` und direkter Status-/Fristprüfung im DELETE; offen/laufend/fehlgeschlagen bleiben; Outbox per Cascade |
-| Prozess-Laufzeit | `process_runs` / Auth-Blob `processRuns` | nein (technisch) | **14 Tage** | Purge außer `running`; Blob per CAS, laufende Läufe/Zeitstempel erhalten |
+| Prozess-Laufzeit | `process_runs` / Auth-Blob `processRuns` | nein (technisch) | **30 Tage** | Purge außer `running`; Blob per CAS, laufende Läufe/Zeitstempel erhalten |
 | Fehler-Metadaten | Auth-Blob `systemErrors` | nein (personenbezogen möglich: `userId`) | **7 Tage** | CAS-Bereinigung; Einträge ohne Zeitstempel bleiben |
-| Kosten/Audit | `llm_usage` / Auth-Blob `llmUsage` | nein | **365 Tage** | Purge nur `llm_usage` nach Alter; Rechnungen/Finanzunterlagen liegen außerhalb der DB und bleiben gesetzlich aufbewahrt |
-| Nutzer-Ausgabe | `briefings` (payload) | **JA (politisches Profil)** | **30 Tage** | Purge nach Alter; Mandantentrennung bleibt erhalten; `deleteProfileDataV3` bleibt |
+| Kosten/Audit | `llm_usage` / Auth-Blob `llmUsage` | nein | **365 Tage** | Purge nur `llm_usage` nach Alter; Auth-`llmUsage` nur Ring (max. 5000), nicht altersbereinigt (Befund); Rechnungen/Finanzunterlagen außerhalb der DB, gesetzlich aufbewahrt |
+| Nutzer-Ausgabe | `briefings` (payload) | **JA (politisches Profil)** | **90 Tage** | Purge nach Alter; Mandantentrennung bleibt erhalten; `deleteProfileDataV3` bleibt |
 | Temporäre Plan-/Teilbelege | `helmut_store` Quellenplan (fertig), BT-Originalteile | nein | **7 Tage** | nur fertige Pläne bzw. ohne offenen Auftrag der Quelle |
 | Zwischengespeicherte Artikelinhalte | `helmut_verstehen_reservierungen.artikel_inhalt`, `artikel_archiviert_am` | **JA (Artikeltext)** | **30 Tage nach terminalem Abschluss** | Kandidatenzeile `FOR UPDATE SKIP LOCKED`; nur Text/Archivzeitpunkt leeren (Zustand/Alter im UPDATE erneut geprüft); `verworfene_artikelinhalte`-Fingerabdrücke bleiben dauerhaft; Zeile/CAS-Zustand bleibt; offen/reserviert/unbekannt unangetastet |
 | Weitere Quellenbelege | `helmut_store` DIP/BT-Stände, Quellenquittungen, Artikelkontext, `quellenplan` | nein | solange erforderlich | nur überholte/verwaiste Stände; BT-Stände mit gleichem jüngstem `retrievedAt` bleiben gemeinsam; vorhandene Rohdokumente/Aufträge/negative Belege schützen |
@@ -46,10 +46,10 @@ Die Matrix ist maschinenlesbar in `lib/helmut/retention.js` (`DATA_CLASSES`,
   Aktualität und Dedup-Fenster (14 Tage) deutlich darunter liegen; die Analyse bleibt
   separat erhalten, solange sie fachlich aktiv ist. Gebundene Originale bleiben als
   Quellenbeleg erhalten.
-- **knowledge_objects nur abgeschlossen + 30 Tage:** aktive Vorgänge sind fachlich
+- **knowledge_objects nur abgeschlossen + 90 Tage:** aktive Vorgänge sind fachlich
   relevant und bleiben unbegrenzt. Ein Vorgang wird erst nach ausdrücklichem Abschluss
   und vollständig verstanden bereinigt; Schutzbelege und Nutzerbindungen gehen vor.
-- **Technische Telemetrie 14 Tage / Fehler 7 / temporäre Zwischenspeicher 7:** deckt
+- **Technische Telemetrie 30 Tage / Fehler 7 / temporäre Zwischenspeicher 7:** deckt
   Betriebsdiagnose, aktuelle Läufe und Wiederaufnahme; ältere Werte werden nicht
   benötigt und sind datensparsam (personenbezogene Anteile möglich).
 - **Kosten 365 Tage:** Betriebs-/Kostenkontrolle. Tatsächliche Rechnungen und

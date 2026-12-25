@@ -1,6 +1,6 @@
 "use strict";
 
-// Retention an echter lokaler PostgreSQL (synthetische Daten, keine Production).
+// Retention an lokaler PostgreSQL (synthetisch).
 
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -224,6 +224,8 @@ async function main() {
       zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname like 'helmut_retention_%'") === 3
       && zahl("select count(*) from pg_proc where pronamespace='public'::regnamespace and proname in ('helmut_vorgang_abschliessen','helmut_vorgang_abschluss_korrigieren')") === 2);
 
+    const JETZT = psql("select now()::text");
+    const vor = (tage) => `(${lit(JETZT)}::timestamptz - interval '${tage} days')`;
     const rid = (n) => "rd-" + String(n).padStart(64, "0");
     const hid = (n) => String(n).padStart(64, "0");
     const roh = (n, hash) => `main-rohstand-${hid(n)}-${hash}`;
@@ -244,54 +246,74 @@ async function main() {
       if (!/^[1-9]\d*\|abgeschlossen\|/.test(regulaer)) return regulaer;
       return korrigiereViaRpc(vorgang, alterTage, beleg);
     };
+    const schliesseExakt = (vorgang, tage, beleg = "Beleg " + vorgang) => {
+      const regulaer = schliesseAktuell(vorgang, beleg);
+      if (!/^[1-9]\d*\|abgeschlossen\|/.test(regulaer)) return regulaer;
+      return psql(`select geaenderte_zeilen||'|'||status||'|'||abschluss_beleg from public.helmut_vorgang_abschluss_korrigieren(
+        ${lit(vorgang)}, ${lit(beleg)}, ${vor(tage)}, 'Historischer Abschlussnachweis');`);
+    };
 
     abschnitt("2 · Datenbestand aufbauen");
     psql(`insert into public.source_crawl_telemetry(created_at)
-      select case when i <= 30 then now() - interval '15 days' else now() - interval '2 days' end
-      from generate_series(1, 35) i;`);
+      values (${vor(29)}), (${vor(30)}), (${vor(31)});
+      insert into public.source_crawl_telemetry(created_at)
+      select ${vor(40)} from generate_series(1, 10) i;`);
     psql(`insert into public.gate_shadow_events(created_at)
-      select case when i <= 20 then now() - interval '15 days' else now() - interval '1 day' end
-      from generate_series(1, 25) i;`);
+      values (${vor(29)}), (${vor(30)}), (${vor(31)});
+      insert into public.gate_shadow_events(created_at)
+      select ${vor(40)} from generate_series(1, 5) i;`);
     psql(`insert into public.process_runs(run_id, process, status, finished_at, created_at)
-      select 'alt-'||i, 'p', 'success', now() - interval '15 days', now() - interval '15 days' from generate_series(1, 8) i;
+      values
+      ('grenze-29','p','success', ${vor(29)}, ${vor(29)}),
+      ('grenze-30','p','success', ${vor(30)}, ${vor(30)}),
+      ('grenze-31','p','success', ${vor(31)}, ${vor(31)});
       insert into public.process_runs(run_id, process, status, finished_at, created_at)
-        values ('alt-running','p','running', null, now() - interval '100 days');
+      select 'alt-'||i, 'p', 'success', ${vor(40)}, ${vor(40)} from generate_series(1, 5) i;
       insert into public.process_runs(run_id, process, status, finished_at, created_at)
-        values ('frisch','p','success', now() - interval '1 day', now() - interval '1 day');`);
+        values ('alt-running','p','running', null, ${vor(100)});
+      insert into public.process_runs(run_id, process, status, finished_at, created_at)
+        values ('frisch','p','success', ${vor(1)}, ${vor(1)});`);
     psql(`insert into public.crawl_runs(created_at)
-      select case when i <= 6 then now() - interval '15 days' else now() - interval '1 day' end
-      from generate_series(1, 9) i;`);
+      values (${vor(29)}), (${vor(30)}), (${vor(31)});
+      insert into public.crawl_runs(created_at)
+      select ${vor(40)} from generate_series(1, 4) i;`);
     psql(`insert into public.llm_usage(id, created_at) values
-      ('alt-1', now() - interval '400 days'), ('alt-2', now() - interval '366 days'),
-      ('frisch-1', now() - interval '30 days'), ('frisch-2', now() - interval '364 days');`);
+      ('alt-400', ${vor(400)}), ('alt-366', ${vor(366)}),
+      ('frisch-364', ${vor(364)}), ('frisch-365', ${vor(365)});`);
 
     psql(`insert into public.briefings(id, user_id, slot, generated_at, created_at) values
-      ('bf-alt-a', 'mandat-a', 'mandatsbriefing', now() - interval '31 days', now() - interval '31 days'),
-      ('bf-alt-b', 'mandat-b', 'mandatsbriefing', now() - interval '40 days', now() - interval '40 days'),
-      ('bf-frisch-a', 'mandat-a', 'mandatsbriefing', now() - interval '2 days', now() - interval '2 days'),
-      ('bf-frisch-b', 'mandat-b', 'mandatsbriefing', now() - interval '5 days', now() - interval '5 days');`);
+      ('bf-89-a', 'mandat-a', 'mandatsbriefing', ${vor(89)}, ${vor(89)}),
+      ('bf-90-a', 'mandat-a', 'mandatsbriefing', ${vor(90)}, ${vor(90)}),
+      ('bf-91-a', 'mandat-a', 'mandatsbriefing', ${vor(91)}, ${vor(91)}),
+      ('bf-91-b', 'mandat-b', 'mandatsbriefing', ${vor(91)}, ${vor(91)}),
+      ('bf-frisch-a', 'mandat-a', 'mandatsbriefing', ${vor(2)}, ${vor(2)}),
+      ('bf-frisch-b', 'mandat-b', 'mandatsbriefing', ${vor(5)}, ${vor(5)});`);
 
     psql(`insert into public.helmut_verstehen_reservierungen
       (vorgang_id, zustand, artikel_inhalt, artikel_archiviert_am, verworfene_artikelinhalte, updated_at) values
-      ('rv-fertig-alt','fertig','alter artikeltext', now() - interval '40 days', '{"verworfen"}', now() - interval '40 days'),
-      ('rv-aufgegeben-alt','aufgegeben','alter text 2', now() - interval '40 days', '{}', now() - interval '40 days'),
-      ('rv-unbekannt-alt','unbekannt','benoetigter text', now() - interval '200 days', '{"verworfen"}', now() - interval '200 days'),
-      ('rv-offen-alt','offen','offener text', now() - interval '200 days', '{}', now() - interval '200 days'),
-      ('rv-reserviert-alt','reserviert','reservierter text', now() - interval '200 days', '{}', now() - interval '200 days'),
-      ('rv-fertig-frisch','fertig','frischer text', now() - interval '1 day', '{}', now() - interval '1 day');`);
+      ('rv-fertig-alt','fertig','alter artikeltext', ${vor(40)}, '{"verworfen"}', ${vor(40)}),
+      ('rv-aufgegeben-alt','aufgegeben','alter text 2', ${vor(40)}, '{}', ${vor(40)}),
+      ('rv-unbekannt-alt','unbekannt','benoetigter text', ${vor(200)}, '{"verworfen"}', ${vor(200)}),
+      ('rv-offen-alt','offen','offener text', ${vor(200)}, '{}', ${vor(200)}),
+      ('rv-reserviert-alt','reserviert','reservierter text', ${vor(200)}, '{}', ${vor(200)}),
+      ('rv-fertig-frisch','fertig','frischer text', ${vor(1)}, '{}', ${vor(1)});`);
 
     for (const [n, alter] of [[1, 40], [2, 40], [3, 40], [4, 10], [5, 40], [6, 40], [7, 40], [8, 40], [9, 40], [10, 40]]) {
-      psql(`insert into public.raw_documents(id, created_at) values (${lit(rid(n))}, now() - interval '${alter} days');`);
+      psql(`insert into public.raw_documents(id, created_at) values (${lit(rid(n))}, ${vor(alter)});`);
     }
+    psql(`insert into public.raw_documents(id, created_at) values
+      (${lit(rid(20))}, ${vor(29)}),
+      (${lit(rid(21))}, ${vor(30)}),
+      (${lit(rid(22))}, ${vor(31)});`);
     psql(`insert into public.document_findings(raw_document_id) values (${lit(rid(1))}), (${lit(rid(5))});`);
-    insKo("ko-old", "vg-old", "neu", "complete", 40);
+    insKo("ko-old", "vg-old", "neu", "complete", 120);
     const regulaerOld = schliesseAktuell("vg-old", "Beleg vg-old");
-    const korrekturOld = korrigiereViaRpc("vg-old", 40, "Beleg vg-old");
+    const korrekturOld = korrigiereViaRpc("vg-old", 120, "Beleg vg-old");
     check("2.2 Regulärer Abschluss + ausdrückliche Rückdatierung setzen Status/Zeitpunkt/Beleg",
       /^1\|abgeschlossen\|Beleg vg-old$/.test(regulaerOld)
       && /^1\|abgeschlossen\|Beleg vg-old$/.test(korrekturOld)
       && zahl(`select count(*) from public.knowledge_objects where id='ko-old'
-        and status='abgeschlossen' and abgeschlossen_am < now()-interval '39 days'
+        and status='abgeschlossen' and abgeschlossen_am < now()-interval '119 days'
         and abschluss_beleg='Beleg vg-old' and abschluss_korrigiert_am is not null
         and abschluss_korrektur_grund='Historischer Abschlussnachweis'`) === 1);
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
@@ -331,19 +353,19 @@ async function main() {
     schliesseViaRpc("vg-matching", 400);
     psql(`insert into public.matching_results(id, knowledge_object_id)
       values ('mr-geschuetzt','ko-matching-geschuetzt');`);
-    insKo("ko-old2", "vg-old2", "neu", "complete", 45);
-    schliesseViaRpc("vg-old2", 45);
+    insKo("ko-old2", "vg-old2", "neu", "complete", 120);
+    schliesseViaRpc("vg-old2", 120);
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       values ('ko-old2', ${lit(rid(7))});`);
-    insKo("ko-rpc-test", "vg-rpc-test", "neu", "complete", 40);
+    insKo("ko-rpc-test", "vg-rpc-test", "neu", "complete", 120);
     check("2.4 RPC idempotent: erster Abschlusszeitpunkt und Beleg bleiben erhalten",
-      /^1\|abgeschlossen\|Erster Beleg$/.test(schliesseViaRpc("vg-rpc-test", 40, "Erster Beleg"))
+      /^1\|abgeschlossen\|Erster Beleg$/.test(schliesseViaRpc("vg-rpc-test", 120, "Erster Beleg"))
       && /^1\|abgeschlossen\|Erster Beleg$/.test(
         psql(`select geaenderte_zeilen||'|'||status||'|'||abschluss_beleg
           from public.helmut_vorgang_abschliessen('vg-rpc-test', 'Zweiter Beleg', now());`)
       )
       && zahl(`select count(*) from public.knowledge_objects where id='ko-rpc-test'
-        and abgeschlossen_am < now()-interval '39 days' and abschluss_korrigiert_am is not null`) === 1);
+        and abgeschlossen_am < now()-interval '119 days' and abschluss_korrigiert_am is not null`) === 1);
     const leerBeleg = psql("select * from public.helmut_vorgang_abschliessen('vg-rpc-test', '   ');", DB, { erwarteFehler: true });
     check("2.5 RPC verweigert fehlenden Beleg", /beleg-erforderlich/.test(leerBeleg.fehler || ""));
     insKo("ko-rpc-backdate", "vg-rpc-backdate", "neu", "complete", 5);
@@ -371,10 +393,10 @@ async function main() {
       /begruendung-erforderlich/.test(leerGrund.fehler || ""));
     check("2.5f Ausdrückliche Korrektur datiert mit Begründung/Beleg zurück",
       /^1\|abgeschlossen\|Korrigierter Beleg$/.test(
-        korrigiereViaRpc("vg-rpc-backdate", 40, "Korrigierter Beleg", "Amtlicher Nachweis nachgetragen")
+        korrigiereViaRpc("vg-rpc-backdate", 120, "Korrigierter Beleg", "Amtlicher Nachweis nachgetragen")
       )
       && zahl(`select count(*) from public.knowledge_objects where id='ko-rpc-backdate'
-        and abgeschlossen_am < now()-interval '39 days'
+        and abgeschlossen_am < now()-interval '119 days'
         and abschluss_beleg='Korrigierter Beleg'
         and abschluss_korrektur_grund='Amtlicher Nachweis nachgetragen'
         and abschluss_korrigiert_am is not null`) === 1);
@@ -389,6 +411,14 @@ async function main() {
       && /aktive-reservierung/.test(aktivKorrektur.fehler || "")
       && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-aktiv' and status='neu' and abgeschlossen_am is null") === 1);
     insKo("ko-ohne-zeit", "vg-ohne-zeit", "abgeschlossen", "complete", 400);
+    for (const tage of [89, 90, 91]) {
+      insKo(`ko-grenze-${tage}`, `vg-grenze-${tage}`, "neu", "complete", 400);
+      schliesseExakt(`vg-grenze-${tage}`, tage);
+    }
+    insKo("ko-grenze-reserviert", "vg-grenze-reserviert", "neu", "complete", 400);
+    schliesseExakt("vg-grenze-reserviert", 120);
+    psql(`insert into public.helmut_verstehen_reservierungen(vorgang_id, zustand, updated_at)
+      values ('vg-grenze-reserviert', 'offen', now());`);
     psql(`insert into public.helmut_jobs(id, job_type, idempotency_key, payload, status, due_at, first_due_at)
       values ('00000000-0000-4000-8000-000000000001', 'document_understanding', 'offener-job',
         ${lit(JSON.stringify({ dokumentIds: [rid(9)] }))}::jsonb, 'wartend', now(), now());`);
@@ -451,16 +481,16 @@ async function main() {
       reserv: zahl("select count(*) from public.helmut_verstehen_reservierungen")
     };
     check("2.1 Synthetischer Bestand angelegt",
-      vorher.telemetrie === 35 && vorher.gate === 25 && vorher.raws >= 10 && vorher.jobs >= 7);
+      vorher.telemetrie === 13 && vorher.gate === 8 && vorher.raws >= 13 && vorher.jobs >= 7);
 
     abschnitt("3 · Trockenlauf ist Standard und rein lesend");
-    const uebersicht = psql("select klasse||'|'||kandidaten from public.helmut_retention_uebersicht() order by klasse;");
+    const uebersicht = psql(`select klasse||'|'||kandidaten from public.helmut_retention_uebersicht(${lit(JETZT)}) order by klasse;`);
     const karten = Object.fromEntries(uebersicht.split("\n").filter(Boolean).map((z) => z.split("|")));
     check("3.1 Vorschau nennt erwartete Kandidatenzahlen",
-      Number(karten.source_crawl_telemetry) === 30 && Number(karten.gate_shadow_events) === 20
-      && Number(karten.process_runs) === 8 && Number(karten.crawl_runs) === 6
+      Number(karten.source_crawl_telemetry) === 11 && Number(karten.gate_shadow_events) === 6
+      && Number(karten.process_runs) === 6 && Number(karten.crawl_runs) === 5
       && Number(karten.briefings) === 2 && Number(karten.llm_usage) === 2
-      && Number(karten.knowledge_objects) === 4
+      && Number(karten.knowledge_objects) === 5
       && Number(karten.helmut_store_quellenplan) === 1
       && Number(karten.helmut_store_rohstand) === 0,
       JSON.stringify(karten));
@@ -489,7 +519,7 @@ async function main() {
 
     abschnitt("4 · Transaktionsabbruch (Rollback) verliert/ändert nichts");
     psql(`begin;
-      select public.helmut_retention_bereinigen('source_crawl_telemetry', false, 5);
+      select public.helmut_retention_bereinigen('source_crawl_telemetry', false, 5, ${lit(JETZT)});
       rollback;`);
     check("4.1 Abbruch mitten im Lauf rollt den Batch vollständig zurück",
       zahl("select count(*) from public.source_crawl_telemetry") === vorher.telemetrie);
@@ -497,7 +527,7 @@ async function main() {
     check("4.2 Unbekannte Klasse bricht ab", /unbekannte-klasse/.test(unbekannt.fehler || ""));
 
     abschnitt("5 · Atomare Bereinigung mit Batchgrenze");
-    const b1 = psql("select geloescht from public.helmut_retention_bereinigen('source_crawl_telemetry', false, 2);");
+    const b1 = psql(`select geloescht from public.helmut_retention_bereinigen('source_crawl_telemetry', false, 2, ${lit(JETZT)});`);
     check("5.1 Batchgrenze 2 wird eingehalten", Number(b1) === 2 && Number(b1) <= 2);
     const klassen = ["source_crawl_telemetry", "gate_shadow_events", "process_runs", "crawl_runs",
       "briefings", "llm_usage", "verstehen_artikelinhalte", "knowledge_objects", "raw_documents",
@@ -507,7 +537,7 @@ async function main() {
     let gesamt = 0;
     for (const klasse of klassen) {
       for (let runde = 0; runde < 20; runde += 1) {
-        const g = Number(psql(`select geloescht from public.helmut_retention_bereinigen(${lit(klasse)}, false, 50);`));
+        const g = Number(psql(`select geloescht from public.helmut_retention_bereinigen(${lit(klasse)}, false, 50, ${lit(JETZT)});`));
         gesamt += g;
         if (g < 50) break;
         if (runde === 19) check(`5.2 Batchschleife ${klasse}`, false, "nicht beendet");
@@ -521,20 +551,28 @@ async function main() {
     check("5.3 Es wurden Zeilen kontrolliert gelöscht", gesamt > 30, `gelöscht=${gesamt}`);
 
     abschnitt("6 · Schutz und Vollständigkeit der Fachdaten");
-    check("6.1 Telemetrie nur über 14 Tage gelöscht",
-      zahl("select count(*) from public.source_crawl_telemetry") === 5
-      && zahl("select count(*) from public.gate_shadow_events") === 5
-      && zahl("select count(*) from public.crawl_runs") === 3
+    check("6.1 Telemetrie nur über 30 Tage gelöscht",
+      zahl("select count(*) from public.source_crawl_telemetry") === 2
+      && zahl("select count(*) from public.gate_shadow_events") === 2
+      && zahl("select count(*) from public.crawl_runs") === 2
       && zahl("select count(*) from public.process_runs where run_id like 'alt-%'") === 1
       && zahl("select count(*) from public.process_runs where run_id='frisch'") === 1);
+    check("6.1a Telemetrie-Grenzfälle: 29/30 Tage bleiben, 31 Tage wird gelöscht",
+      zahl(`select count(*) from public.source_crawl_telemetry where created_at >= ${vor(30)}`) === 2
+      && zahl(`select count(*) from public.gate_shadow_events where created_at >= ${vor(30)}`) === 2
+      && zahl(`select count(*) from public.crawl_runs where created_at >= ${vor(30)}`) === 2
+      && zahl("select count(*) from public.process_runs where run_id in ('grenze-29','grenze-30')") === 2
+      && zahl("select count(*) from public.process_runs where run_id='grenze-31'") === 0);
     check("6.2 Laufender process_run bleibt",
       zahl("select count(*) from public.process_runs where run_id='alt-running' and status='running'") === 1);
-    check("6.3 Briefings: alte weg, frische beider Mandanten bleiben",
-      zahl("select count(*) from public.briefings") === 2
-      && zahl("select count(*) from public.briefings where id in ('bf-frisch-a','bf-frisch-b')") === 2);
-    check("6.4 llm_usage: alt weg, frisch bleibt",
+    check("6.3 Briefings-Grenzfälle: 89/90 Tage bleiben, 91 Tage wird gelöscht",
+      zahl("select count(*) from public.briefings") === 4
+      && zahl("select count(*) from public.briefings where id in ('bf-89-a','bf-90-a','bf-frisch-a','bf-frisch-b')") === 4
+      && zahl("select count(*) from public.briefings where id in ('bf-91-a','bf-91-b')") === 0);
+    check("6.4 llm_usage-Grenzfälle: 364/365 Tage bleiben, 366/400 Tage wird gelöscht",
       zahl("select count(*) from public.llm_usage") === 2
-      && zahl("select count(*) from public.llm_usage where id in ('alt-1','alt-2')") === 0);
+      && zahl("select count(*) from public.llm_usage where id in ('frisch-364','frisch-365')") === 2
+      && zahl("select count(*) from public.llm_usage where id in ('alt-366','alt-400')") === 0);
     check("6.5 Artikelinhalte terminaler Reservierungen geleert",
       psql("select count(*) from public.helmut_verstehen_reservierungen where vorgang_id in ('rv-fertig-alt','rv-aufgegeben-alt') and artikel_inhalt is null") === "2"
       && psql("select count(*) from public.helmut_verstehen_reservierungen where vorgang_id='rv-fertig-alt' and verworfene_artikelinhalte = '{\"verworfen\"}'::text[]") === "1");
@@ -546,8 +584,11 @@ async function main() {
       && zahl("select count(*) from public.knowledge_objects where id='ko-old2'") === 0
       && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-test'") === 0
       && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-backdate'") === 0
+      && zahl("select count(*) from public.knowledge_objects where id='ko-grenze-91'") === 0
       && zahl(`select count(*) from public.raw_documents where id in (${lit(rid(1))},${lit(rid(7))})`) === 0
       && zahl(`select count(*) from public.document_findings where raw_document_id=${lit(rid(1))}`) === 0);
+    check("6.7b KO-Grenzfälle 89/90 Tage bleiben erhalten",
+      zahl("select count(*) from public.knowledge_objects where id in ('ko-grenze-89','ko-grenze-90')") === 2);
     check("6.8 Aktiver alter Vorgang und verknüpftes Rohdokument bleiben",
       zahl("select count(*) from public.knowledge_objects where id='ko-aktiv-alt'") === 1
       && zahl(`select count(*) from public.raw_documents where id=${lit(rid(2))}`) === 1);
@@ -555,7 +596,8 @@ async function main() {
       zahl("select count(*) from public.knowledge_objects where id in ('ko-pending-alt','ko-failed-alt','ko-frisch-zu','ko-nutzerbindung','ko-relation','ko-familie-a','ko-familie-b')") === 7);
     check("6.9b Status ohne Abschlusszeitpunkt/Beleg bleibt geschützt",
       zahl("select count(*) from public.knowledge_objects where id='ko-ohne-zeit'") === 1
-      && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-aktiv' and status='neu'") === 1);
+      && zahl("select count(*) from public.knowledge_objects where id='ko-rpc-aktiv' and status='neu'") === 1
+      && zahl("select count(*) from public.knowledge_objects where id='ko-grenze-reserviert'") === 1);
     check("6.9c matching_results schützt KO und bleibt erhalten",
       zahl("select count(*) from public.knowledge_objects where id='ko-matching-geschuetzt'") === 1
       && zahl("select count(*) from public.matching_results where id='mr-geschuetzt'") === 1);
@@ -570,6 +612,10 @@ async function main() {
     check("6.12 Altes ungebundenes Rohdokument gelöscht, frisches bleibt",
       zahl(`select count(*) from public.raw_documents where id=${lit(rid(8))}`) === 0
       && zahl(`select count(*) from public.raw_documents where id=${lit(rid(4))}`) === 1);
+    check("6.12a Rohdokument-Grenzfälle: 29/30 Tage bleiben, 31 Tage wird gelöscht",
+      zahl(`select count(*) from public.raw_documents where id=${lit(rid(20))}`) === 1
+      && zahl(`select count(*) from public.raw_documents where id=${lit(rid(21))}`) === 1
+      && zahl(`select count(*) from public.raw_documents where id=${lit(rid(22))}`) === 0);
     check("6.13 Queue: alte erledigte + Outbox gelöscht, Fehler/wartend/laufend/frisch bleiben",
       zahl("select count(*) from public.helmut_jobs where idempotency_key in ('alt-erledigt','alt-erledigt-2')") === 0
       && zahl("select count(*) from public.helmut_jobs where idempotency_key in ('alt-fehler','alt-wartend','alt-laeuft','frisch-erledigt','offener-job','bt-offen')") === 6
@@ -613,38 +659,38 @@ async function main() {
       "raw_documents", "helmut_store_quellenplan", "helmut_store_rohstand", "helmut_store_dipstand",
       "helmut_store_dipverkuendung", "helmut_store_bt_terminstand", "helmut_store_bt_originalteil",
       "helmut_store_bt_listennachweis", "helmut_store_quellenfaelligkeit", "helmut_store_artikelkontext"]
-      .map((k) => [k, Number(psql(`select geloescht from public.helmut_retention_bereinigen(${lit(k)}, false, 50);`))]));
+      .map((k) => [k, Number(psql(`select geloescht from public.helmut_retention_bereinigen(${lit(k)}, false, 50, ${lit(JETZT)});`))]));
     check("7.1 Zweiter Lauf löscht nichts mehr",
       Object.values(nachlauf).every((n) => n === 0), JSON.stringify(nachlauf));
     check("7.2 Queue-Wiederholung löscht nichts mehr",
       Number(psql("select geloescht from public.helmut_jobs_bereinigen(14, false, 50);")) === 0);
 
     abschnitt("7b · KO-Batchgrenze zerschneidet keine Familie/Relation");
-    insKo("ko-batch-paar-a", "vg-batch-paar-a", "neu", "complete", 40);
-    schliesseViaRpc("vg-batch-paar-a", 40);
-    insKo("ko-batch-paar-b", "vg-batch-paar-b", "neu", "complete", 40);
-    schliesseViaRpc("vg-batch-paar-b", 40);
+    insKo("ko-batch-paar-a", "vg-batch-paar-a", "neu", "complete", 120);
+    schliesseViaRpc("vg-batch-paar-a", 120);
+    insKo("ko-batch-paar-b", "vg-batch-paar-b", "neu", "complete", 120);
+    schliesseViaRpc("vg-batch-paar-b", 120);
     psql(`insert into public.ko_relations(from_ko_id, to_ko_id, relation_type)
       values ('ko-batch-paar-a','ko-batch-paar-b','related');`);
     check("7b.1 Kandidatenlimit 1 liefert das vollständige Relationspaar",
-      zahl(`select count(*) from public.helmut_retention_kandidaten('knowledge_objects', now(), 1)`) === 2);
+      zahl(`select count(*) from public.helmut_retention_kandidaten('knowledge_objects', ${lit(JETZT)}, 1)`) === 2);
     check("7b.2 Bereinigung mit max_zeilen=1 löscht das Paar atomar (geloescht=2)",
-      psql("select kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('knowledge_objects', false, 1)") === "2|2"
+      psql(`select kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('knowledge_objects', false, 1, ${lit(JETZT)})`) === "2|2"
       && zahl("select count(*) from public.knowledge_objects where id in ('ko-batch-paar-a','ko-batch-paar-b')") === 0);
-    insKo("ko-batch-familie-a", "vg-batch-familie", "neu", "complete", 40);
-    insKo("ko-batch-familie-b", "vg-batch-familie", "neu", "complete", 40);
-    schliesseViaRpc("vg-batch-familie", 40);
+    insKo("ko-batch-familie-a", "vg-batch-familie", "neu", "complete", 120);
+    insKo("ko-batch-familie-b", "vg-batch-familie", "neu", "complete", 120);
+    schliesseViaRpc("vg-batch-familie", 120);
     check("7b.3 Kandidatenlimit 1 liefert die vollständige Vorgangsfamilie",
-      zahl(`select count(*) from public.helmut_retention_kandidaten('knowledge_objects', now(), 1)`) === 2);
+      zahl(`select count(*) from public.helmut_retention_kandidaten('knowledge_objects', ${lit(JETZT)}, 1)`) === 2);
     check("7b.4 Bereinigung mit max_zeilen=1 löscht die Familie atomar (geloescht=2)",
-      psql("select kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('knowledge_objects', false, 1)") === "2|2"
+      psql(`select kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('knowledge_objects', false, 1, ${lit(JETZT)})`) === "2|2"
       && zahl("select count(*) from public.knowledge_objects where id in ('ko-batch-familie-a','ko-batch-familie-b')") === 0);
     check("7b.5 Danach ist die Klasse erschöpft (0 Kandidaten, 0 gelöscht)",
-      psql("select kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('knowledge_objects', false, 1)") === "0|0");
+      psql(`select kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('knowledge_objects', false, 1, ${lit(JETZT)})`) === "0|0");
 
     abschnitt("8 · Mandantentrennung und Datenschutz");
     check("8.1 Alte Briefings beider Mandanten nur nach Frist gelöscht, frische getrennt erhalten",
-      zahl("select count(*) from public.briefings where user_id='mandat-a'") === 1
+      zahl("select count(*) from public.briefings where user_id='mandat-a'") === 3
       && zahl("select count(*) from public.briefings where user_id='mandat-b'") === 1);
     check("8.2 Funktionen nur für service_role ausführbar",
       psql(`select bool_and(has_function_privilege('service_role', oid, 'execute')
@@ -662,8 +708,8 @@ async function main() {
     check("9.1 Schema ohne crawl_runs angelegt (Tabelle fehlt)",
       psql("select to_regclass('public.crawl_runs') is null;", DB_OHNE) === "t");
     psql(`insert into public.source_crawl_telemetry(created_at) values
-      (now() - interval '15 days'), (now() - interval '15 days'), (now() - interval '1 day');`, DB_OHNE);
-    const uebersichtOhne = psql("select klasse||'|'||kandidaten from public.helmut_retention_uebersicht() order by klasse;", DB_OHNE);
+      (${vor(31)}), (${vor(31)}), (${vor(1)});`, DB_OHNE);
+    const uebersichtOhne = psql(`select klasse||'|'||kandidaten from public.helmut_retention_uebersicht(${lit(JETZT)}) order by klasse;`, DB_OHNE);
     const kartenOhne = Object.fromEntries(uebersichtOhne.split("\n").filter(Boolean).map((z) => z.split("|")));
     check("9.2 Übersicht zählt crawl_runs mit 0 und andere Klassen normal",
       Object.keys(kartenOhne).length === 18 && Number(kartenOhne.crawl_runs) === 0
@@ -683,10 +729,10 @@ async function main() {
     check("9.4 Trockenlauf aller 18 Klassen scheitert ohne crawl_runs nicht und löscht nichts",
       trockenFehler === 0 && trockenGeloescht === 0);
     const ohneLauf = Object.fromEntries(klassen.map((k) => [k,
-      Number(psql(`select geloescht from public.helmut_retention_bereinigen(${lit(k)}, false, 50);`, DB_OHNE))]));
+      Number(psql(`select geloescht from public.helmut_retention_bereinigen(${lit(k)}, false, 50, ${lit(JETZT)});`, DB_OHNE))]));
     check("9.5 Batch aller 18 Klassen läuft weiter; andere Klasse löscht, crawl_runs bleibt 0",
       ohneLauf.source_crawl_telemetry === 2 && ohneLauf.crawl_runs === 0
-      && zahl("select count(*) from public.source_crawl_telemetry where created_at < now()-interval '14 days'", DB_OHNE) === 0);
+      && zahl(`select count(*) from public.source_crawl_telemetry where created_at < ${vor(30)}`, DB_OHNE) === 0);
     psql("create table public.crawl_runs (id bigint primary key);", DB_OHNE);
     const kaputtK = psql("select * from public.helmut_retention_kandidaten('crawl_runs');", DB_OHNE, { erwarteFehler: true });
     const kaputtB = psql("select * from public.helmut_retention_bereinigen('crawl_runs', false, 50);", DB_OHNE, { erwarteFehler: true });

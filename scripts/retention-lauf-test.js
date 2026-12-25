@@ -1,8 +1,7 @@
 "use strict";
 
-// Retention-Orchestrator: Trockenlauf-Default, Batchgrenzen, Schalter,
-// Zeitbudget, sicherer Abbruch und Alarmierung. Nur synthetische Mocks; kein
-// Netz, keine DB, keine echten Daten.
+// Retention-Orchestrator (synthetische Mocks, ohne Netz/DB): Trockenlauf, Batches,
+// Schalter, Zeitbudget, Abbruch, Alarm.
 
 const assert = require("node:assert/strict");
 const L = require("../lib/helmut/retention-lauf");
@@ -57,7 +56,6 @@ function fakeStorage(overrides = {}) {
 }
 
 (async () => {
-  // ── Trockenlauf ────────────────────────────────────────────────────────────
   {
     const storage = fakeStorage();
     const bericht = await L.trockenlauf({ jetztMs: Date.UTC(2026, 11, 25, 1, 0), deps: { storage } });
@@ -77,7 +75,6 @@ function fakeStorage(overrides = {}) {
     check("Trockenlauf fail closed bei unerwarteter Antwort", fehler && /unerwartet/.test(fehler.message));
   }
 
-  // ── Ausführung default: ohne Freigabe sicher aus ───────────────────────────
   {
     const storage = fakeStorage();
     const r = await L.fuehreAus({ trockenlauf: false, deps: { storage }, env: {} });
@@ -85,7 +82,6 @@ function fakeStorage(overrides = {}) {
       r.skipped === true && r.reason === "disabled" && storage.calls.length === 0);
   }
 
-  // ── Ausführung: Batchgrenze, Reihenfolge, Idempotenz ───────────────────────
   {
     const rest = { raw_documents: 1200, knowledge_objects: 300 };
     const storage = fakeStorage({
@@ -262,7 +258,6 @@ function fakeStorage(overrides = {}) {
     check("Zeitbudget verhindert weitere Batches", n === 1);
   }
 
-  // ── Fehler bricht ab und alarmiert ohne Rohdaten/Secrets ────────────────────
   {
     const bearbeitet = [];
     const storage = fakeStorage({
@@ -302,7 +297,6 @@ function fakeStorage(overrides = {}) {
       && !/SUPERSECRET|politischer/.test(JSON.stringify(webhook)));
   }
 
-  // ── Automatik default aus / Fenster / beide Schalter ────────────────────────
   {
     const storage = fakeStorage();
     const r1 = await L.autoLauf({ jetztMs: Date.UTC(2026, 11, 25, 1, 0), env: {}, deps: { storage } });
@@ -326,7 +320,6 @@ function fakeStorage(overrides = {}) {
       && r3.ergebnis.trockenlauf === false && r3.ergebnis.fertig === true);
   }
 
-  // ── Eingabegrenzen ──────────────────────────────────────────────────────────
   {
     for (const wert of [0, -1, 5001, 1.5, "x"]) {
       let fehler = false;
@@ -336,7 +329,6 @@ function fakeStorage(overrides = {}) {
     check("Standard-Batchgröße 500", L.normalisiereMaxZeilen(undefined) === 500);
   }
 
-  // ── Worker-Einbindung: Nachtfenster, einmal je Tag, Teilfortsetzung, Default AUS ──
   {
     const { betreibe } = require("../worker");
     const alteUmgebung = {
@@ -374,7 +366,6 @@ function fakeStorage(overrides = {}) {
       });
       check("Worker: genau ein Lauf im Nachtfenster, kein Lauf am Morgen", naechte.length === 1,
         `Aufrufe=${naechte.length}`);
-      // Nahe der Slotgrenze 02:15 Berlin (01:15 UTC) endet das Budget vor dem Slot.
       const knapp = [];
       await laufWorker([Date.UTC(2026, 11, 25, 1, 14, 30), Date.UTC(2026, 11, 25, 1, 14, 40)],
       async ({ jetztMs, deadlineMs }) => {
@@ -384,7 +375,6 @@ function fakeStorage(overrides = {}) {
       check("Worker: Budget endet vor dem nächsten Quellen-Slot",
         knapp.length === 1 && knapp[0].deadlineMs <= Date.UTC(2026, 11, 25, 1, 15, 0) - 1000,
         JSON.stringify(knapp));
-      // Am Nachtfensterende 04:00 Berlin (03:00 UTC) wird nicht über 04:00 hinaus gearbeitet.
       const ende = [];
       await laufWorker([Date.UTC(2026, 11, 25, 2, 59, 30), Date.UTC(2026, 11, 25, 2, 59, 40)],
       async ({ jetztMs, deadlineMs }) => {
@@ -413,7 +403,6 @@ function fakeStorage(overrides = {}) {
     }
   }
 
-  // ── Auth-Store-Protokolle: systemErrors 7 Tage, processRuns 14 Tage ─────────
   {
     const jetzt = Date.UTC(2026, 11, 25, 1, 0);
     const iso = (tage) => new Date(jetzt - tage * 86400000).toISOString();
@@ -424,7 +413,8 @@ function fakeStorage(overrides = {}) {
         { id: "se-unbekannt" }
       ],
       processRuns: [
-        { runId: "pr-alt", startedAt: iso(15), createdAt: iso(15) },
+        { runId: "pr-alt", startedAt: iso(31), createdAt: iso(31) },
+        { runId: "pr-grenze-30", startedAt: iso(30), createdAt: iso(30) },
         { runId: "pr-frisch", startedAt: iso(3), createdAt: iso(3) },
         { runId: "pr-unbekannt" }
       ],
@@ -434,10 +424,13 @@ function fakeStorage(overrides = {}) {
     check("Auth-Protokolle: alte Einträge erkannt, unbekannte/frische geschützt",
       plan.anzahl === 2
       && plan.systemErrors.some((e) => e.id === "se-frisch") && plan.systemErrors.some((e) => e.id === "se-unbekannt")
+      && plan.processRuns.some((e) => e.runId === "pr-grenze-30")
       && plan.processRuns.some((e) => e.runId === "pr-frisch") && plan.processRuns.some((e) => e.runId === "pr-unbekannt"));
+    check("llmUsage bleibt unangetastet (Lücke)", verlauf.llmUsage.length === 1 && !Object.hasOwn(plan, "llmUsage"));
     const storage = fakeStorage();
     storage.authStand.systemErrors = structuredClone(verlauf.systemErrors);
     storage.authStand.processRuns = structuredClone(verlauf.processRuns);
+    storage.authStand.llmUsage = structuredClone(verlauf.llmUsage);
     const trocken = await L.fuehreAus({
       trockenlauf: true, klassen: [L.AUTH_LOG_KLASSE], jetztMs: jetzt, deps: { storage, now: () => jetzt }
     });
@@ -450,7 +443,8 @@ function fakeStorage(overrides = {}) {
     });
     check("Auth-Protokolle: Ausführung entfernt nur alte Einträge über CAS",
       lauf.summe.geloescht === 2 && storage.authStand.systemErrors.length === 2
-      && storage.authStand.processRuns.length === 2 && storage.calls.some((c) => c.typ === "auth-write"));
+      && storage.authStand.processRuns.length === 3 && storage.calls.some((c) => c.typ === "auth-write")
+      && storage.authStand.llmUsage.length === 1);
     const nochmal = await L.fuehreAus({
       trockenlauf: false, klassen: [L.AUTH_LOG_KLASSE], jetztMs: jetzt,
       env: { HELMUT_RETENTION_EXECUTE: "on" }, deps: { storage, now: () => jetzt }
