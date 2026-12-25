@@ -95,7 +95,8 @@ function fakeStorage(overrides = {}) {
         const g = opts.trockenlauf === false ? Math.min(vorher, opts.maxZeilen) : 0;
         if (opts.trockenlauf === false) rest[opts.klasse] = vorher - g;
         return { trockenlauf: opts.trockenlauf !== false, klasse: opts.klasse,
-          kandidaten: vorher, geloescht: g, grenze: null };
+          kandidaten: opts.trockenlauf === false ? Math.min(vorher, opts.maxZeilen) : vorher,
+          geloescht: g, grenze: null };
       }
     });
     const env = { HELMUT_RETENTION_EXECUTE: "on" };
@@ -110,6 +111,40 @@ function fakeStorage(overrides = {}) {
       JSON.stringify(r.summe));
     check("Reihenfolge bleibt KO vor Rohdokument",
       sqlCalls[0].opts.klasse === "knowledge_objects" && sqlCalls.some((c) => c.opts.klasse === "raw_documents"));
+  }
+  {
+    let n = 0;
+    const storage = fakeStorage({
+      helmutRetentionBereinigen: async (opts) => {
+        n += 1;
+        return n === 1
+          ? { trockenlauf: false, klasse: opts.klasse, kandidaten: 2, geloescht: 2, grenze: null }
+          : { trockenlauf: false, klasse: opts.klasse, kandidaten: 0, geloescht: 0, grenze: null };
+      }
+    });
+    const r = await L.fuehreAus({
+      trockenlauf: false, maxZeilen: 1, klassen: ["knowledge_objects"],
+      deps: { storage, now: () => 1000 }, env: { HELMUT_RETENTION_EXECUTE: "on" }
+    });
+    check("Komponente > maxZeilen=1 wird atomar gelöscht und Lauf wird fertig",
+      r.fertig === true && r.summe.geloescht === 2 && r.summe.kandidaten === 2 && n === 2,
+      JSON.stringify({ fertig: r.fertig, summe: r.summe, n }));
+  }
+  {
+    let n = 0;
+    const storage = fakeStorage({
+      helmutRetentionBereinigen: async (opts) => {
+        n += 1;
+        return { trockenlauf: false, klasse: opts.klasse, kandidaten: 2, geloescht: 0, grenze: null };
+      }
+    });
+    const r = await L.fuehreAus({
+      trockenlauf: false, maxZeilen: 1, klassen: ["knowledge_objects"],
+      deps: { storage, now: () => 1000 }, env: { HELMUT_RETENTION_EXECUTE: "on" }
+    });
+    check("0 gelöscht bei vorhandenen Kandidaten wird nicht als fertig gemeldet",
+      r.fertig === false && r.grund === "nicht-fortschritt" && n === 1,
+      JSON.stringify({ fertig: r.fertig, grund: r.grund, n }));
   }
   {
     let gesendeteTimeout = null;
@@ -216,7 +251,7 @@ function fakeStorage(overrides = {}) {
     const storage = fakeStorage({
       helmutRetentionBereinigen: async (opts) => {
         n += 1;
-        return { trockenlauf: false, klasse: opts.klasse, kandidaten: 1000, geloescht: n === 1 ? 500 : 0, grenze: null };
+        return { trockenlauf: false, klasse: opts.klasse, kandidaten: 500, geloescht: n === 1 ? 500 : 0, grenze: null };
       }
     });
     const r = await L.fuehreAus({

@@ -27,7 +27,7 @@
 | Quellen-Telemetrie | `source_crawl_telemetry` | nein (technisch) | **14 Tage** | Batch-Purge nach Alter |
 | Gate-Telemetrie | `gate_shadow_events` | nein (technisch) | **14 Tage** | Batch-Purge nach Alter; alte Drain-Bewertung ehrlich unbewertet |
 | Crawl-Läufe | `crawl_runs` / Blob `crawlRuns` | nein (technisch) | **14 Tage** (Tabelle); Blobring größenbegrenzt | Purge nach Alter |
-| Abgeschlossene technische Aufträge | `helmut_jobs` (`erledigt`), `helmut_job_outbox` | nein (technisch) | **14 Tage** | bestehende `helmut_jobs_bereinigen`; offen/laufend/fehlgeschlagen bleiben; Outbox per Cascade |
+| Abgeschlossene technische Aufträge | `helmut_jobs` (`erledigt`), `helmut_job_outbox` | nein (technisch) | **14 Tage** | `helmut_jobs_bereinigen` mit `FOR UPDATE SKIP LOCKED` und direkter Status-/Fristprüfung im DELETE; offen/laufend/fehlgeschlagen bleiben; Outbox per Cascade |
 | Prozess-Laufzeit | `process_runs` / Auth-Blob `processRuns` | nein (technisch) | **14 Tage** | Purge außer `running`; Blob per CAS, laufende Läufe/Zeitstempel erhalten |
 | Fehler-Metadaten | Auth-Blob `systemErrors` | nein (personenbezogen möglich: `userId`) | **7 Tage** | CAS-Bereinigung; Einträge ohne Zeitstempel bleiben |
 | Kosten/Audit | `llm_usage` / Auth-Blob `llmUsage` | nein | **365 Tage** | Purge nur `llm_usage` nach Alter; Rechnungen/Finanzunterlagen liegen außerhalb der DB und bleiben gesetzlich aufbewahrt |
@@ -90,6 +90,10 @@ gegen Referenzen/FK geschützt (Quellenfassung über die gesperrten
 `ko_document_links`-Zeilen und FK/Recheck). Nur nachweisliche Timeout-/Abbruch-
 fehler am erschöpften Zeitbudget gelten als Teil-Stopp; SQL-/Constraint- und
 sonstige Fehler brechen ab und melden über die bestehende Überwachung.
+KO-Familien und -Relationskomponenten werden als atomare Einheit behandelt und
+nie an der Batchgrenze zerschnitten; die letzte Komponente darf die Grenze
+überschreiten. 0 gelöschte Zeilen bei vorhandenen, aber gesperrten oder
+gebundenen Kandidaten gelten nicht als „fertig".
 
 ## 4 · Bericht über betroffene Datensätze
 

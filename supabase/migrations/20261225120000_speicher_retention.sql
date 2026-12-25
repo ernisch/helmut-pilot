@@ -2,9 +2,11 @@
 -- ============================================================================
 -- FREIGABEPFLICHTIG: Diese Migration wird in Production NICHT automatisch
 -- angewendet (CLAUDE.md §5). Sie ergänzt ausschließlich lesende Kandidaten-
--- auswahl, eine gated, batchweise Bereinigung und den regulären, belegten
--- Abschluss-Pfad für politische Vorgänge (zwei additive Spalten + RPC). Es wird
--- KEINE Zeile gelöscht und KEINE bestehende Spalte/Tabelle verändert.
+-- auswahl, eine gated, batchweise Bereinigung, vier additive Abschluss-/
+-- Korrektur-Spalten, den regulären Abschluss-RPC und den ausdrücklichen
+-- Korrektur-RPC sowie eine gehärtete Fassung von helmut_jobs_bereinigen
+-- (direkte Zielzeilenbedingung im DELETE). Es wird KEINE Zeile gelöscht und
+-- KEINE bestehende Spalte/Tabelle verändert.
 --
 -- ZIELE (Betreiberauftrag 25.12.2026):
 --   Technische Protokolle 14 Tage · erledigte technische Aufträge 14 Tage ·
@@ -60,7 +62,9 @@ comment on column public.knowledge_objects.abschluss_korrektur_grund is
 
 -- Liefert ausschließlich Kennungen (Text) der aktuellen Bereinigungskandidaten
 -- einer Klasse. Rein lesend (STABLE). Ohne p_limit alle Kandidaten (für die
--- Vorschau); mit p_limit nur die ersten p_limit in fester Reihenfolge.
+-- Vorschau); mit p_limit bis zur Grenze in fester Reihenfolge. KO-Familien und
+-- -Relationskomponenten werden dabei vollständig gebildet und nie zerschnitten;
+-- die letzte Komponente kann die Grenze überschreiten (atomare Einheit).
 create or replace function public.helmut_retention_kandidaten(
   p_klasse text,
   p_jetzt timestamptz default now(),
@@ -83,6 +87,16 @@ declare
   v_grenze30 timestamptz := coalesce(p_jetzt, now()) - interval '30 days';
   v_grenze7  timestamptz := coalesce(p_jetzt, now()) - interval '7 days';
   v_grenze365 timestamptz := coalesce(p_jetzt, now()) - interval '365 days';
+  v_seeds text[] := '{}'::text[];
+  v_gesehen text[] := '{}'::text[];
+  v_ergebnis text[] := '{}'::text[];
+  v_queue text[] := '{}'::text[];
+  v_comp text[] := '{}'::text[];
+  v_cur text;
+  v_nb text;
+  v_vorgang text;
+  v_gueltig_comp boolean;
+  v_seed record;
 begin
   if p_klasse is null then
     return;
@@ -148,44 +162,79 @@ begin
        limit v_limit;
 
   elsif p_klasse = 'knowledge_objects' then
-    -- Nur ausdrücklich abgeschlossene Vorgänge nach 30 Tagen. Aktiv/pending/
-    -- failed, geschützte Quellenfassungen, Nutzerbindungen, offene CAS-Läufe
-    -- und Vorgangsfamilien mit noch aktiven Geschwistern bleiben erhalten.
-    return query
-      with kandidaten as (
-        select k.id, k.vorgang_id
-          from public.knowledge_objects k
-         where k.status = 'abgeschlossen'
-           and k.understanding_status = 'complete'
-           and k.abgeschlossen_am is not null
-           and k.abgeschlossen_am < v_grenze30
-           and k.abschluss_beleg is not null
-           and btrim(k.abschluss_beleg) <> ''
-           and not exists (select 1 from public.helmut_ko_quellenfassungen q
-                            where q.knowledge_object_id = k.id)
-           and not exists (select 1 from public.helmut_verstehen_reservierungen rv
-                            where rv.vorgang_id = k.vorgang_id
-                              and rv.zustand in ('offen', 'reserviert', 'modell-laeuft'))
-           and not exists (select 1 from public.decisions d where d.knowledge_object_id = k.id)
-           and not exists (select 1 from public.topic_memory t where t.knowledge_object_id = k.id)
-           and not exists (select 1 from public.interactions i where i.knowledge_object_id = k.id)
-           and not exists (select 1 from public.office_outputs o where o.knowledge_object_id = k.id)
-           and not exists (select 1 from public.matching_results m where m.knowledge_object_id = k.id)
-      )
-      select e.id
-        from kandidaten e
-       where not exists (
-               select 1 from public.knowledge_objects o
-                where o.vorgang_id = e.vorgang_id
-                  and o.id <> e.id
-                  and not exists (select 1 from kandidaten c where c.id = o.id))
-         and not exists (
-               select 1 from public.ko_relations rel
-                where (rel.from_ko_id = e.id or rel.to_ko_id = e.id)
-                  and not (rel.from_ko_id in (select c.id from kandidaten c)
-                       and rel.to_ko_id in (select c.id from kandidaten c)))
-       order by e.id
-       limit v_limit;
+    -- Basis-Menge: nur belegt abgeschlossene, ungebundene KOs. Familien- und
+    -- Relationskomponenten werden darunter VOLLSTÄNDIG gebildet (auch über
+    -- nicht berechtigte Nachbarn), bevor das Batch-Limit greift. Eine
+    -- Komponente wird nur zurückgegeben, wenn ALLE ihre Mitglieder in der
+    -- Basis-Menge liegen; eine Komponente wird nie zerschnitten. Die letzte
+    -- zurückgegebene Komponente darf die Batchgrenze überschreiten, damit
+    -- auch max_zeilen=1 oder eine große Familie/Relation fortschreitet.
+    select coalesce(array_agg(k.id order by k.id), '{}'::text[])
+      into v_seeds
+      from public.knowledge_objects k
+     where k.status = 'abgeschlossen'
+       and k.understanding_status = 'complete'
+       and k.abgeschlossen_am is not null
+       and k.abgeschlossen_am < v_grenze30
+       and k.abschluss_beleg is not null
+       and btrim(k.abschluss_beleg) <> ''
+       and not exists (select 1 from public.helmut_ko_quellenfassungen q
+                        where q.knowledge_object_id = k.id)
+       and not exists (select 1 from public.helmut_verstehen_reservierungen rv
+                        where rv.vorgang_id = k.vorgang_id
+                          and rv.zustand in ('offen', 'reserviert', 'modell-laeuft'))
+       and not exists (select 1 from public.decisions d where d.knowledge_object_id = k.id)
+       and not exists (select 1 from public.topic_memory t where t.knowledge_object_id = k.id)
+       and not exists (select 1 from public.interactions i where i.knowledge_object_id = k.id)
+       and not exists (select 1 from public.office_outputs o where o.knowledge_object_id = k.id)
+       and not exists (select 1 from public.matching_results m where m.knowledge_object_id = k.id);
+
+    v_gesehen := '{}'::text[];
+    v_ergebnis := '{}'::text[];
+    for v_seed in select unnest(v_seeds) as id order by 1 loop
+      exit when cardinality(v_ergebnis) >= v_limit;
+      if v_seed.id = any(v_gesehen) then continue; end if;
+      v_queue := array[v_seed.id];
+      v_comp := '{}'::text[];
+      v_gueltig_comp := true;
+      while cardinality(v_queue) > 0 loop
+        v_cur := v_queue[1];
+        v_queue := v_queue[2:];
+        if v_cur = any(v_gesehen) then continue; end if;
+        v_gesehen := array_append(v_gesehen, v_cur);
+        if v_cur = any(v_seeds) then
+          v_comp := array_append(v_comp, v_cur);
+        else
+          v_gueltig_comp := false;
+        end if;
+        select k.vorgang_id into v_vorgang
+          from public.knowledge_objects k where k.id = v_cur;
+        if v_vorgang is not null then
+          for v_nb in
+            select k2.id from public.knowledge_objects k2 where k2.vorgang_id = v_vorgang
+          loop
+            if not (v_nb = any(v_gesehen)) and not (v_nb = any(v_queue)) then
+              v_queue := array_append(v_queue, v_nb);
+            end if;
+            if not (v_nb = any(v_seeds)) then v_gueltig_comp := false; end if;
+          end loop;
+        end if;
+        for v_nb in
+          select case when rel.from_ko_id = v_cur then rel.to_ko_id else rel.from_ko_id end
+            from public.ko_relations rel
+           where rel.from_ko_id = v_cur or rel.to_ko_id = v_cur
+        loop
+          if not (v_nb = any(v_gesehen)) and not (v_nb = any(v_queue)) then
+            v_queue := array_append(v_queue, v_nb);
+          end if;
+          if not (v_nb = any(v_seeds)) then v_gueltig_comp := false; end if;
+        end loop;
+      end loop;
+      if v_gueltig_comp then
+        v_ergebnis := v_ergebnis || v_comp;
+      end if;
+    end loop;
+    return query select t.id from unnest(v_ergebnis) as t(id) order by t.id;
 
   elsif p_klasse = 'raw_documents' then
     -- Nur über 30 Tage alte Dokumente ohne JEDEN KO-Link und ohne Bezug in
@@ -478,101 +527,125 @@ begin
 
   if p_klasse = 'source_crawl_telemetry' then
     lock table public.source_crawl_telemetry in share mode;
-    with auswahl as materialized (
+    with kandidaten as materialized (
+      select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
+    ), auswahl as materialized (
       select t.id
         from public.source_crawl_telemetry t
-        join public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
-          on k.id = t.id::text
+        join kandidaten k on k.id = t.id::text
        order by t.created_at asc, t.id asc
        for update of t skip locked
+    ), geloescht as (
+      delete from public.source_crawl_telemetry t
+       using auswahl a
+       where t.id = a.id
+         and t.created_at < v_grenze14
+      returning 1
     )
-    delete from public.source_crawl_telemetry t
-     using auswahl a
-     where t.id = a.id
-       and t.created_at < v_grenze14;
-    get diagnostics v_geloescht = row_count;
+    select (select count(*) from kandidaten), (select count(*) from geloescht)
+      into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'gate_shadow_events' then
     lock table public.gate_shadow_events in share mode;
-    with auswahl as materialized (
+    with kandidaten as materialized (
+      select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
+    ), auswahl as materialized (
       select g.id
         from public.gate_shadow_events g
-        join public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
-          on k.id = g.id::text
+        join kandidaten k on k.id = g.id::text
        order by g.created_at asc, g.id asc
        for update of g skip locked
+    ), geloescht as (
+      delete from public.gate_shadow_events g
+       using auswahl a
+       where g.id = a.id
+         and g.created_at < v_grenze14
+      returning 1
     )
-    delete from public.gate_shadow_events g
-     using auswahl a
-     where g.id = a.id
-       and g.created_at < v_grenze14;
-    get diagnostics v_geloescht = row_count;
+    select (select count(*) from kandidaten), (select count(*) from geloescht)
+      into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'process_runs' then
     lock table public.process_runs in share mode;
-    with auswahl as materialized (
+    with kandidaten as materialized (
+      select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
+    ), auswahl as materialized (
       select p.run_id, p.process
         from public.process_runs p
-        join public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
-          on k.id = jsonb_build_array(p.run_id, p.process)::text
+        join kandidaten k on k.id = jsonb_build_array(p.run_id, p.process)::text
        order by coalesce(p.finished_at, p.created_at) asc, p.run_id asc, p.process asc
        for update of p skip locked
+    ), geloescht as (
+      delete from public.process_runs p
+       using auswahl a
+       where p.run_id = a.run_id
+         and p.process = a.process
+         and p.status <> 'running'
+         and coalesce(p.finished_at, p.created_at) < v_grenze14
+      returning 1
     )
-    delete from public.process_runs p
-     using auswahl a
-     where p.run_id = a.run_id
-       and p.process = a.process
-       and p.status <> 'running'
-       and coalesce(p.finished_at, p.created_at) < v_grenze14;
-    get diagnostics v_geloescht = row_count;
+    select (select count(*) from kandidaten), (select count(*) from geloescht)
+      into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'crawl_runs' then
     lock table public.crawl_runs in share mode;
-    with auswahl as materialized (
+    with kandidaten as materialized (
+      select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
+    ), auswahl as materialized (
       select c.id
         from public.crawl_runs c
-        join public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
-          on k.id = c.id::text
+        join kandidaten k on k.id = c.id::text
        order by c.created_at asc, c.id asc
        for update of c skip locked
+    ), geloescht as (
+      delete from public.crawl_runs c
+       using auswahl a
+       where c.id = a.id
+         and c.created_at < v_grenze14
+      returning 1
     )
-    delete from public.crawl_runs c
-     using auswahl a
-     where c.id = a.id
-       and c.created_at < v_grenze14;
-    get diagnostics v_geloescht = row_count;
+    select (select count(*) from kandidaten), (select count(*) from geloescht)
+      into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'briefings' then
     lock table public.briefings in share mode;
-    with auswahl as materialized (
+    with kandidaten as materialized (
+      select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
+    ), auswahl as materialized (
       select b.id
         from public.briefings b
-        join public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
-          on k.id = b.id
+        join kandidaten k on k.id = b.id
        order by coalesce(b.generated_at, b.created_at) asc, b.id asc
        for update of b skip locked
+    ), geloescht as (
+      delete from public.briefings b
+       using auswahl a
+       where b.id = a.id
+         and coalesce(b.generated_at, b.created_at) < v_grenze30
+      returning 1
     )
-    delete from public.briefings b
-     using auswahl a
-     where b.id = a.id
-       and coalesce(b.generated_at, b.created_at) < v_grenze30;
-    get diagnostics v_geloescht = row_count;
+    select (select count(*) from kandidaten), (select count(*) from geloescht)
+      into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'llm_usage' then
     lock table public.llm_usage in share mode;
-    with auswahl as materialized (
+    with kandidaten as materialized (
+      select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
+    ), auswahl as materialized (
       select u.id
         from public.llm_usage u
-        join public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
-          on k.id = u.id
+        join kandidaten k on k.id = u.id
        order by u.created_at asc, u.id asc
        for update of u skip locked
+    ), geloescht as (
+      delete from public.llm_usage u
+       using auswahl a
+       where u.id = a.id
+         and u.created_at < v_grenze365
+      returning 1
     )
-    delete from public.llm_usage u
-     using auswahl a
-     where u.id = a.id
-       and u.created_at < v_grenze365;
-    get diagnostics v_geloescht = row_count;
+    select (select count(*) from kandidaten), (select count(*) from geloescht)
+      into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'verstehen_artikelinhalte' then
     -- Keine Tabellensperre auf den Reservierungen: der aktive Verstehens-CAS
@@ -580,22 +653,26 @@ begin
     -- wird mit FOR UPDATE SKIP LOCKED gesperrt; Zustand/Alter/Inhalt stehen
     -- danach nochmals direkt im UPDATE. verworfene_artikelinhalte bleibt als
     -- dauerhafte Fingerabdruck-Sperre gegen erneute bezahlte Aufrufe erhalten.
-    with auswahl as materialized (
+    with kandidaten as materialized (
+      select k.id from public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
+    ), auswahl as materialized (
       select r.vorgang_id
         from public.helmut_verstehen_reservierungen r
-        join public.helmut_retention_kandidaten(p_klasse, v_jetzt, v_max) k
-          on k.id = r.vorgang_id
+        join kandidaten k on k.id = r.vorgang_id
        order by r.updated_at asc, r.vorgang_id asc
        for update of r skip locked
+    ), geaendert as (
+      update public.helmut_verstehen_reservierungen r
+         set artikel_inhalt = null,
+             artikel_archiviert_am = null
+       where r.vorgang_id in (select a.vorgang_id from auswahl a)
+         and r.zustand in ('fertig', 'aufgegeben')
+         and r.updated_at < v_grenze30
+         and r.artikel_inhalt is not null
+      returning 1
     )
-    update public.helmut_verstehen_reservierungen r
-       set artikel_inhalt = null,
-           artikel_archiviert_am = null
-     where r.vorgang_id in (select a.vorgang_id from auswahl a)
-       and r.zustand in ('fertig', 'aufgegeben')
-       and r.updated_at < v_grenze30
-       and r.artikel_inhalt is not null;
-    get diagnostics v_geloescht = row_count;
+    select (select count(*) from kandidaten), (select count(*) from geaendert)
+      into v_betroffen, v_geloescht;
 
   elsif p_klasse = 'knowledge_objects' then
     -- Schutz-Referenztabellen gegen parallele Inserts sperren. Auf
@@ -623,6 +700,7 @@ begin
     loop
       v_batch := array_append(v_batch, v_rec.id);
     end loop;
+    v_betroffen := cardinality(v_batch);
 
     -- In-flight-Quellenfassungen halten FOR KEY SHARE auf ihren Link-Zeilen.
     -- Erst nach dem Sperren aller Links der Kandidaten ist die erneute
@@ -732,6 +810,7 @@ begin
     loop
       v_batch := array_append(v_batch, v_rec.id);
     end loop;
+    v_betroffen := cardinality(v_batch);
 
     if cardinality(v_batch) > 0 then
       with offene as materialized (
@@ -780,6 +859,7 @@ begin
     loop
       v_batch := array_append(v_batch, v_rec.id);
     end loop;
+    v_betroffen := cardinality(v_batch);
 
     if cardinality(v_batch) > 0 then
       if p_klasse = 'helmut_store_quellenplan' then
@@ -918,9 +998,10 @@ begin
     end if;
   end if;
 
-  -- Im Ausführungsmodus ist v_betroffen die Zahl der in DIESEM Batch
-  -- tatsächlich gelöschten/geleerten Kandidaten (keine Vollzählung).
-  v_betroffen := v_geloescht;
+  -- v_betroffen ist die Zahl der in DIESEM Batch tatsächlich gesperrten/
+  -- betrachteten Kandidaten; v_geloescht die Zahl der gelöschten/geleerten.
+  -- Sind Kandidaten gesperrt/wegen Komponenten nicht löschbar, ist
+  -- v_betroffen > v_geloescht und der Lauf meldet ehrlich "nicht fertig".
   return query select false, p_klasse, v_betroffen, v_geloescht, v_jetzt;
 end $$;
 

@@ -24,6 +24,8 @@ const PG = {
   passwort: process.env.PGPASSWORD || "helmut"
 };
 const DB = `helmut_retention_db_${process.pid}_${Date.now().toString(36)}`;
+const PFLICHT = process.env.HELMUT_REQUIRE_PG === "1"
+  || (process.env.CI === "true" && process.env.HELMUT_OFFLINE_TEST !== "1");
 let pass = 0, fail = 0, offen = 0;
 function check(name, ok, detail = "") {
   if (ok) { pass += 1; console.log(`  PASS  ${name}${detail ? ` — ${detail}` : ""}`); }
@@ -49,15 +51,22 @@ function psql(sql, db = DB, { datei = null, timeout = 60000, erwarteFehler = fal
 }
 const zahl = (sql) => Number(psql(sql));
 
+function voraussetzungFehlt(text) {
+  if (PFLICHT) {
+    console.error(`\nFEHLSCHLAG Retention-Datenbanktest: ${text}`);
+    console.error("Pflichtlauf (HELMUT_REQUIRE_PG=1/CI) ohne erreichbare PostgreSQL ist fail-closed.");
+    process.exit(1);
+  }
+  offen += 1;
+  console.log(`  OFFEN Retention-Datenbanktest — ${text}`);
+  console.log(`  Anleitung: HELMUT_TEST_PG_HOST=127.0.0.1 HELMUT_TEST_PG_PORT=<port> HELMUT_TEST_PG_USER=postgres node scripts/lokal.js -- node scripts/retention-datenbank-test.js`);
+  console.log(`\nPASS ${pass}  FAIL ${fail}  OFFEN ${offen}`);
+  process.exit(0);
+}
+
 async function main() {
   console.log("Helmut — Retention an isolierter PostgreSQL");
-  if (!PG.host) {
-    offen += 1;
-    console.log("  OFFEN Retention-Datenbanktest — HELMUT_TEST_PG_HOST ist nicht gesetzt.");
-    console.log(`  Anleitung: HELMUT_TEST_PG_HOST=127.0.0.1 HELMUT_TEST_PG_PORT=<port> HELMUT_TEST_PG_USER=postgres node scripts/lokal.js -- node scripts/retention-datenbank-test.js`);
-    console.log(`\nPASS ${pass}  FAIL ${fail}  OFFEN ${offen}`);
-    process.exit(0);
-  }
+  if (!PG.host) voraussetzungFehlt("HELMUT_TEST_PG_HOST ist nicht gesetzt.");
 
   psql(`
     do $$ begin
@@ -630,6 +639,29 @@ async function main() {
       Object.values(nachlauf).every((n) => n === 0), JSON.stringify(nachlauf));
     check("7.2 Queue-Wiederholung löscht nichts mehr",
       Number(psql("select geloescht from public.helmut_jobs_bereinigen(14, false, 50);")) === 0);
+
+    abschnitt("7b · KO-Batchgrenze zerschneidet keine Familie/Relation");
+    insKo("ko-batch-paar-a", "vg-batch-paar-a", "neu", "complete", 40);
+    schliesseViaRpc("vg-batch-paar-a", 40);
+    insKo("ko-batch-paar-b", "vg-batch-paar-b", "neu", "complete", 40);
+    schliesseViaRpc("vg-batch-paar-b", 40);
+    psql(`insert into public.ko_relations(from_ko_id, to_ko_id, relation_type)
+      values ('ko-batch-paar-a','ko-batch-paar-b','related');`);
+    check("7b.1 Kandidatenlimit 1 liefert das vollständige Relationspaar",
+      zahl(`select count(*) from public.helmut_retention_kandidaten('knowledge_objects', now(), 1)`) === 2);
+    check("7b.2 Bereinigung mit max_zeilen=1 löscht das Paar atomar (geloescht=2)",
+      psql("select kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('knowledge_objects', false, 1)") === "2|2"
+      && zahl("select count(*) from public.knowledge_objects where id in ('ko-batch-paar-a','ko-batch-paar-b')") === 0);
+    insKo("ko-batch-familie-a", "vg-batch-familie", "neu", "complete", 40);
+    insKo("ko-batch-familie-b", "vg-batch-familie", "neu", "complete", 40);
+    schliesseViaRpc("vg-batch-familie", 40);
+    check("7b.3 Kandidatenlimit 1 liefert die vollständige Vorgangsfamilie",
+      zahl(`select count(*) from public.helmut_retention_kandidaten('knowledge_objects', now(), 1)`) === 2);
+    check("7b.4 Bereinigung mit max_zeilen=1 löscht die Familie atomar (geloescht=2)",
+      psql("select kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('knowledge_objects', false, 1)") === "2|2"
+      && zahl("select count(*) from public.knowledge_objects where id in ('ko-batch-familie-a','ko-batch-familie-b')") === 0);
+    check("7b.5 Danach ist die Klasse erschöpft (0 Kandidaten, 0 gelöscht)",
+      psql("select kandidaten||'|'||geloescht from public.helmut_retention_bereinigen('knowledge_objects', false, 1)") === "0|0");
 
     abschnitt("8 · Mandantentrennung und Datenschutz");
     check("8.1 Alte Briefings beider Mandanten nur nach Frist gelöscht, frische getrennt erhalten",

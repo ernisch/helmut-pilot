@@ -5,6 +5,7 @@
 // kurzlebige, zufällig benannte synthetische Datenbank. Keine Production-Zugriffe.
 
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
@@ -76,7 +77,34 @@ async function datenbankAnlegen(cfg, db) {
       select nullif(auth.jwt() ->> 'sub', '')::uuid
     $uid$;
   `);
-  psql(cfg, db, null, { datei: path.join(ROOT, "supabase", "schema.sql") });
+  // CI-PostgreSQL bringt kein pgvector mit. Für die Retention sind nur die
+  // relationalen Tabellen/Constraints relevant; der Vektor-Teil aus schema.sql
+  // wird dann durch einen jsonb-Stub ersetzt, damit derselbe vollständige
+  // Schema-/Migrationspfad ohne stillen Skip laufen kann. Lokal mit pgvector
+  // bleibt schema.sql unverändert.
+  const hatVektor = process.env.HELMUT_RETENTION_TEST_OHNE_PGVECTOR === "1"
+    ? "f"
+    : psql(cfg, db, "select exists(select 1 from pg_available_extensions where name='vector')");
+  const schemaPfad = path.join(ROOT, "supabase", "schema.sql");
+  if (hatVektor === "t") {
+    psql(cfg, db, null, { datei: schemaPfad });
+  } else {
+    let basis = fs.readFileSync(schemaPfad, "utf8");
+    basis = basis.replace(/create extension if not exists vector;/g,
+      "-- pgvector unavailable: relational retention test uses jsonb stub");
+    basis = basis.replace(/embedding vector\(256\)/g, "embedding jsonb");
+    basis = basis.replace(/create index if not exists knowledge_objects_embedding_idx[\s\S]*?;\n/g,
+      "-- ivfflat index unavailable without pgvector\n");
+    basis = basis.replace(/create or replace function public\.match_knowledge_objects\([\s\S]*?\n\$\$;\n/g,
+      "-- match_knowledge_objects unavailable without pgvector (not used by retention)\n");
+    const tmp = path.join(os.tmpdir(), `${db}-schema-ohne-pgvector.sql`);
+    fs.writeFileSync(tmp, basis);
+    try {
+      psql(cfg, db, null, { datei: tmp });
+    } finally {
+      try { fs.unlinkSync(tmp); } catch { /* best effort */ }
+    }
+  }
   for (const datei of migrationsListe()) {
     try {
       psql(cfg, db, null, { datei: path.join(MIGRATION_DIR, datei) });

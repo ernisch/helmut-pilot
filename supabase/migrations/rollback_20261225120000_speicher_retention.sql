@@ -1,8 +1,10 @@
 -- Helmut — ROLLBACK zu 20261225120000_speicher_retention.sql
 -- ============================================================================
--- Entfernt die Retention-Funktionen und den Abschluss-RPC sowie die beiden
--- additiven Abschluss-Spalten. Bestehende Fachfunktionen/-daten bleiben
--- unangetastet; ein Rollback verwirft lediglich die neuen Abschlussmetadaten.
+-- Entfernt die Retention-Funktionen, den Abschluss-RPC, den Korrektur-RPC
+-- sowie die vier additiven Abschluss-/Korrektur-Spalten und stellt die
+-- frühere Fassung von helmut_jobs_bereinigen wieder her. Bestehende
+-- Fachfunktionen/-daten bleiben sonst unangetastet; ein Rollback verwirft
+-- die neuen Abschluss-/Korrekturmetadaten.
 begin;
 
 drop function if exists public.helmut_vorgang_abschliessen(text, text, timestamptz);

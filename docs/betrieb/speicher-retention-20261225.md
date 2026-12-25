@@ -26,7 +26,7 @@ Verbindliche Zielregeln des Betreibers (25.12.2026), umgesetzt in
 | Datenklasse | Ziel | Mechanik |
 |---|---:|---|
 | Technische Protokolle (`source_crawl_telemetry`, `gate_shadow_events`, `process_runs`, `crawl_runs`) | 14 Tage | Batch-Purge nach Alter; `process_runs` mit `status='running'` nie gelöscht |
-| Abgeschlossene technische Aufträge (`helmut_jobs` `erledigt`, Outbox per Cascade) | 14 Tage | bestehende `helmut_jobs_bereinigen`, unverändert; `wartend`/`laeuft`/`fehlgeschlagen` bleiben |
+| Abgeschlossene technische Aufträge (`helmut_jobs` `erledigt`, Outbox per Cascade) | 14 Tage | `helmut_jobs_bereinigen` mit `FOR UPDATE SKIP LOCKED` und direkter Zielzeilenbedingung (Status `erledigt` + Frist) im DELETE; `wartend`/`laeuft`/`fehlgeschlagen` bleiben |
 | Temporäre Zwischenspeicher (`helmut_store` fertige Tagespläne, Bundestag-Teilbelege) | 7 Tage | nur `fertig` bzw. ohne offenen Auftrag der Quelle |
 | Rohdokumente/PDF-Inhalte (`raw_documents`) | 30 Tage | nur ohne KO-Link, ohne Bezug in offenem Auftrag, ohne Quellenfassung; Cascade auf Findings |
 | Politische Analyse (`knowledge_objects`) | 30 Tage nach **belegtem Abschlusszeitpunkt** | `status='abgeschlossen'` genügt nicht: `abgeschlossen_am` + nichtleerer `abschluss_beleg` (regulärer Abschluss nur mit aktueller Zeit; Rückdatierung nur über ausdrücklichen Korrektur-RPC mit Begründung) sind Pflicht; aktive/pending/failed Vorgänge und Vorgangsfamilien unbegrenzt; geschützte Quellenfassungen, Relationen zu aktiven KOs und Nutzerbindungen (`decisions`, `topic_memory`, `interactions`, `office_outputs`, `matching_results`) sperren; Sperren/Rechecks unmittelbar an Zielzeile und Referenzen |
@@ -71,9 +71,15 @@ inklusive Sicherung.
     trockenlauf, max_zeilen, jetzt)`.
   - **Standard ist Trockenlauf** (`p_trockenlauf := true`). Ausführung löscht je
     Aufruf höchstens `p_max_zeilen` (Standard 500, hart 1–5000) in EINER
-    Transaktion; KOs vor Rohdokumenten vor Rohständen. Keine neue Tabelle, kein
-    neuer Index, keine Änderung bestehender Spalten (nur additive
-    Abschluss-/Korrektur-Spalten).
+    Transaktion; KOs vor Rohdokumenten vor Rohständen. Eine KO-Familien-/
+    Relationskomponente ist eine atomare Einheit und wird nie zerschnitten; die
+    letzte Komponente eines Batches darf die Zeilengrenze überschreiten, damit
+    auch `max_zeilen=1` oder eine größere Familie fortschreitet. Die
+    Rückgabe meldet `kandidaten` (betrachtete/gesperrte Kandidaten) getrennt
+    von `geloescht`; 0 gelöscht bei vorhandenen, aber gesperrten/zurückgehaltenen
+    Kandidaten wird nicht als „fertig" gewertet. Keine neue Tabelle, kein neuer
+    Index, keine Änderung bestehender Spalten (nur additive Abschluss-/
+    Korrektur-Spalten).
   - **Konkurrenzsicherung (Ausführung):** globale Advisory-Sperre gegen
     parallele Retention-Läufe; kurze transaktionsgebundene Tabellen-SHARE-Sperren
     auf Ziel-/Schutz-Referenztabellen gegen Phantom-Inserts (z. B. Jobs, Links,
@@ -91,7 +97,10 @@ inklusive Sicherung.
     vollständig verstanden ist, alle Geschwister desselben Vorgangs ebenfalls
     löschbar sind, keine Relation zu einem behaltenen KO besteht, keine
     Nutzerbindung (`decisions`, `topic_memory`, `interactions`, `office_outputs`,
-    `matching_results`) und keine geschützte KO-Quellenfassung existiert.
+    `matching_results`) und keine geschützte KO-Quellenfassung existiert. Die
+    Kandidatenfunktion bildet Familien-/Relationskomponenten vor dem Limit
+    vollständig und gibt nur Komponenten zurück, deren sämtliche Mitglieder
+    berechtigt sind.
   - Rohdokumente werden nur gelöscht, wenn sie >30 Tage alt, an KEIN KO
     gebunden und in keinem offenen/laufenden Auftrag referenziert sind.
   - Artikelinhalte: Kandidatenzeile wird `FOR UPDATE SKIP LOCKED` gesperrt;
@@ -101,8 +110,13 @@ inklusive Sicherung.
   - BT-Terminstände: nur Stände mit strikt älterem `retrievedAt` als das Maximum
     ihrer Quelle sind überholt; alle Stände mit dem jüngsten Abrufzeitpunkt
     bleiben gemeinsam erhalten.
+  - **Gehärtete `helmut_jobs_bereinigen`:** Die bestehende Funktion erhält
+    `lock_timeout=2s`, sperrt Kandidaten weiterhin mit `FOR UPDATE SKIP LOCKED`
+    und prüft `status='erledigt'` sowie die Frist direkt im `DELETE` (keine
+    ungeprüfte ID-Liste). Der Rollback stellt die frühere Fassung aus
+    `20260808_jobqueue_bereinigung.sql` wieder her.
 - **Retention-Orchestrator** `lib/helmut/retention-lauf.js`: nutzt die
-  bestehende `helmut_jobs_bereinigen`-RPC für erledigte Aufträge und die neue
+  gehärtete `helmut_jobs_bereinigen`-RPC für erledigte Aufträge und die neue
   Batch-RPC für alle übrigen Klassen sowie die Auth-Blob-CAS-Bereinigung.
   Trockenlauf `scripts/retention-dryrun.js` ist Standard und fail-closed (kein
   stilles Grün bei fehlender Migration/Verbindung). Ausführung nur mit
@@ -115,7 +129,10 @@ inklusive Sicherung.
   (15-Minuten-Raster, 1 s Sicherheitsabstand). Laufende RPCs werden mit dem
   verbleibenden Budget begrenzt; ein Timeout am Budgetende ist ein ehrlicher
   Teil-Stopp und kein Alarm. Fortsetzung ist idempotent; keine neue
-    Cron-Zeit und kein neuer Dienst. Nur ein nachweislicher Timeout-/Abbruchfehler
+    Cron-Zeit und kein neuer Dienst. Der Lauf wertet Kandidaten-/Löschzahlen
+    getrennt aus: keine Kandidaten = fertig; 0 gelöscht oder weniger gelöscht
+    als betrachtet = nicht fertig (kein stilles 0-Endlosschleifen). Nur ein
+    nachweislicher Timeout-/Abbruchfehler
     am erschöpften Budget ist ein geplanter Teil-Stopp; SQL-/Constraint- und
     sonstige Fehler brechen den Lauf sofort ab (keine
   weitere Klasse) und melden über den bestehenden Serverfehler-/Monitoring-
@@ -138,21 +155,21 @@ inklusive Sicherung.
 ## 3 · Lokale Speichermessung (synthetisch, PostgreSQL 17.6)
 
 Werkzeug `scripts/retention-speichermessung.js`; Prüfstand `scripts/retention-pruefstand.js`.
-Lauf 25.12.2026 15:58–16:01 Uhr Berlin, `HELMUT_MESSUNG_FAKTOR=0.5` (die
+Lauf 25.12.2026 16:13–16:15 Uhr Berlin, `HELMUT_MESSUNG_FAKTOR=0.5` (die
 Zeilenmengen entsprechen etwa der Hälfte der oben dokumentierten Produktions-
 mengen; synthetische Texte sind kleiner als echte Rohdaten, daher ist die
 absolute Bytegröße **nicht** auf Production übertragbar; gemessen werden
 Verhältnis, Invarianten und Verlauf). `p_trockenlauf=true` über alle Klassen
-änderte nichts (DB vorher = nach Trockenlauf 139.701.395 Byte).
+änderte nichts (DB vorher = nach Trockenlauf 139.685.011 Byte).
 
 | Messwert (Faktor 0,5) | Vor Bereinigung | Nach Bereinigung + VACUUM | Veränderung |
 |---|---:|---:|---:|
-| Datenbank (Dateigröße) | 133,23 MiB | 81,36 MiB | −51,87 MiB |
-| Tabellen (Heap) | 94,47 MiB | 42,21 MiB | −52,26 MiB |
-| Indizes | 27,80 MiB | 27,81 MiB | +0,01 MiB |
-| TOAST | 0,92 MiB | 1,30 MiB | +0,38 MiB |
-| Relationen gesamt (Heap+Index+TOAST) | 123,20 MiB | 71,32 MiB | −51,88 MiB |
-| WAL (`pg_wal`, Dateigröße) | 208,00 MiB | 208,00 MiB | 0 (separate WAL-/Checkpoint-Wirkung) |
+| Datenbank (Dateigröße) | 133,21 MiB | 130,85 MiB | −2,36 MiB |
+| Tabellen (Heap) | 94,47 MiB | 91,66 MiB | −2,81 MiB |
+| Indizes | 27,84 MiB | 27,84 MiB | 0,00 MiB |
+| TOAST | 0,92 MiB | 1,28 MiB | +0,36 MiB |
+| Relationen gesamt (Heap+Index+TOAST) | 123,23 MiB | 120,79 MiB | −2,44 MiB |
+| WAL (`pg_wal`, Dateigröße) | 192,00 MiB | 192,00 MiB | 0 (separate WAL-/Checkpoint-Wirkung) |
 | Live-Zeilen (`n_live_tup`) | 233.564 | 31.389 | −202.175 (−86,6 %) |
 | Tote Zeilen (nach VACUUM) | 0 | 0 | 0 |
 
@@ -169,18 +186,18 @@ blieb 0 gelöscht, weil alle synthetischen Stände je Quelle denselben jüngsten
 `retrievedAt` tragen und damit als mögliche Konfliktstände gemeinsam geschützt
 sind. Wegen des Schutzes blieben z. B. 100 geschützte RO-Hüllen-
 Quellenfassungen, offene Aufträge, aktive Vorgänge und unbekannte Reservierungen.
-Die Bereinigung über alle Klassen in 1.000er-Batches dauerte 15,1 s; 20.000
+Die Bereinigung über alle Klassen in 1.000er-Batches dauerte 14,0 s; 20.000
 erledigte Aufträge wurden über die bestehende Funktion gelöscht.
 
 **Wiederverwendbarkeit:** Nach der Bereinigung + `VACUUM (ANALYZE)` wurden
 10.000 neue `gate_shadow_events`-Zeilen eingefügt. Der Heap wuchs um **0 Byte**
-(5.169.152 B vor/nach); die Relation wuchs um 524.288 B (Indexseite), während
+(5.169.152 B vor/nach); die Relation wuchs um 638.976 B (Indexseite), während
 eine identisch befüllte neue Vergleichstabelle 688.128 B Heap / 1.220.608 B
 gesamt belegte. Die freigewordenen Seiten sind also tatsächlich wiederverwendbar;
-die Dateigröße sank in diesem Lauf durch `VACUUM (ANALYZE)` (133,23 → 81,36 MiB),
-weil leere Seiten am Dateiende abgeschnitten werden konnten; dieser Effekt ist
-layoutabhängig. Die stabile Obergrenze auf dem Arbeitsbestand belegt die
-90-Tage-Simulation, nicht der einmalige VACUUM-Effekt.
+die Dateigröße sank in diesem Lauf durch `VACUUM (ANALYZE)` leicht (133,21 →
+130,85 MiB); stärkere Dateiverkleinerung durch Abschneiden leerer Seiten am
+Dateiende ist layoutabhängig. Die stabile Obergrenze auf dem Arbeitsbestand
+belegt die 90-Tage-Simulation, nicht der einmalige VACUUM-Effekt.
 
 **90-Tage-Simulation** (gleiche Nutzerzahl; tägliche Synthetik für Technik,
 Rohdokumente, KOs, Briefings, Kosten, Queue/Outbox, Quellenpläne, Reservierungs-
@@ -189,12 +206,12 @@ und Checkpoint):
 
 | Tag | DB | Relationen gesamt | Live-Zeilen | Tote Zeilen | WAL |
 |---:|---:|---:|---:|---:|---:|
-| 0 | 82,39 MiB | 72,35 MiB | 41.389 | 0 | 208,00 MiB |
-| 30 | 80,29 MiB | 70,24 MiB | 35.726 | 22 | 208,00 MiB |
-| 60 | 83,72 MiB | 73,67 MiB | 36.266 | 0 | 208,00 MiB |
-| 90 | 81,16 MiB | 71,11 MiB | 36.754 | 0 | 208,00 MiB |
+| 0 | 132,00 MiB | 121,93 MiB | 41.389 | 0 | 192,00 MiB |
+| 30 | 127,54 MiB | 117,48 MiB | 35.726 | 22 | 192,00 MiB |
+| 60 | 128,39 MiB | 118,32 MiB | 36.266 | 0 | 192,00 MiB |
+| 90 | 128,17 MiB | 118,10 MiB | 36.754 | 0 | 192,00 MiB |
 
-Nach Tag 30 bleibt die Größe innerhalb ±4,3 % stabil; der leichte Anstieg der
+Nach Tag 30 bleibt die Größe innerhalb ±0,7 % stabil; der leichte Anstieg der
 Indizes ist die normale Wiederverwendung/Neuanlage bei fortlaufender Nutzung.
 Das belegt die stabile Obergrenze der technischen Bestände bei gleichbleibender
 Nutzung. Aktive politische Vorgänge wachsen absichtlich weiter, bis sie
@@ -202,8 +219,8 @@ abgeschlossen sind.
 
 **Optionale physische Rückgewinnung:** Ein einmaliges `VACUUM (FULL, ANALYZE)`
 (nur lokal gemessen, **nicht** Teil der täglichen Automatik) reduzierte die
-DB-Dateigröße von 81,16 MiB auf 35,57 MiB (−56,2 %; Relationen 71,11 MiB →
-26,80 MiB) bei identisch 36.754 Live-Zeilen. Das belegt das Potenzial für ein
+DB-Dateigröße von 128,17 MiB auf 35,61 MiB (−72,2 %; Relationen 118,10 MiB →
+26,84 MiB) bei identisch 36.754 Live-Zeilen. Das belegt das Potenzial für ein
 einmaliges Wartungsfenster gegen den Altbestand; es sperrt Tabellen und
 erzeugt zusätzliches WAL und braucht deshalb Sicherung und Freigabe.
 
@@ -215,10 +232,10 @@ keine Production-Zugänge, keine bezahlten Modellaufrufe. Keine Vollläufe.
 | Prüfung | Ergebnis |
 |---|---|
 | `scripts/retention-test.js` | 41/41 |
-| `scripts/retention-lauf-test.js` (inkl. Worker-Fenster/Slotgrenze, Budget-Timeout, echte Fehler nach Budgetende, CAS-Auth-Logs, Alarm) | 40/40 |
+| `scripts/retention-lauf-test.js` (inkl. Worker-Fenster/Slotgrenze, Budget-Timeout, echte Fehler nach Budgetende, Komponenten-Batchgrenze/nicht-fortschritt, CAS-Auth-Logs, Alarm) | 42/42 |
 | `scripts/retention-metadaten-test.js` (Pagination, fail closed, Altpfad aus, Abschluss-/Korrektur-RPC, Matching-Schutz) | 6/6 |
-| `scripts/retention-datenbank-test.js` (echte lokale PostgreSQL, Abschluss-/Korrektur-RPC inkl. Rückdatierungssperre, Schutzinvarianzen inkl. `matching_results`, Trockenlauf, Batches, Rollback, Idempotenz, Rechte, Mandantentrennung, BT-Konflikt, Artikel-Fingerabdrücke) | 54 PASS / 0 FAIL |
-| `scripts/retention-konkurrenz-datenbank-test.js` (vollständiges Schema `schema.sql` + alle Migrationen, echte psql-Mehrsitzungen als `service_role`: Zielzeilen-Updates, parallele Link-/Job-/Reservierungs-/Matching-/Quellenfassungs-Inserts, Abschluss-/Korrektur-RPC gegen parallele Reservierung, Rückdatierungssperre) | 28 PASS / 0 FAIL |
+| `scripts/retention-datenbank-test.js` (echte lokale PostgreSQL, Abschluss-/Korrektur-RPC inkl. Rückdatierungssperre, Schutzinvarianzen inkl. `matching_results`, Trockenlauf, Batches, `max_zeilen=1` für Relationspaar und Vorgangsfamilie, Rollback, Idempotenz, Rechte, Mandantentrennung, BT-Konflikt, Artikel-Fingerabdrücke) | 59 PASS / 0 FAIL |
+| `scripts/retention-konkurrenz-datenbank-test.js` (vollständiges Schema `schema.sql` + alle Migrationen, echte psql-Mehrsitzungen als `service_role`: Zielzeilen-Updates, parallele Link-/Job-/Reservierungs-/Matching-/Quellenfassungs-Inserts, Status-/Friständerung an `helmut_jobs` während `helmut_jobs_bereinigen`, Abschluss-/Korrektur-RPC gegen parallele Reservierung, Rückdatierungssperre; CI-Fallback ohne pgvector über jsonb-Stub) | 31 PASS / 0 FAIL |
 | `scripts/quellen-retention-integritaet-test.js` | 13/13 |
 | `scripts/migrations-organisation-test.js` (neues Paar inkl. Rollback) | 161 PASS / 0 FAIL |
 | `scripts/bereichsauswahl-test.js` | 40 PASS / 0 FAIL |
@@ -229,6 +246,12 @@ keine Production-Zugänge, keine bezahlten Modellaufrufe. Keine Vollläufe.
 | `scripts/mandantentrennung-test.js` / `cross-tenant-security-test.js` | 20/20 · 41/41 |
 | `scripts/llm-usage-relational-test.js` / `speicher-schutz-test.js` / `werkzeug-lesefehler-test.js` | 44/44 · 31/31 · 43/43 |
 | Lokaler Prüfstand `pilot-paketerholung --ki simuliert` (Lage, Radar, Morgenbriefing, Büro, verspätete Pflichtquelle/Artikelauftrag, Teilversorgung) | **BESTANDEN 26/26** am Sicherheits-Korrekturstand `8a055dc0`, 39,4 s, 0 USD, 8 simulierte Modellaufrufe; Beleg `.helmut-lokal/berichte/2026-12-25T15-03-00-624Z-pilot-paketerholung` (lokal, ignoriert) |
+
+**CI-Einbindung:** Beide PostgreSQL-Suiten stehen in der Denylist des Offline-
+Runners und laufen als eigener, fail-closed Schritt (`HELMUT_REQUIRE_PG=1`,
+isolierter PostgreSQL-Dienst) im bestehenden Required-Check
+`Syntax + Offline-Suiten`; ohne erreichbare Datenbank schlagen sie dort fehl
+(lokal ohne Datenbank bleiben sie ein ausdrücklich benannter Skip).
 
 Nicht gewertet: `understanding-recovery-test.js` bricht in diesem lokalen
 Starter am vorbestehenden Netzschutz-Preload ab, weil der Test absichtlich
@@ -331,9 +354,11 @@ Retention-Design.
 
 1. **Unabhängige Abnahme** des PR-Diffs und der lokalen Belege; danach
    getrennte Betreiberfreigabe für Migration `20261225120000_speicher_retention.sql`
-   (nur additive Abschluss-/Korrektur-Spalten, Funktionen und RPCs;
-   Rollback-Datei liegt daneben). Keine Anwendung in diesem Auftrag. Nach
-   Anwendung Rollen/Schemacache und Funktionen lesend prüfen.
+   (vier additive Abschluss-/Korrektur-Spalten, Retention-Funktionen,
+   Abschluss- und Korrektur-RPC sowie gehärtete `helmut_jobs_bereinigen`;
+   die Rollback-Datei entfernt die vier Spalten und Funktionen/RPCs und stellt
+   die frühere `helmut_jobs_bereinigen` wieder her). Keine Anwendung in diesem
+   Auftrag. Nach Anwendung Rollen/Schemacache und Funktionen lesend prüfen.
 2. **Verschlüsselte Sicherung außerhalb der DB** vor jeder Bereinigung:
    vorhandene native Supabase-Sicherung plus verschlüsselte logische Kopie über
    `scripts/op01-sicherung.js` mit getrennt verwahrtem Schlüssel; SHA-256

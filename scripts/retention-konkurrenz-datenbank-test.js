@@ -9,6 +9,8 @@ const { spawn } = require("node:child_process");
 const P = require("./retention-pruefstand");
 
 const cfg = P.konfiguration();
+const PFLICHT = process.env.HELMUT_REQUIRE_PG === "1"
+  || (process.env.CI === "true" && process.env.HELMUT_OFFLINE_TEST !== "1");
 let pass = 0, fail = 0;
 function check(name, ok, detail = "") {
   if (ok) { pass += 1; console.log(`  PASS  ${name}${detail ? ` — ${detail}` : ""}`); }
@@ -33,6 +35,12 @@ async function warteBis(bedingung, timeoutMs = 6000, label = "bedingung") {
 async function main() {
   console.log("Helmut — Retention Konkurrenz/Mehrsitzungen auf vollständigem Schema");
   if (!cfg) {
+    if (PFLICHT) {
+      console.error("\nFEHLSCHLAG Retention-Konkurrenztest: HELMUT_TEST_PG_HOST ist nicht gesetzt.");
+      console.error("Pflichtlauf (HELMUT_REQUIRE_PG=1/CI) ohne erreichbare PostgreSQL ist fail-closed.");
+      process.exitCode = 1;
+      return;
+    }
     console.log("  OFFEN Retention-Konkurrenztest — HELMUT_TEST_PG_HOST ist nicht gesetzt.");
     console.log(`\nPASS ${pass}  FAIL ${fail}  OFFEN 1`);
     return;
@@ -416,6 +424,54 @@ async function main() {
         and abschluss_korrektur_grund='Nachweis nachgetragen'
         and abschluss_korrigiert_am is not null`) === 1,
       JSON.stringify(korr));
+
+    abschnitt("5 · Konkurrenz: Status-/Friständerung an helmut_jobs während helmut_jobs_bereinigen");
+    sql(`insert into public.helmut_jobs
+      (id,job_type,idempotency_key,freshness_window,payload,status,finished_at,created_at,updated_at,due_at,first_due_at)
+      values
+      ('00000000-0000-4000-8000-000000005001','source_fetch','race-job-status-5001','race','{}'::jsonb,
+        'erledigt',now()-interval '20 days',now()-interval '20 days',now()-interval '20 days',
+        now()-interval '20 days',now()-interval '20 days'),
+      ('00000000-0000-4000-8000-000000005002','source_fetch','race-job-frist-5002','race','{}'::jsonb,
+        'erledigt',now()-interval '20 days',now()-interval '20 days',now()-interval '20 days',
+        now()-interval '20 days',now()-interval '20 days');`);
+    {
+      const b = oeffneSitzung();
+      await b.sende("set role service_role");
+      await b.sende("begin");
+      await b.sende("update public.helmut_jobs set status='fehlgeschlagen' where id='00000000-0000-4000-8000-000000005001'");
+      await b.sende("update public.helmut_jobs set finished_at=now() where id='00000000-0000-4000-8000-000000005002'");
+      const a = starteBefehl("set role service_role; select geloescht from public.helmut_jobs_bereinigen(14, false, 50)");
+      const ar = await a.promise;
+      await b.sende("commit");
+      await b.schliessen();
+      check("Gesperrte Status-/Friständerung wird per SKIP LOCKED übersprungen und nicht gelöscht",
+        ar.code === 0 && ar.out.trim() === "0"
+        && zahl(`select count(*) from public.helmut_jobs where id='00000000-0000-4000-8000-000000005001' and status='fehlgeschlagen'`) === 1
+        && zahl(`select count(*) from public.helmut_jobs where id='00000000-0000-4000-8000-000000005002'
+          and status='erledigt' and finished_at > now()-interval '2 minutes'`) === 1,
+        JSON.stringify(ar));
+    }
+    sql(`insert into public.helmut_jobs
+      (id,job_type,idempotency_key,freshness_window,payload,status,finished_at,created_at,updated_at,due_at,first_due_at)
+      values ('00000000-0000-4000-8000-000000005003','source_fetch','race-job-status-5003','race','{}'::jsonb,
+        'erledigt',now()-interval '20 days',now()-interval '20 days',now()-interval '20 days',
+        now()-interval '20 days',now()-interval '20 days');`);
+    {
+      const a = oeffneSitzung();
+      await a.sende("set role service_role");
+      await a.sende("begin");
+      const vor = await a.sende("select geloescht from public.helmut_jobs_bereinigen(14, false, 50)");
+      const b = starteBefehl("set role service_role; update public.helmut_jobs set status='fehlgeschlagen' where id='00000000-0000-4000-8000-000000005003'");
+      await warteAufSperre("update public.helmut_jobs");
+      check("Status-/Friständerung wartet auf laufende Auftragsbereinigung", vor.trim() === "1" && !b.done);
+      await a.sende("commit");
+      await a.schliessen();
+      const br = await b.promise;
+      check("Nach Bereinigungs-Commit wird der gelöschte Auftrag nicht wieder aktiv",
+        br.code === 0 && zahl("select count(*) from public.helmut_jobs where id='00000000-0000-4000-8000-000000005003'") === 0,
+        JSON.stringify(br));
+    }
 
     console.log(`\nPASS ${pass}  FAIL ${fail}`);
     if (fail > 0) process.exitCode = 1;
