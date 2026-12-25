@@ -1,9 +1,7 @@
 "use strict";
 
-// Retention: echte Mehrsitzungs-/Konkurrenztests auf dem VOLLSTÄNDIGEN Schema
-// (supabase/schema.sql + alle Vorwärtsmigrationen). Jede Sitzung ist ein eigener
-// psql-Betriebssystemprozess; Aufrufe laufen als service_role. Keine Production-
-// Zugriffe, keine bezahlten Aufrufe. Ohne lokale PostgreSQL: ehrlicher Skip.
+// Retention-Konkurrenz auf vollständigem Schema (psql-Sitzungen, service_role;
+// synthetisch, kein Production; ohne lokale PostgreSQL ehrlicher Skip).
 
 const { spawn } = require("node:child_process");
 const P = require("./retention-pruefstand");
@@ -110,7 +108,7 @@ async function main() {
         and wait_event_type = 'Lock'
         and query ilike ${lit("%" + muster + "%")}`) > 0, 6000, `sperre:${muster}`);
   }
-  async function legeKoAn(id, vorgang, { alterTage = 40, geschlossen = true, status = "neu" } = {}) {
+  async function legeKoAn(id, vorgang, { alterTage = 120, geschlossen = true, status = "neu" } = {}) {
     sql(`insert into public.knowledge_objects(id,vorgang_id,status,understanding_status,created_at,updated_at)
       values (${lit(id)},${lit(vorgang)},${lit(status)},'complete',
         now()-interval '${alterTage} days', now()-interval '${alterTage} days');`);
@@ -125,6 +123,8 @@ async function main() {
   try {
     await P.datenbankAnlegen(cfg, db);
     angelegt = true;
+    const JETZT = sql("select now()::text");
+    const vor = (tage) => `(${lit(JETZT)}::timestamptz - interval '${tage} days')`;
 
     abschnitt("1 · Vollständiges Schema: Schutzfälle und echtes service_role");
     await legeKoAn("ko-voll-alt", "vg-voll-alt");
@@ -472,6 +472,44 @@ async function main() {
         br.code === 0 && zahl("select count(*) from public.helmut_jobs where id='00000000-0000-4000-8000-000000005003'") === 0,
         JSON.stringify(br));
     }
+
+    abschnitt("6 · Grenzfälle 89/90/91, 29/30/31, 364/365/366 (Schema, service_role)");
+    sql(`insert into public.briefings(id,user_id,slot,generated_at,created_at) values
+      ('bf-grenze-89',null,'test',${vor(89)},${vor(89)}),
+      ('bf-grenze-90',null,'test',${vor(90)},${vor(90)}),
+      ('bf-grenze-91',null,'test',${vor(91)},${vor(91)});
+      insert into public.raw_documents(id,created_at) values
+      (${lit(rid(6001))},${vor(29)}),(${lit(rid(6002))},${vor(30)}),(${lit(rid(6003))},${vor(31)});
+      insert into public.source_crawl_telemetry(created_at) values
+      (${vor(29)}),(${vor(30)}),(${vor(31)});
+      insert into public.llm_usage(id,created_at) values
+      ('grenze-364',${vor(364)}),('grenze-365',${vor(365)}),('grenze-366',${vor(366)});`);
+    for (const tage of [89, 90, 91]) {
+      const id = `ko-grenze-${tage}`, vorgang = `vg-${id}`, beleg = `Beleg ${vorgang}`;
+      sql(`insert into public.knowledge_objects(id,vorgang_id,status,understanding_status,created_at,updated_at)
+        values (${lit(id)},${lit(vorgang)},'neu','complete',${vor(400)},${vor(400)});`);
+      await dienst(`select public.helmut_vorgang_abschliessen(${lit(vorgang)},${lit(beleg)})`);
+      await dienst(`select public.helmut_vorgang_abschluss_korrigieren(${lit(vorgang)},${lit(beleg)},${vor(tage)},'Grenzfall')`);
+    }
+    const grenzBereinigen = (klasse) =>
+      dienst(`select geloescht from public.helmut_retention_bereinigen(${lit(klasse)},false,50,${lit(JETZT)})`);
+    const koGrenz = await grenzBereinigen("knowledge_objects");
+    const bfGrenz = await grenzBereinigen("briefings");
+    const rawGrenz = await grenzBereinigen("raw_documents");
+    const telGrenz = await grenzBereinigen("source_crawl_telemetry");
+    const llmGrenz = await grenzBereinigen("llm_usage");
+    check("Grenzen 89/90/91, 29/30/31, 364/365/366: nur die alten 91/31/366 löschen",
+      Number(koGrenz) >= 1 && bfGrenz === "1" && rawGrenz === "1" && telGrenz === "1" && llmGrenz === "1"
+      && zahl("select count(*) from public.knowledge_objects where id in ('ko-grenze-89','ko-grenze-90')") === 2
+      && zahl("select count(*) from public.knowledge_objects where id='ko-grenze-91'") === 0
+      && zahl("select count(*) from public.briefings where id in ('bf-grenze-89','bf-grenze-90')") === 2
+      && zahl("select count(*) from public.briefings where id='bf-grenze-91'") === 0
+      && zahl(`select count(*) from public.raw_documents where id in (${lit(rid(6001))},${lit(rid(6002))})`) === 2
+      && zahl(`select count(*) from public.raw_documents where id=${lit(rid(6003))}`) === 0
+      && zahl(`select count(*) from public.source_crawl_telemetry where created_at >= ${vor(30)}`) === 2
+      && zahl("select count(*) from public.llm_usage where id in ('grenze-364','grenze-365')") === 2
+      && zahl("select count(*) from public.llm_usage where id='grenze-366'") === 0,
+      JSON.stringify({ ko: koGrenz, bf: bfGrenz, raw: rawGrenz, tel: telGrenz, llm: llmGrenz }));
 
     console.log(`\nPASS ${pass}  FAIL ${fail}`);
     if (fail > 0) process.exitCode = 1;

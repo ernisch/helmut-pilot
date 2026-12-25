@@ -40,18 +40,18 @@ function seed(cfg, db) {
       ('mandat-b', 'b@example.invalid', 'Mandat B')
       on conflict (id) do nothing;
     insert into public.source_crawl_telemetry(created_at)
-      select ${t} - make_interval(days => 15 + (i % 75)) from generate_series(1, ${n(90000)}) i;
+      select ${t} - make_interval(days => 30 + (i % 75)) from generate_series(1, ${n(90000)}) i;
     insert into public.source_crawl_telemetry(created_at)
       select ${t} - make_interval(days => 1 + (i % 13)) from generate_series(1, ${n(10000)}) i;
     insert into public.gate_shadow_events(created_at, gate_decision, raw_document_id)
-      select ${t} - make_interval(days => 15 + (i % 80)), 'parken', 'rd-x'
+      select ${t} - make_interval(days => 30 + (i % 80)), 'parken', 'rd-x'
         from generate_series(1, ${n(130000)}) i;
     insert into public.gate_shadow_events(created_at, gate_decision, raw_document_id)
       select ${t} - make_interval(days => 1 + (i % 13)), 'parken', 'rd-x'
         from generate_series(1, ${n(21281)}) i;
     insert into public.process_runs(run_id, process, status, started_at, finished_at, created_at)
-      select 'alt-'||i, 'warteschlange-crawl', 'success', ${t} - make_interval(days => 15 + (i % 70)),
-        ${t} - make_interval(days => 15 + (i % 70)), ${t} - make_interval(days => 15 + (i % 70))
+      select 'alt-'||i, 'warteschlange-crawl', 'success', ${t} - make_interval(days => 30 + (i % 70)),
+        ${t} - make_interval(days => 30 + (i % 70)), ${t} - make_interval(days => 30 + (i % 70))
         from generate_series(1, ${n(5000)}) i;
     insert into public.process_runs(run_id, process, status, started_at, finished_at, created_at)
       select 'neu-'||i, 'warteschlange-crawl', 'success', ${t} - make_interval(days => 1 + (i % 13)),
@@ -60,7 +60,7 @@ function seed(cfg, db) {
     insert into public.process_runs(run_id, process, status, created_at)
       values ('laufend-alt','warteschlange-crawl','running', ${t} - interval '100 days');
     insert into public.crawl_runs(created_at)
-      select ${t} - make_interval(days => 15 + (i % 60)) from generate_series(1, ${n(800)}) i;
+      select ${t} - make_interval(days => 30 + (i % 60)) from generate_series(1, ${n(800)}) i;
     insert into public.crawl_runs(created_at)
       select ${t} - make_interval(days => 1 + (i % 13)) from generate_series(1, ${n(200)}) i;
     insert into public.llm_usage(id, created_at)
@@ -69,8 +69,8 @@ function seed(cfg, db) {
       select 'llm-neu-'||i, ${t} - make_interval(days => 1 + (i % 300)) from generate_series(1, ${n(1600)}) i;
     insert into public.briefings(id, user_id, slot, generated_at, created_at, payload)
       select 'bf-alt-'||i, case when i % 2 = 0 then 'mandat-a' else 'mandat-b' end,
-        'mandatsbriefing', ${t} - make_interval(days => 31 + (i % 40)),
-        ${t} - make_interval(days => 31 + (i % 40)), '{}'::jsonb
+        'mandatsbriefing', ${t} - make_interval(days => 91 + (i % 40)),
+        ${t} - make_interval(days => 91 + (i % 40)), '{}'::jsonb
         from generate_series(1, ${n(250)}) i;
     insert into public.briefings(id, user_id, slot, generated_at, created_at, payload)
       select 'bf-neu-'||i, case when i % 2 = 0 then 'mandat-a' else 'mandat-b' end,
@@ -106,8 +106,8 @@ function seed(cfg, db) {
        understanding_status, created_at, updated_at, abgeschlossen_am, abschluss_beleg)
       select 'ko-alt-' || i, 'vg-alt-' || i, 1, 'Synthetisch abgeschlossen ' || i,
         repeat('E', 600) || ' ' || i, repeat('F', 200), 'abgeschlossen', 'complete',
-        ${t} - make_interval(days => 31 + (i % 160)), ${t} - make_interval(days => 31 + (i % 160)),
-        ${t} - make_interval(days => 31 + (i % 160)), 'Synthetischer Abschlussbeleg'
+        ${t} - make_interval(days => 91 + (i % 160)), ${t} - make_interval(days => 91 + (i % 160)),
+        ${t} - make_interval(days => 91 + (i % 160)), 'Synthetischer Abschlussbeleg'
       from generate_series(1, ${n(4000)}) i;
     insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       select 'ko-aktiv-' || i, 'rd-' || ${hex("i")} from generate_series(1, ${aktiveLinks}) i;
