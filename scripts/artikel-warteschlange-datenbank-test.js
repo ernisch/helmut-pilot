@@ -123,6 +123,20 @@ const E = require("../lib/helmut/quellen-auszug");
     const geschlossen = await zustand(legacy.id);
     A.equal(geschlossen.status, "fehlgeschlagen");
     A.equal(geschlossen.payload.artikelWartebeleg.vorher, "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben");
+    // Ein wartender Altbestand, dessen Block inzwischen entfallen ist (Originaltext
+    // nutzbar oder Host freigegeben), wird sofort wieder faellig statt bis zur
+    // entfernten Nachschau zu schlafen und jeden Morgen als Luecke zu erscheinen.
+    const entblockt = artikel("entblockter-altbestand", jetzt, { host: "partner.example.org", text });
+    const entblocktJob = await normal(entblockt.job);
+    const entblocktSperre = "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben";
+    await io.request("/rest/v1/helmut_jobs?id=eq." + entblocktJob.id, { method: "PATCH",
+      body: JSON.stringify({ last_error: entblocktSperre, due_at: tag(jetzt + 7 * tagMs) }) });
+    const entparkt = await Queue.beruhigeAltbestand({ env, jetztMs: jetzt }, io);
+    A.equal(entparkt.entparkt, 1);
+    const entparktZeile = await zustand(entblocktJob.id);
+    A.equal(entparktZeile.status, "wartend");
+    A.equal(entparktZeile.last_error, null);
+    A.equal(Date.parse(entparktZeile.due_at), jetzt);
     const video = artikel("gebundenes-format", jetzt, { pfad: "mp4#start" });
     const fremd = artikel("ungesicherte-html-bindung", jetzt, { host: "partner.example.org" });
     const keinBestandsbeleg = { ...io, leseBestand: async () => ({ ok: false, reason: "quelle-nicht-gebunden" }) };
