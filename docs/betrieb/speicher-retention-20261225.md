@@ -1,0 +1,314 @@
+# Dauerhafte Speicher-/Retention-Lösung (25.12.2026)
+
+**Status:** Arbeitsbranch vorbereitet, **nicht gemergt, nicht deployt, nicht aktiviert**.
+Basis `0abf5c00`, Branch `orchestrator/storage-retention/root`. Keine produktiven
+Schreibzugriffe, Migrationen, Löschungen, Deployments, Modellaufrufe oder
+Infrastrukturänderungen. Die Zahlen aus Production sind ausschließlich die
+dokumentierten Aggregate aus [health-watch-ursachen-20261224.md](health-watch-ursachen-20261224.md)
+(DB 958 MiB, WAL 528 MiB, `/data` 325 MiB frei; `gate_shadow_events` 151 T,
+davon 127 T älter als 90 Tage; `source_crawl_telemetry` 99 T; `raw_documents`
+50 T; `knowledge_objects` 20,8 T; `helmut_jobs` 45,8 T; `helmut_job_outbox`
+43,9 T; `helmut_store` 35,3 T, davon `main-rohstand-*` 27,2 T und
+`main-quellenfaelligkeit-*` 6,7 T; `briefings` 333). Produktionszugriffe fanden
+nicht statt.
+
+## 1 · Ursache und Zielregeln
+
+Die Datenbank wuchs unbegrenzt, weil die bisherige Retention-Matrix nur eine
+Empfehlung war, der Trockenlauf standardmäßig nichts löschte und die alte
+Löschung per ID-Liste weder vollständig paginierte noch Abhängigkeiten atomar
+prüfte. Zusätzlich fehlten Regeln für `helmut_store`-Snapshots, jobbezogene
+Quellenquittungen, Artikelinhalte in Reservierungen und Blob-Protokolle.
+
+Verbindliche Zielregeln des Betreibers (25.12.2026), umgesetzt in
+`lib/helmut/retention.js` (`DATA_CLASSES`, `RETENTION_FRISTEN`):
+
+| Datenklasse | Ziel | Mechanik |
+|---|---:|---|
+| Technische Protokolle (`source_crawl_telemetry`, `gate_shadow_events`, `process_runs`, `crawl_runs`) | 14 Tage | Batch-Purge nach Alter; `process_runs` mit `status='running'` nie gelöscht |
+| Abgeschlossene technische Aufträge (`helmut_jobs` `erledigt`, Outbox per Cascade) | 14 Tage | bestehende `helmut_jobs_bereinigen`, unverändert; `wartend`/`laeuft`/`fehlgeschlagen` bleiben |
+| Temporäre Zwischenspeicher (`helmut_store` fertige Tagespläne, Bundestag-Teilbelege) | 7 Tage | nur `fertig` bzw. ohne offenen Auftrag der Quelle |
+| Rohdokumente/PDF-Inhalte (`raw_documents`) | 30 Tage | nur ohne KO-Link, ohne Bezug in offenem Auftrag, ohne Quellenfassung; Cascade auf Findings |
+| Politische Analyse (`knowledge_objects`) | 30 Tage **nur ausdrücklich `abgeschlossen`** | aktive/pending/failed Vorgänge und Vorgangsfamilien unbegrenzt; geschützte Quellenfassungen, Relationen zu aktiven KOs und Nutzerbindungen sperren |
+| Briefings (`briefings`) | 30 Tage | nach `generated_at`/`created_at`; Mandantentrennung bleibt Sache der Aufrufer/RLS |
+| Artikelinhalte in Reservierungen (`artikel_inhalt`, `verworfene_artikelinhalte`) | 30 Tage nach terminalem Abschluss (`fertig`/`aufgegeben`) | Inhalte leeren; Zeile und CAS-Zustand bleiben (Fencing/Idempotenz); offen/reserviert/unbekannt unangetastet |
+| Quellenbelege (`helmut_store`: Rohstände, DIP/BT-Stände, Quellenpläne, Quellenquittungen, Artikelkontexte) | solange für erhaltene Inhalte erforderlich | Rohstand nie bei `helmut_ko_quellenfassungen`-Referenz oder vorhandenem Rohdokument; DIP/BT nur überholte Stände; Quellenquittung nur ohne Auftrag und ohne erhaltenes Rohdokument; Artikelkontext nur belegt ohne Rohdokument; negative/Lücken-/Reservierungsbelege bleiben |
+| Systemfehler `systemErrors` (Auth-Blob) | 7 Tage | CAS-Mutation, Einträge ohne belastbaren Zeitstempel bleiben |
+| Prozessläufe `processRuns` (Auth-Blob) | 14 Tage | CAS-Mutation |
+| Kosten-/Nutzungsbelege (`llm_usage`/`llmUsage`) | 365 Tage | Bestand; **Rechnungen selbst liegen nicht in der DB** und bleiben in der Buchhaltung nach gesetzlicher Frist; rechtliche Einordnung vor Aktivierung bestätigen |
+| Unveränderliche Provenienz (`ko_document_links`, `document_findings`) | folgt Parent | Kaskade; geschützte `helmut_ko_quellenfassungen` sperren die KO-Löschung |
+
+Nicht gelöscht werden aktive Vorgänge, offene/laufende/fehlgeschlagene Aufträge,
+benötigte Quellenbelege, geschützte KO-Quellenfassungen, offene/unbekannte
+Reservierungen, laufende Prozesszeilen, offene Quellenpläne, Wiederherstellungs-
+und Kostenkontrollen. Unbekannte Alt-Testsicherungen (`backup_*`) werden nicht
+automatisch angefasst: sie sind nicht Teil des Repo-Schemas; eine Entfernung
+braucht zuerst eine lesende Production-Inventur und eine gesonderte Freigabe
+inklusive Sicherung.
+
+## 2 · Änderung
+
+- **Neue Migration** `supabase/migrations/20261225120000_speicher_retention.sql`
+  (Rollback `rollback_20261225120000_speicher_retention.sql`):
+  - `helmut_retention_kandidaten(klasse, jetzt, limit)` (STABLE, rein lesend),
+    `helmut_retention_uebersicht(jetzt)`, `helmut_retention_bereinigen(klasse,
+    trockenlauf, max_zeilen, jetzt)`.
+  - **Standard ist Trockenlauf** (`p_trockenlauf := true`). Ausführung löscht je
+    Aufruf höchstens `p_max_zeilen` (Standard 500, hart 1–5000) in EINER
+    Transaktion; eine Kandidatenabfrage je Batch, bedingte Deletes/Update mit
+    denselben Invarianten unmittelbar im Statement; KOs vor Rohdokumenten vor
+    Rohständen. Keine Daten-/Spaltenänderung, keine neue Tabelle, kein neuer
+    Index. `SECURITY INVOKER`, nur `service_role`; `anon`/`authenticated` gesperrt.
+  - KOs werden nur gelöscht, wenn der Vorgang ausdrücklich `abgeschlossen` und
+    vollständig verstanden ist, alle Geschwister desselben Vorgangs ebenfalls
+    löschbar sind, keine Relation zu einem behaltenen KO besteht, keine
+    Nutzerbindung (`decisions`, `topic_memory`, `interactions`, `office_outputs`)
+    und keine geschützte KO-Quellenfassung existiert.
+  - Rohdokumente werden nur gelöscht, wenn sie >30 Tage alt, an KEIN KO
+    gebunden und in keinem offenen/laufenden Auftrag referenziert sind.
+- **Retention-Orchestrator** `lib/helmut/retention-lauf.js`: nutzt die
+  bestehende `helmut_jobs_bereinigen`-RPC für erledigte Aufträge und die neue
+  Batch-RPC für alle übrigen Klassen sowie die Auth-Blob-CAS-Bereinigung.
+  Trockenlauf `scripts/retention-dryrun.js` ist Standard und fail-closed (kein
+  stilles Grün bei fehlender Migration/Verbindung). Ausführung nur mit
+  `HELMUT_RETENTION_EXECUTE=on`; Automatik zusätzlich mit
+  `HELMUT_RETENTION_AUTO=on` und nur im nächtlichen Berliner Fenster
+  **01:30–04:00 Uhr** (nicht in Morgen-/Ausgabefenstern 06:45–07:30). Beide
+  Schalter sind standardmäßig AUS. Der Worker ruft die Automatik in der
+  bestehenden Schleife höchstens einmal je Berliner Tag, in 60-Sekunden-Arbeits-
+  scheiben zwischen Quellen-Slots, mit idempotenter Fortsetzung auf; keine neue
+  Cron-Zeit und kein neuer Dienst. Fehler brechen den Lauf sofort ab (keine
+  weitere Klasse) und melden über den bestehenden Serverfehler-/Monitoring-
+  Webhook-Weg (Telegram), ohne Inhalte oder Rohdaten.
+- **`storage.js`:** `loadRetentionMetadata` liest vollständig paginiert
+  (fail closed bei Fehler, unerwarteter Antwort oder Seiten-/Deckelgrenze),
+  schützt geschützte KO-Quellenfassungen und offene Auftrags-RohIDs; die alte
+  ungesicherte ID-Listen-Löschung ist für Altpläne deaktiviert. Neue RPC-Hüllen
+  validieren Antworten streng und werfen statt still `[]` zu liefern.
+- **Health-Watch** `infra/hetzner/health-watch-supabase.js`: bestehende
+  Pflichtmetriken unverändert; optionale Zusatzmetriken für Festplatte/WAL/DB-
+  Größe werden getrennt von RAM/Betriebsspeicher ausgewertet. Warnung
+  `festplattenauslastung-hoch` ab 70 % des vollsten eingebundenen Volumes
+  (Label-Paarung), `wal-hoch` ab 512 MiB WAL. Keine automatische Löschung bei
+  Speicherknappheit. Die tatsächlichen Exporter-Namen im Production-Metrikdienst
+  sind vor Aktivierung lesend zu prüfen (siehe §7); der Dienst behauptet ohne
+  vorliegende Disk-/WAL-Metrik keine bestätigte Überwachung.
+- **Bereichsauswahl:** `retention`-Suiten dem Quellenbereich zugeordnet.
+
+## 3 · Lokale Speichermessung (synthetisch, PostgreSQL 17.6)
+
+Werkzeug `scripts/retention-speichermessung.js`; Prüfstand `scripts/retention-pruefstand.js`.
+Lauf 25.12.2026 14:48–14:51 Uhr Berlin, `HELMUT_MESSUNG_FAKTOR=0.5` (die
+Zeilenmengen entsprechen etwa der Hälfte der oben dokumentierten Produktions-
+mengen; synthetische Texte sind kleiner als echte Rohdaten, daher ist die
+absolute Bytegröße **nicht** auf Production übertragbar; gemessen werden
+Verhältnis, Invarianten und Verlauf). `p_trockenlauf=true` über alle Klassen
+änderte nichts (DB vorher = nach Trockenlauf 137.604.243 Byte).
+
+| Messwert (Faktor 0,5) | Vor Bereinigung | Nach Bereinigung + VACUUM | Veränderung |
+|---|---:|---:|---:|
+| Datenbank (Dateigröße) | 131,23 MiB | 129,25 MiB | −1,98 MiB |
+| Tabellen (Heap) | 92,41 MiB | 89,61 MiB | −2,80 MiB |
+| Indizes | 27,91 MiB | 27,92 MiB | +0,01 MiB |
+| TOAST | 0,92 MiB | 1,73 MiB | +0,81 MiB |
+| Relationen gesamt (Heap+Index+TOAST) | 121,25 MiB | 119,26 MiB | −1,99 MiB |
+| WAL (`pg_wal`, Dateigröße) | 224,00 MiB | 224,00 MiB | 0 (separate WAL-/Checkpoint-Wirkung) |
+| Live-Zeilen (`n_live_tup`) | 233.564 | 31.244 | −202.320 (−86,6 %) |
+| Tote Zeilen (nach VACUUM) | 0 | 0 | 0 |
+
+Gelöschte/geleerte Zeilen (Summe der aufgeführten Klassen 177.070; die
+Live-Differenz 202.320 enthält zusätzlich Kaskaden wie Outbox/Findings/Links
+sowie TOAST-/Neuaufbau-Effekte):
+Neuaufbau/TOAST/Index): erledigte Aufträge 20.000, `gate_shadow_events` 65.000,
+`source_crawl_telemetry` 45.000, `raw_documents` 24.000, `helmut_store_rohstand`
+13.550, `helmut_store_quellenfaelligkeit` 3.300, `process_runs` 2.500,
+`knowledge_objects` 2.000, `crawl_runs` 400, `helmut_store_quellenplan` 250,
+`verstehen_artikelinhalte` 250, `llm_usage` 200, `helmut_store_artikelkontext`
+200, `helmut_store_dipstand` 150, `helmut_store_bt_terminstand` 145,
+`briefings` 125. Wegen des Schutzes blieben z. B. 100 geschützte RO-Hüllen-
+Quellenfassungen, offene Aufträge, aktive Vorgänge und unbekannte Reservierungen.
+Die Bereinigung über alle Klassen in 1.000er-Batches dauerte 11,5 s; 20.000
+erledigte Aufträge wurden über die bestehende Funktion gelöscht.
+
+**Wiederverwendbarkeit:** Nach der Bereinigung + `VACUUM (ANALYZE)` wurden
+10.000 neue `gate_shadow_events`-Zeilen eingefügt. Die Tabelle wuchs um
+**0 Byte** (Heap 5.169.152 B vor/nach; Relation gesamt 0 B Wachstum), während
+eine identisch befüllte neue Vergleichstabelle 688.128 B Heap / 1.220.608 B
+gesamt belegte. Die freigewordenen Seiten sind also tatsächlich wiederverwendbar;
+die Dateigröße sinkt durch normales VACUUM/Autovacuum nicht — die Datenbank
+stabilisiert sich auf dem Arbeitsbestand.
+
+**90-Tage-Simulation** (gleiche Nutzerzahl; tägliche Synthetik für Technik,
+Rohdokumente, KOs, Briefings, Kosten, Queue/Outbox, Quellenpläne, Reservierungs-
+inhalte; täglicher Retention-Lauf mit virtuellem `p_jetzt`; periodisches VACUUM
+und Checkpoint):
+
+| Tag | DB | Relationen gesamt | Live-Zeilen | Tote Zeilen | WAL |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 129,43 MiB | 119,44 MiB | 41.244 | 0 | 224,00 MiB |
+| 30 | 124,95 MiB | 114,94 MiB | 35.581 | 22 | 224,00 MiB |
+| 60 | 125,98 MiB | 115,97 MiB | 36.121 | 0 | 224,00 MiB |
+| 90 | 125,76 MiB | 115,75 MiB | 36.609 | 0 | 224,00 MiB |
+
+Nach Tag 30 bleibt die Größe innerhalb ±0,6 % stabil; der leichte Anstieg der
+Indizes ist die normale Wiederverwendung/Neuanlage bei fortlaufender Nutzung.
+Das belegt die stabile Obergrenze der technischen Bestände bei gleichbleibender
+Nutzung. Aktive politische Vorgänge wachsen absichtlich weiter, bis sie
+abgeschlossen sind.
+
+**Optionale physische Rückgewinnung:** Ein einmaliges `VACUUM (FULL, ANALYZE)`
+(nur lokal gemessen, **nicht** Teil der täglichen Automatik) reduzierte die
+DB-Dateigröße von 131,87 MB auf 37,27 MB (−71,7 %; Relationen 121,37 MB →
+28,09 MB) bei identisch 36.609 Live-Zeilen. Das belegt das Potenzial für ein
+einmaliges Wartungsfenster gegen den Altbestand; es sperrt Tabellen und
+erzeugt zusätzliches WAL und braucht deshalb Sicherung und Freigabe.
+
+## 4 · Lokale Qualitäts- und Integritätsnachweise
+
+Alle Befehle lokal über den vorhandenen Prüfstand/Starter, synthetische Daten,
+keine Production-Zugänge, keine bezahlten Modellaufrufe. Keine Vollläufe.
+
+| Prüfung | Ergebnis |
+|---|---|
+| `scripts/retention-test.js` | 37/37 |
+| `scripts/retention-lauf-test.js` (inkl. Worker-Fenster, CAS-Auth-Logs, Alarm) | 31/31 |
+| `scripts/retention-metadaten-test.js` (Pagination, fail closed, Altpfad aus) | 4/4 |
+| `scripts/retention-datenbank-test.js` (echte lokale PostgreSQL, Schutzinvarianzen, Trockenlauf, Batches, Rollback, Idempotenz, Rechte, Mandantentrennung) | 41 PASS / 0 FAIL |
+| `scripts/quellen-retention-integritaet-test.js` | 12/12 |
+| `scripts/migrations-organisation-test.js` (neues Paar inkl. Rollback) | 161 PASS / 0 FAIL |
+| `scripts/bereichsauswahl-test.js` | 40 PASS / 0 FAIL |
+| `scripts/health-watch-supabase-test.js` (inkl. 70-%-Disk/WAL) | 8/8 |
+| `scripts/hetzner-quellenworker-test.js` | 52 + Worker-Vertrag grün |
+| `scripts/health-watch-test.js` | 28/28 |
+| `scripts/mandantentrennung-test.js` / `cross-tenant-security-test.js` | 20/20 · 41/41 |
+| `scripts/llm-usage-relational-test.js` / `speicher-schutz-test.js` / `werkzeug-lesefehler-test.js` | 44/44 · 31/31 · 43/43 |
+| Lokaler Prüfstand `pilot-paketerholung --ki simuliert` (Lage, Radar, Morgenbriefing, Büro, verspätete Pflichtquelle/Artikelauftrag, Teilversorgung) | **BESTANDEN 26/26**, 35,8 s, 0 USD, 8 simulierte Modellaufrufe; Beleg `.helmut-lokal/berichte/2026-12-25T13-29-39-726Z-pilot-paketerholung` (lokal, ignoriert) |
+
+Nicht gewertet: `understanding-recovery-test.js` bricht in diesem lokalen
+Starter am vorbestehenden Netzschutz-Preload ab, weil der Test absichtlich
+Platzhalter-`SUPABASE_*`-Variablen an sein Kindskript gibt; die Änderung
+berührt dieses Skript nicht (die Quelltextprüfung bleibt unverändert erfüllt).
+Der lokale Prüfstand brauchte für macOS-`sandbox-exec` die vorhandene
+Freigabe; der Cluster läuft ausschließlich auf Loopback mit synthetischen Daten.
+
+## 5 · Verschlüsselte Sicherung und Wiederherstellung (lokal geübt)
+
+Mit `scripts/op01-sicherung.js` (AES-256-GCM, kein Klartext-Zwischenfile) auf
+einem isolierten lokalen Synthese-Cluster mit privatem Unix-Socket:
+
+- Schlüsselkennung `ba6dfcf8d585b01d` (nur synthetischer Testsitzungsschlüssel,
+  nicht im Repo; Ablage im lokalen ignorierten Prüfstand).
+- Sicherung vor Bereinigung: SHA-256 `f4af3ccf…f59fb`, Löschdatum 25.03.2027;
+  Kopie authentifiziert mit identischem SHA-256; `pruefen` erfolgreich.
+- Synthetischer Bestand vorher: 2 KOs, 4 Rohdokumente, 6 Aufträge, 4 Briefings,
+  6 `helmut_store`-Zeilen, 2 Reservierungen, 5 Telemetriedatensätze; nach
+  Bereinigung: 1 KO, 3 Rohdokumente, 2 Aufträge, 2 Briefings, 3 Store-Zeilen,
+  2 Reservierungen (Artikelinhalt des terminalen Falls geleert), 2 Telemetrie-
+  datensätze.
+- `wiederherstellen` prüfte die verschlüsselte Kopie, importierte sie in einem
+  frischen temporären Cluster ohne TCP-Listener und verglich Objekte, Rollen,
+  Rechte, Policies und Tabellenbestände: **`wiederhergestellt: true`,
+  `tabellenGeprueft: 63`**, Ziel danach entfernt, `wiederfreigabe: false`.
+- Die Übung belegt den Rückweg für den synthetischen Stand; der native
+  Supabase-Wiederherstellungspunkt und die autorisierte Production-Abnahme
+  bleiben ein eigener, offener Nachweis (siehe Runbook).
+
+## 6 · Risiken, Ausnahmen und offene Punkte
+
+1. **Aktive Vorgänge und Quellenbelege bleiben absichtlich unbegrenzt.** Die
+   DB-Untergrenze wächst mit fachlich aktiven Vorgängen und geschützten
+   Quellenfassungen; erst nach Abschluss (Status `abgeschlossen`, 30 Tage) bzw.
+   Wegfall der Referenz greift die Bereinigung.
+2. **Altbestand physisch:** Normales VACUUM/Autovacuum macht Platz innerhalb
+   der Dateien nutzbar, verkleinert die Supabase-Dateigröße aber nicht. Für die
+   dokumentierten 958 MiB und 325 MiB freien `/data`-Speicher ist nach der
+   ersten Bereinigung ein einmaliges, freigegebenes Wartungsfenster
+   (`VACUUM (FULL)`/vorhandenes `pg_repack` je nach Verfügbarkeit) einzuplanen;
+   die lokale Messung zeigt ~72 % physisches Schrumpfungspotenzial. Kein
+   automatisches VACUUM FULL.
+3. **WAL ist separat:** WAL wächst mit Schreiblast und wird über Checkpoints/
+   Recycling begrenzt, nicht durch Zeilenlöschung. Die Production-528 MiB sind
+   getrennt zu überwachen; die lokale Dateigröße blieb nach der Bereinigung
+   gleich und sank erst über Checkpoints/Recycling. Keine Aussage ohne
+   Production-Messung.
+4. **Gate-Telemetrie:** `gate_shadow_events` >14 Tage werden gelöscht; der
+   Drain-Trend kann alte Ereignisse dann ehrlich als unbewertet führen. Kein
+   Produktpfad (Lage/Radar/Briefing/Büro) hängt davon ab.
+5. **Reservierungen:** Zeilen bleiben nach dem Leeren der Artikelinhalte
+   erhalten (CAS-/Fencing-Schutz, `unbekannt` bleibt gesperrt); die Tabelle
+   wächst daher langsam mit terminalen Vorgängen, nicht durch Inhalte.
+6. **Blobs:** `main`/`main-p-*` bleiben ring-/größenbegrenzt (Briefings,
+   `crawlRuns`); `main-auth` `systemErrors`/`processRuns` werden per CAS nach
+   7/14 Tagen bereinigt. `llmUsage` bleibt 365 Tage; Rechnungen/Finanzunterlagen
+   sind nicht in der DB und müssen außerhalb gesetzlich aufbewahrt werden.
+7. **Alt-Testsicherungen** (`backup_*` u. a.): nicht im Repo-Schema; keine
+   automatische Löschung. Erst lesende Bestandsaufnahme in Production, dann
+   Betreiberentscheidung, Sicherung und gesonderte Entsorgung.
+8. **Health-Watch-Disk/WAL-Metriken:** Code ist getestet; die tatsächlichen
+   Exporter-Namen im Production-Metrikdienst sind ohne Production-Zugriff nicht
+   verifiziert. Vor Aktivierung lesend prüfen; solange keine solchen Metriken
+   vorliegen, keine bestätigte Disk-/WAL-Überwachung behaupten. Die bestehenden
+   RAM-/Commit-/Swap-/Verbindungsmetriken bleiben unverändert Pflicht.
+9. **Kein Production-Trockenlauf in diesem Auftrag:** Die tatsächliche
+   Kandidatenmenge und Bytewirkung in Production sind erst nach Freigabe der
+   Migration lesend mit `scripts/retention-dryrun.js` zu messen.
+
+## 7 · Freigabevorschlag für Production (nicht ausgeführt)
+
+**Einschätzung Upgrade:** Ja, ein Supabase-Upgrade ist nach den lokalen
+Messungen und den dokumentierten Mengen voraussichtlich **vermeidbar**, ohne
+neue Infrastruktur. Die Bereinigung entfernt den überwiegenden Teil der
+technischen Altbestände und hält die technischen Klassen danach auf einem
+stabilen Niveau; der verbleibende Platzbedarf wird durch aktive Fachdaten
+bestimmt. Der Engpass `/data` 958 MiB kann zusätzlich durch ein einmaliges
+physisches Aufräumen gesenkt werden. Eine belastbare Restbyte-Prognose braucht
+den Production-Trockenlauf; Compute-Wechsel Small→Medium bleibt Rückfallebene
+für die unabhängige RAM-Zusage (`Committed_AS`), nicht für dieses
+Retention-Design.
+
+**Vorgeschlagener Ablauf (jeweils ausdrücklich freizugeben):**
+
+1. **Unabhängige Abnahme** des PR-Diffs und der lokalen Belege; danach
+   getrennte Betreiberfreigabe für Migration `20261225120000_speicher_retention.sql`
+   (nur additive Funktionen; Rollback-Datei liegt daneben). Keine Anwendung in
+   diesem Auftrag. Nach Anwendung Rollen/Schemacache und Funktionen lesend
+   prüfen.
+2. **Verschlüsselte Sicherung außerhalb der DB** vor jeder Bereinigung:
+   vorhandene native Supabase-Sicherung plus verschlüsselte logische Kopie über
+   `scripts/op01-sicherung.js` mit getrennt verwahrtem Schlüssel; SHA-256
+   authentifizieren, Kopie rücklesen, Löschdatum/Rotation des Runbooks beachten;
+   geprüfter Wiederherstellungsweg auf synthetischer Kopie (bereits lokal geübt)
+   und ein autorisierter Production-Restore-Nachweis als Vorbedingung.
+3. **Vollständiger Trockenlauf:** `scripts/retention-dryrun.js` mit
+   Production-Konfiguration (rein lesend) bzw. `helmut_retention_uebersicht()`;
+   Kandidatenzahlen je Klasse, Schutzfälle und aktuelle DB-/WAL-/Disk-Größe
+   dokumentieren. Keine Ausführung, wenn RPCs/Schema oder Verbindung unklar sind
+   (der Lauf bricht dann fail-closed ab).
+4. **Aktivierung im Nachtfenster 01:30–04:00 Berlin**, außerhalb Morgen-/Ausgabe-
+   fenster: zuerst nur Code/Migration mit Flags AUS; dann
+   `HELMUT_RETENTION_EXECUTE=on` und (für den Worker) `HELMUT_RETENTION_AUTO=on`
+   als geschützte Betreiber-Env setzen. Der Worker arbeitet in 500er-Batches,
+   max. 60 s je Tick, fortsetzbar und idempotent, und sendet bei Fehlern eine
+   bestehende Serverfehler-/Telegram-Meldung. Keine Cron-Zeit ändern.
+5. **Wirkungsnachweis (rein lesend):** nach dem ersten vollständigen Lauf
+   gelöschte/verbliebene Zahlen aus dem Worker-Journal, `pg_database_size`,
+   Tabellen-/Index-/TOAST-/WAL-Größen getrennt, `/data`-Auslastung,
+   Health-Watch-Status, offene/wartende Aufträge, aktive Vorgänge und
+   Quellenbelege stichprobenartig prüfen; Lage/Radar/Briefing/Büro-Smoke.
+   Warnschwelle Festplatte 70 %, WAL 512 MiB; keine automatische Löschung bei
+   Knappheit.
+6. **Optional einmalig physisch zurückgewinnen:** nach sauberer Bereinigung und
+   Sicherung in einem freigegebenen Wartungsfenster `VACUUM (FULL)`/`pg_repack`
+   für die größten Tabellen (`raw_documents`, `helmut_store`, `gate_shadow_events`,
+   `source_crawl_telemetry`, `helmut_jobs`/Outbox) mit vorheriger
+   Sperr-/Wirkungsanzeige; erwartet lokal ~72 % Schrumpfung, kann WAL-Spitze und
+   kurze Tabellensperren erzeugen. Alternativ freigegebenen Platz durch
+   Wiederverwendung akzeptieren; Auto-Retention schreibt weiter in freie Seiten.
+7. **Rückweg:** sofort `HELMUT_RETENTION_AUTO=off` und
+   `HELMUT_RETENTION_EXECUTE=off` (stoppt jede weitere automatische Löschung),
+   bei Bedarf Code-Rückweg auf den vorherigen Release und SQL-Rollback
+   (`rollback_20261225120000_speicher_retention.sql`, entfernt nur die drei
+   Funktionen). Bereits bereinigte Daten sind nur aus der zuvor authentifizierten
+   verschlüsselten Sicherung wiederherstellbar; deshalb Sicherung + verifizierter
+   Restore vor Schritt 4 Pflicht. Keine Änderung an `main`, kein Merge, kein
+   Deployment, keine Aktivierung in diesem Auftrag.

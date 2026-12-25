@@ -1,81 +1,80 @@
 "use strict";
 
-// Datenschutz — Aufbewahrung/Löschung: sicherer TROCKENLAUF (Retention).
+// Datenschutz — Aufbewahrung/Löschung: sicherer TROCKENLAUF und gated Ausführung.
 // ============================================================================
-// Plant die Löschung überalteter raw_documents/knowledge_objects nach der
-// Datenklassen-Matrix (lib/helmut/retention.js) und meldet die betroffenen
-// Datensätze. SICHER PER DEFAULT: ohne --execute wird NICHTS gelöscht.
+// STANDARD IST DER TROCKENLAUF. Ohne --execute wird NICHTS gelöscht. Die
+// Ausführung läuft ausschließlich über die atomaren, batchweisen RPC-Funktionen
+// der Migration 20261225120000_speicher_retention.sql (plus die bestehende
+// helmut_jobs_bereinigen-Funktion für erledigte Aufträge). Der frühere
+// ungesicherte ID-Listen-Löschpfad ist deaktiviert.
 //
-//   node scripts/retention-dryrun.js                  # TROCKENLAUF: Plan + Bericht
-//   node scripts/retention-dryrun.js --raw-days=180 --ko-days=365
-//   node scripts/retention-dryrun.js --execute        # ECHTE Löschung — FREIGABEPFLICHTIG
+//   node scripts/retention-dryrun.js
+//   node scripts/retention-dryrun.js --execute --max-zeilen=500
 //
-// Der echte Lauf löscht in Production (kaskadiert Links/Findings) und ist
-// FREIGABEPFLICHTIG (Gründer + Rechtsfreigabe). Referenzielle Integrität wird in
-// der Planung erzwungen (kein Löschen eines an ein BEHALTENES KO gebundenen Dokuments).
+// --execute verlangt zusätzlich HELMUT_RETENTION_EXECUTE=on und den V3-Store.
+// Die automatische tägliche Bereinigung ist davon getrennt und braucht
+// zusätzlich HELMUT_RETENTION_AUTO=on; beide Schalter sind standardmäßig AUS.
 
 const storage = require("../lib/helmut/storage");
-const { planRetention, retentionExecuteEnabled, DATA_CLASSES } = require("../lib/helmut/retention");
+const { retentionExecuteEnabled } = require("../lib/helmut/retention");
+const lauf = require("../lib/helmut/retention-lauf");
 
 function argNum(name, fallback) {
-  const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
-  return hit ? Number(hit.split("=")[1]) : fallback;
-}
-
-async function loadMetadata() {
-  // NUR minimierte Metadaten laden (id/created_at + Links) — kein Volltext.
-  if (typeof storage.loadRetentionMetadata !== "function") {
-    return { available: false, reason: "keine-retention-leseschnittstelle" };
-  }
-  return storage.loadRetentionMetadata();
+  const treffer = process.argv.find((a) => a.startsWith(`--${name}=`));
+  return treffer ? Number(treffer.split("=")[1]) : fallback;
 }
 
 async function main() {
   const execute = process.argv.includes("--execute");
-  const rawRetentionDays = argNum("raw-days", DATA_CLASSES.raw_documents.retentionDays);
-  const koRetentionDays = argNum("ko-days", DATA_CLASSES.knowledge_objects.retentionDays);
-
-  if (execute && !storage.v3StoreReady()) {
+  const maxZeilen = argNum("max-zeilen", lauf.STANDARD_MAX_ZEILEN);
+  if (!Number.isSafeInteger(maxZeilen) || maxZeilen < 1 || maxZeilen > 5000) {
+    console.error("ABBRUCH: --max-zeilen muss eine ganze Zahl zwischen 1 und 5000 sein.");
+    process.exit(2);
+  }
+  if (!execute) {
+    try {
+      const bericht = await lauf.trockenlauf({ jetztMs: Date.now() });
+      console.log(JSON.stringify(bericht, null, 2));
+      console.log("\n(TROCKENLAUF — keine Löschung. Ausführung nur mit --execute + HELMUT_RETENTION_EXECUTE=on; freigabepflichtig.)");
+      return;
+    } catch (error) {
+      console.log(JSON.stringify({
+        dryRun: true, available: false,
+        reason: (error && (error.message || error.name)) || "trockenlauf-nicht-verfuegbar",
+        hinweis: "Kein stilles Grün: Schema/Verbindung/Retention-RPCs sind nicht bestätigt; es wurde nichts gelöscht."
+      }, null, 2));
+      process.exit(2);
+    }
+  }
+  if (!storage.v3StoreReady()) {
     console.error("ABBRUCH: --execute erfordert HELMUT_V3_STORE=1 + Supabase (v3StoreReady=false).");
     process.exit(2);
   }
-  if (execute && !retentionExecuteEnabled()) {
+  if (!retentionExecuteEnabled()) {
     console.error("ABBRUCH: --execute erfordert zusätzlich HELMUT_RETENTION_EXECUTE=on (freigabepflichtig).");
     process.exit(2);
   }
-
-  const meta = await loadMetadata().catch((e) => ({ available: false, reason: e && e.message }));
-  if (!meta || meta.available === false) {
-    console.log(JSON.stringify({ dryRun: !execute, available: false, reason: (meta && meta.reason) || "keine-daten", hinweis: "Trockenlauf benötigt die relationale Leseschnittstelle (v3StoreReady)." }, null, 2));
-    return;
+  try {
+    const ergebnis = await lauf.fuehreAus({
+      trockenlauf: false, maxZeilen, jetztMs: Date.now()
+    });
+    if (ergebnis.skipped) {
+      console.error(`ABBRUCH: Ausführung nicht erlaubt (${ergebnis.reason || "unbekannt"}).`);
+      process.exit(3);
+    }
+    console.log(JSON.stringify({ dryRun: false, ...ergebnis }, null, 2));
+    if (ergebnis.fertig !== true) {
+      console.error("HINWEIS: Batch-/Zeitgrenze erreicht; erneuter Aufruf setzt idempotent fort.");
+      process.exit(4);
+    }
+  } catch (error) {
+    console.error("ABBRUCH: Retention sicher beendet:",
+      String((error && (error.klasse ? `${error.klasse}: ` : "") + (error.message || error.name)) || "unbekannt").slice(0, 300));
+    process.exit(1);
   }
-
-  const plan = planRetention({
-    now: new Date().toISOString(),
-    nowMs: Date.now(),
-    rawRetentionDays, koRetentionDays,
-    rawDocuments: meta.rawDocuments, knowledgeObjects: meta.knowledgeObjects, koDocumentLinks: meta.koDocumentLinks
-  });
-
-  console.log(JSON.stringify({
-    dryRun: !execute,
-    rawRetentionDays, koRetentionDays,
-    report: plan.report,
-    integrityOk: plan.integrityOk
-  }, null, 2));
-
-  if (!execute) {
-    console.log("\n(TROCKENLAUF — keine Löschung. Für den echten Lauf: --execute + HELMUT_RETENTION_EXECUTE=on; das löscht in Production und ist freigabepflichtig.)");
-    return;
-  }
-
-  if (!plan.integrityOk) {
-    console.error("ABBRUCH: Integritätsprüfung fehlgeschlagen — ein Löschkandidat ist an ein behaltenes KO gebunden.");
-    process.exit(3);
-  }
-  // Echte Löschung würde hier storage.deleteRetention(plan) aufrufen (kaskadiert Links/Findings).
-  const result = await storage.deleteRetention(plan);
-  console.log(JSON.stringify({ executed: true, ...result }, null, 2));
 }
 
-main().catch((err) => { console.error("Fehler:", err && err.message); process.exit(1); });
+main().catch((err) => {
+  console.error("Fehler:", err && err.message ? String(err.message).slice(0, 300) : "unbekannt");
+  process.exit(1);
+});

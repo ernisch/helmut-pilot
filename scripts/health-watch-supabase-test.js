@@ -95,3 +95,33 @@ test("Der Folgelauf liest die gesicherte Stichprobe. Ein Abruffehler überschrei
     assert.equal(JSON.parse(await fs.readFile(file, "utf8")).at, 601000);
   } finally { await fs.rm(dir, { recursive: true }); }
 });
+
+test("Festplatte wird ab 70 Prozent getrennt vom RAM gewarnt; das vollste Volume gewinnt", () => {
+  const disk = `
+node_filesystem_size_bytes{mountpoint="/"} 1000
+node_filesystem_avail_bytes{mountpoint="/"} 900
+node_filesystem_size_bytes{mountpoint="/data"} 1000
+node_filesystem_avail_bytes{mountpoint="/data"} 300
+`;
+  const werte = S.parseMetrics(alsText(gesund) + "\n" + disk);
+  assert.equal(werte.diskSize, 1000);
+  assert.equal(werte.diskFree, 300);
+  assert.deepEqual(S.bilanz(werte, null, 1000).befunde, ["festplattenauslastung-hoch"]);
+  const knapp = S.parseMetrics(alsText(gesund) + `
+node_filesystem_size_bytes{mountpoint="/data"} 1000
+node_filesystem_avail_bytes{mountpoint="/data"} 300.0001
+`);
+  assert.deepEqual(S.bilanz(knapp, null, 1000).befunde, []);
+  assert.equal(knapp.diskSize, 1000);
+});
+
+test("WAL und RAM werden getrennt erkannt und benannt", () => {
+  const wal = S.parseMetrics(alsText(gesund) + "\npg_wal_size_bytes 700\n");
+  assert.equal(wal.walBytes, 700);
+  assert.deepEqual(S.bilanz(wal, null, 1000).befunde, []);
+  const vielWal = { ...gesund, walBytes: 600 * 1024 * 1024, commit: 4900 };
+  const befunde = S.bilanz(vielWal, null, 1000).befunde;
+  assert.ok(befunde.includes("speicherzusage-nahe-grenze"));
+  assert.ok(befunde.includes("wal-hoch"));
+  assert.ok(!befunde.includes("festplattenauslastung-hoch"));
+});

@@ -15,6 +15,7 @@ const betriebskostenAbgleich = require("./lib/helmut/betriebskosten-abgleich");
 const { casAktiv } = require("./lib/helmut/verstehen-vertrag");
 const { sourceTelemetryEnabled } = require("./lib/helmut/source-telemetry");
 const relevanzAufraeumen = require("./lib/helmut/relevanz-aufraeumen");
+const retentionLauf = require("./lib/helmut/retention-lauf");
 
 const INTERVALL_MS = 15 * 60 * 1000;
 const ABSCHLUSSFRIST_MS = 290000;
@@ -190,8 +191,9 @@ async function einmal({ signal, jetzt = Date.now, lauf = quellenlauf, log = cons
 }
 
 async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = console.log,
-  pause = ms => warten(ms, undefined, { signal }) }) {
+  pause = ms => warten(ms, undefined, { signal }), retention = retentionLauf.autoLauf }) {
   let letzterTermin = null;
+  let letzterRetentionTag = null;
   while (!signal.aborted) {
     const zeit = jetzt();
     const termin = Math.floor(zeit / INTERVALL_MS);
@@ -206,6 +208,29 @@ async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = co
           : ["Error", "AbortError", "TimeoutError", "TypeError", "RangeError"].includes(error?.name)
             ? error.name : "unbekannt";
         log(JSON.stringify({ dienst: "quellenworker", ereignis: "quellenfenster-fehler", fehlerklasse }));
+      }
+    }
+    // Automatische Speicherbereinigung: default AUS (HELMUT_RETENTION_AUTO +
+    // HELMUT_RETENTION_EXECUTE), nur im Nachtfenster, nie während eines
+    // Quellen-Slots. Ein Lauf darf höchstens 60 s arbeiten und setzt im
+    // nächsten Tick idempotent fort; erst fertige oder fehlgeschlagene Tage
+    // gelten als erledigt.
+    const jetztRetention = jetzt();
+    const retentionFenster = require("./lib/helmut/retention").retentionFenster(jetztRetention, process.env);
+    if (!signal.aborted && retentionFenster.aktiv && retentionFenster.tag !== letzterRetentionTag
+        && !tagesbetrieb.quellenslot(jetztRetention)) {
+      try {
+        const r = await retention({
+          jetztMs: jetztRetention,
+          deadlineMs: jetztRetention + 60000,
+          log
+        });
+        if (r?.versucht === true && r.tag) {
+          if (r.ok === false || r.ergebnis?.fertig === true) letzterRetentionTag = r.tag;
+        }
+      } catch (error) {
+        log(JSON.stringify({ dienst: "quellenworker", ereignis: "speicher-retention-fehler",
+          fehlerklasse: error?.name || "unbekannt" }));
       }
     }
     if (signal.aborted) break;
