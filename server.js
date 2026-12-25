@@ -6304,11 +6304,13 @@ async function buildMotorHealthReport(politicianId, {
   // nie im normalen Rückstand mitgezählt, nie ein Fehler. null/fehlend = nicht
   // messbar → "?" (nie eine erfundene 0, CLAUDE.md §4.4).
   const gateGeparkt = casKennzahlen && casKennzahlen.gateGeparkt != null ? casKennzahlen.gateGeparkt : "?";
+  const casAnbieterfehler = klass.casAnbieterfehler;
   const queueZeile = queueStatus && queueStatus.verfuegbar !== false
     ? `Queue: ${k.wartend ?? "?"} wartend · ${k.laufend ?? "?"} laufend · hängende Leases ${k.abgelaufeneLeases ?? "?"}`
       + ` · terminal offen ${terminalOffen}${dauerhaftBlockiert == null ? " (Blockierten-Sicht fehlt)" : ""}`
       + `${terminalAltbestand > 0 ? ` · Altbestand ${terminalAltbestand}` : ""}`
       + ` · CAS unbekannt ${klass.casUnbekannt ?? "?"}`
+      + `${casAnbieterfehler > 0 ? ` · Anbieterfehler ${casAnbieterfehler}` : ""}`
       + ` · Gate geparkt ${gateGeparkt}`
     : `Queue: nicht lesbar (${(queueStatus && queueStatus.grund) || "unbekannt"})`;
 
@@ -6369,6 +6371,7 @@ async function buildMotorHealthReport(politicianId, {
         ? { zustand: queueStatus.zustand, zustandsklasse: queueStatus.zustandsklasse, befunde: queueStatus.befunde || [] }
         : { verfuegbar: false, grund: (queueStatus && queueStatus.grund) || "unbekannt" },
       casUnbekannt: klass.casUnbekannt,
+      casAnbieterfehler: klass.casAnbieterfehler,
       slotPruefung: slotPruefung
         ? {
           // Vorhandensein und Ergebnis getrennt (Korrektur 2026-08-26): `fehlendeSlots`

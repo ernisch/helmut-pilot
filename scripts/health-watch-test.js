@@ -351,6 +351,8 @@ test("Historische und verworfene Faelle bleiben sichtbar, aber ohne aktiven Befu
   assert.equal(klassifiziereUnbekanntenGrund("validierung-fehlgeschlagen"), "verworfen");
   assert.equal(klassifiziereUnbekanntenGrund("modellfehler:OpenAI request timeout"), "modellfehler");
   assert.equal(klassifiziereUnbekanntenGrund("modellfehler:Azure HTTP 500"), "anbieterfehler");
+  assert.equal(klassifiziereUnbekanntenGrund("modellfehler:Azure HTTP 429"), "anbieterfehler");
+  assert.equal(klassifiziereUnbekanntenGrund("modellfehler:Azure HTTP 400"), "modellfehler");
   assert.equal(klassifiziereUnbekanntenGrund("speicherfehler:x"), "speicherfehler");
   assert.equal(klassifiziereUnbekanntenGrund("absturz-nach-modellstart"), "absturz");
   assert.equal(vorHistorischemStand("2026-12-24T20:30:00Z"), true);
@@ -358,14 +360,15 @@ test("Historische und verworfene Faelle bleiben sichtbar, aber ohne aktiven Befu
   assert.equal(vorHistorischemStand("2026-12-25T00:00:00Z"), false);
   const zusammengefasst = fasseUnbekannteAusgaengeZusammen([
     { letzter_grund: "modellfehler:Azure HTTP 500", updated_at: "2026-12-25T16:30:45Z" },
-    { letzter_grund: "modellfehler:betriebskosten-abschluss-unbestaetigt", updated_at: "2026-12-25T16:30:45Z" },
+    { letzter_grund: "modellfehler:betriebskosten-abschluss-unbestaetigt", updated_at: "2026-12-25T16:30:45.113386Z" },
     { letzter_grund: "modellfehler:OpenAI request timeout", updated_at: "2026-12-25T17:05:00Z" },
-    { letzter_grund: "modellfehler:betriebskosten-abschluss-unbestaetigt", updated_at: "2026-12-25T17:05:00Z" }
+    { letzter_grund: "modellfehler:betriebskosten-abschluss-unbestaetigt", updated_at: "2026-12-25T17:05:00Z" },
+    { letzter_grund: "modellfehler:Azure HTTP 400", updated_at: "2026-12-25T17:05:00Z" }
   ]);
-  assert.equal(zusammengefasst.aktuell, 2);
+  assert.equal(zusammengefasst.aktuell, 3);
   assert.equal(zusammengefasst.altbestand, 1);
   assert.equal(zusammengefasst.anbieterfehler, 1);
-  assert.equal(zusammengefasst.modellfehler, 3);
+  assert.equal(zusammengefasst.modellfehler, 4);
 
   const altQueue = { ...queue,
     kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 2575,

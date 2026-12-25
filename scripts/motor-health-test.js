@@ -120,6 +120,11 @@ check("Slot 04:00 um 08:00 erzwungen (Deadline 07:00 abgelaufen)",
   const r = klassifiziere({ casKennzahlen: cas });
   check("T5: CAS zustand=unbekannt ⇒ Gestört (Rot)",
     r.zustand === Z.ROT && r.gruende.includes("cas-unbekannte-vorgaenge") && r.casUnbekannt === 1);
+  const mitAnbieter = { verfuegbar: true, zustaende: [{ zustand: "unbekannt", anzahl: 2 }],
+    ausgaenge: { gesamt: 2, aktuell: 0, altbestand: 1, anbieterfehler: 1 } };
+  const a = klassifiziere({ casKennzahlen: mitAnbieter });
+  check("T5b: belegte Anbieterfehler bleiben sichtbar, ohne Rot auszuloesen",
+    a.zustand !== Z.ROT && a.casUnbekannt === 0 && a.casAnbieterfehler === 1);
 }
 
 // ── Pflichttest 6: zukünftig fällig / ordnungsgemäß zurückgestellt ⇒ kein Rot ─
