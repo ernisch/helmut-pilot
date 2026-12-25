@@ -1,22 +1,7 @@
 "use strict";
 
-// Helmut — GEZIELTE TESTS der BESTANDSLESEFEHLER-REPARATUR (W-1, 2026-09-22).
-// Offline: ein lokaler Stub-HTTP-Server fuer den Storage-Vertrag, Attrappen fuer den Resolver.
-// Kein Netz ausserhalb von 127.0.0.1, keine Datenbank, kein Modellaufruf, kein Write.
-//   node scripts/lokal.js -- node scripts/vorgangs-bestand-lesefehler-test.js
-// =============================================================================================
-// BELEGTER ANLASS: der rein lesende Production-Planlauf meldete
-//   "[v3Store] listKoDocuments fehlgeschlagen: fetch failed"
-// und lief danach mit ok:true weiter. `listKoDocuments` verschluckte den Lesefehler als [] —
-// ein Bestandslesefehler war damit fachlich nicht von einer echten leeren Liste unterscheidbar
-// und `resolveVorgang`/`sameVorgang` entschieden auf unvollstaendiger Grundlage (moeglicher
-// `neu`-Uebergang -> Modellaufruf + Write).
-//
-// DIE REPARATUR: `listKoDocuments` wirft jetzt einen typisierten `StorageReadError` (wie die
-// Geschwister-Leser). `resolveVorgang` bricht bei einem Bestandslesefehler fail closed ab
-// (`resolution: "bestand-lesefehler"`). Der Motor (`understandOneCluster`) und die Planung
-// (`klassifiziereCluster`/`pruefeUndPlane`) stoppen sichtbar VOR Modell und Write. Eine
-// erfolgreich gelesene, tatsaechlich leere Liste bleibt unveraendert.
+// Tests fuer Bestandslesefehler (W-1): Stub-HTTP/127.0.0.1, offline.
+// node scripts/lokal.js -- node scripts/vorgangs-bestand-lesefehler-test.js
 
 const http = require("node:http");
 const path = require("node:path");
@@ -81,7 +66,6 @@ function lesefehler() {
   return new storage.StorageReadError("ko_document_links", new Error("fetch failed"));
 }
 
-// Resolver-Deps: `listVorgangDocuments` steuerbar, alles Uebrige Fangnetz gegen Modell/Write.
 function resolverDeps({ kandidaten = [], exakt = null, links = {}, fehler = false } = {}) {
   const z = { modell: 0, writes: 0 };
   return {
@@ -131,13 +115,16 @@ function resolverDeps({ kandidaten = [], exakt = null, links = {}, fehler = fals
     A.deepEqual(r, []);
   });
 
-  const stubVoll = await startStub({ links: [{ raw_documents: { id: "rd-eins", title: "t1", content_hash: "h1" } }] });
+  const stubVoll = await startStub({ links: [{ raw_documents: { id: "rd-eins", title: "t1", content_hash: "h1", source_type: "ministry" } }] });
   process.env.SUPABASE_URL = "http://127.0.0.1:" + stubVoll.port;
   await pruefe("§1b eine erfolgreich gelesene Liste liefert ihre Dokumente unveraendert", async () => {
     const r = await storage.listKoDocuments("ko-x", 40);
     A.equal(Array.isArray(r), true);
     A.equal(r.length, 1);
     A.equal(r[0].id, "rd-eins");
+    A.equal(r[0].source_type, "ministry");
+    const u = new URL(stubVoll.anfragen[0].slice(4), process.env.SUPABASE_URL);
+    A.match(u.searchParams.get("select") || "", /raw_documents\([^)]*\bsource_type\b/);
   });
   await pruefe("Bestandslink wird gezielt und ohne Artikelinhalt gelesen", async () => {
     const id = "rd-" + "a".repeat(64);
@@ -240,6 +227,25 @@ function resolverDeps({ kandidaten = [], exakt = null, links = {}, fehler = fals
     const a = await resolveVorgang(c, deps, {});
     A.equal(a.resolution, "neu");          // keine Treffer -> neu, wie zuvor
     A.equal(a.bestandsDokumente.length, 0); // leer wurde ehrlich als leer gelesen
+  });
+
+  await pruefe("§10 Direktfassung bindet den Bestand an source_type der KO-Quelle", async () => {
+    const url = "https://www.bundesregierung.de/breg-de/aktuelles/amtlich-1234567";
+    const alt = { ...rohesDokument("direkt", "Amtlich"), id: "rd-" + "a".repeat(64),
+      url, canonical_url: url, title: "Amtlich", source_id: "bundesregierung",
+      source_type: "ministry", source_name: "Bundesregierung", link_type: "direct",
+      published_at: "2020-01-01T10:00:00.000Z" };
+    const neu = { ...alt, published_at: "2020-01-02T10:00:00.000Z",
+      amtlicheDirektNachfolge: true, raw: { retrievalPathId: "rp-bundesregierung" } };
+    const c = { documents: [neu], anchors: [], quellenRest: { auftragId: "a", dokumentIds: [alt.id] } };
+    const deps = { findeAmtlicheDirektfassung: async () => ({ ko_id: "ko-vg-d", vorgang_id: "vg-d", ko_version: 1 }),
+      getExistingStreng: async () => ({ id: "ko-vg-d", vorgang_id: "vg-d", ko_version: 1,
+        source_document_count: 1, status: "neu", understanding_status: "complete" }),
+      listVorgangDocuments: async () => [alt] };
+    A.equal((await resolveVorgang(c, deps, {})).resolution, "bestand");
+    const { source_type: _, ...ohne } = alt;
+    const f = await resolveVorgang(c, { ...deps, listVorgangDocuments: async () => [ohne] }, {});
+    A.equal(f.resolution, "bestand-lesefehler");
   });
 
   // ── (C) Planung fail closed ─────────────────────────────────────────────────────────────
