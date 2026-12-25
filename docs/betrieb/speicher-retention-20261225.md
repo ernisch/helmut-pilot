@@ -50,6 +50,11 @@ inklusive Sicherung.
 
 - **Neue Migration** `supabase/migrations/20261225120000_speicher_retention.sql`
   (Rollback `rollback_20261225120000_speicher_retention.sql`):
+  - `public.crawl_runs` ist optional (Migration `20260720_crawl_runs_relational.sql`
+    in Production bewusst nicht angewendet): Fehlt die Tabelle, überspringen
+    `helmut_retention_kandidaten`/`helmut_retention_bereinigen` nur diese Klasse
+    mit 0 Kandidaten und `RAISE NOTICE`; vorhandene Tabelle wird normal bereinigt,
+    alle anderen Fehler bleiben laut.
   - Vier additive Abschluss-Spalten: `abgeschlossen_am`, `abschluss_beleg`,
     `abschluss_korrigiert_am`, `abschluss_korrektur_grund`. Der reguläre,
     belegte Abschluss-RPC `helmut_vorgang_abschliessen(p_vorgang_id, p_beleg,
@@ -234,7 +239,7 @@ keine Production-Zugänge, keine bezahlten Modellaufrufe. Keine Vollläufe.
 | `scripts/retention-test.js` | 41/41 |
 | `scripts/retention-lauf-test.js` (inkl. Worker-Fenster/Slotgrenze, Budget-Timeout, echte Fehler nach Budgetende, Komponenten-Batchgrenze/nicht-fortschritt, CAS-Auth-Logs, Alarm) | 42/42 |
 | `scripts/retention-metadaten-test.js` (Pagination, fail closed, Altpfad aus, Abschluss-/Korrektur-RPC, Matching-Schutz) | 6/6 |
-| `scripts/retention-datenbank-test.js` (echte lokale PostgreSQL, Abschluss-/Korrektur-RPC inkl. Rückdatierungssperre, Schutzinvarianzen inkl. `matching_results`, Trockenlauf, Batches, `max_zeilen=1` für Relationspaar und Vorgangsfamilie, Rollback, Idempotenz, Rechte, Mandantentrennung, BT-Konflikt, Artikel-Fingerabdrücke) | 59 PASS / 0 FAIL |
+| `scripts/retention-datenbank-test.js` (echte lokale PostgreSQL, Abschluss-/Korrektur-RPC inkl. Rückdatierungssperre, Schutzinvarianzen inkl. `matching_results`, Trockenlauf, Batches, `max_zeilen=1` für Relationspaar und Vorgangsfamilie, Rollback, Idempotenz, Rechte, Mandantentrennung, BT-Konflikt, Artikel-Fingerabdrücke, Schema ohne/mit `crawl_runs` samt Hinweis und Fehlergrenze) | 65 PASS / 0 FAIL |
 | `scripts/retention-konkurrenz-datenbank-test.js` (vollständiges Schema `schema.sql` + alle Migrationen, echte psql-Mehrsitzungen als `service_role`: Zielzeilen-Updates, parallele Link-/Job-/Reservierungs-/Matching-/Quellenfassungs-Inserts, Status-/Friständerung an `helmut_jobs` während `helmut_jobs_bereinigen`, Abschluss-/Korrektur-RPC gegen parallele Reservierung, Rückdatierungssperre; CI-Fallback ohne pgvector über jsonb-Stub) | 31 PASS / 0 FAIL |
 | `scripts/quellen-retention-integritaet-test.js` | 13/13 |
 | `scripts/migrations-organisation-test.js` (neues Paar inkl. Rollback) | 161 PASS / 0 FAIL |
@@ -443,7 +448,7 @@ Retention-Design.
   keine Produktionsdaten wurden gelöscht oder geändert. Kein Partial Change.
 - **Exakte SQL-Übergabe an den Betreiber** (Basis `main` `5bc076c7`):
   - `supabase/migrations/20261225120000_speicher_retention.sql`
-    SHA-256 `d8b9581aad2dc9eb0a9a9897108016b7658cdec10a94cb6467b411b8abd28cc1`
+    SHA-256 `a9076fada785d3f56177e08e6c958a7f559826d18f12d9361ff93b9607678846`
   - `supabase/migrations/rollback_20261225120000_speicher_retention.sql`
     SHA-256 `297983254fbb58dadedf18620cdd66909831d98cded662f2ceceef02c9fc2c14`
   - Reihenfolge: zuerst native Supabase-Sicherung + verschlüsselte logische
