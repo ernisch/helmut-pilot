@@ -50,6 +50,10 @@ async function countProfiles(id) {
 
 (async () => {
   try {
+    const offen = provisioning.buildProfile(specA, { aktiv: false });
+    check("Provisionierung leitet aus bekannter Partei keine Fraktion ab",
+      offen.party === "SPD" && offen.faction === "" && offen.profileActive === false);
+
     // ── 1) Provisionierung A: vollständig, bereit, Pakete abgeleitet ───────────
     const r1 = await provisioning.provisionTenant(specA, {}, { neuAktiv: true });
     check("A provisioniert (ok, created)", r1.ok === true && r1.created === true, JSON.stringify(r1.reason || r1.errors));
