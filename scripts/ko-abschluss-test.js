@@ -88,6 +88,38 @@ function fakeStorage(handler) {
       && typeof storage.helmutKoAutomatischAbschliessen === "function");
   }
   {
+    const keys = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "HELMUT_SUPABASE_STORE_ID",
+      "HELMUT_STORAGE_BACKEND"];
+    const alt = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    const altFetch = globalThis.fetch;
+    Object.assign(process.env, {
+      SUPABASE_URL: "https://storage.invalid", SUPABASE_SERVICE_ROLE_KEY: "test-key",
+      HELMUT_SUPABASE_STORE_ID: "main", HELMUT_STORAGE_BACKEND: "supabase"
+    });
+    const storage = require("../lib/helmut/storage");
+    try {
+      const abgelehnt = [];
+      for (const body of [null, "", "null"]) {
+        globalThis.fetch = async () => new Response(body, { status: body === null ? 204 : 200 });
+        let fehler = null;
+        try { await storage.helmutKoAutomatischAbschliessen({ trockenlauf: true }); }
+        catch (e) { fehler = e; }
+        abgelehnt.push(Boolean(fehler && /unerwartet/.test(fehler.message)));
+      }
+      globalThis.fetch = async () => new Response("[]", { status: 200 });
+      const leer = await storage.helmutKoAutomatischAbschliessen({ trockenlauf: true });
+      check("Storage-Wrapper: HTTP 204/leer/JSON-null abgelehnt, [] bleibt gueltiges Leerresultat",
+        abgelehnt.every(Boolean) && Array.isArray(leer.vorgaenge) && leer.vorgaenge.length === 0
+        && leer.kandidaten === 0 && leer.trockenlauf === true, JSON.stringify(abgelehnt));
+    } finally {
+      globalThis.fetch = altFetch;
+      for (const k of keys) {
+        if (alt[k] === undefined) delete process.env[k];
+        else process.env[k] = alt[k];
+      }
+    }
+  }
+  {
     const storage = fakeStorage(() => antwort(["vg-a"]));
     const r = await L.fuehreAus({ trockenlauf: false, deps: { storage }, env: {} });
     check("Ausfuehren ohne Schalter wird uebersprungen (kein RPC)",
@@ -221,8 +253,45 @@ function fakeStorage(handler) {
       r.versucht === true && r.ok === false && r.tag === "2026-12-25"
       && fehler.length === 1 && fehler[0].path === "worker/ko-abschluss"
       && /^ko-abschluss-fehlgeschlagen:[A-Za-z0-9-]+$/.test(fehler[0].message)
-      && logs.length === 1 && logs[0].ereignis === "ko-abschluss-fehler"
-      && logs[0].gemeldet === true && !JSON.stringify(logs).includes("geheim"));
+      && logs.length === 2 && logs[0].ereignis === "ko-abschluss-fehler"
+      && logs[0].gemeldet === false && logs[1].gemeldet === true
+      && !JSON.stringify(logs).includes("geheim"));
+  }
+  {
+    const storage = fakeStorage(() => { throw Error("sperrzeitlimit"); });
+    const jetzt = Date.UTC(2026, 11, 25, 0, 30);
+    let uhr = jetzt, recorderAufrufe = 0;
+    const logs = [];
+    const beginn = Date.now();
+    const r = await L.autoLauf({
+      jetztMs: jetzt, deadlineMs: jetzt + 40,
+      env: { HELMUT_KO_ABSCHLUSS_AUTO: "on" },
+      deps: { storage, now: () => uhr,
+        recordSystemError: () => { recorderAufrufe += 1; return new Promise(() => {}); } },
+      log: (zeile) => logs.push(JSON.parse(zeile))
+    });
+    check("autoLauf: Fehler sofort geloggt, persistente Meldung nur bis Restbudget",
+      r.versucht === true && r.ok === false
+      && r.meldung.systemError.ok === false && r.meldung.systemError.fehlerklasse === "zeitbudget"
+      && recorderAufrufe === 1 && logs.length === 1 && logs[0].gemeldet === false
+      && logs[0].ereignis === "ko-abschluss-fehler" && Date.now() - beginn < 1000);
+  }
+  {
+    const storage = fakeStorage(() => { uhr += 500; throw Error("sperrzeitlimit"); });
+    const jetzt = Date.UTC(2026, 11, 25, 0, 30);
+    let uhr = jetzt, recorderAufrufe = 0;
+    const logs = [];
+    const r = await L.autoLauf({
+      jetztMs: jetzt, deadlineMs: jetzt + 40,
+      env: { HELMUT_KO_ABSCHLUSS_AUTO: "on" },
+      deps: { storage, now: () => uhr,
+        recordSystemError: async () => { recorderAufrufe += 1; } },
+      log: (zeile) => logs.push(JSON.parse(zeile))
+    });
+    check("autoLauf: erschoepftes Budget startet keine persistente Meldung",
+      r.versucht === true && r.ok === false && recorderAufrufe === 0
+      && r.meldung.systemError.ok === false && r.meldung.systemError.fehlerklasse === "zeitbudget"
+      && logs.length === 1 && logs[0].ereignis === "ko-abschluss-fehler" && logs[0].gemeldet === false);
   }
   {
     const alte = process.env.HELMUT_KO_ABSCHLUSS_AUTO;

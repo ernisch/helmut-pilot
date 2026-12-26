@@ -563,6 +563,30 @@ async function main() {
       link("ko-neg-ko-rss-b", rss.id);
       neg.push(f.vorgang);
     }
+    {
+      const stAlt = standFuer("342038");
+      const stNeu = standFuer("342038", { beratungsstand: "Noch nicht beantwortet",
+        gelesenAm: new Date(Date.now() - 1800000).toISOString() });
+      const f = familie("neg-dip-neuere-laenge", {
+        raw: dipRaw("neg-dip-neuere-laenge",
+          [{ id: "342038", titel: "Neuere Laenge", vorgangstyp: "Kleine Anfrage" }]),
+        stand: stAlt,
+        extraStore: [{ id: `main-dipstand-342038-${"a".repeat(63)}`, data: stNeu.data }]
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const stAlt = standFuer("342039");
+      const stNeu = standFuer("342039", { beratungsstand: "Noch nicht beantwortet",
+        gelesenAm: new Date(Date.now() - 1800000).toISOString() });
+      const f = familie("neg-dip-neuere-suffix", {
+        raw: dipRaw("neg-dip-neuere-suffix",
+          [{ id: "342039", titel: "Neuere Suffix", vorgangstyp: "Kleine Anfrage" }]),
+        stand: stAlt,
+        extraStore: [{ id: `main-dipstand-342039-${"g".repeat(64)}`, data: stNeu.data }]
+      });
+      neg.push(f.vorgang);
+    }
 
     const vorher = zahl(`select count(*) from public.knowledge_objects where status='abgeschlossen'`);
     const dry = await rpc(true, 100);

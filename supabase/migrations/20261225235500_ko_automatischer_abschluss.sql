@@ -562,12 +562,13 @@ begin
   select s.id, s.data
     into v_id, v_stand
     from public.helmut_store s
-   where starts_with(s.id, p_store_id || '-dipstand-' || p_vorgang_id || '-')
-     and length(s.id) = length(p_store_id || '-dipstand-' || p_vorgang_id || '-') + 64
-     and right(s.id, 64) ~ '^[a-f0-9]{64}$'
+   where s.id ~>=~ (p_store_id || '-dipstand-' || p_vorgang_id || '-')
+     and s.id ~<~ (p_store_id || '-dipstand-' || p_vorgang_id || '.')
    order by s.data->>'gelesenAm' desc, s.id desc
    limit 1;
   if v_stand is null
+     or length(v_id) <> length(p_store_id || '-dipstand-' || p_vorgang_id || '-') + 64
+     or right(v_id, 64) !~ '^[a-f0-9]{64}$'
      or jsonb_typeof(v_stand) is distinct from 'object'
      or v_stand->>'version' is distinct from '1'
      or v_stand->>'hash' is distinct from right(v_id, 64)
