@@ -622,6 +622,64 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     await P.HANDLER.source_fetch({ id: "changed-version", payload: { quelle: { id: "q" } } }, d);
     assert.notEqual(jobs[0].idempotencyKey, vorher[0]); assert.equal(jobs[1].idempotencyKey, vorher[1]);
   });
+  await test("Amtlicher Wiederfund nach UTC-Mitternacht erbt nur den bestätigten Planfensterbezug", async () => {
+    const jetzt = Date.parse("2026-12-26T03:30:00Z");
+    const quelle = require("../lib/helmut/sources").v1Sources.find(s => s.id === "bmas");
+    const item = { sourceId: quelle.id, url: "https://www.bmas.de/DE/Service/Meldungen/test-wiederfund.html",
+      title: "Testmeldung zum Förderprogramm", content: "Die Testmeldung dokumentiert den neuen Beschluss des Ministeriums.",
+      publishedAt: "2026-12-25T12:00:00Z", retrievedAt: new Date(jetzt).toISOString(), linkType: "direct" };
+    const dokument = D.toRawDocumentRow(item);
+    const stand = require("../lib/helmut/roh-quellenstaende").standHash(dokument);
+    const abruf = P.normalisiereAuftrag({ id: "00000000-0000-4000-8000-000000000001",
+      job_type: "source_fetch", idempotency_key: "amtlicher-wiederfund", tenant_id: null,
+      priority: 50, first_due_at: "2026-12-26T00:00:00Z", freshness_window: "2026-12-25T16Z",
+      payload: { art: "geteilt", quelle } });
+    const planjob = { ...abruf, dueAt: abruf.firstDueAt };
+    for (const bestaetigt of [true, false]) {
+      let einreihungen = 0;
+      const ergebnis = await P.HANDLER.source_fetch(abruf, deps({
+        env: { ...env, HELMUT_SCALABLE_PIPELINE: "on" }, ganztags: true, now: () => jetzt,
+        hardeningConfig: () => ({ enabled: false }),
+        crawlAllSources: async () => ({ rawItems: [item], results: [{ ok: true, items: [item] }] }),
+        persistRohdokumente: async () => ({ ok: true, neuIds: [], bestaetigteIds: [dokument.id],
+          quellenstaende: { [dokument.id]: stand } }),
+        ladeRohdokumentStaende: async () => [dokument],
+        leseHeutigenQuellenplan: async tag => {
+          assert.equal(tag, "2026-12-26");
+          return { tag, tagesplan: { tag: "2026-12-25" }, auftraege: bestaetigt ? [planjob] : [] };
+        },
+        enqueue: async (job, optionen) => {
+          einreihungen++;
+          assert.equal(job.freshnessWindow, "2026-12-25T16Z");
+          assert.equal(job.priority, 50);
+          assert.equal(optionen.planfensterTag, bestaetigt ? "2026-12-25" : undefined);
+          const id = "00000000-0000-4000-8000-000000000002";
+          const zeile = { id, status: "wartend", tenant_id: null, job_type: job.jobType,
+            idempotency_key: job.idempotencyKey, payload: job.payload, priority: 80, attempts: 2,
+            freshness_window: "2026-12-24T16Z", last_seen_window: job.freshnessWindow,
+            quellen_prioritaet_tag: "2026-12-24", updated_at: "2026-12-26T00:15:00Z" };
+          const antwort = await require("../lib/helmut/artikel-warteschlange").bestaetigePlanprioritaet(
+            job, { id, neu: false, verfuegbar: true }, optionen.planfensterTag, { request: async (pfad, opts) => {
+              assert.equal(bestaetigt, true);
+              if (!opts.method) return [zeile];
+              assert.equal(opts.method, "PATCH");
+              const filter = new URL(pfad, "http://localhost").searchParams;
+              assert.equal(filter.get("last_seen_window"), "eq.2026-12-25T16Z");
+              assert.equal(filter.get("quellen_prioritaet_tag"), "eq.2026-12-24");
+              const aenderung = JSON.parse(opts.body);
+              assert.deepEqual(aenderung, { priority: 50, quellen_prioritaet_tag: "2026-12-25" });
+              Object.assign(zeile, aenderung);
+              return [zeile];
+            } });
+          assert.equal(zeile.priority, bestaetigt ? 50 : 80);
+          assert.equal(zeile.attempts, 2);
+          return antwort;
+        }
+      }), { auftragsDeadlineMs: jetzt + 120000 });
+      assert.equal(ergebnis.ok, true);
+      assert.equal(einreihungen, 1);
+    }
+  });
   await test("Unterbrochene Tagesplanung setzt bestaetigten Rest fort ohne erneute Quellenplanung", async () => {
     let plan = null, clock = 0, kompiliert = 0;
     const seen = new Set();
@@ -830,7 +888,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const sourceJobs = plans[1].filter(j => j.jobType === "source_fetch");
     assert.deepEqual(sourceJobs.map(j => j.payload.quelle.id), ["dip", termin.id, bmas.id, person.id, google.id]);
     assert.deepEqual(sourceJobs.map(j => j.priority), [35, 40, 50, 60, 100]);
-    assert(sourceJobs.slice(0, 3).every(j => j.dueAt === "2026-11-09T02:00:00.000Z"));
+    assert(sourceJobs.slice(0, 3).every(j => j.dueAt === "2026-11-09T03:00:00.000Z"));
     assert(sourceJobs.filter(j => [termin.id, bmas.id, google.id].includes(j.payload.quelle.id)).every(j => j.tenantId === null));
   });
   await test("Eingebundene Leit- und Fachmedien sind mandatsübergreifend einmal vor Redaktionsschluss fällig", async () => {

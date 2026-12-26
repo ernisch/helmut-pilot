@@ -120,7 +120,7 @@ async function main() {
       w.laeufe = [tagesLauf("cron-crawl-vortag-a", Date.parse("2026-12-25T10:00:00Z")),
         tagesLauf("cron-crawl-vortag-b", Date.parse("2026-12-25T22:45:00Z"))];
       w.plaene = new Map([["2026-12-25", planFertig()]]);
-      const entscheidung = await w.pruefe();
+      const entscheidung = await w.pruefe(ENV, true);
       assert.equal(entscheidung.grund, "automatik-erster-start", utc);
       assert.equal(entscheidung.erlaubt, true);
       assert.equal(w.journalTags.at(-1), "2026-12-26", utc);
@@ -129,6 +129,8 @@ async function main() {
       assert.match(w.reads.find(url => url.includes("helmut_anbieter_fenster")),
         /fenster_start=eq\.2026-12-25T00%3A00%3A00Z/);
       assert.equal(w.plaene.get("2026-12-25").zustand, "fertig");
+      assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+      assert.equal(w.journalTags.at(-1), "2026-12-25", utc);
     }
   });
   await check("Vortagsfehler sperrt den neuen Berliner Tag nicht, heutiger Fehler schon", async () => {
@@ -136,25 +138,25 @@ async function main() {
     w.verbraucht = 1;
     w.laeufe = [tagesLauf("cron-crawl-vortag-fehler", Date.parse("2026-12-25T22:45:00Z"), "failed")];
     w.plaene = new Map([["2026-12-25", planFertig()]]);
-    assert.equal((await w.pruefe()).grund, "automatik-erster-start");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erster-start");
     // Ein Fehler im laufenden Berliner Tag bleibt dagegen eine Sperre.
     w.weiter(15 * 60000); w.verbraucht = 2;
     w.laeufe = [...w.laeufe, tagesLauf("cron-crawl-heute-fehler", Date.parse("2026-12-25T23:15:00Z"), "failed")];
     w.plaene.set("2026-12-26", planOffen());
-    assert.equal((await w.pruefe()).grund, "automatik-startfehler");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-startfehler");
   });
   await check("23:45 Berlin bleibt beim laufenden Berliner Tag und liefert keinen falschen Rest", async () => {
     const w = welt(); w.weiter(Date.parse("2026-12-25T22:45:00Z") - w.now());
     w.verbraucht = 1;
     w.laeufe = [tagesLauf("cron-crawl-20261225-2230", Date.parse("2026-12-25T22:30:00Z"))];
     w.plaene = new Map([["2026-12-25", planFertig()]]);
-    assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erledigt");
     assert.equal(w.journalTags.at(-1), "2026-12-25");
     w.plaene.set("2026-12-25", planOffen());
-    assert.equal((await w.pruefe()).grund, "automatik-restarbeit");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-restarbeit");
     w.plaene.set("2026-12-25", planFertig());
     w.alt = [];
-    assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erledigt");
     assert.equal(w.offeneTags.at(-1), "2026-12-24");
   });
   await check("01:00 Berlin setzt erfolgreich ohne Doppelstart oder falsche Restarbeit fort", async () => {
@@ -162,22 +164,22 @@ async function main() {
     w.verbraucht = 0;
     w.laeufe = [tagesLauf("cron-crawl-20261225-2315", Date.parse("2026-12-25T23:15:00Z"))];
     w.plaene = new Map([["2026-12-26", planFertig()]]);
-    assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erledigt");
     assert.equal(w.journalTags.at(-1), "2026-12-26");
     assert.equal(w.offeneTags.at(-1), "2026-12-25");
     // Vortagsreste werden am Berliner Tag gesucht und als Rest gemeldet.
     w.alt = [{ tag: "2026-12-25", zustand: "offen" }];
-    assert.equal((await w.pruefe()).grund, "automatik-restarbeit");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-restarbeit");
     w.alt = [];
     w.plaene.set("2026-12-26", planOffen());
-    assert.equal((await w.pruefe()).grund, "automatik-restarbeit");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-restarbeit");
     w.plaene.set("2026-12-26", planFertig());
     w.offen = w.faellig = [{ id: "rest", attempts: 0, max_attempts: 3 }];
-    assert.equal((await w.pruefe()).grund, "automatik-restarbeit");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-restarbeit");
     w.offen = w.faellig = [];
     // Startquittung ohne Plan bleibt fail-closed (kein zweiter Start).
     w.plaene = new Map();
-    assert.equal((await w.pruefe()).grund, "automatik-unbekannt");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-unbekannt");
   });
   await check("Frühes Planfenster am UTC-Vortag bleibt für die Fehlerprüfung aktuell", async () => {
     const w = welt(); w.weiter(Date.parse("2026-12-25T23:30:00Z") - w.now());
@@ -187,7 +189,7 @@ async function main() {
       { idempotencyKey: "frueh", freshnessWindow: "2026-12-25T16Z" }
     ] })]]);
     w.offen = w.faellig = [];
-    assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erledigt");
     const query = decodeURIComponent(w.reads.find(url => url.includes("status=eq.fehlgeschlagen")));
     assert.match(query, /last_seen_window\.gte\.2026-12-26/);
     assert.match(query, /last_seen_window\.lt\.2026-12-27/);
@@ -389,7 +391,7 @@ async function main() {
     const w = welt(); assert.equal((await w.pruefe()).grund, "automatik-erster-start");
   });
   await check("ein erfolgreicher Lauf ohne Rest verbraucht bei sieben Folgeterminen kein weiteres Fenster", async () => {
-    const w = welt(); w.setze("2026-11-11T02:00:00Z");
+    const w = welt(); w.setze("2026-11-11T03:00:00Z");
     assert.equal((await w.gate(async () => { w.fertig(); return { ok: true }; })).ok, true);
     for (let i = 0; i < 7; i++) {
       w.weiter(15 * 60000); assert.equal((await w.gate(() => assert.fail("keine leere Wiederholung"))).grund, "automatik-erledigt");
@@ -397,7 +399,7 @@ async function main() {
     assert.equal(w.arbeit, 1); assert.equal(w.reservierungen, 3); assert.equal(w.frei, 7);
   });
   await check("Startfehler stoppt die restlichen sieben Termine vor jeder weiteren Reservierung", async () => {
-    const w = welt(); w.setze("2026-11-11T02:00:00Z");
+    const w = welt(); w.setze("2026-11-11T03:00:00Z");
     await w.gate(async () => { w.verbraucht = 1; w.laeufe = [w.run("failed", "planung-einreihung-nicht-bestaetigt")]; return { ok: false }; });
     for (let i = 0; i < 7; i++) {
       w.weiter(15 * 60000); assert.equal((await w.gate(() => assert.fail("kein Fehler-Retry"))).grund, "automatik-startfehler");

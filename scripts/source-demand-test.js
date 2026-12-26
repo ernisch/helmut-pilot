@@ -310,16 +310,16 @@ async function main() {
     const profile = [profil({ id: "morgen-a" }), profil({ id: "morgen-b" })];
     const env = { HELMUT_QUELLEN_ARBEITSFENSTER: "on" };
     const morgens = T0 + 3 * 3600000;
-    const tagStart = require("../lib/helmut/quellen-tagesbetrieb").betriebstag(morgens).startMs;
+    const tagStart = Math.floor(morgens / 86400000) * 86400000;
     const plan = await SD.kompiliereQuellenbedarf({ profile, jetztMs: morgens, env, quellenFuerProfil: eigeneQuellen });
     const folgen = SD.planeMandatsarbeit({ profile, jetztMs: morgens, env });
-    check("10.1 Alle geplanten Quellen sind zwischen 03:00 und 03:30 Berlin faellig",
+    check("10.1 Alle geplanten Quellen sind zwischen 03:00 und 03:30 UTC faellig",
       plan.auftraege.every(j => Date.parse(j.dueAt) >= tagStart + 3 * 3600000
         && Date.parse(j.dueAt) < tagStart + 3.5 * 3600000));
     check("10.2 Alle Projektionen passen vor das Morgenbriefing",
       folgen.auftraege.filter(j => j.jobType === "mandate_projection").every(j => Date.parse(j.dueAt) >= tagStart + 4.25 * 3600000
         && Date.parse(j.dueAt) < tagStart + 4.25 * 3600000 + 1000));
-    check("10.3 Materialisierung folgt um 04:30 Berlin statt erst am Abend",
+    check("10.3 Materialisierung folgt um 04:30 UTC statt erst am Abend",
       folgen.auftraege.filter(j => j.jobType === "briefing_materialization").every(j => Date.parse(j.dueAt) >= tagStart + 4.5 * 3600000
         && Date.parse(j.dueAt) < tagStart + 4.5 * 3600000 + 1000));
     const alt = await SD.kompiliereQuellenbedarf({ profile, jetztMs: morgens, quellenFuerProfil: eigeneQuellen });
@@ -330,6 +330,19 @@ async function main() {
     check("10.6 Auch ausdruecklich aktiviertes Narrativ passt ins letzte Morgenfenster",
       narrativ.length === profile.length && narrativ.every(j => Date.parse(j.dueAt) >= tagStart + 4.5 * 3600000
         && Date.parse(j.dueAt) < tagStart + 4.5 * 3600000 + 1000));
+    const { slotFuerZeit } = require("../lib/helmut/quellen-arbeitsfenster");
+    for (const datum of ["2026-03-29", "2026-10-25"]) {
+      const wechsel = SD.planeMandatsarbeit({ profile, jetztMs: Date.parse(datum + "T01:15:00Z"),
+        env, narrativAktiv: true });
+      const slot = uhr => slotFuerZeit(Date.parse(datum + "T" + uhr + "Z"));
+      check("Begrenztes UTC-Fenster nach Zeitumstellung " + datum,
+        slot("02:59:59") === null && slot("03:00:00") === "03:00"
+        && slot("04:49:59") === "04:45" && slot("04:50:00") === null
+        && wechsel.auftraege.every(job => {
+          const minute = job.jobType === "mandate_projection" ? "15" : "30";
+          return job.dueAt.startsWith(datum + "T04:" + minute + ":00.");
+        }));
+    }
   }
 
   abschnitt("11 · 24h-Plan streut ab Berliner Tagesbeginn und kappt Morgenabrufe am letzten offenen Quellenfenster");

@@ -7,13 +7,13 @@ Object.assign(process.env, { HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABL
   HELMUT_SOURCE_MODE: "off", HELMUT_OFFLINE_TEST: "1" });
 const storage = require("../lib/helmut/storage"), pipeline = require("../lib/helmut/scalable-pipeline");
 const handler = require("../server");
-let now = Date.parse("2026-11-11T02:00:00Z"), leaseBis = 0, workers = 0, plans = 0, reservierungen = 0, fail = false, fertig = false, readsFail = false;
+let now = Date.parse("2026-11-11T03:00:00Z"), leaseBis = 0, workers = 0, plans = 0, reservierungen = 0, fail = false, fertig = false, readsFail = false;
 let counts = new Map(), runs = new Map(), zeitrest = false, workerUnbekannt = false, stapelrest = null;
 const restore = [];
 function replace(obj, key, fn) { const old = obj[key]; restore.push(() => obj[key] = old); obj[key] = fn; }
 let passed = 0;
 async function check(name, fn) { await fn(); passed++; console.log("PASS " + name); }
-function reset() { now = Date.parse("2026-11-11T02:00:00Z"); leaseBis = workers = plans = reservierungen = 0; fail = fertig = readsFail = zeitrest = workerUnbekannt = false; stapelrest = null; counts = new Map(); runs = new Map(); }
+function reset() { now = Date.parse("2026-11-11T03:00:00Z"); leaseBis = workers = plans = reservierungen = 0; fail = fertig = readsFail = zeitrest = workerUnbekannt = false; stapelrest = null; counts = new Map(); runs = new Map(); }
 async function main() {
   replace(Date, "now", () => now);
   replace(globalThis, "fetch", async () => assert.fail("kein externer Fachaufruf"));

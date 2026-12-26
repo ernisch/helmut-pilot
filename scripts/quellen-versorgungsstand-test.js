@@ -53,6 +53,23 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     await V.lese({ mandat: profile.id, jetztMs: Date.parse("2026-12-26T06:30:00Z"), env, deps: d });
     A.ok(calls[0].fenster.includes("2026-12-25T16Z"));
   });
+  await test("Wochenarchiv zieht keine unabhängigen früheren Tagesfehler in die Versorgung", async () => {
+    const queue = require("./fixtures/jobqueue-speicher-treiber").erzeugeSpeicherWarteschlange({ now: () => now.getTime() });
+    const fehler = await queue.enqueue({ jobType: "source_fetch", idempotencyKey: "alter-abruf-fehler",
+      freshnessWindow: "2026-11-08T08Z", tenantId: profile.id });
+    queue.hole(fehler.id).status = "fehlgeschlagen";
+    const d = base();
+    d.planungsrest.lesen = async () => ({ tag, zustand: "fertig", auftraege: [
+      { jobType: "source_fetch", freshnessWindow: "2026-11-05T00Z", payload: { art: "person-archiv" } },
+      { jobType: "source_fetch", freshnessWindow: tag + "T00Z", payload: { art: "geteilt" } },
+      { jobType: "source_fetch", freshnessWindow: tag + "T08Z", payload: { art: "geteilt" } }
+    ] });
+    d.offeneVorbedingungen = async args => {
+      if (args.fenster) A.deepEqual(args.fenster, [tag + "T00Z", tag + "T08Z"]);
+      return queue.offeneVorbedingungen(args);
+    };
+    A.deepEqual(await lese(d), signal("kein-bekannter-rueckstand"));
+  });
   await test("Abdeckungslauf am Berliner Morgen zählt über den Berliner Tag", async () => {
     const d = base();
     d.planungsrest.lesen = async tag => { A.equal(tag, "2026-12-26"); return {

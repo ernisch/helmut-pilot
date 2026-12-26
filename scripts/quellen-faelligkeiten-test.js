@@ -95,10 +95,10 @@ async function main() {
   await test("Fristen für Morgen, übrige Tagesarbeit und exaktes Archivfenster bleiben erhalten", () => {
     const frist = Q.fristen({ priority: 40 }, due);
     A.deepEqual(frist, { urspruenglichFaelligAm: "2026-11-19T03:00:00.000Z",
-      frist: "2026-11-19T04:00:00.000Z", morgenbriefingFrist: "2026-11-19T04:15:00.000Z" });
+      frist: "2026-11-19T05:00:00.000Z", morgenbriefingFrist: "2026-11-19T05:15:00.000Z" });
     A.deepEqual(Q.fristen({ priority: 40 }, "2026-08-08T01:00:00.000Z"), {
       urspruenglichFaelligAm: "2026-08-08T01:00:00.000Z",
-      frist: "2026-08-08T03:00:00.000Z", morgenbriefingFrist: "2026-08-08T03:15:00.000Z" });
+      frist: "2026-08-08T05:00:00.000Z", morgenbriefingFrist: "2026-08-08T05:15:00.000Z" });
     A.deepEqual(Q.fristen({ priority: 40, payload: { faelligkeit: frist } }, due, 1), frist);
     A.equal(Q.fristen({ priority: 100 }, due).frist, "2026-11-20T03:00:00.000Z");
     A.equal(Q.fristen({ priority: 300, payload: { art: "person-archiv" }, freshnessWindow: "2026-11-19T00Z" },
@@ -243,6 +243,7 @@ async function main() {
       // Berliner Mitternacht vom 19. auf den 20.11.2026 (CET = UTC+1).
       const start = tagwechsel ? Date.parse("2026-11-19T22:59:59Z") : jetzt;
       const f = await historischerQueueFall(vollerPlan([]), start);
+      f.deps.ganztags = true;
       f.deps.leseHeutigenQuellenplan = async () => { f.setzeZeit(start + (tagwechsel ? 1000 : 2000)); return vollerPlan([]); };
       const r = await f.ausfuehren();
       A.equal(r.ausgang, "zurueckgestellt");
@@ -591,7 +592,7 @@ async function main() {
   });
   await test("Abgleich findet fehlenden Katalogweg, verlorenes Enqueue und fremdes oder zu spätes Morgenpaket", async () => {
     const job = { id, idempotency_key: "pflicht", tenant_id: null, first_due_at: due, due_at: due,
-      freshness_window: "2026-11-19T00Z", priority: 40, status: "erledigt", finished_at: "2026-11-19T03:33:00Z",
+      freshness_window: "2026-11-19T00Z", priority: 40, status: "erledigt", finished_at: "2026-11-19T04:33:00Z",
       payload: { art: "geteilt", quelle } };
     const binding = { id, tenantId: null, firstDueAt: due, payload: job.payload };
     const speicher = Q.speicher({ storeId: "fixture", request: async (_path, o) => [JSON.parse(o.body)] });
@@ -607,9 +608,9 @@ async function main() {
       manifest: { cursor: 2, auftraege: [planAuftrag,
         { jobType: "source_fetch", idempotencyKey: "verloren", payload: { art: "geteilt" } }] },
       jobs: [job], analyseJobs: [], belege: new Map([[id, beleg]]) };
-    const lage = { user_id: profile.id, payload: { amtlicheQuellenbelege: [proof] }, generated_at: "2026-11-19T03:58:00Z" };
+    const lage = { user_id: profile.id, payload: { amtlicheQuellenbelege: [proof] }, generated_at: "2026-11-19T04:58:00Z" };
     const ausgabe = { user_id: profile.id, payload: { briefing: { currentHelmutState: { tagesAnlass: { belege: [proof] } } } },
-      generated_at: "2026-11-19T04:14:00Z" };
+      generated_at: "2026-11-19T05:14:00Z" };
     const key = `2026-11-19|${profile.id}`;
     function abgleich(morgen, override) {
       return C.abgleichen({ ...basis, ...override, ausgaben: new Map([[key, morgen]]), lageAusgaben: new Map([[key, lage]]) });
@@ -626,7 +627,7 @@ async function main() {
       urspruenglichFaelligAm: new Date(due).toISOString(), frist: "2026-11-20T05:00:00.000Z" } } };
     A.equal(abgleich(ausgabe, { jobs: [fristManipuliert] }).faelligkeiten[0].grund, "queue_auftrag_abweichend");
     A.equal(abgleich({ ...ausgabe, user_id: "fremd" }).faelligkeiten[0].grund, "zuordnung_nicht_belegt");
-    A.equal(abgleich({ ...ausgabe, generated_at: "2026-11-19T04:15:01Z" }).faelligkeiten[0].grund, "morgenpaket_verspaetet");
+    A.equal(abgleich({ ...ausgabe, generated_at: "2026-11-19T05:15:01Z" }).faelligkeiten[0].grund, "morgenpaket_verspaetet");
     basis.belege.set(id, await speicher.sichern(binding, { ...inhalt, quellenkonflikt: true }, jetzt));
     const konflikt = abgleich(ausgabe).faelligkeiten[0];
     A.equal(konflikt.abruf, "teilweise");
@@ -775,18 +776,18 @@ async function main() {
     const original = D.normalizeDrucksache({ id: "990001", titel, datum: "2026-11-19",
       drucksachetyp: "Antrag", fundstelle: { pdf_url: url } }).dipQuellfelder;
     const job = { id, idempotency_key: "dip-pflicht", tenant_id: null, first_due_at: due, due_at: due,
-      freshness_window: "2026-11-19T00Z", priority: 35, status: "erledigt", finished_at: "2026-11-19T03:33:00Z",
+      freshness_window: "2026-11-19T00Z", priority: 35, status: "erledigt", finished_at: "2026-11-19T04:33:00Z",
       payload: { art: "dip-geteilt", quelle: { id: "dip", retrievalPathId: "rp-dip", crawlMethod: "dip",
         url: "https://search.dip.bundestag.de/api/v1" } } };
     const qs = Q.speicher({ storeId: "fixture", request: async (_path, o) => [JSON.parse(o.body)] });
     const beleg = await qs.sichern({ id, tenantId: null, firstDueAt: due, payload: job.payload },
       { art: "rohfassungen", rohIds: [rohId], analyse: [{ rohId, stand, jobId }] },
-      Date.parse("2026-11-19T03:31:00Z"));
+      Date.parse("2026-11-19T04:31:00Z"));
     const key = `2026-11-19|${profile.id}`;
     const belegLink = { documentId: rohId, url, quellfelderHash: original.hash };
     const anlass = { art: "bevorstehender-schritt", documentIds: [rohId], recommendation: "Prüfen Sie die Drucksache.",
       profilbezug: { satz: "Der TOP betrifft Ihren Ausschuss.", belege: [{ art: "haupt" }] }, beleg: { documentId: rohId, url } };
-    const paket = { user_id: profile.id, generated_at: "2026-11-19T04:10:00Z",
+    const paket = { user_id: profile.id, generated_at: "2026-11-19T05:10:00Z",
       payload: { briefing: { currentHelmutState: { primaryItem: { sourceUrl: url, dipDokumentbeleg: belegLink }, tagesAnlass: anlass } } } };
     const catalog = { retrievalPaths: [{ id: "rp-dip", legacy_source_id: "dip", publisher_id: "publisher-dip.bundestag.de",
       method: "api", parser: "dip-json", url: job.payload.quelle.url, status: "healthy", activation_mode: "always_on" }],
@@ -794,7 +795,7 @@ async function main() {
     const land = { ...profile, id: "fixture-land", parliamentType: "Landtag", state: "Berlin" };
     const basis = { catalog, profiles: [profile, land], dipOriginale: new Map([[`${rohId}|${stand}`, original]]),
       manifest: null, jobs: [job], belege: new Map([[id, beleg]]), ausgaben: new Map([[key, paket]]),
-      analyseJobs: [{ id: jobId, status: "erledigt", finished_at: "2026-11-19T03:40:00Z",
+      analyseJobs: [{ id: jobId, status: "erledigt", finished_at: "2026-11-19T04:40:00Z",
         payload: { quellenstaende: { [rohId]: stand } } }], jetztMs: Date.parse("2026-11-19T06:00:00Z"), env };
     const geplant = { jobType: "source_fetch", idempotencyKey: job.idempotency_key, dueAt: due,
       freshnessWindow: job.freshness_window, priority: job.priority, payload: job.payload };
@@ -803,7 +804,7 @@ async function main() {
     A.equal(direkt.faelligkeiten[0].abruf, "rohfassungen");
     A.equal(direkt.faelligkeiten[0].direktabrufBestaetigtAm, beleg.bestaetigtAm);
     A.equal(C.abgleichen({ ...basis, manifest: { cursor: 1, auftraege: [geplant] },
-      jetztMs: Date.parse("2026-11-19T03:32:00Z") }).faelligkeiten[0].direktabrufBestaetigtAm, null);
+      jetztMs: Date.parse("2026-11-19T04:32:00Z") }).faelligkeiten[0].direktabrufBestaetigtAm, null);
     A.equal(C.abgleichen(basis).faelligkeiten[0].direktabruf, undefined);
     const quellen = [{ vorgang_id: "vg-fixture", quellenbelege: [{ quelle_id: "q-fixture", documentId: rohId,
       titel, auszug, url, dokumentangaben: { quellfelderHash: original.hash } }] }];
@@ -815,10 +816,10 @@ async function main() {
         qualitaet: { version: require("../lib/helmut/lage-textqualitaet").VERSION } }
       }]]) }).faelligkeiten[0];
     }
-    A.equal(pruefeLage("2026-11-19T03:39:59Z").grund, "lagefrist_nicht_belegt");
-    A.equal(pruefeLage("2026-11-19T03:40:01Z").grund, null);
-    A.equal(pruefeLage("2026-11-19T03:40:01Z", "andere-quelle").grund, "lagefrist_nicht_belegt");
-    A.equal(pruefeLage("2026-11-19T04:00:01Z").grund, "lage_verspaetet");
+    A.equal(pruefeLage("2026-11-19T04:39:59Z").grund, "lagefrist_nicht_belegt");
+    A.equal(pruefeLage("2026-11-19T04:40:01Z").grund, null);
+    A.equal(pruefeLage("2026-11-19T04:40:01Z", "andere-quelle").grund, "lagefrist_nicht_belegt");
+    A.equal(pruefeLage("2026-11-19T05:00:01Z").grund, "lage_verspaetet");
     A.equal(C.abgleichen({ ...basis, dipOriginale: new Map() }).faelligkeiten[0].grund, "dip_original_nicht_belegt");
     const alt = structuredClone(paket);
     alt.payload.briefing.currentHelmutState.primaryItem.dipDokumentbeleg.quellfelderHash = "0".repeat(64);

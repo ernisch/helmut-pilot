@@ -66,8 +66,8 @@ async function main() {
     assert.equal(w.auftrag.jobType, "source_fetch"); assert.equal(w.auftrag.priority, 100);
     assert.equal(w.auftrag.freshnessWindow, "2026-11-17T00Z"); assert.equal(w.auftrag.tenantId, null);
     assert.match(w.auftrag.idempotencyKey, /^source_fetch\|geteilt\|[a-f0-9]+\|2026-11-17T00Z$/);
-    assert.ok(Date.parse(w.auftrag.dueAt) >= Date.parse("2026-11-17T02:00:00Z"));
-    assert.ok(Date.parse(w.auftrag.dueAt) < Date.parse("2026-11-17T02:30:00Z"));
+    assert.ok(Date.parse(w.auftrag.dueAt) >= Date.parse("2026-11-17T03:00:00Z"));
+    assert.ok(Date.parse(w.auftrag.dueAt) < Date.parse("2026-11-17T03:30:00Z"));
     assert.equal(w.auftrag.payload.quelle.id, BMG_SOURCE_ID);
     assert.deepEqual(w.auftrag.payload.quelle.rssUrls, [FEED.url]);
     assert.equal(w.auftrag.payload.quelle.maxItems, 12);
