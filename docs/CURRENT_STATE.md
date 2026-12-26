@@ -1,29 +1,24 @@
 # CURRENT STATE — Helmut
-**21.12. [Quellenabgleich](betrieb/quellenoptimierung-20261221.md).** **22.12. [Ursachen der Quellenlücken](betrieb/quellen-ursachen-20261222.md) live (#1815, Migration `20261222170500`, Datenbank `20261222165630`), 30 von 32 Artikeln erledigt. Neue Themenregel für 7 DIP-Vorgänge noch nicht live.** **22.12. [Leere Kundenausgabe](betrieb/kundenausgabe-20261222.md), Wirkung teils belegt. [Design](ui/belege/design-20261222/README.md) live, Sichtprüfung offen.**
-**18.12. Morgen.** Teilstand 07:48 blieb auch nach der Teilquittung um 12:01 sichtbar. SSD belegt neue Verarbeitung nach nachweislicher Ablehnung und Plenumspriorität für 21/9887. Migration und Modellabnahme offen. [Beleg](betrieb/morgenincident-20261218.md)
-**24.12. Health Watch.** Vier Befunde geklärt: Altbestand, drei Modell-Ablehnungen, Crawl wieder sauber; sieben Merges aktiv in `06ada95e`, Wirkung teils belegt; Fix #1841 (DIP-PDF-Text im Prompt) live seit 22:40 in `78f7c126`, Wirkung im ersten DIP-Lauf noch offen. [Befund](betrieb/health-watch-erste-meldung-20261224.md)
-**Artikelabnahme 17.12.2026.** 505 Dokumente aus 125 Quellenwegen, darunter 167 gesperrte Originalabrufe, 98 ohne Analyseauftrag und sieben gebundene HTML-Volltextlektüren. Lesepool und Dublettenlogik zentral korrigiert, unabhängig abgenommen und als `c181000d` gemergt. Hetzner übernahm Worker, App und Briefing-Listener am 18.12. gegen 01:10 Uhr. Der Quellenlauf 01:15–01:18 Uhr erledigte 38 Aufträge, vertagte zwei und meldete null Auftragsfehler. Die Quellenabdeckung war eingeschränkt. [PR #1776 und Betriebsübergabe](https://github.com/ernisch/helmut-pilot/pull/1776)
-**14.–15.12.** Website, App, Worker und Timer auf Hetzner. App und Worker `fd5612c4` bestätigt. Pilot unveröffentlicht. [#1685](https://github.com/ernisch/helmut-pilot/pull/1685) · [#1731](https://github.com/ernisch/helmut-pilot/pull/1731)
-**12.12. 02:15 Berlin.** Vier frühere CAS-Sperren wirken auf sieben Pflichtquittungen. Keine SaaS-Regression belegt. Quittierte Teilfassung lokal geprüft. [Beleg](betrieb/produktionsauftraege-0215-20261212.md)
-**12.12. Morgen.** 39/41, 31 Analysen gesperrt. [#1635](https://github.com/ernisch/helmut-pilot/issues/1635#issuecomment-7652138906) · [Vorstufe](betrieb/pflichtquellen-wiederanlauf-20261211.md)
-[Paketnachzug 11.12. und Redaktion 10.12. im früheren Stand](https://github.com/ernisch/helmut-pilot/blob/35783005/docs/CURRENT_STATE.md#L4-L7).
-**10.12. Pflichtartikel (#1590).** Teilfassung zählt Analysefehler und zeigt belegte Prioritäten. [Beleg](betrieb/quellenquittung-ohne-fremdauftrag-20261209.md)
-**10.12. Morgenlage bei KI-503.** Begrenzte Wiederholung und Teilfassung lokal geprüft. [Beleg](betrieb/morgenausgabe-ki-503-20261210.md)
-**09.12. Mac-Prüfstand (#1594).** Morgen/DB-Ausfall bestanden, Kapazitätsprobe offen und zwei Suiten veraltet. [Beleg](betrieb/lokale-produktionsumgebung-20261209.md) · [12.12. Abnahme](betrieb/abschnitt-e-betriebsabnahme-20261212.md)
-**08.12. 19 blockierende Artikelaufträge.** Blob-PDF-Beleg, Listen-PDF-Auszug und Bestandskonflikt in #1581 korrigiert. Der KI-Erstfehler bleibt im Auftrag. [Beleg](betrieb/artikelauftraege-ursachen-20261208.md)
-**08.12. Morgenabnahme 09.12. (Simulation).** 32 Suiten gruen, Fristen 04:30/06:45/07:10/07:20. Real 08.12. nur 36/41 Pflichtquellen; 41/41 und Kosten offen. [Beleg](betrieb/morgenabnahme-cem-ince-20261208.md)
-**08.12. `/api/app/start` (#1565).** Live 3,5–5,7 s statt 14–29 s durch 34 statt rund 165 DB-Aufrufe bei zwei Plätzen. Paketlesen rund 2–3 s.
-**12.12. [OP 03 lokal](betrieb/op03-rls-umsetzungsplan-20261212.md).** Auth-Schreiblast 08.12. `20261208021707` live (Journal `20261208025549`). [Beleg](betrieb/auth-cas-schreiblast-20261208.md)
-**10.–12.12. Queue.** Zählkorrektur `20261210140000` freigegeben, Worker setzt bestätigte Restarbeit fort. Löschmigration `20261212144000` offen. [Löschvollzug](betrieb/mandatsjobs-loeschvollzug-20261212.md)
-**08.12. Speicherschutz im Morgenlauf.** Heap ≥ 85 % vertagt Mandate ohne Versuch. `HELMUT_SPEICHER_SCHUTZ=off` schaltet den Schutz aus. Eine Voll-Lesung weniger je Mandat. Frist 8 s. [Beleg](betrieb/speicher-schutz-20261208.md)
-**08.12. Lage-Vortagsrueckfall (#1554 live).** Fehlt das Tagespaket, zeigt die Lage bis 2 Tage das letzte geprueft vorhandene Paket als `vomVortag`; Briefing ohne Rueckfall (#1556).
-**08.12. Darstellung (#1566–#1575) live.** Nur UI.
-**07.12. Manueller Morgenlauf.** 12:26 `partial`, 0 bezahlte Aufrufe. [Abnahme](betrieb/morgenbriefing-manual-20261207.md) · [Prüfung](betrieb/radar-partei-und-warteschlange-20261207.md) · [Absturzfix](betrieb/morgenbriefing-speicherkette-20261207.md) · [Diagnose](betrieb/briefing-teilstand-quellen-parked-20261207.md)
-**05.12. Wiedervorlage + Paketnachzug (Hetzner).** Wiedervorlage am laufenden Berliner Tag, modellfrei. CAS-Nachzug `cacheOnly`. [Beleg](betrieb/wiedervorlage-paketnachzug-20261205.md)
-**04.12. Schreibquittung (F16).** 174 `quellenstand-nicht-bestaetigt` waren Fehlalarm: 628/634 Zeilen im Store. Schreibantwort belegt die Zeile, Gegenlesen Rueckfall; Pruefung unveraendert.
-**04.12. Pilotabnahme, 21 Quellenluecken.** 101 Aufrufe, 0,857195 USD, `vollstaendig:false`; Kundenausgabe 58 Karten, 0 ohne Quelle (45/57/58 drei Lesepfade). Verkaufsfreigabe mit Teilversorgung, Vollversorgung nicht belegt. [Beleg](betrieb/pilotabnahme-20261204.md) · [Fix](betrieb/quellenkorrektur-ausschuss-dubletten-20261204.md)
-**03.12. PDF-Altfall und Cron-Lease behoben.** 44 blockierte Drucksachen/Protokolle laufen: 20 PDF-Belege, 12 Analysen (201/196 s, 0 Fehler), Originalabrufe 83→105; Cron-Lease 120→300 s. [Beleg](betrieb/artikeltext-pdf-altfall-20261203.md)
-**03.12. Nur-Titel.** Textlose Artikel ohne Beschaffungsweg zaehlen nicht als Rueckstand (`titel`, `nur_titel`); lesbare bleiben offen.
+
+## Aktueller Stand · 26.12.2026
+
+**Live.** Zuletzt bestätigter App-/Worker-Stand: `b4f0050b453cce0422862d6a8c847b5e8050f746`; Hetzner seit 26.12.2026, 17:55:42 Uhr Berlin; App öffentlich bereit, Speicher bereit. Der reine Doku-Merge bewegt `main` weiter, ändert diesen App-/Worker-Stand aber nicht. [#1863](https://github.com/ernisch/helmut-pilot/pull/1863) (Offene Fraktionszuordnung beim Mandatsstart erhalten) ist live enthalten; [#1864](https://github.com/ernisch/helmut-pilot/pull/1864), [#1865](https://github.com/ernisch/helmut-pilot/pull/1865) und [#1866](https://github.com/ernisch/helmut-pilot/pull/1866) sind gemergt. Künftige Betriebskontrolle am 27.12.: 00:49 und 07:38 Uhr Berlin sowie bestehender 09:00-Bericht; keine reale Ausgabe nach dem Fix bestätigt.
+
+**Ausgang 26.12.2026.** Lage morgens abgewiesen; Radar-Inhalt 23.12.; Teilbriefing ohne Versandbeleg; Quellenlauf 20:45 Uhr Berlin grün.
+
+**Bereinigung.** 205.779 alte technische Zeilen einmalig entfernt; keine dauerhafte Aktivierung. [Retention-Beleg](betrieb/speicher-retention-20261225.md) und [Aufbewahrung](betrieb/aufbewahrung-loeschung.md); keine Retention-Automatik aktiviert. Zielmigrationen `20261225120000_speicher_retention.sql` und `20261225235500_ko_automatischer_abschluss.sql` fehlen laut DB-Abgleich 26.12.; [#1859](https://github.com/ernisch/helmut-pilot/pull/1859) ist unabhängig grün und im Wortlaut technisch geprüft, nicht gemergt; Produktionsaktivierung bleibt separat. Weitere Migrationen vor Anwendung anhand der Belege prüfen; jede Anwendung bleibt freigabepflichtig.
+
+**Lokal belegt.** SSD-Ausgabekette inklusive Ausfall, Erholung und simuliert genau einem Versand grün. Lokale Aufnahme-, Fraktions- und OP-03-Nachweise sind synthetisch und keine Produktionsfreigabe ([Paket 3](betrieb/mandatsstart-paket-3-20261226.md), [OP-03-Plan](betrieb/op03-rls-umsetzungsplan-20261212.md), [Regressionsabdeckung](betrieb/regressionsabdeckung-20261226.md)). Die grüne lokale Simulation ist keine reale Freigabe für „Sieben Tage lang gute Ausgaben“.
+
+**Erste Kundenübergabe offen.** Kein realer Kundenfall und kein zahlender Vertragspartner belegt; [Issue #1635](https://github.com/ernisch/helmut-pilot/issues/1635) und [Rechtsregister #1211](https://github.com/ernisch/helmut-pilot/issues/1211) bleiben offen. Die Existenzprüfung in #1635 fand keine Supabase-Auth-Nutzer oder Storage-Objekte; vorhandene Konten liegen im App-Auth-Bestand. Technisch: produktive OP-03-Auth-/RLS-Migration, Bestandskonten-/Sitzungswechsel sowie echter Zustell-, Anmelde-, Reset- und Widerrufstest fehlen; bei realen Profilen Partei **und** Fraktion amtlich belegen, historische gleichlautende Angaben vorher prüfen. Nichttechnisch: Vertragspartei/Käuferrolle, Preis/Steuer/Rechnung, Rechtsgrundlagen/Art. 9, DSFA/DSB, AVV und Anbieterdatenflüsse, Quellenrechte, Löschvollzug und dokumentierte Betreiberabnahme fehlen ([Vertragsakte](recht/verkaufsabnahme-vertrag-20261212.md), [Datenschutzakte](recht/verkaufsabnahme-datenschutz-20261212.md), [Betreiberakte](recht/verkaufsabnahme-betrieb-20261212.md)). Verkaufsvoraussetzungen der Betriebsakte: sieben echte gute Ausgabetage, erster konkret freigegebener Testkunde inklusive isolierter Zugriffe und rechtliche Entscheidung; lokale Nachweise sind davon getrennt. Keine rechtliche Freigabe behauptet.
+
+**Datensicherung / Datenbank.** Supabase täglich (Pro, PITR aus); letzter bestätigter nativer Backup 26.12. 09:09 Uhr Berlin (vor Bereinigung 20:00–20:07), jüngerer unbestätigt; nur synthetischer Restore, Produktionsrestore ungeprüft; SU-614858 offen. Lesend 26.12. 21:07 Berlin: 7/90 Clientverbindungen, 0 Storage-Objekte; 21:13:47 Uhr: DB/WAL 952,81/528,00 MiB; Migrationen `20261225120000` und `20261225235500` fehlen; keine aktuelle RAM-/Plattenfreimessung bestätigt; Hetzner-SSH-Login abgewiesen; kein Upgrade allein aus DB-Dateigröße. Vor DB-Änderung authentischen Wiederherstellungsweg klären; dann getrennt Migration, lesende Vorschau, kleine Schreibprobe je Klasse, erst danach jeweilige Automatik. Reine Zählung 26.12. 21:20 Berlin (kein vollständiger Trockenlauf): 31.030 erledigte Aufträge (30.795 Folgeeinträge) und 13.795 Rohdokumente (11.500 Folgeanalysen) sind nach geprüften Filtern Kandidaten, keine Freigabe; drei bereinigte Protokollklassen 0; Umfang nach Migration im Trockenlauf bestätigen ([Aufbewahrung](betrieb/aufbewahrung-loeschung.md)).
+
+**Kosten.** Aktueller KI-Kostenvertrag ([Gelddeckel 29.11.2026](betrieb/gelddeckel-20261129.md)): 2,00 USD je UTC-Tag, 60,00 USD gesamt, 300 Aufrufe/Tag; Supabase-Spend-Cap ist aktiv, ca. 50 EUR brutto im Monat ist Betreiberziel, kein automatisches Limit genau in dieser Höhe; keine Freigabe für bezahlte Sonderläufe.
+
+**Offen / zurückgestellt.** [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) (OP 01 SSD-Restore) und [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) (OP 02 Serverprotokolle) sind keine akuten Pilot-Sperren, bleiben aber offen; ihre Merges können reguläre Hetzner-Wechsel auslösen. [#1829](https://github.com/ernisch/helmut-pilot/pull/1829) (Node 26) und unnötige Modernisierung sind ausdrücklich zurückgestellt. [#1863](https://github.com/ernisch/helmut-pilot/pull/1863) ist live; Bundespuls ist kein eigener Pilot-Blocker. Reale Nachkontrollen: künftige Betriebskontrollen am 27.12. (00:49/07:38 Uhr Berlin und bestehender 09:00-Bericht) sowie Abgleich sichtbarer Pflichtlücken des konkreten Pilotmandats mit den bestehenden Prüfungen; Entscheidungspunkte und Quellenlücken: [WEITERMACHEN.md](WEITERMACHEN.md).
+
+**Historisch.** Frühere Statuszeilen bis 24.12.2026 stehen in der Git-Historie; die dort verlinkten Primärbelege bleiben unverändert. Vercel ist seit 14.12.2026 außer Betrieb. Offene Quellenlücken und nächste Schritte: [WEITERMACHEN.md](WEITERMACHEN.md).
 
 **30.11. Automatik-Blocker behoben.** Bewusste Schliessungen sind keine Fehler mehr; Vertagen folgt jetzt dem Relevanzfenster (Medien 72 h, amtlich 14 Tage), kein "dauerhaft" im Fenster. [Beleg](betrieb/gewollt-geschlossen-20261130.md) · [Vertagen](betrieb/vertagen-relevanzfenster-20261130.md)
 
@@ -263,7 +258,7 @@ Auftrag abgeschlossen. Nächster Schritt: Betreiber sieht sich die Verwaltung mi
 Mock100 ist bestanden. Ziel und Reihenfolge stehen in [WEITERMACHEN.md](WEITERMACHEN.md).
 Kein Production100 oder Production500 Lasttest, kein Mock500.
 
-Push/Merge/regulaeres Deployment: [Dauerfreigabe11.11.](../AGENTS.md).
+Push/Merge/regulaeres Deployment: [Dauerfreigabe](../AGENTS.md).
 Datenmutation/bezahlter Aufruf: separates GO.
 ## Nachweisstand
 
@@ -334,7 +329,7 @@ PR #1052 auf `76b75e37` gemergt; Mock100 bleibt abgeschlossen. [Abnahme](betrieb
 
 ## Genau ein naechster Schritt
 
-Quellenprobleme loesen, beginnend mit der Wirkung der Ausgabe vom 23.12.:
-[WEITERMACHEN.md](WEITERMACHEN.md). [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md) und alte Anweisungen
-sind keine Auftraege. Alte Belege, STOPs, UNKNOWNs, Grants und Journale bleiben erhalten.
+Erste Kundenübergabe vorbereiten und die kleinste Betreiberentscheidungs-Liste aus
+[WEITERMACHEN.md](WEITERMACHEN.md) klären. [`ROADMAP_BIS_500.md`](ROADMAP_BIS_500.md) und alte Anweisungen
+sind keine Aufträge. Alte Belege, STOPs, UNKNOWNs, Grants und Journale bleiben erhalten.
 Vor konkreten Production Aktionen Wirkung, Risiko, Kosten, Nachkontrolle und Rueckweg benennen.
