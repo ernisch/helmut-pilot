@@ -212,6 +212,20 @@ async function pruefeAdminMandatsstart(fetchLocal) {
     assert(!isActivationEligible(offen));
     assert.equal(resolveProfilePackages(offen).diagnostics.landespartei.status, "zuordnung_offen");
     assert(!resolveProfilePackages(offen).all.includes("partei-spd-brandenburg"));
+    assert.equal((await anfrage(route, { faction: "SPD" })).status, 200);
+    assert.equal((await anfrage(route, { party: "CDU" })).status, 200);
+    const gewechselt = (await (await anfrage(route)).json()).profile;
+    assert.equal(gewechselt.party, "CDU");
+    assert.equal(gewechselt.faction, "");
+    assert.equal(resolveProfilePackages(gewechselt).diagnostics.landespartei.status, "zuordnung_offen");
+    assert.equal((await anfrage(route, { party: "SPD", faction: "SPD" })).status, 200);
+    const bestaetigt = (await (await anfrage(route)).json()).profile;
+    assert(resolveProfilePackages(bestaetigt).all.includes("partei-spd-brandenburg"));
+
+    // Ein alter, explizit ausgeschlossener Wert darf durch ein Teilupdate nicht verschwinden.
+    mandateTable.get(landesprofil.id).fraktion = "AfD";
+    assert.equal((await anfrage(route, { party: "CDU" })).status, 403);
+    assert.equal(mandateTable.get(landesprofil.id).fraktion, "AfD");
 
     // Nur in der reinen Vorschau rechnen die Profile mit Teilnahme.
     const vorschau = profile.map(p => ({ ...p, profileActive: true }));

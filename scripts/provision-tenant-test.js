@@ -193,6 +193,25 @@ async function countProfiles(id) {
     check("Provisionierungs-Protokoll enthält KEINE volle E-Mail (nur maskiert)",
       !protokollText.includes("geheim.person@synthetic.test") && protokollText.includes("@synthetic.test"));
     await provisioning.teardownTenant("prot-mail-synthetic");
+
+    const landSpec = { ...specA, id: "prov-land-wechsel-synthetic", email: "land-wechsel@synthetic.test",
+      parliamentType: "Landtag", faction: "SPD" };
+    const inaktiv = { neuAktiv: false };
+    const land = await provisioning.provisionTenant(landSpec, {}, inaktiv);
+    check("Inaktiver Landesbestand ist mit SPD-Fraktion provisioniert", land.ok
+      && (await storage.getProfile(landSpec.id))?.faction === "SPD");
+    const alias = await provisioning.provisionTenant({ ...landSpec, party: "Sozialdemokraten", faction: undefined }, {}, inaktiv);
+    check("Gleichbleibende Partei in anderer Schreibweise behält die bekannte Fraktion", alias.ok
+      && (await storage.getProfile(landSpec.id))?.faction === "SPD");
+    const wechsel = await provisioning.provisionTenant({ ...landSpec, party: "Bündnis 90/Die Grünen", faction: undefined }, {}, inaktiv);
+    const gelesen = await storage.getProfile(landSpec.id);
+    check("Parteiwechsel ohne neue Fraktion hält die Landeszuordnung offen", wechsel.ok
+      && gelesen.party === "Bündnis 90/Die Grünen" && gelesen.faction === "" && gelesen.profileActive === false
+      && wechsel.packages.diagnostics.landespartei.status === "zuordnung_offen");
+    const parteiUndFraktion = await provisioning.provisionTenant({ ...landSpec, party: "CDU", faction: "CDU" }, {}, inaktiv);
+    check("Parteiwechsel mit ausdrücklicher neuer Fraktion bindet das passende Landesparteipaket",
+      parteiUndFraktion.ok && (await storage.getProfile(landSpec.id))?.faction === "CDU"
+      && parteiUndFraktion.packages.optional.includes("partei-cdu-berlin"));
   } finally {
     guarded.forEach((f, i) => {
       if (backups[i] != null) fs.writeFileSync(f, backups[i]);

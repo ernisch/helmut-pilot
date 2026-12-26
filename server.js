@@ -71,7 +71,8 @@ const { generateCommunicationDraft, assessParliamentaryItem, isAiEnabled, active
 // Sichere Fingerabdruecke fuer Diagnoseausgaben (nie der Rohwert).
 const azureEndpunktGuard = require("./lib/helmut/azure-endpunkt");
 const { redactSensitive } = require("./lib/helmut/redact");
-const { derivePolicyFields } = require("./lib/helmut/matching");
+const { derivePolicyFields, normalizeParty } = require("./lib/helmut/matching");
+const { afdZugehoerigkeit } = require("./lib/helmut/profil-zulassung");
 const { pushStatus, sendBriefingReadyPush, sendLageChangePush, sendPushToPolitician } = require("./lib/helmut/push");
 const auth = require("./lib/helmut/auth");
 const op03Runtime = require("./lib/helmut/op03-runtime");
@@ -8879,6 +8880,11 @@ async function normalizeProfile(profile, politicianId, current = null) {
     noGoTopics: arrayValue(profile.noGoTopics, base.noGoTopics),
     mainQuestion: optionalProfileText(profile.mainQuestion, base.mainQuestion)
   };
+  // Bei einem Parteiwechsel braucht die Fraktion eine ausdrückliche Bestätigung.
+  if (profile.faction === undefined && normalizeParty(next.party) !== normalizeParty(base.party)
+      && !afdZugehoerigkeit(base.faction)) {
+    next.faction = "";
+  }
   next.role = stringValue(profile.role, base.role || next.function);
   // Kontotyp + politische Ebene (Bundestag/Landtag) persistieren — Grundlage fuer
   // profilbasierte Ingestion und Admin-Vollstaendigkeitspruefung.
