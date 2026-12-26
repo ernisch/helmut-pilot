@@ -70,6 +70,8 @@ async function main() {
     const oldRights = rights();
     psql(migration);
     psql(migrationStandhash);
+    psql(fs.readFileSync("supabase/migrations/20260715_dedup_findings.sql", "utf8"));
+    psql("grant select,insert on public.document_findings to service_role;");
     // Reale Form: Die Herkunftsfelder sind verschachtelt, ihre Schluessel NICHT alphabetisch.
     // Wie im Betrieb liest die App die Zeile zuerst aus jsonb und bildet dann den Stand-Hash
     // (`bindeArchiv`). jsonb ordnet nach Schluessellaenge, die alte Nachrechnung alphabetisch.
@@ -465,6 +467,76 @@ async function main() {
         if (probe.value?.code !== "PGRST202") break;
         await pause(100);
       }
+      // Beide Eingangsfassungen laufen durch den realen Rohspeicher. Die
+      // synthetische Analyse ersetzt nur das Modell und die KO-Aufbereitung.
+      const fund = { url: "https://www.bundesregierung.de/breg-de/aktuelles/synthetische-arbeitsvermittlung-2440910",
+        title: "Älterer Suchfund", sourceId: "process-gesetzentwurf-arbeit-soziales",
+        sourceName: "bundesregierung.de", sourceType: "ministry", linkType: "direct",
+        publishedAt: zeit(72), retrievedAt: zeit(71) };
+      const original = { ...fund, title: "Synthetische Arbeitsvermittlung", sourceId: "bundesregierung",
+        sourceName: "Bundesregierung", retrievalPathId: "rp-bundesregierung",
+        publishedAt: zeit(2), retrievedAt: zeit(1),
+        content: "Die Bundesregierung hat einen Entwurf zur Unterstützung von Arbeitsuchenden veröffentlicht. Die Jobcenter sollen die Beratung ausbauen." };
+      const vorherKern = process.env.HELMUT_SCALABLE_PIPELINE;
+      process.env.HELMUT_SCALABLE_PIPELINE = "on";
+      let rohAlt, rohNeu;
+      try {
+        rohAlt = await storage.persistiereRohdokumenteWarteschlange([fund]);
+        rohNeu = await storage.persistiereRohdokumenteWarteschlange([original]);
+        const kabinettsUrl = fund.url.replace("2440910", "2440911");
+        const kabinett = await storage.persistiereRohdokumenteWarteschlange([
+          { ...fund, url: kabinettsUrl, sourceId: "general-bundeskabinett" }
+        ]);
+        assert.equal(kabinett.ok, true);
+        assert.equal((await storage.persistiereRohdokumenteWarteschlange([{ ...original, url: kabinettsUrl }])).ok, true);
+        const [kabinettRoh] = await storage.getRawDocumentsByIds(kabinett.bestaetigteIds);
+        assert.equal(kabinettRoh.source_id, original.sourceId, "Andere Suchwege behalten die generische Fortschreibung");
+      } finally {
+        if (vorherKern === undefined) delete process.env.HELMUT_SCALABLE_PIPELINE;
+        else process.env.HELMUT_SCALABLE_PIPELINE = vorherKern;
+      }
+      assert.equal(rohAlt.ok && rohNeu.ok, true, JSON.stringify({ rohAlt, rohNeu }));
+      const [version] = rohNeu.quellenversionen;
+      assert.equal(rohAlt.quellenversionen.length, 1);
+      assert.equal(rohNeu.quellenversionen.length, 1);
+      assert.equal(version.id, rohAlt.quellenversionen[0].id);
+      assert.notEqual(version.stand, rohAlt.quellenversionen[0].stand);
+      const ko = { id: "ko-breg-erstbindung-rss", vorgang_id: "breg-erstbindung-rss",
+        ko_version: 1, source_document_count: 1, headline: original.title };
+      psql(`insert into public.helmut_verstehen_reservierungen(vorgang_id,besitzer,fencing,lease_bis,zustand)
+        values (${literal(ko.vorgang_id)},'lokal',3,now()+interval '1 hour','modell-laeuft');`);
+      const { HANDLER } = require("../lib/helmut/scalable-pipeline");
+      const analyse = await HANDLER.document_understanding({
+        id: "synthetische-rss-analyse", priority: 50,
+        payload: { dokumentIds: [version.id], quellenstaende: { [version.id]: version.stand } }
+      }, {
+        env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_VERSTEHEN_CAS: "on" },
+        ladeRohdokumente: () => assert.fail("Analyse darf nur den gebundenen Archivstand lesen"),
+        ladeRohdokumentStaende: storage.ladeRohdokumentStaende,
+        eagerUnderstanding: async dokumente => {
+          assert.equal(dokumente.length, 1);
+          assert.equal(dokumente[0].summary, original.content);
+          const gespeichert = await storage.verstehenSpeichere({
+            vorgangId: ko.vorgang_id, besitzer: "lokal", fencing: 3, ko, ergebnisHash: "a".repeat(64),
+            ...(dokumente[0].bregOriginalNachSuchfund ? { dokumente } : {})
+          });
+          assert.equal(gespeichert.gespeichert, true, JSON.stringify(gespeichert));
+          return { processed: 1, counts: { saved: 1 }, results: [{ status: "saved", promptDokumentIds: [version.id] }] };
+        }
+      }, { auftragsDeadlineMs: Date.now() + 120000 });
+      assert.equal(analyse.ok, true, JSON.stringify(analyse));
+      assert.equal(casStand({ vorgang: ko.vorgang_id }), "1|Synthetische Arbeitsvermittlung|fertig");
+      const originalArchiv = `main-rohstand-${version.id.slice(3)}-${version.stand}`;
+      assert.equal(psql(`select f.raw_source_version_id from public.helmut_ko_quellenfassungen f
+        join public.helmut_ko_quellenmanifeste m using (knowledge_object_id,ko_version)
+        where f.knowledge_object_id=${literal(ko.id)} and f.raw_document_id=${literal(version.id)} and m.vollstaendig;`),
+      originalArchiv, "Eine erledigte Regierungsanalyse braucht die exakte atomare Fassungsverknüpfung");
+      assert.deepEqual((await storage.getRawDocumentsByIds([version.id])).map(d => [d.source_id, d.summary]),
+        [[fund.sourceId, null]]);
+      const altArchiv = `main-rohstand-${version.id.slice(3)}-${rohAlt.quellenversionen[0].stand}`;
+      assert.equal(psql(`select count(*) from public.helmut_store where id in (${literal(altArchiv)},${literal(originalArchiv)});`), "2");
+      assert.equal((await lesen({ vorgang: ko.vorgang_id, vorher: { id: version.id } })).summary, original.content);
+
       assert.equal((await speichern(korrekt, {}, jwt("authenticated"))).ok, false);
       const einzeln = await rest("/rpc/helmut_ko_quellen_verknuepfe", { method: "POST",
         body: JSON.stringify({ p_links: [korrekt.link], p_versionen: { [korrekt.ko]: 1 } }) });
