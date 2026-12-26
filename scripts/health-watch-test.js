@@ -532,6 +532,18 @@ test("Alter, Stillstand und manueller Rückweg der Laufquittungen bleiben getren
   }
 });
 
+test("Berliner Nachtslot 00:15 verhindert falsches quellenlauf-veraltet um 00:42 Berlin", async () => {
+  // 00:42 Berlin am 26.12.2026 = 23:42 UTC am 25.12.2026. Der erste Berliner
+  // Quellenlauf startete 00:15 Berlin (23:15 UTC) und liegt erst 27 Minuten zurück.
+  const nacht = new Date("2026-12-25T23:42:00Z");
+  const r = await lese(deps({ now: nacht, leseLauf: () => laufstand(nacht, {
+    crawl: { startedAt: "2026-12-25T23:15:00Z", createdAt: "2026-12-25T23:20:00Z" }
+  }) }));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.befunde, []);
+  assert.ok(!r.befunde.includes(B.laufAlt));
+});
+
 const app = () => new Response('<main id="app"></main><script src="client.js?v=1"></script>',
   { headers: { "content-type": "text/html; charset=utf-8" } });
 const json = (data, status = 200) => Response.json(data, { status });

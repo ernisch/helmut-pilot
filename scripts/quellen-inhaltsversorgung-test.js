@@ -299,6 +299,21 @@ async function main() {
       assert.equal(r.bereit.length, 0); assert.equal(e.requests.length, 0);
     }
   });
+  await test("Die höhere Pflichtreserve gilt ausschließlich vor einem neuen Originalabruf", async () => {
+    const e = environment();
+    assert.equal((await e.factory().versorge([dgb], profiles)).bereit.length, 1);
+    const auftrag = { vorbereitet: true, laufId: "isoliert", hosts: ["www.dgb.de", "www.radio-hannover.de"],
+      modellstartReserveMs: require("../lib/helmut/verstehen-restzeit").reserveVorModellstartMs(e.deps.env) };
+    const deadline = restMs => Date.parse(date) + restMs;
+    const knapperDienst = I.erzeugeInhaltsversorgung({ ...auftrag, deadlineMs: deadline(110000) }, e.deps);
+    const knapp = await knapperDienst.versorge([dgb, radio], profiles);
+    assert.deepEqual(knapp.bereit.map(v => v.document.id), [dgb.id]);
+    assert.equal(knapp.befund.find(v => v.id === radio.id).reason, "restzeit-vor-abruf");
+    assert.deepEqual(e.requests, [dgbUrl]);
+    const vollerDienst = I.erzeugeInhaltsversorgung({ ...auftrag, deadlineMs: deadline(140000) }, e.deps);
+    assert.equal((await vollerDienst.versorge([radio], profiles)).bereit.length, 1);
+    assert.deepEqual(e.requests, [dgbUrl, radioUrl]);
+  });
   console.log(`${passed}/${passed} Prüfgruppen bestanden; ausschließlich isolierte Original-Replays/Attrappen.`);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

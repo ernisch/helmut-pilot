@@ -50,13 +50,16 @@ function orFilterLiest(job, url) {
 }
 function welt() {
   let zeit = Date.parse("2026-11-11T03:00:00Z");
-  const w = { laeufe: [], verbraucht: 0, plan: null, alt: [], offen: [], faellig: [], fehlgeschlagen: [], reads: [], reservierungen: 0, arbeit: 0, frei: 0 };
+  const w = { laeufe: [], verbraucht: 0, plan: null, plaene: null, alt: [], offen: [], faellig: [], fehlgeschlagen: [],
+    reads: [], journalTags: [], offeneTags: [], reservierungen: 0, arbeit: 0, frei: 0 };
   w.now = () => zeit; w.weiter = ms => zeit += ms;
+  w.setze = wert => { zeit = typeof wert === "number" ? wert : Date.parse(wert); };
   w.run = (status, reason = null) => ({ runId: "synthetischer-lauf-" + zeit, process: "warteschlange-crawl", status, reason,
     startedAt: new Date(zeit - 10000).toISOString(), finishedAt: status === "running" ? null : new Date(zeit - 1000).toISOString() });
   w.deps = {
     leseLaeufe: async o => w.laeufe.filter(r => r.process === o.process),
-    journal: { lesen: async () => w.plan, offene: async () => ({ plaene: w.alt, weitereVorhanden: false }) },
+    journal: { lesen: async tag => { w.journalTags.push(tag); return w.plaene ? (w.plaene.get(tag) ?? null) : w.plan; },
+      offene: async ({ bisTag }) => { w.offeneTags.push(bisTag); return { plaene: w.alt, weitereVorhanden: false }; } },
     request: async (url, options) => {
       assert.equal(options, undefined, "Entscheidung darf ausschliesslich lesen"); w.reads.push(url);
       if (url.startsWith("/rest/v1/helmut_anbieter_fenster?")) return w.konten || (w.verbraucht ? [
@@ -87,7 +90,265 @@ function welt() {
   w.fertig = () => { w.plan = { zustand: "fertig", cursor: 1, auftraege: [{}] }; w.verbraucht = 1; w.laeufe = [w.run("success")]; };
   return w;
 }
+const planFertig = (extra = {}) => ({ zustand: "fertig", cursor: 1, auftraege: [{}], ...extra });
+const planOffen = (extra = {}) => ({ zustand: "offen", cursor: 0, auftraege: [{}], ...extra });
+const tagesLauf = (id, startedAt, status = "success", extra = {}) => ({ runId: id, process: "warteschlange-crawl",
+  status, reason: null, startedAt: new Date(startedAt).toISOString(),
+  finishedAt: new Date(startedAt + 60000).toISOString(), ...extra });
 async function main() {
+  await check("Berliner Betriebstag bildet 23:15/23:30/23:45 UTC als 00:15/00:30/00:45 Berlin", async () => {
+    const { betriebstag } = require("../lib/helmut/quellen-tagesbetrieb");
+    for (const [utc, tag, gestern, morgen, start] of [
+      ["2026-12-25T22:45:00Z", "2026-12-25", "2026-12-24", "2026-12-26", "2026-12-24T23:00:00Z"],
+      ["2026-12-25T23:15:00Z", "2026-12-26", "2026-12-25", "2026-12-27", "2026-12-25T23:00:00Z"],
+      ["2026-12-25T23:30:00Z", "2026-12-26", "2026-12-25", "2026-12-27", "2026-12-25T23:00:00Z"],
+      ["2026-12-25T23:45:00Z", "2026-12-26", "2026-12-25", "2026-12-27", "2026-12-25T23:00:00Z"],
+      ["2026-12-26T00:00:00Z", "2026-12-26", "2026-12-25", "2026-12-27", "2026-12-25T23:00:00Z"]
+    ]) {
+      const grenze = betriebstag(Date.parse(utc));
+      assert.equal(grenze.tag, tag, utc);
+      assert.equal(grenze.gestern, gestern, utc);
+      assert.equal(grenze.morgen, morgen, utc);
+      assert.equal(grenze.startMs, Date.parse(start), utc);
+      assert.equal(grenze.endeMs, Date.parse(start) + 86400000, utc);
+    }
+  });
+  await check("00:15/00:30/00:45 Berlin starten trotz fertigem Vortagsplan erneut statt automatik-erledigt", async () => {
+    for (const utc of ["2026-12-25T23:15:00Z", "2026-12-25T23:30:00Z", "2026-12-25T23:45:00Z"]) {
+      const w = welt(); w.weiter(Date.parse(utc) - w.now());
+      w.verbraucht = 2;
+      w.laeufe = [tagesLauf("cron-crawl-vortag-a", Date.parse("2026-12-25T10:00:00Z")),
+        tagesLauf("cron-crawl-vortag-b", Date.parse("2026-12-25T22:45:00Z"))];
+      w.plaene = new Map([["2026-12-25", planFertig()]]);
+      const entscheidung = await w.pruefe(ENV, true);
+      assert.equal(entscheidung.grund, "automatik-erster-start", utc);
+      assert.equal(entscheidung.erlaubt, true);
+      assert.equal(w.journalTags.at(-1), "2026-12-26", utc);
+      assert.ok(!w.journalTags.includes("2026-12-25"), utc);
+      // Das Tageskontingent der DB bleibt das UTC-Tagesfenster seines RPC.
+      assert.match(w.reads.find(url => url.includes("helmut_anbieter_fenster")),
+        /fenster_start=eq\.2026-12-25T00%3A00%3A00Z/);
+      assert.equal(w.plaene.get("2026-12-25").zustand, "fertig");
+      assert.equal((await w.pruefe()).grund, "automatik-erledigt");
+      assert.equal(w.journalTags.at(-1), "2026-12-25", utc);
+    }
+  });
+  await check("Vortagsfehler sperrt den neuen Berliner Tag nicht, heutiger Fehler schon", async () => {
+    const w = welt(); w.weiter(Date.parse("2026-12-25T23:15:00Z") - w.now());
+    w.verbraucht = 1;
+    w.laeufe = [tagesLauf("cron-crawl-vortag-fehler", Date.parse("2026-12-25T22:45:00Z"), "failed")];
+    w.plaene = new Map([["2026-12-25", planFertig()]]);
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erster-start");
+    // Ein Fehler im laufenden Berliner Tag bleibt dagegen eine Sperre.
+    w.weiter(15 * 60000); w.verbraucht = 2;
+    w.laeufe = [...w.laeufe, tagesLauf("cron-crawl-heute-fehler", Date.parse("2026-12-25T23:15:00Z"), "failed")];
+    w.plaene.set("2026-12-26", planOffen());
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-startfehler");
+  });
+  await check("23:45 Berlin bleibt beim laufenden Berliner Tag und liefert keinen falschen Rest", async () => {
+    const w = welt(); w.weiter(Date.parse("2026-12-25T22:45:00Z") - w.now());
+    w.verbraucht = 1;
+    w.laeufe = [tagesLauf("cron-crawl-20261225-2230", Date.parse("2026-12-25T22:30:00Z"))];
+    w.plaene = new Map([["2026-12-25", planFertig()]]);
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erledigt");
+    assert.equal(w.journalTags.at(-1), "2026-12-25");
+    w.plaene.set("2026-12-25", planOffen());
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-restarbeit");
+    w.plaene.set("2026-12-25", planFertig());
+    w.alt = [];
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erledigt");
+    assert.equal(w.offeneTags.at(-1), "2026-12-24");
+  });
+  await check("01:00 Berlin setzt erfolgreich ohne Doppelstart oder falsche Restarbeit fort", async () => {
+    const w = welt(); w.weiter(Date.parse("2026-12-26T00:00:00Z") - w.now());
+    w.verbraucht = 0;
+    w.laeufe = [tagesLauf("cron-crawl-20261225-2315", Date.parse("2026-12-25T23:15:00Z"))];
+    w.plaene = new Map([["2026-12-26", planFertig()]]);
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erledigt");
+    assert.equal(w.journalTags.at(-1), "2026-12-26");
+    assert.equal(w.offeneTags.at(-1), "2026-12-25");
+    // Vortagsreste werden am Berliner Tag gesucht und als Rest gemeldet.
+    w.alt = [{ tag: "2026-12-25", zustand: "offen" }];
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-restarbeit");
+    w.alt = [];
+    w.plaene.set("2026-12-26", planOffen());
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-restarbeit");
+    w.plaene.set("2026-12-26", planFertig());
+    w.offen = w.faellig = [{ id: "rest", attempts: 0, max_attempts: 3 }];
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-restarbeit");
+    w.offen = w.faellig = [];
+    // Startquittung ohne Plan bleibt fail-closed (kein zweiter Start).
+    w.plaene = new Map();
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-unbekannt");
+  });
+  await check("Frühes Planfenster am UTC-Vortag bleibt für die Fehlerprüfung aktuell", async () => {
+    const w = welt(); w.weiter(Date.parse("2026-12-25T23:30:00Z") - w.now());
+    w.verbraucht = 1;
+    w.laeufe = [tagesLauf("cron-crawl-20261225-2315", Date.parse("2026-12-25T23:15:00Z"))];
+    w.plaene = new Map([["2026-12-26", planFertig({ auftraege: [
+      { idempotencyKey: "frueh", freshnessWindow: "2026-12-25T16Z" }
+    ] })]]);
+    w.offen = w.faellig = [];
+    assert.equal((await w.pruefe(ENV, true)).grund, "automatik-erledigt");
+    const query = decodeURIComponent(w.reads.find(url => url.includes("status=eq.fehlgeschlagen")));
+    assert.match(query, /last_seen_window\.gte\.2026-12-26/);
+    assert.match(query, /last_seen_window\.lt\.2026-12-27/);
+    assert.match(query, /freshness_window\.gte\.2026-12-26/);
+    assert.match(query, /freshness_window\.lt\.2026-12-27/);
+    assert.match(query, /last_seen_window\.in\.\(2026-12-25T16Z\)/);
+    assert.match(query, /and\(last_seen_window\.is\.null,freshness_window\.in\.\(2026-12-25T16Z\)\)/);
+    assert.ok(!query.includes("2026-12-25T08Z"));
+  });
+  await check("Tagesplan wird am Berliner Tag gelesen und sucht Vortagsreste bis Berlin gestern", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const env = { ...ENV, HELMUT_SCALABLE_PIPELINE: "on" };
+    const tags = [], offene = [];
+    const journal = {
+      lesen: async tag => { tags.push(tag); return tag === "2026-12-26"
+        ? { ...planFertig(), tag: "2026-12-26", auftraege: [], cursor: 0, tagesplan: null } : null; },
+      offene: async ({ bisTag }) => { offene.push(bisTag); return { plaene: [], weitereVorhanden: false }; }
+    };
+    const jetztMs = Date.parse("2026-12-25T23:15:00Z");
+    const result = await P.setzePlanungFort({ jetztMs, planungsDeadlineMs: jetztMs + 60000, darfNeuPlanen: true,
+      ganztags: true, env, deps: { planungsrest: journal, now: () => jetztMs } });
+    assert.equal(result.ok, true);
+    assert.equal(result.neuGeplant, false);
+    assert.deepEqual(tags, ["2026-12-26"]);
+    assert.deepEqual(offene, ["2026-12-25"]);
+  });
+  await check("Erster Tagesplan speichert das Manifest unter dem Berliner Tag", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const env = { ...ENV, HELMUT_SCALABLE_PIPELINE: "on" };
+    let gespeichert = null;
+    const jetztMs = Date.parse("2026-12-25T23:15:00Z");
+    const journal = {
+      lesen: async tag => { assert.equal(tag, "2026-12-26"); return null; },
+      sichereManifest: async (tag, data) => {
+        gespeichert = { tag, data };
+        return { ...data, tag, cursor: 0, zustand: data.auftraege.length ? "offen" : "fertig" };
+      },
+      bewegeCursor: async (tag, vor, cursor) => ({ ...vor, cursor,
+        zustand: cursor === vor.auftraege.length ? "fertig" : "offen" })
+    };
+    const sourceDemand = {
+      kompiliereQuellenbedarf: async () => ({ auftraege: [{
+        jobType: "source_fetch", idempotencyKey: "amtlich", tenantId: null, priority: 50, maxAttempts: 5,
+        dueAt: "2026-12-25T23:00:00.000Z",
+        payload: { art: "geteilt", quelle: { id: "amtlich", crawlMethod: "rss",
+          url: "https://example.invalid/amtlich", rssUrl: "https://example.invalid/amtlich" } }
+      }], statistik: {}, fehlerhafteProfile: [], konfig: { archivStundenFenster: 168 } }),
+      planeMandatsarbeit: () => ({ auftraege: [], fenster: "2026-12-25T00Z" }),
+      amtlicheMorgenPrioritaet: quelle => quelle?.id === "amtlich" ? 35 : null,
+      berichtsquelleAmMorgen: () => false
+    };
+    const fair = {
+      tagesplan: () => ({ tag: "2026-12-25", reihenfolge: [], deckel: 50,
+        notwendigOffen: 0, zuteilung: {}, reichtFuerAlleNotwendigen: true }),
+      tagesSchluessel: () => "2026-12-25",
+      globalerTopf: () => ({})
+    };
+    const result = await P.planeArbeit({ jetztMs, env, ganztags: true, deps: {
+      listFullProfiles: async () => [], sourceDemand, planungsrest: journal, fair,
+      enqueue: async () => ({ verfuegbar: true, neu: true })
+    } });
+    assert.equal(result.ok, true);
+    assert.equal(gespeichert.tag, "2026-12-26");
+    const amtlich = gespeichert.data.auftraege.find(job => job.idempotencyKey === "amtlich|plan-2026-12-26");
+    assert.equal(amtlich.dueAt, "2026-12-26T00:00:00.000Z",
+      "Morgenpflicht liegt auf der UTC-Tageskennung des Berliner Datums (DB-Claim-kompatibel)");
+  });
+  await check("Pending-Altauftrag ohne Fenster erbt den UTC-Fenstertag des Berliner Tagesplans", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const env = { ...ENV, HELMUT_SCALABLE_PIPELINE: "on" };
+    const jetztMs = Date.parse("2026-12-25T23:15:00Z");
+    let manifest = { tag: "2026-12-26", tagesplan: { tag: "2026-12-25" }, version: 1,
+      auftraege: [{ jobType: "document_understanding", idempotencyKey: "pending-1",
+        payload: { dokumentIds: ["rd-" + "a".repeat(64)] }, tenantId: null, maxAttempts: 3, priority: 80 }],
+      cursor: 0, zustand: "offen", manifestHash: "c".repeat(64) };
+    const enqueued = [];
+    const journal = {
+      lesen: async tag => tag === "2026-12-26" ? manifest : null,
+      offene: async () => ({ plaene: [], weitereVorhanden: false }),
+      bewegeCursor: async (tag, vor, cursor) => {
+        manifest = { ...vor, cursor, zustand: cursor === vor.auftraege.length ? "fertig" : "offen" };
+        manifest.manifestHash = "d".repeat(64);
+        return manifest;
+      }
+    };
+    const r = await P.setzePlanungFort({ jetztMs, planungsDeadlineMs: jetztMs + 60000,
+      darfNeuPlanen: true, ganztags: true, env, deps: { planungsrest: journal, now: () => jetztMs,
+        enqueue: async job => { enqueued.push(job); return { verfuegbar: true, neu: true,
+          id: "00000000-0000-4000-8000-000000000001" }; } } });
+    assert.equal(r.ok, true);
+    assert.equal(enqueued.length, 1);
+    assert.equal(enqueued[0].freshnessWindow, "2026-12-25T00Z");
+  });
+  await check("Legacy-Manifest ohne tagesplan.tag leitet um 00:15 Berlin denselben UTC-Fenstertag aus gebundenen Fenstern ab", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const env = { ...ENV, HELMUT_SCALABLE_PIPELINE: "on" };
+    const jetztMs = Date.parse("2026-12-25T23:15:00Z");
+    let manifest = { tag: "2026-12-26", tagesplan: null, version: 1,
+      auftraege: [{ jobType: "source_fetch", idempotencyKey: "quelle-1", tenantId: null,
+        priority: 100, maxAttempts: 5, freshnessWindow: "2026-12-25T16Z",
+        payload: { art: "geteilt", quelle: { id: "q" } } },
+      { jobType: "document_understanding", idempotencyKey: "pending-1",
+        payload: { dokumentIds: ["rd-" + "b".repeat(64)] }, tenantId: null, maxAttempts: 3, priority: 80 }],
+      cursor: 0, zustand: "offen", manifestHash: "e".repeat(64) };
+    const enqueued = [];
+    const journal = {
+      lesen: async tag => tag === "2026-12-26" ? manifest : null,
+      offene: async () => ({ plaene: [], weitereVorhanden: false }),
+      bewegeCursor: async (tag, vor, cursor) => {
+        manifest = { ...vor, cursor, zustand: cursor === vor.auftraege.length ? "fertig" : "offen",
+          manifestHash: "f".repeat(64) };
+        return manifest;
+      }
+    };
+    const r = await P.setzePlanungFort({ jetztMs, planungsDeadlineMs: jetztMs + 60000,
+      darfNeuPlanen: true, ganztags: true, env, deps: { planungsrest: journal, now: () => jetztMs,
+        enqueue: async job => { enqueued.push(job); return { verfuegbar: true, neu: true,
+          id: "00000000-0000-4000-8000-00000000000" + (enqueued.length % 10) }; } } });
+    assert.equal(r.ok, true);
+    assert.equal(r.planfensterTag, "2026-12-25");
+    assert.equal(enqueued[1].freshnessWindow, "2026-12-25T00Z");
+    const W = require("../lib/helmut/quellen-warteschlangenlauf");
+    assert.equal(W.tagesplanMitFenster({ tag: "2026-12-25" }, r).tag, "2026-12-25");
+    assert.equal(require("../lib/helmut/quellen-tagesbetrieb").planfensterTag(
+      { tag: "2026-12-26", tagesplan: null, auftraege: [] }, jetztMs), null,
+    "mehrdeutiges Legacy-Manifest ohne Fensterinfo wird nicht geraten");
+    assert.equal(require("../lib/helmut/quellen-tagesbetrieb").planfensterTag(
+      { tag: "2026-12-26", tagesplan: null, auftraege: [
+        { freshnessWindow: "2026-12-25T16Z" }, { freshnessWindow: "2026-12-24T16Z" }] }, jetztMs), null,
+    "mehrere unterschiedliche Fenstertage werden nicht geraten");
+  });
+  await check("Legacy-Pending ohne tagesplan.tag und ohne Fensterinfo wird um 00:15 Berlin fail-closed", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const env = { ...ENV, HELMUT_SCALABLE_PIPELINE: "on" };
+    const jetztMs = Date.parse("2026-12-25T23:15:00Z");
+    const manifest = { tag: "2026-12-26", tagesplan: null, version: 1,
+      auftraege: [{ jobType: "document_understanding", idempotencyKey: "pending-only",
+        payload: { dokumentIds: ["rd-" + "c".repeat(64)] }, tenantId: null, maxAttempts: 3, priority: 80 },
+      { jobType: "source_fetch", idempotencyKey: "quelle-a", tenantId: null, priority: 100,
+        maxAttempts: 5, freshnessWindow: "2026-12-25T16Z",
+        payload: { art: "geteilt", quelle: { id: "qa" } } },
+      { jobType: "source_fetch", idempotencyKey: "quelle-b", tenantId: null, priority: 100,
+        maxAttempts: 5, freshnessWindow: "2026-12-24T16Z",
+        payload: { art: "geteilt", quelle: { id: "qb" } } }],
+      cursor: 0, zustand: "offen", manifestHash: "a".repeat(64) };
+    const enqueued = [];
+    const journal = {
+      lesen: async tag => tag === "2026-12-26" ? manifest : null,
+      offene: async () => ({ plaene: [], weitereVorhanden: false }),
+      bewegeCursor: async () => assert.fail("fail-closed darf den Cursor nicht bewegen")
+    };
+    const r = await P.setzePlanungFort({ jetztMs, planungsDeadlineMs: jetztMs + 60000,
+      darfNeuPlanen: true, ganztags: true, env, deps: { planungsrest: journal, now: () => jetztMs,
+        enqueue: async job => { enqueued.push(job); return { verfuegbar: true, neu: true }; } } });
+    assert.equal(r.ok, false);
+    assert.equal(r.grund, "planung-fenster-tag-unbestimmt");
+    assert.equal(r.planfensterTag, null);
+    assert.equal(enqueued.length, 0);
+  });
   await check("Nur-Titel-Nachschau ist erst ab Fälligkeit Arbeit für die Automatik", async () => {
     const w = welt(); w.fertig();
     const titel = { id: "video", job_type: "document_understanding", status: "wartend",
@@ -130,7 +391,7 @@ async function main() {
     const w = welt(); assert.equal((await w.pruefe()).grund, "automatik-erster-start");
   });
   await check("ein erfolgreicher Lauf ohne Rest verbraucht bei sieben Folgeterminen kein weiteres Fenster", async () => {
-    const w = welt();
+    const w = welt(); w.setze("2026-11-11T03:00:00Z");
     assert.equal((await w.gate(async () => { w.fertig(); return { ok: true }; })).ok, true);
     for (let i = 0; i < 7; i++) {
       w.weiter(15 * 60000); assert.equal((await w.gate(() => assert.fail("keine leere Wiederholung"))).grund, "automatik-erledigt");
@@ -138,7 +399,7 @@ async function main() {
     assert.equal(w.arbeit, 1); assert.equal(w.reservierungen, 3); assert.equal(w.frei, 7);
   });
   await check("Startfehler stoppt die restlichen sieben Termine vor jeder weiteren Reservierung", async () => {
-    const w = welt();
+    const w = welt(); w.setze("2026-11-11T03:00:00Z");
     await w.gate(async () => { w.verbraucht = 1; w.laeufe = [w.run("failed", "planung-einreihung-nicht-bestaetigt")]; return { ok: false }; });
     for (let i = 0; i < 7; i++) {
       w.weiter(15 * 60000); assert.equal((await w.gate(() => assert.fail("kein Fehler-Retry"))).grund, "automatik-startfehler");

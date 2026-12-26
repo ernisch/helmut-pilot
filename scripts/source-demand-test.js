@@ -310,23 +310,45 @@ async function main() {
     const profile = [profil({ id: "morgen-a" }), profil({ id: "morgen-b" })];
     const env = { HELMUT_QUELLEN_ARBEITSFENSTER: "on" };
     const morgens = T0 + 3 * 3600000;
+    const tagStart = Math.floor(morgens / 86400000) * 86400000;
     const plan = await SD.kompiliereQuellenbedarf({ profile, jetztMs: morgens, env, quellenFuerProfil: eigeneQuellen });
     const folgen = SD.planeMandatsarbeit({ profile, jetztMs: morgens, env });
-    check("10.1 Alle geplanten Quellen sind zwischen03:00und03:30UTC faellig", plan.auftraege.every(j => Date.parse(j.dueAt) >= morgens && Date.parse(j.dueAt) < morgens + 1800000));
-    check("10.2 Alle Projektionen passen vor das Morgenbriefing", folgen.auftraege.filter(j => j.jobType === "mandate_projection").every(j => Date.parse(j.dueAt) >= T0 + 4.25 * 3600000 && Date.parse(j.dueAt) < T0 + 4.25 * 3600000 + 1000));
-    check("10.3 Materialisierung folgt um04:30 statt erst am Abend", folgen.auftraege.filter(j => j.jobType === "briefing_materialization").every(j => Date.parse(j.dueAt) >= T0 + 4.5 * 3600000 && Date.parse(j.dueAt) < T0 + 4.5 * 3600000 + 1000));
+    check("10.1 Alle geplanten Quellen sind zwischen 03:00 und 03:30 UTC faellig",
+      plan.auftraege.every(j => Date.parse(j.dueAt) >= tagStart + 3 * 3600000
+        && Date.parse(j.dueAt) < tagStart + 3.5 * 3600000));
+    check("10.2 Alle Projektionen passen vor das Morgenbriefing",
+      folgen.auftraege.filter(j => j.jobType === "mandate_projection").every(j => Date.parse(j.dueAt) >= tagStart + 4.25 * 3600000
+        && Date.parse(j.dueAt) < tagStart + 4.25 * 3600000 + 1000));
+    check("10.3 Materialisierung folgt um 04:30 UTC statt erst am Abend",
+      folgen.auftraege.filter(j => j.jobType === "briefing_materialization").every(j => Date.parse(j.dueAt) >= tagStart + 4.5 * 3600000
+        && Date.parse(j.dueAt) < tagStart + 4.5 * 3600000 + 1000));
     const alt = await SD.kompiliereQuellenbedarf({ profile, jetztMs: morgens, quellenFuerProfil: eigeneQuellen });
     check("10.4 Das Morgenfenster erzeugt keine zweite Abrufidentitaet", JSON.stringify(plan.auftraege.map(j => j.idempotencyKey).sort()) === JSON.stringify(alt.auftraege.map(j => j.idempotencyKey).sort()));
     const varianten = await SD.kompiliereQuellenbedarf({ profile, jetztMs: morgens, env: { HELMUT_QUELLEN_ARBEITSFENSTER: " ON " }, quellenFuerProfil: eigeneQuellen });
     check("10.5 Der Flagparser entspricht dem globalen Arbeitsfenstervertrag", JSON.stringify(varianten.auftraege.map(j => j.dueAt)) === JSON.stringify(plan.auftraege.map(j => j.dueAt)));
     const narrativ = SD.planeMandatsarbeit({ profile, jetztMs: morgens, env, narrativAktiv: true }).auftraege.filter(j => j.jobType === "tenant_narrative");
-    check("10.6 Auch ausdruecklich aktiviertes Narrativ passt ins letzte Morgenfenster", narrativ.length === profile.length && narrativ.every(j => Date.parse(j.dueAt) >= T0 + 4.5 * 3600000 && Date.parse(j.dueAt) < T0 + 4.5 * 3600000 + 1000));
+    check("10.6 Auch ausdruecklich aktiviertes Narrativ passt ins letzte Morgenfenster",
+      narrativ.length === profile.length && narrativ.every(j => Date.parse(j.dueAt) >= tagStart + 4.5 * 3600000
+        && Date.parse(j.dueAt) < tagStart + 4.5 * 3600000 + 1000));
+    const { slotFuerZeit } = require("../lib/helmut/quellen-arbeitsfenster");
+    for (const datum of ["2026-03-29", "2026-10-25"]) {
+      const wechsel = SD.planeMandatsarbeit({ profile, jetztMs: Date.parse(datum + "T01:15:00Z"),
+        env, narrativAktiv: true });
+      const slot = uhr => slotFuerZeit(Date.parse(datum + "T" + uhr + "Z"));
+      check("Begrenztes UTC-Fenster nach Zeitumstellung " + datum,
+        slot("02:59:59") === null && slot("03:00:00") === "03:00"
+        && slot("04:49:59") === "04:45" && slot("04:50:00") === null
+        && wechsel.auftraege.every(job => {
+          const minute = job.jobType === "mandate_projection" ? "15" : "30";
+          return job.dueAt.startsWith(datum + "T04:" + minute + ":00.");
+        }));
+    }
   }
 
-  abschnitt("11 · 24h-Plan lässt Morgenabrufe im letzten offenen Quellenfenster zu");
+  abschnitt("11 · 24h-Plan streut ab Berliner Tagesbeginn und kappt Morgenabrufe am letzten offenen Quellenfenster");
   {
     const { v1Sources } = require("../lib/helmut/sources");
-    const ids = ["radar-arbeitszeit", "radar-pflege", "radar-tariftreue"];
+    const ids = ["radar-arbeitszeit", "radar-pflege", "radar-tariftreue", "committee-entwicklung"];
     const quellen = v1Sources.filter(quelle => ids.includes(quelle.id));
     const plane = async tag => {
       const plan = await SD.kompiliereQuellenbedarf({
@@ -336,14 +358,19 @@ async function main() {
       return new Map(plan.auftraege.map(job => [job.payload.quelle.id, job.dueAt]));
     };
     const winter = await plane("2026-11-24");
-    check("11.1 Arbeitszeit-Radar wird im Winter um 06:30 Berlin faellig",
-      winter.get("radar-arbeitszeit") === "2026-11-24T05:30:00.000Z", winter.get("radar-arbeitszeit"));
+    const winterStart = require("../lib/helmut/quellen-tagesbetrieb").betriebstag(Date.parse("2026-11-24")).startMs;
+    check("11.1 Arbeitszeit-Radar wird im Winter ab Berliner Tagesbeginn gestreut",
+      winter.get("radar-arbeitszeit") === "2026-11-24T04:39:55.693Z", winter.get("radar-arbeitszeit"));
+    check("11.1b Keine Fälligkeit liegt vor dem Berliner Tagesbeginn",
+      [...winter.values()].every(iso => Date.parse(iso) >= winterStart));
     const sommer = await plane("2026-08-15");
-    check("11.2 Arbeitszeit-Radar wird im Sommer um 06:30 Berlin faellig",
-      sommer.get("radar-arbeitszeit") === "2026-08-15T04:30:00.000Z", sommer.get("radar-arbeitszeit"));
+    check("11.2 Arbeitszeit-Radar wird im Sommer ab Berliner Tagesbeginn gestreut",
+      sommer.get("radar-arbeitszeit") === "2026-08-15T02:36:10.011Z", sommer.get("radar-arbeitszeit"));
     check("11.3 Fruehere Abrufe und Abrufe nach dem Redaktionsschluss behalten ihre Faelligkeit",
-      winter.get("radar-pflege") === "2026-11-24T04:30:17.094Z"
-      && winter.get("radar-tariftreue") === "2026-11-24T06:12:25.690Z");
+      winter.get("radar-pflege") === "2026-11-24T03:30:17.094Z"
+      && winter.get("radar-tariftreue") === "2026-11-24T05:12:25.690Z");
+    check("11.4 Morgenabruf im letzten offenen Quellenfenster wird auf 06:30 Berlin gekappt",
+      winter.get("committee-entwicklung") === "2026-11-24T05:30:00.000Z", winter.get("committee-entwicklung"));
   }
 
   console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}  (gesamt ${pass + fail})`);

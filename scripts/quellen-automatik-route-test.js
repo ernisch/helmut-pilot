@@ -4,16 +4,18 @@ const assert = require("node:assert/strict"), http = require("node:http"), crypt
 Object.assign(process.env, { HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on",
   HELMUT_JOB_DISPATCH_MODE: "off", HELMUT_KLASSEN_GRENZEN: "on", HELMUT_QUELLEN_FENSTER_TAG: "8",
   HELMUT_QUELLEN_SEKUNDEN_TAG: "2400", HELMUT_ORIGINALABRUFE_TAG: "16", CRON_SECRET: "lokale-automatik",
+  SUPABASE_URL: "http://127.0.0.1:9", SUPABASE_SERVICE_ROLE_KEY: "lokale-claim-attrappe",
   HELMUT_SOURCE_MODE: "off", HELMUT_OFFLINE_TEST: "1" });
 const storage = require("../lib/helmut/storage"), pipeline = require("../lib/helmut/scalable-pipeline");
 const handler = require("../server");
 let now = Date.parse("2026-11-11T03:00:00Z"), leaseBis = 0, workers = 0, plans = 0, reservierungen = 0, fail = false, fertig = false, readsFail = false;
-let counts = new Map(), runs = new Map(), zeitrest = false, workerUnbekannt = false, stapelrest = null;
+let counts = new Map(), runs = new Map(), zeitrest = false, workerUnbekannt = false, stapelrest = null, claimUnbekannt = false;
+let claimProbe = null, patchAufrufe = 0;
 const restore = [];
 function replace(obj, key, fn) { const old = obj[key]; restore.push(() => obj[key] = old); obj[key] = fn; }
 let passed = 0;
 async function check(name, fn) { await fn(); passed++; console.log("PASS " + name); }
-function reset() { now = Date.parse("2026-11-11T03:00:00Z"); leaseBis = workers = plans = reservierungen = 0; fail = fertig = readsFail = zeitrest = workerUnbekannt = false; stapelrest = null; counts = new Map(); runs = new Map(); }
+function reset() { now = Date.parse("2026-11-11T03:00:00Z"); leaseBis = workers = plans = reservierungen = patchAufrufe = 0; fail = fertig = readsFail = zeitrest = workerUnbekannt = claimUnbekannt = false; stapelrest = claimProbe = null; counts = new Map(); runs = new Map(); }
 async function main() {
   replace(Date, "now", () => now);
   replace(globalThis, "fetch", async () => assert.fail("kein externer Fachaufruf"));
@@ -39,7 +41,7 @@ async function main() {
     }
     if (url.startsWith("/rest/v1/helmut_jobs?")) {
       const offeneAuftraege = url.includes("status=in.(wartend,laeuft)") || url.includes("select=id,attempts,max_attempts");
-      return stapelrest === "bestaetigt" && offeneAuftraege
+      return (stapelrest === "bestaetigt" || claimProbe === "knapp") && offeneAuftraege
         ? [{ id: "synthetischer-abruf", attempts: 0, max_attempts: 5 }] : [];
     }
     assert.ok(url.startsWith("/rest/v1/helmut_store?"), url);
@@ -53,11 +55,33 @@ async function main() {
     ok: !fail && !zeitrest, neuGeplant: plans === 1, ausstehend: fail || zeitrest ? 1 : 0, geplant: 0, neu: zeitrest ? 1 : 0,
     grund: fail ? "planung-einreihung-nicht-bestaetigt" : zeitrest ? "planung-zeitbudget" : null, tagesplan: { plaetze: 1 } }; });
   replace(pipeline, "wiedervorlage", async () => ({ wiedervorgelegt: 0 }));
+  const arbeite = pipeline.arbeite;
   replace(pipeline, "arbeite", async o => {
     const content = o.types?.includes("document_understanding"); if (content) workers++;
+    if (content && claimProbe && plans === 1) {
+      const deadlineMs = now + (claimProbe === "knapp" ? 6050 : 8000);
+      return arbeite({ ...o, stapel: 1, deps: { ...o.deps,
+        claim: args => storage.jobQueueClaimPlanfenster({ ...args, deadlineMs, fensterTag: "2026-11-11",
+          rpc: async () => { now += 2000; return []; },
+          request: async (_, opts) => {
+            if (opts.method !== "PATCH") {
+              now += 4000;
+              return [{ id: "synthetische-analyse", job_type: "document_understanding", attempts: 0, priority: 40 }];
+            }
+            patchAufrufe++;
+            const antwortMs = claimProbe === "knapp" ? 100 : 2100;
+            now += Math.min(antwortMs, opts.timeoutMs);
+            if (antwortMs > opts.timeoutMs) throw Error("synthetischer-patch-timeout");
+            assert.fail("Kein bestätigter PATCH in diesen Fällen");
+          } }),
+        handler: { document_understanding: async () => assert.fail("Kein Auftrag wurde bestätigt") }
+      } });
+    }
     const bilanz = { verfuegbar: true, erledigt: 0, reserviert: 0, wiederholt: 0, zurueckgestellt: 0, stapelrestZurueckgegeben: 0,
       endgueltigFehlgeschlagen: 0, leaseVerloren: 0,
       nichtUebernommen: content && workerUnbekannt ? 1 : 0, zurueckstellungNichtVerfuegbar: 0, stapelrestNichtZurueckgegeben: 0 };
+    if (content && claimUnbekannt) Object.assign(bilanz, { verfuegbar: false, reserviert: 1, erledigt: 1,
+      claimAusgangUnbestaetigt: 1, grund: "claim-ausgang-unbestaetigt" });
     if (content && stapelrest && plans === 1) {
       const bestaetigt = stapelrest === "bestaetigt";
       Object.assign(bilanz, { reserviert: 277, erledigt: 15, wiederholt: 3, zurueckgestellt: 257,
@@ -120,6 +144,35 @@ async function main() {
       assert.equal((await request()).grund, "automatik-startfehler");
       assert.equal(plans, 1);
       assert.equal(counts.get("quellenarbeit|fenster"), 1);
+    });
+    await check("unklarer Teilclaim quittiert bestätigte Arbeit ohne Erfolgsmeldung", async () => {
+      reset(); claimUnbekannt = true;
+      assert.equal((await request()).ok, false);
+      const r = [...runs.values()][0];
+      assert.equal(r.status, "partial");
+      assert.equal(r.fehlerklasse, "claim-ausgang-unbestaetigt");
+      assert.equal(r.reason, "claim-ausgang-unbestaetigt");
+      assert.equal(r.zielmenge, 1);
+      assert.equal(r.processed, 1);
+    });
+    await check("50 ms Claim-Rest lassen das Folgefenster zu, ein echter PATCH-Timeout sperrt es", async () => {
+      for (const [probe, status, patches] of [["knapp", "success", 0], ["timeout", "partial", 1]]) {
+        reset(); claimProbe = probe;
+        await request();
+        const quittung = [...runs.values()][0];
+        now = Date.parse("2026-11-11T03:15:00Z");
+        const folge = await request();
+        assert.equal(quittung.status, status, JSON.stringify({ probe, reason: quittung.reason, folge: folge.grund }));
+        assert.equal(patchAufrufe, patches);
+        if (probe === "knapp") {
+          assert.equal(folge.ok, true);
+          assert.equal(plans, 2);
+        } else {
+          assert.equal(quittung.reason, "claim-ausgang-unbestaetigt");
+          assert.equal(folge.grund, "automatik-startfehler");
+          assert.equal(plans, 1);
+        }
+      }
     });
     console.log(`PASS ${passed}/${passed} echte Quellenautomatik-Route`);
   } finally { await new Promise(r => server.close(r)); for (const f of restore.reverse()) f(); }

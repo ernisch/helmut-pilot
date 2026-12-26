@@ -4,7 +4,8 @@ const A = require("node:assert/strict");
 const fs = require("node:fs");
 const { starteQuellenDatenbank } = require("./quellen-pruefstand-datenbank");
 const Queue = require("../lib/helmut/artikel-warteschlange");
-const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
+const P = require("../lib/helmut/scalable-pipeline");
+const { einzelArtikelAuftrag } = P;
 const D = require("../lib/helmut/dedup"), R = require("../lib/helmut/roh-quellenstaende");
 const E = require("../lib/helmut/quellen-auszug");
 
@@ -209,10 +210,123 @@ const E = require("../lib/helmut/quellen-auszug");
     A.equal(weiterBlockiertZeile.last_error, entblocktSperre);
     A.equal(Date.parse(weiterBlockiertZeile.due_at), entblocktDue);
 
+    // 04:30 Berlin (03:30 UTC) mit 00:15-Plan: Der Planfenster-Claim muss die
+    // gebundene Morgenanalyse (UTC-Vortagsfenster) vor dem konkurrierenden
+    // UTC-Tagesauftrag und dem alten Rest ziehen (echtes PostgreSQL/PostgREST).
+    const claimJetzt = Date.parse("2026-11-13T03:30:00Z");
+    const vorTagMs = Date.parse("2026-11-12T00:15:00Z");
+    const profil = { id: "mandat-tageswechsel", name: "Synthetische Testperson", party: "SPD",
+      parliamentType: "Bundestag", state: "Niedersachsen", focusTopics: ["Arbeit", "Soziales"], profileActive: true };
+    const planEnv = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on", DIP_API_KEY: "nur-offline" };
+    const journal = require("../lib/helmut/quellen-planungsrest").erzeugePlanungsrest({ request: io.request, storeId: "main" });
+    const persoenlich = { id: "person-tageswechsel", name: "Synthetische Personensuche", type: "person",
+      active: true, rssUrl: "https://news.google.com/rss/search?q=synthetisch" };
+    const plane = async (jetztMs, ganztags) => {
+      uhr(jetztMs);
+      const eingereiht = [];
+      const ergebnis = await P.planeArbeit({ jetztMs, ganztags, env: planEnv, deps: {
+        planungsrest: journal, listFullProfiles: async () => [profil], quellenFuerProfil: async () => [persoenlich],
+        enqueue: async job => {
+          const r = await normal(job);
+          eingereiht.push({ job, ...r });
+          return r;
+        }
+      } });
+      A.equal(ergebnis.ok, true);
+      A.equal(eingereiht.length, 4);
+      A(eingereiht.every(e => e.neu));
+      return eingereiht;
+    };
+    const istProjektion = e => e.job.jobType === "mandate_projection";
+    const istBriefing = e => e.job.jobType === "briefing_materialization";
+    const vorTag = await plane(vorTagMs, false);
+    const alteProjektion = vorTag.find(istProjektion);
+    const alteQuellen = vorTag.filter(e => e.job.jobType === "source_fetch");
+    A.deepEqual(alteQuellen.map(e => e.job.payload.art).sort(), ["dip-geteilt", "person-aktuell"]);
+    for (const { id } of [...alteQuellen, vorTag.find(istBriefing)])
+      db.psql(`update public.helmut_jobs set status='erledigt', finished_at=now() where id='${id}'`);
+    const neuTag = await plane(Date.parse("2026-11-12T23:15:00Z"), true);
+    for (const { id, job } of neuTag) {
+      const zeile = await zustand(id);
+      A.equal(zeile.status, "wartend");
+      A.equal(Date.parse(zeile.due_at), Date.parse(job.dueAt));
+    }
+    for (const alt of alteQuellen) {
+      const neu = neuTag.find(e => e.job.payload.art === alt.job.payload.art);
+      A.equal(neu.job.freshnessWindow, alt.job.freshnessWindow);
+      A.notEqual(neu.job.idempotencyKey, alt.job.idempotencyKey);
+      A.notEqual(Date.parse(neu.job.dueAt), Date.parse(alt.job.dueAt));
+      A.equal((await zustand(alt.id)).status, "erledigt");
+    }
+
+    const briefing = neuTag.find(istBriefing).job;
+    const neueProjektion = neuTag.find(istProjektion);
+    const vorbedingung = () => P.vorbedingungOffen(briefing,
+      { offeneVorbedingungen: db.storage.jobQueueOffeneVorbedingungen, now: () => Date.parse(briefing.dueAt), env: planEnv },
+      ["mandate_projection"]);
+    A.equal((await vorbedingung()).offen, 1);
+    uhr(Date.parse(briefing.dueAt));
+    db.psql(`update public.helmut_jobs set status='erledigt', finished_at=now() where id='${neueProjektion.id}'`);
+    A.equal((await zustand(alteProjektion.id)).status, "wartend");
+    A.equal(await vorbedingung(), null);
+
+    const wiederfundAlt = Date.parse("2026-11-11T08:00:00Z");
+    uhr(wiederfundAlt);
+    const wiederfund = artikel("claim-planfenster-wiederfund", wiederfundAlt, { text });
+    const wartend = await normal(wiederfund.job);
+    A.equal((await zustand(wartend.id)).quellen_prioritaet_tag, "2026-11-11");
+    const alteBeobachtung = Date.parse("2026-11-12T08:00:00Z");
+    uhr(alteBeobachtung);
+    const gleicherTag = artikel("ungepruefter-utc-vortag", alteBeobachtung, { text, priority: 35 });
+    const ohneHeutigenBeleg = await normal(gleicherTag.job);
+    A.equal((await zustand(ohneHeutigenBeleg.id)).quellen_prioritaet_tag, "2026-11-12");
+    uhr(claimJetzt);
+    const wiederBeobachtet = { ...wiederfund.job, freshnessWindow: "2026-11-12T16Z", priority: 39 };
+    const konfligiert = await normal(wiederBeobachtet);
+    A.equal(konfligiert.id, wartend.id);
+    A.equal(konfligiert.neu, false);
+    A.equal((await zustand(wartend.id)).priority, 80);
+    const bindung = { planfensterTag: "2026-11-12", morgenplanTag: "2026-11-13" };
+    A.deepEqual(await Queue.bestaetigePlanprioritaet(wiederBeobachtet, konfligiert, bindung, io), konfligiert);
+    const hochgestuft = await zustand(wartend.id);
+    A.equal(hochgestuft.quellen_prioritaet_tag, "2026-11-12");
+    A.equal(hochgestuft.payload.morgenplanTag, "2026-11-13");
+    A.equal(hochgestuft.priority, 39);
+    A.equal(hochgestuft.attempts, 0);
+    A.equal(Date.parse(hochgestuft.due_at), wiederfundAlt);
+    const planDoc = artikel("claim-planfenster", claimJetzt, { text, priority: 40 });
+    const utcDoc = artikel("claim-utc-tag", claimJetzt, { text, priority: 35 });
+    const altDoc = artikel("claim-alt-rest", claimJetzt, { text, priority: 35 });
+    const neuerPlanJob = { ...planDoc.job, freshnessWindow: "2026-11-12T16Z", dueAt: "2026-11-13T00:00:00.000Z" };
+    const planJob = await normal(neuerPlanJob);
+    A.deepEqual(await Queue.bestaetigePlanprioritaet(neuerPlanJob, planJob, bindung, io), planJob);
+    const utcJob = await normal({ jobType: "document_understanding",
+      idempotencyKey: "claimplan-" + utcDoc.d.id, freshnessWindow: "2026-11-13T16Z",
+      tenantId: null, priority: 35, maxAttempts: 5, dueAt: "2026-11-13T00:30:00.000Z",
+      payload: { dokumentIds: [utcDoc.d.id] } });
+    const altJob = await normal({ jobType: "document_understanding",
+      idempotencyKey: "claimplan-" + altDoc.d.id, freshnessWindow: "2026-11-11T16Z",
+      tenantId: null, priority: 35, maxAttempts: 5, dueAt: "2026-11-12T00:00:00.000Z",
+      payload: { dokumentIds: [altDoc.d.id] } });
+    A(planJob.verfuegbar && planJob.id && utcJob.id && altJob.id);
+    const planClaim = await db.storage.jobQueueClaimPlanfenster({ owner: "claimplan-0430", limit: 2,
+      leaseMs: 300000, types: ["document_understanding"], fensterTag: "2026-11-12",
+      morgenplanTag: "2026-11-13" });
+    A.equal(planClaim.verfuegbar, true);
+    A.deepEqual(planClaim.auftraege.map(j => j.id), [wartend.id, planJob.id]);
+    A.equal((await zustand(planJob.id)).status, "laeuft");
+    A.equal((await zustand(planJob.id)).attempts, 1);
+    A.equal((await zustand(utcJob.id)).status, "wartend");
+    A.equal((await zustand(altJob.id)).status, "wartend");
+    A.equal((await zustand(ohneHeutigenBeleg.id)).status, "wartend");
+    A.equal((await zustand(ohneHeutigenBeleg.id)).attempts, 0);
+    A((await db.storage.jobQueueFinish({ id: planJob.id, owner: "claimplan-0430", ok: true })).uebernommen);
+    A((await db.storage.jobQueueFinish({ id: wartend.id, owner: "claimplan-0430", ok: true })).uebernommen);
+
     console.log(JSON.stringify({ betriebstage: nachweis, geparkt, verarbeitet, altbestand: saldo.geschlossen,
       videobelegErhalten: true, archivierteAltversionGeparkt: true,
       reaktivierungMitFreigabe: true, reaktivierungMitOriginal: true, ausfallGezieltWiederholt: true,
-      budgetVertagungErhalten: true, spezialauftragErhalten: true, modellaufrufe: 0,
+      budgetVertagungErhalten: true, spezialauftragErhalten: true, planfensterClaim: true, modellaufrufe: 0,
       datenbank: db.konfiguration.postgresVersion, postgrest: db.konfiguration.postgrestVersion }));
   } finally {
     try { await db.stoppe(); } finally {

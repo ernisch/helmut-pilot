@@ -2,6 +2,7 @@
 
 const { isDeepStrictEqual } = require("node:util");
 const { writeFileSync } = require("node:fs");
+const tagesbetrieb = require("../../lib/helmut/quellen-tagesbetrieb");
 
 const informationsbereiche = Object.freeze([
   "Parlamentsmeldungen (Bund Basis)",
@@ -42,7 +43,8 @@ function pruefeTag(bericht, ersterTag, original) {
   const versorgung = (a, zustand) => a.briefing.versorgung?.version === 1 && a.briefing.versorgung.zustand === zustand;
   const vollstaendigGelesen = a => a?.gebunden && a.vollstaendig && !a.briefing.quellenluecke && a.briefing.nurStandSichtbar
     && versorgung(a, "kein-bekannter-rueckstand") && a.briefing.informationsluecken.length === 0;
-  const frist = Date.parse(`${bericht.tag}T06:30:00Z`);
+  const tagesbeginn = tagesbetrieb.betriebstag(Date.parse(`${bericht.tag}T12:00:00Z`)).startMs;
+  const frist = tagesbetrieb.zeiten(tagesbeginn).frist;
   // Der gemeinsame UTC-Plan enthält Sommer- und Winteraufrufe.
   // Nur Aufrufe außerhalb des Berliner Fensters haben keine Ausgabepflicht.
   const lage = bericht.laeufe.filter(lauf => lauf.lage && lauf.grund !== "kein-berliner-ausgabefenster");

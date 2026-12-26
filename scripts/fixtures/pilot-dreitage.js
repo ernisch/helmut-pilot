@@ -6,6 +6,12 @@ const { isDeepStrictEqual } = require("node:util");
 const soll = require("./pilot-dreitage-quellen.json");
 const { abrufwege } = require("../../lib/helmut/source-demand");
 const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
+const tagesbetrieb = require("../../lib/helmut/quellen-tagesbetrieb");
+const tagGrenzen = tag => tagesbetrieb.betriebstag(Date.parse(`${tag}T12:00:00Z`));
+const sqlTag = tag => {
+  const { startMs, endeMs } = tagGrenzen(tag);
+  return `first_due_at >= to_timestamp(${startMs / 1000}) and first_due_at < to_timestamp(${endeMs / 1000})`;
+};
 
 const betriebstag = process.argv[2] === "pilot-betriebstag";
 const paketerholung = process.argv[2] === "pilot-paketerholung";
@@ -169,7 +175,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
   const morgenTeil = erwartetTeil || plenumVerspaetet;
   const dipEingangsfehler = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(fall) order by dokument), '[]'::jsonb) from (
     select payload->>'dipDokumentId' as dokument, status, attempts from public.helmut_jobs
-    where job_type='document_understanding' and freshness_window like '${tag}%'
+    where job_type='document_understanding' and ${sqlTag(tag)}
     and payload->>'artikelFehler'='dip-quellfelder-nicht-bestaetigt') fall`));
   const dipEhrlich = isDeepStrictEqual(dipEingangsfehler, erwartetTeil
     ? dipUnbelegt.ids.map(dokument => ({ dokument, status: "fehlgeschlagen", attempts: 1 })) : []);
@@ -180,7 +186,8 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     'stand', s.data->>'quellenHash', 'quelle', d.source_id, 'analyse', a.status, 'gebunden', f.raw_source_version_id is not null)), '[]'::jsonb)
     from public.raw_documents d
     join public.helmut_jobs q on q.job_type='source_fetch' and q.payload->'quelle'->>'retrievalPathId'='rp-bundesregierung'
-      and q.freshness_window like '${tag}%'
+      and q.first_due_at >= to_timestamp(${tagGrenzen(tag).startMs / 1000})
+      and q.first_due_at < to_timestamp(${tagGrenzen(tag).endeMs / 1000})
     join public.helmut_store b on b.id='main-quellenfaelligkeit-' || q.id
     cross join lateral jsonb_array_elements(b.data#>'{ergebnis,analyse}') beleg
     join public.helmut_jobs a on a.id::text=beleg->>'jobId'
@@ -202,12 +209,13 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     join public.helmut_store s on s.id = 'main-bt-terminstand-' || (b.data#>>'{ergebnis,belegHash}')
     join public.helmut_store l on l.id = 'main-bt-listennachweis-' || (s.data->>'belegHash')
     join public.helmut_store v on v.id = 'main-bt-terminstand-' || (l.data#>>'{nachweis,ursprungBelegHash}')
-    where j.job_type='source_fetch' and j.freshness_window = '${tag}T00Z'
+    where j.job_type='source_fetch' and j.first_due_at >= to_timestamp(${tagGrenzen(tag).startMs / 1000}) and j.first_due_at < to_timestamp(${tagGrenzen(tag).endeMs / 1000})
     and j.payload#>>'{quelle,id}' = 'bt-termine-wirtschaft-energie' and b.data#>>'{ergebnis,listenErsatz}' = 'true'
     limit 2) nachweis`));
   const spitzenwertGoogle = Number(db.psql(`select coalesce(max(verbraucht),0) from public.helmut_anbieter_fenster
     where schluessel='google|news|quellenabruf' and fensterart='minute'
-    and fenster_start >= '${tag}'::date and fenster_start < '${tag}'::date + 1`));
+    and fenster_start >= to_timestamp(${tagGrenzen(tag).startMs / 1000})
+    and fenster_start < to_timestamp(${tagGrenzen(tag).endeMs / 1000})`));
   const folgeOffen = JSON.parse(db.psql(`select coalesce(json_agg(to_jsonb(bilanz)), '[]') from (
     select job_type, status, count(*) as anzahl from public.helmut_jobs
     where job_type <> 'source_fetch' and due_at <= now() and status in ('wartend','laeuft')
@@ -223,7 +231,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     select j.payload#>>'{quelle,retrievalPathId}' weg, j.status, j.attempts,
       b.data->>'bestaetigtAm' zeit, b.data->>'belegHash' "belegHash", b.data#>>'{ergebnis,art}' ergebnis
     from public.helmut_jobs j join public.helmut_store b on b.id='main-quellenfaelligkeit-' || j.id
-    where j.job_type='source_fetch' and j.freshness_window = '${tag}T00Z'
+    where j.job_type='source_fetch' and j.first_due_at >= to_timestamp(${tagGrenzen(tag).startMs / 1000}) and j.first_due_at < to_timestamp(${tagGrenzen(tag).endeMs / 1000})
       and j.payload#>>'{quelle,retrievalPathId}' in
       ('rp-bundesregierung','rp-bt-fach-landwirtschaft-ernaehrung-heimat-rss','rp-dip')) q`));
   const belegtTeilweise = l => morgenTeil && dipEhrlich && l.lage?.gespeichert === 1

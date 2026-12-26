@@ -288,5 +288,119 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(w.q.hole(analyse.id).attempts, 0);
     A.equal(r.bilanzen[0].zurueckstellGruende["analyse-wartet-auf-tagesbetrieb"], 1);
   });
+  await test("Berliner Pflichtfenster behandelt Vortagsfenster nach UTC-Mitternacht weiter als heutige Pflichtarbeit", async () => {
+    // 04:30 Berlin am 14.11.2026 = 03:30 UTC; der um Berliner Mitternacht
+    // erzeugte Tagesplan trägt das Fensterdatum 2026-11-13.
+    const w = welt(); w.weiter(Date.parse("2026-11-14T03:30:00Z") - w.now());
+    const quelle = await enqueue(w, "source_fetch", 40, { freshnessWindow: "2026-11-13T16Z",
+      dueAt: "2026-11-13T23:00:00Z" });
+    w.deps.claimQuellenfaelligkeit = args => w.q.claim(args);
+    w.deps.handler = { source_fetch: async job => { w.trace.push(job.id); return { ok: true }; } };
+    const r = await w.run({ ganztags: true, typen: ["source_fetch"], tagesplan: { tag: "2026-11-13" } });
+    A.deepEqual(w.trace, [quelle.id]);
+    A.equal(r.erledigt, 1);
+    A.equal(w.q.hole(quelle.id).status, "erledigt");
+    const w2 = welt(); w2.weiter(Date.parse("2026-11-14T03:30:00Z") - w2.now());
+    const alt = await enqueue(w2, "document_understanding", 50, { freshnessWindow: "2026-11-13T16Z" });
+    const analyse = await enqueue(w2, "document_understanding", 50, { freshnessWindow: "2026-11-13T16Z",
+      payload: { morgenplanTag: "2026-11-14" } });
+    w2.deps.claimQuellenfaelligkeit = args => w2.q.claim(args);
+    w2.deps.handler = { document_understanding: async job => { w2.trace.push(job.id); return { ok: true }; } };
+    const r2 = await w2.run({ ganztags: true, typen: ["document_understanding"], tagesplan: { tag: "2026-11-13" } });
+    A.deepEqual(w2.trace, [analyse.id]);
+    A.equal(r2.erledigt, 1);
+    A.equal(w2.q.hole(analyse.id).status, "erledigt");
+    A.equal(w2.q.hole(alt.id).status, "wartend");
+  });
+  await test("Alter heute nicht beobachteter Pflichtrest beendet die Pflichtanalysephase nicht", async () => {
+    const w = welt();
+    w.setze && w.setze("2026-11-13T03:30:00Z");
+    if (!w.setze) w.weiter(Date.parse("2026-11-13T03:30:00Z") - w.now());
+    const alt = await enqueue(w, "document_understanding", 35, { freshnessWindow: "2026-11-12T00Z" });
+    const morgen = await enqueue(w, "document_understanding", 40, { freshnessWindow: "2026-11-13T00Z" });
+    const gesehen = [];
+    w.deps.handler = { document_understanding: async a => { gesehen.push(a.id); return { ok: true }; } };
+    const r = await w.run({ ganztags: true, typen: ["document_understanding"], tagesplan: { tag: "2026-11-13" } });
+    A.deepEqual(gesehen, [morgen.id]);
+    A.notEqual(w.q.hole(morgen.id).status, "wartend");
+    A.equal(w.q.hole(alt.id).status, "wartend");
+    A.equal(r.bilanzen.some(b => b.zurueckgestellt > 0), true);
+  });
+  await test("Worker ohne bestätigten Plan beansprucht im UTC-Überlappungsfenster keine Analysen", async () => {
+    const w = welt();
+    w.weiter(Date.parse("2026-12-25T23:15:00Z") - w.now());
+    const job = await enqueue(w, "document_understanding", 40, { freshnessWindow: "2026-12-25T16Z" });
+    const gesehen = [];
+    w.deps.handler = { document_understanding: async a => { gesehen.push(a.id); return { ok: true }; } };
+    const r = await w.run({ ganztags: true, typen: ["document_understanding"], tagesplan: null });
+    A.deepEqual(gesehen, []);
+    A.equal(w.q.hole(job.id).status, "wartend");
+    A.equal(r.reserviert, 0);
+  });
+  await test("Produktiver Planfenster-Claim gilt nur fuer document_understanding; andere Typen nutzen den normalen Claim", async () => {
+    const S = require("../lib/helmut/storage");
+    const altPlan = S.jobQueueClaimPlanfenster, altClaim = S.jobQueueClaim;
+    const w = welt();
+    w.weiter(Date.parse("2026-11-13T03:00:00Z") - w.now());
+    delete w.deps.claim;
+    w.deps.claimQuellenfaelligkeit = async () => ({ verfuegbar: true, auftraege: [] });
+    const doc = await enqueue(w, "document_understanding", 40, { freshnessWindow: "2026-11-13T16Z" });
+    const narr = await enqueue(w, "tenant_narrative", 100, { freshnessWindow: "2026-11-14T00Z" });
+    const calls = [], gesehen = [];
+    S.jobQueueClaimPlanfenster = async ({ owner, limit, leaseMs, types, fensterTag, deadlineMs }) => {
+      calls.push(["plan", [...types], fensterTag]);
+      A.deepEqual(types, ["document_understanding"]);
+      A.equal(fensterTag, "2026-11-13");
+      A.equal(limit, 1);
+      A(Number.isFinite(deadlineMs));
+      return w.q.claim({ owner, limit, leaseMs, types });
+    };
+    S.jobQueueClaim = async ({ owner, limit, leaseMs, types }) => {
+      calls.push(["normal", [...types]]);
+      A(!types.includes("document_understanding"), "normaler Claim wird in der Pflichtphase nie fuer Verstehen genutzt");
+      return w.q.claim({ owner, limit, leaseMs, types });
+    };
+    w.deps.handler = { document_understanding: async a => { gesehen.push(a.jobType); return { ok: true }; },
+      tenant_narrative: async a => { gesehen.push(a.jobType); return { ok: true }; } };
+    try {
+      // typen bleibt absichtlich null (alle Typen), wie im produktiven Cronpfad.
+      const r = await w.run({ ganztags: true, tagesplan: { tag: "2026-11-13" } });
+      A.deepEqual(gesehen, ["document_understanding", "tenant_narrative"]);
+      A.equal(w.q.hole(doc.id).status, "erledigt");
+      A.equal(w.q.hole(narr.id).status, "erledigt");
+      A(calls.some(c => c[0] === "plan" && c[1].length === 1 && c[1][0] === "document_understanding"));
+      A(calls.some(c => c[0] === "normal" && c[1].includes("tenant_narrative")));
+      A(r.bilanzen.some(b => b.erledigt >= 2));
+    } finally {
+      S.jobQueueClaimPlanfenster = altPlan;
+      S.jobQueueClaim = altClaim;
+    }
+  });
+  await test("Das Pflichtfenster verarbeitet nach der ersten Analyse weitere Aufträge mit vorhandenem Text", async () => {
+    const w = welt();
+    const jobdaten = { freshnessWindow: "2026-11-13T16Z" };
+    const erster = await enqueue(w, "document_understanding", 35, jobdaten);
+    const zweiter = await enqueue(w, "document_understanding", 40, jobdaten);
+    w.deps.claimPlanfenster = async ({ owner, limit, leaseMs, types, deadlineMs }) => {
+      if (deadlineMs - w.now() < 2000) return { verfuegbar: true, auftraege: [] };
+      return w.q.claim({ owner, limit, leaseMs, types });
+    };
+    w.deps.handler = { document_understanding: async (job, deps, ctx) => {
+      w.trace.push(job.id);
+      if (job.id === erster.id) w.weiter(45000);
+      else A.equal(ctx.auftragsDeadlineMs - w.now(), 105000);
+      return { ok: true };
+    } };
+    const arbeite = P.arbeite;
+    const r = await stub(w, async o => {
+      if (o.types.includes("document_understanding")) return arbeite(o);
+      A.equal(o.budgetMs, 45000);
+      w.weiter(o.budgetMs);
+      return bilanz({ dauerMs: o.budgetMs });
+    }, { ganztags: true, typen: ["mandate_projection", "source_fetch", "document_understanding"], tagesplan: { tag: "2026-11-13" },
+      grenzen: { budgetMs: 245000 } });
+    A.deepEqual(w.trace, [erster.id, zweiter.id]);
+    A.equal(r.erledigt, 2);
+  });
   console.log(`${count}/${count} neue Worker-Mandatsphasen-Gruppen bestanden; keine externen Aufrufe.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
