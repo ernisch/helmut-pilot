@@ -732,7 +732,8 @@ async function main(schreibeZwischenstand) {
     if (dreitage) {
       dreitage.pruefeRadarQuellen();
       note("Radar: identischer Neudruck bleibt ohne Signal, belegte Weiterentwicklung erhält ihre Originalzeit", "geprueft");
-      konfiguration.pilotplan = { manifest: abnahme.manifest, wegeHash: dreitage.wegeHash, altauftraege };
+      konfiguration.pilotplan = { manifest: abnahme.manifest, wegeHash: dreitage.wegeHash, altauftraege,
+        ...(abnahme.planvertrag ? { planvertrag: abnahme.planvertrag } : {}) };
     }
     if (kapazitaetsprobe) await seedRueckstand(db.storage, profil);
     if (monat) {
@@ -1057,7 +1058,7 @@ async function main(schreibeZwischenstand) {
       if (dreitage) {
         const checks = dreitage.pruefeTag(db, tagesbericht, tage.at(-2), {
           slots: slots.length, cronTermine: ausgaben.length, transport, altauftraege, tageslimit, fassungskonflikte, frist, paketStart,
-          dipOriginal: fixture.dipProbe(tag, true).original, mandatsId: profil.id
+          dipOriginal: fixture.dipProbe(tag, true).original, mandatsId: profil.id, planvertrag: abnahme.planvertrag
         });
         for (const [name, ok] of Object.entries(checks)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
         const fehlend = Object.keys(checks).filter(name => !checks[name]);

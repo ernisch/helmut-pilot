@@ -113,6 +113,7 @@ Ein separat reservierter Auftrag prüft den Abschluss nach abgelaufener Lease un
 Die Größenwerte gelten für die lokale Datenbank. Die separate unabhängige Abnahme bleibt beim Orchestrator.
 Der Runner löst die historische Relevanzsuite im gewählten Checkout auf. Der Mandatsbeleg zählt Queue-Aufträge über `tenant_id` und exakte `mandatsId` im Payload. [Gegenproben](betrieb/regressionsabdeckung-20261226.md).
 Der CI-Folgecommit für [#1864](https://github.com/ernisch/helmut-pilot/pull/1864) korrigiert die Offline-Belegprüfung für vorhandene GitHub-PR-Verweise. Die getrennte Pflichtquellenprobe `94ff7680` (85/108) und der lokale Folgecommit `834276b9` bleiben als fachliche Merge-Bedingung beim Orchestrator. Der Siebentagesbeleg `94ff7680` umfasst 134/134.
+PR [#1864](https://github.com/ernisch/helmut-pilot/pull/1864) auf `94ff7680` hat 134/134 über sieben Tage. Die separate Pflichtquellenprobe bleibt bei 85/108 als Merge-Bedingung offen. Lokaler Folgepatch für Plan, Fachzuordnungen und Quittungsauswertung. Der gezielte BReg-Beleg bestätigt einen fehlenden Versionszeiger am Wissensobjekt. Als Nächstes den Vorrang des atomaren BReg-Pfads im Produktbereich klären und die vier offenen Fixture-Bereiche entscheiden. Danach gezielt abnehmen und erst dann fünf Tage wiederholen. [Befunde](betrieb/regressionsabdeckung-20261226.md#pflichtquellenprobe-als-getrennte-merge-bedingung).
 
 ## Am Ende jeder Aufgabe
 
