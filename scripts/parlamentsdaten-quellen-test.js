@@ -90,7 +90,7 @@ async function transport(body, status, fn) {
   const niTitle = "Drucksachennummer 19/12425";
   const niItem = ({ url = niOriginal, date = niDatum, title = niTitle } = {}) =>
     `<item><title><![CDATA[${title}]]></title><link>${url}</link>${date ? `<pubDate>${date}</pubDate>` : ""}<description><![CDATA[<item>FREMDER_TEASER</item>]]></description><author>FREMDER_AUTOR</author></item>`;
-  const niXml = (...items) => `<rss version="2.0"><channel><pubDate>${niDatum}</pubDate>${items.join("")}</channel></rss>`;
+  const niXml = (...items) => `<rss version="2.0" xmlns:test="urn:synthetische-erweiterung"><channel><pubDate>${niDatum}</pubDate>${items.join("")}</channel></rss>`;
   const niSource = toCrawlerSource(niPath, new Map([[niId, ni]]));
   const niProbe = (body, calls, zusatz = {}) => ({
     now: () => Date.parse("2026-12-26T14:00:00Z"), landesfaktenLokal: true,
@@ -134,6 +134,22 @@ async function transport(body, status, fn) {
     const manipuliert = structuredClone(doc);
     manipuliert.raw.parlamentsdatenHerkunft.regionalbezug.nummer = 41;
     assert.equal(Q.leseHerkunft(manipuliert), null);
+    const item = niItem();
+    const fremdeFelder = [
+      ["Datum", item.replace(`<pubDate>${niDatum}</pubDate>`, `<test:beleg><pubDate>${niDatum}</pubDate></test:beleg>`)],
+      ["Titel", item.replace(`<title><![CDATA[${niTitle}]]></title>`, `<test:beleg><title>${niTitle}</title></test:beleg>`)],
+      ["Link", item.replace(`<link>${niOriginal}</link>`, `<test:beleg><link>${niOriginal}</link></test:beleg>`)],
+      ["Item", `<test:beleg>${item}</test:beleg>`],
+      ["doppeltes Datum", item.replace(`<pubDate>${niDatum}</pubDate>`,
+        `<pubDate>${niDatum}</pubDate><pubDate>${niDatum}</pubDate>`)]
+    ];
+    for (const [feld, xml] of fremdeFelder) {
+      const versuche = [];
+      assert.deepEqual(await C.crawlSource(niSource, niProbe(niXml(xml), versuche)), [], feld);
+      assert.deepEqual(versuche, [ni.url]);
+    }
+    const erweitert = item.replace("<item>", "<item><test:beleg><pubDate>Fremdes Datum</pubDate></test:beleg>");
+    assert.equal((await C.crawlSource(niSource, niProbe(niXml(erweitert), []))).length, 1);
   });
   await test("Niedersachsen: keine Regionalzuordnung aus Nachbarn, Presse, Anhängen oder fehlender Itemzeit", async () => {
     const calls = [];
