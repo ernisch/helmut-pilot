@@ -470,14 +470,20 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       if (fehlerArt) return require("../lokal-umgebung/ki-modi").fehlerAntwort(fehlerArt);
       const schema = modellAnfrage?.text?.format?.schema;
       const regierungsfassung = abnahme ? "https://www.bundesregierung.de" + require("./pilot-dreitage").artikelPfad(tag) : null;
-      const text = JSON.stringify(modellAntwort(schema, modellAnfrage?.input,
-        abnahme ? dipProbe(tag, true).original : null, regierungsfassung));
+      const modell = modellAntwort(schema, modellAnfrage?.input, abnahme ? dipProbe(tag, true).original : null, regierungsfassung);
+      if (siebentage?.unbelegterAbsatz?.tag === tag && schema?.properties?.paragraphs && modell.paragraphs?.length === 2) {
+        modell.paragraphs.push({ ...modell.paragraphs[0], text: siebentage.unbelegterAbsatz.text });
+        injizierteAntworten.push({ tag, id: "lage-entwurf", antwort: "unbelegtes-datum", gelesenAm: jetzt.toISOString() });
+      }
+      const text = JSON.stringify(modell);
       return { type: "application/json", body: JSON.stringify({
         id: "fixture-antwort", status: "completed",
         output_text: text, output: [{ type: "message", content: [{ type: "output_text", text }] }],
         usage: { input_tokens: 400, output_tokens: 2 }
       }) };
     }
+    if (siebentage?.fehlendesOriginal?.tag === tag && url.href === siebentage.fehlendesOriginal.url)
+      return { type: "text/html", body: `<html><head><title>${siebentage.fehlendesOriginal.titel}</title></head><body></body></html>` };
     if (url.origin === BT && url.pathname === "/robots.txt") return { body: "User-agent: *\nDisallow: /xml/\n" };
     if (process.argv[2] === "pilot-dreitage" && tag === "2026-12-16" && url.href === wirtschaft.url) {
       injizierteAntworten.push({ tag, id: wirtschaft.retrievalPathId, antwort: 503, gelesenAm: jetzt.toISOString() });

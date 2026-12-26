@@ -6,12 +6,41 @@ const tage = Object.freeze([
 ]);
 const profilaufnahme = { tag: tage[2], slot: "09:00" };
 const drosselung = { tag: tage[3], id: "rp-committee-sport" };
+const fehlendesOriginal = { tag: tage[1], url: "https://www.bundesregierung.de/synthetik-siebentage/ohne-original",
+  titel: "Synthetische Mitteilung zur Arbeitsvermittlung" };
+const unbelegterAbsatz = { tag: tage[5], text: "Der Ausschuss hat die Vorlage am 31. Juli 2099 einstimmig angenommen." };
 const infra = [
   { tag: tage[4], art: "db-ausfall", ab: "10:00", slots: 2 },
   { tag: tage[4], art: "neustart", ab: "10:30" }
 ];
 
 const inaktiveProfile = ["synthetik-siebentage-nord", "synthetik-siebentage-sued"];
+
+async function reserviereUnterbrochenenAuftrag(storage, profil) {
+  // Isolierter Lease-Fall nach demselben Vertrag wie jobqueue-datenbank-test.js §5.
+  // Der erste Halter schreibt absichtlich keine Quittung, bevor PostgREST ausfällt.
+  const { neu, id } = await storage.jobQueueEnqueue({ jobType: "mandate_projection", tenantId: profil.id,
+    idempotencyKey: "synthetik-siebentage-lease", freshnessWindow: infra[0].tag, maxAttempts: 2 });
+  assert(neu && id, "Synthetischer Lease-Auftrag fehlt");
+  const erster = await storage.jobQueueClaimById({ jobId: id, owner: "fixture-vor-ausfall", leaseMs: 20 * 60000 });
+  const parallel = await storage.jobQueueClaimById({ jobId: id, owner: "fixture-nach-ausfall" });
+  assert(erster.uebernommen && erster.attempts === 1 && parallel.verfuegbar && !parallel.uebernommen,
+    "Exklusive erste Reservierung fehlt");
+  return id;
+}
+
+async function schliesseUnterbrochenenAuftrag(storage, id) {
+  assert(id, "Lease-Probe vor dem Ausfall fehlt");
+  const owner = "fixture-nach-ausfall";
+  const weiter = await storage.jobQueueClaimById({ jobId: id, owner });
+  const altabschluss = await storage.jobQueueFinish({ id, owner: "fixture-vor-ausfall", ok: true });
+  const abschluss = await storage.jobQueueFinish({ id, owner, ok: true });
+  const doppelt = await storage.jobQueueClaimById({ jobId: id, owner });
+  assert(weiter.uebernommen && weiter.id === id && weiter.attempts === 2
+    && altabschluss.verfuegbar && !altabschluss.uebernommen && abschluss.uebernommen && abschluss.neuerStatus === "erledigt"
+    && doppelt.grund === "bereits-erledigt", "Lease-Nachzug oder Doppelverarbeitungssperre fehlt");
+  return { versuche: weiter.attempts, status: abschluss.neuerStatus, erneut: doppelt.grund };
+}
 
 async function nehmeProfilAuf(storage) {
   for (const [nr, id] of inaktiveProfile.entries()) {
@@ -23,6 +52,15 @@ async function nehmeProfilAuf(storage) {
     assert.equal(konto.active, false);
     await storage.saveProfile(profil);
   }
+}
+
+async function pruefeOriginal() {
+  const { url, titel } = fehlendesOriginal;
+  const { fetchUrl } = require("../../lib/helmut/crawler");
+  const { fromHtml } = require("../../lib/helmut/quellen-auszug");
+  const antwort = await fetchUrl(url, 0, { meldeStatus: true });
+  const { ok, reason } = fromHtml({ url, canonical_url: url, title: titel }, antwort);
+  return { http: antwort.status, belegt: ok, grund: reason };
 }
 
 function stand(db, wiwoJob) {
@@ -38,21 +76,32 @@ function stand(db, wiwoJob) {
   )`));
 }
 
-async function pruefeTag({ db, app, profil, transport, vortag, bericht, vorher, fassungskonflikte, infra: beobachtet }) {
+async function pruefeTag({ db, app, profil, transport, vortag, original, unterbrochenerAuftrag, bericht, vorher,
+  fassungskonflikte, infra: beobachtet }) {
   const { tag, laeufe, quellen } = bericht;
   const speicher = stand(db, fassungskonflikte.wiwoJob);
   const belege = bericht.siebentage = { speicher, vortag };
+  belege.googleSpitzeProMinute = Number(db.psql(`select coalesce(max(verbraucht), 0) from public.helmut_anbieter_fenster
+    where schluessel = 'google|news|quellenabruf' and fensterart = 'minute'
+      and (fenster_start at time zone 'Europe/Berlin')::date = '${tag}'::date`));
   const checks = {
     regelplan: laeufe.filter(l => l.pfad === "worker.js").length === 93,
+    googleMinutenlimit: belege.googleSpitzeProMinute > 0 && belege.googleSpitzeProMinute <= 30,
     fortgefuehrteDatenbank: !vorher || (speicher.datenbank === vorher.siebentage.speicher.datenbank
       && speicher.briefings > vorher.siebentage.speicher.briefings && speicher.wissen > vorher.siebentage.speicher.wissen),
     offenerRechtefallBleibtGebunden: speicher.rechtefall?.status === "wartend" && speicher.rechtefall.versuche === 0
-      && speicher.rechtefall.grund.endsWith("herausgeber-nicht-freigegeben"),
+      && speicher.rechtefall.grund?.endsWith("herausgeber-nicht-freigegeben"),
     keineUnbekanntenZiele: transport.unbekannt.length === 0
   };
   // Ein gespeicherter Vortag darf dem heutigen Paket keine Quittung oder Priorität geben.
   if (vorher) checks.sichtbarerVortagOhneHeutigesPaket = vortag?.lage === vorher.tag
-    && vortag.ansichten.lage.sichtbareVorgaenge && !vortag.ansichten.gebunden && !vortag.prioritaetHeute;
+    && vortag.briefing === vorher.tag && vortag.ansichten.lage.sichtbareVorgaenge
+    && !vortag.ansichten.gebunden && !vortag.prioritaetHeute;
+  if (tag === fehlendesOriginal.tag) {
+    belege.original = original;
+    checks.leeresOriginalBleibtUnbelegt = original?.http === 200 && original.belegt === false
+      && original.grund === "kein-belastbarer-artikelauszug";
+  }
   if (tag >= profilaufnahme.tag) {
     const profile = await db.storage.listFullProfiles();
     belege.mandate = [];
@@ -62,26 +111,48 @@ async function pruefeTag({ db, app, profil, transport, vortag, bericht, vorher, 
         (select count(*) from public.briefings where user_id = '${id}'),
         (select count(*) from public.helmut_jobs where payload::text like '%${id}%')`).trim().split("|").map(Number);
       belege.mandate.push({ inaktiv: profile.find(p => p.id === id)?.profileActive === false, pakete, auftraege,
-        lesestatus: lese.status, quittiert: Boolean(lese.data?.gespeicherterNachweis) });
+        lesestatus: lese.status, quittiert: Boolean(lese.data?.gespeicherterNachweis),
+        fremdeInhalte: Boolean(lese.data?.currentHelmutState?.primaryItem || lese.data?.lageBriefing?.paragraphs?.length
+          || lese.data?.vortagBriefing?.items?.length || lese.data?.currentRadarState?.environment?.committees?.length) });
     }
     checks.inaktiveMandateBleibenGetrennt = profile.filter(p => p.profileActive !== false).map(p => p.id).join() === profil.id
-      && belege.mandate.every(m => m.inaktiv && m.pakete === 0 && m.auftraege === 0 && !m.quittiert);
+      && belege.mandate.every(m => m.inaktiv && m.pakete === 0 && m.auftraege === 0
+        && m.lesestatus === 200 && !m.quittiert && !m.fremdeInhalte);
   }
   if (tag === drosselung.tag) {
     const abruf = quellen.find(q => q.wegId === drosselung.id);
+    const quittung = JSON.parse(db.psql(`select coalesce(jsonb_agg(jsonb_build_object('status', j.status,
+      'bestaetigtAm', b.data->>'bestaetigtAm', 'hash', b.data->>'belegHash')), '[]'::jsonb)
+      from public.helmut_jobs j join public.helmut_store b on b.id = 'main-quellenfaelligkeit-' || j.id
+      where j.job_type = 'source_fetch' and j.payload#>>'{quelle,retrievalPathId}' = '${drosselung.id}'
+        and (j.first_due_at at time zone 'Europe/Berlin')::date = '${tag}'::date`));
     belege.drosselung = { antworten: transport.injizierteAntworten.filter(a => a.tag === tag && a.id === drosselung.id),
-      abruf: { klasse: abruf?.abruf, gebunden: Boolean(abruf?.belegHash), faellig: abruf?.urspruenglichFaelligAm } };
+      abruf: { klasse: abruf?.abruf, gebunden: Boolean(abruf?.belegHash), faellig: abruf?.urspruenglichFaelligAm }, quittung };
     checks.quelleNach429Bestaetigt = belege.drosselung.antworten.length === 1 && belege.drosselung.antworten[0].antwort === 429
-      && belege.drosselung.abruf.gebunden;
+      && belege.drosselung.abruf.gebunden && quittung.length === 1 && quittung[0].status === "erledigt"
+      && quittung[0].hash === abruf.belegHash
+      && Date.parse(quittung[0].bestaetigtAm) > Date.parse(belege.drosselung.antworten[0].gelesenAm);
   }
   if (tag === infra[0].tag) {
     const nachAusfall = laeufe.find(l => l.pfad === "worker.js" && l.slot >= infra[1].ab && l.ok && l.arbeitsfenster);
-    belege.infra = { ...beobachtet, naechsterAbschlussUtc: nachAusfall?.slot ?? null };
+    belege.infra = { ...beobachtet, naechsterAbschlussUtc: nachAusfall?.slot ?? null, unterbrochenerAuftrag };
     checks.restAusfallUndWiederanlauf = beobachtet.ausfaelle === 1 && beobachtet.neustarts === 1
       && beobachtet.beobachtungen.length === infra[0].slots && beobachtet.beobachtungen.every(b => b.ok !== true)
       && Boolean(nachAusfall);
+    checks.unterbrochenerAuftragEinmalAbgeschlossen = unterbrochenerAuftrag?.status === "erledigt";
+  }
+  if (tag === unbelegterAbsatz.tag) {
+    const lage = await db.storage.getRenderedBriefingV3(profil.id, "lage", tag, { strict: true });
+    const abschnitte = lage?.payload?.paragraphs || [];
+    belege.belegpruefung = { injektionen: transport.injizierteAntworten.filter(a => a.tag === tag && a.id === "lage-entwurf"),
+      zurueckgehalten: lage?.payload?.qualitaet?.datumZurueckgehalten ?? 0, absaetze: abschnitte.length,
+      unbelegterTextGespeichert: abschnitte.some(absatz => absatz.text.includes(unbelegterAbsatz.text)) };
+    checks.unbelegteAussageVorKundenansichtZurueckgehalten = belege.belegpruefung.injektionen.length > 0
+      && belege.belegpruefung.zurueckgehalten === 1 && belege.belegpruefung.absaetze === 2
+      && !belege.belegpruefung.unbelegterTextGespeichert;
   }
   return checks;
 }
 
-module.exports = { tage, profilaufnahme, drosselung, infra, nehmeProfilAuf, pruefeTag };
+module.exports = { tage, profilaufnahme, drosselung, infra, fehlendesOriginal, unbelegterAbsatz,
+  nehmeProfilAuf, pruefeOriginal, reserviereUnterbrochenenAuftrag, schliesseUnterbrochenenAuftrag, pruefeTag };

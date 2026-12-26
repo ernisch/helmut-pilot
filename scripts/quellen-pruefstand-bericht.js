@@ -201,6 +201,24 @@ const anzeige = wert => wert === null || wert === undefined ? "offen" : typeof w
 const zelle = wert => anzeige(wert).replace(/[\r\n]+/g, " ").replace(/\|/g, "\\|");
 const tabellenzeile = werte => `| ${werte.map(zelle).join(" | ")} |`;
 
+function formatiereSiebentage(tage) {
+  const zeilen = ["### Berliner Siebentagesnachweis", "",
+    "Echte lokale Worker-, Cron-, Datenbank- und Kundenlesepfade mit synthetischen Daten und simuliertem Quellen- und KI-Transport. Der Ausfall stoppt PostgREST, PostgreSQL behält die Daten. Der Worker-Neustart verwirft den Anwendungs-Modulcache. DB-Größen sind lokale Messpunkte.", "",
+    "| Berlin-Tag | Briefing 07:30 / 13:05 | Vorherige Ausgabe 06:35 | Lageabsätze / Radarbeleg / Bürothemen 13:05 | Quellenfenster abgeschlossen / angesetzt | Google-Spitze/min / Originalreserv. / KI-Fixture | Roh / Wissen / Briefings / Jobs | DB-Bytes |",
+    "| --- | --- | --- | --- | --- | --- | --- | ---: |"];
+  for (const tag of tage.filter(t => t.siebentage)) {
+    const { speicher, vortag, googleSpitzeProMinute } = tag.siebentage;
+    const [morgen, nachmittag] = tag.kundenausgaben.map(a => a.kundenstart);
+    const worker = tag.laeufe.filter(l => l.pfad === "worker.js");
+    zeilen.push(tabellenzeile([tag.tag, [morgen?.paket, nachmittag?.paket].map(anzeige).join(" / "), vortag?.lage,
+      [nachmittag?.lage?.absaetze, nachmittag?.radar?.sichtbaresAusschussoriginal, nachmittag?.buero?.themen].map(anzeige).join(" / "),
+      `${worker.filter(l => l.ok && l.arbeitsfenster).length} / ${worker.length}`,
+      [googleSpitzeProMinute, tag.originalReservierungen, tag.httpAnfragen.modell].map(anzeige).join(" / "),
+      [speicher.roh, speicher.wissen, speicher.briefings, speicher.auftraege].join(" / "), speicher.bytes]));
+  }
+  return zeilen;
+}
+
 function formatiereBericht(bericht) {
   const { kapazitaet: k, produktionsbasis: b } = bericht;
   const zeilen = ["## HELMUT Quellenprüfstand", "",
@@ -257,4 +275,4 @@ function formatiereBericht(bericht) {
   return zeilen.join("\n") + "\n";
 }
 
-module.exports = { PRODUKTIONSBASIS, erstelleBericht, formatiereBericht };
+module.exports = { PRODUKTIONSBASIS, erstelleBericht, formatiereBericht, formatiereSiebentage };

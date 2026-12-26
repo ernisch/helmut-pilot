@@ -97,6 +97,17 @@ Nächster Schritt ist die zentrale unabhängige Abnahme am PR-Kopf und der Abgle
 der Pflichtchecks. Historische gleichlautende Partei- und Fraktionsangaben vor
 Freigabe amtlich prüfen. Keine Produktivaktivierung erfolgt.
 
+## Siebentagesnachweis · lokaler Runner
+
+Branch `orchestrator/release-audit/pilot-siebentage`, Basis `60e4304a`.
+`node scripts/lokal.js scripts/helmut-lokal.js lauf pilot-siebentage --ref HEAD --ki simuliert`
+führt sieben Berliner Betriebstage über denselben isolierten synthetischen Datenbestand.
+Aus getrennten SSD-Worktrees zeigt `HELMUT_LOKAL_BESTAND` auf den vorhandenen `.helmut-lokal`-Prüfcluster.
+`bericht.md`, `bericht.json` und die gerenderten Ansichten im Laufverzeichnis binden Tageszähler und Ergebnisse an den Prüfcommit.
+Die Quellen und die KI sind simuliert. PostgREST wird lokal unterbrochen. Der Worker baut seinen Modulcache neu auf.
+Ein separat reservierter Auftrag prüft den Abschluss nach abgelaufener Lease und die Sperre gegen doppelte Verarbeitung.
+Die Größenwerte gelten für die lokale Datenbank. Die separate unabhängige Abnahme bleibt beim Orchestrator.
+
 ## Am Ende jeder Aufgabe
 
 Diese Seite im selben PR wie die Arbeit (bei Unterbrechung sofort) aktualisieren: Erledigtes streichen, Arbeitsstand, betroffenen Branch/Commit, offene Änderungen, Prüfergebnisse, Blocker und nächsten konkreten Schritt eintragen. So formulieren, dass eine andere KI die Arbeit ohne Kenntnis vorheriger Chatverläufe übernehmen kann. Keine langen Berichte oder doppelten Statuslisten; Details in verlinkte Belege auslagern, Seite kompakt halten. Dieselben Dateien nicht parallel bearbeiten.

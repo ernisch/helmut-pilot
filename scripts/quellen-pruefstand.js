@@ -11,7 +11,7 @@ const { performance } = require("node:perf_hooks");
 const { Worker } = require("node:worker_threads");
 const schutz = require("./lokaler-netzschutz");
 const stoerungen = require("./lokal-umgebung/stoerungen");
-const { erstelleBericht, formatiereBericht } = require("./quellen-pruefstand-bericht");
+const { erstelleBericht, formatiereBericht, formatiereSiebentage } = require("./quellen-pruefstand-bericht");
 const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
 
 const TAG = 86400000;
@@ -719,7 +719,8 @@ async function main(schreibeZwischenstand) {
     konfiguration.fixtureHash = createHash("sha256").update(JSON.stringify({
       katalog: eingabe, mandat, ...(saubererMorgen ? { saubererMorgen } : {}),
       ...(siebentage ? { tage: siebentage.tage, drosselung: siebentage.drosselung,
-        infra: siebentage.infra, profilaufnahme: siebentage.profilaufnahme } : {}),
+        infra: siebentage.infra, profilaufnahme: siebentage.profilaufnahme,
+        fehlendesOriginal: siebentage.fehlendesOriginal, unbelegterAbsatz: siebentage.unbelegterAbsatz } : {}),
       ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag, pilotfolge } : {})
     })).digest("hex");
     const { catalog: katalog } = await db.seed({ profile: mandat, catalog: eingabe, legacySources: abnahme?.legacySources });
@@ -801,7 +802,7 @@ async function main(schreibeZwischenstand) {
       const slotZeit = slot => slot.termin ?? Date.parse(`${tag}T${slot.zeit}:00Z`);
       const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => slotZeit(a) - slotZeit(b));
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
-      let vortag = null;
+      let vortag = null, probeOriginal = null, ausfallAuftrag = null, unterbrochenerAuftrag = null;
       let artikelLueckeGesetzt = false, gesperrteAnalyse = null;
       const modellaufrufe = () => transport.zaehler.get(tag + "|modell") || 0;
       for (const slot of ablauf) {
@@ -821,6 +822,14 @@ async function main(schreibeZwischenstand) {
         }
         if (siebentage?.profilaufnahme?.tag === tag && slot.worker && slot.zeit === siebentage.profilaufnahme.slot) {
           await siebentage.nehmeProfilAuf(db.storage);
+        }
+        if (siebentage?.fehlendesOriginal?.tag === tag && slot.worker && slot.zeit === "10:00") {
+          probeOriginal = await siebentage.pruefeOriginal();
+        }
+        if (siebentage?.infra?.[0].tag === tag && slot.worker) {
+          if (slot.zeit === "09:45") ausfallAuftrag = await siebentage.reserviereUnterbrochenenAuftrag(db.storage, profil);
+          if (slot.zeit === siebentage.infra[1].ab)
+            unterbrochenerAuftrag = await siebentage.schliesseUnterbrochenenAuftrag(db.storage, ausfallAuftrag);
         }
         if (slot.kundenabruf) {
           const ausgabe = kundenstand(await leseKundenausgabe(app, profil), soll * 1000, tag);
@@ -1035,7 +1044,8 @@ async function main(schreibeZwischenstand) {
           and payload ? 'artikelFehler') d`));
         const belege = paketerholung.pruefeTag(tagesbericht, tag === szenarioTage[0], fixture.dipProbe(tag, true).original);
         if (siebentage) Object.assign(belege, await siebentage.pruefeTag({ db, app, profil, transport, vortag,
-          bericht: tagesbericht, vorher: tage.at(-2), fassungskonflikte, infra: stoerungen.protokoll }));
+          original: probeOriginal, unterbrochenerAuftrag, bericht: tagesbericht, vorher: tage.at(-2), fassungskonflikte,
+          infra: stoerungen.protokoll }));
         for (const [name, ok] of Object.entries(belege)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
         if (Object.values(belege).some(ok => !ok)) process.exitCode = 1;
         schreibeZwischenstand();
@@ -1241,6 +1251,11 @@ async function main(schreibeZwischenstand) {
       assert.equal(tagesbericht.planluecken, 0, `Quellenplanabweichung für ${tag}`);
     }
     if (!kapazitaetsprobe) {
+      if (siebentage) {
+        assert.deepEqual(tage.map(t => t.tag), siebentage.tage);
+        note("Quellen- und Modellantworten, PostgREST-Ausfall und Worker-Modulcache-Neubau", "geprueft",
+          "Synthetische Daten, abgeschotteter Fixture-Transport und 0 Live-Provider-Aufrufe", "simulation");
+      }
       if (monat) {
         assert.deepEqual(tage.map(t => t.tag), szenarioTage);
         const archiv = JSON.parse(db.psql("select json_build_object('fenster',count(distinct freshness_window),'erledigt',count(*) filter(where status='erledigt')) from public.helmut_jobs where job_type='source_fetch' and payload->>'art'='person-archiv';"));
@@ -1334,11 +1349,12 @@ if (require.main === module) {
     return bericht;
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
-    paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
+    siebentage ? "## HELMUT lokaler Siebentagesnachweis" : paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
       : zweiMandateTeilmorgen ? "## HELMUT Zwei-Mandats-Morgennachweis mit Teilversorgung"
       : zweiMandate ? "## HELMUT Zwei-Mandats-Morgennachweis"
       : wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
     `Commit ${bericht.commit} · Lauf ${bericht.lauf}/${bericht.versuch} · Ergebnis **${bericht.ergebnis}**`, "",
+    ...(siebentage ? [...formatiereSiebentage(bericht.tage), ""] : []),
     ...bericht.pruefungen.map(p => `- ${p.name} · ${p.status}${p.beleg ? " · " + p.beleg : ""}`), ""
   ].join("\n");
   const ausfuehrung = process.exitCode ? Promise.resolve() : main(schreibeBericht);
