@@ -302,7 +302,7 @@ einen Zustand ab (gesund · eingeschränkt · ausgefallen · inaktiv · unbekann
 | Verstehen (LLM) | `understanding.js`, `quellenarchitektur/understanding-gate.js`, `ai.js` |
 | **Endzustand je Rohdokument + Watchdog** | `vorgangs-lebenszyklus.js` |
 | Aufrufzaehler und Vorrangreserven | `llm-budget.js` |
-| Atomarer Gelddeckel | `testkosten-budget.js`, vor HTTP in `ai.js`; voller Betrag auch bei ungeklärtem Ausgang, bedingter Auth-Schreiber. Aktueller Betreiberdeckel: 2,00 USD je UTC-Tag, 60,00 USD gesamt, 300 Aufrufe/Tag ([Gelddeckel 29.11.2026](betrieb/gelddeckel-20261129.md)); Supabase-Spend-Cap aktiv, ca. 50 EUR brutto/Monat Betreiberziel, kein automatisches Limit genau in dieser Höhe. |
+| Atomarer Gelddeckel | Produktiver Betreibervertrag: `betriebskosten-budget.js` (vor HTTP in `ai.js`); Testpfad separat: `testkosten-budget.js`. Voller Betrag auch bei ungeklärtem Ausgang, bedingter Auth-Schreiber. Aktueller Betreiberdeckel: 2,00 USD je UTC-Tag, 60,00 USD gesamt, 300 Aufrufe/Tag ([Gelddeckel 29.11.2026](betrieb/gelddeckel-20261129.md)); Supabase-Spend-Cap aktiv, ca. 50 EUR brutto/Monat Betreiberziel, kein automatisches Limit genau in dieser Höhe. |
 | Amtliche Vorgänge | `dip.js`, `quellenarchitektur/pardok-parser.js`, `pardok-dispatch.js` |
 
 Alle Läufe sind über **atomare, fail-closed Locks** (`pipeline_locks`) gegen
