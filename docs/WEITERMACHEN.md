@@ -103,6 +103,8 @@ Freigabe amtlich prüfen. Keine Produktivaktivierung erfolgt.
 
 ## Siebentagesnachweis · lokaler Runner
 
+**Release-Folgeauftrag #1864.** Merge `8db5519a16fc1d1291d585d9160a1430259095ea` um 16:33:27 Uhr Berlin. [Exakte Push-CI](https://github.com/ernisch/helmut-pilot/actions/runs/51968833548) sperrt den Hetzner-Wechsel. Syntax und Offline-Suiten brechen beim ECR-Manifestabruf des gepinnten PostgreSQL-Images mit HTTP 429 ab. Die fehlende geschlossene Anschlussquittung folgt daraus. Der separate CI-Fix verwendet denselben verifizierten OCI-Index aus der bereits genutzten Alternativregistry und reicht das lokal bestätigte reine PostgreSQL-Image an die nachgelagerten netzlosen Pflichtsuiten weiter. Maßgeblich bleiben Erstversuchsbindung, native Prüfung und Veröffentlichung der geschlossenen Quittung. Vorher scheiterte die synthetische Wiedergabe des bisherigen Builds mit Exit 1. Nachher bestehen drei Registry-Gegenproben, die synthetische Diagnosesuite (48 Fälle, drei Linux-spezifische Skips auf macOS) und der CI-Prüfplan (130/130). Nächster Schritt sind unabhängige Abnahme und exakte GitHub-Pflicht-CI des Fix-PRs.
+
 Branch `orchestrator/release-audit/pilot-siebentage`, Basis `60e4304a`.
 `node scripts/lokal.js scripts/helmut-lokal.js lauf pilot-siebentage --ref HEAD --ki simuliert`
 führt sieben Berliner Betriebstage über denselben isolierten synthetischen Datenbestand.
