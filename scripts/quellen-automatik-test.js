@@ -253,7 +253,7 @@ async function main() {
     } });
     assert.equal(result.ok, true);
     assert.equal(gespeichert.tag, "2026-12-26");
-    const amtlich = gespeichert.data.auftraege.find(job => job.idempotencyKey === "amtlich");
+    const amtlich = gespeichert.data.auftraege.find(job => job.idempotencyKey === "amtlich|plan-2026-12-26");
     assert.equal(amtlich.dueAt, "2026-12-26T00:00:00.000Z",
       "Morgenpflicht liegt auf der UTC-Tageskennung des Berliner Datums (DB-Claim-kompatibel)");
   });

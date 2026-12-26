@@ -4,7 +4,8 @@ const A = require("node:assert/strict");
 const fs = require("node:fs");
 const { starteQuellenDatenbank } = require("./quellen-pruefstand-datenbank");
 const Queue = require("../lib/helmut/artikel-warteschlange");
-const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
+const P = require("../lib/helmut/scalable-pipeline");
+const { einzelArtikelAuftrag } = P;
 const D = require("../lib/helmut/dedup"), R = require("../lib/helmut/roh-quellenstaende");
 const E = require("../lib/helmut/quellen-auszug");
 
@@ -213,27 +214,61 @@ const E = require("../lib/helmut/quellen-auszug");
     // gebundene Morgenanalyse (UTC-Vortagsfenster) vor dem konkurrierenden
     // UTC-Tagesauftrag und dem alten Rest ziehen (echtes PostgreSQL/PostgREST).
     const claimJetzt = Date.parse("2026-11-13T03:30:00Z");
-    const { planeMandatsarbeit } = require("../lib/helmut/source-demand");
-    const profile = [{ id: "mandat-tageswechsel" }];
     const vorTagMs = Date.parse("2026-11-12T00:15:00Z");
-    uhr(vorTagMs);
-    const vorTag = planeMandatsarbeit({ profile, jetztMs: vorTagMs, env: {} });
-    for (const job of vorTag.auftraege) {
-      const r = await normal({ ...job, dueAt: "2026-11-12T00:00:00.000Z" });
-      A(r.neu);
-      db.psql(`update public.helmut_jobs set status='erledigt', finished_at=now() where id='${r.id}'`);
-    }
-    const neuTag = planeMandatsarbeit({ profile, jetztMs: Date.parse("2026-11-12T23:15:00Z"), env: {}, ganztags: true });
-    const neuTagNachUtcMitternacht = planeMandatsarbeit({ profile, jetztMs: claimJetzt, env: {}, ganztags: true });
-    A.equal(neuTag.fenster, vorTag.fenster);
-    A.deepEqual(neuTag.auftraege.map(j => j.idempotencyKey), neuTagNachUtcMitternacht.auftraege.map(j => j.idempotencyKey));
-    for (const job of neuTag.auftraege) {
-      const r = await normal(job);
-      A(r.neu);
-      const zeile = await zustand(r.id);
+    const profil = { id: "mandat-tageswechsel", name: "Synthetische Testperson", party: "SPD",
+      parliamentType: "Bundestag", state: "Niedersachsen", focusTopics: ["Arbeit", "Soziales"], profileActive: true };
+    const planEnv = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on", DIP_API_KEY: "nur-offline" };
+    const journal = require("../lib/helmut/quellen-planungsrest").erzeugePlanungsrest({ request: io.request, storeId: "main" });
+    const persoenlich = { id: "person-tageswechsel", name: "Synthetische Personensuche", type: "person",
+      active: true, rssUrl: "https://news.google.com/rss/search?q=synthetisch" };
+    const plane = async (jetztMs, ganztags) => {
+      uhr(jetztMs);
+      const eingereiht = [];
+      const ergebnis = await P.planeArbeit({ jetztMs, ganztags, env: planEnv, deps: {
+        planungsrest: journal, listFullProfiles: async () => [profil], quellenFuerProfil: async () => [persoenlich],
+        enqueue: async job => {
+          const r = await normal(job);
+          eingereiht.push({ job, ...r });
+          return r;
+        }
+      } });
+      A.equal(ergebnis.ok, true);
+      A.equal(eingereiht.length, 4);
+      A(eingereiht.every(e => e.neu));
+      return eingereiht;
+    };
+    const istProjektion = e => e.job.jobType === "mandate_projection";
+    const istBriefing = e => e.job.jobType === "briefing_materialization";
+    const vorTag = await plane(vorTagMs, false);
+    const alteProjektion = vorTag.find(istProjektion);
+    const alteQuellen = vorTag.filter(e => e.job.jobType === "source_fetch");
+    A.deepEqual(alteQuellen.map(e => e.job.payload.art).sort(), ["dip-geteilt", "person-aktuell"]);
+    for (const { id } of [...alteQuellen, vorTag.find(istBriefing)])
+      db.psql(`update public.helmut_jobs set status='erledigt', finished_at=now() where id='${id}'`);
+    const neuTag = await plane(Date.parse("2026-11-12T23:15:00Z"), true);
+    for (const { id, job } of neuTag) {
+      const zeile = await zustand(id);
       A.equal(zeile.status, "wartend");
       A.equal(Date.parse(zeile.due_at), Date.parse(job.dueAt));
     }
+    for (const alt of alteQuellen) {
+      const neu = neuTag.find(e => e.job.payload.art === alt.job.payload.art);
+      A.equal(neu.job.freshnessWindow, alt.job.freshnessWindow);
+      A.notEqual(neu.job.idempotencyKey, alt.job.idempotencyKey);
+      A.notEqual(Date.parse(neu.job.dueAt), Date.parse(alt.job.dueAt));
+      A.equal((await zustand(alt.id)).status, "erledigt");
+    }
+
+    const briefing = neuTag.find(istBriefing).job;
+    const neueProjektion = neuTag.find(istProjektion);
+    const vorbedingung = () => P.vorbedingungOffen(briefing,
+      { offeneVorbedingungen: db.storage.jobQueueOffeneVorbedingungen, now: () => Date.parse(briefing.dueAt), env: planEnv },
+      ["mandate_projection"]);
+    A.equal((await vorbedingung()).offen, 1);
+    uhr(Date.parse(briefing.dueAt));
+    db.psql(`update public.helmut_jobs set status='erledigt', finished_at=now() where id='${neueProjektion.id}'`);
+    A.equal((await zustand(alteProjektion.id)).status, "wartend");
+    A.equal(await vorbedingung(), null);
 
     const wiederfundAlt = Date.parse("2026-11-11T08:00:00Z");
     uhr(wiederfundAlt);

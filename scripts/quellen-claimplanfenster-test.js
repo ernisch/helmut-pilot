@@ -138,16 +138,39 @@ async function main() {
     const a = ablage([plan, zweiter]);
     let patches = 0;
     const request = async (url, options = {}) => {
-      if (options.method === "PATCH" && ++patches === 2) throw Error("zweiter-patch-kaputt");
-      return a.request(url, options);
+      const antwort = await a.request(url, options);
+      if (options.method === "PATCH" && ++patches === 2) throw Error("zweiter-patch-antwort-verloren");
+      return antwort;
     };
-    const r = await S.jobQueueClaimPlanfenster({ owner: "worker-0430", limit: 2, leaseMs: 300000,
-      types: ["document_understanding"], fensterTag: "2026-11-12", request, rpc: a.rpc });
-    assert.equal(r.verfuegbar, true, "Teilerfolg darf nicht als Totalausfall verworfen werden");
-    assert.deepEqual(r.auftraege.map(x => x.id), [plan.id]);
-    assert.match(r.warnung, /zweiter-patch-kaputt/);
-    assert.equal(a.daten.find(x => x.id === plan.id).status, "laeuft");
-    assert.equal(a.daten.find(x => x.id === zweiter.id).status, "wartend");
+    const P = require("../lib/helmut/scalable-pipeline");
+    const bearbeitet = [];
+    let claims = 0;
+    const bilanz = await P.arbeite({ env: { HELMUT_SCALABLE_PIPELINE: "on" },
+      owner: "worker-0430", types: ["document_understanding"], stapel: 2,
+      deps: { klassen: { belege: async () => ({ erlaubt: true, slot: "isoliert" }), gebeFrei: async () => {} },
+        claim: async args => {
+          claims++;
+          const r = await S.jobQueueClaimPlanfenster({ ...args, fensterTag: "2026-11-12", request, rpc: a.rpc });
+          assert.equal(r.verfuegbar, true, "Teilerfolg darf nicht verworfen werden");
+          assert.deepEqual(r.auftraege.map(x => x.id), [plan.id]);
+          assert.match(r.warnung, /zweiter-patch-antwort-verloren/);
+          return r;
+        },
+        handler: { document_understanding: async job => { bearbeitet.push(job.id); return { ok: true }; } },
+        finish: async ({ id }) => {
+          a.daten.find(row => row.id === id).status = "erledigt";
+          return { verfuegbar: true, uebernommen: true, neuerStatus: "erledigt" };
+        } }
+    });
+    assert.deepEqual(bearbeitet, [plan.id]);
+    assert.equal(claims, 1, "kein neuer Claim nach unbestätigter Antwort");
+    assert.equal(bilanz.verfuegbar, false);
+    assert.equal(bilanz.claimAusgangUnbestaetigt, 1);
+    assert.equal(bilanz.grund, "claim-ausgang-unbestaetigt");
+    assert.equal(bilanz.reserviert, 1);
+    assert.equal(bilanz.erledigt, 1);
+    assert.equal(a.daten.find(x => x.id === zweiter.id).status, "laeuft");
+    assert.equal(a.daten.find(x => x.id === zweiter.id).attempts, 1);
   }
   {
     const zweiter = { ...plan, id: "00000000-0000-4000-8000-000000000014", priority: 50,

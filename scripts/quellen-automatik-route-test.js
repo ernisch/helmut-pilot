@@ -8,12 +8,12 @@ Object.assign(process.env, { HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABL
 const storage = require("../lib/helmut/storage"), pipeline = require("../lib/helmut/scalable-pipeline");
 const handler = require("../server");
 let now = Date.parse("2026-11-11T03:00:00Z"), leaseBis = 0, workers = 0, plans = 0, reservierungen = 0, fail = false, fertig = false, readsFail = false;
-let counts = new Map(), runs = new Map(), zeitrest = false, workerUnbekannt = false, stapelrest = null;
+let counts = new Map(), runs = new Map(), zeitrest = false, workerUnbekannt = false, stapelrest = null, claimUnbekannt = false;
 const restore = [];
 function replace(obj, key, fn) { const old = obj[key]; restore.push(() => obj[key] = old); obj[key] = fn; }
 let passed = 0;
 async function check(name, fn) { await fn(); passed++; console.log("PASS " + name); }
-function reset() { now = Date.parse("2026-11-11T03:00:00Z"); leaseBis = workers = plans = reservierungen = 0; fail = fertig = readsFail = zeitrest = workerUnbekannt = false; stapelrest = null; counts = new Map(); runs = new Map(); }
+function reset() { now = Date.parse("2026-11-11T03:00:00Z"); leaseBis = workers = plans = reservierungen = 0; fail = fertig = readsFail = zeitrest = workerUnbekannt = claimUnbekannt = false; stapelrest = null; counts = new Map(); runs = new Map(); }
 async function main() {
   replace(Date, "now", () => now);
   replace(globalThis, "fetch", async () => assert.fail("kein externer Fachaufruf"));
@@ -58,6 +58,8 @@ async function main() {
     const bilanz = { verfuegbar: true, erledigt: 0, reserviert: 0, wiederholt: 0, zurueckgestellt: 0, stapelrestZurueckgegeben: 0,
       endgueltigFehlgeschlagen: 0, leaseVerloren: 0,
       nichtUebernommen: content && workerUnbekannt ? 1 : 0, zurueckstellungNichtVerfuegbar: 0, stapelrestNichtZurueckgegeben: 0 };
+    if (content && claimUnbekannt) Object.assign(bilanz, { verfuegbar: false, reserviert: 1, erledigt: 1,
+      claimAusgangUnbestaetigt: 1, grund: "claim-ausgang-unbestaetigt" });
     if (content && stapelrest && plans === 1) {
       const bestaetigt = stapelrest === "bestaetigt";
       Object.assign(bilanz, { reserviert: 277, erledigt: 15, wiederholt: 3, zurueckgestellt: 257,
@@ -120,6 +122,16 @@ async function main() {
       assert.equal((await request()).grund, "automatik-startfehler");
       assert.equal(plans, 1);
       assert.equal(counts.get("quellenarbeit|fenster"), 1);
+    });
+    await check("unklarer Teilclaim quittiert bestätigte Arbeit ohne Erfolgsmeldung", async () => {
+      reset(); claimUnbekannt = true;
+      assert.equal((await request()).ok, false);
+      const r = [...runs.values()][0];
+      assert.equal(r.status, "partial");
+      assert.equal(r.fehlerklasse, "claim-ausgang-unbestaetigt");
+      assert.equal(r.reason, "claim-ausgang-unbestaetigt");
+      assert.equal(r.zielmenge, 1);
+      assert.equal(r.processed, 1);
     });
     console.log(`PASS ${passed}/${passed} echte Quellenautomatik-Route`);
   } finally { await new Promise(r => server.close(r)); for (const f of restore.reverse()) f(); }
