@@ -141,5 +141,13 @@ Separater Baselinebefund am unveränderten `25f2c389`: `node scripts/lokal.js --
 node scripts/artikel-tagesrelevanz-test.js` stoppt reproduzierbar in der zweiten
 Gruppe beim Morgenbericht auf Zeile 101 (`w.jobs.length`: 0 statt 1). Die
 betroffene Suite und der gemeinsame Abruf- und Analysecode liegen bei den
-anderen Paketen. Nächster Schritt ist die unabhängige Prüfung und Pflicht-CI
-am Paket-3-PR-Kopf. Integration und Auslieferung bleiben zentral koordiniert.
+anderen Paketen. Stand 27.12.2026: [#1863](https://github.com/ernisch/helmut-pilot/pull/1863)
+ist gemergt (Merge `22cd947e`) und mit `main`/Hetzner-App `b4f0050b` seit
+26.12.2026, 17:55:42 Uhr Berlin live enthalten; App öffentlich bereit, Speicher
+bereit. Die lokalen Prüfungen oben und der offene Quellenbefund bleiben gültig.
+Vor einer realen Aufnahme sind historische gleichlautende Partei- und
+Fraktionsangaben amtlich zu prüfen und die Freigaben nach
+[OP-03-Plan](op03-rls-umsetzungsplan-20261212.md),
+[Rechtsregister #1211](https://github.com/ernisch/helmut-pilot/issues/1211) und
+[Kundenübergabe-Kriterien](quellenbelege-kundenuebergabe-20261211.md) einzuholen.
+Keine Produktivaktivierung durch diesen Merge.
