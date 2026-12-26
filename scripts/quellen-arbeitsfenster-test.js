@@ -18,7 +18,7 @@ let pass = 0;
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 async function check(name, fn) { if (only && !name.includes(only)) return; await fn(); pass++; console.log(`PASS ${name}`); }
 function welt() {
-  let zeit = Date.parse("2026-11-09T03:00:00Z");
+  let zeit = Date.parse("2026-11-09T02:00:00Z");
   let leaseBis = 0;
   let frei = 0;
   const konten = new Map(), rpcs = [];
@@ -109,11 +109,12 @@ async function main() {
     }
   });
   await check("ausserhalb Planfenster und nach Zustellkulanz kein IO", async () => {
-    for (const time of ["02:59:59", "03:05:00", "03:14:59", "04:50:00", "05:00:00", "23:59:59"]) {
+    for (const time of ["01:59:59", "02:05:00", "02:14:59", "03:50:00", "04:00:00", "22:59:59"]) {
       const w = welt(); w.setze(`2026-11-09T${time}Z`);
       assert.equal((await lauf(w)).grund, "ausserhalb-quellenarbeitsfenster"); assert.equal(w.rpcs.length, 0);
     }
-    assert.equal(fenster.slotFuerZeit(Date.parse("2026-11-09T04:49:59Z")), "04:45");
+    assert.equal(fenster.slotFuerZeit(Date.parse("2026-11-09T03:49:59Z")), "04:45");
+    assert.equal(fenster.slotFuerZeit(Date.parse("2026-07-09T02:49:59Z")), "04:45");
   });
   await check("acht Fenster reservieren global achtmal300s, ohne Erstattung", async () => {
     const w = welt(); let n = 0;
@@ -153,7 +154,7 @@ async function main() {
   await check("zu langer Lease-/Vorflugstart oder abgelaufene Zustellkulanz verbraucht keine Quote", async () => {
     for (const phase of ["lease", "vorflug", "kulanz"]) {
       const w = welt();
-      if (phase === "kulanz") w.setze("2026-11-09T03:04:30Z");
+      if (phase === "kulanz") w.setze("2026-11-09T02:04:30Z");
       if (phase === "lease") {
         const belege = w.deps.klassen.belege;
         w.deps.klassen.belege = async (...args) => { const r = await belege(...args); w.weiter(60000); return r; };
@@ -207,7 +208,7 @@ async function main() {
     w.weiter(15 * 60000); assert.equal((await lauf(w)).ok, true);
   });
   await check("Tageswechsel erneuert nur DB-Tagesfenster, kein eigener Reset", async () => {
-    const w = welt(); await lauf(w); w.setze("2026-11-10T03:00:00Z"); await lauf(w);
+    const w = welt(); await lauf(w); w.setze("2026-11-10T02:00:00Z"); await lauf(w);
     assert.equal(w.stand(fenster.SCHLUESSEL.fenster), 1); assert.equal(w.konten.size, 6);
   });
   await check("Originale global16, auch bei konkurrierenden Aufrufern", async () => {
@@ -354,7 +355,7 @@ async function main() {
     const vor = operatorWelt("2026-11-17T09:15:59Z");
     assert.equal((await operatorLauf(vor, async () => assert.fail("Noch nicht freigegeben"))).limit, fenster.SCHLUESSEL.fenster);
     assert.equal(vor.stand(OPERATOR_KEY), 0);
-    const cron = operatorWelt("2026-11-17T04:45:00Z");
+    const cron = operatorWelt("2026-11-17T03:45:00Z");
     assert.equal((await lauf(cron, async () => assert.fail("Keine Operatorausnahme im Cron"))).limit, fenster.SCHLUESSEL.fenster);
     assert.equal(cron.stand(OPERATOR_KEY), 0);
     for (const override of [{ HELMUT_QUELLEN_FENSTER_TAG: "7" }, { HELMUT_QUELLEN_SEKUNDEN_TAG: "2100" }, { HELMUT_ORIGINALABRUFE_TAG: "15" }]) {

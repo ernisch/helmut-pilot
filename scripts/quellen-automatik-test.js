@@ -53,6 +53,7 @@ function welt() {
   const w = { laeufe: [], verbraucht: 0, plan: null, plaene: null, alt: [], offen: [], faellig: [], fehlgeschlagen: [],
     reads: [], journalTags: [], offeneTags: [], reservierungen: 0, arbeit: 0, frei: 0 };
   w.now = () => zeit; w.weiter = ms => zeit += ms;
+  w.setze = wert => { zeit = typeof wert === "number" ? wert : Date.parse(wert); };
   w.run = (status, reason = null) => ({ runId: "synthetischer-lauf-" + zeit, process: "warteschlange-crawl", status, reason,
     startedAt: new Date(zeit - 10000).toISOString(), finishedAt: status === "running" ? null : new Date(zeit - 1000).toISOString() });
   w.deps = {
@@ -224,12 +225,18 @@ async function main() {
         gespeichert = { tag, data };
         return { ...data, tag, cursor: 0, zustand: data.auftraege.length ? "offen" : "fertig" };
       },
-      bewegeCursor: async () => assert.fail("leerer Plan braucht keinen Cursor")
+      bewegeCursor: async (tag, vor, cursor) => ({ ...vor, cursor,
+        zustand: cursor === vor.auftraege.length ? "fertig" : "offen" })
     };
     const sourceDemand = {
-      kompiliereQuellenbedarf: async () => ({ auftraege: [], statistik: {}, fehlerhafteProfile: [], konfig: { archivStundenFenster: 168 } }),
+      kompiliereQuellenbedarf: async () => ({ auftraege: [{
+        jobType: "source_fetch", idempotencyKey: "amtlich", tenantId: null, priority: 50, maxAttempts: 5,
+        dueAt: "2026-12-25T23:00:00.000Z",
+        payload: { art: "geteilt", quelle: { id: "amtlich", crawlMethod: "rss",
+          url: "https://example.invalid/amtlich", rssUrl: "https://example.invalid/amtlich" } }
+      }], statistik: {}, fehlerhafteProfile: [], konfig: { archivStundenFenster: 168 } }),
       planeMandatsarbeit: () => ({ auftraege: [], fenster: "2026-12-25T00Z" }),
-      amtlicheMorgenPrioritaet: () => false,
+      amtlicheMorgenPrioritaet: quelle => quelle?.id === "amtlich" ? 35 : null,
       berichtsquelleAmMorgen: () => false
     };
     const fair = {
@@ -244,6 +251,35 @@ async function main() {
     } });
     assert.equal(result.ok, true);
     assert.equal(gespeichert.tag, "2026-12-26");
+    const amtlich = gespeichert.data.auftraege.find(job => job.idempotencyKey === "amtlich");
+    assert.equal(amtlich.dueAt, "2026-12-26T00:00:00.000Z",
+      "Morgenpflicht liegt auf der UTC-Tageskennung des Berliner Datums (DB-Claim-kompatibel)");
+  });
+  await check("Pending-Altauftrag ohne Fenster erbt den UTC-Fenstertag des Berliner Tagesplans", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const env = { ...ENV, HELMUT_SCALABLE_PIPELINE: "on" };
+    const jetztMs = Date.parse("2026-12-25T23:15:00Z");
+    let manifest = { tag: "2026-12-26", tagesplan: { tag: "2026-12-25" }, version: 1,
+      auftraege: [{ jobType: "document_understanding", idempotencyKey: "pending-1",
+        payload: { dokumentIds: ["rd-" + "a".repeat(64)] }, tenantId: null, maxAttempts: 3, priority: 80 }],
+      cursor: 0, zustand: "offen", manifestHash: "c".repeat(64) };
+    const enqueued = [];
+    const journal = {
+      lesen: async tag => tag === "2026-12-26" ? manifest : null,
+      offene: async () => ({ plaene: [], weitereVorhanden: false }),
+      bewegeCursor: async (tag, vor, cursor) => {
+        manifest = { ...vor, cursor, zustand: cursor === vor.auftraege.length ? "fertig" : "offen" };
+        manifest.manifestHash = "d".repeat(64);
+        return manifest;
+      }
+    };
+    const r = await P.setzePlanungFort({ jetztMs, planungsDeadlineMs: jetztMs + 60000,
+      darfNeuPlanen: true, ganztags: true, env, deps: { planungsrest: journal, now: () => jetztMs,
+        enqueue: async job => { enqueued.push(job); return { verfuegbar: true, neu: true,
+          id: "00000000-0000-4000-8000-000000000001" }; } } });
+    assert.equal(r.ok, true);
+    assert.equal(enqueued.length, 1);
+    assert.equal(enqueued[0].freshnessWindow, "2026-12-25T00Z");
   });
   await check("Nur-Titel-Nachschau ist erst ab Fälligkeit Arbeit für die Automatik", async () => {
     const w = welt(); w.fertig();
@@ -287,7 +323,7 @@ async function main() {
     const w = welt(); assert.equal((await w.pruefe()).grund, "automatik-erster-start");
   });
   await check("ein erfolgreicher Lauf ohne Rest verbraucht bei sieben Folgeterminen kein weiteres Fenster", async () => {
-    const w = welt();
+    const w = welt(); w.setze("2026-11-11T02:00:00Z");
     assert.equal((await w.gate(async () => { w.fertig(); return { ok: true }; })).ok, true);
     for (let i = 0; i < 7; i++) {
       w.weiter(15 * 60000); assert.equal((await w.gate(() => assert.fail("keine leere Wiederholung"))).grund, "automatik-erledigt");
@@ -295,7 +331,7 @@ async function main() {
     assert.equal(w.arbeit, 1); assert.equal(w.reservierungen, 3); assert.equal(w.frei, 7);
   });
   await check("Startfehler stoppt die restlichen sieben Termine vor jeder weiteren Reservierung", async () => {
-    const w = welt();
+    const w = welt(); w.setze("2026-11-11T02:00:00Z");
     await w.gate(async () => { w.verbraucht = 1; w.laeufe = [w.run("failed", "planung-einreihung-nicht-bestaetigt")]; return { ok: false }; });
     for (let i = 0; i < 7; i++) {
       w.weiter(15 * 60000); assert.equal((await w.gate(() => assert.fail("kein Fehler-Retry"))).grund, "automatik-startfehler");

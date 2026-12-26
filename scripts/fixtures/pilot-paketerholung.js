@@ -68,7 +68,7 @@ function pruefeTag(bericht, ersterTag, original) {
         && vormittag.briefing.nurStandSichtbar && isDeepStrictEqual(vormittag.fehler, ["quellenversorgung-unvollstaendig"])
         : vollstaendigGelesen(vormittag))
       && isDeepStrictEqual(vormittag.briefing.informationsluecken, morgenluecken),
-    gleicheFaelligkeit: Boolean(plenum?.belegHash && plenum.urspruenglichFaelligAm === new Date(tagesbeginn).toISOString()
+    gleicheFaelligkeit: Boolean(plenum?.belegHash && plenum.urspruenglichFaelligAm === `${bericht.tag}T00:00:00.000Z`
       && plenum.abruf === "terminstand" && plenum.verspaetet === ersterTag
       && (ersterTag ? Date.parse(plenum.direktabrufBestaetigtAm) > frist : Date.parse(plenum.direktabrufBestaetigtAm) < frist)),
     erholungImKundenstart: alle.slice(1).every(vollstaendigGelesen)

@@ -27,7 +27,7 @@ async function main() {
       res.on("end", () => resolve({ status: res.statusCode, json: JSON.parse(body) }));
     }); req.on("error", reject);
   });
-  let zeit = Date.parse("2026-11-09T03:15:00Z"), leaseBis = 0, reservations = 0, workers = 0, initial = 0, resume = 0, retry = 0;
+  let zeit = Date.parse("2026-11-09T02:15:00Z"), leaseBis = 0, reservations = 0, workers = 0, initial = 0, resume = 0, retry = 0;
   const counts = new Map(); let planVorhanden = false, queueReady = true;
   try {
     ersetze(tenantContext, "resolveActiveTenant", async () => assert.fail("kein Mandatsread vor Fensterzulassung"));
@@ -138,7 +138,7 @@ async function main() {
       const r = await request("/api/cron/crawl"); assert.equal(r.json.grund, "ausserhalb-quellenarbeitsfenster"); assert.equal(reservations, vorher);
     });
     await check("unvollstaendiger Plan laesst nur Quellen/Verstehen zu, keine Kundenausgabe", async () => {
-      zeit = Date.parse("2026-11-09T03:45:00Z");
+      zeit = Date.parse("2026-11-09T02:45:00Z");
       ersetze(pipeline, "setzePlanungFort", async () => ({ ok: false, neuGeplant: false, ausstehend: 7,
         tagesplan: { plaetze: 3 }, grund: "planung-zeitbudget" }));
       ersetze(pipeline, "arbeite", async o => {

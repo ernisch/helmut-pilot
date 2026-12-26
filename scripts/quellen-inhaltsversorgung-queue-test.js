@@ -855,13 +855,11 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.equal(result.ok, true);
     const abrufe = jobs.filter(j => j.jobType === "source_fetch");
     assert.equal(abrufe.length, 4);
-    const tagesbeginn = require("../lib/helmut/quellen-tagesbetrieb").betriebstag(morgen).startMs;
     for (const quelle of [...medien, iRights]) {
       const zuQuelle = abrufe.filter(j => j.payload.quelle.id === quelle.id);
       assert.equal(zuQuelle.length, 1);
       assert.equal(zuQuelle[0].tenantId, null);
-      assert.equal(zuQuelle[0].dueAt, new Date(tagesbeginn).toISOString());
-      assert.ok(Date.parse(zuQuelle[0].dueAt) <= morgen);
+      assert.equal(zuQuelle[0].dueAt, new Date(morgen).toISOString());
       assert.equal(zuQuelle[0].priority, 55);
     }
     assert.equal(abrufe.find(j => j.payload.quelle.id === fremd.id).priority, 100);
