@@ -26,6 +26,8 @@ delete process.env.HELMUT_PROFILE_DB_EXCLUSIVE;
 const storage = require("../lib/helmut/storage");
 const { runReverseBackfill } = require("./profile-relational-backfill");
 const { testPoliticianOne, testPoliticianTwo } = require("./fixtures/test-profiles");
+const assert = require("node:assert/strict");
+const http = require("node:http");
 
 let pass = 0;
 let fail = 0;
@@ -94,7 +96,11 @@ async function fakeFetch(url, options = {}) {
       mandateTable.set(body.user_id, { ...existing, ...body, updated_at: "2026-07-20T00:00:00Z" });
       return minimal ? makeRes(204, null) : makeRes(200, [mandateTable.get(body.user_id)]);
     }
-    if (method === "GET") return makeRes(200, [...mandateTable.values()]);
+    if (method === "GET") {
+      const filter = new URL(u).searchParams.get("user_id");
+      const rows = [...mandateTable.values()];
+      return makeRes(200, filter ? rows.filter(row => `eq.${row.user_id}` === filter) : rows);
+    }
   }
 
   return makeRes(200, []);
@@ -105,6 +111,169 @@ function blobWrites() { return blobCalls().filter((c) => ["POST", "PATCH"].inclu
 function endpointHit(re, methodFilter) { return calls.some((c) => re.test(c.path) && (!methodFilter || c.method === methodFilter)); }
 function findCall(re, methodFilter) { return calls.find((c) => re.test(c.path) && (!methodFilter || c.method === methodFilter)); }
 function reset() { calls = []; }
+
+async function pruefeAdminMandatsstart(fetchLocal) {
+  const accounts = require("../lib/helmut/accounts");
+  const { pruefeImport, zuHelmutProfil, VERTRAGSVERSION } = require("../lib/helmut/profil-import");
+  const { resolveProfilePackages, isActivationEligible } = require("../lib/helmut/quellenarchitektur/profile-packages");
+  const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
+  const { buildAbdeckungspruefung } = require("../lib/helmut/quellenarchitektur/abdeckungspruefung");
+  const { buildRelationalCrawlPlan, planQuellenFuerProfil } = require("../lib/helmut/quellenarchitektur/source-mode");
+  const { personNewsSource } = require("../lib/helmut/scheduler");
+  const { kompiliereQuellenbedarf } = require("../lib/helmut/source-demand");
+
+  process.env.HELMUT_AUTH_MODE = "accounts";
+  process.env.HELMUT_OP03_HOSTED = "1";
+  process.env.HELMUT_PROFILE_DB_EXCLUSIVE = "1";
+  const server = http.createServer(require("../server"));
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  try {
+    const basis = `http://127.0.0.1:${server.address().port}`;
+    const login = { email: "admin-mandatsstart@test.invalid", password: "Synthetic-Mandatsstart-123!" };
+    await accounts.createUser({ ...login, name: "Synthetische Prüfverwaltung", role: "admin" });
+    const anmelden = await fetchLocal(`${basis}/api/auth/login`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(login)
+    });
+    assert.equal(anmelden.status, 200);
+    const cookie = anmelden.headers.get("set-cookie").split(";")[0];
+    const csrf = await fetchLocal(`${basis}/api/security/csrf`, { headers: { cookie } });
+    const token = (await csrf.json()).token;
+    const anfrage = (route, body) => fetchLocal(`${basis}${route}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { cookie, "x-csrf-token": token, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const faelle = [
+      {
+        key: "bund-finanzen", partei: "CDU", fraktion: "CDU/CSU", land: "Berlin", wahlkreis: "Berlin-Reinickendorf",
+        ausschuss: "Finanzausschuss", thema: "Steuerpolitik", pakete: ["partei-cdu-bund", "fach-finanzen", "regional-berlin"]
+      },
+      {
+        key: "brandenburg-bildung", partei: "SPD", fraktion: "SPD", land: "Brandenburg", wahlkreis: "Potsdam I",
+        ausschuss: "Ausschuss für Bildung, Jugend und Sport", thema: "Bildung",
+        pakete: ["brandenburg-basis", "partei-spd-brandenburg", "fach-bildung-familie-senioren-frauen-jugend", "regional-brandenburg"]
+      },
+      {
+        key: "bund-gesundheit", partei: "CDU", fraktion: "CDU/CSU", land: "Berlin", wahlkreis: "Berlin-Lichtenberg",
+        ausschuss: "Ausschuss für Gesundheit", thema: "Gesundheit", pakete: ["partei-cdu-bund", "fach-gesundheit", "regional-berlin"]
+      }
+    ];
+    const profile = [];
+    for (const fall of faelle) {
+      const id = `test-mdb-mandatsstart-${fall.key}`;
+      const landtag = fall.land === "Brandenburg";
+      const quellHost = landtag ? "www.landtag.brandenburg.de" : "www.bundestag.de";
+      const roh = { mandatsId: id, vollname: `Fiktives Mandat ${fall.key}`, partei: fall.partei, fraktion: fall.fraktion,
+        parlament: landtag ? "landtag-brandenburg" : "bundestag", bundesland: fall.land, wahlkreis: fall.wahlkreis,
+        ausschuesse: [fall.ausschuss], berichterstatterThemen: [fall.thema], themen: [fall.thema], aktiv: false,
+        funktionen: [landtag ? "Landtagsabgeordneter" : "Bundestagsabgeordneter"],
+        offizielleQuellen: [{ art: "parlament-profil", url: `https://${quellHost}/SYNTHETISCH/${id}` }] };
+      const importErgebnis = pruefeImport({ version: VERTRAGSVERSION, profile: [roh] });
+      assert.equal(importErgebnis.ok, true, JSON.stringify(importErgebnis.fehler));
+      assert(importErgebnis.ergebnisse[0].warnungen.some(w => w.code === "quelle-synthetisch"));
+
+      const konto = await anfrage("/api/admin/users", { email: `${id}@test.invalid`, name: roh.vollname,
+        politicianId: id, role: "abgeordneter", active: false });
+      assert.equal(konto.status, 200);
+      const kontoDaten = await konto.json();
+      assert.equal(kontoDaten.politicianId, id);
+      assert.equal(kontoDaten.active, false);
+      assert.equal(kontoDaten.inviteUrl, undefined);
+
+      const route = `/api/admin/profile/${id}`;
+      const privat = `private-leitfrage-${fall.key}`;
+      const gespeichert = await anfrage(route, { ...zuHelmutProfil(roh), mainQuestion: privat });
+      assert.equal(gespeichert.status, 200, gespeichert.ok ? undefined : await gespeichert.text());
+      const lesung = await anfrage(route);
+      assert.equal(lesung.status, 200);
+      const gelesen = (await lesung.json()).profile;
+      assert.deepEqual([gelesen.id, gelesen.parliamentType, gelesen.party, gelesen.faction, gelesen.state, gelesen.constituency,
+        gelesen.committees, gelesen.reportingTopics, gelesen.mainQuestion, gelesen.profileActive],
+      [id, landtag ? "Landtag" : "Bundestag", fall.partei, fall.fraktion, fall.land, fall.wahlkreis,
+        [fall.ausschuss], [fall.thema], privat, false]);
+      assert(!isActivationEligible(gelesen));
+      const pakete = resolveProfilePackages(gelesen);
+      assert(pakete.all.includes("bund-basis"));
+      for (const paket of fall.pakete) assert(pakete.all.includes(paket), `${id}: ${paket} fehlt`);
+      profile.push(gelesen);
+    }
+
+    const landesprofil = profile[1];
+    const route = `/api/admin/profile/${landesprofil.id}`;
+    assert.equal((await anfrage(route, { faction: "AfD" })).status, 403);
+    assert.equal((await (await anfrage(route)).json()).profile.faction, "SPD");
+    assert.equal((await anfrage(route, { party: "Sozialdemokratische Partei Deutschlands" })).status, 200);
+    const langname = (await (await anfrage(route)).json()).profile;
+    assert.equal(langname.faction, "SPD");
+    assert(resolveProfilePackages(langname).all.includes("partei-spd-brandenburg"));
+    assert.equal((await anfrage(route, { faction: "" })).status, 200);
+    const offen = (await (await anfrage(route)).json()).profile;
+    assert.equal(mandateTable.get(landesprofil.id).fraktion, null);
+    assert.equal(offen.faction, "");
+    assert(!isActivationEligible(offen));
+    assert.equal(resolveProfilePackages(offen).diagnostics.landespartei.status, "zuordnung_offen");
+    assert(!resolveProfilePackages(offen).all.includes("partei-spd-brandenburg"));
+    assert.equal((await anfrage(route, { faction: "SPD" })).status, 200);
+    assert.equal((await anfrage(route, { party: "CDU" })).status, 200);
+    const gewechselt = (await (await anfrage(route)).json()).profile;
+    assert.equal(gewechselt.party, "CDU");
+    assert.equal(gewechselt.faction, "");
+    assert.equal(resolveProfilePackages(gewechselt).diagnostics.landespartei.status, "zuordnung_offen");
+    assert.equal((await anfrage(route, { party: "SPD", faction: "SPD" })).status, 200);
+    const bestaetigt = (await (await anfrage(route)).json()).profile;
+    assert(resolveProfilePackages(bestaetigt).all.includes("partei-spd-brandenburg"));
+
+    // Ein alter, explizit ausgeschlossener Wert darf durch ein Teilupdate nicht verschwinden.
+    mandateTable.get(landesprofil.id).fraktion = "AfD";
+    assert.equal((await anfrage(route, { party: "CDU" })).status, 403);
+    assert.equal(mandateTable.get(landesprofil.id).fraktion, "AfD");
+
+    const bundesRoute = `/api/admin/profile/${profile[0].id}`;
+    assert.equal((await anfrage(bundesRoute, { party: "Christlich Demokratische Union Deutschlands" })).status, 200);
+    const union = (await (await anfrage(bundesRoute)).json()).profile;
+    assert.deepEqual([union.party, union.faction], ["Christlich Demokratische Union Deutschlands", "CDU/CSU"]);
+    assert(resolveProfilePackages(union).all.includes("partei-cdu-bund"));
+
+    // Nur in der reinen Vorschau rechnen die Profile mit Teilnahme.
+    const vorschau = profile.map(p => ({ ...p, profileActive: true }));
+    const katalog = buildFullModel();
+    const jetztMs = Date.parse("2026-12-26T06:00:00+01:00");
+    const abdeckung = buildAbdeckungspruefung({ catalog: katalog, profiles: vorschau, documents: [], now: jetztMs });
+    const belege = new Map(abdeckung.packages.map(p => [p.key, p]));
+    assert.equal(belege.get("regional-berlin").pathCount, 0);
+    assert(belege.get("regional-brandenburg").missingClasses.includes("wahlkreismedien"));
+    assert(belege.get("partei-cdu-bund").missingClasses.includes("bundestagsfraktionen"));
+    assert.deepEqual(belege.get("partei-spd-brandenburg").missingClasses, ["partei_pilot", "fraktion_pilot"]);
+    assert(belege.get("fach-gesundheit").unprovenClasses.includes("fachmedien"));
+    assert(belege.get("fach-bildung-familie-senioren-frauen-jugend").unprovenClasses.includes("fachmedien"));
+
+    const bundesprofile = vorschau.filter(p => p.parliamentType === "Bundestag");
+    const plan = buildRelationalCrawlPlan({ ...katalog, profiles: bundesprofile, env: {} });
+    const bedarf = await kompiliereQuellenbedarf({ profile: bundesprofile,
+      quellenFuerProfil: p => [personNewsSource(p), ...planQuellenFuerProfil(plan, p)],
+      jetztMs, env: {} });
+    assert.deepEqual(bedarf.fehlerhafteProfile, []);
+    const geteilt = bedarf.auftraege.filter(job => job.payload.quelle.id === "bundestag");
+    assert.equal(geteilt.length, 1);
+    assert.equal(geteilt[0].tenantId, null);
+    assert.equal(geteilt[0].payload.angefordertVon, 2);
+    const person = bedarf.auftraege.filter(job => job.tenantId !== null);
+    assert.equal(person.length, 4);
+    assert.equal(new Set(person.map(job => job.idempotencyKey)).size, 4);
+    for (const p of bundesprofile) {
+      assert.equal(person.filter(job => job.tenantId === p.id).length, 2);
+    }
+    assert(profile.every(p => mandateTable.get(p.id).aktiv === false));
+    assert.doesNotMatch(JSON.stringify(bedarf.auftraege), /private-leitfrage-/);
+    check("Admin-Mandatsstart: drei inaktive SQL-Profile, offene und gesperrte Fraktion sowie geteilte und persönliche Abrufe geprüft", true);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
 
 (async () => {
   const originalFetch = globalThis.fetch;
@@ -251,6 +420,7 @@ function reset() { calls = []; }
     check("Nach Reverse-Backfill ist das Profil blob-only wieder sichtbar", healed && healed.party === "Testpartei Alpha");
 
     process.env.HELMUT_PROFILE_DB_MODE = "1";
+    await pruefeAdminMandatsstart(originalFetch);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -260,4 +430,4 @@ function reset() { calls = []; }
   if (fail === 0) { console.log(`${pass}/${total} Exklusiv-Store-Assertions erfolgreich.`); process.exit(0); }
   console.log(`${pass}/${total} erfolgreich, ${fail} fehlgeschlagen.`);
   process.exit(1);
-})();
+})().catch(error => { console.error(error); process.exitCode = 1; });

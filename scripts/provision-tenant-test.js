@@ -50,6 +50,10 @@ async function countProfiles(id) {
 
 (async () => {
   try {
+    const offen = provisioning.buildProfile(specA, { aktiv: false });
+    check("Provisionierung leitet aus bekannter Partei keine Fraktion ab",
+      offen.party === "SPD" && offen.faction === "" && offen.profileActive === false);
+
     // ── 1) Provisionierung A: vollständig, bereit, Pakete abgeleitet ───────────
     const r1 = await provisioning.provisionTenant(specA, {}, { neuAktiv: true });
     check("A provisioniert (ok, created)", r1.ok === true && r1.created === true, JSON.stringify(r1.reason || r1.errors));
@@ -189,6 +193,77 @@ async function countProfiles(id) {
     check("Provisionierungs-Protokoll enthält KEINE volle E-Mail (nur maskiert)",
       !protokollText.includes("geheim.person@synthetic.test") && protokollText.includes("@synthetic.test"));
     await provisioning.teardownTenant("prot-mail-synthetic");
+
+    const landSpec = { ...specA, id: "prov-land-wechsel-synthetic", email: "land-wechsel@synthetic.test",
+      parliamentType: "Landtag", faction: "SPD" };
+    const inaktiv = { neuAktiv: false };
+    const land = await provisioning.provisionTenant(landSpec, {}, inaktiv);
+    check("Inaktiver Landesbestand ist mit SPD-Fraktion provisioniert", land.ok
+      && (await storage.getProfile(landSpec.id))?.faction === "SPD");
+    const alias = await provisioning.provisionTenant({ ...landSpec, party: "Sozialdemokraten", faction: undefined }, {}, inaktiv);
+    check("Gleichbleibende Partei in anderer Schreibweise behält die bekannte Fraktion", alias.ok
+      && (await storage.getProfile(landSpec.id))?.faction === "SPD");
+    const langname = await provisioning.provisionTenant({ ...landSpec, party: "Sozialdemokratische Partei Deutschlands",
+      faction: undefined }, {}, inaktiv);
+    check("Amtlicher Langname behält Fraktion und Landesparteipaket",
+      langname.ok && (await storage.getProfile(landSpec.id))?.faction === "SPD"
+      && langname.packages.optional.includes("partei-spd-berlin"));
+    const wechsel = await provisioning.provisionTenant({ ...landSpec, party: "Bündnis 90/Die Grünen", faction: undefined }, {}, inaktiv);
+    const gelesen = await storage.getProfile(landSpec.id);
+    check("Parteiwechsel ohne neue Fraktion hält die Landeszuordnung offen", wechsel.ok
+      && gelesen.party === "Bündnis 90/Die Grünen" && gelesen.faction === "" && gelesen.profileActive === false
+      && wechsel.packages.diagnostics.landespartei.status === "zuordnung_offen");
+    const parteiUndFraktion = await provisioning.provisionTenant({ ...landSpec, party: "CDU", faction: "CDU" }, {}, inaktiv);
+    check("Parteiwechsel mit ausdrücklicher neuer Fraktion bindet das passende Landesparteipaket",
+      parteiUndFraktion.ok && (await storage.getProfile(landSpec.id))?.faction === "CDU"
+      && parteiUndFraktion.packages.optional.includes("partei-cdu-berlin"));
+
+    const bundSpec = { ...specA, id: "prov-bund-langname-synthetic", email: "bund-langname@synthetic.test",
+      faction: "SPD" };
+    const spdLang = "Sozialdemokratische Partei Deutschlands";
+    check("Inaktiver Bundestagsbestand mit bestätigter SPD-Fraktion angelegt",
+      (await provisioning.provisionTenant(bundSpec, {}, inaktiv)).ok);
+    const bundAlias = await provisioning.provisionTenant({ ...bundSpec, party: spdLang, faction: undefined }, {}, inaktiv);
+    const bundGelesen = await storage.getProfile(bundSpec.id);
+    check("Bundestagsreife lässt die SPD-Langform mit bisheriger SPD-Fraktion zu",
+      bundAlias.ok && bundGelesen.party === spdLang && bundGelesen.faction === "SPD" && bundGelesen.profileActive === false,
+      JSON.stringify(bundAlias.errors || bundAlias.reason || null));
+
+    const mitPeriode = "SPD (Bundestag 2025 - 2029)";
+    check("Bundestagsbestand akzeptiert die bisherige Fraktion mit Wahlperiodenzusatz",
+      (await provisioning.provisionTenant({ ...bundSpec, faction: mitPeriode }, {}, inaktiv)).ok);
+    const bundPeriode = await provisioning.provisionTenant({ ...bundSpec, party: spdLang, faction: undefined }, {}, inaktiv);
+    const periodeGelesen = await storage.getProfile(bundSpec.id);
+    check("SPD-Langform erhält beim Wiederholungslauf den Fraktionsrohwert mit Wahlperiodenzusatz",
+      bundPeriode.ok && periodeGelesen.party === spdLang && periodeGelesen.faction === mitPeriode,
+      JSON.stringify(bundPeriode.errors || bundPeriode.reason || null));
+
+    const widerspruch = await provisioning.provisionTenant({ ...bundSpec, party: spdLang, faction: "CDU/CSU" }, {}, inaktiv);
+    check("Bundestagsreife blockiert echten Widerspruch vor dem Speichern",
+      widerspruch.reason === "bundestagsprofil-nicht-bereit"
+      && widerspruch.errors.some(fehler => fehler.startsWith("Widerspruch: party/faction"))
+      && (await storage.getProfile(bundSpec.id))?.faction === mitPeriode);
+    const gemischt = await provisioning.provisionTenant({ ...bundSpec, party: spdLang,
+      faction: "SPD (Bundestag 2025 - 2029, CDU)" }, {}, inaktiv);
+    check("Weitere Angaben in der Klammer werden nicht als Wahlperiodenzusatz akzeptiert",
+      gemischt.reason === "bundestagsprofil-nicht-bereit" && (await storage.getProfile(bundSpec.id))?.faction === mitPeriode);
+    const cduLang = "Christlich Demokratische Union Deutschlands";
+    const unionsfraktion = "CDU/CSU (Bundestag 2025 - 2029)";
+    check("Bundestagsbestand akzeptiert die bestätigte CDU/CSU-Fraktion mit Wahlperiodenzusatz",
+      (await provisioning.provisionTenant({ ...bundSpec, party: "CDU", faction: unionsfraktion }, {}, inaktiv)).ok);
+    const union = await provisioning.provisionTenant({ ...bundSpec, party: cduLang, faction: undefined }, {}, inaktiv);
+    const unionGelesen = await storage.getProfile(bundSpec.id);
+    check("CDU-Partei und bestätigte gemeinsame CDU/CSU-Fraktion bleiben getrennt",
+      union.ok && union.packages.optional.includes("partei-cdu-bund")
+      && unionGelesen.party === cduLang && unionGelesen.faction === unionsfraktion);
+
+    const offenBund = await provisioning.provisionTenant({ ...bundSpec, party: "SPD", faction: undefined }, {}, inaktiv);
+    const offenGelesen = await storage.getProfile(bundSpec.id);
+    check("Ein unklarer Bundestagsstand bleibt mit offener Fraktion inaktiv",
+      offenBund.ok && offenGelesen.party === "SPD" && offenGelesen.faction === "" && offenGelesen.profileActive === false);
+    const gesperrt = await provisioning.provisionTenant({ ...bundSpec, faction: "AfD" }, {}, inaktiv);
+    check("Ausgeschlossene Fraktion wird in der Provisionierung vor dem Speichern gesperrt",
+      gesperrt.reason === "spec-invalid" && (await storage.getProfile(bundSpec.id))?.faction === "");
   } finally {
     guarded.forEach((f, i) => {
       if (backups[i] != null) fs.writeFileSync(f, backups[i]);

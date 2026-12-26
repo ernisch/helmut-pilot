@@ -85,6 +85,18 @@ Nur nach Betreiberfreigabe.
 - Alte Entwürfe [#1774](https://github.com/ernisch/helmut-pilot/pull/1774), [#1678](https://github.com/ernisch/helmut-pilot/pull/1678) und [#1829](https://github.com/ernisch/helmut-pilot/pull/1829) fertigstellen oder schließen.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
+## Paket 3 · Mandatsstart für das Januargespräch
+
+Branch `orchestrator/mandats-onboarding/fraktionszuordnung`, Basis `25f2c389`.
+Die Profilanlage und der Quellenresolver sind mit drei inaktiven synthetischen
+Admin-Profilen geprüft. Der Diff entfernt die nachgewiesenen Fraktionsersatzwerte
+im Profilbauer und SQL-Mapping und hält die Zuordnung bei einem Parteiwechsel
+ohne neue Fraktionsangabe offen. Amtliche Langformen erhalten die bestätigte
+Fraktion auch im Bundestags-Reifegate. [Lokale Belege, offene Quellen und Baselinebefund](betrieb/mandatsstart-paket-3-20261226.md).
+Nächster Schritt ist die zentrale unabhängige Abnahme am PR-Kopf und der Abgleich
+der Pflichtchecks. Historische gleichlautende Partei- und Fraktionsangaben vor
+Freigabe amtlich prüfen. Keine Produktivaktivierung erfolgt.
+
 ## Am Ende jeder Aufgabe
 
 Diese Seite im selben PR wie die Arbeit (bei Unterbrechung sofort) aktualisieren: Erledigtes streichen, Arbeitsstand, betroffenen Branch/Commit, offene Änderungen, Prüfergebnisse, Blocker und nächsten konkreten Schritt eintragen. So formulieren, dass eine andere KI die Arbeit ohne Kenntnis vorheriger Chatverläufe übernehmen kann. Keine langen Berichte oder doppelten Statuslisten; Details in verlinkte Belege auslagern, Seite kompakt halten. Dieselben Dateien nicht parallel bearbeiten.
