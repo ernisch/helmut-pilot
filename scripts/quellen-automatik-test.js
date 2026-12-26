@@ -314,6 +314,10 @@ async function main() {
     assert.equal(require("../lib/helmut/quellen-tagesbetrieb").planfensterTag(
       { tag: "2026-12-26", tagesplan: null, auftraege: [] }, jetztMs), null,
     "mehrdeutiges Legacy-Manifest ohne Fensterinfo wird nicht geraten");
+    assert.equal(require("../lib/helmut/quellen-tagesbetrieb").planfensterTag(
+      { tag: "2026-12-26", tagesplan: null, auftraege: [
+        { freshnessWindow: "2026-12-25T16Z" }, { freshnessWindow: "2026-12-24T16Z" }] }, jetztMs), null,
+    "mehrere unterschiedliche Fenstertage werden nicht geraten");
   });
   await check("Legacy-Pending ohne tagesplan.tag und ohne Fensterinfo wird um 00:15 Berlin fail-closed", async () => {
     const P = require("../lib/helmut/scalable-pipeline");
@@ -321,7 +325,13 @@ async function main() {
     const jetztMs = Date.parse("2026-12-25T23:15:00Z");
     const manifest = { tag: "2026-12-26", tagesplan: null, version: 1,
       auftraege: [{ jobType: "document_understanding", idempotencyKey: "pending-only",
-        payload: { dokumentIds: ["rd-" + "c".repeat(64)] }, tenantId: null, maxAttempts: 3, priority: 80 }],
+        payload: { dokumentIds: ["rd-" + "c".repeat(64)] }, tenantId: null, maxAttempts: 3, priority: 80 },
+      { jobType: "source_fetch", idempotencyKey: "quelle-a", tenantId: null, priority: 100,
+        maxAttempts: 5, freshnessWindow: "2026-12-25T16Z",
+        payload: { art: "geteilt", quelle: { id: "qa" } } },
+      { jobType: "source_fetch", idempotencyKey: "quelle-b", tenantId: null, priority: 100,
+        maxAttempts: 5, freshnessWindow: "2026-12-24T16Z",
+        payload: { art: "geteilt", quelle: { id: "qb" } } }],
       cursor: 0, zustand: "offen", manifestHash: "a".repeat(64) };
     const enqueued = [];
     const journal = {
