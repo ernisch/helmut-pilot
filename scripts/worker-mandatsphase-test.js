@@ -309,5 +309,30 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(r2.erledigt, 1);
     A.equal(w2.q.hole(analyse.id).status, "erledigt");
   });
+  await test("Alter heute nicht beobachteter Pflichtrest beendet die Pflichtanalysephase nicht", async () => {
+    const w = welt();
+    w.setze && w.setze("2026-11-13T03:30:00Z");
+    if (!w.setze) w.weiter(Date.parse("2026-11-13T03:30:00Z") - w.now());
+    const alt = await enqueue(w, "document_understanding", 35, { freshnessWindow: "2026-11-12T00Z" });
+    const morgen = await enqueue(w, "document_understanding", 40, { freshnessWindow: "2026-11-13T00Z" });
+    const gesehen = [];
+    w.deps.handler = { document_understanding: async a => { gesehen.push(a.id); return { ok: true }; } };
+    const r = await w.run({ ganztags: true, typen: ["document_understanding"], tagesplan: { tag: "2026-11-13" } });
+    A.deepEqual(gesehen, [morgen.id]);
+    A.notEqual(w.q.hole(morgen.id).status, "wartend");
+    A.equal(w.q.hole(alt.id).status, "wartend");
+    A.equal(r.bilanzen.some(b => b.zurueckgestellt > 0), true);
+  });
+  await test("Worker-Fallback ohne tagesplan.tag nutzt um 00:15 Berlin denselben Vortags-UTC-Beobachtungstag", async () => {
+    const w = welt();
+    w.weiter(Date.parse("2026-12-25T23:15:00Z") - w.now());
+    const job = await enqueue(w, "document_understanding", 40, { freshnessWindow: "2026-12-25T16Z" });
+    const gesehen = [];
+    w.deps.handler = { document_understanding: async a => { gesehen.push(a.id); return { ok: true }; } };
+    const r = await w.run({ ganztags: true, typen: ["document_understanding"], tagesplan: null });
+    A.deepEqual(gesehen, [job.id]);
+    A.equal(w.q.hole(job.id).status, "erledigt");
+    A.equal(r.bilanzen.some(b => b.erledigt === 1), true);
+  });
   console.log(`${count}/${count} neue Worker-Mandatsphasen-Gruppen bestanden; keine externen Aufrufe.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

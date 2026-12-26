@@ -281,6 +281,62 @@ async function main() {
     assert.equal(enqueued.length, 1);
     assert.equal(enqueued[0].freshnessWindow, "2026-12-25T00Z");
   });
+  await check("Legacy-Manifest ohne tagesplan.tag leitet um 00:15 Berlin denselben UTC-Fenstertag aus gebundenen Fenstern ab", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const env = { ...ENV, HELMUT_SCALABLE_PIPELINE: "on" };
+    const jetztMs = Date.parse("2026-12-25T23:15:00Z");
+    let manifest = { tag: "2026-12-26", tagesplan: null, version: 1,
+      auftraege: [{ jobType: "source_fetch", idempotencyKey: "quelle-1", tenantId: null,
+        priority: 100, maxAttempts: 5, freshnessWindow: "2026-12-25T16Z",
+        payload: { art: "geteilt", quelle: { id: "q" } } },
+      { jobType: "document_understanding", idempotencyKey: "pending-1",
+        payload: { dokumentIds: ["rd-" + "b".repeat(64)] }, tenantId: null, maxAttempts: 3, priority: 80 }],
+      cursor: 0, zustand: "offen", manifestHash: "e".repeat(64) };
+    const enqueued = [];
+    const journal = {
+      lesen: async tag => tag === "2026-12-26" ? manifest : null,
+      offene: async () => ({ plaene: [], weitereVorhanden: false }),
+      bewegeCursor: async (tag, vor, cursor) => {
+        manifest = { ...vor, cursor, zustand: cursor === vor.auftraege.length ? "fertig" : "offen",
+          manifestHash: "f".repeat(64) };
+        return manifest;
+      }
+    };
+    const r = await P.setzePlanungFort({ jetztMs, planungsDeadlineMs: jetztMs + 60000,
+      darfNeuPlanen: true, ganztags: true, env, deps: { planungsrest: journal, now: () => jetztMs,
+        enqueue: async job => { enqueued.push(job); return { verfuegbar: true, neu: true,
+          id: "00000000-0000-4000-8000-00000000000" + (enqueued.length % 10) }; } } });
+    assert.equal(r.ok, true);
+    assert.equal(r.planfensterTag, "2026-12-25");
+    assert.equal(enqueued[1].freshnessWindow, "2026-12-25T00Z");
+    const W = require("../lib/helmut/quellen-warteschlangenlauf");
+    assert.equal(W.tagesplanMitFenster({ tag: "2026-12-25" }, r).tag, "2026-12-25");
+    assert.equal(require("../lib/helmut/quellen-tagesbetrieb").planfensterTag(
+      { tag: "2026-12-26", tagesplan: null, auftraege: [] }, jetztMs), null,
+    "mehrdeutiges Legacy-Manifest ohne Fensterinfo wird nicht geraten");
+  });
+  await check("Legacy-Pending ohne tagesplan.tag und ohne Fensterinfo wird um 00:15 Berlin fail-closed", async () => {
+    const P = require("../lib/helmut/scalable-pipeline");
+    const env = { ...ENV, HELMUT_SCALABLE_PIPELINE: "on" };
+    const jetztMs = Date.parse("2026-12-25T23:15:00Z");
+    const manifest = { tag: "2026-12-26", tagesplan: null, version: 1,
+      auftraege: [{ jobType: "document_understanding", idempotencyKey: "pending-only",
+        payload: { dokumentIds: ["rd-" + "c".repeat(64)] }, tenantId: null, maxAttempts: 3, priority: 80 }],
+      cursor: 0, zustand: "offen", manifestHash: "a".repeat(64) };
+    const enqueued = [];
+    const journal = {
+      lesen: async tag => tag === "2026-12-26" ? manifest : null,
+      offene: async () => ({ plaene: [], weitereVorhanden: false }),
+      bewegeCursor: async () => assert.fail("fail-closed darf den Cursor nicht bewegen")
+    };
+    const r = await P.setzePlanungFort({ jetztMs, planungsDeadlineMs: jetztMs + 60000,
+      darfNeuPlanen: true, ganztags: true, env, deps: { planungsrest: journal, now: () => jetztMs,
+        enqueue: async job => { enqueued.push(job); return { verfuegbar: true, neu: true }; } } });
+    assert.equal(r.ok, false);
+    assert.equal(r.grund, "planung-fenster-tag-unbestimmt");
+    assert.equal(r.planfensterTag, null);
+    assert.equal(enqueued.length, 0);
+  });
   await check("Nur-Titel-Nachschau ist erst ab Fälligkeit Arbeit für die Automatik", async () => {
     const w = welt(); w.fertig();
     const titel = { id: "video", job_type: "document_understanding", status: "wartend",

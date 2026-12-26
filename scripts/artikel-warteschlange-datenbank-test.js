@@ -209,10 +209,41 @@ const E = require("../lib/helmut/quellen-auszug");
     A.equal(weiterBlockiertZeile.last_error, entblocktSperre);
     A.equal(Date.parse(weiterBlockiertZeile.due_at), entblocktDue);
 
+    // 04:30 Berlin (03:30 UTC) mit 00:15-Plan: Der Planfenster-Claim muss die
+    // gebundene Morgenanalyse (UTC-Vortagsfenster) vor dem konkurrierenden
+    // UTC-Tagesauftrag und dem alten Rest ziehen (echtes PostgreSQL/PostgREST).
+    const claimJetzt = Date.parse("2026-11-13T03:30:00Z");
+    uhr(claimJetzt);
+    const planDoc = artikel("claim-planfenster", claimJetzt, { text, priority: 40 });
+    const utcDoc = artikel("claim-utc-tag", claimJetzt, { text, priority: 35 });
+    const altDoc = artikel("claim-alt-rest", claimJetzt, { text, priority: 35 });
+    const planJob = await normal({ jobType: "document_understanding",
+      idempotencyKey: "claimplan-" + planDoc.d.id, freshnessWindow: "2026-11-12T16Z",
+      tenantId: null, priority: 40, maxAttempts: 5, dueAt: "2026-11-13T00:00:00.000Z",
+      payload: { dokumentIds: [planDoc.d.id] } });
+    const utcJob = await normal({ jobType: "document_understanding",
+      idempotencyKey: "claimplan-" + utcDoc.d.id, freshnessWindow: "2026-11-13T16Z",
+      tenantId: null, priority: 35, maxAttempts: 5, dueAt: "2026-11-13T00:30:00.000Z",
+      payload: { dokumentIds: [utcDoc.d.id] } });
+    const altJob = await normal({ jobType: "document_understanding",
+      idempotencyKey: "claimplan-" + altDoc.d.id, freshnessWindow: "2026-11-11T16Z",
+      tenantId: null, priority: 35, maxAttempts: 5, dueAt: "2026-11-12T00:00:00.000Z",
+      payload: { dokumentIds: [altDoc.d.id] } });
+    A(planJob.verfuegbar && planJob.id && utcJob.id && altJob.id);
+    const planClaim = await db.storage.jobQueueClaimPlanfenster({ owner: "claimplan-0430", limit: 1,
+      leaseMs: 300000, types: ["document_understanding"], fensterTag: "2026-11-12" });
+    A.equal(planClaim.verfuegbar, true);
+    A.deepEqual(planClaim.auftraege.map(j => j.id), [planJob.id]);
+    A.equal((await zustand(planJob.id)).status, "laeuft");
+    A.equal((await zustand(planJob.id)).attempts, 1);
+    A.equal((await zustand(utcJob.id)).status, "wartend");
+    A.equal((await zustand(altJob.id)).status, "wartend");
+    A((await db.storage.jobQueueFinish({ id: planJob.id, owner: "claimplan-0430", ok: true })).uebernommen);
+
     console.log(JSON.stringify({ betriebstage: nachweis, geparkt, verarbeitet, altbestand: saldo.geschlossen,
       videobelegErhalten: true, archivierteAltversionGeparkt: true,
       reaktivierungMitFreigabe: true, reaktivierungMitOriginal: true, ausfallGezieltWiederholt: true,
-      budgetVertagungErhalten: true, spezialauftragErhalten: true, modellaufrufe: 0,
+      budgetVertagungErhalten: true, spezialauftragErhalten: true, planfensterClaim: true, modellaufrufe: 0,
       datenbank: db.konfiguration.postgresVersion, postgrest: db.konfiguration.postgrestVersion }));
   } finally {
     try { await db.stoppe(); } finally {
