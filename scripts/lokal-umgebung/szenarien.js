@@ -3,7 +3,7 @@
 // Katalog reproduzierbarer Fehlerszenarien der lokalen Testumgebung.
 //
 // Kein neues Testsystem: jedes Szenario verweist auf VORHANDENE Tests/Pruefstand-Varianten. Der Katalog
-// bindet sie an den Produktionsvorfall (Beleg in docs/betrieb/) und macht sie einzeln und wiederholbar
+// bindet sie an den dokumentierten Vorfall oder den Vertrag der Stoerungsprobe und macht sie einzeln und wiederholbar
 // ausfuehrbar:  node scripts/helmut-lokal.js szenario <id>   — nach der Reparatur einfach erneut.
 //
 // art "tests":      vorhandene Offline-Suiten (scripts/*-test.js), jeweils ueber scripts/lokal.js
@@ -13,8 +13,8 @@
 // erwartet: "bestanden"          Reparatur-/Regressionsszenario: gruen ist der Sollzustand
 //           "auswirkung-sichtbar" Fehlerinjektion ohne Garantie im Produkt: ein Fehlschlag des Szenario-Vertrags ist die
 //                                 BEOBACHTETE Auswirkung (Befund), kein defekter Lauf; gruen waere die Robustheit
-// ursprung: "vorfall"  = in Production beobachtet und belegt (Beleg-Dokument)
-//           "probe"    = Stoerungsprobe zu einer Cloud-Bedingung; KEIN beobachteter Vorfall
+// ursprung: "vorfall"  = in Production beobachtet und belegt (Betriebsdoku oder PR)
+//           "probe"    = lokaler Vertrags- oder Stoerungstest; kein Beleg fuer einen Produktionsvorfall
 
 const SZENARIEN = Object.freeze([
   { id: "quellenquittung-fremdauftrag-20261209", titel: "Abrufquittung wartet auf fremde Artikelauftraege", ursprung: "vorfall",
@@ -30,7 +30,8 @@ const SZENARIEN = Object.freeze([
     beleg: "docs/betrieb/quellen-originalinhalt-20261208.md", art: "tests",
     tests: ["artikel-versionskonflikt-test.js", "cron-abdeckung-test.js", "quellen-inhaltsversorgung-anschluss-test.js"] },
   { id: "morgenabbruch-0710-20261206", titel: "07:10-Abbruch, fehlendes 07:20-Fenster, unvollstaendiges Tagespaket", ursprung: "vorfall",
-    beleg: "docs/betrieb/morgenversorgung-abbruch-20261206.md", art: "tests", tests: ["quellen-automatik-test.js"] },
+    beleg: "docs/betrieb/morgenversorgung-abbruch-20261206.md", art: "tests",
+    tests: ["quellen-automatik-test.js", "briefing-fenster-checkpoint-test.js", "cron-fairness-test.js", "tagespaket-auslieferung-test.js"] },
   { id: "artikel-dubletten-20261205",
     titel: "Artikelversorgung: drei Dublettenklassen", ursprung: "vorfall",
     beleg: "docs/betrieb/artikelversorgung-dubletten-20261205.md", art: "tests",
@@ -39,7 +40,7 @@ const SZENARIEN = Object.freeze([
     beleg: "docs/betrieb/morgenreparatur-20261128.md", art: "tests", tests: ["morgen-reparatur-replay-test.js"] },
   { id: "auth-cas-schreiblast-20261208", titel: "Kontospeicher: CAS-Schreiblast (mit lokaler Datenbank)", ursprung: "vorfall",
     beleg: "docs/betrieb/auth-cas-schreiblast-20261208.md", art: "tests", tests: ["auth-quellen-kern-datenbank-test.js"], datenbank: true },
-  { id: "bundestag-503-nachholung", titel: "Bundestag-Quelle faellt aus (503) und wird am selben Tag nachgeholt", ursprung: "vorfall",
+  { id: "bundestag-503-nachholung", titel: "Simulierter Bundestag-503: Teilfassung und Nachholung am selben Tag", ursprung: "probe",
     beleg: "docs/betrieb/quellen-monatssimulation-20261125.md", art: "pruefstand", variante: "wiederanlauf" },
   { id: "pilot-morgen-sauber", titel: "Sauberer simulierter Morgen (synthetisches Bundestagsmandat)", ursprung: "probe",
     beleg: "docs/betrieb/quellenpruefstand-20261119.md", art: "pruefstand", variante: "sauberer-morgen" },
@@ -49,10 +50,10 @@ const SZENARIEN = Object.freeze([
     beleg: "docs/betrieb/pilotabnahme-zwei-tage-20261210.md", art: "pruefstand", variante: "pilottage" },
   { id: "morgen-artikelluecke", titel: "Ein gescheiterter Pflichtartikel bei belegter Tagespriorität", ursprung: "probe",
     beleg: "docs/betrieb/quellenquittung-ohne-fremdauftrag-20261209.md", art: "pruefstand", variante: "morgen-artikelluecke" },
-  { id: "pilot-relevanz-vertrag", status: "suite-veraltet", // pilot-e2e-vertrag-test.js seit #1238 (16.11.) rot, nicht in CI; Test veraltet
+  { id: "pilot-relevanz-vertrag",
     titel: "Pilotprofil: Relevanzrangfolge und Entscheidungen (E2E-Vertrag, 97 Pruefungen)", ursprung: "probe",
-    beleg: "docs/betrieb/morgenabnahme-cem-ince-20261208.md", art: "tests", tests: ["pilot-e2e-vertrag-test.js"] },
-  { id: "kapazitaet-zwei-tage", titel: "Zwei Arbeitstage mit 754 Altauftraegen, Speichergrenze, Poolengpass", ursprung: "vorfall",
+    beleg: "docs/roadmap/punkt-25-e2e-nachweis.md", art: "tests", tests: ["matching-pilot-e2e-vertrag-test.js"] },
+  { id: "kapazitaet-zwei-tage", titel: "Zwei simulierte Arbeitstage mit 754 Altauftraegen, Speichergrenze, Poolengpass", ursprung: "probe",
     // NICHT ABSCHLIESSEND AUSGEWERTET: vier Mac-Laeufe (09.12.2026) endeten durch Umgebungsgrenzen (Pruefstand-Zeitgrenze 24 min,
     // dann Test-JWT 1 h), nie durch ein Produktergebnis; ein fuenfter Lauf wurde bewusst abgebrochen. Kein Kapazitaetsbefund.
     status: "nicht-abschliessend-ausgewertet",
@@ -72,7 +73,14 @@ const SZENARIEN = Object.freeze([
   { id: "morgen-ki-503-budget", titel: "Ein KI-503 mit unzureichender Reserve lässt eine Teilfassung stehen", ursprung: "probe", art: "pruefstand",
     variante: "sauberer-morgen", optionen: { kiFehler: "serverfehler:1:3", kiTageslimit: "0.30", kiErwartung: "503-budget" } },
   { id: "db-ausfall-nacht", erwartet: "bestanden", titel: "Supabase-API faellt 03:00-04:00 aus, Serverneustart 03:15", ursprung: "probe", art: "pruefstand",
-    variante: "sauberer-morgen", optionen: { stoerung: "db-ausfall@03:00+4,neustart@03:15" } }
+    variante: "sauberer-morgen", optionen: { stoerung: "db-ausfall@03:00+4,neustart@03:15" } },
+  { id: "quellenautomatik-berliner-betriebstag-20261226", titel: "Berliner Tagesbeginn startet trotz fertigem UTC-Vortagsplan", ursprung: "vorfall",
+    beleg: "https://github.com/ernisch/helmut-pilot/pull/1861", art: "tests",
+    tests: ["quellen-automatik-test.js", "quellen-claimplanfenster-test.js"] },
+  { id: "rki-lizenz-datensatz-20261226", titel: "OAI-Abstract und Lizenz müssen zum selben RKI-Datensatz gehören", ursprung: "probe",
+    beleg: "docs/betrieb/quellen-pruefmatrix-paket-2-20261226.md", art: "tests", tests: ["quellen-fachpublikationen-test.js"] },
+  { id: "mandatsstart-offene-fraktion-20261226", titel: "Fehlende Fraktion bleibt nach Speichern und Parteiwechsel offen", ursprung: "probe",
+    beleg: "docs/betrieb/mandatsstart-paket-3-20261226.md", art: "tests", tests: ["provision-tenant-test.js", "drei-profile-e2e-test.js"] }
 ]);
 
 function finde(id) { return SZENARIEN.find(s => s.id === id) || null; }

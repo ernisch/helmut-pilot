@@ -4,7 +4,7 @@
 // =============================================================================
 // Ein gruener Test beweist nichts, solange nicht gezeigt ist, dass er auch ROT
 // werden kann. Diese Probe nimmt die zentralen Garantien des 25A-Vertrags einzeln
-// zurueck und prueft, dass `pilot-e2e-vertrag-test.js` jede Ruecknahme bemerkt.
+// zurueck und prueft, dass `matching-pilot-e2e-vertrag-test.js` jede Ruecknahme bemerkt.
 //
 // ARBEITSWEISE (Konvention wie 26A/27A): die Arbeitskopie des Repos wird NICHT
 // angefasst — fuer jede Mutation entsteht ein vollstaendiger Abzug in einem
@@ -29,7 +29,7 @@
 
 const { fuehreMutationsprobe } = require("./e2e-mutationsprobe-geruest");
 
-const SUITE = "pilot-e2e-vertrag-test.js";
+const SUITE = "matching-pilot-e2e-vertrag-test.js";
 
 const MATCHING = "lib/helmut/matching.js";
 const AUDIT = "lib/helmut/matching-audit.js";

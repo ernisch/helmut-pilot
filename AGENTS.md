@@ -88,6 +88,14 @@ wiederverwendete Belege so benennen. Historische 500er-Läufe sowie neue
 Production100-/Production500-Lasttests bleiben gesperrt.
 [Technische Prüfvorgaben](CLAUDE.md#6--branches-tests-pull-requests-review)
 
+Jeden bestätigten Programmfehler zuerst lokal reproduzieren, an der Ursache
+beheben und dauerhaft im vorhandenen Prüfablauf regressionsprüfen. Die konkrete
+damalige Bedingung festhalten, etwa Betriebszeitfenster, Eingabe, Datenstand oder
+Schalter und beobachtete Wirkung. Vorfallbeleg und lokale Nachstellung getrennt
+verlinken. Die zugehörige Assertion muss den nachgestellten Fehler vor der
+Korrektur erkennen und danach bestehen. Vorhandene Suiten und den kanonischen
+Prüfplan nutzen. Offene Nachweise und externe Rechte- oder Datenlücken benennen.
+
 ## KI-Auswahl, Schutzgrenzen und Zusammenarbeit
 
 Der Betreiber wählt KI und Denkstufe. Jede eingesetzte KI hält die einheitlichen
