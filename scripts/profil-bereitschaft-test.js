@@ -390,6 +390,40 @@ const vollstaendig = Object.freeze({
   check("23k. Import erhaelt SSW-Mitgliedschaft neben Fraktionslosigkeit",
     kanonisch.party === "SSW" && kanonisch.faction === "Fraktionslos");
 
+  const spdLang = "Sozialdemokratische Partei Deutschlands";
+  const cduLang = "Christlich Demokratische Union Deutschlands";
+  const csuLang = "Christlich-Soziale Union in Bayern";
+  const periode = " (Bundestag 2025 - 2029)";
+  const gemeinsam = "CDU/CSU";
+  const widerspruch = "Widerspruch: party/faction";
+  const zuordnungen = [
+    ["SPD Kurzform", "SPD", "SPD"],
+    ["SPD Langform", spdLang, "SPD"],
+    ["SPD Kurzform mit Fraktionszeitraum", "SPD", `SPD${periode}`],
+    ["SPD Langform mit Fraktionszeitraum", spdLang, `SPD${periode}`],
+    ["CDU Kurzform und gemeinsame Fraktion", "CDU", gemeinsam],
+    ["CDU Langform und gemeinsame Fraktion", cduLang, gemeinsam],
+    ["CDU Langform und gemeinsame Fraktion mit Zeitraum", cduLang, `${gemeinsam}${periode}`],
+    ["CSU Kurzform und gemeinsame Fraktion", "CSU", gemeinsam],
+    ["CSU Langform und gemeinsame Fraktion", csuLang, gemeinsam],
+    ["CSU Langform und gemeinsame Fraktion mit Zeitraum", csuLang, `${gemeinsam}${periode}`],
+    ["CDU widerspricht einer CSU-Einzelfraktion", cduLang, "CSU", widerspruch],
+    ["CSU widerspricht einer CDU-Einzelfraktion", csuLang, "CDU", widerspruch],
+    ["SPD widerspricht der gemeinsamen Fraktion", spdLang, `${gemeinsam}${periode}`, widerspruch],
+    ["CDU widerspricht der SPD-Fraktion", cduLang, `SPD${periode}`, widerspruch],
+    ["Keine neue Fraktion bei offener Angabe", spdLang, ""],
+    ["Fehlende Partei und Fraktion sperren Reife", "", "", "Pflichtangabe fehlt: partei_oder_fraktionslos"],
+    ["Ausgeschlossene Fraktion mit Zeitraum", spdLang, `AfD${periode}`, AFD_GRUND],
+    ["Fraktionslosigkeit bleibt ein bestätigter eigener Status", "SSW", "Fraktionslos"]
+  ];
+  for (const [name, party, faction, blocker] of zuordnungen) {
+    const profil = Object.freeze({ ...vollstaendig, party, faction, profileActive: false });
+    const reife = pruefeNeuaktivierung(profil);
+    check(`24. ${name}`, reife.zutreffend && (blocker
+      ? !reife.zulaessig && reife.fehler.some(fehler => fehler.startsWith(blocker))
+      : reife.zulaessig && reife.fehler.length === 0), JSON.stringify(reife.fehler));
+  }
+
   // ── (20) deterministische und stabile Fehlerausgabe ───────────────────────
   const chaotisch = { ...vollstaendig, committees: ["Zukunftsrat", "Bildung, Forschung und Technikfolgenabschätzung"], focusTopics: [], topicPriorities: {}, state: "", nameVariants: [], regionalInterests: [] };
   const l1 = JSON.stringify(bewerteBundestagsprofil(chaotisch));

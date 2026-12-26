@@ -247,11 +247,15 @@ async function countProfiles(id) {
       faction: "SPD (Bundestag 2025 - 2029, CDU)" }, {}, inaktiv);
     check("Weitere Angaben in der Klammer werden nicht als Wahlperiodenzusatz akzeptiert",
       gemischt.reason === "bundestagsprofil-nicht-bereit" && (await storage.getProfile(bundSpec.id))?.faction === mitPeriode);
-    const union = await provisioning.provisionTenant({ ...bundSpec, party: "Christlich Demokratische Union Deutschlands",
-      faction: "CDU/CSU" }, {}, inaktiv);
+    const cduLang = "Christlich Demokratische Union Deutschlands";
+    const unionsfraktion = "CDU/CSU (Bundestag 2025 - 2029)";
+    check("Bundestagsbestand akzeptiert die bestätigte CDU/CSU-Fraktion mit Wahlperiodenzusatz",
+      (await provisioning.provisionTenant({ ...bundSpec, party: "CDU", faction: unionsfraktion }, {}, inaktiv)).ok);
+    const union = await provisioning.provisionTenant({ ...bundSpec, party: cduLang, faction: undefined }, {}, inaktiv);
+    const unionGelesen = await storage.getProfile(bundSpec.id);
     check("CDU-Partei und bestätigte gemeinsame CDU/CSU-Fraktion bleiben getrennt",
       union.ok && union.packages.optional.includes("partei-cdu-bund")
-      && (await storage.getProfile(bundSpec.id))?.faction === "CDU/CSU");
+      && unionGelesen.party === cduLang && unionGelesen.faction === unionsfraktion);
 
     const offenBund = await provisioning.provisionTenant({ ...bundSpec, party: "SPD", faction: undefined }, {}, inaktiv);
     const offenGelesen = await storage.getProfile(bundSpec.id);

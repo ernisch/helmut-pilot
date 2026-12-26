@@ -70,10 +70,14 @@ Widerspruchsprüfung. Die Wiederholungsprovisionierung einer bestätigten
 SPD-Fraktion hat die ausgeschriebene Parteibezeichnung gespeichert, auch beim
 bestehenden Fraktionswert `SPD (Bundestag 2025 - 2029)`. Der vollständige
 Fraktionswert bleibt gespeichert. Nur der bekannte abschließende Zusatz wird
-für den Aliasvergleich ausgeblendet. Die Gegenproben bestätigen CDU und CDU/CSU
-als getrennte Angaben, den Abbruch bei einem echten Widerspruch oder weiteren
-Parteien in der Klammer, die inaktive Speicherung mit offener Fraktion und die
-Sperre einer ausgeschlossenen Zuordnung.
+für den Aliasvergleich ausgeblendet. Dasselbe gilt für den Wahlperiodenzusatz
+an der bestätigten gemeinsamen CDU/CSU-Fraktion. Die Gegenproben bestätigen
+CDU und CDU/CSU als getrennte Angaben, den Abbruch bei einem echten Widerspruch
+oder weiteren Parteien in der Klammer, die inaktive Speicherung mit offener
+Fraktion und die Sperre einer ausgeschlossenen Zuordnung. Die
+[tabellarische Reifeprüfung](../../scripts/profil-bereitschaft-test.js) umfasst
+18 Fälle für SPD, CDU, CSU, gemeinsame Fraktion, Widerspruch, offene und
+ausgeschlossene Angaben. Alle 125 Bereitschaftsprüfungen waren grün.
 
 Gespeicherte explizite Zuordnungen bleiben lesbar, einschließlich gleichlautender
 Partei und Fraktion. Historische Zeilen mit identischem Text enthalten allein
@@ -126,7 +130,7 @@ Alle Prüfbefehle laufen über `node scripts/lokal.js -- node scripts/<test>.js`
 Der gezielte Bereichslauf mit `scripts/run-offline-tests.js --bereich profil
 --nur-bereich` bestand 22/22 Suiten.
 Passend zur Änderung sind `profile-db-test` (49/49), `profile-exclusive-store-test`
-(46/46), `provision-tenant-test` (56/56), `profil-import-test` (77/77) und
+(46/46), `provision-tenant-test` (57/57), `profil-import-test` (77/77) und
 `profil-zulassung-test` (69/69). Für die Belegkette liefen `profile-packages-test`
 (84/84), `quellen-mandatskonstellationen-test` (14/14), `source-demand-test`
 (72/72), `artikel-versionskonflikt-test` (39/39), `understanding-konkurrenz-test`
