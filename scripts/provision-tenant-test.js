@@ -229,11 +229,24 @@ async function countProfiles(id) {
       bundAlias.ok && bundGelesen.party === spdLang && bundGelesen.faction === "SPD" && bundGelesen.profileActive === false,
       JSON.stringify(bundAlias.errors || bundAlias.reason || null));
 
+    const mitPeriode = "SPD (Bundestag 2025 - 2029)";
+    check("Bundestagsbestand akzeptiert die bisherige Fraktion mit Wahlperiodenzusatz",
+      (await provisioning.provisionTenant({ ...bundSpec, faction: mitPeriode }, {}, inaktiv)).ok);
+    const bundPeriode = await provisioning.provisionTenant({ ...bundSpec, party: spdLang, faction: undefined }, {}, inaktiv);
+    const periodeGelesen = await storage.getProfile(bundSpec.id);
+    check("SPD-Langform erhält beim Wiederholungslauf den Fraktionsrohwert mit Wahlperiodenzusatz",
+      bundPeriode.ok && periodeGelesen.party === spdLang && periodeGelesen.faction === mitPeriode,
+      JSON.stringify(bundPeriode.errors || bundPeriode.reason || null));
+
     const widerspruch = await provisioning.provisionTenant({ ...bundSpec, party: spdLang, faction: "CDU/CSU" }, {}, inaktiv);
     check("Bundestagsreife blockiert echten Widerspruch vor dem Speichern",
       widerspruch.reason === "bundestagsprofil-nicht-bereit"
       && widerspruch.errors.some(fehler => fehler.startsWith("Widerspruch: party/faction"))
-      && (await storage.getProfile(bundSpec.id))?.faction === "SPD");
+      && (await storage.getProfile(bundSpec.id))?.faction === mitPeriode);
+    const gemischt = await provisioning.provisionTenant({ ...bundSpec, party: spdLang,
+      faction: "SPD (Bundestag 2025 - 2029, CDU)" }, {}, inaktiv);
+    check("Weitere Angaben in der Klammer werden nicht als Wahlperiodenzusatz akzeptiert",
+      gemischt.reason === "bundestagsprofil-nicht-bereit" && (await storage.getProfile(bundSpec.id))?.faction === mitPeriode);
     const union = await provisioning.provisionTenant({ ...bundSpec, party: "Christlich Demokratische Union Deutschlands",
       faction: "CDU/CSU" }, {}, inaktiv);
     check("CDU-Partei und bestätigte gemeinsame CDU/CSU-Fraktion bleiben getrennt",
