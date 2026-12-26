@@ -19,6 +19,7 @@
 // gefaelscht (kein Netzwerk).
 
 const storage = require("../lib/helmut/storage");
+const { resolveProfilePackages } = require("../lib/helmut/quellenarchitektur/profile-packages");
 const { testPoliticianOne } = require("./fixtures/test-profiles");
 
 let pass = 0;
@@ -81,6 +82,22 @@ function check(name, cond) {
   // Phase 15: buero_uebergabe hat jetzt eine ECHTE Spalte -> es IST Teil der Row
   // (officeHandoffMethod -> buero_uebergabe). Zuvor durfte es nicht drin sein.
   check("Row: buero_uebergabe vorhanden (neue Spalte)", "buero_uebergabe" in row);
+
+  const landesprofil = { ...fullProfile, parliamentType: "Landtag", state: "Berlin", profileActive: false };
+  const bestaetigteZeile = storage.toMandateProfileRow(landesprofil);
+  const gelesenerStand = (row) => storage.fromMandateProfileRow({ id: landesprofil.id }, row);
+  check("Bestehende gleichlautende Partei und Fraktion bleiben erhalten",
+    gelesenerStand(bestaetigteZeile).faction === "SPD");
+  check("Leere Fraktionsangabe löscht zuvor gespeicherte Fraktion relational",
+    storage.toMandateProfileRow({ ...gelesenerStand(bestaetigteZeile), faction: "" }).fraktion === null);
+  for (const faction of [undefined, "", "  "]) {
+    const offen = gelesenerStand(storage.toMandateProfileRow({ ...landesprofil, faction }));
+    const pakete = resolveProfilePackages(offen);
+    check("Offene Fraktion bleibt nach SQL-Roundtrip ohne Landesparteipaket",
+      offen.party === "SPD" && offen.faction === undefined
+      && pakete.diagnostics.landespartei?.status === "zuordnung_offen"
+      && !pakete.optional.includes("partei-spd-berlin"));
+  }
 
   const back = storage.fromMandateProfileRow({ id: "test-mdb", name: "Test Abgeordnete" }, row);
   check("Roundtrip: party", back.party === "SPD");
