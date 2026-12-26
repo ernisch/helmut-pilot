@@ -44,6 +44,6 @@ Bedingungen dieser Anbieter wurden nicht einzeln geprüft.
 
 ## Vorschlag
 
-1. **Korrigiert am 27.12.2026 (Katalogprüfung):** Tagesschau und Deutschlandfunk stehen bereits auf `paused/manual`; kein Abschaltauftrag mehr nötig. Beide bleiben in je einem aktiven Paket als kritisch referenziert; offene Rechte und Ersatzversorgung bleiben.
+1. **Korrigiert am 26.12.2026 (Katalogprüfung):** Tagesschau und Deutschlandfunk stehen bereits auf `paused/manual`; kein Abschaltauftrag mehr nötig. Beide bleiben in je einem aktiven Paket als kritisch referenziert; offene Rechte und Ersatzversorgung bleiben.
 2. Für Überschrift plus Link anwaltlich klären, ob der automatisierte gewerbliche Abruf zulässig ist.
 3. Für die wichtigsten Medien Erlaubnis anfragen.

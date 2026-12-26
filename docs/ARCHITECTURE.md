@@ -6,7 +6,7 @@
 
 Die [Worker-Updateautomatik](betrieb/hetzner-quellenworker.md#automatische-worker-updates) bleibt auf Hetzner. App und private Ausgabedienste haben getrennte Laufzeitidentitäten und geschützte Umgebungen. Die öffentliche Website wird statisch ausgeliefert.
 
-**Letzte Aktualisierung:** 2026-12-27 (Abgleich Live-Bezug, Migrations- und Kostenverweis); Hostingwechsel 14.12. und Verarbeitungskern vom 13.11. bleiben historisch dokumentiert.
+**Letzte Aktualisierung:** 2026-12-26 (Abgleich Live-Bezug, Migrations- und Kostenverweis); Hostingwechsel 14.12. und Verarbeitungskern vom 13.11. bleiben historisch dokumentiert.
 
 **Unveraenderter vorheriger Architekturstand:** 2026-08-15 (Korrekturlauf zum CAS-Vertrag: EIN atomarer Schreibweg `helmut_verstehen_speichere` prueft Besitzer, Reservierung, Fencing-Wert, Zustand und Lease gemeinsam und schreibt Ergebnis + Abschluss in einer Transaktion; nach dem Modellstart fuehrt kein automatischer Weg zurueck nach `offen`); davor 2026-08-14/6 (§7f: **atomarer Verstehensvertrag (CAS)** — eine Zeile je Vorgang mit Besitzer, Lease und monotonem, per Trigger ERZWUNGENEM Fencing-Wert; loest den Karten-Store der Update-Vormerkungen ab und macht Verstehensparallelitaet ueberhaupt erst sicher moeglich; Default AUS, Migration `20260814180000` NICHT angewendet, kanonisch [`betrieb/op30-verstehen-cas-2026-08-14.md`](betrieb/op30-verstehen-cas-2026-08-14.md)); davor 2026-08-14/5 (§7f.1: Outbox-Relay als Antrieb, SSM-Startweg, zwei KMS-Schluessel, Verkabelung aus der echten Vorlage, erstbereitstellbarer azyklischer Graph und Regionsbedingung an jeder Ressource — nicht ausgerollt; §7f: OP-30-Zielarchitektur — transaktionale
 Outbox, austauschbarer Transport, verteilte Klassengrenzen, Vorgangswache; alles gebaut,
@@ -302,7 +302,7 @@ einen Zustand ab (gesund · eingeschränkt · ausgefallen · inaktiv · unbekann
 | Verstehen (LLM) | `understanding.js`, `quellenarchitektur/understanding-gate.js`, `ai.js` |
 | **Endzustand je Rohdokument + Watchdog** | `vorgangs-lebenszyklus.js` |
 | Aufrufzaehler und Vorrangreserven | `llm-budget.js` |
-| Atomarer Gelddeckel | `testkosten-budget.js`, vor HTTP in `ai.js`; voller Betrag auch bei ungeklärtem Ausgang, bedingter Auth-Schreiber. Aktueller Betreiberdeckel: 2,00 USD je UTC-Tag, 60,00 USD gesamt, 300 Aufrufe/Tag ([Gelddeckel 29.11.2026](betrieb/gelddeckel-20261129.md)); Supabase-Spend-Cap rund 50 EUR/Monat. |
+| Atomarer Gelddeckel | `testkosten-budget.js`, vor HTTP in `ai.js`; voller Betrag auch bei ungeklärtem Ausgang, bedingter Auth-Schreiber. Aktueller Betreiberdeckel: 2,00 USD je UTC-Tag, 60,00 USD gesamt, 300 Aufrufe/Tag ([Gelddeckel 29.11.2026](betrieb/gelddeckel-20261129.md)); Supabase-Spend-Cap aktiv, ca. 50 EUR brutto/Monat Betreiberziel, kein automatisches Limit genau in dieser Höhe. |
 | Amtliche Vorgänge | `dip.js`, `quellenarchitektur/pardok-parser.js`, `pardok-dispatch.js` |
 
 Alle Läufe sind über **atomare, fail-closed Locks** (`pipeline_locks`) gegen
