@@ -102,19 +102,20 @@ for (const [quelle, seite, tag] of beispiele) {
 
 const rkiQuelle = { ...rki, retrievalPathId: `rp-${rki.id}` };
 const rkiLesen = body => F.leseOriginal(rkiQuelle, async url => ({ status: 200, body, finalUrl: url }));
+const rkiAboutRechte = lizenz => `<about><rights xmlns="http://www.openarchives.org/OAI/2.0/rights/">
+  <rightsReference ref="${lizenz}"/></rights></about>`;
 
-test("RKI akzeptiert optionale OAI-about-Blöcke, ohne deren Rechte oder Inhalte auszuwerten", async () => {
+test("RKI akzeptiert Dublin-Core-Sprachattribute und belegte optionale OAI-Angaben", async () => {
   const [, seite] = beispiele[0];
   const provenance = `<about><provenance xmlns="http://www.openarchives.org/OAI/2.0/provenance"><originDescription harvestDate="2026-12-26T12:00:00Z" altered="false">
     <baseURL>https://edoc.rki.de/server/oai/request</baseURL><identifier>oai:edoc.rki.de:176904/14172</identifier>
     <datestamp>2026-12-17T10:15:18Z</datestamp><metadataNamespace>http://www.openarchives.org/OAI/2.0/oai_dc/</metadataNamespace>
     </originDescription></provenance></about>`;
-  const rechte = `<about><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:rights>https://creativecommons.org/licenses/by-nc/4.0/</dc:rights>
-    <dc:description><![CDATA[Hintergrund: <record> ist hier nur Text.]]></dc:description></oai_dc:dc></about>`;
   const original = await rkiLesen(seite);
-  for (const about of [provenance, rechte, provenance + rechte]) {
-    assert.deepEqual(await rkiLesen(seite.replace("</metadata>", `</metadata>${about}`)), original);
+  const mitSprache = seite.replace("<dc:title>", '<dc:subject xml:lang="de">Gesundheit</dc:subject><dc:title xml:lang="de">');
+  const rechte = rkiAboutRechte(rki.lizenz);
+  for (const about of ["", provenance, rechte, provenance + rechte]) {
+    assert.deepEqual(await rkiLesen(mitSprache.replace("</metadata>", `</metadata>${about}`)), original);
   }
 });
 
@@ -124,7 +125,11 @@ test("RKI sperrt Rechte und Abstract außerhalb der Metadaten desselben OAI-Date
   const abstract = `<dc:description>Hintergrund: ${text}</dc:description>`;
   const fehlerhafteAntworten = [
     seite.replace(lizenz, "").replace("</metadata>", `</metadata><about>${lizenz}</about>`),
+    seite.replace(lizenz, "").replace("</metadata>", `</metadata>${rkiAboutRechte(rki.lizenz)}`),
     seite.replace(abstract, "").replace("</metadata>", `</metadata><about>${abstract}</about>`),
+    seite.replace("</metadata>", `</metadata>${rkiAboutRechte("https://creativecommons.org/licenses/by-nc/4.0/")}`),
+    seite.replace("</metadata>", `</metadata><about><rights xmlns="http://www.openarchives.org/OAI/2.0/rights/"><rightsDefinition>
+      <dc:rights xmlns:dc="http://purl.org/dc/elements/1.1/">Ungeklärter Rechtevorbehalt</dc:rights></rightsDefinition></rights></about>`),
     seite.replace(lizenz, "").replace("</GetRecord>", `<record><metadata>${lizenz}</metadata></record></GetRecord>`),
     seite.replace("</record>", `</record><record><about>${lizenz}</about></record>`),
     seite.replace(lizenz, `<foreign>${lizenz}</foreign>`),
