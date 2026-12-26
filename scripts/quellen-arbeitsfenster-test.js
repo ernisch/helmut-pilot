@@ -121,6 +121,25 @@ async function main() {
     assert.equal(n, 8); assert.equal(w.stand(fenster.SCHLUESSEL.fenster), 8); assert.equal(w.stand(fenster.SCHLUESSEL.sekunden), 2400);
     assert.equal(w.frei(), 0);
   });
+  await check("App-Fenster und Pflichtfristen behalten UTC über beide Berliner Zeitwechsel", async () => {
+    const { fristen } = require("../lib/helmut/quellen-faelligkeit");
+    const slots = ["03:00", "03:15", "03:30", "03:45", "04:00", "04:15", "04:30", "04:45"];
+    for (const tag of ["2026-03-28", "2026-03-29", "2026-10-24", "2026-10-25"]) {
+      const w = welt();
+      for (const slot of slots) {
+        w.setze(`${tag}T${slot}:00Z`);
+        w.weiter(299999);
+        assert.equal((await lauf(w)).arbeitsfenster.slot, slot);
+        w.weiter(1);
+        assert.equal((await lauf(w)).grund, "ausserhalb-quellenarbeitsfenster");
+      }
+      assert.deepEqual(fristen({ priority: 40 }, `${tag}T03:00:00Z`), {
+        urspruenglichFaelligAm: `${tag}T03:00:00.000Z`,
+        frist: `${tag}T05:00:00.000Z`,
+        morgenbriefingFrist: `${tag}T05:15:00.000Z`
+      });
+    }
+  });
   await check("fehlender Bereitschaftsbeleg stoppt vor jeder Quote und erlaubt spaetere bestaetigte Zustellung", async () => {
     for (const befund of [null, {}, { bereit: false }, { bereit: "true" }, new Error("Lesefehler")]) {
       const w = welt();

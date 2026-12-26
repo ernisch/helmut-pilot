@@ -217,7 +217,7 @@ async function main() {
     let zeit = Date.parse("2026-11-13T03:30:00Z");
     const a = ablage(Array.from({ length: 10 }, (_, n) => ({ ...plan,
       id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}` })));
-    const deadlineMs = zeit + 10000;
+    const deadlineMs = zeit + 10050;
     const langsam = fn => async (...args) => {
       const optionen = args.at(-1);
       assert(optionen.timeoutMs >= 2000 && optionen.timeoutMs <= deadlineMs - zeit);
@@ -230,9 +230,31 @@ async function main() {
     assert.equal(r.auftraege.length, 3);
     assert.equal(a.gesehen.patches.length, 3);
     assert.equal(r.warnung, undefined);
-    assert.equal(zeit, deadlineMs);
+    assert.equal(deadlineMs - zeit, 50);
   }
-  console.log("PASS 8 Planfenster-Claim-Gruppen, einschließlich Berliner Plannachweis, Restzeit und Teilerfolg.");
+  {
+    for (const [restMs, aufrufe] of [[1950, []], [5950, ["rpc"]], [6050, ["rpc", "get"]]]) {
+      let zeit = Date.parse("2026-11-13T03:30:00Z");
+      const a = ablage([plan]);
+      const r = await S.jobQueueClaimPlanfenster({ owner: "worker-0430", limit: 1, types: ["document_understanding"],
+        fensterTag: "2026-11-12", now: () => zeit, deadlineMs: zeit + restMs,
+        rpc: async (name, args, { timeoutMs }) => {
+          assert.equal(timeoutMs, 2000);
+          zeit += 2000;
+          return a.rpc(name, args);
+        },
+        request: async (url, opts) => {
+          assert.equal(opts.method, undefined, "Bei 50 ms Restzeit darf kein PATCH beginnen");
+          assert.equal(opts.timeoutMs, 4000);
+          zeit += 4000;
+          return a.request(url, opts);
+        } });
+      assert.deepEqual(r, { verfuegbar: true, auftraege: [] });
+      assert.deepEqual(a.gesehen.order.map(x => x.art), aufrufe);
+      assert.equal(a.daten[0].attempts, 0);
+    }
+  }
+  console.log("PASS 9 Planfenster-Claim-Gruppen, einschließlich Berliner Plannachweis, Restzeit und Teilerfolg.");
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

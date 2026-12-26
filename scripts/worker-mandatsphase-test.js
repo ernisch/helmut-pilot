@@ -376,5 +376,31 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       S.jobQueueClaim = altClaim;
     }
   });
+  await test("Das Pflichtfenster verarbeitet nach der ersten Analyse weitere Aufträge mit vorhandenem Text", async () => {
+    const w = welt();
+    const jobdaten = { freshnessWindow: "2026-11-13T16Z" };
+    const erster = await enqueue(w, "document_understanding", 35, jobdaten);
+    const zweiter = await enqueue(w, "document_understanding", 40, jobdaten);
+    w.deps.claimPlanfenster = async ({ owner, limit, leaseMs, types, deadlineMs }) => {
+      if (deadlineMs - w.now() < 2000) return { verfuegbar: true, auftraege: [] };
+      return w.q.claim({ owner, limit, leaseMs, types });
+    };
+    w.deps.handler = { document_understanding: async (job, deps, ctx) => {
+      w.trace.push(job.id);
+      if (job.id === erster.id) w.weiter(45000);
+      else A.equal(ctx.auftragsDeadlineMs - w.now(), 105000);
+      return { ok: true };
+    } };
+    const arbeite = P.arbeite;
+    const r = await stub(w, async o => {
+      if (o.types.includes("document_understanding")) return arbeite(o);
+      A.equal(o.budgetMs, 45000);
+      w.weiter(o.budgetMs);
+      return bilanz({ dauerMs: o.budgetMs });
+    }, { ganztags: true, typen: ["mandate_projection", "source_fetch", "document_understanding"], tagesplan: { tag: "2026-11-13" },
+      grenzen: { budgetMs: 245000 } });
+    A.deepEqual(w.trace, [erster.id, zweiter.id]);
+    A.equal(r.erledigt, 2);
+  });
   console.log(`${count}/${count} neue Worker-Mandatsphasen-Gruppen bestanden; keine externen Aufrufe.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
