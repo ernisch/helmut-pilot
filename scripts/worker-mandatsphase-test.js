@@ -301,13 +301,16 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(r.erledigt, 1);
     A.equal(w.q.hole(quelle.id).status, "erledigt");
     const w2 = welt(); w2.weiter(Date.parse("2026-11-14T03:30:00Z") - w2.now());
-    const analyse = await enqueue(w2, "document_understanding", 50, { freshnessWindow: "2026-11-13T16Z" });
+    const alt = await enqueue(w2, "document_understanding", 50, { freshnessWindow: "2026-11-13T16Z" });
+    const analyse = await enqueue(w2, "document_understanding", 50, { freshnessWindow: "2026-11-13T16Z",
+      payload: { morgenplanTag: "2026-11-14" } });
     w2.deps.claimQuellenfaelligkeit = args => w2.q.claim(args);
     w2.deps.handler = { document_understanding: async job => { w2.trace.push(job.id); return { ok: true }; } };
     const r2 = await w2.run({ ganztags: true, typen: ["document_understanding"], tagesplan: { tag: "2026-11-13" } });
     A.deepEqual(w2.trace, [analyse.id]);
     A.equal(r2.erledigt, 1);
     A.equal(w2.q.hole(analyse.id).status, "erledigt");
+    A.equal(w2.q.hole(alt.id).status, "wartend");
   });
   await test("Alter heute nicht beobachteter Pflichtrest beendet die Pflichtanalysephase nicht", async () => {
     const w = welt();
@@ -323,16 +326,16 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(w.q.hole(alt.id).status, "wartend");
     A.equal(r.bilanzen.some(b => b.zurueckgestellt > 0), true);
   });
-  await test("Worker-Fallback ohne tagesplan.tag nutzt um 00:15 Berlin denselben Vortags-UTC-Beobachtungstag", async () => {
+  await test("Worker ohne bestätigten Plan beansprucht im UTC-Überlappungsfenster keine Analysen", async () => {
     const w = welt();
     w.weiter(Date.parse("2026-12-25T23:15:00Z") - w.now());
     const job = await enqueue(w, "document_understanding", 40, { freshnessWindow: "2026-12-25T16Z" });
     const gesehen = [];
     w.deps.handler = { document_understanding: async a => { gesehen.push(a.id); return { ok: true }; } };
     const r = await w.run({ ganztags: true, typen: ["document_understanding"], tagesplan: null });
-    A.deepEqual(gesehen, [job.id]);
-    A.equal(w.q.hole(job.id).status, "erledigt");
-    A.equal(r.bilanzen.some(b => b.erledigt === 1), true);
+    A.deepEqual(gesehen, []);
+    A.equal(w.q.hole(job.id).status, "wartend");
+    A.equal(r.reserviert, 0);
   });
   await test("Produktiver Planfenster-Claim gilt nur fuer document_understanding; andere Typen nutzen den normalen Claim", async () => {
     const S = require("../lib/helmut/storage");
@@ -344,10 +347,12 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const doc = await enqueue(w, "document_understanding", 40, { freshnessWindow: "2026-11-13T16Z" });
     const narr = await enqueue(w, "tenant_narrative", 100, { freshnessWindow: "2026-11-14T00Z" });
     const calls = [], gesehen = [];
-    S.jobQueueClaimPlanfenster = async ({ owner, limit, leaseMs, types, fensterTag }) => {
+    S.jobQueueClaimPlanfenster = async ({ owner, limit, leaseMs, types, fensterTag, deadlineMs }) => {
       calls.push(["plan", [...types], fensterTag]);
       A.deepEqual(types, ["document_understanding"]);
       A.equal(fensterTag, "2026-11-13");
+      A.equal(limit, 1);
+      A(Number.isFinite(deadlineMs));
       return w.q.claim({ owner, limit, leaseMs, types });
     };
     S.jobQueueClaim = async ({ owner, limit, leaseMs, types }) => {

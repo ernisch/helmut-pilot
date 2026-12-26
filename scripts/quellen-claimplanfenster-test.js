@@ -20,7 +20,9 @@ function ablage(rows, { wartung = null } = {}) {
       const id = (u.searchParams.get("id") || "").replace(/^eq\./, "");
       const row = daten.find(r => r.id === id);
       const bedingung = u.searchParams.get("attempts");
+      const marker = u.searchParams.get("payload->>morgenplanTag");
       if (!row || row.status !== "wartend" || bedingung !== `eq.${row.attempts}`) return [];
+      if (marker && marker !== `eq.${row.payload.morgenplanTag}`) return [];
       Object.assign(row, JSON.parse(options.body));
       return [{ ...row }];
     }
@@ -33,11 +35,13 @@ function ablage(rows, { wartung = null } = {}) {
     const typen = /^in\.\((.*)\)$/.exec(u.searchParams.get("job_type") || "")?.[1]
       ?.split(",").map(x => x.replace(/^"|"$/g, ""));
     const due = u.searchParams.get("due_at");
+    const marker = u.searchParams.get("payload->>morgenplanTag");
     return daten.filter(r => r.status === "wartend"
       && r.attempts < r.max_attempts
       && (!due?.startsWith("lte.") || Date.parse(r.due_at) <= Date.parse(due.slice(4)))
       && (!typen || typen.includes(r.job_type))
-      && (!tag || String(r.freshness_window || "").startsWith(tag) || String(r.last_seen_window || "").startsWith(tag)))
+      && (!marker || marker === `eq.${r.payload.morgenplanTag}`)
+      && (!tag || String(r.last_seen_window ?? r.freshness_window ?? "").startsWith(tag)))
       .sort((a, b) => (a.priority - b.priority) || (Date.parse(a.due_at) - Date.parse(b.due_at))
         || a.id.localeCompare(b.id))
       .slice(0, Number(u.searchParams.get("limit")) || 1)
@@ -194,7 +198,41 @@ async function main() {
     assert.equal(a.daten.find(x => x.id === plan.id).status, "wartend");
     assert.equal(a.daten.find(x => x.id === zweiter.id).status, "laeuft");
   }
-  console.log("PASS 6 Planfenster-Claim-Gruppen (04:30 Berlin, Planfenster D-1, Wartung, Teilerfolg, atomarer PATCH); kein Netz.");
+  {
+    const wiederfund = { ...plan, id: "00000000-0000-4000-8000-000000000017",
+      payload: { ...plan.payload, morgenplanTag: "2026-11-13" } };
+    const altSelbesFenster = { ...plan, priority: 35, quellen_prioritaet_tag: "2026-11-12",
+      due_at: "2026-11-12T08:00:00.000Z" };
+    const a = ablage([altSelbesFenster, wiederfund]);
+    const r = await S.jobQueueClaimPlanfenster({ owner: "worker-0430", limit: 1, types: ["document_understanding"],
+      fensterTag: "2026-11-12", morgenplanTag: "2026-11-13", request: a.request, rpc: a.rpc });
+    assert.deepEqual(r.auftraege.map(x => x.id), [wiederfund.id]);
+    assert.equal(a.daten.find(x => x.id === altSelbesFenster.id).attempts, 0);
+    assert.equal(a.gesehen.patches[0].url.searchParams.get("payload->>morgenplanTag"), "eq.2026-11-13");
+  }
+  {
+    // Wartung und Auswahl benötigen je 2 s. Vor dem Schnitt bleiben höchstens
+    // drei der zehn erfolgreichen PATCHes möglich. Die bestätigten Zeilen
+    // gehen zurück, ohne einen vierten PATCH oder eine weitere Lease zu starten.
+    let zeit = Date.parse("2026-11-13T03:30:00Z");
+    const a = ablage(Array.from({ length: 10 }, (_, n) => ({ ...plan,
+      id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}` })));
+    const deadlineMs = zeit + 10000;
+    const langsam = fn => async (...args) => {
+      const optionen = args.at(-1);
+      assert(optionen.timeoutMs >= 2000 && optionen.timeoutMs <= deadlineMs - zeit);
+      zeit += 2000;
+      return fn(...args);
+    };
+    const r = await S.jobQueueClaimPlanfenster({ owner: "worker-0430", limit: 10, types: ["document_understanding"],
+      fensterTag: "2026-11-12", now: () => zeit, deadlineMs, request: langsam(a.request), rpc: langsam(a.rpc) });
+    assert.equal(r.verfuegbar, true);
+    assert.equal(r.auftraege.length, 3);
+    assert.equal(a.gesehen.patches.length, 3);
+    assert.equal(r.warnung, undefined);
+    assert.equal(zeit, deadlineMs);
+  }
+  console.log("PASS 8 Planfenster-Claim-Gruppen, einschließlich Berliner Plannachweis, Restzeit und Teilerfolg.");
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

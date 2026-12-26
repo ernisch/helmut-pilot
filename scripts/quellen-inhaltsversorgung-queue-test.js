@@ -653,13 +653,14 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
           assert.equal(job.freshnessWindow, "2026-12-25T16Z");
           assert.equal(job.priority, 50);
           assert.equal(optionen.planfensterTag, bestaetigt ? "2026-12-25" : undefined);
+          assert.equal(optionen.morgenplanTag, bestaetigt ? "2026-12-26" : undefined);
           const id = "00000000-0000-4000-8000-000000000002";
           const zeile = { id, status: "wartend", tenant_id: null, job_type: job.jobType,
             idempotency_key: job.idempotencyKey, payload: job.payload, priority: 80, attempts: 2,
             freshness_window: "2026-12-24T16Z", last_seen_window: job.freshnessWindow,
             quellen_prioritaet_tag: "2026-12-24", updated_at: "2026-12-26T00:15:00Z" };
           const antwort = await require("../lib/helmut/artikel-warteschlange").bestaetigePlanprioritaet(
-            job, { id, neu: false, verfuegbar: true }, optionen.planfensterTag, { request: async (pfad, opts) => {
+            job, { id, neu: false, verfuegbar: true }, optionen, { request: async (pfad, opts) => {
               assert.equal(bestaetigt, true);
               if (!opts.method) return [zeile];
               assert.equal(opts.method, "PATCH");
@@ -667,7 +668,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
               assert.equal(filter.get("last_seen_window"), "eq.2026-12-25T16Z");
               assert.equal(filter.get("quellen_prioritaet_tag"), "eq.2026-12-24");
               const aenderung = JSON.parse(opts.body);
-              assert.deepEqual(aenderung, { priority: 50, quellen_prioritaet_tag: "2026-12-25" });
+              assert.deepEqual(aenderung, { priority: 50, quellen_prioritaet_tag: "2026-12-25",
+                payload: { ...job.payload, morgenplanTag: "2026-12-26" } });
               Object.assign(zeile, aenderung);
               return [zeile];
             } });
