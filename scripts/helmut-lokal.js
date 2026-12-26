@@ -33,6 +33,7 @@ const VARIANTEN = Object.freeze({
   "pilot-morgen": "Regulärer Pilotmorgen mit allen amtlichen Pflichtwegen und simulierten Antworten",
   "pilot-betriebstag": "Betriebsnachlauf am 11.12. bis zum belegten Stichtag mit synthetischen Testdaten",
   "pilot-paketerholung": "Betriebstag und Folgemorgen mit verspätetem Pflichtabruf und Produktleser",
+  "pilot-siebentage": "Sieben Berliner Betriebstage mit Teilversorgung, Störungen und Nachzug",
   "pilot-dreitage": "Drei vollständige Pilottage mit öffentlichem Pilotplan, Altaufträgen und Störungen",
   "pilot-pflichtquellen": "Regierungsfeed, HIB und DIP einzeln und gemeinsam gestört, mit Produktleser und Folgetag",
   "pilottag": "Ein regulärer Tag mit einem synthetischen Pilotmandat, ohne Altaufträge",
@@ -95,6 +96,9 @@ async function start() {
     if (psql(z.port, "show data_directory") !== PG_DIR) throw new Error("Lokale Datenbankbindung stimmt nicht");
     pruefeDatenbank(z.port);
     return z;
+  }
+  if (process.env.HELMUT_LOKAL_BESTAND && !fs.existsSync(path.join(PG_DIR, "PG_VERSION"))) {
+    throw new Error("HELMUT_LOKAL_BESTAND muss einen vorhandenen lokalen Prüfcluster enthalten");
   }
   fs.mkdirSync(RUN, { recursive: true, mode: 0o700 });
   if (!fs.existsSync(path.join(PG_DIR, "PG_VERSION"))) {

@@ -14,9 +14,10 @@ const sqlTag = tag => {
 };
 
 const betriebstag = process.argv[2] === "pilot-betriebstag";
-const paketerholung = process.argv[2] === "pilot-paketerholung";
+const siebentage = process.argv[2] === "pilot-siebentage" && require("./pilot-siebentage");
+const paketerholung = process.argv[2] === "pilot-paketerholung" || siebentage;
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
-const tage = Object.freeze(betriebstag ? ["2026-12-11"] : paketerholung ? ["2026-12-11", "2026-12-12"]
+const tage = Object.freeze(siebentage ? siebentage.tage : betriebstag ? ["2026-12-11"] : paketerholung ? ["2026-12-11", "2026-12-12"]
   : pflichtquellen ? ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
     : ["2026-12-14", "2026-12-15", "2026-12-16"]);
 const artBudget = Object.freeze({ googleMinute: 30, originaleTag: 16 });
@@ -99,6 +100,9 @@ function vorbereiten(basis) {
     assert.deepEqual(bereiche.filter(b => !b.pfade.length).map(b => b.name), [],
       "Der Prüfkatalog muss jeden Pflichtbereich über einen echten Abrufweg abdecken");
   } else {
+    // #1817 ergänzt Plenarergebnisse am bestehenden Weg, ohne eine Plan-ID anzulegen.
+    assert.deepEqual(abrufwege(quellen.get("rp-bundestag")).map(weg => new URL(weg).pathname.split("/").at(-1)),
+      ["aktuellethemen.rss", "hib.rss", "pressemitteilungen.rss"]);
     assert.equal(hashWege(quellen), soll.wegeHash, "Katalogleser muss die öffentliche Planprobe exakt binden");
   }
   return { mandat, katalog: { retrievalPaths, publishers, packages, packagePaths }, legacySources,

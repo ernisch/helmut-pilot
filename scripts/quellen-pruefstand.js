@@ -26,7 +26,8 @@ const pilotMorgen = process.argv[2] === "pilot-morgen" || pilotMorgen15;
 const zweiMandateTeilmorgen = process.argv[2] === "zwei-mandate-teilmorgen";
 const zweiMandate = process.argv[2] === "zwei-mandate-morgen" || zweiMandateTeilmorgen;
 const betriebstag = process.argv[2] === "pilot-betriebstag" && require("./fixtures/pilot-betriebstag");
-const paketerholung = process.argv[2] === "pilot-paketerholung" && require("./fixtures/pilot-paketerholung");
+const siebentage = process.argv[2] === "pilot-siebentage" && require("./fixtures/pilot-siebentage");
+const paketerholung = (process.argv[2] === "pilot-paketerholung" || siebentage) && require("./fixtures/pilot-paketerholung");
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
 const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketerholung || pflichtquellen) && require("./fixtures/pilot-dreitage");
 const PILOT_PFLICHTWEGE = 41;
@@ -717,6 +718,8 @@ async function main(schreibeZwischenstand) {
     note("Identische leere RSS-Antwort", "geprueft", "7b1f55b0 → Arbeitsstand: 2 → 1 Abrufe, 1 → 0 falsche Fundstücke");
     konfiguration.fixtureHash = createHash("sha256").update(JSON.stringify({
       katalog: eingabe, mandat, ...(saubererMorgen ? { saubererMorgen } : {}),
+      ...(siebentage ? { tage: siebentage.tage, drosselung: siebentage.drosselung,
+        infra: siebentage.infra, profilaufnahme: siebentage.profilaufnahme } : {}),
       ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag, pilotfolge } : {})
     })).digest("hex");
     const { catalog: katalog } = await db.seed({ profile: mandat, catalog: eingabe, legacySources: abnahme?.legacySources });
@@ -789,21 +792,36 @@ async function main(schreibeZwischenstand) {
         termin: berlinZeitpunkt(tag, stunde, minute).getTime(), kundenabruf: true,
         ...(betriebstag && stunde === 17 ? { genaueZeit: Date.parse(betriebstag.stichtag) } : {})
       })) : [];
+      if (siebentage && tag !== szenarioTage[0]) {
+        const termin = berlinZeitpunkt(tag, 6, 35);
+        kundenabrufe.push({ zeit: termin.toISOString().slice(11, 16), termin: termin.getTime(), vortag: true });
+      }
       const kundenausgaben = [];
       const tagesCrons = ausgaben.filter(slot => !betriebstag || betriebstag.cron(slot));
       const slotZeit = slot => slot.termin ?? Date.parse(`${tag}T${slot.zeit}:00Z`);
       const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => slotZeit(a) - slotZeit(b));
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
+      let vortag = null;
       let artikelLueckeGesetzt = false, gesperrteAnalyse = null;
       const modellaufrufe = () => transport.zaehler.get(tag + "|modell") || 0;
       for (const slot of ablauf) {
         if (tag === pruefzeiten[1] && slot.zeit === "00:15" && slot.worker) continue;
         // Lokale Infrastruktur-Stoerungen (scripts/lokal-umgebung/stoerungen.js), nur auf ausdruecklichen Wunsch.
-        const stoerungslauf = await stoerungen.vorSlot({ tag, slot, db, neustartWorker });
+        const stoerungslauf = await stoerungen.vorSlot({ tag, slot, db, neustartWorker, szenario: siebentage?.infra });
         const verzoegerung = tag === pruefzeiten[1] && slot.zeit === "05:30" && slot.worker ? 240 : 0;
         const soll = Math.floor((slot.genaueZeit ?? slotZeit(slot)) / 1000) + verzoegerung;
         uhr.setze(soll * 1000);
         assert.equal(Number(await db.psql("select extract(epoch from now())::bigint")), soll, "Anwendungs- und SQL-Uhr weichen ab");
+        if (slot.vortag) {
+          const stand = await leseKundenstart(app, profil);
+          const ansichten = kundenstand(stand, soll * 1000, tag, profil);
+          vortag = { ansichten, lage: stand.lageBriefing?.vomVortag?.tag ?? null,
+            briefing: stand.vortagBriefing?.tag ?? null, prioritaetHeute: Boolean(stand.currentHelmutState?.primaryItem) };
+          continue;
+        }
+        if (siebentage?.profilaufnahme?.tag === tag && slot.worker && slot.zeit === siebentage.profilaufnahme.slot) {
+          await siebentage.nehmeProfilAuf(db.storage);
+        }
         if (slot.kundenabruf) {
           const ausgabe = kundenstand(await leseKundenausgabe(app, profil), soll * 1000, tag);
           if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag, paketerholung ? profil : null);
@@ -1016,9 +1034,13 @@ async function main(schreibeZwischenstand) {
             and first_due_at < to_timestamp(${tagesende(tag) / 1000})
           and payload ? 'artikelFehler') d`));
         const belege = paketerholung.pruefeTag(tagesbericht, tag === szenarioTage[0], fixture.dipProbe(tag, true).original);
+        if (siebentage) Object.assign(belege, await siebentage.pruefeTag({ db, app, profil, transport, vortag,
+          bericht: tagesbericht, vorher: tage.at(-2), fassungskonflikte, infra: stoerungen.protokoll }));
         for (const [name, ok] of Object.entries(belege)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
         if (Object.values(belege).some(ok => !ok)) process.exitCode = 1;
         schreibeZwischenstand();
+        if (siebentage) console.log(JSON.stringify({ tag, tagesnachweis: Object.values(belege).filter(Boolean).length,
+          fehlend: Object.keys(belege).filter(name => !belege[name]) }));
         continue;
       }
       if (dreitage) {

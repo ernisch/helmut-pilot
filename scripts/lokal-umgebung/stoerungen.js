@@ -19,10 +19,10 @@ const plan = parse(process.env.HELMUT_LOKAL_STOERUNG);
 const protokoll = { ausfaelle: 0, neustarts: 0, beobachtungen: [] };
 let ausfallRest = 0, ausfallAktiv = false;
 
-async function vorSlot({ slot, db, neustartWorker }) {
+async function vorSlot({ tag, slot, db, neustartWorker, szenario = [] }) {
   const ergebnis = { aktiv: false };
-  if (!plan.length) return ergebnis;
-  for (const s of plan) {
+  if (!plan.length && !szenario.length && !ausfallAktiv) return ergebnis;
+  for (const s of [...plan, ...szenario.filter(e => e.tag === tag)]) {
     if (s.art === "neustart" && slot.zeit === s.ab && slot.worker) {
       const n = neustartWorker(); protokoll.neustarts++;
       console.error(`[stoerung] Serverneustart um ${slot.zeit}: ${n} Module verworfen`);

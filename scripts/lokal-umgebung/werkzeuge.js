@@ -18,7 +18,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "../..");
-const BASIS = path.join(ROOT, ".helmut-lokal");
+const BASIS = process.env.HELMUT_LOKAL_BESTAND
+  ? fs.realpathSync(process.env.HELMUT_LOKAL_BESTAND) : path.join(ROOT, ".helmut-lokal");
 const PREFIX = path.join(BASIS, "prefix");
 const BIN = path.join(BASIS, "bin");
 
