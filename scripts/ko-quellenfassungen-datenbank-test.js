@@ -477,12 +477,37 @@ async function main() {
         sourceName: "Bundesregierung", retrievalPathId: "rp-bundesregierung",
         publishedAt: zeit(2), retrievedAt: zeit(1),
         content: "Die Bundesregierung hat einen Entwurf zur Unterstützung von Arbeitsuchenden veröffentlicht. Die Jobcenter sollen die Beratung ausbauen." };
+      const { HANDLER, istEndgueltig } = require("../lib/helmut/scalable-pipeline");
+      const { toRawDocumentRow } = require("../lib/helmut/dedup");
+      const analyseDeps = {
+        env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_VERSTEHEN_CAS: "on" },
+        ladeRohdokumente: () => assert.fail("Analyse darf nur den gebundenen Archivstand lesen"),
+        ladeRohdokumentStaende: storage.ladeRohdokumentStaende
+      };
+      const analysiereStand = (id, version, eagerUnderstanding) => HANDLER.document_understanding({
+        id, priority: 50, payload: { dokumentIds: [version.id], quellenstaende: { [version.id]: version.stand } }
+      }, { ...analyseDeps, eagerUnderstanding }, { auftragsDeadlineMs: Date.now() + 120000 });
       const vorherKern = process.env.HELMUT_SCALABLE_PIPELINE;
       process.env.HELMUT_SCALABLE_PIPELINE = "on";
       let rohAlt, rohNeu;
       try {
         rohAlt = await storage.persistiereRohdokumenteWarteschlange([fund]);
+        assert.equal(rohAlt.ok, true);
+        const [alterStand] = rohAlt.quellenversionen;
+        const leseAltauftrag = () => analysiereStand("synthetische-suchanalyse", alterStand, dokumente => {
+          assert.equal(dokumente[0].summary, null);
+          throw Error("Suchanalyse erreicht");
+        });
+        await assert.rejects(leseAltauftrag, /^Error: Suchanalyse erreicht$/);
+        archiveInsert(toRawDocumentRow({ ...original, title: "Fund über einen fremden Weg",
+          retrievalPathId: "rp-fremd" }));
+        await assert.rejects(leseAltauftrag, /^Error: Suchanalyse erreicht$/);
+        archiveInsert(toRawDocumentRow({ ...original, title: "Älterer Originalbericht", publishedAt: zeit(73) }));
+        await assert.rejects(leseAltauftrag, /^Error: Suchanalyse erreicht$/);
         rohNeu = await storage.persistiereRohdokumenteWarteschlange([original]);
+        await assert.rejects(leseAltauftrag, e =>
+          e.message === "nicht-mehr-relevant: amtliche-regierungsfassung" && istEndgueltig(e.message),
+        "Der vorgemerkte Altauftrag muss vor Inhaltsabruf und Analyse enden");
         const kabinettsUrl = fund.url.replace("2440910", "2440911");
         const kabinett = await storage.persistiereRohdokumenteWarteschlange([
           { ...fund, url: kabinettsUrl, sourceId: "general-bundeskabinett" }
@@ -505,15 +530,7 @@ async function main() {
         ko_version: 1, source_document_count: 1, headline: original.title };
       psql(`insert into public.helmut_verstehen_reservierungen(vorgang_id,besitzer,fencing,lease_bis,zustand)
         values (${literal(ko.vorgang_id)},'lokal',3,now()+interval '1 hour','modell-laeuft');`);
-      const { HANDLER } = require("../lib/helmut/scalable-pipeline");
-      const analyse = await HANDLER.document_understanding({
-        id: "synthetische-rss-analyse", priority: 50,
-        payload: { dokumentIds: [version.id], quellenstaende: { [version.id]: version.stand } }
-      }, {
-        env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_VERSTEHEN_CAS: "on" },
-        ladeRohdokumente: () => assert.fail("Analyse darf nur den gebundenen Archivstand lesen"),
-        ladeRohdokumentStaende: storage.ladeRohdokumentStaende,
-        eagerUnderstanding: async dokumente => {
+      const analyse = await analysiereStand("synthetische-rss-analyse", version, async dokumente => {
           assert.equal(dokumente.length, 1);
           assert.equal(dokumente[0].summary, original.content);
           const gespeichert = await storage.verstehenSpeichere({
@@ -522,8 +539,7 @@ async function main() {
           });
           assert.equal(gespeichert.gespeichert, true, JSON.stringify(gespeichert));
           return { processed: 1, counts: { saved: 1 }, results: [{ status: "saved", promptDokumentIds: [version.id] }] };
-        }
-      }, { auftragsDeadlineMs: Date.now() + 120000 });
+      });
       assert.equal(analyse.ok, true, JSON.stringify(analyse));
       assert.equal(casStand({ vorgang: ko.vorgang_id }), "1|Synthetische Arbeitsvermittlung|fertig");
       const originalArchiv = `main-rohstand-${version.id.slice(3)}-${version.stand}`;
