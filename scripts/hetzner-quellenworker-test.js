@@ -203,6 +203,20 @@ async function pruefeWiederaufnahme() {
     checks++;
   }
   {
+    // Planreparatur bindet am Berliner Tag; der getrennte Admin-/Kontingenttag bleibt UTC.
+    const nacht = Date.parse("2026-11-28T23:15:00Z"); // 29.11.2026 00:15 Berlin
+    const auftrag = { ...gut.auftrag, tag: "2026-11-29" };
+    const b = structuredClone(planbindung);
+    b.auftrag = auftrag;
+    b.gelesenAm = new Date(nacht).toISOString();
+    b.digest = W.digest(b);
+    W.pruefePlanbindung(b, nacht);
+    checks++;
+    assert.throws(() => W.pruefePlanbindung({ ...b, auftrag: { ...auftrag, tag: "2026-11-28" },
+      digest: W.digest({ ...b, auftrag: { ...auftrag, tag: "2026-11-28" } }) }, nacht), /wiederaufnahme-/);
+    checks++;
+  }
+  {
     const file = require.resolve("../worker");
     const childCode = `const M=require('node:module'),load=M._load,file=${JSON.stringify(file)};
       const A=require('node:assert/strict'), V=require('./lib/helmut/quellen-wiederaufnahme');

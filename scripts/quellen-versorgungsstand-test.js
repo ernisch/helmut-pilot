@@ -53,6 +53,16 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     await V.lese({ mandat: profile.id, jetztMs: Date.parse("2026-12-26T06:30:00Z"), env, deps: d });
     A.ok(calls[0].fenster.includes("2026-12-25T16Z"));
   });
+  await test("Abdeckungslauf am Berliner Morgen zählt über den Berliner Tag", async () => {
+    const d = base();
+    d.planungsrest.lesen = async tag => { A.equal(tag, "2026-12-26"); return {
+      tag: "2026-12-26", zustand: "fertig", auftraege: [] }; };
+    d.leseAbdeckung = async () => [{ startedAt: "2026-12-25T23:30:00Z", status: "success",
+      ergebnisse: { fehlendePlanpositionen: 0, offeneAbrufbelege: 0 } }];
+    A.deepEqual(await V.lese({ mandat: profile.id, jetztMs: Date.parse("2026-12-26T06:30:00Z"),
+      env: { ...env, HELMUT_SCALABLE_PIPELINE: "on" }, deps: d }),
+      signal("kein-bekannter-rueckstand"));
+  });
   await test("Gestriger Budgetrest verhindert Quiet trotz beider fertig eingeplanter Tage", async () => {
     const queue = require("./fixtures/jobqueue-speicher-treiber").erzeugeSpeicherWarteschlange({ now: () => now.getTime() });
     const old = await queue.enqueue({ jobType: "document_understanding", idempotencyKey: "gleiche-artikelversion",

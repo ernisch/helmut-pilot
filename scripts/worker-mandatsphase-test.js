@@ -288,5 +288,26 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(w.q.hole(analyse.id).attempts, 0);
     A.equal(r.bilanzen[0].zurueckstellGruende["analyse-wartet-auf-tagesbetrieb"], 1);
   });
+  await test("Berliner Pflichtfenster behandelt Vortagsfenster nach UTC-Mitternacht weiter als heutige Pflichtarbeit", async () => {
+    // 04:30 Berlin am 14.11.2026 = 03:30 UTC; der um Berliner Mitternacht
+    // erzeugte Tagesplan trägt das Fensterdatum 2026-11-13.
+    const w = welt(); w.weiter(Date.parse("2026-11-14T03:30:00Z") - w.now());
+    const quelle = await enqueue(w, "source_fetch", 40, { freshnessWindow: "2026-11-13T16Z",
+      dueAt: "2026-11-13T23:00:00Z" });
+    w.deps.claimQuellenfaelligkeit = args => w.q.claim(args);
+    w.deps.handler = { source_fetch: async job => { w.trace.push(job.id); return { ok: true }; } };
+    const r = await w.run({ ganztags: true, typen: ["source_fetch"], tagesplan: { tag: "2026-11-13" } });
+    A.deepEqual(w.trace, [quelle.id]);
+    A.equal(r.erledigt, 1);
+    A.equal(w.q.hole(quelle.id).status, "erledigt");
+    const w2 = welt(); w2.weiter(Date.parse("2026-11-14T03:30:00Z") - w2.now());
+    const analyse = await enqueue(w2, "document_understanding", 50, { freshnessWindow: "2026-11-13T16Z" });
+    w2.deps.claimQuellenfaelligkeit = args => w2.q.claim(args);
+    w2.deps.handler = { document_understanding: async job => { w2.trace.push(job.id); return { ok: true }; } };
+    const r2 = await w2.run({ ganztags: true, typen: ["document_understanding"], tagesplan: { tag: "2026-11-13" } });
+    A.deepEqual(w2.trace, [analyse.id]);
+    A.equal(r2.erledigt, 1);
+    A.equal(w2.q.hole(analyse.id).status, "erledigt");
+  });
   console.log(`${count}/${count} neue Worker-Mandatsphasen-Gruppen bestanden; keine externen Aufrufe.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

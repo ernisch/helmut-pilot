@@ -830,7 +830,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const sourceJobs = plans[1].filter(j => j.jobType === "source_fetch");
     assert.deepEqual(sourceJobs.map(j => j.payload.quelle.id), ["dip", termin.id, bmas.id, person.id, google.id]);
     assert.deepEqual(sourceJobs.map(j => j.priority), [35, 40, 50, 60, 100]);
-    assert(sourceJobs.slice(0, 3).every(j => j.dueAt === "2026-11-09T03:00:00.000Z"));
+    assert(sourceJobs.slice(0, 3).every(j => j.dueAt === "2026-11-09T02:00:00.000Z"));
     assert(sourceJobs.filter(j => [termin.id, bmas.id, google.id].includes(j.payload.quelle.id)).every(j => j.tenantId === null));
   });
   await test("Eingebundene Leit- und Fachmedien sind mandatsübergreifend einmal vor Redaktionsschluss fällig", async () => {
