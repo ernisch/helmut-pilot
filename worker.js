@@ -16,6 +16,7 @@ const { casAktiv } = require("./lib/helmut/verstehen-vertrag");
 const { sourceTelemetryEnabled } = require("./lib/helmut/source-telemetry");
 const relevanzAufraeumen = require("./lib/helmut/relevanz-aufraeumen");
 const retentionLauf = require("./lib/helmut/retention-lauf");
+const koAbschlussLauf = require("./lib/helmut/ko-abschluss-lauf");
 
 const INTERVALL_MS = 15 * 60 * 1000;
 const ABSCHLUSSFRIST_MS = 290000;
@@ -191,9 +192,11 @@ async function einmal({ signal, jetzt = Date.now, lauf = quellenlauf, log = cons
 }
 
 async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = console.log,
-  pause = ms => warten(ms, undefined, { signal }), retention = retentionLauf.autoLauf }) {
+  pause = ms => warten(ms, undefined, { signal }), retention = retentionLauf.autoLauf,
+  koAbschluss = koAbschlussLauf.autoLauf }) {
   let letzterTermin = null;
   let letzterRetentionTag = null;
+  let letzterAbschlussTag = null;
   while (!signal.aborted) {
     const zeit = jetzt();
     const termin = Math.floor(zeit / INTERVALL_MS);
@@ -240,6 +243,30 @@ async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = co
         }
       } catch (error) {
         log(JSON.stringify({ dienst: "quellenworker", ereignis: "speicher-retention-fehler",
+          fehlerklasse: error?.name || "unbekannt" }));
+      }
+    }
+    // Automatischer belegter KO-Abschluss: default AUS (HELMUT_KO_ABSCHLUSS_AUTO),
+    // nur im Nachtfenster, nie waehrend eines Quellen-Slots, maximal 60 s je Tick.
+    const jetztAbschluss = jetzt();
+    const abschlussFenster = koAbschlussLauf.fenster(jetztAbschluss, process.env);
+    if (!signal.aborted && abschlussFenster.aktiv && abschlussFenster.tag !== letzterAbschlussTag
+        && !tagesbetrieb.quellenslot(jetztAbschluss)) {
+      try {
+        const slotMs = 15 * 60 * 1000;
+        const naechsterSlot = (Math.floor(jetztAbschluss / slotMs) + 1) * slotMs;
+        const slotEnde = naechsterSlot - 1000;
+        const fensterEnde = Number.isFinite(abschlussFenster.endeMs)
+          ? abschlussFenster.endeMs : Infinity;
+        const deadlineMs = Math.min(jetztAbschluss + 60000, fensterEnde, slotEnde);
+        if (deadlineMs > jetztAbschluss) {
+          const r = await koAbschluss({ jetztMs: jetztAbschluss, deadlineMs, log });
+          if (r?.versucht === true && r.tag) {
+            if (r.ok === false || r.ergebnis?.fertig === true) letzterAbschlussTag = r.tag;
+          }
+        }
+      } catch (error) {
+        log(JSON.stringify({ dienst: "quellenworker", ereignis: "ko-abschluss-fehler",
           fehlerklasse: error?.name || "unbekannt" }));
       }
     }
