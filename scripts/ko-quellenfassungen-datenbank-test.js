@@ -473,9 +473,11 @@ async function main() {
         title: "Älterer Suchfund", sourceId: "process-gesetzentwurf-arbeit-soziales",
         sourceName: "bundesregierung.de", sourceType: "ministry", linkType: "direct",
         publishedAt: zeit(72), retrievedAt: zeit(71) };
-      const original = { ...fund, title: "Synthetische Arbeitsvermittlung", sourceId: "bundesregierung",
+      const ersteFassung = { ...fund, title: "Erste Fassung der Arbeitsvermittlung", sourceId: "bundesregierung",
         sourceName: "Bundesregierung", retrievalPathId: "rp-bundesregierung",
         publishedAt: zeit(2), retrievedAt: zeit(1),
+        content: "Die Bundesregierung hat einen Entwurf zur Unterstützung von Arbeitsuchenden veröffentlicht." };
+      const original = { ...ersteFassung, title: "Synthetische Arbeitsvermittlung", retrievedAt: zeit(0.5),
         content: "Die Bundesregierung hat einen Entwurf zur Unterstützung von Arbeitsuchenden veröffentlicht. Die Jobcenter sollen die Beratung ausbauen." };
       const { HANDLER, istEndgueltig } = require("../lib/helmut/scalable-pipeline");
       const { toRawDocumentRow } = require("../lib/helmut/dedup");
@@ -489,7 +491,7 @@ async function main() {
       }, { ...analyseDeps, eagerUnderstanding }, { auftragsDeadlineMs: Date.now() + 120000 });
       const vorherKern = process.env.HELMUT_SCALABLE_PIPELINE;
       process.env.HELMUT_SCALABLE_PIPELINE = "on";
-      let rohAlt, rohNeu;
+      let rohAlt, rohErste, rohNeu;
       try {
         rohAlt = await storage.persistiereRohdokumenteWarteschlange([fund]);
         assert.equal(rohAlt.ok, true);
@@ -504,7 +506,18 @@ async function main() {
         await assert.rejects(leseAltauftrag, /^Error: Suchanalyse erreicht$/);
         archiveInsert(toRawDocumentRow({ ...original, title: "Älterer Originalbericht", publishedAt: zeit(73) }));
         await assert.rejects(leseAltauftrag, /^Error: Suchanalyse erreicht$/);
+        rohErste = await storage.persistiereRohdokumenteWarteschlange([ersteFassung]);
+        assert.equal(rohErste.ok, true);
+        const [ersterRssStand] = rohErste.quellenversionen;
+        const leseErstenRssAuftrag = () => analysiereStand("synthetische-erste-rss-analyse", ersterRssStand, dokumente => {
+          assert.equal(dokumente[0].summary, ersteFassung.content);
+          throw Error("Erste RSS-Analyse erreicht");
+        });
+        await assert.rejects(leseErstenRssAuftrag, /^Error: Erste RSS-Analyse erreicht$/);
         rohNeu = await storage.persistiereRohdokumenteWarteschlange([original]);
+        await assert.rejects(leseErstenRssAuftrag, e =>
+          e.message === "nicht-mehr-relevant: amtliche-regierungsfassung" && istEndgueltig(e.message),
+        "Die ältere RSS-Fassung mit demselben Publikationsdatum darf die Analyse nicht mehr erreichen");
         await assert.rejects(leseAltauftrag, e =>
           e.message === "nicht-mehr-relevant: amtliche-regierungsfassung" && istEndgueltig(e.message),
         "Der vorgemerkte Altauftrag muss vor Inhaltsabruf und Analyse enden");
@@ -550,7 +563,9 @@ async function main() {
       assert.deepEqual((await storage.getRawDocumentsByIds([version.id])).map(d => [d.source_id, d.summary]),
         [[fund.sourceId, null]]);
       const altArchiv = `main-rohstand-${version.id.slice(3)}-${rohAlt.quellenversionen[0].stand}`;
-      assert.equal(psql(`select count(*) from public.helmut_store where id in (${literal(altArchiv)},${literal(originalArchiv)});`), "2");
+      const erstesRssArchiv = `main-rohstand-${version.id.slice(3)}-${rohErste.quellenversionen[0].stand}`;
+      assert.equal(psql(`select count(*) from public.helmut_store where id in
+        (${literal(altArchiv)},${literal(erstesRssArchiv)},${literal(originalArchiv)});`), "3");
       assert.equal((await lesen({ vorgang: ko.vorgang_id, vorher: { id: version.id } })).summary, original.content);
 
       assert.equal((await speichern(korrekt, {}, jwt("authenticated"))).ok, false);
