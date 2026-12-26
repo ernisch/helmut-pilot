@@ -205,6 +205,10 @@ async function pruefeAdminMandatsstart(fetchLocal) {
     const route = `/api/admin/profile/${landesprofil.id}`;
     assert.equal((await anfrage(route, { faction: "AfD" })).status, 403);
     assert.equal((await (await anfrage(route)).json()).profile.faction, "SPD");
+    assert.equal((await anfrage(route, { party: "Sozialdemokratische Partei Deutschlands" })).status, 200);
+    const langname = (await (await anfrage(route)).json()).profile;
+    assert.equal(langname.faction, "SPD");
+    assert(resolveProfilePackages(langname).all.includes("partei-spd-brandenburg"));
     assert.equal((await anfrage(route, { faction: "" })).status, 200);
     const offen = (await (await anfrage(route)).json()).profile;
     assert.equal(mandateTable.get(landesprofil.id).fraktion, null);
@@ -226,6 +230,12 @@ async function pruefeAdminMandatsstart(fetchLocal) {
     mandateTable.get(landesprofil.id).fraktion = "AfD";
     assert.equal((await anfrage(route, { party: "CDU" })).status, 403);
     assert.equal(mandateTable.get(landesprofil.id).fraktion, "AfD");
+
+    const bundesRoute = `/api/admin/profile/${profile[0].id}`;
+    assert.equal((await anfrage(bundesRoute, { party: "Christlich Demokratische Union Deutschlands" })).status, 200);
+    const union = (await (await anfrage(bundesRoute)).json()).profile;
+    assert.deepEqual([union.party, union.faction], ["Christlich Demokratische Union Deutschlands", "CDU/CSU"]);
+    assert(resolveProfilePackages(union).all.includes("partei-cdu-bund"));
 
     // Nur in der reinen Vorschau rechnen die Profile mit Teilnahme.
     const vorschau = profile.map(p => ({ ...p, profileActive: true }));

@@ -203,6 +203,11 @@ async function countProfiles(id) {
     const alias = await provisioning.provisionTenant({ ...landSpec, party: "Sozialdemokraten", faction: undefined }, {}, inaktiv);
     check("Gleichbleibende Partei in anderer Schreibweise behält die bekannte Fraktion", alias.ok
       && (await storage.getProfile(landSpec.id))?.faction === "SPD");
+    const langname = await provisioning.provisionTenant({ ...landSpec, party: "Sozialdemokratische Partei Deutschlands",
+      faction: undefined }, {}, inaktiv);
+    check("Amtlicher Langname behält Fraktion und Landesparteipaket",
+      langname.ok && (await storage.getProfile(landSpec.id))?.faction === "SPD"
+      && langname.packages.optional.includes("partei-spd-berlin"));
     const wechsel = await provisioning.provisionTenant({ ...landSpec, party: "Bündnis 90/Die Grünen", faction: undefined }, {}, inaktiv);
     const gelesen = await storage.getProfile(landSpec.id);
     check("Parteiwechsel ohne neue Fraktion hält die Landeszuordnung offen", wechsel.ok

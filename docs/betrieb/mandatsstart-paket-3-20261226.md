@@ -57,10 +57,13 @@ Leeren der Fraktion.
 Die Prüfung des ersten PR-Kopfs fand einen weiteren Übergang. Bei einem Wechsel
 der Partei ohne erneute Fraktionsangabe übernahmen Provisionierung und
 Admin-Teilupdate die alte Fraktion. Beide Pfade halten die Fraktion für diesen
-Übergang jetzt offen. Gleichbedeutende Schreibweisen wie SPD und
-Sozialdemokraten erhalten die bestehende Zuordnung. Eine ausdrücklich angegebene
-neue Fraktion ist weiterhin speicherbar. Ein Partei-Teilupdate lässt einen
-bereits gespeicherten Ausschlussgrund in der Fraktion wirksam.
+Übergang jetzt offen. Der Vergleich nutzt auch die amtlichen Langformen aus
+dem vorhandenen Paketresolver. SPD, Sozialdemokraten und Sozialdemokratische
+Partei Deutschlands erhalten dieselbe bestätigte Fraktion. Die Admin-Gegenprobe
+erhält bei der CDU-Langform die separat bestätigte CDU/CSU-Fraktion. Eine
+ausdrücklich angegebene neue Fraktion ist weiterhin speicherbar. Ein
+Partei-Teilupdate lässt einen bereits gespeicherten Ausschlussgrund in der
+Fraktion wirksam.
 
 Gespeicherte explizite Zuordnungen bleiben lesbar, einschließlich gleichlautender
 Partei und Fraktion. Historische Zeilen mit identischem Text enthalten allein
@@ -113,7 +116,7 @@ Alle Prüfbefehle laufen über `node scripts/lokal.js -- node scripts/<test>.js`
 Der gezielte Bereichslauf mit `scripts/run-offline-tests.js --bereich profil
 --nur-bereich` bestand 22/22 Suiten.
 Passend zur Änderung sind `profile-db-test` (49/49), `profile-exclusive-store-test`
-(46/46), `provision-tenant-test` (46/46), `profil-import-test` (77/77) und
+(46/46), `provision-tenant-test` (47/47), `profil-import-test` (77/77) und
 `profil-zulassung-test` (69/69). Für die Belegkette liefen `profile-packages-test`
 (84/84), `quellen-mandatskonstellationen-test` (14/14), `source-demand-test`
 (72/72), `artikel-versionskonflikt-test` (39/39), `understanding-konkurrenz-test`
