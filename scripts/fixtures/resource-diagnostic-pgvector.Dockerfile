@@ -1,4 +1,5 @@
-FROM public.ecr.aws/docker/library/postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+ARG W15_POSTGRES_REF
+FROM ${W15_POSTGRES_REF}
 # The same ephemeral W15 test image, with the actual matching dependency.
 # Public PGDG Debian12/amd64 package: fixed version, size and full SHA256.
 # dpkg does not resolve/download/upgrade dependencies or PostgreSQL.

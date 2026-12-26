@@ -23,6 +23,73 @@ HEAD='a'*40
 NONCE='12345678-1234-4123-8123-123456789abc'
 
 
+class PinnedPostgresRegistryTests(unittest.TestCase):
+    digest = "sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3"
+    ecr = f"public.ecr.aws/docker/library/postgres:17.6-bookworm@{digest}"
+    hub = f"docker.io/library/postgres:17.6-bookworm@{digest}"
+    helper = Path(__file__).resolve().parents[2] / ".github/actions/w15-existing-tools/postgres-image.sh"
+
+    def run_registry(self, scenario):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            context = root / "context"
+            context.mkdir()
+            timeout = root / "timeout"
+            timeout.write_text('#!/bin/sh\n[ "$1" = 80s ] || exit 99\nshift\nexec "$@"\n')
+            docker = root / "docker"
+            docker.write_text("""#!/bin/sh
+printf '%s\n' "$*" >> "$CALLS"
+case "$1:$SCENARIO:$*" in
+    pull:pull429:*public.ecr.aws*|pull:unavailable:*)
+        echo '429 Too Many Requests' >&2
+        exit 1 ;;
+    build:build429:*public.ecr.aws*)
+        echo "public.ecr.aws/v2/docker/library/postgres/manifests/$DIGEST: 429 Too Many Requests" >&2
+        exit 1 ;;
+    build:invalid:*)
+        echo 'pgvector checksum mismatch' >&2
+        exit 1 ;;
+    image:*)
+        printf 'sha256:%064d\n' 1 ;;
+esac
+""")
+            for f in (timeout, docker):
+                f.chmod(0o700)
+            env_file = root / "github-env"
+            calls = root / "calls"
+            result = subprocess.run(["/bin/bash", str(self.helper), str(context)], text=True,
+                capture_output=True, check=False, env={
+                    "PATH": f"{root}:/usr/bin:/bin", "GITHUB_ENV": str(env_file), "CALLS": str(calls),
+                    "SCENARIO": scenario, "DIGEST": self.digest
+                })
+            return result, calls.read_text().splitlines(), env_file.read_text() if env_file.exists() else ""
+
+    def test_pinned_alternative_handles_pull_and_build_manifest_429(self):
+        for scenario in ("pull429", "build429"):
+            with self.subTest(scenario=scenario):
+                result, calls, env = self.run_registry(scenario)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertEqual([call for call in calls if call.startswith("pull ")],
+                                 [f"pull {self.ecr}", f"pull {self.hub}"])
+                self.assertTrue(any(f"--build-arg W15_POSTGRES_REF={self.hub}" in call for call in calls))
+                self.assertIn(f"image inspect --format {{{{.Id}}}} {self.hub}", calls)
+                self.assertIn(f"W15_POSTGRES_BASE_ID=sha256:{1:064d}\n", env)
+                self.assertIn(f"W15_IMAGE_ID=sha256:{1:064d}\n", env)
+
+    def test_unrelated_build_failure_never_changes_registry_or_exports_an_image(self):
+        result, calls, env = self.run_registry("invalid")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(any(call.startswith("build ") for call in calls))
+        self.assertFalse(any(self.hub in call for call in calls))
+        self.assertEqual(env, "")
+
+    def test_two_unavailable_registries_cannot_produce_a_build_or_image(self):
+        result, calls, env = self.run_registry("unavailable")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [f"pull {self.ecr}", f"pull {self.hub}"])
+        self.assertEqual(env, "")
+
+
 def environment(preflight=False):
     return {'GITHUB_ACTIONS':'true','GITHUB_SHA':HEAD,'EXPECTED_COMMIT':HEAD,'GITHUB_RUN_ATTEMPT':'1',
         'GITHUB_RUN_ID':'123456789','GITHUB_EVENT_NAME':'pull_request' if preflight else 'workflow_dispatch',

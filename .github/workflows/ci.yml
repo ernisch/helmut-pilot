@@ -797,8 +797,7 @@ jobs:
           HELMUT_TEST_CORE_CONTAINER: helmut-core-pg
         run: |
           set -euo pipefail
-          image="public.ecr.aws/docker/library/postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3"
-          docker run -d --network none --name "$HELMUT_TEST_CORE_CONTAINER" -e POSTGRES_HOST_AUTH_METHOD=trust "$image"
+          docker run -d --pull=never --network none --name "$HELMUT_TEST_CORE_CONTAINER" -e POSTGRES_HOST_AUTH_METHOD=trust "$W15_POSTGRES_BASE_ID"
           trap 'docker rm -fv "$HELMUT_TEST_CORE_CONTAINER" >/dev/null' EXIT
           for attempt in {1..20}; do
             if docker exec "$HELMUT_TEST_CORE_CONTAINER" pg_isready -h 127.0.0.1 -U postgres; then break; fi
@@ -1017,12 +1016,10 @@ jobs:
         timeout-minutes: 2
         run: |
           set -euo pipefail
-          IMAGE="public.ecr.aws/docker/library/postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3"
           export HELMUT_STARTTOR_PG_CONTAINER="starttor-native-pg-$(date -u +%Y%m%d)"
           export HELMUT_STARTTOR_PG_ISOLIERT="JA"
-          docker pull "$IMAGE"
-          docker tag "$IMAGE" postgres:17.6-bookworm
-          docker run -d --network none --name "$HELMUT_STARTTOR_PG_CONTAINER" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.6-bookworm
+          docker tag "$W15_POSTGRES_BASE_ID" postgres:17.6-bookworm
+          docker run -d --pull=never --network none --name "$HELMUT_STARTTOR_PG_CONTAINER" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17.6-bookworm
           trap 'docker rm -fv "$HELMUT_STARTTOR_PG_CONTAINER" >/dev/null' EXIT
           for attempt in {1..30}; do
             if docker exec "$HELMUT_STARTTOR_PG_CONTAINER" pg_isready -U postgres; then break; fi
