@@ -134,7 +134,9 @@ async function pruefeTag({ db, app, profil, transport, vortag, original, unterbr
       && Date.parse(quittung[0].bestaetigtAm) > Date.parse(belege.drosselung.antworten[0].gelesenAm);
   }
   if (tag === infra[0].tag) {
-    const nachAusfall = laeufe.find(l => l.pfad === "worker.js" && l.slot >= infra[1].ab && l.ok && l.arbeitsfenster);
+    const abWiederanlauf = laeufe.findIndex(l => l.pfad === "worker.js" && l.slot === infra[1].ab);
+    const nachAusfall = abWiederanlauf < 0 ? null
+      : laeufe.slice(abWiederanlauf).find(l => l.pfad === "worker.js" && l.ok && l.arbeitsfenster);
     belege.infra = { ...beobachtet, naechsterAbschlussUtc: nachAusfall?.slot ?? null, unterbrochenerAuftrag };
     checks.restAusfallUndWiederanlauf = beobachtet.ausfaelle === 1 && beobachtet.neustarts === 1
       && beobachtet.beobachtungen.length === infra[0].slots && beobachtet.beobachtungen.every(b => b.ok !== true)
