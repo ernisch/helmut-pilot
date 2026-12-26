@@ -380,9 +380,14 @@ async function szenario(id, opt = {}, checkout) {
     const z = sz.datenbank ? await start() : null;
     const co = bereiteCheckoutVor(checkout, opt);
     commit = co.commit;
+    const tests = sz.tests.map(datei => {
+      const bisher = "pilot-e2e-vertrag-test.js";
+      const vorhanden = name => fs.existsSync(path.join(checkout, "scripts", name));
+      return datei === "matching-pilot-e2e-vertrag-test.js" && !vorhanden(datei) && vorhanden(bisher) ? bisher : datei;
+    });
     log(`Szenario „${sz.id}“: ${sz.tests.length} vorhandene Suite(n) auf ${co.commit.slice(0, 8)}${co.arbeitsstand ? ` + ${co.ueberlagert.length} lokale Dateiaenderungen` : ""}`);
     const ergebnisse = [];
-    for (const t of sz.tests) {
+    for (const t of tests) {
       const laufDir = path.join(BERICHTE, "szenario-" + id);
       fs.mkdirSync(laufDir, { recursive: true });
       const r = spawnSync("/usr/bin/sandbox-exec", ["-f", SPERRE, process.execPath, path.join(checkout, "scripts/lokal.js"), path.join(checkout, "scripts", t)],

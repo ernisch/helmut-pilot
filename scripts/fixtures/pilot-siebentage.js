@@ -110,7 +110,8 @@ async function pruefeTag({ db, app, profil, transport, vortag, original, unterbr
       const archiv = await app.cron(`/api/cron/briefing-nachweis?mandat=${id}&tag=${tag}`);
       const [pakete, auftraege] = db.psql(`select
         (select count(*) from public.briefings where user_id = '${id}'),
-        (select count(*) from public.helmut_jobs where payload::text like '%${id}%')`).trim().split("|").map(Number);
+        (select count(*) from public.helmut_jobs where tenant_id = '${id}'
+          or payload->>'mandatsId' = '${id}')`).trim().split("|").map(Number);
       const radar = lese.data?.currentRadarState?.anzeige || lese.data?.currentRadarState;
       // Der reguläre Leser ergänzt amtliche Originale aus dem gemeinsamen Quellenbestand.
       // Ein dieser Quelle zugeordnetes Signal ist keine Ausgabe des aktiven Mandats.

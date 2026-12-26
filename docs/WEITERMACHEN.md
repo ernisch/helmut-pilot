@@ -109,6 +109,7 @@ Der getrennte SSD-Worktree kann die installierten Werkzeuge aus dem lokalen Cach
 Die Quellen und die KI sind simuliert. PostgREST wird lokal unterbrochen. Der Worker baut seinen Modulcache neu auf.
 Ein separat reservierter Auftrag prüft den Abschluss nach abgelaufener Lease und die Sperre gegen doppelte Verarbeitung.
 Die Größenwerte gelten für die lokale Datenbank. Die separate unabhängige Abnahme bleibt beim Orchestrator.
+Der Runner löst die historische Relevanzsuite im gewählten Checkout auf. Der Mandatsbeleg zählt Queue-Aufträge über `tenant_id` und exakte `mandatsId` im Payload. [Gegenproben](betrieb/regressionsabdeckung-20261226.md).
 
 ## Am Ende jeder Aufgabe
 
