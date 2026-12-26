@@ -81,6 +81,12 @@ Die fokussierte Auswertung des gespeicherten Laufs bestätigt je fünf Plan-, Fr
 
 Die beiden letzten Kataloglücken bestehen unabhängig vom beabsichtigten DIP-Teilfall am 17.12. mit einem gesperrten Artikel. Der Fachfeed ergänzt nur die Fixture und verändert weder Rechte noch Produktcode. Der Fünftageslauf bleibt bis zur Korrektur des atomaren Bundesregierung-Pfads und zu den fehlenden Voraussetzungen der Vollständigkeitsprobe offen. Zuerst wird am exakten Produktfix die lokale Einzelkette Suchfund → amtlicher Archivstand → erledigter Analyseauftrag → exakter KO-Versionszeiger und Manifest geprüft. Danach folgt eine kleine reguläre Morgenprobe mit der Fachfeed-Quittung und der bestehenden DIP-Teilstandsassertion. Der Siebentagesbeleg bleibt separat.
 
+### Integrierte Voll- und Teilversorgung
+
+Der BReg-Produktfix aus `8bcc7909` und die getrennten Fixture-Korrekturen werden auf dem veröffentlichten Link-Fix `b5f8047b` gemeinsam geprüft. Der BReg-Fix hält den textlosen Suchfund bis zum vorhandenen atomaren RPC vor. Der Produktdiff ändert keine Rechte oder Migrationen. Der zuvor fehlende exakte Fassungszeiger wird vom vorhandenen Datenbankvertrag und vom Pflichtquellenlauf geprüft.
+
+Für den gesunden synthetischen Pfad liefern drei ausdrücklich fiktive `.invalid`-Feeds ausschließlich Leerquittungen im regulären Quellenplan. Nur in der flüchtigen Prüfdatenbank erhalten diese drei Wege über eine Fixture-Spalte die vom Produktleser unterstützte Katalogklasse. Die Laufzeit liest weiterhin über PostgREST. Die drei Quellen sind reine Prüfeingaben. In beiden Varianten bleiben Tagesschau und Deutschlandfunk pausiert und fehlen im Abrufplan. Die Pflichtquellen-Fixture behält die zwei ausdrücklich benannten Kataloglücken. Sie verlangt fristgerechte, gebundene Kundenteilstände mit sichtbarer Standzeit und am 17.12. zusätzlich den belegten DIP-Artikel- und Dokumentationsausfall. Die gesunde Vergleichsvariante verlangt nach Erholung weiterhin vollständige Kundenausgaben.
+
 ## Gesonderte Freigaben
 
 - Datenbankzugang, Sicherung/Restore und Retention-Migration zuerst. Ausführung der Retention, Compute-Wechsel sowie Abschlussmigration und Automatik aus #1859 jeweils gesondert beurteilen. [Retention](speicher-retention-20261225.md), [#1859]

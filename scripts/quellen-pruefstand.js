@@ -691,7 +691,7 @@ async function main(schreibeZwischenstand) {
         "Eine isolierte Poolverbindung, Reservierung bei Timeout abgewiesen, nach Freigabe einzeln bestätigt", "simulation");
       await db.stoppe();
     }
-    db = await starteQuellenDatenbank({ monatslauf: monat });
+    db = await starteQuellenDatenbank({ monatslauf: monat, synthetischeBundesmedien: Boolean(paketerholung) });
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
     const abnahme = dreitage ? dreitage.vorbereiten(fixture) : null;
@@ -1045,6 +1045,8 @@ async function main(schreibeZwischenstand) {
           and payload ? 'artikelFehler') d`));
         const belege = paketerholung.pruefeTag(tagesbericht, tag === szenarioTage[0], fixture.dipProbe(tag, true).original,
           { lageTeilstand: siebentage?.unbelegterAbsatz?.tag === tag });
+        belege.keinePausiertenLeitmedien = dreitage.keinePausiertenLeitmedien(tagesbericht.quellen);
+        belege.synthetischesLeitmediumQuittiert = dreitage.synthetischesLeitmediumQuittiert(tagesbericht.quellen);
         if (siebentage) Object.assign(belege, await siebentage.pruefeTag({ db, app, profil, transport, vortag,
           original: probeOriginal, unterbrochenerAuftrag, bericht: tagesbericht, vorher: tage.at(-2), fassungskonflikte,
           infra: stoerungen.protokoll }));

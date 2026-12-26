@@ -117,7 +117,7 @@ async function warteAufRest({ api, url, token }) {
   throw Error(`Isoliertes PostgREST nicht bereit (${startfehler || api.exitCode || "Zeitgrenze"})`);
 }
 
-async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = false } = {}) {
+async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = false, synthetischeBundesmedien = false } = {}) {
   pruefeIsolation();
   const env = process.env;
   const host = env.HELMUT_TEST_PG_HOST, port = env.HELMUT_TEST_PG_PORT, user = env.HELMUT_TEST_PG_USER;
@@ -230,6 +230,12 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
       try { psql(readFileSync(path.join(SUPABASE, "migrations", name), "utf8")); }
       catch (error) { throw Error(`Migration im Prüfstand fehlgeschlagen (${name}): ${String(error.stderr || "").split("\n").find(zeile => zeile.startsWith("ERROR:")) || error.code}`); }
     }
+    // Nur diese Wegprojektion der flüchtigen Prüfdatenbank setzt eine synthetische Medienklasse.
+    // Der unveränderte Produktleser verarbeitet sie über denselben Katalogvertrag wie andere Klassen.
+    if (synthetischeBundesmedien) psql(`alter table public.retrieval_paths add column coverage_classes text[]
+      check (coverage_classes is null or (publisher_id = 'publisher-fixture-bundesmedien'
+        and url like 'https://nachrichten.fixture.invalid/feeds/%'
+        and coverage_classes = array['leitmedien_bund']));`);
     psql(`insert into public.helmut_store(id,data) values ('main-auth','{"users":[],"sessions":[]}');`);
     if (monatslauf) assert.equal(psql(`select count(*) from information_schema.columns
       where table_schema='public' and table_name='llm_usage'
