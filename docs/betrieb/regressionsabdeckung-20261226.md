@@ -71,6 +71,16 @@ Auf `94ff7680` lief `pilot-pflichtquellen` nach der korrigierten Planbindung üb
 
 Die fokussierte Auswertung des gespeicherten Laufs bestätigt je fünf Plan-, Frist- und Wiederaufnahmeprüfungen sowie zehn korrekt quittierte Teilabschlüsse. Gegenproben mit verschobenen Fristen, fehlendem Beleg, fremdem Plantyp, verändertem Hash und fehlerhafter Paketquittung bleiben rot. Ein anschließender einzelner Tag brach beim Schemaaufbau ab, als PostgreSQL nach Signal 9 die lokale Wiederherstellung ausführte. Er liefert keine neuen Produktassertions. Keine erneute Fünftagesprüfung, keine Veröffentlichung der lokalen Folgeänderung und keine Mergefreigabe aus diesem Befund.
 
+### Vier Fixture-Bereiche nach dem ersten Folgecommit
+
+| Bereich | Vorhandener Beleg und Folgerung |
+| --- | --- |
+| Fachberichterstattung Wirtschaft und Energie sowie Arbeit und Soziales | Der vorhandene synthetische Wirtschaftsdienst-Leerfeed ist exakt beiden Fachpaketen zugeordnet. Im Siebentagesbeleg 94ff7680 sind sieben Leerabrufe quittiert. Die Pflichtquellen-Fixture übernimmt denselben Feed. Der echte Planer erzeugt an allen fünf Tagen genau einen zusätzlichen geteilten Abruf um 01:00 Uhr Berlin. Die 41 Pflichtaufträge bleiben unverändert. Der zusätzliche Bericht muss die Leerquittung vor Redaktionsschluss nachweisen. Der Leerfeed erbringt keinen Artikelkandidaten oder Volltextbeleg. |
+| Bundespolitische Berichterstattung | Für die beiden direkten Leitmedien bleiben die belegten Rechtepausen bestehen. Die 14 Katalog-Suchwege liefern keinen geeigneten Direktbeleg für diesen Bereich. Benötigt wird ein zulässiger, gebundener Direktbeleg für die Vollständigkeitsprobe. |
+| Wahlkreis | Das synthetische Hessen-Profil hat `wahlkreis_offen`, keine amtliche Wahlkreisbindung und kein Regionalpaket. Die vier vorhandenen Niedersachsen-Suchwege passen nicht zu diesem Profil. Benötigt wird eine passende belegte synthetische Zuordnung mit geeignetem lizenziertem Fixture-Weg. |
+
+Die beiden letzten Kataloglücken bestehen unabhängig vom beabsichtigten DIP-Teilfall am 17.12. mit einem gesperrten Artikel. Der Fachfeed ergänzt nur die Fixture und verändert weder Rechte noch Produktcode. Der Fünftageslauf bleibt bis zur Korrektur des atomaren Bundesregierung-Pfads und zu den fehlenden Voraussetzungen der Vollständigkeitsprobe offen. Zuerst wird am exakten Produktfix die lokale Einzelkette Suchfund → amtlicher Archivstand → erledigter Analyseauftrag → exakter KO-Versionszeiger und Manifest geprüft. Danach folgt eine kleine reguläre Morgenprobe mit der Fachfeed-Quittung und der bestehenden DIP-Teilstandsassertion. Der Siebentagesbeleg bleibt separat.
+
 ## Gesonderte Freigaben
 
 - Datenbankzugang, Sicherung/Restore und Retention-Migration zuerst. Ausführung der Retention, Compute-Wechsel sowie Abschlussmigration und Automatik aus #1859 jeweils gesondert beurteilen. [Retention](speicher-retention-20261225.md), [#1859]
