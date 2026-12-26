@@ -122,7 +122,11 @@ t("Szenariokatalog: eindeutige Kennungen, vorhandene Tests und Belege", () => {
     assert([undefined, "nicht-abschliessend-ausgewertet", "suite-veraltet"].includes(s.status), s.id);
     if (s.art === "tests") for (const x of s.tests) assert(fs.existsSync(path.join(__dirname, x)), `${s.id}: ${x} fehlt`);
     else assert(Object.hasOwn(VARIANTEN, s.variante), s.id);
-    if (s.beleg) assert(fs.existsSync(path.join(__dirname, "..", s.beleg)), `${s.id}: Beleg fehlt`);
+    if (s.beleg?.startsWith("https://")) {
+      assert.match(s.beleg, /^https:\/\/github\.com\/ernisch\/helmut-pilot\/pull\/[1-9][0-9]*$/, `${s.id}: ungültiger PR-Beleg`);
+    } else if (s.beleg) {
+      assert(fs.existsSync(path.join(__dirname, "..", s.beleg)), `${s.id}: Beleg fehlt`);
+    }
     if (s.optionen?.kiFehler) ki.parseFehler(s.optionen.kiFehler);
     if (s.optionen?.stoerung) st.parse(s.optionen.stoerung);
     if (s.optionen?.kiTageslimit) ki.parseTageslimit(s.optionen.kiTageslimit);

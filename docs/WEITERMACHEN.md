@@ -110,6 +110,7 @@ Die Quellen und die KI sind simuliert. PostgREST wird lokal unterbrochen. Der Wo
 Ein separat reservierter Auftrag prüft den Abschluss nach abgelaufener Lease und die Sperre gegen doppelte Verarbeitung.
 Die Größenwerte gelten für die lokale Datenbank. Die separate unabhängige Abnahme bleibt beim Orchestrator.
 Der Runner löst die historische Relevanzsuite im gewählten Checkout auf. Der Mandatsbeleg zählt Queue-Aufträge über `tenant_id` und exakte `mandatsId` im Payload. [Gegenproben](betrieb/regressionsabdeckung-20261226.md).
+Der CI-Folgecommit für [#1864](https://github.com/ernisch/helmut-pilot/pull/1864) korrigiert die Offline-Belegprüfung für vorhandene GitHub-PR-Verweise. Die getrennte Pflichtquellenprobe `94ff7680` (85/108) und der lokale Folgecommit `834276b9` bleiben als fachliche Merge-Bedingung beim Orchestrator. Der Siebentagesbeleg `94ff7680` umfasst 134/134.
 
 ## Am Ende jeder Aufgabe
 
