@@ -14,7 +14,7 @@ const [rki, bibb] = F.QUELLEN;
 const text = "Die Auswertung beschreibt Ergebnisse einer Untersuchung und grenzt die zugrunde liegende Methode ein. ".repeat(16).trim();
 const beispiele = [
   [rki, `<GetRecord><record><header><identifier>oai:edoc.rki.de:176904/14172</identifier>
-    <setSpec>col_176904_46</setSpec></header><metadata><oai_dc:dc>
+    <setSpec>col_176904_46</setSpec></header><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier>${rki.original}</dc:identifier><dc:rights>${rki.lizenz}</dc:rights>
     <dc:date>2026-12-16</dc:date><dc:title>Beispielstudie</dc:title>
     <dc:creator>Anna Beispiel</dc:creator><dc:description>Hintergrund: ${text}</dc:description>
@@ -100,21 +100,38 @@ for (const [quelle, seite, tag] of beispiele) {
   });
 }
 
-test("RKI sperrt Lizenz und Abstract außerhalb desselben OAI-Datensatzes", async () => {
+const rkiQuelle = { ...rki, retrievalPathId: `rp-${rki.id}` };
+const rkiLesen = body => F.leseOriginal(rkiQuelle, async url => ({ status: 200, body, finalUrl: url }));
+
+test("RKI akzeptiert optionale OAI-about-Blöcke, ohne deren Rechte oder Inhalte auszuwerten", async () => {
+  const [, seite] = beispiele[0];
+  const provenance = `<about><provenance xmlns="http://www.openarchives.org/OAI/2.0/provenance"><originDescription harvestDate="2026-12-26T12:00:00Z" altered="false">
+    <baseURL>https://edoc.rki.de/server/oai/request</baseURL><identifier>oai:edoc.rki.de:176904/14172</identifier>
+    <datestamp>2026-12-17T10:15:18Z</datestamp><metadataNamespace>http://www.openarchives.org/OAI/2.0/oai_dc/</metadataNamespace>
+    </originDescription></provenance></about>`;
+  const rechte = `<about><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:rights>https://creativecommons.org/licenses/by-nc/4.0/</dc:rights>
+    <dc:description><![CDATA[Hintergrund: <record> ist hier nur Text.]]></dc:description></oai_dc:dc></about>`;
+  const original = await rkiLesen(seite);
+  for (const about of [provenance, rechte, provenance + rechte]) {
+    assert.deepEqual(await rkiLesen(seite.replace("</metadata>", `</metadata>${about}`)), original);
+  }
+});
+
+test("RKI sperrt Rechte und Abstract außerhalb der Metadaten desselben OAI-Datensatzes", async () => {
   const [, seite] = beispiele[0];
   const lizenz = `<dc:rights>${rki.lizenz}</dc:rights>`;
   const abstract = `<dc:description>Hintergrund: ${text}</dc:description>`;
-  const quelle = { ...rki, retrievalPathId: `rp-${rki.id}` };
   const fehlerhafteAntworten = [
     seite.replace(lizenz, "").replace("</metadata>", `</metadata><about>${lizenz}</about>`),
     seite.replace(abstract, "").replace("</metadata>", `</metadata><about>${abstract}</about>`),
     seite.replace(lizenz, "").replace("</GetRecord>", `<record><metadata>${lizenz}</metadata></record></GetRecord>`),
+    seite.replace("</record>", `</record><record><about>${lizenz}</about></record>`),
     seite.replace(lizenz, `<foreign>${lizenz}</foreign>`),
     seite.replace(lizenz, `<!-- ${lizenz} -->`),
     seite.replace(lizenz, "")
   ];
   for (const body of fehlerhafteAntworten) {
-    await assert.rejects(F.leseOriginal(quelle, async url => ({ status: 200, body, finalUrl: url })),
-      { message: "fachpublikation-rechte-oder-inhalt-nicht-bestaetigt" });
+    await assert.rejects(rkiLesen(body), { message: "fachpublikation-rechte-oder-inhalt-nicht-bestaetigt" });
   }
 });
