@@ -235,9 +235,10 @@ async function main() {
     A.equal(f.queue._zeilen.get(f.id).attempts, 0);
     A.deepEqual(f.abschluesse, []); A.deepEqual(f.nebenwirkungen, []);
   });
-  await test("Späte Planlesung und UTC-Tagwechsel bestätigen kein endgültiges Entfallen", async () => {
+  await test("Späte Planlesung und Berliner Tagwechsel bestätigen kein endgültiges Entfallen", async () => {
     for (const tagwechsel of [false, true]) {
-      const start = tagwechsel ? Date.parse("2026-11-19T23:59:59Z") : jetzt;
+      // Berliner Mitternacht vom 19. auf den 20.11.2026 (CET = UTC+1).
+      const start = tagwechsel ? Date.parse("2026-11-19T22:59:59Z") : jetzt;
       const f = await historischerQueueFall(vollerPlan([]), start);
       f.deps.leseHeutigenQuellenplan = async () => { f.setzeZeit(start + (tagwechsel ? 1000 : 2000)); return vollerPlan([]); };
       const r = await f.ausfuehren();
@@ -703,6 +704,21 @@ async function main() {
     A.equal(legacyLesungen, 1);
     await A.rejects(lese(Error("Supabase storage failed (503): ueberlastet")), /503/);
     A.equal(legacyLesungen, 1);
+  });
+  await test("Fälligkeitsleser bindet den Tagesplan an den Berliner Betriebstag", async () => {
+    const gelesen = [];
+    const jetztMs = Date.parse("2026-12-25T23:15:00Z");
+    const bericht = await C.lese({ catalog: { retrievalPaths: [{ id: "rp-fixture" }], packages: [], packagePaths: [] },
+      profiles: [], env: { ...env, HELMUT_SUPABASE_STORE_ID: "offline" }, jetztMs, now: () => jetztMs,
+      deadlineAt: jetztMs + 2000, storage: { supabaseRequest: async path => {
+        gelesen.push(path);
+        if (path.includes("/rpc/helmut_quellenfaelligkeiten_leseseite")) return [];
+        if (path.includes("helmut_store?id=eq.offline-quellenplan-")) return [];
+        throw Error("unerwarteter Lesezugriff: " + path);
+      } } });
+    A.ok(gelesen.some(p => p.includes("helmut_store?id=eq.offline-quellenplan-2026-12-26")));
+    A.ok(!gelesen.some(p => p.includes("offline-quellenplan-2026-12-25")));
+    A.equal(bericht.zustand, "ohne_aktiven_bedarf");
   });
   await test("Eine Tagesquelle behält den Mandatsbeleg nach Tageswechsel und die verfehlte 24-Stunden-Frist", async () => {
     const dokument = "rd-" + "e".repeat(64), stand = "f".repeat(64);

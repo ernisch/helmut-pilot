@@ -44,6 +44,15 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
     A.deepEqual(calls[0].typen, ["source_fetch", "document_understanding", "mandate_projection"]);
     A.deepEqual(calls[1], { fenster: null, typen: ["document_understanding"], mandat: profile.id });
   });
+  await test("Frühes Berliner Planfenster wird in der Versorgungsprüfung gebunden", async () => {
+    const calls = [];
+    const d = base();
+    d.planungsrest.lesen = async tag => { A.equal(tag, "2026-12-26"); return {
+      tag: "2026-12-26", zustand: "fertig", auftraege: [{ freshnessWindow: "2026-12-25T16Z" }] }; };
+    d.offeneVorbedingungen = async x => { calls.push(x); return { verfuegbar: true, offen: 0, fehlgeschlagen: 0 }; };
+    await V.lese({ mandat: profile.id, jetztMs: Date.parse("2026-12-26T06:30:00Z"), env, deps: d });
+    A.ok(calls[0].fenster.includes("2026-12-25T16Z"));
+  });
   await test("Gestriger Budgetrest verhindert Quiet trotz beider fertig eingeplanter Tage", async () => {
     const queue = require("./fixtures/jobqueue-speicher-treiber").erzeugeSpeicherWarteschlange({ now: () => now.getTime() });
     const old = await queue.enqueue({ jobType: "document_understanding", idempotencyKey: "gleiche-artikelversion",

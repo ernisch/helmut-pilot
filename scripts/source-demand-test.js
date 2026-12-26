@@ -323,10 +323,10 @@ async function main() {
     check("10.6 Auch ausdruecklich aktiviertes Narrativ passt ins letzte Morgenfenster", narrativ.length === profile.length && narrativ.every(j => Date.parse(j.dueAt) >= T0 + 4.5 * 3600000 && Date.parse(j.dueAt) < T0 + 4.5 * 3600000 + 1000));
   }
 
-  abschnitt("11 · 24h-Plan lässt Morgenabrufe im letzten offenen Quellenfenster zu");
+  abschnitt("11 · 24h-Plan streut ab Berliner Tagesbeginn und kappt Morgenabrufe am letzten offenen Quellenfenster");
   {
     const { v1Sources } = require("../lib/helmut/sources");
-    const ids = ["radar-arbeitszeit", "radar-pflege", "radar-tariftreue"];
+    const ids = ["radar-arbeitszeit", "radar-pflege", "radar-tariftreue", "committee-entwicklung"];
     const quellen = v1Sources.filter(quelle => ids.includes(quelle.id));
     const plane = async tag => {
       const plan = await SD.kompiliereQuellenbedarf({
@@ -336,14 +336,19 @@ async function main() {
       return new Map(plan.auftraege.map(job => [job.payload.quelle.id, job.dueAt]));
     };
     const winter = await plane("2026-11-24");
-    check("11.1 Arbeitszeit-Radar wird im Winter um 06:30 Berlin faellig",
-      winter.get("radar-arbeitszeit") === "2026-11-24T05:30:00.000Z", winter.get("radar-arbeitszeit"));
+    const winterStart = require("../lib/helmut/quellen-tagesbetrieb").betriebstag(Date.parse("2026-11-24")).startMs;
+    check("11.1 Arbeitszeit-Radar wird im Winter ab Berliner Tagesbeginn gestreut",
+      winter.get("radar-arbeitszeit") === "2026-11-24T04:39:55.693Z", winter.get("radar-arbeitszeit"));
+    check("11.1b Keine Fälligkeit liegt vor dem Berliner Tagesbeginn",
+      [...winter.values()].every(iso => Date.parse(iso) >= winterStart));
     const sommer = await plane("2026-08-15");
-    check("11.2 Arbeitszeit-Radar wird im Sommer um 06:30 Berlin faellig",
-      sommer.get("radar-arbeitszeit") === "2026-08-15T04:30:00.000Z", sommer.get("radar-arbeitszeit"));
+    check("11.2 Arbeitszeit-Radar wird im Sommer ab Berliner Tagesbeginn gestreut",
+      sommer.get("radar-arbeitszeit") === "2026-08-15T02:36:10.011Z", sommer.get("radar-arbeitszeit"));
     check("11.3 Fruehere Abrufe und Abrufe nach dem Redaktionsschluss behalten ihre Faelligkeit",
-      winter.get("radar-pflege") === "2026-11-24T04:30:17.094Z"
-      && winter.get("radar-tariftreue") === "2026-11-24T06:12:25.690Z");
+      winter.get("radar-pflege") === "2026-11-24T03:30:17.094Z"
+      && winter.get("radar-tariftreue") === "2026-11-24T05:12:25.690Z");
+    check("11.4 Morgenabruf im letzten offenen Quellenfenster wird auf 06:30 Berlin gekappt",
+      winter.get("committee-entwicklung") === "2026-11-24T05:30:00.000Z", winter.get("committee-entwicklung"));
   }
 
   console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}  (gesamt ${pass + fail})`);
