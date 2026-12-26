@@ -14,11 +14,11 @@ const [rki, bibb] = F.QUELLEN;
 const text = "Die Auswertung beschreibt Ergebnisse einer Untersuchung und grenzt die zugrunde liegende Methode ein. ".repeat(16).trim();
 const beispiele = [
   [rki, `<GetRecord><record><header><identifier>oai:edoc.rki.de:176904/14172</identifier>
-    <setSpec>col_176904_46</setSpec></header><metadata>
+    <setSpec>col_176904_46</setSpec></header><metadata><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier>${rki.original}</dc:identifier><dc:rights>${rki.lizenz}</dc:rights>
     <dc:date>2026-12-16</dc:date><dc:title>Beispielstudie</dc:title>
     <dc:creator>Anna Beispiel</dc:creator><dc:description>Hintergrund: ${text}</dc:description>
-    </metadata></record></GetRecord>`, "2026-12-16"],
+    </oai_dc:dc></metadata></record></GetRecord>`, "2026-12-16"],
   [bibb, `<link rel="canonical" href="${bibb.original}">
     <h1 id="pubTitle">Beispielprojektion</h1>
     ${["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta"].map((name, i) =>
@@ -36,7 +36,8 @@ for (const [quelle, seite, tag] of beispiele) {
     const source = { ...quelle, active: true, retrievalPathId: weg.id };
     const mitteilung = quelle.bekanntgabe && `<link rel="canonical" href="${quelle.bekanntgabe}">
       <h2 class="c-content-intro__subline">40/2026 | Bonn, 15.12.2026</h2>
-      <p>Der BIBB-Report 5/2026 „Beispielprojektion. Untertitel“ steht kostenlos zur Verfügung: <a href="${quelle.original}">${quelle.original}</a></p>`;
+      <p>Der BIBB-Report 5/2026 „Beispielprojektion. Untertitel“ steht kostenlos zur Verfügung: <a href="${quelle.original}">${quelle.original}</a></p>
+      <p>NICHT_FREIGEGEBENER_PRESSETEXT</p>`;
     const lauf = async (q, body, finalUrl = quelle.url, bekanntgabe = mitteilung) => (await crawlAllSources([q], {
       fetchUrl: async (url, depth, options) => {
         assert.equal(depth, 0);
@@ -82,10 +83,13 @@ for (const [quelle, seite, tag] of beispiele) {
     }
     if (mitteilung) {
       assert.equal(R.pruefe(roh, fenster).grund, "fachpublikation-bekanntgabe-fenster");
+      assert(!JSON.stringify(roh).includes("NICHT_FREIGEGEBENER_PRESSETEXT"));
+      assert.equal((await lauf(source, seite.replace(`<h2>Abstract</h2><p>${text}</p>`, ""))).ok, false);
       assert.equal((await lauf(source, seite, quelle.url, mitteilung.replace("15.12.2026", "16.12.2026"))).ok, false);
       assert.equal((await lauf(source, seite, quelle.url, mitteilung.replace(quelle.original, "https://example.invalid/bericht"))).ok, false);
     }
-    const unveraendert = await lauf(source, seite + "<!-- Abruf von einem späteren Zeitpunkt -->");
+    const unveraendert = await lauf(source, tag ? `<OAI-PMH><responseDate>2026-12-26T12:00:00Z</responseDate>${seite}</OAI-PMH>`
+      : seite + "<!-- Abruf von einem späteren Zeitpunkt -->");
     assert.deepEqual(toRawDocumentRow(unveraendert.items[0]).raw.parlamentsdatenHerkunft, roh.raw.parlamentsdatenHerkunft);
     const QText = require("../lib/helmut/quellen-auszug");
     assert.equal(QText.geleseneQuelle(roh).summary, roh.summary);
@@ -95,3 +99,44 @@ for (const [quelle, seite, tag] of beispiele) {
     assert.equal((await lauf(source, seite, "https://example.invalid/andere-fassung")).ok, false);
   });
 }
+
+const rkiQuelle = { ...rki, retrievalPathId: `rp-${rki.id}` };
+const rkiLesen = body => F.leseOriginal(rkiQuelle, async url => ({ status: 200, body, finalUrl: url }));
+const rkiAboutRechte = lizenz => `<about><rights xmlns="http://www.openarchives.org/OAI/2.0/rights/">
+  <rightsReference ref="${lizenz}"/></rights></about>`;
+
+test("RKI akzeptiert Dublin-Core-Sprachattribute und belegte optionale OAI-Angaben", async () => {
+  const [, seite] = beispiele[0];
+  const provenance = `<about><provenance xmlns="http://www.openarchives.org/OAI/2.0/provenance"><originDescription harvestDate="2026-12-26T12:00:00Z" altered="false">
+    <baseURL>https://edoc.rki.de/server/oai/request</baseURL><identifier>oai:edoc.rki.de:176904/14172</identifier>
+    <datestamp>2026-12-17T10:15:18Z</datestamp><metadataNamespace>http://www.openarchives.org/OAI/2.0/oai_dc/</metadataNamespace>
+    </originDescription></provenance></about>`;
+  const original = await rkiLesen(seite);
+  const mitSprache = seite.replace("<dc:title>", '<dc:subject xml:lang="de">Gesundheit</dc:subject><dc:title xml:lang="de">');
+  const rechte = rkiAboutRechte(rki.lizenz);
+  for (const about of ["", provenance, rechte, provenance + rechte]) {
+    assert.deepEqual(await rkiLesen(mitSprache.replace("</metadata>", `</metadata>${about}`)), original);
+  }
+});
+
+test("RKI sperrt Rechte und Abstract außerhalb der Metadaten desselben OAI-Datensatzes", async () => {
+  const [, seite] = beispiele[0];
+  const lizenz = `<dc:rights>${rki.lizenz}</dc:rights>`;
+  const abstract = `<dc:description>Hintergrund: ${text}</dc:description>`;
+  const fehlerhafteAntworten = [
+    seite.replace(lizenz, "").replace("</metadata>", `</metadata><about>${lizenz}</about>`),
+    seite.replace(lizenz, "").replace("</metadata>", `</metadata>${rkiAboutRechte(rki.lizenz)}`),
+    seite.replace(abstract, "").replace("</metadata>", `</metadata><about>${abstract}</about>`),
+    seite.replace("</metadata>", `</metadata>${rkiAboutRechte("https://creativecommons.org/licenses/by-nc/4.0/")}`),
+    seite.replace("</metadata>", `</metadata><about><rights xmlns="http://www.openarchives.org/OAI/2.0/rights/"><rightsDefinition>
+      <dc:rights xmlns:dc="http://purl.org/dc/elements/1.1/">Ungeklärter Rechtevorbehalt</dc:rights></rightsDefinition></rights></about>`),
+    seite.replace(lizenz, "").replace("</GetRecord>", `<record><metadata>${lizenz}</metadata></record></GetRecord>`),
+    seite.replace("</record>", `</record><record><about>${lizenz}</about></record>`),
+    seite.replace(lizenz, `<foreign>${lizenz}</foreign>`),
+    seite.replace(lizenz, `<!-- ${lizenz} -->`),
+    seite.replace(lizenz, "")
+  ];
+  for (const body of fehlerhafteAntworten) {
+    await assert.rejects(rkiLesen(body), { message: "fachpublikation-rechte-oder-inhalt-nicht-bestaetigt" });
+  }
+});
