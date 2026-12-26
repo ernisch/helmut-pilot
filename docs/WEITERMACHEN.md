@@ -87,8 +87,8 @@ Branch `orchestrator/mandats-onboarding/fraktionszuordnung`, Basis `25f2c389`.
 Die Profilanlage und der Quellenresolver sind mit drei inaktiven synthetischen
 Admin-Profilen geprüft. Der Diff entfernt die nachgewiesenen Fraktionsersatzwerte
 im Profilbauer und SQL-Mapping und hält die Zuordnung bei einem Parteiwechsel
-ohne neue Fraktionsangabe offen. Amtliche Langformen derselben Partei erhalten
-die bestätigte Fraktion. [Lokale Belege, offene Quellen und Baselinebefund](betrieb/mandatsstart-paket-3-20261226.md).
+ohne neue Fraktionsangabe offen. Amtliche Langformen erhalten die bestätigte
+Fraktion auch im Bundestags-Reifegate. [Lokale Belege, offene Quellen und Baselinebefund](betrieb/mandatsstart-paket-3-20261226.md).
 Nächster Schritt ist die zentrale unabhängige Abnahme am PR-Kopf und der Abgleich
 der Pflichtchecks. Historische gleichlautende Partei- und Fraktionsangaben vor
 Freigabe amtlich prüfen. Keine Produktivaktivierung erfolgt.

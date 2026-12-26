@@ -217,6 +217,36 @@ async function countProfiles(id) {
     check("Parteiwechsel mit ausdrücklicher neuer Fraktion bindet das passende Landesparteipaket",
       parteiUndFraktion.ok && (await storage.getProfile(landSpec.id))?.faction === "CDU"
       && parteiUndFraktion.packages.optional.includes("partei-cdu-berlin"));
+
+    const bundSpec = { ...specA, id: "prov-bund-langname-synthetic", email: "bund-langname@synthetic.test",
+      faction: "SPD" };
+    const spdLang = "Sozialdemokratische Partei Deutschlands";
+    check("Inaktiver Bundestagsbestand mit bestätigter SPD-Fraktion angelegt",
+      (await provisioning.provisionTenant(bundSpec, {}, inaktiv)).ok);
+    const bundAlias = await provisioning.provisionTenant({ ...bundSpec, party: spdLang, faction: undefined }, {}, inaktiv);
+    const bundGelesen = await storage.getProfile(bundSpec.id);
+    check("Bundestagsreife lässt die SPD-Langform mit bisheriger SPD-Fraktion zu",
+      bundAlias.ok && bundGelesen.party === spdLang && bundGelesen.faction === "SPD" && bundGelesen.profileActive === false,
+      JSON.stringify(bundAlias.errors || bundAlias.reason || null));
+
+    const widerspruch = await provisioning.provisionTenant({ ...bundSpec, party: spdLang, faction: "CDU/CSU" }, {}, inaktiv);
+    check("Bundestagsreife blockiert echten Widerspruch vor dem Speichern",
+      widerspruch.reason === "bundestagsprofil-nicht-bereit"
+      && widerspruch.errors.some(fehler => fehler.startsWith("Widerspruch: party/faction"))
+      && (await storage.getProfile(bundSpec.id))?.faction === "SPD");
+    const union = await provisioning.provisionTenant({ ...bundSpec, party: "Christlich Demokratische Union Deutschlands",
+      faction: "CDU/CSU" }, {}, inaktiv);
+    check("CDU-Partei und bestätigte gemeinsame CDU/CSU-Fraktion bleiben getrennt",
+      union.ok && union.packages.optional.includes("partei-cdu-bund")
+      && (await storage.getProfile(bundSpec.id))?.faction === "CDU/CSU");
+
+    const offenBund = await provisioning.provisionTenant({ ...bundSpec, party: "SPD", faction: undefined }, {}, inaktiv);
+    const offenGelesen = await storage.getProfile(bundSpec.id);
+    check("Ein unklarer Bundestagsstand bleibt mit offener Fraktion inaktiv",
+      offenBund.ok && offenGelesen.party === "SPD" && offenGelesen.faction === "" && offenGelesen.profileActive === false);
+    const gesperrt = await provisioning.provisionTenant({ ...bundSpec, faction: "AfD" }, {}, inaktiv);
+    check("Ausgeschlossene Fraktion wird in der Provisionierung vor dem Speichern gesperrt",
+      gesperrt.reason === "spec-invalid" && (await storage.getProfile(bundSpec.id))?.faction === "");
   } finally {
     guarded.forEach((f, i) => {
       if (backups[i] != null) fs.writeFileSync(f, backups[i]);

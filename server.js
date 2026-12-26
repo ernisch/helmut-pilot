@@ -72,7 +72,7 @@ const { generateCommunicationDraft, assessParliamentaryItem, isAiEnabled, active
 const azureEndpunktGuard = require("./lib/helmut/azure-endpunkt");
 const { redactSensitive } = require("./lib/helmut/redact");
 const { derivePolicyFields } = require("./lib/helmut/matching");
-const { afdZugehoerigkeit, parteiGewechselt } = require("./lib/helmut/profil-zulassung");
+const { afdZugehoerigkeit, gleichePartei } = require("./lib/helmut/profil-zulassung");
 const { pushStatus, sendBriefingReadyPush, sendLageChangePush, sendPushToPolitician } = require("./lib/helmut/push");
 const auth = require("./lib/helmut/auth");
 const op03Runtime = require("./lib/helmut/op03-runtime");
@@ -8881,7 +8881,7 @@ async function normalizeProfile(profile, politicianId, current = null) {
     mainQuestion: optionalProfileText(profile.mainQuestion, base.mainQuestion)
   };
   // Bei einem Parteiwechsel braucht die Fraktion eine ausdrückliche Bestätigung.
-  if (profile.faction === undefined && parteiGewechselt(base.party, next.party)
+  if (profile.faction === undefined && !gleichePartei(base.party, next.party)
       && !afdZugehoerigkeit(base.faction)) {
     next.faction = "";
   }

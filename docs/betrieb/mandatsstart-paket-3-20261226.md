@@ -65,6 +65,13 @@ ausdrücklich angegebene neue Fraktion ist weiterhin speicherbar. Ein
 Partei-Teilupdate lässt einen bereits gespeicherten Ausschlussgrund in der
 Fraktion wirksam.
 
+Die Bundestagsreife nutzt denselben Aliasvergleich bei der bestehenden
+Widerspruchsprüfung. Die Wiederholungsprovisionierung einer bestätigten
+SPD-Fraktion hat die ausgeschriebene Parteibezeichnung gespeichert. Die
+Gegenproben bestätigen CDU und CDU/CSU als getrennte Angaben, den Abbruch bei
+einem echten Widerspruch, die inaktive Speicherung mit offener Fraktion und
+die unveränderte Sperre einer ausgeschlossenen Zuordnung.
+
 Gespeicherte explizite Zuordnungen bleiben lesbar, einschließlich gleichlautender
 Partei und Fraktion. Historische Zeilen mit identischem Text enthalten allein
 keinen Hinweis, ob der Text aus einem amtlichen Beleg oder aus dem früheren
@@ -116,7 +123,7 @@ Alle Prüfbefehle laufen über `node scripts/lokal.js -- node scripts/<test>.js`
 Der gezielte Bereichslauf mit `scripts/run-offline-tests.js --bereich profil
 --nur-bereich` bestand 22/22 Suiten.
 Passend zur Änderung sind `profile-db-test` (49/49), `profile-exclusive-store-test`
-(46/46), `provision-tenant-test` (47/47), `profil-import-test` (77/77) und
+(46/46), `provision-tenant-test` (53/53), `profil-import-test` (77/77) und
 `profil-zulassung-test` (69/69). Für die Belegkette liefen `profile-packages-test`
 (84/84), `quellen-mandatskonstellationen-test` (14/14), `source-demand-test`
 (72/72), `artikel-versionskonflikt-test` (39/39), `understanding-konkurrenz-test`
