@@ -82,6 +82,80 @@ async function transport(body, status, fn) {
 }
 
 (async () => {
+  const niId = "ni-landtag-drucksachen";
+  const ni = v1Sources.find(source => source.id === niId);
+  const niPath = catalog.retrievalPaths.find(p => p.legacy_source_id === niId);
+  const niOriginal = "https://www.landtag-niedersachsen.de/drucksachen/drucksachen_19_12500/12001-12500/19-12425.pdf";
+  const niDatum = "Mon, 21 Dec 2026 09:03:51 +0100";
+  const niTitle = "Drucksachennummer 19/12425";
+  const niItem = ({ url = niOriginal, date = niDatum, title = niTitle } = {}) =>
+    `<item><title><![CDATA[${title}]]></title><link>${url}</link>${date ? `<pubDate>${date}</pubDate>` : ""}<description><![CDATA[<item>FREMDER_TEASER</item>]]></description><author>FREMDER_AUTOR</author></item>`;
+  const niXml = (...items) => `<rss version="2.0"><channel><pubDate>${niDatum}</pubDate>${items.join("")}</channel></rss>`;
+  const niSource = toCrawlerSource(niPath, new Map([[niId, ni]]));
+  const niProbe = (body, calls, zusatz = {}) => ({
+    now: () => Date.parse("2026-12-26T14:00:00Z"), landesfaktenLokal: true,
+    env: { ...process.env, HELMUT_OP03_LOCAL: "1", HELMUT_AUTH_MODE: "accounts" },
+    fetchUrl: async url => { calls.push(url); return { status: 200, finalUrl: url, body, bytes: Buffer.from(body) }; },
+    ...zusatz
+  });
+  await test("Niedersachsen: ein gebundenes Original mit Attribution und Wahlkreis, auch hinter 37 Feeditems", async () => {
+    const calls = [];
+    const andere = niItem({ title: "Drucksachennummer 19/12450", url: niOriginal.replace("12425", "12450") });
+    const items = await C.crawlSource(niSource, niProbe(niXml(...Array(37).fill(andere), niItem()), calls));
+    assert.deepEqual(calls, [ni.url]); assert.equal(items.length, 1);
+    assert.deepEqual([items[0].content, items[0].excerpt], ["", ""]);
+    const doc = D.toRawDocumentRow(items[0]);
+    const proof = Q.leseHerkunft(doc);
+    assert.equal(doc.url, niOriginal); assert.equal(doc.summary, null);
+    assert.equal(doc.published_at, "2026-12-21T08:03:51.000Z");
+    assert.equal(proof.documentReference.kind, "Kleine Anfrage");
+    assert.equal(proof.documentReference.number, "19/12425");
+    const { regionalerProfilbezug } = require("../lib/helmut/quellenarchitektur/regionaler-profilbezug");
+    const region = regionalerProfilbezug({ politische_ebene: "bundestag", bundesland: "Niedersachsen", wahlkreis: "49" });
+    assert.equal(proof.regionalbezug.nummer, region.wahlkreis.nummer);
+    assert.equal(proof.regionalbezug.originalUrl, region.originale[0].originalUrl);
+    assert(R.docStuetztWahlkreis(doc, "Salzgitter – Wolfenbüttel"));
+    assert(!R.docStuetztWahlkreis(doc, "Hannover"));
+    const notice = R.pickPrimarySource({}, [doc]).sourceNotice;
+    assert.match(notice.text, /Niedersächsischer Landtag.*19\/12425/);
+    assert.equal(notice.originalUrl, niOriginal);
+    assert.equal(notice.licenseUrl, "https://www.landtag-niedersachsen.de/impressum/");
+    const global = G.planDedupWrites(items, []).persists[0];
+    assert.equal(global.summary ?? null, null);
+    assert.deepEqual(Q.leseHerkunft(global), proof);
+    assert(!JSON.stringify(items).includes("FREMDER_"));
+    let io = 0;
+    const forbidden = () => { io++; throw new Error("Kein Textabruf"); };
+    assert.deepEqual(await K.beschaffeArtikelkontext(doc, { versuch: true }, {
+      fetchUrl: forbidden, speicher: { lesen: forbidden, reservieren: forbidden, abschliessen: forbidden }
+    }), { ok: false, reason: "quelle-nur-metadaten" });
+    assert.deepEqual(E.fromHtml(doc, { body: "Fremder Pressetext", finalUrl: doc.url }), { ok: false, reason: "quelle-nur-metadaten" });
+    assert.equal(io, 0);
+    const manipuliert = structuredClone(doc);
+    manipuliert.raw.parlamentsdatenHerkunft.regionalbezug.nummer = 41;
+    assert.equal(Q.leseHerkunft(manipuliert), null);
+  });
+  await test("Niedersachsen: keine Regionalzuordnung aus Nachbarn, Presse, Anhängen oder fehlender Itemzeit", async () => {
+    const calls = [];
+    const items = niXml(niItem({ title: "Drucksachennummer 19/12450", url: niOriginal.replace("12425", "12450") }),
+      niItem({ url: "https://www.landtag-niedersachsen.de/presse/" }), niItem({ url: niOriginal + "#anlage" }),
+      niItem({ url: "https://beispiel.invalid/19-12425.pdf" }), niItem({ date: null }),
+      `<item><description><![CDATA[${niItem().replace(/<!\[CDATA\[|\]\]>/g, "")}]]></description></item>`);
+    assert.deepEqual(await C.crawlSource(niSource, niProbe(items, calls)), []);
+    assert.deepEqual(calls, [ni.url]);
+  });
+  await test("Niedersachsen: Katalog, Pressefeed und globaler Abruf behalten die Rechtepause", async () => {
+    assert.deepEqual([niPath.status, niPath.activation_mode, niPath.rights_review_required, ni.active],
+      ["paused", "manual", true, false]);
+    assert.deepEqual(catalog.packagePaths.filter(p => p.retrieval_path_id === niPath.id).map(p => p.package_id),
+      ["pkg-niedersachsen-basis"]);
+    const calls = [];
+    await assert.rejects(C.crawlSource(niSource, niProbe(niXml(niItem()), calls, { landesfaktenLokal: false })), /nur-op03-lokal/);
+    const presse = "https://www.landtag-niedersachsen.de/rss/presse.xml";
+    await assert.rejects(C.crawlSource({ ...niSource, url: presse, rssUrl: presse, rssUrls: [presse] },
+      niProbe(niXml(niItem()), calls)), /quellweg-ungueltig/);
+    assert.deepEqual(calls, []);
+  });
   await test("EUR-Lex-Challenge nutzt einmal CELLAR mit echtem Amtsblattdatum und nachvollziehbarer Metadatenherkunft", async () => {
     let cellarCalls = 0;
     await transport("<html>Javascript required</html>", 202, async calls => {
