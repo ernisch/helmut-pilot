@@ -33,6 +33,7 @@ const VARIANTEN = Object.freeze({
   "pilot-morgen": "Regulärer Pilotmorgen mit allen amtlichen Pflichtwegen und simulierten Antworten",
   "pilot-betriebstag": "Betriebsnachlauf am 11.12. bis zum belegten Stichtag mit synthetischen Testdaten",
   "pilot-paketerholung": "Betriebstag und Folgemorgen mit verspätetem Pflichtabruf und Produktleser",
+  "pilot-siebentage": "Sieben Berliner Betriebstage mit Teilversorgung, Störungen und Nachzug",
   "pilot-dreitage": "Drei vollständige Pilottage mit öffentlichem Pilotplan, Altaufträgen und Störungen",
   "pilot-pflichtquellen": "Regierungsfeed, HIB und DIP einzeln und gemeinsam gestört, mit Produktleser und Folgetag",
   "pilottag": "Ein regulärer Tag mit einem synthetischen Pilotmandat, ohne Altaufträge",
@@ -379,9 +380,14 @@ async function szenario(id, opt = {}, checkout) {
     const z = sz.datenbank ? await start() : null;
     const co = bereiteCheckoutVor(checkout, opt);
     commit = co.commit;
+    const tests = sz.tests.map(datei => {
+      const bisher = "pilot-e2e-vertrag-test.js";
+      const vorhanden = name => fs.existsSync(path.join(checkout, "scripts", name));
+      return datei === "matching-pilot-e2e-vertrag-test.js" && !vorhanden(datei) && vorhanden(bisher) ? bisher : datei;
+    });
     log(`Szenario „${sz.id}“: ${sz.tests.length} vorhandene Suite(n) auf ${co.commit.slice(0, 8)}${co.arbeitsstand ? ` + ${co.ueberlagert.length} lokale Dateiaenderungen` : ""}`);
     const ergebnisse = [];
-    for (const t of sz.tests) {
+    for (const t of tests) {
       const laufDir = path.join(BERICHTE, "szenario-" + id);
       fs.mkdirSync(laufDir, { recursive: true });
       const r = spawnSync("/usr/bin/sandbox-exec", ["-f", SPERRE, process.execPath, path.join(checkout, "scripts/lokal.js"), path.join(checkout, "scripts", t)],

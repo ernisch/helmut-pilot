@@ -243,7 +243,7 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       ladeRohdokumentStaende: async (...args) => { gelesen = args; return w.native(...args); }
     }, { auftragsDeadlineMs: now + 120000 });
     A.equal(result.grund, "klassengrenze-belegt: verstehen");
-    A.deepEqual(gelesen, [[fund.id], { [fund.id]: stand }]);
+    A.deepEqual(gelesen, [[fund.id], { [fund.id]: stand }, { pruefeBregArchivNachfolge: true }]);
     for (const diff of [{ title: "Ein anderer Bericht" }, { source_name: "Anderer Herausgeber" },
       { quellenabrufpfad: "rp-fremd" }, { published_at: "2026-11-13T10:30:00Z" }]) {
       w.kanonisch.set(amtlich.id, { ...projection, ...diff });

@@ -264,7 +264,7 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
       // Im gebundenen Pilotszenario führen fremde Tagesordnungen keine
       // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
-      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-pflichtquellen", "zwei-mandate-morgen", "zwei-mandate-teilmorgen"].includes(process.argv[2]) && !pilotAusschuss
+      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-siebentage", "pilot-pflichtquellen", "zwei-mandate-morgen", "zwei-mandate-teilmorgen"].includes(process.argv[2]) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
         : drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
@@ -399,6 +399,7 @@ const PILOT_AUSFALL_15_DEZ = new Set([
 
 function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
   pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure, dipFixtureTage, teilmorgenFeeds }) {
+  const siebentage = process.argv[2] === "pilot-siebentage" && require("./pilot-siebentage");
   const wiederanlauf = Boolean(stoertag);
   const dynamischeTermine = monat || pilotfolge || pilotMorgen || abnahme;
   const pilotFeeds = pilotMorgen ? pilotPflichtfeeds().feeds : [];
@@ -469,14 +470,23 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       if (fehlerArt) return require("../lokal-umgebung/ki-modi").fehlerAntwort(fehlerArt);
       const schema = modellAnfrage?.text?.format?.schema;
       const regierungsfassung = abnahme ? "https://www.bundesregierung.de" + require("./pilot-dreitage").artikelPfad(tag) : null;
-      const text = JSON.stringify(modellAntwort(schema, modellAnfrage?.input,
-        abnahme ? dipProbe(tag, true).original : null, regierungsfassung));
+      const modell = modellAntwort(schema, modellAnfrage?.input, abnahme ? dipProbe(tag, true).original : null, regierungsfassung);
+      if (siebentage?.unbelegterAbsatz?.tag === tag && schema?.properties?.paragraphs && modell.paragraphs?.length === 2) {
+        modell.paragraphs.push({ ...modell.paragraphs[0], text: siebentage.unbelegterAbsatz.text });
+        const art = "unbelegtes-datum";
+        ki.protokoll.injiziert[art] = (ki.protokoll.injiziert[art] || 0) + 1;
+        ki.sichere();
+        injizierteAntworten.push({ tag, id: "lage-entwurf", antwort: art, gelesenAm: jetzt.toISOString() });
+      }
+      const text = JSON.stringify(modell);
       return { type: "application/json", body: JSON.stringify({
         id: "fixture-antwort", status: "completed",
         output_text: text, output: [{ type: "message", content: [{ type: "output_text", text }] }],
         usage: { input_tokens: 400, output_tokens: 2 }
       }) };
     }
+    if (siebentage?.fehlendesOriginal?.tag === tag && url.href === siebentage.fehlendesOriginal.url)
+      return { type: "text/html", body: `<html><head><title>${siebentage.fehlendesOriginal.titel}</title></head><body></body></html>` };
     if (url.origin === BT && url.pathname === "/robots.txt") return { body: "User-agent: *\nDisallow: /xml/\n" };
     if (process.argv[2] === "pilot-dreitage" && tag === "2026-12-16" && url.href === wirtschaft.url) {
       injizierteAntworten.push({ tag, id: wirtschaft.retrievalPathId, antwort: 503, gelesenAm: jetzt.toISOString() });
@@ -516,7 +526,9 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       }
       const stoerquelle = [ ["rp-bmas", 503], ["rp-committee-sport", 429] ].find(([id]) =>
         abrufwege(abnahme.quellen.get(id)).map(kanonischeUrl).includes(weg));
-      if (!["pilot-paketerholung", "pilot-pflichtquellen"].includes(process.argv[2]) && tag === proefentage[1] && !vorher && stoerquelle) {
+      const stoerzeit = ["pilot-paketerholung", "pilot-pflichtquellen"].includes(process.argv[2]) ? null : proefentage[1];
+      const drosselung = siebentage && tag === siebentage.drosselung.tag && stoerquelle?.[0] === siebentage.drosselung.id;
+      if (!vorher && stoerquelle && (siebentage ? drosselung : tag === stoerzeit)) {
         const [id, status] = stoerquelle;
         injizierteAntworten.push({ tag, id, antwort: status, gelesenAm: jetzt.toISOString() });
         return { status, headers: status === 429 ? { "retry-after": "1" } : {}, body: "Synthetische vorübergehende Störung" };

@@ -35,7 +35,7 @@ function sichereAnsichten(html, zeitMs) {
 ${teile.map(([name, text]) => `<section><h2>${name}</h2>${text}</section>`).join("\n")}</main></html>`, { flag: "wx", mode: 0o600 });
 }
 
-function pruefeTag(bericht, ersterTag, original) {
+function pruefeTag(bericht, ersterTag, original, { lageTeilstand = false } = {}) {
   const alle = bericht.kundenausgaben.map(a => a.kundenstart);
   const [vormittag, nachmittag] = alle;
   const plenum = bericht.quellen.find(q => q.quelle === "bt-termine-plenum");
@@ -43,6 +43,10 @@ function pruefeTag(bericht, ersterTag, original) {
   const versorgung = (a, zustand) => a.briefing.versorgung?.version === 1 && a.briefing.versorgung.zustand === zustand;
   const vollstaendigGelesen = a => a?.gebunden && a.vollstaendig && !a.briefing.quellenluecke && a.briefing.nurStandSichtbar
     && versorgung(a, "kein-bekannter-rueckstand") && a.briefing.informationsluecken.length === 0;
+  const lageTeilstandGelesen = a => a?.gebunden && a.paket === "teilweise" && !a.vollstaendig
+    && isDeepStrictEqual(a.fehler, ["lage-teilstand"]) && !a.briefing.quellenluecke && a.briefing.nurStandSichtbar
+    && versorgung(a, "kein-bekannter-rueckstand") && a.briefing.informationsluecken.length === 0;
+  const tagesstand = lageTeilstand ? lageTeilstandGelesen : vollstaendigGelesen;
   const tagesbeginn = tagesbetrieb.betriebstag(Date.parse(`${bericht.tag}T12:00:00Z`)).startMs;
   const frist = tagesbetrieb.zeiten(tagesbeginn).frist;
   // Der gemeinsame UTC-Plan enthält Sommer- und Winteraufrufe.
@@ -62,17 +66,18 @@ function pruefeTag(bericht, ersterTag, original) {
       && morgen.every(({ laufquittung, morgenversorgung, morgenergebnisse }) => laufquittung && morgenversorgung.ausgabeAbgeschlossen
         && morgenversorgung.quittungen === 1 && morgenversorgung.fehlgeschlagen === 0
         && morgenergebnisse.length === 1 && morgenergebnisse[0].paketBeleg?.verifiziert),
-    morgenBis0730: vormittag?.gebunden && vormittag.vollstaendig === !ersterTag
+    morgenBis0730: vormittag?.gebunden && vormittag.vollstaendig === (!ersterTag && !lageTeilstand)
       && Date.parse(vormittag.gelesenAm) === frist && Date.parse(vormittag.paketErzeugtAm) <= frist
       && (ersterTag ? versorgung(vormittag, "offen") && vormittag.briefing.quellenluecke
         && vormittag.briefing.nurStandSichtbar && isDeepStrictEqual(vormittag.fehler, ["quellenversorgung-unvollstaendig"])
-        : vollstaendigGelesen(vormittag))
+        : tagesstand(vormittag))
       && isDeepStrictEqual(vormittag.briefing.informationsluecken, morgenluecken),
     gleicheFaelligkeit: Boolean(plenum?.belegHash && plenum.urspruenglichFaelligAm === `${bericht.tag}T00:00:00.000Z`
       && plenum.abruf === "terminstand" && plenum.verspaetet === ersterTag
       && (ersterTag ? Date.parse(plenum.direktabrufBestaetigtAm) > frist : Date.parse(plenum.direktabrufBestaetigtAm) < frist)),
-    erholungImKundenstart: alle.slice(1).every(vollstaendigGelesen)
-      && (!ersterTag || Date.parse(nachmittag.paketErzeugtAm) > Date.parse(vormittag.paketErzeugtAm)),
+    ...(lageTeilstand ? { quittierterLageTeilstandBisTagesende: alle.slice(1).every(lageTeilstandGelesen) }
+      : { erholungImKundenstart: alle.slice(1).every(vollstaendigGelesen)
+        && (!ersterTag || Date.parse(nachmittag.paketErzeugtAm) > Date.parse(vormittag.paketErzeugtAm)) }),
     erholungVeröffentlicht: bericht.ausgaben.some(a => a.slot === "morgenlage" && Date.parse(a.generated_at) >= Date.parse(nachmittag.paketErzeugtAm)),
     fachlichBelegtePrioritaet: alle.every(tagesauftrag),
     gerenderteKundenansichten: alle.length === 4 && alle.every(a => a.lage.absaetze === 2 && a.lage.sichtbareVorgaenge

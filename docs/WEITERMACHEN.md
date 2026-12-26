@@ -6,6 +6,10 @@
 
 ## Aktueller Arbeitsstand / Übergabe
 
+- **Historische Regressionen:** `orchestrator/helmut-regressionen/historische-regression` auf Basis `60e4304a`. [Abdeckung](betrieb/regressionsabdeckung-20261226.md) mit GitHub-Bestand #1–1863, 16 Fehlerklassen, Assertions und Restlücken. Relevanzvertrag 97/97, Matching-Bereich 16/16, Artikelgruppen 39/39 und 15/15. Katalog 26 Fälle, davon 23 bestehende IDs. #1859 bleibt ein offener, separater Auftrag. Nächster Schritt ist die Übernahme des Branch-Commits in den gemeinsamen Prüf-PR durch den Runner-Worker mit Pflicht-CI und unabhängiger Abnahme am integrierten Kopf.
+
+- **BReg-Fassungsverknüpfung (#1864):** Lokaler Branch `orchestrator/helmut-regressionen/breg-fassungsverknuepfung`, Basis `60e4304a`, Erstkorrektur `8bcc7909`. Seit #1836 ersetzte der Rohspeicher den textlosen Suchfund vor der Analyse. Die Erstkorrektur erhält den Suchfund für den vorhandenen atomaren CAS aus #1622 und archiviert die amtliche RSS-Fassung mit eigenem Stand. Review `6515055508` auf `e988602b` belegte die Folgelücke: Ein noch vorgemerkter, versionsgebundener Altauftrag erreichte trotz gültiger archivierter RSS-Nachfolge die Analyse. Nur der Analysehandler beendet ihn jetzt vor Inhaltsabruf und Analyse, wenn der Archivstand nachweislich dasselbe Dokument ablöst und die Erstbindungsregeln erfüllt. Die DB-Gruppe `BReg-Erstbindung` war auf `8bcc7909` rot (Exit 1) und prüft jetzt dauerhaft den terminalen Altauftrag, die drei Gegenfälle (Archiv fehlt, fremder Abrufpfad, älteres Original) sowie den exakten atomaren KO-Link, beide Archivstände und den Kundenleser. Lokal grün via `scripts/lokal.js`: PostgreSQL 17.6/PostgREST 12.2.3 (21/21), Artikelkonflikte (39/39), Bundestagsquellen (10/10) und Archiv-Altformen (10/10). Nächster Schritt ist die unabhängige Abnahme des lokalen Folgediffs durch #1864. #1859 betrifft andere Abschnitte. Befund und Prüfungen stammen aus synthetischen Daten.
+
 <!-- Paket 2: lizenzgebundene Quellenadapter -->
 - **Paket 2, Quellenadapter:** Auf `orchestrator/quellen-adapter/rki-oai-bindung` ab `25f2c389` bindet der RKI-Leser Lizenz und Abstract an die Metadaten eines OAI-Datensatzes. Dublin-Core-Sprachattribute bleiben lesbar. Optionale `about`-Blöcke dürfen keinen abweichenden oder unklaren Rechtevorbehalt enthalten. Lokale Prüfungen 4/4 Fachpublikationen, 36/36 Parlamentsdaten, 51/51 Queue und 15/15 Auszüge, dazu echte RKI- und BIBB-Originale offline. [PR #1862](https://github.com/ernisch/helmut-pilot/pull/1862) · [Prüfmatrix](betrieb/quellen-pruefmatrix-paket-2-20261226.md). Nächster Schritt ist die unabhängige Abnahme am exakten PR-Kopf. Merge und Aktivierung liegen zentral.
 <!-- Ende Paket 2 -->
@@ -96,6 +100,20 @@ Fraktion auch im Bundestags-Reifegate. [Lokale Belege, offene Quellen und Baseli
 Nächster Schritt ist die zentrale unabhängige Abnahme am PR-Kopf und der Abgleich
 der Pflichtchecks. Historische gleichlautende Partei- und Fraktionsangaben vor
 Freigabe amtlich prüfen. Keine Produktivaktivierung erfolgt.
+
+## Siebentagesnachweis · lokaler Runner
+
+Branch `orchestrator/release-audit/pilot-siebentage`, Basis `60e4304a`.
+`node scripts/lokal.js scripts/helmut-lokal.js lauf pilot-siebentage --ref HEAD --ki simuliert`
+führt sieben Berliner Betriebstage über denselben isolierten synthetischen Datenbestand.
+Der getrennte SSD-Worktree kann die installierten Werkzeuge aus dem lokalen Cache verwenden. Prüfcluster, Uhr und Berichte liegen im eigenen Worktree unter `.helmut-lokal`.
+`bericht.md`, `bericht.json` und die gerenderten Ansichten im Laufverzeichnis binden Tageszähler und Ergebnisse an den Prüfcommit.
+Die Quellen und die KI sind simuliert. PostgREST wird lokal unterbrochen. Der Worker baut seinen Modulcache neu auf.
+Ein separat reservierter Auftrag prüft den Abschluss nach abgelaufener Lease und die Sperre gegen doppelte Verarbeitung.
+Die Größenwerte gelten für die lokale Datenbank. Die separate unabhängige Abnahme bleibt beim Orchestrator.
+Der Runner löst die historische Relevanzsuite im gewählten Checkout auf. Der Mandatsbeleg zählt Queue-Aufträge über `tenant_id` und exakte `mandatsId` im Payload. [Gegenproben](betrieb/regressionsabdeckung-20261226.md).
+Für [#1864](https://github.com/ernisch/helmut-pilot/pull/1864) auf Basis `60e4304a` belegte `e988602b` sieben Tage mit 148/148 und die separate Pflichtquellenprobe mit 119/119. Die Pilot-Fixture deckt die gesunde synthetische Versorgung mit fiktiven Leitmedien, zwei reale Katalog-/Rechtelücken und den zusätzlichen DIP-Teilstand ab. Die frühere 85/108-Pflichtquellenprobe dokumentiert den inzwischen korrigierten Zwischenstand. [Befunde](betrieb/regressionsabdeckung-20261226.md#pflichtquellenprobe-als-getrennte-merge-bedingung).
+Der Zwischenkopf `429ea272` belegte auf dem isolierten ARM64-Prüfstand 148/148 über sieben Tage und 119/119 in der separaten Pflichtquellenprobe. [Weiterer BReg-Reviewbefund](https://github.com/ernisch/helmut-pilot/pull/1864#discussion_r5061231055). Zwei amtliche RSS-Fassungen derselben URL können dasselbe Publikationsdatum tragen. Ändert sich die Überschrift bei einem späteren Abruf, beendet der Analysehandler jetzt auch den abgelösten RSS-Auftrag anhand des validierten Archivstands und der bestehenden Ablöseregel. Die DB-Gruppe `BReg-Erstbindung` war auf `429ea272` rot (Exit 1) und besteht nach der Korrektur (1/1). Sie prüft den ersten RSS-Auftrag vor und nach Eingang der Korrektur sowie die exakte Bindung der jüngsten Fassung im atomaren Abschluss, den Kundenleser und alle drei Archivstände. Der aktuelle Kopf braucht beide End-to-End-Nachweise sowie zentrale unabhängige Abnahme mit exakter Pflicht-CI.
 
 ## Am Ende jeder Aufgabe
 
