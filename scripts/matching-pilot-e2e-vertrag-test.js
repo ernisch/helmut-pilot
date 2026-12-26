@@ -109,16 +109,17 @@ const LAUF = {
 
 // ── Testprofile (zentrale kuenstliche Fixture, kein echtes Mandat) ───────────
 // PROFIL_A ist die Pilotmandanten-ROLLE: aktives Bundestagsmandat, gepflegtes
-// Profil (Partei, Ausschuss, Wahlkreisland, Schwerpunkte). Das Politikfeld-Label
-// "Arbeit und Soziales" steht ausdruecklich in den Schwerpunkten, damit die
-// thema-Dimension gegen derivePolicyFields treffen kann (P1-1: die Themen eines
-// KO entstehen im aktiven Pfad ausschliesslich aus den Ausschuessen).
+// Profil (Partei, Ausschuss, Wahlkreisland, Schwerpunkte). Tariftreue ist die
+// konkrete Fachaufgabe und ein priorisiertes Profilthema. Das breite Politikfeld
+// bleibt als Kontrolle fuer die Doppelgewichtung neben dem Ausschuss im Profil.
 const PROFIL_A = Object.freeze({
   ...testPoliticianOne,
   id: "e2e-bund-pilotprofil",
   fullName: "Testmandat Bund (E2E-Vertrag 25A)",
   profileActive: true,
-  focusTopics: [...testPoliticianOne.focusTopics, "Arbeit und Soziales"]
+  focusTopics: [...testPoliticianOne.focusTopics, "Arbeit und Soziales", "Tariftreue"],
+  topicPriorities: { ...testPoliticianOne.topicPriorities, Tariftreue: 5 },
+  reportingTopics: ["Tariftreue"]
 });
 // Zweitmandant: anderes Fachgebiet (Gesundheit), andere Partei, anderes Land.
 const PROFIL_B = Object.freeze({
@@ -579,26 +580,20 @@ function neuerStore() {
   const hatFeat = (row, art) => feats(row).some((f) => f.type === art);
   check("E3 sieben persistierte Ergebniszeilen fuer Profil A, alle aktuell, alle mit Laufbezug",
     rowsA.length === 7 && rowsA.every((r) => r.user_id === PROFIL_A.id && r.aktuell === true && r.run_id === m1.audit.runId));
-  // BEOBACHTUNG B25-1 (gemessen, ehrlich gepinnt statt schoengefaerbt): die
-  // Rangfolge entsteht aus der reinen MERKMALSAEHNLICHKEIT (PR #185 laesst sie
-  // ausdruecklich unveraendert). Ein merkmalsarmer Kurztext mit gleichem
-  // Ausschuss-Stamm und Fachgebiet (der Landesfall) kann dadurch VOR dem
-  // inhaltsreichen Bundesfall stehen — seine hoehere Kosinus-Aehnlichkeit ist
-  // die ERLAUBTE fachliche Naehe, KEIN Mitgliedschaftsbeleg. Die fachliche
-  // Wahrheit traegt die Beleg- und Entscheidungsebene: nur der Bundesfall hat
-  // den Ausschussbeleg, nur er erreicht "Sofort reagieren" (H2/H12).
-  // Details: docs/roadmap/punkt-25-e2e-nachweis.md (Beobachtung B25-1).
-  check("E4 der relevante Bundesvorgang ist die EINZIGE Zeile mit Ausschussbeleg und steht in den Top 2",
-    rowRelevant && rowRelevant.rank <= 2
-      && rowsA.filter((r) => hatFeat(r, "ausschuss")).length === 1 && hatFeat(rowRelevant, "ausschuss"),
+  // B25-1: Ohne konkret belegte Profilprioritaet konnte die technisch
+  // aehnlichere Landeskarte vor dem Bundesfall stehen. Die Fremdfaelle bleiben
+  // fachlich aehnlich, auch wenn der belegte Schwerpunkt die Reihenfolge aendert.
+  check("E4 der relevante Bundesvorgang ist die EINZIGE Zeile mit Ausschussbeleg",
+    rowRelevant && rowsA.filter((r) => hatFeat(r, "ausschuss")).length === 1 && hatFeat(rowRelevant, "ausschuss"),
     JSON.stringify(rowsA.map((r) => [r.knowledge_object_id, r.rank, r.similarity])));
-  check("E4b Beobachtung B25-1 gepinnt: vor dem Bundesfall steht hoechstens der Landesfall — und der NUR mit erlaubten Belegen (thema, kein ausschuss)",
-    rowsA.filter((r) => r.rank < rowRelevant.rank).every((r) =>
-      r.knowledge_object_id === koLand.id && !hatFeat(r, "ausschuss")
-        && feats(r).every((f) => f.type === "thema" || f.type === "wahlkreis")),
+  check("E4b der belegte Schwerpunkt hebt den Bundesfall vor den technisch aehnlicheren Landesfall",
+    rowRelevant && rowLand && rowLand.similarity > rowRelevant.similarity && rowRelevant.rank < rowLand.rank,
     JSON.stringify(rowsA.map((r) => [r.knowledge_object_id, r.rank, feats(r).map((f) => f.type)])));
-  check("E5 Belege des relevanten Treffers: echter Ausschuss + Thema als matched_features",
-    rowRelevant && hatFeat(rowRelevant, "ausschuss") && hatFeat(rowRelevant, "thema"),
+  const belegeBund = feats(rowRelevant);
+  check("E5 echter Ausschuss und konkretes Thema erscheinen je einmal in den Treffern",
+    belegeBund.length === 2
+      && belegeBund.some((f) => f.type === "ausschuss" && f.value === "Arbeit und Soziales")
+      && belegeBund.some((f) => f.type === "thema" && f.value === "Tariftreue"),
     JSON.stringify(feats(rowRelevant)));
   check("E6 gespeicherte Begruendung + Signale vorhanden und nennen den echten Ausschuss",
     rowRelevant && /Ausschuss/.test(String(rowRelevant.begruendung || ""))
@@ -677,9 +672,9 @@ function neuerStore() {
       const unbelegt = rowsA.find((r) => feats(r).length === 0);
       return !unbelegt || matchingErklaerung.erklaerungAusErgebnis(unbelegt) === null;
     })());
-  check("E21 Rangfolge: der relevante Bundesvorgang steht vor Kommunal-, Kontroll- und unbelegten Faellen (einzige Ausnahme: Beobachtung B25-1)",
-    [rowThema, rowIrrelevant, rowKommune, rowOhneEbene, rowUnvollstaendig]
-      .every((r) => !r || rowRelevant.rank < r.rank),
+  check("E21 Rangfolge: der relevante Bundesvorgang steht vor dem thematischen Bundestreffer und den Kontrollfaellen",
+    rowRelevant && [rowThema, rowIrrelevant, rowKommune, rowOhneEbene, rowUnvollstaendig]
+      .every((r) => r && rowRelevant.rank < r.rank),
     JSON.stringify(rowsA.map((r) => [r.knowledge_object_id, r.rank])));
   LAUF.matchingErgebnisse = rowsA.length;
 
@@ -763,10 +758,10 @@ function neuerStore() {
     JSON.stringify(decRelevant && { score: decRelevant.score, decision: decRelevant.decision }));
   check("H3 der Score entsteht nachvollziehbar aus den belegten Merkmalen (deterministische Nachrechnung)",
     (() => {
-      const nachgerechnet = decisions.scoreKnowledgeObject(koRelevant, {
-        similarity: rowRelevant.similarity, matched_features: feats(rowRelevant)
-      });
+      const match = { similarity: rowRelevant.similarity, matched_features: feats(rowRelevant) };
+      const nachgerechnet = decisions.scoreKnowledgeObject(koRelevant, match, PROFIL_A);
       return decRelevant && decRelevant.score === nachgerechnet
+        && nachgerechnet > decisions.scoreKnowledgeObject(koRelevant, match)
         && decRelevant.decision === decisions.decisionFromScore(nachgerechnet);
     })());
   check("H4 Wiederholung der Entscheidung ist deterministisch (identischer Score, identische Stufe)",
@@ -833,10 +828,11 @@ function neuerStore() {
       && Boolean(karteRelevant.displayCategory) && Boolean(karteRelevant.empfehlung));
   check("I5 Herkunft bleibt bis zur Ausgabe sichtbar: die DIP-Adresse als Quelle",
     karteRelevant && (karteRelevant.sources || []).some((s) => /bund\.example/.test(String(s.url || ""))));
-  check("I6 persoenliche Relevanz auf der Karte belegt die aktuelle Hauptzustaendigkeit",
+  check("I6 persoenliche Relevanz auf der Karte nennt die konkrete Fachaufgabe und belegt die Hauptzustaendigkeit",
     karteRelevant && karteRelevant.relevanz
       && karteRelevant.relevanz.satz !== String(rowRelevant.begruendung)
-      && /Fachaufgabe|Hauptzuständigkeit/.test(karteRelevant.relevanz.satz)
+      && /Fachaufgabe.*Tariftreue/.test(karteRelevant.relevanz.satz)
+      && karteRelevant.relevanz.belege[0]?.art === "aufgabe"
       && karteRelevant.relevanz.belege.some((b) => b.art === "haupt" && /Arbeit und Soziales/.test(b.text)));
   check("I7 sichtbare Karten der Fremdfaelle behaupten KEINE Ausschussmitgliedschaft",
     [koLand, koKommune].every((ko) => {
@@ -850,22 +846,19 @@ function neuerStore() {
     JSON.stringify(auswahl.map((c) => c.id)));
   check("I9 Aktualitaet ist sichtbar (updatedLabel/updatedDot: veraltete Ergebnisse sind erkennbar)",
     karteRelevant && String(karteRelevant.updatedLabel || "") !== "" && String(karteRelevant.updatedDot || "") !== "");
-  check("I10 Rangfolge: der relevante Bundesvorgang steht vor Kommunal- und Kontrollfaellen (einzige Ausnahme: Beobachtung B25-1, Landesfall ohne Mitgliedschaftsbehauptung)",
+  check("I10 Rangfolge: der relevante Bundesvorgang steht vor Landes-, Kommunal- und Kontrollfaellen",
     (() => {
       const pos = (ko) => ranked.findIndex((k) => k.id === ko.id);
       const posRel = pos(koRelevant);
       return posRel !== -1
-        && [koKommune, koIrrelevant, koOhneEbene, koUnvollstaendig].every((ko) => pos(ko) === -1 || posRel < pos(ko));
+        && [koLand, koKommune, koIrrelevant, koOhneEbene, koUnvollstaendig].every((ko) => pos(ko) === -1 || posRel < pos(ko));
     })(), JSON.stringify(ranked.map((k) => k.id)));
-  check("I11 Beobachtung B25-1 in der sichtbaren Lage: die vorstehende Landeskarte behauptet weder Mitgliedschaft noch Dringlichkeit",
+  check("I11 der fachlich aehnliche Landesfall erzeugt weder einen Mitgliedschaftsbeleg noch eine dringende Entscheidung",
     (() => {
-      const posLand = auswahl.findIndex((c) => c.id === koLand.vorgang_id);
-      const posRel = auswahl.findIndex((c) => c.id === koRelevant.vorgang_id);
-      if (posLand === -1 || posLand > posRel) return true; // steht sie dahinter, ist nichts zu belegen
-      const karte = auswahl[posLand];
-      const belege = (karte.relevanz && karte.relevanz.belege) || [];
-      return !belege.some((b) => b.art === "ausschuss")
-        && decLand && decLand.decision !== "Sofort reagieren";
+      const karte = auswahl.find((c) => c.id === koLand.vorgang_id);
+      return rowLand && !hatFeat(rowLand, "ausschuss")
+        && decLand && decLand.decision !== "Sofort reagieren"
+        && !karte?.relevanz?.belege?.some((b) => b.art === "ausschuss");
     })());
   LAUF.briefingAuswahl = auswahl.map((c) => c.id);
   LAUF.kontrollfaelleAusgeschlossen = [
