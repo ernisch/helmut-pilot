@@ -340,6 +340,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const w = welt();
     w.weiter(Date.parse("2026-11-13T03:00:00Z") - w.now());
     delete w.deps.claim;
+    w.deps.claimQuellenfaelligkeit = async () => ({ verfuegbar: true, auftraege: [] });
     const doc = await enqueue(w, "document_understanding", 40, { freshnessWindow: "2026-11-13T16Z" });
     const narr = await enqueue(w, "tenant_narrative", 100, { freshnessWindow: "2026-11-14T00Z" });
     const calls = [], gesehen = [];
@@ -357,8 +358,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     w.deps.handler = { document_understanding: async a => { gesehen.push(a.jobType); return { ok: true }; },
       tenant_narrative: async a => { gesehen.push(a.jobType); return { ok: true }; } };
     try {
-      const r = await w.run({ ganztags: true, typen: ["document_understanding", "tenant_narrative"],
-        tagesplan: { tag: "2026-11-13" } });
+      // typen bleibt absichtlich null (alle Typen), wie im produktiven Cronpfad.
+      const r = await w.run({ ganztags: true, tagesplan: { tag: "2026-11-13" } });
       A.deepEqual(gesehen, ["document_understanding", "tenant_narrative"]);
       A.equal(w.q.hole(doc.id).status, "erledigt");
       A.equal(w.q.hole(narr.id).status, "erledigt");
