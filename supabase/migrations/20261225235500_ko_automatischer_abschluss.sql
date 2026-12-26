@@ -516,9 +516,11 @@ $$;
 -- Amtlicher DIP-Endbeleg eines Vorgangs, NULL = kein gueltiger, terminaler Beleg.
 -- Nutzt ausschliesslich gespeicherte, hashgebundene Originalstaende; keine
 -- Ableitung aus Titeln, Positionen oder Alter.
+drop function if exists public.helmut_ko_dip_abschlussbeleg(text, text);
 create or replace function public.helmut_ko_dip_abschlussbeleg(
   p_vorgang_id text,
-  p_store_id text default 'main'
+  p_store_id text default 'main',
+  p_erwarteter_vorgangstyp text default null
 )
 returns text
 language plpgsql
@@ -550,6 +552,10 @@ begin
   end if;
   if p_vorgang_id is null
      or p_vorgang_id !~ '^[1-9][0-9]{0,11}$' then
+    return null;
+  end if;
+  if p_erwarteter_vorgangstyp is not null
+     and length(p_erwarteter_vorgangstyp) not between 1 and 120 then
     return null;
   end if;
 
@@ -609,7 +615,7 @@ begin
   if (v_root->>'aktualisiert')::timestamptz > v_gelesen then
     return null;
   end if;
-  if v_root->'dokumentdatum' is not null then
+  if (v_root ? 'dokumentdatum') and jsonb_typeof(v_root->'dokumentdatum') is distinct from 'null' then
     if jsonb_typeof(v_root->'dokumentdatum') is distinct from 'string'
        or (v_root->>'dokumentdatum') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
        or not coalesce(pg_input_is_valid(v_root->>'dokumentdatum', 'date'), false)
@@ -628,6 +634,10 @@ begin
   v_stand_text := v_root->>'beratungsstand';
   v_typ := v_root->>'vorgangstyp';
   v_wp := (v_root->>'wahlperiode')::integer;
+  if p_erwarteter_vorgangstyp is not null
+     and v_typ is distinct from p_erwarteter_vorgangstyp then
+    return null;
+  end if;
 
   -- Starker amtlicher Beleg: gueltige BGBl-Verkündung bei WP21-Gesetzgebung.
   if v_wp = 21 and v_typ = 'Gesetzgebung' then
@@ -707,8 +717,8 @@ begin
     || ';grund=' || v_grund;
 end $$;
 
-comment on function public.helmut_ko_dip_abschlussbeleg(text, text) is
-  'Gueltiger amtlicher DIP-Endbeleg eines Vorgangs aus gespeicherten, hashgebundenen Staenden (Verkündung/BGBl oder enge beratungsstand-Allowlist); NULL sonst.';
+comment on function public.helmut_ko_dip_abschlussbeleg(text, text, text) is
+  'Gueltiger amtlicher DIP-Endbeleg eines Vorgangs aus gespeicherten, hashgebundenen Staenden (Verkündung/BGBl oder enge beratungsstand-Allowlist); optional mit erwartetem Vorgangstyp; NULL sonst.';
 
 -- Automatischer Abschluss: Standard ist Trockenlauf. Jeder Aufruf ist eine
 -- Transaktion; Fehler rollen den gesamten Batch zurueck. p_max_vorgaenge begrenzt
@@ -745,7 +755,10 @@ declare
   v_ref jsonb;
   v_familie_ok boolean;
   v_dip_ids text[];
+  v_dip_typen jsonb;
+  v_ko_mit_dip text[];
   v_dip_id text;
+  v_ref_id text;
   v_beleg_teil text;
   v_belege text[];
   v_beleg text;
@@ -925,11 +938,16 @@ begin
     end if;
 
     -- Amtliche DIP-Bezuege: JEDES DIP-Dokument muss gueltige Vorgangsbezuege
-    -- tragen; jeder referenzierte Vorgang braucht einen gueltigen Endbeleg.
+    -- tragen; jeder referenzierte Vorgang braucht einen gueltigen Endbeleg mit
+    -- passendem Vorgangstyp, und jedes KO der Familie braucht einen gueltigen
+    -- DIP-Bezug.
     v_dip_ids := '{}'::text[];
+    v_dip_typen := '{}'::jsonb;
+    v_ko_mit_dip := '{}'::text[];
     v_familie_ok := true;
     for v_raw in
-      select r.id, r.source_id, r.raw->'helmutDipQuellfelder' as q,
+      select l.knowledge_object_id as ko_id, r.id, r.source_id,
+             r.raw->'helmutDipQuellfelder' as q,
              r.title, r.url, r.canonical_url, r.document_type, r.published_at
         from public.ko_document_links l
         join public.raw_documents r on r.id = l.raw_document_id
@@ -1031,7 +1049,19 @@ begin
             if not ((v_ref->>'id') = any(v_dip_ids)) then
               v_dip_ids := array_append(v_dip_ids, v_ref->>'id');
             end if;
+            v_ref_id := v_ref->>'id';
+            if v_dip_typen ? v_ref_id then
+              if (v_dip_typen->>v_ref_id) is distinct from (v_ref->>'vorgangstyp') then
+                v_familie_ok := false;
+                exit;
+              end if;
+            else
+              v_dip_typen := v_dip_typen || jsonb_build_object(v_ref_id, v_ref->>'vorgangstyp');
+            end if;
           end loop;
+          if v_familie_ok and not (v_raw.ko_id = any(v_ko_mit_dip)) then
+            v_ko_mit_dip := array_append(v_ko_mit_dip, v_raw.ko_id);
+          end if;
         end if;
         if not v_familie_ok then
           exit;
@@ -1041,13 +1071,20 @@ begin
     if not v_familie_ok or cardinality(v_dip_ids) = 0 then
       continue;
     end if;
+    if exists (
+      select 1
+        from unnest(v_ko_ids) x(id)
+       where not (x.id = any(v_ko_mit_dip))
+    ) then
+      continue;
+    end if;
 
     select coalesce(array_agg(d order by d), '{}'::text[])
       into v_dip_ids
       from unnest(v_dip_ids) d;
     v_belege := '{}'::text[];
     foreach v_dip_id in array v_dip_ids loop
-      v_beleg_teil := public.helmut_ko_dip_abschlussbeleg(v_dip_id, v_store);
+      v_beleg_teil := public.helmut_ko_dip_abschlussbeleg(v_dip_id, v_store, v_dip_typen->>v_dip_id);
       if v_beleg_teil is null
          or length(v_beleg_teil) > 440
          or v_beleg_teil ~ '[[:cntrl:]]' then
@@ -1105,7 +1142,7 @@ comment on function public.helmut_ko_automatisch_abschliessen(boolean, integer, 
 
 revoke all on function public.helmut_ko_quellenfassung_sperre() from public, anon, authenticated;
 revoke all on function public.helmut_ko_dip_quellfelder_hash_v2(jsonb) from public, anon, authenticated;
-revoke all on function public.helmut_ko_dip_abschlussbeleg(text, text) from public, anon, authenticated;
+revoke all on function public.helmut_ko_dip_abschlussbeleg(text, text, text) from public, anon, authenticated;
 revoke all on function public.helmut_ko_automatisch_abschliessen(boolean, integer, text) from public, anon, authenticated;
 revoke all on function public.helmut_ko_quellen_verknuepfe(jsonb, jsonb, jsonb) from public, anon, authenticated;
 revoke all on function public.helmut_verstehen_speichere_mit_direktfassung(text, text, bigint, jsonb, text, jsonb, jsonb) from public, anon, authenticated;
@@ -1116,7 +1153,7 @@ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     execute 'grant execute on function public.helmut_ko_quellenfassung_sperre() to service_role';
     execute 'grant execute on function public.helmut_ko_dip_quellfelder_hash_v2(jsonb) to service_role';
-    execute 'grant execute on function public.helmut_ko_dip_abschlussbeleg(text, text) to service_role';
+    execute 'grant execute on function public.helmut_ko_dip_abschlussbeleg(text, text, text) to service_role';
     execute 'grant execute on function public.helmut_ko_automatisch_abschliessen(boolean, integer, text) to service_role';
     execute 'grant execute on function public.helmut_ko_quellen_verknuepfe(jsonb, jsonb, jsonb) to service_role';
     execute 'grant execute on function public.helmut_verstehen_speichere_mit_direktfassung(text, text, bigint, jsonb, text, jsonb, jsonb) to service_role';

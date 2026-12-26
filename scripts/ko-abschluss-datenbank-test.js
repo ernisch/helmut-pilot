@@ -33,13 +33,13 @@ const DIP_DOC_TYPE = "Drucksache";
 const DIP_PUBLISHED_AT = new Date(Date.now() - 7200000).toISOString().slice(0, 10) + "T00:00:00.000Z";
 
 function standData({ id = GJ, type = "Kleine Anfrage", wp = 21, beratungsstand = "Beantwortet",
-  gelesenAm, hashOverride = null } = {}) {
+  gelesenAm, dokumentdatum = gelesenAm.slice(0, 10), hashOverride = null } = {}) {
   const body = {
     version: 1,
     vorgang: {
       id, typ: "Vorgang", titel: "Synthetischer Vorgang", vorgangstyp: type,
       wahlperiode: wp, beratungsstand,
-      dokumentdatum: gelesenAm.slice(0, 10), aktualisiert: gelesenAm
+      dokumentdatum, aktualisiert: gelesenAm
     },
     positionen: [], anzahlPositionen: 0, positionenVollstaendig: true, gelesenAm
   };
@@ -522,6 +522,47 @@ async function main() {
         abschluss_beleg = 'Alter Beleg' where id = ${lit(f.koId)};`);
       neg.push(f.vorgang);
     }
+    {
+      const f = familie("neg-dip-typ-widerspruch", {
+        raw: dipRaw("neg-dip-typ-widerspruch", [{ id: "342034", titel: "Typ", vorgangstyp: "Antrag" }]),
+        stand: standFuer("342034", { type: "Kleine Anfrage", beratungsstand: "Beantwortet" })
+      });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-dip-typ-mehrdeutig", {
+        raw: dipRaw("neg-dip-typ-mehrdeutig-a", [{ id: "342035", titel: "Typ A", vorgangstyp: "Antrag" }]),
+        stand: standFuer("342035", { type: "Kleine Anfrage", beratungsstand: "Beantwortet" })
+      });
+      const rawB = dipRaw("neg-dip-typ-mehrdeutig-b",
+        [{ id: "342035", titel: "Typ B", vorgangstyp: "Kleine Anfrage" }]);
+      insertRaw(rawB);
+      link(f.koId, rawB.id);
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-ko-ohne-dip", {
+        raw: dipRaw("neg-ko-ohne-dip", [{ id: "342036", titel: "Nur ein DIP", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342036")
+      });
+      insertKo("ko-neg-ko-ohne-dip-b", f.vorgang, { status: "neu", us: "complete", tage: 400 });
+      neg.push(f.vorgang);
+    }
+    {
+      const f = familie("neg-ko-rss", {
+        raw: dipRaw("neg-ko-rss", [{ id: "342037", titel: "DIP", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("342037")
+      });
+      insertKo("ko-neg-ko-rss-b", f.vorgang, { status: "neu", us: "complete", tage: 400 });
+      const rss = {
+        id: rid("neg-ko-rss-rss"), source_id: "rss", source_type: "rss",
+        title: "RSS", url: "https://example.invalid/rss", canonical_url: "https://example.invalid/rss",
+        document_type: "Artikel", published_at: DIP_PUBLISHED_AT, raw: {}
+      };
+      insertRaw(rss);
+      link("ko-neg-ko-rss-b", rss.id);
+      neg.push(f.vorgang);
+    }
 
     const vorher = zahl(`select count(*) from public.knowledge_objects where status='abgeschlossen'`);
     const dry = await rpc(true, 100);
@@ -629,6 +670,18 @@ async function main() {
         && zahl(`select count(*) from public.knowledge_objects where id=${lit(f.koId)}
           and status='abgeschlossen' and abschluss_beleg='Manuell'
           and abschluss_automatik is null`) === 1);
+    }
+    {
+      const f = familie("pos-dokumentdatum-null", {
+        raw: dipRaw("pos-dokumentdatum-null",
+          [{ id: "343006", titel: "Ohne Datum", vorgangstyp: "Kleine Anfrage" }]),
+        stand: standFuer("343006", { beratungsstand: "Beantwortet", dokumentdatum: null })
+      });
+      const lauf = await rpc(false, 100);
+      check("3.10 Kanonisches JSON-null im optionalen Dokumentdatum bleibt gueltiger Endbeleg",
+        lauf.length === 1 && lauf[0].vorgang_id === f.vorgang
+        && lauf[0].abschluss_beleg.includes("grund=beratungsstand:Beantwortet")
+        && geschlossen(f.vorgang) === 1);
     }
 
     abschnitt("4 · Batchgrenzen und Determinismus");

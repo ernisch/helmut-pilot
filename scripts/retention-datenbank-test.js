@@ -230,6 +230,7 @@ async function main() {
     const hid = (n) => String(n).padStart(64, "0");
     const roh = (n, hash) => `main-rohstand-${hid(n)}-${hash}`;
     const hA = "a".repeat(64), hB = "b".repeat(64);
+    const hC = "c".repeat(64), hD = "d".repeat(64);
     const insKo = (id, vorgang, status, us, alterTage) => psql(`insert into public.knowledge_objects
       (id, vorgang_id, status, understanding_status, created_at, updated_at)
       values (${lit(id)}, ${lit(vorgang)}, ${lit(status)}, ${lit(us)},
@@ -357,6 +358,9 @@ async function main() {
     schliesseViaRpc("vg-old2", 120);
     psql(`insert into public.ko_document_links(knowledge_object_id, raw_document_id)
       values ('ko-old2', ${lit(rid(7))});`);
+    insKo("ko-dipbeleg-geschuetzt", "vg-dipbeleg-geschuetzt", "neu", "complete", 40);
+    schliesseExakt("vg-dipbeleg-geschuetzt", 40,
+      `automatik:dip-amtlich-v1|vorgang=777;beleg=${hC};gelesen=2025-01-01T00:00:00.000Z;grund=beratungsstand:Verkündet`);
     insKo("ko-rpc-test", "vg-rpc-test", "neu", "complete", 120);
     check("2.4 RPC idempotent: erster Abschlusszeitpunkt und Beleg bleiben erhalten",
       /^1\|abgeschlossen\|Erster Beleg$/.test(schliesseViaRpc("vg-rpc-test", 120, "Erster Beleg"))
@@ -442,8 +446,11 @@ async function main() {
       ('main-dipstand-123-' || ${lit(hA)}, '{"gelesenAm":"2026-01-01T00:00:00Z"}'::jsonb, now() - interval '40 days'),
       ('main-dipstand-123-' || ${lit(hB)}, '{"gelesenAm":"2026-02-01T00:00:00Z"}'::jsonb, now() - interval '5 days'),
       ('main-dipstand-456-' || ${lit(hA)}, '{"gelesenAm":"2025-01-01T00:00:00Z"}'::jsonb, now() - interval '400 days'),
+      ('main-dipstand-777-' || ${lit(hC)}, '{"gelesenAm":"2025-01-01T00:00:00Z"}'::jsonb, now() - interval '40 days'),
+      ('main-dipstand-777-' || ${lit(hD)}, '{"gelesenAm":"2026-02-01T00:00:00Z"}'::jsonb, now() - interval '5 days'),
       ('main-dipverkuendung-123-' || ${lit(hA)}, '{}'::jsonb, now() - interval '40 days'),
       ('main-dipverkuendung-123-' || ${lit(hB)}, '{}'::jsonb, now() - interval '40 days'),
+      ('main-dipverkuendung-777-' || ${lit(hC)}, '{}'::jsonb, now() - interval '40 days'),
       ('main-dipverkuendung-999-' || ${lit(hA)}, '{}'::jsonb, now() - interval '40 days'),
       ('main-bt-terminstand-' || ${lit(hA)}, '{"sourceId":"bt-1","retrievedAt":"2026-01-01T00:00:00Z"}'::jsonb, now() - interval '40 days'),
       ('main-bt-terminstand-' || ${lit(hB)}, '{"sourceId":"bt-1","retrievedAt":"2026-02-01T00:00:00Z"}'::jsonb, now() - interval '5 days'),
@@ -633,6 +640,10 @@ async function main() {
       && store(`main-dipstand-456-${hA}`) === 1 && store(`main-dipverkuendung-123-${hA}`) === 0
       && store(`main-dipverkuendung-123-${hB}`) === 1
       && store(`main-dipverkuendung-999-${hA}`) === 0);
+    check("6.16b Abschlussbeleg schützt referenzierte DIP-Basis und Verkündungszusatz",
+      store(`main-dipstand-777-${hC}`) === 1 && store(`main-dipstand-777-${hD}`) === 1
+      && store(`main-dipverkuendung-777-${hC}`) === 1
+      && zahl(`select count(*) from public.knowledge_objects where id='ko-dipbeleg-geschuetzt'`) === 1);
     check("6.17 Bundestagstermine: überholter Stand weg, jüngster/letzter bleiben",
       store(`main-bt-terminstand-${hA}`) === 0 && store(`main-bt-terminstand-${hB}`) === 1
       && store(`main-bt-terminstand-${hA.replaceAll("a", "c")}`) === 1
