@@ -107,17 +107,28 @@ async function pruefeTag({ db, app, profil, transport, vortag, original, unterbr
     belege.mandate = [];
     for (const id of inaktiveProfile) {
       const lese = await app.cron(`/api/cron/briefing-nachweis?mandat=${id}`);
+      const archiv = await app.cron(`/api/cron/briefing-nachweis?mandat=${id}&tag=${tag}`);
       const [pakete, auftraege] = db.psql(`select
         (select count(*) from public.briefings where user_id = '${id}'),
         (select count(*) from public.helmut_jobs where payload::text like '%${id}%')`).trim().split("|").map(Number);
+      const radar = lese.data?.currentRadarState?.anzeige || lese.data?.currentRadarState;
+      // Der reguläre Leser ergänzt amtliche Originale aus dem gemeinsamen Quellenbestand.
+      // Ein dieser Quelle zugeordnetes Signal ist keine Ausgabe des aktiven Mandats.
+      const ausschuss = radar?.environment?.committees || [];
+      const amtlich = signal => signal.sourceUrl?.startsWith("https://www.bundestag.de/")
+        && ["geplanter-ausschusstermin", "ausschuss-veroeffentlichung"].includes(signal.beobachtungsBeleg?.art);
       belege.mandate.push({ inaktiv: profile.find(p => p.id === id)?.profileActive === false, pakete, auftraege,
-        lesestatus: lese.status, quittiert: Boolean(lese.data?.gespeicherterNachweis),
-        fremdeInhalte: Boolean(lese.data?.currentHelmutState?.primaryItem || lese.data?.lageBriefing?.paragraphs?.length
-          || lese.data?.vortagBriefing?.items?.length || lese.data?.currentRadarState?.environment?.committees?.length) });
+        lesestatus: lese.status, archivLeer: archiv.status === 200 && archiv.data?.reason === "briefing-nicht-gespeichert",
+        quittiert: Boolean(lese.data?.gespeicherterNachweis), paket: lese.data?.paketStatus?.zustand ?? null,
+        ausschusssignale: ausschuss.length,
+        amtlicheAusschussoriginale: ausschuss.filter(amtlich).length,
+        paketInhalte: Boolean(lese.data?.currentHelmutState?.primaryItem || lese.data?.lageBriefing?.paragraphs?.length
+          || lese.data?.vortagBriefing?.items?.length) });
     }
     checks.inaktiveMandateBleibenGetrennt = profile.filter(p => p.profileActive !== false).map(p => p.id).join() === profil.id
       && belege.mandate.every(m => m.inaktiv && m.pakete === 0 && m.auftraege === 0
-        && m.lesestatus === 200 && !m.quittiert && !m.fremdeInhalte);
+        && m.lesestatus === 200 && m.archivLeer && m.paket === "fehlt" && !m.quittiert && !m.paketInhalte
+        && m.ausschusssignale === m.amtlicheAusschussoriginale);
   }
   if (tag === drosselung.tag) {
     const abruf = quellen.find(q => q.wegId === drosselung.id);
@@ -149,9 +160,15 @@ async function pruefeTag({ db, app, profil, transport, vortag, original, unterbr
     belege.belegpruefung = { injektionen: transport.injizierteAntworten.filter(a => a.tag === tag && a.id === "lage-entwurf"),
       zurueckgehalten: lage?.payload?.qualitaet?.datumZurueckgehalten ?? 0, absaetze: abschnitte.length,
       unbelegterTextGespeichert: abschnitte.some(absatz => absatz.text.includes(unbelegterAbsatz.text)) };
-    checks.unbelegteAussageVorKundenansichtZurueckgehalten = belege.belegpruefung.injektionen.length > 0
+    checks.unbelegteAussageVorKundenansichtZurueckgehalten = belege.belegpruefung.injektionen.length === 1
       && belege.belegpruefung.zurueckgehalten === 1 && belege.belegpruefung.absaetze === 2
       && !belege.belegpruefung.unbelegterTextGespeichert;
+  }
+  if (vorher?.tag === unbelegterAbsatz.tag) {
+    const morgen = bericht.kundenausgaben[0]?.kundenstart;
+    checks.nachLageTeilstandNeuerVollstand = morgen?.gebunden && morgen.vollstaendig
+      && Date.parse(morgen.paketErzeugtAm) > Date.parse(vorher.kundenausgaben[0].kundenstart.paketErzeugtAm)
+      && !morgen.fehler.includes("lage-teilstand");
   }
   return checks;
 }

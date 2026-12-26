@@ -470,7 +470,7 @@ Unterschiede zu Production und Grenzen: ${path.relative(w.ROOT, UNTERSCHIEDE)}
 
 async function main(argv) {
   const [befehl = "hilfe", ...rest] = argv;
-  if (process.env.HELMUT_LOKAL_BESTAND && !["lauf", "bericht", "doctor", "hilfe", "--help", "-h"].includes(befehl))
+  if (process.env.HELMUT_LOKAL_BESTAND && !["lauf", "szenario", "szenarien", "bericht", "doctor", "hilfe", "--help", "-h"].includes(befehl))
     throw new Error("HELMUT_LOKAL_BESTAND ist nur für Prüfungen am vorhandenen Cluster vorgesehen");
   switch (befehl) {
     case "werkzeuge": console.log(JSON.stringify(w.bauen({ log }), null, 2)); return 0;

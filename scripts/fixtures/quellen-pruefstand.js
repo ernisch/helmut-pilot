@@ -473,7 +473,10 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       const modell = modellAntwort(schema, modellAnfrage?.input, abnahme ? dipProbe(tag, true).original : null, regierungsfassung);
       if (siebentage?.unbelegterAbsatz?.tag === tag && schema?.properties?.paragraphs && modell.paragraphs?.length === 2) {
         modell.paragraphs.push({ ...modell.paragraphs[0], text: siebentage.unbelegterAbsatz.text });
-        injizierteAntworten.push({ tag, id: "lage-entwurf", antwort: "unbelegtes-datum", gelesenAm: jetzt.toISOString() });
+        const art = "unbelegtes-datum";
+        ki.protokoll.injiziert[art] = (ki.protokoll.injiziert[art] || 0) + 1;
+        ki.sichere();
+        injizierteAntworten.push({ tag, id: "lage-entwurf", antwort: art, gelesenAm: jetzt.toISOString() });
       }
       const text = JSON.stringify(modell);
       return { type: "application/json", body: JSON.stringify({
