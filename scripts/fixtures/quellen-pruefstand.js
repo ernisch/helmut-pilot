@@ -426,7 +426,9 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
   const wirtschaft = QUELLEN.find(q => q.key === "wirtschaft-energie");
   let stoerungen = 0, optionaleStoerungen = 0;
   function antwort(url, methode, modellAnfrage) {
-    const jetzt = new Date(uhr.now()), tag = jetzt.toISOString().slice(0, 10);
+    const jetzt = new Date(uhr.now());
+    const tag = require("../../lib/helmut/quellen-tagesbetrieb").betriebstag(jetzt.getTime())?.tag
+      || jetzt.toISOString().slice(0, 10);
     const art = url.origin === GOOGLE ? "google" : url.origin === AZURE ? "modell" :
       url.origin === BT && url.pathname.startsWith("/resource/") ? "original" : "sonstige";
     const key = tag + "|" + art;

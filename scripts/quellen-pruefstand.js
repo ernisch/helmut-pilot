@@ -53,7 +53,7 @@ async function sichereVorabendbelege(db, pfade, tag) {
   const { toCrawlerSource } = require("../lib/helmut/quellenarchitektur/source-mode");
   const { speicher } = require("../lib/helmut/quellen-faelligkeit");
   const { erzeugePlanungsrest } = require("../lib/helmut/quellen-planungsrest");
-  const vorabend = new Date(Date.parse(tag + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
+  const vorabend = require("../lib/helmut/briefing-frische").berlinTagVerschieben(tag, -1);
   const faellig = vorabend + "T20:00:00.000Z";
   const gelesen = Date.parse(faellig) + 60000;
   const request = db.storage.supabaseRequest;
@@ -94,7 +94,9 @@ function setzeTerminaleArtikelLuecke(db, tag) {
     select s.id, s.data from public.helmut_store s
     join public.helmut_jobs j on s.id = 'main-quellenfaelligkeit-' || j.id
     where j.job_type = 'source_fetch' and j.priority between 35 and 50
-      and j.payload->'quelle'->>'id' = 'dip' and j.freshness_window = '${tag}T00Z'
+      and j.payload->'quelle'->>'id' = 'dip'
+      and j.first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+      and j.first_due_at < to_timestamp(${tagesende(tag) / 1000})
       and s.data->'ergebnis'->>'art' in ('rohfassungen', 'teilweise')
       and jsonb_array_length(s.data->'ergebnis'->'analyse') = 1 limit 2) beleg`));
   assert.equal(zeilen.length, 1, "Genau ein bestätigter Pflichtabruf mit erfolgreicher Analyse erwartet");
@@ -120,7 +122,11 @@ function setzeTerminaleArtikelLuecke(db, tag) {
 const stoertag = monat ? monatsbestand.stoertage : paketerholung ? szenarioTage[0]
   : wiederanlauf ? szenarioTage[1] : dreitage && !betriebstag && !pflichtquellen ? szenarioTage[2] : null;
 const optionalerStoertag = monat ? "2026-11-26" : null;
-const START = Date.parse(`${szenarioTage[0]}T00:00:00Z`);
+const betriebstagFuer = tag => tagesbetrieb.betriebstag(Date.parse(`${tag}T12:00:00Z`));
+const tagesbeginn = tag => betriebstagFuer(tag).startMs;
+const tagesende = tag => betriebstagFuer(tag).endeMs;
+const utcFensterTag = tag => new Date(tagesbeginn(tag)).toISOString().slice(0, 10);
+const START = tagesbeginn(szenarioTage[0]);
 const konfiguration = {
   node: process.version, mandatsprofile: zweiMandate ? 2 : 1,
   fenster: tagesbetrieb.MAX_FENSTER, fensterSekunden: FENSTER_SEKUNDEN, originalReservierungen: 16,
@@ -338,11 +344,12 @@ function termine(pfad) {
 }
 
 function workerTermine(tag) {
-  const tagStart = Date.parse(tag + "T00:00:00Z");
+  const tagStart = tagesbeginn(tag);
   return Array.from({ length: tagesbetrieb.MAX_FENSTER }, (_, index) => {
     const termin = tagStart + index * (TAG / tagesbetrieb.MAX_FENSTER);
-    return tagesbetrieb.quellenslot(termin);
-  }).filter(Boolean).map(({ slot }) => ({ zeit: slot, path: "worker.js", worker: true }));
+    const treffer = tagesbetrieb.quellenslot(termin);
+    return treffer ? { zeit: treffer.slot, termin, path: "worker.js", worker: true } : null;
+  }).filter(Boolean);
 }
 
 async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, laufzeitMs) {
@@ -376,7 +383,9 @@ async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, 
   const ausgaben = await storage.listRenderedBriefingsV3ForTenants([mandat.id], ["lage", "mandatsbriefing", "morgenlage"], tag);
   const folgearbeit = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(bilanz)), '[]'::jsonb) from (
     select job_type, status, split_part(last_error, ':', 1) as grund, count(*) as anzahl
-    from public.helmut_jobs where job_type <> 'source_fetch' and coalesce(last_seen_window, freshness_window) like '${tag}%'
+    from public.helmut_jobs where job_type <> 'source_fetch'
+      and first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+      and first_due_at < to_timestamp(${tagesende(tag) / 1000})
     group by job_type, status, grund order by job_type, status, grund) bilanz`));
   const dipAnalyse = JSON.parse(db.psql(`select coalesce(jsonb_agg(jsonb_build_object(
       'status', a.status, 'prioritaet', a.priority, 'grund', a.last_error, 'fertigAm', a.finished_at)), '[]'::jsonb)
@@ -384,7 +393,9 @@ async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, 
     join public.helmut_store b on b.id = 'main-quellenfaelligkeit-' || s.id
     cross join lateral jsonb_array_elements(b.data#>'{ergebnis,analyse}') beleg
     left join public.helmut_jobs a on a.id::text = beleg->>'jobId'
-    where s.job_type = 'source_fetch' and s.payload->'quelle'->>'id' = 'dip' and s.first_due_at::date = '${tag}'::date`));
+    where s.job_type = 'source_fetch' and s.payload->'quelle'->>'id' = 'dip'
+      and s.first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+      and s.first_due_at < to_timestamp(${tagesende(tag) / 1000})`));
   return {
     tag, bedarf: pilottag || wiederanlauf || pilotMorgen ? heute.length : tag === pruefzeiten[0] ? 162 : 161,
     eingeplant: heute.length - heute.filter(q => q.abruf === "fehlt").length,
@@ -412,8 +423,11 @@ async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, 
 
 async function queue(db, tag) {
   const auszug = await db.psql(`with quellen as (
-    select status, first_due_at::date = '${tag}'::date as heute,
-      finished_at::date = '${tag}'::date and status = 'erledigt' as abgeschlossen,
+    select status,
+      first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+        and first_due_at < to_timestamp(${tagesende(tag) / 1000}) as heute,
+      finished_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+        and finished_at < to_timestamp(${tagesende(tag) / 1000}) and status = 'erledigt' as abgeschlossen,
       (payload->'quelle'->>'url' like 'https://news.google.com/%'
         or payload->'quelle'->>'rssUrl' like 'https://news.google.com/%') as google
     from public.helmut_jobs where job_type='source_fetch')
@@ -471,7 +485,8 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
 
   function auftraege(tag, id) {
     return Number(db.psql(`select count(*) from public.helmut_jobs
-      where first_due_at::date = '${tag}'::date and tenant_id = '${id}'`));
+      where first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+        and first_due_at < to_timestamp(${tagesende(tag) / 1000}) and tenant_id = '${id}'`));
   }
   function buch(tag) {
     return JSON.parse(db.psql(`select coalesce(jsonb_agg(jsonb_build_array(x.id,x.c) order by x.id),'[]')::text
@@ -498,7 +513,7 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
   ];
   let vormorgen;
   for (const tag of szenarioTage) {
-    uhr.setze(Date.parse(`${tag}T00:00:00Z`));
+    uhr.setze(tagesbeginn(tag));
     const zweiterTag = tag === szenarioTage[1];
     if (zweiterTag) {
       await storage.saveProfile({ ...B, profileActive: true });
@@ -515,7 +530,7 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
 
     const { frist, redaktionsschluss } = tagesbetrieb.zeiten(uhr.now());
     const termine = [...workerTermine(tag), ...ausgaben]
-      .map(slot => ({ ...slot, soll: Date.parse(`${tag}T${slot.zeit}:00Z`) }))
+      .map(slot => ({ ...slot, soll: slot.termin ?? Date.parse(`${tag}T${slot.zeit}:00Z`) }))
       .sort((a, b) => a.soll - b.soll);
     const ausfuehren = async ({ soll, ...slot }) => {
       uhr.setze(soll);
@@ -535,7 +550,9 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       from (select j.payload->'quelle'->>'id' as quelle, b.data#>>'{ergebnis,art}' as quittung, j.status
         from public.helmut_jobs j
         join public.helmut_store b on b.id = 'main-quellenfaelligkeit-' || j.id
-        where j.job_type = 'source_fetch' and j.first_due_at::date = '${tag}'::date
+        where j.job_type = 'source_fetch'
+          and j.first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+          and j.first_due_at < to_timestamp(${tagesende(tag) / 1000})
           and j.first_due_at <= to_timestamp(${redaktionsschluss / 1000})
           and (j.tenant_id is null or j.tenant_id = '${profil.id}')
           and b.data#>>'{ergebnis,art}' = 'teilweise'
@@ -544,7 +561,9 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       from (select payload->>'dipDokumentId' as dokument, payload->>'artikelFehler' as code, status,
           payload#>>'{dipFehlerdiagnose,phase}' as phase, payload#>>'{dipFehlerdiagnose,feld}' as feld,
           payload#>>'{dipFehlerdiagnose,grund}' as grund
-        from public.helmut_jobs where job_type = 'document_understanding' and freshness_window like '${tag}%'
+        from public.helmut_jobs where job_type = 'document_understanding'
+          and first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+          and first_due_at < to_timestamp(${tagesende(tag) / 1000})
           and payload ? 'artikelFehler' order by dokument, code limit 8) t`));
     const bestandsbeleg = {
       ...A.info, abrufabdeckung: A.stand.currentHelmutState?.versorgung?.abrufabdeckung ?? null,
@@ -558,7 +577,9 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
     const fachabruf = zweiMandateTeilmorgen ? JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(e)), '[]')
       from (select j.first_due_at as faellig, j.status, j.attempts, b.data#>>'{ergebnis,art}' as quittung
         from public.helmut_jobs j left join public.helmut_store b on b.id='main-quellenfaelligkeit-'||j.id
-        where j.job_type='source_fetch' and j.first_due_at::date='${tag}'::date
+        where j.job_type='source_fetch'
+          and j.first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+          and j.first_due_at < to_timestamp(${tagesende(tag) / 1000})
           and (j.payload#>>'{quelle,retrievalPathId}'='rp-fach-irights-rss'
             or j.payload#>>'{quelle,id}'='fach-irights-rss')
         order by j.first_due_at limit 8) e`)) : [];
@@ -586,7 +607,9 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
     if (!bestandGeprueft) process.exitCode = 1;
     assert(!JSON.stringify(A.stand).includes(B.fullName), "Bestandspaket enthält fremden Profilnamen");
     const dipAbrufe = db.psql(`select count(*), count(*) filter (where status = 'erledigt' and tenant_id is null)
-      from public.helmut_jobs where job_type = 'source_fetch' and first_due_at::date = '${tag}'::date
+      from public.helmut_jobs where job_type = 'source_fetch'
+      and first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+      and first_due_at < to_timestamp(${tagesende(tag) / 1000})
       and payload->'quelle'->>'id' = 'dip'`).split("|").map(Number);
     assert.deepEqual(dipAbrufe, [1, 1], "Geteilter amtlicher Abruf muss genau einmal und ohne Mandatsbindung abgeschlossen sein");
     const bericht = { tag, mandatsprofile: zweiterTag ? 2 : 1, bestand: bestandsbeleg, dipAbschluesse: dipAbrufe[1],
@@ -757,17 +780,19 @@ async function main(schreibeZwischenstand) {
 
     for (const tag of szenarioTage) {
       const beginn = performance.now(), start = await queue(db, tag), laeufe = [];
-      const { frist, paketStart, redaktionsschluss } = tagesbetrieb.zeiten(Date.parse(`${tag}T00:00:00Z`));
+      const { frist, paketStart, redaktionsschluss } = tagesbetrieb.zeiten(tagesbeginn(tag));
       const slots = workerTermine(tag).filter(slot => !betriebstag || betriebstag.slots.includes(slot.zeit));
       assert.equal(slots.length, betriebstag ? betriebstag.slots.length : 93, "Belegte Quellenfenster je Testtag");
       const { berlinZeitpunkt } = require("../lib/helmut/briefing-frische");
       const kundenabrufe = pilottag ? (betriebstag ? [[13, 5], [17, 6]] : paketerholung ? [[13, 5], [18, 5], [23, 59]] : [[13, 5], [23, 59]]).map(([stunde, minute]) => ({
-        zeit: berlinZeitpunkt(tag, stunde, minute).toISOString().slice(11, 16), kundenabruf: true,
+        zeit: berlinZeitpunkt(tag, stunde, minute).toISOString().slice(11, 16),
+        termin: berlinZeitpunkt(tag, stunde, minute).getTime(), kundenabruf: true,
         ...(betriebstag && stunde === 17 ? { genaueZeit: Date.parse(betriebstag.stichtag) } : {})
       })) : [];
       const kundenausgaben = [];
       const tagesCrons = ausgaben.filter(slot => !betriebstag || betriebstag.cron(slot));
-      const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => a.zeit.localeCompare(b.zeit));
+      const slotZeit = slot => slot.termin ?? Date.parse(`${tag}T${slot.zeit}:00Z`);
+      const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => slotZeit(a) - slotZeit(b));
       let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
       let artikelLueckeGesetzt = false, gesperrteAnalyse = null;
       const modellaufrufe = () => transport.zaehler.get(tag + "|modell") || 0;
@@ -776,7 +801,7 @@ async function main(schreibeZwischenstand) {
         // Lokale Infrastruktur-Stoerungen (scripts/lokal-umgebung/stoerungen.js), nur auf ausdruecklichen Wunsch.
         const stoerungslauf = await stoerungen.vorSlot({ tag, slot, db, neustartWorker });
         const verzoegerung = tag === pruefzeiten[1] && slot.zeit === "05:30" && slot.worker ? 240 : 0;
-        const soll = slot.genaueZeit ? slot.genaueZeit / 1000 : sekunde(`${tag}T${slot.zeit}:00Z`) + verzoegerung;
+        const soll = Math.floor((slot.genaueZeit ?? slotZeit(slot)) / 1000) + verzoegerung;
         uhr.setze(soll * 1000);
         assert.equal(Number(await db.psql("select extract(epoch from now())::bigint")), soll, "Anwendungs- und SQL-Uhr weichen ab");
         if (slot.kundenabruf) {
@@ -890,7 +915,7 @@ async function main(schreibeZwischenstand) {
             morgenergebnisse: (r.results || []).map(({ reason, paketBeleg }) => ({ reason, paketBeleg })) } : {}) });
       }
       if (betriebstag) uhr.setze(Date.parse(betriebstag.stichtag));
-      else if (pilottag || monat || kapazitaetsprobe || tag !== szenarioTage.at(-1)) uhr.setze(Date.parse(`${tag}T23:59:00Z`));
+      else if (pilottag || monat || kapazitaetsprobe || tag !== szenarioTage.at(-1)) uhr.setze(tagesende(tag) - 60000);
       const tagesbericht = await messung(db, tag, start, laeufe, uhr, transport, profil, katalog, performance.now() - beginn);
       tagesbericht.morgenstand = morgenstand;
       tagesbericht.briefingFrist &&= morgenstand?.abrufbar === true;
@@ -911,7 +936,8 @@ async function main(schreibeZwischenstand) {
       }
       if (pilotfolge) {
         tagesbericht.budgettage = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(tage) order by tag), '[]'::jsonb) from (
-          select c->>'day' as tag, count(*) as aufrufe,
+          select to_char((c->>'createdAt')::timestamptz at time zone 'Europe/Berlin', 'YYYY-MM-DD') as tag,
+            count(*) as aufrufe,
             count(*) filter (where c->>'status' <> 'abgerechnet') as nicht_abgerechnet,
             sum((c->>'cost')::bigint) as abgerechnet_mikro_usd
           from public.helmut_store s cross join lateral jsonb_each(s.data->'betriebskostenBudget'->'calls') as x(id,c)
@@ -927,7 +953,8 @@ async function main(schreibeZwischenstand) {
         const ids = db.psql(`select count(distinct a->>'jobId') from public.helmut_store s
           cross join lateral jsonb_array_elements(s.data->'ergebnis'->'analyse') a
           join helmut_monat.startbestand b on b.id::text = a->>'jobId' and b.amtlich
-          where left(s.data->>'bestaetigtAm',10)='${tag}';`);
+          where (s.data->>'bestaetigtAm')::timestamptz >= to_timestamp(${tagesbeginn(tag) / 1000})
+            and (s.data->>'bestaetigtAm')::timestamptz < to_timestamp(${tagesende(tag) / 1000});`);
         tagesbericht.wiederbeobachteteTerminalfassungen = Number(ids);
         tagesbericht.repariertePflichtanalysenBisFrist = Number(db.psql(`select count(*) from helmut_monat.reaktivierung r
           join public.helmut_jobs j using(id) where j.status='erledigt' and j.finished_at<=to_timestamp(${frist / 1000});`));
@@ -984,7 +1011,9 @@ async function main(schreibeZwischenstand) {
       if (paketerholung) {
         tagesbericht.eingangsfehler = JSON.parse(db.psql(`select coalesce(json_agg(to_jsonb(d)), '[]') from (
           select payload->>'artikelFehler' as code, payload->'dipFehlerdiagnose' as diagnose, status
-          from public.helmut_jobs where job_type='document_understanding' and freshness_window like '${tag}%'
+          from public.helmut_jobs where job_type='document_understanding'
+            and first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+            and first_due_at < to_timestamp(${tagesende(tag) / 1000})
           and payload ? 'artikelFehler') d`));
         const belege = paketerholung.pruefeTag(tagesbericht, tag === szenarioTage[0], fixture.dipProbe(tag, true).original);
         for (const [name, ok] of Object.entries(belege)) note(`${tag} ${name}`, ok ? "geprueft" : "fehlgeschlagen");
