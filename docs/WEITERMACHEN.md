@@ -104,7 +104,7 @@ Freigabe amtlich prüfen. Keine Produktivaktivierung erfolgt.
 Branch `orchestrator/release-audit/pilot-siebentage`, Basis `60e4304a`.
 `node scripts/lokal.js scripts/helmut-lokal.js lauf pilot-siebentage --ref HEAD --ki simuliert`
 führt sieben Berliner Betriebstage über denselben isolierten synthetischen Datenbestand.
-Aus getrennten SSD-Worktrees zeigt `HELMUT_LOKAL_BESTAND` auf den vorhandenen `.helmut-lokal`-Prüfcluster.
+Der getrennte SSD-Worktree kann die installierten Werkzeuge aus dem lokalen Cache verwenden. Prüfcluster, Uhr und Berichte liegen im eigenen Worktree unter `.helmut-lokal`.
 `bericht.md`, `bericht.json` und die gerenderten Ansichten im Laufverzeichnis binden Tageszähler und Ergebnisse an den Prüfcommit.
 Die Quellen und die KI sind simuliert. PostgREST wird lokal unterbrochen. Der Worker baut seinen Modulcache neu auf.
 Ein separat reservierter Auftrag prüft den Abschluss nach abgelaufener Lease und die Sperre gegen doppelte Verarbeitung.

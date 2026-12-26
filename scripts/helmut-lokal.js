@@ -97,9 +97,6 @@ async function start() {
     pruefeDatenbank(z.port);
     return z;
   }
-  if (process.env.HELMUT_LOKAL_BESTAND && !fs.existsSync(path.join(PG_DIR, "PG_VERSION"))) {
-    throw new Error("HELMUT_LOKAL_BESTAND muss einen vorhandenen lokalen Prüfcluster enthalten");
-  }
   fs.mkdirSync(RUN, { recursive: true, mode: 0o700 });
   if (!fs.existsSync(path.join(PG_DIR, "PG_VERSION"))) {
     log("Initialisiere Datenbankcluster …");
@@ -448,7 +445,6 @@ const HILFE = `HELMUT lokale produktionsnahe Testumgebung (macOS)
                                                 Pruefstand unter Netzsperre ausfuehren, Bericht + Diagnose erzeugen.
                                                 Standard: HEAD + lokale Aenderungen (Fehler beheben, neu pruefen).
                                                 --ref origin/main = exakter GitHub-Stand; --nur-commit = HEAD ohne Aenderungen
-                                                HELMUT_LOKAL_BESTAND=<Pfad> nutzt den vorhandenen SSD-Prüfcluster aus einem anderen Worktree.
                                                 KI: --ki simuliert (0 USD)
                                                     sauberer-morgen --nur-commit --ki azure --azure-freigabe <private JSON-Datei>
                                                     --ki-fehler timeout:2,fehlformat:1:3   (Art:Anzahl:ab-Aufruf; Arten siehe Doku)
@@ -470,8 +466,6 @@ Unterschiede zu Production und Grenzen: ${path.relative(w.ROOT, UNTERSCHIEDE)}
 
 async function main(argv) {
   const [befehl = "hilfe", ...rest] = argv;
-  if (process.env.HELMUT_LOKAL_BESTAND && !["lauf", "szenario", "szenarien", "bericht", "doctor", "hilfe", "--help", "-h"].includes(befehl))
-    throw new Error("HELMUT_LOKAL_BESTAND ist nur für Prüfungen am vorhandenen Cluster vorgesehen");
   switch (befehl) {
     case "werkzeuge": console.log(JSON.stringify(w.bauen({ log }), null, 2)); return 0;
     case "doctor": console.log(JSON.stringify(doctor(), null, 2)); return 0;
