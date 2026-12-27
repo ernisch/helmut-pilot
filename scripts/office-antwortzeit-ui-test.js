@@ -14,13 +14,14 @@ function clientFunction(name) {
   assert(end > start, `Funktionsende fehlt: ${name}`);
   return source.slice(start, end + 2);
 }
-const functions = ["loadBriefing", "privateAccessContext", "privateAccessIsCurrent", "privateAccessChanged",
+const functions = ["loadBriefing", "fetchAuthState", "privateAccessContext", "privateAccessIsCurrent", "privateAccessChanged",
   "isPrivateApi", "assertPrivateMutationAllowed", "bindPrivateResponseBody", "guardPrivateResponse",
   "fetchWithTimeout", "prepareRequestOptions", "needsCsrfToken", "getCsrfToken",
   "decisionEntityId", "isValidDraft", "generateStatementWithBackend", "officeDraftCacheKey",
   "officeDraftKey", "officeDraftProfileContext", "officeDraftBinding", "officeDraftEntry", "loadOfficeDraftCache",
   "uiOfficeSelection", "draftProvenanceLabel", "officeCardStatus", "officeDraftFailure", "renderOfficeDraftDetail",
-  "officeCreationReady", "generateSelectedOfficeDraft", "shareOfficeDraft"];
+  "officeCreationReady", "confirmOfficeDraftForegroundAccess", "recheckOfficeDraftOnForeground",
+  "generateSelectedOfficeDraft", "shareOfficeDraft"];
 const currentCode = functions.map(clientFunction).join("\n");
 const officeTimeout = /},\s*options\.office\s*===\s*true\s*\?\s*60000\s*:\s*12000\s*\);/;
 assert(officeTimeout.test(clientFunction("generateStatementWithBackend")), "Buero erwartet ausdruecklich 60s, andere Kommunikation weiterhin 12s");
@@ -49,17 +50,21 @@ function fixture(latencyMs, baseline = false) {
     constructor(...args) { super(...(args.length ? args : [origin + elapsed])); }
     static now() { return origin + elapsed; }
   }
-  const response = payload => ({ ok: true, status: 200, json: async () => structuredClone(payload), clone() { return response(payload); } });
+  const response = payload => ({ ok: true, status: 200, headers: new Headers({ "content-type": "application/json" }),
+    json: async () => structuredClone(payload), clone() { return response(payload); } });
+  const authUser = { id: "synthetischer-nutzer", role: "abgeordneter", politicianId: "tenant-offline" };
+  const session = { authenticated: true, user: authUser, allowedPoliticians: ["tenant-offline"] };
   const visibilityListeners = [];
-  const s = { URL, URLSearchParams, Headers, Intl, Date: VirtualDate, Promise, Error, Proxy, Reflect, Set, Map,
+  const s = { URL, URLSearchParams, Headers, AbortController, Intl, Date: VirtualDate, Promise, Error, Proxy, Reflect, Set, Map,
     JSON, String, Number, Boolean, Array, Object, console,
     privateAccess: true, privateAccessGeneration: 1, mandateSwitchPending: false,
     activePoliticianId: "tenant-offline", profile: { id: "tenant-offline", communicationStyle: "sachlich" },
-    briefing: { generatedAt: "2026-11-11T06:00:00.000Z" }, authState: { authenticated: true },
+    briefing: { generatedAt: "2026-11-11T06:00:00.000Z" }, authState: session, currentUser: authUser,
+    sessionResponse: session, sessionDelay: 0, sessionError: null,
     briefingRefreshing: false, lastBriefingLoadAt: origin - 61000, foregroundRefreshMinMs: 60000,
     profileEditorSaving: false, profileEditorHasChanges: () => false,
     sanitizePoliticianId: id => id, lastKnownPoliticianId: () => s.activePoliticianId,
-    isPreviewModeParam: () => false, fetchAuthState: async () => ({ authenticated: true }),
+    isPreviewModeParam: () => false,
     resolveAllowedActiveId: () => s.activePoliticianId, userRole: () => "user",
     loadCachedStartPayload: () => null, saveCachedStartPayload: () => {},
     // Synthetischer Startstand, derselbe Profil-/Belegstand bei jeder Antwort.
@@ -71,7 +76,7 @@ function fixture(latencyMs, baseline = false) {
     selectedCommunicationChannel: "press", csrfTokenPromise: null, csrfTokenGeneration: -1,
     previewMode: false, currentView: "office-detail", decisions: [decision],
     selectedOfficeDraft: { decision, format, text: "" }, officeDrafts: {}, officeDraftErrors: {},
-    officeDraftsGenerating: false, officeDraftGeneratingKey: "", officeShareFallbackKey: "",
+    officeDraftsGenerating: false, officeDraftForegroundCheck: null, officeDraftGeneratingKey: "", officeShareFallbackKey: "",
     window: { location: { href: "https://app.example.test/" }, setTimeout: schedule,
       clearTimeout: id => { timers = timers.filter(timer => timer.id !== id); } },
     localStorage: { getItem: () => null, setItem: (key, value) => saved.push({ key, value }) },
@@ -88,8 +93,18 @@ function fixture(latencyMs, baseline = false) {
       const pathname = new URL(url, s.window.location.href).pathname;
       const method = options.method || "GET"; requests.push({ pathname, method });
       if (pathname === "/api/security/csrf" && method === "GET") return Promise.resolve(response({ token: "offline-csrf" }));
+      if (pathname === "/api/auth/session" && method === "GET") {
+        assert.equal(options.cache, "no-store");
+        const reply = (resolve, reject) => {
+          if (s.sessionError) reject(s.sessionError);
+          else if (s.sessionResponse === null) resolve({ ...response(""), headers: new Headers({ "content-type": "text/html" }) });
+          else resolve(response(s.sessionResponse));
+        };
+        if (s.sessionDelay) return new Promise((resolve, reject) => schedule(() => reply(resolve, reject), s.sessionDelay));
+        return new Promise(reply);
+      }
       if (pathname === "/api/app/start" && method === "GET") {
-        return Promise.resolve(response({ profile: s.profile, briefing: s.briefing }));
+        return Promise.resolve(response({ profile: s.startProfile || s.profile, briefing: s.briefing }));
       }
       assert.equal(pathname, "/api/communication/generate", "Kein ungemockter Netzwerkweg");
       assert.equal(method, "POST");
@@ -109,6 +124,15 @@ function fixture(latencyMs, baseline = false) {
     if (s.selectedOfficeDraft) s.selectedOfficeDraft = s.uiOfficeSelection(s.selectedOfficeDraft.decision, s.selectedOfficeDraft.format);
     views.push(s.renderOfficeDraftDetail());
   };
+  const showAccessState = state => {
+    s.privateAccess = false; ++s.privateAccessGeneration;
+    s.selectedOfficeDraft = null; s.officeDrafts = {}; s.officeDraftsGenerating = false;
+    views.push(state);
+  };
+  s.renderLogin = () => showAccessState("Anmeldung");
+  s.renderPilotAccess = () => showAccessState("Pilotzugang");
+  s.renderNoMandateState = () => showAccessState("Kein Mandat");
+  s.renderStartFailure = () => showAccessState("Sitzungsprüfung fehlgeschlagen");
   vm.createContext(s); vm.runInContext(baseline ? baselineCode : currentCode, s, { filename: "client.js:office-antwortzeit" });
   vm.runInContext(source.slice(foregroundStart, foregroundEnd), s, { filename: "client.js:visibilitychange" });
   return { s, decision, format, requests, saved, shared, copied, views,
@@ -172,11 +196,32 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     await f.s.generateSelectedOfficeDraft({ userInitiated: true });
     assert.equal(f.postCount(), 1, "Vorhandenen Entwurf erneut oeffnen kostet keinen weiteren Auftrag");
   });
+  for (const [name, change, expectedView] of [
+    ["Logout im zweiten Tab", f => { f.s.sessionResponse = { authenticated: false }; }, "Anmeldung"],
+    ["anderes Konto", f => { f.s.sessionResponse = { ...f.s.authState, user: { ...f.s.currentUser, id: "anderes-konto" } }; }, "Anmeldung"],
+    ["Mandatsentzug", f => { f.s.sessionResponse = { ...f.s.authState, allowedPoliticians: [] }; }, "Kein Mandat"],
+    ["Sitzungsabruf ausgefallen", f => { f.s.sessionError = new Error("synthetisch nicht erreichbar"); }, "Sitzungsprüfung fehlgeschlagen"]
+  ]) await test(`Tab-Rückkehr mit ${name} gibt erfolgreiche Altantwort nicht frei`, async () => {
+    const f = fixture(15000), { pending } = await f.start();
+    await f.advance(13000);
+    f.s.sessionDelay = 4000;
+    change(f);
+    f.returnToTab();
+    await f.advance(15001);
+    assert.equal(f.completed(), 1);
+    noPublishedDraft(f);
+    await f.advance(17001); await pending;
+    noPublishedDraft(f);
+    assert.equal(f.views.at(-1), expectedView);
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.requests.filter(r => r.pathname === "/api/auth/session").length, 1);
+  });
   await test("Tab-Rückkehr beim laufenden Büroentwurf: ein POST, sichtbare Wartezeit und anschließend der Entwurf", async () => {
     const f = fixture(15000), { pending } = await f.start();
-    await f.advance(1000);
+    await f.advance(13000);
     const binding = f.s.officeDraftBinding(f.decision, f.format);
-    f.returnToTab();
+    f.s.sessionDelay = 4000;
+    f.returnToTab(); f.returnToTab();
     await flush();
     assert.equal(f.s.officeDraftBinding(f.decision, f.format), binding);
     assert.equal(f.s.officeCardStatus(f.decision, f.format), "Wird vorbereitet");
@@ -184,16 +229,51 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     const repeated = f.s.generateSelectedOfficeDraft({ userInitiated: true });
     await flush();
     assert.equal(f.postCount(), 1);
-    await f.advance(15001); await Promise.all([pending, repeated]);
+    assert.equal(f.requests.filter(r => r.pathname === "/api/auth/session").length, 1);
+    await f.advance(15001);
+    assert.equal(f.completed(), 1);
+    assert.equal(f.s.officeCardStatus(f.decision, f.format), "Wird vorbereitet");
+    noPublishedDraft(f);
+    await f.advance(17001); await Promise.all([pending, repeated]);
     assert.equal(f.saved.length, 1);
     assert.equal(f.s.officeCardStatus(f.decision, f.format), "Entwurf bereit");
     assert(f.views.at(-1).includes(TEXT));
     f.returnToTab();
-    await flush();
+    await f.advance(21002);
     assert.equal(f.requests.filter(r => r.pathname === "/api/app/start").length, 1, "Nächste Rückkehr lädt wieder");
     assert(f.views.at(-1).includes(TEXT));
     assert.equal(f.postCount(), 1);
     assert.equal(f.shared.length + f.copied.length, 0);
+  });
+  await test("Erneute Tab-Rückkehr nach bestätigter Sitzung erkennt späteren Logout", async () => {
+    const f = fixture(15000), { pending } = await f.start();
+    await f.advance(1000);
+    f.returnToTab();
+    await f.advance(2000);
+    assert.equal(f.s.officeCardStatus(f.decision, f.format), "Wird vorbereitet");
+    f.s.sessionResponse = { authenticated: false };
+    f.returnToTab();
+    await f.advance(15001); await pending;
+    noPublishedDraft(f);
+    assert.equal(f.views.at(-1), "Anmeldung");
+    assert.equal(f.requests.filter(r => r.pathname === "/api/auth/session").length, 2);
+    assert.equal(f.postCount(), 1);
+  });
+  for (const sameMandate of [true, false]) await test(`Pilotzugang bestätigt Mandat beim Büroentwurf: ${sameMandate}`, async () => {
+    const f = fixture(15000), { pending } = await f.start();
+    f.s.authState = null; f.s.sessionResponse = null;
+    if (!sameMandate) f.s.startProfile = { id: "anderes-mandat" };
+    f.returnToTab();
+    await f.advance(15001); await pending;
+    assert.equal(f.requests.filter(r => r.pathname === "/api/app/start").length, 1);
+    assert.equal(f.postCount(), 1);
+    if (sameMandate) {
+      assert.equal(f.saved.length, 1);
+      assert(f.views.at(-1).includes(TEXT));
+    } else {
+      noPublishedDraft(f);
+      assert.equal(f.views.at(-1), "Pilotzugang");
+    }
   });
   await test("Abgebrochene Antwort: kein automatischer Retry, ausdrücklicher neuer Versuch bleibt möglich", async () => {
     const f = fixture(1000);

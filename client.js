@@ -106,6 +106,7 @@ let officeDrafts = {};
 // unterscheidet "Erstellung fehlgeschlagen" vom bloßen "Noch kein Entwurf".
 let officeDraftErrors = {};
 let officeDraftsGenerating = false;
+let officeDraftForegroundCheck = null;
 let officeDraftGeneratingKey = "";
 let officeShareFallbackKey = "";
 let selectedOfficeDraft = null;
@@ -11776,6 +11777,40 @@ function draftProvenanceLabel(source, hasValidDraft) {
   return "Entwurf · vor Veröffentlichung prüfen";
 }
 
+async function confirmOfficeDraftForegroundAccess(context) {
+  const session = await fetchAuthState();
+  if (!privateAccessIsCurrent(context)) return;
+  if (!session && !authState) {
+    // Im Pilotmodus muss der geschützte Startleser das Mandat bestätigen.
+    const response = await fetchWithTimeout(`/api/app/start?${apiScopeQuery()}`, { cache: "no-store" }, 6000);
+    const start = response.ok ? await response.json() : null;
+    if (privateAccessIsCurrent(context) && start?.profile?.id !== context.mandateId) renderPilotAccess();
+    return;
+  }
+  const user = session?.user;
+  if (!session?.authenticated || !user?.id || user.active === false
+    || user.id !== currentUser?.id || user.role !== currentUser.role) {
+    renderLogin();
+    return;
+  }
+  const allowed = session.allowedPoliticians === "all" ? session.profiles?.some(p => p.id === context.mandateId)
+    : Array.isArray(session.allowedPoliticians) && session.allowedPoliticians.includes(context.mandateId);
+  if (!allowed || (user.role === "abgeordneter" && user.politicianId !== context.mandateId)) {
+    renderNoMandateState();
+  }
+}
+
+function recheckOfficeDraftOnForeground() {
+  const context = privateAccessContext();
+  if (!privateAccessIsCurrent(context) || officeDraftForegroundCheck) return;
+  const check = confirmOfficeDraftForegroundAccess(context).catch(error => {
+    if (privateAccessIsCurrent(context)) renderStartFailure(error);
+  }).finally(() => {
+    if (officeDraftForegroundCheck === check) officeDraftForegroundCheck = null;
+  });
+  officeDraftForegroundCheck = check;
+}
+
 async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   // A selected topic, a cache miss or a render is never consent to spend.
   // Every paid draft requires a separate explicit create/retry action.
@@ -11798,12 +11833,17 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   const cacheKey = officeDraftCacheKey();
   const stillAssigned = () => privateAccessIsCurrent(context) && cacheKey === officeDraftCacheKey()
     && officeDecisions().some((current) => officeDraftBinding(current, format) === binding);
+  officeDraftForegroundCheck = null;
   officeDraftsGenerating = true;
   officeDraftGeneratingKey = key;
   delete officeDraftErrors[key];
   render();
   try {
     const result = await generateStatementWithBackend(`Bereiten Sie das Format ${format.label} zum belegten Anlass vor.`, decision, format.channel || "press", { office: true, userInitiated: true });
+    if (!stillAssigned()) return;
+    // Eine bereits autorisierte Antwort kann nach einem Logout im zweiten Tab
+    // eintreffen. Erst nach der Vordergrundprüfung darf sie in Anzeige und Cache.
+    if (officeDraftForegroundCheck) await officeDraftForegroundCheck;
     if (!stillAssigned()) return;
     if (result.aiEnabled && result.bueroQuellenbindung !== decision.bueroQuellenbindung) {
       officeDraftErrors[key] = "anlass-nicht-verfuegbar";
@@ -11818,7 +11858,10 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     delete officeDraftErrors[key];
     try { localStorage.setItem(cacheKey, JSON.stringify(officeDrafts)); } catch (_) {}
   } catch (_) {
-    if (stillAssigned()) officeDraftErrors[key] = "ki-fehler";
+    if (stillAssigned()) {
+      if (officeDraftForegroundCheck) await officeDraftForegroundCheck;
+      if (stillAssigned()) officeDraftErrors[key] = "ki-fehler";
+    }
   } finally {
     if (privateAccessIsCurrent(context)) {
       officeDraftsGenerating = false;
@@ -12972,9 +13015,10 @@ if (typeof document !== "undefined") {
     if (document.visibilityState !== "visible") return;
     if (previewMode || briefingRefreshing) return;
     if (Date.now() - lastBriefingLoadAt < foregroundRefreshMinMs) return;
-    // Ein stiller Neustart würde den laufenden Entwurf aus seiner Zugriffsgeneration
-    // lösen und den Erstellen-Knopf erneut freigeben. Die nächste Rückkehr lädt nach.
-    if (officeDraftsGenerating) return;
+    if (officeDraftsGenerating) {
+      recheckOfficeDraftOnForeground();
+      return;
+    }
     if (currentView === "radar" && privateAccess) {
       void ensureViewData("radar");
       return;
