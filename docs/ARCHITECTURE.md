@@ -1048,27 +1048,36 @@ audit/                                        # historische Auditberichte (kein 
 | Zentrale Dokumentation und Prüfplan | `scripts/current-state-groesse-test.js`, `scripts/ci-pruefplan-test.js`, `scripts/bereichsauswahl-test.js` |
 
 
-### Lokaler Zwischenstand der Wartbarkeits-Zusammenführung
+### Lokaler Kandidat der Wartbarkeits-Zusammenführung
 
-Basis ist der lokale DB-/Wartbarkeitskandidat `b7977c91`. Die UI-Bausteine
-`client.js` und `styles.css` stehen noch aus. Zeilen vor und nach den
-Fachänderungen zählen ab diesem Kandidaten.
+Der Kandidat baut auf `b7977c91` auf und enthält die beiden lokalen UI-Beiträge.
+Die Größen zählen gespeicherte Zeilen und UTF-8-Bytes. Der Vergleich zu
+`54c7c69d` zeigt den zusätzlichen lokalen Umfang einschließlich des bereits
+in der DB-Basis enthaltenen #1859-Deltas. Der Vergleich zu `main` umfasst
+außerdem die in #1878 geprüften zwei entfernten Pipeline-Exportzeilen.
 
-| Datei | Zeilen | Fachgrenze und Grund | Gezielte Nachweise |
-|---|---:|---|---|
-| `server.js` | 10.640 → 10.477 | 164 unveränderte Projektionszeilen in `briefing-kompaktausgabe.js` (167 Zeilen). Der HTTP-Lesepfad ruft die reine Projektion auf. Routen und 23 Exporte bleiben bestehen. | Frische 70, Quellenparallelität 2, Büro 88, Quellenpflicht 28, Auslieferung 54, App-Ausfall 26 |
-| `storage.js` | 12.454 → 12.457 | Preisprovenienz verwendet einen Override-Parse pro Aufruf. Ausgabe-, Quellen- und Transportmodule unverändert. Die DB-Basis enthält den vorgesehenen zusätzlichen KO-Export (337 Fassade-Keys). | Kosten 129, Tarif 3, Budget 30, Nutzung 44, Transport 31+10, Tenant-JWT 30, Auth-Teilpatch 28, Auslieferung 54 |
-| `scalable-pipeline.js` | 4.928 → 4.927 | Wirkungslose Endbedingung der Auftragsschleife entfernt. Claim, Lease, Quittung und 67 Exporte bleiben bestehen. | Queue-Quittung 67, Zeitbudget 19 |
-| `understanding.js` | 3.953 → 3.946 | Ungenutzten Import und lokale Hash-Doppelung entfernt. Gemeinsame Bindung an `quellen-lektuerebeleg.js`. | Anbieter-Fachpfad 72 am gemeinsamen Stand |
-| `scheduler.js` | 3.621 → 3.618 | Zwei ungenutzte Helfer entfernt, gemeinsame feste Liste für beide Relevanzchecks. | Anbieter-Fachpfad 72 am gemeinsamen Stand |
-| `crawler.js` | 2.240 → 2.244 | Vorhandene Parser- und Transportbindungen zusammengeführt. RSS-Helfer werden einmal pro erkanntem Feed aufgelöst. Die Anbieter-Suite prüft den tatsächlichen Abrufweg. | Anbieter-Fachpfad 72 am gemeinsamen Stand |
+| Datei | main `eae46f32` Z./B | #1878 `54c7c69d` Z./B | Kandidat Z./B | Fachgrenze | Gezielte Einzelbelege |
+|---|---:|---:|---:|---|---|
+| `server.js` | 10.640 / 619.119 | 10.640 / 619.119 | 10.477 / 611.648 | Kompakte Ausgabe in reinem Helper (167 Z./7.615 B); Router und 23 Exporte bleiben beim Server. | Frische 70, Quellenparallelität 2, Büro 88, Quellenpflicht 28, Auslieferung 54, App-Ausfall 26 |
+| `lib/helmut/storage.js` | 12.388 / 661.872 | 12.388 / 661.872 | 12.457 / 664.898 | Tarif-Override 2→1 Parse; vorhandene Quellen-, Ausgabe- und Transportgrenzen behalten. CAS, Rechte und Transportzustand bleiben zusammen. #1859 ergänzt KO-Funktion und Export. | 336 vorhandene Vertrags-Keys und Deskriptoren gleich, hinzu kommt der KO-Export; Preis-/Transport-/Auth-/Ausgabesuiten |
+| `lib/helmut/scalable-pipeline.js` | 4.930 / 302.780 | 4.928 / 302.738 | 4.927 / 302.657 | Wirkungslose Endbedingung entfernt; Claim, Lease, Quittung und 67 Exporte bleiben zusammen. | Queue-Quittung 67, Zeitbudget 19 |
+| `lib/helmut/understanding.js` | 3.953 / 252.237 | 3.953 / 252.237 | 3.946 / 251.684 | Ungenutzten Import und lokale Hash-Doppelung entfernt; Lektürebeleg gemeinsam gebunden, Analyseabschluss und CAS bleiben beim Handler. | Anbieter-Fachpfad 72 am integrierten Backend-Stand |
+| `lib/helmut/scheduler.js` | 3.621 / 193.325 | 3.621 / 193.325 | 3.618 / 193.011 | Ungenutzte Helfer entfernt, gemeinsame feste Liste für zwei Relevanzchecks; Tagesplan und Slotaufrufe bleiben zusammen. | Anbieter-Fachpfad 72 am integrierten Backend-Stand |
+| `lib/helmut/crawler.js` | 2.240 / 116.727 | 2.240 / 116.727 | 2.244 / 116.718 | Bestehende Parser- und Transportbindungen gebündelt; RSS-Helfer einmal je erkanntem Feed aufgelöst. Abruf-/Fehlergrenzen bleiben beisammen. | Anbieter-Fachpfad 72 am integrierten Backend-Stand |
+| `client.js` | 13.062 / 714.590 | 13.062 / 714.590 | 12.866 / 706.819 | Auth-Karte und Meldungsinhalt geteilt, Href-Prüfung wiederverwendet, ungenutzte Helfer entfernt. DOM-Bindung und Ereignisse bleiben beim jeweiligen Einstieg. | DOM 39/39 und Browser 193/193 auf beiden UI-Ständen |
+| `styles.css` | 11.853 / 572.954 | 11.853 / 572.954 | 11.810 / 571.463 | Nachweislich gleiche Regeln zusammengefasst. Kaskade, responsive Reihenfolge und gemeinsame Token bleiben in der Root-CSS-Datei. | Computed Styles 46 Ziele × 5 Zustände auf beiden UI-Ständen |
 
-Sechs SQL-Blobs und die KO-/Retention-Schutzpfade sind bytegleich zur Basis.
-Für OP-03 wurde die bestehende synthetische Fixture um die echte, bereits
-eingecheckte DIP-Sammelabfrage und einen festen Zeitpunkt im Frischefenster
-ergänzt. Der vorherige Abbruch am DIP-Leser ist reproduziert. Die Gegenprobe
-mit lokalem GoTrue und PostgREST besteht 11 Prüfgruppen. Die vollständige
-geschützte Abnahme folgt am zusammengeführten Stand mit UI.
+Acht Dateien zusammen: 62.687 Zeilen / 3.433.604 Bytes auf `main`, 62.685 Zeilen / 3.433.562 Bytes auf
+`54c7c69d` und 62.345 Zeilen / 3.418.898 Bytes im Kandidaten. Mit dem neuen
+Server-Helper sind es 62.512 Zeilen / 3.426.513 Bytes.
+
+Sechs SQL-Blobs und die KO-/Retention-Schutzpfade entsprechen der DB-Basis.
+Die OP-03-Fixture nutzt die echte DIP-Sammelabfrage und einen festen Zeitpunkt
+im Frischefenster. Der frühere Abbruch wurde im gemeinsamen Stand reproduziert,
+die isolierte Gegenprobe mit lokalem GoTrue und PostgREST bestand 11 Gruppen.
+Der vollständige lokale Prüflauf und die Siebentagesprobe werden am exakten
+gemeinsamen Kopf quittiert. Der reale Schema-Rollout und die Flags-Prüfung
+bleiben separat.
 
 ## 13 · Lokaler Profilhash Übergang (13.09.2026, noch nicht veröffentlicht)
 

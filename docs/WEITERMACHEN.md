@@ -92,14 +92,13 @@ Nur nach Betreiberfreigabe.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
 
-**Lokale Wartbarkeits-Zusammenführung.** Auf dem separaten Arbeitsbranch
-`orchestrator/helmut-regressionen/root-9-wartbarkeit-gesamt` liegen die sechs
-Backend-/Quellenbausteine samt geprüfter OP-03-Fixture auf `b7977c91`.
-[Matrix und Prüfnachweise](ARCHITECTURE.md#lokaler-zwischenstand-der-wartbarkeits-zusammenführung).
-Nächster Schritt ist die Integration der getrennten UI-Beiträge. Danach
-einmal den geschützten Voll- und Siebentagesnachweis am gemeinsamen Kopf
-ausführen. Die Freigaben für DB-Schreibwege, Produktivübernahme und
-Kundenübergabe bleiben separat.
+**Lokale Wartbarkeits-Zusammenführung.** Der Branch
+`orchestrator/helmut-regressionen/root-9-wartbarkeit-gesamt` enthält auf
+`b7977c91` die Backend-, Quellen- und UI-Beiträge sowie die geprüfte OP-03-Fixture.
+[Matrix und Einzelbelege](ARCHITECTURE.md#lokaler-kandidat-der-wartbarkeits-zusammenführung).
+Für den exakten gemeinsamen Kopf stehen die Quittungen des geschützten
+Voll- und Siebentagesnachweises an. Danach folgt die getrennte Freigabe für
+Review und CI. DB-Schreibwege, produktive Flags und Kundenübergabe bleiben separat.
 
 ## Am Ende jeder Aufgabe
 
