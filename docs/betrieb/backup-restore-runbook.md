@@ -11,7 +11,9 @@ und `restore-drill.js` lässt zusätzlich `matching_runs` aus. Die JSON-Werkzeug
 bleiben ausschließlich für dokumentierte Teilumfänge und historische Belege.
 Am 27.12.2026 liegt auf der externen SSD eine echte verschlüsselte Nur-Lese-Sicherung
 (99,68 MiB, neun Prüfsummen). Im isolierten Restore bestätigt: 56 Tabellenzählungen,
-3 Sequenzen, 25 Policies, 97 Grants und 34/36 Trigger; die zwei
+3 Sequenzen, 25 Policies, 97 Grants und 34/36 Trigger (die 56 Tabellenzählungen stehen
+neben den 53 produktiven Anwendungstabellen der früheren Metadatenprüfung; die
+Erhebungen/Zählbasen sind nicht gleichzusetzen); die zwei
 Mandatsprofil-Schutztrigger wurden mit Live-Originalcode/Owner und 12/12 synthetisch
 verifiziert; der authentische Zustand aus demselben Snapshot und die Wiederanlauffreigabe
 laufen weiter. GoTrue ist im autorisierten Lesebereich leer; Legacy-App-Konten liegen

@@ -172,7 +172,8 @@ Formularoptionen bleiben vollständig erhalten (`profilePartyOptions`/
 `profileFactionOptions` in `client.js` und im generierten `profil-auswahl.mjs`). Fehlt
 für eine wählbare Partei die Registry, bleibt das eine sichtbare Konfigurationslücke:
 Für ein synthetisches Bundestagsmandat mit `Volt` in Niedersachsen werden `bund-basis`,
-`fach-verkehr`, `regional-niedersachsen` und das Personenpaket aufgelöst;
+`fach-verkehr`, `regional-niedersachsen` und das Personenpaket aufgelöst (Code-Seed;
+der lesende Produktionsstand 26.12. führt Niedersachsen ohne aktives Paket);
 `optionalMissing` meldet `partei:volt`, der Abdeckungsbericht den Fehler
 `bedarfszuordnung_fehlt` („Benötigtes Quellenpaket partei:volt fehlt“). Das darf weder
 durch ein leeres Paket kaschiert noch durch Entfernen vorhandener Optionen oder
@@ -199,8 +200,11 @@ Berlin/Brandenburg. Keine automatische Rechtefreigabe oder Aktivierung.
 `seeds/landesmodule-deutschland.js` strukturell mit `*-basis` (Status `prepared`)
 angelegt; Parser-belegte `LANDESQUELLEN` gibt es für neun Länder (BW, BY, BE, BB, NI,
 NW, HE, SH, SN), für sieben (HB, HH, MV, RP, SL, ST, TH) fehlen sie. Alle Landesquellen
-sind vorbereitet und inaktiv. Regionalpakete: `regional-niedersachsen` aktiv,
-`regional-berlin`/`regional-brandenburg` vorbereitet, übrige Länder ohne Regionalpaket.
+sind vorbereitet und inaktiv. Regionalpakete: `regional-niedersachsen` ist im Code-Seed
+formal `active`, seine sieben benannten Wege stehen aber auf `paused/manual` und die
+vier Themensuchen auf `needs_review`; der lesende Produktionsstand 26.12. führt
+Niedersachsen ohne aktives Paket. `regional-berlin`/`regional-brandenburg` sind
+vorbereitet, übrige Länder ohne Regionalpaket.
 Der Importvertrag (`lib/helmut/profil-import.js`,
 `schemas/mandatsprofil-import.schema.json`) unterstützt nur `bundestag`,
 `landtag-berlin`, `landtag-brandenburg`; `regionalerProfilbezug.js` löst

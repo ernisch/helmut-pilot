@@ -55,8 +55,8 @@ Betriebssicherheit und Kostenkontrolle bleiben Voraussetzung für den Verkauf.
   Seine Identität wird in Code und Doku bewusst **nicht** geführt — siehe §5,
   Prinzip „Mandantenneutralität". Historische Altdokumente und Testfixtures
   enthalten noch den Klarnamen; das ist Alt-Bestand, keine aktive Logik.
-- **Betriebsmodus:** kontrollierter Mehrmandantenbetrieb. **Die aktuelle Anzahl aktiver
-  Profile und der Nachweisstand stehen ausschließlich in
+- **Betriebsmodus:** kontrollierter Mehrmandantenbetrieb. **Die belegten Angaben zu
+  aktiven Profilen und der Nachweisstand stehen ausschließlich in
   [`CURRENT_STATE.md`](CURRENT_STATE.md)** und werden hier bewusst nicht als Zustand
   geführt. Vor dem ersten zahlenden Zweitmandanten bleibt das Freigabepaket **OP-03**
   verbindlich; deaktivierte Demo-Profile bleiben OP-04.
