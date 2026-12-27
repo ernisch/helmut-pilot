@@ -36,8 +36,10 @@ Anbieterkonfiguration lagen außerhalb des Umfangs. Lokal wurden 10 von 22
 Rollenmitgliedschaften übernommen, bei 118 pgvector-Routinen weicht der
 Eigentümer von der Plattform ab. Die Gleichwertigkeit eines Anbieter-Wiederanlaufs
 und eine echte Kundenfreigabe bleiben offen. [#1774](https://github.com/ernisch/helmut-pilot/pull/1774)
-bleibt ein separater Härtungsentwurf. Retention in [#1859](https://github.com/ernisch/helmut-pilot/pull/1859)
-und ein produktiver Wiederanlauf bleiben separat freigabepflichtig.
+bleibt ein separater Härtungsentwurf. Die drei SQL-Stufen OP-03, Retention und
+KO-Abschluss sind seit 27./28.12.2026 produktiv angewendet (Schalter aus,
+[Produktionsstand](speicher-retention-20261225.md)); Ausführungs-/Kontoautomatik und
+ein produktiver Wiederanlauf bleiben separat freigabepflichtig.
 
 ### Lokal durchführen und quittieren
 

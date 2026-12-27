@@ -6,7 +6,7 @@
 
 Die [Worker-Updateautomatik](betrieb/hetzner-quellenworker.md#automatische-worker-updates) bleibt auf Hetzner. App und private Ausgabedienste haben getrennte Laufzeitidentitäten und geschützte Umgebungen. Die öffentliche Website wird statisch ausgeliefert.
 
-**Letzte Aktualisierung:** 2026-12-27 (Kundenaufnahme, Pakettypen, Ersatzwege, Regionengrenzen und Code→Test; Storage-Einstiegskarte; Live-Bezug, Migrations- und Kostenverweis vom 2026-12-26); Hostingwechsel 14.12. und Verarbeitungskern vom 13.11. bleiben historisch dokumentiert.
+**Letzte Aktualisierung:** 2026-12-28 (Produktionsstand der drei SQL-Stufen; Kundenaufnahme, Pakettypen, Ersatzwege, Regionengrenzen und Code→Test; Storage-Einstiegskarte; Live-Bezug, Migrations- und Kostenverweis vom 2026-12-26); Hostingwechsel 14.12. und Verarbeitungskern vom 13.11. bleiben historisch dokumentiert.
 
 **Unveraenderter vorheriger Architekturstand:** 2026-08-15 (Korrekturlauf zum CAS-Vertrag: EIN atomarer Schreibweg `helmut_verstehen_speichere` prueft Besitzer, Reservierung, Fencing-Wert, Zustand und Lease gemeinsam und schreibt Ergebnis + Abschluss in einer Transaktion; nach dem Modellstart fuehrt kein automatischer Weg zurueck nach `offen`); davor 2026-08-14/6 (§7f: **atomarer Verstehensvertrag (CAS)** — eine Zeile je Vorgang mit Besitzer, Lease und monotonem, per Trigger ERZWUNGENEM Fencing-Wert; loest den Karten-Store der Update-Vormerkungen ab und macht Verstehensparallelitaet ueberhaupt erst sicher moeglich; Default AUS, Migration `20260814180000` NICHT angewendet, kanonisch [`betrieb/op30-verstehen-cas-2026-08-14.md`](betrieb/op30-verstehen-cas-2026-08-14.md)); davor 2026-08-14/5 (§7f.1: Outbox-Relay als Antrieb, SSM-Startweg, zwei KMS-Schluessel, Verkabelung aus der echten Vorlage, erstbereitstellbarer azyklischer Graph und Regionsbedingung an jeder Ressource — nicht ausgerollt; §7f: OP-30-Zielarchitektur — transaktionale
 Outbox, austauschbarer Transport, verteilte Klassengrenzen, Vorgangswache; alles gebaut,
@@ -171,7 +171,9 @@ getrennt.
 Formularoptionen bleiben vollständig erhalten (`profilePartyOptions`/
 `profileFactionOptions` in `client.js` und im generierten `profil-auswahl.mjs`). Fehlt
 für eine wählbare Partei die Registry, bleibt das eine sichtbare Konfigurationslücke:
-Für ein synthetisches Bundestagsmandat mit `Volt` in Niedersachsen werden `bund-basis`,
+Im Formular stehen sechs wählbare Parteien ohne Parteipaket (`BVB / FREIE WÄHLER`,
+`Bündnis Deutschland`, `Die PARTEI`, `ÖDP`, `Piratenpartei`, `Volt`; `parteilos` braucht
+keines). Für ein synthetisches Bundestagsmandat mit `Volt` in Niedersachsen werden `bund-basis`,
 `fach-verkehr`, `regional-niedersachsen` und das Personenpaket aufgelöst (Code-Seed;
 der lesende Produktionsstand 26.12. führt Niedersachsen ohne aktives Paket);
 `optionalMissing` meldet `partei:volt`, der Abdeckungsbericht den Fehler
@@ -1084,7 +1086,9 @@ Der kanonische Browser-Smoke bestand auf dem Ausgangsstand und dem
 UI-Testkandidaten je 193/193 auf Desktop und Mobil, einschließlich je 64/64
 Profilprüfungen. Der Endkopf übernimmt diese Belege über bytegleiche Laufzeit-,
 SQL-, Fixture- und Browser-Loader-Dateien. Die zwei Testkorrekturen wurden
-gezielt geprüft. Der reale Schema-Rollout und die Flags-Prüfung bleiben separat.
+gezielt geprüft. Der reale Schema-Rollout ist für OP-03, Retention und KO-Abschluss
+am 27./28.12.2026 produktiv belegt (drei SQL-Stufen, Schalter aus, [Produktionsstand](betrieb/speicher-retention-20261225.md));
+Kontoaktivierung, produktive Flags und Kundenübergabe bleiben separat.
 
 ## 13 · Lokaler Profilhash Übergang (13.09.2026, noch nicht veröffentlicht)
 
