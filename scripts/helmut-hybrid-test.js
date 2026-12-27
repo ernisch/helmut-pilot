@@ -398,6 +398,8 @@ console.log(`${passed}/${passed} hybrid groups passed (offline, no provider call
 test('test runner confines source imports with a native OS sandbox', () => {
   if (process.platform !== 'darwin') { console.log('SKIP native macOS sandbox; unavailable on this CI host'); return; }
   withFixture(f => {
+    // Node soll innerhalb der synthetischen Testkopie auflösen, auch mit TMPDIR im Checkout.
+    fs.writeFileSync(path.join(f.root, 'package.json'), "{\"type\":\"commonjs\"}\n");
     const sentinel = path.join(f.dir, 'outside.private'); fs.writeFileSync(sentinel, 'PRIVATE_SENTINEL');
     const code = `const fs = require('fs'); const a = require('assert');
 a.throws(() => fs.readFileSync(${JSON.stringify(sentinel)}));
