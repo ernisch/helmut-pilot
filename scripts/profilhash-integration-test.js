@@ -146,20 +146,40 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     assert.throws(() => pruefe(rows, profile, day), /abweichend/);
   });
   await test("Echter Speicherleser adressiert neuen Schluessel mit Mandantenfilter", async () => {
-    const f = fixture(); await f.write(); let query;
-    const src = fs.readFileSync(require.resolve("../lib/helmut/storage"), "utf8");
-    const start = src.indexOf("async function getRenderedBriefingV3("), end = src.indexOf("\n// GEBUENDELTER", start);
-    assert(start > 0 && end > start);
-    const getter = vm.runInNewContext(src.slice(start, end) + "\ngetRenderedBriefingV3", {
-      v3StoreReady: () => true, assertTenant: S.assertTenant, assertTenantRows: (rows, op, uid) => assert(rows.every(r => r.user_id === uid)),
-      tenantRequest: async (url, uid) => { query = url; assert.equal(uid, profile.id); return [clone(f.rows.get(f.key))]; },
-      require: name => { assert.equal(name, "./briefing-profilkontext"); return K; }
-    });
-    assert.equal((await getter(profile.id, B.SLOT, day, { strict: true, profilHash: B.profilHash(profile) })).id, f.key);
-    const url = new URL(query, "https://example.invalid");
-    assert.equal(url.searchParams.get("id"), "eq." + f.key);
-    assert.equal(url.searchParams.get("user_id"), "eq." + profile.id);
-    await assert.rejects(getter(profile.id, "lage", day, { strict: true, profilHash: B.profilHash(profile) }));
+    const f = fixture(); await f.write();
+    const testEnv = {
+      HELMUT_V3_STORE: "1",
+      SUPABASE_URL: "https://example.invalid",
+      SUPABASE_SERVICE_ROLE_KEY: "fake-test-key"
+    };
+    const previousEnv = Object.entries(testEnv).map(([key]) => [key, process.env[key]]);
+    const previousFetch = globalThis.fetch;
+    const urls = [];
+    Object.assign(process.env, testEnv);
+    globalThis.fetch = async (target, options) => {
+      const url = new URL(target);
+      assert.equal(url.origin, testEnv.SUPABASE_URL);
+      assert.equal(url.pathname, "/rest/v1/briefings");
+      assert.equal(options.method ?? "GET", "GET");
+      urls.push(url);
+      return Response.json([f.rows.get(f.key)]);
+    };
+    try {
+      const options = { strict: true, profilHash: B.profilHash(profile) };
+      assert.equal((await S.getRenderedBriefingV3(profile.id, B.SLOT, day, options)).id, f.key);
+      assert.equal(urls.length, 1);
+      assert.equal(urls[0].searchParams.get("id"), "eq." + f.key);
+      assert.equal(urls[0].searchParams.get("user_id"), "eq." + profile.id);
+      await assert.rejects(S.getRenderedBriefingV3(profile.id, "lage", day, options),
+        /briefing-lesequittung-ungueltig/);
+      assert.equal(urls.length, 1);
+    } finally {
+      globalThis.fetch = previousFetch;
+      for (const [key, value] of previousEnv) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
   await test("Nachtraegliche Aenderung des gespeicherten Fachurteils entwertet den Nachfolger", async () => {
     const f = fixture(); await f.write();
