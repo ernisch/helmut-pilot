@@ -19,6 +19,11 @@ node scripts/helmut-lokal.js reset          # Cluster und Uhr löschen (Werkzeug
 node scripts/lokal.js -- node scripts/helmut-lokal-test.js  # Offline-Vertragstest der Umgebung
 ```
 
+`doctor` ist die Vorprüfung für den produktionsnahen Lauf:
+
+- Bei `werkzeuge.vollstaendig: false` zeigt `werkzeuge.vorhanden`, welche Werkzeuge fehlen. Den oben dokumentierten `werkzeuge`-Schritt am dafür freigegebenen isolierten Mac-Prüfplatz nutzen.
+- Bei `netzsperre.ok: false` die Vollprüfung in diesem Prüfkontext anhalten. `netzsperre.grund` kann etwa `sandbox-exec: sandbox_apply: Operation not permitted` melden. Erst am vorgesehenen Mac-Prüfplatz mit `netzsperre.ok: true` fortfahren. Ein erfolgreicher lokaler HTTP-Start ersetzt diesen Nachweis nicht.
+
 Läufe: `lauf [sauberer-morgen|pilot-morgen|pilot-dreitage|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
 [--ki-tageslimit USD] [--stoerung …] [--speicher MB]`. Standard ist **HEAD plus lokale Änderungen an Git-bekannten Dateien (einschließlich neuer, bereits gestagter Dateien)** (Kreislauf „Fehler beheben, neu prüfen“). `--ref origin/main` prüft den exakten GitHub-Stand.
 Berichte: `.helmut-lokal/berichte/<zeit>-<variante>/` (`ergebnis.md` verständlicher Befund, `bericht.json/md`

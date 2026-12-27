@@ -207,7 +207,7 @@ Niedersachsen ohne aktives Paket. `regional-berlin`/`regional-brandenburg` sind
 vorbereitet, übrige Länder ohne Regionalpaket.
 Der Importvertrag (`lib/helmut/profil-import.js`,
 `schemas/mandatsprofil-import.schema.json`) unterstützt nur `bundestag`,
-`landtag-berlin`, `landtag-brandenburg`; `regionalerProfilbezug.js` löst
+`landtag-berlin`, `landtag-brandenburg`; `regionaler-profilbezug.js` löst
 Wahlkreisoriginale nur für Bundestag/Berlin/Brandenburg auf (für übrige Landtage bleibt
 ein gültiger Formularwahlkreis `wahlkreis_offen` ohne Original). `seeds/entities.js`
 führt vier Parlamente und drei Regierungen; viele Landes-Herausgeber haben keinen
