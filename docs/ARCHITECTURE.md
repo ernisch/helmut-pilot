@@ -274,12 +274,31 @@ einen Zustand ab (gesund · eingeschränkt · ausgefallen · inaktiv · unbekann
   Quittungszeiger kommen aus einem gemeinsamen Snapshot. Die Fassade liefert
   Mandantenprüfung und Transport. Die Kurzzeilen-View bleibt der Dienstrolle
   vorbehalten, während OP-03 direkt die mandatsgebundene Projektion nutzt.
-- Der zentrale Transport `storage.supabaseRequest` bündelt den Zugriff auf
-  Supabase (Postgres + PostgREST) mit `SUPABASE_SERVICE_ROLE_KEY` oder im gebundenen
-  OP-03-Sitzungskontext. Er setzt die jeweiligen Request-Header und begrenzt die Laufzeit.
+- `storage.supabaseRequest` bleibt der öffentliche Einstieg für PostgREST. Die
+  Fassade bindet `lib/helmut/storage-transport.js` einmal pro Laden von `storage.js`.
+  Auth-Store, alte Speicherpfade und Fachmodule teilen die FIFO mit zwei Plätzen
+  und das beim Laden gelesene Zeitbudget. Wartezeit, Abruf und Antwortinhalt zählen
+  gegen dieselbe Frist. Ein Platz wird erst nach Ende der Antwortverarbeitung
+  freigegeben und dann auch für die DB-Laufzeit gezählt. Der Transport nutzt die
+  vorhandene OP-03-Instanz für Sitzung und Header und sonst den bisherigen
+  Dienstrollenpfad. Die Mandantenregeln liegen bei Fassade und OP-03.
 - `service_role` hat **BYPASSRLS** → die vorhandenen 23 RLS-Policies sind angewendet,
   aber **funktional inert**. Durchsetzend sind `assertTenant`/`assertTenantRows`
   (`storage.js`) plus ein verpflichtender `user_id=eq.<tenant>`-Filter.
+- Auth- und Blob-Schreibpfade koppeln gelesene Revision, bedingtes Schreiben und
+  Quittung. Nur der bestätigte Konflikt erlaubt erneutes Lesen und Anwenden.
+  Nach einem unklaren Schreibausgang muss der gespeicherte Stand geklärt werden.
+- Bei der Queue bindet die Claim-Entscheidung den Auftrag an Eigentümer und Lease.
+  Lease-Verlängerung und Finish prüfen denselben Eigentümer. Ein unklarer Claim
+  kann bereits eine Lease halten. Auftragsanlage und Outbox-Absicht entstehen
+  atomar zum Idempotenzschlüssel. Übergabe, Bestätigung und Abgleich bewahren
+  diese Bindung auch bei unklarem Versand.
+- Kostenreservierung und Abschluss verwenden denselben Ergebnisschlüssel.
+  Freigabe setzt einen belegten Nichtaufruf voraus, damit ein unklarer Ausgang
+  die Reserve nicht ein zweites Mal verfügbar macht.
+- Retention und Löschung binden Freigabe, Klasse und Ausführungsmodus an begrenzte
+  RPC-Batches. Die atomare Abhängigkeitsprüfung und der bestätigte Vollzug tragen
+  die Löschmeldung. Fehlende oder gekappte Daten liefern keinen Löschbeleg.
 - Zwei Speicherformen nebeneinander: relationale Tabellen **und** ein zentraler
   JSON-Blob (`helmut_store`, Zeilen `main`, `main-auth`, `main-p-<id>`; seit 2026-07-29
   zusätzlich die **kleine, eigenständige** Zeile `main-cron-fairness` mit dem
