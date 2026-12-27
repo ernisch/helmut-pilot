@@ -9,8 +9,15 @@ logische Zweitkopie. PITR bleibt ausgeschaltet. Die Metadatenprüfung in
 fand 53 produktive Anwendungstabellen. Der alte REST-Export erfasst 41 davon
 und `restore-drill.js` lässt zusätzlich `matching_runs` aus. Die JSON-Werkzeuge
 bleiben ausschließlich für dokumentierte Teilumfänge und historische Belege.
-Ein frischer Nachweis des nativen Wiederherstellungspunkts und eine autorisierte
-Abnahme mit dem aktuellen produktiven Sicherungsumfang stehen aus.
+Am 27.12.2026 liegt auf der externen SSD eine echte verschlüsselte Nur-Lese-Sicherung
+(99,68 MiB, neun Prüfsummen). Im isolierten Restore bestätigt: 56 Tabellenzählungen,
+3 Sequenzen, 25 Policies, 97 Grants und 34/36 Trigger; die zwei
+Mandatsprofil-Schutztrigger wurden mit Live-Originalcode/Owner und 12/12 synthetisch
+verifiziert; der authentische Zustand aus demselben Snapshot und die Wiederanlauffreigabe
+laufen weiter. GoTrue ist im autorisierten Lesebereich leer; Legacy-App-Konten liegen
+getrennt; Storage-Metadaten 0/0; keine Vault-/Secret-/Dateinachweise; kein realer
+Auth-, Sitzungs- oder Versandtest. Ein produktiver Restore/Wiederanlauf bleibt offen
+([#1774](https://github.com/ernisch/helmut-pilot/pull/1774)).
 
 ### Lokal durchführen und quittieren
 
