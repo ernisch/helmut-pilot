@@ -179,15 +179,17 @@ test("Eine Wiedervorlage zwischen Gesamt- und Detailabruf macht jüngere Abschl�
   assert.doesNotMatch(meldung.text, /2576 historisch/);
   assert.deepEqual(seiten, [1000, 1000, 577, 0]);
 
-  alt.push(...historischeFehler(4001).slice(alt.length));
+  const ausgeschieden = historischeFehler(3001).slice(alt.length);
+  for (const zeile of ausgeschieden) zeile.last_error = "titel-only: synthetisch";
+  alt.push(...ausgeschieden);
   seiten.length = 0;
   assert.equal((await A.verarbeite({ modus: "betrieb", befunde: [B.terminal], stand: result.stand,
     jetzt: new Date("2026-12-28T08:12:00Z"), sende: async report => {
       meldung = report;
       return { sent: true };
     } })).art, "tagesstand");
-  assert.deepEqual(seiten, [1000, 1000, 1000, 1000]);
-  assert.match(meldung.text, /Bestand nicht bestätigt/);
+  assert.deepEqual(seiten, [1000, 1000, 1000, 1]);
+  assert.match(meldung.text, /historischer Bestand nicht bestätigt, 1 noch zu prüfen, 0 gesperrt, 0 extern blockiert/);
   assert.doesNotMatch(meldung.text, /\d+ historisch|Heute nichts Eiliges/);
 });
 
