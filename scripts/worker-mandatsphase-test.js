@@ -233,6 +233,35 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       A.equal(w.q.hole(job.id).attempts, 0);
     }
   });
+  await test("Heutiger optionaler HTML-Auftrag blockiert die folgende fällige RSS-Arbeit im Morgenanteil nicht", async () => {
+    for (const rueckgabe of ["bestaetigt", "termin-unbelegt", "ausgang-offen"]) {
+      const w = welt();
+      w.weiter(Date.parse("2026-11-13T05:30:00Z") - w.now());
+      const html = await enqueue(w, "source_fetch", 100, { dueAt: "2026-11-13T05:20:00Z",
+        payload: { art: "geteilt", quelle: { id: "synthetisch-fachbericht", crawlMethod: "html" } } });
+      const rss = await enqueue(w, "source_fetch", 100, { dueAt: "2026-11-13T05:30:00Z",
+        payload: { art: "geteilt", quelle: { id: "synthetisch-feed", crawlMethod: "rss" } } });
+      // Gleiche Prioritätsgruppe. Fälligkeit und Frist legen im nativen
+      // Quellen-Claim den früher fälligen HTML-Auftrag vor den RSS-Auftrag.
+      w.deps.claimQuellenfaelligkeit = args => w.q.claim(args);
+      w.deps.zurueckstellen = async (args, auftrag) => {
+        if (rueckgabe === "ausgang-offen") return { verfuegbar: false };
+        const ergebnis = await w.q.zurueckstellen(args, auftrag);
+        return rueckgabe === "termin-unbelegt" ? { ...ergebnis, neueFaelligkeit: null } : ergebnis;
+      };
+      w.deps.handler = { source_fetch: async job => { w.trace.push(job.id); return { ok: true }; } };
+      const ausgang = await w.run({ ganztags: true });
+      const offen = rueckgabe === "ausgang-offen", weiter = rueckgabe === "bestaetigt";
+      const vertagter = w.q.hole(html.id);
+      A.deepEqual(w.trace, weiter ? [rss.id] : [], "Nur eine bestätigte spätere Fälligkeit lässt den nächsten RSS-Claim zu");
+      A.equal(vertagter.status, offen ? "laeuft" : "wartend");
+      A.equal(vertagter.attempts, offen ? 1 : 0);
+      A.equal(vertagter.lease_owner === null, !offen);
+      A.equal(Date.parse(vertagter.due_at) > w.now(), !offen);
+      A.equal(w.q.hole(rss.id).status, weiter ? "erledigt" : "wartend");
+      A.equal(ausgang.bilanzen[0].verfuegbar, !offen);
+    }
+  });
   await test("Vor Redaktionsschluss laeuft nur eine heute belegte Pflichtanalyse", async () => {
     const w = welt();
     const alt = await enqueue(w, "document_understanding", 50, { freshnessWindow: "2026-11-12T00Z" });
