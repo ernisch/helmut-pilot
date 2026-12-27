@@ -62,10 +62,21 @@ async function bereiteOp03RlsVor({ psql }) {
   await psql(fs.readFileSync(path.join(migrations, "20260717_llm_budget_reservation.sql"), "utf8"));
   await psql("grant select,insert,update on public.llm_budget_counters to service_role;"
     + " grant execute on function public.helmut_reserve_llm_call(text,text,integer) to service_role;");
+  // Die DIP-Migration ersetzt auch die Queue-Metrik und setzt deren Nur-Titel-Rückgabetyp voraus.
   for (const datei of ["20260808_scalable_job_queue.sql", "20260813090000_jobqueue_outbox.sql",
     "20260813090100_verteilte_grenzen.sql", "20260814090000_queue_verbraucher.sql", "20260814090100_anbieter_steuerung.sql",
-    "20261127131039_ko_quellenfassungen.sql", "20261202120000_ko_quellenfassung_standhash_inhalt.sql", migration])
+    "20261127131039_ko_quellenfassungen.sql", "20261202120000_ko_quellenfassung_standhash_inhalt.sql",
+    "20261202140000_ko_abschlussklassen.sql", "20261203120000_titel_only.sql",
+    "20261206213500_metrics_ein_pass.sql", migration,
+    "20261214235500_speicherentlastung.sql"])
     await psql(fs.readFileSync(path.join(migrations, datei), "utf8"));
+
+  assert.equal(await psql(`select not prosecdef
+    and not has_function_privilege('anon', oid, 'execute')
+    and not has_function_privilege('authenticated', oid, 'execute')
+    and has_function_privilege('service_role', oid, 'execute')
+    from pg_proc where oid = to_regprocedure('public.helmut_dip_juengste_staende(text,text[])')`),
+    "t", "Die echte DIP-Sammelfunktion muss im lokalen Test nur für die Dienstrolle ausführbar sein.");
 }
 
 function makeRequest(restBase, publishableKey) {

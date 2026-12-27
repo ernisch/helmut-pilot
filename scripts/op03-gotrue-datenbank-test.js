@@ -567,8 +567,10 @@ async function pruefeDipOriginale({ psql, cookie }) {
   const foreign = makeDocument("99008120", "08120", { datum: originalPosition.datum, vorgangsbezug: [ref] });
   const other = makeDocument("99008121", "08121", { datum: originalPosition.datum, urheber: [], vorgangsbezug: [ref] });
   const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
+  // Die synthetische Abstimmung vom 9. Dezember soll im echten Frischefenster liegen.
+  const ausgabezeit = Date.parse("2026-12-10T12:00:00.000Z");
   const abstimmungen = toRawDocumentRow(await B.abstimmungsRohdokument({
-    url: B.LISTEN_URL, html: bt.liste, abgerufenAm: new Date(Date.now() - 3_600_000).toISOString(),
+    url: B.LISTEN_URL, html: bt.liste, abgerufenAm: new Date(ausgabezeit - 3_600_000).toISOString(),
     originale: [{ url: bt.url, bytes: bt.pdf("21/8119 und 21/8120") }]
   }));
   const gespeichert = await storage.persistiereRohdokumenteWarteschlange([abstimmungen]);
@@ -604,7 +606,7 @@ async function pruefeDipOriginale({ psql, cookie }) {
         { ...source(foreign), dipBeratungsstaende: [{ stand: "Fremder Altstand" }] }] },
       { vorgangId: "dip-bezugsfall", sources: [source(other)] }
     ] } };
-    const ausgabe = () => ergaenzeAusgabe(vorlage, { id: mandate, parliamentType: "Bundestag" });
+    const ausgabe = () => ergaenzeAusgabe(vorlage, { id: mandate, parliamentType: "Bundestag" }, { now: () => ausgabezeit });
     const stand = await ausgabe();
     const [eigener, fremder, bezugsfall] = stand.lageBriefing.vorgaenge;
     assert.deepEqual(eigener.sources[0].dipFraktionsaktivitaet?.fraktionen.map(f => f.name), ["CDU/CSU", "SPD"]);
@@ -627,7 +629,7 @@ async function pruefeDipOriginale({ psql, cookie }) {
     const alteAusgabe = await ergaenzeAusgabe(altbeleg, { id: mandate, parliamentType: "Bundestag" });
     assert.equal(alteAusgabe.lageBriefing.vorgaenge[0].sources[0].dipAbstimmungen, undefined);
     const schadstand = { ...abstimmungen, id: "rd-" + "8".repeat(64), content_hash: "8".repeat(64), finding_count: 1,
-      title: "Synthetischer neuer Stand mit falscher Signatur", retrieved_at: new Date(Date.now() - 60000).toISOString() };
+      title: "Synthetischer neuer Stand mit falscher Signatur", retrieved_at: new Date(ausgabezeit - 60000).toISOString() };
     psql(`insert into public.raw_documents select * from jsonb_populate_record(null::public.raw_documents,
       ${literal(JSON.stringify(schadstand))}::jsonb);`);
     assert.deepEqual(await abstimmungsRpc(mandate), []);
