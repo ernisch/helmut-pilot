@@ -42,6 +42,8 @@ Die kleinste Entscheidungsliste oben abarbeiten und die offenen technischen sowi
 
 Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon noch gilt. Stand der folgenden Punkte: 24.12.2026; sichtbare Pflichtlücken des konkreten Pilotmandats mit den bestehenden Prüfungen abgleichen.
 
+**Morgenabrufe 27.12.:** Um 06:30 Uhr lokal reproduziert, dass ein früher fälliger optionaler HTML-Auftrag trotz Restzeit den folgenden RSS-Abruf blockierte. Nach der Korrektur läuft der Morgenanteil erst nach bestätigter HTML-Vertagung mit späterer Fälligkeit weiter. [Worker-Regression](../scripts/worker-mandatsphase-test.js) 22/22. Ob dies die fünf späten RSS-Abrufe vom 27.12. erklärt, bleibt ohne passende Claim- und Vertagungsbelege offen. Nächster Schritt ist die unabhängige Abnahme des PR-Kopfs.
+
 | Nr. | Offen | Beleg |
 |---|---|---|
 | 1a | Briefing am 23.12. erstmals seit Tagen mit neuen Informationen (3 neue, 13 weitere relevante, ohne Handlungsbedarf; lesend geprüft, Anzeige in der App nicht gesehen). Offen: 8 benannte Informationslücken und 16 Artikellücken im Paket. Sieben gute Tage ab hier zählen. | [Kundenausgabe](betrieb/kundenausgabe-20261222.md) |
