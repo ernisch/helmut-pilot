@@ -135,7 +135,8 @@ Die Verwaltung erledigte Kontoanlage, Kontometadaten und Profilspeicherung
 mit drei HTTP-Schreibzugriffen. Der Eintrag blieb gesperrt und inaktiv.
 Die identische Wiederholung endete beim lesenden Duplikatabgleich. Der bisherige
 Wahlkreis-Platzhalter war als Suchbegriff gelandet. Der korrigierte Weg speichert
-Listenstatus und Regionalbezug getrennt vom Direktwahlkreis.
+Listenstatus und Regionalbezug. Das fachliche Wahlkreisfeld bleibt bei Anlage
+und Bearbeitung eines Listenmandats leer.
 
 Im Kundendetail stehen „Aufnahme in Vorbereitung“, „Versorgung pausiert“ und
 der Hinweis, die fachliche Quellenversorgung zu prüfen. „Briefingdetails“ zeigt

@@ -90,7 +90,7 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
     if(requireNew&&existing)throw new AdminMutationError(409);
     const list=input.constituency===listConstituency;
     const switchedToDistrict=existing?.profile?.listenmandat===true&&typeof input.constituency==='string'&&input.constituency.trim()&&!list;
-    const mandate=list?{listenmandat:true,...region}:switchedToDistrict?{listenmandat:false,regionNote:''}:{};
+    const mandate=list?{listenmandat:true,constituency:'',...region}:switchedToDistrict?{listenmandat:false,regionNote:''}:{};
     const body={...input,...mandate,...(!existing?{profileActive:false}:{})};
     const saved=await request(`/api/admin/profile/${encodeURIComponent(id)}`,{method:'PATCH',body});
     if(saved.profile?.id!==id||saved.profile?.fullName!==input.fullName||(!existing&&saved.profile.profileActive!==false))throw new AdminMutationError(0,true);
@@ -139,7 +139,8 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
     const {name,email,...fields}=dto;
     const saved=await saveProfile(account.politicianId,{fullName:name,...fields},{requireNew:true});
     const optionalMissing=dto.focusTopics.length?[]:['mind. ein Schwerpunkt oder Ausschuss'];
-    if(saved.profile?.profileActive!==false||!Array.isArray(saved.validierung?.fehlendePflichtfelder)||saved.validierung.fehlendePflichtfelder.some(label=>!optionalMissing.includes(label))||Object.keys(fields).some(k=>JSON.stringify(saved.profile?.[k])!==JSON.stringify(fields[k])))throw new AdminMutationError(0,true);
+    const expected={...fields,constituency:fields.constituency===listConstituency?'':fields.constituency};
+    if(saved.profile?.profileActive!==false||!Array.isArray(saved.validierung?.fehlendePflichtfelder)||saved.validierung.fehlendePflichtfelder.some(label=>!optionalMissing.includes(label))||Object.entries(expected).some(([key,value])=>JSON.stringify(saved.profile?.[key])!==JSON.stringify(value)))throw new AdminMutationError(0,true);
     stage='readback';
     const users=await request('/api/admin/users');
     const matches=Array.isArray(users)?users.filter(user=>user?.politicianId===account.politicianId):[];
