@@ -204,7 +204,7 @@ async function check(name, run) {
     });
     await check("Registrierung, Sitzungen, Audit und Kostenbelege verdrangen einander nicht", async () => {
       const results = await Promise.all(Array.from({ length: 50 }, async (_, i) => {
-        const account = await accounts.createUser(user(i + 1));
+        const account = await accounts.createUser(user(i + 1, { active: true }));
         await Promise.all([
           accounts.createSession(account.id),
           accounts.recordAudit({ action: "test.registrierung", userId: account.id }),
