@@ -6,7 +6,7 @@
 
 Die [Worker-Updateautomatik](betrieb/hetzner-quellenworker.md#automatische-worker-updates) bleibt auf Hetzner. App und private Ausgabedienste haben getrennte Laufzeitidentitäten und geschützte Umgebungen. Die öffentliche Website wird statisch ausgeliefert.
 
-**Letzte Aktualisierung:** 2026-12-26 (Abgleich Live-Bezug, Migrations- und Kostenverweis); Hostingwechsel 14.12. und Verarbeitungskern vom 13.11. bleiben historisch dokumentiert.
+**Letzte Aktualisierung:** 2026-12-27 (Storage-Einstiegskarte; Live-Bezug, Migrations- und Kostenverweis vom 2026-12-26); Hostingwechsel 14.12. und Verarbeitungskern vom 13.11. bleiben historisch dokumentiert.
 
 **Unveraenderter vorheriger Architekturstand:** 2026-08-15 (Korrekturlauf zum CAS-Vertrag: EIN atomarer Schreibweg `helmut_verstehen_speichere` prueft Besitzer, Reservierung, Fencing-Wert, Zustand und Lease gemeinsam und schreibt Ergebnis + Abschluss in einer Transaktion; nach dem Modellstart fuehrt kein automatischer Weg zurueck nach `offen`); davor 2026-08-14/6 (§7f: **atomarer Verstehensvertrag (CAS)** — eine Zeile je Vorgang mit Besitzer, Lease und monotonem, per Trigger ERZWUNGENEM Fencing-Wert; loest den Karten-Store der Update-Vormerkungen ab und macht Verstehensparallelitaet ueberhaupt erst sicher moeglich; Default AUS, Migration `20260814180000` NICHT angewendet, kanonisch [`betrieb/op30-verstehen-cas-2026-08-14.md`](betrieb/op30-verstehen-cas-2026-08-14.md)); davor 2026-08-14/5 (§7f.1: Outbox-Relay als Antrieb, SSM-Startweg, zwei KMS-Schluessel, Verkabelung aus der echten Vorlage, erstbereitstellbarer azyklischer Graph und Regionsbedingung an jeder Ressource — nicht ausgerollt; §7f: OP-30-Zielarchitektur — transaktionale
 Outbox, austauschbarer Transport, verteilte Klassengrenzen, Vorgangswache; alles gebaut,
@@ -68,10 +68,26 @@ Setupquittung erteilt keine native Testfreigabe. Stand und Belege:
 | Historischer Einstieg | `api/index.js` | 1 Z. | Altpfad, nicht Teil des Hetzner-Betriebs |
 | SPA-Client | `client.js` | ~13.000 Z. | Vanilla-JS Single-Page-App, `innerHTML`-Rendering, eine `render…View()`-Funktion je Bereich |
 | Styles | `styles.css` | ~12.000 Z. | CSS-Variablen-Tokens in `:root`, Light-Mode-Overrides unter `:root[data-theme="light"]` |
-| Persistenz | `lib/helmut/storage.js` | ~5.000 Z. | **einziger** DB-Zugriffspfad (Supabase/PostgREST + Blob-Store) |
+| Persistenz | `lib/helmut/storage.js` | ~12.900 Z. | **einziger** DB-Zugriffspfad (Supabase/PostgREST + Blob-Store); Einstiegskarte nach Verantwortung unten |
 | Fachlogik | `lib/helmut/*.js` | ~50 Module | Crawler, Understanding, Lage, Radar, Büro, Budget, Auth, Provisionierung |
 | Quellenarchitektur | `lib/helmut/quellenarchitektur/*.js` | — | relationales Quellenmodell, Seeds, Gate, PARDOK |
 | Service Worker | `sw.js` | — | stale-while-revalidate für Assets |
+
+**Einstiegskarte `lib/helmut/storage.js` (Stand 27.12.2026):**
+
+| Verantwortung | Zwei Einstiege | Aufrufer | Tests |
+|---|---|---|---|
+| Verbindung | `supabaseRequest`, `getStorageStatus` | [`server.js`](../server.js), [`worker.js`](../worker.js) | [`supabase-request-limit-test.js`](../scripts/supabase-request-limit-test.js), [`app-start-ausfall-test.js`](../scripts/app-start-ausfall-test.js) |
+| Mandat/Auth | `assertTenant`, `deleteProfileData` | [`server.js`](../server.js), [`accounts.js`](../lib/helmut/accounts.js) | [`tenant-guard-test.js`](../scripts/tenant-guard-test.js), [`profile-delete-blob-test.js`](../scripts/profile-delete-blob-test.js) |
+| Quellen | `persistRawDocumentsDeduped`, `listSourceCrawlTelemetry` | [`scheduler.js`](../lib/helmut/scheduler.js), [`cron-abdeckung.js`](../lib/helmut/quellenarchitektur/cron-abdeckung.js) | [`dedup-quellenkontext-test.js`](../scripts/dedup-quellenkontext-test.js), [`cron-abdeckung-test.js`](../scripts/cron-abdeckung-test.js) |
+| Lage/Radar/Briefing | `saveRenderedBriefingV3`, `getGebundeneRadarQuellen` | [`briefing-lauf.js`](../lib/helmut/briefing-lauf.js), [`tagespaket-auslieferung.js`](../lib/helmut/tagespaket-auslieferung.js) | [`briefing-frische-e2e-test.js`](../scripts/briefing-frische-e2e-test.js), [`tagespaket-auslieferung-test.js`](../scripts/tagespaket-auslieferung-test.js) |
+| Queue | `jobQueueEnqueue`, `jobQueueClaimPlanfenster` | [`scalable-pipeline.js`](../lib/helmut/scalable-pipeline.js), [`worker-betrieb.js`](../lib/helmut/worker-betrieb.js) | [`artikel-warteschlange-datenbank-test.js`](../scripts/artikel-warteschlange-datenbank-test.js), [`quellen-claimplanfenster-test.js`](../scripts/quellen-claimplanfenster-test.js) |
+| Kosten | `recordLlmUsage`, `getRunCostReport` | [`ai.js`](../lib/helmut/ai.js), [`server.js`](../server.js) | [`kostenmessung-test.js`](../scripts/kostenmessung-test.js), [`betriebskosten-budget-test.js`](../scripts/betriebskosten-budget-test.js) |
+| Retention | `helmutRetentionBereinigen`, `schliesseVorgangAb` | [`retention-lauf.js`](../lib/helmut/retention-lauf.js), [`server.js`](../server.js) | [`retention-lauf-test.js`](../scripts/retention-lauf-test.js), [`retention-metadaten-test.js`](../scripts/retention-metadaten-test.js) |
+
+**Büro:** Mandantengetrennte Bürodaten laufen über `saveTask`/`getTasks` (Aufrufer [`server.js`](../server.js); Tests [`mandantentrennung-test.js`](../scripts/mandantentrennung-test.js) und [`cross-tenant-security-test.js`](../scripts/cross-tenant-security-test.js)); die Oberfläche steht in Abschnitt 8.
+
+**App-Bereitschaft ≠ echte DB:** Öffentliche Shell und Appstart können auch bei Datenbankausfall erreichbar bleiben. `getStorageStatus()` und `v3StoreReady()` sind Status-/Konfigurationsprüfungen, kein Datenbank-Roundtrip; echte Datenzugriffe laufen über `supabaseRequest` (Belege: [`app-start-ausfall-test.js`](../scripts/app-start-ausfall-test.js), [`supabase-request-limit-test.js`](../scripts/supabase-request-limit-test.js)).
 
 **Wichtig:** `server.js`, `client.js` und `styles.css` sind sehr groß. Immer gezielt
 suchen (`Grep`) und **abschnittsweise** lesen — nie vollständig öffnen.

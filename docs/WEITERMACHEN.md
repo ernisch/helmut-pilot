@@ -88,6 +88,8 @@ Nur nach Betreiberfreigabe.
   Composite Actions der entfernten Einmal-Workflows können als zweiter Schritt folgen.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
+Storage-Vereinfachung auf Branch `orchestrator/storage-hygiene/root` (Basis `aaf1d917`): Die toten privaten Filter `withoutProfileRows`/`withoutUserRows`, die überschattete frühe `listSourceCrawlTelemetry`-Definition und der doppelte Export-Schlüssel sind entfernt; die effektive Definition und alle 336 Exportkeys bleiben in Reihenfolge und Typ unverändert. Unabhängige Vergleichs- und Siebentagessimulation bleibt getrennt über #28.
+
 ## Am Ende jeder Aufgabe
 
 Diese Seite im selben PR wie die Arbeit (bei Unterbrechung sofort) aktualisieren: Erledigtes streichen, Arbeitsstand, betroffenen Branch/Commit, offene Änderungen, Prüfergebnisse, Blocker und nächsten konkreten Schritt eintragen. So formulieren, dass eine andere KI die Arbeit ohne Kenntnis vorheriger Chatverläufe übernehmen kann. Keine langen Berichte oder doppelten Statuslisten; Details in verlinkte Belege auslagern, Seite kompakt halten. Dieselben Dateien nicht parallel bearbeiten.
