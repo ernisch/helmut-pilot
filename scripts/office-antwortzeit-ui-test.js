@@ -15,6 +15,7 @@ function clientFunction(name) {
   return source.slice(start, end + 2);
 }
 const functions = ["loadBriefing", "fetchAuthState", "resolveAllowedActiveId", "userRole",
+  "ensureViewData", "radarVerarbeitungHeute",
   "privateAccessContext", "privateAccessIsCurrent", "privateAccessChanged",
   "isPrivateApi", "assertPrivateMutationAllowed", "bindPrivateResponseBody", "guardPrivateResponse",
   "fetchWithTimeout", "prepareRequestOptions", "needsCsrfToken", "getCsrfToken",
@@ -38,7 +39,7 @@ const TEXT = "Synthetischer quellengebundener Bueroauftrag, nur fuer diese Offli
 function fixture(latencyMs, baseline = false) {
   const origin = Date.parse("2026-11-11T08:00:00.000Z");
   let elapsed = 0, timerId = 0, timers = [], completed = 0;
-  const requests = [], saved = [], shared = [], copied = [], views = [];
+  const requests = [], saved = [], shared = [], copied = [], views = [], radarViews = [];
   const decision = { id: "rec-offline", vorgangId: "vorgang-offline", knowledgeObjectId: "ko-offline",
     title: "Synthetischer Anlass", decision: "Beobachten",
     bueroQuellenbindung: "a".repeat(64),
@@ -69,7 +70,9 @@ function fixture(latencyMs, baseline = false) {
     loadCachedStartPayload: () => null, saveCachedStartPayload: () => {},
     // Synthetischer Startstand, derselbe Profil-/Belegstand bei jeder Antwort.
     applyStartPayload: ({ profile, briefing }) => { s.profile = profile; s.briefing = briefing; },
-    restorePersistedView: () => {}, ensureViewData: () => {}, loadParliament: () => {},
+    restorePersistedView: () => {}, isProfileEditorView: () => false, loadParliament: () => {},
+    radarTagesabruf: null, radarResponse: null,
+    rerenderRadar: () => radarViews.push(s.briefing.currentRadarState),
     document: { visibilityState: "visible", addEventListener: (type, fn) => {
       if (type === "visibilitychange") visibilityListeners.push(fn);
     } },
@@ -109,6 +112,11 @@ function fixture(latencyMs, baseline = false) {
       if (pathname === "/api/app/start" && method === "GET") {
         return Promise.resolve(response({ profile: s.startProfile || s.profile, briefing: s.briefing }));
       }
+      if (pathname === "/api/radar/archive" && method === "GET") {
+        assert.equal(requestUrl.searchParams.get("aktuell"), "1");
+        assert.equal(requestUrl.searchParams.get("politicianId"), s.activePoliticianId);
+        return Promise.resolve(response({ currentRadarState: s.radarResponse }));
+      }
       assert.equal(pathname, "/api/communication/generate", "Kein ungemockter Netzwerkweg");
       assert.equal(method, "POST");
       if (JSON.parse(options.body).office) assert.equal(JSON.parse(options.body).userInitiated, true);
@@ -142,7 +150,7 @@ function fixture(latencyMs, baseline = false) {
   s.renderStartFailure = () => showAccessState("Sitzungsprüfung fehlgeschlagen");
   vm.createContext(s); vm.runInContext(baseline ? baselineCode : currentCode, s, { filename: "client.js:office-antwortzeit" });
   vm.runInContext(source.slice(foregroundStart, foregroundEnd), s, { filename: "client.js:visibilitychange" });
-  return { s, decision, format, requests, saved, shared, copied, views,
+  return { s, decision, format, requests, saved, shared, copied, views, radarViews,
     postCount: () => requests.filter(r => r.method === "POST").length,
     completed: () => completed,
     returnToTab() {
@@ -304,6 +312,41 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     assert.equal(f.requests.filter(r => r.pathname === "/api/auth/session").length, 2);
     assert.equal(f.postCount(), 1);
   });
+  for (const [access, staysInRadar] of [[true, true], [false, true], [true, false]]) {
+    await test(`Fälliger Radar beim Büroentwurf: Zugriff ${access}, Radar offen ${staysInRadar}`, async () => {
+      const f = fixture(15000), { pending } = await f.start();
+      const signal = { id: "radar-synthetisch", title: "Neuer synthetischer Radarhinweis" };
+      f.s.radarResponse = { profileId: f.s.activePoliticianId, articles: [signal] };
+      f.s.radarTagesabruf = { generation: f.s.privateAccessGeneration, angefragtAm: f.s.Date.now() - 59500 };
+      f.s.currentView = "radar";
+      await f.s.ensureViewData("radar");
+      const radarRequests = () => f.requests.filter(r => r.pathname === "/api/radar/archive").length;
+      assert.equal(radarRequests(), 0, "Beim Wechsel in den Radar ist der Abruf noch gedrosselt");
+      await f.advance(1000);
+      f.s.sessionDelay = 4000;
+      if (!access) f.s.sessionResponse = { authenticated: false };
+      f.returnToTab();
+      await f.advance(2000);
+      assert.equal(radarRequests(), 0, "Radar wartet auf die Sitzungsprüfung");
+      if (!staysInRadar) f.s.currentView = "office-detail";
+      await f.advance(5001);
+      assert.equal(radarRequests(), access && staysInRadar ? 1 : 0);
+      if (access && staysInRadar) {
+        assert.deepEqual(f.radarViews.at(-1)?.articles, [signal]);
+        assert.equal(f.s.officeCardStatus(f.decision, f.format), "Wird vorbereitet");
+      }
+      await f.advance(15001); await pending;
+      assert.equal(f.postCount(), 1);
+      assert.equal(f.requests.filter(r => r.pathname === "/api/app/start").length, 0);
+      if (access) {
+        assert.equal(f.saved.length, 1);
+        assert.equal(f.s.officeDraftEntry(f.decision, f.format).text, TEXT);
+      } else {
+        noPublishedDraft(f);
+        assert.equal(f.views.at(-1), "Anmeldung");
+      }
+    });
+  }
   for (const sameMandate of [true, false]) await test(`Pilotzugang bestätigt Mandat beim Büroentwurf: ${sameMandate}`, async () => {
     const f = fixture(15000), { pending } = await f.start();
     f.s.authState = null; f.s.sessionResponse = null;

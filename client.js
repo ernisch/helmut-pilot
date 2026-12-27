@@ -11824,6 +11824,9 @@ function recheckOfficeDraftOnForeground() {
       check.again = false;
       await confirmOfficeDraftForegroundAccess(context, check);
     } while (check.again && privateAccessIsCurrent(context));
+    // Der Radar kann nach bestätigtem Zugriff separat lesen, ohne den Entwurf
+    // wie ein neuer App-Start aus seiner Zugriffsgeneration zu lösen.
+    if (currentView === "radar" && privateAccessIsCurrent(context)) void ensureViewData("radar");
   })().catch(error => {
     if (privateAccessIsCurrent(context)) renderStartFailure(error);
   }).finally(() => {
