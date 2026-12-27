@@ -160,7 +160,8 @@ Der fremde Mandatsschlüssel öffnete keine fremde Ausgabe. Test und Korrektur
 setzen keine Quellenfreigabe und ändern den Katalog nicht.
 
 Die [Admin-Regression](../../scripts/admin-einfach-test.js) ist Teil der
-Offline-Suiten. Die gezielte lokale Browserprobe für die Aufnahme bestand.
+Offline-Suiten. Auf Basis `b6d75e3c` bestanden 13/13 Admin-Suiten und die
+gezielte lokale Browserprobe für die Aufnahme mit 31 Testgruppen.
 Der separate vollständige Verwaltungsbrowserlauf stoppte sowohl auf `dba52e3e`
 als auch mit der Korrektur nach 30 Sekunden in „Kostenansicht zeigt das
 Betriebsbuch vor der alten Statistik“. Der Mockwert `0,790428 USD` erschien
