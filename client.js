@@ -12972,6 +12972,9 @@ if (typeof document !== "undefined") {
     if (document.visibilityState !== "visible") return;
     if (previewMode || briefingRefreshing) return;
     if (Date.now() - lastBriefingLoadAt < foregroundRefreshMinMs) return;
+    // Ein stiller Neustart würde den laufenden Entwurf aus seiner Zugriffsgeneration
+    // lösen und den Erstellen-Knopf erneut freigeben. Die nächste Rückkehr lädt nach.
+    if (officeDraftsGenerating) return;
     if (currentView === "radar" && privateAccess) {
       void ensureViewData("radar");
       return;
