@@ -739,7 +739,10 @@ jobs:
           HELMUT_TEST_PG_USER: "helmut"
           HELMUT_TEST_POSTGREST_BIN: "/tmp/postgrest"
           PGPASSWORD: "helmut"
-        run: node scripts/lokal.js -- node scripts/auth-quellen-kern-datenbank-test.js
+        run: |
+          set -euo pipefail
+          node scripts/lokal.js -- node scripts/auth-quellen-kern-datenbank-test.js | tee "$RUNNER_TEMP/auth-quellen-kern.txt"
+          grep -Fxq 'PASS Quellen-Leerlaufstatus: PostgreSQL/PostgREST, OP-03 und Transportdeadline' "$RUNNER_TEMP/auth-quellen-kern.txt"
 
       - name: Quellen DLQ, Besitzsperren und Rückweg gegen isolierte PostgreSQL
         if: steps.plan.outputs.database == 'true'

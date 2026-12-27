@@ -1,0 +1,195 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { setTimeout: warte } = require("node:timers/promises");
+const leerlauf = require("../../lib/helmut/quellen-leerlauf");
+const { erzeugePlanungsrest } = require("../../lib/helmut/quellen-planungsrest");
+const { pruefe: pruefeAutomatik } = require("../../lib/helmut/quellen-automatik");
+const { bereiteOp03RlsVor } = require("../op03-rls-datenbank-test");
+
+const supabase = path.join(__dirname, "../../supabase");
+const sql = datei => fs.readFileSync(path.join(supabase, datei), "utf8");
+const store = "http-leerlauf";
+const replay = store + "-replay";
+const abgelaufen = store + "-abgelaufen";
+const userId = "2ffab6b0-23cd-4a14-8417-e180b43604d0";
+const sessionId = "1903483b-7ec0-45b7-928a-128432fc0183";
+const statusId = storeId => storeId + "-quellen-leerlauf-hetzner";
+const pfad = "/rest/v1/helmut_store";
+const start = Date.parse("2026-12-27T22:15:07Z");
+const slotMs = 15 * 60_000;
+const beobachtet = start + slotMs + 10;
+const schaue = beobachtet + 30_000;
+const tag = "2026-12-27";
+const sha = "a".repeat(40);
+const env = { HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_CRAWL_EXECUTOR: "hetzner",
+  HELMUT_COMMIT_SHA: sha, HELMUT_SUPABASE_STORE_ID: store, HELMUT_QUELLEN_ARBEITSFENSTER: "on" };
+const erledigt = { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" };
+const iso = ms => new Date(ms).toISOString();
+
+function installiereStore(psql) {
+  // Kanonische Store-Tabelle, RLS und Zeittrigger. Die bestehende Suite seedet selbst.
+  const schema = sql("schema.sql");
+  const ende = schema.indexOf("insert into public.helmut_store (id, data)");
+  assert.ok(ende > 0);
+  psql(schema.slice(0, ende));
+}
+
+async function bereiteVor(psql) {
+  // Minimaler Auth-Provider-Unterbau für die eingecheckte OP-03-Migration.
+  // PostgREST validiert die signierten synthetischen Rollentokens.
+  // Der vorige Kostenfall verwendet seinen eigenen vereinfachten Zähler.
+  // Auf demselben Prüfcluster bekommt OP-03 jetzt seine kanonische Tabelle.
+  psql(`alter table public.llm_budget_counters rename to fixture_llm_budget_counters;
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users,
+      created_at timestamptz not null default now(), updated_at timestamptz not null default now(), not_after timestamptz);
+    grant usage on schema auth to authenticated, service_role;`);
+  await bereiteOp03RlsVor({ psql });
+  psql(sql("migrations/20260727_process_runs_relational.sql"));
+  psql(sql("migrations/20261113165614_frische_tagesarbeit.sql"));
+  psql(`grant select on public.process_runs to service_role;
+    insert into auth.users values ('${userId}');
+    insert into auth.sessions (id,user_id) values ('${sessionId}','${userId}');
+    insert into helmut_authz.accounts values ('leerlauf-konto','${userId}','active',1,now()-interval '1 minute',now());
+    insert into public.mandate_profiles (user_id,aktiv) values ('leerlauf-mandat',true);
+    insert into helmut_authz.memberships values ('leerlauf-konto','leerlauf-mandat','owner',true,null,true);
+    insert into public.helmut_store (id,data) values ('main-p-leerlauf-mandat','{}');
+    notify pgrst, 'reload schema';`);
+}
+
+async function pruefeRollen(base, signiere) {
+  async function get(role, id, claims) {
+    const response = await fetch(base + pfad + "?id=eq." + id + "&select=id,data,updated_at", {
+      headers: { Authorization: "Bearer " + signiere(role, claims) },
+      signal: AbortSignal.timeout(2000), redirect: "error"
+    });
+    return { status: response.status, rows: await response.json() };
+  }
+  const claims = { sub: userId, session_id: sessionId };
+  const eigen = await get("authenticated", "main-p-leerlauf-mandat", claims);
+  assert.equal(eigen.status, 200);
+  assert.equal(eigen.rows[0]?.id, "main-p-leerlauf-mandat");
+  assert.deepEqual(await get("authenticated", statusId(store), claims), { status: 200, rows: [] });
+  assert.equal((await get("anon", statusId(store))).status, 403);
+}
+
+async function pruefe({ psql, base, signiere, request, datenbanktor }) {
+  assert.equal(new URL(base).hostname, "127.0.0.1");
+  await bereiteVor(psql);
+  const bereitBis = Date.now() + 5000;
+  for (;;) {
+    try {
+      await request("/rest/v1/process_runs?select=run_id&limit=1", { timeoutMs: 1000 });
+      break;
+    } catch (error) {
+      // Nur den erwarteten vorübergehenden Schema-Cache-Miss abwarten.
+      if (Date.now() >= bereitBis || !error.message.includes("PGRST205")) throw error;
+      await warte(50);
+    }
+  }
+  const anfragen = [];
+  const anzahlSchreibzugaenge = () => Object.entries(datenbanktor.messung.nachRpc)
+    .filter(([name]) => !name.startsWith("GET "))
+    .reduce((summe, [, anzahl]) => summe + anzahl, 0);
+  let timeout;
+  async function protokolliert(ziel, optionen) {
+    const methode = optionen?.method || "GET";
+    anfragen.push(methode);
+    try {
+      return await request(ziel, optionen);
+    } catch (error) {
+      if (/^Supabase storage timed out after \d+ms: \/rest\/v1\/helmut_store$/.test(error.message)) timeout = error;
+      throw error;
+    }
+  }
+
+  const write = (zeit, ergebnis = erledigt) =>
+    leerlauf.schreibe({ startMs: zeit, jetztMs: zeit, ergebnis, env, request: protokolliert });
+  const row = async () => {
+    const rows = await request(pfad + "?id=eq." + statusId(store) + "&select=id,data,updated_at");
+    assert.equal(rows.length, 1);
+    return rows[0];
+  };
+  const serverSeit = psql("select clock_timestamp()");
+  assert.equal(await write(start), true);
+  assert.deepEqual(anfragen.splice(0), ["PATCH", "POST"]);
+  const erster = await row();
+  assert.equal(erster.data.beobachtetAm, iso(start));
+  assert.ok(Date.parse(erster.updated_at) >= Date.parse(serverSeit));
+  assert.ok(Date.parse(erster.updated_at) <= Date.parse(psql("select clock_timestamp()")));
+
+  // Zwei konkurrierende PATCHes: Eine ältere Startzeit darf den jüngeren Slot
+  // auch bei vertauschter HTTP-Reihenfolge nicht überschreiben.
+  assert.deepEqual(await Promise.all([write(beobachtet), write(start + 1)]), [true, true]);
+  assert.equal(anfragen.splice(0).filter(methode => methode === "POST").length, 1);
+  const aktuell = await row();
+  assert.equal(aktuell.data.beobachtetAm, iso(beobachtet));
+  assert.equal(aktuell.data.entscheidung, "automatik-erledigt");
+  assert.ok(Date.parse(aktuell.updated_at) > Date.parse(erster.updated_at));
+
+  // Der Writer stammt aus echter DB-Zeit. Für den Watch wird dieselbe Nutzlast
+  // mit einem passenden gespeicherten Zeitstempel im historischen Slot abgespielt.
+  // So hängen Positivfall und Pause 06:45–07:30 nicht von der CI-Uhr ab.
+  psql(`insert into public.helmut_store (id,data,updated_at)
+    select '${statusId(replay)}',data,'${iso(beobachtet + 10)}'
+    from public.helmut_store where id='${statusId(store)}';
+    insert into public.helmut_store (id,data,updated_at)
+    select '${statusId(abgelaufen)}',data,'${iso(start)}'
+    from public.helmut_store where id='${statusId(store)}';`);
+  await erzeugePlanungsrest({ storeId: replay, request }).sichereManifest(tag, { auftraege: [] });
+  const read = ({ jetztMs = schaue, release = sha, storeId = replay, bereitsGeprueft = false } = {}) =>
+    leerlauf.bestaetigt({
+      jetztMs, release, env: { ...env, HELMUT_SUPABASE_STORE_ID: storeId }, request: protokolliert,
+      pruefe: ({ env, request }) => bereitsGeprueft ? { erlaubt: false, grund: "automatik-erledigt" }
+        : pruefeAutomatik({ env, now: () => jetztMs, ganztags: true, deps: { request } })
+    });
+  const fachstand = () => psql(`select jsonb_build_array(
+    (select jsonb_agg(to_jsonb(r) order by run_id, process) from public.process_runs r),
+    (select jsonb_agg(to_jsonb(j) order by id) from public.helmut_jobs j),
+    (select jsonb_agg(to_jsonb(s) order by id) from public.helmut_store s
+      where id not in ('${statusId(store)}','${statusId(replay)}')));`);
+  const vorher = fachstand();
+  const schreibzugaenge = anzahlSchreibzugaenge();
+  assert.equal(await read(), true, "Passender historischer Slot ohne Bedarf muss nach echtem HTTP-Read bestätigt werden");
+  assert.equal(await read({ storeId: abgelaufen }), false, "Serverstempel außerhalb des belegten Slots");
+  assert.equal(await read({ release: "b".repeat(40) }), false);
+  assert.equal(await read({ jetztMs: schaue + slotMs }), false);
+  assert.ok(anfragen.length > 0 && anfragen.splice(0).every(methode => methode === "GET"));
+  assert.equal(fachstand(), vorher);
+  psql(`insert into public.helmut_jobs (job_type,idempotency_key,freshness_window,due_at)
+    values ('source_fetch','leerlauf-http-job','2026-12-27T22Z','${iso(beobachtet)}');`);
+  assert.equal(await read(), false, "Fällige echte Queue-Zeile überstimmt den Leerlaufstatus");
+  // Neue Arbeit kann auch zwischen Automatikentscheid und letzter Queue-Lesung auftauchen.
+  assert.equal(await read({ bereitsGeprueft: true }), false, "Letzte Queue-GET muss fällige Arbeit erkennen");
+  assert.ok(anfragen.length > 0 && anfragen.splice(0).every(methode => methode === "GET"));
+  assert.equal(anzahlSchreibzugaenge(), schreibzugaenge, "Der gesamte Watch-Pfad darf ausschließlich GET absetzen");
+  const mitJob = fachstand();
+
+  assert.equal(await write(beobachtet + 1, null), true);
+  assert.deepEqual(anfragen.splice(0), ["PATCH"]);
+  const entkraeftet = await row();
+  assert.equal(entkraeftet.data.entscheidung, "unbestaetigt");
+  assert.equal(await write(beobachtet + 2), true);
+  assert.deepEqual(anfragen.splice(0), ["PATCH", "POST"]);
+  assert.deepEqual(await row(), entkraeftet, "Falsches Wiederaufleben und erneuter Insert müssen wirkungslos bleiben");
+  await pruefeRollen(base, signiere);
+
+  // Die vorhandene HTTP-Deadline muss einen echten, in PostgreSQL
+  // blockierten PATCH abbrechen. Die Testfunktion erzeugt keinen Write.
+  psql(`create function public.fixture_leerlauf_langsam() returns trigger language plpgsql as $$
+    begin perform pg_sleep(3); return null; end $$;
+    create trigger fixture_leerlauf_langsam before update on public.helmut_store
+    for each row when (old.id = '${statusId(store)}') execute function public.fixture_leerlauf_langsam();`);
+  assert.equal(await write(beobachtet + slotMs), false);
+  assert.ok(timeout, "HTTP-Deadline muss vom Produktions-Transport kommen");
+  assert.deepEqual(anfragen.splice(0), ["PATCH"], "Bei unbekanntem PATCH-Ausgang darf kein POST folgen");
+  assert.deepEqual(await row(), entkraeftet);
+  assert.equal(fachstand(), mitJob, "Statuspfad darf Prozessläufe, Aufträge und übrige Store-Zeilen nicht ändern");
+  console.log("PASS Quellen-Leerlaufstatus: PostgreSQL/PostgREST, OP-03 und Transportdeadline");
+}
+
+module.exports = { installiereStore, pruefe };
