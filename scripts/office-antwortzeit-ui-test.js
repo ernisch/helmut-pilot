@@ -67,7 +67,7 @@ function fixture(latencyMs, baseline = false) {
     profileEditorSaving: false, profileEditorHasChanges: () => false,
     sanitizePoliticianId: id => id, lastKnownPoliticianId: () => s.activePoliticianId,
     isPreviewModeParam: () => false,
-    loadCachedStartPayload: () => null, saveCachedStartPayload: () => {},
+    appStartCacheKey: () => "synthetischer-altschlüssel", clearCachedStartPayload: () => "synthetischer-altschlüssel",
     // Synthetischer Startstand, derselbe Profil-/Belegstand bei jeder Antwort.
     applyStartPayload: ({ profile, briefing }) => { s.profile = profile; s.briefing = briefing; },
     restorePersistedView: () => {}, isProfileEditorView: () => false, loadParliament: () => {},
