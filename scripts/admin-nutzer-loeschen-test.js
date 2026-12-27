@@ -409,8 +409,19 @@ function loadPlaywright() {
       await page.goto(`file://${path.join(tmpDir, "start.html")}`, { waitUntil: "load", timeout: 15000 });
       const btn = page.locator(".adm-danger-btn.adm-danger-btn--ghost");
       check(`${label}: Loesch-Button ist sichtbar`, await btn.isVisible().catch(() => false));
-      const btnColor = await btn.evaluate((el) => getComputedStyle(el).color).catch(() => "");
-      check(`${label}: Button-Farbe nutzt den Danger-Farbton (#ff5967)`, /255, 89, 103/.test(btnColor), btnColor);
+      const btnColors = await btn.evaluate((el) => {
+        const rootStyle = getComputedStyle(document.documentElement);
+        return {
+          color: getComputedStyle(el).color,
+          danger: rootStyle.getPropertyValue("--danger").trim(),
+          uiRed: rootStyle.getPropertyValue("--ui-red").trim()
+        };
+      }).catch(() => ({ color: "", danger: "", uiRed: "" }));
+      check(`${label}: Button-Farbe nutzt den Danger-Farbton (--danger = --ui-red = #d97b7b)`,
+        btnColors.color === "rgb(217, 123, 123)"
+          && btnColors.danger.toLowerCase() === "#d97b7b"
+          && btnColors.uiRed.toLowerCase() === "#d97b7b",
+        JSON.stringify(btnColors));
       const btnBox = await btn.boundingBox().catch(() => null);
       check(`${label}: Button hat eine ausreichend große Trefferflaeche (Höhe ≥ 30px)`, Boolean(btnBox) && btnBox.height >= 30, JSON.stringify(btnBox));
       const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
