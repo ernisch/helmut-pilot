@@ -90,6 +90,8 @@ Nur nach Betreiberfreigabe.
 
 Storage-Vereinfachung auf Branch `orchestrator/storage-hygiene/root` (Basis `aaf1d917`): Die toten privaten Filter `withoutProfileRows`/`withoutUserRows`, die überschattete frühe `listSourceCrawlTelemetry`-Definition und der doppelte Export-Schlüssel sind entfernt; die effektive Definition und alle 336 Exportkeys bleiben in Reihenfolge und Typ unverändert. Unabhängige Vergleichs- und Siebentagessimulation bleibt getrennt über #28.
 
+**Storage-Modularisierung, Stufe 1 (lokal).** Auf `orchestrator/quellen-adapter/root-3-storage-integration` ab `c9474c9d` bindet `storage.js` das [Quellenmodul](../lib/helmut/storage-quellen.js) einmalig am bisherigen Transport. Der Vergleich im echten Checkout ergab 10/10 identische Vertragsfälle und 336 Exporte in gleicher Reihenfolge. Lokal bestanden Quellencron 30/30, Queue-Telemetrie 9/9, Quellenleser 6/6, Lesefehler 43/43, Release-Bereitschaft 8/8 und Quellenoperatorplanung 11/11. Stufe 2 folgt erst nach zentral geprüfter Übergabe des Ausgabemoduls. Der [Architekturabschnitt](ARCHITECTURE.md#6--datenbank) beschreibt die Zuständigkeiten.
+
 ## Am Ende jeder Aufgabe
 
 Diese Seite im selben PR wie die Arbeit (bei Unterbrechung sofort) aktualisieren: Erledigtes streichen, Arbeitsstand, betroffenen Branch/Commit, offene Änderungen, Prüfergebnisse, Blocker und nächsten konkreten Schritt eintragen. So formulieren, dass eine andere KI die Arbeit ohne Kenntnis vorheriger Chatverläufe übernehmen kann. Keine langen Berichte oder doppelten Statuslisten; Details in verlinkte Belege auslagern, Seite kompakt halten. Dieselben Dateien nicht parallel bearbeiten.

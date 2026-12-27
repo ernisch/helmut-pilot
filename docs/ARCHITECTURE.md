@@ -263,8 +263,15 @@ einen Zustand ab (gesund · eingeschränkt · ausgefallen · inaktiv · unbekann
 
 ## 6 · Datenbank
 
-- **Supabase (Postgres + PostgREST)**, Zugriff ausschließlich über
-  `storage.supabaseRequest` mit `SUPABASE_SERVICE_ROLE_KEY`.
+- `lib/helmut/storage.js` ist die öffentliche CommonJS-Fassade für App, Worker und
+  Werkzeuge. Sie bindet die gemeinsamen Speicherhelfer beim Laden des Moduls.
+- `lib/helmut/storage-quellen.js` bündelt den relationalen Quellenkatalog, die
+  Abruftelemetrie, die Lesung der jüngsten Crawl-Quittung und die beiden allgemeinen
+  Rohdokumentfenster. Es erhält Transport, Bereitschaftsprüfung und die gemeinsamen
+  Lesehelfer aus der Fassade.
+- Der zentrale Transport `storage.supabaseRequest` bündelt den Zugriff auf
+  Supabase (Postgres + PostgREST) mit `SUPABASE_SERVICE_ROLE_KEY` oder im gebundenen
+  OP-03-Sitzungskontext. Er setzt die jeweiligen Request-Header und begrenzt die Laufzeit.
 - `service_role` hat **BYPASSRLS** → die vorhandenen 23 RLS-Policies sind angewendet,
   aber **funktional inert**. Durchsetzend sind `assertTenant`/`assertTenantRows`
   (`storage.js`) plus ein verpflichtender `user_id=eq.<tenant>`-Filter.
