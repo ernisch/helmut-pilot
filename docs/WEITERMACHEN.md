@@ -47,8 +47,10 @@ Vorfall belegte reguläre Quellenquittung endete um 22:00:19 erfolgreich.
 Abends sind weitere Starts im Viertelstundentakt vorgesehen. Der bisherige
 Alarmtext verwechselte eine alte Startquittung mit ausgebliebenen Abrufen.
 Die lokale Regression sichert die präzise Meldung bei unveränderter Alarmwirkung.
-Für die Betriebsursache sind die regulären Quittungen bis einschließlich 23:45
-und bei fehlendem Start die dazugehörigen Start-/Sperrgründe abzugleichen.
+Um 23:50 Uhr war für die 23:45-Chance im autorisierten Nur-Lese-Abgleich keine
+reguläre Quittung vorhanden. Offen bleiben der Start-/Sperrgrund und die
+Bestätigung im nächsten regulären Fenster. Ein Zusammenhang mit der
+OP-03-Umstellung um 23:37 Uhr ist nicht belegt.
 
 Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon noch gilt. Stand der folgenden Punkte: 24.12.2026; sichtbare Pflichtlücken des konkreten Pilotmandats mit den bestehenden Prüfungen abgleichen.
 
