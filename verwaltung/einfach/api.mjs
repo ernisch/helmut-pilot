@@ -1,7 +1,7 @@
 import { createAdminReader } from '../api.mjs';
 import { createAdminActions, AdminMutationError } from '../original-actions.mjs';
 import { berlinDay, validId, canManageAccess, isPreparedCustomer, profileActivationState } from './model.mjs';
-import { profilePartyOptions, profileFactionOptions, federalStateOptions, constituencyChoices } from './profil-auswahl.mjs';
+import { profilePartyOptions, profileFactionOptions, federalStateOptions, constituencyChoices, listConstituency } from './profil-auswahl.mjs';
 import { createQuellenlauf } from '../original-quellenlauf.mjs';
 export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now=()=>new Date(), origin=globalThis.location?.origin||'http://localhost', host=globalThis.window }={}) {
  const reader=createAdminReader({fetcher,timeoutMs,customerScope:'regular'}),actions=createAdminActions({fetcher,timeoutMs});
@@ -75,16 +75,28 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
   }
   return data;
  }
+ function regionInput(input){
+   if(!Object.hasOwn(input,'regionNote'))return {};
+   if(input.constituency!==listConstituency||typeof input.regionNote!=='string'||input.regionNote.trim().length>120||/[\x00-\x1f\x7f]/.test(input.regionNote)){
+    throw new AdminMutationError(400,false,{fieldErrors:{regionNote:'Bitte einen Regionalbezug für die Landesliste mit höchstens 120 Zeichen angeben.'}});
+   }
+   return {regionNote:input.regionNote.trim()};
+ }
  async function saveProfile(id,input,{requireNew=false}={}){
-   const keys=['fullName','party','faction','parliamentType','state','constituency','focusTopics'];
+   const keys=['fullName','party','faction','parliamentType','state','constituency','focusTopics','regionNote'];
    if(!validId(id)||!input||Object.keys(input).some(k=>!keys.includes(k)))return Promise.reject(new AdminMutationError(400));
+    const region=regionInput(input);
     let existing;try{existing=await request(`/api/admin/profile/${encodeURIComponent(id)}`);}catch(e){if(e.status!==404)throw e;}
     if(requireNew&&existing)throw new AdminMutationError(409);
-    const body={...input,...(!existing?{profileActive:false}:{})};
+    const list=input.constituency===listConstituency;
+    const switchedToDistrict=existing?.profile?.listenmandat===true&&typeof input.constituency==='string'&&input.constituency.trim()&&!list;
+    const mandate=list?{listenmandat:true,constituency:'',...region}:switchedToDistrict?{listenmandat:false,regionNote:''}:{};
+    const body={...input,...mandate,...(!existing?{profileActive:false}:{})};
     const saved=await request(`/api/admin/profile/${encodeURIComponent(id)}`,{method:'PATCH',body});
     if(saved.profile?.id!==id||saved.profile?.fullName!==input.fullName||(!existing&&saved.profile.profileActive!==false))throw new AdminMutationError(0,true);
     const readback=await request(`/api/admin/profile/${encodeURIComponent(id)}`);
     if(keys.some(k=>JSON.stringify(readback.profile?.[k])!==JSON.stringify(saved.profile?.[k])))throw new AdminMutationError(0,true);
+    if(Object.entries(mandate).some(([key,value])=>readback.profile?.[key]!==value))throw new AdminMutationError(0,true);
     return readback;
  }
  async function invite(id){if(!validId(id))throw new AdminMutationError(400);
@@ -101,7 +113,7 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
    return result;
  }
  function customerInput(input){
-   const keys=['name','email','party','faction','parliamentType','state','constituency','focusTopics'];
+   const keys=['name','email','party','faction','parliamentType','state','constituency','focusTopics','regionNote'];
    if(!input||Object.getPrototypeOf(input)!==Object.prototype||Object.keys(input).some(k=>!keys.includes(k)))throw new AdminMutationError(400);
    const fieldErrors={},text=(value,max)=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=max&&!/[\x00-\x1f\x7f]/.test(value);
    if(!text(input.name,160))fieldErrors.name='Bitte einen Namen angeben.';
@@ -114,7 +126,7 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
    const topics=input.focusTopics??[];
    if(!Array.isArray(topics)||topics.length>30||topics.some(t=>!text(t,160)))fieldErrors.topics='Bitte höchstens 30 Schwerpunkte mit jeweils höchstens 160 Zeichen angeben.';
    if(Object.keys(fieldErrors).length)throw new AdminMutationError(400,false,{fieldErrors});
-   return {...input,name:input.name.trim(),email:input.email.trim().toLowerCase(),focusTopics:topics.map(t=>t.trim())};
+   return {...input,...regionInput(input),name:input.name.trim(),email:input.email.trim().toLowerCase(),focusTopics:topics.map(t=>t.trim())};
  }
  return {
   load,sourceRun,
@@ -127,7 +139,8 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
     const {name,email,...fields}=dto;
     const saved=await saveProfile(account.politicianId,{fullName:name,...fields},{requireNew:true});
     const optionalMissing=dto.focusTopics.length?[]:['mind. ein Schwerpunkt oder Ausschuss'];
-    if(saved.profile?.profileActive!==false||!Array.isArray(saved.validierung?.fehlendePflichtfelder)||saved.validierung.fehlendePflichtfelder.some(label=>!optionalMissing.includes(label))||Object.keys(fields).some(k=>JSON.stringify(saved.profile?.[k])!==JSON.stringify(fields[k])))throw new AdminMutationError(0,true);
+    const expected={...fields,constituency:fields.constituency===listConstituency?'':fields.constituency};
+    if(saved.profile?.profileActive!==false||!Array.isArray(saved.validierung?.fehlendePflichtfelder)||saved.validierung.fehlendePflichtfelder.some(label=>!optionalMissing.includes(label))||Object.entries(expected).some(([key,value])=>JSON.stringify(saved.profile?.[key])!==JSON.stringify(value)))throw new AdminMutationError(0,true);
     stage='readback';
     const users=await request('/api/admin/users');
     const matches=Array.isArray(users)?users.filter(user=>user?.politicianId===account.politicianId):[];

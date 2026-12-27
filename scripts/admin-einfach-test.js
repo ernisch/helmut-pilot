@@ -96,6 +96,40 @@ async function run({browser=false,evidenceDir=null}={}){
    await assert.rejects(api.createCustomer({...mandate,name:'Fiktiv Duplikat',email:'einfach@example.invalid'}),e=>e.status===409);
    assert.equal((await accounts.listUsers()).length,before);
   });
+  await check('Listenmandat speichert den Regionalbezug getrennt vom Wahlkreis ohne Freigabe',async()=>{
+   const listInput={...mandate,name:'Synthetisches Listenmandat 063',email:'listenmandat-063@example.invalid',
+    state:'Brandenburg',party:'Bündnis 90/Die Grünen',faction:'Bündnis 90/Die Grünen',
+    regionNote:'Frankfurt (Oder) – Oder-Spree',focusTopics:['Klimaschutz','Umwelt','Verkehr']};
+   await assert.rejects(api.createCustomer({...listInput,regionNote:'x'.repeat(121)}),e=>e.status===400);
+   await assert.rejects(api.createCustomer({...listInput,constituency:listInput.regionNote}),e=>e.status===400);
+   assert.equal(await accounts.getUserByEmailRaw(listInput.email),null);
+   const {user:prepared}=await api.createCustomer(listInput);
+   const {profile,bereitschaft}=await api.profile(prepared.politicianId);
+   assert.equal(profile.constituency,'');
+   const {resolveProfilePackages}=require(path.join(clone,'lib/helmut/quellenarchitektur/profile-packages'));
+   const {mandateNewsSources}=require(path.join(clone,'lib/helmut/scheduler'));
+   const {profileFeatures}=require(path.join(clone,'lib/helmut/matching'));
+   const pakete=resolveProfilePackages(profile);
+   const regional=pakete.diagnostics.regional;
+   assert.equal(regional.status,'listenregion');assert.equal(regional.wahlkreis,null);
+   assert.deepEqual(regional.suchbegriffe,[listInput.regionNote,'Brandenburg']);
+   assert.deepEqual(pakete.required,['bund-basis']);
+   assert.deepEqual(pakete.optional,['partei-gruene-bund','fach-verkehr',
+    'fach-umwelt-klimaschutz-naturschutz-nukleare-sicherheit','regional-brandenburg',`profil-${profile.id}`]);
+   const regionSource=mandateNewsSources(profile).find(source=>source.id===`${profile.id}-news-region`);
+   assert.deepEqual(regionSource.queryTerms,[listInput.regionNote,'Brandenburg',...listInput.focusTopics]);
+   assert.equal(bereitschaft.bereit,true);assert.equal(profile.profileActive,false);assert.equal(prepared.active,false);
+   assert.equal((await accounts.listPendingInvites())[prepared.id],undefined);
+   await assert.rejects(api.createCustomer(listInput),e=>e.status===409);
+   const {profile:edited}=await api.saveProfile(prepared.politicianId,{fullName:prepared.name,
+    constituency:listInput.constituency,regionNote:listInput.regionNote,focusTopics:['Klimaschutz','Verkehr']});
+   assert.equal(edited.constituency,'');assert.equal(edited.regionNote,listInput.regionNote);assert.equal(edited.listenmandat,true);
+   assert(!profileFeatures(edited).regions.includes(listInput.constituency));
+   const {profile:direct}=await api.saveProfile(prepared.politicianId,{fullName:prepared.name,constituency:listInput.regionNote});
+   const directRegion=resolveProfilePackages(direct).diagnostics.regional;
+   assert.equal(directRegion.status,'wahlkreis_belegt');assert.equal(directRegion.wahlkreis.nummer,63);
+   assert.equal(direct.regionNote,'');assert.equal(direct.profileActive,false);
+  });
   await check('Unvollstaendige Angaben erzeugen weder Konto noch Einladung',async()=>{
    const before=(await accounts.listUsers()).length,mailCount=mailCalls.length;
    await assert.rejects(api.createCustomer({name:'Fiktiv Unvollstaendig',email:'leer@example.invalid'}),e=>e.status===400);
@@ -458,10 +492,11 @@ async function run({browser=false,evidenceDir=null}={}){
    await page.locator('#constituency').selectOption(catalog.Landtag.Berlin[0]);await page.locator('#state').selectOption('Brandenburg');
    await check('Bundeslandwechsel verlangt eine neue passende Wahlkreisauswahl',async()=>{assert.equal(await page.locator('#constituency').inputValue(),'');const values=await page.locator('#constituency option').evaluateAll(options=>options.map(o=>o.value).filter(Boolean));assert.deepEqual(values,[...catalog.Landtag.Brandenburg,'Kein Wahlkreis (Landesliste)']);});
    await page.locator('#state').selectOption('Berlin');await page.locator('#party').selectOption('SPD');await page.locator('#faction').selectOption('SPD');await page.locator('#constituency').selectOption('Kein Wahlkreis (Landesliste)');await page.locator('#topics').fill('Fiktives Thema');
+   await page.getByLabel('Regionalbezug (optional)',{exact:true}).fill('Berlin-Neukölln');
    if(evidenceDir){await page.setViewportSize({width:390,height:1100});await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(evidenceDir,'app-mandat-dropdown-mobil.png'),fullPage:true});}
    await page.locator('#new-customer button[type="submit"]').click();
    await page.getByRole('heading',{name:'Fiktiver Browserkunde',exact:true}).waitFor();
-   await check('Browser speichert Dropdownwerte, ohne den Kunden als versorgt auszugeben',async()=>{const c=(await accounts.listUsers()).find(u=>u.email==='browser@example.invalid');const p=await storage.getProfile(c.politicianId);assert.equal(p.parliamentType,'Landtag');assert.equal(p.party,'SPD');assert.equal(p.faction,'SPD');assert.equal(p.constituency,'Kein Wahlkreis (Landesliste)');assert.equal(p.profileActive,false);assert.match(await page.locator('main').innerText(),/Aufnahme in Vorbereitung/);});
+   await check('Browser speichert die Landesliste mit Regionalbezug, ohne den Kunden als versorgt auszugeben',async()=>{const c=(await accounts.listUsers()).find(u=>u.email==='browser@example.invalid');const p=await storage.getProfile(c.politicianId);assert.equal(p.parliamentType,'Landtag');assert.equal(p.party,'SPD');assert.equal(p.faction,'SPD');assert.equal(p.constituency,'');assert.equal(p.listenmandat,true);assert.equal(p.regionNote,'Berlin-Neukölln');assert.equal(p.profileActive,false);assert.match(await page.locator('main').innerText(),/Aufnahme in Vorbereitung/);});
    await check('Anlage lässt den Kundenzugang gesperrt und erzeugt keinen Zugangslink',async()=>{
     const c=await accounts.getUserByEmailRaw('browser@example.invalid');assert.equal(c.active,false);assert.equal(c.status,'eingeladen');assert.equal(c.passwordHash,null);
     assert.equal(mailCalls.filter(m=>m.message.to===c.email).length,0);
@@ -470,6 +505,19 @@ async function run({browser=false,evidenceDir=null}={}){
     assert.equal(await page.locator('[data-action="access-enable"]').count(),0);
     assert.equal(await page.locator('[data-action="invite"]').isDisabled(),true);
     assert.equal(await page.locator('#invite-url').count(),0);
+   });
+   await check('Bearbeiten eines Listenprofils lässt das fachliche Wahlkreisfeld leer',async()=>{
+    await page.locator('[data-action="profile"]').first().click();
+    await page.locator('#profile-form').waitFor();
+    assert.equal(await page.locator('#constituency').inputValue(),'Kein Wahlkreis (Landesliste)');
+    assert.equal(await page.locator('#regionNote').inputValue(),'Berlin-Neukölln');
+    await page.locator('#topics').fill('Fiktives Thema, Verkehr');
+    await page.locator('#profile-form button[type="submit"]').click();
+    await page.getByRole('heading',{name:'Fiktiver Browserkunde',exact:true}).waitFor();
+    const c=await accounts.getUserByEmailRaw('browser@example.invalid');
+    const profil=await storage.getProfile(c.politicianId);
+    assert.equal(profil.constituency,'');assert.equal(profil.regionNote,'Berlin-Neukölln');
+    assert.deepEqual(profil.focusTopics,['Fiktives Thema','Verkehr']);
    });
    async function releaseCustomer(){
     await page.locator('[data-action="activate"]').click();

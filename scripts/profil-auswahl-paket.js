@@ -22,8 +22,9 @@ function profileChoiceModule() {
  return '// Generiert aus client.js und assets/profil-wahlkreise.json; nicht von Hand aendern.\n'
   + names.map(name => 'export const '+name+' = '+JSON.stringify(lists[name])+';\n').join('')
   + 'export const profileConstituencies = '+JSON.stringify(districts)+';\n'
+  + 'export const listConstituency = "Kein Wahlkreis (Landesliste)";\n'
   + 'export function constituencyChoices(level, state, current = "") {\n'
-  + ' return [...new Set([current, ...(profileConstituencies[level]?.[state] || []), "Kein Wahlkreis (Landesliste)"].filter(Boolean))];\n}\n';
+  + ' return [...new Set([current, ...(profileConstituencies[level]?.[state] || []), listConstituency].filter(Boolean))];\n}\n';
 }
 if (require.main === module) fs.writeFileSync(path.join(root, 'verwaltung/einfach/profil-auswahl.mjs'), profileChoiceModule());
 module.exports = { profileChoiceModule };
