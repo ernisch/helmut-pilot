@@ -28,5 +28,5 @@ freien Hetzner-Updatefenster für die betroffenen Laufzeitkomponenten übernomme
 | Nachweis der Hetzner Umschaltung am 23.11. | [Produktionsbeleg](docs/betrieb/hetzner-live-20261123.md) |
 | Release, Betrieb und Rückweg auf Hetzner | [Hetzner Rückweg](docs/betrieb/deploy-rollback.md), [Release Automatik](docs/betrieb/hetzner-release-automatik-20261214.md) |
 | Quellenworker, Bereitschaft und Updates | [Hetzner Quellenworker](docs/betrieb/hetzner-quellenworker.md) |
-| Sicherung, isolierter Teilrestore und offener Wiederanlauf | [Backup-/Restore-Runbook](docs/betrieb/backup-restore-runbook.md) |
+| Sicherung, belegter Offline-Restore und offener produktiver Wiederanlauf | [Backup-/Restore-Runbook](docs/betrieb/backup-restore-runbook.md) |
 | Fehlerquarantäne, Heartbeat und Teilfassungen | [Fehlertoleranz](docs/betrieb/helmut-fehlertoleranz-abnahme.md) |
