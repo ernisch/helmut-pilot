@@ -8,18 +8,27 @@ produktiven Zugangsdaten. Der [kanonische Schutzstarter](betrieb/lokaler-product
 entfernt Produktionskennungen aus der Kindumgebung, erzwingt lokalen
 Dateispeicher und `HELMUT_SOURCE_MODE=off` und lädt den lokalen Netzschutz.
 
-Im Projektverzeichnis starten und die Startseite in einem zweiten Terminal
-über die Loopback-Adresse lesen:
+Den exportierten HTTP-Handler im Projektverzeichnis starten. Der Server
+lauscht ausschließlich auf IPv4-Loopback (`127.0.0.1`):
 
 ```sh
-PORT=3344 node scripts/lokal.js -- node server.js
+PORT=3344 node scripts/lokal.js -- node -e '
+  const http = require("node:http");
+  const handler = require("./server.js");
+  const port = Number(process.env.PORT);
+  http.createServer(handler).listen(port, "127.0.0.1", () => {
+    console.log("HELMUT: http://127.0.0.1:" + port + "/");
+  });
+'
 ```
+
+Die Startseite in einem zweiten Terminal lesen:
 
 ```sh
 curl -fsS http://127.0.0.1:3344/
 ```
 
-Die Übergabeprobe erhielt für diesen GET HTTP 200 und die HELMUT-Startseite.
+Die Antwort ist HTTP 200 mit der HELMUT-Startseite. Beenden mit Strg+C.
 Für gezielte Start- und Prüfstandstests aus dem Projektverzeichnis:
 
 ```sh
