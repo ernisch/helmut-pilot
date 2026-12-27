@@ -24,7 +24,9 @@ function leseQuellen(root) {
   }
   for (const dir of ["lib", "scripts", "api"]) walk(dir, [".js"]);
   walk(".github/workflows", [".yml", ".yaml"]);
-  for (const f of ["server.js", "vercel.json", "package.json"]) add(f);
+  add("server.js");
+  try { add("vercel.json"); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  add("package.json");
   return files;
 }
 function main(argv) {
