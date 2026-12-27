@@ -89,11 +89,30 @@ function main() {
       A.throws(() => R.pruefeInventar(fake, files), /inventar-drift/);
       A.throws(() => R.sourceInventory(files.slice(1)), /source-unvollstaendig/);
     });
+    test("Historische vercel.json bleibt optional im gebundenen Inventar erfasst", () => {
+      const current = fixture();
+      const datei = { path: "vercel.json", bytes: Buffer.from('{"crons":[]}\n') };
+      const historical = [...current, datei];
+      const mitDatei = R.vorbereite(historical), ohneDatei = R.vorbereite(current);
+      const ref = mitDatei.source.sourceRefs.find(f => f.path === "vercel.json");
+      A.ok(ref); A.equal(ref.bytes, datei.bytes.length); A.equal(ref.sha256, R.bytesHash(datei.bytes));
+      A.notEqual(mitDatei.source.sourceGraphHash, ohneDatei.source.sourceGraphHash);
+      A.equal(R.vorbereite(historical, declaration(mitDatei)).source.sourceGraphHash, mitDatei.source.sourceGraphHash);
+      A.throws(() => R.vorbereite(historical, declaration(ohneDatei)), /deklarationen-bindung/);
+      A.throws(() => R.pruefeInventar(mitDatei, current), /deklarationen-bindung|inventar-drift/);
+      const kaputt = [...current, { path: "vercel.json", bytes: Buffer.from("{kaputt") }];
+      const kaputterRef = R.vorbereite(kaputt).source.sourceRefs.find(f => f.path === "vercel.json");
+      A.equal(kaputterRef.bytes, 7); A.equal(kaputterRef.sha256, R.bytesHash(Buffer.from("{kaputt")));
+      A.throws(() => R.vorbereite(kaputt, declaration(mitDatei)), /deklarationen-bindung/);
+    });
     test("CLI ist ein importierbarer Reader ohne Start und weist Symlinks ab", () => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-routen-fixture-"));
       try {
         for (const dir of ["lib", "scripts", "api", ".github/workflows"]) fs.mkdirSync(path.join(root, dir), { recursive: true });
-        for (const name of ["server.js", "vercel.json", "package.json"]) fs.writeFileSync(path.join(root, name), "{}");
+        for (const name of ["server.js", "package.json"]) fs.writeFileSync(path.join(root, name), "{}");
+        A.deepEqual(C.leseQuellen(root).map(file => file.path), ["server.js", "package.json"]);
+        fs.writeFileSync(path.join(root, "vercel.json"), "{}");
+        A.deepEqual(C.leseQuellen(root).map(file => file.path), ["server.js", "vercel.json", "package.json"]);
         fs.symlinkSync(path.join(root, "server.js"), path.join(root, "lib", "fictional-symlink.js"));
         A.throws(() => C.leseQuellen(root), /source-symlink/);
       } finally { fs.rmSync(root, { recursive: true, force: true }); }
