@@ -90,6 +90,7 @@ Nur nach Betreiberfreigabe.
 - `hetzner-ci.yml` und `hetzner-native-automation.yml` (zuletzt 27.10. gelaufen) prüfen. Skripte und
   Composite Actions der entfernten Einmal-Workflows können als zweiter Schritt folgen.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
+- **Alter App-Startcache (27.12.):** Der bisherige Pfad las und speicherte keine Startdaten. Beim regulären Start sinkt die Bereinigung desselben Altschlüssels von zwei Löschaufrufen auf einen. Abweichende Mandats- und Vorschauschlüssel werden weiterhin bereinigt. [Lokale Gegenproben](../scripts/background-refresh-honesty-test.js) prüfen Start, Refresh, Sitzungsverlust, Logout und verspätete Antworten nach Mandatswechsel (16/16). Nächster Schritt sind die Pflicht-CI und die unabhängige Abnahme des PR-Kopfs.
 
 ## Am Ende jeder Aufgabe
 
