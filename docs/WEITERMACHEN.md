@@ -44,6 +44,8 @@ Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon
 
 **Morgenabrufe 27.12.:** Um 06:30 Uhr lokal reproduziert, dass ein früher fälliger optionaler HTML-Auftrag trotz Restzeit den folgenden RSS-Abruf blockierte. Nach der Korrektur läuft der Morgenanteil erst nach bestätigter HTML-Vertagung mit späterer Fälligkeit weiter. [Worker-Regression](../scripts/worker-mandatsphase-test.js) 22/22. Ob dies die fünf späten RSS-Abrufe vom 27.12. erklärt, bleibt ohne passende Claim- und Vertagungsbelege offen. Nächster Schritt ist die unabhängige Abnahme des PR-Kopfs.
 
+**Interner Health Watch 27.12.:** Auf Basis `2f80eb16` lokal reproduziert, dass der Meldetext einen gemischten Endfehlerbestand als „insgesamt offen“ ausgab. Die Korrektur trennt historische, jüngere zu prüfende, gesperrte und extern blockierte Endfehler. „Neu“ nennt den gezählten Zeitraum in Berliner Zeit. Eine unbestätigte Messung bleibt als solche sichtbar. [Alarmregression](../scripts/health-watch-alarm-test.js) rot vor der Korrektur, danach Watch 31/31, Alarm 23/23, Supabase-Monitor 8/8. Nächster Schritt ist der zentrale Abgleich des lokalen Diffs. Die berichteten Telegram-Zahlen belegen weder den Originalwortlaut noch einen gemeinsamen Abfrageumfang.
+
 | Nr. | Offen | Beleg |
 |---|---|---|
 | 1a | Briefing am 23.12. erstmals seit Tagen mit neuen Informationen (3 neue, 13 weitere relevante, ohne Handlungsbedarf; lesend geprüft, Anzeige in der App nicht gesehen). Offen: 8 benannte Informationslücken und 16 Artikellücken im Paket. Sieben gute Tage ab hier zählen. | [Kundenausgabe](betrieb/kundenausgabe-20261222.md) |
