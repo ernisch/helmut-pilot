@@ -353,7 +353,6 @@ function setThemePref(pref) {
   applyThemePref(getThemePref());
 })();
 const appStartCachePrefix = "helmut:lastStartPayload:v3";
-const appStartCacheMaxAgeMs = 0;
 const helmutFlowCooldownPrefix = "helmut:lastAssessmentFlow:v1";
 const helmutFlowCooldownMs = 4 * 60 * 60 * 1000;
 // Live-Flow (Block 5): Mindestabstand zwischen zwei Foreground-Auffrischungen —
@@ -552,21 +551,9 @@ async function loadBriefing({ readOnly = false } = {}) {
     activePoliticianId = resolveAllowedActiveId(params);
   }
 
-  const scope = apiScopeQuery();
-  let renderedFromCache = false;
-  const cachedStart = loadCachedStartPayload();
-  if (cachedStart) {
-    try {
-      applyStartPayload(cachedStart, accessGeneration);
-      renderedFromCache = true;
-      render();
-    } catch (error) {
-      console.warn("Cached Helmut start payload ignored", error);
-    }
-  }
-
-  try {
-    const startResponse = await fetchWithTimeout(`/api/app/start?${scope}`, {}, renderedFromCache ? 15000 : 25000);
+    // Frühere App-Versionen können noch einen alten Startstand hinterlassen haben.
+    const clearedStartKey = clearCachedStartPayload();
+    const startResponse = await fetchWithTimeout(`/api/app/start?${apiScopeQuery()}`, {}, 25000);
     if (accessGeneration !== privateAccessGeneration) return;
 
     if (startResponse.status === 401) {
@@ -611,26 +598,14 @@ async function loadBriefing({ readOnly = false } = {}) {
       return;
     }
     applyStartPayload(startPayload, accessGeneration);
-    saveCachedStartPayload(startPayload);
+    const resolvedStartKey = appStartCacheKey();
+    if (resolvedStartKey !== clearedStartKey) clearCachedStartPayload(resolvedStartKey);
     restorePersistedView();
     render();
     ensureViewData(currentView, { radarAktualisieren: false });
     if (userRole() === "admin") ensureViewData("admin");
     if (!readOnly) loadParliament();
     return Boolean(profile.id);
-  } catch (error) {
-    if (accessGeneration !== privateAccessGeneration) return;
-    if (renderedFromCache) {
-      // Der Live-Refresh nach dem Cache-Render ist DEFINITIV fehlgeschlagen (fetch-
-      // Reject/Timeout/Abbruch, HTTP-Fehler oder JSON-Parse-Fehler). Es laeuft/plant
-      // nichts mehr im Hintergrund — daher KEIN "aktualisiert im Hintergrund" (unwahr),
-      // sondern eine ehrliche Meldung: der zuletzt bekannte Stand bleibt sichtbar.
-      console.warn("Live update after cached start failed", error);
-      showToast("Aktualisierung fehlgeschlagen – letzter Stand bleibt sichtbar");
-      return;
-    }
-    throw error;
-  }
   } catch (error) {
     if (accessGeneration !== privateAccessGeneration) return;
     if (error?.code === "AUTH_UNAVAILABLE" || !privateAccess) { renderStartFailure(error); return; }
@@ -894,18 +869,10 @@ function maybeStartOnboarding() {
   };
 }
 
-function loadCachedStartPayload() {
-  clearCachedStartPayload();
-  return null;
-}
-
-function saveCachedStartPayload(payload) {
-  clearCachedStartPayload();
-}
-
-function clearCachedStartPayload() {
+function clearCachedStartPayload(key = appStartCacheKey()) {
   try {
-    window.localStorage.removeItem(appStartCacheKey());
+    window.localStorage.removeItem(key);
+    return key;
   } catch {
     // localStorage can be unavailable in private or restricted browser modes.
   }
@@ -11321,7 +11288,7 @@ async function refreshAfterProfileSave(context, targetId, revision) {
     if (!privateAccessIsCurrent(context) || revision !== profileSaveRevision || profileEditorHasChanges() || profileEditorSaving) return;
     if (next.profile?.id !== targetId) throw new Error("Profilantwort passt nicht zum Mandat");
     profileEditorDraft = null;
-    applyStartPayload(next, context.generation); saveCachedStartPayload(next); render();
+    applyStartPayload(next, context.generation); clearCachedStartPayload(); render();
   } catch (error) {
     if (privateAccessIsCurrent(context) && revision === profileSaveRevision) showToast("Profil gespeichert. Neue Einordnung konnte noch nicht geladen werden.");
   }
