@@ -27,7 +27,7 @@ function welt({ modus = "betrieb", antwort = () => ({ ok: true, status: 200 }), 
         if (wert instanceof Error) throw wert;
         return { gekappt: false, anzahl: wert.filter(z => Date.parse(z) > fenster.seitMs && Date.parse(z) <= fenster.bisMs).length };
       },
-      bestandslesung: async () => ({ [B.terminal]: 2541, [B.casOffen]: 330 }),
+      bestandslesung: async () => ({ [B.terminal]: { altbestand: 2541, aktuell: 0, gesperrt: 0, extern: 0 }, [B.casOffen]: 330 }),
       fetch: async (ziel, opts) => {
         assert.equal(ziel, URL_ZIEL);
         const res = antwort();
@@ -55,8 +55,142 @@ test("Altbestand löst keinen Alarm aus, steht aber täglich vollständig im Tag
   assert.equal(nachricht.state, "bekannte-befunde");
   assert.deepEqual(nachricht.healthBlockers, []);
   assert.deepEqual(nachricht.healthWarnings, [...ALT].sort());
-  assert.match(nachricht.text, /2541 insgesamt offen/);
+  assert.match(nachricht.text, /2541 historisch/);
   assert.match(nachricht.text, /330 insgesamt offen/);
+});
+
+test("Der echte Alarmtext trennt Endfehlerbestand und Zustellzeitraum auch am Berliner Tageswechsel", async t => {
+  const storage = require("../lib/helmut/storage");
+  let queue = { verfuegbar: true, kennzahlen: { endgueltig_fehler: 2577, endgueltig_fehler_altbestand: 2575,
+    endgueltig_fehler_aktuell: 1, endgueltig_fehler_gesperrt: 1, endgueltig_fehler_extern: 0 } };
+  t.mock.method(storage, "jobQueueMetrics", async () => queue);
+  t.mock.method(storage, "verstehenKennzahlen", async () => null);
+  let antwort = [];
+  const alt = historischeFehler(2575);
+  t.mock.method(storage, "supabaseRequest", async pfad => {
+    const filter = new URL(pfad, "https://example.invalid").searchParams;
+    if (!filter.get("finished_at")?.startsWith("lt.")) return antwort;
+    const cursor = filter.get("id")?.slice(3) || "";
+    return alt.filter(z => z.id > cursor).slice(0, 1000);
+  });
+  const gesendet = [];
+  const lauf = (zeit, stand) => A.verarbeite({ modus: "betrieb", befunde: [B.terminal], stand,
+    jetzt: new Date(zeit), env, sleep: async () => {},
+    fetch: async (ziel, opts) => {
+      assert.equal(ziel, URL_ZIEL);
+      gesendet.push(JSON.parse(opts.body));
+      return { ok: true, status: 200 };
+    } });
+  const vorher = await lauf("2026-12-26T22:42:00Z");
+  assert.equal((await lauf("2026-12-27T08:12:00Z", vorher.stand)).art, "tagesstand");
+  const status = gesendet.at(-1);
+  assert.equal(status.state, "bekannte-befunde");
+  assert.equal(status.severity, "hinweis");
+  assert.deepEqual(status.healthBlockers, []);
+  assert.deepEqual(status.healthWarnings, [B.terminal]);
+  assert.match(status.text, /Schon bekannte Befunde:\n🟡 Aufgaben sind endgültig gescheitert/);
+  assert.match(status.text, /2575 historisch, 1 noch zu prüfen, 1 gesperrt/);
+  assert.match(status.text, /0 neu seit 26\.12\.26, 23:40 Uhr \(bis 27\.12\.26, 09:10 Uhr\)/);
+  assert.doesNotMatch(status.text, /Schon bekannt und weiter offen|2577 insgesamt offen|Heute nichts Eiliges/);
+
+  queue = { verfuegbar: false, grund: "terminale-klassen-unbestaetigt" };
+  antwort = Array.from({ length: 1000 }, () => ({ last_error: "artikel-abseits: synthetisch" }));
+  const unsicher = await lauf("2026-12-28T08:12:00Z", vorher.stand);
+  assert.match(gesendet.at(-1).text, /neue Fälle nicht zählbar, Bestand nicht bestätigt/);
+  assert.doesNotMatch(gesendet.at(-1).text, /0 neu|insgesamt offen/);
+
+  assert.equal((await lauf("2026-12-29T08:12:00Z", unsicher.stand)).art, "tagesstand");
+  const unbestaetigterTagesstand = gesendet.at(-1);
+  assert.equal(unbestaetigterTagesstand.state, "bekannte-befunde");
+  assert.equal(unbestaetigterTagesstand.severity, "hinweis");
+  assert.deepEqual(unbestaetigterTagesstand.healthBlockers, []);
+  assert.deepEqual(unbestaetigterTagesstand.healthWarnings, [B.terminal, A.ZAEHLUNG_OFFEN]);
+  assert.match(unbestaetigterTagesstand.text, /Was tun\?\nDer Stand der endgültigen Fehler ist unbestätigt\. Bitte lass ihn prüfen\./);
+  assert.doesNotMatch(unbestaetigterTagesstand.text, /Heute nichts Eiliges/);
+});
+
+function historischeFehler(anzahl) {
+  return Array.from({ length: anzahl }, (_, i) => ({
+    id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    attempts: 2, max_attempts: 2, last_error: "quellenauftrag-fehlgeschlagen"
+  }));
+}
+
+test("Eine Wiedervorlage zwischen Gesamt- und Detailabruf macht jüngere Abschlüsse nicht historisch", async t => {
+  const storage = require("../lib/helmut/storage");
+  const { HISTORISCHER_STAND_BIS } = require("../lib/helmut/befundklassen");
+  for (const [name, wert] of Object.entries({
+    SUPABASE_URL: "https://example.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch"
+  })) {
+    const vorher = process.env[name];
+    process.env[name] = wert;
+    t.after(() => {
+      if (vorher === undefined) delete process.env[name];
+      else process.env[name] = vorher;
+    });
+  }
+  t.mock.method(storage, "verstehenKennzahlen", async () => null);
+  const alt = historischeFehler(2577);
+  alt[10].last_error = "artikel-abseits: synthetisch";
+  alt[1500].attempts = 1;
+  const juenger = historischeFehler(2);
+  let wiedervorlage = false, gesamtGelesen = false;
+  const seiten = [];
+  t.mock.method(globalThis, "fetch", async (ziel, opts) => {
+    const url = new URL(ziel);
+    assert.equal(url.origin, "https://example.invalid");
+    if (url.pathname === "/rest/v1/rpc/helmut_job_metrics") {
+      assert.equal(opts.method, "POST");
+      gesamtGelesen = true;
+      const gesamt = 2575 + (wiedervorlage ? 1 : 2);
+      wiedervorlage = true;
+      return Response.json([{ endgueltig_fehler: gesamt }]);
+    }
+    assert.equal(url.pathname, "/rest/v1/helmut_jobs");
+    assert.equal(opts.method || "GET", "GET");
+    assert.equal(url.searchParams.get("status"), "eq.fehlgeschlagen");
+    switch (url.searchParams.get("finished_at")) {
+      case "gte." + HISTORISCHER_STAND_BIS:
+        assert(wiedervorlage, "Die Wiedervorlage liegt zwischen Gesamt- und Detailabruf");
+        return Response.json(juenger.slice(1));
+      case "lt." + HISTORISCHER_STAND_BIS: {
+        assert.equal(url.searchParams.get("order"), "id.asc");
+        assert.equal(url.searchParams.get("limit"), "1000");
+        const cursor = url.searchParams.get("id")?.slice(3) || "";
+        const seite = alt.filter(z => z.id > cursor).slice(0, 1000);
+        seiten.push(seite.length);
+        return Response.json(seite);
+      }
+      default:
+        return Response.json([]);
+    }
+  });
+  let meldung;
+  const result = await A.verarbeite({ modus: "betrieb", befunde: [B.terminal],
+    jetzt: new Date("2026-12-27T08:12:00Z"), env, sleep: async () => {},
+    fetch: async (ziel, opts) => {
+      assert.equal(ziel, URL_ZIEL);
+      meldung = JSON.parse(opts.body);
+      return { ok: true, status: 200 };
+    } });
+  assert(gesamtGelesen && wiedervorlage);
+  assert.equal(result.art, "tagesstand");
+  assert.match(meldung.text, /2575 historisch, 1 noch zu prüfen/);
+  assert.doesNotMatch(meldung.text, /2576 historisch/);
+  assert.deepEqual(seiten, [1000, 1000, 577, 0]);
+
+  const ausgeschieden = historischeFehler(3001).slice(alt.length);
+  for (const zeile of ausgeschieden) zeile.last_error = "titel-only: synthetisch";
+  alt.push(...ausgeschieden);
+  seiten.length = 0;
+  assert.equal((await A.verarbeite({ modus: "betrieb", befunde: [B.terminal], stand: result.stand,
+    jetzt: new Date("2026-12-28T08:12:00Z"), sende: async report => {
+      meldung = report;
+      return { sent: true };
+    } })).art, "tagesstand");
+  assert.deepEqual(seiten, [1000, 1000, 1000, 1]);
+  assert.match(meldung.text, /historischer Bestand nicht bestätigt, 1 noch zu prüfen, 0 gesperrt, 0 extern blockiert/);
+  assert.doesNotMatch(meldung.text, /\d+ historisch|Heute nichts Eiliges/);
 });
 
 test("Jeder neue kritische Fall meldet sich sofort, auch nach einem Alarm am selben Tag, und nur einmal", async () => {
@@ -70,7 +204,7 @@ test("Jeder neue kritische Fall meldet sich sofort, auch nach einem Alarm am sel
   assert.equal(alarm.state, "neue-stoerung"); assert.equal(alarm.severity, "kritisch");
   assert.deepEqual(alarm.healthBlockers, [B.terminal]);
   assert.deepEqual(alarm.healthWarnings, [B.casOffen, B.queueKritisch].sort(), "Bekanntes bleibt genannt");
-  assert.match(alarm.text, /🔴 Aufgaben sind endgültig gescheitert \(3 neu, 2541 insgesamt offen\)\./);
+  assert.match(alarm.text, /🔴 Aufgaben sind endgültig gescheitert \(3 neu seit 22\.12\.26, 09:10 Uhr \(bis 22\.12\.26, 10:10 Uhr\), 2541 historisch/);
 
   // Dieselben Fälle: keine Wiederholung.
   for (const zeit of ["2026-12-22T09:42:00Z", "2026-12-22T10:12:00Z"]) assert.equal((await w.lauf(zeit, ALT)).art, null);
@@ -169,7 +303,7 @@ test("Verpasste Fälle gehen auch bei Altbestand, am Folgetag und bei gekürztem
   assert.equal((await alt.lauf("2026-12-22T09:12:00Z", ALT)).art, "nachmeldung");
   assert.match(alt.gesendet[1].text, /noch nicht gemeldet werden:\n🔴 Aufgaben sind endgültig gescheitert \(zuerst 22\.12\.26, 09:42 Uhr\)\.\n/);
   assert.equal(alt.gesendet[1].text.split("zuerst").length, 2, "Altbestand ist älter und trägt keinen Zeitpunkt");
-  assert.match(alt.gesendet[1].text, /weiter offen:\n[^]*🟡 Aufgaben sind endgültig gescheitert \(2541 insgesamt offen\)/, "der offene Altbestand bleibt genannt");
+  assert.match(alt.gesendet[1].text, /Schon bekannte Befunde:\n[^]*🟡 Aufgaben sind endgültig gescheitert \([^\n]*2541 historisch/, "der Altbestand bleibt genannt");
   // Besteht oder wiederholt sich die Störung, nennt die neue Meldung den ersten Zeitpunkt.
   const morgen = welt({ modus: "morgen", antwort });
   ok = false; await morgen.lauf("2026-12-22T06:36:00Z", [B.ausgabeFehlt]); await morgen.lauf("2026-12-22T07:36:00Z", [B.ausgabeFehlt]);
@@ -257,7 +391,7 @@ test("Jede Meldung sagt mit Farbe und einfachen Worten, was los ist und was zu t
   w.neueFaelle[B.terminal] = ["2026-12-22T09:00:00Z"];
   await w.lauf("2026-12-22T09:12:00Z", [B.lease, B.terminal]);
   assert.equal(w.gesendet[0].text, ["🔴 HELMUT Technik: 2 neue Probleme", "",
-    "Was ist los?", "🔴 Aufgaben sind endgültig gescheitert (1 neu, 2541 insgesamt offen).", "Das heißt: Einzelne Nachrichten können fehlen.", "",
+    "Was ist los?", "🔴 Aufgaben sind endgültig gescheitert (1 neu seit 21.12.26, 10:12 Uhr (bis 22.12.26, 10:10 Uhr), 2541 historisch, 0 noch zu prüfen, 0 gesperrt, 0 extern blockiert).", "Das heißt: Einzelne Nachrichten können fehlen.", "",
     "🟡 Eine Aufgabe wurde nicht sauber beendet.", "Das heißt: Einzelne Nachrichten können fehlen.", "",
     "Was tun?", "Mach einen Screenshot und schick ihn heute noch deiner KI. Schreib dazu: „Bitte prüfen und beheben.“", "",
     "Für deine KI (HELMUT, 22.12.26, 10:12 Uhr):", "auftraege-terminal-offen, lease-abgelaufen"].join("\n"));
