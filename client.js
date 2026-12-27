@@ -11777,14 +11777,14 @@ function draftProvenanceLabel(source, hasValidDraft) {
   return "Entwurf · vor Veröffentlichung prüfen";
 }
 
-async function confirmOfficeDraftForegroundAccess(context) {
+async function confirmOfficeDraftForegroundAccess(context, check) {
   const session = await fetchAuthState();
-  if (!privateAccessIsCurrent(context)) return;
+  if (!privateAccessIsCurrent(context) || check.again) return;
   if (!session && !authState) {
     // Im Pilotmodus muss der geschützte Startleser das Mandat bestätigen.
     const response = await fetchWithTimeout(`/api/app/start?${apiScopeQuery()}`, { cache: "no-store" }, 6000);
     const start = response.ok ? await response.json() : null;
-    if (privateAccessIsCurrent(context) && start?.profile?.id !== context.mandateId) renderPilotAccess();
+    if (privateAccessIsCurrent(context) && !check.again && start?.profile?.id !== context.mandateId) renderPilotAccess();
     return;
   }
   const user = session?.user;
@@ -11793,22 +11793,42 @@ async function confirmOfficeDraftForegroundAccess(context) {
     renderLogin();
     return;
   }
-  const allowed = session.allowedPoliticians === "all" ? session.profiles?.some(p => p.id === context.mandateId)
-    : Array.isArray(session.allowedPoliticians) && session.allowedPoliticians.includes(context.mandateId);
-  if (!allowed || (user.role === "abgeordneter" && user.politicianId !== context.mandateId)) {
+  const allowed = session.allowedPoliticians === "all" ? session.profiles?.map(p => p.id) : session.allowedPoliticians;
+  const mandates = Array.isArray(allowed)
+    ? allowed.filter(id => id && (user.role !== "abgeordneter" || id === user.politicianId)) : [];
+  if (mandates.includes(context.mandateId)) return;
+  if (!mandates.length) {
     renderNoMandateState();
+    return;
   }
+  // Das alte Mandat sofort räumen. Die normale Startauflösung wählt aus den
+  // verbliebenen Zuweisungen und bestätigt den neuen Stand serverseitig.
+  invalidatePrivateAccess();
+  if (currentView === "office-detail") currentView = "office";
+  await loadBriefing({ readOnly: true });
 }
 
 function recheckOfficeDraftOnForeground() {
   const context = privateAccessContext();
-  if (!privateAccessIsCurrent(context) || officeDraftForegroundCheck) return;
-  const check = confirmOfficeDraftForegroundAccess(context).catch(error => {
+  if (!privateAccessIsCurrent(context)) return;
+  if (officeDraftForegroundCheck) {
+    officeDraftForegroundCheck.again = true;
+    return;
+  }
+  // Alle Rückkehren während einer Prüfung benötigen zusammen einen frischen
+  // Folgeabruf. Der Entwurf wartet auf dieselbe Promise bis zum letzten Abruf.
+  const check = { again: false, promise: null };
+  officeDraftForegroundCheck = check;
+  check.promise = (async () => {
+    do {
+      check.again = false;
+      await confirmOfficeDraftForegroundAccess(context, check);
+    } while (check.again && privateAccessIsCurrent(context));
+  })().catch(error => {
     if (privateAccessIsCurrent(context)) renderStartFailure(error);
   }).finally(() => {
     if (officeDraftForegroundCheck === check) officeDraftForegroundCheck = null;
   });
-  officeDraftForegroundCheck = check;
 }
 
 async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
@@ -11843,7 +11863,7 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     if (!stillAssigned()) return;
     // Eine bereits autorisierte Antwort kann nach einem Logout im zweiten Tab
     // eintreffen. Erst nach der Vordergrundprüfung darf sie in Anzeige und Cache.
-    if (officeDraftForegroundCheck) await officeDraftForegroundCheck;
+    if (officeDraftForegroundCheck) await officeDraftForegroundCheck.promise;
     if (!stillAssigned()) return;
     if (result.aiEnabled && result.bueroQuellenbindung !== decision.bueroQuellenbindung) {
       officeDraftErrors[key] = "anlass-nicht-verfuegbar";
@@ -11859,7 +11879,7 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     try { localStorage.setItem(cacheKey, JSON.stringify(officeDrafts)); } catch (_) {}
   } catch (_) {
     if (stillAssigned()) {
-      if (officeDraftForegroundCheck) await officeDraftForegroundCheck;
+      if (officeDraftForegroundCheck) await officeDraftForegroundCheck.promise;
       if (stillAssigned()) officeDraftErrors[key] = "ki-fehler";
     }
   } finally {

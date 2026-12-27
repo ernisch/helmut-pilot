@@ -14,7 +14,8 @@ function clientFunction(name) {
   assert(end > start, `Funktionsende fehlt: ${name}`);
   return source.slice(start, end + 2);
 }
-const functions = ["loadBriefing", "fetchAuthState", "privateAccessContext", "privateAccessIsCurrent", "privateAccessChanged",
+const functions = ["loadBriefing", "fetchAuthState", "resolveAllowedActiveId", "userRole",
+  "privateAccessContext", "privateAccessIsCurrent", "privateAccessChanged",
   "isPrivateApi", "assertPrivateMutationAllowed", "bindPrivateResponseBody", "guardPrivateResponse",
   "fetchWithTimeout", "prepareRequestOptions", "needsCsrfToken", "getCsrfToken",
   "decisionEntityId", "isValidDraft", "generateStatementWithBackend", "officeDraftCacheKey",
@@ -65,7 +66,6 @@ function fixture(latencyMs, baseline = false) {
     profileEditorSaving: false, profileEditorHasChanges: () => false,
     sanitizePoliticianId: id => id, lastKnownPoliticianId: () => s.activePoliticianId,
     isPreviewModeParam: () => false,
-    resolveAllowedActiveId: () => s.activePoliticianId, userRole: () => "user",
     loadCachedStartPayload: () => null, saveCachedStartPayload: () => {},
     // Synthetischer Startstand, derselbe Profil-/Belegstand bei jeder Antwort.
     applyStartPayload: ({ profile, briefing }) => { s.profile = profile; s.briefing = briefing; },
@@ -77,7 +77,7 @@ function fixture(latencyMs, baseline = false) {
     previewMode: false, currentView: "office-detail", decisions: [decision],
     selectedOfficeDraft: { decision, format, text: "" }, officeDrafts: {}, officeDraftErrors: {},
     officeDraftsGenerating: false, officeDraftForegroundCheck: null, officeDraftGeneratingKey: "", officeShareFallbackKey: "",
-    window: { location: { href: "https://app.example.test/" }, setTimeout: schedule,
+    window: { location: { href: "https://app.example.test/", search: "" }, setTimeout: schedule,
       clearTimeout: id => { timers = timers.filter(timer => timer.id !== id); } },
     localStorage: { getItem: () => null, setItem: (key, value) => saved.push({ key, value }) },
     navigator: { share: async value => { shared.push(value); } },
@@ -90,15 +90,18 @@ function fixture(latencyMs, baseline = false) {
     uiIcon: () => "", escapeHtml: value => String(value), escapeAttribute: value => String(value),
     communicationError: null,
     fetch: (url, options = {}) => {
-      const pathname = new URL(url, s.window.location.href).pathname;
-      const method = options.method || "GET"; requests.push({ pathname, method });
+      const requestUrl = new URL(url, s.window.location.href);
+      const pathname = requestUrl.pathname;
+      const method = options.method || "GET"; requests.push({ pathname, method, mandateId: requestUrl.searchParams.get("politicianId") });
       if (pathname === "/api/security/csrf" && method === "GET") return Promise.resolve(response({ token: "offline-csrf" }));
       if (pathname === "/api/auth/session" && method === "GET") {
         assert.equal(options.cache, "no-store");
+        const session = structuredClone(s.sessionResponse);
+        const error = s.sessionError;
         const reply = (resolve, reject) => {
-          if (s.sessionError) reject(s.sessionError);
-          else if (s.sessionResponse === null) resolve({ ...response(""), headers: new Headers({ "content-type": "text/html" }) });
-          else resolve(response(s.sessionResponse));
+          if (error) reject(error);
+          else if (session === null) resolve({ ...response(""), headers: new Headers({ "content-type": "text/html" }) });
+          else resolve(response(session));
         };
         if (s.sessionDelay) return new Promise((resolve, reject) => schedule(() => reply(resolve, reject), s.sessionDelay));
         return new Promise(reply);
@@ -128,6 +131,10 @@ function fixture(latencyMs, baseline = false) {
     s.privateAccess = false; ++s.privateAccessGeneration;
     s.selectedOfficeDraft = null; s.officeDrafts = {}; s.officeDraftsGenerating = false;
     views.push(state);
+  };
+  s.invalidatePrivateAccess = () => {
+    showAccessState("Zugriff zurückgesetzt");
+    s.activePoliticianId = ""; s.currentUser = null; s.profile = null; s.decisions = [];
   };
   s.renderLogin = () => showAccessState("Anmeldung");
   s.renderPilotAccess = () => showAccessState("Pilotzugang");
@@ -216,12 +223,47 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     assert.equal(f.postCount(), 1);
     assert.equal(f.requests.filter(r => r.pathname === "/api/auth/session").length, 1);
   });
+  await test("Zweite Rückkehr während einer offenen Sitzungsprüfung sperrt Altantwort nach Logout", async () => {
+    const f = fixture(15000), { pending } = await f.start();
+    await f.advance(13000);
+    f.s.sessionDelay = 4000;
+    f.returnToTab();
+    await f.advance(14000);
+    f.s.sessionResponse = { authenticated: false };
+    f.returnToTab();
+    await f.advance(17001);
+    noPublishedDraft(f);
+    assert.equal(f.requests.filter(r => r.pathname === "/api/auth/session").length, 2);
+    await f.advance(21001); await pending;
+    noPublishedDraft(f);
+    assert.equal(f.views.at(-1), "Anmeldung");
+    assert.equal(f.postCount(), 1);
+  });
+  await test("Entzug von Mandat A lädt verbleibendes Mandat B über den normalen Startpfad", async () => {
+    const f = fixture(15000);
+    const a = { id: "tenant-offline" }, b = { id: "tenant-b" };
+    f.s.currentUser = { ...f.s.currentUser, role: "referent", politicianId: null };
+    f.s.authState = { authenticated: true, user: f.s.currentUser, allowedPoliticians: [a.id, b.id], profiles: [a, b] };
+    f.s.window.location.search = `?politicianId=${a.id}`;
+    const { pending } = await f.start();
+    await f.advance(13000);
+    f.s.sessionResponse = { ...f.s.authState, allowedPoliticians: [b.id], profiles: [b] };
+    f.s.startProfile = b;
+    f.returnToTab();
+    await f.advance(15001); await pending;
+    noPublishedDraft(f);
+    assert.equal(f.s.profile?.id, b.id);
+    assert.equal(f.s.activePoliticianId, b.id);
+    assert.deepEqual(f.requests.filter(r => r.pathname === "/api/app/start").map(r => r.mandateId), [b.id]);
+    assert(!f.views.includes("Kein Mandat"));
+    assert.equal(f.postCount(), 1);
+  });
   await test("Tab-Rückkehr beim laufenden Büroentwurf: ein POST, sichtbare Wartezeit und anschließend der Entwurf", async () => {
     const f = fixture(15000), { pending } = await f.start();
     await f.advance(13000);
     const binding = f.s.officeDraftBinding(f.decision, f.format);
     f.s.sessionDelay = 4000;
-    f.returnToTab(); f.returnToTab();
+    f.returnToTab(); f.returnToTab(); f.returnToTab();
     await flush();
     assert.equal(f.s.officeDraftBinding(f.decision, f.format), binding);
     assert.equal(f.s.officeCardStatus(f.decision, f.format), "Wird vorbereitet");
@@ -234,12 +276,15 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     assert.equal(f.completed(), 1);
     assert.equal(f.s.officeCardStatus(f.decision, f.format), "Wird vorbereitet");
     noPublishedDraft(f);
-    await f.advance(17001); await Promise.all([pending, repeated]);
+    await f.advance(17001);
+    noPublishedDraft(f);
+    assert.equal(f.requests.filter(r => r.pathname === "/api/auth/session").length, 2);
+    await f.advance(21001); await Promise.all([pending, repeated]);
     assert.equal(f.saved.length, 1);
     assert.equal(f.s.officeCardStatus(f.decision, f.format), "Entwurf bereit");
     assert(f.views.at(-1).includes(TEXT));
     f.returnToTab();
-    await f.advance(21002);
+    await f.advance(25002);
     assert.equal(f.requests.filter(r => r.pathname === "/api/app/start").length, 1, "Nächste Rückkehr lädt wieder");
     assert(f.views.at(-1).includes(TEXT));
     assert.equal(f.postCount(), 1);
