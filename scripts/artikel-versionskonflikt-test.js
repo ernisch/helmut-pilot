@@ -1324,10 +1324,24 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     const row = D.toRawDocumentRow(original), alt = D.toRawDocumentRow(suche);
     w.items = [original]; w.kanonisch.set(alt.id, alt);
     w.archiv.set(key(row), row); w.archiv.set(key(alt), alt);
-    const abruf = await w.run();
+    const stand = R.standHash(row);
+    const schluesselEingaben = [];
+    const hash = require("node:crypto").Hash.prototype;
+    const update = hash.update;
+    hash.update = function (wert, ...optionen) {
+      if (wert === row.id || wert === `${row.id}:${stand}`) schluesselEingaben.push(wert);
+      return update.call(this, wert, ...optionen);
+    };
+    let abruf;
+    try { abruf = await w.run(); }
+    finally { hash.update = update; }
     A.equal(abruf.abrufErgebnis.art, "rohfassungen");
     const [job] = w.q.alle();
-    A.deepEqual(job.payload.quellenstaende, { [row.id]: R.standHash(row) });
+    A.deepEqual(job.payload.quellenstaende, { [row.id]: stand });
+    A.equal(job.idempotency_key, P.einzelArtikelAuftrag({ id: row.id, stand }).idempotencyKey);
+    A.deepEqual(abruf.abrufErgebnis.analyse, [{ rohId: row.id, stand, jobId: job.id }]);
+    A.deepEqual(schluesselEingaben, [row.id, `${row.id}:${stand}`],
+      "Versionsgebundener Einzelauftrag berechnet nur seine beiden Schlüsselanteile");
     const gelesen = [];
     const verstehen = () => P.HANDLER.document_understanding(job, {
       ...w.deps, env: { ...env, HELMUT_VERSTEHEN_CAS: "on" }, budget: null,
