@@ -1048,6 +1048,28 @@ audit/                                        # historische Auditberichte (kein 
 | Zentrale Dokumentation und Prüfplan | `scripts/current-state-groesse-test.js`, `scripts/ci-pruefplan-test.js`, `scripts/bereichsauswahl-test.js` |
 
 
+### Lokaler Zwischenstand der Wartbarkeits-Zusammenführung
+
+Basis ist der lokale DB-/Wartbarkeitskandidat `b7977c91`. Die UI-Bausteine
+`client.js` und `styles.css` stehen noch aus. Zeilen vor und nach den
+Fachänderungen zählen ab diesem Kandidaten.
+
+| Datei | Zeilen | Fachgrenze und Grund | Gezielte Nachweise |
+|---|---:|---|---|
+| `server.js` | 10.640 → 10.477 | 164 unveränderte Projektionszeilen in `briefing-kompaktausgabe.js` (167 Zeilen). Der HTTP-Lesepfad ruft die reine Projektion auf. Routen und 23 Exporte bleiben bestehen. | Frische 70, Quellenparallelität 2, Büro 88, Quellenpflicht 28, Auslieferung 54, App-Ausfall 26 |
+| `storage.js` | 12.454 → 12.457 | Preisprovenienz verwendet einen Override-Parse pro Aufruf. Ausgabe-, Quellen- und Transportmodule unverändert. Die DB-Basis enthält den vorgesehenen zusätzlichen KO-Export (337 Fassade-Keys). | Kosten 129, Tarif 3, Budget 30, Nutzung 44, Transport 31+10, Tenant-JWT 30, Auth-Teilpatch 28, Auslieferung 54 |
+| `scalable-pipeline.js` | 4.928 → 4.927 | Wirkungslose Endbedingung der Auftragsschleife entfernt. Claim, Lease, Quittung und 67 Exporte bleiben bestehen. | Queue-Quittung 67, Zeitbudget 19 |
+| `understanding.js` | 3.953 → 3.946 | Ungenutzten Import und lokale Hash-Doppelung entfernt. Gemeinsame Bindung an `quellen-lektuerebeleg.js`. | Anbieter-Fachpfad 72 am gemeinsamen Stand |
+| `scheduler.js` | 3.621 → 3.618 | Zwei ungenutzte Helfer entfernt, gemeinsame feste Liste für beide Relevanzchecks. | Anbieter-Fachpfad 72 am gemeinsamen Stand |
+| `crawler.js` | 2.240 → 2.244 | Vorhandene Parser- und Transportbindungen zusammengeführt. RSS-Helfer werden einmal pro erkanntem Feed aufgelöst. Die Anbieter-Suite prüft den tatsächlichen Abrufweg. | Anbieter-Fachpfad 72 am gemeinsamen Stand |
+
+Sechs SQL-Blobs und die KO-/Retention-Schutzpfade sind bytegleich zur Basis.
+Für OP-03 wurde die bestehende synthetische Fixture um die echte, bereits
+eingecheckte DIP-Sammelabfrage und einen festen Zeitpunkt im Frischefenster
+ergänzt. Der vorherige Abbruch am DIP-Leser ist reproduziert. Die Gegenprobe
+mit lokalem GoTrue und PostgREST besteht 11 Prüfgruppen. Die vollständige
+geschützte Abnahme folgt am zusammengeführten Stand mit UI.
+
 ## 13 · Lokaler Profilhash Übergang (13.09.2026, noch nicht veröffentlicht)
 
 `lib/helmut/briefing-profilkontext.js` kapselt eine getrennte Neuanlage für unvollständige Vertrag1 Tagesbelege bei erweitertem Profilhash. Vorgänger bleibt erhalten; Nachfolger liegt im bestehenden Slotmandatsbriefing unter einem durch aktuellen Profilhash bestimmten Schlüssel. Explizite aktuelle Fachbasis ist zwingend. Speicherleser und aktueller App Nachweis prüfen Vorgänger, Inhalt und vollständige Fachbindung. Historischer Abruf bleibt getrennt. Der private Archivexport prüft nur Belegstruktur und Fachkontext, keine neue Fachabnahme am Vollprofil. Kein zusätzlicher automatischer Start, keine Migration. Insert mitignore-duplicates und strenges Rücklesen sind keine atomare Sperre über beide Zeilen. Details und Veröffentlichungsvoraussetzungen im [kanonischen Betriebsbeleg](betrieb/500-lage-quellenfenster-2026-09-13.md).

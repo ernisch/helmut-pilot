@@ -92,6 +92,15 @@ Nur nach Betreiberfreigabe.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
 
+**Lokale Wartbarkeits-Zusammenführung.** Auf dem separaten Arbeitsbranch
+`orchestrator/helmut-regressionen/root-9-wartbarkeit-gesamt` liegen die sechs
+Backend-/Quellenbausteine samt geprüfter OP-03-Fixture auf `b7977c91`.
+[Matrix und Prüfnachweise](ARCHITECTURE.md#lokaler-zwischenstand-der-wartbarkeits-zusammenführung).
+Nächster Schritt ist die Integration der getrennten UI-Beiträge. Danach
+einmal den geschützten Voll- und Siebentagesnachweis am gemeinsamen Kopf
+ausführen. Die Freigaben für DB-Schreibwege, Produktivübernahme und
+Kundenübergabe bleiben separat.
+
 ## Am Ende jeder Aufgabe
 
 Diese Seite im selben PR wie die Arbeit (bei Unterbrechung sofort) aktualisieren: Erledigtes streichen, Arbeitsstand, betroffenen Branch/Commit, offene Änderungen, Prüfergebnisse, Blocker und nächsten konkreten Schritt eintragen. So formulieren, dass eine andere KI die Arbeit ohne Kenntnis vorheriger Chatverläufe übernehmen kann. Keine langen Berichte oder doppelten Statuslisten; Details in verlinkte Belege auslagern, Seite kompakt halten. Dieselben Dateien nicht parallel bearbeiten.
