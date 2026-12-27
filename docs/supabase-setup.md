@@ -1,63 +1,53 @@
-# Supabase Setup fuer Helmut
+# Supabase und lokale Einarbeitung
 
-## 1. Tabelle anlegen
+## Lokaler Einstieg
 
-In Supabase:
+Für den Einstieg einen getrennten Checkout mit leerem lokalem Bestand oder
+synthetischen Testdaten verwenden. Die lokale `.env.local` bleibt frei von
+produktiven Zugangsdaten. Der [kanonische Schutzstarter](betrieb/lokaler-production-schutz.md#4--der-starter)
+entfernt Produktionskennungen aus der Kindumgebung, erzwingt lokalen
+Dateispeicher und `HELMUT_SOURCE_MODE=off` und lädt den lokalen Netzschutz.
 
-1. Links auf **SQL Editor** gehen.
-2. **New query** oeffnen.
-3. Inhalt aus `supabase/schema.sql` einfuegen.
-4. **Run** klicken.
+Den exportierten HTTP-Handler im Projektverzeichnis starten. Der Server
+lauscht ausschließlich auf IPv4-Loopback (`127.0.0.1`):
 
-Die Tabelle heisst danach:
-
-`public.helmut_store`
-
-Sie speichert den aktuellen Helmut V1 Store persistent als JSONB.
-
-## 2. Environment Variables setzen
-
-In Supabase:
-
-1. **Settings**
-2. **API**
-3. Kopiere:
-   - Project URL
-   - service_role key
-
-In die geschützte Hetzner-Dienstumgebung des jeweiligen Dienstes eintragen (root-eigene Env-Datei, zum Beispiel `/etc/helmut/app.env`; früher Vercel Environment Variables, seit 14.12.2026 abgelöst). Änderungen an Production sind freigabepflichtig:
-
-```txt
-HELMUT_STORAGE_BACKEND=supabase
-SUPABASE_URL=<deine Supabase Project URL>
-SUPABASE_SERVICE_ROLE_KEY=<dein service_role key>
+```sh
+PORT=3344 node scripts/lokal.js -- node -e '
+  const http = require("node:http");
+  const handler = require("./server.js");
+  const port = Number(process.env.PORT);
+  http.createServer(handler).listen(port, "127.0.0.1", () => {
+    console.log("HELMUT: http://127.0.0.1:" + port + "/");
+  });
+'
 ```
 
-Wichtig:
+Die Startseite in einem zweiten Terminal lesen:
 
-Der `SUPABASE_SERVICE_ROLE_KEY` gehoert nur in die geschuetzten Hetzner-Dienstumgebungen und lokal in `.env.local`.
-Er darf nicht im Browser, in GitHub oder im Chat landen.
-
-## 3. Lokal testen
-
-In `.env.local` dieselben Werte setzen:
-
-```txt
-HELMUT_STORAGE_BACKEND=supabase
-SUPABASE_URL=<deine Supabase Project URL>
-SUPABASE_SERVICE_ROLE_KEY=<dein service_role key>
+```sh
+curl -fsS http://127.0.0.1:3344/
 ```
 
-Danach lokal mit dem bestehenden Server starten:
+Die Antwort ist HTTP 200 mit der HELMUT-Startseite. Beenden mit Strg+C.
+Für gezielte Start- und Prüfstandstests aus dem Projektverzeichnis:
 
-```bash
-node server.js
+```sh
+node scripts/lokal.js -- node scripts/app-start-ausfall-test.js
+node scripts/lokal.js -- node scripts/helmut-lokal-test.js
 ```
 
-Dann einmal ausloesen:
+Fehlen im frischen Checkout die Node-Abhängigkeiten für die Tests, installiert
+`npm ci` die Versionen aus dem vorhandenen Lockfile. Wer den isolierten
+PostgreSQL-/PostgREST-Prüfstand braucht, beginnt mit `node scripts/helmut-lokal.js doctor`
+und folgt dem [Voraussetzungs- und Bedienpfad](betrieb/lokale-produktionsumgebung-20261209.md#bedienung).
+Bei fehlenden Werkzeugen oder fehlender Netzsperre dort den Vorflug klären.
 
-```txt
-/api/pipeline/run
-```
+## Historisches V1-Schema und gehosteter Betrieb
 
-Wenn alles passt, werden Crawl-Ergebnisse, Briefings, Aufgaben, Profil und Signale in Supabase gespeichert.
+[`supabase/schema.sql`](../supabase/schema.sql) beschreibt unter anderem den
+historischen JSONB-Speicher `public.helmut_store`. Die lokale Einarbeitung oben
+kommt ohne SQL und ohne gehostete Einrichtung aus.
+
+Die gehostete Einrichtung und Änderungen an Schema oder Dienstkonfiguration
+brauchen eine eigene Freigabe. Die Zuordnung zu den geschützten
+Hetzner-Dienstumgebungen steht im [Env-Inventar](betrieb/env-inventar.md).
