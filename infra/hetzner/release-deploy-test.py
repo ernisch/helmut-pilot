@@ -532,8 +532,11 @@ class ReleasePathsTest(unittest.TestCase):
         self.assertFalse(deployment.changed(old, ci, *deploy.APP.paths))
         report = deploy.ReleaseReports(deploy.Release(deployment), Mock())
         self.assertEqual(report.status(ci, ci)[0], "inactive")
+        app_only = commit(("client.js",), "App-only")
+        self.assertTrue(deployment.changed(ci, app_only, *deploy.APP.paths))
+        self.assertFalse(deployment.changed(ci, app_only, *deploy.worker.INPUTS))
 
-        previous = ci
+        previous = app_only
         for name in runtime:
             with self.subTest(path=name):
                 target = commit((name,), name)

@@ -102,6 +102,7 @@ async function main() {
     const commit = "a".repeat(40);
     const env = { ...ENV, HELMUT_SOURCE_MODE: "", HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_EXEC_LOCATION: "hetzner-de",
       HELMUT_COMMIT_SHA: commit };
+    const instanz = "1".repeat(12);
     const zeiten = ["21:15:07", "21:30:05", "21:45:04", "22:00:06", "22:15:06", "22:30:06", "22:45:06"];
     const alt = tagesLauf("cron-crawl-20261227210000-test", Date.parse("2026-12-27T21:00:00Z"),
       "success", { finishedAt: "2026-12-27T21:00:19Z" });
@@ -150,7 +151,7 @@ async function main() {
       },
       lauf: () => w.gate(() => assert.fail("Keine Arbeit bei leerer Queue"), null, true),
       log: () => {}, retention: async () => assert.fail("Keine Retention"),
-      speichereQuellenstatus: args => require("../lib/helmut/quellen-leerlauf").schreibe({ ...args, env, request })
+      speichereQuellenstatus: args => require("../lib/helmut/quellen-leerlauf").schreibe({ ...args, env, request, instanz })
     });
     assert.equal(w.arbeit, 0);
     assert.equal(w.reservierungen, 0);
@@ -161,7 +162,9 @@ async function main() {
     const kritisch = ["auftraege-terminal-offen", "warteschlange-kritisch"];
     const veraltet = ["auftraege-terminal-offen", "quellenlauf-veraltet", "warteschlange-kritisch"];
     const beobachte = async ({ zeit = datum("22:42:00"), release = commit, crawl = alt,
-      lese = request, pruefe = () => w.pruefe(env, true), konfig = env } = {}) => {
+      lese = request, pruefe = () => w.pruefe(env, true), konfig = env,
+      leseWorker = () => ({ version: 1, commit: release, instanz, gestartetMs: Date.parse(datum("20:55:00")),
+        beobachtetMs: Date.parse(datum("22:40:00")) }) } = {}) => {
       w.setze(zeit);
       return (await monitor.lese({
         now: new Date(zeit),
@@ -173,7 +176,7 @@ async function main() {
         leseLauf: async () => ({ ok: true, laeufe: { "warteschlange-crawl": {
           startedAt: crawl.startedAt, createdAt: crawl.finishedAt, status: crawl.status, abschlussUnauffaellig: true },
           "warteschlange-pipeline": null } }),
-        leseQuellenleerlauf: jetztMs => leerlauf.bestaetigt({ jetztMs, release, request: lese, env: konfig, pruefe })
+        leseQuellenleerlauf: jetztMs => leerlauf.bestaetigt({ jetztMs, leseWorker, request: lese, env: konfig, pruefe })
       })).befunde;
     };
     istwert = undefined;
@@ -196,14 +199,14 @@ async function main() {
       veraltet, "Ein erst nach dem Bedarfsentscheid fälliger Auftrag erhält die Warnung");
     w.offen = w.faellig = [];
     assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Neuer Slot ohne passenden Beleg");
-    assert.equal(await leerlauf.schreibe({ env, request, startMs: Date.parse(datum("22:30:07")),
+    assert.equal(await leerlauf.schreibe({ env, request, instanz, startMs: Date.parse(datum("22:30:07")),
       jetztMs: Date.parse(datum("22:30:08")), ergebnis: null }), true);
     assert.deepEqual(await beobachte(), veraltet, "Unbekannter erneuter Ausgang im selben Slot bleibt sichtbar");
-    assert.equal(await leerlauf.schreibe({ env, request, startMs: Date.parse(datum("22:30:01")),
+    assert.equal(await leerlauf.schreibe({ env, request, instanz, startMs: Date.parse(datum("22:30:01")),
       jetztMs: Date.parse(datum("22:30:02")), ergebnis: {
         uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } }), true);
     assert.deepEqual(await beobachte(), veraltet, "Ein verspäteter älterer Schreibvorgang überholt den neuen Befund nicht");
-    await leerlauf.schreibe({ env, request, startMs: Date.parse(datum("22:30:09")), jetztMs: Date.parse(datum("22:30:10")),
+    await leerlauf.schreibe({ env, request, instanz, startMs: Date.parse(datum("22:30:09")), jetztMs: Date.parse(datum("22:30:10")),
       ergebnis: { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } });
     assert.deepEqual(await beobachte(), veraltet, "Neustart im selben Slot hebt eine bereits bekannte Störung nicht auf");
     const abbruch = new AbortController();
@@ -214,9 +217,11 @@ async function main() {
     assert.equal(geschriebenNachAbbruch, false);
     istwert = undefined;
     const std = Date.parse("2026-10-25T00:15:07Z");
-    await leerlauf.schreibe({ env, request, startMs: std, jetztMs: std,
+    await leerlauf.schreibe({ env, request, instanz, startMs: std, jetztMs: std,
       ergebnis: { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } });
-    assert.equal(await leerlauf.bestaetigt({ jetztMs: Date.parse("2026-10-25T01:15:12Z"), env, release: commit, request }),
+    assert.equal(await leerlauf.bestaetigt({ jetztMs: Date.parse("2026-10-25T01:15:12Z"), env, request,
+      leseWorker: () => ({ version: 1, commit, instanz, gestartetMs: std - 900000,
+        beobachtetMs: Date.parse("2026-10-25T01:15:10Z") }) }),
       false, "Die zweite 02:15-Uhr-Stunde übernimmt keinen Status aus der ersten");
   });
 

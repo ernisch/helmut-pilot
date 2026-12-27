@@ -49,17 +49,22 @@ Der bereinigte Hostbeleg bestätigt 22:15 bis 23:45 sieben reguläre Entscheidun
 bisherige Alarmtext verwechselte die alte Startquittung mit ausgebliebenen
 Abrufen. Die belegte Leerlauffolge begann vor der OP-03-Umstellung um 23:37 Uhr.
 Der lokale Fix speichert pro Store eine überschreibbare Zeile in `helmut_store`
-mit Version, Ort, Release, UTC-Viertelstunde, Entscheidungszeit und Status.
+mit Version, Ort, Worker-Release und Instanz, UTC-Viertelstunde, Entscheidungszeit und Status.
 Ein regulärer Tick versucht höchstens ein bedingtes PATCH und bei Nichttreffer
 einen konfliktfreien Insert. Pro UTC-Slot ist höchstens eine Bestätigung plus
 eine Entkräftung speicherbar, bei einer durchlaufenden Worker-Instanz normalerweise
 eine Aktualisierung je zulässigem Slot (93 an einem regulären Berliner Tag).
-Der Insert mit Store-ID `main` hat 242 Bytes JSON beim Leerlaufstatus.
-Der Watch akzeptiert den Nachweis nur im aktuellen Slot mit passendem App-Release,
-Hetzner-Zuständigkeit, erneut lesend belegtem fehlendem Bedarf und ohne fällige
-oder laufende Aufträge. Bei Rollen-/Releasewechsel, Fehler oder fehlendem
-Beleg bleibt die Warnung aktiv. Queue- und Endfehler behalten ihre eigene
-Prüfung. Alarmwortlaut und Quittungen tatsächlicher Läufe bleiben erhalten.
+Ein reines App-Release (etwa `client.js`) lässt den Worker auf seinem Release.
+Der Watch bindet den Nachweis an den separat beobachteten aktiven Container.
+Der bestehende Root-Updater veröffentlicht nur Release, kurze Instanzkennung,
+Start- und Beobachtungszeit nach Docker-Inspect nach
+`/run/helmut-quellenworker-aktiv.json` und entwertet den Beleg vor dem Wechsel.
+Der Watch liest die root-eigene Datei zweimal, auch nach der Bedarfsprüfung.
+Der Beleg gilt höchstens 16 Minuten. Store-Status, Instanz und Startzeit
+müssen zum aktuellen Slot passen. Fehlender Beleg, fällige oder laufende
+Aufträge und unklarer Zustand erhalten den Alarm. Die gesonderte Installation
+des Updater-Nachtrags bedarf der Betreiberfreigabe. Queue- und Endfehler
+behalten ihre eigene Prüfung.
 
 **Regulärer Positivbeleg nach Tageswechsel:** Am 28.12. von 00:00:04 bis
 00:01:14 Uhr Berlin quittierte der Quellenworker auf `eae46f32` erfolgreich

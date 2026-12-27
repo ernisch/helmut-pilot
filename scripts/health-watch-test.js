@@ -646,20 +646,39 @@ test("Alter, Stillstand und manueller Rückweg der Laufquittungen bleiben getren
   }
 });
 
-test("Der private Watch liest nur den releasegebundenen Quellenstatus und aktuelle Fälligkeit", async t => {
-  const commit = "a".repeat(40);
+test("Der private Watch vertraut dem aktiven Worker auch nach einem reinen App-Release", async t => {
+  const commit = "a".repeat(40), instanz = "1".repeat(12), appCommit = "b".repeat(40);
+  const proofPath = "/run/helmut-quellenworker-aktiv.json";
+  const proofFd = -17;
+  const utc = hhmmss => Date.parse("2026-12-27T" + hhmmss + "Z");
+  const belegt = { version: 1, commit, instanz, gestartetMs: utc("20:55:00"), beobachtetMs: utc("22:40:01") };
+  let proof = belegt, uid = 0, dateimodus = 0o644;
+  let status = { commit, instanz }, wechselNachBedarf = false;
   const oldExecutor = process.env.HELMUT_CRAWL_EXECUTOR;
   process.env.HELMUT_CRAWL_EXECUTOR = "hetzner";
   t.after(() => {
     if (oldExecutor === undefined) delete process.env.HELMUT_CRAWL_EXECUTOR;
     else process.env.HELMUT_CRAWL_EXECUTOR = oldExecutor;
   });
-  const readFile = fs.readFileSync;
-  t.mock.method(fs, "readFileSync", (file, ...args) =>
-    typeof file === "string" && file.endsWith("/release.env") ? "HELMUT_COMMIT_SHA=" + commit + "\n" : readFile(file, ...args));
+  const { openSync, fstatSync, closeSync, readFileSync } = fs;
+  t.mock.method(fs, "openSync", (file, flags, ...args) => {
+    if (file !== proofPath) return openSync(file, flags, ...args);
+    assert.ok(flags & fs.constants.O_NOFOLLOW);
+    if (!proof) throw Error("synthetisch fehlender Workerbeleg");
+    return proofFd;
+  });
+  t.mock.method(fs, "fstatSync", (fd, ...args) => fd === proofFd
+    ? { uid, mode: dateimodus, nlink: 1, size: 145, isFile: () => true } : fstatSync(fd, ...args));
+  t.mock.method(fs, "closeSync", fd => { if (fd !== proofFd) closeSync(fd); });
+  t.mock.method(fs, "readFileSync", (file, ...args) => {
+    if (file === proofFd) return JSON.stringify(proof);
+    if (typeof file === "string" && file.endsWith("/release.env")) return "HELMUT_COMMIT_SHA=" + appCommit + "\n";
+    return readFileSync(file, ...args);
+  });
   t.mock.method(require("../lib/helmut/quellen-automatik"), "pruefe", async ({ env, ganztags }) => {
     assert.equal(ganztags, true);
     assert.equal(env.HELMUT_SOURCE_MODE, "");
+    if (wechselNachBedarf) proof = null;
     return { erlaubt: false, grund: "automatik-erledigt" };
   });
   const ziel = "https://monitor.example.invalid";
@@ -673,16 +692,39 @@ test("Der private Watch liest nur den releasegebundenen Quellenstatus und aktuel
     assert.equal(url.searchParams.get("id"), "eq." + id);
     assert.equal(url.searchParams.get("limit"), "2");
     return [{ id, updated_at: "2026-12-27T22:30:07Z", data: {
-      version: 1, ort: "hetzner-de", commit, slot: "2026-12-27T22:30:00.000Z",
+      version: 2, ort: "hetzner-de", ...status, slot: "2026-12-27T22:30:00.000Z",
       beobachtetAm: "2026-12-27T22:30:06.000Z", entscheidung: "automatik-erledigt"
     } }];
   });
   const now = new Date("2026-12-27T22:42:00Z");
-  const ergebnis = await lese(deps({ now, leseLauf: () => laufstand(now, { crawl: {
+  const pruefe = () => lese(deps({ now, leseLauf: () => laufstand(now, { crawl: {
     startedAt: "2026-12-27T21:00:00Z", createdAt: "2026-12-27T21:00:19Z"
   } }) }, { supabaseRequest: (url, opts = {}) => supabaseRequest(ziel + url, { method: "GET", ...opts }) }));
-  assert.deepEqual(ergebnis.befunde, []);
+  assert.deepEqual((await pruefe()).befunde, [], "App- und aktiver Worker-Commit dürfen unabhängig wechseln");
   assert.ok(pfade.includes("/rest/v1/helmut_store"));
+  for (const [label, neuerBeleg] of [
+    ["Worker-Wechsel", { ...belegt, commit: "c".repeat(40) }],
+    ["Vorläufer im selben Release", { ...belegt, instanz: "2".repeat(12) }],
+    ["Neustart desselben Containers", { ...belegt, gestartetMs: utc("22:35:00") }],
+    ["Alter Istbeleg", { ...belegt, beobachtetMs: utc("22:25:00") }],
+    ["Fehlender Istbeleg", null],
+    ["Unbekanntes Format", { ...belegt, version: 9 }]
+  ]) {
+    proof = neuerBeleg;
+    assert.deepEqual((await pruefe()).befunde, ["quellenlauf-veraltet"], label);
+  }
+  proof = belegt;
+  uid = 123;
+  assert.deepEqual((await pruefe()).befunde, ["quellenlauf-veraltet"], "Fremder Eigentümer");
+  uid = 0;
+  dateimodus = 0o664;
+  assert.deepEqual((await pruefe()).befunde, ["quellenlauf-veraltet"], "Schreibbarer Beleg");
+  dateimodus = 0o644;
+  proof = { ...belegt, commit: "c".repeat(40), instanz: "3".repeat(12), gestartetMs: utc("22:29:00") };
+  status = { commit: proof.commit, instanz: proof.instanz };
+  assert.deepEqual((await pruefe()).befunde, [], "Erster passender Nachweis nach Worker-Wechsel");
+  wechselNachBedarf = true;
+  assert.deepEqual((await pruefe()).befunde, ["quellenlauf-veraltet"], "Entwertung während der Bedarfsprüfung");
 });
 
 test("Die reguläre Mitternachtsquittung vom 28.12. braucht keinen Leerlaufnachweis", async () => {

@@ -630,7 +630,7 @@ def main():
     try:
         with (STATE / "deploy.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            ok = stage("Worker-Update", worker.Deployment(STATE).run)
+            ok = stage("Worker-Update", worker.Deployment(STATE, proof=worker.WORKER_PROOF).run)
             release = Release(worker.Deployment(STATE))
             ok = stage("Release-Update", release.run) and ok
             stage("GitHub-Status", lambda: report(release))

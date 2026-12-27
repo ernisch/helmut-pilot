@@ -24,6 +24,7 @@ const beobachtet = start + slotMs + 10;
 const schaue = beobachtet + 30_000;
 const tag = "2026-12-27";
 const sha = "a".repeat(40);
+const instanz = "1".repeat(12);
 const env = { HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_CRAWL_EXECUTOR: "hetzner",
   HELMUT_COMMIT_SHA: sha, HELMUT_SUPABASE_STORE_ID: store, HELMUT_QUELLEN_ARBEITSFENSTER: "on" };
 const erledigt = { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" };
@@ -116,7 +117,7 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   }
 
   const write = (zeit, ergebnis = erledigt) =>
-    leerlauf.schreibe({ startMs: zeit, jetztMs: zeit, ergebnis, env, request: protokolliert });
+    leerlauf.schreibe({ startMs: zeit, jetztMs: zeit, ergebnis, env, instanz, request: protokolliert });
   const row = async () => {
     const rows = await request(pfad + "?id=eq." + statusId(store) + "&select=id,data,updated_at");
     assert.equal(rows.length, 1);
@@ -153,7 +154,9 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   await erzeugePlanungsrest({ storeId: replay, request }).sichereManifest(tag, { auftraege: [] });
   const read = ({ jetztMs = schaue, release = sha, storeId = replay, bereitsGeprueft = false } = {}) =>
     leerlauf.bestaetigt({
-      jetztMs, release, env: { ...env, HELMUT_SUPABASE_STORE_ID: storeId }, request: protokolliert,
+      jetztMs, env: { ...env, HELMUT_SUPABASE_STORE_ID: storeId }, request: protokolliert,
+      leseWorker: () => ({ version: 1, commit: release, instanz, gestartetMs: start - slotMs,
+        beobachtetMs: jetztMs - 1000 }),
       pruefe: ({ env, request }) => bereitsGeprueft ? { erlaubt: false, grund: "automatik-erledigt" }
         : pruefeAutomatik({ env, now: () => jetztMs, ganztags: true, deps: { request } })
     });
