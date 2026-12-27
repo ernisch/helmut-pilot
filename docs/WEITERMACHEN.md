@@ -47,12 +47,24 @@ Vorfall belegte reguläre Quellenquittung endete um 22:00:19 erfolgreich.
 Der bereinigte Hostbeleg bestätigt 22:15 bis 23:45 sieben reguläre Entscheidungen
 `automatik-erledigt`. Dabei entstehen keine neuen Prozessquittungen. Der
 bisherige Alarmtext verwechselte die alte Startquittung mit ausgebliebenen
-Abrufen. Die lokale Regression sichert die präzise Meldung. Im Watch-Lesepfad
-sind sieben pünktliche Leerticks und ein stillstehender Worker ohne fällige
-Arbeit nicht unterscheidbar. Die Quellenwarnung kann erst mit einem frischen,
-an Slot und aktiven Worker gebundenen Beleg aus dem regulären Log sicher
-entfallen. Queue- und Endfehlerbefund folgen ihren eigenen Prüfungen.
-Die belegte Leerlauffolge begann vor der OP-03-Umstellung um 23:37 Uhr.
+Abrufen. Die belegte Leerlauffolge begann vor der OP-03-Umstellung um 23:37 Uhr.
+Der lokale Fix speichert pro Store eine überschreibbare Zeile in `helmut_store`
+mit Version, Ort, Release, UTC-Viertelstunde, Entscheidungszeit und Status.
+Ein regulärer Tick versucht höchstens ein bedingtes PATCH und bei Nichttreffer
+einen konfliktfreien Insert. Pro UTC-Slot ist höchstens eine Bestätigung plus
+eine Entkräftung speicherbar, bei einer durchlaufenden Worker-Instanz normalerweise
+eine Aktualisierung je zulässigem Slot (93 an einem regulären Berliner Tag).
+Der Insert mit Store-ID `main` hat 242 Bytes JSON beim Leerlaufstatus.
+Der Watch akzeptiert den Nachweis nur im aktuellen Slot mit passendem App-Release,
+Hetzner-Zuständigkeit, erneut lesend belegtem fehlendem Bedarf und ohne fällige
+oder laufende Aufträge. Bei Rollen-/Releasewechsel, Fehler oder fehlendem
+Beleg bleibt die Warnung aktiv. Queue- und Endfehler behalten ihre eigene
+Prüfung. Alarmwortlaut und Quittungen tatsächlicher Läufe bleiben erhalten.
+
+Die lokale Gegenprobe 7/7 gegenüber 0/7 ist rot/grün. Der zusätzliche native
+PostgREST-Speichertest kam auf diesem Mac wegen `shmget` beim PostgreSQL-
+Bootstrap nicht bis zur HTTP-Prüfung. Die unabhängige Abnahme des exakten
+gemeinsamen App-/Worker-Release-Kandidaten und seine Pflicht-CI stehen aus.
 
 Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon noch gilt. Stand der folgenden Punkte: 24.12.2026; sichtbare Pflichtlücken des konkreten Pilotmandats mit den bestehenden Prüfungen abgleichen.
 

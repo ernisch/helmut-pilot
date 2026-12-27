@@ -96,6 +96,130 @@ const tagesLauf = (id, startedAt, status = "success", extra = {}) => ({ runId: i
   status, reason: null, startedAt: new Date(startedAt).toISOString(),
   finishedAt: new Date(startedAt + 60000).toISOString(), ...extra });
 async function main() {
+  await check("Sieben reguläre Leerticks belegen den Quellenstatus, ein stehender Worker nicht", async () => {
+    const { betreibe } = require("../worker");
+    const monitor = require("../lib/helmut/betriebsmonitor");
+    const commit = "a".repeat(40);
+    const env = { ...ENV, HELMUT_SOURCE_MODE: "", HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_EXEC_LOCATION: "hetzner-de",
+      HELMUT_COMMIT_SHA: commit };
+    const zeiten = ["21:15:07", "21:30:05", "21:45:04", "22:00:06", "22:15:06", "22:30:06", "22:45:06"];
+    const alt = tagesLauf("cron-crawl-20261227210000-test", Date.parse("2026-12-27T21:00:00Z"),
+      "success", { finishedAt: "2026-12-27T21:00:19Z" });
+    const w = welt();
+    w.env = env;
+    w.plaene = new Map([["2026-12-27", planFertig()]]);
+    w.laeufe = [alt];
+    w.verbraucht = 1;
+    let tick = 0, istwert, stand2342, schreibversuche = 0;
+    const ctrl = new AbortController();
+    const datum = utc => "2026-12-27T" + utc + "Z";
+    const request = async (pfad, opts = {}) => {
+      const url = new URL(pfad, "https://fixture.invalid");
+      if (url.pathname === "/rest/v1/helmut_jobs") {
+        assert.equal(opts.method, "GET");
+        assert.equal(url.searchParams.get("limit"), "1");
+        return w.faellig;
+      }
+      assert.equal(url.pathname, "/rest/v1/helmut_store");
+      const methode = opts.method || "GET";
+      if (methode === "GET") return istwert ? [structuredClone(istwert)] : [];
+      schreibversuche++;
+      const body = JSON.parse(opts.body);
+      if (methode === "PATCH") {
+        assert.match(url.searchParams.get("id"), /^eq\./);
+        assert.equal(url.searchParams.get("data->>beobachtetAm"), "lt." + body.data.beobachtetAm);
+        const ersatz = url.searchParams.get("or");
+        assert.match(ersatz, /data->>slot.lt./);
+        if (!istwert || istwert.data.beobachtetAm >= body.data.beobachtetAm) return [];
+        const entkraeftet = ersatz.includes("data->>entscheidung.eq.automatik-erledigt")
+          && istwert.data.slot === body.data.slot && istwert.data.entscheidung === "automatik-erledigt";
+        if (istwert.data.slot >= body.data.slot && !entkraeftet) return [];
+        istwert = { ...istwert, data: body.data, updated_at: body.data.beobachtetAm };
+        return [{ id: istwert.id }];
+      }
+      assert.equal(methode, "POST");
+      assert.match(opts.headers.Prefer, /resolution=ignore-duplicates/);
+      if (!istwert) istwert = { ...body, updated_at: body.data.beobachtetAm };
+    };
+    w.setze(datum(zeiten[0]));
+    await betreibe({
+      signal: ctrl.signal, jetzt: w.now, pause: async () => {
+        if (tick === 5) stand2342 = structuredClone(istwert);
+        if (++tick === 7) ctrl.abort();
+        else w.setze(datum(zeiten[tick]));
+      },
+      lauf: () => w.gate(() => assert.fail("Keine Arbeit bei leerer Queue"), null, true),
+      log: () => {}, retention: async () => assert.fail("Keine Retention"),
+      speichereQuellenstatus: args => require("../lib/helmut/quellen-leerlauf").schreibe({ ...args, env, request })
+    });
+    assert.equal(w.arbeit, 0);
+    assert.equal(w.reservierungen, 0);
+    assert.equal(w.frei, 7);
+    assert.equal(schreibversuche, 8, "Einfügen beim ersten Tick, danach nur ein PATCH");
+    assert.equal(istwert.data.beobachtetAm, "2026-12-27T22:45:06.000Z");
+    const leerlauf = require("../lib/helmut/quellen-leerlauf");
+    const kritisch = ["auftraege-terminal-offen", "warteschlange-kritisch"];
+    const veraltet = ["auftraege-terminal-offen", "quellenlauf-veraltet", "warteschlange-kritisch"];
+    const beobachte = async ({ zeit = datum("22:42:00"), release = commit, crawl = alt,
+      lese = request, pruefe = () => w.pruefe(env, true), konfig = env } = {}) => {
+      w.setze(zeit);
+      return (await monitor.lese({
+        now: new Date(zeit),
+        storage: { verstehenKennzahlen: async () => ({ verfuegbar: true, zustaende: [] }),
+          readAuthStore: async () => ({ systemErrors: [] }), supabaseRequest: async () => [] },
+        leseQueue: async () => ({ verfuegbar: true, motor: { aktiv: true }, zustand: "kritisch",
+          kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 100, endgueltigFehlerAktuell: 1 },
+          blockiert: { anzahl: 0, aktuell: 0 } }),
+        leseLauf: async () => ({ ok: true, laeufe: { "warteschlange-crawl": {
+          startedAt: crawl.startedAt, createdAt: crawl.finishedAt, status: crawl.status, abschlussUnauffaellig: true },
+          "warteschlange-pipeline": null } }),
+        leseQuellenleerlauf: jetztMs => leerlauf.bestaetigt({ jetztMs, release, request: lese, env: konfig, pruefe })
+      })).befunde;
+    };
+    istwert = undefined;
+    assert.deepEqual(await beobachte(), veraltet, "0/7 Ticks: leerer Bedarf allein reicht nicht");
+    istwert = stand2342;
+    assert.deepEqual(await beobachte(), kritisch, "7/7 Ticks: nur die Quellenwarnung entfällt");
+    assert.deepEqual(await beobachte({ release: "b".repeat(40) }), veraltet);
+    assert.deepEqual(await beobachte({ lese: async () => { throw Error("synthetische Verbindung"); } }), veraltet);
+    assert.deepEqual(await beobachte({ lese: async () => [istwert, istwert] }), veraltet);
+    assert.deepEqual(await beobachte({ lese: async () => [{ ...istwert, data: { ...istwert.data, ort: "local" } }] }), veraltet);
+    assert.deepEqual(await beobachte({ lese: async () => [{ ...istwert, updated_at: datum("22:43:00") }] }), veraltet);
+    assert.deepEqual(await beobachte({ pruefe: async () => ({ grund: "automatik-unbekannt" }) }), veraltet);
+    assert.deepEqual(await beobachte({ konfig: { ...env, HELMUT_CRAWL_EXECUTOR: "anderer-arbeiter" } }), veraltet);
+    assert.deepEqual(await beobachte({ zeit: datum("23:00:00") }), veraltet, "Neuer Berliner Tag ohne Tick");
+    assert.deepEqual(await beobachte({ crawl: { ...alt, status: "running" } }), veraltet);
+    assert.deepEqual(await beobachte({ crawl: { ...alt, status: "failed" } }), veraltet);
+    w.offen = w.faellig = [{ id: "synthetisch", job_type: "source_fetch", status: "wartend", attempts: 0, max_attempts: 3 }];
+    assert.deepEqual(await beobachte(), veraltet, "Neu fällige Arbeit trotz Statusbeleg");
+    assert.deepEqual(await beobachte({ pruefe: async () => ({ erlaubt: false, grund: "automatik-erledigt" }) }),
+      veraltet, "Ein erst nach dem Bedarfsentscheid fälliger Auftrag erhält die Warnung");
+    w.offen = w.faellig = [];
+    assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Neuer Slot ohne passenden Beleg");
+    assert.equal(await leerlauf.schreibe({ env, request, startMs: Date.parse(datum("22:30:07")),
+      jetztMs: Date.parse(datum("22:30:08")), ergebnis: null }), true);
+    assert.deepEqual(await beobachte(), veraltet, "Unbekannter erneuter Ausgang im selben Slot bleibt sichtbar");
+    assert.equal(await leerlauf.schreibe({ env, request, startMs: Date.parse(datum("22:30:01")),
+      jetztMs: Date.parse(datum("22:30:02")), ergebnis: {
+        uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } }), true);
+    assert.deepEqual(await beobachte(), veraltet, "Ein verspäteter älterer Schreibvorgang überholt den neuen Befund nicht");
+    await leerlauf.schreibe({ env, request, startMs: Date.parse(datum("22:30:09")), jetztMs: Date.parse(datum("22:30:10")),
+      ergebnis: { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } });
+    assert.deepEqual(await beobachte(), veraltet, "Neustart im selben Slot hebt eine bereits bekannte Störung nicht auf");
+    const abbruch = new AbortController();
+    let geschriebenNachAbbruch = false;
+    await betreibe({ signal: abbruch.signal, jetzt: () => Date.parse(datum("22:30:07")),
+      lauf: async () => { abbruch.abort(); return { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" }; },
+      log: () => {}, speichereQuellenstatus: async () => { geschriebenNachAbbruch = true; } });
+    assert.equal(geschriebenNachAbbruch, false);
+    istwert = undefined;
+    const std = Date.parse("2026-10-25T00:15:07Z");
+    await leerlauf.schreibe({ env, request, startMs: std, jetztMs: std,
+      ergebnis: { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } });
+    assert.equal(await leerlauf.bestaetigt({ jetztMs: Date.parse("2026-10-25T01:15:12Z"), env, release: commit, request }),
+      false, "Die zweite 02:15-Uhr-Stunde übernimmt keinen Status aus der ersten");
+  });
+
   await check("Berliner Betriebstag bildet 23:15/23:30/23:45 UTC als 00:15/00:30/00:45 Berlin", async () => {
     const { betriebstag } = require("../lib/helmut/quellen-tagesbetrieb");
     for (const [utc, tag, gestern, morgen, start] of [

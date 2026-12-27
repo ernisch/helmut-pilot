@@ -646,6 +646,45 @@ test("Alter, Stillstand und manueller Rückweg der Laufquittungen bleiben getren
   }
 });
 
+test("Der private Watch liest nur den releasegebundenen Quellenstatus und aktuelle Fälligkeit", async t => {
+  const commit = "a".repeat(40);
+  const oldExecutor = process.env.HELMUT_CRAWL_EXECUTOR;
+  process.env.HELMUT_CRAWL_EXECUTOR = "hetzner";
+  t.after(() => {
+    if (oldExecutor === undefined) delete process.env.HELMUT_CRAWL_EXECUTOR;
+    else process.env.HELMUT_CRAWL_EXECUTOR = oldExecutor;
+  });
+  const readFile = fs.readFileSync;
+  t.mock.method(fs, "readFileSync", (file, ...args) =>
+    typeof file === "string" && file.endsWith("/release.env") ? "HELMUT_COMMIT_SHA=" + commit + "\n" : readFile(file, ...args));
+  t.mock.method(require("../lib/helmut/quellen-automatik"), "pruefe", async ({ env, ganztags }) => {
+    assert.equal(ganztags, true);
+    assert.equal(env.HELMUT_SOURCE_MODE, "");
+    return { erlaubt: false, grund: "automatik-erledigt" };
+  });
+  const ziel = "https://monitor.example.invalid";
+  const pfade = [];
+  const supabaseRequest = supabaseNurLesen(ziel, async (url, opts) => {
+    assert.equal(opts.method, "GET");
+    pfade.push(url.pathname);
+    if (url.pathname === "/rest/v1/helmut_jobs") return [];
+    assert.equal(url.pathname, "/rest/v1/helmut_store");
+    const id = (process.env.HELMUT_SUPABASE_STORE_ID || "main") + "-quellen-leerlauf-hetzner";
+    assert.equal(url.searchParams.get("id"), "eq." + id);
+    assert.equal(url.searchParams.get("limit"), "2");
+    return [{ id, updated_at: "2026-12-27T22:30:07Z", data: {
+      version: 1, ort: "hetzner-de", commit, slot: "2026-12-27T22:30:00.000Z",
+      beobachtetAm: "2026-12-27T22:30:06.000Z", entscheidung: "automatik-erledigt"
+    } }];
+  });
+  const now = new Date("2026-12-27T22:42:00Z");
+  const ergebnis = await lese(deps({ now, leseLauf: () => laufstand(now, { crawl: {
+    startedAt: "2026-12-27T21:00:00Z", createdAt: "2026-12-27T21:00:19Z"
+  } }) }, { supabaseRequest: (url, opts = {}) => supabaseRequest(ziel + url, { method: "GET", ...opts }) }));
+  assert.deepEqual(ergebnis.befunde, []);
+  assert.ok(pfade.includes("/rest/v1/helmut_store"));
+});
+
 test("Berliner Nachtslot 00:15 verhindert falsches quellenlauf-veraltet um 00:42 Berlin", async () => {
   // 00:42 Berlin am 26.12.2026 = 23:42 UTC am 25.12.2026. Der erste Berliner
   // Quellenlauf startete 00:15 Berlin (23:15 UTC) und liegt erst 27 Minuten zurück.

@@ -193,7 +193,8 @@ async function einmal({ signal, jetzt = Date.now, lauf = quellenlauf, log = cons
 
 async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = console.log,
   pause = ms => warten(ms, undefined, { signal }), retention = retentionLauf.autoLauf,
-  koAbschluss = koAbschlussLauf.autoLauf }) {
+  koAbschluss = koAbschlussLauf.autoLauf,
+  speichereQuellenstatus = args => require("./lib/helmut/quellen-leerlauf").schreibe(args) }) {
   let letzterTermin = null;
   let letzterRetentionTag = null;
   let letzterAbschlussTag = null;
@@ -202,15 +203,21 @@ async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = co
     const termin = Math.floor(zeit / INTERVALL_MS);
     if (termin !== letzterTermin && tagesbetrieb.quellenslot(zeit)) {
       letzterTermin = termin;
+      let ergebnis;
       try {
         await raeumeAuf(log);
-        await fuehreQuellenfensterAus(lauf, log);
+        ergebnis = await fuehreQuellenfensterAus(lauf, log);
       } catch (error) {
         const fehlerklasse = ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]
           .includes(error?.code) ? error.code
           : ["Error", "AbortError", "TimeoutError", "TypeError", "RangeError"].includes(error?.name)
             ? error.name : "unbekannt";
         log(JSON.stringify({ dienst: "quellenworker", ereignis: "quellenfenster-fehler", fehlerklasse }));
+      }
+      if (!signal.aborted) {
+        const status = await Promise.resolve().then(() => speichereQuellenstatus({ startMs: zeit, jetztMs: jetzt(), ergebnis }))
+          .catch(() => false);
+        if (status === false) log(JSON.stringify({ dienst: "quellenworker", ereignis: "quellenstatus-nicht-gespeichert" }));
       }
     }
     // Automatische Speicherbereinigung: default AUS (HELMUT_RETENTION_AUTO +
