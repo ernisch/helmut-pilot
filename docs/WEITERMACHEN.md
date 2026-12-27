@@ -71,10 +71,13 @@ nur bei einer alten Erfolgsquittung.
 
 Die lokale Gegenprobe 7/7 gegenüber 0/7 ist rot/grün. Der zusätzliche native
 PostgREST-Speichertest kam bei zwei Mac-Starts wegen `shmget(56)/ENOMEM`
-beim PostgreSQL-Bootstrap nicht bis zur HTTP-Prüfung. Der vorhandene Pflicht-CI-
-Schritt für Konto- und Quellenverträge verlangt jetzt den nativen HTTP-Nachweis
-für Status, Rollen und Deadline. Dessen Ergebnis und die unabhängige Abnahme
-des gemeinsamen App-/Worker-Release-Kandidaten stehen aus.
+beim PostgreSQL-Bootstrap nicht bis zur HTTP-Prüfung. Eine eigene 56-Byte-
+IPC-Probe bestätigt `ENOMEM` mit und ohne das unveränderte Projekt-Netzprofil.
+Pflicht-CI 52187165988 meldet im neuen HTTP-Fall eine Assertion ohne Quellzeile.
+Die Diagnose erfasst jetzt Phase, feste Quellzeile und HTTP-Status. Sobald der
+isolierte Mac-Prüfplatz wieder IPC-Segmente anlegen kann, zuerst den nativen
+Vertrag gezielt reproduzieren und korrigieren. Vollprüfung und Siebentagesprobe
+folgen am stabilen Gesamtstand vor der unabhängigen Abnahme.
 
 Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon noch gilt. Stand der folgenden Punkte: 24.12.2026; sichtbare Pflichtlücken des konkreten Pilotmandats mit den bestehenden Prüfungen abgleichen.
 

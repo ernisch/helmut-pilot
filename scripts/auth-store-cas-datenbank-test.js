@@ -15,10 +15,11 @@ let diagnosticPhase = "configuration";
 function failureDiagnostic(error, phase) {
   // Geschlossenes CI-Format: weder Fehlermeldung, SQL, Token noch Rohstack ausgeben.
   const phases = ["configuration", "schema", "postgrest", "auth-cas", "registration",
-    "projection", "store-cas", "fixtures", "auth-patch", "cleanup", "worker"];
+    "projection", "store-cas", "fixtures", "auth-patch", "quellen-leerlauf", "cleanup", "worker"];
   const codes = ["ERR_ASSERTION", "ENOENT", "EACCES", "EPERM", "ECONNREFUSED", "ETIMEDOUT", "EPIPE"];
   const frames = String(error?.stack || "").split("\n").slice(1);
-  const source = ["fixtures/auth-store-partial-datenbank.js", "auth-store-cas-datenbank-test.js"]
+  const source = ["fixtures/auth-store-partial-datenbank.js", "auth-store-cas-datenbank-test.js",
+    "fixtures/quellen-leerlauf-datenbank.js", "op03-rls-datenbank-test.js"]
     .find((file) => frames.some((line) => line.includes(path.join(__dirname, file) + ":")));
   const fullPath = source && path.join(__dirname, source);
   const frame = fullPath && frames.find((line) => line.includes(fullPath + ":"));

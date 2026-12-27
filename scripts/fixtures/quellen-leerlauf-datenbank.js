@@ -71,14 +71,18 @@ async function pruefeRollen(base, signiere) {
   }
   const claims = { sub: userId, session_id: sessionId };
   const eigen = await get("authenticated", "main-p-leerlauf-mandat", claims);
+  const fremd = await get("authenticated", statusId(store), claims);
+  const anonym = await get("anon", statusId(store));
+  console.log(`Quellen-Leerlaufstatus Rollen-HTTP: eigen=${eigen.status} betriebsstatus=${fremd.status} anon=${anonym.status}`);
   assert.equal(eigen.status, 200);
   assert.equal(eigen.rows[0]?.id, "main-p-leerlauf-mandat");
-  assert.deepEqual(await get("authenticated", statusId(store), claims), { status: 200, rows: [] });
-  assert.equal((await get("anon", statusId(store))).status, 403);
+  assert.deepEqual(fremd, { status: 200, rows: [] });
+  assert.equal(anonym.status, 403);
 }
 
 async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   assert.equal(new URL(base).hostname, "127.0.0.1");
+  console.log("Quellen-Leerlaufstatus Phase: Schema und OP-03");
   await bereiteVor(psql);
   const bereitBis = Date.now() + 5000;
   for (;;) {
@@ -102,6 +106,10 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
     try {
       return await request(ziel, optionen);
     } catch (error) {
+      const http = /^Supabase storage failed \(([45]\d{2})\):/.exec(error.message);
+      if (http && ["GET", "PATCH", "POST"].includes(methode)) {
+        console.log(`Quellen-Leerlaufstatus Transport-HTTP: ${methode} ${http[1]}`);
+      }
       if (/^Supabase storage timed out after \d+ms: \/rest\/v1\/helmut_store$/.test(error.message)) timeout = error;
       throw error;
     }
@@ -114,6 +122,7 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
     assert.equal(rows.length, 1);
     return rows[0];
   };
+  console.log("Quellen-Leerlaufstatus Phase: Einfügen und konkurrierende Slots");
   const serverSeit = psql("select clock_timestamp()");
   assert.equal(await write(start), true);
   assert.deepEqual(anfragen.splice(0), ["PATCH", "POST"]);
@@ -131,6 +140,7 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   assert.equal(aktuell.data.entscheidung, "automatik-erledigt");
   assert.ok(Date.parse(aktuell.updated_at) > Date.parse(erster.updated_at));
 
+  console.log("Quellen-Leerlaufstatus Phase: Watch-Entscheid und Queue");
   // Der Writer stammt aus echter DB-Zeit. Für den Watch wird dieselbe Nutzlast
   // mit einem passenden gespeicherten Zeitstempel im historischen Slot abgespielt.
   // So hängen Positivfall und Pause 06:45–07:30 nicht von der CI-Uhr ab.
@@ -169,6 +179,7 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   assert.equal(anzahlSchreibzugaenge(), schreibzugaenge, "Der gesamte Watch-Pfad darf ausschließlich GET absetzen");
   const mitJob = fachstand();
 
+  console.log("Quellen-Leerlaufstatus Phase: Entkräftung und Rollenrechte");
   assert.equal(await write(beobachtet + 1, null), true);
   assert.deepEqual(anfragen.splice(0), ["PATCH"]);
   const entkraeftet = await row();
@@ -178,6 +189,7 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   assert.deepEqual(await row(), entkraeftet, "Falsches Wiederaufleben und erneuter Insert müssen wirkungslos bleiben");
   await pruefeRollen(base, signiere);
 
+  console.log("Quellen-Leerlaufstatus Phase: Transportdeadline");
   // Die vorhandene HTTP-Deadline muss einen echten, in PostgreSQL
   // blockierten PATCH abbrechen. Die Testfunktion erzeugt keinen Write.
   psql(`create function public.fixture_leerlauf_langsam() returns trigger language plpgsql as $$

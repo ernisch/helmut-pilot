@@ -11,6 +11,8 @@ const kontext = require("./fixtures/quellenkontext-datenbank");
 const rohbeleg = require("./fixtures/raw-document-cas-datenbank");
 const quellenLeerlauf = require("./fixtures/quellen-leerlauf-datenbank");
 
+let diagnosePhase = "fixtures";
+
 async function main() {
   assert.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv");
   const host = process.env.HELMUT_TEST_PG_HOST;
@@ -117,6 +119,7 @@ async function main() {
     await rohbeleg.pruefe({ psql, base, token });
     await require("./fixtures/quellenplan-cursor-cas-datenbank").pruefe({ psql, base, token });
     await require("./fixtures/testkosten-datenbank").pruefeKosten({ psql, base, token });
+    diagnosePhase = "quellen-leerlauf";
     await quellenLeerlauf.pruefe({ psql, base, signiere, request: storage.supabaseRequest, datenbanktor: gateway });
   } finally {
     if (gateway) await gateway.stoppe();
@@ -132,6 +135,6 @@ async function main() {
 main().catch(error => {
   // Wie beim bisherigen CAS-Nachweis keine Test-Anmeldedaten, Querys oder Rohantworten ausgeben.
   const { failureDiagnostic } = require("./auth-store-cas-datenbank-test");
-  console.error("Kernprüfung PostgreSQL/PostgREST fehlgeschlagen", failureDiagnostic(error, "fixtures"));
+  console.error("Kernprüfung PostgreSQL/PostgREST fehlgeschlagen", failureDiagnostic(error, diagnosePhase));
   process.exitCode = 1;
 });
