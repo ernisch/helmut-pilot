@@ -4,7 +4,7 @@
 // =============================================================================================
 // Beweist die deterministische Zuordnung „geänderte Datei -> Bereich -> Fach-Regressionstests"
 // (scripts/bereichsauswahl.js) und dass die Bereichs-Suiten die Standardmenge NICHT doppeln.
-// REINE LOGIK plus zwei echte Runner-Aufrufe mit `--list` (führen KEINE Suiten aus).
+// REINE LOGIK plus echte Runner-Aufrufe mit `--list` (führen KEINE Suiten aus).
 //
 // Aufruf:  node scripts/lokal.js -- node scripts/bereichsauswahl-test.js
 
@@ -86,9 +86,17 @@ function main() {
   const bBriefing = waehle(["lib/helmut/briefing-lauf.js"]);
   check("B1 Briefing-Aenderung waehlt den Bereich briefing",
     bBriefing.bereiche.includes("briefing") && !bBriefing.konservativ, JSON.stringify(bBriefing.bereiche));
+  const profilhashSuite = "profilhash-integration-test.js";
   check("B2 Briefing-Aenderung liefert Briefing-Regression",
-    bBriefing.suiten.length > 0 && bBriefing.suiten.every((f) => /^briefing|^morgen|^ereignisbindung-heute|^contract-adapter|^ergebnisstand-vertrag|^decisions/.test(f)),
+    bBriefing.suiten.length > 0 && bBriefing.suiten.every((f) => f === profilhashSuite
+      || /^briefing|^morgen|^ereignisbindung-heute|^contract-adapter|^ergebnisstand-vertrag|^decisions/.test(f)),
     `${bBriefing.suiten.length} Suiten`);
+  for (const datei of ["briefing-speicher.js", "briefing-profilkontext.js"]) {
+    const auswahl = runnerListe("--nur-bereich", "--aendert", `lib/helmut/${datei}`, "--ohne-morgenpflicht");
+    const anzahl = auswahl.suiten.filter((suite) => suite === profilhashSuite).length;
+    check(`B2 Profilhash-Regression fuer ${datei} genau einmal`,
+      auswahl.status === 0 && anzahl === 1, `${anzahl} Treffer, Exit ${auswahl.status}`);
+  }
   const bLage = waehle(["lib/helmut/lage.js"]);
   check("B3 Lage-Aenderung waehlt den Bereich lage",
     bLage.bereiche.includes("lage") && bLage.suiten.length > 0 && bLage.suiten.every((f) => /^lage/.test(f)),
