@@ -81,6 +81,41 @@ async function pruefeRollen(base, signiere) {
   assert.equal(anonym.status, 403);
 }
 
+const erlaubtePatchCodes = new Set([
+  "PGRST100", "PGRST102", "PGRST107", "PGRST116", "PGRST122", "PGRST204", "PGRST205",
+  "22007", "22023", "22P02", "23502", "23505", "23514", "42501", "42601", "42702", "42703", "42804", "42883", "42P01"
+]);
+
+function klassifizierePatchFehler(status, antwort) {
+  if (erlaubtePatchCodes.has(antwort?.code)) {
+    return { status, schicht: antwort.code.startsWith("PGRST") ? "postgrest" : "sqlstate", code: antwort.code };
+  }
+  if (status === 502 && typeof antwort?.message === "string" && antwort.message.startsWith("datenbanktor: ")) {
+    return { status, schicht: "gateway", code: "UPSTREAM" };
+  }
+  return { status, schicht: "unbekannt" };
+}
+
+async function patchDiagnose(base, pruefung) {
+  const ziel = new URL(pfad, base).href + "?";
+  const transport = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const antwort = await transport(url, opts);
+    if (typeof url === "string" && url.startsWith(ziel) && opts?.method === "PATCH" && !antwort.ok) {
+      // Nur die isolierte PATCH-Antwort beobachten. Produktionstransport und
+      // Assertions behalten die Originalantwort. Weder Body noch Header loggen.
+      const body = await antwort.clone().json().catch(() => null);
+      console.log("Quellen-Leerlaufstatus PATCH-Fehler", JSON.stringify(klassifizierePatchFehler(antwort.status, body)));
+    }
+    return antwort;
+  };
+  try {
+    return await pruefung();
+  } finally {
+    globalThis.fetch = transport;
+  }
+}
+
 async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   assert.equal(new URL(base).hostname, "127.0.0.1");
   console.log("Quellen-Leerlaufstatus Phase: Schema und OP-03");
@@ -207,4 +242,8 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   console.log("PASS Quellen-Leerlaufstatus: PostgreSQL/PostgREST, OP-03 und Transportdeadline");
 }
 
-module.exports = { installiereStore, pruefe };
+module.exports = {
+  installiereStore,
+  pruefe: args => patchDiagnose(args.base, () => pruefe(args)),
+  klassifizierePatchFehler
+};
