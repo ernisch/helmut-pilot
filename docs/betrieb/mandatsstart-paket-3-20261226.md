@@ -124,6 +124,52 @@ getrennte Zuordnung und Ausgaben einschließlich Briefing-Speicher und Büro-Cac
 Das ist ein lokaler Nachweis für identische öffentliche Eingaben. Produktive
 Abruf- und Kostenquittungen waren nicht Gegenstand der Prüfung.
 
+## Listenmandat mit Regionalbezug
+
+Am 27.12.2026 lief ein fiktives Bundestagslistenmandat von Bündnis 90/Die Grünen
+mit Klimaschutz, Umwelt und Verkehr durch „Kunde anlegen“. Das Eingabepaket
+enthielt synthetische Profilbelege und den Betreuungswahlkreis
+[063 Frankfurt (Oder) – Oder-Spree](https://www.bundeswahlleiterin.de/bundestagswahlen/2025/wahlkreiseinteilung/bund-99/land-12/wahlkreis-63.html).
+Das Formular brauchte neun Eingaben und zwei Klicks, Öffnen und Absenden.
+Die Verwaltung erledigte Kontoanlage, Kontometadaten und Profilspeicherung
+mit drei HTTP-Schreibzugriffen. Der Eintrag blieb gesperrt und inaktiv.
+Die identische Wiederholung endete beim lesenden Duplikatabgleich. Der bisherige
+Wahlkreis-Platzhalter war als Suchbegriff gelandet. Der korrigierte Weg speichert
+Listenstatus und Regionalbezug getrennt vom Direktwahlkreis.
+
+Im Kundendetail stehen „Aufnahme in Vorbereitung“, „Versorgung pausiert“ und
+der Hinweis, die fachliche Quellenversorgung zu prüfen. „Briefingdetails“ zeigt
+den Nachweisstand für Briefing, Lage und Bereitstellung. „Quellen & Versorgung“
+zeigt kundenübergreifende Quellenstörungen sowie Briefinglücken aktiver Profile.
+Der verlinkte vollständige Quellenbericht zeigt bekannte Abrufwegstatus und die
+Paket-Inventur des installierten Katalogs. Für den inaktiven Entwurf weist das
+Kundendetail keine einzelnen Paket- oder Quellenlücken aus. Die konkrete Soll-
+Zuordnung stammt aus der lokalen Vorschau mit dem vorhandenen Code-Katalog.
+
+| Ebene | Zuordnung und offene Versorgung im Test |
+| --- | --- |
+| Bund | `bund-basis` ist Pflicht, mit dem amtlichen DIP-Weg. |
+| Partei und Fraktion | `partei-gruene-bund` ist zugeordnet. Die direkten Partei- und Fraktionswege sind pausiert. |
+| Fach | `fach-umwelt-klimaschutz-naturschutz-nukleare-sicherheit` und `fach-verkehr` sind zugeordnet. Bei den geprüften Feeds ist das Itemdatum nicht zuverlässig. Fachmedien und amtliche Daten bleiben offen. |
+| Region | `regional-brandenburg` ist zugeordnet. Für WK 063 fehlt ein passender aktiver lokaler Abrufweg. ELVIS/XML und Amtsblätter brauchen eine eigene regionale Bindung mit dokumentiertem Umfang. |
+
+Die inaktive Aufnahme erzeugte null neue Aufträge. Im lokalen Modell waren für
+das Mandat 62 Aufträge planbar. Die 68 Aufträge dreier synthetischer Bestandsprofile
+und zwei über die Kundenroute gelesene synthetische Briefings blieben gleich.
+Der fremde Mandatsschlüssel öffnete keine fremde Ausgabe. Test und Korrektur
+setzen keine Quellenfreigabe und ändern den Katalog nicht.
+
+Die [Admin-Regression](../../scripts/admin-einfach-test.js) ist Teil der
+Offline-Suiten. Die gezielte lokale Browserprobe für die Aufnahme bestand.
+Der separate vollständige Verwaltungsbrowserlauf stoppte sowohl auf `dba52e3e`
+als auch mit der Korrektur nach 30 Sekunden in „Kostenansicht zeigt das
+Betriebsbuch vor der alten Statistik“. Der Mockwert `0,790428 USD` erschien
+nach dem zweiten Öffnen nicht. Der Test registriert den Mock nach der ersten
+Antwort, und die Verwaltung liest beim zweiten Öffnen aus ihrem Cache.
+Dieser Lauf belegt die bis dahin bestandenen Aufnahmeschritte. Für den
+vollständigen Verwaltungsbrowserlauf liegt kein grüner Nachweis vor. Den
+regulären GitHub-Pflichtcheck Browser-/Mobile-Smoke prüft die CI separat.
+
 ## Gegenproben und Übergabe
 
 Alle Prüfbefehle laufen über `node scripts/lokal.js -- node scripts/<test>.js`.
