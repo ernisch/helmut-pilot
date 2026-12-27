@@ -226,6 +226,42 @@ test("Jeder neue kritische Fall meldet sich sofort, auch nach einem Alarm am sel
   assert.equal(gemeldet.reduce((a, b) => a + b, 0), faelle.length, "jeder Fall genau einmal gemeldet");
 });
 
+test("Alte Startquittung vom 27.12. belegt keine Aussage über tatsächlich gelesene Quellen", async () => {
+  // Vorfall 23:42 Berlin: letzter belegter Abschluss 22:00:19, nächste Startchance 23:45.
+  // Nur die Zeiten sind dem Vorfall entnommen. Startsekunde und Zeilen sind synthetisch.
+  const jetzt = "2026-12-27T22:42:00Z";
+  const beobachte = async (start, ende) => M.lese({
+    now: new Date(jetzt),
+    storage: {
+      verstehenKennzahlen: async () => ({ verfuegbar: true, zustaende: [] }),
+      readAuthStore: async () => ({ systemErrors: [] }),
+      supabaseRequest: async () => []
+    },
+    leseQueue: async () => ({
+      verfuegbar: true, motor: { aktiv: true }, zustand: "kritisch",
+      kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 1, endgueltigFehlerAktuell: 1 },
+      blockiert: { anzahl: 0, aktuell: 0 }
+    }),
+    leseLauf: async () => ({ ok: true, laeufe: {
+      "warteschlange-crawl": {
+        startedAt: start, createdAt: ende,
+        status: "success", abschlussUnauffaellig: true
+      },
+      "warteschlange-pipeline": null
+    } })
+  });
+  const alt = await beobachte("2026-12-27T21:00:00Z", "2026-12-27T21:00:19Z");
+  assert.deepEqual(alt.befunde, [B.terminal, B.laufAlt, B.queueKritisch].sort());
+  const w = welt();
+  assert.equal((await w.lauf(jetzt, alt.befunde)).art, "alarm");
+  assert.equal(w.gesendet[0].severity, "kritisch");
+  assert.equal(w.gesendet[0].ok, false);
+  assert.deepEqual(w.gesendet[0].healthBlockers, [B.laufAlt]);
+  assert.match(w.gesendet[0].text, /Seit über 75 Minuten ist kein neuer Start des regulären Quellenlaufs belegt/);
+  const frisch = await beobachte("2026-12-27T22:30:00Z", "2026-12-27T22:32:00Z");
+  assert.deepEqual(frisch.befunde, [B.terminal, B.queueKritisch].sort());
+});
+
 test("Eine anhaltende Störung meldet sich einmal, eine wieder aufgetretene kritische sofort erneut", async () => {
   const w = welt();
   assert.equal((await w.lauf("2026-12-22T10:12:00Z", [B.laufAlt])).art, "alarm");

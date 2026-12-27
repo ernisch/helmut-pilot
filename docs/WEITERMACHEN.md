@@ -42,6 +42,14 @@ Die kleinste Entscheidungsliste oben abarbeiten und die offenen technischen sowi
 
 ### 2. Quellenprobleme lösen
 
+**Technik-Warnung 27.12., 23:42 Uhr Berlin (`eae46f32`).** Letzte zu diesem
+Vorfall belegte reguläre Quellenquittung endete um 22:00:19 erfolgreich.
+Abends sind weitere Starts im Viertelstundentakt vorgesehen. Der bisherige
+Alarmtext verwechselte eine alte Startquittung mit ausgebliebenen Abrufen.
+Die lokale Regression sichert die präzise Meldung bei unveränderter Alarmwirkung.
+Für die Betriebsursache sind die regulären Quittungen bis einschließlich 23:45
+und bei fehlendem Start die dazugehörigen Start-/Sperrgründe abzugleichen.
+
 Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon noch gilt. Stand der folgenden Punkte: 24.12.2026; sichtbare Pflichtlücken des konkreten Pilotmandats mit den bestehenden Prüfungen abgleichen.
 
 **Morgenabrufe 27.12.:** Um 06:30 Uhr lokal reproduziert, dass ein früher fälliger optionaler HTML-Auftrag trotz Restzeit den folgenden RSS-Abruf blockierte. Nach der Korrektur läuft der Morgenanteil erst nach bestätigter HTML-Vertagung mit späterer Fälligkeit weiter. [Worker-Regression](../scripts/worker-mandatsphase-test.js) 22/22. [#1874](https://github.com/ernisch/helmut-pilot/pull/1874) ist inzwischen in `eae46f32` enthalten; regulärer Worker 19:15:03–19:16:11 Uhr Berlin mit 3 verarbeitet, 2 vertagt und 0 Fehlern. Die Morgenfolge am 28.12. ist noch zu belegen. Die Zuordnung zu den fünf späten RSS-Abrufen bleibt ohne passende Claim- und Vertagungsbelege offen.
