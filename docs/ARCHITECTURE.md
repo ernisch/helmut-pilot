@@ -269,6 +269,11 @@ einen Zustand ab (gesund · eingeschränkt · ausgefallen · inaktiv · unbekann
   Abruftelemetrie, die Lesung der jüngsten Crawl-Quittung und die beiden allgemeinen
   Rohdokumentfenster. Es erhält Transport, Bereitschaftsprüfung und die gemeinsamen
   Lesehelfer aus der Fassade.
+- `lib/helmut/storage-ausgaben.js` bündelt die mandatsgebundenen Leser für
+  Briefing, Tagespaket und die gespeicherte Vorgängerkette. Paket und
+  Quittungszeiger kommen aus einem gemeinsamen Snapshot. Die Fassade liefert
+  Mandantenprüfung und Transport. Die Kurzzeilen-View bleibt der Dienstrolle
+  vorbehalten, während OP-03 direkt die mandatsgebundene Projektion nutzt.
 - Der zentrale Transport `storage.supabaseRequest` bündelt den Zugriff auf
   Supabase (Postgres + PostgREST) mit `SUPABASE_SERVICE_ROLE_KEY` oder im gebundenen
   OP-03-Sitzungskontext. Er setzt die jeweiligen Request-Header und begrenzt die Laufzeit.
