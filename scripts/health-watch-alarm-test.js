@@ -66,7 +66,13 @@ test("Der echte Alarmtext trennt Endfehlerbestand und Zustellzeitraum auch am Be
   t.mock.method(storage, "jobQueueMetrics", async () => queue);
   t.mock.method(storage, "verstehenKennzahlen", async () => null);
   let antwort = [];
-  t.mock.method(storage, "supabaseRequest", async () => antwort);
+  const alt = historischeFehler(2575);
+  t.mock.method(storage, "supabaseRequest", async pfad => {
+    const filter = new URL(pfad, "https://example.invalid").searchParams;
+    if (!filter.get("finished_at")?.startsWith("lt.")) return antwort;
+    const cursor = filter.get("id")?.slice(3) || "";
+    return alt.filter(z => z.id > cursor).slice(0, 1000);
+  });
   const gesendet = [];
   const lauf = (zeit, stand) => A.verarbeite({ modus: "betrieb", befunde: [B.terminal], stand,
     jetzt: new Date(zeit), env, sleep: async () => {},
@@ -101,6 +107,88 @@ test("Der echte Alarmtext trennt Endfehlerbestand und Zustellzeitraum auch am Be
   assert.deepEqual(unbestaetigterTagesstand.healthWarnings, [B.terminal, A.ZAEHLUNG_OFFEN]);
   assert.match(unbestaetigterTagesstand.text, /Was tun\?\nDer Stand der endgültigen Fehler ist unbestätigt\. Bitte lass ihn prüfen\./);
   assert.doesNotMatch(unbestaetigterTagesstand.text, /Heute nichts Eiliges/);
+});
+
+function historischeFehler(anzahl) {
+  return Array.from({ length: anzahl }, (_, i) => ({
+    id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    attempts: 2, max_attempts: 2, last_error: "quellenauftrag-fehlgeschlagen"
+  }));
+}
+
+test("Eine Wiedervorlage zwischen Gesamt- und Detailabruf macht jüngere Abschlüsse nicht historisch", async t => {
+  const storage = require("../lib/helmut/storage");
+  const { HISTORISCHER_STAND_BIS } = require("../lib/helmut/befundklassen");
+  for (const [name, wert] of Object.entries({
+    SUPABASE_URL: "https://example.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch"
+  })) {
+    const vorher = process.env[name];
+    process.env[name] = wert;
+    t.after(() => {
+      if (vorher === undefined) delete process.env[name];
+      else process.env[name] = vorher;
+    });
+  }
+  t.mock.method(storage, "verstehenKennzahlen", async () => null);
+  const alt = historischeFehler(2577);
+  alt[10].last_error = "artikel-abseits: synthetisch";
+  alt[1500].attempts = 1;
+  const juenger = historischeFehler(2);
+  let wiedervorlage = false, gesamtGelesen = false;
+  const seiten = [];
+  t.mock.method(globalThis, "fetch", async (ziel, opts) => {
+    const url = new URL(ziel);
+    assert.equal(url.origin, "https://example.invalid");
+    if (url.pathname === "/rest/v1/rpc/helmut_job_metrics") {
+      assert.equal(opts.method, "POST");
+      gesamtGelesen = true;
+      const gesamt = 2575 + (wiedervorlage ? 1 : 2);
+      wiedervorlage = true;
+      return Response.json([{ endgueltig_fehler: gesamt }]);
+    }
+    assert.equal(url.pathname, "/rest/v1/helmut_jobs");
+    assert.equal(opts.method || "GET", "GET");
+    assert.equal(url.searchParams.get("status"), "eq.fehlgeschlagen");
+    switch (url.searchParams.get("finished_at")) {
+      case "gte." + HISTORISCHER_STAND_BIS:
+        assert(wiedervorlage, "Die Wiedervorlage liegt zwischen Gesamt- und Detailabruf");
+        return Response.json(juenger.slice(1));
+      case "lt." + HISTORISCHER_STAND_BIS: {
+        assert.equal(url.searchParams.get("order"), "id.asc");
+        assert.equal(url.searchParams.get("limit"), "1000");
+        const cursor = url.searchParams.get("id")?.slice(3) || "";
+        const seite = alt.filter(z => z.id > cursor).slice(0, 1000);
+        seiten.push(seite.length);
+        return Response.json(seite);
+      }
+      default:
+        return Response.json([]);
+    }
+  });
+  let meldung;
+  const result = await A.verarbeite({ modus: "betrieb", befunde: [B.terminal],
+    jetzt: new Date("2026-12-27T08:12:00Z"), env, sleep: async () => {},
+    fetch: async (ziel, opts) => {
+      assert.equal(ziel, URL_ZIEL);
+      meldung = JSON.parse(opts.body);
+      return { ok: true, status: 200 };
+    } });
+  assert(gesamtGelesen && wiedervorlage);
+  assert.equal(result.art, "tagesstand");
+  assert.match(meldung.text, /2575 historisch, 1 noch zu prüfen/);
+  assert.doesNotMatch(meldung.text, /2576 historisch/);
+  assert.deepEqual(seiten, [1000, 1000, 577, 0]);
+
+  alt.push(...historischeFehler(4001).slice(alt.length));
+  seiten.length = 0;
+  assert.equal((await A.verarbeite({ modus: "betrieb", befunde: [B.terminal], stand: result.stand,
+    jetzt: new Date("2026-12-28T08:12:00Z"), sende: async report => {
+      meldung = report;
+      return { sent: true };
+    } })).art, "tagesstand");
+  assert.deepEqual(seiten, [1000, 1000, 1000, 1000]);
+  assert.match(meldung.text, /Bestand nicht bestätigt/);
+  assert.doesNotMatch(meldung.text, /\d+ historisch|Heute nichts Eiliges/);
 });
 
 test("Jeder neue kritische Fall meldet sich sofort, auch nach einem Alarm am selben Tag, und nur einmal", async () => {
