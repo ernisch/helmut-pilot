@@ -144,3 +144,21 @@ Quelle: `docs/betrieb/env-inventar.md` und [App-Direktplan](hetzner-app-direkt-2
 - `vercel.json` und die zwei Vercel-Crons bis zur bestätigten Umschaltung.
 - Alle Sicherheitsriegel: Cron-Bearer, Zeitfenster, Budget, Rollen-/Mandatsgrenzen,
   Selbstweck-Sperre, OP-03-Standard aus.
+
+## Nachtrag 27.12.2026: Routeninventar ohne vercel.json-Pflicht
+
+`vercel.json` ist im aktuellen `main` nicht mehr vorhanden. Der lokale Routeninventar-Reader
+(`scripts/synthetik-500-provider-routen.js`, `lib/helmut/synthetik-500-provider-routen.js`) verlangt
+sie daher nicht mehr als Pflichtdatei; ein in historischen Ständen vorhandenes `vercel.json` wird
+weiterhin optional gelesen und mit Bytes/SHA-256 in `sourceRefs` und `sourceGraphHash` gebunden.
+Netzlos am echten Baum: vorher `ENOENT .../vercel.json` beim Lesen, jetzt erfolgreicher Lauf über
+1.635 Dateien ohne `vercel.json`. `synthetik-500-provider-routen-test.js`: 10/10 grün (vorher 9/9),
+einschließlich gültiger und kaputter historischer `vercel.json`-Fixtures sowie unveränderter
+Deklarations-/Hash-Bindung. `dip-resolver-runtime-witness-test.js`: 4/4 unverändert;
+`publication-eligibility-test.js`: 16/16 unverändert.
+
+Bewusst beibehalten: `/api/release/dip-resolver` bleibt auf Hetzner unverändert fail-closed (keine
+Hetzner-Erweiterung); die `server.js`-Vercel-Rückfälle für Datenschutztext, Pilot-/Cookie-Schutz und
+historische `/api/cron/*`-Diagnosepfade, `api/index.js` sowie `scripts/synthetik-500-direct-vercel.js`
+samt Test bleiben als historische Diagnosekompatibilität erhalten. Keine Produktionsmutation, kein
+Diagnose-/500er-Lauf und keine Kostenänderung.
