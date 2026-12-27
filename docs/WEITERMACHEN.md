@@ -44,13 +44,15 @@ Die kleinste Entscheidungsliste oben abarbeiten und die offenen technischen sowi
 
 **Technik-Warnung 27.12., 23:42 Uhr Berlin (`eae46f32`).** Letzte zu diesem
 Vorfall belegte reguläre Quellenquittung endete um 22:00:19 erfolgreich.
-Abends sind weitere Starts im Viertelstundentakt vorgesehen. Der bisherige
-Alarmtext verwechselte eine alte Startquittung mit ausgebliebenen Abrufen.
-Die lokale Regression sichert die präzise Meldung bei unveränderter Alarmwirkung.
-Um 23:50 Uhr war für die 23:45-Chance im autorisierten Nur-Lese-Abgleich keine
-reguläre Quittung vorhanden. Offen bleiben der Start-/Sperrgrund und die
-Bestätigung im nächsten regulären Fenster. Ein Zusammenhang mit der
-OP-03-Umstellung um 23:37 Uhr ist nicht belegt.
+Der bereinigte Hostbeleg bestätigt 22:15 bis 23:45 sieben reguläre Entscheidungen
+`automatik-erledigt`. Dabei entstehen keine neuen Prozessquittungen. Der
+bisherige Alarmtext verwechselte die alte Startquittung mit ausgebliebenen
+Abrufen. Die lokale Regression sichert die präzise Meldung. Im Watch-Lesepfad
+sind sieben pünktliche Leerticks und ein stillstehender Worker ohne fällige
+Arbeit nicht unterscheidbar. Die Quellenwarnung kann erst mit einem frischen,
+an Slot und aktiven Worker gebundenen Beleg aus dem regulären Log sicher
+entfallen. Queue- und Endfehlerbefund folgen ihren eigenen Prüfungen.
+Die belegte Leerlauffolge begann vor der OP-03-Umstellung um 23:37 Uhr.
 
 Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon noch gilt. Stand der folgenden Punkte: 24.12.2026; sichtbare Pflichtlücken des konkreten Pilotmandats mit den bestehenden Prüfungen abgleichen.
 

@@ -100,9 +100,17 @@ async function main() {
     }).on("error", reject);
   });
   try {
-    await check("echte Route startet einmal; sieben leere Folgetermine reservieren nichts", async () => {
+    await check("echte Route startet einmal; sieben leere Folgetermine reservieren und quittieren nichts", async () => {
       assert.equal((await request()).ok, true);
-      for (let i = 0; i < 7; i++) { now += 15 * 60000; assert.equal((await request()).grund, "automatik-erledigt"); }
+      const ersteQuittungen = structuredClone([...runs]);
+      assert.equal(ersteQuittungen.length, 1);
+      assert.equal(ersteQuittungen[0][1].status, "success");
+      for (let i = 0; i < 7; i++) {
+        now += 15 * 60000;
+        assert.equal((await request()).grund, "automatik-erledigt");
+        assert.deepEqual([...runs], ersteQuittungen, "Kein neuer Prozessbeleg im Leerlauf");
+        assert.equal(leaseBis, 0, "Das übersprungene Fenster gibt die Lease frei");
+      }
       assert.equal(plans, 1); assert.equal(workers, 1); assert.equal(reservierungen, 3);
     });
     await check("echter Planungsfehler stoppt Folgefenster ohne Zaehlerreset oder Wiederplanung", async () => {
