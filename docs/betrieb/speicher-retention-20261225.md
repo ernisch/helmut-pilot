@@ -488,3 +488,35 @@ Ziel: langfristig ohne manuelle redaktionelle Pflege, aber **kein Abschluss alle
 **Wirkung/Audit:** `status='abgeschlossen'`, `abgeschlossen_am=now()` (keine automatische Rückdatierung), deterministischer `abschluss_beleg` (`automatik:dip-amtlich-v1|vorgang=…;beleg=<standhash>;gelesen=…;grund=…`) und `abschluss_automatik='dip-amtlich-endbeleg-v1'`; CAS/Advisory-Sperre + Tabellen-SHARE-Sperren + Quellenfassungs-Advisory-Lock (Insert-Trigger, keine Rechteausweitung auf die append-only Tabelle; einheitliche Sperrreihenfolge: alle drei Quellenfassungs-Schreiber (`helmut_ko_quellen_verknuepfe`, `helmut_verstehen_speichere_mit_direktfassung`, `helmut_verstehen_speichere_mit_breg_fassung`) nehmen die Shared-Sperre direkt als erste Anweisung vor jeder Tabellen-/Zeilensperre, der Automatiklauf die exklusive Sperre zuerst; keine ungesperrten Zwischenfunktionen) + Familien-Update mit Recheck (inkl. Quellenfassung) und Rollback bei Abweichung; idempotent, keine Doppelabschlüsse. Bestehende Admin-RPCs (`helmut_vorgang_abschliessen`/`helmut_vorgang_abschluss_korrigieren`) bleiben unverändert; manueller Abschluss setzt kein Automatikfeld, Rückdatierung bleibt ausdrücklich der Korrektur vorbehalten. Retention-Schutzregeln werden nicht gelockert: von einem Abschlussbeleg per `beleg=<standhash>` referenzierte DIP-Basisstände und Verkündungszusätze bleiben erhalten, solange das zugehörige KO besteht. Lokal grün: `ko-abschluss-test.js` 24/24, `ko-abschluss-datenbank-test.js` 28/0 (vollständiges Schema/Schutzfälle/Idempotenz/Batches/Atomarität/Nebenläufigkeit inkl. realen Fassungs-Schreibern inkl. BReg/Rollback/Rechte), Retention-DB 69/0, Retention-Konkurrenz 32/0, Migrationen 164/0.
 
 **Offen (Betreiberentscheidung, nichts Unsicheres erfunden):** Für Nicht-DIP-KOs, nie verstandene/`pending`/`failed` KOs und weitere DIP-`beratungsstand`-Werte gibt es keinen objektiven Endbeleg; sie bleiben bewusst unangetastet. Eine spätere Freigabe/Ausweitung (z. B. dokumentierter Quiescence-Katalog oder weitere amtliche Endstatus) braucht Betreiberentscheidung. Aktivierung der Migration und des Flags ist nicht Teil dieses Auftrags.
+
+## 11 · Produktionsstand 28.12.2026 (drei SQL-Stufen, Schalter aus)
+
+Die Abschnitte 8–10 halten den Vorbereitungsstand vom 25.12.2026 fest. Für den
+hier dokumentierten Produktionsstand am 28.12.2026, 00:05:26 Uhr Berlin wurden
+die drei Vorwärtsmigrationen vom geprüften SQL-Stand
+`42c16e2b066b09d54b40810a30e7a0a476b2a61a` einzeln angewendet und jeweils rein
+lesend abgeglichen. Der Commit bezeichnet die damals eingespielten SQL-Dateien.
+Ausgangspunkt war die AES-256-Sicherung vom 27.12.2026, 23:35:20 Uhr Berlin.
+Isolierter Kaltstart: 59/59; Guards und 8 Legacy-Segmente bestätigt.
+
+| Stufe | Zeit (Berlin) | Stand und Read-only-Abgleich | Verifizierter Rückweg |
+| --- | --- | --- | --- |
+| OP-03 | 27.12.2026 23:37:17 | `20261212103000_op03_authz.sql` angewendet und read-only abgeglichen. | `rollback_20261212103000_op03_authz.sql`; Up/Down und Kaltstart mit geschlossenen Kundenwegen lokal verifiziert. Der Rückweg sperrt `active`/`pending` Konten absichtlich (`suspended`, Revision+1); keine Kundenfreigabe. |
+| Retention | 27.12.2026 23:50:25 | `20261225120000_speicher_retention.sql` angewendet und read-only abgeglichen: 10/10 Klassen bestätigt; optionale Tabelle `crawl_runs` fehlt; DIP-Schutz bestätigt; keine fachliche DML. | `rollback_20261225120000_speicher_retention.sql`; entfernt die vier Abschluss-/Korrekturspalten, Retention-Funktionen und Abschluss-/Korrektur-RPC und stellt die frühere `helmut_jobs_bereinigen` wieder her. Lokal verifiziert. Der Schema-Rückweg stellt gelöschte Daten nicht wieder her. |
+| KO-Abschluss | 28.12.2026 00:05:26 | `20261225235500_ko_automatischer_abschluss.sql` angewendet und read-only abgeglichen: 19/19 Bestandszahlen bestätigt; 0 fachliche DML; Abschlussfunktion nicht ausgeführt. | `rollback_20261225235500_ko_automatischer_abschluss.sql`; Rückwegreihenfolge strikt KO → Retention → OP-03 (lokal verifiziert); ein Retention-Rückweg vor KO-Rückweg hinterlässt Waisen und ist unzulässig. |
+
+**Betriebsstand zum dokumentierten Abgleich:** App und Worker liefen auf
+`eae46f32`. Regulärer Quellenlauf 00:00:04–00:01:14 Uhr Berlin: 2/0/0. Vier
+Hetzner-Schalter aus; keine neuen Login-, Konten-, Pilot-, Bereinigungs- oder
+KO-Aktivierungen. Vor einem Rückweg sind die Schalter auszuschalten. Nach einer
+späteren Löschung können aus der genannten Sicherung nur Daten wiederhergestellt
+werden, die sie zum Sicherungszeitpunkt tatsächlich enthielt.
+
+**Weiterhin offene Kundenfreigaben (unverändert):** Kein realer Kundenfall oder
+zahlender Vertragspartner belegt. Offen bleiben die Freigabe eines konkreten
+ersten Mandats mit amtlichen Partei-/Fraktionsbelegen, reale Aufnahme und
+Testadresse, Login/Reset/Widerruf mit echten Konten, Rechtsgrundlagen/Art. 9,
+DSFA/DSB/AVV-Abgleich sowie reale Kundenausgabe und Versand (einschließlich
+sieben echter guter Ausgabetage). Dieser Stand erteilt keine Kunden-, Konto-,
+Login-, Pilot-, Bereinigungs- oder KO-Freigabe. Ein späterer PR-Kopf, Merge
+oder Release ist separat zu belegen.
