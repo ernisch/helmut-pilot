@@ -1075,9 +1075,16 @@ Sechs SQL-Blobs und die KO-/Retention-Schutzpfade entsprechen der DB-Basis.
 Die OP-03-Fixture nutzt die echte DIP-Sammelabfrage und einen festen Zeitpunkt
 im Frischefenster. Der frühere Abbruch wurde im gemeinsamen Stand reproduziert,
 die isolierte Gegenprobe mit lokalem GoTrue und PostgREST bestand 11 Gruppen.
-Der vollständige lokale Prüflauf und die Siebentagesprobe werden am exakten
-gemeinsamen Kopf quittiert. Der reale Schema-Rollout und die Flags-Prüfung
-bleiben separat.
+Die Siebentagesprobe auf `69c21a06` bestand 148/148 Einzelprüfungen. Der
+isolierte Prüfstand installierte OP-03, Retention und KO in dieser Reihenfolge;
+alle drei SQL-Marker sind belegt. Der ursprüngliche Vollaufruf bestand 548/551
+Suiten. Die drei offenen Suiten bestanden gezielt: Hybrid 28/28 ohne Skip
+einschließlich nativer Sandbox, Passwort 46/46 und Admin-Löschschutz 75/75.
+Der kanonische Browser-Smoke bestand auf dem Ausgangsstand und dem
+UI-Testkandidaten je 193/193 auf Desktop und Mobil, einschließlich je 64/64
+Profilprüfungen. Der Endkopf übernimmt diese Belege über bytegleiche Laufzeit-,
+SQL-, Fixture- und Browser-Loader-Dateien. Die zwei Testkorrekturen wurden
+gezielt geprüft. Der reale Schema-Rollout und die Flags-Prüfung bleiben separat.
 
 ## 13 · Lokaler Profilhash Übergang (13.09.2026, noch nicht veröffentlicht)
 

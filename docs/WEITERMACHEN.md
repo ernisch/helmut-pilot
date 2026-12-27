@@ -96,9 +96,12 @@ Nur nach Betreiberfreigabe.
 `orchestrator/helmut-regressionen/root-9-wartbarkeit-gesamt` enthält auf
 `b7977c91` die Backend-, Quellen- und UI-Beiträge sowie die geprüfte OP-03-Fixture.
 [Matrix und Einzelbelege](ARCHITECTURE.md#lokaler-kandidat-der-wartbarkeits-zusammenführung).
-Für den exakten gemeinsamen Kopf stehen die Quittungen des geschützten
-Voll- und Siebentagesnachweises an. Danach folgt die getrennte Freigabe für
-Review und CI. DB-Schreibwege, produktive Flags und Kundenübergabe bleiben separat.
+Siebentagesprobe 148/148 mit drei Schema-Markern. Im ursprünglichen Vollaufruf
+548/551, alle drei offenen Suiten in gezielten Nachtests grün. Desktop und
+Mobil sind separat belegt. Der lokale Endkopf ist zur gemeinsamen Prüfung
+vorgesehen. Die Veröffentlichung als Fast-Forward von #1859 und die anschließende
+CI brauchen die zentrale Freigabe. DB-Schreibwege, produktive Flags und
+Kundenübergabe bleiben separat.
 
 ## Am Ende jeder Aufgabe
 
