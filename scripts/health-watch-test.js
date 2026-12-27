@@ -250,6 +250,120 @@ test("Einzelne nicht ausgewertete Artikel bleiben im Morgenbefund benannt", asyn
   assert.ok(!(await befunde({ informationsluecken: [], artikelLuecken: 0 })).includes(B.artikelOffen));
 });
 
+function ersetzeQueueTransport(t, antwort) {
+  for (const [name, wert] of Object.entries({
+    SUPABASE_URL: "https://example.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch"
+  })) {
+    const vorher = process.env[name];
+    process.env[name] = wert;
+    t.after(() => {
+      if (vorher === undefined) delete process.env[name];
+      else process.env[name] = vorher;
+    });
+  }
+  t.mock.method(globalThis, "fetch", async (ziel, optionen) => {
+    const url = new URL(ziel);
+    assert.equal(url.origin, "https://example.invalid");
+    return Response.json(await antwort(url, optionen?.method || "GET"));
+  });
+}
+
+test("Terminale Queue-Lesegrenze bleibt im Health Watch sichtbar", async t => {
+  const { betriebsstatus } = require("../lib/helmut/scalable-pipeline");
+  const zeilen = Array.from({ length: 1001 }, (_, index) => ({
+    attempts: 2, max_attempts: 2, last_error: index === 998 || index === 1000
+      ? "quellenauftrag-fehlgeschlagen" : "artikelkontext-offen: herausgeber-nicht-freigegeben"
+  }));
+  let vorhanden = 0, lieferbar = 0, listenAbrufe = 0;
+  ersetzeQueueTransport(t, (url, methode) => {
+    if (url.pathname === "/rest/v1/rpc/helmut_job_metrics") {
+      assert.equal(methode, "POST");
+      return [{ endgueltig_fehler: vorhanden }];
+    }
+    assert.equal(url.pathname, "/rest/v1/helmut_jobs");
+    assert.equal(methode, "GET");
+    assert.equal(url.searchParams.get("status"), "eq.fehlgeschlagen");
+    assert.match(url.searchParams.get("finished_at"), /^gte\./);
+    assert.equal(url.searchParams.get("limit"), "1001");
+    listenAbrufe++;
+    // Bei 1000 gelieferten Zeilen kann der REST-Deckel einen weiteren Fehler verbergen.
+    const antwort = zeilen.slice(0, lieferbar);
+    if (lieferbar === 1000 && vorhanden > lieferbar) antwort[998] = antwort[0];
+    return antwort;
+  });
+  for (const [bestand, antwort, zustand, erwartet] of [
+    [0, 0, "gruen", []],
+    [12, 0, "gruen", []],
+    [999, 999, "kritisch", [B.queueKritisch, B.terminal]],
+    [1001, 1000, "unbekannt", [B.queueUnbekannt]],
+    [1000, 1000, "unbekannt", [B.queueUnbekannt]],
+    [1001, 1001, "unbekannt", [B.queueUnbekannt]]
+  ]) {
+    vorhanden = bestand; lieferbar = antwort; listenAbrufe = 0;
+    const queueStand = await betriebsstatus({
+      env: { HELMUT_SCALABLE_PIPELINE: "on" },
+      deps: { blockierte: async () => ({ verfuegbar: true, blockiert: 0 }), now: () => winter.getTime() }
+    });
+    const beschriftung = `${bestand} laut RPC, ${antwort} aus REST`;
+    assert.equal(queueStand.zustand, zustand, beschriftung);
+    assert.equal(listenAbrufe, bestand > 0 ? 1 : 0, beschriftung);
+    if (zustand === "unbekannt") {
+      assert.equal(queueStand.grund, "terminale-klassen-unbestaetigt");
+      assert.equal(queueStand.kennzahlen, undefined);
+    } else {
+      assert.equal(queueStand.kennzahlen.endgueltigFehlerAktuell, antwort === 999 ? 1 : 0);
+      assert.equal(queueStand.kennzahlen.endgueltigFehlerAltbestand, antwort === 0 ? bestand : 0);
+    }
+    const sicht = await lese(deps({ leseQueue: async () => queueStand }));
+    assert.deepEqual(new Set(sicht.befunde), new Set(erwartet), beschriftung);
+  }
+});
+
+test("DLQ-Lesegrenze beendet nur vollständig bestätigte ID-Mengen ohne Folgeabfrage", async t => {
+  const { jobQueueBlockiert } = require("../lib/helmut/storage");
+  const zeilen = Array.from({ length: 40 }, (_, index) => ({
+    id: "00000000-0000-4000-8000-" + index.toString(16).padStart(12, "0"),
+    job_type: "source_fetch", last_error: "quellenauftrag-fehlgeschlagen", finished_at: "2026-12-26T08:00:00Z"
+  }));
+  let antwort, cursor, folgelesung, fallback;
+  ersetzeQueueTransport(t, (url, methode) => {
+    if (url.pathname === "/rest/v1/rpc/helmut_jobs_blockiert") {
+      assert.equal(methode, "POST");
+      fallback++;
+      return [{ blockiert: 40 }];
+    }
+    assert.equal(methode, "GET");
+    if (url.pathname === "/rest/v1/helmut_quellen_dlq")
+      return url.searchParams.has("job_id") ? [] : zeilen.map(row => ({ job_id: row.id }));
+    assert.equal(url.pathname, "/rest/v1/helmut_jobs");
+    assert.equal(url.searchParams.get("status"), "eq.fehlgeschlagen");
+    assert.equal(url.searchParams.get("order"), "id.asc");
+    if (url.searchParams.has("wiedervorlagen")) return [];
+    assert.equal(url.searchParams.get("and"), "(id.in.(" + zeilen.map(row => row.id).join(",") + "))");
+    const id = url.searchParams.get("id");
+    cursor.push(id);
+    return id ? folgelesung : antwort;
+  });
+  const ohneLetzte = zeilen.slice(0, -1);
+  const fortsetzen = "gt." + ohneLetzte.at(-1).id;
+  for (const [name, seite, folge, anzahl, erwartetCursor, erwartetFallback] of [
+    ["vollständig", zeilen, [], 40, [null], 0],
+    ["eine ID fehlt", ohneLetzte, [], 39, [null, fortsetzen], 0],
+    ["letzte ID auf Folgeseite", ohneLetzte, zeilen.slice(-1), 40, [null, fortsetzen], 0],
+    ["doppelte ID am Seitenende", [...zeilen, zeilen.at(-1)], [], null, [null], 1],
+    ["fremde UUID", [...ohneLetzte, { ...zeilen.at(-1), id: "ffffffff-ffff-4fff-8fff-ffffffffffff" }], [], null, [null], 1],
+    ["ungültige ID", [...ohneLetzte, { ...zeilen.at(-1), id: null }], [], null, [null], 1]
+  ]) {
+    antwort = seite; folgelesung = folge; cursor = []; fallback = 0;
+    const ergebnis = await jobQueueBlockiert();
+    assert.equal(ergebnis.verfuegbar, true, name);
+    assert.equal(ergebnis.aktuell, anzahl, name);
+    assert.equal(ergebnis.blockiert, anzahl ?? 40, name);
+    assert.deepEqual(cursor, erwartetCursor, name);
+    assert.equal(fallback, erwartetFallback, name);
+  }
+});
+
 test("Dauerhaft blockierte Fehler bleiben gemeldet, bewusst abgeschlossene Aufträge werden getrennt", async () => {
   const { jobQueueBlockiert } = require("../lib/helmut/storage");
   const env = { ...process.env }, fetchOriginal = globalThis.fetch;
