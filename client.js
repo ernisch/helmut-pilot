@@ -1033,31 +1033,36 @@ async function getCsrfToken() {
 // der Nutzer waehlt sein Mandat aus der datenbankbasierten Liste aktiver Mandate.
 // 0 aktive Mandate -> ehrlicher Leerzustand. Die Auswahl wird als ?politicianId
 // uebernommen (Server loest sie auf) und lokal fuer Folgeaufrufe gemerkt.
+function pilotAccessCardMarkup(title, copy, inner = "") {
+  return `
+    <section class="loading-card pilot-access-card">
+      <div class="loading-logo"><span>H</span></div>
+      <p>Helmut</p>
+      <h1>${title}</h1>
+      <p class="pilot-access-copy">${copy}</p>
+      ${inner}
+    </section>`;
+}
+
 function renderMandateSelection(mandates = []) {
   invalidatePrivateAccess();
   hideStartupSplash();
   const list = Array.isArray(mandates) ? mandates.filter((m) => m && m.id) : [];
   if (!list.length) {
-    app.innerHTML = `
-      <section class="loading-card pilot-access-card">
-        <div class="loading-logo"><span>H</span></div>
-        <p>Helmut</p>
-        <h1>Kein aktives Mandat.</h1>
-        <p class="pilot-access-copy">Es ist derzeit kein aktives Mandat hinterlegt. Sobald ein Mandat aktiv ist, erscheint es hier.</p>
-      </section>`;
+    app.innerHTML = pilotAccessCardMarkup(
+      "Kein aktives Mandat.",
+      "Es ist derzeit kein aktives Mandat hinterlegt. Sobald ein Mandat aktiv ist, erscheint es hier."
+    );
     return;
   }
   const buttons = list.map((m) =>
     `<button type="button" class="primary-button" data-mandate-pick="${escapeAttribute(m.id)}">${escapeHtml(m.name || m.id)}</button>`
   ).join("");
-  app.innerHTML = `
-    <section class="loading-card pilot-access-card">
-      <div class="loading-logo"><span>H</span></div>
-      <p>Helmut</p>
-      <h1>Mandat wählen.</h1>
-      <p class="pilot-access-copy">Wählen Sie das Mandat, dessen politische Lage Sie öffnen möchten.</p>
-      <div class="pilot-access-form">${buttons}</div>
-    </section>`;
+  app.innerHTML = pilotAccessCardMarkup(
+    "Mandat wählen.",
+    "Wählen Sie das Mandat, dessen politische Lage Sie öffnen möchten.",
+    `<div class="pilot-access-form">${buttons}</div>`
+  );
   app.querySelectorAll("[data-mandate-pick]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = sanitizePoliticianId(btn.getAttribute("data-mandate-pick"));
@@ -1078,35 +1083,28 @@ function renderMandateSelection(mandates = []) {
 function renderNoMandateState() {
   invalidatePrivateAccess();
   hideStartupSplash();
-  app.innerHTML = `
-    <section class="loading-card pilot-access-card">
-      <div class="loading-logo"><span>H</span></div>
-      <p>Helmut</p>
-      <h1>Noch kein Mandat zugewiesen.</h1>
-      <p class="pilot-access-copy">Ihr Zugang ist aktiv, aber Ihnen ist noch kein Mandat zugeordnet. Bitte wenden Sie sich an einen Administrator.</p>
-      <div class="pilot-access-form">
+  app.innerHTML = pilotAccessCardMarkup(
+    "Noch kein Mandat zugewiesen.",
+    "Ihr Zugang ist aktiv, aber Ihnen ist noch kein Mandat zugeordnet. Bitte wenden Sie sich an einen Administrator.",
+    `<div class="pilot-access-form">
         <button type="button" class="primary-button" data-logout>Abmelden</button>
-      </div>
-    </section>`;
+      </div>`
+  );
   app.querySelector("[data-logout]")?.addEventListener("click", () => logout());
 }
 
 function renderPilotAccess(message = "") {
   invalidatePrivateAccess();
   hideStartupSplash();
-  app.innerHTML = `
-    <section class="loading-card pilot-access-card">
-      <div class="loading-logo"><span>H</span></div>
-      <p>Helmut</p>
-      <h1>Zugang.</h1>
-      <p class="pilot-access-copy">Geben Sie den Zugangscode ein, um Ihre politische Lage zu öffnen.</p>
-      <form class="pilot-access-form" id="pilotAccessForm">
+  app.innerHTML = pilotAccessCardMarkup(
+    "Zugang.",
+    "Geben Sie den Zugangscode ein, um Ihre politische Lage zu öffnen.",
+    `<form class="pilot-access-form" id="pilotAccessForm">
         <input name="secret" type="password" autocomplete="current-password" placeholder="Zugangscode" aria-label="Zugangscode" />
         <button class="primary-button" type="submit">Helmut öffnen</button>
         <small id="pilotAccessError">${escapeHtml(message)}</small>
-      </form>
-    </section>
-  `;
+      </form>`
+  );
   const form = document.querySelector("#pilotAccessForm");
   const input = form?.querySelector("input");
   const error = document.querySelector("#pilotAccessError");
@@ -1206,14 +1204,10 @@ function resolveAllowedActiveId(params) {
 function renderLogin(message = "") {
   invalidatePrivateAccess();
   hideStartupSplash();
-  app.innerHTML = `
-    <div class="login-screen">
-      <section class="loading-card pilot-access-card">
-        <div class="loading-logo"><span>H</span></div>
-        <p>Helmut</p>
-        <h1>Anmeldung</h1>
-        <p class="pilot-access-copy">Melden Sie sich mit Ihrem Helmut-Konto an, um Ihre persönliche Lage zu öffnen.</p>
-        <form class="pilot-access-form" id="loginForm">
+  app.innerHTML = `<div class="login-screen">${pilotAccessCardMarkup(
+    "Anmeldung",
+    "Melden Sie sich mit Ihrem Helmut-Konto an, um Ihre persönliche Lage zu öffnen.",
+    `<form class="pilot-access-form" id="loginForm">
           <input name="email" type="email" autocomplete="username" placeholder="E-Mail" aria-label="E-Mail" required />
           <div class="password-field">
             <input name="password" id="loginPassword" type="password" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort" required />
@@ -1221,10 +1215,8 @@ function renderLogin(message = "") {
           </div>
           <button class="primary-button" type="submit" disabled>Anmelden</button>
           <small id="loginError">${escapeHtml(message)}</small>
-        </form>
-      </section>
-    </div>
-  `;
+        </form>`
+  )}</div>`;
   const form = document.querySelector("#loginForm");
   const error = document.querySelector("#loginError");
   const submitBtn = form?.querySelector('button[type="submit"]');
@@ -5018,26 +5010,17 @@ function renderUpdatesPanel() {
 
 function renderNotificationItem(item) {
   const receivedLine = item.receivedAt ? `<small class="notification-time">Eingetroffen: ${escapeHtml(formatBriefingDate(item.receivedAt))}</small>` : "";
-  if (item.href) {
-    return `
-      <a class="notification-row ${item.type}" href="${escapeAttribute(item.href)}" target="_blank" rel="noopener noreferrer">
+  const content = `
         <span>${escapeHtml(item.label)}</span>
         <h3>${escapeHtml(item.title)}</h3>
         <p>${escapeHtml(item.summary)}</p>
         <small>${escapeHtml(item.meta)}</small>
         ${receivedLine}
-      </a>
-    `;
+      `;
+  if (item.href) {
+    return `<a class="notification-row ${item.type}" href="${escapeAttribute(item.href)}" target="_blank" rel="noopener noreferrer">${content}</a>`;
   }
-  return `
-    <button class="notification-row ${item.type}" type="button" data-detail="${escapeHtml(item.decisionId)}">
-      <span>${escapeHtml(item.label)}</span>
-      <h3>${escapeHtml(item.title)}</h3>
-      <p>${escapeHtml(item.summary)}</p>
-      <small>${escapeHtml(item.meta)}</small>
-      ${receivedLine}
-    </button>
-  `;
+  return `<button class="notification-row ${item.type}" type="button" data-detail="${escapeHtml(item.decisionId)}">${content}</button>`;
 }
 
 function renderView() {
@@ -6810,20 +6793,6 @@ function renderHstandHeader(mitInhalt = false) {
     </div>` : ""}`;
 }
 
-// Wichtigster Bereich: Mein Vorschlag (recommendation + urgency + contextChips).
-function renderHstandWhy(state) {
-  const why = hstandText(state.whyItMatters);
-  if (!why) return "";
-  const v = lageVorgangZumBriefing(state.primaryItem);
-  const vergleich = s => String(s || "").replace(/\s+/g, " ").trim();
-  if (v && [v.whyRelevant, v.summary?.warumWichtig].some(s => vergleich(s) === vergleich(why))) return "";
-  return `
-    <section class="hstand-card hstand-why" aria-label="Warum ist das wichtig">
-      ${hstandKicker(HELMUT_ICON_EYE, "Warum ist das wichtig?", "accent")}
-      <p class="hstand-body">${escapeHtml(uiSieText(why))}</p>
-    </section>`;
-}
-
 // Einstufungen und Herkunft in Worten, unter „Weitere Angaben“: Risiko, Chance, Zeiten, KI-Hinweis, Büroentwurf.
 function renderBriefingEinstufung(state) {
   const teile = [["Risiko", hstandLevelChip(state.riskLevel, "risk")], ["Chance", hstandLevelChip(state.opportunityLevel, "chance")]]
@@ -7883,12 +7852,6 @@ const OFFICE_FORMAT_META = {
   },
 };
 
-function draftReadingTime(text) {
-  const words = String(text).trim().split(/\s+/).length;
-  const min = Math.round(words / 200);
-  return min < 1 ? "30 Sek. Lesezeit" : `${min} Min. Lesezeit`;
-}
-
 // Sichtbare, oeffnende Quellenbasis eines Entwurfs (Quellenpflicht-Sprint 2026-08-22):
 // primarySource + sources, dedupliziert nach URL. Die Primaerquelle IST server-seitig
 // sources[0] (briefingContract.toItem/toRecommendation) — die fruehere Addition
@@ -7918,14 +7881,6 @@ function draftSourceCount(decision) {
   return officeDraftSources(decision).length;
 }
 
-// The cache has no independent creation timestamp. Label only the actual
-// briefing source date; never present an old or undated draft as created today.
-function officeBriefingStandLabel() {
-  const value = briefing?.generatedAt || briefing?.date;
-  if (!value || Number.isNaN(new Date(value).getTime())) return "Briefingdatum nicht belegt";
-  return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
-}
-
 function draftStatus(format) {
   return OFFICE_FORMAT_META[format.id]?.defaultStatus || "Zum Bereithalten";
 }
@@ -7938,27 +7893,6 @@ function officeCardStatus(decision, format) {
   if (officeDraftEntry(decision, format)) return "Entwurf bereit";
   if (officeDraftsGenerating && officeDraftGeneratingKey === key) return "Wird vorbereitet";
   return officeDraftErrors[key] ? "Erstellung fehlgeschlagen" : "Noch kein Entwurf";
-}
-
-function draftStatusClass(status) {
-  if (status === "Entwurf bereit") return "buero-status--publish";
-  if (status === "Bei Nachfrage verwenden") return "buero-status--nachfrage";
-  if (status === "Noch nicht belastbar" || status === "Noch kein Entwurf" || status === "Erstellung fehlgeschlagen") return "buero-status--unsicher";
-  if (status === "Wird vorbereitet") return "buero-status--bereit";
-  return "buero-status--bereit";
-}
-
-function draftSource(format) {
-  return OFFICE_FORMAT_META[format.id]?.fromSource || "Aus Lage empfohlen";
-}
-
-function draftTitle(decision) {
-  let t = (decision.title || "Entwurf").trim();
-  t = t.replace(/\s*[\|·•\-—–]\s*(die\s+)?(zeit|spiegel|faz|taz|welt|bild|sz|süddeutsche|ard|zdf|tagesschau|rnd|focus|stern|handelsblatt|tagesspiegel|br\b|ndr|mdr|phoenix)\b.*/i, "");
-  const ci = t.indexOf(": ");
-  if (ci > 12) t = t.slice(0, ci);
-  if (t.length > 58) t = t.slice(0, 56).trimEnd() + "…";
-  return t;
 }
 
 function officeDecisions() {
@@ -8999,10 +8933,7 @@ function radarSourceBadge(item, opts = {}) {
 // mehr als Karte gezeigt (ehrlicher Leerzustand); die nolink-Zweige in
 // radarCardWrap/radarRowWrap bleiben nur als defensive Reserve.
 function radarItemHref(item) {
-  const url = item && item.sourceUrl;
-  if (!url || !/^https:\/\//i.test(String(url))) return "";
-  if (isGoogleArticleProxy(url) || isLikelyPublisherHomepage(url)) return "";
-  return url;
+  return hstandQuelleHref(item);
 }
 
 // Sichtbare (quellenpflichtige) Teilmenge einer Radar-Liste: nur Items mit
@@ -9710,9 +9641,6 @@ function renderProfileMandateEditor(d) {
       `<span data-committee-count>${d.committees.length ? `${d.committees.length} ausgewählt` : "Auswählen"}</span>`))
     + '<p class="profile-editor-help" data-profile-catalog-status role="status"></p>';
 }
-function profilePriorityLabel(value) {
-  return Number(value) >= 4 ? "Sehr wichtig" : Number(value) >= 3 ? "Wichtig" : "Normal";
-}
 function renderProfileTopicsEditor(d) {
   const rows = d.focusTopics.map(topic => {
     const n = Number(d.topicPriorities[topic]) || 1;
@@ -9836,129 +9764,6 @@ function bindProfileEditor(form) {
 function profileChoiceSelect(name, label, value, options, attrs = "") {
   return `<label class="profile-field"><span>${escapeHtml(label)}</span><select name="${escapeAttribute(name)}" ${attrs}>${profileChoiceOptions(value, options)}</select></label>`;
 }
-
-function profileSelect(name, label, value, options) {
-  return `
-    <label class="profile-field">
-      <span>${escapeHtml(label)}</span>
-      <select name="${escapeHtml(name)}">
-        ${options.map((option) => `<option value="${escapeAttribute(option)}" ${option === value ? "selected" : ""}>${escapeHtml(option)}</option>`).join("")}
-      </select>
-    </label>
-  `;
-}
-
-function profileValueSelect(name, label, value, options) {
-  return `
-    <label class="profile-field">
-      <span>${escapeHtml(label)}</span>
-      <select name="${escapeHtml(name)}">
-        ${options.map(([optionValue, optionLabel]) => `<option value="${escapeAttribute(optionValue)}" ${optionValue === value ? "selected" : ""}>${escapeHtml(optionLabel)}</option>`).join("")}
-      </select>
-    </label>
-  `;
-}
-
-function profileSelectWithAttrs(name, label, value, options, attrs = "") {
-  const normalizedValue = value || options[0] || "";
-  const cleanOptions = uniqueViewList([normalizedValue, ...options]).filter(Boolean);
-  return `
-    <label class="profile-field">
-      <span>${escapeHtml(label)}</span>
-      <select name="${escapeHtml(name)}" ${attrs}>
-        ${cleanOptions.map((option) => `<option value="${escapeAttribute(option)}" ${option === normalizedValue ? "selected" : ""}>${escapeHtml(option)}</option>`).join("")}
-      </select>
-    </label>
-  `;
-}
-
-function profileValueSelectWithAttrs(name, label, value, options, attrs = "") {
-  const normalizedValue = value || options[0]?.[0] || "";
-  const cleanOptions = uniqueValueOptions([[normalizedValue, normalizedValue], ...options]);
-  return `
-    <label class="profile-field">
-      <span>${escapeHtml(label)}</span>
-      <select name="${escapeHtml(name)}" ${attrs}>
-        ${cleanOptions.map(([optionValue, optionLabel]) => `<option value="${escapeAttribute(optionValue)}" ${optionValue === normalizedValue ? "selected" : ""}>${escapeHtml(optionLabel)}</option>`).join("")}
-      </select>
-    </label>
-  `;
-}
-
-function profileField(name, label, value) {
-  return `
-    <label class="profile-field">
-      <span>${escapeHtml(label)}</span>
-      <input name="${escapeHtml(name)}" value="${escapeHtml(value || "")}" />
-    </label>
-  `;
-}
-
-function profileArea(name, label, value) {
-  const text = Array.isArray(value) ? value.join("\n") : value || "";
-  return `
-    <label class="profile-field wide">
-      <span>${escapeHtml(label)}</span>
-      <textarea name="${escapeHtml(name)}" rows="4">${escapeHtml(text)}</textarea>
-    </label>
-  `;
-}
-
-function checkboxGroup(name, selectedValues, options) {
-  const selected = new Set((selectedValues || []).filter(Boolean));
-  return `
-    <div class="choice-grid">
-      ${options.map((option) => `
-        <label class="choice-pill">
-          <input type="checkbox" name="${escapeAttribute(name)}" value="${escapeAttribute(option)}" ${selected.has(option) ? "checked" : ""} />
-          <span>${escapeHtml(option)}</span>
-        </label>
-      `).join("")}
-    </div>
-  `;
-}
-
-function radioGroup(name, value, options) {
-  return `
-    <div class="choice-grid compact">
-      ${options.map((option) => `
-        <label class="choice-pill">
-          <input type="radio" name="${escapeAttribute(name)}" value="${escapeAttribute(option)}" ${option === value ? "checked" : ""} />
-          <span>${escapeHtml(option)}</span>
-        </label>
-      `).join("")}
-    </div>
-  `;
-}
-
-function radioValueGroup(name, value, options) {
-  return `
-    <div class="choice-grid compact">
-      ${options.map(([optionValue, optionLabel]) => `
-        <label class="choice-pill">
-          <input type="radio" name="${escapeAttribute(name)}" value="${escapeAttribute(optionValue)}" ${optionValue === value ? "checked" : ""} />
-          <span>${escapeHtml(optionLabel)}</span>
-        </label>
-      `).join("")}
-    </div>
-  `;
-}
-
-function priorityControl(topic, value) {
-  return `
-    <label class="priority-row">
-      <span>${escapeHtml(topic)}</span>
-      <input type="range" min="1" max="5" step="1" name="topicPriority:${escapeAttribute(topic)}" value="${escapeAttribute(String(value))}" />
-      <b>${escapeHtml(String(value))}</b>
-    </label>
-  `;
-}
-
-function inferTopicPriority(topic) {
-  const focus = new Set((profile.focusTopics || []).map((entry) => entry.toLowerCase()));
-  return focus.has(topic.toLowerCase()) ? 4 : 2;
-}
-
 function selectedDecision() {
   return decisions.find((decision) => decision.id === selectedDecisionId) || helmutBriefings.find((decision) => decision.id === selectedDecisionId) || decisions[0] || {
     id: "",
@@ -12546,8 +12351,7 @@ function primarySource(item) {
 }
 
 function sourceHref(source) {
-  const candidates = [source?.itemUrl, source?.url].filter(Boolean);
-  return candidates.find((url) => isDirectArticleHref(url, source)) || "";
+  return directArticleHref(source);
 }
 
 function hasPreciseSource(item) {
