@@ -82,15 +82,25 @@ test("Der echte Alarmtext trennt Endfehlerbestand und Zustellzeitraum auch am Be
   assert.equal(status.severity, "hinweis");
   assert.deepEqual(status.healthBlockers, []);
   assert.deepEqual(status.healthWarnings, [B.terminal]);
+  assert.match(status.text, /Schon bekannte Befunde:\n🟡 Aufgaben sind endgültig gescheitert/);
   assert.match(status.text, /2575 historisch, 1 noch zu prüfen, 1 gesperrt/);
   assert.match(status.text, /0 neu seit 26\.12\.26, 23:40 Uhr \(bis 27\.12\.26, 09:10 Uhr\)/);
-  assert.doesNotMatch(status.text, /2577 insgesamt offen|Heute nichts Eiliges/);
+  assert.doesNotMatch(status.text, /Schon bekannt und weiter offen|2577 insgesamt offen|Heute nichts Eiliges/);
 
   queue = { verfuegbar: false, grund: "terminale-klassen-unbestaetigt" };
   antwort = Array.from({ length: 1000 }, () => ({ last_error: "artikel-abseits: synthetisch" }));
-  await lauf("2026-12-28T08:12:00Z", vorher.stand);
+  const unsicher = await lauf("2026-12-28T08:12:00Z", vorher.stand);
   assert.match(gesendet.at(-1).text, /neue Fälle nicht zählbar, Bestand nicht bestätigt/);
   assert.doesNotMatch(gesendet.at(-1).text, /0 neu|insgesamt offen/);
+
+  assert.equal((await lauf("2026-12-29T08:12:00Z", unsicher.stand)).art, "tagesstand");
+  const unbestaetigterTagesstand = gesendet.at(-1);
+  assert.equal(unbestaetigterTagesstand.state, "bekannte-befunde");
+  assert.equal(unbestaetigterTagesstand.severity, "hinweis");
+  assert.deepEqual(unbestaetigterTagesstand.healthBlockers, []);
+  assert.deepEqual(unbestaetigterTagesstand.healthWarnings, [B.terminal, A.ZAEHLUNG_OFFEN]);
+  assert.match(unbestaetigterTagesstand.text, /Was tun\?\nDer Stand der endgültigen Fehler ist unbestätigt\. Bitte lass ihn prüfen\./);
+  assert.doesNotMatch(unbestaetigterTagesstand.text, /Heute nichts Eiliges/);
 });
 
 test("Jeder neue kritische Fall meldet sich sofort, auch nach einem Alarm am selben Tag, und nur einmal", async () => {
@@ -203,7 +213,7 @@ test("Verpasste Fälle gehen auch bei Altbestand, am Folgetag und bei gekürztem
   assert.equal((await alt.lauf("2026-12-22T09:12:00Z", ALT)).art, "nachmeldung");
   assert.match(alt.gesendet[1].text, /noch nicht gemeldet werden:\n🔴 Aufgaben sind endgültig gescheitert \(zuerst 22\.12\.26, 09:42 Uhr\)\.\n/);
   assert.equal(alt.gesendet[1].text.split("zuerst").length, 2, "Altbestand ist älter und trägt keinen Zeitpunkt");
-  assert.match(alt.gesendet[1].text, /weiter offen:\n[^]*🟡 Aufgaben sind endgültig gescheitert \([^\n]*2541 historisch/, "der Altbestand bleibt genannt");
+  assert.match(alt.gesendet[1].text, /Schon bekannte Befunde:\n[^]*🟡 Aufgaben sind endgültig gescheitert \([^\n]*2541 historisch/, "der Altbestand bleibt genannt");
   // Besteht oder wiederholt sich die Störung, nennt die neue Meldung den ersten Zeitpunkt.
   const morgen = welt({ modus: "morgen", antwort });
   ok = false; await morgen.lauf("2026-12-22T06:36:00Z", [B.ausgabeFehlt]); await morgen.lauf("2026-12-22T07:36:00Z", [B.ausgabeFehlt]);
