@@ -685,6 +685,29 @@ test("Der private Watch liest nur den releasegebundenen Quellenstatus und aktuel
   assert.ok(pfade.includes("/rest/v1/helmut_store"));
 });
 
+test("Die reguläre Mitternachtsquittung vom 28.12. braucht keinen Leerlaufnachweis", async () => {
+  // 00:00:04–00:01:14 Berlin auf eae46f32. Zeiten und Zähler aus dem
+  // Betriebsbeleg, die Laufkennung ist synthetisch.
+  const row = {
+    run_id: "cron-crawl-20261227230004-probe", process: "warteschlange-crawl", status: "success",
+    started_at: "2026-12-27T23:00:04Z", finished_at: "2026-12-27T23:01:14Z",
+    processed_count: 2, deferred_count: 0, failed_count: 0, reason: null, error_class: null
+  };
+  let leerlesungen = 0;
+  const r = await lese(deps({
+    now: new Date("2026-12-27T23:04:00Z"),
+    leseLauf: () => require("../lib/helmut/pipeline-status").leseWarteschlangenLaeufe({
+      nurHetznerCrawl: true, request: async (pfad, opts) => {
+        assert.equal(opts.method, "GET");
+        return pfad.includes("process=eq.warteschlange-crawl") ? [row] : [];
+      }
+    }),
+    leseQuellenleerlauf: () => { leerlesungen++; return false; }
+  }));
+  assert.deepEqual(r.befunde, []);
+  assert.equal(leerlesungen, 0);
+});
+
 test("Berliner Nachtslot 00:15 verhindert falsches quellenlauf-veraltet um 00:42 Berlin", async () => {
   // 00:42 Berlin am 26.12.2026 = 23:42 UTC am 25.12.2026. Der erste Berliner
   // Quellenlauf startete 00:15 Berlin (23:15 UTC) und liegt erst 27 Minuten zurück.

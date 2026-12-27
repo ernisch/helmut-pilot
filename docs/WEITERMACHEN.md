@@ -61,6 +61,14 @@ oder laufende Aufträge. Bei Rollen-/Releasewechsel, Fehler oder fehlendem
 Beleg bleibt die Warnung aktiv. Queue- und Endfehler behalten ihre eigene
 Prüfung. Alarmwortlaut und Quittungen tatsächlicher Läufe bleiben erhalten.
 
+**Regulärer Positivbeleg nach Tageswechsel:** Am 28.12. von 00:00:04 bis
+00:01:14 Uhr Berlin quittierte der Quellenworker auf `eae46f32` erfolgreich
+2 verarbeitete Aufträge, 0 Vertagungen und 0 Fehler. Alle drei produktiven
+Schema-Stufen waren abgeschlossen, die Schalter aus. Diese Laufquittung
+belegt tatsächliche Arbeit. Die sieben Leerticks vom Vorabend belegen getrennt
+die regulären Entscheide ohne Arbeit. Der Watch prüft den Leerlaufnachweis
+nur bei einer alten Erfolgsquittung.
+
 Die lokale Gegenprobe 7/7 gegenüber 0/7 ist rot/grün. Der zusätzliche native
 PostgREST-Speichertest kam auf diesem Mac wegen `shmget` beim PostgreSQL-
 Bootstrap nicht bis zur HTTP-Prüfung. Die unabhängige Abnahme des exakten
