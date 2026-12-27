@@ -195,11 +195,13 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
       pruefe: ({ env, request }) => bereitsGeprueft ? { erlaubt: false, grund: "automatik-erledigt" }
         : pruefeAutomatik({ env, now: () => jetztMs, ganztags: true, deps: { request } })
     });
-  const fachstand = () => psql(`select jsonb_build_array(
+  // Vollständiger Vergleich ohne die großen Altbestands-Fixtures aus PostgreSQL
+  // zu übertragen. Der vorgelagerte WAL-Test legt mehr als 8 MB Store-Daten ab.
+  const fachstand = () => psql(`select encode(sha256(convert_to(jsonb_build_array(
     (select jsonb_agg(to_jsonb(r) order by run_id, process) from public.process_runs r),
     (select jsonb_agg(to_jsonb(j) order by id) from public.helmut_jobs j),
     (select jsonb_agg(to_jsonb(s) order by id) from public.helmut_store s
-      where id not in ('${statusId(store)}','${statusId(replay)}')));`);
+      where id not in ('${statusId(store)}','${statusId(replay)}')))::text, 'UTF8')), 'hex');`);
   const vorher = fachstand();
   const schreibzugaenge = anzahlSchreibzugaenge();
   assert.equal(await read(), true, "Passender historischer Slot ohne Bedarf muss nach echtem HTTP-Read bestätigt werden");
@@ -222,6 +224,9 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   assert.deepEqual(anfragen.splice(0), ["PATCH"]);
   const entkraeftet = await row();
   assert.equal(entkraeftet.data.entscheidung, "unbestaetigt");
+  assert.equal(await write(beobachtet + 1, null), true);
+  assert.deepEqual(anfragen.splice(0), ["PATCH", "POST"]);
+  assert.deepEqual(await row(), entkraeftet, "Der Rückgabezweig darf einen gleichen Zeitstempel nie erneut schreiben");
   assert.equal(await write(beobachtet + 2), true);
   assert.deepEqual(anfragen.splice(0), ["PATCH", "POST"]);
   assert.deepEqual(await row(), entkraeftet, "Falsches Wiederaufleben und erneuter Insert müssen wirkungslos bleiben");

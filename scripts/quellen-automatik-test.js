@@ -130,9 +130,18 @@ async function main() {
         assert.match(url.searchParams.get("id"), /^eq\./);
         assert.equal(url.searchParams.get("data->>beobachtetAm"), "lt." + body.data.beobachtetAm);
         const ersatz = url.searchParams.get("or");
-        assert.match(ersatz, /data->>slot.lt./);
+        if (body.data.entscheidung === "automatik-erledigt") {
+          assert.equal(url.searchParams.get("data->>slot"), "lt." + body.data.slot);
+          assert.equal(url.searchParams.get("select"), "id");
+          assert.equal(ersatz, null);
+        } else {
+          assert.equal(url.searchParams.get("select"), "id,data");
+          assert.equal(ersatz, "(data->>slot.lt." + body.data.slot
+            + ",and(data->>slot.eq." + body.data.slot + ",data->>entscheidung.eq.automatik-erledigt)"
+            + ",data->>beobachtetAm.eq." + body.data.beobachtetAm + ")");
+        }
         if (!istwert || istwert.data.beobachtetAm >= body.data.beobachtetAm) return [];
-        const entkraeftet = ersatz.includes("data->>entscheidung.eq.automatik-erledigt")
+        const entkraeftet = ersatz?.includes("data->>entscheidung.eq.automatik-erledigt")
           && istwert.data.slot === body.data.slot && istwert.data.entscheidung === "automatik-erledigt";
         if (istwert.data.slot >= body.data.slot && !entkraeftet) return [];
         istwert = { ...istwert, data: body.data, updated_at: body.data.beobachtetAm };

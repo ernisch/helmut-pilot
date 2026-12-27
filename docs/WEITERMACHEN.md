@@ -74,15 +74,16 @@ belegt tatsächliche Arbeit. Die sieben Leerticks vom Vorabend belegen getrennt
 die regulären Entscheide ohne Arbeit. Der Watch prüft den Leerlaufnachweis
 nur bei einer alten Erfolgsquittung.
 
-Die lokale Gegenprobe 7/7 gegenüber 0/7 ist rot/grün. Der zusätzliche native
-PostgREST-Speichertest kam bei zwei Mac-Starts wegen `shmget(56)/ENOMEM`
-beim PostgreSQL-Bootstrap nicht bis zur HTTP-Prüfung. Eine eigene 56-Byte-
-IPC-Probe bestätigt `ENOMEM` mit und ohne das unveränderte Projekt-Netzprofil.
-Pflicht-CI 52187165988 meldet im neuen HTTP-Fall eine Assertion ohne Quellzeile.
-Die Diagnose erfasst jetzt Phase, feste Quellzeile und HTTP-Status. Sobald der
-isolierte Mac-Prüfplatz wieder IPC-Segmente anlegen kann, zuerst den nativen
-Vertrag gezielt reproduzieren und korrigieren. Vollprüfung und Siebentagesprobe
-folgen am stabilen Gesamtstand vor der unabhängigen Abnahme.
+Die lokale Gegenprobe 7/7 gegenüber 0/7 ist rot/grün. Nach der Wiederfreigabe
+des isolierten Mac-Prüfplatzes am 28.12. reproduzierte echtes PostgREST 12.2.3
+den ersten PATCH aus `f21fb778` mit SQLSTATE `42703`: Die Rückgabe hatte nur
+`id`, der erneut angewandte logische Filter brauchte `data`. Der reguläre
+PATCH filtert den Slot jetzt direkt. Die Entkräftung gibt auch `data` zurück.
+Der strikte Zeitvergleich verhindert Wiederholungen und schützt den jüngeren
+Stand. Die vollständige lokale Konto-/Quellenkette auf PostgreSQL 17.6 war
+anschließend grün, einschließlich Rollen, Konkurrenz und Transportdeadline.
+Pflicht-CI, unabhängige Abnahme und Voll-/Siebentagesprobe am finalen Stand
+bleiben offen.
 
 Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon noch gilt. Stand der folgenden Punkte: 24.12.2026; sichtbare Pflichtlücken des konkreten Pilotmandats mit den bestehenden Prüfungen abgleichen.
 
