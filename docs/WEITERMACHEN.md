@@ -48,8 +48,13 @@ leere, unlesbare oder vollständig gesperrte relationale Pläne im
 synthetischen Probe wurde auch der relational pausierte Bundestag-Weg
 eingereiht. Der [Quellenmodus-Test](../scripts/source-mode-test.js) belegt
 lokal den Abbruch vor Manifest und Queue sowie die erneute Planung mit
-gültigem Katalog. Vorhandene Manifeste und der allgemeine Tagesstopp bleiben
-erhalten. `off`/`shadow` und der lokale Übergangspfad behalten den Altkatalog.
+gültigem Katalog. Die [reguläre Worker-Probe](../scripts/quellen-automatik-route-test.js)
+belegt den Folgeslot nach einer bestätigten HTTP-503-Fehlquittung des
+Abrufwege-Lesers vor Manifest, Queue und Folgearbeit. Nur der erste reguläre
+Lauf eines Berliner Tages kann so eine Folgechance auslösen. Erneute 503,
+unklarer Abschluss, unbrauchbarer Katalog und Fristfehler halten an.
+Vorhandene Manifeste und der allgemeine Tagesstopp bleiben erhalten.
+`off`/`shadow` und der lokale Übergangspfad behalten den Altkatalog.
 Produktiver Eintritt des Fehlers und Wirkung der Korrektur sind offen.
 
 **Technik-Warnung 27.12., 23:42 Uhr Berlin (`eae46f32`).** Letzte zu diesem

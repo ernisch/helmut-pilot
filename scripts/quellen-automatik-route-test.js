@@ -30,6 +30,8 @@ async function main() {
     counts.set(o.schluessel, n + o.menge); return { verfuegbar: true, erlaubt: true };
   });
   replace(storage, "listProcessRunsRelational", async o => [...runs.values()].filter(r => r.process === o.process));
+  const schreibeQuittung = storage.schreibeWarteschlangenLaufquittung;
+  const setzePlanungFort = pipeline.setzePlanungFort;
   replace(storage, "schreibeWarteschlangenLaufquittung", async r => {
     runs.set(r.runId, { ...r, finishedAt: r.finishedAt ? new Date(now).toISOString() : null }); return { ok: true };
   });
@@ -181,6 +183,165 @@ async function main() {
           assert.equal(plans, 1);
         }
       }
+    });
+    const { quellenlauf } = require("../worker");
+    const { relationalRowToProcessRun } = require("../lib/helmut/blob-relational");
+    let katalog, fehlerBeiAbschluss, manifest, manifestWrites, enqueues, katalogReads, nebenarbeit, manifestOffen;
+    const aktivesProfil = { id: "synthetisch-katalog", parliamentType: "Bundestag", profileActive: true };
+    const rss = { id: "rp-bundesregierung", legacy_source_id: "bundesregierung",
+      name: "Synthetische Bundesquelle", url: "https://www.bundesregierung.de/rss",
+      method: "rss", status: "healthy", activation_mode: "always_on", priority: 100, is_critical: true };
+    Object.assign(process.env, { HELMUT_SOURCE_MODE: "on", HELMUT_CRAWL_EXECUTOR: "hetzner",
+      HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_STORAGE_BACKEND: "supabase", HELMUT_DIP_PRIMARY: "off" });
+    replace(storage, "listFullProfiles", async () => [aktivesProfil]);
+    replace(storage, "schreibeWarteschlangenLaufquittung", async r => {
+      if (fehlerBeiAbschluss && r.finishedAt) return { ok: false };
+      return schreibeQuittung({ ...r, finishedAt: r.finishedAt ? new Date(now).toISOString() : null }, {
+        bereit: true, insertRelational: async zeile => runs.set(r.runId, relationalRowToProcessRun(zeile))
+      });
+    });
+    const restLesen = storage.supabaseRequest;
+    replace(storage, "supabaseRequest", async (weg, opts) => {
+      if (weg.startsWith("/rest/v1/helmut_store?")) {
+        if (opts?.method === "POST") {
+          manifestWrites++;
+          if (!manifestOffen) manifest = JSON.parse(opts.body);
+          return [];
+        }
+        return manifest && weg.includes("id=eq." + manifest.id) ? [structuredClone(manifest)] : [];
+      }
+      if (weg === "/rest/v1/rpc/helmut_quellenplan_cursor_cas") {
+        const { p_id, p_expected, p_next_cursor } = JSON.parse(opts.body);
+        assert.equal(p_id, manifest.id);
+        assert.deepEqual(JSON.parse(p_expected), manifest.data);
+        manifest.data.cursor = p_next_cursor;
+        if (p_next_cursor === manifest.data.auftraege.length) manifest.data.zustand = "fertig";
+        return true;
+      }
+      return restLesen(weg, opts);
+    });
+    replace(globalThis, "fetch", async (url, opts) => {
+      assert.equal(new URL(url).origin, "http://127.0.0.1:9");
+      assert.equal(opts?.method ?? "GET", "GET");
+      const weg = new URL(url).pathname;
+      if (weg === "/rest/v1/source_packages" && katalog === "503+Abort")
+        throw new DOMException("synthetische Frist", "AbortError");
+      if (weg === "/rest/v1/retrieval_paths") {
+        katalogReads++;
+        if (katalog === "503+Abort") return Response.json({}, { status: 503 });
+        if (katalog === "frist") { now += 60001; return Response.json({}, { status: 503 }); }
+        if (Number.isInteger(katalog)) return Response.json({}, { status: katalog });
+        if (katalog === "abort") throw new DOMException("synthetische Frist", "AbortError");
+        return Response.json(katalog === "leer" ? [] : katalog === "ungültig" ? { ungültig: true } :
+          katalog === "gesperrt" ? [{ ...rss, status: "paused" }, { ...rss, id: "rp-manuell", activation_mode: "manual" }] : [rss]);
+      }
+      assert.ok(["/rest/v1/publishers", "/rest/v1/source_packages", "/rest/v1/package_paths",
+        "/rest/v1/geographies", "/rest/v1/helmut_store"].includes(weg), weg);
+      return Response.json([]);
+    });
+    replace(pipeline, "setzePlanungFort", async o => {
+      plans++;
+      return setzePlanungFort({ ...o, deps: { enqueue: async job => {
+        enqueues.push(job.idempotencyKey);
+        return { verfuegbar: true, neu: true };
+      } } });
+    });
+    replace(pipeline, "betriebsstatus", async () => ({ zustand: "synthetisch" }));
+    replace(pipeline, "wiedervorlageBelegt", async () => { nebenarbeit++; return { verfuegbar: true }; });
+    replace(require("../lib/helmut/paket-nachzug"), "nachziehen", async () => { nebenarbeit++; return {}; });
+    replace(require("../lib/helmut/originaltexte"), "nachlesen", async () => { nebenarbeit++; return {}; });
+    const starteTag = (antwort, zeit = "2026-12-27T23:00:00Z") => {
+      reset(); now = Date.parse(zeit); katalog = antwort;
+      manifest = null; manifestWrites = katalogReads = nebenarbeit = 0; enqueues = [];
+      fehlerBeiAbschluss = manifestOffen = false;
+    };
+    const naechsterSlot = () => { now += 15 * 60000; };
+    const ersterFehler = async () => {
+      const result = await quellenlauf();
+      assert.equal(result.ok, false);
+      const quittung = [...runs.values()][0];
+      assert.equal(quittung.status, "failed");
+      assert.equal(quittung.fehlerklasse, "planung-fehlgeschlagen");
+      assert.equal(manifestWrites, 0);
+      assert.deepEqual(enqueues, []);
+      return quittung;
+    };
+
+    await check("Hetzner-Katalog-503: reguläres Folgefenster erholt sich über die gespeicherte Fehlquittung", async () => {
+      starteTag(503);
+      const quittung = await ersterFehler();
+      katalog = "gültig";
+      assert.equal((await quellenlauf()).grund, "arbeitsfenster-belegt-oder-unbekannt", "Die Lease bleibt im selben Slot aktiv");
+      assert.equal((await require("../lib/helmut/quellen-automatik").pruefe({ ganztags: true })).grund,
+        "automatik-startfehler", "Auch das Fachgate würde denselben Slot sperren");
+      assert.equal(katalogReads, 1);
+      naechsterSlot();
+      const folge = await quellenlauf();
+      assert.equal(folge.ok, true, JSON.stringify({ ersteQuittung: quittung.reason, folge: folge.grund }));
+      assert.equal(quittung.reason, "quellenplan-abrufwege-http-503");
+      assert.equal(quittung.zielmenge, 0);
+      assert.equal(quittung.neuGeplant, 0);
+      assert.equal(manifestWrites, 1);
+      assert.equal(manifest.data.zustand, "fertig");
+      assert.ok(enqueues.length > 0);
+      assert.equal(new Set(enqueues).size, enqueues.length);
+      naechsterSlot();
+      assert.equal((await quellenlauf()).grund, "automatik-erledigt");
+      assert.equal(manifestWrites, 1);
+      assert.equal(katalogReads, 2);
+    });
+    await check("Zweiter Katalog-503 erschöpft den Bogen auch beim UTC-Tageswechsel", async () => {
+      starteTag(503, "2026-12-27T23:45:00Z");
+      const erster = await ersterFehler();
+      assert.equal(erster.reason, "quellenplan-abrufwege-http-503");
+      assert.equal(nebenarbeit, 0);
+      naechsterSlot(); counts.clear(); // Neue UTC-Reservierungszeilen, gleicher Berliner Betriebstag.
+      const zweiter = await quellenlauf();
+      assert.equal(zweiter.lauftelemetrie.ende, true);
+      assert.equal([...runs.values()][1].reason, erster.reason);
+      assert.equal(nebenarbeit, 0);
+      assert.equal(workers, 0);
+      assert.equal(manifestWrites, 0);
+      assert.deepEqual(enqueues, []);
+      katalog = "gültig"; naechsterSlot();
+      assert.equal((await quellenlauf()).grund, "automatik-startfehler");
+      assert.equal(katalogReads, 2);
+      assert.equal(reservierungen, 6);
+    });
+    await check("Neustart ohne bestätigte Endquittung bleibt auch im nächsten Slot gesperrt", async () => {
+      starteTag(503); fehlerBeiAbschluss = true;
+      const result = await quellenlauf();
+      assert.equal(result.lauftelemetrie.ende, false);
+      assert.equal([...runs.values()][0].status, "running");
+      assert.equal(nebenarbeit, 0);
+      fehlerBeiAbschluss = false; katalog = "gültig"; naechsterSlot();
+      assert.equal((await quellenlauf()).grund, "automatik-unbekannt");
+      assert.equal(katalogReads, 1);
+      assert.equal(manifestWrites, 0);
+      assert.deepEqual(enqueues, []);
+    });
+    await check("Leere, ungültige, gesperrte Daten, 403 und Fristen bleiben harte Planfehler", async () => {
+      for (const antwort of ["leer", "ungültig", "gesperrt", 403, "abort", "503+Abort", "frist"]) {
+        starteTag(antwort);
+        const quittung = await ersterFehler();
+        assert.equal(quittung.reason, "quellenplan-relational-nicht-bestaetigt", String(antwort));
+        katalog = "gültig"; naechsterSlot();
+        assert.equal((await quellenlauf()).grund, "automatik-startfehler", String(antwort));
+        assert.equal(katalogReads, 1);
+        assert.equal(reservierungen, 3);
+      }
+    });
+    await check("Ein unbestätigter Manifest-Write im erlaubten Folgeslot bleibt gesperrt", async () => {
+      starteTag(503); await ersterFehler();
+      manifestOffen = true; katalog = "gültig"; naechsterSlot();
+      const folge = await quellenlauf();
+      assert.equal(folge.ok, false);
+      assert.equal(folge.planung.grund, "planung-fehler");
+      assert.equal(manifestWrites, 1);
+      assert.deepEqual(enqueues, []);
+      naechsterSlot();
+      assert.equal((await quellenlauf()).grund, "automatik-startfehler");
+      assert.equal(katalogReads, 2);
     });
     console.log(`PASS ${passed}/${passed} echte Quellenautomatik-Route`);
   } finally { await new Promise(r => server.close(r)); for (const f of restore.reverse()) f(); }

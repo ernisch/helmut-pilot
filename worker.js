@@ -97,6 +97,7 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
       // der gemeinsame Leser zieht seine Schreibreserve von dieser Restzeit ab.
       { runId, cronName: "crawl", deadlineAt: startMs + ABSCHLUSSFRIST_MS, maxReadMs: ABSCHLUSSFRIST_MS }
     );
+    if (ergebnis.planung?.grund === require("./lib/helmut/quellen-planungsrest").KATALOG_503) return ergebnis;
     // Auch ein ruhiges Folgefenster kann einen unterbrochenen Nachzug abschliessen.
     // Der bestehende CAS-Pfad bindet die Fassung ohne Push und ohne Modellaufruf.
     try {
