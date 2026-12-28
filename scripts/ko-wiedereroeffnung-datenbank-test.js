@@ -11,15 +11,8 @@ async function main() {
   const db = P.neueKennung("helmut_ko_wieder");
   const sql = (s, role = null) => P.psql(cfg, db, s, { role });
   const failSql = (s, expected, role = "service_role") => { try { sql(s, role); return false; } catch (e) { return String(e.stderr || e.message || e).includes(expected); } };
-  const binding = (v) => sql(`select coalesce(jsonb_agg(jsonb_build_object('id',k.id,'ko_version',k.ko_version,
-    'status',k.status,'understanding_status',k.understanding_status,'abgeschlossen_am',k.abgeschlossen_am,
-    'abschluss_beleg',k.abschluss_beleg,'abschluss_automatik',k.abschluss_automatik,
-    'abschluss_korrigiert_am',k.abschluss_korrigiert_am,'abschluss_korrektur_grund',k.abschluss_korrektur_grund,
-    'ko_hash',encode(sha256(convert_to(to_jsonb(k)::text,'UTF8')),'hex'),
-    'quellen_hash',encode(sha256(convert_to(coalesce((select jsonb_agg(jsonb_build_array(to_jsonb(l),to_jsonb(r))
-      order by l.raw_document_id) from public.ko_document_links l join public.raw_documents r on r.id=l.raw_document_id
-      where l.knowledge_object_id=k.id),'[]'::jsonb)::text,'UTF8')),'hex'))
-    order by k.id),'[]'::jsonb)::text from public.knowledge_objects k where k.vorgang_id=${lit(v)}`);
+  const binding = (v, actor="admin-test", session="a".repeat(64), role="service_role") =>
+    sql(`begin read only; set local role ${role}; select bindung::text from helmut_authz.ko_wiedereroeffnung_vorschau(${lit(v)},${lit(actor)},${lit(session)},'synthetischer Grund'); commit`);
   const eventId = (v) => `('main-ko-wiedereroeffnung-' || encode(sha256(convert_to(${lit(v)},'UTF8')),'hex'))`;
   const token = "a".repeat(64);
   const call = (v,b,actor="admin-test",hash=token,reason="synthetischer Grund") =>
@@ -56,6 +49,11 @@ async function main() {
       ('rd-wieder-test','synthetic','test','synthetischer Beleg','{}'::jsonb);
       insert into public.ko_document_links(knowledge_object_id,raw_document_id) values ('ko-a1','rd-wieder-test')`);
     const a = binding("vg-a"), b = binding("vg-b");
+    const previewRow = JSON.parse(sql(`begin read only; set local role service_role; select row_to_json(v)::text from helmut_authz.ko_wiedereroeffnung_vorschau('vg-a','admin-test',${lit(token)},'synthetischer Grund') v; commit`));
+    check("Vorschau nennt nur exaktes Ziel und Bindung", Object.keys(previewRow).sort().join(",") === "bindung,vorgang_id" && previewRow.vorgang_id === "vg-a" && JSON.stringify(previewRow.bindung) === JSON.stringify(JSON.parse(a)));
+    check("Vorschau liefert nur undurchsichtige Bindung", Object.keys(JSON.parse(a)).join(",") === "bindung" && /^[a-f0-9]{64}$/.test(JSON.parse(a).bindung));
+    check("Vorschau verweigert fremden Akteur und fehlende Sitzung", failSql("select * from helmut_authz.ko_wiedereroeffnung_vorschau('vg-a','fremd',"+lit(token)+",'Grund')", "akteur-nicht-befugt") && failSql("select * from helmut_authz.ko_wiedereroeffnung_vorschau('vg-a','admin-test',"+lit("b".repeat(64))+",'Grund')", "sitzung-unbestaetigt"));
+    check("Vorschau verweigert anon und authenticated", failSql("select * from helmut_authz.ko_wiedereroeffnung_vorschau('vg-a','admin-test',"+lit(token)+",'Grund')", "permission denied", "anon") && failSql("select * from helmut_authz.ko_wiedereroeffnung_vorschau('vg-a','admin-test',"+lit(token)+",'Grund')", "permission denied", "authenticated"));
     const before = sql(`select jsonb_build_object('ko',(select jsonb_agg(to_jsonb(k)-'status' order by id)
        from public.knowledge_objects k where vorgang_id='vg-a'),
        'links',(select jsonb_agg(to_jsonb(l) order by knowledge_object_id) from public.ko_document_links l
@@ -70,6 +68,7 @@ async function main() {
     check("anon und authenticated haben kein Ausfuehrungsrecht", failSql(call("vg-a",a),"permission denied","anon") && failSql(call("vg-a",a),"permission denied","authenticated"));
     sql(`insert into public.helmut_verstehen_reservierungen(vorgang_id,zustand) values ('vg-a','reserviert')`);
     check("aktive Reservierung sperrt Wiedereroeffnung", failSql(call("vg-a",a),"schutz"));
+    check("aktive Reservierung sperrt auch lesende Vorschau", failSql("begin read only; select * from helmut_authz.ko_wiedereroeffnung_vorschau('vg-a','admin-test',"+lit(token)+",'Grund'); commit", "schutz"));
     sql(`delete from public.helmut_verstehen_reservierungen where vorgang_id='vg-a'`);
     sql(`insert into public.matching_results(id,knowledge_object_id) values ('match-wieder','ko-a1')`);
     check("Nutzerbindung sperrt Wiedereroeffnung", failSql(call("vg-a",a),"schutz"));
@@ -80,10 +79,10 @@ async function main() {
     const hh = "b".repeat(64), ii = "c".repeat(64), rr = "rd-"+hh, ss = "main-rohstand-"+hh+"-"+ii;
     sql(`insert into public.raw_documents(id,source_id,source_type,raw) values (${lit(rr)},'synthetic','test','{}'::jsonb);
       insert into public.ko_document_links(knowledge_object_id,raw_document_id) values ('ko-a1',${lit(rr)});
-      insert into public.helmut_store(id,data) values (${lit(ss)},'{}'::jsonb);
-      insert into public.helmut_ko_quellenfassungen(knowledge_object_id,ko_version,raw_document_id,raw_source_version_id,
-        raw_source_version_sha256,quellen_count,manifest_sha256) values ('ko-a1',3,${lit(rr)},${lit(ss)},${lit(ii)},1,${lit(ii)})`);
+      insert into public.helmut_store(id,data) values (${lit(ss)},'{}'::jsonb)`);
     const aMitFassung = binding("vg-a");
+    sql(`insert into public.helmut_ko_quellenfassungen(knowledge_object_id,ko_version,raw_document_id,raw_source_version_id,
+        raw_source_version_sha256,quellen_count,manifest_sha256) values ('ko-a1',3,${lit(rr)},${lit(ss)},${lit(ii)},1,${lit(ii)})`);
     check("geschuetzte Quellenfassung sperrt Wiedereroeffnung", failSql(call("vg-a",aMitFassung),"schutz"));
     sql(`delete from public.helmut_ko_quellenfassungen where knowledge_object_id='ko-a1' and raw_document_id=${lit(rr)};
       delete from public.ko_document_links where knowledge_object_id='ko-a1' and raw_document_id=${lit(rr)};
