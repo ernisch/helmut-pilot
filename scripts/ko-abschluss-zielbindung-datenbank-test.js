@@ -262,6 +262,12 @@ async function main() {
       } finally { await lock.schliessen(); }
       const done=ausf(a.vorgang,fresh);
       check('Gueltiges Ziel schliesst genau diese Familie',done.length===1 && done[0].vorgang_id===a.vorgang && geschlossen(a.vorgang)===1 && aktiv(b.vorgang)===1);
+      const bt=preview(b.vorgang)[0].bindung;
+      const concurrent=`set role service_role; ${eins(b.vorgang,'false',lit(bt))}`;
+      const parallel=await Promise.all([startePsql(env,concurrent).promise,startePsql(env,concurrent).promise]);
+      check('Gleichzeitige Aufrufe schliessen Familie hoechstens einmal',parallel.every(x=>x.code===0) && parallel.reduce((n,x)=>n+JSON.parse(x.out).length,0)===1 && geschlossen(b.vorgang)===1);
+      P.psql(cfg,db,null,{datei:path.join(P.ROOT,'supabase/migrations/rollback_20261228210000_ko_abschluss_zielbindung.sql')});
+      check('Rueckweg stellt alte Schnittstelle her und erhaelt Abschluesse',psql("select to_regprocedure('helmut_authz.ko_abschluss_einzelfall(text,boolean,text)') is null and to_regprocedure('helmut_authz.ko_abschluss_kern(boolean,integer,text,text,text)') is null")==='t' && Array.isArray(await rpc(true,1)) && geschlossen(a.vorgang)===1 && geschlossen(b.vorgang)===1);
     }
     console.log(`PASS ${pass}  FAIL ${fail}`); if(fail)process.exitCode=1;
   } finally { if(angelegt) P.datenbankEntfernen(cfg,db); }
