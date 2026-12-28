@@ -865,6 +865,8 @@ jobs:
           grep -Eq '^PASS 3  FAIL 0$' "$RUNNER_TEMP/ko-altaufruf-db.txt"
           HELMUT_SKIP_ALT_RECHECK=1 node scripts/lokal.js -- node scripts/ko-abschluss-zielbindung-datenbank-test.js | tee "$RUNNER_TEMP/ko-zielbindung-db.txt"
           grep -Eq '^PASS 11  FAIL 0$' "$RUNNER_TEMP/ko-zielbindung-db.txt"
+          HELMUT_SNAPSHOT_ONLY=1 node scripts/lokal.js -- node scripts/ko-abschluss-zielbindung-datenbank-test.js | tee "$RUNNER_TEMP/ko-snapshot-db.txt"
+          grep -Eq '^PASS 2  FAIL 0$' "$RUNNER_TEMP/ko-snapshot-db.txt"
 
       - name: Lage-Quellenvertrag gegen isolierte PostgreSQL und PostgREST
         if: steps.plan.outputs.database == 'true'

@@ -44,6 +44,9 @@ declare
   v_bindung text;
 begin
   if p_ziel is not null and (btrim(p_ziel) <> p_ziel or length(p_ziel) not between 1 and 200 or p_ziel ~ '[[:cntrl:]]' or (not v_trocken and coalesce(p_erwartet,'') !~ '^[a-f0-9]{64}$')) then raise exception 'ko-abschluss: ziel-oder-bindung'; end if;
+  if p_ziel is not null and not v_trocken and current_setting('transaction_isolation') <> 'read committed' then
+    raise exception 'ko-abschluss: transaktionsisolation';
+  end if;
   if p_max_vorgaenge is null or p_max_vorgaenge < 1 or p_max_vorgaenge > 100 then
     raise exception 'helmut_ko_automatisch_abschliessen: max-vorgaenge';
   end if;

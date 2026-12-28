@@ -5,6 +5,8 @@ const s=fs.readFileSync('supabase/migrations/20261228210000_ko_abschluss_zielbin
 const test=fs.readFileSync('scripts/ko-abschluss-zielbindung-datenbank-test.js','utf8');
 assert.match(s,/where \(p_ziel is null or k\.vorgang_id = p_ziel\)/);
 assert.ok(s.indexOf('pg_advisory_xact_lock(7420261226') < s.indexOf('where (p_ziel is null'));
+assert.match(s,/p_ziel is not null and not v_trocken and current_setting\('transaction_isolation'\) <> 'read committed'/);
+assert.ok(s.indexOf("current_setting('transaction_isolation')") < s.indexOf('pg_advisory_xact_lock(7420261226'));
 assert.ok(s.indexOf('for update of k skip locked') < s.indexOf('v_bindung is distinct from p_erwartet'));
 assert.ok(s.indexOf('v_bindung is distinct from p_erwartet') < s.indexOf("set status = 'abgeschlossen'"));
 assert.match(s,/jsonb_build_array\(v_vid,v_beleg,\(select jsonb_agg\(to_jsonb\(k\)/);
@@ -13,6 +15,7 @@ assert.match(s,/ko_abschluss_kern\(p_trockenlauf,1,'main',p_ziel,p_erwartet\)/);
 assert.match(s,/revoke all on function helmut_authz\.ko_abschluss_einzelfall\(text,boolean,text\) from public,anon,authenticated/);
 for(const marker of ['ROT: ungebundener Altpfad','Falsche oder fehlende Ziel-ID','Fremde Rollen verweigert','Geaenderte Familie','Fehlender amtlicher Endbeleg','Geaenderter Endbeleg','Historische Abschlussspur','Gesperrtes Ziel','Gueltiges Ziel']) assert.ok(test.includes(marker),marker);
 for(const marker of ['Altaufruf Trockenlauf unter neuem Wrapper','Altaufruf unter neuem Wrapper schliesst nur belegte Familie','Altaufruf bleibt fuer fremde Rollen gesperrt']) assert.ok(test.includes(marker),marker);
+for(const marker of ['ROT: alter Snapshot','REPEATABLE READ verweigert','READ COMMITTED erkennt']) assert.ok(test.includes(marker),marker);
 assert.ok(test.indexOf('Altaufruf unter neuem Wrapper schliesst nur belegte Familie') < test.indexOf("rollback_20261228210000_ko_abschluss_zielbindung.sql"));
 assert.ok(!test.includes('20261225235500_ko_automatischer_abschluss.sql'), 'Altaufrufer-Test darf den Wrapper nicht mit alter Migration überschreiben');
 console.log('PASS Zielbindung: Struktur, Sperrfolge und synthetische Testeintritte (statisch)');

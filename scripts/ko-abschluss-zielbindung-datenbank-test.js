@@ -223,7 +223,24 @@ async function main() {
     const eins=(v,t,e="null") => `select coalesce(json_agg(row_to_json(x)),'[]')::text from helmut_authz.ko_abschluss_einzelfall(${lit(v)},${t},${e}) x`;
     const preview=v=>JSON.parse(dienst(eins(v,'true')));
     const ausf=(v,e)=>JSON.parse(dienst(eins(v,'false',lit(e))));
-    if (process.env.HELMUT_ALTAUFRUF_ONLY === '1') {
+    if (process.env.HELMUT_SNAPSHOT_ONLY === '1') {
+      const token=preview(a.vorgang)[0].bindung;
+      const sql=`begin isolation level repeatable read; select count(*) from public.knowledge_objects; select pg_sleep(2); set local role service_role; ${eins(a.vorgang,'false',lit(token))}; commit`;
+      const pending=startePsql(env,sql);
+      const deadline=Date.now()+1500;
+      while (zahl("select count(*) from pg_stat_activity where datname=current_database() and wait_event='PgSleep' and query like '%helmut_authz.ko_abschluss_einzelfall%'")===0) {
+        if(Date.now()>deadline) throw Error('snapshot-sitzung-nicht-bereit');
+        await new Promise(resolve=>setTimeout(resolve,20));
+      }
+      psql(`insert into public.decisions(id,vorgang_id) values ('snapshot-synthetisch',${lit(a.vorgang)})`);
+      const result=await pending.promise;
+      if(process.env.HELMUT_SNAPSHOT_EXPECT_BUG==='1') {
+        check('ROT: alter Snapshot uebersieht bestaetigte Nutzerbindung',result.code===0 && geschlossen(a.vorgang)===1 && aktiv(b.vorgang)===1);
+      } else {
+        check('REPEATABLE READ verweigert trotz alter Vorschau und neuer Nutzerbindung',result.code!==0 && result.err.includes('transaktionsisolation') && aktiv(a.vorgang)===1 && aktiv(b.vorgang)===1);
+        check('READ COMMITTED erkennt die neu bestaetigte Nutzerbindung',ausf(a.vorgang,token).length===0 && aktiv(a.vorgang)===1 && aktiv(b.vorgang)===1);
+      }
+    } else if (process.env.HELMUT_ALTAUFRUF_ONLY === '1') {
       const wrapper=psql("select pg_get_functiondef('public.helmut_ko_automatisch_abschliessen(boolean,integer,text)'::regprocedure)");
       const unbewiesen=familie('c-alt-ohne-beleg',{raw:dipRaw('c-alt-ohne-beleg',[{id:'349005',titel:'synthetisch',vorgangstyp:'Kleine Anfrage'}])});
       const altVorschau=await rpc(true,1);
