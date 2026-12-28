@@ -234,12 +234,12 @@ check("8d Bundesweg nicht betroffen", isLandesmodulPath({ id: "rp-bundestag", le
     process.env.HELMUT_CRAWL_EXECUTOR = env.HELMUT_CRAWL_EXECUTOR;
     const P = require("../lib/helmut/scalable-pipeline");
     const pfad = katalog.retrievalPaths.find(p => p.legacy_source_id === "bundestag");
-    const planeHetzner = async () => {
+    const planeHetzner = async ({ profil = aktivesProfil, vorhanden = null } = {}) => {
       let manifest = 0, eingereiht = [];
       const plan = await P.setzePlanungFort({
         jetztMs: Date.parse("2026-12-28T00:15:00Z"), darfNeuPlanen: true, ganztags: true, env,
-        deps: { listFullProfiles: async () => [aktivesProfil], planungsrest: {
-          lesen: async () => null,
+        deps: { listFullProfiles: async () => [profil], planungsrest: {
+          lesen: async () => vorhanden, offene: async () => ({ plaene: [], weitereVorhanden: false }),
           sichereManifest: async (tag, daten) => {
             manifest++;
             return { ...daten, tag, cursor: 0, zustand: "offen" };
@@ -259,7 +259,7 @@ check("8d Bundesweg nicht betroffen", isLandesmodulPath({ id: "rp-bundestag", le
         ] })]
       ]) {
         relation = lese;
-        const { plan, manifest, eingereiht } = await planeHetzner();
+        const { plan, manifest, eingereiht } = await planeHetzner({ profil: testPoliticianOne });
         check(`9f Hetzner: ${name} stoppt vor Manifest und Queue`,
           plan.ok === false && plan.grund === "quellenplan-relational-nicht-bestaetigt" && plan.geplant === undefined
           && manifest === 0 && eingereiht.length === 0,
@@ -273,10 +273,17 @@ check("8d Bundesweg nicht betroffen", isLandesmodulPath({ id: "rp-bundestag", le
       check("9g Hetzner: nächster bestätigter Plan schafft nur zulässige Quellenaufträge",
         wieder.plan.ok === true && wieder.manifest === 1 && wieder.eingereiht.includes("bundesregierung")
         && !wieder.eingereiht.includes("bundestag"));
+      let katalogLesungen = 0;
+      relation = async () => { katalogLesungen++; throw Error("synthetische HTTP 503"); };
+      const bestehend = await planeHetzner({ vorhanden: { tag: "2026-12-28", zustand: "fertig", cursor: 1,
+        auftraege: [{ idempotencyKey: "bestaetigter-auftrag" }] } });
+      check("9h Hetzner: fertig gespeichertes Manifest bleibt ohne Neuplanung verwendbar",
+        bestehend.plan.ok === true && !bestehend.plan.neuGeplant && bestehend.plan.planungsrest.cursor === 1
+        && bestehend.manifest === 0 && bestehend.eingereiht.length === 0 && katalogLesungen === 0);
       const fremdeQuellen = await getSourcesForProfile(aktivesProfil, { planCache: { plan: { aktiv: [{
         id: "rp-be-nur-land", landesmodule: ["berlin"], source: { id: "be-nur-land" }
       }] } } });
-      check("9h Hetzner: gültiger Plan ohne für das Profil zugelassene Quelle bleibt leer",
+      check("9i Hetzner: gültiger Plan ohne für das Profil zugelassene Quelle bleibt leer",
         fremdeQuellen.length === 0);
     } finally {
       relation = null;
