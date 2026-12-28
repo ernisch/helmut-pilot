@@ -85,6 +85,19 @@ test("Archiv-Lesestörung erlaubt nur vollständig quittierter Arbeit ein Folget
   }
 });
 
+test("Fehlender relationaler Quellenplan bleibt auch mit bestätigter Bestandsarbeit eine Fehlquittung", async t => {
+  const grund = "quellenplan-relational-nicht-bestaetigt";
+  const { ergebnis, abschluss } = await laufquittung(t, {
+    reserviert: 1, erledigt: 1, endgueltigFehlgeschlagen: 0, leaseVerloren: 0,
+    nichtUebernommen: 0, zurueckstellungNichtVerfuegbar: 0, stapelrestNichtZurueckgegeben: 0
+  }, true, false, { plan: { ok: false, grund, neuGeplant: false }, wieder: { verfuegbar: true } });
+  assert.equal(ergebnis.ok, false);
+  assert.equal(abschluss.status, "failed");
+  assert.equal(abschluss.fehlerklasse, "planung-fehlgeschlagen");
+  assert.equal(abschluss.reason, grund);
+  assert.equal(abschluss.processed, 1);
+});
+
 test("Relationale Fehlquittung bindet genau den engen Reparaturhash", async () => {
   const basis = { process: "warteschlange-crawl", runId: "cron-crawl-20261213000001-synth", location: "hetzner-de",
     status: "failed", fehlerklasse: "planung-fehlgeschlagen", reason: "planung-archivursprung-abweichend",

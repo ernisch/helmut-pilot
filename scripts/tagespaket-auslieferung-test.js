@@ -1340,12 +1340,14 @@ function bindeTeststand(f) {
     accounts.recordUserActivity = async () => {};
     S.getProfile = async id => { A.equal(id, profile.id); return clone(profile); };
     S.getTasks = S.getUserNotes = async () => [];
+    const restBriefingLesen = S.getRenderedBriefingV3;
     S.getRenderedBriefingV3 = f.storage.getRenderedBriefingV3;
     let forbidden = 0;
     const fail = async () => { forbidden++; throw Error("Korpus/Modell/Schreibpfad im Appstart"); };
     S.listKnowledgeObjects = S.getLatestCompleteKnowledgeObjectAt = S.getSourcesForVorgang = fail;
     S.insertRenderedBriefingV3 = S.saveRenderedBriefingV3 = fail;
-    const original = D.lese; D.lese = args => original({ ...args, now });
+    let lesezeit = now;
+    const original = D.lese; D.lese = args => original({ ...args, now: lesezeit });
     const handler = require("../server");
     let csrf = "";
     async function get(url, cookie = "helmut_session=synthetic") {
@@ -1386,6 +1388,84 @@ function bindeTeststand(f) {
       A.deepEqual(ungueltig.paragraphs, []);
       A.deepEqual(ungueltig.vorgaenge, []);
       A.equal((await get("/api/app/start", "")).status, 401); A.equal(forbidden, 0);
+
+      // Dieselbe Kundenroute mit echten Storage-Lesern. Nur PostgREST ist ersetzt.
+      const probe = await state(), paket = probe.row.payload.briefing;
+      paket.sachbelegVersion = 1;
+      paket.items[0].title = "Belegte synthetische Beratung";
+      bindeTeststand(probe);
+      const vorher = clone([...probe.rows]);
+      const env = { SUPABASE_URL: "https://example.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch", HELMUT_V3_STORE: "1" };
+      const altEnv = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+      const altFetch = globalThis.fetch;
+      let paketAusfall = false, ausgespielte503 = 0;
+      const render = require("./lib/briefing-ansichten");
+      const alsKunde = antwort => render(antwort.body, lesezeit.toISOString(), profile).html.briefing;
+      try {
+        Object.assign(process.env, env);
+        S.getRenderedBriefingV3 = restBriefingLesen;
+        globalThis.fetch = async (input, options) => {
+          const u = new URL(input);
+          A.equal(u.origin, env.SUPABASE_URL);
+          A.equal(options.method || "GET", "GET");
+          if (u.pathname === "/rest/v1/raw_documents") return Response.json([]);
+          A.ok(["/rest/v1/briefings", "/rest/v1/helmut_briefing_kurzzeilen"].includes(u.pathname), u.pathname);
+          A.equal(u.searchParams.get("user_id"), "eq." + profile.id);
+          const id = u.searchParams.get("id").slice(3);
+          if (paketAusfall && id === probe.row.id) {
+            ausgespielte503++;
+            return Response.json({ code: "PGRST002", message: "synthetisch nicht erreichbar" }, { status: 503 });
+          }
+          return Response.json(probe.rows.has(id) ? [probe.rows.get(id)] : []);
+        };
+        const leseNormal = () => get("/api/briefing/latest");
+        const aktuell = await leseNormal();
+        A.equal(aktuell.status, 200);
+        A.equal(aktuell.body.paketStatus.quittungGebunden, true);
+        A.equal(aktuell.body.gespeicherterNachweis.inhaltHash, probe.row.payload.inhaltHash);
+        A.match(alsKunde(aktuell), /Stand: heute, 14:00 Uhr/);
+        paketAusfall = true;
+        const ausfall = await leseNormal();
+        A.equal(ausgespielte503, 1, "POSTgREST-503 muss genau beim Kunden-Paketread ankommen");
+        A.equal(ausfall.body.available, false);
+        A.equal(ausfall.body.reason, "tagespaket-nicht-bestaetigt");
+        A.equal(ausfall.body.generatedAt, null);
+        A.equal(ausfall.body.paketStatus.vollstaendig, false);
+        A.equal(ausfall.body.gespeicherterNachweis, undefined);
+        A.deepEqual(ausfall.body.items, []);
+        A.doesNotMatch(alsKunde(ausfall), /Stand: heute|nichts Neues|keine neuen (?:Vorgänge|Meldungen)|ruhiger Tag/i);
+        paketAusfall = false;
+        const erholt = await leseNormal();
+        A.equal(erholt.status, 200);
+        A.equal(erholt.body.paketStatus.quittungGebunden, true);
+        A.deepEqual(erholt.body.gespeicherterNachweis, aktuell.body.gespeicherterNachweis);
+        A.deepEqual(erholt.body.items, aktuell.body.items);
+        A.equal(alsKunde(erholt), alsKunde(aktuell));
+
+        lesezeit = new Date(now.getTime() + 26 * 3600000);
+        const gestern = await leseNormal();
+        A.equal(gestern.body.reason, "tagespaket-fehlt");
+        A.equal(gestern.body.available, false);
+        A.equal(gestern.body.generatedAt, null);
+        A.equal(gestern.body.vortagBriefing.erzeugtAm, probe.row.generated_at);
+        A.match(alsKunde(gestern), /Stand: gestern, 14:00 Uhr/);
+        A.match(alsKunde(gestern), /Belegte synthetische Beratung/);
+        A.doesNotMatch(alsKunde(gestern), /Stand: heute|nichts Neues|keine neuen (?:Vorgänge|Meldungen)/i);
+        lesezeit = new Date(now.getTime() + 74 * 3600000);
+        const fehlt = await leseNormal();
+        A.equal(fehlt.body.reason, "tagespaket-fehlt");
+        A.equal(fehlt.body.vortagBriefing ?? null, null);
+        A.deepEqual(fehlt.body.items, []);
+        A.doesNotMatch(alsKunde(fehlt), /Stand: heute|Stand: gestern|Belegte synthetische Beratung|nichts Neues|keine neuen (?:Vorgänge|Meldungen)/i);
+        A.deepEqual([...probe.rows], vorher);
+        A.equal(forbidden, 0);
+      } finally {
+        globalThis.fetch = altFetch;
+        S.getRenderedBriefingV3 = f.storage.getRenderedBriefingV3;
+        for (const [key, wert] of Object.entries(altEnv)) {
+          if (wert === undefined) delete process.env[key]; else process.env[key] = wert;
+        }
+      }
     } finally { D.lese = original; }
   });
   await test("Gespeicherte frische Fremdoption wird ohne Lage-, Quittungs-, Hash- oder Speicherverlust zurueckgehalten", async () => {

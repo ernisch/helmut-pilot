@@ -197,6 +197,9 @@ check("8d Bundesweg nicht betroffen", isLandesmodulPath({ id: "rp-bundestag", le
 (async () => {
   process.env.HELMUT_STORAGE_BACKEND = "local"; // keine Supabase-Konfiguration -> Loader liefert null
   const prevMode = process.env.HELMUT_SOURCE_MODE;
+  const S = require("../lib/helmut/storage"), originalLeser = S.listSourceArchitectureRows;
+  let relation;
+  S.listSourceArchitectureRows = () => relation ? relation() : originalLeser();
   const { getSourcesForProfile } = require("../lib/helmut/scheduler");
   // Volles KUENSTLICHES Fixture-Profil (kein Code-Seed-Profil mehr in config).
   const { testPoliticianOne } = require("./fixtures/test-profiles");
@@ -221,11 +224,78 @@ check("8d Bundesweg nicht betroffen", isLandesmodulPath({ id: "rp-bundestag", le
         && quellen.every(q => q.id !== govdata || !q.active)));
     check("9d Der relationale Plan hält die registrierten pausierten Direktfeeds zurück",
       dbQuellen.length > 0 && dbQuellen.every(q => !medien.includes(q.id)));
+    // Der Hetzner-Queuepfad kompiliert und speichert das Manifest aus genau
+    // dieser Profilwahl. Nur der relationale Leser und die Schreibziele sind
+    // ersetzt. Die Katalogquelle selbst stammt aus dem vorhandenen Altpfad.
+    const aktivesProfil = { id: "synthetisch-quellenplan", parliamentType: "Bundestag", profileActive: true };
+    const env = { ...process.env, HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_SCALABLE_PIPELINE: "on",
+      HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_JOB_DISPATCH_MODE: "off", HELMUT_DIP_PRIMARY: "off" };
+    const alterExecutor = process.env.HELMUT_CRAWL_EXECUTOR;
+    process.env.HELMUT_CRAWL_EXECUTOR = env.HELMUT_CRAWL_EXECUTOR;
+    const P = require("../lib/helmut/scalable-pipeline");
+    const pfad = katalog.retrievalPaths.find(p => p.legacy_source_id === "bundestag");
+    const planeHetzner = async ({ profil = aktivesProfil, vorhanden = null } = {}) => {
+      let manifest = 0, eingereiht = [];
+      const plan = await P.setzePlanungFort({
+        jetztMs: Date.parse("2026-12-28T00:15:00Z"), darfNeuPlanen: true, ganztags: true, env,
+        deps: { listFullProfiles: async () => [profil], planungsrest: {
+          lesen: async () => vorhanden, offene: async () => ({ plaene: [], weitereVorhanden: false }),
+          sichereManifest: async (tag, daten) => {
+            manifest++;
+            return { ...daten, tag, cursor: 0, zustand: "offen" };
+          },
+          bewegeCursor: async (tag, vor, cursor) => ({ ...vor, cursor,
+            zustand: cursor === vor.auftraege.length ? "fertig" : "offen" })
+        }, enqueue: async job => { eingereiht.push(job.payload?.quelle?.id); return { verfuegbar: true, neu: true }; } }
+      });
+      return { plan, manifest, eingereiht };
+    };
+    try {
+      for (const [name, lese] of [
+        ["leere Tabelle", async () => ({ ...katalog, retrievalPaths: [] })],
+        ["PostgREST-Lesefehler", async () => { throw Error("synthetische HTTP 503"); }],
+        ["nur pausiert/manuell", async () => ({ ...katalog, retrievalPaths: [
+          { ...pfad, status: "paused" }, { ...pfad, id: "rp-manuell", activation_mode: "manual", status: "healthy" }
+        ] })]
+      ]) {
+        relation = lese;
+        const { plan, manifest, eingereiht } = await planeHetzner({ profil: testPoliticianOne });
+        check(`9f Hetzner: ${name} stoppt vor Manifest und Queue`,
+          plan.ok === false && plan.grund === "quellenplan-relational-nicht-bestaetigt" && plan.geplant === undefined
+          && manifest === 0 && eingereiht.length === 0,
+          JSON.stringify({ ok: plan.ok, manifest, eingereiht: eingereiht.length, bundestag: eingereiht.includes("bundestag") }));
+      }
+      relation = async () => ({ ...katalog, retrievalPaths: [
+        { ...pfad, status: "paused" },
+        katalog.retrievalPaths.find(p => p.legacy_source_id === "bundesregierung")
+      ] });
+      const wieder = await planeHetzner();
+      check("9g Hetzner: nächster bestätigter Plan schafft nur zulässige Quellenaufträge",
+        wieder.plan.ok === true && wieder.manifest === 1 && wieder.eingereiht.includes("bundesregierung")
+        && !wieder.eingereiht.includes("bundestag"));
+      let katalogLesungen = 0;
+      relation = async () => { katalogLesungen++; throw Error("synthetische HTTP 503"); };
+      const bestehend = await planeHetzner({ vorhanden: { tag: "2026-12-28", zustand: "fertig", cursor: 1,
+        auftraege: [{ idempotencyKey: "bestaetigter-auftrag" }] } });
+      check("9h Hetzner: fertig gespeichertes Manifest bleibt ohne Neuplanung verwendbar",
+        bestehend.plan.ok === true && !bestehend.plan.neuGeplant && bestehend.plan.planungsrest.cursor === 1
+        && bestehend.manifest === 0 && bestehend.eingereiht.length === 0 && katalogLesungen === 0);
+      const fremdeQuellen = await getSourcesForProfile(aktivesProfil, { planCache: { plan: { aktiv: [{
+        id: "rp-be-nur-land", landesmodule: ["berlin"], source: { id: "be-nur-land" }
+      }] } } });
+      check("9i Hetzner: gültiger Plan ohne für das Profil zugelassene Quelle bleibt leer",
+        fremdeQuellen.length === 0);
+    } finally {
+      relation = null;
+      if (alterExecutor === undefined) delete process.env.HELMUT_CRAWL_EXECUTOR;
+      else process.env.HELMUT_CRAWL_EXECUTOR = alterExecutor;
+    }
     process.env.HELMUT_SOURCE_MODE = "shadow";
     const shadowSources = await getSourcesForProfile(testPoliticianOne);
     check("9e shadow: Quellenliste byte-identisch zum alten Katalog (der Messblock verändert Quellen/Ergebnisse nie)",
       JSON.stringify(shadowSources.map((s) => s.id)) === JSON.stringify(offSources.map((s) => s.id)));
   } finally {
+    S.listSourceArchitectureRows = originalLeser;
     if (prevMode === undefined) delete process.env.HELMUT_SOURCE_MODE; else process.env.HELMUT_SOURCE_MODE = prevMode;
   }
 

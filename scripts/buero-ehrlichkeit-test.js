@@ -252,10 +252,7 @@ function check(name, cond, detail = "") {
   const bt = sandbox.__bt;
   // Real read path: stored document -> V3 adapter -> compact app/start response
   // -> actual client mapping/readiness/card. No pre-shaped excerpt fixture.
-  const compactStart = serverSource.indexOf("function compactBriefingPayload(");
-  const compactEnd = serverSource.indexOf("function isPilotAccessConfigured(", compactStart);
-  const compactApi = vm.runInNewContext(serverSource.slice(compactStart, compactEnd)
-    + "\n({compactBriefingPayload,compactSource})");
+  const { compactBriefingPayload } = require("../lib/helmut/briefing-kompaktausgabe");
   const contract = require("../lib/helmut/briefingContract");
   const sourceProfile = {id:"office-source-projection",party:"SPD",committee:"Gesundheit",focusTopics:["Pflege"]};
   const now = new Date();
@@ -272,7 +269,7 @@ function check(name, cond, detail = "") {
     sourcesByVorgang:{[ko.vorgang_id]:[doc]},now,originalbelege:true});
   check("V3-Adapter liefert den gespeicherten Originalkurztext als source.summary",rawBriefing.items[0]?.sources[0]?.summary === doc.summary);
   check("Backend akzeptiert diese kanonische Quellenbasis bereits vor App-Komprimierung",!basis(rawBriefing.items[0],sourceProfile,"press").reason);
-  const compacted = compactApi.compactBriefingPayload(require("../lib/helmut/briefing-sachbelege").briefingsAusgabe(rawBriefing, now));
+  const compacted = compactBriefingPayload(require("../lib/helmut/briefing-sachbelege").briefingsAusgabe(rawBriefing, now));
   const projected = bt.project({profile:sourceProfile,briefing:compacted,tasks:[],notes:[]});
   check("Kompakter Appstart erhält den tatsächlichen Quellentext",compacted.items[0]?.sources[0]?.excerpt === doc.summary);
   check("Kompakte Empfehlung erhält dieselbe Quellenbasis",compacted.personalizedRecommendations[0]?.sources[0]?.excerpt === doc.summary);
@@ -291,9 +288,11 @@ function check(name, cond, detail = "") {
   currentItems = [];
   check("Ohne dieselbe publizierbare Bürogrundlage stoppt die Entwurfsroute",
     (await send({office:true,userInitiated:true,channel:"press",decision:displayed})).fallbackReason === "anlass-nicht-verfuegbar");
-  const longExcerpt = compactApi.compactSource({...doc,summary:doc.summary.repeat(5)}).excerpt;
-  check("Quellenvorschau bleibt auf 160 Zeichen begrenzt",typeof longExcerpt === "string" && longExcerpt.length <= 160);
-  const missingText = compactApi.compactSource({url:doc.url,relevanceReason:"Eine redaktionelle Mandatsbegründung ist kein Originalquellentext und darf keinen Entwurf freigeben."});
+  const { items: [{ sources: [longSource, missingText] }] } = compactBriefingPayload({ items: [{ sources: [
+    { ...doc, summary: doc.summary.repeat(5) },
+    { url: doc.url, relevanceReason: "Eine redaktionelle Mandatsbegründung ist kein Originalquellentext und darf keinen Entwurf freigeben." }
+  ] }] });
+  check("Quellenvorschau bleibt auf 160 Zeichen begrenzt",typeof longSource.excerpt === "string" && longSource.excerpt.length <= 160);
   check("Mandatsbegründung wird nicht als Originalauszug ausgegeben",!missingText.excerpt && basis({title:doc.title,sources:[missingText]},sourceProfile,"press").reason === "quellenbasis-fehlt");
   check("officeDraftText liest Legacy-Strings UND neue Objekte",
     bt.text("alt") === "alt" && bt.text({ text: "neu", source: "ki" }) === "neu" && bt.text(null) === "");

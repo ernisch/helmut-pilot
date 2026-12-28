@@ -1,10 +1,13 @@
 # Dauerhafte Speicher-/Retention-Lösung (25.12.2026)
 
-**Status:** Arbeitsbranch vorbereitet, **nicht gemergt, nicht deployt, nicht aktiviert**.
-Basis `0abf5c00`, Branch `orchestrator/storage-retention/root`. Keine produktiven
-Schreibzugriffe, Migrationen, Löschungen, Deployments, Modellaufrufe oder
-Infrastrukturänderungen. Die Zahlen aus Production sind ausschließlich die
-dokumentierten Aggregate aus [health-watch-ursachen-20261224.md](health-watch-ursachen-20261224.md)
+**Status:** Die Abschnitte 1–10 dokumentieren den Vorbereitungsstand vom 25.12.2026
+(Arbeitsbranch `orchestrator/storage-retention/root` auf Basis `0abf5c00`, noch nicht
+gemergt/deployt/aktiviert; damals keine produktiven Schreibzugriffe, Migrationen,
+Löschungen, Deployments, Modellaufrufe oder Infrastrukturänderungen). **Aktueller
+Produktionsstand 28.12.2026:** Die drei SQL-Stufen OP-03, Retention und KO-Abschluss
+sind produktiv angewendet und rein lesend abgeglichen; die Schalter bleiben aus
+(Abschnitt 11). Die Zahlen aus Production sind die damaligen Aggregate aus
+[health-watch-ursachen-20261224.md](health-watch-ursachen-20261224.md)
 (DB 958 MiB, WAL 528 MiB, `/data` 325 MiB frei; `gate_shadow_events` 151 T,
 davon 127 T älter als 90 Tage; `source_crawl_telemetry` 99 T; `raw_documents`
 50 T; `knowledge_objects` 20,8 T; `helmut_jobs` 45,8 T; `helmut_job_outbox`
@@ -450,7 +453,7 @@ Retention-Design.
   keine Produktionsdaten wurden gelöscht oder geändert. Kein Partial Change.
 - **Exakte SQL-Übergabe an den Betreiber** (Basis `main` `5bc076c7`):
   - `supabase/migrations/20261225120000_speicher_retention.sql`
-    SHA-256 `57c03b8bcb8b9cbba7ae41974a19f8e4612661e9f5ec3e702101c5aa157f9a24`
+    SHA-256 `1bc92545d5efd0e59c31b78bd6bdd59b569233fedbea0547bb7da4b860804645`
   - `supabase/migrations/rollback_20261225120000_speicher_retention.sql`
     SHA-256 `297983254fbb58dadedf18620cdd66909831d98cded662f2ceceef02c9fc2c14`
   - Reihenfolge: zuerst native Supabase-Sicherung + verschlüsselte logische
@@ -475,6 +478,48 @@ Retention-Design.
 
 ## 9 · Fristenkorrektur 25.12.2026 und Wissensobjekt-Wachstum (lesend)
 
-Fristen: Telemetrie 30 T (`source_crawl_telemetry`, `gate_shadow_events`, `crawl_runs`, `process_runs`, Auth `processRuns`), Briefings 90 T, `knowledge_objects` 90 T nach belegtem Abschluss, Rohdokumente/Artikelinhalte 30 T, Aufträge 14 T, Zwischenspeicher/Fehler 7 T, Kosten 365 T. Migration `20261225120000_speicher_retention.sql` (nicht angewendet) SHA-256 `57c03b8b…9a24`, Rollback unverändert `29798325…2c14`. Lokal grün: retention 41/41, Lauf 43/43, Metadaten 6/6, DB 68/0, Konkurrenz 32/0 (Grenzen 89/90/91, 29/30/31, 364/365/366, Schema ohne `crawl_runs`), Integrität 13/13, Migrationen 161/0, Bereichsauswahl 40/0.
+Fristen: Telemetrie 30 T (`source_crawl_telemetry`, `gate_shadow_events`, `crawl_runs`, `process_runs`, Auth `processRuns`), Briefings 90 T, `knowledge_objects` 90 T nach belegtem Abschluss, Rohdokumente/Artikelinhalte 30 T, Aufträge 14 T, Zwischenspeicher/Fehler 7 T, Kosten 365 T. Migration `20261225120000_speicher_retention.sql` (Vorbereitungsstand 25.12.; produktiv angewendet am 27.12., siehe Abschnitt 11) SHA-256 `1bc92545…4645`, Rollback unverändert `29798325…2c14`. Lokal grün: retention 41/41, Lauf 43/43, Metadaten 6/6, DB 69/0, Konkurrenz 32/0 (Grenzen 89/90/91, 29/30/31, 364/365/366, Schema ohne `crawl_runs`), Integrität 13/13, Migrationen 161/0, Bereichsauswahl 40/0.
 
-Production rein lesend 25.12.2026 23:10 Berlin: 20.831 KOs, **0 `abgeschlossen`**, 12.952 `pending` (nicht abschließbar), 7.877 `complete`; Migration/Spalten/RPC fehlen, kein UI-Aufrufer. DB 948 MB; KOs 80 MB (2.175 in 30 T, 17.387 >90 T, 1.089 Bindungen), `helmut_store` 111 MB, Briefings 69 MB/340, `raw_documents` 63 MB. **Antwort: ja, ohne Betreiberentscheidung wächst der KO-Bestand unbegrenzt** — 90 T greifen erst nach belegtem Abschluss; mit Abschlüssen schrumpfen nur verstandene, ungebundene KOs (Altbestand nur per Korrektur). Auth-`llmUsage` wird 365 T per CAS altersbereinigt (Ring 5.000, Production 0; 364/365/366 getestet). **Offen:** KO-Abschlussprozess/UI + nie verstandene/Alte; Freigabe Migration/Aktivierung; ggf. physische Kompaktierung.
+Production rein lesend 25.12.2026 23:10 Berlin (vor dem Rollout): 20.831 KOs, **0 `abgeschlossen`**, 12.952 `pending` (nicht abschließbar), 7.877 `complete`; Migration/Spalten/RPC fehlten damals, kein UI-Aufrufer. DB 948 MB; KOs 80 MB (2.175 in 30 T, 17.387 >90 T, 1.089 Bindungen), `helmut_store` 111 MB, Briefings 69 MB/340, `raw_documents` 63 MB. **Antwort: ja, ohne Betreiberentscheidung wächst der KO-Bestand unbegrenzt** — 90 T greifen erst nach belegtem Abschluss; mit Abschlüssen schrumpfen nur verstandene, ungebundene KOs (Altbestand nur per Korrektur). Auth-`llmUsage` wird 365 T per CAS altersbereinigt (Ring 5.000, Production 0; 364/365/366 getestet). **Offen:** KO-Abschlussprozess/UI + nie verstandene/Alte; Freigabe der Automatik; ggf. physische Kompaktierung.
+
+## 10 · Automatischer belegter KO-Abschluss (25.12.2026, lokal, nicht aktiv)
+
+Ziel: langfristig ohne manuelle redaktionelle Pflege, aber **kein Abschluss allein wegen Alters**. Additive Migration `20261225235500_ko_automatischer_abschluss.sql` (setzt `20261225120000_speicher_retention.sql` und `helmut_quellenfassung_json` voraus; Rollback daneben; **am 28.12. produktiv angewendet, siehe Abschnitt 11**), Worker-Lauf `lib/helmut/ko-abschluss-lauf.js` (Worker-Hook, Default AUS über `HELMUT_KO_ABSCHLUSS_AUTO`, Nachtfenster 01:30–04:00 Berlin, max. 4×25 Vorgangsfamilien und 60 s je Tick, fortsetzbar), Storage-Wrapper fail closed, RPC `helmut_ko_automatisch_abschliessen(p_trockenlauf=true, p_max_vorgaenge=25, p_store_id='main')`.
+
+**Kriterien (alle Pflicht, Familie = alle KOs mit derselben `vorgang_id`):** vollständig verstanden (`understanding_status='complete'`, Status `neu/update/beobachtung`, nicht `pending/ausgeschlossen/abgeschlossen`), keine offene/unbekannte Verstehens-Reservierung, keine offenen/laufenden/fehlgeschlagenen `helmut_jobs` mit Bezug zu Vorgang/KO/Rohdokument, keine Relation zu KOs außerhalb der Familie, keine Nutzerbindung (`decisions`, `topic_memory`, `interactions`, `office_outputs`, `matching_results`), keine `helmut_ko_quellenfassungen`, keine Frist und keine früheren Abschluss-/Korrekturfelder. Positiver Beleg: **jedes** DIP-Dokument ist `source_id='dip'` mit gültigem, an `raw_documents` gebundenem `helmutDipQuellfelder`-Schema samt exaktem V2-Hash und `vorgangsbezug`-Daten; **jedes** KO der Familie hat mindestens einen gültigen DIP-Bezug; der jüngste Präfixtreffer wird vor der Schlüsselprüfung gewählt und Länge/Suffix/Hash erst am gewählten Stand geprüft; jeder Vorgangstyp eines Dokumentbezugs muss zum gewählten DIP-Stand passen; optionale Dokumentdaten dürfen kanonisches JSON-null sein; **jeder** referenzierte DIP-Vorgang hat den neuesten gültigen, hashgebundenen Stand im `helmut_store` mit amtlichem Endbeleg: gültige BGBl-Verkündung (WP21-Gesetzgebung), `beratungsstand` exakt `Verkündet`/`Abgeschlossen` oder `Beantwortet` nur bei `Kleine Anfrage`. Fehlender/unklarer/kaputter/fremder Beleg, Nicht-DIP-KOs, `pending`/`failed`, fremder Store oder abweichende DIP-Stände führen fail closed zum Nicht-Abschluss.
+
+**Wirkung/Audit:** `status='abgeschlossen'`, `abgeschlossen_am=now()` (keine automatische Rückdatierung), deterministischer `abschluss_beleg` (`automatik:dip-amtlich-v1|vorgang=…;beleg=<standhash>;gelesen=…;grund=…`) und `abschluss_automatik='dip-amtlich-endbeleg-v1'`; CAS/Advisory-Sperre + Tabellen-SHARE-Sperren + Quellenfassungs-Advisory-Lock (Insert-Trigger, keine Rechteausweitung auf die append-only Tabelle; einheitliche Sperrreihenfolge: alle drei Quellenfassungs-Schreiber (`helmut_ko_quellen_verknuepfe`, `helmut_verstehen_speichere_mit_direktfassung`, `helmut_verstehen_speichere_mit_breg_fassung`) nehmen die Shared-Sperre direkt als erste Anweisung vor jeder Tabellen-/Zeilensperre, der Automatiklauf die exklusive Sperre zuerst; keine ungesperrten Zwischenfunktionen) + Familien-Update mit Recheck (inkl. Quellenfassung) und Rollback bei Abweichung; idempotent, keine Doppelabschlüsse. Bestehende Admin-RPCs (`helmut_vorgang_abschliessen`/`helmut_vorgang_abschluss_korrigieren`) bleiben unverändert; manueller Abschluss setzt kein Automatikfeld, Rückdatierung bleibt ausdrücklich der Korrektur vorbehalten. Retention-Schutzregeln werden nicht gelockert: von einem Abschlussbeleg per `beleg=<standhash>` referenzierte DIP-Basisstände und Verkündungszusätze bleiben erhalten, solange das zugehörige KO besteht. Lokal grün: `ko-abschluss-test.js` 24/24, `ko-abschluss-datenbank-test.js` 28/0 (vollständiges Schema/Schutzfälle/Idempotenz/Batches/Atomarität/Nebenläufigkeit inkl. realen Fassungs-Schreibern inkl. BReg/Rollback/Rechte), Retention-DB 69/0, Retention-Konkurrenz 32/0, Migrationen 164/0.
+
+**Offen (Betreiberentscheidung, nichts Unsicheres erfunden):** Für Nicht-DIP-KOs, nie verstandene/`pending`/`failed` KOs und weitere DIP-`beratungsstand`-Werte gibt es keinen objektiven Endbeleg; sie bleiben bewusst unangetastet. Eine spätere Freigabe/Ausweitung (z. B. dokumentierter Quiescence-Katalog oder weitere amtliche Endstatus) braucht Betreiberentscheidung. Aktivierung der Migration und des Flags ist nicht Teil dieses Auftrags.
+
+## 11 · Produktionsstand 28.12.2026 (drei SQL-Stufen, Schalter aus)
+
+Die Abschnitte 8–10 halten den Vorbereitungsstand vom 25.12.2026 fest. Für den
+hier dokumentierten Produktionsstand am 28.12.2026, 00:05:26 Uhr Berlin wurden
+die drei Vorwärtsmigrationen vom geprüften SQL-Stand
+`42c16e2b066b09d54b40810a30e7a0a476b2a61a` einzeln angewendet und jeweils rein
+lesend abgeglichen. Der Commit bezeichnet die damals eingespielten SQL-Dateien.
+Ausgangspunkt war die AES-256-Sicherung vom 27.12.2026, 23:35:20 Uhr Berlin.
+Isolierter Kaltstart: 59/59; Guards und 8 Legacy-Segmente bestätigt.
+
+| Stufe | Zeit (Berlin) | Stand und Read-only-Abgleich | Verifizierter Rückweg |
+| --- | --- | --- | --- |
+| OP-03 | 27.12.2026 23:37:17 | `20261212103000_op03_authz.sql` angewendet und read-only abgeglichen. | `rollback_20261212103000_op03_authz.sql`; Up/Down und Kaltstart mit geschlossenen Kundenwegen lokal verifiziert. Der Rückweg sperrt `active`/`pending` Konten absichtlich (`suspended`, Revision+1); keine Kundenfreigabe. |
+| Retention | 27.12.2026 23:50:25 | `20261225120000_speicher_retention.sql` angewendet und read-only abgeglichen: 10/10 Klassen bestätigt; optionale Tabelle `crawl_runs` fehlt; DIP-Schutz bestätigt; keine fachliche DML. | `rollback_20261225120000_speicher_retention.sql`; entfernt die vier Abschluss-/Korrekturspalten, Retention-Funktionen und Abschluss-/Korrektur-RPC und stellt die frühere `helmut_jobs_bereinigen` wieder her. Lokal verifiziert. Der Schema-Rückweg stellt gelöschte Daten nicht wieder her. |
+| KO-Abschluss | 28.12.2026 00:05:26 | `20261225235500_ko_automatischer_abschluss.sql` angewendet und read-only abgeglichen: 19/19 Bestandszahlen bestätigt; 0 fachliche DML; Abschlussfunktion nicht ausgeführt. | `rollback_20261225235500_ko_automatischer_abschluss.sql`; Rückwegreihenfolge strikt KO → Retention → OP-03 (lokal verifiziert); ein Retention-Rückweg vor KO-Rückweg hinterlässt Waisen und ist unzulässig. |
+
+**Betriebsstand zum dokumentierten Abgleich:** App und Worker liefen auf
+`eae46f32`. Regulärer Quellenlauf 00:00:04–00:01:14 Uhr Berlin: 2/0/0. Vier
+Hetzner-Schalter aus; keine neuen Login-, Konten-, Pilot-, Bereinigungs- oder
+KO-Aktivierungen. Vor einem Rückweg sind die Schalter auszuschalten. Nach einer
+späteren Löschung können aus der genannten Sicherung nur Daten wiederhergestellt
+werden, die sie zum Sicherungszeitpunkt tatsächlich enthielt.
+
+**Weiterhin offene Kundenfreigaben (unverändert):** Kein realer Kundenfall oder
+zahlender Vertragspartner belegt. Offen bleiben die Freigabe eines konkreten
+ersten Mandats mit amtlichen Partei-/Fraktionsbelegen, reale Aufnahme und
+Testadresse, Login/Reset/Widerruf mit echten Konten, Rechtsgrundlagen/Art. 9,
+DSFA/DSB/AVV-Abgleich sowie reale Kundenausgabe und Versand (einschließlich
+sieben echter guter Ausgabetage). Dieser Stand erteilt keine Kunden-, Konto-,
+Login-, Pilot-, Bereinigungs- oder KO-Freigabe. Ein späterer PR-Kopf, Merge
+oder Release ist separat zu belegen.

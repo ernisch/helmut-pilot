@@ -86,8 +86,10 @@ async function main() {
     String((crawlerQuelle.match(/verdrahteAbbruch\(request, deps\.abbruchSignal/g) || []).length));
   check("1.4 fetchText geht ueber fetchUrl (keine zweite Abrufimplementierung)",
     /async function fetchText\(url, deps = \{\}\)\s*\{\s*pruefeAbbruch\(deps\);\s*const result = await \(deps\.fetchUrl \|\| fetchUrl\)\(url, 0, deps\);/.test(crawlerQuelle));
-  check("1.4b fetchHtmlPage geht ueber fetchText",
-    /async function fetchHtmlPage\(url, deps = \{\}\)\s*\{\s*const html = await fetchText\(url, deps\);/.test(crawlerQuelle));
+  const htmlPageQuelle = (crawlerQuelle.match(/async function fetchHtmlPage\(url, deps = \{\}\)\s*\{[\s\S]*?\n\}/) || [""])[0];
+  check("1.4b fetchHtmlPage nutzt bewachten Standardpfad ueber fetchUrl mit finalUrl und Abbruchkette",
+    /pruefeAbbruch\(deps\);\s*const \{ body: html, finalUrl \} = await \(deps\.fetchUrl \|\| fetchUrl\)\(url, 0, deps\);\s*pruefeAbbruch\(deps\);\s*if \(isBundestagAccessPage\(finalUrl\)\)/.test(htmlPageQuelle)
+    && !/\bfetchText\s*\(/.test(htmlPageQuelle));
   // KEIN DOPPELZAEHLEN: das Tagesbudget bleibt allein bei reserveLlmBudgetOrThrow. Die
   // Anbietergrenze kennt fuer KI-Anbieter KEINE eigene Tagesgrenze — sonst zaehlte derselbe
   // Aufruf zweimal gegen zwei Toepfe.
@@ -206,6 +208,58 @@ async function main() {
     ok: false, env: ENV_AN, deps: { melde: async o => { gemeldeterBereich = o.schluessel; return { verfuegbar: true }; } } });
   check("4.4c Auch KI und Mandatsdimension bleiben im Meldeschluessel gebunden",
     gemeldeterBereich === steuerung.grenzSchluessel({ anbieter: "azure-openai", modell: "synthetisch", klasse: "ki", mandat: "synthetisch" }));
+
+  // 4.4d Exportvertrag fetchHtmlPage: Standardpfad ueber bewachten fetchUrl,
+  // synthetische Antwort, korrektes finalUrl und Abbruchkette (kein Netz).
+  const htmlReserviert = [], htmlGemeldet = [];
+  let htmlNetzAufrufe = 0, htmlSignal = null;
+  const htmlSeite = await crawler.fetchHtmlPage("https://www.tagesschau.de/synthetisch.html", abrufDeps({
+    reserviere: async (o) => { htmlReserviert.push(o); return { verfuegbar: true, erlaubt: true }; },
+    melde: async (o) => { htmlGemeldet.push(o); return { verfuegbar: true }; },
+    netz: async (url, tiefe, deps2) => {
+      htmlNetzAufrufe += 1; htmlSignal = deps2.abbruchSignal || null;
+      return { statusCode: 200, finalUrl: url, headers: {},
+        body: '<html><head><title>Synthetische Seite</title><meta name="description" content="Synthetische Beschreibung"><meta property="og:image" content="https://www.example.invalid/bild.png"></head><body>Synthetisch</body></html>' };
+    }
+  }));
+  let htmlAccessFehler = null;
+  await crawler.fetchHtmlPage("https://www.tagesschau.de/synthetisch.html", abrufDeps({
+    netz: async () => ({ statusCode: 200, finalUrl: "https://www.bundestag.de/?enodia=1", headers: {},
+      body: "<html><head><title>Zugang</title></head></html>" })
+  })).catch((e) => { htmlAccessFehler = e; });
+  let htmlVorAbbruchFehler = null, htmlVorAbbruchNetz = 0;
+  const htmlVorAbruf = [];
+  const htmlVorAbbruch = new AbortController();
+  htmlVorAbbruch.abort(new Error("Synthetisch vor Abruf abgebrochen"));
+  await crawler.fetchHtmlPage("https://www.tagesschau.de/synthetisch.html",
+    { ...abrufDeps({
+      reserviere: async (o) => { htmlVorAbruf.push(o); return { verfuegbar: true, erlaubt: true }; },
+      netz: async () => { htmlVorAbbruchNetz += 1; return { statusCode: 200, finalUrl: "https://www.tagesschau.de/synthetisch.html", headers: {}, body: "" }; }
+    }), abbruchSignal: htmlVorAbbruch.signal }).catch((e) => { htmlVorAbbruchFehler = e; });
+  let htmlNachAbbruchFehler = null, htmlNachAbbruchNetz = 0;
+  const htmlNachAbbruch = new AbortController();
+  await crawler.fetchHtmlPage("https://www.tagesschau.de/synthetisch.html",
+    { ...abrufDeps({
+      netz: async (url) => {
+        htmlNachAbbruchNetz += 1;
+        htmlNachAbbruch.abort(new Error("Synthetisch nach Abruf abgebrochen"));
+        return { statusCode: 200, finalUrl: url, headers: {},
+          body: "<html><head><title>Abgebrochen</title></head></html>" };
+      }
+    }), abbruchSignal: htmlNachAbbruch.signal }).catch((e) => { htmlNachAbbruchFehler = e; });
+  check("4.4d fetchHtmlPage Exportvertrag: Standardpfad ueber fetchUrl, synthetische Antwort, finalUrl und Abbruchkette",
+    htmlSeite.title === "Synthetische Seite"
+    && htmlSeite.content === "Synthetische Beschreibung"
+    && htmlSeite.imageUrl === "https://www.example.invalid/bild.png"
+    && htmlNetzAufrufe === 1 && htmlReserviert.length === 1 && htmlGemeldet.length === 1
+    && htmlGemeldet[0].ok === true
+    && htmlReserviert[0].schluessel.includes("www.tagesschau.de")
+    && htmlGemeldet[0].schluessel === htmlReserviert[0].schluessel
+    && htmlSignal && typeof htmlSignal.aborted === "boolean"
+    && /Bundestags-Original hinter Zugangsprüfung/.test(htmlAccessFehler?.message || "")
+    && htmlVorAbbruchNetz === 0 && htmlVorAbruf.length === 0
+    && htmlVorAbbruchFehler === htmlVorAbbruch.signal.reason
+    && htmlNachAbbruchNetz === 1 && htmlNachAbbruchFehler === htmlNachAbbruch.signal.reason);
 
   // ERSCHOEPFTE GRENZE: der Auftrag wird VERTAGT, nicht als Fehler verbucht.
   netzAufrufe = 0;

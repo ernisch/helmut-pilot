@@ -2,7 +2,10 @@
 
 > Für die bezahlte Aufnahme gelten die ergänzenden [Betreiberabläufe zu Betroffenenrechten, Offboarding und Wiederherstellung](../recht/verkaufsabnahme-betrieb-20261212.md).
 
-> **Status: TECHNISCHE EMPFEHLUNG, NICHT AKTIV.** Kein automatisches Löschen läuft.
+> **Status: TECHNISCHE EMPFEHLUNG, AUSFÜHRUNG NICHT AKTIV.** Kein automatisches Löschen läuft.
+> Die SQL-Stufen OP-03, Retention und KO-Abschluss sind seit 27./28.12.2026 produktiv
+> angewendet; die Ausführungs-/Automatikschalter bleiben aus
+> ([Produktionsstand](speicher-retention-20261225.md)).
 > Die konkreten Fristen bleiben eine **Betreiber-/Rechtsfreigabe** (Frist = juristische
 > Entscheidung, hier nur die technische Grundlage). Die Zielwerte des Betreibers vom
 > 25.12.2026 und die technische Umsetzung samt lokaler Belege stehen in
@@ -14,7 +17,7 @@
 | **Bezug** | Audit R11 / P3-1 · DSGVO Art. 5 (1) e (Speicherbegrenzung), Art. 17 (Löschung) |
 | **Werkzeug** | `scripts/retention-dryrun.js` (Trockenlauf-Default), `lib/helmut/retention.js` (Planer/Regeln), `lib/helmut/retention-lauf.js` (Batch-Orchestrierung), Migration `20261225120000_speicher_retention.sql` (atomare RPCs) |
 | **Tests** | `scripts/retention-test.js`, `scripts/retention-datenbank-test.js`, `scripts/retention-lauf-test.js`, `scripts/retention-metadaten-test.js`, `scripts/quellen-retention-integritaet-test.js` |
-| **Freigabe** | Migration + Fristen + Ausführung = unabhängige Abnahme + Betreiber + Rechtsfreigabe (Flags `HELMUT_RETENTION_EXECUTE`, für Automatik zusätzlich `HELMUT_RETENTION_AUTO`; Default AUS) |
+| **Freigabe** | Fristen + Ausführung = unabhängige Abnahme + Betreiber + Rechtsfreigabe (Migrationen angewendet; Flags `HELMUT_RETENTION_EXECUTE`, für Automatik zusätzlich `HELMUT_RETENTION_AUTO`; Default AUS) |
 
 ## 1. Datenklassen-Matrix (Zielregeln 25.12.2026)
 
@@ -75,6 +78,11 @@ Ein politischer Vorgang gilt erst nach belegtem Abschluss über
 nur das ausdrückliche Korrekturverfahren
 `POST /api/admin/vorgang-abschluss-korrigieren` bzw.
 `helmut_vorgang_abschluss_korrigieren` mit Pflicht-Begründung und Auditfeldern.
+Zusätzlich existiert ein lokaler, standardmäßig inaktiver Automatikpfad
+(`20261225235500_ko_automatischer_abschluss.sql`, `HELMUT_KO_ABSCHLUSS_AUTO`),
+der nur vollständig verstandene, ungebundene Vorgangsfamilien mit gültigem
+amtlichem DIP-Endbeleg abschließt; Kriterien/Beleg siehe
+[speicher-retention-20261225.md §10](speicher-retention-20261225.md).
 
 **Referenzielle Integrität (kritisch):** `ko_document_links` und
 `document_findings` referenzieren `raw_documents` mit `ON DELETE CASCADE`. Die
@@ -120,8 +128,10 @@ Die Suiten belegen offline/lokal mit synthetischen Daten:
 
 1. Konkrete Aufbewahrungsfristen je Datenklasse bestätigen (juristische Entscheidung,
    insbesondere Artikelinhalte/Reservierungen und Kostenbelege/Rechnungen).
-2. Migration `20261225120000_speicher_retention.sql` anwenden (freigabepflichtig;
-   Rollback liegt daneben) und Production-Trockenlauf lesend dokumentieren.
+2. Migration `20261225120000_speicher_retention.sql` ist seit 27.12.2026 produktiv
+   angewendet (lesender Abgleich und Rollback-Voraussetzungen siehe
+   [Produktionsstand](speicher-retention-20261225.md)); Production-Trockenlauf,
+   kleine Schreibprobe je Klasse und Ausführungsfreigabe bleiben offen.
 3. Verschlüsselte Sicherung außerhalb der DB + geprüfter Restore-Nachweis, dann
    `HELMUT_RETENTION_EXECUTE=on` (manuell) bzw. zusätzlich `HELMUT_RETENTION_AUTO=on`
    (Automatik) erst nach dokumentierter Abnahme; Aktivierung nicht Teil dieses Auftrags.

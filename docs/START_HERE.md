@@ -6,7 +6,7 @@
 Historie. Für den aktuellen Stand → [`CURRENT_STATE.md`](CURRENT_STATE.md), für die
 Systemkarte → [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-**Letzte Aktualisierung:** 2026-11-11 (Büro: ausdrückliche Formatwahl vor jeder neuen Entwurfserstellung; laufender Betriebszustand nur in `CURRENT_STATE.md`)
+**Letzte Aktualisierung:** 2026-12-27 (Kundenaufnahme, Pakettypen, Ersatzwege und offene Regionengrenzen; laufender Betriebszustand nur in `CURRENT_STATE.md`)
 
 ---
 
@@ -18,6 +18,9 @@ Beide Ebenen gehören verbindlich zum Produktziel. **AfD-zugehörige Abgeordnete
 Unterstützungsstand steht ausschließlich in `CURRENT_STATE.md`.
 Die Markteinführung priorisiert Berlin und Brandenburg zusammen mit dem
 Bundestag; weitere Landesparlamente folgen danach. Deutschlandweit bleibt das Ziel.
+Berlin und Brandenburg sind als erste Landesmodule vorbereitet; weitere Länder sind
+strukturell angelegt, ihre Quellen-/Rechtefreigabe und Regionaldaten bleiben offen
+und liegen in der Zuständigkeit des Betreibers.
 
 Helmut ist **kein** Medienmonitoring-Tool, kein News-Reader und kein Dashboard.
 Helmut beantwortet morgens und im Tagesverlauf:
@@ -52,11 +55,15 @@ Betriebssicherheit und Kostenkontrolle bleiben Voraussetzung für den Verkauf.
   Seine Identität wird in Code und Doku bewusst **nicht** geführt — siehe §5,
   Prinzip „Mandantenneutralität". Historische Altdokumente und Testfixtures
   enthalten noch den Klarnamen; das ist Alt-Bestand, keine aktive Logik.
-- **Betriebsmodus:** kontrollierter Mehrmandantenbetrieb. **Die aktuelle Anzahl aktiver
-  Profile und der Nachweisstand stehen ausschließlich in
+- **Betriebsmodus:** kontrollierter Mehrmandantenbetrieb. **Die belegten Angaben zu
+  aktiven Profilen und der Nachweisstand stehen ausschließlich in
   [`CURRENT_STATE.md`](CURRENT_STATE.md)** und werden hier bewusst nicht als Zustand
   geführt. Vor dem ersten zahlenden Zweitmandanten bleibt das Freigabepaket **OP-03**
   verbindlich; deaktivierte Demo-Profile bleiben OP-04.
+- **Kundenaufnahme:** Das bestehende Formular „Kunde anlegen“ legt ein gesperrtes Konto
+  und ein inaktives Profil an, ohne Einladung. Aktivierung, Zugangsfreigabe und
+  Einmalzugangslink bleiben getrennte Betreiberhandlungen. Bewiesene Schritte, Pakettypen
+  und Ersatzwege: [`ARCHITECTURE.md §3`](ARCHITECTURE.md#3--quellenarchitektur).
 
 ## 4 · Produktbereiche
 
@@ -132,6 +139,8 @@ Der [fachliche Produktvertrag v1.1](produktvertrag-20261115.md) legt die 27 vom 
 | Paketaktivierung & Profil-Resolver | [`quellenarchitektur/07-paketaktivierung-profil-resolver.md`](quellenarchitektur/07-paketaktivierung-profil-resolver.md) |
 | Production-Beweise | [`betrieb/production_beweisprotokoll.md`](betrieb/production_beweisprotokoll.md) |
 | Deploy & Rollback | [`betrieb/deploy-rollback.md`](betrieb/deploy-rollback.md) |
+| Sicherung und Rückweg | [`betrieb/backup-restore-runbook.md`](betrieb/backup-restore-runbook.md), [`betrieb/deploy-rollback.md`](betrieb/deploy-rollback.md) |
+| Quellen-/Kundenaufnahme, Pakettypen, Ersatzwege und Code→Test | [`ARCHITECTURE.md §3`](ARCHITECTURE.md#3--quellenarchitektur), [`§12`](ARCHITECTURE.md#code-und-kanonische-tests) |
 | Recht/DSGVO (Entwürfe, ungeprüft) | [`recht/`](recht/) |
 
 > **Nicht als aktueller Stand zitieren:** `AUDIT_DATENMOTOR_2026-07.md`,

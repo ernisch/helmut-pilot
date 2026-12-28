@@ -6,7 +6,7 @@
 
 Die [Worker-Updateautomatik](betrieb/hetzner-quellenworker.md#automatische-worker-updates) bleibt auf Hetzner. App und private Ausgabedienste haben getrennte Laufzeitidentitäten und geschützte Umgebungen. Die öffentliche Website wird statisch ausgeliefert.
 
-**Letzte Aktualisierung:** 2026-12-27 (Storage-Einstiegskarte; Live-Bezug, Migrations- und Kostenverweis vom 2026-12-26); Hostingwechsel 14.12. und Verarbeitungskern vom 13.11. bleiben historisch dokumentiert.
+**Letzte Aktualisierung:** 2026-12-28 (Produktionsstand der drei SQL-Stufen; Kundenaufnahme, Pakettypen, Ersatzwege, Regionengrenzen und Code→Test; Storage-Einstiegskarte; Live-Bezug, Migrations- und Kostenverweis vom 2026-12-26); Hostingwechsel 14.12. und Verarbeitungskern vom 13.11. bleiben historisch dokumentiert.
 
 **Unveraenderter vorheriger Architekturstand:** 2026-08-15 (Korrekturlauf zum CAS-Vertrag: EIN atomarer Schreibweg `helmut_verstehen_speichere` prueft Besitzer, Reservierung, Fencing-Wert, Zustand und Lease gemeinsam und schreibt Ergebnis + Abschluss in einer Transaktion; nach dem Modellstart fuehrt kein automatischer Weg zurueck nach `offen`); davor 2026-08-14/6 (§7f: **atomarer Verstehensvertrag (CAS)** — eine Zeile je Vorgang mit Besitzer, Lease und monotonem, per Trigger ERZWUNGENEM Fencing-Wert; loest den Karten-Store der Update-Vormerkungen ab und macht Verstehensparallelitaet ueberhaupt erst sicher moeglich; Default AUS, Migration `20260814180000` NICHT angewendet, kanonisch [`betrieb/op30-verstehen-cas-2026-08-14.md`](betrieb/op30-verstehen-cas-2026-08-14.md)); davor 2026-08-14/5 (§7f.1: Outbox-Relay als Antrieb, SSM-Startweg, zwei KMS-Schluessel, Verkabelung aus der echten Vorlage, erstbereitstellbarer azyklischer Graph und Regionsbedingung an jeder Ressource — nicht ausgerollt; §7f: OP-30-Zielarchitektur — transaktionale
 Outbox, austauschbarer Transport, verteilte Klassengrenzen, Vorgangswache; alles gebaut,
@@ -148,6 +148,73 @@ Drei sauber getrennte Ebenen (Details:
   mit Status und Aktivierungsmodus.
 - **Paket** (`packages`) — wofür gebündelt wird; Profile bekommen Pakete über den
   Resolver, nicht einzelne Quellen.
+
+**Kundenaufnahme und Pakettypen (synthetisch belegt).** Das Verwaltungsformular
+„Kunde anlegen“ (`verwaltung/einfach/api.mjs`; Auswahllisten aus `client.js` und dem
+generierten `verwaltung/einfach/profil-auswahl.mjs`) legt im bestehenden Weg ein
+gesperrtes Konto und ein inaktives Profil an; es sendet keine Einladung. Aktivierung,
+Zugangsfreigabe und erst danach der Einmalzugangslink bleiben getrennte
+Betreiberhandlungen. Ein belegter synthetischer Fall ist das Listenmandat WK063 der
+Grünen über das Formular ([Paket 3](betrieb/mandatsstart-paket-3-20261226.md));
+vorhandene Tests belegen daneben drei Admin-Mandatsstarts und zehn synthetische
+Bundestags-, Berlin- und Brandenburg-Profile. Der Resolver leitet aus dem Profil
+Pflicht- und optionale Pakete ab: `bund-basis` (Bundestag) bzw. `bund-basis` plus
+`<land>-basis` (Landtag), dazu nach belegtem Bedarf Landespartei-, Fach-, Regional-
+und das personenbezogene Paket `profil-<mandats-id>` (nur wirksam, wenn eine DB-Zeile
+existiert). Vorbereitete Pakete werden nie automatisch aktiviert;
+`HELMUT_LANDESMODULE` gilt je Land, manuelle Wege laufen nie automatisch. Die
+öffentliche Bundestagsdefinition wird im gemeinsamen Compiler als genau ein geteilter
+`source_fetch`-Auftrag mit `tenantId=null` geplant; Personensuchen bleiben je Mandat
+getrennt.
+
+**Gültige Formularprofile und offene Parteiregistry.** Die vorhandenen
+Formularoptionen bleiben vollständig erhalten (`profilePartyOptions`/
+`profileFactionOptions` in `client.js` und im generierten `profil-auswahl.mjs`). Fehlt
+für eine wählbare Partei die Registry, bleibt das eine sichtbare Konfigurationslücke:
+Im Formular stehen sechs wählbare Parteien ohne Parteipaket (`BVB / FREIE WÄHLER`,
+`Bündnis Deutschland`, `Die PARTEI`, `ÖDP`, `Piratenpartei`, `Volt`; `parteilos` braucht
+keines). Für ein synthetisches Bundestagsmandat mit `Volt` in Niedersachsen werden `bund-basis`,
+`fach-verkehr`, `regional-niedersachsen` und das Personenpaket aufgelöst (Code-Seed;
+der lesende Produktionsstand 26.12. führt Niedersachsen ohne aktives Paket);
+`optionalMissing` meldet `partei:volt`, der Abdeckungsbericht den Fehler
+`bedarfszuordnung_fehlt` („Benötigtes Quellenpaket partei:volt fehlt“). Das darf weder
+durch ein leeres Paket kaschiert noch durch Entfernen vorhandener Optionen oder
+Aktivieren rechteungeklärter Quellen „gelöst“ werden. Ein belastbarer Abschluss braucht
+belegte Paket-, Entitäts- und Quellenangaben ohne Aktivierungsbehauptung.
+[Fach-/Parteitest](../scripts/fach-parteiquellen-test.js) hält Volt und Bündnis
+Deutschland als unaufgelöst fest; [Paketzuweisungstest](../scripts/paketzuweisung-nachweis-test.js)
+prüft die automatische Zuordnung ohne Kernänderung.
+
+**Ersatzwege und Quellenzustände.** Freigegebene Ersatzwege bleiben explizit und
+belegt: reparierte, verifizierte Feed-URLs ersetzen früher defekte Wege; Google News
+bleibt als `googlenews_search`-Suchweg mit echtem Herausgeberbezug sichtbar und wird
+nie als Herausgeber ausgegeben. `HELMUT_SOURCE_MODE=on` liest relational; der
+Altkatalog `lib/helmut/sources.js` ist nur Fallback bei leerem oder nicht ladbarem Plan
+(bytegleich getestet, Rechtepause und Landesmodule beachtet). Der Abdeckungsbericht
+(`quellenarchitektur/abdeckungspruefung.js`) markiert `abruf_gestoert`,
+`inhalt_veraltet` und `zugriffsrechte_ungeklaert` und verweist auf die Prüfung eines
+direkten Ersatzwegs; `source-failure.js` erkennt Alternativen nur innerhalb desselben
+Pakets. Pausierte/`manual`-Wege und rechteungeklärte Quellen bleiben inaktiv;
+`pardok-dokumentklassen.js` führt dokumentierte `ersatzweg`-Angaben für
+Berlin/Brandenburg. Keine automatische Rechtefreigabe oder Aktivierung.
+
+**Zuständigkeit und offene Regionen.** Alle 16 Länder sind in
+`seeds/landesmodule-deutschland.js` strukturell mit `*-basis` (Status `prepared`)
+angelegt; Parser-belegte `LANDESQUELLEN` gibt es für neun Länder (BW, BY, BE, BB, NI,
+NW, HE, SH, SN), für sieben (HB, HH, MV, RP, SL, ST, TH) fehlen sie. Alle Landesquellen
+sind vorbereitet und inaktiv. Regionalpakete: `regional-niedersachsen` ist im Code-Seed
+formal `active`, seine sieben benannten Wege stehen aber auf `paused/manual` und die
+vier Themensuchen auf `needs_review`; der lesende Produktionsstand 26.12. führt
+Niedersachsen ohne aktives Paket. `regional-berlin`/`regional-brandenburg` sind
+vorbereitet, übrige Länder ohne Regionalpaket.
+Der Importvertrag (`lib/helmut/profil-import.js`,
+`schemas/mandatsprofil-import.schema.json`) unterstützt nur `bundestag`,
+`landtag-berlin`, `landtag-brandenburg`; `regionaler-profilbezug.js` löst
+Wahlkreisoriginale nur für Bundestag/Berlin/Brandenburg auf (für übrige Landtage bleibt
+ein gültiger Formularwahlkreis `wahlkreis_offen` ohne Original). `seeds/entities.js`
+führt vier Parlamente und drei Regierungen; viele Landes-Herausgeber haben keinen
+Entitätsbezug. Freigabe, Rechte und Aktivierung je Land bleiben Betreiberzuständigkeit;
+keine automatische Vollversorgungszusage.
 
 Amtliche Landesfakten können über denselben `source_fetch`-Auftrag wie andere
 Quellen eingehen. Der Katalog bindet Herausgeber, Originaladresse und Faktenleser.
@@ -923,6 +990,7 @@ Routen (alle `requireRoleOr403`). Aufbau, bewusste Entscheidungen und Risiken:
 - **Flags und Env:** geschützte dienstbezogene Hostkonfiguration und `helmut-flags.json` nach aktuellem Codevertrag. `HELMUT_ASSET_VERSION` bindet die Assets an das geprüfte Release. Keine alte Anbieterkennungen als aktive Konfiguration übernehmen.
 - **GitHub Actions:** `ci.yml` prüft den Merge-Commit auf `main`. Die [Hetzner-Release-Automatik](betrieb/hetzner-release-automatik-20261214.md) übernimmt betroffene Komponenten im freien Updatefenster und hält den zuletzt funktionierenden Stand als Rückweg vor.
 - [Env-Inventar](betrieb/env-inventar.md) · [Hetzner-Rückweg](betrieb/deploy-rollback.md) · [Umschaltbeleg #1685](https://github.com/ernisch/helmut-pilot/pull/1685).
+- **Sicherung und Rückweg:** [Backup-/Restore-Runbook](betrieb/backup-restore-runbook.md) (verschlüsselte Nur-Lese-Sicherung und Offline-Restore der App-Daten samt Originalschutztriggern am 27.12. belegt. Produktiver Wiederanlauf offen. [#1774](https://github.com/ernisch/helmut-pilot/pull/1774) ist ein Härtungsentwurf), [Hetzner-Rückweg](betrieb/deploy-rollback.md), [Release-Automatik](betrieb/hetzner-release-automatik-20261214.md). Aktueller Live-Stand in [CURRENT_STATE.md](CURRENT_STATE.md).
 
 - **Historischer Abhängigkeitsentscheid vom 02.08.2026:** das Repo war bis dahin **abhängigkeitsfrei**;
   CI und der Vercel-Build brauchten keinen Installationsschritt. Seit dem Sprint
@@ -969,6 +1037,76 @@ audit/                                        # historische Auditberichte (kein 
 | **Betrieb / Production** | [`betrieb/deploy-rollback.md`](betrieb/deploy-rollback.md), [`betrieb/env-inventar.md`](betrieb/env-inventar.md), [`betrieb/branch-protection.md`](betrieb/branch-protection.md), `helmut-flags.json`, `scripts/hetzner-app-direkt.js` |
 | **Monitoring / Alarm** | `rolling-health.js`, `watchdog-state.js`, `motor-health.js` (Motor-Quittungen bei aktivem OP-30-Pfad), `monitoring-webhook.js`, `alarm-payload.js` |
 
+### Code und kanonische Tests
+
+| Code / Bereich | Zuerst prüfende vorhandene Suiten |
+|---|---|
+| Quellenmodell, Katalog, Seeds | `scripts/source-architecture-test.js`, `scripts/landesmodule-deutschland-test.js` |
+| Profilpakete, Region, Abdeckung, Störung | `scripts/profile-packages-test.js`, `scripts/regionaler-profilbezug-test.js`, `scripts/abdeckungspruefung-test.js`, `scripts/source-failure-test.js` |
+| Quellenplan, gemeinsamer Bedarf, Scheduler | `scripts/source-mode-test.js`, `scripts/quellen-mandatskonstellationen-test.js`, `scripts/source-demand-test.js` |
+| Importvertrag, Aufnahmeformular, Admin-Mandatsstart | `scripts/profil-import-test.js`, `scripts/admin-einfach-test.js`, `scripts/profile-exclusive-store-test.js` |
+| Parteien, Fachpakete, Entitäten, Paketzuweisung | `scripts/fach-parteiquellen-test.js`, `scripts/paketzuweisung-nachweis-test.js` |
+| Storage-Fassade und Module | `scripts/profile-exclusive-store-test.js`, `scripts/profilhash-integration-test.js` |
+| Zentrale Dokumentation und Prüfplan | `scripts/current-state-groesse-test.js`, `scripts/ci-pruefplan-test.js`, `scripts/bereichsauswahl-test.js` |
+
+
+### Lokaler Kandidat der Wartbarkeits-Zusammenführung
+
+Der Kandidat baut auf `b7977c91` auf und enthält die beiden lokalen UI-Beiträge.
+Die Größen zählen gespeicherte Zeilen und UTF-8-Bytes. Der Vergleich zu
+`54c7c69d` zeigt den zusätzlichen lokalen Umfang einschließlich des bereits
+in der DB-Basis enthaltenen #1859-Deltas. Der Vergleich zu `main` umfasst
+außerdem die in #1878 geprüften zwei entfernten Pipeline-Exportzeilen.
+
+| Datei | main `eae46f32` Z./B | #1878 `54c7c69d` Z./B | Kandidat Z./B | Fachgrenze | Gezielte Einzelbelege |
+|---|---:|---:|---:|---|---|
+| `server.js` | 10.640 / 619.119 | 10.640 / 619.119 | 10.477 / 611.648 | Kompakte Ausgabe in reinem Helper (167 Z./7.615 B); Router und 23 Exporte bleiben beim Server. | Frische 70, Quellenparallelität 2, Büro 88, Quellenpflicht 28, Auslieferung 54, App-Ausfall 26 |
+| `lib/helmut/storage.js` | 12.388 / 661.872 | 12.388 / 661.872 | 12.457 / 664.898 | Tarif-Override 2→1 Parse; vorhandene Quellen-, Ausgabe- und Transportgrenzen behalten. CAS, Rechte und Transportzustand bleiben zusammen. #1859 ergänzt KO-Funktion und Export. | 336 vorhandene Vertrags-Keys und Deskriptoren gleich, hinzu kommt der KO-Export; Preis-/Transport-/Auth-/Ausgabesuiten |
+| `lib/helmut/scalable-pipeline.js` | 4.930 / 302.780 | 4.928 / 302.738 | 4.927 / 302.657 | Wirkungslose Endbedingung entfernt; Claim, Lease, Quittung und 67 Exporte bleiben zusammen. | Queue-Quittung 67, Zeitbudget 19 |
+| `lib/helmut/understanding.js` | 3.953 / 252.237 | 3.953 / 252.237 | 3.946 / 251.684 | Ungenutzten Import und lokale Hash-Doppelung entfernt; Lektürebeleg gemeinsam gebunden, Analyseabschluss und CAS bleiben beim Handler. | Anbieter-Fachpfad 72 am integrierten Backend-Stand |
+| `lib/helmut/scheduler.js` | 3.621 / 193.325 | 3.621 / 193.325 | 3.618 / 193.011 | Ungenutzte Helfer entfernt, gemeinsame feste Liste für zwei Relevanzchecks; Tagesplan und Slotaufrufe bleiben zusammen. | Anbieter-Fachpfad 72 am integrierten Backend-Stand |
+| `lib/helmut/crawler.js` | 2.240 / 116.727 | 2.240 / 116.727 | 2.244 / 116.718 | Bestehende Parser- und Transportbindungen gebündelt; RSS-Helfer einmal je erkanntem Feed aufgelöst. Abruf-/Fehlergrenzen bleiben beisammen. | Anbieter-Fachpfad 72 am integrierten Backend-Stand |
+| `client.js` | 13.062 / 714.590 | 13.062 / 714.590 | 12.866 / 706.819 | Auth-Karte und Meldungsinhalt geteilt, Href-Prüfung wiederverwendet, ungenutzte Helfer entfernt. DOM-Bindung und Ereignisse bleiben beim jeweiligen Einstieg. | DOM 39/39 und Browser 193/193 auf beiden UI-Ständen |
+| `styles.css` | 11.853 / 572.954 | 11.853 / 572.954 | 11.810 / 571.463 | Nachweislich gleiche Regeln zusammengefasst. Kaskade, responsive Reihenfolge und gemeinsame Token bleiben in der Root-CSS-Datei. | Computed Styles 46 Ziele × 5 Zustände auf beiden UI-Ständen |
+
+Acht Dateien zusammen: 62.687 Zeilen / 3.433.604 Bytes auf `main`, 62.685 Zeilen / 3.433.562 Bytes auf
+`54c7c69d` und 62.345 Zeilen / 3.418.898 Bytes im Kandidaten. Mit dem neuen
+Server-Helper sind es 62.512 Zeilen / 3.426.513 Bytes.
+
+Sechs SQL-Blobs und die KO-/Retention-Schutzpfade entsprechen der DB-Basis.
+Die OP-03-Fixture nutzt die echte DIP-Sammelabfrage und einen festen Zeitpunkt
+im Frischefenster. Der frühere Abbruch wurde im gemeinsamen Stand reproduziert,
+die isolierte Gegenprobe mit lokalem GoTrue und PostgREST bestand 11 Gruppen.
+Die frühere Siebentagesprobe auf `69c21a06` bestand 148/148 Einzelprüfungen. Der
+isolierte Prüfstand installierte OP-03, Retention und KO in dieser Reihenfolge;
+alle drei SQL-Marker sind belegt. Der ursprüngliche Vollaufruf bestand 548/551
+Suiten. Die drei offenen Suiten bestanden gezielt: Hybrid 28/28 ohne Skip
+einschließlich nativer Sandbox, Passwort 46/46 und Admin-Löschschutz 75/75.
+Der kanonische Browser-Smoke bestand auf dem Ausgangsstand und dem
+UI-Testkandidaten je 193/193 auf Desktop und Mobil, einschließlich je 64/64
+Profilprüfungen. Der Endkopf übernimmt diese Belege über bytegleiche Laufzeit-,
+SQL-, Fixture- und Browser-Loader-Dateien. Die zwei Testkorrekturen wurden
+gezielt geprüft.
+
+**Siebentagesprobe des späteren #1859-Stands.** Der eigene isolierte SSD-Lauf
+`pilot-siebentage` auf [`dcff0efc`](https://github.com/ernisch/helmut-pilot/commit/dcff0efc5e3038d6803fc49ee6c02f2c3385d70a)
+bestand **148/148** Einzelprüfungen mit **28 synthetischen Kundenlesungen** an
+sieben Berliner Tagen. PostgreSQL 17.6 lud OP-03, Retention und KO in dieser
+Reihenfolge mit drei bestätigten Schema-Markern. Quellen- und Modellantworten
+waren synthetisch, externe und bezahlte Aufrufe jeweils 0. Der
+[Siebentagesrunner](../scripts/quellen-pruefstand.js) ruft `quellenlauf()` direkt
+auf. Der Reviewfix `b70fb5ca` betrifft Statusschreiben aus `betreibe()` und die
+Gegenlesung im Watch. Die Siebentagespfade und SQL-Blobs sind bytegleich.
+Für den Reviewfix sind der
+[Worker-Loop mit sieben Leerticks](../scripts/quellen-automatik-test.js),
+[Watch-Zeit- und Identitätsgrenzen](../scripts/health-watch-test.js) und der
+[echte PostgreSQL-/PostgREST-Vertrag](../scripts/fixtures/quellen-leerlauf-datenbank.js)
+separat geprüft. Damit ist der Lauf auf `dcff0efc` für seine abgedeckten Pfade
+weiter verwendbar.
+
+Der reale Schema-Rollout ist für OP-03, Retention und KO-Abschluss
+am 27./28.12.2026 produktiv belegt (drei SQL-Stufen, Schalter aus, [Produktionsstand](betrieb/speicher-retention-20261225.md));
+Kontoaktivierung, produktive Flags und Kundenübergabe bleiben separat.
 
 ## 13 · Lokaler Profilhash Übergang (13.09.2026, noch nicht veröffentlicht)
 

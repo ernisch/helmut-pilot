@@ -1,6 +1,7 @@
 """Offline tests for release approval and recovery."""
 import datetime as dt
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -92,6 +93,41 @@ class DeploymentTest(unittest.TestCase):
         self.assertIsNone(self.worker.read("pending"))
         self.assertIsNone(self.worker.read("failed"))
         self.assertEqual(self.approval.call_count, 2)
+
+    def test_active_proof_follows_container_not_app_target(self):
+        self.worker.proof = self.worker.state / "active.json"
+        current = dict(CURRENT, id="e" * 64, started="2026-12-27T21:00:00.012345678Z")
+        clock = int(dt.datetime(2026, 12, 27, 21, 10, tzinfo=dt.timezone.utc).timestamp() * 1_000_000_000)
+        self.old.return_value = current
+        self.diff.return_value = False
+        self.diff.side_effect = None
+        with patch.object(deploy.time, "time_ns", return_value=clock):
+            self.worker.run()
+        observed = json.loads(self.worker.proof.read_text())
+        self.assertEqual(observed, {"version": 1, "commit": OLD, "instanz": "e" * 12,
+                                    "gestartetMs": 1798405200012, "beobachtetMs": clock // 1_000_000})
+        self.assertEqual(self.worker.proof.stat().st_mode & 0o777, 0o644)
+        self.cmd.assert_not_called()
+        self.old.return_value = dict(current, state="exited")
+        with self.assertRaisesRegex(deploy.DeployError, "Kein laufender"):
+            self.worker.run()
+        self.assertFalse(self.worker.proof.exists())
+
+    def test_active_proof_is_revoked_before_worker_switch(self):
+        self.worker.proof = self.worker.state / "active.json"
+        current = dict(CURRENT, id="e" * 64, started="2026-12-27T21:00:00Z")
+        activated = dict(current, id="f" * 64, commit=TARGET, image=NEW_IMAGE)
+        self.old.return_value = current
+        seen = []
+
+        def start_after_revocation(*args):
+            seen.append(self.worker.proof.exists())
+            return activated
+
+        self.started.side_effect = start_after_revocation
+        self.worker.run()
+        self.assertEqual(seen, [False])
+        self.assertEqual(json.loads(self.worker.proof.read_text())["commit"], TARGET)
 
     def test_documentation_does_not_touch_docker(self):
         self.diff.side_effect = None

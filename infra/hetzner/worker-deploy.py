@@ -20,6 +20,8 @@ PROJECT = "helmut-quellenworker"
 IMAGE = f"{PROJECT}-worker"
 SHA = re.compile(r"[0-9a-f]{40}")
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
+CONTAINER_ID = re.compile(r"[0-9a-f]{64}")
+WORKER_PROOF = Path("/run/helmut-quellenworker-aktiv.json")
 INPUTS = (
     "Dockerfile", ".dockerignore", "compose.yaml", "package.json", "package-lock.json",
     "worker.js", "server.js", "helmut-flags.json", "lib",
@@ -120,9 +122,9 @@ def container():
         raise DeployError("Mehrere reguläre Worker-Container gefunden")
     if not ids:
         return None
-    image, state, restarts, *commit_config = command(
+    image, state, restarts, started, *commit_config = command(
         "docker", "inspect", "--format",
-        '{{.Image}} {{.State.Status}} {{println .RestartCount}}'
+        '{{.Image}} {{.State.Status}} {{.RestartCount}} {{println .State.StartedAt}}'
         '{{range .Config.Env}}{{if eq (index (split . "=") 0) "HELMUT_COMMIT_SHA"}}'
         '{{println .}}{{end}}{{end}}',
         ids[0],
@@ -130,7 +132,7 @@ def container():
     commit = commit_config[0].partition("=")[2] if len(commit_config) == 1 else ""
     if not IMAGE_ID.fullmatch(image):
         raise DeployError("Worker-Image unlesbar")
-    return {"id": ids[0], "image": image, "state": state, "restarts": int(restarts), "commit": commit}
+    return {"id": ids[0], "image": image, "state": state, "restarts": int(restarts), "commit": commit, "started": started}
 
 
 def image_id(tag):
@@ -164,8 +166,9 @@ def wait_ready(commit, image, previous_id):
 
 
 class Deployment:
-    def __init__(self, state):
+    def __init__(self, state, proof=None):
         self.state = state
+        self.proof = proof
         self.repo = state / "repo.git"
 
     def git(self, *args, **kwargs):
@@ -208,6 +211,41 @@ class Deployment:
 
     def forget(self, name):
         (self.state / f"{name}.json").unlink(missing_ok=True)
+
+    def record_active_worker(self, current):
+        # Separater, minimaler Istbeleg. Das private Deploy-Journal bleibt geschlossen.
+        if self.proof is None:
+            return
+        if not (current and current["state"] == "running" and SHA.fullmatch(current["commit"])
+                and CONTAINER_ID.fullmatch(current["id"])):
+            self.proof.unlink(missing_ok=True)
+            return
+        try:
+            # Docker liefert UTC mit bis zu neun Nachkommastellen. Python
+            # 3.9 akzeptiert in fromisoformat genau sechs Mikrosekundenstellen.
+            second, _, fraction = current["started"].removesuffix("Z").partition(".")
+            if not current["started"].endswith("Z") or (fraction and not re.fullmatch(r"[0-9]{1,9}", fraction)):
+                raise ValueError("Worker-Startzeit unlesbar")
+            started = dt.datetime.fromisoformat(second + "." + fraction[:6].ljust(6, "0") + "+00:00")
+            started_ms = int(started.timestamp() * 1000)
+        except (KeyError, ValueError, OverflowError):
+            self.proof.unlink(missing_ok=True)
+            return
+        observed_ms = time.time_ns() // 1_000_000
+        if not 0 < started_ms <= observed_ms:
+            self.proof.unlink(missing_ok=True)
+            return
+        payload = {"version": 1, "commit": current["commit"], "instanz": current["id"][:12],
+                   "gestartetMs": started_ms, "beobachtetMs": observed_ms}
+        with tempfile.NamedTemporaryFile(mode="w", dir=self.proof.parent, delete=False) as stream:
+            scratch = Path(stream.name)
+            try:
+                json.dump(payload, stream)
+                stream.flush()
+                os.fchmod(stream.fileno(), 0o644)
+                scratch.replace(self.proof)
+            finally:
+                scratch.unlink(missing_ok=True)
 
     def prepare(self, commit, tag, root):
         release = root / commit
@@ -262,9 +300,16 @@ class Deployment:
     def run(self):
         pending = self.read("pending")
         if pending:
+            self.record_active_worker(None)
             self.rollback(pending)
+            self.record_active_worker(container() if self.proof is not None else None)
             return
-        current = container()
+        try:
+            current = container()
+        except (DeployError, OSError, ValueError):
+            self.record_active_worker(None)
+            raise
+        self.record_active_worker(current)
         self.observe(current)
         if not current or current["state"] != "running":
             raise DeployError("Kein laufender regulärer Worker. Automatischer Wechsel ausgesetzt.")
@@ -312,16 +357,18 @@ class Deployment:
             command("docker", "tag", current["image"], f"{IMAGE}:rollback")
             pending = {"previous": current, "target": target}
             self.record("pending", pending)
+            self.record_active_worker(None)
             try:
                 command(*compose, "up", "-d", "--no-deps", "--no-build", "--force-recreate", "worker",
                         env=env, timeout=360)
-                wait_ready(target, candidate, current["id"])
+                activated = wait_ready(target, candidate, current["id"])
                 command("docker", "tag", candidate, f"{IMAGE}:latest")
                 self.record("awaiting-run", {"commit": target})
                 self.forget("pending")
             except (DeployError, OSError):
                 self.rollback(pending)
                 raise
+            self.record_active_worker(activated)
         print(f"Worker {target} bereit. Regulärer Lauf noch offen.", flush=True)
 
 
@@ -330,7 +377,7 @@ def main():
     try:
         with (state / "deploy.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            Deployment(state).run()
+            Deployment(state, proof=WORKER_PROOF).run()
     except BlockingIOError:
         print("Worker-Update läuft bereits", flush=True)
     except DeployError as error:

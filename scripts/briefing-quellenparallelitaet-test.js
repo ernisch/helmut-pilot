@@ -5,7 +5,7 @@ const A = require("node:assert/strict");
 const vm = require("node:vm");
 const source = require("node:fs").readFileSync(require.resolve("../server"), "utf8");
 const start = source.indexOf("async function loadSourcesByVorgang(kos)");
-const end = source.indexOf("function compactBriefingPayload", start);
+const end = source.indexOf("function isPilotAccessConfigured", start);
 A(start > 0 && end > start);
 const code = source.slice(start, end);
 (async () => {

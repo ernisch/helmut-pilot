@@ -258,6 +258,10 @@ begin
          where s.id ~ '-dipstand-[1-9][0-9]{0,11}-[a-f0-9]{64}$'
            and s.updated_at < v_grenze30
            and s.data->>'gelesenAm' is not null
+           and not exists (
+                 select 1 from public.knowledge_objects k
+                  where k.abschluss_beleg is not null
+                    and position('beleg=' || right(s.id, 64) in k.abschluss_beleg) > 0)
       )
       select a.id
         from alt a
@@ -277,6 +281,10 @@ begin
         from public.helmut_store s
        where s.id ~ '-dipverkuendung-[1-9][0-9]{0,11}-[a-f0-9]{64}$'
          and s.updated_at < v_grenze30
+         and not exists (
+               select 1 from public.knowledge_objects k
+                where k.abschluss_beleg is not null
+                  and position('beleg=' || right(s.id, 64) in k.abschluss_beleg) > 0)
          and not exists (
                select 1 from public.helmut_store b
                 where b.id = replace(s.id, '-dipverkuendung-', '-dipstand-'))
@@ -836,6 +844,10 @@ begin
            and s.id ~ '-dipstand-[1-9][0-9]{0,11}-[a-f0-9]{64}$'
            and s.updated_at < v_grenze30
            and s.data->>'gelesenAm' is not null
+           and not exists (
+                 select 1 from public.knowledge_objects k
+                  where k.abschluss_beleg is not null
+                    and position('beleg=' || right(s.id, 64) in k.abschluss_beleg) > 0)
            and exists (
                  select 1 from public.helmut_store n
                   where n.id ~ '-dipstand-[1-9][0-9]{0,11}-[a-f0-9]{64}$'
@@ -850,6 +862,10 @@ begin
          where s.id = any(v_batch)
            and s.id ~ '-dipverkuendung-[1-9][0-9]{0,11}-[a-f0-9]{64}$'
            and s.updated_at < v_grenze30
+           and not exists (
+                 select 1 from public.knowledge_objects k
+                  where k.abschluss_beleg is not null
+                    and position('beleg=' || right(s.id, 64) in k.abschluss_beleg) > 0)
            and not exists (
                  select 1 from public.helmut_store b
                   where b.id = replace(s.id, '-dipverkuendung-', '-dipstand-'));

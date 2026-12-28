@@ -250,11 +250,13 @@ console.log("— Fall 3b: Zaehler folgt auch groesseren Quellenmengen —");
     api.officeDraftSources(decision).length === 3 && api.draftSourceCount(decision) === 3);
   // Server-Kappung: der kompakte /api/app/start-Payload muss mindestens 5 Quellen je
   // Item durchlassen (Review-Befund: bei Kappung 2 konnte der Zaehler nie stimmen).
-  const serverSrc = fs.readFileSync(path.join(root, "server.js"), "utf8");
-  check("Server: compactItem kappt sources auf 5 (nicht mehr 2)",
-    /compact\.sources = compactSources\(item\.sources, 5\)/.test(serverSrc));
-  check("Server: compactSource reicht den Artikeltitel durch (Buero-Quellenliste)",
-    /title: truncateText\(source\.title, 120\)/.test(serverSrc));
+  const { compactBriefingPayload } = require("../lib/helmut/briefing-kompaktausgabe");
+  const sources = [...srcs, mk(4), mk(5), mk(6)].map((source, i) => ({ ...source, title: `Artikel ${i + 1}` }));
+  const { items: [{ sources: compactSources }] } = compactBriefingPayload({ items: [{ sources }] });
+  check("Server: kompakte Ausgabe erhält die ersten fünf Quellen in Reihenfolge",
+    JSON.stringify(compactSources.map(source => source.url)) === JSON.stringify(sources.slice(0, 5).map(source => source.url)));
+  check("Server: kompakte Ausgabe erhält den Artikeltitel (Buero-Quellenliste)",
+    compactSources[0]?.title === "Artikel 1");
 }
 
 console.log("— Fall 5: ehrlicher Buero-Leerzustand —");

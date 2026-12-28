@@ -9,8 +9,37 @@ logische Zweitkopie. PITR bleibt ausgeschaltet. Die Metadatenprüfung in
 fand 53 produktive Anwendungstabellen. Der alte REST-Export erfasst 41 davon
 und `restore-drill.js` lässt zusätzlich `matching_runs` aus. Die JSON-Werkzeuge
 bleiben ausschließlich für dokumentierte Teilumfänge und historische Belege.
-Ein frischer Nachweis des nativen Wiederherstellungspunkts und eine autorisierte
-Abnahme mit dem aktuellen produktiven Sicherungsumfang stehen aus.
+
+### Offline-Nachweis vom 27.12.2026
+
+Der authentifizierte Direct-TLS-Nur-Lese-Snapshot vom 27.12. um 21:30:42 Uhr
+Berlin band das App-Archiv (99,70 MiB), die Original-Guard-Bindungen und den
+Rollen-/Rechtenachweis an dieselbe Momentaufnahme. Der Kaltstart in der
+verschlüsselten Offline-Umgebung ohne Netz war um 21:31:29 Uhr Berlin bestanden.
+Die Produktionsdatenbank blieb unverändert. Zehn neue und neun Prüfsummen der
+älteren, weiterhin erhaltenen Sicherung wurden geprüft.
+
+- 56 Tabellenzählungen und drei Sequenzstände stimmten exakt. Die 56 Zählungen
+  haben eine andere Grundlage als die 53 Anwendungstabellen der älteren
+  Metadatenprüfung. Alle 83 Fremdschlüsseldefinitionen wurden ohne `NOT VALID`
+  importiert. 25 Policies sowie Eigentümer, normalisierte Grants und RLS-Status
+  der 97 Relationen stimmten.
+- 36 Triggerdefinitionen einschließlich beider Originalschutztrigger für
+  Mandatsprofile wurden übernommen. Zum Snapshot waren zwei Guard-Bindungen
+  gespeichert und keine offen. Drei getrennte synthetische Nebenprüfungen
+  bestanden.
+
+Im autorisierten Lesebereich hatte GoTrue 0 Nutzer und 0 Identitäten. Legacy-Login
+und der Nachlauf für Konten, Sitzungen und Widerrufe bleiben offen. Storage
+zeigte 0 Buckets und 0 Objekte in den Metadaten. Externe Dateien und
+Anbieterkonfiguration lagen außerhalb des Umfangs. Lokal wurden 10 von 22
+Rollenmitgliedschaften übernommen, bei 118 pgvector-Routinen weicht der
+Eigentümer von der Plattform ab. Die Gleichwertigkeit eines Anbieter-Wiederanlaufs
+und eine echte Kundenfreigabe bleiben offen. [#1774](https://github.com/ernisch/helmut-pilot/pull/1774)
+bleibt ein separater Härtungsentwurf. Die drei SQL-Stufen OP-03, Retention und
+KO-Abschluss sind seit 27./28.12.2026 produktiv angewendet (Schalter aus,
+[Produktionsstand](speicher-retention-20261225.md)); Ausführungs-/Kontoautomatik und
+ein produktiver Wiederanlauf bleiben separat freigabepflichtig.
 
 ### Lokal durchführen und quittieren
 
@@ -84,11 +113,11 @@ Arbeitsziele zur Betreiberentscheidung sind höchstens 24 Stunden
 Datenverlust bei erfolgreicher nativer Tagessicherung und bis zu sieben Tage
 bei Ausfall dieses Weges und erfolgreicher Wochenkopie. Wiederanlaufziele und
 tatsächliches Alter der letzten bestätigten Haupt- und Zweitsicherung
-gesondert festhalten. Vor einer ersten produktiven Kopie Ziel/Schutz,
+gesondert festhalten. Für weitere Kopien aus Produktion Ziel/Schutz,
 Zugriffsweg, Transferkontingent, Speicherkapazität und Löschvollzug konkret
-freigeben. Dieses Werkzeug verbindet sich für den Dump nur mit einem
-privaten, lokal gebundenen Unix-Socket. Eine spätere autorisierte
-Produktionsabnahme benötigt daher ihren eigenen geprüften Exportweg.
+freigeben. Dieses lokale Werkzeug verbindet sich für den Dump nur mit einem
+privaten, lokal gebundenen Unix-Socket. Der oben belegte Direct-TLS-Export
+war separat freigegeben.
 Die geplante Kadenz erzeugt keinen neuen Scheduler und keine laufenden Kosten.
 
 WT2 und OP 01 unterscheiden wiederhergestellte Daten und die spätere

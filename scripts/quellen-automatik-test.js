@@ -96,6 +96,286 @@ const tagesLauf = (id, startedAt, status = "success", extra = {}) => ({ runId: i
   status, reason: null, startedAt: new Date(startedAt).toISOString(),
   finishedAt: new Date(startedAt + 60000).toISOString(), ...extra });
 async function main() {
+  await check("Sieben reguläre Leerticks belegen den Quellenstatus, ein stehender Worker nicht", async () => {
+    const { betreibe } = require("../worker");
+    const monitor = require("../lib/helmut/betriebsmonitor");
+    const commit = "a".repeat(40);
+    const env = { ...ENV, HELMUT_SOURCE_MODE: "", HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_EXEC_LOCATION: "hetzner-de",
+      HELMUT_COMMIT_SHA: commit };
+    const instanz = "1".repeat(12);
+    const zeiten = ["21:15:07", "21:30:05", "21:45:04", "22:00:06", "22:15:06", "22:30:06", "22:45:06"];
+    const alt = tagesLauf("cron-crawl-20261227210000-test", Date.parse("2026-12-27T21:00:00Z"),
+      "success", { finishedAt: "2026-12-27T21:00:19Z" });
+    const w = welt();
+    w.env = env;
+    w.plaene = new Map([["2026-12-27", planFertig()]]);
+    w.laeufe = [alt];
+    w.verbraucht = 1;
+    let tick = 0, istwert, stand2342, schreibversuche = 0;
+    const ctrl = new AbortController();
+    const datum = utc => "2026-12-27T" + utc + "Z";
+    let prozessStartMs = Date.parse(datum("20:55:00"));
+    const request = async (pfad, opts = {}) => {
+      const url = new URL(pfad, "https://fixture.invalid");
+      if (url.pathname === "/rest/v1/helmut_jobs") {
+        assert.equal(opts.method, "GET");
+        assert.equal(url.searchParams.get("limit"), "1");
+        return w.faellig;
+      }
+      assert.equal(url.pathname, "/rest/v1/helmut_store");
+      const methode = opts.method || "GET";
+      if (methode === "GET") return istwert ? [structuredClone(istwert)] : [];
+      schreibversuche++;
+      const body = JSON.parse(opts.body);
+      if (methode === "PATCH") {
+        assert.match(url.searchParams.get("id"), /^eq\./);
+        assert.equal(url.searchParams.get("data->>beobachtetAm"), "lt." + body.data.beobachtetAm);
+        const ersatz = url.searchParams.get("or");
+        const positiv = body.data.entscheidung === "automatik-erledigt";
+        const nachNeustart = positiv ? ",data->>beobachtetAm.lt." + new Date(prozessStartMs).toISOString() : "";
+        assert.equal(url.searchParams.get("select"), "id,data");
+        assert.equal(ersatz, "(data->>slot.lt." + body.data.slot
+          + ",and(data->>slot.eq." + body.data.slot + ",data->>entscheidung.eq.automatik-erledigt" + nachNeustart + ")"
+          + ",data->>beobachtetAm.eq." + body.data.beobachtetAm + ")");
+        if (!istwert || istwert.data.beobachtetAm >= body.data.beobachtetAm) return [];
+        const gleicherSlot = istwert.data.slot === body.data.slot && istwert.data.entscheidung === "automatik-erledigt"
+          && (!positiv || Date.parse(istwert.data.beobachtetAm) < prozessStartMs);
+        if (istwert.data.slot >= body.data.slot && !gleicherSlot) return [];
+        istwert = { ...istwert, data: body.data, updated_at: body.data.beobachtetAm };
+        return [{ id: istwert.id }];
+      }
+      assert.equal(methode, "POST");
+      assert.match(opts.headers.Prefer, /resolution=ignore-duplicates/);
+      if (!istwert) istwert = { ...body, updated_at: body.data.beobachtetAm };
+    };
+    w.setze(datum(zeiten[0]));
+    await betreibe({
+      signal: ctrl.signal, jetzt: w.now, pause: async () => {
+        if (tick === 5) stand2342 = structuredClone(istwert);
+        if (++tick === 7) ctrl.abort();
+        else w.setze(datum(zeiten[tick]));
+      },
+      lauf: () => w.gate(() => assert.fail("Keine Arbeit bei leerer Queue"), null, true),
+      log: () => {}, retention: async () => assert.fail("Keine Retention"),
+      speichereQuellenstatus: args => require("../lib/helmut/quellen-leerlauf").schreibe({ ...args, env, request, instanz, prozessStartMs })
+    });
+    assert.equal(w.arbeit, 0);
+    assert.equal(w.reservierungen, 0);
+    assert.equal(w.frei, 7);
+    assert.equal(schreibversuche, 8, "Einfügen beim ersten Tick, danach nur ein PATCH");
+    assert.equal(istwert.data.beobachtetAm, "2026-12-27T22:45:06.000Z");
+    const leerlauf = require("../lib/helmut/quellen-leerlauf");
+    const kritisch = ["auftraege-terminal-offen", "warteschlange-kritisch"];
+    const veraltet = ["auftraege-terminal-offen", "quellenlauf-veraltet", "warteschlange-kritisch"];
+    const beobachte = async ({ zeit = datum("22:42:00"), release = commit, crawl = alt,
+      lese = request, pruefe = () => w.pruefe(env, true), konfig = env,
+      leseWorker = () => ({ version: 1, commit: release, instanz, gestartetMs: Date.parse(datum("20:55:00")),
+        beobachtetMs: Date.parse(datum("22:40:00")) }) } = {}) => {
+      w.setze(zeit);
+      return (await monitor.lese({
+        now: new Date(zeit),
+        storage: { verstehenKennzahlen: async () => ({ verfuegbar: true, zustaende: [] }),
+          readAuthStore: async () => ({ systemErrors: [] }), supabaseRequest: async () => [] },
+        leseQueue: async () => ({ verfuegbar: true, motor: { aktiv: true }, zustand: "kritisch",
+          kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 100, endgueltigFehlerAktuell: 1 },
+          blockiert: { anzahl: 0, aktuell: 0 } }),
+        leseLauf: async () => ({ ok: true, laeufe: { "warteschlange-crawl": {
+          startedAt: crawl.startedAt, createdAt: crawl.finishedAt, status: crawl.status, abschlussUnauffaellig: true },
+          "warteschlange-pipeline": null } }),
+        leseQuellenleerlauf: jetztMs => leerlauf.bestaetigt({ jetztMs, leseWorker, leseZeit: () => jetztMs, request: lese, env: konfig, pruefe })
+      })).befunde;
+    };
+    istwert = undefined;
+    assert.deepEqual(await beobachte(), veraltet, "0/7 Ticks: leerer Bedarf allein reicht nicht");
+    istwert = stand2342;
+    assert.deepEqual(await beobachte(), kritisch, "7/7 Ticks: nur die Quellenwarnung entfällt");
+    assert.deepEqual(await beobachte({ release: "b".repeat(40) }), veraltet);
+    assert.deepEqual(await beobachte({ lese: async () => { throw Error("synthetische Verbindung"); } }), veraltet);
+    assert.deepEqual(await beobachte({ lese: async () => [istwert, istwert] }), veraltet);
+    assert.deepEqual(await beobachte({ lese: async () => [{ ...istwert, data: { ...istwert.data, ort: "local" } }] }), veraltet);
+    assert.deepEqual(await beobachte({ lese: async () => [{ ...istwert, updated_at: datum("22:43:00") }] }), veraltet);
+    assert.deepEqual(await beobachte({ pruefe: async () => ({ grund: "automatik-unbekannt" }) }), veraltet);
+    assert.deepEqual(await beobachte({ konfig: { ...env, HELMUT_CRAWL_EXECUTOR: "anderer-arbeiter" } }), veraltet);
+    assert.deepEqual(await beobachte({ zeit: datum("23:00:00") }), veraltet, "Neuer Berliner Tag ohne Tick");
+    assert.deepEqual(await beobachte({ crawl: { ...alt, status: "running" } }), veraltet);
+    assert.deepEqual(await beobachte({ crawl: { ...alt, status: "failed" } }), veraltet);
+    w.offen = w.faellig = [{ id: "synthetisch", job_type: "source_fetch", status: "wartend", attempts: 0, max_attempts: 3 }];
+    assert.deepEqual(await beobachte(), veraltet, "Neu fällige Arbeit trotz Statusbeleg");
+    assert.deepEqual(await beobachte({ pruefe: async () => ({ erlaubt: false, grund: "automatik-erledigt" }) }),
+      veraltet, "Ein erst nach dem Bedarfsentscheid fälliger Auftrag erhält die Warnung");
+    w.offen = w.faellig = [];
+    assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Neuer Slot ohne passenden Beleg");
+
+    const alterProzess = prozessStartMs;
+    const neustart = Date.parse(datum("22:30:08"));
+    const aktuellerWorker = () => ({ version: 1, commit, instanz, gestartetMs: neustart,
+      beobachtetMs: Date.parse(datum("22:40:00")) });
+    assert.deepEqual(await beobachte({ leseWorker: aktuellerWorker }), veraltet, "Alte Quittung nach Neustart");
+    prozessStartMs = neustart;
+    const restartSignal = new AbortController();
+    await betreibe({
+      signal: restartSignal.signal, jetzt: () => Date.parse(datum("22:30:09")), pause: async () => restartSignal.abort(),
+      lauf: async () => ({ uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" }),
+      log: () => {}, retention: async () => assert.fail("Keine Retention"),
+      speichereQuellenstatus: args => leerlauf.schreibe({ ...args, env, request, instanz, prozessStartMs })
+    });
+    assert.deepEqual(await beobachte({ leseWorker: aktuellerWorker }), kritisch, "Neustart bestätigt nur den Quellenstatus");
+    istwert = stand2342;
+    prozessStartMs = alterProzess;
+
+    assert.equal(await leerlauf.schreibe({ env, request, instanz, prozessStartMs, startMs: Date.parse(datum("22:30:07")),
+      jetztMs: Date.parse(datum("22:30:08")), ergebnis: null }), true);
+    assert.deepEqual(await beobachte(), veraltet, "Unbekannter erneuter Ausgang im selben Slot bleibt sichtbar");
+    assert.equal(await leerlauf.schreibe({ env, request, instanz, prozessStartMs, startMs: Date.parse(datum("22:30:01")),
+      jetztMs: Date.parse(datum("22:30:02")), ergebnis: {
+        uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } }), true);
+    assert.deepEqual(await beobachte(), veraltet, "Ein verspäteter älterer Schreibvorgang überholt den neuen Befund nicht");
+    await leerlauf.schreibe({ env, request, instanz, prozessStartMs, startMs: Date.parse(datum("22:30:09")), jetztMs: Date.parse(datum("22:30:10")),
+      ergebnis: { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } });
+    assert.deepEqual(await beobachte(), veraltet, "Neustart im selben Slot hebt eine bereits bekannte Störung nicht auf");
+    const abbruch = new AbortController();
+    let geschriebenNachAbbruch = false;
+    await betreibe({ signal: abbruch.signal, jetzt: () => Date.parse(datum("22:30:07")),
+      lauf: async () => { abbruch.abort(); return { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" }; },
+      log: () => {}, speichereQuellenstatus: async () => { geschriebenNachAbbruch = true; } });
+    assert.equal(geschriebenNachAbbruch, false);
+    istwert = undefined;
+    const std = Date.parse("2026-10-25T00:15:07Z");
+    prozessStartMs = std - 900000;
+    await leerlauf.schreibe({ env, request, instanz, prozessStartMs, startMs: std, jetztMs: std,
+      ergebnis: { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } });
+    assert.equal(await leerlauf.bestaetigt({ jetztMs: Date.parse("2026-10-25T01:15:12Z"), env, request,
+      leseZeit: () => Date.parse("2026-10-25T01:15:12Z"),
+      leseWorker: () => ({ version: 1, commit, instanz, gestartetMs: prozessStartMs,
+        beobachtetMs: Date.parse("2026-10-25T01:15:10Z") }) }),
+      false, "Die zweite 02:15-Uhr-Stunde übernimmt keinen Status aus der ersten");
+  });
+
+  await check("Berliner Weihnachtsfeiertag und Wochenende trennen Leerlauf, Pflichtlücke und Ausgabestand", async () => {
+    const { betreibe } = require("../worker");
+    const monitor = require("../lib/helmut/betriebsmonitor");
+    const leerlauf = require("../lib/helmut/quellen-leerlauf");
+    const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
+    const versorgung = require("../lib/helmut/quellen-versorgungsstand");
+    const commit = "a".repeat(40), instanz = "1".repeat(12);
+    const prozessStartMs = Date.parse("2026-12-24T20:00:00+01:00");
+    const env = { ...ENV, HELMUT_SOURCE_MODE: "", HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_EXEC_LOCATION: "hetzner-de",
+      HELMUT_COMMIT_SHA: commit };
+    const w = welt();
+    w.env = env;
+    w.plaene = new Map();
+    w.verbraucht = 1;
+    let istwert, laeufe, abbruch, geschrieben = 0;
+    const iso = ms => new Date(ms).toISOString();
+    const request = async (pfad, opts = {}) => {
+      const url = new URL(pfad, "https://fixture.invalid");
+      if (url.pathname === "/rest/v1/helmut_jobs") {
+        assert.equal(opts.method, "GET");
+        assert.match(url.searchParams.get("or") || "", /status\.eq\.wartend/);
+        assert.ok(url.searchParams.get("or").includes("due_at.lte." + iso(w.now())));
+        return w.faellig;
+      }
+      assert.equal(url.pathname, "/rest/v1/helmut_store");
+      if (opts.method === "GET") return istwert ? [istwert] : [];
+      const body = JSON.parse(opts.body);
+      if (opts.method === "PATCH") {
+        if (!istwert) return [];
+        assert.match(url.searchParams.get("or") || "", /data->>slot\.lt\./);
+        assert.ok(body.data.slot > istwert.data.slot, "Jeder gespeicherte Leertick hat einen neuen UTC-Slot");
+      } else {
+        assert.equal(opts.method, "POST");
+        assert.equal(istwert, undefined, "Nur der erste Slot braucht den Insert");
+      }
+      istwert = { id: body.id || istwert.id, data: body.data, updated_at: body.data.beobachtetAm };
+      geschrieben++;
+      return [{ id: istwert.id }];
+    };
+    const beobachte = async ({ beleg = true, release = commit, pruefeBedarf = () => w.pruefe(env, true) } = {}) =>
+      (await monitor.lese({
+        now: new Date(w.now()),
+        storage: { verstehenKennzahlen: async () => ({ verfuegbar: true, zustaende: [] }),
+          readAuthStore: async () => ({ systemErrors: [] }), supabaseRequest: async () => [] },
+        leseQueue: async () => ({ verfuegbar: true, motor: { aktiv: true }, zustand: "gruen",
+          kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 0 }, blockiert: { anzahl: 0 } }),
+        leseLauf: async () => ({ ok: true, laeufe }),
+        leseQuellenleerlauf: jetztMs => leerlauf.bestaetigt({ jetztMs, leseZeit: w.now, env, request, pruefe: pruefeBedarf,
+          leseWorker: () => beleg ? { version: 1, commit: release, instanz, gestartetMs: prozessStartMs,
+            beobachtetMs: jetztMs - 1000 } : null })
+      })).befunde;
+    const alarm = ["quellenlauf-veraltet"];
+    for (const [tag, wochentag] of [["2026-12-25", "Freitag"], ["2026-12-26", "Samstag"], ["2026-12-27", "Sonntag"]]) {
+      const termine = ["07:30:07", "07:45:06"].map(uhr => Date.parse(tag + "T" + uhr + "+01:00"));
+      const vorher = tag + "T05:30:00+01:00";
+      laeufe = { "warteschlange-crawl": { startedAt: vorher, createdAt: tag + "T05:31:00+01:00",
+        status: "success", abschlussUnauffaellig: true }, "warteschlange-pipeline": null };
+      w.laeufe = [tagesLauf("kalender-" + tag, Date.parse(vorher))];
+      w.plaene.set(tag, planFertig());
+      let slot = 0;
+      w.setze(termine[slot]);
+      assert.equal(new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: "Europe/Berlin" }).format(w.now()), wochentag);
+      assert.equal(tagesbetrieb.betriebstag(w.now()).tag, tag);
+      assert.deepEqual(await beobachte(), alarm, "Vor dem ersten neuen Tagesbeleg bleibt der Alarm");
+      abbruch = new AbortController();
+      await betreibe({
+        signal: abbruch.signal, jetzt: w.now,
+        lauf: () => w.gate(() => assert.fail("Kein Abruf bei bestätigtem Ausbleiben neuer Arbeit"), null, true),
+        speichereQuellenstatus: args => leerlauf.schreibe({ ...args, env, request, instanz, prozessStartMs }),
+        retention: async () => assert.fail("Keine Retention"), koAbschluss: async () => assert.fail("Kein KO-Abschluss"),
+        log: () => {}, pause: async () => {
+          assert.equal(istwert.data.entscheidung, "automatik-erledigt");
+          assert.equal(istwert.data.beobachtetAm, iso(termine[slot]));
+          w.weiter(2000);
+          assert.deepEqual(await beobachte(), [], "Ein frischer Leertick entkräftet den Quellenalarm");
+          assert.deepEqual(await beobachte({ beleg: false }), alarm, "Fehlende Worker-Identität hält den Alarm");
+          assert.deepEqual(await beobachte({ release: "b".repeat(40) }), alarm, "Fremde Worker-Version hält den Alarm");
+          if (++slot === termine.length) abbruch.abort();
+          else w.setze(termine[slot]);
+        }
+      });
+      assert.equal(slot, termine.length);
+    }
+    assert.equal(geschrieben, 6);
+    assert.equal(w.arbeit, 0);
+    assert.equal(w.reservierungen, 0);
+
+    const tag = "2026-12-27", schnitt = tagesbetrieb.zeiten(w.now()).redaktionsschluss;
+    const quelle = { id: "pflicht-kalender" }, dueAt = iso(schnitt - 15 * 60_000);
+    const pflicht = { jobType: "source_fetch", priority: 35, idempotencyKey: quelle.id,
+      tenantId: null, dueAt, payload: { art: "geteilt", quelle } };
+    const row = { id: "00000000-0000-4000-8000-000000000075", status: "wartend", job_type: "source_fetch",
+      idempotency_key: quelle.id, tenant_id: null, first_due_at: dueAt, due_at: dueAt, payload: pflicht.payload };
+    w.faellig = w.offen = [row];
+    assert.deepEqual(await beobachte({ pruefeBedarf: () => ({ erlaubt: false, grund: "automatik-erledigt" }) }),
+      alarm, "Ein erst nach dem Automatikentscheid sichtbarer Pflichtauftrag hält den Alarm");
+
+    const profile = { id: "kalender-isoliert", fullName: "Synthetisches Testprofil", parliamentType: "Bundestag" };
+    const stand = await versorgung.lese({ mandat: profile.id, jetztMs: w.now(), quellenBis: schnitt, env, deps: {
+      planungsrest: { lesen: async planTag => {
+        assert.equal(planTag, tag);
+        return { zustand: "fertig", auftraege: [pflicht] };
+      } },
+      request: async pfad => {
+        assert.match(decodeURIComponent(pfad), /idempotency_key=in\.\("pflicht-kalender"\)/);
+        return [row];
+      }
+    } });
+    assert.equal(stand.zustand, "offen");
+    assert.deepEqual(stand.pflichtAbrufabdeckung, { geplant: 1, bestaetigt: 0, geliefert: 0 });
+    const fachstand = require("../lib/helmut/briefingContract").buildCurrentHelmutState({ profile, now: new Date(w.now()), versorgung: stand });
+    assert.equal(fachstand.emptyState.kind, "gap");
+    const alterStand = "2026-12-26T18:05:00+01:00";
+    const source = { name: "Synthetische Quelle", url: "https://example.invalid/dokument/1", linkType: "direct", publishedAt: alterStand };
+    const html = require("./lib/briefing-ansichten")({
+      currentHelmutState: fachstand, reason: "tagespaket-fehlt",
+      vortagBriefing: { erzeugtAm: alterStand, items: [{ id: "vg-kalender", vorgangId: "vg-kalender",
+        title: "Belegter Stand vom Feiertag", decision: "Beobachten", summary: "Synthetischer Altstand.",
+        primarySource: source, sources: [source] }] }
+    }, iso(w.now()), profile).html.briefing;
+    assert.match(html, /data-ui-stand[\s\S]*?Stand: gestern, 18:05 Uhr/);
+    assert.match(html, /Belegter Stand vom Feiertag/);
+    assert.doesNotMatch(html, /Stand: heute|kein neuer Tagesanlass|nichts Neues|keine neuen (?:Vorgänge|Meldungen)|ruhiger Tag|pflicht-kalender/i);
+  });
+
   await check("Berliner Betriebstag bildet 23:15/23:30/23:45 UTC als 00:15/00:30/00:45 Berlin", async () => {
     const { betriebstag } = require("../lib/helmut/quellen-tagesbetrieb");
     for (const [utc, tag, gestern, morgen, start] of [

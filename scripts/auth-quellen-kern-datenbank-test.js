@@ -9,6 +9,9 @@ const { starteDatenbankTor } = require("./fixtures/z3-plattform");
 const authPatch = require("./fixtures/auth-store-partial-datenbank");
 const kontext = require("./fixtures/quellenkontext-datenbank");
 const rohbeleg = require("./fixtures/raw-document-cas-datenbank");
+const quellenLeerlauf = require("./fixtures/quellen-leerlauf-datenbank");
+
+let diagnosePhase = "fixtures";
 
 async function main() {
   assert.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv");
@@ -35,9 +38,9 @@ async function main() {
   psql(`create database ${db}`, "postgres");
   let api, gateway;
   try {
+    quellenLeerlauf.installiereStore(psql);
     psql(`do $$ begin if not exists (select 1 from pg_roles where rolname='service_role') then
       create role service_role nologin bypassrls; end if; end $$;
-      create table public.helmut_store(id text primary key, data jsonb not null);
       grant usage on schema public to service_role;
       grant select, insert, update on public.helmut_store to service_role;
       insert into public.helmut_store values ('main-auth','{"users":[],"adminSettings":{"baseline":1}}');`);
@@ -49,9 +52,12 @@ async function main() {
     const apiPort = listener.address().port;
     await new Promise(resolve => listener.close(resolve));
     const secret = crypto.randomBytes(32).toString("hex");
-    const unsigned = [{ alg: "HS256", typ: "JWT" }, { role: "service_role", exp: Math.floor(Date.now() / 1000) + 600 }]
-      .map(v => Buffer.from(JSON.stringify(v)).toString("base64url")).join(".");
-    const token = unsigned + "." + crypto.createHmac("sha256", secret).update(unsigned).digest("base64url");
+    function signiere(role, claims = {}) {
+      const unsigned = [{ alg: "HS256", typ: "JWT" }, { ...claims, role, exp: Math.floor(Date.now() / 1000) + 600 }]
+        .map(v => Buffer.from(JSON.stringify(v)).toString("base64url")).join(".");
+      return unsigned + "." + crypto.createHmac("sha256", secret).update(unsigned).digest("base64url");
+    }
+    const token = signiere("service_role");
     api = spawn(binary, [], { env: { ...toolEnv,
       PGRST_DB_URI: `postgresql://${user}:${encodeURIComponent(password)}@${host}:${port}/${db}`,
       PGRST_DB_SCHEMAS: "public", PGRST_DB_ANON_ROLE: "service_role", PGRST_JWT_SECRET: secret,
@@ -113,6 +119,8 @@ async function main() {
     await rohbeleg.pruefe({ psql, base, token });
     await require("./fixtures/quellenplan-cursor-cas-datenbank").pruefe({ psql, base, token });
     await require("./fixtures/testkosten-datenbank").pruefeKosten({ psql, base, token });
+    diagnosePhase = "quellen-leerlauf";
+    await quellenLeerlauf.pruefe({ psql, base, signiere, request: storage.supabaseRequest, datenbanktor: gateway });
   } finally {
     if (gateway) await gateway.stoppe();
     if (api?.pid && api.exitCode === null && api.signalCode === null) {
@@ -127,6 +135,6 @@ async function main() {
 main().catch(error => {
   // Wie beim bisherigen CAS-Nachweis keine Test-Anmeldedaten, Querys oder Rohantworten ausgeben.
   const { failureDiagnostic } = require("./auth-store-cas-datenbank-test");
-  console.error("Kernprüfung PostgreSQL/PostgREST fehlgeschlagen", failureDiagnostic(error, "fixtures"));
+  console.error("Kernprüfung PostgreSQL/PostgREST fehlgeschlagen", failureDiagnostic(error, diagnosePhase));
   process.exitCode = 1;
 });
