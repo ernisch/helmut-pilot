@@ -25,6 +25,24 @@ einschlägige Recht und die konkrete Zeichnungsbefugnis prüfen.
 [Berlin Rechtsgrundlagen](https://www.parlament-berlin.de/dokumente/rechtsgrundlagen) ·
 [Brandenburg FraktG](https://bravors.brandenburg.de/gesetze/fraktg)
 
+## Übergabestand für den ersten kommerziellen Pilot
+
+Die Käuferfelder oben sind für einen konkreten Vertrag auszufüllen und mit
+Angebot, Leistungsanlage, Preis und Steuer, Zeitraum, berechtigten Nutzern,
+Supportkontakt sowie Annahme und Zeichnungsbefugnis zu versionieren. Eine
+vertragliche Zeichnung oder praktische Kundenabnahme ist damit nicht belegt.
+Vor Aufnahme bleiben die konkrete Partei-/Fraktionsprüfung, Rechtsgrundlagen,
+Empfänger und erforderliche AVV sowie Rückgabe und tatsächlicher Löschvollzug
+in der privaten Betreiberakte nachzuweisen. Die [Datenschutzakte](verkaufsabnahme-datenschutz-20261212.md)
+enthält die getrennten Prüfpositionen; ein technischer Nachweis ersetzt keine
+rechtliche oder betriebliche Freigabe.
+
+Die lokale [Mandatsstartprobe vom 26.12.](../betrieb/mandatsstart-paket-3-20261226.md)
+ist an `25f2c389` gebunden: Parlament, Partei, Fraktion, Ausschuss,
+Berichterstattung und Wahlkreis wurden synthetisch gespeichert und rückgelesen;
+für ein Landtagsprofil war eine explizit passende Mandatsfunktion erforderlich.
+Dies belegt keine reale Kundenaufnahme und keine Abnahme eines späteren Stands.
+
 ## Angebot und Vertragsbausteine
 
 **Vertragsparteien und Leistung.** Vertragspartner sind [Anbieter laut
