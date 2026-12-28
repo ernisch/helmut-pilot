@@ -401,6 +401,26 @@ class ReleaseTest(unittest.TestCase):
         close.assert_called_once_with()
         self.assertEqual(self.current(deploy.APP), OLD)
 
+    def assert_app_gate_defers_then_retries(self, *answers):
+        self.deployment.retention = Mock()
+        self.deployment.retention.close.side_effect = answers
+        outcome = deploy.stage("Test-App-Wechsel", self.release.run)
+        self.assertIsNone(self.deployment.read("app-failed"))
+        self.assertIsNone(self.deployment.read("app-pending"))
+        self.assertEqual(self.current(deploy.APP), OLD)
+        self.assertFalse(any(call[:2] == ("systemctl", "restart") and APP_UNIT in call
+                             for call in self.host.calls))
+        self.assertIsNone(outcome)
+        self.assertTrue(deploy.stage("Test-App-Wechsel", self.release.run))
+        self.assertEqual(self.current(deploy.APP), TARGET)
+        self.assertEqual(self.deployment.retention.close.call_count, len(answers))
+
+    def test_db_contention_before_app_probe_allows_same_revision_next_window(self):
+        self.assert_app_gate_defers_then_retries(deploy.DeployError("Sperre unbekannt"), None, None)
+
+    def test_db_contention_before_app_restart_leaves_no_failed_candidate(self):
+        self.assert_app_gate_defers_then_retries(None, deploy.DeployError("Sperre unbekannt"), None, None)
+
     def test_retention_observation_rejects_mixed_revision_or_other_database(self):
         project = "a" * 20
         image = "sha256:" + "d" * 64
@@ -524,6 +544,21 @@ class GitHubDeploymentTest(unittest.TestCase):
 
 
 class EntryPointTest(unittest.TestCase):
+    def test_deferred_regular_update_keeps_timer_eligible_and_skips_retention(self):
+        state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(deploy, "STATE", state))
+        now = deploy.dt.datetime(2026, 12, 28, 10, tzinfo=deploy.worker.BERLIN)
+        clock = self.enterContext(patch.object(deploy.dt, "datetime"))
+        clock.now.return_value = now
+        self.enterContext(patch.object(deploy.worker.Deployment, "run",
+                                       side_effect=deploy.worker.RetentionDeferred("Sperre unbekannt")))
+        release = self.enterContext(patch.object(deploy.Release, "run"))
+        self.enterContext(patch.object(deploy, "report"))
+        cleanup = self.enterContext(patch.object(deploy.worker.RetentionGate, "run"))
+        self.assertEqual(deploy.main(), 0)
+        release.assert_called_once_with()
+        cleanup.assert_not_called()
+
     def test_github_failure_does_not_change_successful_release_exit_code(self):
         state = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(deploy, "STATE", state))

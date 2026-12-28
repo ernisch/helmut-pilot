@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("worker_deploy", Path(__file__).with_name("worker-deploy.py"))
 deploy = importlib.util.module_from_spec(spec)
@@ -155,6 +155,18 @@ class DeploymentTest(unittest.TestCase):
         self.assertFalse(any("up" in call.args or "run" in call.args for call in self.cmd.call_args_list))
         self.assertIsNone(self.worker.read("pending"))
 
+    def test_db_contention_before_worker_recreate_leaves_no_failed_candidate(self):
+        self.worker.retention = Mock()
+        self.worker.retention.close.side_effect = [None, deploy.DeployError("Sperre unbekannt"), None, None]
+        with self.assertRaises(deploy.DeployError):
+            self.worker.run()
+        self.assertIsNone(self.worker.read("failed"))
+        self.assertIsNone(self.worker.read("pending"))
+        self.assertFalse(any("up" in call.args for call in self.cmd.call_args_list))
+        self.worker.run()
+        self.assertEqual(self.worker.read("awaiting-run"), {"commit": TARGET})
+        self.assertEqual(self.worker.retention.close.call_count, 4)
+
     def test_active_proof_follows_container_not_app_target(self):
         self.worker.proof = self.worker.state / "active.json"
         current = dict(CURRENT, id="e" * 64, started="2026-12-27T21:00:00.012345678Z")
@@ -240,6 +252,23 @@ class DeploymentTest(unittest.TestCase):
         self.cmd.reset_mock()
         self.worker.run()
         self.cmd.assert_not_called()
+
+    def test_real_worker_failure_keeps_journal_until_rollback_fence_is_confirmed(self):
+        candidate = dict(CURRENT, id="candidate", image=NEW_IMAGE, commit=TARGET)
+        self.old.side_effect = [CURRENT, CURRENT, candidate, candidate]
+        self.images.side_effect = [NEW_IMAGE, OLD_IMAGE, OLD_IMAGE]
+        self.started.side_effect = [deploy.DeployError("Startfehler"), CURRENT]
+        self.worker.retention = Mock()
+        self.worker.retention.close.side_effect = [None, None, deploy.DeployError("Sperre unbekannt"), None]
+        with self.assertRaises(deploy.RetentionDeferred):
+            self.worker.run()
+        self.assertIsNone(self.worker.read("failed"))
+        self.assertEqual(self.worker.read("pending")["target"], TARGET)
+        self.assertEqual(sum("up" in call.args for call in self.cmd.call_args_list), 1)
+        self.worker.run()
+        self.assertIsNone(self.worker.read("pending"))
+        self.assertEqual(self.worker.read("failed"), {"commit": TARGET})
+        self.assertEqual([call.args[0] for call in self.started.call_args_list], [TARGET, OLD])
 
     def test_documentation_after_rollback_does_not_restart_failed_worker(self):
         failed = "e" * 40

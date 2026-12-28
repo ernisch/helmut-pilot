@@ -68,6 +68,10 @@ Eine erfolgreiche Reservierung bleibt auch nach Abbruch am Tag belegt.
 Vor Probe, Start, Symlink-Wechsel, Docker-Recreate und Rückweg verlangt
 der Updater am selben DB-Lock eine bestätigte Sperre. Eine offene
 Löschtransaktion oder unbekannte Quittung hält den Wechsel an.
+Fehlt die Quittung vor einer Dienständerung, wird im nächsten regulären
+Fenster dieselbe Revision erneut geprüft. Ein bereits begonnener
+fehlgeschlagener Wechsel behält sein Journal, bis der gesperrte Rückweg
+bestätigt ist.
 
 ### Auslieferung und Betreiberfreigabe
 
@@ -162,9 +166,12 @@ Löschtransaktion oder unbekannte Quittung hält den Wechsel an.
   Worker-Queue 73/73, Quellenautomatik-Route 18/18, Admin-Quellenstart 21/21,
   KO-Vorschau 13/13 und acht Hetzner-Einheiten mit synthetischen
   HTTP-Antworten für Listener und Ausweichslot.
-- Synthetische Wechseltests 39/39 für App/Listener, 19/19 für den Worker
+- Synthetische Wechseltests 42/42 für App/Listener, 21/21 für den Worker
   und wiederverwendeter SQS-/Lambda-Vertrag 47/47. Auf dem Altstand
   starteten App-Rückweg und Worker-Probe trotz fehlender Sperrung.
-  Die neuen Gegenproben halten beide Pfade an. Für Python 3.9 wurde
+  Die Gegenproben halten beide Pfade an. Ein vorübergehend fehlender
+  Sperrbeleg hinterlässt vor Probestart und Dienstwechsel keinen
+  Fehler- oder Rückwegmarker. Ein tatsächlich begonnener Fehlstart
+  behält den Rückweg bis zur bestätigten Sperre. Für Python 3.9 wurde
   `TestCase.enterContext` im Testprozess über `contextlib.ExitStack`
   ergänzt. Der Anbieter-Reichweitenbeleg steht separat aus.

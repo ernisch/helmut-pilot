@@ -307,7 +307,6 @@ class Release:
             raise DeployError(f"App {commit} ist über {APP_HOST} nicht bestätigt")
 
     def restart_app(self, commit):
-        self.deploy.close_retention()
         point(APP.link, APP.store / commit)
         command("systemctl", "restart", *APP_SERVICES, timeout=180)
         self.verify_app(commit)
@@ -320,6 +319,7 @@ class Release:
         # An interrupted switch may have left the incumbent untouched. A repeated
         # recovery does not restart a healthy previous release again.
         if not (self.current(APP) == previous and self.healthy(previous)):
+            self.deploy.close_retention()
             self.restart_app(previous)
         self.deploy.record("app-failed", {"commit": target, "reason": "rollback"})
         self.deploy.forget("app-pending")
@@ -383,6 +383,8 @@ class Release:
 
     # --- switching ------------------------------------------------------
     def switch(self, component, previous, target):
+        if component is APP:
+            self.deploy.close_retention()
         pending = {"previous": previous, "target": target}
         self.deploy.record(f"{component.name}-pending", pending)
         try:
@@ -448,6 +450,7 @@ class Release:
             return
 
         ready, errors = [], []
+        deferred = None
         for component, previous in todo:
             release = self.prepare(component, target)
             if component is APP:
@@ -455,6 +458,9 @@ class Release:
                     raise DeployError("Protokoll-App erfordert die separate Wartungs-Ersteinführung")
                 try:
                     self.probe(release, target)
+                except worker.RetentionDeferred as error:
+                    deferred = error
+                    continue
                 except DeployError as error:
                     self.deploy.record("app-failed", {"commit": target, "reason": "probe"})
                     errors.append(str(error))
@@ -479,10 +485,14 @@ class Release:
                     print(f"Wechsel auf {target} vertagt. Updatefenster geschlossen.", flush=True)
                     break
                 self.switch(component, previous, target)
+            except worker.RetentionDeferred as error:
+                deferred = error
             except DeployError as error:
                 errors.append(str(error))
         if errors:
             raise DeployError("; ".join(errors))
+        if deferred is not None:
+            raise deferred
 
 
 class StartFailed(DeployError):
@@ -1433,6 +1443,9 @@ def stage(label, run):
     try:
         run()
         return True
+    except worker.RetentionDeferred as error:
+        print(f"{label} vertagt: {error}", flush=True)
+        return None
     except DeployError as error:
         print(f"{label}: {error}", file=sys.stderr, flush=True)
     except (OSError, ValueError, KeyError, TypeError):
@@ -1481,11 +1494,12 @@ def main(args=()):
                     ok = stage("Website-Update", lambda: release.run(components=(WEBSITE,))) and ok
                     stage("GitHub-Status", lambda: report(release))
             else:
-                ok = stage("Worker-Update", deployment.run)
-                ok = stage("Release-Update", release.run) and ok
+                worker_status = stage("Worker-Update", deployment.run)
+                release_status = stage("Release-Update", release.run)
                 stage("GitHub-Status", lambda: report(release))
-                if ok and 10 <= dt.datetime.now(worker.BERLIN).hour < 12:
-                    ok = stage("Telemetrie-Bereinigung", lambda: retention.run(release.retention_observation))
+                if worker_status is True and release_status is True and 10 <= dt.datetime.now(worker.BERLIN).hour < 12:
+                    return 0 if stage("Telemetrie-Bereinigung", lambda: retention.run(release.retention_observation)) else 1
+                ok = worker_status is not False and release_status is not False
     except BlockingIOError:
         print("HELMUT-Update läuft bereits", flush=True)
         return 1 if args else 0

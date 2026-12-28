@@ -48,6 +48,10 @@ class DeployError(Exception):
     pass
 
 
+class RetentionDeferred(DeployError):
+    """Unconfirmed database fence, before the next process change."""
+
+
 def command(*args, allowed=(0,), timeout=60, **kwargs):
     try:
         result = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
@@ -295,7 +299,10 @@ class Deployment:
 
     def close_retention(self):
         if self.retention is not None:
-            self.retention.close()
+            try:
+                self.retention.close()
+            except (DeployError, OSError, ValueError):
+                raise RetentionDeferred("DB-Sperre der Telemetrie-Bereinigung nicht bestätigt") from None
 
     def git(self, *args, **kwargs):
         env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_GLOBAL="/dev/null",
@@ -493,12 +500,12 @@ class Deployment:
                 return
             if container() != current:
                 raise DeployError("Laufender Worker hat sich während der Vorbereitung geändert")
+            self.close_retention()
             command("docker", "tag", current["image"], f"{IMAGE}:rollback")
             pending = {"previous": current, "target": target}
             self.record("pending", pending)
             self.record_active_worker(None)
             try:
-                self.close_retention()
                 command(*compose, "up", "-d", "--no-deps", "--no-build", "--force-recreate", "worker",
                         env=env, timeout=360)
                 activated = wait_ready(target, candidate, current["id"])
@@ -522,6 +529,8 @@ def main():
             Deployment(state, proof=WORKER_PROOF, retention=RetentionGate()).run()
     except BlockingIOError:
         print("Worker-Update läuft bereits", flush=True)
+    except RetentionDeferred as error:
+        print(f"Worker-Update vertagt: {error}", flush=True)
     except DeployError as error:
         print(f"Worker-Update: {error}", file=sys.stderr, flush=True)
         return 1

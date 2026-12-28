@@ -179,7 +179,7 @@ function main() {
       && ci.includes('test "$MORGEN_DATENBANK_ERGEBNIS" = success')
       && /pull_request\|push\)\s+HELMUT_TEST_RETENTION_UHR="\$HELMUT_QUELLEN_DB_UHR"/.test(morgen)
       && morgen.includes(`node scripts/lokal.js scripts/${telemetrieSuite} | tee`)
-      && morgen.includes('grep -Fxq "PASS 13  FAIL 0"'));
+      && morgen.includes('grep -Fxq "PASS 15  FAIL 0"'));
   const mehr = [...erweitert.suiten].filter((f) => !standard.suiten.has(f));
   check("B5 Der Standardlauf ist eine klare Minderheit der vollstaendigen Regression",
     standard.suiten.size > 0 && standard.suiten.size * 2 < erweitert.suiten.size
