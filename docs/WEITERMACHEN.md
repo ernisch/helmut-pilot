@@ -42,6 +42,16 @@ Die kleinste Entscheidungsliste oben abarbeiten und die offenen technischen sowi
 
 ### 2. Quellenprobleme lösen
 
+**Hetzner-Quellenplan (lokaler Korrekturkandidat).** Auf `dd82f02f` erzeugten
+leere, unlesbare oder vollständig gesperrte relationale Pläne im
+`SOURCE_MODE=on` ein bestätigtes Ersatzmanifest aus dem Altkatalog. In der
+synthetischen Probe wurde auch der relational pausierte Bundestag-Weg
+eingereiht. Der [Quellenmodus-Test](../scripts/source-mode-test.js) belegt
+lokal den Abbruch vor Manifest und Queue sowie die erneute Planung mit
+gültigem Katalog. Vorhandene Manifeste und der allgemeine Tagesstopp bleiben
+erhalten. `off`/`shadow` und der lokale Übergangspfad behalten den Altkatalog.
+Produktiver Eintritt des Fehlers und Wirkung der Korrektur sind offen.
+
 **Technik-Warnung 27.12., 23:42 Uhr Berlin (`eae46f32`).** Letzte zu diesem
 Vorfall belegte reguläre Quellenquittung endete um 22:00:19 erfolgreich.
 Der bereinigte Hostbeleg bestätigt 22:15 bis 23:45 sieben reguläre Entscheidungen
