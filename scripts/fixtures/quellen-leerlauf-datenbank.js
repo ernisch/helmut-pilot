@@ -151,8 +151,9 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
     }
   }
 
-  const write = (zeit, ergebnis = erledigt) =>
-    leerlauf.schreibe({ startMs: zeit, jetztMs: zeit, ergebnis, env, instanz, request: protokolliert });
+  const prozessStartMs = start - slotMs;
+  const write = (zeit, ergebnis = erledigt, prozess = prozessStartMs) =>
+    leerlauf.schreibe({ startMs: zeit, jetztMs: zeit, ergebnis, env, instanz, prozessStartMs: prozess, request: protokolliert });
   const row = async () => {
     const rows = await request(pfad + "?id=eq." + statusId(store) + "&select=id,data,updated_at");
     assert.equal(rows.length, 1);
@@ -187,14 +188,22 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
     select '${statusId(abgelaufen)}',data,'${iso(start)}'
     from public.helmut_store where id='${statusId(store)}';`);
   await erzeugePlanungsrest({ storeId: replay, request }).sichereManifest(tag, { auftraege: [] });
-  const read = ({ jetztMs = schaue, release = sha, storeId = replay, bereitsGeprueft = false } = {}) =>
-    leerlauf.bestaetigt({
+  const read = ({ jetztMs = schaue, release = sha, storeId = replay, bereitsGeprueft = false,
+    gestartetMs = prozessStartMs, zwischenLesungen = false } = {}) => {
+    let bedarfGeprueft = false;
+    return leerlauf.bestaetigt({
       jetztMs, env: { ...env, HELMUT_SUPABASE_STORE_ID: storeId }, request: protokolliert,
-      leseWorker: () => ({ version: 1, commit: release, instanz, gestartetMs: start - slotMs,
-        beobachtetMs: jetztMs - 1000 }),
-      pruefe: ({ env, request }) => bereitsGeprueft ? { erlaubt: false, grund: "automatik-erledigt" }
-        : pruefeAutomatik({ env, now: () => jetztMs, ganztags: true, deps: { request } })
+      leseZeit: () => jetztMs + (zwischenLesungen && bedarfGeprueft ? 200 : 0),
+      leseWorker: () => ({ version: 1, commit: release, instanz, gestartetMs,
+        beobachtetMs: jetztMs + (zwischenLesungen && bedarfGeprueft ? 100 : -1000) }),
+      pruefe: async ({ env, request }) => {
+        const entscheid = bereitsGeprueft ? { erlaubt: false, grund: "automatik-erledigt" }
+          : await pruefeAutomatik({ env, now: () => jetztMs, ganztags: true, deps: { request } });
+        bedarfGeprueft = true;
+        return entscheid;
+      }
     });
+  };
   // Vollständiger Vergleich ohne die großen Altbestands-Fixtures aus PostgreSQL
   // zu übertragen. Der vorgelagerte WAL-Test legt mehr als 8 MB Store-Daten ab.
   const fachstand = () => psql(`select encode(sha256(convert_to(jsonb_build_array(
@@ -208,28 +217,59 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
   assert.equal(await read({ storeId: abgelaufen }), false, "Serverstempel außerhalb des belegten Slots");
   assert.equal(await read({ release: "b".repeat(40) }), false);
   assert.equal(await read({ jetztMs: schaue + slotMs }), false);
+  const aktualisierterIstbeleg = await read({ zwischenLesungen: true });
   assert.ok(anfragen.length > 0 && anfragen.splice(0).every(methode => methode === "GET"));
   assert.equal(fachstand(), vorher);
+
+  const neustart = beobachtet + 1, neuerTick = neustart + 1;
+  assert.equal(await read({ gestartetMs: neustart }), false, "Die alte Quittung gilt nach dem Neustart nicht");
+  assert.ok(anfragen.length > 0 && anfragen.splice(0).every(methode => methode === "GET"));
+  assert.equal(anzahlSchreibzugaenge(), schreibzugaenge);
+  assert.equal(await write(neuerTick, erledigt, neustart), true);
+  const neuGeschrieben = (await row()).data.beobachtetAm === iso(neuerTick) && anfragen.splice(0).join() === "PATCH";
+  console.log(`Quellen-Leerlaufstatus Reviewfälle: Neustart=${neuGeschrieben} Istbeleg-Aktualisierung=${aktualisierterIstbeleg}`);
+  assert.deepEqual([neuGeschrieben, aktualisierterIstbeleg], [true, true]);
+  assert.equal(await write(neuerTick + 1, erledigt, prozessStartMs), true);
+  assert.deepEqual(anfragen.splice(0), ["PATCH", "POST"]);
+  assert.equal((await row()).data.beobachtetAm, iso(neuerTick), "Verspäteter Vorgänger darf jüngeren Prozess nicht überholen");
+  assert.equal(await write(neuerTick + 1, erledigt, neustart), true);
+  assert.deepEqual(anfragen.splice(0), ["PATCH", "POST"]);
+  assert.equal((await row()).data.beobachtetAm, iso(neuerTick), "Derselbe Prozess darf den Slot nicht neu quittieren");
+  // Der native Trigger setzt updated_at bei UPDATE serverseitig auf die Echtzeit.
+  // Nur die historische Replay-Zeile neu seeden, die Writer-Zeile bleibt unberührt.
+  psql(`begin;
+    delete from public.helmut_store where id='${statusId(replay)}';
+    insert into public.helmut_store (id,data,updated_at)
+    select '${statusId(replay)}',data,'${iso(neuerTick + 10)}'
+    from public.helmut_store where id='${statusId(store)}';
+    commit;`);
+  const schreibzugaengeNachNeustart = anzahlSchreibzugaenge();
+  assert.equal(await read({ gestartetMs: neustart }), true, "Watch bestätigt den per PATCH übernommenen Beleg derselben Docker-ID");
+
   psql(`insert into public.helmut_jobs (job_type,idempotency_key,freshness_window,due_at)
     values ('source_fetch','leerlauf-http-job','2026-12-27T22Z','${iso(beobachtet)}');`);
-  assert.equal(await read(), false, "Fällige echte Queue-Zeile überstimmt den Leerlaufstatus");
+  assert.equal(await read({ gestartetMs: neustart }), false, "Fällige echte Queue-Zeile überstimmt den Leerlaufstatus");
   // Neue Arbeit kann auch zwischen Automatikentscheid und letzter Queue-Lesung auftauchen.
-  assert.equal(await read({ bereitsGeprueft: true }), false, "Letzte Queue-GET muss fällige Arbeit erkennen");
+  assert.equal(await read({ bereitsGeprueft: true, gestartetMs: neustart }), false, "Letzte Queue-GET muss fällige Arbeit erkennen");
   assert.ok(anfragen.length > 0 && anfragen.splice(0).every(methode => methode === "GET"));
-  assert.equal(anzahlSchreibzugaenge(), schreibzugaenge, "Der gesamte Watch-Pfad darf ausschließlich GET absetzen");
+  assert.equal(anzahlSchreibzugaenge(), schreibzugaengeNachNeustart, "Der gesamte Watch-Pfad darf ausschließlich GET absetzen");
   const mitJob = fachstand();
 
   console.log("Quellen-Leerlaufstatus Phase: Entkräftung und Rollenrechte");
-  assert.equal(await write(beobachtet + 1, null), true);
+  const entwertung = neuerTick + 2;
+  assert.equal(await write(entwertung, null, neustart), true);
   assert.deepEqual(anfragen.splice(0), ["PATCH"]);
   const entkraeftet = await row();
   assert.equal(entkraeftet.data.entscheidung, "unbestaetigt");
-  assert.equal(await write(beobachtet + 1, null), true);
+  assert.equal(await write(entwertung, null, neustart), true);
   assert.deepEqual(anfragen.splice(0), ["PATCH", "POST"]);
   assert.deepEqual(await row(), entkraeftet, "Der Rückgabezweig darf einen gleichen Zeitstempel nie erneut schreiben");
-  assert.equal(await write(beobachtet + 2), true);
-  assert.deepEqual(anfragen.splice(0), ["PATCH", "POST"]);
-  assert.deepEqual(await row(), entkraeftet, "Falsches Wiederaufleben und erneuter Insert müssen wirkungslos bleiben");
+  assert.deepEqual(await Promise.all([
+    write(entwertung + 2, erledigt, entwertung + 1),
+    write(entwertung + 4, erledigt, entwertung + 3)
+  ]), [true, true]);
+  assert.deepEqual(anfragen.splice(0).sort(), ["PATCH", "PATCH", "POST", "POST"]);
+  assert.deepEqual(await row(), entkraeftet, "Auch konkurrierende neue Prozesse können eine Entkräftung nicht überschreiben");
   await pruefeRollen(base, signiere);
 
   console.log("Quellen-Leerlaufstatus Phase: Transportdeadline");

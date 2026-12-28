@@ -77,13 +77,21 @@ nur bei einer alten Erfolgsquittung.
 Die lokale Gegenprobe 7/7 gegenüber 0/7 ist rot/grün. Nach der Wiederfreigabe
 des isolierten Mac-Prüfplatzes am 28.12. reproduzierte echtes PostgREST 12.2.3
 den ersten PATCH aus `f21fb778` mit SQLSTATE `42703`: Die Rückgabe hatte nur
-`id`, der erneut angewandte logische Filter brauchte `data`. Der reguläre
-PATCH filtert den Slot jetzt direkt. Die Entkräftung gibt auch `data` zurück.
-Der strikte Zeitvergleich verhindert Wiederholungen und schützt den jüngeren
-Stand. Die vollständige lokale Konto-/Quellenkette auf PostgreSQL 17.6 war
-anschließend grün, einschließlich Rollen, Konkurrenz und Transportdeadline.
-Pflicht-CI, unabhängige Abnahme und Voll-/Siebentagesprobe am finalen Stand
-bleiben offen.
+`id`, der erneut angewandte logische Filter brauchte `data`. Beide
+PATCH-Varianten geben die Filterspalte zurück. Der strikte Zeitvergleich
+schützt den jüngeren Stand.
+Auf `dcff0efc` waren zwei weitere Fälle am echten PostgreSQL-/PostgREST-Pfad
+rot: Der Worker konnte nach einem Neustart im selben Slot mit gleicher
+Docker-ID seinen positiven Leerlaufbeleg nicht erneuern. Der Watch verwarf
+einen zwischen beiden Lesungen regulär erneuerten Istbeleg. Der atomare PATCH
+erlaubt den Ersatz eines positiven Belegs nur, wenn der neue Prozess nach der
+bisherigen Beobachtung gestartet ist. Eine Entkräftung bleibt im Slot bindend.
+Der Watch misst Alter und Zukunftsgrenze des Hostbelegs zu jeder Lesung neu.
+Slot, Queue-Stichtag und die Bindung an Commit, Container und Startzeit
+bleiben bestehen. [Native Regression](../scripts/fixtures/quellen-leerlauf-datenbank.js)
+rot/grün, einschließlich Rollen, Konkurrenz und Transportdeadline. Die
+integrierte Siebentagesprobe 148/148 von `dcff0efc` bleibt für ihre bytegleichen
+Produktpfade gültig. Pflicht-CI und unabhängige Abnahme des neuen Kopfs stehen aus.
 
 Ursachen beheben statt Einzelfälle nachtragen. Zuerst lesend prüfen, was davon noch gilt. Stand der folgenden Punkte: 24.12.2026; sichtbare Pflichtlücken des konkreten Pilotmandats mit den bestehenden Prüfungen abgleichen.
 

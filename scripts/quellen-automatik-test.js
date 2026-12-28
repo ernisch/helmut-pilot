@@ -114,6 +114,7 @@ async function main() {
     let tick = 0, istwert, stand2342, schreibversuche = 0;
     const ctrl = new AbortController();
     const datum = utc => "2026-12-27T" + utc + "Z";
+    let prozessStartMs = Date.parse(datum("20:55:00"));
     const request = async (pfad, opts = {}) => {
       const url = new URL(pfad, "https://fixture.invalid");
       if (url.pathname === "/rest/v1/helmut_jobs") {
@@ -130,20 +131,16 @@ async function main() {
         assert.match(url.searchParams.get("id"), /^eq\./);
         assert.equal(url.searchParams.get("data->>beobachtetAm"), "lt." + body.data.beobachtetAm);
         const ersatz = url.searchParams.get("or");
-        if (body.data.entscheidung === "automatik-erledigt") {
-          assert.equal(url.searchParams.get("data->>slot"), "lt." + body.data.slot);
-          assert.equal(url.searchParams.get("select"), "id");
-          assert.equal(ersatz, null);
-        } else {
-          assert.equal(url.searchParams.get("select"), "id,data");
-          assert.equal(ersatz, "(data->>slot.lt." + body.data.slot
-            + ",and(data->>slot.eq." + body.data.slot + ",data->>entscheidung.eq.automatik-erledigt)"
-            + ",data->>beobachtetAm.eq." + body.data.beobachtetAm + ")");
-        }
+        const positiv = body.data.entscheidung === "automatik-erledigt";
+        const nachNeustart = positiv ? ",data->>beobachtetAm.lt." + new Date(prozessStartMs).toISOString() : "";
+        assert.equal(url.searchParams.get("select"), "id,data");
+        assert.equal(ersatz, "(data->>slot.lt." + body.data.slot
+          + ",and(data->>slot.eq." + body.data.slot + ",data->>entscheidung.eq.automatik-erledigt" + nachNeustart + ")"
+          + ",data->>beobachtetAm.eq." + body.data.beobachtetAm + ")");
         if (!istwert || istwert.data.beobachtetAm >= body.data.beobachtetAm) return [];
-        const entkraeftet = ersatz?.includes("data->>entscheidung.eq.automatik-erledigt")
-          && istwert.data.slot === body.data.slot && istwert.data.entscheidung === "automatik-erledigt";
-        if (istwert.data.slot >= body.data.slot && !entkraeftet) return [];
+        const gleicherSlot = istwert.data.slot === body.data.slot && istwert.data.entscheidung === "automatik-erledigt"
+          && (!positiv || Date.parse(istwert.data.beobachtetAm) < prozessStartMs);
+        if (istwert.data.slot >= body.data.slot && !gleicherSlot) return [];
         istwert = { ...istwert, data: body.data, updated_at: body.data.beobachtetAm };
         return [{ id: istwert.id }];
       }
@@ -160,7 +157,7 @@ async function main() {
       },
       lauf: () => w.gate(() => assert.fail("Keine Arbeit bei leerer Queue"), null, true),
       log: () => {}, retention: async () => assert.fail("Keine Retention"),
-      speichereQuellenstatus: args => require("../lib/helmut/quellen-leerlauf").schreibe({ ...args, env, request, instanz })
+      speichereQuellenstatus: args => require("../lib/helmut/quellen-leerlauf").schreibe({ ...args, env, request, instanz, prozessStartMs })
     });
     assert.equal(w.arbeit, 0);
     assert.equal(w.reservierungen, 0);
@@ -185,7 +182,7 @@ async function main() {
         leseLauf: async () => ({ ok: true, laeufe: { "warteschlange-crawl": {
           startedAt: crawl.startedAt, createdAt: crawl.finishedAt, status: crawl.status, abschlussUnauffaellig: true },
           "warteschlange-pipeline": null } }),
-        leseQuellenleerlauf: jetztMs => leerlauf.bestaetigt({ jetztMs, leseWorker, request: lese, env: konfig, pruefe })
+        leseQuellenleerlauf: jetztMs => leerlauf.bestaetigt({ jetztMs, leseWorker, leseZeit: () => jetztMs, request: lese, env: konfig, pruefe })
       })).befunde;
     };
     istwert = undefined;
@@ -208,14 +205,32 @@ async function main() {
       veraltet, "Ein erst nach dem Bedarfsentscheid fälliger Auftrag erhält die Warnung");
     w.offen = w.faellig = [];
     assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Neuer Slot ohne passenden Beleg");
-    assert.equal(await leerlauf.schreibe({ env, request, instanz, startMs: Date.parse(datum("22:30:07")),
+
+    const alterProzess = prozessStartMs;
+    const neustart = Date.parse(datum("22:30:08"));
+    const aktuellerWorker = () => ({ version: 1, commit, instanz, gestartetMs: neustart,
+      beobachtetMs: Date.parse(datum("22:40:00")) });
+    assert.deepEqual(await beobachte({ leseWorker: aktuellerWorker }), veraltet, "Alte Quittung nach Neustart");
+    prozessStartMs = neustart;
+    const restartSignal = new AbortController();
+    await betreibe({
+      signal: restartSignal.signal, jetzt: () => Date.parse(datum("22:30:09")), pause: async () => restartSignal.abort(),
+      lauf: async () => ({ uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" }),
+      log: () => {}, retention: async () => assert.fail("Keine Retention"),
+      speichereQuellenstatus: args => leerlauf.schreibe({ ...args, env, request, instanz, prozessStartMs })
+    });
+    assert.deepEqual(await beobachte({ leseWorker: aktuellerWorker }), kritisch, "Neustart bestätigt nur den Quellenstatus");
+    istwert = stand2342;
+    prozessStartMs = alterProzess;
+
+    assert.equal(await leerlauf.schreibe({ env, request, instanz, prozessStartMs, startMs: Date.parse(datum("22:30:07")),
       jetztMs: Date.parse(datum("22:30:08")), ergebnis: null }), true);
     assert.deepEqual(await beobachte(), veraltet, "Unbekannter erneuter Ausgang im selben Slot bleibt sichtbar");
-    assert.equal(await leerlauf.schreibe({ env, request, instanz, startMs: Date.parse(datum("22:30:01")),
+    assert.equal(await leerlauf.schreibe({ env, request, instanz, prozessStartMs, startMs: Date.parse(datum("22:30:01")),
       jetztMs: Date.parse(datum("22:30:02")), ergebnis: {
         uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } }), true);
     assert.deepEqual(await beobachte(), veraltet, "Ein verspäteter älterer Schreibvorgang überholt den neuen Befund nicht");
-    await leerlauf.schreibe({ env, request, instanz, startMs: Date.parse(datum("22:30:09")), jetztMs: Date.parse(datum("22:30:10")),
+    await leerlauf.schreibe({ env, request, instanz, prozessStartMs, startMs: Date.parse(datum("22:30:09")), jetztMs: Date.parse(datum("22:30:10")),
       ergebnis: { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } });
     assert.deepEqual(await beobachte(), veraltet, "Neustart im selben Slot hebt eine bereits bekannte Störung nicht auf");
     const abbruch = new AbortController();
@@ -226,10 +241,12 @@ async function main() {
     assert.equal(geschriebenNachAbbruch, false);
     istwert = undefined;
     const std = Date.parse("2026-10-25T00:15:07Z");
-    await leerlauf.schreibe({ env, request, instanz, startMs: std, jetztMs: std,
+    prozessStartMs = std - 900000;
+    await leerlauf.schreibe({ env, request, instanz, prozessStartMs, startMs: std, jetztMs: std,
       ergebnis: { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" } });
     assert.equal(await leerlauf.bestaetigt({ jetztMs: Date.parse("2026-10-25T01:15:12Z"), env, request,
-      leseWorker: () => ({ version: 1, commit, instanz, gestartetMs: std - 900000,
+      leseZeit: () => Date.parse("2026-10-25T01:15:12Z"),
+      leseWorker: () => ({ version: 1, commit, instanz, gestartetMs: prozessStartMs,
         beobachtetMs: Date.parse("2026-10-25T01:15:10Z") }) }),
       false, "Die zweite 02:15-Uhr-Stunde übernimmt keinen Status aus der ersten");
   });

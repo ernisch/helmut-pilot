@@ -653,7 +653,10 @@ test("Der private Watch vertraut dem aktiven Worker auch nach einem reinen App-R
   const utc = hhmmss => Date.parse("2026-12-27T" + hhmmss + "Z");
   const belegt = { version: 1, commit, instanz, gestartetMs: utc("20:55:00"), beobachtetMs: utc("22:40:01") };
   let proof = belegt, uid = 0, dateimodus = 0o644;
-  let status = { commit, instanz }, wechselNachBedarf = false;
+  let status = { commit, instanz }, nachBedarf;
+  const pruefzeit = utc("22:42:00");
+  let lesezeit = pruefzeit;
+  t.mock.method(Date, "now", () => lesezeit);
   const oldExecutor = process.env.HELMUT_CRAWL_EXECUTOR;
   process.env.HELMUT_CRAWL_EXECUTOR = "hetzner";
   t.after(() => {
@@ -678,7 +681,7 @@ test("Der private Watch vertraut dem aktiven Worker auch nach einem reinen App-R
   t.mock.method(require("../lib/helmut/quellen-automatik"), "pruefe", async ({ env, ganztags }) => {
     assert.equal(ganztags, true);
     assert.equal(env.HELMUT_SOURCE_MODE, "");
-    if (wechselNachBedarf) proof = null;
+    nachBedarf?.();
     return { erlaubt: false, grund: "automatik-erledigt" };
   });
   const ziel = "https://monitor.example.invalid";
@@ -686,7 +689,12 @@ test("Der private Watch vertraut dem aktiven Worker auch nach einem reinen App-R
   const supabaseRequest = supabaseNurLesen(ziel, async (url, opts) => {
     assert.equal(opts.method, "GET");
     pfade.push(url.pathname);
-    if (url.pathname === "/rest/v1/helmut_jobs") return [];
+    if (url.pathname === "/rest/v1/helmut_jobs") {
+      if (url.searchParams.get("select") === "id" && url.searchParams.get("limit") === "1") {
+        assert.match(url.searchParams.get("or"), /due_at\.lte\.2026-12-27T22:42:00\.000Z/);
+      }
+      return [];
+    }
     assert.equal(url.pathname, "/rest/v1/helmut_store");
     const id = (process.env.HELMUT_SUPABASE_STORE_ID || "main") + "-quellen-leerlauf-hetzner";
     assert.equal(url.searchParams.get("id"), "eq." + id);
@@ -696,7 +704,7 @@ test("Der private Watch vertraut dem aktiven Worker auch nach einem reinen App-R
       beobachtetAm: "2026-12-27T22:30:06.000Z", entscheidung: "automatik-erledigt"
     } }];
   });
-  const now = new Date("2026-12-27T22:42:00Z");
+  const now = new Date(pruefzeit);
   const pruefe = () => lese(deps({ now, leseLauf: () => laufstand(now, { crawl: {
     startedAt: "2026-12-27T21:00:00Z", createdAt: "2026-12-27T21:00:19Z"
   } }) }, { supabaseRequest: (url, opts = {}) => supabaseRequest(ziel + url, { method: "GET", ...opts }) }));
@@ -723,8 +731,22 @@ test("Der private Watch vertraut dem aktiven Worker auch nach einem reinen App-R
   proof = { ...belegt, commit: "c".repeat(40), instanz: "3".repeat(12), gestartetMs: utc("22:29:00") };
   status = { commit: proof.commit, instanz: proof.instanz };
   assert.deepEqual((await pruefe()).befunde, [], "Erster passender Nachweis nach Worker-Wechsel");
-  wechselNachBedarf = true;
-  assert.deepEqual((await pruefe()).befunde, ["quellenlauf-veraltet"], "Entwertung während der Bedarfsprüfung");
+  const vorBedarf = proof;
+  for (const [label, danach, differenz, erwartet] of [
+    ["Erneuerter Istbeleg zwischen Lesungen", { ...vorBedarf, beobachtetMs: pruefzeit + 100 }, 200, []],
+    ["Zukunft bei der zweiten Lesung", { ...vorBedarf, beobachtetMs: pruefzeit + 201 }, 200, ["quellenlauf-veraltet"]],
+    ["Inzwischen zu alter Beleg", vorBedarf, 15 * 60000, ["quellenlauf-veraltet"]],
+    ["Releasewechsel zwischen Lesungen", { ...vorBedarf, commit }, 200, ["quellenlauf-veraltet"]],
+    ["Andere Container-ID zwischen Lesungen", { ...vorBedarf, instanz }, 200, ["quellenlauf-veraltet"]],
+    ["Neustart bei gleicher Docker-ID", { ...vorBedarf, gestartetMs: utc("22:41:59"),
+      beobachtetMs: pruefzeit + 100 }, 200, ["quellenlauf-veraltet"]],
+    ["Entwertung während der Bedarfsprüfung", null, 200, ["quellenlauf-veraltet"]]
+  ]) {
+    proof = vorBedarf;
+    lesezeit = pruefzeit;
+    nachBedarf = () => { proof = danach; lesezeit = pruefzeit + differenz; };
+    assert.deepEqual((await pruefe()).befunde, erwartet, label);
+  }
 });
 
 test("Die reguläre Mitternachtsquittung vom 28.12. braucht keinen Leerlaufnachweis", async () => {
