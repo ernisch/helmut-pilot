@@ -43,9 +43,10 @@ async function main() {
   const asRole = (role, s) => psql(s, { role });
   let pass = 0;
   const belegt = text => { pass += 1; console.log("PASS " + text); };
-  const zeit = (s) => {
+  const zeit = (s, datenbank = db) => {
     fs.writeFileSync(uhr, s + "\n");
-    assert.equal(psql("select to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD HH24:MI:SS')"), s);
+    assert.equal(H.psql(konfig, datenbank,
+      "select to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD HH24:MI:SS')"), s);
   };
   const reserviere = () => psql(`select grund, ticket from ${privateSchema}.reserviere()`);
   const ticket = () => {
@@ -55,6 +56,28 @@ async function main() {
     return wert;
   };
   const ausfuehren = wert => psql(`select * from ${privateSchema}.ausfuehren('${wert}'::uuid)`);
+  const start = weg => asRole("service_role", `select * from public.helmut_betriebsarbeit_beginne('${weg}')`);
+  const arbeitBeenden = (weg, zugang, falscherToken) => {
+    const [kennung, token] = zugang.split("|");
+    assert.match(kennung, /^[0-9a-f-]{36}$/);
+    assert.match(token, /^[0-9a-f-]{36}$/);
+    return asRole("service_role",
+      `select public.helmut_betriebsarbeit_beende('${weg}','${kennung}','${falscherToken || token}')`);
+  };
+  const dienstSperre = () => {
+    assert.equal(asRole("service_role", "select grund from public.helmut_telemetrie_retention_reserviere()"),
+      "deckung-unbestaetigt");
+    assert.equal(asRole("service_role",
+      "select * from public.helmut_telemetrie_retention_ausfuehren(gen_random_uuid())"), "deckung-unbestaetigt|0");
+  };
+  const altesStartrecht = () => {
+    const [acquired, token] = asRole("service_role",
+      "select * from public.helmut_acquire_pipeline_lock('synthetisch-legacy-wechsel', 60000)").split("|");
+    assert.equal(acquired, "t");
+    assert.match(token, /^[0-9a-f-]{36}$/);
+    return () => assert.equal(asRole("service_role",
+      `select public.helmut_release_pipeline_lock('synthetisch-legacy-wechsel','${token}')`), "t");
+  };
   const nebenverbindung = () => spawn("psql", [
     "-X", "-q", "-h", konfig.host, "-p", konfig.port, "-U", konfig.user, "-d", db,
     "-tA", "-v", "ON_ERROR_STOP=1"
@@ -73,12 +96,30 @@ async function main() {
   });
 
   try {
-    fs.writeFileSync(uhr, "2026-12-28 08:59:59\n");
-    await H.datenbankAnlegen(konfig, db);
-    assert.equal(asRole("service_role", "select grund from public.helmut_telemetrie_retention_reserviere()"),
-      "deckung-unbestaetigt");
-    assert.equal(asRole("service_role",
-      "select * from public.helmut_telemetrie_retention_ausfuehren(gen_random_uuid())"), "deckung-unbestaetigt|0");
+    // Vor jedem DB-Schreibvorgang muss die lokale Prüfuhr zwei Werte nachweislich
+    // an denselben Server liefern. Ein versehentlich erreichbarer normaler PG scheitert.
+    zeit("2026-12-27 08:00:00", "postgres");
+    zeit("2026-12-28 09:00:00", "postgres");
+    let altenLaufBeenden;
+    await H.datenbankAnlegen(konfig, db, { vorMigration(datei) {
+      if (datei !== up) return;
+      assert.equal(psql("select to_regprocedure('public.helmut_betriebsarbeit_beginne(text)') is null"), "t");
+      altenLaufBeenden = altesStartrecht();
+    } });
+    assert.equal(typeof altenLaufBeenden, "function");
+    dienstSperre();
+    // Der Altprozess behält während des additiven Schritts seine echte bisherige
+    // Reservierung. Ein neuer Aufrufer kann sich im Mischstand normal registrieren.
+    const neueAusgabe = start("ausgabe");
+    dienstSperre();
+    assert.equal(psql(`select count(*) from ${privateSchema}.tageslauf`), "0");
+    altenLaufBeenden();
+    assert.equal(arbeitBeenden("ausgabe", neueAusgabe), "t");
+    const neuerAltlaufBeenden = altesStartrecht();
+    neuerAltlaufBeenden();
+    dienstSperre();
+    belegt("Alt-Reservierung bleibt über additives Up und bei gemischten Starts nutzbar; Dienst-RPC bleibt auch ohne Marker geschlossen");
+
     assert.equal(psql(`
       select not has_function_privilege('authenticated', 'public.helmut_telemetrie_retention_reserviere()', 'execute')
         and not has_function_privilege('anon', 'public.helmut_telemetrie_retention_ausfuehren(uuid)', 'execute')
@@ -230,23 +271,22 @@ async function main() {
     assert.equal(psql(`select count(*) from ${privateSchema}.tageslauf where geloescht=1`), "1");
     belegt("Um 12:00 sperren Einstieg und verzögerter Commit; falscher Tag und Abbruch lassen keine zweite Tagesreservierung zu");
 
+    // Code zuerst zurück. Der Altaufruf funktioniert vor und nach dem SQL-Down.
+    const nachCodeRueckweg = altesStartrecht();
+    dienstSperre();
+    nachCodeRueckweg();
     psql(null, { datei: path.join(H.ROOT, "supabase/migrations", "rollback_" + up) });
+    const nachSqlRueckwegBeenden = altesStartrecht();
+    nachSqlRueckwegBeenden();
     assert.equal(psql(`select (select count(*) from ${privateSchema}.tageslauf where geloescht=1) = 1
       and to_regprocedure('public.helmut_telemetrie_retention_reserviere()') is null
       and to_regprocedure('public.helmut_retention_bereinigen(text,boolean,integer,timestamptz)') is not null`), "t");
     psql(null, { datei: path.join(H.ROOT, "supabase/migrations", up) });
+    dienstSperre();
     assert.equal(reserviere(), "bereits-reserviert|");
     belegt("SQL-Rückweg erhält manuellen RPC und Tagesquittung; Wiederinstallation eröffnet kein zweites Tageskontingent");
 
     zeit("2027-01-02 09:00:00");
-    const start = weg => asRole("service_role", `select * from public.helmut_betriebsarbeit_beginne('${weg}')`);
-    const arbeitBeenden = (weg, zugang, falscherToken) => {
-      const [kennung, token] = zugang.split("|");
-      assert.match(kennung, /^[0-9a-f-]{36}$/);
-      assert.match(token, /^[0-9a-f-]{36}$/);
-      return asRole("service_role",
-        `select public.helmut_betriebsarbeit_beende('${weg}','${kennung}','${falscherToken || token}')`);
-    };
     assert.equal(psql(`
       select not has_function_privilege('anon','public.helmut_betriebsarbeit_beginne(text)','execute')
         and not has_function_privilege('authenticated','public.helmut_betriebsarbeit_beende(text,uuid,uuid)','execute')
@@ -293,6 +333,33 @@ async function main() {
       psql("alter table public.pipeline_locks_ausfall rename to pipeline_locks");
     }
     belegt("Fehlender Sperrkatalog startet weder Verarbeitung noch Retention");
+
+    psql(`delete from public.source_crawl_telemetry where source_id = '${quelle}'`);
+    zeit("2027-01-04 09:00:00");
+    assert.equal(ausfuehren(ticket()), "kein-sicherer-kandidat|0");
+    // Ein Zeitstempel für die ganze Seite. Die passende Zeile kommt erst danach,
+    // und ein Fortsetzen nur nach Zeit würde auch sie dauerhaft überspringen.
+    psql(`insert into public.source_crawl_telemetry(created_at,run_id,source_id,source_category,planned_process,started_at,finished_at)
+      select '2026-11-29T09:00:00Z', '${job}', '${quelle}', 'offiziell', 'global',
+        '2026-11-26T08:00:00Z','2026-11-26T08:01:00Z' from generate_series(1,64);
+      insert into public.source_crawl_telemetry(created_at,run_id,source_id,source_category,planned_process,started_at,finished_at)
+      values ('2026-11-29T09:00:00Z','${job}','${quelle}','offiziell','source_fetch',
+        '2026-11-26T08:00:00Z','2026-11-26T08:01:00Z');`);
+    zeit("2027-01-05 09:00:00");
+    const ersteSeite = ticket();
+    assert.equal(ausfuehren(ersteSeite), "kein-sicherer-kandidat|0");
+    assert.equal(ausfuehren(ersteSeite), "ticket-unwirksam|0");
+    assert.equal(psql("select count(*) from public.source_crawl_telemetry"), "65");
+
+    zeit("2027-01-06 09:00:00");
+    const seiteAbbruch = ticket();
+    assert.equal(psql(`begin; select * from ${privateSchema}.ausfuehren('${seiteAbbruch}'); rollback`), "geloescht|1");
+    assert.equal(psql("select count(*) from public.source_crawl_telemetry"), "65");
+    zeit("2027-01-07 09:00:00");
+    assert.equal(ausfuehren(ticket()), "geloescht|1");
+    assert.equal(psql("select count(*) from public.source_crawl_telemetry where planned_process='global'"), "64");
+    assert.equal(psql("select count(*) from public.source_crawl_telemetry where planned_process='source_fetch'"), "0");
+    belegt("Die begrenzte Suche erreicht die passende 65. Zeile trotz Zeitgleichheit und abgebrochenem Folgelauf");
   } finally {
     H.datenbankEntfernen(konfig, restore);
     H.datenbankEntfernen(konfig, db);

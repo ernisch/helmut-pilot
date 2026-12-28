@@ -9,7 +9,10 @@ create table if not exists helmut_telemetrie_retention.tageslauf (
   ticket uuid not null unique default gen_random_uuid(),
   reserviert_at timestamptz not null,
   abgeschlossen_at timestamptz,
-  geloescht smallint not null default 0 check (geloescht in (0, 1))
+  geloescht smallint not null default 0 check (geloescht in (0, 1)),
+  suchstand_zeit timestamptz,
+  suchstand_id bigint,
+  check ((suchstand_zeit is null) = (suchstand_id is null))
 );
 alter table helmut_telemetrie_retention.tageslauf enable row level security;
 revoke all on helmut_telemetrie_retention.tageslauf from public, anon, authenticated, service_role;
@@ -152,6 +155,10 @@ declare
   v_tag date := helmut_telemetrie_retention.berliner_fenster(clock_timestamp());
   v_zeit timestamptz;
   v_id bigint;
+  v_ab_zeit timestamptz;
+  v_ab_id bigint;
+  v_weiter_zeit timestamptz;
+  v_weiter_id bigint;
 begin
   if v_tag is null then return query select 'ausserhalb-fenster', 0; return; end if;
   if not helmut_telemetrie_retention.datenbankruhe() then
@@ -175,12 +182,22 @@ begin
     raise exception 'telemetrie-retention-unvertraeglicher-schemaeffekt';
   end if;
 
-  -- Begrenzte, indexfähige Altersstichprobe. Nur ein abgeschlossener globaler
-  -- Quellenauftrag mit derselben Quellenidentität darf die technische Zeile binden.
+  -- Der letzte abgeschlossene Berliner Lauf trägt den Suchstand. Ein abgebrochener
+  -- oder nur reservierter Tag verschiebt ihn nicht. Am Ende beginnt die Suche wieder
+  -- von vorn, damit früher übersprungene Zeilen mit späterem Nachweis erneut geprüft werden.
+  select l.suchstand_zeit, l.suchstand_id into v_ab_zeit, v_ab_id
+  from helmut_telemetrie_retention.tageslauf l
+  where l.tag < v_tag and l.abgeschlossen_at is not null
+  order by l.tag desc limit 1;
+
+  -- Der Altersindex begrenzt das Fenster. Die ID trennt Zeilen gleicher Zeit.
+  -- Nur ein abgeschlossener globaler Auftrag derselben Quelle bindet die Zeile.
   with alt as materialized (
     select id, created_at, run_id, source_id, source_category, planned_process, started_at, finished_at
     from public.source_crawl_telemetry
-    where created_at < v_zeit - interval '720 hours' and isfinite(created_at)
+    where created_at >= coalesce(v_ab_zeit, '-infinity'::timestamptz)
+      and (v_ab_zeit is null or (created_at, id) > (v_ab_zeit, v_ab_id))
+      and created_at < v_zeit - interval '720 hours' and isfinite(created_at)
     order by created_at, id limit 64
   ), kandidat as (
     select a.id from alt a
@@ -196,14 +213,30 @@ begin
       and not (j.payload ?| array['politicianId','profileId','tenantId','user_id','mandat','beispielMandate'])
       and not (j.payload->'quelle' ?| array['politicianId','profileId','tenantId','user_id','mandat'])
     order by a.created_at, a.id limit 1
+  ), entfernt as (
+    delete from public.source_crawl_telemetry t using kandidat k
+    where t.id = k.id and t.created_at < clock_timestamp() - interval '720 hours'
+      and v_tag = helmut_telemetrie_retention.berliner_fenster(clock_timestamp())
+    returning t.id, t.created_at
+  ), seitenende as (
+    select id, created_at from alt
+    where (select count(*) from alt) = 64
+    order by created_at desc, id desc limit 1
   )
-  delete from public.source_crawl_telemetry t using kandidat k
-  where t.id = k.id and t.created_at < clock_timestamp() - interval '720 hours'
-    and v_tag = helmut_telemetrie_retention.berliner_fenster(clock_timestamp())
-  returning t.id into v_id;
+  select e.id, coalesce(e.created_at, s.created_at), coalesce(e.id, s.id)
+    into v_id, v_weiter_zeit, v_weiter_id
+  from (select 1) basis
+  left join entfernt e on true
+  left join seitenende s on true;
+
+  -- Bei einer Löschung hinter der gelöschten Zeile, sonst hinter der vollen
+  -- Seite fortsetzen. Löschung und Suchstand werden gemeinsam festgeschrieben.
+  update helmut_telemetrie_retention.tageslauf
+    set geloescht = case when v_id is null then 0 else 1 end,
+        suchstand_zeit = v_weiter_zeit, suchstand_id = v_weiter_id
+    where tag = v_tag;
 
   if v_id is null then return query select 'kein-sicherer-kandidat', 0; return; end if;
-  update helmut_telemetrie_retention.tageslauf set geloescht = 1 where tag = v_tag;
   return query select 'geloescht', 1;
 end
 $$;
