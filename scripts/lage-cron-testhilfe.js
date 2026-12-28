@@ -27,6 +27,7 @@ async function run(profiles, options = {}) {
   const auth = { processRuns: [] }, rows = [], calls = [];
   const serverRequire = createRequire(serverPath);
   const context = vm.createContext({
+    betriebsarbeit: require("../lib/helmut/betriebsarbeit"),
     require: id => id === "./lib/helmut/quellen-versorgungsstand"
       ? { lese: options.leseVersorgung || (async ({ mandat }) => options.versorgung?.[mandat] || null) }
       : serverRequire(id), crypto, Date: Clock,
@@ -52,7 +53,10 @@ async function run(profiles, options = {}) {
     quellenTagesbetrieb: require("../lib/helmut/quellen-tagesbetrieb"), request: {}, response: {},
     speicherSchutz: require("../lib/helmut/speicher-schutz"),
     authorizeCron: () => options.authorized !== false,
-    handleAsync: (_res, fn) => fn(),
+    handleAsync: (_res, fn, weg) => {
+      assert.equal(weg, "ausgabe");
+      return fn();
+    },
     helmutRunId: () => options.runId || "briefing-lage-local-diagnose", helmutExecLocation: () => "local",
     scalablePipeline: { narrativUeberWarteschlange: () => options.queue === true },
     narrativSlotLauf: async () => ({ pfad: "warteschlange" }),

@@ -19,41 +19,67 @@ Alte Zeilen ohne zuordenbaren Auftrag, Profilbezug, unbekannte Zustände und
 abweichende Schemata bleiben erhalten. Die Automatik nimmt keine
 Kaskaden oder Löschtrigger in Kauf.
 
-## Aktuelle Freigabegrenze
+## Ausschluss laufender Verarbeitung
 
-Die Dienst-RPC bleibt in diesem Kandidaten DB-seitig mit
-`deckung-unbestaetigt` geschlossen. Das Datenbanktor serialisiert seine
-Prüfungen mit Worker-Slots, Prozess- und Pipeline-Leases, Queue, Outbox,
-Analyse-, Kosten- und Legacy-Sperrständen sowie den existierenden
-Advisory Locks für manuelle Retention und KO-Abschluss. Der private
-Ausgabe-Listener hat jedoch eine eigene Host-Sperre `ausgabe-offen`.
-Bei fehlender Startquittung läuft er weiter. Im Legacy-Cron kann die
-Fairness-Persistenz ebenfalls abgeschaltet sein. Daher sind leere
-Datenbankmarker allein kein ausreichender Nachweis systemweiter Ruhe.
+Der private Morgen- und Lage-Listener einschließlich der jeweiligen
+Ausweichslots, Legacy-Cron (auch bei deaktivierter Fairness-Persistenz),
+Quellenworker und ausdrücklich ausgelöste Fach- und Büroverarbeitung
+registrieren sich vor dem Arbeitsbeginn. Ein gemeinsames Advisory Lock
+schützt die Registrierung. Anschließend bleibt der Marker in
+`pipeline_locks` bis zur bestätigten, tokengebundenen Freigabe erhalten.
+Ein Prozessabbruch, Timeout oder verlorener Abschlussbeleg lässt ihn
+bestehen. Abgelaufene Zeit genügt bei diesen Markern nicht zur Freigabe.
+Wenn die Aufnahme fehlt, liefern die neuen Routen HTTP 503. Nur die
+ausdrückliche Nichtstart-Quittung erlaubt dem Listenerschreiber, seine
+Host-Sperre für den nächsten regulären Ausweichslot abzulegen.
 
-Vor einer Freigabe muss für diese konkurrierenden Pfade die Aufnahme und das
-bestätigte Ende unter einem gemeinsamen, vom Löschpfad gehaltenen Schutz
-nachweisbar sein. Ein fehlender oder unklarer Beleg muss bis zur Klärung
-sperren. Dafür genügt weder ein neuer Laufzeitschalter noch eine statische
-Bestätigung durch den Aufrufer. Bis zu diesem Nachweis bleiben beide
-Retention-Schalter ausgeschaltet.
+Reservierung und Löschung halten das gemeinsame Lock exklusiv. Zusätzlich
+sichern sie Prozess- und Pipeline-Leases, Queue, Outbox, Analyse-, Kosten-
+und Legacy-Sperrstände sowie manuelle Retention und KO-Abschluss ab.
+Damit blockiert bestätigte Arbeit die Löschung. Eine laufende Löschtransaktion
+verhindert neue Arbeitsaufnahme. Ausfälle des Sperrkatalogs führen zur
+Ablehnung. Bei HTTP- oder Worker-Timeouts kann die unterlegene Operation noch
+laufen und der Marker bleibt deshalb bestehen.
 
-Der SQL-Rückweg entfernt die neue Schnittstelle und lässt die private
-Tagesquittung erhalten. Ein erneutes Up eröffnet am selben Tag kein neues
-Kontingent. Eine Datenwiederherstellung ist ein separater Vorgang aus
-verifizierter Sicherung.
+## Aktuelle Freigabegrenze und Rückweg
+
+Die öffentlichen Dienst-RPCs antworten weiterhin mit
+`deckung-unbestaetigt`. App/Listener und Worker können getrennt gewechselt
+oder zurückgerollt werden. Der bisherige Updater prüft deren jeweilige
+Revision, stellt aber im gemeinsamen Datenbanktor keine verbindliche
+Laufzeitbindung her. Ein alter oder separat gestarteter Legacy-Prozess
+könnte ohne Marker beginnen. Vor Freigabe muss der geschützte Wechselpfad
+für alle beteiligten Dienste eine verbindliche Bindung an die Registrierung
+herstellen, die bei Start einer alten Version, Rückweg und unklarem
+Dienstestand im selben Tor den Zugriff entzieht. Ein Flag oder eine bloße
+Momentaufnahme leerer Marker genügt dafür nicht.
+
+Up stellt zuerst die Aufnahme-RPCs bereit. Danach können die neuen
+Laufzeitpfade auf sie zugreifen. Vor SQL-Down müssen alle Aufrufer wieder
+auf dem vorherigen Stand sein. Down entfernt die neuen RPCs und behält
+Tagesquittungen sowie ungeklärte Arbeitsmarker. Ein erneutes Up eröffnet am
+selben Tag kein neues Kontingent. Eine Datenwiederherstellung bleibt ein
+separater Vorgang aus verifizierter Sicherung.
 
 ## Lokale Nachweise
 
-- `retention-test.js` und `retention-lauf-test.js` schlagen mit den neuen
-  Erwartungen auf der Basis fehl. Der Kandidat besteht 42/42 und 41/41.
-- `retention-telemetrie-datenbank-test.js` besteht 8/8 auf PostgreSQL 17.6.
+- Der begrenzte Retention-Pfad wurde auf der Basis rot und anschließend
+  grün geprüft. Die ergänzte Laufsuite besteht 47/47, einschließlich
+  belegtem Teilstand, fehlendem Abschluss, Timeout und gesperrter Aufnahme.
+- `retention-telemetrie-datenbank-test.js` besteht 11/11 auf PostgreSQL 17.6.
   Der bestehende SSD-Direktstart setzt die kontrollierte Prüfuhr innerhalb
   der nachgewiesenen IPv4-/IPv6-Kernelsperre. Der Test bindet nur an
   IPv4-Loopback mit synthetischem SCRAM. Er prüft die gesperrte Dienst-RPC
   und den privaten DB-Kern getrennt. Genau eine Testzeile wird authentifiziert
   verschlüsselt, gelöscht und in einer getrennten leeren Testdatenbank mit
   Identität, Zeitstempel, RLS und unveränderter Sequenz wiederhergestellt.
-  Die Wiederholungsprobe nutzt neue Datenbankverbindungen und einen
-  expliziten Rollback. Die Prüfung umfasst Down/Up bei erhaltenem Tagesbeleg.
+  Getrennte Datenbankverbindungen prüfen beide Sperrrichtungen und einen
+  künstlich fehlenden Sperrkatalog. Ein unbeendeter Marker sperrt auch im
+  nächsten Berliner Tag. Die Prüfung umfasst Rollback eines offenen
+  Löschvorgangs und Down/Up bei erhaltenem Tagesbeleg.
 - Bestehende Quellenautomatik 42/42 und Migrationsorganisation 167/167.
+- Fokussierte Prüfungen am ergänzten Stand: Fairness 291/291,
+  Morgenpaket 28/28, Quellenabdeckung 30/30, Worker-Weckroute 21/21,
+  Worker-Queue 68/68, Admin-Quellenstart 21/21, KO-Vorschau 13/13 und
+  acht Hetzner-Einheiten mit synthetischen HTTP-Antworten für Listener
+  und Ausweichslot.

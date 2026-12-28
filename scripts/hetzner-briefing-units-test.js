@@ -85,7 +85,9 @@ async function pruefeTrigger(teilstand) {
       ["morgen", 200, { ...teilstand, ausgabeAbgeschlossen: false }, 1, true],
       ["morgen", 200, { ...teilstand, ok: true, vollstaendig: true, ausgabeAbgeschlossen: false }, 1, true],
       ["lage", 200, { ...teilstand, lauftelemetrie: { gespeichert: false } }, 1, true],
-      ["morgen", 503, teilstand, 1, true]
+      ["morgen", 503, teilstand, 1, true],
+      ["morgen", 503, { ok: false, arbeitsstart: false, grund: "betriebsarbeit-nicht-begonnen" }, 1, false],
+      ["morgen", 200, teilstand, 0, false]
     ]) {
       antwort = { status, body };
       const ergebnis = await ausfuehren(process.execPath,

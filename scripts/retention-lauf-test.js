@@ -6,6 +6,7 @@
 const assert = require("node:assert/strict");
 const L = require("../lib/helmut/retention-lauf");
 const R = require("../lib/helmut/retention");
+const arbeit = require("../lib/helmut/betriebsarbeit");
 
 let passed = 0;
 function check(name, bedingung, detail = "") {
@@ -318,6 +319,59 @@ function fakeStorage(overrides = {}) {
       gemeldet && /^speicher-retention-fehlgeschlagen:[a-z_]+:[A-Za-z0-9-]+$/.test(gemeldet.message)
       && webhook?.healthBlockers.includes("speicher-retention-fehler")
       && !JSON.stringify([gemeldet, webhook]).includes("vertraulicher Fehlertext"));
+  }
+
+  {
+    const aufrufe = [];
+    const marker = {
+      kennung: "12345678-0000-0000-0000-000000000001",
+      token: "12345678-0000-0000-0000-000000000002"
+    };
+    const request = async (pfad, opts) => {
+      aufrufe.push(pfad.endsWith("_beginne") ? "start" : "ende");
+      if (pfad.endsWith("_beginne")) return [marker];
+      assert.deepEqual(JSON.parse(opts.body), { p_weg: "ausgabe", p_kennung: marker.kennung, p_token: marker.token });
+      return true;
+    };
+    const belegt = { ok: false, vollstaendig: false, ausgabeAbgeschlossen: true,
+      lauftelemetrie: { gespeichert: true } };
+    const opts = { request, abschluss: arbeit.ausgabeAbschluss };
+    const result = await arbeit.fuehreAus("ausgabe", async () => {
+      arbeit.verlangeAufnahme();
+      await arbeit.fuehreAus("legacy-cron", async () => { aufrufe.push("verarbeitung"); }, { request });
+      return belegt;
+    }, opts);
+    check("Morgenteilstand mit Abschlussbeleg löst den Marker erst nach verschachtelter Legacy-Arbeit",
+      result === belegt && aufrufe.join() === "start,verarbeitung,ende");
+
+    aufrufe.length = 0;
+    await arbeit.fuehreAus("ausgabe", async () => {
+      const { perTenantMitFrist } = require("../lib/helmut/cron-fairness");
+      await assert.rejects(perTenantMitFrist(() => new Promise(() => {}), "synthetisch", {}, 5,
+        arbeit.unklar), { zeitbudget: true });
+      return belegt;
+    }, opts);
+    check("Timeout hält den Marker trotz anschließender Antwort", aufrufe.join() === "start");
+    aufrufe.length = 0;
+    await arbeit.fuehreAus("ausgabe", async () => ({ ...belegt, lauftelemetrie: { gespeichert: false } }), opts);
+    check("Fehlender Abschlussbeleg hält den Marker", aufrufe.join() === "start");
+    aufrufe.length = 0;
+    await assert.rejects(arbeit.fuehreAus("ausgabe", async () => { throw Error("offline"); }, opts), /offline/);
+    check("Abbruch nach bestätigter Aufnahme löst den Marker nicht", aufrufe.join() === "start");
+
+    for (const anfrage of [async () => [], async () => { throw Error("Katalog oder DB unerreichbar"); }]) {
+      await assert.rejects(arbeit.fuehreAus("ausgabe", async () => assert.fail("Arbeit ohne Quittung"),
+        { request: anfrage }), { statusCode: 503, code: "betriebsarbeit-nicht-begonnen" });
+    }
+    check("Bereinigung oder fehlende DB-/Katalogquittung sperrt vor dem Aufruf", true);
+    const backend = process.env.HELMUT_STORAGE_BACKEND;
+    try {
+      process.env.HELMUT_STORAGE_BACKEND = "supabase";
+      assert.throws(arbeit.verlangeAufnahme, { code: "betriebsarbeit-nicht-begonnen" });
+      check("Ein unmittelbarer Legacy-Aufruf ohne registrierten Lauf wird abgewehrt", true);
+    } finally {
+      process.env.HELMUT_STORAGE_BACKEND = backend;
+    }
   }
 
   {

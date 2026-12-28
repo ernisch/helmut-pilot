@@ -84,6 +84,8 @@ function ausgabeAntwort(httpStatus, body) {
   const belegt = body.lauftelemetrie?.gespeichert === true;
   return { httpStatus, anfrageBestaetigt: httpStatus === 200, ausgabefensterUebersprungen: zeitfensterSkip,
     ausgabeAbgeschlossen: belegt && body.ausgabeAbgeschlossen === true,
+    ...(httpStatus === 503 && body.ok === false && body.arbeitsstart === false
+      && body.grund === "betriebsarbeit-nicht-begonnen" ? { startSicherAbgewiesen: true } : {}),
     ...(!zeitfensterSkip && (!belegt || body.ok === false || body.vollstaendig !== true) ? { teilOderFehler: true } : {}) };
 }
 
@@ -143,9 +145,11 @@ async function briefingAusgeben(art, stateDirectory, ausfuehren) {
   finally { fs.closeSync(verzeichnis); }
 
   const result = await ausfuehren(art);
-  // Nur diese 503 stammt von der Zulassung vor dem Handler. Ein verlorener
-  // HTTP-Ausgang bleibt wie bisher gesperrt und muss fachlich geklärt werden.
-  if (ausgangBestaetigt(result) || result.wartung === true) fs.rmdirSync(offen);
+  // Nur diese 503 stammen von der Zulassung vor dem Handler (Wartung oder
+  // fehlende Betriebsarbeitsreserve). Ein verlorener HTTP-Ausgang bleibt wie
+  // bisher gesperrt und muss fachlich geklärt werden.
+  if (ausgangBestaetigt(result) || result.wartung === true
+      || result.startSicherAbgewiesen === true) fs.rmdirSync(offen);
   return result;
 }
 

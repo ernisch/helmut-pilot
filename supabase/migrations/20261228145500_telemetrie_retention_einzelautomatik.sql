@@ -36,12 +36,45 @@ create constraint trigger telemetrie_retention_fenster
   deferrable initially deferred for each row
   execute function helmut_telemetrie_retention.schliesse_ausserhalb_fenster();
 
--- Die derzeitige Ausgabe-Sperre des privaten Listeners lebt außerhalb dieser
--- DB. Insbesondere erlaubt der Listener Arbeit trotz fehlendem Startbeleg.
--- Die DB-Teilprüfung unten kann diesen fehlenden Beleg nicht ersetzen.
+-- Ein neuer App-/Worker-Stand registriert seine Arbeit unten. Alte oder
+-- zurückgerollte Prozesse können noch ohne Registrierung arbeiten. Leere
+-- Marker belegen ihre Abwesenheit nicht. Bis zu einer verbindlichen
+-- Laufzeitbindung aller beteiligten Dienste bleibt die Dienst-RPC geschlossen.
 create function helmut_telemetrie_retention.laufdeckung_bestaetigt()
 returns boolean language sql stable set search_path = pg_catalog as $$
   select false
+$$;
+
+-- Vor externer Arbeit registrieren. Die Arbeitsmarker verwenden den vorhandenen
+-- Sperrbestand, laufen aber bei Timeout, Prozessabbruch oder Neustart nie ab.
+create function public.helmut_betriebsarbeit_beginne(p_weg text)
+returns table(kennung uuid, token uuid)
+language plpgsql security definer set search_path = pg_catalog as $$
+declare
+  v_kennung uuid := gen_random_uuid();
+  v_token uuid := gen_random_uuid();
+begin
+  if p_weg is null or p_weg not in ('ausgabe','legacy-cron','quellenworker','buero','fachlauf') then
+    raise exception 'betriebsarbeit-unbekannter-weg';
+  end if;
+  if not pg_try_advisory_xact_lock_shared(7420261228::bigint) then
+    return;
+  end if;
+  lock table public.pipeline_locks in row exclusive mode nowait;
+  insert into public.pipeline_locks(job_name, expires_at, token)
+    values ('betriebsarbeit:' || p_weg || ':' || v_kennung, 'infinity', v_token::text);
+  return query select v_kennung, v_token;
+exception when lock_not_available then
+  return;
+end
+$$;
+
+create function public.helmut_betriebsarbeit_beende(p_weg text, p_kennung uuid, p_token uuid)
+returns boolean language sql security definer set search_path = pg_catalog as $$
+  with entfernt as (
+    delete from public.pipeline_locks where job_name = 'betriebsarbeit:' || p_weg || ':' || p_kennung
+      and token = p_token::text and expires_at = 'infinity' returning 1
+  ) select exists (select from entfernt)
 $$;
 
 -- SHARE hält auch neue Claims/Reservierungen bis zum Transaktionsende auf.
@@ -53,6 +86,7 @@ declare
   v_auth jsonb;
 begin
   if current_setting('transaction_isolation') <> 'read committed'
+    or not pg_try_advisory_xact_lock(7420261228::bigint) -- Aufnahme neuer Betriebsarbeit
     or not pg_try_advisory_xact_lock(7420261225::bigint) -- ausdrückliche manuelle Retention
     or not pg_try_advisory_xact_lock(7420261226::bigint) -- KO-Abschluss
     or not pg_try_advisory_xact_lock(7420261227::bigint) then -- KO-/Analyse-Schutz
@@ -201,5 +235,9 @@ revoke all on function public.helmut_telemetrie_retention_reserviere() from publ
 revoke all on function public.helmut_telemetrie_retention_ausfuehren(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.helmut_telemetrie_retention_reserviere() to service_role;
 grant execute on function public.helmut_telemetrie_retention_ausfuehren(uuid) to service_role;
+revoke all on function public.helmut_betriebsarbeit_beginne(text) from public, anon, authenticated, service_role;
+revoke all on function public.helmut_betriebsarbeit_beende(text, uuid, uuid) from public, anon, authenticated, service_role;
+grant execute on function public.helmut_betriebsarbeit_beginne(text) to service_role;
+grant execute on function public.helmut_betriebsarbeit_beende(text, uuid, uuid) to service_role;
 
 commit;

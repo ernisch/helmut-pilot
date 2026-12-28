@@ -237,6 +237,62 @@ async function main() {
     psql(null, { datei: path.join(H.ROOT, "supabase/migrations", up) });
     assert.equal(reserviere(), "bereits-reserviert|");
     belegt("SQL-Rückweg erhält manuellen RPC und Tagesquittung; Wiederinstallation eröffnet kein zweites Tageskontingent");
+
+    zeit("2027-01-02 09:00:00");
+    const start = weg => asRole("service_role", `select * from public.helmut_betriebsarbeit_beginne('${weg}')`);
+    const arbeitBeenden = (weg, zugang, falscherToken) => {
+      const [kennung, token] = zugang.split("|");
+      assert.match(kennung, /^[0-9a-f-]{36}$/);
+      assert.match(token, /^[0-9a-f-]{36}$/);
+      return asRole("service_role",
+        `select public.helmut_betriebsarbeit_beende('${weg}','${kennung}','${falscherToken || token}')`);
+    };
+    assert.equal(psql(`
+      select not has_function_privilege('anon','public.helmut_betriebsarbeit_beginne(text)','execute')
+        and not has_function_privilege('authenticated','public.helmut_betriebsarbeit_beende(text,uuid,uuid)','execute')
+    `), "t");
+    const gebunden = ticket();
+    const ausgabe = start("ausgabe");
+    const legacy = start("legacy-cron");
+    assert.equal(reserviere(), "verarbeitung-aktiv|");
+    assert.equal(ausfuehren(gebunden), "verarbeitung-aktiv|0");
+    assert.equal(arbeitBeenden("ausgabe", ausgabe, "12340000-0000-4000-8000-000000000001"), "f");
+    assert.equal(arbeitBeenden("legacy-cron", ausgabe), "f");
+    assert.equal(arbeitBeenden("ausgabe", ausgabe), "t");
+    assert.equal(reserviere(), "verarbeitung-aktiv|");
+    assert.equal(arbeitBeenden("legacy-cron", legacy), "t");
+    belegt("Ausgabe und Legacy können sich überlappen; Retention wartet auf beide bestätigten, tokengebundenen Enden");
+
+    const transaktion = nebenverbindung();
+    const gestoppt = once(transaktion, "exit");
+    try {
+      transaktion.stderr.resume();
+      const erhalten = quittung(transaktion, gestoppt, "TEST_RETENTION");
+      transaktion.stdin.write(`begin; select * from ${privateSchema}.ausfuehren('${gebunden}');\n\\echo TEST_RETENTION\n`);
+      assert.match(await erhalten, /^geloescht\|1/m);
+      assert.equal(start("ausgabe"), "");
+      assert.equal(start("legacy-cron"), "");
+    } finally {
+      transaktion.stdin.end("rollback;\n");
+      assert.equal((await gestoppt)[0], 0);
+    }
+    assert.equal(psql("select count(*) from public.source_crawl_telemetry"), "5");
+    const worker = start("quellenworker");
+    zeit("2027-01-03 09:00:00");
+    assert.equal(reserviere(), "verarbeitung-aktiv|");
+    assert.equal(arbeitBeenden("quellenworker", worker), "t");
+    assert.ok(ticket());
+    belegt("Retention hält Arbeitsaufnahme atomar ab; unquittierter Marker überlebt Verbindung und nächsten Berliner Tag");
+
+    psql("alter table public.pipeline_locks rename to pipeline_locks_ausfall");
+    try {
+      assert.throws(() => start("ausgabe"));
+      assert.throws(reserviere);
+      assert.throws(() => asRole("authenticated", "select * from public.helmut_betriebsarbeit_beginne('ausgabe')"));
+    } finally {
+      psql("alter table public.pipeline_locks_ausfall rename to pipeline_locks");
+    }
+    belegt("Fehlender Sperrkatalog startet weder Verarbeitung noch Retention");
   } finally {
     H.datenbankEntfernen(konfig, restore);
     H.datenbankEntfernen(konfig, db);
