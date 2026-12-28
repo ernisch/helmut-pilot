@@ -53,6 +53,8 @@ belegt den Folgeslot nach einer bestätigten HTTP-503-Fehlquittung des
 Abrufwege-Lesers vor Manifest, Queue und Folgearbeit. Nur der erste reguläre
 Lauf eines Berliner Tages kann so eine Folgechance auslösen. Erneute 503,
 unklarer Abschluss, unbrauchbarer Katalog und Fristfehler halten an.
+Nach UTC-Mitternacht belegt der Slotbestand desselben Berliner Tages,
+ob die Folgechance schon gebucht wurde, auch ohne Startquittung.
 Vorhandene Manifeste und der allgemeine Tagesstopp bleiben erhalten.
 `off`/`shadow` und der lokale Übergangspfad behalten den Altkatalog.
 Produktiver Eintritt des Fehlers und Wirkung der Korrektur sind offen.

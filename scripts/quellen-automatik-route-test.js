@@ -24,6 +24,7 @@ async function main() {
   replace(pipeline, "klassenAdapter", () => ({ belege: async (_, o) => {
     if (leaseBis > now) return { erlaubt: false }; leaseBis = now + o.ttlMs; return { erlaubt: true, slot: "local" };
   }, gebeFrei: async () => { leaseBis = 0; } }));
+  const anbieterReserviere = storage.anbieterReserviere;
   replace(storage, "anbieterReserviere", async o => {
     reservierungen++; const n = counts.get(o.schluessel) || 0;
     if (n + o.menge > o.grenzeTag) return { verfuegbar: true, erlaubt: false, grund: "tagesgrenze" };
@@ -186,6 +187,13 @@ async function main() {
     });
     const { quellenlauf } = require("../worker");
     const { relationalRowToProcessRun } = require("../lib/helmut/blob-relational");
+    const utcTag = ms => new Date(ms).toISOString().slice(0, 10);
+    let kontenNachUtc, alteKontenUnlesbar;
+    const kontenAm = tag => {
+      if (!kontenNachUtc.has(tag)) kontenNachUtc.set(tag, new Map());
+      return kontenNachUtc.get(tag);
+    };
+    replace(storage, "anbieterReserviere", anbieterReserviere);
     let katalog, fehlerBeiAbschluss, manifest, manifestWrites, enqueues, katalogReads, nebenarbeit, manifestOffen;
     const aktivesProfil = { id: "synthetisch-katalog", parliamentType: "Bundestag", profileActive: true };
     const rss = { id: "rp-bundesregierung", legacy_source_id: "bundesregierung",
@@ -202,6 +210,18 @@ async function main() {
     });
     const restLesen = storage.supabaseRequest;
     replace(storage, "supabaseRequest", async (weg, opts) => {
+      if (weg.startsWith("/rest/v1/helmut_anbieter_fenster?")) {
+        assert.equal(opts, undefined);
+        const q = new URL(weg, "http://127.0.0.1:9").searchParams;
+        const tag = /^eq\.(\d{4}-\d{2}-\d{2})T00:00:00Z$/.exec(q.get("fenster_start"))?.[1];
+        assert.ok(tag);
+        if (alteKontenUnlesbar && tag !== utcTag(now)) throw Error("synthetischer Leseausfall am alten UTC-Tag");
+        const filter = q.get("schluessel");
+        const keys = filter?.replace(/^in\.\(|\)$/g, "").split(",");
+        return [...kontenAm(tag)].filter(([k]) => keys ? keys.includes(k)
+          : k === "quellenarbeit|fenster" || k.startsWith("quellenarbeit|slot|"))
+          .map(([schluessel, verbraucht]) => ({ schluessel, verbraucht }));
+      }
       if (weg.startsWith("/rest/v1/helmut_store?")) {
         if (opts?.method === "POST") {
           manifestWrites++;
@@ -222,8 +242,18 @@ async function main() {
     });
     replace(globalThis, "fetch", async (url, opts) => {
       assert.equal(new URL(url).origin, "http://127.0.0.1:9");
-      assert.equal(opts?.method ?? "GET", "GET");
       const weg = new URL(url).pathname;
+      if (weg === "/rest/v1/rpc/helmut_anbieter_reserviere") {
+        assert.equal(opts.method, "POST");
+        const { p_schluessel, p_menge, p_grenze_tag, p_grenze_minute } = JSON.parse(opts.body);
+        assert.equal(p_grenze_minute, 0);
+        const konten = kontenAm(utcTag(now)), vor = konten.get(p_schluessel) || 0;
+        reservierungen++;
+        if (vor + p_menge > p_grenze_tag) return Response.json([{ erlaubt: false, grund: "tagesgrenze" }]);
+        konten.set(p_schluessel, vor + p_menge);
+        return Response.json([{ erlaubt: true }]);
+      }
+      assert.equal(opts?.method ?? "GET", "GET");
       if (weg === "/rest/v1/source_packages" && katalog === "503+Abort")
         throw new DOMException("synthetische Frist", "AbortError");
       if (weg === "/rest/v1/retrieval_paths") {
@@ -253,13 +283,14 @@ async function main() {
     const starteTag = (antwort, zeit = "2026-12-27T23:00:00Z") => {
       reset(); now = Date.parse(zeit); katalog = antwort;
       manifest = null; manifestWrites = katalogReads = nebenarbeit = 0; enqueues = [];
-      fehlerBeiAbschluss = manifestOffen = false;
+      fehlerBeiAbschluss = manifestOffen = alteKontenUnlesbar = false;
+      kontenNachUtc = new Map();
     };
     const naechsterSlot = () => { now += 15 * 60000; };
     const ersterFehler = async () => {
       const result = await quellenlauf();
       assert.equal(result.ok, false);
-      const quittung = [...runs.values()][0];
+      const quittung = [...runs.values()].at(-1);
       assert.equal(quittung.status, "failed");
       assert.equal(quittung.fehlerklasse, "planung-fehlgeschlagen");
       assert.equal(manifestWrites, 0);
@@ -295,7 +326,7 @@ async function main() {
       const erster = await ersterFehler();
       assert.equal(erster.reason, "quellenplan-abrufwege-http-503");
       assert.equal(nebenarbeit, 0);
-      naechsterSlot(); counts.clear(); // Neue UTC-Reservierungszeilen, gleicher Berliner Betriebstag.
+      naechsterSlot(); // Neue UTC-Reservierungszeilen, gleicher Berliner Betriebstag.
       const zweiter = await quellenlauf();
       assert.equal(zweiter.lauftelemetrie.ende, true);
       assert.equal([...runs.values()][1].reason, erster.reason);
@@ -342,6 +373,57 @@ async function main() {
       naechsterSlot();
       assert.equal((await quellenlauf()).grund, "automatik-startfehler");
       assert.equal(katalogReads, 2);
+    });
+    await check("Am UTC-Wechsel bleibt eine gebuchte Folgechance ohne Startquittung verbraucht", async () => {
+      starteTag(503, "2026-12-27T23:30:00Z"); // 00:30 Berlin
+      const erster = await ersterFehler();
+      assert.equal(erster.reason, "quellenplan-abrufwege-http-503");
+      naechsterSlot(); // 00:45 Berlin: wirkliche Fensterzulassung und alle drei Reservierungen.
+      const abbruch = Error("synthetischer Prozessabbruch vor Startquittung");
+      const { fuehreAus } = require("../lib/helmut/quellen-arbeitsfenster");
+      await assert.rejects(fuehreAus({ ganztags: true, arbeit: async () => { throw abbruch; } }), error => error === abbruch);
+      assert.equal(kontenAm("2026-12-27").get("quellenarbeit|slot|23:45"), 1);
+      assert.equal(kontenAm("2026-12-27").get("quellenarbeit|fenster"), 2);
+      assert.equal(kontenAm("2026-12-27").get("quellenarbeit|reservierte-sekunden"), 600);
+      assert.equal(runs.size, 1);
+      assert.equal(katalogReads, 1);
+      katalog = "gültig"; naechsterSlot(); // 01:00 Berlin: neues UTC-Konto, gleicher Betriebstag.
+      const folge = await quellenlauf();
+      assert.equal(folge.grund, "automatik-unbekannt", JSON.stringify({ ok: folge.ok, manifestWrites, reservierungen }));
+      assert.equal(reservierungen, 6);
+      assert.equal(katalogReads, 1);
+      assert.equal(manifestWrites, 0);
+    });
+    await check("Ohne Folgebuchung darf 01:00 starten; Buchungen des alten Berliner Tages zählen nicht", async () => {
+      starteTag("gültig", "2026-12-27T22:45:00Z"); // 23:45 am vorherigen Berliner Tag, dasselbe UTC-Konto.
+      assert.equal((await quellenlauf()).ok, true);
+      assert.equal(kontenAm("2026-12-27").get("quellenarbeit|slot|22:45"), 1);
+      manifestWrites = 0; enqueues = [];
+      katalog = 503; now = Date.parse("2026-12-27T23:30:00Z");
+      const erster = await ersterFehler();
+      assert.equal(erster.reason, "quellenplan-abrufwege-http-503");
+      assert.equal(kontenAm("2026-12-27").get("quellenarbeit|fenster"), 2);
+      katalog = "gültig"; now = Date.parse("2026-12-28T00:00:00Z");
+      assert.equal((await quellenlauf()).ok, true);
+      assert.equal(manifestWrites, 1);
+      assert.equal(manifest.data.tag, "2026-12-28");
+      assert.equal(kontenAm("2026-12-28").get("quellenarbeit|fenster"), 1);
+      naechsterSlot();
+      assert.equal((await quellenlauf()).grund, "automatik-erledigt");
+      assert.equal(kontenAm("2026-12-28").get("quellenarbeit|fenster"), 1);
+      assert.equal(manifestWrites, 1);
+    });
+    await check("Unlesbares Vortagskonto und fehlender Erstslotbeleg sperren die Folgechance", async () => {
+      for (const fehlenderBeleg of ["Lesefehler", "Erstslot"]) {
+        starteTag(503, "2026-12-27T23:30:00Z"); await ersterFehler();
+        if (fehlenderBeleg === "Lesefehler") alteKontenUnlesbar = true;
+        else kontenAm("2026-12-27").delete("quellenarbeit|slot|23:30");
+        katalog = "gültig"; now = Date.parse("2026-12-28T00:00:00Z");
+        assert.equal((await quellenlauf()).grund, "automatik-unbekannt", fehlenderBeleg);
+        assert.equal(reservierungen, 3);
+        assert.equal(katalogReads, 1);
+        assert.equal(manifestWrites, 0);
+      }
     });
     console.log(`PASS ${passed}/${passed} echte Quellenautomatik-Route`);
   } finally { await new Promise(r => server.close(r)); for (const f of restore.reverse()) f(); }
