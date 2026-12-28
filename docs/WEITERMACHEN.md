@@ -56,15 +56,16 @@ eine Entkräftung speicherbar, bei einer durchlaufenden Worker-Instanz normalerw
 eine Aktualisierung je zulässigem Slot (93 an einem regulären Berliner Tag).
 Ein reines App-Release (etwa `client.js`) lässt den Worker auf seinem Release.
 Der Watch bindet den Nachweis an den separat beobachteten aktiven Container.
-Der bestehende Root-Updater veröffentlicht nur Release, kurze Instanzkennung,
+Der vorbereitete Nachtrag zum Root-Updater veröffentlicht nur Release, kurze Instanzkennung,
 Start- und Beobachtungszeit nach Docker-Inspect nach
 `/run/helmut-quellenworker-aktiv.json` und entwertet den Beleg vor dem Wechsel.
 Der Watch liest die root-eigene Datei zweimal, auch nach der Bedarfsprüfung.
 Der Beleg gilt höchstens 16 Minuten. Store-Status, Instanz und Startzeit
 müssen zum aktuellen Slot passen. Fehlender Beleg, fällige oder laufende
-Aufträge und unklarer Zustand erhalten den Alarm. Die gesonderte Installation
-des Updater-Nachtrags bedarf der Betreiberfreigabe. Queue- und Endfehler
-behalten ihre eigene Prüfung.
+Aufträge und unklarer Zustand erhalten den Alarm. Der
+[Nachtrag zum Root-Updater](betrieb/hetzner-release-automatik-20261214.md#root-updater-nachtrag-für-den-quellenleerlaufbeleg)
+braucht eine eigene Betreiberfreigabe. Queue- und Endfehler behalten ihre
+eigene Prüfung.
 
 **Regulärer Positivbeleg nach Tageswechsel:** Am 28.12. von 00:00:04 bis
 00:01:14 Uhr Berlin quittierte der Quellenworker auf `eae46f32` erfolgreich
@@ -147,12 +148,15 @@ Nur nach Betreiberfreigabe.
 `orchestrator/helmut-regressionen/root-9-wartbarkeit-gesamt` enthält auf
 `b7977c91` die Backend-, Quellen- und UI-Beiträge sowie die geprüfte OP-03-Fixture.
 [Matrix und Einzelbelege](ARCHITECTURE.md#lokaler-kandidat-der-wartbarkeits-zusammenführung).
-Siebentagesprobe 148/148 mit drei Schema-Markern. Im ursprünglichen Vollaufruf
-548/551, alle drei offenen Suiten in gezielten Nachtests grün. Desktop und
-Mobil sind separat belegt. Der lokale Endkopf ist zur gemeinsamen Prüfung
-vorgesehen. Die Veröffentlichung als Fast-Forward von #1859 und die anschließende
-CI brauchen die zentrale Freigabe. DB-Schreibwege, produktive Flags und
-Kundenübergabe bleiben separat.
+Früherer Lauf auf `69c21a06`: 148/148 mit drei Schema-Markern. Im damaligen
+Vollaufruf 548/551, alle drei offenen Suiten in gezielten Nachtests grün.
+Desktop und Mobil sind separat belegt. Der
+[spätere SSD-Lauf auf `dcff0efc`](ARCHITECTURE.md#lokaler-kandidat-der-wartbarkeits-zusammenführung)
+bestand 148/148 mit 28 synthetischen Kundenlesungen, drei geladenen
+Schema-Stufen und 0 externen oder bezahlten Aufrufen. Die gezielten
+Worker-/Watch-Nachtests auf `b70fb5ca` ergänzen diesen Beleg. Für die
+Fortschreibung von #1859 und Pflicht-CI am neuen Kopf steht die zentrale
+Freigabe aus. DB-Schreibwege, produktive Flags und Kundenübergabe bleiben separat.
 
 ## Am Ende jeder Aufgabe
 

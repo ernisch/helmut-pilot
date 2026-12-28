@@ -149,6 +149,21 @@ root-eigene Staging `/opt/helmut/staging` übernehmen.
    Den nächsten Lauf im Journal und die nächste reguläre Lage-/Morgenquittung
    lesend kontrollieren.
 
+## Root-Updater-Nachtrag für den Quellenleerlaufbeleg
+
+Für den root-eigenen Istbeleg aus [#1859](https://github.com/ernisch/helmut-pilot/pull/1859)
+braucht es eine gesondert freigegebene Host-Installation des zusammengehörigen
+Paars `release-deploy.py` und `worker-deploy.py`. Der reguläre App-/Worker-Release
+installiert dieses Paar nicht. Der ältere Einrichtungsinstaller ist für diesen
+Nachtrag kein geprüfter Wechselweg. Der Einstieg importiert sein Nachbarmodul
+vor dem Deploy-Lock. Der freizugebende Wechsel muss deshalb beide Startwege
+(Timer und `helmut-deploy-wake.path`) und den inaktiven Dienst berücksichtigen
+und jede gemischte Dateiversion ausschließen. Zum Wechsel gehören die Sicherung
+des bisherigen vollständigen Paars samt Eigentümer und Modus, ein gemeinsamer
+Rückweg, die Prüfung des Imports und eine lesende Kontrolle des nächsten
+regulären Istbelegs. Bis zur passenden aktiven Bindung bleibt die Warnung wirksam.
+Die bestehenden Freigabe-, CI- und Updatefenster bleiben maßgeblich.
+
 ## Lokale Nachweise
 
 ```sh

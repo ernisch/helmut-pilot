@@ -1077,7 +1077,7 @@ Sechs SQL-Blobs und die KO-/Retention-Schutzpfade entsprechen der DB-Basis.
 Die OP-03-Fixture nutzt die echte DIP-Sammelabfrage und einen festen Zeitpunkt
 im Frischefenster. Der frühere Abbruch wurde im gemeinsamen Stand reproduziert,
 die isolierte Gegenprobe mit lokalem GoTrue und PostgREST bestand 11 Gruppen.
-Die Siebentagesprobe auf `69c21a06` bestand 148/148 Einzelprüfungen. Der
+Die frühere Siebentagesprobe auf `69c21a06` bestand 148/148 Einzelprüfungen. Der
 isolierte Prüfstand installierte OP-03, Retention und KO in dieser Reihenfolge;
 alle drei SQL-Marker sind belegt. Der ursprüngliche Vollaufruf bestand 548/551
 Suiten. Die drei offenen Suiten bestanden gezielt: Hybrid 28/28 ohne Skip
@@ -1086,7 +1086,25 @@ Der kanonische Browser-Smoke bestand auf dem Ausgangsstand und dem
 UI-Testkandidaten je 193/193 auf Desktop und Mobil, einschließlich je 64/64
 Profilprüfungen. Der Endkopf übernimmt diese Belege über bytegleiche Laufzeit-,
 SQL-, Fixture- und Browser-Loader-Dateien. Die zwei Testkorrekturen wurden
-gezielt geprüft. Der reale Schema-Rollout ist für OP-03, Retention und KO-Abschluss
+gezielt geprüft.
+
+**Siebentagesprobe des späteren #1859-Stands.** Der eigene isolierte SSD-Lauf
+`pilot-siebentage` auf [`dcff0efc`](https://github.com/ernisch/helmut-pilot/commit/dcff0efc5e3038d6803fc49ee6c02f2c3385d70a)
+bestand **148/148** Einzelprüfungen mit **28 synthetischen Kundenlesungen** an
+sieben Berliner Tagen. PostgreSQL 17.6 lud OP-03, Retention und KO in dieser
+Reihenfolge mit drei bestätigten Schema-Markern. Quellen- und Modellantworten
+waren synthetisch, externe und bezahlte Aufrufe jeweils 0. Der
+[Siebentagesrunner](../scripts/quellen-pruefstand.js) ruft `quellenlauf()` direkt
+auf. Der Reviewfix `b70fb5ca` betrifft Statusschreiben aus `betreibe()` und die
+Gegenlesung im Watch. Die Siebentagespfade und SQL-Blobs sind bytegleich.
+Für den Reviewfix sind der
+[Worker-Loop mit sieben Leerticks](../scripts/quellen-automatik-test.js),
+[Watch-Zeit- und Identitätsgrenzen](../scripts/health-watch-test.js) und der
+[echte PostgreSQL-/PostgREST-Vertrag](../scripts/fixtures/quellen-leerlauf-datenbank.js)
+separat geprüft. Damit ist der Lauf auf `dcff0efc` für seine abgedeckten Pfade
+weiter verwendbar.
+
+Der reale Schema-Rollout ist für OP-03, Retention und KO-Abschluss
 am 27./28.12.2026 produktiv belegt (drei SQL-Stufen, Schalter aus, [Produktionsstand](betrieb/speicher-retention-20261225.md));
 Kontoaktivierung, produktive Flags und Kundenübergabe bleiben separat.
 
