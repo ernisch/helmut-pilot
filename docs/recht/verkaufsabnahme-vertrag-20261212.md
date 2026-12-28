@@ -38,7 +38,7 @@ enthält die getrennten Prüfpositionen; ein technischer Nachweis ersetzt keine
 rechtliche oder betriebliche Freigabe.
 
 Die lokale [Mandatsstartprobe vom 26.12.](../betrieb/mandatsstart-paket-3-20261226.md)
-ist an `25f2c389` gebunden: Parlament, Partei, Fraktion, Ausschuss,
+weist den erweiterten HTTP-Roundtrip auf `02a95688` aus; `25f2c389` ist der Ausgangskopf. Parlament, Partei, Fraktion, Ausschuss,
 Berichterstattung und Wahlkreis wurden synthetisch gespeichert und rückgelesen;
 für ein Landtagsprofil war eine explizit passende Mandatsfunktion erforderlich.
 Dies belegt keine reale Kundenaufnahme und keine Abnahme eines späteren Stands.
