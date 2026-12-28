@@ -223,7 +223,15 @@ async function main() {
     const eins=(v,t,e="null") => `select coalesce(json_agg(row_to_json(x)),'[]')::text from helmut_authz.ko_abschluss_einzelfall(${lit(v)},${t},${e}) x`;
     const preview=v=>JSON.parse(dienst(eins(v,'true')));
     const ausf=(v,e)=>JSON.parse(dienst(eins(v,'false',lit(e))));
-    if (process.env.HELMUT_ZIEL_BASELINE === '1') {
+    if (process.env.HELMUT_ALTAUFRUF_ONLY === '1') {
+      const wrapper=psql("select pg_get_functiondef('public.helmut_ko_automatisch_abschliessen(boolean,integer,text)'::regprocedure)");
+      const unbewiesen=familie('c-alt-ohne-beleg',{raw:dipRaw('c-alt-ohne-beleg',[{id:'349005',titel:'synthetisch',vorgangstyp:'Kleine Anfrage'}])});
+      const altVorschau=await rpc(true,1);
+      check('Altaufruf: neuer Wrapper und Trockenlauf ohne Mutation',wrapper.includes('ko_abschluss_kern') && altVorschau.length===1 && altVorschau[0].vorgang_id===a.vorgang && aktiv(a.vorgang)===1 && aktiv(b.vorgang)===1);
+      const altSchreiben=await rpc(false,1);
+      check('Altaufruf: nur belegte Familie wird geschlossen',altSchreiben.length===1 && altSchreiben[0].vorgang_id===a.vorgang && geschlossen(a.vorgang)===1 && aktiv(b.vorgang)===1 && aktiv(unbewiesen.vorgang)===1 && psql("select pg_get_functiondef('public.helmut_ko_automatisch_abschliessen(boolean,integer,text)'::regprocedure)")===wrapper);
+      check('Altaufruf: fremde Rollen gesperrt',['anon','authenticated'].every(role=>!psqlFehler("select * from public.helmut_ko_automatisch_abschliessen(true,1,'main')",{role}).ok));
+    } else if (process.env.HELMUT_ZIEL_BASELINE === '1') {
       const lock=oeffneSitzung(env);
       try {
         await lock.sende(`begin; select id from public.knowledge_objects where id=${lit(a.koId)} for update`);
@@ -266,6 +274,7 @@ async function main() {
       const concurrent=`set role service_role; ${eins(b.vorgang,'false',lit(bt))}`;
       const parallel=await Promise.all([startePsql(env,concurrent).promise,startePsql(env,concurrent).promise]);
       check('Gleichzeitige Aufrufe schliessen Familie hoechstens einmal',parallel.every(x=>x.code===0) && parallel.reduce((n,x)=>n+JSON.parse(x.out).length,0)===1 && geschlossen(b.vorgang)===1);
+      if (process.env.HELMUT_SKIP_ALT_RECHECK !== '1') {
       const wrapper=psql("select pg_get_functiondef('public.helmut_ko_automatisch_abschliessen(boolean,integer,text)'::regprocedure)");
       const legacy=gruppe('c-altaufruf','349004');
       const unbewiesen=familie('d-alt-ohne-beleg',{raw:dipRaw('d-alt-ohne-beleg',[{id:'349005',titel:'synthetisch',vorgangstyp:'Kleine Anfrage'}])});
@@ -274,6 +283,7 @@ async function main() {
       const oldWrite=await rpc(false,1);
       check('Altaufruf unter neuem Wrapper schliesst nur belegte Familie',oldWrite.length===1 && oldWrite[0].vorgang_id===legacy.vorgang && geschlossen(legacy.vorgang)===1 && aktiv(unbewiesen.vorgang)===1 && psql("select pg_get_functiondef('public.helmut_ko_automatisch_abschliessen(boolean,integer,text)'::regprocedure)")===wrapper);
       check('Altaufruf bleibt fuer fremde Rollen gesperrt',['anon','authenticated'].every(role=>!psqlFehler("select * from public.helmut_ko_automatisch_abschliessen(true,1,'main')",{role}).ok));
+      }
       P.psql(cfg,db,null,{datei:path.join(P.ROOT,'supabase/migrations/rollback_20261228210000_ko_abschluss_zielbindung.sql')});
       check('Rueckweg stellt alte Schnittstelle her und erhaelt Abschluesse',psql("select to_regprocedure('helmut_authz.ko_abschluss_einzelfall(text,boolean,text)') is null and to_regprocedure('helmut_authz.ko_abschluss_kern(boolean,integer,text,text,text)') is null")==='t' && Array.isArray(await rpc(true,1)) && geschlossen(a.vorgang)===1 && geschlossen(b.vorgang)===1);
     }
