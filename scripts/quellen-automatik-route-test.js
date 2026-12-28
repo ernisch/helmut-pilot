@@ -11,11 +11,22 @@ const handler = require("../server");
 let now = Date.parse("2026-11-11T03:00:00Z"), leaseBis = 0, workers = 0, plans = 0, reservierungen = 0, fail = false, fertig = false, readsFail = false;
 let counts = new Map(), runs = new Map(), zeitrest = false, workerUnbekannt = false, stapelrest = null, claimUnbekannt = false;
 let claimProbe = null, patchAufrufe = 0;
+const arbeitsmarker = new Map();
+let arbeitsaufnahmeBlockiert = false;
 const restore = [];
 function replace(obj, key, fn) { const old = obj[key]; restore.push(() => obj[key] = old); obj[key] = fn; }
 let passed = 0;
 async function check(name, fn) { await fn(); passed++; console.log("PASS " + name); }
-function reset() { now = Date.parse("2026-11-11T03:00:00Z"); leaseBis = workers = plans = reservierungen = patchAufrufe = 0; fail = fertig = readsFail = zeitrest = workerUnbekannt = claimUnbekannt = false; stapelrest = claimProbe = null; counts = new Map(); runs = new Map(); }
+function reset() {
+  now = Date.parse("2026-11-11T03:00:00Z");
+  leaseBis = workers = plans = reservierungen = patchAufrufe = 0;
+  fail = fertig = readsFail = zeitrest = workerUnbekannt = claimUnbekannt = false;
+  stapelrest = claimProbe = null;
+  counts = new Map();
+  runs = new Map();
+  arbeitsmarker.clear();
+  arbeitsaufnahmeBlockiert = false;
+}
 async function main() {
   replace(Date, "now", () => now);
   replace(globalThis, "fetch", async () => assert.fail("kein externer Fachaufruf"));
@@ -37,6 +48,21 @@ async function main() {
     runs.set(r.runId, { ...r, finishedAt: r.finishedAt ? new Date(now).toISOString() : null }); return { ok: true };
   });
   replace(storage, "supabaseRequest", async (url, o) => {
+    if (url === "/rest/v1/rpc/helmut_betriebsarbeit_beginne") {
+      assert.equal(o.method, "POST");
+      const { p_weg } = JSON.parse(o.body);
+      assert.ok(["legacy-cron", "quellenworker"].includes(p_weg));
+      if (arbeitsaufnahmeBlockiert) return [];
+      const kennung = crypto.randomUUID(), token = crypto.randomUUID();
+      arbeitsmarker.set(kennung, { p_weg, token });
+      return [{ kennung, token }];
+    }
+    if (url === "/rest/v1/rpc/helmut_betriebsarbeit_beende") {
+      assert.equal(o.method, "POST");
+      const { p_weg, p_kennung, p_token } = JSON.parse(o.body);
+      assert.deepEqual(arbeitsmarker.get(p_kennung), { p_weg, token: p_token });
+      return arbeitsmarker.delete(p_kennung);
+    }
     assert.equal(o, undefined); if (readsFail) throw Error("Leseausfall");
     if (url.startsWith("/rest/v1/helmut_anbieter_fenster?")) {
       return [...counts].filter(([k]) => k === "quellenarbeit|fenster" || k.startsWith("quellenarbeit|slot|"))
@@ -301,6 +327,13 @@ async function main() {
       return quittung;
     };
 
+    await check("Fehlende Aufnahmequittung sperrt Hetzner-Worker vor Planung und Abruf", async () => {
+      starteTag("gültig");
+      arbeitsaufnahmeBlockiert = true;
+      await assert.rejects(quellenlauf(), { code: "betriebsarbeit-nicht-begonnen" });
+      assert.equal(plans + workers + reservierungen + katalogReads, 0);
+    });
+
     await check("Hetzner-Katalog-503: reguläres Folgefenster erholt sich über die gespeicherte Fehlquittung", async () => {
       starteTag(503);
       const quittung = await ersterFehler();
@@ -315,6 +348,7 @@ async function main() {
       assert.equal(quittung.reason, "quellenplan-abrufwege-http-503");
       assert.equal(quittung.zielmenge, 0);
       assert.equal(quittung.neuGeplant, 0);
+      assert.equal(arbeitsmarker.size, 0, "Bestätigte Endquittungen und Nichtstarts lösen ihre Marker");
       assert.equal(manifestWrites, 1);
       assert.equal(manifest.data.zustand, "fertig");
       assert.ok(enqueues.length > 0);
@@ -347,9 +381,11 @@ async function main() {
       const result = await quellenlauf();
       assert.equal(result.lauftelemetrie.ende, false);
       assert.equal([...runs.values()][0].status, "running");
+      assert.equal(arbeitsmarker.size, 1, "Unbestätigtes Ende hält den ursprünglichen Marker");
       assert.equal(nebenarbeit, 0);
       fehlerBeiAbschluss = false; katalog = "gültig"; naechsterSlot();
       assert.equal((await quellenlauf()).grund, "automatik-unbekannt");
+      assert.equal(arbeitsmarker.size, 1, "Der belegte Nichtstart im Folgeslot löst nur seinen eigenen Marker");
       assert.equal(katalogReads, 1);
       assert.equal(manifestWrites, 0);
       assert.deepEqual(enqueues, []);

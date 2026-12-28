@@ -104,6 +104,7 @@ Sicherung.
 - Bestehende Quellenautomatik 42/42 und Migrationsorganisation 167/167.
 - Fokussierte Prüfungen am ergänzten Stand: Fairness 291/291,
   Morgenpaket 28/28, Quellenabdeckung 30/30, Worker-Weckroute 21/21,
-  Worker-Queue 73/73, Admin-Quellenstart 21/21, KO-Vorschau 13/13 und
+  Worker-Queue 73/73, Quellenautomatik-Route 18/18, Admin-Quellenstart 21/21,
+  KO-Vorschau 13/13 und
   acht Hetzner-Einheiten mit synthetischen HTTP-Antworten für Listener
   und Ausweichslot.
