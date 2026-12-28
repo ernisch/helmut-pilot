@@ -65,6 +65,32 @@ async function main() {
     sql("update public.raw_documents set title='synthetischer Beleg' where id='rd-wieder-test'");
     check("fehlendes Ziel und fehlende Abschlussbindung fail closed", failSql(call("vg-fehlt",a),"ziel-oder-abschluss-abweichung") && failSql(call("vg-a","[]"),"argumente"));
     check("falscher Akteur, Sitzung oder Grund fail closed", failSql(call("vg-a",a,"falsch"),"akteur-nicht-befugt") && failSql(call("vg-a",a,"admin-test","b".repeat(64)),"sitzung-unbestaetigt") && failSql(call("vg-a",a,"admin-test",token," "),"argumente"));
+    // Review: Die Sitzung darf während des Wartens auf eine Zielzeile ablaufen.
+    sql(`update public.helmut_store set data=jsonb_set(data,'{sessions,0,expiresAt}',to_jsonb((clock_timestamp()+interval '1.5 seconds')::text)) where id='main-auth'`);
+    const expiresLock = lockSession();
+    try {
+      await expiresLock.send("begin; select id from public.knowledge_objects where id='ko-a1' for update");
+      const waiting = runAsync("set role service_role; " + call("vg-a",a));
+      const deadline = Date.now() + 1000;
+      while (sql("select count(*) from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like '%helmut_ko_gezielt_wiedereroeffnen%' ") === "0") {
+        if (Date.now() > deadline) throw Error("sitzungsprobe-keine-sperrwartezeit");
+        await new Promise(r=>setTimeout(r,20));
+      }
+      await expiresLock.send("select pg_sleep(greatest(0,extract(epoch from ((select (data#>>'{sessions,0,expiresAt}')::timestamptz from public.helmut_store where id='main-auth')-clock_timestamp()))+0.05)); rollback");
+      const expired = await waiting;
+      check("Sitzungsablauf beim Warten verhindert Audit und Wiederöffnung", expired.code !== 0 && expired.err.includes("sitzung-unbestaetigt") && sql("select count(*) from public.knowledge_objects where vorgang_id='vg-a' and status='abgeschlossen'") === "2" && sql(`select count(*) from public.helmut_store where id=${eventId("vg-a")}`) === "0");
+    } finally { await expiresLock.close(); }
+    sql(`update public.helmut_store set data=jsonb_set(data,'{sessions,0,expiresAt}',to_jsonb('2099-01-01T00:00:00.000Z'::text)) where id='main-auth'`);
+    // Review: Eine zu große Familie wird vor Zeilensperren und Aggregation abgewiesen.
+    sql(`insert into public.knowledge_objects(id,vorgang_id,ko_version,status,understanding_status,abgeschlossen_am,abschluss_beleg)
+      select 'ko-limit-'||n,'vg-limit',3,'abgeschlossen','complete',clock_timestamp(),'synthetisch' from generate_series(1,101) n`);
+    const limitLock = lockSession();
+    try {
+      await limitLock.send("begin; select id from public.knowledge_objects where id='ko-limit-1' for update");
+      const oversized = await runAsync("set role service_role; " + call("vg-limit",a));
+      check("Familiengrenze greift vor Zeilensperren", oversized.code !== 0 && oversized.err.includes("ziel-oder-abschluss-abweichung") && !oversized.err.includes("lock timeout") && binding("vg-b") === b && sql("select count(*) from public.knowledge_objects where vorgang_id='vg-b' and status='abgeschlossen'") === "1");
+      await limitLock.send("rollback");
+    } finally { await limitLock.close(); }
     check("anon und authenticated haben kein Ausfuehrungsrecht", failSql(call("vg-a",a),"permission denied","anon") && failSql(call("vg-a",a),"permission denied","authenticated"));
     sql(`insert into public.helmut_verstehen_reservierungen(vorgang_id,zustand) values ('vg-a','reserviert')`);
     check("aktive Reservierung sperrt Wiedereroeffnung", failSql(call("vg-a",a),"schutz"));

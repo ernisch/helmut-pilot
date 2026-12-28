@@ -111,8 +111,16 @@ begin
   end if;
   v_eventid := 'main-ko-wiedereroeffnung-' || encode(sha256(convert_to(p_vorgang, 'UTF8')), 'hex');
   select data into v_event from public.helmut_store where id = v_eventid;
+  -- Unter der Tabellensperre zunächst höchstens ein Element über der Grenze lesen.
+  -- So werden weder eine übergroße Familie gesperrt noch ihre Quellen aggregiert.
+  select coalesce(array_agg(id order by id), '{}'::text[]) into v_ids
+    from (select k.id from public.knowledge_objects k where k.vorgang_id = p_vorgang
+      order by k.id limit 101) begrenzt;
+  if cardinality(v_ids) = 0 or cardinality(v_ids) > 100 then
+    raise exception 'ko-wiedereroeffnung: ziel-oder-abschluss-abweichung';
+  end if;
   if not p_vorschau then
-    perform 1 from public.knowledge_objects k where k.vorgang_id = p_vorgang order by k.id for update;
+    perform 1 from public.knowledge_objects k where k.id = any(v_ids) and k.vorgang_id = p_vorgang order by k.id for update;
   end if;
   select coalesce(array_agg(k.id order by k.id), '{}'::text[]),
     coalesce(jsonb_agg(jsonb_build_object('id',k.id,'ko_version',k.ko_version,
@@ -126,7 +134,7 @@ begin
         order by l.raw_document_id) from public.ko_document_links l join public.raw_documents r on r.id=l.raw_document_id
         where l.knowledge_object_id=k.id),'[]'::jsonb)::text,'UTF8')),'hex'))
       order by k.id),'[]'::jsonb)
-    into v_ids,v_ist from public.knowledge_objects k where k.vorgang_id = p_vorgang;
+    into v_ids,v_ist from public.knowledge_objects k where k.vorgang_id = p_vorgang and k.id = any(v_ids);
   if cardinality(v_ids) = 0 or cardinality(v_ids) > 100 then
     raise exception 'ko-wiedereroeffnung: ziel-oder-abschluss-abweichung';
   end if;
@@ -169,6 +177,10 @@ begin
   end if;
   if p_vorschau then
     return query select p_vorgang, 0, false, v_bindung; return;
+  end if;
+  -- Die Auth-Zeile bleibt gesperrt; ihre Zeitgrenze kann dennoch verstrichen sein.
+  if (v_sitzung->>'expiresAt')::timestamptz <= clock_timestamp() then
+    raise exception 'ko-wiedereroeffnung: sitzung-unbestaetigt';
   end if;
   insert into public.helmut_store(id, data) values (v_eventid,
     jsonb_build_object('version',1,'aktion','ko-wiedereroeffnung','vorgang',p_vorgang,
