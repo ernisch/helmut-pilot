@@ -16,9 +16,14 @@ const runtimeAssets = Object.freeze([
 function originalAdministrationPackage() {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "claude-original-manifest.json"), "utf8"));
   const assets = new Map();
+  const archiveDocs = new Set(["_ds/helmut-design-system-67bea37a-d89f-4b66-bf35-0812ea1f09ac/readme.md", "design/logo/README.md"]);
   for (const file of manifest.files) {
     assert.ok(!path.isAbsolute(file.path) && !file.path.split(/[\\/]/).includes(".."));
-    const bytes = fs.readFileSync(path.join(originalDir, file.path));
+    // Diese beiden Dokumente werden vom regulären App-Release nicht archiviert
+    // und können über die Verwaltungsroute nicht ausgeliefert werden.
+    let bytes;
+    try { bytes = fs.readFileSync(path.join(originalDir, file.path)); }
+    catch (error) { if (error.code === "ENOENT" && archiveDocs.has(file.path)) continue; throw error; }
     assert.equal(crypto.createHash("sha256").update(bytes).digest("hex"), file.sha256, file.path);
     // Synthetischer Generator und unbearbeiteter Prototyp sind kein Live-Asset.
     if (![entryName, "v3_logik.js"].includes(file.path)) assets.set(file.path, bytes);
