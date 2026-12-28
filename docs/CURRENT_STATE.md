@@ -2,7 +2,7 @@
 
 ## Aktueller Stand · 28.12.2026
 
-**Live-Stand / Git-Basis.** [#1859](https://github.com/ernisch/helmut-pilot/pull/1859) ist mit `477338a6` auf Hetzner; der erste reguläre Quellenlauf quittierte 1 verarbeitet, 0 vertagt, 0 Fehler. [#1879](https://github.com/ernisch/helmut-pilot/pull/1879) ist mit `a6c1a230` auf `main`, ein produktiver Einbau ist mangels Hostbeleg sicher nicht erfolgt; Datenbank-Bereitschaft um 19:22 Uhr Berlin grün. [#1880](https://github.com/ernisch/helmut-pilot/pull/1880) ist geprüft, aber nicht live. Git-Stand und tatsächlich belegte Dienstversion getrennt halten.
+**Live-Stand / Git-Basis.** [#1859](https://github.com/ernisch/helmut-pilot/pull/1859) ist mit `477338a6` auf Hetzner; der erste reguläre Quellenlauf quittierte 1 verarbeitet, 0 vertagt, 0 Fehler. [#1879](https://github.com/ernisch/helmut-pilot/pull/1879) ist mit `a6c1a230` auf `main`, der produktive Einbau der Migration ist mangels Schemaabgleich unbestätigt; Datenbank-Bereitschaft um 19:22 Uhr Berlin grün. [#1880](https://github.com/ernisch/helmut-pilot/pull/1880) ist geprüft, aber nicht live. Git-Stand und tatsächlich belegte Dienstversion getrennt halten.
 
 **Ausgang 26.12.2026.** Lage morgens abgewiesen; Radar-Inhalt 23.12.; Teilbriefing ohne Versandbeleg; Quellenlauf 20:45 Uhr Berlin grün.
 
