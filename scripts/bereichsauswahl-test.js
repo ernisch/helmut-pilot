@@ -119,6 +119,7 @@ function main() {
       && !bVerwaltung.konservativ && bVerwaltung.unbekannt.length === 0
       && bVerwaltung.suiten.includes("admin-bypass-account-mode-test.js")
       && bVerwaltung.suiten.includes("admin-neue-routen-test.js")
+      && bVerwaltung.suiten.includes("admin-verwaltung-ergebnisse-test.js")
       && !bVerwaltung.suiten.includes("original-verwaltung-test.js")
       && bVerwaltung.suiten.every(f => /^admin/.test(f)),
     `${bVerwaltung.suiten.length} Admin-Suiten`);
