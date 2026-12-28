@@ -48,31 +48,75 @@ laufen und der Marker bleibt deshalb bestehen.
 
 ## Aktuelle Freigabegrenze und Rückweg
 
-Die öffentlichen Dienst-RPCs antworten weiterhin mit
-`deckung-unbestaetigt`. App/Listener und Worker können getrennt gewechselt
-oder zurückgerollt werden. Der bisherige Updater prüft deren jeweilige
-Revision, stellt aber im gemeinsamen Datenbanktor keine verbindliche
-Laufzeitbindung her. Ein alter oder separat gestarteter Legacy-Prozess
-könnte ohne Marker beginnen. Vor Freigabe muss der geschützte Wechselpfad
-für alle beteiligten Dienste eine verbindliche Bindung an die Registrierung
-herstellen, die bei Start einer alten Version, Rückweg und unklarem
-Dienstestand im selben Tor den Zugriff entzieht. Ein Flag oder eine bloße
-Momentaufnahme leerer Marker genügt dafür nicht.
-Für die Reichweitenprüfung zählen auch separat ausführbare Alt- oder
-Ereignisverbraucher. Ein eventuell erreichbarer Lambda-Einstieg muss
-ebenfalls gebunden oder technisch nachweisbar unerreichbar sein.
+Die öffentlichen Dienst-RPCs antworten mit `deckung-unbestaetigt`.
+Der vorhandene geschützte Wechsel reicht für eine Öffnung aus folgenden
+Gründen nicht aus.
 
-Up stellt zuerst die Aufnahme-RPCs bereit. Danach können die neuen
-Laufzeitpfade auf sie zugreifen. Vor einem Merge mit regulärer Auslieferung
-sind der separat freigegebene, hashgebundene SQL-Einzelschritt mit
-atomarem Historieneintrag, die tatsächliche Bereitstellung beider RPCs
-in PostgREST und die unveränderte Altstandfunktion zu prüfen.
-Fehlt die Aufnahme-RPC, weist die neue Laufzeit reguläre Starts ab.
-Vor SQL-Down müssen alle Aufrufer wieder auf dem vorherigen Stand sein.
-Down entfernt die neuen RPCs und behält Tagesquittungen sowie ungeklärte
-Arbeitsmarker. Ein erneutes Up eröffnet am selben Tag kein neues Kontingent.
-Eine Datenwiederherstellung bleibt ein separater Vorgang aus verifizierter
-Sicherung.
+- `release-deploy.py` führt Worker-Wechsel und App-/Listener-Wechsel unter
+  demselben lokalen `deploy.lock` nacheinander aus. Ein App-Wechsel kann
+  wegen Ausgabefenster oder Probe vertagt werden, während der Worker bereits
+  gewechselt hat. `restart_app`, `rollback_app` und der Docker-Rückweg ändern
+  Prozesse oder Verweise ohne bestätigte Sperre in PostgreSQL.
+- Der App-Nachweis bindet Prozessverzeichnisse und Assets, beim Listener
+  zusätzlich die Loopback-404. `worker-deploy.py` entfernt den lokalen
+  Worker-Istbeleg vor dem Wechsel und erneuert ihn nach Bereitschaft.
+  Diese Datei und die Pending-Journale erreichen das Lösch-RPC nicht.
+  Auch die Bereitschaftsproben belegen die beiden neuen PostgREST-RPCs
+  nicht. Eine alte Ausgabeinstanz kann nach fehlendem
+  `recordProcessRunStart` weitergehen.
+- Die aktuelle Hetzner-App registriert ihren Legacy-Einstieg. Ein separat
+  erreichbarer alter Prozess bleibt davon unberührt. `lambda/index.js`
+  nutzt unabhängig vom Hetzner-Updater `queue-verbraucher.js` und den
+  direkten Einzelauftrag-Claim. Die AWS-Vorlage enthält eine eigene
+  SQS-Event-Source-Mapping-Ressource. Der deaktivierte Relay-Zeitgeber
+  belegt keine gesperrte SQS-Zustellung oder direkten Invokes. Die
+  Betriebsdoku stuft Vercel als außer Betrieb ein. Für die Aktivierung
+  muss die Sperre alter Alias-, Cron- und direkter Aufrufwege belegt sein.
+
+### Kleinster noch erforderlicher Eingriff
+
+1. **Ein einzelner geschützter DB-Vollzug.** Der vorhandene Root-Updater
+   braucht einen separat autorisierten, auf die enge Protokollbereinigung
+   begrenzten DB-Zugang. Der heutige Updater besitzt dafür keinen
+   nachgewiesenen Zugang. Die geteilte Dienstrolle von App, Worker und
+   möglichen Altverbrauchern darf weder die Freigabe setzen noch den neuen
+   Vollzug am Tor vorbei aufrufen. Beide bisherigen Retention-Schalter
+   bleiben aus. Ein zurückgerollter Worker könnte mit ihnen sonst seine
+   frühere breite Automatik starten.
+2. **Freigabe nur für den einen Lauf.** Im vorhandenen Timerlauf unter
+   `deploy.lock` prüft der Root-Updater die exakt freigegebene Kombination
+   von App und Listener samt Prozesspfaden sowie Worker-Image und
+   Startidentität. Mischstand, Pending-Journal, unlesbarer Zustand oder
+   ein unerfasster Verbraucher schließen den Vollzug aus. Reservierung
+   und Ausführung müssen die nur für diesen Lauf bestätigte Freigabe im
+   DB-Tor unter dem bestehenden Advisory Lock `7420261228` mitprüfen.
+   Die Tagesquittung bleibt auch bei verlorenem Ergebnis maßgeblich.
+3. **Sperre vor Prozesswechsel und Rückweg.** Vor einem Symlink-Wechsel,
+   App-/Listener-Neustart oder Docker-Recreate muss der Aufrufer am selben
+   DB-Tor den Entzug der Freigabe und das Ende einer laufenden
+   Löschtransaktion bestätigen. Bei fehlender Bestätigung wartet der
+   Wechsel. Die Pflicht gilt auch bei Wiederaufnahme eines Pending-Journals,
+   beim Rückweg nach Fehlstart und im manuellen Rückweg. Automatische
+   Neustarts dürfen nur das unveränderte registrierende Artefakt laden.
+   Weitere erreichbare Legacy- oder Lambda-Instanzen müssen denselben
+   Start- und Wechselvertrag erfüllen oder technisch an Zustellung und
+   direktem Aufruf gehindert sowie vollständig ausgelaufen sein.
+4. **Schema, Code und Root-Anbindung getrennt nachweisen.** Zuerst muss
+   bei geschlossenem Tor der separat freigegebene, hashgebundene
+   SQL-Einzelschritt mit atomarem Historieneintrag unter dem Altstand
+   erfolgen. Beide Aufnahme-RPCs müssen in PostgREST verfügbar und der
+   Altstand weiterhin funktionsfähig sein. Erst danach ist der reguläre
+   Codewechsel mergefähig. Ohne Schema antworten reguläre Starts auf der
+   neuen Version mit HTTP 503. Das Root-Paar wird separat unter gesperrten
+   Timer- und Wake-Starts installiert und geprüft. Ein App-/Worker-Release
+   ersetzt es unter `/usr/local` nicht. Beim Rückweg zuerst das Tor
+   schließen und danach den Code zurücknehmen. SQL-Down erst bei
+   bestätigtem Wegfall der neuen Aufrufer. Tages- und Suchquittungen sowie
+   ungeklärte Arbeitsmarker bleiben erhalten.
+
+Der vorliegende Branch schließt das Tor weiterhin. Für einen späteren
+Vollzug fehlen diese Root-/DB-Anbindung und der bestätigte Geltungsbereich
+der Anbieter- und Altaufrufe.
 
 ## Lokale Nachweise
 
@@ -105,6 +149,12 @@ Sicherung.
 - Fokussierte Prüfungen am ergänzten Stand: Fairness 291/291,
   Morgenpaket 28/28, Quellenabdeckung 30/30, Worker-Weckroute 21/21,
   Worker-Queue 73/73, Quellenautomatik-Route 18/18, Admin-Quellenstart 21/21,
-  KO-Vorschau 13/13 und
-  acht Hetzner-Einheiten mit synthetischen HTTP-Antworten für Listener
-  und Ausweichslot.
+  KO-Vorschau 13/13 und acht Hetzner-Einheiten mit synthetischen
+  HTTP-Antworten für Listener und Ausweichslot.
+- Bestehende synthetische Wechseltests 37/37 für den App-/Listener-Updater,
+  14/14 für den Worker und 47/47 für den SQS-/Lambda-Vertrag. Geprüft sind
+  getrennte Wechselpfade, der Entzug des lokalen Worker-Istbelegs, der
+  Rückweg nach Fehlstart und erneute Zustellung bei unbekannter
+  DB-Verbindung. Für Python 3.9 wurde einmalig `TestCase.enterContext`
+  über `contextlib.ExitStack` ergänzt. Keine Aussage über die
+  produktive Erreichbarkeit externer Verbraucher.
