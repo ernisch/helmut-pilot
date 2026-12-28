@@ -1,6 +1,25 @@
 -- Lokal vorbereiteter, gesondert freigabepflichtiger Pfad. Keine Aktivierung.
 begin;
 
+-- Ereignisse im vorhandenen Store bleiben auch gegen spätere normale
+-- service_role-Updates und Löschungen geschützt. DDL-Rückwege bleiben separat.
+create or replace function public.helmut_ko_wiedereroeffnung_audit_schuetzen()
+returns trigger language plpgsql security invoker set search_path = pg_catalog, public as $$
+begin
+  if old.id ~ '^main-ko-wiedereroeffnung-[a-f0-9]{64}$' then
+    raise exception 'ko-wiedereroeffnung: audit-unveraenderlich';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  if new.id ~ '^main-ko-wiedereroeffnung-[a-f0-9]{64}$' then
+    raise exception 'ko-wiedereroeffnung: audit-unveraenderlich';
+  end if;
+  return new;
+end $$;
+revoke all on function public.helmut_ko_wiedereroeffnung_audit_schuetzen() from public, anon, authenticated;
+drop trigger if exists helmut_ko_wiedereroeffnung_audit_trg on public.helmut_store;
+create trigger helmut_ko_wiedereroeffnung_audit_trg before update or delete on public.helmut_store
+  for each row execute function public.helmut_ko_wiedereroeffnung_audit_schuetzen();
+
 -- Der bestehende manuelle Abschluss darf die historische Bindung nach einer
 -- Wiederöffnung nicht überschreiben. Eine spätere erneute Schließung braucht
 -- einen eigenen fachlich geprüften Pfad.

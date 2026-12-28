@@ -107,6 +107,27 @@ async function main() {
        'raw',(select to_jsonb(r) from public.raw_documents r where id='rd-wieder-test'))::text`);
     check("Inhalte, Versionen, Abschlussdaten und Links bytegleich", before === after);
     check("Audit bindet Akteur, Grund und alte Familie", sql(`select (data->>'akteur'='admin-test' and data->>'grund'='synthetischer Grund' and data->'abschluss'=${lit(a)}::jsonb and data ? 'zeitpunkt')::text from public.helmut_store where id=${eventId("vg-a")}`) === "true");
+    sql("insert into public.helmut_store(id,data) values ('synthetic-ordinary','{}'::jsonb)");
+    check("Auditkennung kann nicht durch Umbenennung angelegt werden",
+      failSql("update public.helmut_store set id='main-ko-wiedereroeffnung-" + "f".repeat(64) + "' where id='synthetic-ordinary'", "audit-unveraenderlich"));
+    sql("update public.helmut_store set data='{\"ok\":true}'::jsonb where id='synthetic-ordinary'", "service_role");
+    sql("delete from public.helmut_store where id='synthetic-ordinary'", "service_role");
+    check("Auditwache blockiert keine regulaere Store-Aenderung", sql("select count(*) from public.helmut_store where id='synthetic-ordinary'") === "0");
+    check("Audit ist fuer Dienstrolle gegen Aenderung, Umbenennung und Loeschung geschuetzt",
+      failSql(`update public.helmut_store set data='{}'::jsonb where id=${eventId("vg-a")}`,"audit-unveraenderlich")
+      && failSql(`update public.helmut_store set id='synthetic-renamed' where id=${eventId("vg-a")}`,"audit-unveraenderlich")
+      && failSql(`delete from public.helmut_store where id=${eventId("vg-a")}`,"audit-unveraenderlich"));
+    const auditVorFremdrolle = sql(`select data::text from public.helmut_store where id=${eventId("vg-a")}`);
+    const ohneMutation = (statement, role) => {
+      try { return sql(statement + " returning id",role) === ""; }
+      catch (err) { return /permission denied|row-level security/.test(String(err.stderr || err.message)); }
+    };
+    check("anon und authenticated koennen Audit nicht aendern, umbenennen oder loeschen",
+      ["anon","authenticated"].every(role =>
+        ohneMutation(`update public.helmut_store set data='{}'::jsonb where id=${eventId("vg-a")}`,role)
+        && ohneMutation(`update public.helmut_store set id='synthetic-renamed' where id=${eventId("vg-a")}`,role)
+        && ohneMutation(`delete from public.helmut_store where id=${eventId("vg-a")}`,role))
+      && sql(`select data::text from public.helmut_store where id=${eventId("vg-a")}`) === auditVorFremdrolle);
     check("identische Wiederholung ist idempotent", sql(call("vg-a",a),"service_role").includes("vg-a|0|t"));
     check("abweichende Wiederholung und erneuter alter Abschluss fail closed", failSql(call("vg-a",a,"admin-test",token,"anderer Grund"),"wiederholung-abweichend") && failSql("select * from public.helmut_vorgang_abschliessen('vg-a','neuer Beleg')","historische-spur-geschuetzt"));
     check("fremde Familie bleibt unveraendert", binding("vg-b") === b);
@@ -148,7 +169,9 @@ async function main() {
     check("bereits geloeschter Vorgang fail closed", failSql(call("vg-deleted",deleted),"ziel-oder-abschluss-abweichung"));
     const eventBefore = sql(`select data::text from public.helmut_store where id=${eventId("vg-a")}`);
     P.psql(cfg, db, null, { datei: require("node:path").join(P.ROOT,"supabase/migrations/rollback_20261228160000_ko_wiedereroeffnung.sql") });
-    check("Rollback behaelt Audit und Spurwache", sql(`select data::text from public.helmut_store where id=${eventId("vg-a")}`) === eventBefore && failSql("select * from public.helmut_vorgang_abschliessen('vg-a','ueberschreiben')","historische-spur-geschuetzt"));
+    check("Rollback behaelt Audit und beide Spurwachen", sql(`select data::text from public.helmut_store where id=${eventId("vg-a")}`) === eventBefore
+      && failSql(`delete from public.helmut_store where id=${eventId("vg-a")}`,"audit-unveraenderlich")
+      && failSql("select * from public.helmut_vorgang_abschliessen('vg-a','ueberschreiben')","historische-spur-geschuetzt"));
     console.log(`PASS ${pass} FAIL ${fail}`);
     if (fail) process.exitCode = 1;
   } finally { if (created) P.datenbankEntfernen(cfg,db); }
