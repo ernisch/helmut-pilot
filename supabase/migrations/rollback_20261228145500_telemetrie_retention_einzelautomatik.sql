@@ -2,6 +2,9 @@
 -- erhalten, damit ein erneutes Up dieselbe Berliner Tagesgrenze nicht zurücksetzt.
 -- Der Rückweg stellt keine gelöschten Zeilen aus einer Sicherung wieder her.
 begin;
+drop function public.helmut_telemetrie_deploy_ausfuehren(uuid, text, text);
+drop function public.helmut_telemetrie_deploy_reservieren(text, text);
+drop function public.helmut_telemetrie_deploy_sperren();
 drop function public.helmut_telemetrie_retention_ausfuehren(uuid);
 drop function public.helmut_telemetrie_retention_reserviere();
 -- Erst nach Rücknahme der App-Anbindung. Ungeklärte Arbeitsmarker bleiben.

@@ -1,4 +1,4 @@
--- Lokaler Kandidat. Die Dienst-RPC bleibt ohne vollständigen Betriebsruhebeleg geschlossen.
+-- Die App-Dienstrolle bleibt gesperrt. Der Host-Zugang ist separat zu binden.
 begin;
 
 create schema if not exists helmut_telemetrie_retention;
@@ -16,6 +16,27 @@ create table if not exists helmut_telemetrie_retention.tageslauf (
 );
 alter table helmut_telemetrie_retention.tageslauf enable row level security;
 revoke all on helmut_telemetrie_retention.tageslauf from public, anon, authenticated, service_role;
+alter table helmut_telemetrie_retention.tageslauf
+  add column if not exists deploy_revision text,
+  add column if not exists deploy_instanz text,
+  add column if not exists deploy_widerrufen_at timestamptz;
+
+-- Eine Funktionsrolle ohne Login oder Datenrechte. Erst die separat
+-- geprüfte, eng begrenzte Host-Identität darf Mitglied werden.
+do $$
+begin
+  if not exists (select from pg_catalog.pg_roles where rolname = 'helmut_telemetrie_deploy') then
+    create role helmut_telemetrie_deploy nologin noinherit;
+  end if;
+  if exists (select from pg_catalog.pg_roles where rolname = 'helmut_telemetrie_deploy'
+      and (rolcanlogin or rolinherit or rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls))
+    or pg_catalog.pg_has_role('service_role', 'helmut_telemetrie_deploy', 'member')
+    or pg_catalog.pg_has_role('anon', 'helmut_telemetrie_deploy', 'member')
+    or pg_catalog.pg_has_role('authenticated', 'helmut_telemetrie_deploy', 'member') then
+    raise exception 'telemetrie-deploy-rolle-nicht-isoliert';
+  end if;
+end
+$$;
 
 create function helmut_telemetrie_retention.berliner_fenster(p_zeit timestamptz)
 returns date language sql stable set search_path = pg_catalog as $$
@@ -25,7 +46,9 @@ returns date language sql stable set search_path = pg_catalog as $$
 $$;
 
 create function helmut_telemetrie_retention.schliesse_ausserhalb_fenster()
-returns trigger language plpgsql set search_path = pg_catalog as $$
+-- Der verzögerte Trigger läuft nach Rückkehr aus dem Definer-RPC. Der
+-- Aufrufer erhält weiterhin keinen Zugriff auf das private Schema.
+returns trigger language plpgsql security definer set search_path = pg_catalog as $$
 begin
   if new.tag is distinct from helmut_telemetrie_retention.berliner_fenster(clock_timestamp()) then
     raise exception 'telemetrie-retention-fenster-verlassen';
@@ -35,7 +58,8 @@ end
 $$;
 
 create constraint trigger telemetrie_retention_fenster
-  after insert or update on helmut_telemetrie_retention.tageslauf
+  after insert or update of tag, ticket, reserviert_at, abgeschlossen_at, geloescht,
+    suchstand_zeit, suchstand_id, deploy_revision, deploy_instanz on helmut_telemetrie_retention.tageslauf
   deferrable initially deferred for each row
   execute function helmut_telemetrie_retention.schliesse_ausserhalb_fenster();
 
@@ -262,6 +286,72 @@ begin
   return query select r.grund, r.geloescht from helmut_telemetrie_retention.ausfuehren(p_ticket) r;
 end
 $$;
+
+-- Der Host hält deploy.lock über Beobachtung, beide Aufrufe und Quittung.
+-- Auch ein brüchiger Transport kann den Wechsel erst nach bestätigtem
+-- Entzug am gleichen Advisory Lock fortsetzen. Der Tagesstand bleibt.
+create function public.helmut_telemetrie_deploy_sperren()
+returns boolean language plpgsql security definer set search_path = pg_catalog as $$
+begin
+  if current_setting('transaction_isolation') <> 'read committed'
+    or not pg_try_advisory_xact_lock(7420261228::bigint) then return false; end if;
+  update helmut_telemetrie_retention.tageslauf
+    set deploy_widerrufen_at = clock_timestamp()
+    where tag = (clock_timestamp() at time zone 'Europe/Berlin')::date
+      and deploy_revision is not null and deploy_widerrufen_at is null and abgeschlossen_at is null;
+  return true;
+end
+$$;
+
+create function public.helmut_telemetrie_deploy_reservieren(p_revision text, p_instanz text)
+returns table(grund text, ticket uuid) language plpgsql security definer set search_path = pg_catalog as $$
+declare
+  v_tag date := helmut_telemetrie_retention.berliner_fenster(clock_timestamp());
+  v_grund text;
+  v_ticket uuid;
+begin
+  if p_revision is null or p_revision !~ '^[0-9a-f]{40}$'
+    or p_instanz is null or p_instanz !~ '^[0-9a-f]{64}$' then
+    return query select 'deckung-unbestaetigt', null::uuid; return;
+  end if;
+  if v_tag is null then return query select 'ausserhalb-fenster', null::uuid; return; end if;
+  if not pg_try_advisory_xact_lock(7420261228::bigint) then
+    return query select 'verarbeitung-aktiv', null::uuid; return;
+  end if;
+  if exists (select from helmut_telemetrie_retention.tageslauf where tag = v_tag) then
+    return query select 'bereits-reserviert', null::uuid; return;
+  end if;
+  select r.grund, r.ticket into strict v_grund, v_ticket from helmut_telemetrie_retention.reserviere() r;
+  if v_ticket is not null then
+    update helmut_telemetrie_retention.tageslauf l
+      set deploy_revision = p_revision, deploy_instanz = p_instanz where l.ticket = v_ticket;
+  end if;
+  return query select v_grund, v_ticket;
+end
+$$;
+
+create function public.helmut_telemetrie_deploy_ausfuehren(p_ticket uuid, p_revision text, p_instanz text)
+returns table(grund text, geloescht integer) language plpgsql security definer set search_path = pg_catalog as $$
+begin
+  if not pg_try_advisory_xact_lock(7420261228::bigint) then
+    return query select 'verarbeitung-aktiv', 0; return;
+  end if;
+  if not exists (select from helmut_telemetrie_retention.tageslauf
+      where tag = helmut_telemetrie_retention.berliner_fenster(clock_timestamp()) and ticket = p_ticket
+        and deploy_revision = p_revision and deploy_instanz = p_instanz and deploy_widerrufen_at is null
+        and clock_timestamp() < reserviert_at + interval '1 minute') then
+    return query select 'ticket-unwirksam', 0; return;
+  end if;
+  return query select r.grund, r.geloescht from helmut_telemetrie_retention.ausfuehren(p_ticket) r;
+end
+$$;
+
+revoke all on function public.helmut_telemetrie_deploy_sperren(),
+  public.helmut_telemetrie_deploy_reservieren(text, text),
+  public.helmut_telemetrie_deploy_ausfuehren(uuid, text, text) from public, anon, authenticated, service_role;
+grant execute on function public.helmut_telemetrie_deploy_sperren(),
+  public.helmut_telemetrie_deploy_reservieren(text, text),
+  public.helmut_telemetrie_deploy_ausfuehren(uuid, text, text) to helmut_telemetrie_deploy;
 
 revoke all on all functions in schema helmut_telemetrie_retention from public, anon, authenticated, service_role;
 revoke all on function public.helmut_telemetrie_retention_reserviere() from public, anon, authenticated, service_role;

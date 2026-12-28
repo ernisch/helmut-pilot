@@ -210,7 +210,7 @@ jobs:
                 pull_request|push)
                   HELMUT_TEST_RETENTION_UHR="$HELMUT_QUELLEN_DB_UHR" \
                     node scripts/lokal.js scripts/retention-telemetrie-datenbank-test.js | tee "${HELMUT_QUELLEN_PRUEFBERICHT%/*}/telemetrie-retention.txt"
-                  grep -Fxq "PASS 13  FAIL 0" "${HELMUT_QUELLEN_PRUEFBERICHT%/*}/telemetrie-retention.txt"
+                  grep -Fxq "PASS 15  FAIL 0" "${HELMUT_QUELLEN_PRUEFBERICHT%/*}/telemetrie-retention.txt"
                   ;;
                 workflow_dispatch) ;;
                 *) exit 1 ;;

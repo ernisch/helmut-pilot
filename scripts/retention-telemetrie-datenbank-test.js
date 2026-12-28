@@ -16,6 +16,9 @@ const quelle = "synthetisch-amtlich";
 const job = "12340000-0000-4000-8000-000000000001";
 const up = "20261228145500_telemetrie_retention_einzelautomatik.sql";
 const uhr = process.env.HELMUT_TEST_RETENTION_UHR;
+const deployRolle = "helmut_telemetrie_deploy";
+const revision = "a".repeat(40);
+const instanz = "b".repeat(64);
 
 function verschluesseltesAbbild(daten, ziel) {
   const schluessel = crypto.randomBytes(32);
@@ -44,7 +47,13 @@ async function main() {
   let pass = 0;
   const belegt = text => { pass += 1; console.log("PASS " + text); };
   const zeit = (s, datenbank = db) => {
-    fs.writeFileSync(uhr, s + "\n");
+    // libfaketime liest auch im Hintergrund. Atomar ersetzen, damit es
+    // während des Uhrwechsels keinen leeren Zwischenstand sieht.
+    const naechsteZeit = path.join(pruefbereich, "uhr");
+    const modus = fs.statSync(uhr).mode & 0o777;
+    fs.writeFileSync(naechsteZeit, s + "\n", { mode: modus, flag: "wx" });
+    fs.chmodSync(naechsteZeit, modus);
+    fs.renameSync(naechsteZeit, uhr);
     assert.equal(H.psql(konfig, datenbank,
       "select to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD HH24:MI:SS')"), s);
   };
@@ -56,6 +65,16 @@ async function main() {
     return wert;
   };
   const ausfuehren = wert => psql(`select * from ${privateSchema}.ausfuehren('${wert}'::uuid)`);
+  const deployReservierung = `select * from public.helmut_telemetrie_deploy_reservieren('${revision}','${instanz}');`;
+  const deployAusfuehrung = (wert, sha = revision, bindung = instanz) =>
+    `select * from public.helmut_telemetrie_deploy_ausfuehren('${wert}','${sha}','${bindung}');`;
+  const deploySperre = "select public.helmut_telemetrie_deploy_sperren();";
+  const deployTicket = () => {
+    const [grund, wert] = asRole(deployRolle, deployReservierung).split("|");
+    assert.equal(grund, "reserviert");
+    assert.match(wert, /^[0-9a-f-]{36}$/);
+    return wert;
+  };
   const start = weg => asRole("service_role", `select * from public.helmut_betriebsarbeit_beginne('${weg}')`);
   const arbeitBeenden = (weg, zugang, falscherToken) => {
     const [kennung, token] = zugang.split("|");
@@ -126,6 +145,16 @@ async function main() {
         and not has_schema_privilege('service_role', '${privateSchema}', 'usage')
         and not has_table_privilege('service_role', '${privateSchema}.tageslauf', 'insert,update,delete')
     `), "t");
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      assert.equal(psql(`select not pg_has_role('${role}','${deployRolle}','member')
+        and not has_function_privilege('${role}','public.helmut_telemetrie_deploy_sperren()','execute')
+        and not has_function_privilege('${role}','public.helmut_telemetrie_deploy_reservieren(text,text)','execute')
+        and not has_function_privilege('${role}','public.helmut_telemetrie_deploy_ausfuehren(uuid,text,text)','execute')`), "t");
+    }
+    assert.equal(psql(`select not rolcanlogin and not rolbypassrls
+      and not has_table_privilege(oid,'public.source_crawl_telemetry','select,delete')
+      and not has_schema_privilege(oid,'${privateSchema}','usage')
+      from pg_roles where rolname='${deployRolle}'`), "t");
     belegt("Öffentliche Dienst-RPC bleibt bei unbelegter Laufdeckung geschlossen und private Helfer bleiben unzugänglich");
 
     // Ab hier nur der nicht freigegebene DB-Kern als lokaler Eigentümer.
@@ -208,7 +237,7 @@ async function main() {
       child.stdout.on("data", chunk => { text += chunk; });
       child.stderr.resume();
       const beendet = once(child, "exit");
-      child.stdin.end(`select grund,ticket from ${privateSchema}.reserviere();\n`);
+      child.stdin.end(`set role ${deployRolle};\n${deployReservierung}\n`);
       return beendet.then(([code]) => { assert.equal(code, 0); return text.trim(); });
     };
     const alleteilnehmer = await Promise.all([parallel(), parallel()]);
@@ -216,8 +245,11 @@ async function main() {
     assert.match(alleteilnehmer.find(r => !r.startsWith("reserviert|")), /^(verarbeitung-aktiv|bereits-reserviert)\|$/);
     const einmal = alleteilnehmer.find(r => r.startsWith("reserviert|")).split("|")[1];
     assert.equal(reserviere(), "bereits-reserviert|");
-    assert.equal(ausfuehren(einmal), "geloescht|1");
-    assert.equal(ausfuehren(einmal), "ticket-unwirksam|0");
+    assert.equal(asRole(deployRolle, deployAusfuehrung(crypto.randomUUID())), "ticket-unwirksam|0");
+    assert.equal(asRole(deployRolle, deployAusfuehrung(einmal, "c".repeat(40))), "ticket-unwirksam|0");
+    assert.equal(asRole(deployRolle, deployAusfuehrung(einmal, revision, "c".repeat(64))), "ticket-unwirksam|0");
+    assert.equal(asRole(deployRolle, deployAusfuehrung(einmal)), "geloescht|1");
+    assert.equal(asRole(deployRolle, deployAusfuehrung(einmal)), "ticket-unwirksam|0");
     assert.equal(psql(`select count(*) from public.source_crawl_telemetry where ${ziel}`), "0");
     assert.equal(psql("select count(*) from public.source_crawl_telemetry"), "5");
     assert.equal(psql("select count(*) from public.source_crawl_telemetry where created_at >= clock_timestamp()-interval '720 hours'"), "2");
@@ -360,6 +392,41 @@ async function main() {
     assert.equal(psql("select count(*) from public.source_crawl_telemetry where planned_process='global'"), "64");
     assert.equal(psql("select count(*) from public.source_crawl_telemetry where planned_process='source_fetch'"), "0");
     belegt("Die begrenzte Suche erreicht die passende 65. Zeile trotz Zeitgleichheit und abgebrochenem Folgelauf");
+
+    zeit("2027-01-08 09:00:00");
+    const vorWechsel = deployTicket();
+    zeit("2027-01-08 09:01:00");
+    assert.equal(asRole(deployRolle, deployAusfuehrung(vorWechsel)), "ticket-unwirksam|0");
+    zeit("2027-01-08 11:00:00");
+    assert.equal(asRole(deployRolle, deploySperre), "t");
+    zeit("2027-01-08 09:00:00");
+    assert.equal(asRole(deployRolle, deployAusfuehrung(vorWechsel)), "ticket-unwirksam|0");
+    const alt = altesStartrecht();
+    alt();
+    assert.equal(asRole(deployRolle, deployReservierung), "bereits-reserviert|");
+    belegt("Widerruf vor Altstart sperrt auch ein verspätetes gültiges Ticket, Tageskontingent bleibt belegt");
+
+    zeit("2027-01-09 09:00:00");
+    const vorAbbruch = deployTicket();
+    const lauf = nebenverbindung();
+    const endeAbbruch = once(lauf, "exit");
+    try {
+      lauf.stderr.resume();
+      const offen = quittung(lauf, endeAbbruch, "TEST_DEPLOY_OFFEN");
+      lauf.stdin.write(`set role ${deployRolle};\nbegin;\n${deployAusfuehrung(vorAbbruch)}\n\\echo TEST_DEPLOY_OFFEN\n`);
+      assert.match(await offen, /^kein-sicherer-kandidat\|0/m);
+      assert.equal(asRole(deployRolle, deploySperre), "f");
+      assert.equal(start("ausgabe"), "");
+    } finally {
+      // EOF ohne Commit simuliert einen getrennten abgebrochenen DB-Client.
+      lauf.stdin.end();
+      assert.equal((await endeAbbruch)[0], 0);
+    }
+    assert.equal(asRole(deployRolle, deploySperre), "t");
+    assert.equal(asRole(deployRolle, deployAusfuehrung(vorAbbruch)), "ticket-unwirksam|0");
+    const nachAbbruch = altesStartrecht();
+    nachAbbruch();
+    belegt("Offene Ausführung sperrt Arbeitsaufnahme und Wechselquittung; Verbindungsabbruch und Widerruf geben den Rückweg frei");
   } finally {
     H.datenbankEntfernen(konfig, restore);
     H.datenbankEntfernen(konfig, db);
