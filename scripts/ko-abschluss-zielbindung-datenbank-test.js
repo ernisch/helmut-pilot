@@ -266,6 +266,14 @@ async function main() {
       const concurrent=`set role service_role; ${eins(b.vorgang,'false',lit(bt))}`;
       const parallel=await Promise.all([startePsql(env,concurrent).promise,startePsql(env,concurrent).promise]);
       check('Gleichzeitige Aufrufe schliessen Familie hoechstens einmal',parallel.every(x=>x.code===0) && parallel.reduce((n,x)=>n+JSON.parse(x.out).length,0)===1 && geschlossen(b.vorgang)===1);
+      const wrapper=psql("select pg_get_functiondef('public.helmut_ko_automatisch_abschliessen(boolean,integer,text)'::regprocedure)");
+      const legacy=gruppe('c-altaufruf','349004');
+      const unbewiesen=familie('d-alt-ohne-beleg',{raw:dipRaw('d-alt-ohne-beleg',[{id:'349005',titel:'synthetisch',vorgangstyp:'Kleine Anfrage'}])});
+      const oldPreview=await rpc(true,1);
+      check('Altaufruf Trockenlauf unter neuem Wrapper ist lesend und zielgerecht',wrapper.includes('ko_abschluss_kern') && oldPreview.length===1 && oldPreview[0].vorgang_id===legacy.vorgang && aktiv(legacy.vorgang)===1 && aktiv(unbewiesen.vorgang)===1);
+      const oldWrite=await rpc(false,1);
+      check('Altaufruf unter neuem Wrapper schliesst nur belegte Familie',oldWrite.length===1 && oldWrite[0].vorgang_id===legacy.vorgang && geschlossen(legacy.vorgang)===1 && aktiv(unbewiesen.vorgang)===1 && psql("select pg_get_functiondef('public.helmut_ko_automatisch_abschliessen(boolean,integer,text)'::regprocedure)")===wrapper);
+      check('Altaufruf bleibt fuer fremde Rollen gesperrt',['anon','authenticated'].every(role=>!psqlFehler("select * from public.helmut_ko_automatisch_abschliessen(true,1,'main')",{role}).ok));
       P.psql(cfg,db,null,{datei:path.join(P.ROOT,'supabase/migrations/rollback_20261228210000_ko_abschluss_zielbindung.sql')});
       check('Rueckweg stellt alte Schnittstelle her und erhaelt Abschluesse',psql("select to_regprocedure('helmut_authz.ko_abschluss_einzelfall(text,boolean,text)') is null and to_regprocedure('helmut_authz.ko_abschluss_kern(boolean,integer,text,text,text)') is null")==='t' && Array.isArray(await rpc(true,1)) && geschlossen(a.vorgang)===1 && geschlossen(b.vorgang)===1);
     }

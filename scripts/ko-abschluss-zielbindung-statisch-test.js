@@ -12,6 +12,9 @@ assert.match(s,/ko_abschluss_kern\(p_trockenlauf,p_max_vorgaenge,p_store_id,null
 assert.match(s,/ko_abschluss_kern\(p_trockenlauf,1,'main',p_ziel,p_erwartet\)/);
 assert.match(s,/revoke all on function helmut_authz\.ko_abschluss_einzelfall\(text,boolean,text\) from public,anon,authenticated/);
 for(const marker of ['ROT: ungebundener Altpfad','Falsche oder fehlende Ziel-ID','Fremde Rollen verweigert','Geaenderte Familie','Fehlender amtlicher Endbeleg','Geaenderter Endbeleg','Historische Abschlussspur','Gesperrtes Ziel','Gueltiges Ziel']) assert.ok(test.includes(marker),marker);
+for(const marker of ['Altaufruf Trockenlauf unter neuem Wrapper','Altaufruf unter neuem Wrapper schliesst nur belegte Familie','Altaufruf bleibt fuer fremde Rollen gesperrt']) assert.ok(test.includes(marker),marker);
+assert.ok(test.indexOf('Altaufruf unter neuem Wrapper schliesst nur belegte Familie') < test.indexOf("rollback_20261228210000_ko_abschluss_zielbindung.sql"));
+assert.ok(!test.includes('20261225235500_ko_automatischer_abschluss.sql'), 'Altaufrufer-Test darf den Wrapper nicht mit alter Migration überschreiben');
 console.log('PASS Zielbindung: Struktur, Sperrfolge und synthetische Testeintritte (statisch)');
 const old=fs.readFileSync('supabase/migrations/20261225235500_ko_automatischer_abschluss.sql','utf8');
 const rollback=fs.readFileSync('supabase/migrations/rollback_20261228210000_ko_abschluss_zielbindung.sql','utf8');
