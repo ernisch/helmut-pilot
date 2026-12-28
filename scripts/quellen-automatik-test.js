@@ -251,6 +251,131 @@ async function main() {
       false, "Die zweite 02:15-Uhr-Stunde übernimmt keinen Status aus der ersten");
   });
 
+  await check("Berliner Weihnachtsfeiertag und Wochenende trennen Leerlauf, Pflichtlücke und Ausgabestand", async () => {
+    const { betreibe } = require("../worker");
+    const monitor = require("../lib/helmut/betriebsmonitor");
+    const leerlauf = require("../lib/helmut/quellen-leerlauf");
+    const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
+    const versorgung = require("../lib/helmut/quellen-versorgungsstand");
+    const commit = "a".repeat(40), instanz = "1".repeat(12);
+    const prozessStartMs = Date.parse("2026-12-24T20:00:00+01:00");
+    const env = { ...ENV, HELMUT_SOURCE_MODE: "", HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_EXEC_LOCATION: "hetzner-de",
+      HELMUT_COMMIT_SHA: commit };
+    const w = welt();
+    w.env = env;
+    w.plaene = new Map();
+    w.verbraucht = 1;
+    let istwert, laeufe, abbruch, geschrieben = 0;
+    const iso = ms => new Date(ms).toISOString();
+    const request = async (pfad, opts = {}) => {
+      const url = new URL(pfad, "https://fixture.invalid");
+      if (url.pathname === "/rest/v1/helmut_jobs") {
+        assert.equal(opts.method, "GET");
+        assert.match(url.searchParams.get("or") || "", /status\.eq\.wartend/);
+        assert.ok(url.searchParams.get("or").includes("due_at.lte." + iso(w.now())));
+        return w.faellig;
+      }
+      assert.equal(url.pathname, "/rest/v1/helmut_store");
+      if (opts.method === "GET") return istwert ? [istwert] : [];
+      const body = JSON.parse(opts.body);
+      if (opts.method === "PATCH") {
+        if (!istwert) return [];
+        assert.match(url.searchParams.get("or") || "", /data->>slot\.lt\./);
+        assert.ok(body.data.slot > istwert.data.slot, "Jeder gespeicherte Leertick hat einen neuen UTC-Slot");
+      } else {
+        assert.equal(opts.method, "POST");
+        assert.equal(istwert, undefined, "Nur der erste Slot braucht den Insert");
+      }
+      istwert = { id: body.id || istwert.id, data: body.data, updated_at: body.data.beobachtetAm };
+      geschrieben++;
+      return [{ id: istwert.id }];
+    };
+    const beobachte = async ({ beleg = true, release = commit, pruefeBedarf = () => w.pruefe(env, true) } = {}) =>
+      (await monitor.lese({
+        now: new Date(w.now()),
+        storage: { verstehenKennzahlen: async () => ({ verfuegbar: true, zustaende: [] }),
+          readAuthStore: async () => ({ systemErrors: [] }), supabaseRequest: async () => [] },
+        leseQueue: async () => ({ verfuegbar: true, motor: { aktiv: true }, zustand: "gruen",
+          kennzahlen: { abgelaufeneLeases: 0, endgueltigFehler: 0 }, blockiert: { anzahl: 0 } }),
+        leseLauf: async () => ({ ok: true, laeufe }),
+        leseQuellenleerlauf: jetztMs => leerlauf.bestaetigt({ jetztMs, leseZeit: w.now, env, request, pruefe: pruefeBedarf,
+          leseWorker: () => beleg ? { version: 1, commit: release, instanz, gestartetMs: prozessStartMs,
+            beobachtetMs: jetztMs - 1000 } : null })
+      })).befunde;
+    const alarm = ["quellenlauf-veraltet"];
+    for (const [tag, wochentag] of [["2026-12-25", "Freitag"], ["2026-12-26", "Samstag"], ["2026-12-27", "Sonntag"]]) {
+      const termine = ["07:30:07", "07:45:06"].map(uhr => Date.parse(tag + "T" + uhr + "+01:00"));
+      const vorher = tag + "T05:30:00+01:00";
+      laeufe = { "warteschlange-crawl": { startedAt: vorher, createdAt: tag + "T05:31:00+01:00",
+        status: "success", abschlussUnauffaellig: true }, "warteschlange-pipeline": null };
+      w.laeufe = [tagesLauf("kalender-" + tag, Date.parse(vorher))];
+      w.plaene.set(tag, planFertig());
+      let slot = 0;
+      w.setze(termine[slot]);
+      assert.equal(new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: "Europe/Berlin" }).format(w.now()), wochentag);
+      assert.equal(tagesbetrieb.betriebstag(w.now()).tag, tag);
+      assert.deepEqual(await beobachte(), alarm, "Vor dem ersten neuen Tagesbeleg bleibt der Alarm");
+      abbruch = new AbortController();
+      await betreibe({
+        signal: abbruch.signal, jetzt: w.now,
+        lauf: () => w.gate(() => assert.fail("Kein Abruf bei bestätigtem Ausbleiben neuer Arbeit"), null, true),
+        speichereQuellenstatus: args => leerlauf.schreibe({ ...args, env, request, instanz, prozessStartMs }),
+        retention: async () => assert.fail("Keine Retention"), koAbschluss: async () => assert.fail("Kein KO-Abschluss"),
+        log: () => {}, pause: async () => {
+          assert.equal(istwert.data.entscheidung, "automatik-erledigt");
+          assert.equal(istwert.data.beobachtetAm, iso(termine[slot]));
+          w.weiter(2000);
+          assert.deepEqual(await beobachte(), [], "Ein frischer Leertick entkräftet den Quellenalarm");
+          assert.deepEqual(await beobachte({ beleg: false }), alarm, "Fehlende Worker-Identität hält den Alarm");
+          assert.deepEqual(await beobachte({ release: "b".repeat(40) }), alarm, "Fremde Worker-Version hält den Alarm");
+          if (++slot === termine.length) abbruch.abort();
+          else w.setze(termine[slot]);
+        }
+      });
+      assert.equal(slot, termine.length);
+    }
+    assert.equal(geschrieben, 6);
+    assert.equal(w.arbeit, 0);
+    assert.equal(w.reservierungen, 0);
+
+    const tag = "2026-12-27", schnitt = tagesbetrieb.zeiten(w.now()).redaktionsschluss;
+    const quelle = { id: "pflicht-kalender" }, dueAt = iso(schnitt - 15 * 60_000);
+    const pflicht = { jobType: "source_fetch", priority: 35, idempotencyKey: quelle.id,
+      tenantId: null, dueAt, payload: { art: "geteilt", quelle } };
+    const row = { id: "00000000-0000-4000-8000-000000000075", status: "wartend", job_type: "source_fetch",
+      idempotency_key: quelle.id, tenant_id: null, first_due_at: dueAt, due_at: dueAt, payload: pflicht.payload };
+    w.faellig = w.offen = [row];
+    assert.deepEqual(await beobachte({ pruefeBedarf: () => ({ erlaubt: false, grund: "automatik-erledigt" }) }),
+      alarm, "Ein erst nach dem Automatikentscheid sichtbarer Pflichtauftrag hält den Alarm");
+
+    const profile = { id: "kalender-isoliert", fullName: "Synthetisches Testprofil", parliamentType: "Bundestag" };
+    const stand = await versorgung.lese({ mandat: profile.id, jetztMs: w.now(), quellenBis: schnitt, env, deps: {
+      planungsrest: { lesen: async planTag => {
+        assert.equal(planTag, tag);
+        return { zustand: "fertig", auftraege: [pflicht] };
+      } },
+      request: async pfad => {
+        assert.match(decodeURIComponent(pfad), /idempotency_key=in\.\("pflicht-kalender"\)/);
+        return [row];
+      }
+    } });
+    assert.equal(stand.zustand, "offen");
+    assert.deepEqual(stand.pflichtAbrufabdeckung, { geplant: 1, bestaetigt: 0, geliefert: 0 });
+    const fachstand = require("../lib/helmut/briefingContract").buildCurrentHelmutState({ profile, now: new Date(w.now()), versorgung: stand });
+    assert.equal(fachstand.emptyState.kind, "gap");
+    const alterStand = "2026-12-26T18:05:00+01:00";
+    const source = { name: "Synthetische Quelle", url: "https://example.invalid/dokument/1", linkType: "direct", publishedAt: alterStand };
+    const html = require("./lib/briefing-ansichten")({
+      currentHelmutState: fachstand, reason: "tagespaket-fehlt",
+      vortagBriefing: { erzeugtAm: alterStand, items: [{ id: "vg-kalender", vorgangId: "vg-kalender",
+        title: "Belegter Stand vom Feiertag", decision: "Beobachten", summary: "Synthetischer Altstand.",
+        primarySource: source, sources: [source] }] }
+    }, iso(w.now()), profile).html.briefing;
+    assert.match(html, /data-ui-stand[\s\S]*?Stand: gestern, 18:05 Uhr/);
+    assert.match(html, /Belegter Stand vom Feiertag/);
+    assert.doesNotMatch(html, /Stand: heute|kein neuer Tagesanlass|nichts Neues|keine neuen (?:Vorgänge|Meldungen)|ruhiger Tag|pflicht-kalender/i);
+  });
+
   await check("Berliner Betriebstag bildet 23:15/23:30/23:45 UTC als 00:15/00:30/00:45 Berlin", async () => {
     const { betriebstag } = require("../lib/helmut/quellen-tagesbetrieb");
     for (const [utc, tag, gestern, morgen, start] of [
