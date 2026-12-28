@@ -260,65 +260,64 @@ function fakeStorage(overrides = {}) {
   }
 
   {
-    const bearbeitet = [];
-    const storage = fakeStorage({
-      helmutRetentionBereinigen: async (opts) => {
-        bearbeitet.push(opts.klasse);
-        if (opts.klasse === "knowledge_objects") {
-          const e = new Error("token=SUPERSECRET untersuchung politischer inhalt");
-          e.name = "RetentionDbError";
-          throw e;
-        }
-        return { trockenlauf: false, klasse: opts.klasse, kandidaten: 0, geloescht: 0, grenze: null };
-      },
-      helmutJobsBereinigen: async (opts) => ({ trockenlauf: false, betroffen: 0, geloescht: 0, geschuetzt: 0, grenze: null })
-    });
+    const autoEnv = { HELMUT_RETENTION_AUTO: "on", HELMUT_RETENTION_EXECUTE: "on" };
+    const jetzt = Date.UTC(2026, 11, 25, 9);
+    const ticket = "12345678-0000-0000-0000-000000000001";
+    const reserviere = "/rest/v1/rpc/helmut_telemetrie_retention_reserviere";
+    const ausfuehren = "/rest/v1/rpc/helmut_telemetrie_retention_ausfuehren";
+    const anfragen = [];
+    let antworten = [];
     let gemeldet = null, webhook = null;
-    const jetzt = Date.UTC(2026, 11, 25, 1, 0);
-    const r = await L.autoLauf({
-      jetztMs: jetzt, deadlineMs: jetzt + 60000,
-      env: { HELMUT_RETENTION_AUTO: "on", HELMUT_RETENTION_EXECUTE: "on" },
-      deps: {
-        storage,
-        now: () => jetzt,
+    const storage = {
+      async supabaseRequest(pfad, options) {
+        anfragen.push({ pfad, method: options.method, args: JSON.parse(options.body) });
+        const antwort = antworten.shift();
+        if (antwort instanceof Error) throw antwort;
+        return [antwort];
+      }
+    };
+    const lauf = (opts = {}) => L.autoLauf({
+      jetztMs: jetzt, env: autoEnv, deps: {
+        storage, now: () => jetzt,
         recordSystemError: async (e) => { gemeldet = e; },
         deliverWebhook: async (bericht) => { webhook = bericht; return { sent: true }; }
-      },
-      log: () => {}
+      }, log: () => {}, ...opts
     });
-    check("Fehler im Batch bricht sicheren Lauf ab", r.versucht === true && r.ok === false);
-    check("Nach dem Fehler wird keine weitere Klasse bearbeitet",
-      bearbeitet.includes("knowledge_objects") && !bearbeitet.includes("raw_documents"));
-    check("Serverfehler-Meldung enthält keine Rohdaten/Secrets",
-      gemeldet && gemeldet.scope === "server"
-      && /^speicher-retention-fehlgeschlagen:[a-z_]+:[A-Za-z0-9-]+$/.test(gemeldet.message)
-      && !/SUPERSECRET|politischer/.test(gemeldet.message), JSON.stringify(gemeldet));
-    check("Monitoring-Webhook erhält nur festen Text und Befundcode",
-      webhook && webhook.ok === false && webhook.healthBlockers.includes("speicher-retention-fehler")
-      && !/SUPERSECRET|politischer/.test(JSON.stringify(webhook)));
-  }
+    const aus = await lauf({ env: {} });
+    const frueh = await lauf({ jetztMs: jetzt - 1 });
+    check("Automatik bei fehlenden Flags und vor dem Fenster ohne RPC", anfragen.length === 0
+      && aus.grund === "auto-aus" && frueh.grund === "ausserhalb-telemetriefenster");
+    check("Automatik wartet auf beide Flags", !L.autoErlaubt({ HELMUT_RETENTION_AUTO: "on" }, jetzt)
+      && L.autoErlaubt(autoEnv, jetzt));
 
-  {
-    const storage = fakeStorage();
-    const r1 = await L.autoLauf({ jetztMs: Date.UTC(2026, 11, 25, 1, 0), env: {}, deps: { storage } });
-    check("Automation default AUS", r1.versucht === false && r1.grund === "auto-aus");
-    const r2 = await L.autoLauf({ jetztMs: Date.UTC(2026, 11, 25, 6, 0),
-      env: { HELMUT_RETENTION_AUTO: "on", HELMUT_RETENTION_EXECUTE: "on" }, deps: { storage } });
-    check("Automation im Morgenfenster AUS", r2.versucht === false && r2.grund === "ausserhalb-nachtfenster");
-    check("automation ohne Execute AUS", L.autoErlaubt({ HELMUT_RETENTION_AUTO: "on" }, Date.UTC(2026, 11, 25, 1, 0)) === false);
-    check("automation mit beiden Schaltern im Fenster erlaubt",
-      L.autoErlaubt({ HELMUT_RETENTION_AUTO: "on", HELMUT_RETENTION_EXECUTE: "on" },
-        Date.UTC(2026, 11, 25, 1, 0)) === true);
-    const storageOk = fakeStorage({
-      helmutRetentionBereinigen: async (opts) => ({ trockenlauf: false, klasse: opts.klasse,
-        kandidaten: 0, geloescht: 0, grenze: null }),
-      helmutJobsBereinigen: async (opts) => ({ trockenlauf: false, betroffen: 0, geloescht: 0, geschuetzt: 0, grenze: null })
-    });
-    const r3 = await L.autoLauf({ jetztMs: Date.UTC(2026, 11, 25, 1, 0), deadlineMs: Date.UTC(2026, 11, 25, 1, 1),
-      env: { HELMUT_RETENTION_AUTO: "on", HELMUT_RETENTION_EXECUTE: "on" },
-      deps: { storage: storageOk, now: () => Date.UTC(2026, 11, 25, 1, 0) }, log: () => {} });
-    check("Automation führt im Fenster einen ehrlichen Lauf aus", r3.versucht === true && r3.ok === true
-      && r3.ergebnis.trockenlauf === false && r3.ergebnis.fertig === true);
+    antworten = [{ grund: "deckung-unbestaetigt", ticket: null }];
+    const gesperrt = await lauf();
+    check("Unbelegte Laufdeckung stoppt vor jedem Löschaufruf", gesperrt.ergebnis?.grund === "deckung-unbestaetigt"
+      && anfragen.length === 1 && anfragen[0].pfad === reserviere);
+    anfragen.length = 0;
+    antworten = [{ grund: "verarbeitung-aktiv", ticket: null }];
+    const belegt = await lauf();
+    check("Konkurrenz ohne Reservierung lässt eine spätere Prüfung zu", belegt.ergebnis?.fertig === false
+      && anfragen.length === 1 && anfragen[0].pfad === reserviere);
+    anfragen.length = 0;
+
+    antworten = [{ grund: "reserviert", ticket }, { grund: "geloescht", geloescht: 1 }];
+    const erfolgt = await lauf({ maxZeilen: 5000 });
+    check("Automatik ruft ausschließlich zwei feste RPCs ohne manipulierbare Zeit/Klasse/Grenze auf",
+      JSON.stringify(anfragen) === JSON.stringify([
+        { pfad: reserviere, method: "POST", args: {} },
+        { pfad: ausfuehren, method: "POST", args: { p_ticket: ticket } }
+      ]) && erfolgt.ergebnis?.summe.geloescht === 1 && erfolgt.ergebnis.fertig);
+    anfragen.length = 0;
+
+    antworten = [{ grund: "reserviert", ticket }, new Error("vertraulicher Fehlertext")];
+    const unklar = await lauf();
+    check("Unklarer Schreibausgang löst keine Wiederholung oder breite Bereinigung aus",
+      unklar.versucht === true && unklar.ok === false && anfragen.length === 2);
+    check("Serverfehler und Monitoring bleiben bereinigt",
+      gemeldet && /^speicher-retention-fehlgeschlagen:[a-z_]+:[A-Za-z0-9-]+$/.test(gemeldet.message)
+      && webhook?.healthBlockers.includes("speicher-retention-fehler")
+      && !JSON.stringify([gemeldet, webhook]).includes("vertraulicher Fehlertext"));
   }
 
   {
@@ -352,49 +351,49 @@ function fakeStorage(overrides = {}) {
       delete process.env.HELMUT_RETENTION_AUTO;
       delete process.env.HELMUT_RETENTION_EXECUTE;
       const aufrufeAus = [];
-      await laufWorker([Date.UTC(2026, 11, 25, 1, 10), Date.UTC(2026, 11, 25, 1, 11)],
+      await laufWorker([Date.UTC(2026, 11, 25, 9, 10), Date.UTC(2026, 11, 25, 9, 11)],
         async () => { aufrufeAus.push(1); return { versucht: false, grund: "auto-aus" }; });
       check("Worker: Automation default AUS (kein Aufruf)", aufrufeAus.length === 0);
       process.env.HELMUT_RETENTION_AUTO = "on";
       process.env.HELMUT_RETENTION_EXECUTE = "on";
-      const naechte = [];
+      const tagslaeufe = [];
       const deadlines = [];
-      await laufWorker([Date.UTC(2026, 11, 25, 1, 10), Date.UTC(2026, 11, 25, 1, 11),
+      await laufWorker([Date.UTC(2026, 11, 25, 9, 10), Date.UTC(2026, 11, 25, 9, 11),
         Date.UTC(2026, 11, 25, 6, 10)],
       async ({ jetztMs, deadlineMs }) => {
-        naechte.push(jetztMs); deadlines.push(deadlineMs);
+        tagslaeufe.push(jetztMs); deadlines.push(deadlineMs);
         return { versucht: true, ok: true, tag: "2026-12-25", ergebnis: { fertig: true } };
       });
-      check("Worker: genau ein Lauf im Nachtfenster, kein Lauf am Morgen", naechte.length === 1,
-        `Aufrufe=${naechte.length}`);
+      check("Worker: genau ein Lauf im Telemetriefenster, kein Lauf am Morgen", tagslaeufe.length === 1,
+        `Aufrufe=${tagslaeufe.length}`);
       const knapp = [];
-      await laufWorker([Date.UTC(2026, 11, 25, 1, 14, 30), Date.UTC(2026, 11, 25, 1, 14, 40)],
+      await laufWorker([Date.UTC(2026, 11, 25, 9, 14, 30), Date.UTC(2026, 11, 25, 9, 14, 40)],
       async ({ jetztMs, deadlineMs }) => {
         knapp.push({ jetztMs, deadlineMs });
         return { versucht: true, ok: true, tag: "2026-12-25", ergebnis: { fertig: true } };
       });
       check("Worker: Budget endet vor dem nächsten Quellen-Slot",
-        knapp.length === 1 && knapp[0].deadlineMs <= Date.UTC(2026, 11, 25, 1, 15, 0) - 1000,
+        knapp.length === 1 && knapp[0].deadlineMs <= Date.UTC(2026, 11, 25, 9, 15, 0) - 1000,
         JSON.stringify(knapp));
       const ende = [];
-      await laufWorker([Date.UTC(2026, 11, 25, 2, 59, 30), Date.UTC(2026, 11, 25, 2, 59, 40)],
+      await laufWorker([Date.UTC(2026, 11, 25, 10, 59, 30), Date.UTC(2026, 11, 25, 10, 59, 40)],
       async ({ jetztMs, deadlineMs }) => {
         ende.push({ jetztMs, deadlineMs });
         return { versucht: true, ok: true, tag: "2026-12-25", ergebnis: { fertig: true } };
       });
-      check("Worker: Budget endet am Nachtfenster (04:00 Berlin)",
-        ende.length === 1 && ende[0].deadlineMs <= Date.UTC(2026, 11, 25, 3, 0, 0),
+      check("Worker: Budget endet spätestens um 12:00 Berlin",
+        ende.length === 1 && ende[0].deadlineMs <= Date.UTC(2026, 11, 25, 11, 0, 0),
         JSON.stringify(ende));
       const teil = [];
       let runde = 0;
-      await laufWorker([Date.UTC(2026, 11, 25, 1, 10), Date.UTC(2026, 11, 25, 1, 11),
-        Date.UTC(2026, 11, 25, 1, 12)],
+      await laufWorker([Date.UTC(2026, 11, 25, 9, 10), Date.UTC(2026, 11, 25, 9, 11),
+        Date.UTC(2026, 11, 25, 9, 12)],
       async () => {
         teil.push(1);
         runde += 1;
         return { versucht: true, ok: true, tag: "2026-12-25", ergebnis: { fertig: runde >= 2 } };
       });
-      check("Worker: unfertiger Nachtlauf wird im nächsten Tick fortgesetzt", teil.length === 2,
+      check("Worker: nur eine noch nicht reservierte Gelegenheit wird erneut geprüft", teil.length === 2,
         `Aufrufe=${teil.length}`);
     } finally {
       for (const [name, wert] of Object.entries(alteUmgebung)) {

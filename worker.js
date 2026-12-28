@@ -234,23 +234,22 @@ async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = co
       }
     }
     // Automatische Speicherbereinigung: default AUS (HELMUT_RETENTION_AUTO +
-    // HELMUT_RETENTION_EXECUTE), nur im Nachtfenster, nie während eines
-    // Quellen-Slots. Ein Lauf darf höchstens 60 s arbeiten und setzt im
-    // nächsten Tick idempotent fort; erst fertige oder fehlgeschlagene Tage
-    // gelten als erledigt.
+    // HELMUT_RETENTION_EXECUTE), nur 10–12 Berlin und nie während eines
+    // Quellen-Slots. Die DB reserviert den Tag dauerhaft und begrenzt auf eine
+    // Telemetriezeile. Ein unklarer Ausgang wird lokal nicht wiederholt.
     const jetztRetention = jetzt();
     const retentionFenster = require("./lib/helmut/retention").retentionFenster(jetztRetention, process.env);
     if (!signal.aborted && retentionFenster.aktiv && retentionFenster.tag !== letzterRetentionTag
         && !tagesbetrieb.quellenslot(jetztRetention)) {
       try {
-        // Zeitbudget endet am frühsten von: 60 s, Nachtfensterende (04:00 Berlin)
+        // Zeitbudget endet am frühsten von: 5 s, Fensterende (12:00 Berlin)
         // und nächstem Quellen-Slot (15-Minuten-Raster) mit 1 s Sicherheitsabstand.
         const slotMs = 15 * 60 * 1000;
         const naechsterSlot = (Math.floor(jetztRetention / slotMs) + 1) * slotMs;
         const slotEnde = naechsterSlot - 1000;
         const fensterEnde = Number.isFinite(retentionFenster.endeMs)
           ? retentionFenster.endeMs : Infinity;
-        const deadlineMs = Math.min(jetztRetention + 60000, fensterEnde, slotEnde);
+        const deadlineMs = Math.min(jetztRetention + 5000, fensterEnde, slotEnde);
         if (deadlineMs > jetztRetention) {
           const r = await retention({
             jetztMs: jetztRetention,
