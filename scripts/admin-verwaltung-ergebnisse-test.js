@@ -12,6 +12,24 @@ let passed = 0;
 async function check(name, fn) { await fn(); passed++; console.log(`PASS ${name}`); }
 
 (async () => {
+  await check("Releasearchiv ohne nicht auslieferbare Original-Readmes bleibt prüfbar", () => {
+    const base = fs.mkdtempSync(path.join(root, ".helmut-lokal-verwaltungsprobe-"));
+    try {
+      fs.mkdirSync(path.join(base, "scripts"));
+      fs.copyFileSync(path.join(root, "scripts/original-verwaltung-paket.js"), path.join(base, "scripts/original-verwaltung-paket.js"));
+      fs.cpSync(path.join(root, "verwaltung"), path.join(base, "verwaltung"), { recursive: true });
+      const manifest = JSON.parse(fs.readFileSync(path.join(base, "verwaltung/claude-original-manifest.json")));
+      const docs = manifest.files.filter(f => f.path.toLowerCase().endsWith(".md"));
+      assert.equal(docs.length, 2);
+      for (const f of docs) fs.unlinkSync(path.join(base, "verwaltung/claude-original", f.path));
+      const loader = require(path.join(base, "scripts/original-verwaltung-paket.js"));
+      const pkg = loader.addVerifiedRuntimeAssets(loader.originalAdministrationPackage(), path.join(base, "verwaltung/runtime"));
+      assert.ok(pkg.html.includes("<html"));
+      const asset = manifest.files.find(f => f.path.endsWith("support.js"));
+      fs.appendFileSync(path.join(base, "verwaltung/claude-original", asset.path), "broken");
+      assert.throws(() => loader.originalAdministrationPackage(), /support\.js/);
+    } finally { fs.rmSync(base, { recursive: true, force: true }); }
+  });
   const [{ originalHelpers }, { attachOriginalBackend }] = await Promise.all([
     import(pathToFileURL(path.join(root, "verwaltung/original-adapter.mjs"))),
     import(pathToFileURL(path.join(root, "verwaltung/original-controller.mjs")))]);
@@ -90,5 +108,5 @@ async function check(name, fn) { await fn(); passed++; console.log(`PASS ${name}
     const ungeprueft = component({ ...data, overview: { ...data.overview, system: { deploy: { environment: "production" } } } }); await ungeprueft.refresh();
     assert.equal(ungeprueft.renderVals().bigNums[2].value, "—", "unbestätigter Profilbestand: keine Ergebniszahlen");
   });
-  console.log(`${passed}/5 Verwaltungsprüfungen bestanden.`);
+  console.log(`${passed}/6 Verwaltungsprüfungen bestanden.`);
 })().catch(error => { console.error(error); process.exit(1); });
