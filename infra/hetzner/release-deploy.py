@@ -461,6 +461,84 @@ class WindowClosed(DeployError):
     """Das Fenster ist vor dem ersten Dienststopp abgelaufen."""
 
 
+class AppStartAttempts:
+    """A chain of observed systemd invocations after one bound start."""
+
+    def __init__(self, previous, since):
+        self.old_invocation = previous.get("InvocationID")
+        self.since = since
+        self.invocations = set()
+        self.latest = None
+        self.bound = False
+        self.valid = previous.get("WorkingDirectory") == str(APP.link)
+        self.failures = 0
+        self.failed_exit = None
+        self.failed_now = False
+
+    def observe(self, state, target):
+        self.bound = self.failed_now = False
+        if not self.valid:
+            return
+        try:
+            count = int(state["NRestarts"])
+            started = int(state["ExecMainStartTimestampMonotonic"])
+            exited = int(state["ExecMainExitTimestampMonotonic"])
+            invocation = state["InvocationID"]
+            pid = int(state["MainPID"])
+        except (KeyError, ValueError):
+            self.valid = False
+            return
+        if state.get("WorkingDirectory") != str(APP.link):
+            self.valid = False
+            return
+        # A queued restart can already report the new counter alongside
+        # the previous invocation. It does not yet identify a new process.
+        if state.get("SubState") == "auto-restart-queued":
+            if self.latest:
+                last_count, last_started, last_invocation = self.latest
+                self.valid = (count in (last_count, last_count + 1)
+                              and started == last_started and invocation == last_invocation)
+            return
+        if (started < self.since or not re.fullmatch(r"[0-9a-f]{32}", invocation)
+                or invocation in ("0" * 32, self.old_invocation)):
+            self.valid = not self.latest and pid == 0
+            return
+        attempt = (count, started, invocation)
+        if attempt != self.latest:
+            if self.latest:
+                last_count, last_started, _ = self.latest
+                if count != last_count + 1 or started <= last_started or invocation in self.invocations:
+                    self.valid = False
+                    return
+            elif count != 0:
+                self.valid = False
+                return
+            if self.failed_exit is None:
+                self.failures = 0
+            self.failed_exit = None
+            self.latest = attempt
+            self.invocations.add(invocation)
+        if pid > 1:
+            try:
+                cwd = Path(os.readlink(f"/proc/{pid}/cwd"))
+            except FileNotFoundError:
+                return
+            if cwd != target:
+                self.valid = False
+                return
+        self.bound = True
+        if (state.get("SubState") == "auto-restart" and pid == 0 and exited >= started
+                and state["Result"] == "exit-code" and state["ExecMainCode"] == "1"
+                and state["ExecMainStatus"].isdigit() and int(state["ExecMainStatus"]) > 0):
+            if self.failed_exit is None:
+                self.failures += 1
+                self.failed_exit = exited
+            elif self.failed_exit != exited:
+                self.valid = self.bound = False
+                return
+            self.failed_now = self.failures >= 2
+
+
 class MaintenanceRelease:
     # Die Zeitgrenze beendet nur das Warten des Updaters. Ein aktiver Vorgang
     # bleibt bestehen, auch wenn dadurch kein Wechsel in diesem Fenster möglich ist.
@@ -763,10 +841,12 @@ class MaintenanceRelease:
             time.sleep(0.25)
 
     def app_unit_state(self, name):
-        fields = ("ActiveState", "MainPID", "Result", "ControlGroup", "ExecMainCode", "ExecMainStatus", "Job")
+        required = ("ActiveState", "MainPID", "Result", "ControlGroup", "ExecMainCode", "ExecMainStatus")
+        fields = required + ("Job", "SubState", "InvocationID", "NRestarts", "WorkingDirectory",
+                             "ExecMainStartTimestampMonotonic", "ExecMainExitTimestampMonotonic")
         output = command("systemctl", "show", name, *(f"--property={key}" for key in fields), "--all", timeout=5).stdout
         values = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
-        if any(key not in values for key in fields if key != "Job"):
+        if any(key not in values for key in required):
             raise DeployError(f"{name}: systemd-Zustand unvollständig")
         return values
 
@@ -778,11 +858,14 @@ class MaintenanceRelease:
             raise DeployError("App/Listener ohne belegte CGroup")
         if first_stop:
             self.require_stop_window()
+        # A synchronous stop cancels a queued auto-restart. Prove that the
+        # old unit has neither a process nor a job before starting either pair.
         command("systemctl", "stop", *APP_SERVICES, timeout=15)
+        stopped = {}
         for name, group in zip(APP_SERVICES, groups):
             state = self.app_unit_state(name)
             if (state["ActiveState"] not in (("inactive", "failed") if allow_failed else ("inactive",))
-                    or state["MainPID"] != "0"
+                    or state["MainPID"] != "0" or state.get("Job") not in ("", "0")
                     or (not allow_failed and (state["Result"], state["ExecMainCode"], state["ExecMainStatus"])
                         != ("success", "1", "0"))):
                 raise DeployError(f"{name}: geordneter Stopp nicht bestätigt")
@@ -790,6 +873,8 @@ class MaintenanceRelease:
                 group_path = Path("/sys/fs/cgroup") / group.lstrip("/") / "cgroup.events"
                 if group_path.exists() and "populated 0" not in group_path.read_text().splitlines():
                     raise DeployError(f"{name}: CGroup nicht leer")
+            stopped[name] = state
+        return stopped
 
     def stop_worker(self, expected, allow_exited=False, first_stop=False):
         current = worker.container(timeout=5)
@@ -831,19 +916,37 @@ class MaintenanceRelease:
         port = env_port(BRIEFING_ENV)
         return listener_ok(port, local(port, f"127.0.0.1:{port}", timeout=2))
 
-    def check_pair(self, binding, deadline, changed=()):
+    def check_pair(self, binding, deadline, changed=(), app_started=None):
         stable = None
         stable_since = 0
+        app = binding["app"]
+        target = APP.store / app
+        attempts = {}
+        if app_started:
+            since, stopped, initial = app_started
+            attempts = {name: AppStartAttempts(state, since) for name, state in stopped.items()}
+            for name, state in initial.items():
+                attempts[name].observe(state, target)
+        initial_worker = None
+        worker_unchanged = True
         while time.monotonic() < deadline:
             current = worker.container(timeout=5)
             desired_worker = binding["worker"]
             if not current or (current["image"], current["commit"]) != (desired_worker["image"], desired_worker["commit"]):
                 raise DeployError("Versionen des Worker-/App-Paars nicht eindeutig")
-            app = binding["app"]
             if self.release.current(APP) != app:
                 raise DeployError("App-Release-Verweis weicht vom Wechseljournal ab")
-            app_units = [self.app_unit_state(name) for name in APP_SERVICES]
-            if "app" in changed and any(item["ActiveState"] == "failed" for item in app_units):
+            if initial_worker is None:
+                initial_worker = current
+            elif initial_worker != current:
+                worker_unchanged = False
+            app_units = {name: self.app_unit_state(name) for name in APP_SERVICES}
+            for name, attempt in attempts.items():
+                attempt.observe(app_units[name], target)
+            if "app" in changed and any(
+                state["ActiveState"] == "failed" and (not attempts or attempts[name].bound)
+                for name, state in app_units.items()
+            ):
                 raise StartFailed("Gebundene App oder Listener hat terminalen Startfehler", current)
             if "worker" in changed and (current["state"] == "exited" or current["restarts"] > 0):
                 raise StartFailed("Gebundener Worker hat einen belegten Startfehler", current)
@@ -862,6 +965,17 @@ class MaintenanceRelease:
             else:
                 stable = None
             time.sleep(1)
+        if (attempts and initial_worker is not None and worker_unchanged
+                and all(attempt.bound for attempt in attempts.values())
+                and any(attempt.failed_now for attempt in attempts.values())):
+            # At the end of the original start budget, re-read both units and
+            # the pair. A recovered, replaced or still ambiguous start holds the gate.
+            for name, attempt in attempts.items():
+                attempt.observe(self.app_unit_state(name), target)
+            if (self.release.current(APP) == app and worker.container(timeout=5) == initial_worker
+                    and all(attempt.bound for attempt in attempts.values())
+                    and any(attempt.failed_now for attempt in attempts.values())):
+                raise StartFailed("Gebundene App oder Listener nach wiederholten Startfehlern nicht bereit", current)
         raise DeployError("Startzeitgrenze erreicht; Wirkung des Paarwechsels unklar")
 
     def release_confirmed(self, plan):
@@ -900,26 +1014,31 @@ class MaintenanceRelease:
             previous = dict(previous, worker=dict(old_worker, tag=backup))
         plan = self.record(plan, "wechsel", previous=previous)
         deadline = time.monotonic() + self.SWITCH_SECONDS
+        stopped_app = None
         try:
             if change_worker:
                 self.stop_worker(old_worker, first_stop=True)
             if change_app:
-                self.stop_app(first_stop=not change_worker)
+                stopped_app = self.stop_app(first_stop=not change_worker)
         except WindowClosed:
             plan = self.record(plan, "drain", previous=incumbent, reason="wechselzeitfenster-geschlossen")
             return self.resume(plan)
         try:
+            app_started = None
             if change_app:
                 point(APP.link, APP.store / candidate["app"])
+                since = time.monotonic_ns() // 1000
                 command("systemctl", "--no-block", "start", *APP_SERVICES, timeout=5)
+                if stopped_app:
+                    app_started = (since, stopped_app, {name: self.app_unit_state(name) for name in APP_SERVICES})
             if change_worker:
                 self.start_worker(candidate["worker"])
             changed = [name for name, needs_switch in (("app", change_app), ("worker", change_worker)) if needs_switch]
-            live = self.check_pair(candidate, deadline, changed=changed)
+            live = self.check_pair(candidate, deadline, changed=changed, app_started=app_started)
             result, reason = candidate, "uebernommen"
         except StartFailed as failure:
-            if self.activity():
-                raise DeployError("Kandidat mit Startfehler hat offene Arbeit")
+            if not self.gate.is_dir() or self.gate.is_symlink() or self.activity() or briefing_busy():
+                raise DeployError("Rückweg nach Startfehler verlangt geschlossenes Tor und Arbeitsruhe")
             deadline = time.monotonic() + self.SWITCH_SECONDS
             plan = self.record(plan, "rueckweg", reason="startfehler")
             if change_worker:

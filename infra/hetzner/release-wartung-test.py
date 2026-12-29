@@ -59,7 +59,7 @@ class MaintenanceTest(unittest.TestCase):
                 self.calls.append((name, args))
             return run
 
-        def check(binding, deadline, changed=()):
+        def check(binding, deadline, changed=(), app_started=None):
             self.calls.append(("pruefen", binding["app"]))
             self.assertTrue(self.maintenance.gate.exists())
             if verify:
@@ -134,6 +134,18 @@ class MaintenanceTest(unittest.TestCase):
         with self.assertRaisesRegex(deploy.DeployError, "Ungeklärter Wechselzustand"):
             self.maintenance.run()
 
+    def test_start_failure_with_open_work_does_not_begin_rollback(self):
+        def fail_target(binding):
+            if binding["app"] == TARGET:
+                (self.work / "offener-kandidat").touch()
+                raise deploy.StartFailed("fehlgeschlagener Kandidat", binding["worker"])
+        self.host(fail_target)
+        with self.assertRaisesRegex(deploy.DeployError, "geschlossenes Tor und Arbeitsruhe"):
+            self.maintenance.resume(self.enter(), fresh=True)
+        self.assertEqual(self.phase()["phase"], "wechsel")
+        self.assertTrue(self.maintenance.gate.is_dir())
+        self.assertNotIn(("pruefen", OLD_APP), self.calls)
+
     def test_expired_drain_never_interrupts_active_work_and_resumes_old_pair_on_quiet(self):
         self.host()
         marker = self.work / "app-offen"
@@ -192,6 +204,88 @@ class MaintenanceTest(unittest.TestCase):
             self.maintenance.check_pair(self.candidate, time.monotonic() + 1, changed=("app",))
         self.assertNotIsInstance(failure.exception, deploy.StartFailed)
         self.maintenance.app_unit_state.assert_not_called()
+
+    def restart_candidate(self, steps, healthy_at=None, drift=None):
+        self.release.current.return_value = TARGET
+        deploy.worker.container.return_value = dict(self.candidate["worker"], state="running", restarts=0)
+        self.enter()
+        clock = [0]
+        self.using(patch.object(deploy.time, "monotonic", side_effect=lambda: clock[0]))
+        self.using(patch.object(deploy.time, "sleep", side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)))
+        self.using(patch.object(deploy, "SETTLE_SECONDS", 1))
+        self.using(patch.object(deploy, "shell_ok", return_value=True))
+        def live_unit(name):
+            state = self.maintenance.app_unit_state(name)
+            return {"state": state["ActiveState"], "pid": int(state["MainPID"]),
+                    "restarts": int(state["NRestarts"])}
+        self.using(patch.object(deploy, "unit", side_effect=live_unit))
+        self.using(patch.object(self.maintenance, "snapshot", side_effect=lambda: {
+            "app": TARGET, "units": [live_unit(name) for name in deploy.APP_SERVICES],
+            "worker": deploy.worker.container.return_value,
+        }))
+        self.using(patch.object(self.maintenance, "worker_ready", return_value=True))
+        self.using(patch.object(self.maintenance, "app_healthy", side_effect=lambda commit:
+                               healthy_at is not None and clock[0] >= healthy_at))
+        self.using(patch.object(deploy.os, "readlink", return_value=str(deploy.APP.store / TARGET)))
+        previous = {name: {"ActiveState": "inactive", "MainPID": "0", "Job": "",
+                           "WorkingDirectory": str(deploy.APP.link), "InvocationID": "a" * 32}
+                    for name in deploy.APP_SERVICES}
+
+        def read(name):
+            index = min(int(clock[0]), len(steps) - 1)
+            count, substate = steps[index] if name == deploy.APP_SERVICES[0] else (0, "running")
+            invocation = format(count + 1, "032x")
+            start = str((count + 1) * 1000000)
+            failed = substate == "auto-restart"
+            state = {"NRestarts": str(count), "InvocationID": invocation,
+                     "ExecMainStartTimestampMonotonic": start,
+                     "ExecMainExitTimestampMonotonic": str(int(start) + 10) if failed else "0",
+                     "ActiveState": "activating" if failed else "active", "SubState": substate,
+                     "MainPID": "0" if failed else str(100 + count), "ExecMainCode": "1" if failed else "0",
+                     "ExecMainStatus": "41" if failed else "0", "Result": "exit-code" if failed else "success",
+                     "Job": "", "WorkingDirectory": str(deploy.APP.link)}
+            if drift:
+                drift(clock[0], name, state)
+            return state
+
+        self.using(patch.object(self.maintenance, "app_unit_state", side_effect=read))
+        return 500000, previous, {}
+
+    def test_repeated_candidate_exits_during_auto_restart_trigger_the_existing_rollback(self):
+        started = self.restart_candidate([(0, "auto-restart"), (1, "running"), (1, "auto-restart")])
+        with self.assertRaises(deploy.StartFailed) as failure:
+            self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
+        self.assertEqual(failure.exception.worker_instance["image"], NEW_IMAGE)
+        self.assertTrue(self.maintenance.gate.is_dir())
+
+    def test_one_candidate_restart_can_still_pass_the_stability_check(self):
+        started = self.restart_candidate([(0, "auto-restart"), (1, "running")], healthy_at=1)
+        self.assertEqual(self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started),
+                         deploy.worker.container.return_value)
+
+    def test_one_failed_invocation_never_counts_as_repeated_start_failure(self):
+        started = self.restart_candidate([(0, "auto-restart")])
+        with self.assertRaisesRegex(deploy.DeployError, "Startzeitgrenze") as failure:
+            self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
+        self.assertNotIsInstance(failure.exception, deploy.StartFailed)
+
+    def test_plain_timeout_or_old_systemd_exit_is_not_a_candidate_failure(self):
+        def old_exit(timepoint, name, state):
+            if name == deploy.APP_SERVICES[0]:
+                state["ExecMainStartTimestampMonotonic"] = "42"
+        started = self.restart_candidate([(0, "running"), (1, "auto-restart"), (2, "auto-restart")], drift=old_exit)
+        with self.assertRaisesRegex(deploy.DeployError, "Startzeitgrenze") as failure:
+            self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
+        self.assertNotIsInstance(failure.exception, deploy.StartFailed)
+
+    def test_retry_evidence_from_another_generation_cannot_trigger_rollback(self):
+        def drift(timepoint, name, state):
+            if timepoint >= 2 and name == deploy.APP_SERVICES[0]:
+                state["InvocationID"] = "e" * 32
+        started = self.restart_candidate([(0, "auto-restart"), (1, "running"), (1, "auto-restart")], drift=drift)
+        with self.assertRaisesRegex(deploy.DeployError, "Startzeitgrenze") as failure:
+            self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
+        self.assertNotIsInstance(failure.exception, deploy.StartFailed)
 
     def test_bootstrap_cli_holds_gate_until_bound_pair_is_verified_and_resumes(self):
         self.legacy_bootstrap_host()
@@ -617,7 +711,7 @@ class MaintenanceTest(unittest.TestCase):
             {"ControlGroup": "/system.slice/unit", "ActiveState": "active", "MainPID": "10",
              "Result": "success", "ExecMainCode": "0", "ExecMainStatus": "0"},
             {"ControlGroup": "", "ActiveState": "inactive", "MainPID": "0",
-             "Result": "success", "ExecMainCode": "1", "ExecMainStatus": "0"},
+             "Result": "success", "ExecMainCode": "1", "ExecMainStatus": "0", "Job": ""},
         ]
         self.using(patch.object(deploy.Path, "is_file", return_value=True))
         self.using(patch.object(deploy.Path, "exists", return_value=False))
@@ -626,6 +720,16 @@ class MaintenanceTest(unittest.TestCase):
         self.using(patch.object(deploy, "command", side_effect=lambda *args, **kw: calls.append(args)))
         self.maintenance.stop_app()
         self.assertEqual(calls, [("systemctl", "stop", *deploy.APP_SERVICES)])
+
+    def test_queued_restart_must_be_gone_after_the_bound_stop(self):
+        self.using(patch.object(deploy.Path, "is_file", return_value=True))
+        self.using(patch.object(deploy.Path, "exists", return_value=False))
+        self.using(patch.object(deploy, "command"))
+        self.using(patch.object(self.maintenance, "app_unit_state", return_value={
+            "ControlGroup": "", "ActiveState": "inactive", "MainPID": "0", "Job": "120",
+        }))
+        with self.assertRaisesRegex(deploy.DeployError, "geordneter Stopp nicht bestätigt"):
+            self.maintenance.stop_app(allow_failed=True)
 
 
 if __name__ == "__main__":
