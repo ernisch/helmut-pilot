@@ -875,10 +875,15 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           && start.briefing.paketStatus.tag === day && start.briefing.paketStatus.quittungGebunden === true
           && JSON.stringify(start.briefing.paketStatus.quellenStand) === JSON.stringify(row.payload.quellenStand));
         assert.deepEqual(ohneAbsatzMandatsbezug(start.briefing.lageBriefing.paragraphs), lageAnsicht.paragraphs);
+        // Die historische Fixture enthält eine Hauptvorgangs-ID ohne gebundenen
+        // Handlungsbeleg. Der Leser hält sie zurück, auch wenn der gespeicherte
+        // Strukturbeleg vollständig ist.
+        const leseFehler = [...expectedErrors, "briefing-handlungsbeleg-fehlt"];
         check(`${label}: gepruefter Narrativtext mit ehrlichem Paketstatus ausgeliefert`,
           start.briefing.lageBriefing.pendingNarrative === false
-          && JSON.stringify(start.briefing.paketStatus.fehler) === JSON.stringify(expectedErrors)
-          && start.briefing.paketStatus.zustand === (expectedErrors.length ? "teilweise" : "gespeichert"));
+          && JSON.stringify(start.briefing.paketStatus.fehler) === JSON.stringify(leseFehler)
+          && start.briefing.paketStatus.zustand === "teilweise"
+          && start.briefing.currentHelmutState.primaryItem === null);
         await page.waitForFunction(() => window.__helmutClientLoaded === true && !document.body.classList.contains("is-loading"));
         check(`${label}: Client hat exakt diesen Paketstand angenommen`, await page.evaluate(expected =>
           profile.id === expected.tenant && briefing.gespeicherterNachweis.inhaltHash === expected.hash,
