@@ -35,16 +35,16 @@ as $$
     ) as zeile
     from neueste n cross join lateral (
       select coalesce(jsonb_agg(
-        case when doc ? 'titel' then jsonb_build_object(
-          'vorgangsnummer', doc->>'vorgangsnummer', 'vorgangstyp', doc->>'vorgangstyp',
-          'dokumentart', doc->>'dokumentart', 'dokumentnummer', doc->>'dokumentnummer',
-          'titel', doc->>'titel', 'dokumentdatum', doc->>'dokumentdatum',
-          'originalUrl', doc->>'originalUrl', 'beratungsstand', doc->>'beratungsstand')
-        else jsonb_build_object(
+        case when doc->'titel' is null then jsonb_build_object(
           'vorgangsnummer', doc->>'vorgangsnummer', 'vorgangstyp', doc->>'vorgangstyp',
           'dokumentart', doc->>'dokumentart', 'dokumentnummer', doc->>'dokumentnummer',
           'dokumentdatum', doc->>'dokumentdatum', 'originalUrl', doc->>'originalUrl',
           'beratungsstand', doc->>'beratungsstand')
+        else jsonb_build_object(
+          'vorgangsnummer', doc->>'vorgangsnummer', 'vorgangstyp', doc->>'vorgangstyp',
+          'dokumentart', doc->>'dokumentart', 'dokumentnummer', doc->>'dokumentnummer',
+          'titel', doc->>'titel', 'dokumentdatum', doc->>'dokumentdatum',
+          'originalUrl', doc->>'originalUrl', 'beratungsstand', doc->>'beratungsstand')
         end
         order by bezeichnung.tag desc, fach.schluessel collate pg_catalog."C"), '[]'::jsonb) as dokumente,
         count(distinct fach.schluessel) as fachkennungen
@@ -61,7 +61,7 @@ as $$
         and bezeichnung.tag between (n.stand->>'seit') and to_char(n.retrieved_at at time zone 'Europe/Berlin', 'YYYY-MM-DD')
         and (bezeichnung.nummer ~ '^8/[1-9][0-9]{0,7}$'
           or (bezeichnung.art = 'ausschussprotokoll' and doc->'dokumentnummer' = 'null'::jsonb))
-        and (not (doc ? 'titel')
+        and (doc->'titel' is null
           or doc->'titel' = 'null'::jsonb
           or (jsonb_typeof(doc->'titel') = 'string'
             and char_length(doc->>'titel') between 1 and 500

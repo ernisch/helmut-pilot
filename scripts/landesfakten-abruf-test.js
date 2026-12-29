@@ -17,6 +17,7 @@ const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds
 const { buildRelationalCrawlPlan, planQuellenFuerProfil } = require("../lib/helmut/quellenarchitektur/source-mode");
 const { kompiliereQuellenbedarf } = require("../lib/helmut/source-demand");
 const { HANDLER } = require("../lib/helmut/scalable-pipeline");
+const { hash } = require("../lib/helmut/quellen-bundestag-termine");
 
 const abgerufenAm = "2026-06-22T10:00:00.000Z";
 const env = { ...process.env, HELMUT_OP03_LOCAL: "1", HELMUT_AUTH_MODE: "accounts" };
@@ -378,6 +379,28 @@ async function pruefeSerienauftrag() {
   assert.deepEqual(wp8Doppelt.lageBriefing.parlamentsKontext.belege.map(b => [b.dokumentnummer, b.titel]),
     [["8/2701", "Vorgang Eins"], ["8/2702", "Vorgang Zwei"]]);
   assert.equal((await wp8Belege([wp8AltPaar, wp8NurStub])).lageBriefing?.parlamentsKontext, undefined);
+  // Alter Stand ohne Titel, neuer Stand mit Titel und beide gemeinsam: beide
+  // Quittungen bleiben gültig; der jüngste Stand bleibt die Ausgabe.
+  const wp8AltLegacy = (() => {
+    const legacy = structuredClone(wp8AltPaar);
+    const stand = legacy.raw[wp8.ROHFELD];
+    const { belegHash: altHash, ...basis } = stand;
+    basis.dokumente = basis.dokumente.map(({ titel, ...dokument }) => dokument);
+    const legacyHash = hash(basis);
+    legacy.id = `rd-${legacyHash}`;
+    legacy.content_hash = legacyHash;
+    legacy.raw[wp8.ROHFELD] = { ...basis, belegHash: legacyHash };
+    return legacy;
+  })();
+  const wp8AltBelege = await wp8Belege([wp8AltLegacy]);
+  assert.deepEqual(wp8AltBelege.lageBriefing.parlamentsKontext.belege.map(b => b.dokumentnummer), ["8/2701", "8/2702"]);
+  assert(wp8AltBelege.lageBriefing.parlamentsKontext.belege.every(b => !Object.hasOwn(b, "titel")));
+  const wp8NeuBelege = await wp8Belege([wp8NurZwei]);
+  assert.deepEqual(wp8NeuBelege.lageBriefing.parlamentsKontext.belege.map(b => [b.dokumentnummer, b.titel]),
+    [["8/2702", "Vorgang Zwei"]]);
+  const wp8MischBelege = await wp8Belege([wp8AltLegacy, wp8NurZwei]);
+  assert.deepEqual(wp8MischBelege.lageBriefing.parlamentsKontext.belege.map(b => [b.dokumentnummer, b.titel]),
+    [["8/2702", "Vorgang Zwei"]]);
   const vorherigerWp8Stand = wp8Zeile;
   aufgezeichnet.length = 0;
   const wp8AusfallJob = queueZeile(wp8Job, "C");
