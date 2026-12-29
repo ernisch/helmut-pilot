@@ -8,6 +8,7 @@ const H = require("../../lib/helmut/brandenburg-havel-amtsblatt");
 const V = require("../../lib/helmut/berlin-hauptausschuss-verlauf");
 const P = require("../../lib/helmut/berlin-pardok-serienstand");
 const WP8 = require("../../lib/helmut/brandenburg-wp8-serienstand");
+const { hash } = require("../../lib/helmut/quellen-bundestag-termine");
 const API = require("../../lib/helmut/berlin-pardok-api");
 const { berlinTagKey } = require("../../lib/helmut/briefing-frische");
 const { toRawDocumentRow } = require("../../lib/helmut/dedup");
@@ -17,8 +18,9 @@ const { havel: havelFixture, wp8: wp8Fixture } = require("./amtliche-serien");
 const havelMigration = "20261212163000_havel_amtsblatt_lesepfad.sql";
 const pardokMigration = "20261212165000_berlin_pardok_lesepfad.sql";
 const wp8Migration = "20261212190000_brandenburg_wp8_lesepfad.sql";
+const wp8TitelMigration = "20261230120000_brandenburg_wp8_titel.sql";
 const verlaufMigration = "20261212201500_berlin_hauptausschuss_lesepfad.sql";
-const serienMigrationen = [havelMigration, pardokMigration, wp8Migration, verlaufMigration];
+const serienMigrationen = [havelMigration, pardokMigration, wp8Migration, verlaufMigration, wp8TitelMigration];
 const migrations = join(__dirname, "..", "..", "supabase", "migrations");
 
 const literal = value => "'" + String(value).replaceAll("'", "''") + "'";
@@ -118,6 +120,18 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
     xml: wp8Fixture.xml(berlinTagKey(new Date(beobachtet))) });
   const wp8Row = toRawDocumentRow(wp8Roh);
   assert(WP8.leseStand(wp8Row));
+  // Altzeile aus der Zeit vor der Titel-Folgemigration: gleiche Struktur ohne
+  // `titel`-Schluessel, aber eigener unveraenderter Hash-/Quittungsbindung.
+  const legacyAbgerufen = new Date(Date.parse(beobachtet) - 60000).toISOString();
+  const legacyRoh = WP8.serienRohdokument({ url: WP8.URL, abgerufenAm: legacyAbgerufen,
+    xml: wp8Fixture.xml(berlinTagKey(new Date(legacyAbgerufen))) });
+  const legacyStand = structuredClone(legacyRoh.raw[WP8.ROHFELD]);
+  const { belegHash: legacyAltHash, ...legacyBasis } = legacyStand;
+  legacyBasis.dokumente = legacyBasis.dokumente.map(({ titel, ...dokument }) => dokument);
+  const legacyHash = hash(legacyBasis);
+  const legacyRow = { ...toRawDocumentRow(legacyRoh), id: "rd-" + legacyHash, content_hash: legacyHash, finding_count: 1,
+    raw: { [WP8.ROHFELD]: { ...legacyBasis, belegHash: legacyHash } } };
+  assert(WP8.leseStand(legacyRow));
   const rohstaende = [verlauf, ausschussKalender, berlin, bb, kalender, frist, beschluss, havel, wp8Roh, ...pardok];
   const gespeichert = await storage.persistiereRohdokumenteWarteschlange(rohstaende);
   assert.equal(gespeichert.ok, true, gespeichert.grund);
@@ -234,6 +248,13 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
           ${literal(JSON.stringify(defekt))}::jsonb);`);
         assert.deepEqual(await wp8Rpc(mandate), []);
         psql(`delete from public.raw_documents where id=${literal(defekt.id)};`);
+        psql(`insert into public.raw_documents select * from jsonb_populate_record(null::public.raw_documents,
+          ${literal(JSON.stringify(legacyRow))}::jsonb);`);
+        const wp8AltUndNeu = await wp8Rpc(mandate);
+        assert.deepEqual(wp8AltUndNeu.map(row => row.id), [wp8Row.id, legacyRow.id]);
+        assert.equal(WP8.leseStand(wp8AltUndNeu[0]).dokumente[0].titel, "Synthetischer Text");
+        assert(!Object.hasOwn(WP8.leseStand(wp8AltUndNeu[1]).dokumente[0], "titel"));
+        psql(`delete from public.raw_documents where id=${literal(legacyRow.id)};`);
         const [havelBeleg] = await amtsblattRpc(mandate);
         assert.equal(havelBeleg.id, havel.id);
         assert.deepEqual(H.leseAmtsblattstand(havelBeleg).beschluesse, [{ sitzungstag: "2026-11-25", nummer: "207/2026" }]);

@@ -147,3 +147,29 @@ test("älterer unverändert aussehender Stand hat eine andere Quittung und erneu
   falsch.id = `rd-${daten.belegHash}`;
   assert.equal(WP8.leseStand(falsch), null);
 });
+
+test("Altzeile ohne Titel behält ihre bestehende Hashbindung und bleibt lesbar", () => {
+  const neu = row(exportXml(vorgang(4, dokument({ titel: "Neuer Titel" }))));
+  const legacy = structuredClone(neu);
+  const daten = legacy.raw[WP8.ROHFELD];
+  const { belegHash, ...basis } = daten;
+  basis.dokumente = basis.dokumente.map(({ titel, ...dokument }) => dokument);
+  const altHash = hash(basis);
+  legacy.content_hash = altHash;
+  legacy.id = `rd-${altHash}`;
+  legacy.raw[WP8.ROHFELD] = { ...basis, belegHash: altHash };
+  const gelesen = WP8.leseStand(legacy);
+  assert.ok(gelesen);
+  assert.equal(Object.hasOwn(gelesen.dokumente[0], "titel"), false);
+  assert.equal(gelesen.dokumente[0].vorgangsnummer, "V-4");
+  const falsch = structuredClone(legacy);
+  falsch.raw[WP8.ROHFELD].dokumente[0].originalUrl = "https://evil.invalid/2624.pdf";
+  const { belegHash: altBeleg, ...altBasis } = falsch.raw[WP8.ROHFELD];
+  const falscherHash = hash(altBasis);
+  falsch.content_hash = falsch.raw[WP8.ROHFELD].belegHash = falscherHash;
+  falsch.id = `rd-${falscherHash}`;
+  assert.equal(WP8.leseStand(falsch), null);
+  const gemischt = structuredClone(legacy);
+  gemischt.raw[WP8.ROHFELD].dokumente[0].titel = null;
+  assert.equal(WP8.leseStand(gemischt), null);
+});
