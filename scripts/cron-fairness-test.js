@@ -17,6 +17,7 @@
 const fs = require("fs");
 const path = require("path");
 const Module = require("module");
+const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
 const MODUL = path.join(ROOT, "lib", "helmut", "cron-fairness.js");
@@ -1484,23 +1485,53 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     check("M-8 bleibt deaktiviert (kein Aehnlichkeits-Schwellenwert eingebaut)",
       !/HELMUT_MATCHING_(MIN_)?SIMILARITY|aehnlichkeitsSchwelle|similarityThreshold/i.test(serverSrc + lies("lib/helmut/cron-fairness.js")));
     const fairnessQuelle = lies("lib/helmut/cron-fairness.js");
-    // verfolge() registriert nur die Promise im laufenden Arbeitskontext.
-    // Der Fairnesspfad darf selbst keine Wartungszulassung uebernehmen.
-    function erlaubteFairnessImporte(quelle) {
-      const importe = [...quelle.matchAll(/\b(?:require|import)\s*\(/g)];
-      return importe.length > 0 && importe.every(({ index }) => {
-        const aufruf = quelle.slice(index);
-        return /^require\s*\(\s*(["'])(?:crypto|\.\/mandatsklasse)\1\s*\)/.test(aufruf)
-          || /^require\s*\(\s*(["'])\.\/release-wartung\1\s*\)\s*\.\s*verfolge\s*\(/.test(aufruf);
-      });
+    // Node wertet die CommonJS-Syntax aus. Dieselbe Ladeschranke trifft auch Aliase.
+    // Der echte Fristpfad prueft zusaetzlich lokale Imports, die erst bei Arbeit auftreten.
+    async function pruefeFairnessLadegrenze(quelle) {
+      const modul = { exports: {} };
+      const laden = name => {
+        if (name === "crypto") return require("node:crypto");
+        if (name === "./mandatsklasse") return require("../lib/helmut/mandatsklasse");
+        throw Object.assign(new Error(`Abhaengigkeit im Fairnesspfad: ${name}`), {
+          code: "fairness-import", modul: name
+        });
+      };
+      vm.compileFunction(quelle, ["require", "module"], {
+        filename: MODUL, parsingContext: vm.createContext({ setTimeout, clearTimeout })
+      })(laden, modul);
+      return modul.exports.perTenantMitFrist(() => "fertig", "synthetisch", {}, 1000);
+    }
+    async function abgewiesen(quelle, erwartetesModul) {
+      try {
+        await pruefeFairnessLadegrenze(quelle);
+        return false;
+      } catch (error) {
+        return erwartetesModul === null
+          ? error.name === "SyntaxError"
+          : error.code === "fairness-import" && error.modul === erwartetesModul;
+      }
     }
     check("Der Fairnesspfad zieht keine KI-, Matching- oder Speicher-Abhaengigkeit",
-      erlaubteFairnessImporte(fairnessQuelle));
-    const mitArbeiten = fairnessQuelle.replace(/(\.\s*)verfolge(\s*\()/, "$1arbeiten$2");
+      await pruefeFairnessLadegrenze(fairnessQuelle) === "fertig");
+    const mitErlaubtemAlias = fairnessQuelle.replace('const crypto = require("crypto");',
+      'const lade = require; const crypto = lade /* erlaubter Import */\n("crypto");');
+    check("Der Fairness-Vertrag erlaubt Krypto auch mit Kommentar, Zeilenumbruch und Alias",
+      mitErlaubtemAlias !== fairnessQuelle && await pruefeFairnessLadegrenze(mitErlaubtemAlias) === "fertig");
+    const mitArbeiten = fairnessQuelle.replace(
+      "const arbeit = Promise.resolve().then(() => perTenant(tenantId, scheibe));",
+      'const arbeit = require("./release-wartung").arbeiten("synthetisch", () => perTenant(tenantId, scheibe));'
+    );
     check("Der Fairness-Vertrag weist den Wartungseinstieg arbeiten() zurueck",
-      mitArbeiten !== fairnessQuelle && !erlaubteFairnessImporte(mitArbeiten));
-    check("Der Fairness-Vertrag weist einen weiteren Import auch mit Leerraum zurueck",
-      !erlaubteFairnessImporte(fairnessQuelle + '\nrequire ( "node:os" );\n'));
+      mitArbeiten !== fairnessQuelle && await abgewiesen(mitArbeiten, "./release-wartung"));
+    for (const [fall, zusatz, modul] of [
+      ["Leerraum vor der Klammer", 'require ( "node:os" );', "node:os"],
+      ["Kommentar und Zeilenumbruch vor der Klammer", 'require /* Ladegrenze */\n("node:os");', "node:os"],
+      ["statischer Import", 'import os from "node:os";', null],
+      ["Require-Alias", 'const lade = require; lade("node:os");', "node:os"]
+    ]) {
+      check(`Der Fairness-Vertrag weist einen weiteren Import ab: ${fall}`,
+        await abgewiesen(fairnessQuelle + "\n" + zusatz, modul));
+    }
     check("Kein Mandant ist im Fairnesspfad hartkodiert (CLAUDE.md §4.2)",
       !/cem|annika|klose|ince|mustermann/i.test(lies("lib/helmut/cron-fairness.js")));
   }

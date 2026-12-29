@@ -9082,6 +9082,15 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
       + ` status=${(vorlaufErgebnis && vorlaufErgebnis.status) || "keiner"} lauf=${laufkennung}`);
   }
 
+  async function verarbeiteMandat(tenantId, scheibe) {
+    try {
+      // Aufrufer, die nur die Mandatskennung erwarten, ignorieren die Zeitscheibe.
+      return await perTenant(tenantId, scheibe, vorlaufErgebnis);
+    } catch (error) {
+      console.error(`[cron/${cronName}] Mandant ${tenantId} fehlgeschlagen (isoliert):`, error && error.message);
+      throw error;
+    }
+  }
   const fairnessAn = cronFairness.fairnessEnabled();
   const lauf = await cronFairness.runTenantsFairly({
     cronName, gleichberechtigt, persistenzPflicht, vorpruefung,
@@ -9089,18 +9098,8 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
     // Zustands-IO. Der Rueckweg ist damit eine Env-Variable, kein Deployment.
     reihenfolge: fairnessAn ? "fair" : "unveraendert",
     tenantIds,
-    perTenant: async (tenantId, scheibe) => {
-      try {
-        // `scheibe` = Zeitscheibe dieses Mandats aus der Fairnessschleife (Obergrenze, keine
-        // Reservierung). Sie wird unveraendert durchgereicht; Aufrufer, die sie nicht kennen,
-        // ignorieren sie.
-        return await perTenant(tenantId, scheibe, vorlaufErgebnis);
-      } catch (error) {
-        // Fehler-Isolation: nur DIESES Mandat scheitert; Fehler wird protokolliert.
-        console.error(`[cron/${cronName}] Mandant ${tenantId} fehlgeschlagen (isoliert):`, error && error.message);
-        throw error;
-      }
-    },
+    // Der Fristablauf beendet nur das Warten. Die Facharbeit bleibt registriert.
+    perTenant: (tenantId, scheibe) => releaseWartung.verfolge(verarbeiteMandat(tenantId, scheibe)),
     runId: laufkennung,
     deadlineMs,
     startedMs,

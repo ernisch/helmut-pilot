@@ -9,6 +9,7 @@ const path = require("node:path");
 const { once } = require("node:events");
 const { spawn } = require("node:child_process");
 const { setTimeout: warten } = require("node:timers/promises");
+const vm = require("node:vm");
 const wartung = require("../lib/helmut/release-wartung");
 
 function fixture(t) {
@@ -156,6 +157,47 @@ test("Zeitlimit und unklare Wirkung behalten den Marker, bis der echte Ausgang f
   spaet.resolve();
   await arbeit;
   assert.equal(f.aktiv().length, 1);
+});
+
+test("der Server-Fairnesspfad hält den Arbeitsmarker über die Mandatsfrist hinaus", { timeout: 5000 }, async t => {
+  const f = fixture(t);
+  const fairness = require("../lib/helmut/cron-fairness");
+  const quelle = fs.readFileSync(require.resolve("../server"), "utf8");
+  const start = quelle.indexOf("async function runCronForTenants(");
+  const ende = quelle.indexOf("\n}\n", start);
+  assert.ok(start >= 0 && ende > start, "regulärer Server-Einstieg fehlt");
+  const runCron = vm.runInNewContext(quelle.slice(start, ende + 2) + "\nrunCronForTenants", {
+    releaseWartung: wartung,
+    tenantContext: { resolveCronTenants: async () => ({ tenantIds: ["synthetisch"] }) },
+    cronFairness: {
+      ...fairness, fairnessEnabled: () => false, tenantReserveMs: () => 0,
+      runTenantsFairly: args => fairness.runTenantsFairly({
+        ...args, now: () => args.startedMs, abschlussReserveMs: 0
+      })
+    },
+    speicherSchutz: { VERTAGUNGSGRUND: "speicherdruck" },
+    console: { log() {}, warn() {}, error() {} }
+  });
+  const weiter = Promise.withResolvers();
+  const frist = Promise.withResolvers();
+  t.after(weiter.resolve);
+  let wirkungen = 0;
+  const arbeit = wartung.arbeiten("cron", async () => {
+    const ergebnis = await runCron("wartungsprobe", async () => {
+      await weiter.promise;
+      wirkungen++;
+    }, { runId: "synthetisch", deadlineMs: 20 });
+    frist.resolve(ergebnis);
+  });
+  const ergebnis = await Promise.race([frist.promise, arbeit]);
+  assert.equal(ergebnis.results[0].error, "mandat-zeitbudget");
+  await warten(0);
+  assert.equal(wirkungen, 0);
+  assert.equal(f.aktiv().length, 1, "Mandatsfrist hat den Arbeitsmarker zu früh entfernt");
+  weiter.resolve();
+  await arbeit;
+  assert.equal(wirkungen, 1);
+  assert.deepEqual(f.aktiv(), []);
 });
 
 test("abgestürzter Produzent wird von einem Neustart nicht freigegeben", async t => {
