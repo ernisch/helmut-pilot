@@ -259,7 +259,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
   }
   // Der bestehende Quellenzeitpunkt kann ohne neuen Tagesanlass einen ehrlichen
   // Teilstand ergeben. Fehlender Lage-/Quellenbeleg ist hier niemals zulaessig.
-  const expectedErrors = kunden || teilbriefing ? ["quellenversorgung-unvollstaendig", "briefing-ohne-tagesanlass"] : teilstand ? ["lage-teilstand"]
+  const expectedErrors = kunden || teilbriefing ? ["quellenversorgung-unvollstaendig", "briefing-ohne-tagesanlass"] : teilstand ? ["briefing-ohne-tagesanlass", "lage-teilstand"]
     : jsonb || radarArtikel || briefing.currentHelmutState.tagesAnlass ? [] : ["briefing-ohne-tagesanlass"];
   assert.deepEqual(row.payload.pruefung.fehler, expectedErrors);
   let quittiertesPaket = row, morgenAt = now;
@@ -777,7 +777,10 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             && b.paketStatus.quittungGebunden === true && b.paketStatus.tag === day
             && b.gespeicherterNachweis?.inhaltHash === row.payload.inhaltHash
             && b.gespeicherterNachweis?.profilHash === row.payload.profilHash);
-          assert.deepEqual(b.paketStatus.fehler, ["lage-teilstand"]);
+          // Die Lage-Fixture enthält keinen persönlichen Tagesanlass. Der
+          // Teilstand darf keinen solchen Anlass oder Vollständigkeit erfinden.
+          assert.equal(briefing.currentHelmutState.tagesAnlass, undefined);
+          assert.deepEqual(b.paketStatus.fehler, expectedErrors);
           assert.deepEqual(b.publicationEligibilityPolicy, P.publicInfo());
           assert.deepEqual(b.paketStatus.quellenStand, row.payload.quellenStand);
           assert.deepEqual(ohneAbsatzMandatsbezug(b.lageBriefing.paragraphs), lageAnsicht.paragraphs);

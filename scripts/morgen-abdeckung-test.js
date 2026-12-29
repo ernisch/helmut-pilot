@@ -263,7 +263,7 @@ test("Ein vollständig bestätigter Ersatz deckt die Klasse trotz gescheiterter 
     w.abruf(weg, { ergebnis: { art: "rohfassungen", rohIds: [rohId], analyse: [{ rohId, jobId, stand }] } });
   }
   const luecke = { version: 1, zustand: "offen", informationsluecken: ["Bundespolitische Berichterstattung (Bund Basis)"], artikelLuecken: 1 };
-  A.deepEqual(await w.lese({ nachlieferungen: true }), luecke);
+  A.deepEqual(await w.lese({ nachlieferungen: true }), { ...luecke, verarbeitungBeendet: true });
   w.analysen[1].payload.quellenRestDokumentIds = [];
   A.deepEqual(await w.lese({ nachlieferungen: true }),
     { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
@@ -293,12 +293,34 @@ const fertig = n => Array(n).fill(null);
 const VERWORFEN = "artikel-pruefung-fehlgeschlagen: modellantwort-verworfen [quellenbeleg-parteien]";
 const HAENGT = "zurueckgestellt: verstehen-uebersprungen: artikel-verarbeitung-offen";
 
+test("Technischer Abschluss bei Artikellücke verlangt quittierte Wege und beendete Arbeit", async () => {
+  const w = presseMitArtikeln([...fertig(2), VERWORFEN]);
+  A.equal((await w.lese()).verarbeitungBeendet, true, "terminaler Analysefehler nach bestätigtem Abruf");
+  const quelle = w.rows.find(row => row.payload.quelle.id === "bt-termine-plenum");
+  quelle.status = "wartend";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "unbestätigter Abruf");
+  quelle.status = "erledigt";
+  const ende = quelle.finished_at;
+  quelle.finished_at = iso(now + 1000);
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "Abschlusszeit in der Zukunft");
+  quelle.finished_at = ende;
+  w.analysen[0].status = "laeuft";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "laufende Analyse");
+  w.analysen[0].status = "erledigt";
+  w.projektionszeilen[0].status = "wartend";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "ausstehende Mandatsprojektion");
+  w.projektionszeilen[0].status = "erledigt";
+  w.deps.planungsrest.lesen = async tag => ({ zustand: "laufend", cursor: w.jobs.length,
+    auftraege: w.jobs.filter(j => j.dueAt.startsWith(tag)) });
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "nicht abgeschlossener Plan");
+});
+
 test("Einzeln gesperrte Artikel bleiben Artikellücken, der ausgewertete Bereich gilt als versorgt", async () => {
   for (const grund of [VERWORFEN, "artikel-pruefung-fehlgeschlagen: skipped-failed | zuvor: analyse-wartet-auf-tagesbetrieb",
     "artikel-pruefung-fehlgeschlagen: vorgang-gesperrt [validierung-fehlgeschlagen]"]) {
     const w = presseMitArtikeln([...fertig(18), grund]);
     const stand = await w.lese();
-    A.deepEqual(stand, { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1 }, grund);
+    A.deepEqual(stand, { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1, verarbeitungBeendet: true }, grund);
     A.equal(Q.hatRueckstand(stand), true);
     A.equal(Q.vollversorgungBestaetigt(stand), false);
   }
@@ -326,7 +348,7 @@ test("Nennt der Auftrag nur einen unklaren Ausgang, entscheidet der Sperreintrag
   ]) {
     const w = presseMitArtikeln([...fertig(18), UNKLAR]);
     w.sperren.push(...sperren.map(s => ({ ...s, rohId: rohId(18) })));
-    A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: bereiche, artikelLuecken: 1 }, name);
+    A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: bereiche, artikelLuecken: 1, verarbeitungBeendet: true }, name);
   }
   const gestoert = presseMitArtikeln([...fertig(18), UNKLAR]);
   gestoert.sperren.push({ ...verworfen, rohId: rohId(18) });
@@ -341,7 +363,7 @@ test("Nennt der Auftrag nur einen unklaren Ausgang, entscheidet der Sperreintrag
 test("Gescheiterte Artikel aller Wege eines versorgten Bereichs werden gezählt", async () => {
   const w = presseMitArtikeln([...fertig(18), VERWORFEN]);
   presseMitArtikeln(Array(5).fill(VERWORFEN), w, w.ersatz, 100);
-  A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 6 });
+  A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 6, verarbeitungBeendet: true });
 });
 
 test("Hängende neue Artikel, überwiegende Ausfälle und andere Fehler halten den Bereich offen", async () => {
