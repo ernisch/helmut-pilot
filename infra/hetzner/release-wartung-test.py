@@ -1,6 +1,7 @@
 """Offline-Abnahme des gemeinsamen Updaters mit systemd/Docker-/HTTP-Adapter."""
 import fcntl
 import importlib.util
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -57,6 +58,8 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertEqual(self.maintenance.activity(), 0)
                 self.assertIn(self.phase()["phase"], ("wechsel", "rueckweg"))
                 self.calls.append((name, args))
+                if name == "verweis":
+                    self.release.current.return_value = args[1].name
             return run
 
         def check(binding, deadline, changed=(), app_started=None):
@@ -70,6 +73,7 @@ class MaintenanceTest(unittest.TestCase):
             self.using(patch.object(self.maintenance, name, side_effect=step(name)))
         self.using(patch.object(self.maintenance, "check_pair", side_effect=check))
         self.using(patch.object(deploy, "point", side_effect=step("verweis")))
+        self.using(patch.object(self.release, "prune"))
         self.using(patch.object(deploy, "command", side_effect=lambda *args, **kw: self.calls.append(("befehl", args))))
 
     def enter(self, plan=None):
@@ -163,6 +167,7 @@ class MaintenanceTest(unittest.TestCase):
 
     def test_restart_after_verification_or_after_reopening_is_idempotent(self):
         self.host()
+        self.release.current.return_value = TARGET
         self.enter()
         self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
         self.maintenance.run()
@@ -181,6 +186,102 @@ class MaintenanceTest(unittest.TestCase):
         self.maintenance.run()
         preparation.assert_not_called()
         self.assertFalse(self.maintenance.gate.exists())
+
+    def test_worker_start_receipt_survives_log_rotation_for_only_the_bound_instance(self):
+        current = self.old["worker"]
+        event = {"dienst": "quellenworker", "ereignis": "bereit", "commit": current["commit"],
+                 "ort": "hetzner-de", "wartungsprotokoll": "1"}
+        output = self.using(patch.object(self.maintenance, "worker_start_output", return_value=json.dumps(event)))
+        self.assertTrue(self.maintenance.worker_ready(current))
+        output.return_value = ""
+        restarted_updater = deploy.MaintenanceRelease(self.release, self.root)
+        with patch.object(restarted_updater, "worker_start_output", return_value="") as rotated:
+            self.assertTrue(restarted_updater.worker_ready(current))
+            rotated.assert_not_called()
+            for key, changed in (("id", "2" * 64), ("started", "2026-12-29T15:05:00Z"),
+                                 ("commit", TARGET), ("image", NEW_IMAGE)):
+                with self.subTest(key=key):
+                    self.assertFalse(restarted_updater.worker_ready(dict(current, **{key: changed})))
+
+    def test_worker_start_receipt_cannot_be_saved_after_the_same_container_restarts(self):
+        current = self.old["worker"]
+        event = {"dienst": "quellenworker", "ereignis": "bereit", "commit": current["commit"],
+                 "ort": "hetzner-de", "wartungsprotokoll": "1"}
+        deploy.worker.container.return_value = dict(current, started="2026-12-29T15:05:00Z")
+        self.using(patch.object(self.maintenance, "worker_start_output", return_value=json.dumps(event)))
+        self.assertFalse(self.maintenance.worker_ready(current))
+
+    def test_timer_recovers_an_interrupted_website_switch_before_updating_again(self):
+        self.using(patch.object(deploy, "STATE", self.state))
+        self.using(patch.object(deploy, "ENABLED", self.enabled))
+        self.using(patch.object(deploy.worker, "MAINTENANCE_ROOT", self.root))
+        self.using(patch.object(deploy.worker, "WORKER_PROOF", self.base / "worker-aktiv.json"))
+        self.using(patch.object(deploy.worker.Deployment, "fetch", return_value=TARGET))
+        self.using(patch.object(deploy, "report"))
+        website = deploy.Component("website", self.base / "website", self.base / "sites", deploy.WEBSITE.paths)
+        self.using(patch.object(deploy, "WEBSITE", website))
+        old_site = website.store / OLD_APP
+        old_site.mkdir(parents=True)
+        (old_site / "index.html").write_bytes(b"old")
+        failed_site = website.store / TARGET
+        failed_site.mkdir()
+        (failed_site / "index.html").write_bytes(b"candidate")
+        website.link.symlink_to(failed_site)
+        pending = {"previous": OLD_APP, "target": TARGET}
+        self.adapter.record("website-pending", pending)
+        self.maintenance.record(self.plan, "offen", reason="uebernommen")
+        health = self.using(patch.object(deploy, "public", return_value=lambda path: (503, b"")))
+        normal_update = self.using(patch.object(deploy.Release, "run"))
+        self.assertEqual(deploy.main(), 1)
+        self.assertEqual(website.link.resolve(), old_site)
+        self.assertEqual(self.adapter.read("website-pending"), pending)
+        normal_update.assert_not_called()
+        health.return_value = lambda path: (200, b"old")
+        self.assertEqual(deploy.main(), 0)
+        self.assertIsNone(self.adapter.read("website-pending"))
+        self.assertEqual(self.adapter.read("website-failed"), {"commit": TARGET, "reason": "rollback"})
+        normal_update.assert_called_once_with(components=(website,))
+
+    def test_timer_refreshes_worker_proof_and_observes_run_for_unchanged_target(self):
+        stable_time_ns = 1819200001000000000
+        self.adapter.proof = self.base / "worker-aktiv.json"
+        self.using(patch.object(deploy.time, "time_ns", return_value=stable_time_ns))
+        self.using(patch.object(self.adapter, "fetch", return_value=TARGET))
+        entry = {"dienst": "quellenworker", "ereignis": "quellenfenster", "gestartet": True,
+                 "quittungGespeichert": True, "laufId": "fixture-1", "status": "success"}
+        self.using(patch.object(deploy.worker, "logs",
+                               return_value=SimpleNamespace(stdout=json.dumps(entry), stderr="")))
+        for reason in ("uebernommen", "rueckkehr-bestaetigt"):
+            with self.subTest(reason=reason):
+                self.maintenance.record(self.plan, "offen", reason=reason)
+                self.adapter.record("awaiting-run", {"commit": OLD_WORKER})
+                self.adapter.proof.unlink(missing_ok=True)
+                self.maintenance.run()
+                proof = json.loads(self.adapter.proof.read_text())
+                self.assertEqual(proof["beobachtetMs"], stable_time_ns // 1_000_000)
+                self.assertEqual(proof["commit"], OLD_WORKER)
+                self.assertIsNone(self.adapter.read("awaiting-run"))
+
+    def test_reopening_a_confirmed_app_switch_keeps_only_live_and_bound_rollback(self):
+        store = self.base / "releases"
+        app = deploy.Component("app", self.base / "app", store, deploy.APP.paths)
+        self.using(patch.object(deploy, "APP", app))
+        for commit in (OLD_APP, TARGET, "f" * 40):
+            release = store / commit
+            (release / "node_modules").mkdir(parents=True)
+            (release / "release.env").write_text(deploy.release_env(commit))
+        app.link.symlink_to(store / TARGET)
+        self.release.current.side_effect = lambda component: deploy.Release.current(self.release, component)
+        self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
+        with patch.object(self.release, "prune", side_effect=OSError("Fixture: Bereinigung unterbrochen")):
+            with self.assertRaises(OSError):
+                self.maintenance.run()
+        self.assertEqual(self.phase()["phase"], "bestaetigt")
+        self.assertFalse(self.maintenance.gate.exists())
+        self.maintenance.run()
+        self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET})
+        self.assertEqual(app.link.resolve(), store / TARGET)
+        self.assertEqual(self.phase()["phase"], "offen")
 
     def test_legacy_instances_cannot_be_switched_by_enabling_updater(self):
         self.using(patch.object(self.adapter, "fetch", return_value=TARGET))
@@ -724,12 +825,13 @@ class MaintenanceTest(unittest.TestCase):
         self.using(patch.object(self.adapter, "main_commit", return_value=next_target))
         self.using(patch.object(deploy, "quiet_hours", return_value=False))
         self.using(patch.object(deploy.worker, "approved", return_value=True))
-        self.using(patch.object(self.adapter, "observe"))
+        observe = self.using(patch.object(self.adapter, "observe"))
         changed = self.using(patch.object(self.adapter, "changed", return_value=False))
         prepared = self.using(patch.object(self.maintenance, "prepare",
                                         return_value={"app": OLD_APP, "worker": self.old["worker"]}))
         self.maintenance.run()
         prepared.assert_not_called()
+        observe.assert_called_once_with(self.old["worker"])
         changed.assert_any_call(TARGET, next_target, *deploy.APP.paths)
         changed.assert_any_call(TARGET, next_target, *deploy.worker.INPUTS)
         changed.return_value = True

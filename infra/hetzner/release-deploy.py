@@ -561,6 +561,7 @@ class MaintenanceRelease:
     JOURNAL = "wartung"
     PREPARED = "wartung-vorbereitet"
     DEFERRED = "wartung-zurueckgestellt"
+    WORKER_READY = "wartung-worker-bereit"
     PROTOCOL = "1"
     ENABLE = Path("/etc/helmut/release-wartung.enabled")
 
@@ -617,9 +618,21 @@ class MaintenanceRelease:
         return output.stdout + output.stderr
 
     def worker_ready(self, current):
-        return any(event.get("ereignis") == "bereit" and event.get("commit") == current["commit"]
-                   and event.get("ort") == "hetzner-de" and event.get("wartungsprotokoll") == self.PROTOCOL
-                   for event in worker.events(self.worker_start_output(current)))
+        if current["state"] != "running":
+            return False
+        receipt = {key: current[key] for key in ("id", "started", "commit", "image")}
+        receipt["protocol"] = self.PROTOCOL
+        if self.deploy.read(self.WORKER_READY) == receipt:
+            return True
+        ready = any(event.get("ereignis") == "bereit" and event.get("commit") == current["commit"]
+                    and event.get("ort") == "hetzner-de" and event.get("wartungsprotokoll") == self.PROTOCOL
+                    for event in worker.events(self.worker_start_output(current)))
+        if not ready or worker.container(timeout=5) != current:
+            return False
+        # Docker can rotate away the one-time receipt. Keep the evidence for
+        # this start only, after reading the same running instance again.
+        self.deploy.record(self.WORKER_READY, receipt)
+        return True
 
     def worker_protocol(self, current):
         if not current or current["state"] != "running" or not worker.SHA.fullmatch(current["commit"]):
@@ -990,6 +1003,13 @@ class MaintenanceRelease:
         raise DeployError("Startzeitgrenze erreicht; Wirkung des Paarwechsels unklar")
 
     def release_confirmed(self, plan):
+        retained = None
+        if plan.get("reason") == "uebernommen":
+            active, previous = plan["result"]["app"], plan["previous"]["app"]
+            if active != previous:
+                if self.release.current(APP) != active:
+                    raise DeployError("Aktives App-Release vor Bereinigung nicht bestätigt")
+                retained = {active, previous}
         if self.gate.exists():
             if plan.get("bootstrap"):
                 if (not self.gate.is_dir() or self.gate.is_symlink() or self.initialized.is_symlink()
@@ -1000,6 +1020,10 @@ class MaintenanceRelease:
             self.open()
         if plan.get("bootstrap") and (not self.initialized.is_dir() or self.initialized.is_symlink()):
             raise DeployError("Dauerhafte Erststart-Freigabe fehlt")
+        if retained is not None:
+            # Keep the confirmed journal until cleanup has completed. A
+            # resumed timer can retry without restarting or closing the gate.
+            self.release.prune(APP, retained)
         self.record(plan, "offen")
 
     def finish(self, plan):
@@ -1117,14 +1141,23 @@ class MaintenanceRelease:
                 raise DeployError("Offener Wartungszustand; kein weiterer Kandidat")
             self.release.target = plan["target"]
             return self.resume(plan)
-        if self.gate.exists() or any(self.deploy.read(name) for name in ("pending", "app-pending", "website-pending")):
+        if self.gate.exists() or any(self.deploy.read(name) for name in ("pending", "app-pending")):
             raise DeployError("Ein früherer Wechsel oder eine ungebundene Wartungssperre ist offen")
         if not prepare_only and (not self.ENABLE.is_file() or not self.initialized.is_dir()
                                  or self.initialized.is_symlink()):
             print("Wartungswechsel wartet auf Freigabe der Ersteinführung.", flush=True)
             return
+        website_pending = self.deploy.read("website-pending")
+        if website_pending:
+            if prepare_only or not ENABLED.is_file():
+                raise DeployError("Offener Website-Wechsel wartet auf den freigegebenen Rückweg")
+            self.release.rollback_website(website_pending)
         target = self.deploy.fetch()
         self.release.target = target
+        if not prepare_only:
+            current = worker.container(timeout=5)
+            self.deploy.record_active_worker(current)
+            self.deploy.observe(current)
         if (plan and plan["target"] == target
                 and plan.get("reason") in ("uebernommen", "rueckkehr-bestaetigt", "erststart-abgebrochen")):
             return
@@ -1138,12 +1171,10 @@ class MaintenanceRelease:
         if quiet_hours(dt.datetime.now(worker.BERLIN)) or not worker.approved(target):
             print(f"Wartung {target}: Vorabprüfung wartet auf CI-Freigabe oder Ausgabefenster.", flush=True)
             return
-        current = worker.container(timeout=5)
+        if prepare_only:
+            current = worker.container(timeout=5)
         if not current or current["state"] != "running":
             raise DeployError("Kein eindeutig laufender regulärer Worker")
-        if not prepare_only:
-            self.deploy.record_active_worker(current)
-            self.deploy.observe(current)
         previous = None if prepare_only else self.snapshot()
         if previous and current != previous["worker"]:
             raise DeployError("Worker-Identität während der Zustandserfassung geändert")
