@@ -97,11 +97,22 @@ async function test(name, fn) {
         const w = welt({ roh: [aktuell], geladen: [aktuell] });
         w.source.priority = priority;
         w.source.payload.quelle = quelle;
-        await w.run();
+        // Der simulierte Novemberlauf liegt vor der späteren Rechtepause.
+        // Auch die Rechteprüfung muss dieselbe virtuelle Uhr verwenden.
+        const echteUhr = Date.now;
+        try { Date.now = () => now; await w.run(); } finally { Date.now = echteUhr; }
         A.equal(w.jobs.length, 1);
         A.equal(w.jobs[0].priority, erwartet);
         A.deepEqual(w.forbidden, []);
       }
+      const pausiert = welt({ roh: [aktuell], geladen: [aktuell] });
+      pausiert.source.payload.quelle = feed;
+      const echteUhr = Date.now;
+      let ergebnis;
+      try { Date.now = () => Date.parse(feed.rechtePauseSeit); ergebnis = await pausiert.run(); }
+      finally { Date.now = echteUhr; }
+      A.equal(ergebnis.grund, "quellenrechte-pausiert");
+      A.equal(pausiert.jobs.length, 0);
     }
   });
   await test("Wiederabruf promotet historischen Bestand nicht und dupliziert keine aktuelle kostenpflichtige Arbeit", async () => {
