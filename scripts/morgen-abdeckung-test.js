@@ -293,6 +293,20 @@ const fertig = n => Array(n).fill(null);
 const VERWORFEN = "artikel-pruefung-fehlgeschlagen: modellantwort-verworfen [quellenbeleg-parteien]";
 const HAENGT = "zurueckgestellt: verstehen-uebersprungen: artikel-verarbeitung-offen";
 
+test("Unlesbarer Vorabendplan bestätigt keine Vollversorgung", async () => {
+  const w = welt();
+  w.abruf(w.presse);
+  w.abruf(w.ersatz, { faellig: Date.parse("2026-12-14T20:00:00Z"), status: "wartend" });
+  const lesen = w.deps.planungsrest.lesen;
+  A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand", "belegter Ersatz deckt den Bereich");
+  w.deps.planungsrest.lesen = async tag => { if (tag === "2026-12-14") throw Error("synthetischer Lesefehler"); return lesen(tag); };
+  const unklar = await w.lese();
+  A.equal(unklar.zustand, "unbekannt");
+  A.equal(Q.vollversorgungBestaetigt(unklar), false);
+  w.deps.planungsrest.lesen = async tag => tag === "2026-12-14" ? null : lesen(tag);
+  A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
+});
+
 test("Vorabend-Lesefehler bestätigt keinen technischen Abschluss", async () => {
   const w = presseMitArtikeln([...fertig(2), VERWORFEN]);
   const vorabend = w.abruf(w.ersatz, { faellig: Date.parse("2026-12-14T20:00:00Z"), status: "wartend" });
