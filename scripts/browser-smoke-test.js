@@ -661,7 +661,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${nav} [data-view="helmut"]`).click();
           const gap = page.locator('.hstand-state-card[data-empty-kind="gap"]'); await gap.waitFor({ state: "visible" });
           check(`${label}: gepruefte Lage behaelt eigene Quellen sowie den passenden Platz und das Briefing nennt keine Lücke`,
-            zugeordnet.length === 2 && !/Quellenlage|ausgewertet/.test(await gap.textContent())
+            zugeordnet.length === 2 && !/Quellenlage|ausgewertet|keine neuen Vorgänge|nichts Neues/i.test(await gap.textContent())
             && await page.locator("[data-ui-lage-einordnung]").count() === 0
             && await page.locator(".ui-briefing-hero").count() === 0);
           await page.locator(`${nav} [data-view="radar"]`).click();
