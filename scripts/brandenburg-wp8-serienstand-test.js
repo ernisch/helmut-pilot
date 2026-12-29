@@ -90,6 +90,44 @@ test("Titel: leeres plus weiteres Titelfeld ist eine Dublette", () => {
     /brandenburg-wp8-serie-dokumenttitel/);
 });
 
+test("Foreign Default-Namensraum auf Export sperrt die Serie", () => {
+  const gueltig = exportXml(vorgang(1, dokument({ titel: "Amtlicher Titel" })));
+  assert.throws(() => row(gueltig.replace("<Export ", '<Export xmlns="urn:fremd" ')),
+    /brandenburg-wp8-serie-xml-struktur/);
+});
+
+test("Foreign Default-Namensraum auf Vorgang sperrt die Serie", () => {
+  const gueltig = exportXml(vorgang(1, dokument({ titel: "Amtlicher Titel" })));
+  assert.throws(() => row(gueltig.replace("<Vorgang>", '<Vorgang xmlns="urn:fremd">')),
+    /brandenburg-wp8-serie-xml-struktur/);
+});
+
+test("Foreign Default-Namensraum auf Dokument sperrt die Serie", () => {
+  const gueltig = exportXml(vorgang(1, dokument({ titel: "Amtlicher Titel" })));
+  assert.throws(() => row(gueltig.replace("<Dokument>", '<Dokument xmlns="urn:fremd">')),
+    /brandenburg-wp8-serie-xml-struktur/);
+});
+
+test("Eingebettete fachfremde Strukturelemente im Titel gelangen nicht in die Ausgabe", () => {
+  for (const titel of [
+    "Amtlicher Text<Fremd>Fremder Inhalt</Fremd>",
+    "Amtlicher Text<x:Fremd>Fremder Inhalt</x:Fremd>",
+    "<Fremd>Nur fremder Inhalt</Fremd>"
+  ]) {
+    assert.throws(() => row(exportXml(vorgang(1, dokument({ titel })))),
+      /brandenburg-wp8-serie-xml-struktur/);
+  }
+});
+
+test("Titel mit maskierten XML-Zeichen bleibt als Direkttext erhalten", () => {
+  const roh = row(exportXml(vorgang(1, dokument({
+    titel: "Prüfung &amp; Änderung &lt;laut&gt; &quot;zitiert&quot; &#xE4; &apos;x&apos;"
+  }))));
+  const gelesen = WP8.leseStand(roh);
+  assert.equal(gelesen.dokumente[0].titel, "Prüfung & Änderung <laut> \"zitiert\" ä 'x'");
+  assert(!JSON.stringify(gelesen).includes("<Fremd"));
+});
+
 test("der zusätzlich belegte Fundst_2C-Block wird geprüft und trägt keine Dokumentfakten bei", () => {
   const fundstellen = '<Fundst_2C><VNr>V-9</VNr><DokNr>08/9</DokNr><DokDat>11.12.2026</DokDat><LokURL>'
     + drs(9) + '</LokURL><Titel>Hinweis außerhalb eines Vorgangs</Titel></Fundst_2C>';
