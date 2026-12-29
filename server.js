@@ -6807,6 +6807,9 @@ function handleAsync(response, handler) {
 }
 
 async function handleJson(request, response, handler) {
+  // Während der Sitzungs- oder Mandatsauflösung kann der Body bereits
+  // abgebrochen sein. Für solche Requests kommt kein weiteres Body-Ereignis.
+  if (request.aborted || request.destroyed) return;
   try {
     const body = await new Promise((resolve, reject) => {
       let text = "";

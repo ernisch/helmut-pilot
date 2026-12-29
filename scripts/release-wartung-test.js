@@ -79,6 +79,68 @@ test("echter HTTP-Lage-Einstieg bleibt nach Socketabbruch bis zur letzten Wirkun
   assert.equal(geschrieben, 2);
 });
 
+test("vor der JSON-Lesung abgebrochener Aufgaben-POST gibt den Arbeitsmarker frei", { timeout: 5000 }, async t => {
+  const f = fixture(t);
+  const auth = require("../lib/helmut/auth");
+  const storage = require("../lib/helmut/storage");
+  const sitzung = Promise.withResolvers();
+  const weiter = Promise.withResolvers();
+  const abgebrochen = Promise.withResolvers();
+  const postErledigt = Promise.withResolvers();
+  t.mock.method(auth, "authMode", () => true);
+  t.mock.method(auth, "getAuthContext", async req => {
+    if (req.method === "POST") {
+      sitzung.resolve();
+      await weiter.promise;
+    }
+    return { user: { id: "synthetisch", role: "abgeordneter", politicianId: "synthetisch" } };
+  });
+  t.mock.method(storage, "getProfile", async () => null);
+  const speichern = t.mock.method(storage, "saveTask", async aufgabe => aufgabe);
+  const handler = require("../server");
+  const server = http.createServer((req, res) => {
+    if (req.method === "POST") {
+      req.once("aborted", abgebrochen.resolve);
+      handler(req, res).then(postErledigt.resolve, postErledigt.reject);
+    } else {
+      handler(req, res);
+    }
+  }).listen(0, "127.0.0.1");
+  t.after(() => {
+    weiter.resolve();
+    server.closeAllConnections();
+    server.close();
+    delete require.cache[require.resolve("../server")];
+  });
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const csrf = await fetch(base + "/api/security/csrf");
+  assert.equal(csrf.status, 200);
+  const headers = { "X-CSRF-Token": (await csrf.json()).token, "Content-Type": "application/json" };
+  const post = http.request(base + "/api/tasks", { method: "POST", headers: { ...headers, "Content-Length": 64 } });
+  post.on("error", () => {});
+  post.write('{"title":');
+  await sitzung.promise;
+  assert.match(f.aktiv()[0], /^app-http-/);
+  post.destroy();
+  await abgebrochen.promise;
+  weiter.resolve();
+  await Promise.race([
+    postErledigt.promise,
+    warten(400).then(() => assert.fail("Arbeitsmarker wartet nach dem Abort weiter auf den Request-Body"))
+  ]);
+  assert.deepEqual(f.aktiv(), []);
+  const ungueltig = await fetch(base + "/api/tasks", { method: "POST", headers, body: "{" });
+  assert.equal(ungueltig.status, 400);
+  assert.equal(speichern.mock.callCount(), 0);
+  const gueltig = await fetch(base + "/api/tasks", {
+    method: "POST", headers, body: JSON.stringify({ title: "Synthetische Aufgabe" })
+  });
+  assert.equal(gueltig.status, 200);
+  assert.equal((await gueltig.json()).title, "Synthetische Aufgabe");
+  assert.equal(speichern.mock.callCount(), 1);
+});
+
 test("Zeitlimit und unklare Wirkung behalten den Marker, bis der echte Ausgang feststeht", async t => {
   const f = fixture(t);
   const spaet = Promise.withResolvers();
@@ -202,6 +264,65 @@ test("fehlende Antwort eines bereits gesendeten Schreibzugriffs blockiert den We
   await wartung.arbeiten("producer", async () => {
     await assert.rejects(performSupabaseFetch("/rest/v1/test", {}, { method: "POST" }, "http://127.0.0.1"));
   });
+  assert.equal(f.aktiv().length, 1);
+});
+
+for (const [fehler, fetchAntwort, meldung] of [
+  ["HTTP 503", async () => new Response("vorübergehend", { status: 503 }), /failed \(503\)/],
+  ["Frist nach Versand", async (_url, { signal }) => {
+    await once(signal, "abort");
+    throw signal.reason;
+  }, /timed out/]
+]) {
+  test(`lesende Monitor-RPCs behalten bei ${fehler} keinen Schreibmarker`, async t => {
+    const f = fixture(t);
+    const transport = t.mock.method(globalThis, "fetch", fetchAntwort);
+    const { performSupabaseFetch } = require("../lib/helmut/storage-transport")
+      .bindeSupabaseTransport({ briefingLeseDiagnose: { beginne() {}, antwort() {}, bindeTimeout() {} } });
+    const probe = (endpoint, method) => wartung.arbeiten("producer", () => assert.rejects(
+      performSupabaseFetch(endpoint, {}, { method, timeoutMs: 25 }, "http://127.0.0.1"), meldung
+    ));
+    for (const name of ["helmut_job_metrics", "helmut_jobs_blockiert", "helmut_verstehen_kennzahlen"]) {
+      await probe("/rest/v1/rpc/" + name, "POST");
+      assert.deepEqual(f.aktiv(), [], name);
+    }
+    await probe("/rest/v1/helmut_jobs", "GET");
+    assert.deepEqual(f.aktiv(), []);
+    await probe("/rest/v1/rpc/helmut_enqueue_job", "POST");
+    assert.equal(f.aktiv().length, 1);
+    await probe("/rest/v1/rpc/helmut_job_metrics", "PATCH");
+    assert.equal(f.aktiv().length, 2);
+    assert.equal(transport.mock.callCount(), 6);
+  });
+}
+
+test("abgebrochene GoTrue-Antwort mit HTTP 200 hält nur bei der Mutation den Arbeitsmarker", async t => {
+  const f = fixture(t);
+  const { createSupabaseAuth } = require("../lib/helmut/op03-supabase-auth");
+  const authUserId = "00000000-0000-4000-8000-000000000001";
+  const methoden = [];
+  const auth = createSupabaseAuth({
+    baseUrl: "http://127.0.0.1:8899", publishableKey: "synthetisch", serviceKey: "synthetisch",
+    fetchImpl: async (ziel, { method }) => {
+      methoden.push([method, new URL(ziel).pathname]);
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(Buffer.from('{"id":'));
+          controller.error(Error("synthetischer Antwortabbruch"));
+        }
+      }), { status: 200 });
+    }
+  });
+  const unlesbar = { code: "op03-auth-response-invalid" };
+  await assert.rejects(wartung.arbeiten("op03", () => auth.provision({
+    authUserId, email: "fixture@example.invalid", accountId: "synthetisch"
+  })), unlesbar);
+  assert.deepEqual(f.aktiv(), []);
+  await assert.rejects(wartung.arbeiten("op03", () => auth.setRecoveryPassword({
+    session: { authUserId, accessToken: "synthetisch" }, authUserId,
+    password: "Neue aktive lokale Testphrase", revokeAllSessions: true
+  })), unlesbar);
+  assert.deepEqual(methoden, [["GET", "/admin/users/" + authUserId], ["PUT", "/user"]]);
   assert.equal(f.aktiv().length, 1);
 });
 

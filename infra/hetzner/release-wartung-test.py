@@ -257,6 +257,36 @@ class MaintenanceTest(unittest.TestCase):
         self.assertTrue(self.maintenance.worker_ready(restarted))
         output.assert_not_called()
 
+    def test_timer_refreshes_worker_proof_even_when_fetch_fails(self):
+        current = self.old["worker"]
+        self.adapter.proof = self.base / "worker-aktiv.json"
+        self.using(patch.object(deploy.time, "time_ns", return_value=1819200001000000000))
+        ready = self.using(patch.object(self.maintenance, "worker_ready", return_value=True))
+        observe = self.using(patch.object(self.adapter, "observe", wraps=self.adapter.observe))
+        fetch = self.using(patch.object(self.adapter, "fetch", side_effect=deploy.DeployError("GitHub nicht erreichbar")))
+        preparation = self.using(patch.object(self.maintenance, "prepare"))
+        with self.assertRaisesRegex(deploy.DeployError, "GitHub nicht erreichbar"):
+            self.maintenance.run()
+        self.assertTrue(self.adapter.proof.is_file(), "Worker-Istbeleg fehlt nach Fetch-Ausfall")
+        proof = json.loads(self.adapter.proof.read_text())
+        self.assertEqual((proof["commit"], proof["instanz"], proof["beobachtetMs"]),
+                         (current["commit"], current["id"][:12], 1819200001000))
+        ready.assert_called_once_with(current)
+        observe.assert_called_once_with(current)
+        fetch.assert_called_once_with()
+        preparation.assert_not_called()
+        self.assertIsNone(self.phase())
+        self.assertFalse(self.maintenance.gate.exists())
+
+        self.maintenance.close()
+        with self.assertRaisesRegex(deploy.DeployError, "ungebundene Wartungssperre"):
+            self.maintenance.run()
+        self.assertTrue(self.maintenance.gate.is_dir())
+        fetch.assert_called_once_with()
+        ready.assert_called_once_with(current)
+        observe.assert_called_once_with(current)
+        preparation.assert_not_called()
+
     def test_timer_recovers_an_interrupted_website_switch_before_updating_again(self):
         self.using(patch.object(deploy, "STATE", self.state))
         self.using(patch.object(deploy, "ENABLED", self.enabled))

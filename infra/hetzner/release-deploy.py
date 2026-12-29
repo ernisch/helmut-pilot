@@ -1165,14 +1165,15 @@ class MaintenanceRelease:
             if prepare_only or not ENABLED.is_file():
                 raise DeployError("Offener Website-Wechsel wartet auf den freigegebenen Rückweg")
             self.release.rollback_website(website_pending)
-        target = self.deploy.fetch()
-        self.release.target = target
+        # Der lokale Istbeleg muss auch bei einem GitHub-Ausfall frisch bleiben.
         if not prepare_only:
             current = worker.container(timeout=5)
             self.deploy.record_active_worker(current)
             if current and current["state"] == "running":
                 self.worker_ready(current)
             self.deploy.observe(current)
+        target = self.deploy.fetch()
+        self.release.target = target
         if (plan and plan["target"] == target
                 and plan.get("reason") in ("uebernommen", "rueckkehr-bestaetigt", "erststart-abgebrochen")):
             return
