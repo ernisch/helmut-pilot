@@ -30,6 +30,7 @@ class MaintenanceTest(unittest.TestCase):
         self.work = self.root / "arbeit" / str(os.getuid())
         self.work.mkdir(parents=True)
         (self.root / "protokoll").write_text("1\n")
+        (self.root / "erststart-bestaetigt").mkdir()
         self.enabled = self.base / "enabled"
         self.enabled.touch()
         self.using(patch.object(deploy.MaintenanceRelease, "ENABLE", self.enabled))
@@ -38,7 +39,7 @@ class MaintenanceTest(unittest.TestCase):
         self.release = deploy.Release(self.adapter)
         self.maintenance = deploy.MaintenanceRelease(self.release, self.root)
         self.old = {"app": OLD_APP, "units": [{"pid": 21}, {"pid": 22}], "worker": {
-            "id": "1" * 64, "commit": OLD_WORKER, "image": OLD_IMAGE, "state": "running"}}
+            "id": "1" * 64, "started": "2026-12-29T15:00:00Z", "commit": OLD_WORKER, "image": OLD_IMAGE, "state": "running"}}
         self.candidate = {"app": TARGET, "worker": {"commit": TARGET, "image": NEW_IMAGE, "tag": "candidate"}}
         self.plan = {"target": TARGET, "previous": self.old, "candidate": self.candidate, "until": time.time() + 10}
         self.phase = lambda: self.adapter.read(self.maintenance.JOURNAL)
@@ -100,7 +101,7 @@ class MaintenanceTest(unittest.TestCase):
     def test_proven_failed_start_returns_to_bound_pair_and_verifies_before_reopening(self):
         def fail_target(binding):
             if binding["app"] == TARGET:
-                raise deploy.StartFailed("terminaler Kandidatenfehler")
+                raise deploy.StartFailed("terminaler Kandidatenfehler", binding["worker"])
         self.host(fail_target)
         self.maintenance.resume(self.enter(), fresh=True)
         self.assertEqual(self.phase()["reason"], "rueckkehr-bestaetigt")
@@ -190,6 +191,104 @@ class MaintenanceTest(unittest.TestCase):
             self.maintenance.check_pair(self.candidate, time.monotonic() + 1, changed=("app",))
         self.assertNotIsInstance(failure.exception, deploy.StartFailed)
         self.maintenance.app_unit_state.assert_not_called()
+
+    def test_bootstrap_cli_holds_gate_until_bound_pair_is_verified_and_resumes(self):
+        (self.root / "erststart-bestaetigt").rmdir()
+        self.enabled.unlink()
+        self.adapter.record(self.maintenance.PREPARED, {
+            "binding": {"target": TARGET}, "candidate": self.candidate})
+        self.using(patch.object(deploy, "STATE", self.state))
+        self.using(patch.object(deploy.worker, "MAINTENANCE_ROOT", self.root))
+        arm = ("--wartung-erststart-sperren", TARGET)
+        confirm = ("--wartung-erststart-bestaetigen", TARGET)
+        with (self.state / "deploy.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(deploy.main(arm), 1)
+        self.assertFalse(self.maintenance.gate.exists())
+        with patch.object(deploy.MaintenanceRelease, "close", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                deploy.main(arm)
+        self.assertEqual(self.phase()["phase"], "erststart")
+        self.assertFalse(self.maintenance.gate.exists())
+        self.using(patch.object(deploy.MaintenanceRelease, "allowed_window", return_value=True))
+        check = self.using(patch.object(deploy.MaintenanceRelease, "check_pair"))
+        check.side_effect = deploy.DeployError("Ersatzpaar nicht bestätigt")
+        self.assertEqual(deploy.main(arm), 0)
+        self.assertTrue(self.maintenance.gate.exists())
+        self.assertEqual(self.phase()["phase"], "erststart")
+        self.assertEqual(deploy.main(("--wartung-erststart-bestaetigen", OLD_APP)), 1)
+        check.assert_not_called()
+        self.assertEqual(deploy.main(confirm), 1)
+        self.assertTrue(self.maintenance.gate.exists())
+        self.assertFalse((self.root / "erststart-bestaetigt").exists())
+        self.assertEqual(deploy.main(arm), 0)
+        check.side_effect = None
+        with patch.object(deploy.MaintenanceRelease, "release_confirmed", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                deploy.main(confirm)
+        self.assertEqual(self.phase()["phase"], "bestaetigt")
+        self.assertTrue(self.maintenance.gate.exists())
+        self.assertFalse((self.root / "erststart-bestaetigt").exists())
+        self.assertEqual(deploy.main(confirm), 0)
+        self.assertTrue((self.root / "erststart-bestaetigt").is_dir())
+        self.assertFalse(self.maintenance.gate.exists())
+        self.assertEqual(self.phase()["reason"], "erststart-bestaetigt")
+
+    def test_window_expires_during_preparation_of_first_stop(self):
+        stop_worker = self.maintenance.stop_worker
+        self.host()
+        self.maintenance.stop_worker.side_effect = stop_worker
+        command = deploy.command
+        def docker(*args, **kwargs):
+            result = command(*args, **kwargs)
+            if args[:2] == ("docker", "tag"):
+                self.maintenance.allowed_window.return_value = False
+            if args[:2] == ("docker", "inspect"):
+                return type("Result", (), {"stdout": "exited 0 " + self.old["worker"]["started"]})()
+            return result
+        with patch.object(deploy, "command", side_effect=docker):
+            self.maintenance.switch(self.enter())
+        self.assertFalse(any(args[:2] == ("docker", "stop")
+                             for name, args in self.calls if name == "befehl"))
+        self.assertFalse(self.maintenance.gate.exists())
+        self.assertEqual(self.phase()["reason"], "drain-vertagt")
+
+    def test_same_worker_image_and_commit_do_not_authorize_another_container_or_restart(self):
+        calls = self.using(patch.object(deploy, "command"))
+        for replacement in ({"id": "2" * 64}, {"started": "2026-12-29T15:03:00Z"}):
+            with self.subTest(replacement=replacement):
+                deploy.worker.container.return_value = dict(self.old["worker"], **replacement)
+                with self.assertRaisesRegex(deploy.DeployError, "Worker-Identität"):
+                    self.maintenance.stop_worker(self.old["worker"])
+                calls.assert_not_called()
+
+    def test_replacement_during_bound_stop_prevents_next_service_step(self):
+        old = self.old["worker"]
+        deploy.worker.container.side_effect = [old, dict(old, id="2" * 64)]
+        command = self.using(patch.object(deploy, "command"))
+        command.return_value.stdout = "exited 0 " + old["started"]
+        with self.assertRaisesRegex(deploy.DeployError, "beim Stopp geändert"):
+            self.maintenance.stop_worker(old)
+        self.assertEqual(command.call_args_list[0].args, ("docker", "stop", "--time", "-1", old["id"]))
+
+    def test_doc_only_successor_after_rollback_skips_preparation_but_runtime_change_does_not(self):
+        next_target = "f" * 40
+        self.maintenance.record(self.plan, "offen", reason="rueckkehr-bestaetigt")
+        self.using(patch.object(self.adapter, "fetch", return_value=next_target))
+        self.using(patch.object(self.adapter, "main_commit", return_value=next_target))
+        self.using(patch.object(deploy, "quiet_hours", return_value=False))
+        self.using(patch.object(deploy.worker, "approved", return_value=True))
+        self.using(patch.object(self.adapter, "observe"))
+        changed = self.using(patch.object(self.adapter, "changed", return_value=False))
+        prepared = self.using(patch.object(self.maintenance, "prepare",
+                                        return_value={"app": OLD_APP, "worker": self.old["worker"]}))
+        self.maintenance.run()
+        prepared.assert_not_called()
+        changed.assert_any_call(TARGET, next_target, *deploy.APP.paths)
+        changed.assert_any_call(TARGET, next_target, *deploy.worker.INPUTS)
+        changed.return_value = True
+        self.maintenance.run()
+        prepared.assert_called_once()
 
     def test_existing_deploy_flock_refuses_parallel_run(self):
         self.using(patch.object(deploy, "STATE", self.state))

@@ -16,6 +16,7 @@ function fixture(t) {
   const arbeit = path.join(basis, "arbeit", String(process.getuid()));
   fs.mkdirSync(arbeit, { recursive: true });
   fs.writeFileSync(path.join(basis, "protokoll"), "1\n");
+  fs.mkdirSync(path.join(basis, "erststart-bestaetigt"));
   const tor = path.join(basis, "gesperrt");
   const vorher = process.env.HELMUT_RELEASE_WARTUNG;
   process.env.HELMUT_RELEASE_WARTUNG = basis;
@@ -218,4 +219,72 @@ test("auch eine unlesbare Anfrage erreicht während Wartung keine Fehlerablage",
   await require("../server")({ url: "http://[", headers: {}, method: "GET" }, antwort);
   assert.equal(antwort.statusCode, 503);
   assert.equal(fehlerablagen, 0);
+});
+
+test("erster Protokoll-Worker claimt vor Paarbestätigung auch ohne explizites Tor nichts", async t => {
+  const f = fixture(t);
+  const freigabe = path.join(f.basis, "erststart-bestaetigt");
+  fs.rmdirSync(freigabe);
+  const betrieb = require("../lib/helmut/quellen-tagesbetrieb");
+  const vorher = betrieb.quellenslot;
+  betrieb.quellenslot = () => ({});
+  t.after(() => { betrieb.quellenslot = vorher; });
+  let claims = 0;
+  let tick = 0;
+  const abbruch = new AbortController();
+  await require("../worker").betreibe({ signal: abbruch.signal, jetzt: () => 1000,
+    lauf: async () => { claims++; return { ok: true }; }, log: () => {}, speichereQuellenstatus: () => true,
+    pause: async () => {
+      switch (++tick) {
+        case 1:
+          assert.equal(claims, 0);
+          fs.mkdirSync(f.tor);
+          fs.mkdirSync(freigabe);
+          break;
+        case 2:
+          assert.equal(claims, 0);
+          fs.rmdirSync(f.tor);
+          break;
+        default: abbruch.abort();
+      }
+    }
+  });
+  assert.equal(claims, 1);
+});
+
+test("OP03-Schreib-RPC behält bei verlorener Antwort den Arbeitsmarker, Lese-RPC und Normalbetrieb nicht", async t => {
+  const f = fixture(t);
+  let antwort = "verloren";
+  let aufrufe = 0;
+  const runtime = require("../lib/helmut/op03-runtime").createRuntime({
+    HELMUT_OP03_LOCAL: "1", HELMUT_AUTH_MODE: "accounts", NODE_ENV: "test",
+    SUPABASE_URL: "http://127.0.0.1:8899", HELMUT_OP03_AUTH_URL: "http://127.0.0.1:8899/auth/v1",
+    SUPABASE_ANON_KEY: "synthetisch", SUPABASE_SERVICE_ROLE_KEY: "synthetisch"
+  }, async (_ziel, options) => {
+    assert.equal(options.method, "POST");
+    aufrufe++;
+    if (antwort === "verloren") throw Error("synthetische Antwort nach Versand verloren");
+    if (antwort === "rumpf") return { ok: true, status: 200, json: async () => { throw Error("Antwortabbruch"); } };
+    if (antwort === "abgelehnt") return new Response(null, { status: 409 });
+    return Response.json({ lage: true });
+  });
+  await assert.rejects(wartung.arbeiten("op03", () => runtime.sessionContext("fixture")), /op03-database-unavailable/);
+  assert.deepEqual(f.aktiv(), []);
+  antwort = "abgelehnt";
+  await assert.rejects(wartung.arbeiten("op03", () => runtime.notificationSettings("fixture", { lage: true })),
+    /op03-database-request-rejected/);
+  assert.deepEqual(f.aktiv(), []);
+  antwort = "ok";
+  assert.deepEqual(await wartung.arbeiten("op03", () => runtime.notificationSettings("fixture", { lage: true })),
+    { lage: true });
+  assert.deepEqual(f.aktiv(), []);
+  antwort = "verloren";
+  await assert.rejects(wartung.arbeiten("op03", () => runtime.notificationSettings("fixture", { lage: false })),
+    /op03-database-unavailable/);
+  assert.equal(f.aktiv().length, 1);
+  antwort = "rumpf";
+  await assert.rejects(wartung.arbeiten("op03", () => runtime.revokeSession("fixture")),
+    /op03-database-response-invalid/);
+  assert.equal(f.aktiv().length, 2);
+  assert.equal(aufrufe, 5);
 });

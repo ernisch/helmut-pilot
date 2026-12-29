@@ -447,6 +447,14 @@ class Release:
 class StartFailed(DeployError):
     """Der Startversuch ist am gebundenen Kandidaten terminal fehlgeschlagen."""
 
+    def __init__(self, message, worker_instance):
+        super().__init__(message)
+        self.worker_instance = worker_instance
+
+
+class WindowClosed(DeployError):
+    """Das Fenster ist vor dem ersten Dienststopp abgelaufen."""
+
 
 class MaintenanceRelease:
     # Die Zeitgrenze beendet nur das Warten des Updaters. Ein aktiver Vorgang
@@ -456,6 +464,7 @@ class MaintenanceRelease:
     BRIEFING_RESERVE = dt.timedelta(minutes=5)
     JOURNAL = "wartung"
     PREPARED = "wartung-vorbereitet"
+    DEFERRED = "wartung-zurueckgestellt"
     PROTOCOL = "1"
     ENABLE = Path("/etc/helmut/release-wartung.enabled")
 
@@ -464,6 +473,7 @@ class MaintenanceRelease:
         self.deploy = release.deploy
         self.root = root or worker.MAINTENANCE_ROOT
         self.gate = self.root / "gesperrt"
+        self.initialized = self.root / "erststart-bestaetigt"
 
     def record(self, plan, phase, **details):
         plan = dict(plan, phase=phase, **details)
@@ -580,9 +590,55 @@ class MaintenanceRelease:
 
     @classmethod
     def allowed_window(cls):
+        if briefing_busy():
+            return False
         now = dt.datetime.now(worker.BERLIN)
-        return (worker.deployment_window(now) and not quiet_hours(now + cls.BRIEFING_RESERVE)
-                and not briefing_busy())
+        return worker.deployment_window(now) and not quiet_hours(now + cls.BRIEFING_RESERVE)
+
+    def require_stop_window(self):
+        if not self.allowed_window():
+            raise WindowClosed("Wechselzeitfenster vor dem ersten Dienststopp abgelaufen")
+
+    def bootstrap(self, target, confirm=False):
+        self.verify_protocol()
+        plan = self.deploy.read(self.JOURNAL)
+        if confirm:
+            if not plan or not plan.get("bootstrap") or plan["target"] != target:
+                raise DeployError("Erststart ist nicht an diesen Zielkopf gebunden")
+            if plan["phase"] == "offen" and plan["reason"] == "erststart-bestaetigt":
+                if self.initialized.is_dir() and not self.initialized.is_symlink() and not self.gate.exists():
+                    return
+                raise DeployError("Erststart-Freigabe widerspricht dem Journal")
+            if plan["phase"] == "bestaetigt":
+                return self.finish(plan)
+            if plan["phase"] != "erststart" or not self.gate.is_dir() or self.activity():
+                raise DeployError("Erststart-Tor oder Arbeitsruhe nicht bestätigt")
+            candidate = plan["candidate"]
+            self.check_pair(candidate, time.monotonic() + self.SWITCH_SECONDS)
+            plan = self.record(plan, "bestaetigt", result=candidate, reason="erststart-bestaetigt")
+            return self.release_confirmed(plan)
+
+        if self.initialized.exists() or any(self.deploy.read(name) for name in
+                                           ("pending", "app-pending", "website-pending")):
+            raise DeployError("Erststart nach Freigabe oder bei offenem Altwechsel gesperrt")
+        if plan:
+            if not plan.get("bootstrap") or plan["target"] != target or plan["phase"] != "erststart":
+                raise DeployError("Anderer Wartungsvorgang im Journal")
+        else:
+            if self.gate.exists():
+                raise DeployError("Ungebundenes Wartungstor")
+            prepared = self.deploy.read(self.PREPARED)
+            if not prepared or prepared["binding"]["target"] != target:
+                raise DeployError("Erststart-Kandidat nicht für diesen Kopf vorbereitet")
+            candidate = prepared["candidate"]
+            if candidate["app"] != target or candidate["worker"]["commit"] != target:
+                raise DeployError("Erststart verlangt ein vollständig vorbereitetes Protokollpaar")
+            self.record({"target": target, "candidate": candidate, "bootstrap": True}, "erststart")
+        if not self.gate.exists():
+            self.close()
+        if not self.gate.is_dir() or self.gate.is_symlink():
+            raise DeployError("Erststart-Tor nicht bestätigt")
+        print(f"Wartung {target}: Erststart-Tor geschlossen; fachlicher Altabschluss separat erforderlich.", flush=True)
 
     def close(self):
         self.gate.mkdir(mode=0o755)
@@ -608,12 +664,14 @@ class MaintenanceRelease:
             raise DeployError(f"{name}: systemd-Zustand unvollständig")
         return values
 
-    def stop_app(self, allow_failed=False):
+    def stop_app(self, allow_failed=False, first_stop=False):
         groups = [self.app_unit_state(name)["ControlGroup"] for name in APP_SERVICES]
         if not Path("/sys/fs/cgroup/cgroup.controllers").is_file():
             raise DeployError("Einheitliche Linux-CGroup-Hierarchie nicht bestätigt")
         if not allow_failed and not all(groups):
             raise DeployError("App/Listener ohne belegte CGroup")
+        if first_stop:
+            self.require_stop_window()
         command("systemctl", "stop", *APP_SERVICES, timeout=15)
         for name, group in zip(APP_SERVICES, groups):
             state = self.app_unit_state(name)
@@ -627,16 +685,25 @@ class MaintenanceRelease:
                 if group_path.exists() and "populated 0" not in group_path.read_text().splitlines():
                     raise DeployError(f"{name}: CGroup nicht leer")
 
-    def stop_worker(self, expected, allow_exited=False):
+    def stop_worker(self, expected, allow_exited=False, first_stop=False):
         current = worker.container(timeout=5)
-        if not current or current["image"] != expected["image"] or current["commit"] != expected["commit"]:
+        identity = ("id", "started", "image", "commit")
+        if not current or any(not current.get(key) or current[key] != expected.get(key) for key in identity):
             raise DeployError("Worker-Identität vor dem Stopp unklar")
+        if first_stop:
+            self.deploy.record_active_worker(None)
+            self.require_stop_window()
         if current["state"] != "exited" or not allow_exited:
             command("docker", "stop", "--time", "-1", current["id"], timeout=20)
-        state = command("docker", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}}",
-                        current["id"], timeout=5).stdout.strip()
-        if state != "exited 0" and not (allow_exited and re.fullmatch(r"exited [0-9]+", state)):
+        state = command("docker", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}}",
+                        current["id"], timeout=5).stdout.split()
+        if len(state) != 3 or state[2] != expected["started"]:
+            raise DeployError("Worker-Startzeit beim Stopp nicht bestätigt")
+        if state[0] != "exited" or not (state[1] == "0" or (allow_exited and state[1].isdigit())):
             raise DeployError("Geordneter Worker-Stopp nicht bestätigt")
+        stopped = worker.container(timeout=5)
+        if not stopped or stopped["state"] != "exited" or any(stopped[key] != expected[key] for key in identity):
+            raise DeployError("Regulärer Worker hat sich beim Stopp geändert")
 
     def start_worker(self, binding):
         if worker.image_id(binding["tag"]) != binding["image"]:
@@ -671,9 +738,9 @@ class MaintenanceRelease:
                 raise DeployError("App-Release-Verweis weicht vom Wechseljournal ab")
             app_units = [self.app_unit_state(name) for name in APP_SERVICES]
             if "app" in changed and any(item["ActiveState"] == "failed" for item in app_units):
-                raise StartFailed("Gebundene App oder Listener hat terminalen Startfehler")
+                raise StartFailed("Gebundene App oder Listener hat terminalen Startfehler", current)
             if "worker" in changed and (current["state"] == "exited" or current["restarts"] > 0):
-                raise StartFailed("Gebundener Worker hat einen belegten Startfehler")
+                raise StartFailed("Gebundener Worker hat einen belegten Startfehler", current)
             if current["state"] == "running" and self.worker_ready(current) and self.app_healthy(app):
                 identity = [unit(name) for name in APP_SERVICES], current
                 if stable != identity:
@@ -691,13 +758,25 @@ class MaintenanceRelease:
             time.sleep(1)
         raise DeployError("Startzeitgrenze erreicht; Wirkung des Paarwechsels unklar")
 
+    def release_confirmed(self, plan):
+        if self.gate.exists():
+            if plan.get("bootstrap"):
+                if (not self.gate.is_dir() or self.gate.is_symlink() or self.initialized.is_symlink()
+                        or self.activity()):
+                    raise DeployError("Erststart-Tor oder Arbeitsruhe nicht bestätigt")
+                self.initialized.mkdir(mode=0o755, exist_ok=True)
+                self.sync_root()
+            self.open()
+        if plan.get("bootstrap") and (not self.initialized.is_dir() or self.initialized.is_symlink()):
+            raise DeployError("Dauerhafte Erststart-Freigabe fehlt")
+        self.record(plan, "offen")
+
     def finish(self, plan):
-        # verified ist vor dem Öffnen dauerhaft. War der Prozess danach bereits
-        # unterbrochen worden, ist die fehlende Sperre ein abgeschlossener Schritt.
+        # Die Bestätigung ist vor dem Öffnen dauerhaft. Eine Unterbrechung
+        # nach der Freigabe darf das gesunde Paar nicht erneut starten.
         if self.gate.exists():
             self.check_pair(plan["result"], time.monotonic() + self.SWITCH_SECONDS)
-            self.open()
-        self.record(plan, "offen")
+        self.release_confirmed(plan)
 
     def switch(self, plan):
         previous, candidate = plan["previous"], plan["candidate"]
@@ -707,6 +786,7 @@ class MaintenanceRelease:
             raise DeployError("Arbeitsruhe oder Wechselzeitfenster nicht bestätigt")
         if self.snapshot() != previous:
             raise DeployError("Altpaar hat sich seit Zustandserfassung geändert")
+        incumbent = previous
         old_worker = previous["worker"]
         if change_worker:
             backup = f"{worker.IMAGE}:wartung-rueckweg"
@@ -714,11 +794,14 @@ class MaintenanceRelease:
             previous = dict(previous, worker=dict(old_worker, tag=backup))
         plan = self.record(plan, "wechsel", previous=previous)
         deadline = time.monotonic() + self.SWITCH_SECONDS
-        if change_worker:
-            self.deploy.record_active_worker(None)
-            self.stop_worker(old_worker)
-        if change_app:
-            self.stop_app()
+        try:
+            if change_worker:
+                self.stop_worker(old_worker, first_stop=True)
+            if change_app:
+                self.stop_app(first_stop=not change_worker)
+        except WindowClosed:
+            plan = self.record(plan, "drain", previous=incumbent, reason="wechselzeitfenster-geschlossen")
+            return self.resume(plan)
         try:
             if change_app:
                 point(APP.link, APP.store / candidate["app"])
@@ -728,13 +811,13 @@ class MaintenanceRelease:
             changed = [name for name, needs_switch in (("app", change_app), ("worker", change_worker)) if needs_switch]
             live = self.check_pair(candidate, deadline, changed=changed)
             result, reason = candidate, "uebernommen"
-        except StartFailed:
+        except StartFailed as failure:
             if self.activity():
                 raise DeployError("Kandidat mit Startfehler hat offene Arbeit")
             deadline = time.monotonic() + self.SWITCH_SECONDS
             plan = self.record(plan, "rueckweg", reason="startfehler")
             if change_worker:
-                self.stop_worker(candidate["worker"], allow_exited=True)
+                self.stop_worker(failure.worker_instance, allow_exited=True)
             if change_app:
                 self.stop_app(allow_failed=True)
                 point(APP.link, APP.store / previous["app"])
@@ -747,9 +830,10 @@ class MaintenanceRelease:
             command("docker", "tag", live["image"], f"{worker.IMAGE}:latest", timeout=5)
             self.deploy.record_active_worker(live)
             self.deploy.record("awaiting-run", {"commit": live["commit"]})
+        if reason == "rueckkehr-bestaetigt":
+            self.deploy.record(self.DEFERRED, {"commit": plan["target"]})
         plan = self.record(plan, "bestaetigt", result=result, reason=reason)
-        self.open()
-        self.record(plan, "offen")
+        self.release_confirmed(plan)
 
     def resume(self, plan, fresh=False):
         if plan["phase"] == "bestaetigt":
@@ -767,7 +851,8 @@ class MaintenanceRelease:
             # dann den abgebrochenen Versuch für einen späteren Termin öffnen.
             if plan["previous"] != self.snapshot():
                 raise DeployError("Altpaar nach abgebrochenem Drain nicht eindeutig")
-            self.check_pair(plan["previous"], time.monotonic() + self.SWITCH_SECONDS)
+            live = self.check_pair(plan["previous"], time.monotonic() + self.SWITCH_SECONDS)
+            self.deploy.record_active_worker(live)
             plan = self.record(plan, "bestaetigt", result=plan["previous"], reason="drain-vertagt")
             self.open()
             self.record(plan, "offen")
@@ -794,13 +879,21 @@ class MaintenanceRelease:
             return self.resume(plan)
         if self.gate.exists() or any(self.deploy.read(name) for name in ("pending", "app-pending", "website-pending")):
             raise DeployError("Ein früherer Wechsel oder eine ungebundene Wartungssperre ist offen")
-        if not prepare_only and not self.ENABLE.is_file():
+        if not prepare_only and (not self.ENABLE.is_file() or not self.initialized.is_dir()
+                                 or self.initialized.is_symlink()):
             print("Wartungswechsel wartet auf Freigabe der Ersteinführung.", flush=True)
             return
         target = self.deploy.fetch()
         self.release.target = target
         if (plan and plan["target"] == target
                 and plan.get("reason") in ("uebernommen", "rueckkehr-bestaetigt")):
+            return
+        deferred = self.deploy.read(self.DEFERRED)
+        failed = (deferred["commit"] if deferred else
+                  plan["target"] if plan and plan.get("reason") == "rueckkehr-bestaetigt" else None)
+        if (not prepare_only and failed and not self.deploy.changed(failed, target, *APP.paths)
+                and not self.deploy.changed(failed, target, *worker.INPUTS)):
+            print(f"Wartung {target}: Laufzeitinhalt nach bestätigtem Rückweg zurückgestellt.", flush=True)
             return
         if quiet_hours(dt.datetime.now(worker.BERLIN)) or not worker.approved(target):
             print(f"Wartung {target}: Vorabprüfung wartet auf CI-Freigabe oder Ausgabefenster.", flush=True)
@@ -1020,9 +1113,12 @@ def stage(label, run):
     return False
 
 
-def main():
-    args = sys.argv[1:] if __name__ == "__main__" else []
-    if args and args != ["--wartung-vorbereiten"]:
+def main(args=()):
+    args = tuple(args)
+    bootstrap = (len(args) == 2 and args[0] in
+                 ("--wartung-erststart-sperren", "--wartung-erststart-bestaetigen")
+                 and worker.SHA.fullmatch(args[1]))
+    if args and args != ("--wartung-vorbereiten",) and not bootstrap:
         print("Unbekannter Aufruf für den Release-Updater", file=sys.stderr)
         return 2
     try:
@@ -1030,12 +1126,17 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             deployment = worker.Deployment(STATE, proof=worker.WORKER_PROOF)
             release = Release(deployment)
+            if bootstrap:
+                return 0 if stage("Wartungs-Erststart", lambda: MaintenanceRelease(release).bootstrap(
+                    args[1], confirm=args[0] == "--wartung-erststart-bestaetigen")) else 1
             if args:
                 return 0 if stage("Wartungsvorbereitung", lambda: MaintenanceRelease(release).run(prepare_only=True)) else 1
             if worker.MAINTENANCE_ROOT.exists() or deployment.read(MaintenanceRelease.JOURNAL):
-                ok = stage("Wartungswechsel", MaintenanceRelease(release).run)
+                maintenance = MaintenanceRelease(release)
+                ok = stage("Wartungswechsel", maintenance.run)
                 plan = deployment.read(MaintenanceRelease.JOURNAL)
-                if ok and (not plan or plan["phase"] == "offen") and MaintenanceRelease.ENABLE.is_file():
+                if (ok and (not plan or plan["phase"] == "offen") and maintenance.ENABLE.is_file()
+                        and maintenance.initialized.is_dir() and not maintenance.initialized.is_symlink()):
                     ok = stage("Website-Update", lambda: release.run(components=(WEBSITE,)))
                     stage("GitHub-Status", lambda: report(release))
             else:
@@ -1044,9 +1145,9 @@ def main():
                 stage("GitHub-Status", lambda: report(release))
     except BlockingIOError:
         print("HELMUT-Update läuft bereits", flush=True)
-        return 0
+        return 1 if args else 0
     return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
