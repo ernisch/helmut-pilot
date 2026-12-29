@@ -90,6 +90,7 @@ async function run(profiles = [profile], options = {}) {
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
   const context = vm.createContext({
     require: createRequire(serverPath), Date: Clock, console: { log() {}, warn() {}, error() {} },
+    releaseWartung: require("../lib/helmut/release-wartung"),
     request: {}, response: {}, url: new URL("http://localhost/api/cron/morning-briefing" + (options.query || "")),
     authorizeCron: () => true, handleAsync: (_r, fn) => fn(), storageModul: st,
     koScanLimit: 500, listKnowledgeObjects: async () => assert.fail("Kandidatenbau ist hier ersetzt"),
