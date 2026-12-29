@@ -1023,16 +1023,16 @@ class MaintenanceRelease:
                 if self.release.current(APP) != active:
                     raise DeployError("Aktives App-Release vor Bereinigung nicht bestätigt")
                 retained = {active, previous}
-        if self.gate.exists():
-            if plan.get("bootstrap"):
-                if (not self.gate.is_dir() or self.gate.is_symlink() or self.initialized.is_symlink()
-                        or self.activity()):
-                    raise DeployError("Erststart-Tor oder Arbeitsruhe nicht bestätigt")
-                self.initialized.mkdir(mode=0o755, exist_ok=True)
-                self.sync_root()
-            self.open()
-        if plan.get("bootstrap") and (not self.initialized.is_dir() or self.initialized.is_symlink()):
-            raise DeployError("Dauerhafte Erststart-Freigabe fehlt")
+        if self.gate.is_symlink() or not self.gate.is_dir() or self.activity():
+            raise DeployError("Freigabe verlangt geschlossenes Tor und belegte Arbeitsruhe")
+        if plan.get("bootstrap"):
+            if self.initialized.is_symlink():
+                raise DeployError("Dauerhafte Erststart-Freigabe fehlt")
+            self.initialized.mkdir(mode=0o755, exist_ok=True)
+            self.sync_root()
+            if not self.initialized.is_dir() or self.initialized.is_symlink():
+                raise DeployError("Dauerhafte Erststart-Freigabe fehlt")
+        self.open()
         if retained is not None:
             # Keep the confirmed journal until cleanup has completed. A
             # resumed timer can verify the pair and retry without restarting it.
@@ -1128,8 +1128,7 @@ class MaintenanceRelease:
             live = self.check_pair(plan["previous"], time.monotonic() + self.SWITCH_SECONDS)
             self.deploy.record_active_worker(live)
             plan = self.record(plan, "bestaetigt", result=plan["previous"], reason="drain-vertagt")
-            self.open()
-            self.record(plan, "offen")
+            self.release_confirmed(plan)
             return
         self.switch(plan)
 

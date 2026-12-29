@@ -434,6 +434,54 @@ class MaintenanceTest(unittest.TestCase):
         self.assertEqual(self.phase()["phase"], "offen")
         self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET})
 
+    def test_confirmed_reopening_waits_for_persisted_work_before_pruning(self):
+        store, mixed, mount_reads, _ = self.reopening_pair()
+        original = self.phase()
+        self.assertFalse(self.maintenance.gate.exists())
+        marker = self.work / "briefing-http-201-fixture"
+        marker.touch()
+        inode = marker.stat().st_ino
+        with self.assertRaisesRegex(deploy.DeployError, "Arbeitsruhe"):
+            self.maintenance.run()
+        self.assertEqual(len(mount_reads), 1)
+        self.assertTrue(self.maintenance.gate.is_dir())
+        self.assertEqual(self.phase(), original)
+        self.assertEqual(marker.stat().st_ino, inode)
+        self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET, mixed})
+
+        # Der zugelassene Vorgang entfernt seinen Marker nach dem Abschluss.
+        marker.unlink()
+        self.maintenance.run()
+        self.assertEqual(len(mount_reads), 2)
+        self.assertFalse(self.maintenance.gate.exists())
+        self.assertEqual(self.phase()["phase"], "offen")
+        self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET})
+
+    def test_confirmed_reopening_stops_on_unclear_work_state_after_pair_check(self):
+        store, mixed, mount_reads, public = self.reopening_pair()
+        original = self.phase()
+        unknown = self.root / "arbeit" / "unbekannte-uid"
+        public.side_effect = lambda *args, **kwargs: unknown.mkdir()
+        with self.assertRaisesRegex(deploy.DeployError, "Ungültiges Wartungs-Arbeitsverzeichnis"):
+            self.maintenance.run()
+        self.assertEqual(len(mount_reads), 1)
+        self.assertTrue(self.maintenance.gate.is_dir())
+        self.assertEqual(self.phase(), original)
+        self.assertTrue(unknown.is_dir())
+        self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET, mixed})
+
+    def test_deferred_drain_guards_work_accepted_before_reopening(self):
+        marker = self.work / "app-http-101-fixture"
+        self.host(lambda binding: marker.touch())
+        self.enter()
+        with self.assertRaisesRegex(deploy.DeployError, "Arbeitsruhe"):
+            self.maintenance.run()
+        self.assertTrue(self.maintenance.gate.is_dir())
+        self.assertEqual(self.phase()["phase"], "bestaetigt")
+        self.assertEqual(self.phase()["reason"], "drain-vertagt")
+        self.assertTrue(marker.is_file())
+        self.release.prune.assert_not_called()
+
     def test_legacy_instances_cannot_be_switched_by_enabling_updater(self):
         self.using(patch.object(self.adapter, "fetch", return_value=TARGET))
         self.using(patch.object(deploy.worker, "approved", return_value=True))
