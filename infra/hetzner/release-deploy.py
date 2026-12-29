@@ -466,12 +466,14 @@ class AppStartAttempts:
 
     def __init__(self, previous, since):
         self.old_invocation = previous.get("InvocationID")
+        stopped_restarts = previous.get("NRestarts", "")
+        self.stopped_restarts = int(stopped_restarts) if re.fullmatch(r"[0-9]+", stopped_restarts) else None
         self.since = since
         self.invocations = set()
         self.latest = None
         self.live_process = None
         self.bound = False
-        self.valid = previous.get("WorkingDirectory") == str(APP.link)
+        self.valid = self.stopped_restarts is not None and previous.get("WorkingDirectory") == str(APP.link)
         self.failures = 0
         self.failed_exit = None
         self.failed_now = False
@@ -511,7 +513,9 @@ class AppStartAttempts:
                 if count != last_count + 1 or started <= last_started or invocation in self.invocations:
                     self.valid = False
                     return
-            elif count != 0:
+            # The first fresh invocation either retains the stopped unit's
+            # counter or reports an actual reset. Other values miss evidence.
+            elif count not in (0, self.stopped_restarts):
                 self.valid = False
                 return
             if self.failed_exit is None:

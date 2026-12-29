@@ -205,7 +205,7 @@ class MaintenanceTest(unittest.TestCase):
         self.assertNotIsInstance(failure.exception, deploy.StartFailed)
         self.maintenance.app_unit_state.assert_not_called()
 
-    def restart_candidate(self, steps, healthy_at=None, drift=None):
+    def restart_candidate(self, steps, healthy_at=None, drift=None, stopped_restart_count="0"):
         self.release.current.return_value = TARGET
         deploy.worker.container.return_value = dict(self.candidate["worker"], state="running", restarts=0)
         self.enter()
@@ -228,7 +228,8 @@ class MaintenanceTest(unittest.TestCase):
                                healthy_at is not None and clock[0] >= healthy_at))
         self.using(patch.object(deploy.os, "readlink", return_value=str(deploy.APP.store / TARGET)))
         previous = {name: {"ActiveState": "inactive", "MainPID": "0", "Job": "",
-                           "WorkingDirectory": str(deploy.APP.link), "InvocationID": "a" * 32}
+                           "WorkingDirectory": str(deploy.APP.link), "InvocationID": "a" * 32,
+                           "NRestarts": stopped_restart_count if name == deploy.APP_SERVICES[0] else "0"}
                     for name in deploy.APP_SERVICES}
 
         def read(name):
@@ -257,6 +258,34 @@ class MaintenanceTest(unittest.TestCase):
             self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
         self.assertEqual(failure.exception.worker_instance["image"], NEW_IMAGE)
         self.assertTrue(self.maintenance.gate.is_dir())
+
+    def test_followup_candidate_retries_are_counted_from_the_stopped_unit(self):
+        started = self.restart_candidate([(32, "auto-restart"), (33, "running"), (33, "auto-restart")],
+                                         stopped_restart_count="32")
+        with self.assertRaises(deploy.StartFailed) as failure:
+            self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
+        self.assertEqual(failure.exception.worker_instance["image"], NEW_IMAGE)
+        self.assertTrue(self.maintenance.gate.is_dir())
+
+    def test_a_fresh_invocation_can_report_a_reset_counter(self):
+        started = self.restart_candidate([(0, "auto-restart"), (1, "running"), (1, "auto-restart")],
+                                         stopped_restart_count="32")
+        with self.assertRaises(deploy.StartFailed):
+            self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
+
+    def test_a_counter_ahead_of_the_stopped_unit_does_not_prove_a_new_start(self):
+        started = self.restart_candidate([(33, "auto-restart"), (34, "running"), (34, "auto-restart")],
+                                         stopped_restart_count="32")
+        with self.assertRaisesRegex(deploy.DeployError, "Startzeitgrenze") as failure:
+            self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
+        self.assertNotIsInstance(failure.exception, deploy.StartFailed)
+
+    def test_a_missing_stopped_counter_does_not_prove_a_new_start(self):
+        started = self.restart_candidate([(0, "auto-restart"), (1, "running"), (1, "auto-restart")],
+                                         stopped_restart_count="")
+        with self.assertRaisesRegex(deploy.DeployError, "Startzeitgrenze") as failure:
+            self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
+        self.assertNotIsInstance(failure.exception, deploy.StartFailed)
 
     def test_first_pid_snapshot_does_not_read_the_child_working_directory(self):
         started = self.restart_candidate([(0, "running"), (0, "auto-restart"), (1, "auto-restart")])
