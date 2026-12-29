@@ -293,18 +293,57 @@ const fertig = n => Array(n).fill(null);
 const VERWORFEN = "artikel-pruefung-fehlgeschlagen: modellantwort-verworfen [quellenbeleg-parteien]";
 const HAENGT = "zurueckgestellt: verstehen-uebersprungen: artikel-verarbeitung-offen";
 
+function laufenderVorabendartikel(w) {
+  const rohId = "rd-" + "e".repeat(64), stand = "c".repeat(64), jobId = randomUUID();
+  const auftrag = require("../lib/helmut/scalable-pipeline").einzelArtikelAuftrag({ id: rohId, stand });
+  w.analysen.push({ id: jobId, job_type: "document_understanding", tenant_id: null, status: "laeuft",
+    finished_at: null, idempotency_key: auftrag.idempotencyKey, payload: auftrag.payload });
+  w.abruf(w.ersatz, { faellig: Date.parse("2026-12-14T20:00:00Z"),
+    ergebnis: { art: "rohfassungen", rohIds: [rohId], analyse: [{ rohId, stand, jobId }] } });
+}
+
 test("Unlesbarer Vorabendplan bestätigt keine Vollversorgung", async () => {
   const w = welt();
   w.abruf(w.presse);
-  w.abruf(w.ersatz, { faellig: Date.parse("2026-12-14T20:00:00Z"), status: "wartend" });
+  laufenderVorabendartikel(w);
   const lesen = w.deps.planungsrest.lesen;
-  A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand", "belegter Ersatz deckt den Bereich");
+  A.equal((await w.lese()).zustand, "offen", "laufender gebundener Vorabendartikel bleibt offen");
   w.deps.planungsrest.lesen = async tag => { if (tag === "2026-12-14") throw Error("synthetischer Lesefehler"); return lesen(tag); };
   const unklar = await w.lese();
   A.equal(unklar.zustand, "unbekannt");
   A.equal(Q.vollversorgungBestaetigt(unklar), false);
   w.deps.planungsrest.lesen = async tag => tag === "2026-12-14" ? null : lesen(tag);
   A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
+});
+
+test("Vorabend-Lesefehler sperrt im Morgenhandler die Pushfreigabe und erhält das Teilpaket", async () => {
+  const fs = require("node:fs"), path = require("node:path"), Module = require("node:module");
+  const datei = path.join(__dirname, "morgen-paketnachweis-test.js");
+  const quelltext = fs.readFileSync(datei, "utf8"), ende = quelltext.indexOf("\nlet passed = 0;");
+  A(ende > 0);
+  const hilfe = new Module(datei, module); hilfe.filename = datei; hilfe.paths = module.paths;
+  hilfe._compile(quelltext.slice(0, ende) + "\nmodule.exports = { run, state, lage, profile, briefing };", datei);
+  const { run, state, lage, profile, briefing } = hilfe.exports;
+  const w = welt();
+  laufenderVorabendartikel(w);
+  const lesen = w.deps.planungsrest.lesen;
+  const offen = await w.lese();
+  A.equal(offen.zustand, "offen");
+  w.abruf(w.presse);
+  w.deps.planungsrest.lesen = async tag => { if (tag === "2026-12-14") throw Error("synthetischer Lesefehler"); return lesen(tag); };
+  const unbekannt = await w.lese();
+  w.deps.planungsrest.lesen = async tag => tag === "2026-12-14" ? null : lesen(tag);
+  const fehlend = await w.lese();
+  const gesundWelt = welt(); gesundWelt.abruf(gesundWelt.presse);
+  const gesund = await gesundWelt.lese();
+  for (const [signal, sollPush] of [[offen, 0], [unbekannt, 0], [fehlend, 1], [gesund, 1]]) {
+    const saved = state(), l = lage(profile.id); saved.rows.set(l.id, l);
+    const ausgabe = structuredClone(briefing); ausgabe.currentHelmutState.versorgung = signal;
+    const ergebnis = await run([profile], { saved, briefing: ausgabe });
+    A.equal(saved.pushes.length, sollPush);
+    A.equal(ergebnis.response.vollstaendig, sollPush === 1);
+    A([...saved.rows.values()].some(row => row.slot === "mandatsbriefing" && row.payload?.briefing?.available), "belegtes Paket bleibt lesbar");
+  }
 });
 
 test("Vorabend-Lesefehler bestätigt keinen technischen Abschluss", async () => {
