@@ -66,6 +66,33 @@ async function main() {
     A.equal(lauf.results[0].status, "empty");
     A.deepEqual(lauf.rawItems, []);
   });
+  await test("Zwei bestätigte leere RSS-Feeds erzeugen keinen Startseitenartikel", async () => {
+    // Zwei-Mandate-Prüfstand 29.12.2026: leere Feedantworten führten über den
+    // HTML-Fallback zur undatierten Startseite als Rohfassung und Versorgungsbeleg.
+    const start = "https://nachrichten.fixture.invalid/inland/";
+    const feeds = [start + "feed-a.xml", start + "feed-b.xml"], abrufe = [];
+    const lauf = await crawlAllSources([{ id: "mess-buendel", name: "Fixture", url: start,
+      rssUrls: feeds, crawlMethod: "rss", active: true }], {
+      fetchUrl: async adresse => {
+        abrufe.push(adresse);
+        return { status: 200, finalUrl: adresse, body: "<rss><channel></channel></rss>" };
+      }
+    });
+    A.deepEqual(abrufe, feeds);
+    A.equal(lauf.results[0].status, "empty");
+    A.deepEqual(lauf.rawItems, []);
+  });
+  await test("Leerer Feed verdeckt keinen Fehler im zweiten Feed", async () => {
+    const start = "https://nachrichten.fixture.invalid/inland/";
+    const feeds = [start + "feed-a.xml", start + "feed-b.xml"], abrufe = [];
+    await A.rejects(crawlSource({ id: "mess-buendel", name: "Fixture", url: start,
+      rssUrls: feeds, crawlMethod: "rss", active: true }, { fetchUrl: async adresse => {
+      abrufe.push(adresse);
+      if (adresse === feeds[1]) throw Error("HTTP 503");
+      return { status: 200, finalUrl: adresse, body: "<rss><channel></channel></rss>" };
+    } }), /HTTP 503/);
+    A.deepEqual(abrufe, [...feeds, start]);
+  });
   await test("Regierungs- und HIB-Landwirtschaftsfeed ersetzen einen RSS-Fehler nie durch eine HTML-Meldung", async () => {
     const regierung = require("../lib/helmut/sources").v1Sources.find(q => q.id === "bundesregierung");
     const archiv = require("../lib/helmut/quellenarchitektur").buildFullModel();
