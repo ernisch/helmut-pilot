@@ -14,6 +14,7 @@ try {
 } catch (_) { /* optional */ }
 
 const { backfillProvenance } = require("../lib/helmut/backfill");
+const wartung = require("../lib/helmut/release-wartung");
 
 (async () => {
   const args = process.argv.slice(2);
@@ -24,7 +25,8 @@ const { backfillProvenance } = require("../lib/helmut/backfill");
   const limit = limitArg ? Number(limitArg.split("=")[1]) : undefined;
 
   console.log(`[lage-backfill] Start${dryRun ? " (dry-run)" : ""} days=${days || 45} limit=${limit || 800}`);
-  const result = await backfillProvenance({ days, limit, dryRun });
+  const ausfuehren = () => backfillProvenance({ days, limit, dryRun });
+  const result = await (dryRun ? ausfuehren() : wartung.arbeiten("lage-backfill", ausfuehren));
   console.log(JSON.stringify(result, null, 2));
   if (result.skipped) {
     console.log(`[lage-backfill] uebersprungen: ${result.reason}`);

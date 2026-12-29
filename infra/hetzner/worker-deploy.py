@@ -22,6 +22,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 CONTAINER_ID = re.compile(r"[0-9a-f]{64}")
 WORKER_PROOF = Path("/run/helmut-quellenworker-aktiv.json")
+MAINTENANCE_ROOT = Path("/var/lib/helmut-release")
 INPUTS = (
     "Dockerfile", ".dockerignore", "compose.yaml", "package.json", "package-lock.json",
     "worker.js", "server.js", "helmut-flags.json", "lib",
@@ -112,11 +113,11 @@ def regular_run(output):
     return None
 
 
-def container():
+def container(timeout=60):
     lines = command("docker", "ps", "-a", "--no-trunc",
                     "--filter", f"label=com.docker.compose.project={PROJECT}",
                     "--filter", "label=com.docker.compose.service=worker",
-                    "--format", '{{.ID}} {{.Label "com.docker.compose.oneoff"}}').stdout.splitlines()
+                    "--format", '{{.ID}} {{.Label "com.docker.compose.oneoff"}}', timeout=timeout).stdout.splitlines()
     ids = [line.split()[0] for line in lines if line.lower().endswith(" false")]
     if len(ids) > 1:
         raise DeployError("Mehrere reguläre Worker-Container gefunden")
@@ -127,7 +128,7 @@ def container():
         '{{.Image}} {{.State.Status}} {{.RestartCount}} {{println .State.StartedAt}}'
         '{{range .Config.Env}}{{if eq (index (split . "=") 0) "HELMUT_COMMIT_SHA"}}'
         '{{println .}}{{end}}{{end}}',
-        ids[0],
+        ids[0], timeout=timeout,
     ).stdout.split()
     commit = commit_config[0].partition("=")[2] if len(commit_config) == 1 else ""
     if not IMAGE_ID.fullmatch(image):
@@ -143,8 +144,11 @@ def image_id(tag):
     return value
 
 
-def logs(container_id):
-    return command("docker", "logs", "--tail", "160", container_id)
+def logs(container_id, *, since=None, until=None, timeout=60):
+    options = ("--since", since) if since else ()
+    if until:
+        options += ("--until", until)
+    return command("docker", "logs", "--tail", "160", *options, container_id, timeout=timeout)
 
 
 def wait_ready(commit, image, previous_id):
@@ -247,14 +251,25 @@ class Deployment:
             finally:
                 scratch.unlink(missing_ok=True)
 
-    def prepare(self, commit, tag, root):
+    def prepare(self, commit, tag, root, maintenance=None, launch_only=False):
         release = root / commit
         release.mkdir()
-        archive = root / f"{commit}.tar"
-        self.git("archive", f"--output={archive}", commit, "--", *INPUTS)
-        command("tar", "-xf", archive, "-C", release)
+        if launch_only:
+            (release / "compose.yaml").write_text(self.git("show", f"{commit}:compose.yaml", timeout=5).stdout)
+        else:
+            archive = root / f"{commit}.tar"
+            self.git("archive", f"--output={archive}", commit, "--", *INPUTS)
+            command("tar", "-xf", archive, "-C", release)
         override = release / "deploy-image.yaml"
-        override.write_text(f"services:\n  worker:\n    image: {tag}\n    pull_policy: never\n")
+        contents = f"services:\n  worker:\n    image: {tag}\n    pull_policy: never\n"
+        if maintenance:
+            contents += (
+                f"    environment:\n      HELMUT_RELEASE_WARTUNG: {maintenance}\n"
+                "    volumes:\n      - type: bind\n"
+                f"        source: {maintenance}\n        target: {maintenance}\n"
+                "        bind:\n          create_host_path: false\n"
+            )
+        override.write_text(contents)
         return ("docker", "compose", "--env-file", "/dev/null", "-p", PROJECT,
                 "-f", str(release / "compose.yaml"), "-f", str(override))
 
@@ -377,6 +392,8 @@ def main():
     try:
         with (state / "deploy.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if MAINTENANCE_ROOT.exists():
+                raise DeployError("Wartungsprotokoll eingerichtet; gemeinsamer Release-Updater erforderlich")
             Deployment(state, proof=WORKER_PROOF).run()
     except BlockingIOError:
         print("Worker-Update läuft bereits", flush=True)

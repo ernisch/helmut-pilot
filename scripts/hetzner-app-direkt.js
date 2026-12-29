@@ -5,6 +5,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const wartung = require("../lib/helmut/release-wartung");
 
 const LOOPBACK = "127.0.0.1";
 const BRIEFING = Object.freeze({
@@ -54,7 +55,7 @@ function stoppe(response, status, message) {
   response.end(message);
 }
 
-function starte(handler, env = process.env, briefingBetrieb = false) {
+function starte(handler, env = process.env, briefingBetrieb = false, probe = false) {
   const { host, port } = konfiguration(env, briefingBetrieb);
   return http.createServer((request, response) => {
     const target = request.url || "/";
@@ -70,11 +71,15 @@ function starte(handler, env = process.env, briefingBetrieb = false) {
       : pathname.startsWith("/api/cron/")) {
       return stoppe(response, 404, "Nicht gefunden.");
     }
+    if (probe && (request.method !== "GET" || !["/", "/client.js", "/styles.css"].includes(pathname))) {
+      return stoppe(response, 404, "Nicht gefunden.");
+    }
     handler(request, response);
   }).listen(port, LOOPBACK);
 }
 
 function ausgabeAntwort(httpStatus, body) {
+  if (httpStatus === 503 && body.grund === "release-wartung") return { wartung: true };
   const zeitfensterSkip = body.ok === true && body.uebersprungen === true;
   const belegt = body.lauftelemetrie?.gespeichert === true;
   return { httpStatus, anfrageBestaetigt: httpStatus === 200, ausgabefensterUebersprungen: zeitfensterSkip,
@@ -117,6 +122,15 @@ function briefingLauf(art, env = process.env) {
 }
 
 async function briefingLaufGesperrt(art, stateDirectory, ausfuehren = briefingLauf) {
+  try {
+    return await wartung.arbeiten("briefing-trigger", () => briefingAusgeben(art, stateDirectory, ausfuehren));
+  } catch (error) {
+    if (error instanceof wartung.Gesperrt) return { wartung: true };
+    throw error;
+  }
+}
+
+async function briefingAusgeben(art, stateDirectory, ausfuehren) {
   if (!stateDirectory) throw Error("Geschütztes systemd-Zustandsverzeichnis fehlt.");
   const offen = path.join(stateDirectory, "ausgabe-offen");
   try { fs.mkdirSync(offen, { mode: 0o700 }); }
@@ -129,7 +143,9 @@ async function briefingLaufGesperrt(art, stateDirectory, ausfuehren = briefingLa
   finally { fs.closeSync(verzeichnis); }
 
   const result = await ausfuehren(art);
-  if (ausgangBestaetigt(result)) fs.rmdirSync(offen);
+  // Nur diese 503 stammt von der Zulassung vor dem Handler. Ein verlorener
+  // HTTP-Ausgang bleibt wie bisher gesperrt und muss fachlich geklärt werden.
+  if (ausgangBestaetigt(result) || result.wartung === true) fs.rmdirSync(offen);
   return result;
 }
 
@@ -143,11 +159,12 @@ if (require.main === module) {
       console.log(JSON.stringify(result));
       // Fachliche Teilversorgung bleibt in der Quittung sichtbar. Für systemd
       // zählt, ob die Ausgabeeinheit ihren Lauf nachweislich beendet hat.
-      if (!ausgangBestaetigt(result)) process.exitCode = 1;
+      if (!ausgangBestaetigt(result) && result.wartung !== true) process.exitCode = 1;
       return;
     }
     const briefingBetrieb = args.length === 1 && args[0] === "--briefing-betrieb";
-    if (args.length && !briefingBetrieb) throw Error("Unbekannter App-Startmodus.");
+    const probe = args.length === 1 && args[0] === "--release-probe";
+    if (args.length && !briefingBetrieb && !probe) throw Error("Unbekannter App-Startmodus.");
     // Der gemeinsame Handler lädt sonst lokale Entwicklerdateien. Ein eigener
     // Dienst übernimmt Werte ausschließlich aus seiner Betreiber-Umgebung.
     const root = path.resolve(__dirname, "..");
@@ -155,7 +172,8 @@ if (require.main === module) {
       throw Error("Der App-Checkout enthält eine lokale Umgebungsdatei.");
     }
     konfiguration(process.env, briefingBetrieb);
-    const server = starte(require("../server"), process.env, briefingBetrieb);
+    wartung.pruefe();
+    const server = starte(require("../server"), process.env, briefingBetrieb, probe);
     server.once("listening", () => console.log("HELMUT-Dienst lauscht ausschließlich auf IPv4-Loopback."));
     server.on("error", (error) => { console.error("HELMUT-Dienst konnte nicht starten:", error.code || "server-error"); process.exitCode = 1; });
     for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => server.close());

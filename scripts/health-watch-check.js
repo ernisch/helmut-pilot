@@ -1,5 +1,6 @@
 "use strict";
 
+const wartung = require("../lib/helmut/release-wartung");
 const { VERSION, BEFUNDE } = require("../lib/helmut/betriebsmonitor");
 const bekannteBefunde = new Set(Object.values(BEFUNDE));
 
@@ -130,9 +131,9 @@ if (require.main === module) {
     console.error("[health-watch] Ungültiger Prüfmodus.");
     process.exitCode = 1;
   } else {
-    const ausfuehrung = modus === "oeffentlich"
+    const ausfuehrung = wartung.arbeiten("betriebsmonitor", () => modus === "oeffentlich"
       ? run({ baseUrl: process.env.BASE_URL, nurOeffentlich: true })
-      : privat(modus === "morgen");
+      : privat(modus === "morgen"));
     ausfuehrung.then(({ ok, befunde, zustellung }) => {
       if (ok) console.log("[health-watch] " + modus + " in Ordnung.");
       else console.error("[health-watch] " + modus + " · " + befunde.join(", "));
@@ -143,7 +144,11 @@ if (require.main === module) {
       if (zustellung?.grund) console.error("[health-watch] " + modus + " · " + zustellung.grund);
       // Nach der Zeitgrenze laufen alte Lesungen weiter. Ihre Rohfehler dürfen nicht mehr ins Journal.
       process.exit(ok && !zustellung?.grund ? 0 : 1);
-    }).catch(() => {
+    }).catch(error => {
+      if (error instanceof wartung.Gesperrt) {
+        console.log("[health-watch] Release-Wartung · Prüfung vertagt.");
+        return;
+      }
       console.error("[health-watch] " + modus + " nicht auswertbar.");
       process.exit(1);
     });

@@ -10,6 +10,10 @@ source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 command -v git >/dev/null
 docker compose version >/dev/null
 /usr/bin/python3 -I -B -c 'from zoneinfo import ZoneInfo; ZoneInfo("Europe/Berlin")'
+if [[ -e /var/lib/helmut-release ]]; then
+  echo "Wartungsprotokoll eingerichtet; install-release-deploy.sh ist zuständig." >&2
+  exit 1
+fi
 test -s /etc/helmut/worker.env
 worker_labels=$(docker ps --filter label=com.docker.compose.project=helmut-quellenworker \
   --filter label=com.docker.compose.service=worker --format '{{.Label "com.docker.compose.oneoff"}}')
