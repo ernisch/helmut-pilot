@@ -624,6 +624,8 @@ class MaintenanceRelease:
         receipt["protocol"] = self.PROTOCOL
         if self.deploy.read(self.WORKER_READY) == receipt:
             return True
+        if worker.container(timeout=5) != current:
+            return False
         ready = any(event.get("ereignis") == "bereit" and event.get("commit") == current["commit"]
                     and event.get("ort") == "hetzner-de" and event.get("wartungsprotokoll") == self.PROTOCOL
                     for event in worker.events(self.worker_start_output(current)))
@@ -1022,15 +1024,22 @@ class MaintenanceRelease:
             raise DeployError("Dauerhafte Erststart-Freigabe fehlt")
         if retained is not None:
             # Keep the confirmed journal until cleanup has completed. A
-            # resumed timer can retry without restarting or closing the gate.
+            # resumed timer can verify the pair and retry without restarting it.
             self.release.prune(APP, retained)
         self.record(plan, "offen")
 
     def finish(self, plan):
         # Die Bestätigung ist vor dem Öffnen dauerhaft. Eine Unterbrechung
         # nach der Freigabe darf das gesunde Paar nicht erneut starten.
+        result = plan["result"]
         if self.gate.exists():
-            self.check_pair(plan["result"], time.monotonic() + self.SWITCH_SECONDS)
+            self.check_pair(result, time.monotonic() + self.SWITCH_SECONDS)
+        else:
+            self.close()
+            current = self.snapshot()
+            if (current["app"] != result["app"]
+                    or any(current["worker"][key] != result["worker"][key] for key in ("commit", "image"))):
+                raise DeployError("Laufendes Paar weicht von der bestätigten Wartungsfassung ab")
         self.release_confirmed(plan)
 
     def switch(self, plan):
@@ -1157,6 +1166,8 @@ class MaintenanceRelease:
         if not prepare_only:
             current = worker.container(timeout=5)
             self.deploy.record_active_worker(current)
+            if current and current["state"] == "running":
+                self.worker_ready(current)
             self.deploy.observe(current)
         if (plan and plan["target"] == target
                 and plan.get("reason") in ("uebernommen", "rueckkehr-bestaetigt", "erststart-abgebrochen")):

@@ -8,7 +8,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 spec = importlib.util.spec_from_file_location("release_deploy", Path(__file__).with_name("release-deploy.py"))
 deploy = importlib.util.module_from_spec(spec)
@@ -50,6 +50,8 @@ class MaintenanceTest(unittest.TestCase):
         self.using(patch.object(self.maintenance, "snapshot", return_value=self.old))
         self.using(patch.object(self.release, "current", return_value=OLD_APP))
         self.using(patch.object(deploy.worker, "container", return_value=self.old["worker"]))
+        self.worker_logs = self.using(patch.object(deploy.worker, "logs", wraps=deploy.worker.logs))
+        self.worker_logs.return_value = SimpleNamespace(stdout="", stderr="")
 
     def host(self, verify=None):
         def step(name):
@@ -173,6 +175,7 @@ class MaintenanceTest(unittest.TestCase):
         self.maintenance.run()
         self.assertEqual(self.calls, [("pruefen", TARGET)])
         self.assertFalse(self.maintenance.gate.exists())
+        self.maintenance.snapshot.return_value = {"app": TARGET, "worker": self.candidate["worker"]}
         self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
         self.maintenance.run()
         self.assertEqual(self.calls, [("pruefen", TARGET)])
@@ -207,9 +210,53 @@ class MaintenanceTest(unittest.TestCase):
         current = self.old["worker"]
         event = {"dienst": "quellenworker", "ereignis": "bereit", "commit": current["commit"],
                  "ort": "hetzner-de", "wartungsprotokoll": "1"}
-        deploy.worker.container.return_value = dict(current, started="2026-12-29T15:05:00Z")
+        deploy.worker.container.side_effect = [current, dict(current, started="2026-12-29T15:05:00Z")]
         self.using(patch.object(self.maintenance, "worker_start_output", return_value=json.dumps(event)))
         self.assertFalse(self.maintenance.worker_ready(current))
+        self.assertIsNone(self.adapter.read("wartung-worker-bereit"))
+
+    def test_worker_first_read_retains_start_receipt_with_161_following_lines(self):
+        current = self.old["worker"]
+        event = {"dienst": "quellenworker", "ereignis": "bereit", "commit": current["commit"],
+                 "ort": "hetzner-de", "wartungsprotokoll": "1"}
+        lines = [json.dumps(event)] + ["regulaere Ausgabe"] * 161
+
+        def docker_logs(*args, timeout):
+            self.assertEqual(args[:2], ("docker", "logs"))
+            self.assertEqual(args[-1], current["id"])
+            self.assertEqual(args[args.index("--since") + 1], current["started"])
+            self.assertEqual(args[args.index("--until") + 1], "2026-12-29T15:01:40+00:00")
+            selected = lines[-int(args[args.index("--tail") + 1]):] if "--tail" in args else lines
+            return SimpleNamespace(stdout="\n".join(selected), stderr="")
+
+        self.worker_logs.return_value = DEFAULT
+        self.using(patch.object(deploy.worker, "command", side_effect=docker_logs))
+        self.assertTrue(self.maintenance.worker_ready(current))
+
+    def test_timer_records_new_worker_start_before_return_for_unchanged_target(self):
+        current = self.old["worker"]
+        restarted = dict(current, started="2026-12-29T15:05:00Z")
+        event = {"dienst": "quellenworker", "ereignis": "bereit", "commit": current["commit"],
+                 "ort": "hetzner-de", "wartungsprotokoll": "1"}
+        output = self.using(patch.object(self.maintenance, "worker_start_output", return_value=json.dumps(event)))
+        self.assertTrue(self.maintenance.worker_ready(current))
+        self.adapter.proof = self.base / "worker-aktiv.json"
+        self.using(patch.object(deploy.time, "time_ns", return_value=1819200001000000000))
+        self.using(patch.object(self.adapter, "fetch", return_value=TARGET))
+        preparation = self.using(patch.object(self.maintenance, "prepare"))
+        self.maintenance.record(self.plan, "offen", reason="uebernommen")
+        deploy.worker.container.return_value = restarted
+        output.reset_mock()
+        self.maintenance.run()
+        output.assert_called_once_with(restarted)
+        receipt = self.adapter.read("wartung-worker-bereit")
+        self.assertEqual({key: receipt[key] for key in ("id", "started", "commit", "image")},
+                         {key: restarted[key] for key in ("id", "started", "commit", "image")})
+        self.assertEqual(json.loads(self.adapter.proof.read_text())["commit"], restarted["commit"])
+        preparation.assert_not_called()
+        output.reset_mock(return_value=True)
+        self.assertTrue(self.maintenance.worker_ready(restarted))
+        output.assert_not_called()
 
     def test_timer_recovers_an_interrupted_website_switch_before_updating_again(self):
         self.using(patch.object(deploy, "STATE", self.state))
@@ -272,6 +319,7 @@ class MaintenanceTest(unittest.TestCase):
             (release / "release.env").write_text(deploy.release_env(commit))
         app.link.symlink_to(store / TARGET)
         self.release.current.side_effect = lambda component: deploy.Release.current(self.release, component)
+        self.maintenance.snapshot.return_value = {"app": TARGET, "worker": self.candidate["worker"]}
         self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
         with patch.object(self.release, "prune", side_effect=OSError("Fixture: Bereinigung unterbrochen")):
             with self.assertRaises(OSError):
@@ -282,6 +330,46 @@ class MaintenanceTest(unittest.TestCase):
         self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET})
         self.assertEqual(app.link.resolve(), store / TARGET)
         self.assertEqual(self.phase()["phase"], "offen")
+
+    def test_resuming_after_opening_keeps_the_running_mixed_listener_release(self):
+        store = self.base / "releases"
+        app = deploy.Component("app", self.base / "app", store, deploy.APP.paths)
+        self.using(patch.object(deploy, "APP", app))
+        mixed = "f" * 40
+        for commit in (OLD_APP, TARGET, mixed):
+            release = store / commit
+            (release / "lib/helmut").mkdir(parents=True)
+            (release / "lib/helmut/release-wartung.js").touch()
+        app.link.symlink_to(store / TARGET)
+        self.release.current.return_value = TARGET
+        self.maintenance.snapshot.side_effect = lambda: deploy.MaintenanceRelease.snapshot(self.maintenance)
+        self.using(patch.object(deploy, "unit", return_value={"state": "active", "pid": 42, "restarts": 0}))
+        self.using(patch.object(Path, "read_bytes", return_value=f"HELMUT_RELEASE_WARTUNG={self.root}".encode()))
+
+        def runs(name, expected):
+            self.assertTrue(self.maintenance.gate.is_dir())
+            actual = TARGET if name == deploy.APP_SERVICES[0] else mixed
+            return expected == store / actual
+
+        self.using(patch.object(deploy, "runs_release", side_effect=runs))
+        self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
+        with self.assertRaisesRegex(deploy.DeployError, "aktive Identität unklar"):
+            self.maintenance.run()
+        self.assertEqual(self.phase()["phase"], "bestaetigt")
+        self.assertTrue(self.maintenance.gate.is_dir())
+        self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET, mixed})
+
+    def test_resuming_after_opening_keeps_gate_closed_with_a_different_worker_image(self):
+        wrong_worker = dict(self.candidate["worker"], image=OLD_IMAGE)
+        self.maintenance.snapshot.return_value = {"app": TARGET, "worker": wrong_worker}
+        self.release.current.return_value = TARGET
+        prune = self.using(patch.object(self.release, "prune"))
+        self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
+        with self.assertRaisesRegex(deploy.DeployError, "Paar weicht.*ab"):
+            self.maintenance.run()
+        prune.assert_not_called()
+        self.assertEqual(self.phase()["phase"], "bestaetigt")
+        self.assertTrue(self.maintenance.gate.is_dir())
 
     def test_legacy_instances_cannot_be_switched_by_enabling_updater(self):
         self.using(patch.object(self.adapter, "fetch", return_value=TARGET))
@@ -747,7 +835,7 @@ class MaintenanceTest(unittest.TestCase):
                     self.assertEqual(deploy.main(fresh), 1)
                     self.assertEqual(deploy.main(confirm), 1)
                     self.assertFalse(self.maintenance.initialized.exists())
-                    self.maintenance.close()
+                    self.assertTrue(self.maintenance.gate.is_dir())
                 marker = self.work / "offene-arbeit"
                 marker.touch()
                 self.assertEqual(deploy.main(fresh), 1)

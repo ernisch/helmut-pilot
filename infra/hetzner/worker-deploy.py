@@ -145,10 +145,14 @@ def image_id(tag):
 
 
 def logs(container_id, *, since=None, until=None, timeout=60):
-    options = ("--since", since) if since else ()
+    # Docker applies --tail before the time filter. A bounded interval must
+    # include its first line even when many later lines are still available.
+    options = () if since and until else ("--tail", "160")
+    if since:
+        options += ("--since", since)
     if until:
         options += ("--until", until)
-    return command("docker", "logs", "--tail", "160", *options, container_id, timeout=timeout)
+    return command("docker", "logs", *options, container_id, timeout=timeout)
 
 
 def wait_ready(commit, image, previous_id):
