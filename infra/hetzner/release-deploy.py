@@ -117,8 +117,9 @@ def unit(name, *, invocation=False):
     return state
 
 
-def runs_release(name, release):
-    current = unit(name)
+def runs_release(name, release, *, current=None):
+    if current is None:
+        current = unit(name)
     if current["state"] != "active" or current["pid"] <= 1:
         return False
     try:
@@ -604,12 +605,19 @@ class MaintenanceRelease:
         if not (target / "lib/helmut/release-wartung.js").is_file():
             raise DeployError("Laufende App/Listener ohne Wartungsprotokoll; Ersteinführung erforderlich")
         binding = f"HELMUT_RELEASE_WARTUNG={self.root}".encode()
+        units = []
         for name in APP_SERVICES:
-            live = unit(name)
-            if not runs_release(name, target) or unit(name) != live:
+            live = unit(name, invocation=True)
+            invocation = live["invocation"]
+            if (not re.fullmatch(r"[0-9a-f]{32}", invocation) or invocation == "0" * 32
+                    or not runs_release(name, target, current=live)):
                 raise DeployError(f"{name}: aktive Identität unklar")
             if binding not in Path(f"/proc/{live['pid']}/environ").read_bytes().split(b"\0"):
                 raise DeployError(f"{name}: laufende Einheit ohne gebundenes Wartungsprotokoll")
+            if unit(name, invocation=True) != live:
+                raise DeployError(f"{name}: aktive Identität unklar")
+            units.append(live)
+        return units
 
     def worker_start_output(self, current):
         start = dt.datetime.fromisoformat(current["started"][:19] + "+00:00")
@@ -649,10 +657,13 @@ class MaintenanceRelease:
 
     def snapshot(self):
         app = self.release.current(APP)
-        self.app_protocol(app)
+        units = self.app_protocol(app)
         current = worker.container(timeout=5)
         self.worker_protocol(current)
-        return {"app": app, "units": [unit(name) for name in APP_SERVICES], "worker": current}
+        if (worker.container(timeout=5) != current or self.app_protocol(app) != units
+                or self.release.current(APP) != app):
+            raise DeployError("Paar hat sich während der Prüfung geändert")
+        return {"app": app, "units": units, "worker": current}
 
     def legacy_snapshot(self):
         app = self.release.current(APP)
@@ -977,7 +988,7 @@ class MaintenanceRelease:
             if "worker" in changed and (current["state"] == "exited" or current["restarts"] > 0):
                 raise StartFailed("Gebundener Worker hat einen belegten Startfehler", current)
             if current["state"] == "running" and self.worker_ready(current) and self.app_healthy(app):
-                identity = [unit(name) for name in APP_SERVICES], current
+                identity = [unit(name, invocation=True) for name in APP_SERVICES], current
                 if stable != identity:
                     stable, stable_since = identity, time.monotonic()
                 elif time.monotonic() - stable_since >= SETTLE_SECONDS:
@@ -1031,15 +1042,9 @@ class MaintenanceRelease:
     def finish(self, plan):
         # Die Bestätigung ist vor dem Öffnen dauerhaft. Eine Unterbrechung
         # nach der Freigabe darf das gesunde Paar nicht erneut starten.
-        result = plan["result"]
-        if self.gate.exists():
-            self.check_pair(result, time.monotonic() + self.SWITCH_SECONDS)
-        else:
+        if not self.gate.exists():
             self.close()
-            current = self.snapshot()
-            if (current["app"] != result["app"]
-                    or any(current["worker"][key] != result["worker"][key] for key in ("commit", "image"))):
-                raise DeployError("Laufendes Paar weicht von der bestätigten Wartungsfassung ab")
+        self.check_pair(plan["result"], time.monotonic() + self.SWITCH_SECONDS)
         self.release_confirmed(plan)
 
     def switch(self, plan):

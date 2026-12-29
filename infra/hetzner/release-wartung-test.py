@@ -175,10 +175,9 @@ class MaintenanceTest(unittest.TestCase):
         self.maintenance.run()
         self.assertEqual(self.calls, [("pruefen", TARGET)])
         self.assertFalse(self.maintenance.gate.exists())
-        self.maintenance.snapshot.return_value = {"app": TARGET, "worker": self.candidate["worker"]}
         self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
         self.maintenance.run()
-        self.assertEqual(self.calls, [("pruefen", TARGET)])
+        self.assertEqual(self.calls, [("pruefen", TARGET), ("pruefen", TARGET)])
         self.assertEqual(self.phase()["phase"], "offen")
 
     def test_protected_window_does_not_close_gate(self):
@@ -310,28 +309,40 @@ class MaintenanceTest(unittest.TestCase):
                 self.assertIsNone(self.adapter.read("awaiting-run"))
 
     def test_reopening_a_confirmed_app_switch_keeps_only_live_and_bound_rollback(self):
-        store = self.base / "releases"
-        app = deploy.Component("app", self.base / "app", store, deploy.APP.paths)
-        self.using(patch.object(deploy, "APP", app))
-        for commit in (OLD_APP, TARGET, "f" * 40):
-            release = store / commit
-            (release / "node_modules").mkdir(parents=True)
-            (release / "release.env").write_text(deploy.release_env(commit))
-        app.link.symlink_to(store / TARGET)
-        self.release.current.side_effect = lambda component: deploy.Release.current(self.release, component)
-        self.maintenance.snapshot.return_value = {"app": TARGET, "worker": self.candidate["worker"]}
-        self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
+        store, _, mount_reads, _ = self.reopening_pair()
         with patch.object(self.release, "prune", side_effect=OSError("Fixture: Bereinigung unterbrochen")):
             with self.assertRaises(OSError):
                 self.maintenance.run()
         self.assertEqual(self.phase()["phase"], "bestaetigt")
         self.assertFalse(self.maintenance.gate.exists())
         self.maintenance.run()
+        self.assertEqual(len(mount_reads), 2)
         self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET})
-        self.assertEqual(app.link.resolve(), store / TARGET)
+        self.assertEqual(deploy.APP.link.resolve(), store / TARGET)
         self.assertEqual(self.phase()["phase"], "offen")
 
     def test_resuming_after_opening_keeps_the_running_mixed_listener_release(self):
+        store, mixed, mount_reads, _ = self.reopening_pair(listener_before=("active", 202, "c" * 32))
+        with patch.object(deploy.time, "monotonic", side_effect=[0, 1, 101]):
+            with self.assertRaisesRegex(deploy.DeployError, "Startzeitgrenze"):
+                self.maintenance.run()
+        self.assertEqual(mount_reads, [])
+        self.assertEqual(self.phase()["phase"], "bestaetigt")
+        self.assertTrue(self.maintenance.gate.is_dir())
+        self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET, mixed})
+
+    def test_resuming_after_opening_keeps_gate_closed_with_a_different_worker_image(self):
+        deploy.worker.container.return_value = dict(self.old["worker"], commit=TARGET, image=OLD_IMAGE)
+        self.release.current.return_value = TARGET
+        prune = self.using(patch.object(self.release, "prune"))
+        self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
+        with self.assertRaisesRegex(deploy.DeployError, "Versionen.*nicht eindeutig"):
+            self.maintenance.run()
+        prune.assert_not_called()
+        self.assertEqual(self.phase()["phase"], "bestaetigt")
+        self.assertTrue(self.maintenance.gate.is_dir())
+
+    def reopening_pair(self, listener_before=None, listener_after=None, worker_start_after=None):
         store = self.base / "releases"
         app = deploy.Component("app", self.base / "app", store, deploy.APP.paths)
         self.using(patch.object(deploy, "APP", app))
@@ -340,36 +351,88 @@ class MaintenanceTest(unittest.TestCase):
             release = store / commit
             (release / "lib/helmut").mkdir(parents=True)
             (release / "lib/helmut/release-wartung.js").touch()
+            (release / "release.env").write_text(deploy.release_env(commit))
         app.link.symlink_to(store / TARGET)
-        self.release.current.return_value = TARGET
+        self.release.current.side_effect = lambda component: deploy.Release.current(self.release, component)
         self.maintenance.snapshot.side_effect = lambda: deploy.MaintenanceRelease.snapshot(self.maintenance)
-        self.using(patch.object(deploy, "unit", return_value={"state": "active", "pid": 42, "restarts": 0}))
+        current = dict(self.old["worker"], commit=TARGET, image=NEW_IMAGE, restarts=0)
+        deploy.worker.container.return_value = current
+        event = {"dienst": "quellenworker", "ereignis": "bereit", "commit": TARGET,
+                 "ort": "hetzner-de", "wartungsprotokoll": "1"}
+        self.using(patch.object(self.maintenance, "worker_start_output", return_value=json.dumps(event)))
+        app_name, listener_name = deploy.APP_SERVICES
+        units = {app_name: ("active", 101, "a" * 32), listener_name: ("active", 201, "b" * 32)}
+        if listener_before:
+            units[listener_name] = listener_before
+        cwd = {"/proc/101/cwd": store / TARGET, "/proc/201/cwd": store / TARGET,
+               "/proc/202/cwd": store / mixed}
+        original_readlink = os.readlink
+
+        def readlink(path, *args, **kwargs):
+            if str(path) in cwd:
+                return str(cwd[str(path)])
+            return original_readlink(path, *args, **kwargs)
+
+        self.using(patch.object(deploy.os, "readlink", side_effect=readlink))
         self.using(patch.object(Path, "read_bytes", return_value=f"HELMUT_RELEASE_WARTUNG={self.root}".encode()))
+        mount_reads = []
 
-        def runs(name, expected):
+        def command(*args, **kwargs):
+            if args[:2] == ("systemctl", "show"):
+                state, pid, invocation = units[args[2]]
+                return SimpleNamespace(stdout=f"ActiveState={state}\nMainPID={pid}\nInvocationID={invocation}\n"
+                                             "NRestarts=0\nResult=success\nControlGroup=/fixture\n"
+                                             "ExecMainCode=0\nExecMainStatus=0\n")
+            self.assertEqual(args, ("docker", "inspect", "--format", "{{json .Mounts}}", current["id"]))
             self.assertTrue(self.maintenance.gate.is_dir())
-            actual = TARGET if name == deploy.APP_SERVICES[0] else mixed
-            return expected == store / actual
+            mount_reads.append(args)
+            if listener_after:
+                units[listener_name] = listener_after
+            if worker_start_after:
+                deploy.worker.container.return_value = dict(current, started=worker_start_after)
+            return SimpleNamespace(stdout=json.dumps([{"Source": str(self.root), "Destination": str(self.root),
+                                                       "Type": "bind", "RW": True}]))
 
-        self.using(patch.object(deploy, "runs_release", side_effect=runs))
+        self.using(patch.object(deploy, "command", side_effect=command))
+        self.using(patch.object(deploy, "env_port", return_value=12345))
+        self.using(patch.object(deploy, "shell_ok", return_value=True))
+        self.using(patch.object(self.maintenance, "listener_healthy", return_value=True))
+        public = self.using(patch.object(deploy, "public", return_value=None))
+        self.using(patch.object(deploy, "SETTLE_SECONDS", 0))
+        self.using(patch.object(deploy.time, "sleep"))
         self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
-        with self.assertRaisesRegex(deploy.DeployError, "aktive Identität unklar"):
+        return store, mixed, mount_reads, public
+
+    def assert_interrupted_reopening_holds_pair(self, **drift):
+        store, mixed, mount_reads, _ = self.reopening_pair(**drift)
+        original = self.phase()
+        with self.assertRaises(deploy.DeployError):
             self.maintenance.run()
-        self.assertEqual(self.phase()["phase"], "bestaetigt")
+        self.assertEqual(len(mount_reads), 1)
+        self.assertEqual(self.phase(), original)
         self.assertTrue(self.maintenance.gate.is_dir())
         self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET, mixed})
 
-    def test_resuming_after_opening_keeps_gate_closed_with_a_different_worker_image(self):
-        wrong_worker = dict(self.candidate["worker"], image=OLD_IMAGE)
-        self.maintenance.snapshot.return_value = {"app": TARGET, "worker": wrong_worker}
-        self.release.current.return_value = TARGET
-        prune = self.using(patch.object(self.release, "prune"))
-        self.maintenance.record(self.plan, "bestaetigt", result=self.candidate, reason="uebernommen")
-        with self.assertRaisesRegex(deploy.DeployError, "Paar weicht.*ab"):
-            self.maintenance.run()
-        prune.assert_not_called()
-        self.assertEqual(self.phase()["phase"], "bestaetigt")
-        self.assertTrue(self.maintenance.gate.is_dir())
+    def test_listener_moves_to_foreign_release_during_mount_read_on_reopening(self):
+        self.assert_interrupted_reopening_holds_pair(listener_after=("active", 202, "c" * 32))
+
+    def test_listener_fails_during_mount_read_on_reopening(self):
+        self.assert_interrupted_reopening_holds_pair(listener_after=("failed", 0, "b" * 32))
+
+    def test_listener_reuses_pid_with_new_invocation_during_mount_read_on_reopening(self):
+        self.assert_interrupted_reopening_holds_pair(listener_after=("active", 201, "c" * 32))
+
+    def test_worker_restarts_during_mount_read_on_reopening(self):
+        self.assert_interrupted_reopening_holds_pair(worker_start_after="2026-12-29T15:05:00Z")
+
+    def test_stable_reopening_reuses_full_pair_check_before_pruning(self):
+        store, _, mount_reads, public = self.reopening_pair()
+        self.maintenance.run()
+        self.assertEqual(len(mount_reads), 1)
+        public.assert_called_once_with(deploy.APP_HOST, timeout=3)
+        self.assertFalse(self.maintenance.gate.exists())
+        self.assertEqual(self.phase()["phase"], "offen")
+        self.assertEqual({entry.name for entry in store.iterdir()}, {OLD_APP, TARGET})
 
     def test_legacy_instances_cannot_be_switched_by_enabling_updater(self):
         self.using(patch.object(self.adapter, "fetch", return_value=TARGET))
@@ -403,13 +466,16 @@ class MaintenanceTest(unittest.TestCase):
         self.using(patch.object(deploy.time, "sleep", side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)))
         self.using(patch.object(deploy, "SETTLE_SECONDS", 1))
         self.using(patch.object(deploy, "shell_ok", return_value=True))
-        def live_unit(name):
+        def live_unit(name, *, invocation=False):
             state = self.maintenance.app_unit_state(name)
-            return {"state": state["ActiveState"], "pid": int(state["MainPID"]),
-                    "restarts": int(state["NRestarts"])}
+            current = {"state": state["ActiveState"], "pid": int(state["MainPID"]),
+                       "restarts": int(state["NRestarts"])}
+            if invocation:
+                current["invocation"] = state["InvocationID"]
+            return current
         self.using(patch.object(deploy, "unit", side_effect=live_unit))
         self.using(patch.object(self.maintenance, "snapshot", side_effect=lambda: {
-            "app": TARGET, "units": [live_unit(name) for name in deploy.APP_SERVICES],
+            "app": TARGET, "units": [live_unit(name, invocation=True) for name in deploy.APP_SERVICES],
             "worker": deploy.worker.container.return_value,
         }))
         self.using(patch.object(self.maintenance, "worker_ready", return_value=True))
@@ -604,6 +670,14 @@ class MaintenanceTest(unittest.TestCase):
                 raise FileNotFoundError(path)
             return original_readlink(path, *args, **kwargs)
         self.using(patch.object(deploy.os, "readlink", side_effect=readlink))
+        original_read_bytes = Path.read_bytes
+
+        def read_bytes(path):
+            if any(str(path) == f"/proc/{entry['pid']}/environ" for entry in invocation.values()):
+                return f"HELMUT_RELEASE_WARTUNG={self.root}".encode()
+            return original_read_bytes(path)
+
+        self.using(patch.object(Path, "read_bytes", read_bytes))
         self.adapter.record(self.maintenance.PREPARED, {
             "binding": {"target": TARGET, "app": OLD_APP, "worker": OLD_IMAGE, "worker_commit": OLD_WORKER},
             "candidate": self.candidate})
@@ -669,11 +743,12 @@ class MaintenanceTest(unittest.TestCase):
             entry.update(pid=entry["pid"] + 30, id="c" + entry["id"][1:], commit=next_target)
         deploy.worker.container.return_value = dict(self.old["worker"], id="4" * 64, image=NEW_IMAGE, commit=next_target)
         self.using(patch.object(deploy.MaintenanceRelease, "worker_ready", return_value=True))
-        app_protocol = self.using(patch.object(deploy.MaintenanceRelease, "app_protocol"))
+        app_protocol = self.using(patch.object(deploy.MaintenanceRelease, "app_protocol", autospec=True,
+                                               side_effect=deploy.MaintenanceRelease.app_protocol))
         worker_protocol = self.using(patch.object(deploy.MaintenanceRelease, "worker_protocol"))
         complete = ("--wartung-erststart-bestaetigen", next_target)
         self.assertEqual(deploy.main(complete), 0)
-        app_protocol.assert_called_once_with(next_target)
+        self.assertEqual([call.args[1] for call in app_protocol.call_args_list], [next_target, next_target])
         worker_protocol.assert_called_once_with(deploy.worker.container.return_value)
         self.assertTrue(self.maintenance.initialized.is_dir())
 
@@ -753,7 +828,6 @@ class MaintenanceTest(unittest.TestCase):
     def test_bootstrap_cli_restart_matrix(self):
         link, invocation, fetch, _ = self.legacy_bootstrap_host()
         self.using(patch.object(deploy.MaintenanceRelease, "worker_ready", return_value=True))
-        self.using(patch.object(deploy.MaintenanceRelease, "app_protocol"))
         self.using(patch.object(deploy.MaintenanceRelease, "worker_protocol"))
         arm = ("--wartung-erststart-sperren", TARGET)
         confirm = ("--wartung-erststart-bestaetigen", TARGET)
@@ -815,7 +889,7 @@ class MaintenanceTest(unittest.TestCase):
                     with patch.object(deploy.MaintenanceRelease, "check_pair", autospec=True,
                                       side_effect=deploy.MaintenanceRelease.check_pair) as verified:
                         self.assertEqual(deploy.main(confirm), 0)
-                        self.assertEqual(verified.call_count, int(closed))
+                        self.assertEqual(verified.call_count, int(phase == "bestaetigt"))
                     self.assertEqual(self.phase()["reason"], "erststart-bestaetigt")
                     self.assertFalse(self.maintenance.gate.exists())
                     fetch.assert_not_called()
