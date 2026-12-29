@@ -128,6 +128,27 @@ test("Titel mit maskierten XML-Zeichen bleibt als Direkttext erhalten", () => {
   assert(!JSON.stringify(gelesen).includes("<Fremd"));
 });
 
+test("Leere Default-Namespace-Deklaration am Titel bleibt namespace-freier Direkttext", () => {
+  const gueltig = exportXml(vorgang(1, dokument({ titel: "Amtlicher Titel" })));
+  const roh = row(gueltig.replace("<Titel>Amtlicher Titel</Titel>",
+    '<Titel xmlns="">Amtlicher Titel</Titel>'));
+  assert.equal(WP8.leseStand(roh).dokumente[0].titel, "Amtlicher Titel");
+});
+
+test("Leere Default-Namespace-Deklaration zaehlt bei der Dublettenpruefung mit", () => {
+  const gueltig = exportXml(vorgang(1, dokument({ titel: "Amtlicher Titel" })));
+  assert.throws(() => row(gueltig.replace("<Titel>Amtlicher Titel</Titel>",
+    '<Titel xmlns="">Erster Titel</Titel><Titel>Zweiter Titel</Titel>')),
+    /brandenburg-wp8-serie-dokumenttitel/);
+});
+
+test("Titel dekodiert XML-Zeichenreferenzen genau einmal", () => {
+  const roh = row(exportXml(vorgang(1, dokument({
+    titel: "Hinweis zu &#38;amp; &amp;lt; &amp;#38; &amp;"
+  }))));
+  assert.equal(WP8.leseStand(roh).dokumente[0].titel, "Hinweis zu &amp; &lt; &#38; &");
+});
+
 test("der zusätzlich belegte Fundst_2C-Block wird geprüft und trägt keine Dokumentfakten bei", () => {
   const fundstellen = '<Fundst_2C><VNr>V-9</VNr><DokNr>08/9</DokNr><DokDat>11.12.2026</DokDat><LokURL>'
     + drs(9) + '</LokURL><Titel>Hinweis außerhalb eines Vorgangs</Titel></Fundst_2C>';
