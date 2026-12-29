@@ -220,6 +220,15 @@ test("fremde Wahlperioden, Dateinummern, URLs und widersprüchliche Vorgangskenn
   assert.deepEqual(stand(daten).dokumente, []);
 });
 
+test("Dokumentgrenzen mit Leerzeichen schliessen den Titel nicht an das Folgedokument an", () => {
+  const erste = dokument({ titel: null }).replace("</Dokument>", "</Dokument >");
+  const zweite = "<Dokument><Titel>Falscher Titel</Titel></Dokument>";
+  const gelesen = WP8.leseStand(row(exportXml(vorgang(4, erste + zweite))));
+  assert.equal(gelesen.dokumente.length, 1);
+  assert.equal(gelesen.dokumente[0].vorgangsnummer, "V-4");
+  assert.equal(gelesen.dokumente[0].titel, null);
+});
+
 test("unvollständige, fremde und deklarativ erweiterte Antworten stoppen geschlossen", () => {
   const gueltig = exportXml(vorgang(1, dokument()));
   for (const xml of ["", "<html>Fehler</html>", gueltig.slice(0, -9), gueltig + "<Export/>",

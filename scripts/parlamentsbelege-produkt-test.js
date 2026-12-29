@@ -1197,6 +1197,47 @@ async function main(){
     const radar = M.ergaenze(radarAusgang, [], new Date(zeitMs), mandat);
     A.equal(radar, radarAusgang);
     A(!JSON.stringify(radar.currentRadarState).includes("Synthetischer Text"));
+    // Protokoll-PDF im gekürzten Stand: der Eintragstitel (Rede) darf nicht als
+    // Titel des gesamten Plenarprotokolls erscheinen, wenn das titellose
+    // Gesamtprotokoll an der 60er-Grenze fehlt. Drucksachen behalten ihren Titel.
+    const plprUrl = "https://www.parlamentsdokumentation.brandenburg.de/starweb/LBB/ELVIS/parladoku/w8/plpr/1.pdf";
+    const drsUrl = nr => `https://www.parlamentsdokumentation.brandenburg.de/starweb/LBB/ELVIS/parladoku/w8/drs/ab_2600/${nr}.pdf`;
+    const vorgangsXml = (vnr, dokument) => `<Vorgang><VNr>V-${vnr}</VNr><VTypL>Gesetzgebung</VTypL>${dokument}</Vorgang>`;
+    const dokumentXml = (art, nr, url, titel) => `<Dokument><Wp>8</Wp><DHerk>BRA</DHerk><DokArt>${art}</DokArt>`
+      + `<DokNr>08/${nr}</DokNr><DokDat>11.12.2026</DokDat>`
+      + `${titel == null ? "" : `<Titel>${titel}</Titel>`}<LokURL>${url}</LokURL></Dokument>`;
+    const andere = Array.from({ length: 59 }, (_, i) => {
+      const nr = 1000 + i;
+      return vorgangsXml(101 + i, dokumentXml("Drs", nr, drsUrl(nr), `Titel ${nr}`));
+    });
+    const protokoll = [
+      vorgangsXml(100, dokumentXml("PlPr", 1, plprUrl, "Begrüßung und Rede des Alterspräsidenten")),
+      vorgangsXml(900, dokumentXml("PlPr", 1, plprUrl, null))
+    ];
+    const truncatedXml = `<?xml version="1.0" encoding="utf-8" ?><Export aktualisiert="2026-12-12T02:24:18">`
+      + `${[...protokoll, ...andere].join("")}</Export>`;
+    const truncatedRow = D.toRawDocumentRow(WP8.serienRohdokument({ url: WP8.URL, xml: truncatedXml,
+      abgerufenAm: "2026-12-12T08:00:00.000Z" }));
+    const truncatedStand = WP8.leseStand(truncatedRow);
+    A.equal(truncatedStand.begrenzt, true);
+    A.equal(truncatedStand.dokumente.length, 60);
+    A(truncatedStand.dokumente.some(d => d.vorgangsnummer === "V-100"
+      && d.titel === "Begrüßung und Rede des Alterspräsidenten"));
+    A(!truncatedStand.dokumente.some(d => d.vorgangsnummer === "V-900"));
+    const truncatedAusgabe = await T.ergaenzeAusgabe(briefing, mandat, { now: () => zeitMs, storage: {
+      supabaseRequest: async endpoint => {
+        const query = new URL(endpoint, "https://offline.invalid").searchParams;
+        A.equal(query.get("source_id"), "eq.bb-plenum");
+        A.equal(query.get("url"), "eq." + WP8.URL);
+        A.equal(query.get("limit"), "2");
+        return [{ ...truncatedRow, stand: truncatedRow.raw[WP8.ROHFELD] }];
+      }
+    } });
+    const truncatedBelege = truncatedAusgabe.lageBriefing.parlamentsKontext.belege;
+    const protokollBeleg = truncatedBelege.find(beleg => beleg.originalUrl === plprUrl);
+    A(protokollBeleg && protokollBeleg.wp8?.begrenzt === true);
+    A.equal(Object.hasOwn(protokollBeleg, "titel"), false);
+    A.equal(truncatedBelege.find(beleg => beleg.originalUrl === drsUrl(1000))?.titel, "Titel 1000");
   });
   if(process.argv.includes("--browser")){
     const {spawn}=require("node:child_process"),root=path.resolve(__dirname,".."),runner=fs.readFileSync(path.join(__dirname,"ui-preview-browser-check.js"),"utf8");
