@@ -48,6 +48,48 @@ test("echtes historisches Fixture hat amtliche Originale und einen wieder erschi
   assert.equal(dokumente.find(d => d.vorgangsnummer === "V-369400").titel, null);
 });
 
+test("Titel: positiver amtlicher Titel, kein Titel und normaler Title-Change-Dedup", () => {
+  // Positiver amtlicher Titel und kein Titel bleiben belegt.
+  assert.equal(stand(exportXml(vorgang(1, dokument({ titel: "Amtsblatt & Änderung" })))).dokumente[0].titel,
+    "Amtsblatt & Änderung");
+  assert.equal(stand(exportXml(vorgang(2, dokument({ titel: null })))).dokumente[0].titel, null);
+  assert.equal(stand(exportXml(vorgang(3, dokument({ titel: "" })))).dokumente[0].titel, null);
+  // Normaler Title-Change-Dedup bleibt erhalten: gleiche Fachkennung, neue Quittung.
+  const alt = row(exportXml(vorgang(10, dokument({ titel: "Alter Titel" }))));
+  const neu = row(exportXml(vorgang(10, dokument({ titel: "Neuer Titel" }))));
+  assert.notEqual(alt.content_hash, neu.content_hash);
+  assert.deepEqual([WP8.leseStand(alt).dokumente[0].titel, WP8.leseStand(neu).dokumente[0].titel],
+    ["Alter Titel", "Neuer Titel"]);
+});
+
+test("Titel: verschachteltes Urheber-/Dritt-Titelfeld wird nicht uebernommen", () => {
+  // Verschachteltes Urheber-/Dritt-Titelfeld wird nicht uebernommen.
+  const urheber = dokument({ titel: "Amtlicher Titel" })
+    .replace("<Urheber>Nur fiktiver Testname</Urheber>",
+      "<Urheber>Nur fiktiver Testname<Titel>Urheber-Titel</Titel></Urheber>");
+  assert.equal(stand(exportXml(vorgang(4, urheber))).dokumente[0].titel, "Amtlicher Titel");
+  const ohneDirekt = dokument({ titel: null })
+    .replace("<Urheber>Nur fiktiver Testname</Urheber>",
+      "<Urheber>Nur fiktiver Testname<Titel>Urheber-Titel</Titel></Urheber>");
+  assert.equal(stand(exportXml(vorgang(5, ohneDirekt))).dokumente[0].titel, null);
+  const dritt = dokument({ titel: null, extra: "<Dritt><Titel>Dritt-Titel</Titel></Dritt>" });
+  assert.equal(stand(exportXml(vorgang(6, dritt))).dokumente[0].titel, null);
+});
+
+test("Titel: fremder Namensraum wird weder uebernommen noch als Dublette gewertet", () => {
+  // Fremder Namensraum wird weder allein uebernommen noch als Dublette gewertet.
+  const fremdAllein = stand(exportXml(vorgang(7, dokument({ titel: null, extra: "<x:Titel>Fremder Name</x:Titel>" }))));
+  assert.equal(fremdAllein.dokumente[0].titel, null);
+  const fremdMitDirekt = stand(exportXml(vorgang(8, dokument({ titel: "Amtlicher Titel", extra: "<x:Titel>Fremder Name</x:Titel>" }))));
+  assert.equal(fremdMitDirekt.dokumente[0].titel, "Amtlicher Titel");
+});
+
+test("Titel: leeres plus weiteres Titelfeld ist eine Dublette", () => {
+  // Leeres plus weiteres direktes Titelfeld ist eine Dublette.
+  assert.throws(() => row(exportXml(vorgang(9, dokument({ titel: "", extra: "<Titel>Weiterer Titel</Titel>" })))),
+    /brandenburg-wp8-serie-dokumenttitel/);
+});
+
 test("der zusätzlich belegte Fundst_2C-Block wird geprüft und trägt keine Dokumentfakten bei", () => {
   const fundstellen = '<Fundst_2C><VNr>V-9</VNr><DokNr>08/9</DokNr><DokDat>11.12.2026</DokDat><LokURL>'
     + drs(9) + '</LokURL><Titel>Hinweis außerhalb eines Vorgangs</Titel></Fundst_2C>';
