@@ -318,7 +318,7 @@ api.setBriefing(briefingWith(oldState));
 const htmlOld = api.render();
 check("Legacy-KO erhaelt ehrlichen Leerzustand", /hstand--state/.test(htmlOld));
 check("Legacy-KO erfindet keinen Vorschlag", !htmlOld.includes("ui-hero-next") && !htmlOld.includes("Intern kurz abstimmen"));
-check("Legacy-KO behauptet weder Ruhe noch Lücke", htmlOld.includes("In diesem Briefing gibt es keine neuen Vorgänge.")
+check("Legacy-KO behauptet weder Ruhe noch Lücke", htmlOld.includes("Ihr Briefing steht bereit.")
   && !/Ruhelage|noch offen|nichts Neues/i.test(htmlOld));
 check("Prod-Repro: leere Stabschef-Sektionen entfallen sauber (kein Risiko/Chance/Kommunikation erfunden)",
   !/hstand-risk|hstand-chance|hstand-comms|hstand-actions/.test(htmlOld));
@@ -327,7 +327,7 @@ check("Prod-Repro: leere Stabschef-Sektionen entfallen sauber (kein Risiko/Chanc
 api.setBriefing(briefingWith(emptyState));
 const htmlEmpty = api.render();
 check("Leer: neutraler Leerzustand (.hstand--state), kein Crash",
-  /hstand--state/.test(htmlEmpty) && htmlEmpty.includes("In diesem Briefing gibt es keine neuen Vorgänge."));
+  /hstand--state/.test(htmlEmpty) && htmlEmpty.includes("Ihr Briefing steht bereit."));
 check("Leer: kein Vorschlags-Fließtext (keine erfundenen Motor-Inhalte)",
   !htmlEmpty.includes("ui-hero-next"));
 check("Leer: KEINE hartkodierte Partei / keine Personen-Logik",
@@ -553,7 +553,7 @@ function quietRender(change = () => {}, payload = quietIntegrationPayload) {
 for (const [label, payload] of [["Ruhelage", quietIntegrationPayload], ["Cache-Miss", pendingQuietIntegrationPayload]]) {
   const quiet = quietRender(() => {}, payload);
   check(`${label}: ehrlicher Leerzustand statt Lage-Liste`,
-    quiet.html.includes("In diesem Briefing gibt es keine neuen Vorgänge.")
+    quiet.html.includes("Ihr Briefing steht bereit.")
     && !quiet.html.includes("data-briefing-overview") && !quiet.html.includes("data-briefing-paragraph")
     && !quiet.html.includes("data-briefing-existing-item"));
   check(`${label}: keine Lage-Texte im Briefing`,
@@ -563,9 +563,9 @@ for (const [label, payload] of [["Ruhelage", quietIntegrationPayload], ["Cache-M
     /In der Lage laufen \d+ Themen weiter\./.test(quiet.html) && /data-view="briefing"[^>]*>Zur Lage</.test(quiet.html));
   check(`${label}: aktueller Kopf bleibt kurz, Erklaerung steht in der Leerkarte`,
     (quiet.html.match(/data-ui-stand/g) || []).length === 1 && !STATUSWORT.test(quiet.html));
-  // Der Satz gilt nur für dieses Briefing, nie für die Nachrichtenlage insgesamt.
+  // Der neutrale Satz behauptet keine vollständige Nachrichtenlage.
   check(`${label}: ein Satz, ohne „nichts Neues“ zu behaupten`,
-    (quiet.html.match(/class="hstand-state-title">In diesem Briefing gibt es keine neuen Vorgänge\./g) || []).length === 1
+    (quiet.html.match(/class="hstand-state-title">Ihr Briefing steht bereit\./g) || []).length === 1
     && !/nichts Neues|Tagespriorität|hstand-state-details/.test(quiet.html));
   check(`${label}: gespeicherte Laufzeit statt HTTP-Projektionszeit im Kopf`,
     quiet.html.includes("06:15") && !quiet.html.includes("15:37"));
