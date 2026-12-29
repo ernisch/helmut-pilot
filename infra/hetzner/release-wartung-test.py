@@ -318,6 +318,70 @@ class MaintenanceTest(unittest.TestCase):
         self.assertEqual(self.adapter.read("website-failed"), {"commit": TARGET, "reason": "rollback"})
         normal_update.assert_called_once_with(components=(website,))
 
+    def test_timer_checks_only_website_when_worker_exited_and_keeps_failure(self):
+        self.using(patch.object(deploy, "STATE", self.state))
+        self.using(patch.object(deploy, "ENABLED", self.enabled))
+        self.using(patch.object(deploy.worker, "MAINTENANCE_ROOT", self.root))
+        self.using(patch.object(deploy.worker, "WORKER_PROOF", self.base / "worker-aktiv.json"))
+        self.using(patch.object(deploy.worker.Deployment, "fetch", return_value=TARGET))
+        self.using(patch.object(deploy.worker.Deployment, "main_commit", return_value=TARGET))
+        self.using(patch.object(deploy.worker.Deployment, "git", return_value=SimpleNamespace(returncode=0)))
+        self.using(patch.object(deploy.worker, "approved", return_value=True))
+        self.using(patch.object(deploy.worker, "deployment_window", return_value=True))
+        self.using(patch.object(deploy, "quiet_hours", return_value=False))
+        self.using(patch.object(deploy, "report"))
+        deploy.worker.container.return_value = dict(self.old["worker"], state="exited")
+        website = deploy.Component("website", self.base / "website", self.base / "sites", deploy.WEBSITE.paths)
+        self.using(patch.object(deploy, "WEBSITE", website))
+        old_site = website.store / OLD_APP
+        old_site.mkdir(parents=True)
+        (old_site / "index.html").write_bytes(b"old")
+        website.link.symlink_to(old_site)
+        self.using(patch.object(deploy.worker.Deployment, "changed", return_value=True))
+        command = self.using(patch.object(deploy, "command", side_effect=AssertionError("unerwarteter Dienstbefehl")))
+
+        def prepare(_release, component, target):
+            self.assertEqual(component, website)
+            self.assertEqual(target, TARGET)
+            site = website.store / target
+            site.mkdir()
+            (site / "index.html").write_bytes(b"candidate")
+            return site
+
+        def lese_website(path):
+            self.assertEqual(path, "/")
+            with (self.state / "deploy.lock").open("r") as lock:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return 200, (website.link / "index.html").read_bytes()
+
+        vorbereitet = self.using(patch.object(deploy.Release, "prepare", autospec=True, side_effect=prepare))
+        self.using(patch.object(deploy, "public", return_value=lese_website))
+        self.assertEqual(deploy.main(), 1)
+        self.assertEqual(vorbereitet.call_count, 1)
+        self.assertEqual(website.link.resolve(), website.store / TARGET)
+        self.assertIsNone(self.adapter.read("website-pending"))
+        self.assertIsNone(self.phase())
+        self.assertFalse(self.maintenance.gate.exists())
+        command.assert_not_called()
+
+        vorbereitet.reset_mock()
+        # Derselbe Website-Diff wäre in den Gegenproben weiterhin zu wechseln.
+        website.link.unlink()
+        website.link.symlink_to(old_site)
+        self.maintenance.close()
+        self.assertEqual(deploy.main(), 1)
+        self.maintenance.gate.rmdir()
+
+        self.maintenance.record(self.plan, "blockiert")
+        self.assertEqual(deploy.main(), 1)
+        self.adapter.forget(self.maintenance.JOURNAL)
+
+        self.maintenance.initialized.rmdir()
+        self.assertEqual(deploy.main(), 0)
+        vorbereitet.assert_not_called()
+        self.assertEqual(website.link.resolve(), old_site)
+
     def test_timer_refreshes_worker_proof_and_observes_run_for_unchanged_target(self):
         stable_time_ns = 1819200001000000000
         self.adapter.proof = self.base / "worker-aktiv.json"

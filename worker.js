@@ -130,14 +130,16 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
       ergebnis.originaltexte = { ok: false, grund: String((error && error.message) || "fehler").slice(0, 120) };
     }
     return ergebnis;
-  } }));
+  } }).then(ergebnis => {
+    if (ergebnis.lauftelemetrie?.start === true && ergebnis.lauftelemetrie.ende !== true) {
+      wartung.wirkungUnklar("quellenlauf-abschluss");
+    }
+    return ergebnis;
+  }));
 }
 
 async function fuehreQuellenfensterAus(lauf, log) {
   const ergebnis = await lauf();
-  if (ergebnis.lauftelemetrie?.start === true && ergebnis.lauftelemetrie.ende !== true) {
-    wartung.wirkungUnklar("quellenlauf-abschluss");
-  }
   log(JSON.stringify({ dienst: "quellenworker", ereignis: "quellenfenster",
     gestartet: Boolean(ergebnis.arbeitsfenster), ok: ergebnis.ok === true,
     laufId: ergebnis.lauf?.laufId, status: ergebnis.lauftelemetrie?.status,

@@ -1427,9 +1427,14 @@ def main(args=()):
                 maintenance = MaintenanceRelease(release)
                 ok = stage("Wartungswechsel", maintenance.run)
                 plan = deployment.read(MaintenanceRelease.JOURNAL)
-                if (ok and (not plan or plan["phase"] == "offen") and maintenance.ENABLE.is_file()
+                # Die Website braucht ein freies Journal, aber keinen laufenden Worker.
+                # Der gebundene main-Kopf belegt den Ablauf nach Protokoll- und Journalprüfung.
+                if (release.target is not None and (not plan or plan["phase"] == "offen")
+                        and not (maintenance.gate.exists() or maintenance.gate.is_symlink())
+                        and not any(deployment.read(name) for name in ("pending", "app-pending", "website-pending"))
+                        and maintenance.ENABLE.is_file()
                         and maintenance.initialized.is_dir() and not maintenance.initialized.is_symlink()):
-                    ok = stage("Website-Update", lambda: release.run(components=(WEBSITE,)))
+                    ok = stage("Website-Update", lambda: release.run(components=(WEBSITE,))) and ok
                     stage("GitHub-Status", lambda: report(release))
             else:
                 ok = stage("Worker-Update", deployment.run)

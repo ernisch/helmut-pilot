@@ -29,6 +29,30 @@ function fixture(t) {
   return { basis, arbeit, tor, aktiv: () => fs.readdirSync(arbeit) };
 }
 
+function speicherFixture(t) {
+  const werte = {
+    HELMUT_STORAGE_BACKEND: "supabase", HELMUT_V3_STORE: "1",
+    SUPABASE_URL: "https://wartung.test.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetisch"
+  };
+  const vorher = Object.fromEntries(Object.keys(werte).map(key => [key, process.env[key]]));
+  Object.assign(process.env, werte);
+  t.after(() => {
+    for (const [key, value] of Object.entries(vorher)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  return require("../lib/helmut/storage");
+}
+
+function quellenEndquittung() {
+  return {
+    process: "warteschlange-crawl", runId: "synthetischer-quellenlauf", mode: "warteschlange",
+    location: "hetzner-de", commit: "a".repeat(40), status: "success",
+    startedAt: "2026-12-29T15:00:00Z", finishedAt: "2026-12-29T15:00:01Z", durationMs: 1000
+  };
+}
+
 test("echter HTTP-Lage-Einstieg bleibt nach Socketabbruch bis zur letzten Wirkung registriert", async t => {
   const f = fixture(t);
   const scheduler = require("../lib/helmut/scheduler");
@@ -307,6 +331,124 @@ test("fehlende Antwort eines bereits gesendeten Schreibzugriffs blockiert den We
     await assert.rejects(performSupabaseFetch("/rest/v1/test", {}, { method: "POST" }, "http://127.0.0.1"));
   });
   assert.equal(f.aktiv().length, 1);
+});
+
+test("Quellenclaim braucht einen vollständig gelesenen und parsebaren Schreibbeleg", async t => {
+  const beansprucht = [{ id: "synthetischer-auftrag" }];
+  for (const [name, antwort, auftraege, marker] of [
+    ["abgebrochener HTTP-200-Körper", () => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(Buffer.from("["));
+        controller.error(Error("synthetischer Antwortabbruch"));
+      }
+    }), { status: 200 }), null, 1],
+    ["ungültiger JSON-Körper", () => new Response("[", { status: 200 }), null, 1],
+    ["fehlender erwarteter Körper", () => new Response(null, { status: 204 }), null, 1],
+    ["bestätigte Ablehnung", () => new Response(null, { status: 400 }), null, 0],
+    ["bestätigter leerer Claim", () => Response.json([]), [], 0],
+    ["vollständig bestätigter Claim", () => Response.json(beansprucht), beansprucht, 0]
+  ]) {
+    await t.test(name, async unter => {
+      const f = fixture(unter);
+      const storage = speicherFixture(unter);
+      const fetch = unter.mock.method(globalThis, "fetch", async (ziel, opts) => {
+        assert.equal(new URL(ziel).pathname, "/rest/v1/rpc/helmut_claim_quellenfaelligkeit");
+        assert.equal(opts.method, "POST");
+        return antwort();
+      });
+      const ergebnis = await wartung.arbeiten("claim", () => storage.jobQueueClaimQuellenfaelligkeit({
+        owner: "synthetisch", leaseMs: 10000
+      }));
+      assert.equal(fetch.mock.callCount(), 1);
+      assert.deepEqual(ergebnis.auftraege, auftraege ?? []);
+      assert.equal(ergebnis.verfuegbar, auftraege !== null);
+      if (auftraege === null) assert.equal(ergebnis.grund, "quellenclaim-nicht-bestaetigt");
+      assert.equal(f.aktiv().length, marker);
+    });
+  }
+});
+
+test("Endquittung löst ausschließlich den exakt nachgelesenen Schreibversuch", async t => {
+  for (const [name, korrekt, weitererVersuch] of [
+    ["exakte Endquittung nach Gateway-503", true, false],
+    ["abweichende Endquittung nach Gateway-503", false, false],
+    ["offener Start derselben Laufzeile trotz exakter Endquittung", true, true]
+  ]) {
+    await t.test(name, async unter => {
+      const f = fixture(unter);
+      const storage = speicherFixture(unter);
+      const eintrag = quellenEndquittung();
+      const aufrufe = [];
+      let zeile;
+      unter.mock.method(globalThis, "fetch", async (ziel, opts) => {
+        const url = new URL(ziel);
+        assert.equal(url.origin, "https://wartung.test.invalid");
+        if (url.pathname !== "/rest/v1/process_runs") {
+          // Der nachgelagerte Fehlerlog erhält eine bestätigte Ablehnung.
+          return new Response(null, { status: 400 });
+        }
+        aufrufe.push(opts.method || "GET");
+        if (opts.method === "POST") {
+          zeile = JSON.parse(opts.body);
+          return new Response("synthetischer Gateway-Ausfall", { status: 503 });
+        }
+        assert.equal(url.searchParams.get("run_id"), "eq." + eintrag.runId);
+        assert.equal(url.searchParams.get("process"), "eq." + eintrag.process);
+        return Response.json([korrekt ? zeile : { ...zeile, duration_ms: zeile.duration_ms + 1 }]);
+      });
+      const ende = await wartung.arbeiten("quellenlauf", async () => {
+        if (weitererVersuch) {
+          const start = await storage.schreibeWarteschlangenLaufquittung({
+            ...eintrag, status: "running", finishedAt: null, durationMs: null
+          });
+          assert.equal(start.ok, false);
+        }
+        return storage.schreibeWarteschlangenLaufquittung(eintrag);
+      });
+      assert.equal(ende.abgleich.bestaetigt, korrekt);
+      assert.equal(ende.ok, korrekt);
+      assert.deepEqual(aufrufe, weitererVersuch ? ["POST", "POST", "GET"] : ["POST", "GET"]);
+      assert.equal(f.aktiv().length, korrekt && !weitererVersuch ? 0 : 1);
+    });
+  }
+});
+
+test("Quellenlauf hält den Marker bei ausdrücklich abgelehnter Endquittung auch direkt", async t => {
+  for (const [name, verschachtelt, endeBestaetigt] of [
+    ["direkte Wiederaufnahme ohne Endquittung", false, false],
+    ["regulärer verschachtelter Lauf ohne Endquittung", true, false],
+    ["direkter Lauf mit bestätigter leerer Endantwort", false, true]
+  ]) {
+    await t.test(name, async unter => {
+      const f = fixture(unter);
+      const storage = speicherFixture(unter);
+      const arbeitsfenster = require("../lib/helmut/quellen-arbeitsfenster");
+      const { quellenlauf } = require("../worker");
+      const eintrag = quellenEndquittung();
+      const status = [];
+      unter.mock.method(globalThis, "fetch", async (ziel, opts) => {
+        const url = new URL(ziel);
+        assert.equal(url.origin, "https://wartung.test.invalid");
+        if (url.pathname !== "/rest/v1/process_runs") return new Response(null, { status: 400 });
+        assert.equal(opts.method, "POST");
+        const zeile = JSON.parse(opts.body);
+        status.push(zeile.status);
+        return new Response(null, { status: zeile.status === "running" || endeBestaetigt ? 204 : 400 });
+      });
+      unter.mock.method(arbeitsfenster, "fuehreAus", async () => {
+        assert.equal(f.aktiv().length, 1);
+        const start = await storage.schreibeWarteschlangenLaufquittung({
+          ...eintrag, status: "running", finishedAt: null, durationMs: null
+        });
+        const ende = await storage.schreibeWarteschlangenLaufquittung(eintrag);
+        return { lauftelemetrie: { start: start.ok, ende: ende.ok } };
+      });
+      const ergebnis = await (verschachtelt ? wartung.arbeiten("worker-slot", () => quellenlauf()) : quellenlauf());
+      assert.deepEqual(status, ["running", "success"]);
+      assert.deepEqual(ergebnis.lauftelemetrie, { start: true, ende: endeBestaetigt });
+      assert.equal(f.aktiv().length, endeBestaetigt ? 0 : 1);
+    });
+  }
 });
 
 for (const [fehler, fetchAntwort, meldung] of [
