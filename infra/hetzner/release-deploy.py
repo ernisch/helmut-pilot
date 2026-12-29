@@ -469,6 +469,7 @@ class AppStartAttempts:
         self.since = since
         self.invocations = set()
         self.latest = None
+        self.live_process = None
         self.bound = False
         self.valid = previous.get("WorkingDirectory") == str(APP.link)
         self.failures = 0
@@ -519,6 +520,12 @@ class AppStartAttempts:
             self.latest = attempt
             self.invocations.add(invocation)
         if pid > 1:
+            # systemd can expose the PID before its child changes directory.
+            # Check the directory only after a second sighting of that process.
+            process = (attempt, pid)
+            if process != self.live_process:
+                self.live_process = process
+                return
             try:
                 cwd = Path(os.readlink(f"/proc/{pid}/cwd"))
             except FileNotFoundError:
@@ -526,6 +533,8 @@ class AppStartAttempts:
             if cwd != target:
                 self.valid = False
                 return
+        else:
+            self.live_process = None
         self.bound = True
         if (state.get("SubState") == "auto-restart" and pid == 0 and exited >= started
                 and state["Result"] == "exit-code" and state["ExecMainCode"] == "1"
@@ -943,10 +952,8 @@ class MaintenanceRelease:
             app_units = {name: self.app_unit_state(name) for name in APP_SERVICES}
             for name, attempt in attempts.items():
                 attempt.observe(app_units[name], target)
-            if "app" in changed and any(
-                state["ActiveState"] == "failed" and (not attempts or attempts[name].bound)
-                for name, state in app_units.items()
-            ):
+            if ("app" in changed and all(attempt.bound for attempt in attempts.values())
+                    and any(state["ActiveState"] == "failed" for state in app_units.values())):
                 raise StartFailed("Gebundene App oder Listener hat terminalen Startfehler", current)
             if "worker" in changed and (current["state"] == "exited" or current["restarts"] > 0):
                 raise StartFailed("Gebundener Worker hat einen belegten Startfehler", current)

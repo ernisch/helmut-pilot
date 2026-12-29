@@ -258,6 +258,17 @@ class MaintenanceTest(unittest.TestCase):
         self.assertEqual(failure.exception.worker_instance["image"], NEW_IMAGE)
         self.assertTrue(self.maintenance.gate.is_dir())
 
+    def test_first_pid_snapshot_does_not_read_the_child_working_directory(self):
+        started = self.restart_candidate([(0, "running"), (0, "auto-restart"), (1, "auto-restart")])
+        readlink = deploy.os.readlink
+        def child_directory(path):
+            if time.monotonic() == 0:
+                return "/"
+            return str(deploy.APP.store / TARGET)
+        readlink.side_effect = child_directory
+        with self.assertRaises(deploy.StartFailed):
+            self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started)
+
     def test_one_candidate_restart_can_still_pass_the_stability_check(self):
         started = self.restart_candidate([(0, "auto-restart"), (1, "running")], healthy_at=1)
         self.assertEqual(self.maintenance.check_pair(self.candidate, 4, changed=("app",), app_started=started),
