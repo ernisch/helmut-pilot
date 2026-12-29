@@ -304,8 +304,15 @@ test("Technischer Abschluss bei Artikellücke verlangt quittierte Wege und beend
   quelle.finished_at = iso(now + 1000);
   A.notEqual((await w.lese()).verarbeitungBeendet, true, "Abschlusszeit in der Zukunft");
   quelle.finished_at = ende;
+  const quittung = w.belege.find(b => b.id.endsWith(quelle.id));
+  const hashVorher = quittung.data.belegHash;
+  quittung.data.belegHash = "defekt";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "ungültige Quellenquittung");
+  quittung.data.belegHash = hashVorher;
   w.analysen[0].status = "laeuft";
   A.notEqual((await w.lese()).verarbeitungBeendet, true, "laufende Analyse");
+  w.analysen[0].status = "wartend";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "wartende Analyse");
   w.analysen[0].status = "erledigt";
   w.projektionszeilen[0].status = "wartend";
   A.notEqual((await w.lese()).verarbeitungBeendet, true, "ausstehende Mandatsprojektion");

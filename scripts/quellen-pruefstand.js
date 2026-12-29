@@ -18,7 +18,8 @@ const TAG = 86400000;
 const terminkonfig = require("../lib/helmut/zeitplan.json");
 const { FENSTER_SEKUNDEN } = require("../lib/helmut/quellen-arbeitsfenster");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
-const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
+const prozessWiederanlauf = process.argv[2] === "worker-prozess-wiederanlauf";
+const artikelLuecke = process.argv[2] === "morgen-artikelluecke" || prozessWiederanlauf;
 const pilotMorgenAusfall = process.argv[2] === "pilot-morgen-15dez-ausfall";
 const pilotMorgenTeilfeed = process.argv[2] === "pilot-morgen-15dez-teilfeed";
 const pilotMorgen15 = process.argv[2] === "pilot-morgen-15dez" || pilotMorgenAusfall || pilotMorgenTeilfeed;
@@ -1098,6 +1099,39 @@ async function main(schreibeZwischenstand) {
           assert.equal(morgenstand.versorgung?.artikelLuecken, 1, "Gescheiterter Pflichtartikel fehlt im Versorgungsstand");
           assert.equal(morgenstand.nurStandSichtbar, true, "Das Briefing zeigt mehr oder weniger als den Stand");
           note("Quittierte Teilfassung mit belegter Tagespriorität und einer Artikellücke", "geprueft", JSON.stringify(morgenstand));
+          if (prozessWiederanlauf) {
+            const lese = slot => db.storage.getRenderedBriefingV3(profil.id, slot, tag, { strict: true });
+            const vorherPaket = await lese("mandatsbriefing"), vorherQuittung = await lese("morgenlage");
+            assert(vorherPaket && vorherQuittung && morgenstand.paketGebunden, "Gebundener Ausgangsstand fehlt");
+            const ausgabeAnzahl = () => db.psql(`select count(*) from public.briefings
+              where user_id='${profil.id}' and slot in ('mandatsbriefing','morgenlage') and id like '%-${tag}'`);
+            const vorherAusgaben = ausgabeAnzahl();
+            assert.equal(vorherAusgaben, "2", "Genau ein Paket und eine Morgenquittung erwartet");
+            const counts = () => db.psql("select count(*) filter (where sent_at is not null), count(*) filter (where confirmed_at is not null) from public.helmut_job_outbox");
+            const vorherVersand = counts();
+            const quelldaten = (id = null) => JSON.parse(db.psql(`select row_to_json(x) from (
+              select j.id, j.tenant_id, j.first_due_at, j.payload, b.data
+              from public.helmut_jobs j join public.helmut_store b on b.id='main-quellenfaelligkeit-' || j.id
+              where j.job_type='source_fetch' and j.status='erledigt' ${id ? `and j.id='${id}'` : ""} limit 1) x`));
+            const quelle = quelldaten();
+            const gueltig = q => require("../lib/helmut/quellen-faelligkeit").belegGueltig(q.data,
+              { id: q.id, tenantId: q.tenant_id, firstDueAt: q.first_due_at, payload: q.payload });
+            assert(quelle && gueltig(quelle), "Gebundene Quellenquittung fehlt");
+            uhr.setze(Date.parse(tag + "T06:30:00Z") + TAG);
+            const neustart = await require("./lokal-umgebung/worker-prozess-neustart")({ root: require("node:path").resolve(__dirname, ".."), uhr });
+            assert.deepEqual(await lese("mandatsbriefing"), vorherPaket, "Vorhandenes Paket wurde doppelt oder verändert gespeichert");
+            assert.deepEqual(await lese("morgenlage"), vorherQuittung, "Morgenquittung hat ihre Bindung verloren");
+            assert.equal(ausgabeAnzahl(), vorherAusgaben, "Doppelte sichtbare Ausgabe oder Morgenquittung");
+            const quelleDanach = quelldaten(quelle.id);
+            assert.deepEqual(quelleDanach, quelle, "Vorhandene Quellenquittung hat ihre Bindung verloren");
+            assert(gueltig(quelleDanach));
+            assert.equal(counts(), vorherVersand, "Versandzustand hat sich geändert");
+            const sicht = await app.cron(`/api/cron/briefing-nachweis?mandat=${encodeURIComponent(profil.id)}&tag=${tag}`);
+            assert.equal(sicht.status, 200);
+            assert.equal(sicht.data?.gespeicherterNachweis?.inhaltHash, vorherPaket.payload.inhaltHash);
+            note("Echter Worker-Neustart erhält Paket-, Quellenquittung und Versandzustand", "geprueft",
+              `Zwei Prozesse ${neustart.erster.pid}/${neustart.zweiter.pid}, zwei reguläre quittierte Quellenfenster; Dispatcher jeweils 0/0.`);
+          }
           continue;
         }
         if (pilotMorgenAusfall || pilotMorgenTeilfeed) {
