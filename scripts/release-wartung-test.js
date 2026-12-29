@@ -203,3 +203,19 @@ test("fehlende Antwort eines bereits gesendeten Schreibzugriffs blockiert den We
   });
   assert.equal(f.aktiv().length, 1);
 });
+
+test("auch eine unlesbare Anfrage erreicht während Wartung keine Fehlerablage", async t => {
+  const f = fixture(t);
+  const accounts = require("../lib/helmut/accounts");
+  const original = accounts.recordSystemError;
+  let fehlerablagen = 0;
+  accounts.recordSystemError = async () => { fehlerablagen++; };
+  t.after(() => { accounts.recordSystemError = original; });
+  fs.mkdirSync(f.tor);
+  const antwort = { statusCode: null,
+    writeHead(status) { this.statusCode = status; },
+    end() {} };
+  await require("../server")({ url: "http://[", headers: {}, method: "GET" }, antwort);
+  assert.equal(antwort.statusCode, 503);
+  assert.equal(fehlerablagen, 0);
+});

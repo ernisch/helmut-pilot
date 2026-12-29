@@ -5189,17 +5189,17 @@ function requestHandler(request, response) {
     .then(() => op03Runtime.withRequest(() => handleRequest(request, response)))
     .catch((error) => {
       console.error("Unhandled request error", error);
-      releaseWartung.verfolge(accounts.recordSystemError({
+      verfolgeSystemfehler({
         scope: "server", message: error && error.message, path: request.url
-      }).catch(() => {}));
+      });
       if (!response.headersSent) {
         response.writeHead(500, jsonHeaders());
         response.end(JSON.stringify({ error: "Interner Serverfehler." }, null, 2));
       }
     });
-  let pathname;
+  let pathname = "";
   try { pathname = new URL(request.url || "/", "http://localhost").pathname; }
-  catch { return ausfuehren(); }
+  catch { /* Auch abgelehnte Ziele gehen durch die Schreibzulassung. */ }
   if (["GET", "HEAD"].includes(request.method)
       && (isAppEntryPath(pathname) || isPublicAssetPath(pathname) || pathname === "/api/release/public")) {
     return ausfuehren();
@@ -6771,6 +6771,13 @@ function berlinDateKey(date) {
   }).format(date);
 }
 
+function verfolgeSystemfehler(eintrag) {
+  // Auch eine sonst lesende Anfrage kann hier landen. Ihre Fehlerablage
+  // braucht dann eine eigene Zulassung, bestehende Arbeit erbt ihre Zulassung.
+  releaseWartung.verfolge(releaseWartung.arbeiten("app-fehlerprotokoll",
+    () => accounts.recordSystemError(eintrag)).catch(() => {}));
+}
+
 // Antwortet mit generischer Fehlermeldung nach aussen, protokolliert aber intern.
 // Beabsichtigte Client-Fehler (error.statusCode < 500) duerfen ihre publicMessage
 // zeigen; alles andere wird zu einem neutralen 500 und landet im System-Fehlerlog.
@@ -6778,11 +6785,11 @@ function respondError(response, error, context = {}) {
   const status = Number(error && error.statusCode) || 500;
   if (status >= 500) {
     console.error("Server error", error);
-    releaseWartung.verfolge(accounts.recordSystemError({
+    verfolgeSystemfehler({
       scope: context.scope || "api",
       message: (error && error.message) || "unknown",
       path: context.path || null
-    }).catch(() => {}));
+    });
   }
   if (response.headersSent) return;
   const publicMessage = status < 500 && error && error.publicMessage
