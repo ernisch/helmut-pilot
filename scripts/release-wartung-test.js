@@ -326,6 +326,43 @@ test("abgebrochene GoTrue-Antwort mit HTTP 200 hält nur bei der Mutation den Ar
   assert.equal(f.aktiv().length, 1);
 });
 
+const recoveryId = "00000000-0000-4000-8000-000000000001";
+for (const [fall, schreibantwort, erwartet] of [
+  ["leerer HTTP-200-Beleg", () => Response.json({}), null],
+  ["fremder HTTP-200-Beleg", () => Response.json({ id: "00000000-0000-4000-8000-000000000002" }), null],
+  ["gebundener HTTP-200-Beleg", () => Response.json({ id: recoveryId }), { authUserId: recoveryId }],
+  ["bestätigtes gleiches Passwort", () => new Response(null, {
+    status: 422, headers: { "x-sb-error-code": "same_password" }
+  }), { authUserId: recoveryId, unchanged: true }]
+]) {
+  test(`GoTrue-Recovery: ${fall}`, async t => {
+    const f = fixture(t);
+    const { createSupabaseAuth } = require("../lib/helmut/op03-supabase-auth");
+    const aufrufe = [];
+    const auth = createSupabaseAuth({
+      baseUrl: "http://127.0.0.1:8899", publishableKey: "synthetisch",
+      fetchImpl: async (ziel, { method }) => {
+        const url = new URL(ziel);
+        aufrufe.push([method, url.pathname + url.search]);
+        return method === "PUT" ? schreibantwort() : new Response(null, { status: 204 });
+      }
+    });
+    const wechsel = wartung.arbeiten("op03", () => auth.setRecoveryPassword({
+      session: { authUserId: recoveryId, accessToken: "synthetisch" },
+      authUserId: recoveryId, password: "Neue aktive lokale Testphrase", revokeAllSessions: true
+    }));
+    if (erwartet) {
+      assert.deepEqual(await wechsel, erwartet);
+      assert.deepEqual(aufrufe, [["PUT", "/user"], ["POST", "/logout?scope=global"]]);
+      assert.deepEqual(f.aktiv(), []);
+    } else {
+      await assert.rejects(wechsel, { code: "op03-recovery-binding-invalid" });
+      assert.deepEqual(aufrufe, [["PUT", "/user"]]);
+      assert.equal(f.aktiv().length, 1, "Wirkung des Passwortschreibens ist ungeklärt");
+    }
+  });
+}
+
 test("auch eine unlesbare Anfrage erreicht während Wartung keine Fehlerablage", async t => {
   const f = fixture(t);
   const accounts = require("../lib/helmut/accounts");

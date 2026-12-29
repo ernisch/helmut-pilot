@@ -1483,29 +1483,24 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     // Matching-Kandidaten noch Raenge noch Schwellenwerte an.
     check("M-8 bleibt deaktiviert (kein Aehnlichkeits-Schwellenwert eingebaut)",
       !/HELMUT_MATCHING_(MIN_)?SIMILARITY|aehnlichkeitsSchwelle|similarityThreshold/i.test(serverSrc + lies("lib/helmut/cron-fairness.js")));
-    // Nur echte Abhaengigkeiten pruefen (Kommentare duerfen den Befund benennen).
-    const fairnessRequires = (lies("lib/helmut/cron-fairness.js").match(/require\((["'])[^"']+\1\)/g) || []).join(",");
-    // PRAEZISIERT 02.09.: die Regel meint „keine KI-, Matching- oder
-    // Speicher-Abhaengigkeit" — sie war als exakte Zeichenkette formuliert und
-    // verbot damit auch reine, IO-freie Logik. Seit dem Vorbereitungssprint
-    // bezieht der Fairnesspfad `mandatsklasse` (Klassifizierung real/synthetisch,
-    // kein Netz, keine Datenbank, keine Uhr, keine Secrets) fuer den Vorrang der
-    // realen Mandate. Geprueft wird jetzt die Absicht statt der Buchstaben.
-    // verfolge() registriert die Promise fuer den Wartungsmodus ueber die
-    // Mandatsfrist hinaus. Es greift dabei nur auf den laufenden Arbeitskontext zu.
-    const ERLAUBTE_REQUIRES = new Set([
-      'require("crypto")',
-      'require("./mandatsklasse")',
-      'require("./release-wartung")'
-    ]);
-    // VERSCHAERFT 02.09. (adversariales Diff-Review, bestaetigter Befund):
-    // `.every(...)` ist auf einer LEEREN Liste wahr. Aendert sich der Regex
-    // oder die Datei, meldete der Vertrag "erfuellt", ohne irgendetwas geprueft
-    // zu haben. Die Liste muss nachweislich Treffer enthalten.
-    const gefundeneRequires = lies("lib/helmut/cron-fairness.js").match(/require\((["'])[^"']+\1\)/g) || [];
+    const fairnessQuelle = lies("lib/helmut/cron-fairness.js");
+    // verfolge() registriert nur die Promise im laufenden Arbeitskontext.
+    // Der Fairnesspfad darf selbst keine Wartungszulassung uebernehmen.
+    function erlaubteFairnessImporte(quelle) {
+      const importe = [...quelle.matchAll(/\b(?:require|import)\s*\(/g)];
+      return importe.length > 0 && importe.every(({ index }) => {
+        const aufruf = quelle.slice(index);
+        return /^require\s*\(\s*(["'])(?:crypto|\.\/mandatsklasse)\1\s*\)/.test(aufruf)
+          || /^require\s*\(\s*(["'])\.\/release-wartung\1\s*\)\s*\.\s*verfolge\s*\(/.test(aufruf);
+      });
+    }
     check("Der Fairnesspfad zieht keine KI-, Matching- oder Speicher-Abhaengigkeit",
-      gefundeneRequires.length > 0 && gefundeneRequires.every((r) => ERLAUBTE_REQUIRES.has(r)),
-      fairnessRequires);
+      erlaubteFairnessImporte(fairnessQuelle));
+    const mitArbeiten = fairnessQuelle.replace(/(\.\s*)verfolge(\s*\()/, "$1arbeiten$2");
+    check("Der Fairness-Vertrag weist den Wartungseinstieg arbeiten() zurueck",
+      mitArbeiten !== fairnessQuelle && !erlaubteFairnessImporte(mitArbeiten));
+    check("Der Fairness-Vertrag weist einen weiteren Import auch mit Leerraum zurueck",
+      !erlaubteFairnessImporte(fairnessQuelle + '\nrequire ( "node:os" );\n'));
     check("Kein Mandant ist im Fairnesspfad hartkodiert (CLAUDE.md §4.2)",
       !/cem|annika|klose|ince|mustermann/i.test(lies("lib/helmut/cron-fairness.js")));
   }
