@@ -12112,6 +12112,7 @@ function renderLandesParlamentsKontext(kontext) {
     : ["landtag.brandenburg.de", "parlamentsdokumentation.brandenburg.de"];
   const tagAnzeige = value => /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value.split("-").reverse().join(".") : "";
   const uhrAnzeige = value => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value || "") ? value + " Uhr" : "";
+  const zeichenzahl = value => Array.from(value).length;
   const original = value => {
     if (typeof value !== "string" || value.length > 700) return null;
     let url;
@@ -12163,7 +12164,7 @@ function renderLandesParlamentsKontext(kontext) {
       && /^https:\/\/www\.parlamentsdokumentation\.brandenburg\.de\/starweb\/LBB\/ELVIS\/parladoku\/w8\/(?:drs|plpr|apr)\//.test(url);
     const dokumentnummer = wp8 && /^8\/[1-9]\d{0,7}$/.test(beleg.dokumentnummer || "") ? beleg.dokumentnummer : "";
     const wp8Titel = !wp8 || beleg.titel == null ? ""
-      : typeof beleg.titel === "string" && beleg.titel.length > 0 && beleg.titel.length <= 500 ? beleg.titel : null;
+      : typeof beleg.titel === "string" && zeichenzahl(beleg.titel) > 0 && zeichenzahl(beleg.titel) <= 500 ? beleg.titel : null;
     if (wp8Titel === null) return "";
     const angaben = [publikation && "Veröffentlichung " + publikation, dokument && "Dokumentdatum " + dokument,
       nummer && [beleg.vorgang.typ, nummer].filter(Boolean).join(" "),
@@ -12865,4 +12866,3 @@ loadBriefing()
   .then((loaded) => { if (loaded) schedulePushAutoSync(); })
   .then(() => clearAppIconBadge())
   .catch(renderStartFailure);
-

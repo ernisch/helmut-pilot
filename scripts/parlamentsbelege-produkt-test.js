@@ -1145,6 +1145,9 @@ async function main(){
     A(wp8Escaped.includes("&lt;script&gt;") && !wp8Escaped.includes("<script>"));
     A.equal(renderLand("brandenburg", { ...wp8Beleg, titel: { falsch: true } }), "");
     A.equal(renderLand("brandenburg", { ...wp8Beleg, titel: "x".repeat(501) }), "");
+    const wp8Grenze = "a".repeat(499) + "\u{1F642}";
+    A(renderLand("brandenburg", { ...wp8Beleg, titel: wp8Grenze }).includes(wp8Grenze));
+    A.equal(renderLand("brandenburg", { ...wp8Beleg, titel: "a".repeat(500) + "\u{1F642}" }), "");
     A(!renderLand("brandenburg", { ...wp8Beleg, wp8: { datensatzUrl: "https://example.invalid/" } }).includes("WP8-Metadaten"));
     serienBrowserHtml = havelMarkup + pardokMarkup + bundMarkup + wp8Markup;
   });

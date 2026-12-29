@@ -149,6 +149,33 @@ test("Titel dekodiert XML-Zeichenreferenzen genau einmal", () => {
   assert.equal(WP8.leseStand(roh).dokumente[0].titel, "Hinweis zu &amp; &lt; &#38; &");
 });
 
+test("Ungueltige XML-Zeichenreferenzen im Titel werden abgewiesen", () => {
+  for (const titel of [
+    "Amtlicher&#0;Titel", "Amtlicher&#x0;Titel", "Amtlicher&#x1;Titel",
+    "Amtlicher&#xD800;Titel", "Amtlicher&#xFFFE;Titel", "Amtlicher&#xFFFF;Titel",
+    "Amtlicher&#x110000;Titel"
+  ]) {
+    assert.throws(() => row(exportXml(vorgang(1, dokument({ titel })))),
+      /brandenburg-wp8-serie-xml-zeichen/);
+  }
+  const gueltig = row(exportXml(vorgang(2, dokument({ titel: "Gueltig &#xE4; &#x10000; &#x10FFFF;" }))));
+  assert.equal(WP8.leseStand(gueltig).dokumente[0].titel, "Gueltig ä \u{10000} \u{10FFFF}");
+});
+
+test("Titelgrenze zaehlt Unicode-Codepunkte wie SQL char_length", () => {
+  const astral = "\u{1F642}";
+  const grenze = "a".repeat(499) + astral; // 500 Codepunkte, 501 UTF-16-Einheiten
+  const roh = row(exportXml(vorgang(1, dokument({ titel: grenze }))));
+  const gelesen = WP8.leseStand(roh);
+  assert.ok(gelesen);
+  assert.equal(gelesen.dokumente[0].titel, grenze);
+  assert.equal(Array.from(gelesen.dokumente[0].titel).length, 500);
+  assert.equal(gelesen.dokumente[0].titel.length, 501);
+  const zuLang = "a".repeat(500) + astral; // 501 Codepunkte
+  assert.throws(() => row(exportXml(vorgang(2, dokument({ titel: zuLang })))),
+    /brandenburg-wp8-serie-dokumenttitel/);
+});
+
 test("der zusätzlich belegte Fundst_2C-Block wird geprüft und trägt keine Dokumentfakten bei", () => {
   const fundstellen = '<Fundst_2C><VNr>V-9</VNr><DokNr>08/9</DokNr><DokDat>11.12.2026</DokDat><LokURL>'
     + drs(9) + '</LokURL><Titel>Hinweis außerhalb eines Vorgangs</Titel></Fundst_2C>';
