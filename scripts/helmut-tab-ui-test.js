@@ -650,6 +650,11 @@ api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
   emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage", detail: "Belegte Vorgänge liegen vor." },
   versorgung: { version: 1, zustand: "offen" } }, lageBriefing: standLage });
 const gapLabelHtml = api.render();
+api.setBriefing({ available: false, reason: "keine-vorgaenge", paketStatus: { zustand: "teilweise" },
+  currentHelmutState: { status: "empty", primaryItem: null, emptyState: { kind: "gap" } } });
+const teilpaketLeer = api.render();
+check("Lesbares Teilpaket ohne Vorgaenge behaelt neutralen Leerstand",
+  teilpaketLeer.includes('data-empty-kind="gap"') && !teilpaketLeer.includes("Ihr Briefing ist gerade nicht verfügbar."));
 api.setBriefing({ available: false, reason: "tagespaket-nicht-bestaetigt", paketStatus: { zustand: "fehlt" },
   currentHelmutState: { status: "empty", primaryItem: null, emptyState: { kind: "gap" } } });
 const nichtLesbar = api.render();

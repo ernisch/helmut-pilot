@@ -7151,7 +7151,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
 // Briefing ohne Hauptvorgang. Gruende fuer fehlende Versorgung stehen in der Verwaltung.
 function renderHstandStateCard(state, kind) {
   const es = kind !== "error" && state?.emptyState?.kind ? state.emptyState : null;
-  const disruption = kind !== "error" ? briefingDisruption() : null;
+  const disruption = kind !== "error" && (!es || briefing?.paketStatus?.zustand === "fehlt") ? briefingDisruption() : null;
   const isError = kind === "error" || Boolean(disruption);
   // Bis zum Morgenlauf bleibt das letzte Briefing sichtbar; „Stand: gestern“ im Kopf nennt sein Alter.
   const paketFehlt = !isError && briefing?.reason === "tagespaket-fehlt";
