@@ -104,12 +104,17 @@ def point(link, target):
         os.close(directory)
 
 
-def unit(name):
-    output = command("systemctl", "show", name, "--property=ActiveState",
-                     "--property=MainPID", "--property=NRestarts", timeout=5).stdout
+def unit(name, *, invocation=False):
+    fields = ("ActiveState", "MainPID", "NRestarts")
+    if invocation:
+        fields += ("InvocationID",)
+    output = command("systemctl", "show", name, *(f"--property={key}" for key in fields), timeout=5).stdout
     values = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
-    return {"state": values.get("ActiveState", ""), "pid": int(values.get("MainPID") or 0),
-            "restarts": int(values.get("NRestarts") or 0)}
+    state = {"state": values.get("ActiveState", ""), "pid": int(values.get("MainPID") or 0),
+             "restarts": int(values.get("NRestarts") or 0)}
+    if invocation:
+        state["invocation"] = values.get("InvocationID", "")
+    return state
 
 
 def runs_release(name, release):
@@ -514,13 +519,16 @@ class MaintenanceRelease:
             if binding not in Path(f"/proc/{live['pid']}/environ").read_bytes().split(b"\0"):
                 raise DeployError(f"{name}: laufende Einheit ohne gebundenes Wartungsprotokoll")
 
-    def worker_ready(self, current):
+    def worker_start_output(self, current):
         start = dt.datetime.fromisoformat(current["started"][:19] + "+00:00")
         end = (start + dt.timedelta(seconds=self.SWITCH_SECONDS)).isoformat()
         output = worker.logs(current["id"], since=current["started"], until=end, timeout=5)
+        return output.stdout + output.stderr
+
+    def worker_ready(self, current):
         return any(event.get("ereignis") == "bereit" and event.get("commit") == current["commit"]
                    and event.get("ort") == "hetzner-de" and event.get("wartungsprotokoll") == self.PROTOCOL
-                   for event in worker.events(output.stdout + output.stderr))
+                   for event in worker.events(self.worker_start_output(current)))
 
     def worker_protocol(self, current):
         if not current or current["state"] != "running" or not worker.SHA.fullmatch(current["commit"]):
@@ -539,6 +547,28 @@ class MaintenanceRelease:
         current = worker.container(timeout=5)
         self.worker_protocol(current)
         return {"app": app, "units": [unit(name) for name in APP_SERVICES], "worker": current}
+
+    def legacy_snapshot(self):
+        app = self.release.current(APP)
+        release = APP.store / app
+        if (release / "lib/helmut/release-wartung.js").exists():
+            raise DeployError("Protokollfreier App-/Listener-Stand nicht bestätigt")
+        units = []
+        for name in APP_SERVICES:
+            live = unit(name, invocation=True)
+            invocation = live["invocation"]
+            if (live["state"] != "active" or live["pid"] <= 1
+                    or not re.fullmatch(r"[0-9a-f]{32}", invocation) or invocation == "0" * 32
+                    or Path(os.readlink(f"/proc/{live['pid']}/cwd")) != release
+                    or unit(name, invocation=True) != live):
+                raise DeployError(f"{name}: aktive Altidentität unklar")
+            units.append(live)
+        current = worker.container(timeout=5)
+        if (not current or current["state"] != "running" or not worker.SHA.fullmatch(current["commit"])
+                or not worker.IMAGE_ID.fullmatch(current["image"]) or not worker.CONTAINER_ID.fullmatch(current["id"])
+                or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z", current["started"])):
+            raise DeployError("Regulärer Altworker ohne bestätigte Identität")
+        return {"app": app, "units": units, "worker": current}
 
     def prepare_worker(self, target):
         tag = f"{worker.IMAGE}:wartung-kandidat"
@@ -564,7 +594,7 @@ class MaintenanceRelease:
         need_worker = bootstrap or self.deploy.changed(current["commit"], target, *worker.INPUTS)
         if need_worker and self.deploy.changed(current["commit"], target, "compose.yaml"):
             raise DeployError("Geänderte Compose-Datei erfordert eine manuelle Freigabe auf Hetzner")
-        binding = {"target": target, "app": app_commit, "worker": current["image"],
+        binding = {"target": target, "app": app_commit, "worker": current["image"], "worker_commit": current["commit"],
                    "need_app": need_app, "need_worker": need_worker}
         prepared = self.deploy.read(self.PREPARED)
         if prepared and prepared["binding"] == binding:
@@ -618,13 +648,20 @@ class MaintenanceRelease:
             plan = self.record(plan, "bestaetigt", result=candidate, reason="erststart-bestaetigt")
             return self.release_confirmed(plan)
 
-        if self.initialized.exists() or any(self.deploy.read(name) for name in
-                                           ("pending", "app-pending", "website-pending")):
+        if (self.initialized.exists() or self.initialized.is_symlink()
+                or any(self.deploy.read(name) for name in ("pending", "app-pending", "website-pending"))):
             raise DeployError("Erststart nach Freigabe oder bei offenem Altwechsel gesperrt")
-        if plan:
+        aborted = plan and plan.get("bootstrap") and plan["phase"] == "offen" and plan["reason"] == "erststart-abgebrochen"
+        if plan and not aborted:
             if not plan.get("bootstrap") or plan["target"] != target or plan["phase"] != "erststart":
                 raise DeployError("Anderer Wartungsvorgang im Journal")
+            if not plan.get("previous"):
+                raise DeployError("Altidentität des Erststarts fehlt")
+            if not self.gate.exists() and self.legacy_snapshot() != plan["previous"]:
+                raise DeployError("Altidentität seit unterbrochenem Erststart verändert")
         else:
+            if aborted and plan["target"] == target:
+                raise DeployError("Abgebrochener Erststart bleibt für diesen Zielkopf abgeschlossen")
             if self.gate.exists():
                 raise DeployError("Ungebundenes Wartungstor")
             prepared = self.deploy.read(self.PREPARED)
@@ -633,12 +670,71 @@ class MaintenanceRelease:
             candidate = prepared["candidate"]
             if candidate["app"] != target or candidate["worker"]["commit"] != target:
                 raise DeployError("Erststart verlangt ein vollständig vorbereitetes Protokollpaar")
-            self.record({"target": target, "candidate": candidate, "bootstrap": True}, "erststart")
+            previous = self.legacy_snapshot()
+            binding = prepared["binding"]
+            if (previous["app"] != binding.get("app") or previous["worker"]["commit"] != binding.get("worker_commit")
+                    or previous["worker"]["image"] != binding.get("worker")):
+                raise DeployError("Aktives Altpaar weicht von der Kandidatenvorbereitung ab")
+            self.record({"target": target, "candidate": candidate, "previous": previous, "bootstrap": True}, "erststart")
         if not self.gate.exists():
             self.close()
         if not self.gate.is_dir() or self.gate.is_symlink():
             raise DeployError("Erststart-Tor nicht bestätigt")
         print(f"Wartung {target}: Erststart-Tor geschlossen; fachlicher Altabschluss separat erforderlich.", flush=True)
+
+    def verify_bootstrap_restoration(self, previous, verified=None):
+        def require_quiet():
+            if self.activity() or briefing_busy() or unit(PROBE)["state"] != "inactive":
+                raise DeployError("Arbeitsruhe für Erststart-Abbruch nicht bestätigt")
+
+        require_quiet()
+        actual = self.legacy_snapshot()
+        current = actual["worker"]
+        if (actual["app"] != previous["app"] or current["commit"] != previous["worker"]["commit"]
+                or current["image"] != previous["worker"]["image"]):
+            raise DeployError("Wiederhergestelltes Altpaar weicht von der Erststart-Bindung ab")
+        if verified is not None and actual != verified:
+            raise DeployError("Wiederhergestellte Dienstinstanzen haben sich seit dem Abbruchbeleg geändert")
+        app = actual["app"]
+        if not worker.ready(self.worker_start_output(current), current["commit"]) or not self.app_healthy(app):
+            raise DeployError("Wiederhergestelltes Altpaar meldet keine bestätigte Gesundheit")
+        time.sleep(SETTLE_SECONDS)
+        if (not self.app_healthy(app) or not shell_ok(public(APP_HOST, timeout=3), app, APP.store / app)
+                or self.legacy_snapshot() != actual):
+            raise DeployError("Wiederhergestelltes Altpaar nicht stabil bestätigt")
+        require_quiet()
+        return actual
+
+    def abort_bootstrap(self, target, quiet_reference):
+        self.verify_protocol()
+        plan = self.deploy.read(self.JOURNAL)
+        if (not plan or not plan.get("bootstrap") or plan["target"] != target or not plan.get("previous")
+                or self.initialized.exists() or self.initialized.is_symlink()):
+            raise DeployError("Abbruch verlangt den Erststartkopf mit gebundener Altidentität")
+        if plan.get("quiet_reference") not in (None, quiet_reference):
+            raise DeployError("Erststart-Abbruch ist an einen anderen Ruhebeleg gebunden")
+        phase = plan["phase"]
+        if (phase == "offen" and plan["reason"] == "erststart-abgebrochen"
+                and plan.get("quiet_reference") == quiet_reference
+                and not (self.gate.exists() or self.gate.is_symlink())):
+            return
+        if any(self.deploy.read(name) for name in ("pending", "app-pending", "website-pending")):
+            raise DeployError("Erststart-Abbruch bei offenem Altwechsel gesperrt")
+        if (phase not in ("erststart", "erststart-abbruch-bestaetigt") or self.gate.is_symlink()
+                or (self.gate.exists() and not self.gate.is_dir())):
+            raise DeployError("Kein offener Erststart-Abbruch mit gebundenem Tor")
+        if phase == "erststart-abbruch-bestaetigt" and not (plan.get("restored") and plan.get("quiet_reference")):
+            raise DeployError("Unterbrochener Erststart-Abbruch ohne gebundenen Beleg")
+        if not self.gate.exists():
+            self.close()
+
+        restored = self.verify_bootstrap_restoration(plan["previous"], verified=plan.get("restored"))
+        # Auch nach der Toröffnung bleibt die Erststart-Freigabe aus.
+        if phase == "erststart":
+            plan = self.record(plan, "erststart-abbruch-bestaetigt", restored=restored,
+                               quiet_reference=quiet_reference, reason="altpaar-wiederhergestellt")
+        self.open()
+        self.record(plan, "offen", reason="erststart-abgebrochen")
 
     def close(self):
         self.gate.mkdir(mode=0o755)
@@ -872,6 +968,10 @@ class MaintenanceRelease:
     def run_release(self, prepare_only):
         self.verify_protocol()
         plan = self.deploy.read(self.JOURNAL)
+        if plan and plan["phase"] == "erststart-abbruch-bestaetigt":
+            raise DeployError("Erststart-Abbruch unterbrochen; mit demselben Ruhebeleg abschließen. Erstfreigabe bleibt aus")
+        if plan and plan["phase"] == "erststart":
+            raise DeployError("Erststart offen; gebundenen Versuch ausdrücklich bestätigen oder abbrechen")
         if plan and plan["phase"] != "offen":
             if prepare_only:
                 raise DeployError("Offener Wartungszustand; kein weiterer Kandidat")
@@ -886,7 +986,7 @@ class MaintenanceRelease:
         target = self.deploy.fetch()
         self.release.target = target
         if (plan and plan["target"] == target
-                and plan.get("reason") in ("uebernommen", "rueckkehr-bestaetigt")):
+                and plan.get("reason") in ("uebernommen", "rueckkehr-bestaetigt", "erststart-abgebrochen")):
             return
         deferred = self.deploy.read(self.DEFERRED)
         failed = (deferred["commit"] if deferred else
@@ -1118,14 +1218,19 @@ def main(args=()):
     bootstrap = (len(args) == 2 and args[0] in
                  ("--wartung-erststart-sperren", "--wartung-erststart-bestaetigen")
                  and worker.SHA.fullmatch(args[1]))
-    if args and args != ("--wartung-vorbereiten",) and not bootstrap:
-        print("Unbekannter Aufruf für den Release-Updater", file=sys.stderr)
+    abort = (len(args) == 4 and args[0] == "--wartung-erststart-abbrechen" and worker.SHA.fullmatch(args[1])
+             and args[2] == "--ruhebeleg" and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}", args[3]))
+    if args and args != ("--wartung-vorbereiten",) and not bootstrap and not abort:
+        print("Unbekannter Aufruf für den Release-Updater (Erststart-Abbruch verlangt --ruhebeleg)", file=sys.stderr)
         return 2
     try:
         with (STATE / "deploy.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             deployment = worker.Deployment(STATE, proof=worker.WORKER_PROOF)
             release = Release(deployment)
+            if abort:
+                return 0 if stage("Wartungs-Erststart-Abbruch", lambda: MaintenanceRelease(release).abort_bootstrap(
+                    args[1], args[3])) else 1
             if bootstrap:
                 return 0 if stage("Wartungs-Erststart", lambda: MaintenanceRelease(release).bootstrap(
                     args[1], confirm=args[0] == "--wartung-erststart-bestaetigen")) else 1

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -23,7 +24,7 @@ class MaintenanceTest(unittest.TestCase):
         return value
 
     def setUp(self):
-        self.base = Path(self.using(tempfile.TemporaryDirectory()))
+        self.base = Path(self.using(tempfile.TemporaryDirectory())).resolve()
         self.state = self.base / "state"
         self.state.mkdir()
         self.root = self.base / "wartung"
@@ -193,12 +194,7 @@ class MaintenanceTest(unittest.TestCase):
         self.maintenance.app_unit_state.assert_not_called()
 
     def test_bootstrap_cli_holds_gate_until_bound_pair_is_verified_and_resumes(self):
-        (self.root / "erststart-bestaetigt").rmdir()
-        self.enabled.unlink()
-        self.adapter.record(self.maintenance.PREPARED, {
-            "binding": {"target": TARGET}, "candidate": self.candidate})
-        self.using(patch.object(deploy, "STATE", self.state))
-        self.using(patch.object(deploy.worker, "MAINTENANCE_ROOT", self.root))
+        self.legacy_bootstrap_host()
         arm = ("--wartung-erststart-sperren", TARGET)
         confirm = ("--wartung-erststart-bestaetigen", TARGET)
         with (self.state / "deploy.lock").open("w") as lock:
@@ -233,6 +229,203 @@ class MaintenanceTest(unittest.TestCase):
         self.assertTrue((self.root / "erststart-bestaetigt").is_dir())
         self.assertFalse(self.maintenance.gate.exists())
         self.assertEqual(self.phase()["reason"], "erststart-bestaetigt")
+
+    def legacy_bootstrap_host(self):
+        (self.root / "erststart-bestaetigt").rmdir()
+        self.enabled.unlink()
+        self.using(patch.object(deploy, "STATE", self.state))
+        self.using(patch.object(deploy.worker, "MAINTENANCE_ROOT", self.root))
+        self.using(patch.object(deploy, "SETTLE_SECONDS", 0))
+        self.using(patch.object(deploy.time, "sleep"))
+        self.using(patch.object(deploy, "env_port", return_value=12345))
+        self.using(patch.object(deploy, "shell_ok", return_value=True))
+        self.using(patch.object(deploy, "listener_ok", return_value=True))
+        self.using(patch.object(deploy, "public", return_value=None))
+        self.using(patch.object(deploy.worker, "logs", side_effect=lambda container, **options:
+            SimpleNamespace(stdout=(
+                '{"dienst":"quellenworker","ereignis":"bereit","ort":"hetzner-de","commit":"'
+                + deploy.worker.container.return_value["commit"] + '"}'), stderr="")))
+        folder = self.base / "app-releases"
+        folder.mkdir()
+        link = self.base / "app"
+        next_target = "f" * 40
+        for revision in (OLD_APP, TARGET, next_target):
+            tree = folder / revision
+            tree.mkdir()
+            (tree / "release.env").write_text(deploy.release_env(revision))
+            if revision != OLD_APP:
+                (tree / "lib/helmut").mkdir(parents=True)
+                (tree / "lib/helmut/release-wartung.js").touch()
+        self.using(patch.object(deploy, "APP", deploy.Component("app", link, folder, deploy.APP.paths)))
+        deploy.point(link, folder / OLD_APP)
+        invocation = {name: {"pid": 21 + i, "id": str(i + 1) * 32, "commit": OLD_APP}
+                      for i, name in enumerate(deploy.APP_SERVICES)}
+
+        def systemctl(*args, **kwargs):
+            self.assertEqual(args[:2], ("systemctl", "show"))
+            if args[2] == deploy.PROBE:
+                return SimpleNamespace(stdout="ActiveState=inactive\nMainPID=0\nNRestarts=0\n")
+            entry = invocation[args[2]]
+            return SimpleNamespace(stdout=f"ActiveState=active\nMainPID={entry['pid']}\n"
+                                         f"NRestarts=0\nInvocationID={entry['id']}\n"
+                                         f"ControlGroup=/system.slice/{args[2]}\nResult=success\n"
+                                         "ExecMainCode=0\nExecMainStatus=0\nJob=0\n")
+        self.using(patch.object(deploy, "command", side_effect=systemctl))
+        original_readlink = os.readlink
+
+        def readlink(path, *args, **kwargs):
+            if str(path).startswith("/proc/"):
+                for entry in invocation.values():
+                    if path == f"/proc/{entry['pid']}/cwd":
+                        return str(folder / entry["commit"])
+                raise FileNotFoundError(path)
+            return original_readlink(path, *args, **kwargs)
+        self.using(patch.object(deploy.os, "readlink", side_effect=readlink))
+        self.adapter.record(self.maintenance.PREPARED, {
+            "binding": {"target": TARGET, "app": OLD_APP, "worker": OLD_IMAGE, "worker_commit": OLD_WORKER},
+            "candidate": self.candidate})
+        fetch = self.using(patch.object(deploy.worker.Deployment, "fetch", return_value=next_target))
+        self.using(patch.object(deploy.worker, "approved", return_value=True))
+        self.using(patch.object(deploy, "quiet_hours", return_value=False))
+        return link, invocation, fetch, next_target
+
+    def test_failed_bootstrap_cli_can_abort_and_prepare_a_successor(self):
+        link, invocation, fetch, next_target = self.legacy_bootstrap_host()
+        arm = ("--wartung-erststart-sperren", TARGET)
+        confirm = ("--wartung-erststart-bestaetigen", TARGET)
+        abort = ("--wartung-erststart-abbrechen", TARGET, "--ruhebeleg", "lokal/rueckweg-1")
+        self.assertEqual(deploy.main(arm), 0)
+        deploy.point(link, link.parent / "app-releases" / TARGET)
+        for entry in invocation.values():
+            entry.update(pid=entry["pid"] + 30, id="a" + entry["id"][1:], commit=TARGET)
+        deploy.worker.container.return_value = dict(self.old["worker"], id="5" * 64, image=NEW_IMAGE,
+                                                    commit=TARGET, state="exited")
+        with patch.object(deploy.time, "monotonic", side_effect=[0, 1, 101]):
+            self.assertEqual(deploy.main(confirm), 1)
+
+        # Der gescheiterte Kandidat wurde über die alten Dienstwege zurückgebaut.
+        deploy.point(link, link.parent / "app-releases" / OLD_APP)
+        for entry in invocation.values():
+            entry.update(pid=entry["pid"] + 20, id="b" + entry["id"][1:], commit=OLD_APP)
+        deploy.worker.container.return_value = dict(self.old["worker"], id="2" * 64,
+                                                    started="2026-12-29T15:05:00Z")
+        self.assertEqual(deploy.main(confirm), 1)
+        self.assertEqual(deploy.main(("--wartung-vorbereiten",)), 1)
+        self.assertEqual(deploy.main(("--wartung-erststart-sperren", next_target)), 1)
+        self.assertEqual(deploy.main(), 1)
+        fetch.assert_not_called()
+        self.assertEqual(deploy.main(abort), 0)
+        self.assertEqual(self.phase()["previous"]["units"][0]["pid"], 21)
+        self.assertEqual(self.phase()["restored"]["worker"]["id"], "2" * 64)
+        self.assertEqual(self.phase()["reason"], "erststart-abgebrochen")
+        self.assertEqual(self.phase()["quiet_reference"], "lokal/rueckweg-1")
+        self.assertNotIn("result", self.phase())
+        self.assertFalse(self.maintenance.gate.exists())
+        self.assertFalse(self.maintenance.initialized.exists())
+        self.assertEqual(deploy.main(abort), 0)
+        self.assertEqual(deploy.main(confirm), 1)
+        self.assertEqual(deploy.main(arm), 1)
+        self.assertEqual(deploy.main(), 0)
+        fetch.assert_not_called()
+
+        self.using(patch.object(deploy.worker.Deployment, "git", return_value=SimpleNamespace(returncode=0)))
+        self.using(patch.object(deploy.worker.Deployment, "changed", return_value=False))
+        self.using(patch.object(deploy.Release, "prepare", return_value=link.parent / "app-releases" / next_target))
+        probe = self.using(patch.object(deploy.Release, "probe"))
+        self.using(patch.object(deploy.MaintenanceRelease, "prepare_worker", return_value={
+            "commit": next_target, "image": NEW_IMAGE, "tag": "candidate"}))
+        self.assertEqual(deploy.main(("--wartung-vorbereiten",)), 0)
+        fetch.assert_called_once()
+        probe.assert_called_once()
+        self.assertEqual(deploy.main(("--wartung-erststart-sperren", next_target)), 0)
+        self.assertEqual(self.phase()["target"], next_target)
+        self.assertEqual(self.phase()["previous"]["worker"]["id"], "2" * 64)
+        self.assertTrue(self.maintenance.gate.exists())
+        deploy.point(link, link.parent / "app-releases" / next_target)
+        for entry in invocation.values():
+            entry.update(pid=entry["pid"] + 30, id="c" + entry["id"][1:], commit=next_target)
+        deploy.worker.container.return_value = dict(self.old["worker"], id="4" * 64, image=NEW_IMAGE, commit=next_target)
+        self.using(patch.object(deploy.MaintenanceRelease, "worker_ready", return_value=True))
+        app_protocol = self.using(patch.object(deploy.MaintenanceRelease, "app_protocol"))
+        worker_protocol = self.using(patch.object(deploy.MaintenanceRelease, "worker_protocol"))
+        complete = ("--wartung-erststart-bestaetigen", next_target)
+        self.assertEqual(deploy.main(complete), 0)
+        app_protocol.assert_called_once_with(next_target)
+        worker_protocol.assert_called_once_with(deploy.worker.container.return_value)
+        self.assertTrue(self.maintenance.initialized.is_dir())
+
+    def test_bootstrap_abort_rejects_mixed_pairs_and_missing_quiet_evidence(self):
+        _, invocation, fetch, _ = self.legacy_bootstrap_host()
+        arm = ("--wartung-erststart-sperren", TARGET)
+        abort = ("--wartung-erststart-abbrechen", TARGET, "--ruhebeleg", "lokal/rueckweg-2")
+        deploy.worker.container.return_value = dict(self.old["worker"], commit="9" * 40)
+        self.assertEqual(deploy.main(arm), 1)
+        self.assertIsNone(self.phase())
+        self.assertFalse(self.maintenance.gate.exists())
+        deploy.worker.container.return_value = self.old["worker"]
+        self.assertEqual(deploy.main(arm), 0)
+        self.assertNotEqual(deploy.main(("--wartung-erststart-abbrechen", TARGET)), 0)
+        marker = self.work / "offener-kandidatenauftrag"
+        marker.touch()
+        self.assertEqual(deploy.main(abort), 1)
+        marker.unlink()
+        deploy.worker.container.return_value = dict(self.old["worker"], image=NEW_IMAGE)
+        self.assertEqual(deploy.main(abort), 1)
+        deploy.worker.container.return_value = self.old["worker"]
+        listener = invocation[deploy.APP_SERVICES[1]]
+        listener["commit"] = TARGET
+        self.assertEqual(deploy.main(abort), 1)
+        listener["commit"] = OLD_APP
+        plan = self.phase()
+        self.adapter.record(self.maintenance.JOURNAL, {key: value for key, value in plan.items() if key != "previous"})
+        self.assertEqual(deploy.main(abort), 1)
+        self.adapter.record(self.maintenance.JOURNAL, plan)
+        with patch.object(deploy, "briefing_busy", return_value="Ausgabe offen"):
+            self.assertEqual(deploy.main(abort), 1)
+        fetch.assert_not_called()
+        self.assertEqual(self.phase()["phase"], "erststart")
+        self.assertTrue(self.maintenance.gate.exists())
+        self.assertFalse(self.maintenance.initialized.exists())
+        self.assertEqual(deploy.main(abort), 0)
+
+    def test_bootstrap_abort_rechecks_restoration_after_interruption(self):
+        _, _, fetch, next_target = self.legacy_bootstrap_host()
+        abort = ("--wartung-erststart-abbrechen", TARGET, "--ruhebeleg", "lokal/rueckweg-3")
+        self.assertEqual(deploy.main(("--wartung-erststart-sperren", TARGET)), 0)
+        with (self.state / "deploy.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(deploy.main(abort), 1)
+        self.assertEqual(self.phase()["phase"], "erststart")
+        with patch.object(deploy.MaintenanceRelease, "open", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                deploy.main(abort)
+        self.assertTrue(self.maintenance.gate.exists())
+        self.assertEqual(self.phase()["phase"], "erststart-abbruch-bestaetigt")
+        self.assertEqual(deploy.main(("--wartung-erststart-sperren", next_target)), 1)
+        self.assertEqual(deploy.main(("--wartung-vorbereiten",)), 1)
+        self.assertEqual(deploy.main(abort[:-1] + ("lokal/anderer-nachweis",)), 1)
+        deploy.worker.container.return_value = dict(self.old["worker"], id="3" * 64)
+        self.assertEqual(deploy.main(abort), 1)
+        self.assertTrue(self.maintenance.gate.exists())
+        deploy.worker.container.return_value = self.old["worker"]
+        open_gate = deploy.MaintenanceRelease.open
+
+        def completed_gate_step(updater):
+            open_gate(updater)
+            raise KeyboardInterrupt
+        with patch.object(deploy.MaintenanceRelease, "open", completed_gate_step):
+            with self.assertRaises(KeyboardInterrupt):
+                deploy.main(abort)
+        self.assertFalse(self.maintenance.gate.exists())
+        self.assertEqual(self.phase()["phase"], "erststart-abbruch-bestaetigt")
+        self.assertFalse(self.maintenance.initialized.exists())
+        deploy.worker.container.return_value = dict(self.old["worker"], id="3" * 64)
+        self.assertEqual(deploy.main(abort), 1)
+        self.assertTrue(self.maintenance.gate.exists())
+        deploy.worker.container.return_value = self.old["worker"]
+        self.assertEqual(deploy.main(abort), 0)
+        self.assertEqual(self.phase()["reason"], "erststart-abgebrochen")
+        fetch.assert_not_called()
 
     def test_window_expires_during_preparation_of_first_stop(self):
         stop_worker = self.maintenance.stop_worker
