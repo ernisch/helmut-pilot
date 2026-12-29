@@ -246,6 +246,20 @@ test("gleiche Fakten deduplizieren stabil, Widerspruch bleibt geschlossen", () =
   assert.throws(() => row(exportXml(identisch, vorgang(1, dokument({ tag: "10.12.2026" })))), /dokumentkonflikt/);
 });
 
+test("dieselbe Drucksache mit und ohne Titel wird in jeder Reihenfolge zum vorhandenen Titel zusammengefuehrt", () => {
+  const mitTitel = dokument({ titel: "Amtlicher Titel" });
+  const ohneTitel = dokument({ titel: null });
+  for (const dokumente of [[mitTitel, ohneTitel], [ohneTitel, mitTitel]]) {
+    const gelesen = WP8.leseStand(row(exportXml(vorgang(4, ...dokumente))));
+    assert.equal(gelesen.dokumente.length, 1);
+    assert.equal(gelesen.dokumente[0].titel, "Amtlicher Titel");
+  }
+  assert.equal(WP8.leseStand(row(exportXml(vorgang(4, dokument({ titel: "Amtlicher Titel" }),
+    dokument({ titel: "Amtlicher Titel" }))))).dokumente[0].titel, "Amtlicher Titel");
+  assert.throws(() => row(exportXml(vorgang(4, dokument({ titel: "Titel A" }), dokument({ titel: "Titel B" })))),
+    /brandenburg-wp8-serie-dokumentkonflikt/);
+});
+
 test("begrenzt erst nach Betrachtung der neuesten eindeutigen Fakten aus dem ganzen Dokument", () => {
   const fruehe = Array.from({ length: 60 }, (_, i) => vorgang(10 + i, dokument({ tag: "06.12.2026" })));
   const neueste = vorgang(99, dokument({ tag: "12.12.2026" }));
