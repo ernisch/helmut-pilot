@@ -505,12 +505,7 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
 
   const teilMorgenPflichtluecken = [
     "Berichterstattung aus dem Wahlkreis",
-    "Bundespolitische Berichterstattung (Bund Basis)",
-    "Fachberichterstattung (Arbeit und Soziales)",
-    "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
-    "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)",
-    "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)",
-    "Parlamentsmeldungen (Bund Basis)"
+    "Fachberichterstattung (Arbeit und Soziales)"
   ];
   let vormorgen;
   for (const tag of szenarioTage) {
@@ -587,6 +582,23 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
     let standGeprueft = A.info.vollstaendig;
     let ausgabeart = "vollständige Bestandsausgabe";
     if (zweiMandateTeilmorgen) {
+      // Die Fixture schaltet diese sechs Wege ausdrücklich frei und liefert
+      // leere Feeds. Ihre zeit- und auftragsgebundenen Quittungen müssen
+      // vorliegen, bevor die daraus entfallenden Lücken akzeptiert werden.
+      const leerfeedIds = ["bmas", "bt-fach-arbeit-soziales-rss", "bt-fach-wirtschaft-energie-rss",
+        "bundesregierung", "bundestag", "tagesschau-politik"];
+      const leerfeeds = JSON.parse(db.psql(`select coalesce(json_agg(row_to_json(t)), '[]') from (
+        select j.id, j.tenant_id, j.first_due_at, j.payload, j.status, b.data
+        from public.helmut_jobs j left join public.helmut_store b on b.id='main-quellenfaelligkeit-'||j.id
+        where j.job_type='source_fetch' and j.first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
+          and j.first_due_at <= to_timestamp(${redaktionsschluss / 1000})
+          and j.payload#>>'{quelle,id}' in (${leerfeedIds.map(id => `'${id}'`).join(",")}) limit 20) t`));
+      const bestaetigteLeerfeeds = leerfeeds.length === leerfeedIds.length
+        && new Set(leerfeeds.map(row => row.payload?.quelle?.id)).size === leerfeedIds.length
+        && leerfeeds.every(row => row.tenant_id === null && row.status === "erledigt" && row.data?.ergebnis?.art === "keine-funde"
+          && Date.parse(row.data.bestaetigtAm) <= redaktionsschluss
+          && require("../lib/helmut/quellen-faelligkeit").belegGueltig(row.data,
+            { id: row.id, tenantId: row.tenant_id, firstDueAt: row.first_due_at, payload: row.payload }));
       const luecken = A.info.briefing.informationsluecken.slice().sort();
       const digitaleLuecke = "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)";
       const fachquittung = fachabruf.some(abruf => Date.parse(abruf.faellig) <= redaktionsschluss
@@ -596,10 +608,11 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       const spaeterFachabruf = zweiterTag && fachabruf.length === 1 && fachabruf.every(abruf =>
         Date.parse(abruf.faellig) > frist && abruf.status === "wartend" && abruf.attempts === 0);
       const erwarteteLuecken = [...teilMorgenPflichtluecken];
+      if (!zweiterTag) erwarteteLuecken.push("Fachberichterstattung (Ausschuss für Wirtschaft und Energie)");
       if (spaeterFachabruf) erwarteteLuecken.push(digitaleLuecke);
       standGeprueft = A.info.paket === "teilweise" && !A.info.vollstaendig
         && A.info.briefing.quellenluecke && A.info.briefing.nurStandSichtbar
-        && isDeepStrictEqual(luecken, erwarteteLuecken.sort()) && (fachquittung || spaeterFachabruf);
+        && bestaetigteLeerfeeds && isDeepStrictEqual(luecken, erwarteteLuecken.sort()) && (fachquittung || spaeterFachabruf);
       ausgabeart = "sichtbarer Stand mit intern nachgewiesenen Quellenlücken";
     }
     const bestandGeprueft = bestandPuenktlich && fachinhaltVorhanden && standGeprueft;
