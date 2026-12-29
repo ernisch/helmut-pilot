@@ -1137,10 +1137,14 @@ async function main(){
     const WP8 = require("../lib/helmut/brandenburg-wp8-serienstand");
     const { wp8 } = require("./fixtures/amtliche-serien");
     const wp8Beleg = { art: "drucksache", originalUrl: wp8.original, dokumentnummer: "8/2701",
-      dokumentdatum: "2026-12-11", wp8: { datensatzUrl: WP8.URL, begrenzt: true } };
+      dokumentdatum: "2026-12-11", titel: "Synthetischer WP8-Titel", wp8: { datensatzUrl: WP8.URL, begrenzt: true } };
     const wp8Markup = renderLand("brandenburg", wp8Beleg);
     A(wp8Markup.includes("Drucksache (PDF) · 8/2701") && wp8Markup.includes("Umfang begrenzt.")
-      && wp8Markup.includes(wp8.original) && wp8Markup.includes(WP8.URL));
+      && wp8Markup.includes("Synthetischer WP8-Titel") && wp8Markup.includes(wp8.original) && wp8Markup.includes(WP8.URL));
+    const wp8Escaped = renderLand("brandenburg", { ...wp8Beleg, titel: "<script>x</script>" });
+    A(wp8Escaped.includes("&lt;script&gt;") && !wp8Escaped.includes("<script>"));
+    A.equal(renderLand("brandenburg", { ...wp8Beleg, titel: { falsch: true } }), "");
+    A.equal(renderLand("brandenburg", { ...wp8Beleg, titel: "x".repeat(501) }), "");
     A(!renderLand("brandenburg", { ...wp8Beleg, wp8: { datensatzUrl: "https://example.invalid/" } }).includes("WP8-Metadaten"));
     serienBrowserHtml = havelMarkup + pardokMarkup + bundMarkup + wp8Markup;
   });

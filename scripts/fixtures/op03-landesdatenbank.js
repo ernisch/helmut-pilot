@@ -220,6 +220,7 @@ async function pruefeOp03Landesfakten({ psql, cookie }) {
         const wp8Lesebelege = await wp8Rpc(mandate);
         assert.deepEqual(wp8Lesebelege.map(row => row.id), [wp8Row.id]);
         assert.equal(WP8.leseStand(wp8Lesebelege[0]).dokumente[0].originalUrl, wp8Fixture.original);
+        assert.equal(WP8.leseStand(wp8Lesebelege[0]).dokumente[0].titel, "Synthetischer Text");
         assert.equal(psql("select has_function_privilege('anon', 'public.op03_brandenburg_wp8_serienstaende(text)', 'EXECUTE')"
           + " or has_function_privilege('service_role', 'public.op03_brandenburg_wp8_serienstaende(text)', 'EXECUTE')"), "f");
         const profilExtras = psql("select profil_extras from public.mandate_profiles where user_id='op03-bestand-a'");

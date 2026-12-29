@@ -32,7 +32,7 @@ as $$
       select coalesce(jsonb_agg(jsonb_build_object(
         'vorgangsnummer', doc->>'vorgangsnummer', 'vorgangstyp', doc->>'vorgangstyp',
         'dokumentart', doc->>'dokumentart', 'dokumentnummer', doc->>'dokumentnummer',
-        'dokumentdatum', doc->>'dokumentdatum', 'originalUrl', doc->>'originalUrl',
+        'titel', doc->>'titel', 'dokumentdatum', doc->>'dokumentdatum', 'originalUrl', doc->>'originalUrl',
         'beratungsstand', doc->>'beratungsstand')
         order by bezeichnung.tag desc, fach.schluessel collate pg_catalog."C"), '[]'::jsonb) as dokumente,
         count(distinct fach.schluessel) as fachkennungen
@@ -49,6 +49,11 @@ as $$
         and bezeichnung.tag between (n.stand->>'seit') and to_char(n.retrieved_at at time zone 'Europe/Berlin', 'YYYY-MM-DD')
         and (bezeichnung.nummer ~ '^8/[1-9][0-9]{0,7}$'
           or (bezeichnung.art = 'ausschussprotokoll' and doc->'dokumentnummer' = 'null'::jsonb))
+        and doc ? 'titel'
+        and (doc->'titel' = 'null'::jsonb
+          or (jsonb_typeof(doc->'titel') = 'string'
+            and char_length(doc->>'titel') between 1 and 500
+            and doc->>'titel' = btrim(doc->>'titel')))
         and (doc->'beratungsstand' = 'null'::jsonb
           or (bezeichnung.art = 'plenarprotokoll' and doc->>'beratungsstand' = 'im-plenum-behandelt')
           or (bezeichnung.art = 'ausschussprotokoll' and doc->>'beratungsstand' = 'im-ausschuss-behandelt'))

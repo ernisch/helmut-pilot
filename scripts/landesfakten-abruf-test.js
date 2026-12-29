@@ -119,6 +119,7 @@ async function pruefeSerienauftrag() {
   const havelJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === havel.SOURCE_ID), "7");
   const wp8Job = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === wp8.SOURCE_ID), "B");
   assert.equal(wp8Job.payload.angefordertVon, 2);
+  assert.equal(bedarf.auftraege.filter(j => quelleAus(j).id === wp8.SOURCE_ID).length, 1);
   assert(!planQuellenFuerProfil(plan(), { ...profiles[2], wahlperiode: 7 }).some(q => q.id === wp8.SOURCE_ID));
   const pardokJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === pardokQuelle.id), "9");
   const abstimmungsJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === B.SOURCE_ID), "A");
@@ -261,7 +262,7 @@ async function pruefeSerienauftrag() {
   const wp8Row = toRawDocumentRow(wp8Zeile);
   assert.equal(wp8Row.canonical_url, wp8.URL);
   assert.equal(wp8.leseStand(wp8Row).dokumente[0].dokumentnummer, "8/2701");
-  assert(!JSON.stringify(wp8Row).includes("Synthetischer Text"));
+  assert.equal(wp8.leseStand(wp8Row).dokumente[0].titel, "Synthetischer Text");
   const wp8Leser = zeilen => async endpoint => {
     const query = new URL(endpoint, "https://fixture.invalid").searchParams;
     assert.equal(query.get("source_id"), "eq.bb-plenum");
@@ -273,10 +274,35 @@ async function pruefeSerienauftrag() {
   const wp8Anzeige = wp8Kunde.lageBriefing.parlamentsKontext.belege[0];
   assert.equal(wp8Anzeige.originalUrl, wp8Fixture.original);
   assert.equal(wp8Anzeige.dokumentnummer, "8/2701");
+  assert.equal(wp8Anzeige.titel, "Synthetischer Text");
   assert.equal(wp8Anzeige.wp8.datensatzUrl, wp8.URL);
   const wp8Defekt = await produkt.ergaenzeAusgabe(wp8Kunde, profiles[2], { now,
     storage: { supabaseRequest: wp8Leser([{ ...wp8Row, content_hash: "0".repeat(64) }, wp8Row]) } });
   assert.equal(wp8Defekt.lageBriefing.parlamentsKontext, undefined);
+  const wp8Frueh = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T08:00:00.000Z",
+    xml: wp8Fixture.xml("2026-12-11").replace("Synthetischer Text", "Frueherer Titel") }));
+  const wp8Spaet = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T09:00:00.000Z",
+    xml: wp8Fixture.xml("2026-12-11").replace("Synthetischer Text", "Neuer Titel") }));
+  const wp8Geaendert = await produkt.ergaenzeAusgabe(briefing, profiles[2], { now,
+    storage: { supabaseRequest: wp8Leser([wp8Frueh, wp8Spaet]) } });
+  assert.equal(wp8Geaendert.lageBriefing.parlamentsKontext.belege[0].titel, "Neuer Titel");
+  const wp8Leer = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T09:30:00.000Z",
+    xml: wp8Fixture.xml("2026-12-11").replace(/<Vorgang>[\s\S]*<\/Vorgang>/, "") }));
+  assert.equal((await produkt.ergaenzeAusgabe(briefing, profiles[2], { now,
+    storage: { supabaseRequest: wp8Leser([wp8Frueh, wp8Leer]) } })).lageBriefing?.parlamentsKontext, undefined);
+  const vorherigerWp8Stand = wp8Zeile;
+  aufgezeichnet.length = 0;
+  await assert.rejects(() => run(queueZeile(wp8Job, "C"), {
+    bundestagTermineFetch: async target => {
+      aufgezeichnet.push(target);
+      if (target === new URL("/robots.txt", wp8.URL).href)
+        return { status: 200, finalUrl: target, bytes: Buffer.from("User-agent: *\nAllow: /opendata/\nDisallow: /\n") };
+      return { status: 503, finalUrl: target, bytes: Buffer.from("Wartung") };
+    }
+  }), /original-ungueltig/);
+  assert.deepEqual(aufgezeichnet, [new URL("/robots.txt", wp8.URL).href, "quote", wp8.URL]);
+  assert.equal(wp8Zeile, vorherigerWp8Stand);
+  aufgezeichnet.length = 0;
   const havelLegacyLeser = zeilen => async endpoint => {
     const query = new URL(endpoint, "https://fixture.invalid").searchParams;
     assert.equal(query.get("source_id"), "eq.bb-havel-amtsblatt");
