@@ -382,6 +382,47 @@ class MaintenanceTest(unittest.TestCase):
         vorbereitet.assert_not_called()
         self.assertEqual(website.link.resolve(), old_site)
 
+    def test_timer_keeps_failure_with_open_confirmed_journal_when_worker_exited(self):
+        self.using(patch.object(deploy, "STATE", self.state))
+        self.using(patch.object(deploy, "ENABLED", self.enabled))
+        self.using(patch.object(deploy.worker, "MAINTENANCE_ROOT", self.root))
+        self.using(patch.object(deploy.worker, "WORKER_PROOF", self.base / "worker-aktiv.json"))
+        self.using(patch.object(deploy.worker.Deployment, "fetch", return_value=TARGET))
+        self.using(patch.object(deploy.worker.Deployment, "main_commit", return_value=TARGET))
+        self.using(patch.object(deploy.worker.Deployment, "git", return_value=SimpleNamespace(returncode=0)))
+        self.using(patch.object(deploy.worker, "approved", return_value=True))
+        self.using(patch.object(deploy.worker, "deployment_window", return_value=True))
+        self.using(patch.object(deploy, "quiet_hours", return_value=False))
+        self.using(patch.object(deploy, "report"))
+        deploy.worker.container.return_value = dict(self.old["worker"], state="exited")
+        website = deploy.Component("website", self.base / "website", self.base / "sites", deploy.WEBSITE.paths)
+        self.using(patch.object(deploy, "WEBSITE", website))
+        old_site = website.store / OLD_APP
+        old_site.mkdir(parents=True)
+        (old_site / "index.html").write_bytes(b"old")
+        website.link.symlink_to(old_site)
+        self.using(patch.object(deploy.worker.Deployment, "changed", return_value=True))
+        command = self.using(patch.object(deploy, "command", side_effect=AssertionError("unerwarteter Dienstbefehl")))
+
+        def prepare(_release, component, target):
+            self.assertEqual(component, website)
+            self.assertEqual(target, TARGET)
+            site = website.store / target
+            site.mkdir()
+            (site / "index.html").write_bytes(b"candidate")
+            return site
+
+        self.using(patch.object(deploy.Release, "prepare", autospec=True, side_effect=prepare))
+        self.using(patch.object(deploy, "public",
+                                return_value=lambda path: (200, (website.link / "index.html").read_bytes())))
+        self.maintenance.record(self.plan, "offen", reason="uebernommen")
+        self.assertEqual(deploy.main(), 1)
+        self.assertEqual(website.link.resolve(), website.store / TARGET)
+        self.assertIsNone(self.adapter.read("website-pending"))
+        self.assertEqual(self.phase()["phase"], "offen")
+        self.assertEqual(self.phase()["reason"], "uebernommen")
+        command.assert_not_called()
+
     def test_timer_refreshes_worker_proof_and_observes_run_for_unchanged_target(self):
         stable_time_ns = 1819200001000000000
         self.adapter.proof = self.base / "worker-aktiv.json"

@@ -1174,6 +1174,11 @@ class MaintenanceRelease:
             self.deploy.observe(current)
         target = self.deploy.fetch()
         self.release.target = target
+        # Ein offenes Journal darf den fehlenden Worker nicht als Erfolg verdecken.
+        # Der Website-Wechsel bleibt unter den Guards möglich; der Gesamtstatus
+        # bleibt fehlgeschlagen.
+        if not prepare_only and (not current or current["state"] != "running"):
+            raise DeployError("Kein eindeutig laufender regulärer Worker")
         if (plan and plan["target"] == target
                 and plan.get("reason") in ("uebernommen", "rueckkehr-bestaetigt", "erststart-abgebrochen")):
             return

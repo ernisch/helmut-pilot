@@ -344,6 +344,9 @@ test("Quellenclaim braucht einen vollständig gelesenen und parsebaren Schreibbe
     }), { status: 200 }), null, 1],
     ["ungültiger JSON-Körper", () => new Response("[", { status: 200 }), null, 1],
     ["fehlender erwarteter Körper", () => new Response(null, { status: 204 }), null, 1],
+    ["JSON-Objekt statt Claim-Liste", () => Response.json({}), null, 1],
+    ["JSON-Zeichenkette statt Claim-Liste", () => Response.json("ok"), null, 1],
+    ["JSON-Wahrheitswert statt Claim-Liste", () => Response.json(true), null, 1],
     ["bestätigte Ablehnung", () => new Response(null, { status: 400 }), null, 0],
     ["bestätigter leerer Claim", () => Response.json([]), [], 0],
     ["vollständig bestätigter Claim", () => Response.json(beansprucht), beansprucht, 0]
