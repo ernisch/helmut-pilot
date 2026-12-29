@@ -1491,7 +1491,13 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     // bezieht der Fairnesspfad `mandatsklasse` (Klassifizierung real/synthetisch,
     // kein Netz, keine Datenbank, keine Uhr, keine Secrets) fuer den Vorrang der
     // realen Mandate. Geprueft wird jetzt die Absicht statt der Buchstaben.
-    const ERLAUBTE_REQUIRES = new Set(['require("crypto")', 'require("./mandatsklasse")']);
+    // verfolge() registriert die Promise fuer den Wartungsmodus ueber die
+    // Mandatsfrist hinaus. Es greift dabei nur auf den laufenden Arbeitskontext zu.
+    const ERLAUBTE_REQUIRES = new Set([
+      'require("crypto")',
+      'require("./mandatsklasse")',
+      'require("./release-wartung")'
+    ]);
     // VERSCHAERFT 02.09. (adversariales Diff-Review, bestaetigter Befund):
     // `.every(...)` ist auf einer LEEREN Liste wahr. Aendert sich der Regex
     // oder die Datei, meldete der Vertrag "erfuellt", ohne irgendetwas geprueft
