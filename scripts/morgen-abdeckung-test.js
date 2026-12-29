@@ -293,6 +293,21 @@ const fertig = n => Array(n).fill(null);
 const VERWORFEN = "artikel-pruefung-fehlgeschlagen: modellantwort-verworfen [quellenbeleg-parteien]";
 const HAENGT = "zurueckgestellt: verstehen-uebersprungen: artikel-verarbeitung-offen";
 
+test("Vorabend-Lesefehler bestätigt keinen technischen Abschluss", async () => {
+  const w = presseMitArtikeln([...fertig(2), VERWORFEN]);
+  const vorabend = w.abruf(w.ersatz, { faellig: Date.parse("2026-12-14T20:00:00Z"), status: "wartend" });
+  const lesen = w.deps.planungsrest.lesen;
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "lesbarer wartender Vorabendweg");
+  w.deps.planungsrest.lesen = async tag => {
+    if (tag === "2026-12-14") throw Error("synthetischer Lesefehler");
+    return lesen(tag);
+  };
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "unbekannter Vorabendplan");
+  w.deps.planungsrest.lesen = async tag => tag === "2026-12-14" ? null : lesen(tag);
+  A.equal((await w.lese()).verarbeitungBeendet, true, "bestätigt fehlender Vorabendplan");
+  A.equal(vorabend.row.status, "wartend");
+});
+
 test("Technischer Abschluss bei Artikellücke verlangt quittierte Wege und beendete Arbeit", async () => {
   const w = presseMitArtikeln([...fertig(2), VERWORFEN]);
   A.equal((await w.lese()).verarbeitungBeendet, true, "terminaler Analysefehler nach bestätigtem Abruf");
