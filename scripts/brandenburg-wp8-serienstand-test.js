@@ -229,6 +229,22 @@ test("Dokumentgrenzen mit Leerzeichen schliessen den Titel nicht an das Folgedok
   assert.equal(gelesen.dokumente[0].titel, null);
 });
 
+test("Leerraum vor Schliess-Tag in Vorgang und Feldern verliert keine WP8-Fakten", () => {
+  const gueltig = exportXml(vorgang(4, dokument({ titel: "Amtlicher Titel" })));
+  for (const xml of [
+    gueltig.replace("</Vorgang>", "</Vorgang >"),
+    gueltig.replace("</Wp>", "</Wp >"),
+    gueltig.replace("</LokURL>", "</LokURL >"),
+    gueltig.replace("</Dokument>", "</Dokument >"),
+    gueltig.replace("</Titel>", "</Titel >")
+  ]) {
+    const gelesen = WP8.leseStand(row(xml));
+    assert.equal(gelesen.dokumente.length, 1);
+    assert.deepEqual([gelesen.dokumente[0].vorgangsnummer, gelesen.dokumente[0].titel,
+      gelesen.dokumente[0].originalUrl], ["V-4", "Amtlicher Titel", drs(2624)]);
+  }
+});
+
 test("unvollständige, fremde und deklarativ erweiterte Antworten stoppen geschlossen", () => {
   const gueltig = exportXml(vorgang(1, dokument()));
   for (const xml of ["", "<html>Fehler</html>", gueltig.slice(0, -9), gueltig + "<Export/>",
