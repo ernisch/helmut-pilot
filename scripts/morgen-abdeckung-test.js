@@ -263,7 +263,7 @@ test("Ein vollständig bestätigter Ersatz deckt die Klasse trotz gescheiterter 
     w.abruf(weg, { ergebnis: { art: "rohfassungen", rohIds: [rohId], analyse: [{ rohId, jobId, stand }] } });
   }
   const luecke = { version: 1, zustand: "offen", informationsluecken: ["Bundespolitische Berichterstattung (Bund Basis)"], artikelLuecken: 1 };
-  A.deepEqual(await w.lese({ nachlieferungen: true }), luecke);
+  A.deepEqual(await w.lese({ nachlieferungen: true }), { ...luecke, verarbeitungBeendet: true });
   w.analysen[1].payload.quellenRestDokumentIds = [];
   A.deepEqual(await w.lese({ nachlieferungen: true }),
     { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
@@ -293,12 +293,109 @@ const fertig = n => Array(n).fill(null);
 const VERWORFEN = "artikel-pruefung-fehlgeschlagen: modellantwort-verworfen [quellenbeleg-parteien]";
 const HAENGT = "zurueckgestellt: verstehen-uebersprungen: artikel-verarbeitung-offen";
 
+function laufenderVorabendartikel(w) {
+  const rohId = "rd-" + "e".repeat(64), stand = "c".repeat(64), jobId = randomUUID();
+  const auftrag = require("../lib/helmut/scalable-pipeline").einzelArtikelAuftrag({ id: rohId, stand });
+  w.analysen.push({ id: jobId, job_type: "document_understanding", tenant_id: null, status: "laeuft",
+    finished_at: null, idempotency_key: auftrag.idempotencyKey, payload: auftrag.payload });
+  w.abruf(w.ersatz, { faellig: Date.parse("2026-12-14T20:00:00Z"),
+    ergebnis: { art: "rohfassungen", rohIds: [rohId], analyse: [{ rohId, stand, jobId }] } });
+}
+
+test("Unlesbarer Vorabendplan bestätigt keine Vollversorgung", async () => {
+  const w = welt();
+  w.abruf(w.presse);
+  laufenderVorabendartikel(w);
+  const lesen = w.deps.planungsrest.lesen;
+  A.equal((await w.lese()).zustand, "offen", "laufender gebundener Vorabendartikel bleibt offen");
+  w.deps.planungsrest.lesen = async tag => { if (tag === "2026-12-14") throw Error("synthetischer Lesefehler"); return lesen(tag); };
+  const unklar = await w.lese();
+  A.equal(unklar.zustand, "unbekannt");
+  A.equal(Q.vollversorgungBestaetigt(unklar), false);
+  w.deps.planungsrest.lesen = async tag => tag === "2026-12-14" ? null : lesen(tag);
+  A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
+});
+
+test("Vorabend-Lesefehler sperrt im Morgenhandler die Pushfreigabe und erhält das Teilpaket", async () => {
+  const fs = require("node:fs"), path = require("node:path"), Module = require("node:module");
+  const datei = path.join(__dirname, "morgen-paketnachweis-test.js");
+  const quelltext = fs.readFileSync(datei, "utf8"), ende = quelltext.indexOf("\nlet passed = 0;");
+  A(ende > 0);
+  const hilfe = new Module(datei, module); hilfe.filename = datei; hilfe.paths = module.paths;
+  hilfe._compile(quelltext.slice(0, ende) + "\nmodule.exports = { run, state, lage, profile, briefing };", datei);
+  const { run, state, lage, profile, briefing } = hilfe.exports;
+  const w = welt();
+  laufenderVorabendartikel(w);
+  const lesen = w.deps.planungsrest.lesen;
+  const offen = await w.lese();
+  A.equal(offen.zustand, "offen");
+  w.abruf(w.presse);
+  w.deps.planungsrest.lesen = async tag => { if (tag === "2026-12-14") throw Error("synthetischer Lesefehler"); return lesen(tag); };
+  const unbekannt = await w.lese();
+  w.deps.planungsrest.lesen = async tag => tag === "2026-12-14" ? null : lesen(tag);
+  const fehlend = await w.lese();
+  const gesundWelt = welt(); gesundWelt.abruf(gesundWelt.presse);
+  const gesund = await gesundWelt.lese();
+  for (const [signal, sollPush] of [[offen, 0], [unbekannt, 0], [fehlend, 1], [gesund, 1]]) {
+    const saved = state(), l = lage(profile.id); saved.rows.set(l.id, l);
+    const ausgabe = structuredClone(briefing); ausgabe.currentHelmutState.versorgung = signal;
+    const ergebnis = await run([profile], { saved, briefing: ausgabe });
+    A.equal(saved.pushes.length, sollPush);
+    A.equal(ergebnis.response.vollstaendig, sollPush === 1);
+    A([...saved.rows.values()].some(row => row.slot === "mandatsbriefing" && row.payload?.briefing?.available), "belegtes Paket bleibt lesbar");
+  }
+});
+
+test("Vorabend-Lesefehler bestätigt keinen technischen Abschluss", async () => {
+  const w = presseMitArtikeln([...fertig(2), VERWORFEN]);
+  const vorabend = w.abruf(w.ersatz, { faellig: Date.parse("2026-12-14T20:00:00Z"), status: "wartend" });
+  const lesen = w.deps.planungsrest.lesen;
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "lesbarer wartender Vorabendweg");
+  w.deps.planungsrest.lesen = async tag => {
+    if (tag === "2026-12-14") throw Error("synthetischer Lesefehler");
+    return lesen(tag);
+  };
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "unbekannter Vorabendplan");
+  w.deps.planungsrest.lesen = async tag => tag === "2026-12-14" ? null : lesen(tag);
+  A.equal((await w.lese()).verarbeitungBeendet, true, "bestätigt fehlender Vorabendplan");
+  A.equal(vorabend.row.status, "wartend");
+});
+
+test("Technischer Abschluss bei Artikellücke verlangt quittierte Wege und beendete Arbeit", async () => {
+  const w = presseMitArtikeln([...fertig(2), VERWORFEN]);
+  A.equal((await w.lese()).verarbeitungBeendet, true, "terminaler Analysefehler nach bestätigtem Abruf");
+  const quelle = w.rows.find(row => row.payload.quelle.id === "bt-termine-plenum");
+  quelle.status = "wartend";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "unbestätigter Abruf");
+  quelle.status = "erledigt";
+  const ende = quelle.finished_at;
+  quelle.finished_at = iso(now + 1000);
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "Abschlusszeit in der Zukunft");
+  quelle.finished_at = ende;
+  const quittung = w.belege.find(b => b.id.endsWith(quelle.id));
+  const hashVorher = quittung.data.belegHash;
+  quittung.data.belegHash = "defekt";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "ungültige Quellenquittung");
+  quittung.data.belegHash = hashVorher;
+  w.analysen[0].status = "laeuft";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "laufende Analyse");
+  w.analysen[0].status = "wartend";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "wartende Analyse");
+  w.analysen[0].status = "erledigt";
+  w.projektionszeilen[0].status = "wartend";
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "ausstehende Mandatsprojektion");
+  w.projektionszeilen[0].status = "erledigt";
+  w.deps.planungsrest.lesen = async tag => ({ zustand: "laufend", cursor: w.jobs.length,
+    auftraege: w.jobs.filter(j => j.dueAt.startsWith(tag)) });
+  A.notEqual((await w.lese()).verarbeitungBeendet, true, "nicht abgeschlossener Plan");
+});
+
 test("Einzeln gesperrte Artikel bleiben Artikellücken, der ausgewertete Bereich gilt als versorgt", async () => {
   for (const grund of [VERWORFEN, "artikel-pruefung-fehlgeschlagen: skipped-failed | zuvor: analyse-wartet-auf-tagesbetrieb",
     "artikel-pruefung-fehlgeschlagen: vorgang-gesperrt [validierung-fehlgeschlagen]"]) {
     const w = presseMitArtikeln([...fertig(18), grund]);
     const stand = await w.lese();
-    A.deepEqual(stand, { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1 }, grund);
+    A.deepEqual(stand, { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 1, verarbeitungBeendet: true }, grund);
     A.equal(Q.hatRueckstand(stand), true);
     A.equal(Q.vollversorgungBestaetigt(stand), false);
   }
@@ -326,7 +423,7 @@ test("Nennt der Auftrag nur einen unklaren Ausgang, entscheidet der Sperreintrag
   ]) {
     const w = presseMitArtikeln([...fertig(18), UNKLAR]);
     w.sperren.push(...sperren.map(s => ({ ...s, rohId: rohId(18) })));
-    A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: bereiche, artikelLuecken: 1 }, name);
+    A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: bereiche, artikelLuecken: 1, verarbeitungBeendet: true }, name);
   }
   const gestoert = presseMitArtikeln([...fertig(18), UNKLAR]);
   gestoert.sperren.push({ ...verworfen, rohId: rohId(18) });
@@ -341,7 +438,7 @@ test("Nennt der Auftrag nur einen unklaren Ausgang, entscheidet der Sperreintrag
 test("Gescheiterte Artikel aller Wege eines versorgten Bereichs werden gezählt", async () => {
   const w = presseMitArtikeln([...fertig(18), VERWORFEN]);
   presseMitArtikeln(Array(5).fill(VERWORFEN), w, w.ersatz, 100);
-  A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 6 });
+  A.deepEqual(await w.lese(), { version: 1, zustand: "offen", informationsluecken: [], artikelLuecken: 6, verarbeitungBeendet: true });
 });
 
 test("Hängende neue Artikel, überwiegende Ausfälle und andere Fehler halten den Bereich offen", async () => {
