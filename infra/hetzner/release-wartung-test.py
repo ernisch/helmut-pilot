@@ -427,6 +427,125 @@ class MaintenanceTest(unittest.TestCase):
         self.assertEqual(self.phase()["reason"], "erststart-abgebrochen")
         fetch.assert_not_called()
 
+    def test_bootstrap_cli_restart_matrix(self):
+        link, invocation, fetch, _ = self.legacy_bootstrap_host()
+        self.using(patch.object(deploy.MaintenanceRelease, "worker_ready", return_value=True))
+        self.using(patch.object(deploy.MaintenanceRelease, "app_protocol"))
+        self.using(patch.object(deploy.MaintenanceRelease, "worker_protocol"))
+        arm = ("--wartung-erststart-sperren", TARGET)
+        confirm = ("--wartung-erststart-bestaetigen", TARGET)
+        prepare = ("--wartung-vorbereiten",)
+        abort = ("--wartung-erststart-abbrechen", TARGET, "--ruhebeleg", "lokal/alt")
+        open_gate = deploy.MaintenanceRelease.open
+
+        def open_before_interrupt(updater):
+            open_gate(updater)
+            raise KeyboardInterrupt
+
+        def start_pair(app, image, commit, generation):
+            deploy.point(link, link.parent / "app-releases" / app)
+            for entry in invocation.values():
+                entry.update(pid=entry["pid"] + 20, id=generation + entry["id"][1:], commit=app)
+            deploy.worker.container.return_value = dict(
+                self.old["worker"], id=generation * 64, image=image, commit=commit,
+                started=f"2026-12-29T15:0{generation}:00Z")
+
+        cases = (
+            ("Abbruch vor Toröffnung", abort, "open", False, "erststart-abbruch-bestaetigt", True, False),
+            ("Abbruch nach Toröffnung", abort, "open", True, "erststart-abbruch-bestaetigt", False, False),
+            ("Bestätigt vor Erstfreigabe", confirm, "release_confirmed", False, "bestaetigt", True, False),
+            ("Erstfreigabe vor Toröffnung", confirm, "open", False, "bestaetigt", True, True),
+            ("Erstfreigabe nach Toröffnung", confirm, "open", True, "bestaetigt", False, True),
+            ("Erstfreigabe abgeschlossen", confirm, None, False, "offen", False, True),
+        )
+        for name, initial, interrupt, opens, phase, closed, initialized in cases:
+            with self.subTest(name=name):
+                fresh = abort[:-1] + ("lokal/frisch",)
+                self.adapter.forget(self.maintenance.JOURNAL)
+                if self.maintenance.gate.exists():
+                    self.maintenance.open()
+                if self.maintenance.initialized.exists():
+                    self.maintenance.initialized.rmdir()
+                start_pair(OLD_APP, OLD_IMAGE, OLD_WORKER, "1")
+                fetch.reset_mock()
+                self.assertEqual(deploy.main(arm), 0)
+                if initial == confirm:
+                    start_pair(TARGET, NEW_IMAGE, TARGET, "2")
+                if interrupt:
+                    failure = open_before_interrupt if opens else KeyboardInterrupt
+                    with patch.object(deploy.MaintenanceRelease, interrupt, autospec=True, side_effect=failure):
+                        with self.assertRaises(KeyboardInterrupt):
+                            deploy.main(initial)
+                else:
+                    self.assertEqual(deploy.main(initial), 0)
+                self.assertEqual(self.phase()["phase"], phase)
+                self.assertEqual(self.maintenance.gate.is_dir(), closed)
+                self.assertEqual(self.maintenance.initialized.is_dir(), initialized)
+
+                if initialized:
+                    start_pair(OLD_APP, OLD_IMAGE, OLD_WORKER, "3")
+                    self.assertEqual(deploy.main(fresh), 1)
+                    self.assertEqual(self.maintenance.gate.is_dir(), closed)
+                    self.assertTrue(self.maintenance.initialized.is_dir())
+                    self.assertEqual(self.phase()["phase"], phase)
+                    start_pair(TARGET, NEW_IMAGE, TARGET, "4")
+                    with patch.object(deploy.MaintenanceRelease, "check_pair", autospec=True,
+                                      side_effect=deploy.MaintenanceRelease.check_pair) as verified:
+                        self.assertEqual(deploy.main(confirm), 0)
+                        self.assertEqual(verified.call_count, int(closed))
+                    self.assertEqual(self.phase()["reason"], "erststart-bestaetigt")
+                    self.assertFalse(self.maintenance.gate.exists())
+                    fetch.assert_not_called()
+                    continue
+
+                start_pair(OLD_APP, OLD_IMAGE, OLD_WORKER, "3")
+                self.assertEqual(deploy.main(confirm), 1)
+                self.assertEqual(deploy.main(prepare), 1)
+                self.assertEqual(deploy.main(), 1)
+                fetch.assert_not_called()
+                if initial == abort:
+                    self.assertEqual(deploy.main(abort), 1)
+                    self.assertTrue(self.maintenance.gate.is_dir())
+                    self.assertEqual(self.phase()["quiet_reference"], abort[-1])
+                else:
+                    self.maintenance.open()
+                    self.assertEqual(deploy.main(fresh), 1)
+                    self.assertEqual(deploy.main(confirm), 1)
+                    self.assertFalse(self.maintenance.initialized.exists())
+                    self.maintenance.close()
+                marker = self.work / "offene-arbeit"
+                marker.touch()
+                self.assertEqual(deploy.main(fresh), 1)
+                marker.unlink()
+                with patch.object(deploy.worker, "container",
+                                  return_value=dict(deploy.worker.container.return_value, image=NEW_IMAGE)):
+                    self.assertEqual(deploy.main(fresh), 1)
+                self.assertEqual(self.phase()["phase"], phase)
+                self.assertTrue(self.maintenance.gate.is_dir())
+                if initial == abort:
+                    # Auch das Schreiben eines neu gebundenen Belegs kann
+                    # unmittelbar vor dem Öffnen unterbrochen werden.
+                    with patch.object(deploy.MaintenanceRelease, "open", side_effect=KeyboardInterrupt):
+                        with self.assertRaises(KeyboardInterrupt):
+                            deploy.main(fresh)
+                    self.assertEqual(self.phase()["quiet_reference"], fresh[-1])
+                    self.assertEqual(self.phase()["restored"]["worker"]["id"], "3" * 64)
+                    start_pair(OLD_APP, OLD_IMAGE, OLD_WORKER, "4")
+                    self.assertEqual(deploy.main(abort), 1)
+                    self.assertEqual(deploy.main(fresh), 1)
+                    fresh = abort[:-1] + ("lokal/erneut",)
+                self.assertEqual(deploy.main(fresh), 0)
+                self.assertEqual(self.phase()["reason"], "erststart-abgebrochen")
+                self.assertEqual(self.phase()["quiet_reference"], fresh[-1])
+                self.assertNotIn("result", self.phase())
+                self.assertFalse(self.maintenance.gate.exists())
+                self.assertFalse(self.maintenance.initialized.exists())
+                self.assertEqual(deploy.main(abort), 1)
+                with patch.object(deploy.MaintenanceRelease, "prepare") as prepared:
+                    self.assertEqual(deploy.main(prepare), 0)
+                    prepared.assert_called_once()
+                fetch.assert_called_once()
+
     def test_window_expires_during_preparation_of_first_stop(self):
         stop_worker = self.maintenance.stop_worker
         self.host()

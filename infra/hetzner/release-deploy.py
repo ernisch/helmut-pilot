@@ -682,7 +682,7 @@ class MaintenanceRelease:
             raise DeployError("Erststart-Tor nicht bestätigt")
         print(f"Wartung {target}: Erststart-Tor geschlossen; fachlicher Altabschluss separat erforderlich.", flush=True)
 
-    def verify_bootstrap_restoration(self, previous, verified=None):
+    def verify_bootstrap_restoration(self, previous):
         def require_quiet():
             if self.activity() or briefing_busy() or unit(PROBE)["state"] != "inactive":
                 raise DeployError("Arbeitsruhe für Erststart-Abbruch nicht bestätigt")
@@ -693,8 +693,6 @@ class MaintenanceRelease:
         if (actual["app"] != previous["app"] or current["commit"] != previous["worker"]["commit"]
                 or current["image"] != previous["worker"]["image"]):
             raise DeployError("Wiederhergestelltes Altpaar weicht von der Erststart-Bindung ab")
-        if verified is not None and actual != verified:
-            raise DeployError("Wiederhergestellte Dienstinstanzen haben sich seit dem Abbruchbeleg geändert")
         app = actual["app"]
         if not worker.ready(self.worker_start_output(current), current["commit"]) or not self.app_healthy(app):
             raise DeployError("Wiederhergestelltes Altpaar meldet keine bestätigte Gesundheit")
@@ -708,11 +706,10 @@ class MaintenanceRelease:
     def abort_bootstrap(self, target, quiet_reference):
         self.verify_protocol()
         plan = self.deploy.read(self.JOURNAL)
-        if (not plan or not plan.get("bootstrap") or plan["target"] != target or not plan.get("previous")
-                or self.initialized.exists() or self.initialized.is_symlink()):
+        if not plan or not plan.get("bootstrap") or plan["target"] != target or not plan.get("previous"):
             raise DeployError("Abbruch verlangt den Erststartkopf mit gebundener Altidentität")
-        if plan.get("quiet_reference") not in (None, quiet_reference):
-            raise DeployError("Erststart-Abbruch ist an einen anderen Ruhebeleg gebunden")
+        if self.initialized.exists() or self.initialized.is_symlink():
+            raise DeployError("Erststartmarker vorhanden. Bootstrap-Abbruch gesperrt")
         phase = plan["phase"]
         if (phase == "offen" and plan["reason"] == "erststart-abgebrochen"
                 and plan.get("quiet_reference") == quiet_reference
@@ -720,19 +717,32 @@ class MaintenanceRelease:
             return
         if any(self.deploy.read(name) for name in ("pending", "app-pending", "website-pending")):
             raise DeployError("Erststart-Abbruch bei offenem Altwechsel gesperrt")
-        if (phase not in ("erststart", "erststart-abbruch-bestaetigt") or self.gate.is_symlink()
+        if (phase not in ("erststart", "bestaetigt", "erststart-abbruch-bestaetigt") or self.gate.is_symlink()
                 or (self.gate.exists() and not self.gate.is_dir())):
             raise DeployError("Kein offener Erststart-Abbruch mit gebundenem Tor")
-        if phase == "erststart-abbruch-bestaetigt" and not (plan.get("restored") and plan.get("quiet_reference")):
+        if phase == "bestaetigt" and (plan.get("reason") != "erststart-bestaetigt"
+                                     or plan.get("result") != plan["candidate"] or not self.gate.is_dir()):
+            raise DeployError("Bestätigter Erststart verlangt ein nachweislich geschlossenes Tor")
+        pending_abort = phase == "erststart-abbruch-bestaetigt"
+        if pending_abort and not (plan.get("restored") and plan.get("quiet_reference")):
             raise DeployError("Unterbrochener Erststart-Abbruch ohne gebundenen Beleg")
         if not self.gate.exists():
             self.close()
 
-        restored = self.verify_bootstrap_restoration(plan["previous"], verified=plan.get("restored"))
-        # Auch nach der Toröffnung bleibt die Erststart-Freigabe aus.
-        if phase == "erststart":
+        restored = self.verify_bootstrap_restoration(plan["previous"])
+        if pending_abort and restored == plan["restored"]:
+            if quiet_reference != plan["quiet_reference"]:
+                raise DeployError("Unveränderte Dienstinstanzen verlangen den gebundenen Ruhebeleg")
+        else:
+            if pending_abort:
+                superseded = [*plan.get("superseded_quiet_references", []), plan["quiet_reference"]]
+                if quiet_reference in superseded:
+                    raise DeployError("Neustart des Altpaares verlangt einen frischen Ruhebeleg")
+                plan["superseded_quiet_references"] = superseded
+            plan.pop("result", None)
             plan = self.record(plan, "erststart-abbruch-bestaetigt", restored=restored,
                                quiet_reference=quiet_reference, reason="altpaar-wiederhergestellt")
+        # Auch nach der Toröffnung bleibt die Erststart-Freigabe aus.
         self.open()
         self.record(plan, "offen", reason="erststart-abgebrochen")
 
@@ -969,7 +979,7 @@ class MaintenanceRelease:
         self.verify_protocol()
         plan = self.deploy.read(self.JOURNAL)
         if plan and plan["phase"] == "erststart-abbruch-bestaetigt":
-            raise DeployError("Erststart-Abbruch unterbrochen; mit demselben Ruhebeleg abschließen. Erstfreigabe bleibt aus")
+            raise DeployError("Erststart-Abbruch unterbrochen; bei Instanzwechsel ist ein frischer Ruhebeleg erforderlich")
         if plan and plan["phase"] == "erststart":
             raise DeployError("Erststart offen; gebundenen Versuch ausdrücklich bestätigen oder abbrechen")
         if plan and plan["phase"] != "offen":
