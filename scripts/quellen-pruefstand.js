@@ -18,7 +18,8 @@ const TAG = 86400000;
 const terminkonfig = require("../lib/helmut/zeitplan.json");
 const { FENSTER_SEKUNDEN } = require("../lib/helmut/quellen-arbeitsfenster");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
-const prozessWiederanlauf = process.argv[2] === "worker-prozess-wiederanlauf";
+const auftragsAbbruch = process.argv[2] === "worker-auftragsabbruch";
+const prozessWiederanlauf = process.argv[2] === "worker-prozess-wiederanlauf" || auftragsAbbruch;
 const artikelLuecke = process.argv[2] === "morgen-artikelluecke" || prozessWiederanlauf;
 const pilotMorgenAusfall = process.argv[2] === "pilot-morgen-15dez-ausfall";
 const pilotMorgenTeilfeed = process.argv[2] === "pilot-morgen-15dez-teilfeed";
@@ -1118,7 +1119,10 @@ async function main(schreibeZwischenstand) {
               { id: q.id, tenantId: q.tenant_id, firstDueAt: q.first_due_at, payload: q.payload });
             assert(quelle && gueltig(quelle), "Gebundene Quellenquittung fehlt");
             uhr.setze(Date.parse(tag + "T06:30:00Z") + TAG);
-            const neustart = await require("./lokal-umgebung/worker-prozess-neustart")({ root: require("node:path").resolve(__dirname, ".."), uhr });
+            const root = require("node:path").resolve(__dirname, "..");
+            const neustart = auftragsAbbruch
+              ? await require("./lokal-umgebung/worker-auftragsabbruch")({ root, uhr, storage: db.storage })
+              : await require("./lokal-umgebung/worker-prozess-neustart")({ root, uhr });
             assert.deepEqual(await lese("mandatsbriefing"), vorherPaket, "Vorhandenes Paket wurde doppelt oder verändert gespeichert");
             assert.deepEqual(await lese("morgenlage"), vorherQuittung, "Morgenquittung hat ihre Bindung verloren");
             assert.equal(ausgabeAnzahl(), vorherAusgaben, "Doppelte sichtbare Ausgabe oder Morgenquittung");
@@ -1129,8 +1133,9 @@ async function main(schreibeZwischenstand) {
             const sicht = await app.cron(`/api/cron/briefing-nachweis?mandat=${encodeURIComponent(profil.id)}&tag=${tag}`);
             assert.equal(sicht.status, 200);
             assert.equal(sicht.data?.gespeicherterNachweis?.inhaltHash, vorherPaket.payload.inhaltHash);
-            note("Echter Worker-Neustart erhält Paket-, Quellenquittung und Versandzustand", "geprueft",
-              `Zwei Prozesse ${neustart.erster.pid}/${neustart.zweiter.pid}, zwei reguläre quittierte Quellenfenster; Dispatcher jeweils 0/0.`);
+            note("Echter Worker-Neustart erhält Paket-, Quellenquittung und Versandzustand", "geprueft", auftragsAbbruch
+              ? `Auftrag ${neustart.id}, ${neustart.versuche} Versuche; Fake-Push ${neustart.push}.`
+              : `Zwei Prozesse ${neustart.erster.pid}/${neustart.zweiter.pid}, zwei reguläre quittierte Quellenfenster; Dispatcher jeweils 0/0.`);
           }
           continue;
         }

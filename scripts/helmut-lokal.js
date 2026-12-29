@@ -42,6 +42,7 @@ const VARIANTEN = Object.freeze({
   "pilottage": "Zwei reguläre Tage mit einem synthetischen Pilotmandat und gemeinsamem Speicher",
   "morgen-artikelluecke": "Ein Morgen mit einem gebundenen, endgültig gescheiterten Pflichtartikel",
   "worker-prozess-wiederanlauf": "Zwei echte Workerprozesse mit gebundenem lokalem Morgenpaket",
+  "worker-auftragsabbruch": "Workerabbruch bei tatsächlichem Quellenclaim und reguläre Wiederaufnahme",
   "wiederanlauf": "Drei Tage mit Quellenstoerung am zweiten Tag und Nachholung"
 });
 

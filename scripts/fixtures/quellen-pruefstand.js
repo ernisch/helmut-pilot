@@ -657,7 +657,7 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
   optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, pilotMorgenAusfall = false,
   pilotMorgenTeilfeed = false,
   abnahme = null, azure = null, dipFixtureTage = null,
-  teilmorgenFeeds = [] } = {}) {
+  teilmorgenFeeds = [], rendezvous = null } = {}) {
   const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
     pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure, dipFixtureTage, teilmorgenFeeds });
   const weg = "/openai/v1/responses";
@@ -678,6 +678,7 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
     });
     req.on("end", () => {
       try {
+        if (rendezvous?.(req.headers["x-helmut-fixture-ziel"])) return;
         const daten = Buffer.concat(teile);
         const r = fixtures.antwort(new URL(req.headers["x-helmut-fixture-ziel"]), req.method,
           !azure && daten.length ? JSON.parse(daten) : null);

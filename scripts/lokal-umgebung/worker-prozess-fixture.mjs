@@ -22,7 +22,17 @@ const uhr = { now: () => millis, setze(zeit) {
   writeFileSync(pfad + ".tmp", new Echtzeit(zeit).toISOString().slice(0, 19).replace("T", " ") + "\n", { mode: 0o644 });
   chmodSync(pfad + ".tmp", 0o644); renameSync(pfad + ".tmp", pfad);
 } };
-const fixture = await require(root + "/scripts/fixtures/quellen-pruefstand").transport(uhr, { saubererMorgen: true });
+let angehalten = false;
+const fixture = await require(root + "/scripts/fixtures/quellen-pruefstand").transport(uhr, {
+  saubererMorgen: true,
+  rendezvous: ziel => {
+    if (!params.unterbrechen || angehalten || typeof ziel !== "string"
+        || !ziel.startsWith("https://search.dip.bundestag.de/")) return false;
+    angehalten = true;
+    process.send?.({ art: "quellenantwort-wartet", ziel, zeit: uhr.now() });
+    return true;
+  }
+});
 const fetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
@@ -33,6 +43,21 @@ globalThis.fetch = (input, init) => {
   return fetch(input, init);
 };
 const pipeline = require(root + "/lib/helmut/scalable-pipeline");
+const dispatch = require(root + "/lib/helmut/job-dispatch");
+const versende = dispatch.versendeAbsichten;
+let pushKontrolle = true, pushAnzahl = 0;
+const fakePush = async () => {
+  pushAnzahl++;
+  process.send?.({ art: "fake-push", kontrolle: pushKontrolle });
+  return { ok: true };
+};
+await fakePush();
+assert.equal(pushAnzahl, 1);
+pushKontrolle = false;
+pushAnzahl = 0;
+dispatch.versendeAbsichten = optionen => versende({ ...optionen,
+  deps: { ...optionen?.deps, transport: { name: "synthetisch", verfuegbar: true,
+    sende: fakePush } } });
 // Die echte Betreiberschleife wartet auf das nächste Viertelstundenfenster.
 // Nur ihre Wartezeit wird durch die gesteuerte lokale Uhr ersetzt; Reservierungen
 // und deren Ablauf bleiben in PostgreSQL unverändert.
