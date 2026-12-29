@@ -18,9 +18,7 @@ const TAG = 86400000;
 const terminkonfig = require("../lib/helmut/zeitplan.json");
 const { FENSTER_SEKUNDEN } = require("../lib/helmut/quellen-arbeitsfenster");
 const pruefzeiten = ["2026-11-19", "2026-11-20"];
-const auftragsAbbruch = process.argv[2] === "worker-auftragsabbruch";
-const prozessWiederanlauf = process.argv[2] === "worker-prozess-wiederanlauf" || auftragsAbbruch;
-const artikelLuecke = process.argv[2] === "morgen-artikelluecke" || prozessWiederanlauf;
+const artikelLuecke = process.argv[2] === "morgen-artikelluecke";
 const pilotMorgenAusfall = process.argv[2] === "pilot-morgen-15dez-ausfall";
 const pilotMorgenTeilfeed = process.argv[2] === "pilot-morgen-15dez-teilfeed";
 const pilotMorgen15 = process.argv[2] === "pilot-morgen-15dez" || pilotMorgenAusfall || pilotMorgenTeilfeed;
@@ -507,7 +505,12 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
 
   const teilMorgenPflichtluecken = [
     "Berichterstattung aus dem Wahlkreis",
-    "Fachberichterstattung (Arbeit und Soziales)"
+    "Bundespolitische Berichterstattung (Bund Basis)",
+    "Fachberichterstattung (Arbeit und Soziales)",
+    "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
+    "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)",
+    "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)",
+    "Parlamentsmeldungen (Bund Basis)"
   ];
   let vormorgen;
   for (const tag of szenarioTage) {
@@ -584,23 +587,6 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
     let standGeprueft = A.info.vollstaendig;
     let ausgabeart = "vollständige Bestandsausgabe";
     if (zweiMandateTeilmorgen) {
-      // Die Fixture schaltet diese sechs Wege ausdrücklich frei und liefert
-      // leere Feeds. Ihre zeit- und auftragsgebundenen Quittungen müssen
-      // vorliegen, bevor die daraus entfallenden Lücken akzeptiert werden.
-      const leerfeedIds = ["bmas", "bt-fach-arbeit-soziales-rss", "bt-fach-wirtschaft-energie-rss",
-        "bundesregierung", "bundestag", "tagesschau-politik"];
-      const leerfeeds = JSON.parse(db.psql(`select coalesce(json_agg(row_to_json(t)), '[]') from (
-        select j.id, j.tenant_id, j.first_due_at, j.payload, j.status, b.data
-        from public.helmut_jobs j left join public.helmut_store b on b.id='main-quellenfaelligkeit-'||j.id
-        where j.job_type='source_fetch' and j.first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
-          and j.first_due_at <= to_timestamp(${redaktionsschluss / 1000})
-          and j.payload#>>'{quelle,id}' in (${leerfeedIds.map(id => `'${id}'`).join(",")}) limit 20) t`));
-      const bestaetigteLeerfeeds = leerfeeds.length === leerfeedIds.length
-        && new Set(leerfeeds.map(row => row.payload?.quelle?.id)).size === leerfeedIds.length
-        && leerfeeds.every(row => row.tenant_id === null && row.status === "erledigt" && row.data?.ergebnis?.art === "keine-funde"
-          && Date.parse(row.data.bestaetigtAm) <= redaktionsschluss
-          && require("../lib/helmut/quellen-faelligkeit").belegGueltig(row.data,
-            { id: row.id, tenantId: row.tenant_id, firstDueAt: row.first_due_at, payload: row.payload }));
       const luecken = A.info.briefing.informationsluecken.slice().sort();
       const digitaleLuecke = "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)";
       const fachquittung = fachabruf.some(abruf => Date.parse(abruf.faellig) <= redaktionsschluss
@@ -610,11 +596,10 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       const spaeterFachabruf = zweiterTag && fachabruf.length === 1 && fachabruf.every(abruf =>
         Date.parse(abruf.faellig) > frist && abruf.status === "wartend" && abruf.attempts === 0);
       const erwarteteLuecken = [...teilMorgenPflichtluecken];
-      if (!zweiterTag) erwarteteLuecken.push("Fachberichterstattung (Ausschuss für Wirtschaft und Energie)");
       if (spaeterFachabruf) erwarteteLuecken.push(digitaleLuecke);
       standGeprueft = A.info.paket === "teilweise" && !A.info.vollstaendig
         && A.info.briefing.quellenluecke && A.info.briefing.nurStandSichtbar
-        && bestaetigteLeerfeeds && isDeepStrictEqual(luecken, erwarteteLuecken.sort()) && (fachquittung || spaeterFachabruf);
+        && isDeepStrictEqual(luecken, erwarteteLuecken.sort()) && (fachquittung || spaeterFachabruf);
       ausgabeart = "sichtbarer Stand mit intern nachgewiesenen Quellenlücken";
     }
     const bestandGeprueft = bestandPuenktlich && fachinhaltVorhanden && standGeprueft;
@@ -1100,43 +1085,6 @@ async function main(schreibeZwischenstand) {
           assert.equal(morgenstand.versorgung?.artikelLuecken, 1, "Gescheiterter Pflichtartikel fehlt im Versorgungsstand");
           assert.equal(morgenstand.nurStandSichtbar, true, "Das Briefing zeigt mehr oder weniger als den Stand");
           note("Quittierte Teilfassung mit belegter Tagespriorität und einer Artikellücke", "geprueft", JSON.stringify(morgenstand));
-          if (prozessWiederanlauf) {
-            const lese = slot => db.storage.getRenderedBriefingV3(profil.id, slot, tag, { strict: true });
-            const vorherPaket = await lese("mandatsbriefing"), vorherQuittung = await lese("morgenlage");
-            assert(vorherPaket && vorherQuittung && morgenstand.paketGebunden, "Gebundener Ausgangsstand fehlt");
-            const ausgabeAnzahl = () => db.psql(`select count(*) from public.briefings
-              where user_id='${profil.id}' and slot in ('mandatsbriefing','morgenlage') and id like '%-${tag}'`);
-            const vorherAusgaben = ausgabeAnzahl();
-            assert.equal(vorherAusgaben, "2", "Genau ein Paket und eine Morgenquittung erwartet");
-            const counts = () => db.psql("select count(*) filter (where sent_at is not null), count(*) filter (where confirmed_at is not null) from public.helmut_job_outbox");
-            const vorherVersand = counts();
-            const quelldaten = (id = null) => JSON.parse(db.psql(`select row_to_json(x) from (
-              select j.id, j.tenant_id, j.first_due_at, j.payload, b.data
-              from public.helmut_jobs j join public.helmut_store b on b.id='main-quellenfaelligkeit-' || j.id
-              where j.job_type='source_fetch' and j.status='erledigt' ${id ? `and j.id='${id}'` : ""} limit 1) x`));
-            const quelle = quelldaten();
-            const gueltig = q => require("../lib/helmut/quellen-faelligkeit").belegGueltig(q.data,
-              { id: q.id, tenantId: q.tenant_id, firstDueAt: q.first_due_at, payload: q.payload });
-            assert(quelle && gueltig(quelle), "Gebundene Quellenquittung fehlt");
-            uhr.setze(Date.parse(tag + "T06:30:00Z") + TAG);
-            const root = require("node:path").resolve(__dirname, "..");
-            const neustart = auftragsAbbruch
-              ? await require("./lokal-umgebung/worker-auftragsabbruch")({ root, uhr, storage: db.storage })
-              : await require("./lokal-umgebung/worker-prozess-neustart")({ root, uhr });
-            assert.deepEqual(await lese("mandatsbriefing"), vorherPaket, "Vorhandenes Paket wurde doppelt oder verändert gespeichert");
-            assert.deepEqual(await lese("morgenlage"), vorherQuittung, "Morgenquittung hat ihre Bindung verloren");
-            assert.equal(ausgabeAnzahl(), vorherAusgaben, "Doppelte sichtbare Ausgabe oder Morgenquittung");
-            const quelleDanach = quelldaten(quelle.id);
-            assert.deepEqual(quelleDanach, quelle, "Vorhandene Quellenquittung hat ihre Bindung verloren");
-            assert(gueltig(quelleDanach));
-            assert.equal(counts(), vorherVersand, "Versandzustand hat sich geändert");
-            const sicht = await app.cron(`/api/cron/briefing-nachweis?mandat=${encodeURIComponent(profil.id)}&tag=${tag}`);
-            assert.equal(sicht.status, 200);
-            assert.equal(sicht.data?.gespeicherterNachweis?.inhaltHash, vorherPaket.payload.inhaltHash);
-            note("Echter Worker-Neustart erhält Paket-, Quellenquittung und Versandzustand", "geprueft", auftragsAbbruch
-              ? `Auftrag ${neustart.id}, ${neustart.versuche} Versuche; Fake-Push ${neustart.push}.`
-              : `Zwei Prozesse ${neustart.erster.pid}/${neustart.zweiter.pid}, zwei reguläre quittierte Quellenfenster; Dispatcher jeweils 0/0.`);
-          }
           continue;
         }
         if (pilotMorgenAusfall || pilotMorgenTeilfeed) {

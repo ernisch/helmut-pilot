@@ -76,8 +76,9 @@ function pruefeIsolation() {
     const sperre = require("./lokal-umgebung/os-netzsperre").pruefeOsNetzsperre();
     assert(sperre.ok, `Betriebssystem-Netzsperre nicht belegt (${sperre.grund})`);
   } else {
-    assert(require("./lokal-umgebung/os-netzsperre").pruefeWorkerIsolation().ok,
-      "Die Datenbankprobe benötigt einen eigenen Netzwerk-Namespace mit Loopback");
+    const schnittstellen = readFileSync("/proc/net/dev", "utf8").split("\n")
+      .flatMap(zeile => /^\s*([^ :]+):/.exec(zeile)?.[1] || []);
+    assert.deepEqual(schnittstellen, ["lo"], "Die Datenbankprobe benötigt einen eigenen Netzwerk-Namespace mit Loopback");
   }
   const restZugang = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY", "SUPABASE_SECRET_KEY"];
   assert(restZugang.every(name => !process.env[name]), "Vor der lokalen Bindung sind keine REST-Zugangsdaten zulässig");

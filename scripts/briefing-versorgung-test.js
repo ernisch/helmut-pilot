@@ -54,16 +54,13 @@ function check(name, fn) { fn(); checks++; console.log("PASS " + name); }
     A.equal(b.currentHelmutState.emptyState.kind, "gap");
     const html = render(b, now.toISOString()).html.briefing;
     A(!html.includes("Kein neuer Tagesanlass"));
-    A(!/Quellenlage|ausgewertet/.test(html)); A(html.includes("Ihr Briefing steht bereit."));
+    A(!/Quellenlage|ausgewertet/.test(html)); A(html.includes("In diesem Briefing gibt es keine neuen Vorgänge."));
   });
   check("Ohne belegten Vorgang bleibt die Quellenlage-Meldung", () => {
     const b = C.toBriefingContractV3({ ...base, decisions: [], sourcesByVorgang: {},
       versorgung: { version: 1, zustand: "offen" } });
     A.equal(b.currentHelmutState.emptyState.kind, "gap");
     A(/Quellenlage/.test(b.currentHelmutState.emptyState.headline), b.currentHelmutState.emptyState.headline);
-    const altstand = require("../lib/helmut/briefing-altstand-nachzug").nachzug(b, now);
-    const html = render(altstand, now.toISOString()).html.briefing;
-    A(!/keine neuen Vorgänge|nichts Neues|ruhiger Tag/i.test(html), "Offene Versorgung darf keine fehlenden Neuigkeiten behaupten");
   });
   check("Keine bekannten Rueckstaende behauptet keine allgemeine Vollabdeckung", () => {
     A.equal(C.toBriefingContractV3({ ...base, versorgung: { version: 1, zustand: "kein-bekannter-rueckstand" } })

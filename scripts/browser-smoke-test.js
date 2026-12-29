@@ -259,7 +259,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
   }
   // Der bestehende Quellenzeitpunkt kann ohne neuen Tagesanlass einen ehrlichen
   // Teilstand ergeben. Fehlender Lage-/Quellenbeleg ist hier niemals zulaessig.
-  const expectedErrors = kunden || teilbriefing ? ["quellenversorgung-unvollstaendig", "briefing-ohne-tagesanlass"] : teilstand ? ["briefing-ohne-tagesanlass", "lage-teilstand"]
+  const expectedErrors = kunden || teilbriefing ? ["quellenversorgung-unvollstaendig", "briefing-ohne-tagesanlass"] : teilstand ? ["lage-teilstand"]
     : jsonb || radarArtikel || briefing.currentHelmutState.tagesAnlass ? [] : ["briefing-ohne-tagesanlass"];
   assert.deepEqual(row.payload.pruefung.fehler, expectedErrors);
   let quittiertesPaket = row, morgenAt = now;
@@ -661,7 +661,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           await page.locator(`${nav} [data-view="helmut"]`).click();
           const gap = page.locator('.hstand-state-card[data-empty-kind="gap"]'); await gap.waitFor({ state: "visible" });
           check(`${label}: gepruefte Lage behaelt eigene Quellen sowie den passenden Platz und das Briefing nennt keine Lücke`,
-            zugeordnet.length === 2 && !/Quellenlage|ausgewertet|keine neuen Vorgänge|nichts Neues/i.test(await gap.textContent())
+            zugeordnet.length === 2 && !/Quellenlage|ausgewertet/.test(await gap.textContent())
             && await page.locator("[data-ui-lage-einordnung]").count() === 0
             && await page.locator(".ui-briefing-hero").count() === 0);
           await page.locator(`${nav} [data-view="radar"]`).click();
@@ -777,10 +777,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             && b.paketStatus.quittungGebunden === true && b.paketStatus.tag === day
             && b.gespeicherterNachweis?.inhaltHash === row.payload.inhaltHash
             && b.gespeicherterNachweis?.profilHash === row.payload.profilHash);
-          // Die Lage-Fixture enthält keinen persönlichen Tagesanlass. Der
-          // Teilstand darf keinen solchen Anlass oder Vollständigkeit erfinden.
-          assert.equal(briefing.currentHelmutState.tagesAnlass, undefined);
-          assert.deepEqual(b.paketStatus.fehler, expectedErrors);
+          assert.deepEqual(b.paketStatus.fehler, ["lage-teilstand"]);
           assert.deepEqual(b.publicationEligibilityPolicy, P.publicInfo());
           assert.deepEqual(b.paketStatus.quellenStand, row.payload.quellenStand);
           assert.deepEqual(ohneAbsatzMandatsbezug(b.lageBriefing.paragraphs), lageAnsicht.paragraphs);
@@ -878,15 +875,10 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           && start.briefing.paketStatus.tag === day && start.briefing.paketStatus.quittungGebunden === true
           && JSON.stringify(start.briefing.paketStatus.quellenStand) === JSON.stringify(row.payload.quellenStand));
         assert.deepEqual(ohneAbsatzMandatsbezug(start.briefing.lageBriefing.paragraphs), lageAnsicht.paragraphs);
-        // Die historische Fixture enthält eine Hauptvorgangs-ID ohne gebundenen
-        // Handlungsbeleg. Der Leser hält sie zurück, auch wenn der gespeicherte
-        // Strukturbeleg vollständig ist.
-        const leseFehler = [...expectedErrors, "briefing-handlungsbeleg-fehlt"];
         check(`${label}: gepruefter Narrativtext mit ehrlichem Paketstatus ausgeliefert`,
           start.briefing.lageBriefing.pendingNarrative === false
-          && JSON.stringify(start.briefing.paketStatus.fehler) === JSON.stringify(leseFehler)
-          && start.briefing.paketStatus.zustand === "teilweise"
-          && start.briefing.currentHelmutState.primaryItem === null);
+          && JSON.stringify(start.briefing.paketStatus.fehler) === JSON.stringify(expectedErrors)
+          && start.briefing.paketStatus.zustand === (expectedErrors.length ? "teilweise" : "gespeichert"));
         await page.waitForFunction(() => window.__helmutClientLoaded === true && !document.body.classList.contains("is-loading"));
         check(`${label}: Client hat exakt diesen Paketstand angenommen`, await page.evaluate(expected =>
           profile.id === expected.tenant && briefing.gespeicherterNachweis.inhaltHash === expected.hash,

@@ -7148,10 +7148,11 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
   </section>`;
 }
 
-// Briefing ohne Hauptvorgang. Gruende fuer fehlende Versorgung stehen in der Verwaltung.
+// Briefing ohne Hauptvorgang. Die Aussage gilt immer nur fuer dieses Briefing („In diesem Briefing …“), nie fuer die
+// Nachrichtenlage insgesamt: sie bleibt damit auch richtig, wenn eine Quelle fehlt. Gruende stehen in der Verwaltung.
 function renderHstandStateCard(state, kind) {
   const es = kind !== "error" && state?.emptyState?.kind ? state.emptyState : null;
-  const disruption = kind !== "error" && (!es || briefing?.paketStatus?.zustand === "fehlt") ? briefingDisruption() : null;
+  const disruption = kind !== "error" && !es ? briefingDisruption() : null;
   const isError = kind === "error" || Boolean(disruption);
   // Bis zum Morgenlauf bleibt das letzte Briefing sichtbar; „Stand: gestern“ im Kopf nennt sein Alter.
   const paketFehlt = !isError && briefing?.reason === "tagespaket-fehlt";
@@ -7166,7 +7167,7 @@ function renderHstandStateCard(state, kind) {
     ? `<button class="secondary-button compact-button" type="button" data-view="briefing">${mitListe ? `${lageCount === 1 ? "Den Vorgang in der Lage öffnen" : `Alle ${lageCount} Vorgänge in der Lage`}${uiIcon("chevron")}` : "Zur Lage"}</button>` : "";
   const satz = isError ? "Ihr Briefing ist gerade nicht verfügbar."
     : paketFehlt ? "Ihr Briefing für heute wird noch erstellt."
-      : "Ihr Briefing steht bereit.";
+      : "In diesem Briefing gibt es keine neuen Vorgänge.";
   const sub = isError ? "Bitte später erneut öffnen." : paketFehlt ? "Sobald es vorliegt, erscheint es hier."
     : lageCount ? (lageCount === 1 ? "In der Lage läuft 1 Thema weiter." : `In der Lage laufen ${lageCount} Themen weiter.`) : "";
   // Stehen schon Inhalte da, braucht es keinen Satz ueber fehlende.

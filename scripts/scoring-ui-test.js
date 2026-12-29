@@ -114,9 +114,9 @@ check("Radar Fehler: Stoerung hat Vorrang vor quiet und geladenen Quellen",
 
 console.log("== HELMUT-Leerzustand ==");
 const hq = ui.helmutEmpty(quietHelmut);
-check("Helmut quiet: neutraler Hinweis und kind", NEUTRAL(hq) && hq.includes("Ihr Briefing steht bereit.") && /data-empty-kind="quiet"/.test(hq));
+check("Helmut quiet: spricht nur über dieses Briefing + kind", NEUTRAL(hq) && hq.includes("In diesem Briefing gibt es keine neuen Vorgänge.") && /data-empty-kind="quiet"/.test(hq));
 const hNone = ui.helmutEmpty(null);
-check("Helmut ohne emptyState: keine erfundene Entwarnung", hNone.includes("Ihr Briefing steht bereit.") && NEUTRAL(hNone) && !/data-empty-kind/.test(hNone));
+check("Helmut ohne emptyState: keine erfundene Entwarnung", hNone.includes("In diesem Briefing gibt es keine neuen Vorgänge.") && NEUTRAL(hNone) && !/data-empty-kind/.test(hNone));
 
 console.log("== Drei Tabs UI-seitig unterscheidbar ==");
 check("drei quiet-Ueberschriften unterschiedlich gerendert",

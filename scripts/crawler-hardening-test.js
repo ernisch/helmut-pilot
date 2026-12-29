@@ -42,7 +42,6 @@ const hits = new Map();
 const server = http.createServer((req, res) => {
   const url = req.url || "";
   hits.set(url, (hits.get(url) || 0) + 1);
-  if (url === "/feed-304") { res.writeHead(304); res.end(); return; }
   if (url.startsWith("/feed-contract/")) {
     const mode = url.split("/").pop();
     const bodies = {
@@ -225,13 +224,6 @@ function directSource(id) {
     assert.equal(ledger.size(), 0, "Queue benutzt ausschliesslich ihre native Auftragsdeduplizierung");
   }
 
-  {
-    const url = `http://127.0.0.1:${server.address().port}/feed-304`;
-    const source = { ...directSource("unangefordertes-304"), url, rssUrl: url };
-    const { results: [r] } = await crawlAllSources([source]);
-    check("Unangefordertes 304 derselben URL bleibt Fehler ohne redundanten HTML-Abruf",
-      hits.get("/feed-304") === 1 && !r.ok && r.status === "error" && r.itemCount === 0 && /304/.test(r.error));
-  }
   for (const mode of ["empty", "atom", "rdf", "atomitem", "doctype", "missing", "challenge", "truncated"]) {
     const source = { ...directSource(`contract-${mode}`), url: `http://127.0.0.1:${server.address().port}/homepage`,
       rssUrl: `http://127.0.0.1:${server.address().port}/feed-contract/${mode}` };

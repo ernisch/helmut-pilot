@@ -31,13 +31,4 @@ function pruefeOsNetzsperre({ spawn = spawnSync, env = process.env } = {}) {
     : { ok: false, grund: antwort || "keine-antwort" };
 }
 
-// Dieselbe Betriebssystemgrenze für den Prüfstand und seine Worker-Kinder.
-function pruefeWorkerIsolation({ platform = process.platform, read = () => require("node:fs").readFileSync("/proc/net/dev", "utf8"), probe = pruefeOsNetzsperre } = {}) {
-  if (platform === "darwin") return probe();
-  if (platform !== "linux") return { ok: false, grund: "plattform-nicht-unterstuetzt" };
-  try {
-    const schnittstellen = read().split("\n").flatMap(zeile => /^\s*([^ :]+):/.exec(zeile)?.[1] || []);
-    return { ok: schnittstellen.length === 1 && schnittstellen[0] === "lo", grund: "netznamespace" };
-  } catch { return { ok: false, grund: "schnittstellen-nicht-lesbar" }; }
-}
-module.exports = { pruefeOsNetzsperre, pruefeWorkerIsolation };
+module.exports = { pruefeOsNetzsperre };
