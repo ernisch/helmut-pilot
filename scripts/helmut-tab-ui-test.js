@@ -650,6 +650,14 @@ api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null,
   emptyState: { kind: "gap", headline: "Kein neuer Tagesanlass — Stand in der Lage", detail: "Belegte Vorgänge liegen vor." },
   versorgung: { version: 1, zustand: "offen" } }, lageBriefing: standLage });
 const gapLabelHtml = api.render();
+api.setBriefing({ available: false, reason: "tagespaket-nicht-bestaetigt", paketStatus: { zustand: "fehlt" },
+  currentHelmutState: { status: "empty", primaryItem: null, emptyState: { kind: "gap" } } });
+const nichtLesbar = api.render();
+check("PostgREST 503: unbestaetigtes Tagespaket uebersteuert fachlichen Leerzustand",
+  nichtLesbar.includes("Ihr Briefing ist gerade nicht verfügbar.") && !nichtLesbar.includes("Ihr Briefing steht bereit."));
+api.setBriefing({ available: false, reason: "tagespaket-fehlt", paketStatus: { zustand: "fehlt" },
+  currentHelmutState: { status: "empty", primaryItem: null, emptyState: { kind: "gap" } } });
+check("Fehlendes Tagespaket behaelt den eigenen Hinweis", api.render().includes("Ihr Briefing für heute wird noch erstellt."));
 check("Leerbeschriftung: eine Luecke bleibt maschinenlesbar, der Kunde liest nichts davon",
   gapLabelHtml.includes('data-empty-kind="gap"') && !/unvollständig|Tagesanlass|Belegte Vorgänge liegen vor/.test(gapLabelHtml) && !STATUSWORT.test(gapLabelHtml));
 api.setBriefing({ currentHelmutState: { status: "empty", primaryItem: null },

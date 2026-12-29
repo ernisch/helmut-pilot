@@ -128,6 +128,17 @@ async function test(name, fn) {
     A(w.calls.slice(1).every(j => !j.payload.dokumentIds.includes(old.payload.dokumentIds[0])));
     A.equal(JSON.stringify([...w.archiv]), archiv); A.deepEqual(w.forbidden, []);
   });
+  await test("Gleicher Abruf dupliziert keinen Artikelauftrag, neuer Inhalt erhält neuen Versionsauftrag", async () => {
+    const roh = [structuredClone(aktuell)], geladen = [roh[0]], w = welt({ roh, geladen });
+    await w.run(); await w.run();
+    A.equal(w.archiv.size, 1); A.equal(w.jobs.length, 1); A.equal(w.calls.length, 2);
+    const neu = { ...roh[0], content: "Der Ausschuss hat den Bericht nach einer zusätzlichen Beratung beschlossen." };
+    roh[0] = neu; geladen[0] = neu;
+    await w.run();
+    A.equal(w.archiv.size, 1); A.equal(w.jobs.length, 2); A.equal(w.calls.length, 3);
+    A.notEqual(w.jobs[0].idempotencyKey, w.jobs[1].idempotencyKey);
+    A.deepEqual(w.forbidden, []);
+  });
   await test("Bestehender Vierzehntagehorizont bleibt unveraendert und nimmt keine Zukunft oder Abruffrische an", async () => {
     const beginn = now - F.relevanzTage(env) * 86400000;
     const check = (publishedAt, extra = {}, config = env) => T.pruefe({ ...aktuell, publishedAt, ...extra }, { jetztMs: now, env: config }).geeignet;
@@ -615,6 +626,6 @@ async function test(name, fn) {
       content: "Der Ausschuss hat den Entwurf beraten." });
     A.equal(row.published_at, null);
   });
-  A.equal(count, nurOffene ? 24 : 27);
+  A.equal(count, nurOffene ? 25 : 28);
   console.log(`${count}/${count} ${nurOffene ? "noch offene" : "neue"} Artikel-Tagesrelevanzgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

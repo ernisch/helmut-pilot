@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const root = process.env.HELMUT_TEST_ROOT;
 const params = JSON.parse(Buffer.from(process.env.HELMUT_TEST_WORKER_CONFIG, "base64").toString());
 assert.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv");
-assert.equal(require(root + "/scripts/lokal-umgebung/os-netzsperre").pruefeOsNetzsperre().ok, true);
+assert.equal(require(root + "/scripts/lokal-umgebung/os-netzsperre").pruefeWorkerIsolation().ok, true);
 assert.match(params.rest, /^http:\/\/127\.0\.0\.1:\d+$/);
 Object.assign(process.env, params.env, { SUPABASE_URL: "https://helmut-fixture.supabase.co",
   HELMUT_WORKER_SUPABASE_HOST: "helmut-fixture.supabase.co" });

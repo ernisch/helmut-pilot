@@ -155,6 +155,13 @@ t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   assert.equal(pruefeOsNetzsperre({ spawn: () => ({ stdout: "ZEITGRENZE\n" }) }).ok, false);
   assert.equal(pruefeOsNetzsperre({ spawn: () => ({ stdout: "OFFEN\n" }) }).ok, false);
 });
+t("Worker-Isolation unterscheidet Linux-Loopback von fremden Schnittstellen", () => {
+  const { pruefeWorkerIsolation } = require("./lokal-umgebung/os-netzsperre");
+  assert.equal(pruefeWorkerIsolation({ platform: "linux", read: () => " lo: 0\n" }).ok, true);
+  assert.equal(pruefeWorkerIsolation({ platform: "linux", read: () => " lo: 0\n eth0: 0\n" }).ok, false);
+  assert.equal(pruefeWorkerIsolation({ platform: "linux", read: () => { throw Error("fehlt"); } }).ok, false);
+  assert.equal(pruefeWorkerIsolation({ platform: "darwin", probe: () => ({ ok: false }) }).ok, false);
+});
 
 (async () => {
   const { virtuellerLeerlauf } = require("./lokal-umgebung/virtueller-leerlauf");
