@@ -185,6 +185,21 @@ test("der zusätzlich belegte Fundst_2C-Block wird geprüft und trägt keine Dok
   assert.throws(() => row(exportXml(`<Fundst_2C>${vorgangsblock}</Fundst_2C>`)), /xml-struktur/);
 });
 
+test("nur das direkte Dokument-Titelkind sperrt Kommentar und Kind-Markup", () => {
+  const fundstellen = '<Fundst_2C><VNr>V-9</VNr><Titel>Hinweis<!-- redaktionell -->'
+    + '<Fremd>Rand</Fremd></Titel></Fundst_2C>';
+  const vorgangsblock = vorgang(4, dokument({ titel: "Amtlicher Titel" }));
+  const gelesen = WP8.leseStand(row(exportXml(fundstellen, vorgangsblock)));
+  assert.deepEqual(gelesen.dokumente.map(d => [d.vorgangsnummer, d.titel]), [["V-4", "Amtlicher Titel"]]);
+  // Auch ein verschachtelter Titel unter Urheber bleibt ohne Dokumentfakten.
+  const urheber = dokument({ titel: "Amtlicher Titel" }).replace("<Urheber>Nur fiktiver Testname</Urheber>",
+    "<Urheber>Nur fiktiver Testname<Titel>Fremd<!-- redaktionell --><Fremd>Rand</Fremd></Titel></Urheber>");
+  assert.equal(WP8.leseStand(row(exportXml(vorgang(5, urheber)))).dokumente[0].titel, "Amtlicher Titel");
+  // Das direkte Dokument-Titelkind bleibt fuer Kommentar-Markup gesperrt.
+  assert.throws(() => row(exportXml(vorgang(6, dokument({ titel: "Amtlicher<!-- redaktionell -->Titel" })))),
+    /brandenburg-wp8-serie-xml-struktur/);
+});
+
 test("Behandlung nur als expliziter zum Originaltyp passender Tatbestand", () => {
   const { dokumente } = stand(exportXml(vorgang(6,
     dokument({ nummer: "08/5", art: "PlPr", url: BASIS + "plpr/5.pdf", typ: "Behandlung im Plenum" }),
