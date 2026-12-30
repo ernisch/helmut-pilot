@@ -11,10 +11,11 @@ Stand: 30.12.2026. Basis `origin/main 53042d977`, PR
   einem zweiten Sendeversuch erhalten, die Antwort nennt den Fehlversuch
   ehrlich. Ein reiner Skip ohne Abo/Netzversuch blockiert keinen späteren
   ersten echten Versand und erzeugt keine doppelte Zeile.
-- `5264227ca`: Briefing-Push trägt das Klickziel
-  `/?politicianId=<mandat>&view=helmut`, Lage-Push
-  `/?politicianId=<mandat>&view=briefing`; generische relative Push-Ziele
-  erhalten die Mandatskennung (jeweils per `URLSearchParams`).
+- `5264227ca`/`947d661c`: Nur der Briefing-Push trägt das Klickziel
+  `/?politicianId=<mandat>&view=helmut` (Mandatskennung per
+  `URLSearchParams`). Lage-Push und generische Push-Ziele behalten das
+  bisherige Verhalten (`url: "/"` bzw. Aufruferwert); der Client verspricht
+  keine ignorierte Lage-Ansicht.
 - `956a81b7d`: `client.js` wertet in `restorePersistedView()` ausschließlich
   den fachlichen Deep-Link `?view=helmut` (interner Briefing-Tab) aus; keine
   allgemeine View-Freischaltung. Die serverseitige Freigabe
@@ -87,6 +88,9 @@ synthetische Daten und lokale Doubles:
   mit nicht freigegebenem/fremdem Mandat (Start nur für erlaubtes Mandat,
   Briefing-Tab) sowie dass `?view=admin`/`?view=radar` nicht freigeschaltet
   werden.
+- **Nur Briefing-Ziel:** Ein eigener Test belegt, dass `sendLageChangePush`
+  und generische Push-Ziele ihr bisheriges Ziel (`/` bzw. Aufruferwert)
+  behalten.
 - **Grenzen:** Kein Playwright/Chromium im Worktree; kein echter Browser-
   Push-Dienst, kein echtes Gerät und keine Produktionskonfiguration. Der
   Browser-Smoke bleibt der CI-Pflichtprüfung vorbehalten.
@@ -108,7 +112,8 @@ synthetische Daten und lokale Doubles:
    inhaltliches Briefing übersprungen; deaktivierte Kategorie `briefing`
    übersprungen; Dedupe-Schlüssel
    `briefing-push:<mandat>:<berlinerTag>:<typ>:<inhaltsschlüssel>`; Ziel-URL
-   mit Mandat und `view=helmut`.
+   mit Mandat und `view=helmut`. Lage- und generische Push-Ziele werden nicht
+   umgeschrieben.
 3. **Zentrale Sendung** (`sendPushToPolitician`): Kommunikationsriegel vor
    jeder Konfigurationsprüfung (`kanal:"push"`, Mandatskennung);
    `isPushConfigured()` verlangt gültige VAPID-Public-/Private-Keys und
