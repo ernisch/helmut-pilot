@@ -87,7 +87,14 @@ Erfassung (`planstand.erstelle`) und Abgleich
 (`faelligkeitsabgleich`) nutzen außerdem dieselbe exportierte Definition
 globaler Wege (`istGlobalerWeg`): bewusst ausgeschlossene persönliche oder
 profil-/mandatsbezogene Wege werden in beiden Schritten verworfen und können
-nicht später als angeblich neue globale Wege erscheinen.
+nicht später als angeblich neue globale Wege erscheinen. Profilkennungen
+werden dabei nur exakt verglichen (kein Teiltreffer: `bund` darf
+`rp-bundestag` nicht ausschließen); der Ausschluss begrenzt ausschließlich die
+Übergangsausnahme, während der bisherige Bedarf für die Lückenprüfung erhalten
+bleibt. Der optionale Planstand wird im Manifest-Adapter
+(`quellen-planungsrest.js`) vor Hash und Persistieren weggelassen, wenn das
+bestehende 1-MiB-Limit mit Cursorreserve sonst risse; die Einreihung des
+Tagesplans läuft ohne ihn weiter, und der Abgleich meldet die Lücken sichtbar.
 `lib/helmut/scalable-pipeline.js` schreibt diesen Stand beim
 Planen; `lib/helmut/quellenarchitektur/faelligkeitsabgleich.js` behandelt eine
 fehlende Sollposition nur dann als belegten Übergang
@@ -131,7 +138,10 @@ als `dip_zugang_fehlt` gemeldet.
   Profil/Mandats-ID gespeichert oder ein bewusst ausgeschlossener
   Profil-Sachweg als neuer globaler Übergang gemeldet. Der Test nutzt für
   `rp-bundestag` die echte relationale Zeile und die echte Legacy-Quelle des
-  Repositorys, mit und ohne Legacy-Anreicherung sowie mit unklarer Herkunft.
+  Repositorys, mit und ohne Legacy-Anreicherung sowie mit unklarer Herkunft;
+  zusätzlich sichert er den Erhalt des öffentlichen Bedarfs bei kurzer
+  deaktivierter Profilkennung `bund` und das Weglassen des optionalen
+  Planstands bei knappem Manifestbudget (rot auf `81539f620`).
 - `scripts/quellen-planungsrest-test.js`: 8/8 grün (keine Manifeständerung).
 - Zusätzlich grün über `node scripts/lokal.js`: `quellen-versorgungsstand-test`
   21/21, `morgen-abdeckung-test` 29/29, `cron-abdeckung-test` 30/30,

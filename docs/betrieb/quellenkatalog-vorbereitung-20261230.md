@@ -302,6 +302,20 @@ Vorbereiteter amtlicher Weg, Rechte, Attribution, Serie und Rückweg:
   [Offene Originalwege](offene-originalwege-20261212.md) mit 10/10
   dokumentiert; `landesfakten-abruf-test` ist in dieser Umgebung ohne
   `pdfjs-dist` blockiert.
+- **Abgrenzung zu #1888/Metadaten-Titelgrenze und Paketmapping:**
+  `landesmodule-verifikation.js` führt `bb-plenum` mit `drucksachen` und
+  `schriftliche_anfragen`; `landesmodule-kandidaten.js` bindet beide Klassen
+  als Typfilter an dieselbe `exportWP8.xml` (keine zweite Rohquelle). Der
+  Serienleser akzeptiert `Drs`/`Drucksache` und die Vorgangstypen inklusive
+  `Anfrage`; die freigegebene Metadaten-/Titelgrenze aus #1888 erlaubt nur
+  Metadaten und den optionalen direkten `<Titel>` (max. 500 Zeichen), keine
+  PDF- oder Textübernahme, und schließt die beiden Klassen nicht aus. Das
+  installierte Paketmapping bindet `rp-bb-plenum` an `pkg-brandenburg-basis`.
+  Die WP8-Nachkontrolle nach 00:15 ist der erste reguläre Primärbeleg des
+  aktivierten Wegs; falls ihr tatsächlicher Umfang die Klassen ausdrücklich
+  ausschließt, besteht der kleinste Änderungsbedarf darin, die
+  Typfilter-/Klassenabbildung in derselben WP8-Serie bzw. im Seed zu
+  korrigieren — ohne neue Quelle und ohne Ableitung von PDF-/Textfreigaben.
 - **Aktivierung/Rückweg:** Im Repo existiert für Brandenburg kein eigenes
   Aktivierungs-SQL wie die Berliner Aktivierungsskripte; Berliner
   Aktivierungsregeln verlangen ausdrücklich, dass `brandenburg-basis` und

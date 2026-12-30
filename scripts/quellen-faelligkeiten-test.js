@@ -800,7 +800,9 @@ async function main() {
     A(P.gueltig(sachStand));
     A.deepEqual(sachStand.wege, {});
     const sachAbgleich = abgleich({ stand: sachStand, pfade: [sachWeg], profiles: [privatProfil] });
-    A(!sachAbgleich.luecken.some(l => l.wegId === sachWeg.id));
+    // Der bisherige Bedarf bleibt fuer die Lueckenpruefung erhalten; nur die
+    // Uebergangsausnahme ist fuer den ausgeschlossenen Weg gesperrt.
+    A(sachAbgleich.luecken.some(l => l.wegId === sachWeg.id && l.grund === "abrufweg_nicht_eingeplant"));
     A(!sachAbgleich.uebergaenge.some(u => u.wegId === sachWeg.id));
     // Echter Bundestag-Weg mit und ohne Legacy-Anreicherung: der Planer nutzt
     // die Legacy-Quelle, der Leser die relationale Zeile. Beide muessen den
@@ -811,6 +813,18 @@ async function main() {
     const bundestagRow = buildFullModel().retrievalPaths.find(p => p.id === "rp-bundestag");
     const legacyQuelle = v1Sources.find(s => s.id === "bundestag");
     A(bundestagRow && legacyQuelle);
+    // Kurze, auch deaktivierte Profilkennung darf keinen Teiltreffer auf einen
+    // oeffentlichen Pflichtweg (rp-bundestag) bilden und dessen Bedarf entfernen.
+    const kurzProfil = { id: "bund", party: "Fraktionslos", parliamentType: "Bundestag", profileActive: false };
+    const aktivesProfil = { ...ruhigesProfil, id: "fixture-aktiv" };
+    const kurzStand = standFuer([bundestagRow], [aktivesProfil]);
+    A.equal(P.istGlobalerWeg({ ...bundestagRow,
+      source: { id: "bundestag", crawlMethod: "rss", url: bundestagRow.url } }, ["bund"]), true);
+    for (const stand of [null, kurzStand]) {
+      const kurz = abgleich({ stand, pfade: [bundestagRow], profiles: [kurzProfil, aktivesProfil] });
+      A(kurz.luecken.some(l => l.wegId === "rp-bundestag" && l.grund === "abrufweg_nicht_eingeplant"));
+      A(!kurz.uebergaenge.some(u => u.wegId === "rp-bundestag"));
+    }
     const bundestagKatalog = { ...katalog, retrievalPaths: [bundestagRow] };
     const planerPlan = SM.buildRelationalCrawlPlan({ ...bundestagKatalog, profiles: [ruhigesProfil],
       legacySources: [legacyQuelle], env });
