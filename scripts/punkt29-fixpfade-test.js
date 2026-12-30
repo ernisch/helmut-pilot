@@ -234,22 +234,23 @@ function fairnessUmgebung() {
   // dem der Befund in Production entstand: build-/lage-check-/push-timeout).
   {
     const serverQuelle = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
-    check("A11 morning-briefing hebt build-/push-timeout als ok:false/bounded in die Mandatsantwort (Quelltextvertrag)",
+    check("A11 morning-briefing hebt build-/push-timeout und Push-Persistenzfehler als ok:false/bounded in die Mandatsantwort (Quelltextvertrag)",
       /const buildTimeout = Boolean\(briefing && briefing\.reason === "build-timeout"\)/.test(serverQuelle)
         // Der Frischevertrag hat die Bedingung um `speicherfehler` ERWEITERT (ein
         // nicht lesbarer V3-Store ist ebenfalls kein Erfolg); jetzt auch um Paket
         // und Quittungspersistenz. Der Vertrag bleibt:
         // build-/push-timeout MUESSEN ok:false/bounded in die Mandatsantwort heben.
-        && /buildFehler \|\| pushTimeout \|\| speicherfehler \|\| paketFehler\s*\|\| \(briefingFrische\.vertragAktiv\(\) && !wiederholung && !quittung\.verifiziert\)\s*\?\s*\{ ok: false, bounded: true/.test(serverQuelle)
+        && /buildFehler \|\| lageAnsichtOffen \|\| pushTimeout \|\| pushPersistenzfehler \|\| pushAusgangOffen \|\| speicherfehler \|\| paketFehler\s*\|\| \(briefingFrische\.vertragAktiv\(\) && !wiederholung && !quittung\.verifiziert\)\s*\?\s*\{ ok: false, bounded: true/.test(serverQuelle)
         // P29-2 (06.12.2026): `buildFehler` umfasst jeden gescheiterten Bau; nur der
         // echte Zeitlimit-Abbruch heisst weiter "build-timeout". Ein Speicher-
         // Transportfehler wird als "store-error", alles andere als "build-error"
         // gemeldet, damit kein 34-Sekunden-Lauf wie ein Timeout aussieht.
         && serverQuelle.includes('? "store-error" : "build-error"')
         && /const buildFehler = buildTimeout \|\| speicherfehler \|\| Boolean\(briefing && briefing\.reason === "build-error"\)/.test(serverQuelle));
-    check("A12 lage-check hebt den maskierten Timeout (bounded) und push-timeout in die Mandatsantwort (Quelltextvertrag)",
+    check("A12 lage-check hebt maskierten Timeout, push-timeout und Push-Persistenzfehler in die Mandatsantwort (Quelltextvertrag)",
       /const lageTimeout = Boolean\(lageCheck && lageCheck\.bounded === true\)/.test(serverQuelle)
-        && /lageTimeout \|\| pushTimeout \? \{ ok: false, bounded: true/.test(serverQuelle));
+        && /const pushPersistenzfehler = istPushPersistenzfehler\(push\)/.test(serverQuelle)
+        && /lageTimeout \|\| pushTimeout \|\| pushPersistenzfehler \? \{ ok: false, bounded: true/.test(serverQuelle));
   }
 
   // ═══ B · P29-2: nicht verwertbare KI-Rueckgabewerte ═══

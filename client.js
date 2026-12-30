@@ -309,6 +309,25 @@ function restorePersistedView() {
       currentView = "admin";
       return;
     }
+    // Fachlicher Push-Deep-Link: ausschliesslich ?view=helmut (interner
+    // Briefing-Tab). Keine allgemeine View-Freischaltung.
+    const params = new URLSearchParams(location.search);
+    const requestedView = params.get("view");
+    if (requestedView === "helmut") {
+      currentView = "helmut";
+      persistView(currentView);
+      // Klickziel nur einmal anwenden: Parameter aus der aktuellen URL
+      // entfernen; Mandat, uebrige Abfrage, Fragment und history.state bleiben.
+      try {
+        params.delete("view");
+        const query = params.toString();
+        const nextUrl = `${location.pathname || "/"}${query ? `?${query}` : ""}${location.hash || ""}`;
+        if (typeof history !== "undefined" && typeof history.replaceState === "function") {
+          history.replaceState(history.state, "", nextUrl);
+        }
+      } catch {}
+      return;
+    }
     const saved = localStorage.getItem(VIEW_PERSIST_KEY);
     if (!saved || !VIEW_PERSIST_SAFE.has(saved)) return;
     if (saved === "admin" && userRole() !== "admin") return;
@@ -9469,7 +9488,7 @@ async function sendTestPush() {
     throw new Error(text || `Push test failed: ${response.status}`);
   }
   const result = await response.json();
-  if (result.skipped) {
+  if (result.ok !== true || result.skipped) {
     throw new Error(result.reason || "Kein Push gesendet");
   }
   if (opsStatus?.store?.push) {

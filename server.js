@@ -75,7 +75,7 @@ const azureEndpunktGuard = require("./lib/helmut/azure-endpunkt");
 const { redactSensitive } = require("./lib/helmut/redact");
 const { derivePolicyFields } = require("./lib/helmut/matching");
 const { afdZugehoerigkeit, gleichePartei } = require("./lib/helmut/profil-zulassung");
-const { pushStatus, sendBriefingReadyPush, sendLageChangePush, sendPushToPolitician } = require("./lib/helmut/push");
+const { pushStatus, sendBriefingReadyPush, sendLageChangePush, sendPushToPolitician, istPushPersistenzfehler } = require("./lib/helmut/push");
 const auth = require("./lib/helmut/auth");
 const op03Runtime = require("./lib/helmut/op03-runtime");
 const {
@@ -1046,12 +1046,22 @@ async function handleRequest(request, response) {
 
   if (url.pathname === "/api/push/test" && request.method === "POST") {
     if (previewMode) return sendPreviewReadOnly(response);
-    return handleAsync(response, () => sendPushToPolitician(politicianId, {
-      type: "daily_briefing_ready",
-      title: "Helmut ist bereit.",
-      body: "Push funktioniert. Ihr Morgenbriefing kann Sie künftig aktiv erreichen.",
-      url: "/"
-    }));
+    return handleAsync(response, async () => {
+      const result = await sendPushToPolitician(politicianId, {
+        type: "daily_briefing_ready",
+        title: "Helmut ist bereit.",
+        body: "Push funktioniert. Ihr Morgenbriefing kann Sie künftig aktiv erreichen.",
+        url: "/"
+      });
+      if (result.ok !== true && result.skipped !== true) {
+        // Kein HTTP-200-Erfolg fuer einen fehlgeschlagenen oder nicht
+        // quittierten Versand; die dauerhafte Reservierung bleibt erhalten.
+        const fehler = new Error(result.reason || "push-test-fehlgeschlagen");
+        fehler.statusCode = 502;
+        throw fehler;
+      }
+      return result;
+    });
   }
 
   if (url.pathname === "/api/user/notification-settings" && request.method === "PATCH") {
@@ -1498,6 +1508,7 @@ async function handleRequest(request, response) {
           : await withTimeout(sendBriefingReadyPush(ausgabe, profile), 30000, "cron-briefing-push")
             .catch((error) => ({ ok: false, reason: "push-timeout", error: error && error.message }));
         const pushTimeout = Boolean(push && push.ok === false && push.reason === "push-timeout");
+        const pushPersistenzfehler = istPushPersistenzfehler(push);
         const pushAusgangOffen = push?.results?.some(result => result.gesperrt !== true && result.ok !== true
           && (result.status === 0 || result.status >= 500));
         return {
@@ -1522,13 +1533,14 @@ async function handleRequest(request, response) {
             verifiziert: Boolean(wiederholung || (quittung && quittung.verifiziert)),
             fehler: (quittung && quittung.fehler) || null
           } } : {}),
-          ...(buildFehler || lageAnsichtOffen || pushTimeout || pushAusgangOffen || speicherfehler || paketFehler
+          ...(buildFehler || lageAnsichtOffen || pushTimeout || pushPersistenzfehler || pushAusgangOffen || speicherfehler || paketFehler
             || (briefingFrische.vertragAktiv() && !wiederholung && !quittung.verifiziert)
             ? { ok: false, bounded: true, reason: buildTimeout ? "build-timeout"
               : speicherfehler ? briefing.reason : briefing && briefing.reason === "build-error" ? "build-error"
                 : paketFehler ? "morgenpaket-nicht-bestaetigt"
                   : lageAnsichtOffen ? "lage-leseausgang-unklar" : pushTimeout ? "push-timeout"
-                    : pushAusgangOffen ? "push-ausgang-unklar" : "frischebeleg-nicht-bestaetigt" }
+                    : pushPersistenzfehler ? (push.reason || "push-nicht-persistiert")
+                      : pushAusgangOffen ? "push-ausgang-unklar" : "frischebeleg-nicht-bestaetigt" }
             : {})
         };
       }, {
@@ -2247,10 +2259,11 @@ async function handleRequest(request, response) {
         // Buchfuehrung wird er hier als Fehler ausgewiesen statt als Erfolg gebucht.
         const lageTimeout = Boolean(lageCheck && lageCheck.bounded === true);
         const pushTimeout = Boolean(push && push.ok === false && push.reason === "push-timeout");
+        const pushPersistenzfehler = istPushPersistenzfehler(push);
         return {
           lageCheck,
           push,
-          ...(lageTimeout || pushTimeout ? { ok: false, bounded: true, reason: lageTimeout ? (lageCheck.reason || "lage-check-timeout") : "push-timeout" } : {})
+          ...(lageTimeout || pushTimeout || pushPersistenzfehler ? { ok: false, bounded: true, reason: lageTimeout ? (lageCheck.reason || "lage-check-timeout") : pushTimeout ? "push-timeout" : (push.reason || "push-nicht-persistiert") } : {})
         };
       }, {
         deadlineMs: 240000,

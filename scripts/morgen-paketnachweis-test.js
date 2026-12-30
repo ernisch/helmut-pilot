@@ -107,7 +107,7 @@ async function run(profiles = [profile], options = {}) {
       saved.pushes.push(clone(b));
       if (options.pushError) throw new Error("offline-push-error");
       return options.pushResult || { skipped: true };
-    },
+    }, istPushPersistenzfehler: require("../lib/helmut/push").istPushPersistenzfehler,
     tenantContext: { resolveCronTenants: () => T.resolveCronTenants({ listProfiles: async () => {
       if (options.listError) throw new Error("offline-list-error"); return profiles;
     } }) },
@@ -495,6 +495,22 @@ async function test(name, fn) {
     for (const result of [{ ok: false, status: 410 }, { ok: false, status: 0, gesperrt: true }]) {
       const r = await run([profile], mitLage({ pushResult: { ok: false, results: [result] } }));
       assert.equal(ausgabeAntwort(200, r.response).ausgabeAbgeschlossen, true, JSON.stringify(result));
+    }
+  });
+  await test("Push-Persistenzfehler hält den Morgenabschluss offen und wird als Fehlschlag gebucht", async () => {
+    for (const pushResult of [
+      { ok: false, skipped: false, reason: "push-quittung-nicht-persistiert",
+        grund: "STORE_WRITE_CONFLICT", transportOk: true, results: [{ ok: true, status: 201 }] },
+      { ok: false, skipped: true, reason: "push-versuch-nicht-reserviert", grund: "STORE_WRITE_CONFLICT" }
+    ]) {
+      const r = await run([profile], mitLage({ pushResult }));
+      assert.equal(r.response.results[0].reason, pushResult.reason);
+      assert.equal(r.response.results[0].ok, false);
+      assert.equal(r.response.results[0].bounded, true);
+      assert.equal(r.response.versorgung.paketeGespeichert, 1);
+      assert.equal(ausgabeAntwort(200, r.response).ausgabeAbgeschlossen, false, pushResult.reason);
+      assert.equal(r.response.fairness.erfolgreich.length, 0, pushResult.reason);
+      assert.equal(r.saved.pushes.length, 1);
     }
   });
   await test("Baufehler und ausgeschalteter Frischevertrag erzeugen keine falsche Abnahme", async () => {
