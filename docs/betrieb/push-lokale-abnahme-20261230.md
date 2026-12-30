@@ -28,6 +28,11 @@ Stand: 30.12.2026. Basis `origin/main 53042d977`, PR
   anschließend an diesem Beleg ergänzt. Scheitert der Abschluss nach
   angenommenem Transport, bleibt der Versuchsbeleg stehen; der nächste Aufruf
   oder Neustart sendet nicht erneut.
+- `25154e99`: Auch der Kein-Abo-Beleg wird atomar per CAS geschrieben
+  (`recordPushSkipEvent`). Vorhandene Versuche haben Vorrang vor jedem Skip,
+  auch bei bestehenden Alt-Doppelbelegen; ein späterer Skip kann einen
+  parallelen Versand daher weder verdecken noch einen erneuten Versuch
+  auslösen.
 - `1410ddaa`/`ed0e73fe` (getrenntes Radar-Delta): Partei-Direktfeeds in der
   Radar-Ergänzung sowie der synthetische Frische-Nachweis „neues
   Verarbeitungsdatum, älteres Veröffentlichungsdatum bleibt stale“.
@@ -81,6 +86,11 @@ synthetische Daten und lokale Doubles:
   selben Beleg sowie Transport-Erfolg mit fehlgeschlagener Abschlussquittung
   und anschließendem Neustart (frische Module, gleicher persistenter Speicher):
   kein zweiter Netzaufruf, der Versuchsbeleg bleibt erhalten.
+- **Kein-Abo-Race und Alt-Duplikate:** Derselbe Test stellt nach, dass A ohne
+  Abo keinen Skip vor den parallelen Versuch von B schreibt (B reserviert und
+  sendet einmal; A meldet den vorhandenen Versand, kein neuer Netzaufruf, eine
+  Event-Zeile) und dass bei gespeicherten Alt-Doppelbelegen der Versuch
+  gegenüber einem späteren Skip autoritativ bleibt (kein neuer Skip).
 - **Klickpfad:** Der Service-Worker-Test prüft den Klick aus einem geöffneten
   Tab (`focus` + `navigate`) und den Kaltstart ohne Fenster (`openWindow`)
   jeweils exakt auf `?politicianId=<mandat>&view=helmut`. Der Client-Boot-Test
@@ -123,7 +133,9 @@ synthetische Daten und lokale Doubles:
    Versuch atomar reserviert (`reservePushEvent`, CAS/Retry bei
    `STORE_WRITE_CONFLICT`), ein Skip ohne Abo dabei im selben Beleg
    aktualisiert; die Quittung folgt am selben Beleg (`completePushEvent`).
-   Ohne Abo endet der Weg als ehrlicher Skip mit Event `skipped:true`.
+   Ohne Abo wird der Skip atomar über `recordPushSkipEvent` geschrieben; ein
+   vorhandener Versuch hat Vorrang, sonst endet der Weg als ehrlicher Skip mit
+   Event `skipped:true`.
    Für jedes Abo folgt `sendPush`:
    erneuter Riegel mit Kennung **und** Endpunktziel, danach Verschlüsselung
    und genau ein `fetch`; 404/410 entfernt das Abo. Der Abschlussbeleg trennt
