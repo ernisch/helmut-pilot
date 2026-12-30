@@ -20,6 +20,7 @@ Aus der Datenbank sind nur diese Abfragen möglich, wortgleich mit `{{SQL_WERKZE
 
 {{ABFRAGEN}}
 
+Deine Kopie wird nach dem Lauf gelöscht, nur dein Commit bleibt. `mktemp` braucht den Pfad `$TMPDIR/name.XXXX`.
 Tests, die einen lokalen Server öffnen, scheitern hier mit EPERM. Das ist kein Produktfehler, sie laufen später in der CI.
 
 ## Ablauf
@@ -34,8 +35,8 @@ Tests, die einen lokalen Server öffnen, scheitern hier mit EPERM. Das ist kein 
 6. Lege genau die nötigen Dateien als einen Commit auf dem aktuellen Branch ab. Die Commit-Nachricht nennt Ursache, Beleg und
    Testergebnis und endet mit „Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>“. Sie wird öffentlich.
 
-Nicht änderbar sind Migrationen, Workflows, Serverdateien, Schalter, Regeln, Abhängigkeiten, die Überwachung selbst und der
-Motor-Wächter. Braucht die Lösung das oder ein Recht, Geld, Zugang oder Produktionsdaten, ende mit ERGEBNIS=braucht-betreiber.
+Änderbar sind nur Fachcode in lib/helmut, server.js, client.js, styles.css, Tests und docs. Gesperrt bleiben darin Überwachung,
+Fehlerklassen, Kosten, Anmeldung, Mandantentrennung, Versand, Löschung, Zeitplan, Schalter und der Motor-Wächter. Braucht die Lösung das oder ein Recht, Geld, Zugang oder Produktionsdaten, ende mit ERGEBNIS=braucht-betreiber.
 
 ## Abschluss
 

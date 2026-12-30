@@ -22,11 +22,16 @@ const VERSUCHE_JE_BEFUND = 2;
 const VERSUCHSFENSTER_MS = 7 * TAG_MS;
 // Nach der letzten Morgenprüfung (08:36 Uhr). Morgenbefunde gehören allein der Tagesprüfung.
 const TAGESPRUEFUNG_AB_STUNDE = 9;
+const KOPIE = /^waechter-\d{12}(?:-abnahme)?$/;
 const ZEITGRENZE_MS = 2 * 3600000;
 const ABNAHME_ZEITGRENZE_MS = 3600000;
 const ERGEBNISSE = ["korrektur-bereit", "nichts-gefunden", "nicht-geloest", "braucht-betreiber"];
-// Hier ändert die KI nichts: Betrieb, Regeln, Rechte, Abhängigkeiten und die Überwachung, die sie prüft.
-const GESPERRTE_DATEIEN = /^(?:\.|infra\/|supabase\/|AGENTS\.md$|CLAUDE\.md$|package(?:-lock)?\.json$|helmut-flags\.json$|lib\/helmut\/(?:betriebsalarm|betriebsmonitor|befundklassen|monitoring-webhook)\.js$|scripts\/(?:health-watch|motor-waechter|waechter-meldung|ci-pruefplan|bereichsauswahl|lokal|run-offline-tests))/;
+// Die KI darf nur Fachcode, Tests und Dokumentation ändern. Davon ausgenommen sind Überwachung, Fehlerklassen, Geld, Anmeldung,
+// Mandantentrennung, Versand, Löschung, Zeitplan und Schalter. Alles Übrige ist gesperrt, auch in anderer Schreibweise.
+const ERLAUBTE_DATEIEN = /^(?:lib\/helmut\/.+\.js|docs\/.+\.md|scripts\/[a-z0-9-]+-test\.js|server\.js|client\.js|styles\.css)$/;
+const HEIKLE_DATEIEN = /(?:alarm|monitor|befund|abschluss|watch|kosten|budget|cost|auth|account|tenant|mandatsloeschung|retention|mail|push|einladung|kommunikation|redact|riegel|flags|cron|wartung|waechter|ci-pruefplan|lokal-)/;
+// Meldet das Journal nur den Zustellfehler, ist der Zustand der Befunde unbekannt.
+const ZUSTELLFEHLER = /^alarm/;
 
 const leererMerkstand = () => ({ version: 1, gesehen: {}, versuche: [], blindSeit: null, blindGemeldet: null, gestartet: null, tagespruefung: null, startfehler: null, meldungen: [] });
 
@@ -46,6 +51,7 @@ function blindGrund(stand, jetztMs) {
 
 // Ein Befund, dessen Meldung nicht ankam, gilt als offen: Das Journal nennt dann nur den Zustellfehler.
 const istOffen = (stand, code) => stand.betrieb.offen.includes(code) || Object.hasOwn(stand.betrieb.verpasst, code);
+const istSicherWeg = (stand, code) => !istOffen(stand, code) && !stand.betrieb.offen.some(c => ZUSTELLFEHLER.test(c));
 
 function neueFaelle(stand, gesehen) {
   const faelle = new Map();
@@ -59,7 +65,7 @@ function neueFaelle(stand, gesehen) {
 function entscheide({ stand, merk, jetztMs }) {
   const tag = berlinTag(jetztMs);
   const blind = blindGrund(stand, jetztMs);
-  const nichts = { tag, blind, reparieren: [], melden: [], erledigt: [], tageslimit: false, tagespruefung: false, ki: false };
+  const nichts = { tag, blind, reparieren: [], melden: [], widerspruch: [], erledigt: [], tageslimit: false, tagespruefung: false, ki: false };
   if (blind) return nichts;
   const faelle = neueFaelle(stand, merk.gesehen);
   // Erster Start: Altes ist Sache der Tagesprüfung, nicht einer Reparaturwelle.
@@ -79,7 +85,10 @@ function entscheide({ stand, merk, jetztMs }) {
   const reparatur = reparieren.length > 0 && !tageslimit;
   // Je Lauf eine KI. Eine Reparatur geht vor, die Tagesprüfung folgt beim nächsten Lauf.
   const tagespruefung = !reparatur && stunde >= TAGESPRUEFUNG_AB_STUNDE && merk.tagespruefung !== tag;
-  return { tag, blind, reparieren, melden: offen.filter(f => gesperrt(f.code)), erledigt: faelle.filter(f => !istOffen(stand, f.code)),
+  // „Nichts gefunden“ zählt nur, wenn die nächste Prüfung das bestätigt. Sonst hört der Betreiber davon.
+  const widerspruch = versuche.filter(v => v.ergebnis === "nichts-gefunden" && !v.nachgemeldet && Date.parse(stand.betrieb.gelaufen) > Date.parse(v.ende))
+    .flatMap(v => v.codes.filter(c => !v.erholt?.includes(c) && istOffen(stand, c)));
+  return { tag, blind, reparieren, widerspruch, melden: offen.filter(f => gesperrt(f.code)), erledigt: faelle.filter(f => !istOffen(stand, f.code)),
     tageslimit, tagespruefung, ki: reparatur || tagespruefung };
 }
 
@@ -91,7 +100,7 @@ function leseErgebnis(text) {
 }
 const leseAbnahme = text => ({ ja: /^ABNAHME=ja\s*$/m.test(text || "") && !/^ABNAHME=nein/m.test(text),
   grund: /^GRUND=(.{1,300})$/m.exec(text || "")?.[1]?.trim() || "Ohne Begründung." });
-const gesperrteDateien = dateien => dateien.filter(d => GESPERRTE_DATEIEN.test(d));
+const gesperrteDateien = dateien => dateien.filter(d => !ERLAUBTE_DATEIEN.test(d) || HEIKLE_DATEIEN.test(d));
 
 // ---- Ausführung ----
 
@@ -159,13 +168,24 @@ function kopie(name, ref, branch) {
     ? ordner : null;
 }
 
+// Eine Kopie, in der die KI geschrieben hat, bleibt nie liegen: Darin versteckte Git-Einstellungen würden beim Ansehen Befehle
+// ausführen. Auch Reste eines abgestürzten Laufs verschwinden. Erhalten bleibt nur, was committet und ins Hauptrepository geholt ist.
+function entferneKopien() {
+  const basis = path.join(REPO, ".claude/worktrees");
+  if (!fs.existsSync(basis)) return;
+  for (const name of fs.readdirSync(basis)) if (KOPIE.test(name)) fs.rmSync(path.join(basis, name), { recursive: true, force: true });
+}
+
 function claude(ordner, auftrag, { schreiben, zeitgrenze, protokoll }) {
-  const regeln = JSON.stringify(sperrregeln.einstellungen({ ordner, repo: REPO, schreiben }));
+  const temp = fs.mkdtempSync("/private/tmp/hw-");
+  const regeln = JSON.stringify(sperrregeln.einstellungen({ ordner, repo: REPO, temp, schreiben }));
   // Ohne persönliche Einstellungen: Dort sind alle Befehle erlaubt. Ohne geerbte Umgebung: keine Zugangsdaten.
   const lauf = starte("claude", ["-p", "--model", MODELL, "--effort", DENKSTUFE, "--permission-mode", "dontAsk", "--setting-sources", "",
     "--settings", regeln, "--tools", schreiben ? "Bash,Read,Edit,Write,Grep,Glob" : "Bash,Read,Grep,Glob", "--output-format", "json"],
   { cwd: ordner, input: auftrag, timeout: zeitgrenze,
-    env: { HOME: process.env.HOME, USER: process.env.USER || "", PATH: process.env.PATH, LANG: "de_DE.UTF-8", GIT_CONFIG_GLOBAL: "/dev/null" } });
+    env: { HOME: process.env.HOME, USER: process.env.USER || "", PATH: process.env.PATH, LANG: "de_DE.UTF-8", GIT_CONFIG_GLOBAL: "/dev/null",
+      CLAUDE_CODE_TMPDIR: temp } });
+  fs.rmSync(temp, { recursive: true, force: true });
   fs.writeFileSync(path.join(ABLAGE, "laeufe", protokoll + ".json"), lauf.stdout || String(lauf.error || lauf.stderr), { mode: 0o600 });
   try { return JSON.parse(lauf.stdout).result; } catch { return ""; } // Ohne Abschluss gilt der Lauf als nicht gelöst.
 }
@@ -194,15 +214,13 @@ function kiLauf(anlass, stand) {
     ANLASS: anlass, STAND: JSON.stringify(stand), PULLREQUESTS: JSON.stringify(pullrequests), SQL_WERKZEUG: sperrregeln.SQL_WERKZEUG,
     PROJEKT: sperrregeln.PROJEKT, ABFRAGEN: Object.entries(sperrregeln.ABFRAGEN).map(([was, sql]) => `- ${was}:\n\n      ${sql}`).join("\n")
   }), { schreiben: true, zeitgrenze: ZEITGRENZE_MS, protokoll: name })) };
-  if (r.ergebnis !== "korrektur-bereit") {
-    // Ein gescheiterter Versuch bleibt zum Nachsehen liegen, ein leerer Prüflauf nicht.
-    if (r.ergebnis === "nichts-gefunden") fs.rmSync(ordner, { recursive: true, force: true });
-    return r;
-  }
+  // In der Kopie der KI läuft kein Git mehr. Der Hauptordner holt den Branch, auch den eines gescheiterten Versuchs.
+  const geholt = git("fetch", "-q", "--no-tags", `file://${ordner}`, `refs/heads/${branch}:refs/heads/${branch}`).status === 0;
+  fs.rmSync(ordner, { recursive: true, force: true });
+  if (r.ergebnis !== "korrektur-bereit") return r;
 
   const nein = meldung => ({ ...r, ergebnis: "nicht-geloest", meldung });
-  // Ab hier läuft kein Git mehr in der Kopie der KI, nur noch im Hauptordner.
-  if (git("fetch", "-q", "--no-tags", `file://${ordner}`, `refs/heads/${branch}:refs/heads/${branch}`).status !== 0) return nein("Die Korrektur ließ sich nicht übernehmen.");
+  if (!geholt) return nein("Die Korrektur ließ sich nicht übernehmen.");
   const dateien = git("diff", "--name-only", "--no-renames", "-z", `${basis}...${branch}`).stdout.split("\0").filter(Boolean);
   if (!dateien.length) return nein("Die KI meldete eine Korrektur, hat aber nichts geändert.");
   const verboten = gesperrteDateien(dateien);
@@ -222,7 +240,6 @@ function kiLauf(anlass, stand) {
     + "🤖 Generated with [Claude Code](https://claude.com/claude-code)"], { cwd: REPO });
   const nummer = /\/pull\/(\d+)\s*$/.exec(pr.stdout || "")?.[1];
   if (!nummer) return nein("Die Korrektur ist hochgeladen, der Pull Request fehlt.");
-  fs.rmSync(ordner, { recursive: true, force: true });
   return { ...r, nummer };
 }
 
@@ -233,6 +250,7 @@ function main(probe) {
   try {
     const merk = { ...leererMerkstand(), ...ladeMerkstand() }, stand = leseStand(), jetztMs = Date.now(), jetzt = new Date(jetztMs).toISOString();
     const e = entscheide({ stand, merk, jetztMs });
+    if (!probe) entferneKopien();
     if (probe) return console.log(JSON.stringify({ probe: true, stand, entscheidung: e }, null, 1));
     const melde = (art, titel, text, nummer) => { mitteilung(titel, text); merk.meldungen.push(nummer ? `${art} ${nummer}` : art); };
 
@@ -240,13 +258,17 @@ function main(probe) {
       merk.blindSeit = merk.blindGemeldet = null;
       merk.gestartet ||= jetzt;
       // Ein Befund, der zwischendurch weg war, ist beim nächsten Auftreten ein neuer Fall.
-      for (const v of merk.versuche) v.erholt = [...new Set([...(v.erholt || []), ...v.codes.filter(c => !istOffen(stand, c))])];
+      for (const v of merk.versuche) v.erholt = [...new Set([...(v.erholt || []), ...v.codes.filter(c => istSicherWeg(stand, c))])];
     } else if (!merk.blindSeit) merk.blindSeit = jetzt; // Ein einzelner Aussetzer ist noch keine Meldung.
     else if (merk.blindGemeldet !== e.tag) {
       melde("pruefung-gestoert", "Helmut: Prüfung gestört", `Der Zustand des Quellenmotors ist nicht sicher lesbar (${e.blind}).`);
       merk.blindGemeldet = e.tag;
     }
     if (e.melden.length) melde("braucht-dich", "Helmut: Problem weiter offen", e.melden.map(f => f.code).join(", ") + ". Bitte in Claude öffnen.");
+    if (e.widerspruch.length) {
+      melde("braucht-dich", "Helmut: Problem weiter offen", `Die KI fand nichts, der Befund besteht aber weiter: ${e.widerspruch.join(", ")}.`);
+      for (const v of merk.versuche) if (v.codes.some(c => e.widerspruch.includes(c))) v.nachgemeldet = jetzt;
+    }
     if (e.tageslimit) melde("braucht-dich", "Helmut: Tageslimit erreicht", `Heute gab es schon ${REPARATUREN_JE_TAG} Reparaturversuche. Neu: ${e.reparieren.map(f => f.code).join(", ")}`);
     for (const f of [...e.melden, ...e.erledigt, ...(e.tageslimit ? e.reparieren : [])]) merk.gesehen[f.schluessel] = jetzt;
     for (const [s, z] of Object.entries(merk.gesehen)) if (jetztMs - Date.parse(z) > 30 * TAG_MS) delete merk.gesehen[s];
@@ -270,8 +292,9 @@ function main(probe) {
         if (merk.startfehler !== e.tag) melde("ki-nicht-gestartet", "Helmut: KI nicht gestartet", r.grund);
         merk.startfehler = e.tag;
       } else {
-        versuch.ergebnis = r.ergebnis;
-        if (r.ergebnis === "nichts-gefunden") mitteilung("Helmut: nichts zu tun", r.meldung);
+        Object.assign(versuch, { ergebnis: r.ergebnis, ende: new Date().toISOString() });
+        if (r.ergebnis === "nichts-gefunden") mitteilung("Helmut: nichts Neues gefunden", r.meldung
+          + (stand.betrieb.offen.length ? ` Weiter offen: ${stand.betrieb.offen.join(", ")}.` : ""));
         else if (r.nummer) melde("bereit", "Helmut: Korrektur liegt bereit", `${r.meldung} (Pull Request ${r.nummer})`, r.nummer);
         else melde("braucht-dich", "Helmut: braucht dich", r.meldung);
       }

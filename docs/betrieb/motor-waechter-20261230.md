@@ -1,6 +1,6 @@
 # Motor-Wächter: Skript prüft, KI repariert
 
-**Stand:** 30.12.2026, nach den Befunden W1 bis W9 der [Komplettabnahme](https://github.com/ernisch/helmut-pilot/pull/1903) überarbeitet. **Nicht in Betrieb.**
+**Stand:** 30.12.2026, nach den Befunden W1 bis W9 der [Komplettabnahme](https://github.com/ernisch/helmut-pilot/pull/1903) und der abgelehnten Abnahme von `e0b05cf78` überarbeitet. Nachabnahme steht aus. **Nicht in Betrieb.**
 Auftrag des Betreibers vom 30.12.2026: Probleme des Quellenmotors automatisch an der Ursache beheben, KI-Kosten sparen, Qualität zuerst.
 
 | Aufgabe | Wer | Wann |
@@ -14,11 +14,12 @@ Auftrag des Betreibers vom 30.12.2026: Probleme des Quellenmotors automatisch an
 
 ## Regeln
 
-- **Technische Sperre:** [`motor-waechter-sperre.js`](../../infra/mac/motor-waechter-sperre.js). Die KI arbeitet in einer eigenen Kopie: kein Netz, kein Server, kein GitHub, kein Schlüsselbund, kein Zugriff auf andere Ordner. Persönliche Claude-Einstellungen gelten nicht. Connectoren sind gesperrt, erlaubt sind nur vier wortgleiche Leseabfragen mit Anzahlen. Lässt sich die Sperre nicht starten, startet auch die KI nicht.
-- **Kein Merge:** Das Skript prüft die geänderten Dateien, lässt abnehmen, pusht und öffnet den Pull Request. Betrieb, Regeln, Migrationen, Abhängigkeiten und die Überwachung selbst sind gesperrt.
+- **Technische Sperre:** [`motor-waechter-sperre.js`](../../infra/mac/motor-waechter-sperre.js). Die KI arbeitet in einer eigenen Kopie: kein Netz, kein Server, kein GitHub, kein Schlüsselbund, kein Zugriff auf andere Ordner. Jeder Lauf hat einen eigenen Temp-Ordner, der gemeinsame aller Claude-Sitzungen ist gesperrt. Persönliche Claude-Einstellungen gelten nicht. Connectoren sind gesperrt, erlaubt sind nur vier wortgleiche Leseabfragen mit Anzahlen. Lässt sich die Sperre nicht starten, startet auch die KI nicht.
+- **Kein Merge:** Das Skript prüft die geänderten Dateien, lässt abnehmen, pusht und öffnet den Pull Request. Änderbar sind nur Fachcode, Tests und Dokumentation. Überwachung, Fehlerklassen, Kosten, Anmeldung, Mandantentrennung, Versand, Löschung, Zeitplan und Schalter bleiben auch darin gesperrt.
+- **Keine liegende Kopie:** Die Kopie der KI wird nach jedem Lauf gelöscht, Reste eines Absturzes beim nächsten Start. Versteckte Git-Einstellungen darin könnten sonst beim Ansehen Befehle ausführen. Committetes bleibt als lokaler Branch `claude/…` erhalten, nicht Committetes geht verloren.
 - **Versuche:** Je Befund ein Versuch. Ein zweiter folgt nur, wenn der Befund zwischendurch weg war. Höchstens zwei in sieben Tagen und drei Reparaturen je Berliner Tag.
 - **Altes und Vergangenes:** Der erste Start vermerkt den Altbestand ohne Reparatur. Ein Befund, der schon wieder weg ist, startet keine KI.
-- **Kein falsches Grün:** Auf einem unlesbaren, unvollständigen oder über 75 Minuten alten Stand startet keine KI. Beim zweiten Mal kommt eine Meldung. Ein Lauf ohne klares Ergebnis gilt als nicht gelöst.
+- **Kein falsches Grün:** Auf einem unlesbaren, unvollständigen oder über 75 Minuten alten Stand startet keine KI. Beim zweiten Mal kommt eine Meldung. Ein Lauf ohne klares Ergebnis gilt als nicht gelöst. Meldet die KI „nichts gefunden“ und der Befund besteht bei der nächsten Prüfung weiter, geht das aufs Handy. Ein Zustellfehler im Journal gilt nicht als Erholung.
 - **Daten:** [`waechter-stand.js`](../../infra/hetzner/waechter-stand.js) ist der einzige Befehl des Wächter-Schlüssels: Befundcodes und Zeitpunkte lesen oder eine von vier festen Meldungen anstoßen.
 - **Handy:** [`waechter-meldung.js`](../../scripts/waechter-meldung.js) sendet feste Texte über den Alarmkanal des Health Watch. Nicht Zugestelltes wird bei jedem Lauf erneut versucht.
 - **Grenzen:** Mac an und online. Tests mit lokalem Server laufen erst in der CI. Ist der Server selbst nicht erreichbar, erscheint die Meldung zunächst nur auf dem Mac. Mehrere Befunde eines Laufs teilen sich ein Ergebnis.
@@ -46,4 +47,4 @@ Offen, jeweils erst nach Zustimmung des Betreibers:
 
 ## Prüfung
 
-`node scripts/lokal.js -- node --test scripts/motor-waechter-test.js`: 27/27, mit echtem Git und nachgestelltem Server, GitHub und Claude. Sperre am 30.12.2026 mit echter KI und echter Projektkopie geprüft: Leseabfrage, Projekttests und Commit gingen. Freies SQL, Gmail, Netz, `gh`, Push, SSH-Agent, Schlüsselbund, Git-Einstellungen und fremde Ordner waren gesperrt. Ein echter Reparaturlauf und eine echte Handy-Meldung fehlen noch.
+`node scripts/lokal.js -- node --test scripts/motor-waechter-test.js`: 31/31, mit echtem Git und nachgestelltem Server, GitHub und Claude. Sperre am 30.12.2026 mit echter KI und echter Projektkopie geprüft: Leseabfrage, Projekttests und Commit gingen. Freies SQL, Gmail, Netz, `gh`, Push, SSH-Agent, Schlüsselbund, Git-Einstellungen und fremde Ordner waren gesperrt. Nach der Überarbeitung erneut geprüft: gemeinsamer Temp-Ordner weder lesbar noch beschreibbar, Schlüsselbund mit vorhandenem Testeintrag, Netz und Hauptordner zu, Projekttest 25/25 und Commit möglich. Ein echter Reparaturlauf und eine echte Handy-Meldung fehlen noch.

@@ -1,7 +1,7 @@
 "use strict";
 
 // Technische Grenzen des unbeaufsichtigten KI-Laufs. Sie gelten unabhängig vom Auftragstext:
-// kein Netz, keine Schlüssel, kein Lesen oder Schreiben außerhalb der eigenen Kopie, keine Connectoren.
+// kein Netz, keine Schlüssel, kein Lesen oder Schreiben außerhalb der eigenen Kopie und des eigenen Temp-Ordners, keine Connectoren.
 // Einzige Ausnahme sind die wortgleichen Leseabfragen unten. Als Hook gestartet, entscheidet die Datei darüber.
 const PROJEKT = "ddckuvvpcytqbyfmbvie";
 const SQL_WERKZEUG = "mcp__claude_ai_Supabase__execute_sql";
@@ -24,13 +24,17 @@ function hookEntscheidung(eingabe) {
 }
 
 // dontAsk lehnt alles ab, was hier nicht steht. Fällt der Hook aus, bleibt der Connector deshalb zu.
-function einstellungen({ ordner, repo, schreiben, node = process.execPath }) {
+// Den üblichen Temp-Ordner teilen sich alle Claude-Sitzungen, deshalb hat jeder Lauf seinen eigenen (CLAUDE_CODE_TMPDIR).
+function einstellungen({ ordner, repo, temp, schreiben, node = process.execPath }) {
   return {
     permissions: { defaultMode: "dontAsk", allow: ["Bash", ...(schreiben ? [`Edit(/${ordner}/**)`] : [])],
-      deny: ["WebFetch", "WebSearch", "Bash(security:*)", ...(schreiben ? [] : ["Edit", "Write"])] },
+      deny: ["WebFetch", "WebSearch", ...(schreiben ? [] : ["Edit", "Write"])] },
     hooks: { PreToolUse: [{ matcher: "mcp__.*", hooks: [{ type: "command", command: `"${node}" "${__filename}"`, timeout: 10 }] }] },
     sandbox: { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,
-      filesystem: { denyRead: ["/Users", "/Volumes", "/Library/Keychains", "/usr/bin/security"], allowRead: [ordner, `${repo}/node_modules`] },
+      // Der Schlüsselbund ist zu, weil seine Dateien nicht lesbar sind.
+      filesystem: { denyRead: ["/Users", "/Volumes", "/Library/Keychains", "/private/tmp", "/private/var/folders"],
+        allowRead: [ordner, `${repo}/node_modules`, temp], allowWrite: [temp],
+        denyWrite: [`/private/tmp/claude-${process.getuid()}`, "/private/tmp/claude"] },
       network: { allowedDomains: [], strictAllowlist: true } }
   };
 }
