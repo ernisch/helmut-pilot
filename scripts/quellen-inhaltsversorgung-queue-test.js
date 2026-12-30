@@ -1304,5 +1304,61 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     await assert.rejects(understanding(alt, input("quelle-nicht-gebunden"), kontext),
       { message: "verstehen-uebersprungen-dauerhaft: titel-only: artikeltext-fehlt" });
   });
+  await test("Entparkte und reaktivierte Altartikel behalten den Tag ihres Beobachtungsfensters als Prioritaetstag", async () => {
+    const D = require("../lib/helmut/dedup"), R = require("../lib/helmut/roh-quellenstaende");
+    const Queue = require("../lib/helmut/artikel-warteschlange");
+    const jetztMs = Date.parse("2026-12-30T00:15:34Z");
+    const testEnv = { ...env, HELMUT_SOURCE_MODE: "on", HELMUT_ARTIKELKONTEXT: "on",
+      HELMUT_SUCHWEGAUSZUEGE_HOSTS: "amt.example.org" };
+    const dokument = (name) => D.toRawDocumentRow({ sourceId: "queue-probe", sourceName: "Isolierte Fachquelle",
+      url: `https://amt.example.org/meldungen/${name}.html`, title: `Sachverhalt ${name}`,
+      content: "Die parlamentarische Arbeitsgruppe veröffentlichte einen ausführlichen Bericht zur Finanzierung der beruflichen Ausbildung.",
+      publishedAt: "2026-12-29T12:00:00Z", retrievedAt: "2026-12-29T16:00:00Z", linkType: "direct" });
+    const auftrag = (d, priority = 80) => P.einzelArtikelAuftrag({ id: d.id, stand: R.standHash(d),
+      fenster: "2026-12-28T16Z", priority });
+    const zeile = (d, extra) => ({ id: extra.id, job_type: "document_understanding", tenant_id: null,
+      idempotency_key: auftrag(d).idempotencyKey, status: extra.status || "wartend",
+      freshness_window: "2026-12-28T16Z", last_seen_window: "2026-12-29T16Z",
+      priority: 80, attempts: 1, max_attempts: 3, created_at: "2026-12-29T00:15:34Z",
+      updated_at: "2026-12-29T16:00:00Z", due_at: "2026-12-30T00:15:34Z",
+      finished_at: extra.finished_at || null, lease_owner: null, lease_expires_at: null,
+      last_error: extra.last_error || null, quellen_prioritaet_tag: "2026-12-28",
+      payload: { ...auftrag(d).payload, ...(extra.payload || {}) } });
+    const entparktDoc = dokument("entparkt");
+    const reaktiviertDoc = dokument("reaktiviert");
+    const wartend = zeile(entparktDoc, { id: "00000000-0000-4000-8000-000000000021",
+      last_error: "zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben" });
+    const fehlgrund = "artikel-abseits: herausgeber-nicht-freigegeben";
+    const fehlgeschlagen = zeile(reaktiviertDoc, { id: "00000000-0000-4000-8000-000000000022",
+      status: "fehlgeschlagen", last_error: fehlgrund, finished_at: "2026-12-29T12:00:00Z",
+      payload: { artikelWartebeleg: { version: 1, grund: fehlgrund, geprueftAm: "2026-12-29T12:00:00Z",
+        regelstand: "alter-regelstand" } } });
+    const dokumente = new Map([[entparktDoc.id, entparktDoc], [reaktiviertDoc.id, reaktiviertDoc]]);
+    const request = async (pfad, optionen = {}) => {
+      const u = new URL(pfad, "http://127.0.0.1:9");
+      if (optionen.method === "PATCH") {
+        const id = (u.searchParams.get("id") || "").replace(/^eq\./, "");
+        const row = [wartend, fehlgeschlagen].find(z => z.id === id);
+        assert(row, `Unbekannte Zeile im PATCH: ${id}`);
+        Object.assign(row, JSON.parse(optionen.body));
+        return [{ ...row }];
+      }
+      if (u.searchParams.get("status") === "eq.wartend") return [{ ...wartend }];
+      if (u.searchParams.get("status") === "eq.fehlgeschlagen") return [{ ...fehlgeschlagen }];
+      assert.fail("Unerwartete Leseabfrage im Artikeltest");
+    };
+    const io = { request, leseDokument: ({ id }) => [dokumente.get(id)],
+      leseBestand: async () => ({ ok: true }) };
+    const saldo = await Queue.beruhigeAltbestand({ env: testEnv, jetztMs }, io);
+    assert.equal(saldo.entparkt, 1);
+    assert.equal(saldo.reaktiviert, 1);
+    assert.equal(wartend.status, "wartend");
+    assert.equal(wartend.last_error, null);
+    assert.equal(fehlgeschlagen.status, "wartend");
+    assert.equal(wartend.quellen_prioritaet_tag, "2026-12-29",
+      "Entparkung darf den heutigen Tag nicht auf ein Altfenster schreiben");
+    assert.equal(fehlgeschlagen.quellen_prioritaet_tag, "2026-12-29",
+      "Reaktivierung darf den heutigen Tag nicht auf ein Altfenster schreiben");
+  });
   console.log(`${count}/${count} Queue-Inhaltsversorgung PASS`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

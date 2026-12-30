@@ -69,7 +69,10 @@ async function main() {
           request: async (_, opts) => {
             if (opts.method !== "PATCH") {
               now += 4000;
-              return [{ id: "synthetische-analyse", job_type: "document_understanding", attempts: 0, priority: 40 }];
+              return [{ id: "synthetische-analyse", job_type: "document_understanding", attempts: 0, max_attempts: 5,
+                status: "wartend", priority: 40, tenant_id: null, freshness_window: "2026-11-11T16Z",
+                last_seen_window: null, quellen_prioritaet_tag: null, payload: { dokumentIds: ["rd-synthetisch"] },
+                due_at: "2026-11-11T00:00:00.000Z", created_at: "2026-11-11T00:00:00.000Z" }];
             }
             patchAufrufe++;
             const antwortMs = claimProbe === "knapp" ? 100 : 2100;

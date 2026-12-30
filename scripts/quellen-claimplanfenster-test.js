@@ -31,17 +31,52 @@ function ablage(rows, { wartung = null } = {}) {
     assert.equal(u.searchParams.get("status"), "eq.wartend");
     assert.equal(u.searchParams.get("order"), "priority.asc,due_at.asc,created_at.asc,id.asc");
     const or = u.searchParams.get("or") || "";
-    const tag = /freshness_window\.like\.(\d{4}-\d{2}-\d{2})\*/.exec(or)?.[1];
+    const teile = (text) => {
+      const out = [];
+      let tiefe = 0, start = 0;
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] === "(") tiefe++;
+        else if (text[i] === ")") tiefe--;
+        else if (text[i] === "," && tiefe === 0) {
+          out.push(text.slice(start, i));
+          start = i + 1;
+        }
+      }
+      out.push(text.slice(start));
+      return out.map(x => x.trim()).filter(Boolean);
+    };
+    const bedingungPasst = (text, r) => {
+      const s = String(text || "").trim();
+      if (s.startsWith("and(") && s.endsWith(")"))
+        return teile(s.slice(4, -1)).every(t => bedingungPasst(t, r));
+      if (s.startsWith("or(") && s.endsWith(")"))
+        return teile(s.slice(3, -1)).some(t => bedingungPasst(t, r));
+      if (s.startsWith("(") && s.endsWith(")"))
+        return teile(s.slice(1, -1)).some(t => bedingungPasst(t, r));
+      const wert = (feld) => r[feld] == null ? null : String(r[feld]);
+      let m;
+      if ((m = /^([a-z_][a-z0-9_]*)\.like\.(.*)\*$/.exec(s)))
+        return String(wert(m[1]) ?? "").startsWith(m[2]);
+      if ((m = /^([a-z_][a-z0-9_]*)\.is\.null$/.exec(s))) return wert(m[1]) == null;
+      if ((m = /^([a-z_][a-z0-9_]*)\.(?:eq|neq)\.(.*)$/.exec(s))) {
+        const istGleich = wert(m[1]) === m[2];
+        return s.includes(".neq.") ? !istGleich : istGleich;
+      }
+      assert.fail(`Unbekannte PostgREST-Bedingung im Testtreiber: ${s}`);
+    };
     const typen = /^in\.\((.*)\)$/.exec(u.searchParams.get("job_type") || "")?.[1]
       ?.split(",").map(x => x.replace(/^"|"$/g, ""));
+    const prioritaeten = /^in\.\((.*)\)$/.exec(u.searchParams.get("priority") || "")?.[1]
+      ?.split(",").map(Number);
     const due = u.searchParams.get("due_at");
     const marker = u.searchParams.get("payload->>morgenplanTag");
     return daten.filter(r => r.status === "wartend"
       && r.attempts < r.max_attempts
       && (!due?.startsWith("lte.") || Date.parse(r.due_at) <= Date.parse(due.slice(4)))
       && (!typen || typen.includes(r.job_type))
+      && (!prioritaeten || prioritaeten.includes(Number(r.priority)))
       && (!marker || marker === `eq.${r.payload.morgenplanTag}`)
-      && (!tag || String(r.last_seen_window ?? r.freshness_window ?? "").startsWith(tag)))
+      && (!or || bedingungPasst(or, r)))
       .sort((a, b) => (a.priority - b.priority) || (Date.parse(a.due_at) - Date.parse(b.due_at))
         || a.id.localeCompare(b.id))
       .slice(0, Number(u.searchParams.get("limit")) || 1)
@@ -209,6 +244,42 @@ async function main() {
     assert.deepEqual(r.auftraege.map(x => x.id), [wiederfund.id]);
     assert.equal(a.daten.find(x => x.id === altSelbesFenster.id).attempts, 0);
     assert.equal(a.gesehen.patches[0].url.searchParams.get("payload->>morgenplanTag"), "eq.2026-11-13");
+  }
+  {
+    // Belegter Störfall 30.12.2026: Das Beobachtungsfenster liegt im Planfenster
+    // (29.12UTC), der Prioritätstag und der Morgenplan zeigen aber auf den
+    // Folgetag (30.12). Der Handler verweigert diesen gebundenen Pflichtauftrag
+    // wegen prioritaetTag !== fenster.slice(0,10); der Claim darf ihn deshalb
+    // nicht im Pflichtanalysefenster ziehen und alle 15 Minuten erneut
+    // zurückstellen lassen. Erst der normale Tagespfad bearbeitet ihn.
+    const gestoert = { ...plan, id: "00000000-0000-4000-8000-000000000018",
+      freshness_window: "2026-12-28T16Z", last_seen_window: "2026-12-29T16Z",
+      priority: 50, due_at: "2026-12-30T00:15:34.000Z", last_error: null,
+      payload: { dokumentIds: ["rd-gestoert"], morgenplanTag: "2026-12-30" },
+      quellen_prioritaet_tag: "2026-12-30",
+      created_at: "2026-12-29T00:15:34.000Z", first_due_at: "2026-12-29T00:15:34.000Z" };
+    const gueltig = { ...gestoert, id: "00000000-0000-4000-8000-000000000019",
+      payload: { dokumentIds: ["rd-gueltig"], morgenplanTag: "2026-12-30" },
+      quellen_prioritaet_tag: "2026-12-29" };
+    const jetzt = Date.parse("2026-12-30T00:20:00.000Z");
+    const a = ablage([gestoert, gueltig]);
+    const r = await S.jobQueueClaimPlanfenster({ owner: "worker-0115", limit: 2, leaseMs: 300000,
+      types: ["document_understanding"], fensterTag: "2026-12-29", morgenplanTag: "2026-12-30",
+      now: () => jetzt, request: a.request, rpc: a.rpc });
+    assert.equal(r.verfuegbar, true);
+    assert.deepEqual(r.auftraege.map(x => x.id), [gueltig.id],
+      "Altfenster mit heutigem Prioritätstag wird nicht erneut im Pflichtanalysefenster gezogen");
+    const gestoertNachher = a.daten.find(x => x.id === gestoert.id);
+    assert.equal(gestoertNachher.status, "wartend");
+    assert.equal(gestoertNachher.attempts, 0);
+    assert.equal(gestoertNachher.last_error, null);
+    assert.equal(gestoertNachher.due_at, gestoert.due_at,
+      "Der Claim verändert weder Fälligkeit noch Versuch des nicht gebundenen Altfensters");
+    assert.deepEqual(a.gesehen.patches.map(p => p.url.searchParams.get("id")),
+      ["eq." + gueltig.id]);
+    const get = a.gesehen.gets[0];
+    assert.match(decodeURIComponent(get.toString()), /quellen_prioritaet_tag\.eq\.2026-12-29/);
+    assert.match(decodeURIComponent(get.toString()), /priority=in\.\(35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,55\)/);
   }
   {
     // Wartung und Auswahl benötigen je 2 s. Vor dem Schnitt bleiben höchstens
