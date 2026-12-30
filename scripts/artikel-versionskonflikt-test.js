@@ -347,7 +347,11 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
         [kanonisch, { ...feedRow, source_id: "general-hib" }],
         [{ ...kanonisch, source_id: "general-hib", source_name: "Deutscher Bundestag", quellenabrufpfad: "rp-general-hib" },
           { ...feedRow, quellenabrufpfad: "rp-" + feedId }],
-        [kanonisch, { ...feedRow, published_at: "2026-11-13T10:00:00Z" }]
+        [kanonisch, { ...feedRow, published_at: "2026-11-13T10:00:00Z" }],
+        [{ ...kanonisch, summary: "21/9082 liegt dem Ausschuss vor. Die fiktive Regierung nimmt Stellung." },
+          { ...feedRow, summary: "21/9083 liegt dem Ausschuss vor. Die fiktive Regierung nimmt Stellung." }],
+        [{ ...kanonisch, summary: auszug("Auswärtiges/AntwortAufGroßeAnfrage") },
+          { ...feedRow, summary: auszug("Verteidigung/Antwort") }]
       ]) A.equal(B.amtlicherHibAusschussFeedstand(a, b), false);
     }
 

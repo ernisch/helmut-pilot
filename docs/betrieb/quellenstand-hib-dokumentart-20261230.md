@@ -66,12 +66,14 @@ bzw. PDF-Parser), nicht durch diese Aenderung verursacht.
 
 `lib/helmut/quellenstand-bindung.js`: `amtlicherHibAusschussFeedstand` bindet
 zusaetzlich den amtlichen HIB-Direktfeed (`bundestag`) an den amtlichen
-Ausschuss-RSS. Zulaessig ist nur eine Abweichung der ersten
-`Ressort/Dokumentart`-Kennung vor dem ersten Leerzeichen; der uebrige Auszug
-muss bytegleich bleiben. Titel, URL, Kennung, Abrufpfade, Herausgeber und
-fehlendes Feed-Datum bleiben strikt gebunden; der Feed bleibt Fundstelle und
-wird nie Modelltext. Rueckweg: Revert des Code-Commits bzw. reguläres
-Vorher-Release; keine Migration, kein Datenumbau.
+Ausschuss-RSS. Zulaessig sind ausschliesslich die belegten
+Dokumentart-Wechsel `AntwortAufGroßeAnfrage` -> `Antwort` und
+`Antrag` -> `Antwort` innerhalb desselben Ressorts; der uebrige Auszug muss
+bytegleich bleiben. Freie Wort-/Zahlenpaare (`21/9082` gegen `21/9083`) und
+Ressortwechsel bleiben ein Versionskonflikt. Titel, URL, Kennung, Abrufpfade,
+Herausgeber und fehlendes Feed-Datum bleiben strikt gebunden; der Feed bleibt
+Fundstelle und wird nie Modelltext. Rueckweg: Revert des Code-Commits bzw.
+reguläres Vorher-Release; keine Migration, kein Datenumbau.
 
 ## Guardgesicherter Vorschlag fuer die zwei Altfaelle (nicht ausgefuehrt)
 
