@@ -6,14 +6,11 @@
 // aggregierte Lesung (ohne `profil`) uebernimmt Bs Fehlversorgung als offene
 // Pflichtabdeckung. Die echte Route /api/cron/lage-briefing muss die Versorgung
 // profilgebunden lesen; der globale Betriebscheck (ohne Profil) bleibt unveraendert.
-// Offline, lokaler Datei-Store, kein Modell, kein Netz.
+// Offline, isolierte Modul-Antworten ohne Datei-Store, kein Modell, kein Netz.
 const A = require("node:assert/strict");
 const http = require("node:http");
-const path = require("node:path");
-const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
 
-const ROOT = path.join(__dirname, "..");
 process.env.HELMUT_SOURCE_MODE = "off";
 process.env.HELMUT_STORAGE_BACKEND = "local";
 process.env.HELMUT_STORE_CACHE_MS = "0";
@@ -25,6 +22,7 @@ for (const f of ["HELMUT_SCALABLE_PIPELINE", "HELMUT_NARRATIV_QUEUE", "HELMUT_LL
   "HELMUT_QUELLEN_ARBEITSFENSTER"]) delete process.env[f];
 
 const storage = require("../lib/helmut/storage");
+const tenantContext = require("../lib/helmut/tenant-context");
 const lage = require("../lib/helmut/lage");
 const V = require("../lib/helmut/quellen-versorgungsstand");
 const SP = require("../lib/helmut/scalable-pipeline");
@@ -33,17 +31,6 @@ const { hash } = require("../lib/helmut/briefing-speicher");
 const { betriebstag, zeiten } = require("../lib/helmut/quellen-tagesbetrieb");
 const { toCrawlerSource } = require("../lib/helmut/quellenarchitektur/source-mode");
 const BT = require("../lib/helmut/quellen-bundestag-termine");
-
-const dataDir = path.join(ROOT, ".helmut-data");
-const GESICHERT = ["store.json", "auth.json"];
-const schnappschuss = new Map(GESICHERT.map(n => [n,
-  fs.existsSync(path.join(dataDir, n)) ? fs.readFileSync(path.join(dataDir, n)) : null]));
-process.on("exit", () => {
-  for (const [n, inhalt] of schnappschuss) {
-    const f = path.join(dataDir, n);
-    try { if (inhalt === null) { if (fs.existsSync(f)) fs.rmSync(f); } else fs.writeFileSync(f, inhalt); } catch { /* ignore */ }
-  }
-});
 
 function baueWelt() {
   const now = Date.parse("2026-12-15T06:10:00Z");
@@ -190,10 +177,15 @@ async function main() {
 
   // Echte Route: die urspruenglich gespeicherten Mandatsprofile werden als aktive
   // Tenants geladen; die Route liest je Mandat die Versorgung.
-  const store = await storage.readStore("main");
-  store.profiles = { [welt.profilA.id]: welt.profilA, [welt.profilB.id]: welt.profilB };
-  await storage.writeStore(store, "main");
-
+  // Profilaufloesung und Cron-Telemetrie bleiben in-memory; der lokale
+  // Arbeitsdatenbestand (.helmut-data) wird weder gelesen noch geschrieben.
+  const originale = { getProfile: storage.getProfile, recordProcessRun: storage.recordProcessRun,
+    resolveCronTenants: tenantContext.resolveCronTenants };
+  storage.getProfile = async id => structuredClone(
+    id === welt.profilA.id ? welt.profilA : id === welt.profilB.id ? welt.profilB : null);
+  storage.recordProcessRun = async () => ({ ok: true, vollstaendig: true, fehler: null });
+  tenantContext.resolveCronTenants = async () => ({
+    tenantIds: [welt.profilA.id, welt.profilB.id], reason: "ok" });
   const handler = require("../server.js");
   const server = http.createServer(handler);
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -211,6 +203,9 @@ async function main() {
   });
   server.close();
   lage.buildLageBriefing = echteLage;
+  storage.getProfile = originale.getProfile;
+  storage.recordProcessRun = originale.recordProcessRun;
+  tenantContext.resolveCronTenants = originale.resolveCronTenants;
 
   A.equal(antwort.status, 200);
   A.equal(lageAufrufe.get(welt.profilA.id)?.zustand, "kein-bekannter-rueckstand",
@@ -243,6 +238,7 @@ async function main() {
     freshnessWindow = `${welt.tag}T00Z`) => ({
     jobType: "tenant_narrative", tenantId: profil.id, id: `job-${profil.id}`,
     freshnessWindow, firstDueAt, dueAt: new Date(welt.now).toISOString(),
+    due_at: new Date(welt.now).toISOString(),
     createdAt: new Date(welt.now).toISOString(), payload: { mandatsId: profil.id, tagesbetrieb: true }
   });
   for (const profil of [welt.profilA, welt.profilB]) {
@@ -259,6 +255,28 @@ async function main() {
   A.equal(narrativA?.versorgung?.zustand, "kein-bekannter-rueckstand",
     "Mandat A uebernimmt auch im Narrative-Handler nicht die Fehlversorgung von B");
   A.equal(narrativB?.versorgung?.zustand, "offen");
+  // Normale Eintrittsform: der DB-Mapper liefert firstDueAt aus first_due_at;
+  // ein veraendertes due_at bleibt davon getrennt.
+  const dbZeile = { id: "job-normal", job_type: "tenant_narrative", tenant_id: welt.profilA.id,
+    status: "wartend", priority: 240, attempts: 0, max_attempts: 5,
+    freshness_window: `${welt.tag}T00Z`, first_due_at: new Date(welt.now).toISOString(),
+    due_at: new Date(welt.now + 3600000).toISOString(), created_at: new Date(welt.now).toISOString(),
+    payload: { mandatsId: welt.profilA.id, tagesbetrieb: true } };
+  const normalisiert = SP.normalisiereAuftrag(dbZeile);
+  A.equal(normalisiert.firstDueAt, dbZeile.first_due_at);
+  aufrufe.length = 0;
+  narrativAufrufe.length = 0;
+  const normalRes = await SP.HANDLER.tenant_narrative(normalisiert, narrativDeps(welt.profilA.id));
+  A.equal(normalRes.ok, true, "normale Eintrittsform des Tagesauftrags wird verarbeitet");
+  const normalCall = aufrufe.find(a => a.mandat === welt.profilA.id);
+  A.equal(normalCall?.hatQuellenBis, true);
+  A.equal(normalCall?.quellenBis, welt.schnitt);
+  // Ein roher Tagesauftrag ohne firstDueAt darf durch ein veraenderliches due_at
+  // nicht als aktuell erscheinen und wird wie beim Briefing-Handler abgelehnt.
+  await A.rejects(() => SP.HANDLER.tenant_narrative({
+    ...auftragFuer(welt.profilA), firstDueAt: null,
+    dueAt: new Date(welt.now).toISOString(), due_at: new Date(welt.now).toISOString()
+  }, narrativDeps(welt.profilA.id)), /narrativ-tagesauftrag-tag/);
   const altTag = require("../lib/helmut/briefing-frische").berlinTagKey(welt.now - 86400000);
   const veraltet = await SP.HANDLER.tenant_narrative(auftragFuer(welt.profilA,
     new Date(welt.now - 86400000).toISOString(), `${altTag}T00Z`), narrativDeps(welt.profilA.id));
