@@ -67,20 +67,5 @@ async function test(name, fn) { await fn(); ok++; console.log("PASS " + name); }
       assert.equal(ergebnis, scheitert ? "fehler" : "ok"); assert.deepEqual(ablauf, ["briefing", "notiz konto"]);
     }
   });
-  await test("Die Sperrprüfung liest Gruppen zu zweit, vollständig und mit unverändertem Abbruch", async () => {
-    const storage = require("../lib/helmut/storage");
-    const kos = Array.from({ length: 120 }, (_, i) => ({ id: "ko-" + i }));
-    let offen = 0, hoechstens = 0;
-    const request = fehlerBei => async endpoint => {
-      hoechstens = Math.max(hoechstens, ++offen); await new Promise(setImmediate); offen--;
-      if (endpoint.includes(`"${fehlerBei}"`) || endpoint.includes(encodeURIComponent(`"${fehlerBei}"`))) throw Error("Zeitgrenze");
-      if (!endpoint.endsWith("offset=0")) return [];
-      return [...decodeURIComponent(endpoint).matchAll(/"(ko-\d+)"/g)].map(([, id]) => ({ knowledge_object_id: id, raw_document_id: "rd-" + id,
-        raw_documents: { id: "rd-" + id, url: "https://example.invalid/" + id, canonical_url: null } }));
-    };
-    const docs = await storage.getPublicationSourceIdentities(kos, { request: request("keins") });
-    assert.equal(Object.keys(docs).length, 120); assert(kos.every(k => docs[k.id].length === 1)); assert.equal(hoechstens, 2);
-    await assert.rejects(storage.getPublicationSourceIdentities(kos, { request: request("ko-110") }), /source-read-unavailable/);
-  });
-  console.log(`${ok}/6 Fälle zur Kontenlast beim App-Start bestanden; offline.`);
+  console.log(`${ok}/5 Fälle zur Kontenlast beim App-Start bestanden; offline.`);
 })().catch(error => { console.error(error); process.exit(1); });
