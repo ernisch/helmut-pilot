@@ -551,9 +551,14 @@ class RealAppShellTest(unittest.TestCase):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
+        wartung = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (wartung / "arbeit" / str(os.getuid())).mkdir(parents=True)
+        (wartung / "protokoll").write_text("1\n")
+        (wartung / "erststart-bestaetigt").mkdir()
         env = dict(os.environ, NODE_ENV="production", HELMUT_AUTH_MODE="accounts",
                    HELMUT_CRAWL_EXECUTOR="hetzner", HELMUT_PUBLIC_URL=f"https://{deploy.APP_HOST}",
                    HELMUT_CANONICAL_HOST=deploy.APP_HOST, HELMUT_MAIL_TRANSPORT="off", PORT=str(port),
+                   HELMUT_RELEASE_WARTUNG=str(wartung),
                    HELMUT_COMMIT_SHA=TARGET, HELMUT_PRODUCTION_COMMIT=TARGET, HELMUT_ASSET_VERSION=version)
         process = subprocess.Popen(["node", str(tree / "scripts/hetzner-app-direkt.js")], cwd=tree, env=env,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

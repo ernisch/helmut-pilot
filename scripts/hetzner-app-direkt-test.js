@@ -53,6 +53,14 @@ function tlsDateien(dir) {
   return { cert, key };
 }
 
+function wartungsFixture(parent) {
+  const basis = path.join(parent, "wartung");
+  fs.mkdirSync(path.join(basis, "arbeit", String(process.getuid())), { recursive: true });
+  fs.writeFileSync(path.join(basis, "protokoll"), "1\n");
+  fs.mkdirSync(path.join(basis, "erststart-bestaetigt"));
+  return basis;
+}
+
 function starteApache(dir, proxyPort, appPort, { cert, key }) {
   // Bereits auf dem Mac mitgeliefertes Apache, keine Paketinstallation.
   const binary = "/usr/sbin/httpd";
@@ -170,6 +178,7 @@ async function main() {
   assert.equal(process.env.HELMUT_SOURCE_MODE, "off");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-app-direkt-"));
   const appTree = path.join(dir, "checkout");
+  const wartungsBasis = wartungsFixture(dir);
   const originalFetch = globalThis.fetch;
   let app, apache, privat, webAttempts = 0, requests = 0;
   try {
@@ -179,7 +188,8 @@ async function main() {
     const env = {
       NODE_ENV: "production", HELMUT_AUTH_MODE: "accounts", HELMUT_CRAWL_EXECUTOR: "hetzner",
       HELMUT_CANONICAL_HOST: host, HELMUT_PUBLIC_URL: origin, HELMUT_TESTLAUF_KOMMUNIKATION: "gesperrt",
-      HELMUT_MAIL_TRANSPORT: "off", HELMUT_STORE_CACHE_MS: "0", PORT: String(appPort)
+      HELMUT_MAIL_TRANSPORT: "off", HELMUT_STORE_CACHE_MS: "0", PORT: String(appPort),
+      HELMUT_RELEASE_WARTUNG: wartungsBasis
     };
     for (const change of [{ VERCEL: "1" }, { CRON_SECRET: "Test" }, { HELMUT_CRAWL_EXECUTOR: "vercel" },
       { HELMUT_PUBLIC_URL: "https://127.0.0.1/app" }, { HELMUT_CANONICAL_HOST: "fremd.invalid" }]) {

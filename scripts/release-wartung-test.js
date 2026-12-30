@@ -513,6 +513,55 @@ test("abgebrochene GoTrue-Antwort mit HTTP 200 hält nur bei der Mutation den Ar
   assert.equal(f.aktiv().length, 1);
 });
 
+test("Direkteinstieg verweigert ohne Wartungsprotokoll vor listen() den Start", async t => {
+  assert.equal(fs.existsSync("/var/lib/helmut-release"), false,
+    "Test setzt fehlendes Host-Wartungsverzeichnis voraus");
+  const skript = path.join(__dirname, "hetzner-app-direkt.js");
+  const wurzel = path.join(__dirname, "..");
+  for (const [name, modus, extra] of [
+    ["App", [], {}],
+    ["Probe", ["--release-probe"], {}],
+    ["Listener", ["--briefing-betrieb"], { CRON_SECRET: "synthetischer-wartungstest" }]
+  ]) {
+    await t.test(name, async unter => {
+      const port = await new Promise((resolve, reject) => {
+        const probe = http.createServer();
+        probe.once("error", reject);
+        probe.listen(0, "127.0.0.1", () => {
+          const adresse = probe.address();
+          probe.close(() => resolve(adresse.port));
+        });
+      });
+      const env = {
+        ...process.env, NODE_ENV: "production", HELMUT_AUTH_MODE: "accounts",
+        HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_PUBLIC_URL: "https://app.example.invalid",
+        HELMUT_CANONICAL_HOST: "app.example.invalid", HELMUT_MAIL_TRANSPORT: "off",
+        PORT: String(port), ...extra
+      };
+      for (const key of ["HELMUT_RELEASE_WARTUNG", "OPENAI_API_KEY", "VERCEL", "VERCEL_ENV",
+        "VERCEL_URL", "HELMUT_OP03_LOCAL"]) delete env[key];
+      if (modus[0] !== "--briefing-betrieb") delete env.CRON_SECRET;
+      const child = spawn(process.execPath, [skript, ...modus], {
+        cwd: wurzel, env, stdio: ["ignore", "pipe", "pipe"]
+      });
+      unter.after(() => { if (child.exitCode === null) child.kill("SIGKILL"); });
+      let ausgabe = "";
+      child.stdout.on("data", chunk => { ausgabe += chunk; });
+      child.stderr.on("data", chunk => { ausgabe += chunk; });
+      let timer;
+      const ergebnis = await Promise.race([
+        once(child, "exit").then(([code]) => ({ code })),
+        new Promise(resolve => { timer = setTimeout(() => resolve({ lauschte: true }), 2500); })
+      ]);
+      clearTimeout(timer);
+      assert.ok(!ergebnis.lauschte, `${name}: Direkteinstieg lauschte trotz fehlendem Protokoll`);
+      assert.notEqual(ergebnis.code, 0, `${name}: Start ohne Wartungsprotokoll darf nicht gelingen`);
+      assert.match(ausgabe, /Wartungsprotokoll des Hosts fehlt/);
+      assert.doesNotMatch(ausgabe, /lauscht ausschließlich/);
+    });
+  }
+});
+
 const recoveryId = "00000000-0000-4000-8000-000000000001";
 for (const [fall, schreibantwort, erwartet] of [
   ["leerer HTTP-200-Beleg", () => Response.json({}), null],

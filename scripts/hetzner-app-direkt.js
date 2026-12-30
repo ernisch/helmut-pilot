@@ -172,7 +172,7 @@ if (require.main === module) {
       throw Error("Der App-Checkout enthält eine lokale Umgebungsdatei.");
     }
     konfiguration(process.env, briefingBetrieb);
-    wartung.pruefe();
+    if (!wartung.pruefe()) throw Error("Wartungsprotokoll des Hosts fehlt");
     const server = starte(require("../server"), process.env, briefingBetrieb, probe);
     server.once("listening", () => console.log("HELMUT-Dienst lauscht ausschließlich auf IPv4-Loopback."));
     server.on("error", (error) => { console.error("HELMUT-Dienst konnte nicht starten:", error.code || "server-error"); process.exitCode = 1; });
