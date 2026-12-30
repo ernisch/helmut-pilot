@@ -4012,7 +4012,11 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
       leseParlamentsStaende, buendelTageszeilen: tagesansichten === false && storeBereit })),
     !previewMode && storeBereit ? phase(zeiten, "radar", () => withTimeout(radarVeroeffentlichungen.lese(profile, {
       now: jetzt, storage: storageModul
-    }), 2000, "radar-veroeffentlichungen").catch(() => [])) : []
+    }), 2000, "radar-veroeffentlichungen").catch(() => [])) : [],
+    // App-Start: Der Parlamentsstand haengt nicht am Tagespaket und wird daneben gelesen statt danach.
+    // Ein Fehler bleibt im gemerkten Versprechen und trifft den spaeteren Leser wie bisher.
+    !previewMode && tagesansichten === false && storeBereit && parlamentsbelege.brauchtStaende(profile)
+      ? phase(zeiten, "staende", () => leseParlamentsStaende().catch(() => {})) : null
   ]);
   const term = quellenTagesbetrieb.zeiten(jetzt.getTime());
   let stand = paket.briefing;
