@@ -6,6 +6,7 @@
 const A = require("node:assert/strict");
 const { test } = require("node:test");
 const M = require("../lib/helmut/radar-veroeffentlichungen");
+const R = require("../lib/helmut/radarState");
 
 const now = new Date("2026-12-30T12:00:00Z");
 const leer = () => ({ mentions: [], dynamics: [], articles: [],
@@ -95,4 +96,36 @@ test("Quellenauswahl bindet nur zur Profilpartei passende Parteiquellen", async 
   const q = anfragen.find(x => x.has("published_at"));
   A.match(q.get("source_id"), /partei-cdu-direkt-rss/);
   A.doesNotMatch(q.get("source_id"), /partei-spd-direkt-rss|partei-fdp-direkt-rss/);
+});
+
+test("Neues Verarbeitungsdatum erzeugt keine Radar-Frische fuer aeltere amtliche Veroeffentlichung", () => {
+  const now = new Date("2026-12-30T10:00:00Z");
+  const altVeroeffentlicht = "2026-12-29T16:54:00.000Z"; // 29.12. 17:54 Berlin
+  const profil = { id: "mandat-frisch", fullName: "Synthetische Person", party: "CDU" };
+  const url = "https://www.cdu.de/aktuelles/synthetische-aeltere-meldung/";
+  const doc = { id: "rd-cdu-aelter", title: "CDU beschliesst synthetische Linie", url,
+    canonical_url: url, source_type: "party", link_type: "direct", published_at: altVeroeffentlicht };
+  // Der Vorgang wurde am 30.12. neu verarbeitet; veroeffentlicht wurde er am 29.12.
+  const ko = { id: "ko-aelter", vorgang_id: "vg-aelter", status: "neu", understanding_status: "complete",
+    display_title: "CDU beschliesst synthetische Linie", parteien: ["CDU"],
+    created_at: "2026-12-30T08:00:00.000Z", updated_at: "2026-12-30T09:00:00.000Z" };
+  const entscheidung = { knowledge_object_id: ko.id, vorgang_id: ko.vorgang_id, score: 80,
+    matched_features: [{ type: "partei", value: "CDU" }] };
+  const state = R.buildCurrentRadarState({ profile: profil, decisions: [entscheidung],
+    kosById: { [ko.id]: ko }, knowledgeObjects: [ko],
+    sourcesByVorgang: { [ko.vorgang_id]: [doc] }, now });
+  A.equal(state.generatedAt, now.toISOString(), "Rechenzeitpunkt ist heute");
+  A.equal(state.lastUpdated, altVeroeffentlicht, "Inhaltsstand folgt dem amtlichen Veroeffentlichungsdatum");
+  A.equal(state.status, "stale");
+  A.equal(state.anzeige.status, "stale");
+  A.equal(state.anzeige.lastUpdated, altVeroeffentlicht);
+  A.equal(state.environment.party.length, 1);
+
+  // Gegenprobe mit echtem heutigen Veroeffentlichungsdatum: dann und nur dann frisch.
+  const heute = "2026-12-30T08:30:00.000Z";
+  const stateHeute = R.buildCurrentRadarState({ profile: profil, decisions: [entscheidung],
+    kosById: { [ko.id]: ko }, knowledgeObjects: [ko],
+    sourcesByVorgang: { [ko.vorgang_id]: [{ ...doc, id: "rd-cdu-heute", published_at: heute }] }, now });
+  A.equal(stateHeute.lastUpdated, heute);
+  A.equal(stateHeute.status, "fresh");
 });
