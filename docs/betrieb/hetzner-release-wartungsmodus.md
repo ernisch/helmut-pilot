@@ -57,3 +57,5 @@ Der Aufruf schreibt unter `deploy.lock` zuerst `erststart-abbruch-bestaetigt`, �
 Der Abbruch setzt keinen Erststartmarker. Der Timer wartet deshalb weiter auf die Ersteinf체hrung. Erst jetzt kann `--wartung-vorbereiten` einen anderen CI-gr체nen Kopf vorbereiten. Eine mit 채lterem Updater gespeicherte Vorbereitung vor dem ersten Sperren erneut ausf체hren, damit die Worker-Commit-Bindung enthalten ist.
 
 Die lokale Abnahme umfasst reale Node-Prozesse und Loopback f체r die versp채tete HTTP-Wirkung, synthetische persistente Queue-Dateien am Worker-Einstieg und Adapter-Fixtures f체r systemd, Docker und gemeinsame Wechselentscheidungen. Die vorhandene Altversionen-Fixture nutzt separat die persistente DB-Queue. Linux-systemd, Docker, echter Proxy, der erste Altwechsel und produktive Wirkungen bleiben eigenst채ndig abzunehmen.
+
+Die am 30.12.2026 erstellten Einbaunachweise (x64-Zielsystem mit effektiven Units/Drop-ins, lesender Hetzner-Abgleich, Bewertung des Ruhebelegs) stehen in [Einbaunachweise](hetzner-release-wartungsmodus-einbaunachweise-20261230.md).
