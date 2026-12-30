@@ -32,6 +32,7 @@ process.env.VAPID_PRIVATE_KEY = vapidJwk.d;
 process.env.VAPID_SUBJECT = "mailto:push-test@example.invalid";
 
 let events = [], subscriptions = [], fetchCalls = 0, fetchStatus = 201, eventNr = 0, completeFailure = null, reserveFailure = null;
+let fetchStatusByEndpoint = new Map(), removeFailure = null;
 function autoritativer(politicianId, dedupeKey) {
   const passend = events.filter(event => event.politicianId === politicianId && event.dedupeKey === dedupeKey);
   if (!passend.length) return null;
@@ -92,15 +93,21 @@ storage.completePushEvent = async (politicianId, eventId, patch = {}) => {
 };
 storage.getPushSubscriptions = async politicianId => subscriptions.filter(s => s.politicianId === politicianId);
 storage.removePushSubscription = async (politicianId, endpoint) => {
+  if (removeFailure) {
+    const error = new Error("synthetischer Bereinigungsfehler");
+    error.code = removeFailure;
+    throw error;
+  }
   const before = subscriptions.length;
   subscriptions = subscriptions.filter(s => !(s.politicianId === politicianId && s.endpoint === endpoint));
   return { removed: before - subscriptions.length };
 };
 let settings = { briefing: true, lage: true, radar: true, crisis: true, opportunity: true, statement: true };
 accounts.getNotificationSettings = async () => settings;
-globalThis.fetch = async () => {
+globalThis.fetch = async (url) => {
   fetchCalls += 1;
-  return { ok: fetchStatus >= 200 && fetchStatus < 300, status: fetchStatus, text: async () => "stub-fehler" };
+  const status = fetchStatusByEndpoint.has(String(url)) ? fetchStatusByEndpoint.get(String(url)) : fetchStatus;
+  return { ok: status >= 200 && status < 300, status, text: async () => "stub-fehler" };
 };
 
 function abo(politicianId, endpoint) {
@@ -116,6 +123,8 @@ function zuruecksetzen() {
   events = []; subscriptions = []; fetchCalls = 0; fetchStatus = 201; eventNr = 0;
   completeFailure = null;
   reserveFailure = null;
+  fetchStatusByEndpoint = new Map();
+  removeFailure = null;
   settings = { briefing: true, lage: true, radar: true, crisis: true, opportunity: true, statement: true };
 }
 
@@ -271,4 +280,32 @@ test("Speicherausfall bei der Reservierung verhindert den Netzaufruf", async () 
   A.equal(ergebnis.grund, "STORE_WRITE_CONFLICT");
   A.equal(fetchCalls, 0, "ohne dauerhafte Reservierung kein Netzaufruf");
   A.equal(events.length, 0);
+});
+
+test("Bereinigungsfehler bei einem abgelaufenen Abo bricht die uebrigen Abos nicht ab", async () => {
+  zuruecksetzen();
+  const politikerId = "real-mandat-08";
+  const abgelaufen = abo(politikerId, "https://push.example.org/sub-08-alt");
+  const gueltig = abo(politikerId, "https://push.example.org/sub-08-neu");
+  subscriptions.push(abgelaufen, gueltig);
+  fetchStatusByEndpoint.set(abgelaufen.endpoint, 410);
+  fetchStatusByEndpoint.set(gueltig.endpoint, 201);
+  removeFailure = "STORE_WRITE_CONFLICT";
+  const payload = { type: "daily_briefing_ready", title: "Synthetisch", body: "Synthetischer Text", url: "/" };
+  const opts = { dedupeKey: "briefing-push:real-mandat-08:2026-12-30:daily_briefing_ready:abc" };
+  const ergebnis = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.equal(fetchCalls, 2, "beide Abos werden abgefragt");
+  A.equal(ergebnis.ok, true, "das gueltige zweite Abo wurde zugestellt");
+  A.equal(ergebnis.results.length, 2);
+  A.equal(ergebnis.results[0].status, 410);
+  A.equal(ergebnis.results[0].cleanupError, "STORE_WRITE_CONFLICT");
+  A.equal(ergebnis.results[1].status, 201);
+  A.equal(ergebnis.event.reserved, false, "Reservierung wird trotz Bereinigungsfehler abgeschlossen");
+  A.equal(ergebnis.event.delivered, 1);
+  A.equal(ergebnis.event.failed, 1);
+  A.equal(ergebnis.event.results[0].cleanupError, "STORE_WRITE_CONFLICT");
+  const danach = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.deepEqual([danach.ok, danach.skipped], [true, true]);
+  A.equal(danach.reason, "Push wurde bereits versendet.");
+  A.equal(fetchCalls, 2, "kein neuer Netzaufruf nach abgeschlossenem Versuch");
 });
