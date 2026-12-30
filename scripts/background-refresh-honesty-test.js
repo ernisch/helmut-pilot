@@ -71,7 +71,7 @@ function loadClient() {
   };
   const location = new URL(`http://localhost/?politicianId=${mandateA}`);
   const sandbox = {
-    console: { ...console, error: noop }, Intl, Date, Math, JSON, Number, String, Boolean, Array, Object, RegExp, Set, Map, Promise,
+    console: { ...console, error: noop }, AbortController, Intl, Date, Math, JSON, Number, String, Boolean, Array, Object, RegExp, Set, Map, Promise,
     parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent, URL, URLSearchParams,
     setTimeout: () => 0, clearTimeout: noop, setInterval: () => 0, clearInterval: noop,
     requestAnimationFrame: () => 0, cancelAnimationFrame: noop, queueMicrotask: (f) => Promise.resolve().then(f),

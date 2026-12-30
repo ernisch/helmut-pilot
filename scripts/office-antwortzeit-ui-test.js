@@ -20,7 +20,7 @@ const functions = ["loadBriefing", "fetchAuthState", "resolveAllowedActiveId", "
   "isPrivateApi", "assertPrivateMutationAllowed", "bindPrivateResponseBody", "guardPrivateResponse",
   "fetchWithTimeout", "prepareRequestOptions", "needsCsrfToken", "getCsrfToken",
   "decisionEntityId", "isValidDraft", "generateStatementWithBackend", "officeDraftCacheKey",
-  "officeDraftKey", "officeDraftProfileContext", "officeDraftBinding", "officeDraftEntry", "loadOfficeDraftCache",
+  "officeDraftKey", "officeDraftProfileContext", "officeDraftBinding", "officeDraftEntryBinding", "officeDraftEntry", "loadOfficeDraftCache",
   "uiOfficeSelection", "draftProvenanceLabel", "officeCardStatus", "officeDraftFailure", "renderOfficeDraftDetail",
   "officeCreationReady", "confirmOfficeDraftForegroundAccess", "recheckOfficeDraftOnForeground",
   "generateSelectedOfficeDraft", "shareOfficeDraft"];
@@ -54,6 +54,22 @@ function fixture(latencyMs, baseline = false) {
   }
   const response = payload => ({ ok: true, status: 200, headers: new Headers({ "content-type": "application/json" }),
     json: async () => structuredClone(payload), clone() { return response(payload); } });
+  const stalledBodyResponse = (payload, signal) => {
+    const base = response(payload);
+    base.json = () => new Promise((resolve, reject) => {
+      // Ohne Abortsignal bleibt der haengende Antwortkoerper unbegrenzt offen;
+      // nur ein bis nach der JSON-Auswertung aktiver AbortController beendet ihn.
+      if (!signal) return;
+      const fail = () => {
+        const error = new Error("Antwortkoerper abgebrochen");
+        error.name = "AbortError";
+        reject(error);
+      };
+      if (signal?.aborted) { fail(); return; }
+      signal?.addEventListener?.("abort", fail, { once: true });
+    });
+    return base;
+  };
   const authUser = { id: "synthetischer-nutzer", role: "abgeordneter", politicianId: "tenant-offline" };
   const session = { authenticated: true, user: authUser, allowedPoliticians: ["tenant-offline"] };
   const visibilityListeners = [];
@@ -69,7 +85,17 @@ function fixture(latencyMs, baseline = false) {
     isPreviewModeParam: () => false,
     appStartCacheKey: () => "synthetischer-altschlüssel", clearCachedStartPayload: () => "synthetischer-altschlüssel",
     // Synthetischer Startstand, derselbe Profil-/Belegstand bei jeder Antwort.
-    applyStartPayload: ({ profile, briefing }) => { s.profile = profile; s.briefing = briefing; },
+    applyStartPayload: ({ profile, briefing }) => {
+      s.profile = profile; s.briefing = briefing;
+      if (s.startDecisions) s.decisions = s.startDecisions;
+    },
+    clearPrivateMandateState: () => {
+      s.profile = null; s.briefing = null; s.decisions = [];
+      s.officeDrafts = {}; s.officeDraftErrors = {}; s.officeDraftErrorBindings = {};
+      s.officeDraftsGenerating = false; s.officeDraftGeneratingKey = ""; s.officeShareFallbackKey = "";
+      s.selectedOfficeDraft = null; s.officeBriefingTarget = null; s.officeFormatTarget = null;
+      s.officeTopicPool = []; s.officeTopicsExpanded = false;
+    },
     restorePersistedView: () => {}, isProfileEditorView: () => false, loadParliament: () => {},
     radarTagesabruf: null, radarResponse: null,
     rerenderRadar: () => radarViews.push(s.briefing.currentRadarState),
@@ -77,8 +103,9 @@ function fixture(latencyMs, baseline = false) {
       if (type === "visibilitychange") visibilityListeners.push(fn);
     } },
     selectedCommunicationChannel: "press", csrfTokenPromise: null, csrfTokenGeneration: -1,
+    csrfStall: false, csrfBodyStall: false, startBodyStall: false, startDecisions: null,
     previewMode: false, currentView: "office-detail", decisions: [decision],
-    selectedOfficeDraft: { decision, format, text: "" }, officeDrafts: {}, officeDraftErrors: {},
+    selectedOfficeDraft: { decision, format, text: "" }, officeDrafts: {}, officeDraftErrors: {}, officeDraftErrorBindings: {},
     officeDraftsGenerating: false, officeDraftForegroundCheck: null, officeDraftGeneratingKey: "", officeShareFallbackKey: "",
     window: { location: { href: "https://app.example.test/", search: "" }, setTimeout: schedule,
       clearTimeout: id => { timers = timers.filter(timer => timer.id !== id); } },
@@ -96,7 +123,11 @@ function fixture(latencyMs, baseline = false) {
       const requestUrl = new URL(url, s.window.location.href);
       const pathname = requestUrl.pathname;
       const method = options.method || "GET"; requests.push({ pathname, method, mandateId: requestUrl.searchParams.get("politicianId") });
-      if (pathname === "/api/security/csrf" && method === "GET") return Promise.resolve(response({ token: "offline-csrf" }));
+      if (pathname === "/api/security/csrf" && method === "GET") {
+        if (s.csrfStall) return new Promise(() => {});
+        if (s.csrfBodyStall) return Promise.resolve(stalledBodyResponse({ token: "offline-csrf" }, options.signal));
+        return Promise.resolve(response({ token: "offline-csrf" }));
+      }
       if (pathname === "/api/auth/session" && method === "GET") {
         assert.equal(options.cache, "no-store");
         const session = structuredClone(s.sessionResponse);
@@ -110,6 +141,9 @@ function fixture(latencyMs, baseline = false) {
         return new Promise(reply);
       }
       if (pathname === "/api/app/start" && method === "GET") {
+        if (s.startBodyStall) {
+          return Promise.resolve(stalledBodyResponse({ profile: s.startProfile || s.profile, briefing: s.briefing }, options.signal));
+        }
         return Promise.resolve(response({ profile: s.startProfile || s.profile, briefing: s.briefing }));
       }
       if (pathname === "/api/radar/archive" && method === "GET") {
@@ -187,6 +221,169 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     await f.s.generateSelectedOfficeDraft({ userInitiated: false });
     await f.advance(10000);
     assert.equal(f.postCount(), 0); noPublishedDraft(f);
+  });
+  await test("Briefing-Refresh während laufender Büroerzeugung verwirft den Entwurf nicht", async () => {
+    const f = fixture(15000), { pending } = await f.start();
+    await f.advance(1000);
+    const refresh = f.s.loadBriefing();
+    await f.advance(2000);
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.s.officeDraftsGenerating, true);
+    assert.equal(f.s.officeCardStatus(f.decision, f.format), "Wird vorbereitet");
+    await f.advance(15001);
+    await Promise.all([pending, refresh]);
+    assert.equal(f.s.officeDraftEntry(f.decision, f.format)?.text, TEXT);
+    assert.equal(f.saved.length, 1);
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.s.officeDraftsGenerating, false);
+    assert(f.views.at(-1).includes(TEXT));
+  });
+  await test("Refresh mit Logout im zweiten Tab gibt laufenden Entwurf erst nach Sitzungsprüfung frei", async () => {
+    const f = fixture(15000), { pending } = await f.start();
+    await f.advance(12000);
+    f.s.sessionResponse = { authenticated: false };
+    f.s.sessionDelay = 4000;
+    const refresh = f.s.loadBriefing();
+    await f.advance(15001);
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.saved.length, 0);
+    assert.equal(Object.keys(f.s.officeDrafts).length, 0);
+    assert.equal(f.s.officeDraftsGenerating, true);
+    assert(f.views.at(-1).includes("wird vorbereitet"));
+    await f.advance(16001);
+    await Promise.all([pending, refresh]);
+    assert.equal(f.views.at(-1), "Anmeldung");
+    assert.equal(f.s.officeDraftsGenerating, false);
+    noPublishedDraft(f);
+    assert.equal(f.postCount(), 1);
+  });
+  await test("Refresh mit anderem Konto oder anderer Rolle gibt laufenden Entwurf nicht frei", async () => {
+    for (const [label, buildSession] of [
+      ["Konto", session => ({ ...session, user: { ...session.user, id: "synthetischer-anderer" } })],
+      ["Rolle", session => ({ ...session, user: { ...session.user, role: "referent" },
+        profiles: [{ id: "tenant-offline" }] })]
+    ]) {
+      const f = fixture(15000), { pending } = await f.start();
+      await f.advance(12000);
+      f.s.sessionResponse = buildSession(structuredClone(f.s.sessionResponse));
+      f.s.sessionDelay = 4000;
+      const refresh = f.s.loadBriefing();
+      await f.advance(15001);
+      assert.equal(f.saved.length, 0, label);
+      assert.equal(Object.keys(f.s.officeDrafts).length, 0, label);
+      assert.equal(f.s.officeDraftsGenerating, true, label);
+      await f.advance(16001);
+      await Promise.all([pending, refresh]);
+      assert.equal(f.saved.length, 0, label);
+      assert.equal(Object.keys(f.s.officeDrafts).length, 0, label);
+      assert.equal(f.s.officeDraftsGenerating, false, label);
+      noPublishedDraft(f);
+      assert.equal(f.postCount(), 1, label);
+    }
+  });
+  await test("Refresh waehrend Bueroauftrags A uebernimmt Mandat B und gibt B frei", async () => {
+    const f = fixture(15000);
+    const bDecision = { ...f.decision, id: "rec-offline-b", vorgangId: "vorgang-offline-b",
+      knowledgeObjectId: "ko-offline-b", title: "Synthetischer Anlass B" };
+    const b = { id: "tenant-b", communicationStyle: "sachlich" };
+    const base = structuredClone(f.s.sessionResponse);
+    const { pending } = await f.start();
+    await f.advance(1000);
+    f.s.sessionResponse = { ...base,
+      user: { ...base.user, politicianId: b.id },
+      allowedPoliticians: [b.id], profiles: [b] };
+    f.s.startProfile = b;
+    f.s.startDecisions = [bDecision];
+    const refresh = f.s.loadBriefing();
+    await f.advance(1001);
+    assert.equal(f.s.profile?.id, b.id);
+    assert.equal(f.s.activePoliticianId, b.id);
+    assert.equal(f.s.officeDraftsGenerating, false);
+    assert.equal(f.s.selectedOfficeDraft, null);
+    assert.equal(f.s.decisions.length, 1);
+    assert.equal(f.s.decisions[0].id, bDecision.id);
+    await f.advance(15001);
+    await Promise.all([pending, refresh]);
+    noPublishedDraft(f);
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.s.officeDraftsGenerating, false);
+    f.s.selectedOfficeDraft = f.s.uiOfficeSelection(bDecision, f.format);
+    const retry = await f.start();
+    await f.advance(30002);
+    await retry.pending;
+    assert.equal(f.postCount(), 2);
+    assert.equal(f.saved.length, 1);
+    assert.equal(f.s.officeDraftEntry(bDecision, f.format)?.text, TEXT);
+    assert(f.views.at(-1).includes(TEXT));
+  });
+  await test("Hängender CSRF-Abruf führt nach Frist zu sichtbarem Fehler und keinem POST", async () => {
+    const f = fixture(1000);
+    f.s.csrfStall = true;
+    const { pending } = await f.start();
+    await f.advance(12001);
+    await pending;
+    assert.equal(f.postCount(), 0);
+    assert.equal(f.s.officeDraftsGenerating, false);
+    assert.equal(f.s.officeCardStatus(f.decision, f.format), "Erstellung fehlgeschlagen");
+    assert(f.views.at(-1).includes("Der Entwurf konnte nicht erstellt werden"));
+    assert(f.views.at(-1).includes("data-office-generate"));
+    noPublishedDraft(f);
+    f.s.csrfStall = false;
+    const retry = await f.start();
+    await f.advance(13002);
+    await retry.pending;
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.saved.length, 1);
+    assert(f.views.at(-1).includes(TEXT));
+  });
+  await test("Hängender CSRF-Antwortkörper wird nach Frist abgebrochen und erneut versucht", async () => {
+    const f = fixture(1000);
+    f.s.csrfBodyStall = true;
+    const { pending } = await f.start();
+    await f.advance(12001);
+    let settled = false;
+    pending.then(() => { settled = true; }, () => { settled = true; });
+    await flush();
+    assert.equal(settled, true, "CSRF-Antwortkörper muss nach Ablauf der Frist abbrechen");
+    await pending;
+    assert.equal(f.postCount(), 0);
+    assert.equal(f.s.officeDraftsGenerating, false);
+    assert.equal(f.s.officeCardStatus(f.decision, f.format), "Erstellung fehlgeschlagen");
+    assert(f.views.at(-1).includes("Der Entwurf konnte nicht erstellt werden"));
+    assert(f.views.at(-1).includes("data-office-generate"));
+    noPublishedDraft(f);
+    f.s.csrfBodyStall = false;
+    const retry = await f.start();
+    await f.advance(13002);
+    await retry.pending;
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.saved.length, 1);
+    assert(f.views.at(-1).includes(TEXT));
+  });
+  await test("Hängender App-Start-Antwortkörper blockiert den bezahlten Entwurf nicht dauerhaft", async () => {
+    const f = fixture(3000);
+    const { pending } = await f.start();
+    await f.advance(2000);
+    f.s.startBodyStall = true;
+    const refresh = f.s.loadBriefing().then(() => null, error => error);
+    await f.advance(3000);
+    let settled = false;
+    pending.then(() => { settled = true; }, () => { settled = true; });
+    await flush();
+    assert.equal(settled, false);
+    assert.equal(f.s.officeDraftsGenerating, true);
+    assert.equal(f.saved.length, 0);
+    await f.advance(27001);
+    await flush();
+    assert.equal(settled, true, "App-Start-Frist muss den Antwortkörper nach 25s abbrechen");
+    await pending;
+    const refreshError = await refresh;
+    assert.equal(refreshError?.name, "AbortError");
+    assert.equal(f.s.officeDraftsGenerating, false);
+    assert.equal(f.saved.length, 1);
+    assert.equal(f.s.officeDraftEntry(f.decision, f.format)?.text, TEXT);
+    assert.equal(f.postCount(), 1);
+    assert(f.views.at(-1).includes(TEXT));
   });
   await test("Negativkontrolle: Alter 12s-Client verwirft die erfolgreiche 15s-Antwort", async () => {
     const f = fixture(15000, true), { pending } = await f.start();
@@ -428,6 +625,18 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     await f.advance(12001);
     assert.match((await outcome).error.message, /Zeitüberschreitung/);
     await f.advance(15001); assert.equal(f.completed(), 1); assert.equal(f.postCount(), 1); noPublishedDraft(f);
+  });
+  await test("Entfernter Anlass zeigt im Detail nur Verfuegbarkeitshinweis und Rueckweg", async () => {
+    const f = fixture(1000);
+    f.s.officeDraftErrors[f.s.officeDraftKey(f.decision, f.format)] = "anlass-nicht-verfuegbar";
+    f.s.selectedOfficeDraft = f.s.uiOfficeSelection(f.decision, f.format);
+    const html = f.s.renderOfficeDraftDetail();
+    assert(html.includes("Dieses Thema ist nicht mehr verfügbar. Deshalb gibt es dazu keinen Entwurf."));
+    assert(html.includes("data-office-back"));
+    assert(!html.includes("data-office-generate"));
+    assert(!html.includes("data-office-choose"));
+    assert(!html.includes("buero-detail-sources"));
+    assert(!html.includes(f.decision.sources[0].url));
   });
   console.log(`${passed}/${passed} Buero-Antwortzeit-UI-Gruppen bestanden. Nur virtuelle Zeit, kein externes Netz.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
