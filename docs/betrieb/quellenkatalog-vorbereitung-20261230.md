@@ -223,3 +223,119 @@ Alle über `node scripts/lokal.js`, rein lokal und ohne Production-Zugriff:
   `profileId`, `message`, `profiles` und `paths` werden nicht übernommen.
   Die konkreten Schlüssel und der dritte Code bleiben bis zu diesem
   geschützten Lesebeleg offen und werden nicht geraten.
+
+## 9 · Befunde aus dem geschützten Lesebeleg (30.12.2026)
+
+Bereinigtes Ergebnis des Admin-Lesewegs, ohne Profilfelder: genau drei
+`level: "fehler"`-Befunde — `pflichtklasse_fehlt` auf `brandenburg-basis`
+(`drucksachen`, `schriftliche_anfragen`), danach zweimal
+`bedarfszuordnung_fehlt` für `regional-brandenburg` und
+`regionalpaket:brandenburg`. Daraus folgt keine Freigabe für Aktivierung.
+
+### 9.1 `pflichtklasse_fehlt` auf `brandenburg-basis` (drucksachen, schriftliche_anfragen)
+
+Lokal reproduzierbare Ursache (Modell-/Methoden-Drift, nicht fehlender Weg):
+
+- Der vorbereitete amtliche Pfad `rp-bb-plenum` stammt aus
+  `seeds/landesmodule-quellen.js` und trägt dort die In-Memory-Methode
+  `opendata_xml` mit `covers = [plenum, drucksachen, schriftliche_anfragen,
+  gesetzgebung]`. Der Seed-Generator `generate-landesmodul-seed.js` bildet
+  `opendata_xml`/`api_xml` auf die DB-Methode `structured_download` ab; die
+  DB-Spalte erlaubt nur `rss`, `api`, `html`, `googlenews_search`,
+  `structured_download`.
+- `paket-vollstaendigkeit.buildCompletenessModel()` liefert den erwarteten
+  Pfad weiterhin mit `method: "opendata_xml"`. `buildBetriebsabdeckung()`
+  verwirft bei `actual.method !== expected.method` die Policy des Pfades
+  (`configurationDrift`). Der reale DB-Eintrag trägt keine
+  `coverage_classes` (die Tabelle hat keine solche Spalte); dadurch fallen
+  die vier Klassen von `rp-bb-plenum` als Beleg aus. Andere Wege in
+  `brandenburg-basis` decken `plenum` und `gesetzgebung`, aber nicht
+  `drucksachen`/`schriftliche_anfragen`; genau diese zwei Klassen werden
+  gemeldet.
+- Lokale synthetische Nachstellung mit produktionsähnlichem Katalog (sieben
+  `prepared`-Pakete und `rp-bb-havel-amtsblatt` fehlen, synthetisches
+  Brandenburg-Landtagsprofil, `rp-bb-plenum` als `healthy/auto`-Zeile mit
+  DB-Methode `structured_download`): `configurationDrift = ["rp-bb-plenum"]`,
+  `brandenburg-basis.missingClasses = ["drucksachen","schriftliche_anfragen"]`,
+  `pflichtklasse_fehlt` auf `brandenburg-basis`. Keine Profildaten, keine
+  Production-Schreibung.
+- Mögliche Korrektur (nicht angewendet, eigener Katalogschritt): Methode in
+  Completeness-/Policy-Pfaden genauso normalisieren wie im DB-Seed oder
+  beim Drift-Vergleich normalisiert vergleichen; Regression mit
+  `seed-drift-test`, `paketvollstaendigkeit-test` und
+  `abdeckungspruefung-test` plus rotem Nachweis.
+
+Vorbereiteter amtlicher Weg, Rechte, Attribution, Serie und Rückweg:
+
+- **Weg:** `rp-bb-plenum` (`legacy_source_id=bb-plenum`, Herausgeber
+  `publisher-parlamentsdokumentation.brandenburg.de`, URL
+  `https://www.parlamentsdokumentation.brandenburg.de/opendata/exportWP8.xml`,
+  Methode `structured_download`, Parser `pardok-xml`, Priorität 60,
+  `max_items=16`, `is_critical=true`, Paket `brandenburg-basis`). Eine
+  Rohquelle deckt vier Klassen; sie wird nicht je Klasse doppelt abgerufen.
+  Lokal steht der Seed auf `needs_review/manual`; nach bereinigtem Aggregat
+  ist die Production-Zeile am 30.12. 01:29 Berlin `healthy/auto` aktiviert
+  worden (nach Manifestabschluss, erster regulärer Plan 31.12.), ohne
+  bisherigen Manifestauftrag.
+- **Nutzungsrechte:** GovData weist den WP8-Export als amtliches Werk nach
+  § 5 Abs. 1 UrhG aus; der Datensatz wird täglich aktualisiert. Die
+  `robots.txt` enthält die ausdrückliche Ausnahme `Allow: /opendata/` vor
+  `Disallow: /`, gebunden an den Exportpfad. Verlinkte PDF-Dokumente werden
+  nur referenziert; automatischer PDF-Abruf und Textübernahme brauchen einen
+  separaten Download- und Rechtenachweis. Die RSS-Familien auf
+  `landtag.brandenburg.de` liegen außerhalb der Ausnahme und bleiben ohne
+  belegte kommerzielle Textrechte gesperrt.
+- **Attribution:** Der amtliche Datensatz ist als amtliches Werk ausgewiesen;
+  im WP8-Ausgabebeleg sind lokal nur `datensatzUrl` und `begrenzt` gesetzt.
+  Eine explizite Lizenz-/Herausgeber-/Bearbeitungskennzeichnung wie beim
+  Berliner PARDOK-Beleg (`lizenzUrl`, `herausgeber`, `bearbeitung`) ist für
+  WP8 noch nicht verdrahtet bzw. belegt und vor kommerzieller Textausgabe
+  separat zu klären.
+- **Serien-/Zuordnungsfähigkeit:** `brandenburg-wp8-serienstand.js` prüft
+  XML-Struktur, Dokumenttitel (optional, max. 500 Zeichen), Hash und
+  Originalverweise; `landesfakten-abruf.serienProfilGeeignet` bindet
+  `rp-bb-plenum` an Brandenburger Landtagsmandate der WP8. Der Leser ist auf
+  sieben Berliner Tage und 60 Dokumente begrenzt und erscheint nur im
+  Lage-Kontext (nicht Radar/Briefing). Lokal grün:
+  `brandenburg-wp8-serienstand-test`, `parlamentsbelege-produkt-test` 37/37;
+  die SQL-Migrationsprüfung ist im Beleg
+  [Offene Originalwege](offene-originalwege-20261212.md) mit 10/10
+  dokumentiert; `landesfakten-abruf-test` ist in dieser Umgebung ohne
+  `pdfjs-dist` blockiert.
+- **Aktivierung/Rückweg:** Im Repo existiert für Brandenburg kein eigenes
+  Aktivierungs-SQL wie die Berliner Aktivierungsskripte; Berliner
+  Aktivierungsregeln verlangen ausdrücklich, dass `brandenburg-basis` und
+  `rp-bb-*` unverändert vorbereitet/inaktiv bleiben. Die WP8-Lesepfad-
+  Migration `20261212190000_brandenburg_wp8_lesepfad.sql` hat einen
+  Rollback, der nur die Lesefunktionen entfernt; die Titel-Folgemigration
+  `20261230120000_brandenburg_wp8_titel.sql` hat einen Rollback auf die alte
+  Funktion. Vor einem Titel-Rückweg ist die WP8-Quelle bzw. der Auftrag
+  geordnet zu deaktivieren; ein Mischbestand sperrt mit dem Altleser fail
+  closed bis zur erneuten Folgemigration. Für einen Katalog-Rückweg wären
+  die Vorwerte (`status`, `activation_mode`, Paketstatus) guardgesichert
+  wiederherzustellen; beides ist nicht angewendet.
+
+### 9.2 `bedarfszuordnung_fehlt`: `regional-brandenburg` und `regionalpaket:brandenburg`
+
+- `regional-brandenburg` entsteht in `buildAbdeckungspruefung()` aus dem
+  angeforderten Paketschlüssel, der im installierten Katalog fehlt
+  (`keys.filter(key => !packageByKey.has(key))`); die Paketzeile gehört zu
+  den sieben in Production fehlenden `prepared`-Paketen.
+- `regionalpaket:brandenburg` entsteht separat in
+  `profile-packages.resolveProfilePackages()`: `missingRegionalPackages` wird
+  gesetzt, sobald regionaler Bedarf besteht und das angeforderte
+  Regionalpaket nicht `regional-niedersachsen` ist. Die Bedingung prüft
+  weder Paketexistenz noch -status noch vorhandene Wege. Sie ist damit ein
+  bewusstes Signal für fehlende wirksame Regionalversorgung und in
+  `regionaler-profilbezug-test.js`, `fach-parteiquellen-test.js`,
+  `abdeckungspruefung-test.js` und `berlin-neutralitaet-test.js` als
+  erwartetes Verhalten festgeschrieben.
+- **Bewertung:** Kein versehentlicher Code-Doppler, aber im aktuellen
+  Katalogzustand beschreiben beide Befunde dieselbe zugrunde liegende Lücke
+  auf zwei Ebenen (fehlende konkrete Paketzeile plus generischer
+  Wirksamkeitsplatzhalter). Nach Einspielung der Paketzeilen (Block A)
+  entfällt `regional-brandenburg`, während `regionalpaket:brandenburg`
+  wegen der starren Niedersachsen-Ausnahme bestehen bleibt; eine spätere
+  echte Regionalversorgung müsste den Platzhalter ausdrücklich nachführen.
+  Eine Änderung daran wäre eine eigene Produkt-/Testentscheidung und nicht
+  Teil dieses Auftrags.
