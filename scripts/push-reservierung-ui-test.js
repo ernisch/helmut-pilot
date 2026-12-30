@@ -12,7 +12,7 @@ const { test, after } = require("node:test");
 
 const ROOT = path.join(__dirname, "..");
 const DATA = path.join(ROOT, ".helmut-data");
-const ids = ["real-push-reserve-a", "real-push-reserve-b", "real-push-reserve-c"];
+const ids = ["real-push-reserve-a", "real-push-reserve-b", "real-push-reserve-c", "real-push-reserve-d"];
 const dateien = ids.map(id => path.join(DATA, `p-${id}.json`));
 const sicherung = new Map(dateien.map(file => [file, fs.existsSync(file) ? fs.readFileSync(file) : null]));
 after(() => {
@@ -140,4 +140,27 @@ test("Transport angenommen, Abschlussquittung fehlgeschlagen, Neustart: kein Dop
   const nachher = await storage.readStore(`p-${id}`, { fresh: true });
   A.equal((nachher.pushEvents || []).length, 1);
   A.equal(nachher.pushEvents[0].reserved, true);
+});
+
+test("Zwei parallele Push-Aufrufe erzeugen genau einen Netzaufruf und einen Versuchsbeleg", async () => {
+  const id = ids[3];
+  delete require.cache[require.resolve("../lib/helmut/storage")];
+  delete require.cache[require.resolve("../lib/helmut/push")];
+  const freshStorage = require("../lib/helmut/storage");
+  const freshPush = require("../lib/helmut/push");
+  await freshStorage.savePushSubscription(id, abo(id), { userAgent: "synthetic-parallel" });
+  const payload = { type: "daily_briefing_ready", title: "Synthetisch parallel", body: "Text", url: "/" };
+  const dedupeKey = "briefing-push:parallel:2026-12-30:x:y";
+  fetchCalls = 0;
+  const [eins, zwei] = await Promise.all([
+    freshPush.sendPushToPolitician(id, payload, { dedupeKey }),
+    freshPush.sendPushToPolitician(id, payload, { dedupeKey })
+  ]);
+  A.equal(fetchCalls, 1, "genau ein paralleler Netzaufruf");
+  A.equal([eins, zwei].filter(r => r.ok).length, 1);
+  A.equal([eins, zwei].filter(r => r.skipped).length, 1);
+  const store = await freshStorage.readStore(`p-${id}`, { fresh: true });
+  A.equal((store.pushEvents || []).length, 1);
+  A.equal(store.pushEvents[0].delivered, 1);
+  A.equal(store.pushEvents[0].reserved, false);
 });

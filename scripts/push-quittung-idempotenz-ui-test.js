@@ -30,7 +30,7 @@ process.env.VAPID_PUBLIC_KEY = Buffer.concat([Buffer.from([4]),
 process.env.VAPID_PRIVATE_KEY = vapidJwk.d;
 process.env.VAPID_SUBJECT = "mailto:push-test@example.invalid";
 
-let events = [], subscriptions = [], fetchCalls = 0, fetchStatus = 201, eventNr = 0, completeFailure = null;
+let events = [], subscriptions = [], fetchCalls = 0, fetchStatus = 201, eventNr = 0, completeFailure = null, reserveFailure = null;
 storage.getPushEventByDedupeKey = async (politicianId, dedupeKey) =>
   events.find(event => event.politicianId === politicianId && event.dedupeKey === dedupeKey) || null;
 storage.savePushEvent = async event => {
@@ -39,6 +39,11 @@ storage.savePushEvent = async event => {
   return entry;
 };
 storage.reservePushEvent = async event => {
+  if (reserveFailure) {
+    const error = new Error("synthetischer Reservierungsfehler");
+    error.code = reserveFailure;
+    throw error;
+  }
   const vorhanden = event.dedupeKey
     ? events.find(item => item.politicianId === event.politicianId && item.dedupeKey === event.dedupeKey)
     : null;
@@ -93,6 +98,7 @@ const push = require("../lib/helmut/push");
 function zuruecksetzen() {
   events = []; subscriptions = []; fetchCalls = 0; fetchStatus = 201; eventNr = 0;
   completeFailure = null;
+  reserveFailure = null;
   settings = { briefing: true, lage: true, radar: true, crisis: true, opportunity: true, statement: true };
 }
 
@@ -232,4 +238,20 @@ test("Transport angenommen, Abschlussquittung fehlgeschlagen: naechster Aufruf s
   A.doesNotMatch(danach.reason, /bereits versendet/);
   A.equal(fetchCalls, 1);
   A.equal(events.length, 1);
+});
+
+test("Speicherausfall bei der Reservierung verhindert den Netzaufruf", async () => {
+  zuruecksetzen();
+  const politikerId = "real-mandat-07";
+  subscriptions.push(abo(politikerId, "https://push.example.org/sub-07"));
+  reserveFailure = "STORE_WRITE_CONFLICT";
+  const payload = { type: "daily_briefing_ready", title: "Synthetisch", body: "Synthetischer Text", url: "/" };
+  const opts = { dedupeKey: "briefing-push:real-mandat-07:2026-12-30:daily_briefing_ready:abc" };
+  const ergebnis = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.equal(ergebnis.ok, false);
+  A.equal(ergebnis.skipped, true);
+  A.equal(ergebnis.reason, "push-versuch-nicht-reserviert");
+  A.equal(ergebnis.grund, "STORE_WRITE_CONFLICT");
+  A.equal(fetchCalls, 0, "ohne dauerhafte Reservierung kein Netzaufruf");
+  A.equal(events.length, 0);
 });

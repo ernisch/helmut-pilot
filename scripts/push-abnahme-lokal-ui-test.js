@@ -240,6 +240,30 @@ test("Reguläres Briefing sendet einmal; Klick aus offenem Tab und Kaltstart öf
   A.deepEqual(sw.opened, [ziel.href]);
 });
 
+test("Lage- und generische Push-Ziele behalten ihr bisheriges Verhalten", async () => {
+  zuruecksetzen();
+  const politikerId = "real-mandat-01";
+  const sub = abo(politikerId);
+  subscriptions.push(sub.entry);
+  const lage = await push.sendLageChangePush({
+    status: "changed", topChange: { title: "Synthetische Lageänderung", url: "https://example.test/lage/1" }
+  }, { id: politikerId });
+  A.equal(lage.ok, true);
+  A.equal(fetchCalls.length, 1);
+  const lagePayload = entschluesseln(fetchCalls[0].body, sub);
+  A.equal(lagePayload.url, "/", "Lage-Push verspricht keine vom Client ignorierte Ansicht");
+  A.equal(lagePayload.type, "reaction_recommended");
+
+  const vorher = fetchCalls.length;
+  const generisch = await push.sendPushToPolitician(politikerId,
+    { type: "daily_briefing_ready", title: "Synthetischer Test-Push", body: "Text", url: "/" },
+    { dedupeKey: "briefing-push:real-mandat-01:2026-12-30:daily_briefing_ready:generic" });
+  A.equal(generisch.ok, true);
+  A.equal(fetchCalls.length, vorher + 1);
+  const generischPayload = entschluesseln(fetchCalls.at(-1).body, sub);
+  A.equal(generischPayload.url, "/", "generisches Push-Ziel bleibt unveraendert");
+});
+
 test("Teilstand löst keinen Push aus; vollständiges Paket sendet auch bei Wiederholung nur einmal", async () => {
   zuruecksetzen();
   const S = require("../lib/helmut/storage");
