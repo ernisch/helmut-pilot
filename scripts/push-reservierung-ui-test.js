@@ -12,7 +12,8 @@ const { test, after } = require("node:test");
 
 const ROOT = path.join(__dirname, "..");
 const DATA = path.join(ROOT, ".helmut-data");
-const ids = ["real-push-reserve-a", "real-push-reserve-b", "real-push-reserve-c", "real-push-reserve-d"];
+const ids = ["real-push-reserve-a", "real-push-reserve-b", "real-push-reserve-c", "real-push-reserve-d",
+  "real-push-reserve-e", "real-push-reserve-f"];
 const dateien = ids.map(id => path.join(DATA, `p-${id}.json`));
 const sicherung = new Map(dateien.map(file => [file, fs.existsSync(file) ? fs.readFileSync(file) : null]));
 after(() => {
@@ -163,4 +164,65 @@ test("Zwei parallele Push-Aufrufe erzeugen genau einen Netzaufruf und einen Vers
   A.equal((store.pushEvents || []).length, 1);
   A.equal(store.pushEvents[0].delivered, 1);
   A.equal(store.pushEvents[0].reserved, false);
+});
+
+test("Alt-Doppelbelege: vorhandener Versuch hat Vorrang vor spaeterem Skip", async () => {
+  const id = ids[4];
+  const dedupeKey = "briefing-push:legacy-dupes:2026-12-30:x:y";
+  const versuch = await storage.savePushEvent({ id: "push-event-legacy-attempt", politicianId: id, dedupeKey,
+    type: "daily_briefing_ready", title: "Synthetisch", body: "Text",
+    delivered: 1, failed: 0, skipped: false, results: [{ ok: true, status: 201, error: "" }] });
+  // Ein spaeter geschriebener Skip liegt in der Liste vorn, darf den Versuch aber nicht verdraengen.
+  await storage.savePushEvent({ id: "push-event-legacy-skip", politicianId: id, dedupeKey,
+    type: "daily_briefing_ready", title: "Synthetisch", body: "Text",
+    delivered: 0, failed: 0, skipped: true, reason: "Keine Push-Abonnements vorhanden.", results: [] });
+  const autoritativ = await storage.getPushEventByDedupeKey(id, dedupeKey);
+  A.equal(autoritativ.id, versuch.id);
+  const reservierung = await storage.reservePushEvent({ politicianId: id, dedupeKey,
+    type: "daily_briefing_ready", title: "Synthetisch", body: "Text" });
+  A.equal(reservierung.ok, false);
+  A.equal(reservierung.event.id, versuch.id);
+  const skip = await storage.recordPushSkipEvent({ politicianId: id, dedupeKey,
+    type: "daily_briefing_ready", title: "Synthetisch", body: "Text",
+    reason: "Keine Push-Abonnements vorhanden." });
+  A.equal(skip.event.id, versuch.id);
+  const store = await storage.readStore(`p-${id}`, { fresh: true });
+  A.equal((store.pushEvents || []).length, 2, "kein weiterer Skip ergaenzt");
+});
+
+test("Race: A sieht kein Abo, B reserviert und sendet, A schreibt keinen Skip darueber", async () => {
+  const id = ids[5];
+  const dedupeKey = "briefing-push:race-skip:2026-12-30:x:y";
+  delete require.cache[require.resolve("../lib/helmut/storage")];
+  delete require.cache[require.resolve("../lib/helmut/push")];
+  const freshStorage = require("../lib/helmut/storage");
+  const subscription = abo(id);
+  const originalGetPushSubscriptions = freshStorage.getPushSubscriptions;
+  let aufrufe = 0, freigebenA;
+  const gate = new Promise(resolve => { freigebenA = resolve; });
+  freshStorage.getPushSubscriptions = async () => {
+    aufrufe += 1;
+    if (aufrufe === 1) { await gate; return []; }
+    return [{ politicianId: id, endpoint: subscription.endpoint, active: true, subscription }];
+  };
+  const racePush = require("../lib/helmut/push");
+  const payload = { type: "daily_briefing_ready", title: "Synthetisch Race", body: "Text", url: "/" };
+  const opts = { dedupeKey };
+  fetchCalls = 0;
+  const laufA = racePush.sendPushToPolitician(id, payload, opts);
+  while (aufrufe < 1) await new Promise(resolve => setTimeout(resolve, 0));
+  const laufB = await racePush.sendPushToPolitician(id, payload, opts);
+  A.equal(laufB.ok, true);
+  A.equal(fetchCalls, 1, "B sendet genau einmal");
+  freigebenA();
+  const ergebnisA = await laufA;
+  A.equal(ergebnisA.ok, true, "A meldet den vorhandenen Versand, keinen Skip-Erfolg");
+  A.equal(ergebnisA.skipped, true);
+  A.equal(ergebnisA.reason, "Push wurde bereits versendet.");
+  A.equal(fetchCalls, 1, "A loest keinen weiteren Netzaufruf aus");
+  freshStorage.getPushSubscriptions = originalGetPushSubscriptions;
+  const store = await freshStorage.readStore(`p-${id}`, { fresh: true });
+  A.equal((store.pushEvents || []).length, 1, "A legt keinen Skip vor den Versuch");
+  A.equal(store.pushEvents[0].delivered, 1);
+  A.equal(store.pushEvents[0].skipped, false);
 });

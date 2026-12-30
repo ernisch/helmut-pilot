@@ -12,6 +12,7 @@ const original = {
   storage: {
     getPushEventByDedupeKey: storage.getPushEventByDedupeKey,
     savePushEvent: storage.savePushEvent,
+    recordPushSkipEvent: storage.recordPushSkipEvent,
     reservePushEvent: storage.reservePushEvent,
     completePushEvent: storage.completePushEvent,
     getPushSubscriptions: storage.getPushSubscriptions,
@@ -31,12 +32,30 @@ process.env.VAPID_PRIVATE_KEY = vapidJwk.d;
 process.env.VAPID_SUBJECT = "mailto:push-test@example.invalid";
 
 let events = [], subscriptions = [], fetchCalls = 0, fetchStatus = 201, eventNr = 0, completeFailure = null, reserveFailure = null;
-storage.getPushEventByDedupeKey = async (politicianId, dedupeKey) =>
-  events.find(event => event.politicianId === politicianId && event.dedupeKey === dedupeKey) || null;
+function autoritativer(politicianId, dedupeKey) {
+  const passend = events.filter(event => event.politicianId === politicianId && event.dedupeKey === dedupeKey);
+  if (!passend.length) return null;
+  const versuche = passend.filter(event =>
+    Number(event.delivered) > 0 || Number(event.failed) > 0 || event.skipped !== true || event.reserved === true);
+  if (!versuche.length) return passend[0];
+  return versuche.find(event => Number(event.delivered) > 0) || versuche[0];
+}
+storage.getPushEventByDedupeKey = async (politicianId, dedupeKey) => autoritativer(politicianId, dedupeKey);
 storage.savePushEvent = async event => {
   const entry = { id: `push-event-test-${++eventNr}`, createdAt: new Date().toISOString(), ...event };
   events.unshift(entry);
   return entry;
+};
+storage.recordPushSkipEvent = async event => {
+  const vorhanden = event.dedupeKey ? autoritativer(event.politicianId, event.dedupeKey) : null;
+  if (vorhanden) return { vorhanden: true, event: structuredClone(vorhanden) };
+  const now = new Date().toISOString();
+  const entry = { id: `push-event-test-${++eventNr}`, createdAt: now, politicianId: event.politicianId,
+    dedupeKey: event.dedupeKey || "", type: event.type || "push", title: event.title, body: event.body,
+    delivered: 0, failed: 0, skipped: true,
+    reason: event.reason || "Keine Push-Abonnements vorhanden.", results: [] };
+  events.unshift(entry);
+  return { vorhanden: false, event: structuredClone(entry) };
 };
 storage.reservePushEvent = async event => {
   if (reserveFailure) {
@@ -44,9 +63,7 @@ storage.reservePushEvent = async event => {
     error.code = reserveFailure;
     throw error;
   }
-  const vorhanden = event.dedupeKey
-    ? events.find(item => item.politicianId === event.politicianId && item.dedupeKey === event.dedupeKey)
-    : null;
+  const vorhanden = event.dedupeKey ? autoritativer(event.politicianId, event.dedupeKey) : null;
   if (vorhanden && (Number(vorhanden.delivered) > 0 || Number(vorhanden.failed) > 0 || vorhanden.skipped !== true))
     return { ok: false, event: structuredClone(vorhanden) };
   const id = vorhanden?.id || `push-event-test-${++eventNr}`;
