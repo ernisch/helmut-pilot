@@ -85,9 +85,27 @@ test("gleichzeitige Suchen teilen einen Ladevorgang, die Ablage erspart spätere
 test("Störung ist nie ein leeres Ergebnis", async () => {
   const lies = opt => { const o = ordner(); return G.erstelleBestand({ ordner: o, now: () => JETZT, stunden: 12, minJeStunde: 1, ...netz(opt) }).lies().finally(() => fs.rmSync(o, { recursive: true, force: true })); };
   await assert.rejects(lies({ kaputt: () => true }), /unvollstaendig/);
-  await assert.rejects(lies({ fehlt: () => true }), /unvollstaendig/);
+  await assert.rejects(lies({ fehlt: () => true }), /veraltet/);
   await assert.rejects(lies({ fehlt: n => /^2027010511/.test(n) }), /veraltet/);
   assert.equal((await lies({ fehlt: n => /^202701050[34]00/.test(n) })).da, 46, "einzelne Lücken sind erlaubt");
+});
+test("Ein Ausfall von GDELT endet nach wenigen Abrufen und ruht, danach geht es weiter", async () => {
+  for (const art of ["kaputt", "fehlt"]) {
+    let zeit = JETZT, gestoert = true;
+    const o = ordner(), n = netz({ [art]: () => gestoert }), b = G.erstelleBestand({ ordner: o, now: () => zeit, minJeStunde: 1, ...n });
+    await Promise.all([1, 2, 3].map(() => assert.rejects(b.lies(), /gdelt-bestand/)));
+    assert(n.abrufe.length <= 4 * 4 * 3, `${art}: ${n.abrufe.length} Abrufe`);
+    const bisher = n.abrufe.length;
+    await assert.rejects(b.lies(), /gdelt-bestand/);
+    assert.equal(n.abrufe.length, bisher, "in der Pause kein weiterer Abruf");
+    gestoert = false; zeit += 11 * 60000;
+    assert.equal((await b.lies()).soll, 288);
+    fs.rmSync(o, { recursive: true });
+  }
+  // Fällt der Dienst erst nach den jüngsten Dateien aus, endet das Laden ebenfalls früh.
+  const o = ordner(), n = netz({ kaputt: name => !/^20270105(?:11|10[345])/.test(name) }), b = G.erstelleBestand({ ordner: o, now: () => JETZT, minJeStunde: 1, ...n });
+  await assert.rejects(b.lies(), /unvollstaendig/); assert(n.abrufe.length < 300, String(n.abrufe.length));
+  fs.rmSync(o, { recursive: true });
 });
 test("Geändertes Dateiformat und auffällig wenige Artikel sind eine Störung", async () => {
   const zeile = (o, url) => JSON.stringify({ lang: "de", title: "Rente", url, ...o });

@@ -430,7 +430,8 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     const jetzt = new Date(uhr.now());
     const tag = require("../../lib/helmut/quellen-tagesbetrieb").betriebstag(jetzt.getTime())?.tag
       || jetzt.toISOString().slice(0, 10);
-    const art = url.origin === GOOGLE ? "google" : url.origin === AZURE ? "modell" :
+    const gdelt = url.origin === "https://data.gdeltproject.org" && methode === "GET" && /^\/gdeltv3\/gal\/\d{14}\.gal\.json\.gz$/.test(url.pathname);
+    const art = gdelt ? "gdelt" : url.origin === GOOGLE ? "google" : url.origin === AZURE ? "modell" :
       url.origin === BT && url.pathname.startsWith("/resource/") ? "original" : "sonstige";
     const key = tag + "|" + art;
     zaehler.set(key, (zaehler.get(key) || 0) + 1);
@@ -441,7 +442,13 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     // Transportzeit des beobachteten Medienmixes ist eine explizite Annahme.
     // Azure-Abnahmen verwenden im Fachlauf einen festen Takt. Die echte
     // Anbieterlatenz wird am Vermittler gemessen und verändert keinen Prompt.
-    uhr.setze(uhr.now() + (art === "google" ? 2000 : art === "modell" ? (azure ? 10000 : 2000) : 1000));
+    // Die Überschriftenliste besteht aus vielen kleinen Dateien, die gleichzeitig laden. Ganze Sekunden, weil die Datenbankuhr nur diese kennt.
+    uhr.setze(uhr.now() + (gdelt ? (zaehler.get(key) % 200 ? 0 : 1000) : art === "google" ? 2000 : art === "modell" ? (azure ? 10000 : 2000) : 1000));
+    // Wie im Original gibt es nicht zu jeder Minute eine Datei. Die Meldungen treffen keine Suche.
+    if (gdelt) return /(?:00|15|30|45)00\.gal/.test(url.pathname)
+      ? { type: "application/gzip", body: require("node:zlib").gzipSync(Array.from({ length: 30 }, (_, i) =>
+        JSON.stringify({ lang: "de", title: `Synthetische Wettermeldung ${i}`, url: `https://nachrichten.fixture.invalid${url.pathname}/${i}` })).join("\n")) }
+      : { status: 404, body: "" };
     if (pilotMorgenTeilfeed && tag === "2026-12-15" && methode === "GET" && url.href === hib) {
       // Eine Fehlerseite mit erfolgreichem Transport lässt den zweiten Feed
       // erreichen und prüft das Bündel ohne einen vorgeschalteten Providerstopp.
