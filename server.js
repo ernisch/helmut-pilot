@@ -4004,14 +4004,14 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   const radarVeroeffentlichungen = require("./lib/helmut/radar-veroeffentlichungen");
   const parlamentsbelege = require("./lib/helmut/parlamentsbelege-produkt");
   const storeBereit = v3StoreReady();
-  // Derselbe frisch gelesene amtliche Stand fuer alle Belegpruefungen dieses Abrufs.
-  let parlamentsStaende;
-  const leseParlamentsStaende = () => parlamentsStaende ??= parlamentsbelege.leseStaende({ now: () => jetzt.getTime() });
-  const paketLesung = phase(zeiten, "paket", () => tagespaket.lese({ userId: politicianId, profile, storage: storageModul, now: jetzt, zeiten,
-    leseParlamentsStaende, buendelTageszeilen: tagesansichten === false && storeBereit }));
-  // Fehlt eine Zusatzliste, sagt die Antwort das: Die App laedt sie dann nach, statt sie still wegzulassen.
+  // Fehlt eine Zusatzliste oder der Parlamentsstand, sagt die Antwort das: Die App laedt nach, statt still wegzulassen.
   let radarZusatzOffen = false;
   const meldeLeseluecke = () => { radarZusatzOffen = true; };
+  // Derselbe frisch gelesene amtliche Stand fuer alle Belegpruefungen dieses Abrufs.
+  let parlamentsStaende;
+  const leseParlamentsStaende = () => parlamentsStaende ??= parlamentsbelege.leseStaende({ now: () => jetzt.getTime(), meldeLeseluecke });
+  const paketLesung = phase(zeiten, "paket", () => tagespaket.lese({ userId: politicianId, profile, storage: storageModul, now: jetzt, zeiten,
+    leseParlamentsStaende, buendelTageszeilen: tagesansichten === false && storeBereit }));
   const radarLesung = !previewMode && storeBereit ? phase(zeiten, "radar", () => withTimeout(radarVeroeffentlichungen.lese(profile, {
     now: jetzt, storage: storageModul, meldeLeseluecke, ...(radarFristen ? { fristen: radarFristen } : {})
   }), radarFristen?.gesamtMs || 2000, "radar-veroeffentlichungen").catch(() => { meldeLeseluecke(); return []; })) : Promise.resolve([]);

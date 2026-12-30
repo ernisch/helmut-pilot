@@ -14,13 +14,13 @@ const server = lies("server.js"), client = lies("client.js");
 const profil = { id: "test-radar", parliamentType: "Bundestag", party: "SPD", committees: ["Arbeit und Soziales"] };
 const zusatz = { id: "radar-veroeffentlichung-1", title: "Neue Meldung" };
 
-function leseweg({ radar, paketStatus = { zustand: "bestaetigt" }, storeBereit = true }) {
+function leseweg({ radar, paketStatus = { zustand: "bestaetigt" }, storeBereit = true, staende = async () => [] }) {
   const aufrufe = [];
   const sandbox = {
     require: name => {
       if (name === "./lib/helmut/tagespaket-auslieferung") return { lese: async () => ({ frischeKontext: null,
         briefing: { paketStatus, currentRadarState: { profileId: profil.id, articles: [] } } }) };
-      if (name === "./lib/helmut/parlamentsbelege-produkt") return { brauchtStaende: () => false, leseStaende: async () => [], ergaenzeAusgabe: async b => b };
+      if (name === "./lib/helmut/parlamentsbelege-produkt") return { brauchtStaende: () => true, leseStaende: staende, ergaenzeAusgabe: async b => b };
       if (name === "./lib/helmut/radar-veroeffentlichungen") return {
         lese: async (p, optionen) => { aufrufe.push(optionen); return radar(optionen); },
         ergaenze: (b, meldungen) => ({ ...b, currentRadarState: { ...b.currentRadarState, articles: meldungen } }) };
@@ -64,6 +64,13 @@ function leseweg({ radar, paketStatus = { zustand: "bestaetigt" }, storeBereit =
       grund: "tagespaket-quellenstand-nicht-bestaetigt" } }).liesTagesradar(profil);
     assert.equal(weg.zurueckgezogen, true); assert.equal(weg.currentRadarState.articles.length, 0);
     assert.equal((await leseweg({ radar: async () => [], storeBereit: false }).liesTagesradar(profil)).currentRadarState, null);
+  });
+  await test("Ein nicht lesbarer Parlamentsstand ist eine gemeldete Lücke, ein leerer nicht", async () => {
+    const P = require("../lib/helmut/parlamentsbelege-produkt");
+    const mit = request => leseweg({ radar: async () => [], staende: o => P.leseStaende({ ...o, request, katalog: async () => { await request(); return []; } }) })
+      .latestBriefingPayload({ politicianId: profil.id, profile: profil, compact: true, tagesansichten: false });
+    assert.equal((await mit(async () => { throw Error("Zeitgrenze"); })).radarZusatzOffen, true);
+    assert.equal((await mit(async () => [])).radarZusatzOffen, undefined);
   });
   await test("Die Fristen erreichen alle drei Listen", async () => {
     const fristen = [];
@@ -132,5 +139,5 @@ function leseweg({ radar, paketStatus = { zustand: "bestaetigt" }, storeBereit =
   await test("Alle drei Wege in einen neuen Startstand prüfen die Lücke", () => {
     assert.equal(client.split("ladeFehlendenRadarzusatz();").length - 1, 3);
   });
-  console.log(`${ok}/10 Radar-Nachladefälle bestanden; offline.`);
+  console.log(`${ok}/11 Radar-Nachladefälle bestanden; offline.`);
 })().catch(error => { console.error(error); process.exit(1); });
