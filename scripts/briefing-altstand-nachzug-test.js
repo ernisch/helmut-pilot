@@ -137,7 +137,7 @@ test("Tagesansichten-Neuaufbau laeuft nur auf Wunsch, nicht im App-Start", async
         if (name === "./lib/helmut/tagespaket-auslieferung") return { lese: async () => ({ briefing: { ...paket(), redaktionsschluss: new Date(1).toISOString() }, frischeKontext: null }),
           aktualisiereTagesansichten: s => s };
         if (name === "./lib/helmut/radar-veroeffentlichungen") return radar;
-        if (name === "./lib/helmut/parlamentsbelege-produkt") return { ergaenzeAusgabe: async b => b };
+        if (name === "./lib/helmut/parlamentsbelege-produkt") return { brauchtStaende: () => false, ergaenzeAusgabe: async b => b };
         if (name === "./lib/helmut/briefing-altstand-nachzug") return N;
         throw new Error("Unerwartetes Modul: " + name);
       } };

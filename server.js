@@ -4007,13 +4007,17 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   // Derselbe frisch gelesene amtliche Stand fuer alle Belegpruefungen dieses Abrufs.
   let parlamentsStaende;
   const leseParlamentsStaende = () => parlamentsStaende ??= parlamentsbelege.leseStaende({ now: () => jetzt.getTime() });
-  const [paket, veroeffentlichungen] = await Promise.all([
-    phase(zeiten, "paket", () => tagespaket.lese({ userId: politicianId, profile, storage: storageModul, now: jetzt, zeiten,
-      leseParlamentsStaende, buendelTageszeilen: tagesansichten === false && storeBereit })),
-    !previewMode && storeBereit ? phase(zeiten, "radar", () => withTimeout(radarVeroeffentlichungen.lese(profile, {
-      now: jetzt, storage: storageModul
-    }), 2000, "radar-veroeffentlichungen").catch(() => [])) : []
-  ]);
+  const paketLesung = phase(zeiten, "paket", () => tagespaket.lese({ userId: politicianId, profile, storage: storageModul, now: jetzt, zeiten,
+    leseParlamentsStaende, buendelTageszeilen: tagesansichten === false && storeBereit }));
+  const radarLesung = !previewMode && storeBereit ? phase(zeiten, "radar", () => withTimeout(radarVeroeffentlichungen.lese(profile, {
+    now: jetzt, storage: storageModul
+  }), 2000, "radar-veroeffentlichungen").catch(() => [])) : Promise.resolve([]);
+  // App-Start: Der Parlamentsstand haengt nicht am Tagespaket und wird daneben gelesen. Er wartet aber auf das
+  // Radar: Es hat nur 2 s inklusive Wartezeit auf die zwei Datenbankplaetze, danach fehlen seine Meldungen still.
+  // Ein Fehler bleibt im gemerkten Versprechen und trifft den spaeteren Leser wie bisher.
+  const staendeLesung = !previewMode && tagesansichten === false && storeBereit && parlamentsbelege.brauchtStaende(profile)
+    ? radarLesung.then(() => phase(zeiten, "staende", () => leseParlamentsStaende().catch(() => {}))) : null;
+  const [paket, veroeffentlichungen] = await Promise.all([paketLesung, radarLesung, staendeLesung]);
   const term = quellenTagesbetrieb.zeiten(jetzt.getTime());
   let stand = paket.briefing;
   // Ein gespeichertes Paket von vor dem Anzeigetitel-Adapter enthaelt keine
