@@ -691,6 +691,51 @@ async function main() {
     A(!bericht(auftraege, [profil, { ...profil, id: "weiteres-mandat" }])
       .some(l => l.grund === "personensuche_nicht_geplant"));
   });
+  await test("Katalog- und Profilwechsel nach abgeschlossenem Tagesplan werden nicht als fehlende Planposition gemeldet", () => {
+    // Belegte Production-Zeitreihe 30.12.2026: Plan abgeschlossen 00:01, neuer
+    // Katalogweg aktiv 01:29, Profil B aktualisiert 01:48. Der unveraenderliche
+    // Tagesplan kann diese Aenderungen nicht enthalten; der erste regulaere
+    // Abruf folgt mit dem Folgeplan. Ein Plan vor Abschluss bzw. eine unklare
+    // Zeitbindung muss weiterhin als Luecke sichtbar bleiben (kein falsches Gruen).
+    const planStand = Date.parse("2026-12-29T23:01:00Z"); // 30.12. 00:01 Berlin
+    const pfad = { id: "rp-neuer-weg", legacy_source_id: "neuer-weg", method: "rss",
+      url: "https://amt.example/neu.xml", activation_mode: "always_on", status: "healthy",
+      created_at: "2026-12-29T22:00:00Z", updated_at: "2026-12-30T00:29:15Z" }; // 01:29 Berlin
+    const katalog = { retrievalPaths: [pfad], packages: [], packagePaths: [], publishers: [] };
+    const ruhigesProfil = { id: "fixture-planstand", party: "Fraktionslos", parliamentType: "Bundestag",
+      updatedAt: "2026-12-28T10:00:00Z" };
+    const manifest = { zustand: "fertig", cursor: 0, auftraege: [] };
+    const abgleich = (override = {}) => C.abgleichen({ catalog: katalog, profiles: [ruhigesProfil],
+      manifest, manifestStandMs: planStand, jobs: [], belege: new Map(), analyseJobs: [],
+      ausgaben: new Map(), lageAusgaben: new Map(), dipOriginale: new Map(),
+      jetztMs: Date.parse("2026-12-30T10:15:00Z"), env, ...override });
+    A(!abgleich().luecken.some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
+    A(abgleich({ manifestStandMs: Date.parse("2026-12-30T01:30:00Z") }).luecken
+      .some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
+    A(abgleich({ manifest: { ...manifest, zustand: "offen" } }).luecken
+      .some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
+    A(abgleich({ manifestStandMs: null }).luecken
+      .some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
+    // Ein Pfad, dessen Katalogstand vor dem Planabschluss liegt, bleibt Luecke.
+    katalog.retrievalPaths = [{ ...pfad, updated_at: "2026-12-29T22:59:00Z", created_at: "2026-12-29T22:00:00Z" }];
+    A(abgleich().luecken.some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
+
+    const mandatsProfil = { id: "fixture-profilwechsel", party: "SPD", faction: "SPD",
+      parliamentType: "Bundestag", state: "Brandenburg", constituency: "Potsdam I",
+      committees: ["Ausschuss für Wirtschaft"], focusTopics: ["Wirtschaft"],
+      updatedAt: "2026-12-30T00:48:14Z" }; // 01:48 Berlin
+    const leererKatalog = { retrievalPaths: [], packages: [], packagePaths: [], publishers: [] };
+    const profilAbgleich = (updatedAt, override = {}) => C.abgleichen({
+      catalog: leererKatalog, profiles: [{ ...mandatsProfil, updatedAt }], manifest,
+      manifestStandMs: planStand, jobs: [], belege: new Map(), analyseJobs: [],
+      ausgaben: new Map(), lageAusgaben: new Map(), dipOriginale: new Map(),
+      jetztMs: Date.parse("2026-12-30T10:15:00Z"), env, ...override
+    }).luecken.filter(l => l.grund === "mandatssuche_nicht_geplant");
+    A.equal(profilAbgleich(mandatsProfil.updatedAt).length, 0);
+    A(profilAbgleich("2026-12-29T22:00:00Z").length > 0);
+    A(profilAbgleich(mandatsProfil.updatedAt, { manifestStandMs: null }).length > 0);
+    A(profilAbgleich(mandatsProfil.updatedAt, { manifest: { ...manifest, zustand: "offen" } }).length > 0);
+  });
   await test("Leser spart Analyseabfragen für Teilabrufe; fehlende Abschlüsse bleiben sichtbar", async () => {
     const rohId = "rd-" + "a".repeat(64), stand = "b".repeat(64);
     const kennung = n => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
