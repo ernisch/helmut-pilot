@@ -46,6 +46,11 @@ Stand: 30.12.2026. Basis `origin/main dce727b81` (Radar #1894 gemergt;
   `history.replaceState` (Mandat, übrige Query, Fragment und `history.state`
   bleiben) und zeigt Test-Push-Erfolg nur bei `result.ok === true`; auch
   `ok:false` mit `skipped:true` wird ehrlich als Fehler behandelt.
+- `cd6b1a37`: Auch `/api/cron/lage-check` wertet `istPushPersistenzfehler(push)`
+  aus und liefert `ok:false`, `bounded:true` sowie den konkreten
+  Persistenzgrund (kein Timeout-Label). Die Fairness-Buchführung bucht das
+  Mandat dadurch als fehlgeschlagen und setzt die Fehlerserie nicht zurück;
+  die Reservierung bleibt bestehen.
 - `1410ddaa`/`ed0e73fe` (Radar): Partei-Direktfeeds und Frische-Nachweis sind
   über PR #1894 in `main` gemergt; `#1891` ist auf `main dce727b81`
   abgeglichen, der Radar-Doppelbestand ist nicht mehr Teil des PR-Diffs.
@@ -128,6 +133,14 @@ synthetische Daten und lokale Doubles:
   `bounded:true`, `ausgabeAbgeschlossen:false`) und die Route-Gegenprobe in
   `push-abnahme-lokal-ui-test.js` (`/api/push/test` bei fehlender Quittung
   HTTP 502) sind angewendet (vor Fix rot, danach grün).
+- **Persistenzfehler im Lage-Cron:** `push-abnahme-lokal-ui-test.js` führt den
+  echten `/api/cron/lage-check`-Ausschnitt mit realem `sendLageChangePush`
+  und gescheiterter Abschlussquittung aus: ein Transportversuch (HTTP 201),
+  Mandatsantwort `ok:false`/`bounded:true` mit
+  `push-quittung-nicht-persistiert`, Fairness-Eintrag `fehlgeschlagen`,
+  `erfolge:0`, `letzterErfolgAt:null`, `fehlerSerie:1` (vor Fix rot, danach
+  10/10). Der Punkt29-Quelltextvertrag ist auf den neuen Stand gezogen
+  (40/40).
 - **Klickziel/Test-Push im Client:** `push-abnahme-lokal-ui-test.js` prüft im
   Browser-Double, dass `view=helmut` nach dem Einstieg aus der URL entfernt
   wird, Mandat/übrige Query/Fragment/`history.state` erhalten bleiben und ein
@@ -177,9 +190,10 @@ synthetische Daten und lokale Doubles:
    Erfolg zu behaupten. Ein Bereinigungsfehler beim Abo-Entfernen bleibt auf
    das betroffene Abo begrenzt (`cleanupError`), die übrigen Abos werden
    weiter verarbeitet und der Versuch wird anschließend abgeschlossen.
-   Morgen-Cron (`istPushPersistenzfehler`) und Test-Push (`/api/push/test`,
-   Client `sendTestPush`) behandeln die neuen Persistenzfehler als Fehlschlag;
-   der Cron nennt den echten Grund statt eines Timeout-Labels.
+   Morgen-Cron, Lage-Cron (`istPushPersistenzfehler`) und Test-Push
+   (`/api/push/test`, Client `sendTestPush`) behandeln die neuen
+   Persistenzfehler als Fehlschlag; die Crons nennen den echten Grund statt
+   eines Timeout-Labels.
 4. **Klick** (`sw.js`, `client.js`): `notificationclick` nutzt ausschließlich
    `notification.data.url` relativ zur App-Origin; die App wertet
    `politicianId` über die bestehende Server-/Profilfreigabe aus und `view`
