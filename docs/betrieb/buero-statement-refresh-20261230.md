@@ -1,0 +1,76 @@
+# Büro-Statement: Entwurf über Briefing-Refresh erhalten
+
+Stand: 30.12.2026. Branch `orchestrator/office-statement-fix/refresh-fix`,
+PR [#1898](https://github.com/ernisch/helmut-pilot/pull/1898), Code-Commit
+`30c6c348338cf3094a5afdb97f8aee07d11d5619`, Basis `origin/main 3c0731b6f`.
+Rein lokale, synthetische Prüfung; keine Produktionsdaten, keine echten
+Konten, keine Modellaufrufe, kein Deploy.
+
+## Ursache
+
+Ein Briefing-Refresh (`loadBriefing()`), der während einer laufenden
+Büro-Erzeugung lief, erhöhte `privateAccessGeneration` und setzte
+`officeDraftsGenerating = false`. Die bereits autorisierte Antwort scheiterte
+danach an `stillAssigned()`, wurde ohne Fehlermeldung verworfen und
+`restorePersistedView()` setzte die Entwurfsansicht auf die Übersicht
+`office` zurück. Weil der Generierungszustand vorzeitig fiel, war zudem ein
+zweiter ausdrücklicher POST möglich, obwohl der erste noch lief. Auf Android
+ist ein solcher Refresh durch Tab-Rückkehr oder manuellen Abruf erreichbar.
+
+Zusätzlich hatte der CSRF-Abruf vor dem POST keine Frist; ein hängender Abruf
+konnte den Ladezustand dauerhaft ohne Fehlermeldung stehen lassen. Ein beim
+Statement-Tap nicht mehr ausreichender Quellenanlass (etwa zwischen Anzeige
+und Auswahl geänderter Stand) kehrte ohne sichtbare Rückmeldung zurück.
+
+## Änderung
+
+- `client.js`: Während `officeDraftsGenerating` bleibt die Zugriffsgeneration
+  erhalten; ein eigener Ladetoken schützt den Refresh vor überholenden
+  Parallelläufen. Der Generierungszustand wird nicht mehr zurückgesetzt; eine
+  geöffnete Entwurfsansicht bleibt über den Refresh erhalten.
+- `client.js`: `getCsrfToken()` nutzt `fetchWithTimeout` (12 s), damit ein
+  hängender CSRF-Abruf in einen sichtbaren Fehler mit erneutem Versuch mündet.
+- `client.js`: Die Formatwahl löst auch bei inzwischen fehlender Quellenbasis
+  die gewählte Auswahl auf und zeigt die eindeutige Meldung „Zu diesem Thema
+  gibt es noch zu wenig Quellentext für einen Entwurf.“ (oder „nicht mehr
+  verfügbar“) ohne POST und ohne Modellaufruf.
+- Regressionen in `scripts/office-antwortzeit-ui-test.js` und
+  `scripts/ui-office-binding-browser-cases.js` für Desktop, Mobil 390 und
+  Mobil 360.
+
+## Belege
+
+Rot vor Fix (unveränderter Ausgangsclient `3c0731b6f` mit den neuen Tests):
+
+- `node scripts/lokal.js -- node scripts/office-antwortzeit-ui-test.js`
+  scheitert an „Briefing-Refresh während laufender Büroerzeugung verwirft den
+  Entwurf nicht“ (Zeile 201, `false !== true`).
+- Mobiler Chromiumfall `ui-office-binding-browser-cases.js` scheitert an
+  „mid-generation refresh keeps visible loading and resolved selection“.
+
+Grün nach Fix:
+
+- Büro-Antwortzeit: 30/30 Gruppen (virtuelle Zeit, synthetische Fetch-Antworten).
+- Büro-Browserbindung: 333 PASS, 0 FAIL über Desktop 1440, Mobil 390 und
+  Mobil 360, einschließlich Refresh-Race, vor dem Tap gestartetem Refresh,
+  gültigem Entwurf über Refresh, unzureichender Quelle, abgelaufener Sitzung,
+  genau einem POST und null zusätzlichen Modellaufrufen.
+- Angrenzend: Büro-Ehrlichkeit 88/88, Kosten-Limits 20/20,
+  Hintergrund-Refresh-Ehrlichkeit 16/16, OP-03-Bürobeleg grün.
+
+Lokaler Browserlauf auf macOS über den vorhandenen Chromium-/CDP-Runner unter
+`sandbox-exec` mit lokalem Profil (nur lokale Unix-Sockets für Chrome;
+externe Verbindung per echtem Probe mit EPERM bestätigt), alle App-Antworten
+in-memory gestubbt, keine externen Anfragen. Der Linux-Netzraumlauf
+`scripts/ui-preview-isolated.py` bleibt der Pflicht-CI-Pfad. Die angrenzende
+Integrationsvertragssuite bricht lokal auf Ausgangsstand und Fix identisch an
+einem bestehenden Lage-Teilstand-Fall (Zeile 200) und wurde nicht als
+Regressionsbeleg gewertet.
+
+## Risiko und Rückweg
+
+Geringes Risiko: nur Client-Zustandsübergänge rund um Büroentwürfe und
+CSRF-Frist; keine Migration, keine Daten-, Kosten-, Budget- oder
+Rechteänderung. Rückweg: gezielter Revert des Code-Commits und regulärer
+Rollout. Unabhängige Abnahme (Sol 6.2, Denkstufe hoch) steht aus; kein Merge
+durch den Worker.
