@@ -77,6 +77,7 @@ function fixture(latencyMs, baseline = false) {
       if (type === "visibilitychange") visibilityListeners.push(fn);
     } },
     selectedCommunicationChannel: "press", csrfTokenPromise: null, csrfTokenGeneration: -1,
+    csrfStall: false,
     previewMode: false, currentView: "office-detail", decisions: [decision],
     selectedOfficeDraft: { decision, format, text: "" }, officeDrafts: {}, officeDraftErrors: {},
     officeDraftsGenerating: false, officeDraftForegroundCheck: null, officeDraftGeneratingKey: "", officeShareFallbackKey: "",
@@ -96,7 +97,10 @@ function fixture(latencyMs, baseline = false) {
       const requestUrl = new URL(url, s.window.location.href);
       const pathname = requestUrl.pathname;
       const method = options.method || "GET"; requests.push({ pathname, method, mandateId: requestUrl.searchParams.get("politicianId") });
-      if (pathname === "/api/security/csrf" && method === "GET") return Promise.resolve(response({ token: "offline-csrf" }));
+      if (pathname === "/api/security/csrf" && method === "GET") {
+        if (s.csrfStall) return new Promise(() => {});
+        return Promise.resolve(response({ token: "offline-csrf" }));
+      }
       if (pathname === "/api/auth/session" && method === "GET") {
         assert.equal(options.cache, "no-store");
         const session = structuredClone(s.sessionResponse);
@@ -187,6 +191,42 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     await f.s.generateSelectedOfficeDraft({ userInitiated: false });
     await f.advance(10000);
     assert.equal(f.postCount(), 0); noPublishedDraft(f);
+  });
+  await test("Briefing-Refresh während laufender Büroerzeugung verwirft den Entwurf nicht", async () => {
+    const f = fixture(15000), { pending } = await f.start();
+    await f.advance(1000);
+    const refresh = f.s.loadBriefing();
+    await f.advance(2000);
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.s.officeDraftsGenerating, true);
+    assert.equal(f.s.officeCardStatus(f.decision, f.format), "Wird vorbereitet");
+    await f.advance(15001);
+    await Promise.all([pending, refresh]);
+    assert.equal(f.s.officeDraftEntry(f.decision, f.format)?.text, TEXT);
+    assert.equal(f.saved.length, 1);
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.s.officeDraftsGenerating, false);
+    assert(f.views.at(-1).includes(TEXT));
+  });
+  await test("Hängender CSRF-Abruf führt nach Frist zu sichtbarem Fehler und keinem POST", async () => {
+    const f = fixture(1000);
+    f.s.csrfStall = true;
+    const { pending } = await f.start();
+    await f.advance(12001);
+    await pending;
+    assert.equal(f.postCount(), 0);
+    assert.equal(f.s.officeDraftsGenerating, false);
+    assert.equal(f.s.officeCardStatus(f.decision, f.format), "Erstellung fehlgeschlagen");
+    assert(f.views.at(-1).includes("Der Entwurf konnte nicht erstellt werden"));
+    assert(f.views.at(-1).includes("data-office-generate"));
+    noPublishedDraft(f);
+    f.s.csrfStall = false;
+    const retry = await f.start();
+    await f.advance(13002);
+    await retry.pending;
+    assert.equal(f.postCount(), 1);
+    assert.equal(f.saved.length, 1);
+    assert(f.views.at(-1).includes(TEXT));
   });
   await test("Negativkontrolle: Alter 12s-Client verwirft die erfolgreiche 15s-Antwort", async () => {
     const f = fixture(15000, true), { pending } = await f.start();

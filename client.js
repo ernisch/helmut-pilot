@@ -543,8 +543,17 @@ const communicationStyles = ["Sachlich", "Lösungsorientiert", "Angriffslustig",
 
 async function loadBriefing({ readOnly = false } = {}) {
   if (mandateSwitchPending || profileEditorSaving || profileEditorHasChanges()) return false;
-  const accessGeneration = ++privateAccessGeneration;
-  officeDraftsGenerating = false;
+  // Ein ausdruecklich beauftragter Entwurf bleibt bis zu seiner Antwort an die
+  // aktuelle Zugriffsgeneration gebunden. Ein paralleler Briefing-Refresh darf
+  // ihn nicht verwerfen, den Generierungszustand nicht zuruecksetzen und die
+  // Entwurfsansicht nicht auf die Uebersicht zuruecksetzen. Waehrend eines
+  // laufenden Auftrags bleibt die Zugriffsgeneration daher unveraendert; ein
+  // eigener Ladetoken schuetzt den Refresh vor ueberholenden Parallellaeufen.
+  const draftPending = officeDraftsGenerating;
+  const accessGeneration = draftPending ? privateAccessGeneration : ++privateAccessGeneration;
+  loadBriefing.loadToken = (loadBriefing.loadToken || 0) + 1;
+  const loadToken = loadBriefing.loadToken;
+  const currentLoad = () => loadToken === loadBriefing.loadToken && accessGeneration === privateAccessGeneration;
   // Block 5 (Live-Flow): Re-Entrancy-Guard + Drossel-Stempel für ALLE Aufrufer
   // (Boot, manuelles ↻, Foreground-Refresh) in einem try/finally — so stößt der
   // Foreground-Handler nie einen bereits laufenden Ladevorgang doppelt an.
@@ -558,7 +567,7 @@ async function loadBriefing({ readOnly = false } = {}) {
 
   // Account-Modus erkennen: /api/auth/session ist nur dort eine JSON-Antwort.
   const session = await fetchAuthState();
-  if (accessGeneration !== privateAccessGeneration) return;
+  if (!currentLoad()) return;
   authState = session;
   if (authState) {
     if (!authState.authenticated) {
@@ -573,7 +582,7 @@ async function loadBriefing({ readOnly = false } = {}) {
     // Frühere App-Versionen können noch einen alten Startstand hinterlassen haben.
     const clearedStartKey = clearCachedStartPayload();
     const startResponse = await fetchWithTimeout(`/api/app/start?${apiScopeQuery()}`, {}, 25000);
-    if (accessGeneration !== privateAccessGeneration) return;
+    if (!currentLoad()) return;
 
     if (startResponse.status === 401) {
       // Echter Auth-Fehler: Session fehlt/ist ungueltig -> Login/Zugang zeigen.
@@ -592,7 +601,7 @@ async function loadBriefing({ readOnly = false } = {}) {
       // bleibt unangetastet: es werden weiterhin KEINE fremden Daten gezeigt,
       // nur ein ehrlicher Zustand statt eines irrefuehrenden Login-Screens.
       const payload = await startResponse.json().catch(() => ({}));
-      if (accessGeneration !== privateAccessGeneration) return;
+      if (!currentLoad()) return;
       if (authState && authState.authenticated && payload && payload.reason === "no-mandate") {
         renderNoMandateState();
         return;
@@ -604,33 +613,35 @@ async function loadBriefing({ readOnly = false } = {}) {
     if (startResponse.status === 409) {
       // Legacy-Zugang mit mehreren aktiven Mandaten: Auswahl noetig (kein geratenes Mandat).
       const selection = await startResponse.json().catch(() => ({}));
-      if (accessGeneration !== privateAccessGeneration) return;
+      if (!currentLoad()) return;
       renderMandateSelection(selection.mandates || []);
       return;
     }
     if (!startResponse.ok) throw new Error(`Helmut konnte nicht gestartet werden (${startResponse.status})`);
     const startPayload = await startResponse.json();
-    if (accessGeneration !== privateAccessGeneration) return;
+    if (!currentLoad()) return;
     if (startPayload && (startPayload.needsMandateSelection || (startPayload.empty && !startPayload.profile))) {
       // Legacy-Zugang: mehrere aktive Mandate -> Auswahl; keine aktiven Mandate -> Leerzustand.
       renderMandateSelection(startPayload.mandates || []);
       return;
     }
+    const preserveOfficeDraftView = currentView === "office-detail"
+      && (officeDraftsGenerating || Boolean(selectedOfficeDraft));
     applyStartPayload(startPayload, accessGeneration);
     const resolvedStartKey = appStartCacheKey();
     if (resolvedStartKey !== clearedStartKey) clearCachedStartPayload(resolvedStartKey);
-    restorePersistedView();
+    if (!preserveOfficeDraftView) restorePersistedView();
     render();
     ensureViewData(currentView, { radarAktualisieren: false });
     if (userRole() === "admin") ensureViewData("admin");
     if (!readOnly) loadParliament();
     return Boolean(profile.id);
   } catch (error) {
-    if (accessGeneration !== privateAccessGeneration) return;
+    if (!currentLoad()) return;
     if (error?.code === "AUTH_UNAVAILABLE" || !privateAccess) { renderStartFailure(error); return; }
     throw error;
   } finally {
-    if (accessGeneration === privateAccessGeneration) { briefingRefreshing = false; lastBriefingLoadAt = Date.now(); }
+    if (currentLoad()) { briefingRefreshing = false; lastBriefingLoadAt = Date.now(); }
   }
 }
 
@@ -1029,8 +1040,9 @@ async function getCsrfToken() {
     csrfTokenGeneration = generation;
   }
   if (!csrfTokenPromise) {
-    const pending = fetch(`/api/security/csrf?${apiScopeQuery()}`, { cache: "no-store" })
-      .then(response => guardPrivateResponse(response, "/api/security/csrf", generation))
+    // Auch der kleine CSRF-Abruf braucht eine Frist; sonst bliebe ein
+    // haengender Abruf auf Mobilfunk im Ladezustand ohne Fehlermeldung stehen.
+    const pending = fetchWithTimeout(`/api/security/csrf?${apiScopeQuery()}`, { cache: "no-store" }, 12000)
       .then(response => { if (!response.ok) throw new Error("CSRF token request failed"); return response.json(); })
       .then(payload => {
         if (generation !== privateAccessGeneration) throw privateAccessChanged();
@@ -7990,9 +8002,17 @@ function officeExistingDrafts(decision) {
 }
 
 function officeFormatDecision() {
+  const targetDecision = officeFormatTargetDecision();
+  if (!targetDecision) return null;
+  return officeDecisions().find((d) => d.id === targetDecision.id
+    && decisionEntityId(d, "knowledgeObjectId", "knowledge_object_id") === decisionEntityId(targetDecision, "knowledgeObjectId", "knowledge_object_id")
+    && decisionEntityId(d, "vorgangId", "vorgang_id") === decisionEntityId(targetDecision, "vorgangId", "vorgang_id")) || null;
+}
+
+function officeFormatTargetDecision() {
   const target = officeFormatTarget;
   if (!target || target.profileId !== profile?.id || target.profileId !== activePoliticianId) return null;
-  return officeDecisions().find((d) => d.id === target.id
+  return officeTopicPool.find((d) => d.id === target.id
     && decisionEntityId(d, "knowledgeObjectId", "knowledge_object_id") === target.knowledgeObjectId
     && decisionEntityId(d, "vorgangId", "vorgang_id") === target.vorgangId) || null;
 }
@@ -8090,9 +8110,13 @@ function renderOfficeView() {
       && (!selectedOfficeDraft || format.id === selectedOfficeDraft.format.id));
     if (!match) { selectedOfficeDraft = null; detailOpen = true; }
   }
-  const selectedCard = selectedOfficeDraft && allCards.find(({decision, format}) => officeDraftKey(decision, format) === officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format));
+  const selectedKey = selectedOfficeDraft && officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format);
+  const selectedCard = selectedOfficeDraft && allCards.find(({decision, format}) => officeDraftKey(decision, format) === selectedKey);
   if (selectedCard) selectedOfficeDraft = uiOfficeSelection(selectedCard.decision, selectedCard.format);
-  else selectedOfficeDraft = null;
+  else if (selectedOfficeDraft && selectedKey && officeDraftErrors[selectedKey]) {
+    const blockedDecision = officeTopicPool.find((decision) => officeDraftKey(decision, selectedOfficeDraft.format) === selectedKey);
+    selectedOfficeDraft = blockedDecision ? uiOfficeSelection(blockedDecision, selectedOfficeDraft.format) : null;
+  } else selectedOfficeDraft = null;
   const draftCount = topDecisions.reduce((count, decision) => count + officeExistingDrafts(decision).length, 0);
   // Nullen zählen nichts auf: ohne Thema sagt es die Karte, ohne Entwurf genügt die Zahl der Themen.
   const zahl = [topDecisions.length ? `${topDecisions.length} ${topDecisions.length === 1 ? "Thema" : "Themen"}` : "",
@@ -10470,16 +10494,21 @@ function bindActions() {
   });
   app.querySelectorAll("[data-office-create]").forEach((button) => {
     button.addEventListener("click", () => {
-      const decision = officeFormatDecision();
-      const format = activeOfficeFormats(decision).find((f) => f.id === button.dataset.officeCreate);
+      const eligibleDecision = officeFormatDecision();
+      const decision = eligibleDecision || officeFormatTargetDecision();
+      const format = decision && activeOfficeFormats(decision).find((f) => f.id === button.dataset.officeCreate);
       if (!decision || !format || officeDraftsGenerating) return;
       selectedOfficeDraft = uiOfficeSelection(decision, format);
+      const key = officeDraftKey(decision, format);
+      if (!eligibleDecision) {
+        officeDraftErrors[key] = officeCreationReady(decision) ? "anlass-nicht-verfuegbar" : "quellenbasis-fehlt";
+      }
       officeFormatTarget = null;
       currentView = "office-detail";
       persistView("office");
       render();
       app.querySelector(".ui-page")?.scrollTo({ top: 0 });
-      generateSelectedOfficeDraft({ userInitiated: true });
+      if (eligibleDecision) generateSelectedOfficeDraft({ userInitiated: true });
     });
   });
 
@@ -11634,11 +11663,17 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   const context = privateAccessContext();
   if (!privateAccessIsCurrent(context) || previewMode || !selectedOfficeDraft) return;
   const { decision, format } = selectedOfficeDraft;
-  if (!officeDecisions().some((d) => officeDraftBinding(d, format) === officeDraftBinding(decision, format))
-    || !activeOfficeFormats(decision).some((f) => f.id === format.id)) return;
+  const key = officeDraftKey(decision, format);
+  const formatsOk = activeOfficeFormats(decision).some((f) => f.id === format.id);
+  const eligible = formatsOk && officeDecisions().some((d) => officeDraftBinding(d, format) === officeDraftBinding(decision, format));
+  if (!eligible) {
+    const stillInPool = formatsOk && officeTopicPool.some((current) => officeDraftKey(current, format) === key);
+    officeDraftErrors[key] = stillInPool && !officeCreationReady(decision) ? "quellenbasis-fehlt" : "anlass-nicht-verfuegbar";
+    render();
+    return;
+  }
   loadOfficeDraftCache();
   if (officeDraftEntry(decision, format)) return;
-  const key = officeDraftKey(decision, format);
   if (!officeCreationReady(decision)) {
     officeDraftErrors[key] = "quellenbasis-fehlt";
     render();

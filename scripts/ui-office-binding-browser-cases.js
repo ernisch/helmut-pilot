@@ -264,6 +264,120 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     }
     failureReason=null;
   }
+  // Regression: ein Briefing-Refresh darf einen ausdruecklich beauftragten
+  // Bueroentwurf weder verwerfen noch den Ladezustand oder die Auswahl verlieren
+  // noch einen zweiten bezahlten Auftrag freigeben.
+  scenario="valid";
+  await evaluate("previewMode=false;officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  const beforeRefreshRace = writes.length;
+  await click("[data-office-open]");
+  releaseResponse=null;
+  holdNext=true;
+  await click('[data-office-create="presse"]');
+  for (let i=0;i<100 && writes.length===beforeRefreshRace;i++) await new Promise(resolve=>setTimeout(resolve,20));
+  verify("explicit Statement request is in flight before refresh", writes.length===beforeRefreshRace+1 && await evaluate("officeDraftsGenerating===true && currentView==='office-detail' && selectedOfficeDraft?.format.id==='presse'"));
+  await evaluate("loadBriefing().then(()=>true)");
+  verify("mid-generation refresh keeps visible loading and resolved selection",
+    await evaluate("officeDraftsGenerating===true && currentView==='office-detail' && selectedOfficeDraft?.format.id==='presse' && selectedOfficeDraft?.decision?.vorgangId==='vorgang-a' && document.querySelector('.ui-office-detail')?.textContent.includes('wird vorbereitet')")
+    && writes.length===beforeRefreshRace+1);
+  for (let i=0;i<100 && !releaseResponse;i++) await new Promise(resolve=>setTimeout(resolve,20));
+  verify("held Statement response remains pending across refresh", typeof releaseResponse==="function");
+  releaseResponse();
+  releaseResponse=null;
+  verify("refresh race publishes exactly one draft without retry",
+    await waitFor("!officeDraftsGenerating && currentView==='office-detail' && document.querySelector('.ui-office-detail')?.textContent.includes('Synthetischer Entwurf für vorgang-a')")
+    && writes.length===beforeRefreshRace+1
+    && await evaluate("Object.keys(officeDrafts).length===1 && Object.keys(officeDraftErrors).length===0"));
+
+  // Regression: ein bereits vor dem Tap gestarteter Refresh darf die inzwischen
+  // geoeffnete Entwurfsansicht nicht auf die Uebersicht zuruecksetzen.
+  await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  await evaluate(`(() => {
+    window.__raceFetch=window.fetch; window.__raceStartSettled=false; window.__raceDelayStart=true;
+    window.fetch=(url, options) => {
+      const target=String(url);
+      if (window.__raceDelayStart && target.includes("/api/app/start")) {
+        window.__raceDelayStart=false;
+        return new Promise((resolve, reject) => setTimeout(() =>
+          window.__raceFetch(url, options).then(value => { window.__raceStartSettled=true; resolve(value); }, reject), 250));
+      }
+      return window.__raceFetch(url, options);
+    };
+    return true;
+  })()`);
+  const beforePreTapRefresh = writes.length;
+  await evaluate("(() => { void loadBriefing(); return true; })()");
+  await click("[data-office-open]");
+  releaseResponse=null;
+  holdNext=true;
+  await click('[data-office-create="presse"]');
+  for (let i=0;i<100 && writes.length===beforePreTapRefresh;i++) await new Promise(resolve=>setTimeout(resolve,20));
+  verify("delayed pre-tap refresh settles while Statement is pending",
+    await waitFor("window.__raceStartSettled===true && !briefingRefreshing"));
+  verify("in-flight pre-tap refresh keeps draft view, loading and selection",
+    await evaluate("officeDraftsGenerating===true && currentView==='office-detail' && selectedOfficeDraft?.format.id==='presse' && selectedOfficeDraft?.decision?.vorgangId==='vorgang-a' && document.querySelector('.ui-office-detail')?.textContent.includes('wird vorbereitet')")
+    && writes.length===beforePreTapRefresh+1);
+  for (let i=0;i<100 && !releaseResponse;i++) await new Promise(resolve=>setTimeout(resolve,20));
+  releaseResponse();
+  releaseResponse=null;
+  verify("pre-tap refresh still publishes exactly one draft",
+    await waitFor("!officeDraftsGenerating && currentView==='office-detail' && document.querySelector('.ui-office-detail')?.textContent.includes('Synthetischer Entwurf für vorgang-a')")
+    && writes.length===beforePreTapRefresh+1
+    && await evaluate("Object.keys(officeDrafts).length===1 && Object.keys(officeDraftErrors).length===0"));
+  await evaluate("window.fetch=window.__raceFetch; delete window.__raceFetch; delete window.__raceDelayStart; delete window.__raceStartSettled; true");
+
+  // Regression: eine vorhandene gueltige Entwurfsansicht bleibt ueber einen
+  // Briefing-Refresh erhalten und wird nicht erneut erzeugt.
+  await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  await click("[data-office-open]");
+  await click('[data-office-create="presse"]');
+  verify("valid draft is ready before refresh", await waitFor("!officeDraftsGenerating && document.querySelector('.ui-office-detail')?.textContent.includes('Synthetischer Entwurf für vorgang-a')"));
+  const beforeDraftRefresh = writes.length;
+  await evaluate("loadBriefing().then(()=>true)");
+  verify("refresh preserves open valid draft and selection without another call",
+    await waitFor("!briefingRefreshing && currentView==='office-detail' && selectedOfficeDraft?.format.id==='presse' && selectedOfficeDraft?.decision?.vorgangId==='vorgang-a' && document.querySelector('.ui-office-detail')?.textContent.includes('Synthetischer Entwurf für vorgang-a')")
+    && writes.length===beforeDraftRefresh
+    && await evaluate("Object.keys(officeDrafts).length===1 && Object.keys(officeDraftErrors).length===0"));
+
+  // Regression: unzureichende Quelle beim ausdruecklichen Statement-Tap zeigt
+  // eine eindeutige Meldung und startet keinen Modellaufruf.
+  await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  await click("[data-office-open]");
+  const beforeThinTap = writes.length;
+  await evaluate(`(() => {
+    const d=officeTopicPool.find(entry => entry.vorgangId==='vorgang-a');
+    const thin={ ...d, primarySource: { ...d.primarySource, excerpt: "" }, sources: d.sources.map(source => ({ ...source, excerpt: "" })) };
+    officeTopicPool=officeTopicPool.map(entry => entry===d ? thin : entry);
+    return true;
+  })()`);
+  await click('[data-office-create="presse"]');
+  verify("insufficient source at Statement tap gives clear feedback without model call",
+    await waitFor("currentView==='office-detail' && !officeDraftsGenerating && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-office-detail')?.textContent.includes('zu wenig Quellentext') && !document.querySelector('[data-office-share]') && !document.querySelector('[data-office-generate]')")
+    && writes.length===beforeThinTap);
+
+  // Regression: abgelaufene Sitzung beim Statement-Auftrag fuehrt zum Login
+  // und speichert keinen Entwurf.
+  await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  await click("[data-office-open]");
+  const beforeExpiredTap = writes.length;
+  await evaluate(`(() => {
+    window.__expiredFetch=window.fetch; window.__expiredPosts=0;
+    window.fetch=(url, options) => {
+      if (String(url).includes("/api/communication/generate")) {
+        window.__expiredPosts+=1;
+        return Promise.resolve(new Response(JSON.stringify({ error: "Sitzung abgelaufen" }), { status: 401, headers: { "Content-Type": "application/json" } }));
+      }
+      return window.__expiredFetch(url, options);
+    };
+    return true;
+  })()`);
+  await click('[data-office-create="presse"]');
+  verify("expired session shows login and stores no draft",
+    await waitFor("!!document.querySelector('#loginForm') && !officeDraftsGenerating")
+    && await evaluate("Object.keys(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===0 && window.__expiredPosts===1")
+    && writes.length===beforeExpiredTap);
+  await evaluate("window.fetch=window.__expiredFetch; delete window.__expiredFetch; delete window.__expiredPosts; true");
+
   // Complete Büro intake and progressive disclosure, through the real UI.
   const beforeMore = writes.length;
   scenario="many";
