@@ -6996,7 +6996,10 @@ function briefingDisruption() {
 function briefingTeilstandAbsaetze(state) {
   const marker = briefing?.vorlaeufigerBriefingstand, paket = briefing?.paketStatus,
     proof = briefing?.gespeicherterNachweis, data = briefing?.lageBriefing;
-  const vorlaeufig = marker?.zustand === "vorlaeufig" && marker.quellenversorgung === "offen"
+  const vorlaeufig = marker?.zustand === "vorlaeufig"
+    && (marker.quellenversorgung === "offen"
+      || (marker.quellenversorgung === "kein-bekannter-rueckstand"
+        && marker.quittungGebunden === true && state?.emptyState?.kind === "gap"))
     && paket?.zustand === "teilweise" && paket.vollstaendig === false;
   const informativ = marker?.zustand === "informativ" && marker.quellenversorgung === "kein-bekannter-rueckstand"
     && paket?.zustand === "gespeichert" && paket.vollstaendig === true && marker.quittungGebunden === true;
