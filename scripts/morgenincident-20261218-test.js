@@ -500,3 +500,78 @@ test("Informationsstatus uebernimmt nur zusammen mit belegter Karte und richtige
   assert.equal(nachher.paketStatus.vollstaendig, false);
   assert.equal(nachher.paketStatus.quittungGebunden, true);
 });
+
+test("Lage-Ersatz verlangt eine bestaetigte Lagezeile und laesst den Teilstand sonst ungenullt", async () => {
+  const { profile } = beispiel;
+  const altBriefing = structuredClone(beispiel.briefing);
+  altBriefing.currentHelmutState = { profileId: profile.id, status: "empty",
+    emptyState: { kind: "gap", headline: "Abdeckung des Morgenbriefings offen" },
+    primaryItem: null, primaryVorgangId: null, tagesAnlass: null, items: [],
+    versorgung: { version: 1, zustand: "offen", informationsluecken: ["Testbereich 1"] } };
+  altBriefing.currentRadarState = { status: "stale", anzeige: { status: "stale", dynamics: [] } };
+  const f = await teilstandBestand(altBriefing);
+  const { profile: p, day, now, storage, rows } = f;
+  const vorher = (await D.lese({ userId: p.id, profile: p, now: new Date(now.getTime() + 1000),
+    storage })).briefing;
+  assert.equal(vorher.lageBriefing.paragraphs.length, 1);
+  assert.equal(vorher.lageBriefing.teilstand.vollstaendig, false);
+  const { neuAnsicht } = neueVolltextLage(f);
+  rows.set(`bf-${p.id}-lage-${day}`, null);
+  const neuBriefing = structuredClone(altBriefing);
+  neuBriefing.currentHelmutState = { ...altBriefing.currentHelmutState,
+    emptyState: { kind: "gap", headline: "Fachliche Einordnung noch offen",
+      detail: "Fuer Quellen im aktuellen Briefingfenster ist die fachliche Zuordnung noch nicht bestaetigt." },
+    versorgung: { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] } };
+  const zeit = new Date(now.getTime() + 3600000);
+  const quellenBis = require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss;
+  await nachzug.nachziehen({ now: () => zeit, storage, ladeProfile: async () => [p], quellenBis,
+    deps: { isActiveMandate: () => true,
+      leseVersorgung: async () => neuBriefing.currentHelmutState.versorgung },
+    buildBriefing: async () => neuBriefing, buildLage: async () => neuAnsicht });
+  const zeile = rows.get(`bf-${p.id}-mandatsbriefing-${day}`);
+  assert.ok(zeile.payload.lage, "Teilstand darf bei fehlender bestaetigter Lagezeile nicht genullt werden");
+  assert.equal(Object.hasOwn(zeile.payload.lage, "provenienz"), true);
+  const nachher = (await D.lese({ userId: p.id, profile: p, now: new Date(zeit.getTime() + 1000),
+    storage })).briefing;
+  assert.equal(nachher.lageBriefing.paragraphs.length, 1);
+  assert.equal(nachher.lageBriefing.teilstand.vollstaendig, false);
+});
+
+test("Lage-Ersatz reicht die bestaetigte Lagezeile als erwarteteLage weiter und bricht bei paralleler Aenderung ab", async () => {
+  const { profile } = beispiel;
+  const altBriefing = structuredClone(beispiel.briefing);
+  altBriefing.currentHelmutState = { profileId: profile.id, status: "empty",
+    emptyState: { kind: "gap", headline: "Abdeckung des Morgenbriefings offen" },
+    primaryItem: null, primaryVorgangId: null, tagesAnlass: null, items: [],
+    versorgung: { version: 1, zustand: "offen", informationsluecken: ["Testbereich 1"] } };
+  altBriefing.currentRadarState = { status: "stale", anzeige: { status: "stale", dynamics: [] } };
+  const f = await teilstandBestand(altBriefing);
+  const { profile: p, day, now, storage, rows } = f;
+  const { neuVoll, neuAnsicht } = neueVolltextLage(f);
+  const parallel = structuredClone(neuVoll);
+  parallel.generated_at = parallel.payload.generatedAt = new Date(now.getTime() + 700000).toISOString();
+  const vorherZeile = structuredClone(rows.get(`bf-${p.id}-mandatsbriefing-${day}`));
+  const neuBriefing = structuredClone(altBriefing);
+  neuBriefing.currentHelmutState = { ...altBriefing.currentHelmutState,
+    emptyState: { kind: "gap", headline: "Fachliche Einordnung noch offen",
+      detail: "Fuer Quellen im aktuellen Briefingfenster ist die fachliche Zuordnung noch nicht bestaetigt." },
+    versorgung: { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] } };
+  const zeit = new Date(now.getTime() + 3600000);
+  const quellenBis = require("../lib/helmut/quellen-tagesbetrieb").zeiten(zeit.getTime()).redaktionsschluss;
+  let erwartet = null, aufrufe = 0;
+  const bericht = await nachzug.nachziehen({ now: () => zeit, storage, ladeProfile: async () => [p], quellenBis,
+    deps: { isActiveMandate: () => true,
+      leseVersorgung: async () => neuBriefing.currentHelmutState.versorgung },
+    buildBriefing: async () => neuBriefing, buildLage: async () => neuAnsicht,
+    speicherePaket: async args => {
+      aufrufe += 1;
+      erwartet = args.erwarteteLage;
+      rows.set(`bf-${p.id}-lage-${day}`, parallel);
+      return M.speicherePaket(args);
+    } });
+  assert.equal(aufrufe, 1);
+  assert.ok(erwartet, "bestaetigte Lagezeile muss als erwarteteLage an den Speicher gehen");
+  assert.equal(erwartet.payload.generatedAt, neuVoll.payload.generatedAt);
+  assert.equal(bericht.gruende["briefing-lage-zwischenzeitlich-geaendert"], 1);
+  assert.deepEqual(rows.get(`bf-${p.id}-mandatsbriefing-${day}`), vorherZeile);
+});
