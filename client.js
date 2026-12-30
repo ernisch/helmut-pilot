@@ -554,6 +554,12 @@ async function loadBriefing({ readOnly = false } = {}) {
   loadBriefing.loadToken = (loadBriefing.loadToken || 0) + 1;
   const loadToken = loadBriefing.loadToken;
   const currentLoad = () => loadToken === loadBriefing.loadToken && accessGeneration === privateAccessGeneration;
+  // Laufende Briefing-Refreshes muessen vor einer Entwurfsfreigabe abgeschlossen
+  // und bestaetigt sein. Der Check wird im finally immer aufgeloest, auch bei
+  // Login-, Mandats- oder Fehlerpfaden.
+  const refreshCheck = { promise: null, finish: null };
+  refreshCheck.promise = new Promise(resolve => { refreshCheck.finish = resolve; });
+  loadBriefing.activeRefresh = refreshCheck;
   // Block 5 (Live-Flow): Re-Entrancy-Guard + Drossel-Stempel für ALLE Aufrufer
   // (Boot, manuelles ↻, Foreground-Refresh) in einem try/finally — so stößt der
   // Foreground-Handler nie einen bereits laufenden Ladevorgang doppelt an.
@@ -642,6 +648,8 @@ async function loadBriefing({ readOnly = false } = {}) {
     throw error;
   } finally {
     if (currentLoad()) { briefingRefreshing = false; lastBriefingLoadAt = Date.now(); }
+    if (loadBriefing.activeRefresh === refreshCheck) loadBriefing.activeRefresh = null;
+    refreshCheck.finish();
   }
 }
 
@@ -1042,7 +1050,11 @@ async function getCsrfToken() {
   if (!csrfTokenPromise) {
     // Auch der kleine CSRF-Abruf braucht eine Frist; sonst bliebe ein
     // haengender Abruf auf Mobilfunk im Ladezustand ohne Fehlermeldung stehen.
-    const pending = fetchWithTimeout(`/api/security/csrf?${apiScopeQuery()}`, { cache: "no-store" }, 12000)
+    // Der AbortController bleibt bis nach der JSON-Auswertung aktiv, damit auch
+    // ein haengender Antwortkoerper die Frist einhaelt.
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    const pending = fetchWithTimeout(`/api/security/csrf?${apiScopeQuery()}`, { cache: "no-store", signal: controller.signal }, 12000)
       .then(response => { if (!response.ok) throw new Error("CSRF token request failed"); return response.json(); })
       .then(payload => {
         if (generation !== privateAccessGeneration) throw privateAccessChanged();
@@ -1054,7 +1066,8 @@ async function getCsrfToken() {
         // noch eine inzwischen neu angelegte Tokenpromise beseitigen.
         if (csrfTokenPromise === pending) csrfTokenPromise = null;
         throw error;
-      });
+      })
+      .finally(() => window.clearTimeout(timeout));
     csrfTokenPromise = pending;
   }
   return csrfTokenPromise;
@@ -11675,6 +11688,8 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   if (userInitiated !== true) return;
   const context = privateAccessContext();
   if (!privateAccessIsCurrent(context) || previewMode || !selectedOfficeDraft) return;
+  const accountId = currentUser?.id || "";
+  const accountRole = currentUser?.role || "";
   const { decision, format } = selectedOfficeDraft;
   const key = officeDraftKey(decision, format);
   const formatsOk = activeOfficeFormats(decision).some((f) => f.id === format.id);
@@ -11696,7 +11711,12 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   if (officeDraftsGenerating) return;
   const binding = officeDraftBinding(decision, format);
   const cacheKey = officeDraftCacheKey();
-  const stillAssigned = () => privateAccessIsCurrent(context) && cacheKey === officeDraftCacheKey()
+  const accountStillConfirmed = () => accountId
+    ? currentUser?.id === accountId && currentUser?.role === accountRole && currentUser?.active !== false
+      && (accountRole !== "abgeordneter" || currentUser?.politicianId === context.mandateId)
+    : !currentUser;
+  const stillAssigned = () => privateAccessIsCurrent(context) && accountStillConfirmed()
+    && cacheKey === officeDraftCacheKey()
     && officeDecisions().some((current) => officeDraftBinding(current, format) === binding);
   officeDraftForegroundCheck = null;
   officeDraftsGenerating = true;
@@ -11707,8 +11727,15 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     const result = await generateStatementWithBackend(`Bereiten Sie das Format ${format.label} zum belegten Anlass vor.`, decision, format.channel || "press", { office: true, userInitiated: true });
     if (!stillAssigned()) return;
     // Eine bereits autorisierte Antwort kann nach einem Logout im zweiten Tab
-    // eintreffen. Erst nach der Vordergrundprüfung darf sie in Anzeige und Cache.
-    if (officeDraftForegroundCheck) await officeDraftForegroundCheck.promise;
+    // oder waehrend eines parallelen Refreshs eintreffen. Erst nach bestaetigtem
+    // Konto, bestaetigter Rolle und bestaetigtem Mandat aus Vordergrund- und
+    // Refresh-Pruefung darf sie in Anzeige und Cache.
+    while (stillAssigned()) {
+      if (officeDraftForegroundCheck) { await officeDraftForegroundCheck.promise; continue; }
+      const activeRefresh = loadBriefing.activeRefresh;
+      if (!activeRefresh?.promise) break;
+      await activeRefresh.promise;
+    }
     if (!stillAssigned()) return;
     if (result.aiEnabled && result.bueroQuellenbindung !== decision.bueroQuellenbindung) {
       officeDraftErrors[key] = "anlass-nicht-verfuegbar";
@@ -11723,10 +11750,13 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     delete officeDraftErrors[key];
     try { localStorage.setItem(cacheKey, JSON.stringify(officeDrafts)); } catch (_) {}
   } catch (_) {
-    if (stillAssigned()) {
-      if (officeDraftForegroundCheck) await officeDraftForegroundCheck.promise;
-      if (stillAssigned()) officeDraftErrors[key] = "ki-fehler";
+    while (stillAssigned()) {
+      if (officeDraftForegroundCheck) { await officeDraftForegroundCheck.promise; continue; }
+      const activeRefresh = loadBriefing.activeRefresh;
+      if (!activeRefresh?.promise) break;
+      await activeRefresh.promise;
     }
+    if (stillAssigned()) officeDraftErrors[key] = "ki-fehler";
   } finally {
     if (privateAccessIsCurrent(context)) {
       officeDraftsGenerating = false;

@@ -311,6 +311,46 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     && writes.length===beforeRefreshRace+1
     && await evaluate("Object.keys(officeDrafts).length===1 && Object.keys(officeDraftErrors).length===0"));
 
+  // Regression: ein waehrend des laufenden POST gestarteter Refresh mit Logout
+  // im zweiten Tab darf den Entwurf nicht vor der Sitzungspruefung freigeben.
+  await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  await click("[data-office-open]");
+  releaseResponse=null;
+  holdNext=true;
+  const beforeLogoutRace = writes.length;
+  await click('[data-office-create="presse"]');
+  for (let i=0;i<100 && writes.length===beforeLogoutRace;i++) await new Promise(resolve=>setTimeout(resolve,20));
+  verify("explicit Statement request is in flight before logout refresh",
+    writes.length===beforeLogoutRace+1 && await evaluate("officeDraftsGenerating===true && currentView==='office-detail'"));
+  await evaluate(`(() => {
+    window.__logoutFetch=window.fetch; window.__logoutSessionStarted=false;
+    window.fetch=(url, options) => {
+      if (String(url).includes("/api/auth/session")) {
+        window.__logoutSessionStarted=true;
+        return new Promise(resolve => setTimeout(() => resolve(new Response(JSON.stringify({authenticated:false}), {status:200,headers:{"Content-Type":"application/json"}})), 800));
+      }
+      return window.__logoutFetch(url, options);
+    };
+    window.__logoutRefreshDone=false;
+    window.__logoutRefresh=loadBriefing().then(()=>{window.__logoutRefreshDone=true;});
+    return true;
+  })()`);
+  verify("logout refresh has started before response release",
+    await waitFor("window.__logoutSessionStarted===true"));
+  for (let i=0;i<100 && !releaseResponse;i++) await new Promise(resolve=>setTimeout(resolve,20));
+  verify("held Statement response available for logout race", typeof releaseResponse==="function");
+  releaseResponse();
+  releaseResponse=null;
+  await new Promise(resolve=>setTimeout(resolve,150));
+  verify("draft is not released while logout refresh is still checking",
+    await evaluate("window.__logoutRefreshDone===false && officeDraftsGenerating===true && Object.keys(officeDrafts).length===0 && !document.querySelector('#loginForm') && !document.body.textContent.includes('Synthetischer Entwurf für vorgang-a') && localStorage.getItem(officeDraftCacheKey())===null")
+    && writes.length===beforeLogoutRace+1);
+  verify("logout refresh ends in login without draft, cache or retry",
+    await waitFor("window.__logoutRefreshDone===true && !!document.querySelector('#loginForm') && !officeDraftsGenerating")
+    && await evaluate("Object.keys(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===0 && Object.keys(localStorage).filter(key=>key.startsWith('helmut:officeDrafts:')).length===0")
+    && writes.length===beforeLogoutRace+1);
+  await evaluate("window.fetch=window.__logoutFetch; delete window.__logoutFetch; delete window.__logoutSessionStarted; delete window.__logoutRefreshDone; delete window.__logoutRefresh; true");
+
   // Regression: ein bereits vor dem Tap gestarteter Refresh darf die inzwischen
   // geoeffnete Entwurfsansicht nicht auf die Uebersicht zuruecksetzen.
   await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
