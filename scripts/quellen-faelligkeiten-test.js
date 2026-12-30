@@ -802,6 +802,29 @@ async function main() {
     const sachAbgleich = abgleich({ stand: sachStand, pfade: [sachWeg], profiles: [privatProfil] });
     A(!sachAbgleich.luecken.some(l => l.wegId === sachWeg.id));
     A(!sachAbgleich.uebergaenge.some(u => u.wegId === sachWeg.id));
+    // Legacy-Quelle im Planer, relationale Zeile im Leser: beide muessen den
+    // Fingerabdruck aus derselben relationalen Kataloggrundlage bilden, sonst
+    // wird eine echte Planluecke als Katalogwechsel ausgeblendet.
+    const bundestagRow = { id: "rp-bundestag", legacy_source_id: "bundestag",
+      publisher_id: "publisher-bundestag.de", name: "Deutscher Bundestag — HIB",
+      method: "rss", url: "https://www.bundestag.de/resource/blob/hib.xml",
+      parser: "rss-regex", priority: 90, status: "healthy", activation_mode: "always_on",
+      is_critical: true, max_items: null, represents_type: null };
+    const legacyQuelle = { id: "bundestag", type: "bundestag", name: "Deutscher Bundestag",
+      url: "https://www.bundestag.de/", rssUrl: bundestagRow.url,
+      rssUrls: [bundestagRow.url, "https://www.bundestag.de/feed/2", "https://www.bundestag.de/feed/3"],
+      crawlMethod: "rss", active: true, priority: 90 };
+    const bundestagKatalog = { ...katalog, retrievalPaths: [bundestagRow] };
+    const planerPlan = SM.buildRelationalCrawlPlan({ ...bundestagKatalog, profiles: [ruhigesProfil],
+      legacySources: [legacyQuelle], env });
+    A.equal(planerPlan.aktiv.length, 1);
+    A.equal(planerPlan.aktiv[0].source.type, "bundestag");
+    const planerStand = P.erstelle({ plan: planerPlan, katalog: bundestagKatalog, profiles: [ruhigesProfil] });
+    A(P.gueltig(planerStand));
+    A.equal(typeof planerStand.wege["rp-bundestag"], "string");
+    const legacyFall = abgleich({ stand: planerStand, pfade: [bundestagRow] });
+    A(legacyFall.luecken.some(l => l.wegId === "rp-bundestag" && l.grund === "abrufweg_nicht_eingeplant"));
+    A(!legacyFall.uebergaenge.some(u => u.wegId === "rp-bundestag"));
   });
   await test("Planbeleg bleibt bei Einreihungsfortsetzung und geändertem Speicherzeitstempel wirksam", async () => {
     const PS = require("../lib/helmut/quellenarchitektur/planstand");

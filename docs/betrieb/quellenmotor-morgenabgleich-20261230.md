@@ -70,11 +70,17 @@ auf fail closed zurück. Personenbezogene fehlende Suchpositionen bleiben ohne
 Planbeleg immer sichtbar (kein `profilkonfig_nach_tagesplan` mehr).
 
 Der Fingerabdruck nutzt dieselbe kanonische Abrufidentität wie die
-Manifestzuordnung (Pfad-/Quellkennung, Crawl-Methode, Typ, kanonische URL und
-kanonische Feed-URLs). Eine reine Umsortierung der Google-News-Parameter
+Manifestzuordnung (Pfad-/Quellkennung, Methode und kanonische URL). Eine reine
+Umsortierung der Google-News-Parameter
 `hl`/`gl`/`ceid`/`q` ändert die Identität nicht und verdeckt deshalb keine
 fehlende Planposition; eine echte Ziel- oder Methodenänderung bleibt ein
-belegter Übergang. Erfassung (`planstand.erstelle`) und Abgleich
+belegter Übergang. Planung und Abgleich bilden den Fingerabdruck aus derselben
+relationalen Katalogzeile (Kennung, Quellkennung, Methode, kanonische URL);
+die nur im Planer vorhandene Legacy-Quelle wird nicht in den Fingerabdruck
+übernommen. Sonst würde etwa beim unveränderten `rp-bundestag` (Legacy-Quelle
+`bundestag` mit drei Feeds gegenüber relationaler Zeile `media` mit HIB-Feed)
+eine echte Planlücke ohne Katalogänderung als `katalogwechsel_nach_tagesplan`
+ausgeblendet. Erfassung (`planstand.erstelle`) und Abgleich
 (`faelligkeitsabgleich`) nutzen außerdem dieselbe exportierte Definition
 globaler Wege (`istGlobalerWeg`): bewusst ausgeschlossene persönliche oder
 profil-/mandatsbezogene Wege werden in beiden Schritten verworfen und können
@@ -115,12 +121,12 @@ als `dip_zugang_fehlt` gemeldet.
   Bereinigung mit verschobenem `updated_at`) sowie „Sachfremde Profiländerung
   und DIP-Zugang lösen keine falsche Ausblendung aus“ (Kommunikationsstil,
   sichtbare personenbezogene Lücken, `dip_zugang_fehlt` vor Übergang). Rot auf
-  `53042d977`, `e17610c9`, dem v1-Zwischenstand `3ae3ad6d9` und `dc731d1dd`:
-  dort werden eine fehlende Planposition nach Parameterumsortierung bzw. nach
-  der Bereinigung verdeckt, die Personensuche nach Stiländerung verschluckt,
-  `dip_zugang_fehlt` übersprungen, Profil/Mandats-ID gespeichert oder ein
-  bewusst ausgeschlossener Profil-Sachweg als neuer globaler Übergang
-  gemeldet.
+  `53042d977`, `e17610c9`, dem v1-Zwischenstand `3ae3ad6d9`, `dc731d1dd` und
+  `39723ba0`: dort werden eine fehlende Planposition nach Parameterumsortierung,
+  durch Legacy-Quelle im Planer bzw. nach der Bereinigung verdeckt, die
+  Personensuche nach Stiländerung verschluckt, `dip_zugang_fehlt` übersprungen,
+  Profil/Mandats-ID gespeichert oder ein bewusst ausgeschlossener
+  Profil-Sachweg als neuer globaler Übergang gemeldet.
 - `scripts/quellen-planungsrest-test.js`: 8/8 grün (keine Manifeständerung).
 - Zusätzlich grün über `node scripts/lokal.js`: `quellen-versorgungsstand-test`
   21/21, `morgen-abdeckung-test` 29/29, `cron-abdeckung-test` 30/30,

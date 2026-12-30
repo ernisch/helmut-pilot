@@ -180,3 +180,46 @@ Alle über `node scripts/lokal.js`, rein lokal und ohne Production-Zugriff:
   (nur lesende Vorprüfung vor Freigabe).
 - Betreiberfreigabe für Block A und getrennt für Block B; keine Aktivierung
   ohne eigene Freigabe.
+
+## 8 · Lesebeleg für die aktiven Zuordnungslücken und den dritten Abdeckungsfehler
+
+- **Regulärer Verwaltungsweg:** `GET /api/admin/sources-status` liefert das
+  vollständige `abdeckung`-Objekt. In `abdeckung.findings` stehen je Befund
+  `code`, `level` (`fehler`/`warnung`/`hinweis`) und bei Paket-/Bedarfsbefunden
+  `packageKey`. Die vier in Frage kommenden Codes sind laut
+  `BEFUNDSTUFEN` Fehler: `bedarfszuordnung_fehlt`, `paket_ohne_wege`,
+  `pflichtrolle_fehlt`, `pflichtklasse_fehlt`; bei fehlendem aktivem Bedarf
+  wird `level` auf `hinweis` herabgestuft. `bedarfszuordnung_fehlt` trägt
+  zusätzlich `profileId` — die darf in der Ausgabe nicht enthalten sein.
+- **Bestehende Berechtigung:** Die Route verlangt die Rolle `admin` über
+  `requireRoleOr403(response, authUser, "admin")`; anonyme oder ungültige
+  Sitzung ergibt 401, Abgeordneter/Referent 403, Admin ohne Mandat 200
+  (`scripts/sprint-a-admin-leserouten-test.js`,
+  `docs/backend-isolated/sprint-a-pruefbeleg-20261104.json`). Keine neue
+  Route, Rolle oder Umgehung nötig.
+- **Vorhandene bereinigte Betriebsquittung:** Nein. Der Prozesslauf
+  `quellen-abdeckung` speichert über `summarizeBetriebsabdeckung` nur
+  `summary`-Zähler (u. a. `missingAssignments`, `errors`, `warnings`) und in
+  `findingCodes`/`telemetrie.aufloesungen` eindeutige Codes (höchstens 20),
+  Warnungen nur als `warnungenNachGrund`-Zähler. `packageKey` und der
+  `level`/`activeDemand` je Befund fehlen dort. Die bestehende Quittung kann
+  daher weder die zwei Paketschlüssel noch den dritten Fehlercode sicher
+  liefern.
+- **Kleinster Beleg:** Ein authentifizierter Admin-Aufruf an
+  `GET /api/admin/sources-status` (erweiterte Verwaltung „Quellen &
+  Watchdog“, Karte „Gleiche Regeln für die Quellenversorgung“; die neue
+  einfache Ansicht „Betrieb → Quellen“ rendert die Befundtabelle nicht),
+  ausgewertet ausschließlich als:
+
+  ```js
+  abdeckung.findings
+    .filter(f => f.level === "fehler")
+    .map(({ code, packageKey }) => ({ code, packageKey }))
+  ```
+
+  Erwartete öffentliche Ergebnisform: zweimal
+  `{ code: "bedarfszuordnung_fehlt", packageKey: <Schlüssel> }` plus einmal
+  `{ code: <paket_ohne_wege|pflichtrolle_fehlt|pflichtklasse_fehlt>, packageKey: <Schlüssel> }`.
+  `profileId`, `message`, `profiles` und `paths` werden nicht übernommen.
+  Die konkreten Schlüssel und der dritte Code bleiben bis zu diesem
+  geschützten Lesebeleg offen und werden nicht geraten.
