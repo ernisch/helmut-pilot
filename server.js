@@ -2308,7 +2308,7 @@ async function handleRequest(request, response) {
           if (validateProfile(profile).disabled)
             return { userId: tenantId, available: false, reason: "profil-deaktiviert", ok: false };
           const versorgung = await require("./lib/helmut/quellen-versorgungsstand").lese({
-            mandat: tenantId, jetztMs: lageBriefingStartMs, quellenBis
+            mandat: tenantId, profil: profile, jetztMs: lageBriefingStartMs, quellenBis
           });
           const rueckstand = versorgung && versorgung.zustand !== "kein-bekannter-rueckstand";
           const res = await buildLageBriefing(profile, { politicianId: tenantId, quellenBis,
