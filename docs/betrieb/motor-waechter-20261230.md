@@ -20,14 +20,20 @@ Geplante Aufgaben der App starten immer eine KI. Deshalb läuft die Reparatur ü
 - **Rechte:** Es gelten AGENTS.md und CLAUDE.md. SSH ist im KI-Lauf gesperrt.
 - **Grenze:** Mac an und online. Meldungen des Wächters erscheinen nur auf dem Mac.
 
-## Einrichtung (offen)
+## Einrichtung
 
-1. Vollzugang zu Hetzner: `helmut-codex` und root mit `helmut_hetzner` wurden am 30.12.2026 abgelehnt. Der Betreiber trägt den öffentlichen Schlüssel ein.
-2. `waechter-stand.js` nach `/usr/local/lib/helmut-waechter/` legen (root, 0644). Eigenes Schlüsselpaar `~/.ssh/helmut_waechter` erzeugen, in `/root/.ssh/authorized_keys` mit
-   `restrict,command="/usr/bin/node /usr/local/lib/helmut-waechter/waechter-stand.js"` eintragen.
-3. Claude im Terminal anmelden (Betreiber): `claude auth login`. Version 2.1.358 ist unter `~/.local` installiert. Abrechnung und Datenbankzugang im Terminallauf danach prüfen.
-4. `motor-waechter.js` und `motor-waechter-auftrag.md` nach `~/Library/Application Support/Helmut-Waechter/` kopieren, mit `node motor-waechter.js --probe` prüfen (startet keine KI, speichert nichts).
-5. Nach Zustimmung des Betreibers zum Probelauf: Plist nach `~/Library/LaunchAgents/` und `launchctl bootstrap gui/$(id -u) <plist>`. Tagesprüfung täglich nach 09:00 Uhr planen.
+Erledigt am 30.12.2026:
+
+- **Hetzner-Vollzugang:** `ssh -i ~/.ssh/helmut_hetzner root@188.245.70.6`. Der Schlüssel hat ein Passwort im macOS-Schlüsselbund, nach einem Neustart zuerst `ssh-add --apple-load-keychain`. Die erste Ablehnung lag am Schlüsselpasswort auf dem Mac, der Eintrag steht deshalb mehrfach in `authorized_keys`. `helmut-codex` bleibt abgelehnt.
+- **Lesezugang:** `/usr/local/lib/helmut-waechter/waechter-stand.js` (root, 0644, SHA256 `b07ba04a…`), Schlüssel `~/.ssh/helmut_waechter` mit `restrict,command=…`. Gegenprobe: Andere Befehle liefern nur den Stand. Vorherige Datei: `/root/.ssh/authorized_keys.vor-waechter`.
+- **Claude im Terminal:** 2.1.358 unter `~/.local`, angemeldet mit dem Max-Abo des Betreibers, ohne API-Schlüssel. Supabase-Connector verfügbar.
+- **Dateien:** `motor-waechter.js` und `motor-waechter-auftrag.md` liegen in `~/Library/Application Support/Helmut-Waechter/`. Nach Änderungen im Repository neu kopieren.
+- **Probe aus launchd:** `--probe` las den echten Stand und erkannte sieben Befunde vom 30.12. Ein kleiner KI-Start im Auto-Modus lief ohne Rückfrage.
+
+Offen, erst nach Zustimmung des Betreibers:
+
+1. Erster echter Reparaturlauf unter Beobachtung.
+2. Plist nach `~/Library/LaunchAgents/` und `launchctl bootstrap gui/$(id -u) <plist>`. Tagesprüfung täglich nach 09:00 Uhr planen.
 
 ## Rückweg
 
@@ -35,4 +41,4 @@ Geplante Aufgaben der App starten immer eine KI. Deshalb läuft die Reparatur ü
 
 ## Prüfung
 
-`node scripts/lokal.js -- node --test scripts/motor-waechter-test.js`: 12/12. Der Ablauf ist mit nachgestelltem Server, GitHub und Claude geprüft. Ein launchd-Probelauf am 30.12.2026 las und schrieb über Node auf der externen SSD. Ein echter KI-Lauf fehlt noch.
+`node scripts/lokal.js -- node --test scripts/motor-waechter-test.js`: 12/12. Der Ablauf ist mit nachgestelltem Server, GitHub und Claude geprüft. Ein launchd-Probelauf am 30.12.2026 las und schrieb über Node auf der externen SSD. Ein echter Reparaturlauf fehlt noch.
