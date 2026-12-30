@@ -58,18 +58,31 @@ Review-Gegenprobe ist der Planungsstand selbst die einzige zeitgebundene
 Probe:
 
 `lib/helmut/quellenarchitektur/planstand.js` bindet beim Manifestabschluss in
-`tagesplan.quellenstand` (über `manifestHash` geprüft) die aktiven Wege mit
-ihrem relevanten Wegfingerabdruck sowie je Profil die Hashwerte der erwarteten
-Mandats- und Personensuchen. `lib/helmut/scalable-pipeline.js` schreibt diesen
-Stand beim Planen; `lib/helmut/quellenarchitektur/faelligkeitsabgleich.js`
-behandelt eine fehlende Sollposition nur dann als belegten Übergang
-(`katalogwechsel_nach_tagesplan` bzw. `profilkonfig_nach_tagesplan`), wenn der
-Weg im Planstand fehlt oder sich sein relevanter Fingerabdruck geändert hat
-bzw. die Suchdefinition dort nicht enthalten ist. `cron-abdeckung.js` nimmt
-diese Übergangscodes in die Quittungscodes auf. Ein bloßes `updated_at` beweist
+`tagesplan.quellenstand` (Version 2, über `manifestHash` geprüft) ausschließlich
+globale aktive Wege mit ihrer kanonischen Abrufidentität. Der frühere
+mandatsbezogene Profileintrag (`Mandats-ID` plus Such-Fingerabdrücke) wurde
+nach dem Datenschutzbefund vollständig entfernt: der Stand enthält keine
+Profile, keine Mandats-IDs, keine Mandats- oder Personensuch-Hashes und keine
+personenbezogenen Katalogpfade. Personenbezogene Pfade werden über
+Person-/Profilkennzeichen, persönliche Paketbindungen und bekannte Profil-IDs
+ausgeschlossen. Alte v1-Stände mit Profileintrag gelten als ungültig und fallen
+auf fail closed zurück. Personenbezogene fehlende Suchpositionen bleiben ohne
+Planbeleg immer sichtbar (kein `profilkonfig_nach_tagesplan` mehr).
+
+Der Fingerabdruck nutzt dieselbe kanonische Abrufidentität wie die
+Manifestzuordnung (Pfad-/Quellkennung, Crawl-Methode, Typ, kanonische URL und
+kanonische Feed-URLs). Eine reine Umsortierung der Google-News-Parameter
+`hl`/`gl`/`ceid`/`q` ändert die Identität nicht und verdeckt deshalb keine
+fehlende Planposition; eine echte Ziel- oder Methodenänderung bleibt ein
+belegter Übergang. `lib/helmut/scalable-pipeline.js` schreibt diesen Stand beim
+Planen; `lib/helmut/quellenarchitektur/faelligkeitsabgleich.js` behandelt eine
+fehlende Sollposition nur dann als belegten Übergang
+(`katalogwechsel_nach_tagesplan`), wenn der globale Weg im Planstand fehlt oder
+sich seine kanonische Abrufidentität geändert hat. `cron-abdeckung.js` nimmt
+diesen Übergangscode in die Quittungscodes auf. Ein bloßes `updated_at` beweist
 keine relevante Änderung und unterdrückt keine Sollposition. Ohne gültigen
 Planstand bleiben alle fehlenden Sollpositionen sichtbar (fail closed); das
-gilt auch für das bestehende Manifest vom 30.12., da es vor dieser Bindung
+gilt auch für das bestehende Manifest vom 30.12., das vor dieser Bindung
 erstellt wurde.
 
 Der Planstand wird mit der festen Auftragsliste vor dem Enqueue eingefroren und
@@ -79,27 +92,28 @@ liegt im bestehenden Manifest-JSONB; dafür ist weder eine Migration noch eine
 bleibt erhalten, während ein geänderter `helmut_store.updated_at` den Abgleich
 nicht mehr beeinflusst. Auch eine während einer unterbrochenen Einreihung
 aktivierte Konfiguration bleibt deshalb ein Übergang; alte Manifeste ohne
-`quellenstand` werden weiter gelesen und melden ihre Lücken sichtbar. Die
-Ausnahme gilt je Suchdefinition, nicht für das ganze Profil: eine reine
-Kommunikationsstil-Änderung setzt zwar `updated_at`, lässt die erwarteten
-Suchfeeds aber unverändert und verdeckt keine fehlende Mandats- oder
-Personensuche. Ein fehlender DIP-Zugang wird vor der Übergangsausnahme als
-`dip_zugang_fehlt` gemeldet.
+`quellenstand` werden weiter gelesen und melden ihre Lücken sichtbar. Eine
+Änderung nur am Kommunikationsstil setzt zwar `updated_at`, verdeckt aber keine
+fehlende Mandats- oder Personensuche, weil dafür gar kein mandatsbezogener
+Planbeleg existiert. Ein fehlender DIP-Zugang wird vor der Übergangsausnahme
+als `dip_zugang_fehlt` gemeldet.
 
 ## Lokale Prüfung
 
 - `scripts/quellen-faelligkeiten-test.js`: 32/32 mit den Gruppen „Nur ein
-  belegter Planungsstand unterscheidet Konfigwechsel von fehlender
-  Sollposition“ (sachfremdes `updated_at`, relevanter Wechsel, Altmanifest ohne
-  Planstand fail closed), „Planbeleg bleibt bei Einreihungsfortsetzung und
-  geändertem Speicherzeitstempel wirksam“ (Einfrieren vor Enqueue, unterbrochene
-  Einreihung, Mandatslöschungs-Bereinigung mit verschobenem `updated_at`) sowie
-  „Sachfremde Profiländerung und DIP-Zugang lösen keine falsche Ausblendung
-  aus“ (Kommunikationsstil, gemischte Suchdefinitionen, `dip_zugang_fehlt` vor
-  Übergang). Auf `53042d977` und auf dem zu breiten Zwischenstand `e17610c9`
-  rot: dort wird der neue Weg nach der Bereinigung wieder als Lücke gemeldet,
-  die Personensuche nach Stiländerung verschluckt und `dip_zugang_fehlt`
-  übersprungen.
+  belegter globaler Planungsstand unterscheidet Konfigwechsel von fehlender
+  Sollposition“ (sachfremdes `updated_at`, relevanter Wechsel, kanonische
+  Google-News-Parameterumsortierung, Altmanifest ohne Planstand fail closed,
+  Nachweis dass weder Profil noch Mandats-ID im Stand landen), „Planbeleg
+  bleibt bei Einreihungsfortsetzung und geändertem Speicherzeitstempel wirksam“
+  (Einfrieren vor Enqueue, unterbrochene Einreihung, Mandatslöschungs-
+  Bereinigung mit verschobenem `updated_at`) sowie „Sachfremde Profiländerung
+  und DIP-Zugang lösen keine falsche Ausblendung aus“ (Kommunikationsstil,
+  sichtbare personenbezogene Lücken, `dip_zugang_fehlt` vor Übergang). Rot auf
+  `53042d977`, `e17610c9` und dem v1-Zwischenstand `3ae3ad6d9`: dort werden
+  eine fehlende Planposition nach Parameterumsortierung bzw. nach der
+  Bereinigung verdeckt, die Personensuche nach Stiländerung verschluckt,
+  `dip_zugang_fehlt` übersprungen oder Profil/Mandats-ID gespeichert.
 - `scripts/quellen-planungsrest-test.js`: 8/8 grün (keine Manifeständerung).
 - Zusätzlich grün über `node scripts/lokal.js`: `quellen-versorgungsstand-test`
   21/21, `morgen-abdeckung-test` 29/29, `cron-abdeckung-test` 30/30,
@@ -110,10 +124,13 @@ Personensuche. Ein fehlender DIP-Zugang wird vor der Übergangsausnahme als
 ## Offene externe Punkte
 
 - **Offene Betreiberentscheidung 1:** additive Katalog-/Seed-Änderung in
-  Production für die sieben fehlenden Sollpakete und den fehlenden Pfad
-  `rp-bb-havel-amtsblatt` freigeben oder ablehnen (kein Produktionswrite in
-  diesem Auftrag; Havel nur bei belegtem aktivem Bedarf und geklärten
-  Bedingungen).
+  Production freigeben oder ablehnen; die konkrete lokale Änderungsliste,
+  Vorwerte, Rechte, Tests und der Rückweg stehen getrennt in
+  [Quellenkatalog-Vorbereitung](quellenkatalog-vorbereitung-20261230.md). Die
+  sieben fehlenden Pakete sind sämtlich `prepared` und nicht `is_base`; sechs
+  haben keine Wege, `regional-brandenburg` nur den pausierten manuellen
+  Havel-Pfad. Der Havel-Pfad bleibt wegen ungeklärtem aktivem Bedarf und
+  Nutzungsrechten eine eigene, nicht freigegebene Teilentscheidung.
 - **Offene Betreiberentscheidung 2:** die exakten Schlüssel der zwei aktiven
   Bedarfszuordnungs-Lücken über den authentisierten Resolver bestätigen
   lassen; ohne Profilfelder bleibt die Zuordnung unbelegt.

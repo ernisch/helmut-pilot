@@ -691,15 +691,14 @@ async function main() {
     A(!bericht(auftraege, [profil, { ...profil, id: "weiteres-mandat" }])
       .some(l => l.grund === "personensuche_nicht_geplant"));
   });
-  await test("Nur ein belegter Planungsstand unterscheidet Konfigwechsel von fehlender Sollposition", () => {
+  await test("Nur ein belegter globaler Planungsstand unterscheidet Konfigwechsel von fehlender Sollposition", () => {
     const P = require("../lib/helmut/quellenarchitektur/planstand");
-    const S = require("../lib/helmut/scheduler");
+    const SM = require("../lib/helmut/quellenarchitektur/source-mode");
     const ruhigesProfil = { id: "fixture-planstand", party: "Fraktionslos", parliamentType: "Bundestag" };
     const pfad = { id: "rp-neuer-weg", legacy_source_id: "neuer-weg", method: "rss",
       url: "https://amt.example/neu.xml", activation_mode: "always_on", status: "healthy",
       created_at: "2026-12-29T22:00:00Z", updated_at: "2026-12-30T00:29:15Z" }; // 01:29 Berlin
     const katalog = { retrievalPaths: [pfad], packages: [], packagePaths: [], publishers: [] };
-    const leererKatalog = { retrievalPaths: [], packages: [], packagePaths: [], publishers: [] };
     const manifestMit = stand => ({ zustand: "fertig", cursor: 0, auftraege: [],
       tagesplan: stand ? { quellenstand: stand } : null });
     const abgleich = ({ stand = null, pfade = [pfad], profiles = [ruhigesProfil], manifest }) => C.abgleichen({
@@ -708,14 +707,21 @@ async function main() {
       dipOriginale: new Map(), jetztMs: Date.parse("2026-12-30T10:15:00Z"), env,
       manifestStandMs: Date.parse("2026-12-29T23:01:00Z")
     });
-    const neuerWeg = { version: 1, wege: {}, profile: {} };
-    const neu = abgleich({ stand: neuerWeg });
+    const standFuer = (pfade, profiles = [ruhigesProfil]) => {
+      const catalog = { ...katalog, retrievalPaths: pfade };
+      return P.erstelle({ plan: SM.buildRelationalCrawlPlan({ ...catalog, profiles, env }),
+        katalog: catalog, profiles });
+    };
+    const neu = abgleich({ stand: { version: P.VERSION, wege: {} } });
     A(!neu.luecken.some(l => l.wegId === "rp-neuer-weg"));
     // Gegenprobe: Pfad war im Planstand vorhanden. Sachfremdes updated_at nach
     // dem Plan (z. B. Anzeigefeld) darf die fehlende Sollposition nicht verdecken.
     const bestehenderWeg = { ...pfad, id: "rp-bestehender-weg", legacy_source_id: "bestehender-weg",
       url: "https://amt.example/bestehend.xml" };
-    const standMitPfad = { version: 1, wege: { "rp-bestehender-weg": P.pfadFingerabdruck(bestehenderWeg) }, profile: {} };
+    const standMitPfad = standFuer([bestehenderWeg]);
+    A(P.gueltig(standMitPfad));
+    A.equal(typeof standMitPfad.wege["rp-bestehender-weg"], "string");
+    A(!Object.hasOwn(standMitPfad, "profile"));
     const gegenprobe = abgleich({ stand: standMitPfad, pfade: [{ ...bestehenderWeg,
       updated_at: "2026-12-30T01:40:00Z" }] });
     A(gegenprobe.luecken.some(l => l.wegId === "rp-bestehender-weg" && l.grund === "abrufweg_nicht_eingeplant"));
@@ -724,10 +730,32 @@ async function main() {
     // Relevante Wegänderung nach Plan (URL) ist dagegen als Übergang belegt.
     const geaendert = abgleich({ stand: standMitPfad,
       pfade: [{ ...bestehenderWeg, url: "https://amt.example/geaendert.xml", updated_at: "2026-12-30T01:40:00Z" }] });
-    A(!geaendert.luecken.some(l => l.wegId === "rp-bestehender-weg"));
+    A(!geaendert.luecken.some(l => l.wegId === "rp-bestehender-weg" && l.grund === "abrufweg_nicht_eingeplant"));
     A(geaendert.uebergaenge.some(u => u.wegId === "rp-bestehender-weg" && u.grund === "katalogwechsel_nach_tagesplan"));
-    // Ohne gueltigen Planstand bleibt die Luecke sichtbar (fail closed).
-    for (const stand of [null, { version: 2, wege: {}, profile: {} }, { version: 1, wege: {}, profile: { x: { mandate: [], person: ["neu"] } } }]) {
+    // Kanonische Abrufidentität: reine Umsortierung der Google-News-Parameter
+    // (hl/gl/ceid/q) ist keine relevante Änderung und darf eine fehlende
+    // Planposition nicht verdecken; eine andere Suchdefinition schon.
+    const googleWeg = { id: "rp-google-pflicht", legacy_source_id: "google-pflicht",
+      method: "googlenews_search", activation_mode: "always_on", status: "healthy",
+      url: "https://news.google.com/rss/search?q=%22Wirtschaft%22&hl=de&gl=DE&ceid=DE:de",
+      updated_at: "2026-12-30T00:29:00Z" };
+    const standGoogle = standFuer([googleWeg]);
+    A.equal(typeof standGoogle.wege["rp-google-pflicht"], "string");
+    const umsortiert = abgleich({ stand: standGoogle, pfade: [{ ...googleWeg,
+      url: "https://news.google.com/rss/search?hl=de&q=%22Wirtschaft%22&ceid=DE:de&gl=DE",
+      updated_at: "2026-12-30T01:40:00Z" }] });
+    A(umsortiert.luecken.some(l => l.wegId === "rp-google-pflicht" && l.grund === "abrufweg_nicht_eingeplant"));
+    A(!umsortiert.uebergaenge.some(u => u.wegId === "rp-google-pflicht"));
+    const neueSuche = abgleich({ stand: standGoogle, pfade: [{ ...googleWeg,
+      url: "https://news.google.com/rss/search?q=%22Verteidigung%22&hl=de&gl=DE&ceid=DE:de",
+      updated_at: "2026-12-30T01:40:00Z" }] });
+    A(!neueSuche.luecken.some(l => l.wegId === "rp-google-pflicht" && l.grund === "abrufweg_nicht_eingeplant"));
+    A(neueSuche.uebergaenge.some(u => u.wegId === "rp-google-pflicht" && u.grund === "katalogwechsel_nach_tagesplan"));
+    // Ohne gueltigen Planstand bleibt die Luecke sichtbar (fail closed); alte
+    // v1-Staende mit Profileintrag werden verworfen.
+    for (const stand of [null, { version: 1, wege: {}, profile: { x: { mandate: [], person: [] } } },
+      { version: P.VERSION, wege: { "rp-bestehender-weg": "neu" } },
+      { version: P.VERSION, wege: {}, profile: {} }]) {
       A(abgleich({ stand, pfade: [bestehenderWeg] }).luecken
         .some(l => l.wegId === "rp-bestehender-weg" && l.grund === "abrufweg_nicht_eingeplant"));
     }
@@ -736,39 +764,27 @@ async function main() {
     const altesManifest = { zustand: "fertig", cursor: 0, auftraege: [], tagesplan: { tag: "2026-12-30" } };
     A(abgleich({ manifest: altesManifest, pfade: [bestehenderWeg] }).luecken
       .some(l => l.wegId === "rp-bestehender-weg" && l.grund === "abrufweg_nicht_eingeplant"));
-
-    const mandatsProfil = { id: "fixture-profilwechsel", party: "SPD", faction: "SPD",
-      parliamentType: "Bundestag", state: "Brandenburg", constituency: "Potsdam I",
-      committees: ["Ausschuss für Wirtschaft"], focusTopics: ["Wirtschaft"],
-      updatedAt: "2026-12-30T00:48:14Z" }; // 01:48 Berlin
-    const aktuell = S.mandateNewsSources(mandatsProfil)
-      .map(q => P.hashText(P.abrufDefinition(q)));
-    const profilStand = mandates => ({ version: 1, wege: {},
-      profile: { [mandatsProfil.id]: { mandate: mandates, person: [] } } });
-    const profilAbgleich = (stand, override = {}) => C.abgleichen({
-      catalog: leererKatalog, profiles: [mandatsProfil], manifest: override.manifest ?? manifestMit(stand),
-      jobs: [], belege: new Map(), analyseJobs: [], ausgaben: new Map(), lageAusgaben: new Map(),
-      dipOriginale: new Map(), jetztMs: Date.parse("2026-12-30T10:15:00Z"), env,
-      manifestStandMs: Date.parse("2026-12-29T23:01:00Z"), ...override
-    });
-    // Gegenprobe: Mandatssuchen waren im Planstand vorhanden; die fehlende
-    // Sollposition bleibt trotz sachfremdem updated_at sichtbar.
-    const gegenprobeProfil = profilAbgleich(profilStand(aktuell));
-    A(gegenprobeProfil.luecken.filter(l => l.grund === "mandatssuche_nicht_geplant").length === aktuell.length);
-    A(!gegenprobeProfil.uebergaenge.some(u => u.grund === "profilkonfig_nach_tagesplan"));
-    // Nur die nach Plan neu entstandene Suchdefinition ist als Übergang belegt.
-    const alterStand = profilStand([P.hashText("alte-mandatssuche")]);
-    const neuProfil = profilAbgleich(alterStand);
-    A.equal(neuProfil.luecken.filter(l => l.grund === "mandatssuche_nicht_geplant").length, 0);
-    A(profilAbgleich(null).luecken.filter(l => l.grund === "mandatssuche_nicht_geplant").length === aktuell.length);
-    A(neuProfil.uebergaenge.filter(u => u.grund === "profilkonfig_nach_tagesplan").length === aktuell.length);
-    // Planstandserzeugung bindet Wege und Profildefinitionen kompakt und gueltig.
-    const stand = P.erstelle({ plan: { aktiv: [{ id: "rp-x", url: "https://amt.example/x.xml" }] },
-      katalog: { retrievalPaths: [{ id: "rp-x", method: "rss", url: "https://amt.example/x.xml" }] },
-      profiles: [ruhigesProfil] });
-    A(P.gueltig(stand));
-    A.equal(typeof stand.wege["rp-x"], "string");
-    A(Array.isArray(stand.profile["fixture-planstand"].mandate));
+    // Planstand bindet nur globale Wege; personen-/mandatsbezogene Pfade und
+    // Profile bleiben draussen, damit keine Mandats-ID persistiert wird.
+    const mandatId = "mandat-fixture-geheim-123";
+    const privatProfil = { ...ruhigesProfil, id: mandatId };
+    const globalNews = { id: "rp-regierung-news-rss", legacy_source_id: "regierung-news-rss",
+      method: "rss", url: "https://regierung.example/feed.xml",
+      activation_mode: "always_on", status: "healthy" };
+    const privatWeg = { id: `rp-${mandatId}-news`, legacy_source_id: `${mandatId}-news`,
+      method: "googlenews_search", represents_type: "person", activation_mode: "always_on", status: "healthy",
+      url: `https://news.google.com/rss/search?q=%22${mandatId}%22&hl=de&gl=DE&ceid=DE:de` };
+    const privatKatalog = { ...katalog, retrievalPaths: [globalNews, privatWeg],
+      packages: [{ id: "pkg-personal", key: "profil-" + mandatId, status: "active" }],
+      packagePaths: [{ package_id: "pkg-personal", retrieval_path_id: privatWeg.id }] };
+    const privatPlan = SM.buildRelationalCrawlPlan({ ...privatKatalog, profiles: [privatProfil], env });
+    A(privatPlan.aktiv.some(a => a.id === privatWeg.id), "Fixture muss den persoenlichen Pfad aktiv enthalten");
+    const privatStand = P.erstelle({ plan: privatPlan, katalog: privatKatalog, profiles: [privatProfil] });
+    A(P.gueltig(privatStand));
+    A(privatStand.wege[globalNews.id]);
+    A(!Object.hasOwn(privatStand.wege, privatWeg.id));
+    A(!Object.hasOwn(privatStand, "profile"));
+    A(!JSON.stringify(privatStand).includes(mandatId));
   });
   await test("Planbeleg bleibt bei Einreihungsfortsetzung und geändertem Speicherzeitstempel wirksam", async () => {
     const PS = require("../lib/helmut/quellenarchitektur/planstand");
@@ -871,6 +887,7 @@ async function main() {
     packagePaths: [{ package_id: "pkg-fixture", retrieval_path_id: "rp-" + person.id }], publishers: [] };
     const stand = PS.erstelle({ plan: { aktiv: [] }, katalog, profiles: [vorProfil] });
     A(PS.gueltig(stand));
+    A.deepEqual(stand.wege, {});
     const abgleich = (s, profiles = [vorProfil], catalog = katalog) => C.abgleichen({
       catalog, profiles, manifest: { zustand: "fertig", cursor: 0, auftraege: [],
         tagesplan: { quellenstand: s } },
@@ -880,22 +897,14 @@ async function main() {
     });
     const nachProfil = { ...vorProfil, updatedAt: "2026-12-30T00:48:14Z",
       communicationStyle: "persoenlich", localMedia: true };
-    // Kommunikationsstil ändert nur updatedAt, nicht die erwarteten Suchfeeds.
+    const suchDefs = S.mandateNewsSources(vorProfil);
+    A(suchDefs.length >= 2);
+    // Kommunikationsstil ändert nur updatedAt; ohne mandatsbezogenen Planbeleg
+    // bleiben alle fehlenden Mandats-/Personensuchen sichtbar.
     const stil = abgleich(stand, [nachProfil]);
     A(stil.luecken.some(l => l.grund === "personensuche_nicht_geplant"));
-    A(stil.luecken.some(l => l.grund === "mandatssuche_nicht_geplant"));
+    A.equal(stil.luecken.filter(l => l.grund === "mandatssuche_nicht_geplant").length, suchDefs.length);
     A(!stil.uebergaenge.some(u => u.grund === "profilkonfig_nach_tagesplan"));
-    // Nur die tatsächlich geänderte Suchposition ist Übergang; die unveränderte
-    // bereits beim Planen fehlende Position bleibt als Lücke sichtbar.
-    const suchDefs = S.mandateNewsSources(vorProfil)
-      .map(q => PS.hashText(PS.abrufDefinition(q)));
-    A(suchDefs.length >= 2);
-    const alterPlanzustand = { version: 1, wege: stand.wege, profile: { [vorProfil.id]:
-      { ...stand.profile[vorProfil.id], mandate: [suchDefs[0]] } } };
-    const gemischt = abgleich(alterPlanzustand);
-    A.equal(gemischt.luecken.filter(l => l.grund === "mandatssuche_nicht_geplant").length, 1);
-    A.equal(gemischt.uebergaenge.filter(u => u.grund === "profilkonfig_nach_tagesplan"
-      && u.wegId === "mandatssuche").length, suchDefs.length - 1);
     // DIP: fehlender Zugang wird vor der Übergangsausnahme sichtbar; mit Zugang
     // ist die nach Plan aktivierte rp-dip-Position ein belegter Übergang, bei
     // unverändertem Planstand und fehlendem Job eine fehlende Sollposition.
@@ -911,14 +920,16 @@ async function main() {
       dipOriginale: new Map(), jetztMs: Date.parse("2026-12-30T10:15:00Z"), env: dipEnv,
       manifestStandMs: Date.parse("2026-12-29T23:01:00Z")
     });
-    const leer = { version: 1, wege: {}, profile: {} };
+    const leer = { version: PS.VERSION, wege: {} };
     const ohneZugang = dipAbgleich(leer, { ...env, DIP_API_KEY: "" });
     A(ohneZugang.luecken.some(l => l.wegId === "rp-dip" && l.grund === "dip_zugang_fehlt"));
     A(!ohneZugang.uebergaenge.some(u => u.wegId === "rp-dip"));
     const mitZugang = dipAbgleich(leer, env);
     A(mitZugang.uebergaenge.some(u => u.wegId === "rp-dip" && u.grund === "katalogwechsel_nach_tagesplan"));
     A(!mitZugang.luecken.some(l => l.wegId === "rp-dip"));
-    const dipStand = { version: 1, wege: { "rp-dip": PS.pfadFingerabdruck(dipWeg) }, profile: {} };
+    const dipStand = PS.erstelle({ plan: { aktiv: [] }, katalog: dipKatalog, profiles: [profile] });
+    A(PS.gueltig(dipStand));
+    A.equal(typeof dipStand.wege["rp-dip"], "string");
     const ohneJob = dipAbgleich(dipStand, env);
     A(ohneJob.luecken.some(l => l.wegId === "rp-dip" && l.grund === "abrufweg_nicht_eingeplant"));
     const vorhandenOhneZugang = dipAbgleich(dipStand, { ...env, DIP_API_KEY: "" });
