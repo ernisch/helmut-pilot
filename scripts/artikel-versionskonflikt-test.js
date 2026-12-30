@@ -259,6 +259,124 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     await A.rejects(w.native([fund.id], { [fund.id]: stand }), /quellenstand-bindung/);
     A.deepEqual(w.forbidden, []);
   });
+  await test("HIB-Kurzmeldung: Amtlicher Ausschuss-RSS mit korrigierter Dokumentart bindet den erledigten kanonischen Stand", async () => {
+    // Production 29.12. und 30.12.2026: Der Bundestag korrigiert auf derselben
+    // unveraenderlichen HIB-Seite die vorangestellte Ressort-/Dokumentart
+    // ("AntwortAufGroßeAnfrage" -> "Antwort"; "Antrag" -> "Antwort"). Der
+    // amtliche Ausschuss-RSS ist nur Fundstelle des bereits erledigten
+    // kanonischen Bundestagsstands; daraus darf kein unaufloesbarer
+    // Eingangsfehler mit zwei Wiedervorlagen entstehen.
+    const B = require("../lib/helmut/quellenstand-bindung");
+    const url = "https://www.bundestag.de/presse/hib/kurzmeldungen-1000081";
+    const titel = "Synthetische Meldung zu Visa im Härtefallverfahren";
+    const auszug = art => `${art} Die fiktive Regierung hält die Beispielregelung für angemessen.`;
+    const faelle = [
+      ["Auswärtiges/AntwortAufGroßeAnfrage", "Auswärtiges/Antwort"],
+      ["Verteidigung/Antrag", "Verteidigung/Antwort"]
+    ];
+    for (const [alt, neu] of faelle) {
+      const w = welt({ gute: 0 });
+      const kanonischItem = { ...w.items[0], url, title: titel,
+        content: auszug(alt), sourceId: "bundestag", sourceName: "Bundestag",
+        sourceType: "bundestag", linkType: "direct", retrievalPathId: "rp-bundestag",
+        publishedAt: "2026-11-13T10:00:00Z" };
+      const kanonisch = D.toRawDocumentRow(kanonischItem);
+      const feedId = "bt-fach-auswaertiges-rss";
+      const feedItem = { ...kanonischItem, sourceId: feedId,
+        sourceName: "Auswärtiger Ausschuss — amtlicher RSS", sourceType: "committee",
+        retrievalPathId: "rp-" + feedId, publishedAt: null, content: auszug(neu) };
+      const feedRow = D.toRawDocumentRow(feedItem), feedStand = R.standHash(feedRow);
+      A.notEqual(feedStand, R.standHash(kanonisch));
+      // Native Leseprojektion wie getRawDocumentsByIds: Pfad statt raw.
+      const projection = { ...kanonisch, quellenabrufpfad: kanonisch.raw.retrievalPathId };
+      delete projection.raw;
+      w.items = [feedItem]; w.kanonisch.clear(); w.archiv.clear();
+      w.kanonisch.set(feedRow.id, structuredClone(projection));
+      w.archiv.set(key(feedRow), structuredClone(feedRow));
+      w.archiv.set(key(kanonisch), structuredClone(kanonisch));
+      w.readerDeps.ladeRoh = async id => id === kanonisch.id ? structuredClone(kanonisch.raw) : null;
+
+      let konflikt;
+      try { await w.native([feedRow.id], { [feedRow.id]: feedStand }); } catch (e) { konflikt = e; }
+      A.equal(konflikt?.message, "quellenstand-metadatenabweichung");
+      const beleg = S.leseRohdokumentKonfliktBeleg(konflikt);
+      A.equal(beleg.aussDublette, true, "Amtlicher Ausschuss-RSS bindet dieselbe HIB-Meldung");
+      A.equal(beleg.kanonischerStand, R.standHash(kanonisch));
+      A.equal(beleg.kanonischerStandAlt, R.standHashMitRaw(kanonisch));
+      A.deepEqual(beleg.dokument, gebunden(feedRow));
+
+      const kanonischerJob = P.einzelArtikelAuftrag({ id: kanonisch.id, stand: beleg.kanonischerStand });
+      const kanonischerJobId = "11111111-1111-4111-8111-111111111111";
+      w.deps.request = async endpoint => {
+        const u = new URL(endpoint, "https://local.invalid");
+        if (u.pathname !== "/rest/v1/helmut_jobs") A.fail("unerwarteter Pfad: " + u.pathname);
+        const status = u.searchParams.get("status");
+        if (u.searchParams.get("idempotency_key") !== "eq." + kanonischerJob.idempotencyKey) return [];
+        if (status === "eq.erledigt") return [{ id: kanonischerJobId, job_type: "document_understanding",
+          tenant_id: null, status: "erledigt", idempotency_key: kanonischerJob.idempotencyKey,
+          finished_at: new Date(now - 60000).toISOString(), payload: structuredClone(kanonischerJob.payload) }];
+        if (status === "in.(wartend,laeuft)") return [];
+        A.fail("unerwartete Statusabfrage: " + status);
+      };
+      const r = await w.run();
+      A.equal(r.ok, true); A.equal(r.abrufErgebnis.art, "rohfassungen");
+      A.equal(r.teilfehler, undefined); A.equal(w.diagnosen().length, 0);
+      A.deepEqual(r.abrufErgebnis.analyse, [{ rohId: feedRow.id, stand: beleg.kanonischerStand, jobId: kanonischerJobId }]);
+      A.equal(w.q.alle().length, 0, "Kein Fehler- oder Zweitauftrag aus dem Feedstand");
+      A.deepEqual(w.kanonisch.get(feedRow.id), projection);
+
+      // Der bereits angelegte Eingangsfehler-Auftrag (Production) loest sich
+      // ueber den bestehenden Reparaturpfad modellfrei auf.
+      const diagnose = { id: "66666666-6666-4666-8666-666666666666", job_type: "document_understanding",
+        payload: { dokumentIds: [feedRow.id], quellenstaende: { [feedRow.id]: feedStand },
+          artikelFehler: "quellenstand-nicht-bestaetigt" } };
+      const aufloesung = await P.HANDLER.document_understanding(diagnose, { ...w.deps,
+        env: { ...env, HELMUT_VERSTEHEN_CAS: "on" }, ladeRohdokumentStaende: w.native },
+        { auftragsDeadlineMs: now + 120000 });
+      A.equal(aufloesung.ok, true); A.equal(aufloesung.grund, "kanonischer-stand-bestaetigt");
+      A.equal(aufloesung.kanonischerJobId, kanonischerJobId);
+      A.deepEqual(w.forbidden, []);
+
+      // Schutzgrenzen: echte Textabweichung, andere Quelle oder fremder Pfad
+      // bleiben ein fail-closed Versionskonflikt.
+      for (const [a, b] of [
+        [{ ...kanonisch, quellenabrufpfad: "rp-bundestag" }, { ...feedRow, quellenabrufpfad: "rp-" + feedId,
+          summary: auszug(neu).replace("angemessen", "unangemessen") }],
+        [kanonisch, { ...feedRow, summary: auszug(alt) + " Zusatz." }],
+        [kanonisch, { ...feedRow, title: "Andere synthetische Meldung" }],
+        [kanonisch, { ...feedRow, source_id: "general-hib" }],
+        [{ ...kanonisch, source_id: "general-hib", source_name: "Deutscher Bundestag", quellenabrufpfad: "rp-general-hib" },
+          { ...feedRow, quellenabrufpfad: "rp-" + feedId }],
+        [kanonisch, { ...feedRow, published_at: "2026-11-13T10:00:00Z" }]
+      ]) A.equal(B.amtlicherHibAusschussFeedstand(a, b), false);
+    }
+
+    // Gegenprobe: Eine inhaltlich abweichende Fassung bleibt ehrlich gesperrt.
+    const w = welt({ gute: 0 });
+    const kanonischItem = { ...w.items[0], url, title: titel,
+      content: auszug("Auswärtiges/AntwortAufGroßeAnfrage"), sourceId: "bundestag", sourceName: "Bundestag",
+      sourceType: "bundestag", linkType: "direct", retrievalPathId: "rp-bundestag",
+      publishedAt: "2026-11-13T10:00:00Z" };
+    const kanonisch = D.toRawDocumentRow(kanonischItem);
+    const feedId = "bt-fach-auswaertiges-rss";
+    const feedItem = { ...kanonischItem, sourceId: feedId,
+      sourceName: "Auswärtiger Ausschuss — amtlicher RSS", sourceType: "committee",
+      retrievalPathId: "rp-" + feedId, publishedAt: null,
+      content: "Auswärtiges/Antwort Die fiktive Regierung hält eine ganz andere Beispielregelung für angemessen." };
+    const feedRow = D.toRawDocumentRow(feedItem);
+    const projection = { ...kanonisch, quellenabrufpfad: "rp-bundestag" };
+    delete projection.raw;
+    w.items = [feedItem]; w.kanonisch.clear(); w.archiv.clear();
+    w.kanonisch.set(feedRow.id, structuredClone(projection));
+    w.archiv.set(key(feedRow), structuredClone(feedRow));
+    let konflikt;
+    try { await w.native([feedRow.id], { [feedRow.id]: R.standHash(feedRow) }); } catch (e) { konflikt = e; }
+    A.equal(S.leseRohdokumentKonfliktBeleg(konflikt)?.aussDublette, false);
+    const abruf = await w.run();
+    A.equal(abruf.abrufErgebnis.art, "teilweise"); A.equal(abruf.teilfehler, 1);
+    A.equal(w.q.alle().filter(j => j.payload.artikelFehler === "quellenstand-nicht-bestaetigt").length, 1);
+    A.deepEqual(w.forbidden, []);
+  });
   await test("Nativer Reader lehnt weiter ab und bindet nur echten vorhandenen Versionskonflikt privat", async () => {
     const w = welt({ gute: 0 }), row = D.toRawDocumentRow(w.items[0]);
     let error;
@@ -1644,6 +1762,6 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
       A.deepEqual(w.forbidden, []);
     }
   });
-  if (!only) A.equal(count, 39);
+  if (!only) A.equal(count, 40);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
