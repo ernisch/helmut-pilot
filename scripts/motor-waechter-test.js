@@ -284,7 +284,9 @@ for (const [name, opt, laeufe] of [
   assert.deepEqual(r.handy, ["braucht-dich"]);
   assert.equal(r.merk.versuche[0].ergebnis, "nicht-geloest");
   assert.deepEqual(r.kopien, [], "keine Kopie der KI bleibt liegen");
-  assert.deepEqual(r.lokal, [], "ohne Commit bleibt nichts zurück");
+  // Ein ungeprüfter Versuch wird nie ein Branch, ohne Commit bleibt gar nichts zurück.
+  assert.ok(r.lokal.every(ref => /^refs\/waechter\/waechter-\d{12}$/.test(ref)), r.lokal.join());
+  assert.equal(r.lokal.length, opt.datei === "" ? 0 : 1);
 });
 
 mitAblauf("Reste eines abgestürzten Laufs verschwinden, fremde Ordner bleiben", { codes: [] }, a => {
