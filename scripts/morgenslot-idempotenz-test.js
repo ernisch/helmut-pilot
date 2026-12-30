@@ -78,6 +78,8 @@ const M = (n) => path.join(ROOT, "supabase", "migrations", n);
 // ── Attrappe des Modellaufrufs VOR dem Laden von server.js ──────────────────────────────────
 const lage = require(path.join(ROOT, "lib/helmut/lage.js"));
 const pipeline = require(path.join(ROOT, "lib/helmut/scalable-pipeline.js"));
+const storage = require(path.join(ROOT, "lib/helmut/storage.js"));
+const cronFairness = require(path.join(ROOT, "lib/helmut/cron-fairness.js"));
 const { erzeugeSpeicherWarteschlange } = require(path.join(ROOT, "scripts/fixtures/jobqueue-speicher-treiber.js"));
 
 let modellaufrufe = [];
@@ -106,6 +108,17 @@ process.on("exit", () => {
   }
   try { if (pgAngelegt) psql(`drop database if exists ${PG.db}`, { db: "postgres" }); } catch (_) { /* ignore */ }
 });
+
+// Der Cron-Fairnesszustand bleibt speicherintern; die echte Route darf
+// keine Fairness-Datei im lokalen Arbeitsdatenbestand anlegen oder aendern.
+let fairnessStand = cronFairness.normalizeState({});
+storage.readCronFairnessState = async () => ({
+  ok: true, state: structuredClone(fairnessStand), existiert: false, version: null, rev: null });
+storage.saveCronFairnessState = async (patch, opts = {}) => {
+  fairnessStand = cronFairness.mergeState(fairnessStand, patch,
+    { nowMs: typeof opts.nowMs === "number" ? opts.nowMs : Date.now() });
+  return { ok: true, state: structuredClone(fairnessStand), gelesen: true, versuche: 1 };
+};
 
 const handler = require(path.join(ROOT, "server.js"));
 
