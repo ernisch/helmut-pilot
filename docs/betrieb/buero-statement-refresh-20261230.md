@@ -4,9 +4,10 @@ Stand: 30.12.2026. Branch `orchestrator/office-statement-fix/refresh-fix`,
 PR [#1898](https://github.com/ernisch/helmut-pilot/pull/1898), Code-Commits
 `30c6c348338cf3094a5afdb97f8aee07d11d5619` und
 `c446ffbb935228144eed67f12eaba110a3de7b51` sowie
-`7c82852b8f9f12838bba2828e6199689054d6b80` und
-`db13f542574dae784a53cd43efd35d7477e357bc` und
-`9cccf53f81a38cdd6f5bc5730146fb2d6e6f3071`, Basis `origin/main 3c0731b6f`.
+`7c82852b8f9f12838bba2828e6199689054d6b80`,
+`db13f542574dae784a53cd43efd35d7477e357bc`,
+`9cccf53f81a38cdd6f5bc5730146fb2d6e6f3071` und
+`26b81691896dff6a92a9a6096011251a1ea6089d`, Basis `origin/main 3c0731b6f`.
 Rein lokale, synthetische Prüfung; keine Produktionsdaten, keine echten
 Konten, keine Modellaufrufe, kein Deploy.
 
@@ -70,6 +71,11 @@ eindeutiger Meldung ohne POST abgesichert.
   `officeTopicPool` steht. Der Renderer löscht den Fehler erst bei gültigem
   Entwurf oder nach bestätigter Aktualisierung des Eintrags (geänderte Bindung);
   ein weiterer POST für dieselbe veraltete Fassung wird verhindert.
+- `client.js`: Die Fehlerbindung nutzt eine eigene bestätigte Eintragsfassung
+  (`officeDraftEntryBinding`) ohne lokales Nutzungsdatum `useDay`. Ein Berliner
+  Tageswechsel mit `updateBerlinClock()`-Render ohne Briefing-Abruf löscht die
+  Ablehnung daher nicht mehr; `useDay` bleibt ausschließlich in der
+  Cache-Gültigkeit von `officeDraftBinding()`/`officeDraftEntry()`.
 - `client.js`: Die Formatwahl löst auch bei inzwischen fehlender Quellenbasis
   die gewählte Auswahl auf und zeigt die eindeutige Meldung „Zu diesem Thema
   gibt es noch zu wenig Quellentext für einen Entwurf.“ (oder „nicht mehr
@@ -113,11 +119,15 @@ Rot vor Fix (unveränderter Ausgangsclient `3c0731b6f` mit den neuen Tests):
   „server rejection for displayed source state stays visible without retry“:
   Der Renderer löscht die Ablehnung beim Treffer in `allCards`, die Meldung
   verschwindet und „Statement erstellen“ bietet einen weiteren POST an.
+- Auf dem vorherigen PR-Kopf `369bb6e7c` scheitert der neue Browserfall
+  „Berlin day rollover keeps server rejection without another POST“: Der
+  Tageswechsel ändert `useDay`, der Render löscht die Ablehnung und bietet
+  erneut einen POST für dieselbe veraltete Quellenbindung an.
 
 Grün nach Fix:
 
 - Büro-Antwortzeit: 36/36 Gruppen (virtuelle Zeit, synthetische Fetch-Antworten).
-- Büro-Browserbindung: 392 PASS, 0 FAIL über Desktop 1440, Mobil 390 und
+- Büro-Browserbindung: 395 PASS, 0 FAIL über Desktop 1440, Mobil 390 und
   Mobil 360, einschließlich Refresh vor dem Dispatch und während des POST,
   vor dem Tap gestartetem Refresh, gültigem Entwurf über Refresh,
   unzureichender Quelle, entfernter Auswahl, Formatverlust, abgelaufener
@@ -126,7 +136,8 @@ Grün nach Fix:
   Mandatswechsel während laufendem POST (Mandat B sofort nutzbar), genau einem
   POST für den geeigneten Anlass, erhaltener serverseitiger Ablehnung bei
   unverändertem Pool-Eintrag ohne zweiten POST, Freigabe erst nach bestätigter
-  Aktualisierung und null zusätzlichen Modellaufrufen bei gesperrten oder
+  Aktualisierung, Erhalt der Ablehnung über den Berliner Tageswechsel ohne
+  weiteren POST und null zusätzlichen Modellaufrufen bei gesperrten oder
   abgelaufenen Fällen.
 - Angrenzend: Büro-Ehrlichkeit 88/88, Kosten-Limits 20/20,
   Hintergrund-Refresh-Ehrlichkeit 16/16 (VM-Fixture um Standard-Web-API
