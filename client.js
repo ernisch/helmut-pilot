@@ -667,6 +667,7 @@ async function loadBriefing({ readOnly = false } = {}) {
     if (!preserveOfficeDraftView) restorePersistedView();
     render();
     ensureViewData(currentView, { radarAktualisieren: false });
+    ladeFehlendenRadarzusatz();
     if (userRole() === "admin") ensureViewData("admin");
     if (!readOnly) loadParliament();
     return Boolean(profile.id);
@@ -948,6 +949,12 @@ function appStartCacheKey() {
   return `${appStartCachePrefix}:${activePoliticianId}:${previewMode ? "preview" : "live"}`;
 }
 
+// Der Start meldet, wenn Zusatzmeldungen des Radars nicht rechtzeitig gelesen wurden. Dann im
+// Hintergrund nachladen, egal welche Ansicht offen ist; der Start selbst wartet nicht darauf.
+function ladeFehlendenRadarzusatz() {
+  if (briefing?.radarZusatzOffen) void ensureViewData("radar");
+}
+
 async function ensureViewData(view, { radarAktualisieren = true } = {}) {
   const context = privateAccessContext();
   if (!privateAccessIsCurrent(context)) return;
@@ -960,7 +967,9 @@ async function ensureViewData(view, { radarAktualisieren = true } = {}) {
     const startstand = briefing;
     try {
       const response = await fetchWithTimeout(`/api/radar/archive?aktuell=1&${apiScopeQuery()}`, {}, 8000);
-      const state = response.ok ? (await response.json()).currentRadarState : null;
+      const antwort = response.ok ? await response.json() : null;
+      // Ein lückenhafter Abruf ersetzt keinen vollständigen Stand, wohl aber einen ebenfalls lückenhaften.
+      const state = antwort?.radarZusatzOffen && !startstand?.radarZusatzOffen ? null : antwort?.currentRadarState;
       if (!privateAccessIsCurrent(context) || briefing !== startstand) {
         if (radarTagesabruf === abruf) radarTagesabruf = null;
         return;
@@ -984,6 +993,7 @@ async function ensureViewData(view, { radarAktualisieren = true } = {}) {
           briefing.currentRadarState = bekannteTeilversorgung
             ? { ...state, verarbeitung: { ...verarbeitung, bezug: "tagespaket" } }
             : state;
+          if (!antwort.radarZusatzOffen) delete briefing.radarZusatzOffen;
           if (currentView === "radar") rerenderRadar();
         }
       }
@@ -1451,6 +1461,7 @@ async function switchPolitician(id) {
     setMandateSwitchPending(false);
     render();
     loadParliament();
+    ladeFehlendenRadarzusatz();
   } catch (error) {
     if (commitStarted) {
       invalidatePrivateAccess(); renderLogin("Der neue Mandatsstand konnte nicht sicher übernommen werden. Bitte erneut anmelden."); return;
@@ -11232,6 +11243,7 @@ async function refreshAfterProfileSave(context, targetId, revision) {
     if (next.profile?.id !== targetId) throw new Error("Profilantwort passt nicht zum Mandat");
     profileEditorDraft = null;
     applyStartPayload(next, context.generation); clearCachedStartPayload(); render();
+    ladeFehlendenRadarzusatz();
   } catch (error) {
     if (privateAccessIsCurrent(context) && revision === profileSaveRevision) showToast("Profil gespeichert. Neue Einordnung konnte noch nicht geladen werden.");
   }
