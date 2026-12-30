@@ -192,6 +192,7 @@ test("der Server-Fairnesspfad hält den Arbeitsmarker über die Mandatsfrist hin
   assert.ok(start >= 0 && ende > start, "regulärer Server-Einstieg fehlt");
   const runCron = vm.runInNewContext(quelle.slice(start, ende + 2) + "\nrunCronForTenants", {
     releaseWartung: wartung,
+    betriebsarbeit: { verlangeAufnahme() {} },
     tenantContext: { resolveCronTenants: async () => ({ tenantIds: ["synthetisch"] }) },
     cronFairness: {
       ...fairness, fairnessEnabled: () => false, tenantReserveMs: () => 0,
@@ -432,6 +433,17 @@ test("Quellenlauf hält den Marker bei ausdrücklich abgelehnter Endquittung auc
       unter.mock.method(globalThis, "fetch", async (ziel, opts) => {
         const url = new URL(ziel);
         assert.equal(url.origin, "https://wartung.test.invalid");
+        if (url.pathname === "/rest/v1/rpc/helmut_betriebsarbeit_beginne") {
+          assert.equal(opts.method, "POST");
+          assert.equal(JSON.parse(opts.body).p_weg, "quellenworker");
+          return Response.json([{ kennung: "12340000-0000-4000-8000-000000000001",
+            token: "12340000-0000-4000-8000-000000000002" }]);
+        }
+        if (url.pathname === "/rest/v1/rpc/helmut_betriebsarbeit_beende") {
+          assert.equal(opts.method, "POST");
+          assert.equal(JSON.parse(opts.body).p_weg, "quellenworker");
+          return Response.json(true);
+        }
         if (url.pathname !== "/rest/v1/process_runs") return new Response(null, { status: 400 });
         assert.equal(opts.method, "POST");
         const zeile = JSON.parse(opts.body);
