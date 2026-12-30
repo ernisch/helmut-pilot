@@ -15,6 +15,7 @@
 //
 // Aufruf: node scripts/brandenburg-landtag-source-mode-test.js
 
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const assert = require("node:assert/strict");
 
 const SM = require("../lib/helmut/quellenarchitektur/source-mode");

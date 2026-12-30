@@ -1,6 +1,7 @@
 "use strict";
 // Originalproben aus dem vorigen Auftrag, sonst deklarierte Synthetik.
 // Keine echten Anbieter-, Datenbank-, Profil- oder Modellaufrufe.
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
 const I = require("../lib/helmut/quellen-inhaltsversorgung"), G = require("../lib/helmut/artikelkontext-gewinnung");
 const A = require("../lib/helmut/artikelkontext"), D = require("../lib/helmut/dedup"), C = require("../lib/helmut/crawler");

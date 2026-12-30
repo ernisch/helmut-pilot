@@ -152,7 +152,7 @@ async function dreiTage({ funde }) {
       if (lauf < ab || lauf >= bis) continue;
       const items = [{ ...fund, retrievedAt: new Date(jetzt).toISOString() }];
       try {
-        await P.HANDLER.source_fetch({ id: `abruf-${lauf}`, freshnessWindow: "2026-12-21T00Z", payload: { art: "geteilt", quelle: { id: fund.sourceId } } },
+        await P.HANDLER.source_fetch({ id: `abruf-${lauf}`, freshnessWindow: "2026-12-21T00Z", payload: { art: "geteilt", quelle: { id: "fixture-" + fund.sourceId } } }, // Der Katalog sperrt einige dieser Quellen; geprüft wird die Verarbeitung.
           { ...deps, crawlAllSources: async () => ({ rawItems: structuredClone(items), results: [{ ok: true, items: structuredClone(items) }] }) },
           { auftragsDeadlineMs: jetzt + 120000 });
       } catch (error) { abrufFehler.push(error.message); }

@@ -1,5 +1,6 @@
 "use strict";
 
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const assert = require("node:assert/strict");
 const { crawlSource } = require("../lib/helmut/crawler");
 const { toRawDocumentRow } = require("../lib/helmut/dedup");
@@ -210,6 +211,8 @@ async function pruefeSerienauftrag() {
         return { status: 200, finalUrl: target, bytes: Buffer.from(antworten.get(target)) };
       }
       if (url.hostname === "www.bundestag.de") {
+        // Dieselbe Schranke wie im echten Abruf: Die Übersichtsseite ist gesperrt, die offene Liste frei.
+        require("../lib/helmut/quellenrechte").pruefeAbruf(target, { artikelseite: Boolean(optionen.allowedHost) });
         const testAntworten = new Map([
           ["https://www.bundestag.de/robots.txt", Buffer.from("User-agent: *\nDisallow: /xml/\n")],
           [B.INDEX_URL, Buffer.from(btFixture.index)], [B.LISTEN_URL, Buffer.from(btFixture.liste)],
@@ -473,7 +476,7 @@ async function pruefeSerienauftrag() {
   })).lageBriefing.parlamentsKontext, undefined);
   const abstimmungsErgebnis = await run(abstimmungsJob);
   assert.equal(abstimmungsErgebnis.abrufErgebnis.rohId, abstimmungsZeile.id);
-  assert.deepEqual(aufgezeichnet.splice(0), ["https://www.bundestag.de/robots.txt", "quote", B.INDEX_URL,
+  assert.deepEqual(aufgezeichnet.splice(0), ["https://www.bundestag.de/robots.txt",
     "quote", B.LISTEN_URL, "quote", btFixture.url, "speicher"]);
   const bundesstand = B.leseAbstimmungsstand(abstimmungsZeile);
   assert.equal(bundesstand.abstimmungen[0].stimmen.ja, 356);

@@ -333,9 +333,9 @@ check("die 3 Quellen ohne Fraktionsstatus bleiben im Basispaket (keine Quelle ve
 })());
 const neueDirektwege = new Set(["rp-fraction-gruene-direkt-rss", "rp-fraction-spd-direkt-rss"]);
 const fraktionswege = buildFullModel().retrievalPaths.filter((p) => p.id.startsWith("rp-fraction-"));
-check("acht Bestandswege behalten needs_review und auto", (() => {
+check("acht Bestandswege bleiben im Katalog und sind wegen fehlender Rechte pausiert", (() => {
   const wege = fraktionswege.filter((p) => !neueDirektwege.has(p.id));
-  return wege.length === 8 && wege.every((p) => p.activation_mode === "auto" && p.status === "needs_review");
+  return wege.length === 8 && wege.every((p) => p.activation_mode === "manual" && p.status === "paused");
 })());
 check("nur die zwei neuen Direktwege kommen hinzu und beide bleiben pausiert", (() => {
   const wege = fraktionswege.filter((p) => neueDirektwege.has(p.id));

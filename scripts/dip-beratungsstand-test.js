@@ -322,14 +322,15 @@ async function main() {
     S.supabaseRequest=request;process.env.HELMUT_SUPABASE_STORE_ID="offline";
     try {
       const docs=await DIP.getQueueDocuments({committee:"Haushalt"},{env:queueEnv,now,deadlineMs:now()+30000,fetch:api});
-      assert.equal(docs.length,1);assert.equal(admits,4);assert.equal(rows.size,1);
+      // Auch die Textliste läuft über die Anbieterwache.
+      assert.equal(docs.length,1);assert.equal(admits,5);assert.equal(rows.size,1);
       const native=doc();calls=[];
       const [out]=await B.mitGespeichertenStaenden([native]);assert.equal(H.quellenhinweisFelder(out,out.url).dipBeratungsstaende[0].stand,"Überwiesen");
       assert(calls.every(c=>c.method==="GET"));
       // Dokumentcache bleibt nutzbar, aber erlaubt keine unbewachten Metadatenabrufe.
       calls=[];rows.clear();admits=0;A.reserviere=async()=>{admits++;return {erlaubt:false};};
       const cached=await DIP.getQueueDocuments({committee:"Haushalt"},{env:queueEnv,now,deadlineMs:now()+30000,fetch:api});
-      assert.equal(cached.length,1);assert.equal(admits,1);assert.equal(rows.size,0);
+      assert.equal(cached.length,1);assert.equal(admits,2);assert.equal(rows.size,0);
       assert(calls.every(c=>c.url.startsWith("/rest/v1/helmut_store")));
       // Auch der neue Stand darf nach verlorenem letzten Lease nicht geschrieben werden.
       calls=[];let verloren=false,http=0;A.reserviere=async()=>({erlaubt:true});

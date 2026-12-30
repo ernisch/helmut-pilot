@@ -223,10 +223,10 @@ check("ohne Datenkontext nur explizite Eintraege (dip)", (() => {
 })());
 const broken = M.retrievalPaths.filter((p) => p.status === "broken").map((p) => p.legacy_source_id);
 check("P1-5: keine defekten Direkt-Feeds mehr (alle 6 verifiziert repariert, Sprint 9B)", broken.length === 0);
-check("P1-5: reparierte Pflichtquellen (Bundestag/Bundesregierung) needs_review, weiter kritisch -> nicht still archiviert", (() => {
+check("P1-5: Bundesregierung needs_review, Bundestagswebsite wegen Rechten pausiert, beide weiter kritisch -> nicht still archiviert", (() => {
   const bt = M.retrievalPaths.find((p) => p.legacy_source_id === "bundestag");
   const br = M.retrievalPaths.find((p) => p.legacy_source_id === "bundesregierung");
-  return bt.status === "needs_review" && bt.is_critical && br.status === "needs_review" && br.is_critical;
+  return bt.status === "paused" && bt.activation_mode === "manual" && bt.is_critical && br.status === "needs_review" && br.is_critical;
 })());
 check("P1-5: die 6 reparierten Bundeswege tragen ihre verifizierte Ersatz-URL", (() => {
   const byId = new Map(M.retrievalPaths.map((p) => [p.legacy_source_id, p]));
@@ -320,10 +320,9 @@ check("P0-2: KEIN Abrufweg der Linke-Berlin-Partei-/Fraktions-/Personenquellen i
 })());
 check("Bund Basis ist Pflicht-Basispaket (is_base)", (() => { const b = M.packages.find((p) => p.key === "bund-basis"); return b.is_base === true; })());
 check("kein Paket traegt mehr ein always_on-Flag (Daueraktivierung lebt auf Abrufweg-Ebene)", M.packages.every((p) => p.always_on === undefined));
-check("die fünf Kernwege und die drei freigegebenen Partei-Direktfeeds sind always_on", (() => {
+check("nur Bundesregierung und DIP sind always_on", (() => {
   const on = M.retrievalPaths.filter((p) => p.activation_mode === "always_on").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "dip",
-    "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"]);
+  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "dip"]);
 })());
 check("Publisher-Entity-FK gueltig (falls gesetzt)", (() => {
   const eIds = new Set(M.entities.map((e) => e.id));

@@ -1,0 +1,213 @@
+"use strict";
+// Ausschuss-, Personen- und Textbezug aus DIP. Attrappen nach der OpenAPI 1.5 des
+// Bundestags; kein Netz, kein Speicher, kein Modell, keine echten Personen.
+const A = require("node:assert/strict");
+const DIP = require("../lib/helmut/dip");
+const S = require("../lib/helmut/scheduler");
+const D = require("../lib/helmut/dedup");
+const Q = require("../lib/helmut/dip-quellfelder");
+const N = require("../lib/helmut/dip-terminnachladung");
+const amtlich = require("./fixtures/dip-vorgangsfakten-amtlich.json");
+
+let zeit = Date.parse("2026-09-12T04:00:00Z");
+const katalog = { retrievalPaths: [{ id: "rp-dip", legacy_source_id: "dip", publisher_id: "publisher-dip.bundestag.de",
+  method: "api", parser: "dip-json", url: "https://search.dip.bundestag.de/api/v1", status: "healthy", activation_mode: "always_on" }] };
+const haushalt = { id: "mandat-a", parliamentType: "Bundestag", committee: "Haushaltsausschuss", focusTopics: ["Raumfahrt"] };
+const verkehr = { id: "mandat-b", parliamentType: "Bundestag", committee: "Verkehrsausschuss", fullName: "Erika von der Beispielfrau" };
+const FUELLTEXT = " Die Bundesregierung wird aufgefordert, dem Bundestag zeitnah zu berichten und die Mittel bereitzustellen.".repeat(4);
+
+const drucksache = (nummer, titel, mehr = {}) => ({ id: String(700000 + Number(nummer.split("/")[1])), typ: "Dokument",
+  titel, datum: "2026-09-04", drucksachetyp: "Gesetzentwurf", dokumentart: "Drucksache", dokumentnummer: nummer,
+  herausgeber: "BT", wahlperiode: 21, urheber: [{ titel: "Bundesregierung", bezeichnung: "BRg" }],
+  fundstelle: { id: "1", dokumentart: "Drucksache", herausgeber: "BT", datum: "2026-09-04", dokumentnummer: nummer,
+    pdf_url: N.drucksachenUrl(nummer) }, vorgangsbezug: [], vorgangsbezug_anzahl: 0, ...mehr });
+const person = (id, vorname, namenszusatz, nachname, mehr = {}) => ({ id, vorname, namenszusatz, nachname, typ: "Person",
+  titel: nachname, funktion: "MdB", wahlperiode: [21], ...mehr });
+const aktivitaet = (person_id, nummer, dokumentart = "Drucksache") => ({ id: "1", aktivitaetsart: "Kleine Anfrage", typ: "Aktivität",
+  dokumentart, wahlperiode: 21, datum: "2026-09-09", titel: "x", person_id, vorgangsbezug_anzahl: 0,
+  fundstelle: { dokumentart, dokumentnummer: nummer } });
+
+function api(antworten) {
+  const aufrufe = [];
+  const fetch = async (url, options) => {
+    const u = new URL(url), pfad = u.pathname.replace("/api/v1", "");
+    A.equal(u.origin, "https://search.dip.bundestag.de");
+    A(!url.includes("attrappe"), "Der Schlüssel gehört nur in den Header");
+    A.equal(options.headers.Authorization, "ApiKey attrappe");
+    aufrufe.push({ pfad, p: u.searchParams });
+    const wert = antworten[pfad]?.(u.searchParams, aufrufe) ?? [];
+    if (wert instanceof Response) return wert;
+    const daten = Array.isArray(wert) ? { numFound: wert.length, cursor: "ende", documents: wert } : wert;
+    return new Response(JSON.stringify(daten), { headers: { "content-type": "application/json" } });
+  };
+  return { fetch, aufrufe, von: pfad => aufrufe.filter(a => a.pfad === pfad) };
+}
+async function lies(profile, antworten, { personen = null, env = {} } = {}) {
+  zeit += 3600000; // Basiscache abgelaufen
+  const a = api(antworten);
+  let reserviert = 0;
+  const docs = await DIP.getQueueDocuments(profile, { now: () => zeit, deadlineMs: zeit + 60000, fetch: a.fetch, personen,
+    env: { DIP_API_KEY: "attrappe", HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off", ...env },
+    anbieterDeps: { reserviere: async () => { reserviert++; return { verfuegbar: true, erlaubt: true }; }, melde: async () => ({ verfuegbar: true }) } });
+  A.equal(reserviert, a.aufrufe.length, "Jeder Abruf braucht eine Anbieterreserve");
+  return { docs, ...a, nummern: docs.map(d => N.nummerAusUrl(d.url)) };
+}
+const zeile = doc => ({ ...D.toRawDocumentRow(S.dipDocToRawItem(doc)), created_at: new Date(zeit).toISOString() });
+const sichtbar = (row, profil) => DIP.dokumentSichtbar(row, profil, katalog,
+  [{ raw_document_id: row.id, source_id: "dip", retrieval_path_id: "rp-dip", original_url: row.url }]);
+
+let anzahl = 0;
+async function test(name, fn) { await fn(); anzahl++; console.log("PASS " + name); }
+const stumm = async fn => {
+  const alt = console.warn, zeilen = [];
+  console.warn = (...w) => zeilen.push(w.join(" "));
+  try { return { wert: await fn(), zeilen }; } finally { console.warn = alt; }
+};
+
+(async () => {
+  await test("Überweisung an den eigenen Ausschuss bringt die Drucksache ohne Titeltreffer bis zum Mandat", async () => {
+    const { wert: r } = await stumm(() => lies([haushalt, verkehr], {
+      "/drucksache": p => p.has("f.dokumentnummer") ? [drucksache("21/6133", "Umsetzung einer Richtlinie")]
+        : [drucksache("21/7860", "Begleitgesetz 2027"), drucksache("21/7900", "Ohne jeden Bezug")],
+      "/vorgangsposition": () => amtlich.documents }));
+    A.deepEqual(r.nummern, ["21/7860"], "Nur die an den Haushaltsausschuss überwiesene Vorlage");
+    const abruf = r.von("/vorgangsposition")[0].p;
+    A.equal(abruf.get("f.zuordnung"), "BT"); A.equal(abruf.get("f.wahlperiode"), "21");
+    const row = zeile(r.docs[0]);
+    A.match(row.summary, /Ausschussüberweisung laut DIP: Haushaltsausschuss \(federführend\); /);
+    A(row.summary.includes("Finanzausschuss"), "Mandatsneutral: alle Ausschüsse, nicht nur der eigene");
+    A(Q.lese(row), "Der gebundene Metadatenbeleg bleibt gültig");
+    A.equal(sichtbar(row, haushalt), true);
+    A.equal(sichtbar(row, verkehr), false);
+    A.equal(sichtbar(row, { ...haushalt, parliamentType: "Landtag" }), false);
+    A.equal(Q.auszugOhneMetadaten(row.summary, Q.quellenangaben(row)), "", "Eine DIP-Angabe zählt nicht als Dokumenttext");
+  });
+  await test("Fehlende Drucksachen werden in einem Abruf nachgeladen, Fremdes wird nicht übernommen", async () => {
+    const umwelt = { id: "mandat-c", parliamentType: "Bundestag", stellvertretende_ausschuesse: ["Ausschuss für Umwelt, Klimaschutz, Naturschutz und nukleare Sicherheit"] };
+    const { wert: r } = await stumm(() => lies([umwelt], {
+      "/drucksache": p => p.has("f.dokumentnummer") ? [drucksache("21/6133", "A"), drucksache("21/6668", "B"), drucksache("21/1", "Fremd")] : [],
+      "/vorgangsposition": () => amtlich.documents }));
+    A.deepEqual(r.nummern.sort(), ["21/6133", "21/6668"]);
+    A.deepEqual(r.von("/drucksache").at(-1).p.getAll("f.dokumentnummer").sort(), ["21/6133", "21/6668"]);
+  });
+  await test("Person wird eindeutig bestimmt; ihre Drucksachen erreichen nur ihr Mandat", async () => {
+    const text = "Deutscher Bundestag Drucksache 21/7001. Kleine Anfrage der Abgeordneten Max Muster, Erika von der Beispiel-\nfrau und der Fraktion." + FUELLTEXT;
+    const { wert: r } = await stumm(() => lies([haushalt, verkehr], {
+      "/drucksache": () => [drucksache("21/7001", "Sanierung einer Schleuse"), drucksache("21/7002", "Anderes")],
+      "/drucksache-text": p => p.getAll("f.id").map(id => ({ ...drucksache("21/" + (Number(id) - 700000), "x"), text })),
+      "/person": () => [person("55", "Erika", "von der", "Beispielfrau"), person("56", "Erich", undefined, "Beispielfrau")],
+      "/aktivitaet": () => [aktivitaet("55", "21/7001"), aktivitaet("56", "21/7002"), aktivitaet("55", "21/93", "Plenarprotokoll")]
+    }, { personen: new Map([["mandat-b", "Dr. Erika von der Beispielfrau"]]) }));
+    A.deepEqual(r.von("/person")[0].p.getAll("f.person"), ["Beispielfrau"]);
+    A.deepEqual(r.von("/aktivitaet")[0].p.getAll("f.person_id"), ["55"]);
+    A.deepEqual(r.nummern, ["21/7001"]);
+    const row = zeile(r.docs[0]);
+    A.equal(sichtbar(row, verkehr), true); A.equal(sichtbar(row, haushalt), false);
+    A.equal(sichtbar(row, { ...verkehr, fullName: "Erika Beispielfrau" }), false, "Kein Teilname");
+  });
+  await test("Mehrdeutige, unvollständige oder fremde Personentreffer ergeben keine Zuordnung", async () => {
+    const zwei = [person("55", "Erika", "von der", "Beispielfrau"), person("57", "Erika", "von der", "Beispielfrau")];
+    for (const antwort of [zwei, { numFound: 140, cursor: "x", documents: zwei.slice(0, 1) }, [],
+      [person("55", "Erika", "von der", "Beispielfrau", { wahlperiode: [17] })],
+      [person("55", "Erika", "von der", "Beispielfrau", { funktion: "LMin" })]]) {
+      const { wert: r, zeilen } = await stumm(() => lies([verkehr], { "/person": () => antwort },
+        { personen: new Map([["mandat-b", "Erika von der Beispielfrau"]]) }));
+      A.equal(r.von("/aktivitaet").length, 0);
+      A(zeilen.some(z => z.includes("nicht eindeutig zugeordnet: 1")), "Fehlende Zuordnung bleibt sichtbar");
+      A(!zeilen.join().includes("Beispielfrau"), "Kein Name im Protokoll");
+    }
+    const ohne = await stumm(() => lies([verkehr], {}));
+    A.equal(ohne.wert.von("/person").length, 0, "Ohne freigegebenen Katalognamen geht kein Name an DIP");
+  });
+  await test("Amtlicher Text kommt aus der API auch für das 13. Dokument und ohne PDF", async () => {
+    const profile = [{ ...haushalt, focusTopics: ["Schleuse"] }, { ...verkehr, fullName: "", focusTopics: ["Brücke"] }];
+    const liste = Array.from({ length: 16 }, (_, i) => drucksache("21/" + (7100 + i), i % 2 ? "Schleuse " + i : "Brücke " + i));
+    const text = id => `Deutscher Bundestag Drucksache ${id}.` + FUELLTEXT;
+    const { wert: r } = await stumm(() => lies(profile, { "/drucksache": () => liste,
+      "/drucksache-text": p => { A(p.getAll("f.id").length <= 10); return liste.filter(d => p.getAll("f.id").includes(d.id)).map(d => ({ ...d, text: text(d.id) })); } }));
+    A.equal(r.docs.length, 16);
+    for (const d of r.docs) {
+      const item = S.dipDocToRawItem(d), row = D.toRawDocumentRow(item);
+      A(row.summary.includes(`Drucksache ${d.id}.`), row.summary.slice(0, 80));
+      A(Q.auszugOhneMetadaten(row.summary, Q.quellenangaben(row)).length >= 200, "Text erreicht das Verstehen");
+    }
+    const V = require("../lib/helmut/dip-volltext"), items = r.docs.map(d => S.dipDocToRawItem(d));
+    delete items[15].dipVolltext;
+    const pdf = [];
+    await V.anreichern(items, { env: {}, fetchUrl: async url => { pdf.push(url); throw Object.assign(new Error("x"), { statusCode: 404 }); } });
+    A.deepEqual(pdf, [items[15].url], "Das PDF ist nur noch Rückfall");
+  });
+  await test("Fremder, fehlender und zu großer Text bleibt aus und wird gemeldet", async () => {
+    const liste = [drucksache("21/7201", "Raumfahrt eins"), drucksache("21/7202", "Raumfahrt zwei"), drucksache("21/7203", "Raumfahrt drei")];
+    const lang = "Deutscher Bundestag. " + FUELLTEXT;
+    const { wert: r, zeilen } = await stumm(() => lies([haushalt], { "/drucksache": () => liste,
+      "/drucksache-text": p => {
+        const ids = p.getAll("f.id");
+        if (ids.includes(liste[0].id)) return [{ ...liste[0], text: "x".repeat(1200000) }];
+        return ids.map(id => liste.find(d => d.id === id)).map(d => d === liste[1] ? { ...d, text: lang }
+          : { ...d, text: lang, fundstelle: { ...d.fundstelle, pdf_url: N.drucksachenUrl("21/9999") } });
+      } }, { env: { HELMUT_CRAWL_MAX_RESPONSE_BYTES: "1000000" } }));
+    A.deepEqual(r.docs.map(d => [N.nummerAusUrl(d.url), Boolean(d.volltext)]).sort(),
+      [["21/7201", false], ["21/7202", true], ["21/7203", false]]);
+    A(zeilen.some(z => z.includes('"dokumente":3,"mitText":1')));
+    const aus = await stumm(() => lies([haushalt], { "/drucksache": () => liste }, { env: { HELMUT_DIP_VOLLTEXT: "off" } }));
+    A.equal(aus.wert.von("/drucksache-text").length, 0);
+  });
+  await test("Ausfall der Zusatzlisten lässt den regulären Abruf bestehen und wird gemeldet", async () => {
+    const kaputt = () => new Response("nein", { status: 500 });
+    const { wert: r, zeilen } = await stumm(() => lies([haushalt, verkehr], { "/drucksache": () => [drucksache("21/7301", "Raumfahrt")],
+      "/vorgangsposition": kaputt, "/person": kaputt, "/drucksache-text": kaputt }, { personen: new Map([["mandat-b", "Erika Beispielfrau"]]) }));
+    A.deepEqual(r.nummern, ["21/7301"]);
+    for (const name of ["ueberweisung", "person", "text"]) A(zeilen.some(z => z.startsWith(`[dip-${name}] unvollständig: dip-http-500`)), name);
+  });
+  await test("Überweisung ohne eigene Drucksachennummer wird nicht geraten", async () => {
+    const ohne = structuredClone(amtlich.documents[0]);
+    delete ohne.beschlussfassung[0].dokumentnummer;
+    const { wert: r, zeilen } = await stumm(() => lies([haushalt], { "/vorgangsposition": () => [ohne] }));
+    A.deepEqual(r.docs, []); A(zeilen.some(z => z.includes("ohne zuordenbare Drucksache: 1")));
+    const B = require("../lib/helmut/dip-bezug");
+    const eigen = { ...ohne, beschlussfassung: [], dokumentart: "Drucksache", fundstelle: { dokumentnummer: "21/8000" } };
+    A.deepEqual([...B.ueberweisungen([eigen]).jeNummer.keys()], ["21/8000"]);
+  });
+  await test("Sourcejob gibt nur den im Katalog freigegebenen Namen weiter", async () => {
+    const P = require("../lib/helmut/scalable-pipeline"), M = require("../lib/helmut/quellenarchitektur/model");
+    const { personalPackageKeyFor } = require("../lib/helmut/quellenarchitektur/profile-packages");
+    const profil = id => ({ id, name: "Synthetisch", fullName: "Nicht Freigegeben", party: "SPD", parliamentType: "Bundestag",
+      state: "Niedersachsen", focusTopics: ["Arbeit"], profileActive: true });
+    let personen;
+    await P.HANDLER.source_fetch({ id: "s", tenantId: null, freshnessWindow: "2026-11-13T00Z", payload: { art: "dip-geteilt",
+      quelle: { id: "dip", retrievalPathId: "rp-dip", url: "https://search.dip.bundestag.de/api/v1", crawlMethod: "dip" } } }, {
+      env: { HELMUT_SCALABLE_PIPELINE: "on", DIP_API_KEY: "attrappe" }, now: () => zeit,
+      klassen: { belege: async () => ({ erlaubt: true, slot: "s" }), gebeFrei: async () => {} },
+      listFullProfiles: async () => [profil("mandat-a"), profil("mandat-b")],
+      leseDipKatalog: async () => ({ packages: [{ id: "p", key: personalPackageKeyFor("mandat-a"), status: "active" }],
+        packagePaths: [{ package_id: "p", retrieval_path_id: "rp-mandat-a-news" }],
+        retrievalPaths: [...katalog.retrievalPaths, { id: "rp-mandat-a-news", legacy_source_id: "mandat-a-news", status: "healthy",
+          activation_mode: "always_on", method: "rss", publisher_id: M.GDELT_PUBLISHER_ID,
+          url: require("../lib/helmut/gdelt-suche").suchadresse('"Erika Beispielfrau"') }] }),
+      dipQueueDocuments: async (_ziel, opts) => { personen = opts.personen; return []; }, dipDocToRawItem: d => d,
+      persistRohdokumente: async () => ({ ok: true, neuIds: [], bestaetigteIds: [], quellenstaende: {}, fundstellenBestaetigt: true })
+    }, { auftragsDeadlineMs: zeit + 120000 });
+    A.deepEqual([...personen], [["mandat-a", "Erika Beispielfrau"], ["mandat-b", ""]]);
+  });
+  await test("App nennt Quelle, Dokumentart, Nummer und den Weg zu den kostenlosen Daten", async () => {
+    // Vorhandener Client-Bootstrap statt eines zweiten UI-Mocks.
+    const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+    const quelle = fs.readFileSync(path.join(__dirname, "parlamentsdaten-quellen-ui-test.js"), "utf8");
+    const code = quelle.slice(quelle.indexOf("function loadClient()"), quelle.indexOf("\nconst api = loadClient();"))
+      .replace("{ renderSourceNotice,", "{ renderDipBeratungsstandKern, renderSourceNotice,");
+    const api = vm.runInNewContext(code + "\nloadClient()", { root: path.resolve(__dirname, ".."), fs, vm, assert: A, console, path, URL, URLSearchParams, Intl, Date });
+    const leer = href => api.renderDipBeratungsstandKern({ dipBeratungsstaende: [], dipDokumentUrl: href }, href);
+    for (const [href, name] of [[N.drucksachenUrl("21/7860"), "BT-Drucksache 21/7860"], ["https://dserver.bundestag.de/btp/21/21091.pdf", "BT-Plenarprotokoll 21/91"],
+      ["https://dserver.bundestag.de/brd/2026/0399-26.pdf", "BR-Drucksache 399/26"], ["https://dserver.bundestag.de/brd/2026/0399(B)-26.pdf", "BR-Drucksache 399/26(B)"]]) {
+      const html = leer(href);
+      A(html.includes(name + ". Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href=\"https://dip.bundestag.de/\""), html || name);
+      A(html.includes("Originaldaten kostenlos bei DIP"));
+    }
+    A.equal(leer("https://fremd.example/btd/21/078/2107860.pdf"), "");
+    const href = N.drucksachenUrl("21/7860");
+    A(api.renderDipBeratungsstandKern({ dipBeratungsstaende: [{ version: 1, vorgangId: "5", artikelUrl: href, originalUrl: "https://dip.bundestag.de/vorgang/-/5",
+      folgestand: "unbekannt", titel: "T", stand: "Überwiesen", schritte: [], gelesenAm: null }] }, href).includes("<p>BT-Drucksache 21/7860. Quelle: Deutscher Bundestag/Bundesrat – DIP."));
+  });
+  console.log(`${anzahl}/${anzahl} DIP-Bezugsgruppen bestanden; kein echter DIP-Abruf.`);
+})().catch(e => { console.error(e.stack); process.exitCode = 1; });

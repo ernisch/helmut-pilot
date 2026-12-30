@@ -157,11 +157,11 @@ test("lease-kombination", async () => {
   } finally { [steuerung.reserviere, steuerung.starteLeaseWache, steuerung.melde] = originals; }
 });
 
-test("google-post-stopp", async () => {
-  const controller = new AbortController(); let posts = 0;
-  await mitHttp(({ antwort }) => { posts++; antwort().write("Teilantwort"); controller.abort(); }, async () => {
-    await assert.rejects(crawler.resolveArticleUrl("https://news.google.com/articles/synthetisch", "", { abbruchSignal: controller.signal, fetchUrl: async url => ({ finalUrl: url, body: '<div data-n-a-id="synthetisch" data-n-a-ts="123" data-n-a-sg="sig"></div>' }) }));
-    assert.equal(posts, 1);
+test("google-post-gesperrt", async () => {
+  let posts = 0;
+  await mitHttp(() => { posts++; }, async () => {
+    await assert.rejects(crawler.fetchUrl("https://news.google.com/articles/synthetisch"), /quellenrechte-gesperrt/);
+    assert.equal(posts, 0);
   });
 });
 

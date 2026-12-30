@@ -2,6 +2,7 @@
 // ECHTER globaler Controller -> kanonischer Leser/Fundstellen -> bestehender
 // CAS-Belegspeicher -> echter Understanding-Aufrufer. REST/Original/Modell sind
 // ausschliesslich Attrappen; die zwei HTML-Proben stammen aus dem vorigen Auftrag.
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const S = require("../lib/helmut/scheduler"), D = require("../lib/helmut/dedup"), C = require("../lib/helmut/crawler");
 const U = require("../lib/helmut/understanding"), L = require("../lib/helmut/artikelkontext-lauf");

@@ -1,0 +1,125 @@
+"use strict";
+// Führt Migration und Rückweg der Quellenrechte auf einer isolierten PostgreSQL wirklich aus. Kein Netz, keine Produktion.
+// Aufruf: HELMUT_TEST_PG_HOST=127.0.0.1 HELMUT_TEST_PG_PORT=5433 HELMUT_TEST_PG_USER=postgres \
+//   node scripts/lokal.js -- node scripts/quellenrechte-sperre-datenbank-test.js
+// Ohne PostgreSQL endet der Lauf mit OFFEN, in der Pflichtprüfung (HELMUT_REQUIRE_PG=1) mit Fehler.
+const A = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
+const { execFileSync, spawnSync } = require("node:child_process");
+const WEGE = require("./fixtures/quellenrechte-wege.json"), { recht } = require("../lib/helmut/quellenrechte");
+const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "20261230210000_quellenrechte_sperre.sql";
+const lies = name => fs.readFileSync(path.join(ORDNER, name), "utf8");
+const PG = { host: process.env.HELMUT_TEST_PG_HOST || "", port: process.env.HELMUT_TEST_PG_PORT || "5432", user: process.env.HELMUT_TEST_PG_USER || "postgres" };
+const lit = wert => wert === null ? "null" : "'" + String(wert).replaceAll("'", "''") + "'";
+let pass = 0;
+const check = (name, fn) => { fn(); pass++; console.log("  PASS  " + name); };
+
+function psql(db, sql) {
+  return execFileSync("psql", ["-X", "-q", "-w", "-h", PG.host, "-p", PG.port, "-U", PG.user, "-d", db, "-tA", "-v", "ON_ERROR_STOP=1"], {
+    input: sql, encoding: "utf8", timeout: 30000, stdio: ["pipe", "pipe", "pipe"],
+    env: { PATH: process.env.PATH, LANG: "C", TZ: "UTC", PGCONNECT_TIMEOUT: "3", PGCLIENTENCODING: "UTF8", ...(process.env.PGPASSWORD ? { PGPASSWORD: process.env.PGPASSWORD } : {}) }
+  }).trim();
+}
+
+// Die beteiligten Tabellen kommen aus der echten Architekturmigration, nicht aus einer Nachbildung.
+function tabellen() {
+  const sql = lies("20260713_source_architecture.sql");
+  return ["political_entities", "publishers", "retrieval_paths"].map(name => {
+    const start = sql.indexOf(`create table if not exists public.${name} (`), ende = sql.indexOf("\n);", start);
+    A(start >= 0 && ende > start, name);
+    return sql.slice(start, ende + 3).replace(/^\s*(?!publisher_id|entity_id)\w+\s+text\s+references public\.(?!publishers|political_entities)\w+\(id\)[^\n]*\n/gm, "");
+  }).join("\n") + "\ncreate unique index uq_publishers_domain on public.publishers(canonical_domain) where canonical_domain is not null;";
+}
+
+const weg = (id, url, mehr = {}) => ({ id, publisher_id: "publisher-alt", method: "rss", url, query: null, parser: "rss-regex", status: "needs_review", activation_mode: "auto", represents_type: null, ...mehr });
+const google = (id, q, mehr = {}) => weg(id, `https://news.google.com/rss/search?q=${q}&hl=de&gl=DE&ceid=DE:de`, { method: "googlenews_search", ...mehr });
+const BESTAND = [
+  ...WEGE.bleibend.map(([id, , method, parser, url]) => weg(id, url, { method, parser })),
+  ...WEGE.scheiternd.map(([id, , method, parser, url]) => weg(id, url, { method, parser })),
+  google("rp-thema", "%22Rente%22%20when%3A7d", { query: "Rente" }),
+  weg("rp-bundestag", "https://www.bundestag.de/feed.rss"), weg("rp-gross", "HTTPS://WWW.SPD.DE/feed.rss"),
+  weg("rp-unbekannt", "https://www.unbekannte-zeitung.de/feed"), weg("rp-ohne-adresse", null),
+  weg("rp-schon-aus", "https://www.fdp.de/feed", { status: "paused", activation_mode: "manual" }),
+  google("rp-schon-archiviert", "%22x%22", { status: "archived" }),
+  google("rp-fixture-a-news", "%22Mara%20Beispiel%22", { represents_type: "person" }),
+  google("rp-fixture-b-news", `%22${encodeURIComponent("Özlem Beispiel-Ärmel")}%22`, { represents_type: "person" }),
+  google("rp-fixture-c-news", "%22Jörg%20Beispiel%22")
+];
+const PERSONEN = ["rp-fixture-a-news", "rp-fixture-b-news", "rp-fixture-c-news"];
+const SPALTEN = ["id", "publisher_id", "method", "url", "query", "parser", "status", "activation_mode", "represents_type"];
+const fuege = w => `insert into public.retrieval_paths (${SPALTEN.join(",")}) values (${SPALTEN.map(s => lit(w[s])).join(",")});`;
+const stand = db => JSON.parse(psql(db, `select json_object_agg(id, to_jsonb(r) - 'created_at' - 'updated_at') from public.retrieval_paths r;`));
+const fehlt = db => psql(db, "select to_regclass('public.quellenrechte_sperre_20261230') is null;") === "t";
+
+function neueDatenbank(db, wege) {
+  psql("postgres", `create database ${db};`);
+  psql(db, `do $$ begin
+      if not exists (select from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+      if not exists (select from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+    end $$;
+    ${tabellen()}
+    insert into public.publishers (id, name, publisher_type, evidence_role) values ('publisher-alt', 'Bestand', 'media', 'journalistic');
+    ${wege.map(fuege).join("\n")}`);
+}
+
+function offen(text) {
+  if (process.env.HELMUT_REQUIRE_PG === "1") { console.error("FEHLSCHLAG Quellenrechte-Migration: " + text); process.exit(1); }
+  console.log("OFFEN Quellenrechte-Migration: " + text + " Das SQL wurde nicht ausgeführt.");
+  process.exit(0);
+}
+
+function main() {
+  A.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv", "Nur über scripts/lokal.js starten");
+  tabellen(); // Struktur auch ohne Datenbank prüfen.
+  if (!PG.host) return offen("HELMUT_TEST_PG_HOST ist nicht gesetzt.");
+  A(/^(?:127\.0\.0\.1|localhost|::1|\/(?:private\/)?tmp\/.*)$/.test(PG.host), "Nur eine lokale PostgreSQL ist erlaubt");
+  if (spawnSync("psql", ["--version"]).status !== 0) return offen("psql ist nicht vorhanden.");
+  const marke = crypto.randomBytes(4).toString("hex"), haupt = "helmut_rechte_" + marke, abbruch = "helmut_rechte_abbruch_" + marke;
+  try {
+    neueDatenbank(haupt, BESTAND);
+    const vorher = stand(haupt);
+    psql(haupt, lies(NAME));
+    const nachher = stand(haupt), aktiv = Object.values(nachher).filter(r => !["paused", "archived"].includes(r.status));
+    check("Aktiv bleiben nur die geprüften Wege und die Personensuche", () =>
+      A.deepEqual(aktiv.map(r => r.id).sort(), [...WEGE.bleibend.map(w => w[0]), ...PERSONEN].sort()));
+    check("Geprüfte und schon ausgeschaltete Wege bleiben unverändert", () => {
+      for (const id of [...WEGE.bleibend.map(w => w[0]), "rp-schon-aus", "rp-schon-archiviert"]) A.deepEqual(nachher[id], vorher[id], id);
+    });
+    check("Alle anderen Wege sind pausiert", () => {
+      for (const id of [...WEGE.scheiternd.map(w => w[0]), "rp-thema", "rp-bundestag", "rp-gross", "rp-unbekannt", "rp-ohne-adresse"])
+        A.deepEqual([nachher[id].status, nachher[id].activation_mode], ["paused", "manual"], id);
+    });
+    check("Personensuche wechselt mit gleichem Namen zu GDELT, auch mit Umlaut am Anfang", () => {
+      for (const id of PERSONEN) {
+        A.equal(nachher[id].publisher_id, "aggregator-gdelt"); A.equal(nachher[id].method, "rss"); A.equal(nachher[id].status, "needs_review");
+        A.equal(new URL(nachher[id].url).searchParams.get("q"), new URL(vorher[id].url).searchParams.get("q"), id);
+        A.equal(recht(nachher[id].url).nutzung, "frei");
+      }
+    });
+    check("Vorwerte sind für Kunden nicht lesbar", () => {
+      A.equal(psql(haupt, "select relrowsecurity from pg_class where oid = 'public.quellenrechte_sperre_20261230'::regclass;"), "t");
+      A.equal(psql(haupt, "select has_table_privilege('anon', 'public.quellenrechte_sperre_20261230', 'select') or has_table_privilege('authenticated', 'public.quellenrechte_sperre_20261230', 'select');"), "f");
+    });
+    check("Mit dem Personenweg verschwindet auch sein Vorwert", () => {
+      psql(haupt, "delete from public.retrieval_paths where id = 'rp-fixture-c-news';");
+      A.equal(psql(haupt, "select count(*) from public.quellenrechte_sperre_20261230 where path_id = 'rp-fixture-c-news';"), "0");
+    });
+    psql(haupt, lies("rollback_" + NAME));
+    check("Der Rückweg stellt den Bestand exakt wieder her", () => {
+      const { "rp-fixture-c-news": _geloescht, ...erwartet } = vorher;
+      A.deepEqual(stand(haupt), erwartet); A(fehlt(haupt));
+      A.equal(psql(haupt, "select count(*) from public.publishers where id = 'aggregator-gdelt';"), "0");
+    });
+
+    // Ein Personenweg, dessen Adresse nicht genau einen Namen trägt, darf nicht still ausfallen.
+    neueDatenbank(abbruch, [...BESTAND, google("rp-fixture-d-news", "Mara%20Beispiel")]);
+    const davor = stand(abbruch);
+    check("Eine nicht umstellbare Personensuche bricht alles ab, ohne Spuren", () => {
+      A.throws(() => psql(abbruch, lies(NAME)), error => /personensuche-nicht-umgestellt/.test(String(error.stderr)));
+      A.deepEqual(stand(abbruch), davor); A(fehlt(abbruch));
+    });
+    console.log(`PASS ${pass}  FAIL 0`);
+  } finally {
+    for (const db of [haupt, abbruch]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
+  }
+}
+main();

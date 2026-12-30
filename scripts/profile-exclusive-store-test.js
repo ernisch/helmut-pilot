@@ -256,15 +256,15 @@ async function pruefeAdminMandatsstart(fetchLocal) {
       quellenFuerProfil: p => [personNewsSource(p), ...planQuellenFuerProfil(plan, p)],
       jetztMs, env: {} });
     assert.deepEqual(bedarf.fehlerhafteProfile, []);
-    const geteilt = bedarf.auftraege.filter(job => job.payload.quelle.id === "bundestag");
+    const geteilt = bedarf.auftraege.filter(job => job.payload.quelle.id === "bundesregierung");
     assert.equal(geteilt.length, 1);
     assert.equal(geteilt[0].tenantId, null);
     assert.equal(geteilt[0].payload.angefordertVon, 2);
     const person = bedarf.auftraege.filter(job => job.tenantId !== null);
-    assert.equal(person.length, 4);
-    assert.equal(new Set(person.map(job => job.idempotencyKey)).size, 4);
+    assert.equal(person.length, 2);
+    assert.equal(new Set(person.map(job => job.idempotencyKey)).size, 2);
     for (const p of bundesprofile) {
-      assert.equal(person.filter(job => job.tenantId === p.id).length, 2);
+      assert.equal(person.filter(job => job.tenantId === p.id).length, 1);
     }
     assert(profile.every(p => mandateTable.get(p.id).aktiv === false));
     assert.doesNotMatch(JSON.stringify(bedarf.auftraege), /private-leitfrage-/);

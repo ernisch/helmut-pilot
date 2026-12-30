@@ -21,6 +21,7 @@
 //
 // Aufruf: node scripts/landesversorgung-be-bb-gemeinsam-test.js
 
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const assert = require("node:assert/strict");
 
 const SM = require("../lib/helmut/quellenarchitektur/source-mode");

@@ -12469,16 +12469,29 @@ function renderParlamentsOriginale(belege, gemeinsamerHinweis = false) {
     return `<details class="source-notice" data-parlamentsbeleg><summary>${escapeHtml(`${b.name} · ${b.rolle}${b.dokumentnummer ? " · Drucksache "+b.dokumentnummer : ""}`)}</summary><p>${gemeinsamerHinweis ? "" : "Quelle: Deutscher Bundestag. Strukturierte Angaben ausgewählt und gegliedert. "}${escapeHtml(lesezeit)}</p>${b.sitzungszuordnung === "unbekannt" ? "<p>Gemeinsames Plenarprogramm: Zuordnung dieser Drucksache zu einem einzelnen Sitzungstag oder TOP nicht bestätigt.</p>" : ""}<ul>${meetings}${wochen}</ul>${originale}${gemeinsamerHinweis ? "" : `<p>Planungsangaben; Durchführung, Beschlüsse und spätere Änderungen sind nicht bestätigt. Kein persönlicher Anwesenheits- oder Handlungsauftrag.</p>`}</details>`;
   }).join("");
 }
+// Dokumentart und Nummer stehen in der amtlichen Adresse. Unbekannte Schreibweisen nennen nur die Art.
+function dipDokumentangabe(href) {
+  const pfad = String(href || "").replace(/^https:\/\/dserver\.bundestag\.de\//, "");
+  let m = /^btd\/(\d{2})\/(\d{3})\/\1(\2\d{2,4})\.pdf$/.exec(pfad);
+  if (m) return `BT-Drucksache ${Number(m[1])}/${Number(m[3])}`;
+  m = /^btp\/(\d{2})\/\1(\d{3})\.pdf(?:#P\.\d+)?$/.exec(pfad);
+  if (m) return `BT-Plenarprotokoll ${Number(m[1])}/${Number(m[2])}`;
+  m = /^brd\/\d{4}\/(\d{4})(?:\(([A-Z])\))?-(\d{2})\.pdf$/.exec(pfad);
+  if (m) return `BR-Drucksache ${Number(m[1])}/${m[3]}${m[2] ? `(${m[2]})` : ""}`;
+  return pfad.startsWith("brd/") ? "BR-Drucksache" : pfad.startsWith("brp/") ? "BR-Plenarprotokoll"
+    : pfad.startsWith("btp/") ? "BT-Plenarprotokoll" : "BT-Drucksache";
+}
 function renderDipBeratungsstandKern(source, articleHref) {
   const values=source?.dipBeratungsstaende;
   if (!Array.isArray(values) || values.length>20) return "";
   const pdf=value=>{
     try { const u=new URL(value); return u.protocol==="https:" && u.hostname==="dserver.bundestag.de"
-      && !u.username && !u.password && !u.port && !u.search && /^\/(?:bt[dp]|br[dp])\/\d{2}\/.+\.pdf$/.test(u.pathname) ? u.href : ""; }
+      && !u.username && !u.password && !u.port && !u.search && /^\/(?:bt[dp]|br[dp])\/(?:\d{2}|\d{4})\/.+\.pdf$/.test(u.pathname) ? u.href : ""; }
     catch { return ""; }
   };
   if (!values.length) return source.dipDokumentUrl===articleHref && pdf(articleHref)
-    ? '<p class="source-notice" data-dip-beratungsstand>Aktueller Beratungsstand unbekannt: Eine amtliche Vorgangszuordnung ist zu diesem Dokument noch nicht belegt.</p>' : "";
+    ? `<p class="source-notice" data-dip-beratungsstand>${escapeHtml(dipDokumentangabe(articleHref))}. Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="https://dip.bundestag.de/" target="_blank" rel="noopener noreferrer">Originaldaten kostenlos bei DIP</a>. Angaben für diese Anzeige ausgewählt. Aktueller Beratungsstand unbekannt: Eine amtliche Vorgangszuordnung ist zu diesem Dokument noch nicht belegt.</p>` : "";
+  const dokument = pdf(articleHref) ? `${escapeHtml(dipDokumentangabe(articleHref))}. ` : "";
   return values.map(s=>{
     if (s?.version!==1 || !/^[1-9]\d{0,11}$/.test(s.vorgangId||"") || s.artikelUrl!==articleHref
       || s.originalUrl!==`https://dip.bundestag.de/vorgang/-/${s.vorgangId}` || s.folgestand!=="unbekannt"
@@ -12515,7 +12528,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
         p.fortsetzung ? "Fortsetzung" : "",p.nachtrag ? "Nachtrag" : ""].filter(Boolean).join(" · ");
       return `<p>${escapeHtml(`${p.datum}: ${kontext}; ${p.phase}; ${p.dokumentnummer}`)} <a href="${escapeAttribute(url)}" target="_blank" rel="noopener noreferrer">Originalbeleg</a>${[...b,...u].map(v=>`<br>${escapeHtml(v)}`).join("")}</p>`;
     }).join("");
-    return `<div class="source-notice" data-dip-beratungsstand><p>Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="${escapeAttribute(s.originalUrl)}" target="_blank" rel="noopener noreferrer">DIP-Vorgang ${escapeHtml(s.vorgangId)} · Originaldaten kostenlos</a>. Strukturierte Angaben für diese Anzeige ausgewählt und gegliedert.</p>${escapeHtml(s.titel)}<p>Beratungsstand laut DIP: ${escapeHtml(s.stand)}.${escapeHtml(read)} ${escapeHtml(dates)}</p>${verkuendungen}<p>Spätere Änderungen sind nicht bestätigt.</p>${s.positionenVollstaendig===false ? '<p>Der Verfahrensverlauf ist nicht vollständig belegt.</p>' : ""}${details ? `<details><summary>Belegte Verfahrensschritte</summary>${details}</details>` : ""}</div>`;
+    return `<div class="source-notice" data-dip-beratungsstand><p>${dokument}Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="${escapeAttribute(s.originalUrl)}" target="_blank" rel="noopener noreferrer">DIP-Vorgang ${escapeHtml(s.vorgangId)} · Originaldaten kostenlos</a>. Strukturierte Angaben für diese Anzeige ausgewählt und gegliedert.</p>${escapeHtml(s.titel)}<p>Beratungsstand laut DIP: ${escapeHtml(s.stand)}.${escapeHtml(read)} ${escapeHtml(dates)}</p>${verkuendungen}<p>Spätere Änderungen sind nicht bestätigt.</p>${s.positionenVollstaendig===false ? '<p>Der Verfahrensverlauf ist nicht vollständig belegt.</p>' : ""}${details ? `<details><summary>Belegte Verfahrensschritte</summary>${details}</details>` : ""}</div>`;
   }).join("");
 }
 

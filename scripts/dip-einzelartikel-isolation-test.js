@@ -4,6 +4,7 @@
 // und dem bestehenden Speichertreiber. Keine Adapterfehlerursache behauptet;
 // kein HTTP, echter Speicher, Modell oder historischer Mengenlauf.
 const A = require("node:assert/strict");
+const rechteOeffnen = require("./fixtures/quellenrechte-offen"), rechteSchliessen = rechteOeffnen(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const P = require("../lib/helmut/scalable-pipeline");
 const DIP = require("../lib/helmut/dip");
 const S = require("../lib/helmut/scheduler");
@@ -57,6 +58,9 @@ function welt(docs = [dokument(990010, true), dokument(990011), dokument(990012)
   w.run = (auftrag = source) => P.HANDLER.source_fetch(auftrag, w.deps, { auftragsDeadlineMs: now + 120000 });
   return w;
 }
+// Bezugs- und Textlisten antworten hier leer; diese Fälle prüfen den Drucksachenweg.
+const nurDrucksachen = antwort => async (url, options) => new URL(url).pathname === "/api/v1/drucksache" ? antwort(url, options)
+  : new Response(JSON.stringify({ numFound: 0, documents: [] }), { headers: { "content-type": "application/json" } });
 let count = 0;
 async function test(name, fn) { await fn(); count++; console.log("PASS " + name); }
 (async () => {
@@ -171,11 +175,10 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       env: { ...opts.env, DIP_API_KEY: geheim, HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off" },
       anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
         melde: async () => ({ verfuegbar: true }) },
-      fetch: async (url, options) => {
-        A.equal(new URL(url).pathname, "/api/v1/drucksache");
+      fetch: nurDrucksachen(async (url, options) => {
         A.equal(options.headers.Authorization, "ApiKey " + geheim);
         return new Response(JSON.stringify({ documents: docs }), { headers: { "content-type": "application/json" } });
-      }
+      })
     });
     const result = await w.run();
     A.equal(result.teilfehler, 5);
@@ -208,9 +211,9 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       now: () => zeit, deadlineMs: zeit + 60000,
       anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
         melde: async () => ({ verfuegbar: true }) },
-      fetch: async () => new Response(JSON.stringify({
+      fetch: nurDrucksachen(async () => new Response(JSON.stringify({
         documents: Array.from({ length: 14 }, (_, i) => ({ id: 990100 + i }))
-      }), { headers: { "content-type": "application/json" } })
+      }), { headers: { "content-type": "application/json" } }))
     });
     A.equal(docs.length, 0);
     const belege = DIP.ausgelasseneQueueEingaenge(docs);
@@ -222,15 +225,14 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const S = require("../lib/helmut/storage"), T = require("../lib/helmut/parlamentsbelege-produkt");
     const originalRequest = S.supabaseRequest, originalStaende = T.leseStaende;
     const zeit = now + 2 * 60 * 60000;
-    let aufrufe = 0;
+    let aufrufe = 0, stellen = 0;
     S.supabaseRequest = async () => [];
-    T.leseStaende = async () => [{ stand: { meetings: [{ tops: [{ references: ["21/3025", "21/3026"] }] }] } }];
-    try {
-      const docs = await DIP.getQueueDocuments([profile], {
+    T.leseStaende = async () => { stellen++; return [{ stand: { meetings: [{ tops: [{ references: ["21/3025", "21/3026"] }] }] } }]; };
+    const lauf = () => DIP.getQueueDocuments([profile], {
         env: { ...env, HELMUT_ANBIETER_STEUERUNG: "on" }, now: () => zeit, deadlineMs: zeit + 60000,
         anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
           melde: async () => ({ verfuegbar: true }) },
-        fetch: async url => {
+        fetch: nurDrucksachen(async url => {
           aufrufe++;
           const nummer = new URL(url).searchParams.get("f.dokumentnummer");
           const doc = !nummer ? { id: 990030, titel: "Synthetische Drucksache zur Arbeit", datum: "2026-11-08" }
@@ -238,8 +240,14 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
               fundstelle: { pdf_url: "https://dserver.bundestag.de/btd/21/030/2103025.pdf" },
               vorgangsbezug: [{ id: "123", titel: "Synthetischer Vorgang", vorgangstyp: "Antrag" }] };
           return new Response(JSON.stringify({ documents: [doc] }), { headers: { "content-type": "application/json" } });
-        }
+        })
       });
+    try {
+      // Ohne Rechte an den Tagesordnungen: nur die normale Liste, kein Nachladen.
+      rechteSchliessen();
+      await lauf(); A.equal(aufrufe, 1); A.equal(stellen, 0);
+      rechteOeffnen(); // Die Liste kommt jetzt aus dem Zwischenspeicher, dazu kommen zwei nachgeladene Drucksachen.
+      const docs = await lauf();
       A.deepEqual(docs.map(d => d.id), ["990030"]);
       A.equal(aufrufe, 3);
       A.deepEqual(DIP.ausgelasseneQueueEingaenge(docs).map(e => [e.dipDokumentId, e.diagnose]), [
@@ -273,12 +281,12 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
         env: { ...opts.env, HELMUT_ANBIETER_STEUERUNG: "on" },
         anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
           melde: async () => ({ verfuegbar: true }) },
-        fetch: async url => {
+        fetch: nurDrucksachen(async url => {
           const nummer = new URL(url).searchParams.get("f.dokumentnummer");
           if (nummer) { A.equal(nummer, "21/3025"); terminAbrufe++; } else basisAbrufe++;
           return new Response(JSON.stringify({ documents: nummer ? [termin] : basis }),
             { headers: { "content-type": "application/json" } });
-        }
+        })
       });
       const persist = w.deps.persistRohdokumente;
       w.deps.persistRohdokumente = async () => { throw Error("synthetische persistenz vor dem Schreiben fehlgeschlagen"); };
@@ -297,7 +305,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       await w.run(geteilt);
       A.equal(terminAbrufe, 2, "Bereits vorhandene Termin-Drucksache wird nicht erneut geladen");
       A.deepEqual(w.forbidden, []);
-      w.deps.dipQueueDocuments = async () => Array.from({ length: 21 }, (_, i) => dokument(991000 + i));
+      w.deps.dipQueueDocuments = async () => Array.from({ length: 33 }, (_, i) => dokument(991000 + i));
       await A.rejects(w.run(geteilt), /dip-eingang-ungueltig/);
     } finally { storage.supabaseRequest = originalRequest; termine.leseStaende = originalStaende; }
   });
@@ -319,14 +327,14 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
         env: { ...env, HELMUT_ANBIETER_STEUERUNG: "on" }, now: () => zeit, deadlineMs: zeit + 60000,
         anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
           melde: async () => ({ verfuegbar: true }) },
-        fetch: async url => {
+        fetch: nurDrucksachen(async url => {
           const nummer = new URL(url).searchParams.get("f.dokumentnummer");
           if (nummer) nachgeladen.push(nummer);
           const documents = nummer ? [{ id: 992000 + nachgeladen.length, titel: "Synthetische Drucksache",
             datum: "2026-12-15", fundstelle: { pdf_url: N.drucksachenUrl(nummer) },
             vorgangsbezug: [{ id: "123", titel: "Synthetischer Vorgang", vorgangstyp: "Antrag" }] }] : [];
           return new Response(JSON.stringify({ documents }), { headers: { "content-type": "application/json" } });
-        }
+        })
       });
       A.deepEqual(nachgeladen, [...ausschuss.slice(0, 7), "21/9887"]);
       A.equal(docs.length, N.MAX);
@@ -344,13 +352,13 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       now: () => zeit, deadlineMs: zeit + 60000,
       anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
         melde: async () => ({ verfuegbar: true }) },
-      fetch: async url => {
+      fetch: nurDrucksachen(async url => {
         const cursor = new URL(url).searchParams.get("cursor");
         cursorAbrufe.push(cursor);
         const doc = !cursor && !korrigiert ? { id: belege[0].id } : belege[cursor ? 1 : 0];
         return new Response(JSON.stringify({ documents: [doc], cursor: "seite-zwei" }),
           { headers: { "content-type": "application/json" } });
-      }
+      })
     });
     const teilweise = await abrufen();
     A.deepEqual(teilweise.map(d => d.id), ["990211"]);
@@ -369,13 +377,13 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       now: () => zeit, deadlineMs: zeit + 60000,
       anbieterDeps: { reserviere: async () => ({ verfuegbar: true, erlaubt: true }),
         melde: async () => ({ verfuegbar: true }) },
-      fetch: async url => {
+      fetch: nurDrucksachen(async url => {
         const parameter = new URL(url).searchParams;
         abfragen.push([parameter.get("f.wahlperiode"), parameter.get("f.datum.start")]);
         const documents = [{ id: 990219 + abfragen.length, titel: "Synthetische Drucksache zur Arbeit",
           datum: new Date(zeit).toISOString().slice(0, 10) }];
         return new Response(JSON.stringify({ documents }), { headers: { "content-type": "application/json" } });
-      }
+      })
     });
     A.equal((await abrufen("21"))[0]?.id, "990220");
     A.equal((await abrufen("21"))[0]?.id, "990220");

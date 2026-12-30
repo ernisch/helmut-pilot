@@ -2,6 +2,7 @@
 
 // Neue Interaktionsgrenzen: echter CAS-Speicheradapter und reine Extraktion,
 // synthetische Originale. Kein Original-GET, Provider, DB oder Alttestlauf.
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const A = require("node:assert/strict"), crypto = require("node:crypto"), zlib = require("node:zlib"),
   W = require("../lib/helmut/artikelkontext-wiedergewinnung"), S = require("../lib/helmut/artikelkontext-belegspeicher"),
   B = require("../lib/helmut/artikelkontext-beschaffung"), G = require("../lib/helmut/artikelkontext-gewinnung"),

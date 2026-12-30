@@ -1,0 +1,132 @@
+"use strict";
+const A = require("node:assert/strict"), Q = require("../lib/helmut/quellenrechte"), C = require("../lib/helmut/crawler");
+let n = 0;
+const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name); };
+(async () => {
+  await test("Gesperrte und ungeprüfte Anbieter werden vor dem Netz gestoppt", async () => {
+    for (const url of ["https://news.google.com/rss/search?q=x", "https://www.bundestag.de/static/appdata/includes/rss/hib.rss",
+      "https://www.tagesspiegel.de/feed.xml", "https://www.unbekannte-zeitung.de/feed", "https://www.spd.de/aktuelles/feed.rss", "kein-link"]) {
+      A.throws(() => Q.pruefeAbruf(url), /quellenrechte-gesperrt/, url);
+      await A.rejects(C.fetchUrl(url), /quellenrechte-gesperrt/, url);
+    }
+  });
+  await test("Freigaben gelten nur für den genannten Host und Pfad", () => {
+    A.equal(Q.recht("https://search.dip.bundestag.de/api/v1/vorgang").nutzung, "frei");
+    A.equal(Q.recht("https://dserver.bundestag.de/btd/21/001/2100100.pdf").nutzung, "frei");
+    A.equal(Q.recht("https://www.bundestag.de/ajax/filterlist/de/parlament/plenum/abstimmung/liste/462112-462112").nutzung, "frei");
+    A.equal(Q.recht("https://www.bundestag.de/resource/blob/1012345/20261218_1.pdf").nutzung, "frei");
+    A.equal(Q.recht("https://www.bundestag.de/resource/blob/1/tagesordnung.pdf").nutzung, "nein");
+    A.equal(Q.recht("https://www.bundesregierung.de/service/opendata/breg-de/a.xml").nutzung, "frei");
+    A.equal(Q.recht("https://www.bundesregierung.de/breg-de/aktuelles").nutzung, "titel");
+    A.equal(Q.recht("https://pardok.parlament-berlin.de/x").nutzung, "frei");
+    A.equal(Q.recht("https://www.parlament-berlin.de/rss/anfragen").nutzung, "nein");
+    A.equal(Q.recht("https://edoc.rki.de/x").nutzung, "titel");
+    A.equal(Q.recht("https://edoc.rki.de/server/oai/request?verb=ListRecords").nutzung, "titel");
+    A.equal(Q.recht("https://reference-global.com/article/10.2478/wd-2026-0123").nutzung, "frei");
+    A.equal(Q.recht("https://reference-global.com/journal/ANDERE").nutzung, "nein");
+    for (const u of ["https://www.bundestag.de/ajax/filterlist/de/parlament/plenum/abstimmung/..%2f..%2fpresse/hib",
+      "https://www.bundestag.de/ajax/filterlist/de/parlament/plenum/abstimmung/..;/hib", "ftp://www.destatis.de/a", "https://a:b@www.destatis.de/a"]) A.equal(Q.recht(u).nutzung, "nein", u);
+    A.equal(Q.recht("https://www.bundesregierung.de/service/opendata/..%2f..%2faktuelles").nutzung, "titel");
+    A.equal(Q.recht("https://destatis.de.angreifer.de/").nutzung, "nein");
+    A.equal(Q.recht("https://nichtdestatis.de/").nutzung, "nein");
+    A.equal(Q.recht("https://angreifer.de/bundesregierung.de/service/opendata/").nutzung, "nein");
+  });
+  await test("robots.txt ist nur bei Anbietern mit freien Inhalten lesbar", () => {
+    A.equal(Q.recht("https://www.bundestag.de/robots.txt").nutzung, "frei");
+    for (const u of ["https://news.google.com/robots.txt", "https://www.tagesspiegel.de/robots.txt",
+      "https://www.bundestag.de/robots.txt?x=1", "https://fremd.bundestag.de/robots.txt"]) A.equal(Q.recht(u).nutzung, "nein", u);
+  });
+  await test("Testadressen sind im echten Betrieb gesperrt", () => {
+    const alt = process.env.HELMUT_LOKALER_SCHUTZ;
+    A.equal(Q.recht("https://fixture.example/a").nutzung, "frei");
+    try { delete process.env.HELMUT_LOKALER_SCHUTZ;
+      for (const url of ["https://fixture.example/a", "http://127.0.0.1/a", "http://localhost/a"]) A.equal(Q.recht(url).nutzung, "nein", url);
+      process.env.HELMUT_LOKALER_SCHUTZ = alt; const node = process.env.NODE_ENV;
+      try { process.env.NODE_ENV = "production"; A.equal(Q.recht("http://localhost/a").nutzung, "nein"); }
+      finally { if (node === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = node; }
+    } finally { process.env.HELMUT_LOKALER_SCHUTZ = alt; }
+  });
+  await test("Artikelseiten gibt es nur bei freier Lizenz", () => {
+    Q.pruefeAbruf("https://www.destatis.de/DE/Presse/a.html", { artikelseite: true });
+    A.throws(() => Q.pruefeAbruf("https://www.rbb24.de/politik/a.html", { artikelseite: true }), /quellenrechte-gesperrt/);
+  });
+  await test("Von Anbietern ohne Textfreigabe bleiben nur Überschrift, Datum und Link", async () => {
+    const feed = "https://www.rbb24.de/politik/index.xml/feed=rss.xml", link = "https://www.rbb24.de/politik/beispiel-antrag-zur-rente";
+    const xml = `<rss><channel><item><title>Beispielantrag zur Rente</title><link>${link}</link>`
+      + `<description>Geschützter Einleitungstext des Senders mit vielen Einzelheiten.</description>`
+      + `<pubDate>${new Date(Date.now() - 3600000).toUTCString()}</pubDate></item></channel></rss>`;
+    const abrufe = [];
+    const { rawItems } = await C.crawlAllSources([{ id: "fixture-rbb", name: "rbb24", type: "media", active: true,
+      crawlMethod: "rss", url: "https://www.rbb24.de/", rssUrl: feed, rssUrls: [feed] }],
+    { fetchUrl: async u => { abrufe.push(u); return { body: u === feed ? xml : "<html><p>Geschützter Einleitungstext</p></html>", headers: {}, statusCode: 200 }; } });
+    A.equal(rawItems.length, 1);
+    A.equal(rawItems[0].title, "Beispielantrag zur Rente"); A.equal(rawItems[0].url, link);
+    A(!JSON.stringify(rawItems[0]).includes("Einleitungstext")); A.equal(rawItems[0].imageUrl, null);
+    A.deepEqual(abrufe, [feed], "keine Artikelseite");
+  });
+  await test("Personenquellen, gemischte Feeds und fremde Links geben weder Text noch Bild noch Autor preis", async () => {
+    const zeit = new Date(Date.now() - 3600000).toUTCString(), abrufe = [];
+    const xml = link => `<rss xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><item><title>Mara Beispiel zur Rente</title><link>${link}</link><dc:creator>Autorin Geheim</dc:creator>`
+      + `<description>Geschützter Einleitungstext mit vielen Einzelheiten.</description><enclosure url="https://www.rbb24.de/b.jpg" type="image/jpeg" length="1"/><pubDate>${zeit}</pubDate></item></channel></rss>`;
+    const lauf = async (quelle, link) => (await C.crawlAllSources([{ id: "fixture", name: "Beispielquelle", active: true, crawlMethod: "rss", ...quelle }],
+      { fetchUrl: async u => { abrufe.push(u); return { body: /feed/.test(u) ? xml(link) : '<meta property="og:image" content="https://www.rbb24.de/bild.jpg">', headers: {}, statusCode: 200 }; } })).rawItems;
+    const titel = "https://www.rbb24.de/feed.xml", frei = "https://fixture.example/feed.xml";
+    for (const [q, link] of [[{ type: "person", queryTerms: ["Mara Beispiel"], url: titel, rssUrl: titel, rssUrls: [titel] }, "https://www.rbb24.de/a"],
+      [{ type: "media", url: frei, rssUrl: frei, rssUrls: [frei, titel] }, "https://www.rbb24.de/a"], [{ type: "media", url: frei, rssUrl: frei, rssUrls: [frei] }, "https://www.rbb24.de/a"]]) {
+      const items = await lauf(q, link); A(items.length >= 1);
+      for (const x of items) { A(!/Einleitungstext|Geheim/.test(JSON.stringify(x))); A(!x.imageUrl); }
+    }
+    A(!abrufe.some(u => u.endsWith("/a")), "keine Artikelseite");
+    A((await lauf({ type: "media", url: frei, rssUrl: frei, rssUrls: [frei] }, "https://fixture.example/a"))[0].content.includes("Einleitungstext"));
+  });
+  await test("Gesperrte Katalogquellen sind aus und werden auch aus alten Aufträgen nicht abgerufen", async () => {
+    const { v1Sources } = require("../lib/helmut/sources"), P = require("../lib/helmut/scalable-pipeline");
+    for (const s of v1Sources) {
+      const verboten = [s.rssUrl, ...(s.rssUrls || [])].filter(Boolean).some(u => Q.recht(u).nutzung === "nein");
+      if (verboten) A(s.active === false && s.rechtePause === true, s.id);
+    }
+    A(!v1Sources.some(s => s.active && /news\.google/.test(JSON.stringify(s))));
+    const quelle = v1Sources.find(s => s.id === "bundestag");
+    const r = await P.HANDLER.source_fetch({ id: "alt", payload: { art: "geteilt", quelle } }, { crawlAllSources: async () => { throw new Error("kein Abruf erlaubt"); } }, {});
+    A.equal(r.grund, "quellenrechte-pausiert");
+  });
+  await test("Der PARDOK-Abruf prüft Rechte vor dem Netz", async () => {
+    for (const url of ["https://www.parlamentsdokumentation.brandenburg.de/a.xml", "https://news.google.com/rss"]) await A.rejects(C.fetchPardokText(url), /quellenrechte-gesperrt/);
+  });
+  await test("Die Website der FDP ist gesperrt, auch wenn andere Parteien Überschriften erlauben", () => {
+    for (const url of ["https://www.fdp.de/pressemitteilungen", "https://fdp.de/rss.xml"]) {
+      A.equal(Q.recht(url).nutzung, "nein", url); A.throws(() => Q.pruefeAbruf(url), /quellenrechte-gesperrt: fdp\.de/);
+    }
+    A(Q.ausdruecklichGesperrt("https://www.fdp.de/pressemitteilungen"));
+  });
+  await test("Eine Freigabe gilt nicht für einen anderen Dienst auf eigenem Port", () => {
+    A.equal(Q.recht("https://www.destatis.de:443/x").nutzung, "frei");
+    for (const url of ["https://www.destatis.de:8443/x", "http://search.dip.bundestag.de:8080/api/v1"]) A.equal(Q.recht(url).nutzung, "nein", url);
+  });
+  await test("Auch Formularabrufe prüfen die Rechte vor dem Netz", async () => {
+    const https = require("node:https"), original = https.request;
+    let netz = 0;
+    https.request = () => { netz++; throw new Error("kein Netz erlaubt"); };
+    try { await A.rejects(C.postForm("https://news.google.com/_/DotsSplashUi/data/batchexecute", "a=b", { env: {} }), /quellenrechte-gesperrt: news\.google\.com/); }
+    finally { https.request = original; }
+    A.equal(netz, 0);
+  });
+  await test("Eine gespeicherte Pause überdauert die Freigabe im Katalog nicht, eine Sperre lässt sich nicht wegspeichern", () => {
+    const { mergeSources } = require("../lib/helmut/storage");
+    const lauf = gespeichert => mergeSources([gespeichert]).find(s => s.id === gespeichert.id);
+    const frei = lauf({ id: "bundesregierung", active: false, rechtePause: true, rechtePauseSeit: "2026-12-01T00:00:00Z" });
+    A.equal(frei.active, true); A.notEqual(frei.rechtePause, true); A.equal(frei.rechtePauseSeit, undefined);
+    A.equal(lauf({ id: "bundesregierung", active: false }).active, false, "eine Abschaltung von Hand bleibt");
+    const gesperrt = lauf({ id: "bundestag", active: true, rechtePause: false });
+    A.equal(gesperrt.active, false); A.equal(gesperrt.rechtePause, true);
+  });
+  await test("Das Impressum nennt GDELT mit Link", async () => {
+    const { NENNUNG } = require("../lib/helmut/gdelt-suche");
+    let status = 0, html = "";
+    await require("../server")({ method: "GET", url: "/impressum", headers: { host: "localhost" }, socket: {}, on() {} },
+      { setHeader() {}, getHeader() {}, on() {}, once() {}, writeHead(s) { status = s; }, end(b) { html = String(b); } });
+    A.equal(status, 200); A(html.includes(`href="${NENNUNG.url}"`)); A.match(html, /GDELT Project/);
+  });
+  console.log(`${n}/${n} bestanden`);
+  process.exit(0);
+})().catch(e => { console.error("FAIL", e); process.exit(1); });

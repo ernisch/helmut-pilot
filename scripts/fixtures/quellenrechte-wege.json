@@ -1,0 +1,23 @@
+{
+  "bleibend": [
+    ["rp-bmg-meldungen-rss", "publisher-bundesgesundheitsministerium.de", "rss", "rss-regex", "https://www.bundesgesundheitsministerium.de/meldungen.xml"],
+    ["rp-bundespuls-vorgaenge-rss", "publisher-bundespuls.de", "rss", "rss-regex", "https://bundespuls.de/feed/vorgang"],
+    ["rp-bundesregierung", "publisher-bundesregierung.de", "rss", "rss-regex", "https://www.bundesregierung.de/service/rss/breg-de/1151242/feed.xml"],
+    ["rp-bundestag-abstimmungslisten", "publisher-bundestag.de", "html", "landesfakten", "https://www.bundestag.de/parlament/plenum/abstimmung/liste"],
+    ["rp-dip", "publisher-dip.bundestag.de", "api", "dip-json", "https://search.dip.bundestag.de/api/v1"],
+    ["rp-eurlex-amtsblatt-l-rss", "publisher-eur-lex.europa.eu", "rss", "rss-regex", "https://eur-lex.europa.eu/DE/display-feed.rss?rssId=222"],
+    ["rp-fach-destatis-aktuell-rss", "publisher-destatis.de", "rss", "rss-regex", "https://www.destatis.de/SiteGlobals/Functions/RSSFeed/DE/RSSNewsfeed/Aktuell.xml"],
+    ["rp-fach-dji-rss", "publisher-dji.de", "rss", "rss-regex", "https://www.dji.de/news-rss.xml"],
+    ["rp-fach-g-ba-rss", "publisher-g-ba.de", "rss", "rss-regex", "https://www.g-ba.de/letzte-aenderungen/rss.xml"],
+    ["rp-fach-irights-rss", "publisher-irights.info", "rss", "rss-regex", "https://irights.info/feed"],
+    ["rp-fach-rki-johm-14611", "publisher-edoc.rki.de", "html", "html-scrape", "https://edoc.rki.de/server/oai/request?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai%3Aedoc.rki.de%3A176904%2F14172"],
+    ["rp-fach-uba-rss", "publisher-umweltbundesamt.de", "rss", "rss-regex", "https://www.umweltbundesamt.de/rss/presse"],
+    ["rp-fach-wirtschaftsdienst-rss", "publisher-reference-global.com", "rss", "rss-regex", "https://reference-global.com/2/rss/journal/WD"],
+    ["rp-rbb24-politik", "publisher-rbb24.de", "rss", "rss-regex", "https://www.rbb24.de/politik/index.xml/feed=rss.xml"]
+  ],
+  "scheiternd": [
+    ["rp-fach-bibb-qube-21168", "publisher-bibb.de", "html", "html-scrape", "https://www.bibb.de/dienst/publikationen/de/21168"],
+    ["rp-be-landesregierung", "publisher-berlin.de", "rss", "berlin-lpd-feed-v1", "https://www.berlin.de/presse/pressemitteilungen/index/feed?page=1"],
+    ["rp-bb-landesparlament", "publisher-landtag.brandenburg.de", "rss", "brandenburg-landtag-presse-kette-v1", "https://www.landtag.brandenburg.de/cms/detail.php?template=lt_rss_presse_d"]
+  ]
+}

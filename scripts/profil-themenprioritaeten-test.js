@@ -104,7 +104,7 @@ test("Historischer Profilkontext bleibt erhalten und fehlende Gewichte sind neut
     D.decideForUser({ ...p, id: "lokal-neutral", topicPriorities: { Pflege: 1 } }, [pool[0]])[0].score);
 });
 (async () => {
-  const crawler = require("../lib/helmut/crawler");
+  const crawler = require("../lib/helmut/crawler"), G = require("../lib/helmut/gdelt-suche");
   const p = { ...profile(1), state: "Berlin", parliamentType: "Landtag", wahlperiode: 20,
     constituency: "Pankow", location: "Privatmarker Ort", regionalInterests: ["Privatmarker Region"],
     focusTopics: ["Pflege", "Privatmarker Thema"], fullName: "Dana Beispiel" };
@@ -113,29 +113,28 @@ test("Historischer Profilkontext bleibt erhalten und fehlende Gewichte sind neut
   const katalog = {
     packages: [{ id: packageId, key: "profil-" + p.id, status: "active" }],
     packagePaths: [{ package_id: packageId, retrieval_path_id: "rp-" + id }],
-    retrievalPaths: [{ id: "rp-" + id, legacy_source_id: id, method: "googlenews_search",
-      publisher_id: "aggregator-google-news", status: "healthy", activation_mode: "auto",
-      url: "https://news.google.com/rss/search?q=%22Dana%20Beispiel%22" }]
+    retrievalPaths: [{ id: "rp-" + id, legacy_source_id: id, method: "rss",
+      publisher_id: "aggregator-gdelt", status: "healthy", activation_mode: "auto",
+      url: G.suchadresse('"Dana Beispiel"') }]
   };
   const person = C.personNewsSourceAusKatalog({ ...p, fullName: "Privatmarker Intern" }, katalog);
   A.equal(C.personNewsSourceAusKatalog(p, { ...katalog, packagePaths: [] }).active, false);
   A.equal(C.personNewsSourceAusKatalog({ ...p, id: "fremdes-mandat" }, katalog).active, false);
   const privat = encodeURIComponent('"Privatmarker Region"');
   const alterWeg = { ...gebiet, rssUrls: [gebiet.rssUrl + "&q=" + privat] };
-  const altersName = { ...person, rssUrls: [person.rssUrl.replace("when%3A7d", "Privatmarker")] };
-  const aufrufe = [];
+  const altersName = { ...person, rssUrls: [G.suchadresse('"Dana Beispiel" Privatmarker')] };
+  let gelesen = 0;
+  const jetzt = Date.now(), artikel = ["Pankow plant Schule", "Dana Beispiel stellt Antrag", "Privatmarker Region feiert"]
+    .map((titel, i) => ({ titel, url: `https://beispiel.de/politik/artikel-${i}`, host: "beispiel.de", zeit: jetzt - 3600000 }));
   const fremd = { ...C.personNewsSource({ ...p, fullName: "Interner Vermerk" }), retrievalPathId: "rp-" + id };
-  const { results } = await crawler.crawlAllSources([gebiet, person, alterWeg, altersName, fremd], {
-    fetchUrl: async url => {
-      aufrufe.push(new URL(url).searchParams.get("q"));
-      return { body: "<rss><channel></channel></rss>", headers: {}, statusCode: 200 };
-    }
+  const { results, rawItems } = await crawler.crawlAllSources([gebiet, person, alterWeg, altersName, fremd], {
+    fetchUrl: async () => { throw new Error("kein Artikelabruf erwartet"); },
+    gdeltBestand: { lies: async () => { gelesen++; return { artikel }; } }
   });
   A.equal(results.filter(result => result.error === "profil-suchweg-nicht-freigegeben").length, 3);
-  A(aufrufe.some(query => query.includes("Pankow") && query.includes("Pflege")));
-  A(aufrufe.some(query => query === '"Dana Beispiel" when:7d'));
-  A(aufrufe.every(query => !query.includes("Privatmarker")));
-  const privateUrl = 'https://news.google.com/rss/search?q=' + encodeURIComponent('"Dana <dana@example.invalid>"');
+  A.equal(gelesen, 2, "gesperrte Suchen lesen den Bestand nicht");
+  A.deepEqual(rawItems.map(item => item.title).sort(), ["Dana Beispiel stellt Antrag", "Pankow plant Schule"]);
+  const privateUrl = G.suchadresse('"Dana <dana@example.invalid>"');
   A.equal(C.personNewsSourceAusKatalog(p, { ...katalog,
     retrievalPaths: [{ ...katalog.retrievalPaths[0], url: privateUrl }] }).active, false);
   passed++;

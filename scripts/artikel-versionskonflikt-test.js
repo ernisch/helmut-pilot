@@ -68,6 +68,10 @@ async function abschliessen(w) {
 }
 let count = 0;
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
+// Die Uhr dieser Suite steht vor der Rechtesperre vom 30.12.2026. Geprüft wird hier nur, wie der Lauf
+// vorhandene Belege verarbeitet. Die Sperre selbst prüft quellenrechte-test.js.
+for (const q of require("../lib/helmut/sources").v1Sources) if (q.rechtePause) q.rechtePause = false;
+
 async function test(name, fn) { if (only && !name.includes(only)) return; await fn(); count++; console.log("PASS " + name); }
 (async () => {
   await test("Belegte hib-Suchwege und typografische Titel bleiben eng an das amtliche Original gebunden", async () => {
@@ -516,7 +520,7 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     w.items = [eingang];
     w.kanonisch.set(row.id, kanonisch);
     w.archiv.set(key(row), row);
-    w.source.payload.quelle = { id: eingang.sourceId, retrievalPathId: eingang.retrievalPathId };
+    w.source.payload.quelle = { id: "fixture-fremder-weg", retrievalPathId: eingang.retrievalPathId };
     await A.rejects(w.native([row.id], { [row.id]: R.standHash(row) }), /quellenstand-metadatenabweichung/);
     const abruf = await w.run();
     A.equal(abruf.abrufErgebnis.art, "teilweise");

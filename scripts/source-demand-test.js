@@ -93,9 +93,9 @@ async function main() {
     const persoenlich = r.auftraege.filter((x) => x.payload.art !== "geteilt");
     const mandate = new Set(persoenlich.map((x) => x.tenantId));
     check("3.1 Jede Person hat eigene Auftraege", mandate.size === 2, [...mandate].join(","));
-    check("3.2 Es gibt genau 2 Aktuell- und 2 Archivauftraege",
+    check("3.2 Es gibt genau 2 Aktuellauftraege und kein Archiv",
       persoenlich.filter((x) => x.payload.art === "person-aktuell").length === 2
-      && persoenlich.filter((x) => x.payload.art === "person-archiv").length === 2);
+      && persoenlich.length === 2);
     check("3.3 Persoenliche Auftraege tragen IMMER den Mandatsbezug",
       persoenlich.every((x) => typeof x.tenantId === "string" && x.tenantId.length > 0));
     check("3.4 Kein persoenlicher Auftrag traegt den Namen einer FREMDEN Person im Payload",
@@ -121,8 +121,8 @@ async function main() {
     const b = profil({ id: "m-b", fullName: "Person Bbb", constituency: "Bayern" });
     const r = await SD.kompiliereQuellenbedarf({ profile: [a, b], quellenFuerProfil: eigeneQuellen, jetztMs: T0 });
     const geteilt = r.auftraege.filter((x) => x.payload.art === "geteilt");
-    check("4.1 Die sechs identischen Sachsuchen ergeben SECHS Auftraege, nicht zwoelf",
-      geteilt.length === 6, String(geteilt.length));
+    check("4.1 Die fuenf identischen Sachsuchen ergeben FUENF Auftraege, nicht zehn",
+      geteilt.length === 5, String(geteilt.length));
     check("4.2 Jeder geteilte Auftrag weiss, dass ihn ZWEI Mandate angefordert haben",
       geteilt.every((x) => x.payload.angefordertVon === 2));
     check("4.3 GETEILTE Auftraege tragen KEINEN Mandatsbezug (CLAUDE.md §4.2)",
@@ -137,9 +137,10 @@ async function main() {
     const r = await SD.kompiliereQuellenbedarf({ profile: [a, b], quellenFuerProfil: eigeneQuellen, jetztMs: T0 });
     const geteilt = r.auftraege.filter((x) => x.payload.art === "geteilt");
     check("4.5 Unterschiedliche Themen werden NICHT zusammengefasst",
-      geteilt.every((x) => x.payload.angefordertVon === 1), JSON.stringify(geteilt.map((x) => x.payload.angefordertVon)));
-    check("4.6 Nur die Fraktions-/Regionsuche ohne Themenbezug kann noch kollidieren — hier gar keine",
-      geteilt.length === 12, String(geteilt.length));
+      geteilt.filter((x) => x.payload.angefordertVon === 1).every((x) => /-verkehr$/.test(x.payload.quelle.id))
+      && geteilt.some((x) => /-verkehr$/.test(x.payload.quelle.id)), JSON.stringify(geteilt.map((x) => [x.payload.quelle.id, x.payload.angefordertVon])));
+    check("4.6 Ausschuss, Partei, Bundespolitik und Region sind fuer beide dieselbe Suche",
+      geteilt.filter((x) => x.payload.angefordertVon === 2).length === 4, String(geteilt.length));
   }
 
   abschnitt("5 · Idempotenz und Determinismus");
@@ -191,18 +192,9 @@ async function main() {
     check("6.5 Die Streuung nutzt viele verschiedene Stunden", proStunde.size >= 12, String(proStunde.size));
   }
   {
-    // Archivauftraege: 7-Tage-Fenster, also hoechstens einer je Mandat je Woche.
     const p = [profil({ id: "m-a" })];
     const r1 = await SD.kompiliereQuellenbedarf({ profile: p, quellenFuerProfil: eigeneQuellen, jetztMs: T0 });
-    const r2 = await SD.kompiliereQuellenbedarf({ profile: p, quellenFuerProfil: eigeneQuellen, jetztMs: T0 + 3 * 24 * 3600 * 1000 });
-    const a1 = r1.auftraege.find((x) => x.payload.art === "person-archiv");
-    const a2 = r2.auftraege.find((x) => x.payload.art === "person-archiv");
-    check("6.6 Ein Archivauftrag behaelt drei Tage spaeter denselben Schluessel (max. 1× / 7 Tage)",
-      a1.idempotencyKey === a2.idempotencyKey, `${a1.idempotencyKey}\n${a2.idempotencyKey}`);
-    const a3 = (await SD.kompiliereQuellenbedarf({ profile: p, quellenFuerProfil: eigeneQuellen, jetztMs: T0 + 8 * 24 * 3600 * 1000 }))
-      .auftraege.find((x) => x.payload.art === "person-archiv");
-    check("6.7 Nach acht Tagen ist es ein neuer Auftrag", a3.idempotencyKey !== a1.idempotencyKey);
-    // Die Aktuell-Suche dagegen taeglich.
+    // Die Aktuell-Suche ist taeglich.
     const b1 = r1.auftraege.find((x) => x.payload.art === "person-aktuell");
     const b2 = (await SD.kompiliereQuellenbedarf({ profile: p, quellenFuerProfil: eigeneQuellen, jetztMs: T0 + 25 * 3600 * 1000 }))
       .auftraege.find((x) => x.payload.art === "person-aktuell");

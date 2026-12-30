@@ -117,7 +117,7 @@ async function run({browser=false,evidenceDir=null}={}){
    assert.deepEqual(pakete.optional,['partei-gruene-bund','fach-verkehr',
     'fach-umwelt-klimaschutz-naturschutz-nukleare-sicherheit','regional-brandenburg',`profil-${profile.id}`]);
    const regionSource=mandateNewsSources(profile).find(source=>source.id===`${profile.id}-news-region`);
-   assert.deepEqual(regionSource.queryTerms,[listInput.regionNote,'Brandenburg',...listInput.focusTopics]);
+   assert.deepEqual(regionSource.queryTerms,['Frankfurt (Oder)','Oder-Spree',...listInput.focusTopics]);
    assert.equal(bereitschaft.bereit,true);assert.equal(profile.profileActive,false);assert.equal(prepared.active,false);
    assert.equal((await accounts.listPendingInvites())[prepared.id],undefined);
    await assert.rejects(api.createCustomer(listInput),e=>e.status===409);

@@ -209,7 +209,7 @@ check("F2: Telemetrie wird dem Abrufweg zugeordnet (letzter Erfolg belegt)", tel
 check("F2: ohne geladene Telemetrie bleibt der Wert ehrlich false", emptyReport.availability.pathTelemetry === false);
 check("F2: kein erfundener Zeitpunkt fuer Wege ohne Telemetrie", telReport.pathQuality.filter((p) => p.legacy_source_id !== "bundestag").every((p) => p.telemetry.available === false && p.telemetry.lastSuccessAt === null));
 check("echter Katalog: jeder Abrufweg bekommt eine Bewertung (keine Luecke)", report.pathQuality.length === M.retrievalPaths.length);
-check("P1-5: reparierte Pflichtquellen (bundestag/bundesregierung) nicht mehr defekt, sondern 'pruefen' (needs_review, noch keine Dokumente in diesem Fixture)", report.pathQuality.some((p) => p.legacy_source_id === "bundestag" && p.technicalHealth === "pruefen") && report.pathQuality.some((p) => p.legacy_source_id === "bundesregierung" && p.technicalHealth === "pruefen"));
+check("P1-5: Bundesregierung nicht mehr defekt, sondern 'pruefen'; die gesperrte Bundestagswebsite gilt nicht als defekt (needs_review, noch keine Dokumente in diesem Fixture)", report.pathQuality.some((p) => p.legacy_source_id === "bundestag" && p.technicalHealth !== "defekt") && report.pathQuality.some((p) => p.legacy_source_id === "bundesregierung" && p.technicalHealth === "pruefen"));
 check("P1-5: keine Pflichtquelle mehr technicalHealth='defekt' (alle 6 vormals broken markierten Wege repariert)", !report.pathQuality.some((p) => p.technicalHealth === "defekt"));
 
 console.log(`\n== Ergebnis: ${pass} PASS, ${fail} FAIL ==`);

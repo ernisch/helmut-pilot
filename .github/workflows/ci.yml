@@ -797,6 +797,20 @@ jobs:
           node scripts/lokal.js -- node scripts/anbietersteuerung-datenbank-test.js | tee "$RUNNER_TEMP/anbietersteuerung.txt"
           grep -Eq '^PASS [1-9][0-9]*  FAIL 0 ' "$RUNNER_TEMP/anbietersteuerung.txt"
 
+      - name: Quellenrechte, Migration und Rückweg gegen isolierte PostgreSQL
+        if: steps.plan.outputs.database == 'true'
+        timeout-minutes: 2
+        env:
+          HELMUT_REQUIRE_PG: "1"
+          HELMUT_TEST_PG_HOST: "127.0.0.1"
+          HELMUT_TEST_PG_PORT: "5433"
+          HELMUT_TEST_PG_USER: "helmut"
+          PGPASSWORD: "helmut"
+        run: |
+          set -euo pipefail
+          node scripts/lokal.js -- node scripts/quellenrechte-sperre-datenbank-test.js | tee "$RUNNER_TEMP/quellenrechte-sperre.txt"
+          grep -Eq '^PASS [1-9][0-9]*  FAIL 0$' "$RUNNER_TEMP/quellenrechte-sperre.txt"
+
       - name: Queue-Leases, Rechte, Migration und Rückweg gegen netzlose PostgreSQL
         if: steps.plan.outputs.database == 'true'
         timeout-minutes: 2

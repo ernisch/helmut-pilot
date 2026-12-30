@@ -17,6 +17,7 @@
 //
 // Aufruf: node scripts/berlin-senat-crawl-dispatch-test.js
 
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");

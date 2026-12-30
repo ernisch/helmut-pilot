@@ -69,6 +69,10 @@ function suchbegriffe(query) {
   return [...query.matchAll(/"([^"]+)"|[^\s()"]+/g)].map(treffer => treffer[1] || treffer[0]);
 }
 
+// Überschriftensuchen fragen Fachwörter statt des Ausschussnamens ab; das erste Wort steht für die ganze Suche.
+const P = require("../lib/helmut/gdelt-themen"), S = require("../lib/helmut/oeffentliche-suchbegriffe");
+const presseWort = query => suchbegriffe(query)[0];
+
 function briefZeile(profile) {
   const payload = {
     version: briefing.VERSION, mandat: profile.id, tag: DAY,
@@ -90,10 +94,15 @@ for (const fall of faelle) {
 
     const [altAuftraege, neuAuftraege] = await Promise.all([discovery(vorher), discovery(aktuell)]);
     for (const [suffix, alterWert, neuerWert] of [
-      ["-news-fraktion-partei", vorher.faction, aktuell.faction],
-      ["-news-ausschuss-themen", vorher.committees[0], aktuell.committees[0]],
-      ["-news-region", vorher.constituency, aktuell.constituency || aktuell.state]
+      ["-news-fraktion-partei", presseWort(P.PRESSE_PARTEIEN[S.parteien([vorher.faction])[0]]), presseWort(P.PRESSE_PARTEIEN[S.parteien([aktuell.faction])[0]])],
+      ["-news-ausschuss-themen", presseWort(P.presseSuche(P.presseThema(vorher.committees[0]))), presseWort(P.presseSuche(P.presseThema(aktuell.committees[0])))],
+      ["-news-region", S.orte([vorher.constituency])[0], S.orte([aktuell.constituency || aktuell.state])[0]]
     ]) {
+      // Landtagsmandat ohne bekanntes Gebiet: die Landessuche deckt das Land bereits ab.
+      if (suffix === "-news-region" && !aktuell.constituency && neuAuftraege.some(j => j.payload.quelle.id.endsWith("-news-landtag"))) {
+        assert(!neuAuftraege.some(j => j.payload.quelle.id.endsWith(suffix)));
+        continue;
+      }
       const altSuche = auftrag(altAuftraege, suffix), neuSuche = auftrag(neuAuftraege, suffix);
       assert(suchbegriffe(altSuche.query).includes(alterWert), suffix);
       const neueBegriffe = suchbegriffe(neuSuche.query);
@@ -142,10 +151,10 @@ test("Listenprofil und widersprüchliche Länderangaben erzeugen keinen erfunden
   const region = suchbegriffe(auftrag(quellen, "-news-region").query);
   assert(region.includes("Pankow"));
   assert(!region.includes(basis.constituency) && !region.includes(liste.location));
-  assert(suchbegriffe(auftrag(quellen, "-news-landtag").query).includes("Abgeordnetenhaus Berlin"));
+  assert(suchbegriffe(auftrag(quellen, "-news-landtag").query).includes("Berlin"));
   assert(suchbegriffe(auftrag(quellen, "-news-fraktion-partei").query).includes("Berlin"));
   const konflikt = await discovery({ ...liste, bundesland: "Brandenburg" });
-  assert(!konflikt.some(job => /-(?:news-region|news-landtag|news-ministerien|news-ausschuss-themen)$/.test(job.payload.quelle.id)));
+  assert(!konflikt.some(job => /-(?:news-region|news-landtag|news-bundespolitik|news-ausschuss-themen)$/.test(job.payload.quelle.id)));
 });
 
 test("Deaktivierung beendet die Paketnachfrage des Mandats und erhält das zweite Mandat", () => {

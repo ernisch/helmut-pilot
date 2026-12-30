@@ -131,9 +131,10 @@ const quellen = sched.mandateNewsSources(gelesen);
 const ausschussQuelle = quellen.find((q) => q.id === `${gelesen.id}-news-ausschuss-themen`);
 check("7.1 Ausschuss-Themenradar (Quelle Nr. 4) entsteht aus der Stellvertretung",
   Boolean(ausschussQuelle), quellen.map((q) => q.id).join(", "));
-check("7.2 Quelle nennt die belegte Stellvertretung woertlich",
+check("7.2 Quelle nennt die belegte Stellvertretung und sucht deren Fachthemen",
   Boolean(ausschussQuelle) && ausschussQuelle.name.includes("Ausschuss für Arbeit und Soziales")
-  && decodeURIComponent(ausschussQuelle.url).includes("Ausschuss für Arbeit und Soziales"),
+  && require("../lib/helmut/gdelt-suche").leseSuchadresse(ausschussQuelle.url)
+    === require("../lib/helmut/gdelt-themen").presseSuche("arbeit-soziales"),
   ausschussQuelle && ausschussQuelle.url);
 check("7.3 keine Umdeutung: queryTerms traegt keine erfundenen Themen",
   eq(ausschussQuelle.queryTerms, ["Ausschuss für Arbeit und Soziales"]), JSON.stringify(ausschussQuelle.queryTerms));
