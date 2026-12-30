@@ -133,10 +133,20 @@ test("die KI ändert nur Fachcode, Tests und Dokumentation", () => {
     "scripts/hetzner-app-direkt.js", "scripts/lokal.js", "scripts/ci-pruefplan.js", "scripts/health-watch-check.js", "scripts/motor-waechter-test.js", "scripts/waechter-meldung.js",
     ...["alarm-payload.js", "betriebsalarm.js", "betriebsmonitor.js", "befundklassen.js", "monitoring-webhook.js", "quellen-abschluss.js", "zeitplan.json", "llm-budget.js",
       "betriebskosten-deckel.js", "cost-model.js", "auth.js", "accounts.js", "tenant-context.js", "retention.js", "mandatsloeschung.js", "mail-transport.js", "push.js",
-      "flags.js", "cron-fairness.js", "release-wartung.js", "kommunikationsriegel.js", "redact.js"].map(d => "lib/helmut/" + d)];
+      "flags.js", "cron-fairness.js", "release-wartung.js", "kommunikationsriegel.js", "redact.js",
+      "quellen-tagesbetrieb.js", "op03-runtime.js", "op03-kontowechsel.js", "op03-buero-beleg.js", "herausgeber.js"].map(d => "lib/helmut/" + d)];
   const auf = ["lib/helmut/scheduler.js", "lib/helmut/quellenarchitektur/faelligkeitsabgleich.js", "scripts/quellen-faelligkeiten-test.js", "server.js", "docs/WEITERMACHEN.md"];
   assert.deepEqual(gesperrteDateien([...zu, ...auf]), zu);
   for (const d of [...auf, ...zu.filter(d => d.startsWith("lib/"))]) assert.ok(fs.existsSync(path.join(__dirname, "..", d)), d);
+});
+
+test("eine heikle Datei bleibt auch in anderer Schreibweise gesperrt", () => {
+  assert.deepEqual(gesperrteDateien(["lib/helmut/Auth.js", "lib/helmut/OP03-Runtime.js"]), ["lib/helmut/Auth.js", "lib/helmut/OP03-Runtime.js"]);
+});
+
+test("bei einem Zustellfehler gilt ein neuer Befund nicht als erledigt", () => {
+  const e = entscheide({ stand: stand(["quellenlauf-fehlgeschlagen"], { offen: ["alarm-nicht-zugestellt"] }), merk: merk(), jetztMs: T });
+  assert.deepEqual([e.reparieren, e.erledigt], [[], []]);
 });
 
 test("nichts gefunden, aber der Befund bleibt: Der Betreiber hört davon, genau einmal", () => {
@@ -147,6 +157,7 @@ test("nichts gefunden, aber der Befund bleibt: Der Betreiber hört davon, genau 
   assert.deepEqual(fuer(bekannt, { nachgemeldet: "2026-12-30T12:30:00Z" }), []);
   assert.deepEqual(fuer(bekannt, { ende: new Date(T).toISOString() }), [], "erst eine Prüfung nach dem Lauf zählt");
   assert.deepEqual(fuer(stand([])), []);
+  assert.deepEqual(fuer(bekannt, { ergebnis: "abgebrochen", ende: undefined }), ["quellenlauf-fehlgeschlagen"], "auch ein Absturz bleibt nicht still");
 });
 
 test("Datenbank: nur die vorbereiteten Leseabfragen, wortgleich und im richtigen Projekt", () => {
@@ -177,7 +188,7 @@ test("die Sperre schließt Netz, Schlüssel und fremde Ordner", () => {
   assert.deepEqual(e.sandbox.filesystem.allowRead, ["/Volumes/X/kopie", "/Volumes/X/node_modules", "/private/tmp/hw-1"]);
   assert.deepEqual(e.sandbox.filesystem.allowWrite, ["/private/tmp/hw-1"]);
   assert.ok(e.sandbox.filesystem.denyWrite.includes(`/private/tmp/claude-${process.getuid()}`));
-  for (const p of ["/Users", "/Volumes", "/Library/Keychains", "/private/tmp", "/private/var/folders"]) assert.ok(e.sandbox.filesystem.denyRead.includes(p));
+  for (const p of ["/Users", "/Volumes", "/Library/Keychains", "/private/tmp", "/private/var/tmp", "/private/var/folders"]) assert.ok(e.sandbox.filesystem.denyRead.includes(p));
   assert.deepEqual(sperrregeln.einstellungen({ ordner: "/k", repo: "/r", temp: "/t", schreiben: false }).permissions.allow, ["Bash"]);
 });
 
@@ -232,6 +243,7 @@ function ablauf({ codes = ["quellenlauf-fehlgeschlagen"], ergebnis = BEREIT, abn
     const aufrufe = fs.readFileSync(path.join(home, "aufrufe"), "utf8").trim().split("\n").map(z => JSON.parse(z));
     return { aufrufe, kopien: fs.existsSync(path.join(repo, ".claude/worktrees")) ? fs.readdirSync(path.join(repo, ".claude/worktrees")) : [], ki: aufrufe.filter(z => z[0] === "claude" && z[1] === "-p"), pr: aufrufe.filter(z => z[0] === "gh" && z[2] === "create"),
       handy: aufrufe.filter(z => z[0] === "ssh" && z.includes("melde")).map(z => z.slice(z.indexOf("melde") + 1).join(" ")),
+      lokal: git("-C", repo, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/waechter").trim().split("\n").filter(b => b !== "refs/heads/main"),
       fern: git("-C", fern, "branch", "--format=%(refname:short)").split("\n").filter(b => b !== "main"),
       merk: JSON.parse(fs.readFileSync(path.join(ablage, "merkstand.json"), "utf8")) };
   };
@@ -272,6 +284,7 @@ for (const [name, opt, laeufe] of [
   assert.deepEqual(r.handy, ["braucht-dich"]);
   assert.equal(r.merk.versuche[0].ergebnis, "nicht-geloest");
   assert.deepEqual(r.kopien, [], "keine Kopie der KI bleibt liegen");
+  assert.deepEqual(r.lokal, [], "ohne Commit bleibt nichts zurück");
 });
 
 mitAblauf("Reste eines abgestürzten Laufs verschwinden, fremde Ordner bleiben", { codes: [] }, a => {
@@ -281,14 +294,15 @@ mitAblauf("Reste eines abgestürzten Laufs verschwinden, fremde Ordner bleiben",
 });
 
 mitAblauf("nichts gefunden und weiter offen kommt aufs Handy", { ergebnis: "ERGEBNIS=nichts-gefunden\nMELDUNG=Nichts da.", datei: "" }, a => {
-  assert.deepEqual(a.laufe().handy, []);
+  const erster = a.laufe();
+  assert.deepEqual([erster.handy, erster.lokal], [[], []], "ein leerer Lauf hinterlässt nichts");
   a.setzeStand({});
   assert.deepEqual(a.laufe().handy, ["braucht-dich"]);
   assert.deepEqual(a.laufe().handy, []);
 });
 
 mitAblauf("ein Zustellfehler gilt nicht als Erholung", { abnahme: "ABNAHME=nein" }, a => {
-  a.laufe();
+  assert.match(a.laufe().lokal.join(), /^refs\/waechter\/waechter-\d{12}$/, "ein abgelehnter Versuch wird nie ein Branch");
   a.setzeStand({ neu: [], offen: ["alarm-nicht-zugestellt"] });
   assert.deepEqual(a.laufe().merk.versuche[0].erholt, []);
   a.setzeStand({ neu: [], offen: [] });

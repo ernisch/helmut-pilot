@@ -20,7 +20,7 @@ Aus der Datenbank sind nur diese Abfragen möglich, wortgleich mit `{{SQL_WERKZE
 
 {{ABFRAGEN}}
 
-Deine Kopie wird nach dem Lauf gelöscht, nur dein Commit bleibt. `mktemp` braucht den Pfad `$TMPDIR/name.XXXX`.
+Git meldet hier immer „couldn't create cache file … xcrun_db“, das ist harmlos. Deine Kopie wird nach dem Lauf gelöscht, nur dein Commit bleibt. `mktemp` braucht den Pfad `$TMPDIR/name.XXXX`.
 Tests, die einen lokalen Server öffnen, scheitern hier mit EPERM. Das ist kein Produktfehler, sie laufen später in der CI.
 
 ## Ablauf
@@ -36,7 +36,7 @@ Tests, die einen lokalen Server öffnen, scheitern hier mit EPERM. Das ist kein 
    Testergebnis und endet mit „Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>“. Sie wird öffentlich.
 
 Änderbar sind nur Fachcode in lib/helmut, server.js, client.js, styles.css, Tests und docs. Gesperrt bleiben darin Überwachung,
-Fehlerklassen, Kosten, Anmeldung, Mandantentrennung, Versand, Löschung, Zeitplan, Schalter und der Motor-Wächter. Braucht die Lösung das oder ein Recht, Geld, Zugang oder Produktionsdaten, ende mit ERGEBNIS=braucht-betreiber.
+Fehlerklassen, Kosten, Anmeldung, Mandantentrennung, Quellenrechte, Versand, Löschung, Zeitplan, Schalter und der Motor-Wächter. Braucht die Lösung das oder ein Recht, Geld, Zugang oder Produktionsdaten, ende mit ERGEBNIS=braucht-betreiber.
 
 ## Abschluss
 

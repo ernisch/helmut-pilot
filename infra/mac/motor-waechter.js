@@ -27,9 +27,9 @@ const ZEITGRENZE_MS = 2 * 3600000;
 const ABNAHME_ZEITGRENZE_MS = 3600000;
 const ERGEBNISSE = ["korrektur-bereit", "nichts-gefunden", "nicht-geloest", "braucht-betreiber"];
 // Die KI darf nur Fachcode, Tests und Dokumentation ändern. Davon ausgenommen sind Überwachung, Fehlerklassen, Geld, Anmeldung,
-// Mandantentrennung, Versand, Löschung, Zeitplan und Schalter. Alles Übrige ist gesperrt, auch in anderer Schreibweise.
+// Mandantentrennung, Quellenrechte, Versand, Löschung, Zeitplan und Schalter. Alles Übrige ist gesperrt, auch in anderer Schreibweise.
 const ERLAUBTE_DATEIEN = /^(?:lib\/helmut\/.+\.js|docs\/.+\.md|scripts\/[a-z0-9-]+-test\.js|server\.js|client\.js|styles\.css)$/;
-const HEIKLE_DATEIEN = /(?:alarm|monitor|befund|abschluss|watch|kosten|budget|cost|auth|account|tenant|mandatsloeschung|retention|mail|push|einladung|kommunikation|redact|riegel|flags|cron|wartung|waechter|ci-pruefplan|lokal-)/;
+const HEIKLE_DATEIEN = /(?:alarm|monitor|befund|abschluss|watch|kosten|budget|cost|auth|account|tenant|mandatsloeschung|retention|mail|push|einladung|kommunikation|redact|riegel|flags|cron|wartung|waechter|ci-pruefplan|lokal-|tagesbetrieb|zeitplan|op03|herausgeber)/i;
 // Meldet das Journal nur den Zustellfehler, ist der Zustand der Befunde unbekannt.
 const ZUSTELLFEHLER = /^alarm/;
 
@@ -85,10 +85,11 @@ function entscheide({ stand, merk, jetztMs }) {
   const reparatur = reparieren.length > 0 && !tageslimit;
   // Je Lauf eine KI. Eine Reparatur geht vor, die Tagesprüfung folgt beim nächsten Lauf.
   const tagespruefung = !reparatur && stunde >= TAGESPRUEFUNG_AB_STUNDE && merk.tagespruefung !== tag;
-  // „Nichts gefunden“ zählt nur, wenn die nächste Prüfung das bestätigt. Sonst hört der Betreiber davon.
-  const widerspruch = versuche.filter(v => v.ergebnis === "nichts-gefunden" && !v.nachgemeldet && Date.parse(stand.betrieb.gelaufen) > Date.parse(v.ende))
+  // „Nichts gefunden“ zählt nur, wenn die nächste Prüfung das bestätigt. Sonst hört der Betreiber davon, auch nach einem Absturz.
+  const widerspruch = versuche.filter(v => ["nichts-gefunden", "abgebrochen"].includes(v.ergebnis) && !v.nachgemeldet
+    && Date.parse(stand.betrieb.gelaufen) > Date.parse(v.ende || v.zeit))
     .flatMap(v => v.codes.filter(c => !v.erholt?.includes(c) && istOffen(stand, c)));
-  return { tag, blind, reparieren, widerspruch, melden: offen.filter(f => gesperrt(f.code)), erledigt: faelle.filter(f => !istOffen(stand, f.code)),
+  return { tag, blind, reparieren, widerspruch, melden: offen.filter(f => gesperrt(f.code)), erledigt: faelle.filter(f => istSicherWeg(stand, f.code)),
     tageslimit, tagespruefung, ki: reparatur || tagespruefung };
 }
 
@@ -214,26 +215,29 @@ function kiLauf(anlass, stand) {
     ANLASS: anlass, STAND: JSON.stringify(stand), PULLREQUESTS: JSON.stringify(pullrequests), SQL_WERKZEUG: sperrregeln.SQL_WERKZEUG,
     PROJEKT: sperrregeln.PROJEKT, ABFRAGEN: Object.entries(sperrregeln.ABFRAGEN).map(([was, sql]) => `- ${was}:\n\n      ${sql}`).join("\n")
   }), { schreiben: true, zeitgrenze: ZEITGRENZE_MS, protokoll: name })) };
-  // In der Kopie der KI läuft kein Git mehr. Der Hauptordner holt den Branch, auch den eines gescheiterten Versuchs.
-  const geholt = git("fetch", "-q", "--no-tags", `file://${ordner}`, `refs/heads/${branch}:refs/heads/${branch}`).status === 0;
+  // In der Kopie der KI läuft kein Git mehr. Der Hauptordner holt den Stand unter refs/waechter: nie als Branch, den jemand
+  // versehentlich auscheckt, denn ein gescheiterter Versuch ist ungeprüft.
+  const ref = `refs/waechter/${name}`;
+  const geholt = git("fetch", "-q", "--no-tags", `file://${ordner}`, `refs/heads/${branch}:${ref}`).status === 0;
+  if (geholt && git("rev-parse", ref).stdout.trim() === basis) git("update-ref", "-d", ref);
   fs.rmSync(ordner, { recursive: true, force: true });
   if (r.ergebnis !== "korrektur-bereit") return r;
 
   const nein = meldung => ({ ...r, ergebnis: "nicht-geloest", meldung });
   if (!geholt) return nein("Die Korrektur ließ sich nicht übernehmen.");
-  const dateien = git("diff", "--name-only", "--no-renames", "-z", `${basis}...${branch}`).stdout.split("\0").filter(Boolean);
+  const dateien = git("diff", "--name-only", "--no-renames", "-z", `${basis}...${ref}`).stdout.split("\0").filter(Boolean);
   if (!dateien.length) return nein("Die KI meldete eine Korrektur, hat aber nichts geändert.");
   const verboten = gesperrteDateien(dateien);
   if (verboten.length) return nein(`Die Korrektur ändert gesperrte Dateien: ${verboten.slice(0, 5).join(", ")}`);
 
-  const pruefordner = kopie(name + "-abnahme", `refs/heads/${branch}`, branch);
+  const pruefordner = kopie(name + "-abnahme", ref, branch);
   if (!pruefordner) return nein("Die unabhängige Abnahme ließ sich nicht starten.");
   const abnahme = leseAbnahme(claude(pruefordner, vorlage("motor-waechter-abnahme.md", { BASIS: basis, ANLASS: anlass }),
     { schreiben: false, zeitgrenze: ABNAHME_ZEITGRENZE_MS, protokoll: name + "-abnahme" }));
   fs.rmSync(pruefordner, { recursive: true, force: true });
   if (!abnahme.ja) return nein(`Die unabhängige Abnahme hat die Korrektur abgelehnt: ${abnahme.grund}`);
 
-  if (git("push", "origin", `refs/heads/${branch}:refs/heads/${branch}`).status !== 0) return nein("Die Korrektur ließ sich nicht hochladen.");
+  if (git("push", "origin", `${ref}:refs/heads/${branch}`).status !== 0) return nein("Die Korrektur ließ sich nicht hochladen.");
   const pr = starte("gh", ["pr", "create", "--base", "main", "--head", branch, "--title", `Motor-Wächter: ${anlass}`.slice(0, 120), "--body",
     `${r.meldung}\n\n**Anlass:** ${anlass}\n**Dateien:** ${dateien.join(", ")}\n**Unabhängige Abnahme (zweiter KI-Lauf, nur lesend):** ${abnahme.grund}\n\n`
     + "Automatisch erstellt, nicht gemergt. Vor dem Merge: beide Pflichtchecks am exakten Kopf und Zustimmung des Betreibers.\n**Rückweg:** Revert des Merges.\n\n"
@@ -266,7 +270,7 @@ function main(probe) {
     }
     if (e.melden.length) melde("braucht-dich", "Helmut: Problem weiter offen", e.melden.map(f => f.code).join(", ") + ". Bitte in Claude öffnen.");
     if (e.widerspruch.length) {
-      melde("braucht-dich", "Helmut: Problem weiter offen", `Die KI fand nichts, der Befund besteht aber weiter: ${e.widerspruch.join(", ")}.`);
+      melde("braucht-dich", "Helmut: Problem weiter offen", `Der letzte KI-Lauf brachte keine Lösung, der Befund besteht weiter: ${e.widerspruch.join(", ")}.`);
       for (const v of merk.versuche) if (v.codes.some(c => e.widerspruch.includes(c))) v.nachgemeldet = jetzt;
     }
     if (e.tageslimit) melde("braucht-dich", "Helmut: Tageslimit erreicht", `Heute gab es schon ${REPARATUREN_JE_TAG} Reparaturversuche. Neu: ${e.reparieren.map(f => f.code).join(", ")}`);

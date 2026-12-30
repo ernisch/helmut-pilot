@@ -32,7 +32,7 @@ function einstellungen({ ordner, repo, temp, schreiben, node = process.execPath 
     hooks: { PreToolUse: [{ matcher: "mcp__.*", hooks: [{ type: "command", command: `"${node}" "${__filename}"`, timeout: 10 }] }] },
     sandbox: { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false,
       // Der Schlüsselbund ist zu, weil seine Dateien nicht lesbar sind.
-      filesystem: { denyRead: ["/Users", "/Volumes", "/Library/Keychains", "/private/tmp", "/private/var/folders"],
+      filesystem: { denyRead: ["/Users", "/Volumes", "/Library/Keychains", "/private/tmp", "/private/var/tmp", "/private/var/folders"],
         allowRead: [ordner, `${repo}/node_modules`, temp], allowWrite: [temp],
         denyWrite: [`/private/tmp/claude-${process.getuid()}`, "/private/tmp/claude"] },
       network: { allowedDomains: [], strictAllowlist: true } }
