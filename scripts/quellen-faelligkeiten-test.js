@@ -802,29 +802,42 @@ async function main() {
     const sachAbgleich = abgleich({ stand: sachStand, pfade: [sachWeg], profiles: [privatProfil] });
     A(!sachAbgleich.luecken.some(l => l.wegId === sachWeg.id));
     A(!sachAbgleich.uebergaenge.some(u => u.wegId === sachWeg.id));
-    // Legacy-Quelle im Planer, relationale Zeile im Leser: beide muessen den
+    // Echter Bundestag-Weg mit und ohne Legacy-Anreicherung: der Planer nutzt
+    // die Legacy-Quelle, der Leser die relationale Zeile. Beide muessen den
     // Fingerabdruck aus derselben relationalen Kataloggrundlage bilden, sonst
     // wird eine echte Planluecke als Katalogwechsel ausgeblendet.
-    const bundestagRow = { id: "rp-bundestag", legacy_source_id: "bundestag",
-      publisher_id: "publisher-bundestag.de", name: "Deutscher Bundestag — HIB",
-      method: "rss", url: "https://www.bundestag.de/resource/blob/hib.xml",
-      parser: "rss-regex", priority: 90, status: "healthy", activation_mode: "always_on",
-      is_critical: true, max_items: null, represents_type: null };
-    const legacyQuelle = { id: "bundestag", type: "bundestag", name: "Deutscher Bundestag",
-      url: "https://www.bundestag.de/", rssUrl: bundestagRow.url,
-      rssUrls: [bundestagRow.url, "https://www.bundestag.de/feed/2", "https://www.bundestag.de/feed/3"],
-      crawlMethod: "rss", active: true, priority: 90 };
+    const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
+    const { v1Sources } = require("../lib/helmut/sources");
+    const bundestagRow = buildFullModel().retrievalPaths.find(p => p.id === "rp-bundestag");
+    const legacyQuelle = v1Sources.find(s => s.id === "bundestag");
+    A(bundestagRow && legacyQuelle);
     const bundestagKatalog = { ...katalog, retrievalPaths: [bundestagRow] };
     const planerPlan = SM.buildRelationalCrawlPlan({ ...bundestagKatalog, profiles: [ruhigesProfil],
       legacySources: [legacyQuelle], env });
+    const planOhneLegacy = SM.buildRelationalCrawlPlan({ ...bundestagKatalog, profiles: [ruhigesProfil], env });
     A.equal(planerPlan.aktiv.length, 1);
     A.equal(planerPlan.aktiv[0].source.type, "bundestag");
+    A.equal(planOhneLegacy.aktiv.length, 1);
+    A.equal(planOhneLegacy.aktiv[0].source.type, "media");
     const planerStand = P.erstelle({ plan: planerPlan, katalog: bundestagKatalog, profiles: [ruhigesProfil] });
+    const standOhneLegacy = P.erstelle({ plan: planOhneLegacy, katalog: bundestagKatalog, profiles: [ruhigesProfil] });
     A(P.gueltig(planerStand));
-    A.equal(typeof planerStand.wege["rp-bundestag"], "string");
-    const legacyFall = abgleich({ stand: planerStand, pfade: [bundestagRow] });
-    A(legacyFall.luecken.some(l => l.wegId === "rp-bundestag" && l.grund === "abrufweg_nicht_eingeplant"));
-    A(!legacyFall.uebergaenge.some(u => u.wegId === "rp-bundestag"));
+    A(P.gueltig(standOhneLegacy));
+    A.equal(planerStand.wege["rp-bundestag"], standOhneLegacy.wege["rp-bundestag"]);
+    for (const stand of [planerStand, standOhneLegacy]) {
+      const legacyFall = abgleich({ stand, pfade: [bundestagRow] });
+      A(legacyFall.luecken.some(l => l.wegId === "rp-bundestag" && l.grund === "abrufweg_nicht_eingeplant"));
+      A(!legacyFall.uebergaenge.some(u => u.wegId === "rp-bundestag"));
+    }
+    // Unklare gemeinsame Herkunft (keine relationale Zeile beim Einfrieren)
+    // darf die Planluecke nicht als neuen oder geaenderten Weg ausblenden.
+    const unklarerStand = P.erstelle({ plan: planerPlan,
+      katalog: { ...bundestagKatalog, retrievalPaths: [] }, profiles: [ruhigesProfil] });
+    A(P.gueltig(unklarerStand));
+    A.equal(unklarerStand.wege["rp-bundestag"], null);
+    const unklar = abgleich({ stand: unklarerStand, pfade: [bundestagRow] });
+    A(unklar.luecken.some(l => l.wegId === "rp-bundestag" && l.grund === "abrufweg_nicht_eingeplant"));
+    A(!unklar.uebergaenge.some(u => u.wegId === "rp-bundestag"));
   });
   await test("Planbeleg bleibt bei Einreihungsfortsetzung und geändertem Speicherzeitstempel wirksam", async () => {
     const PS = require("../lib/helmut/quellenarchitektur/planstand");

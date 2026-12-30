@@ -80,7 +80,10 @@ die nur im Planer vorhandene Legacy-Quelle wird nicht in den Fingerabdruck
 übernommen. Sonst würde etwa beim unveränderten `rp-bundestag` (Legacy-Quelle
 `bundestag` mit drei Feeds gegenüber relationaler Zeile `media` mit HIB-Feed)
 eine echte Planlücke ohne Katalogänderung als `katalogwechsel_nach_tagesplan`
-ausgeblendet. Erfassung (`planstand.erstelle`) und Abgleich
+ausgeblendet. Fehlt die relationale Katalogzeile beim Einfrieren, wird für
+diese Position `null` vermerkt; der Abgleich lässt die Lücke dann sichtbar,
+statt eine unklare Herkunft als neuen oder geänderten Weg zu werten.
+Erfassung (`planstand.erstelle`) und Abgleich
 (`faelligkeitsabgleich`) nutzen außerdem dieselbe exportierte Definition
 globaler Wege (`istGlobalerWeg`): bewusst ausgeschlossene persönliche oder
 profil-/mandatsbezogene Wege werden in beiden Schritten verworfen und können
@@ -126,7 +129,9 @@ als `dip_zugang_fehlt` gemeldet.
   durch Legacy-Quelle im Planer bzw. nach der Bereinigung verdeckt, die
   Personensuche nach Stiländerung verschluckt, `dip_zugang_fehlt` übersprungen,
   Profil/Mandats-ID gespeichert oder ein bewusst ausgeschlossener
-  Profil-Sachweg als neuer globaler Übergang gemeldet.
+  Profil-Sachweg als neuer globaler Übergang gemeldet. Der Test nutzt für
+  `rp-bundestag` die echte relationale Zeile und die echte Legacy-Quelle des
+  Repositorys, mit und ohne Legacy-Anreicherung sowie mit unklarer Herkunft.
 - `scripts/quellen-planungsrest-test.js`: 8/8 grün (keine Manifeständerung).
 - Zusätzlich grün über `node scripts/lokal.js`: `quellen-versorgungsstand-test`
   21/21, `morgen-abdeckung-test` 29/29, `cron-abdeckung-test` 30/30,
