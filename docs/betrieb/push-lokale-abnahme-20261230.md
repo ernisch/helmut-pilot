@@ -14,11 +14,19 @@ Stand: 30.12.2026. Basis `origin/main 53042d977`, PR
 - `5264227ca`: Briefing-Push trägt das Klickziel
   `/?politicianId=<mandat>&view=helmut`, Lage-Push
   `/?politicianId=<mandat>&view=briefing`; generische relative Push-Ziele
-  erhalten die Mandatskennung. `client.js` wertet `view` nur aus
-  `VIEW_PERSIST_SAFE`, mit denselben Rollengrenzen wie beim Wiederherstellen.
-  Die serverseitige Freigabe (`resolveAllowedActiveId`/Server-Autorisierung)
-  bleibt unverändert führend; eine fremde Mandatskennung öffnet kein fremdes
-  Profil.
+  erhalten die Mandatskennung (jeweils per `URLSearchParams`).
+- `956a81b7d`: `client.js` wertet in `restorePersistedView()` ausschließlich
+  den fachlichen Deep-Link `?view=helmut` (interner Briefing-Tab) aus; keine
+  allgemeine View-Freischaltung. Die serverseitige Freigabe
+  (`resolveAllowedActiveId`/Server-Autorisierung) bleibt unverändert führend;
+  eine fremde Mandatskennung öffnet kein fremdes Profil.
+- `033e98e7`: Atomare Push-Reservierung in `lib/helmut/storage.js`
+  (`reservePushEvent`, `completePushEvent`): Ein Versuch wird vor dem
+  Netzaufruf per CAS dauerhaft reserviert, ein alter Skip ohne Abo atomar im
+  selben Beleg in einen Versuchsbeleg überführt und die Zustellquittung
+  anschließend an diesem Beleg ergänzt. Scheitert der Abschluss nach
+  angenommenem Transport, bleibt der Versuchsbeleg stehen; der nächste Aufruf
+  oder Neustart sendet nicht erneut.
 - `1410ddaa`/`ed0e73fe` (getrenntes Radar-Delta): Partei-Direktfeeds in der
   Radar-Ergänzung sowie der synthetische Frische-Nachweis „neues
   Verarbeitungsdatum, älteres Veröffentlichungsdatum bleibt stale“.
@@ -34,6 +42,7 @@ Alle Läufe über den Schutzstarter:
 ```sh
 node scripts/lokal.js -- node scripts/push-abnahme-lokal-ui-test.js
 node scripts/lokal.js -- node scripts/push-quittung-idempotenz-ui-test.js
+node scripts/lokal.js -- node scripts/push-reservierung-ui-test.js
 node scripts/lokal.js -- node scripts/radar-parteidirektfeeds-test.js
 node scripts/lokal.js -- node scripts/stoerungswahrheit-test.js
 ```
@@ -64,6 +73,20 @@ synthetische Daten und lokale Doubles:
   Event-Zeile); ein zweiter Lauf desselben Tages sendet keinen zweiten Push.
   Ein Teilstand ohne Lage speichert das Paket, überspringt den Push mit
   `morgenpaket-unvollstaendig` und erzeugt weder Event noch Netzaufruf.
+- **Reservierung/Neustart:** `push-reservierung-ui-test.js` nutzt den echten
+  lokalen CAS-Speicher (`.helmut-data`, synthetische Mandanten, danach
+  aufgeräumt). Geprüft werden zwei gleichzeitige Reservierungen (genau ein
+  Versuchsbeleg), Skip-Upgrade mit identischer Beleg-ID, Abschlussquittung am
+  selben Beleg sowie Transport-Erfolg mit fehlgeschlagener Abschlussquittung
+  und anschließendem Neustart (frische Module, gleicher persistenter Speicher):
+  kein zweiter Netzaufruf, der Versuchsbeleg bleibt erhalten.
+- **Klickpfad:** Der Service-Worker-Test prüft den Klick aus einem geöffneten
+  Tab (`focus` + `navigate`) und den Kaltstart ohne Fenster (`openWindow`)
+  jeweils exakt auf `?politicianId=<mandat>&view=helmut`. Der Client-Boot-Test
+  prüft zusätzlich ohne Sitzung (Loginansicht, kein App-Start, kein Briefing),
+  mit nicht freigegebenem/fremdem Mandat (Start nur für erlaubtes Mandat,
+  Briefing-Tab) sowie dass `?view=admin`/`?view=radar` nicht freigeschaltet
+  werden.
 - **Grenzen:** Kein Playwright/Chromium im Worktree; kein echter Browser-
   Push-Dienst, kein echtes Gerät und keine Produktionskonfiguration. Der
   Browser-Smoke bleibt der CI-Pflichtprüfung vorbehalten.
@@ -91,11 +114,16 @@ synthetische Daten und lokale Doubles:
    `isPushConfigured()` verlangt gültige VAPID-Public-/Private-Keys und
    Subject; ein vorhandener Dedupe-Beleg wird nur als „versendet“ gemeldet,
    wenn `delivered > 0`, Fehlversuche bleiben `ok:false`; reine Skips ohne
-   Versuch werden nicht doppelt gespeichert; ohne Abo endet der Weg als
-   ehrlicher Skip mit Event `skipped:true`. Für jedes Abo folgt `sendPush`:
+   Versuch werden nicht doppelt gespeichert. Vor dem Netzaufruf wird der
+   Versuch atomar reserviert (`reservePushEvent`, CAS/Retry bei
+   `STORE_WRITE_CONFLICT`), ein Skip ohne Abo dabei im selben Beleg
+   aktualisiert; die Quittung folgt am selben Beleg (`completePushEvent`).
+   Ohne Abo endet der Weg als ehrlicher Skip mit Event `skipped:true`.
+   Für jedes Abo folgt `sendPush`:
    erneuter Riegel mit Kennung **und** Endpunktziel, danach Verschlüsselung
-   und genau ein `fetch`; 404/410 entfernt das Abo. `savePushEvent` speichert
-   `delivered`/`failed` getrennt.
+   und genau ein `fetch`; 404/410 entfernt das Abo. Der Abschlussbeleg trennt
+   `delivered`/`failed` und nennt einen Persistenzfehler ausdrücklich, statt
+   Erfolg zu behaupten.
 4. **Klick** (`sw.js`, `client.js`): `notificationclick` nutzt ausschließlich
    `notification.data.url` relativ zur App-Origin; die App wertet
    `politicianId` über die bestehende Server-/Profilfreigabe aus und `view`
