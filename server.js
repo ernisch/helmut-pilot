@@ -1,6 +1,7 @@
 const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
+const releaseWartung = require("./lib/helmut/release-wartung");
 const path = require("path");
 
 loadLocalEnv();
@@ -804,7 +805,9 @@ async function handleRequest(request, response) {
 
   if (url.pathname === "/api/app/start") {
     // Nutzungs-Tracking: App-Oeffnung erfassen (nicht-blockierend, gedrosselt).
-    if (accountAuth && authUser) accounts.recordUserActivity(authUser.id).catch(() => {});
+    if (accountAuth && authUser) {
+      releaseWartung.verfolge(accounts.recordUserActivity(authUser.id).catch(() => {}));
+    }
     return handleAsync(response, async () => {
       if (!politicianId) {
         // Legacy-Zugang ohne aufloesbaren Einzelmandanten: Auswahl-/Leerzustand
@@ -1608,6 +1611,9 @@ async function handleRequest(request, response) {
         status: versorgung.status
       });
       console.log(`[cron/morning-briefing] ${Date.now() - t0}ms tenants=${summary.tenants} reason=${summary.reason || "ok"} frischebelege=${frischeAbdeckung.belegt}/${frischeAbdeckung.mandate}${morningTelemetrie.ok ? "" : " LAUFTELEMETRIE-NICHT-GESPEICHERT"}`);
+      if (!morningTelemetrie.ok || !versorgung.ausgabeAbgeschlossen) {
+        releaseWartung.wirkungUnklar("morgenbriefing-abschluss");
+      }
       const antwort = { ...summary, ok: versorgung.status === "success", status: versorgung.status,
         ausgabeAbgeschlossen: versorgung.ausgabeAbgeschlossen, vollstaendig: versorgung.vollstaendig,
         ...(!summary.reason && versorgung.status !== "success" ? { reason: "morgenversorgung-unvollstaendig" } : {}),
@@ -2355,6 +2361,7 @@ async function handleRequest(request, response) {
         status: summary.ok === false || lageFehler ? "failed"
           : !lageVollstaendig ? "partial" : "success"
       });
+      if (!lageTelemetrie.ok || !ausgabeAbgeschlossen) releaseWartung.wirkungUnklar("lagebriefing-abschluss");
       return {
         prewarmed: lageErfolg, gestartet: results.length - skipped, uebersprungen: skipped,
         vollstaendig: lageVollstaendig, ausgabeAbgeschlossen,
@@ -5178,15 +5185,38 @@ function safeReturnPath(url) {
 // handleRequest ist jetzt async. Dieser Wrapper faengt jede Rejection ab, damit
 // kein Request haengen bleibt und Fehler intern protokolliert werden.
 function requestHandler(request, response) {
-  Promise.resolve()
+  const ausfuehren = () => Promise.resolve()
     .then(() => op03Runtime.withRequest(() => handleRequest(request, response)))
     .catch((error) => {
       console.error("Unhandled request error", error);
-      accounts.recordSystemError({ scope: "server", message: error && error.message, path: request.url }).catch(() => {});
+      verfolgeSystemfehler({
+        scope: "server", message: error && error.message, path: request.url
+      });
       if (!response.headersSent) {
         response.writeHead(500, jsonHeaders());
         response.end(JSON.stringify({ error: "Interner Serverfehler." }, null, 2));
       }
+    });
+  let pathname = "";
+  try { pathname = new URL(request.url || "/", "http://localhost").pathname; }
+  catch { /* Auch abgelehnte Ziele gehen durch die Schreibzulassung. */ }
+  if (["GET", "HEAD"].includes(request.method)
+      && (isAppEntryPath(pathname) || isPublicAssetPath(pathname) || pathname === "/api/release/public")) {
+    return ausfuehren();
+  }
+  return releaseWartung.arbeiten(pathname.startsWith("/api/cron/") ? "briefing-http" : "app-http", ausfuehren)
+    .catch(error => {
+      if (!(error instanceof releaseWartung.Gesperrt)) {
+        console.error("Release-Arbeitsmarker nicht abschließbar.");
+        if (!response.headersSent && !response.destroyed) {
+          response.writeHead(500, jsonHeaders());
+          response.end(JSON.stringify({ ok: false, grund: "release-ausgang-unklar" }));
+        }
+        return;
+      }
+      if (response.headersSent || response.destroyed) return;
+      response.writeHead(503, jsonHeaders({ "Retry-After": "30" }));
+      response.end(JSON.stringify({ ok: false, grund: "release-wartung" }));
     });
 }
 
@@ -5266,7 +5296,7 @@ function sendJson(response, payload) {
 function withTimeout(promise, maxMs, label = "operation") {
   let timer;
   return Promise.race([
-    promise,
+    releaseWartung.verfolge(promise),
     new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error(`Timeout nach ${maxMs}ms: ${label}`)), maxMs);
     })
@@ -6741,6 +6771,13 @@ function berlinDateKey(date) {
   }).format(date);
 }
 
+function verfolgeSystemfehler(eintrag) {
+  // Auch eine sonst lesende Anfrage kann hier landen. Ihre Fehlerablage
+  // braucht dann eine eigene Zulassung, bestehende Arbeit erbt ihre Zulassung.
+  releaseWartung.verfolge(releaseWartung.arbeiten("app-fehlerprotokoll",
+    () => accounts.recordSystemError(eintrag)).catch(() => {}));
+}
+
 // Antwortet mit generischer Fehlermeldung nach aussen, protokolliert aber intern.
 // Beabsichtigte Client-Fehler (error.statusCode < 500) duerfen ihre publicMessage
 // zeigen; alles andere wird zu einem neutralen 500 und landet im System-Fehlerlog.
@@ -6748,11 +6785,11 @@ function respondError(response, error, context = {}) {
   const status = Number(error && error.statusCode) || 500;
   if (status >= 500) {
     console.error("Server error", error);
-    accounts.recordSystemError({
+    verfolgeSystemfehler({
       scope: context.scope || "api",
       message: (error && error.message) || "unknown",
       path: context.path || null
-    }).catch(() => {});
+    });
   }
   if (response.headersSent) return;
   const publicMessage = status < 500 && error && error.publicMessage
@@ -6763,34 +6800,40 @@ function respondError(response, error, context = {}) {
 }
 
 function handleAsync(response, handler) {
-  Promise.resolve()
+  return Promise.resolve()
     .then(handler)
     .then((payload) => sendJson(response, payload))
     .catch((error) => respondError(response, error));
 }
 
-function handleJson(request, response, handler) {
-  let body = "";
-  request.on("data", (chunk) => {
-    body += chunk;
-    if (body.length > 1_000_000) request.destroy(new Error("Request body too large"));
-  });
-  request.on("end", () => {
+async function handleJson(request, response, handler) {
+  // Während der Sitzungs- oder Mandatsauflösung kann der Body bereits
+  // abgebrochen sein. Für solche Requests kommt kein weiteres Body-Ereignis.
+  if (request.aborted || request.destroyed) return;
+  try {
+    const body = await new Promise((resolve, reject) => {
+      let text = "";
+      request.on("data", chunk => {
+        text += chunk;
+        if (text.length > 1_000_000) request.destroy(new Error("Request body too large"));
+      });
+      request.once("end", () => resolve(text));
+      request.once("error", reject);
+      request.once("aborted", () => reject(new Error("Request body aborted")));
+    });
     let payload;
     try {
       payload = body ? JSON.parse(body) : {};
     } catch {
       response.writeHead(400, jsonHeaders());
-      response.end(JSON.stringify({ error: "Ungültige Anfrage." }, null, 2));
+      response.end(JSON.stringify({ error: "Ungültige Anfrage." }));
       return;
     }
-    Promise.resolve(handler(payload))
-      .then((result) => {
-        if (result !== null) sendJson(response, result);
-      })
-      .catch((error) => respondError(response, error));
-  });
-  request.on("error", (error) => respondError(response, error));
+    const result = await handler(payload);
+    if (result !== null) sendJson(response, result);
+  } catch (error) {
+    respondError(response, error);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -9039,6 +9082,15 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
       + ` status=${(vorlaufErgebnis && vorlaufErgebnis.status) || "keiner"} lauf=${laufkennung}`);
   }
 
+  async function verarbeiteMandat(tenantId, scheibe) {
+    try {
+      // Aufrufer, die nur die Mandatskennung erwarten, ignorieren die Zeitscheibe.
+      return await perTenant(tenantId, scheibe, vorlaufErgebnis);
+    } catch (error) {
+      console.error(`[cron/${cronName}] Mandant ${tenantId} fehlgeschlagen (isoliert):`, error && error.message);
+      throw error;
+    }
+  }
   const fairnessAn = cronFairness.fairnessEnabled();
   const lauf = await cronFairness.runTenantsFairly({
     cronName, gleichberechtigt, persistenzPflicht, vorpruefung,
@@ -9046,18 +9098,8 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
     // Zustands-IO. Der Rueckweg ist damit eine Env-Variable, kein Deployment.
     reihenfolge: fairnessAn ? "fair" : "unveraendert",
     tenantIds,
-    perTenant: async (tenantId, scheibe) => {
-      try {
-        // `scheibe` = Zeitscheibe dieses Mandats aus der Fairnessschleife (Obergrenze, keine
-        // Reservierung). Sie wird unveraendert durchgereicht; Aufrufer, die sie nicht kennen,
-        // ignorieren sie.
-        return await perTenant(tenantId, scheibe, vorlaufErgebnis);
-      } catch (error) {
-        // Fehler-Isolation: nur DIESES Mandat scheitert; Fehler wird protokolliert.
-        console.error(`[cron/${cronName}] Mandant ${tenantId} fehlgeschlagen (isoliert):`, error && error.message);
-        throw error;
-      }
-    },
+    // Der Fristablauf beendet nur das Warten. Die Facharbeit bleibt registriert.
+    perTenant: (tenantId, scheibe) => releaseWartung.verfolge(verarbeiteMandat(tenantId, scheibe)),
     runId: laufkennung,
     deadlineMs,
     startedMs,

@@ -18,6 +18,7 @@
 const storage = require("../lib/helmut/storage");
 const { retentionExecuteEnabled } = require("../lib/helmut/retention");
 const lauf = require("../lib/helmut/retention-lauf");
+const wartung = require("../lib/helmut/release-wartung");
 
 function argNum(name, fallback) {
   const treffer = process.argv.find((a) => a.startsWith(`--${name}=`));
@@ -55,9 +56,9 @@ async function main() {
     process.exit(2);
   }
   try {
-    const ergebnis = await lauf.fuehreAus({
+    const ergebnis = await wartung.arbeiten("retention-direkt", () => lauf.fuehreAus({
       trockenlauf: false, maxZeilen, jetztMs: Date.now()
-    });
+    }));
     if (ergebnis.skipped) {
       console.error(`ABBRUCH: Ausführung nicht erlaubt (${ergebnis.reason || "unbekannt"}).`);
       process.exit(3);

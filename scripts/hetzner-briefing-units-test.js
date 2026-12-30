@@ -136,12 +136,13 @@ async function main() {
   assert.throws(() => konfiguration({ ...listenerEnv, HELMUT_NARRATIV_QUEUE: "an" }, true), /Warteschlange/);
   assert.deepEqual(konfiguration(listenerEnv, true), { host: "127.0.0.1:4382", port: 4382 });
 
-  // Vorabprüfung: gleiche Härtung und Env wie die App, eigener Port zuletzt, nicht aktivierbar.
+  // Vorabprüfung: gleiche Härtung, nur lesender Probe-Einstieg und eigener Port.
   const probe = einheit("helmut-app-probe.service");
   gemeinsameHaertung("helmut-app-probe.service", probe);
   assert.deepEqual(werte(probe, "Service", "EnvironmentFile"),
     ["/etc/helmut/app.env", "/opt/helmut/candidate/release.env", "/etc/helmut/app-probe.env"]);
-  assert.equal(wert(probe, "Service", "ExecStart", "probe"), "/usr/bin/node /opt/helmut/candidate/scripts/hetzner-app-direkt.js");
+  assert.equal(wert(probe, "Service", "ExecStart", "probe"),
+    "/usr/bin/node /opt/helmut/candidate/scripts/hetzner-app-direkt.js --release-probe");
   assert.equal(wert(probe, "Service", "Restart", "probe"), "no");
   assert.equal(probe.Install, undefined, "Prüfeinheit ohne [Install]");
   const updater = einheit("helmut-worker-deploy.service");

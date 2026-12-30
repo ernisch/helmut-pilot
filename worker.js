@@ -17,6 +17,7 @@ const { sourceTelemetryEnabled } = require("./lib/helmut/source-telemetry");
 const relevanzAufraeumen = require("./lib/helmut/relevanz-aufraeumen");
 const retentionLauf = require("./lib/helmut/retention-lauf");
 const koAbschlussLauf = require("./lib/helmut/ko-abschluss-lauf");
+const wartung = require("./lib/helmut/release-wartung");
 
 const INTERVALL_MS = 15 * 60 * 1000;
 const ABSCHLUSSFRIST_MS = 290000;
@@ -78,7 +79,7 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
   if (adminAuftrag) wiederaufnahme.pruefeBindung(adminAuftrag, bindung);
   if (planbindung) wiederaufnahme.pruefePlanbindung(planbindung);
   const betreiberauftrag = adminAuftrag || planbindung?.auftrag;
-  return arbeitsfenster.fuehreAus({ ganztags: true, adminAuftrag,
+  return wartung.arbeiten("worker-quellen", () => arbeitsfenster.fuehreAus({ ganztags: true, adminAuftrag,
     vorAdminReservierung: adminAuftrag ? () => wiederaufnahme.pruefeLive(adminAuftrag, bindung) : null,
     // Die Plankorrektur nutzt denselben Slot und dieselben Grenzen wie die
     // Automatik. Die Lesefreigabe wird innerhalb der vorhandenen Lease geprüft.
@@ -129,7 +130,12 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
       ergebnis.originaltexte = { ok: false, grund: String((error && error.message) || "fehler").slice(0, 120) };
     }
     return ergebnis;
-  } });
+  } }).then(ergebnis => {
+    if (ergebnis.lauftelemetrie?.start === true && ergebnis.lauftelemetrie.ende !== true) {
+      wartung.wirkungUnklar("quellenlauf-abschluss");
+    }
+    return ergebnis;
+  }));
 }
 
 async function fuehreQuellenfensterAus(lauf, log) {
@@ -183,23 +189,29 @@ async function raeumeAuf(log) {
 }
 
 async function einmal({ signal, jetzt = Date.now, lauf = quellenlauf, log = console.log }) {
-  if (signal.aborted) throw Error("einmaltest-abgebrochen");
-  if (!tagesbetrieb.quellenslot(jetzt())) throw Error("ausserhalb-quellenarbeitsfenster");
-  await raeumeAuf(log);
-  const ergebnis = await fuehreQuellenfensterAus(lauf, log);
-  return Boolean(ergebnis.arbeitsfenster && ergebnis.ok === true && ergebnis.lauf?.laufId
-    && ergebnis.lauftelemetrie?.ende === true && ergebnis.lauftelemetrie?.status === "success"
-    && ergebnis.verarbeitung?.erledigt > 0);
+  return wartung.arbeiten("worker-einmal", async () => {
+    if (signal.aborted) throw Error("einmaltest-abgebrochen");
+    if (!tagesbetrieb.quellenslot(jetzt())) throw Error("ausserhalb-quellenarbeitsfenster");
+    await raeumeAuf(log);
+    const ergebnis = await fuehreQuellenfensterAus(lauf, log);
+    return Boolean(ergebnis.arbeitsfenster && ergebnis.ok === true && ergebnis.lauf?.laufId
+      && ergebnis.lauftelemetrie?.ende === true && ergebnis.lauftelemetrie?.status === "success"
+      && ergebnis.verarbeitung?.erledigt > 0);
+  });
 }
 
 async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = console.log,
   pause = ms => warten(ms, undefined, { signal }), retention = retentionLauf.autoLauf,
-  koAbschluss = koAbschlussLauf.autoLauf,
+  koAbschluss = koAbschlussLauf.autoLauf, vorlauf = null,
   speichereQuellenstatus = args => require("./lib/helmut/quellen-leerlauf").schreibe(args) }) {
   let letzterTermin = null;
   let letzterRetentionTag = null;
   let letzterAbschlussTag = null;
-  while (!signal.aborted) {
+  const arbeitsschritt = async () => {
+    if (vorlauf) {
+      await vorlauf();
+      vorlauf = null;
+    }
     const zeit = jetzt();
     const termin = Math.floor(zeit / INTERVALL_MS);
     if (termin !== letzterTermin && tagesbetrieb.quellenslot(zeit)) {
@@ -278,6 +290,10 @@ async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = co
           fehlerklasse: error?.name || "unbekannt" }));
       }
     }
+  };
+  while (!signal.aborted) {
+    try { await wartung.arbeiten("worker-tick", arbeitsschritt); }
+    catch (error) { if (!(error instanceof wartung.Gesperrt)) throw error; }
     if (signal.aborted) break;
     const bisNaechsterTermin = INTERVALL_MS - jetzt() % INTERVALL_MS;
     try { await pause(Math.min(30000, bisNaechsterTermin)); }
@@ -320,6 +336,10 @@ async function main() {
   if (weitere.length || (argument && !["--check", "--once"].includes(argument))) throw Error("aufruf-ungueltig");
   const pruefen = argument === "--check";
   const einmalig = argument === "--once";
+  const protokoll = wartung.pruefe();
+  if (process.env.HELMUT_WORKER_SUPABASE_HOST === PRODUKTIONS_SUPABASE_HOST && !protokoll) {
+    throw Error("release-wartung-protokoll-fehlt");
+  }
   const kontrolliert = new AbortController();
   const stop = () => kontrolliert.abort();
   process.once("SIGTERM", stop);
@@ -353,16 +373,23 @@ async function main() {
           betriebskosten.pruefeBuch(auth[betriebskosten.KEY], vertrag);
         }
       } catch { throw Error("bestehendes-kostenbuch-nicht-bestaetigt"); }
-      if (!pruefen) await betreibeKostenabgleich();
+      let vorlauf = !pruefen ? betreibeKostenabgleich : null;
+      if (vorlauf) {
+        try {
+          await wartung.arbeiten("worker-kostenabgleich", vorlauf);
+          vorlauf = null;
+        } catch (error) { if (!(error instanceof wartung.Gesperrt)) throw error; }
+      }
       // Eine unvollständige Betriebskonfiguration bleibt beim Start sichtbar.
       // Bereits zulässige Quellenabrufe laufen auch bei fehlender Telemetrie weiter.
       console.log(JSON.stringify({ dienst: "quellenworker", ereignis: abweichung ? "eingeschraenkt" : "bereit",
         ...(abweichung ? { grund: abweichung } : {}),
-        ort: process.env.HELMUT_EXEC_LOCATION || "lokal", commit: process.env.HELMUT_COMMIT_SHA }));
+        ort: process.env.HELMUT_EXEC_LOCATION || "lokal", commit: process.env.HELMUT_COMMIT_SHA,
+        ...(protokoll ? { wartungsprotokoll: wartung.PROTOKOLL } : {}) }));
       if (einmalig) {
         if (!await einmal({ signal: kontrolliert.signal })) process.exitCode = 2;
       } else if (!pruefen) {
-        await betreibe({ signal: kontrolliert.signal });
+        await betreibe({ signal: kontrolliert.signal, vorlauf });
       }
     } else {
       console.log(JSON.stringify({ dienst: "quellenworker", ereignis: "standby" }));

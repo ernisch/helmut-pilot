@@ -17,10 +17,39 @@
 const fs = require("fs");
 const path = require("path");
 const Module = require("module");
+const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
 const MODUL = path.join(ROOT, "lib", "helmut", "cron-fairness.js");
-const F = require(MODUL);
+const unerlaubteImporte = new Set();
+
+function ladeFairness(quelle, verweigert = unerlaubteImporte) {
+  const modul = new Module(MODUL, module);
+  modul.filename = MODUL;
+  const laden = name => {
+    if (name === "crypto") return require("node:crypto");
+    if (name === "./mandatsklasse") return require("../lib/helmut/mandatsklasse");
+    // Ein fachlicher Catch im Fairnesspfad darf einen Importversuch nicht verdecken.
+    verweigert.add(String(name));
+    throw new Error(`Abhaengigkeit im Fairnesspfad: ${String(name)}`);
+  };
+  modul.require = laden;
+  vm.compileFunction(quelle, ["require", "module", "exports"], {
+    filename: MODUL,
+    parsingContext: vm.createContext({ setTimeout, clearTimeout, process: { env: process.env } })
+  })(laden, modul, modul.exports);
+  modul.loaded = true;
+  return modul;
+}
+
+function ladeFairnessNeu() {
+  const modul = ladeFairness(fs.readFileSync(MODUL, "utf8"));
+  // Auch die bestehende Speicherintegration verwendet so dasselbe gepruefte Modul.
+  require.cache[MODUL] = modul;
+  return modul.exports;
+}
+
+const F = ladeFairnessNeu();
 
 let pass = 0;
 let fail = 0;
@@ -83,11 +112,12 @@ async function lauf({
   deadlineMs = 240000,
   reserveMs = 0,
   runId = "test-lauf",
-  reihenfolge = "fair"
+  reihenfolge = "fair",
+  fairness = F
 }) {
   const begonnen = [];
   const abgeschlossen = [];
-  const ergebnis = await F.runTenantsFairly({
+  const ergebnis = await fairness.runTenantsFairly({
     cronName,
     tenantIds: tenants,
     runId,
@@ -277,14 +307,13 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     const abgelegt = ablage.dump();
     // "Neustart": neue Ablage, ausschliesslich aus dem persistierten JSON aufgebaut,
     // frisches Modul-Laden (kein Prozessgedaechtnis).
-    delete require.cache[require.resolve(MODUL)];
-    const F2 = require(MODUL);
+    const F2 = ladeFairnessNeu();
     const uhr2 = makeUhr(BASIS_MS + 6 * 3600000);
     const ablage2 = makeAblage(abgelegt, uhr2);
     const plan = F2.planTenantOrder({ cronName: "crawl", tenantIds: SECHS, state: await ablage2.load(), nowMs: uhr2.now() });
     check("Nach dem Neustart stehen die im Vorlauf begonnenen Mandate HINTEN",
       l1.begonnen.every((id) => plan.order.indexOf(id) >= 4), `${l1.begonnen} / ${plan.order}`);
-    const l2 = await lauf({ ablage: ablage2, uhr: uhr2, tenants: SECHS, standardKosten: 60000, deadlineMs: 110000 });
+    const l2 = await lauf({ ablage: ablage2, uhr: uhr2, tenants: SECHS, standardKosten: 60000, deadlineMs: 110000, fairness: F2 });
     check("Der Lauf nach dem Neustart beginnt andere Mandate",
       l2.begonnen.every((id) => !l1.begonnen.includes(id)), `${l1.begonnen} -> ${l2.begonnen}`);
   }
@@ -882,11 +911,7 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
         if (!src.includes(von)) throw new Error(`Mutation nicht anwendbar: ${von}`);
         src = src.split(von).join(nach);
       }
-      const m = new Module(MODUL, null);
-      m.filename = MODUL;
-      m.paths = Module._nodeModulePaths(path.dirname(MODUL));
-      m._compile(src, MODUL);
-      return m.exports;
+      return ladeFairness(src).exports;
     }
 
     // Probe A — die Garantie selbst: 6 Mandate, Kapazität 1 je Lauf, 18 Läufe. Korrekt muss
@@ -1483,23 +1508,56 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     // Matching-Kandidaten noch Raenge noch Schwellenwerte an.
     check("M-8 bleibt deaktiviert (kein Aehnlichkeits-Schwellenwert eingebaut)",
       !/HELMUT_MATCHING_(MIN_)?SIMILARITY|aehnlichkeitsSchwelle|similarityThreshold/i.test(serverSrc + lies("lib/helmut/cron-fairness.js")));
-    // Nur echte Abhaengigkeiten pruefen (Kommentare duerfen den Befund benennen).
-    const fairnessRequires = (lies("lib/helmut/cron-fairness.js").match(/require\((["'])[^"']+\1\)/g) || []).join(",");
-    // PRAEZISIERT 02.09.: die Regel meint „keine KI-, Matching- oder
-    // Speicher-Abhaengigkeit" — sie war als exakte Zeichenkette formuliert und
-    // verbot damit auch reine, IO-freie Logik. Seit dem Vorbereitungssprint
-    // bezieht der Fairnesspfad `mandatsklasse` (Klassifizierung real/synthetisch,
-    // kein Netz, keine Datenbank, keine Uhr, keine Secrets) fuer den Vorrang der
-    // realen Mandate. Geprueft wird jetzt die Absicht statt der Buchstaben.
-    const ERLAUBTE_REQUIRES = new Set(['require("crypto")', 'require("./mandatsklasse")']);
-    // VERSCHAERFT 02.09. (adversariales Diff-Review, bestaetigter Befund):
-    // `.every(...)` ist auf einer LEEREN Liste wahr. Aendert sich der Regex
-    // oder die Datei, meldete der Vertrag "erfuellt", ohne irgendetwas geprueft
-    // zu haben. Die Liste muss nachweislich Treffer enthalten.
-    const gefundeneRequires = lies("lib/helmut/cron-fairness.js").match(/require\((["'])[^"']+\1\)/g) || [];
+    const fairnessQuelle = lies("lib/helmut/cron-fairness.js");
+    // Derselbe regulaere Lauf prueft Moduleinstieg, Laufplanung und Mandatsarbeit.
+    async function pruefeFairnessLadegrenze(quelle, verweigert) {
+      const fairness = ladeFairness(quelle, verweigert).exports;
+      const uhr = makeUhr();
+      const ergebnis = await lauf({
+        fairness, uhr, ablage: makeAblage({}, uhr), tenants: SECHS, deadlineMs: 60000, standardKosten: 1000
+      });
+      return ergebnis.abgeschlossen.length === SECHS.length;
+    }
+    async function abgewiesen(quelle, erwartetesModul) {
+      const verweigert = new Set();
+      try {
+        await pruefeFairnessLadegrenze(quelle, verweigert);
+      } catch (error) {
+        if (erwartetesModul === null && error.name === "SyntaxError") return true;
+        if (!verweigert.has(erwartetesModul)) throw error;
+      }
+      return verweigert.has(erwartetesModul);
+    }
     check("Der Fairnesspfad zieht keine KI-, Matching- oder Speicher-Abhaengigkeit",
-      gefundeneRequires.length > 0 && gefundeneRequires.every((r) => ERLAUBTE_REQUIRES.has(r)),
-      fairnessRequires);
+      await pruefeFairnessLadegrenze(fairnessQuelle));
+    const mitErlaubtemAlias = fairnessQuelle.replace('const crypto = require("crypto");',
+      'const lade = require; const crypto = lade /* erlaubter Import */\n("crypto");');
+    check("Der Fairness-Vertrag erlaubt Krypto auch mit Kommentar, Zeilenumbruch und Alias",
+      mitErlaubtemAlias !== fairnessQuelle && await pruefeFairnessLadegrenze(mitErlaubtemAlias));
+    const mitArbeiten = fairnessQuelle.replace(
+      "const arbeit = Promise.resolve().then(() => perTenant(tenantId, scheibe));",
+      'const arbeit = require("./release-wartung").arbeiten("synthetisch", () => perTenant(tenantId, scheibe));'
+    );
+    check("Der Fairness-Vertrag weist den Wartungseinstieg arbeiten() zurueck",
+      mitArbeiten !== fairnessQuelle && await abgewiesen(mitArbeiten, "./release-wartung"));
+    for (const [fall, zusatz, modul] of [
+      ["Leerraum vor der Klammer", 'require ( "node:os" );', "node:os"],
+      ["Kommentar und Zeilenumbruch vor der Klammer", 'require /* Ladegrenze */\n("node:os");', "node:os"],
+      ["statischer Import", 'import os from "node:os";', null],
+      ["Require-Alias", 'const lade = require; lade("node:os");', "node:os"]
+    ]) {
+      check(`Der Fairness-Vertrag weist einen weiteren Import ab: ${fall}`,
+        await abgewiesen(fairnessQuelle + "\n" + zusatz, modul));
+    }
+    const deadline = "  const deadline = startedMs + deadlineMs;";
+    for (const [fall, aufruf] of [
+      ["direktes require", 'require("node:os");'],
+      ["Require-Alias", 'const lade = require; lade("node:os");']
+    ]) {
+      const mutiert = fairnessQuelle.replace(deadline, `  ${aufruf}\n${deadline}`);
+      check(`Der Fairness-Vertrag weist ${fall} am regulären Laufeinstieg ab`,
+        mutiert !== fairnessQuelle && await abgewiesen(mutiert, "node:os"));
+    }
     check("Kein Mandant ist im Fairnesspfad hartkodiert (CLAUDE.md §4.2)",
       !/cem|annika|klose|ince|mustermann/i.test(lies("lib/helmut/cron-fairness.js")));
   }
@@ -2001,6 +2059,8 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     }
   }
 
+  check("Alle ausgeuebten Fairnesspfade kommen ohne unerlaubte Abhaengigkeiten aus",
+    unerlaubteImporte.size === 0, [...unerlaubteImporte].join(", "));
   console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}  (gesamt ${pass + fail})`);
   if (!fail) {
     console.log("Jedes aktive Mandat wird innerhalb von ceil(n/k) regulaeren Laeufen begonnen —");

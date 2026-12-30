@@ -10,11 +10,12 @@ Type=simple
 User=deploy
 Group=deploy
 WorkingDirectory=/opt/helmut/candidate
+Environment=HELMUT_RELEASE_WARTUNG=/var/lib/helmut-release
 EnvironmentFile=/etc/helmut/app.env
 EnvironmentFile=/opt/helmut/candidate/release.env
 # Enthält ausschließlich PORT und überschreibt den App-Port der Betreiber-Env.
 EnvironmentFile=/etc/helmut/app-probe.env
-ExecStart=/usr/bin/node /opt/helmut/candidate/scripts/hetzner-app-direkt.js
+ExecStart=/usr/bin/node /opt/helmut/candidate/scripts/hetzner-app-direkt.js --release-probe
 Restart=no
 TimeoutStopSec=15
 UMask=0077

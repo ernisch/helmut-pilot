@@ -8,6 +8,7 @@ Type=oneshot
 User=helmut-briefing
 Group=helmut-briefing
 WorkingDirectory=/opt/helmut/app
+Environment=HELMUT_RELEASE_WARTUNG=/var/lib/helmut-release
 EnvironmentFile=/etc/helmut/briefing-trigger.env
 StateDirectory=helmut-briefing
 StateDirectoryMode=0700
@@ -17,6 +18,7 @@ TimeoutStartSec=310s
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
+ReadWritePaths=/var/lib/helmut-release/arbeit
 ProtectHome=read-only
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

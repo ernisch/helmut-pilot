@@ -8,6 +8,7 @@ Type=simple
 User=helmut-briefing
 Group=helmut-briefing
 WorkingDirectory=/opt/helmut/app
+Environment=HELMUT_RELEASE_WARTUNG=/var/lib/helmut-release
 EnvironmentFile=/etc/helmut/briefing.env
 EnvironmentFile=/opt/helmut/app/release.env
 ExecStart=/usr/bin/node /opt/helmut/app/scripts/hetzner-app-direkt.js --briefing-betrieb
@@ -18,6 +19,7 @@ UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
+ReadWritePaths=/var/lib/helmut-release/arbeit
 ProtectHome=read-only
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

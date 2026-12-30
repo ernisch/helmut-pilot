@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installiert den gemeinsamen Updater für Quellenworker, App, Website und privaten
 # Briefing-Listener. Startet, stoppt und schaltet nichts frei: Ohne
-# /etc/helmut/release-deploy.enabled aktualisiert er weiterhin nur den Worker.
+# /etc/helmut/release-wartung.enabled wartet der neue Updater auf die Ersteinführung.
 set -euo pipefail
 
 if [[ $EUID != 0 ]]; then
@@ -22,7 +22,8 @@ rootgeschuetzt() {
 [[ "$source_dir" == /opt/helmut/staging ]] || { echo "Root-Staging unter /opt/helmut/staging erforderlich." >&2; exit 1; }
 for pfad in /opt /opt/helmut "$source_dir" "$source_dir/install-release-deploy.sh" \
   "$source_dir/worker-deploy.py" "$source_dir/release-deploy.py" "$source_dir/helmut-app-probe.service" \
-  "$source_dir/helmut-worker-deploy.service" "$source_dir/helmut-worker-deploy.timer"; do
+  "$source_dir/helmut-worker-deploy.service" "$source_dir/helmut-worker-deploy.timer" \
+  "$source_dir/helmut-health-watch@.service"; do
   rootgeschuetzt "$pfad" || { echo "Ungeschützter Installationspfad: $pfad" >&2; exit 1; }
 done
 
@@ -91,13 +92,29 @@ if [[ $probe_port == "$app_port" || $probe_port == "$briefing_port" ]]; then
   exit 1
 fi
 
+# Ein gemeinsamer, dauerhafter Hostpfad. Container-UID 1000 entspricht
+# USER node im vorhandenen Image. Keine gemeinsam beschreibbare Sperrdatei.
+wartung=/var/lib/helmut-release
+for pfad in "$wartung" "$wartung/arbeit"; do
+  [[ ! -e "$pfad" && ! -L "$pfad" ]] || rootgeschuetzt "$pfad"
+  install -d -o 0 -g 0 -m 0755 "$pfad"
+done
+test -f /sys/fs/cgroup/cgroup.controllers
+for uid in 0 "$(id -u deploy)" "$(id -u helmut-briefing)" 1000; do
+  pfad=$wartung/arbeit/$uid
+  [[ ! -L "$pfad" && ( ! -e "$pfad" || $(stat -c %u "$pfad") == "$uid" ) ]]
+  install -d -o "$uid" -m 0700 "$pfad"
+done
+if [[ -e "$wartung/protokoll" || -L "$wartung/protokoll" ]]; then
+  rootgeschuetzt "$wartung/protokoll" && [[ $(cat "$wartung/protokoll") == 1 ]]
+else
+  printf '1\n' > "$wartung/protokoll"
+  chmod 0644 "$wartung/protokoll"
+fi
+
 install -d -m 0755 "$ziel"
 install -m 0644 "$source_dir/worker-deploy.py" "$source_dir/release-deploy.py" "$ziel/"
 install -m 0644 "$source_dir/helmut-app-probe.service" "$source_dir/helmut-worker-deploy.service" \
-  "$source_dir/helmut-worker-deploy.timer" /etc/systemd/system/
+  "$source_dir/helmut-worker-deploy.timer" "$source_dir/helmut-health-watch@.service" /etc/systemd/system/
 systemctl daemon-reload
-if [[ -e /etc/helmut/release-deploy.enabled ]]; then
-  echo "Release-Automatik installiert; Freischaltung besteht bereits."
-else
-  echo "Release-Automatik installiert, aber nicht freigeschaltet. Worker-Updates laufen unverändert."
-fi
+echo "Release-Automatik installiert. Freischaltung der Wartungsübernahme erst nach belegtem Protokollpaar."
