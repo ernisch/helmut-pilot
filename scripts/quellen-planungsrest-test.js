@@ -62,22 +62,6 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     }
     A.equal(delivered.size, 36); A.equal(state.zustand, "fertig");
   });
-  await test("Abgeschlossenes Manifest bindet seinen Abschlusszeitpunkt fuer den Abgleich", async () => {
-    const f = fixture(), stand = "2026-11-08T23:01:00.000Z";
-    const offen = await f.journal.sichereManifest(tag, { auftraege: jobs(1) });
-    await f.journal.bewegeCursor(tag, offen, 1);
-    const row = [...f.rows.values()][0];
-    row.updated_at = stand;
-    const fertig = await f.journal.lesen(tag);
-    A.equal(fertig.standAm, stand);
-    A.equal(Object.keys(fertig).includes("standAm"), false, "Stand bleibt aus dem Manifestinhalt heraus");
-    const laufend = fixture();
-    await laufend.journal.sichereManifest(tag, { auftraege: jobs(2) });
-    laufend.rows.get([...laufend.rows.keys()][0]).updated_at = stand;
-    A.equal((await laufend.journal.lesen(tag)).standAm, undefined);
-    delete row.updated_at;
-    A.equal((await f.journal.lesen(tag)).standAm, undefined);
-  });
   await test("Erster Tagesplan bleibt unveraenderlich auch bei neuer Planung und JSONB-Schluesselordnung", async () => {
     const f = fixture(), first = await f.journal.sichereManifest(tag, { auftraege: jobs(2), tagesplan: { b: 1, a: 2 } });
     const row = [...f.rows.values()][0];

@@ -29,9 +29,11 @@ Rohdaten, Profilfelder, Modellaufrufe oder Secrets verwendet.
   der einzige verknüpfte Sollpfad `rp-bb-havel-amtsblatt` fehlt ebenfalls in
   Production. Das ist ein Katalog-/Seed-Stand vor der Einplanung, keine sieben
   fehlgeschlagenen Abrufe und keine Code-Aktivierung; eine Production-Änderung
-  ist nicht Teil dieses Auftrags. Die zwei aktiven Bedarfszuordnungs-Lücken
-  liegen in denselben fehlenden Sollpaketen; ohne Profilfelder wurde keine
-  Paketzuordnung geraten.
+  ist nicht Teil dieses Auftrags. Die exakten Schlüssel der zwei aktiven
+  Bedarfszuordnungs-Lücken sind ohne Profilfelder nicht belegt; sie werden von
+  den sieben fehlenden Sollpaketen getrennt geführt und nicht geraten. Der
+  Havel-Pfad wird nicht als Katalogmaßnahme vorbereitet, solange kein aktiver
+  Bedarf dafür belegt und seine Bedingungen nicht geklärt sind.
 
 ## Bestätigter Softwarefehler im Abgleich
 
@@ -49,21 +51,35 @@ gemeldet:
   daraus ergaben sich die zwei `mandatssuche_nicht_geplant`-Meldungen. Das
   andere Profil blieb unverändert (06.11.).
 
-`lib/helmut/quellen-planungsrest.js` bindet für abgeschlossene Manifeste den
-Zeitpunkt der letzten Manifeständerung (`helmut_store.updated_at`) als
-nicht-enumerierbares `standAm`. Der Abgleich überspringt nur dann fehlende
-Planpositionen für Katalogeinträge oder Profile, deren `updated_at`/`updatedAt`
-danach liegt. Offene Manifeste, fehlende oder unklare Zeitangaben behalten das
-bisherige fail-closed-Verhalten; echte fehlende Planpositionen vor
-Planabschluss bleiben sichtbar.
+Ein erster Fix verglich nur `updated_at`/`updatedAt` mit dem Manifestabschluss;
+das war zu breit, weil auch sachfremde Änderungen (Anzeigefeld,
+Betriebsmetadaten) eine echte fehlende Sollposition verdeckt hätten. Nach der
+Review-Gegenprobe ist der Planungsstand selbst die einzige zeitgebundene
+Probe:
+
+`lib/helmut/quellenarchitektur/planstand.js` bindet beim Manifestabschluss in
+`tagesplan.quellenstand` (über `manifestHash` geprüft) die aktiven Wege mit
+ihrem relevanten Wegfingerabdruck sowie je Profil die Hashwerte der erwarteten
+Mandats- und Personensuchen. `lib/helmut/scalable-pipeline.js` schreibt diesen
+Stand beim Planen; `lib/helmut/quellenarchitektur/faelligkeitsabgleich.js`
+behandelt eine fehlende Sollposition nur dann als belegten Übergang
+(`katalogwechsel_nach_tagesplan` bzw. `profilkonfig_nach_tagesplan`), wenn der
+Weg im Planstand fehlt oder sich sein relevanter Fingerabdruck geändert hat
+bzw. die Suchdefinition dort nicht enthalten ist. `cron-abdeckung.js` nimmt
+diese Übergangscodes in die Quittungscodes auf. Ein bloßes `updated_at` beweist
+keine relevante Änderung und unterdrückt keine Sollposition. Ohne gültigen
+Planstand bleiben alle fehlenden Sollpositionen sichtbar (fail closed); das
+gilt auch für das bestehende Manifest vom 30.12., da es vor dieser Bindung
+erstellt wurde.
 
 ## Lokale Prüfung
 
-- `scripts/quellen-faelligkeiten-test.js`: neue Gruppe „Katalog- und
-  Profilwechsel nach abgeschlossenem Tagesplan …“; 30/30 grün nach Fix, auf
-  `53042d977` rot (`AssertionError`).
-- `scripts/quellen-planungsrest-test.js`: neue Gruppe „Abgeschlossenes Manifest
-  bindet seinen Abschlusszeitpunkt …“; 9/9 grün nach Fix, auf `53042d977` rot.
+- `scripts/quellen-faelligkeiten-test.js`: Gruppe „Nur ein belegter
+  Planungsstand unterscheidet Konfigwechsel von fehlender Sollposition“ mit
+  Gegenprobe für sachfremdes `updated_at` nach Manifest bei vorher schon
+  fälligem fehlendem Weg bzw. Mandatssuche; 30/30 grün nach Fix, auf
+  `53042d977` und auf dem zu breiten Zwischenstand `e17610c9` rot.
+- `scripts/quellen-planungsrest-test.js`: 8/8 grün (keine Manifeständerung).
 - Zusätzlich grün über `node scripts/lokal.js`: `quellen-versorgungsstand-test`
   21/21, `morgen-abdeckung-test` 29/29, `cron-abdeckung-test` 30/30,
   `betriebsabdeckung-test` 19/19, `artikel-versionskonflikt-test` 40/40,
@@ -72,10 +88,14 @@ Planabschluss bleiben sichtbar.
 
 ## Offene externe Punkte
 
-- Katalog-/Seed-Stand in Production: sieben fehlende Sollpakete, fehlender Pfad
-  `rp-bb-havel-amtsblatt` und zwei aktive Bedarfszuordnungen; Behebung braucht
-  eine freigegebene additive Katalogänderung (kein Produktionswrite in diesem
-  Auftrag).
+- **Offene Betreiberentscheidung 1:** additive Katalog-/Seed-Änderung in
+  Production für die sieben fehlenden Sollpakete und den fehlenden Pfad
+  `rp-bb-havel-amtsblatt` freigeben oder ablehnen (kein Produktionswrite in
+  diesem Auftrag; Havel nur bei belegtem aktivem Bedarf und geklärten
+  Bedingungen).
+- **Offene Betreiberentscheidung 2:** die exakten Schlüssel der zwei aktiven
+  Bedarfszuordnungs-Lücken über den authentisierten Resolver bestätigen
+  lassen; ohne Profilfelder bleibt die Zuordnung unbelegt.
 - Die zwei Teilbelege vom 30.12. und der alte Verteidigungsfehler vom 23.12.
   bleiben als historische Belege stehen; eine guardgesicherte Wiederaufnahme
   der Altfehlerzeilen wäre eine eigene Betreiberfreigabe (#1890).

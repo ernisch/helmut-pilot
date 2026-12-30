@@ -691,50 +691,79 @@ async function main() {
     A(!bericht(auftraege, [profil, { ...profil, id: "weiteres-mandat" }])
       .some(l => l.grund === "personensuche_nicht_geplant"));
   });
-  await test("Katalog- und Profilwechsel nach abgeschlossenem Tagesplan werden nicht als fehlende Planposition gemeldet", () => {
-    // Belegte Production-Zeitreihe 30.12.2026: Plan abgeschlossen 00:01, neuer
-    // Katalogweg aktiv 01:29, Profil B aktualisiert 01:48. Der unveraenderliche
-    // Tagesplan kann diese Aenderungen nicht enthalten; der erste regulaere
-    // Abruf folgt mit dem Folgeplan. Ein Plan vor Abschluss bzw. eine unklare
-    // Zeitbindung muss weiterhin als Luecke sichtbar bleiben (kein falsches Gruen).
-    const planStand = Date.parse("2026-12-29T23:01:00Z"); // 30.12. 00:01 Berlin
+  await test("Nur ein belegter Planungsstand unterscheidet Konfigwechsel von fehlender Sollposition", () => {
+    const P = require("../lib/helmut/quellenarchitektur/planstand");
+    const S = require("../lib/helmut/scheduler");
+    const ruhigesProfil = { id: "fixture-planstand", party: "Fraktionslos", parliamentType: "Bundestag" };
     const pfad = { id: "rp-neuer-weg", legacy_source_id: "neuer-weg", method: "rss",
       url: "https://amt.example/neu.xml", activation_mode: "always_on", status: "healthy",
       created_at: "2026-12-29T22:00:00Z", updated_at: "2026-12-30T00:29:15Z" }; // 01:29 Berlin
     const katalog = { retrievalPaths: [pfad], packages: [], packagePaths: [], publishers: [] };
-    const ruhigesProfil = { id: "fixture-planstand", party: "Fraktionslos", parliamentType: "Bundestag",
-      updatedAt: "2026-12-28T10:00:00Z" };
-    const manifest = { zustand: "fertig", cursor: 0, auftraege: [] };
-    const abgleich = (override = {}) => C.abgleichen({ catalog: katalog, profiles: [ruhigesProfil],
-      manifest, manifestStandMs: planStand, jobs: [], belege: new Map(), analyseJobs: [],
-      ausgaben: new Map(), lageAusgaben: new Map(), dipOriginale: new Map(),
-      jetztMs: Date.parse("2026-12-30T10:15:00Z"), env, ...override });
-    A(!abgleich().luecken.some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
-    A(abgleich({ manifestStandMs: Date.parse("2026-12-30T01:30:00Z") }).luecken
-      .some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
-    A(abgleich({ manifest: { ...manifest, zustand: "offen" } }).luecken
-      .some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
-    A(abgleich({ manifestStandMs: null }).luecken
-      .some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
-    // Ein Pfad, dessen Katalogstand vor dem Planabschluss liegt, bleibt Luecke.
-    katalog.retrievalPaths = [{ ...pfad, updated_at: "2026-12-29T22:59:00Z", created_at: "2026-12-29T22:00:00Z" }];
-    A(abgleich().luecken.some(l => l.wegId === "rp-neuer-weg" && l.grund === "abrufweg_nicht_eingeplant"));
+    const leererKatalog = { retrievalPaths: [], packages: [], packagePaths: [], publishers: [] };
+    const manifestMit = stand => ({ zustand: "fertig", cursor: 0, auftraege: [],
+      tagesplan: stand ? { quellenstand: stand } : null });
+    const abgleich = ({ stand = null, pfade = [pfad], profiles = [ruhigesProfil], manifest }) => C.abgleichen({
+      catalog: { ...katalog, retrievalPaths: pfade }, profiles, manifest: manifest ?? manifestMit(stand),
+      jobs: [], belege: new Map(), analyseJobs: [], ausgaben: new Map(), lageAusgaben: new Map(),
+      dipOriginale: new Map(), jetztMs: Date.parse("2026-12-30T10:15:00Z"), env,
+      manifestStandMs: Date.parse("2026-12-29T23:01:00Z")
+    });
+    const neuerWeg = { version: 1, wege: {}, profile: {} };
+    const neu = abgleich({ stand: neuerWeg });
+    A(!neu.luecken.some(l => l.wegId === "rp-neuer-weg"));
+    // Gegenprobe: Pfad war im Planstand vorhanden. Sachfremdes updated_at nach
+    // dem Plan (z. B. Anzeigefeld) darf die fehlende Sollposition nicht verdecken.
+    const bestehenderWeg = { ...pfad, id: "rp-bestehender-weg", legacy_source_id: "bestehender-weg",
+      url: "https://amt.example/bestehend.xml" };
+    const standMitPfad = { version: 1, wege: { "rp-bestehender-weg": P.pfadFingerabdruck(bestehenderWeg) }, profile: {} };
+    const gegenprobe = abgleich({ stand: standMitPfad, pfade: [{ ...bestehenderWeg,
+      updated_at: "2026-12-30T01:40:00Z" }] });
+    A(gegenprobe.luecken.some(l => l.wegId === "rp-bestehender-weg" && l.grund === "abrufweg_nicht_eingeplant"));
+    A(!gegenprobe.uebergaenge.some(u => u.wegId === "rp-bestehender-weg"));
+    A(neu.uebergaenge.some(u => u.wegId === "rp-neuer-weg" && u.grund === "katalogwechsel_nach_tagesplan"));
+    // Relevante Wegänderung nach Plan (URL) ist dagegen als Übergang belegt.
+    const geaendert = abgleich({ stand: standMitPfad,
+      pfade: [{ ...bestehenderWeg, url: "https://amt.example/geaendert.xml", updated_at: "2026-12-30T01:40:00Z" }] });
+    A(!geaendert.luecken.some(l => l.wegId === "rp-bestehender-weg"));
+    A(geaendert.uebergaenge.some(u => u.wegId === "rp-bestehender-weg" && u.grund === "katalogwechsel_nach_tagesplan"));
+    // Ohne gueltigen Planstand bleibt die Luecke sichtbar (fail closed).
+    for (const stand of [null, { version: 2, wege: {}, profile: {} }, { version: 1, wege: {}, profile: { x: { mandate: [], person: ["neu"] } } }]) {
+      A(abgleich({ stand, pfade: [bestehenderWeg] }).luecken
+        .some(l => l.wegId === "rp-bestehender-weg" && l.grund === "abrufweg_nicht_eingeplant"));
+    }
 
     const mandatsProfil = { id: "fixture-profilwechsel", party: "SPD", faction: "SPD",
       parliamentType: "Bundestag", state: "Brandenburg", constituency: "Potsdam I",
       committees: ["Ausschuss für Wirtschaft"], focusTopics: ["Wirtschaft"],
       updatedAt: "2026-12-30T00:48:14Z" }; // 01:48 Berlin
-    const leererKatalog = { retrievalPaths: [], packages: [], packagePaths: [], publishers: [] };
-    const profilAbgleich = (updatedAt, override = {}) => C.abgleichen({
-      catalog: leererKatalog, profiles: [{ ...mandatsProfil, updatedAt }], manifest,
-      manifestStandMs: planStand, jobs: [], belege: new Map(), analyseJobs: [],
-      ausgaben: new Map(), lageAusgaben: new Map(), dipOriginale: new Map(),
-      jetztMs: Date.parse("2026-12-30T10:15:00Z"), env, ...override
-    }).luecken.filter(l => l.grund === "mandatssuche_nicht_geplant");
-    A.equal(profilAbgleich(mandatsProfil.updatedAt).length, 0);
-    A(profilAbgleich("2026-12-29T22:00:00Z").length > 0);
-    A(profilAbgleich(mandatsProfil.updatedAt, { manifestStandMs: null }).length > 0);
-    A(profilAbgleich(mandatsProfil.updatedAt, { manifest: { ...manifest, zustand: "offen" } }).length > 0);
+    const aktuell = S.mandateNewsSources(mandatsProfil)
+      .map(q => P.hashText(P.abrufDefinition(q)));
+    const profilStand = mandates => ({ version: 1, wege: {},
+      profile: { [mandatsProfil.id]: { mandate: mandates, person: [] } } });
+    const profilAbgleich = (stand, override = {}) => C.abgleichen({
+      catalog: leererKatalog, profiles: [mandatsProfil], manifest: override.manifest ?? manifestMit(stand),
+      jobs: [], belege: new Map(), analyseJobs: [], ausgaben: new Map(), lageAusgaben: new Map(),
+      dipOriginale: new Map(), jetztMs: Date.parse("2026-12-30T10:15:00Z"), env,
+      manifestStandMs: Date.parse("2026-12-29T23:01:00Z"), ...override
+    });
+    // Gegenprobe: Mandatssuchen waren im Planstand vorhanden; die fehlende
+    // Sollposition bleibt trotz sachfremdem updated_at sichtbar.
+    const gegenprobeProfil = profilAbgleich(profilStand(aktuell));
+    A(gegenprobeProfil.luecken.filter(l => l.grund === "mandatssuche_nicht_geplant").length === aktuell.length);
+    A(!gegenprobeProfil.uebergaenge.some(u => u.grund === "profilkonfig_nach_tagesplan"));
+    // Nur die nach Plan neu entstandene Suchdefinition ist als Übergang belegt.
+    const alterStand = profilStand([P.hashText("alte-mandatssuche")]);
+    const neuProfil = profilAbgleich(alterStand);
+    A.equal(neuProfil.luecken.filter(l => l.grund === "mandatssuche_nicht_geplant").length, 0);
+    A(profilAbgleich(null).luecken.filter(l => l.grund === "mandatssuche_nicht_geplant").length === aktuell.length);
+    A(neuProfil.uebergaenge.filter(u => u.grund === "profilkonfig_nach_tagesplan").length === aktuell.length);
+    // Planstandserzeugung bindet Wege und Profildefinitionen kompakt und gueltig.
+    const stand = P.erstelle({ plan: { aktiv: [{ id: "rp-x", url: "https://amt.example/x.xml" }] },
+      katalog: { retrievalPaths: [{ id: "rp-x", method: "rss", url: "https://amt.example/x.xml" }] },
+      profiles: [ruhigesProfil] });
+    A(P.gueltig(stand));
+    A.equal(typeof stand.wege["rp-x"], "string");
+    A(Array.isArray(stand.profile["fixture-planstand"].mandate));
   });
   await test("Leser spart Analyseabfragen für Teilabrufe; fehlende Abschlüsse bleiben sichtbar", async () => {
     const rohId = "rd-" + "a".repeat(64), stand = "b".repeat(64);
