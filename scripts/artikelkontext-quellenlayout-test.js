@@ -3,6 +3,7 @@
 // Layout-, Provenienz- und Cachefaelle. Synthetische Seitenstruktur, keine echten
 // Originaltexte im Git, kein Netz, Modell oder Produktionsspeicher.
 const T = require("node:assert/strict");
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const bmgOnly = process.argv.length === 3 && process.argv[2] === "--bmg";
 const cacheOnly = process.argv.length === 3 && process.argv[2] === "--cache";
 const bmasOnly = process.argv.length === 3 && process.argv[2] === "--bmas";

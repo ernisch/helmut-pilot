@@ -76,8 +76,10 @@ check("Nach tatsächlichen Herausgebern gruppiert", qa.herausgeber.length === M.
 check("welche Abrufwege gesund/defekt/unbekannt (drei Kübel)", typeof qa.healthCounts.gesund === "number" && typeof qa.healthCounts.defekt === "number" && typeof qa.healthCounts.unbekannt === "number");
 check("keine defekten Abrufwege mehr (P1-5: alle 6 vormals 'broken' markierten Bundeswege repariert)", qa.healthCounts.defekt === 0);
 check("ohne Metriken: keine 'gesund' erfunden (alle unbekannt/defekt/inaktiv)", qa.healthCounts.gesund === 0);
-const bundestagPath = rEmpty.views.quellendetail.paths.find((p) => p.legacy_source_id === "bundestag");
-check("reparierte Pflichtquelle (bundestag) -> status needs_review, nicht mehr broken", bundestagPath.status === "needs_review" && bundestagPath.health === "unbekannt");
+const pflichtPath = rEmpty.views.quellendetail.paths.find((p) => p.legacy_source_id === "bundesregierung");
+check("aktive Pflichtquelle (bundesregierung) -> status needs_review, ohne Metrik unbekannt", pflichtPath.status === "needs_review" && pflichtPath.health === "unbekannt");
+const gesperrtPath = rEmpty.views.quellendetail.paths.find((p) => p.legacy_source_id === "bundestag");
+check("Quelle ohne belegte Rechte (bundestag) -> pausiert und weiter sichtbar", gesperrtPath.status === "paused" && gesperrtPath.health !== "gesund");
 
 console.log("== View 3: Profile und Paketversorgung ==");
 const prof = rEmpty.views.profileVersorgung;
@@ -114,17 +116,17 @@ check("kostenOhneNutzen ohne Nutzendaten leer (keine Behauptung)", kn.kostenOhne
 // B) MIT realen Metriken -> gesund + Kosten + Nutzen sichtbar (keine Erfindung, echte Fixtures)
 console.log("== Mit realen Bestandsdaten (Dokumente/Kosten) ==");
 const rawDocs = [
-  { source_id: "bmas", retrieved_at: new Date(NOW - 2 * H).toISOString() }, { source_id: "bmas", retrieved_at: new Date(NOW - 3 * H).toISOString() },
+  { source_id: "bundesregierung", retrieved_at: new Date(NOW - 2 * H).toISOString() }, { source_id: "bundesregierung", retrieved_at: new Date(NOW - 3 * H).toISOString() },
   { source_id: "tagesschau-politik", retrieved_at: new Date(NOW - 1 * H).toISOString() }
 ];
-const koSourceLinks = [{ knowledge_object_id: "ko-1", source_ids: ["bmas", "tagesschau-politik"] }];
+const koSourceLinks = [{ knowledge_object_id: "ko-1", source_ids: ["bundesregierung", "tagesschau-politik"] }];
 const llmUsage = [{ createdAt: new Date(NOW - 1 * H).toISOString(), pipelineStep: "understanding", model: "gpt-5-mini", estimatedCost: 0.0012 }];
 const qualityReal = qw.buildQualityReport({ catalog: { retrievalPaths: M.retrievalPaths, packages: M.packages, packagePaths: M.packagePaths }, activation, rawDocs, koSourceLinks, dedupDocuments: [], profiles: [mandat, berlin], llmUsage, signals: { storageOk: true, crawlAt: new Date(NOW - 2 * H).toISOString() }, now: NOW });
 const rReal = ar.buildSourceAdminReport({ catalog: M, activation, qualityReport: qualityReal, now: NOW });
-const bmas = rReal.views.quellendetail.paths.find((p) => p.legacy_source_id === "bmas");
-check("mit Doku-Daten: bmas gesund", bmas.health === "gesund");
-check("mit Doku-Daten: documentCount echt (2, nicht null)", bmas.documentCount === 2);
-check("mit KO-Daten: bmas Produktnutzen 'ergiebig'", bmas.value === "ergiebig");
+const bundesregierung = rReal.views.quellendetail.paths.find((p) => p.legacy_source_id === "bundesregierung");
+check("mit Doku-Daten: bundesregierung gesund", bundesregierung.health === "gesund");
+check("mit Doku-Daten: documentCount echt (2, nicht null)", bundesregierung.documentCount === 2);
+check("mit KO-Daten: bundesregierung Produktnutzen 'ergiebig'", bundesregierung.value === "ergiebig");
 check("Kosten je Pipeline-Schritt echt sichtbar", rReal.views.kostenNutzen.costs.byPipelineStep.understanding === 0.0012);
 check("availability.documents=true bei echten Dokumenten", rReal.availability.documents === true);
 

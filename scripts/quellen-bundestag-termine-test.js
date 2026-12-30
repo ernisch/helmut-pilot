@@ -575,6 +575,10 @@ test("Bundestag-503 bleibt höchstens einen Tag ohne verlorenen Versuch wieder v
 });
 test("Vorhandener HTTP-Transport bewahrt Binaerbytes und begrenzt Antwortgroesse", async () => {
   const https = require("node:https"), original = https.get, bytes = Buffer.from([37,80,68,70,45,255,0,200]);
+  // Geprüft wird der Transport. Dass die Adresse ohne Rechte gesperrt ist, steht davor und in quellenrechte-test.js.
+  const Q = require("../lib/helmut/quellenrechte"), schranke = Q.pruefeAbruf;
+  await A.rejects(C.fetchUrl("https://www.bundestag.de/ausschuesse", 0, { env: {} }), /quellenrechte-gesperrt/);
+  Q.pruefeAbruf = () => ({ nutzung: "frei" });
   let status = 200, headers = {}, calls = 0;
   https.get = (url, opts, cb) => { const request = new EventEmitter(); request.destroy = e => { if(e) request.emit("error",e); };
     calls++;
@@ -595,7 +599,7 @@ test("Vorhandener HTTP-Transport bewahrt Binaerbytes und begrenzt Antwortgroesse
     await A.rejects(C.fetchUrl(url(1), 0, facts), /nutzungsvorbehalt/);
     headers = { "retry-after": "unverstaendlich" };
     await A.rejects(C.fetchUrl(url(1), 0, facts), e => e.statusCode === 503 && e.retryAfterVorhanden === true);
-  } finally { https.get = original; }
+  } finally { https.get = original; Q.pruefeAbruf = schranke; }
 });
 const originalDir = process.argv.find(a => a.startsWith("--original-dir="))?.slice(15);
 if (originalDir) test("Zehn amtliche Originalfassungen: drei Ausschuesse/Plenum/ICS samt Wirtschaft0–4", async () => {

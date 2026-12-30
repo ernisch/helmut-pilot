@@ -18,6 +18,7 @@
 //  10  Nicht-     — kein Brandenburg-Bezeichner in ausführbarem SQL, keine Production-
 //      Berührung    Konfiguration verändert, keine aktive Bundesquelle angefasst
 
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const fs = require("fs");
 const path = require("path");
 const SM = require("../lib/helmut/quellenarchitektur/source-mode");

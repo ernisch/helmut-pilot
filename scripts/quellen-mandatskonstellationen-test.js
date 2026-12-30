@@ -129,41 +129,38 @@ test("Offene Verlagsrechte öffnen über zehn Mandate keinen vorbereiteten Frakt
   }
 });
 
-test("Gemeinsamer Compiler vereinzelt Personensuchen und bündelt den öffentlichen Bundestagsweg", async () => {
+test("Gemeinsamer Compiler vereinzelt Personensuchen und bündelt den öffentlichen Regierungsweg", async () => {
   const quellenJeMandat = new Map(FAELLE.map(({ profil }) => [profil.id, mergeProfileAndPlanSources(
     [personNewsSource(profil), ...mandateNewsSources(profil)], planQuellenFuerProfil(plan, profil)
   )]));
   for (const { profil, land, region } of FAELLE) {
     const quellen = quellenJeMandat.get(profil.id);
     const query = suffix => new URL(quellen.find(q => q.id === `${profil.id}-news-${suffix}`).rssUrl).searchParams.get("q");
-    assert(query("fraktion-partei").includes(profil.faction));
-    assert(query("ausschuss-themen").includes(profil.committees[0]));
-    assert(query("region").includes(region));
-    if (profil.constituency) assert(query("region").includes(profil.constituency));
+    const T = require("../lib/helmut/gdelt-themen"), { orte, parteien } = require("../lib/helmut/oeffentliche-suchbegriffe");
+    assert(query("fraktion-partei").includes(T.PRESSE_PARTEIEN[parteien([profil.faction])[0]]));
+    assert.equal(query("ausschuss-themen"), T.presseSuche(T.presseThema(profil.committees[0])));
+    for (const ort of orte([profil.constituency || region])) assert(query("region").includes(ort), ort);
     assert.equal(quellen.some(q => q.id === `${profil.id}-news-landtag`), Boolean(land));
     if (land) {
-      const parlamentarischerAkteur = land === "berlin" ? "Abgeordnetenhaus Berlin" : "Landtag Brandenburg";
-      const regierungsAkteur = land === "berlin" ? "Senat von Berlin" : "Landesregierung Brandenburg";
-      assert(query("landtag").includes(parlamentarischerAkteur));
-      assert(query("regierung-vorhaben").includes(regierungsAkteur));
-      assert(!query("regierung-vorhaben").includes("Bundeskabinett"));
-    } else assert(query("regierung-vorhaben").includes("Bundeskabinett"));
-    assert(quellen.some(q => q.id === "bundestag"));
+      assert(query("landtag").endsWith(land === "berlin" ? "Berlin" : "Brandenburg"));
+      assert(!quellen.some(q => q.id === `${profil.id}-news-bundespolitik`));
+    } else assert.equal(query("bundespolitik"), T.presseSuche("bundespolitik"));
+    assert(quellen.some(q => q.id === "bundesregierung"));
   }
   const ergebnis = await kompiliereQuellenbedarf({
     profile, quellenFuerProfil: p => quellenJeMandat.get(p.id), jetztMs: JETZT, env: {}
   });
   assert.deepEqual(ergebnis.fehlerhafteProfile, []);
   assert.equal(ergebnis.statistik.profilePlaene, 10);
-  const gemeinsam = ergebnis.auftraege.filter(job => job.payload.quelle.id === "bundestag");
+  const gemeinsam = ergebnis.auftraege.filter(job => job.payload.quelle.id === "bundesregierung");
   assert.equal(gemeinsam.length, 1);
   assert.equal(gemeinsam[0].tenantId, null);
   const persoenlich = ergebnis.auftraege.filter(job => job.payload.quelle.type === "person");
-  assert.equal(persoenlich.length, 20);
-  assert.equal(new Set(persoenlich.map(job => job.idempotencyKey)).size, 20);
+  assert.equal(persoenlich.length, 10);
+  assert.equal(new Set(persoenlich.map(job => job.idempotencyKey)).size, 10);
   for (const p of profile) {
     const auftraege = persoenlich.filter(job => job.tenantId === p.id);
-    assert.deepEqual(auftraege.map(job => job.payload.art).sort(), ["person-aktuell", "person-archiv"]);
+    assert.deepEqual(auftraege.map(job => job.payload.art).sort(), ["person-aktuell"]);
     for (const job of auftraege) {
       const q = new URL(job.payload.quelle.rssUrl).searchParams.get("q");
       assert(q.startsWith('"' + p.fullName + '"'));

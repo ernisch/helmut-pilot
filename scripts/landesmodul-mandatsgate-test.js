@@ -23,6 +23,7 @@
 //
 // Reiner Offline-Test: kein Netz, keine KI, kein DB-Zugriff, kein Datei-Schreiben.
 
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const fs = require("fs");
 const path = require("path");
 const SM = require("../lib/helmut/quellenarchitektur/source-mode");

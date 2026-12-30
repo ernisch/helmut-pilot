@@ -4750,6 +4750,9 @@ function sendImpressumPage(response) {
       <h2>Verantwortlich für den Inhalt</h2>
       <p>Lüey Nohut (Anschrift wie oben).</p>
 
+      <h2>Datenquellen</h2>
+      <p>Hinweise auf Presseberichte stammen aus dem <a href="https://www.gdeltproject.org/" rel="noopener">GDELT Project</a>. Die Rechte an den Artikeln liegen bei den jeweiligen Medien.</p>
+
       <p class="notice">Helmut befindet sich im Pilotbetrieb. Weitere nach § 5 DDG ggf. erforderliche Angaben (z. B. Telefonnummer, Umsatzsteuer-Identifikationsnummer oder Registereintrag) werden ergänzt, sobald sie für den Betrieb zutreffen.</p>
       <!-- BETREIBER-TODO: Bei gewerblichem/geschäftsmäßigem Betrieb Pflichtangaben ergänzen: Telefonnummer, USt-IdNr (§ 27a UStG) bzw. Handelsregister/Rechtsform. Bewusst nicht erfunden — vom Betreiber einzutragen. -->
 

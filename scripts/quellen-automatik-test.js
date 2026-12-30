@@ -708,7 +708,7 @@ async function main() {
   await check("Behobener Archiv-Planfehler nutzt genau den regulären Slot mit gebundener Freigabe", async () => {
     const w = welt(); w.weiter(30 * 60000); w.verbraucht = 1;
     const tag = "2026-11-11", altTag = "2026-11-10";
-    const person = require("../lib/helmut/scheduler").personNewsSource({ id: "fixture", fullName: "Mara Beispiel" });
+    const person = require("./fixtures/altes-personenarchiv")("fixture", "Mara Beispiel");
     const archive = person.rssUrls[1];
     const quelle = { ...person, rssUrl: archive, rssUrls: [archive] };
     const alt = { jobType: "source_fetch", idempotencyKey: "archiv", tenantId: "fixture", priority: 300, maxAttempts: 3,

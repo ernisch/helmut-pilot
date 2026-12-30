@@ -1,13 +1,13 @@
 "use strict";
 
-// Helmut — ANBIETERAUSFALL: was passiert, wenn Google News wegfaellt? (OP-30, Phase 6).
+// Helmut — ANBIETERAUSFALL: was passiert, wenn GDELT wegfaellt? (OP-30, Phase 6).
 // =============================================================================================
 // KEINE neue externe Technik, KEIN Netzaufruf, KEIN neuer Anbieter. Diese Suite prueft mit
 // zwei Attrappen, was der VORHANDENE Code bei einem Ausfall tut — und ob die Belegkette einen
 // spaeteren Anbieterwechsel ueberhaupt tragen wuerde.
 //
 // Die Frage dahinter ist nicht technisch, sondern produktlich: was sieht ein Mandatstraeger
-// an einem Tag, an dem Google nicht antwortet? Die Antwort muss "weniger, und er sieht dass
+// an einem Tag, an dem GDELT nicht antwortet? Die Antwort muss "weniger, und er sieht dass
 // es weniger ist" lauten — nicht "einen ruhigen Tag".
 
 const path = require("path");
@@ -32,7 +32,7 @@ function abschnitt(t) { console.log(`\n== ${t} ==`); }
 const AN = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_TESTKOHORTE_QUELLEN: "aktiv" };
 const klein = process.argv.includes("--klein");
 const D = require("../lib/helmut/dedup"), H = require("../lib/helmut/roh-quellenstaende");
-const T0 = Date.parse("2026-08-08T00:00:00Z");
+const T0 = Date.parse("2026-08-08T00:00:00Z"), GDELT = "data.gdeltproject.org";
 const eigeneQuellen = (p) => [sched.personNewsSource(p), ...sched.mandateNewsSources(p)];
 
 function uhr(startMs = T0) {
@@ -95,7 +95,7 @@ function grundAttrappen(u, w) {
 }
 
 async function main() {
-  console.log("Helmut — Anbieterausfall (Google News) im Warteschlangenpfad (OP-30, Phase 6)");
+  console.log("Helmut — Anbieterausfall (GDELT) im Warteschlangenpfad (OP-30, Phase 6)");
   console.log("  offline · kein Netz · zwei Attrappen: Anbieter erreichbar / Anbieter ausgefallen\n");
 
   const profile = erzeugeMandate(klein ? 3 : 50).map((profil, index) => ({ ...profil,
@@ -105,13 +105,13 @@ async function main() {
     packagePaths: profile.map(({ id }) => ({ package_id: "pkg-" + id, retrieval_path_id: "rp-" + id + "-news" })),
     retrievalPaths: profile.map(({ id, fullName }) => ({
       id: "rp-" + id + "-news", legacy_source_id: id + "-news", status: "healthy",
-      activation_mode: "auto", method: "googlenews_search", publisher_id: "aggregator-google-news",
-      url: "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + fullName + '"')
+      activation_mode: "auto", method: "rss", publisher_id: "aggregator-gdelt",
+      url: require("../lib/helmut/gdelt-suche").suchadresse('"' + fullName + '"')
     }))
   };
 
-  // ═══ 1 · Welche Arbeit haengt ueberhaupt an Google? ═══════════════════════
-  abschnitt("1 · Welche Auftraege brauchen zwingend Google News (Phase 6.1)");
+  // ═══ 1 · Welche Arbeit haengt ueberhaupt an GDELT? ═══════════════════════
+  abschnitt("1 · Welche Auftraege brauchen zwingend GDELT (Phase 6.1)");
   const bedarf = await SD.kompiliereQuellenbedarf({
     profile, quellenFuerProfil: async (p) => eigeneQuellen(p), jetztMs: T0
   });
@@ -128,12 +128,12 @@ async function main() {
     bedarf.auftraege.every((a) => a.payload.quelle && a.payload.quelle.anbieter),
     `${bedarf.auftraege.length} Auftraege`);
   check("1.2 Die Kennzeichnung ist aus dem Weg abgeleitet, nicht geraten",
-    SD.anbieterVonWeg("https://news.google.com/rss/search?q=x") === "google-news"
+    SD.anbieterVonWeg(require("../lib/helmut/gdelt-suche").suchadresse("x")) === GDELT
     && SD.anbieterVonWeg("https://www.bundestag.de/rss") === "bundestag.de");
   check("1.3 BEFUND: die profileigenen Abrufe haengen vollstaendig an EINEM Anbieter",
-    jeAnbieter.get("google-news") === bedarf.auftraege.length,
-    `${jeAnbieter.get("google-news")} von ${bedarf.auftraege.length}`);
-  check("1.4 Die Auftragsbeschreibung ist dadurch anbieterNEUTRAL geworden (Weg + Anbieter, kein Google-Sonderfall)",
+    jeAnbieter.get(GDELT) === bedarf.auftraege.length,
+    `${jeAnbieter.get(GDELT)} von ${bedarf.auftraege.length}`);
+  check("1.4 Die Auftragsbeschreibung ist dadurch anbieterNEUTRAL geworden (Weg + Anbieter, kein Sonderfall)",
     bedarf.auftraege.every((a) => Array.isArray(a.payload.quelle.rssUrls) && a.payload.quelle.rssUrls.length > 0));
 
   // ═══ 2 · Der Anbieter antwortet ══════════════════════════════════════════
@@ -162,7 +162,7 @@ async function main() {
     const deps = {
       ...grundAttrappen(u, w), claim: q.claim, finish: q.finish, extendLease: q.extendLease,
       enqueue: q.enqueue, offeneVorbedingungen: q.offeneVorbedingungen, zurueckstellen: q.zurueckstellen,
-      crawlAllSources: abrufAttrappe({ ausgefallen: ["google-news"] })
+      crawlAllSources: abrufAttrappe({ ausgefallen: [GDELT] })
     };
 
     // Alle Abrufauftraege einreihen und arbeiten lassen, bis sie endgueltig scheitern.
@@ -185,7 +185,7 @@ async function main() {
       gescheitert.length === abrufe.length && abrufe.length > 0,
       `${gescheitert.length} von ${abrufe.length}`);
     check("3.2 Der Fehlertext benennt den Anbieter",
-      gescheitert.every((x) => /google-news/.test(String(x.last_error))),
+      gescheitert.every((x) => /data\.gdeltproject\.org/.test(String(x.last_error))),
       String(gescheitert[0] && gescheitert[0].last_error).slice(0, 80));
     check("3.3 Es entstand KEIN Verstehensauftrag aus einem gescheiterten Abruf",
       q.alle().filter((x) => x.job_type === "document_understanding").length === 0);
@@ -208,7 +208,7 @@ async function main() {
       `endgueltige Fehler: ${stand.kennzahlen.endgueltigFehler}`);
   }
 
-  // ═══ 4 · Was ohne Google weiterlaeuft ════════════════════════════════════
+  // ═══ 4 · Was ohne GDELT weiterlaeuft ════════════════════════════════════
   abschnitt("4 · Was ohne den Anbieter weiterlaeuft (Phase 6.3)");
   {
     const u = uhr();
@@ -216,20 +216,20 @@ async function main() {
     const w = { profile, katalog: personenkatalog };
     const deps = {
       ...grundAttrappen(u, w), claim: q.claim, finish: q.finish, extendLease: q.extendLease,
-      enqueue: q.enqueue, crawlAllSources: abrufAttrappe({ ausgefallen: ["google-news"] })
+      enqueue: q.enqueue, crawlAllSources: abrufAttrappe({ ausgefallen: [GDELT] })
     };
-    // Eine KATALOGQUELLE des Paketmodells — echter Herausgeber-Feed, kein Google.
+    // Eine KATALOGQUELLE des Paketmodells — echter Herausgeber-Feed, kein GDELT.
     const katalog = {
       id: "kat-bundestag", name: "Bundestag", type: "rss", category: "offiziell",
       crawlMethod: "rss", maxItems: 20, active: true,
       url: "https://www.bundestag.de/", rssUrls: ["https://www.bundestag.de/rss/aktuell"]
     };
     const r = await SP.HANDLER.source_fetch({ id: "k1", payload: { quelle: katalog }, freshnessWindow: "F1" }, deps);
-    check("4.1 Eine Nicht-Google-Quelle laeuft im selben Ausfall UNVERAENDERT weiter",
+    check("4.1 Eine Direktquelle laeuft im selben Ausfall UNVERAENDERT weiter",
       r.ok === true && r.gespeichert > 0, `${r.gespeichert} Dokumente`);
     check("4.2 Sie ist auch als anderer Anbieter gekennzeichnet",
       SD.anbieterVonWegen(katalog.rssUrls) === "bundestag.de");
-    console.log("  -> Bei einem Google-Ausfall bleiben genau die Katalogquellen des Paketmodells");
+    console.log("  -> Bei einem GDELT-Ausfall bleiben genau die Katalogquellen des Paketmodells");
     console.log("     uebrig (Bundestag, Landtage, Ministerien). Die PERSONENBEZOGENE Lage");
     console.log("     ('was steht heute ueber mich in den Nachrichten') faellt vollstaendig weg.");
   }

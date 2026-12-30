@@ -17,6 +17,7 @@
 //   7  Last        — was das zusätzliche Mandat den Betrieb kostet, gemessen statt behauptet
 //   8  Neutralität — die Abnahme-Id steht in keiner aktiven Mandantenlogik (CLAUDE.md §4.2)
 
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const fs = require("fs");
 const path = require("path");
 const SM = require("../lib/helmut/quellenarchitektur/source-mode");
@@ -318,8 +319,8 @@ const FLAG_BE = { HELMUT_LANDESMODULE: "berlin" };
   check("7b Die Zahl der zusätzlichen Mandatsquellen ist klein und benannt",
     mandatsquellen.length >= 1 && mandatsquellen.length <= 6, `gemessen: ${mandatsquellen.length}`);
   console.log(`      -> gemessen: ${mandatsquellen.length} Mandatsquellen + maximal 1 bestätigte Personenquelle = ${mandatsquellen.length + 1} zusätzliche Abrufe je Crawl-Lauf`);
-  check("7c Alle zusätzlichen Profilquellen laufen über Google News (verstärkt Befund B1)",
-    mandatsquellen.every((s) => /news\.google\.com/.test(String(s.rssUrl || (s.rssUrls || [])[0] || ""))));
+  check("7c Alle zusätzlichen Profilquellen laufen über GDELT, keine über Google News",
+    mandatsquellen.every(require("../lib/helmut/gdelt-suche").istGdeltQuelle));
   check("7d Keine der Profilquellen ist ein Landesmodul-Weg (sie hängen am Profil, nicht am Paket)",
     mandatsquellen.every((s) => !SM.landesmodulQuelleGesperrt(s, new Set())
       || !/^rp-(be|bb)-/.test(String(s.id))));

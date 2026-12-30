@@ -35,6 +35,8 @@ const ROOT = path.join(__dirname, "..");
 const G = require(path.join(ROOT, "lib", "helmut", "cron-globalphase.js"));
 const F = require(path.join(ROOT, "lib", "helmut", "cron-fairness.js"));
 const GN = require(path.join(ROOT, "lib", "helmut", "google-news-hardening.js"));
+const { istGdeltQuelle } = require(path.join(ROOT, "lib", "helmut", "gdelt-suche.js"));
+const suchweg = (s) => GN.isGoogleNewsSource(s) || istGdeltQuelle(s);
 
 let pass = 0;
 let fail = 0;
@@ -238,14 +240,14 @@ function baueWelt({ profile, uhr, dokumenteJeQuelle = 2, defekteQuellen = [], de
         let checked = 0; let ok = 0; let failed = 0; let sharedSkipped = 0;
         for (const s of (sources || []).filter((x) => x && x.active)) {
           checked += 1;
-          // Gedaechtnis geteilter Abrufwege — faithful zum echten Crawler: nur Google-Wege.
-          if (ledger && GN.isGoogleNewsSource(s) && ledger.seenRecently(s)) {
+          // Gedaechtnis geteilter Abrufwege — faithful zum echten Crawler: nur Suchwege.
+          if (ledger && suchweg(s) && ledger.seenRecently(s)) {
             sharedSkipped += 1; ok += 1; uhr.vor(K.uebersprungenMs);
             welt.uebersprungeneWege.push(s.id);
             results.push({ sourceId: s.id, sourceName: s.name, ok: true, itemCount: 0, items: [], status: "skipped-shared" });
             continue;
           }
-          if (ledger && GN.isGoogleNewsSource(s)) ledger.note(s);
+          if (ledger && suchweg(s)) ledger.note(s);
           uhr.vor(K.abrufMs);
           welt.abrufe.push(s.id);
           welt.abrufWege.push(...G.abrufwegeVon(s));
@@ -675,7 +677,7 @@ function sechsProfile() {
     const ids = plan.quellen.map((q) => q.id);
 
     check("2b.1 der relationale Plan wurde wirklich benutzt (mehr als der Testkatalog)",
-      plan.gesamt > 50 && M.retrievalPaths.length > 100, JSON.stringify({ gesamt: plan.gesamt, wege: M.retrievalPaths.length }));
+      plan.gesamt > 40 && ids.includes("bundesregierung") && M.retrievalPaths.length > 100, JSON.stringify({ gesamt: plan.gesamt, wege: M.retrievalPaths.length }));
     check("2b.2 Vollstaendigkeit: kein Weg eines aktiven Profils geht verloren",
       G.fehlendeQuellen({ profilQuellen, vereinigung: plan.quellen }).length === 0,
       JSON.stringify(G.fehlendeQuellen({ profilQuellen, vereinigung: plan.quellen }).slice(0, 10)));

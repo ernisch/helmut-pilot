@@ -50,23 +50,6 @@ function welt({ roh = [aktuell, alt], geladen = [aktuell, alt, ausserhalbAuswahl
       return row ? [structuredClone(row)] : [];
     },
     eagerUnderstanding: fail("Modell"), budget: { reserviere: fail("Modellreservierung") } };
-  if (art === "person-archiv") {
-    const S = require("../lib/helmut/scheduler");
-    const profil = { id: "fixture-archiv", fullName: "Mara Beispiel", parliamentType: "Bundestag",
-      party: "SPD", faction: "SPD", committees: ["Ausschuss für Arbeit und Soziales"], focusTopics: ["Rente"] };
-    const quelle = S.personNewsSource(profil), feed = quelle.rssUrls[1];
-    const pfadId = "rp-" + quelle.id;
-    w.source.tenantId = profil.id;
-    w.source.payload.quelle = { ...quelle, rssUrl: feed, rssUrls: [feed] };
-    w.deps.leseQuellenprofil = async id => id === profil.id ? profil : null;
-    w.deps.lesePersonenkatalog = async () => ({
-      packages: [{ id: "pkg-fixture", key: "profil-" + profil.id, status: "active" }],
-      packagePaths: [{ package_id: "pkg-fixture", retrieval_path_id: pfadId }],
-      retrievalPaths: [{ id: pfadId, legacy_source_id: quelle.id,
-        publisher_id: "aggregator-google-news", status: "healthy", activation_mode: "auto",
-        method: "googlenews_search", url: quelle.rssUrl }]
-    });
-  }
   w.run = () => P.HANDLER.source_fetch(w.source, w.deps, { auftragsDeadlineMs: now + 120000 });
   return w;
 }
@@ -116,8 +99,8 @@ async function test(name, fn) {
     }
   });
   await test("Wiederabruf promotet historischen Bestand nicht und dupliziert keine aktuelle kostenpflichtige Arbeit", async () => {
-    const roh = [alt], geladen = [alt], w = welt({ roh, geladen, art: "person-archiv" });
-    w.source.freshnessWindow = "2026-11-13T00Z"; await w.run();
+    const roh = [alt], geladen = [alt], w = welt({ roh, geladen, modern: false });
+    w.source.freshnessWindow = "2026-11-13T00Z"; await w.run(); w.deps.env = env;
     const old = w.jobs[0], before = structuredClone(old);
     roh.push(aktuell); geladen.push(aktuell);
     w.source.payload = { art: "geteilt", quelle: { id: "synthetisch" } };
@@ -168,9 +151,9 @@ async function test(name, fn) {
     A.equal(T.pruefe({ publishedAt: "2026-11-13" }, { jetztMs: now, env }).geeignet, true);
     A.equal(T.pruefe({ publishedAt: "2026-11-14" }, { jetztMs: now, env }).geeignet, false);
   });
-  await test("Explizite Archivquelle und Legacyverarbeitung behalten ihre bisherige Einreihung", async () => {
-    for (const args of [{ art: "person-archiv" }, { modern: false }]) {
-      const w = welt(args), r = await w.run();
+  await test("Legacyverarbeitung behält ihre bisherige Einreihung", async () => {
+    {
+      const w = welt({ modern: false }), r = await w.run();
       A.equal(r.bestaetigtOhneTagesauftrag, undefined);
       A(w.calls.some(j => j.payload.dokumentIds.includes(D.toRawDocumentRow(alt).id)));
       A(w.calls.some(j => j.payload.dokumentIds.includes(D.toRawDocumentRow(ausserhalbAuswahl).id)));

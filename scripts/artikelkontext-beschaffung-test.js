@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const rechteOeffnen = require("./fixtures/quellenrechte-offen"), rechteSchliessen = rechteOeffnen(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -372,6 +373,13 @@ test("Sitzungsunterlage unter www.bundestag.de/resource/blob/ wird als Beleg gew
     + "Beratung der Vorlagen der Bundesregierung zum Bauplanungsrecht.";
   const u = umgebung({ fetch: async () => ({ status: 200, finalUrl: url, bytes: textPdf(inhalt) }) });
   u.deps.env.HELMUT_DIP_VOLLTEXT = "on";
+  // Ohne Textfreigabe endet der Auftrag vor Reservierung und Abruf. Ein späterer Lauf mit Freigabe ist dadurch nicht verbaut.
+  rechteSchliessen();
+  try {
+    const gesperrt = await run(u, pdfDoc);
+    assert.deepEqual([gesperrt.ok, gesperrt.reason], [false, "herausgeber-nicht-freigegeben"]);
+    assert.equal(u.network.length, 0); assert.equal(u.rows.size, 0);
+  } finally { rechteOeffnen(); }
   const r = await run(u, pdfDoc);
   assert.equal(r.ok, true, r.reason);
   assert.equal(r.beleg.gewinnung.verfahren, "bundestag-drucksache-pdf-v1");

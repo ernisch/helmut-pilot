@@ -195,11 +195,16 @@ async function main() {
         abrufe.push(url); return { body: "<rss><channel></channel></rss>" };
       } }) };
     const lauf = () => P.HANDLER.source_fetch(job, deps, { auftragsDeadlineMs: jetzt + 120000 });
+    // Mit den echten Rechten endet der alte Suchauftrag ohne Abruf. Der Ablauf darunter prüft nur die Planbindung.
+    A.equal((await lauf()).grund, "quellenrechte-pausiert");
+    A.deepEqual(abrufe, []);
+    const zurueck = require("./fixtures/quellenrechte-offen")();
     A.equal((await lauf()).abrufErgebnis.art, "keine-funde");
     A.deepEqual(abrufe, [feed]);
     A.equal(job.payload.quelle.url, alt.url);
     neu.url = neu.rssUrl = `${feed}-anders`;
     A.equal((await lauf()).grund, "quellenbedarf-nicht-mehr-bestaetigt");
+    zurueck();
     A.deepEqual(abrufe, [feed]);
     const fehlerAbrufe = [];
     const fehler = await crawlAllSources([{ ...alt, url: feed }], { fetchUrl: async url => {
@@ -289,7 +294,9 @@ async function main() {
       tenantId: null, payload: { art: "geteilt", quelle: neu } }]);
     const abrufe = [];
     f.deps.crawlAllSources = async sources => { abrufe.push(...sources); return { results: [{ ok: true, status: "empty", items: [] }] }; };
+    const zurueck = require("./fixtures/quellenrechte-offen")(); // Hier zählt nur die Planbindung, nicht die Rechte.
     const r = await f.ausfuehren(60000);
+    zurueck();
     A.equal(r.ausgang, "erledigt"); A.equal(f.abschluesse.length, 1); A.equal(f.abschluesse[0].ok, true);
     A.equal(abrufe.length, 1); A.equal(abrufe[0].url, feed); A.equal(abrufe[0].rssUrl, feed);
     A.equal(f.queue._zeilen.get(f.id).payload.quelle.url, "https://news.google.com/search?q=fixture-alt");
@@ -335,36 +342,29 @@ async function main() {
       packages: [{ id: "pkg-fixture", key: "profil-" + eigen.id, status: "active" }],
       packagePaths: [{ package_id: "pkg-fixture", retrieval_path_id: "rp-" + eigen.id + "-news" }],
       retrievalPaths: [{ id: "rp-" + eigen.id + "-news", legacy_source_id: eigen.id + "-news",
-        publisher_id: "aggregator-google-news", status: "needs_review", activation_mode: "auto",
-        method: "googlenews_search", url: "https://news.google.com/rss/search?q=%22Mara%20Beispiel%22" }]
+        publisher_id: "aggregator-gdelt", status: "needs_review", activation_mode: "auto",
+        method: "rss", url: require("../lib/helmut/gdelt-suche").suchadresse('"Mara Beispiel"') }]
     };
     const plan = await D.kompiliereQuellenbedarf({ profile: [eigen], env, jetztMs: jetzt,
       quellenFuerProfil: async p => [S.personNewsSource(p)] });
     const geplant = plan.auftraege.find(j => j.payload.art === "person-aktuell");
     A(!Object.hasOwn(geplant.payload.quelle, "queryTerms"));
     const job = { id, tenant_id: eigen.id, job_type: "source_fetch", attempts: 1, first_due_at: due, payload: geplant.payload };
-    const url = "https://fixture.example/politik/mandat", feed = geplant.payload.quelle.rssUrl;
-    const archivPlan = plan.auftraege.find(j => j.payload.art === "person-archiv");
-    const archivFeed = archivPlan.payload.quelle.rssUrl;
-    const fremd = "https://news.google.com/rss/articles/CBMi_fixture-andere-person";
-    const body = `<rss><channel><item><title>Mara Beispiel zur Infrastruktur</title><description>Ein Bericht</description>`
-      + `<pubDate>Thu, 12 Nov 2026 10:00:00 GMT</pubDate><link>${url}</link></item>`
-      + `<item><title>Andere Person zur Infrastruktur</title><description>Ein anderer Bericht</description>`
-      + `<pubDate>Thu, 12 Nov 2026 10:00:00 GMT</pubDate><link>${fremd}</link></item></channel></rss>`;
+    const url = "https://fixture.example/politik/mandat", artikel = [
+      { titel: "Mara Beispiel zur Infrastruktur", url, host: "fixture.example", zeit: jetzt - 3600000 },
+      { titel: "Andere Person zur Infrastruktur", url: url + "-2", host: "fixture.example", zeit: jetzt - 3600000 }];
     const abrufe = [], gespeichert = [];
+    let bestandGelesen = 0;
     const deps = { env, now: () => jetzt, klassen: {}, handler: P.HANDLER, googleOriginale: new Map(),
       leseQuellenprofil: async mandatsId => {
         A.equal(mandatsId, eigen.id); return { ...eigen, fullName: "Privater Vermerk" };
       },
       lesePersonenkatalog: async () => catalog,
       hardeningConfig: () => ({ enabled: false }), quellenbelegSpeicher: () => ({
-        sichern: async (auftrag, beleg) => { A.equal(beleg.art,
-          auftrag.payload.art === "person-archiv" ? "keine-funde" : "rohfassungen"); } }),
-      crawlAllSources: (sources, opts) => crawlAllSources(sources, { ...opts, fetchUrl: async adresse => {
-        abrufe.push(adresse);
-        if (adresse === archivFeed) return { status: 200, finalUrl: adresse, body: "<rss><channel></channel></rss>" };
-        return { body: adresse === feed ? body : "" };
-      } }),
+        sichern: async (_auftrag, beleg) => { A.equal(beleg.art, "rohfassungen"); } }),
+      crawlAllSources: (sources, opts) => crawlAllSources(sources, { ...opts,
+        fetchUrl: async adresse => { abrufe.push(adresse); return { body: "" }; },
+        gdeltBestand: { lies: async () => { bestandGelesen++; return { artikel }; } } }),
       persistRohdokumente: async items => {
         gespeichert.push(...items.map(item => item.url)); return { ok: true, bestaetigteIds: ["rd-" + "a".repeat(64)] };
       },
@@ -372,7 +372,6 @@ async function main() {
       zurueckstellen: async r => { A.equal(r.delayMs, 86400000); return { verfuegbar: true, uebernommen: true }; } };
     A.equal((await P.fuehreAuftragAus({ auftrag: job, deps })).ausgang, "erledigt");
     A.deepEqual(gespeichert, [url]);
-    A.deepEqual(abrufe, [feed, url]);
     for (const profil of [null, { ...eigen, id: "anderes-mandat" }, { ...eigen, profileActive: false }]) {
       const abgewiesen = await P.fuehreAuftragAus({ auftrag: job, deps: { ...deps, leseQuellenprofil: async () => profil } });
       A.equal(abgewiesen.grund, "quellenmandat-nicht-mehr-aktiv");
@@ -380,21 +379,14 @@ async function main() {
     const ohneKatalog = await P.fuehreAuftragAus({ auftrag: job,
       deps: { ...deps, lesePersonenkatalog: async () => ({ ...catalog, packagePaths: [] }) } });
     A.equal(ohneKatalog.grund, "personensuche-nicht-mehr-bestaetigt");
-    const archiv = { ...job, payload: { ...job.payload, art: "person-archiv" } };
-    A.equal((await P.fuehreAuftragAus({ auftrag: archiv, deps })).grund, "personensuche-nicht-mehr-bestaetigt");
-    const altQuelle = { ...archivPlan.payload.quelle, url: archivPlan.payload.quelle.url.replace(/%20when%3A7d$/, "") };
-    const alterArchivauftrag = quelle => ({ ...job, payload: { ...archivPlan.payload, quelle } });
-    const fremdeArchivQuelle = { ...altQuelle, url: altQuelle.url.replace("Mara", "Andere") };
-    A.equal((await P.fuehreAuftragAus({ auftrag: alterArchivauftrag(fremdeArchivQuelle), deps })).grund,
-      "personensuche-nicht-mehr-bestaetigt");
-    A.deepEqual(abrufe, [feed, url]);
-    A.equal((await P.fuehreAuftragAus({ auftrag: alterArchivauftrag(altQuelle), deps })).ausgang, "erledigt");
-    const historisch = { ...alterArchivauftrag(altQuelle), first_due_at: "2026-11-18T03:00:00Z" };
-    const alteDeps = { ...deps, leseHeutigenQuellenplan: async () => ({ auftraege: [archivPlan] }) };
-    A.equal((await P.fuehreAuftragAus({ auftrag: historisch, deps: alteDeps })).ausgang, "erledigt");
-    const fremdesMandat = { ...alteDeps, leseHeutigenQuellenplan: async () => ({ auftraege: [{ ...archivPlan, tenantId: "anderes-mandat" }] }) };
-    A.equal((await P.fuehreAuftragAus({ auftrag: historisch, deps: fremdesMandat })).grund, "quellenbedarf-nicht-mehr-bestaetigt");
-    A.deepEqual(abrufe, [feed, url, archivFeed, archivFeed]);
+    // Alte Google-Aufträge aus der Warteschlange dürfen nichts mehr abrufen.
+    const alt = require("./fixtures/altes-personenarchiv")(eigen.id, eigen.fullName);
+    for (const [art, weg] of [["person-aktuell", alt.rssUrls[0]], ["person-archiv", alt.rssUrls[1]]]) {
+      const altauftrag = { ...job, payload: { art, quelle: { ...alt, rssUrl: weg, rssUrls: [weg] } } };
+      A.equal((await P.fuehreAuftragAus({ auftrag: altauftrag, deps })).grund, "personensuche-nicht-mehr-bestaetigt");
+    }
+    A.equal(bestandGelesen, 1);
+    A.deepEqual(abrufe, [], "kein Netzabruf, weder Google noch Artikelseite");
   });
   await test("Bestätigte Google-Auflösung teilt exakt eine Anfrage; ungeklärte Originale werden nicht zwischengespeichert", async () => {
     const googleOriginale = new Map();
@@ -663,13 +655,13 @@ async function main() {
     basis.belege.clear();
     A.equal(abgleich(ausgabe).faelligkeiten[0].grund, "ergebnisbeleg_fehlt");
   });
-  await test("Abgleich prüft verdrängte Katalog-Personensuche anhand der zwei Profilfeeds", () => {
+  await test("Abgleich prüft verdrängte Katalog-Personensuche anhand des Profilfeeds", () => {
     const profil = { ...profile, fullName: "Testmandat Bund" };
     const person = require("../lib/helmut/scheduler").personNewsSource(profil);
-    const legacyUrl = person.rssUrl.replace("%20when%3A7d", "");
+    const legacyUrl = person.rssUrl;
     const catalog = { retrievalPaths: [
-      { id: "rp-" + person.id, legacy_source_id: person.id, method: "googlenews_search", url: legacyUrl,
-        publisher_id: "aggregator-google-news", represents_type: "person", activation_mode: "always_on", status: "healthy" },
+      { id: "rp-" + person.id, legacy_source_id: person.id, method: "rss", url: legacyUrl,
+        publisher_id: "aggregator-gdelt", represents_type: "person", activation_mode: "always_on", status: "healthy" },
       { id: "rp-fehlt", method: "rss", url: "https://amt.example/feed", activation_mode: "always_on", status: "healthy" }
     ], packages: [{ id: "pkg-fixture", key: "profil-" + profil.id, status: "active" }],
     packagePaths: [{ package_id: "pkg-fixture", retrieval_path_id: "rp-" + person.id }] };
@@ -735,6 +727,8 @@ async function main() {
     // Kanonische Abrufidentität: reine Umsortierung der Google-News-Parameter
     // (hl/gl/ceid/q) ist keine relevante Änderung und darf eine fehlende
     // Planposition nicht verdecken; eine andere Suchdefinition schon.
+    // Die Suchadresse selbst ist inzwischen ohne Rechte und wird sichtbar nicht eingeplant.
+    const rechteZurueck = require("./fixtures/quellenrechte-offen")();
     const googleWeg = { id: "rp-google-pflicht", legacy_source_id: "google-pflicht",
       method: "googlenews_search", activation_mode: "always_on", status: "healthy",
       url: "https://news.google.com/rss/search?q=%22Wirtschaft%22&hl=de&gl=DE&ceid=DE:de",
@@ -751,6 +745,10 @@ async function main() {
       updated_at: "2026-12-30T01:40:00Z" }] });
     A(!neueSuche.luecken.some(l => l.wegId === "rp-google-pflicht" && l.grund === "abrufweg_nicht_eingeplant"));
     A(neueSuche.uebergaenge.some(u => u.wegId === "rp-google-pflicht" && u.grund === "katalogwechsel_nach_tagesplan"));
+    rechteZurueck();
+    const gesperrt = abgleich({ stand: standGoogle, pfade: [googleWeg] });
+    A(gesperrt.uebergaenge.some(u => u.wegId === "rp-google-pflicht" && u.grund === "quellenrechte_gesperrt"));
+    A(!gesperrt.luecken.some(l => l.wegId === "rp-google-pflicht"));
     // Ohne gueltigen Planstand bleibt die Luecke sichtbar (fail closed); alte
     // v1-Staende mit Profileintrag werden verworfen.
     for (const stand of [null, { version: 1, wege: {}, profile: { x: { mandate: [], person: [] } } },
@@ -772,8 +770,8 @@ async function main() {
       method: "rss", url: "https://regierung.example/feed.xml",
       activation_mode: "always_on", status: "healthy" };
     const privatWeg = { id: `rp-${mandatId}-news`, legacy_source_id: `${mandatId}-news`,
-      method: "googlenews_search", represents_type: "person", activation_mode: "always_on", status: "healthy",
-      url: `https://news.google.com/rss/search?q=%22${mandatId}%22&hl=de&gl=DE&ceid=DE:de` };
+      method: "rss", represents_type: "person", activation_mode: "always_on", status: "healthy",
+      url: `https://data.gdeltproject.org/gdeltv3/gal/?q=%22${mandatId}%22` };
     const privatKatalog = { ...katalog, retrievalPaths: [globalNews, privatWeg],
       packages: [{ id: "pkg-personal", key: "profil-" + mandatId, status: "active" }],
       packagePaths: [{ package_id: "pkg-personal", retrieval_path_id: privatWeg.id }] };
@@ -790,9 +788,9 @@ async function main() {
     // Auch ein bewusst ausgeschlossener Profil-Sachweg darf im Abgleich nicht
     // als angeblich neuer globaler Weg auftauchen.
     const sachWeg = { id: `rp-${mandatId}-news-themen-medien`,
-      legacy_source_id: `${mandatId}-news-themen-medien`, method: "googlenews_search",
+      legacy_source_id: `${mandatId}-news-themen-medien`, method: "rss",
       activation_mode: "always_on", status: "healthy",
-      url: `https://news.google.com/rss/search?q=%22${mandatId}%22&hl=de&gl=DE&ceid=DE:de` };
+      url: `https://data.gdeltproject.org/gdeltv3/gal/?q=%22${mandatId}%22` };
     const sachKatalog = { ...katalog, retrievalPaths: [sachWeg] };
     const sachPlan = SM.buildRelationalCrawlPlan({ ...sachKatalog, profiles: [privatProfil], env });
     A(sachPlan.aktiv.some(a => a.id === sachWeg.id), "Fixture muss den Profil-Sachweg aktiv enthalten");
@@ -810,8 +808,10 @@ async function main() {
     // wird eine echte Planluecke als Katalogwechsel ausgeblendet.
     const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
     const { v1Sources } = require("../lib/helmut/sources");
-    const bundestagRow = buildFullModel().retrievalPaths.find(p => p.id === "rp-bundestag");
-    const legacyQuelle = v1Sources.find(s => s.id === "bundestag");
+    // Der Weg ist seit der Rechtesperre pausiert. Für die Planprüfung zählt nur seine Form.
+    const planZurueck = require("./fixtures/quellenrechte-offen")();
+    const bundestagRow = { ...buildFullModel().retrievalPaths.find(p => p.id === "rp-bundestag"), status: "needs_review", activation_mode: "always_on" };
+    const legacyQuelle = { ...v1Sources.find(s => s.id === "bundestag"), active: true, rechtePause: false };
     A(bundestagRow && legacyQuelle);
     // Kurze, auch deaktivierte Profilkennung darf keinen Teiltreffer auf einen
     // oeffentlichen Pflichtweg (rp-bundestag) bilden und dessen Bedarf entfernen.
@@ -852,6 +852,11 @@ async function main() {
     const unklar = abgleich({ stand: unklarerStand, pfade: [bundestagRow] });
     A(unklar.luecken.some(l => l.wegId === "rp-bundestag" && l.grund === "abrufweg_nicht_eingeplant"));
     A(!unklar.uebergaenge.some(u => u.wegId === "rp-bundestag"));
+    planZurueck();
+    // Ein gesperrter Personenweg wird gemeldet, seine Kennung nicht.
+    const personGesperrt = abgleich({ stand: privatStand, pfade: [{ ...privatWeg, url: "https://news.google.com/rss/search?q=%22x%22" }], profiles: [privatProfil] });
+    A(personGesperrt.uebergaenge.some(u => u.grund === "quellenrechte_gesperrt" && u.wegId === null));
+    A(!JSON.stringify(personGesperrt.uebergaenge).includes(mandatId));
   });
   await test("Planbeleg bleibt bei Einreihungsfortsetzung und geändertem Speicherzeitstempel wirksam", async () => {
     const PS = require("../lib/helmut/quellenarchitektur/planstand");
@@ -946,10 +951,10 @@ async function main() {
     const dip = require("../lib/helmut/dip");
     const vorProfil = { ...profile, fullName: "Testmandat Bund" };
     const person = S.personNewsSource(vorProfil);
-    const legacyUrl = person.rssUrl.replace("%20when%3A7d", "");
+    const legacyUrl = person.rssUrl;
     const katalog = { retrievalPaths: [
-      { id: "rp-" + person.id, legacy_source_id: person.id, method: "googlenews_search", url: legacyUrl,
-        publisher_id: "aggregator-google-news", represents_type: "person", activation_mode: "always_on", status: "healthy" }
+      { id: "rp-" + person.id, legacy_source_id: person.id, method: "rss", url: legacyUrl,
+        publisher_id: "aggregator-gdelt", represents_type: "person", activation_mode: "always_on", status: "healthy" }
     ], packages: [{ id: "pkg-fixture", key: "profil-" + vorProfil.id, status: "active" }],
     packagePaths: [{ package_id: "pkg-fixture", retrieval_path_id: "rp-" + person.id }], publishers: [] };
     const stand = PS.erstelle({ plan: { aktiv: [] }, katalog, profiles: [vorProfil] });
@@ -1188,7 +1193,7 @@ async function main() {
   });
   await test("Archivschlüssel behalten die erste exakt belegte Fälligkeit des Siebentagefensters", async () => {
     const start = "2026-11-19T00Z", morgen = "2026-11-20T03:10:00Z";
-    const person = require("../lib/helmut/scheduler").personNewsSource({ ...profile, fullName: "Mara Beispiel" });
+    const person = require("./fixtures/altes-personenarchiv")(profile.id, "Mara Beispiel");
     const archivFeed = person.rssUrls[1];
     const altQuelle = { ...person, name: "Mara Beispiel News-Suche",
       url: person.url.replace(/%20when%3A7d$/, ""), rssUrl: archivFeed, rssUrls: [archivFeed] };

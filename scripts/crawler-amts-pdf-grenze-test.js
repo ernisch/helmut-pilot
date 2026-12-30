@@ -80,20 +80,19 @@ let tests = 0;
   tests += 1;
   console.log("PASS Bundesrat-Drucksache ueber der allgemeinen Grenze wird angenommen");
 
-  // 3d — Sitzungsunterlagen unter www.bundestag.de/resource/blob/ erhalten
-  // seit 03.12.2026 dieselbe Ausnahme.
+  // 3d — Sitzungsunterlagen der Bundestagswebsite sind nur für den privaten Gebrauch
+  // freigegeben. Seit 30.12.2026 bleiben sie bis zu einer Zustimmung gesperrt.
   const protokollUrl = "https://www.bundestag.de/resource/blob/1239468/Beschluss-und-Verlaufsprotokoll-der-15-Sitzung-am-17-12-2025.pdf";
-  const protokollBlob = await mitAntwort(PDF, () => crawler.fetchUrl(protokollUrl, 0,
-    { allowedHost: "bundestag.de", binary: true, amtsPdf: true, maxBytes: 40 * MB }));
-  assert.equal(protokollBlob.status, 200);
+  await assert.rejects(() => mitAntwort(PDF, () => crawler.fetchUrl(protokollUrl, 0,
+    { allowedHost: "bundestag.de", binary: true, amtsPdf: true, maxBytes: 40 * MB })), /quellenrechte-gesperrt/);
   tests += 1;
-  console.log("PASS Sitzungsunterlage ueber der allgemeinen Grenze wird angenommen");
+  console.log("PASS Sitzungsunterlage der Bundestagswebsite bleibt ohne Zustimmung gesperrt");
 
   // 3e — Anderer Pfad auf demselben Host bleibt gesperrt.
   await assert.rejects(
     () => mitAntwort(PDF, () => crawler.fetchUrl("https://www.bundestag.de/resource/blob/1239468/Protokoll.txt", 0,
       { allowedHost: "bundestag.de", binary: true, amtsPdf: true, maxBytes: 40 * MB })),
-    /Response too large/);
+    /quellenrechte-gesperrt/);
   tests += 1;
   console.log("PASS Anderer resource-Pfad bleibt gesperrt");
 

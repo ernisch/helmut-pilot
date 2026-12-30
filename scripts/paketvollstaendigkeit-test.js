@@ -253,13 +253,14 @@ check("die 7 benannten Niedersachsen-Wege sind vorbereitet und werden NICHT abge
   const benannt = NDS_BENANNT.map((id) => CM.paths.find((x) => x.id === id)).filter(Boolean);
   return benannt.length === 7
     && benannt.every((x) => x.status === "paused" && x.activation_mode === "manual")
-    && p.wegeVorbereitet === 7 && p.wegeAktivierbar === 4;
+    && p.wegeVorbereitet === 11 && p.wegeAktivierbar === 0;
 })());
 check("Niedersachsen ist NICHT aktiviert: kein benannter Weg im aktiven Plan (Probe hat Zaehne)", (() => {
   const profil = { id: "tenant-gamma", name: "Testprofil Gamma", politische_ebene: "bundestag", aktiv: true, wahlkreis: "Salzgitter", partei: "SPD" };
   const akt = computeGlobalActivation({
     profiles: [profil], packages: PACKAGE_DEFINITIONS,
-    packagePaths: CM.packagePaths, retrievalPaths: CM.paths
+    packagePaths: CM.packagePaths, // Die Themensuchen sind seit der Rechtesperre pausiert. Eine wird hier zur Probe geöffnet.
+    retrievalPaths: CM.paths.map((x) => x.id === "rp-region-salzgitter-arbeit-soziales" ? { ...x, status: "needs_review", activation_mode: "auto" } : x)
   });
   const aktiv = new Set(akt.activePathIds);
   // Wirksamkeitsnachweis: das Regionalpaket IST aktiv (die Themensuchen laufen), die benannte
@@ -445,9 +446,9 @@ check("Gemeinsamer Seed enthält neue Landesquellen, historische Spezialwege ble
 
 // ============ 13 · Production-Betrieb bleibt unveraendert ============
 console.log("== 13 · Production-Sicherheit ==");
-check("Die drei amtlichen Kernwege und die freigegebenen Partei-Direktfeeds bleiben always_on", (() => {
+check("Nach der Rechtesperre sind nur Bundesregierung und DIP always_on", (() => {
   const on = buildFullModel().retrievalPaths.filter((p) => p.activation_mode === "always_on").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "dip", "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"]);
+  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "dip"]);
 })());
 // 145 seit der Ausschuss-Korrektur: genau EIN neuer Abrufweg (der bis dahin fehlende
 // 24. staendige Ausschuss). Belegt in scripts/bundestag-ausschuesse-test.js.
@@ -462,19 +463,17 @@ check("Alle Katalogquellen sowie DIP und die vorbereiteten amtlichen Serien sind
 check("Vorbereitete Erweiterungen erzeugen keine zusätzlichen automatischen Quellen", (() => {
   const m = buildFullModel();
   const z = m.retrievalPaths.reduce((acc, p) => { acc[p.activation_mode] = (acc[p.activation_mode] || 0) + 1; return acc; }, {});
-  // Die 7 "manual"-Wege sind die vorbereitete Niedersachsen-Basis (zusaetzlich status paused).
-  // 3 weitere always_on sind die am 01.12.2026 freigegebenen Partei-Direktfeeds.
-  return z.auto === 140 && z.always_on === 6 && z.manual === m.retrievalPaths.length - 146 && !z.dev_only;
+  // Alle übrigen Wege sind vorbereitet oder wegen fehlender Rechte pausiert.
+  return !z.auto && z.always_on === 2 && z.manual === m.retrievalPaths.length - 2 && !z.dev_only;
 })());
 check("Erweiterungen ergänzen Paketbindungen ohne Verlust des Bestands", buildFullModel().packagePaths.length >= 264);
-check("der zusaetzliche Weg im Basispaket war schon vorher katalogaktiv (kein neuer Abruf)", (() => {
+check("der zusaetzliche Google-Weg im Basispaket ist pausiert (kein neuer Abruf)", (() => {
   const p = buildFullModel().retrievalPaths.find((x) => x.id === "rp-ausschuss-arbeit-soziales");
-  return !!p && p.activation_mode === "auto";
+  return !!p && p.activation_mode === "manual" && p.status === "paused";
 })());
-check("Bestätigte amtliche und freigegebene Partei-Direktfeeds behalten healthy", (() => {
+check("Nur DIP ist als bestätigter Weg healthy", (() => {
   const healthy = buildFullModel().retrievalPaths.filter((p) => p.status === "healthy").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(healthy) === JSON.stringify(["bmas", "dip",
-    "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"]);
+  return JSON.stringify(healthy) === JSON.stringify(["dip"]);
 })());
 check("keine Datei dieser Suite schreibt (nur lesende fs-Aufrufe)", (() => {
   const self = fs.readFileSync(__filename, "utf8");

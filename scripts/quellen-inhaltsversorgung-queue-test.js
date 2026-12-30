@@ -624,8 +624,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
   });
   await test("Amtlicher Wiederfund nach UTC-Mitternacht erbt nur den bestätigten Planfensterbezug", async () => {
     const jetzt = Date.parse("2026-12-26T03:30:00Z");
-    const quelle = require("../lib/helmut/sources").v1Sources.find(s => s.id === "bmas");
-    const item = { sourceId: quelle.id, url: "https://www.bmas.de/DE/Service/Meldungen/test-wiederfund.html",
+    const quelle = require("../lib/helmut/sources").v1Sources.find(s => s.id === "bundesregierung");
+    const item = { sourceId: quelle.id, url: "https://www.bundesregierung.de/breg-de/aktuelles/test-wiederfund-1000001",
       title: "Testmeldung zum Förderprogramm", content: "Die Testmeldung dokumentiert den neuen Beschluss des Ministeriums.",
       publishedAt: "2026-12-25T12:00:00Z", retrievedAt: new Date(jetzt).toISOString(), linkType: "direct" };
     const dokument = D.toRawDocumentRow(item);
@@ -1103,7 +1103,9 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
         assert.equal(opts.headers.Authorization, "ApiKey declared-offline-only"); assert.equal(opts.redirect, "error"); assert(opts.signal);
         return new Response(JSON.stringify({ documents: Array.from({ length: 15 }, (_, i) => ({ ...original, id: original.id + i })) }), { headers: { "content-type": "application/json" } });
       } };
-    const docs = await DIP.getQueueDocuments(profile, bounds); assert.equal(docs.length, 12); assert.equal(calls, 1); assert.equal(reservations, 1);
+    const docs = await DIP.getQueueDocuments(profile, bounds); assert.equal(docs.length, 12);
+    // Drucksachen und zwei Textstapel (10 + 2), jeder mit eigener Anbieterreserve.
+    assert.equal(calls, 3); assert.equal(reservations, 3); calls = 1;
     clock += 3600000;
     await assert.rejects(DIP.getQueueDocuments(profile, { ...bounds, env: { ...dipEnv, HELMUT_ANBIETER_STEUERUNG: "off" },
       deadlineMs: clock + 60000 }), /dip-anbietersteuerung-nicht-aktiv/);
@@ -1128,7 +1130,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       klassen: { erneuere: async () => { renewals++; return { erneuert: true }; } },
       anbieterDeps: { ...bounds.anbieterDeps, setInterval: fn => { tick = fn; intervalStarts++; return "isolierter-timer"; },
         clearInterval: () => { intervalStops++; } },
-      fetch: async () => { await tick(); pages++; return new Response(JSON.stringify({ documents: [{ ...original, id: original.id + pages }],
+      fetch: async url => { if (new URL(url).pathname !== "/api/v1/drucksache") return new Response(JSON.stringify({ documents: [] }), { headers: { "content-type": "application/json" } });
+        await tick(); pages++; return new Response(JSON.stringify({ documents: [{ ...original, id: original.id + pages }],
         cursor: pages < 3 ? "declared-cursor-" + pages : null }), { headers: { "content-type": "application/json" } }); } };
     assert.equal((await DIP.getQueueDocuments(profile, leaseBounds)).length, 3);
     assert.equal(pages, 3); assert.equal(intervalStarts, 1); assert.equal(intervalStops, 1); assert.equal(renewals, 3);

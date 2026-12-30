@@ -13,6 +13,7 @@
 //   - doppelte URLs laufen genau einmal (auch profilgenerierte vs. Plan)
 //   - ON-Modus: Fallback auf alten Katalog bei fehlender DB / leerem Plan
 
+require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const { sourceMode, buildRelationalCrawlPlan, comparePlans, mergeProfileAndPlanSources, isLandesmodulPath, buildShadowRunReport } = require("../lib/helmut/quellenarchitektur/source-mode");
 const { planDedupWrites } = require("../lib/helmut/quellenarchitektur/dedup-global");
 const flags = require("../lib/helmut/flags");

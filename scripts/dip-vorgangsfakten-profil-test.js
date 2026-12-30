@@ -88,22 +88,26 @@ async function main() {
   const env = { DIP_API_KEY: "declared-offline-source-filter", HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off" };
   provider.reserviere = async () => ({ erlaubt: true }); provider.melde = async () => ({});
   provider.starteLeaseWache = () => ({ signal: new AbortController().signal, verloren: () => false, beenden() {} });
+  // Bezugs- und Textlisten sind kein Teil des Globalcaches und antworten hier leer.
+  const leer = () => new Response(JSON.stringify({ numFound: 0, documents: [] }), { headers: { "content-type": "application/json" } });
   const response = async (url, options) => {
+    if (new URL(url).pathname !== "/api/v1/drucksache") return leer();
     requests++; assert.equal(new URL(url).origin, "https://search.dip.bundestag.de");
     assert.equal(new URL(url).searchParams.has("apikey"), false);
     assert.equal(options.headers.Authorization, "ApiKey " + env.DIP_API_KEY);
     return new Response(JSON.stringify({ documents: dokumente }), { headers: { "content-type": "application/json" } });
   };
+  const ohneNeuenAbruf = async url => { if (new URL(url).pathname === "/api/v1/drucksache") requests++; return leer(); };
   const lesen = (profil, request = response) => DIP.getQueueDocuments(profil, {
     deadlineMs: zeit + 30000, now: () => zeit, env, fetch: request });
   try {
     assert.deepEqual((await lesen({ committee: "Arbeit und Soziales" })).map(d => d.id), ["990001"]);
     assert.equal(requests, 1);
     for (const parliamentType of ["Bundestag", "Landtag"]) for (const field of ["deputyCommittees", "stellvertretende_ausschuesse"]) {
-      const hit = await lesen({ parliamentType, [field]: deputy }, () => assert.fail("Globaler Cache braucht keinen neuen Abruf"));
+      const hit = await lesen({ parliamentType, [field]: deputy }, ohneNeuenAbruf);
       assert.deepEqual(hit.map(d => d.id), ["990002", "990003"]);
     }
-    assert.deepEqual(await lesen({ deputyCommittees: ["Recht"] }, () => assert.fail("Kein Abruf bei leerem Profiltreffer")), []);
+    assert.deepEqual(await lesen({ deputyCommittees: ["Recht"] }, ohneNeuenAbruf), []);
     assert.equal(requests, 1, "Geteilter Cache behaelt auch vorher nicht ausgewaehlte Dokumente");
     // Regulärer TTL-Ablauf statt Cacheloeschung oder Invalidierung.
     zeit += 31 * 60000;
