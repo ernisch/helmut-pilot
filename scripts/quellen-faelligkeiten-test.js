@@ -1047,6 +1047,29 @@ async function main() {
     await A.rejects(lese(Error("Supabase storage failed (503): ueberlastet")), /503/);
     A.equal(legacyLesungen, 1);
   });
+  await test("Quellenauftrag mit Fehlertext bricht den Fälligkeitsleser nicht mit unbekanntem Ausgang ab", async () => {
+    const job = { id, idempotency_key: "gescheitert-mit-text", tenant_id: null, first_due_at: due, due_at: due,
+      freshness_window: "2026-11-19T00Z", priority: 100, status: "fehlgeschlagen",
+      finished_at: new Date(jetzt).toISOString(), last_error: "HTTP 503: synthetischer Endfehler",
+      payload: { art: "geteilt", quelle } };
+    const gelesen = [];
+    const bericht = await C.lese({ catalog: { retrievalPaths: [{ id: "rp-fixture" }], packages: [], packagePaths: [] },
+      profiles: [], env: { ...env, HELMUT_SUPABASE_STORE_ID: "offline" }, jetztMs: jetzt, now: () => jetzt,
+      deadlineAt: jetzt + 1000, storage: { supabaseRequest: async path => {
+        gelesen.push(path);
+        const url = new URL(path, "http://localhost");
+        if (url.pathname === "/rest/v1/rpc/helmut_quellenfaelligkeiten_leseseite") return [job];
+        if (url.pathname.endsWith("/helmut_store")) return [];
+        throw Error("unerwarteter Lesezugriff: " + path.slice(0, 80));
+      } } });
+    A.equal(bericht.zustand, "eingeschraenkt");
+    A.equal(bericht.faelligkeiten.length, 1);
+    A.equal(bericht.faelligkeiten[0].abruf, "fehlgeschlagen");
+    A.equal(bericht.faelligkeiten[0].grund, "abruf_endfehler");
+    A.equal(typeof bericht.faelligkeiten[0].blocker, "string");
+    A(bericht.faelligkeiten[0].blocker.length > 0);
+    A(gelesen.some(p => p.includes("quellenplan-2026-11-19")));
+  });
   await test("Fälligkeitsleser bindet den Tagesplan an den Berliner Betriebstag", async () => {
     const gelesen = [];
     const jetztMs = Date.parse("2026-12-25T23:15:00Z");
