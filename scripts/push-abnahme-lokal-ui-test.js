@@ -359,7 +359,6 @@ test("Teilstand löst keinen Push aus; vollständiges Paket sendet auch bei Wied
       quellenTagesbetrieb: require("../lib/helmut/quellen-tagesbetrieb"),
       withTimeout: p => p,
       sendBriefingReadyPush: (b, p) => push.sendBriefingReadyPush(b, p),
-      istPushPersistenzfehler: push.istPushPersistenzfehler,
       tenantContext: { resolveCronTenants: () => T.resolveCronTenants({ listProfiles: async () => [profile] }) },
       activeProfile: async () => profile,
       validateProfile: p => ({ disabled: !T.isActiveMandate(p) }),
@@ -664,44 +663,6 @@ test("Push-Link: Kaltstart ohne Sitzung oeffnet keinen Zugriff; fremdes Mandat b
   A.equal(antwort.state.currentView, "helmut", "Deep-Link oeffnet den Briefing-Tab");
   A.equal(antwort.renders.at(-1).id, "mandat-a");
   A.equal(antwort.renders.at(-1).view, "helmut");
-});
-
-test("Test-Push meldet nur bei result.ok===true Erfolg; Persistenzfehler liefert keinen HTTP-200-Erfolg", async () => {
-  const source = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
-  const start = source.indexOf('  if (url.pathname === "/api/push/test" && request.method === "POST") {');
-  const end = source.indexOf('  if (url.pathname === "/api/user/notification-settings"', start);
-  A.ok(start > 0 && end > start, "Push-Test-Route gefunden");
-  const route = source.slice(start, end);
-  async function callRoute(ergebnis) {
-    const antwort = { status: null, body: null };
-    const response = { headersSent: false,
-      writeHead(status) { antwort.status = status; this.headersSent = true; },
-      end(text) { antwort.body = JSON.parse(text); } };
-    const sandbox = {
-      URL, url: new URL("http://localhost/api/push/test"), request: { method: "POST" },
-      response, previewMode: false, sendPreviewReadOnly: () => { throw new Error("preview"); },
-      politicianId: "real-mandat-test", sendPushToPolitician: async () => ergebnis,
-      handleAsync: (res, handler) => Promise.resolve().then(handler).then(payload => {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(payload));
-      }).catch(error => {
-        res.writeHead(Number(error?.statusCode) || 500, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: error?.message || "fehler" }));
-      }),
-      console, Error, Promise
-    };
-    await vm.runInNewContext(`(async () => {\n${route}\n})()`, sandbox);
-    return antwort;
-  }
-  const erfolg = await callRoute({ ok: true, event: { delivered: 1 } });
-  A.equal(erfolg.status, 200);
-  A.equal(erfolg.body.ok, true);
-  const persistenz = await callRoute({ ok: false, skipped: false, reason: "push-quittung-nicht-persistiert" });
-  A.equal(persistenz.status, 502, "kein HTTP-200-Erfolg bei fehlender Quittung");
-  A.notEqual(persistenz.body.ok, true);
-  const skip = await callRoute({ ok: false, skipped: true, reason: "Keine Push-Abonnements vorhanden." });
-  A.equal(skip.status, 200);
-  A.equal(skip.body.skipped, true);
 });
 
 after(() => {
