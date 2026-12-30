@@ -239,9 +239,10 @@ async function main() {
         versorgung: opts.versorgung };
     }
   });
-  const auftragFuer = (profil, firstDueAt = new Date(welt.now).toISOString()) => ({
+  const auftragFuer = (profil, firstDueAt = new Date(welt.now).toISOString(),
+    freshnessWindow = `${welt.tag}T00Z`) => ({
     jobType: "tenant_narrative", tenantId: profil.id, id: `job-${profil.id}`,
-    freshnessWindow: `${welt.tag}T00Z`, firstDueAt, dueAt: new Date(welt.now).toISOString(),
+    freshnessWindow, firstDueAt, dueAt: new Date(welt.now).toISOString(),
     createdAt: new Date(welt.now).toISOString(), payload: { mandatsId: profil.id, tagesbetrieb: true }
   });
   for (const profil of [welt.profilA, welt.profilB]) {
@@ -258,12 +259,30 @@ async function main() {
   A.equal(narrativA?.versorgung?.zustand, "kein-bekannter-rueckstand",
     "Mandat A uebernimmt auch im Narrative-Handler nicht die Fehlversorgung von B");
   A.equal(narrativB?.versorgung?.zustand, "offen");
+  const altTag = require("../lib/helmut/briefing-frische").berlinTagKey(welt.now - 86400000);
   const veraltet = await SP.HANDLER.tenant_narrative(auftragFuer(welt.profilA,
-    new Date(welt.now - 86400000).toISOString()), narrativDeps(welt.profilA.id));
+    new Date(welt.now - 86400000).toISOString(), `${altTag}T00Z`), narrativDeps(welt.profilA.id));
   A.equal(veraltet.ok, true);
   A.equal(veraltet.grund, "narrativ-tagesauftrag-veraltet");
   await A.rejects(() => SP.HANDLER.tenant_narrative(auftragFuer(welt.profilA, "ungueltig"),
     narrativDeps(welt.profilA.id)), /narrativ-tagesauftrag-tag/);
+  await A.rejects(() => SP.HANDLER.tenant_narrative(auftragFuer(welt.profilA,
+    new Date(welt.now).toISOString(), "2026-12-16T00Z"), narrativDeps(welt.profilA.id)),
+  /narrativ-tagesauftrag-tag/);
+
+  // Alt-/Live-Einstieg ohne nachgewiesenen Tagesbetriebsauftrag: kein Stichtag,
+  // bestehende Zeitsemantik bleibt erhalten.
+  aufrufe.length = 0;
+  narrativAufrufe.length = 0;
+  const live = await SP.HANDLER.tenant_narrative({
+    ...auftragFuer(welt.profilA, new Date(welt.now - 86400000).toISOString(), `${altTag}T00Z`),
+    payload: { mandatsId: welt.profilA.id }
+  }, narrativDeps(welt.profilA.id));
+  A.equal(live.ok, true, "Alt-/Live-Einstieg bleibt ohne Tagesbetriebsbindung lauffaehig");
+  const liveCall = aufrufe.find(a => a.mandat === welt.profilA.id);
+  A.ok(liveCall);
+  A.equal(liveCall.hatQuellenBis, false, "Alt-/Live-Einstieg erhaelt keinen Tagesbetriebs-Stichtag");
+  A.equal(narrativAufrufe.find(a => a.id === welt.profilA.id)?.quellenBis, null);
 
   V.lese = echteLese;
   console.log("PASS Lage-Cron und Narrative lesen Quellenversorgung profilgebunden; globaler Aggregatcheck bleibt unveraendert");
