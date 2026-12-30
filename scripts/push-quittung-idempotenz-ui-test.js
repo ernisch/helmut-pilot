@@ -12,6 +12,8 @@ const original = {
   storage: {
     getPushEventByDedupeKey: storage.getPushEventByDedupeKey,
     savePushEvent: storage.savePushEvent,
+    reservePushEvent: storage.reservePushEvent,
+    completePushEvent: storage.completePushEvent,
     getPushSubscriptions: storage.getPushSubscriptions,
     removePushSubscription: storage.removePushSubscription
   },
@@ -28,13 +30,43 @@ process.env.VAPID_PUBLIC_KEY = Buffer.concat([Buffer.from([4]),
 process.env.VAPID_PRIVATE_KEY = vapidJwk.d;
 process.env.VAPID_SUBJECT = "mailto:push-test@example.invalid";
 
-let events = [], subscriptions = [], fetchCalls = 0, fetchStatus = 201, eventNr = 0;
+let events = [], subscriptions = [], fetchCalls = 0, fetchStatus = 201, eventNr = 0, completeFailure = null;
 storage.getPushEventByDedupeKey = async (politicianId, dedupeKey) =>
   events.find(event => event.politicianId === politicianId && event.dedupeKey === dedupeKey) || null;
 storage.savePushEvent = async event => {
   const entry = { id: `push-event-test-${++eventNr}`, createdAt: new Date().toISOString(), ...event };
   events.unshift(entry);
   return entry;
+};
+storage.reservePushEvent = async event => {
+  const vorhanden = event.dedupeKey
+    ? events.find(item => item.politicianId === event.politicianId && item.dedupeKey === event.dedupeKey)
+    : null;
+  if (vorhanden && (Number(vorhanden.delivered) > 0 || Number(vorhanden.failed) > 0 || vorhanden.skipped !== true))
+    return { ok: false, event: structuredClone(vorhanden) };
+  const id = vorhanden?.id || `push-event-test-${++eventNr}`;
+  const now = new Date().toISOString();
+  const beleg = { ...(vorhanden || {}), id, politicianId: event.politicianId,
+    dedupeKey: event.dedupeKey || "", type: event.type || "push", title: event.title, body: event.body,
+    createdAt: vorhanden?.createdAt || now, attemptedAt: now, delivered: 0, failed: 0,
+    skipped: false, reserved: true, reason: "", results: [] };
+  events = [beleg, ...events.filter(item => item.id !== id)];
+  return { ok: true, event: structuredClone(beleg) };
+};
+storage.completePushEvent = async (politicianId, eventId, patch = {}) => {
+  if (completeFailure) {
+    const error = new Error("synthetischer Abschlussfehler");
+    error.code = completeFailure;
+    throw error;
+  }
+  const index = events.findIndex(item => item.politicianId === politicianId && item.id === eventId);
+  if (index < 0) {
+    const error = new Error("Push-Versuchsbeleg nicht gefunden.");
+    error.code = "PUSH_EVENT_MISSING";
+    throw error;
+  }
+  events[index] = { ...events[index], ...patch, reserved: false, completedAt: new Date().toISOString() };
+  return structuredClone(events[index]);
 };
 storage.getPushSubscriptions = async politicianId => subscriptions.filter(s => s.politicianId === politicianId);
 storage.removePushSubscription = async (politicianId, endpoint) => {
@@ -60,6 +92,7 @@ const push = require("../lib/helmut/push");
 
 function zuruecksetzen() {
   events = []; subscriptions = []; fetchCalls = 0; fetchStatus = 201; eventNr = 0;
+  completeFailure = null;
   settings = { briefing: true, lage: true, radar: true, crisis: true, opportunity: true, statement: true };
 }
 
@@ -167,4 +200,36 @@ test("Synthetische Kohorte und ungueltige Ziele bleiben vor jedem Netzaufruf ges
     { type: "daily_briefing_ready", title: "Synthetisch", body: "Synthetischer Text" }, {});
   A.equal(zielGesperrt.ok, false);
   A.equal(fetchCalls, 0, "reserviertes Push-Ziel erreicht kein Netz");
+});
+
+test("Transport angenommen, Abschlussquittung fehlgeschlagen: naechster Aufruf sendet nicht erneut", async () => {
+  zuruecksetzen();
+  const politikerId = "real-mandat-06";
+  const payload = { type: "daily_briefing_ready", title: "Synthetisch", body: "Synthetischer Text", url: "/" };
+  const opts = { dedupeKey: "briefing-push:real-mandat-06:2026-12-30:daily_briefing_ready:abc" };
+  // Zuerst entsteht ein reiner Skip ohne Abo; danach wird ein Abo angelegt.
+  const skip = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.equal(skip.skipped, true);
+  const skipId = skip.event.id;
+  A.equal(events.length, 1);
+  subscriptions.push(abo(politikerId, "https://push.example.org/sub-06"));
+  completeFailure = "STORE_WRITE_CONFLICT";
+  const versand = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.equal(fetchCalls, 1, "genau ein Transportversuch");
+  A.equal(versand.ok, false, "nicht persistierte Quittung ist kein gemeldeter Erfolg");
+  A.equal(versand.reason, "push-quittung-nicht-persistiert");
+  A.equal(versand.transportOk, true);
+  A.equal(events.length, 1, "derselbe Beleg wird atomar vom Skip zum Versuch");
+  A.equal(events[0].id, skipId);
+  A.equal(events[0].skipped, false);
+  A.equal(events[0].reserved, true);
+  A.equal(events[0].delivered, 0);
+  // Neustart-/Folgeaufruf mit demselben Schluessel: kein zweiter Netzaufruf.
+  completeFailure = null;
+  const danach = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.deepEqual([danach.ok, danach.skipped], [false, true]);
+  A.match(danach.reason, /bereits versucht.*nicht bestaetigt/);
+  A.doesNotMatch(danach.reason, /bereits versendet/);
+  A.equal(fetchCalls, 1);
+  A.equal(events.length, 1);
 });

@@ -17,6 +17,8 @@ const original = {
   storage: {
     getPushEventByDedupeKey: storage.getPushEventByDedupeKey,
     savePushEvent: storage.savePushEvent,
+    reservePushEvent: storage.reservePushEvent,
+    completePushEvent: storage.completePushEvent,
     getPushSubscriptions: storage.getPushSubscriptions,
     removePushSubscription: storage.removePushSubscription
   },
@@ -33,7 +35,7 @@ process.env.VAPID_PUBLIC_KEY = Buffer.concat([Buffer.from([4]),
 process.env.VAPID_PRIVATE_KEY = vapidJwk.d;
 process.env.VAPID_SUBJECT = "mailto:push-abnahme@example.invalid";
 
-let events = [], subscriptions = [], fetchCalls = [], fetchStatus = 201, eventNr = 0;
+let events = [], subscriptions = [], fetchCalls = [], fetchStatus = 201, eventNr = 0, completeFailure = null;
 let settings = { briefing: true, lage: true, radar: true, crisis: true, opportunity: true, statement: true };
 storage.getPushEventByDedupeKey = async (politicianId, dedupeKey) =>
   events.find(event => event.politicianId === politicianId && event.dedupeKey === dedupeKey) || null;
@@ -41,6 +43,36 @@ storage.savePushEvent = async event => {
   const entry = { id: `push-event-abnahme-${++eventNr}`, createdAt: new Date().toISOString(), ...event };
   events.unshift(entry);
   return entry;
+};
+storage.reservePushEvent = async event => {
+  const vorhanden = event.dedupeKey
+    ? events.find(item => item.politicianId === event.politicianId && item.dedupeKey === event.dedupeKey)
+    : null;
+  if (vorhanden && (Number(vorhanden.delivered) > 0 || Number(vorhanden.failed) > 0 || vorhanden.skipped !== true))
+    return { ok: false, event: structuredClone(vorhanden) };
+  const id = vorhanden?.id || `push-event-abnahme-${++eventNr}`;
+  const now = new Date().toISOString();
+  const beleg = { ...(vorhanden || {}), id, politicianId: event.politicianId,
+    dedupeKey: event.dedupeKey || "", type: event.type || "push", title: event.title, body: event.body,
+    createdAt: vorhanden?.createdAt || now, attemptedAt: now, delivered: 0, failed: 0,
+    skipped: false, reserved: true, reason: "", results: [] };
+  events = [beleg, ...events.filter(item => item.id !== id)];
+  return { ok: true, event: structuredClone(beleg) };
+};
+storage.completePushEvent = async (politicianId, eventId, patch = {}) => {
+  if (completeFailure) {
+    const error = new Error("synthetischer Abschlussfehler");
+    error.code = completeFailure;
+    throw error;
+  }
+  const index = events.findIndex(item => item.politicianId === politicianId && item.id === eventId);
+  if (index < 0) {
+    const error = new Error("Push-Versuchsbeleg nicht gefunden.");
+    error.code = "PUSH_EVENT_MISSING";
+    throw error;
+  }
+  events[index] = { ...events[index], ...patch, reserved: false, completedAt: new Date().toISOString() };
+  return structuredClone(events[index]);
 };
 storage.getPushSubscriptions = async politicianId => subscriptions.filter(s => s.politicianId === politicianId);
 storage.removePushSubscription = async (politicianId, endpoint) => {
@@ -104,6 +136,7 @@ function entschluesseln(body, sub) {
 
 function zuruecksetzen() {
   events = []; subscriptions = []; fetchCalls = []; fetchStatus = 201; eventNr = 0;
+  completeFailure = null;
   settings = { briefing: true, lage: true, radar: true, crisis: true, opportunity: true, statement: true };
 }
 
@@ -155,7 +188,7 @@ function dienstWerkzeug() {
     zaehler: () => ({ focused, closed }) };
 }
 
-test("Reguläres Briefing löst genau einen verschlüsselten Push mit Mandats-/Briefingziel aus", async () => {
+test("Reguläres Briefing sendet einmal; Klick aus offenem Tab und Kaltstart öffnen das passende Briefing", async () => {
   zuruecksetzen();
   const politikerId = "real-mandat-01";
   const sub = abo(politikerId);
@@ -369,7 +402,27 @@ function ladeClientDouble() {
     ensurePush: opts => ensurePushSubscription(opts),
     supported: () => browserPushSupported(),
     permission: () => pushPermissionState(),
-    config: () => pushConfig
+    config: () => pushConfig,
+    boot: async (cfg) => {
+      const result = { fetched: [], renders: [], login: 0, noMandate: 0 };
+      fetchAuthState = async () => cfg.auth;
+      renderLogin = () => { result.login += 1; };
+      renderNoMandateState = () => { result.noMandate += 1; };
+      fetchWithTimeout = async (url, options) => {
+        result.fetched.push({ url: String(url), method: options?.method || "GET" });
+        if (String(url).startsWith("/api/app/start"))
+          return { ok: true, status: 200, json: async () => cfg.start };
+        throw new Error("unerwarteter Abruf " + url);
+      };
+      render = () => { result.renders.push({ id: profile?.id || null, view: currentView }); };
+      ensureViewData = async () => {};
+      loadParliament = async () => {};
+      showToast = () => {};
+      clearCachedStartPayload = () => {};
+      await loadBriefing({ readOnly: true });
+      result.state = { activePoliticianId, currentView, privateAccess, profileId: profile?.id || null };
+      return result;
+    }
   };`;
   const calls = [], storageMap = new Map();
   let notificationPermission = "granted", requestPermissionResult = "granted", permissionRequests = 0;
@@ -534,6 +587,41 @@ test("Klickziel bindet Mandat und Ansicht: nur freigegebenes Mandat, Briefing-Ta
   client.storageMap.set("helmut:view", "radar");
   api.restoreView();
   A.equal(api.view(), "radar");
+  api.setSearch("?politicianId=mandat-b&view=radar");
+  client.storageMap.set("helmut:view", "office");
+  api.restoreView();
+  A.equal(api.view(), "office", "keine allgemeine View-Freischaltung ueber ?view=");
+});
+
+test("Push-Link: Kaltstart ohne Sitzung oeffnet keinen Zugriff; fremdes Mandat bleibt gesperrt", async () => {
+  const ohneSitzung = ladeClientDouble();
+  ohneSitzung.api.setSearch("?politicianId=mandat-b&view=helmut");
+  const anonym = await ohneSitzung.api.boot({ auth: { authenticated: false }, start: null });
+  A.equal(anonym.login, 1, "Loginansicht statt Briefing");
+  A.equal(anonym.fetched.some(f => f.url.includes("/api/app/start")), false);
+  A.equal(anonym.state.privateAccess, false);
+  A.equal(anonym.state.profileId, null);
+  A.equal(anonym.renders.length, 0, "kein Briefing gerendert");
+
+  const fremd = ladeClientDouble();
+  fremd.api.setSearch("?politicianId=mandat-b&view=helmut");
+  const startA = { profile: { id: "mandat-a", fullName: "Mandat A" },
+    briefing: { items: [], currentHelmutState: {} }, tasks: [], notes: [] };
+  const antwort = await fremd.api.boot({
+    auth: { authenticated: true, user: { id: "u-referent", role: "referent" },
+      profiles: [{ id: "mandat-a", name: "Mandat A" }], allowedPoliticians: ["mandat-a"] },
+    start: startA
+  });
+  const startAufruf = antwort.fetched.find(f => f.url.startsWith("/api/app/start"));
+  A.ok(startAufruf, "Startabruf fehlt");
+  const scope = new URL(startAufruf.url, "https://app.example.test").searchParams;
+  A.equal(scope.get("politicianId"), "mandat-a", "fremdes Mandat wird nicht angefragt");
+  A.equal(scope.get("politicianId") === "mandat-b", false);
+  A.equal(antwort.state.profileId, "mandat-a");
+  A.equal(antwort.state.privateAccess, true);
+  A.equal(antwort.state.currentView, "helmut", "Deep-Link oeffnet den Briefing-Tab");
+  A.equal(antwort.renders.at(-1).id, "mandat-a");
+  A.equal(antwort.renders.at(-1).view, "helmut");
 });
 
 after(() => {
