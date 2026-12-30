@@ -421,6 +421,62 @@ test("Teilstand löst keinen Push aus; vollständiges Paket sendet auch bei Wied
   A.equal(rTeil.response.results[0].pushReason, "morgenpaket-unvollstaendig");
 });
 
+test("Lage-Cron bucht Push-Persistenzfehler als Fehlschlag und nennt den echten Grund", async () => {
+  zuruecksetzen();
+  const F = require("../lib/helmut/cron-fairness");
+  const T = require("../lib/helmut/tenant-context");
+  const serverPath = path.join(ROOT, "server.js"), source = fs.readFileSync(serverPath, "utf8");
+  const start = source.indexOf('  if (url.pathname === "/api/cron/lage-check") {');
+  const end = source.indexOf('  if (url.pathname === "/api/cron/lage-briefing") {', start);
+  const ws = source.indexOf("async function runCronForTenants("), we = source.indexOf("\n}\n", ws) + 3;
+  A.ok(start > 0 && end > start && ws > 0 && we > ws);
+  const script = new vm.Script(source.slice(ws, we) + "\n(async () => {\n" + source.slice(start, end) + "\n})()");
+  const clone = value => structuredClone(value);
+  const clean = value => JSON.parse(JSON.stringify(value));
+  const profile = { id: "real-mandat-lage", committees: ["Bildung"] };
+  subscriptions.push(abo(profile.id).entry);
+  completeFailure = "STORE_WRITE_CONFLICT";
+  let now = Date.parse("2026-09-17T08:00:00Z");
+  class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
+  const saved = { fairness: {} };
+  const context = vm.createContext({
+    require: createRequire(serverPath), Date: Clock, console: { log() {}, warn() {}, error() {} },
+    releaseWartung: require("../lib/helmut/release-wartung"),
+    request: {}, response: {}, url: new URL("http://localhost/api/cron/lage-check"),
+    authorizeCron: () => true, handleAsync: (_r, fn) => fn(), withTimeout: p => p,
+    helmutRunId: () => "lage-push-persistenz",
+    istPushPersistenzfehler: push.istPushPersistenzfehler,
+    tenantContext: { resolveCronTenants: () => T.resolveCronTenants({ listProfiles: async () => [profile] }) },
+    activeProfile: async () => profile,
+    validateProfile: p => ({ disabled: !T.isActiveMandate(p) }),
+    runLageCheck: async () => ({ status: "changed", topChange: { title: "Synthetische Lage", url: "https://example.test/lage" } }),
+    runGeteilteLageErfassung: async () => null,
+    sendLageChangePush: (lageCheck, p) => push.sendLageChangePush(lageCheck, p),
+    markiereAeusseresCronTimeout: async () => ({ ok: true }),
+    cronFairness: { ...F, fairnessEnabled: () => true,
+      runTenantsFairly: args => F.runTenantsFairly({ ...args, now: () => now }) },
+    readCronFairnessState: async () => ({ ok: true, state: clone(saved.fairness) }),
+    saveCronFairnessState: async patch => { saved.fairness = F.mergeState(saved.fairness, clean(patch), { nowMs: now });
+      return { ok: true, state: clone(saved.fairness) }; },
+    accounts: { recordSystemError: async () => {} },
+    speicherSchutz: { VERTAGUNGSGRUND: "speicherdruck", pruefe: () => ({ erlaubt: true, vertagen: false, grund: "speicher-frei" }) },
+    helmutExecLocation: () => "local"
+  });
+  const antwort = clean(await script.runInContext(context));
+  completeFailure = null;
+  A.equal(fetchCalls.length, 1, "genau ein Transportversuch");
+  A.equal(antwort.results.length, 1);
+  A.equal(antwort.results[0].ok, false);
+  A.equal(antwort.results[0].bounded, true);
+  A.equal(antwort.results[0].reason, "push-quittung-nicht-persistiert");
+  A.notEqual(antwort.results[0].reason, "push-timeout");
+  const eintrag = F.entryOf(saved.fairness, "lage-check", profile.id);
+  A.equal(eintrag.status, F.STATUS_FEHLER, "Fairness bucht das Mandat als fehlgeschlagen");
+  A.equal(eintrag.erfolge, 0);
+  A.equal(eintrag.letzterErfolgAt, null);
+  A.equal(eintrag.fehlerSerie, 1);
+});
+
 function ladeClientDouble() {
   let code = fs.readFileSync(path.join(ROOT, "client.js"), "utf8");
   code = code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");

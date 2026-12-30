@@ -2259,10 +2259,11 @@ async function handleRequest(request, response) {
         // Buchfuehrung wird er hier als Fehler ausgewiesen statt als Erfolg gebucht.
         const lageTimeout = Boolean(lageCheck && lageCheck.bounded === true);
         const pushTimeout = Boolean(push && push.ok === false && push.reason === "push-timeout");
+        const pushPersistenzfehler = istPushPersistenzfehler(push);
         return {
           lageCheck,
           push,
-          ...(lageTimeout || pushTimeout ? { ok: false, bounded: true, reason: lageTimeout ? (lageCheck.reason || "lage-check-timeout") : "push-timeout" } : {})
+          ...(lageTimeout || pushTimeout || pushPersistenzfehler ? { ok: false, bounded: true, reason: lageTimeout ? (lageCheck.reason || "lage-check-timeout") : pushTimeout ? "push-timeout" : (push.reason || "push-nicht-persistiert") } : {})
         };
       }, {
         deadlineMs: 240000,
