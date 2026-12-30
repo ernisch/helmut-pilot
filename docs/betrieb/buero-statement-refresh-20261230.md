@@ -5,7 +5,8 @@ PR [#1898](https://github.com/ernisch/helmut-pilot/pull/1898), Code-Commits
 `30c6c348338cf3094a5afdb97f8aee07d11d5619` und
 `c446ffbb935228144eed67f12eaba110a3de7b51` sowie
 `7c82852b8f9f12838bba2828e6199689054d6b80` und
-`db13f542574dae784a53cd43efd35d7477e357bc`, Basis `origin/main 3c0731b6f`.
+`db13f542574dae784a53cd43efd35d7477e357bc` und
+`9cccf53f81a38cdd6f5bc5730146fb2d6e6f3071`, Basis `origin/main 3c0731b6f`.
 Rein lokale, synthetische Prüfung; keine Produktionsdaten, keine echten
 Konten, keine Modellaufrufe, kein Deploy.
 
@@ -63,6 +64,12 @@ eindeutiger Meldung ohne POST abgesichert.
   Detailrenderer zeigt für diesen Fall nur den Verfügbarkeitshinweis und den
   Rückweg, ohne entfernte Quellen, Formatwahl oder wirkungslosen
   Wiederholungsbutton.
+- `client.js`: Die Bindung des Eintrags wird je Entwurfsfehler festgehalten.
+  Eine serverseitige Ablehnung (`anlass-nicht-verfuegbar`) bleibt für die
+  aktuell angezeigte Quellenfassung erhalten, auch wenn der Eintrag noch in
+  `officeTopicPool` steht. Der Renderer löscht den Fehler erst bei gültigem
+  Entwurf oder nach bestätigter Aktualisierung des Eintrags (geänderte Bindung);
+  ein weiterer POST für dieselbe veraltete Fassung wird verhindert.
 - `client.js`: Die Formatwahl löst auch bei inzwischen fehlender Quellenbasis
   die gewählte Auswahl auf und zeigt die eindeutige Meldung „Zu diesem Thema
   gibt es noch zu wenig Quellentext für einen Entwurf.“ (oder „nicht mehr
@@ -102,19 +109,25 @@ Rot vor Fix (unveränderter Ausgangsclient `3c0731b6f` mit den neuen Tests):
   25 s), der mobile Chromiumfall „removed occasion after error shows only
   availability hint and back path“ sowie der Desktopfall „refresh adopts
   mandate B and clears running office state“.
+- Auf dem vorherigen PR-Kopf `1d93788e1` scheitert der neue Browserfall
+  „server rejection for displayed source state stays visible without retry“:
+  Der Renderer löscht die Ablehnung beim Treffer in `allCards`, die Meldung
+  verschwindet und „Statement erstellen“ bietet einen weiteren POST an.
 
 Grün nach Fix:
 
 - Büro-Antwortzeit: 36/36 Gruppen (virtuelle Zeit, synthetische Fetch-Antworten).
-- Büro-Browserbindung: 380 PASS, 0 FAIL über Desktop 1440, Mobil 390 und
+- Büro-Browserbindung: 392 PASS, 0 FAIL über Desktop 1440, Mobil 390 und
   Mobil 360, einschließlich Refresh vor dem Dispatch und während des POST,
   vor dem Tap gestartetem Refresh, gültigem Entwurf über Refresh,
   unzureichender Quelle, entfernter Auswahl, Formatverlust, abgelaufener
   Sitzung, Logout im zweiten Tab während laufendem POST (keine Freigabe vor
   Sitzungsprüfung), entferntem Anlass nach Fehler (nur Hinweis und Rückweg),
   Mandatswechsel während laufendem POST (Mandat B sofort nutzbar), genau einem
-  POST für den geeigneten Anlass und null zusätzlichen Modellaufrufen bei
-  gesperrten/abgelaufenen Fällen.
+  POST für den geeigneten Anlass, erhaltener serverseitiger Ablehnung bei
+  unverändertem Pool-Eintrag ohne zweiten POST, Freigabe erst nach bestätigter
+  Aktualisierung und null zusätzlichen Modellaufrufen bei gesperrten oder
+  abgelaufenen Fällen.
 - Angrenzend: Büro-Ehrlichkeit 88/88, Kosten-Limits 20/20,
   Hintergrund-Refresh-Ehrlichkeit 16/16 (VM-Fixture um Standard-Web-API
   `AbortController` ergänzt), OP-03-Bürobeleg grün; die 25 VM-/Client-Suiten
