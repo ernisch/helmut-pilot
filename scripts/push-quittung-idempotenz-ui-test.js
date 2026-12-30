@@ -1,0 +1,170 @@
+"use strict";
+// Briefing-Push mit synthetischem Transport-Stub: Quittung, Idempotenz und
+// Schutz vor unzulaessigem Versand. Kein Netz, keine Produktion, keine echten
+// Zugangsdaten. Der Stub ersetzt Speicher und fetch vollstaendig.
+const A = require("node:assert/strict");
+const crypto = require("node:crypto");
+const { test, after } = require("node:test");
+
+const storage = require("../lib/helmut/storage");
+const accounts = require("../lib/helmut/accounts");
+const original = {
+  storage: {
+    getPushEventByDedupeKey: storage.getPushEventByDedupeKey,
+    savePushEvent: storage.savePushEvent,
+    getPushSubscriptions: storage.getPushSubscriptions,
+    removePushSubscription: storage.removePushSubscription
+  },
+  accounts: { getNotificationSettings: accounts.getNotificationSettings },
+  fetch: globalThis.fetch,
+  env: { VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
+    VAPID_SUBJECT: process.env.VAPID_SUBJECT }
+};
+
+const vapid = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+const vapidJwk = vapid.privateKey.export({ format: "jwk" });
+process.env.VAPID_PUBLIC_KEY = Buffer.concat([Buffer.from([4]),
+  Buffer.from(vapidJwk.x, "base64url"), Buffer.from(vapidJwk.y, "base64url")]).toString("base64url");
+process.env.VAPID_PRIVATE_KEY = vapidJwk.d;
+process.env.VAPID_SUBJECT = "mailto:push-test@example.invalid";
+
+let events = [], subscriptions = [], fetchCalls = 0, fetchStatus = 201, eventNr = 0;
+storage.getPushEventByDedupeKey = async (politicianId, dedupeKey) =>
+  events.find(event => event.politicianId === politicianId && event.dedupeKey === dedupeKey) || null;
+storage.savePushEvent = async event => {
+  const entry = { id: `push-event-test-${++eventNr}`, createdAt: new Date().toISOString(), ...event };
+  events.unshift(entry);
+  return entry;
+};
+storage.getPushSubscriptions = async politicianId => subscriptions.filter(s => s.politicianId === politicianId);
+storage.removePushSubscription = async (politicianId, endpoint) => {
+  const before = subscriptions.length;
+  subscriptions = subscriptions.filter(s => !(s.politicianId === politicianId && s.endpoint === endpoint));
+  return { removed: before - subscriptions.length };
+};
+let settings = { briefing: true, lage: true, radar: true, crisis: true, opportunity: true, statement: true };
+accounts.getNotificationSettings = async () => settings;
+globalThis.fetch = async () => {
+  fetchCalls += 1;
+  return { ok: fetchStatus >= 200 && fetchStatus < 300, status: fetchStatus, text: async () => "stub-fehler" };
+};
+
+function abo(politicianId, endpoint) {
+  const ecdh = crypto.createECDH("prime256v1");
+  ecdh.generateKeys();
+  return { politicianId, endpoint, active: true, subscription: { endpoint,
+    keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: crypto.randomBytes(16).toString("base64url") } } };
+}
+
+const push = require("../lib/helmut/push");
+
+function zuruecksetzen() {
+  events = []; subscriptions = []; fetchCalls = 0; fetchStatus = 201; eventNr = 0;
+  settings = { briefing: true, lage: true, radar: true, crisis: true, opportunity: true, statement: true };
+}
+
+after(() => {
+  Object.assign(storage, original.storage);
+  Object.assign(accounts, original.accounts);
+  globalThis.fetch = original.fetch;
+  for (const [key, value] of Object.entries(original.env)) {
+    if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+});
+
+test("Erfolgreicher Versand erzeugt genau eine Quittung und genau einen Netzaufruf", async () => {
+  zuruecksetzen();
+  const politikerId = "real-mandat-01";
+  subscriptions.push(abo(politikerId, "https://push.example.org/sub-01"));
+  const payload = { type: "reaction_recommended", title: "Synthetisch", body: "Synthetischer Text", url: "/" };
+  const opts = { dedupeKey: "briefing-push:real-mandat-01:2026-12-30:reaction_recommended:abc" };
+  const erste = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.equal(erste.ok, true);
+  A.equal(erste.event.delivered, 1);
+  A.equal(erste.event.failed, 0);
+  A.equal(fetchCalls, 1);
+  const zweite = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.deepEqual([zweite.ok, zweite.skipped], [true, true]);
+  A.equal(zweite.reason, "Push wurde bereits versendet.");
+  A.equal(fetchCalls, 1, "Wiederholung darf nicht erneut senden");
+  A.equal(events.length, 1);
+});
+
+test("Fehlgeschlagener Versand wird nicht als versendet quittiert und nicht doppelt gesendet", async () => {
+  zuruecksetzen();
+  fetchStatus = 500;
+  const politikerId = "real-mandat-02";
+  subscriptions.push(abo(politikerId, "https://push.example.org/sub-02"));
+  const payload = { type: "daily_briefing_ready", title: "Synthetisch", body: "Synthetischer Text", url: "/" };
+  const opts = { dedupeKey: "briefing-push:real-mandat-02:2026-12-30:daily_briefing_ready:abc" };
+  const erste = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.equal(erste.ok, false);
+  A.equal(erste.event.delivered, 0);
+  A.equal(erste.event.failed, 1);
+  const zweite = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.equal(zweite.ok, false, "ein Fehlversuch ist kein Erfolg");
+  A.equal(zweite.skipped, true);
+  A.match(zweite.reason, /bereits versucht.*nicht bestaetigt/);
+  A.doesNotMatch(zweite.reason, /bereits versendet/);
+  A.equal(fetchCalls, 1, "kein automatischer zweiter Versuch bei unklarem Ausgang");
+  A.equal(events.length, 1);
+});
+
+test("Skip ohne Abo erzeugt keine doppelte Zeile und blockiert einen spaeteren echten Versand nicht", async () => {
+  zuruecksetzen();
+  const politikerId = "real-mandat-03";
+  const payload = { type: "daily_briefing_ready", title: "Synthetisch", body: "Synthetischer Text", url: "/" };
+  const opts = { dedupeKey: "briefing-push:real-mandat-03:2026-12-30:daily_briefing_ready:abc" };
+  const leer1 = await push.sendPushToPolitician(politikerId, payload, opts);
+  const leer2 = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.equal(leer1.skipped, true);
+  A.equal(leer2.skipped, true);
+  A.equal(leer2.reason, "Keine Push-Abonnements vorhanden.");
+  A.equal(events.length, 1, "wiederholter Skip ohne Versuch legt keine zweite Zeile an");
+  A.equal(fetchCalls, 0);
+  subscriptions.push(abo(politikerId, "https://push.example.org/sub-03"));
+  const echt = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.equal(echt.ok, true);
+  A.equal(echt.event.delivered, 1);
+  A.equal(fetchCalls, 1, "der erste echte Versuch wird nicht als Wiederholung verworfen");
+  const danach = await push.sendPushToPolitician(politikerId, payload, opts);
+  A.deepEqual([danach.ok, danach.skipped], [true, true]);
+  A.equal(danach.reason, "Push wurde bereits versendet.");
+  A.equal(fetchCalls, 1);
+});
+
+test("Briefing-Push respektiert deaktivierte Benachrichtigungen und sendet je Tag einmal", async () => {
+  zuruecksetzen();
+  const politikerId = "real-mandat-04";
+  subscriptions.push(abo(politikerId, "https://push.example.org/sub-04"));
+  const briefing = { available: true, items: [{ id: "vg-synthetisch", title: "Synthetischer Vorgang" }] };
+  settings.briefing = false;
+  const aus = await push.sendBriefingReadyPush(briefing, { id: politikerId });
+  A.equal(aus.skipped, true);
+  A.match(aus.reason, /deaktiviert/);
+  A.equal(fetchCalls, 0);
+  settings.briefing = true;
+  const erste = await push.sendBriefingReadyPush(briefing, { id: politikerId });
+  A.equal(erste.ok, true);
+  A.equal(erste.event.delivered, 1);
+  const zweite = await push.sendBriefingReadyPush(briefing, { id: politikerId });
+  A.deepEqual([zweite.ok, zweite.skipped], [true, true]);
+  A.equal(zweite.reason, "Push wurde bereits versendet.");
+  A.equal(fetchCalls, 1);
+});
+
+test("Synthetische Kohorte und ungueltige Ziele bleiben vor jedem Netzaufruf gesperrt", async () => {
+  zuruecksetzen();
+  const gesperrt = await push.sendPushToPolitician("test-mdb-synthetisch",
+    { type: "daily_briefing_ready", title: "Synthetisch", body: "Synthetischer Text" },
+    { dedupeKey: "briefing-push:test-mdb-synthetisch:2026-12-30:daily_briefing_ready:abc" });
+  A.deepEqual([gesperrt.ok, gesperrt.skipped, gesperrt.gesperrt], [false, true, true]);
+  A.equal(gesperrt.reason, "synthetische-kohorte-gesperrt");
+  A.equal(fetchCalls, 0);
+  const politikerId = "real-mandat-05";
+  subscriptions.push(abo(politikerId, "https://push.invalid/sub-05"));
+  const zielGesperrt = await push.sendPushToPolitician(politikerId,
+    { type: "daily_briefing_ready", title: "Synthetisch", body: "Synthetischer Text" }, {});
+  A.equal(zielGesperrt.ok, false);
+  A.equal(fetchCalls, 0, "reserviertes Push-Ziel erreicht kein Netz");
+});
