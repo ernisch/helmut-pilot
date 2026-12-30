@@ -1,9 +1,15 @@
 "use strict";
 // Nur für Tests, die Abrufablauf und Quellenplan prüfen, nicht die Rechte. Der echte Netzabruf (`pruefeAbruf`) bleibt gesperrt.
 // Rückgabe stellt die echte Rechteliste wieder her.
-module.exports = function quellenrechteOffen() {
-  const Q = require("../../lib/helmut/quellenrechte"), { recht, quelleGesperrt } = Q;
+// `simuliertesNetz` öffnet auch den Abruf. Das ist nur dem Quellenprüfstand erlaubt: Dort beantwortet ein
+// lokaler Ersatz jede Anfrage, und die Netzsperre des Betriebssystems lässt nichts nach außen.
+module.exports = function quellenrechteOffen({ simuliertesNetz = false } = {}) {
+  const Q = require("../../lib/helmut/quellenrechte"), { recht, quelleGesperrt, pruefeAbruf } = Q;
+  if (simuliertesNetz) {
+    if (process.env.HELMUT_LOKALER_SCHUTZ !== "aktiv") throw new Error("Simuliertes Netz nur unter scripts/lokal.js");
+    Q.pruefeAbruf = () => Q.recht();
+  }
   Q.recht = () => ({ nutzung: "frei", grund: "Testfall", schluessel: "test" });
   Q.quelleGesperrt = () => null;
-  return () => Object.assign(Q, { recht, quelleGesperrt });
+  return () => Object.assign(Q, { recht, quelleGesperrt, pruefeAbruf });
 };

@@ -89,6 +89,11 @@ const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name);
     const quelle = v1Sources.find(s => s.id === "bundestag");
     const r = await P.HANDLER.source_fetch({ id: "alt", payload: { art: "geteilt", quelle } }, { crawlAllSources: async () => { throw new Error("kein Abruf erlaubt"); } }, {});
     A.equal(r.grund, "quellenrechte-pausiert");
+    // Suchen für ein Mandat stehen nicht im Katalog.
+    const suche = "https://news.google.com/rss/search?q=%22Mara%20Beispiel%22%20when%3A7d";
+    const m = await P.HANDLER.source_fetch({ id: "alt-2", payload: { art: "geteilt", quelle: { id: "fixture-suche", crawlMethod: "googlenews", url: suche, rssUrl: suche, rssUrls: [suche] } } },
+      { crawlAllSources: async () => { throw new Error("kein Abruf erlaubt"); } }, {});
+    A.equal(m.grund, "quellenrechte-pausiert");
   });
   await test("Der PARDOK-Abruf prüft Rechte vor dem Netz", async () => {
     for (const url of ["https://www.parlamentsdokumentation.brandenburg.de/a.xml", "https://news.google.com/rss"]) await A.rejects(C.fetchPardokText(url), /quellenrechte-gesperrt/);

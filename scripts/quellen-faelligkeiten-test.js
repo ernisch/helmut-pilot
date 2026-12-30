@@ -195,11 +195,16 @@ async function main() {
         abrufe.push(url); return { body: "<rss><channel></channel></rss>" };
       } }) };
     const lauf = () => P.HANDLER.source_fetch(job, deps, { auftragsDeadlineMs: jetzt + 120000 });
+    // Mit den echten Rechten endet der alte Suchauftrag ohne Abruf. Der Ablauf darunter prüft nur die Planbindung.
+    A.equal((await lauf()).grund, "quellenrechte-pausiert");
+    A.deepEqual(abrufe, []);
+    const zurueck = require("./fixtures/quellenrechte-offen")();
     A.equal((await lauf()).abrufErgebnis.art, "keine-funde");
     A.deepEqual(abrufe, [feed]);
     A.equal(job.payload.quelle.url, alt.url);
     neu.url = neu.rssUrl = `${feed}-anders`;
     A.equal((await lauf()).grund, "quellenbedarf-nicht-mehr-bestaetigt");
+    zurueck();
     A.deepEqual(abrufe, [feed]);
     const fehlerAbrufe = [];
     const fehler = await crawlAllSources([{ ...alt, url: feed }], { fetchUrl: async url => {
@@ -289,7 +294,9 @@ async function main() {
       tenantId: null, payload: { art: "geteilt", quelle: neu } }]);
     const abrufe = [];
     f.deps.crawlAllSources = async sources => { abrufe.push(...sources); return { results: [{ ok: true, status: "empty", items: [] }] }; };
+    const zurueck = require("./fixtures/quellenrechte-offen")(); // Hier zählt nur die Planbindung, nicht die Rechte.
     const r = await f.ausfuehren(60000);
+    zurueck();
     A.equal(r.ausgang, "erledigt"); A.equal(f.abschluesse.length, 1); A.equal(f.abschluesse[0].ok, true);
     A.equal(abrufe.length, 1); A.equal(abrufe[0].url, feed); A.equal(abrufe[0].rssUrl, feed);
     A.equal(f.queue._zeilen.get(f.id).payload.quelle.url, "https://news.google.com/search?q=fixture-alt");

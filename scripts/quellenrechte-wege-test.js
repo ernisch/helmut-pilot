@@ -68,5 +68,15 @@ async function rufeAb(weg) {
     A(gesperrt.length >= 2 && gesperrt.some(p => p.id === "rp-alt"));
     for (const p of gesperrt) A.match(p.grund, /^quellenrechte-gesperrt: /);
   });
+  await test("Fehlt durch die Sperre ein Pflichtbereich, nennt ihn das Briefing als Lücke", () => {
+    const modell = require("../lib/helmut/quellenarchitektur").buildFullModel(), frei = new Set(WEGE.bleibend.map(w => w[0]));
+    const bereiche = require("../lib/helmut/morgen-abdeckung").planFuerMandat({ parliamentType: "Bundestag", state: "Niedersachsen", committees: ["Arbeit und Soziales"] }, {
+      ...modell, packages: modell.packages.map(p => ({ ...p, status: "active" })),
+      retrievalPaths: modell.retrievalPaths.map(p => ({ ...p, status: frei.has(p.id) ? "healthy" : "paused", activation_mode: frei.has(p.id) ? "auto" : "manual" }))
+    });
+    const leer = bereiche.filter(b => !b.pfade.length).map(b => b.name);
+    for (const name of ["Parlamentsmeldungen (Bund Basis)", "Plenartagesordnungen (Bund Basis)", "Sitzungskalender (Bund Basis)"]) A(leer.includes(name), name);
+    A(!leer.includes("Parlamentarische Vorgänge und Drucksachen (Bund Basis)"), "DIP deckt die Drucksachen ab");
+  });
   console.log(`${n}/${n} bestanden`);
 })().catch(e => { console.error("FAIL", e); process.exit(1); });

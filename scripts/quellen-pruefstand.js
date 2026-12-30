@@ -10,6 +10,9 @@ const http = require("node:http");
 const { performance } = require("node:perf_hooks");
 const { Worker } = require("node:worker_threads");
 const schutz = require("./lokaler-netzschutz");
+// Der Prüfstand prüft Abruf, Warteschlange und Ausgabe mit erfundenen Antworten, nicht die Nutzungsrechte.
+// Vor dem ersten Katalogzugriff, sonst wären die gesperrten Wege schon pausiert.
+require("./fixtures/quellenrechte-offen")({ simuliertesNetz: true });
 const stoerungen = require("./lokal-umgebung/stoerungen");
 const { erstelleBericht, formatiereBericht, formatiereSiebentage } = require("./quellen-pruefstand-bericht");
 const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");

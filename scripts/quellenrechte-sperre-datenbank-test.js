@@ -42,9 +42,10 @@ const BESTAND = [
   google("rp-schon-archiviert", "%22x%22", { status: "archived" }),
   google("rp-fixture-a-news", "%22Mara%20Beispiel%22", { represents_type: "person" }),
   google("rp-fixture-b-news", `%22${encodeURIComponent("Özlem Beispiel-Ärmel")}%22`, { represents_type: "person" }),
-  google("rp-fixture-c-news", "%22Jörg%20Beispiel%22")
+  google("rp-fixture-c-news", "%22Jörg%20Beispiel%22"),
+  google("rp-fixture-e-news", "%22Nora%20Beispiel%22%20when%3A7d")
 ];
-const PERSONEN = ["rp-fixture-a-news", "rp-fixture-b-news", "rp-fixture-c-news"];
+const PERSONEN = ["rp-fixture-a-news", "rp-fixture-b-news", "rp-fixture-c-news", "rp-fixture-e-news"];
 const SPALTEN = ["id", "publisher_id", "method", "url", "query", "parser", "status", "activation_mode", "represents_type"];
 const fuege = w => `insert into public.retrieval_paths (${SPALTEN.join(",")}) values (${SPALTEN.map(s => lit(w[s])).join(",")});`;
 const stand = db => JSON.parse(psql(db, `select json_object_agg(id, to_jsonb(r) - 'created_at' - 'updated_at') from public.retrieval_paths r;`));
@@ -91,13 +92,17 @@ function main() {
     check("Personensuche wechselt mit gleichem Namen zu GDELT, auch mit Umlaut am Anfang", () => {
       for (const id of PERSONEN) {
         A.equal(nachher[id].publisher_id, "aggregator-gdelt"); A.equal(nachher[id].method, "rss"); A.equal(nachher[id].status, "needs_review");
-        A.equal(new URL(nachher[id].url).searchParams.get("q"), new URL(vorher[id].url).searchParams.get("q"), id);
+        A.equal(new URL(nachher[id].url).searchParams.get("q"), new URL(vorher[id].url).searchParams.get("q").replace(/ when:7d$/, ""), id);
         A.equal(recht(nachher[id].url).nutzung, "frei");
       }
     });
     check("Vorwerte sind für Kunden nicht lesbar", () => {
       A.equal(psql(haupt, "select relrowsecurity from pg_class where oid = 'public.quellenrechte_sperre_20261230'::regclass;"), "t");
       A.equal(psql(haupt, "select has_table_privilege('anon', 'public.quellenrechte_sperre_20261230', 'select') or has_table_privilege('authenticated', 'public.quellenrechte_sperre_20261230', 'select');"), "f");
+    });
+    check("Eine zweite Anwendung scheitert und ändert nichts", () => {
+      A.throws(() => psql(haupt, lies(NAME)), error => /already exists/.test(String(error.stderr)));
+      A.deepEqual(stand(haupt), nachher);
     });
     check("Mit dem Personenweg verschwindet auch sein Vorwert", () => {
       psql(haupt, "delete from public.retrieval_paths where id = 'rp-fixture-c-news';");
@@ -116,6 +121,11 @@ function main() {
     check("Eine nicht umstellbare Personensuche bricht alles ab, ohne Spuren", () => {
       A.throws(() => psql(abbruch, lies(NAME)), error => /personensuche-nicht-umgestellt/.test(String(error.stderr)));
       A.deepEqual(stand(abbruch), davor); A(fehlt(abbruch));
+    });
+    check("Ein geprüfter Weg mit fremder Adresse wird pausiert", () => {
+      psql(abbruch, "delete from public.retrieval_paths where id = 'rp-fixture-d-news'; update public.retrieval_paths set url = 'https://www.unbekannte-zeitung.de/feed' where id = 'rp-fach-dji-rss';");
+      psql(abbruch, lies(NAME));
+      A.equal(stand(abbruch)["rp-fach-dji-rss"].status, "paused");
     });
     console.log(`PASS ${pass}  FAIL 0`);
   } finally {

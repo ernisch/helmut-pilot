@@ -43,12 +43,12 @@ where r.status not in ('paused', 'archived')
     and f.host = regexp_replace(substring(lower(r.url) from '^https?://([^/:?#]+)'), '^www\.', ''));
 
 -- Personensuche: gleicher Name, neue Suchadresse. Erlaubt ist genau ein Name in Anführungszeichen (%22),
--- auch mit Umlaut an erster Stelle.
+-- auch mit Umlaut an erster Stelle. Ein angehängtes Zeitfenster (when:7d) entfällt, GDELT hat ein eigenes.
 update public.retrieval_paths r
 set publisher_id = 'aggregator-gdelt', method = 'rss', parser = 'rss-regex',
     url = 'https://data.gdeltproject.org/gdeltv3/gal/?q=' || n.name
 from (
-  select p.id, substring(p.url from '^https://news\.google\.com/rss/search\?(?:[^#]*&)?q=(%22(?:[^&#%]|%(?:[013-9A-Fa-f][0-9A-Fa-f]|2[013-9A-Fa-f]))+%22)(?:&|$)') as name
+  select p.id, substring(p.url from '^https://news\.google\.com/rss/search\?(?:[^#]*&)?q=(%22(?:[^&#%]|%(?:[013-9A-Fa-f][0-9A-Fa-f]|2[013-9A-Fa-f]))+%22)(?:(?:%20|\+)when(?:%3[Aa]|:)[0-9]+d)?(?:&|$)') as name
   from public.quellenrechte_sperre_20261230 s join public.retrieval_paths p on p.id = s.path_id
   where p.id ~ '^rp-.+-news$'
 ) n
