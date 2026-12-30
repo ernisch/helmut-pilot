@@ -309,6 +309,16 @@ function restorePersistedView() {
       currentView = "admin";
       return;
     }
+    // Explizites Ziel aus einem Push-Klick (z.B. ?view=helmut fuer den Briefing-Tab).
+    // Nur bekannte Ansichten und nur innerhalb der bestehenden Rollengrenzen.
+    const requestedView = String(new URLSearchParams(location.search).get("view") || "").trim();
+    if (VIEW_PERSIST_SAFE.has(requestedView)
+      && !(requestedView === "admin" && userRole() !== "admin")
+      && !(requestedView === "daily-input" && (!DAILY_INPUT_ENABLED || !["admin", "referent"].includes(userRole())))) {
+      currentView = requestedView;
+      persistView(currentView);
+      return;
+    }
     const saved = localStorage.getItem(VIEW_PERSIST_KEY);
     if (!saved || !VIEW_PERSIST_SAFE.has(saved)) return;
     if (saved === "admin" && userRole() !== "admin") return;
