@@ -20,7 +20,7 @@ const functions = ["loadBriefing", "fetchAuthState", "resolveAllowedActiveId", "
   "isPrivateApi", "assertPrivateMutationAllowed", "bindPrivateResponseBody", "guardPrivateResponse",
   "fetchWithTimeout", "prepareRequestOptions", "needsCsrfToken", "getCsrfToken",
   "decisionEntityId", "isValidDraft", "generateStatementWithBackend", "officeDraftCacheKey",
-  "officeDraftKey", "officeDraftProfileContext", "officeDraftBinding", "officeDraftEntry", "loadOfficeDraftCache",
+  "officeDraftKey", "officeDraftProfileContext", "officeDraftBinding", "officeDraftEntryBinding", "officeDraftEntry", "loadOfficeDraftCache",
   "uiOfficeSelection", "draftProvenanceLabel", "officeCardStatus", "officeDraftFailure", "renderOfficeDraftDetail",
   "officeCreationReady", "confirmOfficeDraftForegroundAccess", "recheckOfficeDraftOnForeground",
   "generateSelectedOfficeDraft", "shareOfficeDraft"];

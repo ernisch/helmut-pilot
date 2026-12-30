@@ -516,6 +516,24 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     && await evaluate("officeDraftErrors[officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format)]==='anlass-nicht-verfuegbar' && document.querySelector('.ui-office-detail')?.textContent.includes('Dieses Thema ist nicht mehr verfügbar') && !document.querySelector('[data-office-generate]')")
     && writes.length===beforeUnavailable+1);
   await evaluate(`(() => {
+    window.__realDate=Date;
+    const RealDate=Date;
+    const shifted=RealDate.now()+24*60*60*1000;
+    class ShiftedDate extends RealDate {
+      constructor(...args){ if(args.length) super(...args); else super(shifted); }
+      static now(){ return shifted; }
+    }
+    window.__previousBerlinDay=lastRenderedBerlinDay;
+    lastRenderedBerlinDay='2000-01-01';
+    Date=ShiftedDate;
+    updateBerlinClock();
+    return true;
+  })()`);
+  verify("Berlin day rollover keeps server rejection without another POST",
+    await evaluate("officeDraftErrors[officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format)]==='anlass-nicht-verfuegbar' && document.querySelector('.ui-office-detail')?.textContent.includes('Dieses Thema ist nicht mehr verfügbar') && !document.querySelector('[data-office-generate]')")
+    && writes.length===beforeUnavailable+1);
+  await evaluate("Date=window.__realDate; lastRenderedBerlinDay=window.__previousBerlinDay; delete window.__realDate; delete window.__previousBerlinDay; render(); true");
+  await evaluate(`(() => {
     window.__updatedFetch=window.fetch;
     window.fetch=async (url, options) => {
       if (String(url).includes('/api/app/start')) {

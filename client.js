@@ -8159,7 +8159,7 @@ function renderOfficeView() {
   const selectedKey = selectedOfficeDraft && officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format);
   const selectedCard = selectedOfficeDraft && allCards.find(({decision, format}) => officeDraftKey(decision, format) === selectedKey);
   if (selectedCard) {
-    const currentBinding = officeDraftBinding(selectedCard.decision, selectedCard.format);
+    const currentBinding = officeDraftEntryBinding(selectedCard.decision, selectedCard.format);
     const hasDraft = Boolean(officeDraftEntry(selectedCard.decision, selectedCard.format));
     const updatedSinceError = Boolean(officeDraftErrors[selectedKey])
       && Boolean(officeDraftErrorBindings[selectedKey])
@@ -8177,7 +8177,7 @@ function renderOfficeView() {
       // Der Anlass ist aus dem Pool entfernt. Alte Quellen und ein wirkungsloser
       // Wiederholungsbutton duerfen nicht stehen bleiben.
       officeDraftErrors[selectedKey] = "anlass-nicht-verfuegbar";
-      officeDraftErrorBindings[selectedKey] = officeDraftBinding(selectedOfficeDraft.decision, selectedOfficeDraft.format);
+      officeDraftErrorBindings[selectedKey] = officeDraftEntryBinding(selectedOfficeDraft.decision, selectedOfficeDraft.format);
       selectedOfficeDraft = uiOfficeSelection(selectedOfficeDraft.decision, selectedOfficeDraft.format);
     }
   } else if (selectedOfficeDraft && selectedKey && currentView === "office-detail") {
@@ -8185,7 +8185,7 @@ function renderOfficeView() {
     if (blockedDecision) selectedOfficeDraft = null;
     else {
       officeDraftErrors[selectedKey] = "anlass-nicht-verfuegbar";
-      officeDraftErrorBindings[selectedKey] = officeDraftBinding(selectedOfficeDraft.decision, selectedOfficeDraft.format);
+      officeDraftErrorBindings[selectedKey] = officeDraftEntryBinding(selectedOfficeDraft.decision, selectedOfficeDraft.format);
       selectedOfficeDraft = uiOfficeSelection(selectedOfficeDraft.decision, selectedOfficeDraft.format);
     }
   } else selectedOfficeDraft = null;
@@ -10589,7 +10589,7 @@ function bindActions() {
       if (!eligibleDecision || !activeFormat) {
         officeDraftErrors[key] = !activeFormat ? "format-unbekannt"
           : officeCreationReady(decision) ? "anlass-nicht-verfuegbar" : "quellenbasis-fehlt";
-        officeDraftErrorBindings[key] = officeDraftBinding(decision, format);
+        officeDraftErrorBindings[key] = officeDraftEntryBinding(decision, format);
       }
       officeFormatTarget = null;
       currentView = "office-detail";
@@ -11655,6 +11655,20 @@ function officeDraftBinding(decision, format) {
     decision, format: format.id });
 }
 
+// Bestaetigte Fassung eines Eintrags fuer Fehlerbindungen: ohne lokales
+// Nutzungsdatum, das nur die Cache-Gueltigkeit eines Entwurfs steuert.
+function officeDraftEntryBinding(decision, format) {
+  const day = (value) => {
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(date) : "";
+  };
+  return JSON.stringify({ version: 4, profile: officeDraftProfileContext(),
+    briefingDay: day(briefing?.generatedAt || briefing?.date || ""),
+    decision, format: format.id });
+}
+
 function officeDraftEntry(decision, format) {
   const entry = officeDrafts[officeDraftKey(decision, format)];
   const binding = officeDraftBinding(decision, format);
@@ -11760,7 +11774,7 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     const stillInPool = formatsOk && officeTopicPool.some((current) => officeDraftKey(current, format) === key);
     officeDraftErrors[key] = !formatsOk ? "format-unbekannt"
       : stillInPool && !officeCreationReady(decision) ? "quellenbasis-fehlt" : "anlass-nicht-verfuegbar";
-    officeDraftErrorBindings[key] = officeDraftBinding(decision, format);
+    officeDraftErrorBindings[key] = officeDraftEntryBinding(decision, format);
     render();
     return;
   }
@@ -11768,12 +11782,13 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   if (officeDraftEntry(decision, format)) return;
   if (!officeCreationReady(decision)) {
     officeDraftErrors[key] = "quellenbasis-fehlt";
-    officeDraftErrorBindings[key] = officeDraftBinding(decision, format);
+    officeDraftErrorBindings[key] = officeDraftEntryBinding(decision, format);
     render();
     return;
   }
   if (officeDraftsGenerating) return;
   const binding = officeDraftBinding(decision, format);
+  const entryBinding = officeDraftEntryBinding(decision, format);
   const cacheKey = officeDraftCacheKey();
   const accountStillConfirmed = () => accountId
     ? currentUser?.id === accountId && currentUser?.role === accountRole && currentUser?.active !== false
@@ -11804,13 +11819,13 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     if (!stillAssigned()) return;
     if (result.aiEnabled && result.bueroQuellenbindung !== decision.bueroQuellenbindung) {
       officeDraftErrors[key] = "anlass-nicht-verfuegbar";
-      officeDraftErrorBindings[key] = binding;
+      officeDraftErrorBindings[key] = entryBinding;
       return;
     }
     if (!result.aiEnabled || result.degraded || !isValidDraft(result.text) || !String(result.text || "").trim()) {
       const safeReasons = new Set(["quellenbasis-fehlt", "anlass-nicht-verfuegbar", "zustaendigkeit-offen", "budget-erschoepft", "entwurf-nicht-freigegeben", "entwurf-nicht-beauftragt", "kostenpruefung-fehlgeschlagen", "format-unbekannt"]);
       officeDraftErrors[key] = safeReasons.has(result.fallbackReason) ? result.fallbackReason : "ki-fehler";
-      officeDraftErrorBindings[key] = binding;
+      officeDraftErrorBindings[key] = entryBinding;
       return;
     }
     officeDrafts[key] = { text: result.text, source: "ki", binding, createdAt: Date.now() };
@@ -11826,7 +11841,7 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     }
     if (stillAssigned()) {
       officeDraftErrors[key] = "ki-fehler";
-      officeDraftErrorBindings[key] = binding;
+      officeDraftErrorBindings[key] = entryBinding;
     }
   } finally {
     if (privateAccessIsCurrent(context)) {
