@@ -638,6 +638,37 @@ test("Neue Originalquelle mit eigenem Fachbezug wird trotz niedriger Vorauswahl 
     ["ohne Fachwort im Original", baue(quelle({ title: "Vorhaben gebilligt", summary: "Der Bundesrat hat das Vorhaben der Bundesregierung gebilligt." }))]
   ]) assert.equal(x.items.some(i => i.aktuellerInformationsbeleg), false, name);
 });
+test("Eine Meldung direkt vom zuständigen Bundesorgan braucht kein zusätzliches Politikwort im Text", () => {
+  const mandat = { id: profile.id, committees: ["Ausschuss für Arbeit und Soziales"], focusTopics: ["Mindestlohn", "Pflege"], state: "Niedersachsen" };
+  const titel = "Mindestlohn steigt zum 1. Januar 2027";
+  const text = "Der gesetzliche Mindestlohn steigt auf 14,60 Euro brutto je Arbeitsstunde. Der gesetzliche Mindestlohn gilt grundsätzlich für alle Arbeitnehmerinnen und Arbeitnehmer.";
+  const baue = (url, { title = titel, summary = text, tag = "2026-09-24", p = mandat, ...dMehr } = {}) => {
+    const k = { ...ko("mindestlohn"), display_title: title, headline: title, was_ist_passiert: summary, display_summary: "", mentioned_people: [],
+      recommendation: "", handlungsempfehlung: "" };
+    const a = input([k], { [k.vorgang_id]: [doc("mindestlohn", tag, { title, summary, url, source_type: "ministry" })] });
+    a.decisions = [{ ...a.decisions[0], score: 29, decision: "Ignorieren", ...dMehr }];
+    return C.toBriefingContractV3({ ...a, profile: p, originalbelege: true });
+  };
+  for (const host of ["www.bmas.de", "bmas.de", "www.bundesregierung.de", "www.bundestag.de", "www.bundesrat.de",
+    "www.bmbfsfj.bund.de", "www.bundeswirtschaftsministerium.de"]) {
+    const b = baue(`https://${host}/DE/Meldungen/mindestlohn-steigt.html`), karte = b.items[0];
+    assert.equal(karte.aktuellerInformationsbeleg, true, host);
+    assert.equal(karte.decision, "Ignorieren"); assert.equal(karte.finalScore, 29, "Bewertung unverändert");
+    assert.equal(b.currentHelmutState.primaryItem, null, "keine Priorität aus dem Absender");
+  }
+  const bmas = "https://www.bmas.de/DE/Meldungen/mindestlohn-steigt.html";
+  for (const [name, b] of [
+    ["Medienbericht ohne Politikwort", baue("https://example.org/mindestlohn-steigt")],
+    ["Absender nur im Pfad", baue("https://example.org/www.bmas.de/mindestlohn-steigt")],
+    ["ähnlicher Domainname", baue("https://www.bmas.de.example.org/mindestlohn-steigt")],
+    ["Domain als Endung", baue("https://www.nicht-bmas.de/mindestlohn-steigt")],
+    ["nachgeordnete Behörde", baue("https://www.rki.de/DE/Meldungen/pflege.html", { title: "Tag der Pflege", summary: "Am Aktionstag dreht sich alles um die Pflege. Besucher erhalten Tipps für den Alltag." })],
+    ["ältere Meldung", baue(bmas, { tag: "2026-09-20" })],
+    ["redaktionell ausgelassen", baue(bmas, { redaktionellerRang: 3 })],
+    ["fremdes Fach", baue(bmas, { p: { ...mandat, committees: [], focusTopics: ["Tourismus"] } })],
+    ["Ministerium ohne Fachbezug", baue(bmas, { title: "Tag der offenen Tür", summary: "Das Haus öffnet am Sonntag seine Türen. Besucher erhalten Führungen durch das Gebäude." })]
+  ]) assert.equal(b.items.some(i => i.aktuellerInformationsbeleg), false, name);
+});
 test("Ortsbezug oder Fachwort in einer unpolitischen Meldung macht aus der niedrigen Vorauswahl keine Information", () => {
   const mandat = { id: profile.id, committees: ["Ausschuss für Arbeit und Soziales"], focusTopics: ["Pflege", "Rente"],
     constituency: "Salzgitter – Wolfenbüttel", state: "Niedersachsen" };
