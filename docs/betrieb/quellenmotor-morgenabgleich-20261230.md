@@ -72,13 +72,34 @@ Planstand bleiben alle fehlenden Sollpositionen sichtbar (fail closed); das
 gilt auch für das bestehende Manifest vom 30.12., da es vor dieser Bindung
 erstellt wurde.
 
+Der Planstand wird mit der festen Auftragsliste vor dem Enqueue eingefroren und
+liegt im bestehenden Manifest-JSONB; dafür ist weder eine Migration noch eine
+Änderung an der Mandatslöschung nötig. Die Mandatslöschung bereinigt lediglich
+`auftraege` und `tagesplan.zuteilung`/`reihenfolge`; `tagesplan.quellenstand`
+bleibt erhalten, während ein geänderter `helmut_store.updated_at` den Abgleich
+nicht mehr beeinflusst. Auch eine während einer unterbrochenen Einreihung
+aktivierte Konfiguration bleibt deshalb ein Übergang; alte Manifeste ohne
+`quellenstand` werden weiter gelesen und melden ihre Lücken sichtbar. Die
+Ausnahme gilt je Suchdefinition, nicht für das ganze Profil: eine reine
+Kommunikationsstil-Änderung setzt zwar `updated_at`, lässt die erwarteten
+Suchfeeds aber unverändert und verdeckt keine fehlende Mandats- oder
+Personensuche. Ein fehlender DIP-Zugang wird vor der Übergangsausnahme als
+`dip_zugang_fehlt` gemeldet.
+
 ## Lokale Prüfung
 
-- `scripts/quellen-faelligkeiten-test.js`: Gruppe „Nur ein belegter
-  Planungsstand unterscheidet Konfigwechsel von fehlender Sollposition“ mit
-  Gegenprobe für sachfremdes `updated_at` nach Manifest bei vorher schon
-  fälligem fehlendem Weg bzw. Mandatssuche; 30/30 grün nach Fix, auf
-  `53042d977` und auf dem zu breiten Zwischenstand `e17610c9` rot.
+- `scripts/quellen-faelligkeiten-test.js`: 32/32 mit den Gruppen „Nur ein
+  belegter Planungsstand unterscheidet Konfigwechsel von fehlender
+  Sollposition“ (sachfremdes `updated_at`, relevanter Wechsel, Altmanifest ohne
+  Planstand fail closed), „Planbeleg bleibt bei Einreihungsfortsetzung und
+  geändertem Speicherzeitstempel wirksam“ (Einfrieren vor Enqueue, unterbrochene
+  Einreihung, Mandatslöschungs-Bereinigung mit verschobenem `updated_at`) sowie
+  „Sachfremde Profiländerung und DIP-Zugang lösen keine falsche Ausblendung
+  aus“ (Kommunikationsstil, gemischte Suchdefinitionen, `dip_zugang_fehlt` vor
+  Übergang). Auf `53042d977` und auf dem zu breiten Zwischenstand `e17610c9`
+  rot: dort wird der neue Weg nach der Bereinigung wieder als Lücke gemeldet,
+  die Personensuche nach Stiländerung verschluckt und `dip_zugang_fehlt`
+  übersprungen.
 - `scripts/quellen-planungsrest-test.js`: 8/8 grün (keine Manifeständerung).
 - Zusätzlich grün über `node scripts/lokal.js`: `quellen-versorgungsstand-test`
   21/21, `morgen-abdeckung-test` 29/29, `cron-abdeckung-test` 30/30,

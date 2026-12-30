@@ -731,6 +731,11 @@ async function main() {
       A(abgleich({ stand, pfade: [bestehenderWeg] }).luecken
         .some(l => l.wegId === "rp-bestehender-weg" && l.grund === "abrufweg_nicht_eingeplant"));
     }
+    // Auch das Altmanifest ohne quellenstand (Stand 30.12.) bleibt lesbar und
+    // meldet die fehlende Sollposition, statt sie faelschlich auszublenden.
+    const altesManifest = { zustand: "fertig", cursor: 0, auftraege: [], tagesplan: { tag: "2026-12-30" } };
+    A(abgleich({ manifest: altesManifest, pfade: [bestehenderWeg] }).luecken
+      .some(l => l.wegId === "rp-bestehender-weg" && l.grund === "abrufweg_nicht_eingeplant"));
 
     const mandatsProfil = { id: "fixture-profilwechsel", party: "SPD", faction: "SPD",
       parliamentType: "Bundestag", state: "Brandenburg", constituency: "Potsdam I",
@@ -764,6 +769,160 @@ async function main() {
     A(P.gueltig(stand));
     A.equal(typeof stand.wege["rp-x"], "string");
     A(Array.isArray(stand.profile["fixture-planstand"].mandate));
+  });
+  await test("Planbeleg bleibt bei Einreihungsfortsetzung und geändertem Speicherzeitstempel wirksam", async () => {
+    const PS = require("../lib/helmut/quellenarchitektur/planstand");
+    const J = require("../lib/helmut/quellen-planungsrest");
+    const SM = require("../lib/helmut/quellenarchitektur/source-mode");
+    const crypto = require("node:crypto");
+    const { isDeepStrictEqual } = require("node:util");
+    const kanon = v => Array.isArray(v) ? v.map(kanon)
+      : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, kanon(v[k])])) : v;
+    const digest = v => crypto.createHash("sha256").update(JSON.stringify(kanon(v))).digest("hex");
+    const tag = "2026-12-30";
+    const ruhigesProfil = { id: "fixture-einreihung", party: "Fraktionslos", parliamentType: "Bundestag" };
+    const pfad = key => ({ id: `rp-${key}`, legacy_source_id: key, method: "rss",
+      url: `https://amt.example/${key}.xml`, activation_mode: "always_on", status: "healthy",
+      updated_at: "2026-12-30T00:29:00Z" });
+    const vorhanden = { retrievalPaths: [pfad("alter-weg"), pfad("fehlender-weg"), pfad("zweiter-weg")],
+      packages: [], packagePaths: [], publishers: [] };
+    const plan = SM.buildRelationalCrawlPlan({ ...vorhanden, profiles: [ruhigesProfil], env });
+    const stand = PS.erstelle({ plan, katalog: vorhanden, profiles: [ruhigesProfil] });
+    A(PS.gueltig(stand));
+    const quelle = key => plan.aktiv.find(a => a.id === `rp-${key}`).source;
+    const job = (key, tenantId = null) => ({ jobType: "source_fetch", idempotencyKey: `job-${key}`,
+      tenantId, payload: { art: tenantId ? "person-aktuell" : "geteilt", quelle: quelle(key) },
+      dueAt: `${tag}T03:00:00Z` });
+    const rows = new Map();
+    const request = async (path, options = {}) => {
+      const u = new URL(path, "http://isoliert.invalid"), method = options.method || "GET";
+      if (u.pathname === "/rest/v1/rpc/helmut_quellenplan_cursor_cas" && method === "POST") {
+        const { p_id, p_expected, p_next_cursor } = JSON.parse(options.body);
+        const old = rows.get(p_id);
+        const match = old && isDeepStrictEqual(old.data, JSON.parse(p_expected));
+        if (match) rows.set(p_id, { id: p_id, data: { ...old.data, cursor: p_next_cursor,
+          zustand: p_next_cursor === old.data.auftraege.length ? "fertig" : "offen" } });
+        return [{ id: p_id, uebernommen: Boolean(match) }];
+      }
+      if (method === "POST") {
+        const row = JSON.parse(options.body);
+        if (rows.has(row.id)) throw Error("post-abgelehnt");
+        rows.set(row.id, structuredClone(row));
+        return [{ id: row.id }];
+      }
+      const rowId = (u.searchParams.getAll("id").find(x => x.startsWith("eq.")) || "").slice(3);
+      if (rowId) return rows.has(rowId) ? [structuredClone(rows.get(rowId))] : [];
+      return [];
+    };
+    const journal = J.erzeugePlanungsrest({ request, storeId: "isolierter-store" });
+    // Manifest friert Auftraege und Planstand VOR dem Enqueue ein.
+    const mandatsAuftrag = { jobType: "source_fetch", idempotencyKey: "job-entferntes-mandat",
+      tenantId: "mandat-entfernt", dueAt: `${tag}T03:00:00Z`,
+      payload: { art: "person-aktuell", quelle: { id: "mandat-entfernt-news", type: "person",
+        crawlMethod: "rss", url: "https://news.example/mandat-entfernt",
+        rssUrl: "https://news.example/mandat-entfernt",
+        rssUrls: ["https://news.example/mandat-entfernt"] } } };
+    const eingefroren = await journal.sichereManifest(tag, { tagesplan: { tag, quellenstand: stand },
+      auftraege: [job("alter-weg"), mandatsAuftrag, job("zweiter-weg")] });
+    const nachErstem = await journal.bewegeCursor(tag, eingefroren, 1);
+    A.equal(nachErstem.cursor, 1);
+    // Waehrend der unterbrochenen Einreihung wird ein neuer Weg aktiv.
+    const jetztKatalog = { ...vorhanden, retrievalPaths: [...vorhanden.retrievalPaths, pfad("neuer-weg")] };
+    // Mandatsloeschung bereinigt das Manifest wie helmut_mandatsloeschung_plaene:
+    // der Auftrag des geloeschten Mandats faellt weg, der Cursor bleibt monoton,
+    // tagesplan und eingefrorener Planstand bleiben unveraendert; der
+    // Speicherzeitstempel (updated_at) wandert dagegen nach hinten.
+    const row = [...rows.values()][0];
+    const auftraege = row.data.auftraege.filter(j => j.tenantId !== "mandat-entfernt");
+    const cursor = row.data.auftraege.slice(0, row.data.cursor).filter(j => j.tenantId !== "mandat-entfernt").length;
+    row.data = { ...row.data, auftraege, cursor, zustand: cursor === auftraege.length ? "fertig" : "offen",
+      manifestHash: digest([tag, auftraege, row.data.tagesplan]) };
+    row.updated_at = "2026-12-30T01:48:14.000Z";
+    const fortgesetzt = await journal.lesen(tag);
+    A.equal(fortgesetzt.cursor, 1);
+    A.equal(fortgesetzt.zustand, "offen");
+    A.deepEqual(fortgesetzt.tagesplan.quellenstand, stand);
+    const fertig = await journal.bewegeCursor(tag, fortgesetzt, 2);
+    A.equal(fertig.zustand, "fertig");
+    const bericht = C.abgleichen({ catalog: jetztKatalog, profiles: [ruhigesProfil], manifest: fertig,
+      jobs: [], belege: new Map(), analyseJobs: [], ausgaben: new Map(), lageAusgaben: new Map(),
+      dipOriginale: new Map(), jetztMs: Date.parse("2026-12-30T10:15:00Z"), env,
+      manifestStandMs: Date.parse(row.updated_at) });
+    const planluecke = id => bericht.luecken.some(l => l.wegId === id
+      && ["abrufweg_nicht_eingeplant", "abrufdefinition_abweichend", "tagesmanifest_fehlt"].includes(l.grund));
+    A(!planluecke("rp-neuer-weg"));
+    A(!planluecke("rp-alter-weg"));
+    A(!planluecke("rp-zweiter-weg"));
+    A(bericht.luecken.some(l => l.wegId === "rp-fehlender-weg" && l.grund === "abrufweg_nicht_eingeplant"));
+    A(!bericht.uebergaenge.some(u => u.wegId === "rp-fehlender-weg"));
+    A(bericht.uebergaenge.some(u => u.wegId === "rp-neuer-weg" && u.grund === "katalogwechsel_nach_tagesplan"));
+  });
+  await test("Sachfremde Profiländerung und DIP-Zugang lösen keine falsche Ausblendung aus", () => {
+    const PS = require("../lib/helmut/quellenarchitektur/planstand");
+    const S = require("../lib/helmut/scheduler");
+    const dip = require("../lib/helmut/dip");
+    const vorProfil = { ...profile, fullName: "Testmandat Bund" };
+    const person = S.personNewsSource(vorProfil);
+    const legacyUrl = person.rssUrl.replace("%20when%3A7d", "");
+    const katalog = { retrievalPaths: [
+      { id: "rp-" + person.id, legacy_source_id: person.id, method: "googlenews_search", url: legacyUrl,
+        publisher_id: "aggregator-google-news", represents_type: "person", activation_mode: "always_on", status: "healthy" }
+    ], packages: [{ id: "pkg-fixture", key: "profil-" + vorProfil.id, status: "active" }],
+    packagePaths: [{ package_id: "pkg-fixture", retrieval_path_id: "rp-" + person.id }], publishers: [] };
+    const stand = PS.erstelle({ plan: { aktiv: [] }, katalog, profiles: [vorProfil] });
+    A(PS.gueltig(stand));
+    const abgleich = (s, profiles = [vorProfil], catalog = katalog) => C.abgleichen({
+      catalog, profiles, manifest: { zustand: "fertig", cursor: 0, auftraege: [],
+        tagesplan: { quellenstand: s } },
+      jobs: [], belege: new Map(), analyseJobs: [], ausgaben: new Map(), lageAusgaben: new Map(),
+      dipOriginale: new Map(), jetztMs: Date.parse("2026-12-30T10:15:00Z"), env,
+      manifestStandMs: Date.parse("2026-12-29T23:01:00Z")
+    });
+    const nachProfil = { ...vorProfil, updatedAt: "2026-12-30T00:48:14Z",
+      communicationStyle: "persoenlich", localMedia: true };
+    // Kommunikationsstil ändert nur updatedAt, nicht die erwarteten Suchfeeds.
+    const stil = abgleich(stand, [nachProfil]);
+    A(stil.luecken.some(l => l.grund === "personensuche_nicht_geplant"));
+    A(stil.luecken.some(l => l.grund === "mandatssuche_nicht_geplant"));
+    A(!stil.uebergaenge.some(u => u.grund === "profilkonfig_nach_tagesplan"));
+    // Nur die tatsächlich geänderte Suchposition ist Übergang; die unveränderte
+    // bereits beim Planen fehlende Position bleibt als Lücke sichtbar.
+    const suchDefs = S.mandateNewsSources(vorProfil)
+      .map(q => PS.hashText(PS.abrufDefinition(q)));
+    A(suchDefs.length >= 2);
+    const alterPlanzustand = { version: 1, wege: stand.wege, profile: { [vorProfil.id]:
+      { ...stand.profile[vorProfil.id], mandate: [suchDefs[0]] } } };
+    const gemischt = abgleich(alterPlanzustand);
+    A.equal(gemischt.luecken.filter(l => l.grund === "mandatssuche_nicht_geplant").length, 1);
+    A.equal(gemischt.uebergaenge.filter(u => u.grund === "profilkonfig_nach_tagesplan"
+      && u.wegId === "mandatssuche").length, suchDefs.length - 1);
+    // DIP: fehlender Zugang wird vor der Übergangsausnahme sichtbar; mit Zugang
+    // ist die nach Plan aktivierte rp-dip-Position ein belegter Übergang, bei
+    // unverändertem Planstand und fehlendem Job eine fehlende Sollposition.
+    const dipWeg = { id: "rp-dip", legacy_source_id: "dip", publisher_id: "publisher-dip.bundestag.de",
+      method: "api", parser: "dip-json", url: "https://search.dip.bundestag.de/api/v1",
+      status: "healthy", activation_mode: "always_on", updated_at: "2026-12-30T00:29:00Z" };
+    const dipKatalog = { retrievalPaths: [dipWeg], packages: [], packagePaths: [], publishers: [] };
+    A(dip.quellenwegAktiv(dipKatalog));
+    const dipAbgleich = (standDip, dipEnv) => C.abgleichen({
+      catalog: dipKatalog, profiles: [profile],
+      manifest: { zustand: "fertig", cursor: 0, auftraege: [], tagesplan: { quellenstand: standDip } },
+      jobs: [], belege: new Map(), analyseJobs: [], ausgaben: new Map(), lageAusgaben: new Map(),
+      dipOriginale: new Map(), jetztMs: Date.parse("2026-12-30T10:15:00Z"), env: dipEnv,
+      manifestStandMs: Date.parse("2026-12-29T23:01:00Z")
+    });
+    const leer = { version: 1, wege: {}, profile: {} };
+    const ohneZugang = dipAbgleich(leer, { ...env, DIP_API_KEY: "" });
+    A(ohneZugang.luecken.some(l => l.wegId === "rp-dip" && l.grund === "dip_zugang_fehlt"));
+    A(!ohneZugang.uebergaenge.some(u => u.wegId === "rp-dip"));
+    const mitZugang = dipAbgleich(leer, env);
+    A(mitZugang.uebergaenge.some(u => u.wegId === "rp-dip" && u.grund === "katalogwechsel_nach_tagesplan"));
+    A(!mitZugang.luecken.some(l => l.wegId === "rp-dip"));
+    const dipStand = { version: 1, wege: { "rp-dip": PS.pfadFingerabdruck(dipWeg) }, profile: {} };
+    const ohneJob = dipAbgleich(dipStand, env);
+    A(ohneJob.luecken.some(l => l.wegId === "rp-dip" && l.grund === "abrufweg_nicht_eingeplant"));
+    const vorhandenOhneZugang = dipAbgleich(dipStand, { ...env, DIP_API_KEY: "" });
+    A(vorhandenOhneZugang.luecken.some(l => l.wegId === "rp-dip" && l.grund === "dip_zugang_fehlt"));
   });
   await test("Leser spart Analyseabfragen für Teilabrufe; fehlende Abschlüsse bleiben sichtbar", async () => {
     const rohId = "rd-" + "a".repeat(64), stand = "b".repeat(64);
