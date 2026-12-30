@@ -102,10 +102,23 @@ test("Ein Ausfall von GDELT endet nach wenigen Abrufen und ruht, danach geht es 
     assert.equal((await b.lies()).soll, 288);
     fs.rmSync(o, { recursive: true });
   }
-  // Fällt der Dienst erst nach den jüngsten Dateien aus, endet das Laden ebenfalls früh.
-  const o = ordner(), n = netz({ kaputt: name => !/^20270105(?:11|10[345])/.test(name) }), b = G.erstelleBestand({ ordner: o, now: () => JETZT, minJeStunde: 1, ...n });
-  await assert.rejects(b.lies(), /unvollstaendig/); assert(n.abrufe.length < 300, String(n.abrufe.length));
-  fs.rmSync(o, { recursive: true });
+});
+test("Einzelne defekte Teile sperren die Suche nicht, ein großer Ausfall endet früh", async () => {
+  const lauf = async (kaputt, extra = {}) => {
+    const o = ordner(), n = netz({ kaputt: name => kaputt((G.dateiliste(JETZT, 72)[0] - Date.UTC(+name.slice(0, 4), name.slice(4, 6) - 1, +name.slice(6, 8), +name.slice(8, 10), +name.slice(10, 12))) / 900000) });
+    try { return { ...await G.erstelleBestand({ ordner: o, now: () => JETZT, minJeStunde: 1, ...n, ...extra }).lies(), abrufe: n.abrufe.length }; }
+    catch (e) { return { fehlertext: e.message, abrufe: n.abrufe.length }; } finally { fs.rmSync(o, { recursive: true, force: true }); }
+  };
+  for (const laenge of [16, 24, 28]) assert.equal((await lauf(v => v > 10 && v <= 10 + laenge)).da, 288 - laenge, `${laenge} defekte Teile am Stück`);
+  for (const kaputt of [v => v > 10, v => v > 3 && Math.ceil(v) % 8 !== 0]) {
+    const r = await lauf(kaputt);
+    assert.equal(r.fehlertext, "gdelt-bestand-unvollstaendig"); assert(r.abrufe < 600, String(r.abrufe));
+  }
+  // Antwortet der Dienst gar nicht mehr, endet das Laden mit der Ladefrist.
+  const start = Date.now(), haengt = (url, { signal }) => new Promise((_, nein) => signal.addEventListener("abort", () => nein(signal.reason), { once: true }));
+  const wach = setInterval(() => {}, 1000);
+  try { assert.match((await lauf(() => false, { fetchImpl: haengt, ladefristMs: 50 })).fehlertext, /gdelt-bestand/); } finally { clearInterval(wach); }
+  assert(Date.now() - start < 5000);
 });
 test("Geändertes Dateiformat und auffällig wenige Artikel sind eine Störung", async () => {
   const zeile = (o, url) => JSON.stringify({ lang: "de", title: "Rente", url, ...o });
