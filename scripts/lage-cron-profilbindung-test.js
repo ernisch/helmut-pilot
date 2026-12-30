@@ -23,6 +23,7 @@ for (const f of ["HELMUT_SCALABLE_PIPELINE", "HELMUT_NARRATIV_QUEUE", "HELMUT_LL
 
 const storage = require("../lib/helmut/storage");
 const tenantContext = require("../lib/helmut/tenant-context");
+const cronFairness = require("../lib/helmut/cron-fairness");
 const lage = require("../lib/helmut/lage");
 const V = require("../lib/helmut/quellen-versorgungsstand");
 const SP = require("../lib/helmut/scalable-pipeline");
@@ -180,10 +181,20 @@ async function main() {
   // Profilaufloesung und Cron-Telemetrie bleiben in-memory; der lokale
   // Arbeitsdatenbestand (.helmut-data) wird weder gelesen noch geschrieben.
   const originale = { getProfile: storage.getProfile, recordProcessRun: storage.recordProcessRun,
+    readCronFairnessState: storage.readCronFairnessState,
+    saveCronFairnessState: storage.saveCronFairnessState,
     resolveCronTenants: tenantContext.resolveCronTenants };
+  let fairnessStand = cronFairness.normalizeState({});
   storage.getProfile = async id => structuredClone(
     id === welt.profilA.id ? welt.profilA : id === welt.profilB.id ? welt.profilB : null);
   storage.recordProcessRun = async () => ({ ok: true, vollstaendig: true, fehler: null });
+  storage.readCronFairnessState = async () => ({
+    ok: true, state: structuredClone(fairnessStand), existiert: false, version: null, rev: null });
+  storage.saveCronFairnessState = async (patch, opts = {}) => {
+    fairnessStand = cronFairness.mergeState(fairnessStand, patch,
+      { nowMs: typeof opts.nowMs === "number" ? opts.nowMs : Date.now() });
+    return { ok: true, state: structuredClone(fairnessStand), gelesen: true, versuche: 1 };
+  };
   tenantContext.resolveCronTenants = async () => ({
     tenantIds: [welt.profilA.id, welt.profilB.id], reason: "ok" });
   const handler = require("../server.js");
@@ -205,6 +216,8 @@ async function main() {
   lage.buildLageBriefing = echteLage;
   storage.getProfile = originale.getProfile;
   storage.recordProcessRun = originale.recordProcessRun;
+  storage.readCronFairnessState = originale.readCronFairnessState;
+  storage.saveCronFairnessState = originale.saveCronFairnessState;
   tenantContext.resolveCronTenants = originale.resolveCronTenants;
 
   A.equal(antwort.status, 200);
