@@ -804,53 +804,56 @@ async function handleRequest(request, response) {
   }
 
   if (url.pathname === "/api/app/start") {
-    // Nutzungs-Tracking: App-Oeffnung erfassen (nicht-blockierend, gedrosselt).
-    if (accountAuth && authUser) {
-      releaseWartung.verfolge(accounts.recordUserActivity(authUser.id).catch(() => {}));
-    }
+    // Nutzungs-Tracking: App-Oeffnung erfassen (nicht-blockierend, gedrosselt). Erst nach den Startabfragen,
+    // damit die Notiz ihnen keinen der zwei Datenbankplaetze wegnimmt; auch bei gescheitertem Start.
+    const notiereOeffnung = () => {
+      if (accountAuth && authUser) releaseWartung.verfolge(accounts.recordUserActivity(authUser.id).catch(() => {}));
+    };
     return handleAsync(response, async () => {
-      if (!politicianId) {
-        // Legacy-Zugang ohne aufloesbaren Einzelmandanten: Auswahl-/Leerzustand
-        // (der Account-Modus wird oben bereits per no-mandate abgefangen).
-        const mandates = await activeMandateList();
-        return { needsMandateSelection: mandates.length > 1, empty: mandates.length === 0, mandates };
-      }
-      const startAt = Date.now();
-      const timings = [];
-      const timed = async (name, read) => {
-        const since = Date.now();
-        try { return await read(); }
-        finally { timings.push(`${name};dur=${Date.now() - since}`); }
-      };
-      const profile = await timed("profile", () => activeProfile(politicianId));
-      // Nach der unveraenderten Autorisierung und Profilaufloesung sind diese
-      // Leser unabhaengig. Alle Promises sofort beobachten, auch bei Teilfehlern.
-      const dbStand = dbZaehler.neu();
-      const [briefing, tasks, notes] = await dbZaehler.mitZaehler(dbStand, () => Promise.all([
-        timed("briefing", () => latestBriefingPayload({ politicianId, profile, url, previewMode, compact: true, zeiten: timings, tagesansichten: false })),
-        timed("tasks", () => getTasks(profile.id)),
-        timed("notes", () => getUserNotes(profile.id))
-      ]));
-      timings.push(...dbZaehler.serverTiming(dbStand));
-      // Ausschliesslich feste Phasennamen und Millisekunden, keine Inhalte/IDs.
-      // Gesamtzeit ab Profilabruf; Sitzungspruefung und Netztransfer liegen davor/danach.
-      timings.push(`start;dur=${Date.now() - startAt}`);
-      response.setHeader("Server-Timing", timings.join(", "));
-      return {
-        // Onboarding-Freigabe (Audit-Fix 2026-07): das Profil traegt seinen
-        // Pflichtfeld-/Freigabestatus (additiv; wird beim Speichern ignoriert).
-        profile: { ...profile, profilValidierung: validateProfile(profile) },
-        briefing,
-        tasks,
-        notes,
-        aiStatus: {
-          enabled: isAiEnabled(),
-          model: activeModelName()
-        },
-        // Umsetzungsnotiz §9: echte Build-Version an den Client durchreichen
-        // (Profil-Footer zeigt sie statt der toten "Version 1.0").
-        version: ASSET_VERSION
-      };
+      try {
+        if (!politicianId) {
+          // Legacy-Zugang ohne aufloesbaren Einzelmandanten: Auswahl-/Leerzustand
+          // (der Account-Modus wird oben bereits per no-mandate abgefangen).
+          const mandates = await activeMandateList();
+          return { needsMandateSelection: mandates.length > 1, empty: mandates.length === 0, mandates };
+        }
+        const startAt = Date.now();
+        const timings = [];
+        const timed = async (name, read) => {
+          const since = Date.now();
+          try { return await read(); }
+          finally { timings.push(`${name};dur=${Date.now() - since}`); }
+        };
+        const profile = await timed("profile", () => activeProfile(politicianId));
+        // Nach der unveraenderten Autorisierung und Profilaufloesung sind diese
+        // Leser unabhaengig. Alle Promises sofort beobachten, auch bei Teilfehlern.
+        const dbStand = dbZaehler.neu();
+        const [briefing, tasks, notes] = await dbZaehler.mitZaehler(dbStand, () => Promise.all([
+          timed("briefing", () => latestBriefingPayload({ politicianId, profile, url, previewMode, compact: true, zeiten: timings, tagesansichten: false })),
+          timed("tasks", () => getTasks(profile.id)),
+          timed("notes", () => getUserNotes(profile.id))
+        ]));
+        timings.push(...dbZaehler.serverTiming(dbStand));
+        // Ausschliesslich feste Phasennamen und Millisekunden, keine Inhalte/IDs.
+        // Gesamtzeit ab Profilabruf; Sitzungspruefung und Netztransfer liegen davor/danach.
+        timings.push(`start;dur=${Date.now() - startAt}`);
+        response.setHeader("Server-Timing", timings.join(", "));
+        return {
+          // Onboarding-Freigabe (Audit-Fix 2026-07): das Profil traegt seinen
+          // Pflichtfeld-/Freigabestatus (additiv; wird beim Speichern ignoriert).
+          profile: { ...profile, profilValidierung: validateProfile(profile) },
+          briefing,
+          tasks,
+          notes,
+          aiStatus: {
+            enabled: isAiEnabled(),
+            model: activeModelName()
+          },
+          // Umsetzungsnotiz §9: echte Build-Version an den Client durchreichen
+          // (Profil-Footer zeigt sie statt der toten "Version 1.0").
+          version: ASSET_VERSION
+        };
+      } finally { notiereOeffnung(); }
     });
   }
 
