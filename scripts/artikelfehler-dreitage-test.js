@@ -18,6 +18,7 @@ const text = kern => `${kern} ` + Array.from({ length: 6 }, (_, n) =>
 const google = n => `https://news.google.com/rss/articles/Beispiel_${n}?oc=5`;
 const quelle = (sourceId, sourceName, sourceType, mehr = {}) => ({ sourceId, sourceName, sourceType, retrievalPathId: "rp-" + sourceId, linkType: "direct", ...mehr });
 const BT = quelle("bundestag", "Bundestag", "bundestag"), HIB = quelle("general-hib", "Deutscher Bundestag", "bundestag");
+const AUSSCHUSS_AUSWAERTIGES = quelle("bt-fach-auswaertiges-rss", "Auswärtiger Ausschuss — amtlicher RSS", "committee");
 const BREG = quelle("bundesregierung", "Bundesregierung", "ministry"), VORGANG = quelle("signal-vorgaenge", "Vorgangsliste", "media");
 const FACH = quelle("bt-fach-wahlpruefung-immunitaet-geschaeftsordnung-rss", "Bundestag Ausschuss", "bundestag"), RKI = quelle("fach-rki-beispiel-rss", "Robert Koch-Institut", "official"), DGB = quelle("dgb", "DGB", "association");
 const spiegel = quelle("news-spiegel", "DER SPIEGEL", "media"), thema = name => quelle("signal-pflegekrise", name, "media");
@@ -30,6 +31,7 @@ const u = { hib: "https://www.bundestag.de/presse/hib/kurzmeldungen-1000010", sp
   rki: "https://www.rki.de/DE/Aktuelles/beispielbericht.html", spiegel: "https://www.spiegel.de/politik/beispielstreit-a-1000017.html",
   dgb: "https://www.dgb.de/presse/beispielbeschluss",
   hibSpaet: "https://www.bundestag.de/presse/hib/kurzmeldungen-1000018", vorhaben: "https://www.bundesregierung.de/breg-de/aktuelles/beispielvorhaben-1000019",
+  hibDokumentart: "https://www.bundestag.de/presse/hib/kurzmeldungen-1000081",
   dgbSpaet: "https://www.dgb.de/presse/beispielaufruf" };
 const FAELLE = {
   "hib: vertauschte Anführungszeichen": { gelesen: 1, funde: [
@@ -74,6 +76,13 @@ const FAELLE = {
   "hib: amtlicher Text nach dem Suchfund": { gelesen: 1, letzter: "Die Fraktion fordert die Beispielprämie.", funde: [
     [0, { ...HIB, url: u.hibSpaet, title: "Fraktion fordert „Beispielprämie“ - Deutscher Bundestag", originalUrl: google(5), publishedAt: "2026-12-20T15:12:00Z" }],
     [2, { ...BT, url: u.hibSpaet, title: 'Fraktion fordert "Beispielprämie"', content: text("Die Fraktion fordert die Beispielprämie."), publishedAt: "2026-12-20T15:00:00Z" }]] },
+  "hib: Ausschuss-RSS korrigiert nur die Dokumentart im Auszug": { gelesen: 1, funde: [
+    [0, { ...BT, url: u.hibDokumentart, title: "Synthetische Meldung zu Visa im Härtefallverfahren",
+      content: "Auswärtiges/AntwortAufGroßeAnfrage Die fiktive Regierung hält die Beispielregelung für angemessen.",
+      publishedAt: "2026-12-20T14:00:00Z" }, 1],
+    [1, { ...AUSSCHUSS_AUSWAERTIGES, url: u.hibDokumentart, title: "Synthetische Meldung zu Visa im Härtefallverfahren",
+      content: "Auswärtiges/Antwort Die fiktive Regierung hält die Beispielregelung für angemessen.",
+      publishedAt: null }, 2]] },
   "Verband: eigener Text nach dem Suchfund": { gelesen: 1, letzter: "Der Verband ruft zur Beispielaktion auf.", funde: [
     [0, { ...thema("DGB"), url: u.dgbSpaet, title: "Aufruf zur Beispielaktion - DGB", originalUrl: google(6), publishedAt: "2026-12-20T16:20:00Z" }],
     [2, { ...DGB, url: u.dgbSpaet, title: "Verband ruft auf", content: text("Der Verband ruft zur Beispielaktion auf."), publishedAt: "2026-12-20T16:00:00Z" }]] }
