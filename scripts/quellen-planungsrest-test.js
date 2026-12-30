@@ -131,5 +131,33 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     await A.rejects(f.journal.sichereManifest(tag, { auftraege: [...jobs(1), ...jobs(1)] }), /stand-ungueltig/);
     A.equal(f.writes, 0); A.equal(f.rows.size, 0);
   });
+  await test("Knappes Manifestbudget laesst nur den optionalen Planstand weg und reiht weiter ein", async () => {
+    const f = fixture(), auftraege = jobs(2);
+    auftraege[0].payload.text = "";
+    const planOhne = { tag, scopeMax: { global: 4 } };
+    const planMit = { ...planOhne, quellenstand: { version: 2, wege: {
+      "rp-alpha": "a".repeat(64), "rp-beta": "b".repeat(64) } } };
+    const probe = tp => JSON.stringify({ version: 1, tag, auftraege, tagesplan: tp, cursor: 0,
+      manifestHash: "0".repeat(64), zustand: "offen" });
+    const missing = (J.MAX_BYTES - 128) - Buffer.byteLength(probe(planOhne));
+    A(missing > 0);
+    auftraege[0].payload.text = "x".repeat(missing);
+    A.equal(Buffer.byteLength(probe(planOhne)), J.MAX_BYTES - 128);
+    A(Buffer.byteLength(probe(planMit)) > J.MAX_BYTES - 32);
+    const state = await f.journal.sichereManifest(tag, { auftraege, tagesplan: planMit });
+    A.equal(Object.hasOwn(state.tagesplan, "quellenstand"), false);
+    A.equal(state.tagesplan.tag, tag);
+    A.equal(state.tagesplan.scopeMax.global, 4);
+    A.equal(state.cursor, 0);
+    const weiter = await f.journal.bewegeCursor(tag, state, 1);
+    A.equal(weiter.cursor, 1);
+    const gelesen = await f.journal.lesen(tag);
+    A.equal(gelesen.manifestHash, state.manifestHash);
+    A.equal(Object.hasOwn(gelesen.tagesplan, "quellenstand"), false);
+    // Ohne Budgetdruck bleibt der optionale Beleg erhalten.
+    const normal = await fixture().journal.sichereManifest(tag, { auftraege: jobs(1),
+      tagesplan: { quellenstand: { version: 2, wege: {} } } });
+    A.deepEqual(normal.tagesplan.quellenstand, { version: 2, wege: {} });
+  });
   console.log(`${count}/${count} Planungsrestgruppen bestanden; keine Netz-/DB-/Modellaufrufe.`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
