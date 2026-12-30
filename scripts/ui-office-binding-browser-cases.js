@@ -263,6 +263,61 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
       verify(reason+" shows the matching message and retry",await evaluate(`document.querySelector('.ui-office-detail').textContent.includes(${JSON.stringify(fragment)}) && !document.querySelector('[data-office-share]') && !!document.querySelector('[data-office-generate]') === ${retry} && !document.querySelector('.ui-office-detail').textContent.includes('Untrusted provider detail')`) && writes.length===before+1,{writes:writes.length-before,state:await evaluate("({errors:officeDraftErrors,body:document.querySelector('.ui-office-detail').textContent,share:!!document.querySelector('[data-office-share]'),retry:!!document.querySelector('[data-office-generate]')})")});
     }
     failureReason=null;
+
+    // Regression: ein regulaerer Refresh waehrend laufenden Bueroauftrags A, der
+    // nach Zuweisungswechsel Mandat B laedt, raeumt A und gibt Formate in B frei.
+    scenario="valid";
+    await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+    await click("[data-office-open]");
+    releaseResponse=null;
+    holdNext=true;
+    const beforeMandateSwitch = writes.length;
+    await click('[data-office-create="presse"]');
+    for (let i=0;i<100 && writes.length===beforeMandateSwitch;i++) await new Promise(resolve=>setTimeout(resolve,20));
+    verify("Statement request is in flight before mandate refresh",
+      writes.length===beforeMandateSwitch+1 && await evaluate("officeDraftsGenerating===true && currentView==='office-detail'"));
+    await evaluate(`(() => {
+      window.__mandateFetch=window.fetch;
+      const asJson = value => new Response(JSON.stringify(value), {status:200, headers:{"Content-Type":"application/json"}});
+      window.fetch=async (url, options) => {
+        const target=String(url);
+        if (target.includes('/api/auth/session')) {
+          const response=await window.__mandateFetch(url, options);
+          const session=await response.json();
+          return asJson({...session,
+            user:{...session.user, politicianId:'synthetic-mandate-b'},
+            profiles:[{id:'synthetic-mandate-b', name:'Synthetisches Mandat B'}],
+            allowedPoliticians:['synthetic-mandate-b']});
+        }
+        if (target.includes('/api/app/start')) {
+          const response=await window.__mandateFetch(url, options);
+          const payload=await response.json();
+          payload.profile={...payload.profile, id:'synthetic-mandate-b', fullName:'Synthetisches Mandat B'};
+          if (payload.briefing?.currentHelmutState) payload.briefing.currentHelmutState.profileId='synthetic-mandate-b';
+          return asJson(payload);
+        }
+        return window.__mandateFetch(url, options);
+      };
+      window.__mandateRefresh=loadBriefing();
+      return true;
+    })()`);
+    verify("refresh adopts mandate B and clears running office state",
+      await waitFor("profile?.id==='synthetic-mandate-b' && activePoliticianId==='synthetic-mandate-b' && !briefingRefreshing && !officeDraftsGenerating && selectedOfficeDraft===null && currentView==='office' && Object.keys(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===0"));
+    for (let i=0;i<100 && !releaseResponse;i++) await new Promise(resolve=>setTimeout(resolve,20));
+    verify("old mandate response is held while B is active", typeof releaseResponse==="function");
+    releaseResponse();
+    releaseResponse=null;
+    await waitFor("!officeDraftsGenerating");
+    verify("old mandate A response does not publish into mandate B",
+      writes.length===beforeMandateSwitch+1
+      && await evaluate("profile?.id==='synthetic-mandate-b' && Object.keys(officeDrafts).length===0 && Object.keys(officeDraftErrors).length===0 && selectedOfficeDraft===null && document.querySelectorAll('[data-office-open]').length===2"));
+    await click("[data-office-open]");
+    await click('[data-office-create="presse"]');
+    verify("mandate B allows a new paid draft after refresh",
+      await waitFor("!officeDraftsGenerating && document.querySelector('.ui-office-detail')?.textContent.includes('Synthetischer Entwurf für vorgang-a')")
+      && writes.length===beforeMandateSwitch+2
+      && await evaluate("Object.keys(officeDrafts).length===1 && Object.keys(officeDraftErrors).length===0"));
+    await evaluate("window.fetch=window.__mandateFetch; delete window.__mandateFetch; delete window.__mandateRefresh; true");
   }
   // Regression: ein Briefing-Refresh vor dem POST-Dispatch darf den laufenden
   // Auftrag weder abbrechen noch Auswahl oder Ladezustand verlieren.
@@ -416,6 +471,31 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
   verify("insufficient source at Statement tap gives clear feedback without model call",
     await waitFor("currentView==='office-detail' && !officeDraftsGenerating && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-office-detail')?.textContent.includes('zu wenig Quellentext') && !document.querySelector('[data-office-share]') && !document.querySelector('[data-office-generate]')")
     && writes.length===beforeThinTap);
+
+  // Regression: nach einem voruebergehenden Fehler und anschliessendem Entfernen
+  // des Anlasses durch regulaeren Briefing-Refresh bleibt nur der Hinweis auf
+  // Nichtverfuegbarkeit und der Rueckweg.
+  scenario="valid";
+  await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  const beforeRemovedAfterError = writes.length;
+  failureReason="temporaer-nicht-zuordenbar";
+  await click("[data-office-open]");
+  await click('[data-office-create="presse"]');
+  verify("temporary generation failure offers retry",
+    await waitFor("currentView==='office-detail' && !officeDraftsGenerating && document.querySelector('[data-office-generate]') && document.querySelector('.ui-office-detail')?.textContent.includes('Der Entwurf konnte nicht erstellt werden')")
+    && await evaluate("officeDraftErrors[officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format)]==='ki-fehler'"));
+  failureReason=null;
+  const writesAfterError = writes.length;
+  scenario="target-gone";
+  await evaluate("loadBriefing().then(()=>true)");
+  verify("removed occasion after error shows only availability hint and back path",
+    await waitFor("currentView==='office-detail' && !briefingRefreshing && document.querySelector('.ui-office-detail')?.textContent.includes('Dieses Thema ist nicht mehr verfügbar')")
+    && await evaluate("officeDraftErrors[officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format)]==='anlass-nicht-verfuegbar' && !!document.querySelector('[data-office-back]') && !document.querySelector('[data-office-generate]') && !document.querySelector('[data-office-choose]') && !document.querySelector('[data-office-share]') && !document.querySelector('.buero-detail-sources') && !document.querySelector('.ui-office-detail a[href]')")
+    && writes.length===writesAfterError);
+  await click("[data-office-back]");
+  verify("back from unavailable occasion returns to remaining topics",
+    await evaluate("currentView==='office' && document.querySelectorAll('[data-office-open]').length===1"));
+  scenario="valid";
 
   // Regression: eine zwischen Anzeige und Tap entfernte Auswahl darf nicht
   // stumm bleiben und keinen Modellaufruf starten.

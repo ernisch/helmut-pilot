@@ -550,7 +550,7 @@ async function loadBriefing({ readOnly = false } = {}) {
   // laufenden Auftrags bleibt die Zugriffsgeneration daher unveraendert; ein
   // eigener Ladetoken schuetzt den Refresh vor ueberholenden Parallellaeufen.
   const draftPending = officeDraftsGenerating;
-  const accessGeneration = draftPending ? privateAccessGeneration : ++privateAccessGeneration;
+  let accessGeneration = draftPending ? privateAccessGeneration : ++privateAccessGeneration;
   loadBriefing.loadToken = (loadBriefing.loadToken || 0) + 1;
   const loadToken = loadBriefing.loadToken;
   const currentLoad = () => loadToken === loadBriefing.loadToken && accessGeneration === privateAccessGeneration;
@@ -587,49 +587,72 @@ async function loadBriefing({ readOnly = false } = {}) {
 
     // Frühere App-Versionen können noch einen alten Startstand hinterlassen haben.
     const clearedStartKey = clearCachedStartPayload();
-    const startResponse = await fetchWithTimeout(`/api/app/start?${apiScopeQuery()}`, {}, 25000);
-    if (!currentLoad()) return;
-
-    if (startResponse.status === 401) {
-      // Echter Auth-Fehler: Session fehlt/ist ungueltig -> Login/Zugang zeigen.
-      if (authState) renderLogin();
-      else renderPilotAccess();
-      return;
-    }
-    if (startResponse.status === 403) {
-      // WICHTIG (Root-Cause-Fix): ein 403 auf /api/app/start bedeutet NICHT
-      // zwangslaeufig "nicht eingeloggt" — im Account-Modus liefert der Server
-      // ihn auch fuer einen VOLLSTAENDIG authentifizierten Nutzer ohne
-      // zugewiesenes Mandat (reason "no-mandate", server.js Mandant-Gate).
-      // Diesen Fall faelschlich als renderLogin() zu behandeln, sperrt den
-      // Nutzer trotz gueltiger Session dauerhaft aus (genau das gemeldete
-      // "keine Weiterleitung, zurueck zur Loginseite"). Mandantentrennung
-      // bleibt unangetastet: es werden weiterhin KEINE fremden Daten gezeigt,
-      // nur ein ehrlicher Zustand statt eines irrefuehrenden Login-Screens.
-      const payload = await startResponse.json().catch(() => ({}));
+    // Die 25-s-Frist gilt bis zum Abschluss der JSON-Auswertung. Ein haengender
+    // Antwortkoerper darf den laufenden Bueroentwurf nicht in der Warteschleife
+    // halten und die Formatwahl blockieren.
+    const startController = new AbortController();
+    const startTimeout = window.setTimeout(() => startController.abort(), 25000);
+    let startPayload = null;
+    try {
+      const startResponse = await fetchWithTimeout(`/api/app/start?${apiScopeQuery()}`, { signal: startController.signal }, 25000);
       if (!currentLoad()) return;
-      if (authState && authState.authenticated && payload && payload.reason === "no-mandate") {
-        renderNoMandateState();
+
+      if (startResponse.status === 401) {
+        // Echter Auth-Fehler: Session fehlt/ist ungueltig -> Login/Zugang zeigen.
+        if (authState) renderLogin();
+        else renderPilotAccess();
         return;
       }
-      if (authState) renderLogin();
-      else renderPilotAccess();
-      return;
-    }
-    if (startResponse.status === 409) {
-      // Legacy-Zugang mit mehreren aktiven Mandaten: Auswahl noetig (kein geratenes Mandat).
-      const selection = await startResponse.json().catch(() => ({}));
+      if (startResponse.status === 403) {
+        // WICHTIG (Root-Cause-Fix): ein 403 auf /api/app/start bedeutet NICHT
+        // zwangslaeufig "nicht eingeloggt" — im Account-Modus liefert der Server
+        // ihn auch fuer einen VOLLSTAENDIG authentifizierten Nutzer ohne
+        // zugewiesenes Mandat (reason "no-mandate", server.js Mandant-Gate).
+        // Diesen Fall faelschlich als renderLogin() zu behandeln, sperrt den
+        // Nutzer trotz gueltiger Session dauerhaft aus (genau das gemeldete
+        // "keine Weiterleitung, zurueck zur Loginseite"). Mandantentrennung
+        // bleibt unangetastet: es werden weiterhin KEINE fremden Daten gezeigt,
+        // nur ein ehrlicher Zustand statt eines irrefuehrenden Login-Screens.
+        const payload = await startResponse.json().catch(() => ({}));
+        if (!currentLoad()) return;
+        if (authState && authState.authenticated && payload && payload.reason === "no-mandate") {
+          renderNoMandateState();
+          return;
+        }
+        if (authState) renderLogin();
+        else renderPilotAccess();
+        return;
+      }
+      if (startResponse.status === 409) {
+        // Legacy-Zugang mit mehreren aktiven Mandaten: Auswahl noetig (kein geratenes Mandat).
+        const selection = await startResponse.json().catch(() => ({}));
+        if (!currentLoad()) return;
+        renderMandateSelection(selection.mandates || []);
+        return;
+      }
+      if (!startResponse.ok) throw new Error(`Helmut konnte nicht gestartet werden (${startResponse.status})`);
+      startPayload = await startResponse.json();
       if (!currentLoad()) return;
-      renderMandateSelection(selection.mandates || []);
-      return;
+    } finally {
+      window.clearTimeout(startTimeout);
     }
-    if (!startResponse.ok) throw new Error(`Helmut konnte nicht gestartet werden (${startResponse.status})`);
-    const startPayload = await startResponse.json();
-    if (!currentLoad()) return;
     if (startPayload && (startPayload.needsMandateSelection || (startPayload.empty && !startPayload.profile))) {
       // Legacy-Zugang: mehrere aktive Mandate -> Auswahl; keine aktiven Mandate -> Leerzustand.
       renderMandateSelection(startPayload.mandates || []);
       return;
+    }
+    const nextMandateId = startPayload?.profile && sanitizePoliticianId(startPayload.profile.id);
+    const previousMandateId = profile?.id ? sanitizePoliticianId(profile.id) : "";
+    if (nextMandateId && previousMandateId && nextMandateId !== previousMandateId
+      && startPayload.briefing && typeof startPayload.briefing === "object") {
+      // Wie beim expliziten Mandatswechsel: der mandatsgebundene Zustand des
+      // alten Mandats (laufender Entwurf, Fehler, Auswahl, Formatziele) darf
+      // nicht in das neue Mandat uebernommen werden. Alte Antwortgenerationen
+      // bleiben verworfen.
+      clearPrivateMandateState();
+      csrfTokenPromise = null;
+      accessGeneration = ++privateAccessGeneration;
+      if (currentView === "office-detail") currentView = "office";
     }
     const preserveOfficeDraftView = currentView === "office-detail"
       && (officeDraftsGenerating || Boolean(selectedOfficeDraft));
@@ -8130,11 +8153,27 @@ function renderOfficeView() {
   }
   const selectedKey = selectedOfficeDraft && officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format);
   const selectedCard = selectedOfficeDraft && allCards.find(({decision, format}) => officeDraftKey(decision, format) === selectedKey);
-  if (selectedCard) selectedOfficeDraft = uiOfficeSelection(selectedCard.decision, selectedCard.format);
+  if (selectedCard) {
+    if (officeDraftEntry(selectedCard.decision, selectedCard.format)
+      || officeDraftErrors[selectedKey] === "anlass-nicht-verfuegbar") delete officeDraftErrors[selectedKey];
+    selectedOfficeDraft = uiOfficeSelection(selectedCard.decision, selectedCard.format);
+  }
   else if (selectedOfficeDraft && selectedKey && officeDraftErrors[selectedKey]) {
-    const blockedDecision = officeTopicPool.find((decision) => officeDraftKey(decision, selectedOfficeDraft.format) === selectedKey)
-      || selectedOfficeDraft.decision;
-    selectedOfficeDraft = blockedDecision ? uiOfficeSelection(blockedDecision, selectedOfficeDraft.format) : null;
+    const blockedDecision = officeTopicPool.find((decision) => officeDraftKey(decision, selectedOfficeDraft.format) === selectedKey);
+    if (blockedDecision) selectedOfficeDraft = uiOfficeSelection(blockedDecision, selectedOfficeDraft.format);
+    else {
+      // Der Anlass ist aus dem Pool entfernt. Alte Quellen und ein wirkungsloser
+      // Wiederholungsbutton duerfen nicht stehen bleiben.
+      officeDraftErrors[selectedKey] = "anlass-nicht-verfuegbar";
+      selectedOfficeDraft = uiOfficeSelection(selectedOfficeDraft.decision, selectedOfficeDraft.format);
+    }
+  } else if (selectedOfficeDraft && selectedKey && currentView === "office-detail") {
+    const blockedDecision = officeTopicPool.find((decision) => officeDraftKey(decision, selectedOfficeDraft.format) === selectedKey);
+    if (blockedDecision) selectedOfficeDraft = null;
+    else {
+      officeDraftErrors[selectedKey] = "anlass-nicht-verfuegbar";
+      selectedOfficeDraft = uiOfficeSelection(selectedOfficeDraft.decision, selectedOfficeDraft.format);
+    }
   } else selectedOfficeDraft = null;
   const draftCount = topDecisions.reduce((count, decision) => count + officeExistingDrafts(decision).length, 0);
   // Nullen zählen nichts auf: ohne Thema sagt es die Karte, ohne Entwurf genügt die Zahl der Themen.
@@ -8255,10 +8294,18 @@ function officeDraftFailure(reason) {
 function renderOfficeDraftDetail() {
   if (!selectedOfficeDraft) return "";
   const { decision, format, text } = selectedOfficeDraft;
+  const key = officeDraftKey(decision, format);
+  if (officeDraftErrors[key] === "anlass-nicht-verfuegbar") {
+    // Fuer einen entfernten Anlass nur der Verfuegbarkeitshinweis und der Rueckweg.
+    return `
+      <div class="buero-detail-view">
+        <nav class="buero-detail-nav"><button class="buero-back-btn" type="button" data-office-back>${uiIcon("back")} Büro</button></nav>
+        <div class="buero-draft-state" role="status"><p>${escapeHtml(officeDraftFailure("anlass-nicht-verfuegbar").message)}</p></div>
+      </div>`;
+  }
   // Nur der Anzeigename; format.label bleibt unveraendert, weil es in den Auftrag an den Server geht.
   const formatName = format.id === "x" ? "X-Post" : format.label;
   const sources = officeDraftSources(decision);
-  const key = officeDraftKey(decision, format);
   const loading = officeDraftsGenerating && officeDraftGeneratingKey === key;
   const failed = Boolean(officeDraftErrors[key]);
   const failure = officeDraftFailure(officeDraftErrors[key]);
