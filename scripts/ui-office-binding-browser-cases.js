@@ -264,11 +264,33 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     }
     failureReason=null;
   }
-  // Regression: ein Briefing-Refresh darf einen ausdruecklich beauftragten
-  // Bueroentwurf weder verwerfen noch den Ladezustand oder die Auswahl verlieren
-  // noch einen zweiten bezahlten Auftrag freigeben.
+  // Regression: ein Briefing-Refresh vor dem POST-Dispatch darf den laufenden
+  // Auftrag weder abbrechen noch Auswahl oder Ladezustand verlieren.
   scenario="valid";
   await evaluate("previewMode=false;officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  await click("[data-office-open]");
+  releaseResponse=null;
+  holdNext=true;
+  const beforeDispatchRace = writes.length;
+  await click('[data-office-create="presse"]');
+  verify("explicit Statement request starts loading before dispatch",
+    await waitFor("officeDraftsGenerating===true && currentView==='office-detail'"));
+  await evaluate("loadBriefing().then(()=>true)");
+  verify("refresh before dispatch keeps loading and selection",
+    await waitFor("officeDraftsGenerating===true && currentView==='office-detail' && selectedOfficeDraft?.format.id==='presse' && selectedOfficeDraft?.decision?.vorgangId==='vorgang-a' && document.querySelector('.ui-office-detail')?.textContent.includes('wird vorbereitet')"));
+  for (let i=0;i<100 && !releaseResponse;i++) await new Promise(resolve=>setTimeout(resolve,20));
+  verify("pre-dispatch refresh still sends exactly one Statement request",
+    writes.length===beforeDispatchRace+1 && typeof releaseResponse==="function");
+  releaseResponse();
+  releaseResponse=null;
+  verify("pre-dispatch refresh publishes the draft without retry",
+    await waitFor("!officeDraftsGenerating && currentView==='office-detail' && document.querySelector('.ui-office-detail')?.textContent.includes('Synthetischer Entwurf für vorgang-a')")
+    && writes.length===beforeDispatchRace+1
+    && await evaluate("Object.keys(officeDrafts).length===1 && Object.keys(officeDraftErrors).length===0"));
+
+  // Regression: ein Briefing-Refresh während des laufenden POST darf den
+  // ausdruecklich beauftragten Entwurf nicht verwerfen oder verdoppeln.
+  await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
   const beforeRefreshRace = writes.length;
   await click("[data-office-open]");
   releaseResponse=null;
@@ -354,6 +376,31 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
   verify("insufficient source at Statement tap gives clear feedback without model call",
     await waitFor("currentView==='office-detail' && !officeDraftsGenerating && Object.keys(officeDraftErrors).length===1 && document.querySelector('.ui-office-detail')?.textContent.includes('zu wenig Quellentext') && !document.querySelector('[data-office-share]') && !document.querySelector('[data-office-generate]')")
     && writes.length===beforeThinTap);
+
+  // Regression: eine zwischen Anzeige und Tap entfernte Auswahl darf nicht
+  // stumm bleiben und keinen Modellaufruf starten.
+  await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  await click("[data-office-open]");
+  const beforeRemovedTap = writes.length;
+  await evaluate("officeTopicPool=officeTopicPool.filter(entry => entry.vorgangId!=='vorgang-a'); true");
+  await click('[data-office-create="presse"]');
+  verify("removed selection at Statement tap gives clear feedback without model call",
+    await waitFor("currentView==='office-detail' && !officeDraftsGenerating && document.querySelector('.ui-office-detail')?.textContent.includes('Dieses Thema ist nicht mehr verfügbar') && !document.querySelector('[data-office-share]') && !document.querySelector('[data-office-generate]')")
+    && writes.length===beforeRemovedTap
+    && await evaluate("Object.keys(officeDraftErrors).length===1 && officeDraftErrors[officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format)]==='anlass-nicht-verfuegbar'"));
+
+  // Regression: ein zwischen Anzeige und Tap nicht mehr zulaessiges Format
+  // zeigt eine eindeutige Meldung ohne POST.
+  await evaluate("officeDrafts={};officeDraftErrors={};officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  await click("[data-office-open]");
+  await evaluate("const more=document.querySelector('.buero-more-formats'); if(more) more.open=true; true");
+  const beforeFormatGone = writes.length;
+  await evaluate("profile={...profile, parliamentType:''}; true");
+  await click('[data-office-create="anfrage"]');
+  verify("format that lost eligibility gives clear feedback without model call",
+    await waitFor("currentView==='office-detail' && !officeDraftsGenerating && document.querySelector('.ui-office-detail')?.textContent.includes('Dieses Format ist derzeit nicht verfügbar') && !document.querySelector('[data-office-share]') && !document.querySelector('[data-office-generate]')")
+    && writes.length===beforeFormatGone
+    && await evaluate("Object.keys(officeDraftErrors).length===1 && officeDraftErrors[officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format)]==='format-unbekannt'"));
 
   // Regression: abgelaufene Sitzung beim Statement-Auftrag fuehrt zum Login
   // und speichert keinen Entwurf.

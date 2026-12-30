@@ -8012,15 +8012,20 @@ function officeFormatDecision() {
 function officeFormatTargetDecision() {
   const target = officeFormatTarget;
   if (!target || target.profileId !== profile?.id || target.profileId !== activePoliticianId) return null;
-  return officeTopicPool.find((d) => d.id === target.id
+  const current = officeTopicPool.find((d) => d.id === target.id
     && decisionEntityId(d, "knowledgeObjectId", "knowledge_object_id") === target.knowledgeObjectId
-    && decisionEntityId(d, "vorgangId", "vorgang_id") === target.vorgangId) || null;
+    && decisionEntityId(d, "vorgangId", "vorgang_id") === target.vorgangId);
+  if (current) return current;
+  const snapshot = target.decisionSnapshot;
+  return snapshot && snapshot.id === target.id
+    && decisionEntityId(snapshot, "knowledgeObjectId", "knowledge_object_id") === target.knowledgeObjectId
+    && decisionEntityId(snapshot, "vorgangId", "vorgang_id") === target.vorgangId ? snapshot : null;
 }
 
 function openOfficeFormatChoice(decision) {
   officeFormatTarget = { profileId: profile.id, id: decision.id,
     knowledgeObjectId: decisionEntityId(decision, "knowledgeObjectId", "knowledge_object_id"),
-    vorgangId: decisionEntityId(decision, "vorgangId", "vorgang_id") };
+    vorgangId: decisionEntityId(decision, "vorgangId", "vorgang_id"), decisionSnapshot: decision };
   render();
 }
 
@@ -8114,7 +8119,8 @@ function renderOfficeView() {
   const selectedCard = selectedOfficeDraft && allCards.find(({decision, format}) => officeDraftKey(decision, format) === selectedKey);
   if (selectedCard) selectedOfficeDraft = uiOfficeSelection(selectedCard.decision, selectedCard.format);
   else if (selectedOfficeDraft && selectedKey && officeDraftErrors[selectedKey]) {
-    const blockedDecision = officeTopicPool.find((decision) => officeDraftKey(decision, selectedOfficeDraft.format) === selectedKey);
+    const blockedDecision = officeTopicPool.find((decision) => officeDraftKey(decision, selectedOfficeDraft.format) === selectedKey)
+      || selectedOfficeDraft.decision;
     selectedOfficeDraft = blockedDecision ? uiOfficeSelection(blockedDecision, selectedOfficeDraft.format) : null;
   } else selectedOfficeDraft = null;
   const draftCount = topDecisions.reduce((count, decision) => count + officeExistingDrafts(decision).length, 0);
@@ -10496,19 +10502,26 @@ function bindActions() {
     button.addEventListener("click", () => {
       const eligibleDecision = officeFormatDecision();
       const decision = eligibleDecision || officeFormatTargetDecision();
-      const format = decision && activeOfficeFormats(decision).find((f) => f.id === button.dataset.officeCreate);
-      if (!decision || !format || officeDraftsGenerating) return;
+      const formatId = button.dataset.officeCreate;
+      const activeFormat = decision && activeOfficeFormats(decision).find((f) => f.id === formatId);
+      const format = activeFormat || (decision && OFFICE_FORMATS.find((f) => f.id === formatId));
+      if (officeDraftsGenerating) return;
+      if (!decision || !format) {
+        showToast("Dieses Thema ist nicht mehr verfügbar. Deshalb gibt es dazu keinen Entwurf.");
+        return;
+      }
       selectedOfficeDraft = uiOfficeSelection(decision, format);
       const key = officeDraftKey(decision, format);
-      if (!eligibleDecision) {
-        officeDraftErrors[key] = officeCreationReady(decision) ? "anlass-nicht-verfuegbar" : "quellenbasis-fehlt";
+      if (!eligibleDecision || !activeFormat) {
+        officeDraftErrors[key] = !activeFormat ? "format-unbekannt"
+          : officeCreationReady(decision) ? "anlass-nicht-verfuegbar" : "quellenbasis-fehlt";
       }
       officeFormatTarget = null;
       currentView = "office-detail";
       persistView("office");
       render();
       app.querySelector(".ui-page")?.scrollTo({ top: 0 });
-      if (eligibleDecision) generateSelectedOfficeDraft({ userInitiated: true });
+      if (eligibleDecision && activeFormat) generateSelectedOfficeDraft({ userInitiated: true });
     });
   });
 
@@ -11668,7 +11681,8 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   const eligible = formatsOk && officeDecisions().some((d) => officeDraftBinding(d, format) === officeDraftBinding(decision, format));
   if (!eligible) {
     const stillInPool = formatsOk && officeTopicPool.some((current) => officeDraftKey(current, format) === key);
-    officeDraftErrors[key] = stillInPool && !officeCreationReady(decision) ? "quellenbasis-fehlt" : "anlass-nicht-verfuegbar";
+    officeDraftErrors[key] = !formatsOk ? "format-unbekannt"
+      : stillInPool && !officeCreationReady(decision) ? "quellenbasis-fehlt" : "anlass-nicht-verfuegbar";
     render();
     return;
   }
