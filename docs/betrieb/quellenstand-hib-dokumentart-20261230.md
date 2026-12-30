@@ -58,6 +58,14 @@ kanonische Analysejob bereits `erledigt` war.
 - `quellen-bundesregierung-govdata-test.js` gruen,
 - `roh-quellenstaende-altform-test.js` 10/10.
 
+**Review-Gegenprobe (30.12.2026):** Die beiden neueren Negativproben
+(`21/9082` gegen `21/9083` und Ressortwechsel) setzen nun beide amtlichen
+Abrufpfade (`rp-bundestag` / `rp-bt-fach-…-rss`) wie die native Projektion.
+Gegen den alten Laufzeitstand `afe7c704` schlagen sie rot fehl (`true !== false`;
+der Auszugvergleich wird erreicht), am neuen Kopf bleiben
+`artikel-versionskonflikt-test.js` 40/40 und `artikelfehler-dreitage-test.js`
+16/16 gruen. Keine Laufzeitaenderung.
+
 Bereich `quellen`: 247/256 Suiten gruen; die 9 Fehlschlaege sind lokale
 Umgebungs-/Abhaengigkeitsfehlbefunde (fehlende Pakete `ical.js`, `pdfjs-dist`
 bzw. PDF-Parser), nicht durch diese Aenderung verursacht.
