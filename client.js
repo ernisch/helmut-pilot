@@ -309,13 +309,11 @@ function restorePersistedView() {
       currentView = "admin";
       return;
     }
-    // Explizites Ziel aus einem Push-Klick (z.B. ?view=helmut fuer den Briefing-Tab).
-    // Nur bekannte Ansichten und nur innerhalb der bestehenden Rollengrenzen.
-    const requestedView = String(new URLSearchParams(location.search).get("view") || "").trim();
-    if (VIEW_PERSIST_SAFE.has(requestedView)
-      && !(requestedView === "admin" && userRole() !== "admin")
-      && !(requestedView === "daily-input" && (!DAILY_INPUT_ENABLED || !["admin", "referent"].includes(userRole())))) {
-      currentView = requestedView;
+    // Fachlicher Push-Deep-Link: ausschliesslich ?view=helmut (interner
+    // Briefing-Tab). Keine allgemeine View-Freischaltung.
+    const requestedView = new URLSearchParams(location.search).get("view");
+    if (requestedView === "helmut") {
+      currentView = "helmut";
       persistView(currentView);
       return;
     }
