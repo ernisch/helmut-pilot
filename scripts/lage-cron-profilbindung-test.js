@@ -27,6 +27,7 @@ for (const f of ["HELMUT_SCALABLE_PIPELINE", "HELMUT_NARRATIV_QUEUE", "HELMUT_LL
 const storage = require("../lib/helmut/storage");
 const lage = require("../lib/helmut/lage");
 const V = require("../lib/helmut/quellen-versorgungsstand");
+const SP = require("../lib/helmut/scalable-pipeline");
 const Fq = require("../lib/helmut/quellen-faelligkeit");
 const { hash } = require("../lib/helmut/briefing-speicher");
 const { betriebstag, zeiten } = require("../lib/helmut/quellen-tagesbetrieb");
@@ -48,7 +49,8 @@ function baueWelt() {
   const now = Date.parse("2026-12-15T06:10:00Z");
   const tag = betriebstag(now).tag;
   const schnitt = zeiten(now).redaktionsschluss;
-  const env = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" };
+  const env = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on",
+    HELMUT_NARRATIV_QUEUE: "on" };
   const profilA = { id: "profil-a", fullName: "Synthetisches Profil A", parliamentType: "Bundestag", profileActive: true };
   const profilB = { id: "profil-b", fullName: "Synthetisches Profil B", parliamentType: "Landtag",
     state: "Berlin", listenmandat: true, profileActive: true };
@@ -161,7 +163,8 @@ async function main() {
   const aufrufe = [];
   V.lese = async optionen => {
     aufrufe.push({ mandat: optionen.mandat, hatProfil: Boolean(optionen.profil),
-      profilId: optionen.profil?.id || null });
+      profilId: optionen.profil?.id || null, hatQuellenBis: optionen.quellenBis != null,
+      quellenBis: optionen.quellenBis ?? null });
     return echteLese({ ...optionen, jetztMs: welt.now, quellenBis: welt.schnitt, env: welt.env, deps: welt.deps });
   };
   const echteLage = lage.buildLageBriefing;
@@ -208,7 +211,6 @@ async function main() {
   });
   server.close();
   lage.buildLageBriefing = echteLage;
-  V.lese = echteLese;
 
   A.equal(antwort.status, 200);
   A.equal(lageAufrufe.get(welt.profilA.id)?.zustand, "kein-bekannter-rueckstand",
@@ -221,7 +223,50 @@ async function main() {
     A.equal(call.hatProfil, true, `Route uebergibt das geladene Profil fuer ${id}`);
     A.equal(call.profilId, id);
   }
-  console.log("PASS Lage-Cron liest Quellenversorgung profilgebunden; globaler Aggregatcheck bleibt unveraendert");
+
+  // Narrative-Handler: derselbe Tagesauftrag muss Profil und Quellschnitt binden.
+  aufrufe.length = 0;
+  const narrativAufrufe = [];
+  const narrativDeps = id => ({
+    env: welt.env, now: () => welt.now,
+    getActiveProfile: async () => id === welt.profilA.id ? welt.profilA : welt.profilB,
+    istDeaktiviert: () => false,
+    offeneVorbedingungen: async () => ({ verfuegbar: true, offen: 0, fehlgeschlagen: 0 }),
+    lageNarrativ: async (profil, opts) => {
+      narrativAufrufe.push({ id: profil.id, quellenBis: opts.quellenBis ?? null,
+        versorgung: opts.versorgung });
+      return { available: true, fromCache: true, paragraphs: [], vorgaenge: [],
+        versorgung: opts.versorgung };
+    }
+  });
+  const auftragFuer = (profil, firstDueAt = new Date(welt.now).toISOString()) => ({
+    jobType: "tenant_narrative", tenantId: profil.id, id: `job-${profil.id}`,
+    freshnessWindow: `${welt.tag}T00Z`, firstDueAt, dueAt: new Date(welt.now).toISOString(),
+    createdAt: new Date(welt.now).toISOString(), payload: { mandatsId: profil.id, tagesbetrieb: true }
+  });
+  for (const profil of [welt.profilA, welt.profilB]) {
+    const res = await SP.HANDLER.tenant_narrative(auftragFuer(profil), narrativDeps(profil.id));
+    A.equal(res.ok, true, `Narrativ-Handler verarbeitet ${profil.id}`);
+  }
+  const narrativCallA = aufrufe.find(a => a.mandat === welt.profilA.id && a.hatProfil);
+  A.ok(narrativCallA, "Narrative-Handler bindet das Profil an die Versorgungslesung");
+  A.equal(narrativCallA.hatQuellenBis, true, "Narrative-Handler uebergibt quellenBis aus dem Tagesauftrag");
+  A.equal(narrativCallA.quellenBis, welt.schnitt);
+  const narrativA = narrativAufrufe.find(a => a.id === welt.profilA.id);
+  const narrativB = narrativAufrufe.find(a => a.id === welt.profilB.id);
+  A.equal(narrativA?.quellenBis, welt.schnitt, "Lage-Narrativ erhaelt denselben Quellschnitt");
+  A.equal(narrativA?.versorgung?.zustand, "kein-bekannter-rueckstand",
+    "Mandat A uebernimmt auch im Narrative-Handler nicht die Fehlversorgung von B");
+  A.equal(narrativB?.versorgung?.zustand, "offen");
+  const veraltet = await SP.HANDLER.tenant_narrative(auftragFuer(welt.profilA,
+    new Date(welt.now - 86400000).toISOString()), narrativDeps(welt.profilA.id));
+  A.equal(veraltet.ok, true);
+  A.equal(veraltet.grund, "narrativ-tagesauftrag-veraltet");
+  await A.rejects(() => SP.HANDLER.tenant_narrative(auftragFuer(welt.profilA, "ungueltig"),
+    narrativDeps(welt.profilA.id)), /narrativ-tagesauftrag-tag/);
+
+  V.lese = echteLese;
+  console.log("PASS Lage-Cron und Narrative lesen Quellenversorgung profilgebunden; globaler Aggregatcheck bleibt unveraendert");
 }
 
 main().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
