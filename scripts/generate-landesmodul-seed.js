@@ -16,19 +16,12 @@
 
 const fs = require("fs");
 const path = require("path");
-const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
+const { buildLandesmodulSeed, dbMethod } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
 const { LIVE_URTEILE } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-verifikation");
 
 function q(v) { return (v === null || v === undefined) ? "null" : `'${String(v).replace(/'/g, "''")}'`; }
 function qbool(v) { return v ? "true" : "false"; }
 function qint(v) { return (v === null || v === undefined || v === "") ? "null" : String(Number(v)); }
-
-// DB-method-CHECK erlaubt: rss/api/html/googlenews_search/structured_download.
-// Modul-intern nutzt opendata_xml/api_xml -> auf structured_download mappen.
-function dbMethod(m) {
-  if (m === "opendata_xml" || m === "api_xml") return "structured_download";
-  return m;
-}
 
 function insert(table, columns, rows, conflictKey) {
   if (!rows.length) return `-- ${table}: keine Zeilen\n`;

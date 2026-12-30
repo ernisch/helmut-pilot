@@ -218,4 +218,63 @@ test("Die Detailgrenze entfernt weder Warnungsarten noch ihre Anzahl aus der Lau
   assert.deepEqual(published.warnungenNachGrund, { beleg_lueckenhaft: 101, zugriffsrechte_ungeklaert: 1 });
   assert.equal(published.summary.warnings, 102);
 });
+test("WP8-Landesmodul nutzt dieselbe DB-Methodenabbildung und bleibt bei echter Abweichung Lücke", () => {
+  const Q = require("../lib/helmut/quellenarchitektur");
+  const PV = require("../lib/helmut/quellenarchitektur/paket-vollstaendigkeit");
+  const { dbMethod } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
+  assert.equal(require("./generate-landesmodul-seed").dbMethod, dbMethod);
+  assert.equal(dbMethod("opendata_xml"), "structured_download");
+  assert.equal(dbMethod("api_xml"), "structured_download");
+  const lese = (abweichung = {}) => {
+    const F = Q.buildFullModel(), CM = PV.buildCompletenessModel();
+    const landPfade = CM.paths.filter((p) => p.herkunft === "landesmodul"
+      && !F.retrievalPaths.some((f) => f.id === p.id));
+    const alsDbZeile = (p) => ({
+      id: p.id, publisher_id: p.publisher_id, legacy_source_id: p.legacy_source_id, name: p.name,
+      method: dbMethod(p.method), url: p.url, query: p.query ?? null, parser: p.parser,
+      priority: p.priority, status: p.id === "rp-bb-plenum" ? "healthy" : p.status,
+      activation_mode: p.id === "rp-bb-plenum" ? "auto" : p.activation_mode,
+      is_critical: p.is_critical === true, max_items: p.max_items ?? null,
+      represents_type: p.represents_type ?? null
+    });
+    const plenum = landPfade.find((p) => p.id === "rp-bb-plenum");
+    const actualPlenum = { ...alsDbZeile(plenum), ...abweichung };
+    const packagePaths = [...F.packagePaths, ...CM.packagePaths.filter((pp) =>
+      CM.paths.some((p) => p.id === pp.retrieval_path_id && p.herkunft === "landesmodul"))]
+      .filter((pp, i, arr) => arr.findIndex((x) =>
+        x.package_id === pp.package_id && x.retrieval_path_id === pp.retrieval_path_id) === i);
+    const catalog = {
+      publishers: [...F.publishers, ...CM.publishers.filter((p) => !F.publishers.some((x) => x.id === p.id))],
+      packages: F.packages,
+      retrievalPaths: [...F.retrievalPaths,
+        ...landPfade.map((p) => p.id === "rp-bb-plenum" ? actualPlenum : alsDbZeile(p))],
+      packagePaths
+    };
+    const profile = { id: "synthetic-bb-wp8", fullName: "Fiktives Brandenburg-Mandat",
+      parliamentType: "Landtag", state: "Brandenburg", wahlperiode: 8, party: "Fraktionslos",
+      focusTopics: [], committees: [], profileActive: true };
+    return audit({ catalog, profiles: [profile], telemetrie: [], documents: [],
+      now: Date.parse("2026-12-30T12:00:00Z") });
+  };
+  const ok = lese();
+  assert.equal(ok.configurationDrift.includes("rp-bb-plenum"), false);
+  const bbOk = ok.packages.find((p) => p.key === "brandenburg-basis");
+  assert.equal(bbOk.missingClasses.includes("drucksachen"), false);
+  assert.equal(bbOk.missingClasses.includes("schriftliche_anfragen"), false);
+  assert.equal(ok.findings.some((f) => f.code === "pflichtklasse_fehlt"
+    && f.packageKey === "brandenburg-basis" && f.level === "fehler"), false);
+  for (const [field, wert] of [
+    ["url", "https://www.parlamentsdokumentation.brandenburg.de/opendata/exportWP9.xml"],
+    ["parser", "rss-regex"],
+    ["method", "rss"]
+  ]) {
+    const bad = lese({ [field]: wert });
+    assert.deepEqual(bad.configurationDrift, ["rp-bb-plenum"]);
+    const bb = bad.packages.find((p) => p.key === "brandenburg-basis");
+    assert(bb.missingClasses.includes("drucksachen"));
+    assert(bb.missingClasses.includes("schriftliche_anfragen"));
+    assert(bad.findings.some((f) => f.code === "pflichtklasse_fehlt"
+      && f.packageKey === "brandenburg-basis" && f.level === "fehler"));
+  }
+});
 console.log(`\n${passed}/${passed} Betriebsabdeckungs-Integrationsprüfungen bestanden.`);
