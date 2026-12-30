@@ -785,6 +785,23 @@ async function main() {
     A(!Object.hasOwn(privatStand.wege, privatWeg.id));
     A(!Object.hasOwn(privatStand, "profile"));
     A(!JSON.stringify(privatStand).includes(mandatId));
+    A.equal(P.istGlobalerWeg(globalNews, [mandatId]), true);
+    A.equal(P.istGlobalerWeg(privatWeg, [mandatId]), false);
+    // Auch ein bewusst ausgeschlossener Profil-Sachweg darf im Abgleich nicht
+    // als angeblich neuer globaler Weg auftauchen.
+    const sachWeg = { id: `rp-${mandatId}-news-themen-medien`,
+      legacy_source_id: `${mandatId}-news-themen-medien`, method: "googlenews_search",
+      activation_mode: "always_on", status: "healthy",
+      url: `https://news.google.com/rss/search?q=%22${mandatId}%22&hl=de&gl=DE&ceid=DE:de` };
+    const sachKatalog = { ...katalog, retrievalPaths: [sachWeg] };
+    const sachPlan = SM.buildRelationalCrawlPlan({ ...sachKatalog, profiles: [privatProfil], env });
+    A(sachPlan.aktiv.some(a => a.id === sachWeg.id), "Fixture muss den Profil-Sachweg aktiv enthalten");
+    const sachStand = P.erstelle({ plan: sachPlan, katalog: sachKatalog, profiles: [privatProfil] });
+    A(P.gueltig(sachStand));
+    A.deepEqual(sachStand.wege, {});
+    const sachAbgleich = abgleich({ stand: sachStand, pfade: [sachWeg], profiles: [privatProfil] });
+    A(!sachAbgleich.luecken.some(l => l.wegId === sachWeg.id));
+    A(!sachAbgleich.uebergaenge.some(u => u.wegId === sachWeg.id));
   });
   await test("Planbeleg bleibt bei Einreihungsfortsetzung und geändertem Speicherzeitstempel wirksam", async () => {
     const PS = require("../lib/helmut/quellenarchitektur/planstand");

@@ -74,7 +74,12 @@ Manifestzuordnung (Pfad-/Quellkennung, Crawl-Methode, Typ, kanonische URL und
 kanonische Feed-URLs). Eine reine Umsortierung der Google-News-Parameter
 `hl`/`gl`/`ceid`/`q` ändert die Identität nicht und verdeckt deshalb keine
 fehlende Planposition; eine echte Ziel- oder Methodenänderung bleibt ein
-belegter Übergang. `lib/helmut/scalable-pipeline.js` schreibt diesen Stand beim
+belegter Übergang. Erfassung (`planstand.erstelle`) und Abgleich
+(`faelligkeitsabgleich`) nutzen außerdem dieselbe exportierte Definition
+globaler Wege (`istGlobalerWeg`): bewusst ausgeschlossene persönliche oder
+profil-/mandatsbezogene Wege werden in beiden Schritten verworfen und können
+nicht später als angeblich neue globale Wege erscheinen.
+`lib/helmut/scalable-pipeline.js` schreibt diesen Stand beim
 Planen; `lib/helmut/quellenarchitektur/faelligkeitsabgleich.js` behandelt eine
 fehlende Sollposition nur dann als belegten Übergang
 (`katalogwechsel_nach_tagesplan`), wenn der globale Weg im Planstand fehlt oder
@@ -110,10 +115,12 @@ als `dip_zugang_fehlt` gemeldet.
   Bereinigung mit verschobenem `updated_at`) sowie „Sachfremde Profiländerung
   und DIP-Zugang lösen keine falsche Ausblendung aus“ (Kommunikationsstil,
   sichtbare personenbezogene Lücken, `dip_zugang_fehlt` vor Übergang). Rot auf
-  `53042d977`, `e17610c9` und dem v1-Zwischenstand `3ae3ad6d9`: dort werden
-  eine fehlende Planposition nach Parameterumsortierung bzw. nach der
-  Bereinigung verdeckt, die Personensuche nach Stiländerung verschluckt,
-  `dip_zugang_fehlt` übersprungen oder Profil/Mandats-ID gespeichert.
+  `53042d977`, `e17610c9`, dem v1-Zwischenstand `3ae3ad6d9` und `dc731d1dd`:
+  dort werden eine fehlende Planposition nach Parameterumsortierung bzw. nach
+  der Bereinigung verdeckt, die Personensuche nach Stiländerung verschluckt,
+  `dip_zugang_fehlt` übersprungen, Profil/Mandats-ID gespeichert oder ein
+  bewusst ausgeschlossener Profil-Sachweg als neuer globaler Übergang
+  gemeldet.
 - `scripts/quellen-planungsrest-test.js`: 8/8 grün (keine Manifeständerung).
 - Zusätzlich grün über `node scripts/lokal.js`: `quellen-versorgungsstand-test`
   21/21, `morgen-abdeckung-test` 29/29, `cron-abdeckung-test` 30/30,
