@@ -359,6 +359,7 @@ test("Teilstand löst keinen Push aus; vollständiges Paket sendet auch bei Wied
       quellenTagesbetrieb: require("../lib/helmut/quellen-tagesbetrieb"),
       withTimeout: p => p,
       sendBriefingReadyPush: (b, p) => push.sendBriefingReadyPush(b, p),
+      istPushPersistenzfehler: push.istPushPersistenzfehler,
       tenantContext: { resolveCronTenants: () => T.resolveCronTenants({ listProfiles: async () => [profile] }) },
       activeProfile: async () => profile,
       validateProfile: p => ({ disabled: !T.isActiveMandate(p) }),
@@ -437,6 +438,10 @@ function ladeClientDouble() {
       pushAutoSyncStarted = false;
     },
     setSearch: s => { window.location.search = s; },
+    setHash: h => { window.location.hash = h; },
+    search: () => window.location.search,
+    hash: () => window.location.hash,
+    historyState: () => window.history.state,
     restoreView: () => restorePersistedView(),
     view: () => currentView,
     resolveAllowed: q => resolveAllowedActiveId(new URLSearchParams(q)),
@@ -444,6 +449,19 @@ function ladeClientDouble() {
     supported: () => browserPushSupported(),
     permission: () => pushPermissionState(),
     config: () => pushConfig,
+    sendTestPush: async () => {
+      const toasts = [];
+      const vorher = showToast;
+      showToast = (message) => toasts.push(String(message));
+      try {
+        await sendTestPush();
+        return { ok: true, toasts };
+      } catch (error) {
+        return { ok: false, toasts, error: error?.message || String(error) };
+      } finally {
+        showToast = vorher;
+      }
+    },
     boot: async (cfg) => {
       const result = { fetched: [], renders: [], login: 0, noMandate: 0 };
       fetchAuthState = async () => cfg.auth;
@@ -486,6 +504,8 @@ function ladeClientDouble() {
     json: async () => body, text: async () => JSON.stringify(body),
     clone: () => reply(body, status)
   });
+  let testPushBody = { ok: true, event: { delivered: 1, createdAt: "2026-12-30T08:00:00Z" } };
+  let testPushStatus = 200;
   const fetchStub = async (url, options = {}) => {
     const u = new URL(url, "https://app.example.test/");
     calls.push({ path: u.pathname, search: u.search, method: options.method || "GET",
@@ -494,6 +514,7 @@ function ladeClientDouble() {
       publicKey: Buffer.from([4, ...Array(64).fill(7)]).toString("base64url") });
     if (u.pathname === "/api/security/csrf") return reply({ token: "synthetischer-csrf" });
     if (u.pathname === "/api/push/subscribe") return reply({ id: "synthetisches-abo-1" });
+    if (u.pathname === "/api/push/test") return reply(testPushBody, testPushStatus);
     return reply({ error: "unbekannte Route" }, 404);
   };
   const noop = () => {};
@@ -532,6 +553,18 @@ function ladeClientDouble() {
     body: fakeNode(), documentElement: fakeNode(), addEventListener: noop, removeEventListener: noop,
     cookie: "", visibilityState: "visible", hidden: false, readyState: "complete"
   };
+  const locationState = { search: "", href: "https://app.example.test/", pathname: "/", hash: "", origin: "https://app.example.test" };
+  const historyState = {
+    state: { synthetisch: "history-state" },
+    replaceState(state, _title, nextUrl) {
+      this.state = state;
+      const resolved = new URL(nextUrl, "https://app.example.test/");
+      locationState.pathname = resolved.pathname;
+      locationState.search = resolved.search;
+      locationState.hash = resolved.hash;
+      locationState.href = resolved.href;
+    }
+  };
   const sandbox = {
     console, Intl, Date, Math, JSON, Number, String, Boolean, Array, Object, RegExp, Set, Map, Promise,
     parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent, URL, URLSearchParams,
@@ -540,7 +573,7 @@ function ladeClientDouble() {
     requestAnimationFrame: () => 0, cancelAnimationFrame: noop, queueMicrotask: f => Promise.resolve().then(f),
     document, navigator, Notification, PushManager: function PushManager() {},
     localStorage, sessionStorage: localStorage,
-    location: { search: "", href: "https://app.example.test/", pathname: "/", hash: "", origin: "https://app.example.test" },
+    location: locationState, history: historyState,
     matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop, addListener: noop, removeListener: noop }),
     fetch: fetchStub, getComputedStyle: () => ({ getPropertyValue: () => "" }), performance: { now: () => 0 },
     atob: s => Buffer.from(s, "base64").toString("binary"),
@@ -552,6 +585,7 @@ function ladeClientDouble() {
   vm.runInContext(code, sandbox, { filename: "client.js" });
   A.ok(sandbox.__pushAbnahme, "Client-Test-Hook geladen");
   return { api: sandbox.__pushAbnahme, calls, storageMap,
+    setTestPushResponse: (body, status = 200) => { testPushBody = body; testPushStatus = status; },
     setPermission: (permission, result = permission) => { notificationPermission = permission; requestPermissionResult = result; },
     zaehler: () => ({ registerCalls: [...registerCalls], subscribeCalls, subscriptionOptions,
       paymentRequests: permissionRequests, subscriptionPayload }) };
@@ -663,6 +697,104 @@ test("Push-Link: Kaltstart ohne Sitzung oeffnet keinen Zugriff; fremdes Mandat b
   A.equal(antwort.state.currentView, "helmut", "Deep-Link oeffnet den Briefing-Tab");
   A.equal(antwort.renders.at(-1).id, "mandat-a");
   A.equal(antwort.renders.at(-1).view, "helmut");
+});
+
+test("Test-Push meldet nur bei result.ok===true Erfolg; Persistenzfehler liefert keinen HTTP-200-Erfolg", async () => {
+  const source = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
+  const start = source.indexOf('  if (url.pathname === "/api/push/test" && request.method === "POST") {');
+  const end = source.indexOf('  if (url.pathname === "/api/user/notification-settings"', start);
+  A.ok(start > 0 && end > start, "Push-Test-Route gefunden");
+  const route = source.slice(start, end);
+  async function callRoute(ergebnis) {
+    const antwort = { status: null, body: null };
+    const response = { headersSent: false,
+      writeHead(status) { antwort.status = status; this.headersSent = true; },
+      end(text) { antwort.body = JSON.parse(text); } };
+    const sandbox = {
+      URL, url: new URL("http://localhost/api/push/test"), request: { method: "POST" },
+      response, previewMode: false, sendPreviewReadOnly: () => { throw new Error("preview"); },
+      politicianId: "real-mandat-test", sendPushToPolitician: async () => ergebnis,
+      handleAsync: (res, handler) => Promise.resolve().then(handler).then(payload => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(payload));
+      }).catch(error => {
+        res.writeHead(Number(error?.statusCode) || 500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: error?.message || "fehler" }));
+      }),
+      console, Error, Promise
+    };
+    await vm.runInNewContext(`(async () => {\n${route}\n})()`, sandbox);
+    return antwort;
+  }
+  const erfolg = await callRoute({ ok: true, event: { delivered: 1 } });
+  A.equal(erfolg.status, 200);
+  A.equal(erfolg.body.ok, true);
+  const persistenz = await callRoute({ ok: false, skipped: false, reason: "push-quittung-nicht-persistiert" });
+  A.equal(persistenz.status, 502, "kein HTTP-200-Erfolg bei fehlender Quittung");
+  A.notEqual(persistenz.body.ok, true);
+  const skip = await callRoute({ ok: false, skipped: true, reason: "Keine Push-Abonnements vorhanden." });
+  A.equal(skip.status, 200);
+  A.equal(skip.body.skipped, true);
+});
+
+test("Push-Klickziel wird nach Einstieg aus der URL entfernt; Ansichtswechsel und Foreground-Refresh springen nicht zurueck", async () => {
+  const client = ladeClientDouble();
+  const api = client.api;
+  const mandateId = "mandat-b";
+  const cfg = {
+    auth: { authenticated: true, user: { id: "u-referent", role: "referent" },
+      profiles: [{ id: "mandat-a", name: "A" }, { id: "mandat-b", name: "B" }],
+      allowedPoliticians: ["mandat-a", "mandat-b"] },
+    start: { profile: { id: mandateId, fullName: "Mandat B" },
+      briefing: { items: [], currentHelmutState: {} }, tasks: [], notes: [] }
+  };
+  api.setState({ user: cfg.auth.user, profiles: cfg.auth.profiles,
+    allowed: ["mandat-a", "mandat-b"], mandateId });
+  api.setSearch("?politicianId=mandat-b&view=helmut&foo=bar");
+  api.setHash("#briefing");
+  client.storageMap.set("helmut:view", "radar");
+  const erste = await api.boot(cfg);
+  A.equal(erste.state.currentView, "helmut", "Push-Link oeffnet das Briefing");
+  const ersteQuery = new URLSearchParams(api.search());
+  A.equal(ersteQuery.get("politicianId"), "mandat-b", "Mandat bleibt in der URL");
+  A.equal(ersteQuery.get("foo"), "bar", "uebrige Abfrage bleibt");
+  A.equal(ersteQuery.get("view"), null, "Push-Parameter wurde aus der URL entfernt");
+  A.equal(api.hash(), "#briefing", "Fragment bleibt erhalten");
+  A.equal(api.historyState().synthetisch, "history-state", "history.state bleibt erhalten");
+
+  // Nutzer wechselt die Ansicht; ein spaeterer Foreground-Refresh ruft
+  // loadBriefing() und restorePersistedView() erneut auf.
+  client.storageMap.set("helmut:view", "office");
+  const zweite = await api.boot(cfg);
+  A.equal(zweite.state.currentView, "office", "gewaehlte Ansicht bleibt beim Refresh");
+  A.equal(client.storageMap.get("helmut:view"), "office");
+  A.equal(new URLSearchParams(api.search()).get("politicianId"), "mandat-b");
+  A.equal(api.historyState().synthetisch, "history-state");
+});
+
+test("Test-Push zeigt ok:false mit und ohne skipped ehrlich als Fehler, Erfolg nur bei result.ok===true", async () => {
+  const client = ladeClientDouble();
+  const api = client.api;
+  const mandateId = "mandat-push-test";
+  api.setState({ user: { id: "u-client", role: "referent", politicianId: mandateId },
+    profiles: [{ id: mandateId, name: "Synthetisches Mandat" }], allowed: [mandateId], mandateId });
+
+  client.setTestPushResponse({ ok: false, skipped: false, reason: "push-quittung-nicht-persistiert" }, 200);
+  const persistenz = await api.sendTestPush();
+  A.equal(persistenz.ok, false, "ok:false ohne skipped ist kein Erfolg");
+  A.equal(persistenz.toasts.includes("Test-Push gesendet"), false);
+  A.match(persistenz.error, /push-quittung-nicht-persistiert/);
+
+  client.setTestPushResponse({ ok: false, skipped: true, reason: "push-versuch-nicht-reserviert" }, 200);
+  const skipFehler = await api.sendTestPush();
+  A.equal(skipFehler.ok, false, "ok:false mit skipped:true ist ebenfalls kein Erfolg");
+  A.equal(skipFehler.toasts.includes("Test-Push gesendet"), false);
+  A.match(skipFehler.error, /push-versuch-nicht-reserviert/);
+
+  client.setTestPushResponse({ ok: true, event: { delivered: 1, createdAt: "2026-12-30T08:00:00Z" } }, 200);
+  const erfolg = await api.sendTestPush();
+  A.equal(erfolg.ok, true, "nur result.ok===true meldet Erfolg");
+  A.equal(erfolg.toasts.includes("Test-Push gesendet"), true);
 });
 
 after(() => {
