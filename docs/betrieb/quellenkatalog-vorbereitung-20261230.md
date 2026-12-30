@@ -25,6 +25,10 @@ Betreiberfreigabe liegen.
   Katalogvollständigkeit für vorbereitete, optionale Pakete, nicht ein
   nachgewiesener aktiver Pflichtbedarf. Die vorhandenen Pflichtbasen und die
   bereits aktiven Wege bleiben unberührt.
+- Die sieben vorbereiteten Pakete liefern noch keine Abrufe. Aus dieser
+  Vorbereitung folgt weder eine Aktivierungsentscheidung noch ein behobener
+  Morgenengpass; beides bleibt eine eigene, ausdrückliche Entscheidung auf
+  Grundlage der dann aktuellen Bedarfs- und Rechtebelege.
 
 ## 2 · Fehlende Katalogeinträge (konkrete Liste)
 

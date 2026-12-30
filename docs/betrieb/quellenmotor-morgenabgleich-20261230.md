@@ -137,7 +137,9 @@ als `dip_zugang_fehlt` gemeldet.
   sieben fehlenden Pakete sind sämtlich `prepared` und nicht `is_base`; sechs
   haben keine Wege, `regional-brandenburg` nur den pausierten manuellen
   Havel-Pfad. Der Havel-Pfad bleibt wegen ungeklärtem aktivem Bedarf und
-  Nutzungsrechten eine eigene, nicht freigegebene Teilentscheidung.
+  Nutzungsrechten eine eigene, nicht freigegebene Teilentscheidung. Die sieben
+  vorbereiteten Pakete liefern noch keine Abrufe; daraus folgt weder eine
+  Aktivierungsentscheidung noch ein behobener Morgenengpass.
 - **Offene Betreiberentscheidung 2:** die exakten Schlüssel der zwei aktiven
   Bedarfszuordnungs-Lücken über den authentisierten Resolver bestätigen
   lassen; ohne Profilfelder bleibt die Zuordnung unbelegt.
