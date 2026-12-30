@@ -123,3 +123,24 @@ Vom Betreiber:
 8. Zweites Kundenkonto für einen Live-Test der Mandantentrennung, dazu Anmeldung, Passwort zurücksetzen, Abmelden und Push auf einem echten Handy.
 
 Erst am 31.12. belegbar (Morgenprüfung 07:36 und 08:36): Wirkung von #1890, #1893, #1894, #1897, #1899 auf das Morgenpaket.
+
+## 10. Phase 2 (Freigabe des Betreibers 30.12., abends)
+
+Stand `origin/main f18d1b4a2` (#1902). Branch `claude/alarm-freigabefaelle-20261230`.
+
+**Behoben, A1:** `betriebsalarm.zaehleNeue` nimmt für `warteschlange-kritisch` jetzt auch extern blockierte Wartende aus (`befundklassen.istExternBlockiert`), wie der Betriebsstatus. Regression „Wartende Freigabe-Fälle sind keine neue kritische Warteschlange“ in `scripts/health-watch-alarm-test.js` mit der Bedingung des Vorfalls (fünf wartende Freigabe-Fälle, 24-Stunden-Marke am 30.12.). Vor der Korrektur rot (25 von 26), danach 26/26. Dazu `health-watch-test` 33/33 und Bereichsregression `--aendert` 124/124 Suiten. Echte Rückstände (unbekannter Grund, fehlende Quellenbindung, Budget, kein Grund) zählen im Test weiter als neu. Wirkung in Produktion erst nach Release belegbar: Die fünf Aufträge dürfen im Techniklauf nicht mehr als „neu“ erscheinen.
+
+**Zwei Befunde aus Phase 1 korrigiert:**
+
+- **P1 zurückgenommen.** Der Service Worker (`sw.js`) hält `client.js` und `styles.css` bereits im Gerätespeicher und antwortet daraus, das Netz läuft nur nebenher. Meine Messung lief in einer Vorschau, in der der Service Worker nicht startete. Der sichtbare Gewinn einer zusätzlichen Zwischenspeicherung wäre klein, das Risiko veralteter Dateien nicht. Nicht umgesetzt. Die Ladezeit hängt an `/api/app/start` (3,1 s Serverzeit, 24 Abrufe auf zwei Datenbankplätzen).
+- **Briefing-Reihenfolge ist eine bewusste Regel, kein Fehler.** `hstandStandAuswahl` in `client.js` ordnet „Ihre Vorgänge“ nach Bewertung, neue Meldungen stehen im Morgenbriefing darunter. Es gibt keine Altersgrenze, deshalb stehen Vorgänge vom 17./18.12. oben. Ob und ab wann ein Vorgang nach unten rückt, ist eine Produktentscheidung des Betreibers.
+
+**Nicht umgesetzt, braucht eine eigene Entscheidung oder einen Zugang:**
+
+- P3, Testmandate in der Auswahl: Die 500 Einträge kommen aus dem alten Profilbestand, den `mergeProfileLists` (`storage.js`) im Doppelbetrieb mit den relationalen Zeilen vereint. Sauber löst das nur das Löschen der Testprofile (Produktionsdaten) oder der Wechsel in den Exklusivbetrieb (Schalter).
+- A2 und A3 (alte Fälle abschließen, einzelne verworfene KI-Antwort): ändern Alarmregeln.
+- B1 (ein Release-Fenster je Tag): Zeitplan.
+- B2 (einmalige GitHub-Abläufe abschalten): Einstellung in GitHub.
+- S1 (HSTS und CSP der Website): Die Kopfzeilen stehen in der Apache-Einstellung auf dem Server, nicht im Repository.
+- Motor-Wächter W1 bis W9: bearbeitet die Ausgangssitzung.
+
