@@ -4193,7 +4193,9 @@ async function liesTagesradar(profile, now = new Date()) {
   if (!v3StoreReady()) return { currentRadarState: null };
   const { currentRadarState = null, radarZusatzOffen = false, paketStatus } = await latestBriefingPayload({ politicianId: profile.id,
     profile, compact: true, tagesansichten: false, jetzt: now, radarFristen: RADAR_NACHLADEN });
-  // Ein nicht bestaetigtes Tagespaket ist ein Lesefehler, kein leeres Radar: Die App behaelt ihren Stand.
+  // Zurueckgezogene Quellen verschwinden auch aus dem offenen Radar, genau wie beim App-Start. Jedes andere nicht
+  // bestaetigte Tagespaket ist ein Lesefehler, kein leeres Radar: Die App behaelt ihren Stand.
+  if (paketStatus?.zurueckgezogen) return { currentRadarState, radarZusatzOffen, zurueckgezogen: true };
   if (paketStatus?.zustand === "fehlt" && paketStatus.grund !== "tagespaket-fehlt") return { currentRadarState: null };
   return { currentRadarState, radarZusatzOffen };
 }

@@ -667,7 +667,8 @@ async function loadBriefing({ readOnly = false } = {}) {
     if (!preserveOfficeDraftView) restorePersistedView();
     render();
     ensureViewData(currentView, { radarAktualisieren: false });
-    ladeFehlendenRadarzusatz();
+    // Der reine Neuabruf folgt selbst auf einen abgewiesenen Radar-Abruf; hier kein zweiter, sonst Endlosschleife.
+    if (!readOnly) ladeFehlendenRadarzusatz();
     if (userRole() === "admin") ensureViewData("admin");
     if (!readOnly) loadParliament();
     return Boolean(profile.id);
@@ -955,6 +956,13 @@ function ladeFehlendenRadarzusatz() {
   if (briefing?.radarZusatzOffen) void ensureViewData("radar");
 }
 
+// Sichtbare Radarkarten eines Stands. Ein lückenhafter Abruf darf ergänzen, aber keine davon verlieren.
+function radarKartenSchluessel(state) {
+  const s = state?.anzeige || state || {}, e = s.environment || {};
+  return [s.mentions, s.dynamics, s.articles, e.party, e.constituency, e.committees].flat().filter(Boolean)
+    .map(karte => karte.id || karte.sourceUrl || karte.title);
+}
+
 async function ensureViewData(view, { radarAktualisieren = true } = {}) {
   const context = privateAccessContext();
   if (!privateAccessIsCurrent(context)) return;
@@ -966,10 +974,13 @@ async function ensureViewData(view, { radarAktualisieren = true } = {}) {
     radarTagesabruf = abruf;
     const startstand = briefing;
     try {
-      const response = await fetchWithTimeout(`/api/radar/archive?aktuell=1&${apiScopeQuery()}`, {}, 8000);
+      const response = await fetchWithTimeout(`/api/radar/archive?aktuell=1&${apiScopeQuery()}`);
       const antwort = response.ok ? await response.json() : null;
-      // Ein lückenhafter Abruf ersetzt keinen vollständigen Stand, wohl aber einen ebenfalls lückenhaften.
-      const state = antwort?.radarZusatzOffen && !startstand?.radarZusatzOffen ? null : antwort?.currentRadarState;
+      const neueKarten = new Set(radarKartenSchluessel(antwort?.currentRadarState));
+      // Nur zurückgezogene Quellen dürfen trotz Leselücke sichtbare Karten entfernen.
+      const verliertKarten = antwort?.radarZusatzOffen && !antwort.zurueckgezogen
+        && radarKartenSchluessel(startstand?.currentRadarState).some(key => !neueKarten.has(key));
+      const state = verliertKarten ? null : antwort?.currentRadarState;
       if (!privateAccessIsCurrent(context) || briefing !== startstand) {
         if (radarTagesabruf === abruf) radarTagesabruf = null;
         return;

@@ -1227,7 +1227,10 @@ function bindeTeststand(f) {
   await test("Neue Quellensperre gilt sofort ohne Modell oder Ranglistenaufbau", async () => {
     const f = await state(); process.env.HELMUT_SOURCE_BLOCKLIST = "example.invalid";
     try { const r = await f.read(); A.equal(r.briefing.available, false);
-      A.equal(r.briefing.reason, "tagespaket-quellenstand-nicht-bestaetigt"); A.equal(f.reads.length, 2); }
+      A.equal(r.briefing.reason, "tagespaket-quellenstand-nicht-bestaetigt"); A.equal(f.reads.length, 2);
+      // Die App ersetzt ihren offenen Radar nur durch einen Stand des eigenen Mandats.
+      A.equal(r.briefing.paketStatus.zurueckgezogen, true);
+      A.equal(r.briefing.currentRadarState.profileId, profile.id); }
     finally { delete process.env.HELMUT_SOURCE_BLOCKLIST; }
   });
   await test("Aktive Publikationssperre prueft neue Quellenverknuepfungen der gespeicherten IDs", async () => {
@@ -1330,7 +1333,15 @@ function bindeTeststand(f) {
       A.deepEqual(result.briefing.lageBriefing.vorgaenge, f.lageAnsicht.vorgaenge);
       f.storage.getPublicationSourceIdentities = async () => ({ "ko-synth-1": [],
         "ko-synth-2": [{ url: "https://example.invalid/unbeteiligt" }] });
-      A.equal((await f.read()).briefing.reason, "tagespaket-quellenstand-nicht-bestaetigt");
+      const gesperrt = await f.read();
+      A.equal(gesperrt.briefing.reason, "tagespaket-quellenstand-nicht-bestaetigt");
+      A.equal(gesperrt.briefing.paketStatus.zurueckgezogen, true);
+      // Ein nicht lesbarer Quellenbestand ist kein Rueckzug. Echter Leser, nur der Abruf scheitert.
+      f.storage.getPublicationSourceIdentities = deps => require("../lib/helmut/storage")
+        .getPublicationSourceIdentities(deps, { request: async () => { throw Error("Zeitgrenze"); } });
+      const unlesbar = await f.read();
+      A.equal(unlesbar.briefing.reason, "tagespaket-quellenstand-nicht-bestaetigt");
+      A.equal(unlesbar.briefing.paketStatus.zurueckgezogen, undefined);
     } finally { delete process.env[P.ENV]; }
   });
   await test("Echter HTTP-Einstieg liefert denselben Paketstand fuer App, Briefing und Lage", async () => {

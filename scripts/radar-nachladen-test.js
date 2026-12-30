@@ -50,7 +50,7 @@ function leseweg({ radar, paketStatus = { zustand: "bestaetigt" }, storeBereit =
     const antwort = await w.liesTagesradar(profil);
     assert.equal(antwort.currentRadarState.articles[0].id, zusatz.id); assert.equal(antwort.radarZusatzOffen, false);
     assert(w.aufrufe[0].fristen.abrufMs > 1800 && w.aufrufe[0].fristen.fachMs < w.aufrufe[0].fristen.abrufMs);
-    assert(w.sandbox.grenzen[0] > w.aufrufe[0].fristen.abrufMs && w.sandbox.grenzen[0] < 8000, "unter der 8-s-Frist der App");
+    assert(w.sandbox.grenzen[0] > w.aufrufe[0].fristen.abrufMs && w.sandbox.grenzen[0] <= 6000, "bleibt unter der 12-s-Frist der App");
     const s = leseweg({ radar: async () => [] });
     await s.latestBriefingPayload({ politicianId: profil.id, profile: profil, compact: true, tagesansichten: false });
     assert.equal(s.aufrufe[0].fristen, undefined); assert.equal(s.sandbox.grenzen[0], 2000);
@@ -60,6 +60,9 @@ function leseweg({ radar, paketStatus = { zustand: "bestaetigt" }, storeBereit =
     for (const grund of ["tagespaket-nicht-bestaetigt", "tagespaket-quellenstand-nicht-bestaetigt"])
       assert.equal((await mit(grund)).currentRadarState, null, grund);
     assert.equal((await mit("tagespaket-fehlt")).currentRadarState.articles.length, 1);
+    const weg = await leseweg({ radar: async () => [], paketStatus: { zustand: "fehlt", zurueckgezogen: true,
+      grund: "tagespaket-quellenstand-nicht-bestaetigt" } }).liesTagesradar(profil);
+    assert.equal(weg.zurueckgezogen, true); assert.equal(weg.currentRadarState.articles.length, 0);
     assert.equal((await leseweg({ radar: async () => [], storeBereit: false }).liesTagesradar(profil)).currentRadarState, null);
   });
   await test("Die Fristen erreichen alle drei Listen", async () => {
@@ -104,8 +107,30 @@ function leseweg({ radar, paketStatus = { zustand: "bestaetigt" }, storeBereit =
     await offen.ensureViewData("radar");
     assert.equal(offen.s.briefing.currentRadarState.articles.length, 1); assert.equal(offen.s.briefing.radarZusatzOffen, true, "Lücke bleibt gemeldet");
   });
+  await test("Lückenhaft gegen lückenhaft: ergänzen ja, sichtbare Karten verlieren nein", async () => {
+    const zweite = { id: "radar-fachoriginal-2", title: "Zweite Meldung" };
+    const mitPartei = { ...stand(), environment: { party: [zusatz], constituency: [], committees: [] } };
+    const lauf = async currentRadarState => {
+      const a = app({ start: { currentRadarState: { anzeige: mitPartei, profileId: profil.id }, radarZusatzOffen: true }, ansicht: "radar",
+        antwort: { currentRadarState, radarZusatzOffen: true } });
+      await a.ensureViewData("radar"); return a.s.briefing.currentRadarState;
+    };
+    assert.equal((await lauf(stand(zweite))).anzeige, mitPartei, "die Parteimeldung bleibt stehen");
+    assert.equal((await lauf(stand(zusatz, zweite))).articles.length, 2);
+  });
+  await test("Zurückgezogene Quellen verschwinden trotz Leselücke, ein Lesefehler entfernt nichts", async () => {
+    const mit = async antwort => { const a = app({ start: { currentRadarState: stand(zusatz) }, ansicht: "radar", antwort });
+      await a.ensureViewData("radar"); return a.s.briefing.currentRadarState.articles.length; };
+    assert.equal(await mit({ currentRadarState: stand(), radarZusatzOffen: true, zurueckgezogen: true }), 0);
+    assert.equal(await mit({ currentRadarState: null }), 1);
+  });
+  await test("Ein abgewiesener Radar-Abruf löst keinen zweiten aus", () => {
+    const laden = teil(client, "async function loadBriefing(", "\nfunction applyStartPayload(");
+    assert.match(laden, /if \(!readOnly\) ladeFehlendenRadarzusatz\(\);/);
+    assert.match(teil(client, "async function ensureViewData(", "\nasync function fetchWithTimeout"), /status === 403\) \{\s+await loadBriefing\(\{ readOnly: true \}\)/);
+  });
   await test("Alle drei Wege in einen neuen Startstand prüfen die Lücke", () => {
     assert.equal(client.split("ladeFehlendenRadarzusatz();").length - 1, 3);
   });
-  console.log(`${ok}/7 Radar-Nachladefälle bestanden; offline.`);
+  console.log(`${ok}/10 Radar-Nachladefälle bestanden; offline.`);
 })().catch(error => { console.error(error); process.exit(1); });

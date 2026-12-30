@@ -202,7 +202,7 @@ test("Radar behält einen gebundenen Vorgang bei einer fehlerhaften Begleitquell
 
 test("Die unabhängige Radaraktualisierung prüft den Mandatswechsel vor der Übernahme", async () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "client.js"), "utf8");
-  const start = source.indexOf("async function ensureViewData(");
+  const start = source.indexOf("function radarKartenSchluessel(");
   const end = source.indexOf("\nasync function fetchWithTimeout", start);
   const kontext = { generation: 1, mandateId: "radar-mandat" };
   let aktuell = true, renders = 0, abrufe = 0;

@@ -15,7 +15,7 @@ function clientFunction(name) {
   return source.slice(start, end + 2);
 }
 const functions = ["loadBriefing", "fetchAuthState", "resolveAllowedActiveId", "userRole",
-  "ladeFehlendenRadarzusatz", "ensureViewData", "radarVerarbeitungHeute",
+  "ladeFehlendenRadarzusatz", "radarKartenSchluessel", "ensureViewData", "radarVerarbeitungHeute",
   "privateAccessContext", "privateAccessIsCurrent", "privateAccessChanged",
   "isPrivateApi", "assertPrivateMutationAllowed", "bindPrivateResponseBody", "guardPrivateResponse",
   "fetchWithTimeout", "prepareRequestOptions", "needsCsrfToken", "getCsrfToken",
