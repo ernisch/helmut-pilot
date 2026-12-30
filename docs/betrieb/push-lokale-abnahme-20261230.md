@@ -1,0 +1,152 @@
+# Lokale Push-Abnahme (30.12.2026)
+
+Stand: 30.12.2026. Basis `origin/main 53042d977`, PR
+[#1891](https://github.com/ernisch/helmut-pilot/pull/1891), Branch
+`orchestrator/helmut-45/radar-push-quittung`.
+
+## Änderungen
+
+- `570fb8e5`: Ein bestehender Dedupe-Beleg mit Fehlversuch meldete
+  `ok: true` und „Push wurde bereits versendet.“. Jetzt bleibt der Schutz vor
+  einem zweiten Sendeversuch erhalten, die Antwort nennt den Fehlversuch
+  ehrlich. Ein reiner Skip ohne Abo/Netzversuch blockiert keinen späteren
+  ersten echten Versand und erzeugt keine doppelte Zeile.
+- `5264227ca`: Briefing-Push trägt das Klickziel
+  `/?politicianId=<mandat>&view=helmut`, Lage-Push
+  `/?politicianId=<mandat>&view=briefing`; generische relative Push-Ziele
+  erhalten die Mandatskennung. `client.js` wertet `view` nur aus
+  `VIEW_PERSIST_SAFE`, mit denselben Rollengrenzen wie beim Wiederherstellen.
+  Die serverseitige Freigabe (`resolveAllowedActiveId`/Server-Autorisierung)
+  bleibt unverändert führend; eine fremde Mandatskennung öffnet kein fremdes
+  Profil.
+- `1410ddaa`/`ed0e73fe` (getrenntes Radar-Delta): Partei-Direktfeeds in der
+  Radar-Ergänzung sowie der synthetische Frische-Nachweis „neues
+  Verarbeitungsdatum, älteres Veröffentlichungsdatum bleibt stale“.
+
+Keine Änderung an `server.js`, Quellenmotor, Briefing-/Lage-Erzeugung,
+Workflow/Prüfplan oder `docs/WEITERMACHEN.md`. Kein echter Versand, keine
+Produktionsschreibung, keine Konto-/Flag-/Secret-Änderung, kein Modellaufruf.
+
+## Lokale Ausführung
+
+Alle Läufe über den Schutzstarter:
+
+```sh
+node scripts/lokal.js -- node scripts/push-abnahme-lokal-ui-test.js
+node scripts/lokal.js -- node scripts/push-quittung-idempotenz-ui-test.js
+node scripts/lokal.js -- node scripts/radar-parteidirektfeeds-test.js
+node scripts/lokal.js -- node scripts/stoerungswahrheit-test.js
+```
+
+Der Abnahmetest `push-abnahme-lokal-ui-test.js` nutzt ausschließlich
+synthetische Daten und lokale Doubles:
+
+- **Transport:** echter `lib/helmut/push.js` mit synthetischem Mandat, echter
+  Web-Push-Verschlüsselung und `fetch`-Stub. Der Test entschlüsselt den
+  gesendeten Body mit dem Geräteschlüssel und prüft Typ, Titel, Text, Tag,
+  Ziel-URL (`politicianId` + `view=helmut`) sowie genau einen Netzaufruf.
+  Wiederholung derselben Meldung sendet nicht erneut.
+- **Service Worker:** echte `sw.js` in einem Browser-Double. Simulierter
+  `push` zeigt die Notification mit demselben Ziel; `notificationclick`
+  schließt sie, setzt den Badge zurück und navigiert ein offenes Fenster
+  exakt auf `https://app.example.test/?politicianId=…&view=helmut` bzw.
+  öffnet ohne Fenster genau diese URL.
+- **Gerät/Permission/Abo:** echte `client.js`-Funktionen in einem
+  Browser-Double mit `Notification`, `PushManager` und ServiceWorker-Stub.
+  Geprüft werden Registrierung `/sw.js`, Abo mit `userVisibleOnly` und
+  aktuellem VAPID-Schlüssel, CSRF-geschützter
+  `POST /api/push/subscribe?politicianId=…` und gespeicherter Schalter.
+  Verweigerte/blockierte Permission erzeugt kein Abo und keinen
+  Subscribe-Aufruf.
+- **Regulärer Morgenlauf:** Code-Ausschnitt des echten `server.js`-Handlers
+  mit realem `push.js` und Speicher-/Transport-Attrappen. Ein vollständiges,
+  gültig gebundenes Briefing erzeugt genau einen Push (`delivered: 1`, eine
+  Event-Zeile); ein zweiter Lauf desselben Tages sendet keinen zweiten Push.
+  Ein Teilstand ohne Lage speichert das Paket, überspringt den Push mit
+  `morgenpaket-unvollstaendig` und erzeugt weder Event noch Netzaufruf.
+- **Grenzen:** Kein Playwright/Chromium im Worktree; kein echter Browser-
+  Push-Dienst, kein echtes Gerät und keine Produktionskonfiguration. Der
+  Browser-Smoke bleibt der CI-Pflichtprüfung vorbehalten.
+
+## Versandpfad und Guards (statisch bis zur Netzgrenze)
+
+1. **Morgenroute** (`server.js`, `/api/cron/morning-briefing`): Nur aktive
+   Mandate; Bau, `morgenversorgung.speicherePaket` und Rücklesung müssen
+   verifiziert sein. `laufErfolg` verlangt `!buildFehler`, kein Paketfehler
+   und `paket.beleg.vollstaendig === true`. `paketVollstaendig` ist false bei
+   offenem Quellenrückstand, strukturell unvollständigem Inhalt oder
+   ungültigem Lagebeleg. Dann bleibt es bei
+   `push: {skipped:true, reason:"morgenpaket-unvollstaendig"}`. Weitere
+   Sperren vor dem Aufruf: offener Lage-Leseausgang, nicht verifizierte
+   Frischequittung (bei aktivem Frischevertrag) und
+   `pushWiederholung`/`wiederholung` mit unverändertem Inhalt.
+2. **Briefing-Push** (`lib/helmut/push.js`, `sendBriefingReadyPush` →
+   `sendSmartBriefingPush`): ohne echte Mandatskennung übersprungen; ohne
+   inhaltliches Briefing übersprungen; deaktivierte Kategorie `briefing`
+   übersprungen; Dedupe-Schlüssel
+   `briefing-push:<mandat>:<berlinerTag>:<typ>:<inhaltsschlüssel>`; Ziel-URL
+   mit Mandat und `view=helmut`.
+3. **Zentrale Sendung** (`sendPushToPolitician`): Kommunikationsriegel vor
+   jeder Konfigurationsprüfung (`kanal:"push"`, Mandatskennung);
+   `isPushConfigured()` verlangt gültige VAPID-Public-/Private-Keys und
+   Subject; ein vorhandener Dedupe-Beleg wird nur als „versendet“ gemeldet,
+   wenn `delivered > 0`, Fehlversuche bleiben `ok:false`; reine Skips ohne
+   Versuch werden nicht doppelt gespeichert; ohne Abo endet der Weg als
+   ehrlicher Skip mit Event `skipped:true`. Für jedes Abo folgt `sendPush`:
+   erneuter Riegel mit Kennung **und** Endpunktziel, danach Verschlüsselung
+   und genau ein `fetch`; 404/410 entfernt das Abo. `savePushEvent` speichert
+   `delivered`/`failed` getrennt.
+4. **Klick** (`sw.js`, `client.js`): `notificationclick` nutzt ausschließlich
+   `notification.data.url` relativ zur App-Origin; die App wertet
+   `politicianId` über die bestehende Server-/Profilfreigabe aus und `view`
+   nur aus sicheren Ansichten/Rollen.
+5. **Nicht in diesem Pfad:** SMTP/E-Mail (nur Zugangs-/Resetmails),
+   `HELMUT_JOB_DISPATCH_MODE=shadow` (OP-30-Job-/Outbox-/Wecktransport). Ein
+   Schatten-Jobtransport ist kein Briefing-Zustellweg und kein Ersatz für
+   VAPID, Geräte-Abo oder Empfangsquittung.
+
+## Kurze Abnahmeschritte (nach ausdrücklicher Freigabe, ohne echten Lauf hier)
+
+1. **Konfiguration lesend prüfen (ohne Secrets):** VAPID-Public-/Private-Key
+   und Subject sind in der aktiven Hetzner-Dienstumgebung gesetzt; die App
+   läuft unter HTTPS; `HELMUT_TESTLAUF_KOMMUNIKATION` ist nicht `gesperrt`;
+   das freigegebene Testmandat hat keine synthetische Kennungsfamilie
+   (`test-kohorte-*`, `test-mdb-*`, `synth-mandat-*`, `stapel-*`), und
+   Benachrichtigungen für `briefing` sind aktiv.
+2. **Gerät anmelden:** Am freigegebenen Testmandat in der geöffneten App/PWA
+   Benachrichtigungen erlauben; Schalter „Push-Benachrichtigungen“ aktivieren
+   bzw. Auto-Sync abwarten. Im Admin/Profil die aktive Abo-Zeile und den
+   gestiegenen Abo-Zähler prüfen; keine doppelten Abos.
+3. **Reguläres fertiges Briefing:** Den regulären Morgenlauf mit vollständig
+   gespeichertem, freigegebenem Paket abwarten. Im Push-Protokoll genau eine
+   Event-Zeile mit `delivered >= 1` und `failed = 0` für diesen Berliner Tag
+   prüfen; ein zweiter Lauf mit unverändertem Inhalt darf kein weiteres
+   Event und keinen zweiten Netzaufruf erzeugen. Ein Teilstand/Lauf mit
+   fehlender Lage darf `pushSkipped: true` mit
+   `morgenpaket-unvollstaendig` melden und kein Event erzeugen.
+4. **Klick prüfen:** Notification antippen. Erwartet wird
+   `https://<app>/?politicianId=<testmandat>&view=helmut`; die App zeigt
+   genau das Briefing des Testmandats, nicht das zuletzt gemerkte andere
+   Mandat oder eine andere Ansicht. Bei bereits offener App wird das Fenster
+   fokussiert und auf dieses Ziel navigiert; ohne Fenster wird es neu
+   geöffnet. Der App-Icon-Badge ist zurückgesetzt.
+5. **Gegenproben:** Verweigerte/blockierte Permission oder deaktivierte
+   Kategorie `briefing` → kein Abo/Netzaufruf; synthetische Kennung oder
+   Testfenster-Riegel → kein Netzaufruf; fremde `politicianId` im Link →
+   bestehende Profilfreigabe greift, kein fremdes Mandat.
+
+## Fehlende Produktionskonfiguration / Laufzeitbelege
+
+- Der lesende VAPID-Statuspfad antwortet anonym mit 401; produktsicher ist
+  der Status nur über einen freigegebenen authentifizierten Verwaltungs-/
+  Betriebsleser oder eine secret-freie Statusausgabe zu belegen. Ob
+  `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT` gesetzt sind und ob
+  der Kommunikationsriegel im Betrieb offen ist, bleibt als Betreiberbeleg
+  offen.
+- Ein aktives Geräte-/Browser-Abo am freigegebenen Testmandat, ein
+  tatsächlich angenommener Push-Dienst (HTTP 2xx) und der Empfang/Klick am
+  Endgerät sind nicht lokal ersetzt und nicht produktiv geprüft.
+- Für den Testlauf nicht erforderlich: SMTP-/Mailkonfiguration und ein
+  Queue-/Shadow-Transport. E-Mail ist für diesen Abnahmetest kein Ziel.
+- Fehlende Laufzeitbelege werden nicht als grün gemeldet; der lokale Beleg
+  belegt nur die Produktkette bis zur Transport- und Browser-Grenze.
