@@ -1137,12 +1137,107 @@ async function main(){
     const WP8 = require("../lib/helmut/brandenburg-wp8-serienstand");
     const { wp8 } = require("./fixtures/amtliche-serien");
     const wp8Beleg = { art: "drucksache", originalUrl: wp8.original, dokumentnummer: "8/2701",
-      dokumentdatum: "2026-12-11", wp8: { datensatzUrl: WP8.URL, begrenzt: true } };
+      dokumentdatum: "2026-12-11", titel: "Synthetischer WP8-Titel", wp8: { datensatzUrl: WP8.URL, begrenzt: true } };
     const wp8Markup = renderLand("brandenburg", wp8Beleg);
     A(wp8Markup.includes("Drucksache (PDF) · 8/2701") && wp8Markup.includes("Umfang begrenzt.")
-      && wp8Markup.includes(wp8.original) && wp8Markup.includes(WP8.URL));
+      && wp8Markup.includes("Synthetischer WP8-Titel") && wp8Markup.includes(wp8.original) && wp8Markup.includes(WP8.URL));
+    const wp8Escaped = renderLand("brandenburg", { ...wp8Beleg, titel: "<script>x</script>" });
+    A(wp8Escaped.includes("&lt;script&gt;") && !wp8Escaped.includes("<script>"));
+    A.equal(renderLand("brandenburg", { ...wp8Beleg, titel: { falsch: true } }), "");
+    A.equal(renderLand("brandenburg", { ...wp8Beleg, titel: "x".repeat(501) }), "");
+    const wp8Grenze = "a".repeat(499) + "\u{1F642}";
+    A(renderLand("brandenburg", { ...wp8Beleg, titel: wp8Grenze }).includes(wp8Grenze));
+    A.equal(renderLand("brandenburg", { ...wp8Beleg, titel: "a".repeat(500) + "\u{1F642}" }), "");
     A(!renderLand("brandenburg", { ...wp8Beleg, wp8: { datensatzUrl: "https://example.invalid/" } }).includes("WP8-Metadaten"));
     serienBrowserHtml = havelMarkup + pardokMarkup + bundMarkup + wp8Markup;
+  });
+  await test("WP8 trägt nur zur Lage bei; Radar und Briefing binden keinen WP8-Kontext", async () => {
+    const WP8 = require("../lib/helmut/brandenburg-wp8-serienstand");
+    const M = require("../lib/helmut/radar-veroeffentlichungen");
+    const { wp8 } = require("./fixtures/amtliche-serien");
+    const mandat = { id: "synthetisches-wp8-mandat", fullName: "Synthetisches WP8-Mandat",
+      party: "SPD", faction: "SPD", profileActive: true, parliamentType: "Landtag",
+      state: "Brandenburg", wahlperiode: 8, committees: ["Finanzen"] };
+    const zeitMs = Date.parse("2026-12-12T10:00:00.000Z");
+    const row = D.toRawDocumentRow(WP8.serienRohdokument({ url: WP8.URL, xml: wp8.xml("2026-12-11"),
+      abgerufenAm: "2026-12-12T08:00:00.000Z" }));
+    const storage = {
+      supabaseRequest: async endpoint => {
+        const query = new URL(endpoint, "https://offline.invalid").searchParams;
+        A.equal(query.get("source_id"), "eq.bb-plenum");
+        A.equal(query.get("url"), "eq." + WP8.URL);
+        A.equal(query.get("limit"), "2");
+        return [{ ...row, stand: row.raw[WP8.ROHFELD] }];
+      }
+    };
+    const briefing = {
+      lageBriefing: { available: true, vorgaenge: [] },
+      currentHelmutState: { primaryItem: null, items: [] },
+      currentRadarState: { status: "fresh", anzeige: {
+        environment: { party: [], constituency: [], committees: [] }, articles: [], mentions: [], dynamics: [] } }
+    };
+    const ausgabe = await T.ergaenzeAusgabe(briefing, mandat, { now: () => zeitMs, storage });
+    const kontext = ausgabe.lageBriefing.parlamentsKontext;
+    const wp8Beleg = kontext?.belege?.find(beleg => beleg.wp8);
+    A(wp8Beleg, "WP8-Beleg erscheint im Lage-Kontext");
+    A.equal(wp8Beleg.titel, "Synthetischer Text");
+    const lageMarkup = client().renderParlamentsKontext(kontext);
+    A(lageMarkup.includes("Amtliche Landesbelege · Brandenburg"));
+    A(lageMarkup.includes("data-wp8-serienbeleg"));
+    A(lageMarkup.includes("Synthetischer Text"));
+    // Briefing: weder der Helmutsstand noch die quellengebundene Briefing-
+    // Belegliste (quellenAusgabebelege) uebernehmen WP8.
+    A.deepEqual(ausgabe.currentHelmutState, briefing.currentHelmutState);
+    A(!JSON.stringify(ausgabe.currentHelmutState).includes("Synthetischer Text"));
+    A.deepEqual(T.quellenAusgabebelege(kontext, mandat, zeitMs), []);
+    // Radar: ausschussOriginale nutzt ausschliesslich den quellengebundenen
+    // Bundestags-Ausschusspfad; WP8 erzeugt keine Radar-Karte und aendert den
+    // Radarstand nicht.
+    const radarAusgang = { currentRadarState: briefing.currentRadarState, lageBriefing: { parlamentsKontext: kontext } };
+    const radar = M.ergaenze(radarAusgang, [], new Date(zeitMs), mandat);
+    A.equal(radar, radarAusgang);
+    A(!JSON.stringify(radar.currentRadarState).includes("Synthetischer Text"));
+    // Protokoll-PDF im gekürzten Stand: der Eintragstitel (Rede) darf nicht als
+    // Titel des gesamten Plenarprotokolls erscheinen, wenn das titellose
+    // Gesamtprotokoll an der 60er-Grenze fehlt. Drucksachen behalten ihren Titel.
+    const plprUrl = "https://www.parlamentsdokumentation.brandenburg.de/starweb/LBB/ELVIS/parladoku/w8/plpr/1.pdf";
+    const drsUrl = nr => `https://www.parlamentsdokumentation.brandenburg.de/starweb/LBB/ELVIS/parladoku/w8/drs/ab_2600/${nr}.pdf`;
+    const vorgangsXml = (vnr, dokument) => `<Vorgang><VNr>V-${vnr}</VNr><VTypL>Gesetzgebung</VTypL>${dokument}</Vorgang>`;
+    const dokumentXml = (art, nr, url, titel) => `<Dokument><Wp>8</Wp><DHerk>BRA</DHerk><DokArt>${art}</DokArt>`
+      + `<DokNr>08/${nr}</DokNr><DokDat>11.12.2026</DokDat>`
+      + `${titel == null ? "" : `<Titel>${titel}</Titel>`}<LokURL>${url}</LokURL></Dokument>`;
+    const andere = Array.from({ length: 59 }, (_, i) => {
+      const nr = 1000 + i;
+      return vorgangsXml(101 + i, dokumentXml("Drs", nr, drsUrl(nr), `Titel ${nr}`));
+    });
+    const protokoll = [
+      vorgangsXml(100, dokumentXml("PlPr", 1, plprUrl, "Begrüßung und Rede des Alterspräsidenten")),
+      vorgangsXml(900, dokumentXml("PlPr", 1, plprUrl, null))
+    ];
+    const truncatedXml = `<?xml version="1.0" encoding="utf-8" ?><Export aktualisiert="2026-12-12T02:24:18">`
+      + `${[...protokoll, ...andere].join("")}</Export>`;
+    const truncatedRow = D.toRawDocumentRow(WP8.serienRohdokument({ url: WP8.URL, xml: truncatedXml,
+      abgerufenAm: "2026-12-12T08:00:00.000Z" }));
+    const truncatedStand = WP8.leseStand(truncatedRow);
+    A.equal(truncatedStand.begrenzt, true);
+    A.equal(truncatedStand.dokumente.length, 60);
+    A(truncatedStand.dokumente.some(d => d.vorgangsnummer === "V-100"
+      && d.titel === "Begrüßung und Rede des Alterspräsidenten"));
+    A(!truncatedStand.dokumente.some(d => d.vorgangsnummer === "V-900"));
+    const truncatedAusgabe = await T.ergaenzeAusgabe(briefing, mandat, { now: () => zeitMs, storage: {
+      supabaseRequest: async endpoint => {
+        const query = new URL(endpoint, "https://offline.invalid").searchParams;
+        A.equal(query.get("source_id"), "eq.bb-plenum");
+        A.equal(query.get("url"), "eq." + WP8.URL);
+        A.equal(query.get("limit"), "2");
+        return [{ ...truncatedRow, stand: truncatedRow.raw[WP8.ROHFELD] }];
+      }
+    } });
+    const truncatedBelege = truncatedAusgabe.lageBriefing.parlamentsKontext.belege;
+    const protokollBeleg = truncatedBelege.find(beleg => beleg.originalUrl === plprUrl);
+    A(protokollBeleg && protokollBeleg.wp8?.begrenzt === true);
+    A.equal(Object.hasOwn(protokollBeleg, "titel"), false);
+    A.equal(truncatedBelege.find(beleg => beleg.originalUrl === drsUrl(1000))?.titel, "Titel 1000");
   });
   if(process.argv.includes("--browser")){
     const {spawn}=require("node:child_process"),root=path.resolve(__dirname,".."),runner=fs.readFileSync(path.join(__dirname,"ui-preview-browser-check.js"),"utf8");
@@ -1169,6 +1264,8 @@ async function main(){
             nested:document.querySelectorAll("a a").length,
             text:document.body.innerText,
             originalLinks:[...document.querySelectorAll("a[href]")].map(link => link.getAttribute("href")),
+            wp8Belege:[...document.querySelectorAll("[data-wp8-serienbeleg]")]
+              .map(beleg => beleg.textContent.replace(/\\s+/g, " ").trim()),
             fristzeilen:[...document.querySelectorAll("[data-parlamentsbeleg] li")]
               .map(zeile => zeile.textContent.trim()).filter(zeile => zeile.startsWith("Fristbitte ")),
             width:document.documentElement.scrollWidth,
@@ -1199,6 +1296,9 @@ async function main(){
         A(state.text.includes("PARDOK-Datensatz") && state.originalLinks.includes(pardokBeleg.pardok.lizenzUrl));
         A(state.text.includes("Drucksache (PDF) · 8/2701") && state.text.includes("Umfang begrenzt.")
           && state.originalLinks.includes(require("./fixtures/amtliche-serien").wp8.original));
+        A(state.text.includes("Synthetischer WP8-Titel"));
+        A(state.wp8Belege.length === 1 && state.wp8Belege[0].includes("Drucksache (PDF) · 8/2701")
+          && state.wp8Belege[0].includes("Synthetischer WP8-Titel"));
         A(state.text.includes("356 Ja, 225 Nein, 10 Enthaltungen") && state.originalLinks.includes(bundestag.url));
         A(state.originalLinks.includes(require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0].fundstelle.pdf_url));
         A(!state.originalLinks.includes(BESCHLUSS_ZWEITE_DRUCKSACHE_URL));

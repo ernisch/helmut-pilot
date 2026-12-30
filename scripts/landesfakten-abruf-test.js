@@ -17,6 +17,7 @@ const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds
 const { buildRelationalCrawlPlan, planQuellenFuerProfil } = require("../lib/helmut/quellenarchitektur/source-mode");
 const { kompiliereQuellenbedarf } = require("../lib/helmut/source-demand");
 const { HANDLER } = require("../lib/helmut/scalable-pipeline");
+const { hash } = require("../lib/helmut/quellen-bundestag-termine");
 
 const abgerufenAm = "2026-06-22T10:00:00.000Z";
 const env = { ...process.env, HELMUT_OP03_LOCAL: "1", HELMUT_AUTH_MODE: "accounts" };
@@ -119,7 +120,59 @@ async function pruefeSerienauftrag() {
   const havelJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === havel.SOURCE_ID), "7");
   const wp8Job = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === wp8.SOURCE_ID), "B");
   assert.equal(wp8Job.payload.angefordertVon, 2);
+  assert.equal(bedarf.auftraege.filter(j => quelleAus(j).id === wp8.SOURCE_ID).length, 1);
   assert(!planQuellenFuerProfil(plan(), { ...profiles[2], wahlperiode: 7 }).some(q => q.id === wp8.SOURCE_ID));
+  // Einmal je Berliner Tag: der vorhandene 24h-Tagesplan bindet den geteilten
+  // WP8-Auftrag an den Berliner Tag. Zwei gleichzeitige berechtigte Mandate und
+  // wiederholte Planung am selben Tag ergeben genau einen Auftrag; der Folgetag
+  // erhält einen neuen Tagesauftrag. Kein Quellenabruf, kein Manifest-RPC.
+  const P = require("../lib/helmut/scalable-pipeline");
+  const journalHash = require("../lib/helmut/briefing-speicher").hash;
+  const tagesManifeste = new Map(), geteilteAuftraege = new Map();
+  const tagesJournal = {
+    lesen: async tag => tagesManifeste.has(tag) ? structuredClone(tagesManifeste.get(tag)) : null,
+    sichereManifest: async (tag, m) => {
+      if (!tagesManifeste.has(tag)) tagesManifeste.set(tag, structuredClone({ version: 1, tag,
+        auftraege: m.auftraege, tagesplan: m.tagesplan, cursor: 0,
+        manifestHash: journalHash([tag, m.auftraege, m.tagesplan]),
+        zustand: m.auftraege.length ? "offen" : "fertig" }));
+      return structuredClone(tagesManifeste.get(tag));
+    },
+    bewegeCursor: async (tag, m, next) => {
+      const aktuell = tagesManifeste.get(tag);
+      if (!aktuell || aktuell.manifestHash !== m.manifestHash || next !== m.cursor + 1)
+        throw Error("tagesjournal-cursor");
+      aktuell.cursor = Math.max(aktuell.cursor, next);
+      aktuell.zustand = aktuell.cursor === aktuell.auftraege.length ? "fertig" : "offen";
+      return structuredClone(aktuell);
+    }
+  };
+  const tagesPlanung = async zeitIso => {
+    const jetzt = Date.parse(zeitIso);
+    return P.planeArbeit({ jetztMs: jetzt, env: serienEnv, ganztags: true, deps: {
+      now: () => jetzt, listFullProfiles: async () => profiles,
+      quellenFuerProfil: p => planQuellenFuerProfil(plan(), p).filter(q => A.serienKennung(q.id)),
+      planungsrest: tagesJournal,
+      enqueue: async job => {
+        const neu = !geteilteAuftraege.has(job.idempotencyKey);
+        geteilteAuftraege.set(job.idempotencyKey, job);
+        return { verfuegbar: true, neu, vorhanden: !neu };
+      }
+    } });
+  };
+  await Promise.all([tagesPlanung("2026-12-12T02:05:00.000Z"), tagesPlanung("2026-12-12T02:05:00.000Z")]);
+  const wp8TagEins = () => [...geteilteAuftraege.values()].filter(j => j.payload?.quelle?.id === wp8.SOURCE_ID);
+  assert.equal(wp8TagEins().length, 1);
+  assert.equal(wp8TagEins()[0].tenantId, null);
+  assert.equal(wp8TagEins()[0].payload.angefordertVon, 2);
+  assert.match(wp8TagEins()[0].idempotencyKey, /\|plan-2026-12-12$/);
+  await tagesPlanung("2026-12-12T15:30:00.000Z");
+  assert.equal(wp8TagEins().length, 1);
+  assert.equal(tagesManifeste.get("2026-12-12").auftraege.filter(j => j.payload?.quelle?.id === wp8.SOURCE_ID).length, 1);
+  await tagesPlanung("2026-12-13T02:05:00.000Z");
+  assert.equal(wp8TagEins().length, 2);
+  assert.equal(new Set(wp8TagEins().map(j => j.idempotencyKey)).size, 2);
+  assert.match(wp8TagEins().find(j => j.idempotencyKey !== wp8TagEins()[0].idempotencyKey).idempotencyKey, /\|plan-2026-12-13$/);
   const pardokJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === pardokQuelle.id), "9");
   const abstimmungsJob = queueZeile(bedarf.auftraege.find(j => quelleAus(j).id === B.SOURCE_ID), "A");
   const quittungen = new Map();
@@ -258,10 +311,12 @@ async function pruefeSerienauftrag() {
   const wp8Ergebnis = await run(wp8Job);
   assert.equal(wp8Ergebnis.abrufErgebnis.rohId, wp8Zeile.id);
   assert.deepEqual(aufgezeichnet.splice(0), [new URL("/robots.txt", wp8.URL).href, "quote", wp8.URL, "speicher"]);
+  assert.deepEqual(await run({ ...wp8Job, attempts: 2 }), { ok: true });
+  assert.deepEqual(aufgezeichnet, []);
   const wp8Row = toRawDocumentRow(wp8Zeile);
   assert.equal(wp8Row.canonical_url, wp8.URL);
   assert.equal(wp8.leseStand(wp8Row).dokumente[0].dokumentnummer, "8/2701");
-  assert(!JSON.stringify(wp8Row).includes("Synthetischer Text"));
+  assert.equal(wp8.leseStand(wp8Row).dokumente[0].titel, "Synthetischer Text");
   const wp8Leser = zeilen => async endpoint => {
     const query = new URL(endpoint, "https://fixture.invalid").searchParams;
     assert.equal(query.get("source_id"), "eq.bb-plenum");
@@ -273,10 +328,97 @@ async function pruefeSerienauftrag() {
   const wp8Anzeige = wp8Kunde.lageBriefing.parlamentsKontext.belege[0];
   assert.equal(wp8Anzeige.originalUrl, wp8Fixture.original);
   assert.equal(wp8Anzeige.dokumentnummer, "8/2701");
+  assert.equal(wp8Anzeige.titel, "Synthetischer Text");
   assert.equal(wp8Anzeige.wp8.datensatzUrl, wp8.URL);
   const wp8Defekt = await produkt.ergaenzeAusgabe(wp8Kunde, profiles[2], { now,
     storage: { supabaseRequest: wp8Leser([{ ...wp8Row, content_hash: "0".repeat(64) }, wp8Row]) } });
   assert.equal(wp8Defekt.lageBriefing.parlamentsKontext, undefined);
+  const wp8Frueh = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T08:00:00.000Z",
+    xml: wp8Fixture.xml("2026-12-11").replace("Synthetischer Text", "Frueherer Titel") }));
+  const wp8Spaet = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T09:00:00.000Z",
+    xml: wp8Fixture.xml("2026-12-11").replace("Synthetischer Text", "Neuer Titel") }));
+  const wp8Geaendert = await produkt.ergaenzeAusgabe(briefing, profiles[2], { now,
+    storage: { supabaseRequest: wp8Leser([wp8Frueh, wp8Spaet]) } });
+  assert.equal(wp8Geaendert.lageBriefing.parlamentsKontext.belege[0].titel, "Neuer Titel");
+  const wp8Leer = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T09:30:00.000Z",
+    xml: wp8Fixture.xml("2026-12-11").replace(/<Vorgang>[\s\S]*<\/Vorgang>/, "") }));
+  assert.equal((await produkt.ergaenzeAusgabe(briefing, profiles[2], { now,
+    storage: { supabaseRequest: wp8Leser([wp8Frueh, wp8Leer]) } })).lageBriefing?.parlamentsKontext, undefined);
+  // Isolierter delete-Hinweis vs. Mehrdeutigkeit mit Vollrecord: Der Reader nutzt
+  // ausschließlich den jüngsten gültigen Stand. Ein Vollrecord bleibt trotz
+  // gleichzeitigem Stub sichtbar; ein isolierter Stub erzeugt keine
+  // Rücknahmekennzeichnung und greift nicht auf den älteren Stand zurück.
+  const wp8DokXml = ({ nr, titel }) => `<Dokument><Wp>8</Wp><DHerk>BRA</DHerk><DokArt>Drs</DokArt><DokNr>08/${nr}</DokNr>`
+    + `<DokDat>11.12.2026</DokDat><Titel>${titel}</Titel>`
+    + `<LokURL>https://www.parlamentsdokumentation.brandenburg.de/starweb/LBB/ELVIS/parladoku/w8/drs/ab_2700/${nr}.pdf</LokURL></Dokument>`;
+  const wp8VorgangXml = (nr, ...dokumente) => `<Vorgang><VNr>V-${nr}</VNr><VTypL>Gesetzgebung</VTypL>${dokumente.join("")}</Vorgang>`;
+  const wp8ExportXml = (...vorgaenge) => `<?xml version="1.0" encoding="utf-8" ?><Export aktualisiert="2026-12-11T02:24:18">${vorgaenge.join("")}</Export>`;
+  const wp8StubXml = nr => `<Vorgang><VNr>V-${nr}</VNr><VFunktion>delete</VFunktion></Vorgang>`;
+  const wp8Eins = wp8VorgangXml(430001, wp8DokXml({ nr: 2701, titel: "Vorgang Eins" }));
+  const wp8Zwei = wp8VorgangXml(430002, wp8DokXml({ nr: 2702, titel: "Vorgang Zwei" }));
+  const wp8AltPaar = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T08:00:00.000Z",
+    xml: wp8ExportXml(wp8Eins, wp8Zwei) }));
+  const wp8NurZwei = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T09:00:00.000Z",
+    xml: wp8ExportXml(wp8Zwei) }));
+  const wp8Isoliert = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T09:10:00.000Z",
+    xml: wp8ExportXml(wp8StubXml(430001), wp8Zwei) }));
+  const wp8Mehrdeutig = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T09:20:00.000Z",
+    xml: wp8ExportXml(wp8StubXml(430001), wp8Eins, wp8Zwei) }));
+  const wp8NurStub = toRawDocumentRow(wp8.serienRohdokument({ url: wp8.URL, abgerufenAm: "2026-12-12T09:30:00.000Z",
+    xml: wp8ExportXml(wp8StubXml(430001)) }));
+  const wp8Belege = rows => produkt.ergaenzeAusgabe(briefing, profiles[2], { now,
+    storage: { supabaseRequest: wp8Leser(rows) } });
+  const wp8Abwesenheit = await wp8Belege([wp8AltPaar, wp8NurZwei]);
+  const wp8Stub = await wp8Belege([wp8AltPaar, wp8Isoliert]);
+  assert.deepEqual(wp8Abwesenheit.lageBriefing.parlamentsKontext.belege.map(b => [b.dokumentnummer, b.titel]),
+    [["8/2702", "Vorgang Zwei"]]);
+  assert.deepEqual(wp8Stub.lageBriefing.parlamentsKontext.belege.map(b => [b.dokumentnummer, b.titel]),
+    [["8/2702", "Vorgang Zwei"]]);
+  assert(!JSON.stringify(wp8Stub).match(/geloescht|widerruf|ruecknahme|zurueckgenommen/i));
+  const wp8Doppelt = await wp8Belege([wp8AltPaar, wp8Mehrdeutig]);
+  assert.deepEqual(wp8Doppelt.lageBriefing.parlamentsKontext.belege.map(b => [b.dokumentnummer, b.titel]),
+    [["8/2701", "Vorgang Eins"], ["8/2702", "Vorgang Zwei"]]);
+  assert.equal((await wp8Belege([wp8AltPaar, wp8NurStub])).lageBriefing?.parlamentsKontext, undefined);
+  // Alter Stand ohne Titel, neuer Stand mit Titel und beide gemeinsam: beide
+  // Quittungen bleiben gültig; der jüngste Stand bleibt die Ausgabe.
+  const wp8AltLegacy = (() => {
+    const legacy = structuredClone(wp8AltPaar);
+    const stand = legacy.raw[wp8.ROHFELD];
+    const { belegHash: altHash, ...basis } = stand;
+    basis.dokumente = basis.dokumente.map(({ titel, ...dokument }) => dokument);
+    const legacyHash = hash(basis);
+    legacy.id = `rd-${legacyHash}`;
+    legacy.content_hash = legacyHash;
+    legacy.raw[wp8.ROHFELD] = { ...basis, belegHash: legacyHash };
+    return legacy;
+  })();
+  const wp8AltBelege = await wp8Belege([wp8AltLegacy]);
+  assert.deepEqual(wp8AltBelege.lageBriefing.parlamentsKontext.belege.map(b => b.dokumentnummer), ["8/2701", "8/2702"]);
+  assert(wp8AltBelege.lageBriefing.parlamentsKontext.belege.every(b => !Object.hasOwn(b, "titel")));
+  const wp8NeuBelege = await wp8Belege([wp8NurZwei]);
+  assert.deepEqual(wp8NeuBelege.lageBriefing.parlamentsKontext.belege.map(b => [b.dokumentnummer, b.titel]),
+    [["8/2702", "Vorgang Zwei"]]);
+  const wp8MischBelege = await wp8Belege([wp8AltLegacy, wp8NurZwei]);
+  assert.deepEqual(wp8MischBelege.lageBriefing.parlamentsKontext.belege.map(b => [b.dokumentnummer, b.titel]),
+    [["8/2702", "Vorgang Zwei"]]);
+  const vorherigerWp8Stand = wp8Zeile;
+  aufgezeichnet.length = 0;
+  const wp8AusfallJob = queueZeile(wp8Job, "C");
+  await assert.rejects(() => run(wp8AusfallJob, {
+    bundestagTermineFetch: async target => {
+      aufgezeichnet.push(target);
+      if (target === new URL("/robots.txt", wp8.URL).href)
+        return { status: 200, finalUrl: target, bytes: Buffer.from("User-agent: *\nAllow: /opendata/\nDisallow: /\n") };
+      return { status: 503, finalUrl: target, bytes: Buffer.from("Wartung") };
+    }
+  }), /original-ungueltig/);
+  assert.deepEqual(aufgezeichnet, [new URL("/robots.txt", wp8.URL).href, "quote", wp8.URL]);
+  const wp8AusfallWiederholung = await run({ ...wp8AusfallJob, attempts: 2 });
+  assert.equal(wp8AusfallWiederholung.grund, "landesfakten-quittung-unbekannt");
+  assert.equal(wp8AusfallWiederholung.bundestagAbrufpauseMs, 24 * 3600000);
+  assert.deepEqual(aufgezeichnet, [new URL("/robots.txt", wp8.URL).href, "quote", wp8.URL]);
+  assert.equal(wp8Zeile, vorherigerWp8Stand);
+  aufgezeichnet.length = 0;
   const havelLegacyLeser = zeilen => async endpoint => {
     const query = new URL(endpoint, "https://fixture.invalid").searchParams;
     assert.equal(query.get("source_id"), "eq.bb-havel-amtsblatt");

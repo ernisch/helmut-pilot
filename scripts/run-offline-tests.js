@@ -147,6 +147,7 @@ const DENYLIST = new Set([
   "op03-gotrue-datenbank-test.js",
   "op03-rls-datenbank-test.js", // vom nativen GoTrue-Einstieg importierter Helfer ohne eigenen Testlauf
   "auth-quellen-kern-datenbank-test.js", // aktueller kleiner PostgreSQL-/PostgREST-Pflichtschritt
+  "brandenburg-wp8-migration-datenbank-test.js", // reiner isolierter PostgreSQL-SQL-Vertrag der WP8-Leser-Migrationen (Erstinstallation/Upgrade/Rueckweg); GoTrue nicht erforderlich
   "anbietersteuerung-datenbank-test.js", // eigener Pflichtschritt, fehlendes PostgreSQL gilt nicht als PASS
   "mandatsjobs-loeschvollzug-datenbank-test.js", // eigener Pflichtschritt gegen isolierte PostgreSQL
   "jobqueue-wiedervorlage-belegt-datenbank-test.js", // eigener Pflichtschritt: beleggebundene Wiedervorlage, isolierte PostgreSQL
