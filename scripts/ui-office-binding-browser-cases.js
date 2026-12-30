@@ -497,6 +497,49 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
     await evaluate("currentView==='office' && document.querySelectorAll('[data-office-open]').length===1"));
   scenario="valid";
 
+  // Regression: eine serverseitige Ablehnung fuer die angezeigte Quellenfassung
+  // bleibt bei unveraendertem Pool-Eintrag erhalten und verschwindet erst nach
+  // bestaetigter Aktualisierung des Eintrags.
+  await evaluate("officeDrafts={};officeDraftErrors={};officeDraftErrorBindings={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");
+  await click("[data-office-open]");
+  const beforeUnavailable = writes.length;
+  failureReason="anlass-nicht-verfuegbar";
+  await click('[data-office-create="presse"]');
+  verify("server rejection for displayed source state stays visible without retry",
+    await waitFor("currentView==='office-detail' && !officeDraftsGenerating && document.querySelector('.ui-office-detail')?.textContent.includes('Dieses Thema ist nicht mehr verfügbar')")
+    && await evaluate("officeDraftErrors[officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format)]==='anlass-nicht-verfuegbar' && !document.querySelector('[data-office-generate]') && !document.querySelector('[data-office-share]')")
+    && writes.length===beforeUnavailable+1);
+  failureReason=null;
+  await evaluate("loadBriefing().then(()=>true)");
+  verify("unchanged pool entry keeps server rejection without another POST",
+    await waitFor("!briefingRefreshing")
+    && await evaluate("officeDraftErrors[officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format)]==='anlass-nicht-verfuegbar' && document.querySelector('.ui-office-detail')?.textContent.includes('Dieses Thema ist nicht mehr verfügbar') && !document.querySelector('[data-office-generate]')")
+    && writes.length===beforeUnavailable+1);
+  await evaluate(`(() => {
+    window.__updatedFetch=window.fetch;
+    window.fetch=async (url, options) => {
+      if (String(url).includes('/api/app/start')) {
+        const response=await window.__updatedFetch(url, options);
+        const payload=await response.json();
+        const topic=payload.briefing.officeTopics.find(entry => entry.vorgangId==='vorgang-a');
+        if (topic) { topic.title='Synthetischer aktualisierter Vorgang A'; topic.bueroQuellenbindung='b'.repeat(64); }
+        return new Response(JSON.stringify(payload), {status:200, headers:{'Content-Type':'application/json'}});
+      }
+      return window.__updatedFetch(url, options);
+    };
+    return true;
+  })()`);
+  await evaluate("loadBriefing().then(()=>true)");
+  verify("confirmed entry update clears rejection and allows a new POST",
+    await waitFor("!briefingRefreshing && !officeDraftErrors[officeDraftKey(selectedOfficeDraft.decision, selectedOfficeDraft.format)] && !!document.querySelector('[data-office-generate]')")
+    && await evaluate("selectedOfficeDraft?.decision?.title==='Synthetischer aktualisierter Vorgang A' && document.querySelector('.ui-office-detail')?.textContent.includes('Synthetischer aktualisierter Vorgang A')"));
+  await click('[data-office-generate]');
+  verify("new POST for confirmed source state publishes draft",
+    await waitFor("!officeDraftsGenerating && document.querySelector('.ui-office-detail')?.textContent.includes('Synthetischer Entwurf für vorgang-a')")
+    && writes.length===beforeUnavailable+2
+    && await evaluate("Object.keys(officeDrafts).length===1 && Object.keys(officeDraftErrors).length===0"));
+  await evaluate("window.fetch=window.__updatedFetch; delete window.__updatedFetch; true");
+
   // Regression: eine zwischen Anzeige und Tap entfernte Auswahl darf nicht
   // stumm bleiben und keinen Modellaufruf starten.
   await evaluate("officeDrafts={};officeDraftErrors={};localStorage.removeItem(officeDraftCacheKey());officeBriefingTarget=null;officeFormatTarget=null;selectedOfficeDraft=null;persistView('office');currentView='office';loadBriefing().then(()=>true)");

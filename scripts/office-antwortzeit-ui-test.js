@@ -91,7 +91,7 @@ function fixture(latencyMs, baseline = false) {
     },
     clearPrivateMandateState: () => {
       s.profile = null; s.briefing = null; s.decisions = [];
-      s.officeDrafts = {}; s.officeDraftErrors = {};
+      s.officeDrafts = {}; s.officeDraftErrors = {}; s.officeDraftErrorBindings = {};
       s.officeDraftsGenerating = false; s.officeDraftGeneratingKey = ""; s.officeShareFallbackKey = "";
       s.selectedOfficeDraft = null; s.officeBriefingTarget = null; s.officeFormatTarget = null;
       s.officeTopicPool = []; s.officeTopicsExpanded = false;
@@ -105,7 +105,7 @@ function fixture(latencyMs, baseline = false) {
     selectedCommunicationChannel: "press", csrfTokenPromise: null, csrfTokenGeneration: -1,
     csrfStall: false, csrfBodyStall: false, startBodyStall: false, startDecisions: null,
     previewMode: false, currentView: "office-detail", decisions: [decision],
-    selectedOfficeDraft: { decision, format, text: "" }, officeDrafts: {}, officeDraftErrors: {},
+    selectedOfficeDraft: { decision, format, text: "" }, officeDrafts: {}, officeDraftErrors: {}, officeDraftErrorBindings: {},
     officeDraftsGenerating: false, officeDraftForegroundCheck: null, officeDraftGeneratingKey: "", officeShareFallbackKey: "",
     window: { location: { href: "https://app.example.test/", search: "" }, setTimeout: schedule,
       clearTimeout: id => { timers = timers.filter(timer => timer.id !== id); } },
