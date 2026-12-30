@@ -61,6 +61,7 @@ const scalable = require("../lib/helmut/scalable-pipeline");
 const sourceDemand = require("../lib/helmut/source-demand");
 const fair = require("../lib/helmut/llm-budget-fair");
 const storage = require("../lib/helmut/storage");
+const cronFairness = require("../lib/helmut/cron-fairness");
 
 const echteBuildLage = lage.buildLageBriefing;
 const echterDurchlauf = workerBetrieb.durchlauf;
@@ -83,6 +84,17 @@ process.on("exit", () => {
     try { if (inhalt === null) { if (fs.existsSync(f)) fs.rmSync(f); } else fs.writeFileSync(f, inhalt); } catch (_) { /* ignore */ }
   }
 });
+
+// Der Cron-Fairnesszustand bleibt speicherintern; die echte Route darf
+// keine Fairness-Datei im lokalen Arbeitsdatenbestand anlegen oder aendern.
+let fairnessStand = cronFairness.normalizeState({});
+storage.readCronFairnessState = async () => ({
+  ok: true, state: structuredClone(fairnessStand), existiert: false, version: null, rev: null });
+storage.saveCronFairnessState = async (patch, opts = {}) => {
+  fairnessStand = cronFairness.mergeState(fairnessStand, patch,
+    { nowMs: typeof opts.nowMs === "number" ? opts.nowMs : Date.now() });
+  return { ok: true, state: structuredClone(fairnessStand), gelesen: true, versuche: 1 };
+};
 
 const handler = require("../server.js");
 
