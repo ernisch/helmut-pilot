@@ -3,7 +3,8 @@
 Stand: 30.12.2026. Branch `orchestrator/office-statement-fix/refresh-fix`,
 PR [#1898](https://github.com/ernisch/helmut-pilot/pull/1898), Code-Commits
 `30c6c348338cf3094a5afdb97f8aee07d11d5619` und
-`c446ffbb935228144eed67f12eaba110a3de7b51`, Basis `origin/main 3c0731b6f`.
+`c446ffbb935228144eed67f12eaba110a3de7b51` sowie
+`7c82852b8f9f12838bba2828e6199689054d6b80`, Basis `origin/main 3c0731b6f`.
 Rein lokale, synthetische Prüfung; keine Produktionsdaten, keine echten
 Konten, keine Modellaufrufe, kein Deploy.
 
@@ -37,8 +38,15 @@ eindeutiger Meldung ohne POST abgesichert.
   erhalten; ein eigener Ladetoken schützt den Refresh vor überholenden
   Parallelläufen. Der Generierungszustand wird nicht mehr zurückgesetzt; eine
   geöffnete Entwurfsansicht bleibt über den Refresh erhalten.
-- `client.js`: `getCsrfToken()` nutzt `fetchWithTimeout` (12 s), damit ein
-  hängender CSRF-Abruf in einen sichtbaren Fehler mit erneutem Versuch mündet.
+- `client.js`: Ein laufender Briefing-Refresh wird vor der Entwurfsfreigabe
+  abgewartet; der Entwurf wird erst nach bestätigtem Konto, bestätigter Rolle
+  und bestätigtem Mandat in Anzeige und Cache freigegeben. Ein Logout, Konto-
+  oder Rollenwechsel im Refresh gibt die alte Antwort daher nicht mehr vor
+  Abschluss der Sitzungsprüfung frei.
+- `client.js`: Der CSRF-Abruf hält einen `AbortController` mit 12-s-Frist bis
+  nach der JSON-Auswertung aktiv, wie `fetchAuthState()`. Auch ein hängender
+  Antwortkörper endet so in einem sichtbaren Fehler mit erneutem Versuch statt
+  den Büroauftrag dauerhaft blockiert zu lassen.
 - `client.js`: Die Formatwahl löst auch bei inzwischen fehlender Quellenbasis
   die gewählte Auswahl auf und zeigt die eindeutige Meldung „Zu diesem Thema
   gibt es noch zu wenig Quellentext für einen Entwurf.“ (oder „nicht mehr
@@ -64,16 +72,24 @@ Rot vor Fix (unveränderter Ausgangsclient `3c0731b6f` mit den neuen Tests):
 - Auf dem ersten PR-Kopf `68ac5252` scheitert zusätzlich „removed selection at
   Statement tap gives clear feedback without model call“ (stumme Format-Sperre
   nach entferntem Pool-Eintrag); mit `c446ffbb9` geschlossen.
+- Auf dem vorherigen PR-Kopf `a4b3a5cec` scheitert der neue Offlinefall
+  „Refresh mit Logout im zweiten Tab gibt laufenden Entwurf erst nach
+  Sitzungsprüfung frei“ (`saved.length` 1 statt 0, Zeile 236); im mobilen
+  Chromiumlauf scheitert „draft is not released while logout refresh is still
+  checking“. Der neue Offlinefall „Hängender CSRF-Antwortkörper wird nach Frist
+  abgebrochen und erneut versucht“ scheitert auf `a4b3a5cec` an
+  „CSRF-Antwortkörper muss nach Ablauf der Frist abbrechen“ (`false !== true`).
 
 Grün nach Fix:
 
-- Büro-Antwortzeit: 30/30 Gruppen (virtuelle Zeit, synthetische Fetch-Antworten).
-- Büro-Browserbindung: 351 PASS, 0 FAIL über Desktop 1440, Mobil 390 und
+- Büro-Antwortzeit: 33/33 Gruppen (virtuelle Zeit, synthetische Fetch-Antworten).
+- Büro-Browserbindung: 366 PASS, 0 FAIL über Desktop 1440, Mobil 390 und
   Mobil 360, einschließlich Refresh vor dem Dispatch und während des POST,
   vor dem Tap gestartetem Refresh, gültigem Entwurf über Refresh,
   unzureichender Quelle, entfernter Auswahl, Formatverlust, abgelaufener
-  Sitzung, genau einem POST für den geeigneten Anlass und null zusätzlichen
-  Modellaufrufen bei gesperrten/abgelaufenen Fällen.
+  Sitzung, Logout im zweiten Tab während laufendem POST (keine Freigabe vor
+  Sitzungsprüfung), genau einem POST für den geeigneten Anlass und null
+  zusätzlichen Modellaufrufen bei gesperrten/abgelaufenen Fällen.
 - Angrenzend: Büro-Ehrlichkeit 88/88, Kosten-Limits 20/20,
   Hintergrund-Refresh-Ehrlichkeit 16/16, OP-03-Bürobeleg grün.
 
