@@ -1,0 +1,28 @@
+[Unit]
+Description=HELMUT feste Handy-Meldung des Motor-Wächters (%i)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+WorkingDirectory=/opt/helmut/app
+Environment=HELMUT_RELEASE_WARTUNG=/var/lib/helmut-release
+EnvironmentFile=/etc/helmut/app.env
+UnsetEnvironment=CRON_SECRET AZURE_OPENAI_KEY AZURE_OPENAI_API_KEY AZURE_OPENAI_ENDPOINT OPENAI_API_KEY HELMUT_EMBEDDING_API_KEY
+ExecStart=/usr/bin/node /opt/helmut/app/scripts/waechter-meldung.js %i
+TimeoutStartSec=45
+StandardError=journal
+SyslogIdentifier=helmut-waechter-meldung
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/helmut-release/arbeit
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
