@@ -3938,7 +3938,7 @@ async function ladeFrischeKontext(tenantId, jetzt = new Date()) {
 // V3-Daten (verstandene knowledge_objects -> deterministische decisions ->
 // Contract-Adapter). KEIN V2-Blob, KEIN Regel-Scoring, KEIN V2-Fallback. Fehlen
 // V3-Daten, liefert der Adapter einen EXPLIZITEN Leerzustand (available:false).
-async function latestBriefingPayload({ politicianId, profile, url, previewMode = false, compact = false, zeiten = null, tagesansichten = true, jetzt = new Date(), prueflesung = false }) {
+async function latestBriefingPayload({ politicianId, profile, url, previewMode = false, compact = false, zeiten = null, tagesansichten = true, jetzt = new Date(), prueflesung = false, radarFristen = null }) {
   // Phasenmessung (nur Namen und Millisekunden, keine Inhalte): Der App-Start meldet sie als Server-Timing "b-<phase>".
   // Bewusst lokal in der Funktion: Tests laden den Funktionstext isoliert.
   const phase = (z, name, lese) => {
@@ -4004,14 +4004,17 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   const radarVeroeffentlichungen = require("./lib/helmut/radar-veroeffentlichungen");
   const parlamentsbelege = require("./lib/helmut/parlamentsbelege-produkt");
   const storeBereit = v3StoreReady();
+  // Fehlt eine Zusatzliste oder der Parlamentsstand, sagt die Antwort das: Die App laedt nach, statt still wegzulassen.
+  let radarZusatzOffen = false;
+  const meldeLeseluecke = () => { radarZusatzOffen = true; };
   // Derselbe frisch gelesene amtliche Stand fuer alle Belegpruefungen dieses Abrufs.
   let parlamentsStaende;
-  const leseParlamentsStaende = () => parlamentsStaende ??= parlamentsbelege.leseStaende({ now: () => jetzt.getTime() });
+  const leseParlamentsStaende = () => parlamentsStaende ??= parlamentsbelege.leseStaende({ now: () => jetzt.getTime(), meldeLeseluecke });
   const paketLesung = phase(zeiten, "paket", () => tagespaket.lese({ userId: politicianId, profile, storage: storageModul, now: jetzt, zeiten,
     leseParlamentsStaende, buendelTageszeilen: tagesansichten === false && storeBereit }));
   const radarLesung = !previewMode && storeBereit ? phase(zeiten, "radar", () => withTimeout(radarVeroeffentlichungen.lese(profile, {
-    now: jetzt, storage: storageModul
-  }), 2000, "radar-veroeffentlichungen").catch(() => [])) : Promise.resolve([]);
+    now: jetzt, storage: storageModul, meldeLeseluecke, ...(radarFristen ? { fristen: radarFristen } : {})
+  }), radarFristen?.gesamtMs || 2000, "radar-veroeffentlichungen").catch(() => { meldeLeseluecke(); return []; })) : Promise.resolve([]);
   // App-Start: Der Parlamentsstand haengt nicht am Tagespaket und wird daneben gelesen. Er wartet aber auf das
   // Radar: Es hat nur 2 s inklusive Wartezeit auf die zwei Datenbankplaetze, danach fehlen seine Meldungen still.
   // Ein Fehler bleibt im gemerkten Versprechen und trifft den spaeteren Leser wie bisher.
@@ -4050,6 +4053,7 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
   const antwortSeit = Date.now();
   const antwort = prepareBriefingResponse(radarVeroeffentlichungen.ergaenze(ausgabe, veroeffentlichungen, jetzt, previewMode ? null : profile),
     { previewMode, compact, frischeKontext: paket.frischeKontext });
+  if (radarZusatzOffen) antwort.radarZusatzOffen = true;
   if (Array.isArray(zeiten)) zeiten.push(`b-antwort;dur=${Date.now() - antwortSeit}`);
   return prueflesung ? { briefing: antwort, frischeKontext: paket.frischeKontext } : antwort;
 }
@@ -4181,37 +4185,19 @@ async function buildTagesradar(profile, userId, optionen = {}) {
   throw new regel.PublicationEligibilityError("radar-bindung-geaendert");
 }
 
+// Radar oeffnen oder nachladen: derselbe gespeicherte Stand wie beim App-Start, nur mit mehr Zeit fuer die
+// Zusatzmeldungen. Der fruehere Neuaufbau riss auf Production jedes Mal sein 5-s-Limit, lieferte nichts und belegte
+// danach weiter die zwei Datenbankplaetze (gemessen 30.12.2026; beim App-Start aus demselben Grund seit 08.12. entfernt).
+const RADAR_NACHLADEN = { gesamtMs: 6000, abrufMs: 5500, fachMs: 5000 };
 async function liesTagesradar(profile, now = new Date()) {
   if (!v3StoreReady()) return { currentRadarState: null };
-  const regel = require("./lib/helmut/publication-eligibility");
-  const paket = require("./lib/helmut/tagespaket-auslieferung");
-  const veroeffentlichungen = require("./lib/helmut/radar-veroeffentlichungen");
-  const belege = require("./lib/helmut/parlamentsbelege-produkt");
-  const policy = regel.current(), sicherheit = paket.sicherheitsHash();
-  let radarQuellen, zusatzOffen = false;
-  const meldeLeseluecke = () => { zusatzOffen = true; };
-  const teilfehler = ersatz => () => { meldeLeseluecke(); return ersatz; };
-  const [aktuell, meldungen, parlamentsKontext] = await Promise.all([
-    withTimeout(buildTagesradar(profile, profile.id, { now, ...paketKandidateneingang(profile.id),
-      erfasseRadarQuellen: quellen => { radarQuellen = quellen; } }), 5000, "tagesradar").catch(() => null),
-    withTimeout(veroeffentlichungen.lese(profile, { now, storage: storageModul, meldeLeseluecke }),
-      2000, "radar-veroeffentlichungen").catch(teilfehler([])),
-    withTimeout(belege.leseKontext(profile, { now: () => now.getTime() }),
-      2000, "radar-parlamentskontext").catch(teilfehler(null))
-  ]);
-  if (!aktuell || !v3StoreReady() || sicherheit !== paket.sicherheitsHash()) return { currentRadarState: null };
-  regel.assertSame(policy);
-  const ausgegeben = paket.aktualisiereTagesansichten({ lageBriefing: { parlamentsKontext } },
-    aktuell, null, { now, profile, radarQuellen });
-  const mitOriginalen = veroeffentlichungen.ergaenze(ausgegeben, meldungen, now, profile);
-  const anzeige = require("./lib/helmut/briefing-sachbelege").briefingsAusgabe(
-    { ...mitOriginalen, engine: "v3", sachbelegVersion: 1 }, now);
-  const state = anzeige.currentRadarState || null;
-  if (state?.quality && (zusatzOffen || parlamentsKontext?.belege?.some(b => b.aktuell === false))) {
-    state.quality.quellenOffen = true;
-    state.quality.namenssucheOhneTreffer = false;
-  }
-  return { currentRadarState: state };
+  const { currentRadarState = null, radarZusatzOffen = false, paketStatus } = await latestBriefingPayload({ politicianId: profile.id,
+    profile, compact: true, tagesansichten: false, jetzt: now, radarFristen: RADAR_NACHLADEN });
+  // Zurueckgezogene Quellen verschwinden auch aus dem offenen Radar, genau wie beim App-Start. Jedes andere nicht
+  // bestaetigte Tagespaket ist ein Lesefehler, kein leeres Radar: Die App behaelt ihren Stand.
+  if (paketStatus?.zurueckgezogen) return { currentRadarState, radarZusatzOffen, zurueckgezogen: true };
+  if (paketStatus?.zustand === "fehlt" && paketStatus.grund !== "tagespaket-fehlt") return { currentRadarState: null };
+  return { currentRadarState, radarZusatzOffen };
 }
 
 async function buildV3Briefing(profile, politicianId, opts = {}) {
