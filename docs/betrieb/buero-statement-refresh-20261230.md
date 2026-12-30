@@ -4,7 +4,8 @@ Stand: 30.12.2026. Branch `orchestrator/office-statement-fix/refresh-fix`,
 PR [#1898](https://github.com/ernisch/helmut-pilot/pull/1898), Code-Commits
 `30c6c348338cf3094a5afdb97f8aee07d11d5619` und
 `c446ffbb935228144eed67f12eaba110a3de7b51` sowie
-`7c82852b8f9f12838bba2828e6199689054d6b80`, Basis `origin/main 3c0731b6f`.
+`7c82852b8f9f12838bba2828e6199689054d6b80` und
+`db13f542574dae784a53cd43efd35d7477e357bc`, Basis `origin/main 3c0731b6f`.
 Rein lokale, synthetische Prüfung; keine Produktionsdaten, keine echten
 Konten, keine Modellaufrufe, kein Deploy.
 
@@ -47,6 +48,21 @@ eindeutiger Meldung ohne POST abgesichert.
   nach der JSON-Auswertung aktiv, wie `fetchAuthState()`. Auch ein hängender
   Antwortkörper endet so in einem sichtbaren Fehler mit erneutem Versuch statt
   den Büroauftrag dauerhaft blockiert zu lassen.
+- `client.js`: Die 25-s-Frist des `/api/app/start`-Abrufs in `loadBriefing()`
+  hält einen `AbortController` bis zum Abschluss der JSON-Auswertung aktiv.
+  Ein hängender Antwortkörper lässt den bezahlten Entwurf nicht mehr in der
+  Warteschleife und die Formatwahl nicht dauerhaft blockiert.
+- `client.js`: Übernimmt ein Refresh während eines laufenden Büroauftrags nach
+  Zuweisungswechsel ein anderes Mandat, wird der mandatsgebundene Zustand wie
+  beim expliziten Mandatswechsel geräumt (`clearPrivateMandateState()`,
+  `csrfTokenPromise = null`, neue Zugriffsgeneration, Entwurfsansicht auf die
+  Übersicht). Das alte Mandat kann den Generierungszustand nicht mehr sperren;
+  gültige Formate des neuen Mandats sind sofort nutzbar.
+- `client.js`: Fehlt der gewählte Anlass nach einem regulären Briefing-Refresh
+  im `officeTopicPool`, wird der Status `anlass-nicht-verfuegbar` gesetzt. Der
+  Detailrenderer zeigt für diesen Fall nur den Verfügbarkeitshinweis und den
+  Rückweg, ohne entfernte Quellen, Formatwahl oder wirkungslosen
+  Wiederholungsbutton.
 - `client.js`: Die Formatwahl löst auch bei inzwischen fehlender Quellenbasis
   die gewählte Auswahl auf und zeigt die eindeutige Meldung „Zu diesem Thema
   gibt es noch zu wenig Quellentext für einen Entwurf.“ (oder „nicht mehr
@@ -79,19 +95,32 @@ Rot vor Fix (unveränderter Ausgangsclient `3c0731b6f` mit den neuen Tests):
   checking“. Der neue Offlinefall „Hängender CSRF-Antwortkörper wird nach Frist
   abgebrochen und erneut versucht“ scheitert auf `a4b3a5cec` an
   „CSRF-Antwortkörper muss nach Ablauf der Frist abbrechen“ (`false !== true`).
+- Auf dem vorherigen PR-Kopf `98b11cb5f` scheitern die neuen Regressionen:
+  „Refresh waehrend Bueroauftrags A uebernimmt Mandat B und gibt B frei“
+  (`officeDraftsGenerating` bleibt `true`), „Hängender App-Start-Antwortkörper
+  blockiert den bezahlten Entwurf nicht dauerhaft“ (`false !== true` nach
+  25 s), der mobile Chromiumfall „removed occasion after error shows only
+  availability hint and back path“ sowie der Desktopfall „refresh adopts
+  mandate B and clears running office state“.
 
 Grün nach Fix:
 
-- Büro-Antwortzeit: 33/33 Gruppen (virtuelle Zeit, synthetische Fetch-Antworten).
-- Büro-Browserbindung: 366 PASS, 0 FAIL über Desktop 1440, Mobil 390 und
+- Büro-Antwortzeit: 36/36 Gruppen (virtuelle Zeit, synthetische Fetch-Antworten).
+- Büro-Browserbindung: 380 PASS, 0 FAIL über Desktop 1440, Mobil 390 und
   Mobil 360, einschließlich Refresh vor dem Dispatch und während des POST,
   vor dem Tap gestartetem Refresh, gültigem Entwurf über Refresh,
   unzureichender Quelle, entfernter Auswahl, Formatverlust, abgelaufener
   Sitzung, Logout im zweiten Tab während laufendem POST (keine Freigabe vor
-  Sitzungsprüfung), genau einem POST für den geeigneten Anlass und null
-  zusätzlichen Modellaufrufen bei gesperrten/abgelaufenen Fällen.
+  Sitzungsprüfung), entferntem Anlass nach Fehler (nur Hinweis und Rückweg),
+  Mandatswechsel während laufendem POST (Mandat B sofort nutzbar), genau einem
+  POST für den geeigneten Anlass und null zusätzlichen Modellaufrufen bei
+  gesperrten/abgelaufenen Fällen.
 - Angrenzend: Büro-Ehrlichkeit 88/88, Kosten-Limits 20/20,
-  Hintergrund-Refresh-Ehrlichkeit 16/16, OP-03-Bürobeleg grün.
+  Hintergrund-Refresh-Ehrlichkeit 16/16 (VM-Fixture um Standard-Web-API
+  `AbortController` ergänzt), OP-03-Bürobeleg grün; die 25 VM-/Client-Suiten
+  mit `loadBriefing`-Bezug (u. a. Helmut-Tab 146/146, Ehrlichkeit-UI 37/37,
+  Briefing-Frische 40/40 und 70/70, Admin 104/104, Quellen-UI 67/67,
+  Quellenpflicht 28/28 und 60/60, Radar-UI 85/85) grün.
 
 Lokaler Browserlauf auf macOS über den vorhandenen Chromium-/CDP-Runner unter
 `sandbox-exec` mit lokalem Profil (nur lokale Unix-Sockets für Chrome;
