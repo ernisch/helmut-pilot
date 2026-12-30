@@ -37,7 +37,7 @@ fuehreMutationsprobe({
       name: "M3 P29-1: lage-check maskiert den Timeout wieder als Erfolg",
       beschreibung: "Die Anhebung des inneren Timeouts in die Mandatsantwort der lage-check-Route entfaellt — die Fairness-Buchfuehrung saehe wieder einen Erfolg.",
       datei: "server.js",
-      von: "          ...(lageTimeout || pushTimeout ? { ok: false, bounded: true, reason: lageTimeout ? (lageCheck.reason || \"lage-check-timeout\") : \"push-timeout\" } : {})",
+      von: "          ...(lageTimeout || pushTimeout || pushPersistenzfehler ? { ok: false, bounded: true, reason: lageTimeout ? (lageCheck.reason || \"lage-check-timeout\") : pushTimeout ? \"push-timeout\" : (push.reason || \"push-nicht-persistiert\") } : {})",
       nach: "          // Anhebung entfernt (Mutation)"
     },
     {
