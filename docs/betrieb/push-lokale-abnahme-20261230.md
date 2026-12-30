@@ -1,6 +1,7 @@
 # Lokale Push-Abnahme (30.12.2026)
 
-Stand: 30.12.2026. Basis `origin/main 53042d977`, PR
+Stand: 30.12.2026. Basis `origin/main dce727b81` (Radar #1894 gemergt;
+#1891 darauf abgeglichen), PR
 [#1891](https://github.com/ernisch/helmut-pilot/pull/1891), Branch
 `orchestrator/helmut-45/radar-push-quittung`.
 
@@ -33,26 +34,29 @@ Stand: 30.12.2026. Basis `origin/main 53042d977`, PR
   auch bei bestehenden Alt-Doppelbelegen; ein späterer Skip kann einen
   parallelen Versand daher weder verdecken noch einen erneuten Versuch
   auslösen.
-- `2e36bdbe`/`894e6a39`: Ein Bereinigungsfehler beim Entfernen eines
+- `2e36bdbe`/`894e6a39`/`be16813d`: Ein Bereinigungsfehler beim Entfernen eines
   404/410-Abos (z. B. `STORE_WRITE_CONFLICT`) bricht die übrigen Abos nicht mehr
   ab; er wird am Ergebnis des betroffenen Abos als `cleanupError` festgehalten
   und der reservierte Versuch mit den tatsächlichen Transportergebnissen
-  abgeschlossen. Die begleitenden `server.js`-Anpassungen (explizite
-  Persistenzfehler-Auswertung im Morgen-Cron und kein HTTP-200-Erfolg bei
-  fehlgeschlagenem/nicht quittiertem Test-Push) sind vorbereitet, wegen des
-  laufenden `server.js`-Schreibslots bei #44 aber vorerst nicht Teil des
-  Zweigs; der vorbereitete Patch liegt lokal außerhalb von Git
-  (`.ao/attachments/push-server-slot-vorbereitet.patch`) und wird nach
-  Slot-Übergabe erneut angewendet.
-- `1410ddaa`/`ed0e73fe` (getrenntes Radar-Delta): Partei-Direktfeeds in der
-  Radar-Ergänzung sowie der synthetische Frische-Nachweis „neues
-  Verarbeitungsdatum, älteres Veröffentlichungsdatum bleibt stale“.
+  abgeschlossen. Morgen-Cron und Test-Push werten die neuen Persistenzfehler
+  (`push-quittung-nicht-persistiert`, `push-versuch-nicht-reserviert`,
+  `push-skip-nicht-persistiert`) als Fehlschlag statt als Skip/HTTP-200-Erfolg;
+  `/api/push/test` liefert bei fehlgeschlagenem/nicht quittiertem Versand
+  HTTP 502. `client.js` entfernt `view=helmut` nach erfolgreichem Einstieg per
+  `history.replaceState` (Mandat, übrige Query, Fragment und `history.state`
+  bleiben) und zeigt Test-Push-Erfolg nur bei `result.ok === true`; auch
+  `ok:false` mit `skipped:true` wird ehrlich als Fehler behandelt.
+- `1410ddaa`/`ed0e73fe` (Radar): Partei-Direktfeeds und Frische-Nachweis sind
+  über PR #1894 in `main` gemergt; `#1891` ist auf `main dce727b81`
+  abgeglichen, der Radar-Doppelbestand ist nicht mehr Teil des PR-Diffs.
 
-`server.js` und `client.js` sind bis zur Slot-Übergabe nur lesend verwendet. Keine
-Änderung an Quellenmotor, Briefing-/Lage-Erzeugung, Workflow/Prüfplan oder
-`docs/WEITERMACHEN.md` (der Radar-Eintrag stammt aus dem gemergten PR #1894).
-Kein echter Versand, keine Produktionsschreibung, keine
-Konto-/Flag-/Secret-Änderung, kein Modellaufruf.
+`server.js` und `client.js` werden ausschließlich an den engen Push-Stellen
+geändert; die Lage-Stelle und der Renderer-Diff von #44 bleiben unberührt.
+Keine Änderung an Quellenmotor, Briefing-/Lage-Erzeugung, Workflow/Prüfplan
+oder `docs/WEITERMACHEN.md` (der Radar-Eintrag stammt aus dem gemergten PR
+#1894; der Push-Eintrag folgt nach Rückgabe des Handover-Slots). Kein echter
+Versand, keine Produktionsschreibung, keine Konto-/Flag-/Secret-Änderung, kein
+Modellaufruf.
 
 ## Lokale Ausführung
 
@@ -119,12 +123,18 @@ synthetische Daten und lokale Doubles:
   `STORE_WRITE_CONFLICT` scheitert: beide Abos werden abgefragt, das gültige
   zugestellt, der Versuch mit `delivered:1`/`failed:1` und `cleanupError`
   abgeschlossen; der nächste Aufruf sendet nicht erneut.
-- **Persistenzfehler im Morgen-Cron/Test-Push (vorbereitet):** Die Nachweise in
+- **Persistenzfehler im Morgen-Cron/Test-Push:** Die Nachweise in
   `morgen-paketnachweis-test.js` (Persistenzfehler → `ok:false`,
   `bounded:true`, `ausgabeAbgeschlossen:false`) und die Route-Gegenprobe in
   `push-abnahme-lokal-ui-test.js` (`/api/push/test` bei fehlender Quittung
-  HTTP 502) liegen im gesicherten Patch für die `server.js`-Slot-Übergabe
-  bereit und sind noch nicht im Zweig angewendet.
+  HTTP 502) sind angewendet (vor Fix rot, danach grün).
+- **Klickziel/Test-Push im Client:** `push-abnahme-lokal-ui-test.js` prüft im
+  Browser-Double, dass `view=helmut` nach dem Einstieg aus der URL entfernt
+  wird, Mandat/übrige Query/Fragment/`history.state` erhalten bleiben und ein
+  Ansichtswechsel samt erneutem `loadBriefing()` (Foreground-Refresh) nicht
+  zum Briefing zurückspringt. Ein weiterer Fall belegt, dass `sendTestPush`
+  bei `ok:false` (mit und ohne `skipped:true`) keine Erfolgsmeldung zeigt und
+  nur bei `result.ok === true` Erfolg meldet (vor Fix 2 Fälle rot).
 - **Grenzen:** Kein Playwright/Chromium im Worktree; kein echter Browser-
   Push-Dienst, kein echtes Gerät und keine Produktionskonfiguration. Der
   Browser-Smoke bleibt der CI-Pflichtprüfung vorbehalten.
@@ -167,13 +177,15 @@ synthetische Daten und lokale Doubles:
    Erfolg zu behaupten. Ein Bereinigungsfehler beim Abo-Entfernen bleibt auf
    das betroffene Abo begrenzt (`cleanupError`), die übrigen Abos werden
    weiter verarbeitet und der Versuch wird anschließend abgeschlossen.
-   Die Auswertung der neuen Persistenzfehler als Fehlschlag in Morgen-Cron und
-   Test-Push ist in `server.js` vorbereitet und wird erst nach Übergabe des
-   Schreibslots angewendet.
+   Morgen-Cron (`istPushPersistenzfehler`) und Test-Push (`/api/push/test`,
+   Client `sendTestPush`) behandeln die neuen Persistenzfehler als Fehlschlag;
+   der Cron nennt den echten Grund statt eines Timeout-Labels.
 4. **Klick** (`sw.js`, `client.js`): `notificationclick` nutzt ausschließlich
    `notification.data.url` relativ zur App-Origin; die App wertet
    `politicianId` über die bestehende Server-/Profilfreigabe aus und `view`
-   nur aus sicheren Ansichten/Rollen.
+   nur aus sicheren Ansichten/Rollen. Nach Anwendung des Push-Links wird
+   `view` per `history.replaceState` aus der aktuellen URL entfernt, sodass
+   die gewählte Ansicht bei späterem Foreground-Refresh erhalten bleibt.
 5. **Nicht in diesem Pfad:** SMTP/E-Mail (nur Zugangs-/Resetmails),
    `HELMUT_JOB_DISPATCH_MODE=shadow` (OP-30-Job-/Outbox-/Wecktransport). Ein
    Schatten-Jobtransport ist kein Briefing-Zustellweg und kein Ersatz für
