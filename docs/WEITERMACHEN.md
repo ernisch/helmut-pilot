@@ -297,7 +297,17 @@ Nur nach Betreiberfreigabe.
   Umfang `GET /api/admin/sources-status?umfang=kern` berechnet nur das (ohne Rohdokumente, Fälligkeitsabgleich,
   Artikelbelege, Betriebsabdeckung) und lässt `abdeckung`/`faelligkeitsabgleich` weg; die Antwort nennt `umfang`.
   Der volle Umfang bleibt Standard und unverändert. `admin-neue-routen-test` 78/78, `admin-einfach-test` 30 Gruppen,
-  Gegenprobe rot. Wirkung live noch offen.
+  Gegenprobe rot.
+  **Wirkung live ([#1931](https://github.com/ernisch/helmut-pilot/pull/1931), live seit 14:55 Uhr Berlin mit `879b6828`):**
+  Kern-Abruf 1,3–1,9 s (vier Messungen, 333 KB), voller Umfang weiter rund 8,3 s. Die Verwaltung zeigt statt „Der Stand
+  der Quellen ist nicht bestätigt“ jetzt „1 Quelle braucht Sie.“: `cem-ince-news` liefert seit 17.12.2026 in 16 geplanten
+  Läufen keine Inhalte (Klasse `leer`, Stufe akut) — Betreiberentscheidung, nicht angefasst. Live-Dateien
+  `verwaltung/api.mjs` und `verwaltung/einfach/api.mjs` identisch mit `main`; unangemeldet 401. **Ziel erreicht.**
+  Offen: Der volle Umfang (nur noch ohne Nutzer in der einfachen Verwaltung) meldete bei zwei von fünf Abrufen weiter
+  `faelligkeitsabgleich: unbekannt`, weil die Folgeschritte nach den Stapeln das 6,5-s-Budget ausschöpfen.
+  **Nebenbefund Pflichtprüfung:** Der isolierte Datenbanktest zur Anbietersteuerung (Fälle 3.2–3.4, Minutenfenster) wird
+  rot, wenn er über einen Minutenwechsel läuft (belegt 31.12.2026, 13:23:59 → 13:24:00 UTC, erster Lauf von #1931;
+  Wiederholung grün). `admin-profile-inventory-test` ist lokal auf `main` rot und gehört keiner aktiven Suite an.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
