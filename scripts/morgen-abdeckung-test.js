@@ -915,3 +915,52 @@ test("Verifizierte produktive Sonderwege bleiben trotz Altschema korrekt eingeor
   A.deepEqual(wege.find(b => b.name.startsWith("Landtagsmeldungen")).wege, [job.idempotencyKey]);
   A.deepEqual(wege.find(b => b.name.startsWith("Landtagsdrucksachen")).wege, []);
 });
+
+// DIP und die Fachausschüsse: Production führt den einen DIP-Abruf nur unter Bund Basis.
+function fachwelt({ ausschuesse = null, art = null, status = "erledigt", dip = {} } = {}) {
+  const w = welt();
+  w.abruf(w.presse);
+  Object.assign(w.profil, { committee: "Ausschuss für Arbeit und Soziales", focusTopics: ["Pflege"] });
+  w.katalog.packages.push({ id: "pkg-arbeit-und-soziales", key: "arbeit-und-soziales", status: "active" },
+    { id: "pkg-fach-gesundheit", key: "fach-gesundheit", status: "prepared" });
+  const pfad = w.katalog.retrievalPaths.find(p => p.id === "rp-dip");
+  Object.assign(pfad, { parser: "dip-json", publisher_id: "publisher-dip.bundestag.de", activation_mode: "always_on" }, dip);
+  w.katalog.publishers.push({ id: "publisher-dip.bundestag.de", evidence_role: "official_primary" });
+  for (const liste of [w.jobs, w.rows, w.belege]) for (let i = liste.length - 1; i >= 0; i--) {
+    const x = liste[i], quelle = x.payload?.quelle?.id;
+    if (quelle === "dip" || (x.data && !w.rows.some(r => x.id.endsWith(r.id)))) liste.splice(i, 1);
+  }
+  w.abruf(pfad, { status, ergebnis: { art: art || "keine-funde", rohIds: [], analyse: [], ...(ausschuesse ? { dipAusschuesse: ausschuesse } : {}) } });
+  return w;
+}
+const fachluecken = async w => (await w.lese()).informationsluecken.filter(n => /Zuständige Ausschüsse|Fachbezogene/.test(n));
+const ALLE_FACH = ["Zuständige Ausschüsse (Arbeit und Soziales)", "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)",
+  "Zuständige Ausschüsse (Ausschuss für Gesundheit)"];
+
+test("DIP trägt Ausschuss und Fachvorgänge nur für den quittierten Ausschuss, auch beim vorbereiteten Fachpaket", async () => {
+  A.deepEqual(await fachluecken(fachwelt({ ausschuesse: ["arbeit-soziales", "gesundheit"] })), []);
+  A.deepEqual(await fachluecken(fachwelt({ ausschuesse: ["arbeit-soziales"] })), ALLE_FACH.slice(2));
+  A.deepEqual((await fachluecken(fachwelt())).sort(), [...ALLE_FACH].sort(), "Ohne Quittung bleibt alles Lücke");
+});
+
+test("DIP ersetzt weder Tagesordnung noch Kurzmeldung, Ministerium oder Fachpresse", async () => {
+  const w = fachwelt({ ausschuesse: ["arbeit-soziales", "gesundheit"] });
+  for (const p of w.katalog.retrievalPaths) if (p.id === "rp-bundestag-nachrichten") p.status = "paused";
+  const offen = (await w.lese()).informationsluecken;
+  for (const name of ["Parlamentsmeldungen (Bund Basis)", "Ausschusstagesordnungen (Arbeit und Soziales)",
+    "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)", "Fachberichterstattung (Arbeit und Soziales)",
+    "Fachberichterstattung (Ausschuss für Gesundheit)"]) A(offen.includes(name), name);
+});
+
+test("Pausiertes, fremdes oder gescheitertes DIP zählt nie", async () => {
+  const quittung = ["arbeit-soziales", "gesundheit"];
+  for (const dip of [{ status: "paused" }, { activation_mode: "manual" }, { url: "https://search.dip.bundestag.de.example/api/v1" },
+    { publisher_id: "publisher-fremd" }])
+    A.equal((await fachluecken(fachwelt({ ausschuesse: quittung, dip }))).length, 3, JSON.stringify(dip));
+  for (const status of ["wartend", "laeuft", "fehlgeschlagen"])
+    A.equal((await fachluecken(fachwelt({ ausschuesse: quittung, status }))).length, 3, status);
+  A.equal((await fachluecken(fachwelt({ ausschuesse: quittung, art: "abruf-unbestaetigt" }))).length, 3);
+  const ohneBund = fachwelt({ ausschuesse: quittung });
+  ohneBund.katalog.packages.find(p => p.key === "bund-basis").status = "prepared";
+  A.equal((await fachluecken(ohneBund)).length, 3);
+});
