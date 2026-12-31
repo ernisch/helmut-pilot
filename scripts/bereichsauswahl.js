@@ -87,7 +87,7 @@ const BEREICHE = {
     suiten: [/^lage/i]
   },
   radar: {
-    quelle: [/(^|\/)lib\/helmut\/radar/i],
+    quelle: [/(^|\/)lib\/helmut\/radar/i, /(^|\/)lib\/helmut\/gdelt-hinweise\.js$/i],
     suiten: [/^radar/i]
   },
   quellen: {
@@ -101,7 +101,7 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/bundestag-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/berlin-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/artikelstand\.js$/i,
-      /(^|\/)lib\/helmut\/quellen-/i, /(^|\/)lib\/helmut\/(?:quellenrechte|gdelt-suche|gdelt-themen)\.js$/i, /(^|\/)scripts\/wahlkreis-orte-bauen\.js$/i, /(^|\/)lib\/helmut\/dip/i,
+      /(^|\/)lib\/helmut\/quellen-/i, /(^|\/)lib\/helmut\/(?:quellenrechte|gdelt-suche|gdelt-themen|gdelt-hinweise)\.js$/i, /(^|\/)scripts\/wahlkreis-orte-bauen\.js$/i, /(^|\/)lib\/helmut\/dip/i,
       /(^|\/)lib\/helmut\/blob-relational/i, /(^|\/)lib\/helmut\/crawl-run-state/i,
       /(^|\/)lib\/helmut\/retention/i],
     suiten: [/^quellen/i, /^gdelt-/i, /^source/i, /^dedup/i, /^crawler/i, /^google-news/i, /^herausgeber/i,
@@ -234,11 +234,8 @@ function passt(datei, muster) {
   return muster.some((r) => r.test(datei));
 }
 
-// Dieser Prüfläufer hat seinen eigenen synthetischen CI-Schritt.
-const NATIVE_AUTOMATION_TEST_RUNNER = "scripts/hetzner-native-automation-tests.py";
-
 function istRelevant(datei) {
-  if (datei === NATIVE_AUTOMATION_TEST_RUNNER || passt(datei, NICHT_RELEVANT)) return false;
+  if (passt(datei, NICHT_RELEVANT)) return false;
   return passt(datei, RELEVANT);
 }
 
@@ -318,6 +315,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  BEREICHE, KERN, SAMMEL_DATEI_BEREICHE, NICHT_RELEVANT, RELEVANT, NATIVE_AUTOMATION_TEST_RUNNER,
+  BEREICHE, KERN, SAMMEL_DATEI_BEREICHE, NICHT_RELEVANT, RELEVANT,
   istRelevant, analysiere, suitenFuerBereiche, bereichsSuiten
 };
