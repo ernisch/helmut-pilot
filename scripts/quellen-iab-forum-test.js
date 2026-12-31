@@ -102,6 +102,14 @@ const eins = adresse("beispielbetriebe-wachsen"), zwei = adresse("beispiel-ohne-
     await A.rejects(lauf({}, { ...quelle(), url: "https://iab-forum.de/category/x/feed/" }), /feedidentitaet/);
     A.equal(Q.recht(FEED).nutzung, "frei"); A.match(Q.recht(FEED).grund, /CC BY-SA 4\.0/); A.equal(Q.quelleGesperrt(quelle()), null);
     A.equal(Q.recht("https://iab-forum.de.angreifer.example.net.evil/").nutzung, "nein");
+    // Frei sind nur der Feed und einzelne Beitragsseiten. Alles andere auf demselben Host bleibt gesperrt.
+    for (const frei of ["https://iab-forum.de/ein-beitrag-zum-arbeitsmarkt/", "https://iab-forum.de/en/an-article-on-labour/", "https://www.iab-forum.de/feed/"]) {
+      A.equal(Q.recht(frei).nutzung, "frei", frei); Q.pruefeAbruf(frei, { artikelseite: true });
+    }
+    for (const gesperrt of ["https://iab-forum.de/", "https://iab-forum.de/category/arbeitsmarkt/feed/", "https://iab-forum.de/feed/?paged=2", "https://iab-forum.de/wp-json/wp/v2/posts",
+      "https://iab-forum.de/wp-content/uploads/2026/12/bericht.pdf", "https://iab-forum.de/ein-beitrag-zum-arbeitsmarkt/?s=x", "https://iab-forum.de/tag/ein-thema/", "https://daten.iab-forum.de/feed/"]) {
+      A.equal(Q.recht(gesperrt).nutzung, "nein", gesperrt); A.throws(() => Q.pruefeAbruf(gesperrt, { artikelseite: true }), gesperrt);
+    }
   });
   await test("Veränderter Text, Titel oder Autor verliert die Herkunft und wird nicht gespeichert", async () => {
     const { items: [item] } = await lauf({ [FEED]: feed([[eins, "Beispielbetriebe wachsen"]]), [eins]: seite(eins) });
