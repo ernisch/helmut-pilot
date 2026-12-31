@@ -7,7 +7,7 @@ const A = require("node:assert/strict"), fs = require("node:fs"), path = require
 const { execFileSync, spawnSync } = require("node:child_process");
 const WEGE = require("./fixtures/quellenrechte-wege.json"), { recht } = require("../lib/helmut/quellenrechte");
 const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "20261230210000_quellenrechte_sperre.sql", IAB = "20261231150000_iab_forum_quelle.sql",
-  DIW = "20261231190000_diw_wochenbericht_quelle.sql";
+  AMT = "20261231200000_amtliche_quellen.sql", DIW = "20261231190000_diw_wochenbericht_quelle.sql";
 const lies = name => fs.readFileSync(path.join(ORDNER, name), "utf8");
 const PG = { host: process.env.HELMUT_TEST_PG_HOST || "", port: process.env.HELMUT_TEST_PG_PORT || "5432", user: process.env.HELMUT_TEST_PG_USER || "postgres" };
 const lit = wert => wert === null ? "null" : "'" + String(wert).replaceAll("'", "''") + "'";
@@ -77,7 +77,7 @@ function main() {
   if (!PG.host) return offen("HELMUT_TEST_PG_HOST ist nicht gesetzt.");
   A(/^(?:127\.0\.0\.1|localhost|::1|\/(?:private\/)?tmp\/.*)$/.test(PG.host), "Nur eine lokale PostgreSQL ist erlaubt");
   if (spawnSync("psql", ["--version"]).status !== 0) return offen("psql ist nicht vorhanden.");
-  const marke = crypto.randomBytes(4).toString("hex"), haupt = "helmut_rechte_" + marke, abbruch = "helmut_rechte_abbruch_" + marke, iab = "helmut_rechte_iab_" + marke, diw = "helmut_rechte_diw_" + marke;
+  const marke = crypto.randomBytes(4).toString("hex"), haupt = "helmut_rechte_" + marke, abbruch = "helmut_rechte_abbruch_" + marke, iab = "helmut_rechte_iab_" + marke, diw = "helmut_rechte_diw_" + marke, amt = "helmut_rechte_amt_" + marke;
   try {
     neueDatenbank(haupt, BESTAND);
     const vorher = stand(haupt);
@@ -201,6 +201,59 @@ function main() {
       A.throws(() => psql(iab, lies("rollback_" + IAB)), error => /iab-forum-weg-abweichend/.test(String(error.stderr)));
       A.deepEqual(stand(iab), vorher); A.equal(wege(), "1"); A.equal(verlage(), "1"); A.equal(zuordnung(), "pkg-arbeit-und-soziales rp-fach-iab-forum-rss");
     });
+    neueDatenbank(amt, BESTAND);
+    psql(amt, lies(NAME));
+    const ohneAmt = stand(amt), amtWege = ["rp-amt-bgbl-1-rss", "rp-amt-eu-vertretung-rss", "rp-amt-statistik-bbb-presse"];
+    const amtPakete = () => psql(amt, "select string_agg(package_id || ' ' || retrieval_path_id, ',' order by package_id, retrieval_path_id) from public.package_paths;").split(",").filter(Boolean);
+    const amtVerlage = () => psql(amt, "select count(*) from public.publishers where id in ('publisher-germany.representation.ec.europa.eu', 'publisher-recht.bund.de', 'publisher-statistik-berlin-brandenburg.de');");
+    const amtPaket = (id, status) => `insert into public.source_packages (id, key, name, status) values ('pkg-${id}', '${id}', '${id}', '${status}');`;
+    const BUND = ["pkg-bund-basis rp-amt-bgbl-1-rss", "pkg-bund-basis rp-amt-eu-vertretung-rss"];
+    const REGION = ["pkg-regional-berlin rp-amt-statistik-bbb-presse", "pkg-regional-brandenburg rp-amt-statistik-bbb-presse"];
+    check("Amtliche Quellen: Ein leerer Katalog bleibt leer, auch der Rückweg läuft dort ohne Fehler", () => {
+      psql(amt, lies(AMT)); psql(amt, lies("rollback_" + AMT)); A.deepEqual(stand(amt), ohneAmt); A.equal(amtVerlage(), "0");
+    });
+    check("Amtliche Quellen: Ohne bund-basis bricht die Aufnahme ohne Spuren ab", () => {
+      psql(amt, amtPaket("anderes", "active"));
+      A.throws(() => psql(amt, lies(AMT)), error => /foreign key/.test(String(error.stderr)));
+      A.deepEqual(stand(amt), ohneAmt); A.equal(amtVerlage(), "0");
+    });
+    check("Amtliche Quellen: Drei Wege kommen dazu, zweimal ausgeführt ändert nichts, Regionalpakete kommen später nach", () => {
+      psql(amt, amtPaket("bund-basis", "active") + lies(AMT));
+      const nachher = stand(amt), neu = Object.keys(nachher).filter(id => !ohneAmt[id]).sort();
+      A.deepEqual(neu, amtWege); A.deepEqual(amtPakete(), BUND); A.equal(amtVerlage(), "3");
+      for (const id of neu) {
+        const quelle = require("../lib/helmut/quellen-amtlich").ANBIETER.find(a => a.PATH_ID === id);
+        A.deepEqual([nachher[id].url, nachher[id].method, nachher[id].max_items, nachher[id].status, nachher[id].activation_mode], [quelle.URL, quelle.METHODE, quelle.MAX, ...(quelle.mitText ? ["needs_review", "auto"] : ["paused", "manual"])]);
+        A.equal(recht(nachher[id].url).nutzung, quelle.mitText ? "frei" : "titel");
+      }
+      psql(amt, "update public.retrieval_paths set status = 'healthy' where id = 'rp-amt-eu-vertretung-rss';");
+      const vorher = stand(amt);
+      psql(amt, lies(AMT)); A.deepEqual(stand(amt), vorher); A.deepEqual(amtPakete(), BUND);
+      psql(amt, amtPaket("regional-berlin", "active") + amtPaket("regional-brandenburg", "active") + lies(AMT));
+      A.deepEqual(stand(amt), vorher); A.deepEqual(amtPakete(), [...BUND, ...REGION]);
+    });
+    check("Amtliche Quellen: Der Rückweg entfernt genau die eigenen Zeilen und ist wiederholbar", () => {
+      psql(amt, lies("rollback_" + AMT)); psql(amt, lies("rollback_" + AMT));
+      A.deepEqual(stand(amt), ohneAmt); A.deepEqual(amtPakete(), []); A.equal(amtVerlage(), "0");
+    });
+    check("Amtliche Quellen: Das Bundesgesetzblatt ist nach der Aufnahme nicht aktiv; nur ein eigenes SQL schaltet es ein, und das bleibt", () => {
+      const { isPathActive } = require("../lib/helmut/quellenarchitektur/model"), id = "rp-amt-bgbl-1-rss";
+      psql(amt, lies(AMT));
+      A.equal(isPathActive(stand(amt)[id], ["pkg-bund-basis"]), false); A.equal(isPathActive(stand(amt)["rp-amt-eu-vertretung-rss"], ["pkg-bund-basis"]), true);
+      psql(amt, lies(AMT)); A.equal(stand(amt)[id].status, "paused");
+      psql(amt, `update public.retrieval_paths set status = 'needs_review', activation_mode = 'auto' where id = '${id}';`);
+      const vorher = stand(amt); psql(amt, lies(AMT)); A.deepEqual(stand(amt), vorher); A.equal(isPathActive(vorher[id], ["pkg-bund-basis"]), true);
+      psql(amt, lies("rollback_" + AMT)); A.deepEqual(stand(amt), ohneAmt); A.equal(amtVerlage(), "0");
+      psql(amt, lies(AMT) + `update public.retrieval_paths set activation_mode = 'always_on' where id = '${id}';`);
+      for (const sql of [lies(AMT), lies("rollback_" + AMT)]) A.throws(() => psql(amt, sql), error => /amtliche-quellen-abweichend/.test(String(error.stderr)));
+      psql(amt, `update public.retrieval_paths set activation_mode = 'manual' where id = '${id}';` + lies("rollback_" + AMT)); A.deepEqual(stand(amt), ohneAmt);
+    });
+    check("Amtliche Quellen: Ein von Hand geänderter Weg stoppt beide Richtungen und bleibt stehen", () => {
+      psql(amt, lies(AMT) + "update public.retrieval_paths set activation_mode = 'manual' where id = 'rp-amt-eu-vertretung-rss';");
+      const vorher = stand(amt), pakete = amtPakete();
+      for (const sql of [lies(AMT), lies("rollback_" + AMT)]) A.throws(() => psql(amt, sql), error => /amtliche-quellen-abweichend/.test(String(error.stderr)));
+      A.deepEqual(stand(amt), vorher); A.deepEqual(amtPakete(), pakete); A.equal(amtVerlage(), "3");
+    });
 
     // DIW Wochenbericht: dieselbe Reihenfolge, aber fünf Pakete und eine wiederholbare Aufnahme.
     const W = require("../lib/helmut/quellen-diw-wochenbericht");
@@ -246,7 +299,7 @@ function main() {
     });
     console.log(`PASS ${pass}  FAIL 0`);
   } finally {
-    for (const db of [haupt, abbruch, iab, diw]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
+    for (const db of [haupt, abbruch, iab, diw, amt]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
   }
 }
 main();

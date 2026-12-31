@@ -243,7 +243,7 @@ async function pruefeAdminMandatsstart(fetchLocal) {
     const jetztMs = Date.parse("2026-12-26T06:00:00+01:00");
     const abdeckung = buildAbdeckungspruefung({ catalog: katalog, profiles: vorschau, documents: [], now: jetztMs });
     const belege = new Map(abdeckung.packages.map(p => [p.key, p]));
-    assert.equal(belege.get("regional-berlin").pathCount, 0);
+    assert.equal(belege.get("regional-berlin").pathCount, 1); // Amt für Statistik, vorbereitet
     assert(belege.get("regional-brandenburg").missingClasses.includes("wahlkreismedien"));
     assert(belege.get("partei-cdu-bund").missingClasses.includes("bundestagsfraktionen"));
     assert.deepEqual(belege.get("partei-spd-brandenburg").missingClasses, ["partei_pilot", "fraktion_pilot"]);
