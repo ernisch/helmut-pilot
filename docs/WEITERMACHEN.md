@@ -208,7 +208,7 @@ Schema-Stufen und 0 externen oder bezahlten Aufrufen. Die gezielten
 Worker-/Watch-Nachtests auf `b70fb5ca` ergänzen diesen Beleg. #1859 ist mit `477338a6` gemergt und auf Hetzner; die lokale Simulation
 bleibt ein versionsgebundener synthetischer Beleg. DB-Schreibwege, produktive Flags und Kundenübergabe bleiben separat.
 
-Toter Code 31.12.2026 auf Branch `claude/toter-code-20261231` (Basis `5246eaee`): 28 nie aufgerufene Funktionen, 12 unbenutzte Konstanten, ein unbenutzter Import und die verwaiste Datei `lib/helmut/lage-quellenauswahl.js` entfernt (App, Server, Bibliothek; rund 410 Zeilen, kein Verhalten geändert). Lokal 564/564 Suiten grün (`--aendert`). Nicht gemergt; der Betreiber entscheidet über die Live-Schaltung. Bewusst nicht angefasst: 500er Dateien, Retention, `publicReleasePayload`, nur von Tests benutzte Funktionen.
+Toter Code 31.12.2026 auf Branch `claude/toter-code-20261231` (Basis `5246eaee`): 28 nie aufgerufene Funktionen, 12 unbenutzte Konstanten, ein unbenutzter Import und die verwaiste Datei `lib/helmut/lage-quellenauswahl.js` entfernt (App, Server, Bibliothek; rund 410 Zeilen, kein Verhalten geändert). Lokal 564/564 Suiten grün (`--aendert`). Betreiberfreigabe zur Live-Schaltung am 31.12.2026 (#1906); Wirkung nach dem Hetzner-Release lesend prüfen und hier nachtragen. Bewusst nicht angefasst: 500er Dateien, Retention, `publicReleasePayload`, nur von Tests benutzte Funktionen.
 
 ## Am Ende jeder Aufgabe
 
