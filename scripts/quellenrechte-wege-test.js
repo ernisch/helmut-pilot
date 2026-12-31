@@ -78,5 +78,77 @@ async function rufeAb(weg) {
     for (const name of ["Parlamentsmeldungen (Bund Basis)", "Plenartagesordnungen (Bund Basis)", "Sitzungskalender (Bund Basis)"]) A(leer.includes(name), name);
     A(!leer.includes("Parlamentarische Vorgänge und Drucksachen (Bund Basis)"), "DIP deckt die Drucksachen ab");
   });
+  // Faktenweg des Bundestags: docs/betrieb/bundestag-faktenbetrieb-20261118.md, Migration 20261231160000.
+  const B = require("../lib/helmut/quellen-bundestag-termine"), HOST = "https://www.bundestag.de";
+  const terminweg = q => ({ ...pfad([q.retrievalPathId, "publisher-bundestag.de", q.crawlMethod, "bundestag-termine-v2", q.url]), status: "needs_review" });
+  const katalogTermine = { retrievalPaths: B.QUELLEN.map(terminweg), packages: [...new Set(B.QUELLEN.map(q => q.packageId))].map(id => ({ id, status: "active" })),
+    packagePaths: B.QUELLEN.map(q => ({ package_id: q.packageId, retrieval_path_id: q.retrievalPathId })) };
+  const FAKTEN = { env: {}, binary: true, bundestagFakten: true, allowedHost: "bundestag.de" };
+  // Ersetzt nur das Netz. Rechteschranke und Transport sind die echten.
+  async function mitNetz(antwort, arbeit) {
+    const https = require("node:https"), { EventEmitter } = require("node:events"), { PassThrough } = require("node:stream"), original = https.get, abrufe = [];
+    https.get = (url, _optionen, fertig) => {
+      const anfrage = new EventEmitter(); anfrage.destroy = e => { if (e) anfrage.emit("error", e); }; abrufe.push(String(url));
+      queueMicrotask(() => { const r = new PassThrough(); r.statusCode = 200; r.headers = {}; r.complete = true; fertig(r); r.end(antwort(String(url))); });
+      return anfrage;
+    };
+    try { return { ergebnis: await arbeit(), abrufe }; } finally { https.get = original; }
+  }
+  await test("Die fünf Terminwege laufen mit der echten Schranke von der Einstiegsseite bis zum Original und speichern keinen Text", async () => {
+    A.equal(B.QUELLEN.length, 5);
+    const ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:fixture\r\nDTSTART;VALUE=DATE:20270118\r\nDTEND;VALUE=DATE:20270123\r\nSUMMARY:Sitzungswoche Deutscher Bundestag\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    for (const q of B.QUELLEN) {
+      A.equal(Q.quelleGesperrt(M.toCrawlerSource(terminweg(q), katalog)), null, q.id);
+      const datei = { ausschuss: "fixture-to.pdf", plenum: "Tagesordnung-komplett.pdf", kalender: "fixture.ics" }[q.art];
+      const original = `${HOST}/resource/blob/1/${datei}`, liste = B.amtlicheListenUrl(q);
+      const link = `<table><tr><td>4. Januar 2027</td><td><a href="${original}">Tagesordnung der 50. Sitzung am Mittwoch, den 13. Januar 2027 - öffentlich</a></td></tr></table>`;
+      const text = "Berlin, den 4. Januar 2027\nTagesordnung der 50. Sitzung am Mittwoch, dem 13. Januar 2027, 09:00 Uhr\nTagesordnungspunkt 1\nGeschützter Betrefftext Drucksache 21/1234";
+      let stand;
+      const { ergebnis, abrufe } = await mitNetz(url => url.endsWith("/robots.txt") ? "User-agent: *\nDisallow: /xml/" : url === original ? (q.art === "kalender" ? ics : "%PDF-fixture")
+        : url === q.url && liste ? JSON.stringify({ endpoint: liste }) : link, () => B.aufnahme(q, { katalog: katalogTermine, deadlineMs: Date.now() + 20000,
+        reserveOriginal: async () => ({ erlaubt: true, geprueft: true }), pdfText: async () => [text], fetchUrl: (url, tiefe, o) => C.fetchUrl(url, tiefe, { ...o, env: {} }),
+        save: async s => { stand = s; return { ok: true, standHash: s.standHash, belegHash: s.belegHash }; } }));
+      A.equal(ergebnis.ok, true, q.id);
+      A.deepEqual(abrufe, [HOST + "/robots.txt", q.url, ...(liste ? [liste] : []), original], q.id);
+      A(!/Betrefftext|Sitzungswoche Deutscher/.test(JSON.stringify(stand)), q.id); A(stand.documents.every(d => d.url === original && d.fullTextStored === false));
+    }
+  });
+  await test("Außerhalb des Faktenwegs bleiben Meldungen, Feeds und Dateien von bundestag.de gesperrt", async () => {
+    const [ausschuss] = B.QUELLEN, plenum = B.QUELLEN.find(q => q.art === "plenum"), kalender = B.QUELLEN.find(q => q.art === "kalender");
+    const meldungen = [HOST + "/presse/hib/kurzmeldungen-1000001", HOST + "/dokumente/textarchiv/2026/kw50-beispiel-1000001", HOST + "/static/appdata/includes/rss/hib.rss",
+      HOST + "/static/appdata/includes/rss/aktuellethemen.rss"], pdf = HOST + "/resource/blob/1/beliebig.pdf";
+    const { abrufe } = await mitNetz(() => "Text", async () => {
+      const gesperrt = async (url, o, name = url) => { await A.rejects(C.fetchUrl(url, 0, { env: {}, ...o }), /quellenrechte-gesperrt/, name); };
+      // Ohne Faktenweg ist jede dieser Adressen zu, auch die der Terminwege selbst.
+      for (const url of [...meldungen, pdf, ...B.QUELLEN.map(q => q.url), B.amtlicheListenUrl(ausschuss)]) {
+        for (const o of [{}, { allowedHost: "bundestag.de" }, FAKTEN]) await gesperrt(url, o);
+        A.equal(Q.recht(url).nutzung, "nein", url); A(Q.ausdruecklichGesperrt(url), url);
+      }
+      // Mit Faktenweg gelten nur die Adressen dieser einen Quelle.
+      for (const q of B.QUELLEN) for (const url of [...meldungen, HOST + "/", HOST + "/resource/blob/1/bild.jpg", q.url + "?x=1", q.url + "/..%2fhib",
+        "https://bundestag.de.angreifer.de/resource/blob/1/a.pdf", "http://www.bundestag.de/resource/blob/1/a.pdf"]) await gesperrt(url, { ...FAKTEN, faktenweg: q.id });
+      for (const [q, url] of [[ausschuss, plenum.url], [ausschuss, B.amtlicheListenUrl(B.QUELLEN[1])], [plenum, pdf], [kalender, pdf], [{ id: "bundestag" }, pdf], [{ id: "bt-termine-neu" }, pdf]])
+        await gesperrt(url, { ...FAKTEN, faktenweg: q.id }, q.id + " " + url);
+      // Der Weg gilt nur mit seinem Transport, der Weiterleitungen und Nutzungsvorbehalte stoppt.
+      for (const ohne of ["binary", "bundestagFakten", "allowedHost"]) await gesperrt(ausschuss.url, { ...FAKTEN, faktenweg: ausschuss.id, [ohne]: undefined }, ohne);
+    });
+    A.deepEqual(abrufe, [], "kein Netzabruf");
+    // Eine andere Quelle erbt die Freigabe nicht über dieselbe Adresse, und der normale Crawler nimmt Terminwege nie an.
+    for (const q of [{ id: "fixture" }, { crawlMethod: "rss" }, { rssUrl: meldungen[2] }, { url: meldungen[0] }]) A.match(Q.quelleGesperrt({ ...ausschuss, ...q }) || "", /quellenrechte-gesperrt/);
+    await A.rejects(C.crawlSource({ ...ausschuss, active: true }, { fetchUrl: async () => A.fail("kein Abruf erlaubt") }), /nur-quellenauftrag/);
+  });
+  await test("Eingeschaltet stehen die fünf Terminwege im Plan und schließen ihre Lücken im Briefing, sonst keine", () => {
+    const plan = M.buildRelationalCrawlPlan({ retrievalPaths: katalogTermine.retrievalPaths.map(p => ({ ...p, activation_mode: "always_on" })), packages: [], packagePaths: [], profiles: [], legacySources: v1Sources, env: {} });
+    A.deepEqual(plan.aktiv.map(p => p.id).sort(), B.QUELLEN.map(q => q.retrievalPathId).sort());
+    const modell = require("../lib/helmut/quellenarchitektur").buildFullModel();
+    const leer = mitTerminen => require("../lib/helmut/morgen-abdeckung").planFuerMandat({ parliamentType: "Bundestag", state: "Niedersachsen", committees: ["Arbeit und Soziales"] }, {
+      ...modell, packages: modell.packages.map(p => ({ ...p, status: "active" })), packagePaths: [...modell.packagePaths, ...katalogTermine.packagePaths],
+      retrievalPaths: [...modell.retrievalPaths.map(p => ({ ...p, status: "paused", activation_mode: "manual" })),
+        ...katalogTermine.retrievalPaths.map(p => mitTerminen ? p : { ...p, status: "paused", activation_mode: "manual" })]
+    }).filter(b => !b.pfade.length).map(b => b.name);
+    const vorher = leer(false), nachher = leer(true);
+    A.deepEqual(vorher.filter(name => !nachher.includes(name)).map(name => name.split(" (")[0]).sort(), ["Ausschusstagesordnungen", "Plenartagesordnungen", "Sitzungskalender"]);
+    A(nachher.includes("Parlamentsmeldungen (Bund Basis)"));
+  });
   console.log(`${n}/${n} bestanden`);
 })().catch(e => { console.error("FAIL", e); process.exit(1); });

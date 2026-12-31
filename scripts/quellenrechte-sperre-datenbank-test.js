@@ -10,6 +10,7 @@ const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "202612302
 const lies = name => fs.readFileSync(path.join(ORDNER, name), "utf8");
 const PG = { host: process.env.HELMUT_TEST_PG_HOST || "", port: process.env.HELMUT_TEST_PG_PORT || "5432", user: process.env.HELMUT_TEST_PG_USER || "postgres" };
 const lit = wert => wert === null ? "null" : "'" + String(wert).replaceAll("'", "''") + "'";
+const FREIGABE = "20261231160000_bundestag_termine_freigabe.sql", TERMINE = require("../lib/helmut/quellen-bundestag-termine").QUELLEN;
 let pass = 0;
 const check = (name, fn) => { fn(); pass++; console.log("  PASS  " + name); };
 
@@ -35,6 +36,7 @@ const google = (id, q, mehr = {}) => weg(id, `https://news.google.com/rss/search
 const BESTAND = [
   ...WEGE.bleibend.map(([id, , method, parser, url]) => weg(id, url, { method, parser })),
   ...WEGE.scheiternd.map(([id, , method, parser, url]) => weg(id, url, { method, parser })),
+  ...TERMINE.map(q => weg(q.retrievalPathId, q.url, { method: "structured_download", parser: "bundestag-termine-v2" })),
   google("rp-thema", "%22Rente%22%20when%3A7d", { query: "Rente" }),
   weg("rp-bundestag", "https://www.bundestag.de/feed.rss"), weg("rp-gross", "HTTPS://WWW.SPD.DE/feed.rss"),
   weg("rp-unbekannt", "https://www.unbekannte-zeitung.de/feed"), weg("rp-ohne-adresse", null),
@@ -86,7 +88,7 @@ function main() {
       for (const id of [...WEGE.bleibend.map(w => w[0]), "rp-schon-aus", "rp-schon-archiviert"]) A.deepEqual(nachher[id], vorher[id], id);
     });
     check("Alle anderen Wege sind pausiert", () => {
-      for (const id of [...WEGE.scheiternd.map(w => w[0]), "rp-thema", "rp-bundestag", "rp-gross", "rp-unbekannt", "rp-ohne-adresse"])
+      for (const id of [...WEGE.scheiternd.map(w => w[0]), "rp-thema", "rp-bundestag", "rp-gross", "rp-unbekannt", "rp-ohne-adresse", ...TERMINE.map(q => q.retrievalPathId)])
         A.deepEqual([nachher[id].status, nachher[id].activation_mode], ["paused", "manual"], id);
     });
     check("Personensuche wechselt mit gleichem Namen zu GDELT, auch mit Umlaut am Anfang", () => {
@@ -104,6 +106,24 @@ function main() {
       A.throws(() => psql(haupt, lies(NAME)), error => /already exists/.test(String(error.stderr)));
       A.deepEqual(stand(haupt), nachher);
     });
+    const mitTerminen = { ...nachher, ...Object.fromEntries(TERMINE.map(q => [q.retrievalPathId, vorher[q.retrievalPathId]])) };
+    check("Die Terminfreigabe schaltet genau die fünf Wege wieder ein, auch bei Wiederholung", () => {
+      A.equal(TERMINE.length, 5);
+      for (let i = 0; i < 2; i++) { psql(haupt, lies(FREIGABE)); A.deepEqual(stand(haupt), mitTerminen); }
+    });
+    check("Ihr Rückweg pausiert genau diese fünf wieder, auch nach einem erfolgreichen Abruf", () => {
+      psql(haupt, "update public.retrieval_paths set status = 'healthy' where id = 'rp-bt-termine-plenum';");
+      for (let i = 0; i < 2; i++) { psql(haupt, lies("rollback_" + FREIGABE)); A.deepEqual(stand(haupt), nachher); }
+    });
+    check("Ein Terminweg mit fremder Adresse bricht die Freigabe ohne Spuren ab", () => {
+      const adresse = url => psql(haupt, `update public.retrieval_paths set url = ${lit(url)} where id = 'rp-bt-termine-plenum';`);
+      adresse("https://www.bundestag.de/presse/hib");
+      const davor = stand(haupt);
+      A.throws(() => psql(haupt, lies(FREIGABE)), error => /bundestag-termine-weg-abweichend/.test(String(error.stderr)));
+      A.deepEqual(stand(haupt), davor);
+      adresse(vorher["rp-bt-termine-plenum"].url);
+    });
+    psql(haupt, lies(FREIGABE)); // Der Rückweg der Sperre muss auch danach den Bestand von vorher ergeben.
     check("Mit dem Personenweg verschwindet auch sein Vorwert", () => {
       psql(haupt, "delete from public.retrieval_paths where id = 'rp-fixture-c-news';");
       A.equal(psql(haupt, "select count(*) from public.quellenrechte_sperre_20261230 where path_id = 'rp-fixture-c-news';"), "0");
@@ -113,6 +133,14 @@ function main() {
       const { "rp-fixture-c-news": _geloescht, ...erwartet } = vorher;
       A.deepEqual(stand(haupt), erwartet); A(fehlt(haupt));
       A.equal(psql(haupt, "select count(*) from public.publishers where id = 'aggregator-gdelt';"), "0");
+    });
+
+    check("Ohne Sperre oder auf leerem Katalog ändert die Terminfreigabe nichts", () => {
+      const davor = stand(haupt);
+      for (const name of [FREIGABE, "rollback_" + FREIGABE]) { psql(haupt, lies(name)); A.deepEqual(stand(haupt), davor); }
+      psql(haupt, "delete from public.retrieval_paths;" + lies(NAME));
+      for (const name of [FREIGABE, "rollback_" + FREIGABE]) psql(haupt, lies(name));
+      A.equal(psql(haupt, "select count(*) from public.retrieval_paths;"), "0");
     });
 
     // Ein Personenweg, dessen Adresse nicht genau einen Namen trägt, darf nicht still ausfallen.

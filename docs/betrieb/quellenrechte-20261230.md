@@ -25,5 +25,11 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **GDELT:** Ausdrücklich gesperrte Anbieter erscheinen auch dort nicht. Nennung mit Link steht im Impressum der App.
 - **DIP:** Quelle, Dokumentart und Nummer sowie der Hinweis auf die kostenfreien Originaldaten stehen am Beleg.
 - **Neue Quelle:** erst Bedingungen im Original lesen, dann Eintrag mit Grund, dann Katalog.
-- **Offen:** Zustimmung für Meldungen und Termine von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
+- **Termine von bundestag.de:** Sitzungstermine und Tagesordnungspunkte sind seit dem 18.11.2026
+  [belegt](bundestag-faktenbetrieb-20261118.md) und seit dem 31.12.2026 im Code wieder erlaubt. Die Freigabe hängt am Weg:
+  Nur die fünf Quellen `bt-termine-*` dürfen ihre Einstiegsseite, ihre amtliche Liste und ihre PDF- oder ICS-Originale lesen.
+  Gespeichert werden Tatsachen und Link, kein Text. Für jeden anderen Abruf bleiben dieselben Adressen `nein`.
+  Migration `20261231160000_bundestag_termine_freigabe.sql` stellt die fünf Wege auf den Stand vor der Sperre zurück.
+  Anwendung nur mit Freigabe des Betreibers und **nach dem Ausrollen des Codes**.
+- **Offen:** Zustimmung für Meldungen und Texte von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
   (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
