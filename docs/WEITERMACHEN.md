@@ -47,7 +47,7 @@
 - **Live / Git-Stand:** [#1859](https://github.com/ernisch/helmut-pilot/pull/1859) ist mit `477338a6` auf Hetzner; der erste reguläre Quellenlauf quittierte 1 verarbeitet, 0 vertagt, 0 Fehler. [#1879](https://github.com/ernisch/helmut-pilot/pull/1879) ist mit `a6c1a230` auf `main`, der produktive Einbau der Migration ist mangels Schemaabgleich unbestätigt; Datenbank-Bereitschaft um 19:22 Uhr Berlin grün. [#1880](https://github.com/ernisch/helmut-pilot/pull/1880) ist geprüft, aber nicht live. Git-Stand und tatsächlich belegte Dienstversion getrennt halten.
 - **Codebereinigung 27.12.2026 (live):** [#1868](https://github.com/ernisch/helmut-pilot/pull/1868) Büro einmalige Erzeugung/Radar-Fokus lokal und in Produktion keine Testentwürfe; Health Watch bei 1.000 Ergebniszeilen unbekannt statt fälschlich grün, leere Folgeabfrage entfernt. [#1869](https://github.com/ernisch/helmut-pilot/pull/1869) Listenmandat WK063 über ein Formular/fünf Pakete, Bestand unverändert, 13/13 Admin und 31 Browser-Gruppen; Vollbrowser-Timeout auf Basis und Fix, keine produktive Admin-Probe, Assets 401, SSH nicht verfügbar, keine Quellenaktivierung ([Paket-3-Beleg](betrieb/mandatsstart-paket-3-20261226.md)). [#1871](https://github.com/ernisch/helmut-pilot/pull/1871) Pipeline 4→2 Prüfsummen mit identischem Schlüssel/Daten/Quittung, 3/3 BReg, 39/39 Artikel, 51/51 Inhaltsversorgung, 67/67 Quittung, 7/7 Wiedervorlage, kein Siebentages-Neulauf. [#1870](https://github.com/ernisch/helmut-pilot/pull/1870) `vercel.json` nicht mehr Pflicht im lokalen Diagnose-Inventar, historische Bindung/Schutz/abgeschalteter Diagnoseweg ([Vercel-Inventar](betrieb/vercel-inventar-20261214.md#nachtrag-27122026-routeninventar-ohne-verceljson-pflicht)). [#1872](https://github.com/ernisch/helmut-pilot/pull/1872) toter Startcache entfernt, 0 Reads/Saves, Altschlüssellöschung 2→1, Schutz erhalten; Start 16/16, Ausfall 26/26, keine produktiven Kundentests. Offene Betriebsgrenzen und Details: [CURRENT_STATE.md](CURRENT_STATE.md).
 - **Gestaltungsregeln 31.12.2026:** Branch `claude/tote-gestaltungsregeln-20261231` (Basis `5246eaee`) entfernt aus `styles.css` 165 Regeln und 33 Einzelselektoren zu 70 Klassen, die in keiner Quelle mehr vorkommen (717 Zeilen). Gegenprobe: neue Datei gleich alte Datei ohne diese Selektoren, Reihenfolge unverändert. Betreiberfreigabe zur Live-Schaltung am 31.12.2026 (#1907), nach bestätigtem Live-Stand von #1906; die Sichtprüfung in der App steht aus.
-- **Tote App-Funktionen 31.12.2026 (Branch `claude/tote-app-funktionen-20261231`):** Neun nie aufgerufene
+- **Tote App-Funktionen 31.12.2026 ([#1917](https://github.com/ernisch/helmut-pilot/pull/1917), live seit 10:10 Uhr Berlin mit `c941b9d0`: Assetversion, `client.js` gleich `main`, `release/public` bereit):** Neun nie aufgerufene
   Funktionen aus `client.js` entfernt (`renderVorgangCard`, `fallbackMeetings`, `renderDecisionBlock`,
   `draftSourceCount`, `draftStatus`, `radarUpdatedLabel`, `learningSummary`, `officeDraftText`,
   `officeDraftProvenance`) samt verwaistem `OFFICE_FORMAT_META` und `lageFirstSentence`, rund 210 Zeilen. Neun
@@ -217,7 +217,7 @@ Nur nach Betreiberfreigabe.
   laufender Testserver mit Root-Controller wurden nicht angefasst.
 - Die drei ungenutzten Composite Actions `blocker2-*` hängen über ihre Skripte am 500er-Bestand
   (`github-blocker2-*`, `run-offline-tests.js`) und gehören zur 500er-Entscheidung des Betreibers.
-- **Rote Alt-Tests 31.12.2026 (Branch `claude/rote-alt-tests-20261231`):** Der erweiterte Lauf auf `main`
+- **Rote Alt-Tests 31.12.2026 ([#1915](https://github.com/ernisch/helmut-pilot/pull/1915), auf `main` seit 09:53 Uhr Berlin):** Der erweiterte Lauf auf `main`
   (`02ff4c02`) hatte 32 rote von 707 Suiten, keine davon in den Pflichtprüfungen. Zehn an alte
   Pfade/Commits gebundene Einmal-Belege vom 04.11. und 18.09. sind entfernt; der Schutz „letzter anmeldbarer
   Administrator“ läuft jetzt als lebender Test (`letzter-administrator-test.js`, 21 Prüfungen, Schärfe belegt:
@@ -229,6 +229,15 @@ Nur nach Betreiberfreigabe.
   `z3b-azure-laeufer-test`/`github-fachzyklus-a-test` (500er-Bestand), `original-verwaltung-test`; nur
   Umgebung: `op01-sicherung-test` (PostgreSQL-Pfad), `verwaltung-isoliert-test` und zwei `ui-*-browser-test`
   (Chromium/Linux).
+- **CI-Sonderwege 31.12.2026 (Branch `claude/ci-sonderwege-20261231`):** `ci.yml` von 2.061 auf 881 Zeilen.
+  Entfernt sind rund 40 Einmal-Sonderwege, die an gemergte Pull Requests vom November (1183 bis 1251), deren
+  Branchnamen oder einzelne Merge-Commits gebunden waren: die Weichen in beiden Planschritten, 71 nur dort
+  laufende Schritte, die manuelle „Kernabnahme“ (verlangte den gemergten PR 1183 als offen), 23 Plan-Skripte
+  `scripts/ci-*-plan.js` und 15 Tests. Jobnamen und reguläre Schritte unverändert; maschinell belegt: in 512
+  regulären Fällen (Ereignis × Modus × 7 Planausgaben) laufen vorher und nachher dieselben Schritte mit
+  gleichem Inhalt, Gegenprobe meldet Abweichung. Damit entfallen auch die zwei roten
+  `ci-lieferreparatur-plan-test`/`ci-verarbeitungskern-plan-test`. **Bewusst geblieben:** zehn mit
+  `if: false` gesperrte 500er-Schritte (#1266) und der Mock100-Modus (Betreiberentscheidung 500er).
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
