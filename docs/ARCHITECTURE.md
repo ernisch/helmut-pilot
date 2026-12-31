@@ -53,13 +53,12 @@ Keine neue Infrastruktur und kein Production-Rollout durch diese Dokumentation.
 
 ## 1 · Zentrale Komponenten
 
-**Isolierte native Testumgebung (26.10.2026):** Die begrenzte Hetzner-Steuerung
-laeuft ueber GitHub Actions/Tailscale und einen fest gebundenen Root-Controller.
-`hetzner-native-setup-coordinator.py` ordnet Recovery, oeffentlichen Checkout,
-Pfadsicht und Imageimport; `hetzner-native-setup-driver.py` fuehrt genau eine
-Phase aus. `hetzner-native-setup-service.py` bindet diese an einen begrenzten
-eigenen systemd-Service und prueft Prozessabschluss/ACK vor ACCEPTED. Diese
-Setupquittung erteilt keine native Testfreigabe. Stand und Belege:
+**Isolierte native Testumgebung (26.10.2026; am 31.12.2026 aus dem Repository entfernt):**
+Die begrenzte Hetzner-Steuerung ueber GitHub Actions/Tailscale und einen Root-Controller
+war ein Vorlaeufer des heutigen Betriebs und lief zuletzt am 27.10.2026. Workflows,
+Skripte (`hetzner-native-*`, `hetzner-ci-*`) und der synthetische CI-Schritt sind entfernt;
+der produktive Release-Weg unter `infra/hetzner` hing nie daran. Der Code bleibt im
+Git-Stand `02ff4c02f` nachlesbar. Historischer Stand und Belege:
 [`Hetzner-Automation`](betrieb/hetzner-native-automation-20261026.md).
 
 | Komponente | Datei | Größe | Rolle |
