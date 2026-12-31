@@ -348,6 +348,7 @@ const STANDARD = new Set([
   "verstehen-cas-vertrag-test.js",          // CAS-/Quittungsvertrag des Verstehens
   "vorgangs-belegfenster-test.js",          // auch Kandidat6–8 anhand seiner tatsächlichen Quellen prüfen
   "vorgangs-amtliche-sachbindung-test.js",  // Dokumentformeln/Ressortlabels ersetzen keinen Sachgegenstand
+  "vorgangs-titelgegenstand-test.js",       // ein langes Titelwort allein bildet keinen Sammelvorgang
   "dip-vorgangsbezug-test.js",             // geschlossene Amtsbezuge trennen fachfremde Vorgaenge
   "dip-resolver-runtime-witness-test.js",  // feste Codeproben vor jedem Account-/Profilzugriff
   "vorgangs-landesort-sachbindung-test.js", // gebundener Landesort ersetzt keinen Titelgegenstand
