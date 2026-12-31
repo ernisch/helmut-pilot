@@ -140,6 +140,8 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
       tagesdatei(TAGE[0], [SCHULE], d => ({ ...d, "purpose.csv": d["purpose.csv"] + "zu,wenig\r\n" })),
       tagesdatei(TAGE[0], [SCHULE], d => ({ ...d, "purpose.csv": d["purpose.csv"] + '"offen' }))]) await A.rejects(lauf({ [TAGE[0]]: falsch }), format);
     const kaputt = Buffer.from(gut); kaputt.fill(7, 60, 90); await A.rejects(lauf({ [TAGE[0]]: kaputt }), format);
+    // Eine Tagesdatei über der Größengrenze wird nicht gekürzt gelesen, sie ist eine Störung.
+    await A.rejects(lauf({ [TAGE[0]]: Buffer.concat([Buffer.alloc(5 * 1024 * 1024), gut]) }), format);
     // Drei Tage ganz ohne Bekanntmachung sind unglaubwürdig. Ein Tag ohne Treffer im Wahlkreis ist ein ehrliches Leer.
     await A.rejects(lauf(Object.fromEntries(TAGE.map(t => [t, tagesdatei(t, [])]))), /unplausibel/);
     A.deepEqual((await lauf({})).items, []);

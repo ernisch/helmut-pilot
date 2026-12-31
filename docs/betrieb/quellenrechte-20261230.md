@@ -54,6 +54,9 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   (Datenlizenz Deutschland Namensnennung 2.0, Vermerk steht am Beleg) und
   [Adressen Berlin](https://gdi.berlin.de/services/wfs/adressen_berlin) (Datenlizenz Deutschland Zero 2.0). Neu bauen mit
   `scripts/wahlkreis-orte-bauen.js`, nötig nach jeder neuen Wahlkreiseinteilung.
+- **Größe der Tagesdatei (gemessen 31.12.2026, je Tag ein Abruf):** Mo 07.12. 0,07 MB, Di 08.12. 0,59 MB, Mi 09.12. 0,83 MB,
+  Do 10.12. 0,75 MB, Fr 11.12. 0,74 MB, Di 22.12. 0,71 MB gepackt; der 22.12. war ausgepackt 2,7 MB groß. Die Grenze liegt bei
+  5 MB gepackt und 60 MB ausgepackt, rund dem Sechsfachen des größten gemessenen Werktags. Eine größere Datei gilt als Störung.
 - **Grenzen der Zuordnung:** 20 von 192 Berliner Postleitzahlen liegen auf einer Wahlkreisgrenze und bleiben offen. 17 weitere
   Großstädte mit mehreren Wahlkreisen sind nicht aufgeteilt. 34 der 299 Wahlkreise bestehen nur aus solchen Stadtteilen und
   bekommen keine Quelle. Maßgeblich ist der Ort, den die Vergabestelle einträgt, auch wenn dort nur ihr Büro liegt.
