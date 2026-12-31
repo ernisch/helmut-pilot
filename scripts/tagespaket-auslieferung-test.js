@@ -137,10 +137,12 @@ function bindeTeststand(f) {
   });
   await test("Radar behält die eigene Parteimeldung ohne Briefingkarte, höchstens acht Originale und Entwicklungen zuerst", async () => {
     profile.party = "Die Linke";
+    // Die Parteizuordnung hängt an der echten, inzwischen gesperrten Adresse. Geprüft werden Auswahl und Reihenfolge, nicht das Recht.
+    const rechtezurueck = require("./fixtures/quellenrechte-offen")();
     try {
     const f = await state({ partial: true }), payload = f.row.payload;
     const quelle = i => ({ id: "rd-" + String(i).repeat(64), title: "Meldung " + i,
-      url: "https://dielinkebt.example/presse/pressemitteilungen/detail/meldung-" + i,
+      url: "https://dielinkebt.de/presse/pressemitteilungen/detail/meldung-" + i,
       published_at: day + "T05:00:00Z", retrieved_at: day + "T05:30:00Z" });
     const punkt = (i, art) => ({ vorgangId: "vg-radar-" + i, documentId: quelle(i).id, title: quelle(i).title,
       sourceUrl: quelle(i).url, sourceName: "Die Linke im Bundestag", publishedAt: quelle(i).published_at,
@@ -160,7 +162,7 @@ function bindeTeststand(f) {
     A.deepEqual(angefragt, [1,2,3,4,5,6,7,8].map(i => "ko-vg-radar-" + i));
     A.equal(result.briefing.currentRadarState.anzeige.dynamics.length, 7);
     A.deepEqual(result.briefing.currentRadarState.anzeige.environment.party.map(p => p.vorgangId), ["vg-radar-8"]);
-    } finally { delete profile.party; }
+    } finally { delete profile.party; rechtezurueck(); }
   });
   await test("Radar-Originale verwenden einen begrenzten GET mit Serverfilter und abbrechbarer Frist", async () => {
     const alt = globalThis.fetch, alteEnv = { ...process.env };
