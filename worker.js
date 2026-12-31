@@ -152,7 +152,7 @@ async function fuehreQuellenfensterAus(lauf, log) {
 
 // Aufraeumen abgelaufener Verstehensauftraege: nur im echten Betrieb (Supabase gesetzt).
 // Lokale Pruefungen und Tests laufen ohne diese Variablen und bleiben unberuehrt.
-let artikelRueckstandCursor = null;
+let artikelRueckstandCursor = null, artikelRechteCursor = null;
 async function raeumeAuf(log) {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
   try {
@@ -165,6 +165,16 @@ async function raeumeAuf(log) {
       profilIds = (Array.isArray(profile) ? profile : [])
         .map(p => p && p.id).filter(id => typeof id === "string" && id);
     } catch { /* konservative 14-Tage-Regel gilt weiter */ }
+    // Zuerst Aufträge abschließen, deren Quelle die Rechteliste inzwischen sperrt. So startet für sie kein Modell mehr.
+    try {
+      const { cursor, ...rechte } = await require("./lib/helmut/artikel-warteschlange")
+        .schliesseOhneTextrecht({ cursor: artikelRechteCursor });
+      artikelRechteCursor = cursor || null;
+      if (rechte.gesperrt || rechte.nurTitel || rechte.unklar || rechte.konflikte)
+        log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-ohne-textrecht", ...rechte }));
+    } catch (error) {
+      log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-ohne-textrecht-nicht-bestaetigt", fehlerklasse: error?.name || "unbekannt" }));
+    }
     // Rechte- und Textlücken aus dem aktiven Bestand lösen, bevor die
     // bestehende Relevanz- und Kapazitätsgrenze greift.
     try {
