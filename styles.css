@@ -3529,7 +3529,6 @@ body {
 .helmut-refresh-title { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; color: var(--text); }
 
 @keyframes helmutRefreshPulse { 0%, 100% { transform: scale(1); opacity: .8; } 50% { transform: scale(1.045); opacity: 1; } }
-@keyframes helmutRefreshPop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes helmutRefreshIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .helmut-refresh, .helmut-refresh-ring { animation: none; } }
 @media (max-width: 380px) { .helmut-refresh-core { width: 112px; height: 112px; } .helmut-refresh-title { font-size: 17px; } }
@@ -3581,11 +3580,6 @@ body {
   border-color: rgba(111, 143, 247, .24);
   color: #aebdff;
   background: rgba(111, 143, 247, .08);
-}
-
-@keyframes cursorBlink {
-  0%, 42% { opacity: 1; }
-  43%, 100% { opacity: 0; }
 }
 
 .mobile-dock {
