@@ -194,8 +194,7 @@ const BEREICHE = {
     suiten: [/^b055/i, /^github-b055/i]
   },
   "500-nachweis": {
-    quelle: [/(^|\/)scripts\/500-themenplan(?:-test)?\.js$/, /(^|\/)lib\/helmut\/bereichsabnahme-500\.js$/,
-      /(^|\/)(?:lib\/helmut|scripts)\/end500-/i,
+    quelle: [/(^|\/)(?:lib\/helmut|scripts)\/end500-/i,
       /(^|\/)(?:lib\/helmut|scripts)\/synthetik-500-eu-daybook-init(?:-test)?\.js$/i,
       /(^|\/)(?:lib\/helmut|scripts)\/synthetik-500-(?:kosten-(?:intents|admission|plan|zeit)|executor|provider-routen|review-receipt|ab-review-v2)(?:-test)?\.js$/,
       /(^|\/)(?:lib\/helmut|scripts)\/(?:knowledge-object-version|synthetik-500-(?:w-inventar|ko60-plan3))(?:-test)?\.js$/,

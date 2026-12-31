@@ -308,6 +308,19 @@ Nur nach Betreiberfreigabe.
   **Nebenbefund Pflichtprüfung:** Der isolierte Datenbanktest zur Anbietersteuerung (Fälle 3.2–3.4, Minutenfenster) wird
   rot, wenn er über einen Minutenwechsel läuft (belegt 31.12.2026, 13:23:59 → 13:24:00 UTC, erster Lauf von #1931;
   Wiederholung grün). `admin-profile-inventory-test` ist lokal auf `main` rot und gehört keiner aktiven Suite an.
+- **Gesperrte Mengentests 31.12.2026 (Branch `claude/gesperrte-mengentests-20261231`, Betreiberfreigabe 31.12.2026
+  „Punkte 1 bis 5“):** 116 Dateien entfernt, rund 29.400 Zeilen: 102 gesperrte Mengentests (#1266), die kein Modus der
+  Testreihe ausführt und die nirgends sonst genannt werden, dazu 4 Bibliotheks- und 10 Hilfsdateien, die nur diese
+  Tests benutzten. Belege: Suitenlisten Schnellkern (130) und Extended (695) vor und nach der Änderung identisch;
+  kein `require` und keine Nennung eines entfernten Namens im verbleibenden Code. Eine erste Auswahl nahm sieben
+  Dateien zu viel mit (gebraucht von `realkohorte-500-runtime-datenbank-test`, einem CI-Schritt); die eigene
+  Gegenprüfung fand das vor dem Commit, die Dateien sind zurückgeholt. 35 gesperrte Tests bleiben, weil ein
+  CI-Schritt oder aktiver Code sie nennt.
+  **Nicht entfernt, Betreiberentscheidung:** Der 500er-Unterbau ist kein reiner Testbestand. 37 der 48
+  `*-500*`/`synthetik-*`-Module in `lib/helmut` sind von `server.js`/`worker.js` aus erreichbar und stecken u. a. in
+  `storage.js` (8 Module), `ai.js` (5), `lage.js`, `understanding.js`, `betriebskosten-budget.js`. Sie sind
+  Schutz- und Sonderpfade für synthetische Testprofile. Ihr Ausbau ist ein Umbau am laufenden Kern und setzt
+  voraus, dass in Production keine Testkohorte mehr liegt (nicht geprüft).
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.

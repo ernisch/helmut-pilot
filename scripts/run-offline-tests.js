@@ -193,27 +193,14 @@ const DENYLIST = new Set([
   "run-offline-tests.js"
 ]);
 
-// Die Dateien bleiben erhalten. Auch Bereich, Extended und --only können
-// historische Mengenläufe nicht erneut in diese Auswahl holen.
+// Gesperrte historische Mengenläufe (Betreiberentscheidung #1266). Die nirgends sonst genannten
+// Dateien wurden am 31.12.2026 entfernt; die verbleibenden hängen an CI-Schritten oder werden von
+// aktivem Code genannt. Auch Bereich, Extended und --only holen sie nicht in die Auswahl.
 const HISTORISCHE_MENGENSUITEN = new Set([
-  "auth-store-cas-test.js", "store-cas-test.js", "session-profil-bulk-test.js", "jobqueue-datenbank-test.js",
-  "source-demand-test.js", "lage-vorstart-test.js", "lage-cron-diagnose-test.js",
-  "lage-trefferbindung-test.js", "lage-profile-batch-test.js", "lage-quellenfenster-test.js",
-  "lage-aktive-fortsetzung-test.js", "lage-check-kapazitaet-test.js", "morgenkapazitaet-test.js",
-  "relevanzordnung-test.js", "vorgangsidentitaet-test.js", "mandatsklasse-test.js",
-  "admin-profile-inventory-test.js", "admin-ergebnisse-route-test.js", "profile-read-failure-test.js",
-  "v3-anbindung-test.js", "verdraengungsschutz-test.js", "kapazitaetsmodell-test.js", "ki-modellzahlen-test.js",
-  "skalierung-lastnachweis-test.js", "jobqueue-bereinigung-test.js",
-  "starttor-full-packet-transport-test.js", "starttor-original-state-witness-test.js", "github-zugangspruefung-test.js",
-  "github-blocker2-publication-policy-test.js", "github-blocker2-readonly-diagnose12-test.js",
-  "github-blocker2-durable-cipher-test.js", "github-blocker2-readonly-diagnose-test.js",
-  "blocker2-d-historical-binding-test.js", "briefing-pruefaufnahme-test.js", "quellenkontext-ruhe-test.js",
-  "briefing-lesediagnose-test.js",
-  "prosa-36er-versuch-test.js", "prosa-einordnung-versuch-test.js",
-  "verstehen-bund7-test.js", "verstehen-frische3-rest-test.js", "verstehen-frische5-test.js",
-  "verstehen-frische16-test.js", "verstehen-frische18-test.js", "verstehen-frische30-test.js", "verstehen-vier-test.js",
-  "llm-budget-fairness-test.js", "narrativ-stufen-test.js", "skalierung-simulation-test.js",
-  "skalierung-stufen-test.js"
+  "auth-store-cas-test.js", "store-cas-test.js", "jobqueue-datenbank-test.js", "source-demand-test.js",
+  "morgenkapazitaet-test.js", "vorgangsidentitaet-test.js", "mandatsklasse-test.js",
+  "kapazitaetsmodell-test.js", "jobqueue-bereinigung-test.js", "narrativ-stufen-test.js",
+  "skalierung-simulation-test.js", "skalierung-stufen-test.js"
 ]);
 function historischeMengensuite(file) {
   return HISTORISCHE_MENGENSUITEN.has(file) || /^(?:funktionstest|testkohorte|testnachweis)-/.test(file)
@@ -258,45 +245,18 @@ const STANDARD = new Set([
   "speicherpfad-schutz-test.js",            // Schutz des gemeinsamen Speicherpfads
   "azure-endpunkt-guard-test.js",           // Azure-Endpunkt Pruefung vor Budget/Senden
   "ai-request-deadline-test.js",            // absolute Providerfrist einschliesslich fließendem Antwortbody
-  "synthetik-500-profile-test.js",          // disjunkte Fiktion330/120/50, private Ausgabe und1500 offene Sollpositionen
   "synthetik-500-import-test.js",           // inaktiver Ersatz, vollstaendiges Preimage und privater Rueckweg
   "synthetik-500-native-import-test.js",    // nativer Vollbackup, kompakte SQL und typisierter Vollfeld-CAS
   "synthetik-500-native-pin-test.js",       // nativer Metadatenpin statt behaupteter JSONL-Dateien; neue Auth/Control/Journal-Guards
   "synthetik-500-runtime-test.js",          // eigener Start-/Endvertrag, Paketvarianten und lebender Waechter
-  "synthetik-500-nachweis-test.js",         // 1500 Volltexte, native Laufbelege und getrennte Fehlerbilanz
-  "synthetik-500-starttor-kapsel-test.js",  // private Historienbindung ohne implizites Import-/Startrecht
-  "synthetik-500-kosten-intents-test.js",   // endliche vorbereitete D/R/U-Menge, keine Laufzeitfreigabe
-  "synthetik-500-kosten-admission-test.js", // dormante atomare Intentreserve, kein installierter Laufplan
   "synthetik-500-kosten-plan-test.js",      // vollstaendige endliche Kostenpositionen ohne Budgetfreigabe
-  "synthetik-500-executor-test.js",         // gebundene Offline-Ablaufvorbereitung und absolute Laufzeitgrenze
-  "synthetik-500-production-adapter-test.js", // neuer endlicher Adapter/CAS/Once, ausschliesslich lokale Fakes
-  "synthetik-500-date-binding-test.js",     // neue reine Quellen-/Ausfuehrungszeitbindung, unveraenderlicher EU-Vertrag
-  "synthetik-500-date-handoff-test.js",     // neue opaque Token-/D/R-/Belegtag-Integration, ausschliesslich lokale Fakes
-  "synthetik-500-direct-test.js",            // expliziter direkter500er Vertrag, GO/INSERT/readback/aktive500/Operatorgrenzen
-  "blocker2-d-historical-binding-test.js",   // festes B2-Snapshot-Membership, keine erfundene Fachabnahme
   "blocker2-d-historical-context-test.js",   // historische Ausnahme bleibt dem geschlossenen direkten Pfad vorbehalten
-  "synthetik-500-direct-dictionary-test.js", // verlustfreie endliche gemeinsame Originaldaten, keine Quellenreduktion
   "streaming-canonical-hash-test.js",        // gleiche Hashwerte auch jenseits der V8-Stringgrenze
-  "synthetik-500-direct-vercel-test.js",     // geschuetzter Operatorzugang: bestehende Vercelheader, kein Tokenaufbau, Frist/keinRetry
-  "synthetik-500-u-prestage-entry-test.js", // geschlossener Einzel-U Einstieg, ohne reale Effekte
-  "synthetik-500-financing-witness-test.js", // echte reine JS-Hashes/Budgetbindung, synthetische Speicherleser
-  "synthetik-500-production-adapter-fix1-test.js", // neue FPA1/FPA2 Fehlerzweige, keine Native-/Provider-Aufrufe
-  "synthetik-500-production-adapter-fix2-test.js", // neuer FPA3 Journalmarker am Mutationsguard, reine Fakes
-  "synthetik-500-expired-predecessor-start-test.js", // immutable abgelaufene U-Pakete und Claim-CAS, kein Netz
   "synthetik-500-provider-routen-test.js",  // gebundenes Quelleninventar aller erkannten Anbieterpfade
-  "synthetik-500-review-receipt-test.js",   // private D-Herkunft, exakte R-Bindung und Einmal-Senderiegel
-  "synthetik-500-bounded-consumed-d-vertrag-test.js", // private Originalbytes/Requestbindung; keine globale Immutable- oder Startfreigabe
-  "synthetik-500-ab-review-v2-test.js",     // explizite Kostenplan-/Executorbindung an den gespeicherten D/R-Vertrag
-  "synthetik-500-artikelkontext-kostenbindung-test.js", // identische Runtime-/Plan-/3-Bindung von Artikelprompt und40er Vertrag
-  "synthetik-500-eu-service-contract-test.js", // approved closed EU financing/usage contract
-  "synthetik-500-eu-daybook-init-test.js", // reine Tagesbuchplanung ohne Reserve, Schreiber oder Laufautoritaet
-  "synthetik-500-route-contract-test.js",   // opt-in Route/Deployment/Auth-Auswahl vor Reserve und nach Await-Gates binden
   "supabase-response-timeout-test.js",      // Antwort-Timeout der DB-Engstelle
   "supabase-request-limit-test.js",         // echte Requestfrist <=20s, nur verkuerzbare Aufruffrist
   "bb-quellen-cutover-operator-test.js",     // enger Landesquellen-Cutover und geschuetzter Rueckweg
   "bb-quellen-cutover-baseline-test.js",     // Berlin erhalten, Zustandsdrift und unbekannte Writes sperren
-  "realkohorte-500-vertrag-test.js",         // separater inaktiver Realvertrag, Kosten und privater Endweg
-  "realkohorte-500-erwartungen-test.js",     // 500 individuelle Voraberwartungen, 1500 ausstehende Positionen
   "realkohorte-500-runtime-test.js",         // Zwei-Phasen-Startschutz, kompakter Endweg, Deadline und Ergebnisbindung
   "befund-27a2-schreibschutz-test.js",      // Messwerkzeug kann strukturell nicht schreiben
   "nachhol-schreibgate-test.js",            // Production-Schreibgate der Nachholskripte
@@ -316,9 +276,7 @@ const STANDARD = new Set([
   "relevanz-tage-runtime-witness-test.js",  // eigener Root-Zweck, echter Relevanzresolver/Fallback, keine Daten/Provider/Secrets
   "postgrest-actor-runtime-witness-test.js", // eigener Root-Zweck: genau ein Metadaten-RPC mit produktiver Key-Auswahl, kein Businessread
   "starttor-original-state-transport-test.js", // absolute Frist auch für Fetch, Stream und Cleanup; nur fiktiver Transport
-  "starttor-original-state-witness-test.js", // kompletter Verbraucher, typisierter nativer Zaehler und geschlossener Legacy-/Opt-in-Pfad
   "starttor-counter-head-test.js", // explizite native Null-Zeilen-Form ohne erfundenen xmin; alte Formen bleiben geschlossen
-  "starttor-full-packet-transport-test.js", // vollständige500er-Fixture durch echten begrenzten Reader; größere v3-Pakete nur ausdrücklich
   "starttor-preserved-controls-test.js",     // ruhende hashgebundene Altzustände erhalten; keine Claims, Bereinigung oder Wiederholung
   "alarm-payload-test.js",                  // Alarmkanal ohne Inhalte/Secrets
   "login-eine-mutation-test.js",            // genau eine CAS-Mutation je Login
@@ -331,7 +289,6 @@ const STANDARD = new Set([
   "budgetvertrag-test.js",                  // Budgetvertrag
   "llm-budget-test.js",                     // KI-Tagesdeckel
   "llm-reservation-test.js",                // atomare Reservierung
-  "llm-budget-fairness-test.js",            // fairer/atomarer Budgetverbrauch
   "tenant-llm-cap-test.js",                 // Mandanten-Deckel (bleibt fuer 500 aus)
   "profile-budget-constraint-test.js",      // ungueltiges Budget kein Serverfehler/Datenverlust
   "testkosten-budget-test.js",              // atomare Testkosten-Wahrheit
@@ -355,56 +312,25 @@ const STANDARD = new Set([
   "verstehen-rest15-test.js",              // unbegonnene Restmenge, keine Wiederaufnahme
   "lage-pruefaufwand-test.js",              // isolierter Medium-Vergleich mit echten Fehlabsätzen
   "lage-pruefaufwand-transport-test.js",     // tatsaechlich serialisierte Denkstufe minimal/low/medium
-  "lage-vorstart-test.js",                 // einmaliger Lagecheck mit festen Kosten-/Zeitgrenzen
   "lage-tagesbezug-test.js",               // relative Quellentage nicht ins neue Briefing verschieben
   "lage-datumsbindung-test.js",            // kein Ereignisdatum aus Publikationsmetadaten
-  "verstehen-frische16-test.js",            // neuer gebundener16er Auftrag und Kostenstart am UTC-Tageswechsel
-  "verstehen-frische18-test.js",            // neuer gebundener18er Auftrag, 0,65-USD-Grenze und eigene Quittung
-  "verstehen-frische30-test.js",            // eigener gebundener30er Auftrag, keine alte Wiederaufnahme
   "verstehen-einmalig-test.js",             // Fachgrenzen des einmaligen Laufs
   "verstehen-rueckstand-test.js",           // Rueckstandslogik
   "verstehen-wiederaufnahme-test.js",       // Wiederaufnahmepfad
-  "testfenster-null500-test.js",            // 500er-Fenster: Planung/Verweigerung, rein lesend
-  "verdraengungsschutz-test.js",            // die fuenf realen Profile werden nicht verdraengt
-  "funktionstest-500-test.js",              // Sicherheitsrahmen des 500er-Funktionstests
   "kapazitaet-500-test.js",                 // 500er Kapazitaets-/Aufrufdeckel
-  "planung-500-durchsatz-test.js",          // 500er Planer/Aufrufvolumen
-  "quellenvorlauf-500-test.js",             // Grenzen des 500er Quellen-Vorlaufs
   "test-kohorte-500-test.js",               // Kohortentrennung, neutrale Kennungen
-  "testkohorte-direkt500-test.js",          // Direktvertrag/Kohortentrennung A/B/C
   "testkohorte-vorwaerts-test.js",          // Vorwaertsweg nur unter allen Riegeln scharf
-  "testkohorte-vorwaerts-cli-test.js",      // CLI-Vorschau folgenlos
-  "testkohorte-testende-test.js",           // automatisches Testende/Rueckweg
-  "testkohorte-betrieb-test.js",            // Betriebsriegel der Kohorte
   "testkohorte-stufen-test.js",             // Stufenreihenfolge A/B/C
-  "testkohorte-provisionierung-fehler-test.js",
   "testkohorte-provisionierung-inaktiv-test.js",
-  "testnachweis-ziel500-test.js",           // 500er Nachweisvollstaendigkeit
-  "testnachweis-ergebnisse-test.js",        // Ergebniswahrheit des 500er Nachweises
-  "bereichsabnahme-500-test.js",            // lokaler 500er Bereichsabnahme-Aggregator (fail-closed: 500 Profile/1500 Paare)
-  "github-blocker2-readonly500-test.js",     // B2-Nurleser mit verschluesselten 500er Betreiberbelegen
-  "github-blocker2-publication-policy-test.js", // Exact operator policy binding of runtime identities/all500
   "publication-eligibility-test.js",        // Generic default-inert publication hold, real read paths/cache
   "quellenrechte-anzeige-test.js",          // Gespeicherte Inhalte gesperrter Quellen erscheinen auf keinem Kundenweg
-  "github-blocker2-durable-cipher-test.js",  // Cipher-Zwischenstaende und reale Abbruchsignale ohne Production
   "blocker2-cipher-parts-test.js",           // Begrenzter Ciphertransport ohne Productionzugriff
-  "briefing-pruefaufnahme-test.js",         // RO-Eingaben der inaktiven, geschlossenen synthetischen Kohorten
-  "briefing-lesediagnose-test.js",           // Sichere B2-Fehlerklassen statt verschluckter Lesefehler
   "briefing-speicher-lesediagnose-test.js",  // B2-Timeoutphase, echte Versuche und isolierte Transportmetadaten
   "briefing-kandidatenzeit-test.js",         // Auditkorrektur ist kein neuer Quellenanlass; echte Builder
   "briefing-anzeigetitel-test.js",           // Deterministischer, belegter Kurztitel ohne KI
   "briefing-versorgung-test.js",             // Versorgungsengpass vor Fachstatus; kein kuenstlicher Tagesanlass
   "briefing-ereignisteilmitglieder-test.js", // Eigene Teilrollen-/Quellen-/Consumer-Driftfaelle
   "briefing-ereignisgruppen-test.js",        // Quellengebundene Ereignisgruppe; vollständige Mitglieder erhalten
-  "github-blocker2-readonly-diagnose-test.js", // Fester Einzeleingabe-/Ciphervertrag, kein neuer500er Lauf
-  "github-blocker2-readonly-diagnose12-test.js", // Eigener quellgebundener BT012-Einstieg, alter122er bleibt erhalten
-  "briefing-pruefaufnahme-500-test.js",     // Pruefaufnahme des 500er Briefingnachweises
-  "github-direkt500-test.js",               // 500er Direkt-Runner (No-Write/Quellensperre)
-  "github-null500-ende-test.js",            // 500er Rueckweg auf null
-  "github-testfenster-500-test.js",         // 500er Testfenster-Runner
-  "github-briefingnachweis-500-test.js",    // 500er Briefingnachweis-Runner
-  "github-privater-inhaltsnachweis-500-test.js",
-  "github-quellenkontext-500-test.js",
   // — grundlegende Vertraege des heutigen Production-Pfads —
   "flags-test.js",                          // Feature-Flags Default AUS
   "source-mode-test.js",                    // Quellenwahrheit relational
