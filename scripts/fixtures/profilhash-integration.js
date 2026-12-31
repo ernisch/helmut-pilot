@@ -70,4 +70,4 @@ function fixture(profileOverride = profile) {
   f.read = args => B.lese({ userId: profile.id, profile, day, storage: f.storage, ...args });
   return f;
 }
-module.exports = { fixture, profile, day, now, briefing };
+module.exports = { fixture, profile, day, now, briefing, docs };
