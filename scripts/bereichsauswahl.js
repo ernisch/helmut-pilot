@@ -101,7 +101,7 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/bundestag-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/berlin-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/artikelstand\.js$/i,
-      /(^|\/)lib\/helmut\/quellen-/i, /(^|\/)lib\/helmut\/(?:quellenrechte|gdelt-suche|gdelt-themen|gdelt-hinweise)\.js$/i, /(^|\/)lib\/helmut\/dip/i,
+      /(^|\/)lib\/helmut\/quellen-/i, /(^|\/)lib\/helmut\/(?:quellenrechte|gdelt-suche|gdelt-themen|gdelt-hinweise)\.js$/i, /(^|\/)scripts\/wahlkreis-orte-bauen\.js$/i, /(^|\/)lib\/helmut\/dip/i,
       /(^|\/)lib\/helmut\/blob-relational/i, /(^|\/)lib\/helmut\/crawl-run-state/i,
       /(^|\/)lib\/helmut\/retention/i],
     suiten: [/^quellen/i, /^gdelt-/i, /^source/i, /^dedup/i, /^crawler/i, /^google-news/i, /^herausgeber/i,

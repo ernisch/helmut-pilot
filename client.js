@@ -12080,6 +12080,11 @@ function sourceNoticeHref(value) {
   } catch (_) { return ""; }
 }
 
+function dipRedeOriginal(value) {
+  const m = /^https:\/\/dserver\.bundestag\.de\/btp\/(\d{2})\/\1(\d{3})\.pdf#P\.(\d{1,6})$/.exec(String(value || ""));
+  return m ? { href: m[0], nummer: `${Number(m[1])}/${Number(m[2])}`, seite: m[3] } : null;
+}
+
 function irightsSourceNoticeUrl(value, original = false) {
   if (typeof value !== "string" || value.length > 600) return "";
   try {
@@ -12171,6 +12176,39 @@ function boundSourceNotice(source, articleHref) {
       || typeof notice.changes !== "string" || !notice.changes.trim()) return null;
     return notice;
   }
+  if (notice.sourceId === "fach-iab-forum-rss") {
+    const adresse = /^https:\/\/iab-forum\.de\/(?:en\/)?[a-z0-9]+(?:-[a-z0-9]+)+\/?$/, mitText = notice.scope === "licensed_abstract_excerpt";
+    if (notice.articleUrl !== articleHref || !adresse.test(articleHref || "") || !adresse.test(notice.originalUrl || "")
+      || notice.originalUrl.replace(/\/$/, "") !== articleHref.replace(/\/$/, "")
+      || (!mitText && notice.scope !== "title_link_metadata")
+      || (mitText ? notice.licenseUrl !== "https://creativecommons.org/licenses/by-sa/4.0/deed.de" : notice.licenseUrl != null)
+      || typeof notice.changes !== "string" || !notice.changes.trim()
+      || [source.sourceId, source.source_id].filter(v => v != null).some(v => v !== notice.sourceId)
+      || [source.publishedAt, source.published_at].filter(v => v != null)
+        .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
+    return notice;
+  }
+  if (notice.sourceId === "oeffentliche-auftraege") {
+    // Die Quelle trägt die Nummer des Wahlkreises, der Hinweis gilt für alle Wahlkreise gleich.
+    if (notice.articleUrl !== articleHref || notice.originalUrl !== articleHref
+      || !/^https:\/\/oeffentlichevergabe\.de\/ui\/de\/search\/details\?noticeId=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(articleHref || "")
+      || notice.scope !== "licensed_abstract_excerpt" || notice.licenseUrl !== "https://creativecommons.org/publicdomain/zero/1.0/deed.de"
+      || typeof notice.changes !== "string" || !notice.changes.trim()
+      || [source.sourceId, source.source_id].filter(v => v != null).some(v => !/^oeffentliche-auftraege-wk-[1-9]\d{0,2}$/.test(v))
+      || [source.publishedAt, source.published_at].filter(v => v != null)
+        .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
+    return notice;
+  }
+  if (notice.sourceId === "dip") {
+    // Rede im Plenum: Adresse, Fundstelle und Protokollseite müssen zusammenpassen.
+    const pdf = dipRedeOriginal(notice.originalUrl), stelle = /^BT-PlPr\. (\d{1,2}\/[1-9]\d{0,2}), S\. (\d{1,6})[A-D]?\. /.exec(notice.text);
+    if (notice.scope !== "dip_rede" || notice.articleUrl !== articleHref || !pdf || !stelle
+      || !/^https:\/\/dip\.bundestag\.de\/aktivit%C3%A4t\/-\/[1-9]\d{0,14}$/.test(articleHref || "")
+      || pdf.nummer !== stelle[1] || pdf.seite !== stelle[2] || notice.licenseUrl !== "https://dip.bundestag.de/"
+      || [source.sourceId, source.source_id].filter(v => v != null).some(v => v !== "dip")
+      || typeof notice.changes !== "string" || !notice.changes.trim()) return null;
+    return notice;
+  }
   const host = { "bundespuls-vorgaenge-rss": "bundespuls.de", "eurlex-amtsblatt-l-rss": "eur-lex.europa.eu" }[notice.sourceId];
   // Die Quellenangabe gehört nur zum angezeigten Artikel; ein kopierter Hinweis
   // darf weder eine andere Quelle noch einen bloßen Feedlink umetikettieren.
@@ -12191,8 +12229,8 @@ function bundespulsPublicationUnknown(source, articleHref) {
 function renderSourceNotice(source, articleHref = source && (source.itemUrl || source.url || source.sourceUrl || source.href)) {
   const notice = boundSourceNotice(source, articleHref);
   if (!notice) return "";
-  const original = Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId) ? notice.originalUrl
-    : notice.sourceId === "fach-irights-rss"
+  const original = Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId) || ["fach-iab-forum-rss", "oeffentliche-auftraege"].includes(notice.sourceId) ? notice.originalUrl
+    : notice.sourceId === "dip" ? dipRedeOriginal(notice.originalUrl)?.href : notice.sourceId === "fach-irights-rss"
     ? irightsSourceNoticeUrl(notice.originalUrl, notice.scope === "licensed_rss_excerpt")
     : notice.sourceId === "bundesregierung-presse-govdata-rss" ? regierungGovdataNoticeUrl(notice.originalUrl)
     : notice.sourceId === "fach-destatis-aktuell-rss" ? destatisSourceNoticeUrl(notice.originalUrl) : sourceNoticeHref(notice.originalUrl);
