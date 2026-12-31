@@ -1,4 +1,4 @@
-# Quellenrechte, Stand 30.12.2026
+# Quellenrechte, Stand 31.12.2026
 
 Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterleitungen des Crawlers laufen durch
 `pruefeAbruf`. Anbieter ohne Eintrag werden nicht abgerufen. Keine Rechtsberatung.
@@ -25,5 +25,45 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **GDELT:** Ausdrücklich gesperrte Anbieter erscheinen auch dort nicht. Nennung mit Link steht im Impressum der App.
 - **DIP:** Quelle, Dokumentart und Nummer sowie der Hinweis auf die kostenfreien Originaldaten stehen am Beleg.
 - **Neue Quelle:** erst Bedingungen im Original lesen, dann Eintrag mit Grund, dann Katalog.
+- **IAB-Forum:** Migration `20261231150000_iab_forum_quelle.sql` erst nach der Sperre anwenden, sonst pausiert die Sperre den Weg.
+  Der Rückweg löscht nur den Weg mit genau den Werten dieser Migration; der Status zählt nicht mit. Bei einem gleichnamigen Weg
+  mit anderen Werten bricht er ab und ändert nichts.
 - **Offen:** Zustimmung für Meldungen und Termine von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
   (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
+
+## Nachtrag 31.12.2026: freie Quellen, Originale gelesen am 31.12.2026
+
+- **IAB-Forum (`iab-forum.de`, `frei`):** Das [Impressum](https://iab-forum.de/impressum/) nennt CC BY-SA 4.0. Die Seite
+  [Nutzungsrechte](https://iab-forum.de/nutzungsrechte/) begrenzt das auf Beiträge, bei denen die Lizenz „jeweils
+  vermerkt“ ist. Deshalb prüft `quellen-iab-forum.js` den Vermerk auf jeder Artikelseite. Mit Vermerk kommt ein Auszug bis
+  1.200 Zeichen, sonst nur Überschrift, Datum und Link. Bilder, Tabellen und Kästen werden nie übernommen.
+  `robots.txt` sperrt nur Verwaltung und Suche. Alle 9 Beiträge im Feed trugen den Vermerk.
+- **Share-Alike:** Am Beleg stehen Autoren, Titel, Lizenz mit Link und der Satz, dass Zusammenfassungen von Helmut
+  Bearbeitungen sind und ebenfalls unter CC BY-SA 4.0 stehen. Ob eine kurze eigene Aussage rechtlich schon eine Bearbeitung ist,
+  ist nicht geprüft.
+- **Absehbar:** Das IAB-Forum wird laut eigener Ankündigung im Februar 2027 durch das IAB-Magazin abgelöst. Dann ist
+  die neue Adresse samt Lizenz neu zu prüfen.
+- **Öffentliche Aufträge (`oeffentlichevergabe.de/api/notice-exports`, `frei`):** Die
+  [Veröffentlichungsrichtlinie](https://oeffentlichevergabe.de/ui/de/publicationPolicy) stellt die Daten in „4. Lizenz“
+  unter CC0. Eine `robots.txt` gibt es nicht (404). Abgerufen wird nur der Tagesexport der letzten drei Tage, freigegeben ist
+  nur diese Adresse.
+- **Keine Personen aus Bekanntmachungen:** Bieter, Gewinner, Beschreibungen und Kontakte liest
+  `quellen-oeffentliche-auftraege.js` nicht aus. Übernommen werden Titel, Art, Auftraggeber, Ort und Datum. Titel mit Anrede,
+  akademischem Grad, Mail oder Telefon fallen weg. Ein bloßer Name ohne solches Merkmal in einem Titel wird nicht erkannt.
+- **Auftraggeber:** gezeigt nur, wenn jedes Wort sicher zu einer Organisation gehört: Behördenwort, Rechtsform, Abkürzung,
+  kleingeschriebenes Wort oder ein amtlicher Ortsname aus der Gemeindeliste. Hinter Trennzeichen, „c/o“, „i. A.“, „vertreten
+  durch“ oder einem Amtstitel endet der Name. Amtliche Ortsnamen bleiben ganz („Frankfurt (Oder)“, „Schwedt/Oder“); andere
+  Klammern und Schrägstriche können ein Ortszusatz sein, dann bleibt der Auftraggeber ungenannt. Probe mit 825 echten
+  Auftraggebern (28. bis 30.12.2026): 467 gezeigt, 358 ungenannt. Nicht erkannt wird ein einzelner Nachname, der wie eine
+  Behörde oder ein Ort heißt („Kammer“, „Kreis“), wenn er ohne Vornamen und ohne Trennzeichen hinter der Organisation steht.
+- **Zuordnung zum Wahlkreis (`seeds/wahlkreis-orte.json`):**
+  [Gemeindeliste und Wahlkreisgrenzen der Bundeswahlleiterin](https://www.bundeswahlleiterin.de/bundestagswahlen/2025/wahlkreiseinteilung/downloads.html)
+  (Datenlizenz Deutschland Namensnennung 2.0, Vermerk steht am Beleg) und
+  [Adressen Berlin](https://gdi.berlin.de/services/wfs/adressen_berlin) (Datenlizenz Deutschland Zero 2.0). Neu bauen mit
+  `scripts/wahlkreis-orte-bauen.js`, nötig nach jeder neuen Wahlkreiseinteilung.
+- **Größe der Tagesdatei (gemessen 31.12.2026, je Tag ein Abruf):** Mo 07.12. 0,07 MB, Di 08.12. 0,59 MB, Mi 09.12. 0,83 MB,
+  Do 10.12. 0,75 MB, Fr 11.12. 0,74 MB, Di 22.12. 0,71 MB gepackt; der 22.12. war ausgepackt 2,7 MB groß. Die Grenze liegt bei
+  5 MB gepackt und 60 MB ausgepackt, rund dem Sechsfachen des größten gemessenen Werktags. Eine größere Datei gilt als Störung.
+- **Grenzen der Zuordnung:** 20 von 192 Berliner Postleitzahlen liegen auf einer Wahlkreisgrenze und bleiben offen. 17 weitere
+  Großstädte mit mehreren Wahlkreisen sind nicht aufgeteilt. 34 der 299 Wahlkreise bestehen nur aus solchen Stadtteilen und
+  bekommen keine Quelle. Maßgeblich ist der Ort, den die Vergabestelle einträgt, auch wenn dort nur ihr Büro liegt.
