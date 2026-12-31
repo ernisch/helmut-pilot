@@ -104,6 +104,10 @@ async function main() {
       ["Bewegung nach langem Stillstand: Koalition kommt im Rentenstreit einem Kompromiss näher", "Bundesregierung mit Durchbruch im Rentenstreit"],
       // Dachzeile: das Wort ist selbst das Thema des Titels
       ["Emissionshandel: Industrieverbände warnen vor Belastungen", "Emissionshandel: EU-Kommission legt Reformvorschlag vor"],
+      // der Satz macht eine Aussage über das Wort, die Präposition bestimmt es nicht
+      ["Heizkostenzuschuss für Rentner geplant", "Heizkostenzuschuss im Winter: Sozialverband drängt zur Eile"],
+      // die Ergänzungen teilen selbst ein Wortglied
+      ["Koalitionsstreit über die Rentenreform", "Koalitionsstreit über Frührente"],
       // Förderung und Zuschuss sind kein zweiter Gegenstand
       ["Förderung der Übertragungsnetzkosten", "Zuschuss zu Übertragungsnetzkosten"],
       // eine Seite nennt nichts Eigenes
