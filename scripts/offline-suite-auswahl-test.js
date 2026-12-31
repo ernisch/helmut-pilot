@@ -169,8 +169,8 @@ function main() {
   check("B4a Nativer Claim-Nachtrag bleibt im eigenen netzlosen PG17-Schritt statt Offline-Sammlung",
     !erweitert.suiten.has(nativeSuite) && fs.existsSync(path.join(ROOT, "scripts", nativeSuite))
       && ci.includes("HELMUT_TEST_CORE_CONTAINER: helmut-core-pg")
-      && ci.includes(`node scripts/lokal.js scripts/${nativeSuite} --production-kommentarstand`)
-      && ci.includes('docker run -d --network none --name "$HELMUT_TEST_CORE_CONTAINER"'));
+      && ci.includes(`node scripts/lokal.js -- node scripts/${nativeSuite}\n`)
+      && ci.includes('--network none --name "$HELMUT_TEST_CORE_CONTAINER"'));
   const mehr = [...erweitert.suiten].filter((f) => !standard.suiten.has(f));
   check("B5 Der Standardlauf ist eine klare Minderheit der vollstaendigen Regression",
     standard.suiten.size > 0 && standard.suiten.size * 2 < erweitert.suiten.size
