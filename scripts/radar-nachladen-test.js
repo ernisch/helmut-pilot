@@ -72,14 +72,15 @@ function leseweg({ radar, paketStatus = { zustand: "bestaetigt" }, storeBereit =
     assert.equal((await mit(async () => { throw Error("Zeitgrenze"); })).radarZusatzOffen, true);
     assert.equal((await mit(async () => [])).radarZusatzOffen, undefined);
   });
-  await test("Die Fristen erreichen alle drei Listen", async () => {
+  await test("Die Fristen erreichen alle Listen", async () => {
     const fristen = [];
+    // Zu den drei Listen kommen zwei Lesungen für die Presse-Hinweise: die geteilten Suchen und die eigene Namenssuche.
     const storage = { supabaseRequest: async (_e, o) => { fristen.push(o.timeoutMs); return []; } };
     const mandat = { ...profil, constituency: "Salzgitter – Wolfenbüttel", state: "Niedersachsen" };
     await R.lese(mandat, { now: new Date("2026-12-30T12:00:00Z"), storage });
     const start = fristen.splice(0);
     await R.lese(mandat, { now: new Date("2026-12-30T12:00:00Z"), storage, fristen: { abrufMs: 5500, fachMs: 5000 } });
-    assert.equal(start.length, 3); assert(start.every(ms => ms === 1800)); assert.deepEqual(fristen, [5500, 5500, 5500]);
+    assert.equal(start.length, 5); assert(start.every(ms => ms === 1800)); assert.deepEqual(fristen, [5500, 5500, 5500, 5500, 5500]);
   });
 
   const app = ({ start, antwort, ansicht = "briefing" }) => {
