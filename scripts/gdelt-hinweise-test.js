@@ -15,13 +15,14 @@ const S = require("../lib/helmut/scheduler");
 const { hash } = require("../lib/helmut/briefing-speicher");
 const { toRawDocumentRow } = require("../lib/helmut/dedup");
 const { standHash } = require("../lib/helmut/roh-quellenstaende");
-const { einzelArtikelAuftrag } = require("../lib/helmut/scalable-pipeline");
+const { einzelArtikelAuftrag, planeArbeit } = require("../lib/helmut/scalable-pipeline");
 
 const NOW = new Date("2026-12-31T10:00:00Z"), iso = ms => new Date(ms).toISOString();
 const STUNDE = 3600000;
 const rohId = zeichen => "rd-" + zeichen.repeat(64);
 const suche = { id: "mandat-a-news-ausschuss-themen", url: G.suchadresse("Mindestlohn"), rssUrl: G.suchadresse("Mindestlohn") };
 const feed = { id: "anderer-feed", url: "https://feed.example.org/rss", rssUrl: "https://feed.example.org/rss" };
+const ENV = { HELMUT_SOURCE_MODE: "on", HELMUT_ARTIKELKONTEXT: "on", HELMUT_SUCHWEGAUSZUEGE_HOSTS: "amt.example.org" };
 const RECHTE = "artikel-abseits: herausgeber-nicht-freigegeben";
 
 // ── Teil A: Zählung ───────────────────────────────────────────────────────────
@@ -54,10 +55,12 @@ async function zaehle(quellen, zeile, dokument = {}) {
     return [];
   };
   return V.lese({ mandat: "mandat-a", jetztMs: jetzt, quellenBis: schnitt,
-    env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" },
+    env: { ...ENV, HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" },
     deps: { request, planungsrest: { lesen: async () => ({ zustand: "offen", auftraege: jobs }), offene: async () => [] },
       offeneVorbedingungen: async () => ({ verfuegbar: true, offen: 0, fehlgeschlagen: 0 }) } });
 }
+// Der Betrieb kennt eine Hostliste. `amt.example.org` ist freigegeben, die Presse nicht.
+const FREI = { url: "https://amt.example.org/meldung/beispiel" };
 const ohneLuecke = s => { A.equal(s.zustand, "kein-bekannter-rueckstand"); A.equal(s.artikelLuecken, undefined); };
 const mitLuecke = s => { A.equal(s.zustand, "offen"); A.equal(s.artikelLuecken, 1); };
 
@@ -78,6 +81,16 @@ test("Echte Fehler bleiben auch bei einem GDELT-Fund eine Lücke", async () => {
   A.equal((await zaehle([suche], { status: "laeuft", last_error: null })).zustand, "offen");
 });
 
+test("Auf einem freigegebenen Host bleibt jeder ungelesene Artikel eine Lücke, auch PDF und Transkript", async () => {
+  for (const grund of ["herausgeber-nicht-freigegeben", "pdf-ohne-freigabe", "inhalt-transkript", "dateiformat-nicht-unterstuetzt"]) {
+    const zeile = { status: "fehlgeschlagen", last_error: "artikel-abseits: " + grund };
+    ohneLuecke(await zaehle([suche], zeile)); mitLuecke(await zaehle([suche], zeile, FREI));
+    mitLuecke(await zaehle([suche], zeile, null)); // Ohne lesbare Adresse kein Beleg.
+  }
+  mitLuecke(await zaehle([suche], { status: "fehlgeschlagen", last_error: Abschluss.PRESSE_HINWEIS }, FREI));
+  A.equal((await zaehle([suche], { status: "wartend", last_error: null, finished_at: null }, FREI)).zustand, "offen");
+});
+
 test("Der wartende http-Fund ohne Grund zählt nicht, ohne Beleg der Adresse bleibt er offen", async () => {
   const wartend = { status: "wartend", last_error: null, finished_at: null };
   ohneLuecke(await zaehle([suche], wartend, { url: "http://www.zeit.de/politik/beispiel" }));
@@ -93,7 +106,6 @@ test("Der Grund gehört in JS und SQL zur Titel-Klasse und löst keinen Alarm au
 });
 
 // ── Teil A: Einreihen ─────────────────────────────────────────────────────────
-const ENV = { HELMUT_SOURCE_MODE: "on", HELMUT_ARTIKELKONTEXT: "on", HELMUT_SUCHWEGAUSZUEGE_HOSTS: "amt.example.org" };
 function warteschlange(url, { sourceId = suche.id, zeile = null } = {}) {
   const doc = toRawDocumentRow({ sourceId, sourceName: "Beispiel", url, title: "Synthetische Überschrift", content: "",
     publishedAt: iso(NOW - STUNDE), retrievedAt: iso(NOW), linkType: "direct" });
@@ -167,10 +179,19 @@ const MANDAT_B = bund("mandat-b", "Bo Beispiel", "Ausschuss für Arbeit und Sozi
 const MANDAT_C = { id: "mandat-c", fullName: "Cleo Beispiel", party: "CDU", faction: "CDU", profileActive: true, parliamentType: "Landtag",
   state: "Brandenburg", committees: ["Ausschuss für Verkehr"] };
 
-// Aufträge plant der echte Compiler. So hängt der Test an denselben Schlüsseln wie der Betrieb.
-async function welt(profile = [MANDAT_A, MANDAT_B, MANDAT_C]) {
-  const { auftraege } = await D.kompiliereQuellenbedarf({ profile, jetztMs: NOW.getTime() - STUNDE, env: {},
-    quellenFuerProfil: async p => [S.personNewsSource(p), ...S.mandateNewsSources(p)] });
+// Aufträge plant der echte Tagesplan des 24-Stunden-Betriebs, kurz nach Mitternacht in Berlin. So hängt der Test an
+// denselben Schlüsseln wie der Betrieb (…|2026-12-30T16Z|plan-2026-12-31).
+const PLANZEIT = Date.parse("2026-12-30T23:15:00Z");
+async function plane(jetztMs = PLANZEIT, profile = [MANDAT_A, MANDAT_B, MANDAT_C]) {
+  const auftraege = [];
+  const r = await planeArbeit({ jetztMs, ganztags: true, env: { HELMUT_SCALABLE_PIPELINE: "on" }, deps: { now: () => jetztMs,
+    listFullProfiles: async () => profile, quellenFuerProfil: async p => [S.personNewsSource(p), ...S.mandateNewsSources(p)],
+    enqueue: async job => { auftraege.push(job); return { verfuegbar: true, neu: true, id: randomUUID() }; } } });
+  A.equal(r.ok, true);
+  return auftraege.filter(a => a.jobType === "source_fetch" && G.istGdeltQuelle(a.payload.quelle));
+}
+async function welt() {
+  const auftraege = await plane();
   const jobs = auftraege.map(a => ({ id: randomUUID(), job_type: a.jobType, status: "erledigt", tenant_id: a.tenantId,
     idempotency_key: a.idempotencyKey, first_due_at: iso(NOW - STUNDE), payload: a.payload }));
   const w = { jobs, belege: [], docs: [], abfragen: [], nr: 0 };
@@ -212,7 +233,7 @@ async function welt(profile = [MANDAT_A, MANDAT_B, MANDAT_C]) {
 test("Eine geteilte Suche: Beide Mandate sehen den Hinweis, ein drittes ohne diese Suche nicht", async () => {
   const w = await welt(), job = w.job(MANDAT_A, "-news-ausschuss-themen");
   A.equal(job, w.job(MANDAT_B, "-news-ausschuss-themen"), "Gleiche Suche, ein Abruf");
-  A.equal(job.tenant_id, null);
+  A.equal(job.tenant_id, null); A.match(job.idempotency_key, /^source_fetch\|geteilt\|[a-f0-9]{32}\|2026-12-30T16Z\|plan-2026-12-31$/);
   w.fund(job, "https://www.zeit.de/politik/beispiel");
   for (const mandat of [MANDAT_A, MANDAT_B]) {
     const [h, ...rest] = await w.lese(mandat);
@@ -222,6 +243,17 @@ test("Eine geteilte Suche: Beide Mandate sehen den Hinweis, ein drittes ohne die
     A.doesNotMatch(JSON.stringify(h), /mandat-|Beispiel,|Alva|Bo /);
   }
   A.deepEqual(await w.lese(MANDAT_C), []);
+});
+
+test("Der Leser kennt jeden Schlüssel, den ein Tagesplan bilden kann, auch an Umstellungstagen", async () => {
+  const suchen = S.mandateNewsSources(MANDAT_A);
+  for (const tag of ["2026-12-31", "2026-10-25", "2027-03-28"]) for (let stunde = 0; stunde < 24; stunde += 1) {
+    const planzeit = Date.parse(tag + "T00:20:00Z") + stunde * STUNDE, geplant = (await plane(planzeit, [MANDAT_A])).filter(a => !a.tenantId);
+    A.equal(geplant.length, suchen.length);
+    const bekannt = suchen.flatMap(q => D.geteilteTagesplanSchluessel(D.abrufwege(q), { jetztMs: planzeit + 30 * STUNDE, tage: 3, env: {} }));
+    for (const a of geplant) A.ok(bekannt.includes(a.idempotencyKey), a.idempotencyKey);
+    A.equal(new Set(bekannt).size, bekannt.length); A.ok(bekannt.length <= suchen.length * 15);
+  }
 });
 
 test("Die Namenssuche sieht nur das eigene Mandat, jede Abfrage ist ausdrücklich begrenzt", async () => {
@@ -241,7 +273,8 @@ test("Die Namenssuche sieht nur das eigene Mandat, jede Abfrage ist ausdrücklic
 test("Nur Medien der Liste, keine gesperrten Anbieter, kein http, keine Startseite, nichts Ausgewertetes", async () => {
   const w = await welt(), job = w.job(MANDAT_A, "-news-bundespolitik");
   for (const url of ["https://unbekannte-seite.example/artikel", "https://www.tagesschau.de/inland/beispiel", "https://www.tagesspiegel.de/politik/beispiel",
-    "http://www.zeit.de/politik/beispiel", "https://www.zeit.de/", "https://zeit.de.example.org/artikel", "https://nichtzeit.de/artikel"]) w.fund(job, url);
+    "https://www.rbb24.de/politik/beispiel", "https://www.rbb24.de:8443/politik/beispiel", "https://www.zeit.de:8443/politik/beispiel",
+    "https://name:wort@www.zeit.de/politik/beispiel", "http://www.zeit.de/politik/beispiel", "https://www.zeit.de/", "https://zeit.de.example.org/artikel", "https://nichtzeit.de/artikel"]) w.fund(job, url);
   w.fund(job, "https://www.zeit.de/ausgewertet", { ko_document_links: [{ knowledge_object_id: "ko" }] });
   w.fund(job, "https://www.zeit.de/zu-alt", { published_at: iso(NOW - 100 * STUNDE) });
   w.fund(job, "https://www.zeit.de/zukunft", { published_at: iso(NOW.getTime() + STUNDE) });
@@ -317,11 +350,13 @@ test("Die Medienliste ist sauber und gibt keine Abrufrechte", () => {
     A.notEqual(recht(`https://www.${host}/politik/beispiel`).nutzung, "frei", host);
   }
   A.equal(H.medium("https://www1.wdr.de/nachrichten/beispiel.html"), "WDR");
-  for (const url of ["https://www.tagesschau.de/a/b", "https://www.deutschlandfunk.de/a", "kaputt", null]) A.equal(H.medium(url), null);
+  A.equal(H.medium("https://www.zeit.de:443/politik/beispiel"), "DIE ZEIT");
+  for (const url of ["https://www.tagesschau.de/a/b", "https://www.rbb24.de:8443/a/b", "https://zeit.de:8443/a", "https://a:b@zeit.de/a", "https://www.deutschlandfunk.de/a", "kaputt", null]) A.equal(H.medium(url), null);
   // Regionalmedien des Quellenkatalogs stehen auf der Liste, außer den ausdrücklich gesperrten.
   const { ausdruecklichGesperrt } = require("../lib/helmut/quellenrechte");
   const seeds = require("node:fs").readFileSync(require.resolve("../lib/helmut/quellenarchitektur/seeds/landesmodule-deutschland"), "utf8");
   const katalog = [...seeds.matchAll(/"classes":\["(?:regionale_leitmedien|oer_landesberichterstattung)"\],"name":"[^"]+","url":"(https:[^"]+)"/g)].map(m => m[1]);
   A.ok(katalog.length > 30);
-  for (const url of katalog) if (!ausdruecklichGesperrt(url)) A.ok(H.medium(new URL("/politik/beispiel", url).href), url);
+  // Die Hamburger Morgenpost fehlt bewusst (Entscheidung zur Abnahme von #1913).
+  for (const url of katalog) if (!ausdruecklichGesperrt(url) && !url.includes("mopo.de")) A.ok(H.medium(new URL("/politik/beispiel", url).href), url);
 });
