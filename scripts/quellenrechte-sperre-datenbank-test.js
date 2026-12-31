@@ -10,7 +10,7 @@ const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "202612302
 const lies = name => fs.readFileSync(path.join(ORDNER, name), "utf8");
 const PG = { host: process.env.HELMUT_TEST_PG_HOST || "", port: process.env.HELMUT_TEST_PG_PORT || "5432", user: process.env.HELMUT_TEST_PG_USER || "postgres" };
 const lit = wert => wert === null ? "null" : "'" + String(wert).replaceAll("'", "''") + "'";
-const FREIGABE = "20261231160000_bundestag_termine_freigabe.sql", TERMINE = require("../lib/helmut/quellen-bundestag-termine").QUELLEN;
+const RBB = "20261231170000_rbb24_sperre.sql", FREIGABE = "20261231160000_bundestag_termine_freigabe.sql", TERMINE = require("../lib/helmut/quellen-bundestag-termine").QUELLEN;
 let pass = 0;
 const check = (name, fn) => { fn(); pass++; console.log("  PASS  " + name); };
 
@@ -34,7 +34,7 @@ function tabellen() {
 const weg = (id, url, mehr = {}) => ({ id, publisher_id: "publisher-alt", method: "rss", url, query: null, parser: "rss-regex", status: "needs_review", activation_mode: "auto", represents_type: null, ...mehr });
 const google = (id, q, mehr = {}) => weg(id, `https://news.google.com/rss/search?q=${q}&hl=de&gl=DE&ceid=DE:de`, { method: "googlenews_search", ...mehr });
 const BESTAND = [
-  ...WEGE.bleibend.map(([id, , method, parser, url]) => weg(id, url, { method, parser })),
+  ...[...WEGE.bleibend, ...WEGE.nachgesperrt].map(([id, , method, parser, url]) => weg(id, url, { method, parser })),
   ...WEGE.scheiternd.map(([id, , method, parser, url]) => weg(id, url, { method, parser })),
   ...TERMINE.map(q => weg(q.retrievalPathId, q.url, { method: "structured_download", parser: "bundestag-termine-v2" })),
   google("rp-thema", "%22Rente%22%20when%3A7d", { query: "Rente" }),
@@ -83,9 +83,9 @@ function main() {
     psql(haupt, lies(NAME));
     const nachher = stand(haupt), aktiv = Object.values(nachher).filter(r => !["paused", "archived"].includes(r.status));
     check("Aktiv bleiben nur die geprüften Wege und die Personensuche", () =>
-      A.deepEqual(aktiv.map(r => r.id).sort(), [...WEGE.bleibend.map(w => w[0]), ...PERSONEN].sort()));
+      A.deepEqual(aktiv.map(r => r.id).sort(), [...WEGE.bleibend.map(w => w[0]), "rp-rbb24-politik", ...PERSONEN].sort()));
     check("Geprüfte und schon ausgeschaltete Wege bleiben unverändert", () => {
-      for (const id of [...WEGE.bleibend.map(w => w[0]), "rp-schon-aus", "rp-schon-archiviert"]) A.deepEqual(nachher[id], vorher[id], id);
+      for (const id of [...WEGE.bleibend.map(w => w[0]), "rp-rbb24-politik", "rp-schon-aus", "rp-schon-archiviert"]) A.deepEqual(nachher[id], vorher[id], id);
     });
     check("Alle anderen Wege sind pausiert", () => {
       for (const id of [...WEGE.scheiternd.map(w => w[0]), "rp-thema", "rp-bundestag", "rp-gross", "rp-unbekannt", "rp-ohne-adresse", ...TERMINE.map(q => q.retrievalPathId)])
@@ -123,7 +123,13 @@ function main() {
       A.deepEqual(stand(haupt), davor);
       adresse(vorher["rp-bt-termine-plenum"].url);
     });
-    psql(haupt, lies(FREIGABE)); // Der Rückweg der Sperre muss auch danach den Bestand von vorher ergeben.
+    check("Die Nachsperre pausiert genau rbb24, ihr Rückweg stellt genau rbb24 wieder her, beides auch bei Wiederholung", () => {
+      const gesperrt = { ...nachher, "rp-rbb24-politik": { ...nachher["rp-rbb24-politik"], status: "paused", activation_mode: "manual" } };
+      const vorwerte = () => psql(haupt, "select count(*) from public.quellenrechte_sperre_20261230;"), anzahl = vorwerte();
+      for (let i = 0; i < 2; i++) { psql(haupt, lies(RBB)); A.deepEqual(stand(haupt), gesperrt); A.equal(vorwerte(), String(Number(anzahl) + 1)); }
+      for (let i = 0; i < 2; i++) { psql(haupt, lies("rollback_" + RBB)); A.deepEqual(stand(haupt), nachher); A.equal(vorwerte(), anzahl); }
+    });
+    psql(haupt, lies(FREIGABE) + lies(RBB)); // Der Rückweg der Sperre muss auch danach den Bestand von vorher ergeben.
     check("Mit dem Personenweg verschwindet auch sein Vorwert", () => {
       psql(haupt, "delete from public.retrieval_paths where id = 'rp-fixture-c-news';");
       A.equal(psql(haupt, "select count(*) from public.quellenrechte_sperre_20261230 where path_id = 'rp-fixture-c-news';"), "0");
@@ -135,11 +141,13 @@ function main() {
       A.equal(psql(haupt, "select count(*) from public.publishers where id = 'aggregator-gdelt';"), "0");
     });
 
-    check("Ohne Sperre oder auf leerem Katalog ändert die Terminfreigabe nichts", () => {
+    check("Ohne Sperre oder auf leerem Katalog ändern Terminfreigabe und Nachsperre nichts", () => {
       const davor = stand(haupt);
+      A.throws(() => psql(haupt, lies(RBB)), error => /quellenrechte-sperre-fehlt/.test(String(error.stderr)));
+      psql(haupt, lies("rollback_" + RBB)); A.deepEqual(stand(haupt), davor);
       for (const name of [FREIGABE, "rollback_" + FREIGABE]) { psql(haupt, lies(name)); A.deepEqual(stand(haupt), davor); }
       psql(haupt, "delete from public.retrieval_paths;" + lies(NAME));
-      for (const name of [FREIGABE, "rollback_" + FREIGABE]) psql(haupt, lies(name));
+      for (const name of [FREIGABE, "rollback_" + FREIGABE, RBB, "rollback_" + RBB]) psql(haupt, lies(name));
       A.equal(psql(haupt, "select count(*) from public.retrieval_paths;"), "0");
     });
 

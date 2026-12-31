@@ -1,5 +1,5 @@
 "use strict";
-// Jeder Abrufweg, den die Migration 20261230210000 aktiv lässt, läuft hier durch den echten Crawler bis zur Rechteschranke.
+// Jeder Abrufweg, den die Migrationen 20261230210000 und 20261231170000 aktiv lassen, läuft hier durch den echten Crawler bis zur Rechteschranke.
 // Das Netz ist eine Attrappe, die Schranke ist dieselbe wie in crawler.fetchUrl. Entscheidend ist der Abrufweg, nicht nur die Adresse.
 const A = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const Q = require("../lib/helmut/quellenrechte"), C = require("../lib/helmut/crawler"), M = require("../lib/helmut/quellenarchitektur/source-mode");
@@ -25,11 +25,12 @@ async function rufeAb(weg) {
 }
 
 (async () => {
-  await test("Die Migration lässt genau die geprüften Wege aktiv", () => {
+  await test("Die Migrationen lassen genau die geprüften Wege aktiv", () => {
     const block = SQL.match(/insert into quellenrechte_frei \(path_id, host\) values\n([\s\S]*?);/)[1];
     const zeilen = [...block.matchAll(/\('([^']+)', '([^']+)'\)/g)].map(m => [m[1], m[2]]);
-    A.deepEqual(zeilen, WEGE.bleibend.map(w => [w[0], new URL(w[4]).hostname.replace(/^www\./, "")]));
+    A.deepEqual(zeilen, [...WEGE.bleibend, ...WEGE.nachgesperrt].map(w => [w[0], new URL(w[4]).hostname.replace(/^www\./, "")]));
     for (const [id] of WEGE.scheiternd) A(!zeilen.some(z => z[0] === id), id);
+    A.deepEqual(WEGE.nachgesperrt.map(w => w[0]), ["rp-rbb24-politik"]);
   });
   await test("Kein bleibender Weg scheitert an der Rechteschranke", async () => {
     for (const weg of WEGE.bleibend) {
@@ -51,10 +52,10 @@ async function rufeAb(weg) {
     for (const [url, allowedHost] of folgen) A.doesNotThrow(() => schranke(url, { allowedHost }), url);
   });
   await test("Die pausierten Pressewege und die Einzelpublikation würden an der Schranke scheitern", async () => {
-    for (const weg of WEGE.scheiternd) A.match(Q.quelleGesperrt(quelle(weg)) || "", /quellenrechte-gesperrt/, weg[0]);
-    for (const id of ["rp-be-landesregierung", "rp-bb-landesparlament"]) {
-      const { abgerufen, gesperrt } = await rufeAb(WEGE.scheiternd.find(w => w[0] === id));
-      A.equal(gesperrt.length, 1, id); A.deepEqual(abgerufen, [], id);
+    for (const weg of [...WEGE.scheiternd, ...WEGE.nachgesperrt]) A.match(Q.quelleGesperrt(quelle(weg)) || "", /quellenrechte-gesperrt/, weg[0]);
+    for (const id of ["rp-be-landesregierung", "rp-bb-landesparlament", "rp-rbb24-politik"]) {
+      const { abgerufen, gesperrt } = await rufeAb([...WEGE.scheiternd, ...WEGE.nachgesperrt].find(w => w[0] === id));
+      A(gesperrt.length >= 1, id); A.deepEqual(abgerufen, [], id);
     }
     const { bekanntgabe } = require("../lib/helmut/quellen-fachpublikationen").QUELLEN.find(q => q.bekanntgabe);
     A.throws(() => schranke(bekanntgabe, { allowedHost: "bibb.de" }), /quellenrechte-gesperrt/);

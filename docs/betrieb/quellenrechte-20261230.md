@@ -31,5 +31,11 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   Gespeichert werden Tatsachen und Link, kein Text. Für jeden anderen Abruf bleiben dieselben Adressen `nein`.
   Migration `20261231160000_bundestag_termine_freigabe.sql` stellt die fünf Wege auf den Stand vor der Sperre zurück.
   Anwendung nur mit Freigabe des Betreibers und **nach dem Ausrollen des Codes**.
+- **rbb24 gesperrt (31.12.2026):** Der Feed erlaubt nur nicht kommerzielle Angebote und verbietet das Archivieren. Der Hinweis
+  stand schon in der [Berliner Prüfung](berlin-quellenpruefung-20261130.md) (Punkt 5). `rbb24.de` steht deshalb auf `nein`,
+  `rbb-online.de` und `inforadio.de` ebenso, weil dort nichts belegt ist. Überschriften des rbb kommen damit auch nicht mehr
+  über GDELT. Migration `20261231170000_rbb24_sperre.sql` pausiert `rp-rbb24-politik`, Anwendung nur mit Freigabe des
+  Betreibers. Von den 14 Wegen der ersten Sperre bleiben 13. Anfrage an den rbb folgt.
+- **Verweise auf gesperrte Anbieter:** Verlinkt ein freier Feed dorthin, bleibt wie bei `titel` nur die Überschrift.
 - **Offen:** Zustimmung für Meldungen und Texte von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
   (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
