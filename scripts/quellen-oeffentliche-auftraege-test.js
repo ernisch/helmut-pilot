@@ -132,7 +132,25 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
       ["Stadt Frankfurt (O.)", ""], ["Stadt Frankfurt (O)", ""], ["Stadt Halle (S.)", ""], ["Stadt Halle/Saale", ""], ["Stadt Frankfurt [Oder]", ""], ["Stadt Frankfurt (Oder", ""]]);
     // Der Name wird nie so gekürzt, dass er etwas anderes sagt.
     pruefe([["Bundesagentur für Arbeit (BA)", "Bundesagentur für Arbeit"], ["Bundesanstalt für Materialforschung und -prüfung (BAM)", "Bundesanstalt für Materialforschung und -prüfung"],
-      ["Beispielamt für Technik, Umwelt und Verkehr", ""], ["Amt für Bau (AB) Emden", ""], ["Kasse Emden - Nord", ""], ["Amt für, Emden", ""], ["Landesamt für Straßenbau und Verkehr", "Landesamt für Straßenbau und Verkehr"]]);
+      ["Beispielamt für Technik, Umwelt und Verkehr", "Beispielamt für Technik, Umwelt und Verkehr"], ["Zweckverband Emden, Flensburg und Kappeln", ""], ["Amt für Bau (AB) Emden", ""], ["Kasse Emden - Nord", ""], ["Amt für, Emden", ""], ["Landesamt für Straßenbau und Verkehr", "Landesamt für Straßenbau und Verkehr"]]);
+    // Kleingeschrieben zählt nur eine feste Wortliste. Ein kleingeschriebener Name oder Firmenname gehört nicht dazu.
+    pruefe([["Stadt Emden max mustermann", ""], ["Stadt Emden mustermann", ""], ["stadt emden max mustermann", ""], ["degewo AG", ""]]);
+    // Nach „für“ und „und“ zählt nur ein bekanntes Sachgebiet, eine Organisation oder ein amtlicher Ort.
+    pruefe([["Amt für Mustermann", ""], ["Stadt Emden und Mustermann", ""], ["Amt für Bau und Mustermann", ""], ["Amt für Bau, Mustermann und Meier", ""],
+      ["Stadt Emden und -mustermann", ""], ["Deutsche Mustermann AG", ""], ["Max Mustermann GmbH", ""], ["Stadt Emden Deutscher", ""],
+      ["Amt für Statistik", "Amt für Statistik"], ["Landesamt für Bau und Verkehr", "Landesamt für Bau und Verkehr"]]);
+    // Bekannte Behörden und Unternehmen bleiben nennbar, wenn jedes Wort erklärt ist. Eine Aufzählung nach „für“ gehört zum Namen.
+    pruefe([["Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen", "Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen"],
+      ["Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen, Abt. V", "Senatsverwaltung für Stadtentwicklung, Bauen und Wohnen"],
+      ["Bundesministerium für Bildung, Familie, Senioren, Frauen und Jugend", "Bundesministerium für Bildung, Familie, Senioren, Frauen und Jugend"],
+      ["Deutsche Bahn AG", "Deutsche Bahn AG"], ["Autobahn GmbH des Bundes", "Autobahn GmbH des Bundes"], ["Die Autobahn GmbH des Bundes", "Die Autobahn GmbH des Bundes"],
+      ["Landesbetrieb Straßenwesen Brandenburg", "Landesbetrieb Straßenwesen Brandenburg"], ["Flughafen Berlin Brandenburg GmbH", "Flughafen Berlin Brandenburg GmbH"],
+      ["Universität des Saarlandes", "Universität des Saarlandes"], ["Thüringer Landesamt für Statistik", "Thüringer Landesamt für Statistik"],
+      ["Bau- und Liegenschaftsbetrieb NRW", "Bau- und Liegenschaftsbetrieb NRW"],
+      // Ein Eigenname ohne Behördenwort oder Rechtsform lässt sich nicht von einem Personennamen unterscheiden.
+      ["Charité - Universitätsmedizin Berlin", ""],
+      // Hier kann die Aufzählung weitergehen. Der Name wird nicht mittendrin gekürzt.
+      ["Ministerium für Landwirtschaft, ländliche Räume, Europa und Verbraucherschutz", ""]]);
     // Im ganzen Lauf: Die fünf Namen aus der Abnahme und die Namen ohne Trennzeichen kommen nie im Dokument an.
     const mitNamen = { plz: "13437", ort: "Berlin", titel: "Sanierung Beispielhalle" }, namen = ["Stadt Emden, Bauamt, Max Mustermann", "Gemeinde Handewitt c/o Erika Musterfrau",
       "Amt Eggebek, i. A. Mustermann", "Stadt Emden (Ansprechperson Max Mustermann)", "Zweckverband Emden, Verbandsvorsteher Max Mustermann", "Stadt Emden Max Mustermann",

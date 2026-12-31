@@ -51,11 +51,14 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   `quellen-oeffentliche-auftraege.js` nicht aus. Übernommen werden Titel, Art, Auftraggeber, Ort und Datum. Titel mit Anrede,
   akademischem Grad, Mail oder Telefon fallen weg. Ein bloßer Name ohne solches Merkmal in einem Titel wird nicht erkannt.
 - **Auftraggeber:** gezeigt nur, wenn jedes Wort sicher zu einer Organisation gehört: Behördenwort, Rechtsform, Abkürzung,
-  kleingeschriebenes Wort oder ein amtlicher Ortsname aus der Gemeindeliste. Hinter Trennzeichen, „c/o“, „i. A.“, „vertreten
-  durch“ oder einem Amtstitel endet der Name. Amtliche Ortsnamen bleiben ganz („Frankfurt (Oder)“, „Schwedt/Oder“); andere
-  Klammern und Schrägstriche können ein Ortszusatz sein, dann bleibt der Auftraggeber ungenannt. Probe mit 825 echten
-  Auftraggebern (28. bis 30.12.2026): 467 gezeigt, 358 ungenannt. Nicht erkannt wird ein einzelner Nachname, der wie eine
-  Behörde oder ein Ort heißt („Kammer“, „Kreis“), wenn er ohne Vornamen und ohne Trennzeichen hinter der Organisation steht.
+  amtlicher Ortsname aus der Gemeindeliste, ein Sachgebiet aus einer festen Liste („Statistik“, „Straßenwesen“) oder ein
+  Bindewort aus einer festen Liste („für“, „und“, „des“). Andere kleingeschriebene Wörter und unbekannte Hauptwörter können
+  ein Name sein; dann bleibt der Auftraggeber ungenannt. Hinter Trennzeichen, „c/o“, „i. A.“, „vertreten durch“ oder einem
+  Amtstitel endet der Name. Amtliche Ortsnamen bleiben ganz („Frankfurt (Oder)“, „Schwedt/Oder“); andere Klammern und
+  Schrägstriche können ein Ortszusatz sein, auch dann bleibt er ungenannt. Probe mit 825 echten Auftraggebern
+  (28. bis 30.12.2026): 505 gezeigt, 320 ungenannt, darunter Eigennamen ohne Behördenwort wie „Charité“. Nicht erkannt wird
+  ein einzelner Nachname, der wie eine Behörde, ein Ort oder ein Sachgebiet heißt („Kammer“, „Kreis“, „Bau“), wenn er ohne
+  Vornamen und ohne Trennzeichen hinter der Organisation steht.
 - **Zuordnung zum Wahlkreis (`seeds/wahlkreis-orte.json`):**
   [Gemeindeliste und Wahlkreisgrenzen der Bundeswahlleiterin](https://www.bundeswahlleiterin.de/bundestagswahlen/2025/wahlkreiseinteilung/downloads.html)
   (Datenlizenz Deutschland Namensnennung 2.0, Vermerk steht am Beleg) und
