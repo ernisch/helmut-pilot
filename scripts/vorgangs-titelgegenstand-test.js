@@ -41,6 +41,29 @@ async function main() {
   await test("ein Verb verbindet keine Kleinen Anfragen", () => {
     assert.equal(V.clusterRawDocuments(thematisiert).length, thematisiert.length);
   });
+  await test("ein Kopfwort mit verschiedener Ergänzung verbindet nicht, auch bei kurzen Wörtern", () => {
+    const paare = [
+      ["Auswirkungen der Grundsteuer auf Mieter", "Auswirkungen des Zolls auf Stahl"],
+      ["Auswirkungen des Zolls auf Stahl", "Umsetzung und Auswirkungen der angekündigten Rentenreform"],
+      ["Umsetzung und Auswirkungen der Aktivrente", "Auswirkungen und Umsetzung der Maut"],
+      ["Unterstützung für pflegende Angehörige", "Unterstützung der Ukraine mit Luftverteidigung"],
+      ["Sicherheitslage in Afghanistan", "Sicherheitslage an deutschen Bahnhöfen"],
+      ["Lieferschwierigkeiten bei Munition", "Lieferschwierigkeiten bei Antibiotika"],
+      ["Mögliche Interessenkonflikte im Wirtschaftsministerium", "Mögliche Interessenkonflikte bei der Bahn"],
+      ["Inbetriebnahme des Kraftwerks Datteln", "Inbetriebnahme neuer Gefängnisse in Hessen"],
+      ["Grüne thematisieren Pestizideinsatz", "Grüne thematisieren Rüstungsexporte"],
+      ["Deutsch-britische Beziehungen thematisiert", "AfD thematisiert Beziehungen zu BRICS-Staaten"]
+    ];
+    for (const [x, y] of paare) {
+      const a = hib(x), b = hib(y);
+      assert.equal(gleich(a, b), false, `${x} <> ${y}`);
+      assert.equal(V.docsShareEvent(a, b).gleich, V.docsShareEvent(b, a).gleich);
+      assert.equal(V.clusterRawDocuments([a, b]).length, 2);
+    }
+    // Nennt der Kurztext einer Seite die Ergänzung der anderen, bleibt es ein Vorgang.
+    assert.equal(gleich(hib("Lieferschwierigkeiten bei Antibiotika"),
+      hib("Lieferschwierigkeiten bei Kinderarzneien", "Gesundheit/Antwort Betroffen sind vor allem Antibiotika.")), true);
+  });
   await test("die Ausschussrubrik einer Kurzmeldung ist kein Sachbeleg", () => {
     const paare = [
       [hib("Keine zentralen Daten zu privilegierten Zugängen", "Digitales und Staatsmodernisierung/Antwort Die Regierung verfolgt den Ansatz dezentral."),
@@ -95,6 +118,22 @@ async function main() {
       assert.equal(V.clusterRawDocuments([a, b]).length, 1);
     }
   });
+  await test("Reaktionen auf dieselbe Sache bleiben zusammen, unabhängig vom Sachwort", () => {
+    const woerter = ["Rentenreform", "Industriestrompreis", "Deutschlandticket", "Kindergrundsicherung", "Sondervermögen",
+      "Vorratsdatenspeicherung", "Bundeshaushalt", "Pflegeversicherung", "Verbrennerverbot", "Solidaritätszuschlag",
+      "Arbeitszeiterfassung", "Grenzkontrollen", "Familiennachzug", "Cannabislegalisierung", "Krankenhausfinanzierung"];
+    const muster = [
+      w => [`Gewerkschaften kritisieren ${w}`, `Arbeitgeberverbände loben ${w}`],
+      w => [`Rechnungshof rügt Zweckentfremdung beim ${w}`, `Finanzministerium verteidigt ${w} gegen Kritik`],
+      w => [`Finanzminister meldet Milliardenlücke: ${w} 2027`, `Haushaltsausschuss beschließt ${w} 2027 nach Marathonsitzung`],
+      w => [`${w} droht Milliardendefizit`, `Kassen warnen vor Zahlungsunfähigkeit der ${w}`],
+      w => [`Sachverständigenrat bemängelt ${w} im Jahresgutachten`, `Ministerpräsidentenkonferenz streitet über ${w}`]
+    ];
+    for (const w of woerter) for (const m of muster) {
+      const [x, y] = m(w);
+      assert.equal(gleich(doc(x, "", "12-10"), doc(y, "", "12-10")), true, `${x} <> ${y}`);
+    }
+  });
   await test("Frage und Antwort bleiben zusammen, wenn der Text den Gegenstand der anderen Seite nennt", () => {
     const frage = hib("AfD fragt nach Details zum Erfüllungsaufwand der Verwaltung",
       "Digitales und Staatsmodernisierung/KleineAnfrage Nach dem Erfüllungsaufwand der Verwaltung durch Regelungsvorhaben des Bundes je Ressort seit Juli 2011 erkundigt sich die AfD-Fraktion in einer Kleinen Anfrage.");
@@ -115,6 +154,10 @@ async function main() {
     assert.equal((await loese(rente, [klima])).resolution, "neu");
     const folge = doc("Rentenreform: Antwort auf Kleine Anfrage zu Auswirkungen", "", "12-31");
     assert.equal((await loese(folge, [klima, co2, rente])).resolution, "neu");
+    // Kurze Gegenstände schützen genauso; einzeln verträgliche Altquellen helfen nicht.
+    const kurz = [hib("Auswirkungen der Grundsteuer auf Mieter"), hib("Auswirkungen des Zolls auf Stahl")];
+    assert.equal((await loese(rente, kurz)).resolution, "neu");
+    assert.equal((await loese(rente, kurz.slice(0, 1))).resolution, "neu");
     // Schon gebundene Dokumente werden nicht still umgehaengt; das braucht eine Datenkorrektur.
     const gebunden = await loese(rente, [klima, co2, rente]);
     assert.equal(gebunden.resolution, "bestand-lesefehler");
