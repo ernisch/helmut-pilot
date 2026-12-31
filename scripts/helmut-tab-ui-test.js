@@ -36,7 +36,6 @@ function loadClient() {
     hero: (state) => renderUiBriefingHero(state),
     lageSheet: (v) => vsheetContentHtml(v),
     lageView: () => renderLageView(),
-    legacyHeadline: (s) => lageDisplayHeadline(s),
     mandateContext: () => renderUiMandateContext(),
     setProfile: (p, activeId) => { profile = p; if (activeId !== undefined) activePoliticianId = activeId; },
     setBriefing: (b) => { briefing = b; },
@@ -417,11 +416,9 @@ check("Ohne zugehoerige Lage bleibt Einordnung im Briefing erhalten", api.render
 check("Fremder Vorgang bekommt keinen irrefuehrenden Briefing Verweis", !api.lageSheet({ ...geteilterVorgang,
   id: "vg-fremd", vorgangId: "vg-fremd" }).includes('data-view="helmut"'));
 
-// Exakter, nativ belegter Titelabriss: fehlendes displayTitle aktivierte bisher
-// die 72-Zeichen-Kuerzung. Der Quellentitel ist ein eigener, anderer Text.
+// Exakter, nativ belegter Titelabriss: fehlendes displayTitle aktivierte frueher
+// eine 72-Zeichen-Kuerzung (entfernt, 31.12.2026). Der Quellentitel ist ein eigener, anderer Text.
 const pflegeTitel = "Bundesregierung betont Rolle niedrigschwelliger Hilfe bei Pflegeversorgung";
-check("Alter 72-Zeichen-Fallback reproduziert den exakten Abbruch", api.legacyHeadline(pflegeTitel)
-  === "Bundesregierung betont Rolle niedrigschwelliger Hilfe bei");
 // Kein falsches Gruen: „Aktuell“ steht im Lagekopf nur ueber einer vollstaendigen Lage von heute.
 const lageAktuell = lage => { api.setBriefing({ status: "Aktuell", lageBriefing: lage }); return /data-lage-stand>Stand: heute|ui-lage-status--fresh|>Aktuell</.test(api.lageView()); };
 const lageVorgang = { id: "vg-status", vorgangId: "vg-status", title: "Synthetischer Vorgang", displaySummary: "Synthetische Angabe.",

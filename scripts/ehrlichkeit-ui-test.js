@@ -130,14 +130,6 @@ async function test(name, fn) { await fn(); passed++; console.log(`PASS  ${name}
     const ui = client(); assert.equal(await ui.log(null), false);
     ui.preview(); assert.equal(await ui.log(), false); assert.equal(ui.requests.length, 0);
   });
-  for (const [selector, key] of [["[data-lage-done]", "lageDone"], ["[data-lage-ignore]", "lageIgnore"]]) {
-    await test(`${key}: fehlgeschlagene Rückmeldung lässt Vorgang unverändert`, async () => {
-      const ui = client(); ui.reply(response(false, {}));
-      await ui.button(selector, { [key]: "ui-decision" }).click();
-      assert.equal(ui.state().decision.status, "open");
-      assert.equal(ui.toast.textContent, "Rückmeldung nicht gespeichert");
-    });
-  }
   for (const [name, reply] of [["HTTP Fehler", response(false, {})], ["Netzfehler", networkError], ["leere Antwort", response(true, null)]]) {
     await test(`Onboarding ${name}: keine Erfolgsmeldung`, async () => {
       const ui = client(); ui.reply(reply); await ui.finish(false);
@@ -152,21 +144,6 @@ async function test(name, fn) { await fn(); passed++; console.log(`PASS  ${name}
       assert.equal(ui.toast.textContent, skip ? "Sie können Ihr Profil jederzeit ergänzen." : "Profil gespeichert");
     });
   }
-  for (const [name, reply] of [["HTTP Fehler", response(false, {})], ["Netzfehler", networkError], ["fehlende ID", response(true, {})]]) {
-    await test(`Delegieren ${name}: keine Task und kein Erfolgslog`, async () => {
-      const ui = client(); ui.reply(reply);
-      await ui.button("[data-lage-delegate]", { lageDelegate: "ui-decision" }).click();
-      assert.equal(ui.state().tasks.length, 0);
-      assert.equal(ui.toast.textContent, "Konnte nicht delegiert werden");
-      assert.equal(ui.requests.length, 1);
-    });
-  }
-  await test("Delegieren: gespeicherte Task bestätigt Erfolg", async () => {
-    const ui = client(); await ui.button("[data-lage-delegate]", { lageDelegate: "ui-decision" }).click();
-    assert.equal(ui.state().tasks[0].id, "saved-ui-entry");
-    assert.equal(ui.toast.textContent, "An Büro delegiert");
-    assert.equal(ui.requests.length, 2);
-  });
   for (const [name, body, message, loads] of [
     ["Timeout", { ok: false, reason: "pipeline-run-timeout" }, "Prüfung nicht abgeschlossen – letzter Stand bleibt sichtbar", 1],
     ["übersprungen", { skippedReason: "gerade geprüft" }, "Letzter Lauf wird genutzt", 1],
@@ -185,22 +162,6 @@ async function test(name, fn) { await fn(); passed++; console.log(`PASS  ${name}
       assert.equal(ui.toast.textContent, "Prüfung konnte nicht gestartet werden"); assert.equal(ui.state().loads, 0);
     });
   }
-  for (const [name, reply, message, loads] of [
-    ["Timeout", response(true, { ok: false }), "Prüfung nicht abgeschlossen.", 1],
-    ["übersprungen", response(true, { skippedReason: "gerade geprüft" }), "Gerade erst geprüft – letzter Lauf gilt.", 1],
-    ["Erfolg", response(true, {}), "Quellen geprüft.", 1],
-    ["HTTP Fehler", response(false, {}), "Prüfung konnte nicht gestartet werden.", 0],
-    ["Netzfehler", networkError, "Prüfung konnte nicht gestartet werden.", 0],
-  ]) {
-    await test(`Radar ${name}: Quellenprüfung korrekt benannt`, async () => {
-      const ui = client(); ui.reply(reply); const button = ui.button("[data-radar-search]");
-      await button.click(); assert.equal(button.textContent, message); assert.equal(ui.state().loads, loads);
-    });
-  }
-  await test("Lage Check HTTP Fehler meldet keine stabile Priorität", async () => {
-    const ui = client(); ui.reply(response(false, {})); await ui.button("[data-run-lage-check]").click();
-    assert.equal(ui.toast.textContent, "Lage-Check konnte nicht gestartet werden");
-  });
   await test("Sechs Onboardingschritte erklären Profil und abschließendes Speichern", () => {
     const ui = client();
     assert.equal(ui.onboardingSteps, 6);

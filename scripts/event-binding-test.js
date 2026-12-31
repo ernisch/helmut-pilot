@@ -2,16 +2,15 @@
 
 // Guard gegen Event-Doppelbindung (Audit-Fix 2026-07).
 // FRÜHERER FEHLER: render() ruft bindActions() bereits selbst auf; zusätzliche
-// "render(); bindActions();"-Paare und das globale bindActions() nach
-// patchCarousel() hängten allen NICHT ersetzten Elementen (Burger-Menü,
-// Navigation, Aufklapper, Feedback-POSTs) bei jeder Karussell-Interaktion einen
-// weiteren Listener an — Aktionen feuerten doppelt/n-fach, Navigation wirkte tot.
-// JETZT: patchCarousel() bindet ausschließlich seinen ersetzten Teilbaum
-// (bindCarousel + bindDetailOpen); nach render() gibt es kein zweites bindActions().
+// "render(); bindActions();"-Paare hängten allen NICHT ersetzten Elementen
+// (Burger-Menü, Navigation, Aufklapper, Feedback-POSTs) einen weiteren Listener
+// an — Aktionen feuerten doppelt/n-fach, Navigation wirkte tot.
+// JETZT: nach render() gibt es kein zweites bindActions(). Der Karussell-Teilpatch
+// (patchCarousel/bindCarousel/bindDeckDecide) hatte kein Ziel mehr im DOM und ist
+// samt seiner Prüfungen entfernt (31.12.2026).
 //
 // Teil A: strukturelle Verbote im Quelltext (verhindert Rückfall).
-// Teil B: funktionaler Zähltest im vm — patchCarousel() erhöht die Listener-Zahl
-//         außerhalb des Karussells um exakt 0 und bindet neue Teilbaum-Knoten genau 1x.
+// Teil B: client.js lädt im vm, und das globale bindActions() bindet tatsächlich.
 
 const fs = require("fs");
 const path = require("path");
@@ -28,21 +27,12 @@ function check(name, cond, detail = "") {
 // ── Teil A: Struktur ────────────────────────────────────────────────────────
 check("Kein 'render(); bindActions();' mehr (render bindet selbst)",
   !/render\(\);\s*bindActions\(\);/.test(source));
-check("Kein globales bindActions() direkt nach patchCarousel()",
-  !/patchCarousel\(\);\s*\n\s*bindActions\(\);/.test(source));
-check("patchCarousel bindet seinen Teilbaum (bindCarousel + bindDetailOpen + bindDeckDecide)",
-  /function patchCarousel\(\)[\s\S]{0,900}?bindCarousel\(wrap\);[\s\S]{0,200}?bindDetailOpen\(wrap\);[\s\S]{0,100}?bindDeckDecide\(wrap\);/.test(source));
-check("bindDeckDecide existiert genau einmal als gescopte Funktion",
-  (source.match(/function bindDeckDecide\(/g) || []).length === 1);
-check("bindActions nutzt bindDeckDecide(app) statt eigener data-deck-decide-Schleife",
-  source.includes("bindDeckDecide(app);") &&
-  !/app\.querySelectorAll\("\[data-deck-decide\]"\)/.test(source));
 check("bindDetailOpen existiert genau einmal als gescopte Funktion",
   (source.match(/function bindDetailOpen\(/g) || []).length === 1);
 check("bindActions nutzt bindDetailOpen(app) statt eigener data-detail-Schleife",
   source.includes("bindDetailOpen(app);"));
 
-// ── Teil B: funktionaler Zähltest ───────────────────────────────────────────
+// ── Teil B: Laden und Binden im vm ──────────────────────────────────────────
 function countingNode(tag) {
   const counts = Object.create(null);
   return {
@@ -59,40 +49,24 @@ function countingNode(tag) {
   };
 }
 
-// App-Stub: liefert pro Selektor STABILE Knoten (simuliert persistentes DOM),
-// das Karussell-Wrap ersetzt seine Kind-Knoten bei jedem innerHTML-Set
-// (simuliert den Teilbaum-Austausch durch patchCarousel).
+// App-Stub: liefert pro Selektor STABILE Knoten (simuliert persistentes DOM).
 function makeDom() {
-  const outside = new Map(); // Selektor -> [Knoten] außerhalb des Karussells
-  let wrapChildren = new Map();
-  const wrap = {
-    ...countingNode("DIV"),
-    set innerHTML(_v) { wrapChildren = new Map(); }, // Teilbaum ersetzt -> frische Knoten
-    get innerHTML() { return ""; },
-    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
-    querySelectorAll(sel) {
-      if (!wrapChildren.has(sel)) wrapChildren.set(sel, [countingNode("BUTTON")]);
-      return wrapChildren.get(sel);
-    }
-  };
+  const outside = new Map(); // Selektor -> [Knoten]
   const app = {
     ...countingNode("MAIN"),
-    querySelector(sel) { return sel === "#helmutCarousel" ? wrap : (this.querySelectorAll(sel)[0] || null); },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
     querySelectorAll(sel) {
-      if (sel === "#helmutCarousel") return [wrap];
       if (!outside.has(sel)) outside.set(sel, [countingNode("BUTTON")]);
       return outside.get(sel);
     }
   };
-  return { app, wrap, outside, wrapNodes: () => wrapChildren };
+  return { app, outside };
 }
 
 function loadClient(dom) {
   let code = source.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");
   code += `\n;globalThis.__ebTest = {
-  bindAll: () => bindActions(),
-  patch: () => patchCarousel(),
-  bindDetail: (r) => bindDetailOpen(r)
+  bindAll: () => bindActions()
 };`;
   const noop = () => {};
   const storage = { getItem: () => null, setItem: noop, removeItem: noop, clear: noop };
@@ -133,7 +107,7 @@ function loadClient(dom) {
 
 const dom = makeDom();
 const api = loadClient(dom);
-check("client.js lädt im vm (Binding-Hooks gesetzt)", Boolean(api && api.patch && api.bindAll));
+check("client.js lädt im vm (Binding-Hook gesetzt)", Boolean(api && api.bindAll));
 
 function totalOutsideListeners() {
   let sum = 0;
@@ -143,37 +117,10 @@ function totalOutsideListeners() {
   return sum;
 }
 
-// Einmal global binden (wie render() es tut), dann 3 Karussell-Interaktionen simulieren.
+// Einmal global binden (wie render() es tut).
 api.bindAll();
 const afterFirstBind = totalOutsideListeners();
 check("Globales bindActions bindet Außen-Elemente (Basiszustand > 0)", afterFirstBind > 0, `sum=${afterFirstBind}`);
-
-api.patch(); api.patch(); api.patch();
-const afterPatches = totalOutsideListeners();
-check("3x patchCarousel(): Listener-Zahl AUSSERHALB des Karussells unverändert",
-  afterPatches === afterFirstBind, `vorher=${afterFirstBind} nachher=${afterPatches}`);
-
-// Frische Teilbaum-Knoten sind nach einem Patch je EREIGNISTYP höchstens 1x
-// gebunden (der Touch-Track trägt legitim touchstart UND touchend — je 1x).
-api.patch();
-let freshOk = true, freshDetail = "";
-for (const [sel, nodes] of dom.wrapNodes().entries()) {
-  for (const n of nodes) {
-    for (const [type, count] of Object.entries(n.__listenerCounts)) {
-      if (count > 1) { freshOk = false; freshDetail = `${sel}: ${count}x ${type}`; }
-    }
-  }
-}
-check("Neue Karussell-Knoten sind nach einem Patch höchstens 1x je Ereignistyp gebunden", freshOk, freshDetail);
-
-// Review-Befund (0-Listener-Fall): die drei Entscheidungs-Buttons liegen IM
-// ersetzten Teilbaum. "Höchstens 1x" allein hätte auch 0 Listener durchgelassen —
-// hier der Positivnachweis: nach einem Patch ist [data-deck-decide] im frischen
-// Teilbaum GENAU 1x auf click gebunden (vorher: 0 -> Buttons tot).
-const deckNodes = dom.wrapNodes().get("[data-deck-decide]") || [];
-const deckClicks = deckNodes.reduce((s, n) => s + (n.__listenerCounts.click || 0), 0);
-check("Entscheidungs-Buttons sind nach patchCarousel wieder gebunden (genau 1x click)",
-  deckNodes.length > 0 && deckClicks === deckNodes.length, `nodes=${deckNodes.length} clicks=${deckClicks}`);
 
 console.log(`\n${passed} PASS, ${failed} FAIL`);
 process.exit(failed ? 1 : 0);

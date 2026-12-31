@@ -349,39 +349,10 @@ function staticChecks() {
   check("Erfundene Radar-Signale entfernt (keine 'Steuerdebatte …')", !client.includes("Steuerdebatte kann in Arbeit und Soziales wandern"));
 
   // Lage-Kartentitel: die alte naive Kürzung (Ursache abgebrochener Titel wie
-  // "Friedrich Merz hat öffentlich") bleibt entfernt. Der Fallback leitet aus
-  // rohen Alt-Titeln jetzt eine KURZE, SAUBERE Anzeigeüberschrift ab
-  // (lageDisplayHeadline) — deterministisch, ohne KI, ohne erfundene Fakten und
-  // OHNE "billigen" Abriss mitten im Satz. lageDisplayHeadline ist rein, daher
-  // hier direkt ausführbar prüfbar. Die frühere Karussell-Karte als einziger
-  // Aufrufer in client.js ist entfernt (31.12.2026).
+  // "Friedrich Merz hat öffentlich") bleibt entfernt. Die spätere Ableitung
+  // lageDisplayHeadline hatte seit dem Wegfall der Karussell-Karte keinen Aufrufer
+  // mehr und ist samt ihrer Prüfungen entfernt (31.12.2026).
   check("lageShortTitle (Ursache abgebrochener Titel) bleibt entfernt", !client.includes("function lageShortTitle"));
-  try {
-    const s = client.indexOf("function lageField(value)");
-    const e = client.indexOf("// Kurze Viewports");
-    const headline = new Function(client.slice(s, e) + "\nreturn lageDisplayHeadline;")();
-    const long = "Das Bundesministerium für Arbeit und Soziales (BMAS) kündigt an, die Abgabe zur Künstlersozialversicherung zu ändern";
-    const out = headline(long);
-    check("lageDisplayHeadline: BMAS-Rohtitel wird kurz & sauber (kürzer, nicht leer, <= 90)",
-      out.length > 0 && out.length < long.length && out.length <= 90, `len=${out.length}`);
-    check("lageDisplayHeadline: Titel beginnt NICHT mit langer Institution (BMAS statt 'Das Bundesministerium …')",
-      !/^(?:das |der |die )?bundesministerium/i.test(out) && /^BMAS\b/.test(out), out);
-    check("lageDisplayHeadline: kein billiger Abriss (kein '…', kein baumelndes Funktionswort/Satzzeichen am Ende)",
-      !/[…,;:]$/.test(out) && !/\s(?:der|die|das|den|dem|des|und|oder|zur|zum|für|mit|von|vom)$/i.test(out), out);
-    // Verbpartikel bleibt bei einem Komma-Schnitt erhalten (Nicht-Institutions-Fall).
-    const clause = headline("Die Regierungskoalition kündigt an, das Rentenpaket noch vor der Sommerpause umfassend zu reformieren");
-    check("lageDisplayHeadline: sauberer Klausel-Schluss bleibt erhalten (kündigt an -> nicht 'kündigt')",
-      /kündigt an$/.test(clause), clause);
-    check("lageDisplayHeadline: erfindet nichts / verzerrt Person(Partei) nicht (Name bleibt, keine Partei-Ersetzung)",
-      /Mustermann/.test(headline("Minister Max Mustermann (SPD) fordert höhere Löhne im Pflegebereich und mehr Tarifbindung"))
-      && !/^SPD\b/.test(headline("Minister Max Mustermann (SPD) fordert höhere Löhne")));
-    check("lageDisplayHeadline: kurzer, guter Titel bleibt unverändert",
-      headline("Bürgergeld-Reform passiert den Bundesrat") === "Bürgergeld-Reform passiert den Bundesrat");
-    check("lageDisplayHeadline: Roh-Ellipse der Quelle wird entfernt (kein '…')",
-      !/…|\.\.\./.test(headline("Die Regierung will die Abgabe zur …")));
-  } catch (err) {
-    check("lageDisplayHeadline ausführbar/extrahierbar", false, String((err && err.message) || err));
-  }
 
   const server = fs.readFileSync(path.join(root, "server.js"), "utf8");
   check("Cron fail-open Helper entfernt (kein isAuthorizedCron)", !server.includes("isAuthorizedCron"));
