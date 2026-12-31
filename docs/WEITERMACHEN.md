@@ -193,6 +193,18 @@ Nur nach Betreiberfreigabe.
   was dort heute gelten soll. Alte Belege bleiben unverändert.
 - `hetzner-ci.yml` und `hetzner-native-automation.yml` (zuletzt 27.10. gelaufen) prüfen. Skripte und
   Composite Actions der entfernten Einmal-Workflows können als zweiter Schritt folgen.
+- **Rote Alt-Tests 31.12.2026 (Branch `claude/rote-alt-tests-20261231`):** Der erweiterte Lauf auf `main`
+  (`02ff4c02`) hatte 32 rote von 707 Suiten, keine davon in den Pflichtprüfungen. Zehn an alte
+  Pfade/Commits gebundene Einmal-Belege vom 04.11. und 18.09. sind entfernt; der Schutz „letzter anmeldbarer
+  Administrator“ läuft jetzt als lebender Test (`letzter-administrator-test.js`, 21 Prüfungen, Schärfe belegt:
+  Schranke aus → 14 rot). Elf veraltete Erwartungen sind an belegt gewolltes Verhalten angepasst.
+  **Weiter rot und offen:** `fachstatus-transparent-test` (braucht Fixture mit belegter Frist oder
+  Produktentscheidung), `restore-drill-test`/`restore-verify-local-test` (echter Fehler im alten JSON-Restore:
+  `matching_runs` fehlt in `RESTORE_ORDER` von `scripts/restore-drill.js`; Strukturreferenz vom 28.07. veraltet),
+  `ci-lieferreparatur-plan-test`/`ci-verarbeitungskern-plan-test` (PR-gebundene Sonderwege in `ci.yml`),
+  `z3b-azure-laeufer-test`/`github-fachzyklus-a-test` (500er-Bestand), `original-verwaltung-test`; nur
+  Umgebung: `op01-sicherung-test` (PostgreSQL-Pfad), `verwaltung-isoliert-test` und zwei `ui-*-browser-test`
+  (Chromium/Linux).
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
