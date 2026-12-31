@@ -59,7 +59,7 @@
   Name wird noch benutzt, Erreichbarkeitsanalyse danach ohne Befund. Vier Tests um Prüfungen auf diesen toten
   Code gekürzt. Lokal `--aendert` 571/571; Browser-Test nur in CI. **Offen:** `renderLageEinordnung` (tot, aber
   Prüfhaken im Browser-Test), der Parlaments-Abruf folgt als eigenes Paket (nächster Punkt).
-- **Parlaments-Abruf 31.12.2026 (Branch `claude/parlament-abruf-20261231`, Betreiberfreigabe 31.12.2026):**
+- **Parlaments-Abruf 31.12.2026 ([#1925](https://github.com/ernisch/helmut-pilot/pull/1925), live seit 13:10 Uhr Berlin mit `a1a19151`, Betreiberfreigabe 31.12.2026; live: `client.js` gleich `main`, `/api/parliament` ohne Anmeldung 401 wie jede andere Route, kein Aufruf mehr im Client):**
   Die App rief bei jedem Öffnen `/api/parliament` ab, zeigte die Daten aber nirgends an; `/api/parliament/assess`
   löste eine bezahlte KI-Einordnung aus und hatte kein Bedienelement mehr. Entfernt: `loadParliament` samt Zustand
   (`client.js`), beide Routen (`server.js`), `assessParliamentaryItem` (`ai.js`), Eintrag im Provider-Routeninventar;
@@ -262,6 +262,21 @@ Nur nach Betreiberfreigabe.
   gleichem Inhalt, Gegenprobe meldet Abweichung. Damit entfallen auch die zwei roten
   `ci-lieferreparatur-plan-test`/`ci-verarbeitungskern-plan-test`. **Bewusst geblieben:** zehn mit
   `if: false` gesperrte 500er-Schritte (#1266) und der Mock100-Modus (Betreiberentscheidung 500er).
+- **Live-Prüfung nach der Bereinigung 31.12.2026, 13:10–13:20 Uhr Berlin (Stand `a1a19151`, als Administrator im
+  Browser, nur gelesen):** Briefing samt aufgeklapptem Vorgang, Lage (Liste, Auswahl, Detail), Radar (drei Reiter),
+  Büro-Themenliste, Mitteilungen, Profil & Einstellungen, Verwaltung (Übersicht, Kunden, Einstellungen) und die
+  Handyansicht (Briefing, Lage, Lage-Detail) sehen richtig aus; kein `undefined`/`NaN`, kein Querscrollen.
+  `process_runs` rein lesend, 29.12. bis 31.12.: seit 02:40 Uhr kein fehlgeschlagener Lauf, `warteschlange-crawl`
+  33/33 `success`; `partial` bei `quellen-abdeckung`, `briefing-morning`, `briefing-lage` war schon vorher der Normalfall.
+  **Nicht geprüft:** Büro-Entwurf erzeugen (bezahlter KI-Aufruf), Push, alles Schreibende.
+  **Befunde, nicht aus der Bereinigung:** (1) `GET /api/admin/sources-status` braucht 11,6–11,9 s für 705 KB; die
+  Verwaltung bricht bei 12 s ab und zeigt dann „Der Stand der Quellen ist nicht bestätigt.“, obwohl die Antwort
+  `verfuegbar: true` mit einem Handlungsbedarf trägt. (2) Lage-Text mit Trennstrich-Resten aus der Quelle
+  („Versor- gungsangeboten“, „betrach- ten“). (3) Im eingebetteten Browser meldet die Konsole bei jedem Laden
+  „An unknown error occurred when fetching the script“ (Service Worker wird dort nicht registriert; `sw.js` liefert
+  200 und ist seit der Bereinigung unverändert). (4) Folgt auf einen Code-Merge sofort ein reiner Doku-Merge, wird
+  die volle Push-CI des Code-Commits abgebrochen und der Release läuft mit dem schnellen Doku-Lauf des späteren
+  Commits (so bei `8cd04f9ed` → `a1a191513`); die volle PR-CI war grün.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
