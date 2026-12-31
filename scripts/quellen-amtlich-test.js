@@ -179,6 +179,14 @@ const statSeite = (kurz, { lizenz = STAT_LIZENZ, koerper = "", kopf = "pm-header
     A.equal(R.recht("https://eur-lex.europa.eu/x").schluessel, "eur-lex.europa.eu"); A.equal(R.recht("https://ec.europa.eu/x").schluessel, "ec.europa.eu");
     A.equal(R.recht("https://commission.europa.eu/x").nutzung, "nein");
     for (const a of Q.ANBIETER) A.equal(R.quelleGesperrt(quelle(a)), null);
+    // Andere Schreibweisen desselben Rechners öffnen nichts: Merkmal und Abstand hängen am selben Hostnamen wie die Freigabe.
+    for (const [url, host] of [[e1, EU.HOST], [statAdresse(s1), "www." + STAT.HOST]])
+      for (const anders of [host + ".", host.toUpperCase(), host.toUpperCase() + ".", host + ":443", host + ".:443", host.replace("r", "%72"), "www." + host.replace("www.", "") + "."]) {
+        const adresse = url.replace(host, anders), r = R.recht(adresse);
+        A.deepEqual([r.nutzung, r.nurMitVermerk], ["frei", true], adresse); A.throws(() => R.pruefeAbruf(adresse, { artikelseite: true, ohneVermerkpruefung: true }), /quellenrechte-gesperrt/, adresse);
+      }
+    for (const anders of ["www.recht.bund.de.", "WWW.RECHT.BUND.DE", "recht.bund.de.:443"]) A.equal(R.abrufabstand(`https://${anders}/x`)?.ms, 30000, anders);
+    for (const anders of [EU.HOST + "..", EU.HOST + ".angreifer.de", "x@" + EU.HOST, EU.HOST + ":8443"]) A.equal(R.recht(e1.replace(EU.HOST, anders)).nutzung, "nein", anders);
     // Nur der eigene Weg prüft den Rechtehinweis der Seite. Jeder andere Leser, etwa nach einem Suchtreffer, bekommt keinen Text.
     for (const url of [e1, statAdresse(s1), statAdresse(s1) + "/"]) {
       A.equal(R.recht(url).nurMitVermerk, true, url); A.throws(() => R.pruefeAbruf(url, { artikelseite: true, ohneVermerkpruefung: true }), /quellenrechte-gesperrt/);
@@ -200,6 +208,42 @@ const statSeite = (kurz, { lizenz = STAT_LIZENZ, koerper = "", kopf = "pm-header
       A.deepEqual(laeufe.map(l => l.length), [1, 1]); A.deepEqual(abrufe.map(x => x.url), [BGBL.URL, BGBL.URL]);
       A(abrufe[1].start - abrufe[0].ende >= 30000, String(abrufe[1].start - abrufe[0].ende));
     } finally { https.get = get; }
+  });
+  await test("Abrufabstand: Auch wiederholte Fehlversuche beim Bundesgesetzblatt halten 30 Sekunden, im Prozess und in der Warteschlange", async () => {
+    let uhr = JETZT.getTime() + 86400000; const get = https.get, still = console.error, abrufe = [], antworten = [503, "abbruch", 404, 200]; console.error = () => {};
+    https.get = (url, _opts, cb) => {
+      const req = new EventEmitter(); req.setTimeout = () => req; req.destroy = () => req;
+      const abruf = { start: uhr }, antwort = antworten[abrufe.length]; abrufe.push(abruf);
+      setImmediate(() => { uhr += 1500; abruf.ende = uhr;
+        if (antwort === "abbruch") return req.emit("error", Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }));
+        cb(Object.assign(new PassThrough(), { statusCode: antwort, headers: {} }).end(bgblFeed([bgblItem("438", "2026-12-30")]))); });
+      return req;
+    };
+    try {
+      const deps = { env: {}, now: () => uhr, sleep: async ms => { uhr += ms; } };
+      for (let i = 0; i < 3; i++) await A.rejects(C.crawlSource(quelle(BGBL), deps));
+      A.equal((await C.crawlSource(quelle(BGBL), deps)).length, 1); A.equal(abrufe.length, 4);
+      abrufe.slice(1).forEach((x, i) => A(x.start - abrufe[i].ende >= 30000, String(x.start - abrufe[i].ende)));
+    } finally { https.get = get; console.error = still; }
+    // Ein anderer Prozess kennt diese Uhr nicht. Dort hält die Wartezeit des Auftrags den Abstand, auch bei einem endgültigen Fehler.
+    const P = require("../lib/helmut/scalable-pipeline");
+    const warte = async (a, fehler, attempts) => { let dauer = null;
+      await P.fuehreAuftragAus({ auftrag: { id: "a-" + attempts, job_type: "source_fetch", tenant_id: null, attempts, max_attempts: 5, payload: { art: "geteilt", quelle: quelle(a) } }, besitzer: "w", restzeitMs: 200000, leaseMs: 300000,
+        deps: { env: {}, now: () => uhr, handler: { source_fetch: async () => { throw new Error(fehler); } }, finish: async o => { A.equal(o.ok, false); dauer = o.retryDelayMs; return { verfuegbar: true, uebernommen: true, neuerStatus: "wartend" }; } } });
+      return dauer; };
+    for (const [fehler, versuch] of [["HTTP 503", 1], ["HTTP 503", 2], ["HTTP 503", 4], ["quellenrechte-gesperrt: x", 1], ["HTTP 503", 5]])
+      A(await warte(BGBL, fehler, versuch) >= 30000, `${fehler}, Versuch ${versuch}`);
+    A.equal(await warte(EU, "HTTP 503", 5), 0); // Ohne verlangten Abstand bleibt der letzte Fehlversuch ohne Wartezeit.
+  });
+  await test("Der Auszug endet nie mitten in einem Zitat", async () => {
+    const satz = "Dieser erfundene Satz füllt den Auszug mit Text und trägt sonst keine Aussage. ";
+    for (const [auf, zu] of [["„", "“"], ["„", "”"], ["&quot;", "&quot;"]]) {
+      const fall = async vorlauf => (await lauf(EU, { [EU.URL]: euFeed([[e1, "Beispiel"]]), [e1]: euSeite(e1, { koerper: `<p>${satz.repeat(vorlauf)}Die Sprecherin sagte ${auf}Erster Satz des Zitats. Zweiter Satz des Zitats.${zu} Danach folgt noch ein Satz ohne Zitat.</p>` }) })).rows[0].summary;
+      A.match(await fall(1), /Zweiter Satz des Zitats\.[“”"] Danach folgt noch ein Satz ohne Zitat\.$/); // Ein vollständiges Zitat bleibt.
+      const lang = await Promise.all([...Array(14).keys()].map(fall));
+      for (const text of lang) { A.equal((text.match(/Erster Satz/g) || []).length, (text.match(/Zitats\.[“”"]/g) || []).length); A.match(text, /[.!?][“”"]?$/); }
+    }
+    A(Q.ohneOffenesZitat("Ein Satz davor. Sie sagte: „Offen bleibt es.") === "Ein Satz davor.");
   });
   await test("Teilausfall: Fehlt der Text einer frischen Meldung, gilt der Abruf als unvollständig, eine alte Lücke steht nur im Protokoll", async () => {
     const alt = euAdresse("alte-meldung", "2026-12-22"), frisch = euAdresse("frische-meldung", "2026-12-30"), DATUM = "Wed, 30 Dec 2026 00:00:00 +0100";
@@ -227,7 +271,7 @@ const statSeite = (kurz, { lizenz = STAT_LIZENZ, koerper = "", kopf = "pm-header
     const eu = (await lauf(EU, { [EU.URL]: euFeed([[e1, "Beispielverordnung"]]), [e1]: euSeite(e1) })).rows[0];
     const bgbl = (await lauf(BGBL, { [BGBL.URL]: bgblFeed([bgblItem("438", "2026-12-30")]) })).rows[0];
     const stat = (await lauf(STAT, { [STAT.URL]: statListe([statEintrag(s1, "Beispielbetriebe")]), [statAdresse(s1) + "/"]: statSeite(s1) })).rows[0];
-    for (const [a, row, muster] of [[EU, eu, /Quelle: Europäische Kommission, Vertretung in Deutschland: „Beispielverordnung“\. Lizenz: CC BY 4\.0\./],
+    for (const [a, row, muster] of [[EU, eu, /© Europäische Union\. Quelle: Europäische Kommission, Vertretung in Deutschland: „Beispielverordnung“\. Lizenz: CC BY 4\.0\./],
       [BGBL, bgbl, /Quelle: Bundesgesetzblatt, BGBl\. 2026 I Nr\. 438\. Federführend: Bundesministerium der Beispiele\. Sachgebiet: Beispielrecht; Prüfrecht\./],
       [STAT, stat, /Quelle: Amt für Statistik Berlin-Brandenburg: „Beispielbetriebe: Berlin und Brandenburg“\. Lizenz: CC BY 3\.0 DE\./]]) {
       for (const url of new Set([row.url, row.canonical_url])) { // Die Vergleichsadresse steht ohne www.
@@ -250,6 +294,7 @@ const statSeite = (kurz, { lizenz = STAT_LIZENZ, koerper = "", kopf = "pm-header
       A(vor.includes(`'${verlag.canonical_domain}', '${verlag.publisher_type}', '${verlag.evidence_role}', '${verlag.trust}')`));
     }
     A(!/insert into public\.source_packages|update public\./.test(vor));
+    A.match(vor, /'rp-amt-bgbl-1-rss'[^;]*?'rss-regex', 20, 'paused', 'manual'\)/);
   });
   await test("Zuordnung: Statistik läuft nur mit aktivem Regionalpaket und nur für Mandate aus Berlin oder Brandenburg", () => {
     const profil = (id, bundesland, wahlkreis) => ({ id, fullName: "Synthetische Person " + id, party: "SPD", profileActive: true, politische_ebene: "bundestag", bundesland, state: bundesland,
@@ -268,6 +313,14 @@ const statSeite = (kurz, { lizenz = STAT_LIZENZ, koerper = "", kopf = "pm-header
     // Im gemeinsamen Plan bekommt nur das Mandat aus der Region diese Quelle.
     const gemeinsam = plan([berlin, bayern], "active"), ids = p => M.planQuellenFuerProfil(gemeinsam, p).map(q => q.id);
     A(ids(berlin).includes(STAT.ID)); A(!ids(bayern).includes(STAT.ID)); A(ids(bayern).includes(BGBL.ID));
+  });
+  await test("Bundesgesetzblatt: Nach der Migration nicht aktiv und keine Versorgung, bis der Betreiber es eigens einschaltet", () => {
+    const profil = { id: "x", fullName: "Synthetische Person X", party: "SPD", profileActive: true, politische_ebene: "bundestag", bundesland: "Berlin", state: "Berlin", focusTopics: ["Arbeit und Soziales"] };
+    const wege = modell.retrievalPaths.map(p => p.id === EU.PATH_ID ? { ...p, status: "needs_review", activation_mode: "auto" } : p); // So legt die Migration sie an.
+    const plan = M.buildRelationalCrawlPlan({ ...modell, retrievalPaths: wege, legacySources: v1Sources, env: {}, profiles: [profil] });
+    A(plan.aktiv.some(w => w.id === EU.PATH_ID)); A(!plan.aktiv.some(w => w.id === BGBL.PATH_ID)); A(plan.ausgeschlossen.some(w => w.id === BGBL.PATH_ID));
+    A(!M.planQuellenFuerProfil(plan, profil).some(q => q.id === BGBL.ID));
+    A.equal(modell.retrievalPaths.find(p => p.id === BGBL.PATH_ID).rights_review_required, true); A.equal(BGBL.QUELLE.usagePolicy.commercialUseApproved, false);
   });
   await test("Abrufrhythmus: Feeds einmal am Morgen wie andere amtliche Feeds", () => {
     for (const a of [EU, BGBL]) A.equal(require("../lib/helmut/source-demand").amtlicheMorgenPrioritaet(quelle(a)), 50, a.ID);

@@ -138,14 +138,14 @@ Fehlt so der Text einer Meldung der letzten drei Tage, gilt der Abruf als `teilw
 bei Überschrift und Link: EU und Statistik tragen wie DIW und IAB das Merkmal `nurMitVermerk`, weil nur der eigene Weg den Hinweis prüft.
 
 Abrufabstand laut `robots.txt`, alle drei am 31.12.2026 gelesen: [recht.bund.de](https://www.recht.bund.de/robots.txt) verlangt
-`Crawl-delay: 30`. Das steht als Eigenschaft des Hosts in `quellenrechte.js` und gilt vor jedem Abruf dort.
+`Crawl-delay: 30`. Das steht als Eigenschaft des Hosts in `quellenrechte.js` und gilt vor jedem Abruf dort, auch nach einem Fehlversuch.
 [germany.representation.ec.europa.eu](https://germany.representation.ec.europa.eu/robots.txt) und
 [statistik-berlin-brandenburg.de](https://www.statistik-berlin-brandenburg.de/robots.txt) nennen keinen Abstand und sperren die
 genutzten Seiten nicht. Das Programm ruft dort trotzdem nur eine Seite nach der anderen ab.
 
 - **EU-Kommission, Vertretung in Deutschland (`frei`):** Der [Rechtliche Hinweis](https://commission.europa.eu/legal-notice_en)
   stellt Inhalte der EU unter CC BY 4.0, soweit nicht anders angegeben: „reuse is allowed, provided appropriate credit is given and
-  changes are indicated“. Bilder und Inhalte Dritter sind ausgenommen. Frei sind nur der
+  changes are indicated“. Am Auszug stehen „© Europäische Union“, Lizenz mit Link und der Hinweis auf Kürzung. Bilder und Inhalte Dritter sind ausgenommen. Frei sind nur der
   [Feed](https://germany.representation.ec.europa.eu/node/2/rss_de) und die Pressemitteilungen darin. Der übrige Host ist gesperrt,
   vorher galt dort die allgemeine Regel für `ec.europa.eu`. Die Regeln anderer EU-Adressen sind unverändert.
 - **Bundesgesetzblatt Teil I (`titel`):** Die [Seite zum Webservice](https://www.recht.bund.de/de/service/webservice/webservice_node.html)
@@ -153,6 +153,9 @@ genutzten Seiten nicht. Das Programm ruft dort trotzdem nur eine Seite nach der 
   den `robots.txt` sperrt, und wurden nicht gelesen. Übernommen werden Titel, Fundstelle, Datum, Ressort, Sachgebiet und Link aus dem
   [Feed](https://www.recht.bund.de/rss/feeds/rss_bgbl-1.xml). Einzelseiten und PDF ruft das Programm nie ab. Geplant ist ein
   Abruf am Tag.
+- **Bundesgesetzblatt, bleibt aus:** Die geschäftliche Nutzung ist nicht ausdrücklich erlaubt. Die Migration legt den Weg deshalb als
+  `paused` mit `activation_mode = 'manual'` an. Er wird nicht abgerufen und zählt nicht als Versorgung, auch wenn `bund-basis` aktiv ist.
+  Einschalten ist eine eigene Entscheidung des Betreibers mit eigenem SQL, am besten nach einer schriftlichen Bestätigung.
 - **Bundesgesetzblatt, Menge:** Der Feed nennt 500 Einträge bis zurück zum 19.12.2025. Je Lauf kommen nur Einträge der letzten sieben Tage,
   höchstens 20. Der stärkste Tag im Feed hatte 17. Sechs von 500 Titeln waren länger als 300 Zeichen; solche Titel werden sichtbar gekürzt.
 - **Amt für Statistik Berlin-Brandenburg (`frei`):** Das [Impressum](https://www.statistik-berlin-brandenburg.de/impressum/) sagt:
@@ -165,6 +168,6 @@ genutzten Seiten nicht. Das Programm ruft dort trotzdem nur eine Seite nach der 
   aktiv ist und ein passendes Mandat besteht. Danach liegt die Meldung wie jede andere im gemeinsamen Bestand. Ein Mandat aus einem anderen
   Land kann sie über ein gemeinsames Fachthema sehen; diesen Teil der Auswahl ändert der Stand nicht.
 - **Einschalten, nur mit Freigabe:** Erst den Programmstand ausrollen und die Sperre `20261230210000` anwenden, dann
-  `20261231200000_amtliche_quellen.sql`. EU und Bundesgesetzblatt laufen danach über `bund-basis`. Die beiden Regionalpakete gab es am
+  `20261231200000_amtliche_quellen.sql`. Danach läuft die EU-Quelle über `bund-basis`, das Bundesgesetzblatt bleibt aus. Die beiden Regionalpakete gab es am
   31.12.2026 in Production nicht (nur gelesen). Sie anzulegen und einzuschalten ist eine eigene Entscheidung. Danach dasselbe SQL noch einmal
   ausführen, es ergänzt dann nur die Zuordnung.

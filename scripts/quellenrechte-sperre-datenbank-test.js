@@ -223,10 +223,10 @@ function main() {
       A.deepEqual(neu, amtWege); A.deepEqual(amtPakete(), BUND); A.equal(amtVerlage(), "3");
       for (const id of neu) {
         const quelle = require("../lib/helmut/quellen-amtlich").ANBIETER.find(a => a.PATH_ID === id);
-        A.deepEqual([nachher[id].url, nachher[id].method, nachher[id].max_items, nachher[id].status, nachher[id].activation_mode], [quelle.URL, quelle.METHODE, quelle.MAX, "needs_review", "auto"]);
+        A.deepEqual([nachher[id].url, nachher[id].method, nachher[id].max_items, nachher[id].status, nachher[id].activation_mode], [quelle.URL, quelle.METHODE, quelle.MAX, ...(quelle.mitText ? ["needs_review", "auto"] : ["paused", "manual"])]);
         A.equal(recht(nachher[id].url).nutzung, quelle.mitText ? "frei" : "titel");
       }
-      psql(amt, "update public.retrieval_paths set status = 'healthy' where id = 'rp-amt-bgbl-1-rss';");
+      psql(amt, "update public.retrieval_paths set status = 'healthy' where id = 'rp-amt-eu-vertretung-rss';");
       const vorher = stand(amt);
       psql(amt, lies(AMT)); A.deepEqual(stand(amt), vorher); A.deepEqual(amtPakete(), BUND);
       psql(amt, amtPaket("regional-berlin", "active") + amtPaket("regional-brandenburg", "active") + lies(AMT));
@@ -236,8 +236,20 @@ function main() {
       psql(amt, lies("rollback_" + AMT)); psql(amt, lies("rollback_" + AMT));
       A.deepEqual(stand(amt), ohneAmt); A.deepEqual(amtPakete(), []); A.equal(amtVerlage(), "0");
     });
+    check("Amtliche Quellen: Das Bundesgesetzblatt ist nach der Aufnahme nicht aktiv; nur ein eigenes SQL schaltet es ein, und das bleibt", () => {
+      const { isPathActive } = require("../lib/helmut/quellenarchitektur/model"), id = "rp-amt-bgbl-1-rss";
+      psql(amt, lies(AMT));
+      A.equal(isPathActive(stand(amt)[id], ["pkg-bund-basis"]), false); A.equal(isPathActive(stand(amt)["rp-amt-eu-vertretung-rss"], ["pkg-bund-basis"]), true);
+      psql(amt, lies(AMT)); A.equal(stand(amt)[id].status, "paused");
+      psql(amt, `update public.retrieval_paths set status = 'needs_review', activation_mode = 'auto' where id = '${id}';`);
+      const vorher = stand(amt); psql(amt, lies(AMT)); A.deepEqual(stand(amt), vorher); A.equal(isPathActive(vorher[id], ["pkg-bund-basis"]), true);
+      psql(amt, lies("rollback_" + AMT)); A.deepEqual(stand(amt), ohneAmt); A.equal(amtVerlage(), "0");
+      psql(amt, lies(AMT) + `update public.retrieval_paths set activation_mode = 'always_on' where id = '${id}';`);
+      for (const sql of [lies(AMT), lies("rollback_" + AMT)]) A.throws(() => psql(amt, sql), error => /amtliche-quellen-abweichend/.test(String(error.stderr)));
+      psql(amt, `update public.retrieval_paths set activation_mode = 'manual' where id = '${id}';` + lies("rollback_" + AMT)); A.deepEqual(stand(amt), ohneAmt);
+    });
     check("Amtliche Quellen: Ein von Hand geänderter Weg stoppt beide Richtungen und bleibt stehen", () => {
-      psql(amt, lies(AMT) + "update public.retrieval_paths set activation_mode = 'manual' where id = 'rp-amt-bgbl-1-rss';");
+      psql(amt, lies(AMT) + "update public.retrieval_paths set activation_mode = 'manual' where id = 'rp-amt-eu-vertretung-rss';");
       const vorher = stand(amt), pakete = amtPakete();
       for (const sql of [lies(AMT), lies("rollback_" + AMT)]) A.throws(() => psql(amt, sql), error => /amtliche-quellen-abweichend/.test(String(error.stderr)));
       A.deepEqual(stand(amt), vorher); A.deepEqual(amtPakete(), pakete); A.equal(amtVerlage(), "3");

@@ -407,8 +407,7 @@ for (const id of ["destatis-aktuell", "irights"]) {
   assert.equal(S.textauszugPolicy({ ...v, usageDocumentation: [] }), null);
 }
 assert.deepEqual(S.ZUSAETZLICHE_QUELLEN.filter(s => !s.rightsReviewRequired).map(s => s.id).sort(),
-  // Das Bundesgesetzblatt braucht keine weitere Prüfung, weil es nur Titel und Link liefert. Ein Textrecht hat es nicht.
-  [...QUELLEN_MIT_AUSZUGSRECHT, "amt-bgbl-1-rss"].sort(), "Nur exakt begrenzte Text- und Abstractquellen");
+  QUELLEN_MIT_AUSZUGSRECHT, "Nur exakt begrenzte Text- und Abstractquellen");
 
 
 // Zulassungsentscheidung ist getrennt von der relationalen Aktivierung.
