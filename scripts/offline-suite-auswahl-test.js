@@ -171,6 +171,15 @@ function main() {
       && ci.includes("HELMUT_TEST_CORE_CONTAINER: helmut-core-pg")
       && ci.includes(`node scripts/lokal.js scripts/${nativeSuite} --production-kommentarstand`)
       && ci.includes('docker run -d --network none --name "$HELMUT_TEST_CORE_CONTAINER"'));
+  const telemetrieSuite = "retention-telemetrie-datenbank-test.js";
+  const morgen = fs.readFileSync(path.join(ROOT, ".github/workflows/manuelle-quellenpruefung.yml"), "utf8");
+  check("B4b Telemetrie-Retention bleibt im Pflichtmorgen mit echter DB-Uhr statt Offline-Sammlung",
+    !standard.suiten.has(telemetrieSuite) && !erweitert.suiten.has(telemetrieSuite)
+      && ci.includes("needs: morgen-datenbank")
+      && ci.includes('test "$MORGEN_DATENBANK_ERGEBNIS" = success')
+      && /pull_request\|push\)\s+HELMUT_TEST_RETENTION_UHR="\$HELMUT_QUELLEN_DB_UHR"/.test(morgen)
+      && morgen.includes(`node scripts/lokal.js scripts/${telemetrieSuite} | tee`)
+      && morgen.includes('grep -Fxq "PASS 15  FAIL 0"'));
   const mehr = [...erweitert.suiten].filter((f) => !standard.suiten.has(f));
   check("B5 Der Standardlauf ist eine klare Minderheit der vollstaendigen Regression",
     standard.suiten.size > 0 && standard.suiten.size * 2 < erweitert.suiten.size

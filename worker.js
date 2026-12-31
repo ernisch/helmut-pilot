@@ -18,6 +18,7 @@ const relevanzAufraeumen = require("./lib/helmut/relevanz-aufraeumen");
 const retentionLauf = require("./lib/helmut/retention-lauf");
 const koAbschlussLauf = require("./lib/helmut/ko-abschluss-lauf");
 const wartung = require("./lib/helmut/release-wartung");
+const betriebsarbeit = require("./lib/helmut/betriebsarbeit");
 
 const INTERVALL_MS = 15 * 60 * 1000;
 const ABSCHLUSSFRIST_MS = 290000;
@@ -79,7 +80,8 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
   if (adminAuftrag) wiederaufnahme.pruefeBindung(adminAuftrag, bindung);
   if (planbindung) wiederaufnahme.pruefePlanbindung(planbindung);
   const betreiberauftrag = adminAuftrag || planbindung?.auftrag;
-  return wartung.arbeiten("worker-quellen", () => arbeitsfenster.fuehreAus({ ganztags: true, adminAuftrag,
+  return wartung.arbeiten("worker-quellen", () => betriebsarbeit.fuehreAus("quellenworker",
+    () => arbeitsfenster.fuehreAus({ ganztags: true, adminAuftrag,
     vorAdminReservierung: adminAuftrag ? () => wiederaufnahme.pruefeLive(adminAuftrag, bindung) : null,
     // Die Plankorrektur nutzt denselben Slot und dieselben Grenzen wie die
     // Automatik. Die Lesefreigabe wird innerhalb der vorhandenen Lease geprüft.
@@ -130,7 +132,7 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
       ergebnis.originaltexte = { ok: false, grund: String((error && error.message) || "fehler").slice(0, 120) };
     }
     return ergebnis;
-  } }).then(ergebnis => {
+  } })).then(ergebnis => {
     if (ergebnis.lauftelemetrie?.start === true && ergebnis.lauftelemetrie.ende !== true) {
       wartung.wirkungUnklar("quellenlauf-abschluss");
     }
@@ -139,7 +141,10 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
 }
 
 async function fuehreQuellenfensterAus(lauf, log) {
-  const ergebnis = await lauf();
+  const ergebnis = await betriebsarbeit.fuehreAus("quellenworker", async () => {
+    await raeumeAuf(log);
+    return lauf();
+  });
   log(JSON.stringify({ dienst: "quellenworker", ereignis: "quellenfenster",
     gestartet: Boolean(ergebnis.arbeitsfenster), ok: ergebnis.ok === true,
     laufId: ergebnis.lauf?.laufId, status: ergebnis.lauftelemetrie?.status,
@@ -192,7 +197,6 @@ async function einmal({ signal, jetzt = Date.now, lauf = quellenlauf, log = cons
   return wartung.arbeiten("worker-einmal", async () => {
     if (signal.aborted) throw Error("einmaltest-abgebrochen");
     if (!tagesbetrieb.quellenslot(jetzt())) throw Error("ausserhalb-quellenarbeitsfenster");
-    await raeumeAuf(log);
     const ergebnis = await fuehreQuellenfensterAus(lauf, log);
     return Boolean(ergebnis.arbeitsfenster && ergebnis.ok === true && ergebnis.lauf?.laufId
       && ergebnis.lauftelemetrie?.ende === true && ergebnis.lauftelemetrie?.status === "success"
@@ -218,7 +222,6 @@ async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = co
       letzterTermin = termin;
       let ergebnis;
       try {
-        await raeumeAuf(log);
         ergebnis = await fuehreQuellenfensterAus(lauf, log);
       } catch (error) {
         const fehlerklasse = ["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]
@@ -234,23 +237,22 @@ async function betreibe({ signal, jetzt = Date.now, lauf = quellenlauf, log = co
       }
     }
     // Automatische Speicherbereinigung: default AUS (HELMUT_RETENTION_AUTO +
-    // HELMUT_RETENTION_EXECUTE), nur im Nachtfenster, nie während eines
-    // Quellen-Slots. Ein Lauf darf höchstens 60 s arbeiten und setzt im
-    // nächsten Tick idempotent fort; erst fertige oder fehlgeschlagene Tage
-    // gelten als erledigt.
+    // HELMUT_RETENTION_EXECUTE), nur 10–12 Berlin und nie während eines
+    // Quellen-Slots. Die DB reserviert den Tag dauerhaft und begrenzt auf eine
+    // Telemetriezeile. Ein unklarer Ausgang wird lokal nicht wiederholt.
     const jetztRetention = jetzt();
     const retentionFenster = require("./lib/helmut/retention").retentionFenster(jetztRetention, process.env);
     if (!signal.aborted && retentionFenster.aktiv && retentionFenster.tag !== letzterRetentionTag
         && !tagesbetrieb.quellenslot(jetztRetention)) {
       try {
-        // Zeitbudget endet am frühsten von: 60 s, Nachtfensterende (04:00 Berlin)
+        // Zeitbudget endet am frühsten von: 5 s, Fensterende (12:00 Berlin)
         // und nächstem Quellen-Slot (15-Minuten-Raster) mit 1 s Sicherheitsabstand.
         const slotMs = 15 * 60 * 1000;
         const naechsterSlot = (Math.floor(jetztRetention / slotMs) + 1) * slotMs;
         const slotEnde = naechsterSlot - 1000;
         const fensterEnde = Number.isFinite(retentionFenster.endeMs)
           ? retentionFenster.endeMs : Infinity;
-        const deadlineMs = Math.min(jetztRetention + 60000, fensterEnde, slotEnde);
+        const deadlineMs = Math.min(jetztRetention + 5000, fensterEnde, slotEnde);
         if (deadlineMs > jetztRetention) {
           const r = await retention({
             jetztMs: jetztRetention,
@@ -320,7 +322,8 @@ async function betreibeKostenabgleich(env = process.env) {
       return null;
     }
     if (aktionen.length === 0) return null;
-    const ergebnis = await betriebskostenAbgleich.wendeAn({ mutateAuthStore }, aktionen);
+    const ergebnis = await betriebsarbeit.fuehreAus("quellenworker",
+      () => betriebskostenAbgleich.wendeAn({ mutateAuthStore }, aktionen));
     console.log(JSON.stringify({ dienst: "quellenworker", ereignis: "kostenabgleich",
       abrechnen: ergebnis.abgerechnet, ungeklaert: ergebnis.ungeklaert }));
     return ergebnis;

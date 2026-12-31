@@ -7,6 +7,7 @@ const pipeline = require("../lib/helmut/scalable-pipeline");
 const storage = require("../lib/helmut/storage");
 const worker = require("../lib/helmut/worker-betrieb");
 const { runCronUeberWarteschlange } = require("../lib/helmut/quellen-warteschlangenlauf");
+const betriebsarbeit = require("../lib/helmut/betriebsarbeit");
 const { verarbeiteWecksignal } = require("../lib/helmut/queue-verbraucher");
 const lambda = require("../lib/helmut/lambda-verbraucher");
 
@@ -35,8 +36,12 @@ async function laufquittung(t, bilanz, verfuegbar = true, neuGeplant = false, op
   t.mock.method(worker, "durchlauf", async () => ({ ...bilanz,
     ...(optionen.blobSpiegel ? { blobSpiegel: optionen.blobSpiegel } : {}),
     bilanzen: [{ ...bilanz, verfuegbar }] }));
-  const ergebnis = await runCronUeberWarteschlange("crawl", { arbeitsfenster: optionen.arbeitsfenster || {},
-    planreparatur: optionen.planreparatur });
+  const ausfuehren = () => runCronUeberWarteschlange(optionen.cronName || "crawl", {
+    arbeitsfenster: optionen.arbeitsfenster || {}, planreparatur: optionen.planreparatur
+  });
+  const ergebnis = optionen.markerRequest
+    ? await betriebsarbeit.fuehreAus(optionen.arbeitsweg, ausfuehren, { request: optionen.markerRequest })
+    : await ausfuehren();
   assert.equal(quittungen.length, optionen.planreparatur && !ergebnis.lauftelemetrie.start ? 1 : 2);
   if (quittungen.length === 1) return { ergebnis, abschluss: null };
   assert.equal(quittungen[1].status, ergebnis.lauftelemetrie.status);
@@ -58,6 +63,33 @@ test("Bestätigte Vertagung zählt und ergibt success", async t => {
   assert.equal(ergebnis.ok, true);
   assert.equal(abschluss.status, "success");
   assert.equal(abschluss.deferred, 1);
+});
+
+test("Quellenworker und Legacy lösen den Arbeitsmarker erst nach bestätigter Endquittung", async t => {
+  for (const [arbeitsweg, cronName] of [["quellenworker", "crawl"], ["legacy-cron", "pipeline"]]) {
+    for (const endeOk of [false, true]) {
+      await t.test(`${arbeitsweg}, Ende ${endeOk ? "bestätigt" : "unbekannt"}`, async unter => {
+        const rpc = [];
+        const { ergebnis } = await laufquittung(unter, { reserviert: 1, erledigt: 1 }, true, false, {
+          arbeitsweg, cronName,
+          schreibeQuittung: async eintrag => {
+            if (eintrag.status === "running") return { ok: false };
+            if (!endeOk) throw Error("synthetische Speicherstörung");
+            return { ok: true };
+          },
+          markerRequest: async pfad => {
+            rpc.push(pfad.split("/").at(-1));
+            if (pfad.endsWith("_beende")) return true;
+            return [{ kennung: id, token: "123e4567-e89b-42d3-a456-426614174001" }];
+          }
+        });
+        assert.equal(ergebnis.lauftelemetrie.ende, endeOk);
+        assert.deepEqual(rpc, endeOk
+          ? ["helmut_betriebsarbeit_beginne", "helmut_betriebsarbeit_beende"]
+          : ["helmut_betriebsarbeit_beginne"]);
+      });
+    }
+  }
 });
 
 test("Archiv-Lesestörung erlaubt nur vollständig quittierter Arbeit ein Folgetakt", async t => {

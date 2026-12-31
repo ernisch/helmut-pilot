@@ -115,8 +115,7 @@ jobs:
           set -euo pipefail
           test "$PRUEFMANDAT" = ohne
           tools="$RUNNER_TEMP/quellenpruefstand-werkzeuge"
-          mkdir -p "$tools/db-uhr" "$RUNNER_TEMP/quellenpruefstand"
-          chmod 0755 "$tools/db-uhr"
+          mkdir -p "$tools" "$RUNNER_TEMP/quellenpruefstand"
           if ! command -v psql >/dev/null; then
             sudo -n apt-get update -qq
             sudo -n apt-get install -y -qq --no-install-recommends postgresql-client
@@ -139,20 +138,30 @@ jobs:
           docker_local=(docker --host=unix:///var/run/docker.sock)
           container="helmut-quellenpruefstand-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           tools="$RUNNER_TEMP/quellenpruefstand-werkzeuge"
-          clock="$tools/db-uhr/zeit"
           faketime="$tools/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1"
           test -f "$faketime"
+          mkdir -p .helmut-lokal
+          clock_dir="$(mktemp -d "$(pwd -P)/.helmut-lokal/ci-db-uhr.XXXXXXXX")"
+          clock="$clock_dir/zeit"
+          cleanup() {
+            if "${docker_local[@]}" inspect "$container" >/dev/null 2>&1; then
+              "${docker_local[@]}" rm -fv "$container" >/dev/null
+            fi
+            rm -f -- "$clock" "$clock.tmp"
+            rmdir -- "$clock_dir"
+          }
+          trap cleanup EXIT
+          chmod 0755 "$clock_dir"
           printf '%s\n' '2026-01-01 00:00:00' > "$clock"
           chmod 0644 "$clock"
           # Init und Server laufen unter derselben UID wie libfaketime.
           "${docker_local[@]}" run -d --pull never --network none --user postgres --name "$container" \
             --mount "type=bind,src=$faketime,dst=/libfaketime.so.1,readonly" \
-            --mount "type=bind,src=$tools/db-uhr,dst=/helmut-uhr,readonly" \
+            --mount "type=bind,src=$clock_dir,dst=/helmut-uhr,readonly" \
             -e POSTGRES_HOST_AUTH_METHOD=trust -e TZ=UTC -e LD_PRELOAD=/libfaketime.so.1 \
             -e FAKETIME_TIMESTAMP_FILE=/helmut-uhr/zeit -e FAKETIME_NO_CACHE=1 \
             -e FAKETIME_DONT_FAKE_MONOTONIC=1 -e FAKETIME_DONT_FAKE_STAT=1 "$W15_IMAGE_ID" \
             postgres -c max_connections=60 -c superuser_reserved_connections=3
-          trap '"${docker_local[@]}" rm -fv "$container" >/dev/null' EXIT
           for attempt in {1..30}; do
             if [[ "$("${docker_local[@]}" inspect --format '{{.State.Running}}' "$container")" != true ]]; then
               "${docker_local[@]}" logs --tail 40 "$container"
@@ -187,7 +196,7 @@ jobs:
           sudo -n -- nsenter --target "$pg_pid" --net -- \
             setpriv --reuid "$(id -u)" --regid "$(id -g nobody)" --clear-groups --no-new-privs \
             env -i PATH="$PATH" TZ=UTC GITHUB_RUN_ID="$GITHUB_RUN_ID" \
-            GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_SHA="$HELMUT_QUELLEN_PRUEFKOPF" \
+            GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_SHA="$HELMUT_QUELLEN_PRUEFKOPF" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
             HELMUT_TEST_PG_HOST=127.0.0.1 HELMUT_TEST_PG_PORT=5432 HELMUT_TEST_PG_USER=postgres \
             HELMUT_TEST_POSTGREST_BIN="$W15_POSTGREST_SOURCE" HELMUT_QUELLEN_DB_UHR="$clock" \
             HELMUT_QUELLEN_PRUEFBERICHT="$RUNNER_TEMP/quellenpruefstand/bericht" bash -c '
@@ -197,6 +206,15 @@ jobs:
               test -z "$(ip -6 route show default)"
               test ! -w /var/run/docker.sock
               echo "Isolation bestätigt: nur Loopback, keine externe Route, kein Dockerzugriff"
+              case "$GITHUB_EVENT_NAME" in
+                pull_request|push)
+                  HELMUT_TEST_RETENTION_UHR="$HELMUT_QUELLEN_DB_UHR" \
+                    node scripts/lokal.js scripts/retention-telemetrie-datenbank-test.js | tee "${HELMUT_QUELLEN_PRUEFBERICHT%/*}/telemetrie-retention.txt"
+                  grep -Fxq "PASS 15  FAIL 0" "${HELMUT_QUELLEN_PRUEFBERICHT%/*}/telemetrie-retention.txt"
+                  ;;
+                workflow_dispatch) ;;
+                *) exit 1 ;;
+              esac
               node scripts/lokal.js scripts/artikel-warteschlange-datenbank-test.js
               exec node scripts/lokal.js -- node scripts/quellen-entwicklungspruefung.js "$1" "$2" "$3"
             ' offline "$PRUEFQUELLE" "$PRUEFMANDAT" "$PRUEFVARIANTE"

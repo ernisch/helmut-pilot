@@ -140,6 +140,7 @@ const DENYLIST = new Set([
   "lage-quellen-rest-datenbank-test.js", // separater isolierter REST Nachweis; fehlende Umgebung ist kein PASS
   "retention-datenbank-test.js", // eigener fail-closed PostgreSQL-Schritt im Required-Check (HELMUT_REQUIRE_PG=1; Schutz, Batches, Rollback, Abschluss-RPC)
   "retention-konkurrenz-datenbank-test.js", // eigener fail-closed Mehrsitzungsschritt im Required-Check (HELMUT_REQUIRE_PG=1; vollständiges Schema/service_role)
+  "retention-telemetrie-datenbank-test.js", // Pflicht-Morgen mit isoliertem PostgreSQL, kontrollierter DB-Uhr und echtem Restore
   "ko-abschluss-datenbank-test.js", // eigener fail-closed PostgreSQL-Schritt im Required-Check (HELMUT_REQUIRE_PG=1; Schutzfälle, Batches, Rollback, Rechte)
   "ko-wiedereroeffnung-datenbank-test.js", // echter PostgreSQL-Mehrsitzungsnachweis im bestehenden KO-Pflichtschritt
   "auth-store-cas-datenbank-test.js", // historischer Mengenlauf mit PostgreSQL + PostgREST

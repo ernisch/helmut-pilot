@@ -162,14 +162,14 @@ check("Automation default AUS", retentionAutoEnabled() === false
 check("Execute allein aktiviert keine Automation", retentionAutoEnabled({ HELMUT_RETENTION_EXECUTE: "on" }) === false);
 check("Auto ohne Execute bleibt aus", retentionAutoEnabled({ HELMUT_RETENTION_AUTO: "on" }) === false);
 const autoEnv = { HELMUT_RETENTION_AUTO: "on", HELMUT_RETENTION_EXECUTE: "on" };
-check("Nachtfenster 02:00 Berlin aktiv", retentionFenster(Date.UTC(2026, 11, 25, 1, 0), autoEnv).aktiv === true);
-check("Nachtfenster endet 04:00 Berlin (03:00 UTC im Winter)",
-  retentionFenster(Date.UTC(2026, 11, 25, 1, 0), autoEnv).endeMs === Date.UTC(2026, 11, 25, 3, 0));
+check("Winter: vor 10:00 Berlin gesperrt", retentionFenster(Date.UTC(2026, 11, 25, 8, 59, 59), autoEnv).aktiv === false);
+check("Winter: 10:00 Berlin beginnt bei 09:00 UTC", retentionFenster(Date.UTC(2026, 11, 25, 9), autoEnv).aktiv === true);
+check("Winter: ab 12:00 Berlin gesperrt", retentionFenster(Date.UTC(2026, 11, 25, 11), autoEnv).aktiv === false);
 check("Morgenfenster 07:00 Berlin aus", retentionFenster(Date.UTC(2026, 11, 25, 6, 0), autoEnv).aktiv === false);
-check("Sommerzeit 02:00 Berlin aktiv", retentionFenster(Date.UTC(2026, 6, 15, 0, 0), autoEnv).aktiv === true);
-check("Sommerzeit Nachtfenster endet 04:00 Berlin (02:00 UTC)",
-  retentionFenster(Date.UTC(2026, 6, 15, 0, 0), autoEnv).endeMs === Date.UTC(2026, 6, 15, 2, 0));
-check("Tageskennung Berlin", retentionFenster(Date.UTC(2026, 11, 25, 1, 0), autoEnv).tag === "2026-12-25");
+check("Sommer: 10:00 Berlin beginnt bei 08:00 UTC", retentionFenster(Date.UTC(2026, 6, 15, 8), autoEnv).aktiv === true);
+check("Sommer: 12:00 Berlin entspricht 10:00 UTC",
+  retentionFenster(Date.UTC(2026, 6, 15, 8), autoEnv).endeMs === Date.UTC(2026, 6, 15, 10));
+check("Tageskennung Berlin", retentionFenster(Date.UTC(2026, 11, 24, 23, 1), autoEnv).tag === "2026-12-25");
 check("ageDays korrekt", Math.round(ageDays(daysAgo(30), NOW)) === 30);
 
 console.log(`\n${passed}/${passed + failed} Retention-Assertions erfolgreich.`);

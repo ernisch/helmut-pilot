@@ -271,6 +271,7 @@ class Release:
 
     # --- app ------------------------------------------------------------
     def probe(self, release, commit):
+        self.deploy.close_retention()
         point(CANDIDATE, release)
         try:
             # restart, nicht start: Eine nach Abbruch noch laufende alte Prüfeinheit
@@ -318,10 +319,44 @@ class Release:
         # An interrupted switch may have left the incumbent untouched. A repeated
         # recovery does not restart a healthy previous release again.
         if not (self.current(APP) == previous and self.healthy(previous)):
+            self.deploy.close_retention()
             self.restart_app(previous)
         self.deploy.record("app-failed", {"commit": target, "reason": "rollback"})
         self.deploy.forget("app-pending")
         print(f"App-Rückweg bestätigt: {previous}. Release {target} zurückgestellt.", flush=True)
+
+    def retention_observation(self, revision, image, project):
+        if (self.deploy.read("pending") or self.deploy.read("app-pending")
+                or unit(PROBE)["state"] not in ("inactive", "failed") or briefing_busy()
+                or self.current(APP) != revision
+                or self.deploy.changed(worker.RETENTION_ADMISSION, revision, *worker.RETENTION_ADMISSION_FILES)
+                or not self.healthy(revision)):
+            return None
+        identities = {}
+        for name in APP_SERVICES:
+            current = unit(name)
+            invocation = command("systemctl", "show", name, "--property=InvocationID", "--value").stdout.strip()
+            if (not runs_release(name, APP.store / revision) or unit(name) != current
+                    or not re.fullmatch(r"[0-9a-f]{32}", invocation)):
+                return None
+            entries = Path(f"/proc/{current['pid']}/environ").read_bytes().split(b"\0")
+            flags = [entry.decode() for entry in entries
+                     if entry.partition(b"=")[0] in tuple(key.encode() for key in worker.RETENTION_ENV)]
+            if not worker.retention_environment_ok(flags, project):
+                return None
+            identities[name] = [current, invocation]
+        current = worker.container()
+        if (not current or current["state"] != "running" or current["commit"] != revision
+                or current["image"] != image or not worker.CONTAINER_ID.fullmatch(current["id"])
+                or not current["started"]):
+            return None
+        filter_keys = " ".join(f'(eq $key "{key}")' for key in worker.RETENTION_ENV)
+        env_filter = ('{{range .Config.Env}}{{ $key := index (split . "=") 0 }}'
+                      + "{{if or " + filter_keys + "}}{{println .}}{{end}}{{end}}")
+        flags = command("docker", "inspect", "--format", env_filter, current["id"]).stdout.splitlines()
+        if not worker.retention_environment_ok(flags, project):
+            return None
+        return [identities, current]
 
     # --- website --------------------------------------------------------
     def verify_website(self, commit):
@@ -348,6 +383,8 @@ class Release:
 
     # --- switching ------------------------------------------------------
     def switch(self, component, previous, target):
+        if component is APP:
+            self.deploy.close_retention()
         pending = {"previous": previous, "target": target}
         self.deploy.record(f"{component.name}-pending", pending)
         try:
@@ -413,6 +450,7 @@ class Release:
             return
 
         ready, errors = [], []
+        deferred = None
         for component, previous in todo:
             release = self.prepare(component, target)
             if component is APP:
@@ -420,6 +458,9 @@ class Release:
                     raise DeployError("Protokoll-App erfordert die separate Wartungs-Ersteinführung")
                 try:
                     self.probe(release, target)
+                except worker.RetentionDeferred as error:
+                    deferred = error
+                    continue
                 except DeployError as error:
                     self.deploy.record("app-failed", {"commit": target, "reason": "probe"})
                     errors.append(str(error))
@@ -444,10 +485,14 @@ class Release:
                     print(f"Wechsel auf {target} vertagt. Updatefenster geschlossen.", flush=True)
                     break
                 self.switch(component, previous, target)
+            except worker.RetentionDeferred as error:
+                deferred = error
             except DeployError as error:
                 errors.append(str(error))
         if errors:
             raise DeployError("; ".join(errors))
+        if deferred is not None:
+            raise deferred
 
 
 class StartFailed(DeployError):
@@ -1398,6 +1443,9 @@ def stage(label, run):
     try:
         run()
         return True
+    except worker.RetentionDeferred as error:
+        print(f"{label} vertagt: {error}", flush=True)
+        return None
     except DeployError as error:
         print(f"{label}: {error}", file=sys.stderr, flush=True)
     except (OSError, ValueError, KeyError, TypeError):
@@ -1407,18 +1455,22 @@ def stage(label, run):
 
 def main(args=()):
     args = tuple(args)
+    disarm = args == ("--retention-sperren",)
     bootstrap = (len(args) == 2 and args[0] in
                  ("--wartung-erststart-sperren", "--wartung-erststart-bestaetigen")
                  and worker.SHA.fullmatch(args[1]))
     abort = (len(args) == 4 and args[0] == "--wartung-erststart-abbrechen" and worker.SHA.fullmatch(args[1])
              and args[2] == "--ruhebeleg" and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}", args[3]))
-    if args and args != ("--wartung-vorbereiten",) and not bootstrap and not abort:
+    if args and args != ("--wartung-vorbereiten",) and not bootstrap and not abort and not disarm:
         print("Unbekannter Aufruf für den Release-Updater (Erststart-Abbruch verlangt --ruhebeleg)", file=sys.stderr)
         return 2
     try:
         with (STATE / "deploy.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            deployment = worker.Deployment(STATE, proof=worker.WORKER_PROOF)
+            retention = worker.RetentionGate()
+            if disarm:
+                return 0 if stage("Telemetrie-Sperre", retention.disarm) else 1
+            deployment = worker.Deployment(STATE, proof=worker.WORKER_PROOF, retention=retention)
             release = Release(deployment)
             if abort:
                 return 0 if stage("Wartungs-Erststart-Abbruch", lambda: MaintenanceRelease(release).abort_bootstrap(
@@ -1442,9 +1494,12 @@ def main(args=()):
                     ok = stage("Website-Update", lambda: release.run(components=(WEBSITE,))) and ok
                     stage("GitHub-Status", lambda: report(release))
             else:
-                ok = stage("Worker-Update", deployment.run)
-                ok = stage("Release-Update", release.run) and ok
+                worker_status = stage("Worker-Update", deployment.run)
+                release_status = stage("Release-Update", release.run)
                 stage("GitHub-Status", lambda: report(release))
+                if worker_status is True and release_status is True and 10 <= dt.datetime.now(worker.BERLIN).hour < 12:
+                    return 0 if stage("Telemetrie-Bereinigung", lambda: retention.run(release.retention_observation)) else 1
+                ok = worker_status is not False and release_status is not False
     except BlockingIOError:
         print("HELMUT-Update läuft bereits", flush=True)
         return 1 if args else 0

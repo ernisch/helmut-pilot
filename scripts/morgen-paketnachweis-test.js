@@ -89,10 +89,14 @@ async function run(profiles = [profile], options = {}) {
   };
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
   const context = vm.createContext({
+    betriebsarbeit: require("../lib/helmut/betriebsarbeit"),
     require: createRequire(serverPath), Date: Clock, console: { log() {}, warn() {}, error() {} },
     releaseWartung: require("../lib/helmut/release-wartung"),
     request: {}, response: {}, url: new URL("http://localhost/api/cron/morning-briefing" + (options.query || "")),
-    authorizeCron: () => true, handleAsync: (_r, fn) => fn(), storageModul: st,
+    authorizeCron: () => true, handleAsync: (_r, fn, weg) => {
+      assert.equal(weg, "ausgabe");
+      return fn();
+    }, storageModul: st,
     koScanLimit: 500, listKnowledgeObjects: async () => assert.fail("Kandidatenbau ist hier ersetzt"),
     briefingFrische: { ...require("../lib/helmut/briefing-frische"), vertragAktiv: () => options.contract !== false }, briefingLauf: L,
     quellenTagesbetrieb: require("../lib/helmut/quellen-tagesbetrieb"),

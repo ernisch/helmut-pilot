@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location("worker_deploy", Path(__file__).with_name("worker-deploy.py"))
 deploy = importlib.util.module_from_spec(spec)
@@ -16,6 +16,7 @@ OLD = "a" * 40
 TARGET = "b" * 40
 OLD_IMAGE = "sha256:" + "c" * 64
 NEW_IMAGE = "sha256:" + "d" * 64
+PROJECT = "f" * 20
 CURRENT = {"id": "old-container", "state": "running", "restarts": 0, "commit": OLD, "image": OLD_IMAGE}
 READY = f'{{"dienst":"quellenworker","ereignis":"bereit","ort":"hetzner-de","commit":"{TARGET}"}}'
 COMPOSE = ("docker", "compose")
@@ -65,6 +66,58 @@ class ApprovalTest(unittest.TestCase):
         self.assertIsNone(deploy.regular_run(run.replace('"quittungGespeichert":true', '"quittungGespeichert":false')))
 
 
+class RetentionGateTest(unittest.TestCase):
+    def setUp(self):
+        area = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(deploy, "RETENTION_AUTH", area))
+        self.gate = deploy.RetentionGate()
+        self.path = area / "release.json"
+        (area / "project").write_text(PROJECT)
+        self.path.write_text(json.dumps({"revision": TARGET, "workerImage": NEW_IMAGE, "scopeProof": "e" * 64}))
+        self.enterContext(patch.object(self.gate, "protected", side_effect=lambda path: path.resolve(strict=True)))
+        self.sql = self.enterContext(patch.object(self.gate, "sql"))
+
+    def test_exact_repeat_observation_is_required(self):
+        token = "12340000-0000-4000-8000-000000000001"
+        self.sql.side_effect = [f"reserviert|{token}", "geloescht|1"]
+        with patch.object(self.gate, "close") as close:
+            self.gate.run(lambda revision, image, project: [revision, image, project, "beide Starts und Container"])
+        reserve, execute = (call.args[0] for call in self.sql.call_args_list)
+        parts = reserve.split("'")
+        self.assertEqual(parts[1], TARGET)
+        self.assertRegex(parts[3], r"^[0-9a-f]{64}$")
+        self.assertIn(f"'{token}','{TARGET}','{parts[3]}'", execute)
+        close.assert_not_called()
+
+    def test_mixed_old_missing_or_interrupted_observation_leaves_no_execution(self):
+        self.gate.run(lambda *_: None)
+        self.sql.assert_not_called()
+        self.sql.side_effect = ["reserviert|12340000-0000-4000-8000-000000000001", "t"]
+        observations = iter(["zuerst erwartete Instanzen", "nach Neustart andere Instanz"])
+        self.gate.run(lambda *_: next(observations))
+        self.assertEqual(len(self.sql.call_args_list), 2)
+        self.assertIn("deploy_sperren", self.sql.call_args_list[-1].args[0])
+
+    def test_revocation_requires_exact_result(self):
+        self.sql.return_value = "f"
+        with self.assertRaisesRegex(deploy.DeployError, "nicht bestätigt"):
+            self.gate.disarm()
+        self.assertTrue(self.path.is_file())
+        self.sql.return_value = "t"
+        self.gate.disarm()
+        self.assertFalse(self.path.exists())
+        self.gate.run(lambda *_: self.fail("Ohne Freigabedatei darf keine Beobachtung beginnen"))
+        self.assertEqual(self.sql.call_count, 2)
+
+    def test_only_same_project_and_known_off_flags_confirm_admission(self):
+        env = ["HELMUT_STORAGE_BACKEND=supabase", f"SUPABASE_URL=https://{PROJECT}.supabase.co"]
+        self.assertTrue(deploy.retention_environment_ok(env, PROJECT))
+        self.assertFalse(deploy.retention_environment_ok(env, "a" * 20))
+        self.assertFalse(deploy.retention_environment_ok(env + ["HELMUT_RETENTION_AUTO=ja"], PROJECT))
+        self.assertFalse(deploy.retention_environment_ok(env + ["HELMUT_LOKALER_SCHUTZ=aktiv"], PROJECT))
+        self.assertFalse(deploy.retention_environment_ok(env + env, PROJECT))
+
+
 class DeploymentTest(unittest.TestCase):
     def setUp(self):
         temporary = self.enterContext(tempfile.TemporaryDirectory())
@@ -93,6 +146,26 @@ class DeploymentTest(unittest.TestCase):
         self.assertIsNone(self.worker.read("pending"))
         self.assertIsNone(self.worker.read("failed"))
         self.assertEqual(self.approval.call_count, 2)
+
+    def test_unconfirmed_database_gate_prevents_worker_probe_and_recreate(self):
+        with patch.object(self.worker, "close_retention", create=True,
+                          side_effect=deploy.DeployError("Sperre unbekannt")):
+            with self.assertRaisesRegex(deploy.DeployError, "Sperre unbekannt"):
+                self.worker.run()
+        self.assertFalse(any("up" in call.args or "run" in call.args for call in self.cmd.call_args_list))
+        self.assertIsNone(self.worker.read("pending"))
+
+    def test_db_contention_before_worker_recreate_leaves_no_failed_candidate(self):
+        self.worker.retention = Mock()
+        self.worker.retention.close.side_effect = [None, deploy.DeployError("Sperre unbekannt"), None, None]
+        with self.assertRaises(deploy.DeployError):
+            self.worker.run()
+        self.assertIsNone(self.worker.read("failed"))
+        self.assertIsNone(self.worker.read("pending"))
+        self.assertFalse(any("up" in call.args for call in self.cmd.call_args_list))
+        self.worker.run()
+        self.assertEqual(self.worker.read("awaiting-run"), {"commit": TARGET})
+        self.assertEqual(self.worker.retention.close.call_count, 4)
 
     def test_active_proof_follows_container_not_app_target(self):
         self.worker.proof = self.worker.state / "active.json"
@@ -179,6 +252,23 @@ class DeploymentTest(unittest.TestCase):
         self.cmd.reset_mock()
         self.worker.run()
         self.cmd.assert_not_called()
+
+    def test_real_worker_failure_keeps_journal_until_rollback_fence_is_confirmed(self):
+        candidate = dict(CURRENT, id="candidate", image=NEW_IMAGE, commit=TARGET)
+        self.old.side_effect = [CURRENT, CURRENT, candidate, candidate]
+        self.images.side_effect = [NEW_IMAGE, OLD_IMAGE, OLD_IMAGE]
+        self.started.side_effect = [deploy.DeployError("Startfehler"), CURRENT]
+        self.worker.retention = Mock()
+        self.worker.retention.close.side_effect = [None, None, deploy.DeployError("Sperre unbekannt"), None]
+        with self.assertRaises(deploy.RetentionDeferred):
+            self.worker.run()
+        self.assertIsNone(self.worker.read("failed"))
+        self.assertEqual(self.worker.read("pending")["target"], TARGET)
+        self.assertEqual(sum("up" in call.args for call in self.cmd.call_args_list), 1)
+        self.worker.run()
+        self.assertIsNone(self.worker.read("pending"))
+        self.assertEqual(self.worker.read("failed"), {"commit": TARGET})
+        self.assertEqual([call.args[0] for call in self.started.call_args_list], [TARGET, OLD])
 
     def test_documentation_after_rollback_does_not_restart_failed_worker(self):
         failed = "e" * 40

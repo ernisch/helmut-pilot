@@ -6,6 +6,7 @@ const path = require("path");
 
 loadLocalEnv();
 
+const betriebsarbeit = require("./lib/helmut/betriebsarbeit");
 const { profileCompleteness } = require("./lib/helmut/config");
 const tenantContext = require("./lib/helmut/tenant-context");
 const { validateProfile } = require("./lib/helmut/profile-validation");
@@ -215,9 +216,11 @@ async function handleRequest(request, response) {
     return handleJson(request, response, async body => {
       const A = require("./lib/helmut/quellen-adminstart");
       if (!A.auftragGueltig(body)) throw accounts.httpError(400, "Ungueltiger Quellenauftrag.");
-      const result = await runQuellenArbeitsfenster("crawl", body, { operator: true });
-      return { ...A.ergebnis(body, result),
-        ...(result.operatorErgaenzung ? { operatorErgaenzung: result.operatorErgaenzung } : {}) };
+      return betriebsarbeit.fuehreAus("legacy-cron", async () => {
+        const result = await runQuellenArbeitsfenster("crawl", body, { operator: true });
+        return { ...A.ergebnis(body, result),
+          ...(result.operatorErgaenzung ? { operatorErgaenzung: result.operatorErgaenzung } : {}) };
+      });
     });
   }
   // Einmalige explizite B055-Freigabe vor jedem Account-/Profil-Vorlauf.
@@ -231,7 +234,7 @@ async function handleRequest(request, response) {
     return handleAsync(response, () => require("./lib/helmut/b055-einzelabschluss").ausfuehren({
       commit: request.headers["x-helmut-production-commit"], commandHash: request.headers["x-helmut-auftrag-hash"],
       confirmation: request.headers["x-helmut-bestaetigung"], config: () => testnachweisKonfiguration(), build: buildV3Briefing
-    }));
+    }), "fachlauf");
   }
   // Betreiberabruf des gespeicherten App-Vertrags vor dem Account-Vorlauf.
   // Kein Kontoseed, Nutzungs-Tracking, Profilrepair oder asynchroner KI-Aufruf.
@@ -306,7 +309,7 @@ async function handleRequest(request, response) {
               aussagenEingabeHash: check.eingabeHash, profilkontextUebergang: check.lageEingabe });
         }
       }
-    }));
+    }), "legacy-cron");
   }
   // Genau eine bereits installierte U-Vorbereitung; kein500er Lauf/Profilzugriff.
   if (url.pathname === "/api/cron/testnachweis-status" && url.searchParams.get("modus") === "synthetik500-u-vorlauf") {
@@ -423,7 +426,7 @@ async function handleRequest(request, response) {
       return handleAsync(response, async () => ({ ok: true, uebersprungen: true, grund: "arbeitsfenster-aus" }));
     }
     return handleAsync(response, () => runQuellenArbeitsfenster(url.pathname.endsWith("pipeline") ? "pipeline" : "crawl", null,
-      { ganztags: url.pathname === "/api/cron/crawl" && url.searchParams.get("betrieb") === quellenTagesbetrieb.MODUS }));
+      { ganztags: url.pathname === "/api/cron/crawl" && url.searchParams.get("betrieb") === quellenTagesbetrieb.MODUS }), "legacy-cron");
   }
 
   if (await serveOriginalAdministration(request, response, url)) return;
@@ -721,8 +724,8 @@ async function handleRequest(request, response) {
       if (!adminstart.auftragGueltig(body)) throw accounts.httpError(400, "Ungueltiger Quellenauftrag.");
       // Unerwartete Fehler behalten den bestehenden respondError/recordSystemError-
       // Kanal. Der Client behandelt die unbestaetigte Mutation als unbekannt.
-      const result = await runQuellenArbeitsfenster("crawl", body);
-      return adminstart.ergebnis(body, result);
+      return betriebsarbeit.fuehreAus("legacy-cron", async () =>
+        adminstart.ergebnis(body, await runQuellenArbeitsfenster("crawl", body)));
     });
   }
 
@@ -922,7 +925,7 @@ async function handleRequest(request, response) {
       // Betreiber-Override: wer den 10-min-Frischeschutz bewusst umgeht, umgeht
       // auch den Google-Cooldown/Abstands-Schutz (Google-News-Härtung).
       return runSourceCrawl(politicianId, { force: forced });
-    });
+    }, "legacy-cron");
   }
 
   if (url.pathname === "/api/pipeline/run") {
@@ -946,7 +949,7 @@ async function handleRequest(request, response) {
       // Gleiche Grenze wie die Crons; runSourceCrawl ist intern selbst budgetiert.
       return withTimeout(runSourceCrawl(politicianId, { force: forcedPipeline }), 280000, "pipeline-run")
         .catch((error) => ({ ok: false, bounded: true, reason: "pipeline-run-timeout", error: error && error.message }));
-    });
+    }, "legacy-cron");
   }
 
   // C11c: Buero-Engine (C9) — KI-Kommunikations-Output pro Vorgang + Kanal generieren.
@@ -968,7 +971,8 @@ async function handleRequest(request, response) {
         return { skipped: true, reason: isOfficeEnabled() ? "ko-not-ready" : "office-disabled" };
       }
       const ko = await getKnowledgeObjectByVorgang(vorgangId);
-      return generateOfficeOutput(userId, vorgangId, outputType, ko);
+      return betriebsarbeit.fuehreAus("buero", () => generateOfficeOutput(userId, vorgangId, outputType, ko),
+        { abschluss: result => result?.reason !== "ai-error" });
     });
   }
 
@@ -983,7 +987,7 @@ async function handleRequest(request, response) {
         };
       }
       return runLageCheck(politicianId);
-    });
+    }, "fachlauf");
   }
 
   // Derselbe gespeicherte Lage-Stand wie beim Appstart. GET erzeugt keine KI.
@@ -1282,7 +1286,9 @@ async function handleRequest(request, response) {
         learningProfile: buildLearningProfile(interactions),
         office: body.office === true
       });
-      const result = await (scoped ? op03Runtime.withApprovedOffice(politicianId, recheckOffice, generate) : generate());
+      const result = await betriebsarbeit.fuehreAus("buero",
+        () => scoped ? op03Runtime.withApprovedOffice(politicianId, recheckOffice, generate) : generate(),
+        { abschluss: ausgang => ausgang?.fallbackReason !== "ki-fehler" });
       if (scoped && (result.fallbackReason === "op03-buero-beleg-geaendert"
         || result.aiEnabled && !await recheckOffice())) return anlassFehlt();
       return body.office === true ? { ...result, bueroQuellenbindung: decision.bueroQuellenbindung } : result;
@@ -1322,7 +1328,7 @@ async function handleRequest(request, response) {
       }), { runId: laufId, cronName: "crawl", deadlineAt: t0 + 290000 });
       console.log(`[cron/crawl] ${Date.now() - t0}ms tenants=${result && result.tenants} bounded=${Boolean(result && result.bounded)} lauf=${laufId}`);
       return result;
-    });
+    }, "legacy-cron");
   }
 
   if (url.pathname === "/api/cron/morning-briefing") {
@@ -1642,7 +1648,7 @@ async function handleRequest(request, response) {
           // nutzt sie jetzt die verbleibende Slotzeit bis 290 s mit eigener Lese-/Schreibreserve.
           deadlineAt: t0 + 290000, maxReadMs: 25000, maxWriteMs: 5000
         }) : antwort;
-    });
+    }, "ausgabe");
   }
 
   if (url.pathname === "/api/cron/pipeline") {
@@ -1669,7 +1675,7 @@ async function handleRequest(request, response) {
       }), { runId: laufId, cronName: "pipeline", deadlineAt: t0 + 290000 });
       console.log(`[cron/pipeline] ${Date.now() - t0}ms tenants=${result && result.tenants} bounded=${Boolean(result && result.bounded)} lauf=${laufId}`);
       return result;
-    });
+    }, "legacy-cron");
   }
 
   // Rein LESENDER Status des letzten Pipeline-Laufs — fuer den GitHub-Actions-
@@ -1857,7 +1863,7 @@ async function handleRequest(request, response) {
           unbestaetigt: versand.unbestaetigt || 0
         }
       };
-    });
+    }, "legacy-cron");
   }
 
   if (url.pathname === "/api/ops/jobqueue") {
@@ -2287,7 +2293,7 @@ async function handleRequest(request, response) {
         });
       console.log(`[cron/lage-check] ${Date.now() - t0}ms tenants=${summary && summary.tenants} bounded=${Boolean(summary && summary.bounded)} lauf=${laufId}`);
       return summary;
-    });
+    }, "legacy-cron");
   }
 
   // Vorwaerm-Lauf: erzeugt das Lage-Briefing pro Profil einmal (generate-if-missing),
@@ -2386,7 +2392,7 @@ async function handleRequest(request, response) {
         results,
         lauftelemetrie: { gespeichert: lageTelemetrie.ok, vollstaendig: lageTelemetrie.vollstaendig, fehler: lageTelemetrie.fehler }
       };
-    });
+    }, "ausgabe");
   }
 
   // ═══ ZWEITER MORGENSLOT (Kapazitaetssprint 2026-08-09) ═══════════════════════════════════
@@ -2430,7 +2436,7 @@ async function handleRequest(request, response) {
         startMs: nachlaufStartMs,
         runId: helmutRunId("briefing-lage-nachlauf", nachlaufStartMs)
       });
-    });
+    }, "legacy-cron");
   }
 
   // Provenienz-Backfill fuer BESTEHENDE Vorgaenge (kein KI-Call). ?secret=CRON_SECRET.
@@ -2440,12 +2446,12 @@ async function handleRequest(request, response) {
     // Review-Fix (Phase 9): Default war ein SCHREIBLAUF per GET (dryRun nur mit
     // ?dryRun=1). Jetzt wie ko-enrichment/presentation: GET = immer Dry-Run,
     // echter Lauf nur per POST (+ Bearer-Secret; hasAdminBypass befreit vom CSRF).
+    const dryRun = request.method !== "POST" || url.searchParams.get("dryRun") === "1";
     return handleAsync(response, async () => {
       const days = Number(url.searchParams.get("days")) || undefined;
       const limit = Number(url.searchParams.get("limit")) || undefined;
-      const dryRun = request.method !== "POST" || url.searchParams.get("dryRun") === "1";
       return { mode: dryRun ? "dry-run (Schreiblauf nur per POST)" : "execute", ...(await backfillProvenance({ days, limit, dryRun })) };
-    });
+    }, dryRun ? undefined : "fachlauf");
   }
 
   // Presentation-Fields-Backfill fuer BESTEHENDE Vorgaenge (manueller Wartungs-Trigger).
@@ -2467,12 +2473,12 @@ async function handleRequest(request, response) {
       response.end(JSON.stringify({ error: "Ausführung nur per POST. GET liefert ausschließlich die Dry-Run-Vorschau." }, null, 2));
       return undefined;
     }
+    const dryRun = !(request.method === "POST" && url.searchParams.get("execute") === "1"); // Default DRY-RUN
     return handleAsync(response, async () => {
       const limit = Number(url.searchParams.get("limit")) || undefined;
-      const dryRun = !(request.method === "POST" && url.searchParams.get("execute") === "1"); // Default DRY-RUN
       const result = await backfillPresentationFields({ dryRun, limit });
       return { ok: !(result && result.skipped), mode: dryRun ? "dry-run" : "execute", result };
-    });
+    }, dryRun ? undefined : "fachlauf");
   }
 
   // C11b: Hintergrund-Understanding fuer als 'pending' vorgemerkte Vorgaenge (C7c+C8).
@@ -2557,7 +2563,7 @@ async function handleRequest(request, response) {
         ok: true, rawDocsLoaded: rawDocs.length, processed, result, recovery,
         lauftelemetrie: { gespeichert: cronTelemetrie.ok, vollstaendig: cronTelemetrie.vollstaendig, fehler: cronTelemetrie.fehler }
       };
-    });
+    }, "legacy-cron");
   }
 
   // ── RÜCKSTANDSSCHLEIFE DES VERSTEHENS (Kapazitätssprint 2026-08-31) ─────────────────
@@ -2698,7 +2704,7 @@ async function handleRequest(request, response) {
         rueckstand: { fenster, laufDeckel: waechter.laufDeckel, budgetBoden: waechter.budgetBoden, erlaubnisse: waechter.erlaubnisse() },
         lauftelemetrie: { gespeichert: rueckstandTelemetrie.ok, vollstaendig: rueckstandTelemetrie.vollstaendig, fehler: rueckstandTelemetrie.fehler }
       };
-    });
+    }, "legacy-cron");
   }
 
   if (url.pathname === "/api/tasks") {
@@ -3260,7 +3266,7 @@ async function handleRequest(request, response) {
       });
       // aiProvider (nur Name, kein Secret) macht sichtbar, ob Azure genutzt wird.
       return { aiProvider: require("./lib/helmut/ai").aiProviderName(), budgetBypassed: bypassBudget && execute, ...result };
-    });
+    }, wantsExecution ? "fachlauf" : undefined);
   }
 
   // Interner Pipeline-Recovery (NUR Admin, ueber die bestehende Admin-SESSION — KEIN
@@ -3443,7 +3449,7 @@ async function handleRequest(request, response) {
         completeVorher: vorher.complete, completeNachher: nachher.complete,
         zusammenfassung: counts
       };
-    });
+    }, "fachlauf");
   }
 
   // AKTION 5: GENAU EIN ausdruecklich freigegebener Vorgang (Einzelvorgang-Weg).
@@ -3469,7 +3475,7 @@ async function handleRequest(request, response) {
         modellaufrufe: dsNum(ergebnis.modellaufrufe)
       })}`);
       return ergebnis;
-    });
+    }, "fachlauf");
   }
 
   // AKTION 4 (NUR LESEN): Pending-Diagnose. Erklaert, WARUM pending-Vorgaenge keine
@@ -5307,7 +5313,10 @@ function withTimeout(promise, maxMs, label = "operation") {
   return Promise.race([
     releaseWartung.verfolge(promise),
     new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`Timeout nach ${maxMs}ms: ${label}`)), maxMs);
+      timer = setTimeout(() => {
+        betriebsarbeit.unklar();
+        reject(new Error(`Timeout nach ${maxMs}ms: ${label}`));
+      }, maxMs);
     })
   ]).finally(() => clearTimeout(timer));
 }
@@ -6791,6 +6800,11 @@ function verfolgeSystemfehler(eintrag) {
 // Beabsichtigte Client-Fehler (error.statusCode < 500) duerfen ihre publicMessage
 // zeigen; alles andere wird zu einem neutralen 500 und landet im System-Fehlerlog.
 function respondError(response, error, context = {}) {
+  if (error?.code === "betriebsarbeit-nicht-begonnen" && !response.headersSent) {
+    response.writeHead(503, jsonHeaders());
+    response.end(JSON.stringify({ ok: false, arbeitsstart: false, grund: "betriebsarbeit-nicht-begonnen" }));
+    return;
+  }
   const status = Number(error && error.statusCode) || 500;
   if (status >= 500) {
     console.error("Server error", error);
@@ -6808,14 +6822,20 @@ function respondError(response, error, context = {}) {
   response.end(JSON.stringify({ error: publicMessage }, null, 2));
 }
 
-function handleAsync(response, handler) {
+function fuehreApiArbeitAus(weg, handler) {
+  if (!weg) return handler();
+  const abschluss = weg === "ausgabe" ? betriebsarbeit.ausgabeAbschluss : undefined;
+  return betriebsarbeit.fuehreAus(weg, handler, { abschluss });
+}
+
+function handleAsync(response, handler, weg) {
   return Promise.resolve()
-    .then(handler)
+    .then(() => fuehreApiArbeitAus(weg, handler))
     .then((payload) => sendJson(response, payload))
     .catch((error) => respondError(response, error));
 }
 
-async function handleJson(request, response, handler) {
+async function handleJson(request, response, handler, weg) {
   // Während der Sitzungs- oder Mandatsauflösung kann der Body bereits
   // abgebrochen sein. Für solche Requests kommt kein weiteres Body-Ereignis.
   if (request.aborted || request.destroyed) return;
@@ -6838,7 +6858,7 @@ async function handleJson(request, response, handler) {
       response.end(JSON.stringify({ error: "Ungültige Anfrage." }));
       return;
     }
-    const result = await handler(payload);
+    const result = await fuehreApiArbeitAus(weg, () => handler(payload));
     if (result !== null) sendJson(response, result);
   } catch (error) {
     respondError(response, error);
@@ -9053,7 +9073,10 @@ function sendMandateSelectionRequired(response, mandates = []) {
 // versucht vermerkt und bleiben deshalb im naechsten Lauf vorn.
 // `HELMUT_CRON_FAIRNESS=off` ist der Rueckweg fuer bisherige Aufrufer.
 // Der Lagepfad verlangt persistenzPflicht und beginnt dann keine Facharbeit.
+// Die aufrufenden Cron-Routen halten den Betriebsmarker schon vor Vorlauf und
+// Mandatswahl, unabhängig von der Fairness-Persistenz.
 async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, runId = null, vorlauf = null, gleichberechtigt = false, persistenzPflicht = false, vorpruefung = null } = {}) {
+  betriebsarbeit.verlangeAufnahme();
   const startedMs = Date.now();
   // R-6: die Laufkennung kommt jetzt von AUSSEN, wenn der Aufrufer sie kennt. Nur so kann
   // ein aeusserer Timeout-Catch (Promise.race, der NIE zurueckkehrt) genau DIESEN Lauf
@@ -9103,6 +9126,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
   const fairnessAn = cronFairness.fairnessEnabled();
   const lauf = await cronFairness.runTenantsFairly({
     cronName, gleichberechtigt, persistenzPflicht, vorpruefung,
+    beiTimeout: betriebsarbeit.unklar,
     // Fairness aus -> exakt die alte alphabetische Reihenfolge (ids.sort()) und kein
     // Zustands-IO. Der Rueckweg ist damit eine Env-Variable, kein Deployment.
     reihenfolge: fairnessAn ? "fair" : "unveraendert",
@@ -9721,7 +9745,7 @@ async function handleDebugRequest(request, response, url) {
         ? await runSourceCrawl(politicianId, { noPaidModel: true })
         : await runSourceCrawl(politicianId);
       return { debug: true, politicianId, noPaidModel, result };
-    });
+    }, "legacy-cron");
   }
 
   // GET /api/debug/briefing?politicianId=test-mdb&vorgangId=test&secret=...

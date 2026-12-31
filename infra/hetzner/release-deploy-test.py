@@ -384,6 +384,68 @@ class ReleaseTest(unittest.TestCase):
         self.assertIsNone(self.deployment.read("app-pending"))
         self.assertTrue((deploy.APP.store / ANCIENT).is_dir(), "Ohne Erfolg wird nichts entfernt")
 
+    def test_rollback_cannot_start_old_code_until_database_gate_closes(self):
+        self.app_release(TARGET)
+        deploy.point(deploy.APP.link, deploy.APP.store / TARGET)
+        for name in deploy.APP_SERVICES:
+            self.host.start(name, deploy.APP.store / TARGET)
+        pending = {"previous": OLD, "target": TARGET}
+        with patch.object(self.deployment, "close_retention", create=True,
+                          side_effect=deploy.DeployError("Sperre unbekannt")):
+            with self.assertRaisesRegex(deploy.DeployError, "Sperre unbekannt"):
+                self.release.rollback_app(pending)
+        self.assertEqual(self.current(deploy.APP), TARGET)
+        self.assertFalse(any(call[:2] == ("systemctl", "restart") for call in self.host.calls))
+        with patch.object(self.deployment, "close_retention") as close:
+            self.release.rollback_app(pending)
+        close.assert_called_once_with()
+        self.assertEqual(self.current(deploy.APP), OLD)
+
+    def assert_app_gate_defers_then_retries(self, *answers):
+        self.deployment.retention = Mock()
+        self.deployment.retention.close.side_effect = answers
+        outcome = deploy.stage("Test-App-Wechsel", self.release.run)
+        self.assertIsNone(self.deployment.read("app-failed"))
+        self.assertIsNone(self.deployment.read("app-pending"))
+        self.assertEqual(self.current(deploy.APP), OLD)
+        self.assertFalse(any(call[:2] == ("systemctl", "restart") and APP_UNIT in call
+                             for call in self.host.calls))
+        self.assertIsNone(outcome)
+        self.assertTrue(deploy.stage("Test-App-Wechsel", self.release.run))
+        self.assertEqual(self.current(deploy.APP), TARGET)
+        self.assertEqual(self.deployment.retention.close.call_count, len(answers))
+
+    def test_db_contention_before_app_probe_allows_same_revision_next_window(self):
+        self.assert_app_gate_defers_then_retries(deploy.DeployError("Sperre unbekannt"), None, None)
+
+    def test_db_contention_before_app_restart_leaves_no_failed_candidate(self):
+        self.assert_app_gate_defers_then_retries(None, deploy.DeployError("Sperre unbekannt"), None, None)
+
+    def test_retention_observation_rejects_mixed_revision_or_other_database(self):
+        project = "a" * 20
+        image = "sha256:" + "d" * 64
+        expected_env = f"HELMUT_STORAGE_BACKEND=supabase\nSUPABASE_URL=https://{project}.supabase.co"
+        worker_env = expected_env
+        container = {"id": "c" * 64, "image": image, "commit": TARGET, "state": "running", "started": "test"}
+
+        def commands(*args, **kwargs):
+            if "--property=InvocationID" in args:
+                return subprocess.CompletedProcess(args, 0, "f" * 32, "")
+            if args[:2] == ("docker", "inspect"):
+                return subprocess.CompletedProcess(args, 0, worker_env, "")
+            return self.host.command(*args, **kwargs)
+
+        with patch.object(deploy, "command", side_effect=commands), \
+                patch.object(deploy.worker, "container", return_value=container), \
+                patch.object(self.deployment, "changed", return_value=False), \
+                patch.object(self.release, "healthy", return_value=True), \
+                patch.object(Path, "read_bytes", return_value=expected_env.replace("\n", "\0").encode()):
+            self.assertIsNone(self.release.retention_observation(OLD, image, project))
+            container["commit"] = OLD
+            self.assertIsNotNone(self.release.retention_observation(OLD, image, project))
+            worker_env = expected_env.replace(project, "b" * 20)
+            self.assertIsNone(self.release.retention_observation(OLD, image, project))
+
     def test_interrupted_switch_is_rolled_back_outside_briefing(self):
         os.remove(deploy.APP.link)
         os.symlink(deploy.APP.store / TARGET, deploy.APP.link)
@@ -482,6 +544,21 @@ class GitHubDeploymentTest(unittest.TestCase):
 
 
 class EntryPointTest(unittest.TestCase):
+    def test_deferred_regular_update_keeps_timer_eligible_and_skips_retention(self):
+        state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(deploy, "STATE", state))
+        now = deploy.dt.datetime(2026, 12, 28, 10, tzinfo=deploy.worker.BERLIN)
+        clock = self.enterContext(patch.object(deploy.dt, "datetime"))
+        clock.now.return_value = now
+        self.enterContext(patch.object(deploy.worker.Deployment, "run",
+                                       side_effect=deploy.worker.RetentionDeferred("Sperre unbekannt")))
+        release = self.enterContext(patch.object(deploy.Release, "run"))
+        self.enterContext(patch.object(deploy, "report"))
+        cleanup = self.enterContext(patch.object(deploy.worker.RetentionGate, "run"))
+        self.assertEqual(deploy.main(), 0)
+        release.assert_called_once_with()
+        cleanup.assert_not_called()
+
     def test_github_failure_does_not_change_successful_release_exit_code(self):
         state = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(deploy, "STATE", state))

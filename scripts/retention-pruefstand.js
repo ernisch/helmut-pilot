@@ -53,7 +53,7 @@ function migrationsListe() {
   return [...liste, ...neuere];
 }
 
-async function datenbankAnlegen(cfg, db) {
+async function datenbankAnlegen(cfg, db, { vorMigration = null } = {}) {
   psql(cfg, "postgres", `drop database if exists ${db} with (force);`);
   psql(cfg, "postgres", `create database ${db};`);
   // Die Vollschema-Migrationen prüfen an mehreren Stellen den Rolleneigentümer
@@ -117,6 +117,7 @@ async function datenbankAnlegen(cfg, db) {
   }
   for (const datei of migrationsListe()) {
     try {
+      if (vorMigration) vorMigration(datei);
       psql(cfg, db, null, { datei: path.join(MIGRATION_DIR, datei), role: "postgres" });
     } catch (error) {
       const stderr = String(error.stderr || "");
