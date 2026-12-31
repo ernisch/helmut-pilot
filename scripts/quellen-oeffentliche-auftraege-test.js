@@ -106,7 +106,18 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
     A(!/Mustermann|Musterfrau|Beispielfrau|Beispielmann|Beispielname|Rechtsanw|LOSTITEL|BESCHREIBUNG|@/.test(JSON.stringify(items.map(i => [i, D.toRawDocumentRow(i)]))));
     A.match(items.find(i => i.title.startsWith("Straßenbau")).content, /Auftraggeber: Gemeinde Beispiel\./);
     A(!items.find(i => i.title === "Lieferung Möbel").content.includes("Auftraggeber"));
-    A.equal(O.auftraggeberName("Landratsamt Beispiel, Zentrale Vergabestelle"), "Landratsamt Beispiel, Zentrale Vergabestelle");
+    // Nur der Teil vor dem ersten Trennzeichen zählt, und nur mit Organisationswort. Dahinter kann ein Mensch stehen.
+    for (const [roh, name] of [["Stadt Beispiel, Bauamt, Max Mustermann", "Stadt Beispiel"], ["Gemeinde Beispiel c/o Erika Musterfrau", "Gemeinde Beispiel"],
+      ["Amt Beispiel, i. A. Mustermann", "Amt Beispiel"], ["Amt Beispiel i. A. Mustermann", "Amt Beispiel"], ["Stadt Beispiel (Ansprechperson Max Mustermann)", "Stadt Beispiel"],
+      ["Zweckverband Beispiel, Verbandsvorsteher Max Mustermann", "Zweckverband Beispiel"], ["Zweckverband Beispiel Verbandsvorsteher Max Mustermann", "Zweckverband Beispiel"],
+      ["Landratsamt Beispiel, Zentrale Vergabestelle", "Landratsamt Beispiel"], ["Stadt Beispiel/Max Mustermann", "Stadt Beispiel"], ["Kreis Beispiel - Max Mustermann", "Kreis Beispiel"],
+      ["Beispielamt für Technik, Umwelt und Verkehr", ""], ["Stadt Beispiel/Unterort", ""], ["Kasse Beispiel - Nord", ""], ["Stadt Beispiel, Amt für Recht und Vergabe", "Stadt Beispiel"],
+      ["Max Mustermann, Stadt Beispiel", ""], ["Max Mustermann c/o Stadt Beispiel", ""], ["Mustermann (Stadt Beispiel)", ""], ["Dr. Mustermann Stiftung", ""]]) A.equal(O.auftraggeberName(roh), name, roh);
+    const mitNamen = { plz: "13437", ort: "Berlin", titel: "Sanierung Beispielhalle" }, namen = ["Stadt Beispiel, Bauamt, Max Mustermann", "Gemeinde Beispiel c/o Erika Musterfrau", "Amt Beispiel, i. A. Mustermann",
+      "Stadt Beispiel (Ansprechperson Max Mustermann)", "Zweckverband Beispiel, Verbandsvorsteher Max Mustermann"];
+    const lauf2 = await lauf({ [TAGE[0]]: tagesdatei(TAGE[0], namen.map((name, i) => ({ nr: 20 + i, name, ...mitNamen }))) });
+    A.equal(lauf2.items.length, 5); A(!/Mustermann|Musterfrau/.test(JSON.stringify(lauf2.items)));
+    A.deepEqual(lauf2.items.map(i => /Auftraggeber: ([^.]+)\./.exec(i.content)[1]).sort(), ["Amt Beispiel", "Gemeinde Beispiel", "Stadt Beispiel", "Stadt Beispiel", "Zweckverband Beispiel"]);
   });
   await test("Neue Ausschreibungen zuerst, höchstens zwölf je Lauf, keine Änderungsmeldungen, neueste Fassung", async () => {
     const o = { plz: "13437", ort: "Berlin" }, viele = Array.from({ length: 20 }, (_, i) => ({ nr: 100 + i, titel: `Vergebener Auftrag ${i}`, art: "result", ...o }));
