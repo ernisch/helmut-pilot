@@ -284,7 +284,18 @@ Nur nach Betreiberfreigabe.
   lesen die Stapel mit höchstens sechs gleichzeitigen Abrufen (`ladeGleichzeitig`, Reihenfolge und Prüfungen unverändert),
   Fälligkeitsabgleich und Artikelbelege laufen gleichzeitig, ebenso `quellen-automatik.pruefe`. Zwei neue Prüfgruppen
   in `quellen-faelligkeiten-test` (35/35), Gegenprobe mit Gleichzeitigkeit 1 rot. **Folge:** Der Abgleich kann jetzt
-  durchlaufen; die Übersicht kann dadurch Befunde zeigen, die bisher hinter `unbekannt` lagen. Wirkung live noch offen.
+  durchlaufen; die Übersicht kann dadurch Befunde zeigen, die bisher hinter `unbekannt` lagen.
+  **Wirkung live ([#1928](https://github.com/ernisch/helmut-pilot/pull/1928), live seit 14:10 Uhr Berlin mit `6327dc1d`):**
+  nur 8,8–10,3 s statt 11,2–11,9 s (vier Messungen). Der Abgleich lief in drei von vier Abrufen durch
+  (`eingeschraenkt` statt `unbekannt`), nutzt aber sein Budget jetzt für die bisher nie erreichten Folgeschritte.
+  Die Verwaltung zeigte den Hinweis weiter: Ihr Leser erlaubt zwei Abrufe zugleich und zählt die Wartezeit in die
+  12-s-Frist, der Quellenabruf bekommt deshalb nur rund 9,7 s. **Ziel damit nicht erreicht.**
+- **Quellenübersicht Kern-Umfang 31.12.2026 (Branch `claude/quellenuebersicht-kern-20261231`):** Die einfache Verwaltung
+  liest aus der Quellenübersicht nur `verfuegbar`, `statusCounts`, `zaehler`, `stoerungen` und `automatik`. Neuer
+  Umfang `GET /api/admin/sources-status?umfang=kern` berechnet nur das (ohne Rohdokumente, Fälligkeitsabgleich,
+  Artikelbelege, Betriebsabdeckung) und lässt `abdeckung`/`faelligkeitsabgleich` weg; die Antwort nennt `umfang`.
+  Der volle Umfang bleibt Standard und unverändert. `admin-neue-routen-test` 78/78, `admin-einfach-test` 30 Gruppen,
+  Gegenprobe rot. Wirkung live noch offen.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
