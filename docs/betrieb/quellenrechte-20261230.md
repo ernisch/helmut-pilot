@@ -25,13 +25,28 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **GDELT:** Ausdrücklich gesperrte Anbieter erscheinen auch dort nicht. Nennung mit Link steht im Impressum der App.
 - **DIP:** Quelle, Dokumentart und Nummer sowie der Hinweis auf die kostenfreien Originaldaten stehen am Beleg.
 - **Neue Quelle:** erst Bedingungen im Original lesen, dann Eintrag mit Grund, dann Katalog.
+- **Termine von bundestag.de:** Sitzungstermine und Tagesordnungspunkte sind seit dem 18.11.2026
+  [belegt](bundestag-faktenbetrieb-20261118.md) und seit dem 31.12.2026 im Code wieder erlaubt. Die Freigabe hängt am Weg:
+  Nur die fünf Quellen `bt-termine-*` dürfen ihre Einstiegsseite, ihre amtliche Liste und ihre PDF- oder ICS-Originale lesen.
+  Gespeichert werden Tatsachen und Link, kein Text. Für jeden anderen Abruf bleiben dieselben Adressen `nein`.
+  Migration `20261231160000_bundestag_termine_freigabe.sql` stellt die fünf Wege auf den Stand vor der Sperre zurück.
+  Sie ist **nicht angewendet** (Stand 31.12.2026). Anwendung nur mit Freigabe des Betreibers und **nach dem Ausrollen des Codes**.
+- **rbb24 gesperrt (31.12.2026):** Der Feed erlaubt nur nicht kommerzielle Angebote und verbietet das Archivieren. Der Hinweis
+  stand schon in der [Berliner Prüfung](berlin-quellenpruefung-20261130.md) (Punkt 5). `rbb24.de` steht deshalb auf `nein`,
+  `rbb-online.de` und `inforadio.de` ebenso, weil dort nichts belegt ist. Überschriften des rbb kommen damit auch nicht mehr
+  über GDELT. Migration `20261231170000_rbb24_sperre.sql` pausiert `rp-rbb24-politik`. Sie ist seit dem 31.12.2026 mit
+  Freigabe des Betreibers in Production angewendet und bleibt unverändert. Von den 14 Wegen der ersten Sperre bleiben 13. Anfrage an den rbb folgt.
+- **Verweise auf gesperrte Anbieter:** Verlinkt ein freier Feed dorthin, bleibt wie bei `titel` nur die Überschrift.
+  Beispiel: Ein Eintrag im Feed von iRights, der auf `spd.de` zeigt. Eigene Beiträge einer Quelle, DIP-Dokumente, Reden,
+  IAB-Forum und öffentliche Aufträge trifft das nicht. In den 60 Tagen bis zum 31.12.2026 gab es in Production bei den
+  aktiven Katalogwegen keinen solchen Fall.
 - **IAB-Forum:** Migration `20261231150000_iab_forum_quelle.sql` erst nach der Sperre anwenden, sonst pausiert die Sperre den Weg.
   Der Rückweg löscht nur den Weg mit genau den Werten dieser Migration; der Status zählt nicht mit. Bei einem gleichnamigen Weg
   mit anderen Werten bricht er ab und ändert nichts.
 - **DIW Wochenbericht:** Migration `20261231190000_diw_wochenbericht_quelle.sql` ebenfalls erst nach der Sperre anwenden. Sie ist
   wiederholbar und bricht ab, wenn unter derselben Kennung oder Domain schon etwas anderes steht. Der Rückweg löscht nur die eigenen
   Zeilen mit genau den eigenen Werten.
-- **Offen:** Zustimmung für Meldungen und Termine von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
+- **Offen:** Zustimmung für Meldungen und Texte von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
   (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
 
 ## Nachtrag 31.12.2026: freie Quellen, Originale gelesen am 31.12.2026

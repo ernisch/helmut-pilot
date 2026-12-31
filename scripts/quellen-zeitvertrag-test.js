@@ -125,7 +125,7 @@ test("Vorhandene Pflege-Feedprobe bleibt ein Auszug ohne erfundene Artikelergaen
   assert.equal(crypto.createHash("sha256").update(bytes).digest("hex"), manifest.fixture_sha256);
   const C = require("../lib/helmut/crawler"), D = require("../lib/helmut/dedup");
   const source = D.toRawDocumentRow(C.normalizeRawItem(C.parseRssItems(bytes.toString())[0],
-    { id: "bundestag", name: "Bundestag", type: "bundestag" }));
+    { id: "bundestag", name: "Bundestag", type: "bundestag", url: "https://www.bundestag.de/static/appdata/includes/rss/hib.rss" }));
   assert.equal(source.summary, "Gesundheit/Antwort Die Unterstützung durch Nachbarn, Ehrenamtliche oder familiäre Netzwerke ist nach Einschätzung der Bundesregierung ein wichtiger Beitrag zur Sicherung der pflegerischen Versorgung.");
   const before = structuredClone(source), p = U.buildUnderstandingPrompt({ documents: [source] });
   assert.equal(rows(p)[0].auszug, source.summary);
