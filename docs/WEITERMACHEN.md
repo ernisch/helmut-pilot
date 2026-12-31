@@ -321,6 +321,14 @@ Nur nach Betreiberfreigabe.
   `storage.js` (8 Module), `ai.js` (5), `lage.js`, `understanding.js`, `betriebskosten-budget.js`. Sie sind
   Schutz- und Sonderpfade für synthetische Testprofile. Ihr Ausbau ist ein Umbau am laufenden Kern und setzt
   voraus, dass in Production keine Testkohorte mehr liegt (nicht geprüft).
+- **Nie eingebaute Bausteine 31.12.2026 (Branch `claude/nie-eingebaut-20261231`, Betreiberfreigabe 31.12.2026):**
+  Entfernt: Kalender-Einladungen (`lib/helmut/kalender/ics-einladung.js`, `termin-vertrag.js`, `termin-zustand.js`,
+  `kalender-ics-test`, `kalender-ics-mutationsprobe`) und die Sol-Vorschau (`briefing-sol-vorschau.js` mit Test), rund
+  1.800 Zeilen. Kein Laufzeitcode lud sie; nur die eigenen Tests. `lib/helmut/kalender/zeitzonen.js` **bleibt**: der
+  Bundestags-Terminweg (`quellen-bundestag-termine.js`) braucht sie. Aus der Extended-Liste fallen genau die zwei
+  entfernten Suiten. Bewusst nicht angefasst: `embedding-backfill` (Werkzeug mit eigenem CLI), `matching-erklaerung`
+  und `profil-import` (von aktiven Vertragstests benutzt), `renderLageEinordnung` in `client.js` (mit dem
+  Browser-Smoke verwoben), Quellen-Module (anderer Thread).
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.

@@ -158,7 +158,7 @@ const BEREICHE = {
       /(^|\/)sw\.js$/i, /(^|\/)assets\//i, /(^|\/)lib\/helmut\/templates\//i,
       /(^|\/)lib\/helmut\/kalender\//i, /(^|\/)lib\/helmut\/push\.js$/i],
     suiten: [/-ui-test\.js$/i, /^helmut-tab-ui/i, /^splash-boot/i, /^orientation-lock/i,
-      /^pwa-icon/i, /^kalender-ics/i, /^backend-refresh/i]
+      /^pwa-icon/i, /^backend-refresh/i]
   },
   "landesmodule-pardok": {
     quelle: [/(^|\/)lib\/helmut\/landes/i, /(^|\/)landesparser/i, /(^|\/)pardok/i,
