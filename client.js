@@ -431,15 +431,6 @@ const OFFICE_FORMATS = [
   { id: "intern",      label: "Büroauftrag",           icon: "ti-lock",             channel: "internal_line" },
 ];
 
-const mandateFunctions = [
-  "Bundestagsabgeordneter",
-  "Landtagsabgeordneter",
-  "Fraktionsmitglied",
-  "Ausschusssprecher",
-  "Ministerium",
-  "Referent"
-];
-
 // Partei und Fraktion sind getrennte Angaben (z. B. CDU und CDU/CSU).
 // Bestehende abweichende Bezeichnungen bleiben beim Öffnen erhalten.
 const profilePartyOptions = [
@@ -6591,20 +6582,15 @@ function renderHelmutThinkingView() {
 }
 
 // --- Helmut-Referent: Icons (inline SVG, currentColor -> Status-Tokens) ---------
-const HELMUT_ICON_BOLT = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>`;
 const HELMUT_ICON_EYE = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
-const HELMUT_ICON_IGNORE = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg>`;
 const HELMUT_ICON_STAR = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m12 3 2.6 5.6 6 .6-4.5 4 1.3 6L12 16.9 6.6 19.2l1.3-6L3.4 9.2l6-.6z"/></svg>`;
 const HELMUT_ICON_CLOCK = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
 const HELMUT_ICON_SPARK = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8z"/></svg>`;
 const HELMUT_ICON_X = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
 const HELMUT_ICON_DOC = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg>`;
-const HELMUT_ICON_CHECK = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>`;
-const HELMUT_ICON_CHEVRON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
 const HELMUT_ICON_LIST = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 4h6a1 1 0 0 1 1 1v0a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v0a1 1 0 0 1 1-1z"/><path d="M8 5H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/><path d="M9 11h6M9 15h4"/></svg>`;
 const HELMUT_ICON_CHAT = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l.9-4.4A8 8 0 1 1 21 12z"/></svg>`;
-// Zielbild-Icons: Glühbirne (Empfehlung), Warndreieck (Risiko), Trend-Chart (Chance).
-const HELMUT_ICON_BULB = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.5.4.8 1 .8 1.6v.3h6v-.3c0-.6.3-1.2.8-1.6A6 6 0 0 0 12 3z"/></svg>`;
+// Zielbild-Icons: Warndreieck (Risiko), Trend-Chart (Chance).
 const HELMUT_ICON_WARN = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.2"/><path d="M12 17.4v.1"/></svg>`;
 const HELMUT_ICON_TREND = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M16 7h5v5"/></svg>`;
 
@@ -6652,7 +6638,6 @@ function hstandCommLabel(token) {
   return hstandHumanizeToken(key);
 }
 const HSTAND_PRIORITY_LABEL = { low: "Niedrig", medium: "Mittel", high: "Hoch" };
-const HSTAND_TYPE_LABEL = { daily: "Tagesbriefing", morning: "Morgenbriefing", midday: "Mittagsbriefing", evening: "Abendlage" };
 
 function hstandText(v) {
   return String(v == null ? "" : v).replace(/\s+/g, " ").trim();
@@ -7374,14 +7359,6 @@ function helmutJumpToBucket(bucket) {
   const row = rows[restIdx];
   if (row) helmutScrollHighlight(row);
 }
-
-const CAROUSEL_FILTERS = [
-  { key: "Alle",       label: "Alle" },
-  { key: "risk",      label: "Risiko" },
-  { key: "chance",    label: "Chance" },
-  { key: "action",    label: "Aktion" },
-  { key: "watch",     label: "Beobachten" }
-];
 
 // Das Deck ist das kuratierte Fokus-Set (helmutDeck). Kategorie-Filter der alten
 // Carousel-Ansicht entfällt bewusst — die Zielvision hat keine Filter-Chips.
@@ -9211,64 +9188,6 @@ const RADAR_FILTERS = [
 const RADAR_RELATION_LABELS = {
   subject: "Ihr Fachthema", mention: "Über Sie", party: "Partei", constituency: "Wahlkreis", committee: "Ausschuss", media: "Medien", official: "Offiziell" };
 
-function publisherDomain(item) {
-  const text = `${item.sourceName || ""} ${item.title || ""}`.toLowerCase();
-  const known = [
-    ["taz", "taz.de"],
-    ["freitag", "freitag.de"],
-    ["junge welt", "jungewelt.de"],
-    ["morgenpost", "morgenpost.de"],
-    ["tagesspiegel", "tagesspiegel.de"],
-    ["welt am sonntag", "welt.de"],
-    ["welt", "welt.de"],
-    ["nd-aktuell", "nd-aktuell.de"],
-    ["zdf", "zdf.de"],
-    ["zeit", "zeit.de"],
-    ["frankfurter rundschau", "fr.de"],
-    ["süddeutsche", "sueddeutsche.de"],
-    ["sz.de", "sueddeutsche.de"],
-    ["spiegel", "spiegel.de"],
-    ["saarbrücker zeitung", "saarbruecker-zeitung.de"],
-    ["phoenix", "phoenix.de"],
-    ["bild am sonntag", "bild.de"],
-    ["bild", "bild.de"],
-    ["frankfurter allgemeine", "faz.net"],
-    ["faz", "faz.net"],
-    ["handelsblatt", "handelsblatt.com"],
-    ["rheinische post", "rp-online.de"],
-    ["rp-online", "rp-online.de"],
-    ["focus", "focus.de"],
-    ["stern", "stern.de"],
-    ["ard", "ard.de"],
-    ["ndr", "ndr.de"],
-    ["wdr", "wdr.de"],
-    ["mdr", "mdr.de"],
-    ["bayerischer rundfunk", "br.de"],
-    ["n-tv", "n-tv.de"],
-    ["t-online", "t-online.de"],
-    ["berliner zeitung", "berliner-zeitung.de"],
-    ["hamburger abendblatt", "abendblatt.de"],
-    ["augsburger allgemeine", "augsburger-allgemeine.de"],
-    ["rhein-zeitung", "rhein-zeitung.de"],
-    ["volksfreund", "volksfreund.de"],
-    ["watson", "watson.de"],
-    ["business insider", "businessinsider.de"],
-    ["heise", "heise.de"],
-    ["deutsche welle", "dw.com"],
-    ["bundestag", "bundestag.de"],
-    ["bundesrat", "bundesrat.de"]
-  ];
-  const match = known.find(([name]) => text.includes(name));
-  return match ? match[1] : "";
-}
-
-const RADAR_V3_PALETTE = [
-  "#c0392b", "#d35400", "#8e44ad", "#2980b9",
-  "#27ae60", "#16a085", "#2c3e50", "#e74c3c",
-  "#9b59b6", "#3498db", "#1abc9c", "#e67e22",
-  "#7f8c8d", "#95a5a6"
-];
-
 function profileInitials() {
   return String(profile?.fullName || "Profil")
     .split(/\s+/)
@@ -9472,16 +9391,6 @@ function uniqueViewList(items) {
   const seen = new Set();
   return (items || []).filter((item) => {
     const key = String(item || "").trim().toLowerCase();
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-function uniqueValueOptions(options) {
-  const seen = new Set();
-  return (options || []).filter(([value]) => {
-    const key = String(value || "").trim().toLowerCase();
     if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -12108,11 +12017,6 @@ function erfasstAmLabel(iso) {
   try {
     return `Erfasst am ${new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "long", year: "numeric" }).format(d)}`;
   } catch { return ""; }
-}
-
-function sourceExcerpt(item) {
-  const source = primarySource(item) || item.primarySource || item.sources?.[0] || {};
-  return source.excerpt || item.excerpt || item.summary || "";
 }
 
 function sourceLink(item) {
