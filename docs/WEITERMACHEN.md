@@ -198,7 +198,7 @@ Nur nach Betreiberfreigabe.
   Code fragt `VERCEL_ENV` noch ab (u. a. `lib/helmut/auth.js`, `lib/helmut/betriebskosten-budget.js`,
   `lib/helmut/dip-resolver-runtime-witness.js`), auf Hetzner ist die Variable gesperrt. Je Stelle prüfen,
   was dort heute gelten soll. Alte Belege bleiben unverändert.
-- **Alte native Hetzner-Testautomatik 31.12.2026 (Branch `claude/alte-hetzner-automatik-20261231`):**
+- **Alte native Hetzner-Testautomatik 31.12.2026 ([#1914](https://github.com/ernisch/helmut-pilot/pull/1914), auf `main` als `2df7cd47`):**
   `hetzner-ci.yml`, `hetzner-native-automation.yml`, 63 Skripte/Tests (`hetzner-native-*`, `hetzner-ci-*`,
   `hetzner-development-environment*`), der CI-Schritt „Native automation boundary qualification“ und der
   Prüfplan-Sondermodus sind entfernt (rund 31.200 Zeilen). `infra/hetzner` ist unverändert; die
@@ -207,7 +207,20 @@ Nur nach Betreiberfreigabe.
   (Python 3.9, auch auf `main` rot) und sind nur in der CI belegt. **Offen beim Betreiber:** GitHub-Umgebungen
   `helmut-hetzner-ci`, `helmut-ci-originals`, `helmut-ci-public` samt Variablen und ein eventuell noch
   laufender Testserver mit Root-Controller wurden nicht angefasst.
-- Composite Actions der entfernten Einmal-Workflows (`blocker2-*`) können als weiterer Schritt folgen.
+- Die drei ungenutzten Composite Actions `blocker2-*` hängen über ihre Skripte am 500er-Bestand
+  (`github-blocker2-*`, `run-offline-tests.js`) und gehören zur 500er-Entscheidung des Betreibers.
+- **Rote Alt-Tests 31.12.2026 (Branch `claude/rote-alt-tests-20261231`):** Der erweiterte Lauf auf `main`
+  (`02ff4c02`) hatte 32 rote von 707 Suiten, keine davon in den Pflichtprüfungen. Zehn an alte
+  Pfade/Commits gebundene Einmal-Belege vom 04.11. und 18.09. sind entfernt; der Schutz „letzter anmeldbarer
+  Administrator“ läuft jetzt als lebender Test (`letzter-administrator-test.js`, 21 Prüfungen, Schärfe belegt:
+  Schranke aus → 14 rot). Elf veraltete Erwartungen sind an belegt gewolltes Verhalten angepasst.
+  **Weiter rot und offen:** `fachstatus-transparent-test` (braucht Fixture mit belegter Frist oder
+  Produktentscheidung), `restore-drill-test`/`restore-verify-local-test` (echter Fehler im alten JSON-Restore:
+  `matching_runs` fehlt in `RESTORE_ORDER` von `scripts/restore-drill.js`; Strukturreferenz vom 28.07. veraltet),
+  `ci-lieferreparatur-plan-test`/`ci-verarbeitungskern-plan-test` (PR-gebundene Sonderwege in `ci.yml`),
+  `z3b-azure-laeufer-test`/`github-fachzyklus-a-test` (500er-Bestand), `original-verwaltung-test`; nur
+  Umgebung: `op01-sicherung-test` (PostgreSQL-Pfad), `verwaltung-isoliert-test` und zwei `ui-*-browser-test`
+  (Chromium/Linux).
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
@@ -227,7 +240,7 @@ bleibt ein versionsgebundener synthetischer Beleg. DB-Schreibwege, produktive Fl
 
 Toter Code 31.12.2026 auf Branch `claude/toter-code-20261231` (Basis `5246eaee`): 28 nie aufgerufene Funktionen, 12 unbenutzte Konstanten, ein unbenutzter Import und die verwaiste Datei `lib/helmut/lage-quellenauswahl.js` entfernt (App, Server, Bibliothek; rund 410 Zeilen, kein Verhalten geändert). Lokal 564/564 Suiten grün (`--aendert`). Betreiberfreigabe zur Live-Schaltung am 31.12.2026 (#1906); Live seit 31.12.2026 02:40 Uhr Berlin (`349d1b3b`): öffentliche App-SHA und `client.js` exakt, release/public ok/ready/storage true; Worker-Quittung nicht geprüft. Bewusst nicht angefasst: 500er Dateien, Retention, `publicReleasePayload`, nur von Tests benutzte Funktionen.
 
-Einmal-Skripte 31.12.2026 (Branch `claude/einmal-skripte-20261231`): 22 erledigte Skripte ohne Verweis im Code entfernt (Einmal-Analysen, datierte Importpläne und Abnahmen vom 26.11., drei Mutationsproben mit nicht mehr vorhandenem Ankertext), 3.756 Zeilen; lokal 567/567 Suiten grün (Stand mit #1908). Behalten: Berlin-Probeläufe, Betreiberwerkzeuge, funktionierende Mutationsproben. Offene Befunde aus der Durchsicht: `scripts/punkt29-fehlervertrag-test.js` ist außerhalb der Pflichtmengen rot (77 bestanden, 3 fehlgeschlagen: C3, C7, G13; schon auf `5246eaee`), die Mutationsproben `narrativ` (2 von 12), `cron-globalphase` (1 von 17), `op30-korrekturlauf` (7 von 16) und `werkzeug-haertung` (2 Vorbedingungen) melden nicht erkannte Rücknahmen; Ursache je Fall ungeprüft (veralteter Anker oder echte Testlücke).
+Einmal-Skripte 31.12.2026 ([#1910](https://github.com/ernisch/helmut-pilot/pull/1910), live seit 04:10 Uhr Berlin mit `d0736738`: Assetversion, `client.js`/`styles.css` gleich `main`, `release/public` bereit): 22 erledigte Skripte ohne Verweis im Code entfernt (Einmal-Analysen, datierte Importpläne und Abnahmen vom 26.11., drei Mutationsproben mit nicht mehr vorhandenem Ankertext), 3.756 Zeilen; lokal 567/567 Suiten grün (Stand mit #1908). Behalten: Berlin-Probeläufe, Betreiberwerkzeuge, funktionierende Mutationsproben. Offene Befunde aus der Durchsicht: `scripts/punkt29-fehlervertrag-test.js` ist außerhalb der Pflichtmengen rot (77 bestanden, 3 fehlgeschlagen: C3, C7, G13; schon auf `5246eaee`), die Mutationsproben `narrativ` (2 von 12), `cron-globalphase` (1 von 17), `op30-korrekturlauf` (7 von 16) und `werkzeug-haertung` (2 Vorbedingungen) melden nicht erkannte Rücknahmen; Ursache je Fall ungeprüft (veralteter Anker oder echte Testlücke).
 
 ## Am Ende jeder Aufgabe
 
