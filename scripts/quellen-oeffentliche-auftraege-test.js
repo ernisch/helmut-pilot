@@ -104,11 +104,61 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
     const { items } = await lauf({ [TAGE[0]]: tagesdatei(TAGE[0], [SCHULE,
       { nr: 2, titel: "Gutachten Dr. Beispielname", ...orte }, { nr: 3, titel: "Reinigung, Auskunft Frau Beispiel", ...orte }, { nr: 4, titel: "Angebote an post@beispiel.example", ...orte },
       { nr: 5, titel: "Privater Auftraggeber", person: "true", ...orte }, { nr: 6, titel: "Kanzleibedarf", name: "Max Beispiel Rechtsanwälte Verwaltung", ...orte },
-      { nr: 7, titel: "Straßenbau Beispielweg", name: "Gemeinde Handewitt vertreten durch Bürgermeister Max Beispielmann", ...orte }, { nr: 8, titel: "Lieferung Möbel", name: "Max Beispielmann", ...orte }]) });
-    A.deepEqual(items.map(i => i.title).sort(), ["Erweiterungsbau Beispielschule", "Kanzleibedarf", "Lieferung Möbel", "Straßenbau Beispielweg"]);
+      { nr: 7, titel: "Straßenbau Beispielweg", name: "Gemeinde Handewitt vertreten durch Bürgermeister Max Beispielmann", ...orte }, { nr: 8, titel: "Lieferung Möbel", name: "Max Beispielmann", ...orte },
+      // Vor- und Nachname im Titel, auch in Großbuchstaben und als „Nachname, Vorname“.
+      { nr: 9, titel: "Umbau Praxis Max Beispielmann", ...orte }, { nr: 10, titel: "UMBAU PRAXIS MAX BEISPIELMANN", ...orte }, { nr: 11, titel: "Neubau Wohnhaus Beispielmann, Erika", ...orte },
+      // Im Feld für den Ort steht ein Mensch. Gezeigt wird nur die Postleitzahl.
+      { nr: 12, titel: "Sanierung Beispielturnhalle", plz: "13437", ort: "Berlin c/o Erika Musterfrau" }, { nr: 13, titel: "Sanierung Beispielbad", plz: "13437", ort: "bei Max Mustermann" }]) });
+    A.deepEqual(items.map(i => i.title).sort(), ["Erweiterungsbau Beispielschule", "Kanzleibedarf", "Lieferung Möbel", "Sanierung Beispielbad", "Sanierung Beispielturnhalle", "Straßenbau Beispielweg"]);
+    for (const titel of ["Sanierung Beispielbad", "Sanierung Beispielturnhalle"]) A.match(items.find(i => i.title === titel).content, /Ort der Ausführung: 13437\. Bekannt/);
     A(!/Mustermann|Musterfrau|Beispielfrau|Beispielmann|Beispielname|Rechtsanw|LOSTITEL|BESCHREIBUNG|@/.test(JSON.stringify(items.map(i => [i, D.toRawDocumentRow(i)]))));
     A.match(items.find(i => i.title.startsWith("Straßenbau")).content, /Auftraggeber: Gemeinde Handewitt\./);
     A(!items.find(i => i.title === "Lieferung Möbel").content.includes("Auftraggeber"));
+  });
+  await test("Der Ort im Text ist nur die Postleitzahl und ein amtlicher Ortsname", async () => {
+    const pruefe = faelle => { for (const [plz, ort, soll] of faelle) A.equal(O.ortsangabe({ plz, ort }), soll, `${plz} ${ort}`); };
+    pruefe([["26721", "Emden", "26721 Emden"], ["26721", "EMDEN", "26721 Emden"], ["", "Frankfurt (Oder)", "Frankfurt (Oder)"], ["06108", "Halle (Saale)", "06108 Halle (Saale)"],
+      // Alles andere im Ortsfeld wird nicht gezeigt: Menschen, Zusätze, Straßen, Ortsteile.
+      ["13437", "c/o Erika Musterfrau", "13437"], ["13437", "bei Max Mustermann", "13437"], ["13437", "Berlin c/o Erika Musterfrau", "13437"], ["13437", "Berlin z. Hd. Max Mustermann", "13437"],
+      ["26721", "Emden, Beispielweg 3", "26721"], ["", "Max Mustermann", ""], ["", "Emden bei Mustermann", ""], ["1343", "Emden", "Emden"], ["13437 Max", "", ""], ["", "", ""]]);
+    // Ohne brauchbare Ortsangabe entfällt der Satz im Text, statt leer zu enden.
+    const { items } = await lauf({ [TAGE[0]]: tagesdatei(TAGE[0], [{ nr: 1, titel: "Sanierung Beispielhalle", ort: "Berlin, Ortsteil Mustermann", plz: "13437" },
+      { nr: 2, titel: "Winterdienst Beispielweg", nuts: "DE40I", name: "Stadt Prenzlau", rechtsform: "kommun-beh", sitz: { ort: "Prenzlau bei Max Mustermann", plz: "17291" } }]) }, 57);
+    A.deepEqual(items.map(i => i.title), ["Winterdienst Beispielweg"]);
+    A.match(items[0].content, /Sitz des Auftraggebers: 17291\. Bekannt/); A(!/Mustermann/.test(JSON.stringify(items)));
+  });
+  await test("Ein Vorname vor einem Nachnamen im Titel schließt die Bekanntmachung aus", async () => {
+    const pruefe = faelle => { for (const [titel, soll] of faelle) A.equal(O.nenntVornamen(titel), soll, titel); };
+    pruefe([["Umbau Praxis Max Mustermann", true], ["UMBAU PRAXIS MAX MUSTERMANN", true], ["Neubau Wohnhaus Mustermann, Erika", true], ["Wohnhaus Hans-Peter Mustermann", true],
+      ["Gutachten Erika Musterfrau (Statik)", true],
+      // Auch eine Schule ohne Bindestriche fällt weg. Das ist die sichere Richtung.
+      ["Sanierung Anne Frank Schule", true],
+      // Kein Vorname vor einem Nachnamen: Bindestrich-Namen von Schulen und Straßen, Abkürzungen, „max.“.
+      ["Sanierung Albert-Schweitzer-Schule", false], ["Straßenbau Karl-Marx-Allee", false], ["Lieferung von max. 3 Fahrzeugen", false], ["Lieferung von Max. 3 Fahrzeugen", false],
+      ["Institut für Biochemie, EVA Erhöhung der Versorgungssicherheit", false], ["Neubau Feuerwache Hagen Mitte", false], ["Reinigung Rathaus Emden", false],
+      // Grenze: Ein Nachname allein und ein kleingeschriebener Name werden nicht erkannt.
+      ["Umbau Praxis Mustermann", false], ["Umbau Praxis max mustermann", false]]);
+  });
+  await test("Kein Muster aus Vor- und Nachname wird im Auftraggeber gezeigt", async () => {
+    // Vornamen und Nachnamen, die wie Orte, Behörden, Sachgebiete oder Eigenschaftswörter heißen, und gewöhnliche.
+    const vornamen = ["Max", "Erika", "Jan", "Horst", "Hagen", "Ernst", "Karl", "Rosa", "Rainer", "Werner", "Walter", "Sabine"];
+    const nachnamen = ["Mustermann", "Koch", "Fischer", "Steiner", "Berger", "Bremer", "Hamburger", "Deutscher", "Kammer", "Kreis", "Markt", "Werk", "Dienst", "Stadt", "Land", "Bund",
+      "Amt", "Bau", "Recht", "Hafen", "Liebau", "Feldbau", "Berg", "Roth", "Stein", "Hagen", "Lindau", "Neumarkt", "Neustadt", "Darmstadt", "Brandenburg", "Berlin", "Hessen"];
+    const gross = s => s.toUpperCase(), klein = s => s.toLowerCase();
+    const muster = [(v, n) => `Bundesamt für Statistik ${v} ${n}`, (v, n) => `Stadt Emden ${v} ${n}`, (v, n) => `Stadtwerke Emden GmbH Einkauf ${v} ${n}`, (v, n) => `Bauamt ${v} ${n}`,
+      (v, n) => `Landratsamt Emden ${n} ${v}`, (v, n) => `Stadt Emden ${gross(v)} ${gross(n)}`, (v, n) => `AMT FÜR BAU ${gross(v)} ${gross(n)}`, (v, n) => `Stadt Emden ${klein(v)} ${klein(n)}`,
+      (v, n) => `${v} ${n}`, (v, n) => `${v} ${n} GmbH`, (v, n) => `${gross(v)} ${gross(n)} GMBH`, (v, n) => `${v} ${n} Bau GmbH`, (v, n) => `${v} ${n} Stiftung`, (v, n) => `${v}-${n}-Stiftung`,
+      (v, n) => `Amt für Bau ${v} ${n}`, (v, n) => `Stadt Emden und ${v} ${n}`];
+    const gezeigt = [];
+    for (const bau of muster) for (const v of vornamen) for (const n of nachnamen) if (O.auftraggeberName(bau(v, n))) gezeigt.push(bau(v, n));
+    A.deepEqual(gezeigt, []);
+    // Ein Nachname allein hinter der Organisation, ohne Vornamen und ohne Trennzeichen.
+    const einzeln = [n => `Stadt Emden ${n}`, n => `Stadt Emden und ${n}`, n => `Bundesamt für Statistik ${n}`, n => `${n} GmbH`, n => `${n} AG`, n => `${n} e.V.`, n => `${n} Bau GmbH`,
+      n => `${n} Stiftung`, n => `${n} Werke GmbH`, n => `${n}-Werke GmbH`, n => `${n} Kammer`, n => `${n} & Co. KG`];
+    const einzelnGezeigt = [];
+    for (const bau of einzeln) for (const n of nachnamen) if (O.auftraggeberName(bau(n))) einzelnGezeigt.push(bau(n));
+    // Bekannte Grenze: Hinter einem Sachgebiet kann ein Land stehen („Landesbetrieb Straßenwesen Brandenburg“). Ein Nachname, der wie ein Land heißt, bleibt dort stehen.
+    A.deepEqual(einzelnGezeigt, ["Bundesamt für Statistik Brandenburg", "Bundesamt für Statistik Berlin", "Bundesamt für Statistik Hessen"]);
   });
   await test("Der Auftraggeber wird nur gezeigt, wenn jedes Wort sicher zur Organisation gehört", async () => {
     const name = O.auftraggeberName, pruefe = faelle => { for (const [roh, soll] of faelle) A.equal(name(roh), soll, roh); };
@@ -133,9 +183,27 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
     // Der Name wird nie so gekürzt, dass er etwas anderes sagt.
     pruefe([["Bundesagentur für Arbeit (BA)", "Bundesagentur für Arbeit"], ["Bundesanstalt für Materialforschung und -prüfung (BAM)", "Bundesanstalt für Materialforschung und -prüfung"],
       ["Beispielamt für Technik, Umwelt und Verkehr", "Beispielamt für Technik, Umwelt und Verkehr"], ["Zweckverband Emden, Flensburg und Kappeln", ""], ["Amt für Bau (AB) Emden", ""], ["Kasse Emden - Nord", ""], ["Amt für, Emden", ""], ["Landesamt für Straßenbau und Verkehr", "Landesamt für Straßenbau und Verkehr"]]);
+    // Großbuchstaben allein machen keine Abkürzung. Es zählt nur eine feste Liste öffentlicher Stellen.
+    pruefe([["Stadt Emden JAN KOCH", ""], ["AMT FÜR BAU JAN KOCH", ""], ["MAX KOCH GMBH", ""], ["Stadt Emden ABC", ""], ["KOCH GmbH", ""],
+      ["Landesamt für Statistik NRW", "Landesamt für Statistik NRW"], ["IT-Dienstleistungszentrum Berlin", "IT-Dienstleistungszentrum Berlin"]]);
+    // Ein Wort auf „-er“ ist nur mit fester Liste ein Ortsbezug und nur vor einer Organisation: „Fischer“, „Steiner“ und „Berger“ sind Familiennamen.
+    pruefe([["Fischer GmbH", ""], ["Steiner AG", ""], ["Berger Bau GmbH", ""], ["Fischer e.V.", ""], ["Rainer Stadtwerke GmbH", ""], ["Bremer GmbH", ""], ["Bremer Stiftung", ""],
+      ["Hamburger Bau GmbH", ""], ["Berliner Wasserbetriebe", "Berliner Wasserbetriebe"], ["Berliner Feuerwehr", "Berliner Feuerwehr"], ["Deutscher Wetterdienst", "Deutscher Wetterdienst"]]);
+    // Aus einer Endung wird kein Sachgebiet: „Liebau“ ist ein Familienname. Sachgebiete stehen in einer festen Liste.
+    pruefe([["Stadt Emden Liebau", ""], ["Stadt Emden Feldbau", ""], ["Amt für Mustermannwesen", ""], ["Amt für Beispielschutz", ""], ["Amt für Straßenwesen", "Amt für Straßenwesen"]]);
+    // Die Reihenfolge zählt: Ein Ort steht nur direkt hinter einer Organisation, ein Sachgebiet nicht hinter einem Ort.
+    pruefe([["Stadt Emden Rainer Bau", ""], ["Stadt Emden Bau", ""], ["Bundesamt für Statistik Horst Kammer", ""], ["Bundesamt für Statistik Hagen", ""], ["Bauamt Horst Kammer", ""],
+      ["Horst Kammer", ""], ["Kammer GmbH", ""], ["Stadt Emden Kammer", ""], ["Hagen Stiftung", ""], ["Stadt Emden und Bau", ""], ["Bezirksamt Emden von Hagen", ""],
+      ["Stadt Emden Amt für Brandschutz", "Stadt Emden Amt für Brandschutz"], ["Kliniken der Stadt und des Landkreises Emden GmbH", "Kliniken der Stadt und des Landkreises Emden GmbH"]]);
+    // Ein Personenname in einem Wort mit Bindestrich macht den Auftraggeber ungenannt. Ausnahme ist eine feste Liste von Namensgebern.
+    pruefe([["Müller-Werke GmbH", ""], ["Erika-Musterfrau-Stiftung", ""], ["Mustermann Stiftung", ""], ["Brand-Werke GmbH", ""], ["Kreis-Werke GmbH", ""],
+      ["Verkehrs-Aktiengesellschaft", "Verkehrs-Aktiengesellschaft"], ["Max-Planck-Institut für Biophysik", "Max-Planck-Institut für Biophysik"],
+      ["Max-Planck-Gesellschaft zur Förderung der Wissenschaften e.V.", "Max-Planck-Gesellschaft zur Förderung der Wissenschaften e.V."],
+      ["Helmholtz-Zentrum für Umweltforschung GmbH", "Helmholtz-Zentrum für Umweltforschung GmbH"], ["Leibniz-Institut für Umweltforschung", "Leibniz-Institut für Umweltforschung"],
+      ["Max-Mustermann-Institut für Umweltforschung", ""], ["Bundesamt für Migration und Flüchtlinge", "Bundesamt für Migration und Flüchtlinge"]]);
     // Kleingeschrieben zählt nur eine feste Wortliste. Ein kleingeschriebener Name oder Firmenname gehört nicht dazu.
     pruefe([["Stadt Emden max mustermann", ""], ["Stadt Emden mustermann", ""], ["stadt emden max mustermann", ""], ["degewo AG", ""]]);
-    // Nach „für“ und „und“ zählt nur ein bekanntes Sachgebiet, eine Organisation oder ein amtlicher Ort.
+    // Nach „für“ zählt nur ein Sachgebiet aus der festen Liste. „und“ verbindet nur Gleiches.
     pruefe([["Amt für Mustermann", ""], ["Stadt Emden und Mustermann", ""], ["Amt für Bau und Mustermann", ""], ["Amt für Bau, Mustermann und Meier", ""],
       ["Stadt Emden und -mustermann", ""], ["Deutsche Mustermann AG", ""], ["Max Mustermann GmbH", ""], ["Stadt Emden Deutscher", ""],
       ["Amt für Statistik", "Amt für Statistik"], ["Landesamt für Bau und Verkehr", "Landesamt für Bau und Verkehr"]]);

@@ -49,16 +49,27 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   nur diese Adresse.
 - **Keine Personen aus Bekanntmachungen:** Bieter, Gewinner, Beschreibungen und Kontakte liest
   `quellen-oeffentliche-auftraege.js` nicht aus. Übernommen werden Titel, Art, Auftraggeber, Ort und Datum. Titel mit Anrede,
-  akademischem Grad, Mail oder Telefon fallen weg. Ein bloßer Name ohne solches Merkmal in einem Titel wird nicht erkannt.
-- **Auftraggeber:** gezeigt nur, wenn jedes Wort sicher zu einer Organisation gehört: Behördenwort, Rechtsform, Abkürzung,
-  amtlicher Ortsname aus der Gemeindeliste, ein Sachgebiet aus einer festen Liste („Statistik“, „Straßenwesen“) oder ein
-  Bindewort aus einer festen Liste („für“, „und“, „des“). Andere kleingeschriebene Wörter und unbekannte Hauptwörter können
-  ein Name sein; dann bleibt der Auftraggeber ungenannt. Hinter Trennzeichen, „c/o“, „i. A.“, „vertreten durch“ oder einem
-  Amtstitel endet der Name. Amtliche Ortsnamen bleiben ganz („Frankfurt (Oder)“, „Schwedt/Oder“); andere Klammern und
-  Schrägstriche können ein Ortszusatz sein, auch dann bleibt er ungenannt. Probe mit 825 echten Auftraggebern
-  (28. bis 30.12.2026): 505 gezeigt, 320 ungenannt, darunter Eigennamen ohne Behördenwort wie „Charité“. Nicht erkannt wird
-  ein einzelner Nachname, der wie eine Behörde, ein Ort oder ein Sachgebiet heißt („Kammer“, „Kreis“, „Bau“), wenn er ohne
-  Vornamen und ohne Trennzeichen hinter der Organisation steht.
+  akademischem Grad, Mail oder Telefon fallen weg, ebenso Titel mit einem häufigen Vornamen direkt vor einem großgeschriebenen
+  Wort („Umbau Praxis Max Mustermann“; feste Liste von rund 350 Vornamen). Nicht erkannt wird ein Nachname allein, ein
+  seltener Vorname und ein kleingeschriebener Name. Das ist nicht sicher lösbar und bleibt ein Grund, die Quelle erst nach
+  einer Entscheidung des Betreibers einzuschalten. In drei echten Tagesdateien fiel dadurch eine von 309 Bekanntmachungen weg.
+- **Ort:** gezeigt werden nur die Postleitzahl (fünf Ziffern) und der Ortsname, wenn er genau ein amtlicher Name aus der
+  Gemeindeliste ist. Jeder andere Text im Ortsfeld („c/o …“, „bei …“, Straße, Ortsteil) entfällt; ohne beides entfällt der Satz.
+  In den drei Tagesdateien: 28 von 308 nur mit Postleitzahl, 2 ohne Ortsangabe.
+- **Auftraggeber:** gezeigt nur, wenn (1) jedes Wort in einer festen Liste steht und (2) die Wörter in einer erlaubten
+  Reihenfolge stehen. Feste Listen: Wortenden von Behörden („-amt“, „-verwaltung“), Rechtsformen, Abkürzungen öffentlicher
+  Stellen („NRW“), amtliche Ortsnamen aus der Gemeindeliste, Sachgebiete („Statistik“, „Straßenwesen“), Bindewörter,
+  Eigenschaftswörter („Deutsche“, „Berliner“) und wenige Namensgeber („Max-Planck“). Aus Endung oder Großbuchstaben wird
+  nichts geschlossen. Die Reihenfolge steht als Tabelle `FOLGE` im Code: Ein Ort steht nur direkt hinter einer Organisation,
+  „und“ verbindet nur Gleiches, Wörter wie „Kammer“, „Kreis“ oder „Stiftung“ zählen nur als Teil einer Wendung
+  („Stadt Emden“, „des Bundes“). Hinter Trennzeichen, „c/o“, „i. A.“, „vertreten durch“ oder einem Amtstitel endet der
+  Name. Amtliche Ortsnamen bleiben ganz („Frankfurt (Oder)“); andere Klammern und Schrägstriche machen ihn ungenannt.
+  Probe mit 825 echten Auftraggebern (28. bis 30.12.2026): 479 gezeigt, 346 ungenannt, darunter Eigennamen ohne
+  Behördenwort („Charité“) und Firmen mit eigener Abkürzung. Eigene Gegenprobe mit 161 Vornamen und 168 Nachnamen in 31
+  Mustern (357.546 Fälle): 107 mit gezeigtem Namensteil, vorher 60.815. Die 107 sind die bekannte Grenze: ein Nachname
+  allein, ohne Vornamen und ohne Trennzeichen, der wie ein Ort heißt, hinter einer Organisation („Bauamt Roth“), der wie
+  ein Land heißt, hinter einem Sachgebiet, oder der wie ein Sachgebiet heißt, nach „für“ („Amt für Bau“). Ebenso bleibt ein
+  Name stehen, der mit einem Behördenwort zu einem Wort ohne Bindestrich verschmolzen ist („Mustermannwerke“).
 - **Zuordnung zum Wahlkreis (`seeds/wahlkreis-orte.json`):**
   [Gemeindeliste und Wahlkreisgrenzen der Bundeswahlleiterin](https://www.bundeswahlleiterin.de/bundestagswahlen/2025/wahlkreiseinteilung/downloads.html)
   (Datenlizenz Deutschland Namensnennung 2.0, Vermerk steht am Beleg) und
