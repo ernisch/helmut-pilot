@@ -946,6 +946,9 @@ test("DIP trägt nur die Fachvorgänge und nur mit allen überwiesenen Drucksach
   A.deepEqual(await lauf([{ ausschuss: "arbeit-soziales", geliefert: 4, ueberwiesen: 9 }]), offen);
   A.deepEqual(await lauf(["gesundheit"]), offen, "Fremder Ausschuss");
   A.deepEqual(await lauf(null), offen, "Ohne Quittung");
+  const nurSchwerpunkt = fachwelt({ ausschuesse: ["arbeit-soziales"] });
+  Object.assign(nurSchwerpunkt.profil, { committee: "", focusTopics: ["Rente"] });
+  A((await fachluecken(nurSchwerpunkt)).includes(VORGAENGE), "Die Quittung eines anderen Mandats trägt keinen bloßen Schwerpunkt");
 });
 
 test("DIP ersetzt weder Tagesordnung noch Kurzmeldung, Ministerium oder Fachpresse", async () => {

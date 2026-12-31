@@ -190,38 +190,33 @@ const stumm = async fn => {
     }, { auftragsDeadlineMs: zeit + 120000 });
     A.deepEqual([...personen], [["mandat-a", "Erika Beispielfrau"], ["mandat-b", ""]]);
   });
-  // Fachbedarf aus Mitgliedschaft UND Schwerpunkt, Quittung je Ausschuss.
+  // Quittung je eigenem Ausschuss.
   const position = (nummer, datum, ...ausschuesse) => ({ id: nummer, zuordnung: "BT", datum, dokumentart: "Drucksache",
     fundstelle: { dokumentnummer: nummer }, ueberweisung: ausschuesse.map((ausschuss, i) => ({ ausschuss, federfuehrung: i === 0 })) });
   const GES = "Ausschuss für Gesundheit", AUS = "Ausschuss für Arbeit und Soziales", FAM = "Ausschuss für Bildung, Familie, Senioren, Frauen und Jugend";
   const fach = { id: "mandat-f", parliamentType: "Bundestag", committee: AUS, focusTopics: ["Pflege", "Familie"] };
+  const zwei = { ...fach, deputyCommittees: [GES] };
   const stand = r => new Map(DIP.queueAusschussstand(r.docs).map(a => [a.ausschuss, `${a.geliefert} von ${a.ueberwiesen}`]));
   const belegt = r => DIP.queueAusschussstand(r.docs).filter(a => a.geliefert === a.ueberwiesen).map(a => a.ausschuss);
   const vorlagen = (start, n) => Array.from({ length: n }, (_, i) => "21/" + (start + i));
-  await test("Schwerpunkt ohne Mitgliedschaft: Überweisung an den Fachausschuss erreicht nur das passende Mandat", async () => {
-    const { wert: r } = await stumm(() => lies([fach, haushalt], {
-      "/drucksache": () => [drucksache("21/7401", "Achtes Änderungsgesetz"), drucksache("21/7402", "Ohne Bezug")],
-      "/vorgangsposition": () => [position("21/7401", "2026-09-04", GES)] }));
-    A.deepEqual(r.nummern, ["21/7401"]);
-    const row = zeile(r.docs[0]);
-    A.equal(sichtbar(row, fach), true); A.equal(sichtbar(row, haushalt), false);
-    for (const k of ["gesundheit", "arbeit-soziales", "haushalt"]) A(belegt(r).includes(k), "Auch eine leere Überweisungslage ist belegt: " + k);
-    A(!belegt(r).includes("verkehr"), "Nur verlangte Ausschüsse");
-  });
-  await test("Ein stark beschäftigter Ausschuss verdrängt keinen anderen aus der begrenzten Auswahl", async () => {
-    const viele = Array.from({ length: 9 }, (_, i) => "21/" + (7510 + i));
+  await test("Vorlagen fremder Ausschüsse verdrängen nie eigene, auch nicht über Schwerpunkte", async () => {
+    // Lage vom 31.12.: fünf Vorlagen an den eigenen Ausschuss, je zwei neuere nur an Schwerpunkt-Ausschüsse.
+    const eigene = vorlagen(7601, 5), fremde = [["21/7701", GES], ["21/7702", GES], ["21/7703", FAM], ["21/7704", FAM]];
     const { wert: r } = await stumm(() => lies([fach], {
-      "/drucksache": () => [...viele, "21/7501", "21/7502"].map(n => drucksache(n, "Vorlage " + n)),
-      "/vorgangsposition": () => [...viele.map(n => position(n, "2026-09-10", AUS)),
-        position("21/7501", "2026-08-25", GES), position("21/7502", "2026-08-24", FAM)] }));
-    A.equal(r.docs.length, 6, "Die Menge je Mandat wächst nicht");
-    A(r.nummern.includes("21/7501") && r.nummern.includes("21/7502"));
-    A.equal(stand(r).get("gesundheit"), "1 von 1"); A.equal(stand(r).get("bildung-familie-senioren-frauen-jugend"), "1 von 1");
-    A.equal(stand(r).get("arbeit-soziales"), "4 von 9", "Teilweise geliefert ist nicht belegt");
-    A(!belegt(r).includes("arbeit-soziales"));
+      "/drucksache": () => [...eigene, ...fremde.map(([n]) => n)].map(n => drucksache(n, "Vorlage " + n)),
+      "/vorgangsposition": () => [...fremde.map(([n, a]) => position(n, "2026-09-11", a)), ...eigene.map(n => position(n, "2026-09-01", AUS))] }));
+    A.deepEqual([...r.nummern].sort(), eigene, "Alle eigenen, keine fremde");
+    A.deepEqual(DIP.queueAusschussstand(r.docs), [{ ausschuss: "arbeit-soziales", geliefert: 5, ueberwiesen: 5 }], "Nur eigene Ausschüsse");
+  });
+  await test("Die Höchstzahl je Mandat bleibt; was darüber liegt, ist nicht belegt", async () => {
+    const neun = vorlagen(7510, 9);
+    const { wert: r } = await stumm(() => lies([fach], { "/drucksache": () => neun.map(n => drucksache(n, "Vorlage " + n)),
+      "/vorgangsposition": () => neun.map(n => position(n, "2026-09-10", AUS)) }));
+    A.deepEqual(r.nummern, [...neun].reverse().slice(0, 6), "Jüngste zuerst, höchstens sechs");
+    A.equal(stand(r).get("arbeit-soziales"), "6 von 9"); A.deepEqual(belegt(r), []);
   });
   await test("Belegt ist ein Ausschuss nur mit allen überwiesenen Drucksachen, auch bei Sammelvorlagen", async () => {
-    const lauf = async (geliefert, positionen) => (await stumm(() => lies([fach], {
+    const lauf = async (geliefert, positionen) => (await stumm(() => lies([zwei], {
       "/drucksache": () => geliefert.map(n => drucksache(n, "Vorlage " + n)), "/vorgangsposition": () => positionen })));
     const an = (nummern, ...aus) => nummern.map(n => position(n, "2026-09-10", ...aus));
     const dreissig = await lauf(["21/8101"], an(vorlagen(8101, 30), AUS));
@@ -236,7 +231,7 @@ const stumm = async fn => {
   });
   await test("Vollständig gelesen heißt: Gesamtzahl erreicht", async () => {
     const viele = Array.from({ length: 250 }, (_, i) => ({ id: String(i), zuordnung: "BT", datum: "2026-09-01" }));
-    const lauf = antwort => stumm(() => lies([fach], { "/vorgangsposition": antwort }));
+    const lauf = antwort => stumm(() => lies([zwei], { "/vorgangsposition": antwort }));
     const faelle = {
       "leere Folgeseite": p => ({ numFound: 250, cursor: "a", documents: p.has("cursor") ? [] : viele.slice(0, 100) }),
       "stehender Cursor": p => ({ numFound: 250, cursor: "a", documents: p.has("cursor") ? viele.slice(100, 200) : viele.slice(0, 100) }),
@@ -250,6 +245,11 @@ const stumm = async fn => {
       A.deepEqual(belegt(wert), [], name);
       A(zeilen.some(z => z.startsWith("[dip-ueberweisung] unvollständig: dip-")), name);
     }
+    for (const [name, antwort] of Object.entries({ "Feld fehlt": () => ({ cursor: "a", documents: [] }), "Text statt Zahl": () => ({ numFound: "0", cursor: "a", documents: [] }),
+      "null": () => ({ numFound: null, cursor: "a", documents: [] }), "0 trotz Treffern": () => ({ numFound: 0, cursor: "a", documents: viele.slice(0, 100) }),
+      "Fehlerantwort": () => new Response(JSON.stringify({ numFound: 0, documents: [] }), { status: 500, headers: { "content-type": "application/json" } }) }))
+      A.deepEqual(belegt((await lauf(antwort)).wert), [], "numFound 0 nicht belegt: " + name);
+    A(belegt((await lauf(() => ({ numFound: 0, cursor: "a", documents: [] }))).wert).includes("arbeit-soziales"), "Echte 0");
     const ganz = await lauf(p => { const ab = Number((p.get("cursor") || "s0").slice(1));
       return { numFound: 250, cursor: "s" + (ab + 100), documents: viele.slice(ab, ab + 100) }; });
     A.equal(ganz.wert.von("/vorgangsposition").length, 3);
@@ -264,26 +264,30 @@ const stumm = async fn => {
       seitengrenze: p => ({ numFound: 9999, cursor: "c" + (Number((p.get("cursor") || "c0").slice(1)) + 1), documents: eine })
     };
     for (const [name, antwort] of Object.entries(faelle)) {
-      const { wert: r, zeilen } = await stumm(() => lies([fach], { ...basis, "/vorgangsposition": antwort }));
+      const { wert: r, zeilen } = await stumm(() => lies([zwei], { ...basis, "/vorgangsposition": antwort }));
       A.deepEqual(belegt(r), [], name); A(zeilen.some(z => z.startsWith("[dip-ueberweisung] unvollständig")), name);
     }
-    const nichtGeliefert = await stumm(() => lies([fach], { "/vorgangsposition": () => eine }));
+    const nichtGeliefert = await stumm(() => lies([zwei], { "/vorgangsposition": () => eine }));
     A(!belegt(nichtGeliefert.wert).includes("gesundheit"), "Überwiesen, aber die Drucksache fehlt");
     A(belegt(nichtGeliefert.wert).includes("arbeit-soziales"));
-    const mit = async p => (await stumm(() => lies([fach], { ...basis, "/vorgangsposition": () => [eine[0], { ...eine[0], id: "zwei", ...p }] }))).wert;
+    const mit = async p => (await stumm(() => lies([zwei], { ...basis, "/vorgangsposition": () => [eine[0], { ...eine[0], id: "zwei", ...p }] }))).wert;
     A(belegt(await mit({})).includes("gesundheit"));
     A(!belegt(await mit({ fundstelle: {} })).includes("gesundheit"), "Zweite Überweisung ohne Nummer");
     A(!belegt(await mit({ beschlussfassung: [{ beschlusstenor: "Überweisung", dokumentnummer: "21/7401, unklar" }] })).includes("gesundheit"), "Eine Nummer unlesbar");
-    for (const [name, p] of Object.entries({
-      "unlesbarer Ausschuss": { ueberweisung: [{ ausschuss: null }] },
-      "unbekannter Ausschuss": { ueberweisung: [{ ausschuss: "Sonderausschuss Zukunft", federfuehrung: true }] },
-      "Überweisung ohne Ausschuss": { ueberweisung: undefined, beschlussfassung: [{ beschlusstenor: "Überweisung", dokumentnummer: "21/7401" }] }
-    })) A.deepEqual(belegt(await mit(p)), [], name + " ist nicht zuordenbar und kann jeden Ausschuss betreffen");
+    for (const [erwartet, p] of [
+      ["Ausschuss unbekannt: keine Angabe", { ueberweisung: [{ ausschuss: null }] }],
+      ["Ausschuss unbekannt: Sonderausschuss Zukunft", { ueberweisung: [{ ausschuss: "Sonderausschuss Zukunft", federfuehrung: true }] }],
+      ["ohne Ausschuss: 21/7401", { ueberweisung: undefined, beschlussfassung: [{ beschlusstenor: "Überweisung", dokumentnummer: "21/7401" }] }]
+    ]) {
+      const { wert, zeilen } = await stumm(() => lies([zwei], { ...basis, "/vorgangsposition": () => [eine[0], { ...eine[0], id: "zwei", ...p }] }));
+      A.deepEqual(belegt(wert), [], erwartet);
+      A(zeilen.some(z => z.startsWith("[dip-ueberweisung] nicht zuordenbar (1)") && z.endsWith(erwartet)), "Im Protokoll: " + erwartet);
+    }
   });
   await test("Die Ausschussquittung steht im Ergebnis des Sourcejobs und besteht dessen Prüfung", async () => {
     const P = require("../lib/helmut/scalable-pipeline"), F = require("../lib/helmut/quellen-faelligkeit");
     zeit += 3600000;
-    const a = api({}), profil = { ...fach, name: "Synthetisch", fullName: "Synthetisch", party: "SPD", state: "Niedersachsen", profileActive: true };
+    const a = api({}), profil = { ...zwei, name: "Synthetisch", fullName: "Synthetisch", party: "SPD", state: "Niedersachsen", profileActive: true };
     const lauf = await P.HANDLER.source_fetch({ id: "s", tenantId: null, freshnessWindow: "2026-11-13T00Z", payload: { art: "dip-geteilt",
       quelle: { id: "dip", retrievalPathId: "rp-dip", url: "https://search.dip.bundestag.de/api/v1", crawlMethod: "dip" } } }, {
       env: { HELMUT_SCALABLE_PIPELINE: "on", DIP_API_KEY: "attrappe", HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off" }, now: () => zeit,
