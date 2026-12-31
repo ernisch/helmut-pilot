@@ -1310,6 +1310,30 @@ async function main() {
       { lesen: async () => A.fail("Ein neues Archivfenster braucht keinen alten Manifestauftrag") });
     A.equal(urspruenge.size, 0);
   });
+  await test("Belegstapel werden gleichzeitig gelesen, begrenzt und in der Reihenfolge der Stapel übernommen", async () => {
+    let laufend = 0, hoechstens = 0; const gestartet = [];
+    const antworten = await C.ladeGleichzeitig(Array.from({ length: 30 }, (_, i) => i), async (teil, nr) => {
+      gestartet.push(nr); laufend++; hoechstens = Math.max(hoechstens, laufend);
+      // Spätere Stapel antworten zuerst: die Reihenfolge darf trotzdem nicht kippen.
+      await new Promise(fertig => setTimeout(fertig, 30 - teil));
+      laufend--; return teil * 2;
+    });
+    A.deepEqual(antworten, Array.from({ length: 30 }, (_, i) => i * 2));
+    A.deepEqual(gestartet, Array.from({ length: 30 }, (_, i) => i));
+    A.ok(hoechstens > 1, "Stapel liefen nacheinander statt gleichzeitig");
+    A.ok(hoechstens <= 6, `zu viele gleichzeitige Abrufe: ${hoechstens}`);
+    A.deepEqual(await C.ladeGleichzeitig([], async () => A.fail("ohne Stapel kein Abruf")), []);
+  });
+  await test("Ein Fehler in einem Belegstapel bricht ab und startet keine weiteren Stapel", async () => {
+    const gestartet = [];
+    await A.rejects(C.ladeGleichzeitig(Array.from({ length: 30 }, (_, i) => i), async teil => {
+      gestartet.push(teil);
+      await new Promise(fertig => setTimeout(fertig, 5));
+      if (teil === 2) throw Error("faelligkeitsabgleich-belegantwort");
+      return teil;
+    }), /faelligkeitsabgleich-belegantwort/);
+    A.ok(gestartet.length <= 12, `nach dem Fehler liefen weitere Stapel an: ${gestartet.length}`);
+  });
   console.log(`${n}/${n} Fälligkeitsgruppen bestanden`);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

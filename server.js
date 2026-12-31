@@ -3690,8 +3690,10 @@ async function handleRequest(request, response) {
   // relationalen Quellen-Tabellen + Google-News-Anteil aus crawlRuns.
   if (url.pathname === "/api/admin/sources-status" && request.method === "GET") {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;
-    return handleAsync(response, async () => ({ ...await buildAdminSourcesStatus(),
-      automatik: await require("./lib/helmut/quellen-automatik").pruefe() }));
+    return handleAsync(response, async () => {
+      const [status, automatik] = await Promise.all([buildAdminSourcesStatus(), require("./lib/helmut/quellen-automatik").pruefe()]);
+      return { ...status, automatik };
+    });
   }
 
   return sendAppAsset(response, url);
@@ -8030,13 +8032,21 @@ async function buildAdminSourcesStatus() {
     paketInventur = null;
   }
 
-  const faelligkeitsabgleich = await require("./lib/helmut/quellenarchitektur/faelligkeitsabgleich").lese({
-    catalog: rows, profiles: mandate
-  }).catch(() => ({ zustand: "unbekannt", grund: "faelligkeitsabgleich-lesefehler" }));
+  // Fälligkeitsabgleich und Artikelbelege hängen nicht voneinander ab und laufen deshalb
+  // gleichzeitig; nacheinander addierten sich ihre Zeitbudgets auf rund neun Sekunden.
+  const [faelligkeitsabgleich, dokumentbelegeOderFehler] = await Promise.all([
+    require("./lib/helmut/quellenarchitektur/faelligkeitsabgleich").lese({
+      catalog: rows, profiles: mandate
+    }).catch(() => ({ zustand: "unbekannt", grund: "faelligkeitsabgleich-lesefehler" })),
+    Promise.resolve().then(() => require("./lib/helmut/quellenarchitektur/betriebsabdeckung")
+      .mitAbdeckungsbelegen(quellendokumente, require("./lib/helmut/storage"), { deadlineAt: Date.now() + 2500 }))
+      .then(belege => ({ belege }), fehler => ({ fehler }))
+  ]);
   let abdeckung;
   try {
-    const { buildBetriebsabdeckung, mitAbdeckungsbelegen } = require("./lib/helmut/quellenarchitektur/betriebsabdeckung");
-    const dokumentbelege = await mitAbdeckungsbelegen(quellendokumente, require("./lib/helmut/storage"), { deadlineAt: Date.now() + 2500 });
+    if (dokumentbelegeOderFehler.fehler) throw dokumentbelegeOderFehler.fehler;
+    const { buildBetriebsabdeckung } = require("./lib/helmut/quellenarchitektur/betriebsabdeckung");
+    const dokumentbelege = dokumentbelegeOderFehler.belege;
     abdeckung = buildBetriebsabdeckung({
       catalog: rows, profiles: mandate, telemetrie, ...dokumentbelege, sampleLimit: 800, faelligkeiten: faelligkeitsabgleich
     });
