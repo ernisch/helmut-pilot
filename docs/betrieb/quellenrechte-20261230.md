@@ -43,6 +43,9 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **IAB-Forum:** Migration `20261231150000_iab_forum_quelle.sql` erst nach der Sperre anwenden, sonst pausiert die Sperre den Weg.
   Der Rückweg löscht nur den Weg mit genau den Werten dieser Migration; der Status zählt nicht mit. Bei einem gleichnamigen Weg
   mit anderen Werten bricht er ab und ändert nichts.
+- **DIW Wochenbericht:** Migration `20261231190000_diw_wochenbericht_quelle.sql` ebenfalls erst nach der Sperre anwenden. Sie ist
+  wiederholbar und bricht ab, wenn unter derselben Kennung oder Domain schon etwas anderes steht. Der Rückweg löscht nur die eigenen
+  Zeilen mit genau den eigenen Werten.
 - **Offen:** Zustimmung für Meldungen und Texte von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
   (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
 
@@ -58,6 +61,34 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   ist nicht geprüft.
 - **Absehbar:** Das IAB-Forum wird laut eigener Ankündigung im Februar 2027 durch das IAB-Magazin abgelöst. Dann ist
   die neue Adresse samt Lizenz neu zu prüfen.
+- **IAB-Forum, robots.txt:** Am 31.12.2026 [gelesen](https://iab-forum.de/robots.txt). Gesperrt sind nur Verwaltung und Suche, einen
+  Abrufabstand verlangt sie nicht. Feed und Beiträge sind erlaubt, am Abruf ändert sich nichts.
+- **DIW Wochenbericht (`diw.de`, nur Feed und Wochenbericht `frei`, sonst `nein`):** Am 31.12.2026 je einmal gelesen:
+  [robots.txt](https://www.diw.de/robots.txt), [Feed](https://www.diw.de/de/rss_publications.xml),
+  [Bericht aus Heft 52/53](https://www.diw.de/de/diw_01.c.1029833.de/publikationen/wochenberichte/2026_52_1/keine_entspannung_am_wohnungsmarkt__mieten_steigen_weiter__wohnungspreise_auch_wieder.html)
+  und [Kommentar aus Heft 51](https://www.diw.de/de/diw_01.c.1029273.de/publikationen/wochenberichte/2026_51_4/frankreichs_schulden__europas_problem__kommentar.html).
+  Beide Seiten tragen den Vermerk „Die Publikation ist gemäß der Creative-Commons-Lizenz CC-BY-4.0 nachnutzbar“ mit Link zur Lizenz.
+  `robots.txt` sperrt weder Feed noch Wochenbericht. Der Feed hatte 35 Einträge, davon 20 mit der Rubrik „DIW Wochenbericht“.
+- **DIW, Abrufabstand:** Dieselbe `robots.txt` verlangt `Crawl-delay: 20` (erneut gelesen am 31.12.2026). Der Abstand steht als
+  Eigenschaft des Hosts in `quellenrechte.js` und gilt vor jedem Abruf bei `diw.de`, ab dem Ende des vorigen und nie parallel. Je Lauf
+  kommen der Feed und höchstens zwei neue Beiträge (gut 40 Sekunden). Gespeicherte Beiträge werden nicht neu abgerufen. Fehlen noch
+  welche, wartet derselbe Quellenauftrag ohne Quittung auf den nächsten Lauf und merkt sich seinen Stand.
+- **DIW, was gesperrt bleibt:** Pressemitteilungen, „DIW aktuell“, SOEP, Blogbeiträge, PDF-Dateien, Themenseiten und alles Übrige.
+  Grundlage ist das [Impressum](https://www.diw.de/de/diw_01.c.623806.de/seiten/impressum.html), das eine Zustimmung verlangt
+  (Rechercheergebnis vom 31.12.2026, beim Bau nicht erneut gelesen).
+- **DIW, Prüfung je Beitrag:** `quellen-diw-wochenbericht.js` verlangt genau die eine Rubrik, das Adressmuster des Wochenberichts und den
+  wörtlichen Vermerk mit Link am Ende der Beitragsseite. Nennt die Seite irgendwo eine andere Creative-Commons-Lizenz, zählt der Vermerk nicht.
+  Ohne Vermerk wird der Beitrag **ausgelassen**, anders als beim IAB-Forum: Dann gilt das Impressum mit Zustimmungspflicht, also die
+  Stufe `nein` und nicht `titel`. Ausgelassene Beiträge stehen mit Anzahl im Log. Wird kein einziger bestätigt, gilt der Abruf als Störung.
+  Fehlt ein Beitrag der letzten drei Tage, gilt der Abruf als `teilweise` und erscheint in der Verwaltung als unvollständig (auch beim IAB-Forum).
+- **DIW und IAB, andere Lesewege:** Findet eine Suche dieselbe Seite, bleibt es bei Überschrift und Link. Nur der eigene Quellenweg
+  prüft den Vermerk und darf deshalb Text übernehmen. Die Nummer in der DIW-Adresse prüft die Rechteliste nicht; der Quellenweg
+  verlangt, dass die Seite selbst genau diese Adresse nennt.
+- **DIW, Umfang und Nennung:** die 10 neuesten Beiträge im Feed, Auszug bis 1.200 Zeichen aus der Zusammenfassung oder dem Anfang des
+  Beitrags. Kästen, Abbildungen, Tabellen und hervorgehobene Zitate bleiben draußen. Am Beleg stehen Autorinnen und Autoren, Titel,
+  Heft mit Seiten, DIW Berlin, Link, Lizenz mit Link und der Hinweis auf Kürzung und eigene Zusammenfassung.
+- **DIW, Zuordnung:** Pakete Arbeit und Soziales, Familie, Wohnen, Finanzen, Wirtschaft. Alle fünf gibt es in Production (31.12.2026,
+  nur lesend geprüft); drei davon sind dort erst vorbereitet. Abgerufen wird der Weg über die zwei aktiven.
 - **Öffentliche Aufträge (`oeffentlichevergabe.de/api/notice-exports`, `frei`):** Die
   [Veröffentlichungsrichtlinie](https://oeffentlichevergabe.de/ui/de/publicationPolicy) stellt die Daten in „4. Lizenz“
   unter CC0. Eine `robots.txt` gibt es nicht (404). Abgerufen wird nur der Tagesexport der letzten drei Tage, freigegeben ist
