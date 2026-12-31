@@ -210,6 +210,44 @@ const E = require("../lib/helmut/quellen-auszug");
     A.equal(weiterBlockiertZeile.last_error, entblocktSperre);
     A.equal(Date.parse(weiterBlockiertZeile.due_at), entblocktDue);
 
+    // Aufträge ohne Textrecht: echte Filter, echtes bedingtes Schreiben, echte Abschlussklasse der Datenbank.
+    const rechteFall = async (name, host, felder, fundUrl) => {
+      const p = artikel(name, jetzt, { host });
+      await io.request("/rest/v1/raw_documents", { method: "POST", body: JSON.stringify(p.d) });
+      await io.request("/rest/v1/document_findings", { method: "POST", body: JSON.stringify({ raw_document_id: p.d.id,
+        source_id: "queue-probe", original_url: fundUrl || p.d.url, link_type: "direct", found_at: tag(jetzt) }) });
+      const job = await normal(p.job);
+      await io.request("/rest/v1/helmut_jobs?id=eq." + job.id, { method: "PATCH", body: JSON.stringify(felder) });
+      return { ...p, id: job.id };
+    };
+    const ohneSicht = "zurueckgestellt: artikelkontext-offen: quellensichtbarkeit-fehlt";
+    const endfehler = { status: "fehlgeschlagen", attempts: 3, last_error: "modellantwort-verworfen [quellenbeleg-parteien]",
+      finished_at: "2026-12-30T10:00:00Z" };
+    const wartendGesperrt = await rechteFall("rechte-wartend", "www.tagesschau.de", { last_error: ohneSicht });
+    const fehlerGesperrt = await rechteFall("rechte-fehler", "www.dielinkebt.de", endfehler);
+    const nurTitel = await rechteFall("rechte-titel", "www.bundesregierung.de", { last_error: ohneSicht });
+    const fehlerFrei = await rechteFall("rechte-frei", "dserver.bundestag.de", endfehler);
+    const gemischt = await rechteFall("rechte-gemischt", "www.tagesschau.de", { last_error: ohneSicht }, "https://dserver.bundestag.de/btd/21/100/2110043.pdf");
+    const rechteLauf = await Queue.schliesseOhneTextrecht({ env, jetztMs: jetzt }, io);
+    A.equal(rechteLauf.gesperrt, 2); A.equal(rechteLauf.nurTitel, 1); A.equal(rechteLauf.konflikte, 0);
+    for (const [fall, grund] of [[wartendGesperrt, "nicht-mehr-relevant: quelle-gesperrt"],
+      [fehlerGesperrt, "nicht-mehr-relevant: quelle-gesperrt"], [nurTitel, "titel-only: artikeltext-fehlt"]]) {
+      const z = await zustand(fall.id);
+      A.equal(z.status, "fehlgeschlagen"); A.equal(z.last_error, grund);
+    }
+    A.equal((await zustand(wartendGesperrt.id)).payload.artikelWartebeleg.vorher, ohneSicht);
+    A.equal(Date.parse((await zustand(fehlerGesperrt.id)).finished_at), Date.parse(endfehler.finished_at));
+    A.equal((await zustand(fehlerFrei.id)).last_error, endfehler.last_error);
+    A.equal((await zustand(gemischt.id)).status, "wartend");
+    A.equal(db.psql("select public.helmut_abschluss_klasse('nicht-mehr-relevant: quelle-gesperrt')").trim(), "gewollt");
+    const zweiterRechteLauf = await Queue.schliesseOhneTextrecht({ env, jetztMs: jetzt }, io);
+    A.equal(zweiterRechteLauf.gesperrt + zweiterRechteLauf.nurTitel, 0);
+    // Solange die Sperre gilt, öffnet ein neuer Fund desselben Artikels nichts.
+    A.equal((await einreihen(wartendGesperrt, jetzt)).id, wartendGesperrt.id);
+    A.equal((await zustand(wartendGesperrt.id)).status, "fehlgeschlagen");
+    await io.request("/rest/v1/helmut_jobs?id=eq." + gemischt.id, { method: "PATCH",
+      body: JSON.stringify({ status: "erledigt", last_error: null, finished_at: tag(jetzt) }) });
+
     // 04:30 Berlin (03:30 UTC) mit 00:15-Plan: Der Planfenster-Claim muss die
     // gebundene Morgenanalyse (UTC-Vortagsfenster) vor dem konkurrierenden
     // UTC-Tagesauftrag und dem alten Rest ziehen (echtes PostgreSQL/PostgREST).
