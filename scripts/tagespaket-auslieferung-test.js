@@ -821,7 +821,7 @@ function bindeTeststand(f) {
     const karte = { ...neu.items[0], vorgangId: "vg-neu", title: "Neue Fachmeldung", summary: "Belegter Originalsatz.",
       recommendedAction: "", recommendation: "", whyItMatters: "Der Vorgang gehört zu Ihrem Schwerpunkt.",
       aktuellerInformationsbeleg: true, primarySource: { title: "Neue Fachmeldung",
-        url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1", publishedAt: new Date(schnitt - 3600000).toISOString() } };
+        url: "https://dserver.bundestag.de/btd/21/0123.pdf", publishedAt: new Date(schnitt - 3600000).toISOString() } };
     neu.items.push(karte);
     neu.tagespaketGrundlage.push({ id: "ko-neu", vorgang_id: "vg-neu" });
     Object.assign(neu.currentHelmutState, { generatedAt: zeit.toISOString(), informationsfensterStart: fensterStart,
