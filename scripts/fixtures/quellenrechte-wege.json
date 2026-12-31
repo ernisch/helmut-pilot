@@ -12,7 +12,9 @@
     ["rp-fach-irights-rss", "publisher-irights.info", "rss", "rss-regex", "https://irights.info/feed"],
     ["rp-fach-rki-johm-14611", "publisher-edoc.rki.de", "html", "html-scrape", "https://edoc.rki.de/server/oai/request?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai%3Aedoc.rki.de%3A176904%2F14172"],
     ["rp-fach-uba-rss", "publisher-umweltbundesamt.de", "rss", "rss-regex", "https://www.umweltbundesamt.de/rss/presse"],
-    ["rp-fach-wirtschaftsdienst-rss", "publisher-reference-global.com", "rss", "rss-regex", "https://reference-global.com/2/rss/journal/WD"],
+    ["rp-fach-wirtschaftsdienst-rss", "publisher-reference-global.com", "rss", "rss-regex", "https://reference-global.com/2/rss/journal/WD"]
+  ],
+  "nachgesperrt": [
     ["rp-rbb24-politik", "publisher-rbb24.de", "rss", "rss-regex", "https://www.rbb24.de/politik/index.xml/feed=rss.xml"]
   ],
   "scheiternd": [
