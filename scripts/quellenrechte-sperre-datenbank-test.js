@@ -205,7 +205,7 @@ function main() {
     psql(amt, lies(NAME));
     const ohneAmt = stand(amt), amtWege = ["rp-amt-bgbl-1-rss", "rp-amt-eu-vertretung-rss", "rp-amt-statistik-bbb-presse"];
     const amtPakete = () => psql(amt, "select string_agg(package_id || ' ' || retrieval_path_id, ',' order by package_id, retrieval_path_id) from public.package_paths;").split(",").filter(Boolean);
-    const amtVerlage = () => psql(amt, "select count(*) from public.publishers where id <> 'publisher-alt';");
+    const amtVerlage = () => psql(amt, "select count(*) from public.publishers where id in ('publisher-germany.representation.ec.europa.eu', 'publisher-recht.bund.de', 'publisher-statistik-berlin-brandenburg.de');");
     const paket = (id, status) => `insert into public.source_packages (id, key, name, status) values ('pkg-${id}', '${id}', '${id}', '${status}');`;
     const BUND = ["pkg-bund-basis rp-amt-bgbl-1-rss", "pkg-bund-basis rp-amt-eu-vertretung-rss"];
     const REGION = ["pkg-regional-berlin rp-amt-statistik-bbb-presse", "pkg-regional-brandenburg rp-amt-statistik-bbb-presse"];
