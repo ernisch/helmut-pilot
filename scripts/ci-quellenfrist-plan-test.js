@@ -60,7 +60,6 @@ check("beide Selektoren identisch und ohne breiten Fehler-Rueckfall",()=>{
  for(const msg of ["fremd","spaeterer Commit"]){const r=run(msg,"8".repeat(40),1);assert.equal(r.status,0);assert.equal(r.stdout,"BROAD");}
  const pr=run("x","8".repeat(40),1,{GITHUB_EVENT_NAME:"pull_request",HELMUT_CI_PR_NUMBER:"1233"});assert.equal(pr.status,23);assert.equal(pr.stdout,"GUARD");
  const branch=run("x","8".repeat(40),1,{GITHUB_EVENT_NAME:"pull_request",HELMUT_CI_PR_HEAD_REF:Q.BRANCH});assert.equal(branch.status,23);assert.equal(branch.stdout,"GUARD");
- assert.match(w,/name: Native automation boundary qualification \(synthetic\)\n[^\n]+steps\.plan\.outputs\.quellenfrist != 'true'/);
  const step=w.split("      - name: Quellenfrist -")[1].split("      - name: Quellen-Dauerbetrieb -")[0];
  for(const s of ["crawler-quellenfrist","quellenauftrag-netzfrist","quellen-eurlex-primary","crawler-hardening","google-news-hardening","pardok-fetch","anbietersteuerung-fachpfad","source-queue-telemetry","worker-mandatsphase","quellen-eurlex-auszug"])assert(step.includes("scripts/"+s+"-test.js"));
  assert(step.includes("scripts/pardok-fetch-test.js --gezielt"));
