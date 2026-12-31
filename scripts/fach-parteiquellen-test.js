@@ -107,7 +107,7 @@ assert.equal(Object.values(BUNDESTAG_21.aktuellerStand.fraktionen).reduce((a,b)=
 // bleiben vorbereitet (nicht abrufen, bis eine eigene Freigabe vorliegt).
 const AKTIVIERTE_PARTEIFEEDS = ["partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"];
 const QUELLEN_MIT_AUSZUGSRECHT = ["amt-eu-vertretung-rss", "amt-statistik-bbb-presse", "bundesregierung-presse-govdata-rss", "fach-destatis-aktuell-rss",
-  "fach-iab-forum-rss", "fach-irights-rss", "fach-wirtschaftsdienst-rss"];
+  "fach-diw-wochenbericht-rss", "fach-iab-forum-rss", "fach-irights-rss", "fach-wirtschaftsdienst-rss"];
 for (const source of S.ZUSAETZLICHE_QUELLEN) {
   const aktiviert = AKTIVIERTE_PARTEIFEEDS.includes(source.id);
   assert.equal(source.active, aktiviert, source.id);

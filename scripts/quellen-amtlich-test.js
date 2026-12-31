@@ -1,7 +1,8 @@
 "use strict";
 // EU-Vertretung, Bundesgesetzblatt Teil I, Amt für Statistik Berlin-Brandenburg: Aufbau wie im Original vom 31.12.2026,
 // Inhalte erfunden und gekürzt. Kein Netz.
-const A = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const A = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), https = require("node:https");
+const { EventEmitter } = require("node:events"), { PassThrough } = require("node:stream");
 const Q = require("../lib/helmut/quellen-amtlich"), C = require("../lib/helmut/crawler"), D = require("../lib/helmut/dedup");
 const H = require("../lib/helmut/quellen-hinweis"), R = require("../lib/helmut/quellenrechte"), M = require("../lib/helmut/quellenarchitektur/source-mode");
 const { planDedupWrites } = require("../lib/helmut/quellenarchitektur/dedup-global");
@@ -14,16 +15,16 @@ const modell = buildFullModel(), nachId = new Map(v1Sources.map(s => [s.id, s]))
 const aktiverWeg = a => ({ ...modell.retrievalPaths.find(p => p.id === a.PATH_ID), status: "needs_review", activation_mode: "auto" });
 const quelle = a => M.toCrawlerSource(aktiverWeg(a), nachId);
 async function lauf(a, antworten, q = quelle(a), now = JETZT) {
-  const abrufe = [], warn = console.warn, warnungen = []; console.warn = z => warnungen.push(z);
+  const abrufe = [], warn = console.warn, warnungen = [], beobachtung = {}; console.warn = z => warnungen.push(z);
   try {
-    const items = await C.crawlSource(q, { now: () => now, fetchUrl: async (url, _tiefe, o = {}) => {
+    const items = await C.crawlSource(q, { now: () => now, abrufBeobachtung: beobachtung, fetchUrl: async (url, _tiefe, o = {}) => {
       R.pruefeAbruf(url, { artikelseite: Boolean(o.allowedHost) }); abrufe.push(url);
       const w = antworten[url];
       if (w instanceof Error) throw w;
       if (w === undefined) throw new Error("unerwarteter Abruf " + url);
       return typeof w === "string" ? { status: 200, statusCode: 200, finalUrl: url, headers: {}, body: w } : w;
     } });
-    return { items, abrufe, warnungen, rows: items.map(D.toRawDocumentRow) };
+    return { items, abrufe, warnungen, teilausfall: beobachtung.teilausfall === true, rows: items.map(D.toRawDocumentRow) };
   } finally { console.warn = warn; }
 }
 
@@ -178,13 +179,38 @@ const statSeite = (kurz, { lizenz = STAT_LIZENZ, koerper = "", kopf = "pm-header
     A.equal(R.recht("https://eur-lex.europa.eu/x").schluessel, "eur-lex.europa.eu"); A.equal(R.recht("https://ec.europa.eu/x").schluessel, "ec.europa.eu");
     A.equal(R.recht("https://commission.europa.eu/x").nutzung, "nein");
     for (const a of Q.ANBIETER) A.equal(R.quelleGesperrt(quelle(a)), null);
-    for (const url of [e1, bgblAdresse("438"), statAdresse(s1)]) A.equal(Q.nurEigenerWeg(url), true);
-    A.equal(Q.nurEigenerWeg("https://iab-forum.de/x-y/"), false);
+    // Nur der eigene Weg prüft den Rechtehinweis der Seite. Jeder andere Leser, etwa nach einem Suchtreffer, bekommt keinen Text.
+    for (const url of [e1, statAdresse(s1), statAdresse(s1) + "/"]) {
+      A.equal(R.recht(url).nurMitVermerk, true, url); A.throws(() => R.pruefeAbruf(url, { artikelseite: true, ohneVermerkpruefung: true }), /quellenrechte-gesperrt/);
+    }
   });
-  await test("Kein zweiter Textabruf an der Prüfung des Rechtehinweises vorbei", async () => {
-    const { rows: [row] } = await lauf(EU, { [EU.URL]: euFeed([[e1, "Beispiel"]]), [e1]: euSeite(e1) });
-    const code = fs.readFileSync(path.join(__dirname, "../lib/helmut/artikelkontext-beschaffung.js"), "utf8");
-    A.match(code, /quellen-amtlich"\)\.nurEigenerWeg\(doc\.url\)\)\s*\n\s*return luecke\("herausgeber-nicht-freigegeben"\)/); A.equal(Q.nurEigenerWeg(row.url), true);
+  await test("Abrufabstand: 30 Sekunden bei recht.bund.de vor jedem echten Abruf, bei den anderen beiden keiner", async () => {
+    A.deepEqual(R.abrufabstand(BGBL.URL), { host: "recht.bund.de", ms: 30000 });
+    for (const a of [EU, STAT]) A.equal(R.abrufabstand(a.URL), null);
+    let uhr = JETZT.getTime(); const get = https.get, abrufe = [];
+    https.get = (url, _opts, cb) => {
+      const req = new EventEmitter(); req.setTimeout = () => req; req.destroy = () => req; const abruf = { url: String(url), start: uhr }; abrufe.push(abruf);
+      setImmediate(() => { uhr += 1500; abruf.ende = uhr;
+        cb(Object.assign(new PassThrough(), { statusCode: 200, headers: {} }).end(bgblFeed([bgblItem("438", "2026-12-30")]))); });
+      return req;
+    };
+    try {
+      const deps = { env: {}, now: () => uhr, sleep: async ms => { uhr += ms; } };
+      const laeufe = await Promise.all([C.crawlSource(quelle(BGBL), deps), C.crawlSource(quelle(BGBL), deps)]);
+      A.deepEqual(laeufe.map(l => l.length), [1, 1]); A.deepEqual(abrufe.map(x => x.url), [BGBL.URL, BGBL.URL]);
+      A(abrufe[1].start - abrufe[0].ende >= 30000, String(abrufe[1].start - abrufe[0].ende));
+    } finally { https.get = get; }
+  });
+  await test("Teilausfall: Fehlt der Text einer frischen Meldung, gilt der Abruf als unvollständig, eine alte Lücke steht nur im Protokoll", async () => {
+    const alt = euAdresse("alte-meldung", "2026-12-22"), frisch = euAdresse("frische-meldung", "2026-12-30"), DATUM = "Wed, 30 Dec 2026 00:00:00 +0100";
+    const feed = euFeed([[frisch, "Frisch", DATUM], [alt, "Alt"]]);
+    const gut = { [EU.URL]: feed, [frisch]: euSeite(frisch), [alt]: euSeite(alt) };
+    A.equal((await lauf(EU, gut)).teilausfall, false);
+    for (const ausfall of [new Error("HTTP 503"), euSeite(frisch, { recht: "" })]) A.equal((await lauf(EU, { ...gut, [frisch]: ausfall })).teilausfall, true);
+    const alteLuecke = await lauf(EU, { ...gut, [alt]: new Error("HTTP 503") });
+    A.equal(alteLuecke.teilausfall, false); A.match(alteLuecke.warnungen.join(), /1 von 2 Meldungen gestört/);
+    // Ein abweichender Rechtehinweis ist geprüft und keine Störung.
+    A.equal((await lauf(EU, { ...gut, [frisch]: euSeite(frisch, { koerper: '<p>Lizenz: <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></p>' }) })).teilausfall, false);
   });
   await test("Fremde Feedadresse und veränderte Zeilen verlieren die Herkunft", async () => {
     for (const a of Q.ANBIETER) await A.rejects(lauf(a, {}, { ...quelle(a), url: "https://angreifer.example/feed" }), /feedidentitaet/);
