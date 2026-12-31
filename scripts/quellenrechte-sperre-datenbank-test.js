@@ -132,9 +132,12 @@ function main() {
     neueDatenbank(iab, BESTAND);
     psql(iab, lies(NAME));
     const ohneIab = stand(iab), zuordnung = () => psql(iab, "select package_id || ' ' || retrieval_path_id from public.package_paths;");
+    const verlage = () => psql(iab, "select count(*) from public.publishers where id = 'publisher-iab-forum.de';");
+    check("Ein leerer Katalog bleibt leer", () => { psql(iab, lies(IAB)); A.deepEqual(stand(iab), ohneIab); A.equal(verlage(), "0"); });
+    psql(iab, "insert into public.source_packages (id, key, name, status) values ('pkg-anderes', 'anderes', 'Anderes', 'active');");
     check("Ohne das Fachpaket bricht die Aufnahme des IAB-Forums ohne Spuren ab", () => {
       A.throws(() => psql(iab, lies(IAB)), error => /foreign key/.test(String(error.stderr)));
-      A.deepEqual(stand(iab), ohneIab); A.equal(psql(iab, "select count(*) from public.publishers where id = 'publisher-iab-forum.de';"), "0");
+      A.deepEqual(stand(iab), ohneIab); A.equal(verlage(), "0");
     });
     psql(iab, "insert into public.source_packages (id, key, name, status) values ('pkg-arbeit-und-soziales', 'arbeit-und-soziales', 'Arbeit und Soziales', 'active');" + lies(IAB));
     check("Das IAB-Forum kommt als ein aktiver Weg mit freier Lizenz dazu", () => {
@@ -145,7 +148,7 @@ function main() {
     check("Eine zweite Aufnahme scheitert, der Rückweg entfernt genau den neuen Weg", () => {
       A.throws(() => psql(iab, lies(IAB)), error => /duplicate key/.test(String(error.stderr)));
       psql(iab, lies("rollback_" + IAB));
-      A.deepEqual(stand(iab), ohneIab); A.equal(zuordnung(), ""); A.equal(psql(iab, "select count(*) from public.publishers where id = 'publisher-iab-forum.de';"), "0");
+      A.deepEqual(stand(iab), ohneIab); A.equal(zuordnung(), ""); A.equal(verlage(), "0");
     });
     console.log(`PASS ${pass}  FAIL 0`);
   } finally {
