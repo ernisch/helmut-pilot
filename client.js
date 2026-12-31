@@ -950,7 +950,7 @@ function ladeFehlendenRadarzusatz() {
 // Sichtbare Radarkarten eines Stands. Ein lückenhafter Abruf darf ergänzen, aber keine davon verlieren.
 function radarKartenSchluessel(state) {
   const s = state?.anzeige || state || {}, e = s.environment || {};
-  return [s.mentions, s.dynamics, s.articles, e.party, e.constituency, e.committees].flat().filter(Boolean)
+  return [s.mentions, s.dynamics, s.articles, e.party, e.constituency, e.committees, state?.presseHinweise].flat().filter(Boolean)
     .map(karte => karte.id || karte.sourceUrl || karte.title);
 }
 
@@ -996,6 +996,10 @@ async function ensureViewData(view, { radarAktualisieren = true } = {}) {
             ? { ...state, verarbeitung: { ...verarbeitung, bezug: "tagespaket" } }
             : state;
           if (!antwort.radarZusatzOffen) delete briefing.radarZusatzOffen;
+          if (currentView === "radar") rerenderRadar();
+        } else if (!antwort.radarZusatzOffen) {
+          // Der bestätigte Ruhetag bleibt. Presse-Hinweise sind keine ausgewerteten Meldungen und kommen nur dazu.
+          briefing.currentRadarState = { ...bisher, presseHinweise: state.presseHinweise };
           if (currentView === "radar") rerenderRadar();
         }
       }
@@ -8603,7 +8607,10 @@ function renderRadarInner(state) {
   const active = RADAR_SEGMENTS.some(s => s.key === radarSegment) ? radarSegment : "party";
   const visibleCount = radarOpenableItems(state?.mentions).length
     + radarOpenableItems(state?.environment?.[active]).length
-    + radarOpenableItems(state?.dynamics).length + radarOpenableItems(state?.articles).length;
+    + radarOpenableItems(state?.dynamics).length + radarOpenableItems(state?.articles).length
+    + radarPresseHinweise(state).length;
+  // Für die Leertexte zählt der volle Bestand, nicht die gekappte Vorschau.
+  if (state) state = { ...state, presseAlle: radarPresseHinweise(state) };
   if (state && !radarSignalsExpanded) {
     let remaining = 3;
     const take = values => {
@@ -8614,7 +8621,7 @@ function renderRadarInner(state) {
     state = { ...state, mentions: take(state.mentions),
       environment: { ...state.environment, [active]: take(state.environment?.[active]) },
       environmentPreviewHidden: radarOpenableItems(state.environment?.[active]).length > 0 && remaining === 0,
-      dynamics: take(state.dynamics), articles: take(state.articles) };
+      dynamics: take(state.dynamics), articles: take(state.articles), presseHinweise: take(state.presseHinweise) };
   }
   const hasContent = fullState && radarStateHasContent(fullState);
   const quellenzeiten = [];
@@ -8629,8 +8636,41 @@ function renderRadarInner(state) {
         ${state.dynamics?.length || !radarOpenableItems(fullState.dynamics).length ? renderRadarDynamics(state, quellenzeiten) : ""}
         ${(state.articles?.length || Number(state.lageDoppelt) > 0) ? renderRadarArticles(state, quellenzeiten) : ""}
       `;
+  // Presse-Hinweise sind keine ausgewerteten Meldungen: eigener Abschnitt, auch unter einem leeren Radar.
+  const presse = renderRadarPresse(state);
   const more = visibleCount > 3 ? `<button class="secondary-button" type="button" data-radar-expand="all" aria-expanded="${radarSignalsExpanded}">${radarSignalsExpanded ? "Weniger anzeigen" : `Alle Hinweise anzeigen (${visibleCount})`}</button>` : "";
-  return `${renderRadarHeader(fullState, quellenzeiten)}${body}${more}`;
+  return `${renderRadarHeader(fullState, quellenzeiten)}${body}${presse}${more}`;
+}
+
+// --- Presse-Hinweise (Fundstellen der GDELT-Suche, nicht gelesen und nicht ausgewertet) ---
+function radarPresseHinweise(state) {
+  const hinweise = radarOpenableItems(state?.presseHinweise);
+  return hinweise.length && radarDisruption(state) ? [] : hinweise;
+}
+
+function renderRadarPresse(state) {
+  const hinweise = radarPresseHinweise(state);
+  if (!hinweise.length) return "";
+  return `
+    <section class="radar2-section" data-radar-presse>
+      ${radarSectionHead("doc", "Presse-Hinweise", "presse", false, false)}
+      <p class="radar2-refresh-note">HELMUT hat diese Artikel nicht gelesen und nicht ausgewertet. Die Zeit nennt den Fund, nicht das Erscheinen. Quelle der Fundstellen: <a href="https://www.gdeltproject.org/" target="_blank" rel="noopener noreferrer">The GDELT Project</a></p>
+      <div class="radar2-list">${hinweise.map(renderRadarPresseRow).join("")}</div>
+    </section>
+  `;
+}
+
+function renderRadarPresseRow(h) {
+  const tag = radarTime(h.gefundenAm), zeit = tag && `${tag}, ${formatBerlinTimeOnly(new Date(h.gefundenAm))} Uhr`;
+  // `ueberschrift` liefert der Server nur nach geklärter Rechtsfrage (PRESSE_UEBERSCHRIFT_ANZEIGEN).
+  const titel = h.ueberschrift || `Artikel bei ${h.sourceName}`;
+  return `<div class="radar2-item radar2-item--direkt">${radarRowWrap(radarItemHref(h), `
+    <div class="radar2-row-body">
+      <h3 class="radar2-row-title">${escapeHtml(titel)}</h3>
+      <div class="radar2-row-meta"><span class="radar2-row-sub">${escapeHtml([h.ueberschrift ? h.sourceName : "",
+        `Passt zu Ihrer Suche: ${h.suche}`, zeit ? `Gefunden: ${zeit}` : "", "Nicht ausgewertet"].filter(Boolean).join(" · "))}</span></div>
+    </div>
+  `)}</div>`;
 }
 
 function radarStateHasContent(state) {
@@ -8752,7 +8792,8 @@ function renderRadarAboutYou(state, emptyKind = "", quellenzeiten) {
   const shown = expanded ? all : all.slice(0, 3);
   const body = all.length
     ? renderRadarQuellenliste(shown, renderRadarMentionCard, quellenzeiten)
-    : radarEmptyHint(radarNamenssucheLeertext(state) || "In diesem Radar gibt es keine Artikel über Sie.");
+    : radarEmptyHint(radarNamenssucheLeertext(state) || (state?.presseAlle?.some(h => h.bereich === "person")
+      ? "In diesem Radar gibt es keine ausgewerteten Artikel über Sie." : "In diesem Radar gibt es keine Artikel über Sie."));
   return `
     <section class="radar2-section"${emptyKind ? ` data-empty-kind="${escapeAttribute(emptyKind)}"` : ""}>
       ${radarSectionHead("person", "Über Sie", "mentions", expanded, !radarSignalsExpanded && all.length > 3)}
@@ -8997,7 +9038,8 @@ function renderRadarEmpty(state) {
   if (radarNamenssucheLeertext(state)) return renderRadarAboutYou(state, "quiet");
   const disruption = radarDisruption(state);
   const kind = state?.emptyState?.kind;
-  const title = disruption ? disruption.title : "In diesem Radar gibt es keine neuen Hinweise.";
+  const title = disruption ? disruption.title : state?.presseAlle?.length ? "In diesem Radar gibt es keine neuen ausgewerteten Hinweise."
+    : "In diesem Radar gibt es keine neuen Hinweise.";
   const note = disruption?.sub || (previewMode ? "In der Vorschau liegen keine personalisierten Radardaten vor." : "");
   const geladen = state?.quality?.sourcesLoaded === true;
   const emptyKind = disruption ? disruption.kind : kind && (kind !== "quiet" || geladen) ? kind
@@ -12069,6 +12111,15 @@ function regierungGovdataNoticeUrl(value) {
   return /^https:\/\/(?:www\.)?bundesregierung\.de\/breg-de\/aktuelles\/[a-z0-9-]+-[1-9]\d{5,9}$/u.test(value) ? value : "";
 }
 
+// Dieselben Adressen und Lizenzen wie lib/helmut/quellen-amtlich.js. Ohne lizenz gibt es nie einen Textauszug.
+const AMTLICHE_HINWEISE = Object.freeze({
+  "amt-eu-vertretung-rss": { lizenz: "https://creativecommons.org/licenses/by/4.0/",
+    adresse: /^https:\/\/germany\.representation\.ec\.europa\.eu\/nachrichten-und-veranstaltungen\/pressemitteilungen\/[a-z0-9-]+-20\d{2}-\d{2}-\d{2}(?:-\d+)?_de$/ },
+  "amt-bgbl-1-rss": { adresse: /^https:\/\/www\.recht\.bund\.de\/eli\/bund\/bgbl-1\/20\d{2}\/[1-9]\d{0,3}[a-z]?$/ },
+  "amt-statistik-bbb-presse": { lizenz: "https://creativecommons.org/licenses/by/3.0/de/",
+    adresse: /^https:\/\/www\.statistik-berlin-brandenburg\.de\/presse\/20\d{2}\/\d{1,4}-[A-Za-z0-9_-]+$/ }
+});
+
 const FACHPUBLIKATIONEN_HINWEISE = Object.freeze({
   "fach-rki-johm-14611": { original: "https://doi.org/10.25646/14611", lizenz: "https://creativecommons.org/licenses/by/4.0/" },
   "fach-bibb-qube-21168": { original: "https://www.bibb.de/dienst/publikationen/de/21168", lizenz: "https://creativecommons.org/licenses/by-sa/4.0/" }
@@ -12146,6 +12197,30 @@ function boundSourceNotice(source, articleHref) {
         .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
     return notice;
   }
+  if (Object.hasOwn(AMTLICHE_HINWEISE, notice.sourceId)) {
+    const { adresse, lizenz } = AMTLICHE_HINWEISE[notice.sourceId], mitText = notice.scope === "licensed_abstract_excerpt";
+    // Die gespeicherte Adresse steht ohne www, der Link zum Original führt auf die amtliche Fassung.
+    const ohneWww = url => String(url).replace("https://www.", "https://");
+    if (notice.articleUrl !== articleHref || !adresse.test(notice.originalUrl || "") || ohneWww(notice.originalUrl) !== ohneWww(articleHref)
+      || (mitText ? !lizenz || notice.licenseUrl !== lizenz : notice.scope !== "title_link_metadata" || notice.licenseUrl != null)
+      || typeof notice.changes !== "string" || !notice.changes.trim()
+      || [source.sourceId, source.source_id].filter(v => v != null).some(v => v !== notice.sourceId)
+      || [source.publishedAt, source.published_at].filter(v => v != null)
+        .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
+    return notice;
+  }
+  if (notice.sourceId === "fach-diw-wochenbericht-rss") {
+    // Die gespeicherte Vergleichsadresse steht ohne www, das Original immer mit www.
+    if (notice.articleUrl !== articleHref || notice.scope !== "licensed_abstract_excerpt"
+      || !/^https:\/\/www\.diw\.de\/de\/diw_01\.c\.\d{1,9}\.de\/publikationen\/wochenberichte\/20\d{2}_\d{1,2}_\d{1,2}\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)?\.html$/.test(notice.originalUrl || "")
+      || notice.originalUrl !== String(articleHref).replace(/^https:\/\/diw\.de\//, "https://www.diw.de/")
+      || notice.licenseUrl !== "https://creativecommons.org/licenses/by/4.0/"
+      || typeof notice.changes !== "string" || !notice.changes.trim()
+      || [source.sourceId, source.source_id].filter(v => v != null).some(v => v !== notice.sourceId)
+      || [source.publishedAt, source.published_at].filter(v => v != null)
+        .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
+    return notice;
+  }
   if (notice.sourceId === "oeffentliche-auftraege") {
     // Die Quelle trägt die Nummer des Wahlkreises, der Hinweis gilt für alle Wahlkreise gleich.
     if (notice.articleUrl !== articleHref || notice.originalUrl !== articleHref
@@ -12187,7 +12262,8 @@ function bundespulsPublicationUnknown(source, articleHref) {
 function renderSourceNotice(source, articleHref = source && (source.itemUrl || source.url || source.sourceUrl || source.href)) {
   const notice = boundSourceNotice(source, articleHref);
   if (!notice) return "";
-  const original = Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId) || ["fach-iab-forum-rss", "oeffentliche-auftraege"].includes(notice.sourceId) ? notice.originalUrl
+  const original = Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId) || Object.hasOwn(AMTLICHE_HINWEISE, notice.sourceId)
+    || ["fach-iab-forum-rss", "fach-diw-wochenbericht-rss", "oeffentliche-auftraege"].includes(notice.sourceId) ? notice.originalUrl
     : notice.sourceId === "dip" ? dipRedeOriginal(notice.originalUrl)?.href : notice.sourceId === "fach-irights-rss"
     ? irightsSourceNoticeUrl(notice.originalUrl, notice.scope === "licensed_rss_excerpt")
     : notice.sourceId === "bundesregierung-presse-govdata-rss" ? regierungGovdataNoticeUrl(notice.originalUrl)

@@ -188,11 +188,11 @@ check("Rechtepause gilt für beide Direktfeeds im Fallback und im erzeugten Kata
   return q?.rechtePause === true && q.active === false && path?.status === "paused" && path.activation_mode === "manual";
 }));
 const bundBasis = M.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").length;
-check("Bund-Basis-Paket trägt 57 Bestandswege und die vorbereiteten Abstimmungs- und GovData-Wege", bundBasis === 59
-  && M.packagePaths.some(pp => pp.package_id === "pkg-bund-basis" && pp.retrieval_path_id === "rp-bundestag-abstimmungslisten")
-  && M.packagePaths.some(pp => pp.package_id === "pkg-bund-basis" && pp.retrieval_path_id === "rp-bundesregierung-presse-govdata-rss")
-  && ["rp-bundestag-abstimmungslisten", "rp-bundesregierung-presse-govdata-rss"].every(id =>
-    M.retrievalPaths.some(p => p.id === id && p.status === "paused" && p.activation_mode === "manual")));
+const bundVorbereitet = ["rp-bundestag-abstimmungslisten", "rp-bundesregierung-presse-govdata-rss", "rp-amt-eu-vertretung-rss", "rp-amt-bgbl-1-rss"];
+check("Bund-Basis-Paket trägt 57 Bestandswege und vier vorbereitete Wege: Abstimmungen, GovData, EU-Vertretung, Bundesgesetzblatt",
+  bundBasis === 57 + bundVorbereitet.length && bundVorbereitet.every(id =>
+    M.packagePaths.some(pp => pp.package_id === "pkg-bund-basis" && pp.retrieval_path_id === id)
+    && M.retrievalPaths.some(p => p.id === id && p.status === "paused" && p.activation_mode === "manual")));
 check("Bestehende Sozialquellen bleiben erhalten", M.packagePaths.filter((pp) => pp.package_id === "pkg-arbeit-und-soziales").length >= 84);
 // 11 = 7 benannte Pflichtwege (vorbereitet, status 'paused') + 4 ergaenzende Themensuchen.
 check("Regional Niedersachsen = 11 Abrufwege (7 benannt/vorbereitet + 4 Themensuchen)", M.packagePaths.filter((pp) => pp.package_id === "pkg-regional-niedersachsen").length === 11);

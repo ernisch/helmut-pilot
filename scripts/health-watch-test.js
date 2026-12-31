@@ -268,55 +268,145 @@ function ersetzeQueueTransport(t, antwort) {
   });
 }
 
-test("Terminale Queue-Lesegrenze bleibt im Health Watch sichtbar", async t => {
-  const { betriebsstatus } = require("../lib/helmut/scalable-pipeline");
-  const zeilen = Array.from({ length: 1001 }, (_, index) => ({
-    attempts: 2, max_attempts: 2, last_error: index === 998 || index === 1000
-      ? "quellenauftrag-fehlgeschlagen" : "artikelkontext-offen: herausgeber-nicht-freigegeben"
-  }));
-  let vorhanden = 0, lieferbar = 0, listenAbrufe = 0;
+// Bildet den REST-Weg nach: Filter, Sortierung, Cursor, Seitengroesse und die Kappe von 1000 Zeilen.
+function terminalerBestand(t, zeilen, { altbestand = 0, stoerung = null } = {}) {
+  const { abschlussKlasse } = require("../lib/helmut/quellen-abschluss");
+  const abrufe = [];
   ersetzeQueueTransport(t, (url, methode) => {
     if (url.pathname === "/rest/v1/rpc/helmut_job_metrics") {
       assert.equal(methode, "POST");
-      return [{ endgueltig_fehler: vorhanden }];
+      return [{ endgueltig_fehler: altbestand + zeilen.filter(z => z.attempts >= z.max_attempts
+        && abschlussKlasse(typeof z.last_error === "string" ? z.last_error : "") === "fehler").length }];
     }
     assert.equal(url.pathname, "/rest/v1/helmut_jobs");
     assert.equal(methode, "GET");
-    assert.equal(url.searchParams.get("status"), "eq.fehlgeschlagen");
-    assert.match(url.searchParams.get("finished_at"), /^gte\./);
-    assert.equal(url.searchParams.get("limit"), "1001");
-    listenAbrufe++;
-    // Bei 1000 gelieferten Zeilen kann der REST-Deckel einen weiteren Fehler verbergen.
-    const antwort = zeilen.slice(0, lieferbar);
-    if (lieferbar === 1000 && vorhanden > lieferbar) antwort[998] = antwort[0];
-    return antwort;
+    const q = url.searchParams;
+    assert.equal(q.get("status"), "eq.fehlgeschlagen");
+    assert.equal(q.get("finished_at"), "gte." + require("../lib/helmut/befundklassen").HISTORISCHER_STAND_BIS);
+    if (q.has("id")) assert.equal(q.get("order"), "id.asc");
+    const minVersuche = q.has("attempts") ? Number(/^gte\.(\d+)$/.exec(q.get("attempts"))[1]) : 0;
+    const cursor = q.get("id")?.replace(/^gt\./, "") || "";
+    const seite = zeilen.filter(z => z.attempts >= minVersuche && z.id > cursor)
+      .slice(0, Math.min(1000, Number(q.get("limit"))));
+    abrufe.push(seite.length);
+    return stoerung ? stoerung(seite, abrufe.length) : seite;
   });
-  for (const [bestand, antwort, zustand, erwartet] of [
-    [0, 0, "gruen", []],
-    [12, 0, "gruen", []],
-    [999, 999, "kritisch", [B.queueKritisch, B.terminal]],
-    [1001, 1000, "unbekannt", [B.queueUnbekannt]],
-    [1000, 1000, "unbekannt", [B.queueUnbekannt]],
-    [1001, 1001, "unbekannt", [B.queueUnbekannt]]
-  ]) {
-    vorhanden = bestand; lieferbar = antwort; listenAbrufe = 0;
-    const queueStand = await betriebsstatus({
-      env: { HELMUT_SCALABLE_PIPELINE: "on" },
-      deps: { blockierte: async () => ({ verfuegbar: true, blockiert: 0 }), now: () => winter.getTime() }
-    });
-    const beschriftung = `${bestand} laut RPC, ${antwort} aus REST`;
-    assert.equal(queueStand.zustand, zustand, beschriftung);
-    assert.equal(listenAbrufe, bestand > 0 ? 1 : 0, beschriftung);
-    if (zustand === "unbekannt") {
-      assert.equal(queueStand.grund, "terminale-klassen-unbestaetigt");
-      assert.equal(queueStand.kennzahlen, undefined);
-    } else {
-      assert.equal(queueStand.kennzahlen.endgueltigFehlerAktuell, antwort === 999 ? 1 : 0);
-      assert.equal(queueStand.kennzahlen.endgueltigFehlerAltbestand, antwort === 0 ? bestand : 0);
-    }
-    const sicht = await lese(deps({ leseQueue: async () => queueStand }));
-    assert.deepEqual(new Set(sicht.befunde), new Set(erwartet), beschriftung);
+  return abrufe;
+}
+const FEHLERTEXTE = ["quellenauftrag-fehlgeschlagen", "artikelkontext-offen: herausgeber-nicht-freigegeben",
+  "modellausgang-unbekannt: synthetisch", "titel-only: artikeltext-fehlt",
+  "artikel-abseits: herausgeber-nicht-freigegeben", null];
+const terminalZeile = (i, rest = {}) => ({ id: "00000000-0000-4000-8000-" + i.toString(16).padStart(12, "0"),
+  attempts: 3, max_attempts: 3, last_error: FEHLERTEXTE[i % FEHLERTEXTE.length], ...rest });
+// Die Berechnung vor dem 31.12.2026, ohne ihre Zeilengrenze.
+function alteBerechnung(zeilen, endgueltig) {
+  const { abschlussKlasse } = require("../lib/helmut/quellen-abschluss");
+  const { istExternBlockiert, istGesperrteAnalyse } = require("../lib/helmut/befundklassen");
+  const r = { aktuell: 0, altbestand: 0, extern: 0, gesperrt: 0 };
+  for (const z of zeilen) {
+    if (abschlussKlasse(z.last_error) !== "fehler" || !(z.attempts >= z.max_attempts)) continue;
+    r[istExternBlockiert(z.last_error) ? "extern" : istGesperrteAnalyse(z.last_error) ? "gesperrt" : "aktuell"]++;
   }
+  r.altbestand = Math.max(0, endgueltig - r.aktuell - r.extern - r.gesperrt);
+  return r;
+}
+const klassen = k => ({ aktuell: k.endgueltig_fehler_aktuell, altbestand: k.endgueltig_fehler_altbestand,
+  extern: k.endgueltig_fehler_extern, gesperrt: k.endgueltig_fehler_gesperrt });
+
+test("Endgültige Fehler werden bei jeder Menge vollständig und gleich gezählt", async t => {
+  const { jobQueueMetrics } = require("../lib/helmut/storage");
+  for (const [anzahl, seiten] of [[1, [1]], [12, [12]], [499, [499]], [500, [500, 0]], [999, [500, 499]],
+    [1000, [500, 500, 0]], [1001, [500, 500, 1]], [2500, [500, 500, 500, 500, 500, 0]]]) {
+    await t.test(String(anzahl), async t => {
+      // Jede siebte Zeile hat noch Versuche übrig und zählt nicht.
+      const zeilen = Array.from({ length: anzahl }, (_, i) => terminalZeile(i, i % 7 === 6 ? { attempts: 1 } : {}));
+      const abrufe = terminalerBestand(t, zeilen, { altbestand: 7 });
+      const r = await jobQueueMetrics();
+      assert.equal(r.verfuegbar, true);
+      assert.deepEqual(abrufe, seiten);
+      assert.deepEqual(klassen(r.kennzahlen), alteBerechnung(zeilen, r.kennzahlen.endgueltig_fehler));
+      assert.equal(r.kennzahlen.endgueltig_fehler_altbestand, 7);
+    });
+  }
+  await t.test("gewollte Abschlüsse mit 0 Versuchen ändern nichts", async t => {
+    const zeilen = Array.from({ length: 900 }, (_, i) => terminalZeile(i, i % 6 > 2 && i % 6 < 5 ? { attempts: 0 } : {}));
+    terminalerBestand(t, zeilen);
+    const { kennzahlen } = await jobQueueMetrics();
+    assert.deepEqual(klassen(kennzahlen), alteBerechnung(zeilen, kennzahlen.endgueltig_fehler));
+    assert.equal(kennzahlen.endgueltig_fehler_altbestand, 0);
+  });
+});
+
+test("Unvollständige Lesung endgültiger Fehler wird nie zu Altbestand", async t => {
+  const { betriebsstatus } = require("../lib/helmut/scalable-pipeline");
+  const offen = "terminale-klassen-unbestaetigt";
+  const zeilen = Array.from({ length: 1200 }, (_, i) => terminalZeile(i));
+  const aufSeite2 = aendere => (seite, nr) => nr === 2 ? aendere(seite) : seite;
+  for (const [name, grund, stoerung] of [
+    ["Lesefehler auf Seite 2", offen + ": seite 2: synthetischer Lesefehler",
+      aufSeite2(() => { throw Error("synthetischer Lesefehler"); })],
+    ["keine Liste", offen, aufSeite2(() => ({}))],
+    ["Fehlertext mit falschem Typ", offen, aufSeite2(s => [{ ...s[0], last_error: { text: "x" } }, ...s.slice(1)])],
+    ["Versuche fehlen", offen, aufSeite2(s => [{ ...s[0], attempts: undefined }, ...s.slice(1)])],
+    ["dieselbe Seite noch einmal", offen, aufSeite2(() => zeilen.slice(0, 500))],
+    ["mehr Zeilen als angefordert", offen, () => zeilen.slice(0, 501)]
+  ]) await t.test(name, async t => {
+    terminalerBestand(t, zeilen, { stoerung });
+    const stand = await betriebsstatus({ env: { HELMUT_SCALABLE_PIPELINE: "on" },
+      deps: { blockierte: async () => ({ verfuegbar: true, blockiert: 0 }), now: () => winter.getTime() } });
+    assert.equal(stand.grund, grund);
+    assert.equal(stand.zustand, "unbekannt");
+    assert.equal(stand.kennzahlen, undefined);
+    const sicht = await lese(deps({ leseQueue: async () => stand }));
+    assert.deepEqual(sicht.befunde, [B.queueUnbekannt]);
+  });
+  const { jobQueueMetrics } = require("../lib/helmut/storage");
+  await t.test("Gesamtzeit ist begrenzt", async t => {
+    let uhr = winter.getTime();
+    t.mock.method(Date, "now", () => uhr);
+    const abrufe = terminalerBestand(t, zeilen, { stoerung: seite => { uhr += 3000; return seite; } });
+    assert.deepEqual(await jobQueueMetrics(), { verfuegbar: false, grund: offen + ": zeitgrenze vor seite 3" });
+    assert.equal(abrufe.length, 2);
+  });
+  for (const [anzahl, erwartet] of [[19999, undefined], [20000, "terminale-klassen-obergrenze-erreicht"]])
+    await t.test("Obergrenze bei " + anzahl, async t => {
+      const abrufe = terminalerBestand(t, Array.from({ length: anzahl }, (_, i) => terminalZeile(i)));
+      assert.equal((await jobQueueMetrics()).grund, erwartet);
+      assert.equal(abrufe.length, 40);
+    });
+});
+
+test("1.500 gewollte Abschlüsse halten den Quellen-Vorflug nicht an", async t => {
+  const { readiness } = require("../lib/helmut/worker-betrieb");
+  const pruefe = async () => readiness({ env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_KLASSEN_GRENZEN: "on" },
+    deps: { tageskernBereit: async () => ({ verfuegbar: true }), blockierte: async () => ({ verfuegbar: true, blockiert: 0 }),
+      zurueckgestellte: async () => ({ verfuegbar: true, anzahl: 0, gelesen: 0, vollstaendig: true, texte: [], eintraege: [] }) } });
+  const gewollt = [3, 4];
+  for (const attempts of [0, 3]) await t.test(attempts + " Versuche", async t => {
+    const zeilen = Array.from({ length: 1500 }, (_, i) => terminalZeile(i, { attempts, last_error: FEHLERTEXTE[gewollt[i % 2]] }));
+    // Altbestand erzwingt die Lesung; seit dem Stichtag gibt es keinen echten Fehler.
+    const abrufe = terminalerBestand(t, zeilen, { altbestand: 2575 });
+    const r = await pruefe();
+    assert.equal(r.bereit, true, r.gruende.join());
+    assert.equal(r.warteschlange.kennzahlen.endgueltigFehlerAktuell, 0);
+    assert.equal(r.warteschlange.kennzahlen.endgueltigFehlerAltbestand, 2575);
+    assert.deepEqual(abrufe, attempts ? [500, 500, 500, 0] : [0]);
+  });
+  await t.test("ein echter Fehler dazwischen bleibt sichtbar", async t => {
+    terminalerBestand(t, Array.from({ length: 1500 }, (_, i) => terminalZeile(i, i === 1400
+      ? { last_error: FEHLERTEXTE[0] } : { attempts: 0, last_error: FEHLERTEXTE[3] })), { altbestand: 2575 });
+    const r = await pruefe();
+    assert.equal(r.bereit, true);
+    assert.equal(r.warteschlange.zustand, "kritisch");
+    assert.equal(r.warteschlange.kennzahlen.endgueltigFehlerAktuell, 1);
+  });
+  await t.test("eine unvollständige Lesung hält weiter an", async t => {
+    terminalerBestand(t, Array.from({ length: 1500 }, (_, i) => terminalZeile(i)),
+      { stoerung: (seite, nr) => nr === 2 ? null : seite });
+    const r = await pruefe();
+    assert.equal(r.bereit, false);
+    assert.deepEqual(r.gruende, ["warteschlange:terminale-klassen-unbestaetigt"]);
+  });
 });
 
 test("DLQ-Lesegrenze beendet nur vollständig bestätigte ID-Mengen ohne Folgeabfrage", async t => {

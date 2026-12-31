@@ -43,6 +43,9 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **IAB-Forum:** Migration `20261231150000_iab_forum_quelle.sql` erst nach der Sperre anwenden, sonst pausiert die Sperre den Weg.
   Der Rückweg löscht nur den Weg mit genau den Werten dieser Migration; der Status zählt nicht mit. Bei einem gleichnamigen Weg
   mit anderen Werten bricht er ab und ändert nichts.
+- **DIW Wochenbericht:** Migration `20261231190000_diw_wochenbericht_quelle.sql` ebenfalls erst nach der Sperre anwenden. Sie ist
+  wiederholbar und bricht ab, wenn unter derselben Kennung oder Domain schon etwas anderes steht. Der Rückweg löscht nur die eigenen
+  Zeilen mit genau den eigenen Werten.
 - **Offen:** Zustimmung für Meldungen und Texte von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
   (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
 
@@ -58,19 +61,62 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   ist nicht geprüft.
 - **Absehbar:** Das IAB-Forum wird laut eigener Ankündigung im Februar 2027 durch das IAB-Magazin abgelöst. Dann ist
   die neue Adresse samt Lizenz neu zu prüfen.
+- **IAB-Forum, robots.txt:** Am 31.12.2026 [gelesen](https://iab-forum.de/robots.txt). Gesperrt sind nur Verwaltung und Suche, einen
+  Abrufabstand verlangt sie nicht. Feed und Beiträge sind erlaubt, am Abruf ändert sich nichts.
+- **DIW Wochenbericht (`diw.de`, nur Feed und Wochenbericht `frei`, sonst `nein`):** Am 31.12.2026 je einmal gelesen:
+  [robots.txt](https://www.diw.de/robots.txt), [Feed](https://www.diw.de/de/rss_publications.xml),
+  [Bericht aus Heft 52/53](https://www.diw.de/de/diw_01.c.1029833.de/publikationen/wochenberichte/2026_52_1/keine_entspannung_am_wohnungsmarkt__mieten_steigen_weiter__wohnungspreise_auch_wieder.html)
+  und [Kommentar aus Heft 51](https://www.diw.de/de/diw_01.c.1029273.de/publikationen/wochenberichte/2026_51_4/frankreichs_schulden__europas_problem__kommentar.html).
+  Beide Seiten tragen den Vermerk „Die Publikation ist gemäß der Creative-Commons-Lizenz CC-BY-4.0 nachnutzbar“ mit Link zur Lizenz.
+  `robots.txt` sperrt weder Feed noch Wochenbericht. Der Feed hatte 35 Einträge, davon 20 mit der Rubrik „DIW Wochenbericht“.
+- **DIW, Abrufabstand:** Dieselbe `robots.txt` verlangt `Crawl-delay: 20` (erneut gelesen am 31.12.2026). Der Abstand steht als
+  Eigenschaft des Hosts in `quellenrechte.js` und gilt vor jedem Abruf bei `diw.de`, ab dem Ende des vorigen und nie parallel. Je Lauf
+  kommen der Feed und höchstens zwei neue Beiträge (gut 40 Sekunden). Gespeicherte Beiträge werden nicht neu abgerufen. Fehlen noch
+  welche, wartet derselbe Quellenauftrag ohne Quittung auf den nächsten Lauf und merkt sich seinen Stand.
+- **DIW, was gesperrt bleibt:** Pressemitteilungen, „DIW aktuell“, SOEP, Blogbeiträge, PDF-Dateien, Themenseiten und alles Übrige.
+  Grundlage ist das [Impressum](https://www.diw.de/de/diw_01.c.623806.de/seiten/impressum.html), das eine Zustimmung verlangt
+  (Rechercheergebnis vom 31.12.2026, beim Bau nicht erneut gelesen).
+- **DIW, Prüfung je Beitrag:** `quellen-diw-wochenbericht.js` verlangt genau die eine Rubrik, das Adressmuster des Wochenberichts und den
+  wörtlichen Vermerk mit Link am Ende der Beitragsseite. Nennt die Seite irgendwo eine andere Creative-Commons-Lizenz, zählt der Vermerk nicht.
+  Ohne Vermerk wird der Beitrag **ausgelassen**, anders als beim IAB-Forum: Dann gilt das Impressum mit Zustimmungspflicht, also die
+  Stufe `nein` und nicht `titel`. Ausgelassene Beiträge stehen mit Anzahl im Log. Wird kein einziger bestätigt, gilt der Abruf als Störung.
+  Fehlt ein Beitrag der letzten drei Tage, gilt der Abruf als `teilweise` und erscheint in der Verwaltung als unvollständig (auch beim IAB-Forum).
+- **DIW und IAB, andere Lesewege:** Findet eine Suche dieselbe Seite, bleibt es bei Überschrift und Link. Nur der eigene Quellenweg
+  prüft den Vermerk und darf deshalb Text übernehmen. Die Nummer in der DIW-Adresse prüft die Rechteliste nicht; der Quellenweg
+  verlangt, dass die Seite selbst genau diese Adresse nennt.
+- **DIW, Umfang und Nennung:** die 10 neuesten Beiträge im Feed, Auszug bis 1.200 Zeichen aus der Zusammenfassung oder dem Anfang des
+  Beitrags. Kästen, Abbildungen, Tabellen und hervorgehobene Zitate bleiben draußen. Am Beleg stehen Autorinnen und Autoren, Titel,
+  Heft mit Seiten, DIW Berlin, Link, Lizenz mit Link und der Hinweis auf Kürzung und eigene Zusammenfassung.
+- **DIW, Zuordnung:** Pakete Arbeit und Soziales, Familie, Wohnen, Finanzen, Wirtschaft. Alle fünf gibt es in Production (31.12.2026,
+  nur lesend geprüft); drei davon sind dort erst vorbereitet. Abgerufen wird der Weg über die zwei aktiven.
 - **Öffentliche Aufträge (`oeffentlichevergabe.de/api/notice-exports`, `frei`):** Die
   [Veröffentlichungsrichtlinie](https://oeffentlichevergabe.de/ui/de/publicationPolicy) stellt die Daten in „4. Lizenz“
   unter CC0. Eine `robots.txt` gibt es nicht (404). Abgerufen wird nur der Tagesexport der letzten drei Tage, freigegeben ist
   nur diese Adresse.
 - **Keine Personen aus Bekanntmachungen:** Bieter, Gewinner, Beschreibungen und Kontakte liest
   `quellen-oeffentliche-auftraege.js` nicht aus. Übernommen werden Titel, Art, Auftraggeber, Ort und Datum. Titel mit Anrede,
-  akademischem Grad, Mail oder Telefon fallen weg. Ein bloßer Name ohne solches Merkmal in einem Titel wird nicht erkannt.
-- **Auftraggeber:** gezeigt nur, wenn jedes Wort sicher zu einer Organisation gehört: Behördenwort, Rechtsform, Abkürzung,
-  kleingeschriebenes Wort oder ein amtlicher Ortsname aus der Gemeindeliste. Hinter Trennzeichen, „c/o“, „i. A.“, „vertreten
-  durch“ oder einem Amtstitel endet der Name. Amtliche Ortsnamen bleiben ganz („Frankfurt (Oder)“, „Schwedt/Oder“); andere
-  Klammern und Schrägstriche können ein Ortszusatz sein, dann bleibt der Auftraggeber ungenannt. Probe mit 825 echten
-  Auftraggebern (28. bis 30.12.2026): 467 gezeigt, 358 ungenannt. Nicht erkannt wird ein einzelner Nachname, der wie eine
-  Behörde oder ein Ort heißt („Kammer“, „Kreis“), wenn er ohne Vornamen und ohne Trennzeichen hinter der Organisation steht.
+  akademischem Grad, Mail oder Telefon fallen weg, ebenso Titel mit einem häufigen Vornamen direkt vor einem großgeschriebenen
+  Wort („Umbau Praxis Max Mustermann“; feste Liste von rund 360 Vornamen). Nicht erkannt wird ein Nachname allein, ein
+  seltener Vorname und ein kleingeschriebener Name. Das ist nicht sicher lösbar und bleibt ein Grund, die Quelle erst nach
+  einer Entscheidung des Betreibers einzuschalten. In drei echten Tagesdateien fiel dadurch eine von 309 Bekanntmachungen weg.
+- **Ort:** gezeigt werden nur die Postleitzahl (fünf Ziffern) und der Ortsname, wenn er genau ein amtlicher Name aus der
+  Gemeindeliste ist. Jeder andere Text im Ortsfeld („c/o …“, „bei …“, Straße, Ortsteil) entfällt; ohne beides entfällt der Satz.
+  In den drei Tagesdateien: 28 von 308 nur mit Postleitzahl, 2 ohne Ortsangabe.
+- **Auftraggeber:** gezeigt nur, wenn (1) jedes Wort in einer festen Liste steht und (2) die Wörter in einer erlaubten
+  Reihenfolge stehen. Feste Listen: Wortenden von Behörden („-amt“, „-verwaltung“), Rechtsformen, Abkürzungen öffentlicher
+  Stellen („NRW“), amtliche Ortsnamen aus der Gemeindeliste, Sachgebiete („Statistik“, „Straßenwesen“), Bindewörter,
+  Eigenschaftswörter („Deutsche“, „Berliner“) und wenige Namensgeber („Max-Planck“). Aus Endung oder Großbuchstaben wird
+  nichts geschlossen. Die Reihenfolge steht als Tabelle `FOLGE` im Code: Ein Ort steht nur direkt hinter einer Organisation,
+  „und“ verbindet nur Gleiches, Wörter wie „Kammer“, „Kreis“ oder „Stiftung“ zählen nur als Teil einer Wendung
+  („Stadt Emden“, „des Bundes“). Hinter Trennzeichen, „c/o“, „i. A.“, „vertreten durch“ oder einem Amtstitel endet der
+  Name. Amtliche Ortsnamen bleiben ganz („Frankfurt (Oder)“); andere Klammern und Schrägstriche machen ihn ungenannt.
+  Probe mit 825 echten Auftraggebern (28. bis 30.12.2026): 479 gezeigt, 346 ungenannt, darunter Eigennamen ohne
+  Behördenwort („Charité“) und Firmen mit eigener Abkürzung. Eigene Gegenprobe mit 161 Vornamen und 171 Nachnamen in 31
+  Mustern (363.879 Fälle): 113 mit gezeigtem Namensteil, auf `main` vorher 62.225; mit Vor- und Nachname keiner. Die 113
+  sind die bekannte Grenze: ein Nachname allein, ohne Vornamen und ohne Trennzeichen, der wie ein Ort oder eine
+  Himmelsrichtung heißt, hinter einer Organisation („Bauamt Roth“, „Bauamt West“), der wie ein Land heißt, hinter einem
+  Sachgebiet, oder der wie ein Sachgebiet heißt, nach „für“ („Amt für Bau“). Ebenso bleibt ein Name stehen, der mit einem
+  Behördenwort zu einem Wort ohne Bindestrich verschmolzen ist („Mustermannwerke“).
 - **Zuordnung zum Wahlkreis (`seeds/wahlkreis-orte.json`):**
   [Gemeindeliste und Wahlkreisgrenzen der Bundeswahlleiterin](https://www.bundeswahlleiterin.de/bundestagswahlen/2025/wahlkreiseinteilung/downloads.html)
   (Datenlizenz Deutschland Namensnennung 2.0, Vermerk steht am Beleg) und
@@ -82,3 +128,46 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **Grenzen der Zuordnung:** 20 von 192 Berliner Postleitzahlen liegen auf einer Wahlkreisgrenze und bleiben offen. 17 weitere
   Großstädte mit mehreren Wahlkreisen sind nicht aufgeteilt. 34 der 299 Wahlkreise bestehen nur aus solchen Stadtteilen und
   bekommen keine Quelle. Maßgeblich ist der Ort, den die Vergabestelle einträgt, auch wenn dort nur ihr Büro liegt.
+
+## Nachtrag 31.12.2026: drei amtliche Quellen, Originale gelesen am 31.12.2026
+
+Code: `lib/helmut/quellen-amtlich.js`. Auszüge sind höchstens 1.200 Zeichen lang, ohne Bilder, Tabellen, Kästen und Kontakte.
+Jede Seite muss ihren Rechtehinweis selbst tragen. Trägt sie einen abweichenden, bleiben Überschrift, Datum und Link. Fehlt er
+ganz oder ist die Seite anders aufgebaut, steht das als Störung im Protokoll; betrifft es alle Seiten, scheitert der Lauf.
+Fehlt so der Text einer Meldung der letzten drei Tage, gilt der Abruf als `teilweise`. Findet eine Suche eine dieser Seiten, bleibt es
+bei Überschrift und Link: EU und Statistik tragen wie DIW und IAB das Merkmal `nurMitVermerk`, weil nur der eigene Weg den Hinweis prüft.
+
+Abrufabstand laut `robots.txt`, alle drei am 31.12.2026 gelesen: [recht.bund.de](https://www.recht.bund.de/robots.txt) verlangt
+`Crawl-delay: 30`. Das steht als Eigenschaft des Hosts in `quellenrechte.js` und gilt vor jedem Abruf dort, auch nach einem Fehlversuch.
+[germany.representation.ec.europa.eu](https://germany.representation.ec.europa.eu/robots.txt) und
+[statistik-berlin-brandenburg.de](https://www.statistik-berlin-brandenburg.de/robots.txt) nennen keinen Abstand und sperren die
+genutzten Seiten nicht. Das Programm ruft dort trotzdem nur eine Seite nach der anderen ab.
+
+- **EU-Kommission, Vertretung in Deutschland (`frei`):** Der [Rechtliche Hinweis](https://commission.europa.eu/legal-notice_en)
+  stellt Inhalte der EU unter CC BY 4.0, soweit nicht anders angegeben: „reuse is allowed, provided appropriate credit is given and
+  changes are indicated“. Am Auszug stehen „© Europäische Union“, Lizenz mit Link und der Hinweis auf Kürzung. Bilder und Inhalte Dritter sind ausgenommen. Frei sind nur der
+  [Feed](https://germany.representation.ec.europa.eu/node/2/rss_de) und die Pressemitteilungen darin. Der übrige Host ist gesperrt,
+  vorher galt dort die allgemeine Regel für `ec.europa.eu`. Die Regeln anderer EU-Adressen sind unverändert.
+- **Bundesgesetzblatt Teil I (`titel`):** Die [Seite zum Webservice](https://www.recht.bund.de/de/service/webservice/webservice_node.html)
+  erlaubt den Abruf durch Programme („Ein automatisierter Abruf der Daten“) und empfiehlt die Feeds, nennt aber kein Textrecht. Die Nutzungshinweise liegen in einem Bereich,
+  den `robots.txt` sperrt, und wurden nicht gelesen. Übernommen werden Titel, Fundstelle, Datum, Ressort, Sachgebiet und Link aus dem
+  [Feed](https://www.recht.bund.de/rss/feeds/rss_bgbl-1.xml). Einzelseiten und PDF ruft das Programm nie ab. Geplant ist ein
+  Abruf am Tag.
+- **Bundesgesetzblatt, bleibt aus:** Die geschäftliche Nutzung ist nicht ausdrücklich erlaubt. Die Migration legt den Weg deshalb als
+  `paused` mit `activation_mode = 'manual'` an. Er wird nicht abgerufen und zählt nicht als Versorgung, auch wenn `bund-basis` aktiv ist.
+  Einschalten ist eine eigene Entscheidung des Betreibers mit eigenem SQL, am besten nach einer schriftlichen Bestätigung.
+- **Bundesgesetzblatt, Menge:** Der Feed nennt 500 Einträge bis zurück zum 19.12.2025. Je Lauf kommen nur Einträge der letzten sieben Tage,
+  höchstens 20. Der stärkste Tag im Feed hatte 17. Sechs von 500 Titeln waren länger als 300 Zeichen; solche Titel werden sichtbar gekürzt.
+- **Amt für Statistik Berlin-Brandenburg (`frei`):** Das [Impressum](https://www.statistik-berlin-brandenburg.de/impressum/) sagt:
+  „Sofern nicht anders angegeben, stehen die Inhalte dieser Seite unter der Creative Commons“ Namensnennung 3.0 Deutschland. Inhalte mit
+  eigenem Vermerk, fremde Bilder und Grafiken sind ausgenommen. `robots.txt` sperrt nur `/scrivito/`. Frei sind nur die
+  [Presseseite](https://www.statistik-berlin-brandenburg.de/presse/) und einzelne Pressemitteilungen. Berichte, Datenbanken und Downloads
+  bleiben gesperrt. Ein Feed wurde nicht gefunden. Die Presseseite nennt Datum, Art und Überschrift der sechs neuesten Einträge;
+  die Sitemap wurde nicht abgerufen.
+- **Zuordnung der Statistik:** Der Weg hängt nur an `regional-berlin` und `regional-brandenburg`. Abgerufen wird er, wenn eines dieser Pakete
+  aktiv ist und ein passendes Mandat besteht. Danach liegt die Meldung wie jede andere im gemeinsamen Bestand. Ein Mandat aus einem anderen
+  Land kann sie über ein gemeinsames Fachthema sehen; diesen Teil der Auswahl ändert der Stand nicht.
+- **Einschalten, nur mit Freigabe:** Erst den Programmstand ausrollen und die Sperre `20261230210000` anwenden, dann
+  `20261231200000_amtliche_quellen.sql`. Danach läuft die EU-Quelle über `bund-basis`, das Bundesgesetzblatt bleibt aus. Die beiden Regionalpakete gab es am
+  31.12.2026 in Production nicht (nur gelesen). Sie anzulegen und einzuschalten ist eine eigene Entscheidung. Danach dasselbe SQL noch einmal
+  ausführen, es ergänzt dann nur die Zuordnung.

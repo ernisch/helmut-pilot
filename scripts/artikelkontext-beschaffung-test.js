@@ -386,6 +386,27 @@ test("Sitzungsunterlage unter www.bundestag.de/resource/blob/ wird als Beleg gew
   assert.equal(r.beleg.artikelUrl, url);
 });
 
+test("Beiträge mit Lizenz nur je Beitrag liest dieser allgemeine Weg nie, auch nicht als Suchtreffer", async () => {
+  // Hier prüft niemand den Lizenzvermerk. Diese Anbieter liefern Text nur über ihren eigenen Quellenweg.
+  rechteSchliessen();
+  try {
+    for (const url of ["https://www.diw.de/de/diw_01.c.9000001.de/publikationen/wochenberichte/2026_52_1/bahnkonferenz.html",
+      "https://iab-forum.de/bahnkonferenz-neue-strecken/", "https://www.statistik-berlin-brandenburg.de/presse/2026/160-bahnkonferenz",
+      "https://germany.representation.ec.europa.eu/nachrichten-und-veranstaltungen/pressemitteilungen/bahnkonferenz-2026-12-23_de",
+      "https://germany.representation.ec.europa.eu./nachrichten-und-veranstaltungen/pressemitteilungen/bahnkonferenz-2026-12-23_de",
+      "https://WWW.Statistik-Berlin-Brandenburg.de./presse/2026/160-bahnkonferenz"]) {
+      const treffer = { ...doc, url, canonical_url: url, source_id: "gdelt-suche", link_type: "direct" };
+      const u = umgebung({ fetch: async () => antwort(treffer) });
+      const r = await run(u, treffer);
+      // Die Fassung mit Punkt oder Großschreibung scheitert schon an der Bindung an das Dokument, einen Abruf gibt es auch dort nicht.
+      assert.deepEqual([r.ok, r.reason], [false, /\.\//.test(url) ? "quelle-nicht-gebunden" : "herausgeber-nicht-freigegeben"], url);
+      assert.equal(u.network.length, 0); assert.equal(u.rows.size, 0);
+      // Auch der Netzabruf selbst lehnt den allgemeinen Leser ab.
+      assert.throws(() => require("../lib/helmut/quellenrechte").pruefeAbruf(url, { artikelseite: true, ohneVermerkpruefung: true }), /quellenrechte-gesperrt/);
+    }
+  } finally { rechteOeffnen(); }
+});
+
 test("Listen-PDF ohne ganze Saetze liefert einen woertlichen Anfang statt dip-volltext-auszug-zu-kurz (08.12.2026)", async () => {
   const url = "https://www.bundestag.de/resource/blob/1243574/37-Sitzung-09-12-2026-TO-1-E.pdf";
   const pdfDoc = { id: "rd-blob-liste", title: "37. Sitzung 09.12.2026 Ergaenzungsmitteilung",
