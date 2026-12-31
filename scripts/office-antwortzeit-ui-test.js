@@ -96,7 +96,7 @@ function fixture(latencyMs, baseline = false) {
       s.selectedOfficeDraft = null; s.officeBriefingTarget = null; s.officeFormatTarget = null;
       s.officeTopicPool = []; s.officeTopicsExpanded = false;
     },
-    restorePersistedView: () => {}, isProfileEditorView: () => false, loadParliament: () => {},
+    restorePersistedView: () => {}, isProfileEditorView: () => false,
     radarTagesabruf: null, radarResponse: null,
     rerenderRadar: () => radarViews.push(s.briefing.currentRadarState),
     document: { visibilityState: "visible", addEventListener: (type, fn) => {

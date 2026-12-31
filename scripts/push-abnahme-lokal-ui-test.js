@@ -531,7 +531,6 @@ function ladeClientDouble() {
       };
       render = () => { result.renders.push({ id: profile?.id || null, view: currentView }); };
       ensureViewData = async () => {};
-      loadParliament = async () => {};
       showToast = () => {};
       clearCachedStartPayload = () => {};
       await loadBriefing({ readOnly: true });

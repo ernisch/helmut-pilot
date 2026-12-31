@@ -464,7 +464,7 @@ async function main() {
       // Exercise the existing automatic foreground loader; mock only outer boundaries.
       await cdp.evaluate(s,`__uiPreview.reset();__uiPreview.view('radar');persistView('radar');
         fetchAuthState=async()=>({mode:'accounts',authenticated:true,user:currentUser,profiles:[{id:profile.id,name:profile.fullName}]});
-        generateOfficeDraftsInBackground=()=>{};loadParliament=()=>{};`);
+        generateOfficeDraftsInBackground=()=>{};`);
       const readRequestStart=requests.length;
       await cdp.evaluate(s,"previewMode=false;lastBriefingLoadAt=0;document.dispatchEvent(new Event('visibilitychange'))");
       for(let i=0;i<100 && await cdp.evaluate(s,'briefingRefreshing');i++) await new Promise(r=>setTimeout(r,20));

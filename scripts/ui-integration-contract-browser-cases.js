@@ -75,7 +75,6 @@ function apiResponse(request) {
     if(tokenMode==="missing") return reply({});
     return reply({token:`synthetic-csrf-${csrfSerial}`});
   }
-  if(method==="GET" && path==="/api/parliament") return reply({enabled:false,items:[]});
   if(method==="GET" && path==="/api/push/public-key") return reply({enabled:true,publicKey:Buffer.from([4,...Array(64).fill(1)]).toString("base64url")});
   if(method==="POST" && path==="/api/push/subscribe") {
     assert.equal(token,`synthetic-csrf-${csrfSerial}`);
@@ -112,7 +111,7 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
   verify("push-capable fixture active",await evaluate("browserPushSupported() && Notification.permission==='granted'"));
   async function verifyBriefingRead() {
     if(briefingReadOnly) verify("bootstrap reads one saved payload without source/model requests",count("/api/app/start")===1
-      && calls.every(c=>["/api/auth/session","/api/app/start","/api/parliament","/api/push/public-key","/api/security/csrf","/api/push/subscribe"].includes(c.path)),calls);
+      && calls.every(c=>["/api/auth/session","/api/app/start","/api/push/public-key","/api/security/csrf","/api/push/subscribe"].includes(c.path)),calls);
     phase="briefing-foreground";
     await evaluate("profile.officeFormats=[]");
     await nav("helmut");
@@ -136,7 +135,7 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
     await new Promise(resolve=>setTimeout(resolve,100));
     verify("rapid foreground events remain throttled",count("/api/app/start")===1);
     verify("foreground only reads saved data, with no pipeline/source/model request",calls.filter(c=>c.phase===phase).every(c=>c.method==="GET"
-      && ["/api/auth/session","/api/app/start","/api/parliament","/api/push/public-key"].includes(c.path)),calls.filter(c=>c.phase===phase));
+      && ["/api/auth/session","/api/app/start","/api/push/public-key"].includes(c.path)),calls.filter(c=>c.phase===phase));
     verify("no manual refresh appears after reload",await evaluate("!document.querySelector('[data-refresh-helmut],.ui-briefing-status button')"));
   }
   if(briefingReadOnly) {
@@ -190,7 +189,7 @@ async function run({cdp,session:s,label,mobile,check,screenshot}) {
     await nav("radar");
     await nav("helmut");
     verify("quiet read and navigation never trigger generation or extra bootstrap",calls.filter(c=>c.path==="/api/app/start").length===1
-      && calls.every(c=>["/api/auth/session","/api/app/start","/api/parliament","/api/push/public-key","/api/security/csrf","/api/push/subscribe"].includes(c.path)),calls);
+      && calls.every(c=>["/api/auth/session","/api/app/start","/api/push/public-key","/api/security/csrf","/api/push/subscribe"].includes(c.path)),calls);
     verify("quiet empty state survives navigation",await evaluate("!!document.querySelector('.hstand-state-card--quiet')"));
   } else {
     verify("successful startup permits simulated push sync",await waitFor("pushConfig?.subscriptionCount===1") && await evaluate("__uiPush.scheduled===1 && __uiPush.subscribed===1"));
