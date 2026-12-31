@@ -1,4 +1,7 @@
 "use strict";
+// Geprüft wird hier die Reparaturkette am Morgen, nicht das Nutzungsrecht: Die Beispieladressen sind inzwischen gesperrt.
+// Die Anzeigesperre selbst prüft quellenrechte-anzeige-test.js.
+require("./fixtures/quellenrechte-offen")();
 
 // Beschleunigter, kleiner Reparaturmorgen auf dem ausgecheckten Code.
 // Echte Source-/Understandinghandler, Archiv-, Versorgungs-, Lage-, Paket- und
@@ -272,7 +275,7 @@ async function main() {
   // im selben Verlauf nachtraeglich verschlechtert oder seine Quittung ersetzt.
   const partialWorld = { ...w, rendered: new Map([...w.rendered].filter(([, row]) => row.slot === "lage")) };
   partialWorld.renderStorage = { ...w.renderStorage,
-    getRenderedBriefingV3: async (uid, slot, day) => clone(partialWorld.rendered.get(`bf-${uid}-${slot}-${day}`) || null),
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (uid, slot, day) => clone(partialWorld.rendered.get(`bf-${uid}-${slot}-${day}`) || null),
     insertRenderedBriefingV3: async row => { A(!partialWorld.rendered.has(row.id)); partialWorld.rendered.set(row.id, clone(row)); return { saved: true }; } };
   const partialLage = { ...cachedLage, versorgung: partial };
   const partialSaved = await paket(partialWorld, partial, partialLage); A.equal(partialSaved.beleg.vollstaendig, false);

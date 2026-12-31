@@ -7,7 +7,7 @@ const { hash } = require("../lib/helmut/briefing-speicher");
 const profile = { id: "korrektur-test", firstName: "Alex", committees: ["Haushaltsausschuss"] };
 const now = new Date("2026-09-11T09:00:00Z");
 const doc = { id: "rd-a", title: "Bundestag beraet den Haushalt", summary: "Der Bundestag beraet den Haushalt in erster Lesung.",
-  url: "https://www.bundestag.de/dokumente/haushalt-123456", published_at: now.toISOString() };
+  url: "https://dserver.bundestag.de/dokumente/haushalt-123456", published_at: now.toISOString() };
 const base = { understanding_status: "complete", status: "ready", display_title: doc.title,
   display_summary: doc.summary, was_ist_passiert: doc.summary, updated_at: now.toISOString(), created_at: now.toISOString(),
   recommendation: "ALT Unbelegten Auftrag beginnen", risk_of_no_action: "ALT Unbelegtes Risiko", confidence_score: 99 };
@@ -171,7 +171,7 @@ async function test(name, fn) { await fn(); console.log("PASS " + name); n++; }
       ...original.korrekturBasis, korrektur }));
   });
   await test("Belegte Adresskorrektur bindet die Originalzeile und bleibt eine Ausgabekopie", async () => {
-    const k = structuredClone(korrektur), zielUrl = "https://www.bundestag.de/textarchiv/haushalt-123456";
+    const k = structuredClone(korrektur), zielUrl = "https://dserver.bundestag.de/textarchiv/haushalt-123456";
     k.entwuerfe[0].quellenkorrekturen = [{ documentId: doc.id, ursprungHash: hash(sources["vg-a"][0]),
       zielUrl, begruendung: "Die konkret gelesene Publikation liegt unter der berichtigten Adresse." }];
     const b = await build({ aussagenKorrektur: k });

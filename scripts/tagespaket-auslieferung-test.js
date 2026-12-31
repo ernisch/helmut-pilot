@@ -38,7 +38,7 @@ async function state({ partial = false, jsonb = false } = {}) {
     vorgangId: "vg-synth-" + i, displayTitle: "Gespeicherte Lagekarte " + i,
     displaySummary: "Vollstaendige gepruefte Kartenansicht", sources: briefing.items[i - 1].sources })) };
   const storage = { assertTenant: S.assertTenant,
-    getRenderedBriefingV3: async (id, slot, tag) => {
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, tag) => {
       reads.push([id,slot,tag]); return clone(rows.get(`bf-${id}-${slot}-${tag}`) || null);
     },
     insertRenderedBriefingV3: async row => { rows.set(row.id, jsonb ? JSON.parse(JSON.stringify(row)) : clone(row)); return { saved: true }; },
@@ -70,8 +70,8 @@ function bindeTeststand(f) {
     const f = await state({ partial: true });
     const payload = f.row.payload, vorgangId = "vg-radar-eigenstaendig", dipId = "vg-radar-dip";
     const quelle = { id: "rd-" + "a".repeat(64), title: "Amtliche Beratungsunterlage",
-      url: "https://www.deutschlandfunk.de/test-beratung-100.html",
-      canonical_url: "https://deutschlandfunk.de/test-beratung-100.html",
+      url: "https://www.beratung.example/test-beratung-100.html",
+      canonical_url: "https://beratung.example/test-beratung-100.html",
       published_at: day + "T05:00:00Z", retrieved_at: day + "T05:30:00Z" };
     const signal = { vorgangId, documentId: quelle.id, title: quelle.title,
       sourceUrl: quelle.canonical_url, lastUpdatedAt: quelle.published_at, signalType: "officialAttention",
@@ -137,6 +137,8 @@ function bindeTeststand(f) {
   });
   await test("Radar behält die eigene Parteimeldung ohne Briefingkarte, höchstens acht Originale und Entwicklungen zuerst", async () => {
     profile.party = "Die Linke";
+    // Die Parteizuordnung hängt an der echten, inzwischen gesperrten Adresse. Geprüft werden Auswahl und Reihenfolge, nicht das Recht.
+    const rechtezurueck = require("./fixtures/quellenrechte-offen")();
     try {
     const f = await state({ partial: true }), payload = f.row.payload;
     const quelle = i => ({ id: "rd-" + String(i).repeat(64), title: "Meldung " + i,
@@ -160,7 +162,7 @@ function bindeTeststand(f) {
     A.deepEqual(angefragt, [1,2,3,4,5,6,7,8].map(i => "ko-vg-radar-" + i));
     A.equal(result.briefing.currentRadarState.anzeige.dynamics.length, 7);
     A.deepEqual(result.briefing.currentRadarState.anzeige.environment.party.map(p => p.vorgangId), ["vg-radar-8"]);
-    } finally { delete profile.party; }
+    } finally { delete profile.party; rechtezurueck(); }
   });
   await test("Radar-Originale verwenden einen begrenzten GET mit Serverfilter und abbrechbarer Frist", async () => {
     const alt = globalThis.fetch, alteEnv = { ...process.env };
@@ -297,7 +299,8 @@ function bindeTeststand(f) {
       });
       return new Response(JSON.stringify(result));
     };
-    const lies = (jetzt = now) => f.read({ storage: S, buendelTageszeilen: true, now: jetzt });
+    const bundle = { ...S, listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand") };
+    const lies = (jetzt = now) => f.read({ storage: bundle, buendelTageszeilen: true, now: jetzt });
     try {
       const gut = await lies();
       A.equal(gut.briefing.paketStatus.vollstaendig, true);
@@ -819,7 +822,7 @@ function bindeTeststand(f) {
     const karte = { ...neu.items[0], vorgangId: "vg-neu", title: "Neue Fachmeldung", summary: "Belegter Originalsatz.",
       recommendedAction: "", recommendation: "", whyItMatters: "Der Vorgang gehört zu Ihrem Schwerpunkt.",
       aktuellerInformationsbeleg: true, primarySource: { title: "Neue Fachmeldung",
-        url: "https://www.bundestag.de/presse/hib/kurzmeldungen-1", publishedAt: new Date(schnitt - 3600000).toISOString() } };
+        url: "https://dserver.bundestag.de/btd/21/0123.pdf", publishedAt: new Date(schnitt - 3600000).toISOString() } };
     neu.items.push(karte);
     neu.tagespaketGrundlage.push({ id: "ko-neu", vorgang_id: "vg-neu" });
     Object.assign(neu.currentHelmutState, { generatedAt: zeit.toISOString(), informationsfensterStart: fensterStart,
@@ -1353,6 +1356,8 @@ function bindeTeststand(f) {
     S.getTasks = S.getUserNotes = async () => [];
     const restBriefingLesen = S.getRenderedBriefingV3;
     S.getRenderedBriefingV3 = f.storage.getRenderedBriefingV3;
+    const rechteLesen = S.listKnowledgeObjectsByIds, rechtestand = require("./fixtures/paket-rechtestand");
+    S.listKnowledgeObjectsByIds = rechtestand;
     let forbidden = 0;
     const fail = async () => { forbidden++; throw Error("Korpus/Modell/Schreibpfad im Appstart"); };
     S.listKnowledgeObjects = S.getLatestCompleteKnowledgeObjectAt = S.getSourcesForVorgang = fail;
@@ -1414,12 +1419,14 @@ function bindeTeststand(f) {
       const alsKunde = antwort => render(antwort.body, lesezeit.toISOString(), profile).html.briefing;
       try {
         Object.assign(process.env, env);
-        S.getRenderedBriefingV3 = restBriefingLesen;
+        S.getRenderedBriefingV3 = restBriefingLesen; S.listKnowledgeObjectsByIds = rechteLesen;
         globalThis.fetch = async (input, options) => {
           const u = new URL(input);
           A.equal(u.origin, env.SUPABASE_URL);
           A.equal(options.method || "GET", "GET");
           if (u.pathname === "/rest/v1/raw_documents") return Response.json([]);
+          if (u.pathname === "/rest/v1/knowledge_objects")
+            return Response.json(await rechtestand(u.searchParams.get("id").slice(4, -1).split(",").map(id => JSON.parse(id))));
           A.ok(["/rest/v1/briefings", "/rest/v1/helmut_briefing_kurzzeilen"].includes(u.pathname), u.pathname);
           A.equal(u.searchParams.get("user_id"), "eq." + profile.id);
           const id = u.searchParams.get("id").slice(3);
@@ -1477,7 +1484,7 @@ function bindeTeststand(f) {
           if (wert === undefined) delete process.env[key]; else process.env[key] = wert;
         }
       }
-    } finally { D.lese = original; }
+    } finally { D.lese = original; S.listKnowledgeObjectsByIds = rechteLesen; }
   });
   await test("Gespeicherte frische Fremdoption wird ohne Lage-, Quittungs-, Hash- oder Speicherverlust zurueckgehalten", async () => {
     const f = await state({ partial: true }), row = f.rows.get(f.row.id);

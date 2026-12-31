@@ -22,7 +22,7 @@ const KO = {
   headline: "Rentenpaket 2026", was_ist_passiert: "Kabinett hat beschlossen.", warum_wichtig: "Wichtig.",
   wer_ist_betroffen: "Rentner.", display_title: "Rentenpaket beschlossen", display_summary: "Kurz.",
   why_relevant: "Relevanz.", recommendation: "Position.", display_category: "BMAS",
-  best_source_url: "https://bmas.de/rente", updated_at: "2026-07-12T06:00:00Z"
+  best_source_url: "https://dserver.bundestag.de/rente", updated_at: "2026-07-12T06:00:00Z"
 };
 
 // Originale sichern.
@@ -47,7 +47,7 @@ function installMocks({ cachedNarrative = null } = {}) {
   storage.v3StoreReady = () => true;
   storage.listKnowledgeObjects = async () => [KO];
   storage.listMatchingResults = async () => []; // -> Fallback: neueste verstandene
-  storage.getSourcesForVorgang = async () => [{ url: "https://bmas.de/rente", source_name: "BMAS", title: "Rente", published_at: new Date(Date.now() - 3600000).toISOString() }];
+  storage.getSourcesForVorgang = async () => [{ url: "https://dserver.bundestag.de/rente", source_name: "BMAS", title: "Rente", published_at: new Date(Date.now() - 3600000).toISOString() }];
   storage.listAktuelleLageQuellen = require("./fixtures/lage-quellenmetadaten")([KO], vg => storage.getSourcesForVorgang(vg));
   storage.getRenderedBriefingV3 = async () => written || (cachedNarrative
     ? { payload: { paragraphs: cachedNarrative, koSetHash: null } }

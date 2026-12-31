@@ -101,7 +101,11 @@ async function test(name, fn) { await fn(); n++; console.log("PASS " + name); }
     S.getRenderedBriefingV3 = async (...args) => { reads++; return store(alt).getRenderedBriefingV3(...args); };
     try {
       const latest = vm.runInNewContext(src.slice(start, end) + "\nlatestBriefingPayload", {
-        require: name => { assert.equal(name, "./lib/helmut/briefing-speicher"); return B; },
+        // Ein Nachweis wird vor der Ausgabe gegen die Rechteliste geprüft, ohne Folgearbeit.
+        require: name => {
+          if (name === "./lib/helmut/quellenrechte-anzeige") return require("../lib/helmut/quellenrechte-anzeige");
+          assert.equal(name, "./lib/helmut/briefing-speicher"); return B;
+        }, storageModul: S,
         prepareBriefingResponse: value => { preparations++; return value; }
       });
       const result = await latest({ politicianId: profile.id, profile,

@@ -1,4 +1,7 @@
 "use strict";
+// Geprüft wird hier die Zuordnung und Zählung im Radar, nicht das Nutzungsrecht: Die Beispieladressen sind inzwischen gesperrt.
+// Die Anzeigesperre selbst prüft quellenrechte-anzeige-test.js.
+require("./fixtures/quellenrechte-offen")();
 
 // Offline-Tests des Radar-Lesevertrags (lib/helmut/radarState.js) + der Verankerung
 // in briefingContract.toBriefingContractV3. KEIN Netz, KEINE KI, KEINE Kostenwerte.

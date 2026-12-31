@@ -286,6 +286,7 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
   S.getProfile = async id => { assert.equal(id, profile.id); return structuredClone(profile); };
   S.getTasks = S.getUserNotes = async id => { assert.equal(id, profile.id); return []; };
   S.getRenderedBriefingV3 = storage.getRenderedBriefingV3;
+  S.listKnowledgeObjectsByIds = require("./fixtures/paket-rechtestand"); // Eine Abfrage je Paket für die Rechteliste.
   if (jsonb || teilstand || kunden || teilbriefing || radarArtikel) S.getPublicationSourceIdentities = storage.getPublicationSourceIdentities;
   // Synthetischer Sitzungsanbieter; die HTTP-Autorisierung selbst bleibt echt.
   accounts.resolveSession = async token => token === "synthetic" ? { user: {

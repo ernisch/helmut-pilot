@@ -26,7 +26,7 @@ const ko = { id: "ko-frist", vorgang_id: "vg-frist", status: "active", understan
   display_summary: "Der Ausschuss beraet den elektronischen Ausweis.", warum_wichtig: "Digitale Identitaet betrifft die Verwaltung.",
   recommendation: "Morgen bis 12 Uhr eine interne Position festlegen.",
   created_at: old, updated_at: now.toISOString(),
-  best_source_url: "https://www.bundestag.de/dokumente/beispiel-ausweis" };
+  best_source_url: "https://dserver.bundestag.de/dokumente/beispiel-ausweis" };
 let sourceDate = old;
 let recommendation = ko.recommendation;
 const snapshot = JSON.stringify(ko);

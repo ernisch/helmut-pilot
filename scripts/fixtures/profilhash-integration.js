@@ -52,7 +52,7 @@ function fixture(profileOverride = profile) {
   const f = { rows, alt, text, fachbasis, writes: 0, builds: 0, reads: 0 };
   f.key = K.kennung(profile.id, day, B.profilHash(profile));
   f.storage = { assertTenant: S.assertTenant,
-    getRenderedBriefingV3: async (uid, slot, date, opts) => {
+    listKnowledgeObjectsByIds: require("./paket-rechtestand"), getRenderedBriefingV3: async (uid, slot, date, opts) => {
       assert.equal(uid, profile.id); assert.equal(date, day); assert.equal(opts.strict, true); f.reads++;
       const id = opts.profilHash === undefined ? `bf-${uid}-${slot}-${date}` : K.kennung(uid, date, opts.profilHash);
       if (f.beforeRead) await f.beforeRead(id);
@@ -70,4 +70,4 @@ function fixture(profileOverride = profile) {
   f.read = args => B.lese({ userId: profile.id, profile, day, storage: f.storage, ...args });
   return f;
 }
-module.exports = { fixture, profile, day, now, briefing };
+module.exports = { fixture, profile, day, now, briefing, docs };

@@ -1,4 +1,7 @@
 "use strict";
+// Geprüft wird hier den Fachbezug der Lageauswahl, nicht das Nutzungsrecht: Die Beispieladressen sind inzwischen gesperrt.
+// Die Anzeigesperre selbst prüft quellenrechte-anzeige-test.js.
+require("./fixtures/quellenrechte-offen")();
 
 // Fachliche Sollfälle vor dem Lauf; echter Lagepfad, nur die Speichergrenze
 // ersetzt. Kein Netz, kein Modell, keine Profilanlage und keine Schreibrechte.

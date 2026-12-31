@@ -200,7 +200,7 @@ function welt(now, { offsetZeitformat = false } = {}) {
     }
   };
   w.renderStorage = { assertTenant: S.assertTenant,
-    getRenderedBriefingV3: async (id, slot, tag) => { A.equal(id, profile.id); return clone(w.rendered.get(`bf-${id}-${slot}-${tag}`) || null); },
+    listKnowledgeObjectsByIds: require("./paket-rechtestand"), getRenderedBriefingV3: async (id, slot, tag) => { A.equal(id, profile.id); return clone(w.rendered.get(`bf-${id}-${slot}-${tag}`) || null); },
     insertRenderedBriefingV3: async row => { A(!w.rendered.has(row.id)); w.rendered.set(row.id, clone(row)); return { saved: true }; },
     saveRenderedBriefingV3: async row => { w.rendered.set(row.id, clone(row)); return { saved: true }; },
     ergaenzeUnvollstaendigesBriefing: async (before, after) => { A.deepEqual(w.rendered.get(before.id), before);

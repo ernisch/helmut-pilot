@@ -7,7 +7,7 @@ const M = require("../lib/helmut/radar-veroeffentlichungen");
 
 const now = new Date("2026-12-22T12:00:00Z");
 const bund = { id: "mandat-a", parliamentType: "Bundestag", committees: ["Ausschuss für Gesundheit"], party: "" };
-const HIB = "https://www.bundestag.de/presse/hib/kurzmeldungen-1000";
+const HIB = "https://dserver.bundestag.de/presse/hib/kurzmeldungen-1000";
 const link = (status, id = "ko-1") => ({ knowledge_object_id: id,
   knowledge_objects: { id, vorgang_id: "vg-" + id, best_source_url: HIB, understanding_status: status } });
 const doc = (extra = {}) => ({ id: "rd-1", title: "Synthetischer Bericht zur Pflege", url: HIB, link_type: "direct",
@@ -56,7 +56,7 @@ test("Ausgewertete, fremde, alte und nicht lesbare Einträge erscheinen nicht", 
   for (const [name, d] of Object.entries({
     ausgewertet: doc({ ko_document_links: [link("failed"), link("complete", "ko-2")] }),
     "ohne Vorgang": doc({ ko_document_links: [] }),
-    Mediathek: doc({ url: "https://www.bundestag.de/mediathek?videoid=1" }),
+    Mediathek: doc({ url: "https://dserver.bundestag.de/mediathek?videoid=1" }),
     "fremde Seite": doc({ url: "https://example.org/meldung" }),
     Listenbruchstück: doc({ title: "über die an die Ausschüsse überwiesenen Vorlagen" }),
     Vorabvermerk: doc({ title: "Vorabfassung - wird durch die lektorierte Fassung ersetzt." }),

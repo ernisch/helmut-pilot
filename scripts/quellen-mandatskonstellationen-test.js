@@ -176,7 +176,7 @@ test("Zehn Kundenausgaben zeigen die vorhandenen Belege und Grenzen in Lage, Rad
   // Ein gemeinsamer synthetischer Titel-/Link-Beleg. Er enthält weder einen
   // freigegebenen Originalauszug noch einen belegten persönlichen Tagesauftrag.
   const gemeinsam = {
-    id: "rd-offline-verfahren", url: "https://www.bundestag.de/dokumente/helmut-offline-pruefbeleg",
+    id: "rd-offline-verfahren", url: "https://dserver.bundestag.de/dokumente/helmut-offline-pruefbeleg",
     title: "Synthetische Meldung zum parlamentarischen Verfahren",
     source_id: "bundestag", source_name: "Deutscher Bundestag", source_type: "parliament",
     published_at: "2026-12-12T08:00:00.000Z", link_type: "direct"
@@ -185,7 +185,7 @@ test("Zehn Kundenausgaben zeigen die vorhandenen Belege und Grenzen in Lage, Rad
   let gebundenesMandat;
   const storage = {
     assertTenant: id => assert.equal(id, gebundenesMandat),
-    getRenderedBriefingV3: async (id, slot, tag) => structuredClone(zeilen.get(`bf-${id}-${slot}-${tag}`) || null),
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, tag) => structuredClone(zeilen.get(`bf-${id}-${slot}-${tag}`) || null),
     insertRenderedBriefingV3: async row => {
       assert.equal(row.user_id, gebundenesMandat);
       assert(!zeilen.has(row.id));

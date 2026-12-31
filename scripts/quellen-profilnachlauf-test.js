@@ -36,7 +36,7 @@ async function main() {
   const rows = new Map(), writes = [], checkout = id => rows.get(`bf-${id}-${S.SLOT}-${day}`);
   let casAntwortVerloren = false;
   const storage = { assertTenant: DB.assertTenant,
-    getRenderedBriefingV3: async (id, slot, tag) => structuredClone(rows.get(`bf-${id}-${slot}-${tag}`) || null),
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, tag) => structuredClone(rows.get(`bf-${id}-${slot}-${tag}`) || null),
     insertRenderedBriefingV3: async entry => {
       A(!rows.has(entry.id)); rows.set(entry.id, structuredClone(entry)); return { saved: true };
     },

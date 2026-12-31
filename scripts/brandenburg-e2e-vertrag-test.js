@@ -1,4 +1,7 @@
 "use strict";
+// Geprüft wird hier die Kette vom Abruf bis zur Lage, nicht das Nutzungsrecht: Die Beispieladressen sind inzwischen gesperrt.
+// Die Anzeigesperre selbst prüft quellenrechte-anzeige-test.js.
+require("./fixtures/quellenrechte-offen")();
 
 // Punkt 27A — Deterministischer Repository-Ende-zu-Ende-Vertrag fuer ein Brandenburger Profil.
 // =============================================================================================

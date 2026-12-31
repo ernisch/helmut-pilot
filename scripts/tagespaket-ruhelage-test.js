@@ -38,7 +38,7 @@ async function ausliefern({ kind = "quiet", status = "empty",
     vorgangId: "vg-synth-1", displayTitle: "Gespeicherte synthetische Lagekarte",
     sources: [{ url: "https://example.invalid/dokument/1" }] }] } : null;
   const storage = { assertTenant: S.assertTenant,
-    getRenderedBriefingV3: async (userId, slot, tag) => {
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (userId, slot, tag) => {
       A.equal(userId, profile.id); A.equal(tag, day);
       return structuredClone(rows.get(`bf-${userId}-${slot}-${tag}`) || null);
     },

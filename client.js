@@ -3764,6 +3764,9 @@ function renderAdminDataStatus(ds, scope = "all") {
       ${dsRow("Verworfene Dokumente", dsFmt(g.dokumente && g.dokumente.verworfen))}
       ${dsRow("Duplikate", dsFmt(g.dokumente && g.dokumente.duplikate))}
       ${dsRow("Quarantänierte Dokumente", dsFmt(g.dokumente && g.dokumente.quarantaeniert))}
+      ${dsRow("Gespeicherte Vorgänge aus gesperrten Quellen ausgeblendet", dsFmt(g.quellenrechte && (g.quellenrechte.gesperrt ?? g.quellenrechte)))}
+      ${dsRow("Gespeicherte Vorgänge ohne Textfreigabe ausgeblendet", dsFmt(g.quellenrechte && (g.quellenrechte.nurTitel ?? g.quellenrechte)))}
+      ${dsRow("Gespeicherte Vorgänge mit unbelegter Textherkunft ausgeblendet", dsFmt(g.quellenrechte && (g.quellenrechte.herkunftUnbekannt ?? g.quellenrechte)))}
       ${dsRow("Erzeugte Vorgänge", dsFmt(g.vorgaenge && g.vorgaenge.erzeugt))}
       ${dsRow("Analysierte Vorgänge", dsFmt(g.vorgaenge && g.vorgaenge.analysiert))}
       ${dsRow("Vorgänge mit Mandatsbezug", dsFmt(g.vorgaenge && g.vorgaenge.mitMandatsbezug))}

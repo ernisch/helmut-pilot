@@ -17,7 +17,7 @@ const NOW = new Date("2026-07-06T12:00:00Z").getTime();
 const iso = (msAgo) => new Date(NOW - msAgo).toISOString();
 const base = { status: "neu", understanding_status: "complete" };
 
-const koRisk = { ...base, id: "ko-r", vorgang_id: "vg-r", display_title: "Angriff auf Abgeordnete", mentioned_people: ["Test Abgeordnete"], risiken: ["Scharfe Kritik"], updated_at: iso(3600e3), best_source_url: "https://a.de/x" };
+const koRisk = { ...base, id: "ko-r", vorgang_id: "vg-r", display_title: "Angriff auf Abgeordnete", mentioned_people: ["Test Abgeordnete"], risiken: ["Scharfe Kritik"], updated_at: iso(3600e3), best_source_url: "https://a.example/x" };
 const koDemand = { ...base, id: "ko-d", vorgang_id: "vg-d", mentioned_people: ["Test Abgeordnete"], instrument: "Kleine Anfrage", updated_at: iso(3600e3) };
 const koChance = { ...base, id: "ko-c", vorgang_id: "vg-c", mentioned_parties: ["SPD"], chancen: ["Positive Presse"], updated_at: iso(3600e3) };
 const koWarn = { ...base, id: "ko-w", vorgang_id: "vg-w", mentioned_people: ["Test Abgeordnete"], updated_at: iso(3600e3) };            // frisch, kein starkes Signal
@@ -115,7 +115,7 @@ check("Signal trägt title + signalType + url + reason", sig && sig.title && sig
   // Produktanforderung 4-6: Eigenerwähnung landet IMMER im mention-Bucket — auch wenn zusätzlich Risiko.
   const ownMention = radar.buildRadarSignals(inal, [{ ...base, id: "ko-om", vorgang_id: "vg-om", updated_at: iso(3600e3), mentioned_mps: ["Deniz İnal"] }], { now: NOW });
   check("İnal: Eigenerwähnung landet im Bucket 'mention'", ownMention.buckets.mention.length === 1);
-  const ownRisk = radar.buildRadarSignals(inal, [{ ...base, id: "ko-or", vorgang_id: "vg-or", updated_at: iso(3600e3), mentioned_mps: ["Deniz İnal"], risiken: ["Scharfe Kritik"], best_source_url: "https://a.de/x" }], { now: NOW });
+  const ownRisk = radar.buildRadarSignals(inal, [{ ...base, id: "ko-or", vorgang_id: "vg-or", updated_at: iso(3600e3), mentioned_mps: ["Deniz İnal"], risiken: ["Scharfe Kritik"], best_source_url: "https://a.example/x" }], { now: NOW });
   check("İnal: Eigenerwähnung MIT Risiko -> in mention UND risk sichtbar",
     ownRisk.buckets.mention.some((s) => s.vorgangId === "vg-or") && ownRisk.buckets.risk.some((s) => s.vorgangId === "vg-or"));
 }

@@ -54,7 +54,7 @@ async function fixture(){
   briefing.tagespaketGrundlage=[1,2].map(i=>({id:"ko-synth-"+i,vorgang_id:"vg-synth-"+i}));
   const identities=[1,2].map(i=>({knowledge_object_id:"ko-synth-"+i,raw_document_id:"rd-synth-"+i,
     raw_documents:{id:"rd-synth-"+i,url:"https://example.invalid/dokument/"+i,canonical_url:null}}));
-  const storage={assertTenant:S.assertTenant,getRenderedBriefingV3:async(id,slot,date)=>{
+  const storage={assertTenant:S.assertTenant,listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3:async(id,slot,date)=>{
     A.equal(id,profile.id);reads.push([slot,date]);return clone(rows.get(`bf-${id}-${slot}-${date}`)||null);},
     insertRenderedBriefingV3:async row=>{rows.set(row.id,clone(row));return {saved:true};},
     getPublicationSourceIdentities:deps=>originals[0][1].getPublicationSourceIdentities(deps,{request:async url=>{

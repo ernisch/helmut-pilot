@@ -63,7 +63,7 @@ async function run(profiles = [profile], options = {}) {
         generated_at: row.generated_at, briefing: clone(row.payload.briefing), inhaltHash: row.payload.inhaltHash,
         profilHash: row.payload.profilHash, erzeugtAm: row.payload.erzeugtAm } : null;
     },
-    getRenderedBriefingV3: async (id, slot, tag) => {
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, tag) => {
       if (options.readError && slot === B.SLOT) throw new Error("offline-read-error");
       const row = saved.rows.get(`bf-${id}-${slot}-${tag}`);
       if (options.noReadback && slot === B.SLOT && row) return null;
@@ -289,7 +289,7 @@ async function test(name, fn) {
     let arrivals = 0, unblock;
     const waiting = new Promise(resolve => { unblock = resolve; });
     const storage = {
-      getRenderedBriefingV3: async (owner, slot, dayKey) => clone(saved.rows.get(`bf-${owner}-${slot}-${dayKey}`) || null),
+      listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (owner, slot, dayKey) => clone(saved.rows.get(`bf-${owner}-${slot}-${dayKey}`) || null),
       saveRenderedBriefingV3: row => S.saveRenderedBriefingV3(row, {
         bereit: true, lese: storage.getRenderedBriefingV3, request: async (url, opts) => {
           const filters = new URL(url, "https://local.invalid").searchParams;

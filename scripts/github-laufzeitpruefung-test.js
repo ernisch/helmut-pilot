@@ -156,6 +156,8 @@ async function main() {
     const B = require("../lib/helmut/briefing-speicher");
     const profile = { id: "test-kohorte-a-001", committees: ["Bildung"], deputyCommittees: ["Haushaltsausschuss"] };
     const getProfileVorher = storage.getProfile, getBriefingVorher = storage.getRenderedBriefingV3;
+    const rechteVorher = storage.listKnowledgeObjectsByIds;
+    storage.listKnowledgeObjectsByIds = require("./fixtures/paket-rechtestand");
     const briefing = { available: true, items: [{ title: "Beratung ueber Schulbau" }], currentHelmutState: { tagesAnlass: { art: "neue-quelle", documentIds: ["rd-fixture"],
       text: "Synthetischer Tagesanlass nur für den Laufzeit-Vertragstest." } }, currentRadarState: {} };
     const lage = { paragraphs: [{ text: "Die Quelle berichtet ueber Schulbau.", vorgang_ids: ["vg-schule"], quellen_ids: ["q-schule"] }],
@@ -232,12 +234,13 @@ async function main() {
           "Aktive HTTP Aufnahme bindet echten Builder, Konfiguration und festen Zielpruefer");
       } finally { P500.erfasse = old500; }
 
-    } finally { storage.getProfile = getProfileVorher; storage.getRenderedBriefingV3 = getBriefingVorher; }
+    } finally { storage.getProfile = getProfileVorher; storage.getRenderedBriefingV3 = getBriefingVorher; storage.listKnowledgeObjectsByIds = rechteVorher; }
     const fixture = require("./fixtures/profilhash-integration");
     const f = fixture.fixture({ ...fixture.profile, id: "test-kohorte-a-001" });
     await f.write();
     storage.getProfile = async () => f.args.profile;
     storage.getRenderedBriefingV3 = f.storage.getRenderedBriefingV3;
+    storage.listKnowledgeObjectsByIds = f.storage.listKnowledgeObjectsByIds;
     try {
       const r = await request("GET", geheim,
         `/api/cron/briefing-nachweis?mandat=${f.args.profile.id}&tag=${fixture.day}`);
@@ -249,7 +252,7 @@ async function main() {
         `/api/cron/briefing-nachweis?mandat=${f.args.profile.id}&tag=${fixture.day}`);
       check(bad.status === 500 && !JSON.stringify(bad.body).includes("Haushaltsentwurf"),
         "beschaedigter Nachfolger faellt auch im echten HTTP Handler nicht auf Altstand zurueck");
-    } finally { storage.getProfile = getProfileVorher; storage.getRenderedBriefingV3 = getBriefingVorher; }
+    } finally { storage.getProfile = getProfileVorher; storage.getRenderedBriefingV3 = getBriefingVorher; storage.listKnowledgeObjectsByIds = rechteVorher; }
     const A = require("../lib/helmut/briefing-aussagenbindung");
     const oldCheck = A.leseFuerNachlauf, oldMaterial = B.materialisiere;
     let accepted = true, transported;

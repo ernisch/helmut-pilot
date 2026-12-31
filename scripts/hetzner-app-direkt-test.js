@@ -225,6 +225,8 @@ async function main() {
     // Vorhandenen Fach-Fixturesatz nur am Lesespeicher einsetzen. HTTP-Pfad,
     // Konten, Sitzungen, Mandatswahl, Profil und alle Serializer bleiben echt.
     const B = require(path.join(appTree, "lib/helmut/briefing-speicher"));
+    // Die App läuft hier wie in Production. Dort gelten Testadressen nicht als frei, deshalb amtliche Drucksachenadressen.
+    fixture.docs.forEach((doc, i) => { doc.url = `https://dserver.bundestag.de/btd/21/000/210000${i + 1}.pdf`; });
     const sache = fixture.fixture(alpha);
     const briefing = { ...sache.briefing, currentRadarState: { status: "fresh", articles: [{
       vorgangId: "vg-synth-1", title: "Synthetischer Radarhinweis"
@@ -238,6 +240,7 @@ async function main() {
       } });
     assert.ok(snapshot);
     const normalRead = storage.getRenderedBriefingV3;
+    storage.listKnowledgeObjectsByIds = require("./fixtures/paket-rechtestand");
     storage.getRenderedBriefingV3 = (id, slot, day, opts) => slot === B.SLOT && day === fixture.day
       ? (id === alpha.id ? structuredClone(snapshot) : null) : normalRead(id, slot, day, opts);
 

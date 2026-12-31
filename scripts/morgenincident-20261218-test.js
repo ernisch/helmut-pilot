@@ -131,7 +131,7 @@ test("18.12.2026: Nachholung bringt bestätigte Inhalte ohne falsche Erfolgsquit
   let quittungsschreibvorgaenge = 0;
   const store = {
     assertTenant: S.assertTenant,
-    getRenderedBriefingV3: async (id, slot, day) => structuredClone(rows.get(`bf-${id}-${slot}-${day}`) || null),
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, day) => structuredClone(rows.get(`bf-${id}-${slot}-${day}`) || null),
     insertRenderedBriefingV3: async row => { rows.set(row.id, structuredClone(row)); return { saved: true }; },
     ergaenzeUnvollstaendigesBriefing: async (vorher, row) => {
       assert.deepEqual(vorher, rows.get(vorher.id));
@@ -281,7 +281,7 @@ test("Erholte Quellenversorgung wird auch ohne Tagesanlass als gebundener Teilst
   let quittungsschreibvorgaenge = 0;
   const store = {
     assertTenant: S.assertTenant,
-    getRenderedBriefingV3: async (id, slot, date) => structuredClone(rows.get(`bf-${id}-${slot}-${date}`) || null),
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, date) => structuredClone(rows.get(`bf-${id}-${slot}-${date}`) || null),
     insertRenderedBriefingV3: async row => { rows.set(row.id, structuredClone(row)); return { saved: true }; },
     ergaenzeUnvollstaendigesBriefing: async (vorher, row) => {
       assert.deepEqual(vorher, rows.get(vorher.id));
