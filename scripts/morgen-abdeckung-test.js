@@ -930,17 +930,22 @@ function fachwelt({ ausschuesse = null, art = null, status = "erledigt", dip = {
     const x = liste[i], quelle = x.payload?.quelle?.id;
     if (quelle === "dip" || (x.data && !w.rows.some(r => x.id.endsWith(r.id)))) liste.splice(i, 1);
   }
-  w.abruf(pfad, { status, ergebnis: { art: art || "keine-funde", rohIds: [], analyse: [], ...(ausschuesse ? { dipAusschuesse: ausschuesse } : {}) } });
+  w.abruf(pfad, { status, ergebnis: { art: art || "keine-funde", rohIds: [], analyse: [], ...(ausschuesse ? { dipAusschuesse: ausschuesse.map(a =>
+    typeof a === "string" ? { ausschuss: a, geliefert: 2, ueberwiesen: 2 } : a) } : {}) } });
   return w;
 }
 const fachluecken = async w => (await w.lese()).informationsluecken.filter(n => /Zuständige Ausschüsse|Fachbezogene/.test(n));
-const ALLE_FACH = ["Zuständige Ausschüsse (Arbeit und Soziales)", "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)",
-  "Zuständige Ausschüsse (Ausschuss für Gesundheit)"];
+const VORGAENGE = "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)";
+const AUSSCHUESSE = ["Zuständige Ausschüsse (Arbeit und Soziales)", "Zuständige Ausschüsse (Ausschuss für Gesundheit)"];
 
-test("DIP trägt Ausschuss und Fachvorgänge nur für den quittierten Ausschuss, auch beim vorbereiteten Fachpaket", async () => {
-  A.deepEqual(await fachluecken(fachwelt({ ausschuesse: ["arbeit-soziales", "gesundheit"] })), []);
-  A.deepEqual(await fachluecken(fachwelt({ ausschuesse: ["arbeit-soziales"] })), ALLE_FACH.slice(2));
-  A.deepEqual((await fachluecken(fachwelt())).sort(), [...ALLE_FACH].sort(), "Ohne Quittung bleibt alles Lücke");
+test("DIP trägt nur die Fachvorgänge und nur mit allen überwiesenen Drucksachen des Ausschusses", async () => {
+  const lauf = async ausschuesse => (await fachluecken(fachwelt({ ausschuesse }))).sort();
+  const offen = [VORGAENGE, ...AUSSCHUESSE].sort();
+  A.deepEqual(await lauf(["arbeit-soziales", "gesundheit"]), [...AUSSCHUESSE].sort(), "Zuständige Ausschüsse bleiben Lücke");
+  A.deepEqual(await lauf([{ ausschuss: "arbeit-soziales", geliefert: 0, ueberwiesen: 0 }]), [...AUSSCHUESSE].sort(), "Nichts überwiesen ist belegt");
+  A.deepEqual(await lauf([{ ausschuss: "arbeit-soziales", geliefert: 4, ueberwiesen: 9 }]), offen);
+  A.deepEqual(await lauf(["gesundheit"]), offen, "Fremder Ausschuss");
+  A.deepEqual(await lauf(null), offen, "Ohne Quittung");
 });
 
 test("DIP ersetzt weder Tagesordnung noch Kurzmeldung, Ministerium oder Fachpresse", async () => {
