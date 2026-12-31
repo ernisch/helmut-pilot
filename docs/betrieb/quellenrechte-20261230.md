@@ -26,6 +26,8 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **DIP:** Quelle, Dokumentart und Nummer sowie der Hinweis auf die kostenfreien Originaldaten stehen am Beleg.
 - **Neue Quelle:** erst Bedingungen im Original lesen, dann Eintrag mit Grund, dann Katalog.
 - **IAB-Forum:** Migration `20261231150000_iab_forum_quelle.sql` erst nach der Sperre anwenden, sonst pausiert die Sperre den Weg.
+  Der Rückweg löscht nur den Weg mit genau den Werten dieser Migration; der Status zählt nicht mit. Bei einem gleichnamigen Weg
+  mit anderen Werten bricht er ab und ändert nichts.
 - **Offen:** Zustimmung für Meldungen und Termine von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
   (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
 

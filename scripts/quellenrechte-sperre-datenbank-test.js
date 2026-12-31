@@ -147,8 +147,22 @@ function main() {
     });
     check("Eine zweite Aufnahme scheitert, der Rückweg entfernt genau den neuen Weg", () => {
       A.throws(() => psql(iab, lies(IAB)), error => /duplicate key/.test(String(error.stderr)));
+      // Der erste erfolgreiche Abruf stellt den Status um. Der Rückweg muss den Weg trotzdem finden.
+      psql(iab, "update public.retrieval_paths set status = 'healthy', last_success_at = now() where id = 'rp-fach-iab-forum-rss';");
       psql(iab, lies("rollback_" + IAB));
       A.deepEqual(stand(iab), ohneIab); A.equal(zuordnung(), ""); A.equal(verlage(), "0");
+    });
+    check("Der Rückweg lässt einen gleichnamigen Weg anderer Herkunft stehen und bricht sichtbar ab", () => {
+      const wege = () => psql(iab, "select count(*) from public.retrieval_paths where id = 'rp-fach-iab-forum-rss';");
+      // So legt der Seed den Weg an: gleiche Kennung und Adresse, aber pausiert und nur von Hand einschaltbar.
+      psql(iab, `insert into public.publishers (id, name, canonical_domain, publisher_type, evidence_role, trust, lifecycle_status)
+        values ('publisher-iab-forum.de', 'IAB-Forum', 'iab-forum.de', 'media', 'journalistic', 'unbekannt', 'active');
+        insert into public.retrieval_paths (id, publisher_id, legacy_source_id, name, method, url, parser, priority, status, activation_mode, max_items)
+        values ('rp-fach-iab-forum-rss', 'publisher-iab-forum.de', 'fach-iab-forum-rss', 'IAB-Forum', 'rss', 'https://iab-forum.de/feed/', 'rss-regex', 80, 'paused', 'manual', 10);
+        insert into public.package_paths (package_id, retrieval_path_id) values ('pkg-arbeit-und-soziales', 'rp-fach-iab-forum-rss');`);
+      const vorher = stand(iab);
+      A.throws(() => psql(iab, lies("rollback_" + IAB)), error => /iab-forum-weg-abweichend/.test(String(error.stderr)));
+      A.deepEqual(stand(iab), vorher); A.equal(wege(), "1"); A.equal(verlage(), "1"); A.equal(zuordnung(), "pkg-arbeit-und-soziales rp-fach-iab-forum-rss");
     });
     console.log(`PASS ${pass}  FAIL 0`);
   } finally {
