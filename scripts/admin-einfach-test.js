@@ -70,7 +70,10 @@ async function run({browser=false,evidenceDir=null}={}){
    assert.equal((await fetch(base+'/api/admin/customers?scope=regular')).status,401);
    assert.equal((await fetch(base+'/api/admin/customers?scope=regular',{headers:{Cookie:memberCookie}})).status,403);
    const seen=[],scoped=createSimpleApi({fetcher:(url,options)=>{seen.push(url);return authenticated(url,options);},origin:base});
-   const d=await scoped.load();assert(!d.customers.some(c=>c.userId===cohort.id));assert(seen.includes('/api/admin/customers?scope=regular'));scoped.dispose();
+   const d=await scoped.load();assert(!d.customers.some(c=>c.userId===cohort.id));assert(seen.includes('/api/admin/customers?scope=regular'));
+   // Die einfache Verwaltung fragt nur den Kern der Quellenübersicht ab, nie den vollen Umfang.
+   assert(seen.includes('/api/admin/sources-status?umfang=kern'));assert(!seen.includes('/api/admin/sources-status'));
+   assert.equal(d.supply.sources.umfang,'kern');assert(!('abdeckung' in d.supply.sources)&&!('faelligkeitsabgleich' in d.supply.sources));scoped.dispose();
   });
   const mandate={party:'SPD',faction:'SPD',parliamentType:'Bundestag',state:'Berlin',constituency:'Kein Wahlkreis (Landesliste)',focusTopics:['Fiktives Thema']};
   let user;

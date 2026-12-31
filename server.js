@@ -3691,7 +3691,8 @@ async function handleRequest(request, response) {
   if (url.pathname === "/api/admin/sources-status" && request.method === "GET") {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;
     return handleAsync(response, async () => {
-      const [status, automatik] = await Promise.all([buildAdminSourcesStatus(), require("./lib/helmut/quellen-automatik").pruefe()]);
+      const umfang = url.searchParams.get("umfang") === "kern" ? "kern" : "voll";
+      const [status, automatik] = await Promise.all([buildAdminSourcesStatus({ umfang }), require("./lib/helmut/quellen-automatik").pruefe()]);
       return { ...status, automatik };
     });
   }
@@ -7824,7 +7825,12 @@ async function buildAdminCustomers({ regularOnly = false } = {}) {
   };
 }
 
-async function buildAdminSourcesStatus() {
+// umfang "kern": nur Zustand, Zähler, Störungen und Automatik. Die einfache Verwaltung liest
+// nichts anderes; Fälligkeitsabgleich, Artikelbelege und Betriebsabdeckung kosten zusammen
+// mehrere Sekunden und werden dafür nicht berechnet. Die Antwort nennt ihren Umfang und führt
+// die ausgelassenen Felder nicht — kein Platzhalter, der wie ein Befund aussieht.
+async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
+  const nurKern = umfang === "kern";
   const [rows, shadow, runs, telemetrie, mandate, quellendokumente, abdeckungslaeufe] = await Promise.all([
     listSourceArchitectureRows().catch(() => null),
     getSourceModeShadowLastRun().catch(() => null),
@@ -7835,7 +7841,7 @@ async function buildAdminSourcesStatus() {
     // Mandatswirkung nur, wenn die Profile ueberhaupt lesbar sind; sonst meldet
     // der Bericht sie ausdruecklich als nicht bestimmbar (statt zu raten).
     listFullProfiles().catch(() => null),
-    require("./lib/helmut/storage").listRawDocuments({ days: 30, limit: 800 }).catch(() => null),
+    nurKern ? null : require("./lib/helmut/storage").listRawDocuments({ days: 30, limit: 800 }).catch(() => null),
     listProcessRuns({ process: "quellen-abdeckung", limit: 1 }).catch(() => [])
   ]);
 
@@ -8034,7 +8040,7 @@ async function buildAdminSourcesStatus() {
 
   // Fälligkeitsabgleich und Artikelbelege hängen nicht voneinander ab und laufen deshalb
   // gleichzeitig; nacheinander addierten sich ihre Zeitbudgets auf rund neun Sekunden.
-  const [faelligkeitsabgleich, dokumentbelegeOderFehler] = await Promise.all([
+  const [faelligkeitsabgleich, dokumentbelegeOderFehler] = nurKern ? [null, null] : await Promise.all([
     require("./lib/helmut/quellenarchitektur/faelligkeitsabgleich").lese({
       catalog: rows, profiles: mandate
     }).catch(() => ({ zustand: "unbekannt", grund: "faelligkeitsabgleich-lesefehler" })),
@@ -8043,7 +8049,7 @@ async function buildAdminSourcesStatus() {
       .then(belege => ({ belege }), fehler => ({ fehler }))
   ]);
   let abdeckung;
-  try {
+  if (!nurKern) try {
     if (dokumentbelegeOderFehler.fehler) throw dokumentbelegeOderFehler.fehler;
     const { buildBetriebsabdeckung } = require("./lib/helmut/quellenarchitektur/betriebsabdeckung");
     const dokumentbelege = dokumentbelegeOderFehler.belege;
@@ -8056,6 +8062,7 @@ async function buildAdminSourcesStatus() {
   }
   return {
     generatedAt: new Date().toISOString(),
+    umfang: nurKern ? "kern" : "voll",
     verfuegbar: Boolean(rows && Array.isArray(rows.retrievalPaths)),
     hinweis: rows ? null : "Relationale Quellen-Tabellen nicht erreichbar (Supabase-Backend erforderlich) — keine erfundenen Kennzahlen.",
     statusCounts,
@@ -8064,8 +8071,7 @@ async function buildAdminSourcesStatus() {
     herausgeber,
     stoerungen,
     paketInventur,
-    abdeckung,
-    faelligkeitsabgleich,
+    ...(nurKern ? {} : { abdeckung, faelligkeitsabgleich }),
     letzteAutomatischeAbdeckungspruefung: require("./lib/helmut/quellenarchitektur/cron-abdeckung").abdeckungAusProzesslauf(abdeckungslaeufe[0]),
     googleNews,
     letzterShadowLauf: shadow
