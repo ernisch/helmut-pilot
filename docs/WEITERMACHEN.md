@@ -277,6 +277,14 @@ Nur nach Betreiberfreigabe.
   200 und ist seit der Bereinigung unverändert). (4) Folgt auf einen Code-Merge sofort ein reiner Doku-Merge, wird
   die volle Push-CI des Code-Commits abgebrochen und der Release läuft mit dem schnellen Doku-Lauf des späteren
   Commits (so bei `8cd04f9ed` → `a1a191513`); die volle PR-CI war grün.
+- **Quellenübersicht der Verwaltung 31.12.2026 (Branch `claude/quellenuebersicht-tempo-20261231`, Betreiberfreigabe
+  31.12.2026):** Ursache per Supabase-Protokoll belegt (ein Abruf 13:20 Uhr Berlin, 11,6 s): Der Fälligkeitsabgleich las
+  29 Belegstapel und 37 Auftragsstapel streng nacheinander (5,2 s), überschritt sein Zeitbudget von 6,5 s und meldete
+  deshalb immer `unbekannt`/`faelligkeitsabgleich-lesefehler`; danach liefen die Artikelbelege noch einmal 2,5 s. Jetzt
+  lesen die Stapel mit höchstens sechs gleichzeitigen Abrufen (`ladeGleichzeitig`, Reihenfolge und Prüfungen unverändert),
+  Fälligkeitsabgleich und Artikelbelege laufen gleichzeitig, ebenso `quellen-automatik.pruefe`. Zwei neue Prüfgruppen
+  in `quellen-faelligkeiten-test` (35/35), Gegenprobe mit Gleichzeitigkeit 1 rot. **Folge:** Der Abgleich kann jetzt
+  durchlaufen; die Übersicht kann dadurch Befunde zeigen, die bisher hinter `unbekannt` lagen. Wirkung live noch offen.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
