@@ -70,8 +70,8 @@ function bindeTeststand(f) {
     const f = await state({ partial: true });
     const payload = f.row.payload, vorgangId = "vg-radar-eigenstaendig", dipId = "vg-radar-dip";
     const quelle = { id: "rd-" + "a".repeat(64), title: "Amtliche Beratungsunterlage",
-      url: "https://www.deutschlandfunk.de/test-beratung-100.html",
-      canonical_url: "https://deutschlandfunk.de/test-beratung-100.html",
+      url: "https://www.beratung.example/test-beratung-100.html",
+      canonical_url: "https://beratung.example/test-beratung-100.html",
       published_at: day + "T05:00:00Z", retrieved_at: day + "T05:30:00Z" };
     const signal = { vorgangId, documentId: quelle.id, title: quelle.title,
       sourceUrl: quelle.canonical_url, lastUpdatedAt: quelle.published_at, signalType: "officialAttention",
@@ -140,7 +140,7 @@ function bindeTeststand(f) {
     try {
     const f = await state({ partial: true }), payload = f.row.payload;
     const quelle = i => ({ id: "rd-" + String(i).repeat(64), title: "Meldung " + i,
-      url: "https://dielinkebt.de/presse/pressemitteilungen/detail/meldung-" + i,
+      url: "https://dielinkebt.example/presse/pressemitteilungen/detail/meldung-" + i,
       published_at: day + "T05:00:00Z", retrieved_at: day + "T05:30:00Z" });
     const punkt = (i, art) => ({ vorgangId: "vg-radar-" + i, documentId: quelle(i).id, title: quelle(i).title,
       sourceUrl: quelle(i).url, sourceName: "Die Linke im Bundestag", publishedAt: quelle(i).published_at,

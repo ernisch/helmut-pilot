@@ -384,6 +384,7 @@ const STANDARD = new Set([
   "github-blocker2-readonly500-test.js",     // B2-Nurleser mit verschluesselten 500er Betreiberbelegen
   "github-blocker2-publication-policy-test.js", // Exact operator policy binding of runtime identities/all500
   "publication-eligibility-test.js",        // Generic default-inert publication hold, real read paths/cache
+  "quellenrechte-anzeige-test.js",          // Gespeicherte Inhalte gesperrter Quellen erscheinen auf keinem Kundenweg
   "github-blocker2-durable-cipher-test.js",  // Cipher-Zwischenstaende und reale Abbruchsignale ohne Production
   "blocker2-cipher-parts-test.js",           // Begrenzter Ciphertransport ohne Productionzugriff
   "briefing-pruefaufnahme-test.js",         // RO-Eingaben der inaktiven, geschlossenen synthetischen Kohorten

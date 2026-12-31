@@ -1,4 +1,7 @@
 "use strict";
+// Geprüft wird hier die Rangfolge an einem gespeicherten Echtbestand, nicht das Nutzungsrecht: Die Beispieladressen sind inzwischen gesperrt.
+// Die Anzeigesperre selbst prüft quellenrechte-anzeige-test.js.
+require("./fixtures/quellenrechte-offen")();
 const assert = require("node:assert/strict");
 const L = require("../lib/helmut/lage");
 const M = require("../lib/helmut/matching");

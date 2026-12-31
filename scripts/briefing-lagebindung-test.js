@@ -13,8 +13,8 @@ const kos = ["a", "b", "alt"].map(id => ({ id: "ko-" + id, vorgang_id: "vg-" + i
   understanding_status: "complete", status: "ready", updated_at: now.toISOString() }));
 const sourcesByVorgang = Object.fromEntries(kos.map(k => [k.vorgang_id, [{ id: "rd-" + k.id,
   title: k.headline, summary: k.was_ist_passiert, source_name: "Bundestag",
-  url: "https://www.bundestag.de/dokumente/" + k.id,
-  canonical_url: "https://www.bundestag.de/dokumente/ungepruefte-andere-adresse",
+  url: "https://dserver.bundestag.de/dokumente/" + k.id,
+  canonical_url: "https://dserver.bundestag.de/dokumente/ungepruefte-andere-adresse",
   published_at: new Date(now.getTime() - 3600000).toISOString() }]]));
 const briefing = { available: true, items: kos.slice(0, 2).map(k => ({ vorgangId: k.vorgang_id,
   title: k.headline, summary: k.was_ist_passiert })) };

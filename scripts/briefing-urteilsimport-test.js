@@ -20,7 +20,7 @@ function harness(uid = userId) {
     understanding_status: "complete", was_ist_passiert: "Der fiktive Ausschuss beraet einen fiktiven Entwurf." }));
   const sourcesByVorgang = Object.fromEntries(kos.map(k => [k.vorgang_id, [{ id: "rd-" + k.id,
     title: "Fiktive Ausschussberatung", summary: k.was_ist_passiert,
-    url: "https://www.bundestag.de/dokumente/" + k.id, published_at: initialNow }]]));
+    url: "https://dserver.bundestag.de/dokumente/" + k.id, published_at: initialNow }]]));
   const briefing = { available: true, items: kos.map(k => ({ vorgangId: k.vorgang_id,
     title: sourcesByVorgang[k.vorgang_id][0].title })), currentHelmutState: { primaryVorgangId: "vg-a" } };
   const result = () => ({ briefing: clone(briefing), korrekturBasis: clone({ kos, sourcesByVorgang }),

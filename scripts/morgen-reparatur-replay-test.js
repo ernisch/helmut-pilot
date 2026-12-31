@@ -1,4 +1,7 @@
 "use strict";
+// Geprüft wird hier die Reparaturkette am Morgen, nicht das Nutzungsrecht: Die Beispieladressen sind inzwischen gesperrt.
+// Die Anzeigesperre selbst prüft quellenrechte-anzeige-test.js.
+require("./fixtures/quellenrechte-offen")();
 
 // Beschleunigter, kleiner Reparaturmorgen auf dem ausgecheckten Code.
 // Echte Source-/Understandinghandler, Archiv-, Versorgungs-, Lage-, Paket- und

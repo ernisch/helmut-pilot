@@ -25,7 +25,7 @@ const ko = {
 };
 const doc = { id: "d-uhrzeit", title: ko.headline,
   summary: "Die Unterlagen zur Ausweisberatung im Innenausschuss sind am 13.09.2026 bis 16 Uhr Berliner Zeit einzureichen.",
-  url: "https://www.bundestag.de/dokumente/beispiel-ausweisfrist",
+  url: "https://dserver.bundestag.de/dokumente/beispiel-ausweisfrist",
   source_name: "Deutscher Bundestag", source_type: "parliament", published_at: "2026-09-13T08:00:00Z" };
 let input = structuredClone(ko), docs = [structuredClone(doc)];
 storage.v3StoreReady = () => true;

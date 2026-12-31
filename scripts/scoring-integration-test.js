@@ -113,8 +113,8 @@ async function rankWith(mode, { relevanzordnung = "on" } = {}) {
   // Zwei gleich-priorisierte Entscheidungen; nur Handlungsfaehigkeit unterscheidet.
   // id 'aaa' (kein Handlungssignal) sortiert per Alt-Tiebreak VOR 'zzz' (konkret handelbar).
   // Quellenpflicht (2026-08-22): ohne oeffnende Quelle traegt kein Vorgang den Stand.
-  const koLowAct = { id: "aaa", vorgang_id: "aaa", was_ist_passiert: "x", warum_wichtig: "y", handlungsempfehlung: "—", updated_at: iso(1 * H), best_source_url: "https://beispiel.de/politik/aaa", best_link_type: "direct" };
-  const koHighAct = { id: "zzz", vorgang_id: "zzz", was_ist_passiert: "x", warum_wichtig: "y", zeitdruck: "hoch", handlungsempfehlung: "Jetzt Statement", action_items_struct: [{ title: "Statement", actionType: "prepareStatement", dueHint: "heute" }], recommended_communication_struct: { recommendedChannel: "press", recommendedFormat: "statement", suggestedOutputs: ["PM"] }, updated_at: iso(1 * H), best_source_url: "https://beispiel.de/politik/zzz", best_link_type: "direct" };
+  const koLowAct = { id: "aaa", vorgang_id: "aaa", was_ist_passiert: "x", warum_wichtig: "y", handlungsempfehlung: "—", updated_at: iso(1 * H), best_source_url: "https://beispiel.example/politik/aaa", best_link_type: "direct" };
+  const koHighAct = { id: "zzz", vorgang_id: "zzz", was_ist_passiert: "x", warum_wichtig: "y", zeitdruck: "hoch", handlungsempfehlung: "Jetzt Statement", action_items_struct: [{ title: "Statement", actionType: "prepareStatement", dueHint: "heute" }], recommended_communication_struct: { recommendedChannel: "press", recommendedFormat: "statement", suggestedOutputs: ["PM"] }, updated_at: iso(1 * H), best_source_url: "https://beispiel.example/politik/zzz", best_link_type: "direct" };
   const kosById = { aaa: koLowAct, zzz: koHighAct };
   const decisions = [
     { knowledge_object_id: "aaa", vorgang_id: "aaa", decision: "Sofort reagieren", score: 90, matched_features: [] },
@@ -191,13 +191,13 @@ async function rankWith(mode, { relevanzordnung = "on" } = {}) {
   // (sonst kippt der quiet-Fall zeitbombenartig auf stale, sobald der Testlauf >~1 Tag
   // nach dem NOW-Datum liegt; real passiert am 2026-07-15).
   const isoReal = (agoMs) => new Date(Date.now() - agoMs).toISOString();
-  const understood1 = [{ id: "lf", vorgang_id: "lf", status: "neu", understanding_status: "complete", was_ist_passiert: "Beratung zur Rentenversorgung", decision_level: "kommune", updated_at: isoReal(1 * H) }];
+  const understood1 = [{ id: "lf", vorgang_id: "lf", status: "neu", understanding_status: "complete", was_ist_passiert: "Beratung zur Rentenversorgung", decision_level: "kommune", best_source_url: "https://beispiel.example/lf", updated_at: isoReal(1 * H) }];
   const lageGap = await buildLageEmpty("on", { kos: [] });
   check("Lage E2E Flag AN, keine verstandenen KOs: emptyState.kind=gap", lageGap.emptyState && lageGap.emptyState.kind === "gap");
-  const lageQuietE2E = await buildLageEmpty("on", { kos: understood1, sourcesByVg: { lf: [{ published_at: isoReal(2 * H) }] }, quarantine: true });
+  const lageQuietE2E = await buildLageEmpty("on", { kos: understood1, sourcesByVg: { lf: [{ url: "https://beispiel.example/lf", published_at: isoReal(2 * H) }] }, quarantine: true });
   check("Lage E2E Flag AN, quarantaeniert+frisch: kind=quiet (nicht gap)", lageQuietE2E.emptyState && lageQuietE2E.emptyState.kind === "quiet");
   // Fix C: updated_at FRISCH, aber echte Quellen ALT -> muss stale sein (echte Quellenzeit gewinnt).
-  const lageStaleE2E = await buildLageEmpty("on", { kos: understood1, sourcesByVg: { lf: [{ published_at: isoReal(9 * D) }] }, quarantine: true });
+  const lageStaleE2E = await buildLageEmpty("on", { kos: understood1, sourcesByVg: { lf: [{ url: "https://beispiel.example/lf", published_at: isoReal(9 * D) }] }, quarantine: true });
   check("Lage E2E Fix C: updated_at frisch, echte Quellen alt => kind=stale (nicht quiet)", lageStaleE2E.emptyState && lageStaleE2E.emptyState.kind === "stale");
   const lageOffE2E = await buildLageEmpty(undefined, { kos: [] });
   check("Lage E2E Flag AUS: KEIN emptyState (rueckwaertskompatibel)", lageOffE2E.available === false && lageOffE2E.emptyState === undefined);

@@ -15,12 +15,12 @@ const ko = { id: "ko-quellenpflicht", vorgang_id: "vg-quellenpflicht", status: "
   recommendation: "Den Bericht fachlich einordnen.", updated_at: new Date().toISOString() };
 const doc = { id: "d-quellenpflicht", title: ko.display_title,
   summary: ko.was_ist_passiert + " Abgabefrist bis Monatsende. Weitere Fristen: heute Mittag, heute 14 Uhr und morgen bis 12 Uhr.",
-  url: "https://www.bundestag.de/dokumente/beispiel-energieberatung",
+  url: "https://dserver.bundestag.de/dokumente/beispiel-energieberatung",
   source_name: "Deutscher Bundestag", source_type: "parliament", published_at: new Date().toISOString() };
 (async () => {
   await test("Ohne Dokument entsteht keine Quellenbindung", () => assert.equal(Q.quellengebunden(ko, []), false));
   await test("Ein Quelltitel ohne auslieferbare URL reicht nicht", () => assert.equal(Q.quellengebunden(ko, [{ ...doc, url: null }]), false));
-  await test("Ein Portal statt eines Artikels reicht nicht", () => assert.equal(Q.quellengebunden(ko, [{ ...doc, url: "https://www.bundestag.de/" }]), false));
+  await test("Ein Portal statt eines Artikels reicht nicht", () => assert.equal(Q.quellengebunden(ko, [{ ...doc, url: "https://dserver.bundestag.de/" }]), false));
   await test("Eine ungueltige bevorzugte URL wird nicht durch canonical verdeckt", () => assert.equal(Q.quellengebunden(ko, [{ ...doc, url: "javascript:alert(1)", canonical_url: doc.url }]), false));
   await test("Ein alter best_source_url ersetzt kein Quelldokument", () => assert.equal(Q.quellengebunden({ ...ko, best_source_url: doc.url }, []), false));
   await test("Ein konkretes Quelldokument bleibt zulaessig", () => assert.equal(Q.quellengebunden(ko, [doc]), true));

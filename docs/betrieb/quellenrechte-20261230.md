@@ -171,3 +171,22 @@ genutzten Seiten nicht. Das Programm ruft dort trotzdem nur eine Seite nach der 
   `20261231200000_amtliche_quellen.sql`. Danach läuft die EU-Quelle über `bund-basis`, das Bundesgesetzblatt bleibt aus. Die beiden Regionalpakete gab es am
   31.12.2026 in Production nicht (nur gelesen). Sie anzulegen und einzuschalten ist eine eigene Entscheidung. Danach dasselbe SQL noch einmal
   ausführen, es ergänzt dann nur die Zuordnung.
+
+## Nachtrag 31.12.2026: Die Rechteliste gilt auch beim Anzeigen
+
+Bis zum 31.12.2026 sperrte die Liste nur den Abruf. Vorher gespeicherte Zusammenfassungen aus gesperrten Quellen erschienen weiter.
+Die Anzeigeregel steht an einer Stelle: `lib/helmut/quellenrechte-anzeige.js`.
+
+- **Neue Ausgaben:** Der gemeinsame Eingang `publication-eligibility.js` lässt nur zeigbare Vorgänge durch. Davon leben Briefing, Lage, Radar,
+  Bewertung, Entwürfe und der Morgenhinweis auf das Handy. Die Adressen kommen in derselben Abfrage mit. Fehlen sie, ist das ein Lesefehler.
+- **Gespeicherte Ausgaben:** Das Paket von heute, der Vortag und der gespeicherte Nachweis werden beim Lesen bereinigt. Nur wenn ein Paket
+  eine nicht freie Adresse enthält, folgt eine Abfrage für das ganze Paket. Der gespeicherte Inhalt bleibt unverändert.
+- **Gemischte Vorgänge:** Der Lektürebeleg nennt die Beiträge, aus denen der Text entstanden sein kann. Der Vorgang erscheint nur, wenn alle davon frei
+  sind. Ohne gültigen Beleg zählt jeder verknüpfte Beitrag. Ungelesene gesperrte Beiträge entfallen als Quelle.
+- **Titelquellen (`titel`):** Ein Vorgang, dessen Text aus ihnen stammt, erscheint nicht. Einzelne Radarmeldungen zeigen weiter Überschrift, Datum
+  und Link ohne Text. Vorher erschien bei Altbestand auch der Text.
+- **Bundestagstermine** über den Faktenweg `bt-termine-*` bleiben erlaubt.
+- **Kein Nachrücken:** Ausgeblendete Vorgänge ersetzt das Lesefenster nicht durch ältere. Bleibt nichts übrig, gilt der vorhandene Leerzustand.
+- **Verwaltung:** Der Datenstand nennt drei Anzahlen: aus gesperrten Quellen, ohne Textfreigabe, mit unbelegter Textherkunft. Kunden sehen davon nichts.
+- **Rückweg:** Die Änderung zurücknehmen. Es gibt keine Migration und keine Datenänderung. Erhält ein Herausgeber eine Freigabe in der Liste, erscheinen
+  seine Vorgänge ohne weitere Änderung wieder.
