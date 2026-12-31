@@ -51,7 +51,7 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   [Bericht aus Heft 52/53](https://www.diw.de/de/diw_01.c.1029833.de/publikationen/wochenberichte/2026_52_1/keine_entspannung_am_wohnungsmarkt__mieten_steigen_weiter__wohnungspreise_auch_wieder.html)
   und [Kommentar aus Heft 51](https://www.diw.de/de/diw_01.c.1029273.de/publikationen/wochenberichte/2026_51_4/frankreichs_schulden__europas_problem__kommentar.html).
   Beide Seiten tragen den Vermerk „Die Publikation ist gemäß der Creative-Commons-Lizenz CC-BY-4.0 nachnutzbar“ mit Link zur Lizenz.
-  `robots.txt` sperrt weder Feed noch Wochenbericht. Der Feed hatte 35 Einträge, davon 21 mit der Rubrik „DIW Wochenbericht“.
+  `robots.txt` sperrt weder Feed noch Wochenbericht. Der Feed hatte 35 Einträge, davon 20 mit der Rubrik „DIW Wochenbericht“.
 - **DIW, was gesperrt bleibt:** Pressemitteilungen, „DIW aktuell“, SOEP, Blogbeiträge, PDF-Dateien, Themenseiten und alles Übrige.
   Grundlage ist das [Impressum](https://www.diw.de/de/diw_01.c.623806.de/seiten/impressum.html), das eine Zustimmung verlangt
   (Rechercheergebnis vom 31.12.2026, beim Bau nicht erneut gelesen).
