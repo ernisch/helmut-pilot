@@ -104,23 +104,43 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
     const { items } = await lauf({ [TAGE[0]]: tagesdatei(TAGE[0], [SCHULE,
       { nr: 2, titel: "Gutachten Dr. Beispielname", ...orte }, { nr: 3, titel: "Reinigung, Auskunft Frau Beispiel", ...orte }, { nr: 4, titel: "Angebote an post@beispiel.example", ...orte },
       { nr: 5, titel: "Privater Auftraggeber", person: "true", ...orte }, { nr: 6, titel: "Kanzleibedarf", name: "Max Beispiel Rechtsanwälte Verwaltung", ...orte },
-      { nr: 7, titel: "Straßenbau Beispielweg", name: "Gemeinde Beispiel vertreten durch Bürgermeister Max Beispielmann", ...orte }, { nr: 8, titel: "Lieferung Möbel", name: "Max Beispielmann", ...orte }]) });
+      { nr: 7, titel: "Straßenbau Beispielweg", name: "Gemeinde Handewitt vertreten durch Bürgermeister Max Beispielmann", ...orte }, { nr: 8, titel: "Lieferung Möbel", name: "Max Beispielmann", ...orte }]) });
     A.deepEqual(items.map(i => i.title).sort(), ["Erweiterungsbau Beispielschule", "Kanzleibedarf", "Lieferung Möbel", "Straßenbau Beispielweg"]);
     A(!/Mustermann|Musterfrau|Beispielfrau|Beispielmann|Beispielname|Rechtsanw|LOSTITEL|BESCHREIBUNG|@/.test(JSON.stringify(items.map(i => [i, D.toRawDocumentRow(i)]))));
-    A.match(items.find(i => i.title.startsWith("Straßenbau")).content, /Auftraggeber: Gemeinde Beispiel\./);
+    A.match(items.find(i => i.title.startsWith("Straßenbau")).content, /Auftraggeber: Gemeinde Handewitt\./);
     A(!items.find(i => i.title === "Lieferung Möbel").content.includes("Auftraggeber"));
-    // Nur der Teil vor dem ersten Trennzeichen zählt, und nur mit Organisationswort. Dahinter kann ein Mensch stehen.
-    for (const [roh, name] of [["Stadt Beispiel, Bauamt, Max Mustermann", "Stadt Beispiel"], ["Gemeinde Beispiel c/o Erika Musterfrau", "Gemeinde Beispiel"],
-      ["Amt Beispiel, i. A. Mustermann", "Amt Beispiel"], ["Amt Beispiel i. A. Mustermann", "Amt Beispiel"], ["Stadt Beispiel (Ansprechperson Max Mustermann)", "Stadt Beispiel"],
-      ["Zweckverband Beispiel, Verbandsvorsteher Max Mustermann", "Zweckverband Beispiel"], ["Zweckverband Beispiel Verbandsvorsteher Max Mustermann", "Zweckverband Beispiel"],
-      ["Landratsamt Beispiel, Zentrale Vergabestelle", "Landratsamt Beispiel"], ["Stadt Beispiel/Max Mustermann", "Stadt Beispiel"], ["Kreis Beispiel - Max Mustermann", "Kreis Beispiel"],
-      ["Beispielamt für Technik, Umwelt und Verkehr", ""], ["Stadt Beispiel/Unterort", ""], ["Kasse Beispiel - Nord", ""], ["Stadt Beispiel, Amt für Recht und Vergabe", "Stadt Beispiel"],
-      ["Max Mustermann, Stadt Beispiel", ""], ["Max Mustermann c/o Stadt Beispiel", ""], ["Mustermann (Stadt Beispiel)", ""], ["Dr. Mustermann Stiftung", ""]]) A.equal(O.auftraggeberName(roh), name, roh);
-    const mitNamen = { plz: "13437", ort: "Berlin", titel: "Sanierung Beispielhalle" }, namen = ["Stadt Beispiel, Bauamt, Max Mustermann", "Gemeinde Beispiel c/o Erika Musterfrau", "Amt Beispiel, i. A. Mustermann",
-      "Stadt Beispiel (Ansprechperson Max Mustermann)", "Zweckverband Beispiel, Verbandsvorsteher Max Mustermann"];
-    const lauf2 = await lauf({ [TAGE[0]]: tagesdatei(TAGE[0], namen.map((name, i) => ({ nr: 20 + i, name, ...mitNamen }))) });
-    A.equal(lauf2.items.length, 5); A(!/Mustermann|Musterfrau/.test(JSON.stringify(lauf2.items)));
-    A.deepEqual(lauf2.items.map(i => /Auftraggeber: ([^.]+)\./.exec(i.content)[1]).sort(), ["Amt Beispiel", "Gemeinde Beispiel", "Stadt Beispiel", "Stadt Beispiel", "Zweckverband Beispiel"]);
+  });
+  await test("Der Auftraggeber wird nur gezeigt, wenn jedes Wort sicher zur Organisation gehört", async () => {
+    const name = O.auftraggeberName, pruefe = faelle => { for (const [roh, soll] of faelle) A.equal(name(roh), soll, roh); };
+    // Hinter einem Trennzeichen, „c/o“, „i. A.“ oder einem Amtstitel kann ein Mensch stehen. Gezeigt wird nur der Teil davor.
+    pruefe([["Stadt Emden, Bauamt, Max Mustermann", "Stadt Emden"], ["Gemeinde Handewitt c/o Erika Musterfrau", "Gemeinde Handewitt"],
+      ["Amt Eggebek, i. A. Mustermann", "Amt Eggebek"], ["Amt Eggebek i. A. Mustermann", "Amt Eggebek"],
+      ["Zweckverband Emden, Verbandsvorsteher Max Mustermann", "Zweckverband Emden"], ["Zweckverband Emden Verbandsvorsteher Max Mustermann", "Zweckverband Emden"],
+      ["Gemeinde Handewitt vertreten durch Bürgermeister Max Mustermann", "Gemeinde Handewitt"], ["Kreis Emden - Max Mustermann", "Kreis Emden"],
+      ["Stadt Emden • Max Mustermann", "Stadt Emden"], ["Stadt Emden, Amt für Recht und Vergabe", "Stadt Emden"]]);
+    // Ein Name ohne Trennzeichen lässt sich nicht sicher abtrennen. Dann bleibt der Auftraggeber ungenannt.
+    pruefe([["Stadt Emden Max Mustermann", ""], ["Stadt Beispiel Max Mustermann", ""], ["Stadtwerke Emden GmbH Einkauf Sabine Beispiel", ""],
+      ["Stadtwerke Beispiel GmbH Einkauf Sabine Beispiel", ""], ["Stadt Emden Mustermann", ""], ["Stadt Emden M. Mustermann", ""], ["STADT EMDEN MAX MUSTERMANN", ""],
+      ["Bundesagentur für Arbeit Sabine Beispiel", ""], ["Stadt Emden Horst Berg", ""], ["Stadt Emden [Max Mustermann]", ""], ["Stadt Emden \\ Max Mustermann", ""],
+      ["Stadt Emden •Mustermann", ""], ["Stadt Emden (Ansprechperson Max Mustermann)", ""], ["Stadt Emden/Max Mustermann", ""],
+      ["Max Mustermann", ""], ["Max Mustermann, Stadt Emden", ""], ["Max Mustermann c/o Stadt Emden", ""], ["Mustermann (Stadt Emden)", ""], ["Dr. Mustermann Stiftung", ""]]);
+    // Amtliche Ortsnamen bleiben ganz, auch mit Klammer oder Schrägstrich. Ein gekürzter Ortsname wäre eine falsche Angabe.
+    pruefe([["Stadt Frankfurt (Oder)", "Stadt Frankfurt (Oder)"], ["Stadt Frankfurt (Oder), Bauamt", "Stadt Frankfurt (Oder)"], ["Stadt Halle (Saale)", "Stadt Halle (Saale)"],
+      ["Stadt Brandenburg an der Havel", "Stadt Brandenburg an der Havel"], ["Stadt Schwedt/Oder", "Stadt Schwedt/Oder"], ["Landkreis Uckermark", "Landkreis Uckermark"],
+      ["Bezirksamt Reinickendorf von Berlin", "Bezirksamt Reinickendorf von Berlin"], ["Handwerkskammer Halle (Saale)", "Handwerkskammer Halle (Saale)"],
+      // Andere Schreibweisen des Ortszusatzes sind nicht amtlich. Sie werden nicht gekürzt, der Auftraggeber bleibt ungenannt.
+      ["Stadt Frankfurt (O.)", ""], ["Stadt Frankfurt (O)", ""], ["Stadt Halle (S.)", ""], ["Stadt Halle/Saale", ""], ["Stadt Frankfurt [Oder]", ""], ["Stadt Frankfurt (Oder", ""]]);
+    // Der Name wird nie so gekürzt, dass er etwas anderes sagt.
+    pruefe([["Bundesagentur für Arbeit (BA)", "Bundesagentur für Arbeit"], ["Bundesanstalt für Materialforschung und -prüfung (BAM)", "Bundesanstalt für Materialforschung und -prüfung"],
+      ["Beispielamt für Technik, Umwelt und Verkehr", ""], ["Amt für Bau (AB) Emden", ""], ["Kasse Emden - Nord", ""], ["Amt für, Emden", ""], ["Landesamt für Straßenbau und Verkehr", "Landesamt für Straßenbau und Verkehr"]]);
+    // Im ganzen Lauf: Die fünf Namen aus der Abnahme und die Namen ohne Trennzeichen kommen nie im Dokument an.
+    const mitNamen = { plz: "13437", ort: "Berlin", titel: "Sanierung Beispielhalle" }, namen = ["Stadt Emden, Bauamt, Max Mustermann", "Gemeinde Handewitt c/o Erika Musterfrau",
+      "Amt Eggebek, i. A. Mustermann", "Stadt Emden (Ansprechperson Max Mustermann)", "Zweckverband Emden, Verbandsvorsteher Max Mustermann", "Stadt Emden Max Mustermann",
+      "Stadtwerke Emden GmbH Einkauf Sabine Beispiel", "Stadt Frankfurt (Oder)"];
+    const { items } = await lauf({ [TAGE[0]]: tagesdatei(TAGE[0], namen.map((n, i) => ({ nr: 20 + i, name: n, ...mitNamen }))) });
+    A.equal(items.length, namen.length); A(!/Mustermann|Musterfrau|Sabine/.test(JSON.stringify(items)));
+    A.deepEqual(items.map(i => /Auftraggeber: ([^.]+)\./.exec(i.content)?.[1] || "").sort(),
+      ["", "", "", "Amt Eggebek", "Gemeinde Handewitt", "Stadt Emden", "Stadt Frankfurt (Oder)", "Zweckverband Emden"]);
   });
   await test("Neue Ausschreibungen zuerst, höchstens zwölf je Lauf, keine Änderungsmeldungen, neueste Fassung", async () => {
     const o = { plz: "13437", ort: "Berlin" }, viele = Array.from({ length: 20 }, (_, i) => ({ nr: 100 + i, titel: `Vergebener Auftrag ${i}`, art: "result", ...o }));
