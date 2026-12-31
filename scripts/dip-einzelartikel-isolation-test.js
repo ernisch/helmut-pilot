@@ -245,7 +245,10 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     try {
       // Ohne Rechte an den Tagesordnungen: nur die normale Liste, kein Nachladen.
       rechteSchliessen();
-      await lauf(); A.equal(aufrufe, 1); A.equal(stellen, 0);
+      const Q = require("../lib/helmut/quellenrechte"), echt = Q.quelleGesperrt;
+      A(require("../lib/helmut/quellen-bundestag-termine").QUELLEN.every(q => echt(q) === null), "der Faktenweg ist belegt");
+      try { Q.quelleGesperrt = () => "quellenrechte-gesperrt: Testfall"; await lauf(); } finally { Q.quelleGesperrt = echt; }
+      A.equal(aufrufe, 1); A.equal(stellen, 0);
       rechteOeffnen(); // Die Liste kommt jetzt aus dem Zwischenspeicher, dazu kommen zwei nachgeladene Drucksachen.
       const docs = await lauf();
       A.deepEqual(docs.map(d => d.id), ["990030"]);

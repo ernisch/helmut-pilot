@@ -18,7 +18,7 @@ const source = { id: "fixture", name: "Quellenprobe", type: "media", url: "https
 const full = "Der Ausschuss hört am Dienstag Fachleute zur Finanzierung kommunaler Beratungsstellen an.";
 const title = "Parlament berät kommunale Angebote";
 const rss = text => `<rss><channel><item><title>${title}</title><link>https://example.org/beratung</link>${text}</item></channel></rss>`;
-const rowFromXml = xml => D.toRawDocumentRow(C.normalizeRawItem(C.parseRssItems(xml)[0], source));
+const rowFromXml = (xml, quelle = source) => D.toRawDocumentRow(C.normalizeRawItem(C.parseRssItems(xml)[0], quelle));
 let passed = 0;
 async function test(name, fn) { await fn(); passed++; console.log("PASS " + name); }
 async function main() {
@@ -37,7 +37,9 @@ async function main() {
   });
   await test("Echter hib-Kurztext erreicht die Promptquelle wortgetreu", () => {
     const parsed = C.parseRssItems(read("hib.xml"))[0];
-    const row = rowFromXml(read("hib.xml"));
+    // Die Probe stammt aus dem Feed des Bundestags. Ein fremder Feed dürfte seinen Text nicht weitergeben.
+    const row = rowFromXml(read("hib.xml"), { ...source, url: "https://www.bundestag.de/static/appdata/includes/rss/hib.rss" });
+    assert.equal(rowFromXml(read("hib.xml")).summary, null);
     assert.equal(row.summary, parsed.content);
     assert(U.buildUnderstandingPrompt({ documents: [row] }).includes(JSON.stringify(parsed.content)));
   });
