@@ -308,8 +308,8 @@ Nur nach Betreiberfreigabe.
   **Nebenbefund Pflichtprüfung:** Der isolierte Datenbanktest zur Anbietersteuerung (Fälle 3.2–3.4, Minutenfenster) wird
   rot, wenn er über einen Minutenwechsel läuft (belegt 31.12.2026, 13:23:59 → 13:24:00 UTC, erster Lauf von #1931;
   Wiederholung grün). `admin-profile-inventory-test` ist lokal auf `main` rot und gehört keiner aktiven Suite an.
-- **Gesperrte Mengentests 31.12.2026 (Branch `claude/gesperrte-mengentests-20261231`, Betreiberfreigabe 31.12.2026
-  „Punkte 1 bis 5“):** 116 Dateien entfernt, rund 29.400 Zeilen: 102 gesperrte Mengentests (#1266), die kein Modus der
+- **Gesperrte Mengentests 31.12.2026 ([#1935](https://github.com/ernisch/helmut-pilot/pull/1935), auf `main` seit 17:54 Uhr Berlin, Push-CI grün,
+  Betreiberfreigabe 31.12.2026 „Punkte 1 bis 5“):** 116 Dateien entfernt, rund 29.400 Zeilen: 102 gesperrte Mengentests (#1266), die kein Modus der
   Testreihe ausführt und die nirgends sonst genannt werden, dazu 4 Bibliotheks- und 10 Hilfsdateien, die nur diese
   Tests benutzten. Belege: Suitenlisten Schnellkern (130) und Extended (695) vor und nach der Änderung identisch;
   kein `require` und keine Nennung eines entfernten Namens im verbleibenden Code. Eine erste Auswahl nahm sieben
@@ -321,7 +321,8 @@ Nur nach Betreiberfreigabe.
   `storage.js` (8 Module), `ai.js` (5), `lage.js`, `understanding.js`, `betriebskosten-budget.js`. Sie sind
   Schutz- und Sonderpfade für synthetische Testprofile. Ihr Ausbau ist ein Umbau am laufenden Kern und setzt
   voraus, dass in Production keine Testkohorte mehr liegt (nicht geprüft).
-- **Nie eingebaute Bausteine 31.12.2026 (Branch `claude/nie-eingebaut-20261231`, Betreiberfreigabe 31.12.2026):**
+- **Nie eingebaute Bausteine 31.12.2026 ([#1936](https://github.com/ernisch/helmut-pilot/pull/1936), live seit 18:25 Uhr Berlin mit `cf6bc655`,
+  Betreiberfreigabe 31.12.2026):**
   Entfernt: Kalender-Einladungen (`lib/helmut/kalender/ics-einladung.js`, `termin-vertrag.js`, `termin-zustand.js`,
   `kalender-ics-test`, `kalender-ics-mutationsprobe`) und die Sol-Vorschau (`briefing-sol-vorschau.js` mit Test), rund
   1.800 Zeilen. Kein Laufzeitcode lud sie; nur die eigenen Tests. `lib/helmut/kalender/zeitzonen.js` **bleibt**: der
@@ -329,6 +330,28 @@ Nur nach Betreiberfreigabe.
   entfernten Suiten. Bewusst nicht angefasst: `embedding-backfill` (Werkzeug mit eigenem CLI), `matching-erklaerung`
   und `profil-import` (von aktiven Vertragstests benutzt), `renderLageEinordnung` in `client.js` (mit dem
   Browser-Smoke verwoben), Quellen-Module (anderer Thread).
+- **Abschluss der Bereinigung 31.12.2026, 18:35 Uhr Berlin.** Zwölf Bereinigungspakete seit 02:25 Uhr (#1906, #1907,
+  #1910, #1914, #1915, #1917, #1922 bis #1925, #1935, #1936): 78.098 Zeilen entfernt, 570 hinzugefügt. Live-Prüfung
+  nach dem letzten Release (`cf6bc655`): Briefing, Lage, Radar, Büro, Einstellungen und Verwaltung laden ohne
+  Fehlertext und ohne Überlauf; seit 17:54 Uhr kein fehlgeschlagener Lauf (2 × `warteschlange-crawl` success,
+  2 × `quellen-abdeckung` partial wie an den Vortagen). Nicht geprüft: Entwurf im Büro (bezahlter KI-Aufruf), Push.
+  **Geprüft und bewusst nicht angefasst:**
+  - *Vercel-Reste:* keine reinen Altdateien mehr, sondern Verzweigungen im laufenden Code (`VERCEL_ENV` u. a. in
+    `auth.js`, `mail-transport.js`, `betriebskosten-budget.js`, `job-dispatch.js`, `op03-*`, `server.js`; 85 Tests
+    setzen die Variablen). Auf Hetzner sind `VERCEL*`-Variablen laut `infra/hetzner/install-app-briefing.sh`
+    verboten, die Zweige sind dort also immer „nicht Vercel“. Der Ausbau ist ein Umbau an Sicherheits- und
+    Kostenpfaden und gehört mit dem 500er-Unterbau (siehe oben) in ein eigenes, beaufsichtigtes Vorhaben.
+  - *Rote Alt-Tests (nur Extended, keine Pflichtprüfung):* `fachstatus-transparent-test` (Produktentscheidung),
+    `restore-drill-test`/`restore-verify-local-test` (`matching_runs` fehlt in `RESTORE_ORDER`),
+    `z3b-azure-laeufer-test`/`github-fachzyklus-a-test` (500er-Unterbau), `original-verwaltung-test` (Zeile 139:
+    eine Eingabe erreicht den Abruf; Absicht unklar).
+  - *Arbeitsbereiche und Branches:* Von 85 Arbeitsbereichen gehören 45 dem Orchestrator, die 28 unter
+    `.claude/worktrees` stammen aus dem Quellen-Thread der letzten 24 Stunden; keiner davon wurde entfernt.
+    Auf GitHub bleiben 38 Branches: 9 mit offenem PR, 27 nicht zusammengeführte (überwiegend die stillgelegten
+    Quellenplattform-Branches, 163 Tage alt). Nicht zusammengeführte Branches löscht nur der Betreiber.
+  - *Weiter offen:* alter Hetzner-Testserver und die GitHub-Umgebungen `helmut-hetzner-ci`, `helmut-ci-originals`,
+    `helmut-ci-public`; AWS-Reste (62 Code-Dateien, hängen am laufenden Code); Aufteilen von `client.js`,
+    `server.js`, `storage.js`; `renderLageEinordnung`; `embedding-backfill`.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
