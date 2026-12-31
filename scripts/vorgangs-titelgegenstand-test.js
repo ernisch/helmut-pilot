@@ -54,6 +54,19 @@ async function main() {
     assert.ok(V.docAnchors(fremd).includes("landwirtschaft"));
   });
 
+  await test("Nutzenbewertungen mit verschiedener Verfahrensnummer sind verschiedene Vorgänge", () => {
+    const text = "Das Verfahren zur Nutzenbewertung nach § 35a SGB V wurde begonnen.";
+    const gba = (n, titel, zusatz = "") => doc(titel, text, "12-15", `https://www.g-ba.de/bewertungsverfahren/nutzenbewertung/${n}/${zusatz}`);
+    const a = gba(1427, "Filgotinib (Neues Anwendungsgebiet: Ankylosierende Spondylitis)");
+    const b = gba(1438, "Somapacitan (Neues Anwendungsgebiet: idiopathischer Kleinwuchs; Kinder und Jugendliche)");
+    const c = gba(1391, "Trastuzumab deruxtecan (Neues Anwendungsgebiet: Solide Tumore, HER2+, vorbehandelt)");
+    assert.equal(V.docsShareEvent(a, b).grund, "g-ba-verfahrenskonflikt");
+    assert.equal(V.clusterRawDocuments([a, b, c]).length, 3);
+    // Dasselbe Verfahren bleibt mit seinem späteren Stand zusammen.
+    const spaeter = { ...a, id: "d-spaeter", summary: "Das Verfahren zur Nutzenbewertung nach § 35a SGB V ist abgeschlossen." };
+    assert.equal(gleich(a, spaeter), true);
+  });
+
   await test("echte Fortschreibungen mit nur einem starken Sachwort bleiben zusammen", () => {
     const paare = [
       // benanntes Vorhaben: die übrigen Titelwörter sind Aspekte derselben Sache
