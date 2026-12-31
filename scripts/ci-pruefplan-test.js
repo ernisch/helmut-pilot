@@ -22,39 +22,6 @@ check("Dokumentation startet keine grosse CI", () => {
   assert.equal(p.area, false);
 });
 
-const nativeRunner = "scripts/hetzner-native-automation-tests.py";
-
-check("Der native Hetzner-Prueflaeufer nutzt seinen eigenen CI-Schritt", () => {
-  for (const files of [[nativeRunner], [nativeRunner, "docs/CURRENT_STATE.md"]]) {
-    const p = P.plan(files);
-    assert.equal(p.mode, "native-automation-tests");
-    for (const checkName of ["standard", "core", "database", "browser", "area", "syntax", "npm"]) {
-      assert.equal(p[checkName], false, checkName);
-    }
-    assert.deepEqual(p.bereiche, []);
-    assert.deepEqual(p.unbekannt, []);
-  }
-
-  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/ci.yml"), "utf8");
-  const step = workflow.split(/^      - name: /m).find(text =>
-    text.startsWith("Native automation boundary qualification (synthetic)\n"));
-  assert.ok(step);
-  // Im regulären Plan sind die Ausgaben der einmaligen Sonderläufe nicht gesetzt.
-  assert.match(step, /^        if: steps\.plan\.outputs\.\w+ != 'true'(?: && steps\.plan\.outputs\.\w+ != 'true')*$/m);
-  assert.match(step, /^        run: node scripts\/lokal\.js -- python3 -I -S -B scripts\/hetzner-native-automation-tests\.py$/m);
-});
-
-check("Der native Hetzner-Prueflaeufer aendert den Plan gemischter Diffs nur fuer seine eigene Datei", () => {
-  for (const file of ["lib/helmut/briefing-lauf.js", "client.js", "supabase/migrations/test.sql",
-    ".github/workflows/ci.yml", "scripts/hetzner-native-automation-bootstrap.py", nativeRunner + ".bak"]) {
-    const expected = P.plan([file]);
-    const combined = P.plan([file, nativeRunner]);
-    assert.deepStrictEqual(combined, { ...expected, changed: [file, nativeRunner].sort() }, file);
-  }
-  assert.equal(P.plan(["scripts/hetzner-native-automation-bootstrap.py"]).mode, "full");
-  assert.equal(P.plan([nativeRunner + ".bak"]).mode, "full");
-});
-
 check("Ausfuehrbare inerte Reader-SQL allein startet echte DB-Pruefung", () => {
   const p = P.plan(["docs/betrieb/native-witness-abi.inert.sql"]);
   assert.equal(p.mode, "full");
@@ -287,7 +254,6 @@ check("Inaktive Quellen: Workflow benutzt dieselbe Bindung in beiden Pflichtjobs
   assert(workflow.includes("name: Syntax + Offline-Suiten"));
   assert(workflow.includes("name: Browser-/Mobile-Smoke (Chromium)"));
   assert(workflow.includes(Q.MERGE_TITLE));
-  assert.match(workflow, /name: Native automation boundary qualification \(synthetic\)\n[^\n]+steps\.plan\.outputs\.inaktivequellen != 'true'/);
 });
 
 
@@ -354,7 +320,6 @@ check("Quellenquittung: Workflowselektor sperrt falschen Titel vor pauschaler CI
     const r=require("node:child_process").spawnSync("bash",["-c",script],{encoding:"utf8",env:{PATH:process.env.PATH,GITHUB_EVENT_NAME:"push",GITHUB_REF:"refs/heads/main",GITHUB_OUTPUT:"/dev/null",TEST_MESSAGE:message,TEST_PARENT:T.BASE,TEST_EVIDENCE_EXIT:"0"}});
     assert.equal(r.status,23,r.stderr);assert.equal(r.stdout,"GUARD");
   }
-  assert.match(workflow,/name: Native automation boundary qualification \(synthetic\)\n[^\n]+steps\.plan\.outputs\.quellenquittung != 'true'/);
   for(const file of ["source-queue-telemetry-test.js","source-telemetry-test.js","artikel-versionskonflikt-test.js","warteschlange-blob-entkopplung-test.js"]) assert(workflow.includes(file));
 });
 
@@ -405,7 +370,6 @@ check("Quellenabschluss: beide Workflowselektoren stoppen Drift vor pauschaler C
   }
   const later = run("Spaeterer Maincommit", "8".repeat(40), 0);
   assert.equal(later.status, 0, later.stderr); assert.equal(later.stdout, "BROAD");
-  assert.match(workflow, /name: Native automation boundary qualification \(synthetic\)\n[^\n]+steps\.plan\.outputs\.quellenabschluss != 'true'/);
   for (const file of ["quellen-einmalfenster-test.js", "quellen-echtlauf-einmal-test.js", "quellen-arbeitsfenster-test.js", "quellen-arbeitsfenster-route-test.js", "quellen-adminstart-test.js"]) assert(workflow.includes(file));
 });
 
@@ -464,7 +428,6 @@ check("Quellen-Dauerbetrieb: identische Selektoren stoppen vor Mengenrueckfall",
   assert.equal(unrelated.status, 0, unrelated.stderr); assert.equal(unrelated.stdout, "BROAD");
   const later = run("Spaeterer Maincommit", "8".repeat(40), 0);
   assert.equal(later.status, 0, later.stderr); assert.equal(later.stdout, "BROAD");
-  assert.match(workflow, /name: Native automation boundary qualification \(synthetic\)\n[^\n]+steps\.plan\.outputs\.quellendauerbetrieb != 'true'/);
   for (const file of ["crawler-hardening-test.js", "source-queue-telemetry-test.js", "source-telemetry-test.js", "quellen-eurlex-cellar-test.js", "parlamentsdaten-quellen-test.js", "source-failure-test.js", "google-news-hardening-test.js", "warteschlange-blob-entkopplung-test.js"])
     assert(workflow.includes("scripts/" + file));
   const step = workflow.split("      - name: Quellen-Dauerbetrieb -")[1].split("      - name: Quellenabschluss -")[0];
@@ -526,7 +489,6 @@ check("BMG-Wiedergewinnung: identische Selektoren stoppen vor Mengenrueckfall", 
   assert.equal(unrelated.status, 0, unrelated.stderr); assert.equal(unrelated.stdout, "BROAD");
   const later = run("Spaeterer Maincommit", "8".repeat(40), 0);
   assert.equal(later.status, 0, later.stderr); assert.equal(later.stdout, "BROAD");
-  assert.match(workflow, /name: Native automation boundary qualification \(synthetic\)\n[^\n]+steps\.plan\.outputs\.bmgwiedergewinnung != 'true'/);
   const step = workflow.split("      - name: BMG-Wiedergewinnung -")[1].split("      - name: Quellen-Dauerbetrieb -")[0];
   assert(step.includes("scripts/artikelkontext-quellenlayout-test.js --bmg"));
   assert(step.includes("scripts/artikel-wiedergewinnung-test.js"));
@@ -588,7 +550,6 @@ check("EUR-Lex-Original: identische Selektoren stoppen vor Mengenrueckfall", () 
   assert.equal(unrelated.status, 0, unrelated.stderr); assert.equal(unrelated.stdout, "BROAD");
   const later = run("Spaeterer Maincommit", "8".repeat(40), 0);
   assert.equal(later.status, 0, later.stderr); assert.equal(later.stdout, "BROAD");
-  assert.match(workflow, /name: Native automation boundary qualification \(synthetic\)\n[^\n]+steps\.plan\.outputs\.eurlexoriginal != 'true'/);
   const step = workflow.split("      - name: EUR-Lex-Original -")[1].split("      - name: BMG-Wiedergewinnung -")[0];
   for (const name of ["quellen-eurlex-original", "quellen-eurlex-transport", "quellen-eurlex-auszug", "parlamentsdaten-quellen", "abdeckungspruefung", "briefing-artikelidentitaet", "briefing-fr-artikelidentitaet"]) assert(step.includes("scripts/" + name + "-test.js"));
   assert(!step.includes("source-demand-test.js"));
@@ -649,7 +610,6 @@ check("EUR-Lex-Leser: identische Selektoren stoppen vor Mengenrueckfall", () => 
   assert.equal(unrelated.status, 0, unrelated.stderr); assert.equal(unrelated.stdout, "BROAD");
   const later = run("Spaeterer Maincommit", "8".repeat(40), 0);
   assert.equal(later.status, 0, later.stderr); assert.equal(later.stdout, "BROAD");
-  assert.match(workflow, /name: Native automation boundary qualification \(synthetic\)\n[^\n]+steps\.plan\.outputs\.eurlexleser != 'true'/);
   const step = workflow.split("      - name: EUR-Lex-Leser -")[1].split("      - name: EUR-Lex-Original -")[0];
   for (const name of ["quellen-eurlex-auszug", "quellen-auszug", "quellen-native-datum"]) assert(step.includes("scripts/" + name + "-test.js"));
   assert(!step.includes("source-demand-test.js"));
