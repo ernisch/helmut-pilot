@@ -65,7 +65,7 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **Keine Personen aus Bekanntmachungen:** Bieter, Gewinner, Beschreibungen und Kontakte liest
   `quellen-oeffentliche-auftraege.js` nicht aus. Übernommen werden Titel, Art, Auftraggeber, Ort und Datum. Titel mit Anrede,
   akademischem Grad, Mail oder Telefon fallen weg, ebenso Titel mit einem häufigen Vornamen direkt vor einem großgeschriebenen
-  Wort („Umbau Praxis Max Mustermann“; feste Liste von rund 350 Vornamen). Nicht erkannt wird ein Nachname allein, ein
+  Wort („Umbau Praxis Max Mustermann“; feste Liste von rund 360 Vornamen). Nicht erkannt wird ein Nachname allein, ein
   seltener Vorname und ein kleingeschriebener Name. Das ist nicht sicher lösbar und bleibt ein Grund, die Quelle erst nach
   einer Entscheidung des Betreibers einzuschalten. In drei echten Tagesdateien fiel dadurch eine von 309 Bekanntmachungen weg.
 - **Ort:** gezeigt werden nur die Postleitzahl (fünf Ziffern) und der Ortsname, wenn er genau ein amtlicher Name aus der
@@ -80,11 +80,12 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   („Stadt Emden“, „des Bundes“). Hinter Trennzeichen, „c/o“, „i. A.“, „vertreten durch“ oder einem Amtstitel endet der
   Name. Amtliche Ortsnamen bleiben ganz („Frankfurt (Oder)“); andere Klammern und Schrägstriche machen ihn ungenannt.
   Probe mit 825 echten Auftraggebern (28. bis 30.12.2026): 479 gezeigt, 346 ungenannt, darunter Eigennamen ohne
-  Behördenwort („Charité“) und Firmen mit eigener Abkürzung. Eigene Gegenprobe mit 161 Vornamen und 168 Nachnamen in 31
-  Mustern (357.546 Fälle): 107 mit gezeigtem Namensteil, vorher 60.815. Die 107 sind die bekannte Grenze: ein Nachname
-  allein, ohne Vornamen und ohne Trennzeichen, der wie ein Ort heißt, hinter einer Organisation („Bauamt Roth“), der wie
-  ein Land heißt, hinter einem Sachgebiet, oder der wie ein Sachgebiet heißt, nach „für“ („Amt für Bau“). Ebenso bleibt ein
-  Name stehen, der mit einem Behördenwort zu einem Wort ohne Bindestrich verschmolzen ist („Mustermannwerke“).
+  Behördenwort („Charité“) und Firmen mit eigener Abkürzung. Eigene Gegenprobe mit 161 Vornamen und 171 Nachnamen in 31
+  Mustern (363.879 Fälle): 113 mit gezeigtem Namensteil, auf `main` vorher 62.225; mit Vor- und Nachname keiner. Die 113
+  sind die bekannte Grenze: ein Nachname allein, ohne Vornamen und ohne Trennzeichen, der wie ein Ort oder eine
+  Himmelsrichtung heißt, hinter einer Organisation („Bauamt Roth“, „Bauamt West“), der wie ein Land heißt, hinter einem
+  Sachgebiet, oder der wie ein Sachgebiet heißt, nach „für“ („Amt für Bau“). Ebenso bleibt ein Name stehen, der mit einem
+  Behördenwort zu einem Wort ohne Bindestrich verschmolzen ist („Mustermannwerke“).
 - **Zuordnung zum Wahlkreis (`seeds/wahlkreis-orte.json`):**
   [Gemeindeliste und Wahlkreisgrenzen der Bundeswahlleiterin](https://www.bundeswahlleiterin.de/bundestagswahlen/2025/wahlkreiseinteilung/downloads.html)
   (Datenlizenz Deutschland Namensnennung 2.0, Vermerk steht am Beleg) und

@@ -143,12 +143,12 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
     // Vornamen und Nachnamen, die wie Orte, Behörden, Sachgebiete oder Eigenschaftswörter heißen, und gewöhnliche.
     const vornamen = ["Max", "Erika", "Jan", "Horst", "Hagen", "Ernst", "Karl", "Rosa", "Rainer", "Werner", "Walter", "Sabine"];
     const nachnamen = ["Mustermann", "Koch", "Fischer", "Steiner", "Berger", "Bremer", "Hamburger", "Deutscher", "Kammer", "Kreis", "Markt", "Werk", "Dienst", "Stadt", "Land", "Bund",
-      "Amt", "Bau", "Recht", "Hafen", "Liebau", "Feldbau", "Berg", "Roth", "Stein", "Hagen", "Lindau", "Neumarkt", "Neustadt", "Darmstadt", "Brandenburg", "Berlin", "Hessen"];
+      "Amt", "Bau", "Recht", "Hafen", "Liebau", "Feldbau", "Berg", "Roth", "Stein", "Hagen", "Lindau", "Neumarkt", "Neustadt", "Darmstadt", "Brandenburg", "Berlin", "Hessen", "West", "Nord", "Ost"];
     const gross = s => s.toUpperCase(), klein = s => s.toLowerCase();
     const muster = [(v, n) => `Bundesamt für Statistik ${v} ${n}`, (v, n) => `Stadt Emden ${v} ${n}`, (v, n) => `Stadtwerke Emden GmbH Einkauf ${v} ${n}`, (v, n) => `Bauamt ${v} ${n}`,
       (v, n) => `Landratsamt Emden ${n} ${v}`, (v, n) => `Stadt Emden ${gross(v)} ${gross(n)}`, (v, n) => `AMT FÜR BAU ${gross(v)} ${gross(n)}`, (v, n) => `Stadt Emden ${klein(v)} ${klein(n)}`,
       (v, n) => `${v} ${n}`, (v, n) => `${v} ${n} GmbH`, (v, n) => `${gross(v)} ${gross(n)} GMBH`, (v, n) => `${v} ${n} Bau GmbH`, (v, n) => `${v} ${n} Stiftung`, (v, n) => `${v}-${n}-Stiftung`,
-      (v, n) => `Amt für Bau ${v} ${n}`, (v, n) => `Stadt Emden und ${v} ${n}`];
+      (v, n) => `Amt für Bau ${v} ${n}`, (v, n) => `Stadt Emden und ${v} ${n}`, (v, n) => `Bauamt ${v} von ${n}`];
     const gezeigt = [];
     for (const bau of muster) for (const v of vornamen) for (const n of nachnamen) if (O.auftraggeberName(bau(v, n))) gezeigt.push(bau(v, n));
     A.deepEqual(gezeigt, []);
@@ -193,7 +193,7 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
     pruefe([["Stadt Emden Liebau", ""], ["Stadt Emden Feldbau", ""], ["Amt für Mustermannwesen", ""], ["Amt für Beispielschutz", ""], ["Amt für Straßenwesen", "Amt für Straßenwesen"]]);
     // Die Reihenfolge zählt: Ein Ort steht nur direkt hinter einer Organisation, ein Sachgebiet nicht hinter einem Ort.
     pruefe([["Stadt Emden Rainer Bau", ""], ["Stadt Emden Bau", ""], ["Bundesamt für Statistik Horst Kammer", ""], ["Bundesamt für Statistik Hagen", ""], ["Bauamt Horst Kammer", ""],
-      ["Horst Kammer", ""], ["Kammer GmbH", ""], ["Stadt Emden Kammer", ""], ["Hagen Stiftung", ""], ["Stadt Emden und Bau", ""], ["Bezirksamt Emden von Hagen", ""],
+      ["Horst Kammer", ""], ["Bauamt Horst West", ""], ["Bauamt Karl von Hessen", ""], ["Stadt Emden Nord", ""], ["Amt Horst", "Amt Horst"], ["Kammer GmbH", ""], ["Stadt Emden Kammer", ""], ["Hagen Stiftung", ""], ["Stadt Emden und Bau", ""], ["Bezirksamt Emden von Hagen", ""],
       ["Stadt Emden Amt für Brandschutz", "Stadt Emden Amt für Brandschutz"], ["Kliniken der Stadt und des Landkreises Emden GmbH", "Kliniken der Stadt und des Landkreises Emden GmbH"]]);
     // Ein Personenname in einem Wort mit Bindestrich macht den Auftraggeber ungenannt. Ausnahme ist eine feste Liste von Namensgebern.
     pruefe([["Müller-Werke GmbH", ""], ["Erika-Musterfrau-Stiftung", ""], ["Mustermann Stiftung", ""], ["Brand-Werke GmbH", ""], ["Kreis-Werke GmbH", ""],
