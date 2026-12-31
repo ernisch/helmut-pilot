@@ -55,9 +55,15 @@
   (kein `dataset`/`setAttribute`/Template, auch nicht in `index.html`, `server.js`, `lib/`), kein entfernter
   Name wird noch benutzt, Erreichbarkeitsanalyse danach ohne Befund. Vier Tests um Prüfungen auf diesen toten
   Code gekürzt. Lokal `--aendert` 571/571; Browser-Test nur in CI. **Offen:** `renderLageEinordnung` (tot, aber
-  Prüfhaken im Browser-Test), `loadParliament` lädt Daten, die nichts mehr anzeigt, und der Abruf `/api/parliament`
-  samt Server-Endpunkt `/api/parliament/assess` (KI-Aufruf ohne Bedienelement; Betreiberentscheidung).
-- **Verwaiste Gestaltungsregeln 31.12.2026 (Branch `claude/verwaiste-gestaltungsregeln-20261231`):** `styles.css`
+  Prüfhaken im Browser-Test), der Parlaments-Abruf folgt als eigenes Paket (nächster Punkt).
+- **Parlaments-Abruf 31.12.2026 (Branch `claude/parlament-abruf-20261231`, Betreiberfreigabe 31.12.2026):**
+  Die App rief bei jedem Öffnen `/api/parliament` ab, zeigte die Daten aber nirgends an; `/api/parliament/assess`
+  löste eine bezahlte KI-Einordnung aus und hatte kein Bedienelement mehr. Entfernt: `loadParliament` samt Zustand
+  (`client.js`), beide Routen (`server.js`), `assessParliamentaryItem` (`ai.js`), Eintrag im Provider-Routeninventar;
+  acht Tests nachgezogen. Der DIP-Abruf im Scheduler bleibt. Die Kostenklasse `parliamentAssessment` in
+  `betriebskosten-budget.js` bleibt für Altzeilen. Unberührt: `scripts/backend-ui-integration/*.cjs` (nennen die
+  Route nur in Erlaubnislisten). Lokal `--aendert` 573/573.
+- **Verwaiste Gestaltungsregeln 31.12.2026 ([#1924](https://github.com/ernisch/helmut-pilot/pull/1924), live seit 11:55 Uhr Berlin mit `94d9239d`: Assetversion, `styles.css` gleich `main`, `release/public` bereit):** `styles.css`
   11.087 → 10.643 Zeilen. Regeln für 56 Klassen entfernt, die nach #1923 nirgends mehr vorkommen
   (`helmut-carousel-*`, `helmut-deck-*`, `helmut-action-*`, `lage2-card*`, `meeting-*`, `vsheet-root` u. a.),
   dazu fünf dadurch leere `@media`-Blöcke. Gegenprobe: alle übrigen Regeln identisch in Reihenfolge und Inhalt.

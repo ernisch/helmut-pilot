@@ -332,7 +332,7 @@ async function sourceRuntimeProjectionCases() {
       [require("../lib/helmut/storage"), ["getSources", "listFullProfiles", "listSourceArchitectureRows",
         "getLatestCrawlRun", "readAuthStore", "writeAuthStore", "saveRawDocument", "saveRawItems"]],
       [require("../lib/helmut/scheduler"), ["runSourceCrawl", "runLageCheck", "runGlobaleErfassung"]],
-      [require("../lib/helmut/ai"), ["generateCommunicationDraft", "assessParliamentaryItem"]]
+      [require("../lib/helmut/ai"), ["generateCommunicationDraft"]]
     ]) for (const key of keys) replace(object, key);
     const handler = require("../server");
     // Echten Handler direkt aufrufen: keine HTTP-Verbindung, kein lauschender Server.

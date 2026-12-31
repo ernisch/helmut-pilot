@@ -69,7 +69,7 @@ const kommunikationsriegel = require("./lib/helmut/kommunikationsriegel");
 const { sourceMode, freigegebeneLandesmodule } = require("./lib/helmut/quellenarchitektur/source-mode");
 const { sourceCoverageThresholds, effectiveActiveSourceCount } = require("./lib/helmut/source-coverage");
 const { runKoEnrichmentBackfill } = require("./lib/helmut/ko-enrichment");
-const { generateCommunicationDraft, assessParliamentaryItem, isAiEnabled, activeModelName, extractKnowledgeObjectTags } = require("./lib/helmut/ai");
+const { generateCommunicationDraft, isAiEnabled, activeModelName, extractKnowledgeObjectTags } = require("./lib/helmut/ai");
 // Sichere Fingerabdruecke fuer Diagnoseausgaben (nie der Rohwert).
 const azureEndpunktGuard = require("./lib/helmut/azure-endpunkt");
 const { redactSensitive } = require("./lib/helmut/redact");
@@ -88,7 +88,6 @@ const inviteMail = require("./lib/helmut/invite-mail");
 // Timing-Schutz des anonymen Passwort-Resets (Entkopplung + Antwortgitter).
 const resetTiming = require("./lib/helmut/reset-timing");
 const helmutFlags = require("./lib/helmut/flags");
-const { getRelevantParliamentaryItems } = require("./lib/helmut/dip");
 const { clusterRawDocuments, deriveVorgangId, diagnosePendingUnderstanding, pruefeGeparkteNeuBewertung, defaultDeps } = require("./lib/helmut/understanding");
 const { runPendingUnderstandingShadow } = require("./lib/helmut/artikelkontext-lauf");
 const { verstehenEinzelvorgang } = require("./lib/helmut/verstehen-einzelvorgang");
@@ -2750,29 +2749,6 @@ async function handleRequest(request, response) {
         comment: String(body.comment || "").slice(0, 1000)
       });
       return { ok: true, feedback: { id: entry.id } };
-    });
-  }
-
-  if (url.pathname === "/api/parliament") {
-    return handleAsync(response, async () => {
-      const profile = await activeProfile(politicianId);
-      return getRelevantParliamentaryItems(profile);
-    });
-  }
-
-  if (url.pathname === "/api/parliament/assess" && request.method === "POST") {
-    if (!allowRate(request, "parliament-assess", 40, 60 * 60 * 1000)) return sendTooManyRequests(response, "Zu viele Einordnungen in kurzer Zeit.");
-    return handleJson(request, response, async (body) => {
-      const profile = await activeProfile(politicianId);
-      return assessParliamentaryItem({
-        item: {
-          type: String(body.type || "").slice(0, 120),
-          title: String(body.title || "").slice(0, 400),
-          urheber: Array.isArray(body.urheber) ? body.urheber.slice(0, 6) : [],
-          date: String(body.date || "").slice(0, 40)
-        },
-        profile
-      });
     });
   }
 

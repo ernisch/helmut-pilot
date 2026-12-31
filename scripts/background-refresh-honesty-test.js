@@ -31,12 +31,11 @@ check("Quelle: unehrliche Meldung 'Helmut aktualisiert im Hintergrund' ist entfe
 function loadClient() {
   let code = clientSource.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");
   code += `
-    var sessionResponse = null, toasts = [], renders = [], parliamentReads = 0;
+    var sessionResponse = null, toasts = [], renders = [];
     globalThis.__bg = {
       run: (opts) => loadBriefing(opts),
       switchTo: (id) => switchPolitician(id),
       logout: () => logout(),
-      parliamentReads: () => parliamentReads,
       toasts: () => toasts.slice(),
       renders: () => renders.slice(),
       current: () => profile?.id || null,
@@ -48,7 +47,6 @@ function loadClient() {
         restorePersistedView = () => {};
         render = () => { renders.push(profile?.id || null); };
         ensureViewData = async () => {};
-        loadParliament = async () => { parliamentReads++; };
       }
     };`;
 
@@ -123,7 +121,6 @@ function loadClient() {
     [operation, bg.cacheCalls.filter(([type]) => type === operation).length]));
   check("Gleicher Altschlüssel: ein Löschen, kein Lesen oder Speichern",
     counts.delete === 1 && counts.read === 0 && counts.save === 0, JSON.stringify(counts));
-  check("Read-only-Start lädt kein Parlament nach", bg.parliamentReads() === 0);
 
   const firstView = bg.renders().length;
   for (const [label, fetch] of [

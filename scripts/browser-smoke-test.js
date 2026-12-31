@@ -358,7 +358,6 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
           if (url.pathname.startsWith("/api/")) methods.push(request.method());
           if (request.method() !== "GET") { unexpected.push(request.method() + " " + url.pathname); return route.abort(); }
           // Unbeteiligter Parlamentsfeed gehoert nicht zum Tagespaket-Liefervertrag.
-          if (url.pathname === "/api/parliament") return route.fulfill({ contentType: "application/json", body: '{"items":[]}' });
           if (url.pathname === "/api/radar/archive" && url.searchParams.get("aktuell") === "1") {
             radarReads++;
             return route.continue();

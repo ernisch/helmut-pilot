@@ -17,7 +17,6 @@ function apiResponse(request) {
         name: "Synthetisches UI Profil", notificationSettings: {} }, profiles: [payload.profile] };
     if (url.pathname === "/api/app/start") return payload;
     if (url.pathname === "/api/security/csrf") return { token: "synthetic-csrf-token" };
-    if (url.pathname === "/api/parliament") return { items: [] };
     if (url.pathname === "/api/ops/status") return { learning: { eventCount: 0 } };
     if (url.pathname === "/api/push/public-key") return { enabled: false, publicKey: "" };
   }

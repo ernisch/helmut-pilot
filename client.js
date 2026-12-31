@@ -153,7 +153,6 @@ function clearPrivateMandateState() {
   officeDraftsGenerating = false; officeDraftGeneratingKey = ""; officeShareFallbackKey = "";
   selectedOfficeDraft = null; officeBriefingTarget = null; officeFormatTarget = null;
   officeTopicPool = []; officeTopicsExpanded = false;
-  parliamentItems = []; parliamentLoaded = false;
   dailyInputs = []; dailyInputsLoaded = false; radarTagesabruf = null;
   opsStatus = null; opsStatusLoaded = false; pushConfig = null;
   onboardingActive = false; onboardingDraft = {}; onboardingSaving = false;
@@ -256,8 +255,6 @@ let admLastInvite = null;
 let adminInfoGlobalBound = false; // dokumentweite Info-Popover-Schließer nur einmal binden
 let dailyInputs = [];
 let dailyInputsLoaded = false;
-let parliamentItems = [];
-let parliamentLoaded = false;
 // Geführter Einstieg (Onboarding) beim ersten Öffnen eines Mandats mit leerem Profil.
 let onboardingActive = false;
 let onboardingStep = 0;
@@ -647,7 +644,6 @@ async function loadBriefing({ readOnly = false } = {}) {
     // Der reine Neuabruf folgt selbst auf einen abgewiesenen Radar-Abruf; hier kein zweiter, sonst Endlosschleife.
     if (!readOnly) ladeFehlendenRadarzusatz();
     if (userRole() === "admin") ensureViewData("admin");
-    if (!readOnly) loadParliament();
     return Boolean(profile.id);
   } catch (error) {
     if (!currentLoad()) return;
@@ -1437,7 +1433,6 @@ async function switchPolitician(id) {
     currentView = "briefing";
     setMandateSwitchPending(false);
     render();
-    loadParliament();
     ladeFehlendenRadarzusatz();
   } catch (error) {
     if (commitStarted) {
@@ -5934,22 +5929,6 @@ function renderVorgangDetailView() {
         </aside>
       </div>
     </section>`;
-}
-
-async function loadParliament() {
-  if (parliamentLoaded || !privateAccess) return;
-  const context = privateAccessContext();
-  parliamentLoaded = true;
-  try {
-    const res = await fetchWithTimeout(`/api/parliament?${apiScopeQuery()}`, {}, 12000);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!privateAccessIsCurrent(context)) return;
-    parliamentItems = Array.isArray(data.items) ? data.items : [];
-    if (parliamentItems.length) render();
-  } catch (error) {
-    if (privateAccessIsCurrent(context)) { parliamentLoaded = false; console.warn("Parlament-Daten nicht geladen", error); }
-  }
 }
 
 function renderFeedbackActions(decision) {

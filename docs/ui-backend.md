@@ -57,7 +57,7 @@ müsste fachlich entschieden werden; keine Feed-Erweiterung für diesen Anschlus
 | `GET /api/app/start` | `accounts.recordUserActivity()` kann `lastSeenAt` und `openCount` schreiben. Dieser Aufruf erfolgt auch vor der Briefing-Vorschauaufbereitung. `server.js:669`, `accounts.js:647` |
 | Erfolgreicher Start / Nachladen | Vorhandene automatische Büroerzeugung kann bei gültiger Zuordnung und fehlendem Cache Kommunikations-POSTs auslösen. Die Begrenzung und Zuordnungswachen von `a41d51f1` bleiben erhalten. |
 | Erfolgreicher Start bei erteilter Push-Berechtigung | Bestehende Synchronisierung kann beim Browser-Pushdienst ein Abo erneuern und `POST /api/push/subscribe` aufrufen. Nur nach erfolgreichem Start; im neuen Test vollständig simuliert. |
-| Parlament-Nachladen | `GET /api/parliament` kann bei aktivierter DIP-Anbindung externe Quellen lesen und einen Prozesscache füllen. `dip.js:98,144` |
+| Parlament-Nachladen | **Am 31.12.2026 entfernt** (die App zeigte die Daten nicht mehr an). Früher: `GET /api/parliament` konnte bei aktivierter DIP-Anbindung externe Quellen lesen und einen Prozesscache füllen. `dip.js:98,144` |
 | Manuelles „Einschätzung neu prüfen“ | `GET /api/pipeline/run` startet Facharbeit; kein bloßes Daten-Nachladen. Weitere GET-Pfade in `requiresCsrf` sind ebenfalls schreibfähig. |
 | Service Worker / App-Badge | Lokale Registrierung, Assetcache und Badgeänderungen sind von Backendpersistenz und Pushzustellung zu unterscheiden. Im neuen Browsertest sind auch diese Push-/Service-Worker-APIs simuliert. |
 
