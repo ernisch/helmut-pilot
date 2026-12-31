@@ -1,0 +1,154 @@
+# Abbauplan: Quellen ohne Erlaubnis entfernen
+
+Stand: 31.12.2026. Planungsdokument, noch nichts umgesetzt. Basis der Auswertung: `origin/main` `6327dc1df`.
+Nur gelesen und Katalogmodule lokal ausgewertet; keine Tests, keine Datenbankabfragen. Zeilenzahlen sind Schätzungen.
+
+## Entscheidung des Betreibers (31.12.2026)
+
+Alles, wofür keine Erlaubnis zur geschäftlichen Nutzung vorliegt oder worauf noch gewartet wird, wird aus HELMUT
+entfernt, nicht nur ausgeschaltet. Kommt später eine Zusage, wird die Quelle frisch eingebaut. Maßstab ist die
+[Rechteliste](quellenrechte-20261230.md) (`lib/helmut/quellenrechte.js`). Quellen der Stufe `titel` bleiben.
+
+Bestätigte Reihenfolge:
+
+1. Morgenausgabe vom 01.01.2027 prüfen.
+2. Google-News-Code entfernen.
+3. Alle anderen Quellen ohne Erlaubnis samt ihrer Pflichtbereiche entfernen.
+4. Zuletzt Einträge in der Production-Datenbank und alte gespeicherte Texte. **Nur mit eigener Freigabe.**
+
+Es bleiben: laufende erlaubte Quellen, fertig gebaute erlaubte Quellen (DIW Wochenbericht, EU-Vertretung, Amt für
+Statistik Berlin-Brandenburg, IAB-Forum, Bundestagstermine als Fakten) und die allgemeinen Bausteine (Feed-Abruf,
+Rechteliste, GDELT-Pressesuche, DIP). HELMUT verlangt danach nur Pflichtbereiche, für die es eine erlaubte Quelle
+gibt. Ein Zustand „wartet auf Erlaubnis“ wird nicht gebaut.
+
+## 1. Inventar
+
+Code-Katalog: 275 Wege, dazu 5 `bt-termine-*`.
+
+| Gruppe | Anzahl | Dateien |
+|---|---|---|
+| Google News, weg | 164 | `sources.js` (155), `seeds/landesmodule-kandidaten.js` |
+| Andere, weg | 75 | `sources.js`, `seeds/fach-parteiquellen.js`, `seeds/landesmodule-deutschland.js`, `seeds/parlamentsdaten-quellen.js`, `seeds/landesmodule-kandidaten.js`, `landesfakten-abruf.js`, `quellen-fachpublikationen.js` |
+| Bleibt | 36 + 5 | u. a. DIP, Bundespuls, Destatis, EUR-Lex, iRights, Wirtschaftsdienst, IAB, DIW, EU-Vertretung, Statistik, Abstimmungslisten, Titelquellen Bund, BB, BY, HE, SH |
+
+Nicht alle 247 in Production ausgeschalteten Wege sind verboten. Rund 18 sind laut Rechteliste erlaubt (BB 5, BY 4,
+HE 3, SH 1, PARDOK 4, Bundesregierung-GovData 1). Die Zahl stammt aus dem Code und ist in Production zu prüfen.
+
+Unklare Einordnung, vor Schritt E zu klären:
+
+- PARDOK-API Berlin (4 Wege): schriftliche Erlaubnis des Abgeordnetenhauses liegt vor; laut Code fehlt nur der
+  API-Schlüssel. Einordnung: bleibt.
+- `be-landesregierung`, `rp-bb-landesparlament`, `bb-landtag-beschlossene-gesetze`, `sn-regierung-medienservice`:
+  Stufe `titel`, der Lesecode braucht aber die Originalseite. Entfernen oder auf reinen Titel-Feed umbauen.
+- `fach-bibb-qube-21168`: Text frei, Datumsbeleg gesperrt.
+- `rp-bb-plenum`: Bedingungen am 31.12. nicht erreichbar (HTTP 502); nach der Regel „im Zweifel sperren“ weg,
+  bis die Bedingungen im Original gelesen sind.
+- `amt-bgbl-1-rss`: `titel`, Nutzungshinweise ungelesen.
+
+## 2. Fallen
+
+1. **`google-news-hardening.js` nicht löschen.** Das Gate trägt den Abrufabstand für DIW und recht.bund.de
+   (`crawler.js:2120`), das Abrufgedächtnis gilt auch für GDELT (Z. 131–136). Umbenennen, Google-Teile entfernen.
+2. **`nein`-Einträge in `quellenrechte.js` behalten.** `ausdruecklichGesperrt` braucht einen Eintrag, sonst
+   erscheinen gesperrte Medien wieder über GDELT.
+3. **Alte Aufträge:** `scalable-pipeline.js:903` erkennt Sperren über die Katalogkennung. Fehlt sie, kann ein
+   Auftrag an der Rechteschranke scheitern statt sauber zu enden. Vorher auf `quelleGesperrt(quelle)` umstellen
+   (Z. 1129 tut das nur für Google).
+4. **Fristen:** Unbekannte Kennungen gelten 14 statt 3 Tage (`relevanz-aufraeumen.js:59`,
+   `scalable-pipeline.js:3029`). Ohne Anpassung wächst die Warteschlange.
+5. **Gespeicherte Dokumente:** Standleser (`artikelstand.js`, `berlin-artikelstand.js`, `brandenburg-*stand.js`,
+   `berlin-sitzungskalender.js`) erst nach dem Datenbankschritt entfernen. `brandenburg-landtag-presseartikel*.js`
+   liefert Hilfsfunktionen für bleibende Module.
+6. **`fach-parteiquellen.js`** enthält auch Fachpakete, Parteizuordnung und die Nutzungsbelege der
+   Bundestagstermine. Nur Quellenzeilen entfernen.
+7. **Seeds:** `seed-drift-test.js` vergleicht bytegenau, Seeds neu erzeugen. Katalog-PRs laufen deshalb nie
+   parallel. Eingefrorene Fixtures und angewendete Migrationen bleiben unverändert.
+8. **Katalogabgleich:** bleibt stabil. Der Planer überspringt `paused` und `manual`, die Rechteliste sperrt
+   zusätzlich (`source-mode.js:526`), Drift vergleicht nur Code-Wege. `googlenews_search` bleibt bis zum
+   Datenbankschritt in `model.js:44` (CHECK-Constraint).
+9. **Verwaltung:** `admin-report.js:99` liest `required_classes` aus der Datenbank und zeigt sonst weiter die
+   alten Pflichten.
+10. **Tests:** 62 Suiten nennen Google News, 42 nutzen den Katalog. Feste Zahlen stehen u. a. in
+    `paketvollstaendigkeit-test.js` und `source-architecture-test.js`. Den Prüfstand
+    `fixtures/quellen-pruefstand.js` anpassen. Bei Umbenennung `bereichsauswahl.js:97` nachziehen (löst die
+    Vollprüfung aus).
+
+## 3. Reihenfolge
+
+Start nach Prüfung der Morgenausgabe vom 01.01. und nach Merge der beiden laufenden Korrekturen (hängende
+Aufträge, falsch gezählte Pflichtbereiche). Jeder PR mit unabhängiger Abnahme; Rückweg jeweils: Revert.
+
+| PR | Ziel und Dateien | Zeilen | Tests | Risiko | Parallel |
+|---|---|---|---|---|---|
+| A | Sperre und Frist ohne Katalogkennung: `scalable-pipeline.js`, `relevanz-aufraeumen.js` | +80 | Altauftrag ohne Katalogeintrag, Frist | mittel | nein |
+| B | Google-Katalog: `sources.js`, `landesmodule-kandidaten/-verifikation/-quellen.js`, `fach-parteiquellen.js:226`, `bundeswege-reparaturen.js`, `radar-veroeffentlichungen.js`, Seeds | −1.500 | Seed-Drift, Pakete, Radar | mittel | mit C |
+| C | Google-Anzeigen: `client.js`, `server.js`, `v3_logik.js` | −120 | Admin, Browser | niedrig | mit B |
+| D | Google-Abruf: Gate umbenennen; `crawler.js:959–1230`, `storage.js:1586 ff.`, `scheduler.js`, `scalable-pipeline.js`, `worker-betrieb.js:403`, `anbieter-steuerung.js`, `oeffentliche-suchbegriffe.js`, `source-mode.js`, `source-demand.js`, `crawl-run-state.js` | −1.200 | Crawler, Abrufabstand, GDELT, Queue | **hoch** | nein |
+| E | Andere Quellen aus Katalog und Seeds | −1.500 | Wege-Test, Seed-Drift | mittel | nein |
+| F | Pflichtbereiche (Abschnitt 4) und Doku | ±400 | Morgen, Pakete, Health Watch | **hoch** | nein |
+| G | Ungenutzter Lesecode: Berliner Senat, Landtagspresse BB, Sachsen; Aufrufe in `crawler.js`, `source-mode.js` | −3.000 | Import- und Dispatchtests | mittel | nein |
+| H | Datenbank, eigene Freigabe | SQL | isolierte PostgreSQL | hoch | nein |
+| I | Standleser und Rest-Google nach H | −2.000 | Speicher, Anzeige | mittel | nein |
+
+D bei Bedarf teilen: Linkauflösung, dann Umbenennung.
+
+## 4. Pflichtbereiche nach dem Abbau
+
+| Paket | Bleibt Pflicht |
+|---|---|
+| Bund Basis | `regierung_bund`, `parlamentsdokumentation`, Plenum und Sitzungskalender (Termine) |
+| Arbeit und Soziales | `fachmedien`, `amtliche_daten`, Ausschuss und Fachvorgänge über DIP, Ausschusstermine |
+| Fachpakete | Ausschuss über DIP; `fachmedien` nur Finanzen, Wirtschaft, Bildung/Familie, Digitales, Wohnen; `amtliche_daten` nur Wirtschaft, Bildung/Familie, Digitales, Gesundheit |
+| Brandenburg | Landesparlament, Plenum, Ausschüsse, Gesetzgebung (nur Titel) |
+| Bayern | Plenum, Drucksachen, Anfragen, Gesetzgebung |
+| Hessen, Schleswig-Holstein | Landesregierung, Staatskanzlei, Ministerien |
+| Berlin | PARDOK-Klassen |
+| Partei-, Regionalpakete, übrige Länder | keine |
+
+- Der DIP-Ausschussnachweis kommt aus der Korrektur der falsch gezählten Pflichtbereiche; ohne belegten Nachweis
+  bleibt „Ausschuss über DIP“ offen.
+- In `morgen-abdeckung.js` entfallen die Sonderregeln Wahlkreis und Region (Z. 119–124, 147–158) sowie die
+  Landtags-Termine (Z. 131–136).
+- `required_evidence_roles` mitkürzen, sonst bleibt „Pflichtrolle fehlt“ dauerhaft (`abdeckungspruefung.js:56`).
+- Vollzähligkeitsregeln in `paket-vollstaendigkeit.js` („alle Ausschüsse“, „alle Fraktionen“) an erlaubte Wege
+  binden.
+
+Kein falsches Grün (CLAUDE.md §4.4):
+
+- Entfallene Bereiche stehen in der Verwaltung als eigene Liste „nicht abgedeckt, keine Erlaubnis“, getrennt von
+  Störungen.
+- Ein leerer Plan liefert weiter `null`, also „unbekannt“ (`morgen-abdeckung.js:160`), nie „vollständig“. Länder
+  ohne Quelle gelten als nicht versorgt.
+- Erlaubt, aber ausgeschaltet bleibt eine offene Lücke.
+- Neuer Test: Jede Pflichtklasse hat mindestens einen erlaubten Weg.
+
+Doku in Schritt F: `START_HERE.md` §5 Nr. 3 um „Pflicht nur mit erlaubter Quelle; Fehlendes nennt die
+Verwaltung“ ergänzen. `ARCHITECTURE.md` Z. 146, 188 f., 247, 410 ohne Google News.
+
+## 5. Datenbank (nur Plan, nichts ausgeführt)
+
+- **`on delete cascade` von `retrieval_paths`:** `package_paths`, vier `path_expected_*`-Tabellen und
+  **`quellenrechte_sperre_20261230`**. Löschen vernichtet dort die Vorwerte; der Rückweg der Sperre ist dann
+  unvollständig.
+- **`publishers` → `retrieval_paths` kaskadiert ebenfalls.** Herausgeber nur löschen, wenn kein Weg mehr daran
+  hängt. Sonst können erlaubte Wege mitgehen, etwa die Abstimmungslisten.
+- **Weiche Verweise ohne Fremdschlüssel:** `document_findings`, `raw_documents`, `source_crawl_telemetry`,
+  `gate_shadow_events`, `llm_usage` (Liste in `ergaenzungsplan.js`, `SOFT_REFS`), dazu `helmut_jobs.payload`.
+- **Vorher prüfen:** feste Kennungsliste statt „alles Pausierte“, je Kennung `paused/manual`, keine wartenden
+  Aufträge, Zähler je Verweistabelle, Personenwege ausnehmen, frische Sicherung.
+- **Rückweg:** Migration kopiert Wege, Paketzuordnungen, `path_expected_*` und Vorwerte in eine Archivtabelle ohne
+  Fremdschlüssel; Rollback spielt sie exakt zurück.
+- **Gespeicherte Texte:** eigene Migration und eigene Freigabe. Das Löschen von `raw_documents` kaskadiert in
+  `document_findings` und ist nur per Sicherung umkehrbar.
+
+## 6. Wiedereinbau einer Feed-Quelle nach einer Zusage
+
+1. Zusage und Bedingungen in `docs/betrieb/quellenrechte-*.md` ablegen.
+2. Eintrag in `quellenrechte.js` auf `frei` oder `titel` setzen, möglichst nur für den Feed-Pfad; Abrufabstand
+   aus `robots.txt` übernehmen.
+3. Quellenzeile in `parlamentsdaten-quellen.js` oder `fach-parteiquellen.js` mit `packageKeys` und Klassen.
+4. Pflichtklasse im Paket ergänzen, falls fachlich nötig.
+5. Seed neu erzeugen; Migration mit Rollback nach Muster `20261231150000_iab_forum_quelle.sql`.
+6. Wege-Test, Seed-Drift und Pflichtcheck; mergen, Migration mit Freigabe anwenden, ersten Abruf lesend prüfen.
+
+Eigener Lesecode ist nur nötig, wenn die Lizenz je Beitrag geprüft werden muss.
