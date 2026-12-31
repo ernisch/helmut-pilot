@@ -92,7 +92,7 @@ async function lies(profile, antworten = {}, env = {}) {
   console.warn = (...w) => zeilen.push(w.join(" "));
   try {
     const docs = await DIP.getQueueDocuments(profile, { now: () => zeit, deadlineMs: zeit + 60000, fetch, personen,
-      env: { DIP_API_KEY: "attrappe", HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off", ...env },
+      env: { DIP_API_KEY: "attrappe", HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_TERMINNACHLADUNG: "off", HELMUT_DIP_REDEN: "on", ...env },
       anbieterDeps: { reserviere: async () => { reserviert++; return { verfuegbar: true, erlaubt: true }; }, melde: async () => ({ verfuegbar: true }) } });
     A.equal(reserviert, aufrufe.length, "Jeder Abruf braucht eine Anbieterreserve");
     return { docs, zeilen, von: pfad => aufrufe.filter(a => a.pfad === pfad) };
@@ -198,10 +198,12 @@ async function test(name, fn) { await fn(); anzahl++; console.log("PASS " + name
     const text = p => { const i = Number(p.get("f.id")) - 6000; return [protokollText({ id: String(6000 + i), dokumentnummer: `21/${60 + i}` })]; };
     const r = await lies([thema], { "/aktivitaet": p => p.has("f.person_id") ? [] : viele, "/plenarprotokoll-text": text });
     A.equal(r.docs.length, R.JE_PROFIL, r.zeilen.join("|")); A(r.von("/plenarprotokoll-text").length <= R.MAX_PROTOKOLLE);
-    for (const env of [{ HELMUT_DIP_REDEN: "off" }, { HELMUT_DIP_VOLLTEXT: "off" }]) {
+    // Ohne ausdrückliches „on“ sind die Reden aus, auch nach einem Deployment ohne gesetzten Schalter.
+    for (const env of [{ HELMUT_DIP_REDEN: undefined }, { HELMUT_DIP_REDEN: "" }, { HELMUT_DIP_REDEN: "off" }, { HELMUT_DIP_REDEN: "1" }, { HELMUT_DIP_VOLLTEXT: "off" }]) {
       const aus = await lies([eigen, thema], {}, env);
-      A.deepEqual(aus.docs, []); A.equal(aus.von("/plenarprotokoll-text").length, 0);
+      A.deepEqual(aus.docs, []); A.equal(aus.von("/plenarprotokoll-text").length, 0); A.equal(aus.von("/plenarprotokoll").length, 0);
     }
+    A(!R.aktiv({})); A(R.aktiv({ HELMUT_DIP_REDEN: " On " }));
   });
   await test("Verfälschter Beleg wird abgewiesen", async () => {
     const row = zeile((await lies([eigen])).docs.find(d => d.id === "1001"));

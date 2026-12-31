@@ -3,6 +3,9 @@
 const A = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), zlib = require("node:zlib");
 const O = require("../lib/helmut/quellen-oeffentliche-auftraege"), C = require("../lib/helmut/crawler"), D = require("../lib/helmut/dedup");
 const H = require("../lib/helmut/quellen-hinweis"), Q = require("../lib/helmut/quellenrechte"), S = require("../lib/helmut/scheduler");
+// Die Quelle ist nur mit ausdrücklichem „on“ an. Die Suite schaltet sie für ihre Läufe ein.
+const AN = { HELMUT_OEFFENTLICHE_AUFTRAEGE: "on" };
+Object.assign(process.env, AN);
 const JETZT = Date.parse("2026-12-30T10:00:00Z"), TAGE = ["2026-12-29", "2026-12-28", "2026-12-27"];
 let n = 0;
 const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name); };
@@ -151,12 +154,12 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
       A.deepEqual((await lauf({}, 76, { bestand })).abrufe.length, 1); // Nur der fehlende Tag wird nachgeholt.
     } finally { console.warn = warn; }
   });
-  await test("Der Wahlkreis kommt nur aus dem Profil, für jedes Land, und Mandate im selben Wahlkreis teilen die Quelle", () => {
+  await test("Der Wahlkreis kommt nur aus dem Profil, für jedes Land, und Mandate im selben Wahlkreis teilen die Quelle", async () => {
     const wk = p => O.wahlkreiseFuerProfil(mdb(p));
     A.deepEqual(wk({ constituency: "Wahlkreis 76" }), [76]); A.deepEqual(wk({ constituency: "Berlin-Reinickendorf" }), [76]);
     A.deepEqual(wk({ state: "Brandenburg", constituency: "Uckermark – Barnim I" }), [57]); A.deepEqual(wk({ state: "Bayern", constituency: "München-Nord" }), [216]);
     // Dieser Wahlkreis besteht nur aus einem Teil der Stadt. Ohne sichere Zuordnung gibt es keine Quelle.
-    A.deepEqual(O.quellenFuerProfil(mdb({ state: "Bayern", constituency: "München-Nord" }), {}), []);
+    A.deepEqual(O.quellenFuerProfil(mdb({ state: "Bayern", constituency: "München-Nord" }), AN), []);
     // Listenmandat: das Wahlkreisfeld zählt nicht, eine genannte Region nur bei gleichem amtlichen Namen im eigenen Land
     A.deepEqual(wk({ listenmandat: true, constituency: "76" }), []); A.deepEqual(wk({ listenmandat: true, regionalInterests: ["Reinickendorf"] }), [76]);
     A.deepEqual(wk({ state: "Niedersachsen", listenmandat: true, regionalInterests: ["Emden", "Prenzlau", "irgendwo im Norden"] }), [24]);
@@ -164,7 +167,13 @@ const SCHULE = { nr: 1, titel: "Erweiterungsbau Beispielschule", plz: "13437", o
     const quellen = p => S.mandateNewsSources(p).filter(O.beansprucht);
     const a = quellen(mdb({ constituency: "76" })), b = quellen(mdb({ id: "mandat-b", party: "CDU", constituency: "76" })), c = quellen(mdb({ id: "mandat-c", constituency: "74" }));
     A.deepEqual(a, b); A.equal(a.length, 1); A.notEqual(a[0].id, c[0].id); A(!JSON.stringify([a, b]).includes("mandat-"));
-    A.deepEqual(O.quellenFuerProfil(mdb({ constituency: "76" }), { HELMUT_OEFFENTLICHE_AUFTRAEGE: "off" }), []);
+    // Ohne ausdrückliches „on“ gibt es keine Quelle, auch nach einem Deployment ohne gesetzten Schalter.
+    for (const wert of [undefined, "", "off", "1", "true"]) A.deepEqual(O.quellenFuerProfil(mdb({ constituency: "76" }), { HELMUT_OEFFENTLICHE_AUFTRAEGE: wert }), [], String(wert));
+    A.equal(O.quellenFuerProfil(mdb({ constituency: "76" }), AN).length, 1);
+    // Auch eine schon geplante Quelle wird ausgeschaltet nicht abgerufen.
+    let abrufe = 0;
+    await A.rejects(C.crawlSource(O.quelle(76), { env: {}, now: () => JETZT, fetchUrl: async () => { abrufe++; throw new Error("kein Abruf erwartet"); } }), /oeffentliche-auftraege-ausgeschaltet/);
+    A.equal(abrufe, 0);
     A.equal(Q.quelleGesperrt(a[0]), null); A.match(Q.recht(a[0].url).grund, /CC0/); A.equal(Q.recht("https://oeffentlichevergabe.de/ui/de/search").nutzung, "nein");
   });
   await test("Die Planung fasst denselben Wahlkreis zusammen, und die Nutzlast bleibt abrufbar", async () => {

@@ -1104,8 +1104,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
         return new Response(JSON.stringify({ documents: Array.from({ length: 15 }, (_, i) => ({ ...original, id: original.id + i })) }), { headers: { "content-type": "application/json" } });
       } };
     const docs = await DIP.getQueueDocuments(profile, bounds); assert.equal(docs.length, 12);
-    // Drucksachen, zwei Textstapel (10 + 2) und die Protokolliste, jeder mit eigener Anbieterreserve.
-    assert.equal(calls, 4); assert.equal(reservations, 4); calls = 1;
+    // Drucksachen und zwei Textstapel (10 + 2), jeder mit eigener Anbieterreserve.
+    assert.equal(calls, 3); assert.equal(reservations, 3); calls = 1;
     clock += 3600000;
     await assert.rejects(DIP.getQueueDocuments(profile, { ...bounds, env: { ...dipEnv, HELMUT_ANBIETER_STEUERUNG: "off" },
       deadlineMs: clock + 60000 }), /dip-anbietersteuerung-nicht-aktiv/);

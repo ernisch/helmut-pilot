@@ -32,6 +32,8 @@ const path = require("path");
 const Module = require("module");
 
 const ROOT = path.join(__dirname, "..");
+// Die öffentlichen Aufträge sind nur mit ausdrücklichem „on“ an. Die Abschnitte 1 bis 7 und 9 laufen mit ihnen.
+process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE = "on";
 const G = require(path.join(ROOT, "lib", "helmut", "cron-globalphase.js"));
 const F = require(path.join(ROOT, "lib", "helmut", "cron-fairness.js"));
 const GN = require(path.join(ROOT, "lib", "helmut", "google-news-hardening.js"));
@@ -1277,7 +1279,6 @@ function sechsProfile() {
   // ────────────────────────────────────────────────────────────────────────────────────────
   abschnitt("8 · Kapazitaet — deterministische Laufzeitsimulation");
   // Das Kostenmodell rechnet mit den Quellen vom 27.07.2026. Die öffentlichen Aufträge kamen später dazu und bleiben hier aus.
-  // Die Abschnitte 5 bis 7 laufen mit ihnen.
   process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE = "off";
   {
     // 8a · Gemessene Bausteine aus dem Kostenmodell (Abschnitt 7 lief mit denselben Werten).
@@ -1610,7 +1611,7 @@ function sechsProfile() {
   }
 
   // ────────────────────────────────────────────────────────────────────────────────────────
-  delete process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE;
+  process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE = "on";
   abschnitt("9 · Riegel gegen Regressionen");
   {
     const schedSrc = fs.readFileSync(path.join(ROOT, "lib", "helmut", "scheduler.js"), "utf8");
