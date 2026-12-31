@@ -194,6 +194,14 @@ Nur nach Betreiberfreigabe.
   was dort heute gelten soll. Alte Belege bleiben unverändert.
 - `hetzner-ci.yml` und `hetzner-native-automation.yml` (zuletzt 27.10. gelaufen) prüfen. Skripte und
   Composite Actions der entfernten Einmal-Workflows können als zweiter Schritt folgen.
+- **Tote App-Funktionen 31.12.2026 (Branch `claude/tote-app-funktionen-20261231`):** Neun nie aufgerufene
+  Funktionen aus `client.js` entfernt (`renderVorgangCard`, `fallbackMeetings`, `renderDecisionBlock`,
+  `draftSourceCount`, `draftStatus`, `radarUpdatedLabel`, `learningSummary`, `officeDraftText`,
+  `officeDraftProvenance`) samt verwaistem `OFFICE_FORMAT_META` und `lageFirstSentence`, rund 210 Zeilen. Neun
+  Tests prüften nur noch diesen toten Code und sind auf lebende Bausteine umgestellt oder um diese Prüfung
+  gekürzt. Lokal `--aendert` 567/567 grün; Browser-Test nur in CI. **Weiter tot, bewusst stehen gelassen**
+  (Tests hängen daran): `lageDisplayHeadline`, `lageIsShortViewport`, `bindLageCarousel` (findet kein
+  `.lage2-card` mehr), ungenutzte Lokalvariablen `learning`/`learnCount`/`learnLabel` in `renderSettingsView`.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
