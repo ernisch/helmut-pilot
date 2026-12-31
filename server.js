@@ -968,7 +968,10 @@ async function handleRequest(request, response) {
         return { skipped: true, reason: isOfficeEnabled() ? "ko-not-ready" : "office-disabled" };
       }
       const ko = await getKnowledgeObjectByVorgang(vorgangId);
-      return generateOfficeOutput(userId, vorgangId, outputType, ko);
+      // Auch ein bereits gespeicherter Entwurf entsteht aus dem Vorgang und folgt dessen Quellenrechten.
+      const [zeigbar = null] = ko ? await require("./lib/helmut/publication-eligibility").filterCandidates(storageModul,
+        await storageModul.listKnowledgeObjectsByIds([ko.id], { mitQuellenrechten: true })) : [];
+      return generateOfficeOutput(userId, vorgangId, outputType, zeigbar);
     });
   }
 
@@ -1508,7 +1511,12 @@ async function handleRequest(request, response) {
           ? { skipped: true, reason: "frischebeleg-nicht-bestaetigt" }
           : pushWiederholung
           ? { skipped: true, reason: "wiederholung-gleicher-inhalt" }
-          : await withTimeout(sendBriefingReadyPush(ausgabe, profile), 30000, "cron-briefing-push")
+          // Ein wiederholter Lauf kann ein vor der Sperre gespeichertes Paket bestaetigen. Die Quittung bleibt unveraendert.
+          : await withTimeout((async () => {
+            const rechte = require("./lib/helmut/quellenrechte-anzeige");
+            return sendBriefingReadyPush(rechte.bereinigeBriefing(ausgabe,
+              await rechte.gesperrteVorgaenge({ briefing: ausgabe }, storageModul)), profile);
+          })(), 30000, "cron-briefing-push")
             .catch((error) => ({ ok: false, reason: "push-timeout", error: error && error.message }));
         const pushTimeout = Boolean(push && push.ok === false && push.reason === "push-timeout");
         const pushPersistenzfehler = istPushPersistenzfehler(push);
@@ -3980,8 +3988,10 @@ async function latestBriefingPayload({ politicianId, profile, url, previewMode =
         { previewMode, compact, frischeKontext: null });
       }
     }
-    const gespeicherteAusgabe = { ...row.payload.briefing,
-      lageBriefing: require("./lib/helmut/briefing-speicher").lageAusgabe(row.payload.lage),
+    const rechte = require("./lib/helmut/quellenrechte-anzeige");
+    const gesperrt = await rechte.gesperrteVorgaenge({ briefing: row.payload.briefing, lage: row.payload.lage }, storageModul);
+    const gespeicherteAusgabe = { ...rechte.bereinigeBriefing(row.payload.briefing, gesperrt),
+      lageBriefing: rechte.bereinigeLage(require("./lib/helmut/briefing-speicher").lageAusgabe(row.payload.lage), gesperrt),
       gespeicherterNachweis: { id: row.id, erzeugtAm: row.generated_at,
         inhaltHash: row.payload.inhaltHash,
         profilbindung: require("./lib/helmut/briefing-speicher").profilBindungsstand(row),
@@ -4229,8 +4239,9 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
       { ...opts, aussagenKorrektur: null, [AUSSAGEN_DATEN]: daten, now });
   }
   const korrekturDaten = opts[AUSSAGEN_DATEN];
-  const leseQuellen = opts.leseQuellen
-    ? auswahl => opts.leseQuellen(userId, auswahl, publicationPolicy) : loadSourcesByVorgang;
+  // Gesperrte Beitraege belegen auch an einem zeigbaren Vorgang nichts (Rechteliste, quellenrechte-anzeige.js).
+  const leseQuellen = async auswahl => require("./lib/helmut/quellenrechte-anzeige").jeVorgang(opts.leseQuellen
+    ? await opts.leseQuellen(userId, auswahl, publicationPolicy) : await loadSourcesByVorgang(auswahl));
   let kos = [];
   // Nur interne, rein lesende Fachpruefung; kein Queryparameter aktiviert sie.
   const ausgabe = (briefing, sourcesByVorgang = {}) => {
@@ -8190,11 +8201,18 @@ async function dsSourceCatalogQuality() {
 // wirklich passiert (keine erfundenen Zahlen). Ohne V3-Store nicht ermittelbar.
 async function dsQuarantineStats({ limit = 200 } = {}) {
   if (!v3StoreReady()) return null;
-  let kos = [];
-  try { kos = await listKnowledgeObjects({ limit }); } catch (_) { kos = []; }
-  const understood = (kos || []).filter((k) =>
-    k && k.status !== "pending" && k.understanding_status === "complete" && (k.was_ist_passiert || k.warum_wichtig)
-  );
+  // Dasselbe Lesefenster wie die Kundenansichten: Wie viele gespeicherte Vorgaenge haelt die Rechteliste zurueck?
+  // Ein Lesefehler ergibt null (nicht ermittelbar), nie eine beruhigende Null.
+  let kos = [], quellenrechte = null;
+  const verstanden = (k) => k && k.status !== "pending" && k.understanding_status === "complete" && (k.was_ist_passiert || k.warum_wichtig);
+  try {
+    const fenster = await listKnowledgeObjects({ limit: koScanLimit, mitQuellenrechten: true, _signalError: true });
+    if (Array.isArray(fenster)) {
+      quellenrechte = require("./lib/helmut/quellenrechte-anzeige").zaehle(fenster.filter(verstanden));
+      kos = fenster.slice(0, limit);
+    }
+  } catch (_) { kos = []; }
+  const understood = kos.filter(verstanden);
   const sourcesByVorgang = await loadSourcesByVorgang(understood).catch(() => ({}));
   const hasTitle = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim() !== "";
   let quarantaeniert = 0, kritischeClaimsUnbestaetigt = 0;
@@ -8222,6 +8240,7 @@ async function dsQuarantineStats({ limit = 200 } = {}) {
     dokumenteGeprueft,
     unbekannteQuellen,
     blockierteQuellen,
+    quellenrechte,
     praesentation: { vorgaengeGeprueft: understood.length, mitDisplayTitle, ohneDisplayTitle, backfillFaehig }
   };
 }
@@ -8493,6 +8512,8 @@ async function buildAdminDataStatus({ perAccountLimit = 25 } = {}) {
       // Briefing haelt (nur-blockierte Quellen ODER kritischer, unbestaetigter Claim).
       quarantaeniert: quarantineStats ? quarantineStats.quarantaeniert : naLive()
     },
+    // Gespeicherte Vorgaenge, die wegen der Rechteliste nicht erscheinen. Der Kunde sieht nur den Stand.
+    quellenrechte: (quarantineStats && quarantineStats.quellenrechte) || naLive({ note: "Rechtestand der gespeicherten Vorgaenge nicht lesbar" }),
     vorgaenge: {
       erzeugt: crawlReport ? dsNumOrNull(crawlReport.newVorgaenge) : null,
       knowledgeObjectsNeu: crawlReport ? dsNumOrNull(crawlReport.newKnowledgeObjects) : null,
@@ -8551,6 +8572,9 @@ const DATA_STATUS_LEGEND = {
   "dokumente.verworfen": "Aussortiert (Dedup im Lauf + Kandidaten-Cap).",
   "dokumente.duplikate": "Inhalte, die ueber Laeufe bereits bekannt waren.",
   "dokumente.quarantaeniert": "Wegen unbekannter Quelle/niedriger Vertrauensstufe/kritischem unbestaetigtem Claim nicht ins Briefing.",
+  "quellenrechte.gesperrt": "Gespeicherte Vorgaenge aus gesperrten Quellen, in allen Kundenansichten ausgeblendet. Nichts wird geloescht; eine Freigabe in der Rechteliste macht sie wieder sichtbar.",
+  "quellenrechte.nurTitel": "Gespeicherte Vorgaenge, deren Text aus einer Quelle ohne Textfreigabe stammt (nur Ueberschrift, Datum und Link erlaubt), ebenfalls ausgeblendet.",
+  "quellenrechte.herkunftUnbekannt": "Gespeicherte Vorgaenge, deren Textherkunft nicht belegt ist, ebenfalls ausgeblendet.",
   "quellenSicherheit.katalog": "Konfigurierter Quellenkatalog nach Kategorie (offiziell/medien/partei_fraktion/regional/profil/unbekannt) und Vertrauensstufe (hoch/mittel/niedrig/blockiert/unbekannt). Medien bleibt eigene Kategorie.",
   "quellenSicherheit.quarantaene": "Live gezaehlt ueber verstandene Vorgaenge: quarantaeniert (nicht ins Briefing), kritische unbestaetigte Claims, gepruefte Dokumente sowie unbekannte/blockierte Quell-Dokumente.",
   "praesentation": "Anzeige-Titel-Abdeckung: mitDisplayTitle (kuratierter Titel vorhanden), ohneDisplayTitle (Fallback-Ableitung noetig), backfillFaehig (ohne Titel + mit Quellen -> per Presentation-Backfill verbesserbar).",
