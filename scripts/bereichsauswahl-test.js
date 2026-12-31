@@ -147,15 +147,14 @@ function main() {
   check("C3 Keine Bereichs-Suite ist gleichzeitig Standard (kein Doppellauf)",
     bMehr.suiten.every((f) => !STANDARD.has(f)) && bQuellen.suiten.every((f) => !STANDARD.has(f)), "");
 
-  const themenplan = waehle(["scripts/500-themenplan.js", "scripts/500-themenplan-test.js"]);
-  check("C-Themenplan Historische Datei bleibt zugeordnet, Mengensuite bleibt aus",
-    JSON.stringify(themenplan.bereiche) === JSON.stringify(["500-nachweis"])
-      && !themenplan.konservativ && !themenplan.suiten.includes("500-themenplan-test.js"));
+  const ausfuehrer = waehle(["lib/helmut/synthetik-500-executor.js"]);
+  check("C-Ausführer Historische Datei bleibt zugeordnet, Mengensuiten bleiben aus",
+    JSON.stringify(ausfuehrer.bereiche) === JSON.stringify(["500-nachweis"])
+      && !ausfuehrer.konservativ && !ausfuehrer.suiten.some(f => /500[-_.]/.test(f)));
   const tagesbuch = waehle(["lib/helmut/synthetik-500-eu-daybook-init.js"]);
   check("C-Tagesbuch Historische Suiten bleiben von Standard und Bereich ausgeschlossen",
     JSON.stringify(tagesbuch.bereiche) === JSON.stringify(["500-nachweis"])
-      && !tagesbuch.konservativ && !STANDARD.has("synthetik-500-eu-daybook-init-test.js")
-      && !tagesbuch.suiten.includes("synthetik-500-eu-daybook-init-test.js")
+      && !tagesbuch.konservativ && !tagesbuch.suiten.some(f => /500[-_.]/.test(f))
       && !ALLE.includes("synthetik-500-eu-daybook-init-datenbank-test.js"));
 
   // ── D · Fail closed und konservativ ───────────────────────────────────────────
