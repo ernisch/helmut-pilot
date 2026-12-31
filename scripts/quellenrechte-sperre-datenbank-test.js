@@ -206,19 +206,19 @@ function main() {
     const ohneAmt = stand(amt), amtWege = ["rp-amt-bgbl-1-rss", "rp-amt-eu-vertretung-rss", "rp-amt-statistik-bbb-presse"];
     const amtPakete = () => psql(amt, "select string_agg(package_id || ' ' || retrieval_path_id, ',' order by package_id, retrieval_path_id) from public.package_paths;").split(",").filter(Boolean);
     const amtVerlage = () => psql(amt, "select count(*) from public.publishers where id in ('publisher-germany.representation.ec.europa.eu', 'publisher-recht.bund.de', 'publisher-statistik-berlin-brandenburg.de');");
-    const paket = (id, status) => `insert into public.source_packages (id, key, name, status) values ('pkg-${id}', '${id}', '${id}', '${status}');`;
+    const amtPaket = (id, status) => `insert into public.source_packages (id, key, name, status) values ('pkg-${id}', '${id}', '${id}', '${status}');`;
     const BUND = ["pkg-bund-basis rp-amt-bgbl-1-rss", "pkg-bund-basis rp-amt-eu-vertretung-rss"];
     const REGION = ["pkg-regional-berlin rp-amt-statistik-bbb-presse", "pkg-regional-brandenburg rp-amt-statistik-bbb-presse"];
     check("Amtliche Quellen: Ein leerer Katalog bleibt leer, auch der Rückweg läuft dort ohne Fehler", () => {
       psql(amt, lies(AMT)); psql(amt, lies("rollback_" + AMT)); A.deepEqual(stand(amt), ohneAmt); A.equal(amtVerlage(), "0");
     });
     check("Amtliche Quellen: Ohne bund-basis bricht die Aufnahme ohne Spuren ab", () => {
-      psql(amt, paket("anderes", "active"));
+      psql(amt, amtPaket("anderes", "active"));
       A.throws(() => psql(amt, lies(AMT)), error => /foreign key/.test(String(error.stderr)));
       A.deepEqual(stand(amt), ohneAmt); A.equal(amtVerlage(), "0");
     });
     check("Amtliche Quellen: Drei Wege kommen dazu, zweimal ausgeführt ändert nichts, Regionalpakete kommen später nach", () => {
-      psql(amt, paket("bund-basis", "active") + lies(AMT));
+      psql(amt, amtPaket("bund-basis", "active") + lies(AMT));
       const nachher = stand(amt), neu = Object.keys(nachher).filter(id => !ohneAmt[id]).sort();
       A.deepEqual(neu, amtWege); A.deepEqual(amtPakete(), BUND); A.equal(amtVerlage(), "3");
       for (const id of neu) {
@@ -229,7 +229,7 @@ function main() {
       psql(amt, "update public.retrieval_paths set status = 'healthy' where id = 'rp-amt-bgbl-1-rss';");
       const vorher = stand(amt);
       psql(amt, lies(AMT)); A.deepEqual(stand(amt), vorher); A.deepEqual(amtPakete(), BUND);
-      psql(amt, paket("regional-berlin", "active") + paket("regional-brandenburg", "active") + lies(AMT));
+      psql(amt, amtPaket("regional-berlin", "active") + amtPaket("regional-brandenburg", "active") + lies(AMT));
       A.deepEqual(stand(amt), vorher); A.deepEqual(amtPakete(), [...BUND, ...REGION]);
     });
     check("Amtliche Quellen: Der Rückweg entfernt genau die eigenen Zeilen und ist wiederholbar", () => {
