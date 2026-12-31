@@ -46,12 +46,18 @@ const berlinOffeneKlassen = ["landesparlament", "plenum", "ausschuesse", "drucks
   "oer_landesberichterstattung", "partei_pilot", "fraktion_pilot", "person_pilot", "wahlkreismedien", "regionalquellen"].sort();
 const berlinKalender = M.retrievalPaths.filter(p => ["rp-be-landtag-termine-plenum", "rp-be-landtag-termine-ausschuesse"].includes(p.id));
 const berlinRegion = lp.pakete.find(p => p.key === "regional-berlin");
+// Das Regionalpaket trägt seit dem 31.12.2026 genau einen Weg: die vorbereiteten Pressemitteilungen des Amtes für Statistik.
+// Er ist ausgeschaltet, zählt nicht als gesund und schließt keine der 17 Lücken.
+const berlinRegionWege = M.packagePaths.filter(p => p.package_id === "pkg-regional-berlin").map(p => M.retrievalPaths.find(w => w.id === p.retrieval_path_id));
 check("Berlin meldet alle 17 Lücken einschließlich Regionalbedarf; pausierte Kalender sind keine Versorgung",
   berlinLand.pflichtklassen.total === 17 && berlinLand.pflichtklassen.present === 0
   && JSON.stringify(berlinLand.pflichtklassen.missing.slice().sort()) === JSON.stringify(berlinOffeneKlassen)
   && berlinKalender.length === 2 && berlinKalender.every(p => p.status === "paused" && p.activation_mode === "manual"
     && !activation.activePathIds.includes(p.id))
-  && berlinRegion?.supply === "vorbereitet" && berlinRegion.pathCount === 0);
+  && berlinRegion?.supply === "vorbereitet" && berlinRegion.pathCount === 1 && berlinRegion.healthyPathCount === 0
+  && berlinRegionWege.length === 1 && berlinRegionWege[0].id === "rp-amt-statistik-bbb-presse"
+  && berlinRegionWege[0].status === "paused" && berlinRegionWege[0].activation_mode === "manual"
+  && !activation.activePathIds.includes(berlinRegionWege[0].id));
 check("Bayern hat dieselben zwölf Landespflichtklassen", lp.laender.find((l) => l.name === "Bayern").pflichtklassen.total === 12);
 check("Pakete: berlin/brandenburg 'vorbereitet'", ["berlin-basis", "brandenburg-basis"].every((k) => lp.pakete.find((p) => p.key === k && p.supply === "vorbereitet")));
 // Ohne candidateReadiness-Rollup: readiness EHRLICH als nicht verfügbar (keine erfundene Abdeckung).
