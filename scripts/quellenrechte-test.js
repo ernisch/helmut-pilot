@@ -89,6 +89,17 @@ const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name);
     A.match(Q.quelleGesperrt({ id: "rbb24-politik", crawlMethod: "rss", rssUrl: feed, rssUrls: [feed] }), /quellenrechte-gesperrt: rbb24\.de/);
     A.equal(Q.nurTitel({ rssUrl: frei }, "https://irights.info/artikel/a"), false);
   });
+  await test("Die Regel für Verweise trifft weder eigene Beiträge noch DIP, Reden, IAB-Forum oder öffentliche Aufträge", () => {
+    const iab = require("../lib/helmut/quellen-iab-forum"), auftraege = require("../lib/helmut/quellen-oeffentliche-auftraege"), dip = { id: "dip", crawlMethod: "dip", url: "https://search.dip.bundestag.de/api/v1" };
+    const auftrag = "https://oeffentlichevergabe.de/ui/de/search/details?noticeId=00000000-0000-0000-0000-000000000000", beitrag = "https://iab-forum.de/ein-beispiel-beitrag/";
+    A(auftraege.artikelUrl(auftrag)); A(iab.artikelUrl(beitrag));
+    for (const [quelle, url] of [[iab.QUELLE, beitrag], [auftraege.quelle(75), auftrag], [dip, "https://dserver.bundestag.de/btd/21/001/2100100.pdf"],
+      [dip, "https://dip.bundestag.de/aktivit%C3%A4t/-/1"], [{ url: "https://www.bundestag.de/parlament/plenum/abstimmung/liste" }, "https://www.bundestag.de/resource/blob/1012345/20261218_1.pdf"]])
+      A.equal(Q.nurTitel(quelle, url), false, url);
+    A.equal(Q.nurTitel(iab.QUELLE, "https://www.spd.de/a"), true);
+    A.equal(Q.recht("https://iab-forum.de/feed/").nutzung, "frei"); A.equal(Q.recht("https://iab-forum.de/").nutzung, "nein");
+    A.equal(Q.recht(auftraege.tagesadresse("2026-12-30")).nutzung, "frei");
+  });
   await test("Gesperrte Katalogquellen sind aus und werden auch aus alten Aufträgen nicht abgerufen", async () => {
     const { v1Sources } = require("../lib/helmut/sources"), P = require("../lib/helmut/scalable-pipeline");
     for (const s of v1Sources) {

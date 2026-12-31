@@ -308,7 +308,8 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       await w.run(geteilt);
       A.equal(terminAbrufe, 2, "Bereits vorhandene Termin-Drucksache wird nicht erneut geladen");
       A.deepEqual(w.forbidden, []);
-      w.deps.dipQueueDocuments = async () => Array.from({ length: 33 }, (_, i) => dokument(991000 + i));
+      // Grenze: 12 Titeltreffer, je zweimal 6 Drucksachen und Reden, 8 Termin-Drucksachen.
+      w.deps.dipQueueDocuments = async () => Array.from({ length: 45 }, (_, i) => dokument(991000 + i));
       await A.rejects(w.run(geteilt), /dip-eingang-ungueltig/);
     } finally { storage.supabaseRequest = originalRequest; termine.leseStaende = originalStaende; }
   });

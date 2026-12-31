@@ -32,6 +32,8 @@ const path = require("path");
 const Module = require("module");
 
 const ROOT = path.join(__dirname, "..");
+// Die öffentlichen Aufträge sind nur mit ausdrücklichem „on“ an. Die Abschnitte 1 bis 7 und 9 laufen mit ihnen.
+process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE = "on";
 const G = require(path.join(ROOT, "lib", "helmut", "cron-globalphase.js"));
 const F = require(path.join(ROOT, "lib", "helmut", "cron-fairness.js"));
 const GN = require(path.join(ROOT, "lib", "helmut", "google-news-hardening.js"));
@@ -188,6 +190,13 @@ function baueWelt({ profile, uhr, dokumenteJeQuelle = 2, defekteQuellen = [], de
         sourceType: source.type || "media",
         confidence: "normal"
       });
+      // Öffentliche Aufträge werden nur mit Herkunftsbeleg gespeichert. Der echte Crawler liefert ihn immer mit.
+      const auftraege = require(path.join(ROOT, "lib", "helmut", "quellen-oeffentliche-auftraege.js")), d = out[i];
+      if (auftraege.beansprucht(source)) {
+        const kennung = require("crypto").createHash("sha256").update(d.id).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, "$1-$2-$3-$4-$5");
+        d.url = `https://${auftraege.HOST}/ui/de/search/details?noticeId=${kennung}`;
+        d.parlamentsdatenHerkunft = auftraege.beleg(d.title, d.url, d.publishedAt, echteDedup.sourceExcerpt(d));
+      }
     }
     return out;
   };
@@ -1269,6 +1278,8 @@ function sechsProfile() {
 
   // ────────────────────────────────────────────────────────────────────────────────────────
   abschnitt("8 · Kapazitaet — deterministische Laufzeitsimulation");
+  // Das Kostenmodell rechnet mit den Quellen vom 27.07.2026. Die öffentlichen Aufträge kamen später dazu und bleiben hier aus.
+  process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE = "off";
   {
     // 8a · Gemessene Bausteine aus dem Kostenmodell (Abschnitt 7 lief mit denselben Werten).
     // K2.1 (2026-07-31): `buendelung` waehlt den zu messenden NEUEN Pfad —
@@ -1600,6 +1611,7 @@ function sechsProfile() {
   }
 
   // ────────────────────────────────────────────────────────────────────────────────────────
+  process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE = "on";
   abschnitt("9 · Riegel gegen Regressionen");
   {
     const schedSrc = fs.readFileSync(path.join(ROOT, "lib", "helmut", "scheduler.js"), "utf8");
