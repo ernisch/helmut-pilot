@@ -1,4 +1,4 @@
-# Quellenrechte, Stand 30.12.2026
+# Quellenrechte, Stand 31.12.2026
 
 Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterleitungen des Crawlers laufen durch
 `pruefeAbruf`. Anbieter ohne Eintrag werden nicht abgerufen. Keine Rechtsberatung.
@@ -27,3 +27,16 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **Neue Quelle:** erst Bedingungen im Original lesen, dann Eintrag mit Grund, dann Katalog.
 - **Offen:** Zustimmung für Meldungen und Termine von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
   (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
+
+## Nachtrag 31.12.2026: freie Quellen, Originale gelesen am 31.12.2026
+
+- **IAB-Forum (`iab-forum.de`, `frei`):** Das [Impressum](https://iab-forum.de/impressum/) nennt CC BY-SA 4.0. Die Seite
+  [Nutzungsrechte](https://iab-forum.de/nutzungsrechte/) begrenzt das auf Beiträge, bei denen die Lizenz „jeweils
+  vermerkt“ ist. Deshalb prüft `quellen-iab-forum.js` den Vermerk auf jeder Artikelseite. Mit Vermerk kommt ein Auszug bis
+  1.200 Zeichen, sonst nur Überschrift, Datum und Link. Bilder, Tabellen und Kästen werden nie übernommen.
+  `robots.txt` sperrt nur Verwaltung und Suche. Alle 9 Beiträge im Feed trugen den Vermerk.
+- **Share-Alike:** Am Beleg stehen Autoren, Titel, Lizenz mit Link und der Satz, dass Zusammenfassungen von Helmut
+  Bearbeitungen sind und ebenfalls unter CC BY-SA 4.0 stehen. Ob eine kurze eigene Aussage rechtlich schon eine Bearbeitung ist,
+  ist nicht geprüft.
+- **Absehbar:** Das IAB-Forum wird laut eigener Ankündigung im Februar 2027 durch das IAB-Magazin abgelöst. Dann ist
+  die neue Adresse samt Lizenz neu zu prüfen.
