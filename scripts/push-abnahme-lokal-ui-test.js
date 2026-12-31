@@ -337,7 +337,7 @@ test("Teilstand löst keinen Push aus; vollständiges Paket sendet auch bei Wied
           briefing: clone(row.payload.briefing), inhaltHash: row.payload.inhaltHash,
           profilHash: row.payload.profilHash, erzeugtAm: row.payload.erzeugtAm } : null;
       },
-      getRenderedBriefingV3: async (id, slot, tag) => clone(saved.rows.get(`bf-${id}-${slot}-${tag}`) || null),
+      listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, tag) => clone(saved.rows.get(`bf-${id}-${slot}-${tag}`) || null),
       insertRenderedBriefingV3: async row => {
         if (saved.rows.has(row.id)) return { saved: false, reason: "existing-result" };
         saved.rows.set(row.id, clone(row)); saved.writes.push(row.slot); return { saved: true };

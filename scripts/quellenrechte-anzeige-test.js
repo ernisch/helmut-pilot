@@ -6,6 +6,9 @@ const S = require("../lib/helmut/storage"), P = require("../lib/helmut/publicati
 const Q = require("../lib/helmut/quellenrechte"), B = require("../lib/helmut/briefing-speicher"), L = require("../lib/helmut/briefing-lauf");
 const T = require("../lib/helmut/tagespaket-auslieferung"), LB = require("../lib/helmut/quellen-lektuerebeleg");
 const Rechte = (() => { try { return require("../lib/helmut/quellenrechte-anzeige"); } catch { return {}; } })();
+const HINWEIS = require("../lib/helmut/quellen-hinweis"), DEDUP = require("../lib/helmut/dedup");
+const IAB = require("../lib/helmut/quellen-iab-forum"), DIW = require("../lib/helmut/quellen-diw-wochenbericht");
+const AMT = require("../lib/helmut/quellen-amtlich"), WD = require("../lib/helmut/quellen-wirtschaftsdienst");
 let n = 0, fehler = 0;
 async function test(name, fn) {
   try { await fn(); n++; console.log("PASS " + name); } catch (e) { fehler++; console.log("FAIL " + name + ": " + (e && e.stack || e)); }
@@ -39,6 +42,23 @@ const d = { frei: beitrag("frei", FREI + ".pdf"), nein: beitrag("nein", NEIN), h
   ungelesenNein: beitrag("offen", NEIN + "-2") };
 const bestand = () => [vorgang("frei", [d.frei]), vorgang("gesperrt", [d.nein]), vorgang("hib", [d.hib]), vorgang("titel", [d.titel]),
   vorgang("gemischt", [d.gemischtFrei, d.gemischtNein]), vorgang("ungelesen", [d.ungelesenNein, d.ungelesenFrei], ["uf"])];
+// Beiträge mit Lizenzvermerk, so gebaut, wie der echte Speicherweg sie ablegt (`toRawDocumentRow`, mit Herkunftsbeleg).
+const vermerk = Object.fromEntries([
+  ["iab", IAB.ID, "https://iab-forum.de/beispiel-zum-haushalt/", (...a) => IAB.beleg(...a, ["Erika Beispiel"])],
+  ["diw", DIW.ID, "https://www.diw.de/de/diw_01.c.9000001.de/publikationen/wochenberichte/2026_52_1/beispielhaushalt.html",
+    (...a) => DIW.beleg(...a, { autoren: ["Erika Beispiel"], heft: "DIW Wochenbericht 52 / 2026" })],
+  ["eu", AMT.EU.ID, `https://${AMT.EU.HOST}/nachrichten-und-veranstaltungen/pressemitteilungen/beispiel-2026-12-30_de`,
+    (...a) => AMT.beleg({ source_id: AMT.EU.ID }, ...a)],
+  ["statistik", AMT.STAT.ID, "https://www.statistik-berlin-brandenburg.de/presse/2026/200-beispiel",
+    (...a) => AMT.beleg({ source_id: AMT.STAT.ID }, ...a)]
+].map(([name, id, url, beleg]) => {
+  const title = "Bundestag beraet Haushalt " + name, text = "Der Bundestag beraet den Haushalt in erster Lesung. TEXT-" + name;
+  const zeit = new Date(now.getTime() - 60000).toISOString();
+  const row = DEDUP.toRawDocumentRow({ title, url, sourceId: id, source_id: id, sourceName: name, publishedAt: zeit, content: text, summary: text,
+    linkType: "direct", parlamentsdatenHerkunft: beleg(title, url, zeit, text) });
+  A(HINWEIS.leseHerkunft(row), name + ": Vermerk belegt");
+  return [name, { ...row, link_type: "direct", published_at: zeit }];
+}));
 const VERBORGEN = ["vg-gesperrt", "vg-hib", "vg-titel", "vg-gemischt"], SICHTBAR = ["vg-frei", "vg-ungelesen"];
 const TEXTE = ["TEXT-nein", "TEXT-hib", "TEXT-titel", "TEXT-gn", "TEXT-offen", "KOTEXT-gesperrt", "KOTEXT-gemischt", "KOTEXT-titel", "dielinkebt.de", "presse/hib"];
 const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "quellenrechte_belege"]:
@@ -186,16 +206,18 @@ const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "que
 
   // ── Gespeichertes Paket von heute Morgen ──
   const abfragen = [];
-  function paket(wann = now, { nurFrei = false } = {}) {
+  function paket(wann = now, { nurFrei = false, karten = null } = {}) {
     const paketTag = require("../lib/helmut/briefing-frische").berlinTagKey(wann), zeit = new Date(wann.getTime() - 1000);
-    const quelle = doc => ({ name: "Quelle", title: doc.title, summary: doc.summary, url: doc.url, linkType: "direct", publishedAt: doc.published_at });
-    const liste = nurFrei ? [["frei", [d.frei]]] : [["gesperrt", [d.nein]], ["frei", [d.frei]], ["titel", [d.titel]], ["ungelesen", [d.ungelesenNein, d.ungelesenFrei]]];
+    const quelle = doc => ({ name: "Quelle", title: doc.title, summary: doc.summary, url: doc.url, linkType: "direct", publishedAt: doc.published_at,
+      ...(HINWEIS.quellenhinweisFelder(doc, doc.url).sourceNotice ? { sourceNotice: HINWEIS.quellenhinweisFelder(doc, doc.url).sourceNotice } : {}) });
+    const liste = karten || (nurFrei ? [["frei", [d.frei]]] : [["gesperrt", [d.nein]], ["frei", [d.frei]], ["titel", [d.titel]], ["ungelesen", [d.ungelesenNein, d.ungelesenFrei]]]);
+    if (karten) nurFrei = true;
     const items = liste.map(([name, docs]) => ({ id: "vg-" + name, vorgangId: "vg-" + name, knowledgeObjectId: "ko-vg-" + name, title: "Karte " + name,
       summary: "KOTEXT-" + name, decision: "Beobachten", priorityType: "watch", matchedFeatures: [], url: docs[0].url, linkType: "direct",
       primarySource: quelle(docs[0]), sources: docs.map(quelle), sourceCount: docs.length }));
-    const kopf = nurFrei ? "vg-frei" : "vg-gesperrt";
+    const kopf = karten ? "vg-" + karten[0][0] : nurFrei ? "vg-frei" : "vg-gesperrt";
     const radarkarte = name => { const i = items.find(x => x.vorgangId === "vg-" + name); return { vorgangId: i.vorgangId, title: i.title, shortSummary: i.summary, sourceUrl: i.url, publishedAt: zeit.toISOString() }; };
-    const mentions = (nurFrei ? ["frei"] : ["gesperrt", "frei"]).map(radarkarte);
+    const mentions = (karten ? karten.map(k => k[0]) : nurFrei ? ["frei"] : ["gesperrt", "frei"]).map(radarkarte);
     const briefing = { available: true, engine: "v3", sachbelegVersion: 1, items, personalizedRecommendations: items.map(i => ({ id: i.id, vorgang_id: i.vorgangId, title: i.title, sources: i.sources })),
       situationalBriefing: items, homeSections: { topTasks: items, situational: items }, themeOfDay: items[0], riskOfDay: null, chanceOfDay: null,
       executiveSummary: "Belegter Stand: Karte " + (nurFrei ? "frei" : "gesperrt"), helmutAssessment: { greeting: "Guten Tag.", assessment: "Karte " + (nurFrei ? "frei" : "gesperrt"), generatedAt: zeit.toISOString() },
@@ -230,10 +252,10 @@ const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "que
     A(!/Rechteliste|quellenrechte/i.test(JSON.stringify(briefing)));
     A.deepEqual(abfragen, [[4, { nurQuellenrechte: true }]], "Eine Abfrage für das ganze Paket"); A.equal(JSON.stringify(f.row), vorher);
   });
-  await test("Ein Paket nur aus erlaubten Quellen bleibt unverändert und kostet keine Abfrage", async () => {
+  await test("Ein Paket nur aus erlaubten Quellen bleibt unverändert, mit einer Abfrage für das ganze Paket", async () => {
     const f = paket(now, { nurFrei: true }); abfragen.length = 0;
     const { briefing } = await f.lese();
-    A.deepEqual(briefing.items, f.row.payload.briefing.items); A.equal(briefing.executiveSummary, "Belegter Stand: Karte frei"); A.deepEqual(abfragen, []);
+    A.deepEqual(briefing.items, f.row.payload.briefing.items); A.equal(briefing.executiveSummary, "Belegter Stand: Karte frei"); A.deepEqual(abfragen, [[1, { nurQuellenrechte: true }]]);
   });
   await test("Der Rückgriff auf den Vortag folgt derselben Regel", async () => {
     const { briefing } = await paket(new Date(now.getTime() - 864e5)).lese();
@@ -253,12 +275,12 @@ const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "que
   });
   await test("Lageabsätze aus gesperrten oder nur betitelten Quellen entfallen ganz", () => {
     const absatz = (id, ...docs) => ({ text: "Satz " + id, vorgangIds: ["vg-" + id], sources: docs.map(doc => ({ quelleId: doc.id, url: doc.url })) });
-    const lage = Rechte.bereinigeLage({ available: true, wordCount: 8, vorgaenge: [], paragraphs: [absatz("frei", d.frei), absatz("gesperrt", d.frei), absatz("a", d.titel), absatz("b", d.nein)] }, new Set(["vg-gesperrt"]));
+    const lage = Rechte.bereinigeLage({ available: true, wordCount: 8, vorgaenge: [], paragraphs: [absatz("frei", d.frei), absatz("gesperrt", d.frei), absatz("a", d.titel), absatz("b", d.nein)] }, { vorgaenge: new Set(["vg-gesperrt"]), frei: new Set() });
     A.deepEqual(lage.paragraphs.map(p => p.text), ["Satz frei"]); A.equal(lage.wordCount, 2);
   });
   await test("Amtliche Terminfakten am Paket bleiben erhalten", () => {
     const fakten = { parlamentsBelege: [{ url: "https://www.bundestag.de/ausschuesse/beispiel", termin: "2027-01-13" }] };
-    const b = Rechte.bereinigeBriefing({ items: [{ vorgangId: "vg-frei", url: d.frei.url, sources: [{ url: d.frei.url, ...fakten }] }] }, new Set(["vg-x"]));
+    const b = Rechte.bereinigeBriefing({ items: [{ vorgangId: "vg-frei", url: d.frei.url, sources: [{ url: d.frei.url, ...fakten }] }] }, { vorgaenge: new Set(["vg-x"]), frei: new Set() });
     A.deepEqual(b.items[0].sources[0].parlamentsBelege, fakten.parlamentsBelege);
   });
   await test("Einzelne Radarmeldungen aus gesperrten Quellen entfallen, Titelquellen bleiben mit Überschrift, Datum und Link", async () => {
@@ -278,6 +300,92 @@ const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "que
     A.match(buero, /filterCandidates\(storageModul,\s*await storageModul\.listKnowledgeObjectsByIds\(\[ko\.id\], \{ mitQuellenrechten: true \}\)\)/);
     A.match(buero, /generateOfficeOutput\(userId, vorgangId, outputType, zeigbar\)/);
     A(!/sendBriefingReadyPush\(ausgabe\b/.test(server)); A.match(server, /sendBriefingReadyPush\(rechte\.bereinigeBriefing\(ausgabe,/);
+  });
+  // ── Befunde der unabhängigen Abnahme ──
+  const VERMERKE = Object.keys(vermerk), ERLAUBT = [...VERMERKE, "frei", "destatis", "wd"].map(x => "vg-" + x);
+  const erlaubt = () => [...VERMERKE.map(x => vorgang(x, [vermerk[x]])), vorgang("frei", [d.frei]),
+    vorgang("destatis", [beitrag("destatis", "https://www.destatis.de/DE/Presse/beispiel.html")]),
+    vorgang("wd", [beitrag("wd", "https://reference-global.com/article/10.2478/wd-2026-0178", { source_id: WD.ID })])];
+  const SPERRE = JSON.stringify({ version: 1, holds: [{ publicationUrl: "https://publisher.example/a", reason: "unresolved-event-relation",
+    review: { id: "test", receiptSHA256: hex("a"), koSHA256: hex("b"), sourceSHA256: hex("c") } }] });
+  async function mitSperre(fn) {
+    const leser = S.getPublicationSourceIdentities;
+    process.env[P.ENV] = SPERRE;
+    S.getPublicationSourceIdentities = async kos => Object.fromEntries(kos.map(k => [k.id, daten.find(e => e.ko.id === k.id)?.docs || []]));
+    try { return await fn(); } finally { delete process.env[P.ENV]; S.getPublicationSourceIdentities = leser; }
+  }
+  await test("Mit und ohne Publikationssperre bleiben dieselben Vorgänge sichtbar", async () => {
+    daten = [...erlaubt(), ...bestand().filter(e => VERBORGEN.includes(e.ko.vorgang_id))];
+    try {
+      const liste = async () => (await P.listCandidates(S, { limit: 50 })).map(k => k.vorgang_id);
+      const lage = async () => (await server.__buildLageBriefing(profile, { politicianId: profile.id, cacheOnly: true })).vorgaenge.map(v => v.vorgangId).sort();
+      const briefing = async () => (await server.__buildV3Briefing(profile, profile.id, { now })).items.map(i => i.vorgangId).sort();
+      for (const lese of [liste, lage, briefing]) {
+        const ohne = await lese(), mit = await mitSperre(lese);
+        A.deepEqual(mit, ohne); A.deepEqual([...mit].sort(), [...ERLAUBT].sort());
+      }
+    } finally { daten = bestand(); }
+  });
+  await test("Ein echter Beitrag mit Lizenzvermerk bleibt mit Text sichtbar, ohne die Abrufregel zu lockern", async () => {
+    A.equal(vermerk.iab.canonical_url, "https://iab-forum.de/beispiel-zum-haushalt", "Voraussetzung: Vergleichsadresse ohne Schrägstrich");
+    A.equal(Q.recht(vermerk.iab.canonical_url).nutzung, "nein"); A.throws(() => Q.pruefeAbruf(vermerk.iab.canonical_url));
+    for (const [name, row] of Object.entries(vermerk)) {
+      A.equal(Rechte.beitragsrecht(row), "frei", name);
+      for (const url of [row.url, row.canonical_url]) A.equal(Rechte.beitragsrecht({ url, source_id: row.source_id }), "frei", url);
+      A.equal(Rechte.beitragsrecht({ ...row, source_id: "radar-beispiel" }), "titel", name + ": fremder Weg prüft den Vermerk nicht");
+    }
+    for (const url of ["https://reference-global.com/article/10.2478/wd-2026-0178", "https://reference-global.com/article/10.2478/wd-2026-0178/"])
+      A.equal(Rechte.beitragsrecht({ url, source_id: WD.ID }), "frei");
+    for (const url of ["https://iab-forum.de/category/arbeitsmarkt", "https://iab-forum.de/", "https://www.diw.de/de"]) A.equal(Rechte.beitragsrecht({ url, source_id: IAB.ID }), "nein", url);
+    daten = [vorgang("iab", [vermerk.iab])];
+    try {
+      const b = await server.__buildV3Briefing(profile, profile.id, { now });
+      A.equal(b.items[0].vorgangId, "vg-iab"); A.equal(b.items[0].primarySource.sourceNotice.sourceId, IAB.ID); A(enthaelt(b, "TEXT-iab"));
+      const lage = await server.__buildLageBriefing(profile, { politicianId: profile.id, cacheOnly: true });
+      A.equal(lage.vorgaenge[0].vorgangId, "vg-iab");
+    } finally { daten = bestand(); }
+  });
+  await test("Freie Daten mit Verweis auf die Leseseite gelten nur am eigenen Quellenweg", () => {
+    const G = require("../lib/helmut/quellen-bundesregierung-govdata"), rki = require("../lib/helmut/quellen-fachpublikationen").QUELLEN[0];
+    const breg = "https://www.bundesregierung.de/breg-de/aktuelles/beispiel-1234567", bgbl = "https://www.recht.bund.de/eli/bund/bgbl-1/2026/438";
+    for (const [id, url, recht, fremd] of [[G.ID, breg, "frei", "titel"], [rki.id, rki.original, "frei", "nein"], [AMT.BGBL.ID, bgbl, "titel", "nein"]]) {
+      A.equal(Rechte.beitragsrecht({ url, canonical_url: DEDUP.canonicalizeUrl(url), source_id: id }), recht, id);
+      A.equal(Rechte.beitragsrecht({ url, source_id: "bundesregierung" }), fremd, id);
+      A.equal(Rechte.beitragsrecht({ url: "https://www.bundestag.de/presse/hib/x", source_id: id }), "nein", id);
+    }
+  });
+  await test("Eine gespeicherte Radarmeldung aus einer Titelquelle behält nur Überschrift, Datum und Link", () => {
+    const meldung = { title: "Nur die Überschrift", sourceUrl: TITEL, publishedAt: now.toISOString(), shortSummary: "TEXT-kurz", evidence: "TEXT-beleg", summary: "TEXT-lang" };
+    const stand = { vorgaenge: new Set(["vg-x"]), frei: new Set() };
+    for (const karte of [meldung, { ...meldung, vorgangId: "vg-frei" }]) {
+      const b = Rechte.bereinigeBriefing({ items: [], currentRadarState: { status: "fresh", generatedAt: now.toISOString(), mentions: [karte], dynamics: [], articles: [] } }, stand, now);
+      const [rest] = b.currentRadarState.mentions;
+      A.deepEqual([rest.title, rest.sourceUrl, rest.publishedAt], [meldung.title, TITEL, meldung.publishedAt]); A(!enthaelt(b, "TEXT-"));
+    }
+  });
+  await test("Ein gespeichertes Paket mit Vermerkquellen behält Karten, Texte und Lageabsätze", async () => {
+    daten = [...VERMERKE.map(x => vorgang(x, [vermerk[x]])), ...bestand()];
+    try {
+      const f = paket(now, { karten: [...VERMERKE.map(x => [x, [vermerk[x]]]), ["gesperrt", [d.nein]]] });
+      const { briefing } = await f.lese();
+      A.deepEqual(briefing.items.map(i => i.vorgangId), VERMERKE.map(x => "vg-" + x));
+      for (const [i, x] of VERMERKE.entries()) A.equal(briefing.items[i].sources[0].summary, vermerk[x].summary);
+      // Ein Lageabsatz nennt nur Kennung und Adresse seiner Quelle. Der verknüpfte Beitrag belegt den Vermerk.
+      const absatz = x => ({ text: "Satz " + x, vorgangIds: ["vg-" + x], sources: [{ quelleId: "q-" + x, url: vermerk[x]?.url || d.titel.url }] });
+      const lage = { available: true, vorgaenge: [], paragraphs: [...VERMERKE, "titel"].map(absatz) };
+      const stand = await Rechte.gesperrteVorgaenge({ lage }, S);
+      A.deepEqual(Rechte.bereinigeLage(lage, stand).paragraphs.map(p => p.text), VERMERKE.map(x => "Satz " + x));
+      // Kam derselbe Beitrag über einen fremden Weg, ist der Vermerk nicht geprüft.
+      daten = [vorgang("iab", [{ ...vermerk.iab, source_id: "radar-beispiel" }])];
+      A.equal((await f.lese()).briefing.items.length, 0);
+    } finally { daten = bestand(); }
+  });
+  await test("Ein Paket, das nur freie Adressen nennt, verliert den Vorgang mit Text aus einer gesperrten Quelle", async () => {
+    // Die Karte nennt nur die Drucksache. Gelesen hatte das Modell auch die gesperrte Meldung.
+    const f = paket(now, { karten: [["gemischt", [d.gemischtFrei]], ["frei", [d.frei]]] }); abfragen.length = 0;
+    const { briefing } = await f.lese();
+    A.deepEqual(briefing.items.map(i => i.vorgangId), ["vg-frei"]); A(!enthaelt({ ...briefing, paketStatus: null }, "KOTEXT-gemischt"));
+    A.deepEqual(abfragen, [[2, { nurQuellenrechte: true }]], "Eine Abfrage für das ganze Paket");
   });
   A.equal(verboten, 0, "Kein Netz, kein Schreiben");
   Object.assign(S, echt);

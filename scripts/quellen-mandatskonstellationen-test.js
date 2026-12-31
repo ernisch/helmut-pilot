@@ -185,7 +185,7 @@ test("Zehn Kundenausgaben zeigen die vorhandenen Belege und Grenzen in Lage, Rad
   let gebundenesMandat;
   const storage = {
     assertTenant: id => assert.equal(id, gebundenesMandat),
-    getRenderedBriefingV3: async (id, slot, tag) => structuredClone(zeilen.get(`bf-${id}-${slot}-${tag}`) || null),
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, tag) => structuredClone(zeilen.get(`bf-${id}-${slot}-${tag}`) || null),
     insertRenderedBriefingV3: async row => {
       assert.equal(row.user_id, gebundenesMandat);
       assert(!zeilen.has(row.id));

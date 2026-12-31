@@ -48,7 +48,7 @@ async function fixture(){
       summary:R.buildSummary([],environment,dynamics,now,{nurAnzeige:true})}};
   const identities=briefing.items.flatMap((i,n)=>i.sources.map((q,k)=>({knowledge_object_id:n<2?"ko-synth-"+(n+1):"ko-actor",
     raw_document_id:`rd-identity-${n}-${k}`,raw_documents:{id:`rd-identity-${n}-${k}`,url:q.url,canonical_url:null}})));
-  const storage={assertTenant:S.assertTenant,getRenderedBriefingV3:async(id,slot,date)=>{
+  const storage={assertTenant:S.assertTenant,listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3:async(id,slot,date)=>{
     reads.push([id,slot,date]);return clone(rows.get(`bf-${id}-${slot}-${date}`)||null);},
     insertRenderedBriefingV3:async row=>{rows.set(row.id,clone(row));return {saved:true};},
     getPublicationSourceIdentities:deps=>native.getPublicationSourceIdentities(deps,{request:async path=>{

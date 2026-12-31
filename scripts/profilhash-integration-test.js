@@ -121,7 +121,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       "This profile-hash fixture exercises the unchanged default-inactive publication policy");
     const latest = vm.runInNewContext(src.slice(start, end) + "\nlatestBriefingPayload", {
       require: name => { assert(Object.hasOwn(dependencies, name), "Unexpected reader dependency: " + name); return dependencies[name]; },
-      storageModul: S, prepareBriefingResponse: value => value });
+      storageModul: { ...S, listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand") }, prepareBriefingResponse: value => value });
     const original = S.getRenderedBriefingV3; S.getRenderedBriefingV3 = f.storage.getRenderedBriefingV3;
     try {
       const args = { politicianId: profile.id, profile };

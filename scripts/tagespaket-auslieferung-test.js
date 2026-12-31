@@ -38,7 +38,7 @@ async function state({ partial = false, jsonb = false } = {}) {
     vorgangId: "vg-synth-" + i, displayTitle: "Gespeicherte Lagekarte " + i,
     displaySummary: "Vollstaendige gepruefte Kartenansicht", sources: briefing.items[i - 1].sources })) };
   const storage = { assertTenant: S.assertTenant,
-    getRenderedBriefingV3: async (id, slot, tag) => {
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, tag) => {
       reads.push([id,slot,tag]); return clone(rows.get(`bf-${id}-${slot}-${tag}`) || null);
     },
     insertRenderedBriefingV3: async row => { rows.set(row.id, jsonb ? JSON.parse(JSON.stringify(row)) : clone(row)); return { saved: true }; },
@@ -299,7 +299,8 @@ function bindeTeststand(f) {
       });
       return new Response(JSON.stringify(result));
     };
-    const lies = (jetzt = now) => f.read({ storage: S, buendelTageszeilen: true, now: jetzt });
+    const bundle = { ...S, listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand") };
+    const lies = (jetzt = now) => f.read({ storage: bundle, buendelTageszeilen: true, now: jetzt });
     try {
       const gut = await lies();
       A.equal(gut.briefing.paketStatus.vollstaendig, true);
@@ -1355,6 +1356,8 @@ function bindeTeststand(f) {
     S.getTasks = S.getUserNotes = async () => [];
     const restBriefingLesen = S.getRenderedBriefingV3;
     S.getRenderedBriefingV3 = f.storage.getRenderedBriefingV3;
+    const rechteLesen = S.listKnowledgeObjectsByIds, rechtestand = require("./fixtures/paket-rechtestand");
+    S.listKnowledgeObjectsByIds = rechtestand;
     let forbidden = 0;
     const fail = async () => { forbidden++; throw Error("Korpus/Modell/Schreibpfad im Appstart"); };
     S.listKnowledgeObjects = S.getLatestCompleteKnowledgeObjectAt = S.getSourcesForVorgang = fail;
@@ -1416,12 +1419,14 @@ function bindeTeststand(f) {
       const alsKunde = antwort => render(antwort.body, lesezeit.toISOString(), profile).html.briefing;
       try {
         Object.assign(process.env, env);
-        S.getRenderedBriefingV3 = restBriefingLesen;
+        S.getRenderedBriefingV3 = restBriefingLesen; S.listKnowledgeObjectsByIds = rechteLesen;
         globalThis.fetch = async (input, options) => {
           const u = new URL(input);
           A.equal(u.origin, env.SUPABASE_URL);
           A.equal(options.method || "GET", "GET");
           if (u.pathname === "/rest/v1/raw_documents") return Response.json([]);
+          if (u.pathname === "/rest/v1/knowledge_objects")
+            return Response.json(await rechtestand(u.searchParams.get("id").slice(4, -1).split(",").map(id => JSON.parse(id))));
           A.ok(["/rest/v1/briefings", "/rest/v1/helmut_briefing_kurzzeilen"].includes(u.pathname), u.pathname);
           A.equal(u.searchParams.get("user_id"), "eq." + profile.id);
           const id = u.searchParams.get("id").slice(3);
@@ -1479,7 +1484,7 @@ function bindeTeststand(f) {
           if (wert === undefined) delete process.env[key]; else process.env[key] = wert;
         }
       }
-    } finally { D.lese = original; }
+    } finally { D.lese = original; S.listKnowledgeObjectsByIds = rechteLesen; }
   });
   await test("Gespeicherte frische Fremdoption wird ohne Lage-, Quittungs-, Hash- oder Speicherverlust zurueckgehalten", async () => {
     const f = await state({ partial: true }), row = f.rows.get(f.row.id);

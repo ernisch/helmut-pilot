@@ -179,8 +179,15 @@ Die Anzeigeregel steht an einer Stelle: `lib/helmut/quellenrechte-anzeige.js`.
 
 - **Neue Ausgaben:** Der gemeinsame Eingang `publication-eligibility.js` lässt nur zeigbare Vorgänge durch. Davon leben Briefing, Lage, Radar,
   Bewertung, Entwürfe und der Morgenhinweis auf das Handy. Die Adressen kommen in derselben Abfrage mit. Fehlen sie, ist das ein Lesefehler.
-- **Gespeicherte Ausgaben:** Das Paket von heute, der Vortag und der gespeicherte Nachweis werden beim Lesen bereinigt. Nur wenn ein Paket
-  eine nicht freie Adresse enthält, folgt eine Abfrage für das ganze Paket. Der gespeicherte Inhalt bleibt unverändert.
+- **Gespeicherte Ausgaben:** Das Paket von heute, der Vortag und der gespeicherte Nachweis werden beim Lesen bereinigt. Dafür gibt es eine Abfrage
+  je Paket, nie je Vorgang. Sie läuft auch, wenn das Paket nur freie Adressen nennt: Der Text einer Karte kann trotzdem aus einer gesperrten Quelle
+  stammen. Der gespeicherte Inhalt bleibt unverändert.
+- **Schreibweise der Adresse:** Gespeichert ist auch eine Vergleichsadresse ohne „www.“ und ohne Schrägstrich am Ende. Beim Anzeigen gilt sie als dieselbe
+  Seite. Die Muster für den Abruf bleiben eng.
+- **Lizenz mit Vermerk** (IAB-Forum, DIW Wochenbericht, EU-Vertretung, Statistik Berlin-Brandenburg): Der Text erscheint nur, wenn der Beitrag über den eigenen
+  Quellenweg kam. Dieser prüft den Vermerk. Kam derselbe Beitrag über einen anderen Weg, gilt er als Titelquelle.
+- **Freie Daten mit Verweis auf eine andere Seite** (GovData-Pressemitteilungen, Vergabedaten, RKI-Einzeldokument, Bundesgesetzblatt): Es gilt das Recht der Daten,
+  nur am eigenen Quellenweg und nur für dessen Originaladressen.
 - **Gemischte Vorgänge:** Der Lektürebeleg nennt die Beiträge, aus denen der Text entstanden sein kann. Der Vorgang erscheint nur, wenn alle davon frei
   sind. Ohne gültigen Beleg zählt jeder verknüpfte Beitrag. Ungelesene gesperrte Beiträge entfallen als Quelle.
 - **Titelquellen (`titel`):** Ein Vorgang, dessen Text aus ihnen stammt, erscheint nicht. Einzelne Radarmeldungen zeigen weiter Überschrift, Datum

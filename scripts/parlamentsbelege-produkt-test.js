@@ -774,7 +774,7 @@ async function main(){
         let paket;
         const storage = {
           assertTenant: S.assertTenant,
-          getRenderedBriefingV3: async (_id, slot) => slot === B.SLOT ? paket || null : null,
+          listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (_id, slot) => slot === B.SLOT ? paket || null : null,
           insertRenderedBriefingV3: async zeile => { paket = structuredClone(zeile); return { saved: true }; }
         };
         const result = await M.speicherePaket({ profile: mandat, userId: mandat.id,
@@ -831,7 +831,7 @@ async function main(){
             delete kurz.payload.vorherigerStand;
             if (mitHistorie) Object.defineProperty(kurz, "ohneKette", { value: true });
             return [kurz, { id: L.laufId(mandat.id, tag), user_id: mandat.id, slot: L.SLOT_ERFOLG, payload: laufquittung }];
-          }, getRenderedBriefingV3: async (id, slot, day, opts) => {
+          }, listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, day, opts) => {
             A.equal(id, mandat.id); A.equal(slot, B.SLOT); A.equal(day, tag);
             A.deepEqual(opts, { strict: true, timeoutMs: 3000 });
             vollLesungen++;
@@ -919,7 +919,7 @@ async function main(){
       A.equal(lesen(input.sourcesByVorgang, profile, new Date("2026-11-18T10:00:00Z")).abgewiesen, true);
       const B = require("../lib/helmut/briefing-speicher"), Paket = require("../lib/helmut/tagespaket-auslieferung");
       const rows = new Map(), storage = { assertTenant: S.assertTenant,
-        getRenderedBriefingV3: async (id, slot, day) => copy(rows.get(`bf-${id}-${slot}-${day}`) || null),
+        listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (id, slot, day) => copy(rows.get(`bf-${id}-${slot}-${day}`) || null),
         insertRenderedBriefingV3: async r => { rows.set(r.id, copy(r)); return { saved: true }; },
         getPruefSourcesByVorgaenge: async ids => {
           A.deepEqual(ids, [{ id: ko.id, vorgang_id: ko.vorgang_id }]);
@@ -974,6 +974,38 @@ async function main(){
       const [mehrfach] = await T.mitGespeichertenStaenden([doc()], deps());
       A.equal(mehrfach.parlamentsOriginalbelege[0].sitzungen[0].tops[0].fristen.length, 0);
       A.equal(T.terminAnlaesse(mehrfach, profile, input.now)[0].art, "bevorstehender-schritt");
+    });
+    await test("Die Rechteliste lässt Termin und Tagesordnungspunkt in Briefing, Lage und Radar stehen", async () => {
+      const Rechte = require("../lib/helmut/quellenrechte-anzeige"), M = require("../lib/helmut/radar-veroeffentlichungen");
+      const inhalt = text.replace("11. November", "19. November").replace("11.11.2026", "18.11.2026, 11:00 Uhr");
+      const pdf = E.tagesordnung(q, { url: pd().url, listedDay: "2026-11-16", listedMeeting: "59", revision: 0, visibility: "oeffentlich" },
+        Buffer.from(inhalt), [inhalt]);
+      stored = [row(E.baueStand(q, [pdf], new Date(now()).toISOString(), "a".repeat(64)))];
+      // Das Original dieses Wegs, abgelegt wie jeder Beitrag: Die Vergleichsadresse steht ohne „www.“.
+      const abgelegt = D.toRawDocumentRow({ title: "Tagesordnung der 59. Sitzung", url: pdf.url, sourceId: q.id, sourceName: "Deutscher Bundestag",
+        publishedAt: "2026-11-16", linkType: "direct" });
+      A.equal(abgelegt.canonical_url, pdf.url.replace("www.", ""));
+      A.equal(Rechte.beitragsrecht({ ...abgelegt, source_id: q.id }), "frei");
+      A.equal(Rechte.beitragsrecht({ ...abgelegt, source_id: "bt-fach-beispiel-rss" }), "nein", "Nur der Faktenweg ist erlaubt");
+      // Der Kundenweg: gespeicherter Terminstand an der Drucksache, danach die Rechteliste, danach die drei Ansichten.
+      const ko = { id: "ko-synth", vorgang_id: "synth", status: "neu", understanding_status: "complete", display_title: original.titel };
+      const quellen = Rechte.jeVorgang({ synth: await T.mitGespeichertenStaenden([doc()], deps()) });
+      const zeit = new Date(now()), briefing = C.toBriefingContractV3({ profile, now: zeit, kosById: { [ko.id]: ko }, sourcesByVorgang: quellen,
+        decisions: [{ knowledge_object_id: ko.id, score: 50, decision: "Beobachten" }] });
+      const kontext = await T.leseKontext(profile, deps());
+      const lage = { available: true, paragraphs: [], parlamentsKontext: kontext, vorgaenge: [{ vorgangId: "synth", displayTitle: ko.display_title,
+        sources: [L.mapSource(T.fuerMandat(quellen, profile, zeit).synth[0])] }, { vorgangId: "vg-gesperrt", displayTitle: "Gesperrt", sources: [] }] };
+      // Auch ein gespeichertes Paket, das beim Lesen einen anderen Vorgang verliert, behält die Termine.
+      const rechtestand = { vorgaenge: new Set(["vg-gesperrt"]), frei: new Set() };
+      const gelesen = { ...Rechte.bereinigeBriefing(briefing, rechtestand, zeit), lageBriefing: Rechte.bereinigeLage(lage, rechtestand) };
+      const termin = gelesen.currentHelmutState.tagesAnlass.beleg.terminOriginal;
+      A.equal(gelesen.currentHelmutState.primaryItem.id, "synth"); A.equal(termin.url, pdf.url);
+      A.equal(gelesen.lageBriefing.vorgaenge.length, 1); A.deepEqual(gelesen.lageBriefing.parlamentsKontext, kontext);
+      const [beleg] = gelesen.lageBriefing.vorgaenge[0].sources[0].parlamentsBelege;
+      A.equal(beleg.sourceId, q.id); A.equal(beleg.sitzungen[0].tops.length, 1); A.equal(kontext.belege[0].sitzungen[0].beginn, beleg.sitzungen[0].beginn);
+      const radar = M.ergaenze(gelesen, [], zeit, profile).currentRadarState;
+      const [karte] = (radar.anzeige || radar).environment.committees.filter(k => k.beobachtungsBeleg?.art === "geplanter-ausschusstermin");
+      A.equal(karte.sourceUrl, pdf.url); A.equal(karte.beobachtungsBeleg.beginn, beleg.sitzungen[0].beginn);
     });
     await test("Neue Fassung mit abweichendem oder unklarem Tag sperrt den alten Termin derselben Sitzung", async () => {
       const inhalt = text.replace("11. November", "19. November").split("\nVoten angefordert")[0];

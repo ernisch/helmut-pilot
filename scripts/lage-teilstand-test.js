@@ -47,7 +47,7 @@ async function fixture({ storageApi = S, fullText = null, change = null, changeR
     getLageVerarbeitungsbeleg: (user, id) => storageApi.getLageVerarbeitungsbeleg(user, id, { bereit: true, request }),
     getLageTeilstand: (user, tag, hash) => storageApi.getLageTeilstand(user, tag, hash, { bereit: true, request }),
     insertLageTeilstand: (row, args) => storageApi.insertLageTeilstand(row, { ...args, bereit: true, request }),
-    getRenderedBriefingV3: async (user, slot, tag) => {
+    listKnowledgeObjectsByIds: require("./fixtures/paket-rechtestand"), getRenderedBriefingV3: async (user, slot, tag) => {
       A.equal(user, profile.id); A.equal(tag, day); return structuredClone(rows.get(`bf-${user}-${slot}-${tag}`) || null);
     },
     insertRenderedBriefingV3: row => storageApi.insertRenderedBriefingV3(row, { bereit: true, request }),
