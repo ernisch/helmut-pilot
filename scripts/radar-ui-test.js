@@ -26,7 +26,7 @@ function loadClient(now) {
     setFilter: (v) => { radarFilter = v; },
     setSegment: (v) => { radarSegment = v; },
     sourceDate: (v) => radarTime(v),
-    updatedLabel: (v) => radarUpdatedLabel(v),
+    kopfDatum: (v) => radarKopfDatum(v),
     esc: (s) => escapeHtml(s)
   };`;
   const noop = () => {};
@@ -137,7 +137,7 @@ check("Radardatum folgt dem Berliner Kalendertag",
   dateApi.sourceDate("2026-09-24T23:00:00Z") === dateLabel);
 check("Historische Quellen behalten ihr Jahr", /2025/.test(dateApi.sourceDate("2025-09-25T00:00:00Z")));
 check("Fehlende oder ungueltige Quelldaten bleiben leer",
-  [null, "", "kein-datum"].every(v => dateApi.sourceDate(v) === "" && dateApi.updatedLabel(v) === ""));
+  [null, "", "kein-datum"].every(v => dateApi.sourceDate(v) === "" && dateApi.kopfDatum(v) === ""));
 dateApi.setBriefing({ engine: "v3", currentRadarState: { ...state,
   lastUpdated: "2026-09-25T00:00:00Z", articles: [], dynamics: [],
   environment: { party: [], constituency: [], committees: [] },

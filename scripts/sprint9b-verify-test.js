@@ -10,6 +10,7 @@ const {
   buildWege, probeToVerdict, newestItemDate, countXmlRecords, looksHtml, controlOkFromProbes, applyEgressGate
 } = require("./sprint9b-verify-abrufwege");
 const { buildSummaryMarkdown } = require("./sprint9b-summary");
+const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
 
 let fail = 0;
 function check(name, cond) {
@@ -37,10 +38,16 @@ const atomRecent = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Ato
   <entry><title>Neu</title><link href="https://example.org/n"/><published>2026-07-11T10:00:00Z</published><updated>2026-07-11T11:00:00Z</updated></entry></feed>`;
 
 // --- 1. Wege-Liste ---
+// Die Zahl der Landeswege folgt dem Landesmodul-Seed (dort fest geprüft:
+// landesmodul-seed-test.js). Hier zählt, dass jeder Seed-Weg genau einmal geprüft wird.
+const seedWege = buildLandesmodulSeed().retrievalPaths;
 const wege = buildWege();
-check("buildWege liefert 25 Wege einschließlich separatem LR-Suchkandidaten", wege.length === 25);
+const landWege = wege.filter((w) => w.herkunft === "land");
+check("buildWege liefert alle Landeswege des Seeds plus 6 Bundeswege", seedWege.length > 0 && wege.length === seedWege.length + 6);
 check("davon 6 Bundeswege", wege.filter((w) => w.gruppe === "BUND").length === 6);
-check("davon 19 Landeswege (BE/BB/BE+BB, einschließlich LR)", wege.filter((w) => w.herkunft === "land").length === 19);
+check("jeder Landesweg des Seeds ist genau einmal enthalten (BE/BB/BE+BB, einschließlich LR)",
+  landWege.length === seedWege.length && new Set(landWege.map((w) => w.id)).size === seedWege.length
+  && seedWege.every((p) => landWege.some((w) => w.id === p.legacy_source_id && w.url === p.url)));
 check("jeder Weg hat url + method", wege.every((w) => w.url && w.method));
 
 // --- 2. RSS: aktuell -> geeignet ---

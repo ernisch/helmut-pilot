@@ -271,7 +271,6 @@ function loadClient() {
     setSelectedOfficeDraft: (v) => { selectedOfficeDraft = v; },
     renderOfficeDetail: () => renderOfficeDraftDetail(),
     officeDraftSources: (d) => officeDraftSources(d),
-    draftSourceCount: (d) => draftSourceCount(d),
     hasPreciseSource: (i) => hasPreciseSource(i),
     sourceHref: (s) => sourceHref(s),
     radarItemHref: (i) => radarItemHref(i),
@@ -418,7 +417,6 @@ check("client.js laedt im vm (Quellenpflicht-Hook gesetzt)", Boolean(api && api.
     primarySource: src1, sources: [src1, src2], sourceCount: 2 };
   const liste = api.officeDraftSources(decision);
   check("Buero: Quellenliste ist dedupliziert (Primaerquelle nicht doppelt)", liste.length === 2);
-  check("Buero: Zaehler == Anzahl unterschiedlicher Quellen", api.draftSourceCount(decision) === 2);
   check("Buero: jede gelistete Quelle traegt eine oeffnende HTTPS-URL",
     liste.every((s) => istOeffnendeHttpsQuelle(s.href)));
 

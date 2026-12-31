@@ -92,19 +92,33 @@ check("dateKeyInTimezone: Mitternachtsgrenze Berlin (00:20 = neuer Tag)",
 check("dateKeyInTimezone: ungueltiges Date -> null (kein Frische-Urteil)",
   bl.dateKeyInTimezone("nope", TZ) === null);
 
-function stateWith(updatedAtIso, nowIso, briefingType = "morning") {
-  const ko = {
+// Seit 24.09.2026 traegt nur ein Vorgang mit belegtem Tagesanlass aus den
+// Quelldokumenten den Stand. Das Fixture liefert deshalb ein Quelldokument mit;
+// ohne Dokument ist der Stand ehrlich "empty" (eigene Pruefung unten).
+const FRISCHE_BELEG = "Bei der ersten Beratung der Pflegereform wurden Schwachstellen eingeräumt und Nachbesserungen für die weitere parlamentarische Arbeit angekündigt.";
+const frischeProfil = { ...profile, party: "SPD", committee: "Gesundheit", focusTopics: ["Pflege"] };
+function frischeDokumente(updatedAtIso) {
+  return { "vg-f": [{ id: "rd-f", title: "Nachbesserungen zur Pflegereform angekündigt", summary: FRISCHE_BELEG,
+    url: "https://beispiel.de/politik/vg-f", published_at: updatedAtIso }] };
+}
+function frischeKo(updatedAtIso) {
+  return {
     id: "ko-f", vorgang_id: "vg-f", status: "neu", understanding_status: "complete",
-    display_title: "Titel", was_ist_passiert: "X.", warum_wichtig: "Y.", why_relevant: "Z.", recommendation: "R.",
+    headline: "Nachbesserungen zur Pflegereform angekündigt", display_title: "Nachbesserungen zur Pflegereform angekündigt",
+    was_ist_passiert: "Bei der Beratung der Pflegereform wurden Nachbesserungen angekündigt.", warum_wichtig: "Y.", why_relevant: "Z.", recommendation: "R.",
     risk_of_no_action: "Ri.", opportunity_summary: "Ch.", risk_level: "high", opportunity_level: "high",
     recommended_communication_struct: { communicationLine: "L.", recommendedChannel: "press", recommendedFormat: "statement", suggestedOutputs: ["qa"] },
     action_items_struct: [{ title: "T", description: "", dueHint: "heute", priority: "high", actionType: "monitor" }],
-    ausschuesse: ["A"], zeitdruck: "hoch", source_document_count: 3, updated_at: updatedAtIso,
+    ausschuesse: ["Gesundheit"], zeitdruck: "hoch", source_document_count: 3, updated_at: updatedAtIso, created_at: updatedAtIso,
     // Quellenpflicht (2026-08-22): ohne oeffnende Quelle traegt kein Vorgang den Stand.
     best_source_url: "https://beispiel.de/politik/vg-f", best_link_type: "direct"
   };
-  const dec = [{ knowledge_object_id: "ko-f", vorgang_id: "vg-f", score: 88, decision: "Sofort reagieren", priority_type: "risk", risk: "r", chance: "", matched_features: [] }];
-  return contract.buildCurrentHelmutState({ profile, decisions: dec, kosById: { "ko-f": ko }, sourcesByVorgang: {}, now: new Date(nowIso), briefingType });
+}
+const frischeEntscheidungen = () => [{ knowledge_object_id: "ko-f", vorgang_id: "vg-f", score: 88, decision: "Sofort reagieren",
+  priority_type: "risk", risk: "r", chance: "", matched_features: [{ type: "ausschuss", value: "Gesundheit" }] }];
+function stateWith(updatedAtIso, nowIso, briefingType = "morning", { ohneDokument = false } = {}) {
+  return contract.buildCurrentHelmutState({ profile: frischeProfil, decisions: frischeEntscheidungen(), kosById: { "ko-f": frischeKo(updatedAtIso) },
+    sourcesByVorgang: ohneDokument ? {} : frischeDokumente(updatedAtIso), now: new Date(nowIso), briefingType });
 }
 // 1) Daten von heute -> Status bleibt fresh (Aktuell).
 const sToday = stateWith("2026-07-11T05:00:00Z", "2026-07-11T07:29:00Z");
@@ -116,8 +130,14 @@ check("Frische: Datenstand vor heute -> status NICHT fresh (kein 'Aktuell' auf a
   sOld.status !== "fresh");
 check("Frische: alter Stand -> vorhandener 'stale'-Status + staleState true (ehrlich)",
   sOld.status === "stale" && sOld.staleState === true);
-check("Frische: qualityStatus (Feld-Vollstaendigkeit) bleibt unabhaengig 'valid'",
-  sOld.qualityStatus === "valid");
+check("Frische: qualityStatus haengt nicht an der Frische (alter und heutiger Stand gleich, nicht 'empty')",
+  sOld.qualityStatus === sToday.qualityStatus && sOld.qualityStatus !== "empty", `${sToday.qualityStatus}/${sOld.qualityStatus}`);
+// 2b) Ohne Quelldokument gibt es keinen belegten Tagesanlass: ehrlich "empty", nie fresh/stale.
+for (const [name, updatedAt] of [["heutiger", "2026-07-11T05:00:00Z"], ["alter", "2026-07-08T04:01:00Z"]]) {
+  const sOhne = stateWith(updatedAt, "2026-07-11T07:29:00Z", "morning", { ohneDokument: true });
+  check(`Frische: ${name} Datenstand OHNE Quelldokument -> 'empty', kein Hauptvorgang`,
+    sOhne.status === "empty" && sOhne.primaryItem === null && sOhne.staleState === false, sOhne.status);
+}
 // 3) Slot-Name bleibt aus der Uhrzeit — unabhaengig vom Datenstand.
 check("Frische: Slot-Name bleibt aus Uhrzeit (morning), auch wenn Daten alt sind",
   sOld.briefingType === "morning");
@@ -129,10 +149,8 @@ check("Frische: Mitternachtsgrenze — Vortag 23:30 Berlin -> stale",
   stateWith("2026-07-10T21:30:00Z", "2026-07-10T22:20:00Z").status === "stale");
 // 5) daily-Fallback: Guard greift auch ohne expliziten Slot (kein briefingType).
 const sDailyOld = contract.toBriefingContractV3({
-  profile, now: new Date("2026-07-11T07:29:00Z"),
-  decisions: [{ knowledge_object_id: "ko-f", vorgang_id: "vg-f", score: 88, decision: "Sofort reagieren", priority_type: "risk", risk: "r", chance: "", matched_features: [] }],
-  kosById: { "ko-f": { id: "ko-f", vorgang_id: "vg-f", status: "neu", understanding_status: "complete", display_title: "T", was_ist_passiert: "X.", warum_wichtig: "Y.", recommendation: "R.", risk_of_no_action: "Ri.", opportunity_summary: "Ch.", recommended_communication: "L.", action_items: ["A"], ausschuesse: ["A"], zeitdruck: "hoch", source_document_count: 1, updated_at: "2026-07-08T04:01:00Z", best_source_url: "https://beispiel.de/politik/vg-f", best_link_type: "direct" } },
-  sourcesByVorgang: {}
+  profile: frischeProfil, now: new Date("2026-07-11T07:29:00Z"), decisions: frischeEntscheidungen(),
+  kosById: { "ko-f": frischeKo("2026-07-08T04:01:00Z") }, sourcesByVorgang: frischeDokumente("2026-07-08T04:01:00Z")
 }).currentHelmutState;
 check("Frische: daily-Fallback (kein Slot) + alte Daten -> briefingType daily, status stale",
   sDailyOld.briefingType === "daily" && sDailyOld.status === "stale");

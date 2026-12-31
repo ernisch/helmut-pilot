@@ -184,8 +184,13 @@ async function main() {
       check(r.body.gespeicherterNachweis.auswahl === "aktuell"
         && r.body.gespeicherterNachweis.pruefung.bestanden === false,
         "aktuelle Auswahl behauptet keine Fachabnahme");
-      check(r.body.lageBriefing.paragraphs[0].sources[0].url === "https://example.org/schule",
-        "gespeicherter Text bleibt mit konkreter Quelle abrufbar");
+      // Seit 10.12.2026 wird ein gespeicherter Lagetext nur noch ausgegeben, wenn er seine
+      // Belegstellen und Hashes traegt. Dieser Fixture-Text hat keine: Er bleibt aussen vor,
+      // die Ausgabe nennt den fehlenden Text statt ihn unbelegt zu zeigen.
+      check(r.body.lageBriefing.pendingNarrative === true && r.body.lageBriefing.paragraphs.length === 0
+        && !JSON.stringify(r.body.lageBriefing).includes("Die Quelle berichtet ueber Schulbau.")
+        && r.body.paketStatus?.vollstaendig === false && r.body.paketStatus?.fehler?.includes("lage-text-fehlt"),
+        "gespeicherter Lagetext ohne Belegstellen wird nicht ausgegeben und als fehlend gemeldet");
       profile.deputyCommittees = ["Verkehrsausschuss"];
       r = await request("GET", geheim, path);
       check(r.status === 500 && !JSON.stringify(r.body).includes("Schulbau"), "abweichende Stellvertretung wird beim aktuellen Beleg abgewiesen");

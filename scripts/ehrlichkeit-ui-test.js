@@ -61,7 +61,6 @@ function client() {
     globalThis.ui = {
       bind: bindActions, finish: finishOnboarding,
       log: (decision = uiDecision) => logDecisionInteraction("marked_relevant", decision),
-      learning: learningSummary,
       onboardingSteps: ONBOARDING_STEPS,
       onboarding: (step) => { onboardingActive = true; onboardingStep = step; return renderOnboarding(); },
       state: () => ({ decision: uiDecision, tasks, profile, loads: uiLoads, renders: uiRenders }),
@@ -201,12 +200,6 @@ async function test(name, fn) { await fn(); passed++; console.log(`PASS  ${name}
   await test("Lage Check HTTP Fehler meldet keine stabile Priorität", async () => {
     const ui = client(); ui.reply(response(false, {})); await ui.button("[data-run-lage-check]").click();
     assert.equal(ui.toast.textContent, "Lage-Check konnte nicht gestartet werden");
-  });
-  await test("Rückmeldungsbeschreibung übernimmt keine Priorisierungsbehauptung", () => {
-    const ui = client(); assert.equal(ui.learning({}), "Noch keine Rückmeldungen gespeichert.");
-    const text = ui.learning({ eventCount: 7, summary: "höher priorisiert" });
-    assert.match(text, /7 Rückmeldungen gespeichert/); assert.match(text, /Priorisierung ändern sie derzeit nicht/);
-    assert.ok(!text.includes("höher priorisiert"));
   });
   await test("Sechs Onboardingschritte erklären Profil und abschließendes Speichern", () => {
     const ui = client();

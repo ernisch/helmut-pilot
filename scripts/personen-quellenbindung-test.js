@@ -31,7 +31,9 @@ function stand(antwort, waehrendAufruf = () => {}) {
   const deps = {
     canSpend: async () => ({ allowed: true }),
     requestUnderstanding: async prompt => { p.aufrufe++; p.prompt = prompt; waehrendAufruf(); return structuredClone(antwort); },
-    save: async ko => { p.gespeichert.push(ko); return true; }, saveSources: async () => {},
+    save: async ko => { p.gespeichert.push(ko); return true; },
+    // Gebundene Inhaltsarbeit quittiert erst nach bestaetigten Quellenlinks (seit 10.11.2026).
+    saveSources: async (_koId, docs) => ({ saved: docs.length }),
     markFailed: async () => { p.failed++; }, logSkip: () => {}, modelName: () => "attrappe",
     findVorgangCandidates: async () => [], listVorgangDocuments: async () => []
   };
