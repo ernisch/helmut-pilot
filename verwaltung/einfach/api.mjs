@@ -4,7 +4,7 @@ import { berlinDay, validId, canManageAccess, isPreparedCustomer, profileActivat
 import { profilePartyOptions, profileFactionOptions, federalStateOptions, constituencyChoices, listConstituency } from './profil-auswahl.mjs';
 import { createQuellenlauf } from '../original-quellenlauf.mjs';
 export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now=()=>new Date(), origin=globalThis.location?.origin||'http://localhost', host=globalThis.window }={}) {
- const reader=createAdminReader({fetcher,timeoutMs,customerScope:'regular'}),actions=createAdminActions({fetcher,timeoutMs});
+ const reader=createAdminReader({fetcher,timeoutMs,customerScope:'regular',sourcesUmfang:'kern'}),actions=createAdminActions({fetcher,timeoutMs});
  let disposed=false, busy=false, writesAllowed=false;
  const pending=new Set();
  let sourceController=null,sourceListener=()=>{};

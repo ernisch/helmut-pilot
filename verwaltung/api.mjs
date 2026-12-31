@@ -20,7 +20,7 @@ export class AdminReadError extends Error {
   }
 }
 
-export function createAdminReader({ fetcher = globalThis.fetch, timeoutMs = 12000, customerScope = 'all' } = {}) {
+export function createAdminReader({ fetcher = globalThis.fetch, timeoutMs = 12000, customerScope = 'all', sourcesUmfang = 'voll' } = {}) {
   const cache = new Map();
   const pending = new Set();
   const queue = [];
@@ -54,6 +54,8 @@ export function createAdminReader({ fetcher = globalThis.fetch, timeoutMs = 1200
       if (disposed) return Promise.reject(new AdminReadError());
       let url = typeof key === "string" && Object.hasOwn(ENDPOINTS, key) ? ENDPOINTS[key] : null;
       if (key === "customers" && customerScope === "regular") url += "?scope=regular";
+      // Die einfache Verwaltung liest nur Zustand, Zähler, Störungen und Automatik.
+      if (key === "sources" && sourcesUmfang === "kern") url += "?umfang=kern";
       if (key === "ergebnisse" && id !== null && /^[2-4]$/.test(String(id))) url = `${ENDPOINTS.ergebnisse}&seite=${id}`;
       if (key === "profile" && typeof id === "string" && /^[a-z0-9][a-z0-9-]{0,119}$/.test(id)) {
         url = `/api/admin/profile/${encodeURIComponent(id)}`;

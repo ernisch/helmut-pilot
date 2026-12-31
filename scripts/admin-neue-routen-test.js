@@ -164,6 +164,22 @@ async function login(port, email, password) {
     check("B sources-status: Health Watch geplant und Aktivierung unbestätigt",
       sources.watchdog.healthWatch.verfuegbar === true && sources.watchdog.healthWatch.aktiv === null && sources.watchdog.healthWatch.zeitplanUtc === "11,41 * * * *");
 
+    // Kern-Umfang für die einfache Verwaltung: gleiche Kernfelder, die teuren Teile fehlen
+    // ausdrücklich (kein Platzhalter, der wie ein Befund aussieht).
+    const kern = await getJson("/api/admin/sources-status?umfang=kern");
+    check("B sources-status: voller Umfang nennt sich und führt Abdeckung und Fälligkeitsabgleich",
+      sources.umfang === "voll" && "abdeckung" in sources && "faelligkeitsabgleich" in sources);
+    check("B sources-status Kern: nennt seinen Umfang und lässt Abdeckung und Fälligkeitsabgleich weg",
+      kern.umfang === "kern" && !("abdeckung" in kern) && !("faelligkeitsabgleich" in kern));
+    check("B sources-status Kern: Kernfelder wie im vollen Umfang",
+      kern.verfuegbar === sources.verfuegbar && kern.hinweis === sources.hinweis
+      && JSON.stringify(kern.statusCounts) === JSON.stringify(sources.statusCounts)
+      && JSON.stringify(kern.zaehler) === JSON.stringify(sources.zaehler)
+      && JSON.stringify(kern.stoerungen) === JSON.stringify(sources.stoerungen)
+      && JSON.stringify(kern.automatik) === JSON.stringify(sources.automatik));
+    check("B sources-status: unbekannter Umfang fällt auf den vollen zurück",
+      (await getJson("/api/admin/sources-status?umfang=irgendwas")).umfang === "voll");
+
     // Keine Geheimnisse in irgendeiner neuen Antwort.
     const allBodies = JSON.stringify([budget, cpu, pr, audit, fb, customers, sources]);
     check("B Sicherheit: keine passwordHash/passwordSalt/tokenHash in Antworten", !/passwordHash|passwordSalt|tokenHash/.test(allBodies));
