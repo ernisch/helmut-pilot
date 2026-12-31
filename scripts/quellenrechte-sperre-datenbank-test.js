@@ -1,12 +1,13 @@
 "use strict";
-// Führt Migration und Rückweg der Quellenrechte und des IAB-Forums auf einer isolierten PostgreSQL wirklich aus. Kein Netz, keine Produktion.
+// Führt Migration und Rückweg der Quellenrechte, des IAB-Forums und des DIW Wochenberichts auf einer isolierten PostgreSQL wirklich aus. Kein Netz, keine Produktion.
 // Aufruf: HELMUT_TEST_PG_HOST=127.0.0.1 HELMUT_TEST_PG_PORT=5433 HELMUT_TEST_PG_USER=postgres \
 //   node scripts/lokal.js -- node scripts/quellenrechte-sperre-datenbank-test.js
 // Ohne PostgreSQL endet der Lauf mit OFFEN, in der Pflichtprüfung (HELMUT_REQUIRE_PG=1) mit Fehler.
 const A = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
 const { execFileSync, spawnSync } = require("node:child_process");
 const WEGE = require("./fixtures/quellenrechte-wege.json"), { recht } = require("../lib/helmut/quellenrechte");
-const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "20261230210000_quellenrechte_sperre.sql", IAB = "20261231150000_iab_forum_quelle.sql";
+const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "20261230210000_quellenrechte_sperre.sql", IAB = "20261231150000_iab_forum_quelle.sql",
+  DIW = "20261231190000_diw_wochenbericht_quelle.sql";
 const lies = name => fs.readFileSync(path.join(ORDNER, name), "utf8");
 const PG = { host: process.env.HELMUT_TEST_PG_HOST || "", port: process.env.HELMUT_TEST_PG_PORT || "5432", user: process.env.HELMUT_TEST_PG_USER || "postgres" };
 const lit = wert => wert === null ? "null" : "'" + String(wert).replaceAll("'", "''") + "'";
@@ -74,7 +75,7 @@ function main() {
   if (!PG.host) return offen("HELMUT_TEST_PG_HOST ist nicht gesetzt.");
   A(/^(?:127\.0\.0\.1|localhost|::1|\/(?:private\/)?tmp\/.*)$/.test(PG.host), "Nur eine lokale PostgreSQL ist erlaubt");
   if (spawnSync("psql", ["--version"]).status !== 0) return offen("psql ist nicht vorhanden.");
-  const marke = crypto.randomBytes(4).toString("hex"), haupt = "helmut_rechte_" + marke, abbruch = "helmut_rechte_abbruch_" + marke, iab = "helmut_rechte_iab_" + marke;
+  const marke = crypto.randomBytes(4).toString("hex"), haupt = "helmut_rechte_" + marke, abbruch = "helmut_rechte_abbruch_" + marke, iab = "helmut_rechte_iab_" + marke, diw = "helmut_rechte_diw_" + marke;
   try {
     neueDatenbank(haupt, BESTAND);
     const vorher = stand(haupt);
@@ -164,9 +165,52 @@ function main() {
       A.throws(() => psql(iab, lies("rollback_" + IAB)), error => /iab-forum-weg-abweichend/.test(String(error.stderr)));
       A.deepEqual(stand(iab), vorher); A.equal(wege(), "1"); A.equal(verlage(), "1"); A.equal(zuordnung(), "pkg-arbeit-und-soziales rp-fach-iab-forum-rss");
     });
+
+    // DIW Wochenbericht: dieselbe Reihenfolge, aber fünf Pakete und eine wiederholbare Aufnahme.
+    const W = require("../lib/helmut/quellen-diw-wochenbericht");
+    neueDatenbank(diw, BESTAND);
+    psql(diw, lies(NAME));
+    const ohneDiw = stand(diw), pakete = () => psql(diw, "select coalesce(string_agg(package_id, ' ' order by package_id collate \"C\"), '') from public.package_paths where retrieval_path_id = 'rp-fach-diw-wochenbericht-rss';");
+    const diwVerlag = () => psql(diw, "select count(*) from public.publishers where canonical_domain = 'diw.de';");
+    const paket = key => `insert into public.source_packages (id, key, name, status) values ('pkg-${key}', '${key}', '${key}', 'active');`;
+    check("DIW: Ein leerer Katalog bleibt bei Aufnahme und Rückweg leer", () => {
+      psql(diw, lies(DIW)); A.deepEqual(stand(diw), ohneDiw); A.equal(diwVerlag(), "0");
+      psql(diw, lies("rollback_" + DIW)); A.deepEqual(stand(diw), ohneDiw);
+    });
+    psql(diw, W.PAKETE.slice(1).map(paket).join("\n"));
+    check("DIW: Fehlt eines der fünf Pakete, bricht die Aufnahme ohne Spuren ab", () => {
+      A.throws(() => psql(diw, lies(DIW)), error => /foreign key/.test(String(error.stderr)));
+      A.deepEqual(stand(diw), ohneDiw); A.equal(diwVerlag(), "0"); A.equal(pakete(), "");
+    });
+    psql(diw, paket(W.PAKETE[0]) + lies(DIW));
+    check("DIW: Der Weg kommt aktiv mit allen fünf Paketen dazu, eine zweite Aufnahme ändert nichts", () => {
+      const { [W.PATH_ID]: neu, ...rest } = stand(diw);
+      A.deepEqual(rest, ohneDiw); A.equal(neu.status, "needs_review"); A.equal(recht(neu.url).nutzung, "frei");
+      for (const key of W.PAKETE) A.equal(W.katalogFreigegeben(neu, key), true, key);
+      A.equal(pakete(), W.PAKETE.map(key => "pkg-" + key).sort().join(" "));
+      psql(diw, `update public.retrieval_paths set status = 'healthy', last_success_at = now() where id = '${W.PATH_ID}';`);
+      const vorher = stand(diw);
+      psql(diw, lies(DIW)); A.deepEqual(stand(diw), vorher); A.equal(diwVerlag(), "1"); A.equal(pakete().split(" ").length, 5);
+    });
+    check("DIW: Der Rückweg entfernt genau den eigenen Weg, auch nach dem ersten Abruf und beim zweiten Mal", () => {
+      for (let i = 0; i < 2; i++) { psql(diw, lies("rollback_" + DIW)); A.deepEqual(stand(diw), ohneDiw); A.equal(pakete(), ""); A.equal(diwVerlag(), "0"); }
+    });
+    check("DIW: Ein fremder Herausgeber mit derselben Domain stoppt die Aufnahme und bleibt beim Rückweg stehen", () => {
+      psql(diw, "insert into public.publishers (id, name, canonical_domain, publisher_type, evidence_role) values ('publisher-fremd', 'Fremd', 'diw.de', 'authority', 'data_source');");
+      A.throws(() => psql(diw, lies(DIW)), error => /diw-wochenbericht-bestand-abweichend/.test(String(error.stderr)));
+      psql(diw, lies("rollback_" + DIW)); A.deepEqual(stand(diw), ohneDiw); A.equal(diwVerlag(), "1");
+      psql(diw, "delete from public.publishers where id = 'publisher-fremd';");
+    });
+    check("DIW: Ein geänderter Weg stoppt Aufnahme und Rückweg sichtbar und bleibt stehen", () => {
+      psql(diw, lies(DIW) + `update public.retrieval_paths set activation_mode = 'manual', status = 'paused' where id = '${W.PATH_ID}';`);
+      const vorher = stand(diw);
+      A.throws(() => psql(diw, lies(DIW)), error => /diw-wochenbericht-bestand-abweichend/.test(String(error.stderr)));
+      A.throws(() => psql(diw, lies("rollback_" + DIW)), error => /diw-wochenbericht-weg-abweichend/.test(String(error.stderr)));
+      A.deepEqual(stand(diw), vorher); A.equal(pakete().split(" ").length, 5); A.equal(diwVerlag(), "1");
+    });
     console.log(`PASS ${pass}  FAIL 0`);
   } finally {
-    for (const db of [haupt, abbruch, iab]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
+    for (const db of [haupt, abbruch, iab, diw]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
   }
 }
 main();
