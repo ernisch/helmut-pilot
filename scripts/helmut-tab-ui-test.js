@@ -34,7 +34,6 @@ function loadClient() {
   code += `\n;globalThis.__helmutTest = {
     render: () => renderHelmutStandView(),
     hero: (state) => renderUiBriefingHero(state),
-    lageCard: (v) => renderVorgangCard(v),
     lageSheet: (v) => vsheetContentHtml(v),
     lageView: () => renderLageView(),
     legacyHeadline: (s) => lageDisplayHeadline(s),
@@ -402,9 +401,10 @@ const geteilterVorgang = {
 };
 api.setBriefing({ ...fxBriefing, lageBriefing: { available: true, vorgaenge: [geteilterVorgang] } });
 const getrennt = api.render();
-const lageCard = api.lageCard(geteilterVorgang), lageSheet = api.lageSheet(geteilterVorgang);
+const lageAnsicht = api.lageView(), lageSheet = api.lageSheet(geteilterVorgang);
 check("Geteiltes Thema: Empfehlung bleibt im Briefing", getrennt.includes("ui-briefing-hero") && getrennt.includes("Möglicher nächster Schritt"));
-check("Lage Karte und Detail wiederholen keine Empfehlung", !lageCard.includes("Empfehlung")
+check("Lage Liste und Detail wiederholen keine Empfehlung", lageAnsicht.includes("ui-vorgang-row")
+  && !lageAnsicht.includes(fxState.recommendation.split(".")[0])
   && !lageSheet.includes('class="vsheet-reco"') && !lageSheet.includes(fxState.recommendation));
 check("Briefing verweist auf genau den vorhandenen Lage Vorgang", getrennt.includes(`data-vorgang="${geteilterVorgang.id}"`));
 check("Briefing behaelt die Einordnung neben der Empfehlung auch bei Lagebezug",

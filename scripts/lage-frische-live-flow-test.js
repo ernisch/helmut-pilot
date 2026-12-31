@@ -55,7 +55,7 @@ function loadClient() {
     renderLage: () => renderLageView(),
     hstandHeader: (state) => renderHstandHeader(state),
     standView: () => renderHelmutStandView(),
-    stubLageDeps: () => { lageVisibleVorgaenge = (d) => (d && d.vorgaenge) || []; renderVorgangCard = () => "<div class='vc'></div>"; },
+    stubLageDeps: () => { lageVisibleVorgaenge = (d) => (d && d.vorgaenge) || []; },
     stubLoad: () => { loadBriefing = async () => { globalThis.__loadCalls = (globalThis.__loadCalls || 0) + 1; }; },
     loadCalls: () => globalThis.__loadCalls || 0,
     stubRadarRefresh: () => {
