@@ -48,18 +48,6 @@ let appBuildVersion = "";
 let opsStatus = null;
 let decisions = [];
 let helmutBriefings = [];
-let helmutCarouselFilter = "Alle";
-let helmutCarouselIndex = 0;
-// Größe des Entscheidungs-Decks ("Deine wichtigsten Entscheidungen"). Default 3,
-// bewusst als Named Constant — später problemlos auf 5–10 erhöhbar, ohne dass sich
-// am UI-Konzept etwas ändert (die Deck-Render-Engine ist bereits N-fähig).
-const HELMUT_DECK_SIZE = 3;
-let helmutDeck = [];
-let helmutDecisionsMade = 0;
-let helmutLastDecision = null;
-let helmutDeckLeavingId = "";
-let helmutDecidedIds = new Set();
-let helmutHowtoForceOpen = false;
 let tasks = [];
 let notes = [];
 let recommendations = [];
@@ -158,14 +146,14 @@ function clearPrivateMandateState() {
   profileEditorDraft = null; profileEditorSaving = false; ++profileSaveRevision;
   profile = null; briefing = null; aiStatus = { enabled: false, model: "" };
   tasks = []; notes = []; recommendations = []; decisions = [];
-  helmutBriefings = []; helmutDeck = []; helmutDecidedIds = new Set();
+  helmutBriefings = [];
   selectedDecisionId = ""; selectedVorgangId = ""; selectedTaskHandoffId = "";
   generatedStatement = ""; generatedStatementSource = ""; communicationContextTitle = "";
   officeDrafts = {}; officeDraftErrors = {}; officeDraftErrorBindings = {};
   officeDraftsGenerating = false; officeDraftGeneratingKey = ""; officeShareFallbackKey = "";
   selectedOfficeDraft = null; officeBriefingTarget = null; officeFormatTarget = null;
   officeTopicPool = []; officeTopicsExpanded = false;
-  parliamentItems = []; parliamentAssessments = {}; parliamentLoaded = false;
+  parliamentItems = []; parliamentLoaded = false;
   dailyInputs = []; dailyInputsLoaded = false; radarTagesabruf = null;
   opsStatus = null; opsStatusLoaded = false; pushConfig = null;
   onboardingActive = false; onboardingDraft = {}; onboardingSaving = false;
@@ -270,8 +258,6 @@ let dailyInputs = [];
 let dailyInputsLoaded = false;
 let parliamentItems = [];
 let parliamentLoaded = false;
-let parliamentAssessments = {};
-let expandedSections = new Set();
 // Geführter Einstieg (Onboarding) beim ersten Öffnen eines Mandats mit leerem Profil.
 let onboardingActive = false;
 let onboardingStep = 0;
@@ -721,9 +707,7 @@ function applyStartPayload(startPayload, accessGeneration = privateAccessGenerat
     .filter((item) => item.decision !== "Ignorieren")
     .sort(decisionComparator)
     .map(toDecision);
-  // decisions bleibt bei 3 (Home/Quick/Summary hängen daran). helmutDeck ist das
-  // entkoppelte Fokus-Deck — bei HELMUT_DECK_SIZE=3 identisch, aber unabhängig
-  // skalierbar auf 5–10, ohne andere Views zu berühren.
+  // decisions bleibt bei 3 (Home/Quick/Summary hängen daran).
   decisions = sortedDecisions.slice(0, 3);
 
   // Büro verwendet die serverseitig am Original geprüfte Auswahl und Reihenfolge.
@@ -744,19 +728,6 @@ function applyStartPayload(startPayload, accessGeneration = privateAccessGenerat
     })
     .sort(decisionComparator)
     .map(toDecision);
-
-  // Das Deck bleibt die Teilmenge echter Handeln-/Beobachten-Vorgänge aus
-  // helmutBriefings. Ignorierte Vorgänge bleiben außerhalb dieser Teilmenge.
-  helmutDeck = helmutBriefings
-    .filter((d) => helmutStatusBucket(d.priorityType || "watch") !== "ignorieren")
-    .slice(0, HELMUT_DECK_SIZE);
-
-  // Deck-Zustand bei frischem Briefing zurücksetzen (neuer Morgen = neuer Stapel).
-  helmutCarouselIndex = 0;
-  helmutDecisionsMade = 0;
-  helmutLastDecision = null;
-  helmutDeckLeavingId = "";
-  helmutDecidedIds = new Set();
 
   selectedDecisionId = decisions[0]?.id || "";
   generatedStatement = decisions[0]?.statement || "";
@@ -5319,118 +5290,6 @@ function lageHumanize(text) {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-function lageUpperFirst(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
-
-// Baumelnde Funktionswörter am Ende (nur entfernt, wenn der Titel wirklich
-// gekürzt/angeschnitten wurde), damit ein Titel nicht auf "... die"/"... zur"/
-// "... und" endet. BEWUSST OHNE trennbare Verbpartikeln/mehrdeutige Präpositionen
-// (an/auf/zu/über/nach/vor/bei/aus/in/im/um ...) — sonst würde ein sauberer
-// Klausel-Schluss wie "kündigt an" fälschlich zu "kündigt" verstümmelt.
-const LAGE_TRAILING_FUNCTION_WORDS = /\s+(?:der|die|das|den|dem|des|dessen|deren|ein|eine|einen|einer|einem|eines|und|oder|aber|sowie|bzw|zur|zum|für|mit|von|vom|the|of)$/i;
-
-// Erste natürliche Schnittgrenze (Satzzeichen/Doppelpunkt/Gedankenstrich/Komma)
-// innerhalb [minIdx, maxIdx]. "." in gängigen Abkürzungen/Zahlen gilt NICHT als
-// Grenze (nutzt die LAGE_ABBREV_TAIL-Erkennung).
-function lageFirstBoundaryWithin(t, minIdx, maxIdx) {
-  const re = /[.!?:;–—,]/g;
-  let m;
-  while ((m = re.exec(t))) {
-    if (m.index > maxIdx) break;
-    if (m.index < minIdx) continue;
-    if (t[m.index] === "." && LAGE_ABBREV_TAIL.test(t.slice(Math.max(0, m.index - 8), m.index))) continue;
-    return m.index;
-  }
-  return -1;
-}
-
-// Offizielle Kürzel langer Bundesbehörden — FAKTEN (amtliche Abkürzungen), KEINE
-// Erfindung. Zweck: eine abgeleitete Überschrift soll nicht mit einem überlangen
-// Institutionsnamen BEGINNEN. Längere/spezifischere Namen zuerst (Prefix-Match).
-const LAGE_INSTITUTION_ABBR = [
-  ["bundesministerium für umwelt, naturschutz, nukleare sicherheit und verbraucherschutz", "BMUV"],
-  ["bundesministerium für familie, senioren, frauen und jugend", "BMFSFJ"],
-  ["bundesministerium für wirtschaftliche zusammenarbeit und entwicklung", "BMZ"],
-  ["bundesministerium für wohnen, stadtentwicklung und bauwesen", "BMWSB"],
-  ["bundesministerium für wirtschaft und klimaschutz", "BMWK"],
-  ["bundesministerium für ernährung und landwirtschaft", "BMEL"],
-  ["bundesministerium für bildung und forschung", "BMBF"],
-  ["bundesministerium für digitales und verkehr", "BMDV"],
-  ["bundesministerium für arbeit und soziales", "BMAS"],
-  ["bundesministerium des innern und für heimat", "BMI"],
-  ["bundesministerium der verteidigung", "BMVg"],
-  ["bundesministerium für gesundheit", "BMG"],
-  ["bundesministerium der finanzen", "BMF"],
-  ["bundesministerium der justiz", "BMJ"],
-  ["bundesministerium des innern", "BMI"]
-];
-// Stichwörter, an denen "Langname (KÜRZEL)" als INSTITUTION erkannt wird — so wird
-// "… (BMAS)" gekürzt, aber "Heil (SPD)" (Person/Partei) NIE verzerrt.
-const LAGE_INSTITUTION_HINT = /ministerium|bundesamt|bundesanstalt|bundesagentur|beh[öo]rde|kommission|agentur|\bamt\b|anstalt|ausschuss|gewerkschaft|\bverband\b|\binstitut\b/i;
-
-// Kürzt führende/überlange Institutionsnamen auf ihr amtliches Kürzel. Rein
-// textuell/deterministisch, ERFINDET NICHTS (nur bekannte Abkürzungen bzw. das im
-// Text selbst genannte Kürzel in Klammern). Person(Partei) bleibt unangetastet.
-function lageShortenInstitutions(raw) {
-  let s = String(raw || "");
-  // (1) "… Langname (KÜRZEL) …" -> "… KÜRZEL …", NUR wenn der Langname eine
-  //     Institution ist (Hint). So bleibt "Heil (SPD)" erhalten, "… (BMAS)" wird gekürzt.
-  s = s.replace(/([A-Za-zÄÖÜäöüß][^()]{5,70}?)\s*\(([A-ZÄÖÜ][A-ZÄÖÜ0-9.]{1,8})\)/g,
-    (m, name, abbr) => LAGE_INSTITUTION_HINT.test(name) ? abbr : m);
-  // (2) Bekannter langer Behördenname AM ANFANG (optional mit Artikel) -> Kürzel.
-  const lc = s.toLowerCase();
-  for (const [long, abbr] of LAGE_INSTITUTION_ABBR) {
-    for (const pre of ["das ", "der ", "die ", ""]) {
-      if (lc.startsWith(pre + long)) return (abbr + s.slice((pre + long).length)).replace(/\s{2,}/g, " ").trim();
-    }
-  }
-  return s.replace(/\s{2,}/g, " ").trim();
-}
-
-// Leitet NUR für Alt-Vorgänge OHNE kuratierten displayTitle eine kurze, saubere
-// Anzeigeüberschrift aus dem rohen Quellentitel ab. Rein deterministisch, KEINE
-// KI, ERFINDET NICHTS: Institutionsnamen auf amtliche Kürzel + Normalisieren +
-// sauberes Kürzen an Satz-/Klausel-/Wortgrenzen. So wirkt der Titel nicht mehr roh,
-// zu lang, mit langer Institution beginnend oder mitten im Satz abgeschnitten.
-// Kuratierte displayTitle werden NIE hier durchgereicht (Aufrufer bevorzugt sie).
-const LAGE_TITLE_MAX = 72;
-function lageDisplayHeadline(raw) {
-  let t = lageField(raw);
-  if (!t) return "";
-  const hadEllipsis = /(?:\.{3,}|…)\s*$/.test(t);  // Quelle selbst schon angeschnitten?
-  t = t.replace(/\s*(?:\.{3,}|…)\s*$/, "").trim(); // evtl. vorhandene Roh-Ellipse entfernen
-  t = lageShortenInstitutions(t);                  // lange Behördennamen -> amtl. Kürzel
-  let head;
-  if (t.length <= LAGE_TITLE_MAX) {
-    head = t;                                       // schon kurz -> im Kern unverändert
-  } else {
-    // 1) An der ersten natürlichen Klausel-/Satzgrenze kürzen -> sauberer Schnitt.
-    const boundary = lageFirstBoundaryWithin(t, 24, LAGE_TITLE_MAX + 14);
-    const clause = boundary > 0 ? t.slice(0, boundary).replace(/[\s,;:–—-]+$/, "").trim() : "";
-    // 2) Sonst an der letzten Wortgrenze vor dem Budget kappen (nie im Wort).
-    head = clause.length >= 20 ? clause : t.slice(0, LAGE_TITLE_MAX).replace(/\s+\S*$/, "").trim();
-  }
-  // Abschluss: Satzzeichen weg; NUR wenn wirklich gekürzt/angeschnitten zusätzlich
-  // ein baumelndes Funktionswort entfernen -> nie ein "billiger" Abriss, aber ein
-  // sauberer Klausel-Schluss ("kündigt an") bleibt erhalten. KEIN "…".
-  head = head.replace(/[\s,;:–—-]+$/, "");
-  if (hadEllipsis || t.length > LAGE_TITLE_MAX) {
-    head = head.replace(LAGE_TRAILING_FUNCTION_WORDS, "").replace(/[\s,;:–—-]+$/, "");
-  }
-  head = head.trim();
-  return lageUpperFirst(head || t.slice(0, LAGE_TITLE_MAX).replace(/\s+\S*$/, "").trim());
-}
-
-// Kurze Viewports (z. B. iPhone SE): .lage2-card-row p klemmt dort per CSS
-// auf 2 statt 3 Zeilen (@media max-height:700px in styles.css), damit die
-// Karte nie unter die Bottom Navigation reicht. Die Zeichenbudgets müssen
-// diese Zeilengrenze kennen — sonst kürzt JS auf "3 Zeilen Länge" und CSS
-// klemmt zusätzlich auf 2, was wie eine doppelte Kürzung wirken kann.
-// Dieselbe Schwelle wie die CSS-Media-Query, bewusst dieselbe Zahl.
-function lageIsShortViewport() {
-  try { return Boolean(window.matchMedia && window.matchMedia("(max-height: 700px)").matches); }
-  catch (_) { return false; }
-}
-
 function lageSourceRow(source) {
   const href = source.url || (source.host ? `https://${source.host}` : "");
   const date = bundespulsPublicationUnknown(source, href) ? "" : source.dateLabel || source.publishedAt;
@@ -5689,108 +5548,15 @@ function renderLageViewInhalt() {
     ${compact ? einordnung : ""}`;
 }
 
-// Merkt sich die Scroll-Position übers volle Re-Rendern hinweg (z. B. Menü/Update-
-// Panel öffnen&schließen ersetzt app.innerHTML komplett) — sonst spränge das
-// Karussell beim nächsten Render ungefragt auf die erste Karte zurück.
-let lageCarouselScrollLeft = 0;
-
-// Aktualisiert die Pagination-Punkte beim nativen Scroll (kein Re-Render nötig).
-function bindLageCarousel() {
-  const track = app.querySelector("[data-lage-track]");
-  if (!track) return;
-  if (lageCarouselScrollLeft) track.scrollLeft = lageCarouselScrollLeft;
-  const dotsWrap = app.querySelector("[data-lage-dots]");
-  const cards = track.querySelectorAll(".lage2-card");
-  const dots = dotsWrap ? dotsWrap.querySelectorAll(".lage2-dot-item") : null;
-  const updateDots = () => {
-    if (!dots || !dots.length || !cards.length) return;
-    const trackLeft = track.getBoundingClientRect().left;
-    let closest = 0;
-    let closestDist = Infinity;
-    cards.forEach((card, i) => {
-      const dist = Math.abs(card.getBoundingClientRect().left - trackLeft);
-      if (dist < closestDist) { closestDist = dist; closest = i; }
-    });
-    dots.forEach((dot, i) => dot.classList.toggle("active", i === closest));
-  };
-  let scrollTimer = null;
-  track.addEventListener("scroll", () => {
-    lageCarouselScrollLeft = track.scrollLeft;
-    window.clearTimeout(scrollTimer);
-    scrollTimer = window.setTimeout(updateDots, 80);
-  }, { passive: true });
-  updateDots();
-  bindLageCardTap(track);
-}
-
-// Tap-vs-Swipe-Wächter: das Karussell scrollt horizontal, deshalb darf ein
-// Wisch NICHT als Kartentipp gelten. Wir merken uns Startpunkt/-zeit und öffnen
-// die Detailansicht nur bei geringer Bewegung und kurzer Dauer (echter Tap).
-// Delegation am Track (nur einmal gebunden, überlebt Karten-Neuaufbau nicht —
-// wird bei jedem Render neu verdrahtet, daher hier lokale Handler ohne Leak).
-function bindLageCardTap(track) {
-  let sx = 0, sy = 0, st = 0, moved = false;
-  track.addEventListener("pointerdown", (e) => {
-    const card = e.target.closest("[data-lage-open]");
-    if (!card) { st = 0; return; }
-    sx = e.clientX; sy = e.clientY; st = Date.now(); moved = false;
-  }, { passive: true });
-  track.addEventListener("pointermove", (e) => {
-    if (!st) return;
-    if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) moved = true;
-  }, { passive: true });
-  const endTap = (e) => {
-    if (!st) return;
-    const dt = Date.now() - st;
-    const card = e.target.closest("[data-lage-open]");
-    st = 0;
-    if (card && !moved && dt < 600) openVorgangSheet(card.getAttribute("data-lage-open"));
-  };
-  track.addEventListener("pointerup", endTap, { passive: true });
-  track.addEventListener("pointercancel", () => { st = 0; }, { passive: true });
-  // Tastaturbedienung: Enter/Leertaste auf der fokussierten Karte öffnet.
-  track.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    const card = e.target.closest("[data-lage-open]");
-    if (!card) return;
-    e.preventDefault();
-    openVorgangSheet(card.getAttribute("data-lage-open"));
-  });
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
-// Vorgang-Detailansicht als Bottom Sheet (Apple-Maps/Wallet-Anmutung)
+// Vorgang-Detailansicht: Inhaltsbausteine (vsheet…)
 // ───────────────────────────────────────────────────────────────────────────
 // GRUNDSATZ: Diese Ansicht ERZEUGT NIE Inhalte. Sie zeigt ausschließlich bereits
 // in der Karte vorhandene, vom V3-Verstehensschritt EINMALIG erzeugten KO-Daten
 // (Single Source of Truth). KEIN KI-Aufruf, KEINE neue API, KEINE neue
 // DB-Abfrage, KEIN neuer State — die Vorgangsdaten liegen schon im Frontend
 // (briefing.lageBriefing.vorgaenge).
-//
-// Technik: Das Sheet wird IMPERATIV als Overlay direkt an document.body gehängt,
-// NICHT als Teil von app.innerHTML. So zerstört ein Re-Render der App (Menü,
-// Update-Panel, Datenaktualisierung) das offene Sheet nicht und die
-// Drag-Animation läuft flüssig ohne Framework/Re-Render.
 // ═══════════════════════════════════════════════════════════════════════════
-let vsheetEl = null;          // aktueller Overlay-Wurzelknoten oder null
-let vsheetLastFocus = null;   // Fokus-Rückgabeziel (die angetippte Karte)
-let vsheetKeyHandler = null;  // globaler Escape/Tab-Handler (zum sauberen Entfernen)
-let vsheetGhostGuard = null;  // löst den Ghost-Click-Fänger (siehe openVorgangSheet)
-
-// Findet den Vorgang in den bereits geladenen Briefing-Daten (kein Fetch).
-function vsheetFindVorgang(id) {
-  const data = lageData();
-  const list = (data && Array.isArray(data.vorgaenge)) ? data.vorgaenge : [];
-  const treffer = list.find((v) => lageAnzeigeId(v) === String(id)) || null;
-  // Dieselbe Anzeigeregel wie in der Liste: kein Leerhinweis als Fliesstext.
-  return treffer ? lageOhneTitelmeldung(treffer) : null;
-}
-
-// Respektiert die Systemeinstellung „Bewegung reduzieren" (keine Slide-Animation).
-function vsheetReduceMotion() {
-  try { return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
-  catch (_) { return false; }
-}
 
 // Vereinigt mehrere Betroffene-Listen dedupliziert (case-insensitiv), deckelt
 // die Chip-Zahl je Gruppe. Reine Anzeige, erfindet nichts.
@@ -6104,264 +5870,6 @@ function vsheetContentHtml(v, aktion = "") {
     ${weitere ? `<details class="vsheet-weitere"><summary>Weitere Angaben</summary>${weitere}</details>` : ""}`;
 }
 
-// Öffnet das Bottom Sheet für einen Vorgang. Idempotent: ein bereits offenes
-// Sheet wird zuerst entfernt.
-function openVorgangSheet(id, { viaClick = false } = {}) {
-  const v = vsheetFindVorgang(id);
-  if (!v) return;
-  if (vsheetEl) { vsheetTeardown(); }
-
-  vsheetLastFocus = document.activeElement;
-
-  const root = document.createElement("div");
-  root.className = "vsheet-root";
-  root.innerHTML = `
-    <div class="vsheet-backdrop" data-vsheet-close></div>
-    <div class="vsheet" role="dialog" aria-modal="true" aria-labelledby="vsheet-title" tabindex="-1">
-      <div class="vsheet-topbar" data-vsheet-topbar>
-        <div class="vsheet-grip" data-vsheet-grip aria-hidden="true"><span class="vsheet-grabber"></span></div>
-        <button class="vsheet-close" type="button" data-vsheet-close aria-label="Detailansicht schließen">
-          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-        </button>
-      </div>
-      <div class="vsheet-scroll" data-vsheet-scroll>${vsheetContentHtml(v)}</div>
-    </div>`;
-  document.body.appendChild(root);
-  vsheetEl = root;
-
-  const sheet = root.querySelector(".vsheet");
-  const scroller = root.querySelector("[data-vsheet-scroll]");
-
-  // Obere Bedienebene (Grabber + X) beim Scrollen dezent absetzen: sobald der
-  // Inhalt scrollt, erscheint unter der sticky Leiste eine feine Trennlinie —
-  // wirkt hochwertiger und hält die Bedienelemente klar erreichbar.
-  const topbar = root.querySelector("[data-vsheet-topbar]");
-  scroller.addEventListener("scroll", () => {
-    if (topbar) topbar.classList.toggle("is-scrolled", scroller.scrollTop > 4);
-  }, { passive: true });
-
-  // Hintergrund-Scroll sperren, solange das Sheet offen ist.
-  const prevOverflow = document.body.style.overflow;
-  root.dataset.prevOverflow = prevOverflow || "";
-  document.body.style.overflow = "hidden";
-
-  // Schließen-Auslöser (X, Backdrop).
-  root.querySelectorAll("[data-vsheet-close]").forEach((el) => {
-    el.addEventListener("click", () => closeVorgangSheet());
-  });
-  root.querySelectorAll('[data-view="helmut"]').forEach((el) => {
-    el.addEventListener("click", () => {
-      vsheetTeardown();
-      currentView = "helmut";
-      render();
-      window.scrollTo({ top: 0, behavior: "auto" });
-    });
-  });
-
-  // ── Ghost-Click-Schutz (behebt „Sheet öffnet und schließt sofort") ────────
-  // Der Tap, der das Sheet öffnet, endet mit pointerup auf der KARTE; direkt
-  // danach feuert der Browser (auf Touch als verzögertes Kompat-Event) genau
-  // EINEN click an derselben Bildschirmstelle. Da das bildschirmfüllende Backdrop
-  // nun über der Tap-Stelle liegt, träfe dieser eine Klick das Backdrop und würde
-  // das gerade geöffnete Sheet SOFORT wieder schließen. Wir fangen exakt diesen
-  // einen nachfolgenden Klick in der CAPTURE-Phase ab (läuft vor dem Backdrop-
-  // Handler) und lösen den Fänger danach wieder — spätere, bewusste Backdrop-
-  // Klicks (neue Geste) schließen wie vorgesehen.
-  if (!viaClick) {
-    let ghostTimer = 0;
-    const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); releaseGuard(); };
-    const releaseGuard = () => {
-      if (ghostTimer) { window.clearTimeout(ghostTimer); ghostTimer = 0; }
-      document.removeEventListener("click", swallow, true);
-      vsheetGhostGuard = null;
-    };
-    document.addEventListener("click", swallow, true);
-    ghostTimer = window.setTimeout(releaseGuard, 700); // falls doch kein Klick folgt
-    vsheetGhostGuard = releaseGuard;
-  }
-
-  // Escape + einfacher Fokus-Trap (Tab bleibt im Sheet).
-  vsheetKeyHandler = (e) => {
-    if (e.key === "Escape") { e.preventDefault(); closeVorgangSheet(); return; }
-    if (e.key === "Tab") vsheetTrapFocus(e, sheet);
-  };
-  document.addEventListener("keydown", vsheetKeyHandler);
-
-  // Snap-Geometrie nach dem ersten Layout messen und Drag verdrahten.
-  const setup = () => {
-    const H = window.innerHeight || document.documentElement.clientHeight || 800;
-    const sheetH = sheet.getBoundingClientRect().height || Math.round(H * 0.92);
-    // Standard-Öffnungshöhe: hoch & dominant (~83 % der Bildschirmhöhe) — der
-    // Nutzer tippt bewusst und will sofort lesen. Per Ziehen weiter bis Vollbild
-    // (expanded = 0), per Wisch nach unten / X schließen.
-    const collapsed = Math.max(0, Math.round(sheetH - H * 0.83)); // ~83 % sichtbar
-    const geom = { H, sheetH, collapsed, expanded: 0, current: collapsed };
-    vsheetInstallDrag(root, sheet, scroller, geom);
-    // Einfahren: von unten (offscreen) auf die eingeklappte Position.
-    if (vsheetReduceMotion()) {
-      vsheetApplyY(sheet, geom.collapsed); geom.current = geom.collapsed;
-      root.classList.add("open");
-    } else {
-      vsheetApplyY(sheet, sheetH); // Startposition unten
-      // Reflow erzwingen, damit die Transition zur Zielposition greift.
-      void sheet.getBoundingClientRect().height;
-      requestAnimationFrame(() => {
-        root.classList.add("open");
-        sheet.classList.add("vsheet-anim");
-        vsheetApplyY(sheet, geom.collapsed);
-        geom.current = geom.collapsed;
-      });
-    }
-  };
-  requestAnimationFrame(setup);
-
-  // Fokus in den Dialog selbst (nicht auf das X) — Fokus liegt auf dem Inhalt,
-  // kein prominenter Fokusring auf der Schließen-Schaltfläche. Der Fokus-Trap
-  // (Tab) und Escape bleiben aktiv.
-  requestAnimationFrame(() => {
-    if (sheet) { try { sheet.focus({ preventScroll: true }); } catch (_) { sheet.focus(); } }
-  });
-}
-
-// Setzt die vertikale Verschiebung des Sheets (Snap/Drag).
-function vsheetApplyY(sheet, y) {
-  sheet.style.transform = `translateY(${Math.round(y)}px)`;
-}
-
-// Verdrahtet Drag/Swipe: Griff und (bei ScrollTop 0) das Sheet lassen sich
-// ziehen; Loslassen snappt zur nächsten Rastung oder schließt (Wisch nach unten).
-function vsheetInstallDrag(root, sheet, scroller, geom) {
-  let active = false;       // Drag aktiv (Pointer erfasst)
-  let decided = false;      // Richtung entschieden (Drag vs. Scroll)
-  let startY = 0, startT = 0, lastY = 0, lastTime = 0, velocity = 0;
-  let fromGrip = false;
-
-  const onDown = (e) => {
-    if (e.button != null && e.button !== 0) return;
-    const grip = e.target.closest("[data-vsheet-grip]");
-    fromGrip = Boolean(grip);
-    active = true; decided = fromGrip;
-    startY = e.clientY; startT = geom.current;
-    lastY = e.clientY; lastTime = Date.now(); velocity = 0;
-    if (fromGrip) {
-      sheet.classList.remove("vsheet-anim");
-      try { sheet.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-    }
-  };
-
-  const onMove = (e) => {
-    if (!active) return;
-    const dy = e.clientY - startY;
-    if (!decided) {
-      const canDragDown = dy > 4 && scroller.scrollTop <= 0;
-      const canDragUp = dy < -4 && geom.current > 1 && scroller.scrollTop <= 0;
-      if (canDragDown || canDragUp) {
-        decided = true;
-        sheet.classList.remove("vsheet-anim");
-        try { sheet.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-      } else if (Math.abs(dy) > 4) {
-        // Vertikaler Scroll im Inhalt -> kein Drag.
-        active = false;
-        return;
-      } else {
-        return;
-      }
-    }
-    // Position aktualisieren (nicht über die eingefahrene Kante hinaus nach oben).
-    let y = startT + dy;
-    if (y < geom.expanded) y = geom.expanded;
-    if (y > geom.sheetH) y = geom.sheetH;
-    geom.current = y;
-    vsheetApplyY(sheet, y);
-    const now = Date.now();
-    const dt = now - lastTime;
-    if (dt > 0) velocity = (e.clientY - lastY) / dt; // px/ms, positiv = nach unten
-    lastY = e.clientY; lastTime = now;
-    if (e.cancelable) e.preventDefault();
-  };
-
-  const onUp = (e) => {
-    if (!active) return;
-    active = false;
-    try { sheet.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-    if (!decided) return;
-    decided = false;
-    sheet.classList.add("vsheet-anim");
-    const y = geom.current;
-    const flungDown = velocity > 0.8;
-    const flungUp = velocity < -0.8;
-    // Schließen: weit unter die Rastung gezogen oder kräftig nach unten gewischt.
-    if ((y > geom.collapsed + geom.H * 0.12) || (flungDown && y > geom.collapsed - 4)) {
-      closeVorgangSheet();
-      return;
-    }
-    // Sonst zur nächsten Rastung snappen (Wischrichtung hat Vorrang).
-    let target;
-    if (flungUp) target = geom.expanded;
-    else if (flungDown) target = geom.collapsed;
-    else target = (y < geom.collapsed / 2) ? geom.expanded : geom.collapsed;
-    geom.current = target;
-    vsheetApplyY(sheet, target);
-  };
-
-  sheet.addEventListener("pointerdown", onDown);
-  sheet.addEventListener("pointermove", onMove);
-  sheet.addEventListener("pointerup", onUp);
-  sheet.addEventListener("pointercancel", onUp);
-  // Referenzen für sauberes Entfernen merken.
-  root._vsheetDrag = { sheet, onDown, onMove, onUp };
-}
-
-// Hält den Tastaturfokus innerhalb des Sheets (einfacher Trap für Tab/Shift+Tab).
-function vsheetTrapFocus(e, sheet) {
-  const focusables = sheet.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
-  if (!focusables.length) return;
-  const first = focusables[0];
-  const last = focusables[focusables.length - 1];
-  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-}
-
-// Schließt das Sheet mit Ausfahr-Animation (oder sofort bei reduzierter Bewegung).
-function closeVorgangSheet(instant) {
-  const root = vsheetEl;
-  if (!root) return;
-  const sheet = root.querySelector(".vsheet");
-  const finish = () => vsheetTeardown();
-  if (instant || vsheetReduceMotion() || !sheet) { finish(); return; }
-  sheet.classList.add("vsheet-anim");
-  root.classList.remove("open");
-  const H = window.innerHeight || 800;
-  vsheetApplyY(sheet, H);
-  let done = false;
-  const onEnd = () => { if (done) return; done = true; finish(); };
-  sheet.addEventListener("transitionend", onEnd, { once: true });
-  window.setTimeout(onEnd, 360); // Fallback, falls transitionend ausbleibt
-}
-
-// Entfernt das Overlay vollständig und stellt Fokus/Scroll wieder her.
-function vsheetTeardown() {
-  const root = vsheetEl;
-  if (!root) return;
-  vsheetEl = null;
-  if (vsheetKeyHandler) { document.removeEventListener("keydown", vsheetKeyHandler); vsheetKeyHandler = null; }
-  if (vsheetGhostGuard) { vsheetGhostGuard(); vsheetGhostGuard = null; }
-  const d = root._vsheetDrag;
-  if (d && d.sheet) {
-    d.sheet.removeEventListener("pointerdown", d.onDown);
-    d.sheet.removeEventListener("pointermove", d.onMove);
-    d.sheet.removeEventListener("pointerup", d.onUp);
-    d.sheet.removeEventListener("pointercancel", d.onUp);
-  }
-  document.body.style.overflow = root.dataset.prevOverflow || "";
-  if (root.parentNode) root.parentNode.removeChild(root);
-  const back = vsheetLastFocus;
-  vsheetLastFocus = null;
-  if (back && typeof back.focus === "function" && document.contains(back)) {
-    try { back.focus({ preventScroll: true }); } catch (_) { back.focus(); }
-  }
-}
-
 function lageStarIcon() {
   return `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4" fill="currentColor"/></svg>`;
 }
@@ -6441,26 +5949,6 @@ async function loadParliament() {
   }
 }
 
-async function assessParliamentItem(id) {
-  const context = privateAccessContext();
-  if (!privateAccessIsCurrent(context)) return;
-  const item = parliamentItems.find((entry) => entry.id === id);
-  if (!item || parliamentAssessments[id]) return;
-  parliamentAssessments[id] = { loading: true };
-  render();
-  try {
-    const res = await apiSend("POST", `/api/parliament/assess?${apiScopeQuery()}`, {
-      type: item.type, title: item.title, urheber: item.urheber, date: item.date
-    });
-    if (!privateAccessIsCurrent(context)) return;
-    parliamentAssessments[id] = res.ok && res.json ? res.json : null;
-  } catch (error) {
-    if (privateAccessIsCurrent(context)) parliamentAssessments[id] = null;
-  }
-  if (privateAccessIsCurrent(context)) render();
-}
-
-
 function renderFeedbackActions(decision) {
   if (!decision?.id) return "";
   const feedbackState = decision.feedback || (decision.status === "ignored" ? "ignored" : decision.status === "snoozed" ? "snoozed" : decision.status === "done" ? "done" : decision.status === "relevant" ? "marked_relevant" : "");
@@ -6496,11 +5984,7 @@ function renderHelmutThinkingView() {
 }
 
 // --- Helmut-Referent: Icons (inline SVG, currentColor -> Status-Tokens) ---------
-const HELMUT_ICON_EYE = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
-const HELMUT_ICON_STAR = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m12 3 2.6 5.6 6 .6-4.5 4 1.3 6L12 16.9 6.6 19.2l1.3-6L3.4 9.2l6-.6z"/></svg>`;
 const HELMUT_ICON_CLOCK = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`;
-const HELMUT_ICON_SPARK = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8z"/></svg>`;
-const HELMUT_ICON_X = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
 const HELMUT_ICON_DOC = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg>`;
 const HELMUT_ICON_LIST = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 4h6a1 1 0 0 1 1 1v0a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v0a1 1 0 0 1 1-1z"/><path d="M8 5H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/><path d="M9 11h6M9 15h4"/></svg>`;
 const HELMUT_ICON_CHAT = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l.9-4.4A8 8 0 1 1 21 12z"/></svg>`;
@@ -7180,171 +6664,13 @@ function renderHstandStateCard(state, kind) {
     </section>`;
 }
 
-const HELMUT_BUCKET_LABEL = { handeln: "Handeln", beobachten: "Beobachten", ignorieren: "Ignorieren" };
-
-// Priorität -> die drei Referent-Kategorien der Zielvision.
-function helmutStatusBucket(priorityType) {
-  if (priorityType === "ignore") return "ignorieren";
-  if (priorityType === "watch" || priorityType === "chance") return "beobachten";
-  return "handeln"; // risk, action
-}
-
-function helmutDeckWhy(card) {
-  return polishReferentText(card.whyItMatters || card.personalRelevanceExplanation || "") || "";
-}
-
-function helmutDeckRisk(card) {
-  return polishReferentText(card.risk || card.inaction || card.consequenceIfIgnored || "") || "";
-}
-
-function helmutDeckTime(card) {
-  const raw = String(card.estimatedTime || "").replace(/\s*Min\.?$/i, "").trim();
-  if (!raw || /undefined|null|NaN/i.test(raw)) return "";
-  return `Ca. ${raw} Minuten`;
-}
-
-// Vertrauensscore in Prozent, nur wenn belastbare Daten vorliegen (sonst null).
-function helmutConfidencePercent(card) {
-  const raw = Number(card.finalScore ?? card.totalScore ?? card.relevanceScore);
-  if (Number.isFinite(raw) && raw > 0) return Math.max(1, Math.min(100, Math.round(raw)));
-  const word = String(card.confidence || "").toLowerCase();
-  if (word === "high" || word === "hoch") return 85;
-  if (word === "medium" || word === "mittel") return 65;
-  if (word === "low" || word === "niedrig") return 45;
-  return null;
-}
-
 function helmutNowHHMM() {
   const now = new Date();
   return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 
-// Drei große runde Action-Buttons. Entscheidung NUR hierüber (nie per Swipe).
-function renderDeckActions(card) {
-  const id = escapeAttribute(card.id);
-  return `
-    <div class="helmut-deck-actions" role="group" aria-label="Entscheidung treffen">
-      <button class="helmut-action-btn ignore" type="button" data-deck-decide="${id}" data-deck-action="ignore">
-        <span class="helmut-action-ico" aria-hidden="true">${HELMUT_ICON_X}</span>
-        <span class="helmut-action-label">Ignorieren</span>
-      </button>
-      <button class="helmut-action-btn draft" type="button" data-deck-decide="${id}" data-deck-action="draft">
-        <span class="helmut-action-ico" aria-hidden="true">${HELMUT_ICON_DOC}</span>
-        <span class="helmut-action-label">Entwurf<br>erstellen</span>
-      </button>
-      <button class="helmut-action-btn watch" type="button" data-deck-decide="${id}" data-deck-action="watch">
-        <span class="helmut-action-ico" aria-hidden="true">${HELMUT_ICON_EYE}</span>
-        <span class="helmut-action-label">Beobachten</span>
-      </button>
-    </div>`;
-}
-
-// Weitere Briefings: ALLE übrigen (helmutBriefings ohne Deck) als kompakte Zeilen.
-// Jede Zeile öffnet via data-detail die volle Empfehlung (Quelle/Zeit/Öffnen).
-// Ruhiger Premium-Highlight: dezenter Ring + Glow + sanfte Aufhellung, danach
-// automatisch zurück. Kein Blinken. Rein über CSS-Animation (transform/box-shadow).
-function helmutScrollHighlight(el) {
-  if (!el) return;
-  try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch { el.scrollIntoView(); }
-  el.classList.remove("helmut-highlight");
-  void el.offsetWidth; // Reflow erzwingen -> Animation startet neu
-  el.classList.add("helmut-highlight");
-  window.setTimeout(() => el.classList.remove("helmut-highlight"), 2100);
-}
-
-// Springt zum ersten Element des Buckets: bevorzugt die Deck-Karte (Karussell auf
-// den Index setzen), sonst die passende Zeile in „Weitere Briefings".
-function helmutJumpToBucket(bucket) {
-  const deckIdx = helmutDeck.findIndex((d) => helmutStatusBucket(d.priorityType || "watch") === bucket);
-  if (deckIdx >= 0) {
-    helmutCarouselIndex = deckIdx;
-    patchCarousel(); // bindet den Teilbaum selbst — kein globales Re-Bind
-    window.requestAnimationFrame(() => {
-      const wrap = app.querySelector("#helmutCarousel");
-      helmutScrollHighlight((wrap && wrap.querySelector(".helmut-deck-card")) || wrap);
-    });
-    return;
-  }
-  const deckIds = new Set(helmutDeck.map((d) => d.id));
-  const rest = helmutBriefings.filter((d) => !deckIds.has(d.id));
-  const restIdx = rest.findIndex((d) => helmutStatusBucket(d.priorityType || "watch") === bucket);
-  if (restIdx < 0) return;
-  const rows = app.querySelectorAll(".helmut-list .helmut-list-row");
-  const row = rows[restIdx];
-  if (row) helmutScrollHighlight(row);
-}
-
-// Das Deck ist das kuratierte Fokus-Set (helmutDeck). Kategorie-Filter der alten
-// Carousel-Ansicht entfällt bewusst — die Zielvision hat keine Filter-Chips.
-function filteredCarouselItems() {
-  return helmutDeck;
-}
-
-// Eine große Entscheidungs-Card im Fokus. Swipe/Pfeile blättern nur; entschieden
-// wird ausschließlich über die drei Buttons (data-deck-decide).
-function renderCarouselInner() {
-  const items = filteredCarouselItems();
-  if (!items.length) return "";
-  const safeIndex = Math.min(helmutCarouselIndex, Math.max(0, items.length - 1));
-  const card = items[safeIndex];
-  const bucket = helmutStatusBucket(card.priorityType || "watch");
-  const why = uiSieText(helmutDeckWhy(card));
-  const risk = uiSieText(helmutDeckRisk(card));
-  const time = helmutDeckTime(card);
-  const pct = helmutConfidencePercent(card);
-  const subtitle = card.summary && card.summary !== why ? compactText(card.summary, 80) : "";
-  const leaving = helmutDeckLeavingId === card.id ? " is-leaving" : "";
-  const dots = items.length > 1 ? `
-    <div class="helmut-carousel-dots" aria-hidden="true">
-      ${items.map((_, i) => `<span class="helmut-carousel-dot ${i === safeIndex ? "active" : ""}"></span>`).join("")}
-    </div>` : "";
-  const nav = items.length > 1 ? `
-    <div class="helmut-carousel-nav">
-      <button class="helmut-carousel-arrow" type="button" data-carousel-prev ${safeIndex === 0 ? "disabled" : ""} aria-label="Vorheriges Thema">←</button>
-      <button class="helmut-carousel-arrow" type="button" data-carousel-next ${safeIndex === items.length - 1 ? "disabled" : ""} aria-label="Nächstes Thema">→</button>
-    </div>` : "";
-  return `
-    <div class="helmut-deck-track" data-carousel-touch>
-      <article class="helmut-deck-card ${escapeAttribute(bucket)}${leaving}">
-        <div class="helmut-deck-card-head">
-          <span class="helmut-deck-progress">${safeIndex + 1} von ${items.length}</span>
-          <span class="helmut-deck-badge ${escapeAttribute(bucket)}">${escapeHtml(HELMUT_BUCKET_LABEL[bucket])}</span>
-          <button class="helmut-deck-star" type="button" data-detail="${escapeAttribute(card.id)}" aria-label="Empfehlung öffnen">${HELMUT_ICON_STAR}</button>
-        </div>
-        <h3 class="helmut-deck-title">${escapeHtml(card.title || "Thema")}</h3>
-        ${subtitle ? `<p class="helmut-deck-subtitle">${escapeHtml(subtitle)}</p>` : ""}
-        <dl class="helmut-deck-bullets">
-          ${why ? `<div><dt><span class="helmut-bullet-ico">${HELMUT_ICON_STAR}</span>Warum betrifft Sie das?</dt><dd>${escapeHtml(why)}</dd></div>` : ""}
-          ${risk ? `<div><dt><span class="helmut-bullet-ico">${HELMUT_ICON_STAR}</span>Risiko bei Nichtreaktion</dt><dd>${escapeHtml(risk)}</dd></div>` : ""}
-          ${time ? `<div class="helmut-deck-line"><dt><span class="helmut-bullet-ico">${HELMUT_ICON_CLOCK}</span>Zeitaufwand</dt><dd>${escapeHtml(time)}</dd></div>` : ""}
-          ${pct != null ? `<div class="helmut-deck-line helmut-deck-score"><dt><span class="helmut-bullet-ico">${HELMUT_ICON_SPARK}</span>Vertrauensscore</dt><dd><span class="helmut-score-bar"><span class="helmut-score-fill" style="width:${pct}%"></span></span><span class="helmut-score-val">${pct} %</span></dd></div>` : ""}
-        </dl>
-        ${renderDeckActions(card)}
-      </article>
-    </div>
-    <p class="helmut-deck-hint">Wischen Sie nach links, um sich in Ruhe das nächste Thema anzusehen.</p>
-    ${dots}
-    ${nav}`;
-}
-
-function patchCarousel() {
-  const wrap = app.querySelector("#helmutCarousel");
-  if (!wrap) return;
-  wrap.innerHTML = renderCarouselInner();
-  // NUR den ersetzten Teilbaum binden. Ein globales bindActions() nach einem
-  // Teil-Patch würde allen NICHT ersetzten Elementen (Burger-Menü, Navigation,
-  // Aufklapper, Feedback) bei jeder Karussell-Interaktion einen weiteren
-  // Listener anhängen — Aktionen feuerten dann doppelt/n-fach (Audit-Fix 2026-07).
-  // bindDeckDecide gehört dazu: die drei Entscheidungs-Buttons liegen IM
-  // ersetzten Teilbaum und wären sonst nach der ersten Interaktion tot.
-  bindCarousel(wrap);
-  bindDetailOpen(wrap);
-  bindDeckDecide(wrap);
-}
-
-// Öffnet die Detailansicht einer Entscheidung. Gescopt bindbar, damit Teil-Patches
-// (patchCarousel) nur ihre eigenen neuen Knoten binden und render()/bindActions()
-// weiterhin den Gesamtbaum abdeckt.
+// Öffnet die Detailansicht einer Entscheidung. Gescopt bindbar; render()/bindActions()
+// deckt den Gesamtbaum ab.
 function bindDetailOpen(root) {
   (root || app).querySelectorAll("[data-detail]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -7360,310 +6686,11 @@ function bindDetailOpen(root) {
   });
 }
 
-// Gescopt bindbar (wie bindDetailOpen): patchCarousel ersetzt den Karussell-
-// Teilbaum INKLUSIVE der drei Entscheidungs-Buttons — ohne Re-Bind im neuen
-// Teilbaum wären die Buttons nach der ersten Filter-/Pfeil-/Swipe-Interaktion
-// tot (Review-Befund zur Doppelbindungs-Härtung aus Sprint 1).
-function bindDeckDecide(root) {
-  (root || app).querySelectorAll("[data-deck-decide]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const id = button.dataset.deckDecide;
-      const action = button.dataset.deckAction || "watch";
-      const card = helmutDeck.find((entry) => entry.id === id);
-      if (!card || helmutDeckLeavingId) return;
-      const labelMap = { ignore: "Ignoriert", draft: "Entwurf erstellen", watch: "Beobachten" };
-      const logMap = { ignore: "ignored", draft: "draft", watch: "watch" };
-      if (action === "draft" && !previewMode) {
-        fetchWithTimeout(`/api/tasks?${apiScopeQuery()}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: card.title,
-            description: compactText(chiefRecommendationText(card), 220),
-            priority: "high",
-            assignee: "Büro",
-            status: "open"
-          })
-        }).then((res) => (res && res.ok ? res.json() : null))
-          .then((data) => { if (data && data.task) tasks = [data.task, ...tasks]; })
-          .catch(() => {});
-      }
-      card.status = action === "ignore" ? "ignored" : action === "draft" ? "drafting" : "watching";
-      if (!helmutDecidedIds.has(id)) { helmutDecidedIds.add(id); helmutDecisionsMade += 1; }
-      helmutLastDecision = { title: card.title, actionLabel: labelMap[action] || "Beobachten", time: helmutNowHHMM() };
-      logDecisionInteraction(logMap[action] || "watch", card);
-      helmutDeckLeavingId = id;
-      patchCarousel();
-      window.setTimeout(() => {
-        helmutDeckLeavingId = "";
-        helmutCarouselIndex = Math.min(Math.max(0, helmutDeck.length - 1), helmutCarouselIndex + 1);
-        render();
-      }, 280);
-    });
-  });
-}
-
-function bindCarousel(root) {
-  root = root || app.querySelector("#helmutCarousel");
-  if (!root) return;
-
-  root.querySelectorAll("[data-carousel-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      helmutCarouselFilter = btn.dataset.carouselFilter;
-      helmutCarouselIndex = 0;
-      patchCarousel(); // bindet den Teilbaum selbst — kein globales Re-Bind
-    });
-  });
-
-  const prevBtn = root.querySelector("[data-carousel-prev]");
-  const nextBtn = root.querySelector("[data-carousel-next]");
-  const items = filteredCarouselItems();
-
-  if (prevBtn) {
-    prevBtn.addEventListener("click", () => {
-      helmutCarouselIndex = Math.max(0, helmutCarouselIndex - 1);
-      patchCarousel(); // bindet den Teilbaum selbst — kein globales Re-Bind
-    });
-  }
-  if (nextBtn) {
-    nextBtn.addEventListener("click", () => {
-      helmutCarouselIndex = Math.min(items.length - 1, helmutCarouselIndex + 1);
-      patchCarousel(); // bindet den Teilbaum selbst — kein globales Re-Bind
-    });
-  }
-
-  const track = root.querySelector("[data-carousel-touch]");
-  if (track) {
-    let touchStartX = 0;
-    track.addEventListener("touchstart", (e) => { touchStartX = e.touches[0].clientX; }, { passive: true });
-    track.addEventListener("touchend", (e) => {
-      const dx = e.changedTouches[0].clientX - touchStartX;
-      if (Math.abs(dx) < 40) return;
-      const count = filteredCarouselItems().length;
-      if (dx < 0) helmutCarouselIndex = Math.min(count - 1, helmutCarouselIndex + 1);
-      else helmutCarouselIndex = Math.max(0, helmutCarouselIndex - 1);
-      patchCarousel(); // bindet den Teilbaum selbst — kein globales Re-Bind
-    }, { passive: true });
-  }
-}
-
 function compactText(value, maxLength = 140) {
   const text = twoSentenceSummary(value || "").replace(/\s+/g, " ").trim();
   if (text.length <= maxLength) return text;
   const sliced = text.slice(0, maxLength - 1).replace(/\s+\S*$/, "");
   return `${sliced || text.slice(0, maxLength - 1)}...`;
-}
-
-function meetingPreparations() {
-  // Nur ECHTE Termine aus dem Mandatsprofil. Keine erfundenen Fallback-Termine:
-  // ist nichts hinterlegt, bleibt die Liste leer und der Render zeigt den
-  // Empty-State ("Noch keine Termine im Mandatsprofil.").
-  return asTextList(profile?.upcomingAppointments)
-    .map(parseAppointmentText)
-    .filter(isRelevantMeetingDate)
-    .map((meeting, index) => prepareMeeting(meeting, index))
-    .sort((a, b) => new Date(a.datum || 0) - new Date(b.datum || 0));
-}
-
-function isRelevantMeetingDate(meeting) {
-  const date = new Date(meeting?.datum || "");
-  if (Number.isNaN(date.getTime())) return true;
-  return date.getTime() >= Date.now() - 12 * 60 * 60 * 1000;
-}
-
-function parseAppointmentText(value, index = 0) {
-  const text = String(value || "").trim();
-  const parts = text.split(/\s*[|;]\s*/).filter(Boolean);
-  return {
-    id: `meeting-profile-${index}-${slugify(text).slice(0, 36)}`,
-    terminTitel: parts[0] || text || "Politischer Termin",
-    datum: parts[1] || nextWeekdayIso(index + 1),
-    uhrzeit: parts[2] || "10:00",
-    teilnehmer: parts[3] || "",
-    organisation: parts[4] || "",
-    thema: parts[5] || parts[0] || text,
-    notizenVomBüro: parts.slice(6).join(" · ")
-  };
-}
-
-function prepareMeeting(input, index = 0) {
-  const topic = input.thema || input.terminTitel || "den Termin";
-  const sourceDecision = decisions.find((decision) => textHasTopic(decision, topic)) || decisions[0] || {};
-  const context = sourceDecision.title ? `Aktuelle Lage: ${sourceDecision.title}. ${sourceDecision.summary || ""}` : "Aktuelle Lage aus Mandatsprofil und laufenden Quellen prüfen.";
-  const committee = profile?.committee || profile?.committees?.[0] || "Arbeit und Soziales";
-  const coreLine = meetingCoreLine(input, sourceDecision);
-  return {
-    ...input,
-    id: input.id || `meeting-${index}-${slugify(input.terminTitel || topic)}`,
-    kurzbriefing: `Dieser Termin ist relevant, weil er direkt an Ihren Ausschuss ${committee} und Ihre Schwerpunkte ${topProfileTopicsForView().slice(0, 3).join(", ")} anschließt.`,
-    kernlinie: coreLine,
-    entscheidungsfrage: meetingDecisionQuestion(input, sourceDecision),
-    politischerKontext: context,
-    aktuelleLage: context,
-    relevantDecision: sourceDecision?.title ? sourceDecision : null,
-    moeglicheInteressenDerGegenseite: opponentInterestForMeeting(input),
-    empfohleneGespraechspunkte: meetingTalkingPoints(input, sourceDecision),
-    kritischeFragen: meetingCriticalQuestions(input, sourceDecision),
-    chancen: meetingChances(input, sourceDecision),
-    risiken: meetingRisks(input, sourceDecision),
-    moeglicheAnschlussaktion: `Nach dem Termin kurze Linie festhalten: Was können Sie öffentlich aufgreifen, was geht ans Büro, was bleibt intern?`,
-    optionalRedeentwurf: `Redeimpuls: Gute Arbeit und soziale Sicherheit müssen im Alltag der Menschen ankommen. Genau daran messen wir politische Vorhaben.`,
-    optionalSocialStatement: `${topic}: Entscheidend ist, dass soziale Politik konkret wirkt - bei Arbeit, Sicherheit und Respekt im Alltag.`,
-    optionalPressezitat: coreLine
-  };
-}
-
-function meetingDraftText(meeting, type = "briefing") {
-  if (type === "line") {
-    return [
-      `Kernlinie für ${meeting.terminTitel}`,
-      "",
-      meeting.kernlinie,
-      "",
-      "Warum diese Linie:",
-      `- ${meeting.kurzbriefing}`,
-      `- ${meeting.entscheidungsfrage}`,
-      "",
-      "Nächster Schritt:",
-      meeting.moeglicheAnschlussaktion
-    ].join("\n");
-  }
-  if (type === "questions") {
-    return [
-      `Fragen für ${meeting.terminTitel}`,
-      "",
-      ...meeting.kritischeFragen.map((question) => `- ${question}`),
-      "",
-      `Ziel: ${meeting.moeglicheAnschlussaktion}`
-    ].join("\n");
-  }
-  if (type === "speech") {
-    return [
-      `Redeimpuls für ${meeting.terminTitel}`,
-      "",
-      meeting.optionalRedeentwurf,
-      "",
-      "Gesprächspunkte:",
-      ...meeting.empfohleneGespraechspunkte.map((point) => `- ${point}`),
-      "",
-      `Pressefähige Linie: ${meeting.optionalPressezitat}`
-    ].join("\n");
-  }
-  return [
-    `Kurzbriefing: ${meeting.terminTitel}`,
-    "",
-    `Kernlinie: ${meeting.kernlinie}`,
-    "",
-    meeting.kurzbriefing,
-    "",
-    `Entscheidungsfrage: ${meeting.entscheidungsfrage}`,
-    "",
-    `Aktuelle Lage: ${meeting.politischerKontext}`,
-    "",
-    "Bitte im Termin klären:",
-    ...meeting.kritischeFragen.slice(0, 3).map((question) => `- ${question}`),
-    "",
-    "Politisch wichtig:",
-    `- Chance: ${meeting.chancen[0]}`,
-    `- Risiko: ${meeting.risiken[0]}`,
-    "",
-    `Anschlussaktion: ${meeting.moeglicheAnschlussaktion}`
-  ].join("\n");
-}
-
-function textHasTopic(decision, topic) {
-  const text = `${decision?.title || ""} ${decision?.summary || ""} ${decision?.whyItMatters || ""}`.toLowerCase();
-  return String(topic || "").toLowerCase().split(/\W+/).filter((part) => part.length > 4).some((part) => text.includes(part));
-}
-
-function meetingTalkingPoints(input, decision = {}) {
-  const topic = input.thema || input.terminTitel || "das Thema";
-  return [
-    `Welche konkrete Wirkung hat ${topic} für Beschäftigte und Menschen mit niedrigen Einkommen?`,
-    `Welche rote Linie sollten Sie bei Finanzierung, Kontrolle oder Umsetzung setzen?`,
-    decision.title ? `Aktuelle Quelle ansprechen: ${decision.title}.` : "Nach belastbaren Beispielen und Zahlen fragen."
-  ];
-}
-
-function meetingCoreLine(input, decision = {}) {
-  const topic = input.thema || input.terminTitel || "das Thema";
-  if (decision.title) {
-    return `Ihre Linie sollte sein: ${compactText(chiefRecommendationText(decision), 145)}`;
-  }
-  if (String(topic).toLowerCase().includes("tarif")) {
-    return "Tarifbindung muss im Alltag kontrollierbar und durchsetzbar sein, nicht nur als politisches Versprechen auftauchen.";
-  }
-  if (String(topic).toLowerCase().includes("rente")) {
-    return "Soziale Sicherheit im Alter darf nicht gegen Haushaltslogik ausgespielt werden.";
-  }
-  if (String(topic).toLowerCase().includes("bürgergeld") || String(topic).toLowerCase().includes("armut")) {
-    return "Die Debatte darf nicht bei Sanktionen stehen bleiben; entscheidend sind Beratung, gute Arbeit und Armutsvermeidung.";
-  }
-  return `Halte den Termin auf eine klare politische Linie: Was hilft konkret vielen Menschen, und wo muss die Bundesregierung liefern?`;
-}
-
-function meetingDecisionQuestion(input, decision = {}) {
-  const topic = input.thema || input.terminTitel || "das Thema";
-  if (decision.title) {
-    return `Müssen Sie aus dem Termin heraus zu "${decision.title}" öffentlich reagieren oder reicht eine interne Nachbereitung?`;
-  }
-  return `Entsteht aus ${topic} eine öffentliche Position, eine Ausschussfrage oder nur eine interne Notiz?`;
-}
-
-function meetingCriticalQuestions(input) {
-  const topic = input.thema || input.terminTitel || "das Thema";
-  return [
-    `Welche Zusage braucht ihr konkret von Politik zu ${topic}?`,
-    "Wo ist die Bundesregierung bisher zu unkonkret?",
-    "Welche Zahl oder welches Beispiel sollten Sie öffentlich nutzen?"
-  ];
-}
-
-function meetingChances(input, decision = {}) {
-  return [
-    decision.opportunity || "Sie können fachliche Nähe zeigen und eine konkrete soziale Forderung mitnehmen.",
-    "Der Termin kann Stoff für Statement, Ausschussfrage oder Büroauftrag liefern."
-  ];
-}
-
-function meetingRisks(input, decision = {}) {
-  return [
-    decision.inaction || "Ohne Vorbereitung bleibt der Termin freundlich, aber politisch nicht verwertbar.",
-    "Wenn keine Anschlussaktion entsteht, verpufft der Nutzen im Büroalltag."
-  ];
-}
-
-function opponentInterestForMeeting(input) {
-  const text = `${input.organisation || ""} ${input.thema || ""}`.toLowerCase();
-  if (text.includes("gewerkschaft")) return "Konkrete Zusagen zu Tarifbindung, Kontrollen und öffentlichem Druck.";
-  if (text.includes("sozial")) return "Sichtbarkeit für soziale Folgen und belastbare parlamentarische Nachfrage.";
-  if (text.includes("ausschuss")) return "Klare Fragen, die die Bundesregierung zur Umsetzung zwingen.";
-  return "Verlässliche Aufmerksamkeit, klare nächste Schritte und politische Anschlussfähigkeit.";
-}
-
-function nextWeekdayIso(offsetDays) {
-  const date = new Date();
-  date.setDate(date.getDate() + Number(offsetDays || 1));
-  return date.toISOString();
-}
-
-function slugify(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/ä/g, "ae")
-    .replace(/ö/g, "oe")
-    .replace(/ü/g, "ue")
-    .replace(/ß/g, "ss")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-}
-
-function chiefRecommendationText(decision) {
-  const action = polishReferentText(decision.action || decision.summary || "");
-  if (decision.priorityType === "watch") {
-    return `${action} Sie müssen nicht sofort groß veröffentlichen, aber Sie sollten heute sprechfähig sein.`;
-  }
-  return action;
 }
 
 // Explizite Teilrollen mit ihren eigenen Quellen; kein Primaerlink als
@@ -9233,14 +8260,6 @@ function topProfileTopicsForView() {
   return uniqueViewList([...prioritized, ...(profile?.focusTopics || [])]).slice(0, 8);
 }
 
-function asTextList(value) {
-  if (Array.isArray(value)) return value.map((entry) => String(entry || "").trim()).filter(Boolean);
-  return String(value || "")
-    .split(/\n|,/)
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-}
-
 function uniqueViewList(items) {
   const seen = new Set();
   return (items || []).filter((item) => {
@@ -10185,7 +9204,6 @@ function bindActions() {
       if (button.dataset.view !== currentView && !allowProfileEditorLeave()) return;
       officeFormatTarget = null;
       if (button.dataset.view === "office") { officeBriefingTarget = null; selectedOfficeDraft = null; }
-      if (vsheetEl) closeVorgangSheet(true); // Detail-Sheet bei Navigation schließen
       if (lageHistoryEntry()) writeLageHistory({ kind: "view", view: button.dataset.view, scrollTop: 0 });
       currentView = button.dataset.view;
       uiLageDetailOpen = false;
@@ -10230,99 +9248,6 @@ function bindActions() {
       } catch (error) {
         if (widget) widget.querySelectorAll(".feedback-chip").forEach((b) => { b.disabled = false; });
         showToast("Netzwerkfehler");
-      }
-    });
-  });
-
-  app.querySelectorAll("[data-assess-id]").forEach((button) => {
-    button.addEventListener("click", () => assessParliamentItem(button.dataset.assessId));
-  });
-
-  app.querySelectorAll("[data-collapse]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const id = button.dataset.collapse;
-      if (expandedSections.has(id)) expandedSections.delete(id);
-      else expandedSections.add(id);
-      render();
-    });
-  });
-
-  app.querySelectorAll("[data-lage-done]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const decision = decisions.find((entry) => entry.id === button.dataset.lageDone);
-      if (previewMode) { showToast("Vorschau: Rückmeldung nicht gespeichert"); return; }
-      button.disabled = true;
-      const saved = await logDecisionInteraction("done", decision);
-      button.disabled = false;
-      if (!saved) { showToast("Rückmeldung nicht gespeichert"); return; }
-      if (decision) { decision.status = "done"; decision.feedback = "done"; }
-      render();
-      showToast("Als erledigt gespeichert");
-    });
-  });
-
-  app.querySelectorAll("[data-lage-ignore]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const decision = decisions.find((entry) => entry.id === button.dataset.lageIgnore);
-      if (previewMode) { showToast("Vorschau: Rückmeldung nicht gespeichert"); return; }
-      button.disabled = true;
-      const saved = await logDecisionInteraction("ignored", decision);
-      button.disabled = false;
-      if (!saved) { showToast("Rückmeldung nicht gespeichert"); return; }
-      if (decision) { decision.status = "ignored"; decision.feedback = "ignored"; }
-      render();
-      showToast("Als nicht relevant gespeichert");
-    });
-  });
-
-  // Deck-Entscheidung: ausschließlich über die drei runden Buttons. Swipe entscheidet
-  // NIE (keine versehentlichen Entscheidungen). Ruhige Erledigen-Geste + Auto-Advance
-  // via patchCarousel (kein globales render bis zum State-Wechsel).
-  bindDeckDecide(app);
-
-  app.querySelectorAll("[data-helmut-howto-dismiss]").forEach((button) => {
-    button.addEventListener("click", () => {
-      try { localStorage.setItem("helmut:howtoSeen", "1"); } catch { /* Speicher gesperrt */ }
-      helmutHowtoForceOpen = false;
-      render();
-    });
-  });
-
-  app.querySelectorAll("[data-helmut-howto-show]").forEach((button) => {
-    button.addEventListener("click", () => {
-      helmutHowtoForceOpen = true;
-      render();
-    });
-  });
-
-  app.querySelectorAll("[data-helmut-jump]").forEach((button) => {
-    button.addEventListener("click", () => helmutJumpToBucket(button.dataset.helmutJump));
-  });
-
-  app.querySelectorAll("[data-lage-delegate]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const decision = decisions.find((entry) => entry.id === button.dataset.lageDelegate);
-      if (!decision || previewMode) { if (previewMode) showToast("Vorschau: nicht delegiert"); return; }
-      try {
-        const res = await fetchWithTimeout(`/api/tasks?${apiScopeQuery()}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: decision.title,
-            description: compactText(chiefRecommendationText(decision), 220),
-            priority: "high",
-            assignee: "Büro",
-            status: "open"
-          })
-        });
-        if (!res.ok) throw new Error("Delegation not confirmed");
-        const saved = await res.json();
-        if (!saved?.id) throw new Error("Saved task missing");
-        tasks = [saved, ...tasks.filter((t) => t.id !== saved.id)];
-        logDecisionInteraction("delegated", decision);
-        showToast("An Büro delegiert");
-      } catch (error) {
-        showToast("Konnte nicht delegiert werden");
       }
     });
   });
@@ -10508,9 +9433,6 @@ function bindActions() {
     });
   });
 
-  bindCarousel();
-  bindLageCarousel();
-
   app.querySelectorAll("[data-communication]").forEach((button) => {
     button.addEventListener("click", () => {
       selectedDecisionId = button.dataset.communication;
@@ -10518,18 +9440,6 @@ function bindActions() {
       communicationContextTitle = "";
       generatedStatement = selectedDecision().statement;
       generatedStatementSource = "";
-      currentView = "communication";
-      render();
-    });
-  });
-
-  app.querySelectorAll("[data-quick-communication]").forEach((button) => {
-    button.addEventListener("click", () => {
-      selectedDecisionId = button.dataset.quickCommunication;
-      selectedCommunicationChannel = button.dataset.quickChannel || recommendedInitialChannel(selectedDecision());
-      communicationContextTitle = "";
-      generatedStatement = channelFallbackStatement(selectedDecision(), selectedCommunicationChannel);
-      generatedStatementSource = "regel";
       currentView = "communication";
       render();
     });
@@ -10549,20 +9459,6 @@ function bindActions() {
       generatedStatement = button.dataset.variantText || generatedStatement;
       generatedStatementSource = "regel";
       showToast(`${button.dataset.useVariant || "Variante"} übernommen`);
-      render();
-    });
-  });
-
-  app.querySelectorAll("[data-meeting-brief], [data-meeting-speech], [data-meeting-questions], [data-meeting-line]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const meetingId = button.dataset.meetingBrief || button.dataset.meetingSpeech || button.dataset.meetingQuestions || button.dataset.meetingLine;
-      const meeting = meetingPreparations().find((entry) => entry.id === meetingId);
-      if (!meeting) return;
-      selectedDecisionId = decisions[0]?.id || "";
-      communicationContextTitle = meeting.terminTitel;
-      selectedCommunicationChannel = button.dataset.meetingSpeech || button.dataset.meetingLine ? "internal_line" : button.dataset.meetingQuestions ? "committee_question" : "press";
-      generatedStatement = meetingDraftText(meeting, button.dataset.meetingSpeech ? "speech" : button.dataset.meetingQuestions ? "questions" : button.dataset.meetingLine ? "line" : "briefing");
-      currentView = "communication";
       render();
     });
   });
@@ -10643,16 +9539,6 @@ function bindActions() {
     });
   });
 
-  app.querySelectorAll(".helmut-detail").forEach((detail) => {
-    detail.addEventListener("toggle", () => {
-      if (detail.open) {
-        app.querySelectorAll(".helmut-detail").forEach((other) => {
-          if (other !== detail) other.removeAttribute("open");
-        });
-      }
-    });
-  });
-
   app.querySelectorAll("[data-run-crawl]").forEach((button) => {
     button.addEventListener("click", async () => {
       if (previewMode) {
@@ -10673,51 +9559,6 @@ function bindActions() {
         button.disabled = false;
         button.textContent = originalText;
         showToast("Prüfung konnte nicht gestartet werden");
-        render();
-      }
-    });
-  });
-
-  app.querySelectorAll("[data-radar-search]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      if (previewMode) { showToast("Vorschau: kein Quellenlauf gestartet"); return; }
-      const originalText = button.textContent;
-      button.disabled = true;
-      button.textContent = "Prüft …";
-      try {
-        const response = await fetchWithTimeout(`/api/pipeline/run?${apiScopeQuery()}`);
-        if (!response.ok) throw new Error(`Search failed: ${response.status}`);
-        const result = await response.json();
-        button.textContent = result.ok === false ? "Prüfung nicht abgeschlossen." : result.skippedReason ? "Gerade erst geprüft – letzter Lauf gilt." : "Quellen geprüft.";
-        window.setTimeout(() => { button.disabled = false; button.textContent = originalText; }, 2600);
-        await loadBriefing();
-      } catch {
-        button.textContent = "Prüfung konnte nicht gestartet werden.";
-        window.setTimeout(() => { button.disabled = false; button.textContent = originalText; }, 2600);
-      }
-    });
-  });
-
-  app.querySelectorAll("[data-run-lage-check]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      if (previewMode) {
-        showToast("Vorschau: kein Lage-Check gestartet");
-        return;
-      }
-      const originalText = button.textContent;
-      button.disabled = true;
-      button.textContent = "Prüft...";
-      try {
-        const response = await fetchWithTimeout(`/api/lage/check?${apiScopeQuery()}`);
-        if (!response.ok) throw new Error(`Lage check failed: ${response.status}`);
-        const result = await response.json();
-        showToast(result.ok === false ? "Lage-Check nicht abgeschlossen – letzter Stand bleibt sichtbar" : result.skippedReason ? "Letzter Lage-Check wird genutzt" : result.status === "changed" ? "Neue Lage erkannt" : "Priorität stabil");
-        await loadBriefing();
-      } catch (error) {
-        console.error(error);
-        button.disabled = false;
-        button.textContent = originalText;
-        showToast("Lage-Check konnte nicht gestartet werden");
         render();
       }
     });
@@ -10848,20 +9689,6 @@ function bindActions() {
         generatedStatementSource = "fehler";
         showToast("KI nicht erreichbar — regelbasierter Entwurf eingesetzt");
       }
-      render();
-    });
-  });
-
-  app.querySelectorAll("[data-shorten]").forEach((button) => {
-    button.addEventListener("click", () => {
-      generatedStatement = shortenStatement(generatedStatement || selectedDecision().statement);
-      render();
-    });
-  });
-
-  app.querySelectorAll("[data-warmer]").forEach((button) => {
-    button.addEventListener("click", () => {
-      generatedStatement = `${selectedDecision().statement} Entscheidend ist, dass Politik hier nicht zuschaut, sondern gute Arbeit konkret durchsetzt.`;
       render();
     });
   });
