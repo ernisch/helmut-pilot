@@ -77,7 +77,7 @@ Sein gesamter erlaubter Anschluss:
 | `overview` | `GET /api/admin/overview` |
 | `budget` | `GET /api/admin/stats/budget-today` |
 | `customers` | `GET /api/admin/customers` |
-| `sources` | `GET /api/admin/sources-status` |
+| `sources` | `GET /api/admin/sources-status` (einfache Verwaltung: `?umfang=kern`, nur Zustand, Zähler, Störungen, Automatik) |
 | `runs` | `GET /api/admin/stats/process-runs?limit=20` |
 | `profile`, Kennung | `GET /api/admin/profile/:id` |
 
