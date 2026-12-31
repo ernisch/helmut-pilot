@@ -235,6 +235,15 @@ const abstandGeprueft = abrufe => abrufe.slice(1).forEach((a, i) => A(a.start - 
       const w = auftragswelt(); A.equal((await w.lauf(80000)).ausgang, "erledigt"); A.equal(w.quittungen[0].ergebnis.art, "teilweise");
     }));
   });
+  await test("Ein früher gelesener Beitrag, den die Ablage nicht bestätigt, macht den Abruf unvollständig", async () => {
+    const adressen = [0, 1, 2].map(i => pfad(9300000 + i)), u = i => BASIS + adressen[i];
+    await netz({ [FEED]: feed(adressen.map(p => [p, "Bericht"])), ...Object.fromEntries(adressen.map((_, i) => [u(i), seite(u(i))])) }, async ({ abrufe }) => leise(async () => {
+      const w = auftragswelt(); A.equal((await w.lauf(80000)).ausgang, "zurueckgestellt");
+      for (const [id, r] of w.ablage) if (r.url === u(0)) w.ablage.delete(id);
+      uhr += 120000; A.equal((await w.lauf(80000)).ausgang, "erledigt");
+      A.deepEqual(abrufe.map(a => a.url), [FEED, u(0), u(1), FEED, u(2)]); A.equal(w.quittungen[0].ergebnis.art, "teilweise");
+    }));
+  });
   await test("Quellenauftrag: jeder Lauf bleibt in Zeitgrenze und Abstand, holt den Rest später nach und verliert keinen Beitrag", async () => {
     const adressen = [...Array(10)].map((_, i) => pfad(9200000 + i, "2026_52_1", `bericht_${i}`)), u = i => BASIS + adressen[i];
     const seiten = { [FEED]: feed(adressen.map((p, i) => [p, "Bericht " + i])), ...Object.fromEntries(adressen.map((_, i) => [u(i), seite(u(i), { titel: "Bericht " + i })])) };
