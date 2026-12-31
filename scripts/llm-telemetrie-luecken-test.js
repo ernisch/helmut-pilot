@@ -101,8 +101,16 @@ check("B5 Der Aufbaufehler reicht das Originalobjekt NICHT weiter",
 // das die Anbieter-Ratengrenze schwaecht (der Retry ist ein zweiter echter
 // Provideraufruf). Der Pfad bleibt unveraendert — dieser Test haelt fest, dass
 // die Luecke bekannt und NICHT still geschlossen wurde.
+// Seit 13.11.2026 reicht der Fallback zusaetzlich den Modell-Slot durch. Der
+// Schutzgedanke gilt unveraendert: Reservierung bleibt gesetzt, kein `...options`,
+// kein `_anbieterGeprueft` (sonst zaehlt der zweite Provideraufruf nicht gegen die Rate).
+const fallbackAufrufe = [...aiQuelle.matchAll(/requestOpenAI\(prompt, FALLBACK_MODEL, meta, \{([^}]*)\}\)/g)].map((m) => m[1]);
 check("B6 Der 400er-Fallback bleibt unveraendert (bekannter offener Punkt, nur OpenAI-Weg)",
-  aiQuelle.includes("requestOpenAI(prompt, FALLBACK_MODEL, meta, { _budgetReserved: true })")
+  fallbackAufrufe.length === 1
+  && /(^|[\s,])_budgetReserved: true([\s,]|$)/.test(fallbackAufrufe[0])
+  && !/\.\.\./.test(fallbackAufrufe[0]) && !/_anbieterGeprueft/.test(fallbackAufrufe[0])
+  && fallbackAufrufe[0].split(",").map((teil) => teil.trim()).filter(Boolean)
+    .every((teil) => teil === "_budgetReserved: true" || teil === "[MODELL_SLOT]: options[MODELL_SLOT]")
   && aiQuelle.includes("BEWUSST UNVERAENDERT (Review 2026-09-02)"));
 
 // ── C · Keine Diagnose reicht einen rohen Fehlertext an den Client ──────────

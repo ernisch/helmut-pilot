@@ -147,18 +147,24 @@ async function main() {
 
   abschnitt("4 · Der echte Cron benutzt den sicheren Vertrag");
   {
-    const server = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
-    const block = server.slice(
-      server.indexOf("const planBudgetMs = Math.min(60000"),
-      server.indexOf("// WIEDERVORLAGE VOR DER ARBEIT", server.indexOf("const planBudgetMs = Math.min(60000"))
-    );
+    // Seit 23.11.2026 liegt der Planungsblock im Quellen-Warteschlangenlauf (vorher server.js).
+    const lauf = fs.readFileSync(path.join(ROOT, "lib/helmut/quellen-warteschlangenlauf.js"), "utf8");
+    const anfang = lauf.indexOf("const planBudgetMs = Math.min(60000");
+    const ende = lauf.indexOf("// Abbruch vor Manifest und Queue", anfang);
+    const block = anfang >= 0 && ende > anfang ? lauf.slice(anfang, ende) : "";
+    check("4.0 Der Planungsblock ist im Quellen-Warteschlangenlauf auffindbar", block.length > 0);
+    // Die Deadline ist absolut und doppelt begrenzt: Laufende minus Reserve und Planungsbudget.
     check("4.1 Der Cron reicht eine absolute Planungsdeadline ein",
-      /planeArbeit\(\{[\s\S]*planungsDeadlineMs:\s*Date\.now\(\) \+ planBudgetMs/.test(block));
+      /const plane = [^\n]*scalablePipeline\.planeArbeit;/.test(block)
+      && /await plane\(\{[\s\S]*planungsDeadlineMs:\s*Math\.min\([^\n]*,\s*Date\.now\(\) \+ planBudgetMs\)/.test(block));
     check("4.2 Um die Planung liegt kein Promise.race/withTimeout mehr",
-      !/withTimeout\s*\([\s\S]*planeArbeit/.test(block));
+      block.length > 0 && !/withTimeout\s*\(/.test(block) && !/Promise\.race\s*\(/.test(block));
+    // Das Ersatzergebnis des Fehlerfalls ohne Kommentarzeilen: es darf keinen Zaehler tragen.
+    const fehlerErgebnis = ((block.match(/\.catch\(\(error\) => \(\{([\s\S]*?)\}\)\)/) || [])[1] || "")
+      .split("\n").filter((zeile) => !/^\s*\/\//.test(zeile)).join("\n");
     check("4.3 Ein unerwarteter Planungsfehler erfindet keine Nullzaehler",
-      /zaehlerVollstaendig:\s*false/.test(block) && !/planung-fehler[\s\S]{0,240}geplant:\s*0/.test(block)
-      && !/planung-fehler[\s\S]{0,240}neu:\s*0/.test(block));
+      /grund:\s*"planung-fehler"/.test(fehlerErgebnis) && /zaehlerVollstaendig:\s*false/.test(fehlerErgebnis)
+      && !/\b(?:geplant|neu)\s*:/.test(fehlerErgebnis));
   }
 
   console.log(`\n${pass} PASS, ${fail} FAIL`);

@@ -43,14 +43,14 @@ check("3 klarer Landtag-Vorgang mit Ort -> 'land'", cls.deriveDecisionLevel({ he
 check("4 unbekannter Ort -> KEINE Geografie-Zuordnung (geography_id null, kein erfundener Treffer)", cls.resolveGeographies(["Atlantis", "Fantasiestadt"]).every((g) => g.geography_id === null));
 check("4 echter Ort Berlin -> geo-land-berlin", cls.resolveGeographies(["Berlin"]).some((g) => g.geography_id === "geo-land-berlin"));
 
-// 5) PAKETAKTIVIERUNG OHNE PROFIL -> nur 5 always_on-Kernwege plus die drei am
-//    01.12.2026 freigegebenen Partei-Direktfeeds, kein Paket aktiv
+// 5) PAKETAKTIVIERUNG OHNE PROFIL -> kein Paket aktiv; nach der Rechtesperre vom
+//    30.12.2026 (Bundestagswebsite und Partei-Direktfeeds nur mit Zustimmung) laufen
+//    nur noch Bundesregierung und DIP als dauerhaft aktive Kernwege.
 const none = pp.computeGlobalActivation({ ...base, profiles: [] });
-const FREIGEGEBENE_PARTEIWEGE = ["rp-partei-cdu-direkt-rss", "rp-partei-fdp-direkt-rss", "rp-partei-spd-direkt-rss"];
-check("5 kein Profil -> 0 Pakete technisch aktiv, nur 5 Kern- plus 3 freigegebene Partei-Abrufwege",
+check("5 kein Profil -> 0 Pakete technisch aktiv, nur die zwei Kernwege Bundesregierung und DIP",
   none.packageStatus.filter((p) => p.activation === "active").length === 0
-  && none.activePathCount === 8
-  && FREIGEGEBENE_PARTEIWEGE.every((id) => none.activePathIds.includes(id)));
+  && none.activePathCount === 2
+  && JSON.stringify([...none.activePathIds].sort()) === JSON.stringify(["rp-bundesregierung", "rp-dip"]));
 
 // 6) PROFIL OHNE PFLICHTPAKET -> requiredMissing, nicht vollstaendig aktiviert
 const ltNoBl = pp.resolveProfilePackages({ fullName: "x", party: "SPD", politische_ebene: "landtag", profileActive: true });

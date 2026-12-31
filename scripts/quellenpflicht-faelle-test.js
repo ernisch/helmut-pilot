@@ -102,7 +102,6 @@ function loadClient() {
     setSelectedOfficeDraft: (v) => { selectedOfficeDraft = v; },
     renderOfficeDetail: () => renderOfficeDraftDetail(),
     officeDraftSources: (d) => officeDraftSources(d),
-    draftSourceCount: (d) => draftSourceCount(d),
     radarTime: (v) => radarTime(v),
     officeSourceDateLabel: (v) => officeSourceDateLabel(v),
     formats: () => OFFICE_FORMATS
@@ -228,7 +227,6 @@ console.log("— Fall 3: doppelte Buero-Quellen —");
     primarySource: a, sources: [a, aSlash, aCase], sourceCount: 3 };
   const liste = api.officeDraftSources(decision);
   check("Buero: Primaerquelle + Slash-/Case-Dubletten -> genau EINE Quelle in der Liste", liste.length === 1);
-  check("Buero: Zaehler folgt der deduplizierten Liste (1)", api.draftSourceCount(decision) === 1);
 
   const formats = api.formats();
   api.setBriefing({ engine: "v3", generatedAt: iso(0) });
@@ -246,8 +244,10 @@ console.log("— Fall 3b: Zaehler folgt auch groesseren Quellenmengen —");
   const srcs = [mk(1), mk(2), mk(3)];
   const decision = { id: "dec-3", signalId: "sig-3", title: "Thema", decision: "Sofort reagieren",
     primarySource: srcs[0], sources: srcs, sourceCount: 3 };
-  check("Buero: drei unterschiedliche oeffnende Quellen -> Liste 3, Zaehler 3",
-    api.officeDraftSources(decision).length === 3 && api.draftSourceCount(decision) === 3);
+  api.setSelectedOfficeDraft({ decision, format: api.formats()[0], text: "Absatz.", provenance: "Regelbasiert erstellt" });
+  const html = api.renderOfficeDetail();
+  check("Buero: drei unterschiedliche oeffnende Quellen -> Liste 3, sichtbarer Zaehler 3",
+    api.officeDraftSources(decision).length === 3 && html.includes("Basiert auf 3 Quellen") && html.includes("Quellen (3)"));
   // Server-Kappung: der kompakte /api/app/start-Payload muss mindestens 5 Quellen je
   // Item durchlassen (Review-Befund: bei Kappung 2 konnte der Zaehler nie stimmen).
   const { compactBriefingPayload } = require("../lib/helmut/briefing-kompaktausgabe");

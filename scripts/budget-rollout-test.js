@@ -229,7 +229,7 @@ const cluster = { documents: [{ title: "Testdokument", url: "https://example.org
   //      gekapselt in try/catch (Telemetrie darf Lage nie brechen).
   const lageSource = fs.readFileSync(path.join(root, "lib/helmut/lage.js"), "utf8");
   check("E1 Lage protokolliert Budget-Skips (skipped-lage-narrativ, fail-safe gekapselt)",
-    /skipped-lage-narrativ/.test(lageSource) && /try \{ storage\.recordLlmUsage\(\{ callType: "skipped-lage-narrativ"/.test(lageSource));
+    /skipped-lage-narrativ/.test(lageSource) && /try \{ (?:await )?storage\.recordLlmUsage\(\{ callType: "skipped-lage-narrativ"/.test(lageSource));
 
   // ── F) Env wiederherstellen ─────────────────────────────────────────────────
   if (envSnapshot.limit === undefined) delete process.env.HELMUT_MAX_LLM_CALLS_PER_DAY;

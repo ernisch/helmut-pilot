@@ -387,10 +387,13 @@ const langsam = (ms, fn) => async (...args) => {
   {
     // Transportfehler wie bei leerer Antwort (JSON.parse('') wirft in ai.js).
     const { s, u } = await defekterLauf("leer", new SyntaxError("Unexpected end of JSON input"));
-    check("C3 leere Antwort am echten Pfad: skipped-error, Vorgang als failed geparkt, Dokumente verknuepft (Endzustand)",
+    // Seit 27.11.2026 (docs/betrieb/morgenreparatur-20261127.md): nach einem moeglichen
+    // Modellversand entsteht KEINE "kein Aufruf"-Meldung mehr; der Fachfehler steht im
+    // Ergebnis und im geparkten Vorgang.
+    check("C3 leere Antwort am echten Pfad: skipped-error, Vorgang als failed geparkt, Dokumente verknuepft (Endzustand), keine falsche Nicht-Aufruf-Meldung",
       (u.counts["skipped-error"] || 0) === 1 && (u.counts.saved || 0) === 5
         && [...s.knowledgeObjects.values()].some((k) => k.understanding_status === "failed")
-        && s.skipLog.includes("skipped-understanding-error"),
+        && !s.skipLog.some((c) => /^skipped-understanding-(?:error|invalid)$/.test(c)),
       JSON.stringify(u.counts));
     check("C3b der Abbruchgrund wird NICHT verschluckt: das Ergebnis traegt einen begrenzten errorCode (<=120 Zeichen, Diagnose ohne Inhalt)",
       u.results.some((r) => r.status === "skipped-error" && typeof r.errorCode === "string"
@@ -418,9 +421,9 @@ const langsam = (ms, fn) => async (...args) => {
   }
   {
     const { s, u } = await defekterLauf("typ", "ich bin nur text, keine analyse");
-    check("C7 falscher Inhaltstyp (String statt Analyse): skipped-invalid, geparkt, kein Wissensobjekt",
+    check("C7 falscher Inhaltstyp (String statt Analyse): skipped-invalid, geparkt, kein Wissensobjekt, keine falsche Nicht-Aufruf-Meldung",
       (u.counts["skipped-invalid"] || 0) === 1 && (u.counts.saved || 0) === 5
-        && s.skipLog.includes("skipped-understanding-invalid")
+        && !s.skipLog.some((c) => /^skipped-understanding-(?:error|invalid)$/.test(c))
         && ![...s.knowledgeObjects.values()].some((k) => k.understanding_status === "complete" && /Havarie/.test(k.headline || "")),
       JSON.stringify(u.counts));
   }
@@ -940,8 +943,10 @@ const langsam = (ms, fn) => async (...args) => {
         && [...s.knowledgeObjects.values()].filter((k) => /Havarie/.test(k.headline || "")).length === 1
         && [...s.knowledgeObjects.values()].every((k) => k.understanding_status === "complete"),
       JSON.stringify({ recovery: r1, heilung: uHeilung.counts }));
-    check("G13 historische Fehler bleiben fuer die Diagnose nachvollziehbar (Skip-Log traegt die Fehlschlaege), ohne KI-Aufruf fuer die Buchhaltung",
-      s.skipLog.filter((c) => c === "skipped-understanding-error").length >= 1);
+    check("G13 historische Fehler bleiben fuer die Diagnose nachvollziehbar (begrenzter errorCode im Laufergebnis), ohne falsche Nicht-Aufruf-Meldung in der Buchhaltung",
+      u1.results.some((r) => r.status === "skipped-error" && typeof r.errorCode === "string"
+        && r.errorCode.length > 0 && r.errorCode.length <= 120)
+        && !s.skipLog.some((c) => /^skipped-understanding-(?:error|invalid)$/.test(c)));
     check("G14 die begrenzte Heilung ist hart gedeckelt: nach maxRetries wird terminal aussortiert statt endlos wiederholt",
       await (async () => {
         // Frischer failed-Vorgang, der NIE heilt: 2 Retries, dann failed-final.

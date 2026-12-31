@@ -213,10 +213,10 @@ function check(name, cond, detail = "") {
   routeSandbox.previewMode = true;
   check("Read-only Vorschau erzeugt keinen Entwurf", (await send({office:true,decision:injected})).preview === true && generated.length === before);
 
-  // ── Client: Funktion (vm) — Herkunfts-Helfer inkl. Legacy-Cache ────────────
+  // ── Client: Funktion (vm) — Herkunftskennzeichnung und Kartenstatus ────────
   let code = clientSource.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");
-  code += `\n;globalThis.__bt = { text: officeDraftText, prov: officeDraftProvenance, label: draftProvenanceLabel,
-    cardStatus: (d, f) => officeCardStatus(d, f), draftStatus: (f) => draftStatus(f), formats: () => activeOfficeFormats(),
+  code += `\n;globalThis.__bt = { label: draftProvenanceLabel,
+    cardStatus: (d, f) => officeCardStatus(d, f), formats: () => activeOfficeFormats(),
     keyFor: (d, f) => officeDraftKey(d, f),
     project: payload => { applyStartPayload(payload); const d = officeDecisions()[0]; return {decision:d,ready:officeCreationReady(d),html:renderOfficeDraftCard(d)}; },
     setDrafts: (o) => { officeDrafts = o; }, setErrors: (o) => { officeDraftErrors = o; }, setGenerating: (b, key) => { officeDraftsGenerating = b; officeDraftGeneratingKey = key || ""; }, binding: (d,f) => officeDraftBinding(d,f), setProfile: value => { profile = value; } };`;
@@ -294,10 +294,6 @@ function check(name, cond, detail = "") {
   ] }] });
   check("Quellenvorschau bleibt auf 160 Zeichen begrenzt",typeof longSource.excerpt === "string" && longSource.excerpt.length <= 160);
   check("Mandatsbegründung wird nicht als Originalauszug ausgegeben",!missingText.excerpt && basis({title:doc.title,sources:[missingText]},sourceProfile,"press").reason === "quellenbasis-fehlt");
-  check("officeDraftText liest Legacy-Strings UND neue Objekte",
-    bt.text("alt") === "alt" && bt.text({ text: "neu", source: "ki" }) === "neu" && bt.text(null) === "");
-  check("officeDraftProvenance behauptet bei Legacy/Unbekannt nichts",
-    bt.prov("alt") === "" && bt.prov({ text: "x", source: "ki" }) === "ki" && bt.prov({ text: "x", source: "unsinn" }) === "");
   check("draftProvenanceLabel: KI klar, Regel klar, ungültig ehrlich",
     bt.label("ki", true).startsWith("KI-Entwurf") &&
     bt.label("regel", true).includes("Regelbasiert") &&
@@ -305,8 +301,8 @@ function check(name, cond, detail = "") {
 
   // ── Teil 3 (vm): officeCardStatus wertet laufende/fehlgeschlagene/leere Karten NIE als bereit ──
   const bformats = bt.formats();
-  const readyFmt = bformats.find((f) => bt.draftStatus(f) === "Entwurf bereit");
-  check("Fixture: ein Format mit editorischer Vorgabe 'Entwurf bereit' existiert", Boolean(readyFmt));
+  const readyFmt = bformats[0];
+  check("Fixture: ein aktives Büroformat existiert", Boolean(readyFmt));
   if (readyFmt) {
     const decision = { id: "vg-1", title: "Testvorgang" };
     const key = bt.keyFor(decision, readyFmt);
@@ -314,6 +310,12 @@ function check(name, cond, detail = "") {
     // (a) gültiger Entwurf -> bereit
     bt.setGenerating(false); bt.setErrors({}); bt.setDrafts({ [key]: { text: "Fertiger, belastbarer Entwurf.", source: "ki", binding, createdAt: Date.now() } });
     check("bereit: gültiger Entwurf -> officeCardStatus 'Entwurf bereit'", bt.cardStatus(decision, readyFmt) === "Entwurf bereit");
+    // Alt-Cache (reiner Text) und unbekannte Herkunft behaupten nichts: kein fertiger Entwurf.
+    const ohneHerkunft = [ "Fertiger, belastbarer Entwurf.",
+      { text: "Fertiger, belastbarer Entwurf.", source: "unsinn", binding, createdAt: Date.now() } ];
+    check("Legacy-Text und unbekannte Herkunft gelten nicht als fertiger Entwurf",
+      ohneHerkunft.every((entwurf) => { bt.setDrafts({ [key]: entwurf }); return bt.cardStatus(decision, readyFmt) === "Noch kein Entwurf"; }));
+    bt.setDrafts({ [key]: { text: "Fertiger, belastbarer Entwurf.", source: "ki", binding, createdAt: Date.now() } });
     bt.setProfile({ deputyCommittees: ["Finanzausschuss"] });
     check("Eine neue Stellvertretung entzieht dem alten Entwurf die Profilbindung",
       bt.cardStatus(decision, readyFmt) === "Noch kein Entwurf");

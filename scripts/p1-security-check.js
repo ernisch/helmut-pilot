@@ -343,7 +343,7 @@ function staticChecks() {
 
   const client = fs.readFileSync(path.join(root, "client.js"), "utf8");
   check("Fake-Termine entfernt (kein 'Treffen mit Gewerkschaft')", !client.includes("Treffen mit Gewerkschaft"));
-  check("fallbackMeetings liefert keine erfundenen Termine", !client.includes("Ausschusssitzung Arbeit und Soziales\","));
+  check("Keine erfundenen Termine im Client (keine 'Ausschusssitzung Arbeit und Soziales')", !client.includes("Ausschusssitzung Arbeit und Soziales\","));
   check("Keine Live-Referenz auf meta.fallbackDraft", !client.includes("|| meta.fallbackDraft"));
   check("Keine Live-Referenz auf resolvedMeta.fallbackDraft", !client.includes("resolvedMeta.fallbackDraft"));
   check("Erfundene Radar-Signale entfernt (keine 'Steuerdebatte …')", !client.includes("Steuerdebatte kann in Arbeit und Soziales wandern"));
@@ -353,10 +353,9 @@ function staticChecks() {
   // rohen Alt-Titeln jetzt eine KURZE, SAUBERE Anzeigeüberschrift ab
   // (lageDisplayHeadline) — deterministisch, ohne KI, ohne erfundene Fakten und
   // OHNE "billigen" Abriss mitten im Satz. lageDisplayHeadline ist rein, daher
-  // hier direkt ausführbar prüfbar (renderVorgangCard braucht DOM).
+  // hier direkt ausführbar prüfbar. Die frühere Karussell-Karte als einziger
+  // Aufrufer in client.js ist entfernt (31.12.2026).
   check("lageShortTitle (Ursache abgebrochener Titel) bleibt entfernt", !client.includes("function lageShortTitle"));
-  check("Lage-Kartentitel-Fallback nutzt sauberen Ableiter (lageDisplayHeadline), kuratierter displayTitle zuerst",
-    client.includes("const title = displayTitle || lageDisplayHeadline(v.title);"));
   try {
     const s = client.indexOf("function lageField(value)");
     const e = client.indexOf("// Kurze Viewports");

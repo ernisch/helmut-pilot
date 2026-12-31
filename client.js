@@ -5295,36 +5295,6 @@ function lageField(value) {
 // "2." abgeschnitten, oder "Art. 5 Abs. 2 GG" mitten im Aktenzeichen).
 const LAGE_ABBREV_TAIL = /(?:\b(?:Dr|Prof|Nr|Art|Abs|Std|Mio|Mrd|ca|etc|bzw|ggf|inkl|exkl|Kap|Abschn|Az|Str|Hr|Fr|z\.\s?B|u\.\s?a|d\.\s?h|u\.\s?U|o\.\s?ä)|[A-ZÄÖÜ]|\d{1,2})$/;
 
-// Nimmt nur den ersten echten Satz (kein zweiter Satz, kein Fließtext) und
-// kappt zusätzlich auf ein Zeichenbudget, das auf der Karte zuverlässig in
-// die erlaubte Zeilenzahl passt. Erkennt gängige Abkürzungen/Ordinalzahlen,
-// damit "2. Lesung"/"Art. 5"/"bzw." nicht fälschlich als Satzende gilt.
-function lageFirstSentence(text, maxLen) {
-  const t = lageField(text);
-  if (!t) return "";
-  const boundary = /[.!?](?=\s|$)/g;
-  let m;
-  let cutAt = -1;
-  while ((m = boundary.exec(t))) {
-    const idx = m.index;
-    if (t[idx] === "." && LAGE_ABBREV_TAIL.test(t.slice(Math.max(0, idx - 8), idx))) continue;
-    cutAt = idx + 1;
-    break;
-  }
-  // Kein echtes Satzende gefunden -> auf ein festes Zeichenbudget begrenzen
-  // (NICHT den ganzen Rohtext durchreichen, sonst könnte eine nachgelagerte
-  // Kürzung mehr als einen Satz zusammenfassen).
-  const first = (cutAt >= 0 ? t.slice(0, cutAt) : t.slice(0, 220)).trim();
-  // Bewusst NICHT compactText() nutzen: das splittet intern über
-  // twoSentenceSummary() erneut naiv auf jedem Satzzeichen (ohne
-  // Abkürzungs-Erkennung) und würde den oben sauber bestimmten Satz wieder
-  // an "Art."/"Abs."/"2." zerreißen. Nur das reine Zeichenbudget aus
-  // compactText nachbilden, ohne die erneute Satzsplittung.
-  if (first.length <= maxLen) return first;
-  const sliced = first.slice(0, maxLen - 1).replace(/\s+\S*$/, "");
-  return `${sliced || first.slice(0, maxLen - 1)}...`;
-}
-
 // Entfernt bekannte unpersönliche/analytische Floskeln ("Die Aussage
 // signalisiert...", "Parteien und Akteure sollten..."), damit Warum-wichtig
 // und Empfehlung direkt statt wie eine Analyseformel klingen. Rein
@@ -5363,7 +5333,7 @@ const LAGE_TRAILING_FUNCTION_WORDS = /\s+(?:der|die|das|den|dem|des|dessen|deren
 
 // Erste natürliche Schnittgrenze (Satzzeichen/Doppelpunkt/Gedankenstrich/Komma)
 // innerhalb [minIdx, maxIdx]. "." in gängigen Abkürzungen/Zahlen gilt NICHT als
-// Grenze (nutzt dieselbe LAGE_ABBREV_TAIL-Erkennung wie lageFirstSentence).
+// Grenze (nutzt die LAGE_ABBREV_TAIL-Erkennung).
 function lageFirstBoundaryWithin(t, minIdx, maxIdx) {
   const re = /[.!?:;–—,]/g;
   let m;
@@ -5492,66 +5462,6 @@ function lageDocRow(doc) {
   return href
     ? `<a class="lage2-doc" href="${escapeAttribute(href)}" target="_blank" rel="noopener">${inner}</a>`
     : `<div class="lage2-doc">${inner}</div>`;
-}
-
-// Eine große Karussell-Karte: Kategorie+Status -> Kurztitel -> Kurzfassung ->
-// Warum wichtig -> Empfehlung. Antippbar: öffnet die Vorgang-Detailansicht als
-// Bottom Sheet (Quellen, Betroffene, Chronologie) — siehe openVorgangSheet.
-//
-// Bevorzugt die vom V3-Verstehensschritt EINMALIG erzeugten, dauerhaft
-// gespeicherten Felder (v.displayTitle/displaySummary/whyRelevant/
-// recommendation/displayCategory) — hier passiert keine KI-Umformulierung,
-// nur Anzeige bereits gespeicherter Werte (kein KI-Aufruf beim Rendern).
-function renderVorgangCard(v) {
-  // v.displayTitle ist der EINZIGE echte Anzeige-Titel: einmal in der
-  // Understanding-Engine erzeugt, qualitätsgeprüft, dauerhaft gespeichert. Die
-  // UI erzeugt/kürzt/repariert hier NICHTS (kein slice/substring/Ellipse).
-  const displayTitle = lageField(v.displayTitle);
-  const category = lageField(v.displayCategory) || lageCardCategory(v);
-  const statusChip = lageStatusChip(v);
-  // LEGACY-FALLBACK (nur für Alt-Vorgänge ohne display_title): aus dem rohen
-  // Quellentitel eine kurze, saubere Anzeigeüberschrift ableiten (deterministisch,
-  // ohne KI, ohne erfundene Fakten) — statt den rohen, überlangen Satz roh zu
-  // zeigen oder ihn per CSS mitten im Satz "billig" abzuschneiden. Kuratierte
-  // displayTitle werden weiterhin unverändert bevorzugt. Dieser Zweig soll nach
-  // einem Backfill der neuen Felder vollständig verschwinden.
-  const title = displayTitle || lageDisplayHeadline(v.title);
-  const summary = v.summary || {};
-  // Zeichenbudgets sind per Messung so gewählt, dass sie in die jeweils
-  // erlaubte Zeilenzahl von .lage2-card-row p passen (3 Zeilen normal, 2 auf
-  // kurzen Viewports) — sonst kann CSS-Line-Clamp den Text zusätzlich kappen
-  // ("doppelte Kürzung"). Gilt für BEIDE Pfade: die gespeicherten Felder sind
-  // zwar redaktionell kurz angelegt (~1 Satz), aber nicht hart auf das
-  // Karten-Zeichenbudget begrenzt — lageFirstSentence bleibt daher auch für
-  // v.displaySummary/whyRelevant/recommendation die letzte Absicherung gegen
-  // eine von CSS unsauber (mitten in der Zeile) abgeschnittene Zeile.
-  const shortVp = lageIsShortViewport();
-  const kurzfassung = lageFirstSentence(lageField(v.displaySummary) || summary.wasIstPassiert || "", shortVp ? 58 : 95);
-  const warum = lageFirstSentence(lageHumanize(lageField(v.whyRelevant) || summary.warumWichtig || ""), shortVp ? 58 : 85);
-  // Antippbar: öffnet die Detailansicht als Bottom Sheet (kein Seitenwechsel).
-  // role/tabindex/aria machen die Karte für Tastatur & Screenreader bedienbar;
-  // der eigentliche Tap-vs-Swipe-Handler sitzt in bindLageCarousel.
-  const openId = escapeAttribute(lageAnzeigeId(v));
-  return `
-    <article class="lage2-card" data-lage-open="${openId}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="${escapeAttribute("Details öffnen: " + (title || "Vorgang"))}">
-      <div class="lage2-card-head">
-        <span class="lage2-vtag">${escapeHtml(category)}</span>
-        ${statusChip ? `<span class="lage2-status-chip">${escapeHtml(statusChip)}</span>` : ""}
-      </div>
-      <h2 class="lage2-card-title${displayTitle ? "" : " lage2-card-title-fallback"}">${escapeHtml(title)}</h2>
-      <div class="lage2-card-body">
-        ${kurzfassung ? `
-        <div class="lage2-card-row">
-          <span class="lage2-card-row-head">Kurzfassung</span>
-          <p>${escapeHtml(kurzfassung)}</p>
-        </div>` : ""}
-        ${warum ? `
-        <div class="lage2-card-row">
-          <span class="lage2-card-row-head">Warum wichtig?</span>
-          <p>${escapeHtml(warum)}</p>
-        </div>` : ""}
-      </div>
-    </article>`;
 }
 
 // Frische der Lage aus den ECHTEN Quellendaten der sichtbaren Karten (kein neues
@@ -5907,7 +5817,7 @@ function vsheetMergeNames(...lists) {
 
 // Zerlegt bereits vorhandenen Text deterministisch in einzelne Sätze für die
 // Stichpunkt-Darstellung von „Warum wichtig?". KEINE KI, kein neuer Inhalt —
-// nur Formatierung; erkennt gängige Abkürzungen wie lageFirstSentence.
+// nur Formatierung; erkennt gängige Abkürzungen (LAGE_ABBREV_TAIL).
 function vsheetSentences(text, max) {
   const t = lageField(text);
   if (!t) return [];
@@ -7579,12 +7489,6 @@ function parseAppointmentText(value, index = 0) {
   };
 }
 
-// Bewusst leer: Es werden KEINE erfundenen Termine mehr erzeugt. Echte Termine
-// kommen ausschließlich aus profile.upcomingAppointments (siehe meetingPreparations).
-function fallbackMeetings() {
-  return [];
-}
-
 function prepareMeeting(input, index = 0) {
   const topic = input.thema || input.terminTitel || "den Termin";
   const sourceDecision = decisions.find((decision) => textHasTopic(decision, topic)) || decisions[0] || {};
@@ -7776,21 +7680,6 @@ function renderEreignisRollen(item) {
   </article>`).join("")}</section>`;
 }
 
-function renderDecisionBlock(decision) {
-  return `
-    <article class="briefing-block ${decision.priorityType}">
-      <div>
-        <span>${escapeHtml(decision.priorityLabel)}</span>
-        <h2>${escapeHtml(decision.title)}</h2>
-        <p>${escapeHtml(decision.summary)}</p>
-        ${renderEreignisRollen(decision)}
-        ${sourceLink(decision)}
-      </div>
-      <button class="secondary-button" type="button" data-detail="${escapeHtml(decision.id)}">${decision.priorityType === "watch" ? "Details ansehen" : "Empfehlung lesen"}</button>
-    </article>
-  `;
-}
-
 function renderDetailView() {
   const decision = selectedDecision();
   const action = uiSieText(polishReferentText(decision.action));
@@ -7873,65 +7762,6 @@ function renderMemorySection(decision) {
   `;
 }
 
-const OFFICE_FORMAT_META = {
-  presse: {
-    formatLabel: "Statement", typeLabel: "STATEMENT", einordnung: "Offizielle Linie für Medien.",
-    defaultStatus: "Entwurf bereit", fromSource: "Aus Lage empfohlen", lineCheck: "Vor Veröffentlichung prüfen. Sachlicher Ton empfohlen.",
-    qualityTone: "Sachlich, klar, politisch anschlussfähig", qualityUsage: "Presse und Medien",
-    fallbackDraft: "",
-    iconBg: "var(--paper)", iconColor: "var(--muted)",
-  },
-  linkedin: {
-    formatLabel: "LinkedIn Beitrag", typeLabel: "LINKEDIN", einordnung: "Persönlich, kurz, anschlussfähig.",
-    defaultStatus: "Entwurf bereit", fromSource: "Aus Lage empfohlen", lineCheck: "Vor Veröffentlichung prüfen. Persönliche Sprache erwünscht.",
-    qualityTone: "Persönlich, direkt, nahbar", qualityUsage: "LinkedIn",
-    fallbackDraft: "",
-    iconBg: "var(--paper)", iconColor: "var(--muted)",
-  },
-  x: {
-    formatLabel: "X Beitrag", typeLabel: "X / TWITTER", einordnung: "Kurz, pointiert, öffentlich.",
-    defaultStatus: "Entwurf bereit", fromSource: "Aus Lage empfohlen", lineCheck: "Vor Veröffentlichung prüfen. Kurz halten.",
-    qualityTone: "Direkt, knapp, pointiert", qualityUsage: "X / Twitter",
-    fallbackDraft: "",
-    iconBg: "var(--paper)", iconColor: "var(--muted)",
-  },
-  instagram: {
-    formatLabel: "Instagram Beitrag", typeLabel: "INSTAGRAM", einordnung: "Kurz, klar, mobil lesbar.",
-    defaultStatus: "Entwurf bereit", fromSource: "Aus Lage empfohlen", lineCheck: "Vor Veröffentlichung prüfen. Persönliche Sprache erwünscht.",
-    qualityTone: "Menschlich, authentisch, kurz", qualityUsage: "Instagram",
-    fallbackDraft: "",
-    iconBg: "var(--paper)", iconColor: "var(--muted)",
-  },
-  anfrage: {
-    formatLabel: "Fragen für den Ausschuss", typeLabel: "PARLAMENTARISCHE FRAGE", einordnung: "Für Ausschuss und parlamentarische Kontrolle.",
-    defaultStatus: "Zum Bereithalten", fromSource: "Aus Radar vorbereitet", lineCheck: "Vor Einreichung prüfen. Formale Sprache erforderlich.",
-    qualityTone: "Formal, sachlich, präzise", qualityUsage: "Parlamentarische Arbeit",
-    fallbackDraft: "",
-    iconBg: "var(--paper)", iconColor: "var(--muted)",
-  },
-  rede: {
-    formatLabel: "Redestichpunkte", typeLabel: "REDESTICHPUNKTE", einordnung: "Für Termine, Interviews und kurze Statements.",
-    defaultStatus: "Zum Bereithalten", fromSource: "Aus Radar vorbereitet", lineCheck: "Vor Verwendung prüfen. Kernbotschaft klar halten.",
-    qualityTone: "Klar, überzeugend, politisch", qualityUsage: "Termine und Interviews",
-    fallbackDraft: "",
-    iconBg: "var(--paper)", iconColor: "var(--muted)",
-  },
-  buergerbrief: {
-    formatLabel: "Bürgerbrief", typeLabel: "BÜRGERBRIEF", einordnung: "Verständliche Antwort für Bürgeranfragen.",
-    defaultStatus: "Entwurf bereit", fromSource: "Aus Lage empfohlen", lineCheck: "Vor Versand prüfen. Verständliche Sprache.",
-    qualityTone: "Zugänglich, klar, persönlich", qualityUsage: "Bürgeranfragen",
-    fallbackDraft: "",
-    iconBg: "var(--paper)", iconColor: "var(--muted)",
-  },
-  intern: {
-    formatLabel: "Büroauftrag", typeLabel: "BÜROAUFTRAG", einordnung: "Für Büro und Team.",
-    defaultStatus: "Zum Bereithalten", fromSource: "Aus Radar vorbereitet", lineCheck: "Nur für internen Gebrauch.",
-    qualityTone: "Sachlich, intern, klar", qualityUsage: "Interner Gebrauch",
-    fallbackDraft: "",
-    iconBg: "var(--paper)", iconColor: "var(--muted)",
-  },
-};
-
 // Sichtbare, oeffnende Quellenbasis eines Entwurfs (Quellenpflicht-Sprint 2026-08-22):
 // primarySource + sources, dedupliziert nach URL. Die Primaerquelle IST server-seitig
 // sources[0] (briefingContract.toItem/toRecommendation) — die fruehere Addition
@@ -7954,20 +7784,9 @@ function officeDraftSources(decision) {
   return out;
 }
 
-// Echte Quellenanzahl dieser Entscheidung = exakt die Laenge der sichtbaren,
-// deduplizierten Quellenliste. KEIN erfundenes Minimum (frueher Math.max(n, 3)),
-// KEINE Doppelzaehlung der Primaerquelle mehr.
-function draftSourceCount(decision) {
-  return officeDraftSources(decision).length;
-}
-
-function draftStatus(format) {
-  return OFFICE_FORMAT_META[format.id]?.defaultStatus || "Zum Bereithalten";
-}
-
 // Ehrlicher Anzeige-Status EINER Karte: "Entwurf bereit" NUR, wenn wirklich ein
-// gültiger (KI-/regelbasierter) Entwurf vorliegt. Sonst "Wird vorbereitet" bzw.
-// die redaktionelle Vorgabe des Formats — nie "bereit" über einem Platzhalter.
+// gültiger (KI-/regelbasierter) Entwurf vorliegt. Sonst "Wird vorbereitet",
+// "Erstellung fehlgeschlagen" oder "Noch kein Entwurf" — nie "bereit" über einem Platzhalter.
 function officeCardStatus(decision, format) {
   const key = officeDraftKey(decision, format);
   if (officeDraftEntry(decision, format)) return "Entwurf bereit";
@@ -9134,13 +8953,6 @@ function radarLageAbgleich(articles, dynamics) {
     doppelt: new Set(alle.filter(istDoppelt).map((a) => String(a.vorgangId))).size };
 }
 
-function radarUpdatedLabel(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return radarIsToday(d) ? "heute" : radarTime(iso);
-}
-
 function radarTime(iso) {
   // Ohne belegtes Veroeffentlichungsdatum bleibt die Zeitangabe leer (Quellenpflicht-
   // Sprint) — new Date(null) waere sonst der 1.1.1970, kein ehrlicher Leerwert.
@@ -9454,11 +9266,6 @@ function updateConstituencySelect(state) {
   const currentValue = select.value;
   const options = constituencyOptionsForState(state, currentValue);
   select.innerHTML = options.map(([value, label]) => `<option value="${escapeAttribute(value)}" ${value === currentValue ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
-}
-
-function learningSummary(learning) {
-  if (!learning || !learning.eventCount) return "Noch keine Rückmeldungen gespeichert.";
-  return `${learning.eventCount} Rückmeldungen gespeichert. Die Priorisierung ändern sie derzeit nicht.`;
 }
 
 function pushPermissionState() {
@@ -11663,14 +11470,6 @@ function loadOfficeDraftCache() {
   } catch (_) { /* A missing or invalid cache never supplies a finished draft. */ }
 }
 
-function officeDraftText(value) {
-  if (typeof value === "string") return value;
-  return String((value && value.text) || "");
-}
-function officeDraftProvenance(value) {
-  if (value && typeof value === "object" && (value.source === "ki" || value.source === "regel")) return value.source;
-  return "";
-}
 function draftProvenanceLabel(source, hasValidDraft) {
   if (!hasValidDraft) return "Noch kein KI-Entwurf";
   if (source === "ki") return "KI-Entwurf · vor Veröffentlichung prüfen";

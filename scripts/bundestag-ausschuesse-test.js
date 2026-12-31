@@ -28,6 +28,8 @@ const {
   catalogPathClasses, buildCompletenessModel, assessPackageCompleteness
 } = require("../lib/helmut/quellenarchitektur/paket-vollstaendigkeit");
 const { v1Sources } = require("../lib/helmut/sources");
+// Zweiter Weg je Ausschuss seit 06.11.2026 (fach-parteiquellen.js): amtlicher RSS im Fachpaket.
+const IST_AMTLICHER_RSS = (s) => /^bt-fach-.+-rss$/.test(s.id);
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
 
 let pass = 0, fail = 0;
@@ -82,7 +84,11 @@ check("keine doppelte Ausschusskennung im Katalog", V.doppelt.length === 0);
 check("Gesamturteil: Katalog == Sollmenge der 21. Wahlperiode", V.vollstaendig === true && V.soll === 24 && V.ist === 24);
 check("jede Ausschussquelle traegt die amtliche Bezeichnung WOERTLICH", (() => {
   const nameByKey = new Map(STAENDIGE_AUSSCHUESSE.map((a) => [a.key, a.name]));
-  return v1Sources.filter((s) => s.ausschussKey).every((s) => s.name === nameByKey.get(s.ausschussKey));
+  // Seit 06.11.2026 fuehrt jeder Ausschuss zusaetzlich einen amtlichen RSS-Weg; dessen Name
+  // ist die amtliche Bezeichnung plus fester Zusatz (wie in katalogAusschuesse).
+  return v1Sources.filter((s) => s.ausschussKey).every((s) => (IST_AMTLICHER_RSS(s)
+    ? s.name === `${nameByKey.get(s.ausschussKey)} — amtlicher RSS`
+    : s.name === nameByKey.get(s.ausschussKey)));
 })());
 check("jede Ausschussquelle wird als institutioneller Ausschuss erkannt",
   v1Sources.filter((s) => s.ausschussKey).every((s) => istInstitutionellerAusschuss(s)));
@@ -148,7 +154,10 @@ check("Negativkontrolle: eine ZUSAMMENLEGUNG wird erkannt (zwei Kennungen auf ei
 })());
 
 check("Negativkontrolle: eine Ausschussquelle OHNE Kennung faellt aus der Ist-Menge", (() => {
-  const ohneKey = v1Sources.map((s) => s.id === "committee-wahlpruefung" ? { ...s, ausschussKey: undefined } : s);
+  // Beide Wege des Ausschusses (Suchweg und amtlicher RSS) verlieren die Kennung.
+  const betroffen = v1Sources.filter((s) => s.ausschussKey === "wahlpruefung-immunitaet-geschaeftsordnung");
+  if (betroffen.length !== 2 || !betroffen.some((s) => s.id === "committee-wahlpruefung")) return false;
+  const ohneKey = v1Sources.map((s) => s.ausschussKey === "wahlpruefung-immunitaet-geschaeftsordnung" ? { ...s, ausschussKey: undefined } : s);
   const r = pruefeAusschussSollmenge(ohneKey);
   return !r.vollstaendig && r.fehlend.some((f) => f.key === "wahlpruefung-immunitaet-geschaeftsordnung");
 })());
@@ -172,12 +181,17 @@ check("die Sollmenge der Regel stammt NICHT aus dem Katalog (24 aus dem Einsetzu
 check("jeder der 24 Ausschuss-Abrufwege liegt im Pflicht-Basispaket", (() => {
   const M = buildFullModel();
   const imBasis = new Set(M.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").map((pp) => pp.retrieval_path_id));
-  return v1Sources.filter((s) => s.ausschussKey).every((s) => imBasis.has(`rp-${s.id}`));
+  // Gemeint sind die 24 institutionellen Wege; die amtlichen RSS-Wege liegen im jeweiligen Fachpaket.
+  const wege = v1Sources.filter((s) => s.ausschussKey && !IST_AMTLICHER_RSS(s));
+  return wege.length === 24 && new Set(wege.map((s) => s.ausschussKey)).size === 24
+    && wege.every((s) => imBasis.has(`rp-${s.id}`));
 })());
 check("der neue 24. Ausschuss ist eine eigene Abrufweg-Zeile", (() => {
   const M = buildFullModel();
   const p = M.retrievalPaths.find((x) => x.id === "rp-committee-wahlpruefung");
-  return !!p && p.method === "googlenews_search" && p.activation_mode === "auto" && p.status === "needs_review";
+  // Rechteliste 30.12.2026: news.google.com ist ohne Zustimmung gesperrt; der Weg bleibt als
+  // eigene Zeile im Katalog, ist aber pausiert und wird nicht automatisch aktiviert.
+  return !!p && p.method === "googlenews_search" && p.activation_mode === "manual" && p.status === "paused";
 })());
 check("Negativkontrolle: fehlt der 24. Ausschuss im Basispaket, ist bund-basis nicht mehr vollstaendig", (() => {
   const CM = buildCompletenessModel();
@@ -197,14 +211,21 @@ check("der neue Ausschuss-Abrufweg ist NICHT always_on", (() => {
   const p = buildFullModel().retrievalPaths.find((x) => x.id === "rp-committee-wahlpruefung");
   return p && p.activation_mode !== "always_on" && p.is_critical === false;
 })());
-check("die 5 always_on-Kernwege plus die drei freigegebenen Partei-Direktfeeds sind unveraendert", (() => {
+// Rechtepausen 21.12. und 30.12.2026: Direktfeeds, Bundestagswebsite und Partei-Direktfeeds sind
+// ohne Zustimmung gesperrt; dauerhaft aktiv bleiben nur Bundesregierung und DIP.
+check("die always_on-Kernwege sind genau Bundesregierung und DIP (kein Ausschussweg darunter)", (() => {
   const on = buildFullModel().retrievalPaths.filter((p) => p.activation_mode === "always_on").map((p) => p.legacy_source_id).sort();
-  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "bundestag", "deutschlandfunk-politik", "dip", "partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss", "tagesschau-politik"]);
+  return JSON.stringify(on) === JSON.stringify(["bundesregierung", "dip"]);
 })());
 check("der neue Weg ueberlebt die Kuratierung (sonst waere die Abdeckung nur auf dem Papier)",
   v1Sources.some((s) => s.id === "committee-wahlpruefung"));
-check("Ausschussquellen erhoehen die Google-Konzentration um genau 1 Weg (24 statt 23)",
-  v1Sources.filter((s) => s.ausschussKey).length === 24);
+check("Ausschussquellen erhoehen die Google-Konzentration um genau 1 Weg (24 statt 23)", (() => {
+  const ueberGoogle = (s) => [s.url, s.rssUrl, ...(s.rssUrls || [])].filter(Boolean).some((u) => /(^|\/\/)news\.google\.com\//.test(u));
+  const mitKennung = v1Sources.filter((s) => s.ausschussKey);
+  // 24 Suchwege ueber Google, 24 amtliche RSS-Wege ohne Google: zusammen 48 Quellen, 24 Kennungen.
+  return mitKennung.filter(ueberGoogle).length === 24 && mitKennung.filter(IST_AMTLICHER_RSS).length === 24
+    && !mitKennung.filter(IST_AMTLICHER_RSS).some(ueberGoogle) && mitKennung.length === 48;
+})());
 
 // ============ 6 · Amtliche Bezeichnung, Schreibweise und Ausschussnummer ============
 // Diese Gruppe existiert wegen eines konkreten Fundes: die Sollmenge trug fuer zwei Ausschuesse
