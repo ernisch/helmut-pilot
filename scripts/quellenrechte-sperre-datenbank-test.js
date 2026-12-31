@@ -1,12 +1,12 @@
 "use strict";
-// Führt Migration und Rückweg der Quellenrechte auf einer isolierten PostgreSQL wirklich aus. Kein Netz, keine Produktion.
+// Führt Migration und Rückweg der Quellenrechte und des IAB-Forums auf einer isolierten PostgreSQL wirklich aus. Kein Netz, keine Produktion.
 // Aufruf: HELMUT_TEST_PG_HOST=127.0.0.1 HELMUT_TEST_PG_PORT=5433 HELMUT_TEST_PG_USER=postgres \
 //   node scripts/lokal.js -- node scripts/quellenrechte-sperre-datenbank-test.js
 // Ohne PostgreSQL endet der Lauf mit OFFEN, in der Pflichtprüfung (HELMUT_REQUIRE_PG=1) mit Fehler.
 const A = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
 const { execFileSync, spawnSync } = require("node:child_process");
 const WEGE = require("./fixtures/quellenrechte-wege.json"), { recht } = require("../lib/helmut/quellenrechte");
-const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "20261230210000_quellenrechte_sperre.sql";
+const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "20261230210000_quellenrechte_sperre.sql", IAB = "20261231150000_iab_forum_quelle.sql";
 const lies = name => fs.readFileSync(path.join(ORDNER, name), "utf8");
 const PG = { host: process.env.HELMUT_TEST_PG_HOST || "", port: process.env.HELMUT_TEST_PG_PORT || "5432", user: process.env.HELMUT_TEST_PG_USER || "postgres" };
 const lit = wert => wert === null ? "null" : "'" + String(wert).replaceAll("'", "''") + "'";
@@ -23,7 +23,7 @@ function psql(db, sql) {
 // Die beteiligten Tabellen kommen aus der echten Architekturmigration, nicht aus einer Nachbildung.
 function tabellen() {
   const sql = lies("20260713_source_architecture.sql");
-  return ["political_entities", "publishers", "retrieval_paths"].map(name => {
+  return ["political_entities", "publishers", "retrieval_paths", "source_packages", "package_paths"].map(name => {
     const start = sql.indexOf(`create table if not exists public.${name} (`), ende = sql.indexOf("\n);", start);
     A(start >= 0 && ende > start, name);
     return sql.slice(start, ende + 3).replace(/^\s*(?!publisher_id|entity_id)\w+\s+text\s+references public\.(?!publishers|political_entities)\w+\(id\)[^\n]*\n/gm, "");
@@ -74,7 +74,7 @@ function main() {
   if (!PG.host) return offen("HELMUT_TEST_PG_HOST ist nicht gesetzt.");
   A(/^(?:127\.0\.0\.1|localhost|::1|\/(?:private\/)?tmp\/.*)$/.test(PG.host), "Nur eine lokale PostgreSQL ist erlaubt");
   if (spawnSync("psql", ["--version"]).status !== 0) return offen("psql ist nicht vorhanden.");
-  const marke = crypto.randomBytes(4).toString("hex"), haupt = "helmut_rechte_" + marke, abbruch = "helmut_rechte_abbruch_" + marke;
+  const marke = crypto.randomBytes(4).toString("hex"), haupt = "helmut_rechte_" + marke, abbruch = "helmut_rechte_abbruch_" + marke, iab = "helmut_rechte_iab_" + marke;
   try {
     neueDatenbank(haupt, BESTAND);
     const vorher = stand(haupt);
@@ -127,9 +127,29 @@ function main() {
       psql(abbruch, lies(NAME));
       A.equal(stand(abbruch)["rp-fach-dji-rss"].status, "paused");
     });
+
+    // IAB-Forum: nach der Sperre angewendet kommt genau ein Weg dazu, der Rückweg nimmt genau ihn wieder weg.
+    neueDatenbank(iab, BESTAND);
+    psql(iab, lies(NAME));
+    const ohneIab = stand(iab), zuordnung = () => psql(iab, "select package_id || ' ' || retrieval_path_id from public.package_paths;");
+    check("Ohne das Fachpaket bricht die Aufnahme des IAB-Forums ohne Spuren ab", () => {
+      A.throws(() => psql(iab, lies(IAB)), error => /foreign key/.test(String(error.stderr)));
+      A.deepEqual(stand(iab), ohneIab); A.equal(psql(iab, "select count(*) from public.publishers where id = 'publisher-iab-forum.de';"), "0");
+    });
+    psql(iab, "insert into public.source_packages (id, key, name, status) values ('pkg-arbeit-und-soziales', 'arbeit-und-soziales', 'Arbeit und Soziales', 'active');" + lies(IAB));
+    check("Das IAB-Forum kommt als ein aktiver Weg mit freier Lizenz dazu", () => {
+      const { "rp-fach-iab-forum-rss": neu, ...rest } = stand(iab);
+      A.deepEqual(rest, ohneIab); A.equal(zuordnung(), "pkg-arbeit-und-soziales rp-fach-iab-forum-rss");
+      A.equal(require("../lib/helmut/quellen-iab-forum").katalogFreigegeben(neu, "arbeit-und-soziales"), true); A.equal(neu.status, "needs_review"); A.equal(recht(neu.url).nutzung, "frei");
+    });
+    check("Eine zweite Aufnahme scheitert, der Rückweg entfernt genau den neuen Weg", () => {
+      A.throws(() => psql(iab, lies(IAB)), error => /duplicate key/.test(String(error.stderr)));
+      psql(iab, lies("rollback_" + IAB));
+      A.deepEqual(stand(iab), ohneIab); A.equal(zuordnung(), ""); A.equal(psql(iab, "select count(*) from public.publishers where id = 'publisher-iab-forum.de';"), "0");
+    });
     console.log(`PASS ${pass}  FAIL 0`);
   } finally {
-    for (const db of [haupt, abbruch]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
+    for (const db of [haupt, abbruch, iab]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
   }
 }
 main();

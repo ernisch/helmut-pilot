@@ -188,6 +188,13 @@ function baueWelt({ profile, uhr, dokumenteJeQuelle = 2, defekteQuellen = [], de
         sourceType: source.type || "media",
         confidence: "normal"
       });
+      // Öffentliche Aufträge werden nur mit Herkunftsbeleg gespeichert. Der echte Crawler liefert ihn immer mit.
+      const auftraege = require(path.join(ROOT, "lib", "helmut", "quellen-oeffentliche-auftraege.js")), d = out[i];
+      if (auftraege.beansprucht(source)) {
+        const kennung = require("crypto").createHash("sha256").update(d.id).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, "$1-$2-$3-$4-$5");
+        d.url = `https://${auftraege.HOST}/ui/de/search/details?noticeId=${kennung}`;
+        d.parlamentsdatenHerkunft = auftraege.beleg(d.title, d.url, d.publishedAt, echteDedup.sourceExcerpt(d));
+      }
     }
     return out;
   };
@@ -1269,6 +1276,9 @@ function sechsProfile() {
 
   // ────────────────────────────────────────────────────────────────────────────────────────
   abschnitt("8 · Kapazitaet — deterministische Laufzeitsimulation");
+  // Das Kostenmodell rechnet mit den Quellen vom 27.07.2026. Die öffentlichen Aufträge kamen später dazu und bleiben hier aus.
+  // Die Abschnitte 5 bis 7 laufen mit ihnen.
+  process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE = "off";
   {
     // 8a · Gemessene Bausteine aus dem Kostenmodell (Abschnitt 7 lief mit denselben Werten).
     // K2.1 (2026-07-31): `buendelung` waehlt den zu messenden NEUEN Pfad —
@@ -1600,6 +1610,7 @@ function sechsProfile() {
   }
 
   // ────────────────────────────────────────────────────────────────────────────────────────
+  delete process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE;
   abschnitt("9 · Riegel gegen Regressionen");
   {
     const schedSrc = fs.readFileSync(path.join(ROOT, "lib", "helmut", "scheduler.js"), "utf8");

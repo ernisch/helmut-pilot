@@ -25,6 +25,7 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **GDELT:** Ausdrücklich gesperrte Anbieter erscheinen auch dort nicht. Nennung mit Link steht im Impressum der App.
 - **DIP:** Quelle, Dokumentart und Nummer sowie der Hinweis auf die kostenfreien Originaldaten stehen am Beleg.
 - **Neue Quelle:** erst Bedingungen im Original lesen, dann Eintrag mit Grund, dann Katalog.
+- **IAB-Forum:** Migration `20261231150000_iab_forum_quelle.sql` erst nach der Sperre anwenden, sonst pausiert die Sperre den Weg.
 - **Offen:** Zustimmung für Meldungen und Termine von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
   (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
 
@@ -40,3 +41,19 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   ist nicht geprüft.
 - **Absehbar:** Das IAB-Forum wird laut eigener Ankündigung im Februar 2027 durch das IAB-Magazin abgelöst. Dann ist
   die neue Adresse samt Lizenz neu zu prüfen.
+- **Öffentliche Aufträge (`oeffentlichevergabe.de/api/notice-exports`, `frei`):** Die
+  [Veröffentlichungsrichtlinie](https://oeffentlichevergabe.de/ui/de/publicationPolicy) stellt die Daten in „4. Lizenz“
+  unter CC0. Eine `robots.txt` gibt es nicht (404). Abgerufen wird nur der Tagesexport der letzten drei Tage, freigegeben ist
+  nur diese Adresse.
+- **Keine Personen aus Bekanntmachungen:** Bieter, Gewinner, Beschreibungen und Kontakte liest
+  `quellen-oeffentliche-auftraege.js` nicht aus. Übernommen werden Titel, Art, Auftraggeber, Ort und Datum. Titel mit Anrede,
+  akademischem Grad, Mail oder Telefon fallen weg, Auftraggeber ohne erkennbare Organisation bleiben ungenannt. Ein bloßer
+  Name ohne solches Merkmal in einem Titel wird nicht erkannt.
+- **Zuordnung zum Wahlkreis (`seeds/wahlkreis-orte.json`):**
+  [Gemeindeliste und Wahlkreisgrenzen der Bundeswahlleiterin](https://www.bundeswahlleiterin.de/bundestagswahlen/2025/wahlkreiseinteilung/downloads.html)
+  (Datenlizenz Deutschland Namensnennung 2.0, Vermerk steht am Beleg) und
+  [Adressen Berlin](https://gdi.berlin.de/services/wfs/adressen_berlin) (Datenlizenz Deutschland Zero 2.0). Neu bauen mit
+  `scripts/wahlkreis-orte-bauen.js`, nötig nach jeder neuen Wahlkreiseinteilung.
+- **Grenzen der Zuordnung:** 20 von 192 Berliner Postleitzahlen liegen auf einer Wahlkreisgrenze und bleiben offen. 17 weitere
+  Großstädte mit mehreren Wahlkreisen sind nicht aufgeteilt. 34 der 299 Wahlkreise bestehen nur aus solchen Stadtteilen und
+  bekommen keine Quelle. Maßgeblich ist der Ort, den die Vergabestelle einträgt, auch wenn dort nur ihr Büro liegt.

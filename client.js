@@ -12242,6 +12242,17 @@ function boundSourceNotice(source, articleHref) {
         .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
     return notice;
   }
+  if (notice.sourceId === "oeffentliche-auftraege") {
+    // Die Quelle trägt die Nummer des Wahlkreises, der Hinweis gilt für alle Wahlkreise gleich.
+    if (notice.articleUrl !== articleHref || notice.originalUrl !== articleHref
+      || !/^https:\/\/oeffentlichevergabe\.de\/ui\/de\/search\/details\?noticeId=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(articleHref || "")
+      || notice.scope !== "licensed_abstract_excerpt" || notice.licenseUrl !== "https://creativecommons.org/publicdomain/zero/1.0/deed.de"
+      || typeof notice.changes !== "string" || !notice.changes.trim()
+      || [source.sourceId, source.source_id].filter(v => v != null).some(v => !/^oeffentliche-auftraege-wk-[1-9]\d{0,2}$/.test(v))
+      || [source.publishedAt, source.published_at].filter(v => v != null)
+        .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
+    return notice;
+  }
   if (notice.sourceId === "dip") {
     // Rede im Plenum: Adresse, Fundstelle und Protokollseite müssen zusammenpassen.
     const pdf = dipRedeOriginal(notice.originalUrl), stelle = /^BT-PlPr\. (\d{1,2}\/[1-9]\d{0,2}), S\. (\d{1,6})[A-D]?\. /.exec(notice.text);
@@ -12272,7 +12283,7 @@ function bundespulsPublicationUnknown(source, articleHref) {
 function renderSourceNotice(source, articleHref = source && (source.itemUrl || source.url || source.sourceUrl || source.href)) {
   const notice = boundSourceNotice(source, articleHref);
   if (!notice) return "";
-  const original = Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId) || notice.sourceId === "fach-iab-forum-rss" ? notice.originalUrl
+  const original = Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId) || ["fach-iab-forum-rss", "oeffentliche-auftraege"].includes(notice.sourceId) ? notice.originalUrl
     : notice.sourceId === "dip" ? dipRedeOriginal(notice.originalUrl)?.href : notice.sourceId === "fach-irights-rss"
     ? irightsSourceNoticeUrl(notice.originalUrl, notice.scope === "licensed_rss_excerpt")
     : notice.sourceId === "bundesregierung-presse-govdata-rss" ? regierungGovdataNoticeUrl(notice.originalUrl)
