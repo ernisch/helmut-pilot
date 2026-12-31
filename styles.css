@@ -471,14 +471,6 @@ small {
   line-height: 1.55;
 }
 
-.meeting-card > div > span {
-  color: var(--signature, #8b5cf6);
-  font-size: 12px;
-  font-weight: 820;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-}
-
 .pilot-access-card {
   width: min(100%, 560px);
 }
@@ -522,94 +514,6 @@ small {
   font-size: 14px;
 }
 
-.meeting-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.meeting-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 20px;
-  align-items: center;
-  padding: 22px;
-  border: 1px solid rgba(255, 255, 255, .08);
-  border-radius: 24px;
-  background: rgba(255, 255, 255, .035);
-}
-
-.meeting-card {
-  align-items: start;
-}
-
-.meeting-prep-card {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-  border-color: rgba(210, 169, 94, .22);
-  background:
-    linear-gradient(135deg, rgba(210, 169, 94, .08), transparent 42%),
-    rgba(255, 255, 255, .035);
-}
-
-.meeting-prep-main {
-  display: grid;
-  gap: 14px;
-}
-
-.meeting-line-box {
-  display: grid;
-  gap: 8px;
-  max-width: 860px;
-  padding: 16px 18px;
-  border: 1px solid rgba(210, 169, 94, .22);
-  border-radius: 18px;
-  background: rgba(210, 169, 94, .07);
-}
-
-.meeting-line-box small,
-.meeting-prep-grid small {
-  color: rgba(210, 169, 94, .88);
-  font-size: 12px;
-  font-weight: 760;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
-
-.meeting-line-box strong {
-  color: var(--command-text, var(--text));
-  font-size: clamp(18px, 2vw, 23px);
-  line-height: 1.32;
-}
-
-.meeting-prep-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.meeting-prep-grid > div {
-  padding: 16px;
-  border: 1px solid rgba(255, 255, 255, .08);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, .026);
-}
-
-.meeting-prep-grid ul {
-  display: grid;
-  gap: 9px;
-  margin: 12px 0 0;
-  padding-left: 18px;
-  color: var(--command-muted, var(--muted));
-  font-size: 15px;
-  line-height: 1.45;
-}
-
-.meeting-source-note {
-  font-size: 13px !important;
-  color: var(--command-faint, rgba(255, 255, 255, .46)) !important;
-}
-
 .inline-learning {
   margin-top: 18px;
   justify-content: flex-start;
@@ -617,37 +521,6 @@ small {
 
 .inline-learning button {
   background: rgba(255, 255, 255, .035);
-}
-
-.meeting-decision-question {
-  color: rgba(210, 169, 94, .88);
-}
-
-.meeting-decision-question {
-  padding-left: 14px;
-  border-left: 2px solid rgba(210, 169, 94, .55);
-  font-weight: 650;
-}
-
-.meeting-card h3 {
-  margin: 6px 0 12px;
-  color: var(--command-text, var(--text));
-  font-size: clamp(22px, 2.4vw, 31px);
-  line-height: 1.12;
-  letter-spacing: -.015em;
-}
-
-.meeting-card p {
-  max-width: 850px;
-  margin: 8px 0 0;
-  color: var(--command-muted, var(--muted));
-  font-size: 16px;
-  line-height: 1.5;
-}
-
-.meeting-card p b {
-  color: var(--command-text, var(--text));
-  font-weight: 680;
 }
 
 .statement-variants {
@@ -1470,7 +1343,6 @@ small {
    gesetzt (siehe render()/Refresh-Flow in client.js). Ohne die Klasse: keine
    Eintritts-Animation, der Inhalt steht ruhig. Interaktions-Fades (Lage-/Radar-
    Aufklappen) bleiben bewusst ungegatet. */
-#app:not(.anim-enter) .helmut-deck-card,
 #app:not(.anim-enter) .helmut-last-check,
 #app:not(.anim-enter) .helmut-refresh,
 #app:not(.anim-enter) .briefing-block,
@@ -2659,36 +2531,6 @@ small {
     font-size: 17px;
   }
 
-  .meeting-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-
-  .meeting-card {
-    grid-template-columns: 1fr;
-    gap: 16px;
-    padding: 19px;
-    border-radius: 21px;
-  }
-
-  .meeting-card h3 {
-    font-size: clamp(22px, 6.4vw, 29px);
-  }
-
-  .meeting-card p {
-    font-size: 15px;
-  }
-
-  .meeting-prep-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .meeting-line-box,
-  .meeting-prep-grid > div {
-    padding: 14px;
-    border-radius: 16px;
-  }
-
   .statement-variants {
     grid-template-columns: 1fr;
   }
@@ -3473,29 +3315,6 @@ body {
 .lage-check-status.changed {
   border-color: rgba(243, 106, 116, .22);
   background: rgba(243, 106, 116, .055);
-}
-
-.meeting-relevance {
-  margin-top: 16px !important;
-  padding: 12px 14px;
-  border: 1px solid rgba(245, 241, 232, .09);
-  border-radius: 16px;
-  color: rgba(245, 241, 232, .62) !important;
-  background: rgba(255, 255, 255, .028);
-  font-size: 14px !important;
-  line-height: 1.45 !important;
-}
-
-.meeting-relevance {
-  border-color: rgba(249, 205, 127, .16);
-}
-
-.meeting-relevance span {
-  display: block;
-  margin-bottom: 4px;
-  color: rgba(249, 205, 127, .82) !important;
-  font-size: 10px !important;
-  letter-spacing: .13em !important;
 }
 
 .lage-actions {
@@ -5136,7 +4955,6 @@ body {
 :root[data-theme="light"] .strategy-answer,
 :root[data-theme="light"] .draft-channel-picker,
 :root[data-theme="light"] .handoff-panel,
-:root[data-theme="light"] .meeting-card,
 :root[data-theme="light"] .signal-card,
 :root[data-theme="light"] .note-card,
 :root[data-theme="light"] .radar-mention-compact {
@@ -5176,11 +4994,6 @@ body {
 :root[data-theme="light"] .helmut-detail { border-color: var(--line) !important; background: rgba(15,23,42,.04) !important; }
 :root[data-theme="light"] .helmut-detail summary { color: var(--muted) !important; }
 :root[data-theme="light"] .helmut-detail summary::after { color: var(--muted-2) !important; }
-
-:root[data-theme="light"] .helmut-carousel-dot { background: rgba(15,23,42,.18) !important; }
-:root[data-theme="light"] .helmut-carousel-dot.active { background: var(--text) !important; }
-:root[data-theme="light"] .helmut-carousel-arrow { border-color: var(--line) !important; background: rgba(15,23,42,.04) !important; color: var(--text) !important; }
-:root[data-theme="light"] .helmut-carousel-arrow:hover:not(:disabled) { background: rgba(15,23,42,.09) !important; }
 
 :root[data-theme="light"] .priority-status { border-color: rgba(15,23,42,.15) !important; color: var(--muted) !important; background: rgba(15,23,42,.05) !important; }
 
@@ -5973,30 +5786,8 @@ details[open].meeting-detail summary::before { content: '▾ '; }
 /* ── card ── */
 
 /* ── dots ── */
-.helmut-carousel-dots {
-  display: flex; gap: 6px; justify-content: center; padding: 2px 0;
-}
-.helmut-carousel-dot {
-  width: 6px; height: 6px; border-radius: 999px;
-  background: rgba(245, 241, 232, .22); transition: background .2s, width .2s;
-}
-.helmut-carousel-dot.active { background: rgba(245, 241, 232, .80); width: 18px; }
 
 /* ── nav arrows ── */
-.helmut-carousel-nav {
-  display: flex; gap: 10px; justify-content: flex-end;
-}
-.helmut-carousel-arrow {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 38px; height: 38px; border-radius: 999px;
-  border: 1px solid rgba(245, 241, 232, .16);
-  background: rgba(255, 255, 255, .04);
-  color: rgba(245, 241, 232, .72);
-  font-size: 18px; cursor: pointer;
-  transition: background .15s, color .15s, border-color .15s;
-}
-.helmut-carousel-arrow:hover:not(:disabled) { background: rgba(245, 241, 232, .10); color: rgba(245, 241, 232, 1); border-color: rgba(245, 241, 232, .32); }
-.helmut-carousel-arrow:disabled { opacity: .28; cursor: default; }
 
 /* ============================================================================
    Helmut-Referent (Zielvision) — nutzt ausschließlich bestehende Tokens.
@@ -6012,46 +5803,9 @@ details[open].meeting-detail summary::before { content: '▾ '; }
 
 /* ── Deck (Fokus-Card) ── */
 
-.helmut-deck-track { perspective: 1000px; }
-.helmut-deck-card {
-  display: grid; gap: 16px;
-  padding: clamp(20px, 4vw, 28px);
-  border-radius: 28px;
-  background: linear-gradient(160deg, rgba(20, 27, 45, .82), rgba(9, 13, 24, .9));
-  border: 1px solid var(--command-line);
-  box-shadow: var(--command-shadow);
-  animation: helmutDeckIn var(--dur-slow) var(--ease-out-soft);
-  will-change: transform, opacity;
-}
-.helmut-deck-card.handeln {
-  border-color: rgba(243, 106, 116, .5);
-  box-shadow: 0 0 0 1px rgba(243, 106, 116, .22), 0 24px 70px rgba(0, 0, 0, .34), 0 0 34px rgba(243, 106, 116, .16);
-}
-.helmut-deck-card.beobachten {
-  border-color: rgba(249, 205, 127, .46);
-  box-shadow: 0 0 0 1px rgba(249, 205, 127, .20), 0 24px 70px rgba(0, 0, 0, .34), 0 0 34px rgba(249, 205, 127, .15);
-}
-.helmut-deck-card.ignorieren { border-color: rgba(245, 241, 232, .14); }
-.helmut-deck-card.is-leaving {
-  animation: none;
-  opacity: 0; transform: translateY(-8px) scale(.98);
-  transition: opacity .26s var(--ease-out-soft), transform .26s var(--ease-out-soft);
-}
-.helmut-deck-card-head { display: flex; align-items: center; gap: 12px; }
-.helmut-deck-progress { color: rgba(245, 241, 232, .5); font-size: 13px; font-weight: 600; }
-.helmut-deck-badge {
-  font-size: 11px; font-weight: 820; letter-spacing: .08em; text-transform: uppercase;
-  padding: 4px 11px; border-radius: 999px;
-  background: rgba(245, 241, 232, .08); color: rgba(245, 241, 232, .72);
-}
-.helmut-deck-badge.handeln    { background: rgba(243, 106, 116, .16); color: #ff8a92; }
-.helmut-deck-badge.beobachten { background: rgba(249, 205, 127, .16); color: #f9cd7f; }
-.helmut-deck-badge.ignorieren { background: rgba(245, 241, 232, .08); color: rgba(245, 241, 232, .6); }
 /* Light-Mode-Kontrast: die hellen Dark-Badge-Farben (1,1-1,9:1 auf weißer Karte)
    waren im Light Mode unlesbar. Auf lesbare Statusfarben umstellen. */
-:root[data-theme="light"] .helmut-deck-badge.handeln    { background: rgba(209, 43, 57, .10); color: var(--danger); }
-:root[data-theme="light"] .helmut-deck-badge.beobachten { background: rgba(143, 93, 13, .12); color: #8f5d0d; }
-:root[data-theme="light"] .helmut-deck-badge.ignorieren { background: rgba(15, 23, 42, .06); color: var(--muted); }
+
 .helmut-deck-star {
   margin-left: auto; display: inline-flex; align-items: center; justify-content: center;
   width: 34px; height: 34px; border-radius: 999px;
@@ -6060,52 +5814,8 @@ details[open].meeting-detail summary::before { content: '▾ '; }
   transition: color .15s, border-color .15s;
 }
 .helmut-deck-star:hover { color: #f9cd7f; border-color: rgba(249, 205, 127, .4); }
-.helmut-deck-title {
-  margin: 0; color: var(--command-text);
-  font-family: Georgia, "Times New Roman", ui-serif, serif;
-  font-size: clamp(24px, 5vw, 32px); font-weight: 500; line-height: 1.08; letter-spacing: -.02em;
-}
-.helmut-deck-subtitle { margin: -6px 0 0; color: rgba(245, 241, 232, .56); font-size: 15px; line-height: 1.4; }
-.helmut-deck-bullets { display: grid; gap: 14px; margin: 4px 0 0; }
-.helmut-deck-bullets > div { display: grid; gap: 4px; }
-.helmut-deck-bullets dt {
-  display: flex; align-items: center; gap: 8px;
-  color: rgba(249, 205, 127, .85); font-size: 11px; font-weight: 780;
-  letter-spacing: .06em; text-transform: uppercase;
-}
-.helmut-deck-bullets .helmut-bullet-ico { display: inline-flex; color: #f9cd7f; }
-.helmut-deck-bullets dd { margin: 0; color: rgba(245, 241, 232, .82); font-size: clamp(14px, 1.9vw, 16px); line-height: 1.5; }
-.helmut-deck-line dd { display: flex; align-items: center; gap: 10px; }
-.helmut-score-bar {
-  display: inline-block; width: 160px; max-width: 48vw; height: 6px;
-  border-radius: 999px; background: rgba(245, 241, 232, .12); overflow: hidden; vertical-align: middle;
-}
-.helmut-score-fill {
-  display: block; height: 100%; border-radius: 999px;
-  background: linear-gradient(90deg, #8c5cff, #b897ff);
-  transition: width .5s var(--ease-out-soft);
-}
-.helmut-score-val { font-size: 13px; font-weight: 700; color: rgba(245, 241, 232, .8); }
 
 /* ── Drei runde Action-Buttons ── */
-.helmut-deck-actions { display: flex; align-items: flex-end; justify-content: space-around; gap: 12px; margin-top: 6px; }
-.helmut-action-btn { display: grid; justify-items: center; gap: 8px; background: none; border: none; padding: 0; cursor: pointer; }
-.helmut-action-ico {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 64px; height: 64px; border-radius: 999px;
-  transition: transform var(--dur-base) var(--ease-out-soft), box-shadow var(--dur-base) var(--ease-out-soft);
-}
-.helmut-action-btn.ignore .helmut-action-ico { border: 1.5px solid rgba(245, 241, 232, .26); color: rgba(245, 241, 232, .72); }
-.helmut-action-btn.draft  .helmut-action-ico {
-  width: 72px; height: 72px;
-  background: linear-gradient(160deg, #9a6cff, #7a44ff); color: #fff;
-  box-shadow: 0 16px 40px rgba(140, 92, 255, .42);
-}
-.helmut-action-btn.watch  .helmut-action-ico { border: 1.5px solid rgba(249, 205, 127, .5); color: #f9cd7f; }
-.helmut-action-btn:active .helmut-action-ico { transform: scale(.92); }
-.helmut-action-label { font-size: 12px; font-weight: 700; color: rgba(245, 241, 232, .7); text-align: center; line-height: 1.15; }
-
-.helmut-deck-hint { margin: 0; text-align: center; color: rgba(245, 241, 232, .42); font-size: 13px; }
 
 /* ── State C: letzte Entscheidung ── */
 .helmut-last-decision {
@@ -6128,87 +5838,43 @@ details[open].meeting-detail summary::before { content: '▾ '; }
 
 .helmut-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 /* Kompakte, schnell scannbare Zeile (Apple Reminders / Linear Inbox). */
-.helmut-list-row {
-  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
-  text-align: left; padding: 12px 14px; border-radius: 14px;
-  background: rgba(255, 255, 255, .022);
-  border: 1px solid rgba(245, 241, 232, .07);
-  border-left: 3px solid rgba(245, 241, 232, .2);
-  cursor: pointer; transition: background .15s, border-color .15s;
-}
-.helmut-list-row:hover { background: rgba(255, 255, 255, .05); }
-.helmut-list-row.handeln    { border-left-color: rgba(243, 106, 116, .8); }
-.helmut-list-row.beobachten { border-left-color: rgba(249, 205, 127, .8); }
-.helmut-list-row.ignorieren { border-left-color: rgba(245, 241, 232, .16); opacity: .7; }
 
 .helmut-list-time { color: rgba(245, 241, 232, .5); font-size: 13px; font-weight: 600; white-space: nowrap; }
 
 /* ── „So funktioniert Helmut" ── */
-.helmut-howto {
-  padding: 24px; border-radius: 24px;
-  background: rgba(255, 255, 255, .025); border: 1px solid rgba(245, 241, 232, .08);
-}
 
 @keyframes helmutDeckIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes helmutSuccessPop { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: scale(1); } }
 
 /* Ruhiger Premium-Highlight nach dem Springen: Ring + Glow + sanfte Aufhellung
    (inset-Tint über der eigenen Card-Fläche), dann automatisch zurück. Kein Blinken. */
-.helmut-highlight { animation: helmutHighlight 2s var(--ease-out-soft); }
+
 @keyframes helmutHighlight {
   0%   { box-shadow: 0 0 0 0 rgba(140, 92, 255, 0), inset 0 0 0 240px rgba(140, 92, 255, 0); }
   18%  { box-shadow: 0 0 0 1.5px rgba(140, 92, 255, .55), 0 0 30px rgba(140, 92, 255, .24), inset 0 0 0 240px rgba(140, 92, 255, .06); }
   100% { box-shadow: 0 0 0 0 rgba(140, 92, 255, 0), inset 0 0 0 240px rgba(140, 92, 255, 0); }
 }
 
-@media (max-width: 480px) {
-
-  .helmut-action-btn.draft .helmut-action-ico { width: 68px; height: 68px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .helmut-deck-card, .helmut-last-check { animation: none; }
-  .helmut-deck-card.is-leaving,
-  .helmut-score-fill { transition: none; }
+  .helmut-last-check { animation: none; }
+
   /* Statt Animation ein ruhiger statischer Ring (JS entfernt ihn nach ~2s). */
-  .helmut-highlight { box-shadow: 0 0 0 1.5px rgba(140, 92, 255, .5); }
+
 }
 
 /* ── Light-Theme-Parität für die neuen Referent-Flächen ── */
 
-:root[data-theme="light"] .helmut-last-decision,
-:root[data-theme="light"] .helmut-list-row,
-:root[data-theme="light"] .helmut-howto {
+:root[data-theme="light"] .helmut-last-decision {
   background: var(--card); border-color: var(--line);
 }
-:root[data-theme="light"] .helmut-deck-card {
-  background: var(--card);
-  box-shadow: var(--soft-shadow);
-}
-:root[data-theme="light"] .helmut-deck-title,
+
 :root[data-theme="light"] .helmut-last-title { color: var(--text); }
-:root[data-theme="light"] .helmut-deck-bullets dd,
-:root[data-theme="light"] .helmut-deck-subtitle,
-:root[data-theme="light"] .helmut-action-label,
 :root[data-theme="light"] .helmut-last-meta { color: var(--muted); }
-:root[data-theme="light"] .helmut-deck-progress,
-:root[data-theme="light"] .helmut-deck-hint,
-:root[data-theme="light"] .helmut-score-val,
 :root[data-theme="light"] .helmut-list-time,
 :root[data-theme="light"] .helmut-last-time { color: var(--muted-2); }
 :root[data-theme="light"] .helmut-deck-star {
   color: var(--muted-2); border-color: var(--line);
 }
-:root[data-theme="light"] .helmut-action-btn.ignore .helmut-action-ico {
-  border-color: rgba(15, 23, 42, .22); color: var(--muted);
-}
-:root[data-theme="light"] .helmut-action-btn.watch .helmut-action-ico {
-  border-color: rgba(176, 116, 20, .5); color: var(--watch);
-}
-:root[data-theme="light"] .helmut-deck-bullets dt,
-:root[data-theme="light"] .helmut-deck-bullets .helmut-bullet-ico { color: var(--watch); }
-
-:root[data-theme="light"] .helmut-score-bar { background: rgba(15, 23, 42, .10); }
 
 @media (max-width: 680px) {
 
@@ -6342,20 +6008,7 @@ body:has(.lage2) {
    (kein cursor:pointer, kein Hover/Focus-Zustand). Schatten bewusst klein
    und ruhig (weniger "Glow", mehr Kontrast zum Hintergrund; spart zugleich
    vertikalen Platz für kurze Mobile-Viewports). */
-.lage2-card {
-  flex: 0 0 86%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always;
-  display: flex; flex-direction: column; text-align: left;
-  padding: 24px 22px 20px; border-radius: 26px; border: 1px solid var(--line);
-  background: var(--card); box-shadow: 0 10px 24px rgba(0, 0, 0, .22);
-  min-height: 52dvh;
-  font: inherit; color: inherit;
-  /* Karte ist nicht antippbar, aber weiterhin der erste Touch-Kontaktpunkt
-     beim Wischen im Karussell — ohne dies flackert iOS Safari kurz den
-     Standard-Tap-Highlight auf, bevor die Scroll-Geste erkannt wird. */
-  -webkit-tap-highlight-color: transparent;
-}
 
-.lage2-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 /* max-width/ellipsis: Fallback-Kategorien ohne v.displayCategory (lange
    Ausschuss-/Ministeriumsnamen bei älteren Vorgängen) sollen die Pille nie
    umbrechen/aufblähen lassen, sondern sauber auf einer Zeile enden. */
@@ -6367,47 +6020,19 @@ body:has(.lage2) {
 }
 /* Status-Chip: bewusst zurückhaltend (muted, dünner Rahmen, keine Fläche) —
    deutlich ruhiger als die violette Kategorie-Pill, keine Alarm-Optik. */
-.lage2-status-chip {
-  font-size: 10.5px; font-weight: 600; color: var(--muted-2);
-  border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px;
-  white-space: nowrap; flex: none;
-}
+
 /* Bewusst KEIN Line-Clamp: ein Titel darf nie mit "…" abgeschnitten werden —
    weder algorithmisch (JS) noch nativ per CSS (das war die Ursache der
    abgebrochenen Überschriften, die dieses Feld behebt). v.displayTitle ist
    serverseitig auf ~45 Zeichen (max. 70) angelegt und passt normalerweise in
    1–2 Zeilen; in seltenen Randfällen wird die Karte statt zu kappen minimal
    höher (Flex-Stretch im Karussell gleicht alle Karten der Reihe ohnehin an). */
-.lage2-card-title {
-  margin: 12px 0 0; font-size: clamp(21px, 5.5vw, 26px); font-weight: 700;
-  letter-spacing: -.02em; line-height: 1.22; color: var(--text);
-  hyphens: auto; overflow-wrap: break-word;
-}
+
 /* Fallback ohne generiertes v.displayTitle (ältere Vorgänge): voller
    Originaltitel statt algorithmischer Kürzung, nur mit kleinerer Schrift
    (mehr Zeichenbudget pro Zeile) — ebenfalls ohne Line-Clamp. */
-.lage2-card-title.lage2-card-title-fallback { font-size: clamp(17px, 4.4vw, 20px); }
-.lage2-card-body {
-  display: flex; flex-direction: column; gap: 12px; margin-top: 14px;
-  padding-top: 14px; border-top: 1px solid var(--hairline);
-}
-.lage2-card-row { display: flex; flex-direction: column; gap: 5px; }
-.lage2-card-row-head {
-  display: inline-flex; align-items: center;
-  font-size: 12px; font-weight: 650; color: var(--command-purple);
-}
-.lage2-card-row p {
-  margin: 0; font-size: 15px; line-height: 1.48; color: var(--text); overflow-wrap: break-word;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
-}
 
 /* Pagination-Punkte: rein dekorativ, sehr dezent */
-
-.lage2-dot-item {
-  width: 6px; height: 6px; border-radius: 50%; background: var(--line);
-  transition: background var(--dur-base) var(--ease-out-soft), transform var(--dur-base) var(--ease-out-soft);
-}
-.lage2-dot-item.active { background: var(--command-purple); transform: scale(1.25); }
 
 /* Leerer Zustand: keine Fake-/Seed-Karten, nur ein ruhiger Hinweis */
 .lage2-empty { margin-top: 8px; max-width: 420px; }
@@ -6428,18 +6053,10 @@ body:has(.lage2) {
 
 /* Mobile: Karussell bricht bis zum Displayrand aus (86 % Basisbreite reicht auf
    breiten Screens/Desktop; hier gezielt schmaler + volle Breite für den Peek-Effekt) */
-@media (max-width: 920px) {
-
-  .lage2-card { flex-basis: 78vw; max-width: 420px; }
-}
 
 /* Niedrige Viewports (z. B. iPhone SE): Karte darf nicht unter die fixe Bottom
    Navigation geraten. Absätze bekommen dort eine Zeile weniger (weiterhin
    sauber mit "…", kein hartes Abschneiden) statt dass die Karte wächst. */
-@media (max-height: 700px) {
-  .lage2-card { min-height: 46dvh; }
-  .lage2-card-row p { -webkit-line-clamp: 2; }
-}
 
 /* ── Vorgang-Detail (zweispaltig: Zusammenfassung/Chronologie · Quellen/Dokumente) ── */
 .vdetail { max-width: 940px; margin: 0 auto; }
@@ -6503,13 +6120,9 @@ body:has(.lage2) {
   .vdetail-grid { grid-template-columns: 1fr; gap: 28px; }
   .vdetail-topline { flex-direction: column; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .lage2-dot-item { transition: none; }
-}
 
 /* Light-Theme-Feinschliff (die Basistokens flippen bereits; hier nur Akzent-Tints) */
 :root[data-theme="light"] .lage2-vtag { background: rgba(140, 92, 255, .10); }
-:root[data-theme="light"] .lage2-card { box-shadow: 0 10px 24px rgba(15, 23, 42, .08); }
 
 /* ═══ Vorgang-Detail als Bottom Sheet ═══════════════════════════════════════
    Native-feel Sheet (Apple Maps/Wallet): Overlay direkt an <body>, liegt über
@@ -6518,19 +6131,6 @@ body:has(.lage2) {
    eingeklappt / ~92 % ausgeklappt) und das Ziehen; .vsheet-anim schaltet die
    Transition NUR fürs Snappen/Ein-/Ausfahren zu, damit das Ziehen 1:1 am Finger
    klebt (kein Nachlaufen). Reine Anzeige bestehender KO-Daten. */
-.vsheet-root {
-  /* Über allem Übrigen (Mobile-Dock 35, Onboarding 1000, Install-Banner 9998):
-     ein bewusst geöffnetes Detail-Modal soll den Schirm besitzen, solange es
-     offen ist. Der Lade-Splash (9999) koexistiert nie mit dem offenen Sheet. */
-  position: fixed; inset: 0; z-index: 10000;
-  display: flex; align-items: flex-end; justify-content: center;
-}
-.vsheet-backdrop {
-  position: absolute; inset: 0; background: rgba(4, 7, 14, 0);
-  transition: background 420ms cubic-bezier(.32, .72, 0, 1);
-  -webkit-tap-highlight-color: transparent;
-}
-.vsheet-root.open .vsheet-backdrop { background: rgba(4, 7, 14, .5); }
 
 .vsheet {
   position: relative; z-index: 1; width: 100%; max-width: 640px;
@@ -6545,7 +6145,7 @@ body:has(.lage2) {
   overflow: hidden; /* saubere runde Ecken über der sticky Bedienleiste */
 }
 /* Weiche, hochwertige Bewegung (Apple-Maps/Music/Wallet-Anmutung, kein technisches Snappen). */
-.vsheet.vsheet-anim { transition: transform 460ms cubic-bezier(.32, .72, 0, 1); }
+
 /* Der Dialog wird beim Öffnen programmatisch fokussiert (Fokus in den Modal
    holen) — dafür KEIN sichtbarer Ring um das ganze Sheet. Echte Bedienelemente
    (X, Links) behalten ihren Fokusring. */
@@ -6554,40 +6154,14 @@ body:has(.lage2) {
 /* Obere Bedienebene (sticky): Grabber + Schließen bleiben beim Scrollen stabil
    erreichbar. NUR diese Leiste ist fixiert — Titel/Meta scrollen normal weg.
    Beim Scrollen erscheint eine feine Trennlinie (.is-scrolled) für Wertigkeit. */
-.vsheet-topbar {
-  flex: none; position: relative; height: 50px; background: var(--bg);
-  border-top-left-radius: 26px; border-top-right-radius: 26px;
-  border-bottom: 1px solid transparent;
-  transition: border-color 220ms var(--ease-out-soft);
-}
-.vsheet-topbar.is-scrolled { border-bottom-color: var(--hairline); }
 
 /* Griff (Grabber) — die primäre Ziehfläche zum Ein-/Ausklappen & Schließen. */
-.vsheet-grip {
-  position: absolute; left: 0; right: 0; top: 0; height: 30px;
-  display: grid; place-items: center; padding-top: 10px; cursor: grab; touch-action: none;
-}
-.vsheet-grip:active { cursor: grabbing; }
-.vsheet-grabber { width: 36px; height: 5px; border-radius: 999px; background: var(--muted-2); opacity: .5; }
 
 /* Schließen (X) — ruhig & klein: dünne Linie, kein Rahmen/keine Fläche, mehr
    Abstand zum Rand. Die 44px-Trefferfläche bleibt für die Bedienbarkeit, das
    Glyph ist bewusst klein und dezent, damit der Fokus auf dem Inhalt liegt. */
-.vsheet-close {
-  position: absolute; top: 50%; right: 14px; transform: translateY(-50%); z-index: 3;
-  width: 44px; height: 44px; display: grid; place-items: center;
-  border: 0; background: none; color: var(--muted-2); cursor: pointer; border-radius: 10px;
-  transition: color var(--dur-base) var(--ease-out-soft);
-}
-.vsheet-close:hover { color: var(--text); }
-.vsheet-close svg { width: 16px; height: 16px; }
 
 /* Scrollbereich — nur der Inhalt scrollt, das Sheet-Gerüst bleibt fix. */
-.vsheet-scroll {
-  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain; touch-action: pan-y;
-  padding: 8px 24px calc(36px + env(safe-area-inset-bottom, 0px));
-}
 
 /* Kopfbereich: großer Titel, darunter kompakte Meta-Zeile. Kein rechter
    Freiraum mehr nötig — das X sitzt jetzt in der sticky Bedienleiste darüber. */
@@ -6709,10 +6283,6 @@ body:has(.lage2) {
 .vsheet-empty { margin: 0; font-size: 14px; color: var(--muted); }
 
 /* Reduzierte Bewegung: kein Slide/kein Fade-Timing — sofort sichtbar. */
-@media (prefers-reduced-motion: reduce) {
-  .vsheet.vsheet-anim { transition: none; }
-  .vsheet-backdrop { transition: none; }
-}
 
 /* Größere Viewports (Desktop-Vorschau): Sheet zentriert, seitlich gerahmt. */
 @media (min-width: 700px) {
@@ -6720,8 +6290,6 @@ body:has(.lage2) {
 }
 
 /* Light-Theme: Tints an helle Fläche anpassen. */
-
-:root[data-theme="light"] .vsheet-close:hover { background: rgba(15, 23, 42, .07); }
 
 /* ══════════════════════════════════════════════════════════════════════════
    V3 — Helmut Stabschefstand (.hstand)
@@ -8292,7 +7860,6 @@ body.is-loading, .app-splash, .loading-screen { background: var(--ui-bg); }
 :root, :root:not([data-theme="light"]) { --ui-yellow: #8c97aa; --watch: #8c97aa; --gold: #8c97aa; }
 :root[data-theme="light"] { --ui-yellow: #5d6b80; --watch: #5d6b80; --gold: #5d6b80; }
 
-.helmut-deck-bullets .helmut-bullet-ico, .helmut-action-btn.watch .helmut-action-ico { color: var(--watch); border-color: var(--hairline); }
 /* Lage „nur teilweise verfügbar“: Hinweis ohne Kasten, wie der Radar-Hinweis
    (Punkt, Titel, Text, Haarlinie) und mit klarem Abstand zur Arbeitsfläche. */
 .ui-page [data-ui-lage-partial] { margin: 0 0 32px; }
@@ -10953,20 +10520,9 @@ html, body { background: var(--hl-bg); }
 .vsheet-weitere .vsheet-belege li::before { content: none; }
 #app .app-frame.view-briefing .ui-lage-detail .vsheet-title.ist-lang { font-size: clamp(20px, 1.8vw, 24px); line-height: 1.28; text-wrap: pretty; }
 /* Blatt aus dem Briefing: gleiche Regeln */
-.vsheet-root .ui-source-access.ist-einzeln { margin-top: 4px; }
-.vsheet-root .ui-source-access.ist-einzeln > .vsheet-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.vsheet-root .vsheet-sec:not(.ist-einzeln) { margin-top: 26px; }
-.vsheet-root .vsheet-sec > .vsheet-h { margin-bottom: 6px; font: 600 13px/1.4 var(--hl-sans); letter-spacing: .01em; text-transform: none; color: var(--hl-hinweis); }
-.vsheet-root .ui-source-access .vsheet-sources { padding: 0; border: 0; background: none; }
-.vsheet-root .ui-source-access .vsheet-src { min-height: 44px; padding: 6px 0; }
-.vsheet-root .ui-source-access .vsheet-src-name { font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
-.vsheet-root .vsheet-why { gap: 6px; }
-.vsheet-root .vsheet-why li { padding: 0; }
-.vsheet-root .vsheet-why li::before { content: none; }
-.vsheet-root .ui-evidence-note { margin: 8px 0 0; font: 400 13px/1.55 var(--hl-sans); color: var(--hl-dim); }
-.vsheet-root .vsheet-aktionen .secondary-button { min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; font: 500 15px/1.4 var(--hl-sans); color: var(--hl-accent); }
+
 @media (max-width: 767px) { #app .app-frame.view-briefing.ui-lage-detail-open .ui-lage-workspace { margin-top: -18px; } }
-.vsheet-root .vsheet-aktionen .secondary-button { width: auto; justify-content: flex-start; }
+
 :is(#app .app-frame.view-briefing .ui-lage-detail, .vsheet-root) .vsheet-src-grenze { margin: 0; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }
 .vsheet-weitere .vsheet-angabe .source-notice, .vsheet-weitere .vsheet-angabe .source-notice p { margin: 0; font: 400 14px/1.5 var(--hl-sans); color: var(--hl-muted); }
 .vsheet-weitere .vsheet-angabe :is(.source-notice p, .source-notice + .source-notice) { margin-top: 6px; }
