@@ -106,7 +106,7 @@ assert.equal(Object.values(BUNDESTAG_21.aktuellerStand.fraktionen).reduce((a,b)=
 // genau drei Partei-Direktfeeds mit echtem Text sind aktiviert. Alle anderen Quellen
 // bleiben vorbereitet (nicht abrufen, bis eine eigene Freigabe vorliegt).
 const AKTIVIERTE_PARTEIFEEDS = ["partei-cdu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"];
-const QUELLEN_MIT_AUSZUGSRECHT = ["bundesregierung-presse-govdata-rss", "fach-destatis-aktuell-rss",
+const QUELLEN_MIT_AUSZUGSRECHT = ["amt-eu-vertretung-rss", "amt-statistik-bbb-presse", "bundesregierung-presse-govdata-rss", "fach-destatis-aktuell-rss",
   "fach-iab-forum-rss", "fach-irights-rss", "fach-wirtschaftsdienst-rss"];
 for (const source of S.ZUSAETZLICHE_QUELLEN) {
   const aktiviert = AKTIVIERTE_PARTEIFEEDS.includes(source.id);
@@ -407,7 +407,8 @@ for (const id of ["destatis-aktuell", "irights"]) {
   assert.equal(S.textauszugPolicy({ ...v, usageDocumentation: [] }), null);
 }
 assert.deepEqual(S.ZUSAETZLICHE_QUELLEN.filter(s => !s.rightsReviewRequired).map(s => s.id).sort(),
-  QUELLEN_MIT_AUSZUGSRECHT, "Nur exakt begrenzte Text- und Abstractquellen");
+  // Das Bundesgesetzblatt braucht keine weitere Prüfung, weil es nur Titel und Link liefert. Ein Textrecht hat es nicht.
+  [...QUELLEN_MIT_AUSZUGSRECHT, "amt-bgbl-1-rss"].sort(), "Nur exakt begrenzte Text- und Abstractquellen");
 
 
 // Zulassungsentscheidung ist getrennt von der relationalen Aktivierung.

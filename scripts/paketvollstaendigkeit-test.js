@@ -92,10 +92,12 @@ for (const key of ["regional-berlin", "regional-brandenburg"]) {
   const hatVorbereitetesAmtsblatt = key === "regional-brandenburg"
     && CM.packagePaths.some(p => p.package_id === "pkg-regional-brandenburg" && p.retrieval_path_id === "rp-bb-havel-amtsblatt")
     && CM.paths.some(p => p.id === "rp-bb-havel-amtsblatt" && p.status === "paused" && p.activation_mode === "manual");
+  // Die Pressemitteilungen des Amtes für Statistik sind vorbereitet und besetzen keine der sechs Pflichtklassen.
+  const hatVorbereiteteStatistik = CM.packagePaths.some(p => p.package_id === `pkg-${key}` && p.retrieval_path_id === "rp-amt-statistik-bbb-presse")
+    && CM.paths.some(p => p.id === "rp-amt-statistik-bbb-presse" && p.status === "paused" && p.activation_mode === "manual");
   check(`${key}: belegte Regionalbindung lässt alle sechs Versorgungsklassen bis zur Freigabe offen`,
-    paket.status === "prepared" && (key === "regional-berlin"
-      ? paket.ergebnis === "blockiert" && paket.wege === 0
-      : hatVorbereitetesAmtsblatt && paket.ergebnis === "teilweise" && paket.wege === 1)
+    paket.status === "prepared" && hatVorbereiteteStatistik && paket.ergebnis === "teilweise"
+    && (key === "regional-berlin" ? paket.wege === 1 : hatVorbereitetesAmtsblatt && paket.wege === 2)
     && JSON.stringify(paket.pflichtklassen) === JSON.stringify(byKey.get("regional-niedersachsen").pflichtklassen)
     && paket.fehlend.length === 6 && paket.pflichtrollen.includes("official_primary") && paket.pflichtrollen.includes("journalistic")
     && paket.einschraenkungen.length === 2);

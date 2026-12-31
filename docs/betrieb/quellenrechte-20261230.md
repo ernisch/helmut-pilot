@@ -67,3 +67,36 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
 - **Grenzen der Zuordnung:** 20 von 192 Berliner Postleitzahlen liegen auf einer Wahlkreisgrenze und bleiben offen. 17 weitere
   Großstädte mit mehreren Wahlkreisen sind nicht aufgeteilt. 34 der 299 Wahlkreise bestehen nur aus solchen Stadtteilen und
   bekommen keine Quelle. Maßgeblich ist der Ort, den die Vergabestelle einträgt, auch wenn dort nur ihr Büro liegt.
+
+## Nachtrag 31.12.2026: drei amtliche Quellen, Originale gelesen am 31.12.2026
+
+Code: `lib/helmut/quellen-amtlich.js`. Auszüge sind höchstens 1.200 Zeichen lang, ohne Bilder, Tabellen, Kästen und Kontakte.
+Jede Seite muss ihren Rechtehinweis selbst tragen. Trägt sie einen abweichenden, bleiben Überschrift, Datum und Link. Fehlt er
+ganz oder ist die Seite anders aufgebaut, steht das als Störung im Protokoll; betrifft es alle Seiten, scheitert der Lauf.
+Keine andere Stelle im Programm ruft Text von diesen Seiten ab.
+
+- **EU-Kommission, Vertretung in Deutschland (`frei`):** Der [Rechtliche Hinweis](https://commission.europa.eu/legal-notice_en)
+  stellt Inhalte der EU unter CC BY 4.0, soweit nicht anders angegeben: „reuse is allowed, provided appropriate credit is given and
+  changes are indicated“. Bilder und Inhalte Dritter sind ausgenommen. Frei sind nur der
+  [Feed](https://germany.representation.ec.europa.eu/node/2/rss_de) und die Pressemitteilungen darin. Der übrige Host ist gesperrt,
+  vorher galt dort die allgemeine Regel für `ec.europa.eu`. Die Regeln anderer EU-Adressen sind unverändert.
+- **Bundesgesetzblatt Teil I (`titel`):** Die [Seite zum Webservice](https://www.recht.bund.de/de/service/webservice/webservice_node.html)
+  erlaubt den Abruf durch Programme („Ein automatisierter Abruf der Daten“) und empfiehlt die Feeds, nennt aber kein Textrecht. Die Nutzungshinweise liegen in einem Bereich,
+  den `robots.txt` sperrt, und wurden nicht gelesen. Übernommen werden Titel, Fundstelle, Datum, Ressort, Sachgebiet und Link aus dem
+  [Feed](https://www.recht.bund.de/rss/feeds/rss_bgbl-1.xml). Einzelseiten und PDF ruft das Programm nie ab. `robots.txt` verlangt 30
+  Sekunden Abstand; geplant ist ein Abruf am Tag.
+- **Bundesgesetzblatt, Menge:** Der Feed nennt 500 Einträge bis zurück zum 19.12.2025. Je Lauf kommen nur Einträge der letzten sieben Tage,
+  höchstens 20. Der stärkste Tag im Feed hatte 17. Sechs von 500 Titeln waren länger als 300 Zeichen; solche Titel werden sichtbar gekürzt.
+- **Amt für Statistik Berlin-Brandenburg (`frei`):** Das [Impressum](https://www.statistik-berlin-brandenburg.de/impressum/) sagt:
+  „Sofern nicht anders angegeben, stehen die Inhalte dieser Seite unter der Creative Commons“ Namensnennung 3.0 Deutschland. Inhalte mit
+  eigenem Vermerk, fremde Bilder und Grafiken sind ausgenommen. `robots.txt` sperrt nur `/scrivito/`. Frei sind nur die
+  [Presseseite](https://www.statistik-berlin-brandenburg.de/presse/) und einzelne Pressemitteilungen. Berichte, Datenbanken und Downloads
+  bleiben gesperrt. Ein Feed wurde nicht gefunden. Die Presseseite nennt Datum, Art und Überschrift der sechs neuesten Einträge;
+  die Sitemap wurde nicht abgerufen.
+- **Zuordnung der Statistik:** Der Weg hängt nur an `regional-berlin` und `regional-brandenburg`. Abgerufen wird er, wenn eines dieser Pakete
+  aktiv ist und ein passendes Mandat besteht. Danach liegt die Meldung wie jede andere im gemeinsamen Bestand. Ein Mandat aus einem anderen
+  Land kann sie über ein gemeinsames Fachthema sehen; diesen Teil der Auswahl ändert der Stand nicht.
+- **Einschalten, nur mit Freigabe:** Erst den Programmstand ausrollen und die Sperre `20261230210000` anwenden, dann
+  `20261231200000_amtliche_quellen.sql`. EU und Bundesgesetzblatt laufen danach über `bund-basis`. Die beiden Regionalpakete gab es am
+  31.12.2026 in Production nicht (nur gelesen). Sie anzulegen und einzuschalten ist eine eigene Entscheidung. Danach dasselbe SQL noch einmal
+  ausführen, es ergänzt dann nur die Zuordnung.

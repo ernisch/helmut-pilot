@@ -12069,6 +12069,15 @@ function regierungGovdataNoticeUrl(value) {
   return /^https:\/\/(?:www\.)?bundesregierung\.de\/breg-de\/aktuelles\/[a-z0-9-]+-[1-9]\d{5,9}$/u.test(value) ? value : "";
 }
 
+// Dieselben Adressen und Lizenzen wie lib/helmut/quellen-amtlich.js. Ohne lizenz gibt es nie einen Textauszug.
+const AMTLICHE_HINWEISE = Object.freeze({
+  "amt-eu-vertretung-rss": { lizenz: "https://creativecommons.org/licenses/by/4.0/",
+    adresse: /^https:\/\/germany\.representation\.ec\.europa\.eu\/nachrichten-und-veranstaltungen\/pressemitteilungen\/[a-z0-9-]+-20\d{2}-\d{2}-\d{2}(?:-\d+)?_de$/ },
+  "amt-bgbl-1-rss": { adresse: /^https:\/\/www\.recht\.bund\.de\/eli\/bund\/bgbl-1\/20\d{2}\/[1-9]\d{0,3}[a-z]?$/ },
+  "amt-statistik-bbb-presse": { lizenz: "https://creativecommons.org/licenses/by/3.0/de/",
+    adresse: /^https:\/\/www\.statistik-berlin-brandenburg\.de\/presse\/20\d{2}\/\d{1,4}-[A-Za-z0-9_-]+$/ }
+});
+
 const FACHPUBLIKATIONEN_HINWEISE = Object.freeze({
   "fach-rki-johm-14611": { original: "https://doi.org/10.25646/14611", lizenz: "https://creativecommons.org/licenses/by/4.0/" },
   "fach-bibb-qube-21168": { original: "https://www.bibb.de/dienst/publikationen/de/21168", lizenz: "https://creativecommons.org/licenses/by-sa/4.0/" }
@@ -12146,6 +12155,18 @@ function boundSourceNotice(source, articleHref) {
         .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
     return notice;
   }
+  if (Object.hasOwn(AMTLICHE_HINWEISE, notice.sourceId)) {
+    const { adresse, lizenz } = AMTLICHE_HINWEISE[notice.sourceId], mitText = notice.scope === "licensed_abstract_excerpt";
+    // Die gespeicherte Adresse steht ohne www, der Link zum Original führt auf die amtliche Fassung.
+    const ohneWww = url => String(url).replace("https://www.", "https://");
+    if (notice.articleUrl !== articleHref || !adresse.test(notice.originalUrl || "") || ohneWww(notice.originalUrl) !== ohneWww(articleHref)
+      || (mitText ? !lizenz || notice.licenseUrl !== lizenz : notice.scope !== "title_link_metadata" || notice.licenseUrl != null)
+      || typeof notice.changes !== "string" || !notice.changes.trim()
+      || [source.sourceId, source.source_id].filter(v => v != null).some(v => v !== notice.sourceId)
+      || [source.publishedAt, source.published_at].filter(v => v != null)
+        .some(v => Date.parse(v) !== Date.parse(notice.publishedAt))) return null;
+    return notice;
+  }
   if (notice.sourceId === "oeffentliche-auftraege") {
     // Die Quelle trägt die Nummer des Wahlkreises, der Hinweis gilt für alle Wahlkreise gleich.
     if (notice.articleUrl !== articleHref || notice.originalUrl !== articleHref
@@ -12187,7 +12208,8 @@ function bundespulsPublicationUnknown(source, articleHref) {
 function renderSourceNotice(source, articleHref = source && (source.itemUrl || source.url || source.sourceUrl || source.href)) {
   const notice = boundSourceNotice(source, articleHref);
   if (!notice) return "";
-  const original = Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId) || ["fach-iab-forum-rss", "oeffentliche-auftraege"].includes(notice.sourceId) ? notice.originalUrl
+  const original = Object.hasOwn(FACHPUBLIKATIONEN_HINWEISE, notice.sourceId) || Object.hasOwn(AMTLICHE_HINWEISE, notice.sourceId)
+    || ["fach-iab-forum-rss", "oeffentliche-auftraege"].includes(notice.sourceId) ? notice.originalUrl
     : notice.sourceId === "dip" ? dipRedeOriginal(notice.originalUrl)?.href : notice.sourceId === "fach-irights-rss"
     ? irightsSourceNoticeUrl(notice.originalUrl, notice.scope === "licensed_rss_excerpt")
     : notice.sourceId === "bundesregierung-presse-govdata-rss" ? regierungGovdataNoticeUrl(notice.originalUrl)
