@@ -191,8 +191,16 @@ Nur nach Betreiberfreigabe.
   Code fragt `VERCEL_ENV` noch ab (u. a. `lib/helmut/auth.js`, `lib/helmut/betriebskosten-budget.js`,
   `lib/helmut/dip-resolver-runtime-witness.js`), auf Hetzner ist die Variable gesperrt. Je Stelle prüfen,
   was dort heute gelten soll. Alte Belege bleiben unverändert.
-- `hetzner-ci.yml` und `hetzner-native-automation.yml` (zuletzt 27.10. gelaufen) prüfen. Skripte und
-  Composite Actions der entfernten Einmal-Workflows können als zweiter Schritt folgen.
+- **Alte native Hetzner-Testautomatik 31.12.2026 (Branch `claude/alte-hetzner-automatik-20261231`):**
+  `hetzner-ci.yml`, `hetzner-native-automation.yml`, 63 Skripte/Tests (`hetzner-native-*`, `hetzner-ci-*`,
+  `hetzner-development-environment*`), der CI-Schritt „Native automation boundary qualification“ und der
+  Prüfplan-Sondermodus sind entfernt (rund 31.200 Zeilen). `infra/hetzner` ist unverändert; die
+  Ausschlusszeile in `release-deploy.py` zeigt jetzt auf eine nicht mehr vorhandene Datei und schadet nicht.
+  Lokal: Prüfplan-Test 128/0, 13 Plan-Tests grün; die Python-Releasetests laufen auf dem Mac nicht
+  (Python 3.9, auch auf `main` rot) und sind nur in der CI belegt. **Offen beim Betreiber:** GitHub-Umgebungen
+  `helmut-hetzner-ci`, `helmut-ci-originals`, `helmut-ci-public` samt Variablen und ein eventuell noch
+  laufender Testserver mit Root-Controller wurden nicht angefasst.
+- Composite Actions der entfernten Einmal-Workflows (`blocker2-*`) können als weiterer Schritt folgen.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
