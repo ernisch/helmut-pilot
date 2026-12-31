@@ -47,7 +47,7 @@
 - **Live / Git-Stand:** [#1859](https://github.com/ernisch/helmut-pilot/pull/1859) ist mit `477338a6` auf Hetzner; der erste reguläre Quellenlauf quittierte 1 verarbeitet, 0 vertagt, 0 Fehler. [#1879](https://github.com/ernisch/helmut-pilot/pull/1879) ist mit `a6c1a230` auf `main`, der produktive Einbau der Migration ist mangels Schemaabgleich unbestätigt; Datenbank-Bereitschaft um 19:22 Uhr Berlin grün. [#1880](https://github.com/ernisch/helmut-pilot/pull/1880) ist geprüft, aber nicht live. Git-Stand und tatsächlich belegte Dienstversion getrennt halten.
 - **Codebereinigung 27.12.2026 (live):** [#1868](https://github.com/ernisch/helmut-pilot/pull/1868) Büro einmalige Erzeugung/Radar-Fokus lokal und in Produktion keine Testentwürfe; Health Watch bei 1.000 Ergebniszeilen unbekannt statt fälschlich grün, leere Folgeabfrage entfernt. [#1869](https://github.com/ernisch/helmut-pilot/pull/1869) Listenmandat WK063 über ein Formular/fünf Pakete, Bestand unverändert, 13/13 Admin und 31 Browser-Gruppen; Vollbrowser-Timeout auf Basis und Fix, keine produktive Admin-Probe, Assets 401, SSH nicht verfügbar, keine Quellenaktivierung ([Paket-3-Beleg](betrieb/mandatsstart-paket-3-20261226.md)). [#1871](https://github.com/ernisch/helmut-pilot/pull/1871) Pipeline 4→2 Prüfsummen mit identischem Schlüssel/Daten/Quittung, 3/3 BReg, 39/39 Artikel, 51/51 Inhaltsversorgung, 67/67 Quittung, 7/7 Wiedervorlage, kein Siebentages-Neulauf. [#1870](https://github.com/ernisch/helmut-pilot/pull/1870) `vercel.json` nicht mehr Pflicht im lokalen Diagnose-Inventar, historische Bindung/Schutz/abgeschalteter Diagnoseweg ([Vercel-Inventar](betrieb/vercel-inventar-20261214.md#nachtrag-27122026-routeninventar-ohne-verceljson-pflicht)). [#1872](https://github.com/ernisch/helmut-pilot/pull/1872) toter Startcache entfernt, 0 Reads/Saves, Altschlüssellöschung 2→1, Schutz erhalten; Start 16/16, Ausfall 26/26, keine produktiven Kundentests. Offene Betriebsgrenzen und Details: [CURRENT_STATE.md](CURRENT_STATE.md).
 - **Gestaltungsregeln 31.12.2026:** Branch `claude/tote-gestaltungsregeln-20261231` (Basis `5246eaee`) entfernt aus `styles.css` 165 Regeln und 33 Einzelselektoren zu 70 Klassen, die in keiner Quelle mehr vorkommen (717 Zeilen). Gegenprobe: neue Datei gleich alte Datei ohne diese Selektoren, Reihenfolge unverändert. Betreiberfreigabe zur Live-Schaltung am 31.12.2026 (#1907), nach bestätigtem Live-Stand von #1906; die Sichtprüfung in der App steht aus.
-- **Wirkungslose Bedienreste 31.12.2026 (Branch `claude/lage-karussell-reste-20261231`):** `client.js` 12.908 → 11.735
+- **Wirkungslose Bedienreste 31.12.2026 ([#1923](https://github.com/ernisch/helmut-pilot/pull/1923), live seit 11:40 Uhr Berlin mit `2ff73eaf`: Assetversion, `client.js` gleich `main`, `release/public` bereit, Browser-Test in CI grün):** `client.js` 12.908 → 11.735
   Zeilen. Entfernt sind Ereignisbindungen für 26 Marker, die keine Ansicht mehr erzeugt (u. a. altes
   Lage-Karussell, Entscheidungs-Deck, Termin-Textbausteine, Radarsuche), und alles, was nur darüber erreichbar
   war: 71 Funktionen/Variablen, darunter das alte Vorgangs-Overlay (`openVorgangSheet` …; die Inhaltsbausteine
@@ -55,8 +55,13 @@
   (kein `dataset`/`setAttribute`/Template, auch nicht in `index.html`, `server.js`, `lib/`), kein entfernter
   Name wird noch benutzt, Erreichbarkeitsanalyse danach ohne Befund. Vier Tests um Prüfungen auf diesen toten
   Code gekürzt. Lokal `--aendert` 571/571; Browser-Test nur in CI. **Offen:** `renderLageEinordnung` (tot, aber
-  Prüfhaken im Browser-Test), `loadParliament` lädt Daten, die nichts mehr anzeigt, und die verwaisten
-  Gestaltungsregeln (`helmut-carousel-*`, `helmut-deck-*`, `vsheet-root` u. a.).
+  Prüfhaken im Browser-Test), `loadParliament` lädt Daten, die nichts mehr anzeigt, und der Abruf `/api/parliament`
+  samt Server-Endpunkt `/api/parliament/assess` (KI-Aufruf ohne Bedienelement; Betreiberentscheidung).
+- **Verwaiste Gestaltungsregeln 31.12.2026 (Branch `claude/verwaiste-gestaltungsregeln-20261231`):** `styles.css`
+  11.087 → 10.643 Zeilen. Regeln für 56 Klassen entfernt, die nach #1923 nirgends mehr vorkommen
+  (`helmut-carousel-*`, `helmut-deck-*`, `helmut-action-*`, `lage2-card*`, `meeting-*`, `vsheet-root` u. a.),
+  dazu fünf dadurch leere `@media`-Blöcke. Gegenprobe: alle übrigen Regeln identisch in Reihenfolge und Inhalt.
+  Lokal `--aendert` 139/139; Browser-Test nur in CI.
 - **Tote App-Funktionen 31.12.2026 ([#1917](https://github.com/ernisch/helmut-pilot/pull/1917), live seit 10:10 Uhr Berlin mit `c941b9d0`: Assetversion, `client.js` gleich `main`, `release/public` bereit):** Neun nie aufgerufene
   Funktionen aus `client.js` entfernt (`renderVorgangCard`, `fallbackMeetings`, `renderDecisionBlock`,
   `draftSourceCount`, `draftStatus`, `radarUpdatedLabel`, `learningSummary`, `officeDraftText`,
@@ -239,7 +244,7 @@ Nur nach Betreiberfreigabe.
   `z3b-azure-laeufer-test`/`github-fachzyklus-a-test` (500er-Bestand), `original-verwaltung-test`; nur
   Umgebung: `op01-sicherung-test` (PostgreSQL-Pfad), `verwaltung-isoliert-test` und zwei `ui-*-browser-test`
   (Chromium/Linux).
-- **CI-Sonderwege 31.12.2026 (Branch `claude/ci-sonderwege-20261231`):** `ci.yml` von 2.061 auf 881 Zeilen.
+- **CI-Sonderwege 31.12.2026 ([#1922](https://github.com/ernisch/helmut-pilot/pull/1922), auf `main` seit 10:42 Uhr Berlin; Push-CI mit dem neuen Workflow auf `ff91a7fe8` und `a9faf9477` grün; kein App-Release, weil nur CI-Dateien):** `ci.yml` von 2.061 auf 881 Zeilen.
   Entfernt sind rund 40 Einmal-Sonderwege, die an gemergte Pull Requests vom November (1183 bis 1251), deren
   Branchnamen oder einzelne Merge-Commits gebunden waren: die Weichen in beiden Planschritten, 71 nur dort
   laufende Schritte, die manuelle „Kernabnahme“ (verlangte den gemergten PR 1183 als offen), 23 Plan-Skripte
