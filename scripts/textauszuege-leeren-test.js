@@ -1,0 +1,75 @@
+"use strict";
+// Textauszüge von Anbietern ohne dokumentierte Textfreigabe leeren: Entscheidung, Probelauf, Grenzen und Aufruf ohne Datenbank.
+// Die echte Wirkung prüft scripts/textauszuege-leeren-datenbank-test.js gegen PostgreSQL und PostgREST.
+const A = require("node:assert/strict"), { spawnSync } = require("node:child_process"), path = require("node:path");
+const L = require("../lib/helmut/textauszuege-leeren"), Q = require("../lib/helmut/quellenrechte"), { beitragsrecht } = require("../lib/helmut/quellenrechte-anzeige");
+const { v1Sources } = require("../lib/helmut/sources");
+let pass = 0;
+const test = async (name, fn) => { await fn(); pass++; console.log("PASS " + name); };
+const rd = z => "rd-" + String(z).repeat(64).slice(0, 64);
+const gesperrt = "https://www.spd.de/aktuelles/beispiel", titel = "https://www.dji.de/beispiel", unbekannt = "https://www.unbekannte-zeitung.de/a";
+const frei = "https://irights.info/artikel/beispiel";
+
+(async () => {
+  await test("Die Entscheidung folgt der Rechteliste und kennt keine eigene Anbieterliste", () => {
+    for (const url of [gesperrt, titel, unbekannt]) { A.notEqual(beitragsrecht({ url }), "frei"); A.equal(L.urteil({ url }), "leeren", url); }
+    A.equal(L.urteil({ url: frei }), "freigegeben");
+    A.equal(L.urteil({ url: null, canonical_url: null }), "ohneAdresse", "ohne Beleg wird nichts geleert");
+    A.equal(L.urteil({ url: null, canonical_url: null, originalUrl: gesperrt }), "leeren");
+    // Was die Anzeige mit seinem Text zeigt, wird nie geleert.
+    for (const q of v1Sources) for (const url of [q.url, q.rssUrl].filter(Boolean))
+      if (beitragsrecht({ url, source_id: q.id }) === "frei") A.notEqual(L.urteil({ url, source_id: q.id }), "leeren", q.id);
+  });
+  await test("Eine freie Fundstelle genügt, eine weitere gesperrte ändert daran nichts", () => {
+    const funde = [{ source_id: "x", original_url: gesperrt }, { source_id: "y", original_url: frei }];
+    A.equal(L.urteil({ url: gesperrt }, funde), "freieFundstelle");
+    A.equal(L.urteil({ url: gesperrt }, funde.slice(0, 1)), "leeren");
+  });
+  await test("Termine bleiben, Lizenzen mit Vermerk nur auf ihrem eigenen Weg", () => {
+    const termin = require("../lib/helmut/quellen-bundestag-termine").QUELLEN[0];
+    A.equal(L.urteil({ url: "https://www.bundestag.de/a", source_id: termin.id }), "fakten");
+    A.equal(L.urteil({ url: "https://www.bundestag.de/a" }, [{ source_id: termin.id, original_url: null }]), "fakten");
+    const mitVermerk = v1Sources.filter(q => Q.recht(q.rssUrl || q.url).nurMitVermerk);
+    A(mitVermerk.length >= 1);
+    for (const q of mitVermerk) {
+      const url = q.rssUrl || q.url;
+      A.notEqual(L.urteil({ url, source_id: q.id }), "leeren", q.id);
+      A.equal(L.urteil({ url, source_id: "fremd" }), "leeren", q.id);
+    }
+  });
+  await test("Der Probelauf schreibt nichts, der Bericht nennt nur Zahlen", async () => {
+    const zeilen = [{ id: rd(1), url: gesperrt, canonical_url: gesperrt, source_id: "x", summary: "Geheimer Auszug ".repeat(30) }, { id: rd(2), url: frei, canonical_url: frei, source_id: "y", summary: "Freier Text" },
+      { id: rd(3), url: titel, canonical_url: titel, source_id: "x", summary: "In Arbeit" }];
+    const request = async (u, o = {}) => { A.equal(o.method, undefined);
+      return u.includes("/raw_documents?") ? zeilen : u.includes("/helmut_jobs?") ? [{ id: "j", dokumentIds: [rd(3)] }] : []; };
+    const b = await L.fuehreAus({}, { request });
+    A.deepEqual([b.gelesen, b.betroffen, b.betroffenLang, b.freigegeben, b.offenerAuftrag, b.geschrieben, b.fertig], [3, 1, 1, 1, 1, 0, true]);
+    A(Object.entries(b).every(([k, v]) => k === "bereich" || typeof v === "number" || typeof v === "boolean"));
+  });
+  await test("Unlesbare Antworten, fremde Speicher und ungültige Grenzen brechen ab", async () => {
+    await A.rejects(L.fuehreAus({}, { request: async () => null }), /textauszuege-leseantwort/);
+    for (const x of [{ storeId: "main-p-abc" }, { max: 0 }, { max: 5000 }, { block: 0 }, { bereich: "constructor" }])
+      await A.rejects(L.fuehreAus(x, { request: async () => { throw Error("darf nicht lesen"); } }), /textauszuege-/);
+  });
+  await test("Schreiben verlangt Schalter, Umgebungsvariable, Bereich und Obergrenze", () => {
+    const lauf = (args, env = {}) => spawnSync(process.execPath, [path.join(__dirname, "textauszuege-leeren.js"), ...args],
+      { encoding: "utf8", env: { PATH: process.env.PATH, HELMUT_LOKALER_SCHUTZ: process.env.HELMUT_LOKALER_SCHUTZ || "", ...env } });
+    const an = { HELMUT_TEXTAUSZUEGE_LEEREN: "on" };
+    for (const [args, env, muster] of [[["--schreiben", "--bereich=dokumente", "--max=5"], {}, /verlangt zusätzlich HELMUT_TEXTAUSZUEGE_LEEREN/],
+      [["--schreiben", "--max=5"], an, /--bereich und --max/], [["--schreiben", "--bereich=dokumente"], an, /--bereich und --max/],
+      [["--execute"], an, /Unbekannte Angabe/], [["--bereich=alles"], an, /--bereich muss/], [[], an, /nicht eingerichtet/]]) {
+      const r = lauf(args, env); A.equal(r.status, 2, args.join(" ") + r.stdout); A.match(r.stdout, muster);
+    }
+  });
+  await test("Ein geleerter Beitrag wird wie ein Nur-Titel-Fund geparkt, ohne Modellaufruf", async () => {
+    // Der bestehende Torwächter vor dem Verstehen: kein Text, kein freier Weg zur Artikelseite, also kein Auftrag an das Modell.
+    const { urteil } = require("../lib/helmut/artikel-warteschlange"), env = { HELMUT_ARTIKELKONTEXT: "on", HELMUT_SUCHWEGAUSZUEGE_HOSTS: "irights.info" };
+    for (const url of [gesperrt, titel, unbekannt]) {
+      const doc = { id: rd(1), url, canonical_url: url, title: "Erfundene Überschrift zur Rente", summary: null, link_type: "direct", source_id: "x", published_at: "2026-12-31T08:00:00Z", retrieved_at: "2026-12-31T09:00:00Z" };
+      const u = await urteil(doc, 80, env, Date.parse("2026-12-31T10:00:00Z"), async () => ({ ok: false, reason: "beleg-fehlt" }));
+      A.equal(u.grund, "artikel-abseits: herausgeber-nicht-freigegeben", url);
+      A.throws(() => Q.pruefeAbruf(url, { artikelseite: true }), /quellenrechte-gesperrt/);
+    }
+  });
+  console.log(`\n${pass}/${pass} bestanden`);
+})().catch(e => { console.error("FAIL", e); process.exit(1); });
