@@ -238,3 +238,51 @@ Code: `lib/helmut/quellen-bundesregierung-govdata.js`. In Production gibt es den
   14-Tage-Fenster. Das ist ein eigener Folgeschritt.
 - **Einschalten, nur mit Freigabe:** erst den Programmstand ausrollen, die Sperre `20261230210000` muss vorher angewendet sein, dann die Migration.
   Der Rückweg löscht nur den Weg mit genau den eigenen Werten.
+
+## Nachtrag 01.01.2027: Gespeicherte Textauszüge leeren, Werkzeug (noch nicht ausgeführt)
+
+Datensparsamkeit: Was Abruf und Anzeige nicht mehr verwenden, soll auch nicht gespeichert bleiben. `scripts/textauszuege-leeren.js` leert Textauszüge
+von Anbietern ohne dokumentierte Textfreigabe. Es entscheidet mit derselben Rechteliste wie Abruf und Anzeige und führt keine eigene Anbieterliste.
+
+- **Was bleibt:** Zeile, Überschrift, Datum, Link, Quelle, Fundstellen, Verknüpfungen, Kennungen und Hashes. Ein Text bleibt, sobald die Adresse oder
+  eine Fundstelle frei ist. Lizenzen mit Vermerk gelten auf ihrem eigenen Weg. Termine und Tagesordnungen sind Tatsachen und bleiben.
+  Beiträge in offenen Aufträgen und Beiträge ohne Adresse werden übersprungen und gezählt.
+- **Sechs Bereiche, je ein eigener Lauf.** Reihenfolge: `vorgaenge` (zählt nur und braucht die Auszüge noch), dann `briefings`, `zwischenspeicher`,
+  `fassungen`, `artikelkontext`, `dokumente`.
+- **Beiträge und Kopien:** `dokumente` leert das Textfeld. `fassungen` und `artikelkontext` löschen Archivkopien und Artikeltexte derselben
+  Beiträge als ganze Zeile, denn der Schlüssel einer Archivkopie ist der Hash ihres Inhalts. An einen Vorgang fest gebundene Kopien bleiben und werden gezählt: Sie belegen,
+  welche Fassung der Vorgang gelesen hat. Die Datenbank verweigert ihr Löschen (Fremdschlüssel aus `helmut_ko_quellenfassungen`). Ohne die Bindung
+  gilt das Quellenmanifest des Vorgangs als unvollständig, und seine Quellen sind nicht mehr lesbar.
+- **`briefings`:** Tagespakete und Lagen samt Vorgängerkette, je Mandat mit `assertTenant` und `user_id`-Filter. Geleert wird nur der kopierte Auszug an der
+  Quelle und die zitierte Belegstelle. Überschrift, Link, Helmuts eigene Texte und die Ausgabe bleiben. Prüfsummen werden neu gebildet, aber nur, wenn
+  sie vorher gültig waren; die Morgenquittung bleibt über `pruefung.textauszuegeGeleert` an der ausgegebenen Fassung gebunden. Heute und die zwei Vortage,
+  die die App noch zeigen kann, werden nie angefasst und als `nochAnzeigbar` gezählt; für sie nach drei Tagen erneut starten. Auf den Wortlaut gepinnte
+  Ereignisprojektionen bleiben (`gebunden`). Ein `lage-teilstand` gilt ohnehin nur am selben Tag und ist nach dem Leeren nicht mehr prüfbar.
+- **`zwischenspeicher`:** die jüngsten Einträge im gemeinsamen Hauptspeicher. Inhalt und Auszug werden zur Überschrift, wie beim heutigen Abruf. Ein einziger
+  Schreibvorgang über das vorhandene Compare-and-Set. Hat ein Abruf inzwischen geschrieben, gewinnt dieser (Exit 4). Nicht während eines Quellenlaufs starten.
+- **`vorgaenge`:** zählt Vorgänge, deren Text einen Auszug wörtlich enthält, und wie viele davon die Anzeige noch zeigt (`inAnzeige`). Leeren ist hier bewusst
+  nicht gebaut: Ein Vorgang ohne Text gilt überall als unverstanden.
+- **Probelauf ist der Standard:** `node scripts/textauszuege-leeren.js --bereich=dokumente`. Ausgabe nur Zahlen.
+- **Schreiben nur mit Freigabe des Betreibers:** `HELMUT_TEXTAUSZUEGE_LEEREN=on node scripts/textauszuege-leeren.js --bereich=dokumente --schreiben --max=200`.
+  Höchstens 1.000 je Lauf, in Blöcken von 25, bedingt auf den gelesenen Stand, mit Gegenprobe je Block. Exit 4 heißt: Grenze oder Konflikt, erneut starten.
+- **Aufruf am Server** (Umgebung der App, dort noch nicht erprobt). Das Werkzeug kommt mit dem App-Release nach `/opt/helmut/app/scripts`; im
+  Worker-Image liegt es nicht. Einmaliger Lauf als `deploy`, ohne neue dauerhafte Einheit. systemd liest die Umgebungsdatei, kein Schlüssel wird ausgegeben:
+
+  ```
+  sudo systemd-run --pipe --wait --collect -p User=deploy -p Group=deploy -p WorkingDirectory=/opt/helmut/app \
+    -p EnvironmentFile=/etc/helmut/app.env -E HELMUT_RELEASE_WARTUNG=/var/lib/helmut-release -E HELMUT_SUPABASE_TIMEOUT_MS=20000 \
+    /usr/bin/node scripts/textauszuege-leeren.js --bereich=briefings
+  ```
+
+  Für das Schreiben zusätzlich `-E HELMUT_TEXTAUSZUEGE_LEEREN=on` vor `/usr/bin/node` und am Ende `--schreiben --max=200`.
+- **Kein Rückweg:** Geleerter Text ist bewusst nicht wiederherstellbar. Es entsteht keine Kopie. Datenbanksicherungen enthalten den alten Stand bis zu ihrem Ablauf.
+- **Keine Folgearbeit:** Hashes und Kennungen hängen nicht am Textfeld. Es entsteht kein Auftrag und kein Modellaufruf; ein erneut gefundener Beitrag zählt
+  wie ein Fund, der nur eine Überschrift hat. Geprüft auf PostgreSQL 17.6 mit PostgREST 12.2.3.
+- **Gegenprobe lokal:** Ein Tagespaket mit Lage und Vorgängerkette wird vor und nach dem Leeren gleich ausgegeben, nur technische Hashes unterscheiden sich.
+  Ein zweiter Lauf findet nichts. Prüfungen: `scripts/textauszuege-ausgaben-test.js`, `scripts/textauszuege-leeren-datenbank-test.js`.
+- **Nicht enthalten:** kurze Zitate in internen Prüfbelegen (`briefing-aussagen`) und wörtliche Sätze in Kartentexten.
+- **Neue Texte:** Der Abruf speichert ohne Freigabe schon nur die Überschrift. Eine Lücke ist geschlossen: Verlinkt ein freier Feed auf einen nicht gelisteten
+  Anbieter oder auf eine Lizenz mit Vermerk, bleibt ebenfalls nur die Überschrift. Tagespakete und Lagen übernehmen Quellen seit dem 31.12.2026 nur nach der
+  Rechteliste (`server.js`, `buildV3Briefing`; `lage.js`). Die interne Entwurfsgrundlage (`aussagenEingabe`) tat das noch nicht und folgt jetzt derselben Regel.
+- **Presse-Überschriften:** Aus der GDELT-Suche bleiben höchstens 160 Zeichen, an der Wortgrenze mit „…“ gekürzt, beim Einlesen und bei der Anzeige
+  älterer Einträge. Suchtreffer, Kennungen und gespeicherte Zeilen ändern sich nicht.
