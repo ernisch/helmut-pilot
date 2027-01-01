@@ -184,7 +184,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
   // Sharing is driven through the actual visible button with a user gesture.
   await evaluate("window.__shareCalls=[];window.__copied=[];Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{window.__shareCalls.push(data);}});Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>window.__copied.push(text)}})");
   await click("[data-office-share]");
-  verify("native share receives selected text on explicit action",await waitFor("window.__shareCalls.length===1") && await evaluate("window.__shareCalls[0].text.includes('Entwurf für vorgang-a') && window.__copied.length===0"));
+  verify("native share receives selected text on explicit action",await waitFor("window.__shareCalls.length===1") && await evaluate("window.__shareCalls[0].text.includes('Entwurf für vorgang-a') && window.__shareCalls[0].text.endsWith('Mit KI erstellt (Helmut), bitte prüfen.') && document.querySelector('.buero-detail-body').dataset.kiErzeugt==='true' && window.__copied.length===0"));
   await evaluate("Object.defineProperty(navigator,'share',{configurable:true,value:async()=>{throw new DOMException('Synthetic cancellation','AbortError');}})");
   await click("[data-office-share]");
   verify("cancelled share never silently copies",await evaluate("window.__copied.length===0"));
@@ -192,7 +192,7 @@ async function run({ cdp, session:s, label, mobile, check, screenshot }) {
   await click("[data-office-share]");
   verify("native sharing failure offers explicit clipboard action",await waitFor("!!document.querySelector('[data-office-copy-fallback]')") && await evaluate("window.__copied.length===0 && document.querySelector('[data-office-share]').textContent.includes('Teilen')"));
   await click("[data-office-copy-fallback]");
-  verify("clipboard fallback requires explicit action",await waitFor("window.__copied.length===1") && await evaluate("window.__copied[0].includes('Entwurf für vorgang-a')"));
+  verify("clipboard fallback requires explicit action",await waitFor("window.__copied.length===1") && await evaluate("window.__copied[0].includes('Entwurf für vorgang-a') && window.__copied[0].endsWith('Mit KI erstellt (Helmut), bitte prüfen.')"));
   await evaluate("Object.defineProperty(navigator,'share',{configurable:true,value:undefined})");
   await click("[data-office-share]");
   verify("unsupported native share has honest clipboard alternative",await waitFor("window.__copied.length===2") && await evaluate("window.__copied[1].includes('Entwurf für vorgang-a')"));
