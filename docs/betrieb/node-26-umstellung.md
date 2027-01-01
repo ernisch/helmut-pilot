@@ -103,8 +103,9 @@ Geprüft gegen die Änderungslisten von [23](https://github.com/nodejs/node/blob
 
 - 697 Offline-Suiten je Version: 686 grün, 11 rot, **dieselben 11**. Kein Unterschied zwischen 22 und 26.
   Keine davon steht im Schnellkern oder in der Standardmenge der Pflicht-CI; ihre Ursachen gehören nicht zu dieser Umstellung.
-- Spätere Läufe zeigten `verwaltung-isoliert-test.js` mal unter 22, mal unter 26 rot. Ursache war die Startfrist von
-  15 Sekunden für Chromium im Test, nicht Node; sie beträgt jetzt 60 Sekunden.
+- Spätere Läufe zeigten `verwaltung-isoliert-test.js` mal unter 22, mal unter 26 rot. Ursache war der Test selbst:
+  15 Sekunden Startfrist für Chromium waren zu knapp, und er löschte das Profil, während Chromium noch schrieb. Beides
+  ist behoben.
 - Worker-Image mit Node 26 gebaut und gestartet, Selbsttests grün, sauberes Ende nach SIGTERM.
 - Produktionsnaher Morgen samt `live-plan` mit 26.15.1 bestanden.
 - Erste Antwort der App nach 230 ms (22) und 233 ms (26).
