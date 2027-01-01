@@ -144,11 +144,34 @@ test("Die Überweisung an den eigenen Ausschuss ist auch ohne Themenwort eine In
     A.equal(b.items[0].recommendedAction, ""); A.equal(P.istInformationsbriefing(b), true);
   }
 });
-test("Ohne lesbaren Text bleibt neue Ausschussarbeit offen statt still zu verschwinden", () => {
+test("Auch ohne Volltext erscheint neue Ausschussarbeit als Information", () => {
   const ohneText = { display_summary: "", was_ist_passiert: "" };
   for (const decision of ["Beobachten", "Ignorieren"]) {
     const b = briefing(dokument({ text: null, datum: "2026-07-01", ueberwiesen: "2026-09-10" }), "2026-09-11", { versorgung: geprueft, vorgang: ohneText, decision });
-    A.notEqual(b.currentHelmutState.emptyState?.kind, "quiet", decision);
+    A.equal(b.currentHelmutState.emptyState.kind, "information", decision);
   }
+});
+test("Offen bleibt nur neue Arbeit eines ordentlichen Ausschusses, die niemand beurteilt hat", () => {
+  const { aktuellerFachstandOffen } = require("../lib/helmut/fachliche-einordnung");
+  const ueberwiesen = dokument({ text: FREMD, datum: "2026-07-01", ueberwiesen: "2026-09-10" });
+  const offen = ({ docs = [ueberwiesen], profile = profil, decisions = [] } = {}) => aktuellerFachstandOffen({ vorgaenge: [{ ko: { ...ko, ...fremd }, docs }],
+    decisions, profilId: profil.id, jetzt: morgen("2026-09-11"), fenster: fenster("2026-09-11"), profile });
+  const ignoriert = { knowledge_object_id: ko.id, user_id: profil.id, decision: "Ignorieren", matched_features: [] };
+  const stellvertretung = { ...profil, committee: "", committees: [], deputyCommittees: [AUS] };
+  A.equal(offen(), true, "Vorgang ohne Entscheidung");
+  A.equal(offen({ decisions: [ignoriert] }), true);
+  A.equal(offen({ decisions: [{ ...ignoriert, redaktionellerRang: 2 }] }), false, "Redaktionell beurteilt");
+  A.equal(offen({ profile: stellvertretung }), false, "Nur Stellvertretung");
+  A.equal(offen({ docs: [dokument({ text: FREMD, datum: "2026-07-01", ueberwiesen: "2026-09-10", ausschuss: GES })] }), false, "Fremder Ausschuss");
+  const presse = { id: "rd-presse", source_id: "andere", title: "Meldung", url: "https://example.org/a/meldung-1", summary: FREMD, published_at: "2026-09-10T18:00:00+00:00", retrieved_at: "2026-09-10T18:05:00+00:00" };
+  A.equal(offen({ docs: [dokument({ text: FREMD }), presse] }), true, "Eine andere neue Quelle bleibt offen, auch neben DIP");
+  const b = briefing(ueberwiesen, "2026-09-11", { versorgung: geprueft, vorgang: fremd, decision: "Ignorieren", profile: { ...stellvertretung, focusTopics: [], topics: [] } });
+  A.equal(b.currentHelmutState.emptyState.kind, "quiet", "Stellvertretung kippt die Ruhelage nicht");
+});
+test("Nur eine Überweisung ab dem Dokumentdatum zählt", () => {
+  A.equal(Q.eigeneUeberweisung(dokument({ datum: "2026-09-10", ueberwiesen: "2026-09-09" }), profil), null);
+  const doc = dokument({ ueberwiesen: "2026-09-10" }), anlass = profile => V.tagesAnlass([doc], morgen("2026-09-11"), fenster("2026-09-11"), {}, profile);
+  A.equal(anlass(profil).nurErfasst, undefined, "Eigene Ausschussarbeit ist mehr als eine Erfassung");
+  A.equal(anlass({ ...profil, committee: GES, committees: [GES] }).nurErfasst, true);
 });
 console.log(`${anzahl}/${anzahl} Gruppen bestanden; kein Abruf, kein Modell.`);
