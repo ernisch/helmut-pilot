@@ -218,11 +218,11 @@ async function main() {
       ...grundAttrappen(u, w), claim: q.claim, finish: q.finish, extendLease: q.extendLease,
       enqueue: q.enqueue, crawlAllSources: abrufAttrappe({ ausgefallen: [GDELT] })
     };
-    // Eine KATALOGQUELLE des Paketmodells — echter Herausgeber-Feed, kein GDELT.
+    // Eine erlaubte Direktquelle — echter Herausgeber-Feed, kein GDELT. Eine gesperrte Quelle endet ohne Abruf.
     const katalog = {
-      id: "kat-bundestag", name: "Bundestag", type: "rss", category: "offiziell",
+      id: "kat-irights", name: "iRights", type: "rss", category: "offiziell",
       crawlMethod: "rss", maxItems: 20, active: true,
-      url: "https://www.bundestag.de/", rssUrls: ["https://www.bundestag.de/rss/aktuell"]
+      url: "https://irights.info/", rssUrls: ["https://irights.info/feed"]
     };
     const r = await SP.HANDLER.source_fetch({ id: "k1", payload: { quelle: katalog }, freshnessWindow: "F1" }, deps);
     check("4.1 Eine Direktquelle laeuft im selben Ausfall UNVERAENDERT weiter",
