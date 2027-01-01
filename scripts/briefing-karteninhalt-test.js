@@ -161,6 +161,28 @@ test("Ohne DIP-Felder bleibt ein brauchbarer Satz oder nur der Titel", () => {
   assert.match(text(drucksache("09940", "Antrag", "Beispielhilfe ausbauen", A + "Die Arbeitsgruppe hat Bundes- ebenso wie Landesrecht geprüft und Kinder- aber auch Jugendhilfe einbezogen." + F)), /Bundes- ebenso wie Landesrecht geprüft und Kinder- aber auch Jugendhilfe/);
 });
 
+test("Ohne DIP-Felder steht vor jeder Behauptung, wer spricht", () => {
+  const SATZ = "Die Kosten der Beispielheime sind im vergangenen Jahr deutlich gestiegen.";
+  const lies = (typ, rumpf, kopf = `Deutscher Bundestag Drucksache 21/9971 21. Wahlperiode 11.01.2027 ${typ} der Fraktion Beispielpartei Beispielheime stärken `) => text({ id: "x", title: "Beispielheime stärken",
+    url: url("09971"), published_at: "2027-01-11", source_type: "bundestag", source_name: "DIP Bundestag", summary: kopf + rumpf });
+  for (const typ of ["Entschließungsantrag", "Änderungsantrag"]) {
+    assert.equal(lies(typ, SATZ), `Im Antrag heißt es: ${SATZ}`);
+    assert.equal(lies(typ, `Der Bundestag wolle beschließen: Die Mittel werden erhöht. Begründung: ${SATZ}`), `Der Bundestag wolle beschließen: Die Mittel werden erhöht. Im Antrag heißt es: ${SATZ}`);
+  }
+  assert.equal(lies("Beschlussempfehlung", SATZ), `In der Beschlussempfehlung heißt es: ${SATZ}`);
+  assert.equal(lies("Antrag", SATZ, ""), `In der Drucksache heißt es: ${SATZ}`, "Dokumentart unbekannt");
+});
+
+test("„Chance“ und „Risiko“ aus Modellfeldern stehen nie an der Karte", () => {
+  for (const art of ["chance", "risk"]) {
+    const k = ko("chance"), stand = S.briefingsAusgabe(C.toBriefingContractV3({ profile: { id: "synthetik-karten", parliamentType: "Bundestag", focusTopics: ["Pflege"] }, now, originalbelege: true,
+      decisions: [{ knowledge_object_id: k.id, vorgang_id: k.vorgang_id, decision: "Sofort reagieren", score: 70, priority_type: art, [art]: "Modelltext ohne Beleg" }],
+      kosById: { [k.id]: k }, sourcesByVorgang: { [k.vorgang_id]: [meldung("chance", "Kabinett beschließt Beispielgesetz", TEXT)] } }), now);
+    assert.deepEqual([stand.items[0].priorityType, stand.personalizedRecommendations[0].priorityType, stand.homeSections.opportunities, stand.decisionMetrics.chances], ["action", "action", [], 0]);
+    assert(!bewerte({ stand, profil: {}, tag: "2027-01-12" })[7].some(g => /Chance/u.test(g)));
+  }
+});
+
 test("Gleiche Überschrift heißt nicht gleicher Vorgang", () => {
   const q = id => ({ name: id, title: "Unterrichtung", url: id.startsWith("http") ? id : `https://www.bundesregierung.de/breg-de/aktuelles/${id}-1234567`, publishedAt: "2027-01-11T09:00:00Z" });
   const karte = (id, adresse, summary = "") => ({ id, vorgangId: `vg-${id}`, title: "Unterrichtung", displayTitle: "Unterrichtung", summary, decision: "Beobachten", sources: [q(adresse)] });
@@ -171,6 +193,9 @@ test("Gleiche Überschrift heißt nicht gleicher Vorgang", () => {
   const zwei = K.ordne([karte("1", url("09961"), TEXT), karte("2", url("09962"), TEXT), { ...karte("3", url("09963"), TEXT), displayTitle: "Andere Überschrift" }]);
   assert.deepEqual(zwei.map(k => /Drucksache [\d/]+/u.exec(k.displayTitle)?.[0]), ["Drucksache 21/9961", "Drucksache 21/9962", undefined], "verwechselbare Drucksachen nennen ihre Nummer");
   assert.equal(K.ordne(zwei), zwei, "die Nummer kommt nur einmal dazu");
+  const doppelt = id => ({ ...karte(id, url("09961"), TEXT), sources: [q(url("09961")), q(url("09962"))] });
+  const titel = beleg => K.ordne([doppelt("1"), karte("2", url("09963"), TEXT)], beleg)[0].displayTitle;
+  assert.deepEqual([titel(new Map([["vg-1", [url("09962")]]])), titel()], ["Unterrichtung (Drucksache 21/9962)", "Unterrichtung"], "die Nummer kommt aus dem Beleg des Absatzes, sonst keine");
   const lage = id => ({ ...karte(id, id), displaySummary: TEXT, sachbelegVersion: 1 });
   const absatz = id => ({ text: "Absatz.", vorgangIds: [`vg-${id}`], sources: [{ url: q(id).url }] });
   const lageIds = absaetze => S.briefingsAusgabe({ engine: "v3", sachbelegVersion: 1, items: [], lageBriefing: { paragraphs: absaetze, vorgaenge: [lage("x"), lage("y")] } }, now).lageBriefing.vorgaenge.map(v => v.id);

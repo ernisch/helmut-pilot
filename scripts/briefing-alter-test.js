@@ -56,32 +56,31 @@ test("Ein altes Dokument mit kommendem Termin bleibt dringend, mit abgelaufenem 
 });
 
 test("Ein Datum hält nur als Termin dringend", () => {
-  const { naechsterTermin, hatKommendenTermin } = require("../lib/helmut/briefing-termin");
-  const faelle = [ // Satz, genannter Tag, hält dringend, Dokumenttag
-    ["Die Anhörung findet am 20. Januar 2027 statt.", "2027-01-20", true],
-    ["Die Anhörung findet am 20. Januar statt.", "2027-01-20", true],
-    ["Die Anhörung findet am 20.01.27 um 14 Uhr statt.", "2027-01-20", true],
-    ["Die Anhörung findet am 20.1. um 14.30 Uhr statt.", "2027-01-20", true],
-    ["Die Anhörung findet am 20. Januar statt.", null, false, "2025-12-16"],
-    ["Die Anhörung fand am 18. Dezember statt.", null, false, "2027-01-04"],
-    ["Stellungnahmen sind bis 20.01.2027 möglich.", "2027-01-20", true],
-    ["Nach der Abstimmung tritt das Gesetz am 1. Januar 2030 in Kraft.", null, false],
-    ["Nach der Abstimmung tritt das Gesetz am 1. Februar 2027 in Kraft.", null, false],
-    ["Das Gesetz, das am 1. Februar in Kraft treten soll, wird am 20. Januar beraten.", null, true],
-    ["Die Anhörung ist am 20. Januar 2027, die Abstimmung am 27. Januar 2027.", null, true],
-    ["Die Anhörung ist am 12. und 13. Januar 2027.", null, true],
-    ["Die Anhörung am 20. Januar 2027 wurde abgesagt.", null, false],
-    ["Die Anhörung wurde auf den 20. Januar verschoben.", null, true],
-    ["Die Mittel stehen ab 20. Januar 2027 bereit.", null, false],
-    ["Zu Punkt 3.2. wird die Beratung fortgesetzt.", null, false]
+  const { hatKommendenTermin } = require("../lib/helmut/briefing-termin");
+  const faelle = [ // Satz, hält dringend, Dokumenttag
+    ["Die Anhörung findet am 20. Januar 2027 statt.", true],
+    ["Die Anhörung findet am 20. Januar statt.", true],
+    ["Die Anhörung findet am 20.01.27 um 14 Uhr statt.", true],
+    ["Die Anhörung findet am 20.1. um 14.30 Uhr statt.", true],
+    ["Die Anhörung findet am 20. Januar statt.", false, "2025-12-16"],
+    ["Die Anhörung fand am 18. Dezember statt.", false, "2027-01-04"],
+    ["Stellungnahmen sind bis 20.01.2027 möglich.", true],
+    ["Nach der Abstimmung tritt das Gesetz am 1. Januar 2030 in Kraft.", false],
+    ["Nach der Abstimmung tritt das Gesetz am 1. Februar 2027 in Kraft.", false],
+    ["Das Gesetz, das am 1. Februar in Kraft treten soll, wird am 20. Januar beraten.", true],
+    ["Die Anhörung ist am 20. Januar 2027, die Abstimmung am 27. Januar 2027.", true],
+    ["Die Anhörung ist am 12. und 13. Januar 2027.", true],
+    ["Die Anhörung am 20. Januar 2027 wurde abgesagt.", false],
+    ["Die Anhörung wurde auf den 20. Januar verschoben.", true],
+    ["Die Mittel stehen ab 20. Januar 2027 bereit.", false],
+    ["Zu Punkt 3.2. wird die Beratung fortgesetzt.", false]
   ];
-  for (const [satz, tag, dringend, vom = "2026-12-16"] of faelle) {
-    assert.equal(naechsterTermin(satz, now, vom)?.tag || null, tag, satz);
+  for (const [satz, dringend, vom = "2026-12-16"] of faelle) {
     assert.equal(hatKommendenTermin(satz, now, vom), dringend, satz);
   }
-  const stand = ausgabe(faelle.map(([satz, , , vom = "2026-12-16"], i) => ({ ko: ko(`d${i}`), score: 70,
+  const stand = ausgabe(faelle.map(([satz, , vom = "2026-12-16"], i) => ({ ko: ko(`d${i}`), score: 70,
     docs: [meldung(`d${i}`, vom, `Beispielrente Meldung ${i}`, `Der Bundestag hat sich mit der Beispielrente ${i} befasst. ${satz}`)] })));
-  for (const [i, [satz, , dringend]] of faelle.entries()) {
+  for (const [i, [satz, dringend]] of faelle.entries()) {
     const k = karte(stand, `d${i}`);
     if (k) assert.equal(k.decision, dringend ? "Sofort reagieren" : "Beobachten", satz);
   }

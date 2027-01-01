@@ -5,12 +5,14 @@
 // kein Blick in den Erzeugungsweg. Die Nummern entsprechen dem internen Bewertungsbogen.
 const PLATZHALTER = /^(?:(?:Politischer Vorgang|Vorgang|Ohne Titel)$|Quellenhinweis(?:$| [·–-]))/iu;
 const NUR_TITEL = new Set(["Artikelauszug fehlt; nur Quellentitel verfügbar.", "Keine nutzbaren Quellentexte für eine Zusammenfassung."]);
-const EINLEITUNG = "(?:Erste (?:Forderung|Frage)|Lösung laut|Worum es|Im (?:Antrag|Gesetzentwurf) heißt|Die Fragesteller schreiben)";
+const EINLEITUNG = "(?:Erste (?:Forderung|Frage)|Lösung laut|Worum es|Im (?:Antrag|Gesetzentwurf) heißt|In der \\p{Lu}\\p{Ll}+ heißt|Die Fragesteller schreiben)";
 const ABKUERZUNG = "(?:\\p{L}|Mrd|Mio|Tsd|Dr|Prof|Nr|Abs|Art|ca|bzw|vgl|ggf)";
 const TEXTRESTE = [
   [new RegExp(`(?<!\\p{L})${ABKUERZUNG}\\.(?:$| ${EINLEITUNG})`, "u"), "bricht an einer Abkürzung oder Gliederung ab"],
   [/^(?:Antrag|Gesetzentwurf|(?:Kleine|Große) Anfrage|Unterrichtung) der (?:Fraktion|Bundesregierung|Abgeordneten) .*(?:Entwurf eines|Drucksache|Wahlperiode)/u, "Dokumentkopf"],
   [/(?<!\p{L})\p{Lu}\p{Ll}{2,}(?:ebenso|sowie|beziehungsweise)(?!\p{L})/u, "falsch verbundenes Wort"],
+  [/\p{Ll}{4,}\p{Lu}\p{Ll}{2,}/u, "zusammengeklebte Wörter"],
+  [/^Inhaltsverzeichnis|(?:\.\s?){5,}/u, "Inhaltsverzeichnis"],
   [/[:;]\s*(?:[IVX]{1,4}|\d{1,2}|\p{L})[.)]?$/u, "endet an einer Gliederungsnummer"],
   [/\bB\s?u\s?n\s?d\s?e\s?s\s?(?:r\s?a\s?t|t\s?a\s?g)(?<!Bundesrat|Bundestag)\b/u, "zerrissenes Wort"],
   [/\p{L}{2,}- \p{Ll}{3,}(?<!- (?:und|oder|bzw|sowie|bis|als|wie|noch|statt|beziehungsweise))\b/u, "PDF-Trennstrich"],
@@ -48,6 +50,7 @@ function frage3(stand) {
       for (const teil of [k.titel, k.text]) if (textrest(teil)) maengel.push(`${ort}: ${textrest(teil)}`);
       if (k.roh && !k.text && !NUR_TITEL.has(k.roh)) maengel.push(`${ort}: Text ohne Inhalt`);
       if (k.bereich === "Briefing" && NUR_TITEL.has(k.roh)) maengel.push(`${ort}: Platzhalter statt Text`);
+      if (k.text && !/[.!?…][“”"'’»)\]]*$/u.test(k.text.trim())) maengel.push(`${ort}: Text endet mitten im Satz`);
       if (fremderStand(k)) maengel.push(`${ort}: Stand aus dem Text des Urhebers`);
       if (!k.text) ohneText ??= ort;
       else if (ohneText) { maengel.push(`${ohneText} ohne Text steht vor ${ort}`); ohneText = null; }
@@ -115,7 +118,9 @@ function frage7(stand) {
   const s = stand?.currentHelmutState;
   const treffer = [s?.tagesAnlass, ...(s?.items || []).map(i => i.tagesAnlass)].some(a => a?.termin || a?.recommendation)
     || briefingkarten(stand).filter(angezeigt).some(k => k.karte.recommendedAction);
-  return treffer ? [] : ["kein Punkt nennt Termin, Frist oder nächsten Schritt"];
+  // Die Einstufung stammt aus einem freien Modellfeld und ist kein Beleg.
+  const falsch = briefingkarten(stand).filter(k => k.karte.priorityType === "chance").map(k => `„${k.titel}“ heißt ohne Beleg Chance`);
+  return [...(treffer ? [] : ["kein Punkt nennt Termin, Frist oder nächsten Schritt"]), ...falsch];
 }
 
 function frage8(stand) {

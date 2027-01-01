@@ -27,6 +27,9 @@ const GEGENPROBEN = [
   ["Text ohne Buchstaben", [3, 8], ersteKarte(" . ")],
   ["Kopfrest eines Gesetzentwurfs", 3, ersteKarte("Gesetzentwurf der Bundesregierung Entwurf eines Gesetzes zu Beispielheimen A.")],
   ["falsch verbundenes Wort", 3, ersteKarte("Die Arbeitsgruppe hat Bundesebenso wie Landesrecht geprüft und berichtet dem Ausschuss darüber.")],
+  ["Satz ohne Schlusspunkt", 3, ersteKarte("Das Bundeskabinett hat den Gesetzentwurf zur Pflege beschlossen und will")],
+  ["zusammengeklebte Wörter", 3, ersteKarte("Das Kabinett hat die PflegeversicherungBeitragssätze neu geregelt.")],
+  ["Inhaltsverzeichnis", 3, ersteKarte("Pflege in Zahlen . . . . . . . 3 Pflege in den Ländern.")],
   ["Überschrift über Text", 3, [lage("u", "Pflege nur Titel", ""), ...drei]],
   ["wortgleich doppelt", 3, [...drei, lage("d", "Pflege A", TEXT)]],
   ["Titel nacherzählt", [3, 8], ersteKarte("Pflege A")],
@@ -35,6 +38,7 @@ const GEGENPROBEN = [
   ["überholter Vorgang", 5, [lage("a", "Pflege: Land beantragt Vermittlungsausschuss", "Das Land beantragt den Vermittlungsausschuss zum Pflegegesetz."),
     lage("b", "Pflege: Bundesrat fasst Beschluss zum Pflegegesetz", "Der Bundesrat hat zum Pflegegesetz beschlossen, den Vermittlungsausschuss nicht anzurufen."), drei[2]]],
   ["kein nächster Schritt", 7, drei, [punkt("x", "Pflege X", TEXT)]],
+  ["„Chance“ ohne Beleg", 7, drei, [{ ...gut, priorityType: "chance" }]],
   ["neun Lagekarten", 8, Array.from({ length: 9 }, (_, i) => lage(`k${i}`, `Pflege ${i}`, `${TEXT} Nr ${i} ist es.`))],
   ["Stand aus dem Antragstext", 3, ersteKarte("Im Antrag heißt es: Die Bundesregierung hat die Kürzung bereits beschlossen. Der Bundesrat hat dem zugestimmt.", { standLabel: "Beschluss · Antrag" })]
 ];

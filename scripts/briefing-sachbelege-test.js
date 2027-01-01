@@ -24,7 +24,7 @@ const ko = { id: "ko-dip-sachbeleg", vorgang_id: "dip-sachbeleg", status: "neu",
 test("Die Azure-Fehlzuschreibung ist reproduzierbar und verschwindet aus der Ausgabe", () => {
   const belege = S.original([doc], ko, now);
   assert.equal(belege.titel, doc.title);
-  assert.equal(belege.text, `${motion} ${committee}`);
+  assert.equal(belege.text, `${motion} Im Antrag heißt es: ${committee}`, "die Begründung ist eine Behauptung des Urhebers");
   assert.deepEqual(belege.stufen, ["antrag"], "ein Beschluss im Antragstext ist eine Behauptung des Urhebers");
   assert.equal(belege.verfahrenshinweis, "Antrag");
   const gemeldet = S.original([{ ...meldung, title: "Anhörung zur Arbeitsvermittlung", summary: committee }], ko, now);
