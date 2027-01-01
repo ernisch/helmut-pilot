@@ -46,6 +46,10 @@ on:
       pruefvariante:
         type: string
         required: true
+      node_version:
+        description: Genaue Node-Version; ohne Angabe gilt die Version des Pflichtlaufs
+        type: string
+        default: ''
     outputs:
       gepruefter_commit:
         description: Exakter Commit des abgeschlossenen produktionsnahen Morgens
@@ -75,7 +79,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: ${{ github.event_name == 'workflow_dispatch' && '24' || '22.24.0' }}
+          node-version: ${{ inputs.node_version || (github.event_name == 'workflow_dispatch' && '24' || '22.24.0') }}
       - name: Gepinnte Abhängigkeiten bereitstellen
         run: |
           set -e
@@ -212,6 +216,8 @@ jobs:
       - name: Abschlussbeleg für die verpflichtende Datenbankprobe prüfen
         id: pflichtbericht
         if: inputs.quelle == 'produktionsnah' && (github.event_name == 'pull_request' || github.event_name == 'push')
+        env:
+          ERWARTETE_NODE_VERSION: v${{ inputs.node_version || '22.24.0' }}
         run: |
           set -euo pipefail
           node -e '
@@ -223,7 +229,7 @@ jobs:
               a.equal(r.szenario, szenario);
               a.equal(r.lauf, process.env.GITHUB_RUN_ID);
               a.equal(r.versuch, process.env.GITHUB_RUN_ATTEMPT);
-              a.equal(r.konfiguration.node, "v22.24.0");
+              a.equal(r.konfiguration.node, process.env.ERWARTETE_NODE_VERSION);
               a.equal(r.konfiguration.arbeitsbaumSauber, true);
               a.equal(r.ergebnis, "bestanden");
               a.ok(r.tage.length >= 2 && new Set(r.tage.map(t => t.tag)).size === r.tage.length);
