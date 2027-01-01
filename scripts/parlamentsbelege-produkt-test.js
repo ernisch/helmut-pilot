@@ -741,6 +741,56 @@ async function main(){
       A.deepEqual(await karten("2026-11-28T08:00:00Z", fremd), []);
       A.deepEqual(await karten("2026-12-02T12:00:00Z", profile), []);
     });
+    // Eine Absage steht oft nur im Linktext der amtlichen Liste oder als Satz im Original, ohne neue Fassungsnummer.
+    const sitzungsradar = async ({ zusatz = "", zeile = "", kopf = "", fuss = "", jetzt = "2026-11-10T08:00:00Z", beginn = "11. November", meldungen = [] } = {}) => {
+      const M = require("../lib/helmut/radar-veroeffentlichungen"), zeit = new Date(jetzt);
+      const html = `<tr><td>6. November 2026</td><td>${zeile}</td><td><a href="${pd().url}">59. Sitzung am Mittwoch, den ${beginn} 2026, 10:30 Uhr – nicht öffentlich${zusatz}</a></td></tr>`;
+      const inhalt = text.replace("11. November", beginn).split("\nVoten angefordert")[0]
+        .replace("\nTagesordnungspunkt 1", () => `${kopf && "\n" + kopf}\nTagesordnungspunkt 1`) + (fuss && "\n" + fuss);
+      const [link] = E.dokumentLinks(q, html);
+      stored = [row(E.baueStand(q, [E.tagesordnung(q, link, Buffer.from(inhalt), [inhalt])], zeit.toISOString(), "a".repeat(64)))];
+      const kontext = await T.leseKontext(profile, { ...deps(), now: () => +zeit });
+      const radar = M.ergaenze({ currentRadarState: { status: "stale", lastUpdated: null }, lageBriefing: { parlamentsKontext: kontext } },
+        meldungen, zeit, profile).currentRadarState;
+      return { sitzung: kontext.belege[0].sitzungen[0], karten: radar.anzeige?.environment.committees || [] };
+    };
+    await test("Eine abgesagte Sitzung erscheint nicht als Termin, auch wenn nur Liste oder Grundfassung die Absage nennt", async () => {
+      A.equal((await sitzungsradar()).karten.length, 1);
+      for (const fall of [{ zusatz: " – abgesagt" }, { zusatz: " (entfällt)" }, { zusatz: " – aufgehoben" }, { zeile: "Sitzung abgesagt" }, { zeile: "Entfällt" },
+        { kopf: "Die 59. Sitzung am 11. November 2026 wurde abgesagt." }, { kopf: "Die Sitzung entfällt." }, { kopf: "– ABGESAGT –" },
+        { kopf: "Die Sitzung des Ausschusses\nam Mittwoch, dem 11. November 2026, wird aufgehoben." }, { kopf: "Absage der 59. Sitzung" },
+        { fuss: "Hinweis: Die 59. Sitzung findet nicht statt." }]) {
+        const { sitzung, karten } = await sitzungsradar(fall);
+        A.deepEqual(karten, [], JSON.stringify(fall));
+        A.equal(sitzung.stand, "ungeklaert"); A.equal(sitzung.beginn, null);
+      }
+    });
+    await test("Ein entfallender Tagesordnungspunkt oder eine andere abgesagte Sitzung entfernt den Termin nicht", async () => {
+      for (const fall of [{ zusatz: " – TOP 3 entfällt" }, { zusatz: " (Tagesordnungspunkt 2 abgesetzt, entfällt)" },
+        { kopf: "TOP 3 entfällt." }, { kopf: "In der Sitzung entfällt Tagesordnungspunkt 3." }, { zeile: "In der 59. Sitzung entfällt Tagesordnungspunkt 3." }, { fuss: "Tagesordnungspunkt 2\nentfällt" },
+        { kopf: "Der öffentliche Teil der Sitzung entfällt." }, { zeile: "Die 58. Sitzung wurde abgesagt." },
+        { kopf: "Die Sitzung findet statt. Die Anhörung wurde abgesagt." }, { fuss: "Antrag: Sanktionen werden aufgehoben" },
+        { zusatz: " (Ersatz für die entfallene 58. Sitzung)" }, { kopf: "Die Sitzung wird nicht abgesagt." },
+        { zeile: "Die 59. Sitzung am 4. November 2026 entfällt; neuer Termin ist der 11. November 2026." }, { zeile: "TOP 3 der 59. Sitzung entfällt." }]) {
+        const { sitzung, karten } = await sitzungsradar(fall);
+        A.equal(karten.length, 1, JSON.stringify(fall));
+        A.equal(sitzung.stand, "geplant");
+      }
+    });
+    await test("Kurz vor Beginn bleibt die Sitzung vor neueren Fachoriginalen, weit vorher steht sie dahinter", async () => {
+      const meldungen = Array.from({ length: 4 }, (_, i) => ({ segment: "committees", sourceUrl: `https://example.invalid/fachoriginal-${i}`,
+        publishedAt: "2026-11-10T07:00:00.000Z" }));
+      const istSitzung = k => k.beobachtungsBeleg?.art === "geplanter-ausschusstermin";
+      for (const jetzt of ["2026-11-10T08:00:00Z", "2026-11-25T10:00:00Z"]) {
+        const beginn = jetzt < "2026-11-20" ? "11. November" : "2. Dezember";
+        const { karten } = await sitzungsradar({ jetzt, beginn, meldungen });
+        A.equal(karten.length, 3); A.deepEqual(karten.map(istSitzung), [true, false, false], jetzt);
+      }
+      const fern = { jetzt: "2026-11-20T08:00:00Z", beginn: "2. Dezember" };
+      A.equal((await sitzungsradar({ ...fern, meldungen })).karten.some(istSitzung), false);
+      const alt = [{ ...meldungen[0], publishedAt: "2026-11-01T07:00:00.000Z" }];
+      A.deepEqual((await sitzungsradar({ ...fern, meldungen: alt })).karten.map(istSitzung), [false, true]);
+    });
     await test("Falscher Namespace, geaenderter Hash, Zukunft und Zeitkonflikt werden unbekannt",async()=>{
       for(const change of [r=>r.id="fremd",r=>r.data.documents[0].meetings[0].day="2026-11-12",r=>{
         const s=E.baueStand(q,[pd()],"2026-11-18T12:00:00.000Z","a".repeat(64));Object.assign(r,row(s));}]){
