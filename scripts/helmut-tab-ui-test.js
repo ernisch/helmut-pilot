@@ -764,11 +764,12 @@ check("Briefing nennt weder Quellenzahlen noch Namen fehlender Bereiche",
 {
   const in2Tagen = new Date(Date.now() + 2 * 864e5).toISOString(), ebenGelesen = new Date(Date.now() - 36e5).toISOString();
   const termin = { beginn: in2Tagen, gelesenAm: ebenGelesen, url: "https://www.bundestag.de/resource/blob/9048/TO-48.pdf",
-    text: "Mittwoch, 13.01., 9:30 Uhr: Ausschuss für Arbeit und Soziales berät Drucksache 21/1234 (TOP 3)" };
+    text: "Mittwoch, 13.01., 9:30 Uhr: Ausschuss für Arbeit und Soziales berät Drucksache 21/1234 (TOP 3)", beleg: "laut amtlicher Tagesordnung, gelesen am 12.01." };
   const html = mehr => api.hero({ ...fullState, primaryItem: { ...fullState.primaryItem, naechsterTermin: { ...termin, ...mehr } } });
   check("Hauptvorgang: Termin steht sichtbar vor dem Aufklapper, mit Link zur Tagesordnung",
     html().indexOf(termin.text) > 0 && html().indexOf(termin.text) < html().indexOf("<details") && html().includes(`href="${termin.url}"`));
-  for (const [name, mehr] of [["begonnene Sitzung", { beginn: new Date(Date.now() - 1000).toISOString() }], ["Stand älter als ein Tag", { gelesenAm: new Date(Date.now() - 25 * 36e5).toISOString() }],
+  check("Der Termin nennt Grundlage und Lesetag", html().includes(`${termin.text}, laut amtlicher Tagesordnung, gelesen am 12.01. <a`));
+  for (const [name, mehr] of [["ohne Angabe der Grundlage", { beleg: null }], ["Lesezeit in der Zukunft", { gelesenAm: in2Tagen }], ["begonnene Sitzung", { beginn: new Date(Date.now() - 1000).toISOString() }], ["Stand älter als ein Tag", { gelesenAm: new Date(Date.now() - 25 * 36e5).toISOString() }],
     ["fremde Adresse", { url: "https://www.bundestag.de.example.test/resource/blob/9048/TO-48.pdf" }], ["ohne Lesezeit", { gelesenAm: null }]])
     check(`Kein Termin auf der Karte: ${name}`, !html(mehr).includes("data-naechster-termin"));
   const quelle = { name: "DIP Bundestag", url: "https://dserver.bundestag.de/btd/21/012/2101234.pdf", publishedAt: ebenGelesen };

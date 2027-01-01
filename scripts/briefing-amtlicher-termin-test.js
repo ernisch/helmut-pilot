@@ -117,6 +117,15 @@ test("Ohne aktuellen Terminstand kein Termin", async () => {
   assert.equal(await text([stand(ARBEIT, [fassung()], "2027-01-02T01:00:00.000Z")]), null, "älter als ein Tag");
 });
 
+test("Die Karte sagt, worauf sie sich stützt: der letzte bestätigte Abruf in Berliner Zeit", async () => {
+  const beleg = async (gelesen, zeit) => (await karte([stand(ARBEIT, [fassung()], gelesen)], { zeit: new Date(zeit) })).naechsterTermin?.beleg || null;
+  assert.equal(await beleg("2027-01-12T01:00:00.000Z", "2027-01-12T06:30:00Z"), "laut amtlicher Tagesordnung, gelesen am 12.01.");
+  assert.equal(await beleg("2027-01-11T23:30:00.000Z", "2027-01-12T06:30:00Z"), "laut amtlicher Tagesordnung, gelesen am 12.01.", "nach Mitternacht in Berlin");
+  assert.equal(await beleg("2027-01-11T06:30:00.000Z", "2027-01-12T06:30:00Z"), "laut amtlicher Tagesordnung, gelesen am 11.01.", "genau ein Tag");
+  assert.equal(await beleg("2027-01-11T06:29:59.000Z", "2027-01-12T06:30:00Z"), null, "älter als ein Tag");
+  assert.equal(await beleg("2027-01-12T06:31:00.000Z", "2027-01-12T06:30:00Z"), null, "Abruf in der Zukunft");
+});
+
 test("Die Uhrzeit stimmt vor und nach der Zeitumstellung", async () => {
   const faelle = [["Mittwoch, dem 24. März 2027", "2027-03-24T08:30:00.000Z", "Mittwoch, 24.03., 9:30 Uhr"], ["Mittwoch, dem 31. März 2027", "2027-03-31T07:30:00.000Z", "Mittwoch, 31.03., 9:30 Uhr"]];
   for (const [tag, beginn, anzeige] of faelle) {
@@ -175,6 +184,9 @@ test("Beim Lesen gilt der aktuelle Terminstand: Absage, Verlegung, Zeitablauf", 
   assert.equal(await gezeigt(arbeit(fassung({ nachListe: " – abgesagt" }))), null);
   assert.equal(await gezeigt(arbeit(fassung({ zeit: "11.00" }))), ERWARTET.replace("9:30", "11:00"));
   assert.equal(await gezeigt([stand(ARBEIT, null)]), null);
+  const spaeter = new Date("2027-01-05T06:30:00Z"), neu = (await lese([stand(ARBEIT, [fassung()], "2027-01-05T01:00:00.000Z")], spaeter)).items[0].naechsterTermin;
+  assert.equal(neu.beleg, "laut amtlicher Tagesordnung, gelesen am 05.01.");
+  assert.equal(await gezeigt(arbeit(fassung()), spaeter), null, "Der gespeicherte Beleg vom Vortag trägt nicht weiter");
   assert.equal(await gezeigt(arbeit(fassung()), new Date("2027-01-13T09:00:00Z")), null);
   assert.deepEqual(paket, vorher, "Das gespeicherte Paket bleibt unverändert");
 });
