@@ -88,6 +88,8 @@ const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name);
     }
     A.match(Q.quelleGesperrt({ id: "rbb24-politik", crawlMethod: "rss", rssUrl: feed, rssUrls: [feed] }), /quellenrechte-gesperrt: rbb24\.de/);
     A.equal(Q.nurTitel({ rssUrl: frei }, "https://irights.info/artikel/a"), false);
+    // Ein Anbieter außerhalb der Liste ist ebenfalls nicht freigegeben. Eine Lizenz mit Vermerk gilt nur auf ihrem eigenen Weg.
+    for (const url of ["https://www.unbekannte-zeitung.de/a", "https://iab-forum.de/ein-beispiel-beitrag/"]) A.equal(Q.nurTitel({ rssUrl: frei }, url), true, url);
   });
   await test("Die Regel für Verweise trifft weder eigene Beiträge noch DIP, Reden, IAB-Forum oder öffentliche Aufträge", () => {
     const iab = require("../lib/helmut/quellen-iab-forum"), auftraege = require("../lib/helmut/quellen-oeffentliche-auftraege"), dip = { id: "dip", crawlMethod: "dip", url: "https://search.dip.bundestag.de/api/v1" };
