@@ -205,7 +205,7 @@ Die Anzeigeregel steht an einer Stelle: `lib/helmut/quellenrechte-anzeige.js`.
 ## Nachtrag 01.01.2027: Pressemitteilungen der Bundesregierung, Originale gelesen am 01.01.2027
 
 Code: `lib/helmut/quellen-bundesregierung-govdata.js`. In Production gibt es den Weg noch nicht. Die Migration
-`20270101120000_bundesregierung_mitteilungen.sql` legt ihn an (nicht angewendet).
+`20270101120000_bundesregierung_mitteilungen.sql` legt ihn an (angewendet am 01.01.2027 mit Ja des Betreibers).
 
 - **Recht (`bundesregierung.de/service/opendata/`, `frei`):** Der
   [Datensatz auf GovData](https://www.govdata.de/ckan/api/3/action/package_show?id=bundesregierung--pressemitteilungen) steht unter der
