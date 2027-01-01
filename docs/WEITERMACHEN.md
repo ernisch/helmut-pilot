@@ -352,29 +352,35 @@ Nur nach Betreiberfreigabe.
   - *Weiter offen:* alter Hetzner-Testserver und die GitHub-Umgebungen `helmut-hetzner-ci`, `helmut-ci-originals`,
     `helmut-ci-public`; AWS-Reste (62 Code-Dateien, hängen am laufenden Code); Aufteilen von `client.js`,
     `server.js`, `storage.js`; `renderLageEinordnung`; `embedding-backfill`.
-- **Befund 01.01.2027, 07:15 Uhr Berlin (nur gelesen, nichts geändert): Schutzabfragen hängen an der alten
-  Vercel-Kennung.** Mehrere Schutzstellen erkennen „Production“ ausschließlich an `VERCEL_ENV === "production"`.
-  Auf Hetzner sind `VERCEL*`-Variablen verboten (`infra/hetzner/install-app-briefing.sh`), die Stellen greifen
-  dort seit dem Hostingwechsel (14.12.2026) also nicht mehr:
-  - `lib/helmut/job-dispatch.js` `selbstweckErlaubt`: die Production-Sperre des Selbstwecks ist wirkungslos
-    (Ergebnis `umgebung-lokal`, erlaubt). Wirksam bleibt nur die Sperre über das Quellen-Arbeitsfenster.
-  - `lib/helmut/testkosten-budget.js` `aktiv`: die Kommunikationssperre für Testläufe
-    (`HELMUT_TESTLAUF_KOMMUNIKATION=gesperrt`) wird nie aktiv.
-  - `lib/helmut/mail-transport.js`: die Sperre „Mailpit in Production“ prüft nur `VERCEL`/`VERCEL_ENV`.
-  - `lib/helmut/betriebskosten-budget.js`: die Tagesgrenze nimmt immer den Basiswert (Einmalfreigabe wirkungslos;
-    nach heutigem Stand unschädlich).
-  - `server.js` Z. 210: der Operator-Aufruf antwortet auf Hetzner immer `operator-nur-production` (geschlossen, tot).
-  Anmeldung und Cookies sind nicht betroffen (`NODE_ENV=production` wird auf Hetzner erzwungen). Ob eine der
-  offenen Stellen heute ausnutzbar ist, ist **nicht geprüft**. Die Stellen einfach zu löschen wäre falsch; richtig
-  ist die Umstellung der Production-Erkennung auf Hetzner, je Stelle mit unabhängiger Abnahme. **Entscheidung des
-  Betreibers offen.**
-- **Befund 01.01.2027: 500 Testmandate in Production.** `profiles` enthält 504 Zeilen, davon 500 mit Kennung
-  `test-kohorte-%` (rein lesend gezählt). Der 500er-Unterbau im Kern (37 Module) ist damit wirksame Schutzlogik
-  und wird nicht ausgebaut, solange diese Profile bestehen. Ihre Löschung ist eine Änderung an Production-Daten
-  und braucht eine eigene Freigabe.
-- **AWS-Transport (SQS/Lambda):** laut `ARCHITECTURE.md` §7f.1 „NICHT ausgerollt“; heutiger Antrieb ist
-  `cron-queue`. Ausbau wäre die Aufgabe der vorbereiteten OP-30-Zielarchitektur — Betreiberentscheidung. Die
-  Production-Werte von `HELMUT_JOB_DISPATCH_MODE`/`HELMUT_JOB_TRANSPORT` sind von hier nicht lesbar.
+- **Befund 01.01.2027 zu Vercel-Abfragen — BERICHTIGT 07:50 Uhr Berlin (nur gelesen, kein Code geändert).**
+  Die erste Fassung von 07:15 Uhr nannte fünf Schutzstellen „wirkungslos“. Das war nach vollständigem Lesen
+  **zu scharf und in einem Punkt falsch**. Belegter Stand am Commit `533199105`: Auf Hetzner gibt es **keine
+  offene Schutzlücke** durch die `VERCEL_ENV`-Abfragen.
+  - `job-dispatch.js` `selbstweckErlaubt` antwortet auf Hetzner zwar „erlaubt“, der Selbstweck-Transport ist dort
+    aber zweifach geschlossen: `kommunikationsriegel.pruefeWeckZiel` verlangt einen Vertrauensanker aus
+    `VERCEL_*`-Hosts („weckziel-kein-vertrauensanker“), und `install-app-briefing.sh` verbietet `CRON_SECRET`
+    in der App-Umgebung.
+  - `mail-transport.js` `deploymentGrund`: **falsch gemeldet.** Die Mailpit-Sperre prüft zuerst
+    `NODE_ENV === "production"`; das erzwingt Hetzner.
+  - Die Kommunikationssperre selbst (`kommunikationsriegel.modus`) hängt nicht an Vercel. An `VERCEL_ENV` hängt
+    nur `testkosten-budget.aktiv` (Geldvertrag der 500er-Testläufe); er wird auf Hetzner nie aktiv. Das gehört
+    zum 500er-Unterbau.
+  - `betriebskosten-budget.js` Z. 390: betrifft nur die Einmalfreigabe vom 20.11.2026; die produktive
+    Kostengrenze (`aktiv`, harte Obergrenzen) hängt nicht an Vercel.
+  - `server.js` (Z. 210, 252, 257, 341, 363, 3708): Operator- und Attestierungswege erhalten `production:false`
+    und lehnen geschlossen ab — auf Hetzner tote Wege, keine Lücke.
+  - Anmeldung/Cookies (`auth.js`, `server.js` 4527/6993) und `op03-supabase-auth.js` greifen über `NODE_ENV`
+    bzw. „keine Vercel-Variablen“.
+  Nicht lesbar von hier: die tatsächliche Server-Umgebung; Grundlage ist der Umgebungsvertrag im Repository.
+  **Folge:** Der Betreiber hatte am 01.01. eine „Umstellung der Schutzabfragen“ freigegeben; sie ist **nicht
+  ausgeführt**, weil es nichts umzustellen gibt. Die Stellen sind Altbestand und gehören in den Ausbau des
+  500er-/Vercel-Unterbaus.
+- **500 Testmandate in Production (01.01.2027, rein lesend gezählt).** `profiles` enthält 504 Zeilen, davon 500
+  mit Kennung `test-kohorte-%`. Der 500er-Unterbau im Kern (37 Module) ist damit wirksame Schutzlogik.
+  **Betreiberentscheidung 01.01.2027:** erst nach dem 18.01.2027 — zuerst Testmandate löschen (eigene Freigabe,
+  Production-Daten), danach Unterbau und Vercel-Abfragen ausbauen.
+- **AWS-Transport (SQS/Lambda):** laut `ARCHITECTURE.md` §7f.1 „NICHT ausgerollt“. **Betreiberentscheidung
+  01.01.2027: bleibt.**
 - **Aufteilen von `client.js`/`server.js`/`storage.js`:** nicht begonnen. Der Quellen-Thread ändert laut
   Abbauplan dieselben Dateien (Schritte C, D, I); erst danach sinnvoll.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
