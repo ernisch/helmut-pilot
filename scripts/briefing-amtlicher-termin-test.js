@@ -89,6 +89,8 @@ test("Mehrdeutige Zuordnung nennt keinen Termin", async () => {
 
 test("Abgesagt, geändert oder unvollständig: kein Termin", async () => {
   for (const nachListe of [" – abgesagt", " (entfällt)"]) assert.equal(await text(arbeit(fassung({ nachListe }))), null, nachListe);
+  assert.equal(await text(arbeit(fassung({ punkte: top(3, "BT-Drucksache 21/1234") + "\n Tagesordnungspunkt 4 entfällt.\n" }))), ERWARTET, "nur ein anderer Punkt entfällt");
+  assert.equal(await text(arbeit(fassung(), fassung({ label: "Absage der ", stand: "31. Dezember 2026", gelistet: "31. Dezember 2026", satz: "findet nicht statt", punkte: "\n" }))), null);
   const aenderung = (mehr = {}) => fassung({ label: "1. Änderungsmitteilung zur ", kopf: "1. Änderungsmitteilung", stand: "31. Dezember 2026", gelistet: "31. Dezember 2026",
     satz: "wird wie folgt geändert:", punkte: "\n Tagesordnungspunkt 3 wird abgesetzt.\n", ...mehr });
   assert.equal(await text(arbeit(fassung(), aenderung())), null);
