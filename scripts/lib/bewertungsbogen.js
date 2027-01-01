@@ -75,8 +75,10 @@ function frage6(stand, profil, fachwoerter) {
 function frage7(stand) {
   const s = stand?.currentHelmutState;
   const treffer = [s?.tagesAnlass, ...(s?.items || []).map(i => i.tagesAnlass)].some(a => a?.termin || a?.recommendation)
-    || briefingkarten(stand).filter(angezeigt).some(k => k.karte.recommendedAction);
-  return treffer ? [] : ["kein Punkt nennt Termin, Frist oder nächsten Schritt"];
+    || briefingkarten(stand).filter(angezeigt).some(k => k.karte.recommendedAction || k.karte.naechsterTermin);
+  // Gegen das Votum der eigenen Fraktion ist nichts eine Chance.
+  const falsch = briefingkarten(stand).filter(k => k.karte.priorityType === "chance").map(k => `„${k.titel}“ heißt ohne Beleg Chance`);
+  return [...(treffer ? [] : ["kein Punkt nennt Termin, Frist oder nächsten Schritt"]), ...falsch];
 }
 
 function frage8(stand) {
