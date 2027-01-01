@@ -79,7 +79,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: ${{ inputs.node_version || (github.event_name == 'workflow_dispatch' && '24' || '22.24.0') }}
+          node-version: ${{ inputs.node_version || (github.event_name == 'workflow_dispatch' && '24' || '26.15.1') }}
       - name: Gepinnte Abhängigkeiten bereitstellen
         run: |
           set -e
@@ -214,7 +214,7 @@ jobs:
         id: pflichtbericht
         if: inputs.quelle == 'produktionsnah' && (github.event_name == 'pull_request' || github.event_name == 'push')
         env:
-          ERWARTETE_NODE_VERSION: v${{ inputs.node_version || '22.24.0' }}
+          ERWARTETE_NODE_VERSION: v${{ inputs.node_version || '26.15.1' }}
         run: |
           set -euo pipefail
           node -e '
