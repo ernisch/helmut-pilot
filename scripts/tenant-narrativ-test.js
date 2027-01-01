@@ -516,7 +516,8 @@ async function main() {
     storage.listKnowledgeObjects = async () => [KO];
     storage.listMatchingResults = async () => [];
     const quellenzeit = new Date().toISOString();
-    storage.getSourcesForVorgang = async () => [{ url: "https://dserver.bundestag.de/rente", source_name: "BMAS", title: "Rente", published_at: quellenzeit }];
+    storage.getSourcesForVorgang = async () => [{ url: "https://dserver.bundestag.de/rente", source_name: "BMAS", title: "Rente",
+      summary: "Das Kabinett hat das Rentenpaket beschlossen. Es regelt die Anpassung der Renten in den kommenden Jahren und betrifft alle Versicherten.", published_at: quellenzeit }];
     storage.listAktuelleLageQuellen = require("./fixtures/lage-quellenmetadaten")(
       () => storage.listKnowledgeObjects(), vg => storage.getSourcesForVorgang(vg));
     storage.getRenderedBriefingV3 = async (userId, slot, day) => cache.get(`bf-${userId}-${slot}-${day}`) || null;
