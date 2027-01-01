@@ -71,6 +71,7 @@ const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 // Die Uhr dieser Suite steht vor der Rechtesperre vom 30.12.2026. Geprüft wird hier nur, wie der Lauf
 // vorhandene Belege verarbeitet. Die Sperre selbst prüft quellenrechte-test.js.
 for (const q of require("../lib/helmut/sources").v1Sources) if (q.rechtePause) q.rechtePause = false;
+require("../lib/helmut/quellenrechte").quelleGesperrt = () => null;
 
 async function test(name, fn) { if (only && !name.includes(only)) return; await fn(); count++; console.log("PASS " + name); }
 (async () => {
