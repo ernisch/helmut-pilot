@@ -47,7 +47,8 @@ function installMocks({ cachedNarrative = null } = {}) {
   storage.v3StoreReady = () => true;
   storage.listKnowledgeObjects = async () => [KO];
   storage.listMatchingResults = async () => []; // -> Fallback: neueste verstandene
-  storage.getSourcesForVorgang = async () => [{ url: "https://dserver.bundestag.de/rente", source_name: "BMAS", title: "Rente", published_at: new Date(Date.now() - 3600000).toISOString() }];
+  storage.getSourcesForVorgang = async () => [{ url: "https://dserver.bundestag.de/rente", source_name: "BMAS", title: "Rente",
+    summary: "Das Kabinett hat das Rentenpaket beschlossen. Es regelt die Anpassung der Renten in den kommenden Jahren und betrifft alle Versicherten.", published_at: new Date(Date.now() - 3600000).toISOString() }];
   storage.listAktuelleLageQuellen = require("./fixtures/lage-quellenmetadaten")([KO], vg => storage.getSourcesForVorgang(vg));
   storage.getRenderedBriefingV3 = async () => written || (cachedNarrative
     ? { payload: { paragraphs: cachedNarrative, koSetHash: null } }
@@ -89,6 +90,14 @@ const profile = { id: "test-politician-one", fullName: "Test Politician One",
   const r3 = await lage.buildLageBriefing(profile, { politicianId: "test-politician-one", cacheOnly: true });
   check("cacheOnly: Karten immer vorhanden", Array.isArray(r3.vorgaenge) && r3.vorgaenge.length > 0);
   check("cacheOnly: NIE ein LLM-Call (Kernsicherheit)", aiCalls === 0, `aiCalls=${aiCalls}`);
+
+  // ── 4) Nur eine Überschrift: Das Modell könnte sie nur nacherzählen -> kein Aufruf, die Karte bleibt.
+  installMocks({ cachedNarrative: null });
+  const mitText = storage.getSourcesForVorgang;
+  storage.getSourcesForVorgang = async vg => (await mitText(vg)).map(({ summary, ...q }) => q);
+  const r4 = await lage.buildLageBriefing(profile, { politicianId: "test-politician-one" });
+  check("nur Überschrift: kein Modellaufruf", aiCalls === 0, `aiCalls=${aiCalls}`);
+  check("nur Überschrift: Karte mit Originaltitel bleibt", r4.vorgaenge.length === 1 && r4.vorgaenge[0].title === "Rente" && !r4.paragraphs.length);
 
   restore();
   console.log(`\n${passed}/${passed + failed} Lage-cacheOnly-Assertions erfolgreich.`);
